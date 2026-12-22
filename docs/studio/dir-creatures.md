@@ -162,6 +162,8 @@ L'image est portée par `dir-monde` ; ceci est la part des créatures. Chaque d�
 
 ## Notes au producteur
 
+- Consigne du producteur (22/12) : enchaîner les lots jusqu'à 20 h sans attendre de réponse ; pour 19 h 45, tout commité, fenêtres Godot fermées, aucun agent en cours, note finale. Ordre après A, B, C : part créatures de la spec 011 (pièces de surface, `compose`, sens), puis spec 012 (faune par graine) ; ces deux lots touchent au Rust, donc ligne dans `docs/studio/pont.md` et message à `dir-technique`.
+
 - 22/12, après le feu vert : lots A (ailes, Sonnet), B (peau, œil, duvet, Sonnet) et C (pose : pattes en vol, genoux, membres dans le tronc, Opus) lancés ensemble, périmètres disjoints, sans Rust, une fenêtre Godot à la fois par verrou `out/essaim/dir-creatures/godot.lock`. Captures attendues sous `out/essaim/dir-creatures/lot-{a,b,c}/`.
 
 - 22/12 : deux fiches de référence écrites par des agents Haiku, non relues en détail : `docs/references/yeux.md` (lot B : pas de blanc, pupille selon le mode de vie, éclat nocturne selon l'angle, œil enfoncé) et `docs/references/ailes-repliees.md` (lots A et C : repli en éventail puis plis, pattes traînées en arrière ou collées au bord de la voile, atterrissage en 0,5 s ailes en frein). Lacunes notées dans les fiches (durées précises, translucidité, iris).
