@@ -16,7 +16,7 @@ Tom a joué à la main à midi. Son verdict : « bonne ébauche ».
 6. Dix sites, dont un caché, avec chacun sa rive, son relief, son abri, sa nourriture et son arrivée. Neige en relief que les corps creusent. Ailes en tissu et peau souple (partiel).
 7. Autour : Strate à cinq couches, guide, réglage des touches, options de confort, panneaux Commandes (sensibilité, inversions, zones mortes) et Image (préréglages), musique adaptative sur un motif de quatre notes, sons et voix procéduraux.
 
-Pas encore là : éditeur de créature ([spec 011](specs/011-la-trame-editeur-de-creature.md)), parties différentes à chaque fois ([spec 012](specs/012-la-donne-tirage-par-partie.md)), creuser et grimper, pistes de Lignée, crédits, multijoueur (mis de côté), âges suivants. L'Affût et l'Aplomb (deux autres chasseurs) sont écrits dans les règles mais endormis : pas dessinés.
+Pas encore là : écran de l'éditeur de créature ([spec 011](specs/011-la-trame-editeur-de-creature.md) ; [règles](systemes/la-trame.md) écrites, écran en cours), parties différentes visibles en jeu ([spec 012](specs/012-la-donne-tirage-par-partie.md) ; [règles](systemes/la-donne.md) écrites, branchement en cours), creuser et grimper, pistes de Lignée, crédits, multijoueur (mis de côté), âges suivants. L'Affût et l'Aplomb (deux autres chasseurs) sont écrits dans les règles ; leur dessin sur la rive est en cours.
 
 ## Lancer
 
@@ -36,7 +36,7 @@ Puis, en PowerShell :
 
 Le jeu s'ouvre sur le menu. Pour sauter à un âge : ajouter `-- --start=play` (cellule) ou `-- --start=creature` (rive). Autres arguments : [spec 010](specs/010-assemblage.md).
 
-Touches par défaut (réassignables dans les options ; sur la rive, les phrases du guide écrivent encore les touches en dur) :
+Touches par défaut (réassignables dans les options ; sur la rive, [le guide affiche les touches réellement assignées](systemes/rive-guide-touches-sons.md)) :
 
 | Cellule | Clavier et souris | Manette |
 |---|---|---|
@@ -63,20 +63,20 @@ Chaque point est porté par une direction du studio ; l'avancement est dans son 
 
 | Retour | Porté par | Au moment du relevé |
 |---|---|---|
-| Phase cellule trop rapide | [dir-jeu](studio/dir-jeu.md) | en cours (lot A) |
-| Ennemis trop rapides, qu'on ne sème jamais | [dir-jeu](studio/dir-jeu.md) | en cours (lot A) |
-| Pas assez de nourriture | [dir-jeu](studio/dir-jeu.md) | en cours (lot A) |
-| Vers la troisième évolution, certaines cellules deviennent impossibles à manger et l'énergie ne remonte plus | [dir-jeu](studio/dir-jeu.md) | **à enquêter** (lot A) ; cause non connue |
-| Caméra de la créature bizarre, surtout en vol | [dir-jeu](studio/dir-jeu.md) ; pose de vol : [dir-creatures](studio/dir-creatures.md) | en cours (lot B) |
-| Options de sensibilité manquantes | [dir-jeu](studio/dir-jeu.md) | panneau commité (`c4fb662`), non essayé à la main ; tous les réglages ne sont pas encore lus par le jeu |
-| Options vidéo manquantes (préréglages et réglages séparés) | [dir-jeu](studio/dir-jeu.md), [dir-technique](studio/dir-technique.md), [dir-monde](studio/dir-monde.md) | panneau commité ; application par effet à finir |
+| Phase cellule trop rapide | [dir-jeu](studio/dir-jeu.md) | [règles adoucies](systemes/cellule-rythme-refus-souffle.md) (`54162d2`), non rejouées à la main |
+| Ennemis trop rapides, qu'on ne sème jamais | [dir-jeu](studio/dir-jeu.md) | [essoufflement des poursuivants](systemes/cellule-rythme-refus-souffle.md) en cellule (`54162d2`), non rejoué à la main |
+| Pas assez de nourriture | [dir-jeu](studio/dir-jeu.md) | plus de grains en cellule (`54162d2`), non rejoué à la main |
+| Vers la troisième évolution, certaines cellules deviennent impossibles à manger et l'énergie ne remonte plus | [dir-jeu](studio/dir-jeu.md) | fenêtre des bouches élargie et [raison du refus affichée](systemes/cellule-rythme-refus-souffle.md) ; non rejoué à la main |
+| Caméra de la créature bizarre, surtout en vol | [dir-jeu](studio/dir-jeu.md) ; pose de vol : [dir-creatures](studio/dir-creatures.md) | [caméra refaite](systemes/camera-de-la-rive.md) (`c36b280`), pilote automatique seulement |
+| Options de sensibilité manquantes | [dir-jeu](studio/dir-jeu.md) | [panneau Commandes](systemes/options-commandes-image.md), réglages lus par le jeu ; non essayé à la main |
+| Options vidéo manquantes (préréglages et réglages séparés) | [dir-jeu](studio/dir-jeu.md), [dir-technique](studio/dir-technique.md), [dir-monde](studio/dir-monde.md) | [panneau Image](systemes/options-commandes-image.md) appliqué à la rive ; non essayé à la main, coût non mesuré |
 | Partie créature : une ébauche, manque de réalisme | [dir-creatures](studio/dir-creatures.md), [dir-monde](studio/dir-monde.md) | en cours |
 | Les modèles 3D (pierres, etc.) se traversent | [dir-monde](studio/dir-monde.md) | en cours (lot « modèles ») |
 | Textures répétitives et sans relief | [dir-monde](studio/dir-monde.md) | en cours ([étude](references/textures.md)) |
 | Effet « waouh » : reflets du ciel la nuit, nuages volumétriques optimisés, petits détails | [dir-monde](studio/dir-monde.md), avec [dir-son](studio/dir-son.md) | en cours ([étude](references/effet-waouh.md)) |
-| HUD pas partout au style « Membrane », police pas appliquée partout | [dir-jeu](studio/dir-jeu.md) | audit de tous les écrans prévu |
-| Un éditeur de créature au début | [dir-jeu](studio/dir-jeu.md), [dir-creatures](studio/dir-creatures.md), [dir-technique](studio/dir-technique.md) | [spec 011](specs/011-la-trame-editeur-de-creature.md) écrite, pas de code |
-| Des parties différentes à chaque fois | les cinq directions | [spec 012](specs/012-la-donne-tirage-par-partie.md) écrite, pas de code |
+| HUD pas partout au style « Membrane », police pas appliquée partout | [dir-jeu](studio/dir-jeu.md) | [thème et police communs](systemes/ecran-style-membrane.md) (`25b8ea4`) ; pas joué à la main, juge pas lancé |
+| Un éditeur de créature au début | [dir-jeu](studio/dir-jeu.md), [dir-creatures](studio/dir-creatures.md), [dir-technique](studio/dir-technique.md) | [spec 011](specs/011-la-trame-editeur-de-creature.md) ; [règles](systemes/la-trame.md) écrites, écran en cours |
+| Des parties différentes à chaque fois | les cinq directions | [spec 012](specs/012-la-donne-tirage-par-partie.md) ; [règles](systemes/la-donne.md) écrites, branchement en cours |
 
 ## Jamais vérifié
 

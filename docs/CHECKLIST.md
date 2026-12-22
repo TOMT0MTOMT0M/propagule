@@ -395,11 +395,11 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 | ✅ | Première mort offerte | `Shore::spare` (`shore.rs`), testé |
 | 🟧 | Courbe des vingt premières minutes | réglée (`shore/curve.rs`), pas jouée à la main |
 | 🟧 | Allures Calme, Vive, Rude | dans la règle (`Temper`) ; aucun menu |
-| 🟧 | Accessibilité | taille du texte, contraste, secousses, éclairs, touches (`ui/comfort_menu.gd`, `ui/bindings_menu.gd`) ; pas de vitesse du monde |
+| 🟧 | Accessibilité | taille du texte, contraste, secousses, éclairs, touches, sensibilités, inversions, zones mortes (`ui/comfort_menu.gd`, `ui/bindings_menu.gd`, `ui/controls_menu.gd`) ; pas de vitesse du monde ; manette non essayée |
 | 🟧 | Arbre de lignée et bilan de fin | bilan de fin affiché (`game.gd` `_show_report`) ; pas d'arbre |
 | ✅ | Rivales (bots) et classement (déc. 23) | trois lignées et classement au bilan (`_ranking`) |
 | ⬜ | Dix moments : séparation, ombre, renversement mis en scène (dont le renversement) | non produits |
-| ✅ | Guide en jeu (ajout, décision 36) (déc. 36) | `guide.gd`, `guide_lines.gd` |
+| ✅ | Guide en jeu (ajout, décision 36) (déc. 36) | `guide.gd`, `guide_lines.gd` ; rive : `shore_lines.gd`, touches réassignées affichées |
 
 ### 4.3 Progression : les 72 déblocages (par famille)
 
@@ -519,7 +519,7 @@ Les 15 organes étranges :
 | 🟧 | Menu principal (déc. 49) | `game/main_menu.gd` ; pas de Crédits, et il s'affiche dès la première ouverture |
 | 🟧 | Nouvelle lignée (globe, allure, nom) | globe ; ni allure ni nom |
 | 🟧 | Sauvegarde automatique, trois lignées, migrations (déc. 48, spec 008 critère 9 ; reprise complète sans test) | trois lignées au choix, une partie par lignée (`game/lineage_pick.gd`) ; reprise sans test, pas de migration |
-| 🟧 | Options (image, son, commandes, accessibilité) (touches modifiables) | verre, taille, volume, guide, réduction, confort, touches réassignables ; pas d'options d'image ; la rive écrit encore ses touches en dur |
+| 🟧 | Options (image, son, commandes, accessibilité) (touches modifiables) | verre, taille, volume, guide, réduction, confort, touches réassignables, panneaux Commandes et Image ; guide de la rive aux touches réelles ; non essayé à la main ([page](systemes/options-commandes-image.md)) |
 | 🟧 | Pause, fin, crédits | pause, bilan et fins de nuit ; pas de crédits |
 | 🟧 | Musique : motif de quatre notes | `audio/music/` ; joue dès le menu, scène du globe, bascules sur la mesure ; à écouter |
 | 🟧 | Récompenses par âge | six dépôts en cellule, trois sur la rive (`progress/catalog.gd`) ; rien au-delà |

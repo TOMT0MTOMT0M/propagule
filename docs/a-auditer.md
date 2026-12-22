@@ -12,3 +12,7 @@ Vérifications mises de côté pour aller plus vite (règle « Rythme » de `CLA
 - Peau des créatures : bruit à dérivées proche de la version d'I. Quilez, hachage PCG3D, relief sans tangentes : licences à vérifier et à noter dans THIRD_PARTY.md ; cuisson des motifs trop lente (5 min pour 3 créatures) ; écailles facettées en gros plan.
 - Paysage : temps par image non mesuré (17 millions de triangles au profil élevé, arbres sans niveaux de détail, SDFGI) ; feuillage en cartes découpées ; poutre d'acier à remplacer par une trace de rouille (cohérence avec monde.md). **Réglé le 22/12/2026** : niveaux de détail des arbres et poutre d'acier retirée (voir [ROADMAP](ROADMAP.md)) ; le reste ouvert.
 - Mesures de temps d'image : reportées à la grande optimisation, après intégration (décision de Tom du 22/12/2026).
+- HUD de la rive : coût du verre ajouté par le lot thème (`25b8ea4`) non mesuré.
+- Cellule : pastilles du refus de manger et de l'essoufflement, budget de 1 ms non mesuré.
+- Lots thème (`25b8ea4`) et HUD cellule (`26c2206`) : le `juge` n'a pas été lancé.
+- Lots caméra, chargement, rive (touches, guide, sons), thème : vérifiés au pilote automatique seulement, pas joués à la main.

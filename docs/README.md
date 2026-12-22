@@ -83,10 +83,23 @@ Lecture du code seule, aucune mesure : les gains sont estimés. Réparties entre
 | [006](specs/006-meteo.md) | Météo et ciel | en GDScript, dans le paysage et sur la rive ; à porter en Rust |
 | [007](specs/007-deblocages-premier-lot.md) | Déblocages : premier lot de la Strate | fait côté Godot |
 | [008](specs/008-creature-jouable.md) | Créature jouable : la première nuit | construite en partie ; portée à l'aube en jeu ; choix provisoires à valider par Tom |
-| [009](specs/009-regles-cellule-complements.md) | Compléments des règles de cellule | fait et allumé en jeu ; son en-tête « non branché » est dépassé ; rythme en cours de réglage |
+| [009](specs/009-regles-cellule-complements.md) | Compléments des règles de cellule | fait et allumé en jeu ; rythme provisoire, à régler en jouant |
 | [010](specs/010-assemblage.md) | Assemblage : un seul jeu, lancement, première nuit, portée | fait ; les mentions « jamais joué à la main » datent d'avant l'essai de Tom |
-| [011](specs/011-la-trame-editeur-de-creature.md) | La Trame : éditeur de créature à la sortie de l'eau | spec écrite, pas de code |
-| [012](specs/012-la-donne-tirage-par-partie.md) | La Donne : chaque partie différente | spec écrite, pas de code |
+| [011](specs/011-la-trame-editeur-de-creature.md) | La Trame : éditeur de créature à la sortie de l'eau | règles écrites ; écran en cours |
+| [012](specs/012-la-donne-tirage-par-partie.md) | La Donne : chaque partie différente | règles écrites ; branchement sur la rive en cours |
+
+## `systemes/` : une page par système construit
+
+| Document | À quoi il sert | État |
+|---|---|---|
+| [options-commandes-image.md](systemes/options-commandes-image.md) | Panneaux Commandes et Image, réglages vidéo | à jour au 22/12/2026 |
+| [camera-de-la-rive.md](systemes/camera-de-la-rive.md) | Caméra de l'âge de la créature | à jour au 22/12/2026 |
+| [rideau-de-chargement.md](systemes/rideau-de-chargement.md) | Rideau entre les scènes | à jour au 22/12/2026 |
+| [cellule-rythme-refus-souffle.md](systemes/cellule-rythme-refus-souffle.md) | Rythme de la cellule, refus de manger, essoufflement | à jour au 22/12/2026 |
+| [ecran-style-membrane.md](systemes/ecran-style-membrane.md) | Comment faire un écran dans le style « Membrane » | à jour au 22/12/2026 |
+| [la-donne.md](systemes/la-donne.md) | Tirage par partie : règles et pont | à jour au 22/12/2026 |
+| [la-trame.md](systemes/la-trame.md) | Composition de la créature : règles | à jour au 22/12/2026 |
+| [rive-guide-touches-sons.md](systemes/rive-guide-touches-sons.md) | Guide, touches réassignables et sons de la rive | à jour au 22/12/2026 |
 
 ## `adr/` : décisions techniques
 

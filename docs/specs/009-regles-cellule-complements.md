@@ -1,6 +1,6 @@
 # 009 — Règles de la phase cellule : compléments
 
-**Statut :** règles Rust (`core_sim`), 22/12/2026. Non branché au pont. Toutes les valeurs sont provisoires, à régler en jouant.
+**Statut :** règles Rust (`core_sim`), 22/12/2026. Allumées en jeu et reliées au pont (refus et essoufflement compris, voir [la page](../systemes/cellule-rythme-refus-souffle.md)). Toutes les valeurs sont provisoires, à régler en jouant.
 **Source :** décisions 4, 5, 6, 14 et 23 ; `phase-cellule.md` §4, §7 ; `boucle-de-jeu.md` §3, §4, §6.
 
 ## Principe

@@ -46,7 +46,7 @@ créature, aube ou mort, puis un jour de plus.
 
 Valeurs provisoires, personne n'a encore joué à la main.
 
-- Vue : en vol elle recule (envergure), s'ouvre avec la vitesse (champ + 4 à 18°), gîte un peu en virage (0,22 de l'inclinaison) et se recale derrière le corps après 1,2 s sans toucher au regard. En plongée elle passe sous la surface (`shore/underwater.gd`).
+- Vue (`shore/shore_camera.gd`, voir [la page caméra](../systemes/camera-de-la-rive.md)) : en vol elle recule (envergure), s'ouvre avec la vitesse (champ + 3 à 14°), garde l'horizon droit (décision 74, pas de gîte en virage) et se recale derrière le corps après 1,5 s sans toucher au regard. En plongée elle passe sous la surface (`shore/underwater.gd`).
 - Arbres : en vol, les houppiers (72 % de leur largeur) et les troncs se contournent d'eux-mêmes au dernier moment, sinon se heurtent et coûtent jusqu'à 60 % de la vitesse. Le relief ne se traverse pas.
 - Chasseuse (`core_sim::shore`) : elle ne suit pas une proie portée par ses voiles. Elle va la guetter sur la berge la plus proche (7 m en retrait), puis à 8 m de l'entrée du gîte, en changeant toutes les 25 s. Une charge cesse au décollage et compte comme une fuite réussie.
 - On se pose pour manger, boire et dormir (aucune action en l'air). Battre coûte du souffle ; à sec dans l'eau, on se noie.
