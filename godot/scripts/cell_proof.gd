@@ -37,6 +37,14 @@ const KIND_CRYSTAL := 3
 const KIND_MOTE := 4
 const KIND_RING := 5
 const KIND_SPILL := 6
+const KIND_SHRED := 7
+const KIND_CLOUD := 8
+## Dépouilles : lambeaux et nuage d'une cellule morte, que les voisines viennent brouter.
+const MAX_REMAINS := 220
+const REMAINS_SECONDS := 9.0
+const SWARMS := 7
+const RODS_PER_SWARM := 20
+const VESTIGES := 4
 const MAX_SPARKS := 260
 const MEAL_SECONDS := 2.4
 ## Deux prises à moins de ce délai s'enchaînent : chaque effet monte d'un cran.
@@ -88,6 +96,10 @@ var _meals: Array[Dictionary] = []
 var _sparks: Array[Dictionary] = []
 var _food_seen := {}
 var _off := {}
+var _remains: Array[Dictionary] = []
+var _player_id := 0
+## Réserve montrée par la cellule du joueur : -1 affamée, 0 ordinaire, 1 repue.
+var _vigor := 0.0
 var _shake := 0.0
 var _tier_time := TIER_SECONDS
 var _rng := RandomNumberGenerator.new()
@@ -104,6 +116,9 @@ var _food := MultiMeshInstance2D.new()
 var _cells := MultiMeshInstance2D.new()
 var _glints := MultiMeshInstance2D.new()
 var _near_grains := MultiMeshInstance2D.new()
+var _vestiges := MultiMeshInstance2D.new()
+var _rods := MultiMeshInstance2D.new()
+var _corpses := MultiMeshInstance2D.new()
 var _lens := ColorRect.new()
 
 
@@ -214,10 +229,21 @@ func _build_layers() -> void:
 	_setup_grains(_debris, DEBRIS, -1.0)
 	_debris.material.set_shader_parameter("debris", true)
 	add_child(_debris)
+	_setup_grains(_vestiges, VESTIGES, -0.45)
+	_vestiges.material.set_shader_parameter("debris", true)
+	_vestiges.material.set_shader_parameter("vestige", true)
+	add_child(_vestiges)
+	_setup_rods()
+	add_child(_rods)
 	add_child(_world)
 	_food.multimesh = _multimesh(1.7, true)
 	_food.material = _material(FOOD_SHADER)
 	_world.add_child(_food)
+	_corpses.multimesh = _multimesh(1.7, true)
+	_corpses.multimesh.instance_count = MAX_REMAINS
+	_corpses.multimesh.visible_instance_count = 0
+	_corpses.material = _food.material
+	_world.add_child(_corpses)
 	_setup_cells(_cells)
 	_world.add_child(_cells)
 	_glints.multimesh = _multimesh(1.7, true)
@@ -255,8 +281,10 @@ func _switch_off(names: PackedStringArray) -> void:
 				_near_grains.hide()
 			"debris":
 				_debris.hide()
+				_vestiges.hide()
+				_rods.hide()
 			"current":
-				for node: CanvasItem in [_backdrop, _far_grains, _debris, _near_grains]:
+				for node: CanvasItem in [_backdrop, _far_grains, _debris, _vestiges, _near_grains]:
 					node.material.set_shader_parameter("current_on", false)
 			"membrane", "vacuoles":
 				_cells.material.set_shader_parameter(effect + "_on", false)
@@ -295,6 +323,24 @@ func _setup_grains(node: MultiMeshInstance2D, count: int, side: float) -> void:
 	RenderingServer.canvas_item_set_custom_rect(node.get_canvas_item(), true, everywhere)
 
 
+## Bancs de bâtonnets : tous les membres d'un banc partagent sa graine et sa profondeur.
+func _setup_rods() -> void:
+	_setup_grains(_rods, SWARMS * RODS_PER_SWARM, -0.4)
+	_rods.material.set_shader_parameter("rods", true)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	for swarm in SWARMS:
+		var octave := (swarm + rng.randf() * 0.5) / SWARMS
+		var shared := Color(rng.randf(), rng.randf(), octave, -0.5 * rng.randf() * rng.randf())
+		for k in RODS_PER_SWARM:
+			var i := swarm * RODS_PER_SWARM + k
+			# Plus serrés au coeur qu'au bord.
+			var at := Vector2.from_angle(rng.randf() * TAU) * 0.5 * pow(rng.randf(), 0.8)
+			var member := Color(at.x + 0.5, at.y + 0.5, rng.randf(), rng.randf())
+			_rods.multimesh.set_instance_color(i, member)
+			_rods.multimesh.set_instance_custom_data(i, shared)
+
+
 func _multimesh(half: float, with_data: bool) -> MultiMesh:
 	var corners := PackedVector2Array(
 		[Vector2(-half, -half), Vector2(half, -half), Vector2(half, half), Vector2(-half, half)]
@@ -326,6 +372,8 @@ func _um_per_px() -> float:
 func _update_view(delta: float) -> void:
 	var player: Dictionary = _source.call("player")
 	var cells: Array = _source.call("cells")
+	_player_id = player["id"] if player["id"] != 0 else _player_id
+	_feel(player, delta)
 	_track_cells(cells, delta)
 	if _shown.has(player["id"]):
 		_camera = _shown[player["id"]]["pos"]
@@ -346,6 +394,7 @@ func _update_view(delta: float) -> void:
 	_draw_cells(player["id"])
 	_draw_food()
 	_draw_sparks(delta)
+	_draw_remains(delta)
 	_draw_giants(cells, screen)
 	_atlas.flush()
 
@@ -359,14 +408,17 @@ func _update_view(delta: float) -> void:
 	_lens.material.set_shader_parameter("burst", _tier_time / TIER_SECONDS)
 	for node in _animated_layers():
 		node.material.set_shader_parameter("clock", _clock)
-	for node: CanvasItem in [_far_grains, _debris, _near_grains]:
+	_rods.material.set_shader_parameter("player_px", player["radius"] / _um_per_px())
+	for node: CanvasItem in [_far_grains, _debris, _vestiges, _rods, _near_grains]:
 		node.material.set_shader_parameter("screen", screen)
 		node.material.set_shader_parameter("camera_um", _camera)
 		node.material.set_shader_parameter("um_per_px", _um_per_px())
 
 
 func _animated_layers() -> Array[CanvasItem]:
-	return [_backdrop, _giants, _far_grains, _debris, _food, _cells, _near_grains, _lens]
+	return [
+		_backdrop, _giants, _far_grains, _debris, _vestiges, _rods, _food, _cells, _near_grains, _lens
+	]
 
 
 ## La vue ne bouge que lorsqu'un palier change : entre deux paliers, on se voit grossir.
@@ -427,7 +479,88 @@ func _track_cells(cells: Array, delta: float) -> void:
 		state["species"] = cell["species"]
 		state["row"] = _atlas.row(cell["recipe"], _source)
 		alive[id] = state
+	_mourn(alive)
 	_shown = alive
+
+
+## La faim et la satiété se lisent sur le corps : l'énergie et la panse que donne la source.
+func _feel(player: Dictionary, delta: float) -> void:
+	var energy: float = player.get("energy", 0.7)
+	var full := maxf(player.get("gut", 0.0) * 1.6, (energy - 0.75) * 4.0)
+	var goal := clampf(full, 0.0, 1.0) - clampf((0.5 - energy) / 0.35, 0.0, 1.0)
+	if _options.has("vigor"):
+		goal = float(_options["vigor"])
+	_vigor = lerpf(_vigor, goal, 1.0 - exp(-2.0 * delta))
+
+
+## Une cellule qui disparaît en plein cadre est morte : elle se défait en lambeaux et en nuage.
+func _mourn(alive: Dictionary) -> void:
+	var half := get_viewport_rect().size * _um_per_px() * 0.5
+	for id: int in _shown:
+		if alive.has(id):
+			continue
+		var state: Dictionary = _shown[id]
+		var gap: Vector2 = (state["pos"] - _camera).abs()
+		if gap.x > half.x * 0.9 or gap.y > half.y * 0.9:
+			continue
+		var pigment := PLAYER_PIGMENT if id == _player_id else _pigment_of(state)
+		# Le pigment est ce qui est absorbé : la couleur vue est ce qui passe.
+		var tone := Color(exp(-pigment.r), exp(-pigment.g), exp(-pigment.b)) * 0.55
+		var radius: float = state["radius"]
+		for i in 42:
+			if _remains.size() >= MAX_REMAINS:
+				return
+			var cloud := i < 7
+			var way := Vector2.from_angle(_rng.randf() * TAU)
+			var reach := _rng.randf_range(0.0, 0.9)
+			var piece := {"kind": KIND_CLOUD if cloud else KIND_SHRED, "tone": tone}
+			piece["pos"] = state["pos"] + way * radius * reach * (0.6 if cloud else 1.0)
+			piece["push"] = way * radius * _rng.randf_range(0.1, 0.9 if not cloud else 0.3)
+			piece["size"] = radius * _rng.randf_range(0.07, 0.20)
+			if cloud:
+				piece["size"] = radius * _rng.randf_range(0.45, 0.75)
+			piece["age"] = 0.0
+			piece["life"] = REMAINS_SECONDS * _rng.randf_range(0.55, 1.0)
+			piece["seed"] = _rng.randf()
+			_remains.append(piece)
+
+
+## Les débris dérivent, puis les voisines les attirent et les avalent (effet visuel seul).
+func _draw_remains(delta: float) -> void:
+	var drag := exp(-1.6 * delta)
+	var kept: Array[Dictionary] = []
+	for piece in _remains:
+		piece["age"] += delta
+		var at: Vector2 = piece["pos"] + piece["push"] * delta
+		piece["push"] *= drag
+		var eaten := false
+		if piece["kind"] == KIND_SHRED and piece["age"] > 1.6:
+			for state: Dictionary in _shown.values():
+				var toward: Vector2 = state["pos"] - at
+				var room: float = toward.length() - state["radius"] * 0.85
+				if room > state["radius"] * 3.0:
+					continue
+				eaten = room < 0.0
+				var pull: float = state["radius"] * 1.4 * (1.0 - clampf(room / state["radius"] / 3.0, 0.0, 1.0))
+				at += toward.normalized() * pull * delta
+				break
+		piece["pos"] = at
+		if not eaten and piece["age"] < piece["life"]:
+			kept.append(piece)
+	_remains = kept
+	var mesh := _corpses.multimesh
+	mesh.visible_instance_count = _remains.size()
+	for i in _remains.size():
+		var piece := _remains[i]
+		var t: float = piece["age"] / piece["life"]
+		var cloud: bool = piece["kind"] == KIND_CLOUD
+		var size: float = piece["size"] * (1.0 + 1.6 * t if cloud else 1.0 - 0.35 * t)
+		var spin: float = piece["seed"] * TAU + piece["age"] * (piece["seed"] - 0.5)
+		# Le second nombre est ici l'opacité : pleine au début, diluée à la fin.
+		var opacity := smoothstep(0.0, 0.05, t) * (1.0 - smoothstep(0.55, 1.0, t))
+		var data := Color(piece["seed"], opacity, piece["kind"], 0.0)
+		_put_speck(mesh, i, piece["pos"], spin, size, data)
+		mesh.set_instance_color(i, piece["tone"])
 
 
 ## Ressort de la pulsation, et extinction des éclats.
@@ -663,6 +796,7 @@ func _write_deform(i: int, state: Dictionary, is_player: bool) -> void:
 	if is_player and _tier_time < TIER_SECONDS:
 		_deform[wave] = maxf(_tier_time / TIER_SECONDS, 0.001)
 	_deform[wave + 2] = state["hurt_angle"]
+	_deform[wave + 3] = _vigor if is_player else 0.0
 
 
 func _write_meals(row_of: Dictionary) -> void:
@@ -741,6 +875,18 @@ func _draw_food() -> void:
 		# À portée du joueur, elle s'illumine : l'envie avant la prise.
 		var shine := 1.0 - smoothstep(tempting * 0.4, tempting, at.distance_to(_camera))
 		var angle := luck * TAU + 0.35 * sin(_clock * 0.4 + phase)
+		# Chaque sorte a son allure : la miette tressaute, la fibre tourne, la perle tangue.
+		match _food_kind(luck):
+			KIND_ALGAE:
+				at += Vector2(sin(_clock * 9.0 + phase * 3.0), cos(_clock * 11.0 + phase)) * size * 0.07
+				angle += _clock * (0.6 if luck > 0.12 else -0.6)
+			KIND_DIATOM:
+				angle += sin(_clock * 0.3 + phase) * 1.2
+				at += Vector2.from_angle(angle) * sin(_clock * 1.4 + phase) * size * 0.25
+			KIND_CRYSTAL:
+				at.y += sin(_clock * 1.7 + phase) * size * 0.18
+				size *= 1.0 + 0.05 * sin(_clock * 2.4 + phase)
+				angle = 0.0
 		_put_speck(mesh, i, at, angle, size, Color(luck, 0.0, _food_kind(luck), shine))
 		i += 1
 	for meal in _meals:

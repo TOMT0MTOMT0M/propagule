@@ -30,7 +30,8 @@ varying vec2 p_unit;
 varying flat vec4 v_custom; // ligne de recette, effort, phase du battement, flou
 varying flat vec4 v_tint; // pigment, rayon en micromètres
 varying flat vec4 v_self; // graine, renflement, éclat, blessure
-varying flat vec4 v_wave; // onde de palier (0 : aucune), son origine, angle du coup
+varying flat vec4 v_wave; // onde de palier (0 : aucune), son origine, angle du coup, réserve
+// (de -1, affamée, à 1, repue ; 0 pour les autres cellules)
 varying flat vec4 v_contact[4];
 varying flat vec4 v_meal[3];
 
@@ -70,6 +71,8 @@ float granules(vec2 p, float density, float soft) {
 	}
 	float rad = 0.13 + 0.20 * pick.y * pick.y;
 	vec2 at = rad + (1.0 - 2.0 * rad) * hash22(i + 17.0);
+	// Agitation brownienne : chaque grain tremble de son côté.
+	at += 0.045 * vec2(sin(clock * 7.0 + pick.y * 90.0), cos(clock * 8.3 + pick.x * 70.0));
 	float d = length(p - i - at);
 	return (1.0 - smoothstep(rad * 0.35, rad + soft, d)) * rad * 3.6;
 }
@@ -124,10 +127,15 @@ float membrane(vec2 p, int row, float seed, out float depth) {
 	// La membrane ondule lentement, et se plisse par endroits.
 	radius *= 1.0 + 0.010 * sin(3.0 * a + clock * 1.1 + seed);
 	radius *= 1.0 + 0.055 * crest(a) - 0.13 * wound(a);
+	// Affamée, elle s'affaisse et flotte ; repue, elle se tend.
+	float hungry = max(-v_wave.w, 0.0);
+	float full = max(v_wave.w, 0.0);
+	radius *= 1.0 + 0.035 * full - hungry * (0.07 + 0.050 * sin(3.0 * a + seed + clock * 0.45)
+			+ 0.030 * sin(7.0 * a - clock * 0.60));
 	if (membrane_on) {
-		radius *= 1.0 + 0.020 * sin(2.0 * a + clock * 0.37 + seed * 1.3)
+		radius *= 1.0 + (0.020 * sin(2.0 * a + clock * 0.37 + seed * 1.3)
 				+ 0.014 * sin(5.0 * a - clock * 0.53 + seed * 2.1)
-				+ 0.008 * sin(9.0 * a + clock * 0.81 + seed * 3.7);
+				+ 0.008 * sin(9.0 * a + clock * 0.81 + seed * 3.7)) * (1.0 + hungry - 0.7 * full);
 		if (v_custom.w < 0.04 && abs(r / radius - 1.0) < 0.2) {
 			vec2 ring = p / r;
 			float where = smoothstep(0.42, 0.68, noise(ring * 2.1 + seed + clock * 0.03));
@@ -340,11 +348,26 @@ void field(vec2 p, int row, float aa, out float thick, out vec3 pigment, out flo
 			float room = smoothstep(0.05, 0.24, depth + 0.16 * (mottled - 0.5)) * fine;
 			float rods = granules(vec2(g.x + g.y * 0.6, (g.y - g.x * 0.6) * 2.6) * 6.0 + seed, 0.5, aa * grain * 14.0);
 			float dust = granules(g * 19.0 + seed, 0.75, aa * grain * 19.0);
-			float beads = granules((g + stream) * 9.0 - seed, 0.42, aa * grain * 9.0);
-			thick += room * (0.13 * mottled + 0.034 * dust + 0.055 * beads + 0.035 * rods);
+			// Cyclose : le courant monte dans l'axe et redescend le long des bords. Deux phases
+			// fondues l'une dans l'autre, pour couler sans jamais s'étirer.
+			vec2 flow = vec2(1.0 - p.x * p.x - 3.0 * p.y * p.y, 2.0 * p.x * p.y) * grain * 0.55;
+			float phase = fract(clock * 0.22);
+			float other = fract(phase + 0.5);
+			float beads = granules((g - flow * (phase - 0.5)) * 9.0 - seed, 0.45, aa * grain * 9.0)
+					* (1.0 - abs(2.0 * phase - 1.0));
+			beads += granules((g - flow * (other - 0.5)) * 9.0 + seed + 31.0, 0.45, aa * grain * 9.0)
+					* (1.0 - abs(2.0 * other - 1.0));
+			float full = max(v_wave.w, 0.0);
+			if (full > 0.02) {
+				// Repue : des poches de nourriture encombrent le cytoplasme.
+				float stock = granules((g - flow * 0.06 * sin(clock * 0.5)) * 4.2 + seed * 3.0, 0.75 * full, aa * grain * 4.2);
+				thick += room * stock * 0.16;
+				pigment += room * stock * vec3(0.20, 0.24, 0.20);
+			}
+			thick += room * (0.13 * mottled + 0.034 * dust + 0.075 * beads + 0.035 * rods);
 			pigment += room * (vec3(0.55) * (mottled - 0.36) + dust * vec3(0.13, 0.14, 0.15)
 					+ rods * vec3(0.10, 0.11, 0.10)
-					+ beads * vec3(0.12, 0.15, 0.18));
+					+ beads * vec3(0.17, 0.21, 0.24)) * (1.0 + 0.5 * v_wave.w);
 			if (vacuoles_on && !distant) {
 				vacuoles(p, seed, soft, inside * fine * smoothstep(0.0, 0.05, depth), thick, pigment);
 			}
@@ -470,19 +493,22 @@ void fragment() {
 	float inner_rim = exp(-pow((sd + w * 3.4) / (w * 1.5), 2.0)) / (1.0 + blur * 12.0);
 	float halo = exp(-max(sd, 0.0) / (0.055 + blur)) * (1.0 - inside);
 
-	vec3 tint = v_tint.rgb;
+	float hungry = max(-v_wave.w, 0.0);
+	float full = max(v_wave.w, 0.0);
+	vec3 tint = mix(v_tint.rgb, vec3(dot(v_tint.rgb, vec3(0.33))), 0.55 * hungry) * (1.0 + 0.25 * full);
 	vec3 absorb = max(pigment, vec3(0.0)) * (distant ? 0.5 : 1.0);
-	absorb += inside * tint * (0.17 + 0.32 * thick);
+	absorb *= 1.0 - 0.45 * hungry;
+	absorb += inside * tint * (0.17 + 0.32 * thick) * (1.0 - 0.5 * hungry + 0.35 * full);
 	absorb += (leaflet + pleat * 0.42) * (tint * 0.30 + vec3(0.48));
 	vec3 through = exp(-absorb * gain);
-	float light = relief + inner_rim * 0.10 + halo * 0.13 / (1.0 + blur * 6.0);
+	float light = relief + inner_rim * (0.10 + 0.22 * full) + halo * 0.13 / (1.0 + blur * 6.0);
 	through *= 1.0 + min(light, 0.0);
 	float least = min(through.r, min(through.g, through.b));
 	vec3 color = BACKDROP * (through - least);
 	color += vec3(1.0, 0.985, 0.94) * max(light, 0.0) * 0.72;
 	// Léger voile laiteux : le cytoplasme diffuse la lumière.
 	float alpha = 1.0 - least;
-	float veil = inside * 0.04;
+	float veil = inside * (0.04 + 0.16 * hungry);
 	color = color * (1.0 - veil) + BACKDROP * 1.15 * veil;
 	alpha = alpha + veil * (1.0 - alpha);
 	// Récompense et danger, en lumière ajoutée : éclat doré du repas, crête du palier, coup.

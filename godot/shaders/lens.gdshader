@@ -1,4 +1,5 @@
-// L'objectif : bords moins nets, aberration légère, halo, vignettage, grain du capteur.
+// L'objectif : bords moins nets, aberration légère, halo, vignettage, grain du capteur,
+// poussières posées sur l'optique, mise au point qui respire.
 shader_type canvas_item;
 render_mode unshaded;
 
@@ -33,14 +34,27 @@ vec3 soft_read(vec2 uv, float radius, vec2 px) {
 	return sum / 12.0;
 }
 
+// Poussières sur la lentille : fixes à l'écran, floues, à peine là.
+float dust(vec2 at) {
+	vec2 i = floor(at / 230.0);
+	vec2 luck = vec2(hash21(i + 3.1), hash21(i + 11.7));
+	if (hash21(i + 27.3) > 0.20) {
+		return 0.0;
+	}
+	vec2 v = at - (i + 0.2 + 0.6 * luck) * 230.0;
+	float rad = 4.0 + 13.0 * luck.y * luck.y;
+	float d = length(v * vec2(1.0, 0.8 + 0.4 * luck.x)) / rad;
+	return (1.0 - smoothstep(0.55, 1.25, d)) * 0.050 - exp(-pow((d - 1.3) / 0.25, 2.0)) * 0.018;
+}
+
 void fragment() {
 	vec2 px = SCREEN_PIXEL_SIZE;
 	vec2 at = (SCREEN_UV - 0.5) * vec2(px.y / px.x, 1.0);
 	float r2 = dot(at, at);
 	float unit = 1.0 / (px.y * 1080.0);
-	float field = field_on ? smoothstep(0.22, 1.05, r2) * 2.2 : 0.0;
+	float field = field_on ? smoothstep(0.22, 1.05, r2) * (2.2 + 0.7 * sin(clock * 0.37)) : 0.0;
 	float radius = (field + defocus * 13.0) * unit;
-	vec2 split = at * r2 * (3.2 + defocus * 5.0) * unit * px;
+	vec2 split = at * r2 * (2.0 + defocus * 5.0) * unit * px;
 	vec2 uv = SCREEN_UV;
 	float flash = 0.0;
 	if (burst < 1.0) {
@@ -70,9 +84,10 @@ void fragment() {
 	color *= mix(vec3(0.93, 1.0, 1.05), vec3(1.02, 1.0, 0.98), smoothstep(0.1, 0.7, grey));
 	color += vec3(1.0, 0.86, 0.58) * flash;
 	color *= 1.0 - 0.42 * smoothstep(0.18, 1.15, r2);
+	color *= 1.0 - dust(SCREEN_UV / px * unit);
 	if (grain_on) {
 		float grain = hash21(FRAGCOORD.xy + fract(clock * 7.13) * 91.0) - 0.5;
-		color += grain * 0.020;
+		color += grain * 0.015;
 	}
 	COLOR = vec4(color, 1.0);
 }

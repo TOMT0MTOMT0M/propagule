@@ -12,6 +12,11 @@ uniform float octaves = 1.6;
 uniform bool current_on = true;
 // Couche des débris : flocons organiques, fibres textiles et éclats de plastique usés.
 uniform bool debris = false;
+// Vestiges : deux ou trois débris humains, bien plus grands (fil synthétique, éclat de verre).
+uniform bool vestige = false;
+// Bancs de bâtonnets : COLOR porte la place de chacun dans son banc.
+uniform bool rods = false;
+uniform float player_px = 140.0; // rayon du joueur à l'écran, au centre
 
 varying flat vec3 v_look; // flou 0..1, opacité, teinte
 varying vec2 v_at;
@@ -39,7 +44,12 @@ void vertex() {
 				sin(at_um.y * 3.1 + clock * 0.33) + 0.5 * sin(at_um.x * 4.3 - clock * 0.21),
 				cos(at_um.x * 2.7 - clock * 0.27) + 0.5 * cos(at_um.y * 5.1 + clock * 0.24));
 	}
-	float blur = abs(depth);
+	// Agitation brownienne : les grains de l'eau ne tiennent pas en place.
+	center += screen.y / 1080.0 * 2.2 * vec2(
+			sin(clock * (4.0 + 3.0 * seed.x) + seed.y * 80.0),
+			cos(clock * (3.4 + 3.0 * seed.y) + seed.x * 70.0));
+	// La mise au point respire : les plans hors foyer s'adoucissent puis se reprennent.
+	float blur = clamp(abs(depth) * (1.0 + 0.18 * sin(clock * 0.37)), 0.0, 1.0);
 	float grain = 0.6 + 1.1 * fract(seed.x * 57.0 + seed.y * 31.0);
 	float size = (1.5 * grain * zoom + 30.0 * blur * blur * (0.4 + 0.5 * zoom)) * screen.y / 1080.0;
 	v_px = size;
@@ -48,12 +58,36 @@ void vertex() {
 	float fade = smoothstep(0.0, 0.2, s) * (1.0 - smoothstep(0.8, 1.0, s));
 	v_look = vec3(blur, fade / (1.0 + 11.0 * blur), fract(seed.x * 91.0));
 	v_debris = vec4(0.0);
-	if (debris) {
+	if (rods) {
+		vec4 member = COLOR;
+		float unit = screen.y / 1080.0 * zoom;
+		float turning = clock * (0.10 + 0.20 * seed.x) * (seed.y > 0.5 ? 1.0 : -1.0);
+		vec2 place = member.xy - 0.5;
+		place = mat2(vec2(cos(turning), sin(turning)), vec2(-sin(turning), cos(turning))) * place;
+		vec2 at = center + place * vec2(210.0, 120.0) * unit;
+		at += 4.0 * unit * vec2(sin(clock * 5.0 + member.z * 40.0), cos(clock * 4.3 + member.z * 60.0));
+		// Au passage du joueur, le banc s'écarte et tourbillonne.
+		vec2 gap = at - screen * 0.5;
+		float near = 1.0 - smoothstep(player_px, player_px * 3.0, length(gap));
+		float swirl = near * 1.1;
+		gap = mat2(vec2(cos(swirl), sin(swirl)), vec2(-sin(swirl), cos(swirl))) * gap;
+		at = screen * 0.5 + gap + normalize(gap + 1e-3) * near * player_px * 0.55;
+		float a = turning + 1.57 + (member.z - 0.5) * 1.4 + 0.25 * sin(clock * 2.0 + member.z * 30.0);
+		a = mix(a, atan(gap.y, gap.x) + 1.57, near);
+		size = (5.5 + 3.5 * member.w) * unit;
+		v_at *= vec2(1.0, 0.42);
+		v_px = size;
+		VERTEX = at + mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * v_at * size;
+		v_look = vec3(blur, 0.7 * fade / (1.0 + 2.5 * blur), member.z);
+	} else if (debris) {
 		float pick = fract(seed.x * 73.0 + seed.y * 19.0);
 		float luck = fract(seed.y * 61.0 + seed.x * 7.0);
 		float kind = pick < 0.52 ? 0.0 : (pick < 0.72 ? 1.0 : 2.0);
+		if (vestige) {
+			kind = INSTANCE_ID % 2 == 0 ? 1.0 : 2.0;
+		}
 		float base = kind < 0.5 ? 9.0 : (kind < 1.5 ? 62.0 : 8.5);
-		size = base * (0.6 + 0.8 * luck) * zoom * screen.y / 1080.0;
+		size = base * (0.6 + 0.8 * luck) * zoom * screen.y / 1080.0 * (vestige ? 2.5 : 1.0);
 		float a = luck * 40.0 + clock * (luck - 0.5) * 0.12;
 		v_at = v_at * vec2(1.0, kind > 0.5 && kind < 1.5 ? 0.40 : 1.0);
 		v_px = size;
@@ -111,13 +145,25 @@ vec4 shard(vec2 at, float luck, float soft, vec3 dye, float turned) {
 }
 
 void fragment() {
-	if (debris) {
+	if (rods) {
+		float soft = 1.2 / v_px + 0.25 * v_look.x;
+		float d = length(vec2(max(abs(v_at.x) - 0.75, 0.0), v_at.y)) - 0.27;
+		float body = 1.0 - smoothstep(-soft, soft, d);
+		float wall = body * exp(-pow((d + 0.07) / (0.08 + soft * 0.5), 2.0));
+		float a = body * 0.24 + wall * 0.55;
+		vec3 core = vec3(0.86, 0.95, 0.84) * body * (1.0 - smoothstep(-0.20, -0.02, d)) * 0.34;
+		COLOR = vec4(vec3(0.10, 0.20, 0.19) * a + core, a) * v_look.y;
+	} else if (debris) {
 		float luck = v_debris.y;
 		float soft = v_debris.z;
 		// Teintures passées par les siècles : bleu, rose, blanc laiteux.
 		float hue = fract(luck * 11.0);
 		vec3 dye = hue < 0.45 ? vec3(0.33, 0.45, 0.55)
-				: (hue < 0.70 ? vec3(0.62, 0.32, 0.36) : vec3(0.66, 0.70, 0.70));
+				: (hue < 0.70 ? vec3(0.46, 0.38, 0.52) : vec3(0.66, 0.70, 0.70));
+		if (vestige) {
+			// Verre roulé vert bouteille, fil bleu passé.
+			dye = v_debris.x < 1.5 ? vec3(0.22, 0.42, 0.62) : vec3(0.30, 0.56, 0.42);
+		}
 		vec4 made;
 		if (v_debris.x < 0.5) {
 			made = organic_flake(v_at, luck, soft);
