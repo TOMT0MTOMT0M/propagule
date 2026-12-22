@@ -76,10 +76,15 @@ float meadow_dry(vec4 a, vec4 b, vec2 w) {
 }
 
 // La teinte du pré pour une sécheresse déjà connue (`meadow_dry`) : elle n'est pas recalculée.
-vec3 meadow_tint_dry(float dry, vec2 w) {
+// `burnt` : le bruit des plaques roussies, `tone_noise(w * 0.19 + 53.0)` ou le canal b de `tone_map`.
+vec3 meadow_tint_burnt(float dry, float burnt) {
 	vec3 color = dry < 0.55 ? mix(site_lush, site_plain, dry / 0.55) : mix(site_plain, site_straw, (dry - 0.55) / 0.45);
 	// Quelques plaques roussies.
-	return mix(color, site_burnt, smoothstep(0.70, 0.86, tone_noise(w * 0.19 + 53.0)) * 0.55);
+	return mix(color, site_burnt, smoothstep(0.70, 0.86, burnt) * 0.55);
+}
+
+vec3 meadow_tint_dry(float dry, vec2 w) {
+	return meadow_tint_burnt(dry, tone_noise(w * 0.19 + 53.0));
 }
 
 // Sécheresse et teinte du pré en une lecture de la carte cuite au lieu de six bruits ; sans carte,
@@ -91,8 +96,7 @@ vec3 meadow_tint_at(vec4 a, vec4 b, vec2 w, vec2 uv, out float dry) {
 	}
 	vec3 baked = textureLod(tone_map, uv, 0.0).rgb;
 	dry = meadow_dry_zoned(a, b, w, baked.rg);
-	vec3 color = dry < 0.55 ? mix(site_lush, site_plain, dry / 0.55) : mix(site_plain, site_straw, (dry - 0.55) / 0.45);
-	return mix(color, site_burnt, smoothstep(0.70, 0.86, baked.b) * 0.55);
+	return meadow_tint_burnt(dry, baked.b);
 }
 
 vec3 meadow_tint(vec4 a, vec4 b, vec2 w) {

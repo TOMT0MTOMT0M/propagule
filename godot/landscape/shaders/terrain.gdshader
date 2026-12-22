@@ -163,8 +163,10 @@ void fragment() {
 		vec2 p = world.xz * 0.62;
 		vec2 dx = wdx.xz * 0.62;
 		vec2 dy = wdy.xz * 0.62;
+		// Zones de teinte et plaques d'échelle : une lecture de la carte cuite (tone_bake.gd), pas six bruits.
+		vec4 toned = tone_baked ? textureLod(tone_map, uv, 0.0) : vec4(tone_zones(world.xz), 0.0, tone_noise(world.xz * 0.23));
 		// Loin : laquelle des deux échelles l'emporte change par plaques de quelques mètres.
-		float second = clamp(smoothstep(0.35, 0.65, tone_noise(world.xz * 0.23)) + smoothstep(6.0, 40.0, dist) * 0.4 - 0.2, 0.0, 1.0);
+		float second = clamp(smoothstep(0.35, 0.65, toned.a) + smoothstep(6.0, 40.0, dist) * 0.4 - 0.2, 0.0, 1.0);
 		float hex = hex_tiling ? 1.0 - smoothstep(34.0, 48.0, dist) : 0.0;
 		float grass = meadow(a, b, world.z);
 		// Pente qui étire : celle de la carte, ou celle du triangle vu quand il est plus raide.
@@ -347,7 +349,7 @@ void fragment() {
 		ao *= mix(1.0, mix(1.0, 0.62, sunk_part), raised);
 		// Grande variation de teinte, pour casser l'uniformité.
 		color *= 0.78 + 0.5 * texture(layers, vec3(world.xz * 0.021, 0.0)).a;
-		vec2 zones = tone_zones(world.xz);
+		vec2 zones = toned.rg;
 		color *= mix(vec3(0.80, 0.90, 0.92), vec3(1.22, 1.08, 0.90), clamp(0.5 + zones.x + zones.y * 0.8, 0.0, 1.0));
 		// Taches d'un à deux mètres : herbe sèche, terre sombre, plus ou moins lustrées.
 		float blot = draped_noise(world, share, 0.85, 11.0) * 0.7 + draped_noise(world, share, 2.7, 0.0) * 0.3;
@@ -404,7 +406,8 @@ void fragment() {
 		float far_mix = grass * smoothstep(grass_reach * 0.3, grass_reach * 0.95, dist);
 		// Nulle de près : la teinte n'est calculée que là où elle entre, avec les zones déjà lues.
 		if (far_mix > 0.0) {
-			color = mix(color, meadow_tint_dry(meadow_dry_zoned(a, b, world.xz, zones), world.xz) * 0.85, far_mix);
+			float far_dry = meadow_dry_zoned(a, b, world.xz, zones);
+			color = mix(color, (tone_baked ? meadow_tint_burnt(far_dry, toned.b) : meadow_tint_dry(far_dry, world.xz)) * 0.85, far_mix);
 		}
 		ao *= mix(1.0, 0.62, grass * (1.0 - smoothstep(10.0, 60.0, dist)));
 		// Grain : une troisième échelle, lisible seulement au ras du sol.

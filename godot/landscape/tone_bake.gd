@@ -2,8 +2,8 @@ extends RefCounted
 ## Les grandes zones de teinte, cuites : `tone_zones` (cinq bruits) et les plaques roussies du pré
 ## (un bruit) ne dépendent que de la place dans le monde. Elles tiennent dans une carte de la
 ## zone jouable, calculée une fois par la carte graphique avec les mêmes formules que
-## tone.gdshaderinc. Chaque sommet d'herbe n'y fait plus qu'une lecture au lieu de six bruits,
-## dans toutes les passes (profondeur, couleur, ombres).
+## tone.gdshaderinc. Chaque sommet d'herbe et chaque pixel du sol proche n'y font plus qu'une
+## lecture au lieu de six bruits.
 
 const RES := 2048 # 0,19 m par texel pour 384 m : six texels dans la plus petite maille de bruit
 
@@ -43,8 +43,9 @@ void main() {
 	ivec2 at = ivec2(gl_GlobalInvocationID.xy);
 	// Centre du texel, comme `map_uv` le relit.
 	vec2 w = ((vec2(at) + 0.5) / params.res - 0.5) * params.size;
-	// r, g : `tone_zones` ; b : bruit des plaques roussies de `meadow_tint_dry`.
-	imageStore(tone_out, at, vec4(tone_zones(w), tone_noise(w * 0.19 + 53.0), 1.0));
+	// r, g : `tone_zones` ; b : bruit des plaques roussies de `meadow_tint_dry` ; a : plaques
+	// d'échelle du sol (terrain.gdshader).
+	imageStore(tone_out, at, vec4(tone_zones(w), tone_noise(w * 0.19 + 53.0), tone_noise(w * 0.23)));
 }
 """
 

@@ -82,6 +82,7 @@ func build(bake: RefCounted, layers: Texture2DArray, detail: Texture2DArray, pau
 	near_a = _texture(_near.to_byte_array(), NEAR_RES)
 	near_b = _texture(_near_extra.to_byte_array(), NEAR_RES)
 	near_material = _material(near_a, near_b, NEAR_SIZE, layers, detail)
+	_tone.bind(near_material)
 	far_material = _material(far_a, far_b, FAR_SIZE, layers, detail)
 	far_material.set_shader_parameter("far_ground", true)
 	far_material.set_shader_parameter("hole_half", NEAR_SIZE * 0.5)
