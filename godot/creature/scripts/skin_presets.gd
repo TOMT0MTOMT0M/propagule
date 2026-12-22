@@ -489,3 +489,28 @@ static func walker(index: int) -> Dictionary:
 	if not look.has("eye"):
 		look["eye"] = base["eye"]
 	return look
+
+
+## Teint une apparence avec la robe tirée par `FaunaSim.hide(seed)` : peau, duvet, voiles et motif.
+## Les voiles perdent leurs ocelles : ceux-ci restent la marque de la créature du joueur.
+static func dyed(look: Dictionary, hide: Dictionary) -> Dictionary:
+	var base: Color = hide["base"]
+	var accent: Color = hide["accent"]
+	look.erase("heritage")
+	var skin: Dictionary = look["skin"]
+	skin["color_base"] = base
+	skin["color_mark"] = accent
+	skin["color_edge"] = base.darkened(0.75)
+	skin["color_belly"] = base.lerp(Color(0.62, 0.58, 0.52), 0.6)
+	look["pattern"] = hide["pattern"]
+	if look.has("down_root"):
+		look["down_root"] = base.darkened(0.55)
+		look["down_tip"] = accent.lerp(base, 0.35)
+	if look.has("veil"):
+		var veil: Dictionary = look["veil"]
+		veil["root_color"] = base.darkened(0.6)
+		veil["edge_color"] = accent
+		veil["mark_color"] = base.darkened(0.8)
+		veil["blood"] = accent.lerp(Color(0.9, 0.8, 0.6), 0.4)
+		veil["ocelli"] = 0.0
+	return look
