@@ -3,7 +3,12 @@
 //! `y = 0`. Le pont convertit, `creature_mesh` et `creature_core` décident.
 //!
 //! Une place est `{segment, attach, angle}` (octets de la recette), à renvoyer telle quelle.
+//!
+//! Étoffe et prix viennent de `core_sim::trame` (entiers) ; la « vie de cellule » est le
+//! dictionnaire de `PropaguleBridge.cell_life()`, à garder après la fermeture de la cellule.
 
+use core_sim::sites::site_number;
+use core_sim::trame::{self, CellLife, Choices, Gift, Leanings};
 use creature_core::part::{worn, Spot};
 use creature_core::{
     cell, encode, trame_lines, Capabilities, Diet, Layout, LineKind, PartKind, Place, Recipe,
@@ -11,7 +16,7 @@ use creature_core::{
 use creature_mesh::{compose, Skeleton, TrameChoices};
 use godot::prelude::*;
 
-use crate::creature::{capabilities_dictionary, diet_code};
+use crate::creature::{capabilities_dictionary, diet_code, senses_dictionary, senses_in};
 
 /// `None` si la cellule, les choix ou le corps qui en sort sont invalides.
 fn composed(cell: &[u8], choices: &[u8]) -> Option<Recipe> {
@@ -44,6 +49,19 @@ impl Fields {
         }
     }
 
+    /// Une clé absente garde le corps hérité ; `None` si une valeur est d'un autre type.
+    fn read(choices: &VarDictionary) -> Option<Self> {
+        let inherited = Self::of(&TrameChoices::default());
+        Some(Self {
+            diet: whole(choices, "diet", inherited.diet)?,
+            mouth: read_place(choices, "mouth")?,
+            mouth_size: whole(choices, "mouth_size", inherited.mouth_size)?,
+            eyes: read_place(choices, "eyes")?,
+            eyes_size: whole(choices, "eyes_size", inherited.eyes_size)?,
+            eye_pairs: whole(choices, "eye_pairs", inherited.eye_pairs)?,
+        })
+    }
+
     /// `None` si une valeur est hors bornes : [`TrameChoices::decode`] en juge.
     fn encode(&self) -> Option<[u8; creature_mesh::trame::CHOICES_BYTES]> {
         let byte = |v: i64| u8::try_from(v).ok();
@@ -69,6 +87,115 @@ impl Fields {
         };
         let bytes = choices.encode();
         TrameChoices::decode(&bytes).map(|_| bytes)
+    }
+}
+
+/// Le vécu de la cellule, rendu par `PropaguleBridge.cell_life()` : `tier`, `surplus`, `reserves`
+/// (% du plein), `grain_matter`, `prey_matter`, `retort`, `ember`, `fled`, `sought`, `charged`.
+pub(crate) fn life_dictionary(life: &CellLife) -> VarDictionary {
+    let matter = |v: u64| i64::try_from(v).unwrap_or(i64::MAX);
+    vdict! {
+        "tier" => i64::from(life.tier),
+        "surplus" => life.surplus,
+        "reserves" => i64::from(life.reserves),
+        "grain_matter" => matter(life.grain_matter),
+        "prey_matter" => matter(life.prey_matter),
+        "retort" => life.retort,
+        "ember" => life.ember,
+        "fled" => i64::from(life.fled),
+        "sought" => i64::from(life.sought),
+        "charged" => i64::from(life.charged),
+    }
+}
+
+/// L'inverse de `life_dictionary` ; toutes les clés sont attendues.
+fn life_in(dict: &VarDictionary) -> Option<CellLife> {
+    let number = |key: &str| dict.get(key)?.try_to::<i64>().ok();
+    let flag = |key: &str| dict.get(key)?.try_to::<bool>().ok();
+    let byte = |key: &str| u8::try_from(number(key)?).ok();
+    let count = |key: &str| u32::try_from(number(key)?).ok();
+    let matter = |key: &str| u64::try_from(number(key)?).ok();
+    Some(CellLife {
+        tier: byte("tier")?,
+        surplus: flag("surplus")?,
+        reserves: byte("reserves")?,
+        grain_matter: matter("grain_matter")?,
+        prey_matter: matter("prey_matter")?,
+        retort: flag("retort")?,
+        ember: flag("ember")?,
+        fled: count("fled")?,
+        sought: count("sought")?,
+        charged: count("charged")?,
+    })
+}
+
+fn leanings_dictionary(l: &Leanings) -> VarDictionary {
+    vdict! {
+        "diet" => diet_code(Some(l.diet)),
+        "easy_mouth" => l.easy_mouth,
+        "night" => i64::from(l.night),
+        "gift" => l.gift.map_or(0, |g| g as i64),
+    }
+}
+
+fn leanings_of(diet: i64, easy_mouth: bool, night: i64, gift: i64) -> Option<Leanings> {
+    Some(Leanings {
+        diet: Diet::from_code(u8::try_from(diet).ok()?)?,
+        easy_mouth,
+        night: i32::try_from(night).ok()?,
+        gift: match gift {
+            0 => None,
+            1 => Some(Gift::Hearing),
+            2 => Some(Gift::Smell),
+            3 => Some(Gift::ForwardEyes),
+            _ => return None,
+        },
+    })
+}
+
+fn leanings_in(dict: &VarDictionary) -> Option<Leanings> {
+    let number = |key: &str| dict.get(key)?.try_to::<i64>().ok();
+    leanings_of(
+        number("diet")?,
+        dict.get("easy_mouth")?.try_to::<bool>().ok()?,
+        number("night")?,
+        number("gift")?,
+    )
+}
+
+/// Les choix tels que les règles les lisent ; `None` si une valeur est hors bornes. Sans
+/// indication, une pièce est « déplacée » quand sa place n'est pas celle d'office.
+fn ruled(f: &Fields, mouth_moved: Option<bool>, eyes_moved: Option<bool>) -> Option<Choices> {
+    let c = TrameChoices::decode(&f.encode()?)?;
+    Some(Choices {
+        diet: c.diet,
+        mouth_size: c.mouth_size,
+        mouth_moved: mouth_moved.unwrap_or(c.mouth.is_some()),
+        eyes_size: c.eyes_size,
+        eyes_moved: eyes_moved.unwrap_or(c.eyes.is_some()),
+        eye_pairs: c.eye_pairs,
+    })
+}
+
+/// Le dictionnaire de `choices`, plus `mouth_moved` et `eyes_moved` facultatifs.
+fn choices_in(dict: &VarDictionary) -> Option<Choices> {
+    let moved = |key: &str| match dict.get(key) {
+        None => Some(None),
+        Some(v) => v.try_to::<bool>().ok().map(Some),
+    };
+    ruled(
+        &Fields::read(dict)?,
+        moved("mouth_moved")?,
+        moved("eyes_moved")?,
+    )
+}
+
+/// Rang du lieu d'après sa clé ; 0 : aucun lieu (clé vide).
+fn site_rank(key: &str) -> Option<u8> {
+    if key.is_empty() {
+        Some(0)
+    } else {
+        site_number(key)
     }
 }
 
@@ -222,22 +349,78 @@ impl TrameSim {
     /// rien. Vide si une valeur est d'un autre type ou hors bornes.
     #[func]
     fn choice_bytes(choices: VarDictionary) -> PackedByteArray {
-        let inherited = Fields::of(&TrameChoices::default());
-        let read = || {
-            Some(Fields {
-                diet: whole(&choices, "diet", inherited.diet)?,
-                mouth: read_place(&choices, "mouth")?,
-                mouth_size: whole(&choices, "mouth_size", inherited.mouth_size)?,
-                eyes: read_place(&choices, "eyes")?,
-                eyes_size: whole(&choices, "eyes_size", inherited.eyes_size)?,
-                eye_pairs: whole(&choices, "eye_pairs", inherited.eye_pairs)?,
-            })
-        };
-        read()
+        Fields::read(&choices)
             .and_then(|f| f.encode())
             .map_or_else(PackedByteArray::new, |b| {
                 PackedByteArray::from(b.as_slice())
             })
+    }
+
+    /// Étoffe amassée par la cellule (entier, % d'étoffe). `life` : le dictionnaire de
+    /// `PropaguleBridge.cell_life()`, toutes clés attendues. -1 s'il est mal formé.
+    #[func]
+    fn budget(life: VarDictionary) -> i64 {
+        life_in(&life).map_or(-1, |l| trame::budget(&l).into())
+    }
+
+    /// Ce que la cellule rend gratuit : `diet` (1 brouteur, 2 mêle-tout), `easy_mouth`, `night`
+    /// (portée de nuit, % de celle mesurée), `gift` (0 aucun, 1 ouïe, 2 flair, 3 yeux devant).
+    /// `life` : comme pour `budget`. Vide s'il est mal formé.
+    #[func]
+    fn leanings(life: VarDictionary) -> VarDictionary {
+        life_in(&life).map_or_else(VarDictionary::new, |l| {
+            leanings_dictionary(&trame::leanings(&l))
+        })
+    }
+
+    /// Étoffe que demande ce corps (entier). `leanings` : rendu par `leanings`, toutes clés
+    /// attendues. `site` : clé du lieu (`"red_pit"`…), vide : aucun. `choices` : la forme de
+    /// `choices()` (`diet`, `mouth`, `mouth_size`, `eyes`, `eyes_size`, `eye_pairs`, clés absentes :
+    /// hérité), plus `mouth_moved` et `eyes_moved` facultatifs. -1 si l'un est mal formé ou le
+    /// lieu inconnu.
+    #[func]
+    fn price(leanings: VarDictionary, site: GString, choices: VarDictionary) -> i64 {
+        let read = || {
+            Some(trame::price(
+                &leanings_in(&leanings)?,
+                site_rank(&site.to_string())?,
+                &choices_in(&choices)?,
+            ))
+        };
+        read().map_or(-1, i64::from)
+    }
+
+    /// Faim en plus, en % (entier), à passer à `ShoreSim.set_build`. Mêmes `leanings` et `choices`
+    /// que `price`. -1 s'ils sont mal formés.
+    #[func]
+    fn upkeep(leanings: VarDictionary, choices: VarDictionary) -> i64 {
+        let read = || {
+            Some(trame::upkeep(
+                &leanings_in(&leanings)?,
+                &choices_in(&choices)?,
+            ))
+        };
+        read().map_or(-1, i64::from)
+    }
+
+    /// Vrai si ce prix (entier, % d'étoffe) tient dans ce budget. Faux pour un -1 de `price` ou
+    /// `budget`.
+    #[func]
+    fn accept(budget: i64, price: i64) -> bool {
+        let read = |v: i64| i32::try_from(v).ok().filter(|v| *v >= 0);
+        read(budget)
+            .zip(read(price))
+            .is_some_and(|(budget, price)| trame::accept(budget, price))
+    }
+
+    /// Les sens du corps avec ce que la cellule leur ajoute. `senses` et le retour : la forme de
+    /// `capabilities.senses` (`field`, `overlap`, `blind_rear` en radians, `eye_height` et
+    /// `mouth_reach` en m, `night` et `bite` en parts, `head_down`, `diet`). Vide si l'une des
+    /// entrées est mal formée.
+    #[func]
+    fn sharpen(leanings: VarDictionary, senses: VarDictionary) -> VarDictionary {
+        let read = || Some(leanings_in(&leanings)?.sharpen(senses_in(&senses)?));
+        read().map_or_else(VarDictionary::new, |s| senses_dictionary(&s))
     }
 }
 
@@ -265,6 +448,30 @@ mod tests {
             ..fields
         };
         assert!(out_of_range.encode().is_none());
+    }
+
+    #[test]
+    fn rule_inputs_are_converted_or_refused() {
+        let choices = ruled(&chosen(), None, Some(true)).unwrap();
+        assert_eq!(choices.diet, Some(Diet::Grazer));
+        assert_eq!((choices.mouth_size, choices.eyes_size), (130, 150));
+        assert!(!choices.mouth_moved && choices.eyes_moved && choices.eye_pairs == 2);
+        let out_of_range = Fields {
+            eye_pairs: 3,
+            ..chosen()
+        };
+        assert!(ruled(&out_of_range, None, None).is_none());
+        let inherited = ruled(&Fields::of(&TrameChoices::default()), None, None);
+        assert_eq!(inherited, Some(Choices::default()));
+        assert_eq!(
+            (site_rank(""), site_rank("low_streets")),
+            (Some(0), Some(1))
+        );
+        assert_eq!(site_rank("nowhere"), None);
+        let gift = leanings_of(2, true, 115, 3).unwrap().gift;
+        assert_eq!(gift, Some(Gift::ForwardEyes));
+        assert!(leanings_of(0, false, 100, 0).is_none());
+        assert!(leanings_of(1, false, 100, 4).is_none());
     }
 
     #[test]

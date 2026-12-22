@@ -166,6 +166,17 @@ impl PropaguleBridge {
         out
     }
 
+    /// Ce que la cellule a vécu, tel que la Trame le lit : à demander avant de fermer la partie,
+    /// puis à passer à `TrameSim.budget` et `TrameSim.leanings`. Entiers et booléens : `tier`,
+    /// `surplus`, `reserves` (% du plein), `grain_matter`, `prey_matter`, `retort`, `ember`,
+    /// `fled`, `sought`, `charged`. Vide sans partie.
+    #[func]
+    fn cell_life(&self) -> VarDictionary {
+        let known = self.solo.as_ref().and_then(Solo::insight);
+        let life = known.and_then(|(world, me)| world.cell_life(me));
+        life.map_or_else(VarDictionary::new, |l| trame::life_dictionary(&l))
+    }
+
     /// Ce que la lignée garde d'une partie à l'autre : `recipe` et `tier`. Vide sans partie.
     #[func]
     fn lineage(&self) -> VarDictionary {

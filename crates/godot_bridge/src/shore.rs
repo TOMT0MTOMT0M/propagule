@@ -3,13 +3,14 @@
 
 use core_sim::deal::Event;
 use core_sim::shore::{
-    speed_bounds, Cast, Kind, Phase, Senses, Shore, ShoreConfig, ShoreEvent, Temper, DAWN, DUSK,
-    FULL, NIGHT, STOOP,
+    speed_bounds, Build, Cast, Kind, Phase, Senses, Shore, ShoreConfig, ShoreEvent, Sighting,
+    Temper, CARRION, DAWN, DUSK, EGGS, FULL, NIGHT, STOOP,
 };
 use core_sim::{Vec2, TICK_HZ};
 use godot::builtin::AnyArray;
 use godot::prelude::*;
 
+use crate::creature::senses_in;
 use crate::deal::{hunter_in, kind_of};
 
 /// Pas joués au plus en un appel : après un gel, le jeu reprend au lieu de rattraper.
@@ -24,6 +25,8 @@ struct ShoreSim {
     /// Chute et bond vus entre deux pas de la règle : ils comptent une fois, au pas suivant.
     fall: i32,
     leapt: bool,
+    /// Nourriture à portée que le régime refusait au dernier `tick`.
+    refused: Option<u8>,
 }
 
 #[godot_api]
@@ -66,6 +69,11 @@ impl ShoreSim {
     const WASHED: i64 = 17;
     #[constant]
     const DUG: i64 = 18;
+    /// `detail` de `ATE` après les plantes (0 à 2).
+    #[constant]
+    const FOOD_EGGS: i64 = EGGS as i64;
+    #[constant]
+    const FOOD_CARRION: i64 = CARRION as i64;
 
     /// `place` : `seed`, `den`, `lair` (Vector2 x, z en mètres), `plants` (positions), `kinds`
     /// (sortes 0 à 2), `cold` (rigueur en pour cent). Facultatifs : `day` (à partir de 1), `temper`
@@ -132,6 +140,7 @@ impl ShoreSim {
         };
         self.backlog = 0.0;
         (self.fall, self.leapt) = (0, false);
+        self.refused = None;
         let old = Shore::load(config.clone(), saved.as_slice());
         let sound = saved.is_empty() || old.is_some();
         self.shore = Some(old.unwrap_or_else(|| Shore::new(config)));
@@ -152,6 +161,110 @@ impl ShoreSim {
         };
         shore.set_cast(cast);
         true
+    }
+
+    /// Le corps composé, à redonner juste après chaque `begin` (il n'est pas sauvegardé). Clés,
+    /// toutes attendues : `senses` (la forme de `capabilities.senses`, après `TrameSim.sharpen`),
+    /// `upkeep` (faim en plus, % entier de `TrameSim.upkeep`), `nests` et `carrion`
+    /// (PackedVector2Array, x et z en mètres). Rend faux, sans toucher à la rive, s'il n'y a pas
+    /// de partie ou si le dictionnaire est mal formé. Sans cet appel, la rive ne change pas.
+    #[func]
+    fn set_build(&mut self, build: VarDictionary) -> bool {
+        let Some((shore, build)) = self.shore.as_mut().zip(build_in(&build)) else {
+            return false;
+        };
+        shore.set_build(build);
+        true
+    }
+
+    /// À appeler avant chaque `tick` : `heading` (x, z ; la longueur ne compte pas, zéro garde le
+    /// cap précédent) et `grass` (hauteur de l'herbe autour du corps, en m).
+    #[func]
+    fn look(&mut self, heading: Vector2, grass: f64) {
+        if let Some(shore) = &mut self.shore {
+            // Normé avant la conversion : un vecteur court ne doit pas être tronqué à zéro.
+            let heading = millimetres(heading.try_normalized().unwrap_or_default());
+            shore.look(heading, (grass * 1_000.0) as i32);
+        }
+    }
+
+    /// Chasseurs signalés en ce moment (aucun sans corps composé) : `by` (0 Coureuse, 1 Affût,
+    /// 2 Aplomb), `how` (1 vu, 2 entendu, 3 averti), `toward` (Vector2 x, z unitaire, du joueur
+    /// vers lui), `gap` (m, au sol), `lost` (s depuis qu'il n'est plus ni vu ni entendu).
+    #[func]
+    fn sightings(&self) -> Array<VarDictionary> {
+        let shore = self.shore.iter();
+        shore
+            .flat_map(|s| s.sightings().iter().flatten())
+            .map(sighting_dictionary)
+            .collect()
+    }
+
+    /// Chasseurs aperçus, entendus ou annoncés depuis le dernier appel, une fois par rencontre.
+    /// Mêmes clés que `sightings`.
+    #[func]
+    fn drain_sightings(&mut self) -> Array<VarDictionary> {
+        let fresh = self.shore.as_mut().map(Shore::drain_sightings);
+        fresh.iter().flatten().map(sighting_dictionary).collect()
+    }
+
+    /// Distance d'où se repèrent nourriture et gîte, en part de celle de l'affichage (1 sans
+    /// corps composé). 0 sans partie.
+    #[func]
+    fn spotting(&self) -> f64 {
+        (self.shore.as_ref()).map_or(0.0, |s| f64::from(s.spotting()) / 100.0)
+    }
+
+    /// Champ de vision en ce moment, en radians, centré sur le cap (tour complet sans corps
+    /// composé). 0 sans partie.
+    #[func]
+    fn field(&self) -> f64 {
+        (self.shore.as_ref()).map_or(0.0, |s| f64::from(s.field()).to_radians())
+    }
+
+    /// D'où ce chasseur (0 Coureuse, 1 Affût, 2 Aplomb) se voit à cette heure, en m. 0 sans
+    /// partie ou pour un genre inconnu.
+    #[func]
+    fn sight(&self, kind: i64) -> f64 {
+        let known = self.shore.as_ref().zip(kind_of(kind));
+        known.map_or(0.0, |(s, k)| f64::from(s.sight(k)) / 1_000.0)
+    }
+
+    /// Portée de la bouche autour du corps, en m. 0 sans partie.
+    #[func]
+    fn mouth_reach(&self) -> f64 {
+        (self.shore.as_ref()).map_or(0.0, |s| f64::from(s.mouth_reach()) / 1_000.0)
+    }
+
+    /// Vitesse à manger, en part de l'ordinaire. 0 sans partie.
+    #[func]
+    fn bite_pace(&self) -> f64 {
+        (self.shore.as_ref()).map_or(0.0, |s| f64::from(s.bite_pace()) / 100.0)
+    }
+
+    /// Bouchées pour vider une plante. 0 sans partie.
+    #[func]
+    fn bites_per_plant(&self) -> i64 {
+        (self.shore.as_ref()).map_or(0, |s| s.bites_per_plant().into())
+    }
+
+    /// Bouchées prises, par rang : `nests` et `carrion` (PackedByteArray), dans l'ordre de
+    /// `set_build`. Un nid est vide à `bites_per_plant()`, une charogne à quatre fois plus.
+    /// Tableaux vides sans corps composé.
+    #[func]
+    fn picked(&self) -> VarDictionary {
+        let [nests, carrion] = (self.shore.as_ref()).map_or([[].as_slice(); 2], Shore::picked);
+        vdict! {
+            "nests" => &PackedByteArray::from(nests),
+            "carrion" => &PackedByteArray::from(carrion),
+        }
+    }
+
+    /// Nourriture à portée au dernier `tick` que ce régime refuse : `FOOD_EGGS`, `FOOD_CARRION`,
+    /// ou -1.
+    #[func]
+    fn refused(&self) -> i64 {
+        self.refused.map_or(-1, i64::from)
     }
 
     /// Pointes admises pour le corps d'un chasseur (0 Coureuse, 1 Affût, 2 Aplomb) selon celle
@@ -227,6 +340,7 @@ impl ShoreSim {
             (self.fall, self.leapt) = (0, false);
         }
         self.backlog = self.backlog.min(1.0);
+        self.refused = shore.refused(&s);
         let mut state = describe(shore);
         state.set("target", shore.target(&s) as i64);
         state.set("gait", shore.gait(&s) as i64);
@@ -437,6 +551,33 @@ fn describe(shore: &Shore) -> VarDictionary {
         "beasts" => &beasts,
         "awake" => &awake,
         "hunter_eager" => shore.hunter_eager(),
+    }
+}
+
+/// Le dictionnaire de `set_build`, converti en entier ou pas du tout.
+fn build_in(dict: &VarDictionary) -> Option<Build> {
+    let spots = |key: &str| -> Option<Vec<Vec2>> {
+        let list = dict.get(key)?.try_to::<PackedVector2Array>().ok()?;
+        Some(list.as_slice().iter().map(|p| millimetres(*p)).collect())
+    };
+    let senses = dict.get("senses")?.try_to::<VarDictionary>().ok()?;
+    let upkeep = dict.get("upkeep")?.try_to::<i64>().ok()?;
+    Some(Build {
+        senses: senses_in(&senses)?,
+        upkeep: i32::try_from(upkeep).ok().filter(|u| *u >= 0)?,
+        nests: spots("nests")?,
+        carrion: spots("carrion")?,
+    })
+}
+
+fn sighting_dictionary(s: &Sighting) -> VarDictionary {
+    vdict! {
+        "by" => s.by as i64,
+        "how" => s.how as i64,
+        // Longueur 1 000 dans la règle : en « mètres », un vecteur unitaire.
+        "toward" => metres(s.toward),
+        "gap" => s.gap as f32 / 1_000.0,
+        "lost" => s.lost as f32 / TICK_HZ as f32,
     }
 }
 

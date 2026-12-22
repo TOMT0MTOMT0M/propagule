@@ -596,24 +596,94 @@ pub(crate) fn capabilities_dictionary(c: &Capabilities) -> VarDictionary {
         "climb" => si(c.climb.speed_mm_s),
         "safe_fall" => si(c.safe_fall_mm()),
         "dig_soft" => si(c.dig.speed_mm_s[0]),
-        "senses" => &senses(&c.senses),
+        "senses" => &senses_dictionary(&c.senses),
     }
 }
 
-fn senses(s: &Senses) -> VarDictionary {
-    let angle = |degrees: u64| (degrees as f64).to_radians();
-    let si = |v: u64| v as f64 / 1_000.0;
-    vdict! {
-        "field" => angle(s.field_deg),
-        "overlap" => angle(s.overlap_deg),
-        "blind_rear" => angle(s.blind_rear),
-        "eye_height" => si(s.eye_height_mm),
-        "night" => si(s.night_pm),
-        "mouth_reach" => si(s.mouth_reach_mm),
-        "bite" => si(s.bite_pm),
-        "head_down" => s.head_down,
-        "diet" => diet_code(s.diet),
+/// Les sens dans les unités de Godot : radians, mètres, parts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SensesValues {
+    field: f64,
+    overlap: f64,
+    blind_rear: f64,
+    eye_height: f64,
+    night: f64,
+    mouth_reach: f64,
+    bite: f64,
+    head_down: bool,
+    diet: i64,
+}
+
+impl SensesValues {
+    fn of(s: &Senses) -> Self {
+        let angle = |degrees: u64| (degrees as f64).to_radians();
+        let si = |v: u64| v as f64 / 1_000.0;
+        Self {
+            field: angle(s.field_deg),
+            overlap: angle(s.overlap_deg),
+            blind_rear: angle(s.blind_rear),
+            eye_height: si(s.eye_height_mm),
+            night: si(s.night_pm),
+            mouth_reach: si(s.mouth_reach_mm),
+            bite: si(s.bite_pm),
+            head_down: s.head_down,
+            diet: diet_code(s.diet),
+        }
     }
+
+    /// `None` si une valeur est négative, infinie ou si le régime est inconnu.
+    fn senses(&self) -> Option<Senses> {
+        let whole = |v: f64| (v.is_finite() && v >= 0.0).then(|| v.round() as u64);
+        let degrees = |v: f64| whole(v.to_degrees());
+        let milli = |v: f64| whole(v * 1_000.0);
+        Some(Senses {
+            field_deg: degrees(self.field)?,
+            overlap_deg: degrees(self.overlap)?,
+            blind_rear: degrees(self.blind_rear)?,
+            eye_height_mm: milli(self.eye_height)?,
+            night_pm: milli(self.night)?,
+            mouth_reach_mm: milli(self.mouth_reach)?,
+            bite_pm: milli(self.bite)?,
+            head_down: self.head_down,
+            diet: match self.diet {
+                0 => None,
+                code => Some(Diet::from_code(u8::try_from(code).ok()?)?),
+            },
+        })
+    }
+}
+
+/// La forme `senses` de `CreatureBody.capabilities()`.
+pub(crate) fn senses_dictionary(s: &Senses) -> VarDictionary {
+    let v = SensesValues::of(s);
+    vdict! {
+        "field" => v.field,
+        "overlap" => v.overlap,
+        "blind_rear" => v.blind_rear,
+        "eye_height" => v.eye_height,
+        "night" => v.night,
+        "mouth_reach" => v.mouth_reach,
+        "bite" => v.bite,
+        "head_down" => v.head_down,
+        "diet" => v.diet,
+    }
+}
+
+/// L'inverse de [`senses_dictionary`] ; toutes les clés sont attendues.
+pub(crate) fn senses_in(dict: &VarDictionary) -> Option<Senses> {
+    let number = |key: &str| dict.get(key)?.try_to::<f64>().ok();
+    SensesValues {
+        field: number("field")?,
+        overlap: number("overlap")?,
+        blind_rear: number("blind_rear")?,
+        eye_height: number("eye_height")?,
+        night: number("night")?,
+        mouth_reach: number("mouth_reach")?,
+        bite: number("bite")?,
+        head_down: dict.get("head_down")?.try_to::<bool>().ok()?,
+        diet: dict.get("diet")?.try_to::<i64>().ok()?,
+    }
+    .senses()
 }
 
 /// 0 : la recette n'en dit rien.
@@ -630,6 +700,29 @@ fn packed(recipe: Option<Recipe>) -> PackedByteArray {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn senses_survive_the_trip_to_godot_and_back() {
+        for degrees in 0..=360 {
+            let senses = Senses {
+                field_deg: degrees,
+                overlap_deg: degrees / 3,
+                blind_rear: 360 - degrees,
+                eye_height_mm: 437,
+                night_pm: 575,
+                mouth_reach_mm: 351,
+                bite_pm: 24,
+                head_down: true,
+                diet: Some(Diet::Omnivore),
+            };
+            assert_eq!(SensesValues::of(&senses).senses(), Some(senses));
+        }
+        let broken = SensesValues {
+            night: f64::NAN,
+            ..SensesValues::of(&Senses::default())
+        };
+        assert!(broken.senses().is_none());
+    }
 
     #[test]
     fn cache_shares_values_and_drops_the_oldest() {
