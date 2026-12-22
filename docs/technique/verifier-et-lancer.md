@@ -166,3 +166,10 @@ Les arguments du jeu se placent après `--` :
 | `--shots=<dossier absolu>` | captures aux moments attendus |
 
 La liste complète est en tête de `godot/game/game.gd` et dans la [spec 010](../specs/010-assemblage.md).
+
+## Ronde de nuit et relevé (23/12/2026)
+
+- `bash scripts/ronde.sh` : vérifie HEAD (`verify-commit.sh`, contrôle de rive compris), joue le parcours complet dans `out/verif/tree`, puis seulement si tout passe pose la DLL (`install-bridge.sh`) et fige ce commit dans `out/jouable` (`figer-jouable.sh <commit>`). Une ligne par ronde dans `out/studio/rondes.log` ; captures du parcours dans `out/studio/tour-<commit>/`.
+- `bash scripts/releve-commits.sh <révision>` : commits de code arrivés depuis cette révision sans documentation dans le même commit ou sans preuve `out/verif/pass-<commit>.txt` (décision 89). `dir-technique` reporte chaque ligne dans le tableau de la direction concernée.
+- `bash scripts/perf-bench.sh <nom> [--bench=1,2] [--cuts] [--passes]` : le verrou `out/studio/perf.lock` n'existe plus (consigne de Tom, 0 h 20). `PERF_CALM=1` attend une carte libre et rejette un passage pollué (mesure finale) ; sans lui, le passage part tout de suite. `--passes` donne le temps de carte de chaque passe du moteur (lignes `PASS`) : les repères du moteur n'existent qu'avec un débogueur branché, `scripts/debug-sink.py` en tient lieu.
+- `JOUER.cmd` (racine du dépôt) : lance `out/jouable` et écrit la console du jeu dans `out/console/jeu-<date>.log` ; `JOUER.cmd travail` lance l'arbre de travail.
