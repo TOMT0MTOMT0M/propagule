@@ -13,6 +13,28 @@ Décisions 66 à 71. Après les lots 1 à 3, ces deux specs passent devant le re
 
 ## État
 
+- 22/12, 20 h 45 : **chantier images par seconde (décision 88), lot 1 commité** (`a41fd5d`) : pastilles (`game/chips.gd`) et HUD de la rive (`shore/shore_hud.gd`) n'envoient plus au moteur que ce qui change. Preuve : `tour.sh --start=creature` réussi (`out/essaim/dir-jeu/perf/lot1-rive/`, 11 captures, 0 erreur) ; la partie cellule a tourné sans erreur dans `perf/lot1/` (ce parcours complet a échoué à l'entrée de la rive sur une faute de typage de ma part, corrigée avant le parcours de la rive ; **le parcours complet n'a pas été rejoué après la correction**). Captures regardées, HUD identique. Ligne inscrite dans la file de `perf.md`. Aucune fenêtre Godot à moi depuis 20 h 41 ; rien de non commité chez moi.
+- **Où va le temps des scripts** (compteurs `Time.get_ticks_usec` posés puis retirés, parcours automatique, d'autres fenêtres ouvertes : valeurs relatives, à refaire par `dir-technique`) :
+
+| Étape | Par image | Détail |
+|---|---|---|
+| Rive, `shore_stage._advance` | 4,3 ms | dont **`Creature.advance` 3,3 ms** pour deux corps (joueur ~2,2, chasseuse ~0,45 ; `locomotion/`, terrain de `dir-creatures`) ; le reste de la rive tient en 1 ms |
+| Rive, chez moi | ~1 ms | `shore_hud.show_state` 0,31 (lot 1), dessin du cadran 0,19 (lot 1), anneau du repas 0,10-0,17 quand on mange, `_hear` 0,1-0,3 (les `print` du mode automatique), caméra 0,07, `shore_shine` 0,05, `_senses` 0,04 |
+| Cellule, 30 cellules | 1,5 ms | `game_world._process` entier |
+| Cellule, 129 cellules | ~3 ms | `_draw_cells` 0,57, `_draw_food` 0,52, `_draw_sparks` 0,51, `_track_cells` 0,49, `_draw_dusk` 0,35, lecture du pont (`player` + `cells`) 0,22, `_track_meals` 0,22 ; `Contacts.find` non isolé ; une fenêtre à 8,5 ms vue une fois, non reproduite (sans doute la machine chargée) |
+| Trame | 0,45 ms | `trame._process` 0,29, `trame_stage._process` 0,17 |
+| Verre (`ui/glass_body.gd`) | 0,06 ms | 46 nœuds vivants dont la plupart cachés (menus gardés en mémoire) |
+| Guide pendant un palier | 0,6 ms | `guide._process`, par moments |
+
+  Conclusion : sur la rive, mes scripts ne sont pas ce qui limite (la carte prend 19,6 ms sur 20) ; le seul gros poste de script est `Creature.advance`. Mes gains possibles sont de l'ordre de 0,5 ms sur la rive et 1 ms en cellule, plus les pics et les chargements.
+- **Pièges de mesure** : `Performance.TIME_PROCESS` compte aussi le dessin (je l'ai cru « scripts » : faux) ; couper un script pour voir la différence ne donne rien tant qu'une autre fenêtre tourne. **J'ai lancé des parcours de 20 h 08 à 20 h 41 sans connaître le verrou `out/studio/perf.lock` ni les créneaux de `perf.md` (page écrite après mon départ) : une mesure de `dir-technique` prise dans ces minutes peut être faussée.** Désormais : `test -e out/studio/perf.lock` avant toute fenêtre, jamais aux minutes 00-10 et 30-40.
+- **Lots suivants, préparés à la lecture, à écrire et prouver quand Tom aura fini de jouer** (aucun fichier du jeu modifié en attendant) :
+  1. Cellule : `player()` lu deux fois par image (`game_world._process` puis `cell_proof._update_view`) ; le passer en argument.
+  2. Cellule : boucles par cellule et par grain (`_draw_cells`, `_draw_food`, `_draw_dusk`, `_track_meals`) : sortir tôt hors écran avant tout calcul, tableaux remplis d'un bloc (`multimesh.buffer`) au lieu d'un appel par instance. Même image exigée.
+  3. Rive : anneau du repas redessiné seulement quand il change (même méthode que le cadran) ; `tree_gap` (boucle sur tous les arbres à chaque image dans `_senses`) par la grille de cases déjà là.
+  4. Chargements : voir les n° 2, 3, 7 de `docs/optimisation/cellule-interface-son-chargement.md` (vérifier d'abord ce qui est déjà fait dans `game/game.gd`).
+- **Pour `dir-creatures`** (pas envoyé par message) : `Creature.advance` coûte ~2,2 ms par image pour le joueur et ~0,45 ms pour la chasseuse sur la rive ; c'est le premier poste de script du jeu.
+
 - 22/12, 20 h : **lot « la chasseuse se voit »** commité. À « Une chasseuse t'a trouvée » et « Elle charge ! », la vue se tourne vers elle et se resserre (`shore_camera.gd` `peek`), sans toucher aux commandes ; `tour.sh` réussi, captures regardées : `out/essaim/dir-jeu/lot-regard/09-chasseuse.png`, `09-charge.png` (elle est dans le cadre, de face, à 9-13 m). **Quelle bête Tom voit** : en partie normale la Donne est tirée, donc `ShoreCast.recipe` prend `FaunaSim.hunter_body` : la Coureuse est un corps tiré (sur la capture : tête en bulbe, deux gros yeux orange), **pas** la silhouette fixe neuve `dart` de `dir-creatures` ; les corps fixes ne servent que sans tirage. Règle laissée telle quelle : imposer le corps fixe changerait les allures que `ShoreSim` a bornées sur la pointe du joueur (pas sûr sans Rust). **Reste** : un relief peut encore la cacher ; pas essayé à la manette ni en vol ; l'Affût et l'Aplomb passent par le même regard, non vus ; pas de mesure de perf (aucun rendu ajouté).
 
 État au 22/12 en fin de chantier du soir. Aucun agent en cours, aucune fenêtre Godot à moi. Une session qui repart d'ici lit cette section, puis `docs/ESSAIS.md`.
