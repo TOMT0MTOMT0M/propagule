@@ -28,9 +28,10 @@ global uniform vec3 wx_wind;
 varying vec2 at;
 varying float folded;
 varying float valley;
+varying flat float rank;
 // Ce que la toile laisse passer du jour.
 varying vec3 through;
-uniform float transmission = 0.75;
+uniform float transmission = 0.62;
 
 vec3 node(int row, int c, int r) {
 	return texelFetch(cloth, ivec2(c, row + r), 0).xyz;
@@ -95,6 +96,7 @@ void vertex() {
 	NORMAL = length(n) > 1e-8 ? normalize(n) : face;
 	VERTEX = p + origin;
 	at = vec2(UV.x * UV2.x, UV.y * 1.6);
+	rank = UV2.y;
 }
 
 void fragment() {
@@ -116,7 +118,9 @@ void fragment() {
 	col *= 1.0 - 0.30 * vein;
 	col *= mix(1.0, 0.82 + 0.18 * fibre, 0.7 * (1.0 - folded));
 	// Repliée, chaque panneau est un pli : clair sur sa bosse, sombre contre les rayons.
-	col *= mix(1.0, 0.55 + 0.33 * sin(3.14159 * UV.x), folded);
+	col *= mix(1.0, 0.36 + 0.62 * sqrt(max(sin(3.14159 * UV.x), 0.0)), folded);
+	// Les plis ne se ressemblent pas : un sur deux en retrait, l'épaule plus dense que le bout.
+	col *= mix(1.0, (1.0 - 0.22 * mod(rank, 2.0)) * mix(0.68, 1.12, smoothstep(0.1, 0.9, UV.y)), folded);
 	// Un ocelle par panneau, près du bord libre.
 	float eye = length(vec2((UV.x - 0.5) * 1.0, (UV.y - 0.70) * 1.5));
 	float ring = (smoothstep(0.03, 0.0, abs(eye - 0.15)) + smoothstep(0.07, 0.03, eye)) * ocelli * (1.0 - folded);
@@ -132,7 +136,9 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.5;
 	// Le jour passe au travers, sauf dans les nervures et les veines ; pliée, presque plus.
 	float clear = (1.0 - 0.85 * rib) * (1.0 - 0.65 * vein) * (1.0 - 0.45 * band);
-	through = mix(blood, edge_color, 0.2) * clear * mix(1.0, 0.04, folded) * mix(1.0, 0.35, wet);
+	// Plus dense le long des rayons et à l'épaule : le jour n'y passe qu'à peine.
+	clear *= mix(0.3, 1.0, smoothstep(0.02, 0.24, ray)) * mix(0.3, 1.0, smoothstep(0.05, 0.62, UV.y));
+	through = mix(blood, edge_color, 0.1) * clear * mix(1.0, 0.04, folded) * mix(1.0, 0.35, wet);
 	EMISSION = glow_color * glow * ring;
 }
 

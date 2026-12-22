@@ -30,6 +30,11 @@ class Fold:
 
 var folds: Array[Fold] = []
 var _plan: Plan
+## Au toucher, les ailes restent un instant mi-ouvertes avant de se ranger.
+var _held := 0.0
+var _flew := false
+## De 0 à 1 : les ailes se tiennent à l'horizontale plutôt que dans le roulis du corps.
+var _level := 0.0
 
 
 func setup(plan: Plan) -> void:
@@ -62,10 +67,21 @@ func pose(
 ) -> void:
 	var goal := 0.0
 	if motor.flying:
-		goal = 1.0 - 0.45 * motor.tuck
+		goal = 1.0 - 0.34 * motor.tuck
+	elif _flew:
+		_held = 0.18
+	_flew = motor.flying
+	var landing := false
+	if _held > 0.0 and not motor.flying:
+		_held -= delta
+		goal = 0.62
+		landing = true
+	# Au frein comme au sol : le roulis du virage ne tombe pas d'un coup au toucher.
+	var level := smoothstep(0.15, 0.8, motor.brake) if motor.flying else 1.0
+	_level = move_toward(_level, level, delta * 4.0)
 	for fold in folds:
 		# L'aile arrière se range la première et s'ouvre la dernière : elle passe dessous.
-		var w := 8.5 if goal > fold.open else 8.0
+		var w := 8.5 if goal > fold.open else (12.0 if landing else 9.5)
 		w *= 1.0 if fold.wing.pair == 0 else (0.85 if goal > fold.open else 1.2)
 		fold.rate += (w * w * (goal - fold.open) - 2.0 * w * fold.rate) * delta
 		fold.open = clampf(fold.open + fold.rate * delta, 0.0, 1.0)
@@ -149,7 +165,14 @@ func _beaten(
 	var beat := cos(phase)
 	# La voile se rétracte un peu en remontant.
 	var tuck := 0.16 * motor.flap * maxf(sin(phase + PI), 0.0) * open
-	var sweep := (1.5 - _plan.sweep_of(index)) * tuck
+	# En piqué, les ailes se ramènent vers l'arrière, le long du corps.
+	var sweep := (1.5 - _plan.sweep_of(index)) * tuck + 1.15 * motor.tuck * open
+	# En frein, elles se tiennent à l'horizontale, même si le corps sort d'un virage.
+	var right := base.x
+	var roll := asin(clampf(right.y, -1.0, 1.0)) * _level
+	# L'aile arrière, petite, suit davantage le corps : mise à plat, elle y entrerait.
+	roll *= 1.0 if wing.pair == 0 else 0.35
+	base = Basis(base.z.normalized(), -roll) * base
 	var size := 0.72 if wing.pair == 0 else 0.5
 	var raised := 0.10 + 0.05 * late * clampf(motor.load, 0.0, 2.0) + 0.22 * motor.brake
 	raised += motor.flap * size * beat * lerpf(0.65, 1.0, reach)

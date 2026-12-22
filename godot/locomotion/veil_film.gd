@@ -3,7 +3,9 @@ extends "res://locomotion/locomotion_proof.gd"
 ## pique, se pose, puis plonge. À chaque moment choisi le temps s'arrête et la caméra tourne autour
 ## du corps. Lancer avec `--fixed-fps 60`.
 ## Options : `--shots=dossier` (images), `--only=repos,vol` (moments gardés), `--film` (pas d'arrêt,
-## pour `--write-movie`), `--end=secondes`, `--wind=x,z`, `--body=numéro`.
+## pour `--write-movie`), `--end=secondes`, `--wind=x,z`, `--body=numéro`, `--landing=s` (huit vues
+## serrées autour du contact prévu à `s`), `--record=a,b` (une image sur deux entre `a` et `b`),
+## `--probe=a,b` (journal des ailes, image par image).
 
 const FAN := 3
 ## Angle depuis le cap (0 : derrière), hauteur, distance. Un quatrième terme à -1 : côté ombre.
@@ -16,21 +18,25 @@ const VIEWS := {
 	"cote": [PI * 0.5, -0.05, 4.6],
 	"dos": [PI, -0.75, 3.9],
 	"jour": [PI * 0.5 + 0.3, 0.45, 3.2, -1.0],
-	"eau": [PI * 0.5 + 0.2, -0.12, 2.2],
+	"avant": [0.45, -0.34, 5.6],
+	"dessus": [PI - 0.35, -1.25, 4.8],
+	"depli": [0.45, -0.42, 3.6],
+	"eau": [PI * 0.5 + 0.2, -0.3, 1.9, -1.0],
+	"pose": [0.8, -0.34, 4.4],
 }
 ## Les douze vignettes de la planche, dans l'ordre : nom, angle, moment (voir `_ready_for`).
 const BOARD := [
 	["01-repos-profil", "profil"],
 	["02-repos-quart", "quart"],
-	["03-depliage", "large"],
+	["03-depliage", "depli"],
 	["04-battement-haut", "face"],
 	["05-battement-bas", "face"],
 	["06-plane", "dos"],
 	["07-contre-jour", "jour"],
-	["08-pique", "large"],
-	["09-cabre", "large"],
-	["10-contact", "sol"],
-	["11-repli", "sol"],
+	["08-pique", "dessus"],
+	["09-cabre", "avant"],
+	["10-contact", "pose"],
+	["11-repli", "pose"],
 	["12-sous-l-eau", "eau"],
 ]
 
@@ -46,6 +52,10 @@ var _landed := -1.0
 var _leapt := -1.0
 var _worst := {}
 var _crossed := 0
+var _touch := -1.0
+var _record := Vector2(-1, -1)
+var _probe := Vector2(-1, -1)
+var _recorded := 0
 
 
 func _ready() -> void:
@@ -57,6 +67,14 @@ func _ready() -> void:
 			_only = argument.get_slice("=", 1).split(",")
 		elif argument.begins_with("--body="):
 			_body = int(argument.get_slice("=", 1))
+		elif argument.begins_with("--landing="):
+			_touch = float(argument.get_slice("=", 1))
+		elif argument.begins_with("--record="):
+			var span := argument.get_slice("=", 1).split(",")
+			_record = Vector2(float(span[0]), float(span[1]))
+		elif argument.begins_with("--probe="):
+			var span := argument.get_slice("=", 1).split(",")
+			_probe = Vector2(float(span[0]), float(span[1]))
 		elif argument == "--film":
 			_rolling = true
 		elif argument.begins_with("--end="):
@@ -107,8 +125,13 @@ func _process(delta: float) -> void:
 		if hits > 0:
 			_crossed += 1
 			print("VEIL crossed %d at %.2f open %.2f" % [hits, _time, creature.rig.wings.opened()])
+	if _time >= _probe.x and _time <= _probe.y:
+		_tell(creature)
 	if not _folder.is_empty() and not _rolling:
 		_look_for_moment()
+		if _time >= _record.x + _recorded / 30.0 and _time <= _record.y:
+			_save_frame("film-%03d" % _recorded)
+			_recorded += 1
 	if _time >= _end:
 		print("VEIL_FAULTS (m, seconde): ", _worst)
 		get_tree().quit()
@@ -145,7 +168,56 @@ func _ready_for(name: String) -> bool:
 	return false
 
 
+## La caméra du film : trois quarts, à distance fixe du corps.
+func _save_frame(name: String) -> void:
+	_busy = true
+	_frame(VIEWS["pose"])
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg(_folder.path_join("%s.jpg" % name), 0.9)
+	_busy = false
+
+
+## Pour chaque aile : ouverture, allongement, puis poignet et bout du premier rayon vus du corps.
+func _tell(creature: Creature) -> void:
+	var motor := creature.motor
+	var into := Basis(Vector3.UP, motor.heading).transposed()
+	var line := (
+		"VEIL probe %.3f air %d brake %.2f tuck %.2f bank %.2f pitch %.2f"
+		% [_time, motor.air, motor.brake, motor.tuck, motor.bank, motor.pitch]
+	)
+	for cloth: RefCounted in creature._veils.cloths:
+		var at: Vector3 = cloth.fold.spar[0]
+		var wrist: Vector3 = into * (cloth.fold.spar[-1] - at)
+		var tip: Vector3 = into * (cloth.ray[cloth.ROWS - 1] + cloth.origin - at)
+		line += (
+			" | %d/%d o %.2f s %.2f w %s t %s"
+			% [
+				cloth.fold.wing.side,
+				cloth.fold.wing.pair,
+				cloth.fold.open,
+				cloth.stretched() if cloth._born else 0.0,
+				wrist.snappedf(0.1),
+				tip.snappedf(0.1)
+			]
+		)
+	print(line)
+	var cloths: Array = creature._veils.cloths
+	for a in cloths.size():
+		for b in cloths.size():
+			if a != b:
+				var hits: int = creature._veils._pierced(cloths[a], cloths[b])
+				if hits > 0:
+					print("VEIL pierce %d in %d: %d" % [a, b, hits])
+
+
 func _look_for_moment() -> void:
+	if _touch >= 0.0:
+		var k := _done.size()
+		if k < 8 and _time >= _touch + 0.05 * (k - 2):
+			_done[k] = true
+			print("VEIL landing shot %d at %.2f" % [k, _time])
+			_save_frame("atterrissage-%d" % k)
+		return
 	var due := []
 	for shot: Array in BOARD:
 		if not _done.has(shot[0]) and _ready_for(shot[0]):
@@ -175,7 +247,7 @@ func _frame(view: Array) -> void:
 	var turn := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, view[1])
 	var at: Vector3 = middle + turn * Vector3.BACK * view[2]
 	# Sous l'eau aussi : la caméra reste au-dessus du fond.
-	at.y = maxf(at.y, _ground.height_at(at.x, at.z) + 0.15)
+	at.y = maxf(at.y, _ground.height_at(at.x, at.z) + 0.3)
 	_camera.position = at
 	_camera.look_at(middle)
 

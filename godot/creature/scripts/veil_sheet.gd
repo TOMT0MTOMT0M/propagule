@@ -39,18 +39,21 @@ static func blocks(data: Dictionary) -> Array:
 		var pins := PackedInt32Array()
 		for r in rows:
 			pins.append(bones[(first + r * across + across - 1) * 4 + 1])
-		out.append(
-			{
-				"first": first,
-				"points": points.slice(first, last),
-				"across": across,
-				"rows": rows,
-				"start": bones[first * 4],
-				"end_pin": pins[0],
-				"pins": pins,
-				"width": data["panel"][first].x,
-				"wing": data["panel"][first].y == 0.0,
-			}
+		(
+			out
+			. append(
+				{
+					"first": first,
+					"points": points.slice(first, last),
+					"across": across,
+					"rows": rows,
+					"start": bones[first * 4],
+					"end_pin": pins[0],
+					"pins": pins,
+					"width": data["panel"][first].x,
+					"wing": data["panel"][first].y == 0.0,
+				}
+			)
 		)
 	return out
 

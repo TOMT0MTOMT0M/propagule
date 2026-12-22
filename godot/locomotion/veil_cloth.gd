@@ -47,6 +47,7 @@ var _flesh: Flesh
 var _scale := 1.0
 var _clock := 0.0
 var _side := 1.0
+var _closing := 0.0
 var _aim := PackedVector3Array()
 var _pull := PackedVector3Array()
 var _speed := PackedVector3Array()
@@ -88,8 +89,8 @@ func setup(plan: Plan, flesh: Flesh, state: WingPose.Fold, blocks: Array) -> voi
 	_flow.resize(panels * ROWS * COLS)
 	sheet.resize(panels * ROWS * COLS * 2)
 	var fore: bool = state.wing.pair == 0
-	_reach = state.length[-1] * (1.25 if fore else 1.05)
-	_deep = _scale * (0.30 if fore else 0.16)
+	_reach = state.length[-1] * (1.25 if fore else 0.95)
+	_deep = _scale * (0.22 if fore else 0.09)
 	_stow.resize(ROWS)
 	_near = flesh.rear.duplicate()
 	_near.append_array(flesh.legs[1 if _side > 0.0 else 0])
@@ -164,7 +165,10 @@ func aim(shown: Array[Transform3D], center: Vector3, jump: Vector3) -> void:
 			if i > 0:
 				place += (fold.inner[k] if i <= HINGE else fold.outer[k]) * step
 			var s := float(i) / (ROWS - 1)
-			_aim[k * ROWS + i] = place + up * (bow * length * s * s)
+			# Ouverts, ils filent aussi vers l'arrière en bout : le bord d'attaque s'arrondit.
+			var lead := 1.0 - float(k) / maxi(rays - 1, 1)
+			var swept := 0.11 * lead * fold.open * length * s * s
+			_aim[k * ROWS + i] = place + up * (bow * length * s * s) - fold.frame.z * swept
 	if not _born or jump.length() > 1.5:
 		_born = false
 
@@ -174,8 +178,13 @@ func solve(delta: float) -> void:
 	var dt := clampf(delta, 0.002, 0.034)
 	_read_below()
 	var closed := smoothstep(0.30, 0.97, fold.fan)
+	if fold.rate < -0.15:
+		_closing = move_toward(_closing, 1.0, dt * 8.0)
+	elif fold.rate > 0.15:
+		_closing = move_toward(_closing, 0.0, dt * 8.0)
 	for r in ROWS:
-		_stow[r] = clampf(closed * 1.5 - 0.5 * (1.0 - float(r) / (ROWS - 1)), 0.0, 1.0)
+		var s := float(r) / (ROWS - 1)
+		_stow[r] = clampf(closed * 1.5 - 0.5 * lerpf(1.0 - s, s, _closing), 0.0, 1.0)
 	_bend_rays(dt)
 	_stretch(dt)
 	_born = true
@@ -226,6 +235,7 @@ func _bend_rays(dt: float) -> void:
 			_speed[n] = (place - ray[n]) / dt
 			ray[n] = place
 			before = place
+	_keep_order()
 	# Fermée, l'aile ne bat plus au hasard : chaque rayon rejoint sa place dans le paquet, puis
 	# rien ne reste sous la peau, ouverte ou non.
 	for k in rays:
@@ -234,8 +244,42 @@ func _bend_rays(dt: float) -> void:
 			if i > 0 and _stow[i] > 0.0:
 				ray[n] = ray[n].lerp(_packed(k, float(i) / (ROWS - 1), margin), _stow[i])
 				_speed[n] *= 1.0 - _stow[i]
-			ray[n] = _clean(ray[n], margin)
-			ray[n].y = maxf(ray[n].y, _low(k, float(i) / (ROWS - 1)))
+	_keep_order()
+	# Jamais plus long qu'au repos ; le sol, puis le dessous, puis la peau ont le dernier mot.
+	for k in rays:
+		var step := fold.length[k] / (ROWS - 1)
+		for i in range(1, ROWS):
+			var n := k * ROWS + i
+			var s := float(i) / (ROWS - 1)
+			var place := _within(ray[n], ray[n - 1], step * 1.02)
+			place.y = maxf(place.y, _low(k, s))
+			if shut > 0.2:
+				place = _over(place)
+			place = _clean(place, margin)
+			place = _clean(_within(place, ray[n - 1], step * 1.04), margin)
+			ray[n] = _within(place, ray[n - 1], step * 1.09)
+
+
+func _within(place: Vector3, from: Vector3, most: float) -> Vector3:
+	var way := place - from
+	return from + way.limit_length(most)
+
+
+## Un rayon ne s'écarte pas de son voisin plus que la toile ne le permet, et ne le dépasse pas.
+func _keep_order() -> void:
+	for k in range(1, rays):
+		for i in range(1, ROWS):
+			var n := k * ROWS + i
+			var near := ray[n - ROWS]
+			var gap := ray[n] - near
+			var goal := _aim[n] - _aim[n - ROWS]
+			if _stow[i] < 0.3 and goal.length_squared() > 0.000001:
+				var way := goal.normalized()
+				var lack := goal.length() * 0.45 - gap.dot(way)
+				if lack > 0.0:
+					gap += way * lack
+			var most := maxf(_width[(k - 1) * ROWS + i], 0.02) * 1.05
+			ray[n] = near + gap.limit_length(most)
 
 
 ## Hauteur du sol sous un rayon, à la fraction `s` de sa longueur.
@@ -271,6 +315,7 @@ func _packed(k: int, s: float, margin: float) -> Vector3:
 	var across := fold.frame.x * _side
 	var wrist := fold.spar[-1] - origin
 	var place := wrist - fold.frame.z * (_reach * (1.0 - 0.03 * rank) * s)
+	place += up * (_scale * 0.07 * sin(PI * minf(s * 1.3, 1.0)))
 	place += (
 		up
 		* (_scale * 0.10 * (1.0 - rank) * sin(PI * s) - _deep * rank * sin(PI * (0.12 + 0.86 * s)))
@@ -434,7 +479,7 @@ func _stretch(dt: float) -> void:
 					# Le bord libre avance en pétale entre deux rayons.
 					goal += (goal - _at[back].lerp(_at[back + COLS - 1], t)) * (over * bow)
 					# Cambrure : la toile porteuse bombe vers le haut entre ses rayons.
-					var camber := 0.09 * _scale * clampf(load, 0.4, 2.2) * fold.open
+					var camber := 0.17 * _scale * clampf(load, 0.4, 2.2) * fold.open
 					goal += up * (camber * bow * sin(PI * minf(s, 0.85)))
 				var n := r * COLS + c
 				wanted[n] = goal
@@ -529,6 +574,8 @@ func _stretch(dt: float) -> void:
 				var n := r * COLS + c
 				fresh[n] = _clean(fresh[n], margin)
 		_clear_between(fresh, margin)
+		_hold(fresh, p, margin, touch or flank)
+		_cap(fresh, p)
 		for r in range(1, ROWS):
 			for c in range(1, COLS - 1):
 				var n := r * COLS + c
@@ -538,6 +585,59 @@ func _stretch(dt: float) -> void:
 					)
 				_at[first + n] = fresh[n]
 		_write(p, first, normals, out, shut)
+
+
+## Dernier mot : la toile ne s'allonge pas, passe sur l'aile du dessous et reste hors de la peau.
+## Trois tours : ramener une longueur peut renvoyer sous la peau, et inversement.
+func _hold(fresh: PackedVector3Array, p: int, margin: float, layered: bool) -> void:
+	for turn in 3:
+		# Le rang d'attache du flanc sort du corps : on n'y touche pas.
+		for r in range(2 if p == panels - 1 else 1, ROWS):
+			var line := r * COLS
+			var a := fresh[line]
+			var b := fresh[line + COLS - 1]
+			var span := 0.0
+			for c in COLS - 1:
+				if c > 0 and p < panels - 1:
+					var rest := maxf(_long[(p * ROWS + r) * COLS + c], 0.02)
+					fresh[line + c] = _within(fresh[line + c], fresh[line + c - COLS], rest * 1.07)
+				span += fresh[line + c].distance_to(fresh[line + c + 1])
+			var most := _allowed(p, r, a, b) * 1.07
+			if span > most:
+				# Trop de longueur : la rangée revient vers sa corde.
+				var chord := a.distance_to(b)
+				var back := clampf((span - most) / maxf(span - chord, 0.001), 0.0, 1.0)
+				for c in range(1, COLS - 1):
+					var straight := a.lerp(b, float(c) / (COLS - 1))
+					fresh[line + c] = fresh[line + c].lerp(straight, back)
+			for c in range(1, COLS - 1):
+				var n := line + c
+				if layered:
+					fresh[n] = _over(fresh[n])
+				fresh[n] = _clean(fresh[n], margin)
+
+
+## Plafond de longueur : 9 % au plus, quitte à effleurer la peau près de l'attache.
+func _cap(fresh: PackedVector3Array, p: int) -> void:
+	for turn in 2:
+		for r in range(3 if p == panels - 1 else 1, ROWS):
+			var line := r * COLS
+			if p < panels - 1:
+				for c in range(1, COLS - 1):
+					var rest := maxf(_long[(p * ROWS + r) * COLS + c], 0.02)
+					fresh[line + c] = _within(fresh[line + c], fresh[line + c - COLS], rest * 1.09)
+			var a := fresh[line]
+			var b := fresh[line + COLS - 1]
+			var span := 0.0
+			for c in COLS - 1:
+				span += fresh[line + c].distance_to(fresh[line + c + 1])
+			var most := _allowed(p, r, a, b) * 1.09
+			if span > most:
+				var chord := a.distance_to(b)
+				var back := clampf((span - most) / maxf(span - chord, 0.001), 0.0, 1.0)
+				for c in range(1, COLS - 1):
+					var straight := a.lerp(b, float(c) / (COLS - 1))
+					fresh[line + c] = fresh[line + c].lerp(straight, back)
 
 
 ## Une maille peut enjamber un os sans qu'aucun de ses points n'y soit : on écarte son milieu.
@@ -590,7 +690,7 @@ func _write(p: int, first: int, normals: PackedVector3Array, out: Vector3, shut:
 		var rest := _width[p * ROWS + r] * lerpf(0.985, 0.52, shut)
 		var spare := sqrt(maxf(rest * rest - span * span, 0.0)) * 0.5 / PLEATS
 		var way := normals[r].slerp(out, shut) if normals[r].dot(out) > -0.95 else out
-		var high := minf(spare, most) * (1.0 - _stow[r])
+		var high := minf(spare, most) * (1.0 - _stow[r]) + 0.009 * _scale * _stow[r]
 		for c in COLS:
 			var at := _at[line + c]
 			sheet[line + c] = Vector4(at.x, at.y, at.z, shut)
@@ -604,7 +704,7 @@ func _write(p: int, first: int, normals: PackedVector3Array, out: Vector3, shut:
 func faults() -> Dictionary:
 	# Avant le premier pas (ou juste après un saut), il n'y a pas encore d'étoffe à juger.
 	if not _born:
-		return {"skin": 0.0, "spine": 0.0, "ground": 0.0}
+		return {"skin": 0.0, "spine": 0.0, "ground": 0.0, "stretch": 0.0}
 	var deep := 0.0
 	var cross := 0.0
 	var sunk := 0.0
@@ -629,4 +729,35 @@ func faults() -> Dictionary:
 	for k in rays:
 		for i in ROWS:
 			sunk = maxf(sunk, _low(k, float(i) / (ROWS - 1)) - 0.02 - ray[k * ROWS + i].y)
-	return {"skin": deep, "spine": cross, "ground": sunk}
+	return {"skin": deep, "spine": cross, "ground": sunk, "stretch": stretched()}
+
+
+## Plus grand rapport longueur / longueur au repos : tronçons des rayons, rangées et fil de toile.
+## Le panneau du flanc, élastique entre bras et corps, compte depuis son écart réel s'il dépasse
+## son repos.
+func stretched() -> float:
+	var most := 0.0
+	for k in rays:
+		var step := fold.length[k] / (ROWS - 1)
+		for i in range(1, ROWS):
+			most = maxf(most, ray[k * ROWS + i].distance_to(ray[k * ROWS + i - 1]) / step)
+	for p in panels:
+		# Au flanc, les deux rangs contre l'épaule contournent le corps : ils ne comptent pas.
+		for r in range(3 if p == panels - 1 else 1, ROWS):
+			var line := (p * ROWS + r) * COLS
+			var span := 0.0
+			for c in COLS - 1:
+				span += _at[line + c].distance_to(_at[line + c + 1])
+			most = maxf(most, span / _allowed(p, r, _at[line], _at[line + COLS - 1]))
+			if p == panels - 1:
+				continue
+			for c in range(1, COLS - 1):
+				var rest := maxf(_long[line + c], 0.02)
+				most = maxf(most, _at[line + c].distance_to(_at[line + c - COLS]) / rest)
+	return most
+
+
+## Longueur de repos d'une rangée de toile.
+func _allowed(p: int, r: int, a: Vector3, b: Vector3) -> float:
+	var rest := maxf(_width[p * ROWS + r], 0.02)
+	return maxf(rest, a.distance_to(b)) if p == panels - 1 else rest
