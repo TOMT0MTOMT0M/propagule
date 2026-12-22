@@ -14,6 +14,7 @@ Ligne de goût (Tom a jugé la première version « slop ») : sobre, peu de cou
 
 ## En cours (à relire d'abord si la session a été coupée)
 
+- **Consigne de Tom relayée par le producteur (22/12, 18 h 30), valable demain aussi jusqu'à nouvel ordre : moins d'effort sur le son. Un seul agent à la fois, Sonnet, plus de juge séparé ni de lots en parallèle.** Ce soir : finir le lot 16, refaire l'extrait 29, vérifier, note finale à 20 h 30 avec les extraits à écouter.
 - Feu vert reçu le 22/12. Consigne : enchaîner les lots sans attendre, tableau à jour à chaque lot ; pour 19 h 45 tout commité, aucun agent en cours, fenêtres Godot fermées, note finale au producteur.
 - Lot 1 (musique) : rendu, relu, commité `cab1414`. `verify.sh` lancé après ce commit (résultat dans « Notes au producteur »).
 - Lot 3 (sons de la rive) : commité `fec5cda`. Branchements acceptés par `dir-jeu` (pierre, neige, plongée, ailes, sous l'eau, première inspiration mémorisée, aurore, étoile filante, `shutdown()`) ; `dir-monde` ajoutera `dug(force)` et `thrown(force)` dans `snow/snow.gd`. **Noms des méthodes de `world_ambience.gd` gelés jusqu'à ce soir.**
