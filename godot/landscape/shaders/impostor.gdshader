@@ -51,8 +51,13 @@ void fragment() {
 	float frame = dither < frames.z ? frames.y : frames.x;
 	vec2 inside = clamp(UV, vec2(0.004), vec2(0.996));
 	vec2 uv = (vec2(frame, frames.w) + inside) / grid;
-	vec4 c = texture(shots, uv);
-	vec4 n = texture(shot_normals, uv);
+	// La vue est tirée au sort par pixel : `uv` saute d'une case à l'autre entre voisins. Avec les dérivées
+	// implicites, le GPU prenait alors le plus petit mip (moyenne de l'atlas) : la carte entière
+	// apparaissait en rectangle pâle. Les dérivées viennent donc du UV de la carte.
+	vec2 dx = dFdx(UV) / grid;
+	vec2 dy = dFdy(UV) / grid;
+	vec4 c = textureGrad(shots, uv, dx, dy);
+	vec4 n = textureGrad(shot_normals, uv, dx, dy);
 	vec2 px = max(fwidth(UV) * 256.0, vec2(1.0));
 	// Complément du tramage de la géométrie : les deux se relaient sans trou.
 	ALPHA = 1.0 - seen > dither ? 0.0 : clamp(c.a * (1.0 + 0.22 * log2(max(px.x, px.y))), 0.0, 1.0);

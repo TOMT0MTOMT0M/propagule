@@ -174,17 +174,23 @@ void fragment() {
 	color *= mix(1.0, 0.60, wx_wetness);
 	rough = mix(rough, 0.35, wx_wetness * 0.65);
 	rough = max(rough, 0.45 * wx_wetness);
+	float splat = 0.0;
+	// Impacts sur le sol mouillé, hors des flaques : petits éclats de ronds, au près seulement.
+	if (!far_ground && wx_rain > 0.01 && dist < 8.0) {
+		splat = smoothstep(0.4, 1.0, length(rain_rings(world.xz * 3.3 + 2.0, TIME * 1.3, wx_rain * 0.7))) * smoothstep(8.0, 3.0, dist) * 0.5;
+	}
 	if (!far_ground && wx_puddle > 0.001 && over > 0.0) {
 		float basin = tone_noise(world.xz * 0.55 + 3.0) * 0.7 + tone_noise(world.xz * 1.9) * 0.3 + tracked * 0.35;
-		float flat_ = smoothstep(0.34, 0.08, length(b.xy));
-		float pool = smoothstep(0.74 - 0.30 * wx_puddle, 0.80 - 0.30 * wx_puddle, basin) * flat_;
+		float flat_ = smoothstep(0.46, 0.10, length(b.xy));
+		float pool = smoothstep(0.71 - 0.30 * wx_puddle, 0.75 - 0.30 * wx_puddle, basin) * flat_;
 		if (pool > 0.0) {
 			vec3 still = vec3(0.0, 1.0, 0.0);
 			if (wx_rain > 0.01 && dist < 14.0) {
 				vec2 ring = rain_rings(world.xz, TIME, wx_rain);
-				still = normalize(vec3(ring.x * 0.22, 1.0, ring.y * 0.22));
+				still = normalize(vec3(ring.x * 0.55, 1.0, ring.y * 0.55));
+				splat = smoothstep(0.15, 0.9, length(ring)) * smoothstep(14.0, 5.0, dist) * pool;
 			}
-			color = mix(color, color * 0.45, pool);
+			color = mix(color, color * 0.35, pool);
 			rough = mix(rough, 0.03, pool);
 			n = normalize(mix(n, still, pool));
 			ao = mix(ao, 1.0, pool);
@@ -206,6 +212,7 @@ void fragment() {
 	float gap = dot(away, away) / (walker.w * walker.w);
 	ao *= 1.0 - 0.62 / (1.0 + gap * gap * 0.55) * step(gap, 30.0);
 	ALBEDO = color;
+	EMISSION = vec3(0.07, 0.085, 0.10) * splat * (1.0 - white);
 	ROUGHNESS = rough;
 	SPECULAR = 0.35 * (1.0 - 0.65 * wx_wetness);
 	AO = ao;

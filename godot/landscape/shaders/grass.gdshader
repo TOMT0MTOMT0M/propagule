@@ -112,11 +112,11 @@ void fragment() {
 		vec2 cell = vec2(UV.x * 2.0, UV.y * 38.0);
 		vec2 id = floor(cell);
 		float pick = fract(sin(dot(id + floor(world.xz * 40.0), vec2(12.9898, 78.233))) * 43758.5453);
-		float drop = smoothstep(0.42, 0.25, length(fract(cell) - 0.5)) * step(0.80, pick) * dew * close;
-		ROUGHNESS = mix(ROUGHNESS, 0.06, drop);
-		SPECULAR = mix(SPECULAR, 1.0, drop);
+		float drop = smoothstep(0.42, 0.25, length(fract(cell) - 0.5)) * step(0.86, pick) * dew * close * smoothstep(0.15, 0.6, up_blade);
+		ROUGHNESS = mix(ROUGHNESS, 0.14, drop);
+		SPECULAR = mix(SPECULAR, 0.6, drop);
 		ALBEDO *= 1.0 - 0.3 * drop;
-		EMISSION = vec3(0.025, 0.028, 0.03) * drop;
+		EMISSION = vec3(0.005, 0.006, 0.007) * drop;
 		NORMAL = normalize(NORMAL + vec3((fract(cell) - 0.5) * vec2(2.4, -2.4), 0.0) * drop);
 	}
 }

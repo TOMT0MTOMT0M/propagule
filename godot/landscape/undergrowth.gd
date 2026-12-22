@@ -162,10 +162,16 @@ func _berry_bush() -> ArrayMesh:
 				var color := Color(0.028, 0.020, 0.095, 0.7).lerp(
 					Color(0.16, 0.19, 0.42, 0.45), bloom * bloom
 				)
+				# Quelques baies pas mûres (rougeâtres) et des tailles inégales.
+				var ripe := _rng.randf()
+				if ripe < 0.14:
+					color = Color(0.17, 0.035, 0.045, 0.6).lerp(Color(0.13, 0.17, 0.05, 0.5), ripe * 7.0)
+				var girth := _rng.randf_range(0.0065, 0.0165)
+				var shape := Vector3(1.0, _rng.randf_range(0.85, 1.12), _rng.randf_range(0.9, 1.08))
 				Shapes.ball(
 					b,
 					heart + spread,
-					Basis.from_scale(Vector3.ONE * _rng.randf_range(0.010, 0.016)),
+					Basis.from_scale(shape * girth),
 					color,
 					6,
 					8
@@ -180,7 +186,8 @@ func _shoots() -> ArrayMesh:
 		var turn := _rng.randf() * TAU
 		var out := Vector3(cos(turn), 0.0, sin(turn))
 		var at := Vector3(_rng.randf_range(-0.09, 0.09), -0.02, _rng.randf_range(-0.09, 0.09))
-		var tall := _rng.randf_range(0.10, 0.26)
+		var tall := _rng.randf_range(0.08, 0.28)
+		var age := _rng.randf()
 		var path := PackedVector3Array()
 		var angle := 0.1
 		for i in 14:
@@ -188,7 +195,8 @@ func _shoots() -> ArrayMesh:
 			var t := i / 13.0
 			angle += 0.03 + 4.8 * pow(t, 5.0) * 0.45
 			at += (Vector3.UP * cos(angle) + out * sin(angle)) * tall / 10.0 * (1.0 - 0.45 * t)
-		_stem(b, path, 0.010, 0.0045, Color(0.20, 0.33, 0.055, 0.25), 7)
+		var flesh := Color(0.20, 0.33, 0.055, 0.25).lerp(Color(0.24, 0.20, 0.07, 0.1), age * age)
+		_stem(b, path, _rng.randf_range(0.007, 0.012), 0.0045, flesh, 7)
 		Shapes.ball(
 			b,
 			path[13],
@@ -289,7 +297,8 @@ func _grow_edibles(start: Vector2) -> void:
 		meshes[0].append(_berry_bush())
 		meshes[1].append(_shoots())
 		meshes[2].append(_mushrooms())
-	var skins := [_material(-1, 0.25, 0.15), _material(-1, 0.3, 0.15), _material(-1, 0.0, 0.15)]
+	var skins := [_material(-1, 0.25, 0.15), _material(-1, 0.3, 0.45), _material(-1, 0.0, 0.35)]
+	skins[0].set_shader_parameter("bloom", 1.0)
 	# D'abord autour du départ, puis en taches le long de la vallée.
 	var spots: Array = [
 		[Vector2(1.0, -1.7), 0],
@@ -348,7 +357,7 @@ func _break(b: Shapes.Builder, centre: Vector3, out: Vector3, radius: float) -> 
 		b.point(
 			centre + rim * radius * 0.97 + out * radius * long,
 			(out + rim * 0.4).normalized(),
-			Vector2.ZERO,
+			Vector2(1.0, k / 22.0),
 			Color(0.050, 0.032, 0.017, 0.0) if k % 2 else Color(0.018, 0.012, 0.008, 0.0)
 		)
 	# Cernes : deux couronnes entre le cœur et l'écorce, pour ne pas laisser un aplat.
@@ -366,7 +375,7 @@ func _break(b: Shapes.Builder, centre: Vector3, out: Vector3, radius: float) -> 
 					+ out * radius * (0.17 + _rng.randf() * 0.08)
 				),
 				out,
-				Vector2.ZERO,
+				Vector2(band, k / 22.0),
 				tone.darkened(_rng.randf() * 0.4)
 			)
 	for k in 22:
@@ -379,6 +388,7 @@ func _break(b: Shapes.Builder, centre: Vector3, out: Vector3, radius: float) -> 
 func _fallen_wood(remains: Node3D, start: Vector2) -> void:
 	var bark: ShaderMaterial = remains.material(7, 1.6, 0.75, 0.0, 0.06, 0.8)
 	var raw := _material(-1, 0.0, 0.1)
+	raw.set_shader_parameter("wood_grain", true)
 	var trees: Array = []
 	for lod: Dictionary in _cover._lods:
 		if lod.tall > 4.0:

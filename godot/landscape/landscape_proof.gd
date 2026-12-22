@@ -16,6 +16,8 @@ const Bench := preload("bench.gd")
 const River := preload("river.gd")
 const Undergrowth := preload("undergrowth.gd")
 const WeatherHook := preload("weather_hook.gd")
+const Splash := preload("splash.gd")
+const CLOUD_SHADOWS := "res://landscape/shaders/cloud_shadows.gdshader"
 
 const SUN_HEIGHT := 14.0
 const SUN_TURN := 56.0
@@ -46,6 +48,7 @@ var _only := ""
 var river: Node3D
 var undergrowth: Node3D
 var weather: Node
+var _splash: Node3D
 var _dome: ShaderMaterial
 var _weather := "sec"
 
@@ -119,6 +122,23 @@ func _ready() -> void:
 	weather = WeatherHook.new()
 	add_child(weather)
 	weather.changed.connect(_on_weather)
+	_add_cloud_shadows()
+	_splash = Splash.new()
+	_splash.trail = trail
+	add_child(_splash)
+	walker.entered_water.connect(splash)
+	# La pluie et la neige qui tombent viennent du module météo ; le ciel et le soleil restent ceux d'ici.
+	var falling: Node3D = load("res://weather/weather_director.tscn").instantiate()
+	falling.site = "marais_affaisse"
+	falling.automatic = false
+	add_child(falling)
+	falling.set_ground(ground.height, Vector2(start, 1.0), 96.0)
+	weather.sky = falling
+	# Sans ciel propre, le rendu météo n'ajoute pas son soleil à la scène : on le libère pour lui
+	# (`weather/` est en lecture seule ici), sinon Godot signale une fuite à la fermeture.
+	var spare: Node = falling.renderer.sun
+	if not spare.is_inside_tree():
+		falling.tree_exiting.connect(spare.free)
 	walker.place(start, 1.0, 0.12)
 	set_quality(quality)
 	set_creature_scale(layers.scale)
@@ -204,6 +224,27 @@ func _process(delta: float) -> void:
 	undergrowth.follow(walker.camera.global_position)
 	trail.advance(Vector2(at.x, at.z), clampf(20.0 * layers.ratio, 5.0, 120.0), delta)
 	ground.near_material.set_shader_parameter("walker", Vector4(at.x, at.y, at.z, 0.24 * layers.ratio))
+
+
+## Quelque chose entre dans l'eau : `at` sur la surface, `force` de 0 (un pas) à 1 (un plongeon).
+func splash(at: Vector3, force: float) -> void:
+	_splash.burst(at + Vector3.UP * (river.rise if river != null else 0.0), force)
+
+
+func _add_cloud_shadows() -> void:
+	var veil := ShaderMaterial.new()
+	veil.shader = load(CLOUD_SHADOWS)
+	veil.set_shader_parameter("sun_dir", _sun.global_basis.z)
+	veil.render_priority = 100
+	var quad := QuadMesh.new()
+	quad.size = Vector2(2.0, 2.0)
+	var node := MeshInstance3D.new()
+	node.mesh = quad
+	node.material_override = veil
+	node.custom_aabb = AABB(Vector3.ONE * -3000.0, Vector3.ONE * 6000.0)
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	add_child(node)
 
 
 ## Vitesse de l'eau au point donné, pour la créature qui sera emportée.
@@ -364,6 +405,12 @@ func _begin_shots() -> void:
 		["riviere", 0.47, start, 0.12, [Vector3(ground.river_x(-6.0) + ground.river_half(-6.0) - 0.4, 1.5, -6.0), Vector3(ground.river_x(2.0) - 0.5, -0.2, 2.0), 52.0]],
 		["pluie", 0.47, start, 0.12, [], "pluie"],
 		["neige", 0.47, start, 0.12, [], "neige"],
+		["sol-pluie", 0.30, start, 0.12, [_eye(start + Vector2(-0.9, 0.9), 0.75), _eye(start + Vector2(-1.7, -1.2), 0.0), 55.0], "pluie"],
+		["ombres-nuages", 0.47, start, 0.12, [_eye(start + Vector2(3.0, 14.0), 17.0), _eye(start + Vector2(0.0, -45.0), 0.0), 62.0]],
+		["eau-peu-profonde", 0.30, start + Vector2(2.0, 0.0), 0.12, [_shore(3.2, 0.9, 0.9), _shore(3.2, -1.3, -0.1), 55.0]],
+		["lointain", 0.47, start, 0.12, [_eye(start + Vector2(2.0, 6.0), 5.0), _eye(start + Vector2(-6.0, -90.0), 4.0), 40.0]],
+		["bois-et-baies", 0.30, start + Vector2(2.0, -2.4), 0.0, [_eye(start + Vector2(0.9, -2.0), 0.55), _eye(start + Vector2(2.0, -2.7), 0.12), 42.0]],
+		["eclaboussure", 0.47, Vector2(_wade(3.0), 3.0), 1.4, [_shore(4.4, -1.7, 0.75), Vector3(_wade(3.0), ground.water_y(3.0) + 0.15, 3.0), 45.0]],
 	]
 	for view in _views.duplicate():
 		if not _only.is_empty() and view[0] != _only:
@@ -387,6 +434,8 @@ func _begin_shots() -> void:
 		for i in 60:
 			if not view[4].is_empty():
 				_aim(view[4])
+			if view[0] == "eclaboussure" and i == 50:
+				splash(Vector3(goal.x, ground.water_y(goal.y), goal.y), 1.0)
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		var image := get_viewport().get_texture().get_image()
@@ -395,6 +444,19 @@ func _begin_shots() -> void:
 			push_error("LANDSCAPE: cannot write " + path)
 		print("LANDSCAPE: saved %s %s" % [path, image.get_size()])
 	get_tree().quit()
+
+
+## Point près de la rive droite : `out` mètres vers la berge (négatif : dans l'eau), `up` au-dessus de l'eau.
+func _shore(z: float, out: float, up: float) -> Vector3:
+	return Vector3(ground.river_x(z) + ground.river_half(z) + out, ground.water_y(z) + up, z)
+
+
+## Abscisse d'une eau peu profonde (12 cm) en venant de la rive droite.
+func _wade(z: float) -> float:
+	var x: float = ground.river_x(z) + ground.river_half(z) + 2.0
+	while x > ground.river_x(z) and ground.water_y(z) - ground.height(x, z) < 0.12:
+		x -= 0.1
+	return x
 
 
 ## Point à `up` mètres au-dessus du sol.

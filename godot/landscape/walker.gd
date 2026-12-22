@@ -2,6 +2,9 @@ extends Node3D
 ## Doublure de créature (une capsule) et caméra à la troisième personne.
 ## ZQSD ou flèches (touches physiques) et souris ; manette : sticks gauche et droit, gâchette pour courir.
 
+## La créature vient d'entrer dans l'eau : point de la surface, force de 0 à 1.
+signal entered_water(at: Vector3, force: float)
+
 const RADIUS := 0.17
 const LENGTH := 0.72
 const WALK := 1.7
@@ -25,6 +28,7 @@ var _side := 1.0
 var _heading := 0.0
 var _speed := Vector2.ZERO
 var _bob := 0.0
+var _wet := false
 
 
 func setup(terrain: Node3D, obstacles: Array[Vector3], skin: Material) -> void:
@@ -67,6 +71,11 @@ func mark(moved: float) -> void:
 	var forward := Vector2(-sin(_heading), -cos(_heading))
 	var right := Vector2(-forward.y, forward.x)
 	var deep: float = ground.water_y(at.y) - ground.height(at.x, at.y)
+	var wet := deep > 0.02
+	if wet and not _wet:
+		var surface := Vector3(at.x, ground.water_y(at.y), at.y)
+		entered_water.emit(surface, clampf(0.3 + _speed.length() * 0.15, 0.0, 1.0))
+	_wet = wet
 	if deep < 0.02:
 		trail.body(at, _heading, 0.30 * ratio, 0.85)
 	_walked += moved

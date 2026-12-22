@@ -70,9 +70,12 @@ void fragment() {
 	float calm = mix(0.045, 0.018, smoothstep(10.0, 120.0, dist)) * (0.5 + 0.7 * smoothstep(0.1, 0.6, speed));
 	calm += (rapid * 0.20 + stream.z * 0.14) / (1.0 + dist * 0.04);
 	vec3 n = normalize(vec3(r.x * calm, 1.0, r.y * calm));
-	if (wx_rain > 0.01 && dist < 18.0) {
-		vec2 ring = rain_rings(world.xz, TIME, wx_rain) * 0.20 * smoothstep(18.0, 8.0, dist);
-		n = normalize(n + vec3(ring.x, 0.0, ring.y));
+	float splat = 0.0; // crête des ronds de pluie, éclaircie pour rester lisible sous FSR
+	if (wx_rain > 0.01 && dist < 30.0) {
+		vec2 ring = rain_rings(world.xz, TIME, wx_rain) + rain_rings(world.xz * 1.9 + 7.3, TIME * 1.15, wx_rain) * 0.7;
+		float near_ = smoothstep(30.0, 10.0, dist);
+		n = normalize(n + vec3(ring.x, 0.0, ring.y) * 0.45 * near_);
+		splat = smoothstep(0.15, 0.9, length(ring)) * near_;
 	}
 	// Ondes laissées par la créature (trail.gd) : elles inclinent la surface et accrochent le ciel.
 	float held = trail_mask(world.xz);
@@ -97,6 +100,17 @@ void fragment() {
 	float path = clamp(distance(floor_view, VERTEX), 0.0, 30.0);
 	vec3 absorb = exp(-path * vec3(0.85, 0.72, 1.25));
 	vec3 through = textureLod(screen, bent, 0.0).rgb * absorb;
+	// Caustiques : deux bruits qui glissent ; leurs lignes de rencontre concentrent le soleil sur le fond.
+	vec3 floor_world = (INV_VIEW_MATRIX * vec4(floor_view, 1.0)).xyz;
+	float sunk = world.y - floor_world.y;
+	if (sunk > 0.0 && sunk < 0.9 && dist < 25.0) {
+		vec2 q = floor_world.xz * 4.2 + r * 0.6;
+		float a1 = tone_noise(q + vec2(TIME * 0.55, TIME * 0.31));
+		float a2 = tone_noise(q * 1.31 + vec2(-TIME * 0.43, TIME * 0.49) + 19.0);
+		float web = pow(clamp(1.0 - abs(a1 - a2) * 2.6, 0.0, 1.0), 7.0);
+		float shallow = smoothstep(0.02, 0.10, sunk) * smoothstep(0.9, 0.25, sunk) * smoothstep(25.0, 8.0, dist);
+		through *= 1.0 + (web * 1.5 - 0.18) * shallow * (1.0 - wx_cloud);
+	}
 	vec3 body = vec3(0.020, 0.021, 0.011) * (1.0 - absorb);
 
 	// Reflet : lancer de rayon dans l'image, sinon ciel calculé.
@@ -121,18 +135,30 @@ void fragment() {
 		}
 	}
 	float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(vn, VIEW), 0.0), 5.0);
-	// Écume : aux obstacles et dans les rapides (carte d'écoulement), advectée par le courant.
+	// Écume : aux obstacles et dans les rapides (carte d'écoulement), étirée et portée par le courant.
 	float froth = mix(texture(layers, vec3((world.xz - d0) * 1.3, 3.0)).a, texture(layers, vec3((world.xz - d1) * 1.3 + 0.4, 3.0)).a, k);
-	float lace = mix(tone_noise((world.xz - d0) * 7.0), tone_noise((world.xz - d1) * 7.0 + 5.0), k);
+	vec2 along = -normalize(vec2(river_slope(world.z), 1.0));
+	mat2 stretch = mat2(vec2(-along.y * 13.0, along.x * 4.0), vec2(along.x * 13.0, along.y * 4.0));
+	// Filets allongés qui filent dans le sens du courant : défilement continu, deux phases fondues.
+	vec2 s0 = stretch * (world.xz - d0 * 1.5);
+	vec2 s1 = stretch * (world.xz - d1 * 1.5);
+	float lace = mix(tone_noise(s0), tone_noise(s1 + 5.0), k);
 	float fleck = mix(tone_noise((world.xz - d0) * 23.0), tone_noise((world.xz - d1) * 23.0 + 9.0), k);
-	float churn = froth * 0.25 + lace * 0.40 + fleck * 0.35;
-	float foam = smoothstep(0.78 - 0.30 * stream.z, 0.90 - 0.28 * stream.z, churn + 0.04) * smoothstep(0.05, 0.3, stream.z) * 0.85;
+	float churn = clamp((froth * 0.2 + lace * 0.5 + fleck * 0.3 - 0.5) * 1.9 + 0.5, 0.0, 1.0);
+	float force = clamp(max(stream.z * 1.4, rapid * 0.45), 0.0, 1.0);
+	float foam = smoothstep(0.76 - 0.55 * force, 0.96 - 0.48 * force, churn) * smoothstep(0.04, 0.25, force);
+	// Des paquets, pas des bandes : la mousse se rompt en amas et en bulles.
+	float clump = mix(tone_noise((world.xz - d0) * 2.3 + 3.0), tone_noise((world.xz - d1) * 2.3 + 31.0), k);
+	foam *= smoothstep(0.30, 0.68, clump) * (0.35 + 0.65 * smoothstep(0.30, 0.70, fleck));
+	// Collerette autour de ce qui perce la surface : mince épaisseur d'eau là où le lit est pourtant profond.
+	float collar = smoothstep(0.20, 0.03, sunk) * smoothstep(0.015, 0.07, deep - sunk) * step(0.0, sunk);
+	foam = max(foam, collar * smoothstep(0.25, 0.70, churn + 0.08) * smoothstep(0.02, 0.3, speed));
 	foam = max(foam, smoothstep(0.62, 0.9, churn) * smoothstep(0.10, 0.02, deep) * 0.3);
 	foam = max(foam, crest * (0.25 + 0.6 * froth));
 	float ragged = 0.5 + tone_noise(world.xz * 3.1 + vec2(TIME * 0.3, 0.0));
 	float edge = smoothstep(0.0, 0.12 * ragged, path);
-	ALBEDO = vec3(0.62) * foam;
-	EMISSION = mix(textureLod(screen, SCREEN_UV, 0.0).rgb, mix(through + body, mirror * (1.0 - 0.45 * wx_cloud), fresnel) * (1.0 - foam), edge);
+	ALBEDO = vec3(0.82, 0.86, 0.92) * foam;
+	EMISSION = mix(textureLod(screen, SCREEN_UV, 0.0).rgb, mix(through + body, mirror * (1.0 - 0.45 * wx_cloud), fresnel) * (1.0 - foam) + vec3(0.09, 0.12, 0.16) * foam + vec3(0.10, 0.12, 0.14) * splat * (1.0 - foam), edge);
 	ROUGHNESS = mix(0.09, 0.5, max(foam, rapid * 0.4));
 	SPECULAR = 0.5 * edge;
 	NORMAL = vn;

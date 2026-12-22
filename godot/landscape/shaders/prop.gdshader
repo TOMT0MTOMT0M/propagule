@@ -13,6 +13,8 @@ uniform vec3 focus = vec3(0.0);
 uniform float clear = 0.0;
 uniform float sway = 0.0;
 uniform float variation = 0.3;
+uniform float bloom = 0.0; // pruine des baies
+uniform bool wood_grain = false; // cassures : UV = (rayon relatif, tour)
 
 varying vec3 world;
 varying float shade;
@@ -74,10 +76,27 @@ void fragment() {
 	// Grain : un aplat se lit tout de suite comme du plastique.
 	float grain = tone_noise(world.xz * 90.0 + world.y * 70.0);
 	vec3 color = COLOR.rgb * shade * (0.82 + 0.36 * grain);
+	float rough = mix(0.85, 0.22, gloss);
+	// Pruine : voile cireux bleuté, mat, en plaques ; seulement sur ce qui est bleu (les baies).
+	if (bloom > 0.0 && COLOR.b > COLOR.g * 1.05) {
+		float veil = smoothstep(0.35, 0.75, tone_noise(world.xz * 160.0 + world.y * 130.0) * 0.7 + tone_noise(world.xz * 420.0 - world.y * 300.0) * 0.3) * bloom;
+		color = mix(color, vec3(0.20, 0.23, 0.36), veil * 0.65);
+		color *= 0.75 + 0.5 * tone_noise(world.xz * 37.0 + world.y * 53.0);
+		rough = mix(rough, 0.9, veil);
+		gloss *= 1.0 - veil;
+	}
+	if (wood_grain) {
+		float wobble = tone_noise(vec2(UV.y * 17.0, UV.x * 3.0)) + tone_noise(vec2(UV.y * 6.0, UV.x * 8.0) + 9.0);
+		float ring = 0.5 + 0.5 * sin(UV.x * 46.0 + wobble * 5.0);
+		float fibre = tone_noise(vec2(UV.y * 110.0, UV.x * 5.0));
+		color *= (1.0 + 1.0 * ring) * (0.55 + 0.9 * fibre);
+		color *= 1.0 - 0.7 * smoothstep(0.55, 0.85, tone_noise(vec2(UV.y * 31.0, UV.x * 1.5) + 4.0)) * smoothstep(0.1, 0.6, UV.x);
+		rough = 0.9;
+	}
 	color *= 1.0 - 0.35 * wx_wetness;
 	float white = snow_cover(world, (INV_VIEW_MATRIX * vec4(n, 0.0)).y);
 	ALBEDO = mix(color, SNOW_TINT, white);
-	ROUGHNESS = mix(mix(0.85, 0.22, gloss), 0.2, wx_wetness * 0.7);
+	ROUGHNESS = mix(rough, 0.2, wx_wetness * 0.7);
 	ROUGHNESS = mix(ROUGHNESS, 0.7, white);
 	SPECULAR = 0.25 + 0.35 * gloss;
 	BACKLIGHT = color * 0.5 * (1.0 - white);
