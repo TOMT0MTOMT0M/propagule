@@ -1,0 +1,88 @@
+# Images par seconde : référence, classement, cibles, file de mesure
+
+Chantier de la décision 88 (Tom, 22/12/2026) : toutes les directions optimisent les images par seconde **sans jamais réduire la qualité**. Baisser une distance, une résolution, une densité ou couper un effet n'est pas une optimisation. `dir-technique` seule mesure ; les directions inscrivent leurs lots dans la file en bas de page.
+
+## Planning de la carte graphique (tenu par `dir-technique`)
+
+- **Verrou : tant que le fichier `out/studio/perf.lock` existe, aucune direction n'ouvre de fenêtre Godot** (jeu, banc, capture, éditeur ; les lancements `--headless` sont admis). Avant tout lancement : `test -e out/studio/perf.lock && attendre`. Le lanceur `scripts/perf-bench.sh` pose et retire ce verrou tout seul, et jette tout passage pendant lequel une autre fenêtre s'est ouverte.
+- **Créneaux réservés à la mesure : les minutes 00 à 10 et 30 à 40 de chaque heure.** Hors de ces créneaux, la carte est libre pour les essais et les captures des directions (courts, une fenêtre par direction, fermée dès la capture prise).
+- Les directions ne mesurent pas elles-mêmes des temps d'image : un chiffre pris pendant qu'une autre fenêtre tourne est faux du simple au double (constaté trois fois le 22/12). Elles inscrivent le lot dans la file ; le résultat arrive au créneau suivant.
+
+## Protocole
+
+- Machine de référence : RTX 3060 Ti, 1920×1080, synchronisation verticale coupée. **Aucune autre fenêtre Godot** (ni jeu, ni banc, ni éditeur) : une seule fenêtre ouverte ailleurs double les temps. La carte doit être sous 12 % d'occupation avant le départ.
+- **Banc de la rive** (paysage seul, trajet fixe de 10 s à la troisième personne, 3 s de chauffe) :
+  `godot --path godot res://scenes/landscape_proof.tscn -- --bench=1,2` (1 = « moyen », 2 = « élevé »). Une ligne `BENCH` par profil (moyenne, médiane, 99e centile, carte graphique, triangles, appels de dessin, mémoire vidéo) et une ligne `BENCH …+` (processeur du rendu, scripts, physique, objets dessinés, image la plus longue, images au-dessus de 33,3 ms).
+- **Attribution des coûts** : même commande avec `--cuts`. Après les profils, le banc rejoue le trajet en « élevé » en retirant une famille à la fois (sol, herbe, sous-bois, reliefs et restes, rivière, créature, ombres du soleil, SDFGI, SSAO, SSIL, brume volumétrique, lueur, ciel, profondeur de champ) : une ligne `CUT` par famille, à comparer à `CUT reference`. Outil de mesure seulement : aucune coupure n'est un réglage du jeu.
+- **Sonde du vrai jeu** (`godot/tools/perf_probe.gd`, chargée au démarrage, inactive sans argument) : `bash scripts/tour.sh <dossier> --perf=<fichier absolu>` écrit un tableau par étape du jeu (menu, cellule, Trame, rive…) et la liste des images de plus de 33,3 ms avec leur heure, leur étape, la part des scripts et celle de la carte. Le parcours plafonne à 60 images/s : ses moyennes ne valent que comme plancher, ses pics valent mesure.
+- Avant/après d'un lot : deux passages du banc sur le commit d'avant et deux sur le commit du lot, à la suite, mêmes conditions ; on garde la médiane la plus basse de chaque paire. Gain retenu seulement s'il dépasse le bruit entre deux passages identiques (noté à chaque vague) et si le 99e centile et l'image la plus longue ne montent pas. Une capture avant/après au même point de vue accompagne chaque lot : toute perte visible annule le gain.
+- Plancher : 33,3 ms (30 images/s, décision 85). But : 16,7 ms (60 images/s) en « élevé ».
+
+## Référence (22/12/2026, 20 h 26, au calme)
+
+Banc de la rive, arbre de travail au commit `9147162` (contient déjà le lot « sol » `1b18ef6` de `dir-monde`), DLL de `d81e817`. Passage `ref-a`, verrou posé, aucune autre fenêtre pendant la mesure.
+
+| Profil | Moyenne | Médiane | 99e centile | Image la plus longue | Au-dessus de 33,3 ms | Carte graphique | Processeur du rendu | Physique | Triangles | Appels | Objets | Mémoire vidéo |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| moyen | 15,00 ms (67 images/s) | 14,63 | 26,15 | 27,6 ms | 0 | 14,62 ms | 1,29 ms | 0,09 ms | 5,39 M | 963 | 1 725 | 845 Mo |
+| élevé | 19,97 ms (50 images/s) | 19,65 | 23,03 | 23,9 ms | 0 | 19,60 ms | 1,41 ms | 0,07 ms | 9,57 M | 1 378 | 2 635 | 1 257 Mo |
+
+- **Confirmé : la carte graphique prend presque tout** (19,6 ms sur 20,0 en « élevé », 14,6 sur 15,0 en « moyen »). Sur ce banc le processeur ne limite rien : 1,4 ms de préparation du rendu, physique négligeable. Le processeur ne compte que pour les pics et les chargements (et pour le vrai jeu avec sa faune : voir la sonde).
+- Pour tenir 60 images/s en « élevé » il faut rendre 3,3 ms à la carte (19,97 → 16,7 ms) ; « moyen » les tient déjà en moyenne, mais son 99e centile (26 ms) a des images longues à nommer.
+- Deux passages pris avec une fenêtre d'une autre direction ouverte donnaient 31 ms en « moyen » et 46 à 48 ms en « élevé » : faux du simple au double. D'où le verrou.
+
+## Classement des coûts (22/12/2026, 20 h 44 et 20 h 55, au calme)
+
+### Carte graphique : banc de la rive en « élevé », une famille retirée à la fois (`cuts-a`)
+
+Témoin du passage : 19,69 ms (carte 19,33 ms), 9,57 M de triangles, 1 376 appels. Bruit entre deux passages identiques : ± 0,5 ms ; tout écart plus petit est « non mesurable ».
+
+| Rang | Famille | Coût (ms) | Part de l'image | Triangles | Appels | Nature du coût |
+|---|---|---|---|---|---|---|
+| 1 | **Herbe et couvert** (`cover.gd`, `grass.gdshader`) | **6,1** | 31 % | 7,40 M sur 9,57 (77 %) | 926 sur 1 376 (67 %) | sommets : des millions de brins calculés, ombres comprises |
+| 2 | **Sol** (`terrain.gdshader`) | **4,7** | 24 % | 0,55 M | 44 | pixels : le shader du sol couvre presque tout l'écran |
+| 3 | **Ombres du soleil** (toutes familles) | **1,8** | 9 % | 3,09 M | 543 | sommets redessinés dans les cascades ; en partie compté aussi dans l'herbe |
+| 4 | Reliefs, rochers, restes | 0,3 | 2 % | 1,39 M | 229 | à la limite du bruit |
+| 5 | SDFGI | 0,2 | 1 % | — | — | à la limite du bruit |
+| — | Sous-bois, rivière, créature du joueur, SSAO, SSIL, brume volumétrique, lueur, ciel, profondeur de champ | non mesurable (< 0,5 chacun) | | | | |
+| — | **Socle non attribué** | **≈ 6,5** | 33 % | | | ce qui reste quand on a tout retiré une fois : passe de profondeur, mise à l'échelle FSR 2 et anticrénelage, étalonnage, somme des petits effets ci-dessus. À ouvrir par une capture d'image (action n° 2 de la fiche) |
+
+Lecture : **deux familles font 55 % de l'image** (herbe 6,1 ms, sol 4,7 ms). Pour 60 images/s en « élevé » il manque 3,3 ms : elles se trouvent dans l'herbe (sommets) et le sol (pixels), pas dans les effets d'écran, qui ne pèsent presque rien un par un.
+
+### Vrai jeu : parcours automatique avec la sonde, profil « élevé », netteté 100 % (`game-a`)
+
+| Étape | Images | Moyenne | Médiane | 99e centile | Image la plus longue | Au-dessus de 33,3 ms | Scripts (`_process`) | Carte | Appels | Triangles |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Menu, écrans (`game`) | 2 104 | plafonné à 60 | 16,67 | 21,7 | 838 ms | 18 | 1,8 ms | 4,6 ms | 109 | 0,05 M |
+| Cellule (`game_world`) | 494 | plafonné à 60 | 16,67 | 51,0 | 775 ms | 5 | 1,8 ms | 6,0 ms | 130 | 0,01 M |
+| Globe (`globe_proof`) | 225 | plafonné à 60 | 16,67 | 25,8 | 494 ms | 2 | 0,3 ms | 2,6 ms | 103 | 0,01 M |
+| Ouverture (`opening_proof`) | 677 | plafonné à 60 | 16,67 | 19,0 | 214 ms | 1 | 1,5 ms | 1,0 ms | 54 | 0,01 M |
+| **Rive (`shore_stage`)** | 11 473 | **21,84 ms (46 images/s)** | 20,49 | 32,2 | 1 053 ms | 110 | **4,0 ms** | **20,3 ms** | 1 606 | 6,76 M |
+
+- **Seule la rive est sous 60 images/s**, et c'est la carte graphique qui la limite (20,3 ms sur 21,8) : même coût que le banc, donc le classement ci-dessus vaut pour le jeu. Tous les autres âges tiennent 60 images/s avec une marge énorme (1 à 6 ms de carte).
+- **Processeur sur la rive : 4,0 ms de scripts par image** (tous les `_process` : créatures, faune, HUD, sons, traces), plus 1,4 ms de préparation du rendu. Ce n'est pas ce qui limite aujourd'hui, mais ce sera le plancher une fois la carte soulagée : 5,4 ms sur 16,7. Pointes de scripts à 8 ms dans les dix premières secondes de la rive. Physique : négligeable (0,1 ms).
+- La rive varie selon le lieu regardé : 1 116 à 2 231 appels de dessin, 4,4 à 9,2 M de triangles, carte de 18,4 à 23,1 ms.
+- **Pics** : les images de 0,4 à 1 s relevées dans ce passage tombent pour l'essentiel sur les captures du pilote (`save_png`, hors `_process`) et sur les changements d'étape ; un passage sans capture (`game-b`) les sépare : voir « Pics » plus bas.
+
+## Cibles par direction
+
+Rappel : jamais en baissant une distance, une densité, une résolution ou en coupant un effet. Le gain se prouve au banc (file ci-dessous), image identique ou meilleure.
+
+| Direction | Cible | D'où vient le chiffre | Pistes de la fiche `methode-grands-studios.md` |
+|---|---|---|---|
+| `dir-monde` | **Herbe : 6,1 → 4 ms** ; **sol : 4,7 → 3,5 ms** ; ombres : 1,8 → 1,2 ms. Total visé : − 4 ms en « élevé », soit 60 images/s | coupes `herbe`, `sol`, `ombres-soleil` | n° 3 (borne par tuile d'herbe : sommets écrasés mais calculés), n° 4 (ne pas calculer l'invisible), n° 6 (surdessin), n° 8 (doubles d'ombre) ; pour l'herbe le coût est aux sommets (7,4 M de triangles), pour le sol aux pixels |
+| `dir-creatures` | La créature du joueur ne coûte rien de mesurable à la carte (< 0,5 ms). Cible côté processeur : **part des corps dans les 4,0 ms de scripts de la rive, à diviser par deux** (pose, toile, peau : déport en Rust) ; et aucun gel à la naissance d'un corps (pics) | sonde, colonne « scripts » | déports GDScript → Rust, calculs étalés, P22 (`VeilSolver`) à brancher |
+| `dir-jeu` | **Scripts de la rive hors corps (HUD, sens, repas, traces, pilote) sous 1 ms** ; aucune image de plus de 33 ms due au jeu (ouverture d'écran, redessin du HUD, naissance de la faune) | sonde, colonne « scripts » et liste des pics | n° 10 (étaler et préallouer) |
+| `dir-son` | Le son ne passe pas par la carte. Cible : **moins de 0,3 ms par image sur le fil principal** et aucune allocation de flux en jeu (pics) ; tout le calcul sur le fil audio | sonde ; banc audio de `dir-son` (sans fenêtre, admis sous verrou) | préallocation des voix, bus et flux prêts au chargement |
+| `dir-technique` | Socle non attribué (6,5 ms) à ouvrir ; pics et gels de chargement ; fuites à la fermeture ; chauffe des shaders à tous les âges ; cache disque | ce relevé | n° 1, 2, 5, 9, 10 |
+
+## File de mesure
+
+Une ligne par lot **commité**. La direction remplit les quatre premières colonnes ; `dir-technique` remplit le reste. Un lot sans gain mesuré ou avec perte d'image est retiré par sa direction.
+
+| Lot (direction) | Commit avant → après | Ce qui change, et pourquoi l'image ne perd rien | Où le voir (profil, scène) | Avant | Après | Pics | Verdict |
+|---|---|---|---|---|---|---|---|
+| Sol : mêmes pixels, moins de lectures (`dir-monde`) | `0196567` → `1b18ef6` | `terrain.gdshader` : 1) une matière qui ne peut pas gagner le mélange par hauteur n'est plus lue (poids final nul, prouvé par borne : résultat identique) ; 2) le relief par parallaxe ne fait pas plus de pas que de demi-texels du mip lu (2 à 18 au lieu de 9 à 18) ; 3) bruits de la bande mouillée et teinte lointaine du pré calculés seulement là où leur poids n'est pas nul. `grass.gdshader` : sécheresse et teinte du pré une fois par sommet au lieu de trois. Paires regardées : `out/essaim/dir-monde/optim88/lot1-sol50.png`, `lot1-versant.png` (seule l'ombre des nuages diffère d'un passage à l'autre) | « élevé » et « moyen », banc de la rive ; coupe `sol` et `herbe` | | | | |
+| Roches : mousse lue seulement où elle peut prendre (`dir-monde`) | `1b18ef6` → `774ee34` | `solid.gdshader` : là où la mousse ne peut pas gagner même à sa plus grande hauteur, ses trois vues et ses touffes ne sont plus lues (jusqu'à 18 lectures par pixel de roche, de ruine ou de tronc) ; la lecture des coulures saute quand `stains` vaut zéro. Résultat identique par construction ; captures à temps figé avant/après au bruit près sur cinq vues (`out/essaim/dir-monde/sol-soir/fixe-1s` contre `fixe-2s`) | « élevé » et « moyen », banc de la rive ; coupe `reliefs-et-restes` | | | | |
+| HUD : n'envoyer au moteur que ce qui change (`dir-jeu`) | `0196567` → `a41fd5d` | `game/chips.gd` : `warn`/`fill` renvoyaient à chaque image le liquide du verre, la matière du texte et ses surcharges de thème (6 pastilles sur la rive, 1 en cellule), ce qui relançait mise en page et dessin des textes ; ils ne le font plus que si l'habit change. `shore/shore_hud.gd` : les trois redessins complets par image deviennent des redessins sur changement (le cadran avance par pas de 0,12 pixel ; tout ce qui bat ou bouge redessine à chaque image comme avant). Mêmes ordres de dessin, donc même image : `out/essaim/dir-jeu/perf/probe1/09-charge.png` (avant) et `lot1-rive/09-charge.png`, `10-nuit.png`, `lot1/2-manger.png` (après). Compteurs de `dir-jeu` (bruités, relatifs) : `show_state` 0,31 ms et dessin du cadran 0,19 ms par image avant. | Sonde du vrai jeu, étapes rive et cellule (part des scripts) ; invisible sur le banc du paysage (pas d'interface) | | | | |
+| Yeux : globes à la finesse que l'écran peut montrer (`dir-creatures`) | `d1cef0d` → `2c33f29` | `living_skin.gd` (`sight`) : chaque globe d'œil prend, parmi cinq sphères partagées (48×32 à 12×8), la plus grosse dont l'écart à la sphère vraie reste sous un quart de pixel à l'écran ; le dessin de l'œil est calculé par pixel sur la direction, il ne dépend pas du maillage. Paupières inchangées. Paire agrandie regardée, identique à l'œil : `out/essaim/dir-creatures/yeux-2-1.5-zoom.png`, `yeux-2-4-zoom.png`. Compté au banc des corps : − 84 000 triangles par image pour un corps à dix yeux à 4 m (profondeur, couleur, ombres). Gain attendu faible (moins de 1 % des triangles de la rive par corps) : si c'est sous le bruit, le dire, je le garde pour les scènes à plusieurs bêtes ou je le retire | toute scène avec un corps à l'écran ; coupe `créature` ; comparer avec `LivingSkin.fine_globes = true` | | | | |

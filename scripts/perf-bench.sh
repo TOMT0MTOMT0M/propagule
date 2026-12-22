@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Banc de mesure au calme (dir-technique). Attend que la carte graphique soit libre, pose le
+# verrou out/studio/perf.lock (les directions n'ouvrent aucune fenêtre Godot tant qu'il existe),
+# lance le banc, et rejette le passage si une autre fenêtre Godot s'est ouverte pendant la mesure.
+# Usage : bash scripts/perf-bench.sh <nom> [arguments du banc, défaut : --bench=1,2]
+# PERF_GAME=1 : lance le vrai jeu (scène principale, pilote automatique, sonde) au lieu du banc ;
+#   résultat de la sonde dans out/studio/bench/<nom>.probe.txt, captures dans out/studio/bench/<nom>-shots.
+# PERF_PROJECT=<dossier godot d'un autre arbre> mesure un autre état (voir scripts/perf-ab.sh).
+# Résultat : out/studio/bench/<nom>.log, dernière ligne PERF: CLEAN ou PERF: POLLUTED.
+set -u
+cd "$(dirname "$0")/.."
+NAME="${1:?nom du passage}"; shift
+ARGS=("$@"); [ ${#ARGS[@]} -eq 0 ] && ARGS=(--bench=1,2)
+GODOT="${PROPAGULE_GODOT:-/t/tools/godot/4.8/Godot_v4.8-stable_win64.exe}"
+SCENE="${PERF_SCENE:-res://scenes/landscape_proof.tscn}"
+OUT=out/studio/bench; mkdir -p "$OUT"
+LOCK=out/studio/perf.lock
+windows() { wmic process where "name='Godot_v4.8-stable_win64.exe'" get CommandLine 2>/dev/null | grep -i godot | grep -v -e '--headless' | wc -l; }
+trap 'rm -f "$LOCK"' EXIT
+for try in 1 2 3 4 5; do
+  echo "$NAME $(date +%H:%M:%S)" > "$LOCK"
+  calm=0; waited=0
+  while [ $calm -lt 4 ] && [ $waited -lt 600 ]; do
+    u=$(nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits)
+    if [ "$u" -lt 12 ] && [ "$(windows)" -eq 0 ]; then calm=$((calm+1)); else calm=0; fi
+    sleep 3; waited=$((waited+3))
+  done
+  [ $calm -lt 4 ] && { echo "PERF: NEVER CALM ($NAME)"; exit 2; }
+  : > "$OUT/$NAME.others"
+  ( while sleep 4; do n=$(windows); [ "$n" -gt 1 ] && echo "$(date +%H:%M:%S) $n" >> "$OUT/$NAME.others"; done ) & WATCH=$!
+  if [ "${PERF_GAME:-0}" = 1 ]; then
+    ABS="$(cd "$OUT" && pwd -W 2>/dev/null || pwd)"; mkdir -p "$OUT/$NAME-shots"
+    [ "${ARGS[0]}" = "--bench=1,2" ] && ARGS=()
+    # Les captures figent l'image (0,4 à 1 s chacune) : PERF_SHOTS=0 et --seconds=N pour mesurer les pics.
+    SHOTS="--shots=$ABS/$NAME-shots"; [ "${PERF_SHOTS:-1}" = 0 ] && SHOTS=""
+    timeout "${PERF_TIMEOUT:-900}" "$GODOT" --path "${PERF_PROJECT:-godot}" --max-fps 60 -- --autoplay --haste ${SHOTS:+"$SHOTS"} "--perf=$ABS/$NAME.probe.txt" "${ARGS[@]}" > "$OUT/$NAME.log" 2>&1
+  else
+    timeout "${PERF_TIMEOUT:-600}" "$GODOT" --path "${PERF_PROJECT:-godot}" "$SCENE" -- "${ARGS[@]}" > "$OUT/$NAME.log" 2>&1
+  fi
+  kill $WATCH 2>/dev/null
+  if [ -s "$OUT/$NAME.others" ]; then
+    echo "PERF: POLLUTED try $try ($(wc -l < "$OUT/$NAME.others") samples with another window)"; sleep 20; continue
+  fi
+  grep -E '^(BENCH|CUT)' "$OUT/$NAME.log"
+  [ "${PERF_GAME:-0}" = 1 ] && { sed -n 1,12p "$OUT/$NAME.probe.txt"; grep -c -E '^SCRIPT ERROR|^SHADER ERROR|^ERROR:' "$OUT/$NAME.log" | sed 's/^/errors: /'; }
+  echo "PERF: CLEAN ($NAME, $(git rev-parse --short HEAD), $(date +%H:%M))" | tee -a "$OUT/$NAME.log"
+  exit 0
+done
+echo "PERF: POLLUTED ($NAME)"; exit 1
