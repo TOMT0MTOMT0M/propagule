@@ -105,6 +105,24 @@ Technique : front de croissance par sommet (distance à la racine le long de l'a
 Où : nouveau module `crates/creature_mesh/src/fauna.rs` (grammaire, rôles, rejet), tests de déterminisme (même graine, mêmes octets) et de viabilité sur 1 000 graines. Agent : `procgen-dev` Opus. Contrôle visuel : planche de 24 espèces de 6 graines, jugée sur « étrange, lisible, pas deux pareilles, pas de dinosaure ».
 Demandes : `dir-jeu` (graine de partie, rôles par site, `shore_stage.gd` qui appelle la faune au lieu de `families::hunter`), `dir-technique` (pont : `CreatureBody` depuis une espèce), `dir-son` (voix par graine).
 
+## Petits détails qui font « jeu fini » (demande de Tom, 22/12)
+
+L'image est portée par `dir-monde` ; ceci est la part des créatures. Chaque détail est petit, calculé, et coupé hors de la distance où il se voit.
+
+| Détail | Comment | Lot |
+|---|---|---|
+| Yeux qui brillent la nuit | Reflet du fond de l'œil : éclat coloré quand l'œil regarde vers la caméra ou une lumière, teinte propre à l'espèce ; trahit la chasseuse dans le noir | B (œil) |
+| Regard qui suit | Yeux puis tête puis cou se tournent vers ce qui bouge ou fait du bruit, avec retard et petites saccades ; pupille qui s'ouvre la nuit et se serre à la peur | B, C |
+| Clignements et paupières | Clignement irrégulier, plus rapide à l'alerte, demi-clos au repos, fermés sous la pluie battante | B |
+| Peau mouillée qui luit | Reflet net et sombre après la nage ou sous la pluie, gouttes qui perlent sur le dos, séchage du dos vers le ventre | B (avec `dir-monde`) |
+| Souffle visible au froid | Petite buée à la narine, au rythme du souffle, plus forte après la course ; flancs qui se soulèvent | B, H |
+| Petits gestes au repos | Poids qui passe d'une patte à l'autre, queue qui bat, frisson de peau, étirement, secouement après l'eau (gouttes projetées), toilette d'une aile | C |
+| Chair vivante | Muscles qui se gonflent sous la peau à l'effort, ventre qui tasse à l'atterrissage, tremblement au froid | B |
+| Pieds qui s'adaptent | Doigts qui s'écartent à l'appui, cheville qui épouse la pente, pied qui ne glisse jamais | C |
+| Ailes vivantes | Toile qui frémit au vent même fermée, bout d'aile qui vibre en plané, lumière à travers la membrane à contre-jour | A |
+| Réactions | Sursaut au bruit, tête rentrée sous la pluie, oreilles ou antennes orientées, poils hérissés à la peur | C, H |
+| Traces du vécu | Boue séchée sur les pattes annulée (L12) ; à la place : cicatrices et usure de la robe avec l'âge | plus tard |
+
 ## Ensuite
 
 | # | Lot | Agent | Dépend de |
