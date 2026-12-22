@@ -17,15 +17,18 @@ const VIEWS := {
 	"large": [PI - 0.6, -0.22, 4.6],
 	"derriere": [PI, -0.12, 4.6],
 	"dessous": [0.8, 0.55, 4.2],
+	"gros": [PI * 0.5 + 0.25, -0.05, 1.15],
+	"ventre": [PI * 0.5 - 0.4, 0.12, 1.2],
 	"cote": [PI * 0.5, -0.05, 4.4],
 }
 ## Moment (s), nom, angles.
 const MOMENTS := [
 	[1.8, "repos", ["dos", "quart", "profil", "face", "dessus"]],
 	[3.6, "marche", ["dos", "quart", "profil"]],
-	[3.85, "marche-b", ["quart", "profil"]],
+	[3.85, "marche-b", ["quart", "gros", "ventre"]],
 	[6.0, "course", ["dos", "quart", "profil"]],
-	[6.15, "course-b", ["quart", "profil"]],
+	[6.15, "course-b", ["quart", "gros", "ventre"]],
+	[6.35, "course-c", ["dos", "gros"]],
 	[9.0, "vol", ["large", "derriere", "cote", "dessous"]],
 	[9.1, "vol-b", ["large", "cote"]],
 	[9.2, "vol-c", ["large", "cote"]],
@@ -121,7 +124,8 @@ func _look_for_moment() -> void:
 func _frame(view: Array) -> void:
 	var creature := _creatures[BODY]
 	var middle := creature.rig.pose[0].origin.lerp(creature.eye_point(), 0.4)
-	var yaw: float = creature.motor.heading + view[0]
+	# Les vues de côté se prennent du côté du soleil.
+	var yaw: float = creature.motor.heading + PI + wrapf(view[0] - PI, -PI, PI) * _sunny_side(creature)
 	var turn := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, view[1])
 	var at: Vector3 = middle + turn * Vector3.BACK * view[2]
 	if not creature.motor.under:

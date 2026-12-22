@@ -26,6 +26,10 @@ var _call := 0.0
 var _lights: Array[Array] = []
 var _vigor := 1.0
 var _clock := 0.0
+## Traîne des appendices : elle retarde, dépasse, revient.
+var _trail := Vector3.ZERO
+var _trail_pace := Vector3.ZERO
+var _nape := Vector3.ZERO
 
 
 func setup(data: Dictionary, skeleton: Skeleton3D, binds: Skin) -> void:
@@ -228,7 +232,9 @@ func sac(
 	var place := _points[at] - _normals[at] * sink
 	pin(node, bone_of(at), Transform3D(Basis(), place))
 	_sacs.append(
-		{"node": node, "size": radii, "voice": voice, "beat": beat, "phase": _random.randf() * TAU}
+		{"node": node, "size": radii, "voice": voice, "beat": beat, "phase": _random.randf() * TAU,
+			"rest": node.position, "was": Vector3.INF, "went": Vector3.ZERO, "off": Vector3.ZERO,
+			"pace": Vector3.ZERO}
 	)
 
 
@@ -254,10 +260,20 @@ func call_out() -> void:
 
 
 ## `effort` de 0 à 1, `breath` phase du souffle, `alarm` de 0 à 1, `drift` vitesse du corps.
-func live(delta: float, effort: float, breath: float, alarm: float, drift: Vector3) -> void:
+## `nape` : vitesse vraie de la tête ; `wind` : le vent, en m/s.
+func live(
+	delta: float, effort: float, breath: float, alarm: float, drift: Vector3,
+	nape := Vector3.ZERO, wind := Vector3.ZERO
+) -> void:
 	_clock += delta
 	_call = maxf(_call - delta, 0.0)
-	var lag := (-drift * 0.05).limit_length(0.55)
+	var dt := clampf(delta, 0.002, 0.034)
+	var jolt := ((nape - _nape) / maxf(delta, 0.001)).limit_length(50.0)
+	_nape = nape
+	var goal := ((wind - drift) * 0.05).limit_length(0.55)
+	_trail_pace += ((goal - _trail) * 110.0 - _trail_pace * 6.0 - jolt * 0.22) * dt
+	_trail += _trail_pace * dt
+	var lag := _trail.limit_length(0.75)
 	for m in _appendages:
 		m.set_shader_parameter("lag", lag)
 	# La voile dort couchée au repos, se dresse à l'alerte, à l'effort (elle évacue la chaleur).
@@ -273,6 +289,7 @@ func live(delta: float, effort: float, breath: float, alarm: float, drift: Vecto
 		var swell: float = 1.0 + s.voice * cry * (1.0 + 0.08 * sin(_clock * 31.0))
 		swell += s.beat * sin(breath + s.phase * 0.15) * (0.5 + effort)
 		(s.node as Node3D).scale = s.size * swell
+		_swing_sac(s, dt, delta)
 	for e: Dictionary in _eyes:
 		e.wait -= delta
 		if e.wait < 0.0:
@@ -280,6 +297,27 @@ func live(delta: float, effort: float, breath: float, alarm: float, drift: Vecto
 			e.blink = 0.0
 		e.blink = minf(e.blink + delta / 0.22, 1.0)
 		(e.material as ShaderMaterial).set_shader_parameter("lid", sin(PI * e.blink))
+
+
+## Une poche pend au bout d'un ressort : elle retarde sur l'os qui la porte.
+func _swing_sac(s: Dictionary, dt: float, delta: float) -> void:
+	var node: Node3D = s.node
+	var holder: Node3D = node.get_parent()
+	if holder == null or not holder.is_inside_tree():
+		return
+	var at := holder.global_transform * (s.rest as Vector3)
+	var speed: Vector3 = Vector3.ZERO if s.was == Vector3.INF else (at - s.was) / maxf(delta, 0.001)
+	if speed.length() > 80.0:
+		speed = s.went
+	var jolt: Vector3 = ((speed - s.went) / maxf(delta, 0.001)).limit_length(60.0)
+	s.was = at
+	s.went = speed
+	s.pace += (-s.off * 260.0 - s.pace * 7.0 - jolt * 0.5) * dt
+	s.off += s.pace * dt
+	var most: float = (s.size as Vector3).y * 0.45
+	var off: Vector3 = s.off
+	off *= most / (most + off.length())
+	node.position = s.rest + holder.global_basis.inverse() * off
 
 
 # --- Héritage de la cellule ---

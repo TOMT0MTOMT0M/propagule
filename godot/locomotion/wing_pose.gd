@@ -94,12 +94,12 @@ func _place(
 	for k in wing.spar.size():
 		var index := wing.spar[k]
 		var free := _beaten(wing, index, base, motor, k * 0.35, 0.5, fold.open, ceiling)
-		var laid := Vector3(0.36 * side, 0.30, -0.88)
+		var laid := Vector3(0.31 * side, 0.27, -0.90)
 		if wing.spar.size() == 1:
 			# Un seul os : il se couche vers l'arrière, contre la hanche.
 			laid = Vector3(0.42 * side, 0.34, -0.84)
 		elif k % 2 == 1:
-			laid = Vector3(0.05 * side, -0.05, 1.0)
+			laid = Vector3(-0.05 * side, -0.06, 1.0)
 		var way := _between(free * _plan.bones[index].direction(), fold.frame * laid, fold.arm)
 		var length := _plan.bones[index].length()
 		var tip := at + way * length
@@ -118,7 +118,7 @@ func _place(
 		var free := _beaten(wing, first, base, motor, late, 1.0, fold.open, ceiling)
 		# Repliés, les rayons s'empilent en toit : le bord d'attaque en bas, l'arrière contre
 		# l'échine.
-		var laid := Vector3(-0.015 * side, lerpf(-0.085, 0.015, rank), -1.0)
+		var laid := Vector3(-0.055 * side, lerpf(-0.07, 0.0, rank), -1.0)
 		if wing.pair > 0:
 			laid = Vector3(-0.06 * side, lerpf(-0.10, 0.02, rank), -1.0)
 		laid = fold.frame * laid.normalized()

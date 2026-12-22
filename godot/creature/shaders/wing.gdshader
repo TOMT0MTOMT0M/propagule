@@ -114,15 +114,15 @@ void fragment() {
 	col *= mix(1.0, 0.82 + 0.18 * fibre, 0.7);
 	// Un ocelle par panneau, près du bord libre.
 	float eye = length(vec2((UV.x - 0.5) * 1.0, (UV.y - 0.70) * 1.5));
-	float ring = (smoothstep(0.03, 0.0, abs(eye - 0.15)) + smoothstep(0.07, 0.03, eye)) * ocelli;
+	float ring = (smoothstep(0.03, 0.0, abs(eye - 0.15)) + smoothstep(0.07, 0.03, eye)) * ocelli * (1.0 - 0.75 * folded);
 	col = mix(col, glow_color * 0.5, ring);
 	// Fond des plis dans l'ombre, étoffe mouillée plus sombre et luisante.
 	float shade = valley * (0.35 + 0.35 * folded);
 	col *= (1.0 - 0.6 * shade) * mix(1.0, 0.62, wet) * mix(1.0, 0.80, folded);
 	ALBEDO = col;
 	NORMAL = n;
-	ROUGHNESS = mix(0.62, 0.34, wet);
-	SPECULAR = mix(0.22, 0.40, wet);
+	ROUGHNESS = mix(0.62, 0.46, wet);
+	SPECULAR = mix(0.22, 0.28, wet);
 	AO = 1.0 - shade;
 	AO_LIGHT_AFFECT = 0.5;
 	// Le jour passe au travers, sauf dans les nervures et les veines ; pliée, presque plus.

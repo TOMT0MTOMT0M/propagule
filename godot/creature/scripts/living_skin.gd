@@ -27,6 +27,8 @@ func dress(
 	mesh = _surface(data)
 	var binds := skeleton.create_skin_from_rest_transforms()
 	_bind(self, binds, skeleton)
+	if plan != null:
+		_material.set_shader_parameter("joint_reach", plan.hip_height * 0.19)
 	_organs = Organs.new()
 	skeleton.add_child(_organs)
 	_organs.setup(data, skeleton, binds)
@@ -64,10 +66,21 @@ func live(breath: float, tone: PackedFloat32Array) -> void:
 	_material.set_shader_parameter("tone", tone)
 
 
+## Retard des chairs et flexion des articulations, os par os (`locomotion/soft_flesh.gd`).
+func wobble(lag: PackedVector4Array, near: PackedVector4Array, far: PackedVector4Array) -> void:
+	_material.set_shader_parameter("lag", lag)
+	_material.set_shader_parameter("joint_near", near)
+	_material.set_shader_parameter("joint_far", far)
+
+
 ## Les organes vivent à part : effort de 0 à 1, phase du souffle, vitesse du corps.
-func stir(delta: float, effort: float, phase: float, drift: Vector3) -> void:
+## `nape` : vitesse vraie de la tête, avec ses secousses ; `wind` : le vent.
+func stir(
+	delta: float, effort: float, phase: float, drift: Vector3, nape := Vector3.ZERO,
+	wind := Vector3.ZERO
+) -> void:
 	alarm = move_toward(alarm, 0.0, delta * 0.35)
-	_organs.live(delta, effort, phase, alarm, drift)
+	_organs.live(delta, effort, phase, alarm, drift, nape, wind)
 
 
 ## Force des lueurs du corps, de 0 à 1.
@@ -99,12 +112,23 @@ func _surface(data: Dictionary) -> ArrayMesh:
 	arrays[Mesh.ARRAY_TEX_UV2] = data["muscle"]
 	arrays[Mesh.ARRAY_CUSTOM0] = data["rest"]
 	arrays[Mesh.ARRAY_CUSTOM1] = data["coat"]
+	# Les os et leurs poids, lisibles par le shader ; les os de rendu des voiles ne tremblent pas.
+	var held := PackedFloat32Array(Array(data["bones"]))
+	var pull: PackedFloat32Array = data["weights"].duplicate()
+	for k in held.size():
+		if held[k] >= 80.0:
+			held[k] = 0.0
+			pull[k] = 0.0
+	arrays[Mesh.ARRAY_CUSTOM2] = held
+	arrays[Mesh.ARRAY_CUSTOM3] = pull
 	arrays[Mesh.ARRAY_BONES] = data["bones"]
 	arrays[Mesh.ARRAY_WEIGHTS] = data["weights"]
 	arrays[Mesh.ARRAY_INDEX] = data["indices"]
 	var format := (
 		(Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM2_SHIFT)
+		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT)
 	)
 	var surface := ArrayMesh.new()
 	surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)

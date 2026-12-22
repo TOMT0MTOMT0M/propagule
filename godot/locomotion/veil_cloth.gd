@@ -16,7 +16,7 @@ const COLS := 5
 const PLEATS := 6.0
 const PASSES := 2
 ## Écart gardé entre la membrane et la peau, en mètres pour une hanche à un mètre.
-const SKIN := 0.014
+const SKIN := 0.026
 
 var fold: WingPose.Fold
 var panels := 0
@@ -31,6 +31,7 @@ var push := Vector3.ZERO
 var soak := 0.0
 var load := 0.0
 var speed := 0.0
+## Sol sous le pli transversal puis sous le bout de chaque rayon.
 var floors := PackedFloat32Array()
 var origin := Vector3.ZERO
 var pins := PackedVector3Array()
@@ -67,7 +68,7 @@ func setup(plan: Plan, flesh: Flesh, state: WingPose.Fold, blocks: Array) -> voi
 	_aim.resize(rays * ROWS)
 	_pull.resize(rays * ROWS)
 	_speed.resize(rays * ROWS)
-	floors.resize(rays)
+	floors.resize(rays * 2)
 	floors.fill(-INF)
 	_at.resize(panels * ROWS * COLS)
 	_flow.resize(panels * ROWS * COLS)
@@ -169,7 +170,6 @@ func _bend_rays(dt: float) -> void:
 	for k in rays:
 		var length := fold.length[k]
 		var step := length / (ROWS - 1)
-		var low := floors[k] - origin.y + 0.02
 		var before := wrist
 		for i in ROWS:
 			var n := k * ROWS + i
@@ -198,10 +198,19 @@ func _bend_rays(dt: float) -> void:
 			place = before + (place - before).normalized() * step
 			if shut > 0.2 or i < 4:
 				place = _outside(place, margin, shut)
-			place.y = maxf(place.y, low)
+			place.y = maxf(place.y, _low(k, s))
 			_speed[n] = (place - ray[n]) / dt
 			ray[n] = place
 			before = place
+
+
+## Hauteur du sol sous un rayon, à la fraction `s` de sa longueur.
+func _low(k: int, s: float) -> float:
+	var a := floors[k * 2]
+	var b := floors[k * 2 + 1]
+	if a == -INF or b == -INF:
+		return -INF
+	return lerpf(a, b, s) - origin.y + 0.02
 
 
 ## Hors du corps, et de son côté de l'échine.
@@ -235,7 +244,6 @@ func _stretch(dt: float) -> void:
 	for p in panels:
 		var flank := p == panels - 1
 		var first := p * ROWS * COLS
-		var low := floors[mini(p, rays - 1)] - origin.y + 0.02
 		var normals := PackedVector3Array()
 		var gaps := PackedFloat32Array()
 		# Bords : les rayons, ou le bras et le flanc.
@@ -325,7 +333,11 @@ func _stretch(dt: float) -> void:
 							fresh[line + c - COLS] += way * 0.5
 		# Garde-fou, corps, sol ; puis la vitesse vraiment prise.
 		var touch := shut > 0.2
+		if touch:
+			_clear_between(fresh, margin)
 		for r in range(1, ROWS):
+			var s := float(r) / (ROWS - 1)
+			var low := maxf(_low(mini(p, rays - 1), s), _low(mini(p + 1, rays - 1), s))
 			var most := gaps[r] * 0.24 + 0.004
 			for c in range(1, COLS - 1):
 				var n := r * COLS + c
@@ -340,6 +352,18 @@ func _stretch(dt: float) -> void:
 					_flow[first + n] = ((fresh[n] - _at[first + n]) / dt).limit_length(14.0)
 				_at[first + n] = fresh[n]
 		_write(p, first, normals, out, shut)
+
+
+## Une maille peut enjamber un os sans qu'aucun de ses points n'y soit : on écarte son milieu.
+func _clear_between(fresh: PackedVector3Array, margin: float) -> void:
+	for r in range(2, ROWS):
+		for c in range(1, COLS - 1):
+			var n := r * COLS + c
+			var middle := (fresh[n] + fresh[n - COLS]) * 0.5 + origin
+			var clear := _flesh.push(middle, margin * 0.6, _near) - middle
+			if clear != Vector3.ZERO:
+				fresh[n] += clear
+				fresh[n - COLS] += clear
 
 
 func _rim_point(r: int) -> Vector3:
@@ -393,7 +417,9 @@ func faults() -> Dictionary:
 				spots.append((_at[line + c] + _at[line + c + 1]) * 0.5)
 			for c in range(1, COLS - 1):
 				spots.append(_at[line + c])
-				spots.append((_at[line + c] + _at[line + c - COLS]) * 0.5)
+				# Au ras de l'épaule, l'étoffe sort du corps : c'est son attache.
+				if r > 1 or p < panels - 1:
+					spots.append((_at[line + c] + _at[line + c - COLS]) * 0.5)
 	spots.append_array(ray)
 	for spot in spots:
 		deep = maxf(deep, _flesh.depth(spot + origin, _near))
@@ -401,5 +427,5 @@ func faults() -> Dictionary:
 		cross = maxf(cross, -(spot + origin - fold.spar[0]).dot(across))
 	for k in rays:
 		for i in ROWS:
-			sunk = maxf(sunk, floors[k] - origin.y - ray[k * ROWS + i].y)
+			sunk = maxf(sunk, _low(k, float(i) / (ROWS - 1)) - 0.02 - ray[k * ROWS + i].y)
 	return {"skin": deep, "spine": cross, "ground": sunk}

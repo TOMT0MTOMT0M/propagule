@@ -9,6 +9,7 @@ const Rig := preload("rig.gd")
 const LivingSkin := preload("res://creature/scripts/living_skin.gd")
 const VeilSheet := preload("res://creature/scripts/veil_sheet.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
+const SoftFlesh := preload("soft_flesh.gd")
 const VeilRig := preload("veil_rig.gd")
 const Weather := preload("res://weather/weather_director.gd")
 const Voice := preload("res://audio/voice/creature_voice.gd")
@@ -40,6 +41,9 @@ var wind := Vector3.ZERO
 
 var _look := {}
 var _veils := VeilRig.new()
+var _flesh := SoftFlesh.new()
+## Vitesse du corps à l'image d'avant, à la nuque : ses à-coups font balancer les organes.
+var _nape := Vector3.ZERO
 var _sheet: VeilSheet
 var _weather: Node
 var _skeleton := Skeleton3D.new()
@@ -87,6 +91,7 @@ func setup(at: Vector2, heading: float) -> void:
 		_sheet = VeilSheet.new()
 		_skeleton.add_child(_sheet)
 		_sheet.dress(veils, _skeleton, _look, _veils.cloths)
+	_flesh.setup(plan)
 	_find_weather()
 	_build_voice()
 	_write_pose()
@@ -168,7 +173,9 @@ func advance(delta: float) -> void:
 	_breath += delta * lerpf(1.6, 9.0, effort) / sqrt(plan.hip_height)
 	for i in mini(rig.drive.tone.size(), TONES):
 		_tone[i] = rig.drive.tone[i]
-	_skin.live(sin(_breath) * lerpf(0.007, 0.022, effort * effort) * plan.hip_height, _tone)
+	_skin.live(sin(_breath) * lerpf(0.013, 0.030, effort * effort) * plan.hip_height, _tone)
+	_flesh.follow(rig.shown, delta)
+	_skin.wobble(_flesh.lag, _flesh.near, _flesh.far)
 	# Ce qui surgit dans le regard met en alerte.
 	if rig.look_target != Vector3.INF and _watched != Vector3.INF:
 		var leap := rig.look_target.distance_to(_watched) / maxf(delta, 0.001)
@@ -177,7 +184,9 @@ func advance(delta: float) -> void:
 	_watched = rig.look_target
 	var drift := motor.forward() * motor.speed
 	_drape(delta)
-	_skin.stir(delta, effort, _breath, Vector3(drift.x, motor.rise, drift.y))
+	var nape := (eye_point() - _nape) / maxf(delta, 0.001)
+	_nape = eye_point()
+	_skin.stir(delta, effort, _breath, Vector3(drift.x, motor.rise, drift.y), nape, wind)
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		var away := camera.global_position.distance_to(eye_point())

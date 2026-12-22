@@ -73,11 +73,16 @@ uniform vec4 nostril = vec4(0.0); // position (|x|, y, z), rayon
 
 group_uniforms life;
 uniform float breath = 0.0; // mètres, à la cage thoracique (UV.x)
+uniform vec4 lag[80]; // retard des chairs de chaque os, mètres
+uniform vec4 joint_near[80]; // articulations de chaque os : place au repos, flexion en radians
+uniform vec4 joint_far[80];
+uniform float joint_reach = 0.08; // étendue des fronces autour d'une articulation
 uniform float tone[80]; // tonus de chaque os ; UV2 = os dominant, gonflement en mètres
 
 varying vec3 rest;
 varying vec4 baked;
 varying float height;
+varying vec4 knot; // articulation la plus proche, force des fronces
 
 float fold_field(vec3 p, out vec3 grad) {
 	vec3 k = vec3(1.0, 1.0, fold_across) / fold_size;
@@ -93,6 +98,19 @@ void vertex() {
 	rest = CUSTOM0.xyz;
 	baked = CUSTOM1;
 	height = VERTEX.y;
+	// Ventre et gorge ballottent, le dos à peine.
+	ivec4 held = ivec4(CUSTOM2 + 0.5);
+	vec3 loose = lag[held.x].xyz * CUSTOM3.x + lag[held.y].xyz * CUSTOM3.y
+			+ lag[held.z].xyz * CUSTOM3.z + lag[held.w].xyz * CUSTOM3.w;
+	VERTEX += loose * mix(1.0, 0.12, smoothstep(0.15, 0.68, CUSTOM1.y));
+	// Autour d'une articulation pliée, la peau glisse sur le muscle et se fronce.
+	int own = int(UV2.x + 0.5);
+	vec4 a = joint_near[own], b = joint_far[own];
+	float to_a = distance(rest, a.xyz), to_b = distance(rest, b.xyz);
+	knot = to_a < to_b ? a : b;
+	float reach = min(joint_reach, 0.55 * distance(a.xyz, b.xyz));
+	knot.w = clamp(knot.w * 1.3, 0.0, 1.0) * (1.0 - smoothstep(0.35, 1.0, min(to_a, to_b) / reach));
+	rest += (rest - knot.xyz) * knot.w * 0.16;
 	VERTEX += NORMAL * (breath * UV.x + tone[int(UV2.x + 0.5)] * UV2.y);
 	if (fold_depth > 0.0) {
 		vec3 g;
@@ -121,6 +139,16 @@ void fragment() {
 		float zone = 0.35 + 0.65 * smoothstep(-0.25, 0.3, broad.x) + 0.8 * thin * (1.0 - dorsal);
 		grad += g * fold_depth * zone;
 		crease += clamp(-h, 0.0, 1.0) * 0.75 * min(zone, 1.0);
+	}
+
+	if (knot.w > 0.01) {
+		vec3 from = rest - knot.xyz;
+		float far = max(length(from), 1e-4);
+		float ripple = noise_d(rest / (joint_reach * 0.4)).x;
+		float turn = far * 62.0 / (joint_reach * 5.0) * 2.6 + ripple * 3.0;
+		float seen = 1.0 - smoothstep(0.1, 0.5, px / (joint_reach * 0.2));
+		grad += from / far * cos(turn) * 0.75 * knot.w * seen;
+		crease += pow(0.5 - 0.5 * sin(turn), 3.0) * 0.7 * knot.w * seen;
 	}
 
 	// 2. Plaques ou écailles.

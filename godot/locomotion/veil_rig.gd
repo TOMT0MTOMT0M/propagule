@@ -18,7 +18,6 @@ var soak := 0.0
 var _plan: Plan
 var _travel := Vector3.ZERO
 var _push := Vector3.ZERO
-var _turn := 0
 
 
 func setup(plan: Plan, rig: Rig, blocks: Array) -> void:
@@ -79,7 +78,6 @@ func advance(
 	var fluid := wind - speed
 	if afloat:
 		fluid = -speed * 2.5
-	_turn += 1
 	for i in cloths.size():
 		var cloth := cloths[i]
 		cloth.air = fluid * lerpf(1.0, 0.35, cloth.fold.fan)
@@ -88,7 +86,7 @@ func advance(
 		cloth.load = motor.load if motor.flying else 0.0
 		cloth.speed = motor.airspeed if motor.flying else 0.0
 		cloth.aim(rig.shown, center, jump)
-		_feel_ground(cloth, i, space)
+		_feel_ground(cloth, space)
 	if cloths.size() > 1:
 		var step := func(i: int) -> void: cloths[i].solve(delta)
 		var task := WorkerThreadPool.add_group_task(step, cloths.size(), -1, true)
@@ -97,13 +95,14 @@ func advance(
 		cloths[0].solve(delta)
 
 
-## Le sol sous le bout des rayons, un rayon par aile et par image.
-func _feel_ground(cloth: Cloth, index: int, space: PhysicsDirectSpaceState3D) -> void:
-	var k := (_turn + index) % cloth.rays
-	var tip := cloth._aim[k * Cloth.ROWS + Cloth.ROWS - 1] + cloth.origin
-	var ray := PhysicsRayQueryParameters3D.create(tip + Vector3.UP, tip + Vector3.DOWN * 3.0)
-	var hit := space.intersect_ray(ray)
-	cloth.floors[k] = hit.position.y if hit else -INF
+## Le sol sous le pli et sous le bout de chaque rayon.
+func _feel_ground(cloth: Cloth, space: PhysicsDirectSpaceState3D) -> void:
+	for k in cloth.rays * 2:
+		var row := (k / 2) * Cloth.ROWS + (Cloth.HINGE if k % 2 == 0 else Cloth.ROWS - 1)
+		var tip := cloth._aim[row] + cloth.origin
+		var ray := PhysicsRayQueryParameters3D.create(tip + Vector3.UP, tip + Vector3.DOWN * 2.0)
+		var hit := space.intersect_ray(ray)
+		cloth.floors[k] = hit.position.y if hit else -INF
 
 
 func texels() -> PackedVector4Array:
