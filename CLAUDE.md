@@ -90,6 +90,7 @@ Aller vite et économiser les tokens : moins de tests, quitte à corriger plus t
 
 ## Références et modèles 3D
 
+- Détail selon la taille du joueur : chaque couche de détail (pollen, micro-faune, grains, brins, traces fines) n'existe que dans la plage de taille où on peut la voir ; hors plage, elle est désactivée, pas seulement cachée.
 - Avant tout travail visuel nouveau : `/reference` (photos réelles cherchées sur le web, fiche dans `docs/references/`).
 - Tout est procédural par défaut. Si un modèle 3D fait main devient nécessaire : rester léger (peu de polygones, export GLB). L'outil « bob » voulu par Tom n'est pas installé : il ne publie qu'un exécutable Linux, à réévaluer (voir `docs/a-auditer.md`). Ne pas installer Blender ni un serveur MCP sans l'accord de Tom.
 

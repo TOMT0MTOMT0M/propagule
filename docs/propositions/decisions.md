@@ -29,6 +29,9 @@ Tom a délégué ces choix le 22/12/2026 : « les agents choisissent ce qui est 
 | 24 | Prédateurs et espèces par site | Régler le modèle pour qu'il y ait des chasseurs partout et un minimum d'espèces garanti ; le texte du monde fait foi. | orchestrateur |
 | 25 | Abysses | Noir profond avec lueurs au fond comme sur la capture de la traînée ; éclair d'alarme adouci pour qu'on voie la silhouette ; tapis colorés à la saturation actuelle. | orchestrateur |
 | 26 | Son | Direction validée par Tom ; rendu à refaire pour qu'il paraisse enregistré et non générique ; passage de palier raccourci ; changement de tonalité à chaque palier gardé. | Tom |
+| 27 | Détail selon la taille | Ce qu'on affiche dépend de la taille de la créature : petite, on voit le pollen, les grains, les insectes ; grande, on ne les génère plus et on charge le lointain à la place (décision de Tom lui-même). | Tom |
+| 28 | Recette des créatures | Yeux, bouche, narines, doigts, muscles et crêtes entrent dans la recette génétique (format 2 de `creature_core`) ; les motifs de peau par réaction-diffusion deviennent la méthode officielle. | orchestrateur |
+| 29 | Ouverture | Montrée en entier à la première partie, puis seulement les dix dernières secondes ; la vue de l'espace suit le site choisi. | orchestrateur |
 | 15 | Style de l'interface | « Membrane » : verre épais, arrondi et organique, qui rappelle les cellules. Rien qui évoque la glace (décision de Tom lui-même). | Tom, `hud-dev.md` |
 
 ## Reste à Tom, parce que personne d'autre ne peut le faire
