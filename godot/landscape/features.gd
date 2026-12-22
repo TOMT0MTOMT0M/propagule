@@ -130,82 +130,217 @@ func _ice() -> void:
 	_ice_front()
 
 
-## Le front de la calotte, au loin : une falaise continue, fendue en lames verticales, litée,
-## couronnée de séracs et de neige. Les couleurs sont portées par les sommets.
+## La langue de la calotte, au fond de la vallée amont : elle descend entre les reliefs et casse en
+## falaise au-dessus de l'eau (voir docs/references/front-glaciaire.md). Couleurs par sommet.
 func _ice_front() -> void:
+	var rng := RandomNumberGenerator.new()
+	var site: Vector2 = Place.get_value("noise")
+	rng.seed = hash(site) + 640
 	var glacier := StandardMaterial3D.new()
 	glacier.vertex_color_use_as_albedo = true
 	glacier.vertex_color_is_srgb = true
-	glacier.roughness = 0.55
-	var walls: Array[ArrayMesh] = []
-	for k in 4:
-		walls.append(_ice_wall(640 + k))
-	var count := 36
-	for i in count:
-		var turn := PI * 0.25 + (i + 0.5) / count * PI * 1.5
-		var far := 152.0 + 16.0 * sin(turn * 5.0) + _rng.randf_range(-4.0, 4.0)
-		var at := Vector2(cos(turn), sin(turn)) * far
-		var wide := far * PI * 1.5 / count * 1.45
-		var tall := 8.0 + 3.5 * sin(turn * 3.0 + 1.0) + _rng.randf_range(-1.5, 2.0)
-		# La face regarde le centre de la vallée.
-		var inward := Vector3(-cos(turn), 0.0, -sin(turn))
-		var basis := Basis(Vector3.UP.cross(inward), Vector3.UP, inward)
-		var base := _on_ground(at, -1.0)
-		_add(walls[i % 4], glacier, base, basis.scaled_local(Vector3(wide, tall, 10.0)), 900.0)
+	glacier.roughness = 0.6
+	var front := -rng.randf_range(128.0, 142.0)
+	var mid: float = _ground.river_x(front)
+	# Sans ombre portée : à cette distance la carte d'ombre raye la face de bandes obliques.
+	var tongue := _add(_ice_tongue(rng, front, mid), glacier, Vector3.ZERO, Basis.IDENTITY, 900.0)
+	tongue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# La roche des flancs : le même matériau, avec un grain projeté dans le monde.
+	var crag: StandardMaterial3D = glacier.duplicate()
+	var grain := FastNoiseLite.new()
+	grain.seed = 17
+	grain.frequency = 0.02
+	grain.fractal_octaves = 6
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.45, 0.45, 0.45))
+	ramp.set_color(1, Color(1.0, 0.98, 0.95))
+	var speckle := NoiseTexture2D.new()
+	speckle.width = 512
+	speckle.height = 512
+	speckle.seamless = true
+	speckle.noise = grain
+	speckle.color_ramp = ramp
+	crag.albedo_texture = speckle
+	crag.uv1_triplanar = true
+	crag.uv1_world_triplanar = true
+	crag.uv1_scale = Vector3.ONE * 0.05
+	crag.roughness = 0.95
+	for way: float in [-1.0, 1.0]:
+		var flank := _add(_valley_side(rng, front, way), crag, Vector3.ZERO, Basis.IDENTITY, 900.0)
+		flank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Ce qui est tombé du front : glaçons clairs dans l'eau, blocs de moraine sombres au pied.
+	var rubble := StandardMaterial3D.new()
+	rubble.albedo_color = Color(0.20, 0.18, 0.16)
+	rubble.roughness = 0.95
+	var lumps: Array[ArrayMesh] = [Shapes.boulder(680, 0.22, 4), Shapes.boulder(681, 0.3, 4)]
+	var ice := Matter.ice()
+	for i in 90:
+		var x := mid + rng.randfn(0.0, 30.0)
+		var z := front + rng.randf_range(0.5, 9.0)
+		var fallen := i % 4 == 0
+		var size := rng.randf_range(0.5, 1.3) + (1.6 if i % 29 == 0 else 0.0)
+		var basis := Basis.from_euler(Vector3(rng.randfn() * 0.4, rng.randf() * TAU, rng.randfn() * 0.4))
+		basis = basis.scaled_local(Vector3(size, size * rng.randf_range(0.4, 0.8), size * 0.8))
+		var y := maxf(_ground.height(x, z), _ground.water_y(z)) + size * 0.05
+		var node := _add(lumps[i % 2], ice if fallen else rubble, Vector3(x, y, z), basis, 900.0)
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-## Pan de front glaciaire : x de -0,5 à 0,5, pied en y = 0, haut vers 1, face vers +z.
-func _ice_wall(seed_value: int) -> ArrayMesh:
+## Un flanc de la vallée : une arête de roche qui monte avec la glace et porte la neige en haut.
+## Sans lui le front serait un bloc posé seul. `way` : -1 à gauche, +1 à droite.
+func _valley_side(rng: RandomNumberGenerator, front: float, way: float) -> ArrayMesh:
 	var noise := FastNoiseLite.new()
-	noise.seed = seed_value
+	noise.seed = rng.randi()
 	noise.frequency = 1.0
-	noise.fractal_octaves = 2
-	var columns := 44
-	var rows := 22
+	noise.fractal_octaves = 4
+	var tall := rng.randf_range(22.0, 34.0)
+	var along := 70
+	var across := 24
 	var points: Array[Vector3] = []
 	var colors: Array[Color] = []
-	for j in rows + 1:
-		var t := float(j) / rows
-		for i in columns + 1:
-			var x := float(i) / columns - 0.5
-			# Lames de glace : des retraits francs d'une colonne à l'autre.
-			var slab := lerpf(noise.get_noise_1d(x * 5.0), snappedf(noise.get_noise_1d(x * 9.0), 0.16), 0.5)
-			var cleft := maxf(0.0, 1.0 - absf(noise.get_noise_1d(x * 20.0 + 30.0)) * 7.0)
-			# Une crête bosselée : ni aiguilles, ni toits plats d'immeubles.
-			var crest := 0.84 + 0.34 * noise.get_noise_1d(x * 3.5 + 60.0) + 0.09 * noise.get_noise_1d(x * 17.0)
-			crest -= 0.06 * cleft
-			# Les bords retombent : deux pans voisins se recouvrent sans marche.
-			crest *= 1.0 - 0.28 * smoothstep(0.30, 0.5, absf(x))
-			var up := minf(t / 0.7, 1.0)
-			var bed := up * 6.0 + noise.get_noise_2d(x * 3.0, up * 2.0) * 1.2
-			var ledge := 0.07 * (bed - floorf(bed))
-			var face := 0.5 * slab - 0.22 * cleft - 0.55 * up * up - ledge + 0.10 * noise.get_noise_2d(x * 14.0, up * 4.0)
-			var at := Vector3(x, crest * up, face)
-			if t > 0.7:
-				var back := (t - 0.7) / 0.3
-				at = Vector3(x, crest * (1.0 - back * back) + 0.05 * noise.get_noise_2d(x * 12.0, back * 5.0), face - back * 1.1)
-			points.append(at)
-			var tone := Color(0.60, 0.70, 0.75).lerp(Color(0.42, 0.54, 0.61), clampf(1.0 - up * 1.7, 0.0, 1.0))
-			tone = tone.lerp(Color(0.74, 0.79, 0.82), 0.5 * smoothstep(0.0, 0.3, noise.get_noise_2d(x * 4.0, floorf(bed) * 3.0)))
-			tone = tone.lerp(Color(0.22, 0.38, 0.49), cleft)
-			if t > 0.5:
-				tone = tone.lerp(Color(0.88, 0.90, 0.93), smoothstep(0.5, 0.74, t))
+	for j in along + 1:
+		var d := float(j) / along
+		var z := front - 18.0 - 185.0 * d
+		var centre: float = _ground.river_x(z)
+		var half := 54.0 * (1.0 - 0.55 * d)
+		var top := (10.0 + tall * smoothstep(0.0, 0.8, d)) * (1.0 + 0.45 * noise.get_noise_1d(d * 5.0))
+		for i in across + 1:
+			# De l'intérieur (sous la glace) à la crête puis au pied extérieur.
+			var s := float(i) / across
+			var rise := 1.0 - absf(s - 0.45) / (0.45 if s < 0.45 else 0.55)
+			var x := centre + way * (half - 14.0 + 66.0 * s) + 5.0 * noise.get_noise_2d(d * 8.0, s * 4.0)
+			var low: float = minf(_ground.height(x, z), _ground.water_y(z)) - 6.0
+			# Arêtes et ravines : un bruit replié, qui mord sur la pente.
+			var gully := 1.0 - 2.0 * absf(noise.get_noise_2d(d * 11.0, s * 3.0 + 20.0))
+			var y := low + (top + 6.0) * pow(rise, 1.15) * (0.86 + 0.16 * gully) + 3.0 * noise.get_noise_2d(d * 30.0, s * 14.0) * rise
+			points.append(Vector3(x, y, z))
+			var tone := Color(0.17, 0.16, 0.15).lerp(Color(0.27, 0.24, 0.20), smoothstep(-0.2, 0.3, noise.get_noise_2d(d * 9.0, s * 9.0 + 40.0)))
+			# La neige tient dans les ravines et sur les hauts.
+			var snowed := smoothstep(0.7, 0.2, gully) * smoothstep(5.0, 12.0, y) + smoothstep(17.0, 28.0, y + 10.0 * noise.get_noise_2d(d * 16.0, s * 12.0))
+			tone = tone.lerp(Color(0.72, 0.75, 0.80), clampf(snowed, 0.0, 1.0))
 			colors.append(tone)
+	return _faceted(points, colors, across + 1, way < 0.0)
+
+
+## Maille une grille de sommets en triangles séparés, pour des cassures franches. `flip` quand les
+## colonnes courent vers les x décroissants.
+func _faceted(points: Array[Vector3], colors: Array[Color], count: int, flip := false) -> ArrayMesh:
 	var b := Shapes.Builder.new()
-	for j in rows:
-		for i in columns:
-			var a := j * (columns + 1) + i
-			# Triangles séparés : les cassures de la glace restent franches.
-			for tri: Array in [[a, a + 1, a + columns + 1], [a + 1, a + columns + 2, a + columns + 1]]:
+	for j in points.size() / count - 1:
+		for i in count - 1:
+			var a := j * count + i
+			for tri: Array in [[a, a + 1, a + count], [a + 1, a + count + 1, a + count]]:
 				var p0 := points[tri[0]]
-				var p1 := points[tri[1]]
-				var p2 := points[tri[2]]
-				var normal := (p1 - p0).cross(p2 - p0).normalized()
+				var normal := (points[tri[1]] - p0).cross(points[tri[2]] - p0).normalized()
+				if flip:
+					normal = -normal
 				var first := b.vertices.size()
 				for k: int in tri:
 					b.point(points[k], normal, Vector2.ZERO, colors[k])
 				b.triangle(first, first + 1, first + 2)
 	return b.commit(ArrayMesh.new())
+
+
+## La langue en un seul maillage, en coordonnées du monde : une face découpée en piliers de
+## largeurs inégales séparés par des crevasses, puis la surface qui remonte la vallée.
+func _ice_tongue(rng: RandomNumberGenerator, front: float, mid: float) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.seed = rng.randi()
+	noise.frequency = 1.0
+	noise.fractal_octaves = 3
+	var half := rng.randf_range(48.0, 56.0)
+	var high := rng.randf_range(10.5, 12.5)
+	var foot: float = _ground.water_y(front) - 1.0
+	# Colonnes : x, avancée de la face, écart de crête, crevasse (0 à 1), glace fraîche (0 à 1).
+	var columns: Array[PackedFloat32Array] = []
+	var x := -half
+	while x < half:
+		var wide := 1.6 + 8.0 * pow(rng.randf(), 2.2)
+		var out := rng.randf_range(-1.8, 1.8)
+		var lift := rng.randfn(0.0, 1.0)
+		var roll := rng.randf()
+		# Quelques séracs hauts, quelques pans écroulés.
+		if roll < 0.12:
+			lift += rng.randf_range(1.5, 3.5)
+		elif roll > 0.87:
+			lift -= rng.randf_range(2.5, 5.0)
+		var fresh := 1.0 if rng.randf() < 0.16 else 0.0
+		var steps := maxi(2, int(wide / 0.9))
+		for k in steps + 1:
+			var s := float(k) / steps
+			var round := sin(PI * clampf(s, 0.08, 0.92))
+			columns.append(PackedFloat32Array([x + wide * s, out + 0.9 * round, lift * (0.55 + 0.45 * round), 0.0, fresh]))
+		x += wide
+		var gap := rng.randf_range(0.9, 2.8)
+		var depth := rng.randf_range(0.35, 1.0)
+		# La glace bleuit de part et d'autre de la fente.
+		columns[-1][3] = 0.3 * depth
+		columns[-steps - 1][3] = 0.2 * depth
+		columns.append(PackedFloat32Array([x + gap * 0.5, out - 2.0 - 4.0 * depth, lift - 4.0 * depth * rng.randf(), depth, 0.0]))
+		x += gap
+	var face_rows := 16
+	var top_rows := 26
+	var rows := face_rows + top_rows
+	var count := columns.size()
+	var points: Array[Vector3] = []
+	var colors: Array[Color] = []
+	for j in rows + 1:
+		for i in count:
+			var c := columns[i]
+			var u := clampf(c[0] / half, -1.0, 1.0)
+			var px := mid + c[0]
+			# La langue est bombée et ses flancs plongent dans les berges.
+			var side := 1.0 - smoothstep(0.3, 1.0, absf(u))
+			var crest := high * (1.0 - 0.25 * u * u) + 2.6 * noise.get_noise_1d(c[0] * 0.045) + c[2]
+			crest = maxf(crest, 3.0) * side
+			# Le front avance en lobe au milieu.
+			var lobe := 11.0 * (1.0 - u * u) - 5.0 + 4.0 * noise.get_noise_1d(c[0] * 0.03 + 40.0)
+			var at: Vector3
+			var tone: Color
+			if j <= face_rows:
+				var t := float(j) / face_rows
+				var rough := noise.get_noise_2d(c[0] * 0.35, t * 5.0)
+				var z := front + lobe + c[1] + 1.1 * rough - 2.6 * pow(t, 2.0) - 1.8 * maxf(0.0, 1.0 - t * 6.0)
+				var y := foot + (crest + 1.0) * t + 0.5 * noise.get_noise_2d(c[0] * 0.5, t * 9.0 + 7.0) * t
+				at = Vector3(px, y, z)
+				var dirt := smoothstep(-0.05, 0.35, noise.get_noise_2d(c[0] * 0.05, t * 1.2 + 20.0))
+				tone = Color(0.63, 0.66, 0.68).lerp(Color(0.42, 0.40, 0.37), dirt)
+				# Lits inclinés, dont quelques bandes chargées de roche.
+				var bed := sin(y * 0.75 + c[0] * 0.07 + 2.0 * noise.get_noise_1d(c[0] * 0.02 + 90.0))
+				tone = tone.lerp(Color(0.25, 0.22, 0.19), smoothstep(0.75, 1.0, bed) * 0.4)
+				tone = tone.lerp(Color(0.24, 0.50, 0.66), c[4] * (1.0 - 0.4 * t))
+				tone = tone.lerp(Color(0.12, 0.33, 0.50), smoothstep(0.02, 0.4, c[3]))
+				tone = tone.lerp(Color(0.02, 0.09, 0.17), smoothstep(0.4, 0.9, c[3]) * (1.0 - 0.6 * t))
+				# Pied : encoche bleue puis débris.
+				tone = tone.lerp(Color(0.09, 0.24, 0.34), smoothstep(0.22, 0.05, t))
+				tone = tone.lerp(Color(0.21, 0.19, 0.17), smoothstep(0.1, 0.4, noise.get_noise_2d(c[0] * 0.12, 60.0)) * smoothstep(0.34, 0.1, t))
+				tone = tone.lerp(Color(0.82, 0.84, 0.87), smoothstep(0.9, 1.0, t) * (1.0 - c[3]))
+			else:
+				var d := float(j - face_rows) / top_rows
+				var back := 170.0 * pow(d, 1.5)
+				var z := front + (lobe + c[1]) * (1.0 - smoothstep(0.0, 0.25, d)) - 2.6 - back
+				px = lerpf(px, _ground.river_x(z) + c[0] * (1.0 - 0.45 * d), smoothstep(0.0, 0.5, d))
+				# Surface : une rampe cassée de crevasses transversales, posée sur le relief.
+				var split := maxf(0.0, 1.0 - absf(noise.get_noise_2d(c[0] * 0.025, back * 0.14)) * 6.0) * smoothstep(0.0, 0.08, d)
+				var hump := 1.6 * noise.get_noise_2d(c[0] * 0.07, back * 0.07 + 30.0) * smoothstep(0.0, 0.2, d)
+				var climb := back * 0.11 + 7.0 * smoothstep(0.55, 1.0, d)
+				# En amont la langue reste large : elle ne se ferme pas en pointe.
+				var broad := 1.0 - smoothstep(lerpf(0.3, 0.8, d), 1.0, absf(u))
+				var y := foot + crest + 1.0 + (climb + hump - 1.7 * split) * broad
+				y = maxf(y, _ground.height(px, z) + (5.0 * broad - 1.0) * smoothstep(0.0, 0.15, d))
+				at = Vector3(px, y, z)
+				tone = Color(0.78, 0.80, 0.84).lerp(Color(0.52, 0.52, 0.51), smoothstep(0.0, 0.4, noise.get_noise_2d(c[0] * 0.06, back * 0.03 + 50.0)))
+				tone = tone.lerp(Color(0.20, 0.42, 0.57), split)
+				tone = tone.lerp(Color(0.08, 0.22, 0.34), c[3] * (1.0 - smoothstep(0.0, 0.3, d)))
+				# Moraine médiane qui serpente et moraines de bord.
+				var line := absf(u - 0.22 - 0.12 * noise.get_noise_1d(back * 0.04 + 5.0))
+				var morain := maxf(1.0 - smoothstep(0.015, 0.07, line), smoothstep(0.68, 0.84, absf(u)))
+				tone = tone.lerp(Color(0.30, 0.27, 0.24), morain * (0.7 + 0.3 * noise.get_noise_2d(c[0] * 0.4, back * 0.2)))
+			# Flancs rocailleux.
+			tone = tone.lerp(Color(0.28, 0.25, 0.22), smoothstep(0.78, 0.95, absf(u)))
+			points.append(at)
+			colors.append(tone)
+	return _faceted(points, colors, count)
 
 
 ## Prisme irrégulier à `sides` pans, posé à plat (colonne de basalte, chicot).

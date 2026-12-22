@@ -24,7 +24,7 @@ Les champs de distance sont mis en cache dans `user://landscape_<empreinte>_soli
 ## Règles de pose
 
 - `Remains.seat(point, rayon, suivi)` rend le repère d'un objet posé : penché comme le sol (part `suivi`, 0,8 par défaut) et abaissé au plan le plus bas trouvé en 8 points sous son emprise.
-- **Aucun jour sous les pierres** : `Remains.daylight(maillage, repère, marge)` donne de combien descendre un bloc pour que tout le plus grand contour de sa moitié basse (20 secteurs) entre en terre. Utilisé par les rochers, les débris, les glaces, les pierres luisantes et les pierres des gîtes. Le champ `rock` ajoute une jupe qui s'évase vers le bas. Un bloc de plus de 0,45 m n'est pas posé sur une paroi (normale.y < 0,80), ni s'il devait disparaître aux trois quarts.
+- **Aucun jour sous les pierres** : `Remains.daylight(maillage, repère, marge)` donne de combien descendre un bloc pour que tout le plus grand contour de sa moitié basse (20 secteurs) entre en terre. Utilisé par les rochers, les débris, les glaces, les pierres luisantes et les pierres des gîtes. Le champ `rock` ajoute une jupe qui s'évase vers le bas. Un bloc de plus de 0,45 m qui tomberait sur une paroi (normale.y < 0,80) ou disparaîtrait aux trois quarts est assis après coup, sur place ou au pied de la pente.
 - `Remains.settle_piece(nœud, part)` descend une dalle ou un mur jusqu'à ce que la part voulue de son dessous touche terre (0,7 par défaut).
 - Rochers : au-dessous de 0,16 m ce sont des galets ; deux pierres ne s'interpénètrent pas ; les gros blocs sont plus enterrés.
 - `Remains.claim(point, rayon)` réserve la place d'un gros objet (les petites pierres dessous sont retirées, faux si un autre gros objet y est). `Remains.clear(point, rayon)` vide une place.
@@ -35,7 +35,7 @@ Les champs de distance sont mis en cache dans `user://landscape_<empreinte>_soli
 ## Arbres et front de glace
 
 - Pied des troncs : `Shapes._root_flare` (six départs de racines qui plongent sous terre, teinte assombrie au pied). Tirage à part, la ramure d'une graine ne change pas. Vaut pour les arbres de `cover.gd` et les arbres morts de `features.gd` ; les buissons n'en ont pas.
-- Front de glace des sites froids : `Features._ice_front` et `_ice_wall` (quatre pans, 36 posés en arc à 150 m ; lames, crevasses, lits, neige dessus ; couleurs par sommet, matière standard).
+- Glacier des sites froids : `Features._ice_front`. Une seule langue au bout amont de la vallée (`z` vers -128 à -142), bâtie par `_ice_tongue` : face en piliers de largeurs inégales séparés par des crevasses, séracs et pans écroulés, puis surface qui remonte sur 170 m avec moraines. Deux flancs de roche enneigée (`_valley_side`) la tiennent. Glaçons et blocs de moraine au pied. Tirage par la graine du lieu (`Place` `noise`). Couleurs par sommet, matière standard (grain projeté sur la roche), sans ombre portée (la carte d'ombre rayait la face). Fiche : `docs/references/front-glaciaire.md`.
 
 ## Lancer et capturer
 
@@ -74,6 +74,7 @@ Ajouter un modèle : écrire une fonction dans `tools/blender/` qui crée ses ob
 - Vestiges en béton : de loin, ils se lisent encore comme des masses rongées plus que comme des murs.
 - L'herbe et le sous-bois ne savent rien des gîtes ni des pierres : des brins les traversent (`cover.gd`, `undergrowth.gd`).
 - Les galets de rivière (`river.gd`) et le sous-bois ne passent pas par le registre d'emprises.
-- Le front de glace se répète (quatre pans) et n'a pas de texture fine.
+- Glacier : facettes visibles vu de près ou de haut, pas de texture fine sur la glace ; les flancs de roche restent plus anguleux que le relief du terrain ; rien du côté aval.
+- Gros blocs de berge : ceux que la paroi refuse (normale.y < 0,72, ou enfoncés aux trois quarts) descendent la pente jusqu'à trouver une assise (`Remains._seat_block`), posés après les autres pierres, qui ne bougent pas.
 - La glace et la neige (`matter.gd`) restent des matières unies.
 - Aucune mesure d'images par seconde. À surveiller : le gîte de racines et les galets plus nombreux.

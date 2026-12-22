@@ -313,6 +313,8 @@ func shadow_double(node: MeshInstance3D, on: bool) -> void:
 func _scatter_rocks(rocks: Array[ArrayMesh]) -> void:
 	var stone := material(2, 0.5, 0.50, 0.35, 0.22, 0.9)
 	var spots: Array = []
+	# Gros blocs refusés là où ils sont tombés : assis après coup, sans déplacer les autres pierres.
+	var fallen: Array = []
 	for i in int(2600.0 * float(Place.get_value("rocks"))):
 		var z := _rng.randf_range(-180, 180)
 		var side := -1.0 if _rng.randf() < 0.5 else 1.0
@@ -351,10 +353,13 @@ func _scatter_rocks(rocks: Array[ArrayMesh]) -> void:
 		var mesh: ArrayMesh = pebbles[i % 3] if pebble else rocks[i % 4]
 		# Un gros bloc ne tient pas sur une paroi : il aurait roulé en bas.
 		if size > 0.45 and _ground.normal(at.x, at.y).y < 0.80:
+			fallen.append([at, size, tall, lift, Basis.from_euler(Vector3(tip.x * 0.45, turn, tip.y * 0.45)), mesh])
 			continue
 		var drop := daylight(mesh, spot, 0.02 + 0.05 * size)
 		# Au bord d'un ressaut il disparaîtrait presque : autant ne pas le poser.
 		if drop > size * tall * 0.75:
+			if size > 0.45:
+				fallen.append([at, size, tall, lift, Basis.from_euler(Vector3(tip.x * 0.45, turn, tip.y * 0.45)), mesh])
 			continue
 		spot.origin.y -= drop
 		var node := MeshInstance3D.new()
@@ -363,6 +368,17 @@ func _scatter_rocks(rocks: Array[ArrayMesh]) -> void:
 		_mark(at, footprint, node)
 		if size > 0.3:
 			blockers.append(Vector3(x, z, basis.x.length() * 0.9))
+	for block: Array in fallen:
+		var spot: Variant = _seat_block(block)
+		if spot == null:
+			continue
+		var node := MeshInstance3D.new()
+		node.mesh = block[5]
+		spots.append([node, spot])
+		var at := Vector2((spot as Transform3D).origin.x, (spot as Transform3D).origin.z)
+		var size: float = block[1]
+		_mark(at, size * 0.9, node)
+		blockers.append(Vector3(at.x, at.y, (spot as Transform3D).basis.x.length() * 0.9))
 	# Un nœud par pierre : chacune garde son niveau de détail et disparaît quand elle devient minuscule.
 	for entry: Array in spots:
 		var node: MeshInstance3D = entry[0]
@@ -376,6 +392,31 @@ func _scatter_rocks(rocks: Array[ArrayMesh]) -> void:
 		if size < 0.12:
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
+
+
+## Assise d'un gros bloc de berge : sur place si son contour bas entre en terre sans qu'il
+## disparaisse, sinon il a roulé jusqu'au pied de la pente. `null` s'il n'y trouve pas de place.
+func _seat_block(block: Array) -> Variant:
+	var at: Vector2 = block[0]
+	var size: float = block[1]
+	var tall: float = block[2]
+	for step in 40:
+		var normal: Vector3 = _ground.normal(at.x, at.y)
+		var frame := seat(at, size, 1.0)
+		var basis: Basis = frame.basis * (block[4] as Basis).scaled(Vector3(1.0, tall, 1.0) * size)
+		var spot := Transform3D(basis, frame.origin + Vector3.UP * float(block[3]))
+		var drop := daylight(block[5], spot, 0.02 + 0.05 * size)
+		if normal.y >= 0.72 and drop <= size * tall * 0.75:
+			for other in blockers:
+				if Vector2(other.x, other.y).distance_to(at) < (other.z + size) * 0.7:
+					return null
+			spot.origin.y -= drop
+			return spot
+		var down := Vector2(normal.x, normal.z)
+		if down.length() < 0.02:
+			break
+		at += down.normalized() * 0.2
+	return null
 
 
 ## Débris de béton au pied des pièces : ce qui est tombé en dernier.
