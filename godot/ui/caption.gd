@@ -28,7 +28,12 @@ func _init() -> void:
 	_body.follow(_card, 52.0, 7.0)
 	_ink = Membrane.make_material(Membrane.INK_SHADER)
 	_body.share_ink(_ink)
-	var density := Membrane.SOLID if Membrane.contrast else DENSITY
+	set_density(DENSITY)
+
+
+## Verre plus ou moins dense (devant un fond noir, un verre léger évite la plaque grise).
+func set_density(value: float) -> void:
+	var density := Membrane.SOLID if Membrane.contrast else value
 	_body.tune({"solidity": density})
 	_ink.set_shader_parameter("solidity", density)
 
