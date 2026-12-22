@@ -43,7 +43,7 @@ float streak(vec3 dir, vec3 from, vec3 to, float age) {
 	vec3 ab = b - a;
 	float t = clamp(dot(dir - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
 	float d = length(dir - a - ab * t);
-	return exp(-d * d / (0.0000012 + 0.000003 * t * t)) * t * t * (1.0 - smoothstep(0.7, 1.0, age));
+	return exp(-d * d / (0.000004 + 0.000009 * t * t)) * t * t * (1.0 - smoothstep(0.7, 1.0, age));
 }
 
 vec3 aurora_light(vec3 dir) {

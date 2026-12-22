@@ -26,6 +26,7 @@ const Looks := preload("res://creature/scripts/skin_presets.gd")
 const Pilot := preload("res://shore/shore_pilot.gd")
 const Underwater := preload("res://shore/underwater.gd")
 const AirFeel := preload("res://shore/air_feel.gd")
+const NightSky := preload("res://shore/night_sky.gd")
 const AMBIENCE := preload("res://audio/ambience/world_ambience.tscn")
 
 ## Noms du climat, dans l'ordre de `sites.gd`.
@@ -181,6 +182,7 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	_begin()
+	add_child(NightSky.new(self))
 	_reach = leg * 5.6
 	_ready_to_play = true
 	_advance(1.0 / 60.0)

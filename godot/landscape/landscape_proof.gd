@@ -274,7 +274,8 @@ func _light(clouds: ImageTexture) -> void:
 	dome.set_shader_parameter("dome", clouds)
 	var sky := Sky.new()
 	sky.sky_material = dome
-	sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	# Le ciel de nuit vit (TIME) : la cuvette se refait par tranches.
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	sky.radiance_size = Sky.RADIANCE_SIZE_256
 	_environment = Environment.new()
 	_environment.background_mode = Environment.BG_SKY

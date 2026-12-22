@@ -70,6 +70,16 @@ La chasseuse a son échine rouge-orangé et des antennes à braises. Un corps ai
 la voile reste sur le cou, les bulbes sur les flancs. Essais : `--organs=battant,cornue,grenier,braise`,
 `--family=0..3`.
 
+## Ciel de nuit
+
+`landscape/shaders/sky.gdshader` dessine la nuit (étoiles, voie lactée, lune, nuages éclairés par la
+lune) et les phénomènes de `weather/shaders/sky_phenomena.gdshaderinc` ; `shore/night_sky.gd` lui
+passe l'heure et les tirages du directeur météo. Quand la nuit du jeu n'est pas la nuit
+astronomique, il tire avec les mêmes chances. Étoile filante : une toutes les 14 à 38 s par temps
+clair. La météorite est doublée d'un bolide dans le ciel ; son choc s'entend comme un tonnerre ; les
+autres phénomènes sont silencieux. La lumière d'ambiance ne change pas. Essai :
+`--hour=2 --sky=clear --event=aurora|shooting_star|meteor_shower|meteorite`.
+
 ## Reste à faire
 
 - Toutes les valeurs sont provisoires : personne n'a encore joué à la main.
