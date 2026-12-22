@@ -56,6 +56,10 @@ uniform float eye_radius = 0.0;
 uniform vec4 mouth = vec4(0.0); // z du museau, y de la fente, longueur, pente
 uniform vec4 nostril = vec4(0.0); // position (|x|, y, z), rayon
 
+group_uniforms life;
+uniform float breath = 0.0; // mètres, à la cage thoracique (UV.x)
+uniform float tone[80]; // tonus de chaque os ; UV2 = os dominant, gonflement en mètres
+
 varying vec3 rest;
 varying vec4 baked;
 varying float height;
@@ -74,6 +78,7 @@ void vertex() {
 	rest = CUSTOM0.xyz;
 	baked = CUSTOM1;
 	height = VERTEX.y;
+	VERTEX += NORMAL * (breath * UV.x + tone[int(UV2.x + 0.5)] * UV2.y);
 	if (fold_depth > 0.0) {
 		vec3 g;
 		VERTEX += NORMAL * fold_field(rest, g) * fold_depth * 0.8;

@@ -1,6 +1,7 @@
 extends RefCounted
-## Tient la place de la simulation Rust autoritaire : position au sol, vitesse, cap. C'est tout ce
-## que le réseau transportera ; le reste du dossier ne fait que lire ces valeurs.
+## Reflet de l'état de mouvement calculé en Rust (`CreatureBody.advance`) : position au sol,
+## vitesse, cap, saut, souffle. C'est tout ce que la simulation transportera ; le reste du dossier
+## ne fait que lire ces valeurs. Aucune limite n'est choisie ici : elles viennent du corps.
 
 enum Air { GROUND, COIL, FLIGHT }
 
@@ -11,18 +12,41 @@ var speed := 0.0
 var turn_rate := 0.0
 var acceleration := 0.0
 
-var top_speed := 5.0
-## Saut : hauteur des appuis dans le monde, vitesse verticale, temps d'armement.
+## Saut : hauteur des appuis dans le monde, vitesse verticale, part de l'armement.
 var air := Air.GROUND
 var height := 0.0
 var rise := 0.0
 var floor_height := 0.0
 var coil := 0.0
-var coil_time := 0.24
-var jump_speed := 3.5
+## Souffle restant, de 0 à 1 ; à zéro, le corps retombe à son allure de croisière.
+var breath := 1.0
+var winded := false
 
-## Accélération et braquage d'un corps lourd.
-var agility := 1.0
+## Capacités (`CreatureBody.capabilities`), en unités SI.
+var walk_speed := 1.0
+var run_from := 2.0
+var gallop_from := INF
+var cruise_speed := 3.0
+var top_speed := 5.0
+var jump_speed := 0.0
+var mass := 1.0
+
+var _body: CreatureBody
+
+
+func setup(body: CreatureBody, at: Vector2, toward: float) -> void:
+	_body = body
+	var able := body.capabilities()
+	walk_speed = able.walk
+	run_from = able.run_from
+	gallop_from = able.gallop_from
+	cruise_speed = able.cruise
+	top_speed = able.sprint
+	jump_speed = able.jump_speed
+	mass = able.mass
+	position = at
+	heading = toward
+	body.place_at(at, toward)
 
 
 func forward() -> Vector2:
@@ -31,47 +55,20 @@ func forward() -> Vector2:
 
 ## `wish` : direction voulue dans le plan (x, z), nulle pour s'arrêter.
 func advance(wish: Vector2, wish_speed: float, delta: float) -> void:
-	var goal_speed := 0.0
-	var goal_turn := 0.0
-	if wish.length() > 0.05:
-		var error := wrapf(atan2(wish.x, wish.y) - heading, -PI, PI)
-		# On ralentit pour tourner court au lieu de pivoter à pleine vitesse.
-		goal_speed = wish_speed * clampf(1.15 - absf(error) / 1.7, 0.12, 1.0)
-		var limit := lerpf(1.9, 1.15, clampf(speed / top_speed, 0.0, 1.0)) * agility
-		goal_turn = clampf(error * 2.6, -limit, limit)
-	var rate := (3.2 if goal_speed > speed else 4.6) * agility
-	if air == Air.FLIGHT:
-		# Sans appui, ni accélération ni virage.
-		goal_speed = speed
-		goal_turn = 0.0
-	var before := speed
-	speed = move_toward(speed, goal_speed, rate * delta)
-	acceleration = lerpf(acceleration, (speed - before) / delta, 1.0 - exp(-8.0 * delta))
-	turn_rate = lerpf(turn_rate, goal_turn, 1.0 - exp(-5.0 * delta))
-	heading = wrapf(heading + turn_rate * delta, -PI, PI)
-	position += forward() * speed * delta
-	_advance_air(delta)
+	var state := _body.advance(wish, wish_speed, floor_height, delta)
+	position = state.position
+	heading = state.heading
+	speed = state.speed
+	turn_rate = state.turn_rate
+	acceleration = state.acceleration
+	air = state.air
+	height = state.height
+	rise = state.rise
+	coil = state.coil
+	breath = state.breath
+	winded = state.winded
 
 
-func jump() -> void:
-	if air == Air.GROUND:
-		air = Air.COIL
-		coil = 0.0
-
-
-func _advance_air(delta: float) -> void:
-	match air:
-		Air.GROUND:
-			height = floor_height
-			rise = 0.0
-		Air.COIL:
-			height = floor_height
-			coil += delta / coil_time
-			if coil >= 1.0:
-				air = Air.FLIGHT
-				rise = jump_speed
-		Air.FLIGHT:
-			rise -= 9.81 * delta
-			height += rise * delta
-			if rise < 0.0 and height <= floor_height:
-				air = Air.GROUND
+## Faux si le corps ne peut pas sauter maintenant.
+func jump() -> bool:
+	return _body.jump()

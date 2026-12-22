@@ -10,6 +10,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 creature_core.workspace = true
+creature_mesh = { path = "../creature_mesh" }
 core_sim = { path = "../core_sim" }
 godot.workspace = true
 protocol = { path = "../protocol" }

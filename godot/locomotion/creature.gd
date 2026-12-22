@@ -1,54 +1,87 @@
 extends Node3D
-## Une créature à l'écran : la simulation tenue par `motor.gd`, la pose calculée par `rig.gd`,
-## écrite dans un vrai `Skeleton3D` et portée par une peau pondérée.
+## Une créature à l'écran, à partir d'une seule recette. Rust (`CreatureBody`) donne les os, la
+## peau pondérée, les capacités et le mouvement ; `rig.gd` calcule la pose ; la matière vient de
+## `creature/`, la voix de `audio/voice/`. Rien ici ne choisit une vitesse ni une hauteur de saut.
 
 const Plan := preload("body_plan.gd")
 const Motor := preload("motor.gd")
 const Rig := preload("rig.gd")
-const Hide := preload("skin.gd")
-const HIDE := preload("shaders/hide.gdshader")
+const LivingSkin := preload("res://creature/scripts/living_skin.gd")
+const Looks := preload("res://creature/scripts/skin_presets.gd")
+const Voice := preload("res://audio/voice/creature_voice.gd")
+const VoiceBody := preload("res://audio/voice/voice_body.gd")
+## Le tonus de chaque os, borné par la taille du tableau du shader.
+const TONES := 80
 
+var title := ""
+var body := CreatureBody.new()
 var plan: Plan
 var motor := Motor.new()
 var rig := Rig.new()
 var wish := Vector2.ZERO
 var wish_speed := 0.0
 
+var _look := {}
 var _skeleton := Skeleton3D.new()
-var _body := MeshInstance3D.new()
+var _skin: LivingSkin
+var _voice := Voice.new()
 var _breath := 0.0
-var _hide_material := ShaderMaterial.new()
 var _tone := PackedFloat32Array()
 
 
-func setup(body: Plan, at: Vector2, heading: float) -> void:
-	plan = body
-	motor.position = at
-	motor.heading = heading
-	motor.agility = 1.0 / pow(plan.hip_height, 0.5)
+## Lit la recette et lance le calcul de la peau ; `setup` termine le travail.
+func grow(recipe: PackedByteArray, look: Dictionary) -> bool:
+	if not body.load(recipe):
+		push_error("Creature: invalid recipe")
+		return false
+	_look = look
+	title = look["title"]
+	plan = Plan.read(body)
+	body.grow_skin(look["pattern"])
+	return true
+
+
+func is_grown() -> bool:
+	return body.skin_ready()
+
+
+## Pose la créature dans le monde. Attend la peau si elle n'est pas prête.
+func setup(at: Vector2, heading: float) -> void:
+	motor.setup(body, at, heading)
 	rig.setup(plan, motor, get_world_3d().direct_space_state)
-	motor.top_speed = rig.gait.speed_at([2.0, 3.0, 1.6][mini(plan.girdles.size(), 3) - 1])
-	motor.jump_speed = sqrt(2.0 * 9.81 * 0.75 * plan.hip_height)
-	motor.coil_time = 0.24 * sqrt(plan.hip_height)
 	_build_skeleton()
-	_build_skin()
+	_tone.resize(TONES)
+	_skin = LivingSkin.new()
+	_skeleton.add_child(_skin)
+	_skin.dress(body.take_skin(), _skeleton, _look)
+	_build_voice()
 	_write_pose()
 
 
-func walk_speed() -> float:
-	return rig.gait.speed_at(0.16)
+func jump() -> void:
+	if motor.jump():
+		_voice.cry("alert")
+
+
+func cry(emotion: String) -> void:
+	_voice.cry(emotion)
 
 
 func advance(delta: float) -> void:
 	motor.floor_height = _floor_under(motor.position)
 	motor.advance(wish, wish_speed, delta)
 	rig.advance(motor, delta)
-	# Le souffle s'accélère avec l'effort.
-	_breath += delta * lerpf(1.6, 7.0, clampf(motor.speed / motor.top_speed, 0.0, 1.0))
-	_body.set_instance_shader_parameter("breath", sin(_breath) * 0.010 * plan.hip_height)
-	for i in mini(rig.drive.tone.size(), 64):
+	# On halète quand le souffle baisse, pas seulement quand on court.
+	var effort := clampf(motor.speed / motor.top_speed, 0.0, 1.0)
+	effort = maxf(effort, 1.0 - motor.breath)
+	_breath += delta * lerpf(1.6, 9.0, effort) / sqrt(plan.hip_height)
+	for i in mini(rig.drive.tone.size(), TONES):
 		_tone[i] = rig.drive.tone[i]
-	_hide_material.set_shader_parameter("tone", _tone)
+	_skin.live(sin(_breath) * lerpf(0.007, 0.014, effort) * plan.hip_height, _tone)
+	var camera := get_viewport().get_camera_3d()
+	if camera:
+		var away := camera.global_position.distance_to(eye_point())
+		_voice.volume_db = -6.0 - 20.0 * log(maxf(away / 5.0, 1.0)) / log(10.0)
 	_write_pose()
 
 
@@ -77,22 +110,16 @@ func _build_skeleton() -> void:
 		_skeleton.set_bone_rest(i, local)
 
 
-func _build_skin() -> void:
-	_body.mesh = Hide.build(plan)
-	_body.skin = _skeleton.create_skin_from_rest_transforms()
-	_tone.resize(64)
-	_hide_material.shader = HIDE
-	_hide_material.set_shader_parameter("back", plan.tint_back)
-	_hide_material.set_shader_parameter("belly", plan.tint_belly)
-	_hide_material.set_shader_parameter("mark", plan.tint_mark)
-	_body.mesh.surface_set_material(0, _hide_material)
-	var eye := StandardMaterial3D.new()
-	eye.albedo_color = Color(0.015, 0.011, 0.008)
-	eye.roughness = 0.08
-	_body.mesh.surface_set_material(1, eye)
-	_body.custom_aabb = AABB(Vector3(-4, -2, -4), Vector3(8, 6, 8))
-	_skeleton.add_child(_body)
-	_body.skeleton = _body.get_path_to(_skeleton)
+## La voix vient du corps : la masse donne la hauteur, le cou et la tête le conduit vocal.
+func _build_voice() -> void:
+	var tract := plan.bones[plan.head].length() * 0.8
+	for i in plan.neck:
+		tract += plan.bones[i].length()
+	var values: Dictionary = _look["voice"].duplicate()
+	values["mass_kg"] = motor.mass
+	values["tract_m"] = tract
+	add_child(_voice)
+	_voice.setup(VoiceBody.make(values))
 
 
 func _write_pose() -> void:

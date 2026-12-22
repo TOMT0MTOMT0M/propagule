@@ -14,6 +14,8 @@ var hip_height := 1.0
 var reach := 1.0
 ## Écart latéral du pied à la hanche : il mange une part de la portée.
 var spread := 0.0
+## Vitesse à partir de laquelle ce corps galope (`Capabilities`) ; `INF` s'il ne galope pas.
+var gallop_from := INF
 
 ## Position dans le cycle, de 0 à 1.
 var cycle := 0.0
@@ -58,7 +60,8 @@ func advance(speed: float, delta: float) -> void:
 	var blend := 1.0 - exp(-5.0 * delta)
 	duty = lerpf(duty, goal_duty, blend)
 	run = lerpf(run, smoothstep(0.4, 1.0, froude) if pairs < 3 else 0.0, blend)
-	gallop = lerpf(gallop, smoothstep(1.5, 2.5, froude) if pairs == 2 else 0.0, blend * 0.6)
+	var bound := smoothstep(0.82 * gallop_from, 1.05 * gallop_from, speed) if gallop_from < INF else 0.0
+	gallop = lerpf(gallop, bound if pairs == 2 else 0.0, blend * 0.6)
 	# Galop : les postérieurs presque ensemble, puis les antérieurs, et deux temps de vol (bref
 	# membres tendus, long membres groupés).
 	goal_duty = lerpf(goal_duty, 0.25, gallop)

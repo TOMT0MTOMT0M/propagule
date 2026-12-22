@@ -1,0 +1,122 @@
+extends "res://locomotion/locomotion_proof.gd"
+## Film de la créature reliée : pilote et caméra scénarisés par-dessus la scène de preuve.
+## Lancer avec `--write-movie` et `--fixed-fps 30` ; la scène se ferme seule à la fin.
+
+const END := 30.0
+const WARMUP := 2.0
+## début, corps, allure, caméra (angle depuis le cap, hauteur, distance), point visé (0 croupe,
+## 1 tête), titre. Un saut part `JUMP_AFTER` secondes après le début des plans « saut ».
+const JUMP_AFTER := 0.7
+const SHOTS := [
+	[0.0, 0, "walk", 1.75, -0.16, 5.0, 0.45, "Quadrupède, au pas"],
+	[3.5, 0, "walk", 1.15, -0.10, 2.3, 0.75, "Épaule et tête"],
+	[6.0, 0, "walk", 2.35, -0.12, 2.4, 0.05, "Hanche et croupe"],
+	[8.5, 0, "trot", 1.75, -0.16, 5.2, 0.45, "Quadrupède, au trot"],
+	[11.0, 0, "gallop", 1.65, -0.16, 5.6, 0.45, "Quadrupède, au galop"],
+	[14.0, 0, "trot", 1.45, -0.10, 5.6, 0.45, "Quadrupède, saut"],
+	[16.0, 1, "walk", 1.60, -0.10, 5.2, 0.40, "Bipède, à la marche"],
+	[18.5, 1, "gallop", 1.60, -0.12, 5.8, 0.40, "Bipède, à la course"],
+	[21.0, 1, "trot", 1.30, -0.10, 5.8, 0.40, "Bipède, saut"],
+	[23.0, 2, "walk", 1.10, -0.34, 4.4, 0.45, "Six pattes, lentement"],
+	[25.5, 2, "gallop", 1.60, -0.28, 4.8, 0.45, "Six pattes, vite"],
+	[28.0, 2, "trot", 1.30, -0.16, 5.0, 0.45, "Six pattes, saut"],
+]
+
+var _shot := -1
+var _side := 1.0
+var _angle := 0.0
+var _along := 0.5
+var _jumped := -1
+
+
+func _ready() -> void:
+	_demo = true
+	await super._ready()
+	_camera.fov = 40.0
+	_label.position = Vector2(56, 44)
+	_label.add_theme_font_size_override("font_size", 34)
+
+
+func _shot_at(time: float) -> int:
+	var found := 0
+	for i in SHOTS.size():
+		if time >= SHOTS[i][0]:
+			found = i
+	return found
+
+
+func _process(delta: float) -> void:
+	_current = SHOTS[_shot_at(_time + delta)][1]
+	super._process(delta)
+	if _time >= END:
+		get_tree().quit()
+
+
+func _pilot(creature: Creature, shot: int) -> void:
+	creature.wish_speed = pace_of(creature, SHOTS[shot][2])
+	var heading := 0.45 + 0.05 * _time
+	creature.wish = Vector2(sin(heading), cos(heading))
+
+
+func _drive(creature: Creature, _delta: float) -> void:
+	var shot := _shot_at(_time)
+	_pilot(creature, shot)
+	if SHOTS[shot][7].ends_with("saut") and _jumped != shot:
+		if _time > SHOTS[shot][0] + JUMP_AFTER:
+			_jumped = shot
+			creature.jump()
+
+
+## Les corps hors champ attendent, puis s'élancent un peu avant leur tour.
+func _roam(index: int, _delta: float) -> void:
+	var creature := _creatures[index]
+	creature.wish = Vector2.ZERO
+	var soon := _shot_at(_time + WARMUP)
+	if SHOTS[soon][1] == index:
+		_pilot(creature, soon)
+
+
+func _look_around(index: int, _delta: float) -> void:
+	var creature := _creatures[index]
+	var way := creature.motor.forward().rotated(0.35 * sin(_time * 0.7 + index)) * 6.0
+	creature.rig.look_target = creature.eye_point() + Vector3(way.x, -0.5, way.y)
+
+
+func _move_camera(delta: float) -> void:
+	var creature := _creatures[_current]
+	for other in _creatures:
+		other.visible = other == creature
+	var shot := _shot_at(_time)
+	var data: Array = SHOTS[shot]
+	var cut: bool = _shot < 0 or SHOTS[_shot][1] != data[1]
+	if cut:
+		_side = _sunny_side(creature)
+		creature.cry("call")
+	var ease_in := 1.0 if cut else 1.0 - exp(-2.4 * delta)
+	_shot = shot
+	_angle = lerpf(_angle, data[3], ease_in)
+	_tilt = lerpf(_tilt, data[4], ease_in)
+	_distance = lerpf(_distance, data[5], ease_in)
+	_along = lerpf(_along, data[6], ease_in)
+	var middle := creature.rig.pose[0].origin.lerp(creature.eye_point(), _along)
+	# Au sol la caméra colle au corps ; en hauteur elle amortit, pour que le saut se lise.
+	_focus = Vector3(
+		middle.x, middle.y if cut else lerpf(_focus.y, middle.y, 1.0 - exp(-2.5 * delta)), middle.z
+	)
+	_yaw = creature.motor.heading + _angle * _side
+	var turn := Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _tilt)
+	var at := _focus + Vector3.DOWN * 0.15 + turn * Vector3.BACK * _distance
+	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 6.0, at + Vector3.DOWN * 0.4)
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit:
+		at.y = maxf(at.y, hit.position.y + 0.5)
+	_camera.position = at
+	_camera.look_at(_focus + Vector3.DOWN * 0.15)
+
+
+func _update_label() -> void:
+	var able := _creatures[_current].motor
+	_label.text = (
+		"%s\n%.1f m/s, souffle %d %%"
+		% [SHOTS[_shot_at(_time)][7], able.speed, roundi(able.breath * 100.0)]
+	)

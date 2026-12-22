@@ -1,6 +1,6 @@
 # 005 — Corps et capacités
 
-**Statut :** calcul fait dans `creature_core`, 22/12/2026. Ni pont, ni affichage, ni mouvement.
+**Statut :** calcul fait dans `creature_core`, 22/12/2026. Marche, course, saut, souffle, peau et cri branchés dans `godot/scenes/locomotion_proof.tscn` (voir « Branchement »). Vol, nage, fouille et grimpe : calculés, pas joués.
 **Source :** `docs/propositions/corps-et-competences.md` §2 et §3, `docs/references/biomecanique.md`.
 
 ## Principe
@@ -47,6 +47,29 @@ Unités dans les noms : `mm_s`, `mm`, `mw` (milliwatts), `mj` (millijoules), `ms
 
 - Aile : membrane ou plumage sur un membre **symétrique**. Elle bat seulement si le membre ne porte pas le corps ; sinon c'est une membrane de planeur. La plus longue paire, dépliée, donne l'envergure.
 - Patte : bout de membre qui descend au niveau du sol dans la pose de repos.
+
+## Branchement
+
+Une recette suffit : `CreatureBody` (pont, `crates/godot_bridge/src/creature.rs`) la lit et rend tout le reste.
+
+| Quoi | Rust | Godot |
+|---|---|---|
+| Recettes d'essai (quadrupède, bipède, six pattes) | `creature_mesh::samples` | touches 1 à 3 |
+| Squelette | `CreatureBody.bones()` ; mêmes indices d'os partout | `body_plan.gd`, puis `rig.gd` pose les os |
+| Peau | `creature_mesh::dress` : maillage fusionné, 4 poids par sommet, motif, creux, dos ; calculée dans un fil (`grow_skin`, `skin_ready`, `take_skin`) | `living_skin.gd`, `skin.gdshader`, `down.gdshader` |
+| Vitesse, élan, saut, souffle | `walker.rs`, tiré de `Capabilities` | `motor.gd` ne fait que recopier l'état |
+| Cri | `mass` | `godot/audio/voice`, touche V |
+
+- Accélération : puissance des muscles, plafonnée par l'adhérence (0,7 g, à régler).
+- Souffle : il se vide au-dessus de la croisière. À zéro, retour à la croisière jusqu'à 20 % (à régler).
+- Un premier segment de membre à articulation soudée est un bassin ou une omoplate : il écarte la hanche de la colonne et porte les muscles de la cuisse.
+- `ground_lift()` pose les pieds à y = 0.
+
+Pour brancher le reste :
+
+- **Voler** : un état de vol dans `walker.rs` (`flight.mode`, vitesses, puissances, même jauge de souffle), un maillage pour `veil` (absent de la peau actuelle), une pose d'aile dans `rig.gd`.
+- **Nager** : savoir où est l'eau et à quelle profondeur, un état de nage (`swim`), une ondulation de la colonne et des pattes repliées.
+- **Creuser** : la nature du sol (`speed_mm_s[4]`), un terrain qui se creuse, un geste des pattes avant.
 
 ## Pas encore fait
 

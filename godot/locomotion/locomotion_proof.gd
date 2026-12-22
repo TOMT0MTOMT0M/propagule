@@ -1,18 +1,18 @@
 extends Node3D
-## Preuve de locomotion procédurale : trois corps, un seul code. Une créature est pilotée, les
-## autres errent.
+## Preuve de la créature reliée : trois recettes, un seul code, des os à la voix. Une créature est
+## pilotée, les autres errent.
 ##
 ## Clavier : ZQSD ou flèches (touches physiques), Maj pour courir, Espace pour sauter, souris pour
-## la caméra, molette pour la distance, 1 à 3 ou Tab pour changer de corps, B pour voir les
+## la caméra, molette pour la distance, V pour crier, 1 à 3 ou Tab pour changer de corps, B pour voir les
 ## appuis, Échap pour libérer la souris. Manette : stick gauche (l'inclinaison dose la vitesse),
-## gâchette droite pour courir, A pour sauter, stick droit pour la caméra, Y pour changer de corps.
+## gâchette droite pour courir, A pour sauter, X pour crier, stick droit pour la caméra, Y pour changer de corps.
 ##
-## Arguments de capture : `--creature=0..2`, `--gait=walk|trot|run`, `--view=chase|side`,
+## Arguments de capture : `--creature=0..2`, `--gait=walk|trot|gallop|run`, `--view=chase|side`,
 ## `--sheet=chemin.png` (6 images d'un cycle, caméra fixe), `--jump=seconde`, `--metrics=secondes`.
 
-const Plan := preload("body_plan.gd")
 const Creature := preload("creature.gd")
 const Ground := preload("ground.gd")
+const Looks := preload("res://creature/scripts/skin_presets.gd")
 const PRINT := preload("shaders/print.gdshader")
 const PRINTS := 600
 const SUN_YAW := -0.95
@@ -47,6 +47,9 @@ var _jump_at := INF
 func _ready() -> void:
 	_read_arguments()
 	_random.seed = 11
+	var viewport := get_viewport()
+	viewport.use_taa = true
+	viewport.msaa_3d = Viewport.MSAA_2X
 	_build_sky()
 	var ground := Ground.new()
 	add_child(ground)
@@ -60,19 +63,35 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var places := [Vector2(0, 0), Vector2(5.5, 3.0), Vector2(-6.0, 4.0)]
-	var plans := [Plan.biped(), Plan.quadruped(), Plan.hexapod()]
+	var grown: Array[Creature] = []
 	for i in 3:
 		var creature := Creature.new()
 		add_child(creature)
-		creature.setup(plans[i], places[(i - _current + 3) % 3], 0.4 * i)
+		if creature.grow(CreatureBody.sample(i), Looks.walker(i)):
+			grown.append(creature)
+	# Les peaux se calculent en parallèle. Un film, lui, attend : pas d'images vides au début.
+	_label.text = "Croissance des corps…"
+	_camera.look_at_from_position(Vector3(0, 5, 14), Vector3(0, 2, 0))
+	var started := Time.get_ticks_msec()
+	while not (_demo or OS.has_feature("movie")) and not grown.all(_is_grown):
+		await get_tree().process_frame
+	for i in grown.size():
+		var creature := grown[i]
+		creature.setup(places[(i - _current + 3) % 3], 0.4 * i)
 		creature.rig.footfall.connect(_on_footfall)
 		_creatures.append(creature)
-		_wander.append({"goal": places[i], "wait": 0.0, "speed": 0.0, "look": 0.0})
+		_wander.append({"goal": places[i], "wait": 0.0, "speed": 0.0, "look": 0.0, "call": 6.0 + 5.0 * i})
+		print("LOCO_BODY %s: %s" % [creature.title, creature.body.capabilities()])
+	print("LOCO_GROWN: %d ms" % (Time.get_ticks_msec() - started))
 	_build_marks()
 	_focus = _creatures[_current].eye_point()
 	if not _demo and _metrics == 0.0:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	set_process(true)
+
+
+func _is_grown(creature: Creature) -> bool:
+	return creature.is_grown()
 
 
 func _process(delta: float) -> void:
@@ -112,7 +131,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.button_index == JOY_BUTTON_Y:
 			_current = (_current + 1) % 3
 		elif event.button_index == JOY_BUTTON_A:
-			_creatures[_current].motor.jump()
+			_creatures[_current].jump()
+		elif event.button_index == JOY_BUTTON_X:
+			_creatures[_current].cry("call")
 
 
 func _on_key(key: Key) -> void:
@@ -122,7 +143,9 @@ func _on_key(key: Key) -> void:
 		KEY_TAB:
 			_current = (_current + 1) % 3
 		KEY_SPACE:
-			_creatures[_current].motor.jump()
+			_creatures[_current].jump()
+		KEY_V:
+			_creatures[_current].cry("call")
 		KEY_B:
 			_show_marks = not _show_marks
 		KEY_ESCAPE:
@@ -152,24 +175,21 @@ func _drive(creature: Creature, _delta: float) -> void:
 	creature.wish = (right * stick.x - ahead * stick.y).limit_length(1.0)
 	var trigger := Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT)
 	var sprint := maxf(trigger, 1.0 if Input.is_physical_key_pressed(KEY_SHIFT) else 0.0)
-	var easy := creature.rig.gait.speed_at(0.30)
-	creature.wish_speed = lerpf(easy * push, creature.motor.top_speed * push, sprint)
+	# Le stick va jusqu'à la croisière, la gâchette puise dans le souffle.
+	creature.wish_speed = lerpf(creature.motor.walk_speed, creature.motor.top_speed, sprint) * push
 
 
 func _drive_demo(creature: Creature) -> void:
 	if _time > _jump_at:
 		_jump_at = INF if _metrics == 0.0 else _time + 5.0
-		creature.motor.jump()
-	var froude: float = {"walk": 0.16, "trot": 0.8, "run": 9.0}[_pace]
-	creature.wish_speed = minf(creature.rig.gait.speed_at(froude), creature.motor.top_speed)
+		creature.jump()
+	creature.wish_speed = pace_of(creature, _pace)
 	var heading := 0.4 * _current
 	if _metrics > 0.0:
 		# Parcours d'épreuve : arrêts, départs, virages serrés, montée en vitesse.
 		var part := int(_time / 4.0) % 6
-		var froudes := [0.10, 0.35, 1.0, 9.0, 0.25, 0.0]
-		creature.wish_speed = minf(
-			creature.rig.gait.speed_at(froudes[part]), creature.motor.top_speed
-		)
+		var paces := ["slow", "walk", "trot", "run", "walk", "stop"]
+		creature.wish_speed = pace_of(creature, paces[part])
 		heading = _time * (0.55 if part != 3 else 0.35)
 	elif _sheet.is_empty() and _view == "chase":
 		heading += _time * 0.42
@@ -177,9 +197,31 @@ func _drive_demo(creature: Creature) -> void:
 	creature.wish = wish if creature.wish_speed > 0.0 else Vector2.ZERO
 
 
+## Vitesse d'une allure nommée, tirée des capacités du corps.
+static func pace_of(creature: Creature, pace: String) -> float:
+	var able := creature.motor
+	match pace:
+		"stop":
+			return 0.0
+		"slow":
+			return able.walk_speed * 0.5
+		"walk":
+			return able.walk_speed * 0.8
+		"trot":
+			return minf(able.run_from * 1.3, able.top_speed)
+		"gallop":
+			var from := able.gallop_from if able.gallop_from < INF else able.cruise_speed * 1.2
+			return minf(from * 1.15, able.top_speed)
+	return able.top_speed
+
+
 func _roam(index: int, delta: float) -> void:
 	var creature := _creatures[index]
 	var state := _wander[index]
+	state.call -= delta
+	if state.call < 0.0:
+		state.call = _random.randf_range(9.0, 22.0)
+		creature.cry("call")
 	state.wait -= delta
 	var to: Vector2 = state.goal - creature.motor.position
 	if to.length() < 1.2 or state.wait < -12.0:
@@ -188,8 +230,8 @@ func _roam(index: int, delta: float) -> void:
 		var around := _creatures[_current].motor.position
 		around = around.limit_length(12.0)
 		state.goal = around + Vector2.from_angle(angle) * _random.randf_range(3.5, 9.0)
-		var pace := 0.75 if _random.randf() < 0.3 else _random.randf_range(0.08, 0.22)
-		state.speed = creature.rig.gait.speed_at(pace)
+		var pace := "trot" if _random.randf() < 0.3 else "walk"
+		state.speed = pace_of(creature, pace) * _random.randf_range(0.7, 1.0)
 	creature.wish = Vector2.ZERO
 	if state.wait <= 0.0:
 		var push := Vector2.ZERO
@@ -240,12 +282,15 @@ func _build_sky() -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	environment.ambient_light_energy = 0.75
 	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
-	environment.tonemap_exposure = 1.15
+	environment.tonemap_exposure = 1.25
+	environment.adjustment_enabled = true
+	environment.adjustment_contrast = 1.14
+	environment.adjustment_saturation = 1.16
 	environment.ssao_enabled = true
 	environment.ssao_radius = 0.7
 	environment.fog_enabled = true
 	environment.fog_light_color = Color(0.66, 0.67, 0.64)
-	environment.fog_density = 0.012
+	environment.fog_density = 0.006
 	environment.fog_sky_affect = 0.0
 	var holder := WorldEnvironment.new()
 	holder.environment = environment
@@ -353,8 +398,19 @@ func _build_label() -> void:
 
 func _update_label() -> void:
 	var creature := _creatures[_current]
+	var able := creature.motor
 	_label.text = (
-		"%s : %s, %.1f m/s" % [creature.plan.title, creature.rig.gait.name(), creature.motor.speed]
+		"%s, %.0f kg : %s, %.1f m/s (croisière %.1f, sprint %.1f)\nSouffle %d %%%s"
+		% [
+			creature.title,
+			able.mass,
+			creature.rig.gait.name(),
+			able.speed,
+			able.cruise_speed,
+			able.top_speed,
+			roundi(able.breath * 100.0),
+			", à bout" if able.winded else ""
+		]
 	)
 
 
@@ -425,7 +481,7 @@ func _print_metrics() -> void:
 			(
 				"LOCO %s: clip=%d/%d worst_clip=%.3f steps=%d worst_slip=%.4f m overreach=%d/%d knee=%.0f deg/s h=%.2f"
 				% [
-					creature.plan.title,
+					creature.title,
 					rig.clip_poses,
 					rig.frames * rig.feet.size(),
 					rig.worst_clip,

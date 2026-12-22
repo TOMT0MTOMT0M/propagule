@@ -99,6 +99,7 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 		reach = minf(reach, leg.reach)
 		spread = maxf(spread, absf(leg.contact.x - plan.bones[leg.upper].head.x))
 	gait.setup(plan.girdles.size(), plan.hip_height, reach, spread)
+	gait.gallop_from = motor.gallop_from
 	gait.cycle = 0.55
 	pose.resize(plan.bones.size())
 	_turned.resize(plan.bones.size())
@@ -548,8 +549,17 @@ func _pose_legs(delta: float) -> void:
 		var upper := plan.bones[leg.upper]
 		var lower := plan.bones[leg.lower]
 		var paw := plan.bones[leg.paw]
-		var base := _turned[upper.parent]
-		var hip := _carried(upper.parent, upper.head) + base * _shoulder_slide(leg, foot)
+		var base := _turned[leg.trunk]
+		var hip := _carried(leg.trunk, upper.head) + base * _shoulder_slide(leg, foot)
+		if leg.root >= 0:
+			# Le bassin suit la colonne ; l'omoplate pivote pour suivre l'épaule qui glisse.
+			var hinge := plan.bones[leg.root]
+			var socket := _carried(leg.trunk, hinge.head)
+			var rest_way := base * hinge.direction()
+			var swing := Basis(Quaternion(rest_way, (hip - socket).normalized()))
+			_turned[leg.root] = swing * base
+			pose[leg.root] = Transform3D(_turned[leg.root] * hinge.rest.basis, socket)
+			hip = _carried(leg.root, hinge.tail)
 		var yaw := Basis(Vector3.UP, foot.yaw)
 		var ball := foot.spot + foot.normal * paw.radius_head * 0.85
 		if not foot.planted:
@@ -701,8 +711,11 @@ func _pose_arms() -> void:
 		for k in chain.size():
 			var i := chain[k]
 			var bone := plan.bones[i]
-			var angle := beat * (0.16 - 0.05 * k) - 0.35 * gait.run * (1.0 if k == 1 else 0.0)
-			angle += sin(_time * 0.9 + k + side) * 0.03
+			var joint := k - (1 if plan.bones[chain[0]].fused else 0)
+			var angle := beat * (0.16 - 0.05 * joint) - 0.35 * gait.run * (1.0 if joint == 1 else 0.0)
+			angle += sin(_time * 0.9 + joint + side) * 0.03
+			if bone.fused:
+				angle = 0.0
 			_turned[i] = _turned[bone.parent] * Basis(Vector3.RIGHT, angle)
 			var at := _carried(bone.parent, bone.head)
 			pose[i] = Transform3D(_turned[i] * bone.rest.basis, at)

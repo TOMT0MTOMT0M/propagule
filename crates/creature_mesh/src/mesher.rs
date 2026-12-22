@@ -5,7 +5,7 @@ use crate::field::{Field, Grid};
 use crate::refine::{self, Neighbours};
 use crate::skeleton::Skeleton;
 use crate::skin::{skin_weights, SkinWeights};
-use creature_core::{Layout, Recipe};
+use creature_core::Recipe;
 use fast_surface_nets::glam::{Affine3A, Vec3};
 use fast_surface_nets::ndshape::RuntimeShape;
 use fast_surface_nets::{surface_nets, SurfaceNetsBuffer};
@@ -111,7 +111,7 @@ impl CreatureMesh {
 }
 
 pub fn build(recipe: &Recipe, quality: Quality) -> Result<CreatureMesh, MeshError> {
-    let skeleton = Skeleton::of(&Layout::of(recipe));
+    let skeleton = Skeleton::of(recipe);
     let (pieces, field, grid) = fit_grid(&skeleton, quality);
     let values = field.sample(&grid);
 

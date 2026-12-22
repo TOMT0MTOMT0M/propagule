@@ -3,7 +3,7 @@ extends Node3D
 ## les pieds doivent se poser, touffes d'herbe rase.
 
 const SOIL := preload("shaders/soil.gdshader")
-const SIZE := 100.0
+const SIZE := 200.0
 const CELL := 0.5
 
 var _hills := FastNoiseLite.new()
@@ -80,10 +80,10 @@ func _build_stones(random: RandomNumberGenerator) -> void:
 	var shapes: Array[ArrayMesh] = []
 	for i in 6:
 		shapes.append(_stone(random, material))
-	for i in 420:
+	for i in 900:
 		var size := random.randf_range(0.10, 0.24) * (2.4 if random.randf() < 0.14 else 1.0)
-		var x := random.randf_range(-24.0, 24.0)
-		var z := random.randf_range(-24.0, 24.0)
+		var x := random.randf_range(-46.0, 46.0)
+		var z := random.randf_range(-46.0, 46.0)
 		var turn := Basis(Vector3.UP, random.randf() * TAU).scaled(Vector3.ONE * size)
 		var at := Transform3D(turn, Vector3(x, height_at(x, z) - size * 0.12, z))
 		var mesh := shapes[i % shapes.size()]
@@ -153,10 +153,10 @@ func _build_tufts(random: RandomNumberGenerator) -> void:
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.mesh = tool.commit()
-	many.instance_count = 9000
+	many.instance_count = 42000
 	for i in many.instance_count:
-		var x := random.randf_range(-26.0, 26.0)
-		var z := random.randf_range(-26.0, 26.0)
+		var x := random.randf_range(-60.0, 60.0)
+		var z := random.randf_range(-60.0, 60.0)
 		var dense := _hills.get_noise_2d(x * 5.0, z * 5.0)
 		var size := random.randf_range(0.6, 1.3) if dense > -0.05 else 0.0
 		var turn := Basis(Vector3.UP, random.randf() * TAU).scaled(Vector3.ONE * size)

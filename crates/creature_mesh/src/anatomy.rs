@@ -31,9 +31,13 @@ enum Role {
     Spine,
     Head,
     Tail,
+    /// Bassin ou omoplate : segment soudé qui écarte la patte de la colonne.
+    Girdle,
     /// Premier segment d'un membre charnu, puis les suivants.
     UpperLimb,
     LowerLimb,
+    /// Métapode : os et tendons, presque pas de chair.
+    Shank,
     Foot,
     Hand,
     /// Membre filiforme : antenne, barbillon.
@@ -166,10 +170,24 @@ impl<'a> Anatomy<'a> {
                 return Role::Feeler;
             }
             if !on_limb {
+                return if bone.fused {
+                    Role::Girdle
+                } else {
+                    Role::UpperLimb
+                };
+            }
+            let upper = |p: usize| bones[p].parent.is_some_and(is_axis) && !bones[p].fused;
+            let on_girdle = |p: usize| bones[p].parent.is_some_and(is_axis) && bones[p].fused;
+            if bone.parent.is_some_and(on_girdle) {
                 return Role::UpperLimb;
             }
             if !children[i].is_empty() {
-                return Role::LowerLimb;
+                let lower = |p: usize| bones[p].parent.is_some_and(on_girdle) || upper(p);
+                return if bone.parent.is_some_and(lower) {
+                    Role::LowerLimb
+                } else {
+                    Role::Shank
+                };
             }
             let low = bone.tail.y - bone.radius_tail < ground + 0.25 * girth;
             match (low, axis_of(bone).y.abs() < 0.6) {
@@ -368,7 +386,18 @@ impl<'a> Anatomy<'a> {
         let cos = axis_of(bone).dot(axis_of(parent));
         let buried = around * (1.0 - cos * cos).max(0.0).sqrt();
         let small = bone.radius_head.min(around);
-        let base = small * if bone.kind == parent.kind { 0.55 } else { 1.0 };
+        // La cuisse sort du corps à travers le bassin : même fondu large que sur le tronc.
+        let from_body = bone.kind != parent.kind || parent.fused;
+        let base = small * if from_body { 1.0 } else { 0.55 };
+        if bone.kind == parent.kind && parent.fused {
+            // Cuisse ou bras : la peau du flanc descend jusqu'au genou, sans arête où il en sort.
+            return Blend {
+                base: base.max(tip),
+                tip: 0.8 * thin,
+                from: buried,
+                to: bone.length().max(1.5 * buried),
+            };
+        }
         Blend {
             base: base.max(tip),
             tip,
@@ -458,6 +487,7 @@ impl<'a> Anatomy<'a> {
         };
         let round = Section::ROUND;
         match role {
+            Role::Girdle | Role::Shank => {}
             Role::UpperLimb => {
                 shape.sections = [
                     Section {

@@ -170,3 +170,70 @@ const LIST: Array[Dictionary] = [
 		},
 	},
 ]
+
+## Les trois corps de la preuve de locomotion : une matière de `LIST` mise à l'échelle, le motif
+## calculé en Rust, le duvet et le timbre. La recette n'a pas encore de gène de couleur : ces
+## choix en tiennent lieu.
+const SIZES: Array[String] = [
+	"fold_size", "fold_depth", "plate_size", "wart_size", "bead_size", "mud_height"
+]
+const WALKERS: Array[Dictionary] = [
+	{
+		"title": "Quadrupède",
+		"base": 1,
+		"scale": 0.62,
+		"skin":
+		{
+			"color_base": Color(0.235, 0.165, 0.110),
+			"color_mark": Color(0.085, 0.058, 0.042),
+			"color_belly": Color(0.52, 0.41, 0.30),
+			"mark_level": 0.56,
+			"mark_soft": 0.16,
+			"mark_amount": 0.85,
+			"fold_depth": 0.0034,
+			"dust": 0.25,
+		},
+		"pattern": {"feed": 0.034, "kill": 0.0615, "axis": 2.6, "steps": 3000, "seed": 5},
+		"down": 9000,
+		"down_length": 0.075,
+		"down_root": Color(0.10, 0.065, 0.040),
+		"down_tip": Color(0.46, 0.33, 0.20),
+		"voice": {"mouth": 0.7, "roughness": 0.25, "diet": 0.3, "individual": 5},
+	},
+	{
+		"title": "Bipède",
+		"base": 2,
+		"scale": 3.0,
+		"skin": {"fold_depth": 0.0024, "plate_depth": 0.20},
+		"pattern": {"feed": 0.039, "kill": 0.0600, "axis": 2.4, "steps": 3000, "seed": 8},
+		"down": 0,
+		"voice": {"mouth": 0.9, "roughness": 0.45, "diet": 0.9, "individual": 9},
+	},
+	{
+		"title": "Six pattes",
+		"base": 0,
+		"scale": 2.4,
+		"skin": {"wetness": 0.75, "fold_depth": 0.0018},
+		"pattern": {"feed": 0.037, "kill": 0.0605, "axis": 1.0, "steps": 3000, "seed": 3},
+		"down": 0,
+		"voice":
+		{"mouth": 0.6, "sac": true, "sac_litres": 9.0, "roughness": 0.2, "diet": 0.4, "individual": 2},
+	},
+]
+
+
+## Apparence complète d'un corps qui marche, prête pour `LivingSkin.dress`.
+static func walker(index: int) -> Dictionary:
+	var look := WALKERS[index].duplicate(true)
+	var base := LIST[look["base"]]
+	var skin: Dictionary = base["skin"].duplicate()
+	for key in SIZES:
+		if skin.has(key):
+			skin[key] *= look["scale"]
+	# Repères du visage : ils viennent du corps, pas du préréglage.
+	skin.erase("mouth")
+	skin.erase("nostril")
+	skin.merge(look["skin"], true)
+	look["skin"] = skin
+	look["eye"] = base["eye"]
+	return look
