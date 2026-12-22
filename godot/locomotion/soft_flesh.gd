@@ -48,6 +48,14 @@ func setup(plan: Plan) -> void:
 		_soft[leg.upper] = 0.32 * plan.bones[leg.upper].radius_head
 
 
+## Réception d'un saut ou d'un vol, `speed` en m/s vers le bas : les chairs continuent de
+## descendre, butent et remontent.
+func impact(speed: float) -> void:
+	for i in _soft.size():
+		if _soft[i] > 0.0:
+			_pace[i] += Vector3(0.0, -minf(speed, 7.0) * 0.55, 0.0)
+
+
 func follow(shown: Array[Transform3D], delta: float) -> void:
 	var dt := clampf(delta, 0.002, 0.034)
 	var w := 15.0 / sqrt(_plan.hip_height / 0.4)

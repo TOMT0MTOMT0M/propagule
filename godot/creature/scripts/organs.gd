@@ -1,3 +1,4 @@
+# gdlint: disable=max-file-lines
 extends Node3D
 ## Organes étranges posés sur un corps déjà habillé : crêtes, voile, barbillons, antennes,
 ## branchies, poche vocale, bulbes, yeux en plus, paupières. Tout se déduit de la peau (sommets et
@@ -132,6 +133,42 @@ func strand(
 			m.i.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
 
 
+## Une vibrisse : tube fin, effilé jusqu'au rien, courbé par `bend` (en longueurs) et planté dans
+## la peau. Vue de n'importe où, elle reste ronde, jamais en planche.
+func whisker(
+	name: String, at: int, way: Vector3, bend: Vector3, length: float, width: float
+) -> void:
+	var m: Dictionary = _mesh[name]
+	var first: int = m.v.size()
+	var phase := _random.randf() * TAU
+	way = way.normalized()
+	var side := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
+	var other := way.cross(side)
+	var root := _points[at] - _normals[at] * width
+	const RINGS := 12
+	const SIDES := 5
+	for k in RINGS + 1:
+		var s := float(k) / RINGS
+		var w := width * 0.5 * (1.0 - 0.9 * s)
+		for e in SIDES + 1:
+			var turn := TAU * e / SIDES
+			var round := (side * cos(turn) + other * sin(turn)) * w
+			_vertex(
+				m,
+				at,
+				root + round + bend * length * s * s,
+				way,
+				Vector2(float(e) / SIDES, s),
+				Vector2(length, phase)
+			)
+		if k == RINGS:
+			continue
+		for e in SIDES:
+			var a := first + k * (SIDES + 1) + e
+			var b := a + SIDES + 1
+			m.i.append_array([a, a + 1, b, a + 1, b + 1, b])
+
+
 ## Membrane tendue d'un bout à l'autre d'une ligne de sommets ; `heights` en mètres.
 func sail(name: String, line: PackedInt32Array, heights: PackedFloat32Array, way: Vector3) -> void:
 	var m: Dictionary = _mesh[name]
@@ -232,15 +269,32 @@ func sac(
 	var place := _points[at] - _normals[at] * sink
 	pin(node, bone_of(at), Transform3D(Basis(), place))
 	_sacs.append(
-		{"node": node, "size": radii, "voice": voice, "beat": beat, "phase": _random.randf() * TAU,
-			"rest": node.position, "was": Vector3.INF, "went": Vector3.ZERO, "off": Vector3.ZERO,
-			"pace": Vector3.ZERO}
+		{
+			"node": node,
+			"size": radii,
+			"voice": voice,
+			"beat": beat,
+			"phase": _random.randf() * TAU,
+			"rest": node.position,
+			"was": Vector3.INF,
+			"went": Vector3.ZERO,
+			"off": Vector3.ZERO,
+			"pace": Vector3.ZERO
+		}
 	)
 
 
 ## Un œil qui cligne : sa matière est à lui seul.
-func eye(mat: ShaderMaterial) -> void:
-	_eyes.append({"material": mat, "wait": _random.randf_range(1.0, 5.0), "blink": 1.0})
+## `still` : un œil secondaire, qui ne cligne pas.
+func eye(mat: ShaderMaterial, lids: ShaderMaterial, still := false) -> void:
+	var wait := INF if still else _random.randf_range(1.0, 5.0)
+	_eyes.append({"mats": [mat, lids], "wait": wait, "blink": 1.0})
+
+
+## La nuit, de 0 à 1 : le tapis des yeux se met à répondre.
+func night(value: float) -> void:
+	for e: Dictionary in _eyes:
+		(e.mats[0] as ShaderMaterial).set_shader_parameter("night", value)
 
 
 ## Les bulbes et le leurre pâlissent avec la faim.
@@ -262,8 +316,13 @@ func call_out() -> void:
 ## `effort` de 0 à 1, `breath` phase du souffle, `alarm` de 0 à 1, `drift` vitesse du corps.
 ## `nape` : vitesse vraie de la tête ; `wind` : le vent, en m/s.
 func live(
-	delta: float, effort: float, breath: float, alarm: float, drift: Vector3,
-	nape := Vector3.ZERO, wind := Vector3.ZERO
+	delta: float,
+	effort: float,
+	breath: float,
+	alarm: float,
+	drift: Vector3,
+	nape := Vector3.ZERO,
+	wind := Vector3.ZERO
 ) -> void:
 	_clock += delta
 	_call = maxf(_call - delta, 0.0)
@@ -293,10 +352,15 @@ func live(
 	for e: Dictionary in _eyes:
 		e.wait -= delta
 		if e.wait < 0.0:
-			e.wait = _random.randf_range(1.8, 7.0) * (1.0 - 0.6 * alarm)
+			# Irrégulier : parfois deux coups de suite, parfois un long regard.
+			var twice := _random.randf() < 0.18
+			e.wait = 0.3 if twice else _random.randf_range(1.8, 8.0) * (1.0 - 0.6 * alarm)
 			e.blink = 0.0
+		if e.blink >= 1.0:
+			continue
 		e.blink = minf(e.blink + delta / 0.22, 1.0)
-		(e.material as ShaderMaterial).set_shader_parameter("lid", sin(PI * e.blink))
+		for m: ShaderMaterial in e.mats:
+			m.set_shader_parameter("lid", sin(PI * e.blink) if e.blink < 1.0 else 0.0)
 
 
 ## Une poche pend au bout d'un ressort : elle retarde sur l'os qui la porte.
@@ -348,11 +412,23 @@ func grow_heritage(genes: Dictionary, data: Dictionary, plan: RefCounted) -> voi
 
 ## La chasseuse porte la sienne : une échine déchirée et des antennes à braises, rouge-orangé.
 func _grow_hunter(
-	data: Dictionary, plan: RefCounted, u: float, head: float, back: float, chest: float,
+	data: Dictionary,
+	plan: RefCounted,
+	u: float,
+	head: float,
+	back: float,
+	_chest: float,
 	skull: RefCounted
 ) -> void:
 	var rear: float = plan.bones[plan.tail[0]].tail.z if not plan.tail.is_empty() else back
-	_crest(rear, skull.head.z - head * 0.3, u, u * 0.42, Color(0.05, 0.015, 0.02), Color(0.50, 0.09, 0.03))
+	_crest(
+		rear,
+		skull.head.z - head * 0.3,
+		u,
+		u * 0.42,
+		Color(0.05, 0.015, 0.02),
+		Color(0.50, 0.09, 0.03)
+	)
 	_antennae(data, head, 1.5, Color(1.0, 0.34, 0.10))
 
 
@@ -375,13 +451,22 @@ func _antennae(data: Dictionary, head: float, force: float, light: Color) -> voi
 	for eye_data: Dictionary in eyes:
 		var side := signf(eye_data["center"].x)
 		var r: float = eye_data["radius"]
-		var i := nearest(eye_data["center"] + Vector3(-side * r * 0.3, r * 1.9, -r * 0.6))
-		var way := Vector3(side * 0.65, 1.0, -0.15)
-		strand("antenna", i, way, Vector3(1, 0, -side), long, head * 0.060)
-		# Des barbillons sous l'œil, d'autant plus longs que les battants sont nombreux.
+		# Plantée derrière et au-dessus de l'œil, couchée vers la nuque : rien devant le regard.
+		var i := nearest(eye_data["center"] + Vector3(-side * r * 0.3, r * 2.4, -r * 2.2))
+		var way := Vector3(side * 0.75, 0.9, -0.3)
+		var bend := Vector3(side * 0.35, -0.30, -0.45)
+		whisker("antenna", i, way, bend, long * 0.6, head * 0.015)
+		# Deux barbillons sous la joue, pendants et souples.
 		for k in 2:
-			var j := nearest(eye_data["center"] + Vector3(0, -r * 1.8, r * (0.4 - k * 1.2)))
-			strand("antenna", j, Vector3(side * 0.8, -0.8, -0.1), Vector3.UP, long * 0.22, head * 0.026)
+			var j := nearest(eye_data["center"] + Vector3(0, -r * 2.8, -r * (0.6 + k * 1.4)))
+			whisker(
+				"antenna",
+				j,
+				Vector3(side * 0.6, -0.6, -0.4),
+				Vector3(0, -0.25, -0.45),
+				long * 0.12,
+				head * 0.008
+			)
 
 
 ## Voile en lambeaux sur l'échine, en deux rangs ouverts en V.
@@ -394,8 +479,8 @@ func _crest(rear: float, front: float, u: float, tall: float, root: Color, tip: 
 			"opacity": 0.78,
 			"ribs": 1.0,
 			"ragged": 1.0,
-			"sway": 0.10,
-			"droop": 0.10,
+			"sway": 0.16,
+			"droop": 0.20,
 			"glow": 0.22,
 			"glow_color": tip
 		},
@@ -407,9 +492,11 @@ func _crest(rear: float, front: float, u: float, tall: float, root: Color, tip: 
 		for k in line.size():
 			var t := float(k) / maxi(line.size() - 1, 1)
 			var lobe := absf(sin(t * 9.0 + (0.0 if side < 0.0 else 1.9)))
-			heights.append(tall * pow(sin(PI * clampf(t * 0.86 + 0.07, 0.0, 1.0)), 0.6) * (0.35 + 0.65 * lobe))
+			heights.append(
+				tall * pow(sin(PI * clampf(t * 0.86 + 0.07, 0.0, 1.0)), 0.6) * (0.35 + 0.65 * lobe)
+			)
 		if line.size() > 1:
-			sail("sail", line, heights, Vector3(side * 0.55, 1, -0.7))
+			sail("sail", line, heights, Vector3(side * 0.55, 0.9, -1.0))
 
 
 ## Branchies externes de part et d'autre du cou ; une poche à la gorge si la cornue a grossi.
@@ -433,7 +520,9 @@ func _gills(plan: RefCounted, u: float, force: float) -> void:
 	var long := maxf(u * clampf(0.20 + 0.34 * (force - 1.0), 0.14, 0.55), neck.radius_tail * 1.7)
 	for side in [-1.0, 1.0]:
 		for stalk in 3:
-			var i := nearest(root + Vector3(side * r * 1.3, r * (stalk * 0.6 - 0.45), -stalk * r * 0.3))
+			var i := nearest(
+				root + Vector3(side * r * 1.3, r * (stalk * 0.6 - 0.45), -stalk * r * 0.3)
+			)
 			# Vers le côté et le bas : les voiles, elles, montent.
 			var way := Vector3(side, stalk * 0.38 - 0.42, -0.75).normalized()
 			strand("gill", i, way, Vector3.UP, long, u * 0.026)
@@ -443,7 +532,15 @@ func _gills(plan: RefCounted, u: float, force: float) -> void:
 					_random.randf_range(-0.6, 0.6),
 					_random.randf_range(-0.4, 0.4)
 				)
-				strand("gill", i, way + spread * 0.7, Vector3.UP, long * _random.randf_range(0.3, 0.75), u * 0.012, true)
+				strand(
+					"gill",
+					i,
+					way + spread * 0.7,
+					Vector3.UP,
+					long * _random.randf_range(0.3, 0.75),
+					u * 0.012,
+					true
+				)
 	if force < 1.15:
 		return
 	var middle: Vector3 = neck.head.lerp(neck.tail, 0.5)
@@ -458,7 +555,9 @@ func _gills(plan: RefCounted, u: float, force: float) -> void:
 
 
 ## Bulbes de réserve : le long du dos, ou bas sur les flancs quand des voiles couvrent le dos.
-func _bulbs(plan: RefCounted, u: float, back: float, chest: float, force: float, winged: bool) -> void:
+func _bulbs(
+	_plan: RefCounted, u: float, back: float, chest: float, force: float, winged: bool
+) -> void:
 	var count := clampi(roundi(3.0 * force), 2, 9)
 	var size := u * clampf(0.038 + 0.016 * force, 0.04, 0.08)
 	var line := ridge_line(back, chest - u * 0.12, count, u * 0.08)
@@ -556,9 +655,7 @@ func _lure(plan: RefCounted, u: float, force: float) -> void:
 
 
 ## Un filament pendu à un point en l'air, porté par les os du sommet `at`.
-func _hang(
-	name: String, at: int, root: Vector3, way: Vector3, length: float, width: float
-) -> void:
+func _hang(name: String, at: int, root: Vector3, way: Vector3, length: float, width: float) -> void:
 	var m: Dictionary = _mesh[name]
 	var first: int = m.v.size()
 	var phase := _random.randf() * TAU
@@ -567,7 +664,14 @@ func _hang(
 	for k in STEPS + 1:
 		var s := float(k) / STEPS
 		for e in 2:
-			_vertex(m, at, root + side * width * (1.0 - 0.8 * s) * (e - 0.5), way, Vector2(e, s), Vector2(length, phase))
+			_vertex(
+				m,
+				at,
+				root + side * width * (1.0 - 0.8 * s) * (e - 0.5),
+				way,
+				Vector2(e, s),
+				Vector2(length, phase)
+			)
 		if k < STEPS:
 			var a := first + k * 2
 			m.i.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
@@ -787,17 +891,24 @@ func _grow_veil(
 		var side := signf(eye_data["center"].x)
 		var r: float = eye_data["radius"]
 		var i := nearest(eye_data["center"] + Vector3(-side * r * 0.3, r * 1.9, -r * 0.6))
-		strand(
+		whisker(
 			"antenna",
 			i,
-			Vector3(side * 0.7, 1.0, 0.1),
-			Vector3(1, 0, -side),
+			Vector3(side * 0.6, 0.8, -0.35),
+			Vector3(side * 0.15, -0.2, -0.5),
 			head * 2.6,
-			head * 0.028
+			head * 0.024
 		)
 		for k in 3:
 			var j := nearest(eye_data["center"] + Vector3(0, -r * 1.6, -r * (1.0 + k)))
-			strand("antenna", j, Vector3(side, -0.5, -0.5), Vector3.UP, head * 0.34, head * 0.012)
+			whisker(
+				"antenna",
+				j,
+				Vector3(side * 0.8, -0.5, -0.4),
+				Vector3(0, -0.3, -0.4),
+				head * 0.34,
+				head * 0.010
+			)
 
 
 ## Au bout de la queue, un faisceau de filaments à perles lumineuses : un leurre.

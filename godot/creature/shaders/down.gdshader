@@ -1,27 +1,44 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap;
-// Duvet d'une créature qui bouge : même brin que `hair.gdshader`, mais pondéré par le squelette.
-// Le ruban arrive sans largeur ; NORMAL porte la direction du brin, déjà tournée par les os.
+// Duvet d'une créature qui bouge. Le ruban arrive sans largeur ; NORMAL porte la direction du
+// brin, déjà tournée par les os. UV2 = (teinte, longueur en mètres). CUSTOM0 = (os dominant,
+// gonflement, dos-ventre, 0) : le brin suit la peau sous lui quand elle enfle ou tressaute.
 
 uniform vec3 root_color : source_color = vec3(0.10, 0.07, 0.05);
 uniform vec3 tip_color : source_color = vec3(0.55, 0.42, 0.28);
-uniform float width = 0.0016; // mètres
+uniform float width = 0.0013; // mètres
+uniform vec3 flow = vec3(0.0); // air autour du corps, m/s, monde : vent moins vitesse
+uniform float soak = 0.0; // poil mouillé : collé et sombre
+uniform float squash = 0.0;
+uniform float tone[80];
 varying float up;
 varying float cover;
-varying float tone;
+varying float shade;
 
 void vertex() {
 	up = UV.y;
-	tone = UV2.x;
+	shade = UV2.x;
+	float len = UV2.y;
+	float dorsal = CUSTOM0.z;
+	float wet = smoothstep(0.0, 0.22, soak - dorsal * 0.7);
+	VERTEX += NORMAL * (tone[int(CUSTOM0.x + 0.5)] * CUSTOM0.y + squash * (1.0 - 0.6 * dorsal));
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 axis = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	// Couché par le vent et la vitesse, alourdi par le poids et l'eau ; le bout plus que le pied.
+	vec3 push = flow * 0.09;
+	push *= min(1.0, 1.1 / max(length(push), 0.001));
+	float flutter = sin(TIME * (7.0 + 5.0 * shade) + shade * 40.0);
+	push += vec3(0.6, 0.3, 0.6) * flutter * (0.02 + 0.10 * length(push));
+	push.y -= 0.22 + 0.55 * wet;
+	float tip = up * up;
+	world += (push - axis * min(length(push), 1.0) * 0.55) * len * tip;
 	vec3 eye = CAMERA_POSITION_WORLD - world;
 	float pixel = abs(length(eye) * 2.0 / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y));
 	eye = normalize(eye);
 	vec3 side = normalize(cross(axis, eye) + vec3(1e-5));
-	float w = width * (1.0 - up * 0.85);
+	float w = width * (1.0 - up * 0.92);
 	// Jamais plus fin qu'un demi-pixel : il pâlit au lieu de scintiller.
-	float shown = max(w, pixel * 0.55);
+	float shown = max(w, pixel * 0.5);
 	cover = clamp(w / shown, 0.0, 1.0);
 	world += side * (UV.x - 0.5) * shown;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
@@ -29,10 +46,11 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = mix(root_color, tip_color, smoothstep(0.1, 0.9, up)) * (0.6 + 0.8 * tone);
-	ROUGHNESS = 0.75;
-	SPECULAR = 0.15;
+	ALBEDO = mix(root_color, tip_color, smoothstep(0.1, 0.9, up)) * (0.7 + 0.6 * shade)
+			* (1.0 - 0.45 * soak);
+	ROUGHNESS = mix(0.72, 0.3, soak);
+	SPECULAR = 0.15 + 0.25 * soak;
 	BACKLIGHT = tip_color * 0.35;
-	ALPHA = cover * smoothstep(1.02, 0.75, up);
+	ALPHA = cover * smoothstep(1.02, 0.55, up);
 	ALPHA_HASH_SCALE = 1.0;
 }

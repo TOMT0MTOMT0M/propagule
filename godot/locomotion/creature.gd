@@ -13,9 +13,11 @@ const SoftFlesh := preload("soft_flesh.gd")
 const VeilRig := preload("veil_rig.gd")
 const Weather := preload("res://weather/weather_director.gd")
 const Voice := preload("res://audio/voice/creature_voice.gd")
-const VoiceBody := preload("res://audio/voice/voice_body.gd")
 ## Le tonus de chaque os, borné par la taille du tableau du shader.
 const TONES := 80
+
+## La météo de la scène, cherchée une fois pour tous les corps.
+static var _weather_found: Node
 
 var title := ""
 var body := CreatureBody.new()
@@ -35,9 +37,22 @@ var bed_level := -INF
 ## Ce que le corps laisse voir de ses réserves, de 0 à 1 : il grelotte, il halète.
 var shiver := 0.0
 var parched := 0.0
+## Identité de la voix, à poser avant `setup` : l'espèce, puis l'individu.
+var species_seed: int = 0
+var individual_seed: int = 0
 
 ## Vent dans le monde, en m/s, senti par les voiles. Sans météo dans la scène, à donner soi-même.
 var wind := Vector3.ZERO
+## Corps mouillé, de 0 (sec) à 1 (trempé). Monte dans l'eau et sous la pluie, redescend ensuite.
+var soak := 0.0
+## Pluie donnée par le décor (`set_rain`) ; négatif : lue sur la météo de la scène.
+var _rain_given := -1.0
+var _night := 0.0
+var _airborne := false
+var _fall := 0.0
+var _squash := 0.0
+var _squash_pace := 0.0
+var _span := -1.0
 
 var _look := {}
 var _veils := VeilRig.new()
@@ -102,20 +117,62 @@ func _is_wing(block: Dictionary) -> bool:
 
 
 func _find_weather() -> void:
+	if is_instance_valid(_weather_found) and _weather_found.is_inside_tree():
+		_weather = _weather_found
+		return
 	for node in get_tree().root.find_children("*", "Node", true, false):
 		if is_instance_of(node, Weather):
 			_weather = node
+			_weather_found = node
 			return
 
 
-## Les voiles après le corps : elles se posent contre lui.
-func _drape(delta: float) -> void:
-	if _sheet == null:
-		return
+## Pluie sur ce corps, de 0 à 1, pour un décor qui la connaît mieux que la scène (abri, rive).
+## Négatif : on revient à la météo trouvée dans la scène.
+func set_rain(amount: float) -> void:
+	_rain_given = minf(amount, 1.0)
+
+
+## Pluie, vent et mouillure de ce corps, avec ou sans ailes. Rend la pluie.
+func _weather_step(delta: float) -> float:
 	var rain := 0.0
 	if is_instance_valid(_weather) and _weather.director != null:
 		wind = _weather.director.state.wind()
 		rain = clampf(_weather.director.state.rain * 1.5, 0.0, 0.8)
+	if _rain_given >= 0.0:
+		rain = _rain_given
+	if motor.swimming or motor.under:
+		soak = move_toward(soak, 1.0, delta * 2.5)
+	elif rain > soak:
+		soak = move_toward(soak, rain, delta * 0.08)
+	else:
+		soak = move_toward(soak, rain, delta * 0.022)
+	# La nuit se lit sur le ciel que le décor a assombri.
+	var air := get_world_3d().environment
+	if air != null:
+		_night = clampf((1.0 - air.background_energy_multiplier) / 0.9, 0.0, 1.0)
+	return rain
+
+
+## La réception : les chairs tombent encore, s'étalent, rebondissent.
+func _land(delta: float) -> void:
+	var airborne := motor.air == Motor.Air.FLIGHT
+	if airborne:
+		_fall = motor.rise
+	elif _airborne and not motor.swimming and not motor.under:
+		var speed := maxf(-_fall, 0.0)
+		_flesh.impact(speed)
+		_squash_pace += minf(speed / 2.5, 1.4) * plan.hip_height * 2.0
+	_airborne = airborne
+	var dt := clampf(delta, 0.002, 0.034)
+	_squash_pace += (-_squash * 340.0 - _squash_pace * 9.0) * dt
+	_squash = clampf(_squash + _squash_pace * dt, -0.04 * plan.hip_height, 0.07 * plan.hip_height)
+
+
+## Les voiles après le corps : elles se posent contre lui.
+func _drape(rain: float, delta: float) -> void:
+	if _sheet == null:
+		return
 	var space := get_world_3d().direct_space_state
 	_veils.advance(rig, motor, wind, rain, bed_level, space, delta)
 	var shake := 0.0007 * motor.airspeed * plan.hip_height if motor.flying else 0.0
@@ -180,6 +237,7 @@ func advance(delta: float) -> void:
 	for i in mini(rig.drive.tone.size(), TONES):
 		_tone[i] = rig.drive.tone[i]
 	_skin.live(sin(_breath) * lerpf(0.013, 0.030, effort * effort) * plan.hip_height, _tone)
+	_land(delta)
 	_flesh.follow(rig.shown, delta)
 	_skin.wobble(_flesh.lag, _flesh.near, _flesh.far)
 	# Ce qui surgit dans le regard met en alerte.
@@ -189,7 +247,10 @@ func advance(delta: float) -> void:
 			_skin.startle(0.5)
 	_watched = rig.look_target
 	var drift := motor.forward() * motor.speed
-	_drape(delta)
+	var rain := _weather_step(delta)
+	_drape(rain, delta)
+	var air := wind - Vector3(drift.x, motor.rise, drift.y)
+	_skin.weather(soak, water_level, _night, _squash, air)
 	var nape := (eye_point() - _nape) / maxf(delta, 0.001)
 	_nape = eye_point()
 	_skin.stir(delta, effort, _breath, Vector3(drift.x, motor.rise, drift.y), nape, wind)
@@ -242,6 +303,8 @@ func glow(vigor: float) -> void:
 
 ## Envergure, voiles déployées, en mètres ; 0 sans ailes.
 func span() -> float:
+	if _span >= 0.0:
+		return _span
 	var out := 0.0
 	for wing in plan.wings:
 		var reach := 0.0
@@ -256,6 +319,8 @@ func span() -> float:
 				ray += plan.bones[i].length()
 			reach = maxf(reach, spar + ray)
 		out = maxf(out, reach * 2.0)
+	if plan != null:
+		_span = out
 	return out
 
 
@@ -277,14 +342,23 @@ func _build_skeleton() -> void:
 
 ## La voix vient du corps : la masse donne la hauteur, le cou et la tête le conduit vocal.
 func _build_voice() -> void:
-	var tract := plan.bones[plan.head].length() * 0.8
+	var neck := 0.0
 	for i in plan.neck:
-		tract += plan.bones[i].length()
-	var values: Dictionary = _look["voice"].duplicate()
-	values["mass_kg"] = motor.mass
-	values["tract_m"] = tract
+		neck += plan.bones[i].length()
+	var measures := {
+		"mass_kg": motor.mass,
+		"neck_m": neck,
+		"head_m": plan.bones[plan.head].length(),
+		"preset": _look["voice"],
+	}
 	add_child(_voice)
-	_voice.setup(VoiceBody.make(values))
+	_voice.setup_from_body(measures, species_seed, individual_seed)
+
+
+## Ce que la voix doit savoir de l'état du corps (faim, froid, peur, fatigue).
+func set_voice_state(d: Dictionary) -> void:
+	if _voice.body != null:
+		_voice.set_state(d)
 
 
 func _write_pose() -> void:

@@ -14,6 +14,8 @@ var alarm := 0.0
 
 var _material := ShaderMaterial.new()
 var _organs: Organs
+var _fluff: ShaderMaterial
+var _said := Vector3(-1.0, -1.0, 0.0)
 
 
 ## `data` : `CreatureBody.take_skin()`. `look` : une entrée de `SkinPresets.WALKERS`.
@@ -49,12 +51,19 @@ func dress(
 		_organs.grow_heritage(look["heritage"], data, plan)
 	if look["down"] > 0:
 		var down := MeshInstance3D.new()
-		down.mesh = _down(data, look["down"], look["down_length"])
+		# Invisible de loin : autant de triangles skinnés en moins.
+		down.visibility_range_end = 25.0
+		down.mesh = _down(data, look["down"], minf(look["down_length"], 0.065))
 		down.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var fluff := ShaderMaterial.new()
 		fluff.shader = DOWN
-		fluff.set_shader_parameter("root_color", look["down_root"])
-		fluff.set_shader_parameter("tip_color", look["down_tip"])
+		# Le pied du brin prend la couleur de la peau : il n'y a pas de poil posé dessus.
+		var hide: Color = look["skin"].get("color_base", look["down_root"])
+		fluff.set_shader_parameter("root_color", (look["down_root"] as Color).lerp(hide, 0.7))
+		fluff.set_shader_parameter(
+			"tip_color", (look["down_tip"] as Color).lerp(hide, 0.3).lightened(0.06)
+		)
+		_fluff = fluff
 		down.material_override = fluff
 		skeleton.add_child(down)
 		_bind(down, binds, skeleton)
@@ -64,6 +73,26 @@ func dress(
 func live(breath: float, tone: PackedFloat32Array) -> void:
 	_material.set_shader_parameter("breath", breath)
 	_material.set_shader_parameter("tone", tone)
+	if _fluff != null:
+		_fluff.set_shader_parameter("tone", tone)
+
+
+## Mouillure de 0 à 1, surface de l'eau (monde, `-INF` sans eau), nuit de 0 à 1, chair qui
+## tasse en mètres, air autour du corps (vent moins vitesse, m/s).
+func weather(soak: float, water: float, night: float, squash: float, air: Vector3) -> void:
+	var said := Vector3(soak, night, 0.0)
+	if not said.is_equal_approx(_said):
+		_said = said
+		_material.set_shader_parameter("soak", soak)
+		_material.set_shader_parameter("night", night)
+		_organs.night(night)
+		if _fluff != null:
+			_fluff.set_shader_parameter("soak", soak)
+	_material.set_shader_parameter("water_y", maxf(water, -1e9))
+	_material.set_shader_parameter("squash", squash)
+	if _fluff != null:
+		_fluff.set_shader_parameter("squash", squash)
+		_fluff.set_shader_parameter("flow", air)
 
 
 ## Retard des chairs et flexion des articulations, os par os (`locomotion/soft_flesh.gd`).
@@ -76,7 +105,11 @@ func wobble(lag: PackedVector4Array, near: PackedVector4Array, far: PackedVector
 ## Les organes vivent à part : effort de 0 à 1, phase du souffle, vitesse du corps.
 ## `nape` : vitesse vraie de la tête, avec ses secousses ; `wind` : le vent.
 func stir(
-	delta: float, effort: float, phase: float, drift: Vector3, nape := Vector3.ZERO,
+	delta: float,
+	effort: float,
+	phase: float,
+	drift: Vector3,
+	nape := Vector3.ZERO,
 	wind := Vector3.ZERO
 ) -> void:
 	alarm = move_toward(alarm, 0.0, delta * 0.35)
@@ -139,21 +172,20 @@ func _add_eyes(eyes: Array, head: int, _skeleton: Skeleton3D, look: Dictionary) 
 	var ball := SphereMesh.new()
 	ball.radius = 1.0
 	ball.height = 2.0
-	ball.radial_segments = 32
-	ball.rings = 16
+	ball.radial_segments = 48
+	ball.rings = 32
+	var colors: Dictionary = look["eye"].duplicate()
+	if str(look.get("organs", "")) == "hunter":
+		# La chasseuse guette : fente verticale et tapis rouge-orangé.
+		colors["pupil"] = Vector2(0.09, 0.52)
+		colors["shine"] = 0.55
+		colors["shine_tone"] = Color(1.0, 0.45, 0.12)
 	for eye: Dictionary in eyes:
 		# Le regard part un peu vers l'avant.
 		var out: Vector3 = (eye["out"] + eye["forward"] * 0.18).normalized()
 		var r := float(eye["radius"])
 		_eyeball(
-			ball,
-			head,
-			eye["center"],
-			out,
-			eye["up"],
-			r * look.get("eye_scale", 1.0),
-			look,
-			look["eye"]
+			ball, head, eye["center"], out, eye["up"], r * look.get("eye_scale", 1.0), look, colors
 		)
 		# Yeux en plus : [vers l'arrière, vers le haut, taille], en rayons de l'œil principal.
 		for more: Array in look.get("more_eyes", []):
@@ -166,12 +198,13 @@ func _add_eyes(eyes: Array, head: int, _skeleton: Skeleton3D, look: Dictionary) 
 			_eyeball(
 				ball,
 				head,
-				_organs.point(i) - normal * size * 0.45,
+				_organs.point(i) - normal * size * 0.6,
 				normal,
 				eye["up"],
 				size,
 				look,
-				look.get("more_eye", look["eye"])
+				look.get("more_eye", colors),
+				true
 			)
 
 
@@ -183,25 +216,48 @@ func _eyeball(
 	up: Vector3,
 	radius: float,
 	look: Dictionary,
-	colors: Dictionary
+	colors: Dictionary,
+	still := false
 ) -> void:
 	var iris := ShaderMaterial.new()
 	iris.shader = EYE
 	for key: String in colors:
 		iris.set_shader_parameter(key, colors[key])
-	var lid: Color = look["skin"].get("color_base", Color(0.12, 0.09, 0.07))
-	iris.set_shader_parameter("lid_color", lid)
+	if still:
+		for key: String in ["iris_inner", "iris_outer"]:
+			iris.set_shader_parameter(key, (colors[key] as Color).darkened(0.4))
+	var base: Color = look["skin"].get("color_base", Color(0.12, 0.09, 0.07))
+	var around := base.lerp(look["skin"].get("color_mark", base), 0.25).darkened(0.15)
+	# Une face d'os a des paupières d'os, pas de la couleur du dos.
+	if float(look["skin"].get("face_mask", 0.0)) > 0.5:
+		var bone: Color = look["skin"].get("mask_color", Color(0.55, 0.50, 0.42))
+		around = around.lerp(bone, 0.6)
+	iris.set_shader_parameter("lid_color", around)
 	var side := up.cross(out).normalized()
 	var turn := Basis(side, out.cross(side), out).scaled(Vector3.ONE * radius)
+	# Enfoncé dans l'orbite : la peau et l'arcade le recouvrent en partie.
+	# Un globe qui dépasse de la peau s'enfonce davantage : on ne voit pas une bille posée.
+	var under := _organs.nearest(center)
+	var proud := (center - _organs.point(under)).dot(_organs.normal(under))
+	var sink := clampf(proud + radius * 0.45, radius * 0.14, radius * 0.75)
+	var place := Transform3D(turn, center - out * sink)
 	var node := MeshInstance3D.new()
 	node.mesh = ball
 	node.material_override = iris
-	_organs.pin(node, head, Transform3D(turn, center))
-	_organs.eye(iris)
+	_organs.pin(node, head, place)
+	var cover := iris.duplicate() as ShaderMaterial
+	cover.set_shader_parameter("shell", 1.0)
+	var lids := MeshInstance3D.new()
+	lids.mesh = ball
+	lids.material_override = cover
+	lids.visibility_range_end = 40.0
+	_organs.pin(lids, head, place)
+	_organs.eye(iris, cover, still)
 
 
-## Duvet clairsemé, plus dense sur le dos et la nuque. Chaque brin est un ruban sans largeur,
-## pondéré comme la peau où il pousse ; `down.gdshader` l'ouvre face à la caméra.
+## Duvet du dos et de la nuque, jamais sous le corps : là, la chair bouge sans les brins et ils
+## flotteraient. Chaque brin est un ruban sans largeur, planté dans la peau (point, normale et
+## attributs interpolés dans son triangle) et pondéré comme le sommet le plus proche.
 func _down(data: Dictionary, count: int, longest: float) -> ArrayMesh:
 	var random := RandomNumberGenerator.new()
 	random.seed = 11
@@ -215,6 +271,9 @@ func _down(data: Dictionary, count: int, longest: float) -> ArrayMesh:
 	var along := PackedVector3Array()
 	var uv := PackedVector2Array()
 	var tint := PackedVector2Array()
+	var follow := PackedFloat32Array()
+	var muscle: PackedVector2Array = data["muscle"]
+	var eyes: Array = data["eyes"]
 	var bones := PackedInt32Array()
 	var weights := PackedFloat32Array()
 	var indices := PackedInt32Array()
@@ -224,31 +283,55 @@ func _down(data: Dictionary, count: int, longest: float) -> ArrayMesh:
 		if grown >= count:
 			break
 		var t := random.randi_range(0, triangles.size() / 3 - 1) * 3
-		var a := triangles[t]
-		var dorsal := coat[a * 4 + 1]
-		# Ni sous le ventre, ni sur les pieds et le museau, trop minces.
+		var u := random.randf()
+		var v := random.randf()
+		if u + v > 1.0:
+			u = 1.0 - u
+			v = 1.0 - v
+		var share := Vector3(1.0 - u - v, u, v)
+		var ia := triangles[t]
+		var ib := triangles[t + 1]
+		var ic := triangles[t + 2]
+		var a := ia
+		if share.y > share.x and share.y >= share.z:
+			a = ib
+		elif share.z > share.x and share.z > share.y:
+			a = ic
+		var dorsal := coat[ia * 4 + 1] * share.x + coat[ib * 4 + 1] * share.y
+		dorsal += coat[ic * 4 + 1] * share.z
+		# Ni sous le corps, ni sur les pieds et le museau, trop minces.
 		var bare := smoothstep(0.45, 0.62, coat[a * 4 + 2])
-		if random.randf() > (0.03 + 0.97 * smoothstep(0.62, 1.0, dorsal)) * (1.0 - bare):
+		if dorsal < 0.55 or random.randf() > smoothstep(0.55, 0.95, dorsal) * (1.0 - bare):
 			continue
-		var root := points[a].lerp(points[triangles[t + 1]], random.randf())
-		root = root.lerp(points[triangles[t + 2]], random.randf() * 0.5)
+		var root := points[ia] * share.x + points[ib] * share.y + points[ic] * share.z
+		var out := (
+			(normals[ia] * share.x + normals[ib] * share.y + normals[ic] * share.z).normalized()
+		)
+		var near_eye := false
+		for eye: Dictionary in eyes:
+			near_eye = near_eye or root.distance_to(eye["center"]) < float(eye["radius"]) * 5.0
+		if near_eye:
+			continue
 		var jitter := Vector3(random.randfn(), random.randfn(), random.randfn()) * 0.28
-		var up := (normals[a] + sweep * 0.35 + jitter).normalized()
+		var up := (out + sweep * 0.55 + jitter * 0.6).normalized()
 		var lean := sweep - up * sweep.dot(up)
 		if lean.length() < 0.01:
 			continue
 		lean = lean.normalized()
-		var length := longest * lerpf(0.25, 1.0, pow(random.randf(), 2.0)) * lerpf(0.5, 1.1, dorsal)
-		root -= normals[a] * 0.004
+		var length := (
+			longest * lerpf(0.25, 0.85, pow(random.randf(), 2.0)) * lerpf(0.4, 1.1, dorsal)
+		)
+		root -= out * 0.006
 		var first := place.size()
 		var tone := random.randf()
 		for k in STRAND_STEPS + 1:
 			var s := float(k) / STRAND_STEPS
 			for side in 2:
-				place.append(root + (up * s + lean * s * s * 0.55) * length)
-				along.append((up + lean * s * 1.1).normalized())
+				place.append(root + (up * s * 0.8 + lean * s * s * 0.8) * length)
+				along.append((up * 0.8 + lean * s * 1.6).normalized())
 				uv.append(Vector2(side, s))
-				tint.append(Vector2(tone, 0.0))
+				tint.append(Vector2(tone, length))
+				follow.append_array([muscle[a].x, muscle[a].y, dorsal, 0.0])
 				bones.append_array(skin_bones.slice(a * 4, a * 4 + 4))
 				weights.append_array(skin_weights.slice(a * 4, a * 4 + 4))
 			if k < STRAND_STEPS:
@@ -261,9 +344,11 @@ func _down(data: Dictionary, count: int, longest: float) -> ArrayMesh:
 	arrays[Mesh.ARRAY_NORMAL] = along
 	arrays[Mesh.ARRAY_TEX_UV] = uv
 	arrays[Mesh.ARRAY_TEX_UV2] = tint
+	arrays[Mesh.ARRAY_CUSTOM0] = follow
 	arrays[Mesh.ARRAY_BONES] = bones
 	arrays[Mesh.ARRAY_WEIGHTS] = weights
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var fluff := ArrayMesh.new()
-	fluff.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var format := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	fluff.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
 	return fluff

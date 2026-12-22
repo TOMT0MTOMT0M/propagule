@@ -18,7 +18,9 @@ var _backdrop: AreaLight3D
 func _ready() -> void:
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--creature="):
-			_index = clampi(int(argument.trim_prefix("--creature=")), 0, SkinPresets.LIST.size() - 1)
+			_index = clampi(
+				int(argument.trim_prefix("--creature=")), 0, SkinPresets.LIST.size() - 1
+			)
 		elif argument.begins_with("--view="):
 			_view = argument.trim_prefix("--view=")
 	_quality()
@@ -167,7 +169,15 @@ func _show() -> void:
 	instance.material_override = skin
 	root.add_child(instance)
 	for eye: Dictionary in eyes:
-		root.add_child(_eye(eye, float(body.meta["eye_radius"]), preset["eye"]))
+		var ball := _eye(eye, float(body.meta["eye_radius"]), preset["eye"])
+		root.add_child(ball)
+		# La même sphère, un peu plus grande, percée en amande : les paupières.
+		var lids := ball.duplicate() as MeshInstance3D
+		var cover := (ball.material_override as ShaderMaterial).duplicate() as ShaderMaterial
+		cover.set_shader_parameter("shell", 1.0)
+		cover.set_shader_parameter("lid_color", preset["skin"]["color_base"])
+		lids.material_override = cover
+		root.add_child(lids)
 	if int(preset["hair"]) > 0:
 		root.add_child(_hair(body, int(preset["hair"]), scale_factor))
 	_stage.add_child(_cyclorama(preset["ground"]))

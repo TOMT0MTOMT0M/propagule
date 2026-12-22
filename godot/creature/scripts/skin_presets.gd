@@ -215,8 +215,8 @@ const WALKERS: Array[Dictionary] = [
 		},
 		"eye":
 		{
-			"iris_inner": Color(0.62, 0.74, 0.52),
-			"iris_outer": Color(0.16, 0.24, 0.16),
+			"iris_inner": Color(0.42, 0.52, 0.26),
+			"iris_outer": Color(0.09, 0.14, 0.08),
 			"sclera": Color(0.02, 0.015, 0.012),
 			"pupil": Vector2(0.52, 0.13),
 			"iris_size": 0.90,
@@ -258,9 +258,9 @@ const WALKERS: Array[Dictionary] = [
 		},
 		"eye":
 		{
-			"iris_inner": Color(0.80, 0.84, 0.80),
-			"iris_outer": Color(0.46, 0.55, 0.60),
-			"sclera": Color(0.30, 0.22, 0.24),
+			"iris_inner": Color(0.34, 0.42, 0.44),
+			"iris_outer": Color(0.12, 0.17, 0.22),
+			"sclera": Color(0.06, 0.04, 0.05),
 			"pupil": Vector2(0.09, 0.09),
 			"iris_size": 0.93,
 			"shine": 0.35,
@@ -353,11 +353,11 @@ const FAMILIES: Array[Dictionary] = [
 		},
 		"eye":
 		{
-			"iris_inner": Color(0.92, 0.80, 0.42),
-			"iris_outer": Color(0.42, 0.24, 0.08),
+			"iris_inner": Color(0.62, 0.36, 0.07),
+			"iris_outer": Color(0.22, 0.08, 0.02),
 			"sclera": Color(0.03, 0.02, 0.02),
-			"pupil": Vector2(0.40, 0.12),
-			"iris_size": 0.92,
+			"pupil": Vector2(0.11, 0.50),
+			"iris_size": 0.94,
 			"shine": 0.4,
 		},
 		"eye_scale": 1.35,
@@ -441,6 +441,15 @@ const FAMILIES: Array[Dictionary] = [
 		"title": "Chapelet",
 		"base": 2,
 		"scale": 2.0,
+		"eye":
+		{
+			"iris_inner": Color(0.50, 0.12, 0.03),
+			"iris_outer": Color(0.10, 0.02, 0.015),
+			"sclera": Color(0.02, 0.012, 0.01),
+			"pupil": Vector2(0.24, 0.24),
+			"iris_size": 0.93,
+			"shine": 0.4,
+		},
 		"skin":
 		{
 			"color_base": Color(0.150, 0.040, 0.035),

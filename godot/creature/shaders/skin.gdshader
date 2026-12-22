@@ -73,6 +73,10 @@ uniform vec4 nostril = vec4(0.0); // position (|x|, y, z), rayon
 
 group_uniforms life;
 uniform float breath = 0.0; // mètres, à la cage thoracique (UV.x)
+uniform float squash = 0.0; // réception d'un saut : la chair s'étale puis rentre, mètres
+uniform float soak = 0.0; // trempé à 1 ; sèche du dos vers le ventre
+uniform float water_y = -1e9; // surface de l'eau, monde
+uniform float night = 0.0;
 uniform vec4 lag[80]; // retard des chairs de chaque os, mètres
 uniform vec4 joint_near[80]; // articulations de chaque os : place au repos, flexion en radians
 uniform vec4 joint_far[80];
@@ -83,6 +87,7 @@ varying vec3 rest;
 varying vec4 baked;
 varying float height;
 varying vec3 limb; // axe de l'os porteur
+varying float depth_under; // mètres sous la surface
 varying vec4 knot; // articulation la plus proche, force des fronces
 
 float fold_field(vec3 p, out vec3 grad) {
@@ -118,6 +123,8 @@ void vertex() {
 		vec3 g;
 		VERTEX += NORMAL * fold_field(rest, g) * fold_depth * 0.8;
 	}
+	VERTEX += NORMAL * squash * UV.x * (1.0 - 0.6 * CUSTOM1.y);
+	depth_under = water_y - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 }
 
 void fragment() {
@@ -209,10 +216,10 @@ void fragment() {
 	float dor = dorsal - clamp(dot(st, dd), -0.2, 0.2) + slow.x * 0.10;
 
 	float mark = smoothstep(mark_level - mark_soft, mark_level + mark_soft, pat);
-	float rim = exp(-pow((pat - mark_level + mark_soft * 1.6) / (mark_soft * 1.8 + 0.03), 2.0));
+	float edge_rim = exp(-pow((pat - mark_level + mark_soft * 1.6) / (mark_soft * 1.8 + 0.03), 2.0));
 	float belly = 1.0 - smoothstep(belly_level - belly_soft, belly_level + belly_soft, dor);
 	vec3 col = color_base * (1.0 + broad.x * mottle * 1.4 + mid.x * mottle);
-	col = mix(col, color_edge, rim * edge_amount * (1.0 - belly));
+	col = mix(col, color_edge, edge_rim * edge_amount * (1.0 - belly));
 	col = mix(col, color_mark * (1.0 + slow.x * mottle), mark * mark_amount * (1.0 - belly * 0.75));
 	col = mix(col, color_belly * (1.0 + slow.x * mottle * 0.6), belly * mix(1.0, 0.55, mark * mark_amount));
 	float spot = smoothstep(0.30, 0.42, mid.x) * freckles;
@@ -331,6 +338,9 @@ void fragment() {
 	// Eau : film continu, plus épais dans les creux, et gouttes.
 	float film = wetness * smoothstep(-0.45, 0.25, broad.x + hollow * 0.4 + 0.15);
 	film = max(film, lip_wet * 0.75);
+	float under = smoothstep(-0.02, 0.10, depth_under);
+	float soaked = smoothstep(0.0, 0.22, soak - dorsal * 0.7 + slow.x * 0.08) * (1.0 - under);
+	film = max(film, soaked * (1.0 - dirt * 0.6));
 	float bead = 0.0;
 	vec3 bead_grad = vec3(0.0);
 	if (bead_size > 0.0) {
@@ -358,6 +368,10 @@ void fragment() {
 
 	col *= mix(1.0, 0.72, film); // une surface mouillée est plus sombre
 	col *= mix(1.0, 0.85, bead);
+	col *= mix(1.0, 0.6, soaked); // trempée, la peau fonce encore
+	rough = mix(rough, 0.11 + 0.05 * abs(mid.x), soaked * (1.0 - crust));
+	// Sous l'eau, l'absorption écrase tout : on relève la peau sans la faire luire.
+	col = mix(col, col * 1.35 + vec3(0.003, 0.006, 0.006), under);
 	if (sheen > 0.0) {
 		float facing = clamp(dot(n, VIEW), 0.0, 1.0);
 		vec3 film_tint = 0.5 + 0.5 * cos(6.2832 * (facing * 0.9 + rnd.x * 0.18 + vec3(0.62, 0.36, 0.10)));
@@ -365,12 +379,14 @@ void fragment() {
 	}
 
 	ALBEDO = clamp(col, vec3(0.004), vec3(0.9));
-	EMISSION = glow_color * lamp + vec3(0.55, 0.85, 0.30) * spore;
+	float rim = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);
+	EMISSION = glow_color * lamp + vec3(0.55, 0.85, 0.30) * spore
+			+ (col * 0.22 + vec3(0.025, 0.085, 0.085) * rim) * under * (1.0 - 0.85 * night);
 	NORMAL = n;
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
-	SPECULAR = mix(0.42, 0.55, film) * (1.0 - crease * 0.6) * (1.0 - shade * 0.7);
+	SPECULAR = mix(0.42, 0.55 + 0.1 * soaked, film) * (1.0 - crease * 0.6) * (1.0 - shade * 0.7);
 	CLEARCOAT = film * 0.7;
-	CLEARCOAT_ROUGHNESS = 0.12;
+	CLEARCOAT_ROUGHNESS = mix(0.12, 0.05, soaked);
 	AO = (1.0 - crease * 0.55) * (1.0 - hollow * 0.45) * (1.0 - shade * 0.7);
 	AO_LIGHT_AFFECT = 0.45;
 	SSS_STRENGTH = scatter * (0.45 + 0.55 * thin) * (1.0 - dirt);
