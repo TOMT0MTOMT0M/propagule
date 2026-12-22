@@ -56,7 +56,7 @@ pub fn observe(world: &World, player: PlayerId, radius: i32, max: usize) -> View
         });
     }
     for f in world.food() {
-        look(f.pos, &|| EntityState::blank(f.id, Identity::FOOD));
+        look(f.pos, &|| EntityState::blank(f.id, Identity::food(f.kind)));
     }
     if seen.len() > max {
         seen.sort_unstable_by_key(|(dist, e)| (*dist, e.id));

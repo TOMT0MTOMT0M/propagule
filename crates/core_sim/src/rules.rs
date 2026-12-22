@@ -10,13 +10,86 @@ pub const TIER_RADIUS_UM: [i32; 8] = [8, 11, 15, 20, 27, 36, 49, 66];
 pub const MAX_TIER: u8 = TIER_RADIUS_UM.len() as u8 - 1;
 /// Palier d'un joueur qui entre en jeu.
 pub const PLAYER_START_TIER: u8 = 3;
-/// Un joueur ne renaît jamais plus petit que cela.
-pub const PLAYER_MIN_TIER: u8 = 1;
 
 /// Rayon d'une particule de nourriture.
 pub const FOOD_RADIUS: i32 = 2 * UNITS_PER_UM;
-/// Matière d'une particule de nourriture.
-pub const FOOD_MATTER: i32 = 60_000;
+/// Sortes de nourriture, de la plus courante à la plus rare.
+pub const FOOD_CRUMB: u8 = 0;
+pub const FOOD_FIBER: u8 = 1;
+pub const FOOD_DROP: u8 = 2;
+pub const FOOD_PEARL: u8 = 3;
+pub const FOOD_KINDS: u8 = FOOD_MATTER.len() as u8;
+/// Matière d'un grain de chaque sorte.
+const FOOD_MATTER: [i32; 4] = [45_000, 65_000, 100_000, 240_000];
+
+/// Pas au plus entre deux bouchées d'une même série (1,6 s).
+pub const STREAK_WINDOW: u32 = 48;
+/// À partir de cette bouchée, la cellule est en appétit.
+pub const APPETITE_STREAK: u32 = 5;
+
+/// Poussée pendant l'effort, en [`UNIT`].
+pub const BURST_VIGOR: i32 = UNIT * 8 / 5;
+/// Pas entre la fin d'un effort et le suivant.
+pub const BURST_RECHARGE: u32 = 90;
+
+/// Un même prédateur ne récompense un frôlement qu'une fois dans ce délai (une minute).
+pub const GRAZE_MEMORY: u32 = 1_800;
+
+/// Le surcroît est atteint à cette fraction du palier suivant (un demi).
+pub const SURPLUS_SHARE: i32 = 2;
+
+pub fn food_matter(kind: u8) -> i32 {
+    FOOD_MATTER[usize::from(kind.min(FOOD_KINDS - 1))]
+}
+
+/// Digestion d'un pas : un quart plus vite en appétit, sans cumul.
+pub fn appetite(rate: i32, streak: u32) -> i32 {
+    if streak >= APPETITE_STREAK {
+        rate + rate / 4
+    } else {
+        rate
+    }
+}
+
+/// Énergie tirée de la matière digérée. Le corps d'un joueur, toujours en croissance, en garde
+/// l'essentiel pour grandir ; une cellule sauvage en vit, sinon elle viderait le milieu.
+pub fn energy_from(digested: i32, player: bool) -> i32 {
+    if player {
+        digested / 4
+    } else {
+        digested
+    }
+}
+
+/// Durée d'un effort, en pas : la braise la règle (1 à 2,5 s).
+pub fn burst_ticks(stats: &CellStats) -> u32 {
+    (stats.ember / 4).clamp(30, 75) as u32
+}
+
+/// Énergie d'un pas d'effort, en plus de la nage.
+pub fn burst_cost(capacity: i32) -> i32 {
+    capacity / 250
+}
+
+/// Énergie sans laquelle l'effort ne part pas.
+pub fn burst_floor(capacity: i32) -> i32 {
+    capacity / 10
+}
+
+/// Énergie rendue par un frôlement.
+pub fn graze_reward(capacity: i32) -> i32 {
+    capacity / 10
+}
+
+/// Énergie que la sœur emporte à la division.
+pub fn drains_to_sister(energy: i32) -> i32 {
+    energy / 3
+}
+
+/// Ébauches proposées à la division ; le surcroît en ajoute une.
+pub fn drafts_for(surplus: bool) -> u8 {
+    2 + u8::from(surplus)
+}
 
 /// Une cellule en mange une autre si son rayon est au moins 5/4 du sien.
 pub fn can_eat(eater_radius: i32, prey_radius: i32) -> bool {
@@ -56,7 +129,7 @@ pub fn gut_capacity(stats: &CellStats, radius: i32) -> i32 {
 
 /// Matière que les cornues transforment en un pas.
 pub fn digestion_rate(stats: &CellStats, radius: i32) -> i32 {
-    (square_um(radius) * i64::from(stats.digestion) * 80 / i64::from(UNIT)) as i32
+    (square_um(radius) * i64::from(stats.digestion) * 72 / i64::from(UNIT)) as i32
 }
 
 /// Coût d'entretien d'un pas : la membrane (proportionnelle au rayon) et les organites.

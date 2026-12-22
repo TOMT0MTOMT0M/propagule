@@ -7,11 +7,24 @@ pub const MAX_EVENTS_PER_PACKET: usize = 32;
 /// Taille maximale d'une recette d'espèce. Son contenu est opaque pour le protocole.
 pub const MAX_RECIPE_BYTES: usize = 256;
 
+/// Ébauches proposées au plus à une division.
+pub const MAX_DRAFTS: usize = 4;
+/// `Event::Ate::kind` d'une cellule avalée ; en dessous, une sorte de nourriture.
+pub const PREY: u8 = u8::MAX;
+/// Valeur des jauges pleines de `SelfState`.
+pub const FULL: u16 = 10_000;
+
 /// Intention d'un joueur. Jamais un résultat : le serveur tranche.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     /// Direction voulue, chaque axe dans -127..=127.
     Move { dx: i8, dy: i8 },
+    /// Effort tenu ou relâché.
+    Burst { active: bool },
+    /// Se diviser.
+    Divide,
+    /// Garder l'ébauche de ce rang dans la dernière `Event::Offered`.
+    Choose { index: u8 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,23 +32,76 @@ pub enum RejectReason {
     UnknownPlayer,
     OutOfBounds,
     TooFast,
+    /// Division impossible, ou pas d'ébauche à choisir.
+    NotReady,
 }
 
-/// Fait ponctuel, livré une fois et dans l'ordre (renvoyé jusqu'à l'acquit).
+/// Variante du corps proposée à la division.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Draft {
+    /// Type de l'organite ajouté ou agrandi, comme dans une recette.
+    pub kind: u8,
+    pub recipe: Vec<u8>,
+}
+
+/// Fait ponctuel, livré une fois et dans l'ordre (renvoyé jusqu'à l'acquit). `pos` : où il a
+/// lieu, en unités du protocole.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    /// `sister` : le joueur reprend une sœur vivante.
     Spawned {
         cell: u32,
+        sister: bool,
+        pos: (i32, i32),
     },
     Ate {
         target: u32,
+        /// Sorte de nourriture, ou [`PREY`].
+        kind: u8,
+        /// Matière de la bouchée, et ce que la panse en a gardé.
+        value: u32,
         gained: u32,
+        /// Rang dans la série, à partir de 1.
+        streak: u32,
+        pos: (i32, i32),
     },
-    /// Mangé par une cellule de l'espèce `by`.
-    Died {
+    TierUp {
+        tier: u8,
+        pos: (i32, i32),
+    },
+    /// Un prédateur a touché la membrane du joueur.
+    Touched {
+        hunter: u32,
         by: u8,
+        pos: (i32, i32),
     },
-    /// Recette d'une espèce, envoyée à l'entrée en jeu.
+    /// Prédateur frôlé et évité. `gained` : énergie rendue.
+    Grazed {
+        hunter: u32,
+        gained: u32,
+        pos: (i32, i32),
+    },
+    /// Mangé par la cellule `hunter`, de l'espèce `by`. `lost` : paliers non transmis.
+    Died {
+        hunter: u32,
+        by: u8,
+        lost: u8,
+        pos: (i32, i32),
+    },
+    Divided {
+        sister: u32,
+        tier: u8,
+        pos: (i32, i32),
+    },
+    /// Au plus [`MAX_DRAFTS`].
+    Offered {
+        drafts: Vec<Draft>,
+    },
+    /// Ébauche gardée : type de l'organite.
+    Drafted {
+        kind: u8,
+    },
+    /// Recette d'une espèce, envoyée à l'entrée en jeu, ou quand une ébauche la crée.
     Species {
         species: u8,
         recipe: Vec<u8>,
@@ -100,6 +166,66 @@ pub struct SelfState {
     pub energy_max: u32,
     /// Dernière commande traitée : base de la future prédiction locale.
     pub last_command: u32,
+    /// Matière digérée vers le palier suivant, de 0 à [`FULL`].
+    pub progress: u16,
+    /// Remplissage de la panse, de 0 à [`FULL`].
+    pub gut: u16,
+    /// Bouchées enchaînées.
+    pub streak: u32,
+    /// Pas restants : répit de naissance, effort en cours, attente avant le prochain effort.
+    pub shield: u32,
+    pub burst: u32,
+    pub recharge: u32,
+    /// Palier mis à l'abri.
+    pub lineage_tier: u8,
+    /// Ébauches que donnerait une division maintenant ; 0 si elle est impossible.
+    pub drafts_ready: u8,
+    /// Ébauches qui attendent un choix.
+    pub drafts_open: u8,
+}
+
+impl SelfState {
+    fn write(&self, w: &mut Writer) {
+        for v in [
+            self.cell,
+            self.energy,
+            self.energy_max,
+            self.last_command,
+            self.progress.into(),
+            self.gut.into(),
+            self.streak,
+            self.shield,
+            self.burst,
+            self.recharge,
+        ] {
+            w.var(v);
+        }
+        for v in [self.lineage_tier, self.drafts_ready, self.drafts_open] {
+            w.u8(v);
+        }
+    }
+
+    fn read(r: &mut Reader) -> Result<Self, DecodeError> {
+        let gauge = |r: &mut Reader| match r.var()? {
+            v if v <= u32::from(FULL) => Ok(v as u16),
+            _ => Err(DecodeError::Invalid("gauge")),
+        };
+        Ok(Self {
+            cell: r.var()?,
+            energy: r.var()?,
+            energy_max: r.var()?,
+            last_command: r.var()?,
+            progress: gauge(r)?,
+            gut: gauge(r)?,
+            streak: r.var()?,
+            shield: r.var()?,
+            burst: r.var()?,
+            recharge: r.var()?,
+            lineage_tier: r.u8()?,
+            drafts_ready: r.u8()?,
+            drafts_open: r.u8()?,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -174,6 +300,15 @@ impl ClientMessage {
                             w.u8(dx as u8);
                             w.u8(dy as u8);
                         }
+                        Command::Burst { active } => {
+                            w.u8(1);
+                            w.u8(active.into());
+                        }
+                        Command::Divide => w.u8(2),
+                        Command::Choose { index } => {
+                            w.u8(3);
+                            w.u8(index);
+                        }
                     }
                 }
                 w.bytes
@@ -195,7 +330,7 @@ impl ClientMessage {
                 let ack_snapshot = r.var()?;
                 let ack_event = r.var()?;
                 let first_seq = r.var()?;
-                let count = r.count(MAX_COMMANDS_PER_PACKET, 3)?;
+                let count = r.count(MAX_COMMANDS_PER_PACKET, 1)?;
                 if first_seq == 0 || first_seq.checked_add(count as u32).is_none() {
                     return Err(DecodeError::Invalid("command sequence"));
                 }
@@ -206,6 +341,9 @@ impl ClientMessage {
                             dx: r.u8()? as i8,
                             dy: r.u8()? as i8,
                         },
+                        1 => Command::Burst { active: r.flag()? },
+                        2 => Command::Divide,
+                        3 => Command::Choose { index: r.u8()? },
                         _ => return Err(DecodeError::Invalid("command")),
                     });
                 }
@@ -230,18 +368,80 @@ impl ClientMessage {
 impl Event {
     fn write(&self, w: &mut Writer) {
         match *self {
-            Self::Spawned { cell } => {
+            Self::Spawned { cell, sister, pos } => {
                 w.u8(0);
                 w.var(cell);
+                w.u8(sister.into());
+                w.point(pos);
             }
-            Self::Ate { target, gained } => {
+            Self::Ate {
+                target,
+                kind,
+                value,
+                gained,
+                streak,
+                pos,
+            } => {
                 w.u8(1);
                 w.var(target);
+                w.u8(kind);
+                w.var(value);
                 w.var(gained);
+                w.var(streak);
+                w.point(pos);
             }
-            Self::Died { by } => {
+            Self::Died {
+                hunter,
+                by,
+                lost,
+                pos,
+            } => {
                 w.u8(2);
+                w.var(hunter);
                 w.u8(by);
+                w.u8(lost);
+                w.point(pos);
+            }
+            Self::TierUp { tier, pos } => {
+                w.u8(7);
+                w.u8(tier);
+                w.point(pos);
+            }
+            Self::Touched { hunter, by, pos } => {
+                w.u8(8);
+                w.var(hunter);
+                w.u8(by);
+                w.point(pos);
+            }
+            Self::Grazed {
+                hunter,
+                gained,
+                pos,
+            } => {
+                w.u8(9);
+                w.var(hunter);
+                w.var(gained);
+                w.point(pos);
+            }
+            Self::Divided { sister, tier, pos } => {
+                w.u8(10);
+                w.var(sister);
+                w.u8(tier);
+                w.point(pos);
+            }
+            Self::Offered { ref drafts } => {
+                debug_assert!(drafts.len() <= MAX_DRAFTS);
+                w.u8(11);
+                w.var(drafts.len() as u32);
+                for d in drafts {
+                    w.u8(d.kind);
+                    w.var(d.recipe.len() as u32);
+                    w.bytes.extend_from_slice(&d.recipe);
+                }
+            }
+            Self::Drafted { kind } => {
+                w.u8(12);
+                w.u8(kind);
             }
             Self::PlayerJoined { player } => {
                 w.u8(3);
@@ -271,12 +471,25 @@ impl Event {
 
     fn read(r: &mut Reader) -> Result<Self, DecodeError> {
         Ok(match r.u8()? {
-            0 => Self::Spawned { cell: r.var()? },
+            0 => Self::Spawned {
+                cell: r.var()?,
+                sister: r.flag()?,
+                pos: r.point()?,
+            },
             1 => Self::Ate {
                 target: r.var()?,
+                kind: r.u8()?,
+                value: r.var()?,
                 gained: r.var()?,
+                streak: r.var()?,
+                pos: r.point()?,
             },
-            2 => Self::Died { by: r.u8()? },
+            2 => Self::Died {
+                hunter: r.var()?,
+                by: r.u8()?,
+                lost: r.u8()?,
+                pos: r.point()?,
+            },
             3 => Self::PlayerJoined { player: r.u8()? },
             4 => Self::PlayerLeft { player: r.u8()? },
             5 => Self::CommandRejected {
@@ -285,6 +498,7 @@ impl Event {
                     0 => RejectReason::UnknownPlayer,
                     1 => RejectReason::OutOfBounds,
                     2 => RejectReason::TooFast,
+                    3 => RejectReason::NotReady,
                     _ => return Err(DecodeError::Invalid("reject reason")),
                 },
             },
@@ -292,6 +506,37 @@ impl Event {
                 species: r.u8()?,
                 recipe: r.bytes(MAX_RECIPE_BYTES)?.to_vec(),
             },
+            7 => Self::TierUp {
+                tier: r.u8()?,
+                pos: r.point()?,
+            },
+            8 => Self::Touched {
+                hunter: r.var()?,
+                by: r.u8()?,
+                pos: r.point()?,
+            },
+            9 => Self::Grazed {
+                hunter: r.var()?,
+                gained: r.var()?,
+                pos: r.point()?,
+            },
+            10 => Self::Divided {
+                sister: r.var()?,
+                tier: r.u8()?,
+                pos: r.point()?,
+            },
+            11 => {
+                let count = r.count(MAX_DRAFTS, 2)?;
+                let mut drafts = Vec::with_capacity(count);
+                for _ in 0..count {
+                    drafts.push(Draft {
+                        kind: r.u8()?,
+                        recipe: r.bytes(MAX_RECIPE_BYTES)?.to_vec(),
+                    });
+                }
+                Self::Offered { drafts }
+            }
+            12 => Self::Drafted { kind: r.u8()? },
             _ => return Err(DecodeError::Invalid("event")),
         })
     }
@@ -326,10 +571,7 @@ impl Snapshot {
         w.var(self.seq);
         w.var(self.tick);
         w.var(self.baseline.map_or(0, |b| self.seq - b));
-        w.var(self.me.cell);
-        w.var(self.me.energy);
-        w.var(self.me.energy_max);
-        w.var(self.me.last_command);
+        self.me.write(w);
         w.u32_fixed(self.checksum);
         w.var(self.removed.len() as u32);
         let mut ids = IdWriter(0);
@@ -359,12 +601,7 @@ impl Snapshot {
             age if age < seq => Some(seq - age),
             _ => return Err(DecodeError::Invalid("baseline")),
         };
-        let me = SelfState {
-            cell: r.var()?,
-            energy: r.var()?,
-            energy_max: r.var()?,
-            last_command: r.var()?,
-        };
+        let me = SelfState::read(r)?;
         let checksum = r.u32_fixed()?;
         let count = r.count(MAX_ENTITIES, 1)?;
         let mut removed = Vec::with_capacity(count);

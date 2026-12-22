@@ -54,6 +54,11 @@ impl Writer {
     pub fn var_signed(&mut self, v: i32) {
         self.var(((v << 1) ^ (v >> 31)) as u32);
     }
+
+    pub fn point(&mut self, (x, y): (i32, i32)) {
+        self.var_signed(x);
+        self.var_signed(y);
+    }
 }
 
 pub(crate) struct Reader<'a> {
@@ -98,6 +103,18 @@ impl<'a> Reader<'a> {
     pub fn var_signed(&mut self) -> Result<i32, DecodeError> {
         let v = self.var()?;
         Ok((v >> 1) as i32 ^ -((v & 1) as i32))
+    }
+
+    pub fn point(&mut self) -> Result<(i32, i32), DecodeError> {
+        Ok((self.var_signed()?, self.var_signed()?))
+    }
+
+    pub fn flag(&mut self) -> Result<bool, DecodeError> {
+        match self.u8()? {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => Err(DecodeError::Invalid("flag")),
+        }
     }
 
     /// Nombre d'éléments à suivre. Chacun occupe au moins `min_size` octets :

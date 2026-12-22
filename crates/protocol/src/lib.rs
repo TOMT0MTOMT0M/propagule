@@ -14,8 +14,9 @@ mod view;
 mod wire;
 
 pub use messages::{
-    ClientMessage, Command, Event, Refusal, RejectReason, SelfState, ServerMessage, Snapshot,
-    Welcome, MAX_COMMANDS_PER_PACKET, MAX_EVENTS_PER_PACKET, MAX_RECIPE_BYTES,
+    ClientMessage, Command, Draft, Event, Refusal, RejectReason, SelfState, ServerMessage,
+    Snapshot, Welcome, FULL, MAX_COMMANDS_PER_PACKET, MAX_DRAFTS, MAX_EVENTS_PER_PACKET,
+    MAX_RECIPE_BYTES, PREY,
 };
 pub use replica::{ApplyError, Replica, SnapshotEncoder, HISTORY};
 pub use view::{
@@ -25,7 +26,7 @@ pub use view::{
 pub use wire::DecodeError;
 
 /// À incrémenter à chaque changement du format.
-pub const PROTOCOL_VERSION: u8 = 2;
+pub const PROTOCOL_VERSION: u8 = 3;
 /// Taille maximale d'un message client accepté par le serveur.
 pub const MAX_CLIENT_MESSAGE: usize = 512;
 /// Taille maximale d'un message serveur accepté par le client.

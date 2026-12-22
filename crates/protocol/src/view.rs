@@ -22,15 +22,18 @@ pub struct Identity {
     pub kind: EntityKind,
     /// Joueur propriétaire, 0 si aucun.
     pub owner: u8,
+    /// Espèce d'une cellule, sorte d'une nourriture.
     pub species: u8,
 }
 
 impl Identity {
-    pub const FOOD: Self = Self {
-        kind: EntityKind::Food,
-        owner: 0,
-        species: 0,
-    };
+    pub const fn food(sort: u8) -> Self {
+        Self {
+            kind: EntityKind::Food,
+            owner: 0,
+            species: sort,
+        }
+    }
 }
 
 /// Ce qu'un client voit d'une entité. Longueurs en 16e de micromètre. Une nourriture n'a que
@@ -210,8 +213,10 @@ impl EntityDelta {
 
     pub(crate) fn write(&self, w: &mut Writer) {
         w.u8(self.mask());
-        if let Some(identity) = self.new.filter(|i| i.kind == EntityKind::Cell) {
-            w.u8(identity.owner);
+        if let Some(identity) = self.new {
+            if identity.kind == EntityKind::Cell {
+                w.u8(identity.owner);
+            }
             w.u8(identity.species);
         }
         for (x, y) in [self.pos, self.vel].into_iter().flatten() {
@@ -238,7 +243,7 @@ impl EntityDelta {
         }
         let new = match (mask & NEW != 0, mask & FOOD != 0) {
             (false, _) => None,
-            (true, true) => Some(Identity::FOOD),
+            (true, true) => Some(Identity::food(r.u8()?)),
             (true, false) => Some(Identity {
                 kind: EntityKind::Cell,
                 owner: r.u8()?,

@@ -74,6 +74,7 @@ fn the_first_minute_is_alive_safe_and_makes_you_grow() {
         let mut closest = i32::MAX;
         let mut grown = vec![];
         let mut died = None;
+        let (mut energy, mut lowest) = (vec![], 100);
         for tick in 1..=60 * TICK_HZ {
             let Some(me) = world.cell(id) else {
                 died = Some(tick / TICK_HZ);
@@ -92,10 +93,17 @@ fn the_first_minute_is_alive_safe_and_makes_you_grow() {
                 world.apply(1, Action::Move { dx, dy }).unwrap();
             }
             world.step();
+            if let Some(me) = world.cell(id) {
+                let percent = i64::from(me.energy) * 100 / i64::from(world.energy_capacity(me));
+                lowest = lowest.min(percent);
+                energy.push(percent);
+            }
         }
+        let mean = energy.iter().sum::<i64>() / energy.len() as i64;
         println!(
             "seed {seed}: {food} food, {prey} prey in view, danger at {closest} um, \
-             tiers at {grown:?} s, died at {died:?}"
+             tiers at {grown:?} s, died at {died:?}, \
+             energy {mean} % (lowest {lowest} %)"
         );
         // Garanti pour toute graine.
         assert!(food >= 20 && prey >= 3 && closest >= SAFE_UM, "seed {seed}");

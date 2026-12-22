@@ -24,7 +24,7 @@ fn entity(id: u32, rng: &mut Lcg) -> EntityState {
     let still = EntityState {
         x: coord(rng),
         y: coord(rng),
-        ..EntityState::blank(id, Identity::FOOD)
+        ..EntityState::blank(id, Identity::food(id as u8 % 4))
     };
     if food {
         return still;
@@ -146,12 +146,53 @@ fn samples() -> (Vec<ClientMessage>, Vec<ServerMessage>) {
         entities: (1..40).map(|id| entity(id, &mut rng)).collect(),
     };
     let events = vec![
-        Event::Spawned { cell: 9 },
+        Event::Spawned {
+            cell: 9,
+            sister: true,
+            pos: (-5, 90_000),
+        },
         Event::Ate {
             target: 1_000_000,
+            kind: PREY,
+            value: 45_000,
             gained: 25_000,
+            streak: 7,
+            pos: (1, 2),
         },
-        Event::Died { by: 2 },
+        Event::TierUp {
+            tier: 4,
+            pos: (3, 4),
+        },
+        Event::Touched {
+            hunter: 70_000,
+            by: 2,
+            pos: (5, 6),
+        },
+        Event::Grazed {
+            hunter: 70_000,
+            gained: 40_000,
+            pos: (7, 8),
+        },
+        Event::Died {
+            hunter: 70_000,
+            by: 2,
+            lost: 1,
+            pos: (9, 10),
+        },
+        Event::Divided {
+            sister: 12,
+            tier: 4,
+            pos: (11, 12),
+        },
+        Event::Offered {
+            drafts: (0..3)
+                .map(|kind| Draft {
+                    kind,
+                    recipe: vec![kind; 90],
+                })
+                .collect(),
+        },
+        Event::Drafted { kind: 1 },
         Event::Species {
             species: 1,
             recipe: (0..MAX_RECIPE_BYTES).map(|b| b as u8).collect(),
@@ -160,7 +201,7 @@ fn samples() -> (Vec<ClientMessage>, Vec<ServerMessage>) {
         Event::PlayerLeft { player: 2 },
         Event::CommandRejected {
             seq: 5,
-            reason: RejectReason::TooFast,
+            reason: RejectReason::NotReady,
         },
     ];
     let me = SelfState {
@@ -168,6 +209,15 @@ fn samples() -> (Vec<ClientMessage>, Vec<ServerMessage>) {
         energy: 50_000,
         energy_max: 80_000,
         last_command: 12,
+        progress: FULL,
+        gut: 1,
+        streak: 7,
+        shield: 240,
+        burst: 45,
+        recharge: 90,
+        lineage_tier: 3,
+        drafts_ready: 2,
+        drafts_open: 3,
     };
     let snapshot = SnapshotEncoder::default().encode(view, me, 4, events);
     let client = vec![
@@ -180,6 +230,9 @@ fn samples() -> (Vec<ClientMessage>, Vec<ServerMessage>) {
             commands: vec![
                 Command::Move { dx: -127, dy: 127 },
                 Command::Move { dx: 0, dy: -128 },
+                Command::Burst { active: true },
+                Command::Divide,
+                Command::Choose { index: 2 },
             ],
         },
         ClientMessage::Bye { token: 1 },

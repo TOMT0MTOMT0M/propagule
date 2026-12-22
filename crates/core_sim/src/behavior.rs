@@ -1,8 +1,7 @@
 //! Conduite des cellules sauvages : fuir plus gros, chasser plus petit, sinon se nourrir.
 
 use crate::grid::Grid;
-use crate::rules::can_eat;
-use crate::world::{Cell, Food};
+use crate::world::{hunts, Cell, Food};
 use crate::{Rng, Vec2, UNITS_PER_UM};
 
 /// Une cellule sauvage décide tous les `THINK_PERIOD` pas.
@@ -50,11 +49,11 @@ pub fn think(
             continue;
         }
         let candidate = Some((gap, cells[i].id, other.pos));
-        if can_eat(other.radius, me.radius) {
+        if hunts(&cells[i], &cells[index]) {
             if gap <= alarm && (threat.is_none() || candidate < threat) {
                 threat = candidate;
             }
-        } else if !can_eat(me.radius, other.radius) {
+        } else if !hunts(&cells[index], &cells[i]) {
             continue;
         } else if cells[i].shield > 0 {
             if newborn.is_none() || candidate < newborn {

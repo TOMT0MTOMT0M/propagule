@@ -10,6 +10,7 @@
 //! gratuitement. À réévaluer quand le nombre de composants grandira.
 
 mod behavior;
+mod draft;
 mod forage;
 mod grid;
 mod motion;
@@ -19,6 +20,7 @@ mod vec2;
 mod world;
 
 pub use creature_core::cell::CellRecipe;
+pub use draft::Draft;
 pub use motion::Body;
 pub use rng::{Rng, RNG_VERSION};
 pub use vec2::Vec2;
@@ -27,6 +29,8 @@ pub use world::{
     WorldConfig,
 };
 
+/// À incrémenter quand une règle change : entre dans `World::state_hash`.
+pub const RULES_VERSION: u32 = 2;
 /// Pas de simulation par seconde.
 pub const TICK_HZ: u32 = 30;
 /// Unités de virgule fixe par micromètre.

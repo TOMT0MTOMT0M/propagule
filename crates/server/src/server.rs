@@ -2,11 +2,11 @@ use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, VecDeque};
 use std::hash::{BuildHasher, Hasher};
 
-use core_sim::{Action, PlayerId, SimEvent, World, TICK_HZ, UNITS_PER_UM};
+use core_sim::{rules, Action, PlayerId, SimEvent, Vec2, World, TICK_HZ, UNITS_PER_UM};
 use creature_core::cell;
 use protocol::{
-    ClientMessage, Command, DecodeError, Event, Refusal, RejectReason, SelfState, ServerMessage,
-    SnapshotEncoder, Welcome, MAX_EVENTS_PER_PACKET, WIRE_UNITS_PER_UM,
+    ClientMessage, Command, DecodeError, Draft, Event, Refusal, RejectReason, SelfState,
+    ServerMessage, SnapshotEncoder, Welcome, FULL, MAX_EVENTS_PER_PACKET, PREY, WIRE_UNITS_PER_UM,
 };
 use transport::{PeerId, Transport};
 
@@ -71,6 +71,8 @@ struct Session {
     events: VecDeque<Event>,
     /// Numéro du premier événement de `events`.
     first_event: u32,
+    /// Espèces dont la recette a déjà été mise en file.
+    species_told: usize,
 }
 
 impl Session {
@@ -131,6 +133,12 @@ impl<T: Transport> Server<T> {
     pub fn players(&self) -> impl Iterator<Item = (PlayerId, PeerId)> + '_ {
         let confirmed = self.sessions.iter().filter(|(_, s)| s.confirmed);
         confirmed.map(|(&peer, s)| (s.player, peer))
+    }
+
+    /// Change le palier d'un joueur sans jouer : captures et tests seulement. Aucun message
+    /// réseau n'y mène.
+    pub fn force_tier(&mut self, player: PlayerId, tier: u8) {
+        self.world.force_tier(player, tier);
     }
 
     /// En pause, le monde n'avance plus mais les clients restent servis.
@@ -220,6 +228,7 @@ impl<T: Transport> Server<T> {
                 encoder: SnapshotEncoder::default(),
                 events: VecDeque::new(),
                 first_event: 1,
+                species_told: 0,
             };
             self.sessions.insert(peer, session);
         }
@@ -252,11 +261,7 @@ impl<T: Transport> Server<T> {
         if !session.confirmed {
             session.confirmed = true;
             let player = session.player;
-            // Une fois par session : les vues ne citent ensuite que le numéro d'espèce.
-            for (species, s) in (0..).zip(self.world.species()) {
-                let recipe = cell::encode(&s.recipe);
-                session.push_event(Event::Species { species, recipe });
-            }
+            tell_species(session, &self.world);
             self.world.join(player);
             self.broadcast(peer, Event::PlayerJoined { player });
         }
@@ -284,8 +289,12 @@ impl<T: Transport> Server<T> {
                 continue;
             }
             session.command_budget -= 1;
-            let Command::Move { dx, dy } = *command;
-            let action = Action::Move { dx, dy };
+            let action = match *command {
+                Command::Move { dx, dy } => Action::Move { dx, dy },
+                Command::Burst { active } => Action::Burst { active },
+                Command::Divide => Action::Divide,
+                Command::Choose { index } => Action::Choose { index },
+            };
             match self.world.apply(session.player, action) {
                 Ok(()) => self.stats.accepted_commands += 1,
                 Err(reason) => {
@@ -293,6 +302,7 @@ impl<T: Transport> Server<T> {
                     let reason = match reason {
                         core_sim::RejectReason::UnknownPlayer => RejectReason::UnknownPlayer,
                         core_sim::RejectReason::OutOfBounds => RejectReason::OutOfBounds,
+                        core_sim::RejectReason::NotReady => RejectReason::NotReady,
                     };
                     session.push_event(Event::CommandRejected { seq, reason });
                 }
@@ -342,19 +352,12 @@ impl<T: Transport> Server<T> {
     }
 
     fn dispatch_events(&mut self) {
+        // Avant les faits du pas : une forme nouvelle est connue avant d'être vue.
+        for session in self.sessions.values_mut().filter(|s| s.confirmed) {
+            tell_species(session, &self.world);
+        }
         for event in self.world.drain_events() {
-            let (player, event) = match event {
-                SimEvent::Spawned { player, cell } => (player, Event::Spawned { cell }),
-                SimEvent::Ate {
-                    player,
-                    target,
-                    gained,
-                } => {
-                    let gained = gained.max(0) as u32;
-                    (player, Event::Ate { target, gained })
-                }
-                SimEvent::Died { player, by } => (player, Event::Died { by }),
-            };
+            let (player, event) = translate(event);
             if let Some(s) = self.sessions.values_mut().find(|s| s.player == player) {
                 s.push_event(event);
             }
@@ -379,12 +382,24 @@ impl<T: Transport> Server<T> {
                 .world
                 .player(session.player)
                 .and_then(|p| self.world.cell(p.cell));
-            let me = SelfState {
-                cell: cell.map_or(0, |c| c.id),
-                energy: cell.map_or(0, |c| c.energy.max(0) as u32),
-                energy_max: cell.map_or(0, |c| self.world.energy_capacity(c).max(0) as u32),
+            let mut me = SelfState {
                 last_command: session.last_command,
+                ..SelfState::default()
             };
+            if let Some(p) = self.world.player(session.player) {
+                me.streak = p.streak;
+                me.lineage_tier = p.lineage_tier;
+                me.drafts_open = p.drafts.len() as u8;
+                me.drafts_ready = self.world.drafts_ready(p.id);
+            }
+            if let Some(c) = cell {
+                me.cell = c.id;
+                me.energy = c.energy.max(0) as u32;
+                me.energy_max = self.world.energy_capacity(c).max(0) as u32;
+                me.progress = gauge(c.growth, rules::growth_needed(c.tier));
+                me.gut = gauge(c.gut, self.world.gut_capacity(c));
+                (me.shield, me.burst, me.recharge) = (c.shield, c.burst, c.recharge);
+            }
             let events = session.events.iter().take(MAX_EVENTS_PER_PACKET);
             let events = events.cloned().collect();
             let snapshot = session
@@ -398,6 +413,122 @@ impl<T: Transport> Server<T> {
 
     fn send(&mut self, peer: PeerId, message: &ServerMessage) {
         let _ = self.transport.send(peer, &message.encode());
+    }
+}
+
+/// Met en file les recettes que ce client ne connaît pas encore, une seule fois chacune : les
+/// vues ne citent ensuite que le numéro d'espèce.
+fn tell_species(session: &mut Session, world: &World) {
+    let species = world.species();
+    for (number, s) in species.iter().enumerate().skip(session.species_told) {
+        session.push_event(Event::Species {
+            species: number as u8,
+            recipe: cell::encode(&s.recipe),
+        });
+    }
+    session.species_told = species.len();
+}
+
+fn gauge(value: i32, full: i32) -> u16 {
+    let share = i64::from(value) * i64::from(FULL) / i64::from(full.max(1));
+    share.clamp(0, FULL.into()) as u16
+}
+
+/// Du fait de la simulation au message, avec son destinataire.
+fn translate(event: SimEvent) -> (PlayerId, Event) {
+    let point = |pos: Vec2| {
+        let shrink = UNITS_PER_UM / WIRE_UNITS_PER_UM;
+        (pos.x.div_euclid(shrink), pos.y.div_euclid(shrink))
+    };
+    let amount = |v: i32| v.max(0) as u32;
+    match event {
+        SimEvent::Spawned {
+            player,
+            cell,
+            sister,
+            pos,
+        } => {
+            let pos = point(pos);
+            (player, Event::Spawned { cell, sister, pos })
+        }
+        SimEvent::Ate {
+            player,
+            target,
+            food,
+            value,
+            gained,
+            streak,
+            pos,
+        } => {
+            let ate = Event::Ate {
+                target,
+                kind: food.unwrap_or(PREY),
+                value: amount(value),
+                gained: amount(gained),
+                streak,
+                pos: point(pos),
+            };
+            (player, ate)
+        }
+        SimEvent::TierUp { player, tier, pos } => {
+            let pos = point(pos);
+            (player, Event::TierUp { tier, pos })
+        }
+        SimEvent::Touched {
+            player,
+            hunter,
+            by,
+            pos,
+        } => {
+            let pos = point(pos);
+            (player, Event::Touched { hunter, by, pos })
+        }
+        SimEvent::Grazed {
+            player,
+            hunter,
+            gained,
+            pos,
+        } => {
+            let grazed = Event::Grazed {
+                hunter,
+                gained: amount(gained),
+                pos: point(pos),
+            };
+            (player, grazed)
+        }
+        SimEvent::Died {
+            player,
+            hunter,
+            by,
+            lost,
+            pos,
+        } => {
+            let died = Event::Died {
+                hunter,
+                by,
+                lost,
+                pos: point(pos),
+            };
+            (player, died)
+        }
+        SimEvent::Divided {
+            player,
+            sister,
+            tier,
+            pos,
+        } => {
+            let pos = point(pos);
+            (player, Event::Divided { sister, tier, pos })
+        }
+        SimEvent::Offered { player, drafts } => {
+            let drafts = drafts.iter().map(|d| Draft {
+                kind: d.kind as u8,
+                recipe: cell::encode(&d.recipe),
+            });
+            let drafts = drafts.collect();
+            (player, Event::Offered { drafts })
+        }
+        SimEvent::Drafted { player, kind } => (player, Event::Drafted { kind: kind as u8 }),
     }
 }
 

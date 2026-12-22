@@ -291,6 +291,50 @@ fn the_client_sees_its_player_grow() {
     }
 }
 
+/// Tout le trajet d'une division : intentions du client, faits et jauges en retour, forme
+/// nouvelle connue du client.
+#[test]
+fn a_division_and_its_draft_reach_the_client() {
+    let (mut server, _connector, mut client, _) = connected();
+    let run = |client: &mut Client<MemoryClient>, server: &mut Server<MemoryServer>| {
+        for _ in 0..8 {
+            client.send();
+            server.tick();
+            client.receive(|_| {});
+        }
+        client.take_events()
+    };
+    let born = client.me();
+    assert!(born.shield > 0 && born.drafts_ready == 0);
+    client.command(Command::Divide);
+    let refused = run(&mut client, &mut server);
+    assert!(refused.iter().any(|e| matches!(
+        e,
+        Event::CommandRejected {
+            reason: RejectReason::NotReady,
+            ..
+        }
+    )));
+    server.force_tier(1, 4);
+    run(&mut client, &mut server);
+    assert_eq!((client.me().lineage_tier, client.me().drafts_ready), (3, 2));
+    client.command(Command::Divide);
+    let events = run(&mut client, &mut server);
+    let offered = events.iter().find_map(|e| match e {
+        Event::Offered { drafts } => Some(drafts.clone()),
+        _ => None,
+    });
+    let offered = offered.expect("drafts");
+    assert_eq!((offered.len(), client.me().drafts_open), (2, 2));
+    assert_eq!(client.me().lineage_tier, 4);
+    client.command(Command::Choose { index: 1 });
+    run(&mut client, &mut server);
+    let me = client.view().unwrap().get(client.me().cell).unwrap();
+    let recipe = client.recipe(me.identity.species);
+    assert_eq!(recipe, Some(offered[1].recipe.as_slice()));
+    assert_eq!(client.invalid_messages(), 0);
+}
+
 #[test]
 fn each_recipe_is_delivered_once() {
     let (mut server, _connector, mut client, _) = connected();

@@ -2,8 +2,8 @@
 //! mémoire. L'affichage ne lit que ce que le client a reçu.
 
 use core_sim::{World, WorldConfig, TICK_HZ};
-use protocol::Command;
-use server::{Bot, Client, Server, ServerConfig};
+use protocol::{Command, Draft, Event};
+use server::{Bot, Client, ClientState, Server, ServerConfig};
 use transport::memory::{memory_link, MemoryClient, MemoryServer};
 
 use crate::presenter::Presenter;
@@ -12,30 +12,49 @@ use crate::presenter::Presenter;
 const MAX_STEPS: u32 = 10;
 /// Pas accordés au client pour entrer en jeu ; il lui en faut une dizaine.
 const JOIN_STEPS: u32 = 60;
+/// Lignées rivales d'une partie normale, et au plus (douze joueurs en tout).
+pub const RIVALS: u8 = 3;
+pub const MAX_RIVALS: u8 = 11;
+/// Événements gardés si l'affichage ne les lit pas ; les plus anciens sont oubliés.
+const MAX_EVENTS: usize = 256;
 
 pub struct Solo {
     server: Server<MemoryServer>,
     client: Client<MemoryClient>,
-    bot: Option<Bot<MemoryClient>>,
+    /// Lignées rivales : des clients comme les autres, que de vrais joueurs pourront remplacer.
+    rivals: Vec<Bot<MemoryClient>>,
     pub presenter: Presenter,
     /// Temps pas encore simulé, en pas.
     backlog: f64,
     wish: (i8, i8),
     sent: (i8, i8),
+    pressing: bool,
+    events: Vec<Event>,
+    /// Ébauches proposées, tant qu'aucune n'est choisie.
+    drafts: Vec<Draft>,
 }
 
 impl Solo {
-    pub fn start(seed: u64, with_bot: bool) -> Self {
+    pub fn start(seed: u64, rivals: u8) -> Self {
         let (transport, connector) = memory_link();
         let world = World::new(seed, WorldConfig::default());
+        // Le joueur se connecte le premier.
+        let client = Client::new(connector.connect());
+        let rivals = (0..rivals.min(MAX_RIVALS)).map(|n| {
+            let seed = seed.wrapping_add(n.into());
+            Bot::new(connector.connect(), seed)
+        });
         let mut solo = Self {
             server: Server::new(world, transport, ServerConfig::default()),
-            client: Client::new(connector.connect()),
-            bot: with_bot.then(|| Bot::new(connector.connect(), seed)),
+            client,
+            rivals: rivals.collect(),
             presenter: Presenter::default(),
             backlog: 0.0,
             wish: (0, 0),
             sent: (0, 0),
+            pressing: false,
+            events: Vec::new(),
+            drafts: Vec::new(),
         };
         for _ in 0..JOIN_STEPS {
             solo.step();
@@ -58,6 +77,37 @@ impl Solo {
         // La conversion sature et donne 0 pour NaN.
         let axis = |v: f32| (v * scale).round() as i8;
         self.wish = (axis(x), axis(y));
+    }
+
+    /// Effort tenu ou relâché. Un seul message par changement.
+    pub fn set_burst(&mut self, active: bool) {
+        if active != self.pressing && self.client.command(Command::Burst { active }).is_some() {
+            self.pressing = active;
+        }
+    }
+
+    pub fn divide(&mut self) {
+        self.client.command(Command::Divide);
+    }
+
+    pub fn choose(&mut self, index: u8) {
+        self.client.command(Command::Choose { index });
+    }
+
+    /// Événements reçus depuis le dernier appel.
+    pub fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+
+    pub fn drafts(&self) -> &[Draft] {
+        &self.drafts
+    }
+
+    /// Change le palier du joueur sur le serveur local, pour une capture.
+    pub fn force_tier(&mut self, tier: u8) {
+        if let ClientState::Connected(welcome) = self.client.state() {
+            self.server.force_tier(welcome.player, tier);
+        }
     }
 
     pub fn advance(&mut self, delta: f64) {
@@ -93,12 +143,22 @@ impl Solo {
             }
         }
         self.client.send();
-        if let Some(bot) = &mut self.bot {
+        for bot in &mut self.rivals {
             bot.update(|_| {});
         }
         self.server.tick();
         let presenter = &mut self.presenter;
         self.client.receive(|view| presenter.push(view));
+        for event in self.client.take_events() {
+            match &event {
+                Event::Offered { drafts } => self.drafts.clone_from(drafts),
+                Event::Drafted { .. } => self.drafts.clear(),
+                _ => {}
+            }
+            self.events.push(event);
+        }
+        let excess = self.events.len().saturating_sub(MAX_EVENTS);
+        self.events.drain(..excess);
     }
 }
 
@@ -110,7 +170,7 @@ mod tests {
 
     #[test]
     fn a_solo_game_starts_ready_moves_and_eats() {
-        let mut solo = Solo::start(1, false);
+        let mut solo = Solo::start(1, 0);
         let born = solo.presenter.player();
         assert!(born.cell.id > 0 && born.cell.radius > 0.0);
         assert!(born.energy > 0.4 && born.energy <= 1.0);
@@ -138,24 +198,55 @@ mod tests {
     }
 
     #[test]
-    fn a_bot_shares_the_world_and_runs_are_repeatable() {
-        let play = |with_bot| {
-            let mut solo = Solo::start(9, with_bot);
+    fn events_burst_and_drafts_reach_the_display() {
+        let mut solo = Solo::start(1, 0);
+        let play = |solo: &mut Solo| (0..30).for_each(|_| solo.advance(FRAME));
+        let born = |e: &Event| matches!(e, Event::Spawned { sister: false, .. });
+        assert!(solo.take_events().iter().any(born));
+        assert!(solo.take_events().is_empty());
+        assert!(solo.presenter.me().shield > 0);
+        assert!(solo.presenter.food().any(|(_, kind)| kind > 0));
+
+        solo.set_wish(1.0, 0.0);
+        solo.set_burst(true);
+        play(&mut solo);
+        assert!(solo.presenter.me().burst > 0);
+        solo.set_burst(false);
+        solo.force_tier(5);
+        play(&mut solo);
+        let me = solo.presenter.me();
+        assert_eq!((me.burst, me.lineage_tier, me.drafts_ready), (0, 3, 3));
+        assert_eq!(solo.presenter.player().cell.tier, 5);
+        solo.divide();
+        play(&mut solo);
+        assert_eq!(solo.drafts().len(), 3);
+        solo.choose(2);
+        play(&mut solo);
+        assert!(solo.drafts().is_empty() && solo.presenter.me().lineage_tier == 5);
+        let events = solo.take_events();
+        let drafted = |e: &Event| matches!(e, Event::Drafted { .. });
+        assert!(events.iter().any(drafted));
+    }
+
+    #[test]
+    fn rivals_share_the_world_and_runs_are_repeatable() {
+        let play = |rivals| {
+            let mut solo = Solo::start(9, rivals);
             for frame in 0..900 {
                 solo.set_wish((frame as f32 / 100.0).cos(), 0.5);
                 solo.advance(FRAME);
             }
-            assert_eq!(solo.server.players().count(), 1 + usize::from(with_bot));
-            assert!(solo.bot.as_ref().is_none_or(|b| b.meals > 0));
+            assert_eq!(solo.server.players().count(), 1 + usize::from(rivals));
+            assert!(solo.rivals.iter().all(|b| b.meals > 0));
             solo.state_hash()
         };
-        assert_eq!(play(true), play(true));
-        assert_ne!(play(true), play(false));
+        assert_eq!(play(RIVALS), play(RIVALS));
+        assert_ne!(play(RIVALS), play(0));
     }
 
     #[test]
     fn hostile_input_and_long_freezes_are_harmless() {
-        let mut solo = Solo::start(2, false);
+        let mut solo = Solo::start(2, 0);
         for (x, y) in [
             (f32::NAN, 1.0),
             (f32::INFINITY, 0.0),

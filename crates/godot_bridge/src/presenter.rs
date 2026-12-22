@@ -18,6 +18,8 @@ const HISTORY: usize = 12;
 pub struct CellPose {
     pub id: u32,
     pub species: u8,
+    /// Joueur ou bot qui la mène, 0 pour une cellule sans maître.
+    pub owner: u8,
     pub pos: [f32; 2],
     /// Dans `-PI..PI`.
     pub heading: f32,
@@ -81,6 +83,11 @@ impl Presenter {
         self.player
     }
 
+    /// Dernier état exact du joueur, sans interpolation.
+    pub fn me(&self) -> SelfState {
+        self.me
+    }
+
     /// Cellules visibles à l'instant affiché, dans l'ordre des identifiants.
     pub fn cells(&self) -> impl Iterator<Item = CellPose> + '_ {
         let shown = self.views.front().into_iter().flat_map(|v| &v.entities);
@@ -89,11 +96,12 @@ impl Presenter {
             .map(|e| self.pose(e))
     }
 
-    pub fn food(&self) -> impl Iterator<Item = [f32; 2]> + '_ {
+    /// Position et sorte de chaque nourriture visible.
+    pub fn food(&self) -> impl Iterator<Item = ([f32; 2], u8)> + '_ {
         let shown = self.views.front().into_iter().flat_map(|v| &v.entities);
         shown
             .filter(|e| e.identity.kind == EntityKind::Food)
-            .map(|e| [micrometers(e.x), micrometers(e.y)])
+            .map(|e| (position((e.x, e.y)), e.identity.species))
     }
 
     /// Pose de `from` (première vue), interpolée vers la vue suivante si l'entité y est encore.
@@ -139,6 +147,11 @@ impl Presenter {
     }
 }
 
+/// Point du protocole, en micromètres.
+pub fn position((x, y): (i32, i32)) -> [f32; 2] {
+    [micrometers(x), micrometers(y)]
+}
+
 fn micrometers(v: i32) -> f32 {
     v as f32 / WIRE_UNITS_PER_UM as f32
 }
@@ -151,7 +164,8 @@ fn convert(e: &EntityState) -> CellPose {
     CellPose {
         id: e.id,
         species: e.identity.species,
-        pos: [micrometers(e.x), micrometers(e.y)],
+        owner: e.identity.owner,
+        pos: position((e.x, e.y)),
         heading: wrap(f32::from(e.heading) / f32::from(HEADING_STEPS) * TAU),
         radius: micrometers(e.radius.into()),
         tier: e.tier,
@@ -187,7 +201,7 @@ mod tests {
             cell: 7,
             energy: 30,
             energy_max: 60,
-            last_command: 0,
+            ..SelfState::default()
         };
         let mut presenter = Presenter::default();
         let (mut last, mut steps) = (None, Vec::new());
@@ -225,7 +239,7 @@ mod tests {
             cell: 7,
             energy: 1,
             energy_max: 1,
-            last_command: 0,
+            ..SelfState::default()
         };
         let mut presenter = Presenter::default();
         presenter.push(&view(2, 160, 0));

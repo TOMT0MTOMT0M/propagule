@@ -57,7 +57,7 @@ pub fn truth(world: &World, player: u8, radii: i32) -> View {
             let state = EntityState {
                 x: shrink(f.pos.x),
                 y: shrink(f.pos.y),
-                ..EntityState::blank(f.id, Identity::FOOD)
+                ..EntityState::blank(f.id, Identity::food(f.kind))
             };
             all.insert(f.id, state);
         }

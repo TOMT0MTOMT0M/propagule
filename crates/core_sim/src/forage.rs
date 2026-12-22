@@ -3,6 +3,7 @@
 //! Une nappe s'épuise après un certain nombre d'amas, puis une autre se forme ailleurs : rester
 //! sur place ne nourrit pas longtemps.
 
+use crate::rules::{FOOD_CRUMB, FOOD_DROP, FOOD_FIBER, FOOD_PEARL};
 use crate::{Rng, Vec2, UNITS_PER_UM};
 
 /// Une nappe pour chaque carré de ce côté, en moyenne.
@@ -14,8 +15,11 @@ const PATCH_CLUMPS: (i32, i32) = (30, 60);
 /// Grains par amas.
 const CLUMP_GRAINS: (i32, i32) = (5, 10);
 const CLUMP_RADIUS: i32 = 18 * UNITS_PER_UM;
-/// Un amas sur `STRAY` se réduit à des grains isolés, hors des nappes.
+/// Un amas sur `STRAY` se réduit à un grain isolé, hors des nappes : toujours une perle.
 const STRAY: u32 = 4;
+/// Sur dix grains d'un amas : des miettes, des fibres, et le reste en gouttes.
+const CRUMBS: u32 = 6;
+const FIBERS: u32 = 3;
 /// Tirages au plus pour trouver un amas qui convient.
 const TRIES: u32 = 16;
 
@@ -55,12 +59,12 @@ impl Forage {
         }
     }
 
-    /// Place du prochain grain. `fits` juge le centre d'un nouvel amas ; à défaut, le dernier
+    /// Place et sorte du prochain grain. `fits` juge le centre d'un nouvel amas ; à défaut, le dernier
     /// tiré est gardé.
-    pub fn next(&mut self, size: i32, rng: &mut Rng, fits: impl Fn(Vec2) -> bool) -> Vec2 {
+    pub fn next(&mut self, size: i32, rng: &mut Rng, fits: impl Fn(Vec2) -> bool) -> (Vec2, u8) {
         if self.grains_left > 0 {
             self.grains_left -= 1;
-            return scatter(self.clump, CLUMP_RADIUS, size, rng);
+            return self.grain(size, rng);
         }
         let stray = rng.below(STRAY) == 0;
         let mut index = 0;
@@ -77,14 +81,19 @@ impl Forage {
             }
         }
         if stray {
-            return self.clump;
+            return (self.clump, FOOD_PEARL);
         }
         self.grains_left = rng.range(CLUMP_GRAINS.0, CLUMP_GRAINS.1) - 1;
         self.patches[index].clumps_left -= 1;
         if self.patches[index].clumps_left == 0 {
             self.patches[index] = Patch::random(size, rng);
         }
-        scatter(self.clump, CLUMP_RADIUS, size, rng)
+        self.grain(size, rng)
+    }
+
+    fn grain(&self, size: i32, rng: &mut Rng) -> (Vec2, u8) {
+        let pos = scatter(self.clump, CLUMP_RADIUS, size, rng);
+        (pos, grain_kind(rng))
     }
 
     /// Tout l'état, pour l'empreinte du monde.
@@ -93,6 +102,15 @@ impl Forage {
         [self.clump.x, self.clump.y, self.grains_left]
             .into_iter()
             .chain(patches.flat_map(|p| [p.center.x, p.center.y, p.radius, p.clumps_left]))
+    }
+}
+
+/// Sorte d'un grain d'amas.
+pub fn grain_kind(rng: &mut Rng) -> u8 {
+    match rng.below(10) {
+        n if n < CRUMBS => FOOD_CRUMB,
+        n if n < CRUMBS + FIBERS => FOOD_FIBER,
+        _ => FOOD_DROP,
     }
 }
 
