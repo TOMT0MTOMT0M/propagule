@@ -42,14 +42,14 @@ func _process(_delta: float) -> void:
 	var night_value: Variant = _dome.get_shader_parameter("night")
 	var day := 1.0 - (float(night_value) if night_value != null else 0.0)
 	var high := rad_to_deg(asin(clampf(toward.y, -1.0, 1.0)))
-	var low := (1.0 - smoothstep(5.0, 30.0, high)) * day
+	var low := (1.0 - smoothstep(4.0, 16.0, high)) * day
 	# Le soleil du matin est à l'est (x > 0), celui du soir à l'ouest (azimuts de `day_light.gd`).
 	var morning := 1.0 if toward.x > 0.0 else 0.0
 	var clear := 1.0 - cloud
 	var gold := low * clear * (1.0 - morning)
 	var fresh := low * clear * morning
 	# Halo de brume du côté du soleil : plus large quand il est bas.
-	_air.fog_sun_scatter = (0.05 + 0.08 * low) * clear * day
+	_air.fog_sun_scatter = (0.02 + 0.11 * low) * clear * day
 	# Un peu plus de pied le jour ; la nuit garde la courbe par défaut, qui se lit mieux.
 	_air.tonemap_agx_contrast = lerpf(1.25, 1.31, day)
 	# Une scène qui met le paysage de côté (autre caméra) garde son image.
@@ -66,8 +66,8 @@ func _process(_delta: float) -> void:
 		shadows = shadows.lerp(Color(0.95, 1.00, 1.06), fresh)
 		lights = lights.lerp(Color(1.01, 1.00, 0.98), fresh)
 		shadows = shadows.lerp(Color(0.97, 0.99, 1.03), cloud * day)
-		lift = 0.55 * low + 0.15 * cloud * day
-		richness = 1.0 + (0.07 * clear + 0.05 * gold) * day
+		lift = 0.45 * low + 0.15 * cloud * day
+		richness = 1.0 + (0.14 * clear + 0.05 * gold) * day
 	_paint.set_shader_parameter("shadow_tint", Vector3(shadows.r, shadows.g, shadows.b))
 	_paint.set_shader_parameter("light_tint", Vector3(lights.r, lights.g, lights.b))
 	_paint.set_shader_parameter("lift", lift)

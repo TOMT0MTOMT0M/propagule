@@ -27,7 +27,7 @@ const Grade := preload("grade.gd")
 const SUN_HEIGHT := 14.0
 const SUN_TURN := 56.0
 ## Brume d'air par temps clair : le relief lointain prend la couleur du ciel.
-const AIR_DENSITY := 0.00045
+const AIR_DENSITY := 0.00036
 ## Force du reflet direct de l'astre sur l'eau : soleil de jour, soleil rasant, lune. Au-delà,
 ## le jour, la traînée devient une plaque blanche qui efface vaguelettes et reflets.
 const GLINT := Vector3(0.17, 0.34, 0.55)
@@ -545,8 +545,8 @@ func _light(clouds: ImageTexture) -> void:
 	_environment.fog_light_color = Place.get_value("fog")
 	_environment.fog_light_energy = 0.55
 	_environment.fog_density = AIR_DENSITY + float(Place.get_value("haze"))
-	_environment.fog_aerial_perspective = 0.92
-	_environment.fog_sun_scatter = 0.1
+	_environment.fog_aerial_perspective = 0.82
+	_environment.fog_sun_scatter = 0.04
 	_environment.fog_sky_affect = 0.0
 	_environment.volumetric_fog_density = Place.get_value("mist")
 	_environment.volumetric_fog_albedo = Color(0.95, 0.95, 0.97)

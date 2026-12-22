@@ -37,6 +37,8 @@ const BASE := {
 	# Lumière et air.
 	"sun": Color(1, 1, 1), "power": 1.0, "fog": Color(0.62, 0.66, 0.72), "haze": 0.0,
 	"mist": 0.0003, "sky": Vector3(1, 1, 1), "saturation": 1.0, "contrast": 1.08,
+	# Part de cendre au sol, de 0 à 1 : elle garde les pas (moteur de traces).
+	"ash": 0.0,
 	# Gîte et nourriture.
 	"shelter": "roots",
 	"food": ["berry", "shoot", "cap"],
@@ -105,6 +107,7 @@ const SITES := {
 	},
 	# Fjord d'Islande : basalte noir, parois, sources chaudes qui fument, mousse vive.
 	&"chimneys": {
+		"ash": 0.55,
 		"meander": Vector3(80.0, 18.0, 4.0), "width": Vector2(8.0, 2.0), "open_down": 22.0,
 		"hills": 1.1, "peaks": 1.7, "open": 260.0, "cut": 2.6, "bare": 0.30,
 		"noise": Vector2(17.0, 307.0), "bed": 2.4,
@@ -365,6 +368,6 @@ static func bind(material: ShaderMaterial) -> void:
 		material.set_shader_parameter("site_" + key, Vector3(tint.r, tint.g, tint.b))
 	for key: String in [
 		"lush", "plain", "straw", "burnt", "woods_a", "woods_b", "meadow", "frost", "crust",
-		"absorb", "body", "film", "scum", "shine", "sky",
+		"absorb", "body", "film", "scum", "shine", "sky", "ash",
 	]:
 		material.set_shader_parameter("site_" + key, get_value(key))
