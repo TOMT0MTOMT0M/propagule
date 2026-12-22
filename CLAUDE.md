@@ -90,3 +90,7 @@ Aller vite et économiser les tokens : moins de tests, quitte à corriger plus t
 
 - Avant tout travail visuel nouveau : `/reference` (photos réelles cherchées sur le web, fiche dans `docs/references/`).
 - Tout est procédural par défaut. Si un modèle 3D fait main devient nécessaire : rester léger (peu de polygones, export GLB). L'outil « bob » voulu par Tom n'est pas installé : il ne publie qu'un exécutable Linux, à réévaluer (voir `docs/a-auditer.md`). Ne pas installer Blender ni un serveur MCP sans l'accord de Tom.
+
+## Modèles des agents (décision de Tom, 22/12/2026)
+
+Sonnet par défaut pour économiser les tokens : documents, recherches, relectures, interface, shaders courants, réglages. Opus seulement pour l'architecture, la simulation déterministe, le réseau et un rendu vraiment difficile. Haiku pour lancer des tests ou une recherche simple.
