@@ -38,6 +38,7 @@ const AirFeel := preload("res://shore/air_feel.gd")
 const NightSky := preload("res://shore/night_sky.gd")
 const Omens := preload("res://shore/shore_omens.gd")
 const OrphanDrive := preload("res://shore/orphan_drive.gd")
+const ShoreGrass := preload("res://shore/shore_grass.gd")
 const Snow := preload("res://snow/snow.gd")
 const AMBIENCE := preload("res://audio/ambience/world_ambience.tscn")
 
@@ -613,7 +614,7 @@ func _step_hunter() -> void:
 	hunter.setup(_lair, 0.0)
 	# La voix naît avec le corps, à son entrée dans l'arbre.
 	if hunter._voice != null and hunter._voice.body != null:
-		hunter._voice.body.genre = &"runner"
+		hunter._voice.set_genre(&"runner")
 	_camera.face(player.motor.heading)
 	var saved: PackedByteArray = _morning["saved"]
 	_say("welcome" if saved.is_empty() else "resumed")
@@ -964,6 +965,13 @@ func _voice_ground(touched: bool, sinking: float) -> void:
 	elif _drenched and able.air == Creature.Motor.Air.GROUND and _depth(player) < 0.02:
 		_drenched = false
 		_ambience.shake(able.mass)
+	if (
+		able.air == Creature.Motor.Air.GROUND
+		and not able.swimming
+		and _ambience.has_method("brush")
+		and ShoreGrass.tall(land, able.position)
+	):
+		_ambience.brush(able.speed)
 
 
 ## La surface passée : plongeon, sortie d'un bond, et la première inspiration de la partie.

@@ -90,7 +90,7 @@ func set_up(kind: int, at: Vector2) -> void:
 	body.setup(at, 0.0)
 	_ready_bodies[kind] = body
 	if body._voice != null and body._voice.body != null:
-		body._voice.body.genre = GENRES[kind]
+		body._voice.set_genre(GENRES[kind])
 	_fade(body, 0.0)
 	body.visible = false
 
