@@ -662,6 +662,16 @@ Décision de Tom : après l'intégration complète. Hors des comptes « à faire
 
 ---
 
+## Ajouts de Tom du 22 décembre (hors synthèse tant que le tableau n'est pas recalculé)
+
+| État | Élément | Ce qu'on trouve |
+|---|---|---|
+| ⬜ | Neige volumétrique : épaisseur réelle, le corps s'y enfonce | bourrelet et éclats au shader seulement |
+| ⬜ | Neige détruite par la créature : sillon du corps, empreintes profondes, neige poussée et projetée, traces qui se recomblent sous la chute | aucun code |
+| ⬜ | Ailes sans traversée du corps : collisions voiles/corps/sol au repos, au pliage et en vol | les voiles traversent le tronc |
+| ⬜ | Voiles et peaux simulées comme un tissu : tension, plis, flottement au vent et à la vitesse, inertie au battement | voiles rigides |
+| ⬜ | Peau souple : glissement sur les muscles, plis aux articulations, tremblement des chairs à l'impact | peau collée au squelette |
+
 ## Annulées
 
 | État | Origine | Élément | Preuve ou raison |
