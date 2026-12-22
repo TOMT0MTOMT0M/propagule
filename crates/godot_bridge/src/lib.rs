@@ -12,6 +12,7 @@ mod presenter;
 mod shore;
 mod solo;
 mod trame;
+mod veil_cloth;
 mod walker;
 
 use std::collections::BTreeMap;

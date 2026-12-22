@@ -14,6 +14,7 @@ Pour demander un accès ou signaler un manque : [docs/studio/pont.md](../studio/
 | `DealSim` | `deal.rs` | la Donne : tirage par partie et par jour |
 | `TrameSim` | `trame.rs` | l'éditeur de créature (la Trame) |
 | `FaunaSim` | `fauna.rs` | chasseurs et espèces tirés d'une graine |
+| `VeilSolver` | `veil_cloth.rs` | la toile d'une aile, image par image (pas encore dans la DLL) |
 
 Toutes sont des `RefCounted`. Il n'y en a pas d'autre.
 
@@ -26,6 +27,7 @@ La DLL en place (`godot/addons/propagule/bin/godot_bridge.dll`) a été posée l
 | Quoi | Commit |
 |---|---|
 | `TrameSim.spare` | `898d1ee` |
+| `VeilSolver` (P22) | à commiter |
 | `ShoreSim.stock`, `ShoreSim.water_shift`, `ShoreSim.herd_passing` | `898d1ee` |
 | Règles : prix de la Trame revus, étoffe restante en réserves, événements de la Donne sur la rive | `5f44470` (`core_sim`) |
 
@@ -471,6 +473,58 @@ Des bornes de vitesse hors de portée (moins de 6 m/s, plus de 16) donnent le ch
 `traits` : `size` (0 à 40, quarts d'octave de masse, de 0,6 à 614 kg), `speed` (0 à 63), `defence` (0 à 63), `tempo` (0 à 31), `flesh` (0 à 64), `light` (0 à 100). Au-delà de l'échelle, ramené.
 
 `pattern` se passe tel quel à `CreatureBody.grow_skin`.
+
+---
+
+## `VeilSolver` (la toile d'une aile)
+
+Une instance par aile. **Pas encore dans la DLL au 22/12/2026, 18 h 30.** Mètres, Y vers le haut. Calcul : `creature_mesh::veil_cloth`.
+
+**Fil principal seulement** : sans `experimental-threads`, gdext panique (ou a un comportement non défini sans garde-fous) sur un appel depuis `WorkerThreadPool`.
+
+| Fonction | Rend | En cas de refus |
+|---|---|---|
+| `setup(shape: Dictionary, body: Dictionary) -> bool` | l'aile est prête | false, l'aile reste vide |
+| `set_body(body: Dictionary) -> bool` | nouvelles capsules ; l'étoffe renaît au `step` suivant | false, l'ancien corps reste |
+| `reset()` | oublie le mouvement acquis | |
+| `step(scalars: PackedFloat32Array, origin: Vector3, jump: Vector3, axes: Basis, air: Vector3, push: Vector3, spar, aim, pins, from, axis: PackedVector3Array, floors: PackedFloat32Array, below: PackedVector3Array) -> PackedVector4Array` | la nappe du shader | vide, l'étoffe ne bouge pas |
+| `points() -> PackedVector3Array` | panneaux × 10 × 5, relatifs à `origin` | vide avant le premier `step`, après `reset` ou `set_body` |
+| `rays() -> PackedVector3Array` | rayons × 10, relatifs à `origin` | idem |
+
+Il y a autant de panneaux que de rayons (le dernier est celui du flanc).
+
+`shape` (toutes les clés) :
+
+| Clé | Type | Sens |
+|---|---|---|
+| `side` | float ou int | +1 ou -1 |
+| `fore` | bool | aile de devant (`wing.pair == 0`) |
+| `scale` | float | hauteur de hanche, m |
+| `length` | PackedFloat32Array | longueur de chaque rayon, m |
+| `spar` | int | points de l'épaule au poignet (2 ou plus) |
+| `width` | PackedFloat32Array | largeur au repos, panneaux × 10, m |
+| `long` | PackedFloat32Array | fil au repos depuis la rangée d'avant, panneaux × 10 × 5, m |
+| `rim` | PackedVector2Array | 10 couples : tronçon du bras (-1 : dernier rayon), fraction |
+
+`body` (toutes les clés) : `square` (PackedFloat32Array, m²), `thick` (rayon au départ, m), `taper` (rayon d'arrivée moins rayon de départ, m), `near` (PackedInt32Array : dos, queue, pattes de ce côté), `front` (PackedInt32Array : cou et tête). Ce sont `square`, `thick`, `taper`, `rear` + `legs[côté]` et `front` de `flesh.gd`.
+
+Arguments de `step` :
+
+| Argument | Sens et unité |
+|---|---|
+| `scalars` | `[delta s, fan 0 à 1 (1 fermé), open 0 à 1, rate (vitesse du geste), soak 0 à 1, load (charge), speed m/s]` |
+| `origin` | point qui suit le corps, monde |
+| `jump` | déplacement de `origin` depuis l'image d'avant ; plus de 1,5 m : l'étoffe renaît |
+| `axes` | `fold.frame` : x travers, y haut, z avant |
+| `air`, `push` | air relatif, poids du corps ressenti |
+| `spar` | épaule, coudes, poignet, **monde** |
+| `aim` | cibles des rayons, rayons × 10, **relatives à `origin`** |
+| `pins` | pinces du flanc, 10, relatives à `origin` |
+| `from`, `axis` | départ (monde) et axe de chaque capsule, autant que `square` |
+| `floors` | hauteur du sol, monde, sous le pli puis le bout de chaque rayon (rayons × 2) ; `-INF` : pas de sol |
+| `below` | `points()` de l'aile du dessous, avancée avant dans la même image ; vide : aucune |
+
+La nappe rendue est le `sheet` de `veil_cloth.gd` : panneaux × 10 × 5 (xyz relatif à `origin`, w repli), puis autant de plis (xyz sens, w ampleur).
 
 ---
 
