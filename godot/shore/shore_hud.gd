@@ -90,6 +90,9 @@ var _threat := INF
 var _marks: Array[Dictionary] = []
 var _hurt := 0.0
 var _clock := 0.0
+var _was_live := true
+var _face_was: Array = [null]
+var _water_was: Array = []
 
 
 func _init() -> void:
@@ -242,9 +245,54 @@ func _process(delta: float) -> void:
 	_caps.visible = _prompt.size.x > 10.0 and _prompt.get_combined_minimum_size().x > 10.0
 	_caps.position = _prompt.position + Vector2(-_caps.get_meta(&"wide"), 5.0)
 	_place_vessels()
-	queue_redraw()
-	_face.queue_redraw()
-	_water.queue_redraw()
+	_redraw_changed()
+
+
+## Ne redessine que ce qui a changé : au repos, seul le soleil du cadran avance, d'un dixième
+## de pixel à la fois. Tout ce qui bat ou se déplace (danger, repère, noyade) redessine à
+## chaque image comme avant.
+func _redraw_changed() -> void:
+	var live: bool = (
+		_hurt > 0.0
+		or _state.get("drowning", 0.0) > 0.0
+		or _goal.is_finite()
+		or not _marks.is_empty()
+		or is_finite(_threat)
+	)
+	if live or _was_live:
+		queue_redraw()
+	_was_live = live
+	var face := _face_key()
+	if face != _face_was:
+		_face_was = face
+		_face.queue_redraw()
+	var water := [_state.is_empty(), _strip.visible, _strip.position, ceili(_air * BUBBLES)]
+	water.append(_air < 0.3)
+	if water != _water_was:
+		_water_was = water
+		_water.queue_redraw()
+
+
+## Tout ce dont dépend le dessin posé sur le verre (`_draw_face`).
+func _face_key() -> Array:
+	if _state.is_empty():
+		return []
+	var key := [size, day, _strip.visible, _strip.position, _air < 0.3, _dial.position]
+	for need: Array in NEEDS:
+		var bubble: Control = _bubbles[need[0]]
+		if not bubble.visible:
+			continue
+		var value: float = _state[need[0]]
+		key.append_array([need[0], bubble.position, bubble.size, _seen[need[0]], value])
+		if value <= URGENT:
+			# L'anneau bat : il se redessine à chaque image.
+			key.append(_clock)
+	if _drown.visible:
+		key.append_array([_drown.position, _state.get("drowning", 0.0), _recovering])
+	# Le soleil parcourt 59 pixels par unité d'heure : pas de 0,002, soit 0,12 pixel.
+	key.append_array([snappedf(_state["hour"], 0.002), floori(_state["hour"])])
+	key.append_array([_state.get("over", false), _state.get("cause", 0)])
+	return key
 
 
 ## Ceux des besoins qui restent se serrent à gauche ; une vésicule naît en gonflant.

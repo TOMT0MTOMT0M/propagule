@@ -12,6 +12,10 @@ const DANGER := Membrane.DANGER
 var _body := GlassBody.new()
 var _labels := {}
 var _ink: ShaderMaterial
+## Dernier liquide envoyé au verre et dernier habit de chaque pastille : on ne renvoie au
+## moteur que ce qui change (ces fonctions sont appelées à chaque image).
+var _liquid := Color(-1.0, 0.0, 0.0)
+var _dress := {}
 
 
 func _init(names: Array[StringName], side := Control.SIZE_SHRINK_BEGIN) -> void:
@@ -39,7 +43,11 @@ func steady(density := 0.6) -> void:
 
 ## Remplit la pastille de rouge-orangé, ou la rend au verre nu.
 func warn(title: StringName, on: bool) -> void:
-	_body.tune({"liquid": DANGER})
+	_pour(DANGER)
+	var dress := &"warn" if on else &"bare"
+	if _dress.get(title) == dress:
+		return
+	_dress[title] = dress
 	var label: VesicleLabel = _labels[title]
 	_body.set_level(label, 1.0 if on else -1.0)
 	# Sur le rouge, encre claire fixe : l'encre adaptative y resterait sombre.
@@ -53,13 +61,22 @@ func warn(title: StringName, on: bool) -> void:
 ## Liquide dans la pastille, de 0 à 1 depuis la gauche : un temps qui s'écoule. L'encre claire
 ## cernée reste lisible sur la part pleine comme sur la part vide.
 func fill(title: StringName, level: float, liquid: Color) -> void:
-	_body.tune({"liquid": liquid})
+	_pour(liquid)
 	var label: VesicleLabel = _labels[title]
 	_body.set_level(label, level)
+	if _dress.get(title) == &"fill":
+		return
+	_dress[title] = &"fill"
 	label.material = null
 	label.add_theme_color_override("font_color", Color.WHITE)
 	label.add_theme_color_override("font_outline_color", Color(Membrane.SHADE, 0.85))
 	label.add_theme_constant_override("outline_size", 7)
+
+
+func _pour(liquid: Color) -> void:
+	if liquid != _liquid:
+		_liquid = liquid
+		_body.tune({"liquid": liquid})
 
 
 ## Un texte vide retire la pastille.
