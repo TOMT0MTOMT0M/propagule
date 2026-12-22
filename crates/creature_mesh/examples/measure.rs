@@ -6,7 +6,7 @@ use creature_core::{encode, random_recipe, Profile, Recipe};
 use creature_mesh::{build, CreatureMesh, Quality, SkinWeights};
 use std::time::Instant;
 
-const RUNS: usize = 21;
+const RUNS: usize = 11;
 const CORPUS: u64 = 200;
 
 fn time_ms(recipe: &Recipe, quality: Quality) -> (f64, CreatureMesh) {

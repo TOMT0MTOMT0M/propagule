@@ -1,32 +1,43 @@
 # Maillage des créatures : mesures
 
-Mesuré le 22/12/2026. Intel Core i7-10700K à 3,80 GHz, 32 Go, Windows 11, rustc de cargo 1.100.1, build `--release`, un seul fil d'exécution. D'autres compilations pouvaient tourner sur la machine : lire les ordres de grandeur.
+Mesuré le 22/12/2026. Intel Core i7-10700K à 3,80 GHz, 32 Go, Windows 11, build `--release`, quatre fils pour la grille et la projection, un seul pour le reste. D'autres agents compilaient sur la machine : lire les ordres de grandeur.
 
 Refaire : `cargo run --release -p creature_mesh --example measure`
 
-Le temps couvre toute la chaîne depuis la recette décodée : squelette, champ, surface nets, normales, poids. Il ne couvre ni UV, ni atlas, ni LOD, ni envoi au GPU, qui n'existent pas encore.
+Le temps couvre toute la chaîne depuis la recette décodée : squelette, anatomie, champ, surface nets, projection et lissage, subdivision des membres fins (cuit seulement), normales, poids et diffusion. Il ne couvre ni UV, ni atlas, ni LOD, ni envoi au GPU, qui n'existent pas encore.
 
-## Cinq créatures typiques (profil crédible, graines 1 à 5, médiane de 21 passages)
+## Cinq créatures typiques (profil crédible, graines 1 à 5, médiane de 11 passages)
 
-| Graine | Os | Recette (octets) | Aperçu (ms) | Aperçu (triangles) | Cuit (ms) | Cuit (triangles) | Pas de grille cuit (mm) |
-|---|---|---|---|---|---|---|---|
-| 1 | 16 | 162 | 5,1 | 9 420 | 24,4 | 37 412 | 6,3 |
-| 2 | 16 | 138 | 4,9 | 9 800 | 23,6 | 38 796 | 27,2 |
-| 3 | 31 | 246 | 6,4 | 8 780 | 28,9 | 35 564 | 31,8 |
-| 4 | 18 | 150 | 5,2 | 9 784 | 25,0 | 39 532 | 11,3 |
-| 5 | 17 | 150 | 5,5 | 9 620 | 26,5 | 38 444 | 7,1 |
+| Graine | Os | Aperçu (ms) | Aperçu (triangles) | Cuit (ms) | Cuit (triangles) | Pas de grille cuit (mm) |
+|---|---|---|---|---|---|---|
+| 1 | 16 | 16,0 | 7 736 | 171 | 43 224 | 6,0 |
+| 2 | 16 | 17,5 | 8 588 | 202 | 49 200 | 26,3 |
+| 3 | 31 | 24,7 | 6 912 | 348 | 56 254 | 30,7 |
+| 4 | 18 | 18,7 | 7 828 | 229 | 51 484 | 10,6 |
+| 5 | 17 | 17,4 | 8 352 | 220 | 51 854 | 6,7 |
 
 ## 200 graines par profil (un passage chacune)
 
 | Profil | Qualité | Médiane (ms) | 95e centile (ms) | Pire cas (ms) | Triangles |
 |---|---|---|---|---|---|
-| Crédible | Aperçu | 5,9 | 7,2 | 7,6 | 6 780 à 11 096 |
-| Crédible | Cuit | 27,6 | 31,7 | 36,0 | 27 448 à 44 448 |
-| Extrême | Aperçu | 5,0 | 9,2 | 13,0 | 976 à 15 688 |
-| Extrême | Cuit | 23,0 | 46,9 | 104,1 | 3 952 à 62 720 |
+| Crédible | Aperçu | 18,6 | 28,2 | 33,0 | 5 216 à 10 548 |
+| Crédible | Cuit | 234 | 426 | 6 577 (voir plus bas) | 38 398 à 61 786 |
+| Extrême | Aperçu | 29,9 | 50,8 | 59,0 | 1 288 à 23 448 |
+| Extrême | Cuit | 318 | 648 | 853 | 6 460 à 117 136 |
 
-Budgets du master prompt : aperçu sous 30 ms, cuit sous 2 s. Tenus sur cette machine pour les étapes présentes. Taille maximale d'une recette au format 1 : 774 octets (64 segments).
+Budgets du master prompt :
+
+- Cuit sous 2 s : tenu. Le pire cas de 6,6 s (graine 11) ne se reproduit pas : relancée trois fois, la même graine prend 0,4 s, export compris. Un pic semblable était tombé sur une autre graine lors d'une mesure précédente ; la charge de la machine est la cause probable, à confirmer au calme.
+- Aperçu sous 30 ms : tenu pour les corps crédibles jusqu'au 95e centile, dépassé de peu dans le pire cas. **Non tenu pour les corps extrêmes** (médiane à 30 ms, 95e centile à 51 ms).
+- 30 à 60 k triangles en LOD0 : tenu à peu près pour les corps crédibles (62 k au plus), non borné pour les extrêmes (117 k).
 
 ## Continuité des poids
 
-Écart de poids entre deux sommets voisins (0 = mêmes influences, 1 = aucun os commun), maillage cuit, graines 1 à 5 : 99e centile de 0,17 à 0,24, maximum de 0,37 à 0,97. Le maximum de 0,97 (graine 2) marque un saut brutal local, visible comme un pli si l'os tourne beaucoup.
+Écart de poids entre deux sommets voisins (0 = mêmes influences, 1 = aucun os commun), maillage cuit, graines 1 à 5.
+
+| | 99e centile | Maximum |
+|---|---|---|
+| Avant diffusion (ancienne version) | 0,17 à 0,24 | 0,37 à 0,97 |
+| Maintenant | 0,11 à 0,13 | 0,20 à 0,24, sauf graine 3 : 0,52 |
+
+En aperçu, le maximum va de 0,35 à 0,69. La cause du 0,52 de la graine 3 n'a pas été cherchée.

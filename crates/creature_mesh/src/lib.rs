@@ -1,4 +1,5 @@
-//! Du génome au maillage : squelette, champ implicite, surface nets et poids de skinning.
+//! Du génome au maillage : squelette, anatomie, champ implicite, surface nets, affinage et poids
+//! de skinning.
 //!
 //! Rust pur, sans Godot, sans état global : un appel se lance tel quel dans une tâche de fond.
 //! Les flottants sont admis ici, deux machines peuvent donc donner des maillages très légèrement
@@ -9,8 +10,10 @@
 
 #![forbid(unsafe_code)]
 
+pub mod anatomy;
 pub mod field;
 pub mod mesher;
+pub mod refine;
 pub mod skeleton;
 pub mod skin;
 

@@ -1,6 +1,8 @@
-//! Assemblage : recette → champ → grille → surface nets → normales → poids.
+//! Assemblage : recette → champ → grille → surface nets → affinage → poids.
 
+use crate::anatomy::{self, Piece};
 use crate::field::{Field, Grid};
+use crate::refine::{self, Neighbours};
 use crate::skeleton::Skeleton;
 use crate::skin::{skin_weights, SkinWeights};
 use creature_core::{Layout, Recipe};
@@ -22,8 +24,32 @@ impl Quality {
     /// parties de membres noyées dans le tronc) ; le pas de grille en découle, selon l'aire de peau.
     fn target_triangles(self) -> f32 {
         match self {
-            Quality::Preview => 15_000.0,
+            Quality::Preview => 12_000.0,
             Quality::Baked => 60_000.0,
+        }
+    }
+
+    /// Passes de lissage tangentiel et de projection sur le champ.
+    fn passes(self) -> usize {
+        match self {
+            Quality::Preview => 2,
+            Quality::Baked => 4,
+        }
+    }
+
+    /// Tours de subdivision des membres fins.
+    fn subdivisions(self) -> usize {
+        match self {
+            Quality::Preview => 0,
+            Quality::Baked => 2,
+        }
+    }
+
+    /// Passes de diffusion des poids. Les arêtes de l'aperçu sont deux fois plus longues.
+    fn diffusion(self) -> usize {
+        match self {
+            Quality::Preview => 6,
+            Quality::Baked => 24,
         }
     }
 
@@ -86,7 +112,7 @@ impl CreatureMesh {
 
 pub fn build(recipe: &Recipe, quality: Quality) -> Result<CreatureMesh, MeshError> {
     let skeleton = Skeleton::of(&Layout::of(recipe));
-    let (field, grid) = fit_grid(&skeleton, quality);
+    let (pieces, field, grid) = fit_grid(&skeleton, quality);
     let values = field.sample(&grid);
 
     let mut buffer = SurfaceNetsBuffer::default();
@@ -97,18 +123,43 @@ pub fn build(recipe: &Recipe, quality: Quality) -> Result<CreatureMesh, MeshErro
         return Err(MeshError::EmptySurface);
     }
 
-    let positions: Vec<Vec3> = buffer
+    let mut positions: Vec<Vec3> = buffer
         .positions
         .iter()
         .map(|p| grid.origin + Vec3::from(*p) * grid.step)
         .collect();
-    let normals = unit_normals(&buffer, &positions);
-    let weights = skin_weights(&field, &positions);
+    let mut indices = buffer.indices;
+    // La grille a vu des membres épaissis à sa finesse ; la peau se pose sur les vrais.
+    let exact = Field::new(&pieces, 0.0);
+    let index = exact.index(&grid);
+    let mut neighbours = Neighbours::of(&indices, positions.len());
+    refine::settle(
+        &index,
+        &mut positions,
+        &neighbours,
+        grid.step,
+        quality.passes(),
+    );
+    for _ in 0..quality.subdivisions() {
+        if !refine::subdivide(&index, &mut positions, &mut indices) {
+            break;
+        }
+        neighbours = Neighbours::of(&indices, positions.len());
+        refine::settle(&index, &mut positions, &neighbours, grid.step, 2);
+    }
+    let normals = refine::normals(&index, &positions, &indices, grid.step);
+    let weights = skin_weights(
+        &skeleton,
+        &index,
+        &positions,
+        &neighbours,
+        quality.diffusion(),
+    );
     Ok(CreatureMesh {
         positions,
         normals,
         weights,
-        indices: buffer.indices,
+        indices,
         skeleton,
         grid,
     })
@@ -116,37 +167,19 @@ pub fn build(recipe: &Recipe, quality: Quality) -> Result<CreatureMesh, MeshErro
 
 /// Choisit le pas : le plus fin qui respecte le nombre de triangles visé et le plafond de points.
 /// Agrandir le pas épaissit les os trop fins, donc l'aire et la boîte : on recalcule à chaque tour.
-fn fit_grid(skeleton: &Skeleton, quality: Quality) -> (Field, Grid) {
+fn fit_grid(skeleton: &Skeleton, quality: Quality) -> (Vec<Piece>, Field, Grid) {
     // Une peau d'aire A traverse environ 1,5 A / pas² cellules, soit deux triangles chacune.
     let ideal_step = |field: &Field| (3.0 * field.skin_area() / quality.target_triangles()).sqrt();
-    let mut step = ideal_step(&Field::of(skeleton, 0.0));
+    let mut step = ideal_step(&Field::new(&anatomy::pieces(skeleton, f32::MAX), 0.0));
     loop {
+        let pieces = anatomy::pieces(skeleton, step * 0.35);
         // Tout point de l'axe d'un os est à moins de √3/2 pas d'un point de grille : au-delà de
         // ce rayon, l'os est toujours vu par la grille.
-        let field = Field::of(skeleton, step * 0.9);
+        let field = Field::new(&pieces, step * 0.9);
         let grid = Grid::covering(field.bounds(), step);
         if grid.len() <= quality.max_grid_points() && ideal_step(&field) <= step * 1.05 {
-            return (field, grid);
+            return (pieces, field, grid);
         }
         step *= 1.05;
     }
-}
-
-/// Normales tirées du gradient du champ, ou des triangles voisins là où il s'annule.
-fn unit_normals(buffer: &SurfaceNetsBuffer, positions: &[Vec3]) -> Vec<Vec3> {
-    let mut faces = vec![Vec3::ZERO; positions.len()];
-    for t in buffer.indices.as_chunks::<3>().0 {
-        let [a, b, c] = t.map(|i| positions[i as usize]);
-        let area = (b - a).cross(c - a);
-        for i in t {
-            faces[*i as usize] += area;
-        }
-    }
-    let pick = |(gradient, face): (&[f32; 3], &Vec3)| {
-        Vec3::from(*gradient)
-            .try_normalize()
-            .or_else(|| face.try_normalize())
-            .unwrap_or(Vec3::Y)
-    };
-    buffer.normals.iter().zip(&faces).map(pick).collect()
 }

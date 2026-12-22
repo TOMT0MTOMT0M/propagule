@@ -1,6 +1,6 @@
 //! Squelette tiré de la recette : un os par segment placé, copies symétriques comprises.
 
-use creature_core::{Layout, Side};
+use creature_core::{Layout, SegmentKind, Side};
 use fast_surface_nets::glam::{Affine3A, Quat, Vec3};
 
 #[derive(Clone, Copy, Debug)]
@@ -10,6 +10,7 @@ pub struct Bone {
     /// Segment d'origine dans la recette, et côté du plan de symétrie.
     pub source: usize,
     pub side: Side,
+    pub kind: SegmentKind,
     pub head: Vec3,
     pub tail: Vec3,
     pub radius_head: f32,
@@ -18,6 +19,12 @@ pub struct Bone {
     pub rest_global: Affine3A,
     /// Pose de repos en repère du parent.
     pub rest_local: Affine3A,
+}
+
+impl Bone {
+    pub fn length(&self) -> f32 {
+        self.head.distance(self.tail)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -40,6 +47,7 @@ impl Skeleton {
                 parent: s.parent,
                 source: s.source,
                 side: s.side,
+                kind: s.kind,
                 head,
                 tail,
                 radius_head: s.radius_start as f32 * 0.001,
