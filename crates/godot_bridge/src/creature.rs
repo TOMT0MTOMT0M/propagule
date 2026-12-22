@@ -1,6 +1,8 @@
 //! Une créature pour Godot : recette → os, capacités, peau (calculée dans un fil), mouvement.
 //! Longueurs en mètres, secondes, radians ; Y vers le haut, Z vers l'avant, pieds à `y = 0`.
 
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 
 use creature_core::{cell, decode, encode, Capabilities, Recipe, SegmentKind, Side};
@@ -12,7 +14,86 @@ use godot::prelude::*;
 use crate::aloft::Order;
 use crate::walker::{Limits, Walker};
 
-type Skin = Option<Dressed>;
+type Skin = Option<Arc<Dressed>>;
+
+/// Peaux gardées en mémoire ; la plus ancienne sort.
+const SKIN_CACHE_SIZE: usize = 10;
+
+/// Tout ce qui change une peau : la recette et le motif (la qualité du maillage est fixe).
+#[derive(Clone, PartialEq, Eq)]
+struct SkinKey {
+    recipe: Vec<u8>,
+    feed: u32,
+    kill: u32,
+    axis: u32,
+    steps: usize,
+    seed: u64,
+}
+
+impl SkinKey {
+    fn of(recipe: &Recipe, pattern: &Pattern) -> Self {
+        // Sans `..` : un champ ajouté au motif doit entrer dans la clé.
+        let Pattern {
+            feed,
+            kill,
+            axis,
+            steps,
+            seed,
+        } = *pattern;
+        Self {
+            recipe: encode(recipe),
+            feed: feed.to_bits(),
+            kill: kill.to_bits(),
+            axis: axis.to_bits(),
+            steps,
+            seed,
+        }
+    }
+}
+
+struct Cache<K, V> {
+    entries: Mutex<VecDeque<(K, Arc<V>)>>,
+}
+
+impl<K: PartialEq, V> Cache<K, V> {
+    fn new() -> Self {
+        Self {
+            entries: Mutex::new(VecDeque::new()),
+        }
+    }
+
+    /// Le calcul se fait hors verrou : deux demandes simultanées peuvent calculer deux fois, la
+    /// première rangée sert aux deux. Un échec n'est pas gardé.
+    fn get_or_compute(&self, key: K, compute: impl FnOnce() -> Option<V>) -> Option<Arc<V>> {
+        let find = |entries: &VecDeque<(K, Arc<V>)>| {
+            let hit = entries.iter().find(|(k, _)| *k == key);
+            hit.map(|(_, v)| Arc::clone(v))
+        };
+        let lock = || self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(hit) = find(&lock()) {
+            return Some(hit);
+        }
+        let value = Arc::new(compute()?);
+        let mut entries = lock();
+        if let Some(first) = find(&entries) {
+            return Some(first);
+        }
+        if entries.len() >= SKIN_CACHE_SIZE {
+            entries.pop_front();
+        }
+        entries.push_back((key, Arc::clone(&value)));
+        Some(value)
+    }
+}
+
+fn skin_of(recipe: &Recipe, pattern: &Pattern) -> Skin {
+    static SKINS: OnceLock<Cache<SkinKey, Dressed>> = OnceLock::new();
+    let skins = SKINS.get_or_init(Cache::new);
+    skins.get_or_compute(SkinKey::of(recipe, pattern), || {
+        let mesh = build(recipe, Quality::Baked).ok()?;
+        Some(dress(mesh, pattern))
+    })
+}
 
 #[derive(GodotClass)]
 #[class(base = RefCounted, init)]
@@ -250,10 +331,7 @@ impl CreatureBody {
             steps: number("steps", 3_000.0).clamp(0.0, 20_000.0) as usize,
             seed: number("seed", 1.0) as u64,
         };
-        self.work = Some(std::thread::spawn(move || {
-            let mesh = build(&recipe, Quality::Baked).ok()?;
-            Some(dress(mesh, &pattern))
-        }));
+        self.work = Some(std::thread::spawn(move || skin_of(&recipe, &pattern)));
     }
 
     #[func]
@@ -514,4 +592,23 @@ fn packed(recipe: Option<Recipe>) -> PackedByteArray {
     recipe.map_or_else(PackedByteArray::new, |r| {
         PackedByteArray::from(encode(&r).as_slice())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cache_shares_values_and_drops_the_oldest() {
+        let cache = Cache::<usize, usize>::new();
+        assert!(cache.get_or_compute(0, || None).is_none());
+        let first = cache.get_or_compute(0, || Some(0)).unwrap();
+        let again = cache.get_or_compute(0, || unreachable!()).unwrap();
+        assert!(Arc::ptr_eq(&first, &again));
+        for key in 1..=SKIN_CACHE_SIZE {
+            cache.get_or_compute(key, || Some(key));
+        }
+        let rebuilt = cache.get_or_compute(0, || Some(0)).unwrap();
+        assert!(!Arc::ptr_eq(&first, &rebuilt));
+    }
 }
