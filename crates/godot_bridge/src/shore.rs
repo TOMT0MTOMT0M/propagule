@@ -1,7 +1,9 @@
 //! « La première nuit » pour Godot : `core_sim::shore` à pas fixe. Godot dit où sont les corps
 //! (en mètres), lit l'état et l'affiche ; aucune règle de son côté.
 
-use core_sim::shore::{Senses, Shore, ShoreConfig, ShoreEvent, DAWN, DUSK, FULL, NIGHT};
+use core_sim::shore::{
+    Kind, Phase, Senses, Shore, ShoreConfig, ShoreEvent, Temper, DAWN, DUSK, FULL, NIGHT, STOOP,
+};
 use core_sim::{Vec2, TICK_HZ};
 use godot::prelude::*;
 
@@ -14,6 +16,9 @@ struct ShoreSim {
     base: Base<RefCounted>,
     shore: Option<Shore>,
     backlog: f64,
+    /// Chute et bond vus entre deux pas de la règle : ils comptent une fois, au pas suivant.
+    fall: i32,
+    leapt: bool,
 }
 
 #[godot_api]
@@ -40,9 +45,30 @@ impl ShoreSim {
     const DIED: i64 = 9;
     #[constant]
     const DAWN: i64 = 10;
+    #[constant]
+    const SPARED: i64 = 11;
+    #[constant]
+    const FELL: i64 = 12;
+    #[constant]
+    const SCORCHED: i64 = 13;
+    #[constant]
+    const FOUL: i64 = 14;
+    #[constant]
+    const SICKENED: i64 = 15;
+    #[constant]
+    const CURED: i64 = 16;
+    #[constant]
+    const WASHED: i64 = 17;
+    #[constant]
+    const DUG: i64 = 18;
 
     /// `place` : `seed`, `den`, `lair` (Vector2 x, z en mètres), `plants` (positions), `kinds`
-    /// (sortes 0 à 2), `cold` (rigueur en pour cent). `saved` : octets de `save()`, ou vide. Rend
+    /// (sortes 0 à 2), `cold` (rigueur en pour cent). Facultatifs : `day` (à partir de 1), `temper`
+    /// (0 calme, 1 vive, 2 rude ; 1 par défaut), `walk` et `cruise` (m/s), `safe_fall` (m), `dig`
+    /// (m/s), `pools` (cachettes de l'Affût le long de l'eau), `foul` (Vector3 x, z, rayon),
+    /// `open_sky` (l'Aplomb est affiché),
+    /// `mounds` (mottes à creuser), `mercy` (première mort encore offerte), `hardy` (résiste aux
+    /// maladies). `saved` : octets de `save()`, ou vide. Rend
     /// faux si la sauvegarde est inutilisable ; une partie neuve est alors commencée.
     #[func]
     fn begin(&mut self, place: VarDictionary, saved: PackedByteArray) -> bool {
@@ -56,6 +82,21 @@ impl ShoreSim {
         };
         let plants = place.get("plants").unwrap_or_default();
         let plants = plants.try_to::<PackedVector2Array>().unwrap_or_default();
+        let spots = |key: &str| -> Vec<Vec2> {
+            let value = place.get(key).unwrap_or_default();
+            let list = value.try_to::<PackedVector2Array>().unwrap_or_default();
+            list.as_slice().iter().map(|p| millimetres(*p)).collect()
+        };
+        let length = |key: &str| {
+            let value = place.get(key).unwrap_or_default();
+            (value.try_to::<f64>().unwrap_or(0.0) * 1_000.0) as i32
+        };
+        let flag = |key: &str| {
+            let value = place.get(key).unwrap_or_default();
+            value.try_to::<bool>().unwrap_or(false)
+        };
+        let foul = place.get("foul").unwrap_or_default();
+        let foul = foul.try_to::<PackedVector3Array>().unwrap_or_default();
         let kinds = place.get("kinds").unwrap_or_default();
         let kinds = kinds.try_to::<PackedByteArray>().unwrap_or_default();
         let pairs = plants.as_slice().iter().zip(kinds.as_slice());
@@ -65,8 +106,27 @@ impl ShoreSim {
             lair: at("lair"),
             plants: pairs.map(|(p, k)| (millimetres(*p), *k)).collect(),
             cold: whole("cold", 100).clamp(0, 1_000) as i32,
+            day: whole("day", 1).clamp(1, 100_000) as u32,
+            temper: match whole("temper", 1) {
+                0 => Temper::Calm,
+                2 => Temper::Harsh,
+                _ => Temper::Brisk,
+            },
+            walk: length("walk"),
+            cruise: length("cruise"),
+            safe_fall: length("safe_fall"),
+            dig: length("dig"),
+            pools: spots("pools"),
+            foul: (foul.as_slice().iter())
+                .map(|p| (millimetres(Vector2::new(p.x, p.y)), (p.z * 1_000.0) as i32))
+                .collect(),
+            open_sky: flag("open_sky"),
+            mounds: spots("mounds"),
+            mercy: flag("mercy"),
+            hardy: flag("hardy"),
         };
         self.backlog = 0.0;
+        (self.fall, self.leapt) = (0, false);
         let old = Shore::load(config.clone(), saved.as_slice());
         let sound = saved.is_empty() || old.is_some();
         self.shore = Some(old.unwrap_or_else(|| Shore::new(config)));
@@ -76,6 +136,8 @@ impl ShoreSim {
     /// Avance avec les places d'aujourd'hui : `player`, `hunter` (x, z en mètres), `speed` et
     /// `depth` (m), et les drapeaux `running`, `airborne`, `crouching`, `swimming`, `winded`,
     /// `at_water`, `acting`, `raining`, `hunter_winded`, `flying`, et `bank` (x, z : où guetter).
+    /// Et : `altitude` (m), `cover` (sous un toit de feuilles ou de pierre), `under`, `fall` (m, voir
+    /// `CreatureBody.take_fall`), `leapt`, `warmth` (°C), `sun` (0 à 1).
     /// Rend l'état (voir `state`).
     #[func]
     fn tick(&mut self, senses: VarDictionary, delta: f64) -> VarDictionary {
@@ -91,7 +153,9 @@ impl ShoreSim {
             let value = senses.get(key).unwrap_or_default();
             millimetres(value.try_to::<Vector2>().unwrap_or_default())
         };
-        let s = Senses {
+        self.fall = self.fall.max(metres("fall"));
+        self.leapt |= flag("leapt");
+        let mut s = Senses {
             player: at("player"),
             speed: metres("speed"),
             running: flag("running"),
@@ -107,6 +171,13 @@ impl ShoreSim {
             hunter_winded: flag("hunter_winded"),
             flying: flag("flying"),
             bank: at("bank"),
+            altitude: metres("altitude"),
+            cover: flag("cover"),
+            under: flag("under"),
+            fall: self.fall,
+            leapt: self.leapt,
+            warmth: metres("warmth") / 100,
+            sun: metres("sun"),
         };
         let Some(shore) = &mut self.shore else {
             return VarDictionary::new();
@@ -120,17 +191,28 @@ impl ShoreSim {
             }
             self.backlog -= 1.0;
             shore.step(&s);
+            (s.fall, s.leapt) = (0, false);
+            (self.fall, self.leapt) = (0, false);
         }
         self.backlog = self.backlog.min(1.0);
         let mut state = describe(shore);
         state.set("target", shore.target(&s) as i64);
+        state.set("gait", shore.gait(&s) as i64);
+        state.set("noise", shore.noise(&s) as f32 / 1_000.0);
+        state.set("foul", shore.foul_at(&s));
         state
     }
 
     /// `hunger`, `thirst`, `heat` (0 à 1), `hour` (0 au départ, 1 au crépuscule, 2 à la nuit, 3 à
     /// l'aube), `night_left` (s), `mood` de la chasseuse (0 rôde, 1 flaire, 2 suit, 3 avertit,
     /// 4 charge, 5 renonce), `goal`, `sheltered`, `resting`, `wet`, `wounded`, `pace` (0 à 1),
-    /// `over`, `cause` (-1, 0 chasseuse, 1 faim, 2 soif, 3 froid, 4 noyade).
+    /// `over`, `cause` (-1, 0 chasseuse, 1 faim, 2 soif, 3 froid, 4 noyade, 5 Affût, 6 Aplomb,
+    /// 7 chute, 8 chaleur, 9 maladie). `stew` (échauffement, 0 à 1), `sick`, `illness` (0 à 1),
+    /// `unwashed`, `digging` (0 à 1), `pressing` (menaces à la fois), `fierce` (part de sa pointe que
+    /// la Coureuse engage), `mercy`, et `beasts` (Affût, puis Aplomb) : `phase` (0 absent, 1 guette,
+    /// 2 avertit, 3 frappe, 4 repart), `at`, `height`, `aim`, `from`, `since` (s), `share` (part de
+    /// l'annonce ou du coup, 0 à 1). `tick` ajoute `target`, `gait` (0 arrêt, 1 pas, 2 trot,
+    /// 3 course), `noise` (m) et `foul` (l'eau d'ici est croupie).
     #[func]
     fn state(&self) -> VarDictionary {
         self.shore
@@ -138,7 +220,8 @@ impl ShoreSim {
             .map_or_else(VarDictionary::new, describe)
     }
 
-    /// Événements depuis le dernier appel : `type` (constantes), et `kind` ou `cause`.
+    /// Événements depuis le dernier appel : `type` (constantes), et `detail` : sorte de
+    /// plante, cause, source du mal, ou chasseur (0 Coureuse, 1 Affût, 2 Aplomb).
     #[func]
     fn events(&mut self) -> Array<VarDictionary> {
         let events = self.shore.as_mut().map(Shore::drain_events);
@@ -147,15 +230,23 @@ impl ShoreSim {
             let (code, detail) = match event {
                 ShoreEvent::Ate { kind } => (Self::ATE, i64::from(kind)),
                 ShoreEvent::Drank => (Self::DRANK, 0),
-                ShoreEvent::Warned => (Self::WARNED, 0),
-                ShoreEvent::Charged => (Self::CHARGED, 0),
-                ShoreEvent::Escaped => (Self::ESCAPED, 0),
-                ShoreEvent::Bitten => (Self::BITTEN, 0),
+                ShoreEvent::Warned { by } => (Self::WARNED, by as i64),
+                ShoreEvent::Charged { by } => (Self::CHARGED, by as i64),
+                ShoreEvent::Escaped { by } => (Self::ESCAPED, by as i64),
+                ShoreEvent::Bitten { by } => (Self::BITTEN, by as i64),
                 ShoreEvent::Dusk => (Self::DUSK, 0),
                 ShoreEvent::Night => (Self::NIGHT, 0),
                 ShoreEvent::Sheltered => (Self::SHELTERED, 0),
                 ShoreEvent::Died { cause } => (Self::DIED, cause as i64),
                 ShoreEvent::Dawn => (Self::DAWN, 0),
+                ShoreEvent::Spared { cause } => (Self::SPARED, cause as i64),
+                ShoreEvent::Fell => (Self::FELL, 0),
+                ShoreEvent::Scorched => (Self::SCORCHED, 0),
+                ShoreEvent::Foul => (Self::FOUL, 0),
+                ShoreEvent::Sickened { from } => (Self::SICKENED, from as i64),
+                ShoreEvent::Cured => (Self::CURED, 0),
+                ShoreEvent::Washed => (Self::WASHED, 0),
+                ShoreEvent::Dug => (Self::DUG, 0),
             };
             out.push(&vdict! { "type" => code, "detail" => detail });
         }
@@ -172,6 +263,30 @@ impl ShoreSim {
             .collect()
     }
 
+    /// Mottes déjà creusées, par rang.
+    #[func]
+    fn dug(&self) -> PackedInt32Array {
+        let shore = self.shore.iter();
+        shore
+            .flat_map(|s| s.dug().iter().enumerate())
+            .filter(|(_, dug)| **dug)
+            .map(|(i, _)| i as i32)
+            .collect()
+    }
+
+    /// Ce que cette vie a demandé au corps, dans une unité commune, pour `CreatureBody.litter`.
+    #[func]
+    fn habits(&self) -> VarDictionary {
+        let t = self.shore.as_ref().map(Shore::tally).unwrap_or_default();
+        // Nager et bondir occupent moins longtemps que courir : ils comptent plus.
+        vdict! {
+            "run" => i64::from(t.ran),
+            "swim" => i64::from(t.swam) * 2,
+            "jump" => i64::from(t.leaps) * 3 * i64::from(TICK_HZ),
+            "fly" => i64::from(t.flew),
+        }
+    }
+
     /// Dernière place du joueur (x, z en mètres), pour une reprise ; `INF` si inconnue.
     #[func]
     fn last_place(&self) -> Vector2 {
@@ -179,7 +294,8 @@ impl ShoreSim {
         place.map_or(Vector2::INF, metres)
     }
 
-    /// Chiffres du bilan : `bites`, `drinks`, `wounds`, `escapes`, `deaths`, `distance` (m).
+    /// Chiffres du bilan : `bites`, `drinks`, `wounds`, `escapes`, `deaths`, `distance` (m),
+    /// `falls`, `cures`, `dug`.
     #[func]
     fn tally(&self) -> VarDictionary {
         let t = self.shore.as_ref().map(Shore::tally).unwrap_or_default();
@@ -190,6 +306,9 @@ impl ShoreSim {
             "escapes" => i64::from(t.escapes),
             "deaths" => i64::from(t.deaths),
             "distance" => t.distance as f64 / 1_000.0,
+            "falls" => i64::from(t.falls),
+            "cures" => i64::from(t.cures),
+            "dug" => i64::from(t.dug),
         }
     }
 
@@ -236,6 +355,23 @@ fn describe(shore: &Shore) -> VarDictionary {
     } else {
         2.0 + part(NIGHT, DAWN).min(1.0)
     };
+    let mut beasts = Array::<VarDictionary>::new();
+    for b in shore.beasts() {
+        let whole = match b.phase {
+            Phase::Warn if b.kind == Kind::Sky => shore.pressure().warning + 12,
+            Phase::Warn => shore.pressure().warning,
+            _ => STOOP,
+        };
+        beasts.push(&vdict! {
+            "phase" => b.phase as i64,
+            "at" => metres(b.at),
+            "height" => b.height as f32 / 1_000.0,
+            "aim" => metres(b.aim),
+            "from" => metres(b.from),
+            "since" => b.time as f32 / TICK_HZ as f32,
+            "share" => (b.time as f32 / whole as f32).min(1.0),
+        });
+    }
     let cause = shore.outcome().flatten().map_or(-1, |c| c as i64);
     vdict! {
         "hunger" => hunger,
@@ -253,6 +389,15 @@ fn describe(shore: &Shore) -> VarDictionary {
         "pace" => shore.pace() as f32 / 100.0,
         "over" => shore.outcome().is_some(),
         "cause" => cause,
+        "stew" => shore.stew() as f32 / 1_000.0,
+        "sick" => shore.sick(),
+        "illness" => shore.illness() as f32 / 1_000.0,
+        "unwashed" => shore.unwashed(),
+        "digging" => shore.digging() as f32 / 1_000.0,
+        "pressing" => i64::from(shore.pressing()),
+        "fierce" => shore.pressure().fierce as f32 / 100.0,
+        "mercy" => shore.mercy(),
+        "beasts" => &beasts,
     }
 }
 

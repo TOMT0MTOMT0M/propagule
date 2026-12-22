@@ -255,6 +255,15 @@ impl Capabilities {
         }
     }
 
+    /// Hauteur de chute que ce corps encaisse sans se blesser : ses pattes amortissent, sa masse
+    /// aggrave (à taille égale, le choc croît plus vite que les os). À régler.
+    pub fn safe_fall_mm(&self) -> u64 {
+        let legs = (self.jump.height_mm * 3 / 2).max(self.ground.leg_length_mm * 5 / 2);
+        // ∛(20 kg / masse), en millièmes.
+        let light = icbrt(u128::from(20_000_000_000_000 / self.mass_g.max(1)));
+        (legs * light.clamp(500, 1_600) / 1_000).max(600)
+    }
+
     /// Allure à cette vitesse.
     pub fn gait(&self, speed_mm_s: u64) -> Gait {
         let g = &self.ground;

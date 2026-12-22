@@ -347,3 +347,13 @@ pub fn hunter() -> Result<Recipe, RecipeError> {
         },
     )
 }
+
+/// L'Affût : la dalle, une cinquantaine de kilos. Rapide dans l'eau, lente à terre.
+pub fn ambusher() -> Result<Recipe, RecipeError> {
+    rebuilt(&slab()?, &Build::uniform(600))
+}
+
+/// L'Aplomb : l'éventail en plus grand, assez pour emporter une proie de vingt kilos.
+pub fn plunger() -> Result<Recipe, RecipeError> {
+    rebuilt(&fan_wing()?, &Build::uniform(1_350))
+}

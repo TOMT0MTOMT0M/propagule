@@ -5,7 +5,7 @@ use std::thread::JoinHandle;
 
 use creature_core::{cell, decode, encode, Capabilities, Recipe, SegmentKind, Side};
 use creature_mesh::{
-    build, dress, families, glam, samples, veil, Dressed, Pattern, Quality, Skeleton,
+    brood, build, dress, families, glam, samples, veil, Dressed, Pattern, Quality, Skeleton,
 };
 use godot::prelude::*;
 
@@ -76,6 +76,59 @@ impl CreatureBody {
             |_| PackedByteArray::new(),
             |r| PackedByteArray::from(encode(&r).as_slice()),
         )
+    }
+
+    /// L'Affût : la dalle, large et basse, à la taille d'une bête qui tient une berge.
+    #[func]
+    fn ambusher() -> PackedByteArray {
+        packed(families::ambusher().ok())
+    }
+
+    /// L'Aplomb : l'éventail, plus grand que l'héritière qui vole.
+    #[func]
+    fn plunger() -> PackedByteArray {
+        packed(families::plunger().ok())
+    }
+
+    /// La portée : trois petits de ce corps, chacun avec une différence. `habits` : `run`, `swim`,
+    /// `jump`, `fly` (voir `ShoreSim.habits`). Par petit : `nature` (0 pattes, 1 palmures, 2 bond,
+    /// 3 torse, 4 voiles, 5 vessie, 6 lame, 7 griffes, 8 corps affiné), `recipe`, puis `gain` et
+    /// `cost` : `measure` (0 pointe m/s, 1 durée du sprint s, 2 bond m, 3 nage m/s, 4 sous l'eau
+    /// m/s, 5 vol battu s, 6 finesse, 7 creuser m/s, 8 frugalité), `before`, `after`, `share`
+    /// (écart, 0,1 = 10 %). Même parent, même graine : même portée.
+    #[func]
+    fn litter(recipe: PackedByteArray, habits: VarDictionary, seed: i64) -> Array<VarDictionary> {
+        let mut out = Array::new();
+        let Ok(parent) = decode(recipe.as_slice()) else {
+            return out;
+        };
+        let use_of = |key: &str| {
+            let value = habits.get(key).unwrap_or_default();
+            value.try_to::<i64>().unwrap_or(0).clamp(0, 1 << 30) as u32
+        };
+        let habits = brood::Habits {
+            run: use_of("run"),
+            swim: use_of("swim"),
+            jump: use_of("jump"),
+            fly: use_of("fly"),
+        };
+        let told = |c: &brood::Change| {
+            vdict! {
+                "measure" => c.measure as i64,
+                "before" => c.before as f64 / 1_000.0,
+                "after" => c.after as f64 / 1_000.0,
+                "share" => c.share_pm() as f64 / 1_000.0,
+            }
+        };
+        for h in brood::litter(&parent, habits, seed as u64) {
+            out.push(&vdict! {
+                "nature" => h.nature as i64,
+                "recipe" => &packed(Some(h.recipe)),
+                "gain" => &told(&h.gain),
+                "cost" => &told(&h.cost),
+            });
+        }
+        out
     }
 
     /// Faux si la recette est invalide ; l'ancien corps est alors gardé.
@@ -172,6 +225,8 @@ impl CreatureBody {
             "breath_hold" => or_inf(c.swim.breath_hold_ms),
             "dig" => si(c.dig.speed_mm_s[1]),
             "climb" => si(c.climb.speed_mm_s),
+            "safe_fall" => si(c.safe_fall_mm()),
+            "dig_soft" => si(c.dig.speed_mm_s[0]),
         }
     }
 
@@ -338,6 +393,15 @@ impl CreatureBody {
         }
     }
 
+    /// Hauteur dont le dernier choc au sol vaut la chute, en mètres ; 0 s'il n'y en a pas eu depuis
+    /// le dernier appel.
+    #[func]
+    fn take_fall(&mut self) -> f64 {
+        self.walker
+            .as_mut()
+            .map_or(0.0, |w| f64::from(w.take_fall()))
+    }
+
     #[func]
     fn jump(&mut self) -> bool {
         self.walker.as_mut().is_some_and(Walker::jump)
@@ -444,4 +508,10 @@ impl CreatureBody {
             "nostril" => Vector4::new(x, y + self.lift, z, r),
         }
     }
+}
+
+fn packed(recipe: Option<Recipe>) -> PackedByteArray {
+    recipe.map_or_else(PackedByteArray::new, |r| {
+        PackedByteArray::from(encode(&r).as_slice())
+    })
 }

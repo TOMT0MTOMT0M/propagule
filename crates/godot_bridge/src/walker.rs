@@ -34,6 +34,8 @@ const DRAFT: f32 = 0.95;
 const WATER_GAME: f32 = 1.25;
 /// Un corps qui trébuche en se posant reste au sol ce temps-là.
 const STUMBLE: f32 = 0.8;
+/// Un sol qui se dérobe d'autant de longueurs de patte en un pas : on tombe au lieu de le suivre.
+const EDGE: f32 = 0.55;
 /// Vitesse d'où l'on s'arrache à l'eau en battant, en part de la vitesse de décrochage.
 const LIFT_OFF: f32 = 0.8;
 
@@ -141,6 +143,8 @@ pub struct Walker {
     pub stumble: f32,
     /// Gêne du temps en vol (pluie, vent), de 0 à 1.
     pub burden: f32,
+    /// Vitesse du dernier choc au sol, vers le bas, en m/s ; remise à zéro par qui la lit.
+    pub impact: f32,
 }
 
 impl Walker {
@@ -169,6 +173,7 @@ impl Walker {
             lungs: 1.0,
             stumble: 0.0,
             burden: 0.0,
+            impact: 0.0,
         }
     }
 
@@ -183,6 +188,12 @@ impl Walker {
             self.height = floor;
             self.rise = 1.0;
         }
+    }
+
+    /// Hauteur dont le dernier choc vaut la chute, en mètres. Une seule lecture par choc.
+    pub fn take_fall(&mut self) -> f32 {
+        let hit = std::mem::take(&mut self.impact);
+        hit * hit / (2.0 * GRAVITY)
     }
 
     /// Pieds d'un corps qui flotte : jamais plus bas que le fond.
@@ -390,6 +401,7 @@ impl Walker {
             }
         } else if self.height <= self.floor && self.rise <= 0.0 {
             let clean = aloft.lands_well(self.rise, self.speed, self.limits.sprint);
+            self.impact = self.impact.max(-self.rise);
             self.aloft = None;
             self.air = Air::Ground;
             self.height = self.floor;
@@ -517,8 +529,16 @@ impl Walker {
         self.winded = self.breath <= 0.0 || (self.winded && self.breath < RECOVERED);
     }
 
+    /// Le sol vient de se dérober : un aplomb, et non une pente qu'on descend.
+    fn edge(&self, delta: f32) -> bool {
+        let steep = self.speed * delta * 1.5;
+        let drop = self.height - self.floor;
+        self.speed > 0.5 && !self.deep() && drop > steep + EDGE * self.limits.leg && drop < 60.0
+    }
+
     fn fly(&mut self, delta: f32) {
         match self.air {
+            Air::Ground if self.edge(delta) => self.air = Air::Flight,
             Air::Ground => {
                 let float = self.afloat().filter(|_| self.swimming());
                 self.height = float.map_or(self.floor, |y| y.max(self.floor));
@@ -538,6 +558,9 @@ impl Walker {
                 let float = self.afloat().filter(|_| self.deep());
                 let low = float.map_or(self.floor, |y| y.max(self.floor));
                 if self.rise < 0.0 && self.height <= low {
+                    if float.is_none() {
+                        self.impact = self.impact.max(-self.rise);
+                    }
                     self.air = Air::Ground;
                     self.height = low;
                 }
@@ -616,6 +639,20 @@ mod tests {
             highest = highest.max(w.height);
         }
         assert!(highest < 1.5 && w.aloft.is_none(), "{highest}");
+    }
+
+    /// Un pas dans le vide : le corps tombe, et le choc vaut la hauteur de la marche.
+    #[test]
+    fn stepping_off_a_ledge_is_a_fall() {
+        let c = Capabilities::of(&families::stilts().unwrap());
+        let mut w = Walker::new(Limits::of(&c));
+        for i in 0..240 {
+            let floor = if i < 60 { 0.0 } else { -4.0 };
+            w.advance([0.0, 1.0], 100.0, floor, STEP);
+        }
+        let fall = w.take_fall();
+        assert!((fall - 4.0).abs() < 0.4 && w.air == Air::Ground, "{fall}");
+        assert!(w.take_fall() == 0.0 && c.safe_fall_mm() < 5_000);
     }
 
     #[test]
