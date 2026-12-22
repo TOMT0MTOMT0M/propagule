@@ -23,6 +23,8 @@ extends Node
 ##   aurora(0.8) ; meteor()            souffle très haut 0..1 ; une note de verre
 ##   masking()                         0..1 : ce que pluie, vent et tonnerre couvrent d'un pas
 ##   animals = false                   fait taire la faune
+##   set_fauna_seed(graine)            les espèces entendues (même graine : mêmes espèces)
+##   announce(&"crue", 0.5)            annonce d'un événement, 0..1 ; 0 éteint. Voir `EVENTS`
 
 const Mix := preload("res://audio/ambience/ambience_mix.gd")
 const Bank := preload("res://audio/ambience/ambience_bank.gd")
@@ -76,9 +78,36 @@ const SUNK_HZ := 650.0
 const ANIMALS := {
 	"bellwader": [3, -17.0], "sacgrunt": [2, -16.0], "raspwing": [2, -20.0], "clickmoth": [2, -19.0]
 }
+## Faune à voix de corps (mesures dans `Voices.FAUNA`) : [volume (dB), distance mini et maxi
+## (m), coupure (Hz) au plus loin].
+const CALLERS := {
+	"echassier": [-10.0, 40.0, 220.0, 1700.0],
+	"sac": [-8.0, 80.0, 400.0, 900.0],
+	"siffleur": [-13.0, 15.0, 90.0, 4200.0],
+	"stridulant": [-12.0, 12.0, 80.0, 3600.0],
+	"nocturne": [-8.0, 50.0, 260.0, 1300.0],
+	"troupeau": [-11.0, 60.0, 250.0, 1200.0],
+}
+const DAY_CALLERS: Array[String] = ["echassier", "sac", "siffleur", "stridulant"]
+const NIGHT_CALLERS: Array[String] = ["nocturne", "stridulant"]
+const CALL_VARIANTS := 4
+## Espèces possibles par corps type : borne aussi le cache disque d'une partie à l'autre.
+const SPECIES_POOL := 8
+## Appels simultanés : chacun a son bus (direction et air).
+const CALL_SLOTS := 4
+## Événement : [son, volume linéaire à 1].
+const EVENTS := {
+	&"crue": ["annonce_crue", 0.55],
+	&"brume": ["annonce_brume", 0.14],
+	&"floraison": ["annonce_floraison", 0.2],
+	&"troupeau": ["annonce_troupeau", 0.5],
+	&"carcasse": ["annonce_mouches", 0.2],
+	&"eboulis": ["annonce_eboulis", 0.7],
+}
+const EVENT_LOOPS: Array[StringName] = [&"crue", &"brume", &"floraison", &"troupeau", &"carcasse"]
+const ROCK_VARIANTS := 3
+const FOG_HZ := 1500.0
 const STEP_VARIANTS := 4
-## Le monde reste sous le limiteur, orage compris.
-const BUS_GAIN := -7.0
 const SOUND_SPEED := 343.0
 ## Durée maximale de l'égouttement après une longue pluie (s).
 const DRIP_SPAN := 180.0
@@ -127,12 +156,35 @@ var _drip_age := 0.0
 var _next_drip := 1.0
 var _next_ice := randf_range(30.0, 90.0)
 var _next_fly := randf_range(40.0, 120.0)
+var _fauna_seed := 0
+## Appels en route : [attente (s), corps, variante, direction, distance].
+var _calls: Array[Array] = []
+var _slot := 0
+var _call_filters: Array[AudioEffectLowPassFilter] = []
+var _call_panners: Array[AudioEffectPanner] = []
+var _event_goal := {}
+var _event_now := {}
+var _event_players := {}
+var _flood: AudioEffectLowPassFilter
+var _spot: AudioEffectPanner
+var _next_herd_call := 1.5
+var _rocks := 0.0
+var _rock_wait := 0.0
+## Preuve seulement : dit chaque appel situé.
+var _trace := false
 
 
 func _ready() -> void:
-	_air = Mix.bus(AIR, BUS_GAIN)
-	_river = Mix.bus(RIVER, BUS_GAIN)
-	Mix.bus(BODY, BUS_GAIN)
+	_air = Mix.bus(AIR)
+	_river = Mix.bus(RIVER)
+	Mix.bus(BODY)
+	for i in CALL_SLOTS:
+		var bus := StringName("WorldFauna%d" % i)
+		_call_filters.append(_far_bus(bus))
+		_call_panners.append(_panner(bus))
+	_flood = _far_bus(&"WorldFlood")
+	_far_bus(&"WorldSpot")
+	_spot = _panner(&"WorldSpot")
 	var names: Array[String] = []
 	for surface in Voices.SURFACES:
 		for i in STEP_VARIANTS:
@@ -148,6 +200,8 @@ func _ready() -> void:
 		for i in SHOTS[family]:
 			names.append("%s_%d" % [family, i])
 	_bank.start(names)
+	# Après coup : l'appelant peut donner la graine juste après avoir ajouté le nœud.
+	_prepare_extras.call_deferred()
 
 
 func _exit_tree() -> void:
@@ -269,11 +323,37 @@ func meteor() -> void:
 	_play("meteor", AIR, -24.0)
 
 
+## Graine de partie : d'autres espèces des mêmes corps. Déterministe.
+func set_fauna_seed(value: int) -> void:
+	if value == _fauna_seed:
+		return
+	_fauna_seed = seed
+	_calls.clear()
+	if is_node_ready():
+		Bank.prepare(_fauna_names())
+
+
+## Annonce d'un événement du jour, avant l'image. `level` 0..1 : proximité ou intensité ; la
+## valeur reste jusqu'au prochain appel, 0 éteint. Un événement inconnu est ignoré.
+func announce(event: StringName, level: float) -> void:
+	if not EVENTS.has(event):
+		return
+	var value := clampf(level, 0.0, 1.0)
+	if event == &"eboulis":
+		_rocks = value
+		return
+	# Un nuage de mouches vient d'un côté, qu'il garde tant qu'il dure.
+	if event == &"carcasse" and value > 0.0 and float(_event_goal.get(event, 0.0)) <= 0.0:
+		_spot.pan = randf_range(0.35, 0.75) * (1.0 if randf() < 0.5 else -1.0)
+	_event_goal[event] = value
+
+
 ## 0 (silence) à 1 : part d'un bruit de pas couverte par la pluie, le vent et le tonnerre.
 func masking() -> float:
 	var rain := 0.75 * smoothstep(0.0, 1.0, _rain)
 	var wind := 0.55 * pow(_wind, 1.4)
 	var clear := (1.0 - rain) * (1.0 - wind) * (1.0 - 0.9 * _boom)
+	clear *= 1.0 - 0.7 * float(_event_now.get(&"troupeau", 0.0))
 	return clampf(1.0 - clear, 0.0, 1.0)
 
 
@@ -314,13 +394,16 @@ func _process(delta: float) -> void:
 		# La neige couvre l'herbe.
 		"leaves": (0.02 + 0.4 * wind) * (1.0 - 0.85 * _snow),
 		"river": 0.5 * near * near,
-		"drizzle": 0.6 * smoothstep(0.0, 0.3, _rain),
-		"downpour": 0.45 * smoothstep(0.25, 1.0, _rain),
+		"drizzle": 0.42 * smoothstep(0.0, 0.3, _rain),
+		"downpour": 0.32 * smoothstep(0.25, 1.0, _rain),
 		"snowfall": 0.35 * smoothstep(0.0, 0.4, _snow),
 		"wing_glide": 0.13 * _glide * (1.0 - _submerged),
 		"aurora": 0.022 * _aurora * (1.0 - _submerged),
 		"underwater": 0.4 * _submerged,
 	}
+	var fog: float = _event_now.get(&"brume", 0.0)
+	for layer: String in ["wind", "leaves", "river"]:
+		goals[layer] *= 1.0 - 0.6 * fog
 	# La nuit retire au fond : moins fort, plus grave. De jour, rien ne change.
 	_night = lerpf(_night, _night_goal, 1.0 - exp(-delta * 0.4))
 	goals["wind"] *= db_to_linear(-4.5 * _night)
@@ -343,9 +426,11 @@ func _process(delta: float) -> void:
 	# L'immersion se fait vite, et se compte en octaves.
 	var sunk := OPEN_HZ * pow(SUNK_HZ / OPEN_HZ, _submerged)
 	_sunk_hz = lerpf(_sunk_hz, sunk, 1.0 - exp(-delta * 9.0))
-	_air.cutoff_hz = minf(_snow_hz, _sunk_hz)
+	# La brume fait tomber les aigus, comptés en octaves.
+	_air.cutoff_hz = minf(minf(_snow_hz, _sunk_hz), OPEN_HZ * pow(FOG_HZ / OPEN_HZ, fog))
 	_river.cutoff_hz = minf(lerpf(900.0, 12000.0, near * near), _sunk_hz)
 	_update_animals(delta)
+	_update_events(delta)
 	_update_breath(delta)
 	_update_details(delta)
 
@@ -358,19 +443,151 @@ func _update_strikes(delta: float) -> void:
 			_strikes.remove_at(i)
 
 
-## Rares, et muets sous la pluie forte, la neige ou le grand vent.
+## Rares, situés, et muets sous la pluie forte, la neige ou le grand vent.
 func _update_animals(delta: float) -> void:
+	var quiet := not animals or _rain > 0.35 or _snow > 0.3 or _wind > 0.75
+	for i in range(_calls.size() - 1, -1, -1):
+		_calls[i][0] -= delta
+		if _calls[i][0] > 0.0:
+			continue
+		var due: Array = _calls[i]
+		_calls.remove_at(i)
+		if not quiet:
+			_sound_call(due[1], due[2], due[3], due[4])
 	_next_animal -= delta
 	if _next_animal > 0.0:
 		return
-	_next_animal = randf_range(7.0, 22.0) * (1.0 + 1.5 * _night)
-	if not animals or _rain > 0.35 or _snow > 0.3 or _wind > 0.75:
+	# Irrégulier, et parfois un long silence.
+	_next_animal = randf_range(8.0, 24.0) * (1.0 + 1.2 * _night)
+	if randf() < 0.18:
+		_next_animal += randf_range(25.0, 55.0)
+	# La brume fait taire une bonne part des bêtes.
+	if quiet or randf() < 0.7 * float(_event_now.get(&"brume", 0.0)):
 		return
-	var names := ANIMALS.keys()
+	_queue_call(NIGHT_CALLERS if _night_goal >= 0.5 else DAY_CALLERS)
+
+
+## Place un appel (direction, distance, temps du trajet) et parfois la réponse d'un autre.
+func _queue_call(kinds: Array[String]) -> void:
+	var kind: String = kinds[randi() % kinds.size()]
+	var spec: Array = CALLERS[kind]
+	var pan := randf_range(-0.85, 0.85)
+	var distance := randf_range(spec[1], spec[2])
+	var variant := randi() % CALL_VARIANTS
+	_calls.append([distance / SOUND_SPEED, kind, variant, pan, distance])
+	if randf() < 0.4:
+		# L'autre individu : l'autre paire de variantes, ailleurs.
+		var other := (variant ^ 2) ^ (randi() % 2)
+		var side := -signf(pan) if pan != 0.0 else 1.0
+		var away := randf_range(spec[1], spec[2])
+		var wait := randf_range(2.5, 6.5) + (distance + away) / SOUND_SPEED
+		_calls.append([wait, kind, other, side * randf_range(0.2, 0.85), away])
+
+
+func _sound_call(kind: String, variant: int, pan: float, distance: float) -> void:
+	var stream := _bank.fetch(Voices.fauna_name(kind, _species(kind), variant))
+	if stream == null:
+		_sound_fallback()
+		return
+	var spec: Array = CALLERS[kind]
+	var far := clampf(log(distance / spec[1]) / log(spec[2] / spec[1]), 0.0, 1.0)
+	var db: float = spec[0] - 9.0 * far - 3.0 * _night
+	var hz: float = 9000.0 * pow(spec[3] / 9000.0, far)
+	_slot = (_slot + 1) % CALL_SLOTS
+	_call_filters[_slot].cutoff_hz = hz
+	_call_panners[_slot].pan = pan
+	Mix.shot(self, stream, StringName("WorldFauna%d" % _slot), db)
+	if _trace:
+		print(
+			"APPEL: %s v%d pan %.2f %.0f m %.1f dB %.0f Hz" % [kind, variant, pan, distance, db, hz]
+		)
+
+
+## Secours tant que les voix ne sont pas calculées (premier lancement) : les anciennes recettes.
+func _sound_fallback() -> void:
+	var names := ["raspwing"] if _night_goal >= 0.5 else ANIMALS.keys()
 	var name: String = names[randi() % names.size()]
 	var variant := "%s_%d" % [name, randi() % int(ANIMALS[name][0])]
 	var db: float = ANIMALS[name][1] - randf_range(0.0, 8.0) - 4.0 * _night
 	Mix.shot(self, _bank.fetch(variant), AIR, db, randf_range(0.9, 1.1))
+
+
+func _species(kind: String) -> int:
+	return posmod(hash("faune %d %s" % [_fauna_seed, kind]), SPECIES_POOL)
+
+
+func _fauna_names() -> Array[String]:
+	var names: Array[String] = []
+	for kind: String in CALLERS:
+		for i in CALL_VARIANTS:
+			names.append(Voices.fauna_name(kind, _species(kind), i))
+	return names
+
+
+func _prepare_extras() -> void:
+	var names := _fauna_names()
+	for event: StringName in EVENT_LOOPS:
+		names.append(EVENTS[event][0])
+	for i in ROCK_VARIANTS:
+		names.append("annonce_eboulis_%d" % i)
+	Bank.prepare(names)
+
+
+func _update_events(delta: float) -> void:
+	for event: StringName in _event_goal:
+		var goal: float = _event_goal[event]
+		# L'approche monte lentement, l'extinction aussi.
+		var now := move_toward(float(_event_now.get(event, 0.0)), goal, delta / 4.0)
+		_event_now[event] = now
+		var player: AudioStreamPlayer = _event_players.get(event)
+		if player == null:
+			var stream := _bank.fetch(EVENTS[event][0]) if goal > 0.0 else null
+			if stream == null:
+				continue
+			var bus := AIR
+			if event == &"crue":
+				bus = &"WorldFlood"
+			elif event == &"carcasse":
+				bus = &"WorldSpot"
+			player = Mix.loop(self, stream, bus)
+			_event_players[event] = player
+		Mix.glide(player, float(EVENTS[event][1]) * pow(now, 1.3), delta, 3.0)
+		if goal <= 0.0 and now <= 0.0 and db_to_linear(player.volume_db) < 0.002:
+			player.queue_free()
+			_event_players.erase(event)
+	# La crue lointaine n'est qu'un grondement ; proche, l'eau gronde et crache.
+	_flood.cutoff_hz = 220.0 * pow(16.0, float(_event_now.get(&"crue", 0.0)))
+	var herd: float = _event_now.get(&"troupeau", 0.0)
+	_next_herd_call -= delta
+	if herd > 0.15 and _next_herd_call <= 0.0:
+		_next_herd_call = randf_range(2.0, 7.0) / (0.5 + herd)
+		var far: float = lerpf(250.0, 70.0, herd) * randf_range(0.8, 1.3)
+		_calls.append(
+			[0.0, "troupeau", randi() % CALL_VARIANTS, randf_range(-0.8, 0.8), maxf(far, 60.0)]
+		)
+	_rock_wait = maxf(_rock_wait - delta, 0.0)
+	if _rocks > 0.0 and _rock_wait <= 0.0:
+		var rocks := _bank.fetch("annonce_eboulis_%d" % (randi() % ROCK_VARIANTS))
+		if rocks != null:
+			var db := linear_to_db(float(EVENTS[&"eboulis"][1]) * lerpf(0.25, 1.0, _rocks))
+			Mix.shot(self, rocks, AIR, db - 4.0)
+			_rock_wait = randf_range(9.0, 16.0)
+
+
+## Un bus de lointain : son passe-bas, puis le bus de l'air (neige, brume, immersion).
+func _far_bus(bus: StringName) -> AudioEffectLowPassFilter:
+	var filter := Mix.bus(bus)
+	var index := AudioServer.get_bus_index(bus)
+	AudioServer.set_bus_volume_db(index, 0.0)
+	AudioServer.set_bus_send(index, AIR)
+	return filter
+
+
+func _panner(bus: StringName) -> AudioEffectPanner:
+	var index := AudioServer.get_bus_index(bus)
+	if AudioServer.get_bus_effect_count(index) < 2:
+		AudioServer.add_bus_effect(index, AudioEffectPanner.new())
+	return AudioServer.get_bus_effect(index, 1)
 
 
 ## Une gorgée ; à appeler à chaque gorgée de l'animation.

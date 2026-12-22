@@ -1,3 +1,4 @@
+# gdlint: disable=max-file-lines
 extends RefCounted
 ## Recettes de l'ouverture et du monde extérieur : bruit filtré, matières, souffles. Aucune note
 ## tenue : les corps vibrants sont excités par du bruit et leur hauteur dérive sans cesse.
@@ -5,6 +6,64 @@ extends RefCounted
 
 const Canvas := preload("res://audio/sound_canvas.gd")
 const Cell := preload("res://audio/sound_voices.gd")
+const VoiceBody := preload("res://audio/voice/voice_body.gd")
+const VoiceSynth := preload("res://audio/voice/voice_synth.gd")
+
+## Coupure (Hz) posée sur chaque appel au rendu : sans elle les petits corps crépitent.
+const AIR_HZ := {
+	"echassier": 5000.0,
+	"sac": 3000.0,
+	"siffleur": 4600.0,
+	"stridulant": 5200.0,
+	"nocturne": 3500.0,
+	"troupeau": 3500.0,
+}
+## Corps types de la faune d'ambiance : [geste, mesures lues par `VoiceBody.from_body`].
+## « troupeau » n'appelle que pendant le passage d'un troupeau.
+const FAUNA := {
+	"echassier":
+	[
+		"call",
+		{"mass_kg": 3.0, "neck_m": 0.34, "head_m": 0.11, "diet": 0.65, "plan": "biped"},
+	],
+	"sac":
+	[
+		"call",
+		{
+			"mass_kg": 200.0,
+			"neck_m": 0.5,
+			"head_m": 0.55,
+			"diet": "herbivore",
+			"plan": "quadruped",
+			"sac_litres": 22.0,
+			"mouth_open": 0.45,
+		},
+	],
+	"siffleur":
+	[
+		"courtship",
+		{"mass_kg": 0.2, "neck_m": 0.02, "head_m": 0.035, "diet": 0.3, "plan": "flyer"},
+	],
+	"stridulant": ["call", {"mass_kg": 1.0, "diet": 0.4, "plan": "hexapod"}],
+	"nocturne":
+	[
+		"call",
+		{
+			"mass_kg": 8.0,
+			"neck_m": 0.08,
+			"head_m": 0.16,
+			"diet": 0.8,
+			"plan": "quadruped",
+			"sac_litres": 0.9,
+			"mouth_open": 0.3,
+		},
+	],
+	"troupeau":
+	[
+		"call",
+		{"mass_kg": 90.0, "neck_m": 0.6, "head_m": 0.35, "diet": "herbivore", "plan": "quadruped"},
+	],
+}
 
 ## Surfaces de pas reconnues.
 const SURFACES: Array[String] = [
@@ -13,6 +72,8 @@ const SURFACES: Array[String] = [
 
 
 static func render(name: String) -> AudioStreamWAV:
+	if name.begins_with("faune-"):
+		return _fauna_call(name)
 	var parts := name.rsplit("_", true, 1)
 	var family := name
 	var variant := 0
@@ -957,3 +1018,176 @@ func _fly_by(_variant: int, random_seed: int) -> AudioStreamWAV:
 		c.left[i] *= gains.x
 		c.right[i] *= gains.y
 	return c.to_stream(false, 0.45, 1.2, 0.0)
+
+
+# --- Faune à voix de corps ---
+
+
+## Nom d'un appel : `faune-<corps>-<espèce>_<variante>`.
+static func fauna_name(kind: String, species: int, variant: int) -> String:
+	return "faune-%s-%d_%d" % [kind, species, variant]
+
+
+## Variantes 0 et 1 : un individu ; 2 et 3 : un autre, qui lui répond.
+static func _fauna_call(name: String) -> AudioStreamWAV:
+	var parts := name.split("-")
+	var kind := parts[1]
+	var tail := parts[2].split("_")
+	var species := tail[0].to_int()
+	var variant := tail[1].to_int()
+	var spec: Array = FAUNA[kind]
+	var body := VoiceBody.from_body(
+		spec[1], hash("faune %s %d" % [kind, species]), 1 + (variant >> 1)
+	)
+	var dry := VoiceSynth.render(body, spec[0], variant)
+	return VoiceSynth.to_wav(_outdoors(dry, hash(name), AIR_HZ[kind]))
+
+
+## Le dehors : quelques retours inégaux et sourds (berge d'en face, sol, troncs).
+static func _outdoors(
+	raw: PackedFloat32Array, random_seed: int, air_hz: float
+) -> PackedFloat32Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = random_seed
+	var rate := VoiceSynth.RATE
+	var dry := raw
+	for i in 2:
+		dry = _low_pass(dry.duplicate(), air_hz, rate)
+	var out := dry.duplicate()
+	out.resize(dry.size() + int(0.8 * rate))
+	var dull := _low_pass(dry.duplicate(), 2200.0, rate)
+	var at := 0.0
+	var gain := 0.3
+	for i in 5:
+		at += rng.randf_range(0.045, 0.17)
+		var first := int(at * rate)
+		for n in dull.size():
+			out[first + n] += dull[n] * gain
+		gain *= rng.randf_range(0.55, 0.8)
+	var top := 0.0001
+	for v in out:
+		top = maxf(top, absf(v))
+	var edge := int(0.004 * rate)
+	var last := out.size() - 1
+	for n in out.size():
+		out[n] *= 0.82 / top * minf(1.0, float(mini(n, last - n)) / edge)
+	return out
+
+
+# --- Annonces des événements de la Donne ---
+
+
+## Crue : un grondement d'eau lourde, des blocs qui cognent dessous.
+func _annonce_crue(_variant: int, random_seed: int) -> AudioStreamWAV:
+	var c := Canvas.new(15.0, 16000, random_seed)
+	_air(c, 15.0, 0.9, Vector2(70.0, 230.0), Vector2(0.35, 1.0), 0.35, false)
+	_air(c, 15.0, 0.35, Vector2(260.0, 750.0), Vector2(0.03, 0.22), 0.3, true)
+	var at := 0.0
+	while at < 14.0:
+		at += c.rng.randf_range(0.15, 1.4)
+		var pan := c.rng.randf_range(-0.7, 0.7)
+		var level := c.rng.randf_range(0.15, 0.6)
+		c.ping(at, c.rng.randf_range(45.0, 95.0), c.rng.randf_range(0.05, 0.14), level, pan)
+		for i in c.rng.randi_range(0, 4):
+			var hz := c.rng.randf_range(160.0, 420.0)
+			c.ping(at + 0.05 * i, hz, 0.02, level * 0.2, pan, 0.5, 0.003)
+	c.fold_loop(2.0)
+	return c.to_stream(true, 0.75, 1.5)
+
+
+## Brume : presque rien, un air feutré, une goutte étouffée de loin en loin.
+func _annonce_brume(_variant: int, random_seed: int) -> AudioStreamWAV:
+	var c := Canvas.new(17.0, 16000, random_seed)
+	_air(c, 17.0, 2.2, Vector2(130.0, 380.0), Vector2(0.15, 0.8), 0.15, false)
+	var at := 1.0
+	while at < 15.0:
+		at += c.rng.randf_range(1.5, 4.5)
+		var pan := c.rng.randf_range(-0.8, 0.8)
+		c.ping(at, c.rng.randf_range(380.0, 700.0), 0.025, 0.06, pan, 0.4, 0.004)
+	c.fold_loop(2.0)
+	return c.to_stream(true, 0.5, 1.2)
+
+
+## Floraison : des insectes dispersés qui passent, chacun son battement d'aile.
+func _annonce_floraison(_variant: int, random_seed: int) -> AudioStreamWAV:
+	var c := Canvas.new(16.0, 22050, random_seed)
+	for i in 16:
+		var length := c.rng.randf_range(1.5, 5.0)
+		var at := c.rng.randf_range(0.0, 16.0 - length)
+		var wing := c.rng.randf_range(130.0, 250.0)
+		var drift := c.wander(length, 0.3, wing * 0.92, wing * 1.08)
+		var swell := _arc(length, c.rng.randf_range(0.2, 0.8))
+		var modes := [[wing * 2.0, 0.008, 1.0], [wing * 3.0, 0.005, 0.5], [wing * 5.0, 0.003, 0.2]]
+		c.grind(at, length, drift, swell, modes, c.rng.randf_range(-0.9, 0.9), 0.04)
+	_air(c, 16.0, 1.4, Vector2(2500.0, 4200.0), Vector2(0.004, 0.016), 0.3, true)
+	c.fold_loop(2.0)
+	return c.to_stream(true, 0.55, 1.2)
+
+
+## Troupeau : des dizaines de pieds lourds, par foulées irrégulières, loin.
+func _annonce_troupeau(_variant: int, random_seed: int) -> AudioStreamWAV:
+	var c := Canvas.new(16.0, 16000, random_seed)
+	_air(c, 16.0, 0.8, Vector2(60.0, 150.0), Vector2(0.1, 0.5), 0.3, false)
+	for beast in 14:
+		var t := c.rng.randf_range(0.0, 0.8)
+		var step := c.rng.randf_range(0.55, 0.9)
+		var pan := c.rng.randf_range(-0.8, 0.8)
+		var near := c.rng.randf_range(0.25, 1.0)
+		var hz := c.rng.randf_range(48.0, 95.0)
+		while t < 15.4:
+			for foot: float in [0.0, 0.13]:
+				var at := t + foot + c.rng.randf_range(-0.03, 0.03)
+				at = maxf(at, 0.0)
+				var level := near * c.rng.randf_range(0.3, 0.7)
+				c.ping(at, hz * c.rng.randf_range(0.85, 1.15), 0.035, level, pan, -0.3, 0.004)
+				var scuff := c.rng.randf_range(250.0, 800.0)
+				c.noise(at, 0.09, scuff, _pluck(0.004, 0.022, level * 0.9), 0.2, false, pan)
+			t += step * c.rng.randf_range(0.85, 1.25)
+			# Il arrive que la bête s'arrête.
+			if c.rng.randf() < 0.07:
+				t += c.rng.randf_range(0.8, 2.5)
+	c.fold_loop(1.5)
+	return c.to_stream(true, 0.75, 1.5)
+
+
+## Carcasse : un nuage serré de mouches qui se lèvent et se reposent.
+func _annonce_mouches(_variant: int, random_seed: int) -> AudioStreamWAV:
+	var c := Canvas.new(11.0, 22050, random_seed)
+	for i in 8:
+		var wing := c.rng.randf_range(165.0, 275.0)
+		var drift := c.wander(11.0, 0.11, wing * 0.8, wing * 1.25)
+		var lift := c.wander(11.0, 0.45, -0.7, 0.8)
+		var swell := func(t: float) -> float: return maxf(lift.call(t), 0.0)
+		var modes := [[wing * 3.0, 0.004, 0.7], [wing * 6.0, 0.0018, 0.5]]
+		modes.append([c.rng.randf_range(1700.0, 2600.0), 0.001, 0.25])
+		c.grind(0.0, 11.0, drift, swell, modes, c.rng.randf_range(-0.25, 0.25), 0.05)
+	c.fold_loop(1.0)
+	return c.to_stream(true, 0.6, 1.3)
+
+
+## Éboulis : des pierres qui se détachent une à une, puis une coulée courte.
+func _annonce_eboulis(_variant: int, random_seed: int) -> AudioStreamWAV:
+	var c := Canvas.new(5.5, 22050, random_seed)
+	var t := 0.05
+	var gap := c.rng.randf_range(0.5, 0.75)
+	var pan := c.rng.randf_range(-0.4, 0.4)
+	for i in c.rng.randi_range(4, 6):
+		_stone(c, t, c.rng.randf_range(0.35, 0.9), pan + c.rng.randf_range(-0.2, 0.2))
+		t += gap * c.rng.randf_range(0.3, 1.7)
+		gap *= c.rng.randf_range(0.55, 1.1)
+	var length := minf(c.rng.randf_range(1.6, 2.3), 5.2 - t)
+	for i in 90:
+		var x := pow(c.rng.randf(), 1.3)
+		var level := sin(PI * minf(x * 1.2 + 0.08, 1.0)) * c.rng.randf_range(0.08, 0.5)
+		_stone(c, t + x * length, level, pan + c.rng.randf_range(-0.4, 0.4))
+	c.noise(t, length, c.wander(length, 0.15, 300.0, 1100.0), _arc(length, 0.22), 0.2, false, pan)
+	return c.to_stream(false, 0.8, 1.5)
+
+
+## Un choc de pierre : claquement sourd et deux modes qui ne s'accordent pas.
+static func _stone(c: Canvas, at: float, level: float, pan: float) -> void:
+	var hz := c.rng.randf_range(260.0, 950.0)
+	c.ping(at, hz, 0.011, level * 0.5, pan, 0.0, 0.0002)
+	c.ping(at, hz * c.rng.randf_range(1.6, 2.4), 0.006, level * 0.3, pan, 0.0, 0.0002)
+	c.ping(at, c.rng.randf_range(70.0, 130.0), 0.025, level * 0.4, pan, -0.3)
+	c.noise(at, 0.05, 2200.0, _pluck(0.0003, 0.008, level * 0.8), 0.2, false, pan)

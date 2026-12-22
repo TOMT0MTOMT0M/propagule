@@ -3,11 +3,13 @@ extends SceneTree
 ## Écrit chaque couche et les deux démonstrations en WAV dans `out/essaim/son-3/`.
 ## Avec `-- lot3` : seulement les sons de la rive (dans `out/studio/son/wav/`) et un tour de l'API.
 ## Avec `-- lot8` : pas, gestes, souffle et détails.
+## Avec `-- lot6 [graine=N] [sans-scenes]` : faune à voix de corps, annonces, deux scènes situées.
 
 const Voices := preload("res://audio/ambience/ambience_voices.gd")
 const Buses := preload("res://audio/sound_buses.gd")
 const Soundtrack := preload("res://audio/ambience/opening_soundtrack.gd")
 const World := preload("res://audio/ambience/world_ambience.tscn")
+const Bank := preload("res://audio/ambience/ambience_bank.gd")
 
 
 class Clock:
@@ -27,6 +29,11 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if OS.get_cmdline_user_args().has("lot6"):
+		await _fauna_and_events()
+		Bank.shutdown()
+		quit()
+		return
 	if OS.get_cmdline_user_args().has("lot3"):
 		await _shore_sounds()
 		quit()
@@ -280,3 +287,101 @@ func _details_tour(world: Node) -> void:
 	await _wait(6.0)
 	var wind: AudioStreamPlayer = world._players["wind"]
 	print("API: night %.2f, wind pitch %.2f" % [world._night, wind.pitch_scale])
+
+
+## `-- lot6` : chaque appel et chaque annonce en WAV, puis 30 s de soir et 30 s de nuit jouées
+## par la vraie logique de placement.
+func _fauna_and_events() -> void:
+	_folder = ProjectSettings.globalize_path("res://").path_join("../out/studio/son/wav")
+	_folder = _folder.simplify_path()
+	DirAccess.make_dir_recursive_absolute(_folder)
+	var game := 0
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("graine="):
+			game = argument.trim_prefix("graine=").to_int()
+	var world := World.instantiate()
+	world.set_fauna_seed(game)
+	for kind: String in world.CALLERS:
+		var species: int = world._species(kind)
+		for i in world.CALL_VARIANTS:
+			var name := Voices.fauna_name(kind, species, i)
+			_export(Voices.render(name), "faune_%s_%d" % [kind, i])
+		print("ESPECE: graine %d %s -> %d" % [game, kind, species])
+	for event: StringName in world.EVENT_LOOPS:
+		var name: String = world.EVENTS[event][0]
+		_export(Voices.render(name), name)
+	for i in world.ROCK_VARIANTS:
+		_export(Voices.render("annonce_eboulis_%d" % i), "annonce_eboulis_%d" % i)
+	if OS.get_cmdline_user_args().has("sans-scenes"):
+		world.free()
+		return
+	seed(6200)
+	root.add_child(world)
+	await process_frame
+	while not world.is_bank_ready() or not _extras_ready(world):
+		await process_frame
+	Buses.ensure()
+	AudioServer.add_bus_effect(AudioServer.get_bus_index(Buses.GAME), _recorder)
+	world._trace = true
+	world.set_water_distance(20.0)
+	world.set_wind_level(0.2)
+	# Chaque espèce une fois, à des instants inégaux : plus dense qu'en jeu, pour les entendre.
+	var dusk := [[1.0, "echassier"], [8.5, "siffleur"], [7.0, "sac"], [8.0, "stridulant"]]
+	var night := [[1.5, "nocturne"], [9.0, "stridulant"], [11.5, "nocturne"]]
+	await _scene(world, 0.25, dusk, "scene_soir_rive")
+	await _scene(world, 1.0, night, "scene_nuit_rive")
+	await _events_tour(world)
+	world.queue_free()
+	await _wait(0.5)
+
+
+func _scene(world: Node, night: float, plan: Array, title: String) -> void:
+	world.set_night(night)
+	world._calls.clear()
+	world._next_animal = 1000.0
+	await _wait(6.0)
+	print("SCENE: %s" % title)
+	_recorder.set_recording_active(true)
+	var spent := 0.0
+	for step: Array in plan:
+		await _wait(step[0])
+		spent += step[0]
+		var kinds: Array[String] = [step[1]]
+		world._queue_call(kinds)
+	await _wait(30.0 - spent)
+	_record(title)
+
+
+## Chaque annonce par l'API : elle monte, se lit dans le masquage, puis s'éteint.
+func _events_tour(world: Node) -> void:
+	world.set_night(0.0)
+	world.announce(&"inconnu", 1.0)
+	var clear: float = world.masking()
+	for event: StringName in world.EVENTS:
+		world.announce(event, 1.0)
+	await _wait(5.0)
+	print(
+		(
+			"API: masking %.2f -> %.2f, loops %s"
+			% [clear, world.masking(), world._event_players.keys()]
+		)
+	)
+	print("API: cutoff air %.0f Hz, crue %.0f Hz" % [world._air.cutoff_hz, world._flood.cutoff_hz])
+	for event: StringName in world.EVENTS:
+		world.announce(event, 0.0)
+	await _wait(8.0)
+	print("API: eteint, masking %.2f, loops %s" % [world.masking(), world._event_players.keys()])
+
+
+func _extras_ready(world: Node) -> bool:
+	var names: Array = world._fauna_names()
+	for event: StringName in world.EVENT_LOOPS:
+		names.append(world.EVENTS[event][0])
+	for i in world.ROCK_VARIANTS:
+		names.append("annonce_eboulis_%d" % i)
+	return names.all(func(name: String) -> bool: return world._bank.fetch(name) != null)
+
+
+func _export(stream: AudioStreamWAV, title: String) -> void:
+	var path := _folder.path_join(title + ".wav")
+	print("AUDIO: %s %s" % [error_string(stream.save_to_wav(path)), title])
