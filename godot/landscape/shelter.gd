@@ -161,11 +161,12 @@ class Kit:
 		var bark := skin(7, 1.5, 0.9, Vector3(0.95, 0.82, 0.68))
 		var gap := 0.60
 		var at := func(u: float, v: float) -> Vector3:
-			var turn := lerpf(gap, TAU - gap, u)
+			var lip := gap * (1.0 - 0.35 * v) + 0.12 * noise.get_noise_2d(v * 7.0, 41.0)
+			var turn := lerpf(lip, TAU - lip, u)
 			var flare := 1.0 + 0.55 * pow(1.0 - v, 3.0) * (1.0 + 0.6 * maxf(sin(turn * 5.0), 0.0))
 			var furrow := noise.get_noise_3d(cos(turn) * 9.0, v * 1.2, sin(turn) * 9.0)
 			var ridge := 1.0 + 0.20 * furrow + 0.05 * noise.get_noise_3d(cos(turn) * 24.0, v * 5.0, sin(turn) * 24.0)
-			var ragged := noise.get_noise_2d(turn * 2.2, 3.0) * 1.4 + noise.get_noise_2d(turn * 11.0, 9.0) * 0.55
+			var ragged := noise.get_noise_2d(turn * 2.2, 3.0) * 1.1 + noise.get_noise_2d(turn * 11.0, 9.0) * 0.28
 			var tall := 2.0 + ragged + 0.5 * pow(maxf(sin(turn * 1.0 + 3.0), 0.0), 2.0)
 			var out := way(turn) * 1.9 * flare * ridge
 			return out + Vector3.UP * (under(out) - 0.25 + v * (tall + 0.25))
@@ -189,19 +190,42 @@ class Kit:
 
 	## Un tronc géant couché et creux, dont le bout ouvert fait l'entrée.
 	func log() -> void:
-		var bark := skin(7, 1.2, 1.0, Vector3(0.90, 0.72, 0.56))
+		var bark := skin(7, 1.2, 1.0, Vector3(1.10, 0.88, 0.68))
+		var heart := skin(7, 2.4, 0.15, Vector3(2.3, 1.55, 0.95))
+		var thick := 0.42
+		var radius := func(turn: float, along: float) -> float:
+			var furrow := noise.get_noise_3d(cos(turn) * 14.0, along * 0.35, sin(turn) * 14.0)
+			var swell := noise.get_noise_3d(cos(turn) * 3.0, along * 0.9, sin(turn) * 3.0)
+			return (1.72 + 0.14 * maxf(-along - 1.0, 0.0) / 2.6) * (1.0 + 0.14 * furrow + 0.10 * swell)
+		var end := func(turn: float, front: bool) -> float:
+			var torn := noise.get_noise_2d(turn * 2.5, 7.0 if front else 31.0) * 0.8 + noise.get_noise_2d(turn * 11.0, 3.0) * 0.35
+			return (1.7 if front else -3.5) + torn
+		var spot := func(turn: float, along: float, r: float) -> Vector3:
+			return mouth * along + side * sin(turn) * r + Vector3.UP * (cos(turn) * r * 0.90 + 1.15)
 		var at := func(u: float, v: float) -> Vector3:
 			var turn := u * TAU
-			var along := lerpf(-3.6, 1.9, v)
-			var furrow := noise.get_noise_3d(cos(turn) * 8.0, along * 0.5, sin(turn) * 8.0)
-			var radius := (1.75 + 0.20 * (1.0 - v)) * (1.0 + 0.16 * furrow)
-			# Le bout est cassé en échardes.
-			if v > 0.999 or v < 0.001:
-				along += noise.get_noise_2d(turn * 4.0, v * 7.0) * 0.9
-			return mouth * along + side * sin(turn) * radius + Vector3.UP * (cos(turn) * radius * 0.92 + 1.1)
-		var open := func(u: float, v: float) -> bool:
-			return noise.get_noise_2d(u * 23.0, v * 17.0) > 0.56 and absf(u - 0.5) < 0.38 and v < 0.6
-		add(shell(at, open, 96, 44, 0.30), bark)
+			var along := lerpf(end.call(turn, false), end.call(turn, true), v)
+			return spot.call(turn, along, radius.call(turn, along))
+		var never := func(_u: float, _v: float) -> bool: return false
+		add(shell(at, never, 128, 40, thick), bark)
+		# La tranche du bois aux deux bouts, en anneau clair et fendu.
+		for front: bool in [true, false]:
+			var ring := Shapes.Builder.new()
+			var facing := mouth if front else -mouth
+			for i in 129:
+				var turn := i / 128.0 * TAU
+				var along: float = end.call(turn, front)
+				var outer: float = radius.call(turn, along)
+				for k in 4:
+					var r := outer - thick * k / 3.0
+					var jag := noise.get_noise_2d(turn * 9.0, k * 2.0) * 0.16 * (1.0 if k == 1 or k == 2 else 0.0)
+					ring.point(spot.call(turn, along + jag, r), facing, Vector2.ZERO, Color.WHITE)
+			for i in 128:
+				for k in 3:
+					var p := i * 4 + k
+					ring.triangle(p, p + 1, p + 4)
+					ring.triangle(p + 1, p + 5, p + 4)
+			add(ring.commit(ArrayMesh.new()), heart)
 		var b := Shapes.Builder.new()
 		for k in 6:
 			var turn := (-1.0 if k % 2 else 1.0) * rng.randf_range(0.5, 1.5)

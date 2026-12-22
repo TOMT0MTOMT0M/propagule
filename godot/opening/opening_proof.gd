@@ -181,7 +181,7 @@ func _setup_ground() -> void:
 	var values := {"to_globe": Basis(-up.cross(east), up, -east)}
 	for title: String in ["earth", "sand", "rock", "moss"]:
 		values[title + "_map"] = load(DATA % title)
-	for key: String in ["ground", "leaf", "sea", "woods", "rocks", "snow", "hills", "lake", "marsh", "shallow", "clouds", "ruins"]:
+	for key: String in ["ground", "leaf", "sea", "woods", "rocks", "snow", "hills", "lake", "marsh", "shallow", "clouds", "ruins", "round"]:
 		values["site_" + key] = there[key]
 	print("OPENING: site %s, lon %.1f lat %.1f" % [_site(), at.x, at.y])
 	_feed(_world, values)

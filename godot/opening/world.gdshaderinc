@@ -35,6 +35,7 @@ uniform float site_marsh = 0.0;
 uniform float site_shallow = 0.0;
 uniform float site_clouds = 0.0;
 uniform float site_ruins = 1.0;
+uniform float site_round = 0.0; // rayon d'un lac parfaitement rond, en km
 
 const vec3 TILES = vec3(97.0, 31.0, 9.7);
 const float R = 6371.0;
@@ -92,18 +93,27 @@ float hash_px(vec2 p) {
 
 // Terre à droite, mer à gauche autour du point d'arrivée.
 float shore_tilt(vec2 p) {
-	float h = 0.07 * p.x;
+	// Chaque lieu découpe sa côte à sa façon, sauf au point d'arrivée lui-même.
+	float cut = smoothstep(0.08, 0.7, length(p));
+	vec2 seed = vec2(site_woods * 37.0 + site_snow * 53.0, site_rocks * 29.0 + site_hills * 71.0 + site_marsh * 11.0);
+	float h = 0.07 * (p.x + cut * (0.55 * noise2(p / 1.25 + seed) + 0.22 * noise2(p / 0.43 + seed.yx)));
 	if (site_lake > 0.0) {
 		// Une rive en face : le sol remonte au-delà de la largeur du lac.
 		float over = -p.x - site_lake - 0.12 * noise2(p / 0.7) - 0.05 * noise2(p / 0.23);
 		h = mix(h, abs(h) * 0.4 + 0.004, smoothstep(0.0, 0.12, over));
 	}
+	if (site_round > 0.0) {
+		// Trop rond pour être né tout seul.
+		h = 0.07 * (length(p + vec2(site_round, 0.0)) - site_round);
+	}
 	if (site_marsh > 0.0) {
-		h -= site_marsh * 0.022 * smoothstep(-0.05, 0.3, noise2(p / 0.19 + 8.0) + 0.5 * noise2(p / 0.07)) * smoothstep(0.03, 0.15, length(p));
+		h -= site_marsh * 0.04 * smoothstep(-0.25, 0.15, noise2(p / 0.19 + 8.0) + 0.5 * noise2(p / 0.07)) * smoothstep(0.03, 0.15, length(p));
 	}
 	if (site_hills > 0.0) {
-		float crest = 1.0 - abs(noise2(p / 1.9 + 31.0) + 0.5 * noise2(p / 0.83));
-		h += site_hills * 0.55 * crest * crest * smoothstep(0.45, 2.6, length(p));
+		// Des massifs isolés, ravinés par des octaves fines : pas des bourrelets réguliers.
+		vec2 bent = p + 0.5 * vec2(noise2(p / 1.3), noise2(p / 1.3 + 17.0));
+		float mass = noise2(bent / 3.1 + 31.0) + 0.45 * noise2(bent / 1.1) + 0.22 * noise2(bent / 0.43) + 0.11 * noise2(bent / 0.17);
+		h += site_hills * 0.9 * pow(max(mass + 0.05, 0.0), 1.5) * smoothstep(0.45, 2.6, length(p));
 	}
 	return h * exp(-dot(p, p) / 500.0);
 }
@@ -506,6 +516,8 @@ vec3 near_ground(vec2 p, float h, vec3 n, int kind, float luck, float foot) {
 	heath = mix(heath, vec3(0.040, 0.050, 0.016), 0.8 * woodland(p, h) * step(0.007, h));
 	float shore = smoothstep(0.0045, 0.0085, h + 0.0035 * patchy);
 	vec3 c = mix(sand, heath, shore) * site_ground;
+	// Lagune : presque tout est sable clair et sel.
+	c = mix(c, vec3(0.46, 0.42, 0.34) * (0.8 + 0.5 * noise2(p / 0.031)), site_shallow * smoothstep(-0.45, 0.15, noise2(p / 0.19) + 0.5 * noise2(p / 0.053)));
 	c = mix(c, rock, smoothstep(0.92, 0.72, n.y));
 	return mix(c, vec3(0.62, 0.68, 0.76), white * smoothstep(0.6, 0.85, n.y));
 }
@@ -517,7 +529,13 @@ vec3 far_ground(vec3 p, vec3 photo, float h, float foot) {
 	real = mix(real, made, 0.18);
 	vec3 c = mix(made, real, smoothstep(30.0, 160.0, length(p)));
 	float home = exp(-dot(p.xz, p.xz) / 3600.0);
-	c *= mix(vec3(1.0), site_ground, home);
+	// Vu de haut, le lieu a sa couleur propre : sol du site, bois selon ce qu'il en porte.
+	float patches = noise3(p / 2.3) + 0.6 * noise3(p / 0.71) + 0.35 * noise3(p / 0.23);
+	vec3 local = vec3(0.105, 0.082, 0.046) * site_ground * clamp(1.0 + 0.55 * patches, 0.45, 1.7);
+	local = mix(local, vec3(0.026, 0.042, 0.015) * site_leaf, clamp(site_woods, 0.0, 1.0) * smoothstep(-0.35, 0.25, patches + noise3(p / 6.0) + site_woods - 0.7));
+	// Croûtes et hauts-fonds à sec d'une lagune.
+	local = mix(local, vec3(0.50, 0.46, 0.38), site_shallow * smoothstep(0.15, 0.55, noise3(p / 1.7) + 0.5 * noise3(p / 0.4)));
+	c = mix(c, local, home * smoothstep(0.02, 0.2, abs(site_ground.x - 1.0) + abs(site_ground.z - 1.0) + (1.0 - min(site_woods, 0.93)) + site_shallow));
 	c = mix(c, vec3(0.62, 0.68, 0.74), home * site_snow * smoothstep(-0.5, 0.4, noise3(p / 9.0) + noise3(p / 3.1) * 0.5));
 	// La glace est revenue sur les hautes terres du nord.
 	vec3 g = normalize(to_globe * (p + vec3(0.0, R, 0.0)));

@@ -21,7 +21,7 @@ func _run() -> void:
 	root.add_child(_land)
 	while not _land.is_built():
 		await process_frame
-	_land.settle(0.35, 0.74)
+	_land.settle(float(_options.get("time", "0.35")), 0.74)
 	_den = load("res://shore/den.gd").new()
 	root.add_child(_den)
 	_den.build(_land)
@@ -29,7 +29,7 @@ func _run() -> void:
 	var sky: Node3D = _land.weather.sky
 	sky.director.day = 195.0
 	sky.set_site(climates.get(StringName(site), "anneau_muet"))
-	sky.director.hour = 15.0
+	sky.director.hour = float(_options.get("hour", "15"))
 	sky.director.state.temperature = sky.director.base_temperature()
 	sky.force(_options.get("sky", "clear"), true)
 	var ground: Node3D = _land.ground

@@ -108,7 +108,7 @@ float shaped(vec2 w, float d) {
 	if (S_SHAPE == 6.0) {
 		// L'ourlet d'un cratère, parfaitement rond.
 		float r = length(w - vec2(river_x(LAKE.y), LAKE.y));
-		return 17.0 * exp(-pow((r - LAKE.x - 36.0) / 15.0, 2.0)) * (1.0 + fbm(w * 0.06, 4) * 0.45);
+		return 17.0 * exp(-pow((r - LAKE.x - 108.0) / 22.0, 2.0)) * (1.0 + fbm(w * 0.06, 4) * 0.45);
 	}
 	if (S_SHAPE == 7.0) {
 		// Tertres rectangulaires : les quartiers ensevelis.
