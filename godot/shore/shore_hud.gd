@@ -1,6 +1,6 @@
 extends Control
-## L'état du corps, seulement quand il compte : le souffle quand il baisse, les réserves sous
-## 40 %, l'invite d'action, le repère du gîte, le côté d'où vient la chasseuse.
+## L'état du corps et du jour, discrets : la course du soleil, trois anneaux (ventre, eau,
+## chaleur), le souffle quand il baisse, l'invite d'action, le gîte, le côté de la chasseuse.
 
 const Membrane := preload("res://ui/membrane.gd")
 const GlassBody := preload("res://ui/glass_body.gd")
@@ -11,15 +11,23 @@ const Fonts := preload("res://ui/fonts.gd")
 const MARGIN := 44.0
 const LOW := 0.4
 const URGENT := 0.15
-const GAUGES := {
-	&"breath": "Souffle", &"hunger": "Ventre", &"thirst": "Eau", &"heat": "Chaleur"
-}
+const GAUGES := {&"breath": "Souffle"}
+const NEEDS: Array = [[&"hunger", "Ventre"], [&"thirst", "Eau"], [&"heat", "Chaleur"]]
+const RING := 27.0
+const PALE := Color(0.93, 0.96, 0.94)
+const AMBER := Color(0.96, 0.66, 0.22)
 const ACTIONS: Array[String] = ["", "Manger", "Boire", "Dormir"]
 ## Jaune : l'objectif, et lui seul. Rouge-orangé : le danger.
 const GOAL := Color(1.0, 0.86, 0.28)
 const DANGER := Color(1.0, 0.42, 0.20)
 const SHADE := Color(0.02, 0.05, 0.06, 0.55)
 
+## Posé par `shore_shine.gd`.
+var day := 1
+## Distance des chevrons au centre de l'écran.
+var reach := 280.0
+
+var _state := {}
 var _column := VBoxContainer.new()
 var _body := GlassBody.new()
 var _gauges := {}
@@ -61,10 +69,8 @@ func _init() -> void:
 
 
 func show_state(state: Dictionary, breath: float) -> void:
+	_state = state
 	_gauge(&"breath", breath, breath < 0.98)
-	for key: StringName in [&"hunger", &"thirst"]:
-		_gauge(key, state[key], state[key] < LOW)
-	_gauge(&"heat", state["heat"], state["heat"] < 0.97)
 	_alert(&"wound", "Blessée" if state["wounded"] else "", true)
 	_alert(&"hunger", "Affamée" if state["hunger"] <= URGENT else "", state["hunger"] <= 0.0)
 	_alert(&"thirst", "Assoiffée" if state["thirst"] <= URGENT else "", state["thirst"] <= 0.0)
@@ -77,6 +83,9 @@ func show_state(state: Dictionary, breath: float) -> void:
 
 ## `goal` : place du repère dans ce Control, ou `INF`.
 func point(goal: Vector2, words: String) -> void:
+	# Le repère s'écarte du cadran du jour, en haut à droite.
+	if goal.is_finite() and goal.x > size.x - 280.0 and goal.y < 200.0:
+		goal.y = 200.0
 	_goal = goal
 	_goal_words = words
 
@@ -107,7 +116,7 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_hurt = maxf(_hurt - delta * 0.8, 0.0)
 	_column.reset_size()
-	_column.position = Vector2(MARGIN, size.y - MARGIN - _column.size.y)
+	_column.position = Vector2(MARGIN, size.y - MARGIN - _column.size.y - RING * 2.0 - 46.0)
 	_alerts.position = Vector2(MARGIN, MARGIN)
 	_prompt.reset_size()
 	_prompt.position = Vector2((size.x - _prompt.size.x) * 0.5, size.y - 150.0)
@@ -121,6 +130,9 @@ func _draw() -> void:
 		for i in 24:
 			var edge := Rect2(Vector2.ZERO, size).grow(-i * 9.0)
 			draw_rect(edge, Color(DANGER, 0.32 * _hurt * (1.0 - i / 24.0)), false, 9.0)
+	if not _state.is_empty():
+		_draw_needs()
+		_draw_day()
 	if _goal.is_finite():
 		_draw_goal()
 	if is_finite(_threat):
@@ -139,12 +151,98 @@ func _draw_goal() -> void:
 	draw_string(_font, at, _goal_words, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
 
 
+## Trois anneaux : pâles tant que tout va bien, ambre quand la réserve baisse, rouge-orangé
+## quand elle menace la vie.
+func _draw_needs() -> void:
+	for i in NEEDS.size():
+		var value: float = clampf(_state[NEEDS[i][0]], 0.0, 1.0)
+		var at := Vector2(MARGIN + RING + i * (RING * 2.0 + 30.0), size.y - MARGIN - RING - 22.0)
+		var ink := PALE
+		var beat := 0.0
+		if value <= URGENT:
+			ink = DANGER
+			beat = 2.5 * absf(sin(_clock * 3.5))
+		elif value < LOW:
+			ink = AMBER
+		draw_circle(at, RING + 6.0 + beat, SHADE, true, -1.0, true)
+		draw_arc(at, RING, 0.0, TAU, 48, Color(PALE, 0.16), 6.0, true)
+		if value > 0.005:
+			draw_arc(at, RING, -PI * 0.5, -PI * 0.5 + TAU * value, 48, ink, 6.0, true)
+		_draw_need(at, NEEDS[i][0], ink)
+		_say_at(at + Vector2(0.0, RING + 30.0), NEEDS[i][1], 17, ink)
+
+
+## Pictogrammes tracés : une baie, une goutte, une flamme.
+func _draw_need(at: Vector2, key: StringName, ink: Color) -> void:
+	if key == &"hunger":
+		draw_circle(at + Vector2(-4.0, 3.0), 6.5, ink, true, -1.0, true)
+		draw_circle(at + Vector2(6.0, 4.0), 5.0, ink, true, -1.0, true)
+		draw_line(at + Vector2(-3.0, -3.0), at + Vector2(4.0, -11.0), ink, 2.5, true)
+		return
+	var tall := 13.0
+	var shape := PackedVector2Array()
+	if key == &"thirst":
+		shape.append(at + Vector2(0.0, -tall))
+		for i in 13:
+			var turn := -0.35 + i * (PI + 0.7) / 12.0
+			shape.append(at + Vector2(cos(turn) * 8.0, 3.0 + sin(turn) * 8.0))
+	else:
+		for point: Vector2 in [
+			Vector2(2, -13), Vector2(5, -5), Vector2(9, 0), Vector2(8, 7), Vector2(3, 11),
+			Vector2(-3, 11), Vector2(-8, 7), Vector2(-9, 1), Vector2(-4, -6), Vector2(-3, -1),
+			Vector2(0, -4)
+		]:
+			shape.append(at + point)
+	draw_colored_polygon(shape, ink)
+
+
+## La course du soleil : un demi-cercle en haut à droite, le jour puis la nuit, l'aube en jaune.
+func _draw_day() -> void:
+	var hour: float = clampf(_state["hour"], 0.0, 3.0)
+	var at := Vector2(size.x - MARGIN - 78.0, MARGIN + 66.0)
+	var reach := 58.0
+	var plate := Rect2(at - Vector2(84.0, 78.0), Vector2(168.0, 116.0))
+	var back := StyleBoxFlat.new()
+	back.bg_color = SHADE
+	back.set_corner_radius_all(44)
+	back.set_border_width_all(1)
+	back.border_color = Color(PALE, 0.35)
+	back.anti_aliasing = true
+	draw_style_box(back, plate)
+	# Le jour occupe les deux premiers tiers, la nuit le dernier.
+	draw_arc(at, reach, PI, PI + PI * 2.0 / 3.0, 40, Color(PALE, 0.55), 3.0, true)
+	draw_arc(at, reach, PI + PI * 2.0 / 3.0, TAU, 20, Color(0.50, 0.66, 1.0, 0.85), 3.0, true)
+	draw_circle(at + Vector2(reach, 0.0), 4.5, GOAL, true, -1.0, true)
+	var turn := PI + PI * hour / 3.0
+	var sun := at + Vector2(cos(turn), sin(turn)) * reach
+	if hour < 2.0:
+		draw_circle(sun, 13.0, Color(AMBER, 0.28), true, -1.0, true)
+		draw_circle(sun, 8.0, PALE.lerp(AMBER, clampf(hour, 0.0, 1.0)), true, -1.0, true)
+	else:
+		draw_circle(sun, 8.0, Color(0.80, 0.88, 1.0), true, -1.0, true)
+		draw_circle(sun + Vector2(4.0, -3.0), 7.0, Color(0.05, 0.09, 0.12), true, -1.0, true)
+	var moment := "Jour"
+	if hour >= 2.0:
+		moment = "Nuit"
+	elif hour >= 1.0:
+		moment = "Crépuscule"
+	_say_at(at + Vector2(0.0, -12.0), "Jour %d" % day, 20, Color.WHITE)
+	_say_at(at + Vector2(0.0, 24.0), moment if moment != "Jour" else "Lumière", 17, PALE)
+
+
+func _say_at(at: Vector2, words: String, tall: int, ink: Color) -> void:
+	var wide := _font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall).x
+	var from := at - Vector2(wide * 0.5, 0.0)
+	draw_string_outline(_font, from, words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, 6, SHADE)
+	draw_string(_font, from, words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, ink)
+
+
 ## Trois chevrons emboîtés, pointés du côté de la chasseuse : on la situe sans le son.
 func _draw_threat() -> void:
 	var middle := size * 0.5
 	for i in 3:
 		var way := Vector2.UP.rotated(_threat)
-		var root := middle + way * (280.0 + i * 24.0)
+		var root := middle + way * (reach + i * 24.0)
 		var side := way.orthogonal() * (20.0 + i * 5.0)
 		var line := PackedVector2Array([root + side, root + way * 16.0, root - side])
 		draw_polyline(line, SHADE, 11.0, true)

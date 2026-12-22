@@ -49,6 +49,7 @@ var undergrowth: Node3D
 var weather: Node
 var _splash: Node3D
 var _dome: ShaderMaterial
+var _haze: ShaderMaterial
 var _weather := "sec"
 
 
@@ -215,6 +216,7 @@ func _process(delta: float) -> void:
 	var at: Vector3 = walker.global_position
 	_cover.clear = clampf(0.45 * layers.ratio, 0.10, 0.8)
 	_cover.follow(walker.camera.global_position)
+	_haze.set_shader_parameter("eye", walker.camera.global_position)
 	undergrowth.follow(walker.camera.global_position)
 	trail.advance(Vector2(at.x, at.z), clampf(20.0 * layers.ratio, 5.0, 120.0), delta)
 	ground.near_material.set_shader_parameter("walker", Vector4(at.x, at.y, at.z, 0.24 * layers.ratio))
@@ -320,6 +322,7 @@ func _light(clouds: ImageTexture) -> void:
 	var haze := ShaderMaterial.new()
 	haze.shader = load("res://landscape/shaders/mist.gdshader")
 	ground.bind(haze)
+	_haze = haze
 	mist.material = haze
 	add_child(mist)
 	_lens = CameraAttributesPractical.new()

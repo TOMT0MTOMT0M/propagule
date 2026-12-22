@@ -12,6 +12,7 @@ extends Node
 
 const GameUi := preload("res://game/game_ui.gd")
 const Guide := preload("res://game/guide.gd")
+const Passage := preload("res://game/passage.gd")
 const Photographer := preload("res://game/photographer.gd")
 const Progress := preload("res://game/progress/progress.gd")
 const ResultCard := preload("res://game/result_card.gd")
@@ -23,6 +24,7 @@ const GLOBE := "res://scenes/globe_proof.tscn"
 const OPENING := "res://scenes/opening_proof.tscn"
 const WORLD := "res://scenes/game_world.tscn"
 const SHORE := "res://shore/shore_stage.gd"
+const Shine := preload("res://shore/shore_shine.gd")
 const MEMORY := "user://memory.cfg"
 ## Dès la deuxième partie, on ne revoit que la fin de l'ouverture (décision 29).
 const SHORT_OPENING_AT := 46.0
@@ -36,8 +38,9 @@ const BITES: Array[float] = [0.35, 0.5, 0.7, 1.0, 1.0]
 const SIZE := Vector2i(1920, 1080)
 ## Entre la dernière transmission et le bilan : le temps de voir la sœur partir.
 const REPORT_WAIT := 2.6
-const PASSAGE_TONE := Color(0.90, 0.95, 0.92)
-const PASSAGE_INK := Color(0.10, 0.16, 0.16)
+## Le joueur reste ambre.
+const FIGURES := {"Bouchées": "bouchées", "Gorgées": "gorgées", "Chemin": "parcourus"}
+const PLAYER_INK := Color(1.0, 0.72, 0.30)
 ## Même ordre que `PropaguleBridge.temperament`.
 const TEMPERS: Array[String] = ["", "craintive", "opportuniste", "embusquée", "grégaire"]
 
@@ -52,7 +55,7 @@ var _save: SaveFile
 var _past := {}
 var _finish_wait := 0.0
 var _reported := false
-var _passage := Label.new()
+var _passage := Passage.new()
 var _ui := GameUi.new()
 var _guide: Guide
 var _progress := Progress.new()
@@ -438,30 +441,27 @@ func _show_report() -> void:
 	var lost: int = all["lost"]
 	var rows := [
 		["Durée", "%d min %02d s" % [seconds / 60, seconds % 60]],
-		[
-			"Mangés",
-			(
-				"%s, %s"
-				% [
-					GameUi.Catalog.many(food[0] + food[1] + food[2] + food[3], "grain"),
-					GameUi.Catalog.many(all["prey"], "proie")
-				]
-			)
-		],
-		["Divisions", str(int(all["divisions"]))],
 		["Organites", ", ".join(organelles) if organelles.size() > 0 else "aucun"],
 		["Frôlements", str(int(all["grazed"]))],
 		[
 			"Morts",
 			"aucune" if deaths == 0 else "%d, %s" % [deaths, _lost_words(lost)],
 		],
-		["Classement", _ranking()],
+	]
+	var eaten: int = food[0] + food[1] + food[2] + food[3]
+	var figures := [
+		[str(eaten), _counted(eaten, "grain")],
+		[str(int(all["prey"])), _counted(int(all["prey"]), "proie")],
+		[str(int(all["divisions"])), _counted(int(all["divisions"]), "division")],
 	]
 	var card := ResultCard.new(
 		"Une lignée tient",
 		"Ta forme est transmise. L'eau est devenue trop petite pour ce qui vient.",
 		rows,
-		[[&"leave", "Sortir de l'eau", &"climb"], [&"stay", "Rester encore", &"resume"]]
+		[[&"leave", "Sortir de l'eau", &"climb"], [&"stay", "Rester encore", &"resume"]],
+		figures,
+		_ranking(),
+		true
 	)
 	card.chosen.connect(_on_report_choice)
 	_ui.present(card)
@@ -476,13 +476,23 @@ func _lost_words(lost: int) -> String:
 	return "sans rien perdre" if lost == 0 else GameUi.Catalog.many(lost, "palier") + " perdus"
 
 
-func _ranking() -> String:
-	var names := PackedStringArray()
+func _ranking() -> Array:
+	var entries := []
 	for entry: Dictionary in _world.source().call("ranking"):
 		var mine: bool = entry["owner"] <= 1
-		var title := "toi" if mine else World.Lineages.title(entry["owner"])
-		names.append("%s %d" % [title, entry["points"]])
-	return ", ".join(names)
+		entries.append(
+			{
+				"name": "Toi" if mine else World.Lineages.title(entry["owner"]),
+				"points": entry["points"],
+				"color": PLAYER_INK if mine else World.Lineages.ink(entry["owner"]),
+				"mine": mine,
+			}
+		)
+	return entries
+
+
+func _counted(how_many: int, word: String) -> String:
+	return word if how_many < 2 else word + "s"
 
 
 func _on_report_choice(id: StringName) -> void:
@@ -495,7 +505,7 @@ func _on_report_choice(id: StringName) -> void:
 # --- Sortie de l'eau et créature ---
 
 
-## Passage court : la lumière monte, quelques mots pendant que la rive se construit.
+## Passage court : on monte du fond vers la surface pendant que la rive se construit.
 func _leave_water() -> void:
 	if _changing or _world == null:
 		return
@@ -504,26 +514,22 @@ func _leave_water() -> void:
 	var lineage: Dictionary = _world.source().call("lineage")
 	var state := {"seed": _world.seed_text(), "cell": SaveFile.pack(lineage["recipe"])}
 	_ui.open(&"none")
-	_curtain.color = Color(PASSAGE_TONE, 0.0)
-	await _draw_curtain(1.0, 1.4)
-	await _clear_age()
-	_changing = false
 	_enter_shore(state)
 
 
 func _enter_shore(state: Dictionary) -> void:
 	_changing = true
-	_curtain.color = Color(PASSAGE_TONE, 1.0)
-	_passage.text = "Des milliers de générations plus tard,\nl'une d'elles touche le bord."
-	if state.get("age", "") == "shore":
-		_passage.text = "Au bord de l'eau"
-	_passage.modulate.a = 0.0
-	_passage.show()
-	var tween := create_tween()
-	tween.tween_property(_passage, "modulate:a", 1.0, 0.6)
-	await tween.finished
-	_shoot("06-passage", 0.0)
-	await get_tree().create_timer(0.8).timeout
+	var resumed: bool = state.get("age", "") == "shore"
+	var words := PackedStringArray(
+		["Des milliers de générations plus tard,", "l'une d'elles touche le bord."]
+	)
+	if resumed:
+		words = PackedStringArray(["Au bord de l'eau"])
+	_shoot("06-passage", 1.0 if resumed else 3.0)
+	await _passage.climb(words, 1.6 if resumed else Passage.RISE_SECONDS)
+	await get_tree().create_timer(0.4).timeout
+	await _clear_age()
+	_curtain.color = Color(0.0, 0.0, 0.0, 0.0)
 	state["site"] = _site
 	_shore = load(SHORE).new()
 	_shore.state = state
@@ -538,24 +544,30 @@ func _enter_shore(state: Dictionary) -> void:
 	_shore.talks = _guide.enabled
 	await _shore.opened
 	_shore.wear(_ui.root())
+	_shore.add_child(Shine.new(_shore))
 	_store()
 	_ui.open(&"shore")
-	tween = create_tween()
-	tween.tween_property(_passage, "modulate:a", 0.0, 0.5)
-	await tween.finished
-	_passage.hide()
-	await _draw_curtain(0.0, 1.6)
-	_curtain.color = Color(0.0, 0.0, 0.0, 0.0)
+	await _passage.surface()
 	_changing = false
 
 
 ## Fin d'une nuit, bonne ou mauvaise. `rows` : ce que la rive a compté.
 func _on_shore_ended(won: bool, title: String, lead: String, rows: Array) -> void:
 	_store()
+	# Les trois chiffres de la journée en grand, le reste en liste.
+	var figures := []
+	var kept := []
+	for row: Array in rows:
+		if FIGURES.has(row[0]):
+			figures.append([row[1], FIGURES[row[0]]])
+		else:
+			kept.append(row)
 	var next := [&"again", "Vivre un jour de plus", &"resume"]
 	if not won:
 		next = [&"again", "Repartir de la rive", &"resume"]
-	var card := ResultCard.new(title, lead, rows, [next, [&"home", "Menu principal", &"back"]])
+	var card := ResultCard.new(
+		title, lead, kept, [next, [&"home", "Menu principal", &"back"]], figures, [], won
+	)
 	card.chosen.connect(_on_shore_choice)
 	_ui.present(card)
 	_link_buttons()
@@ -670,14 +682,6 @@ func _hang_curtain() -> void:
 	_curtain.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_curtain)
-	_passage.theme = GameUi.THEME
-	_passage.theme_type_variation = &"CardTitle"
-	_passage.add_theme_color_override("font_color", PASSAGE_INK)
-	_passage.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_passage.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_passage.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_passage.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_passage.hide()
 	layer.add_child(_passage)
 
 

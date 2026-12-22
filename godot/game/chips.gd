@@ -32,6 +32,12 @@ func _init(names: Array[StringName], side := Control.SIZE_SHRINK_BEGIN) -> void:
 	Membrane.ink(self, _ink)
 
 
+## Verre dense et encre sombre, lisibles sur une eau comme sur un ciel.
+func steady() -> void:
+	_body.tune({"solidity": 0.6})
+	_ink.set_shader_parameter("solidity", 0.6)
+
+
 ## Remplit la pastille de rouge-orangé, ou la rend au verre nu.
 func warn(title: StringName, on: bool) -> void:
 	_body.tune({"liquid": DANGER})

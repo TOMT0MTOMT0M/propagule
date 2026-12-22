@@ -6,9 +6,9 @@ signal crater_formed(at: Vector3, radius: float)
 signal meteor_impact(at: Vector3)
 
 const Globals := preload("globals.gd")
-const RAIN := 30000
-const RAIN_FAR := 30000
-const SPLASHES := 2200
+const RAIN := 22000
+const RAIN_FAR := 26000
+const SPLASHES := 1000
 
 var director: Node
 var camera: Camera3D
@@ -152,7 +152,7 @@ func _build_precipitation() -> void:
 	debris_node = _field(260, quad, "debris.gdshader", {})
 	splash_node = _field(SPLASHES, quad, "splash.gdshader", {})
 	# Trois couches de neige : gros flocons flous tout près, moyens, poussière lointaine.
-	for layer: Array in [[350, Vector3(8, 6, 8), 0.017, 0.9, 0.55], [12000, Vector3(20, 12, 20), 0.018, 0.55, 1.0], [42000, Vector3(44, 18, 44), 0.036, 0.6, 0.95]]:
+	for layer: Array in [[350, Vector3(8, 6, 8), 0.010, 0.9, 0.40], [12000, Vector3(20, 12, 20), 0.012, 0.55, 0.8], [42000, Vector3(44, 18, 44), 0.026, 0.6, 0.85]]:
 		snow_nodes.append(_field(layer[0], quad, "snow.gdshader", {"box": layer[1], "size": layer[2], "soft": layer[3], "opacity": layer[4]}))
 	for radius: float in [14.0, 30.0]:
 		var tube := CylinderMesh.new()
@@ -283,7 +283,7 @@ func _light() -> void:
 	var lens_material := lens.material as ShaderMaterial
 	var open := camera.global_position.y > -100.0
 	lens.visible = s.rain > 0.15 and open
-	lens_material.set_shader_parameter("amount", s.rain * clampf(1.0 + camera.global_basis.z.y * -2.0, 0.3, 1.0))
+	lens_material.set_shader_parameter("amount", 0.35 * s.rain * clampf(1.0 + camera.global_basis.z.y * -2.0, 0.3, 1.0))
 	_flash_light.visible = director.flash > 0.01
 	_flash_light.light_energy = director.flash * 1.2
 	# Au soleil bas la neige reste rose pâle, pas saumon.

@@ -26,3 +26,8 @@ func _init() -> void:
 	var quit := add_button(VesicleButton.new("Quitter", &"quit"))
 	quit.pressed.connect(func() -> void: quit_wanted.emit())
 	focus_first(resume)
+
+
+func _ready() -> void:
+	super()
+	steady()

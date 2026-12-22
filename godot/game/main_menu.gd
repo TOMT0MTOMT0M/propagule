@@ -45,6 +45,12 @@ func _init() -> void:
 	quit.pressed.connect(func() -> void: quit_wanted.emit())
 
 
+func _ready() -> void:
+	super()
+	# L'eau derrière passe du clair au sombre.
+	steady()
+
+
 ## `where` : ce qu'on reprendrait ; vide s'il n'y a pas de partie.
 func offer(where: String) -> void:
 	_where.text = where

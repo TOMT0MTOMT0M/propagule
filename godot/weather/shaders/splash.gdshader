@@ -24,7 +24,7 @@ void vertex() {
 	float y = max(max(h.r, h.g), wx_river - 0.45);
 	vec3 p = vec3(xz.x, y + wx_snow_depth * wx_snow + 0.008, xz.y);
 	vec3 right = INV_VIEW_MATRIX[0].xyz;
-	float size = 0.06 + 0.08 * wx_hash(vec2(id, turn + 3.0));
+	float size = 0.03 + 0.05 * wx_hash(vec2(id, turn + 3.0));
 	vec3 world = p + right * VERTEX.x * size + vec3(0.0, 1.0, 0.0) * (VERTEX.y + 0.5) * size * 0.7;
 	float d = length(world - CAMERA_POSITION_WORLD);
 	show = smoothstep(11.0, 4.0, d) * step(-1000.0, h.r);
@@ -43,6 +43,6 @@ void fragment() {
 		float t = clamp(dot(q, axis) / dot(axis, axis), -1.0, 0.0);
 		a += smoothstep(0.10, 0.02, length(q - axis * t)) * (1.0 + t * 0.7);
 	}
-	ALBEDO = vec3(0.68, 0.74, 0.83) * (light + wx_flash * 3.0);
-	ALPHA = clamp(a, 0.0, 1.0) * (1.0 - life * life) * 0.6 * show;
+	ALBEDO = vec3(0.50, 0.56, 0.66) * (light + wx_flash * 3.0);
+	ALPHA = clamp(a, 0.0, 1.0) * (1.0 - life * life) * 0.28 * show;
 }

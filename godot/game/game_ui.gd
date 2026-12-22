@@ -23,6 +23,7 @@ var _cards := DraftCards.new()
 var _divide_keys := Node2D.new()
 var _divisible := false
 var _veil := DeathVeil.new()
+var _scrim := ColorRect.new()
 var _guide_switch := VesicleSwitch.new()
 var _longest_wait := 0.0
 var _longest_burst := 0.0
@@ -34,7 +35,14 @@ func _init() -> void:
 		_root.add_child(part)
 		part.hide()
 	_root.add_child(_veil)
+	_scrim.color = Color(0.01, 0.04, 0.05, 0.42)
+	_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_scrim.hide()
+	_root.add_child(_scrim)
 	_add_divide_keys()
+	_notice.steady()
+	_status.steady()
 	# Le voile passe sous les menus : la pause reste lisible pendant une mort.
 	_root.move_child(_veil, 0)
 	_cards.chosen.connect(func(index: int) -> void: draft_chosen.emit(index))
@@ -68,6 +76,7 @@ func open(wanted: StringName) -> void:
 	for part: Control in [_status, _notice, _prompt]:
 		part.visible = wanted == &"hud"
 	_notice.visible = wanted in [&"hud", &"shore"]
+	_scrim.visible = wanted == &"result"
 	_cards.visible = wanted == &"hud" and _cards.get_meta(&"open", false)
 
 
@@ -85,6 +94,7 @@ func present(card: ResultCard) -> void:
 	if _menus.has(&"result"):
 		_menus[&"result"].queue_free()
 	_menus[&"result"] = card
+	_root.move_child(_scrim, -1)
 	_root.add_child(card)
 	_layout.call_deferred()
 	# Le même écran peut se suivre : on repart de rien.

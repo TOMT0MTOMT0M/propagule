@@ -3,7 +3,9 @@ shader_type fog;
 
 #include "ground.gdshaderinc"
 
-uniform float strength = 0.025;
+uniform float strength = 0.018;
+// L'œil : la nappe s'efface près de lui, pour ne pas voiler ce qu'on joue.
+uniform vec3 eye = vec3(0.0, -1000.0, 0.0);
 
 float swirl(vec3 p) {
 	float low = tone_noise(p.xz * 0.045 + p.y * 0.21);
@@ -26,5 +28,6 @@ void fog() {
 	float shelf = exp(-pow((over - 3.4 - 0.8 * swirl(drift * 0.4)) / 0.5, 2.0)) * smoothstep(4.5, 1.0, land - level) * 0.35;
 	float edge = smoothstep(0.5, 0.42, max(abs(uv.x - 0.5), abs(uv.y - 0.5)));
 	DENSITY = strength * (sheet * (0.25 + 1.1 * body) + shelf * body) * edge * step(-0.3, up);
+	DENSITY *= smoothstep(4.0, 22.0, distance(WORLD_POSITION, eye));
 	ALBEDO = vec3(0.93, 0.95, 0.98);
 }

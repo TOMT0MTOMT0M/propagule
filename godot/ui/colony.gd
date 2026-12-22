@@ -33,6 +33,14 @@ func _ready() -> void:
 	inlay.follow_probe(body)
 
 
+## Verre dense et encre sombre, quel que soit le fond : sur un fond moyen l'encre adaptative
+## hésite et vire au gris. À appeler une fois dans l'arbre.
+func steady(density := 0.6) -> void:
+	for glass: GlassBody in [body, inlay]:
+		glass.tune({"solidity": density})
+	body._ink.set_shader_parameter("solidity", density)
+
+
 func add_title(words: String) -> void:
 	add_vesicle(VesicleLabel.new(words, 30, 56.0, &"CardTitle"))
 

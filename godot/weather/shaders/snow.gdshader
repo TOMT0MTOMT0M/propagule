@@ -36,7 +36,7 @@ void vertex() {
 	vec2 flat_offset = axis * VERTEX.y * (shown + trail) + vec2(-axis.y, axis.x) * VERTEX.x * shown;
 	vec3 world = p + INV_VIEW_MATRIX[0].xyz * flat_offset.x + INV_VIEW_MATRIX[1].xyz * flat_offset.y;
 	stretch = (shown + trail) / shown;
-	fade = smoothstep(0.3, 0.9, d) * smoothstep(box.x * 0.75, box.x * 0.3, d) * wx_open(p);
+	fade = smoothstep(1.0, 3.5, d) * smoothstep(box.x * 0.75, box.x * 0.3, d) * wx_open(p);
 	fade *= clamp(s * 1.25 / shown, 0.7, 1.0) / sqrt(1.0 + (stretch - 1.0) * 0.45);
 	fade *= step(textureLod(wx_height_map, wx_uv(p.xz), 0.0).r, p.y);
 	spin = seed.x * 6.28 + TIME * (k - 0.5) * 3.0;
