@@ -22,6 +22,13 @@ Tom a délégué ces choix le 22/12/2026 : « les agents choisissent ce qui est 
 | 17 | Y a-t-il un lieu caché ? | Oui : le site de l'explosion, où vit une vie étrange, adaptée aux radiations. Lieu inventé, à découvrir (décision de Tom lui-même). | Tom, `monde.md` |
 | 18 | Quelle vue ? | Phase cellule : vue de dessus, comme sous un microscope. À partir de la phase créature : troisième personne, derrière la créature (décision de Tom lui-même). | Tom |
 | 19 | Que voit-on dans les zones sombres ? | De la bioluminescence, comme dans les abysses réels : organismes qui émettent leur propre lumière, bactéries pigmentées, lueurs colorées. C'est la source de lumière et de couleur des milieux sans soleil (décision de Tom lui-même). | Tom, `monde.md` |
+| 20 | Que coûte la mort ? | Seulement ce qui n'a pas été mis à l'abri par une division, et non un palier entier. | `boucle-de-jeu.md` |
+| 21 | Continuer à manger après le palier ? | Oui, c'est un risque volontaire qui donne un choix d'organite en plus. | `boucle-de-jeu.md` |
+| 22 | L'effort (poussée brève) | Disponible dès le début. | `boucle-de-jeu.md` |
+| 23 | Classement de fin de phase | Entre lignées rivales seulement. | `boucle-de-jeu.md` |
+| 24 | Prédateurs et espèces par site | Régler le modèle pour qu'il y ait des chasseurs partout et un minimum d'espèces garanti ; le texte du monde fait foi. | orchestrateur |
+| 25 | Abysses | Noir profond avec lueurs au fond comme sur la capture de la traînée ; éclair d'alarme adouci pour qu'on voie la silhouette ; tapis colorés à la saturation actuelle. | orchestrateur |
+| 26 | Son | Direction validée par Tom ; rendu à refaire pour qu'il paraisse enregistré et non générique ; passage de palier raccourci ; changement de tonalité à chaque palier gardé. | Tom |
 | 15 | Style de l'interface | « Membrane » : verre épais, arrondi et organique, qui rappelle les cellules. Rien qui évoque la glace (décision de Tom lui-même). | Tom, `hud-dev.md` |
 
 ## Reste à Tom, parce que personne d'autre ne peut le faire

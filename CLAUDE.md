@@ -80,6 +80,8 @@ Code, identifiants et messages de commit en anglais. Specs, ADR, docs et comment
 
 ## Rythme (décision de Tom, 22/12/2026)
 
+Ne pas poser de questions à Tom : choisir ce qui est le plus logique, le noter dans `docs/propositions/decisions.md`, et continuer. Il corrige après coup en voyant le résultat.
+
 Aller vite et économiser les tokens : moins de tests, quitte à corriger plus tard ou à lancer un audit.
 - Une vérification par lot de travail (`bash scripts/verify.sh` une fois à la fin), pas après chaque changement.
 - Boucle de qualité : 2 itérations au plus, une série de captures, le juge une seule fois par livraison visible.
