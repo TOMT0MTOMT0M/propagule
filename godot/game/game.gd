@@ -14,6 +14,8 @@ const Lineages := preload("res://editor/lineages.gd")
 const LineagePick := preload("res://game/lineage_pick.gd")
 const Kyste := preload("res://editor/kyste.gd")
 const Bindings := preload("res://ui/bindings.gd")
+const Loading := preload("res://game/loading.gd")
+const CellReport := preload("res://game/cell_report.gd")
 const Ebb := preload("res://game/ebb.gd")
 const Comfort := preload("res://game/comfort.gd")
 const GameUi := preload("res://game/game_ui.gd")
@@ -34,6 +36,8 @@ const Shine := preload("res://shore/shore_shine.gd")
 const MEMORY := "user://memory.cfg"
 ## Dès la deuxième partie, on ne revoit que la fin de l'ouverture (décision 29).
 const SHORT_OPENING_AT := 46.0
+## L'Étiage a fini son fondu : l'eau qu'il couvre ne se voit plus.
+const EBB_FADE := 1.0
 ## La goutte a laissé la place à la cellule : inutile d'attendre la fin de la séquence.
 const OPENING_OVER_AT := 57.4
 const TOP_TIER := 7.0
@@ -46,9 +50,7 @@ const BITES: Array[float] = [0.35, 0.5, 0.7, 1.0, 1.0]
 const SIZE := Vector2i(1920, 1080)
 ## Entre la dernière transmission et le bilan : le temps de voir la sœur partir.
 const REPORT_WAIT := 2.6
-## Le joueur reste ambre.
 const FIGURES := {"Bouchées": "bouchées", "Gorgées": "gorgées", "Chemin": "parcourus"}
-const PLAYER_INK := Color(1.0, 0.72, 0.30)
 ## Même ordre que `PropaguleBridge.temperament`.
 const TEMPERS: Array[String] = ["", "craintive", "opportuniste", "embusquée", "grégaire"]
 
@@ -77,6 +79,7 @@ var _sound: SoundDirector
 var _camera_man: Photographer
 var _curtain := ColorRect.new()
 var _changing := false
+var _loading := Loading.new(_curtain)
 var _played := 0.0
 var _tally := {}
 
@@ -85,6 +88,8 @@ func _ready() -> void:
 	for argument in OS.get_cmdline_user_args():
 		var parts := argument.trim_prefix("--").split("=")
 		_options[parts[0]] = parts[1] if parts.size() > 1 else ""
+	# Les réglages d'image sont appliqués par l'interface (`cell_ui.gd`).
+	DiskCache.purge_tmp()
 	if _options.has("shots"):
 		get_window().borderless = true
 		get_window().size = SIZE
@@ -111,6 +116,7 @@ func _ready() -> void:
 	_ui.guide_toggled.connect(_on_guide_toggled)
 	_ui.set_guide_option(_guide.enabled)
 	_hang_curtain()
+	add_child(_loading)
 	add_child(Comfort.new(self))
 	_site = StringName(_options.get("site", ""))
 	match _options.get("start", "menu"):
@@ -118,7 +124,7 @@ func _ready() -> void:
 			if _options.has("lineage"):
 				_open_slot(Lineages.ALL[int(_options["lineage"]) % 3]["id"])
 			World.launch = _birth()
-			_begin(load(WORLD).instantiate())
+			_open_water()
 		"opening":
 			_open_story()
 		"globe":
@@ -154,7 +160,27 @@ func _notification(what: int) -> void:
 
 func _quit() -> void:
 	_store()
+	_leave_game()
+
+
+func _leave_game() -> void:
+	SoundDirector.shutdown()
 	get_tree().quit()
+
+
+func _exit_tree() -> void:
+	Ebb.settle()
+
+
+# --- Chargement ---
+
+
+## La partie de la cellule, telle que `World.launch` la décrit.
+func _open_water() -> void:
+	var veil := await _loading.behind(
+		[WORLD], &"water", "L’eau se remplit…", func() -> void: _begin(load(WORLD).instantiate())
+	)
+	veil.lift()
 
 
 # --- Menu principal ---
@@ -162,9 +188,15 @@ func _quit() -> void:
 
 func _open_home() -> void:
 	World.launch = {"demo": true, "site": 7}
-	_stage = load(WORLD).instantiate()
-	add_child(_stage)
-	move_child(_stage, 0)
+	var veil := await _loading.behind(
+		[WORLD],
+		&"home",
+		"L’eau se remplit…",
+		func() -> void:
+			_stage = load(WORLD).instantiate()
+			add_child(_stage)
+			move_child(_stage, 0)
+	)
 	var saved := _save.read()
 	if saved.is_empty():
 		# La dernière lignée choisie n'a rien écrit : une autre attend peut-être.
@@ -177,8 +209,12 @@ func _open_home() -> void:
 	_ui.open(&"home")
 	_ui.layout_soon()
 	_link_buttons()
-	if not _options.has("autoplay"):
-		return
+	veil.lift()
+	if _options.has("autoplay"):
+		_demo_home(saved)
+
+
+func _demo_home(saved: Dictionary) -> void:
 	await get_tree().create_timer(3.0).timeout
 	_shoot("00-menu", 0.0)
 	await get_tree().create_timer(0.6).timeout
@@ -273,8 +309,7 @@ func _on_lineage(id: String, resume: bool) -> void:
 	_kyste_tier = 0
 	_played = 0.0
 	await _close_home()
-	_choose_site()
-	_draw_curtain(0.0, 0.6)
+	await _choose_site()
 	_changing = false
 
 
@@ -307,8 +342,7 @@ func _resume() -> void:
 		"recipe": SaveFile.unpack(saved, "recipe"),
 		"tier": int(saved.get("tier", 1)),
 	}
-	_begin(load(WORLD).instantiate())
-	_draw_curtain(0.0, 0.6)
+	await _open_water()
 	_changing = false
 
 
@@ -320,8 +354,7 @@ func _go_home() -> void:
 	_ui.open(&"none")
 	await _draw_curtain(1.0, 0.4)
 	await _clear_age()
-	_open_home()
-	_draw_curtain(0.0, 0.6)
+	await _open_home()
 	_changing = false
 
 
@@ -354,15 +387,29 @@ func _make_guide() -> void:
 
 
 func _choose_site() -> void:
-	_stage = load(GLOBE).instantiate()
-	_stage.site_chosen.connect(_on_site_chosen)
-	add_child(_stage)
+	var veil := await _loading.behind(
+		[GLOBE],
+		&"globe",
+		"La planète tourne jusqu’à toi…",
+		func() -> void:
+			_stage = load(GLOBE).instantiate()
+			_stage.site_chosen.connect(_on_site_chosen)
+			add_child(_stage)
+	)
+	veil.lift()
+	# Pendant qu'on choisit, on lit déjà la suite.
+	_loading.prefetch(OPENING)
+	_loading.prefetch(WORLD)
 	if _options.has("autoplay"):
-		_stage._step(1)
-		await get_tree().create_timer(3.0).timeout
-		_shoot("01-lieu", 0.0)
-		await get_tree().create_timer(0.3).timeout
-		_stage._confirm()
+		_demo_site()
+
+
+func _demo_site() -> void:
+	_stage._step(1)
+	await get_tree().create_timer(3.0).timeout
+	_shoot("01-lieu", 0.0)
+	await get_tree().create_timer(0.3).timeout
+	_stage._confirm()
 
 
 ## Rang du site dans `monde.md`, de 1 à 9 ; 0 si aucun n'est choisi.
@@ -390,14 +437,20 @@ func _on_site_chosen(id: StringName) -> void:
 	_stage = null
 	# Une image d'écart : le globe rend sa mémoire avant que l'ouverture prenne la sienne.
 	await get_tree().process_frame
-	_open_story()
-	_draw_curtain(0.0, 0.6)
+	await _open_story()
 	_changing = false
 
 
 func _open_story() -> void:
 	_start_sound()
 	World.launch = _birth()
+	var veil := await _loading.behind(
+		[OPENING, WORLD], &"opening", "La première goutte se forme…", _build_story
+	)
+	veil.lift()
+
+
+func _build_story() -> void:
 	_stage = load(OPENING).instantiate()
 	_stage.cell_scene = WORLD
 	if _knows_opening():
@@ -612,42 +665,10 @@ func _watch_finish(delta: float, me: Dictionary) -> void:
 
 func _show_report() -> void:
 	_store()
-	var all := _report()
-	var food: Array = all["food"]
-	var seconds := int(all["seconds"])
-	var kept := {}
-	for kind: int in all["organelles"]:
-		var title: String = GameUi.DraftCards.NAMES[int(kind)]
-		kept[title] = kept.get(title, 0) + 1
-	var organelles := PackedStringArray()
-	for title: String in kept:
-		organelles.append(title if kept[title] == 1 else "%s x%d" % [title, kept[title]])
-	var deaths: int = all["deaths"]
-	var lost: int = all["lost"]
-	var rows := [
-		["Durée", "%d min %02d s" % [seconds / 60, seconds % 60]],
-		["Organites", ", ".join(organelles) if organelles.size() > 0 else "aucun"],
-		["Frôlements", str(int(all["grazed"]))],
-		[
-			"Morts",
-			"aucune" if deaths == 0 else "%d, %s" % [deaths, _lost_words(lost)],
-		],
-	]
-	var eaten: int = food[0] + food[1] + food[2] + food[3]
-	var figures := [
-		[str(eaten), _counted(eaten, "grain")],
-		[str(int(all["prey"])), _counted(int(all["prey"]), "proie")],
-		[str(int(all["divisions"])), _counted(int(all["divisions"]), "division")],
-	]
-	var card := ResultCard.new(
-		"Une lignée tient",
-		"Ta forme est transmise. L'eau est devenue trop petite pour ce qui vient.",
-		rows,
-		[[&"leave", "Sortir de l'eau", &"climb"], [&"stay", "Rester encore", &"resume"]],
-		figures,
-		_ranking(),
-		true
-	)
+	# Le temps de lire le bilan : la rive et la cuvette de l'Étiage se préparent.
+	_loading.prefetch(SHORE)
+	Ebb.prepare()
+	var card := CellReport.card(_report(), _world.source().call("ranking"))
 	card.chosen.connect(_on_report_choice)
 	_ui.present(card)
 	_link_buttons()
@@ -655,32 +676,6 @@ func _show_report() -> void:
 	if _options.has("autoplay"):
 		await get_tree().create_timer(4.0).timeout
 		_leave_water()
-
-
-func _lost_words(lost: int) -> String:
-	return "sans rien perdre" if lost == 0 else GameUi.Catalog.many(lost, "palier") + " perdus"
-
-
-func _ranking() -> Array:
-	var entries := []
-	for entry: Dictionary in _world.source().call("ranking"):
-		var mine: bool = entry["owner"] <= 1
-		(
-			entries
-			. append(
-				{
-					"name": "Toi" if mine else World.Lineages.title(entry["owner"]),
-					"points": entry["points"],
-					"color": PLAYER_INK if mine else World.Lineages.ink(entry["owner"]),
-					"mine": mine,
-				}
-			)
-		)
-	return entries
-
-
-func _counted(how_many: int, word: String) -> String:
-	return word if how_many < 2 else word + "s"
 
 
 func _on_report_choice(id: StringName) -> void:
@@ -708,10 +703,21 @@ func _leave_water() -> void:
 	ebb.shot_wanted.connect(_shoot)
 	add_child(ebb)
 	_world.process_mode = PROCESS_MODE_DISABLED
+	get_tree().create_timer(EBB_FADE).timeout.connect(_hide_water.bind(_world))
 	_sound.set_danger(0.0)
 	await ebb.done
 	_progress.count("breath")
 	_enter_shore(state, ebb)
+
+
+## Sous l'Étiage, ni l'eau ni ses calques (la loupe) ne sont dessinés.
+func _hide_water(world: Variant) -> void:
+	if not is_instance_valid(world) or world != _world:
+		return
+	_world.hide()
+	for child in _world.get_children():
+		if child is CanvasLayer:
+			child.hide()
 
 
 func _enter_shore(state: Dictionary, ebb: Node = null) -> void:
@@ -729,7 +735,21 @@ func _enter_shore(state: Dictionary, ebb: Node = null) -> void:
 		_shoot("06d-lumiere", 1.7)
 		await ebb.whiten("\n".join(words))
 	await get_tree().create_timer(0.4).timeout
-	await _clear_age()
+	var veil := await _loading.behind(
+		[SHORE], &"shore", "La rive se dessine…", _build_shore.bind(state)
+	)
+	_ui.open(&"shore")
+	if ebb == null:
+		await veil.lift()
+		await _passage.surface()
+	else:
+		# La lumière de l'Étiage a dit sa phrase : le rideau s'ouvre droit sur la rive.
+		ebb.queue_free()
+		await veil.lift()
+	_changing = false
+
+
+func _build_shore(state: Dictionary) -> void:
 	_curtain.color = Color(0.0, 0.0, 0.0, 0.0)
 	state["site"] = _site
 	_progress.count("place.%s" % _site)
@@ -748,13 +768,6 @@ func _enter_shore(state: Dictionary, ebb: Node = null) -> void:
 	_shore.wear(_ui.root())
 	_shore.add_child(Shine.new(_shore))
 	_store()
-	_ui.open(&"shore")
-	if ebb == null:
-		await _passage.surface()
-	else:
-		await ebb.reveal()
-		ebb.queue_free()
-	_changing = false
 
 
 ## Fin d'une nuit, bonne ou mauvaise. `rows` : ce que la rive a compté.
@@ -782,7 +795,7 @@ func _on_shore_ended(won: bool, title: String, lead: String, rows: Array) -> voi
 		await get_tree().create_timer(4.0).timeout
 		if won or _tally.has("died"):
 			print("GAME: end of the tour")
-			get_tree().quit()
+			_leave_game()
 		else:
 			_tally["died"] = 1
 			_on_shore_choice(&"again")
@@ -933,4 +946,4 @@ func _run_script(me: Dictionary) -> void:
 	if _options.has("seconds") and _played > float(_options["seconds"]):
 		print("GAME: %.0f s, tier %d, lineage %d" % [_played, me["tier"], me["lineage_tier"]])
 		print("GAME: events by type %s" % _tally)
-		get_tree().quit()
+		_leave_game()

@@ -180,7 +180,8 @@ func _asks_for_cyst(event: InputEvent) -> bool:
 ## Au lancement, seulement si le joueur a réglé la fenêtre ou le moteur : sinon les options
 ## de lancement (`--max-fps`, `--fullscreen`, captures) gardent la main.
 func _apply_saved_video() -> void:
-	if OS.get_cmdline_user_args().has("--demo"):
+	var asked := OS.get_cmdline_user_args()
+	if asked.has("--demo") or asked.has("--autoplay"):
 		return
 	for key: String in Video.DEFAULTS:
 		if key != "preset" and Video.has(key):

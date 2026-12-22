@@ -33,6 +33,11 @@ const PALE := Color(0.96, 0.97, 0.93)
 ## Cailloux à contourner : centre et rayon.
 const ROCKS := [[Vector2(830, 370), 80.0], [Vector2(1100, 730), 100.0], [Vector2(1310, 390), 62.0]]
 
+## La cuvette ne change jamais : calculée une fois, gardée d'une ouverture à l'autre.
+static var _heights := PackedFloat32Array()
+static var _relief: Image
+static var _job := -1
+
 var _skin := ShaderMaterial.new()
 ## Hauteur du relief, une case pour 4 pixels : le shader et le jeu lisent la même.
 var _ground := PackedFloat32Array()
@@ -127,9 +132,30 @@ static func _level(drain: float) -> float:
 	return lerpf(1.10, 0.17, drain)
 
 
-## La cuvette : haute à gauche, creuse au pied de la berge, avec des bosses qui gardent des
-## flaques et des pierres qui émergent.
+## Lance le calcul de la cuvette en fil, avant d'en avoir besoin.
+static func prepare() -> void:
+	if _job == -1 and _relief == null:
+		_job = WorkerThreadPool.add_task(_dig, false, "ebb ground")
+
+
+## Attend le calcul en cours, s'il y en a un.
+static func settle() -> void:
+	if _job != -1:
+		WorkerThreadPool.wait_for_task_completion(_job)
+		_job = -1
+
+
 func _raise_ground() -> ImageTexture:
+	settle()
+	if _relief == null:
+		_dig()
+	_ground = _heights
+	return ImageTexture.create_from_image(_relief)
+
+
+## La cuvette : haute à gauche, creuse au pied de la berge, avec des bosses qui gardent des
+## flaques et des pierres qui émergent. Calcul pur : ni arbre de scène ni GPU.
+static func _dig() -> void:
 	var broad := FastNoiseLite.new()
 	broad.seed = 7
 	broad.frequency = 0.0032
@@ -138,7 +164,8 @@ func _raise_ground() -> ImageTexture:
 	lumpy.seed = 23
 	lumpy.frequency = 0.013
 	var image := Image.create_empty(GRID.x, GRID.y, false, Image.FORMAT_RGF)
-	_ground.resize(GRID.x * GRID.y)
+	var heights := PackedFloat32Array()
+	heights.resize(GRID.x * GRID.y)
 	for row in GRID.y:
 		for column in GRID.x:
 			var p := Vector2(column, row) * 4.0
@@ -154,9 +181,10 @@ func _raise_ground() -> ImageTexture:
 				if far < 1.0:
 					stone = maxf(stone, sqrt(1.0 - far * far))
 			h += stone * 1.2
-			_ground[row * GRID.x + column] = h
+			heights[row * GRID.x + column] = h
 			image.set_pixel(column, row, Color(h, stone, 0.0))
-	return ImageTexture.create_from_image(image)
+	_heights = heights
+	_relief = image
 
 
 static func _glow() -> GradientTexture2D:

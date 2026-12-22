@@ -22,6 +22,8 @@ var _levels := {}
 var _fps := VesicleChoice.new(FPS_WORDS)
 var _screen := VesicleChoice.new(SCREEN_WORDS)
 var _vsync: VesicleSwitch
+var _cache: Label
+var _empty: VesicleButton
 var _cards: Array[Control] = []
 var _foot: HBoxContainer
 var _ask: Control
@@ -56,6 +58,7 @@ func _init() -> void:
 	var line := add_line(display, "Image sans déchirure")
 	_vsync = add_switch(line, Video.value("vsync"), inlay)
 	_vsync.toggled.connect(_on_vsync)
+	_build_cache(display)
 
 	_build_question()
 	_foot = add_foot()
@@ -95,6 +98,7 @@ func ask(previous: bool) -> void:
 
 ## Relit les réglages sans rien enregistrer.
 func refresh() -> void:
+	_show_cache()
 	var base := Video.preset_index()
 	var custom := false
 	for key: String in _levels:
@@ -105,6 +109,32 @@ func refresh() -> void:
 	_fps.show_choice(maxi(FPS.find(int(Video.value("max_fps"))), 0))
 	_screen.show_choice(1 if Video.value("fullscreen") else 0)
 	_vsync.set_pressed_no_signal(Video.value("vsync"))
+
+
+## Les calculs gardés sur le disque : leur poids, et de quoi les jeter (ils se refont seuls).
+func _build_cache(rows: Container) -> void:
+	var line := add_line(rows, "")
+	_cache = line.get_child(0)
+	_empty = VesicleButton.new("Vider", &"", 46.0)
+	_empty.custom_minimum_size.x = CHOICE_WIDTH * 0.5
+	add_inlay(_empty, line)
+	_empty.pressed.connect(_on_empty)
+	_empty.focus_exited.connect(_show_cache)
+
+
+func _show_cache() -> void:
+	var megabytes := DiskCache.size_bytes() / 1048576.0
+	_cache.text = "Cache : %s Mo" % String.num(megabytes, 1).replace(".", ",")
+	_empty.text = "Vider"
+
+
+## Deux appuis : le premier demande, le second vide. Quitter le bouton annule.
+func _on_empty() -> void:
+	if _empty.text == "Vider":
+		_empty.text = "Confirmer ?"
+		return
+	DiskCache.clear()
+	_show_cache()
 
 
 func _add_choice(rows: Container, words: String, choice: VesicleChoice) -> void:
