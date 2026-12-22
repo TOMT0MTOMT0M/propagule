@@ -86,3 +86,9 @@ Choix faits pendant l'assemblage, voir la [spec 010](../specs/010-assemblage.md)
 | 55 | Que se passe-t-il à la mort, sans couvée ? | On repart de la rive de départ avec le même corps, et 30 s sans chasseuse. | provisoire, à valider par Tom |
 | 56 | Que se passe-t-il après l'aube ? | Un jour de plus, 15 % plus froid à chaque fois, tant que la suite de l'âge n'existe pas. | provisoire, à valider par Tom |
 | 57 | Combien dure la première journée ? | Dix minutes, dont la nuit ; dormir au gîte la fait passer en vingt secondes. | provisoire, à valider par Tom |
+
+## Vol et plongée (22/12/2026)
+
+| # | Question | Décision | Statut |
+|---|---|---|---|
+| 58 | Comment empêcher le vol d'annuler la chasseuse ? | Elle ne suit pas un corps en vol : elle guette à la berge la plus proche puis devant le gîte, 25 s chacun. Pluie forte et vent renchérissent le battement. Voir la spec 010. | provisoire, à valider par Tom |
