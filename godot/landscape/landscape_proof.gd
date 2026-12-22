@@ -169,10 +169,8 @@ func _find_site() -> StringName:
 	return Place.FALLBACK
 
 
-## Le gîte propre au lieu. Faux : la dalle sur ses rochers convient, `den.gd` la pose.
+## Le gîte propre au lieu : `den.gd` ne pose alors pas sa dalle.
 func build_shelter(den: Node3D) -> bool:
-	if String(Place.get_value("shelter")) == "slab":
-		return false
 	Shelter.build(self, den)
 	return true
 

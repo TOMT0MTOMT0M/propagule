@@ -5,6 +5,7 @@ extends Node3D
 const Shapes := preload("shapes.gd")
 const Place := preload("place.gd")
 const Ground := preload("ground.gd")
+const Matter := preload("matter.gd")
 
 var _land: Node3D
 var _ground: Node3D
@@ -24,7 +25,10 @@ func _bank(z: float, out: float, way: float) -> Vector2:
 
 
 func _on_ground(at: Vector2, up := 0.0) -> Vector3:
-	return Vector3(at.x, _ground.height(at.x, at.y) + up, at.y)
+	var low: float = _ground.height(at.x, at.y)
+	for off: Vector2 in [Vector2(0.5, 0), Vector2(-0.5, 0), Vector2(0, 0.5), Vector2(0, -0.5)]:
+		low = minf(low, _ground.height(at.x + off.x, at.y + off.y) + 0.08)
+	return Vector3(at.x, low + up, at.y)
 
 
 func _add(mesh: Mesh, material: Material, at: Vector3, basis := Basis.IDENTITY, reach := 260.0) -> MeshInstance3D:
@@ -61,46 +65,44 @@ func _crowds(at: Vector2, room: float) -> bool:
 
 
 func _ice() -> void:
-	var ice := StandardMaterial3D.new()
-	ice.albedo_color = Color(0.50, 0.68, 0.80)
-	ice.roughness = 0.12
-	ice.clearcoat_enabled = true
-	ice.rim_enabled = true
-	ice.rim = 0.5
-	ice.emission_enabled = true
-	ice.emission = Color(0.05, 0.16, 0.26)
-	ice.emission_energy_multiplier = 0.45
-	var rocks: Array[ArrayMesh] = _land._remains.rocks
+	var ice := Matter.ice()
+	var snow := Matter.snow()
+	var blocks: Array[ArrayMesh] = []
+	for k in 5:
+		blocks.append(Matter.lump(600 + k, 0.24, k < 3))
 	# Blocs échoués sur les berges, quelques-uns hauts comme un homme.
-	for i in 90:
+	for i in 110:
 		var at := _spot(-0.6, 16.0)
 		if _crowds(at, 5.0):
 			continue
 		var size := 0.14 + 0.5 * pow(_rng.randf(), 3.0) + (1.2 if i % 23 == 7 else 0.0)
-		var basis := _turned(0.5).scaled(Vector3(size, size * _rng.randf_range(0.55, 1.1), size * 0.8))
-		_add(rocks[i % rocks.size()], ice, _on_ground(at, size * 0.3), basis)
+		var basis := _turned(0.5).scaled_local(Vector3(size, size * _rng.randf_range(0.45, 0.9), size * _rng.randf_range(0.6, 1.0)))
+		_add(blocks[i % 5], ice if i % 3 else snow, _on_ground(at, size * 0.12), basis)
 		if size > 0.5:
 			_land._remains.blockers.append(Vector3(at.x, at.y, size * 0.8))
 	# Radeaux sur l'eau.
+	var floes: Array[ArrayMesh] = []
+	for k in 6:
+		floes.append(Matter.crust(620 + k, 0.11))
 	for i in 130:
 		var z := _rng.randf_range(-90.0, 90.0)
 		var x: float = _ground.river_x(z) + _rng.randf_range(-0.9, 0.9) * _ground.river_half(z)
 		if absf(z - 1.0) < 5.0:
 			continue
-		var size := 0.2 + 1.3 * pow(_rng.randf(), 2.5)
-		var floe := _slab(5 + _rng.randi_range(0, 3), size, 0.14)
-		_add(floe, ice, Vector3(x, _ground.water_y(z) - 0.04, z), Basis(Vector3.UP, _rng.randf() * TAU))
+		var size := 0.15 + 1.1 * pow(_rng.randf(), 2.5)
+		var basis := Basis(Vector3.UP, _rng.randf() * TAU).scaled_local(Vector3(size, 0.6 + size * 0.5, size * _rng.randf_range(0.55, 1.0)))
+		_add(floes[i % 6], ice if i % 4 else snow, Vector3(x, _ground.water_y(z) - 0.04, z), basis)
 	# Le front de la calotte, au loin : une falaise bleue.
-	for i in 110:
-		var turn := PI * 0.25 + i / 110.0 * PI * 1.5
-		var far := 150.0 + 18.0 * sin(turn * 5.0) + _rng.randf_range(-6.0, 6.0)
+	for i in 150:
+		var turn := PI * 0.25 + i / 150.0 * PI * 1.5
+		var far := 150.0 + 18.0 * sin(turn * 5.0) + _rng.randf_range(-7.0, 7.0)
 		var at := Vector2(cos(turn), sin(turn)) * far
 		var size := _rng.randf_range(5.0, 10.0)
-		var basis := _turned(0.12).scaled(Vector3(size, size * _rng.randf_range(0.8, 1.5), size))
-		_add(rocks[i % rocks.size()], ice, _on_ground(at, size * 0.25), basis, 900.0)
+		var basis := _turned(0.12).scaled_local(Vector3(size, size * _rng.randf_range(0.8, 1.7), size * 0.8))
+		_add(blocks[i % 3], ice, _on_ground(at, size * 0.25), basis, 900.0)
 
 
-## Prisme irrégulier à `sides` pans, posé à plat (radeau, colonne, cristal).
+## Prisme irrégulier à `sides` pans, posé à plat (colonne de basalte, chicot).
 func _slab(sides: int, radius: float, tall: float, tip := 0.0) -> ArrayMesh:
 	var b := Shapes.Builder.new()
 	var rim := PackedVector3Array()
@@ -126,29 +128,40 @@ func _slab(sides: int, radius: float, tall: float, tip := 0.0) -> ArrayMesh:
 
 
 func _salt() -> void:
-	var salt := StandardMaterial3D.new()
-	salt.albedo_color = Color(0.80, 0.77, 0.72)
-	salt.roughness = 0.28
-	salt.rim_enabled = true
-	salt.rim = 0.3
-	for i in 150:
+	var salt := Matter.salt()
+	var clusters: Array[ArrayMesh] = []
+	for k in 6:
+		clusters.append(Matter.crystals(_rng))
+	var pads: Array[ArrayMesh] = []
+	for k in 8:
+		pads.append(Matter.crust(640 + k, 0.09))
+	var mounds: Array[ArrayMesh] = []
+	for k in 4:
+		mounds.append(Matter.lump(660 + k, 0.22, true))
+	# Bouquets sur les berges, enfoncés dans leur croûte.
+	for i in 170:
 		var at := _spot(-0.8, 5.0)
 		if i % 4 == 0:
 			at = _spot(5.0, 26.0)
 		if _crowds(at, 3.5):
 			continue
-		var big := 1.0 + (2.5 if i % 19 == 3 else 0.0)
-		for k in _rng.randi_range(4, 9):
-			var spot := at + Vector2(_rng.randfn(), _rng.randfn()) * 0.18 * big
-			var tall := _rng.randf_range(0.06, 0.28) * big
-			var crystal := _slab(6, tall * 0.16, tall, tall * 0.25)
-			_add(crystal, salt, _on_ground(spot, -0.03), _turned(0.35), 90.0)
-	# Sel pris en margelles au ras de l'eau.
-	for i in 220:
-		var z := _rng.randf_range(-70.0, 70.0)
-		var at := _bank(z, _rng.randf_range(-0.7, 0.5), 1.0 if i % 2 else -1.0)
-		var pad := _slab(7, _rng.randf_range(0.2, 0.7), 0.05)
-		_add(pad, salt, Vector3(at.x, _ground.water_y(z) - 0.02, at.y), Basis(Vector3.UP, _rng.randf() * TAU), 90.0)
+		var big := _rng.randf_range(0.12, 0.4) * (2.4 if i % 19 == 3 else 1.0)
+		var basis := _turned(0.1).scaled_local(Vector3(big, big * _rng.randf_range(0.5, 1.0), big))
+		_add(clusters[i % 6], salt, _on_ground(at, -big * 0.06), basis, 120.0)
+		var wide := big * _rng.randf_range(1.6, 3.2)
+		_add(pads[i % 8], salt, _on_ground(at, -0.045), Basis(Vector3.UP, _rng.randf() * TAU).scaled_local(Vector3(wide, 0.6, wide * 0.7)), 90.0)
+		if i % 9 == 0:
+			var tall := _rng.randf_range(0.3, 0.9)
+			var side := at + Vector2(_rng.randfn(), _rng.randfn()) * 0.6
+			_add(mounds[i % 4], salt, _on_ground(side, tall * 0.2), _turned(0.3).scaled_local(Vector3(tall * 0.7, tall, tall * 0.6)))
+	# Liseré pris au ras de l'eau : des croûtes qui se chevauchent, de toutes tailles.
+	for i in 1100:
+		var z := _rng.randfn(0.0, 30.0)
+		var at := _bank(z, _rng.randfn(-0.05, 0.3), 1.0 if i % 2 else -1.0)
+		var wide := 0.07 + 0.45 * pow(_rng.randf(), 2.5)
+		var high := maxf(_ground.height(at.x, at.y), _ground.water_y(z)) - 0.025
+		var basis := Basis(Vector3.UP, _rng.randf() * TAU).scaled_local(Vector3(wide, 0.45, wide * _rng.randf_range(0.35, 0.8)))
+		_add(pads[i % 8], salt, Vector3(at.x, high, at.y), basis, 60.0)
 
 
 ## Orgues de basalte, sources chaudes et leurs fumées.

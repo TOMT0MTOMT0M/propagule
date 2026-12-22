@@ -16,7 +16,7 @@ static func source() -> String:
 	lines += "const vec2 WIDTH = vec2(%f, %f);\n" % [width.x, width.y]
 	lines += "const vec2 LAKE = vec2(%f, %f);\n" % [lake.x, lake.y]
 	lines += "const vec2 SEED = vec2(%f, %f);\n" % [noise.x, noise.y]
-	for key: String in ["open_down", "open_up", "peaks", "open", "hills", "cut", "beach", "terrace", "pools", "bare", "bed"]:
+	for key: String in ["open_down", "open_up", "peaks", "open", "hills", "cut", "beach", "terrace", "pools", "bare", "bed", "shape"]:
 		lines += "const float S_%s = %f;\n" % [key.to_upper(), Place.get_value(key)]
 	return lines + SOURCE
 
@@ -78,6 +78,47 @@ float guide_height(vec2 w) {
 	return h;
 }
 
+// La forme propre au lieu, en mètres ajoutés loin de l'eau (`d` : distance à la rive).
+float shaped(vec2 w, float d) {
+	if (S_SHAPE == 1.0) {
+		// Buttes à gradins francs et falaises.
+		float n = fbm(w * 0.017 + SEED * 3.0, 4);
+		n += fbm(w * 0.11, 3) * 0.035;
+		return (smoothstep(0.0, 0.018, n) * 8.0 + smoothstep(0.13, 0.142, n) * 7.0 + smoothstep(0.25, 0.26, n) * 5.0) * smoothstep(17.0, 26.0, d) * (1.0 + fbm(w * 0.3, 3) * 0.12);
+	}
+	if (S_SHAPE == 2.0) {
+		// Fjord : deux parois abruptes serrent l'eau.
+		float wall = smoothstep(26.0, 50.0, d + fbm(w * 0.028 + SEED, 4) * 22.0);
+		return wall * (30.0 + fbm(w * 0.02, 4) * 18.0 + abs(fbm(w * 0.09 + 3.0, 3)) * 9.0);
+	}
+	if (S_SHAPE == 3.0) {
+		// Rift : des versants qui montent haut, ravinés.
+		float side = smoothstep(34.0, 120.0, d + fbm(w * 0.02 + SEED, 3) * 26.0);
+		return side * side * (52.0 + fbm(w * 0.05, 4) * 16.0);
+	}
+	if (S_SHAPE == 4.0) {
+		// Roches moutonnées : des dos ronds usés par la glace.
+		return pow(smoothstep(-0.02, 0.30, fbm(w * 0.030 + SEED * 2.0, 2)), 1.6) * 8.5 * smoothstep(8.0, 24.0, d) * (1.0 + fbm(w * 0.13, 4) * 0.7);
+	}
+	if (S_SHAPE == 5.0) {
+		// Dunes en bourrelets parallèles.
+		float crest = 1.0 - abs(sin(dot(w, vec2(0.11, 0.065)) + fbm(w * 0.025 + SEED, 3) * 7.0));
+		return crest * crest * 3.6 * smoothstep(8.0, 24.0, d);
+	}
+	if (S_SHAPE == 6.0) {
+		// L'ourlet d'un cratère, parfaitement rond.
+		float r = length(w - vec2(river_x(LAKE.y), LAKE.y));
+		return 17.0 * exp(-pow((r - LAKE.x - 36.0) / 15.0, 2.0)) * (1.0 + fbm(w * 0.06, 4) * 0.45);
+	}
+	if (S_SHAPE == 7.0) {
+		// Tertres rectangulaires : les quartiers ensevelis.
+		vec2 cell = abs(fract(w / 27.0 + fbm(w * 0.01, 2) * 0.12) - 0.5);
+		float block = smoothstep(0.36, 0.27, max(cell.x, cell.y));
+		return block * 2.6 * step(0.42, hash(ivec2(floor(w / 27.0)))) * smoothstep(9.0, 20.0, d);
+	}
+	return 0.0;
+}
+
 void init_macro(ivec2 c) {
 	vec2 w = world(c);
 	float d = abs(w.x - river_x(w.y)) - 9.0;
@@ -85,7 +126,7 @@ void init_macro(ivec2 c) {
 	float env = smoothstep(30.0, S_OPEN, d + warp * min(500.0, S_OPEN * 0.4));
 	float ridge = 1.0 - abs(fbm(w * 0.0009 + SEED + warp * 0.7, 6)) * 2.2;
 	float h = water_y(w.y) + 2.2 + env * (150.0 * ridge + 130.0 * env) * S_PEAKS + fbm(w * 0.012 + SEED, 5) * mix(2.0, 26.0, env) * S_HILLS;
-	h = water_y(w.y) + terraced(h - water_y(w.y));
+	h = water_y(w.y) + terraced(h - water_y(w.y)) + shaped(w, d);
 	float fixed_cell = 0.0;
 	if (d < 0.0) { h = water_y(w.y) - 1.6; fixed_cell = 1.0; }
 	b[id(c)] = vec4(h, 0.0, -1.0, fixed_cell > 0.5 ? -1.0 : env * (0.6 + 0.8 * clamp(0.5 + fbm(w * 0.0006 + 9.0, 3), 0.0, 1.0)));
@@ -154,6 +195,9 @@ void settle(ivec2 c) {
 	if (p.uplift <= 0.0) {
 		float above = smoothstep(-0.2, 0.8, h - water_y(w.y));
 		h += above * (fbm(w * 0.9, 4) * 0.16 + max(0.0, fbm(w * 2.3 + 5.0, 2)) * 0.16) + (1.0 - above) * fbm(w * 1.4, 3) * 0.12;
+		// Le guide (grande carte) porte déjà la forme : on ne l'ajoute qu'à la part proche.
+		float e = abs(w.x - river_x(w.y)) - river_half(w.y);
+		h += shaped(w, e) * (1.0 - smoothstep(40.0, 130.0, e)) * above;
 		vec2 m = p.size * 0.5 - abs(w);
 		h = mix(guide_height(w), h, smoothstep(2.0, 42.0, min(m.x, m.y)));
 	}

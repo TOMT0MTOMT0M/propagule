@@ -168,7 +168,10 @@ func _scatter_rocks(rocks: Array[ArrayMesh]) -> void:
 			size *= 0.3
 		var basis := Basis.from_euler(Vector3(_rng.randf_range(-0.35, 0.35), _rng.randf() * TAU, _rng.randf_range(-0.35, 0.35)))
 		basis = basis.scaled(Vector3(1.0, _rng.randf_range(0.65, 1.0), 1.0) * size)
-		spots[i % 4].append(Transform3D(basis, Vector3(x, a.x + size * _rng.randf_range(-0.05, 0.28), z)))
+		var low := a.x
+		for off: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			low = minf(low, _ground.height(x + off.x * size * 1.3, z + off.y * size * 1.3))
+		spots[i % 4].append(Transform3D(basis, Vector3(x, low + size * _rng.randf_range(0.0, 0.3), z)))
 		if size > 0.3:
 			blockers.append(Vector3(x, z, size * 0.9))
 	# Un nœud par pierre : chacune garde son niveau de détail et disparaît quand elle devient minuscule.

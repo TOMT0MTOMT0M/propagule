@@ -30,13 +30,15 @@ const BASE := {
 	"leaf": Vector3(1, 1, 1), "dead": [false, false, false, false, false], "grass": 1.0,
 	"grass_tall": 1.0, "reeds": 1.0, "ferns": 1.0, "carpet": 1.0, "ivy": 1.0, "far_woods": 1.0,
 	"far_pine": 0.0, "tree_floor": 0.6,
+	# Silhouette de chaque espèce (vide : celle de `cover.gd`) et forme du terrain (glsl_terrain.gd).
+	"habit": [], "shape": 0,
 	# Pierres et vestiges.
 	"rocks": 1.0, "rock_size": 1.0, "river_rocks": 1.0, "ruins": true, "features": [],
 	# Lumière et air.
 	"sun": Color(1, 1, 1), "power": 1.0, "fog": Color(0.62, 0.66, 0.72), "haze": 0.0,
 	"mist": 0.0003, "sky": Vector3(1, 1, 1), "saturation": 1.0, "contrast": 1.08,
 	# Gîte et nourriture.
-	"shelter": "slab",
+	"shelter": "roots",
 	"food": ["berry", "shoot", "cap"],
 	"berry": Color(0.028, 0.020, 0.095), "shoot": Color(0.20, 0.33, 0.055),
 	"cap": Color(0.52, 0.22, 0.035),
@@ -51,6 +53,7 @@ const SITES := {
 		"absorb": Vector3(0.80, 0.60, 1.05), "body": Vector3(0.026, 0.030, 0.012),
 		"count": [1.0, 0.8, 0.15, 1.3, 1.1], "ivy": 1.8, "features": ["city"],
 		"shelter": "roots",
+		"habit": ["weeping", "column", "pine", "bush", "bush"], "shape": 7,
 	},
 	# Calotte du Couchant : toundra givrée, mare limpide, glace et blocs, aucun arbre.
 	&"meltwater_pool": {
@@ -72,6 +75,8 @@ const SITES := {
 		"sky": Vector3(0.82, 0.94, 1.15), "saturation": 0.95,
 		"food": ["lichen", "shoot", "cap"], "berry": Color(0.30, 0.045, 0.030),
 		"shoot": Color(0.20, 0.12, 0.09), "cap": Color(0.16, 0.10, 0.06),
+		"shelter": "ice",
+		"shape": 4,
 	},
 	# Collines Rouges : mine noyée, eau acide couleur de vin, mesas, garrigue sèche.
 	&"red_pit": {
@@ -95,6 +100,8 @@ const SITES := {
 		"sky": Vector3(1.18, 0.94, 0.76), "contrast": 1.12,
 		"berry": Color(0.16, 0.022, 0.012), "shoot": Color(0.26, 0.20, 0.05),
 		"cap": Color(0.40, 0.11, 0.03),
+		"shelter": "adit",
+		"habit": ["broad", "umbrella", "umbrella", "bush", "bush"], "shape": 1,
 	},
 	# Fjord d'Islande : basalte noir, parois, sources chaudes qui fument, mousse vive.
 	&"chimneys": {
@@ -116,6 +123,8 @@ const SITES := {
 		"mist": 0.004, "sky": Vector3(0.66, 0.76, 0.90), "saturation": 0.95, "contrast": 1.12,
 		"food": ["mussel", "shoot", "cap"], "berry": Color(0.018, 0.022, 0.050),
 		"shoot": Color(0.16, 0.30, 0.02), "cap": Color(0.62, 0.52, 0.34),
+		"shelter": "columns",
+		"shape": 2,
 	},
 	# Continent Fendu : sel et glace, lumière rasante, rien ne pousse haut.
 	&"brine": {
@@ -136,6 +145,7 @@ const SITES := {
 		"sky": Vector3(0.45, 0.55, 0.90), "contrast": 1.12,
 		"shelter": "wreck", "food": ["lichen", "shoot", "cap"], "berry": Color(0.40, 0.13, 0.02),
 		"shoot": Color(0.22, 0.14, 0.10), "cap": Color(0.45, 0.20, 0.08),
+		"shape": 4,
 	},
 	# Delta coulé du golfe du Mexique : plat, chenaux et trous d'eau couleur de thé, arbres noyés.
 	&"sunken_marsh": {
@@ -152,10 +162,11 @@ const SITES := {
 		"far_woods": 0.8, "tree_floor": 0.3,
 		"rocks": 0.12, "rock_size": 0.6, "river_rocks": 0.0, "ruins": false,
 		"features": ["drowned"],
-		"sun": Color(1.0, 0.92, 0.72), "power": 0.85, "fog": Color(0.60, 0.66, 0.46), "haze": 0.0035,
-		"mist": 0.009, "sky": Vector3(0.92, 0.98, 0.82),
+		"sun": Color(1.0, 0.92, 0.72), "power": 0.85, "fog": Color(0.60, 0.66, 0.46), "haze": 0.0015,
+		"mist": 0.0035, "sky": Vector3(0.92, 0.98, 0.82),
 		"shelter": "stump", "berry": Color(0.42, 0.16, 0.012), "shoot": Color(0.24, 0.34, 0.05),
 		"cap": Color(0.62, 0.50, 0.30),
+		"habit": ["column", "weeping", "pine", "bush", "bush"],
 	},
 	# Golfe Persique : lagune turquoise, croûtes de sel, chaleur blanche.
 	&"white_lagoon": {
@@ -175,8 +186,9 @@ const SITES := {
 		"features": ["salt"],
 		"sun": Color(1.0, 0.98, 0.93), "power": 1.25, "fog": Color(0.86, 0.82, 0.72), "haze": 0.0009,
 		"sky": Vector3(1.08, 1.06, 1.0), "saturation": 1.05,
-		"shelter": "wreck", "food": ["glasswort", "mussel", "cap"], "berry": Color(0.30, 0.030, 0.045),
+		"shelter": "salt", "food": ["glasswort", "mussel", "cap"], "berry": Color(0.30, 0.030, 0.045),
 		"shoot": Color(0.30, 0.20, 0.06), "cap": Color(0.62, 0.50, 0.32),
+		"habit": ["broad", "umbrella", "pine", "bush", "bush"], "shape": 5,
 	},
 	# Rive de la Caspienne rétrécie : steppe sèche, vase noire, huile irisée, ferrailles.
 	&"iridescent_slick": {
@@ -194,8 +206,9 @@ const SITES := {
 		"rocks": 0.5, "rock_size": 0.8, "river_rocks": 0.2, "features": ["pipes"],
 		"sun": Color(1.0, 0.86, 0.62), "power": 0.95, "fog": Color(0.66, 0.58, 0.44), "haze": 0.0012,
 		"sky": Vector3(1.0, 0.92, 0.78),
-		"shelter": "wreck", "berry": Color(0.012, 0.010, 0.010), "shoot": Color(0.24, 0.22, 0.07),
+		"shelter": "tank", "berry": Color(0.012, 0.010, 0.010), "shoot": Color(0.24, 0.22, 0.07),
 		"cap": Color(0.20, 0.13, 0.05),
+		"habit": ["broad", "column", "pine", "bush", "bush"], "shape": 5,
 	},
 	# Rift : vallée profonde, forêt haute, eau claire sur eau dense.
 	&"two_water_lake": {
@@ -214,8 +227,9 @@ const SITES := {
 		"rocks": 0.9, "ruins": false, "features": ["lianas"],
 		"sun": Color(1.0, 0.93, 0.78), "fog": Color(0.48, 0.66, 0.70), "haze": 0.0013, "mist": 0.0025,
 		"sky": Vector3(0.90, 1.02, 1.08), "saturation": 1.08,
-		"shelter": "roots", "berry": Color(0.30, 0.020, 0.10), "shoot": Color(0.14, 0.34, 0.07),
+		"shelter": "log", "berry": Color(0.30, 0.020, 0.10), "shoot": Color(0.14, 0.34, 0.07),
 		"cap": Color(0.66, 0.12, 0.04),
+		"habit": ["broad", "umbrella", "column", "bush", "bush"], "shape": 3,
 	},
 	# L'Anneau Muet : un lac trop rond, de la roche vitrifiée, des plantes qui ont mal poussé.
 	&"silent_ring": {
@@ -230,14 +244,15 @@ const SITES := {
 		"meadow": 0.7,
 		"absorb": Vector3(1.6, 0.9, 1.0), "body": Vector3(0.001, 0.006, 0.005),
 		"shine": Vector3(0.010, 0.115, 0.085),
-		"count": [0.55, 0.5, 0.2, 0.5, 0.6], "tall": [0.7, 1.7, 0.7, 2.1, 2.6],
+		"count": [0.55, 0.5, 0.2, 0.5, 0.6], "tall": [0.7, 1.1, 0.7, 1.2, 1.4],
 		"leaf": Vector3(0.75, 0.40, 0.48), "dead": [true, false, true, false, false],
 		"grass": 0.6, "grass_tall": 1.7, "reeds": 0.0, "ferns": 2.5, "carpet": 1.6, "ivy": 2.2,
 		"far_woods": 0.45, "rocks": 0.8, "river_rocks": 0.0, "features": ["glow"],
 		"sun": Color(0.78, 0.74, 0.66), "power": 0.50, "fog": Color(0.22, 0.27, 0.24), "haze": 0.0045,
 		"mist": 0.010, "sky": Vector3(0.40, 0.45, 0.42), "saturation": 0.82, "contrast": 1.15,
-		"shelter": "roots", "food": ["berry", "cap", "cap"], "berry": Color(0.10, 0.42, 0.34),
+		"shelter": "ruin", "food": ["berry", "cap", "cap"], "berry": Color(0.10, 0.42, 0.34),
 		"shoot": Color(0.25, 0.10, 0.12), "cap": Color(0.14, 0.46, 0.36),
+		"habit": ["weeping", "weeping", "pine", "weeping", "bush"], "shape": 6,
 	},
 }
 
@@ -331,6 +346,14 @@ static func kinds(base: Array) -> Array:
 		kind.gap = kind.gap * lerpf(1.0, tall, 0.5)
 		kind.tint = kind.tint * (get_value("leaf") as Vector3)
 		kind.bare = get_value("dead")[i]
+		var habits: Array = get_value("habit")
+		if not habits.is_empty():
+			kind.habit = habits[i]
+			if kind.habit == "umbrella":
+				kind.first = 0.62
+			elif kind.habit == "column":
+				kind.first = 0.14
+				kind.gap = kind.gap * 0.6
 		out.append(kind)
 	return out
 

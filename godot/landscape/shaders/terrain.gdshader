@@ -3,6 +3,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "ground.gdshaderinc"
 #include "trail.gdshaderinc"
+#include "res://snow/snow_field.gdshaderinc"
 
 uniform sampler2DArray layers : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray layer_detail : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -25,8 +26,8 @@ void vertex() {
 		vec2 inside = vec2(hole_half) - abs(world.xz);
 		world.y -= 40.0 * smoothstep(4.0, 24.0, min(inside.x, inside.y));
 	}
-	// La neige a une épaisseur : elle enfouit les pieds, pas le lit de la rivière.
-	world.y += min(wx_snow_depth, 0.3) * wx_snow * smoothstep(0.02, 0.2, textureLod(map_a, uv, 0.0).x - river_level(world.z));
+	// La neige a une épaisseur (snow/) ; près de la créature, la surface fine la porte à sa place.
+	world.y += snow_height(world.xz) * (1.0 - snow_patched(world.xz));
 	VERTEX.y = world.y;
 	vec2 g = textureLod(map_b, uv, 0.0).xy;
 	NORMAL = normalize(vec3(-g.x, 1.0, -g.y));

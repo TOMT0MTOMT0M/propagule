@@ -178,6 +178,12 @@ static func _profile(habit: String, t: float, first: float) -> float:
 		return 0.40 * pow(maxf(1.0 - pow(absf(u - 0.62) / 0.75, 2.0), 0.02), 0.6)
 	if habit == "bush":
 		return 0.42 * (1.1 - 0.7 * u)
+	if habit == "umbrella":
+		return 0.62 * pow(maxf(1.0 - pow(absf(u - 0.55) / 0.62, 2.0), 0.05), 0.4)
+	if habit == "column":
+		return 0.17 * pow(maxf(1.0 - pow(absf(u - 0.4) / 0.66, 2.0), 0.04), 0.5)
+	if habit == "weeping":
+		return 0.52 * pow(maxf(1.0 - pow(absf(u - 0.5) / 0.7, 2.0), 0.05), 0.5)
 	return 0.50 * pow(maxf(1.0 - pow(absf(u - 0.38) / 0.78, 2.0), 0.03), 0.55)
 
 
@@ -225,6 +231,12 @@ static func tree(seed_value: int, spec: Dictionary, rank: int) -> ArrayMesh:
 			# Un côté plus maigre que l'autre et quelques trouées : la silhouette n'est plus une boule.
 			reach *= 1.0 - 0.38 * maxf(cos(turn - lost), 0.0) * (0.0 if habit == "pine" else 1.0)
 			var rise := rng.randf_range(-0.05, 0.12) if habit == "pine" else lerpf(rng.randf_range(0.25, 0.6), 1.3, t * t)
+			if habit == "umbrella":
+				rise = rng.randf_range(0.15, 0.45)
+			elif habit == "column":
+				rise = rng.randf_range(1.6, 2.6)
+			elif habit == "weeping":
+				rise = rng.randf_range(0.5, 1.0)
 			var way := Vector3(cos(turn), rise, sin(turn)).normalized()
 			var limb := PackedVector3Array()
 			var limb_radii := PackedFloat32Array()
@@ -234,6 +246,10 @@ static func tree(seed_value: int, spec: Dictionary, rank: int) -> ArrayMesh:
 				limb.append(tip)
 				limb_radii.append(maxf(thick * (1.0 - i / 6.4), 0.003))
 				var pull := -0.02 if habit == "pine" else 0.16
+				if habit == "umbrella":
+					pull = 0.03
+				elif habit == "weeping":
+					pull = -0.34
 				way = (way + Vector3(rng.randf_range(-1, 1) * 0.26, pull + rng.randf_range(-0.2, 0.2), rng.randf_range(-1, 1) * 0.26)).normalized()
 				tip += way * reach / 6.0
 			tube(wood, limb, limb_radii, [4 if bushy else 6, 3][rank])
@@ -255,7 +271,7 @@ static func tree(seed_value: int, spec: Dictionary, rank: int) -> ArrayMesh:
 						var u := (k + 1.0) / float(spec.sprigs)
 						var center := p + branch * span * u
 						var scatter := Vector3(rng.randfn(), rng.randfn() * 0.7, rng.randfn()) * 0.42
-						var lay := (branch + scatter + Vector3.UP * (0.02 if habit == "pine" else 0.18)).normalized()
+						var lay := (branch + scatter + Vector3.UP * (0.02 if habit == "pine" else (-1.3 if habit == "weeping" else 0.18))).normalized()
 						var out := ((center - crown) / girth)
 						var depth := clampf(out.length() * 0.95 - 0.05, 0.0, 1.0)
 						var normal := (out.normalized() * 0.65 + (center - clump).normalized() * 0.45 + Vector3.UP * 0.22).normalized()
