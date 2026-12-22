@@ -40,6 +40,9 @@ La vitesse est lue en nombre de Froude : même allure à toutes les tailles. Le 
 - **Tronc** : porté par des ressorts au-dessus des appuis ; il descend puis remonte à la réception.
 - **Repos** : le poids passe d'un côté à l'autre, la tête fait des saccades, la patte déchargée se détend.
 - **Tête** : garde son assiette, regarde la cible (`look_target`), tombe quand le souffle manque.
+- **Os portés** (`plan.carried`, `_pose_carried`) : mât, pédoncules, rayons d'étoile, croissant, et tout os que rien d'autre ne pose. Ils suivent leur parent d'un bloc, avec un léger ballant borné (`CARRIED_SWAY`), et leurs yeux avec eux.
+- Une chair soudée d'un bout à l'autre n'est ni un bras ni une charge : elle ne raccourcit pas le cou (`_is_carried_limb`).
+- Avant la première image calculée (`setup`, `move_to`), `_pose_rest` met tout le corps à sa pose de repos : aucun os à l'origine du monde.
 - **Vol** (`_fly_feet`, `_loose_leg`) : pattes traînées le long du ventre, sorties dans la dernière demi-seconde.
 - **Nage** : les mêmes fonctions ; qui nage en ramant bat des pattes, qui nage de la queue les traîne.
 - **Membres et tronc** : un pied ramené est écarté du tronc (`_out_of_trunk`).

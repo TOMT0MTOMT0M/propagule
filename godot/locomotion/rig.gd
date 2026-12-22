@@ -26,6 +26,8 @@ const FOLD := 0.58
 const TOE_OFF := 0.60
 ## Fréquence propre d'un ressort × pas de temps, au plus.
 const STEP_LIMIT := 1.2
+## Écart d'un os porté à sa pose rigide, en radians, au plus.
+const CARRIED_SWAY := 0.09
 
 
 class Foot:
@@ -155,6 +157,11 @@ var _aloft := false
 var _fall := 0.0
 ## Repos : côté qui porte (-1 à 1), puis coups d'œil.
 var _lean := 0.0
+## Os portés : écart du bout à sa pose rigide et sa vitesse, puis place et vitesse de ce bout.
+var _sway_off := PackedVector3Array()
+var _sway_rate := PackedVector3Array()
+var _sway_at := PackedVector3Array()
+var _sway_speed := PackedVector3Array()
 var _glance := Vector2.ZERO
 var _glance_left := 0.0
 var _whim := RandomNumberGenerator.new()
@@ -192,6 +199,7 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 	_knees.resize(feet.size())
 	_swivel.resize(feet.size())
 	_load.resize(plan.bones.size())
+	_reset_sway()
 	drive.setup(plan)
 	if flesh.count == 0:
 		flesh.setup(plan, {})
@@ -202,6 +210,7 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 		support.height = support.ground + plan.girdles[i].stand
 	_steady_height = _mean_height()
 	_pose_spine(motor)
+	_pose_rest()
 	for i in plan.tail:
 		_tail_at.append(motor_point(motor, plan.bones[i].tail))
 		_tail_velocity.append(Vector3.ZERO)
@@ -246,9 +255,11 @@ func advance(motor: Motor, delta: float) -> void:
 	_pose_arms()
 	_pose_tail(motor, delta)
 	_pose_head(motor, delta)
+	_pose_carried(plan.carried, delta)
 	if not wings.folds.is_empty():
 		flesh.follow(pose)
 		wings.pose(motor, _turned, pose, flesh, delta)
+	_pose_carried(plan.wing_carried, delta)
 	for i in feet.size():
 		for bone in plan.legs[i].bones:
 			_load[bone] = feet[i].load
@@ -282,6 +293,7 @@ func _recover(motor: Motor) -> void:
 	_gaze_velocity = Vector2.ZERO
 	_sink.fill(0.0)
 	_swivel.fill(0.0)
+	_reset_sway()
 	for i in _supports.size():
 		_supports[i] = Support.new()
 	for i in feet.size():
@@ -297,6 +309,7 @@ func _recover(motor: Motor) -> void:
 		_supports[i].height = _supports[i].ground + plan.girdles[i].stand
 	_steady_height = _mean_height()
 	_pose_spine(motor)
+	_pose_rest()
 	for k in plan.tail.size():
 		_tail_at[k] = motor_point(motor, plan.bones[plan.tail[k]].tail)
 		_tail_velocity[k] = Vector3.ZERO
@@ -955,6 +968,16 @@ func _pose_spine(motor: Motor) -> void:
 		pose[i].origin += goal - middle
 
 
+## Avant la première image calculée, tout ce que porte la colonne est à sa place de repos : un corps
+## montré sans avoir encore bougé ne laisse aucun os à l'origine du monde.
+func _pose_rest() -> void:
+	for i in plan.bones.size():
+		var bone := plan.bones[i]
+		if not plan.trunk.has(i):
+			_turned[i] = _turned[bone.parent]
+			pose[i] = Transform3D(_turned[i] * bone.rest.basis, _carried(bone.parent, bone.head))
+
+
 ## Point du repos `rest`, porté par l'os `bone` déjà posé.
 func _carried(bone: int, rest: Vector3) -> Vector3:
 	return pose[bone].origin + _turned[bone] * (rest - plan.bones[bone].head)
@@ -1311,6 +1334,41 @@ func _pose_arms() -> void:
 			_turned[i] = _turned[bone.parent] * Basis(Vector3.RIGHT, angle)
 			var at := _carried(bone.parent, bone.head)
 			pose[i] = Transform3D(_turned[i] * bone.rest.basis, at)
+
+
+# --- Os portés ---
+
+
+func _reset_sway() -> void:
+	for list: PackedVector3Array in [_sway_off, _sway_rate, _sway_at, _sway_speed]:
+		list.resize(plan.bones.size())
+		list.fill(Vector3.ZERO)
+	_sway_at.fill(Vector3.INF)
+
+
+## Mât, pédoncule, rayon, croissant : l'os suit son parent d'un bloc, et son bout cède un peu aux
+## accélérations. L'orientation du parent est lue dans sa pose affichée, pas supposée.
+func _pose_carried(list: PackedInt32Array, delta: float) -> void:
+	for i in list:
+		var bone := plan.bones[i]
+		var support := pose[bone.parent]
+		var base := support.basis * plan.bones[bone.parent].rest.basis.transposed()
+		var from := support.origin + base * (bone.head - plan.bones[bone.parent].head)
+		var arm := base * (bone.tail - bone.head)
+		var tip := from + arm
+		var speed := _sway_speed[i]
+		# Première image ou téléportation : aucun élan.
+		if _sway_at[i].is_finite() and tip.distance_to(_sway_at[i]) < 80.0 * delta:
+			speed = (tip - _sway_at[i]) / delta
+			_sway_rate[i] -= (speed - _sway_speed[i]).limit_length(60.0 * delta)
+		_sway_at[i] = tip
+		_sway_speed[i] = speed
+		var w := 26.0 / pow(maxf(bone.length(), 0.02) / 0.3, 0.4)
+		var eased := _spring(_sway_off[i], _sway_rate[i], w, 0.45, delta)
+		_sway_off[i] = (eased[0] as Vector3).limit_length(CARRIED_SWAY * bone.length())
+		_sway_rate[i] = eased[1]
+		_turned[i] = Basis(Quaternion(arm.normalized(), (arm + _sway_off[i]).normalized())) * base
+		pose[i] = Transform3D(_turned[i] * bone.rest.basis, from)
 
 
 # --- Queue et tête ---

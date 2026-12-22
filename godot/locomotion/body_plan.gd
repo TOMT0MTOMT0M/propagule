@@ -81,6 +81,11 @@ var legs: Array[Leg] = []
 var arms: Array[PackedInt32Array] = []
 var wings: Array[Wing] = []
 var girdles: Array[Girdle] = []
+## Os portés, parents d'abord : ni colonne, ni membre animé, ni aile (mât, pédoncule, rayon
+## d'étoile, croissant). Tout os que rien d'autre ne pose est ici : aucun ne reste sans pose.
+var carried := PackedInt32Array()
+## Ceux que porte une aile, posés après elle.
+var wing_carried := PackedInt32Array()
 ## Milieu des ceintures au repos : c'est lui que suit la position donnée par la simulation.
 var center := Vector3.ZERO
 var hip_height := 1.0
@@ -91,6 +96,7 @@ static func read(body: CreatureBody) -> RefCounted:
 	plan._read_bones(body.bones())
 	plan._read_axis()
 	plan._read_limbs()
+	plan._read_carried()
 	return plan
 
 
@@ -122,9 +128,10 @@ func _read_axis() -> void:
 				rear = i
 	var spine := _path_from_root(front)
 	var last_loaded := 0
-	for bone in bones:
-		if bone.kind == Kind.LIMB and bones[bone.parent].kind == Kind.AXIS:
-			last_loaded = maxi(last_loaded, spine.find(bone.parent))
+	for i in bones.size():
+		# La chair soudée (pédoncules, rayons) ne charge pas la colonne : le cou reste un cou.
+		if bones[i].kind == Kind.LIMB and not _is_carried_limb(i):
+			last_loaded = maxi(last_loaded, spine.find(bones[i].parent))
 	head = front
 	for i in spine.size() - 1:
 		if i <= last_loaded:
@@ -148,6 +155,8 @@ func _read_limbs() -> void:
 	var chains: Array[PackedInt32Array] = []
 	for i in bones.size():
 		if bones[i].kind == Kind.LIMB and bones[bones[i].parent].kind == Kind.AXIS:
+			if _is_carried_limb(i):
+				continue
 			if _read_wing(i):
 				continue
 			var chain := PackedInt32Array([i])
@@ -185,6 +194,42 @@ func _read_limbs() -> void:
 		hip_height += bones[leg.upper].head.y / legs.size()
 	for girdle in girdles:
 		center += girdle.point / girdles.size()
+
+
+## Chair soudée d'un bout à l'autre : aucune articulation, donc rien à animer.
+func _is_carried_limb(at: int) -> bool:
+	if bones[at].kind != Kind.LIMB or not bones[at].fused:
+		return false
+	for child in _limb_children(at):
+		if not _is_carried_limb(child):
+			return false
+	return true
+
+
+## Le reste : tout os que la colonne, la tête, la queue, les membres et les ailes ne posent pas.
+func _read_carried() -> void:
+	var posed := PackedByteArray()
+	posed.resize(bones.size())
+	for chain: PackedInt32Array in [trunk, neck, tail, PackedInt32Array([head])] + arms:
+		for i in chain:
+			posed[i] = 1
+	for leg in legs:
+		for i in leg.bones:
+			posed[i] = 1
+	var winged := PackedByteArray()
+	winged.resize(bones.size())
+	for wing in wings:
+		for chain: PackedInt32Array in [wing.spar] + wing.rays:
+			for i in chain:
+				winged[i] = 1
+	for i in bones.size():
+		if posed[i] or winged[i]:
+			continue
+		if winged[bones[i].parent]:
+			winged[i] = 1
+			wing_carried.append(i)
+		else:
+			carried.append(i)
 
 
 ## Un membre à voile qui se divise en rayons est une aile.
