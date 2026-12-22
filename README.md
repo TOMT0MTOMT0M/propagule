@@ -17,10 +17,10 @@ bash scripts/smoke.sh
 Puis, en PowerShell :
 
 ```powershell
-& "T:\tools\godot\4.8\Godot_v4.8-stable_win64_console.exe" --path T:\propagule\godot -- --start=play
+& "T:\tools\godot\4.8\Godot_v4.8-stable_win64_console.exe" --path T:\propagule\godot
 ```
 
-`--start=globe` (par défaut) passe par le choix du lieu et l'ouverture ; `--start=opening` commence à l'ouverture.
+Sans option, le jeu s'ouvre sur le menu. Pour sauter une étape, ajouter `-- --start=globe` (choix du lieu), `opening` (ouverture), `play` (cellule) ou `creature` (rive). L'état du jeu : `docs/ETAT.md`.
 
 ## Touches en partie
 
