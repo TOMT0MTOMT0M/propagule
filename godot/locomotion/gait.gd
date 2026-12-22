@@ -60,7 +60,9 @@ func advance(speed: float, delta: float) -> void:
 	var blend := 1.0 - exp(-5.0 * delta)
 	duty = lerpf(duty, goal_duty, blend)
 	run = lerpf(run, smoothstep(0.4, 1.0, froude) if pairs < 3 else 0.0, blend)
-	var bound := smoothstep(0.82 * gallop_from, 1.05 * gallop_from, speed) if gallop_from < INF else 0.0
+	var bound := (
+		smoothstep(0.82 * gallop_from, 1.05 * gallop_from, speed) if gallop_from < INF else 0.0
+	)
 	gallop = lerpf(gallop, bound if pairs == 2 else 0.0, blend * 0.6)
 	# Galop : les postérieurs presque ensemble, puis les antérieurs, et deux temps de vol (bref
 	# membres tendus, long membres groupés).
@@ -72,7 +74,7 @@ func advance(speed: float, delta: float) -> void:
 	stride = 2.3 * hip_height * pow(maxf(froude, 0.01), 0.3)
 	var travel := (
 		1.65
-		* sqrt(maxf(pow(reach * 0.985, 2.0) - pow(hip_height * 0.89, 2.0) - spread * spread, 0.01))
+		* sqrt(maxf(pow(reach * 0.96, 2.0) - pow(hip_height * 0.89, 2.0) - spread * spread, 0.01))
 	)
 	travel = minf(travel, 1.25 * reach)
 	stride = minf(stride, travel / duty)

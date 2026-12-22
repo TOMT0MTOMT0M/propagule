@@ -13,6 +13,12 @@ const JointDrive := preload("joint_drive.gd")
 const Flesh := preload("flesh.gd")
 const WingPose := preload("wing_pose.gd")
 const HEAD_YAW := 1.25
+## Une patte réelle ne se tend jamais tout à fait et ne se replie pas à plat. Entre le début de la
+## zone et sa borne, la distance hanche-cheville est amortie : le genou n'a ni butée ni claquement.
+const TAUT_FROM := 0.84
+const TAUT := 0.955
+const FOLD_FROM := 0.74
+const FOLD := 0.58
 
 
 class Foot:
@@ -29,14 +35,28 @@ class Foot:
 	var load := 1.0
 	var heel := 0.0
 	var curl := 0.0
+	var heel_rate := 0.0
+	var curl_rate := 0.0
 	var excess := 0.0
 	var contact := Vector3.ZERO
+	## Vitesse du pied au départ du pas, puis sol survolé, lissé : une pierre ne le fait pas sauter.
+	var launch := Vector3.ZERO
+	var level := 0.0
+	## Durée imposée du pas de réception ; 0 pour un pas ordinaire.
+	var brief := 0.0
+	## Sans appui : place du pied depuis la hanche, sa vitesse, inclinaison du pied avec le corps.
+	var loose := false
+	var hang := Vector3.ZERO
+	var hang_rate := Vector3.ZERO
+	var tilt := Vector2.ZERO
 
 
 class Support:
 	## Une ceinture : hauteur portée par ressort, bascule, rotation et report du poids.
 	var height := 0.0
 	var velocity := 0.0
+	## Élan des pas posés, rendu en quelques images et non d'un coup.
+	var shock := 0.0
 	var ground := 0.0
 	var ground_velocity := 0.0
 	var yaw := 0.0
@@ -105,11 +125,27 @@ var _sinuous := 0.3
 var _tail_root := Vector3.ZERO
 ## Affaissement de chaque ceinture pour qu'aucune patte portante ne soit tendue à bout.
 var _sink := PackedFloat32Array()
+## Sortie des pattes avant le sol, de 0 à 1 ; ballant dû aux accélérations du corps.
+var _reach_out := 0.0
+var _dangle := Vector3.ZERO
+var _dangle_rate := Vector3.ZERO
+var _last_velocity := Vector3.ZERO
+## Réception : force de l'arrivée, puis temps écoulé depuis.
+var _brace := 0.0
+var _since_landing := INF
+var _aloft := false
+var _fall := 0.0
+## Repos : côté qui porte (-1 à 1), puis coups d'œil.
+var _lean := 0.0
+var _glance := Vector2.ZERO
+var _glance_left := 0.0
+var _whim := RandomNumberGenerator.new()
 
 
 func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 	plan = body
 	space = world
+	_whim.seed = body.bones.size() * 7919 + body.legs.size()
 	var reach := INF
 	var spread := 0.0
 	for leg in plan.legs:
@@ -181,6 +217,7 @@ func advance(motor: Motor, delta: float) -> void:
 	_moving = move_toward(_moving, 1.0 if walking else 0.0, delta * 4.0)
 	if not _flying:
 		gait.advance(pace, delta)
+	_feel_landing(motor, delta)
 	_advance_feet(motor, walking, delta)
 	_advance_supports(motor, delta)
 	_pose_spine(motor)
@@ -198,6 +235,44 @@ func advance(motor: Motor, delta: float) -> void:
 	shown = drive.resolve(plan, pose, _load, delta)
 
 
+## Retour vers `goal` sans dépassement ni cassure de vitesse (ressort critique, solution exacte).
+## Rend la valeur puis sa vitesse.
+static func _settle(value: float, rate: float, goal: float, w: float, delta: float) -> Vector2:
+	var off := value - goal
+	var pull := (rate + w * off) * delta
+	var fade := exp(-w * delta)
+	return Vector2(goal + (off + pull) * fade, (rate - w * pull) * fade)
+
+
+## Plafonne en douceur : inchangé sous `from`, jamais au-dessus de `most`.
+static func _soft_cap(value: float, from: float, most: float) -> float:
+	if value <= from:
+		return value
+	return from + (most - from) * (1.0 - exp((from - value) / (most - from)))
+
+
+## Le corps quitte le sol ou le retrouve : la réception fléchit selon la vitesse de chute.
+func _feel_landing(motor: Motor, delta: float) -> void:
+	_since_landing += delta
+	var air := motor.air == Motor.Air.FLIGHT
+	if air:
+		_fall = maxf(-motor.rise, 0.0)
+	elif _aloft and not _flying:
+		_brace = clampf(0.10 + 0.075 * _fall / sqrt(plan.hip_height), 0.12, 0.30)
+		_since_landing = 0.0
+		for foot in feet:
+			foot.brief = 0.11 * sqrt(plan.hip_height)
+	_aloft = air
+
+
+## Enfoncement du tronc après la réception, en part de la hauteur : il descend, puis remonte.
+func _bracing() -> float:
+	if _since_landing > 2.0:
+		return 0.0
+	var t := _since_landing / (0.13 * sqrt(plan.hip_height))
+	return _brace * t * exp(1.0 - t)
+
+
 # --- Pieds ---
 
 
@@ -209,7 +284,7 @@ func _home(leg: Plan.Leg, motor: Motor, ahead: float, stance: float) -> Vector3:
 	if leg.metapod >= 0:
 		# Les antérieurs se rapprochent plus que les postérieurs : les pieds d'un même flanc
 		# se suivent sur deux voies et ne se heurtent pas sous le ventre.
-		local.x *= lerpf(1.0, 0.55, gait.run)
+		local.x *= lerpf(1.0, 0.78, gait.run)
 	# Au galop, les postérieurs se posent loin sous le ventre, les antérieurs loin devant.
 	local.z += gait.gallop * plan.hip_height * (0.28 if leg.girdle == 0 else 0.12)
 	var yaw := motor.heading + motor.turn_rate * time
@@ -244,60 +319,86 @@ func _advance_feet(motor: Motor, walking: bool, delta: float) -> void:
 				lift = lift or (foot.excess > 0.015 and behind) or late
 			elif airborne == 0:
 				var off := _home(leg, motor, 0.0, 0.0) - foot.spot
-				lift = Vector2(off.x, off.z).length() > 0.10 * plan.hip_height or foot.excess > 0.01
+				lift = Vector2(off.x, off.z).length() > 0.10 * plan.hip_height or foot.excess > 0.03
 			if lift:
-				foot.planted = false
-				foot.from = foot.spot
-				foot.progress = 0.0
-				foot.clearance = -INF
-				foot.excess = 0.0
+				_lift(foot, Vector3.ZERO)
 				airborne += 1
+		elif foot.loose:
+			# Retour du vol ou de l'eau : le pied file vers son appui avec sa vitesse acquise.
+			_lift(foot, foot.hang_rate + _velocity)
 		if not foot.planted:
 			_swing(foot, leg, motor, swing if walking else 0.42 * sqrt(plan.hip_height), delta)
 		_shape_foot(foot, leg, phase, walking, delta)
 
 
+func _lift(foot: Foot, launch: Vector3) -> void:
+	foot.planted = false
+	foot.loose = false
+	foot.from = foot.spot
+	foot.launch = launch
+	foot.level = foot.spot.y
+	foot.progress = 0.0
+	foot.clearance = -INF
+	foot.excess = 0.0
+
+
 func _swing(foot: Foot, leg: Plan.Leg, motor: Motor, duration: float, delta: float) -> void:
+	if foot.brief > 0.0:
+		# Les postérieurs touchent d'abord, les antérieurs juste après.
+		duration = foot.brief * (1.0 + 0.5 * leg.girdle)
 	foot.progress = minf(foot.progress + delta / duration, 1.0)
 	var t := foot.progress
-	if t < 0.9:
+	if t < 0.62 or foot.clearance == -INF:
+		# Au-delà, l'appui est choisi : le pied n'en change plus à la dernière image.
 		var left := (1.0 - t) * duration
 		var stance := gait.stance_time() if motor.speed > 0.1 else 0.0
 		_cast(foot, _within_reach(foot, leg, motor, left, minf(stance, 2.0)))
-		foot.yaw = lerp_angle(foot.yaw, motor.heading + motor.turn_rate * left, 0.2)
+		foot.yaw = lerp_angle(
+			foot.yaw, motor.heading + motor.turn_rate * left, 1.0 - exp(-13.0 * delta)
+		)
 	if foot.clearance == -INF:
 		# Obstacle entre le départ et l'arrivée : le pied passe par-dessus.
 		var probe := Foot.new()
 		_cast(probe, foot.from.lerp(foot.goal, 0.55))
 		foot.clearance = maxf(probe.goal.y - maxf(foot.from.y, foot.goal.y), 0.0)
-	# Le pied s'arrache vite, survole, puis se pose presque sans vitesse.
-	var along := lerpf(smoothstep(0.0, 1.0, t), 1.0 - pow(1.0 - t, 2.2), 0.2)
-	var arc := pow(sin(PI * pow(t, 0.85)), 1.6)
-	var lift := plan.hip_height * lerpf(0.11, 0.24, clampf(gait.froude, 0.0, 1.0))
+	# Le pied part de l'arrêt et y revient : aucune cassure de vitesse au lever ni à la pose, donc
+	# aucun à-coup dans le genou.
+	var along := smoothstep(0.0, 1.0, pow(t, 0.94))
+	var arc := pow(sin(PI * pow(t, 0.86)), 2.0)
+	var lift := plan.hip_height * lerpf(0.11, 0.18, clampf(gait.froude, 0.0, 1.0))
 	if leg.metapod < 0:
 		# Arthropode : pas rasants au ralenti, hautes enjambées lancé.
-		lift = plan.hip_height * lerpf(0.14, 0.50, smoothstep(0.05, 1.0, gait.froude))
+		lift = plan.hip_height * lerpf(0.14, 0.42, smoothstep(0.05, 1.0, gait.froude))
+	if foot.brief > 0.0:
+		lift = 0.0
 	foot.spot = foot.from.lerp(foot.goal, along)
+	foot.level = lerpf(foot.level, foot.goal.y, 1.0 - exp(-4.0 * delta / duration))
+	var over := lerpf(foot.level, foot.goal.y, smoothstep(0.6, 1.0, t))
+	foot.spot.y = lerpf(foot.from.y, over, along)
 	foot.spot.y += arc * (lift * (1.0 + 0.5 * gait.gallop) + foot.clearance)
+	# Vitesse acquise au départ, éteinte à l'arrivée (terme de Hermite).
+	foot.spot += foot.launch * duration * t * (1.0 - t) * (1.0 - t)
 	if gait.gallop > 0.01:
 		# Les postérieurs finissent leur ruade derrière, les antérieurs se lancent loin devant.
 		var ahead := Vector3(sin(motor.heading), 0, cos(motor.heading))
-		var throw := -0.24 * sin(PI * minf(t / 0.6, 1.0)) if leg.girdle == 0 else 0.0
+		var throw := -0.24 * pow(sin(PI * minf(t / 0.7, 1.0)), 2.0) if leg.girdle == 0 else 0.0
 		if leg.girdle > 0:
-			throw = 0.34 * sin(PI * clampf((t - 0.4) / 0.6, 0.0, 1.0))
+			throw = 0.34 * pow(sin(PI * clampf((t - 0.3) / 0.7, 0.0, 1.0)), 2.0)
 		foot.spot += ahead * throw * gait.gallop * plan.hip_height
 		# En plein vol, les pieds quittent franchement le sol avec le corps.
-		foot.spot.y += gait.flight() * 0.20 * plan.hip_height * sin(PI * t)
+		foot.spot.y += gait.flight() * 0.20 * plan.hip_height * pow(sin(PI * t), 2.0)
 	foot.normal = foot.normal.lerp(foot.goal_normal, 1.0 - exp(-12.0 * delta)).normalized()
 	if t >= 1.0:
 		foot.planted = true
+		foot.brief = 0.0
+		foot.launch = Vector3.ZERO
 		foot.spot = foot.goal
 		foot.normal = foot.goal_normal
 		foot.contact = foot.spot
 		steps += 1
 		# Le poids arrive : la ceinture encaisse.
 		var support := _supports[leg.girdle]
-		support.velocity -= 0.17 * sqrt(plan.hip_height) * (0.6 + minf(gait.froude, 2.0))
+		support.shock += 0.12 * sqrt(plan.hip_height) * (0.6 + minf(gait.froude, 2.0))
 		footfall.emit(foot.spot, foot.normal, foot.yaw, plan.bones[leg.paw].radius_head)
 
 
@@ -305,62 +406,97 @@ func _swing(foot: Foot, leg: Plan.Leg, motor: Motor, duration: float, delta: flo
 func _within_reach(foot: Foot, leg: Plan.Leg, motor: Motor, ahead: float, stance: float) -> Vector3:
 	var at := _home(leg, motor, ahead, stance)
 	var hip := pose[leg.upper].origin + _velocity * ahead
-	var drop := pose[leg.upper].origin.y - foot.goal.y
+	var drop := pose[leg.upper].origin.y - foot.level
 	var span := Vector2(at.x - hip.x, at.z - hip.z)
 	var most := sqrt(maxf(pow(leg.safe_reach * 0.985, 2.0) - drop * drop, 0.01))
 	span = span.limit_length(most)
 	return Vector3(hip.x + span.x, at.y, hip.z + span.y)
 
 
-## En vol : la patte pousse jusqu'à l'extension, se replie, puis cherche le sol avant l'arrivée.
+## Sans appui, le pied se place depuis la hanche : il suit le corps sans traîner derrière lui.
+## Saut : la patte pousse jusqu'à l'extension, se replie, puis cherche le sol. Vol porté : elle
+## traîne le long du ventre et ne sort que dans la dernière demi-seconde.
 func _fly_feet(motor: Motor, delta: float) -> void:
 	var fall := motor.height - motor.floor_height
 	var left := (motor.rise + sqrt(maxf(motor.rise * motor.rise + 19.62 * fall, 0.0))) / 9.81
 	var open := 1.0 - smoothstep(0.06, 0.26, left)
 	var afloat := motor.swimming or motor.under
 	if motor.flying:
-		# Les pattes sortent une seconde avant le sol.
-		left = motor.altitude / maxf(-motor.rise, 0.3)
-		open = 1.0 - smoothstep(0.35, 1.2, left)
+		left = motor.altitude / maxf(-motor.rise, 0.05)
+		open = 1.0 - smoothstep(0.16, 0.55, left)
+		_reach_out = lerpf(_reach_out, open, 1.0 - exp(-14.0 * delta))
+		open = _reach_out
 	elif afloat:
 		open = 0.0
+	if not motor.flying:
+		_reach_out = 0.0
+	_swing_loose(motor, delta)
+	var trail := motor.flying or afloat
+	var w := (15.0 if trail else 21.0) / pow(plan.hip_height, 0.4)
 	for i in feet.size():
 		var foot := feet[i]
 		var leg := plan.legs[i]
-		if foot.planted:
-			if foot.excess <= 0.0 and motor.rise > motor.jump_speed * 0.55:
-				foot.heel = lerpf(foot.heel, 0.9, 1.0 - exp(-18.0 * delta))
-				continue
+		var hip := pose[leg.upper].origin
+		if foot.planted and foot.excess <= 0.0 and motor.rise > motor.jump_speed * 0.55:
+			_bend_foot(foot, 0.9, foot.curl, delta)
+			continue
+		if not foot.loose:
 			foot.planted = false
 			foot.excess = 0.0
-		var hip := pose[leg.upper].origin
-		var goal := _home(leg, motor, lerpf(-0.05, 0.06, open), 0.0)
-		goal.y = hip.y - plan.girdles[leg.girdle].stand * lerpf(0.60, 0.94, open)
-		if motor.flying or afloat:
-			goal = hip + _loose_leg(leg, motor, afloat, open)
-		foot.spot += _velocity * delta
-		foot.spot = foot.spot.lerp(goal, 1.0 - exp(-13.0 * delta))
+			foot.loose = true
+			foot.hang = foot.spot - hip
+			foot.hang_rate = -_velocity
+		var goal := _home(leg, motor, lerpf(-0.05, 0.06, open), 0.0) - hip
+		goal.y = -plan.girdles[leg.girdle].stand * lerpf(0.60, 0.94, open)
+		if trail:
+			goal = _loose_leg(leg, motor, afloat, open)
+			goal += _dangle * leg.reach * (1.0 - open) * (1.0 if leg.girdle == 0 else 0.6)
+		for axis in 3:
+			var eased := _settle(foot.hang[axis], foot.hang_rate[axis], goal[axis], w, delta)
+			foot.hang[axis] = eased.x
+			foot.hang_rate[axis] = eased.y
+		foot.spot = hip + foot.hang
 		if afloat:
 			foot.goal = foot.spot
 		else:
-			_cast(foot, goal)
-			foot.spot.y = maxf(foot.spot.y, foot.goal.y)
-		foot.normal = foot.normal.lerp(Vector3.UP, 1.0 - exp(-8.0 * delta)).normalized()
-		foot.yaw = lerp_angle(foot.yaw, motor.heading, 0.2)
-		foot.heel = lerpf(foot.heel, lerpf(0.8, 0.0, open), 1.0 - exp(-14.0 * delta))
-		foot.curl = lerpf(foot.curl, lerpf(0.9, 0.0, open), 1.0 - exp(-14.0 * delta))
+			_cast(foot, foot.spot)
+			if foot.spot.y < foot.goal.y:
+				foot.spot.y = foot.goal.y
+				foot.hang.y = foot.spot.y - hip.y
+		var tucked := 1.0 - open
+		var settle := 1.0 - exp(-9.0 * delta)
+		foot.normal = foot.normal.lerp(Vector3.UP, settle).normalized()
+		foot.yaw = lerp_angle(foot.yaw, motor.heading, 1.0 - exp(-13.0 * delta))
+		foot.tilt = foot.tilt.lerp(Vector2(_pitch, _roll) * (tucked if trail else 0.0), settle)
+		if motor.flying:
+			# Pied allongé vers l'arrière, dans le prolongement de la jambe.
+			_bend_foot(foot, lerpf(0.0, 1.25, tucked), lerpf(-0.25, 1.75, tucked), delta)
+		else:
+			_bend_foot(foot, lerpf(0.0, 0.8, tucked), lerpf(0.0, 0.9, tucked), delta)
 		foot.load = lerpf(foot.load, 0.0, 1.0 - exp(-14.0 * delta))
-		# Prêt pour la réception : la fin d'un pas ordinaire.
-		foot.from = foot.spot
-		foot.progress = 0.72
-		foot.clearance = 0.0
 
 
-## Patte sans appui, depuis la hanche : repliée sous le ventre en vol, elle rame dans l'eau.
+## Ce que les à-coups du corps donnent aux pattes libres, en part de leur longueur : elles
+## restent en arrière quand il accélère, descendent quand il monte.
+func _swing_loose(motor: Motor, delta: float) -> void:
+	var whole := Vector3(_velocity.x, motor.rise, _velocity.z)
+	var push := ((whole - _last_velocity) / delta).limit_length(14.0)
+	_last_velocity = whole
+	# Chaque battement secoue aussi le tronc.
+	push.y += 5.0 * wings.opened() * motor.flap * cos(TAU * motor.beat)
+	var w := 8.0 / sqrt(plan.hip_height)
+	_dangle_rate += (-push * 0.55 - w * w * _dangle - 0.7 * w * _dangle_rate) * delta
+	_dangle = (_dangle + _dangle_rate * delta).limit_length(0.12)
+
+
+## Patte sans appui, depuis la hanche : traînée sous le ventre en vol, elle rame dans l'eau.
 func _loose_leg(leg: Plan.Leg, motor: Motor, afloat: bool, open: float) -> Vector3:
 	var stand := plan.girdles[leg.girdle].stand
 	var out := leg.contact.x - plan.bones[leg.upper].head.x
-	var local := Vector3(out * 0.5, -0.46 * stand, -0.42 * stand)
+	# Postérieurs presque allongés sous la queue, antérieurs couchés contre la poitrine.
+	var local := Vector3(out * 0.35, -0.15 * leg.reach, -0.88 * leg.reach)
+	if leg.girdle > 0:
+		local = Vector3(out * 0.60, -0.30 * leg.reach, -0.64 * leg.reach)
 	if afloat:
 		# Qui nage de la queue traîne ses pattes et ne s'en sert que pour se diriger.
 		var paddle := 1.0 if motor.swim_mode == "Paddle" else 0.35
@@ -371,8 +507,22 @@ func _loose_leg(leg: Plan.Leg, motor: Motor, afloat: bool, open: float) -> Vecto
 			local = Vector3(out * 0.75, -0.22 * stand, -0.62 * leg.reach)
 		local.z += 0.34 * paddle * cos(phase) * stand
 		local.y += 0.16 * paddle * maxf(sin(phase), 0.0) * stand
-	local = local.lerp(Vector3(out, -0.94 * stand, 0.12 * stand), open)
-	return Basis(Vector3.UP, motor.heading) * Basis(Vector3.RIGHT, _pitch * (1.0 - open)) * local
+	var body := Basis(Vector3.RIGHT, _pitch) * Basis(Vector3.BACK, _roll)
+	var reaching := Vector3(out, -0.92 * stand, 0.20 * stand)
+	var turned := (body * local).lerp(reaching, open)
+	# Du ventre vers l'avant, le pied passe par le bas, en arc.
+	turned.y -= 0.10 * stand * sin(PI * open)
+	return Basis(Vector3.UP, motor.heading) * turned
+
+
+func _bend_foot(foot: Foot, heel: float, curl: float, delta: float) -> void:
+	var w := 34.0 / pow(plan.hip_height, 0.4)
+	var eased := _settle(foot.heel, foot.heel_rate, heel, w, delta)
+	foot.heel = eased.x
+	foot.heel_rate = eased.y
+	eased = _settle(foot.curl, foot.curl_rate, curl, w, delta)
+	foot.curl = eased.x
+	foot.curl_rate = eased.y
 
 
 func _shape_foot(foot: Foot, leg: Plan.Leg, phase: float, walking: bool, delta: float) -> void:
@@ -381,20 +531,29 @@ func _shape_foot(foot: Foot, leg: Plan.Leg, phase: float, walking: bool, delta: 
 	var load := 1.0
 	if not foot.planted:
 		var t := foot.progress
-		heel = lerpf(0.55, 1.05, smoothstep(0.0, 0.35, t)) * (1.0 - smoothstep(0.42, 0.92, t))
+		heel = lerpf(0.72, 1.05, smoothstep(0.0, 0.35, t)) * (1.0 - smoothstep(0.42, 0.92, t))
 		curl = lerpf(0.5, 1.15, smoothstep(0.0, 0.25, t)) * (1.0 - smoothstep(0.35, 0.8, t))
 		curl -= 0.22 * smoothstep(0.6, 0.85, t) * (1.0 - smoothstep(0.93, 1.0, t))
 		load = 0.0
 	elif walking:
 		var s := clampf(phase / gait.duty, 0.0, 1.0) if phase < gait.duty else 1.0
-		heel = 0.55 * smoothstep(0.55, 1.0, s) - 0.10 * (1.0 - smoothstep(0.0, 0.25, s))
+		# Le talon se lève avant le départ : le genou commence à plier pied encore au sol.
+		heel = 0.72 * smoothstep(0.45, 1.0, s) - 0.10 * (1.0 - smoothstep(0.0, 0.25, s))
 		load = sin(PI * clampf(s, 0.04, 0.96))
+	else:
+		# Au repos, la patte déchargée se détend : talon levé, bout du pied au sol.
+		var spare := smoothstep(0.35, 0.9, -_lean * leg.side) * (1.0 - _moving)
+		load = 1.0 - 0.8 * spare
+		heel = 0.34 * spare if leg.girdle == 0 and plan.legs.size() == 4 else 0.0
 	var small := 0.35 if leg.metapod < 0 else 1.0
 	# Le poignet plie moins que le jarret : la patte avant reste une colonne sous l'épaule.
 	if leg.girdle > 0 and leg.metapod >= 0:
-		heel *= 0.4
-	foot.heel = lerpf(foot.heel, heel * small, 1.0 - exp(-22.0 * delta))
-	foot.curl = lerpf(foot.curl, curl * small, 1.0 - exp(-22.0 * delta))
+		heel *= 0.65
+	if foot.brief > 0.0:
+		heel = 0.0
+		curl = -0.15
+	_bend_foot(foot, heel * small, curl * small, delta)
+	foot.tilt *= exp(-14.0 * delta)
 	foot.load = lerpf(foot.load, load, 1.0 - exp(-14.0 * delta))
 
 
@@ -430,11 +589,14 @@ func _ground_under(index: int) -> float:
 
 func _advance_supports(motor: Motor, delta: float) -> void:
 	var stiffness := 13.0 / pow(plan.hip_height, 0.4)
+	if motor.air == Motor.Air.COIL:
+		stiffness *= 1.7
 	var blend := 1.0 - exp(-10.0 * delta)
 	if _flying:
 		_fly_supports(motor, delta)
 		return
-	var coil := smoothstep(0.0, 0.8, motor.coil) if motor.air == Motor.Air.COIL else 0.0
+	var coil := smoothstep(0.0, 0.7, motor.coil) if motor.air == Motor.Air.COIL else 0.0
+	_shift_weight(delta)
 	for i in _supports.size():
 		var support := _supports[i]
 		var girdle := plan.girdles[i]
@@ -465,36 +627,46 @@ func _advance_supports(motor: Motor, delta: float) -> void:
 			if foot.planted:
 				# Hauteur au-delà de laquelle cette patte serait tendue à bout.
 				var limit := plan.legs[k].safe_reach
-				var flat := Vector2(hip.x - foot.spot.x, hip.z - foot.spot.z).length()
-				flat += motor.speed * 0.07
+				# Un peu en avance : le corps descend avant que la patte arrière ne se tende, mais
+				# pas pour une patte vers laquelle il avance.
+				var soon := Vector2(_velocity.x, _velocity.z) * 0.07
+				var flat := (Vector2(hip.x - foot.spot.x, hip.z - foot.spot.z) + soon).length()
 				ceiling = minf(ceiling, foot.spot.y + sqrt(maxf(limit * limit - flat * flat, 0.01)))
 			vault += foot.load * (sqrt(maxf(height * height - out * out, 0.01)) - height)
 		vault *= 0.55 / maxf(carried, 0.6)
 		# À la course, c'est l'inverse : la patte se comprime, le corps est au plus bas à l'appui.
-		var bounce := 0.11 * height * (0.55 - minf(carried, 1.2))
+		var bounce := 0.075 * height * (0.55 - minf(carried, 1.2))
 		var breath := sin(_time * 1.7) * 0.004 * height
-		var crouch := lerpf(0.985, 0.92, clampf(gait.froude * 0.6, 0.0, 1.0))
+		var crouch := lerpf(0.985, 0.95, clampf(gait.froude * 0.6, 0.0, 1.0))
 		if plan.legs[girdle.legs[0]].metapod < 0:
 			# Arthropode : haut sur ses pattes, sinon les coudes dépassent du dos en boules.
 			crouch = lerpf(0.96, 1.08, smoothstep(0.05, 0.9, gait.froude))
 		var goal := support.ground + height * crouch + breath - excess * 1.2
 		goal += lerpf(vault, bounce, gait.run)
-		goal -= coil * height * 0.34
+		goal -= (coil * 0.38 + _bracing()) * height
 		goal = maxf(minf(goal, ceiling), support.ground + height * 0.55)
 		var force := stiffness * stiffness * (goal - support.height)
 		force -= 2.0 * 0.62 * stiffness * (support.velocity - support.ground_velocity)
-		support.velocity += force * delta
+		var blow := support.shock * (1.0 - exp(-26.0 * delta))
+		support.shock -= blow
+		support.velocity += force * delta - blow
 		support.height += support.velocity * delta
 		var width := absf(plan.legs[girdle.legs[0]].contact.x)
 		support.yaw = lerpf(support.yaw, twist * 0.5 * 0.20, blend)
 		support.roll = lerpf(support.roll, clampf(lean, -1.0, 1.0) * 0.085, blend)
 		# Au repos, le poids passe lentement d'un côté à l'autre.
-		var idle := sin(_time * 0.37 + i * 0.9) * width * 0.12 * (1.0 - _moving)
+		var idle := _lean * width * 0.30 * (1.0 - _moving) * (1.0 if i == 0 else 0.6)
 		support.sway = lerpf(
 			support.sway, lean * width * 0.16 * (1.0 - 0.6 * gait.run) + idle, blend
 		)
 	_advance_attitude(motor, delta)
 	_steady_height = lerpf(_steady_height, _mean_height(), 1.0 - exp(-4.0 * delta))
+
+
+## Au repos, le poids passe d'un côté à l'autre et y reste un moment, comme un animal debout.
+func _shift_weight(delta: float) -> void:
+	var goal := tanh(3.0 * sin(_time * 0.55 + 0.8 * sin(_time * 0.23))) * (1.0 - _moving)
+	_lean = lerpf(_lean, goal, 1.0 - exp(-2.2 * delta))
 
 
 ## Le corps suit la parabole de la simulation ; les ceintures finissent de s'étendre.
@@ -649,25 +821,36 @@ func _hip(leg: Plan.Leg, foot: Foot) -> Vector3:
 func _ankle(leg: Plan.Leg, foot: Foot, hip: Vector3, ball: Vector3) -> Vector3:
 	if leg.metapod < 0:
 		return ball
-	var most := (plan.bones[leg.upper].length() + plan.bones[leg.lower].length()) * 0.995
+	var whole := plan.bones[leg.upper].length() + plan.bones[leg.lower].length()
 	var shank := plan.bones[leg.metapod]
 	var up := shank.head - shank.tail
-	var ankle := ball + Basis(Vector3.UP, foot.yaw) * Basis(Vector3.RIGHT, foot.heel) * up
-	if ankle.distance_to(hip) > most * 0.97:
-		# Trop courte, la patte redresse son métapode vers la hanche, juste ce qu'il faut.
-		# L'appui, lui, ne bouge pas. Dichotomie, donc sans à-coup.
+	var ankle := ball + _foot_frame(foot) * Basis(Vector3.RIGHT, foot.heel) * up
+	var far_off := ankle.distance_to(hip)
+	var wanted := _soft_cap(far_off, whole * TAUT_FROM, whole * TAUT)
+	if far_off > wanted:
+		# Près de l'extension, le métapode se redresse vers la hanche, juste ce qu'il faut : le
+		# talon se lève, le genou garde sa réserve. L'appui, lui, ne bouge pas.
 		var leaned := (ankle - ball).normalized()
 		var straight := (hip - ball).normalized()
 		var near := 0.0
 		var far := 1.0
-		for k in 9:
+		for k in 13:
 			var half := (near + far) * 0.5
 			ankle = ball + leaned.slerp(straight, half) * up.length()
-			if ankle.distance_to(hip) > most * 0.97:
+			if ankle.distance_to(hip) > wanted:
 				near = half
 			else:
 				far = half
 	return ankle
+
+
+## Orientation du pied : son cap, et l'inclinaison du corps quand rien ne porte.
+func _foot_frame(foot: Foot) -> Basis:
+	return (
+		Basis(Vector3.UP, foot.yaw)
+		* Basis(Vector3.RIGHT, foot.tilt.x)
+		* Basis(Vector3.BACK, foot.tilt.y)
+	)
 
 
 func _ball(leg: Plan.Leg, foot: Foot) -> Vector3:
@@ -688,17 +871,13 @@ func _relieve(delta: float) -> void:
 				continue
 			var hip := _hip(leg, foot)
 			var ankle := _ankle(leg, foot, hip, _ball(leg, foot))
-			var most := (plan.bones[leg.upper].length() + plan.bones[leg.lower].length()) * 0.993
+			var most := (plan.bones[leg.upper].length() + plan.bones[leg.lower].length()) * 0.965
 			if ankle.distance_to(hip) <= most:
 				continue
 			var flat := Vector2(hip.x - ankle.x, hip.z - ankle.z).length()
 			var drop := hip.y - ankle.y - sqrt(maxf(most * most - flat * flat, 0.0))
 			if flat >= most or drop > cap:
-				foot.planted = false
-				foot.from = foot.spot
-				foot.progress = 0.0
-				foot.clearance = -INF
-				foot.excess = 0.0
+				_lift(foot, Vector3.ZERO)
 			else:
 				need[leg.girdle] = maxf(need[leg.girdle], drop)
 	# Descente immédiate (le besoin grandit de lui-même sans à-coup), remontée douce.
@@ -730,24 +909,35 @@ func _pose_legs(delta: float) -> void:
 		var paw := plan.bones[leg.paw]
 		var base := _turned[leg.trunk]
 		var hip := _hip(leg, foot)
-		var yaw := Basis(Vector3.UP, foot.yaw)
+		var yaw := _foot_frame(foot)
 		var ball := _ball(leg, foot)
-		if not foot.planted:
+		# Part des corrections du pied levé : nulle au lever et à la pose, sinon la patte saute.
+		var free := 0.0 if foot.planted else 1.0
+		if not foot.planted and not foot.loose:
+			free = (
+				smoothstep(0.0, 0.25, foot.progress) * (1.0 - smoothstep(0.65, 1.0, foot.progress))
+			)
+		if free > 0.0:
 			# Un pied ramené sous le corps passe sous le ventre ou à côté, jamais au travers.
-			ball += _out_of_trunk(ball, paw.radius_head * 2.0)
+			ball += _out_of_trunk(ball, paw.radius_head * 2.0) * free
 		var a := upper.length()
 		var b := lower.length()
-		var most := (a + b) * 0.995
+		var most := (a + b) * 0.985
 		var ankle := _ankle(leg, foot, hip, ball)
-		if not foot.planted:
+		if free > 0.0:
 			# Le membre ne se replie pas au point de sortir le coude par-dessus le dos : la
 			# cheville passe plus bas. Abaissée et non repoussée, sinon la cuisse fouette.
-			var fold := (a + b) * (0.62 if leg.metapod >= 0 else 0.66)
-			var flat := Vector2(hip.x - ankle.x, hip.z - ankle.z).length_squared()
-			var lowest := hip.y - sqrt(maxf(fold * fold - flat, 0.0))
-			if flat < fold * fold and ankle.y > lowest:
-				ball.y -= ankle.y - lowest
-				ankle.y = lowest
+			var fold := FOLD * (a + b)
+			var from := FOLD_FROM * (a + b)
+			var near := ankle.distance_to(hip)
+			if near < from:
+				var wanted_far := fold + (from - fold) * exp((near - from) / (from - fold))
+				var flat := Vector2(hip.x - ankle.x, hip.z - ankle.z).length_squared()
+				var lowest := hip.y - sqrt(maxf(wanted_far * wanted_far - flat, 0.0))
+				if ankle.y > lowest:
+					var down := (ankle.y - lowest) * free
+					ball.y -= down
+					ankle.y -= down
 		var span := ankle - hip
 		var excess := maxf(span.length() - most, 0.0)
 		foot.excess = excess if foot.planted else 0.0
@@ -769,9 +959,9 @@ func _pose_legs(delta: float) -> void:
 			var at := hip + line * x + tried * bow
 			if _limb_depth(at, reached, lower.radius_head) <= 0.0:
 				break
-			wanted += 0.1
+			wanted += 0.05
 		_swivel[i] = lerpf(
-			_swivel[i], wanted, 1.0 - exp((-30.0 if wanted > _swivel[i] else -8.0) * delta)
+			_swivel[i], wanted, 1.0 - exp((-18.0 if wanted > _swivel[i] else -6.0) * delta)
 		)
 		pole = pole.slerp(out, clampf(_swivel[i] / 1.4, 0.0, 1.0))
 		pole = (pole - line * pole.dot(line)).normalized()
@@ -830,12 +1020,13 @@ func _limb_depth(knee: Vector3, ankle: Vector3, radius: float) -> float:
 ## L'épaule n'est pas soudée au tronc : elle glisse vers l'avant avec la patte et remonte sous
 ## la charge. Le bassin, lui, ne bouge qu'avec la colonne.
 func _shoulder_slide(leg: Plan.Leg, foot: Foot) -> Vector3:
+	var wide := Vector3(leg.widen * leg.side, 0, 0)
 	if leg.girdle == 0 or leg.metapod < 0:
-		return Vector3.ZERO
+		return wide
 	var swing := cos(TAU * gait.phase(leg.girdle, leg.side)) * _moving
 	if _flying:
 		swing = 0.0
-	return Vector3(0, 0.030 * (foot.load - 0.4), 0.045 * swing) * plan.hip_height
+	return wide + Vector3(0, 0.030 * (foot.load - 0.4), 0.045 * swing) * plan.hip_height
 
 
 func _measure(i: int, foot: Foot, excess: float, thigh: Vector3, delta: float) -> void:
@@ -912,6 +1103,8 @@ func _pose_tail(motor: Motor, delta: float) -> void:
 		var from := _carried(bone.parent, bone.head)
 		var sway := -_supports[0].yaw * 0.55 * sin(PI * along)
 		sway += sin(_time * 0.8 - k * 0.55) * 0.05 * along - _bend * 0.5 * along
+		var lazy := sin(_time * 0.61) + 0.6 * sin(_time * 1.37 - k * 0.4)
+		sway += lazy * 0.10 * along * (1.0 - _moving) * (1.0 - borne)
 		# Au repos, la queue fouette par moments.
 		var flick := pow(maxf(sin(_time * 0.53), 0.0), 14.0) * (1.0 - _moving)
 		sway += sin(_time * 9.0 - k * 0.8) * 0.22 * along * flick
@@ -961,11 +1154,19 @@ func _advance_gaze(motor: Motor, from: Vector3, delta: float) -> void:
 			goal = goal.lerp(
 				Vector2(clampf(yaw, -HEAD_YAW, HEAD_YAW), clampf(up, -0.6, 0.5)), focus
 			)
+	# Au calme, la tête va d'un point à un autre par petites saccades, avec des pauses.
+	_glance_left -= delta
+	if _glance_left < 0.0:
+		_glance_left = _whim.randf_range(0.7, 3.2)
+		var wide := 0.55 if _whim.randf() < 0.3 else 0.22
+		_glance = Vector2(_whim.randf_range(-wide, wide), _whim.randf_range(-0.16, 0.12))
+	goal += _glance * (1.0 - _moving) * (1.0 - maxf(_wet, _soaring))
+	goal.x = clampf(goal.x, -HEAD_YAW, HEAD_YAW)
 	# Le regard tient sa cible puis saute : la tête ne suit pas les petits écarts.
 	if goal.distance_to(_gaze_goal) > 0.14:
 		_gaze_goal = goal
 	_gaze_goal = _gaze_goal.lerp(goal, 1.0 - exp(-0.8 * delta))
-	var w := 7.5 / sqrt(plan.hip_height)
+	var w := lerpf(12.5, 7.5, _moving) / sqrt(plan.hip_height)
 	_gaze_velocity += (w * w * (_gaze_goal - _gaze) - 1.7 * w * _gaze_velocity) * delta
 	_gaze += _gaze_velocity * delta
 
@@ -983,7 +1184,14 @@ func _pose_head(motor: Motor, delta: float) -> void:
 	# La tête garde son assiette dans le monde : ni le tangage ni le roulis du corps n'y arrivent.
 	var steady := (
 		Basis(Vector3.UP, motor.heading + _gaze.x)
-		* Basis(Vector3.RIGHT, -_gaze.y + _pitch * lerpf(0.15, 0.6, maxf(_wet, _soaring)) + _gasp * (0.16 + 0.09 * sin(_time * 9.0)))
+		* Basis(
+			Vector3.RIGHT,
+			(
+				-_gaze.y
+				+ _pitch * lerpf(0.15, 0.6, maxf(_wet, _soaring))
+				+ _gasp * (0.16 + 0.09 * sin(_time * 9.0))
+			)
+		)
 		# Au calme, la tête se penche de temps en temps, comme pour écouter.
 		* Basis(
 			Vector3.BACK,

@@ -48,6 +48,8 @@ class Leg:
 	var reach := 1.0
 	## Portée utile : os longs presque tendus, métapode encore incliné.
 	var safe_reach := 1.0
+	## Ce que l'épaule ou la hanche s'écarte de sa place de recette quand le tronc la recouvre.
+	var widen := 0.0
 
 
 class Wing:
@@ -82,6 +84,7 @@ var girdles: Array[Girdle] = []
 ## Milieu des ceintures au repos : c'est lui que suit la position donnée par la simulation.
 var center := Vector3.ZERO
 var hip_height := 1.0
+
 
 static func read(body: CreatureBody) -> RefCounted:
 	var plan := new()
@@ -248,10 +251,10 @@ func _add_leg(chain: PackedInt32Array) -> void:
 	var line := (ankle - hip).normalized()
 	leg.pole = ((knee - hip) - line * (knee - hip).dot(line)).normalized()
 	leg.reach = bones[leg.upper].length() + bones[leg.lower].length()
-	leg.safe_reach = leg.reach * 0.97
+	leg.safe_reach = leg.reach * 0.955
 	if leg.metapod >= 0:
 		leg.reach += bones[leg.metapod].length()
-		leg.safe_reach += bones[leg.metapod].length() * 0.8
+		leg.safe_reach += bones[leg.metapod].length() * 0.93
 	if girdles.is_empty() or legs[girdles[-1].legs[0]].side == leg.side:
 		var girdle := Girdle.new()
 		girdle.bone = leg.trunk
@@ -262,6 +265,15 @@ func _add_leg(chain: PackedInt32Array) -> void:
 		girdle.stand = minf(hip.y, sqrt(maxf(bent * bent - side_step * side_step, 0.01)) + below)
 		girdles.append(girdle)
 	leg.girdle = girdles.size() - 1
+	# Un membre attaché trop près de l'axe sort du ventre au lieu du flanc : on l'écarte jusqu'aux
+	# trois quarts de l'épaisseur du tronc, pied compris.
+	var barrel := bones[leg.trunk]
+	var along := clampf(
+		(hip.z - barrel.head.z) / maxf(barrel.tail.z - barrel.head.z, 0.01), 0.0, 1.0
+	)
+	var girth := lerpf(barrel.radius_head, barrel.radius_tail, along)
+	leg.widen = clampf(0.75 * girth - absf(hip.x), 0.0, 0.07 * hip.y)
+	leg.contact.x += leg.widen * leg.side
 	girdles[-1].legs.append(legs.size())
 	legs.append(leg)
 
