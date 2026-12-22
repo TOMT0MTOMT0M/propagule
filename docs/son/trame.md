@@ -69,3 +69,7 @@ Niveaux des couches : `LAYER_DB` (`trame_mix.gd`). Niveaux des sons brefs : les 
 - Jamais écoutée. Doutes : succion de la bouche (assombrie au lot 10), peau qui peut sonner « whoosh ».
 - Niveaux non calés contre la musique (vers -27 LUFS).
 - Variantes des gestes jugées presque identiques : en cours de correction au 22/12/2026.
+
+## Sur la vraie animation (lot 14, `304d6c8`)
+
+Mesuré sur `BodyBuild` (`creature/build/body_build.gd`) par la preuve `audio/trame/trame_live_proof.gd` : le contrat de signaux est respecté. L'étape des os dure 2,5 s pour environ 49 os (22 ms d'écart médian, jusqu'à 14 en un dixième de seconde) : un os qui arrive moins de 45 ms après le précédent est tu (`BONE_GAP_S` dans `trame_mix.gd`). Les prises d'un même geste restent à 23 cents au plus les unes des autres (le jeu est accordé en ré). Extrait : `out/studio/son/29-trame-vraie-construction.mp3`. Non écouté.
