@@ -190,6 +190,7 @@ func _build_interface() -> void:
 	title.add_line(_words("La Terre, vers l'an 6200", 21, &"CardTitle"))
 	layer.add_child(title)
 	title.set_density(0.42)
+	title.set_dark(true)
 	var help := "Glisser ou stick : tourner     Molette ou gâchettes : approcher"
 	help += "     ◄ ► : site suivant     N ou Y : jour et nuit"
 	var foot := Caption.new()
@@ -202,6 +203,7 @@ func _build_interface() -> void:
 	foot.offset_bottom = -92.0
 	layer.add_child(foot)
 	foot.set_density(0.42)
+	foot.set_dark(true)
 
 
 ## Ombre très douce dans un coin : le texte reste lisible devant les nuages.
