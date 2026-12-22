@@ -251,6 +251,7 @@ func grow(kind: String, data: Dictionary, plan: RefCounted) -> void:
 			_grow_lichen(plan, u, head, back, chest, mouth)
 		"veil":
 			_grow_veil(data, u, head, back, rear, skull)
+			_grow_tail_fan(plan, u)
 		"pale":
 			_grow_pale(plan, u, back, chest, mouth, head)
 	finish()
@@ -279,6 +280,19 @@ func _grow_lichen(plan: RefCounted, u: float, head: float, back: float, chest: f
 		var i := nearest(at)
 		strand("frond", i, normal(i) + Vector3(0, 0, -0.5), normal(i).cross(Vector3.FORWARD),
 			u * _random.randf_range(0.03, 0.08), u * 0.022, true)
+	# Des mousses pendent de la gorge, du ventre et sous la queue : la silhouette s'effiloche.
+	material("moss", {"root_color": Color(0.10, 0.12, 0.06), "tip_color": Color(0.33, 0.37, 0.22),
+		"sway": 0.10, "droop": 0.85})
+	var rear: float = plan.bones[plan.tail[-1]].tail.z if not plan.tail.is_empty() else back - u
+	for k in 70:
+		var z := _random.randf_range(lerpf(back, rear, 0.75), chest)
+		var from_tail := z < back
+		var side := _random.randf_range(-1.0, 1.0)
+		var i := nearest(Vector3(side * u * (0.10 if from_tail else 0.34), u * (0.6 if from_tail else 0.45), z))
+		var clump := _random.randf_range(0.10, 0.30) * u
+		for j in 3:
+			strand("moss", i, Vector3(side * 0.25, -0.8, -0.45), Vector3(0, 0, 1),
+				clump * _random.randf_range(0.5, 1.0), u * 0.011)
 	for side in [-1.0, 1.0]:
 		for k in 5:
 			var z: float = mouth[0] - mouth[2] * (0.15 + 0.17 * k)
@@ -330,6 +344,23 @@ func _grow_veil(data: Dictionary, u: float, head: float, back: float, rear: floa
 		for k in 3:
 			var j := nearest(eye_data["center"] + Vector3(0, -r * 1.6, -r * (1.0 + k)))
 			strand("antenna", j, Vector3(side, -0.5, -0.5), Vector3.UP, head * 0.34, head * 0.012)
+
+
+## Au bout de la queue, un faisceau de filaments à perles lumineuses : un leurre.
+func _grow_tail_fan(plan: RefCounted, u: float) -> void:
+	if plan.tail.is_empty():
+		return
+	material("lure", {"root_color": Color(0.10, 0.05, 0.08), "tip_color": Color(0.55, 0.30, 0.28),
+		"sway": 0.30, "droop": 0.30, "glow": 2.2, "glow_color": Color(0.20, 0.90, 0.75)})
+	var last: RefCounted = plan.bones[plan.tail[-1]]
+	var i := nearest(last.tail)
+	sac(i, Vector3(u * 0.045, u * 0.045, u * 0.085), 0.0,
+		{"skin_color": Color(0.20, 0.30, 0.28), "vein_color": Color(0.05, 0.08, 0.10),
+		"glow": 2.6, "glow_color": Color(0.20, 0.90, 0.75)}, 0.3, 0.12)
+	for k in 14:
+		var around := TAU * k / 14.0
+		var way := Vector3(cos(around) * 0.55, sin(around) * 0.55 + 0.1, -1.0)
+		strand("lure", i, way, way.cross(Vector3.UP), u * _random.randf_range(0.22, 0.48), u * 0.009)
 
 
 ## Pâle des mares : branchies à vif, bulbes luisants sur le dos.

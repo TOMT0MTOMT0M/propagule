@@ -332,7 +332,7 @@ func _shape_foot(foot: Foot, leg: Plan.Leg, phase: float, walking: bool, delta: 
 	var small := 0.35 if leg.metapod < 0 else 1.0
 	# Le poignet plie moins que le jarret : la patte avant reste une colonne sous l'épaule.
 	if leg.girdle > 0 and leg.metapod >= 0:
-		heel *= 0.6
+		heel *= 0.4
 	foot.heel = lerpf(foot.heel, heel * small, 1.0 - exp(-22.0 * delta))
 	foot.curl = lerpf(foot.curl, curl * small, 1.0 - exp(-22.0 * delta))
 	foot.load = lerpf(foot.load, load, 1.0 - exp(-14.0 * delta))
