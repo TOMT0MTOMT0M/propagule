@@ -30,6 +30,10 @@ Ordre voulu par Tom : **finir la passe d'optimisation d'abord** (herbe, plans, e
 - **Chaque tressautement joue un son de pas** : la patte « tape » en boucle. Le son ne doit partir que pour un vrai pas.
 - **Sons des mouvements trop aigus et saturés.** Poser des garde-fous : volume et aigus plafonnés, délai minimal entre deux pas d'une même patte, pas de son sous une vitesse d'impact donnée, limite de voix simultanées.
 
+## Caméra (ajout de Tom, 23 h 25)
+
+- **La caméra traverse le décor** : dans les refuges, ou quand on se colle à un mur ou au sol, elle passe dans le sol et on voit à travers les refuges. Il faut une caméra qui ne traverse rien : elle se rapproche du corps quand un obstacle est entre elle et lui, ne descend jamais sous le terrain, et gère l'intérieur des gîtes (cadrage serré ou parois qui s'effacent proprement).
+
 ## Monde
 
 - **Trop vide** : très peu de créatures, peu de choses à faire.
