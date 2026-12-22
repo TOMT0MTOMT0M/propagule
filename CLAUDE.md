@@ -85,3 +85,8 @@ Aller vite et économiser les tokens : moins de tests, quitte à corriger plus t
 - Boucle de qualité : 2 itérations au plus, une série de captures, le juge une seule fois par livraison visible.
 - Pas de tests de sabotage, de mesures par variante ni de relecture systématique : les noter dans `docs/a-auditer.md` et les grouper dans un audit quand Tom le demande.
 - On garde : les tests de déterminisme, `SMOKE: PASS`, et regarder soi-même chaque capture avant de l'envoyer.
+
+## Références et modèles 3D
+
+- Avant tout travail visuel nouveau : `/reference` (photos réelles cherchées sur le web, fiche dans `docs/references/`).
+- Tout est procédural par défaut. Si un modèle 3D fait main devient nécessaire : rester léger (peu de polygones, export GLB). L'outil « bob » voulu par Tom n'est pas installé : il ne publie qu'un exécutable Linux, à réévaluer (voir `docs/a-auditer.md`). Ne pas installer Blender ni un serveur MCP sans l'accord de Tom.

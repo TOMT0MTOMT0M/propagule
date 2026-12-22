@@ -8,3 +8,4 @@ Vérifications mises de côté pour aller plus vite (règle « Rythme » de `CLA
 - Créatures : plis aux jonctions, sauts de poids, membres fins granuleux.
 - HUD « Membrane » : coût par niveau de qualité, navigation à la manette, accessibilité.
 - Relecture par le `reviewer` des specs 001, 002 et 003.
+- Outil 3D « bob » (github.com/Bndrwe/bob, MIT, créé le 18/12/2026) : exécutable Linux seulement, page de téléchargement vide selon un article ; à relire directement sur le dépôt avant toute installation (WSL ou Docker nécessaires sous Windows).

@@ -10,6 +10,9 @@ Décisions : `docs/propositions/decisions.md`. Design de la phase cellule : `doc
 ## Originalité (bloquant)
 Tout est original : noms, créatures, organites, écrans, textes, niveaux, musiques, formes. Rien de repris d'un jeu, d'un film ou d'une autre œuvre. Référence : la science et le monde réel. Ne lis pas `_refs/`. Aucun code ni asset de Thrive. Tout emprunt (code, donnée, texture, police) doit être sous licence permissive ou domaine public et noté dans `THIRD_PARTY.md` (une ligne : nom, source, licence, usage).
 
+## Références
+Avant tout travail visuel nouveau, suis `.claude/skills/reference/SKILL.md` : cherche des photos réelles sur le web, note tes observations dans `docs/references/<sujet>.md`, puis fabrique. On s'inspire, on ne copie pas.
+
 ## Travailler à plusieurs
 - Une douzaine d'agents travaillent en même temps. N'écris QUE dans ton périmètre. Ne touche jamais à `project.godot`, `Cargo.toml` racine, `scripts/`, `CLAUDE.md`, `.claude/`, ni au périmètre d'un autre.
 - Aucune commande git qui modifie le dépôt. Pas de `git stash`, `checkout`, `reset`.
