@@ -130,3 +130,20 @@ Relief tiré par partie, sites nouveaux, règles des trois chasseurs manquants, 
 - L'Anneau Muet a le rang 10 dans `sites.rs` ; `game.gd` (`_site_number`) rend encore 0 pour lui.
 
 **Reste, tranche 2** : la rive obéit aux chasseurs tirés (`hunters`, `enters`) au lieu des jours de `Pressure` ; heures, patience et terrain appliqués ; bornes de vitesse passées au tirage du corps. Les tests de planchers tournent sur des places fictives : à refaire avec les vraies listes de `dir-monde`.
+
+## Tranche 2 écrite (22/12/2026)
+
+`crates/core_sim/src/shore/cast.rs` : `shore.set_cast(Cast)` juste après `Shore::new` ou `Shore::load` ; sans `Cast`, la rive se comporte comme avant (journées témoins identiques). Pont : demande P14. Choix provisoires :
+
+- **Heures** (journée de 600 s), larges pour que chaque chasseur soit croisable avant le gîte : jour 0 à 390 ; crépuscule 210 à 480 ; nuit 300 à 600 ; aube 0 à 270 puis 540 à 600. Hors de ses heures, la Coureuse rentre à sa tanière, l'Affût reste couché sans frapper, l'Aplomb s'en va (il ne chasse jamais la nuit). Un assaut déjà annoncé se termine.
+- **Patience** : multiplie la durée de la filature et de la charge de la Coureuse, et l'attente des deux autres (60 s à 100 %).
+- **Terrain** : une ronde de la Coureuse sur deux y passe ; l'Aplomb ne quitte pas le sien. Terrains : berge, fourré, ouvert, hauteur (places données par Godot).
+- **Calme, sites sans Affût** : l'Aplomb vient au jour 4, adouci (il ne corrige pas son piqué, se repose deux fois plus).
+- Voler n'attire plus l'Aplomb avant son jour, ni dans une partie où il n'est pas tiré.
+- **Deux menaces** : avec la Donne, la Coureuse renonce à sa filature si une menace de trop presse.
+- **Vitesses de pointe admises**, en pour cent de celle du joueur : Coureuse 85 à 108, Affût 30 à 80, Aplomb 110 à 200 (en vol). `shore::speed_bounds`.
+- Affût et Aplomb ne s'éveillent que si l'affichage dit qu'ils sont dessinés (`drawn`).
+
+**Ce que Godot doit envoyer et lire** (`shore_stage.gd`, après le pont) : `temper` à `begin` ; `pools` (places au bord de l'eau, pour l'Affût) ; `set_cast` avec les chasseurs de `DealSim.describe()`, `drawn_ambush`, `drawn_sky`, les quatre listes de terrain ; lire `beasts[0]` et `beasts[1]` (`phase`, `at`, `height`, `aim`, `from`, `since`, `share`) et poser un corps là où la règle le dit, sans passer par le marcheur, avec un fondu au retour à la phase 0 ; dans `_drive_hunter`, quand `hunter_eager` est vrai et l'humeur 0, faire avancer la Coureuse à `cruise_speed` et non au pas (cause probable de « pas de chasseurs » : elle vient au pas de très loin).
+
+**Reste** : l'Affût annonce environ une fois pour cinq journées dans la mesure d'essai, à régler avec les vraies places ; effets des événements (tranche 3) ; espèces (tranche 4).
