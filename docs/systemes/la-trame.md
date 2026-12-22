@@ -110,8 +110,10 @@ La carte de gauche montre en capuchons les commandes du dernier périphérique t
 
 ### Limites et non vérifié
 
-- Vérifié par événements simulés (manette, clavier, un clic) ; pas avec une vraie manette, ni le glisser continu, ni la molette, ni le clic droit, ni des touches réassignées.
-- Temps mesurés le 22/12 à 15 h 02 (1080p, DLL de 15 h 01 avec le corps gardé, 4 essais), jusqu'au corps à l'écran : première ouverture 2,3 à 2,9 s (une fois 9 s, cause non trouvée) ; premier choix de bouche ou d'yeux 0,4 à 0,5 s (3,2 s avant) ; retour sur un choix vu 40 à 65 ms ; choix survolé 0,36 à 0,44 s. Le reste est la pose du corps (`Creature.setup`, une image figée). Les sens changent tout de suite.
+- Vérifié par événements simulés (manette : gestes, stick pour placer, croix pour la taille, X bref et tenu, aides ; clavier ; un clic), pas avec une vraie manette, ni le glisser continu, ni la molette, ni le clic droit, ni des touches réassignées.
+- Trois lignées héritées ouvertes (3, 5 et 3 yeux ; `--family=0|1|2`) ; la quatrième (`--family=3`) pas essayée.
+- Temps du 22/12 à 18 h 35 (1080p, DLL de 15 h 31, d'autres fenêtres Godot ouvertes) : première image du corps 0,7 à 0,9 s (ébauche, `setup` ne bronche pas), écran réglable après 3,6 s avec la construction (un appui l'abrège), 1,9 à 2,5 s sans ; premier choix 0,3 à 0,5 s ; retour sur un choix vu 25 à 100 ms (une fois 370) ; choix survolé 0,27 à 0,49 s.
+- L'image figée de la pose (`Creature.setup`) : poids des voiles (`veil_rig.add_bones`, boucle GDScript sur les sommets) 175 à 195 ms, organes et duvet 90 à 110 ms, peau et yeux 50 à 65 ms, le reste 20 à 60 ms (`--case=setup`).
 - Pas de charpente. La sauvegarde est faite par le jeu (« Dans le jeu »).
 - Le son de la Trame est branché (`open`, `gesture`, `refuse`, `close`), pas écouté.
 - Coût GPU de l'interface mesuré une fois : environ 0,35 ms (machine partagée avec d'autres fenêtres Godot, à refaire).

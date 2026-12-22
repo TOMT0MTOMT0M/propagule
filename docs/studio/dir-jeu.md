@@ -155,3 +155,10 @@ Fichiers : `crates/core_sim/**`, `crates/eco_sim/**`. Précédé de la **spec 01
 ## Notes au producteur
 
 Aucune pour l'instant (aucun lot fini).
+
+## Pour dir-creatures (relevé le 22/12 à 18 h 40, pas envoyé par message)
+
+- Construction du corps dans la Trame : un lambeau de chair apparaît seul sur le dos au début des muscles ; la chair est un rouge uni qui fait « peinture » ; sur l'éventail, les rayons d'aile restent des fils nus très longs.
+- Des yeux placés sur une ligne laissent les pédoncules ou le mât hérités sans yeux.
+- Image figée de `Creature.setup` (0,35-0,45 s) : poids des voiles (`veil_rig.add_bones`, boucle GDScript sur tous les sommets) 175-195 ms ; organes et duvet 90-110 ms ; peau et yeux 50-65 ms.
+- `body_plan.gd` ne suit qu'une chaîne par racine de membre : une seconde paire de pattes sur le même bassin n'est posée par personne ; rustine chez moi : `godot/shore/orphan_drive.gd`, à retirer quand c'est corrigé.
