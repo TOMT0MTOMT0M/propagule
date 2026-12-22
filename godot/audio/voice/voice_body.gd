@@ -67,7 +67,7 @@ const HUNTER_TRAITS := {
 	&"runner":
 	{
 		"name": "roulement de clics qui accélère",
-		"layer": &"",
+		"layer": &"roll",
 		"source": Source.CLICKS,
 		"formants": 1.25,
 		"band": [1500.0, 0.0],

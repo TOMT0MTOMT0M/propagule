@@ -31,6 +31,16 @@ func setup_from_body(measures: Dictionary, species_seed: int, individual_seed: i
 	setup(Body.from_body(measures, species_seed, individual_seed))
 
 
+## Genre de chasseur (voir `voice_body.gd`), "" pour aucun. Sans effet avant `setup`.
+func set_genre(genre: StringName) -> void:
+	if body == null or body.genre == genre:
+		return
+	# Une copie, comme pour l'état ; le cache, lui, ne vaut plus pour ce genre.
+	var next: Body = body.copy()
+	next.genre = genre
+	setup(next)
+
+
 ## État du moment : {hunger, cold, fear, fatigue} en 0..1, appliqué par paliers de 0,25.
 func set_state(values: Dictionary) -> void:
 	if body == null:

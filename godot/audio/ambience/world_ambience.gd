@@ -81,8 +81,13 @@ const TENSE_HZ := 6000.0
 ## Retrait de chaque couche du fond en pleine nuit (dB), et avec le danger.
 const NIGHT_DB := {"wind": -6.0, "leaves": -6.5, "river": -5.5}
 const TENSE_DB := -6.0
-## Accalmies de nuit (dB) : tirées au hasard, elles creusent le fond.
-const LULLS: Array[float] = [0.0, -1.0, -15.0]
+## Nuit : retraits (dB) entre deux accalmies, et creux d'une accalmie.
+const SWELLS: Array[float] = [0.0, -1.0]
+const LULL_DB := -15.0
+## Accalmies : durée, et écart d'un début au suivant (s). Bornés : il en tombe une dans
+## toute fenêtre de 30 s.
+const LULL_SPAN := Vector2(5.0, 9.0)
+const LULL_EVERY := Vector2(20.0, 26.0)
 const SUNK_HZ := 650.0
 ## nom : [variantes, volume (dB)]
 const ANIMALS := {
@@ -156,6 +161,7 @@ var _tension := 0.0
 var _tension_goal := 0.0
 var _lull := 0.0
 var _lull_left := 0.0
+var _lull_due := randf_range(4.0, 12.0)
 var _bed: AudioEffectLowPassFilter
 var _temperature := 12.0
 var _brush_wait := 0.0
@@ -408,7 +414,8 @@ func _process(delta: float) -> void:
 		# Par vent soutenu, les fortes poussées s'entendent passer.
 		if _gust_goal > 1.05 and _wind > 0.45 and randf() < 0.7:
 			var hushed := 9.0 * _night - TENSE_DB * _tension
-			if randf() >= 0.6 * _night:
+			# Pas de rafale dans une accalmie de nuit.
+			if randf() >= 0.6 * _night and (_night < 0.5 or _lull > LULL_DB):
 				_play("gust", BED, lerpf(-22.0, -13.0, _wind) - hushed)
 	_gust = lerpf(_gust, _gust_goal, 1.0 - exp(-delta * 0.8))
 	var wind := clampf(_wind * _gust, 0.0, 1.2)
@@ -431,10 +438,7 @@ func _process(delta: float) -> void:
 	# La nuit et le danger retirent au fond. De jour et au calme, rien ne change.
 	_night = lerpf(_night, _night_goal, 1.0 - exp(-delta * 0.4))
 	_tension = lerpf(_tension, _tension_goal, 1.0 - exp(-delta * 2.0))
-	_lull_left -= delta
-	if _lull_left <= 0.0:
-		_lull = LULLS.pick_random()
-		_lull_left = randf_range(2.5, 6.5)
+	_update_lull(delta)
 	for layer: String in NIGHT_DB:
 		var held: float = (NIGHT_DB[layer] + _lull) * _night + TENSE_DB * _tension
 		goals[layer] *= db_to_linear(held)
@@ -467,6 +471,18 @@ func _process(delta: float) -> void:
 	_update_events(delta)
 	_update_breath(delta)
 	_update_details(delta)
+
+
+func _update_lull(delta: float) -> void:
+	_lull_left -= delta
+	_lull_due -= delta
+	if _lull_due <= 0.0:
+		_lull = LULL_DB
+		_lull_left = randf_range(LULL_SPAN.x, LULL_SPAN.y)
+		_lull_due = randf_range(LULL_EVERY.x, LULL_EVERY.y)
+	elif _lull_left <= 0.0:
+		_lull = SWELLS.pick_random()
+		_lull_left = randf_range(2.5, 6.5)
 
 
 func _update_strikes(delta: float) -> void:

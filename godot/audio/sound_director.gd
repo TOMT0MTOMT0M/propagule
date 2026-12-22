@@ -263,6 +263,12 @@ func play_event(event: String, strength := 1.0, level := 0) -> void:
 	_emit(event, strength, level)
 
 
+## Un son brut de la banque sur un bus, à `db` et `semitones` : pour qui compose hors des
+## événements (la progression). Rend l'identifiant de la voix jouée.
+func play(sound: String, bus: StringName, db: float, semitones: float) -> int:
+	return _play(sound, bus, db, semitones)
+
+
 ## `trim` (dB) et `bend` (demi-tons) : retouches internes d'une occurrence.
 func _emit(event: String, strength: float, level: int, trim := 0.0, bend := 0.0) -> void:
 	# Ancien nom encore employé par le jeu.

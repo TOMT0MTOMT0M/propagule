@@ -10,6 +10,8 @@ const RATE := 32000
 const BLOCK := 64
 const TAIL := 0.12
 const MAX_FORMANTS := 14
+## Part des cris d'un genre qui portent son accident.
+const ACCIDENT_ODDS := 0.45
 ## Fondamentale (Hz) sous laquelle une gorge reçoit des harmoniques de présence.
 const LOW_VOICE := 110.0
 
@@ -132,14 +134,99 @@ static func _raw(body: Body, emotion: String, now: RandomNumberGenerator) -> Pac
 		_pulse(out, 11.0, 0.7 * body.cold)
 	if mark.has("am_hz"):
 		_pulse(out, mark.am_hz, mark.am_depth)
+	# Tirage à part : un cri sans accident reste exactement le même.
+	var odd := RandomNumberGenerator.new()
+	odd.seed = hash("accident|%d" % now.seed)
+	var slip := not tuned and not mark.is_empty() and odd.randf() < ACCIDENT_ODDS
 	match layer:
+		&"roll":
+			_roll(out, syllables, body, slip)
 		&"growl":
 			_chest(out, voiced, body.base_pitch() * float(mark.pitch))
 		&"whistle":
-			_whistle(out, body, now)
+			_whistle(out, body, now, slip)
 		&"knocks":
 			_knocks(out, body, now)
+	if slip:
+		_accident(out, StringName(body.genre), syllables, body, odd)
 	return out
+
+
+## Corps voisé sous le roulement : un coup de gorge à chaque clic, qui monte avec lui. L'accident
+## de la coureuse : les trois derniers sautent d'une sixte.
+static func _roll(out: PackedFloat32Array, syllables: Array, body: Body, jump: bool) -> void:
+	var gain := _peak(out) * 0.35
+	var base := clampf(120.0 * pow(body.mass_kg / 40.0, -0.25) * body.tune, 80.0, 600.0)
+	for i in syllables.size():
+		var syllable: Dictionary = syllables[i]
+		var last := i == syllables.size() - 1
+		var hz: float = base * syllable.pitch[0] / 1.5
+		if jump and i >= syllables.size() - 3:
+			hz *= 1.66
+		var decay := 0.07 if last else 0.026
+		var first := int(syllable.at * RATE)
+		var phase := 0.0
+		for k in mini(int(decay * 5.0 * RATE), out.size() - first):
+			var t := float(k) / RATE
+			phase += TAU * hz * (1.0 - 0.1 * minf(t / (decay * 3.0), 1.0)) / RATE
+			var v := sin(phase) + 0.2 * sin(2.0 * phase)
+			var shape := minf(1.0, t / 0.003) * exp(-t / decay)
+			out[first + k] += v * gain * syllable.level * shape
+
+
+## Un accident bref, propre au genre : la guetteuse casse sur f0/2, l'éventail bat vers 30 Hz, la
+## pilleuse déraille en rugosité chaotique, la rivale s'étrangle et reprend.
+static func _accident(
+	out: PackedFloat32Array,
+	genre: StringName,
+	syllables: Array,
+	body: Body,
+	odd: RandomNumberGenerator
+) -> void:
+	var known: StringName = Body.GENRE_ALIASES.get(genre, genre)
+	var longest: Dictionary = syllables[0]
+	for syllable: Dictionary in syllables:
+		if syllable.length > longest.length:
+			longest = syllable
+	var at: float = longest.at + longest.length * odd.randf_range(0.3, 0.5)
+	var span := minf(0.28, longest.length * 0.45)
+	if known == &"raider":
+		at = syllables[-2].at
+		span = syllables[-1].at + syllables[-1].length - at
+	elif known != &"ambush" and known != &"fan" and known != &"rival":
+		return
+	var f0: float = body.base_pitch() * float(Body.hunter_trait(known).get("pitch", 1.0))
+	var first := int(at * RATE)
+	var count := mini(int(span * RATE), out.size() - first)
+	var edge := 0.012 * RATE
+	var phase := 0.0
+	var held := 0.0
+	var goal := 0.0
+	var hold := 0
+	for k in count:
+		var w := minf(1.0, minf(k, count - 1 - k) / edge)
+		var factor := 1.0
+		match known:
+			&"ambush":
+				phase += TAU * f0 * 0.5 / RATE
+				factor = 1.0 + 0.95 * w * sin(phase)
+			&"fan":
+				var beat := 0.5 + 0.5 * cos(TAU * 30.0 * k / RATE)
+				factor = 1.0 - 0.95 * w * beat * beat
+			&"raider":
+				if hold <= 0:
+					hold = int(RATE / odd.randf_range(55.0, 160.0))
+					goal = odd.randf_range(-1.0, 1.7)
+				hold -= 1
+				held += 0.08 * (goal - held)
+				factor = 1.0 + w * (held - 0.2)
+			&"rival":
+				# Un trou net au milieu, puis la reprise plus forte.
+				var x := float(k) / count
+				factor = 1.0 - w * smoothstep(0.05, 0.15, x) * (1.0 - smoothstep(0.4, 0.48, x))
+				if x > 0.48:
+					factor *= 1.0 + 0.6 * w * smoothstep(0.48, 0.56, x)
+		out[first + k] *= factor
 
 
 static func _pulse(out: PackedFloat32Array, hz: float, depth: float) -> void:
@@ -269,7 +356,10 @@ static func _chest(out: PackedFloat32Array, source: PackedFloat32Array, hz: floa
 
 ## Sifflement soufflé : le souffle part avant la note, qui monte en tremblant d'un quart de ton à
 ## peine, décroche une fois, reprend plus haut et s'éteint dans l'air.
-static func _whistle(out: PackedFloat32Array, body: Body, now: RandomNumberGenerator) -> void:
+## L'accident de la voix d'aplomb : la note saute d'une quinte un court instant.
+static func _whistle(
+	out: PackedFloat32Array, body: Body, now: RandomNumberGenerator, jump: bool
+) -> void:
 	var gain := _peak(out) * 0.8
 	var low := clampf(2100.0 * pow(body.mass_kg, -0.15) * body.tune, 600.0, 2400.0)
 	var count := mini(int(1.25 * RATE), out.size())
@@ -294,6 +384,8 @@ static func _whistle(out: PackedFloat32Array, body: Body, now: RandomNumberGener
 			cents = lerpf(cents, cents_to, 0.16)
 			var rise := x / crack * 0.55 if x < crack else 0.68 + 0.32 * (x - crack) / (1.0 - crack)
 			hz = low * pow(2.3, rise) * pow(2.0, (cents + now.randfn(0.0, 16.0)) / 1200.0)
+			if jump and x > 0.74 and x < 0.83:
+				hz *= 1.5
 		phase += TAU * hz / RATE
 		# Bruit autour de la note : le souffle que la note n'a pas pris.
 		var f := 2.0 * sin(PI * minf(hz / RATE, 0.16))

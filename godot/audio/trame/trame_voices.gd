@@ -146,16 +146,19 @@ static func _gesture(kind: StringName, tier: int, take: int, random_seed: int) -
 	var step := float(COST_STEPS[tier])
 	# Les trois prises se partagent la plage au lieu de la tirer au sort : jamais deux jumelles.
 	var long: float = (1.0 + 0.3 * tier) * [0.74, 1.28, 1.0][take] * _vary(c, 0.08)
-	var tune: float = [0.982, 1.018, 1.0][take] * _vary(c, 0.004)
+	var tune: float = [0.93, 1.06, 1.0][take] * _vary(c, 0.004)
 	# Le second mode n'attaque pas tout à fait avec le premier, et son rapport bouge un peu.
 	var late := c.rng.randf_range(0.0, 0.005)
 	var loud: float = [1.3, 0.72, 1.0][take] * _vary(c, 0.1)
 	var bright: float = [1.0, 1.3, 0.72][take] * _vary(c, 0.1)
+	# La hauteur glisse autrement à chaque prise : même note, autre geste.
+	var bend: float = [0.0, 0.2, -0.22][take]
 	var hz := 0.0
 	match kind:
 		&"diet":  # peau
 			hz = _d(step, -1) * tune
-			c.ping(0.0, hz, 0.026 * long, 0.8, 0.0, -0.03 * _vary(c, 0.8), 0.002 * _vary(c, 0.5))
+			var sag := -0.03 * _vary(c, 0.8) + bend
+			c.ping(0.0, hz, 0.026 * long, 0.8, 0.0, sag, 0.002 * _vary(c, 0.5))
 			c.ping(
 				late,
 				hz * 1.59 * _vary(c, 0.05),
@@ -169,7 +172,8 @@ static func _gesture(kind: StringName, tier: int, take: int, random_seed: int) -
 			_contacts(c, 900.0, 3.6, 0.04)
 		&"mouth":  # eau
 			hz = _d(step) * tune
-			c.ping(0.004 + late, hz, 0.018 * long, 0.8, 0.0, 0.09 * _vary(c, 0.6), 0.002)
+			var rise := 0.09 * _vary(c, 0.6) + bend * 1.3
+			c.ping(0.004 + late, hz, 0.018 * long, 0.8, 0.0, rise, 0.002)
 			var sweep := _sweep(0.03, 1500.0 * bright, 600.0 * bright)
 			c.noise(0.0, 0.03, sweep, _arc(0.03, 0.45 * loud), 0.6, true)
 			_contacts(c, 1400.0, 2.4, 0.035)
@@ -182,8 +186,9 @@ static func _gesture(kind: StringName, tier: int, take: int, random_seed: int) -
 			_contacts(c, 3200.0, 0.9, 0.04)
 		_:  # bois
 			hz = _d(step) * tune
-			c.ping(0.0, hz, 0.016 * long, 0.8, 0.0, 0.0, 0.001 * _vary(c, 0.6))
-			c.ping(late, hz * 2.76 * _vary(c, 0.05), 0.006 * long, 0.22 * _vary(c, 0.5))
+			c.ping(0.0, hz, 0.016 * long, 0.8, 0.0, bend, 0.001 * _vary(c, 0.6))
+			var knot: float = [2.76, 2.18, 3.4][take] * _vary(c, 0.05)
+			c.ping(late, hz * knot, 0.006 * long, 0.3 * _vary(c, 0.5))
 			c.noise(0.0, 0.02, 1300.0 * bright, _pluck(0.0004, 0.003 * long, 0.7 * loud), 0.25)
 			_contacts(c, 1700.0, 2.8, 0.03)
 	_rebound(c, take, hz, 0.02 * long, 0.75)
