@@ -9,6 +9,7 @@ Une ligne = qui demande, ce qu'il faut (entrées, sorties), pourquoi, et l'état
 | Date | Raison | Profil | État |
 |---|---|---|---|
 | 22/12/2026 | Intégration après les quatre agents de l'ancienne organisation | release | attend le feu vert |
+| 22/12/2026 | `dir-jeu` : rééquilibrage de la cellule (`core_sim`, `RULES_VERSION` 3, commit 54162d2), `cargo test --workspace` vert ; avec P11 et P12 si possible | release | demandé |
 
 À noter : la DLL en place le 22/12 à 11:52 est une version debug, copiée par `scripts/smoke.sh`.
 
@@ -26,5 +27,7 @@ Une ligne = qui demande, ce qu'il faut (entrées, sorties), pourquoi, et l'état
 | P8 | `dir-technique` | Cache mémoire des peaux par recette dans `creature.rs` (`dress`), 10 entrées. | La chasseuse a toujours la même recette : peau recalculée à chaque retour sur la rive. | haute | prévu au lot 1 |
 | P9 | spec 011 (`dir-jeu`, `dir-creatures`) | `CreatureBody.compose(cellule, choix)` rendant recette, capacités, sens et prix ; commande `Compose(choix)` refusée par le serveur si le corps est trop cher ; `ShoreSim` configuré par les sens. | Éditeur de créature « la Trame » (`docs/specs/011-la-trame-editeur-de-creature.md:149-159`). | haute | demandé ; attend `price()` dans `core_sim` et la recette côté `creature_core` |
 | P10 | spec 012 (`dir-jeu`) | Lire la Donne et le jour depuis Godot ; graine sur 64 bits de bout en bout (pas de passage par un `int` tronqué ni un flottant). | Tirage par partie (`docs/specs/012-la-donne-tirage-par-partie.md:98`). | haute | demandé ; attend le tirage dans `core_sim` |
+| P11 | `dir-jeu` (cellule, retour de Tom) | Dans `cell_dictionary` (`crates/godot_bridge/src/lib.rs`), une clé **`"refusal"` (int)** par cellule, via `Solo::insight()` : `world.meal_refusal(me.id, cell.id).map_or(0, \|r\| r as i64)`. 0 mangeable ou disparue, 1 trop grosse, 2 trop petite (elle file hors de la bouche), 3 même lignée, 4 protégée à la naissance. | Tom ne comprenait pas pourquoi il ne pouvait plus manger certaines cellules ; l'écran dira la raison au contact. | haute | demandé le 22/12 ; règle commitée (54162d2) |
+| P12 | `dir-jeu` (cellule) | Dans l'état du joueur : **`"winded"` (0 à 1)** = `cell.winded / rules::WINDED`, et **`"chase"` (0 à 1)** = `cell.chase / rules::CHASE_LIMIT`. | Nouvel essoufflement de poursuite : sans cela le joueur ralentit sans comprendre. | haute | demandé le 22/12 ; règle commitée (54162d2) |
 
 Source des demandes P2 à P7 : `out/essaim/vague-10/besoins-pont.md`. Rien n'y est bloquant : tout est calculé côté Godot en attendant.

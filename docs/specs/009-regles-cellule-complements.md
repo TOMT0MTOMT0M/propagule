@@ -84,3 +84,16 @@ Quatre réglages, neutres par défaut.
 ## Hors de ce lot
 
 Première mort offerte, choix de la sœur, essoufflement des chasseuses, champs locaux (oxygène, zones, soir), nouveaux organites.
+
+## Rééquilibrage du 22/12/2026 (après l'essai de Tom)
+
+Tom a joué : tout allait trop vite, les poursuivants ne lâchaient jamais, la nourriture manquait, et vers le palier 5 il ne pouvait plus manger certaines cellules ni regagner d'énergie. `RULES_VERSION` passe à 3. Valeurs provisoires, à régler en jouant. Ce qui suit remplace les valeurs correspondantes plus haut.
+
+- **Fenêtre des bouches (§1)** : une proie est « trop petite » sous **un cinquième** du rayon du mangeur (au lieu d'un tiers). Cause du blocage : au palier 5, l'espèce la plus nombreuse devenait impossible à avaler, sans message.
+- **Raison du refus** : `World::meal_refusal(mangeur, proie)` rend 1 trop grosse, 2 trop petite, 3 même lignée, 4 protégée à la naissance. L'écran la dit au contact (demande de pont P11).
+- **Essoufflement** (n'est plus « hors de ce lot ») : poursuivre la même proie fait baisser la poussée ; après 4 s elle tombe à 60 % pendant 6 s, et une cellule sauvage renonce. Même règle pour les cellules sauvages, les bots et le joueur ; aucun coup de pouce caché. État exposé au joueur : `winded`, `chase` (P12).
+- **Rythme** : vitesse du joueur au palier 3 de 75 à 51 µm/s ; grandes cellules 57 → 37, géantes 81 → 45, petites 42 → 32 ; couple de virage 8 → 6 ; traînée qui croît avec la vitesse.
+- **Détection d'une proie** : 20 µm + 1 rayon (au lieu de 30 µm + 2 rayons). Fuite des cellules sauvages : poussée 127 → 100.
+- **Nourriture** : grains 2 600 → 3 900, repousse 5 → 8 par pas ; part digérée rendue en énergie 1/4 → 1/3 ; le corps digère aussi, en plus des cornues (une recette à une seule petite cornue restait à zéro énergie) ; matière par palier 3 600 → 4 200 × rayon².
+- **Premier palier** : attendu entre 15 et 50 s (au lieu de 20 à 40 s).
+- **Reste à régler** : durée de l'essoufflement quand c'est le joueur qui chasse, coût de l'effort répété, bots qui ne renoncent pas d'eux-mêmes (`crates/server/src/bot.rs`), énergie par palier sur les sites froids ou pauvres.
