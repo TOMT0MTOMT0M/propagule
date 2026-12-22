@@ -12,12 +12,25 @@ const Mixing := preload("res://audio/music/mixing.gd")
 const STEP := 1.0 / 60.0
 ## Démo : durée, puis [seconde, ordre, valeur].
 const DEMOS := {
-	"menu": [40.0, [[0.0, "scene", &"menu"]]],
+	"menu": [20.0, [[0.0, "scene", &"menu"]]],
+	"globe": [20.0, [[0.0, "scene", &"globe"]]],
+	"vol_danger":
+	[
+		30.0,
+		[
+			[0.0, "scene", &"day"],
+			[4.5, "scene", &"flight"],
+			[16.2, "scene", &"danger"],
+			[22.5, "scene", &"day"],
+		],
+	],
 	"cellule":
 	[
 		42.0,
 		[
-			[0.0, "scene", &"germ"], [9.0, "sig", "sig_organelle"], [17.0, "tier", 5],
+			[0.0, "scene", &"germ"],
+			[9.0, "sig", "sig_organelle"],
+			[17.0, "tier", 5],
 			[24.0, "sig", "sig_division"],
 		],
 	],
@@ -27,7 +40,9 @@ const DEMOS := {
 	[
 		36.0,
 		[
-			[0.0, "scene", &"day"], [6.0, "scene", &"danger"], [19.0, "scene", &"charge"],
+			[0.0, "scene", &"day"],
+			[6.0, "scene", &"danger"],
+			[19.0, "scene", &"charge"],
 			[25.0, "scene", &"day"],
 		],
 	],
@@ -37,12 +52,24 @@ const DEMOS := {
 	[
 		122.0,
 		[
-			[0.0, "scene", &"menu"], [13.0, "scene", &"germ"], [19.0, "sig", "sig_organelle"],
-			[23.0, "tier", 5], [26.0, "sig", "sig_division"], [31.0, "scene", &"emergence"],
-			[45.0, "scene", &"day"], [55.0, "sig", "sig_deposit"], [58.0, "roam", true],
-			[63.0, "scene", &"flight"], [82.0, "scene", &"under"], [82.0, "muffle", 700.0],
-			[90.0, "muffle", 0.0], [90.0, "scene", &"day"], [93.0, "scene", &"danger"],
-			[101.0, "scene", &"night"], [109.0, "scene", &"dawn"], [109.5, "sig", "sig_night"],
+			[0.0, "scene", &"menu"],
+			[13.0, "scene", &"germ"],
+			[19.0, "sig", "sig_organelle"],
+			[23.0, "tier", 5],
+			[26.0, "sig", "sig_division"],
+			[31.0, "scene", &"emergence"],
+			[45.0, "scene", &"day"],
+			[55.0, "sig", "sig_deposit"],
+			[58.0, "roam", true],
+			[63.0, "scene", &"flight"],
+			[82.0, "scene", &"under"],
+			[82.0, "muffle", 700.0],
+			[90.0, "muffle", 0.0],
+			[90.0, "scene", &"day"],
+			[93.0, "scene", &"danger"],
+			[101.0, "scene", &"night"],
+			[109.0, "scene", &"dawn"],
+			[109.5, "sig", "sig_night"],
 		],
 	],
 }
@@ -112,6 +139,14 @@ func _play(bank: Bank, seconds: float, cues: Array) -> PackedFloat32Array:
 			for voice: Array in voices:
 				if voice[3] < 0.0 and not voice[4]:
 					voice[3] = t
+		if step.switched >= 0.0:
+			var grid: float = step.switched * Motif.BEAT
+			print(
+				(
+					"MUSIC: switch %s on the grid at %.3f s, played at %.3f s"
+					% [sequencer.scene, grid, t]
+				)
+			)
 		for note: Dictionary in step.notes:
 			var name := Instruments.name_of(note.inst, note.midi, note.beats)
 			var stream := bank.fetch(name)
@@ -122,7 +157,18 @@ func _play(bank: Bank, seconds: float, cues: Array) -> PackedFloat32Array:
 		var release := [voice[3] - voice[0], Mixing.CUT_DB_PER_S] if voice[3] >= 0.0 else []
 		_add(out, voice[1], voice[0], voice[2], release)
 	_muffle(out, muffles)
+	_fade_in(out)
 	return out
+
+
+## La même entrée en fondu qu'en jeu.
+func _fade_in(out: PackedFloat32Array) -> void:
+	var frames := int(-Mixing.FADE_FROM_DB / Mixing.FADE_IN_DB_PER_S * Instruments.RATE)
+	for n in mini(frames, out.size() / 2):
+		var db := Mixing.FADE_FROM_DB + Mixing.FADE_IN_DB_PER_S * n / Instruments.RATE
+		var gain := db_to_linear(db)
+		out[n * 2] *= gain
+		out[n * 2 + 1] *= gain
 
 
 func _silence(seconds: float) -> PackedFloat32Array:

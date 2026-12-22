@@ -9,6 +9,7 @@ const Motif := preload("res://audio/music/motif.gd")
 const CYCLES := {
 	&"silence": 1,
 	&"menu": 10,
+	&"globe": 10,
 	&"germ": 6,
 	&"emergence": 0,
 	&"day": 16,
@@ -32,6 +33,8 @@ static func bar(scene: StringName, index: int, turn: int, tier: int, roam: bool)
 	match scene:
 		&"menu":
 			return _menu(at, turn)
+		&"globe":
+			return _globe(at)
 		&"germ":
 			return _germ(at, turn, tier)
 		&"emergence":
@@ -75,6 +78,18 @@ static func _menu(at: int, turn: int) -> Array:
 		7:
 			# L'écho au bois : les deux dernières notes seulement.
 			return [Motif.note("wood", 0.0, 9, -17.0), Motif.note("wood", 2.0, 7, -19.0)]
+	return []
+
+
+## Le globe : le même motif à la harpe, deux fois plus lent, seul, avec de larges vides.
+static func _globe(at: int) -> Array:
+	match at:
+		0:
+			return Motif.phrase("harp", 0.0, -12.0, 0, 2.0)
+		4:
+			return [Motif.note("glass", 0.0, 19, -24.0)]
+		7:
+			return [Motif.note("harp", 0.0, -24, -16.0)]
 	return []
 
 

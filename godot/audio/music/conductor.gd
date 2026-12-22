@@ -23,8 +23,8 @@ const NIGHT_HOUR := 1.8
 ## Danger de la cellule : entre ces deux seuils, rien ne change (pas de va-et-vient).
 const CELL_DANGER_ON := 0.6
 const CELL_DANGER_OFF := 0.3
-## Le vol reste un moment après la pose ; la sortie de l'eau va jusqu'au bout de sa phrase.
-const FLIGHT_HOLD := 1.6
+## La sortie de l'eau va jusqu'au bout de sa phrase. Le vol, lui, n'a plus de délai : la mesure
+## suffit à amortir les petits bonds (voir `sequencer.gd`).
 const EMERGENCE_HOLD := 5 * Motif.BAR_BEATS * Motif.BEAT
 ## Secondes de l'ouverture où les premières notes tombent dans la goutte.
 const OPENING_CUES := [[47.6, 1], [53.8, 2]]
@@ -40,7 +40,10 @@ var _later: Array = []
 var _world: Node
 var _opening := -1.0
 var _hold := 0.0
-var _held: StringName = &""
+## La partition tourne (elle ne part que quand sa première mesure est rendue).
+var _playing := false
+var _fading_in := true
+var _logged := false
 var _silent := 0.0
 var _mourning := 0.0
 var _in_danger := false
@@ -64,6 +67,7 @@ func _ready() -> void:
 	add_child(player)
 	player.play()
 	_playback = player.get_stream_playback()
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(BUS), Mixing.FADE_FROM_DB)
 	_bank.start()
 
 
@@ -76,20 +80,19 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
-	# Tant que le motif n'est pas rendu (premier lancement), on se tait.
-	if _bank.fetch(Instruments.name_of("harp", Motif.TONIC, 2.0)) == null:
-		return
+	_bank.pump()
 	_follow_events()
 	_silent = maxf(_silent - delta, 0.0)
 	_mourning = maxf(_mourning - delta, 0.0)
 	_hold = maxf(_hold - delta, 0.0)
-	_sequencer.wanted = _scene(delta)
-	var step := _sequencer.advance(delta)
-	if step.cut:
-		for voice in _voices:
-			voice.fading = voice.cuttable
-	for note: Dictionary in step.notes:
-		_sing(note)
+	_ask(_scene())
+	if _playing:
+		var step := _sequencer.advance(delta)
+		if step.cut:
+			for voice in _voices:
+				voice.fading = voice.cuttable
+		for note: Dictionary in step.notes:
+			_sing(note)
 	for i in range(_later.size() - 1, -1, -1):
 		_later[i][0] -= delta
 		if _later[i][0] <= 0.0:
@@ -99,38 +102,58 @@ func _process(delta: float) -> void:
 	var paused: bool = _game.get("_ui").screen in [&"pause", &"options"]
 	var bus := AudioServer.get_bus_index(BUS)
 	var goal := PAUSE_DB if paused else 0.0
-	AudioServer.set_bus_volume_db(
-		bus, move_toward(AudioServer.get_bus_volume_db(bus), goal, delta * 20.0)
-	)
+	var rate := Mixing.FADE_IN_DB_PER_S if _fading_in else 20.0
+	if _playing:
+		var db := move_toward(AudioServer.get_bus_volume_db(bus), goal, delta * rate)
+		AudioServer.set_bus_volume_db(bus, db)
+		_fading_in = _fading_in and db < goal
+
+
+## Ne demande une scène à l'horloge que lorsque sa première mesure est rendue : au premier
+## lancement, on attend en silence plutôt que d'entrer au milieu d'une phrase.
+func _ask(scene: StringName) -> void:
+	if scene == _sequencer.wanted or not _bank.has_all(Bank.opening_names(scene, _sequencer.tier)):
+		return
+	_sequencer.wanted = scene
+	_playing = true
 
 
 ## La scène que le jeu demande à cet instant.
-func _scene(delta: float) -> StringName:
+func _scene() -> StringName:
 	var screen: StringName = _game.get("_ui").screen
 	var passage: CanvasItem = _game.get("_passage")
 	var shore: Node = _game.get("_shore")
 	var stage: Node = _game.get("_stage")
 	var passing := passage != null and passage.visible
 	if passing and not _was_passing:
-		_held = &"emergence"
 		_hold = EMERGENCE_HOLD
 		_transpose = 0
 	_was_passing = passing
-	if _hold > 0.0 and _held == &"emergence" and screen != &"home":
+	if _hold > 0.0 and screen != &"home":
 		if shore == null or shore.get("now").get("mood", 0) < 3:
 			return &"emergence"
 	if passing:
 		return &"emergence"
 	if shore != null:
-		return _shore_scene(shore, delta)
+		return _shore_scene(shore)
 	_was_dawn = false
 	if _world != null:
 		return _cell_scene()
-	if screen == &"home" or (stage != null and stage.has_signal("site_chosen")):
-		_transpose = 0
-		return &"menu"
+	return _front_scene(screen, stage)
+
+
+## Avant la partie : titre, choix de lignée, globe, ouverture.
+func _front_scene(screen: StringName, stage: Node) -> StringName:
 	if stage != null and stage.get("cell_scene") != null:
 		_follow_opening(stage.time)
+		return &"silence"
+	if stage != null and stage.has_signal("site_chosen"):
+		_transpose = 0
+		return &"globe"
+	# Le titre, et tout ce qui s'ouvre par-dessus son monde de démonstration (choix de lignée).
+	if screen == &"home" or stage != null:
+		_transpose = 0
+		return &"menu"
 	return &"silence"
 
 
@@ -150,7 +173,7 @@ func _cell_scene() -> StringName:
 	return &"danger" if _in_danger else &"germ"
 
 
-func _shore_scene(shore: Node, delta: float) -> StringName:
+func _shore_scene(shore: Node) -> StringName:
 	_transpose = 0
 	var now: Dictionary = shore.get("now")
 	var player: Node = shore.get("player")
@@ -175,9 +198,6 @@ func _shore_scene(shore: Node, delta: float) -> StringName:
 	if motor.under:
 		return &"under"
 	if motor.flying:
-		_held = &"flight"
-		_hold = FLIGHT_HOLD
-	if _held == &"flight" and _hold > 0.0:
 		return &"flight"
 	var pace: float = motor.speed / maxf(motor.cruise_speed, 0.1)
 	_sequencer.roam = pace > (0.45 if _sequencer.roam else 0.75)
@@ -243,6 +263,9 @@ func _sing(note: Dictionary) -> void:
 		stream, 0.0, db, pow(2.0, _transpose / 12.0), AudioServer.PLAYBACK_TYPE_DEFAULT, BUS
 	)
 	if id != AudioStreamPlaybackPolyphonic.INVALID_ID:
+		if not _logged:
+			_logged = true
+			print("MUSIC: first note after %.2f s" % (Time.get_ticks_msec() / 1000.0))
 		var cuttable: bool = not signature and note.inst != "skin"
 		_voices.append(
 			{"id": id, "db": db, "cuttable": cuttable, "fading": false, "left": stream.get_length()}

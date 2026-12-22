@@ -1,12 +1,12 @@
 extends RefCounted
-## L'horloge de la musique. On lui dit quelle scène on voudrait ; elle en change sur la mesure
-## (sur le temps pour le vol et le danger, qui ne peuvent pas attendre). Sert au jeu comme au
-## rendu hors ligne des démos : même partition, mêmes transitions.
+## L'horloge de la musique. On lui dit quelle scène on voudrait ; elle en change à la prochaine
+## barre de mesure (au prochain temps pour le danger, qui ne peut pas attendre). Sert au jeu comme
+## au rendu hors ligne des démos : même partition, mêmes transitions.
 
 const Motif := preload("res://audio/music/motif.gd")
 const Score := preload("res://audio/music/score.gd")
 
-const URGENT: Array[StringName] = [&"danger", &"charge", &"flight"]
+const URGENT: Array[StringName] = [&"danger", &"charge"]
 ## Scènes qui font taire ce qui résonne encore : le danger enlève, la mort coupe.
 const CUTS: Array[StringName] = [&"danger", &"charge", &"death"]
 
@@ -23,12 +23,14 @@ var _pending: Array[Dictionary] = []
 
 
 ## Avance de `delta` secondes. Rend les notes à lancer maintenant ; `cut` vaut vrai quand il faut
-## éteindre ce qui sonne.
+## éteindre ce qui sonne ; `switched` est le temps (en noires) d'un changement de scène, ou -1.
 func advance(delta: float) -> Dictionary:
 	var before := _beats
 	_beats += delta / Motif.BEAT
 	var cut := false
-	var next_beat := floorf(before) + 1.0
+	var switched := -1.0
+	# Les temps se comptent depuis la barre en cours, pas depuis le démarrage de l'horloge.
+	var next_beat := _bar_start + floorf(before - _bar_start) + 1.0
 	var bar_end := _bar_start + Motif.BAR_BEATS
 	if wanted != scene:
 		var urgent := wanted in URGENT or scene == &"silence"
@@ -37,7 +39,8 @@ func advance(delta: float) -> Dictionary:
 			cut = wanted in CUTS
 			# Le danger écarté, tout revient d'un coup : les quatre notes à la harpe.
 			var relief := scene in [&"danger", &"charge"] and wanted not in CUTS
-			_enter(wanted, _beats if _index < 0 else change)
+			switched = _beats if _index < 0 else change
+			_enter(wanted, switched)
 			if relief:
 				for note: Dictionary in Motif.phrase("harp", 0.0, -10.0):
 					note.beat += _bar_start
@@ -56,7 +59,7 @@ func advance(delta: float) -> Dictionary:
 		if _pending[i].beat <= _beats:
 			due.append(_pending[i])
 			_pending.remove_at(i)
-	return {"notes": due, "cut": cut}
+	return {"notes": due, "cut": cut, "switched": switched}
 
 
 func _enter(next: StringName, at: float) -> void:

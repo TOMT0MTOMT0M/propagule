@@ -14,9 +14,27 @@ const SOURCES: Array[String] = ["res://audio/music/instruments.gd", "res://audio
 var _names: Array[String] = []
 var _streams := {}
 var _mutex := Mutex.new()
-var _group := -1
+var _groups: Array[int] = []
+var _urgent := 0
 var _cancelled := false
 var _key := "v%d" % VERSION
+
+
+## Les notes de la première mesure d'une scène.
+static func opening_names(scene: StringName, tier: int) -> Array[String]:
+	var names: Array[String] = []
+	for note: Dictionary in Score.bar(scene, 0, 0, tier, false):
+		names.append(Instruments.name_of(note.inst, note.midi, note.beats))
+	return names
+
+
+## Ce qu'il faut pour que le titre chante tout de suite : sa première mesure, et la goutte.
+static func urgent() -> Array[String]:
+	var names := opening_names(&"menu", 3)
+	for name: String in opening_names(&"globe", 3) + opening_names(&"germ", 3):
+		if not names.has(name):
+			names.append(name)
+	return names
 
 
 ## Les quatre notes à la harpe d'abord (le menu s'ouvre dessus), puis l'ordre des scènes.
@@ -45,15 +63,43 @@ func start() -> void:
 	for file in DirAccess.get_files_at(CACHE_DIR):
 		if not file.contains(_key) and not file.contains(".tmp."):
 			DirAccess.remove_absolute(CACHE_DIR.path_join(file))
-	_names = needed()
-	_group = WorkerThreadPool.add_group_task(_make, _names.size(), -1, false, "music bank")
+	var first := urgent()
+	var rest: Array[String] = []
+	for name: String in needed():
+		if not first.has(name):
+			rest.append(name)
+	_names = first + rest
+	_urgent = first.size()
+	# Les notes urgentes d'abord, seules : le reste ne leur dispute pas le processeur.
+	_groups = [WorkerThreadPool.add_group_task(_make, _urgent, -1, true, "music bank, title")]
+
+
+## À appeler à chaque image : lance le rendu de fond une fois les notes urgentes prêtes.
+func pump() -> void:
+	if _groups.size() != 1 or not WorkerThreadPool.is_group_task_completed(_groups[0]):
+		return
+	_groups.append(
+		WorkerThreadPool.add_group_task(
+			func(i: int) -> void: _make(_urgent + i),
+			_names.size() - _urgent,
+			-1,
+			false,
+			"music bank"
+		)
+	)
 
 
 func is_complete() -> bool:
+	pump()
 	_mutex.lock()
 	var done := _streams.size() == _names.size()
 	_mutex.unlock()
 	return done
+
+
+## Vrai quand toutes ces notes sont prêtes.
+func has_all(names: Array[String]) -> bool:
+	return names.all(func(name: String) -> bool: return fetch(name) != null)
 
 
 ## Null tant que la note n'est pas prête.
@@ -67,9 +113,9 @@ func fetch(name: String) -> AudioStreamWAV:
 ## À appeler avant de libérer le nœud.
 func cancel() -> void:
 	_cancelled = true
-	if _group != -1:
-		WorkerThreadPool.wait_for_group_task_completion(_group)
-		_group = -1
+	for group in _groups:
+		WorkerThreadPool.wait_for_group_task_completion(group)
+	_groups.clear()
 
 
 func _make(index: int) -> void:
