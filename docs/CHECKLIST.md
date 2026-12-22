@@ -44,7 +44,7 @@ Nombre de lignes, compté après nettoyage : **99 lignes retirées comme doublon
 7. **Écosystème relié au jeu** (spec 002, déc. 24) : `eco_sim` n'a aucun utilisateur.
 8. **Éditeur (Kyste) relié aux règles** : maquette inaccessible en jeu.
 9. **Dangers et chasseurs en plus** (chute, maladie, chaleur ; cinq des six chasseurs).
-10. **Motif de quatre notes** (déc. 50) : aucune musique propre.
+10. **Motif de quatre notes** (déc. 50) : composé et branché (`audio/music/`), pas encore écouté.
 11. **Trois lignées et réglage des touches** (déc. 48 et 49, accessibilité).
 
 ---
@@ -521,7 +521,7 @@ Les 15 organes étranges :
 | 🟧 | Sauvegarde automatique, trois lignées, migrations (déc. 48, spec 008 critère 9 ; reprise complète sans test) | une seule partie, copie `.bak` (`game/save_file.gd`) ; ni trois lignées ni migration |
 | 🟧 | Options (image, son, commandes, accessibilité) (touches modifiables) | verre, taille, volume, guide, réduction ; pas de touches |
 | 🟧 | Pause, fin, crédits | pause, bilan et fins de nuit ; pas de crédits |
-| 🟧 | Musique : motif de quatre notes (déc. 50) | accords génératifs, pas de motif |
+| 🟧 | Musique : motif de quatre notes | `audio/music/` (`motif.gd`, `score.gd`, `conductor.gd`) ; à écouter |
 | 🟧 | Récompenses par âge | six dépôts en cellule, trois sur la rive (`progress/catalog.gd`) ; rien au-delà |
 
 ---

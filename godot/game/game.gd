@@ -80,6 +80,8 @@ func _ready() -> void:
 	_progress.attach(_ui)
 	add_child(_ui)
 	add_child(_progress)
+	# La musique lit l'état du jeu et ne le modifie pas (audio/music/conductor.gd).
+	add_child(preload("res://audio/music/conductor.gd").new(self))
 	var trial := "user://partie-essai.sav" if _options.has("autoplay") else "user://partie.sav"
 	_save = SaveFile.new(_options.get("save", trial))
 	_ui.quit_wanted.connect(_quit)
