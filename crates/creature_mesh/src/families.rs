@@ -193,6 +193,66 @@ pub fn fan_wing() -> Result<Recipe, RecipeError> {
     Recipe::with_parts(d.segments, parts, None)
 }
 
+/// Le plan de l'Aplomb : une faux. Une seule paire de voiles, longues et pointues, un bréchet
+/// profond, et une longue queue en fouet à la place des voiles arrière de l'éventail.
+fn sickle() -> Result<Recipe, RecipeError> {
+    let mut d = Draft::new(muscle(70, 45, 150, 170), muscle(24, 60, 128, 60), 96);
+    let rump = d.axis((0, 0), 60, 170, (36, 56));
+    let back = d.axis((rump, 255), 90, 170, (56, 70));
+    let chest = d.axis((back, 255), 160, 210, (82, 64));
+    let nape = d.axis((chest, 255), 120, 52, (64, 59));
+    let head = d.axis((nape, 255), 0, 52, (59, 55));
+    d.tail(rump, 7, 150, (30, 5), 40);
+    // Une vessie de gaz allège le milieu du corps ; la poitrine garde ses muscles.
+    d.segments[back].tissue.organ = Some(Organ {
+        kind: OrganKind::GasSac,
+        size: 130,
+    });
+    let blade = d.segments.len() - 1;
+    d.segments[blade].tissue.veil = Some(Veil {
+        kind: VeilKind::Fin,
+        width_start: 30,
+        width_end: 170,
+    });
+    for (on, way) in [((rump, 120), -260), ((back, 200), 260)] {
+        d.limb(
+            on,
+            &[
+                ([1_000, -500, way / 2], 60, (38, 32)),
+                ([420, -1_000, way + 260], 180, (30, 17)),
+                ([60, -1_000, way - 460], 200, (17, 11)),
+                ([60, -260, 1_000], 60, (12, 8)),
+            ],
+            Foot::Digitigrade,
+        );
+    }
+    d.fan(
+        (chest, 40),
+        &[
+            ([1_000, 560, -80], 230, (30, 18), 330),
+            ([1_000, 160, 330], 300, (18, 11), 480),
+        ],
+        &[
+            ([1_000, 20, 120], 840),
+            ([1_000, 0, -300], 1_080),
+            ([1_000, -20, -820], 900),
+            ([560, -30, -1_000], 760),
+            ([130, -40, -1_000], 620),
+        ],
+        (660, 440),
+        255,
+    );
+    // Deux yeux au bout de pédoncules, un petit au milieu ; pas de tête marquée.
+    let stalk = (32, 235);
+    d.grow_front(Front::Stalks, head, 0, stalk, 0);
+    let parts = vec![
+        d.mouth(head, 130, 118),
+        d.eye((head, STALK / 2), stalk.0, 68, true),
+        d.eye((head, 90), 0, 34, false),
+    ];
+    Recipe::with_parts(d.segments, parts, None)
+}
+
 /// La dalle. Des lobes soudés élargissent le tronc ; une couronne de rayons charnus entoure
 /// la bouche, et cinq yeux affleurent sur le dos.
 pub fn slab() -> Result<Recipe, RecipeError> {
@@ -472,7 +532,7 @@ pub fn ambusher() -> Result<Recipe, RecipeError> {
     rebuilt(&boulder()?, &Build::uniform(600))
 }
 
-/// L'Aplomb : l'éventail en plus grand, assez pour emporter une proie de vingt kilos.
+/// L'Aplomb : son plan à lui, assez grand pour emporter une proie de vingt kilos.
 pub fn plunger() -> Result<Recipe, RecipeError> {
-    rebuilt(&fan_wing()?, &Build::uniform(1_350))
+    rebuilt(&sickle()?, &Build::uniform(1_350))
 }

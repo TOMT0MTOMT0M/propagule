@@ -137,8 +137,8 @@ Les trois corps fixes (`families::hunter`, `ambusher`, `plunger`) servent quand 
 
 - **Coureuse** (`families.rs`, `dart`) : un trait horizontal. Bassin étroit, taille pincée, poitrail profond en avant, longue queue raide en balancier, mât dressé au-dessus des épaules. 40,7 kg, pointe 13,4 m/s (avant : 37,8 kg, 13,5 m/s).
 - **Affût** (`boulder`) : un rocher. Dos en bosse, moignon de queue en lame, pattes courtes palmées, couronne de sept rayons relevée. 48,7 kg, 7,8 m/s à terre, 2,5 m/s dans l'eau (avant : 49,8 kg, 8,0 et 2,2).
-- **Aplomb** : toujours l'éventail agrandi (à faire).
+- **Aplomb** (`sickle`) : une faux. Une seule paire de voiles longues et pointues, bréchet profond, longue queue en fouet à la place des voiles arrière. 38,7 kg, plane toujours (`Glide`), envergure 5,3 m (limite de la faune : 5,6 m ; avant : 36,9 kg, 5,2 m).
 
 **Sans DLL** : la DLL posée ne connaît pas ces plans. Godot les lit dans `godot/creature/scripts/fixed_bodies.gd` (recettes encodées en hexadécimal), fichier écrit par `cargo run -p creature_mesh --example fixed_bodies -- godot/creature/scripts/fixed_bodies.gd` puis `gdformat`. À relancer après tout changement de ces plans. Quand la DLL sera refaite, pont et fichier donneront les mêmes octets ; on pourra alors supprimer le fichier et rendre `ShoreCast.recipe` à `CreatureBody`.
 
-Limites : en partie normale les chasseurs sont tirés par la Donne, ces corps ne se voient donc que sans tirage ; jamais vus chasser sur la rive ; la simulation (`ShoreSim`, dans la DLL) garde les chiffres des anciens corps fixes. Planche : `out/essaim/dir-creatures/lot-s1/planche.png`.
+Limites : en partie normale les chasseurs sont tirés par la Donne, ces corps ne se voient donc que sans tirage ; jamais vus chasser sur la rive ; la simulation (`ShoreSim`, dans la DLL) garde les chiffres des anciens corps fixes. Planches : `out/essaim/dir-creatures/lot-s1/planche.png`, `planche-aplomb.png` (au sol et en vol).
