@@ -75,3 +75,14 @@ Prises au nom de Tom, à sa demande d'inventer librement. Toutes : **provisoire,
 Tom demande de passer à la dernière version de Godot pour le rendu (ombres de contact, occlusion ambiante à rebonds multiples, chargement progressif des textures). Godot 4.8 stable est sorti le 10/12/2026 (vérifié : l'archive existe sur le dépôt officiel `godotengine/godot`, 70 Mo). Le pont est compilé pour l'API 4.7, qui tourne dans 4.8 sans changement selon la règle de compatibilité de godot-rust.
 
 Méthode : après la vague en cours (les agents utilisent 4.7.2), essai sur une branche à part `essai/godot-4.8`, 4.8 installé à côté de 4.7.2 dans `T:\tools\godot\`. Mêmes captures avant/après, journaux lus. Si tout se lance et que le rendu n'est pas moins bon : on bascule (CLAUDE.md, scripts, essaim.md). Sinon on reste en 4.7.2 et on note pourquoi. Ça ne remplace pas l'assemblage : les deux se font.
+
+## Assemblage du jeu (22/12/2026)
+
+Choix faits pendant l'assemblage, voir la [spec 010](../specs/010-assemblage.md). Toutes : **provisoire, à valider par Tom**.
+
+| # | Question | Décision | Statut |
+|---|---|---|---|
+| 54 | Quelle taille pour la première créature ? | Environ 19 kg, patte de 50 cm, robe ambre comme la cellule ; la chasseuse pèse environ 50 kg. | provisoire, à valider par Tom |
+| 55 | Que se passe-t-il à la mort, sans couvée ? | On repart de la rive de départ avec le même corps, et 30 s sans chasseuse. | provisoire, à valider par Tom |
+| 56 | Que se passe-t-il après l'aube ? | Un jour de plus, 15 % plus froid à chaque fois, tant que la suite de l'âge n'existe pas. | provisoire, à valider par Tom |
+| 57 | Combien dure la première journée ? | Dix minutes, dont la nuit ; dormir au gîte la fait passer en vingt secondes. | provisoire, à valider par Tom |

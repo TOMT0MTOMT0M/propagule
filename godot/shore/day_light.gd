@@ -4,7 +4,7 @@ extends RefCounted
 
 const DUSK_TURN := 56.0
 const DAWN_TURN := 208.0
-const MOON := Vector2(36.0, 150.0)
+const MOON := Vector2(30.0, -62.0)
 const MOON_TONE := Color(0.60, 0.72, 1.0)
 const MOON_POWER := 0.95
 const NIGHT_AIR := Color(0.20, 0.30, 0.52)
@@ -62,7 +62,7 @@ func apply(hour: float) -> void:
 	var air: Environment = _land._environment
 	air.background_energy_multiplier = lerpf(1.0, 0.07, night)
 	air.ambient_light_color = NIGHT_AIR
-	air.ambient_light_sky_contribution = 1.0 - 0.75 * night
+	air.ambient_light_sky_contribution = 1.0 - 0.9 * night
 	air.adjustment_saturation = 1.0 - 0.35 * night
 	air.fog_light_energy = _fog_power * lerpf(1.0, 0.05, night)
 	air.volumetric_fog_ambient_inject = 0.12 * (1.0 - night)

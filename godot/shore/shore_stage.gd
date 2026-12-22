@@ -47,8 +47,8 @@ const SUN_HOURS: Array[float] = [15.0, 18.5, 20.0, 30.0]
 const DAY := 195.0
 ## Le joueur reste ambre d'un âge à l'autre : la robe garde la teinte de la cellule.
 const COAT := {
-	"color_base": Color(0.46, 0.255, 0.075),
-	"color_mark": Color(0.15, 0.075, 0.030),
+	"color_base": Color(0.47, 0.335, 0.115),
+	"color_mark": Color(0.16, 0.095, 0.040),
 	"color_belly": Color(0.74, 0.56, 0.32),
 }
 const AIM_SPEED := 2.6
@@ -115,7 +115,7 @@ func _ready() -> void:
 	var coat := _look(0, HEIR_SIZE)
 	coat["skin"].merge(COAT, true)
 	coat["down_root"] = Color(0.20, 0.11, 0.035)
-	coat["down_tip"] = Color(0.72, 0.46, 0.18)
+	coat["down_tip"] = Color(0.72, 0.54, 0.24)
 	player.grow(CreatureBody.heir(cell), coat)
 	hunter.grow(CreatureBody.hunter(), _look(1, HUNTER_SIZE))
 	land = Land.new()
@@ -237,6 +237,8 @@ func _begin() -> void:
 	if options.has("prowl"):
 		_lair = _start + Vector2(5.0, 9.0)
 		_sim.force_prowl()
+		if _pilot != null:
+			_pilot.bait = 30.0
 	if options.has("hour"):
 		_sim.force_hour(float(options["hour"]))
 	var at := _start
@@ -525,6 +527,15 @@ func _move_camera(delta: float) -> void:
 		var out := den.place + den.mouth * 7.0 + den.mouth.orthogonal() * 2.5
 		eye = Vector3(out.x, den.position.y + 1.7, out.y)
 		target = den.position + Vector3.UP * 1.0
+		turn = Basis.looking_at(target - eye)
+	# Un talus entre l'œil et le corps : on monte au-dessus et on plonge le regard.
+	var lift := 0.0
+	for part: float in [0.2, 0.4, 0.6, 0.8]:
+		var spot := target.lerp(eye, part)
+		var over: float = land.ground.height(spot.x, spot.z) + 0.15 - spot.y
+		lift = maxf(lift, over / part)
+	if lift > 0.02:
+		eye.y += lift
 		turn = Basis.looking_at(target - eye)
 	eye.y = maxf(eye.y, land.ground.height(eye.x, eye.z) + 0.25)
 	eye.y = maxf(eye.y, land.water_level(eye.z) + 0.2)

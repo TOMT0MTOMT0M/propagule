@@ -139,13 +139,13 @@ func _draw_goal() -> void:
 	draw_string(_font, at, _goal_words, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
 
 
-## Trois chevrons autour du centre, du côté de la chasseuse : on la situe sans le son.
+## Trois chevrons emboîtés, pointés du côté de la chasseuse : on la situe sans le son.
 func _draw_threat() -> void:
 	var middle := size * 0.5
 	for i in 3:
-		var way := Vector2.UP.rotated(_threat + (i - 1) * 0.13)
-		var root := middle + way * 300.0
-		var side := way.orthogonal() * 15.0
+		var way := Vector2.UP.rotated(_threat)
+		var root := middle + way * (280.0 + i * 24.0)
+		var side := way.orthogonal() * (20.0 + i * 5.0)
 		var line := PackedVector2Array([root + side, root + way * 16.0, root - side])
 		draw_polyline(line, SHADE, 11.0, true)
 		draw_polyline(line, DANGER, 6.0, true)

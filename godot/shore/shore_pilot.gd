@@ -7,6 +7,9 @@ var run := false
 var act := false
 var jump := false
 
+## Tourne en rond tant de secondes, pour se faire trouver (`--prowl`).
+var bait := 0.0
+
 var _drunk := 0.0
 var _side := 0.0
 
@@ -22,6 +25,10 @@ func steer(stage: Node, delta: float) -> void:
 		run = true
 		jump = at.distance_to(hunter) < 2.6
 		_walk(stage, at, at + (at - hunter).normalized() * 6.0)
+		return
+	if bait > 0.0:
+		bait -= delta
+		wish = Vector2.from_angle(bait * 0.5)
 		return
 	if state["target"] == 2 and _drunk < 3.0:
 		act = true
