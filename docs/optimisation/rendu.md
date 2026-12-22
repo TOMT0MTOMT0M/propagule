@@ -2,7 +2,7 @@
 
 > **Obsolète en partie (22/12/2026).** La rive est à 100 % de netteté par défaut (et non 0,67), et la GI en demi-résolution (ligne 2) est faite. Lire [docs/technique/reglages-video.md](../technique/reglages-video.md) et [mesures.md](mesures.md).
 
-Lecture du code seulement, aucune mesure : les gains sont des estimations. Cible : 60 images/s en 1080p sur RTX 3060 Ti. La scène visée est la rive (paysage, profil « eleve » par défaut, FSR 2 à 0,67, SDFGI, brouillard volumétrique, flou de profondeur). Les numéros de ligne peuvent bouger : d'autres agents modifient le code. Chemins depuis `godot/`.
+Lecture du code seulement, aucune mesure : les gains sont des estimations. Cible à l'écriture : 60 images/s en 1080p sur RTX 3060 Ti. Depuis la décision 85 de Tom (22/12/2026, 18 h 30) : photoréalisme d'abord, plancher à 30 images/s, soit 33,3 ms par image, en 1080p sur RTX 3060 Ti ; 60 images/s (16,7 ms) reste un objectif d'optimisation, plus un critère de refus. La scène visée est la rive (paysage, profil « eleve » par défaut, FSR 2 à 0,67, SDFGI, brouillard volumétrique, flou de profondeur). Les numéros de ligne peuvent bouger : d'autres agents modifient le code. Chemins depuis `godot/`.
 
 | # | Quoi | Où | Changement | Gain | Pourquoi | Min | Risque visuel |
 |---|---|---|---|---|---|---|---|

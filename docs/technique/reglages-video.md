@@ -2,6 +2,8 @@
 
 État au 22/12/2026. Lu dans `godot/bake/video.gd` et ses usages. `VideoSettings` est la **seule** source des réglages d'image.
 
+> Depuis la décision 85 de Tom (22/12/2026, 18 h 30) : photoréalisme d'abord, plancher à 30 images/s, soit 33,3 ms par image, en 1080p sur RTX 3060 Ti ; 60 images/s (16,7 ms) reste un objectif d'optimisation, plus un critère de refus.
+
 ## Principe
 
 - Le fichier enregistre ce que le joueur a réglé : `user://settings.cfg`, section `video`.

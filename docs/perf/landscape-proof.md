@@ -6,7 +6,7 @@ Scène : `godot/scenes/landscape_proof.tscn`, code dans `godot/landscape/`. Reli
 
 ## Temps par image
 
-`-- --bench=1,2` : synchro verticale coupée, 1920×1080, 3 s de chauffe puis 10 s sur le même parcours. RTX 3060 Ti, objectif 16,7 ms.
+`-- --bench=1,2` : synchro verticale coupée, 1920×1080, 3 s de chauffe puis 10 s sur le même parcours. RTX 3060 Ti, objectif 16,7 ms à l'époque de ces mesures. Depuis la décision 85 de Tom (22/12/2026, 18 h 30) : photoréalisme d'abord, plancher à 30 images/s, soit 33,3 ms par image, en 1080p sur RTX 3060 Ti ; 60 images/s (16,7 ms) reste un objectif d'optimisation, plus un critère de refus. Mesures récentes : `docs/optimisation/mesures.md`.
 
 | Version | Moyen : moyenne / p99 | Élevé : moyenne / p99 | Triangles, élevé | VRAM, élevé |
 |---|---|---|---|---|

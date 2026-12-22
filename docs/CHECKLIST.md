@@ -658,7 +658,7 @@ Décision de Tom : après l'intégration complète. Hors des comptes « à faire
 | ⬜ | 2.5 | 1 BC7 et couverture alpha dans les mips | `gpu_bake.gd` : `generate_mipmaps` sans `compress` |
 | 🟧 | 4.4 | Niveaux d'animation selon la distance | non fait |
 | 🟧 | spec 003 | Coût sous 1 ms à chaque niveau | niveaux allégé et minimal non mesurés |
-| 🟧 | déc. 11 | 60 images/s photoréaliste (spec 001, spec 008 critère 11) | mesurée sur la rive le 22 déc., non tenue, machine chargée (`optimisation/mesures.md`) |
+| 🟧 | déc. 11, déc. 85 | Photoréaliste à 30 images/s au moins (33,3 ms ; 60 n'est plus un critère de refus) | rive mesurée le 22 déc. sous charge : « moyen » 16,4 ms (tenu), « élevé » 52 ms (non tenu, à refaire au calme) (`optimisation/mesures.md`) |
 
 ---
 

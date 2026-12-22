@@ -81,7 +81,7 @@ Chaque point est porté par une direction du studio ; l'avancement est dans son 
 ## Jamais vérifié
 
 - **Le son à l'oreille** : aucune session ne peut écouter ; les sons sont seulement analysés. Extraits dans `out/studio/son/`. Fonctionnement, branchements et limites du son : [son/](son/README.md). Pas encore relié au jeu : le son de la Trame, le frôlement d'herbe haute, le retrait du fond en danger sur la rive.
-- **La performance** : une première mesure sur la rive, machine chargée ([mesures.md](optimisation/mesures.md)) : 60 images/s non tenues (24,7 ms par image à 100 % de netteté, profil « élevé »). À refaire au calme. Les gains notés dans les listes de [optimisation/](optimisation/) restent des estimations.
+- **La performance** : plancher à 30 images/s (33,3 ms) en 1080p depuis la décision 85 ; 60 images/s n'est plus un critère de refus. Rive mesurée à 18 h 30, machine chargée ([mesures.md](optimisation/mesures.md)) : profil « moyen » 16,4 ms (tenu), profil « élevé » 52 ms (non tenu, charge ou régression non établi ; 9,6 M de triangles contre 17,5 M le midi). Mesure au calme à faire à l'intégration.
 - **La manette**, dans aucun écran.
 - Ce que Tom n'a pas signalé n'est pas pour autant essayé : on ne sait pas jusqu'où son essai est allé (vol, plongée, nuit entière, portée).
 - **La durée réelle** d'une phase cellule et d'une journée, et la difficulté : toutes les valeurs de jeu sont provisoires.

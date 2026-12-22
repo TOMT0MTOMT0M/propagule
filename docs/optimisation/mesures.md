@@ -1,6 +1,6 @@
 # Mesures de performance
 
-Tenu par `dir-technique`, seule direction à mesurer. Machine : le PC de Tom, RTX 3060 Ti, 1080p. Cible : 16,7 ms par image (60 images/s).
+Tenu par `dir-technique`, seule direction à mesurer. Machine : le PC de Tom, RTX 3060 Ti, 1080p. Cible : Depuis la décision 85 de Tom (22/12/2026, 18 h 30) : photoréalisme d'abord, plancher à 30 images/s, soit 33,3 ms par image, en 1080p sur RTX 3060 Ti ; 60 images/s (16,7 ms) reste un objectif d'optimisation, plus un critère de refus. Les relevés d'avant 18 h 30 sont commentés contre 16,7 ms.
 
 Chaque ligne dit dans quelles conditions la mesure a été prise. Une mesure faite avec d'autres fenêtres Godot ouvertes gonfle les durées : seuls les écarts entre lignes d'une même série sont fiables.
 
@@ -52,4 +52,4 @@ Banc de la rive (`landscape_proof.tscn -- --bench=N`), 1080p, arbre de travail a
 
 - Triangles en « élevé » : 17,5 M (13 h 50) → 9,6 M après le lot « triangles » de `dir-monde` (`3a9653d`). Appels de dessin : environ 1 590 → 1 375.
 - Temps en « élevé » : 24,7 ms à 13 h 50 (deux fenêtres ouvertes) contre 52 ms ici (trois fenêtres, carte saturée). Charge des autres fenêtres ou régression (étalonnage, brume, ombres de contact, reflets du ciel, doubles d'ombre entrés depuis) : **non établi**. À refaire au calme à l'intégration de 20 h, puis en coupant un effet à la fois si l'écart reste.
-- « Moyen » tient 60 images/s même sous cette charge (16,4 ms de moyenne, p99 à 24 ms).
+- « Moyen » tient le plancher de 33,3 ms avec marge, et même 60 images/s en moyenne, sous cette charge (16,4 ms de moyenne, p99 à 24 ms). « Élevé » ne tient pas 33,3 ms dans ces conditions (52 ms).
