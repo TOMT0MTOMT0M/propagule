@@ -150,3 +150,4 @@ Les lignes 66 et 70 sont des demandes de Tom ; les autres sont les choix faits p
 |---|---|---|---|
 | 83 | Pourcentages ou nombres à l'écran ? | Pourcentages pour les traits et les comparaisons, nombres pour les décomptes d'actes (grains, proies, divisions, frôlements). Le classement du bilan montre chaque lignée en part de la meilleure (100 %). | demande de Tom (pourcentages), répartition provisoire à valider |
 | 84 | Que se passe-t-il à la première ouverture ? | Le jeu choisit seul La Filante, l'allure Vive et les Basses rues ; le menu vient ensuite. | provisoire, à valider par Tom |
+| 85 | Quelle cible d'images par seconde ? | Décision de Tom, 22/12 à 18 h 30 : le rendu photoréaliste passe d'abord. Plancher : 30 images/s (33,3 ms) en 1080p sur RTX 3060 Ti ; on optimise ensuite. L'ancienne cible de 60 images/s n'est plus un critère de refus d'un lot. Priorité image : réalisme du terrain et des textures. | décidé par Tom |
