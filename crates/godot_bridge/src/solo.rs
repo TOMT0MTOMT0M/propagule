@@ -1,7 +1,8 @@
 //! Partie locale : un serveur et ses clients dans le même processus, reliés par le canal
 //! mémoire. L'affichage ne lit que ce que le client a reçu.
 
-use core_sim::{World, WorldConfig, TICK_HZ};
+use core_sim::{Complements, PlayerId, SiteModifiers, World, WorldConfig, TICK_HZ};
+use creature_core::cell::CellRecipe;
 use protocol::{Command, Draft, Event};
 use server::{Bot, Client, ClientState, Server, ServerConfig};
 use transport::memory::{memory_link, MemoryClient, MemoryServer};
@@ -34,15 +35,49 @@ pub struct Solo {
     drafts: Vec<Draft>,
 }
 
+/// Ce qui distingue une partie d'une autre, en plus de la graine.
+#[derive(Clone, Debug, Default)]
+pub struct Opening {
+    pub rivals: u8,
+    /// Règles de la spec 009.
+    pub complements: Complements,
+    pub site: SiteModifiers,
+    /// Forme et palier d'une lignée reprise.
+    pub lineage: Option<(CellRecipe, u8)>,
+}
+
 impl Solo {
     pub fn start(seed: u64, rivals: u8) -> Self {
+        Self::open(
+            seed,
+            Opening {
+                rivals,
+                ..Opening::default()
+            },
+        )
+    }
+
+    pub fn open(seed: u64, opening: Opening) -> Self {
         let (transport, connector) = memory_link();
-        let world = World::new(seed, WorldConfig::default());
+        let rivals = opening.rivals;
+        let mut config = WorldConfig {
+            complements: opening.complements,
+            site: opening.site,
+            ..WorldConfig::default()
+        };
+        if let Some((recipe, tier)) = opening.lineage {
+            config.player_recipe = recipe;
+            config.player_tier = tier;
+        }
+        let window = config.complements.mouth_window;
+        let world = World::new(seed, config);
         // Le joueur se connecte le premier.
         let client = Client::new(connector.connect());
         let rivals = (0..rivals.min(MAX_RIVALS)).map(|n| {
             let seed = seed.wrapping_add(n.into());
-            Bot::new(connector.connect(), seed)
+            let mut bot = Bot::new(connector.connect(), seed);
+            bot.mouth_window = window;
+            bot
         });
         let mut solo = Self {
             server: Server::new(world, transport, ServerConfig::default()),
@@ -107,6 +142,15 @@ impl Solo {
     pub fn force_tier(&mut self, tier: u8) {
         if let ClientState::Connected(welcome) = self.client.state() {
             self.server.force_tier(welcome.player, tier);
+        }
+    }
+
+    /// Le monde et le numéro du joueur, pour les lectures qui ne passent pas encore par le
+    /// protocole (bilan, surcroît, tempéraments) : partie locale seulement.
+    pub fn insight(&self) -> Option<(&World, PlayerId)> {
+        match self.client.state() {
+            ClientState::Connected(welcome) => Some((self.server.world(), welcome.player)),
+            _ => None,
         }
     }
 
@@ -226,6 +270,29 @@ mod tests {
         let events = solo.take_events();
         let drafted = |e: &Event| matches!(e, Event::Drafted { .. });
         assert!(events.iter().any(drafted));
+    }
+
+    #[test]
+    fn a_lineage_resumes_and_finishes_the_phase() {
+        let recipe = creature_core::cell::random_cell(3);
+        let mut solo = Solo::open(
+            4,
+            Opening {
+                complements: Complements::ALL,
+                site: SiteModifiers::for_site(2),
+                lineage: Some((recipe.clone(), 5)),
+                ..Opening::default()
+            },
+        );
+        assert_eq!(solo.presenter.player().cell.tier, 5);
+        solo.force_tier(6);
+        (0..30).for_each(|_| solo.advance(FRAME));
+        solo.divide();
+        (0..30).for_each(|_| solo.advance(FRAME));
+        let (world, me) = solo.insight().unwrap();
+        assert!(world.phase_complete(me));
+        assert_eq!(world.report(me).unwrap().divisions, 1);
+        assert_eq!(world.species()[0].recipe, recipe);
     }
 
     #[test]

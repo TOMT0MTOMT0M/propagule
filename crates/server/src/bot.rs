@@ -1,4 +1,4 @@
-use core_sim::rules::can_eat;
+use core_sim::rules::{can_eat, too_small};
 use core_sim::{Rng, Vec2};
 use protocol::{Command, EntityKind, Event, View, WIRE_UNITS_PER_UM};
 use transport::Transport;
@@ -26,6 +26,8 @@ pub struct Bot<T: Transport> {
     clock: u32,
     wish: (i8, i8),
     pressing: bool,
+    /// La partie applique la fenêtre des bouches (spec 009) : ne pas viser trop petit.
+    pub mouth_window: bool,
     pub meals: u32,
     pub deaths: u32,
 }
@@ -38,6 +40,7 @@ impl<T: Transport> Bot<T> {
             clock: 0,
             wish: (0, 0),
             pressing: false,
+            mouth_window: false,
             meals: 0,
             deaths: 0,
         }
@@ -58,6 +61,10 @@ impl<T: Transport> Bot<T> {
             self.decide();
         }
         self.client.send();
+    }
+
+    fn takes(&self, eater: i32, prey: i32) -> bool {
+        can_eat(eater, prey) && !(self.mouth_window && too_small(eater, prey))
     }
 
     fn decide(&mut self) {
@@ -82,7 +89,7 @@ impl<T: Transport> Bot<T> {
             let there = Vec2 { x: e.x, y: e.y };
             let radius = i32::from(e.radius);
             let dist_sq = here.dist_sq(there);
-            if e.identity.kind == EntityKind::Cell && can_eat(radius, my_radius) {
+            if e.identity.kind == EntityKind::Cell && self.takes(radius, my_radius) {
                 let gap = here.to(there).length() - radius - my_radius;
                 if gap < FEAR && threat.is_none_or(|(g, _, _)| gap < g) {
                     threat = Some((gap, e.id, there));
@@ -91,7 +98,7 @@ impl<T: Transport> Bot<T> {
             }
             let cost = match e.identity.kind {
                 EntityKind::Food => dist_sq,
-                EntityKind::Cell if can_eat(my_radius, radius) => dist_sq / PREY_DETOUR,
+                EntityKind::Cell if self.takes(my_radius, radius) => dist_sq / PREY_DETOUR,
                 EntityKind::Cell => continue,
             };
             if goal.is_none_or(|(c, _, _)| cost < c) {

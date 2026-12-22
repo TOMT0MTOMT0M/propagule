@@ -17,6 +17,7 @@ mod grid;
 mod motion;
 mod rng;
 pub mod rules;
+pub mod shore;
 mod vec2;
 mod world;
 

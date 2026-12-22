@@ -6,20 +6,21 @@
 
 mod creature;
 mod presenter;
+mod shore;
 mod solo;
 mod walker;
 
 use std::collections::BTreeMap;
 
-use core_sim::rules::{self, APPETITE_STREAK};
-use core_sim::{TICK_HZ, UNITS_PER_UM};
+use core_sim::rules::{self, APPETITE_STREAK, PLAYER_START_TIER};
+use core_sim::{Complements, SiteModifiers, TICK_HZ, UNITS_PER_UM};
 use creature_core::cell::angle::UNIT;
 use creature_core::cell::{self, CellRecipe, CellStats};
 use godot::prelude::*;
 
 use presenter::{position, CellPose};
 use protocol::{Event, RejectReason, FULL, PREY};
-use solo::{Solo, MAX_RIVALS, RIVALS};
+use solo::{Opening, Solo, MAX_RIVALS, RIVALS};
 
 struct PropaguleExtension;
 
@@ -35,6 +36,8 @@ struct PropaguleBridge {
     solo: Option<Solo>,
     /// Recettes déjà converties ; Godot partage ensuite le même tampon.
     recipes: BTreeMap<u8, PackedByteArray>,
+    /// Fenêtre des bouches allumée (spec 009).
+    window: bool,
 }
 
 #[godot_api]
@@ -86,6 +89,135 @@ impl PropaguleBridge {
     #[func]
     fn start_solo_with_rivals(&mut self, seed: i64, rivals: i64) {
         self.start(seed, rivals.clamp(0, MAX_RIVALS.into()) as u8);
+    }
+
+    /// La partie du jeu : règles de la spec 009 allumées. `options`, toutes facultatives :
+    /// `seed`, `rivals`, `site` (1 à 9, 0 neutre), puis, pour reprendre une lignée, `recipe` et
+    /// `tier`.
+    #[func]
+    fn start_game(&mut self, options: VarDictionary) {
+        let number = |key: &str, default: i64| {
+            let value = options.get(key).unwrap_or_default();
+            value.try_to::<i64>().unwrap_or(default)
+        };
+        let recipe = options.get("recipe").unwrap_or_default();
+        let recipe = recipe.try_to::<PackedByteArray>().ok();
+        let recipe = recipe.and_then(|r| decode(&r));
+        let tier = number("tier", 0).clamp(0, 5) as u8;
+        self.recipes.clear();
+        self.window = true;
+        self.solo = Some(Solo::open(
+            number("seed", 1) as u64,
+            Opening {
+                rivals: number("rivals", RIVALS.into()).clamp(0, MAX_RIVALS.into()) as u8,
+                complements: Complements::ALL,
+                site: SiteModifiers::for_site(number("site", 0).clamp(0, 255) as u8),
+                lineage: recipe
+                    .filter(|_| tier >= PLAYER_START_TIER)
+                    .map(|r| (r, tier)),
+            },
+        ));
+    }
+
+    /// Le palier voulu est transmis à la lignée : la phase est finie.
+    #[func]
+    fn phase_complete(&self) -> bool {
+        let known = self.solo.as_ref().and_then(Solo::insight);
+        known.is_some_and(|(world, me)| world.phase_complete(me))
+    }
+
+    /// Bilan de la partie : `seconds`, `food` (grains par sorte), `prey`, `divisions`,
+    /// `organelles` (sortes gardées, dans l'ordre), `deaths`, `lost` (paliers), `touched`,
+    /// `grazed`. Vide sans partie.
+    #[func]
+    fn report(&self) -> VarDictionary {
+        let known = self.solo.as_ref().and_then(Solo::insight);
+        let Some(report) = known.and_then(|(world, me)| world.report(me)) else {
+            return VarDictionary::new();
+        };
+        let food: PackedInt32Array = report.eaten_food.iter().map(|n| *n as i32).collect();
+        let organelles: PackedInt32Array = report.organelles.iter().map(|k| *k as i32).collect();
+        let lost: i64 = report.deaths.iter().map(|d| i64::from(d.lost)).sum();
+        vdict! {
+            "seconds" => report.ticks as f32 / TICK_HZ as f32,
+            "food" => &food,
+            "prey" => i64::from(report.eaten_prey),
+            "divisions" => i64::from(report.divisions),
+            "organelles" => &organelles,
+            "deaths" => report.deaths.len() as i64,
+            "lost" => lost,
+            "touched" => i64::from(report.touched),
+            "grazed" => i64::from(report.grazed),
+        }
+    }
+
+    /// Classement des lignées : `owner` (comme dans `cells`) et `points` sur 100.
+    #[func]
+    fn ranking(&self) -> Array<VarDictionary> {
+        let mut out = Array::new();
+        if let Some((world, _)) = self.solo.as_ref().and_then(Solo::insight) {
+            for (id, points) in world.ranking() {
+                out.push(&vdict! { "owner" => i64::from(id), "points" => i64::from(points) });
+            }
+        }
+        out
+    }
+
+    /// Ce que la lignée garde d'une partie à l'autre : `recipe` et `tier`. Vide sans partie.
+    #[func]
+    fn lineage(&self) -> VarDictionary {
+        let known = self.solo.as_ref().and_then(Solo::insight);
+        let Some((world, player)) = known.and_then(|(w, me)| Some((w, w.player(me)?))) else {
+            return VarDictionary::new();
+        };
+        let recipe = &world.species()[usize::from(player.species)].recipe;
+        vdict! {
+            "recipe" => &PackedByteArray::from(cell::encode(recipe).as_slice()),
+            "tier" => i64::from(player.lineage_tier),
+        }
+    }
+
+    /// Le joueur porte un surcroît : il luit, traîne et attire.
+    #[func]
+    fn surplus(&self) -> bool {
+        let known = self.solo.as_ref().and_then(Solo::insight);
+        known.is_some_and(|(world, me)| world.surplus(me))
+    }
+
+    /// Caractère d'une espèce : 0 ordinaire, 1 craintive, 2 opportuniste, 3 embusquée, 4 grégaire.
+    #[func]
+    fn temperament(&self, species: i64) -> i64 {
+        let known = self.solo.as_ref().and_then(Solo::insight);
+        known.map_or(0, |(world, _)| {
+            world.temperament(species.clamp(0, 255) as u8) as i64
+        })
+    }
+
+    /// Vécu depuis la dernière division, à lire avant `send_divide` : `meals`, `prey`, `grazed`,
+    /// `touched`, `famine` (secondes).
+    #[func]
+    fn experience(&self) -> VarDictionary {
+        let known = self.solo.as_ref().and_then(Solo::insight);
+        let Some(e) = known.and_then(|(world, me)| world.experience(me)) else {
+            return VarDictionary::new();
+        };
+        vdict! {
+            "meals" => i64::from(e.meals),
+            "prey" => i64::from(e.prey),
+            "grazed" => i64::from(e.grazed),
+            "touched" => i64::from(e.touched),
+            "famine" => e.famine as f32 / TICK_HZ as f32,
+        }
+    }
+
+    /// Part de la réserve perdue au contact d'une chasseuse, de 0 à 1.
+    #[func]
+    fn touch_loss(&self) -> f64 {
+        if self.window {
+            f64::from(rules::touch_cost(1_000)) / 1_000.0
+        } else {
+            0.0
+        }
     }
 
     /// Direction voulue, longueur de 0 à 1. Elle reste valable jusqu'à la suivante.
@@ -213,7 +345,7 @@ impl PropaguleBridge {
                 .recipes
                 .entry(cell.species)
                 .or_insert_with(|| PackedByteArray::from(bytes));
-            out.push(&cell_dictionary(&cell, &me, recipe));
+            out.push(&cell_dictionary(&cell, &me, recipe, self.window));
         }
         out
     }
@@ -296,6 +428,7 @@ impl PropaguleBridge {
 
     fn start(&mut self, seed: i64, rivals: u8) {
         self.recipes.clear();
+        self.window = false;
         self.solo = Some(Solo::start(seed as u64, rivals));
     }
 }
@@ -408,12 +541,18 @@ fn sim_radius(micrometers: f32) -> i32 {
 /// `threat` : assez grande pour manger le joueur ; `edible` : assez petite pour être mangée.
 /// Une sœur (même lignée, voir `EVENT_DIVIDED`) n'est ni l'un ni l'autre : à l'appelant de
 /// l'écarter, le protocole ne le dit pas.
-fn cell_dictionary(cell: &CellPose, me: &CellPose, recipe: &PackedByteArray) -> VarDictionary {
+fn cell_dictionary(
+    cell: &CellPose,
+    me: &CellPose,
+    recipe: &PackedByteArray,
+    window: bool,
+) -> VarDictionary {
     let (size, mine) = (sim_radius(cell.radius), sim_radius(me.radius));
     let other = me.id != 0 && cell.id != me.id;
+    let takes = |a: i32, b: i32| rules::can_eat(a, b) && !(window && rules::too_small(a, b));
     vdict! {
-        "threat" => other && rules::can_eat(size, mine),
-        "edible" => other && rules::can_eat(mine, size),
+        "threat" => other && takes(size, mine),
+        "edible" => other && takes(mine, size),
         "id" => i64::from(cell.id),
         "species" => i64::from(cell.species),
         "owner" => i64::from(cell.owner),

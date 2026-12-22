@@ -11,6 +11,11 @@ const EFFICIENCY: f32 = creature_core::tuning::MUSCLE_EFFICIENCY_PM as f32 / 1_0
 const GRIP: f32 = 0.7 * GRAVITY;
 /// À bout de souffle, on ne repart qu'avec cette part de la réserve.
 const RECOVERED: f32 = 0.2;
+/// Eau, en longueurs de patte : le courant prend au genou, on nage au ventre.
+const WADE: f32 = 0.35;
+const FLOAT: f32 = 0.75;
+/// Nager vide le souffle en tant de secondes ; provisoire.
+const SWIM_SECONDS: f32 = 40.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Air {
@@ -36,6 +41,8 @@ pub struct Limits {
     /// Dépense tenable au-delà du repos, watts de nourriture.
     pub spare: f32,
     pub leg: f32,
+    /// Nage en surface.
+    pub swim: f32,
 }
 
 impl Limits {
@@ -53,6 +60,7 @@ impl Limits {
             jump_cost: si(c.costs.jump_mj),
             spare: si(c.endurance.aerobic_mw.saturating_sub(c.endurance.rest_mw)),
             leg: si(c.ground.leg_length_mm).max(0.02),
+            swim: si(c.swim.surface_mm_s),
         }
     }
 }
@@ -76,6 +84,8 @@ pub struct Walker {
     /// Souffle restant, de 0 à 1.
     pub breath: f32,
     pub winded: bool,
+    /// Eau sous le corps, en mètres.
+    pub depth: f32,
 }
 
 impl Walker {
@@ -94,7 +104,23 @@ impl Walker {
             coil: 0.0,
             breath: 1.0,
             winded: false,
+            depth: 0.0,
         }
+    }
+
+    pub fn swimming(&self) -> bool {
+        self.depth > self.limits.leg * FLOAT
+    }
+
+    /// Le courant emporte selon l'immersion ; au sec ou en l'air, rien.
+    pub fn drift(&mut self, flow: [f32; 2], delta: f32) {
+        if self.air == Air::Flight {
+            return;
+        }
+        let sunk = self.depth / self.limits.leg;
+        let hold = ((sunk - WADE) / (FLOAT - WADE)).clamp(0.0, 1.0);
+        self.position[0] += flow[0] * hold * delta;
+        self.position[1] += flow[1] * hold * delta;
     }
 
     /// Un grand corps s'arme et tourne plus lentement.
@@ -109,7 +135,8 @@ impl Walker {
     /// Faux si ce corps ne saute pas, n'est pas au sol ou manque de souffle.
     pub fn jump(&mut self) -> bool {
         let cost = self.jump_effort();
-        let ready = self.air == Air::Ground && !self.winded && self.breath >= cost;
+        let ready =
+            self.air == Air::Ground && !self.winded && !self.swimming() && self.breath >= cost;
         if !ready || self.limits.jump_speed <= 0.0 {
             return false;
         }
@@ -126,7 +153,9 @@ impl Walker {
     /// `wish` : direction voulue, nulle pour s'arrêter. `floor` : sol sous le corps.
     pub fn advance(&mut self, wish: [f32; 2], wish_speed: f32, floor: f32, delta: f32) {
         self.floor = floor;
-        let top = if self.winded {
+        let top = if self.swimming() {
+            self.limits.swim
+        } else if self.winded {
             self.limits.cruise
         } else {
             self.limits.sprint
@@ -164,6 +193,11 @@ impl Walker {
     /// Au-dessus de la croisière, tout le travail est pris sur le souffle ; en dessous, ce qui
     /// reste de la dépense tenable le refait.
     fn breathe(&mut self, delta: f32) {
+        if self.swimming() {
+            self.breath = (self.breath - delta / SWIM_SECONDS).max(0.0);
+            self.winded = self.breath <= 0.0;
+            return;
+        }
         let l = &self.limits;
         let spent = l.run_cost * self.speed;
         let work = if self.speed > l.cruise {
@@ -212,6 +246,21 @@ mod tests {
     use creature_mesh::samples;
 
     const STEP: f32 = 1.0 / 60.0;
+
+    #[test]
+    fn deep_water_carries_and_slows() {
+        let recipe = &samples::all().unwrap()[0];
+        let mut w = Walker::new(Limits::of(&Capabilities::of(recipe)));
+        w.drift([0.0, 1.0], 1.0);
+        assert_eq!(w.position, [0.0, 0.0]);
+        w.depth = w.limits.leg;
+        for _ in 0..120 {
+            w.advance([1.0, 0.0], 100.0, 0.0, STEP);
+            w.drift([0.0, 1.0], STEP);
+        }
+        assert!(w.position[1] > 1.5 && w.speed <= w.limits.swim + 0.01);
+        assert!(w.breath < 1.0 && !w.jump());
+    }
 
     #[test]
     fn motion_reaches_what_the_body_allows() {

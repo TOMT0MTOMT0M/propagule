@@ -3,7 +3,7 @@
 
 use std::thread::JoinHandle;
 
-use creature_core::{decode, encode, Capabilities, Recipe, SegmentKind, Side};
+use creature_core::{cell, decode, encode, Capabilities, Recipe, SegmentKind, Side};
 use creature_mesh::{build, dress, glam, samples, Dressed, Pattern, Quality, Skeleton};
 use godot::prelude::*;
 
@@ -42,6 +42,26 @@ impl CreatureBody {
         recipe.map_or_else(PackedByteArray::new, |r| {
             PackedByteArray::from(encode(&r).as_slice())
         })
+    }
+
+    /// Corps hérité d'une cellule (spec 008, « Héritage »). Une recette de cellule invalide donne
+    /// le corps de la cellule de départ.
+    #[func]
+    fn heir(cell: PackedByteArray) -> PackedByteArray {
+        let cell = cell::decode(cell.as_slice()).unwrap_or_else(|_| cell::presets::player());
+        samples::heir(&cell).map_or_else(
+            |_| PackedByteArray::new(),
+            |r| PackedByteArray::from(encode(&r).as_slice()),
+        )
+    }
+
+    /// La chasseuse de la première nuit.
+    #[func]
+    fn hunter() -> PackedByteArray {
+        samples::hunter().map_or_else(
+            |_| PackedByteArray::new(),
+            |r| PackedByteArray::from(encode(&r).as_slice()),
+        )
     }
 
     /// Faux si la recette est invalide ; l'ancien corps est alors gardé.
@@ -172,6 +192,30 @@ impl CreatureBody {
         }
     }
 
+    /// Eau sous le corps, en mètres : au-delà du ventre, il nage.
+    #[func]
+    fn set_water(&mut self, depth: f64) {
+        if let Some(w) = &mut self.walker {
+            w.depth = (depth as f32).max(0.0);
+        }
+    }
+
+    /// Courant (m/s, plan x, z) subi pendant `delta` secondes.
+    #[func]
+    fn drift(&mut self, flow: Vector2, delta: f64) {
+        if let Some(w) = &mut self.walker {
+            w.drift([flow.x, flow.y], (delta as f32).clamp(0.0, 0.1));
+        }
+    }
+
+    /// Repousse le corps (obstacle, bord) sans toucher à son élan.
+    #[func]
+    fn shift_to(&mut self, position: Vector2) {
+        if let Some(w) = &mut self.walker {
+            w.position = [position.x, position.y];
+        }
+    }
+
     #[func]
     fn jump(&mut self) -> bool {
         self.walker.as_mut().is_some_and(Walker::jump)
@@ -199,6 +243,7 @@ impl CreatureBody {
             "coil" => w.coil,
             "breath" => w.breath,
             "winded" => w.winded,
+            "swimming" => w.swimming(),
         }
     }
 

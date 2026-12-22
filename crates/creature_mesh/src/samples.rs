@@ -4,8 +4,13 @@
 //! Chaque patte part d'un segment soudé (bassin, omoplate) qui l'écarte de la colonne : c'est lui
 //! qui fait la hanche et l'épaule, et qui loge les muscles de la cuisse.
 
+use creature_core::cell::{presets, CellRecipe, CellStats};
 use creature_core::tissue::{Claws, Foot, Joint, Muscle};
 use creature_core::{Direction, Recipe, RecipeError, Segment, SegmentKind, Tissue};
+
+/// Taille de l'héritière et de la Coureuse, en millièmes des modèles.
+const HEIR_SIZE: i32 = 340;
+const HUNTER_SIZE: u32 = 480;
 
 /// Directions en millièmes, longueurs et rayons en mm.
 struct Draft {
@@ -203,6 +208,94 @@ pub fn hexapod() -> Result<Recipe, RecipeError> {
         );
     }
     Recipe::new(d.segments)
+}
+
+/// Proportions d'un corps, en millièmes de celles du modèle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Build {
+    pub trunk: u32,
+    pub girth: u32,
+    pub legs: u32,
+    /// Masse des muscles qui poussent.
+    pub drive: u32,
+    /// Part de fibres rapides.
+    pub fast: u32,
+}
+
+impl Build {
+    pub const fn uniform(size: u32) -> Self {
+        Self {
+            trunk: size,
+            girth: size,
+            legs: size,
+            drive: 1_000,
+            fast: 1_000,
+        }
+    }
+}
+
+/// Le même plan, à d'autres proportions.
+pub fn rebuilt(model: &Recipe, build: &Build) -> Result<Recipe, RecipeError> {
+    let scale = |v: u16, pm: u32, low: u16| {
+        let value = (u32::from(v) * pm + 500) / 1_000;
+        value.clamp(low.into(), 4_000) as u16
+    };
+    let share = |v: u8, pm: u32| (u32::from(v) * pm / 1_000).min(255) as u8;
+    let segments = model.segments().iter().map(|s| {
+        let mut s = *s;
+        let limb = s.kind == SegmentKind::Limb;
+        let long = if limb { build.legs } else { build.trunk };
+        // Une patte plus longue ne grossit qu'à moitié.
+        let thick = if limb {
+            (build.girth + build.legs) / 2
+        } else {
+            build.girth
+        };
+        s.length = scale(s.length, long, 20);
+        s.radius_start = scale(s.radius_start, thick, 3);
+        s.radius_end = scale(s.radius_end, thick, 3);
+        s.tissue.push.bulk = share(s.tissue.push.bulk, build.drive);
+        s.tissue.push.fast = share(s.tissue.push.fast, build.fast);
+        if let Some(claws) = &mut s.tissue.claws {
+            claws.length_mm = scale(claws.length_mm.into(), build.legs, 4).min(255) as _;
+            claws.width_mm = scale(claws.width_mm.into(), build.legs, 2).min(255) as _;
+        }
+        s
+    });
+    Recipe::new(segments.collect())
+}
+
+/// Ce que la cellule laisse à la créature (spec 008, « Héritage ») : elle colore le corps, elle
+/// ne le condamne pas. Fonction pure : même cellule, même corps.
+pub fn heir(cell: &CellRecipe) -> Result<Recipe, RecipeError> {
+    let (own, model) = (CellStats::of(cell), CellStats::of(&presets::player()));
+    // Écart au modèle, en millièmes, rabattu à `reach`.
+    let lean = |own: i32, model: i32, reach: i32| {
+        let ratio = i64::from(own) * 1_000 / i64::from(model.max(1));
+        (ratio as i32 - 1_000).clamp(-1_000, 3_000) * reach / 3_000
+    };
+    let thrust = |s: &CellStats| s.beaters.iter().map(|b| b.strength).sum::<i32>();
+    let slim = |s: &CellStats| s.drag_side * 1_000 / s.drag_forward.max(1);
+    let long = (slim(&own) - slim(&model)).clamp(-400, 400) / 4;
+    let legs = lean(thrust(&own), thrust(&model), 120);
+    let torso = lean(own.reserve, model.reserve, 120);
+    let fast = lean(own.ember, model.ember, 250);
+    let part = |pm: i32| (HEIR_SIZE * (1_000 + pm) / 1_000) as u32;
+    rebuilt(
+        &quadruped()?,
+        &Build {
+            trunk: part(long),
+            girth: part(torso - long / 2),
+            legs: part(legs),
+            drive: (1_000 + legs * 2) as u32,
+            fast: (1_000 + fast) as u32,
+        },
+    )
+}
+
+/// La Coureuse : deux pattes, plus rapide que l'héritière, moins longtemps.
+pub fn hunter() -> Result<Recipe, RecipeError> {
+    rebuilt(&biped()?, &Build::uniform(HUNTER_SIZE))
 }
 
 pub fn all() -> Result<[Recipe; 3], RecipeError> {
