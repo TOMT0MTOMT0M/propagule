@@ -123,6 +123,25 @@ func seen_cell(id: int) -> Dictionary:
 	return _shown.get(id, {})
 
 
+## Contour polaire d'une recette rangée à la ligne `row`, en parts du rayon.
+func outline_of(row: int) -> PackedFloat32Array:
+	return _atlas._radii[row]
+
+
+## Ajoute un dessin posé dans l'eau, en micromètres.
+func add_overlay(node: Node2D) -> void:
+	_world.add_child(node)
+
+
+## Demi-vue, en micromètres.
+func view_half() -> Vector2:
+	return get_viewport_rect().size * _um_per_px() * 0.5
+
+
+func seed_text() -> String:
+	return _options["seed"]
+
+
 ## Aperçu d'une recette : même shader et même atlas que dans l'eau.
 func make_preview(recipe: PackedByteArray, radius_px: float, middle: Vector2) -> Node2D:
 	var node := MultiMeshInstance2D.new()

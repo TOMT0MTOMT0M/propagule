@@ -9,6 +9,7 @@ signal closed
 const VesicleSlider := preload("res://ui/vesicle_slider.gd")
 const VesicleSwitch := preload("res://ui/vesicle_switch.gd")
 const QUALITIES: Array[String] = ["Minimal", "Allégé", "Complet"]
+const SETTINGS := "user://settings.cfg"
 
 var _segments: Array[VesicleButton] = []
 
@@ -43,6 +44,8 @@ func _init() -> void:
 	slider.join(inlay)
 	slider.value_changed.connect(func(value: float) -> void: scale_chosen.emit(value))
 
+	_add_volume()
+
 	var switch := VesicleSwitch.new()
 	switch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	switch.button_pressed = Membrane.reduced
@@ -56,6 +59,43 @@ func _init() -> void:
 	back.pressed.connect(func() -> void: closed.emit())
 	_segments[Membrane.quality].button_pressed = true
 	focus_first(_segments[Membrane.quality])
+
+
+## Une ligne ajoutée après coup se place juste avant « Retour ».
+func add_row(words: String) -> HBoxContainer:
+	var line := _row(words)
+	var pebble := line.get_parent()
+	move_child(pebble, pebble.get_index() - 1)
+	return line
+
+
+## Volume général, retenu d'une partie à l'autre.
+func _add_volume() -> void:
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS)
+	var slider := VesicleSlider.new()
+	slider.custom_minimum_size.x = 378.0
+	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.value = settings.get_value("sound", "volume", 1.0)
+	_set_volume(slider.value)
+	_row("Volume").add_child(slider)
+	slider.join(inlay)
+	slider.value_changed.connect(_on_volume)
+
+
+func _on_volume(value: float) -> void:
+	_set_volume(value)
+	# Relu à chaque fois : le guide écrit dans le même fichier.
+	var settings := ConfigFile.new()
+	settings.load(SETTINGS)
+	settings.set_value("sound", "volume", value)
+	settings.save(SETTINGS)
+
+
+func _set_volume(value: float) -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(value))
 
 
 func _row(words: String) -> HBoxContainer:

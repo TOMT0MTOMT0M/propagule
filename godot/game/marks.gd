@@ -7,7 +7,7 @@ const Fonts := preload("res://ui/fonts.gd")
 const DANGER := Color(0.93, 0.30, 0.12)
 const SHIELD := Color(1.0, 0.99, 0.92)
 ## Une menace est signalée à moins de tant de rayons du joueur, membrane à membrane.
-const ALERT := 3.0
+const ALERT := 1.2
 const TAG_PX := 19
 
 var _me := {}
@@ -58,15 +58,15 @@ func _draw_threat(mine: Dictionary, other: Dictionary) -> void:
 	if room > ALERT:
 		return
 	var near := 1.0 - maxf(room, 0.0) / ALERT
-	var reach: float = mine["radius"] * 1.30
+	var reach: float = mine["radius"] * 1.28
 	for i in 3:
 		var angle := gap.angle() + (i - 1) * 0.26
 		var way := Vector2.from_angle(angle)
-		var tip: Vector2 = mine["pos"] + way * (reach + _px(13.0))
+		var tip: Vector2 = mine["pos"] + way * (reach + _px(8.0))
 		var root: Vector2 = mine["pos"] + way * reach
-		var side := way.orthogonal() * _px(12.0)
+		var side := way.orthogonal() * _px(7.0)
 		var line := PackedVector2Array([root + side, tip, root - side])
-		draw_polyline(line, Color(DANGER, 0.25 + 0.75 * near), _px(2.5 + 2.5 * near), true)
+		draw_polyline(line, Color(DANGER, 0.25 + 0.75 * near), _px(2.0 + 1.5 * near), true)
 
 
 ## Anneau en pointillés et nom : une rivale se reconnaît sans la couleur.

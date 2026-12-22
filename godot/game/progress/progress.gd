@@ -83,23 +83,23 @@ func attach(ui: GameUi) -> void:
 	tracker.advanced.connect(_on_advanced)
 
 	_entry = VesicleButton.new("Strate", &"garner")
-	_ui._pause.add_button(_entry)
-	_ui._pause.move_child(_entry, _entry.get_index() - 1)
+	_ui.pause_menu().add_button(_entry)
+	_ui.pause_menu().move_child(_entry, _entry.get_index() - 1)
 	_entry.pressed.connect(open_screen)
 
 
 func _ready() -> void:
 	_screen = Screen.new(tracker)
 	for part: Control in [_hint, _announce, _screen]:
-		_ui._root.add_child(part)
+		_ui.root().add_child(part)
 	_hint.hide()
 	_screen.closed.connect(_on_screen_closed)
 	_recap.theme_type_variation = &"Detail"
-	_recap.add_theme_color_override("font_color", Screen.PALE)
+	GameUi.DeathVeil.pale(_recap)
 	_recap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_recap.set_anchors_and_offsets_preset(Control.PRESET_HCENTER_WIDE)
 	_recap.offset_top = 112.0
-	_ui._veil.add_child(_recap)
+	_ui.veil().add_child(_recap)
 	_ui.screen_changed.connect(_on_ui_screen)
 	if _options.has("shots"):
 		_camera_man = Photographer.new(_options["shots"])
@@ -114,13 +114,13 @@ func begin(world: World, sound: SoundDirector) -> void:
 	tracker.begin_game()
 	_world.happened.connect(_on_event)
 	_adornment.z_index = 1
-	_world._world.add_child(_adornment)
+	_world.add_overlay(_adornment)
 
 
 func open_screen() -> void:
 	_announce.dismiss()
 	_hint.hide()
-	_ui._pause.hide()
+	_ui.pause_menu().hide()
 	_screen.open()
 
 
@@ -208,14 +208,14 @@ func _tell(delta: float, me: Dictionary) -> void:
 		_world.danger < CALM
 		and me.get("id", 0) != 0
 		and _ui.screen == &"hud"
-		and not _ui._veil.visible
-		and not _ui._cards.visible
+		and not _ui.veil().visible
+		and not _ui.drafting_shown()
 	)
 	_wait -= delta
 	if not calm and _world.danger >= CALM:
 		_announce.dismiss()
 	if calm and not _queue.is_empty() and _wait <= 0.0 and not _announce.busy():
-		_announce.say(_queue.pop_front(), _ui._root.size)
+		_announce.say(_queue.pop_front(), _ui.root().size)
 		_wait = _spacing
 		_sound.play_event("draft_pick")
 		_shoot("strate-annonce", 1.6)
@@ -223,7 +223,7 @@ func _tell(delta: float, me: Dictionary) -> void:
 	_hint.visible = calm and _hint_left > 0.0
 	if _hint.visible:
 		_hint.reset_size()
-		_hint.position = Vector2(GameUi.MARGIN, _ui._hud.position.y - 124.0)
+		_hint.position = Vector2(GameUi.MARGIN, _ui.hud_top() - 124.0)
 		if _hint_left < HINT_SECONDS - 0.6:
 			_shoot("strate-rappel", 0.0)
 
@@ -271,7 +271,7 @@ func _wear_cosmetics(me: Dictionary) -> void:
 	_adornment.glow = prefs.get("glow", "")
 	_adornment.sheen = prefs.get("sheen", "")
 	var radius: float = state["radius"] * (1.0 + state["pulse"])
-	var outline: PackedFloat32Array = _world._atlas._radii[state["row"]]
+	var outline: PackedFloat32Array = _world.outline_of(state["row"])
 	_adornment.place(state["pos"], radius, state["heading"], outline)
 
 
@@ -286,7 +286,7 @@ func _on_ui_screen(screen: StringName) -> void:
 func _on_screen_closed() -> void:
 	var game := get_parent()
 	if _ui.screen == &"pause":
-		_ui._pause.open()
+		_ui.pause_menu().open()
 		_entry.grab_focus()
 	elif game.get("_stage") != null:
 		game._stage.process_mode = PROCESS_MODE_INHERIT
@@ -296,19 +296,19 @@ func _on_screen_closed() -> void:
 func _menu_entry() -> void:
 	var stage: Node = get_parent().get("_stage")
 	var on_globe := stage != null and stage.has_signal("site_chosen")
-	if on_globe and _ui._root.get_node_or_null("StrateMenu") == null:
+	if on_globe and _ui.root().get_node_or_null("StrateMenu") == null:
 		var menu := Colony.new(260.0)
 		menu.name = "StrateMenu"
 		var button: VesicleButton = menu.add_button(VesicleButton.new("Strate", &"garner"))
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect(_open_from_menu)
-		_ui._root.add_child(menu)
-		_ui._root.move_child(_screen, -1)
+		_ui.root().add_child(menu)
+		_ui.root().move_child(_screen, -1)
 		menu.show()
-	var held := _ui._root.get_node_or_null("StrateMenu") as Control
+	var held := _ui.root().get_node_or_null("StrateMenu") as Control
 	if held != null:
 		held.visible = on_globe and not _screen.visible
-		held.position = _ui._root.size - held.size - Vector2.ONE * GameUi.MARGIN
+		held.position = _ui.root().size - held.size - Vector2.ONE * GameUi.MARGIN
 		if held.visible and _options.has("strate-globe"):
 			_globe_tour()
 
@@ -346,7 +346,7 @@ func _shoot(title: String, wait: float) -> void:
 
 ## `--strate-fin=N` : après N secondes de partie, ouvre pause puis Strate et les photographie.
 func _end_tour() -> void:
-	if _clock < float(_options["strate-fin"]) or _ui._veil.visible:
+	if _clock < float(_options["strate-fin"]) or _ui.veil().visible:
 		return
 	_options.erase("strate-fin")
 	_ui.open(&"pause")

@@ -8,6 +8,8 @@ signal guide_toggled(on: bool)
 const Chips := preload("res://game/chips.gd")
 const DeathVeil := preload("res://game/death_veil.gd")
 const DraftCards := preload("res://game/draft_cards.gd")
+const Catalog := preload("res://game/progress/catalog.gd")
+const Keycap := preload("res://ui/keycap.gd")
 const TierLens := preload("res://ui/tier_lens.gd")
 const VesicleSwitch := preload("res://ui/vesicle_switch.gd")
 
@@ -15,6 +17,8 @@ var _status := Chips.new([&"shield", &"streak", &"risk"] as Array[StringName])
 var _notice := Chips.new([&"notice"] as Array[StringName], Control.SIZE_SHRINK_CENTER)
 var _prompt := Chips.new([&"divide"] as Array[StringName], Control.SIZE_SHRINK_CENTER)
 var _cards := DraftCards.new()
+var _divide_keys := Node2D.new()
+var _divisible := false
 var _veil := DeathVeil.new()
 var _guide_switch := VesicleSwitch.new()
 var _longest_wait := 0.0
@@ -27,6 +31,7 @@ func _init() -> void:
 		_root.add_child(part)
 		part.hide()
 	_root.add_child(_veil)
+	_add_divide_keys()
 	# Le voile passe sous les menus : la pause reste lisible pendant une mort.
 	_root.move_child(_veil, 0)
 	_cards.chosen.connect(func(index: int) -> void: draft_chosen.emit(index))
@@ -35,9 +40,11 @@ func _init() -> void:
 
 func _process(delta: float) -> void:
 	super(delta)
-	_center(_notice, 118.0)
+	_center(_notice, 34.0)
 	_center(_prompt, _root.size.y - 150.0)
 	_center(_cards, _root.size.y - _cards.size.y - MARGIN)
+	_divide_keys.visible = _divisible and _prompt.is_visible_in_tree()
+	_divide_keys.position = _prompt.position + Vector2(-_divide_keys.get_meta(&"wide"), 5.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -61,20 +68,44 @@ func buttons() -> Array[Node]:
 
 
 ## Bandeau du guide ; un texte vide le retire.
-func tell(words: String) -> void:
+func tell(words: String, danger := false) -> void:
 	_notice.say(&"notice", words)
+	_notice.warn(&"notice", danger)
+
+
+func veil() -> DeathVeil:
+	return _veil
+
+
+## Des cartes d'ébauches sont à l'écran.
+func drafting_shown() -> bool:
+	return _cards.visible
+
+
+func set_guide_option(on: bool) -> void:
+	_guide_switch.button_pressed = on
+
+
+## Capuchons « F » et « Y » à gauche de l'invite à se diviser.
+func _add_divide_keys() -> void:
+	var left := 0.0
+	for cap: Keycap in [Keycap.new(&"key", "F"), Keycap.new(&"pad", "Y")]:
+		cap.position.x = left
+		left += cap.width + 8.0
+		_divide_keys.add_child(cap)
+	_divide_keys.set_meta(&"wide", left + 4.0)
+	_divide_keys.hide()
+	_root.add_child(_divide_keys)
 
 
 ## Une ligne de plus dans les options, juste avant « Retour ».
 func _add_guide_option() -> void:
-	var row: HBoxContainer = _options._row("Guide pendant la partie")
+	var row: HBoxContainer = _options.add_row("Guide pendant la partie")
 	_guide_switch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_guide_switch.button_pressed = true
 	row.add_child(_guide_switch)
 	_guide_switch.join(_options.inlay)
 	_guide_switch.toggled.connect(func(on: bool) -> void: guide_toggled.emit(on))
-	var pebble := row.get_parent()
-	_options.move_child(pebble, pebble.get_index() - 1)
 
 
 func show_player(me: Dictionary) -> void:
@@ -110,9 +141,9 @@ func show_player(me: Dictionary) -> void:
 		words = "À transmettre : %d palier%s" % [risk, "s" if risk > 1 else ""]
 	_status.say(&"risk", words)
 	var ready_for: int = me["drafts_ready"] if alive else 0
-	_prompt.say(
-		&"divide", "F  ou  Y   Se diviser   %d ébauches" % ready_for if ready_for > 0 else ""
-	)
+	_divisible = ready_for > 0
+	var drafts_ready := Catalog.many(ready_for, "ébauche")
+	_prompt.say(&"divide", "Se diviser   %s" % drafts_ready if _divisible else "")
 
 
 func offer(drafts: Array, world: Node) -> void:

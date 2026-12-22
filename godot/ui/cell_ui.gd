@@ -74,6 +74,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Racine à l'échelle de l'interface : ce qu'on y ajoute suit la taille choisie.
+func root() -> Control:
+	return _root
+
+
+func pause_menu() -> PauseMenu:
+	return _pause
+
+
+## Bord haut du HUD, pour poser un rappel juste au-dessus.
+func hud_top() -> float:
+	return _hud.position.y
+
+
 ## `wanted` : `none`, `hud`, `pause`, `options` ou `editor`.
 func open(wanted: StringName) -> void:
 	if wanted == screen:

@@ -6,10 +6,13 @@ signal chosen(index: int)
 
 const Membrane := preload("res://ui/membrane.gd")
 const GlassBody := preload("res://ui/glass_body.gd")
+const Keycap := preload("res://ui/keycap.gd")
 const CARD := Vector2(336.0, 318.0)
 const CELL_PX := 64.0
 const NAMES: Array[String] = ["Battants", "Cornue", "Grenier", "Braise"]
-const PAD: Array[String] = ["◄", "▲", "►"]
+## Anneau qui désigne l'organite changé : encre cernée de clair, ni rouge ni jaune.
+const RING := Color(0.05, 0.30, 0.32)
+const RING_EDGE := Color(1.0, 1.0, 0.97, 0.9)
 ## Mesure que chaque organite améliore : clé de `cell_traits`, et ses mots.
 const GAINS: Array[Array] = [
 	["thrust", "Poussée"], ["digestion", "Digestion"], ["reserve", "Réserve"], ["burst", "Effort"]
@@ -44,9 +47,11 @@ func _init() -> void:
 
 func offer(drafts: Array, world: Node) -> void:
 	var now := {}
+	var worn: Array = []
 	for cell: Dictionary in world.source().call("cells"):
 		if cell["id"] == world.me["id"]:
 			now = _traits(world, cell["recipe"])
+			worn = world.source().call("cell_organelles", cell["recipe"])
 	for i in _slots.size():
 		var slot := _slots[i]
 		for child in slot.get_children():
@@ -57,16 +62,59 @@ func offer(drafts: Array, world: Node) -> void:
 		var draft: Dictionary = drafts[i]
 		var middle := Vector2(CARD.x * 0.5, 86.0)
 		slot.add_child(world.make_preview(draft["recipe"], CELL_PX, middle))
+		var made: Array = world.source().call("cell_organelles", draft["recipe"])
+		_point_out(slot, _changed(worn, made, draft["kind"]), middle)
 		_line(slot, NAMES[draft["kind"]], &"CardTitle", 154.0)
 		var then := _traits(world, draft["recipe"])
 		_line(slot, _gain(draft["kind"], now, then), &"Value", 199.0)
 		_line(slot, _cost(now, then), &"Detail", 233.0)
-		_line(slot, "%d   %s" % [i + 1, PAD[i]], &"Value", 266.0)
+		_keys(slot, i, 262.0)
 	Membrane.ink(self, _ink)
 	reset_size()
 	modulate.a = 0.0
 	show()
 	create_tween().tween_property(self, "modulate:a", 1.0, Membrane.seconds(0.25))
+
+
+## Organites du genre de l'ébauche absents ou différents sur le corps actuel.
+func _changed(worn: Array, made: Array, kind: int) -> Array:
+	var all := made.filter(func(o: Dictionary) -> bool: return o["kind"] == kind)
+	var fresh := all.filter(
+		func(o: Dictionary) -> bool:
+			return not worn.any(
+				func(w: Dictionary) -> bool:
+					return (
+						w["kind"] == kind
+						and w["pos"].distance_to(o["pos"]) < 0.12
+						and absf(w["size"] - o["size"]) < 0.01
+					)
+			)
+	)
+	return all if fresh.is_empty() else fresh
+
+
+## L'aperçu nage vers le haut : le repère de la recette est tourné d'un quart de tour.
+func _point_out(slot: Control, organelles: Array, middle: Vector2) -> void:
+	var rings := Node2D.new()
+	rings.draw.connect(
+		func() -> void:
+			for item: Dictionary in organelles:
+				var at: Vector2 = middle + item["pos"].rotated(-PI * 0.5) * CELL_PX
+				var reach := maxf(item["size"] * CELL_PX * 1.25, 10.0)
+				rings.draw_arc(at, reach, 0.0, TAU, 40, RING_EDGE, 5.5, true)
+				rings.draw_arc(at, reach, 0.0, TAU, 40, RING, 2.5, true)
+	)
+	slot.add_child(rings)
+
+
+## Les deux façons de choisir : la touche du clavier et la croix de la manette.
+func _keys(slot: Control, index: int, top: float) -> void:
+	var caps: Array[Keycap] = [Keycap.new(&"key", str(index + 1)), Keycap.new(&"dpad", "", index)]
+	var left := (CARD.x - caps[0].width - caps[1].width - 14.0) * 0.5
+	for cap in caps:
+		cap.position = Vector2(left, top)
+		left += cap.width + 14.0
+		slot.add_child(cap)
 
 
 func _traits(world: Node, recipe: PackedByteArray) -> Dictionary:

@@ -64,7 +64,7 @@ func _ready() -> void:
 	_guide.spoke.connect(_on_guide_spoke)
 	add_child(_guide)
 	_ui.guide_toggled.connect(func(on: bool) -> void: _guide.enabled = on)
-	_ui._guide_switch.button_pressed = _guide.enabled
+	_ui.set_guide_option(_guide.enabled)
 	_hang_curtain()
 	match _options.get("start", "globe"):
 		"play":
@@ -84,7 +84,7 @@ func _process(delta: float) -> void:
 		return
 	var me := _world.me
 	_ui.show_player(me)
-	_guide.watch(_world, _ui._veil.visible)
+	_guide.watch(_world, _ui.veil().visible)
 	_sound.set_danger(_world.danger)
 	_sound.set_player_size(me["tier"] / TOP_TIER)
 	_sound.set_effort(me["bursting"], me["burst_wait"])
@@ -145,7 +145,7 @@ func _begin(world: World) -> void:
 	move_child(_world, 0)
 	_world.set_process(true)
 	_progress.begin(_world, _sound)
-	print("GAME: play, seed %s" % _world._options["seed"])
+	print("GAME: play, seed %s" % _world.seed_text())
 	_ui.open(&"hud")
 	for button: BaseButton in _ui.buttons():
 		button.focus_entered.connect(_sound.play_event.bind("ui_hover"))
@@ -166,7 +166,7 @@ func _welcome() -> void:
 
 
 func _on_guide_spoke(words: String, danger: bool) -> void:
-	_ui.tell(words)
+	_ui.tell(words, danger)
 	if danger:
 		_shoot("guide-danger", 0.2)
 	if _options.has("autoplay") and not words.is_empty():

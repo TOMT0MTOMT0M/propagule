@@ -7,9 +7,12 @@ const GlassBody := preload("res://ui/glass_body.gd")
 const VesicleLabel := preload("res://ui/vesicle_label.gd")
 const HEIGHT := 46.0
 const MARGIN := 48.0
+## Rouge-orangé : le danger, et lui seul.
+const DANGER := Color(1.0, 0.42, 0.20)
 
 var _body := GlassBody.new()
 var _labels := {}
+var _ink: ShaderMaterial
 
 
 func _init(names: Array[StringName], side := Control.SIZE_SHRINK_BEGIN) -> void:
@@ -24,9 +27,22 @@ func _init(names: Array[StringName], side := Control.SIZE_SHRINK_BEGIN) -> void:
 		add_child(label)
 		_body.follow(label)
 		_labels[title] = label
-	var ink := Membrane.make_material(Membrane.INK_SHADER)
-	_body.share_ink(ink)
-	Membrane.ink(self, ink)
+	_ink = Membrane.make_material(Membrane.INK_SHADER)
+	_body.share_ink(_ink)
+	Membrane.ink(self, _ink)
+
+
+## Remplit la pastille de rouge-orangé, ou la rend au verre nu.
+func warn(title: StringName, on: bool) -> void:
+	_body.tune({"liquid": DANGER})
+	var label: VesicleLabel = _labels[title]
+	_body.set_level(label, 1.0 if on else -1.0)
+	# Sur le rouge, encre claire fixe : l'encre adaptative y resterait sombre.
+	label.material = null if on else _ink
+	if on:
+		label.add_theme_color_override("font_color", Color.WHITE)
+	else:
+		label.remove_theme_color_override("font_color")
 
 
 ## Un texte vide retire la pastille.

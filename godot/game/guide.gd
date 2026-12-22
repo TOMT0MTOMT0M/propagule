@@ -381,7 +381,7 @@ func _read_body(me: Dictionary, before: Dictionary, facts: Dictionary) -> void:
 
 ## Ce qui est en vue : perle, proie, rivales.
 func _read_around(me: Dictionary, facts: Dictionary) -> void:
-	var half: Vector2 = _world.get_viewport_rect().size * _world._um_per_px() * 0.5
+	var half := _world.view_half()
 	var at: Vector2 = me["pos"]
 	var source := _world.source()
 	var points: PackedVector2Array = source.call("food")

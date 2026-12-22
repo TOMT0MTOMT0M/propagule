@@ -12,7 +12,7 @@ const Colony := preload("res://ui/colony.gd")
 const VesicleButton := preload("res://ui/vesicle_button.gd")
 const CoreSample := preload("res://ui/strate/core_sample.gd")
 const Medal := preload("res://ui/strate/medal.gd")
-const SHADE := Color(0.03, 0.07, 0.08, 0.72)
+const SHADE := Color(0.03, 0.07, 0.08, 0.94)
 const PALE := Color(0.95, 0.97, 0.94)
 const TOP := 150.0
 
@@ -64,6 +64,9 @@ func _init(tracker: Tracker) -> void:
 func _ready() -> void:
 	# Plein cadre : le fond s'assombrit et arrête les clics.
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Les médaillons gardent leurs couleurs : l'encre adaptative du verre blanchissait les parures.
+	for medal: Medal in _medals.values() + [_mine]:
+		medal.material = null
 
 
 func open() -> void:
@@ -106,7 +109,7 @@ func _build_list() -> void:
 		row.offset_left = 22.0
 		row.offset_right = -26.0
 		var medal := Medal.new()
-		medal.custom_minimum_size = Vector2(78.0, 78.0)
+		medal.custom_minimum_size = Vector2(90.0, 90.0)
 		medal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(medal)
 		var lines := VBoxContainer.new()
@@ -174,8 +177,12 @@ func _refresh() -> void:
 			var need := _tracker.need(deposit)
 			state.text = "%d / %d" % [mini(_tracker.best(deposit), need), need]
 	_percent.text = (
-		"%d %% de complétion   %d dépôts sur %d dans cette version"
-		% [roundi(100.0 * gained / Catalog.DEPOSITS.size()), gained, Catalog.DEPOSITS.size()]
+		"%d %% de complétion   %s sur %d dans cette version"
+		% [
+			roundi(100.0 * gained / Catalog.DEPOSITS.size()),
+			Catalog.many(gained, "dépôt"),
+			Catalog.DEPOSITS.size()
+		]
 	)
 	_core.show_state(profile.unlocked, _focus)
 	_mine.wear(

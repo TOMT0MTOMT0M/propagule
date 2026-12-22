@@ -51,9 +51,10 @@ static func paint(
 	heading: float,
 	outline: PackedFloat32Array,
 	worn: Array,
-	strength := 1.0
+	strength := 1.0,
+	bold := 1.0
 ) -> void:
-	var body := {"at": at, "radius": radius, "heading": heading, "outline": outline}
+	var body := {"at": at, "radius": radius, "heading": heading, "outline": outline, "bold": bold}
 	if worn[1] == "ember":
 		for i in 4:
 			var soft := Color(HALO, 0.055 * (4 - i) / 4.0 * strength)
@@ -99,7 +100,8 @@ static func _membrane(
 		var spot: Vector2 = body["at"] + Vector2.from_angle(angle) * _reach(body, angle) * depth
 		if i > 0:
 			var taper := 1.0 if whole else sin(PI * (i - 0.5) / steps)
-			on.draw_line(last, spot, Color(tone, tone.a * (0.3 + 0.7 * taper)), wide * taper, true)
+			var shade := Color(tone, tone.a * (0.3 + 0.7 * taper))
+			on.draw_line(last, spot, shade, wide * body["bold"] * taper, true)
 		last = spot
 
 
@@ -115,8 +117,8 @@ static func _stripes(on: CanvasItem, body: Dictionary, strength: float) -> void:
 			var from: Vector2 = body["at"] + out * rim * 0.88
 			var to: Vector2 = body["at"] + out.rotated(side * 0.14) * rim * 0.58
 			var middle := from.lerp(to, 0.5)
-			on.draw_line(from, middle, tone, radius * 0.055, true)
-			on.draw_line(middle, to, Color(tone, tone.a * 0.6), radius * 0.030, true)
+			on.draw_line(from, middle, tone, radius * 0.055 * body["bold"], true)
+			on.draw_line(middle, to, Color(tone, tone.a * 0.6), radius * 0.030 * body["bold"], true)
 
 
 ## Mouchetures semées toujours au même endroit du corps.
@@ -127,5 +129,5 @@ static func _soot(on: CanvasItem, body: Dictionary, strength: float) -> void:
 		var angle: float = body["heading"] + i * 2.39996
 		var reach := _reach(body, angle) * (0.34 + 0.50 * sqrt(fposmod(i * 0.618, 1.0)))
 		var spot: Vector2 = body["at"] + Vector2.from_angle(angle) * reach
-		var size: float = body["radius"] * (0.014 + 0.024 * luck)
+		var size: float = body["radius"] * (0.014 + 0.024 * luck) * body["bold"]
 		on.draw_circle(spot, size, tone, true, -1.0, true)
