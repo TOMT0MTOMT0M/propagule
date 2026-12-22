@@ -1,6 +1,7 @@
 extends SceneTree
 ## Sans affichage : `godot --headless --path godot -s res://audio/ambience/ambience_proof.gd`
 ## Écrit chaque couche et les deux démonstrations en WAV dans `out/essaim/son-3/`.
+## Avec `-- lot3` : seulement les sons de la rive (dans `out/studio/son/wav/`) et un tour de l'API.
 
 const Voices := preload("res://audio/ambience/ambience_voices.gd")
 const Buses := preload("res://audio/sound_buses.gd")
@@ -25,6 +26,10 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	if OS.get_cmdline_user_args().has("lot3"):
+		await _shore_sounds()
+		quit()
+		return
 	_folder = ProjectSettings.globalize_path("res://").path_join("../out/essaim/son-3")
 	_folder = _folder.simplify_path()
 	DirAccess.make_dir_recursive_absolute(_folder)
@@ -33,6 +38,54 @@ func _run() -> void:
 	await _opening()
 	await _world()
 	quit()
+
+
+func _shore_sounds() -> void:
+	_folder = ProjectSettings.globalize_path("res://").path_join("../out/studio/son/wav")
+	_folder = _folder.simplify_path()
+	DirAccess.make_dir_recursive_absolute(_folder)
+	var names: Array = ["wing_glide", "underwater", "aurora", "thunder_0", "thunder_4", "thunder_5"]
+	for surface: String in ["neige", "pierre"]:
+		for i in 4:
+			names.append("%s_%d" % [surface, i])
+	var world := World.instantiate()
+	for family: String in world.SHOTS:
+		for i in world.SHOTS[family]:
+			names.append("%s_%d" % [family, i])
+	for name: String in names:
+		var path := _folder.path_join(name + ".wav")
+		print("AUDIO: %s %s" % [error_string(Voices.render(name).save_to_wav(path)), name])
+	root.add_child(world)
+	while not world.is_bank_ready():
+		await process_frame
+	world.set_rain_level(0.6)
+	world.set_wind_level(0.9)
+	world.set_snow_level(1.0)
+	for surface: String in Voices.SURFACES:
+		world.footstep(surface, 40.0)
+	world.set_snow_wetness(1.0)
+	world.footstep("neige", 40.0)
+	world.snow_dig(0.5)
+	world.snow_throw(1.0)
+	world.wing(&"beat", 0.6)
+	world.wing(&"snap", 1.0)
+	world.set_glide(1.0)
+	world.dive(true, 6.0)
+	world.set_submerged(1.0)
+	world.aurora(1.0)
+	world.meteor()
+	world.first_breath()
+	world.first_breath()
+	world.strike(100.0)
+	await _wait(1.5)
+	print("API: masking %.2f, submerged cutoff %.0f Hz" % [world.masking(), world._air.cutoff_hz])
+	world.dive(false, 3.0)
+	world.set_submerged(0.0)
+	world.set_glide(0.0)
+	await _wait(1.5)
+	print("API: ok, loops %s" % [world._players.keys()])
+	world.queue_free()
+	await _wait(0.5)
 
 
 func _layers(names: Array) -> void:

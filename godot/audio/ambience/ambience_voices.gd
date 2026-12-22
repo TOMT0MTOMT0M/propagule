@@ -251,9 +251,9 @@ func _snowfall(_variant: int, random_seed: int) -> AudioStreamWAV:
 
 
 func _thunder(variant: int, random_seed: int) -> AudioStreamWAV:
-	# 0 et 1 : proche, la déchirure puis le roulement. 2 et 3 : lointain, le roulement seul.
+	# 0, 1, 4 et 5 : proche, la déchirure puis le roulement. 2 et 3 : lointain, le roulement seul.
 	var c := Canvas.new(8.0, 22050, random_seed)
-	var near := variant < 2
+	var near := variant < 2 or variant > 3
 	if near:
 		for i in 26:
 			var at := pow(c.rng.randf(), 2.0) * 0.45
@@ -268,7 +268,7 @@ func _thunder(variant: int, random_seed: int) -> AudioStreamWAV:
 		var top := 260.0 if near else 140.0
 		var tone := c.wander(length, 0.2, 45.0, top)
 		c.noise(at, length, tone, roll, 0.4, false, c.rng.randf_range(-0.8, 0.8))
-	return c.to_stream(false, 0.9 if near else 0.7, 2.2 if near else 1.4)
+	return c.to_stream(false, 0.88 if near else 0.7, 2.2 if near else 1.4)
 
 
 # --- Animaux de l'an 6200 ---
@@ -363,14 +363,27 @@ func _boue(_variant: int, random_seed: int) -> AudioStreamWAV:
 
 
 func _neige(_variant: int, random_seed: int) -> AudioStreamWAV:
-	var c := Canvas.new(0.55, 32000, random_seed)
-	c.noise(0.0, 0.25, 160.0, _pluck(0.01, 0.05, 0.7), 0.3)
-	# Le crissement : la croûte cède par accrocs serrés.
-	var modes := [[1300.0, 0.002, 1.0], [2900.0, 0.0012, 0.8]]
-	var pack := func(t: float) -> float: return 260.0 - 500.0 * t
-	c.grind(0.01, 0.3, pack, _arc(0.3, 0.9), modes, 0.0, 0.9)
-	c.noise(0.0, 0.32, 2400.0, _arc(0.32, 0.45), 0.1, true)
-	return c.to_stream(false, 0.65, 1.6)
+	# Neige profonde et sèche : le tassement sourd, puis un crissement grave sous le poids.
+	var c := Canvas.new(0.62, 32000, random_seed)
+	c.noise(0.0, 0.35, 140.0, _pluck(0.016, 0.075, 0.9), 0.35)
+	var length := c.rng.randf_range(0.3, 0.44)
+	var from := c.rng.randf_range(190.0, 290.0)
+	var pack := func(t: float) -> float: return from * (1.0 - 1.4 * t)
+	var low := c.rng.randf_range(430.0, 620.0)
+	var modes := [[low, 0.0016, 1.0], [low * 2.31, 0.001, 0.6]]
+	c.grind(0.025, length, pack, _arc(length, 1.0), modes, 0.0, 0.85)
+	c.noise(0.02, length, c.wander(length, 0.08, 700.0, 1500.0), _arc(length, 0.16), 0.15)
+	return c.to_stream(false, 0.6, 1.3, 0.0)
+
+
+func _neige_mouillee(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Neige lourde : presque pas de crissement, une masse qui s'écrase et rend un peu d'eau.
+	var c := Canvas.new(0.6, 32000, random_seed)
+	c.noise(0.0, 0.4, 120.0, _pluck(0.02, 0.09, 1.0), 0.4)
+	c.noise(0.03, 0.32, c.wander(0.32, 0.07, 280.0, 750.0), _arc(0.32, 0.55), 0.35, true)
+	var modes := [[c.rng.randf_range(270.0, 360.0), 0.005, 1.0], [780.0, 0.003, 0.4]]
+	c.grind(0.03, 0.3, 95.0, _arc(0.3, 0.5), modes, 0.0, 0.9)
+	return c.to_stream(false, 0.6, 1.4, 0.0)
 
 
 func _pierre(_variant: int, random_seed: int) -> AudioStreamWAV:
@@ -400,3 +413,197 @@ func _thud(_variant: int, random_seed: int) -> AudioStreamWAV:
 	c.noise(0.0, 0.5, 70.0, _pluck(0.006, 0.09, 1.0), 0.45)
 	c.noise(0.0, 0.2, 220.0, _pluck(0.002, 0.025, 0.4), 0.2)
 	return c.to_stream(false, 0.8, 1.8)
+
+
+# --- Neige remuée ---
+
+
+func _snow_dig(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Une brassée de neige raclée : grains serrés et mats, la patte qui bute au fond.
+	var c := Canvas.new(0.5, 32000, random_seed)
+	var length := c.rng.randf_range(0.24, 0.38)
+	var low := c.rng.randf_range(750.0, 1050.0)
+	var modes := [[low, 0.0018, 1.0], [low * 2.27, 0.001, 0.45]]
+	var speed := c.wander(length, 0.05, 160.0, 420.0)
+	c.grind(0.0, length, speed, _arc(length, 1.0), modes, 0.0, 0.9)
+	c.noise(0.0, length, c.wander(length, 0.06, 300.0, 700.0), _arc(length, 0.45), 0.2)
+	c.noise(length * 0.6, 0.2, 130.0, _pluck(0.008, 0.035, 0.55), 0.35)
+	return c.to_stream(false, 0.6, 1.3, 0.0)
+
+
+func _snow_throw(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# La gerbe part d'un coup, puis les grains et quelques mottes retombent.
+	var c := Canvas.new(1.15, 32000, random_seed)
+	var from := c.rng.randf_range(1500.0, 2300.0)
+	var sweep := func(t: float) -> float: return 500.0 + from * exp(-t * 9.0)
+	c.noise(0.0, 0.35, sweep, _pluck(0.008, 0.07, 0.8), 0.2)
+	var fall := c.rng.randf_range(0.36, 0.52)
+	for i in c.rng.randi_range(90, 140):
+		# Densité en cloche autour du milieu de la chute, avec une traîne.
+		var at := clampf(c.rng.randfn(fall, 0.17), 0.12, 1.05)
+		var level := 0.55 * pow(c.rng.randf(), 2.0) * (1.15 - at)
+		var tick := _pluck(0.0004, c.rng.randf_range(0.002, 0.007), level)
+		var pan := c.rng.randf_range(-0.7, 0.7)
+		c.noise(at, 0.03, c.rng.randf_range(900.0, 3200.0), tick, 0.3, false, pan)
+	for i in c.rng.randi_range(2, 5):
+		var at := c.rng.randfn(fall + 0.1, 0.12)
+		var clod := _pluck(0.004, 0.025, c.rng.randf_range(0.15, 0.4))
+		c.noise(clampf(at, 0.2, 0.95), 0.15, c.rng.randf_range(160.0, 320.0), clod, 0.3)
+	return c.to_stream(false, 0.6, 1.3, 0.0)
+
+
+# --- Voiles ---
+
+
+func _wing_beat(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Un souffle grave qui enfle, et au retournement la toile qui claque une fois.
+	var c := Canvas.new(0.75, 32000, random_seed)
+	var length := c.rng.randf_range(0.4, 0.6)
+	var turn := length * c.rng.randf_range(0.42, 0.66)
+	c.noise(0.0, length, c.wander(length, 0.12, 110.0, 340.0), _arc(length, 0.7), 0.25)
+	var cloth := c.rng.randf_range(520.0, 950.0)
+	c.noise(turn, 0.09, cloth, _pluck(0.0006, 0.011, 0.55), 0.35, true)
+	var skin := Cell._membrane(c.rng.randf_range(150.0, 230.0))
+	c.grind(turn, 0.05, 420.0, _pluck(0.001, 0.015, 0.55), skin, 0.0, 0.8)
+	return c.to_stream(false, 0.65, 1.3, 0.0)
+
+
+func _wing_snap(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# La toile se tend d'un coup, puis frémit une fois.
+	var c := Canvas.new(0.38, 32000, random_seed)
+	var cloth := c.rng.randf_range(900.0, 1600.0)
+	c.noise(0.0, 0.1, cloth, _pluck(0.0002, 0.009, 1.0), 0.3, true)
+	var hz := c.rng.randf_range(170.0, 260.0)
+	c.grind(0.0, 0.14, 650.0, _pluck(0.0005, 0.03, 0.9), Cell._membrane(hz), 0.0, 0.8)
+	var after := c.rng.randf_range(0.055, 0.11)
+	c.noise(after, 0.1, cloth * 0.7, _pluck(0.002, 0.016, 0.3), 0.3, true)
+	return c.to_stream(false, 0.7, 1.4, 0.0)
+
+
+func _wing_glide(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Plané : un filet d'air sur la voilure, sans aucun détail qui reviendrait avec la boucle.
+	var c := Canvas.new(11.0, 22050, random_seed)
+	_air(c, 11.0, 1.3, Vector2(220.0, 620.0), Vector2(0.35, 0.9), 0.15, false)
+	_air(c, 11.0, 0.8, Vector2(380.0, 700.0), Vector2(0.02, 0.07), 0.4, true)
+	c.fold_loop(2.0)
+	return c.to_stream(true, 0.5, 1.1, 0.0)
+
+
+# --- Plongée ---
+
+
+func _dive_in(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# L'impact, puis l'air emporté qui se brise en bulles dont la hauteur monte.
+	var c := Canvas.new(1.9, 32000, random_seed)
+	var from := c.rng.randf_range(2000.0, 2900.0)
+	var sweep := func(t: float) -> float: return 180.0 + from * exp(-t * 11.0)
+	c.noise(0.0, 0.45, sweep, _pluck(0.004, 0.08, 1.0), 0.25)
+	c.noise(0.02, 0.5, 85.0, _pluck(0.012, 0.12, 1.3), 0.4)
+	for i in c.rng.randi_range(45, 70):
+		var x := pow(c.rng.randf(), 1.6)
+		var hz := c.rng.randf_range(200.0, 700.0) + 700.0 * x * c.rng.randf()
+		var level := 0.4 * (1.0 - x) * c.rng.randf()
+		var pan := c.rng.randf_range(-0.6, 0.6)
+		Cell._drop(c, 0.09 + 1.45 * x, hz, level, pan)
+	return c.to_stream(false, 0.75, 1.4, 0.0)
+
+
+func _dive_out(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# La sortie : la nappe qui se déchire vers le haut, puis le corps qui ruisselle.
+	var c := Canvas.new(1.7, 32000, random_seed)
+	var lift := func(t: float) -> float: return 350.0 + 4200.0 * t
+	c.noise(0.0, 0.32, lift, _pluck(0.02, 0.09, 0.8), 0.2)
+	c.noise(0.0, 0.25, 130.0, _pluck(0.01, 0.05, 0.6), 0.4)
+	for i in c.rng.randi_range(55, 85):
+		var x := pow(c.rng.randf(), 1.7)
+		var level := 0.3 * (1.0 - 0.85 * x) * pow(c.rng.randf(), 1.5)
+		var pan := c.rng.randf_range(-0.5, 0.5)
+		Cell._drop(c, 0.1 + 1.45 * x, c.rng.randf_range(600.0, 2400.0), level, pan)
+	c.noise(0.08, 0.8, c.wander(0.8, 0.07, 900.0, 2400.0), _pluck(0.04, 0.22, 0.16), 0.2, true)
+	return c.to_stream(false, 0.65, 1.3, 0.0)
+
+
+func _underwater(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# La tête sous l'eau : une pression grave et sourde, rien qui se reconnaisse.
+	var c := Canvas.new(16.0, 22050, random_seed)
+	_air(c, 16.0, 2.2, Vector2(70.0, 190.0), Vector2(0.3, 0.9), 0.3, false)
+	c.noise(0.0, 16.0, c.wander(16.0, 3.0, 45.0, 75.0), c.wander(16.0, 2.6, 0.3, 0.9), 0.5)
+	c.fold_loop(3.0)
+	return c.to_stream(true, 0.55, 1.2, 0.0)
+
+
+# --- Première inspiration ---
+
+
+func _first_breath(variant: int, random_seed: int) -> AudioStreamWAV:
+	# Des poches qui n'ont jamais servi : elles accrochent, se décollent, puis l'air ressort.
+	var c := Canvas.new(2.9, 32000, random_seed)
+	var throat := 390.0 + 45.0 * variant
+	var modes := [[throat, 0.0022, 1.0], [throat * 2.6, 0.0014, 0.7], [throat * 5.4, 0.0008, 0.35]]
+	# L'accroc : la gorge qui s'ouvre d'un coup.
+	c.noise(0.02, 0.08, 1300.0, _pluck(0.0005, 0.012, 0.6), 0.45, true)
+	# L'inspiration : rauque, en montant, coupée net.
+	var pull := func(t: float) -> float:
+		return smoothstep(0.0, 0.75, t) * (1.0 - smoothstep(0.98, 1.1, t))
+	var rasp := c.wander(1.1, 0.09, 38.0, 95.0)
+	# L'air accroche : le souffle n'est jamais lisse.
+	var catch := c.wander(1.1, 0.07, 0.3, 1.0)
+	var hoarse := func(t: float) -> float: return 0.85 * pull.call(t) * catch.call(t)
+	c.grind(0.06, 1.1, rasp, hoarse, modes, 0.0, 0.8)
+	var open := func(t: float) -> float: return 500.0 + 800.0 * t
+	var air := func(t: float) -> float: return 0.3 * pull.call(t) * catch.call(t)
+	c.noise(0.06, 1.1, open, air, 0.3)
+	# L'humide : des bulles minuscules dans la gorge, au début surtout.
+	for i in c.rng.randi_range(14, 22):
+		var at := 0.05 + 1.0 * pow(c.rng.randf(), 1.7)
+		var level := c.rng.randf_range(0.04, 0.16)
+		Cell._drop(c, at, c.rng.randf_range(420.0, 1300.0), level, c.rng.randf_range(-0.2, 0.2))
+	# Un temps suspendu, puis le souffle qui tombe.
+	var start := 1.34 + 0.05 * variant
+	var sink := func(t: float) -> float: return 1150.0 - 620.0 * t
+	c.noise(start, 1.35, sink, _pluck(0.11, 0.34, 0.6), 0.3)
+	c.noise(start, 1.35, 260.0, _pluck(0.09, 0.3, 0.35), 0.2)
+	var sigh := func(t: float) -> float: return 62.0 - 24.0 * t
+	c.grind(start + 0.06, 0.8, sigh, _pluck(0.12, 0.22, 0.22), modes, 0.0, 0.5)
+	return c.to_stream(false, 0.75, 1.5, 0.0)
+
+
+# --- Ciel ---
+
+
+func _gust(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Une rafale : la masse d'air arrive, pousse, passe.
+	var c := Canvas.new(4.2, 22050, random_seed)
+	var length := c.rng.randf_range(2.6, 4.0)
+	var crest := c.rng.randf_range(0.3, 0.5)
+	var push := func(t: float) -> float:
+		return pow(sin(PI * pow(clampf(t / length, 0.0, 1.0), log(0.5) / log(crest))), 2.0)
+	var body := c.wander(length, 0.4, 0.7, 1.2)
+	for side: float in [-0.7, 0.7]:
+		var level := func(t: float) -> float: return push.call(t) * body.call(t)
+		var tone := func(t: float) -> float: return 110.0 + 420.0 * push.call(t)
+		c.noise(0.0, length, tone, level, 0.3, false, side)
+	var whistle := c.wander(length, 0.3, 420.0, 800.0)
+	var thin := func(t: float) -> float: return 0.14 * pow(push.call(t), 2.0)
+	c.noise(0.0, length, whistle, thin, 0.6, true, c.rng.randf_range(-0.5, 0.5))
+	return c.to_stream(false, 0.65, 1.3, 0.0)
+
+
+func _aurora(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Presque rien : deux filets d'air très hauts qui vont et viennent.
+	var c := Canvas.new(17.0, 32000, random_seed)
+	_air(c, 17.0, 2.4, Vector2(3300.0, 5000.0), Vector2(0.0, 0.7), 0.94, true)
+	c.fold_loop(3.0)
+	return c.to_stream(true, 0.4, 1.0, 0.0)
+
+
+func _meteor(variant: int, random_seed: int) -> AudioStreamWAV:
+	# Une seule note de verre, loin : le ré du motif, et sa résonance inharmonique.
+	var c := Canvas.new(3.6, 32000, random_seed)
+	var pan := -0.5 + 0.5 * variant
+	var hz := 1174.66
+	c.ping(0.02, hz, 0.55, 0.6, pan, 0.0, 0.006)
+	c.ping(0.02, hz * 1.004, 0.48, 0.2, -pan, 0.0, 0.006)
+	c.ping(0.02, hz * 2.76, 0.16, 0.09, pan, 0.0, 0.004)
+	c.ping(0.23 + 0.04 * variant, hz, 0.4, 0.1, -pan, 0.0, 0.02)
+	return c.to_stream(false, 0.4, 1.0, 0.0)
