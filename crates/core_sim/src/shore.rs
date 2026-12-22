@@ -593,6 +593,11 @@ impl Shore {
         true
     }
 
+    /// Met fin au répit du début. Pour les captures, jamais pour une partie.
+    pub fn force_prowl(&mut self) {
+        self.since = self.since.max(GRACE);
+    }
+
     /// Avance l'heure sans jouer. Pour les captures, jamais pour une partie.
     pub fn force_clock(&mut self, clock: u32) {
         self.clock = clock.min(DAWN - 1);

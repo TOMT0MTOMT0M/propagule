@@ -21,6 +21,7 @@ var coil := 0.0
 ## Souffle restant, de 0 à 1 ; à zéro, le corps retombe à son allure de croisière.
 var breath := 1.0
 var winded := false
+var swimming := false
 
 ## Capacités (`CreatureBody.capabilities`), en unités SI.
 var walk_speed := 1.0
@@ -67,6 +68,7 @@ func advance(wish: Vector2, wish_speed: float, delta: float) -> void:
 	coil = state.coil
 	breath = state.breath
 	winded = state.winded
+	swimming = state.swimming
 
 
 ## Faux si le corps ne peut pas sauter maintenant.

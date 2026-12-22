@@ -130,6 +130,12 @@ func leave() -> void:
 	tracker.profile.save()
 
 
+## Un fait de l'âge de la créature.
+func count(counter: String) -> void:
+	tracker.count(counter)
+	tracker.profile.save()
+
+
 func open_from_home() -> void:
 	_screen.open()
 
@@ -156,6 +162,8 @@ func _process(delta: float) -> void:
 	_clock += delta
 	if _world == null:
 		_menu_entry()
+		if _ui.screen == &"shore":
+			_tell_shore(delta)
 		return
 	var me := _world.me
 	_wear_cosmetics(me)
@@ -243,6 +251,13 @@ func _tell(delta: float, me: Dictionary) -> void:
 		_hint.position = Vector2(GameUi.MARGIN, _ui.hud_top() - 124.0)
 		if _hint_left < HINT_SECONDS - 0.6:
 			_shoot("strate-rappel", 0.0)
+
+
+func _tell_shore(delta: float) -> void:
+	_wait -= delta
+	if not _queue.is_empty() and _wait <= 0.0 and not _announce.busy():
+		_announce.say(_queue.pop_front(), _ui.root().size)
+		_wait = _spacing
 
 
 func _summary() -> String:

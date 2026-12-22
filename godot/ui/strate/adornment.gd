@@ -64,6 +64,11 @@ static func paint(
 			_stripes(on, body, strength)
 		"soot":
 			_soot(on, body, strength)
+		"vigil":
+			# Deux anneaux fins, comme des yeux restés ouverts.
+			var watch := Color(PEARL, minf(0.55 * strength, 1.0))
+			for ring: float in [0.52, 0.72]:
+				_membrane(on, body, ring, 0.0, TAU, watch, radius * 0.020)
 		"sisters":
 			# Deux flancs seulement : un liseré, pas un cercle.
 			var tone := Color(HEM, minf(HEM.a * strength, 1.0))

@@ -98,6 +98,11 @@ func watch(me: Dictionary, seen: Dictionary) -> void:
 			_bump("sister_met")
 
 
+## Ce que la rive compte : le monde de la créature n'a pas les événements de la cellule.
+func count(counter: String) -> void:
+	_bump(counter)
+
+
 func _bump(counter: String) -> void:
 	run[counter] = run.get(counter, 0) + 1
 	profile.add(counter)

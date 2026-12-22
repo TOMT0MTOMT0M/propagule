@@ -57,6 +57,8 @@ var space: PhysicsDirectSpaceState3D
 var worst_slip := 0.0
 var worst_knee_step := 0.0
 var overreach_frames := 0
+## Images où une cuisse tourne à plus de 1500 degrés par seconde.
+var knee_spikes := 0
 var frames := 0
 var steps := 0
 ## Poses de patte où le genou, le bas du membre ou le pied entre dans le tronc.
@@ -88,6 +90,8 @@ var _knees := PackedVector3Array()
 var _load := PackedFloat32Array()
 var _flying := false
 var _tail_root := Vector3.ZERO
+## Affaissement de chaque ceinture pour qu'aucune patte portante ne soit tendue à bout.
+var _sink := PackedFloat32Array()
 
 
 func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
@@ -106,6 +110,7 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 	_turned.fill(Basis.IDENTITY)
 	for girdle in plan.girdles:
 		_supports.append(Support.new())
+	_sink.resize(plan.girdles.size())
 	for leg in plan.legs:
 		var foot := Foot.new()
 		foot.yaw = motor.heading
@@ -152,6 +157,7 @@ func advance(motor: Motor, delta: float) -> void:
 	_advance_feet(motor, pace > 0.12, delta)
 	_advance_supports(motor, delta)
 	_pose_spine(motor)
+	_relieve(delta)
 	_pose_legs(delta)
 	_pose_arms()
 	_pose_tail(delta)
@@ -171,6 +177,8 @@ func _home(leg: Plan.Leg, motor: Motor, ahead: float, stance: float) -> Vector3:
 	var local := leg.contact - plan.center
 	# Lancé, un corps haut sur pattes ramène ses appuis sous lui.
 	if leg.metapod >= 0:
+		# Les antérieurs se rapprochent plus que les postérieurs : les pieds d'un même flanc
+		# se suivent sur deux voies et ne se heurtent pas sous le ventre.
 		local.x *= lerpf(1.0, 0.55, gait.run)
 	# Au galop, les postérieurs se posent loin sous le ventre, les antérieurs loin devant.
 	local.z += gait.gallop * plan.hip_height * (0.28 if leg.girdle == 0 else 0.12)
@@ -542,6 +550,98 @@ func _carried(bone: int, rest: Vector3) -> Vector3:
 # --- Membres ---
 
 
+## Hanche ou épaule d'une patte, bassin ou omoplate posé au passage.
+func _hip(leg: Plan.Leg, foot: Foot) -> Vector3:
+	var base := _turned[leg.trunk]
+	var hip := _carried(leg.trunk, plan.bones[leg.upper].head) + base * _shoulder_slide(leg, foot)
+	if leg.root >= 0:
+		# Le bassin suit la colonne ; l'omoplate pivote pour suivre l'épaule qui glisse.
+		var hinge := plan.bones[leg.root]
+		var socket := _carried(leg.trunk, hinge.head)
+		var rest_way := base * hinge.direction()
+		var swing := Basis(Quaternion(rest_way, (hip - socket).normalized()))
+		_turned[leg.root] = swing * base
+		pose[leg.root] = Transform3D(_turned[leg.root] * hinge.rest.basis, socket)
+		hip = _carried(leg.root, hinge.tail)
+	return hip
+
+
+## Cheville voulue pour un pied dont les doigts s'articulent en `ball`.
+func _ankle(leg: Plan.Leg, foot: Foot, hip: Vector3, ball: Vector3) -> Vector3:
+	if leg.metapod < 0:
+		return ball
+	var most := (plan.bones[leg.upper].length() + plan.bones[leg.lower].length()) * 0.995
+	var shank := plan.bones[leg.metapod]
+	var up := shank.head - shank.tail
+	var ankle := ball + Basis(Vector3.UP, foot.yaw) * Basis(Vector3.RIGHT, foot.heel) * up
+	if ankle.distance_to(hip) > most * 0.97:
+		# Trop courte, la patte redresse son métapode vers la hanche, juste ce qu'il faut.
+		# L'appui, lui, ne bouge pas. Dichotomie, donc sans à-coup.
+		var leaned := (ankle - ball).normalized()
+		var straight := (hip - ball).normalized()
+		var near := 0.0
+		var far := 1.0
+		for k in 9:
+			var half := (near + far) * 0.5
+			ankle = ball + leaned.slerp(straight, half) * up.length()
+			if ankle.distance_to(hip) > most * 0.97:
+				near = half
+			else:
+				far = half
+	return ankle
+
+
+func _ball(leg: Plan.Leg, foot: Foot) -> Vector3:
+	return foot.spot + foot.normal * plan.bones[leg.paw].radius_head * 0.85
+
+
+## Une patte portante ne s'étire pas et ne glisse pas : la ceinture descend un peu vers elle. Si
+## cela ne suffit pas, le pied se lève tout de suite.
+func _relieve(delta: float) -> void:
+	var need := PackedFloat32Array()
+	need.resize(_supports.size())
+	var cap := 0.11 * plan.hip_height
+	if not _flying:
+		for i in feet.size():
+			var foot := feet[i]
+			var leg := plan.legs[i]
+			if not foot.planted:
+				continue
+			var hip := _hip(leg, foot)
+			var ankle := _ankle(leg, foot, hip, _ball(leg, foot))
+			var most := (plan.bones[leg.upper].length() + plan.bones[leg.lower].length()) * 0.993
+			if ankle.distance_to(hip) <= most:
+				continue
+			var flat := Vector2(hip.x - ankle.x, hip.z - ankle.z).length()
+			var drop := hip.y - ankle.y - sqrt(maxf(most * most - flat * flat, 0.0))
+			if flat >= most or drop > cap:
+				foot.planted = false
+				foot.from = foot.spot
+				foot.progress = 0.0
+				foot.clearance = -INF
+				foot.excess = 0.0
+			else:
+				need[leg.girdle] = maxf(need[leg.girdle], drop)
+	# Descente immédiate (le besoin grandit de lui-même sans à-coup), remontée douce.
+	for g in _sink.size():
+		_sink[g] = maxf(need[g], _sink[g] * exp(-9.0 * delta))
+	_lower(_sink)
+
+
+## Abaisse le tronc, d'une ceinture à l'autre en interpolant.
+func _lower(sink: PackedFloat32Array) -> void:
+	var first := plan.girdles[0].point.z
+	var span := plan.girdles[-1].point.z - first
+	for i in plan.trunk:
+		var bone := plan.bones[i]
+		var drop := sink[0]
+		if sink.size() > 1:
+			var at := clampf((bone.head.z - first) / span, 0.0, 1.0) * (sink.size() - 1)
+			var k := mini(int(at), sink.size() - 2)
+			drop = lerpf(sink[k], sink[k + 1], at - k)
+		pose[i].origin.y -= drop
+
+
 func _pose_legs(delta: float) -> void:
 	for i in feet.size():
 		var foot := feet[i]
@@ -550,50 +650,30 @@ func _pose_legs(delta: float) -> void:
 		var lower := plan.bones[leg.lower]
 		var paw := plan.bones[leg.paw]
 		var base := _turned[leg.trunk]
-		var hip := _carried(leg.trunk, upper.head) + base * _shoulder_slide(leg, foot)
-		if leg.root >= 0:
-			# Le bassin suit la colonne ; l'omoplate pivote pour suivre l'épaule qui glisse.
-			var hinge := plan.bones[leg.root]
-			var socket := _carried(leg.trunk, hinge.head)
-			var rest_way := base * hinge.direction()
-			var swing := Basis(Quaternion(rest_way, (hip - socket).normalized()))
-			_turned[leg.root] = swing * base
-			pose[leg.root] = Transform3D(_turned[leg.root] * hinge.rest.basis, socket)
-			hip = _carried(leg.root, hinge.tail)
+		var hip := _hip(leg, foot)
 		var yaw := Basis(Vector3.UP, foot.yaw)
-		var ball := foot.spot + foot.normal * paw.radius_head * 0.85
+		var ball := _ball(leg, foot)
 		if not foot.planted:
 			# Un pied ramené sous le corps passe sous le ventre ou à côté, jamais au travers.
 			ball += _out_of_trunk(ball, paw.radius_head * 2.0)
 		var a := upper.length()
 		var b := lower.length()
 		var most := (a + b) * 0.995
-		var ankle := ball
-		var heel := foot.heel
-		if leg.metapod >= 0:
-			var shank := plan.bones[leg.metapod]
-			var up := shank.head - shank.tail
-			ankle = ball + yaw * Basis(Vector3.RIGHT, heel) * up
-			if ankle.distance_to(hip) > most * 0.97:
-				# Trop courte, la patte redresse son métapode vers la hanche, juste ce qu'il
-				# faut. L'appui, lui, ne bouge pas. Dichotomie, donc sans à-coup.
-				var leaned := (ankle - ball).normalized()
-				var straight := (hip - ball).normalized()
-				var near := 0.0
-				var far := 1.0
-				for k in 9:
-					var half := (near + far) * 0.5
-					ankle = ball + leaned.slerp(straight, half) * up.length()
-					if ankle.distance_to(hip) > most * 0.97:
-						near = half
-					else:
-						far = half
+		var ankle := _ankle(leg, foot, hip, ball)
+		if not foot.planted:
+			# Le membre ne se replie pas au point de sortir le coude par-dessus le dos : la
+			# cheville passe plus bas. Abaissée et non repoussée, sinon la cuisse fouette.
+			var fold := (a + b) * (0.62 if leg.metapod >= 0 else 0.66)
+			var flat := Vector2(hip.x - ankle.x, hip.z - ankle.z).length_squared()
+			var lowest := hip.y - sqrt(maxf(fold * fold - flat, 0.0))
+			if flat < fold * fold and ankle.y > lowest:
+				ball.y -= ankle.y - lowest
+				ankle.y = lowest
 		var span := ankle - hip
 		var excess := maxf(span.length() - most, 0.0)
 		foot.excess = excess if foot.planted else 0.0
 		var line := span.normalized()
-		# En l'air, le membre ne se referme pas au point de sortir le coude par-dessus le dos.
-		var least := absf(a - b) + 0.01 if foot.planted else (a + b) * 0.66
+		var least := absf(a - b) + 0.01
 		var d := clampf(span.length(), least, most)
 		var pole := base * leg.pole
 		pole = (pole - line * pole.dot(line)).normalized()
@@ -685,6 +765,8 @@ func _measure(i: int, foot: Foot, excess: float, thigh: Vector3, delta: float) -
 	if frames > 10:
 		var rate := _knees[i].angle_to(thigh) / delta
 		worst_knee_step = maxf(worst_knee_step, rate)
+		if rate > deg_to_rad(1500.0):
+			knee_spikes += 1
 	_knees[i] = thigh
 
 

@@ -479,7 +479,7 @@ func _print_metrics() -> void:
 		var rig := creature.rig
 		print(
 			(
-				"LOCO %s: clip=%d/%d worst_clip=%.3f steps=%d worst_slip=%.4f m overreach=%d/%d knee=%.0f deg/s h=%.2f"
+				"LOCO %s: clip=%d/%d worst_clip=%.3f steps=%d worst_slip=%.4f m overreach=%d/%d knee=%.0f deg/s spikes=%d h=%.2f"
 				% [
 					creature.title,
 					rig.clip_poses,
@@ -490,6 +490,7 @@ func _print_metrics() -> void:
 					rig.overreach_frames,
 					rig.frames,
 					rad_to_deg(rig.worst_knee_step),
+					rig.knee_spikes,
 					creature.plan.hip_height
 				]
 			)

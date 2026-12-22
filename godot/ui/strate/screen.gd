@@ -96,10 +96,10 @@ func _pale(words: String, role: StringName, at: Vector2) -> Label:
 
 
 func _build_list() -> void:
-	_list.add_theme_constant_override("separation", 14)
+	_list.add_theme_constant_override("separation", 9)
 	for deposit in Catalog.DEPOSITS:
 		var id: String = deposit["id"]
-		var button := VesicleButton.new("", &"", 100.0)
+		var button := VesicleButton.new("", &"", 73.0)
 		_list.add_button(button)
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -109,7 +109,7 @@ func _build_list() -> void:
 		row.offset_left = 22.0
 		row.offset_right = -26.0
 		var medal := Medal.new()
-		medal.custom_minimum_size = Vector2(90.0, 90.0)
+		medal.custom_minimum_size = Vector2(68.0, 68.0)
 		medal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(medal)
 		var lines := VBoxContainer.new()

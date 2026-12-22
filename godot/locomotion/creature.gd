@@ -58,6 +58,19 @@ func setup(at: Vector2, heading: float) -> void:
 	_write_pose()
 
 
+## Repose la créature ailleurs, reposée et immobile. Le squelette de calcul repart de zéro ; ceux
+## qui écoutaient ses pas les entendent encore.
+func move_to(at: Vector2, heading: float) -> void:
+	var fresh := Rig.new()
+	for link: Dictionary in rig.footfall.get_connections():
+		fresh.footfall.connect(link["callable"])
+	rig = fresh
+	motor = Motor.new()
+	motor.setup(body, at, heading)
+	rig.setup(plan, motor, get_world_3d().direct_space_state)
+	_write_pose()
+
+
 func jump() -> void:
 	if motor.jump():
 		_voice.cry("alert")

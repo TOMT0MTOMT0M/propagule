@@ -23,6 +23,9 @@ const PEARLS := {
 	"nacre": Color(0.80, 0.68, 0.92),
 	"sigh": Color(0.55, 0.72, 0.85),
 	"sisters": Color(0.90, 0.99, 0.96),
+	"vigil": Color(0.62, 0.66, 0.86),
+	"runner": Color(0.60, 0.70, 0.48),
+	"riverside": Color(0.62, 0.52, 0.40),
 }
 
 var _unlocked: Array = []
@@ -107,7 +110,7 @@ func _deposits(top: float, tall: float) -> void:
 	for i in Catalog.DEPOSITS.size():
 		var id: String = Catalog.DEPOSITS[i]["id"]
 		var at := Vector2(
-			size.x * (0.22 + 0.28 * (i % 3)), top + tall * (0.36 + 0.30 * (i / 3)) + 8.0 * (i % 2)
+			size.x * (0.22 + 0.28 * (i % 3)), top + tall * (0.30 + 0.25 * (i / 3)) + 8.0 * (i % 2)
 		)
 		var radius := 27.0
 		if _unlocked.has(id):

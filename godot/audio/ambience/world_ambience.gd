@@ -124,7 +124,7 @@ func footstep(surface: String, mass_kg: float) -> void:
 func _process(delta: float) -> void:
 	_update_strikes(delta)
 	if _weather != null and _weather.get("director") != null:
-		set_snow_level(float(_weather.director.s.get("snow")))
+		set_snow_level(_weather.director.state.snow_depth / 0.09)
 	_gust_left -= delta
 	if _gust_left <= 0.0:
 		_gust_goal = randf_range(0.5, 1.4)

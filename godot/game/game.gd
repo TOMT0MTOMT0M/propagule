@@ -88,7 +88,7 @@ func _ready() -> void:
 	_ui.screen_changed.connect(_on_screen_changed)
 	_ui.draft_chosen.connect(func(index: int) -> void: _world.choose(index))
 	_make_guide()
-	_ui.guide_toggled.connect(func(on: bool) -> void: _guide.enabled = on)
+	_ui.guide_toggled.connect(_on_guide_toggled)
 	_ui.set_guide_option(_guide.enabled)
 	_hang_curtain()
 	_site = StringName(_options.get("site", ""))
@@ -531,10 +531,13 @@ func _enter_shore(state: Dictionary) -> void:
 	_shore.shot_wanted.connect(_shoot)
 	_shore.saved.connect(_store)
 	_shore.ended.connect(_on_shore_ended)
+	_shore.counted.connect(_progress.count)
 	_shore.spoke.connect(_ui.tell)
 	add_child(_shore)
 	move_child(_shore, 0)
+	_shore.talks = _guide.enabled
 	await _shore.opened
+	_shore.wear(_ui.root())
 	_store()
 	_ui.open(&"shore")
 	tween = create_tween()
@@ -557,6 +560,14 @@ func _on_shore_ended(won: bool, title: String, lead: String, rows: Array) -> voi
 	_ui.present(card)
 	_link_buttons()
 	_shoot("12-aube" if won else "11-mort", 1.2)
+	if _options.has("autoplay"):
+		await get_tree().create_timer(4.0).timeout
+		if won or _tally.has("died"):
+			print("GAME: end of the tour")
+			get_tree().quit()
+		else:
+			_tally["died"] = 1
+			_on_shore_choice(&"again")
 
 
 func _on_shore_choice(id: StringName) -> void:
@@ -569,6 +580,12 @@ func _on_shore_choice(id: StringName) -> void:
 	_store()
 	_ui.open(&"shore")
 	_draw_curtain(0.0, 0.8)
+
+
+func _on_guide_toggled(on: bool) -> void:
+	_guide.enabled = on
+	if _shore != null:
+		_shore.talks = on
 
 
 func _on_guide_spoke(words: String, danger: bool) -> void:

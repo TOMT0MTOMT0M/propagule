@@ -202,6 +202,14 @@ impl ShoreSim {
         PackedByteArray::from(bytes.as_slice())
     }
 
+    /// Fin du répit du début, pour les captures.
+    #[func]
+    fn force_prowl(&mut self) {
+        if let Some(shore) = &mut self.shore {
+            shore.force_prowl();
+        }
+    }
+
     /// Avance l'heure (même échelle que `hour`), pour les captures.
     #[func]
     fn force_hour(&mut self, hour: f64) {

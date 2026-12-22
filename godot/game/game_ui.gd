@@ -58,7 +58,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Avant la partie, l'ouverture et le globe gardent leurs touches ; en jeu, B ne met pas
 	# en pause.
 	var pad_back: bool = event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B
-	if screen in [&"none", &"home", &"result"] or (screen == &"hud" and pad_back):
+	if screen in [&"none", &"home", &"result"] or (screen in [&"hud", &"shore"] and pad_back):
 		return
 	super(event)
 
@@ -67,6 +67,7 @@ func open(wanted: StringName) -> void:
 	super(wanted)
 	for part: Control in [_status, _notice, _prompt]:
 		part.visible = wanted == &"hud"
+	_notice.visible = wanted in [&"hud", &"shore"]
 	_cards.visible = wanted == &"hud" and _cards.get_meta(&"open", false)
 
 

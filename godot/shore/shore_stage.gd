@@ -1,0 +1,726 @@
+extends Node3D
+## L'âge de la créature : la première nuit sur la rive (spec 008, version minimale). Le paysage,
+## la météo, le corps et le son existent ailleurs ; ici on les fait vivre ensemble. Les règles
+## sont dans `core_sim::shore` : on lui dit où sont les corps, elle répond, on montre.
+##
+## Arguments : `--autoplay` (pilote), `--haste` (abrège le jour), `--hour=N` (0 départ,
+## 1 crépuscule, 2 nuit), `--prowl` (chasseuse tout près), `--sky=clear|rain|snow|storm|thunder|fog`.
+
+signal opened
+signal saved
+signal ended(won: bool, title: String, lead: String, rows: Array)
+signal counted(what: String)
+signal spoke(words: String, danger: bool)
+signal shot_wanted(title: String, wait: float)
+
+const Climate := preload("res://weather/climate.gd")
+const Controls := preload("res://shore/controls.gd")
+const Creature := preload("res://locomotion/creature.gd")
+const DayLight := preload("res://shore/day_light.gd")
+const Den := preload("res://shore/den.gd")
+const Hud := preload("res://shore/shore_hud.gd")
+const Land := preload("res://shore/landscape_stage.gd")
+const Lines := preload("res://shore/shore_lines.gd")
+const Looks := preload("res://creature/scripts/skin_presets.gd")
+const Pilot := preload("res://shore/shore_pilot.gd")
+const AMBIENCE := preload("res://audio/ambience/world_ambience.tscn")
+
+## Noms du climat, dans l'ordre de `sites.gd`.
+const CLIMATES := {
+	&"low_streets": "rues_basses",
+	&"meltwater_pool": "mare_de_fonte",
+	&"red_pit": "fosse_rouge",
+	&"chimneys": "cheminees",
+	&"brine": "saumure",
+	&"sunken_marsh": "marais_affaisse",
+	&"white_lagoon": "lagon_blanc",
+	&"iridescent_slick": "nappe_irisee",
+	&"two_water_lake": "lac_deux_eaux",
+}
+## Tailles des corps, comme `samples.rs` : la peau suit.
+const HEIR_SIZE := 0.34
+const HUNTER_SIZE := 0.48
+const START_Z := 1.0
+## L'heure du soleil aux quatre repères de la règle.
+const SUN_HOURS: Array[float] = [15.0, 18.5, 20.0, 30.0]
+## Été : la première nuit reste vivable partout.
+const DAY := 195.0
+## Le joueur reste ambre d'un âge à l'autre : la robe garde la teinte de la cellule.
+const COAT := {
+	"color_base": Color(0.46, 0.255, 0.075),
+	"color_mark": Color(0.15, 0.075, 0.030),
+	"color_belly": Color(0.74, 0.56, 0.32),
+}
+const AIM_SPEED := 2.6
+const MOUSE_SPEED := 0.0028
+const PRESS := 0.35
+const LINE_SECONDS := 4.5
+const SAVE_EVERY := 45.0
+const CAUSES := [
+	"La chasseuse t'a rattrapée. Elle avertit toujours avant de charger.",
+	"La faim t'a prise. Les plantes mûres bordent toute la rive.",
+	"La soif t'a prise. La rivière n'est jamais loin.",
+	"Le froid t'a prise. Un gîte aurait gardé ta chaleur.",
+	"À bout de souffle, tu as coulé.",
+]
+
+## Partie à ouvrir ou à reprendre, et arguments du jeu : posés avant l'entrée dans l'arbre.
+var state := {}
+var options := {}
+## Le guide parle ; coupé dans les options.
+var talks := true
+
+var land: Land
+var den := Den.new()
+var player := Creature.new()
+var hunter := Creature.new()
+## Dernier état rendu par la règle.
+var now := {}
+
+var _sim: RefCounted
+var _place := {}
+var _day := 1
+var _light: DayLight
+var _ambience: Node
+var _hud := Hud.new()
+var _pilot: Pilot
+var _ready_to_play := false
+var _start := Vector2.ZERO
+var _lair := Vector2.ZERO
+var _yaw := 0.0
+var _pitch := -0.16
+var _reach := 5.0
+var _eye := Vector3.INF
+var _shake := 0.0
+var _pad := false
+var _wet := {}
+var _plants := {}
+var _air := {}
+var _line_rank := 0
+var _line_age := INF
+var _line_times := {}
+var _since_save := 0.0
+var _time := 0.0
+var _finished := false
+var _won := false
+
+
+func _ready() -> void:
+	Controls.ensure()
+	_day = int(state.get("day", 1))
+	if options.has("autoplay"):
+		_pilot = Pilot.new()
+	# Les peaux poussent dans des fils pendant que le paysage se construit.
+	var cell := Marshalls.base64_to_raw(str(state.get("cell", "")))
+	var coat := _look(0, HEIR_SIZE)
+	coat["skin"].merge(COAT, true)
+	coat["down_root"] = Color(0.20, 0.11, 0.035)
+	coat["down_tip"] = Color(0.72, 0.46, 0.18)
+	player.grow(CreatureBody.heir(cell), coat)
+	hunter.grow(CreatureBody.hunter(), _look(1, HUNTER_SIZE))
+	land = Land.new()
+	add_child(land)
+	while not land.is_built():
+		await get_tree().process_frame
+	var leg: float = player.body.capabilities()["leg_length"]
+	land.settle(leg, leg * 2.1)
+	add_child(den)
+	den.build(land)
+	_set_weather()
+	_light = DayLight.new(land)
+	while not (player.is_grown() and hunter.is_grown()):
+		await get_tree().process_frame
+	# Les corps de collision n'existent pour les rayons qu'après un pas de physique.
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_begin()
+	_reach = leg * 5.6
+	_ready_to_play = true
+	_advance(1.0 / 60.0)
+	for i in 20:
+		await get_tree().process_frame
+	opened.emit()
+
+
+func _exit_tree() -> void:
+	_hud.queue_free()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# Le paysage règle la vue à sa main ; l'eau et le globe la veulent neutre.
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	get_viewport().scaling_3d_scale = 1.0
+
+
+## Accroche l'affichage à l'interface du jeu, à son échelle.
+func wear(root: Control) -> void:
+	root.add_child(_hud)
+	root.move_child(_hud, 0)
+
+
+func set_paused(on: bool) -> void:
+	process_mode = PROCESS_MODE_DISABLED if on else PROCESS_MODE_INHERIT
+	_hud.visible = not on
+	var free := on or _pilot != null or not _ready_to_play
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if free else Input.MOUSE_MODE_CAPTURED
+
+
+## Ce qu'il faut pour reprendre ici.
+func snapshot() -> Dictionary:
+	return {
+		"age": "shore",
+		"seed": str(state.get("seed", "1")),
+		"site": str(state.get("site", "")),
+		"cell": state.get("cell", ""),
+		"day": _day + int(_won),
+		"shore": Marshalls.raw_to_base64(_sim.save()) if _sim != null and not _finished else "",
+	}
+
+
+## Après une fin : un jour de plus si l'aube est venue, sinon la rive de départ.
+func restart() -> void:
+	_finished = false
+	_won = false
+	if _sim.retry():
+		_put(player, _start, PI * 0.5)
+		_say("again")
+	else:
+		_day += 1
+		_begin_day(PackedByteArray())
+		_say("new_day")
+	_put(hunter, _lair, 0.0)
+	_eye = Vector3.INF
+	_face(player.motor.heading)
+
+
+func nearest_plant(at: Vector2) -> Vector2:
+	var best := at
+	var gap := INF
+	var bare: PackedInt32Array = _sim.bare()
+	var spots: PackedVector2Array = _place["plants"]
+	for i in spots.size():
+		var far := at.distance_to(spots[i])
+		if far < gap and not bare.has(i) and land.shore_gap(spots[i]) > 0.5:
+			gap = far
+			best = spots[i]
+	return best
+
+
+# --- Mise en place ---
+
+
+func _look(index: int, size: float) -> Dictionary:
+	var look := Looks.walker(index)
+	for key: String in Looks.SIZES:
+		if look["skin"].has(key):
+			look["skin"][key] *= size
+	if look.has("down_length"):
+		look["down_length"] *= size
+	return look
+
+
+func _begin() -> void:
+	var ground: Node3D = land.ground
+	_start = Vector2(ground.river_x(START_Z) + ground.river_half(START_Z) + 1.2, START_Z)
+	_lair = Vector2(ground.river_x(48.0) + ground.river_half(48.0) + 22.0, 48.0)
+	_lair = land.clear_of(_lair, 1.0)
+	for body: Creature in [player, hunter]:
+		add_child(body)
+	player.rig.footfall.connect(_on_step.bind(player))
+	hunter.rig.footfall.connect(_on_step.bind(hunter))
+	for node in land.undergrowth.get_children():
+		if node is MeshInstance3D:
+			_plants[node.position] = node
+	_ambience = AMBIENCE.instantiate()
+	add_child(_ambience)
+	_ambience.connect_weather(land.weather.sky)
+	var saved := Marshalls.base64_to_raw(str(state.get("shore", "")))
+	var sound := _begin_day(saved)
+	if options.has("prowl"):
+		_lair = _start + Vector2(5.0, 9.0)
+		_sim.force_prowl()
+	if options.has("hour"):
+		_sim.force_hour(float(options["hour"]))
+	var at := _start
+	if not saved.is_empty() and sound and _sim.last_place().is_finite():
+		at = _sim.last_place()
+	# On sort de l'eau : dos à la rivière.
+	player.setup(at, PI * 0.5)
+	hunter.setup(_lair, 0.0)
+	_face(player.motor.heading)
+	_say("welcome" if saved.is_empty() else "resumed")
+	print("SHORE: day %d, site %s, den %s, %d plants, resumed %s" % [
+		_day, state.get("site", ""), den.place, _place["plants"].size(), not saved.is_empty() and sound
+	])
+	print("SHORE: heir %s" % player.body.capabilities())
+
+
+func _begin_day(saved: PackedByteArray) -> bool:
+	var spots := PackedVector2Array()
+	var kinds := PackedByteArray()
+	for entry: Array in land.undergrowth.edibles:
+		spots.append(Vector2(entry[0].x, entry[0].z))
+		kinds.append(entry[1])
+	var warm: float = land.weather.sky.director.base_temperature()
+	var cold := clampi(roundi(100.0 + (12.0 - warm) * 2.5), 70, 150) + 15 * (_day - 1)
+	_place = {
+		"seed": int(state.get("seed", "1")) + _day - 1,
+		"den": den.place,
+		"lair": _lair,
+		"plants": spots,
+		"kinds": kinds,
+		"cold": cold,
+	}
+	_sim = ClassDB.instantiate("ShoreSim")
+	var sound: bool = _sim.begin(_place, saved)
+	now = _sim.state()
+	now["target"] = 0
+	_show_bare()
+	return sound
+
+
+func _put(body: Creature, at: Vector2, heading: float) -> void:
+	body.move_to(at, heading)
+
+
+func _set_weather() -> void:
+	var sky: Node3D = land.weather.sky
+	var director: Node = sky.director
+	director.day = DAY if director.latitude() >= 0.0 else fposmod(DAY + 182.0, 365.0)
+	director._rng.seed = int(state.get("seed", "1")) + _day
+	sky.set_site(CLIMATES.get(StringName(state.get("site", "")), "marais_affaisse"))
+	director.day = DAY if director.latitude() >= 0.0 else fposmod(DAY + 182.0, 365.0)
+	director.hour = SUN_HOURS[0]
+	director.state.temperature = director.base_temperature()
+	var kind: String = options.get("sky", "")
+	if kind.is_empty():
+		kind = Climate.pick(director.site, director.season(), director._rng)
+	sky.force(kind, true)
+	director.automatic = true
+	director.minutes_per_second = 1.0
+	print("SHORE: weather %s, %s, %.0f C" % [director.site, kind, director.state.temperature])
+
+
+# --- Une image ---
+
+
+func _process(delta: float) -> void:
+	if _ready_to_play:
+		_advance(minf(delta, 1.0 / 25.0))
+
+
+func _advance(delta: float) -> void:
+	_time += delta
+	_drive_player(delta)
+	_drive_hunter()
+	_carry(player, delta)
+	_carry(hunter, delta)
+	if not _finished:
+		now = _sim.tick(_senses(), delta)
+		for event: Dictionary in _sim.events():
+			_hear(event)
+	_follow_weather()
+	_light.apply(now["hour"])
+	_move_camera(delta)
+	_show(delta)
+	_advise(delta)
+	_since_save += delta
+	if _since_save > SAVE_EVERY and now["mood"] < 3 and not _finished:
+		_since_save = 0.0
+		saved.emit()
+	if options.has("haste") and not _finished:
+		if _time > 24.0 and now["hour"] < 0.8:
+			_sim.force_hour(0.8)
+		elif now["sheltered"] and now["hour"] < 0.97:
+			_sim.force_hour(0.97)
+
+
+func _senses() -> Dictionary:
+	var able := player.motor
+	return {
+		"player": able.position,
+		"speed": able.speed,
+		"running": able.speed > able.cruise_speed * 1.05,
+		"airborne": able.air == Creature.Motor.Air.FLIGHT,
+		"crouching": _held("creature_crouch"),
+		"depth": _depth(player),
+		"swimming": able.swimming,
+		"winded": able.winded,
+		"at_water": land.shore_gap(able.position) < 1.0 or _depth(player) > 0.02,
+		"acting": _acting(),
+		"raining": land.weather.sky.director.state.rain > 0.25,
+		"hunter": hunter.motor.position,
+		"hunter_winded": hunter.motor.winded,
+	}
+
+
+func _held(action: String) -> bool:
+	return _pilot == null and Input.get_action_strength(action) > PRESS
+
+
+func _acting() -> bool:
+	return _pilot.act if _pilot != null else Input.is_action_pressed("creature_act")
+
+
+func _drive_player(delta: float) -> void:
+	var able := player.motor
+	var push := Vector2.ZERO
+	var fast := false
+	if _finished:
+		player.wish = Vector2.ZERO
+		return
+	if _pilot != null:
+		_pilot.steer(self, delta)
+		push = _pilot.wish
+		fast = _pilot.run
+		if _pilot.jump:
+			player.jump()
+		if push != Vector2.ZERO:
+			var behind := atan2(-able.forward().x, -able.forward().y)
+			_yaw = lerp_angle(_yaw, behind, 1.0 - exp(-1.6 * delta))
+	else:
+		var stick := Input.get_vector("swim_left", "swim_right", "swim_up", "swim_down")
+		# Relatif à la caméra : pousser vers le haut éloigne la créature de l'écran.
+		var ahead := Vector2(-sin(_yaw), -cos(_yaw))
+		push = Vector2(cos(_yaw), -sin(_yaw)) * stick.x - ahead * stick.y
+		fast = _held("creature_run")
+		var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+		_yaw -= look.x * look.length() * AIM_SPEED * delta
+		_tilt(-look.y * look.length() * AIM_SPEED * 0.7 * delta)
+	var busy: bool = now["target"] != 0 and _acting() and push.length() < 0.3
+	player.wish = Vector2.ZERO if busy else push.limit_length(1.0)
+	var pace := lerpf(able.walk_speed, able.cruise_speed, 0.5)
+	if fast:
+		pace = able.top_speed
+	elif _held("creature_crouch"):
+		pace = able.walk_speed * 0.55
+	player.wish_speed = pace * push.length() * float(now["pace"])
+	player.rig.look_target = Vector3.INF
+	if busy and now["target"] < 3:
+		var spot := able.position + able.forward() * 0.6
+		player.rig.look_target = Vector3(spot.x, land.ground.height(spot.x, spot.y), spot.y)
+
+
+## La règle dit l'humeur et le but ; les allures viennent du corps de la chasseuse.
+func _drive_hunter() -> void:
+	var able := hunter.motor
+	var goal: Vector2 = now["goal"]
+	var to := goal - able.position
+	var paces := [able.walk_speed, 0.0, able.cruise_speed * 0.85, 0.0, able.top_speed, 3.2]
+	hunter.wish_speed = paces[now["mood"]]
+	hunter.wish = to.normalized() if to.length() > 1.0 else Vector2.ZERO
+	hunter.rig.look_target = Vector3.INF
+	if now["mood"] in [1, 3, 4]:
+		hunter.rig.look_target = player.eye_point()
+	if now["mood"] == 3:
+		# Elle se tourne vers sa proie avant de bondir : l'avertissement se lit de loin.
+		hunter.wish = (player.motor.position - able.position).normalized()
+		hunter.wish_speed = able.walk_speed * 0.25
+	elif now["mood"] != 4 and hunter.wish != Vector2.ZERO:
+		hunter.wish = _dry_way(able.position, hunter.wish)
+	if _finished:
+		hunter.wish = Vector2.ZERO
+
+
+## Hors de la charge, elle longe l'eau profonde au lieu d'y entrer.
+func _dry_way(at: Vector2, way: Vector2) -> Vector2:
+	for turn: float in [0.0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2]:
+		var tried := way.rotated(turn)
+		if land.depth_at(at + tried * 3.0) < 0.35:
+			return tried
+	return -way
+
+
+## Eau, courant, obstacles, puis le corps.
+func _carry(body: Creature, delta: float) -> void:
+	var at := body.motor.position
+	var deep := _depth(body)
+	body.body.set_water(deep)
+	if deep > 0.02:
+		body.body.drift(land.current_at(at), delta)
+	var clear := land.clear_of(at, body.plan.hip_height * 0.4)
+	if clear != at:
+		body.body.shift_to(clear)
+	body.advance(delta)
+	var in_water := _depth(body) > 0.06
+	if in_water and not _wet.get(body, false):
+		var surface := Vector3(at.x, land.water_level(at.y), at.y)
+		var force := clampf(body.motor.speed / 5.0, 0.1, 1.0)
+		land.splash(surface, force)
+		_ambience.footstep("eau", body.motor.mass * (1.0 + 3.0 * force))
+	_wet[body] = in_water
+
+
+func _depth(body: Creature) -> float:
+	if body.motor.air == Creature.Motor.Air.FLIGHT:
+		return 0.0
+	return land.depth_at(body.motor.position)
+
+
+func _on_step(at: Vector3, _normal: Vector3, yaw: float, radius: float, body: Creature) -> void:
+	var flat := Vector2(at.x, at.z)
+	var deep := land.depth_at(flat)
+	var sky: RefCounted = land.weather.sky.director.state
+	var surface := "herbe"
+	if deep > 0.015:
+		surface = "eau"
+		land.trail.ripple(flat, maxf(radius * 1.6, 0.05), -0.55)
+	else:
+		# Le paysage compte le cap depuis -Z.
+		land.trail.step(flat, yaw + PI, radius * 3.2)
+		if sky.snow_depth > 0.02:
+			surface = "neige"
+		elif sky.wetness > 0.5 or land.shore_gap(flat) < 1.2:
+			surface = "boue"
+	var away := 0.0 if body == player else flat.distance_to(player.motor.position)
+	if away < 25.0:
+		_ambience.footstep(surface, body.motor.mass / (1.0 + away * 0.4))
+
+
+# --- Météo et image ---
+
+
+## Le temps qu'il fait change la lumière du paysage par petits pas.
+func _follow_weather() -> void:
+	var director: Node = land.weather.sky.director
+	var hour: float = now["hour"]
+	var mark := clampi(int(hour), 0, 2)
+	director.hour = fposmod(lerpf(SUN_HOURS[mark], SUN_HOURS[mark + 1], hour - mark), 24.0)
+	var sky: RefCounted = director.state
+	var values := {
+		"wx_cloud": sky.cloud,
+		"wx_rain": sky.rain,
+		"wx_snow": clampf(sky.snow_depth / 0.09, 0.0, 1.0),
+		"wx_river": sky.river_rise,
+	}
+	var moved := _air.is_empty()
+	for key: String in values:
+		moved = moved or absf(values[key] - _air[key]) > 0.02
+	if moved:
+		_air = values
+		land._on_weather(values)
+		_light.take_day()
+	_ambience.set_water_distance(land.shore_gap(player.motor.position))
+	_ambience.animals = _light.night < 0.6 and now["mood"] < 3
+
+
+func _face(heading: float) -> void:
+	_yaw = heading + PI
+	_pitch = -0.16
+
+
+func _tilt(by: float) -> void:
+	_pitch = clampf(_pitch + by, -1.1, 0.4)
+
+
+func _move_camera(delta: float) -> void:
+	var camera: Camera3D = land.walker.camera
+	var hip := player.plan.hip_height
+	var body := player.position
+	body.y = player.rig.pose[0].origin.y
+	land.walker.global_position = Vector3(body.x, land.ground.height(body.x, body.z), body.z)
+	var target := body + Vector3.UP * hip * 0.75
+	var turn := Basis.from_euler(Vector3(_pitch, _yaw, 0.0))
+	var eye := target + turn * Vector3(0.25 * hip, 0.25 * hip, _reach)
+	if now["resting"]:
+		# On dort : la vue recule devant l'entrée et regarde la nuit passer.
+		var out := den.place + den.mouth * 7.0 + den.mouth.orthogonal() * 2.5
+		eye = Vector3(out.x, den.position.y + 1.7, out.y)
+		target = den.position + Vector3.UP * 1.0
+		turn = Basis.looking_at(target - eye)
+	eye.y = maxf(eye.y, land.ground.height(eye.x, eye.z) + 0.25)
+	eye.y = maxf(eye.y, land.water_level(eye.z) + 0.2)
+	if not _eye.is_finite():
+		_eye = eye
+	_eye = _eye.lerp(eye, 1.0 - exp(-(2.0 if now["resting"] else 11.0) * delta))
+	_shake = maxf(_shake - delta * 1.8, 0.0)
+	var jolt := Vector3(sin(_time * 71.0), sin(_time * 83.0), 0.0) * 0.05 * _shake * _shake
+	var blend := 1.0 - exp(-(2.5 if now["resting"] else 20.0) * delta)
+	var basis_now := camera.global_basis.orthonormalized().slerp(turn, blend)
+	camera.global_transform = Transform3D(basis_now, _eye + turn * jolt)
+
+
+func _show(_delta: float) -> void:
+	_hud.show_state(now, player.motor.breath)
+	var camera: Camera3D = land.walker.camera
+	var gap := player.motor.position.distance_to(den.place)
+	var wanted: bool = now["hour"] > 0.7 and not now["sheltered"] and gap > 3.0
+	if not wanted or _finished:
+		_hud.point(Vector2.INF, "")
+	else:
+		_hud.point(_on_screen(camera, den.position + Vector3.UP * 2.6), "Gîte  %d m" % roundi(gap))
+	var angle := INF
+	if now["mood"] in [3, 4] and not _finished:
+		var way := (hunter.motor.position - player.motor.position).normalized()
+		var ahead := Vector2(-sin(_yaw), -cos(_yaw))
+		angle = ahead.angle_to(way)
+	_hud.threaten(angle)
+
+
+## Place d'un point du monde dans l'affichage ; hors champ, il glisse au bord de l'écran.
+func _on_screen(camera: Camera3D, at: Vector3) -> Vector2:
+	var room := _hud.size
+	var zoom := get_viewport().get_visible_rect().size.y / room.y
+	var spot := camera.unproject_position(at) / zoom
+	if camera.is_position_behind(at):
+		var side := camera.global_basis.x.dot(at - camera.global_position)
+		spot = Vector2(room.x if side > 0.0 else 0.0, room.y * 0.45)
+	return spot.clamp(Vector2(90.0, 120.0), room - Vector2(90.0, 210.0))
+
+
+func _show_bare() -> void:
+	var bare: PackedInt32Array = _sim.bare()
+	var edibles: Array = land.undergrowth.edibles
+	for i in edibles.size():
+		var node: Node3D = _plants.get(edibles[i][0])
+		if node != null:
+			node.visible = not bare.has(i)
+
+
+# --- Événements et guide ---
+
+
+func _hear(event: Dictionary) -> void:
+	match int(event["type"]):
+		ShoreSim.ATE:
+			_ambience.footstep("herbe", 6.0)
+			_show_bare()
+			shot_wanted.emit("08-manger", 0.1)
+		ShoreSim.DRANK:
+			_ambience.footstep("eau", 4.0)
+			land.trail.ripple(player.motor.position, 0.12, -0.4)
+			shot_wanted.emit("07-boire", 1.2)
+		ShoreSim.WARNED:
+			hunter.cry("alert")
+			_say("warned")
+			shot_wanted.emit("09-chasseuse", 0.9)
+		ShoreSim.CHARGED:
+			hunter.cry("call")
+			_say("charged")
+			shot_wanted.emit("09-charge", 0.8)
+		ShoreSim.ESCAPED:
+			_say("escaped")
+			counted.emit("fled")
+			saved.emit()
+		ShoreSim.BITTEN:
+			player.cry("pain")
+			_shake = 1.0
+			_hud.hurt()
+			_say("bitten")
+			shot_wanted.emit("09-morsure", 0.1)
+		ShoreSim.DUSK:
+			_say("dusk")
+			saved.emit()
+			shot_wanted.emit("10-crepuscule", 0.5)
+		ShoreSim.NIGHT:
+			_say("night")
+			shot_wanted.emit("10-nuit", 1.0)
+		ShoreSim.SHELTERED:
+			player.cry("content")
+			_say("sheltered")
+			counted.emit("den")
+			saved.emit()
+			shot_wanted.emit("11-gite", 0.6)
+		ShoreSim.DIED:
+			_finish(int(event["detail"]))
+		ShoreSim.DAWN:
+			_finish(-1)
+	if options.has("autoplay"):
+		print("SHORE: %5.1f s  event %d %d" % [_time, event["type"], event["detail"]])
+
+
+func _finish(cause: int) -> void:
+	_finished = true
+	_won = cause < 0
+	if cause >= 0:
+		player.cry("pain")
+		_shake = 1.0
+	# La mort se sauvegarde comme un retour à la rive : `restart` a tout de suite sa place.
+	await get_tree().create_timer(2.2, false).timeout
+	var tally: Dictionary = _sim.tally()
+	var rows := [
+		["Jour", str(_day)],
+		["Bouchées", str(tally["bites"])],
+		["Gorgées", str(tally["drinks"])],
+		["Chemin", "%d m" % roundi(tally["distance"])],
+		["Fuites réussies", str(tally["escapes"])],
+		["Blessures", str(tally["wounds"])],
+	]
+	if tally["deaths"] > 0:
+		rows.append(["Morts", str(tally["deaths"])])
+	if cause < 0:
+		if tally["wounds"] == 0 and tally["deaths"] == 0:
+			counted.emit("clean_night")
+		ended.emit(true, "L'aube", "La nuit est passée. Ta lignée tient la rive.", rows)
+	else:
+		ended.emit(false, "La lignée recule", CAUSES[cause], rows)
+
+
+func _say(id: String) -> void:
+	var line: Dictionary = Lines.LINES[id]
+	var told: int = _line_times.get(id, 0)
+	if not talks or told >= line.get("times", 1 << 30):
+		return
+	if _line_age < LINE_SECONDS and _line_rank > line["rank"]:
+		return
+	_line_times[id] = told + 1
+	_line_rank = line["rank"]
+	_line_age = 0.0
+	var words: String = line["text"].format(Lines.KEYS[_pad])
+	spoke.emit(words, line["rank"] == 3)
+	if options.has("autoplay"):
+		print("SHORE: %5.1f s  %s" % [_time, words])
+
+
+## Un conseil à la fois, quand rien de plus pressé n'est affiché.
+func _advise(delta: float) -> void:
+	var before := _line_age
+	_line_age += delta
+	if before < LINE_SECONDS and _line_age >= LINE_SECONDS:
+		spoke.emit("", false)
+	if _line_age < LINE_SECONDS + 1.5 or _finished:
+		return
+	var hour: float = now["hour"]
+	var checks := [
+		["cold", now["heat"] < 0.6],
+		["swim", player.motor.swimming],
+		["current", _depth(player) > 0.2],
+		["rest", now["target"] == 3 and hour >= 1.0 and not now["resting"]],
+		["resting", now["resting"]],
+		["early", now["sheltered"] and hour < 0.9],
+		["thirsty", now["thirst"] < 0.25],
+		["hungry", now["hunger"] < 0.25],
+		["drink", now["target"] == 2],
+		["eat", now["target"] == 1],
+		["den", hour > 0.7 and not now["sheltered"]],
+		["wet", now["wet"] and hour >= 1.0 and not now["sheltered"]],
+		["run", _time > 20.0 and not now["sheltered"]],
+		["crouch", _time > 45.0 and not now["sheltered"]],
+	]
+	for check: Array in checks:
+		if check[1]:
+			_say(check[0])
+			if _line_age == 0.0:
+				return
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton:
+		_pad = true
+	elif event is InputEventKey or event is InputEventMouseButton:
+		_pad = false
+	if not _ready_to_play or _pilot != null:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_yaw -= event.relative.x * MOUSE_SPEED
+		_tilt(-event.relative.y * MOUSE_SPEED * 0.8)
+	elif event is InputEventMouseButton and event.pressed:
+		var step := 0.0
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			step = 0.9
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			step = 1.1
+		if step > 0.0:
+			_reach = clampf(_reach * step, 1.6, 9.0)
+	elif event.is_action_pressed("creature_jump") and not _finished:
+		player.jump()
+	elif event.is_action_pressed("creature_call"):
+		player.cry("call")

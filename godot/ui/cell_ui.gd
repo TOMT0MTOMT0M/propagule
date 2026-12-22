@@ -25,6 +25,8 @@ var _pause := PauseMenu.new()
 var _options := OptionsMenu.new()
 var _cyst := CystPanel.new()
 var _menus := {&"pause": _pause, &"options": _options, &"editor": _cyst}
+## Écran de jeu de l'âge en cours : `hud` pour la cellule, `shore` pour la créature.
+var _play: StringName = &"hud"
 ## Écran d'où l'on a ouvert les options.
 var _from: StringName = &"pause"
 var _wanted_scale := 1.0
@@ -40,7 +42,7 @@ func _init() -> void:
 	for part: Control in [_hud, _pause, _options, _cyst]:
 		_root.add_child(part)
 	_hud.hide()
-	_pause.resumed.connect(open.bind(&"hud"))
+	_pause.resumed.connect(func() -> void: open(_play))
 	_pause.options_wanted.connect(open.bind(&"options"))
 	_pause.quit_wanted.connect(func() -> void: quit_wanted.emit())
 	_options.closed.connect(func() -> void: open(_from))
@@ -68,7 +70,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif (
 		event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START
 	):
-		open(&"hud" if screen == &"pause" else &"pause")
+		open(_play if screen == &"pause" else &"pause")
 	elif _asks_for_cyst(event):
 		open(&"hud" if screen == &"editor" else &"editor")
 	else:
@@ -95,6 +97,8 @@ func hud_top() -> float:
 func open(wanted: StringName) -> void:
 	if wanted == screen:
 		return
+	if wanted in [&"hud", &"shore"]:
+		_play = wanted
 	if wanted == &"options":
 		_from = screen
 	for key: StringName in _menus:
@@ -120,12 +124,12 @@ func show_state(state: Dictionary, view: Vector2) -> void:
 
 func _go_back() -> void:
 	match screen:
-		&"hud":
+		&"hud", &"shore":
 			open(&"pause")
 		&"options":
 			open(_from)
 		_:
-			open(&"hud")
+			open(_play)
 
 
 func _asks_for_cyst(event: InputEvent) -> bool:
