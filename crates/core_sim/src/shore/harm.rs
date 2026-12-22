@@ -19,7 +19,7 @@ pub(super) const SCORCHED: i32 = FULL * FINE * 7 / 10;
 /// Brûlant, il reste tant de pas pour trouver l'ombre ou l'eau.
 pub const STROKE_LIMIT: u32 = 25 * SECOND;
 /// Boire tant de pas d'eau croupie rend malade ; trois fois plus pour une lignée endurcie.
-const TAINT_LIMIT: u32 = 45;
+pub(super) const TAINT_LIMIT: u32 = 45;
 /// Maladie sans soin.
 pub const SICK_LIMIT: u32 = 240 * SECOND;
 /// Bouchées de pousses amères qui guérissent.
@@ -34,6 +34,7 @@ const REST_CURE: u32 = 12 * SECOND;
 pub enum Source {
     Water = 0,
     Wound = 1,
+    Carrion = 2,
 }
 
 /// Ce que ces trois dangers gardent d'un pas à l'autre.
@@ -171,7 +172,7 @@ impl Shore {
         }
     }
 
-    fn fall_ill(&mut self, from: Source) {
+    pub(super) fn fall_ill(&mut self, from: Source) {
         if self.harm.sick == 0 {
             self.harm.sick = 1;
             self.harm.cure = 0;

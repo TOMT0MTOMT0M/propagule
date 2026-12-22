@@ -10,18 +10,21 @@
 use crate::{Rng, Vec2, TICK_HZ};
 
 mod beasts;
+mod build;
 mod cast;
 mod curve;
 mod harm;
 mod save;
 
 pub use beasts::{Beast, Kind, Phase, STOOP};
+pub use build::{Build, Notice, Sighting, CARRION, EGGS};
 pub use cast::{speed_bounds, Cast};
 pub use curve::{plenty, Pressure, Temper, WARNING};
 pub use harm::{Source, SICK_LIMIT, STROKE_LIMIT};
 
 use crate::deal::Ground;
 use beasts::{Deed, Scene};
+use build::Wits;
 use harm::Harm;
 
 /// 2 : chasseurs de plus, allures, chaleur, maladie. La version 1 se lit encore.
@@ -322,6 +325,9 @@ pub struct Shore {
     cast: Option<Cast>,
     /// La Coureuse rôde trop loin pour se laisser voir. Non sauvegardé : redit à chaque pas.
     eager: bool,
+    /// Corps composé dans la Trame. Non sauvegardé, comme `config`.
+    build: Option<Build>,
+    wits: Wits,
 }
 
 impl Shore {
@@ -363,6 +369,8 @@ impl Shore {
             dug: vec![false; config.mounds.len()],
             cast: None,
             eager: false,
+            build: None,
+            wits: Wits::default(),
             config,
         }
     }
@@ -445,7 +453,9 @@ impl Shore {
     }
 
     fn dig_time(&self) -> u32 {
-        (TUBER_DEPTH as u32 * SECOND / self.config.dig.max(1) as u32).clamp(SECOND, 12 * SECOND)
+        let claws = TUBER_DEPTH as u32 * SECOND / self.config.dig.max(1) as u32;
+        // La bouche ouvre ce que les griffes dégagent.
+        claws.clamp(SECOND, 12 * SECOND) * 100 / self.bite_pace() as u32
     }
 
     fn mound_near(&self, at: Vec2) -> Option<usize> {
@@ -529,7 +539,9 @@ impl Shore {
     }
 
     pub fn is_bare(&self, plant: usize) -> bool {
-        self.eaten.get(plant).is_none_or(|b| *b >= BITES_PER_PLANT)
+        self.eaten
+            .get(plant)
+            .is_none_or(|b| *b >= self.bites_per_plant())
     }
 
     pub fn drain_events(&mut self) -> Vec<ShoreEvent> {
@@ -537,13 +549,12 @@ impl Shore {
     }
 
     /// La plante encore garnie la plus proche, à portée de bouche.
-    fn plant_near(&self, at: Vec2) -> Option<usize> {
+    fn plant_near(&self, at: Vec2) -> Option<(i64, usize)> {
         let near = self.config.plants.iter().enumerate();
         near.filter(|(i, _)| !self.is_bare(*i))
             .map(|(i, (place, _))| (at.dist_sq(*place), i))
-            .filter(|(gap, _)| *gap <= i64::from(REACH).pow(2))
+            .filter(|(gap, _)| *gap <= i64::from(self.mouth_reach()).pow(2))
             .min()
-            .map(|(_, i)| i)
     }
 
     pub fn target(&self, s: &Senses) -> Target {
@@ -551,7 +562,7 @@ impl Shore {
             Target::None
         } else if within(s.player, self.config.den, DEN_REACH) {
             Target::Rest
-        } else if self.plant_near(s.player).is_some() {
+        } else if self.meal_near(s.player).is_some() {
             Target::Eat
         } else if self.config.dig > 0 && self.mound_near(s.player).is_some() {
             Target::Dig
@@ -587,6 +598,7 @@ impl Shore {
         }
         self.hunt(s);
         self.stalk(s);
+        self.watch(s);
     }
 
     /// Ce que cette vie demande au corps : le premier petit y répondra.
@@ -628,25 +640,18 @@ impl Shore {
             }
         }
         self.drinking = drinks;
-        if !(s.acting && target == Target::Eat) {
+        self.wits.eating = s.acting && target == Target::Eat;
+        if !self.wits.eating {
             return;
         }
         self.chewing += 1;
-        if self.chewing < BITE_TIME {
+        if self.chewing < self.bite_time() {
             return;
         }
         self.chewing = 0;
-        let Some(plant) = self.plant_near(s.player) else {
-            return;
-        };
-        let kind = self.config.plants[plant].1.min(2);
-        let (food, water) = MEALS[usize::from(kind)];
-        self.eaten[plant] += 1;
-        self.hunger = (self.hunger + food * FINE).min(FULL * FINE);
-        self.thirst = (self.thirst + water * FINE).min(FULL * FINE);
-        self.tally.bites += 1;
-        self.taste(kind);
-        self.events.push(ShoreEvent::Ate { kind });
+        if let Some(meal) = self.meal_near(s.player) {
+            self.swallow(meal);
+        }
     }
 
     fn tire(&mut self, s: &Senses) {
@@ -664,7 +669,8 @@ impl Shore {
         } else {
             100
         };
-        self.hunger = (self.hunger - HUNGER_STEP * effort * ill / 10_000).max(0);
+        self.hunger =
+            (self.hunger - HUNGER_STEP * effort * ill / 100 * self.appetite() / 10_000).max(0);
         self.thirst = (self.thirst - THIRST_STEP * effort / 100 * ill / 100 * parched / 100).max(0);
         self.wound = self.wound.saturating_sub(1);
         let (hungry, thirsty) = (self.hunger == 0, self.thirst == 0);
@@ -1007,6 +1013,7 @@ impl Shore {
         (self.starving, self.soaked, self.wound, self.chewing) = (0, 0, 0, 0);
         self.drowning = 0;
         self.harm = Harm::default();
+        self.forget();
         self.goal = self.config.lair;
         self.enter(Mood::Retreat);
         for beast in &mut self.beasts {

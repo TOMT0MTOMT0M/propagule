@@ -6,12 +6,19 @@ use super::*;
 const SAVED: usize = 24;
 const MORE: usize = 18 + 2 * STRIDE as usize + 2 * Beast::SAVED;
 
+/// Un corps composé ajoute sa suite après les plantes ; sans lui, rien ne change.
+const BUILT_VERSION: i64 = 3;
+
 impl Shore {
     /// État complet, sauf le décor (`ShoreConfig`), que l'appelant redonne à la lecture.
     pub fn save(&self) -> Vec<u8> {
         let t = &self.tally;
         let mut values = vec![
-            SHORE_VERSION,
+            if self.build.is_some() {
+                BUILT_VERSION
+            } else {
+                SHORE_VERSION
+            },
             self.rng.state() as i64,
             self.clock.into(),
             self.since.into(),
@@ -67,6 +74,9 @@ impl Shore {
         }
         values.extend(self.dug.iter().map(|d| i64::from(*d)));
         values.extend(self.eaten.iter().map(|b| i64::from(*b)));
+        if self.build.is_some() {
+            values.extend(self.save_wits());
+        }
         values.push(checksum(&values));
         values.iter().flat_map(|v| v.to_le_bytes()).collect()
     }
@@ -81,11 +91,13 @@ impl Shore {
         // La version 1 ne connaissait ni les autres chasseurs ni les mottes.
         let more = match values.first()? {
             1 => 0,
-            &SHORE_VERSION => MORE + mounds,
+            &SHORE_VERSION | &BUILT_VERSION => MORE + mounds,
             _ => return None,
         };
         let sound = rest.is_empty() && *sum == checksum(values);
-        if !sound || values.len() != SAVED + more + plants {
+        let built = values.first() == Some(&BUILT_VERSION);
+        let (values, wits) = values.split_at_checked(SAVED + more + plants)?;
+        if !sound || wits.is_empty() == built {
             return None;
         }
         let count = |i: usize| u32::try_from(values[i]).ok();
@@ -170,6 +182,9 @@ impl Shore {
         }
         for (eaten, value) in shore.eaten.iter_mut().zip(&values[SAVED + more..]) {
             *eaten = u8::try_from(*value).ok()?;
+        }
+        if built {
+            shore.load_wits(wits)?;
         }
         Some(shore)
     }

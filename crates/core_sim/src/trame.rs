@@ -1,0 +1,318 @@
+//! La Trame (spec 011), côté règles : ce que la cellule offre, ce que coûte un corps, et le refus.
+//!
+//! Fonctions pures, en entiers. Les choix arrivent en pour cent ([`Choices`]), sans rien savoir de
+//! `creature_mesh` ; le corps lui-même et ses sens se mesurent ailleurs.
+//!
+//! Tout est en pour cent d'étoffe, et provisoire.
+
+use creature_core::cell::OrganelleKind;
+use creature_core::{Diet, Senses};
+
+use crate::rules::{food_matter, matter_of, tier_radius, PHASE_GOAL_TIER, PLAYER_START_TIER};
+use crate::{PlayerId, SiteModifiers, World};
+
+/// Étoffe de base, et la plus grande qu'une cellule puisse amasser.
+pub const BASE_BUDGET: i32 = 100;
+pub const MOST_BUDGET: i32 = 130;
+/// Ce qu'ajoutent un palier de plus que le but, un surcroît, et des réserves pleines.
+const TIER_CLOTH: i32 = 10;
+const SURPLUS_CLOTH: i32 = 10;
+const RESERVE_CLOTH: i32 = 10;
+
+/// Le corps hérité, sans rien changer.
+pub const INHERITED: i32 = 60;
+/// Prix et faim d'une bouche ou d'yeux à leur plus grande taille, et cette taille.
+const MOUTH: Growth = Growth {
+    largest: 160,
+    cloth: 8,
+    hunger: 3,
+};
+const EYES: Growth = Growth {
+    largest: 200,
+    cloth: 10,
+    hunger: 4,
+};
+const EXTRA_PAIR: i32 = 12;
+const EXTRA_PAIR_HUNGER: i32 = 3;
+const AGAINST_DIET: i32 = 10;
+/// Un lieu sombre a déjà ouvert les yeux de la cellule : les agrandir y coûte moitié prix.
+const DIM_LIGHT: i32 = 70;
+
+/// À partir de cette part de proies dans la matière mangée, en pour cent, le mêle-tout est offert.
+const PREY_SHARE: u64 = 25;
+/// La Braise fait voir plus loin la nuit, en pour cent.
+const EMBER_NIGHT: i32 = 115;
+/// Tant de grains cherchés pèsent autant qu'une proie chargée ou un prédateur fui.
+const GRAINS_PER_DEED: u32 = 20;
+
+struct Growth {
+    largest: i32,
+    cloth: i32,
+    hunger: i32,
+}
+
+impl Growth {
+    /// Part de `most` due à cette taille, arrondie vers le haut. Rétrécir ne coûte ni ne rend rien.
+    fn part(&self, size: u8, most: i32) -> i32 {
+        let over = (i32::from(size) - 100).max(0);
+        (over * most + self.largest - 101) / (self.largest - 100)
+    }
+}
+
+/// Ce que la cellule a vécu, réduit à ce que la Trame lit. [`World::cell_life`] la remplit.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CellLife {
+    /// Palier de la cellule au moment de l'Étiage, et surcroît.
+    pub tier: u8,
+    pub surplus: bool,
+    /// Énergie en réserve, en pour cent de ce que le corps peut garder.
+    pub reserves: u8,
+    /// Matière mangée : grains, et proies vivantes.
+    pub grain_matter: u64,
+    pub prey_matter: u64,
+    /// Une Cornue, une Braise gardée à une division.
+    pub retort: bool,
+    pub ember: bool,
+    /// Tempérament joué : prédateurs fuis, nourriture cherchée, proies chargées.
+    pub fled: u32,
+    pub sought: u32,
+    pub charged: u32,
+}
+
+/// Le sens que la cellule offre. Rien ne le lit encore dans la règle : ouïe et flair attendent leur
+/// ligne de trame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Gift {
+    Hearing = 1,
+    Smell = 2,
+    ForwardEyes = 3,
+}
+
+/// Ce que la cellule rend gratuit. La charpente héritée l'est toujours : elle est dans
+/// [`INHERITED`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Leanings {
+    pub diet: Diet,
+    /// Agrandir la bouche ne donne pas plus faim.
+    pub easy_mouth: bool,
+    /// Portée de vue la nuit, en pour cent de celle que le corps mesure.
+    pub night: i32,
+    pub gift: Option<Gift>,
+}
+
+impl Leanings {
+    /// Les sens mesurés sur le corps, avec ce que la cellule leur ajoute. À passer à la rive.
+    pub fn sharpen(&self, senses: Senses) -> Senses {
+        Senses {
+            night_pm: (senses.night_pm * self.night.max(0) as u64 / 100).min(1_000),
+            ..senses
+        }
+    }
+}
+
+/// Les choix du joueur. Tailles en pour cent de l'héritée.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Choices {
+    /// `None` : le joueur n'a rien dit, rien n'est dû.
+    pub diet: Option<Diet>,
+    pub mouth_size: u8,
+    /// Déplacer est gratuit : gardé pour l'affichage du prix, geste par geste.
+    pub mouth_moved: bool,
+    pub eyes_size: u8,
+    pub eyes_moved: bool,
+    pub eye_pairs: u8,
+}
+
+impl Default for Choices {
+    fn default() -> Self {
+        Self {
+            diet: None,
+            mouth_size: 100,
+            mouth_moved: false,
+            eyes_size: 100,
+            eyes_moved: false,
+            eye_pairs: 1,
+        }
+    }
+}
+
+/// Étoffe amassée par la cellule, de [`BASE_BUDGET`] à [`MOST_BUDGET`].
+pub fn budget(life: &CellLife) -> i32 {
+    let tiers = i32::from(life.tier.saturating_sub(PHASE_GOAL_TIER));
+    let surplus = if life.surplus { SURPLUS_CLOTH } else { 0 };
+    let reserves = i32::from(life.reserves.min(100)) * RESERVE_CLOTH / 100;
+    (BASE_BUDGET + tiers * TIER_CLOTH + surplus + reserves).min(MOST_BUDGET)
+}
+
+pub fn leanings(life: &CellLife) -> Leanings {
+    let eaten = life.grain_matter.saturating_add(life.prey_matter);
+    let hunted = eaten > 0
+        && u128::from(life.prey_matter) * 100 >= u128::from(eaten) * u128::from(PREY_SHARE);
+    // À égalité, le premier de la liste.
+    let mut gift = (0, None);
+    for (count, sense) in [
+        (life.fled, Gift::Hearing),
+        (life.sought, Gift::Smell),
+        (life.charged, Gift::ForwardEyes),
+    ] {
+        if count > gift.0 {
+            gift = (count, Some(sense));
+        }
+    }
+    Leanings {
+        diet: if hunted { Diet::Omnivore } else { Diet::Grazer },
+        easy_mouth: life.retort,
+        night: if life.ember { EMBER_NIGHT } else { 100 },
+        gift: gift.1,
+    }
+}
+
+/// Étoffe que demande ce corps. `site` : rang du lieu de naissance (voir [`crate::sites`]).
+pub fn price(leanings: &Leanings, site: u8, choices: &Choices) -> i32 {
+    let mut eyes = EYES.part(choices.eyes_size, EYES.cloth);
+    if SiteModifiers::for_site(site).light <= DIM_LIGHT {
+        eyes = (eyes + 1) / 2;
+    }
+    let against = choices.diet.is_some_and(|diet| diet != leanings.diet);
+    INHERITED
+        + MOUTH.part(choices.mouth_size, MOUTH.cloth)
+        + eyes
+        + extra_pairs(choices) * EXTRA_PAIR
+        + if against { AGAINST_DIET } else { 0 }
+}
+
+/// Faim en plus, en pour cent. À passer à la rive.
+pub fn upkeep(leanings: &Leanings, choices: &Choices) -> i32 {
+    let mouth = if leanings.easy_mouth {
+        0
+    } else {
+        MOUTH.part(choices.mouth_size, MOUTH.hunger)
+    };
+    mouth + EYES.part(choices.eyes_size, EYES.hunger) + extra_pairs(choices) * EXTRA_PAIR_HUNGER
+}
+
+fn extra_pairs(choices: &Choices) -> i32 {
+    i32::from(choices.eye_pairs.saturating_sub(1))
+}
+
+/// Faux : ce corps est trop cher, le serveur le refuse.
+pub fn accept(budget: i32, price: i32) -> bool {
+    price <= budget
+}
+
+impl World {
+    /// Le vécu de la cellule de ce joueur, tel que la Trame le lit. À demander avant de fermer la
+    /// partie de la cellule.
+    ///
+    /// Le bilan ne garde ni la matière des proies (comptées ici à la taille du palier de départ),
+    /// ni les affûts, ni la recherche (déduite du nombre de grains).
+    pub fn cell_life(&self, id: PlayerId) -> Option<CellLife> {
+        let (player, report) = (self.player(id)?, self.report(id)?);
+        let cell = self.cell(player.cell);
+        let reserves = cell.map_or(0, |c| {
+            let full = i64::from(self.energy_capacity(c).max(1));
+            (i64::from(c.energy) * 100 / full).clamp(0, 100) as u8
+        });
+        let grains = (0u8..).zip(report.eaten_food);
+        let prey = matter_of(tier_radius(PLAYER_START_TIER)) as u64;
+        Some(CellLife {
+            tier: cell.map_or(player.lineage_tier, |c| c.tier),
+            surplus: self.surplus(id),
+            reserves,
+            grain_matter: grains
+                .map(|(kind, count)| food_matter(kind) as u64 * u64::from(count))
+                .sum(),
+            prey_matter: prey * u64::from(report.eaten_prey),
+            retort: report.organelles.contains(&OrganelleKind::Retort),
+            ember: report.organelles.contains(&OrganelleKind::Ember),
+            fled: report.grazed.saturating_add(report.touched),
+            sought: report.eaten_food.iter().sum::<u32>() / GRAINS_PER_DEED,
+            charged: report.eaten_prey,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn placing_is_free_and_growing_adding_or_contradicting_is_paid() {
+        let life = CellLife {
+            grain_matter: 76,
+            prey_matter: 24,
+            ..CellLife::default()
+        };
+        let cell = leanings(&life);
+        assert_eq!(cell.diet, Diet::Grazer);
+        let cost = |choices: Choices| price(&cell, 1, &choices);
+        let kept = Choices::default();
+        assert_eq!(cost(kept), 60);
+        let moved = Choices {
+            diet: Some(Diet::Grazer),
+            mouth_moved: true,
+            eyes_moved: true,
+            ..kept
+        };
+        assert_eq!(cost(moved), 60);
+        let against = Choices {
+            diet: Some(Diet::Omnivore),
+            ..kept
+        };
+        assert_eq!(cost(against), 70);
+        let four_eyes = Choices {
+            eye_pairs: 2,
+            ..kept
+        };
+        assert_eq!((cost(four_eyes), upkeep(&cell, &four_eyes)), (72, 3));
+        let big = Choices {
+            mouth_size: 160,
+            eyes_size: 200,
+            ..kept
+        };
+        assert_eq!((cost(big), upkeep(&cell, &big)), (78, 7));
+        assert_eq!(price(&cell, 5, &big), 73);
+        let small = Choices {
+            mouth_size: 60,
+            eyes_size: 60,
+            ..kept
+        };
+        assert_eq!((cost(small), upkeep(&cell, &small)), (60, 0));
+        assert!(accept(100, 100) && !accept(100, 101));
+    }
+
+    #[test]
+    fn the_cell_sets_the_budget_and_what_is_offered() {
+        let plain = CellLife {
+            tier: PHASE_GOAL_TIER,
+            ..CellLife::default()
+        };
+        assert_eq!(budget(&plain), 100);
+        let rich = CellLife {
+            tier: u8::MAX,
+            surplus: true,
+            reserves: 100,
+            grain_matter: 75,
+            prey_matter: 25,
+            retort: true,
+            ember: true,
+            charged: 4,
+            sought: 2,
+            ..plain
+        };
+        assert_eq!(budget(&rich), 130);
+        let offered = leanings(&rich);
+        assert_eq!(offered.diet, Diet::Omnivore);
+        assert_eq!(offered.gift, Some(Gift::ForwardEyes));
+        let big = Choices {
+            mouth_size: 160,
+            ..Choices::default()
+        };
+        assert_eq!(upkeep(&offered, &big), 0);
+        let senses = Senses {
+            night_pm: 500,
+            ..Senses::default()
+        };
+        assert_eq!(offered.sharpen(senses).night_pm, 575);
+    }
+}
