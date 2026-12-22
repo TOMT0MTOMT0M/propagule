@@ -32,3 +32,7 @@ En français, court : ce qui est fait, les chemins des 1 à 4 meilleures capture
 ## Charge de la machine (demande de Tom, 22/12/2026)
 
 La carte graphique de Tom chauffe quand plusieurs fenêtres Godot tournent ensemble. Une seule fenêtre Godot à la fois par agent, fermée dès la capture prise ; `--max-fps 60` sauf pour une mesure de temps d'image ; runs courts. Ne ferme que les fenêtres que tu as lancées.
+
+## Optimisation : plus tard (décision de Tom, 22/12/2026)
+
+Pas de mesure de temps d'image ni d'optimisation pour l'instant. La grande optimisation se fera une fois tout intégré dans le jeu (chargement progressif, rien de chargé hors du champ de la caméra, etc.). Ne perds pas de temps à chronométrer : note seulement ce qui te paraît lourd.
