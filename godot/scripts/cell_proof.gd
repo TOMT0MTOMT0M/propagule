@@ -417,7 +417,16 @@ func _update_view(delta: float) -> void:
 
 func _animated_layers() -> Array[CanvasItem]:
 	return [
-		_backdrop, _giants, _far_grains, _debris, _vestiges, _rods, _food, _cells, _near_grains, _lens
+		_backdrop,
+		_giants,
+		_far_grains,
+		_debris,
+		_vestiges,
+		_rods,
+		_food,
+		_cells,
+		_near_grains,
+		_lens
 	]
 
 
@@ -541,7 +550,9 @@ func _draw_remains(delta: float) -> void:
 				if room > state["radius"] * 3.0:
 					continue
 				eaten = room < 0.0
-				var pull: float = state["radius"] * 1.4 * (1.0 - clampf(room / state["radius"] / 3.0, 0.0, 1.0))
+				var pull: float = (
+					state["radius"] * 1.4 * (1.0 - clampf(room / state["radius"] / 3.0, 0.0, 1.0))
+				)
 				at += toward.normalized() * pull * delta
 				break
 		piece["pos"] = at
@@ -878,7 +889,11 @@ func _draw_food() -> void:
 		# Chaque sorte a son allure : la miette tressaute, la fibre tourne, la perle tangue.
 		match _food_kind(luck):
 			KIND_ALGAE:
-				at += Vector2(sin(_clock * 9.0 + phase * 3.0), cos(_clock * 11.0 + phase)) * size * 0.07
+				at += (
+					Vector2(sin(_clock * 9.0 + phase * 3.0), cos(_clock * 11.0 + phase))
+					* size
+					* 0.07
+				)
 				angle += _clock * (0.6 if luck > 0.12 else -0.6)
 			KIND_DIATOM:
 				angle += sin(_clock * 0.3 + phase) * 1.2
