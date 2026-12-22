@@ -20,6 +20,16 @@ Pas encore là : écran de l'éditeur de créature ([spec 011](specs/011-la-tram
 
 ## Lancer
 
+**Version jouable figée (à part du travail en cours) : commit `586ee1f`, figé le 22/12/2026 à 23 h 32** — `VERIFY: PASS`, contrôle de rive passé, parcours automatique du menu à l'aube allé au bout sans ligne d'erreur (`out/studio/bench/tour-586ee1f.log`, 22 captures). Pour jouer, double-clic sur `T:\propagule\JOUER.cmd`, ou :
+
+```powershell
+T:\propagule\JOUER.cmd
+```
+
+La console du jeu est écrite dans `out\console\jeu-<date>.log` (copie du dernier essai : `out\console\dernier.log`). `JOUER.cmd travail` lance l'arbre de travail à la place. Sans le lanceur : `& "T:\tools\godot\4.8\Godot_v4.8-stable_win64.exe" --path T:\propagule\out\jouable\godot`. Le réglage vidéo enregistré de Tom est « ultra », plein écran : les mesures et la cible de 60 images/s portent sur « élevé » ([perf.md](studio/perf.md)).
+
+Arbre de travail :
+
 Une première fois, et après toute modification du Rust (Git Bash, fenêtres Godot fermées) :
 
 ```bash
