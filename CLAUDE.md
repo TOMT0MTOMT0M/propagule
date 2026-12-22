@@ -84,6 +84,10 @@ Code, identifiants et messages de commit en anglais. Specs, ADR, docs et comment
 - Une partie solo se joue contre des bots ; plus tard, de vrais joueurs prendront leur place sans changer le gameplay.
 - On garde ce qui rend cet ajout simple : règles dans le serveur local, déterminisme, les bots passent par les mêmes commandes qu'un joueur.
 
+## Polices
+
+- Pour les polices seulement, la licence SIL OFL 1.1 est admise, vérifiée sur la page source et notée dans `THIRD_PARTY.md`. Jamais de police « gratuite pour usage personnel ».
+
 ## Rythme (décision de Tom, 22/12/2026)
 
 Ne pas poser de questions à Tom : choisir ce qui est le plus logique, le noter dans `docs/propositions/decisions.md`, et continuer. Il corrige après coup en voyant le résultat.
