@@ -111,9 +111,11 @@ void fragment() {
 	vec3 n = normalize(world_n);
 
 	// Coulures : bandes verticales sombres sous les arêtes, traînées de rouille.
-	float streak = texture(layers, vec3(world.x * 0.55 + world.z * 0.55, world.y * 0.045, 2.0)).a;
 	float vertical = 1.0 - abs(n.y);
-	color *= 1.0 - stains * vertical * smoothstep(0.42, 0.75, streak) * 0.65;
+	if (stains > 0.0) {
+		float streak = texture(layers, vec3(world.x * 0.55 + world.z * 0.55, world.y * 0.045, 2.0)).a;
+		color *= 1.0 - stains * vertical * smoothstep(0.42, 0.75, streak) * 0.65;
+	}
 	if (imprint > 0) {
 		float d = max(steel_gone(raw), 0.0);
 		// Auréole irrégulière, plus longue vers le bas : l'eau a entraîné la rouille.
@@ -142,18 +144,23 @@ void fragment() {
 	vec3 moss_dy = dFdy(moss_at);
 	Skin moss_skin = Skin(vec3(0.0), 0.0, vec2(0.0), 0.0, 0.0);
 	moss_bump = vec3(0.0);
-	if (moss > 0.001) {
-		moss_skin = tri_skin(1.0, moss_at, moss_dx, moss_dy, wm, hex_tiling ? 1.0 - smoothstep(10.0, 16.0, dist) : 0.0, moss_bump);
-	}
-	// Comme au sol : grains à peine adoucis, touffes inégales.
-	float clump = tone_noise(world.xz * 7.0 + world.y * 5.0) * 0.6 + tone_noise(world.xy * 19.0 + world.z * 13.0) * 0.4;
-	vec3 moss_color = mix(moss_skin.color, textureLod(layers, vec3(world.xz, 1.0), 9.0).rgb, 0.2) * (0.55 + 0.9 * clump);
-	moss_bump *= 0.7;
 	float patchy = texture(layers, vec3(world.xz * 0.11 + world.y * 0.07 + seed, 0.0)).a;
 	float foot = smoothstep(0.45, 0.0, above);
 	float grow = smoothstep(-0.1, 0.75, n.y) * 0.8 + (1.0 - cavity) * 0.7 + foot * 0.45 + (patchy - 0.5) * 1.6;
-	float m = smoothstep(0.62, 0.80, grow * moss * 1.25 + (moss_skin.h - body.h) * 0.35) * step(0.001, moss);
-	m *= max(smoothstep(0.2, 0.7, n.y), max(foot, (1.0 - cavity) * 0.6));
+	float hold = max(smoothstep(0.2, 0.7, n.y), max(foot, (1.0 - cavity) * 0.6));
+	// Là où la mousse ne peut pas prendre, même avec la plus haute de ses fibres (hauteur 1), son
+	// poids est nul : ni ses trois vues, ni ses touffes ne sont lues. Même résultat au bit près.
+	bool mossy = moss > 0.001 && hold > 0.0 && grow * moss * 1.25 + (1.0 - body.h) * 0.35 > 0.62;
+	vec3 moss_color = vec3(0.0);
+	float m = 0.0;
+	if (mossy) {
+		moss_skin = tri_skin(1.0, moss_at, moss_dx, moss_dy, wm, hex_tiling ? 1.0 - smoothstep(10.0, 16.0, dist) : 0.0, moss_bump);
+		// Comme au sol : grains à peine adoucis, touffes inégales.
+		float clump = tone_noise(world.xz * 7.0 + world.y * 5.0) * 0.6 + tone_noise(world.xy * 19.0 + world.z * 13.0) * 0.4;
+		moss_color = mix(moss_skin.color, textureLod(layers, vec3(world.xz, 1.0), 9.0).rgb, 0.2) * (0.55 + 0.9 * clump);
+		moss_bump *= 0.7;
+		m = smoothstep(0.62, 0.80, grow * moss * 1.25 + (moss_skin.h - body.h) * 0.35) * hold;
+	}
 	color = mix(color, moss_color * site_moss * mix(0.8, 1.25, patchy), m);
 	rough = mix(rough, moss_skin.rough, m);
 
