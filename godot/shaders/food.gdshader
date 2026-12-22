@@ -1,7 +1,8 @@
 // Nourriture et petits effets de lumière, un rectangle par élément.
 // Quatre nourritures reconnaissables à leur forme autant qu'à leur matière : miette mate,
 // fibre translucide, goutte d'huile, perle irisée. Ni jaune ni orangé : ces couleurs ont un sens.
-// Puis : grain de lumière, anneau de prise, matière perdue, lambeau et nuage d'une cellule morte.
+// Puis : grain de lumière, anneau de prise, matière perdue, lambeau et nuage d'une cellule morte,
+// trouble laissé par une cellule qui force.
 shader_type canvas_item;
 render_mode unshaded, blend_premul_alpha;
 
@@ -160,6 +161,16 @@ void fragment() {
 		float a = body * (0.16 + 0.34 * gauss((d - 0.85) / 0.22));
 		COLOR = vec4(vec3(0.40, 0.50, 0.48) * a + vec3(0.92, 0.96, 0.90) * body
 				* exp(-dot(q - lamp * 0.3, q - lamp * 0.3) * 14.0) * 0.5, a);
+	} else if (kind == 7 && seed > 0.78) {
+		// Bout de membrane arraché : un arc sombre doublé d'un liseré clair, qui ondule.
+		float bend = 0.7 + 0.9 * fract(seed * 17.0);
+		float mid = bend * q.x * q.x * 0.5 - 0.18 * bend + 0.05 * sin(q.x * 4.0 + clock * 1.3 + seed * 50.0);
+		float d = (q.y - mid) / sqrt(1.0 + bend * bend * q.x * q.x);
+		float ends = 1.0 - smoothstep(0.55, 1.05, abs(q.x));
+		float dark = gauss(d / (0.07 + aa)) * ends;
+		float pale = gauss((d - 0.14) / 0.07) * ends;
+		float cover = min(dark * 0.95, 1.0) * t;
+		COLOR = vec4(v_tone * 0.75 * cover + vec3(0.92, 0.95, 0.88) * pale * t * 0.25, cover);
 	} else if (kind == 7) {
 		// Lambeau d'une cellule morte : flocon mou, étiré, piqué de granules, teinté par elle.
 		float a = atan(q.y, q.x);
@@ -168,14 +179,27 @@ void fragment() {
 				- 0.09 * sin(5.0 * a - seed * 30.0);
 		float body = 1.0 - smoothstep(-0.40 - aa, 0.22 + aa, d);
 		float speck = smoothstep(0.55, 0.95, sin(v.x * 9.0 + seed * 40.0) * sin(v.y * 11.0 - seed * 70.0));
-		float cover = body * (0.55 + 0.40 * speck) * t;
+		// Bord plus dense : le flocon se détache du fond.
+		float skin = gauss((d + 0.06) / 0.12);
+		float cover = min(body * (0.66 + 0.34 * speck) + skin * 0.25, 1.0) * t;
 		COLOR = vec4(v_tone * cover, cover);
 	} else if (kind == 8) {
 		// Nuage : le cytoplasme répandu trouble l'eau, puis se dilue.
 		vec2 drift = q * 2.6 + seed * 20.0 + vec2(clock * 0.15, -clock * 0.11);
 		float lumps = 0.25 + 0.9 * clot(drift) + 0.5 * (clot(drift * 2.7) - 0.5);
-		float cover = exp(-r * r * 2.4) * (1.0 - smoothstep(1.1, 1.65, r)) * lumps * t * 0.70;
+		float cover = exp(-r * r * 2.4) * (1.0 - smoothstep(1.1, 1.65, r)) * lumps * t * 0.92;
 		COLOR = vec4(v_tone * cover, cover);
+	} else if (kind == 9) {
+		// Sillage : l'eau froissée, un pli clair et un pli sombre étirés, puis une micro-bulle.
+		vec2 v = q * vec2(0.55, 1.6);
+		float blot = exp(-dot(v, v) * 2.0);
+		float fold = v.y * 2.2 * blot;
+		float fade = smoothstep(0.0, 0.15, t) * (1.0 - t) * frame * 0.6;
+		float ring = gauss((length(q - vec2(0.35, 0.1)) - 0.20) / 0.06);
+		float cover = (max(fold, 0.0) * 0.32 + ring * 0.45) * fade;
+		vec3 light = vec3(0.95, 0.98, 0.92) * (max(-fold, 0.0) * 0.30
+				+ exp(-dot(q - vec2(0.32, 0.06), q - vec2(0.32, 0.06)) * 60.0) * 0.5) * fade;
+		COLOR = vec4(vec3(0.12, 0.22, 0.24) * cover + light, cover);
 	} else {
 		vec3 absorb = vec3(0.0);
 		vec3 light = vec3(0.0);

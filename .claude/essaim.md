@@ -36,3 +36,7 @@ La carte graphique de Tom chauffe quand plusieurs fenêtres Godot tournent ensem
 ## Optimisation : plus tard (décision de Tom, 22/12/2026)
 
 Pas de mesure de temps d'image ni d'optimisation pour l'instant. La grande optimisation se fera une fois tout intégré dans le jeu (chargement progressif, rien de chargé hors du champ de la caméra, etc.). Ne perds pas de temps à chronométrer : note seulement ce qui te paraît lourd.
+
+## Fichiers temporaires (deux incidents le 22/12/2026)
+
+Le dossier temporaire du système est partagé entre agents : deux fois, un agent a exécuté par erreur le script d'un autre. Écris tes scripts jetables dans `out/essaim/<ton-lot>/tmp/` avec un nom qui porte ton lot (pas `e.py`, `t.py`, `edit.py`), jamais dans `/tmp` ni `$TEMP`, et relis un script avant de le lancer.

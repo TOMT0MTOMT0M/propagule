@@ -375,7 +375,7 @@ void field(vec2 p, int row, float aa, out float thick, out vec3 pigment, out flo
 			float lobe = noise(p * 2.2 + seed * 1.7) - 0.5;
 			float room = smoothstep(0.08, 0.20, depth + 0.10 * (mottled - 0.5) + 0.26 * lobe) * fine;
 			float rods = granules(vec2(g.x + g.y * 0.6, (g.y - g.x * 0.6) * 2.6) * 6.0 + seed, 0.5, aa * grain * 14.0);
-			float dust = granules(g * 19.0 + seed, 0.75, aa * grain * 19.0);
+			float dust = granules(g * 19.0 + seed, 0.75, aa * grain * 26.0 + 0.06);
 			// Cyclose : le courant monte dans l'axe et redescend le long des bords. Deux phases
 			// fondues l'une dans l'autre, pour couler sans jamais s'étirer.
 			vec2 flow = vec2(1.0 - p.x * p.x - 3.0 * p.y * p.y, 2.0 * p.x * p.y) * grain * 0.55;
@@ -393,16 +393,16 @@ void field(vec2 p, int row, float aa, out float thick, out vec3 pigment, out flo
 				pigment += room * stock * vec3(0.20, 0.24, 0.20);
 			}
 			// Grains nets de un à trois pixels, les uns denses, les autres réfringents.
-			float sharp = 1.0 - smoothstep(0.35, 0.8, aa * grain * 24.0);
+			float sharp = 1.0 - smoothstep(0.35, 0.8, aa * grain * 19.0);
 			if (sharp * room > 0.01) {
 				float heap = room * sharp * smoothstep(0.34, 0.66, noise(g * 3.2 - seed * 2.0));
-				float dark = granules(g * 24.0 + seed * 3.0, 0.8, aa * grain * 12.0);
-				float pale = granules(g * 19.0 - seed * 5.0 + 7.0, 0.55, aa * grain * 10.0);
-				thick += heap * (0.07 * dark + 0.08 * pale);
-				pigment += heap * (dark * vec3(0.27, 0.27, 0.29) - pale * vec3(0.17));
+				float dark = granules(g * 18.0 + seed * 3.0, 0.8, aa * grain * 14.0 + 0.10);
+				float pale = granules(g * 14.0 - seed * 5.0 + 7.0, 0.55, aa * grain * 11.0 + 0.10);
+				thick += heap * (0.055 * dark + 0.065 * pale);
+				pigment += heap * (dark * vec3(0.21, 0.21, 0.23) - pale * vec3(0.13));
 			}
-			thick += room * (0.13 * mottled + 0.05 * dust + 0.085 * beads + 0.035 * rods);
-			pigment += room * (vec3(0.55) * (mottled - 0.36) + dust * vec3(0.23, 0.24, 0.26)
+			thick += room * (0.13 * mottled + 0.04 * dust + 0.085 * beads + 0.035 * rods);
+			pigment += room * (vec3(0.55) * (mottled - 0.36) + dust * vec3(0.16, 0.17, 0.19)
 					+ rods * vec3(0.10, 0.11, 0.10)
 					+ beads * vec3(0.26, 0.31, 0.35)) * (1.0 + 0.5 * v_wave.w);
 			// Proies en cours de digestion : de zéro à quatre, selon l'individu.

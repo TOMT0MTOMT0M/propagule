@@ -14,6 +14,8 @@ uniform bool current_on = true;
 uniform bool debris = false;
 // Vestiges : deux ou trois débris humains, bien plus grands (fil synthétique, éclat de verre).
 uniform bool vestige = false;
+// Reliques en décor, un peu sous le plan : bulles d'oxygène, diatomées, grains de pollen.
+uniform bool relics = false;
 // Bancs de bâtonnets : COLOR porte la place de chacun dans son banc.
 uniform bool rods = false;
 uniform float player_px = 140.0; // rayon du joueur à l'écran, au centre
@@ -79,6 +81,16 @@ void vertex() {
 		v_px = size;
 		VERTEX = at + mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * v_at * size;
 		v_look = vec3(blur, 0.42 * fade / (1.0 + 2.5 * blur), member.z);
+	} else if (relics) {
+		float kind = float(INSTANCE_ID % 3);
+		float luck = fract(seed.y * 43.0 + seed.x * 11.0);
+		float base = kind < 0.5 ? 17.0 : (kind < 1.5 ? 46.0 : 21.0);
+		size = base * (0.55 + 0.75 * luck) * zoom * screen.y / 1080.0;
+		float a = luck * 40.0 + clock * (luck - 0.5) * 0.10;
+		v_px = size;
+		VERTEX = center + mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * v_at * size;
+		v_look = vec3(blur, fade * mix(0.9, 0.35, smoothstep(0.0, 0.6, blur)), v_look.z);
+		v_debris = vec4(kind, luck, (1.0 + 9.0 * blur * blur) / size, a);
 	} else if (debris) {
 		float pick = fract(seed.x * 73.0 + seed.y * 19.0);
 		float luck = fract(seed.y * 61.0 + seed.x * 7.0);
@@ -144,8 +156,57 @@ vec4 shard(vec2 at, float luck, float soft, vec3 dye, float turned) {
 	return vec4(dye * cover * 0.75 + vec3(0.9) * edge * max(lit, 0.0) * 0.55, cover);
 }
 
+// Bulle de gaz : au microscope, une paroi presque noire et un coeur qui concentre la lampe.
+vec4 bubble(vec2 at, float soft) {
+	float d = length(at);
+	float body = 1.0 - smoothstep(0.95 - soft, 0.95 + soft, d);
+	float wall = body * smoothstep(0.55 - soft, 0.80, d);
+	float heart = body * exp(-pow(length(at - vec2(0.10, 0.10)) / 0.26, 2.0));
+	float inner = exp(-pow((d - 0.48) / (0.04 + soft), 2.0)) * body;
+	float cover = wall * 0.85 + body * 0.06 + inner * 0.18;
+	return vec4(vec3(0.07, 0.14, 0.17) * cover + vec3(0.95, 0.98, 0.92) * heart * 0.8, cover);
+}
+
+// Diatomée : frustule de silice en navette, fente centrale, stries fines, deux plastes.
+vec4 diatom(vec2 at, float soft) {
+	float half_width = 0.30 * (1.0 - pow(min(abs(at.x), 1.0), 2.0));
+	float d = abs(at.y) - half_width;
+	float body = (1.0 - smoothstep(-soft, soft, d)) * step(abs(at.x), 1.0);
+	float wall = exp(-pow((d + 0.02) / (0.025 + soft), 2.0)) * step(abs(at.x), 0.99);
+	float striae = body * smoothstep(0.4, 0.9, sin(at.x * 52.0)) * smoothstep(0.05, 0.14, abs(at.y))
+			* (1.0 - smoothstep(0.03, 0.09, soft));
+	float slit = body * exp(-pow(at.y / (0.018 + soft), 2.0)) * smoothstep(0.08, 0.16, abs(at.x));
+	float plast = body * exp(-pow((abs(at.x) - 0.42) / 0.24, 2.0) - pow(at.y / 0.13, 2.0));
+	float cover = min(body * 0.14 + wall * 0.75 + striae * 0.30 + slit * 0.5 + plast * 0.4, 1.0);
+	vec3 tone = mix(vec3(0.16, 0.24, 0.20), vec3(0.28, 0.33, 0.16), clamp(plast * 2.0, 0.0, 1.0));
+	return vec4(tone * cover + vec3(0.9, 0.94, 0.9) * body * exp(-pow((d + 0.07) / 0.03, 2.0)) * 0.3, cover);
+}
+
+// Grain de pollen : exine épaisse hérissée de pointes, pores ronds.
+vec4 pollen(vec2 at, float luck, float soft) {
+	float a = atan(at.y, at.x);
+	float spikes = pow(abs(sin(a * (8.0 + floor(luck * 5.0)))), 6.0);
+	float d = length(at) - 0.68 - 0.09 * spikes;
+	float body = 1.0 - smoothstep(-soft, soft, d);
+	float wall = body * smoothstep(-0.24, -0.08, d);
+	float pores = 0.0;
+	for (int k = 0; k < 3; k++) {
+		float b = float(k) * 2.1 + luck * 30.0;
+		pores += exp(-pow((length(at - vec2(cos(b), sin(b)) * 0.34) - 0.11) / (0.03 + soft), 2.0));
+	}
+	float grain = 0.5 + 0.5 * sin(at.x * 23.0 + sin(at.y * 17.0)) * sin(at.y * 21.0);
+	float cover = min(body * (0.22 + 0.16 * grain) + wall * 0.55 + pores * body * 0.3, 1.0);
+	float shine = body * exp(-dot(at + vec2(0.18), at + vec2(0.18)) * 9.0);
+	return vec4(vec3(0.34, 0.30, 0.22) * cover + vec3(0.92, 0.93, 0.86) * shine * 0.3, cover);
+}
+
 void fragment() {
-	if (rods) {
+	if (relics) {
+		float soft = v_debris.z;
+		vec4 made = v_debris.x < 0.5 ? bubble(v_at, soft)
+				: (v_debris.x < 1.5 ? diatom(v_at, soft) : pollen(v_at, v_debris.y, soft));
+		COLOR = made * v_look.y;
+	} else if (rods) {
 		float soft = 1.2 / v_px + 0.25 * v_look.x;
 		float d = length(vec2(max(abs(v_at.x) - 0.75, 0.0), v_at.y)) - 0.27;
 		float body = 1.0 - smoothstep(-soft, soft, d);
@@ -171,6 +232,16 @@ void fragment() {
 			made = fibre(v_at, luck, soft, v_px, dye, clock);
 		} else {
 			made = shard(v_at, luck, soft, dye, v_debris.w);
+			if (vestige) {
+				// Éclat colonisé : un voile vert par plaques, et des bactéries posées dessus.
+				float inside = smoothstep(0.02, 0.2, made.a);
+				float patch = smoothstep(0.05, 0.6, sin(v_at.x * 4.3 + luck * 20.0)
+						* sin(v_at.y * 5.1 - luck * 9.0) + 0.3 * sin(v_at.x * 11.0 + v_at.y * 7.0));
+				vec2 cell = fract(v_at * 6.0 + 0.3 * sin(v_at.yx * 9.0)) - 0.5;
+				float bug = (1.0 - smoothstep(0.10, 0.26, length(cell * vec2(1.0, 2.0)))) * patch;
+				float film = inside * min(patch * 0.55 + bug * 0.6, 1.0);
+				made = made * (1.0 - film) + vec4(mix(vec3(0.16, 0.34, 0.16), vec3(0.08, 0.16, 0.10), bug), 1.0) * film;
+			}
 		}
 		COLOR = made * v_look.y;
 	} else {
