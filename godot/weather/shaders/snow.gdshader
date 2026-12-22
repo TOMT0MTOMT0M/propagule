@@ -29,7 +29,7 @@ void vertex() {
 	float d = length(CAMERA_POSITION_WORLD - p);
 	float pixel = d * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
 	float s = size * (0.5 + 1.1 * seed.y * seed.y);
-	float shown = max(s, pixel * 1.6);
+	float shown = max(s * 1.25, pixel * 2.4);
 	vec2 v = (VIEW_MATRIX * vec4(vel, 0.0)).xy;
 	float trail = min(length(v) / 110.0, shown * 6.0);
 	vec2 axis = length(v) > 0.05 ? normalize(v) : vec2(0.0, -1.0);
@@ -37,7 +37,7 @@ void vertex() {
 	vec3 world = p + INV_VIEW_MATRIX[0].xyz * flat_offset.x + INV_VIEW_MATRIX[1].xyz * flat_offset.y;
 	stretch = (shown + trail) / shown;
 	fade = smoothstep(0.3, 0.9, d) * smoothstep(box.x * 0.75, box.x * 0.3, d) * wx_open(p);
-	fade *= clamp(s / shown, 0.45, 1.0) / sqrt(1.0 + (stretch - 1.0) * 0.45);
+	fade *= clamp(s * 1.25 / shown, 0.7, 1.0) / sqrt(1.0 + (stretch - 1.0) * 0.45);
 	fade *= step(textureLod(wx_height_map, wx_uv(p.xz), 0.0).r, p.y);
 	spin = seed.x * 6.28 + TIME * (k - 0.5) * 3.0;
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world, 1.0);

@@ -20,9 +20,9 @@ void light() {
 		float k = alpha / (1.0 - nh * nh + a * a);
 		float d = k * k / PI;
 		float v = 0.5 / mix(2.0 * nl * nv, nl + nv, alpha);
-		vec3 f0 = mix(vec3(0.16 * SPECULAR_AMOUNT * SPECULAR_AMOUNT), ALBEDO, METALLIC);
+		vec3 f0 = mix(vec3(0.16 * sun_specular * sun_specular), ALBEDO, METALLIC);
 		float f = pow(1.0 - lh, 5.0);
 		vec3 fresnel = f0 + (clamp(dot(f0, vec3(16.5)), 0.0, 1.0) - f0) * f;
-		SPECULAR_LIGHT += sun * nl * d * v * fresnel;
+		SPECULAR_LIGHT += sun * nl * d * v * fresnel * SPECULAR_AMOUNT;
 	}
 }

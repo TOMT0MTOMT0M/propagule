@@ -54,6 +54,8 @@ void vertex() {
 		}
 		// La neige tasse le pré et enfouit le pied des brins.
 		local.y *= 1.0 - 0.35 * wx_snow * (1.0 - reed);
+		// Dans une flaque, seules les pointes dépassent.
+		local.y *= 1.0 - 0.82 * puddle_at(o.xz, b.xy, over, 0.0) * (1.0 - reed);
 		vec4 mark = trail_at(o.xz);
 		crush = mark.g;
 		vec2 push = wind_at(o.xz, rnd.z, TIME) * t * t * (1.0 - 0.8 * crush);

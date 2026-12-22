@@ -102,6 +102,7 @@ void fragment() {
 	ROUGHNESS = mix(rough, 0.2, wx_wetness * 0.7);
 	ROUGHNESS = mix(ROUGHNESS, 0.7, white);
 	SPECULAR = 0.25 + 0.35 * gloss;
+	sun_specular = SPECULAR;
 	BACKLIGHT = color * 0.5 * (1.0 - white);
 	NORMAL = n;
 }

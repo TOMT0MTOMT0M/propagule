@@ -14,6 +14,15 @@ float river_level(float z) {
 	return 0.003 * z + wx_river;
 }
 
+// Flaque : part d'eau stagnante dans les replats bas. Le sol la dessine, l'herbe s'y couche.
+float puddle_at(vec2 w, vec2 slope, float over, float tracked) {
+	if (wx_puddle <= 0.001 || over <= 0.0) {
+		return 0.0;
+	}
+	float basin = tone_noise(w * 0.55 + 3.0) * 0.7 + tone_noise(w * 1.9) * 0.3 + tracked * 0.35;
+	return smoothstep(0.71 - 0.30 * wx_puddle, 0.75 - 0.30 * wx_puddle, basin) * smoothstep(0.52, 0.14, length(slope));
+}
+
 // Part du sol couverte d'herbe : ni roche, ni grève, ni pente raide.
 float meadow(vec4 a, vec4 b, float z) {
 	float over = a.x - river_level(z);

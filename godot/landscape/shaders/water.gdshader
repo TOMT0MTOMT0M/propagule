@@ -164,6 +164,7 @@ void fragment() {
 	EMISSION = mix(textureLod(screen, SCREEN_UV, 0.0).rgb, mix(through + body, mirror * (1.0 - 0.45 * wx_cloud), fresnel) * (1.0 - foam) + vec3(0.09, 0.12, 0.16) * foam + vec3(0.10, 0.12, 0.14) * splat * (1.0 - foam), edge);
 	ROUGHNESS = mix(0.09, 0.5, max(foam, rapid * 0.4));
 	SPECULAR = 0.5 * edge;
+	sun_specular = SPECULAR;
 	NORMAL = vn;
 }
 

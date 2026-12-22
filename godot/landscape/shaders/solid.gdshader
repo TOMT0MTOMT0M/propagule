@@ -121,6 +121,7 @@ void fragment() {
 	ALBEDO = color;
 	ROUGHNESS = rough;
 	SPECULAR = 0.4 * (1.0 - 0.6 * wx_wetness);
+	sun_specular = SPECULAR;
 	AO = cavity * mix(1.0, d.w, 0.7) * mix(1.0, 0.45, earth);
 	AO_LIGHT_AFFECT = 0.3;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

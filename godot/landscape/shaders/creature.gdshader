@@ -27,6 +27,7 @@ void fragment() {
 	ALBEDO *= 1.0 - 0.45 * wet;
 	ROUGHNESS = mix(0.6, 0.18, wet);
 	SPECULAR = 0.3;
+	sun_specular = SPECULAR;
 	SSS_STRENGTH = 0.15;
 	NORMAL = normalize(NORMAL + vec3(fine.xy * 2.0 - 1.0, 0.0) * 0.18);
 	RIM = 0.15;

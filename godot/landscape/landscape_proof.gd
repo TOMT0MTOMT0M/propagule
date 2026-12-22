@@ -132,11 +132,6 @@ func _ready() -> void:
 	add_child(falling)
 	falling.set_ground(ground.height, Vector2(start, 1.0), 96.0)
 	weather.sky = falling
-	# Sans ciel propre, le rendu météo n'ajoute pas son soleil à la scène : on le libère pour lui
-	# (`weather/` est en lecture seule ici), sinon Godot signale une fuite à la fermeture.
-	var spare: Node = falling.renderer.sun
-	if not spare.is_inside_tree():
-		falling.tree_exiting.connect(spare.free)
 	walker.place(start, 1.0, 0.12)
 	set_quality(quality)
 	set_creature_scale(layers.scale)
@@ -243,7 +238,7 @@ func _on_weather(values: Dictionary) -> void:
 	river.rise = values.wx_river
 	_sun.light_energy = 4.4 * (1.0 - 0.80 * cloud)
 	_sun.light_color = Color(1.0, 0.70, 0.38).linear_to_srgb().lerp(Color(0.86, 0.90, 1.0), cloud)
-	_environment.fog_density = 0.00038 + 0.0028 * rain + 0.0012 * snow
+	_environment.fog_density = 0.0003 + 0.0028 * rain + 0.0012 * snow
 	_environment.fog_light_color = Color(0.62, 0.66, 0.72).lerp(Color(0.50, 0.54, 0.60), cloud)
 	_environment.ambient_light_energy = 1.0 + 0.25 * cloud - 0.2 * snow
 	_contact.power = 0.35 * (1.0 - 0.6 * cloud)
@@ -301,11 +296,11 @@ func _light(clouds: ImageTexture) -> void:
 	_environment.fog_enabled = true
 	_environment.fog_light_color = Color(0.62, 0.66, 0.72)
 	_environment.fog_light_energy = 0.55
-	_environment.fog_density = 0.00038
+	_environment.fog_density = 0.0003
 	_environment.fog_aerial_perspective = 0.75
 	_environment.fog_sun_scatter = 0.04
 	_environment.fog_sky_affect = 0.0
-	_environment.volumetric_fog_density = 0.0005
+	_environment.volumetric_fog_density = 0.0003
 	_environment.volumetric_fog_albedo = Color(0.95, 0.95, 0.97)
 	_environment.volumetric_fog_anisotropy = 0.6
 	_environment.volumetric_fog_length = 140.0
@@ -393,6 +388,7 @@ func _begin_shots() -> void:
 		["eau-peu-profonde", 0.30, start + Vector2(2.0, 0.0), 0.12, [_shore(3.2, 0.9, 0.9), _shore(3.2, -1.3, -0.1), 55.0]],
 		["lointain", 0.47, start, 0.12, [_eye(start + Vector2(2.0, 6.0), 5.0), _eye(start + Vector2(-6.0, -90.0), 4.0), 40.0]],
 		["bois-et-baies", 0.30, start + Vector2(2.0, -2.4), 0.0, [_eye(start + Vector2(0.9, -2.0), 0.55), _eye(start + Vector2(2.0, -2.7), 0.12), 42.0]],
+		["flaques", 0.30, start, 0.12, [_eye(start + Vector2(0.9, 1.4), 1.1), _eye(start + Vector2(0.9, -1.8), 0.0), 55.0], "pluie"],
 		["eclaboussure", 0.47, Vector2(_wade(3.0), 3.0), 1.4, [_shore(4.4, -1.7, 0.75), Vector3(_wade(3.0), ground.water_y(3.0) + 0.15, 3.0), 45.0]],
 	]
 	for view in _views.duplicate():

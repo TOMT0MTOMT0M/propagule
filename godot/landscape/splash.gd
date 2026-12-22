@@ -5,45 +5,71 @@ extends Node3D
 var trail: Node
 
 var _drop := SphereMesh.new()
+var _spray := QuadMesh.new()
 
 
 func _init() -> void:
-	_drop.radius = 0.0045
-	_drop.height = 0.04
+	_drop.radius = 0.0055
+	_drop.height = 0.045
 	_drop.radial_segments = 6
 	_drop.rings = 3
 	var water := StandardMaterial3D.new()
-	water.albedo_color = Color(0.75, 0.83, 0.90, 0.75)
+	water.albedo_color = Color(0.75, 0.83, 0.90, 0.6)
 	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	water.roughness = 0.08
 	water.emission_enabled = true
 	water.emission = Color(0.12, 0.14, 0.17)
 	_drop.material = water
+	# Embruns : de petits paquets d'eau pulvérisée qui donnent son volume à la gerbe.
+	var soft := GradientTexture2D.new()
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1.0, 1.0, 1.0, 0.8))
+	ramp.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
+	soft.gradient = ramp
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(0.5, 0.0)
+	var mist := StandardMaterial3D.new()
+	mist.albedo_texture = soft
+	mist.albedo_color = Color(0.82, 0.87, 0.93)
+	mist.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mist.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mist.billboard_keep_scale = true
+	mist.vertex_color_use_as_albedo = true
+	_spray.size = Vector2.ONE * 0.17
+	_spray.material = mist
 
 
 ## `at` : point de la surface ; `force` : de 0 (un pas) à 1 (un plongeon).
 func burst(at: Vector3, force: float) -> void:
 	force = clampf(force, 0.05, 1.0)
+	# Colonne centrale, couronne plus évasée, puis les embruns.
+	_jet(at, _drop, int(80.0 + 620.0 * force), 0.55 + 0.4 * force, 0.08 + 0.14 * force, 26.0, 1.4 + 2.4 * force)
+	_jet(at, _drop, int(60.0 + 500.0 * force), 0.4 + 0.3 * force, 0.16 + 0.24 * force, 62.0, 1.0 + 1.7 * force)
+	_jet(at, _spray, int(12.0 + 110.0 * force), 0.4 + 0.45 * force, 0.10 + 0.20 * force, 50.0, 0.7 + 1.3 * force)
+	if trail != null:
+		trail.ripple(Vector2(at.x, at.z), 0.07 + 0.18 * force, -0.5 - 0.6 * force)
+
+
+func _jet(at: Vector3, mesh: Mesh, amount: int, life: float, radius: float, spread: float, speed: float) -> void:
 	var drops := CPUParticles3D.new()
-	drops.mesh = _drop
+	drops.mesh = mesh
 	drops.one_shot = true
-	drops.amount = int(60.0 + 440.0 * force)
-	drops.lifetime = 0.45 + 0.35 * force
+	drops.amount = amount
+	drops.lifetime = life
 	drops.explosiveness = 0.92
 	drops.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	drops.emission_sphere_radius = 0.08 + 0.18 * force
+	drops.emission_sphere_radius = radius
 	drops.direction = Vector3.UP
-	drops.spread = 48.0
-	drops.initial_velocity_min = 0.6
-	drops.initial_velocity_max = 1.2 + 1.8 * force
+	drops.spread = spread
+	drops.initial_velocity_min = speed * 0.35
+	drops.initial_velocity_max = speed
 	drops.gravity = Vector3(0.0, -9.8, 0.0)
-	drops.particle_flag_align_y = true
-	drops.scale_amount_min = 0.35
+	drops.particle_flag_align_y = mesh == _drop
+	drops.scale_amount_min = 0.25
 	drops.scale_amount_max = 1.3
 	drops.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(drops)
 	drops.global_position = at
 	drops.finished.connect(drops.queue_free)
 	drops.emitting = true
-	if trail != null:
-		trail.ripple(Vector2(at.x, at.z), 0.07 + 0.18 * force, -0.5 - 0.6 * force)

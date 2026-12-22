@@ -63,6 +63,9 @@ func setup(weather: Node, view: Camera3D) -> void:
 	else:
 		sky_material.shader = load("res://weather/shaders/sky.gdshader")
 		environment = Environment.new()
+		# Le soleil reste dans l'arbre, éteint : hors de l'arbre il ne serait jamais libéré.
+		sun.visible = false
+		add_child(sun)
 	_build_precipitation()
 	_build_fog()
 	_build_lens()

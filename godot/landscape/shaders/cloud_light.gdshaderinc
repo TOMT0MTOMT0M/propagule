@@ -8,6 +8,8 @@
 #include "tone.gdshaderinc"
 
 varying vec3 sun_at;
+// `light()` ne voit pas la sortie SPECULAR de la matière : elle passe par ici.
+varying float sun_specular;
 
 // Part de soleil qui passe, au point `at`, pour une lumière venant de `toward` (monde).
 float cloud_sun(vec3 at, vec3 toward, float time) {

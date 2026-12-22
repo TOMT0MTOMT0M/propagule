@@ -20,12 +20,14 @@ void vertex() {
 	vec3 to_cam = CAMERA_POSITION_WORLD - p;
 	float d = length(to_cam);
 	vec3 side = normalize(cross(along, to_cam));
-	float len = length(vel) / 60.0 * (0.9 + 0.5 * seed.y);
+	// Obturateur d'un trentième : la goutte se lit comme un trait.
+	float len = length(vel) / 36.0 * (0.8 + 0.6 * seed.y);
 	float pixel = d * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
-	float width = max(0.002, pixel * 1.1);
+	// Assez large pour survivre à la mise à l'échelle temporelle, qui efface les traits d'un pixel.
+	float width = max(0.003, pixel * 1.7);
 	vec3 world = p + side * VERTEX.x * width + along * VERTEX.y * len;
 	fade = smoothstep(0.35, 1.2, d) * smoothstep(box.x * 0.75, box.x * 0.3, d) * wx_open(p);
-	fade *= clamp(sqrt(0.002 / width) * 1.3, 0.4, 1.0);
+	fade *= clamp(sqrt(0.003 / width) * 1.3, 0.55, 1.0);
 	float ground = textureLod(wx_height_map, wx_uv(p.xz), 0.0).r;
 	fade *= step(ground, p.y);
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world, 1.0);
@@ -33,6 +35,6 @@ void vertex() {
 
 void fragment() {
 	float edge = 1.0 - abs(UV.x * 2.0 - 1.0);
-	ALBEDO = vec3(0.62, 0.68, 0.78) * (light + wx_flash * 3.0);
-	ALPHA = edge * sin(UV.y * PI) * fade * 0.42;
+	ALBEDO = vec3(0.80, 0.85, 0.94) * (light + wx_flash * 3.0);
+	ALPHA = edge * sin(UV.y * PI) * fade * 0.62;
 }
