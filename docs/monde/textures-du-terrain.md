@@ -148,3 +148,7 @@ Paires : `out/essaim/dir-monde/sol-soir/paires/versant-vivant.png`, `travers-viv
 Dans `features.gd`, la langue de glace du fond n'est plus faite de piliers droits à une normale par face : paroi bombée à épaule ronde, déplacée par un bruit à plusieurs échelles, fentes étroites et sombres, séracs au sommet, normales lissées. Sa matière est un shader intégré au fichier (`FRACTURED_ICE` : blocs et fissures par pixel, deux bruits 3D, aucune texture, `cull_disabled`) ; `ice.gdshader` n'est pas touché. Environ 8 700 → 17 136 triangles, construits une fois au chargement. Temps d'image non mesuré.
 
 Limites : de près la glace fait un peu cire drapée plutôt que cassante ; pied de la paroi brunâtre ; les pics rocheux voisins (`_valley_side`) restent facettés. Paire : `out/essaim/dir-monde/glace-bleue/paire-front.png` ; vue `front-pres` ajoutée au banc de la glace.
+
+## Litière posée sur le sol (22/12, second chantier du soir)
+
+Les feuilles mortes en petits maillages planaient au-dessus des berges en pente (`brine`, vue « bord ») : `shaders/prop.gdshader` posait chaque touffe sur un plan pris en son centre, et `litter_forms.gd` (`leaves`) empilait les feuilles de 8 à 30 mm. Litière, brindilles et mousse suivent maintenant le terrain sommet par sommet (3 lectures de texture de plus par sommet, étage des sommets seulement), feuilles à 2–8 mm, moins courbées. Coût non mesuré. Limite : les feuilles, plates et nettes, tranchent encore sur le sol. Paire : `out/essaim/dir-monde/sol-soir/paires/feuilles-posees.png`.

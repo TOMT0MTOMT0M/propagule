@@ -30,6 +30,24 @@ float blotch(vec2 at) {
 
 #include "cloud_light.gdshaderinc"
 
+// Height of the drawn terrain: same 0.375 m grid and diagonal as the near tiles of ground.gd.
+const float GRID = 0.375;
+
+float grid_height(vec2 at) {
+	return textureLod(map_a, map_uv(at * GRID), 0.0).x;
+}
+
+float drawn_height(vec2 w) {
+	vec2 i = floor(w / GRID);
+	vec2 f = w / GRID - i;
+	float upper = step(1.0, f.x + f.y);
+	vec2 c = i + upper;
+	vec2 d = mix(f, 1.0 - f, upper);
+	float h = grid_height(c);
+	float step_to = 1.0 - 2.0 * upper;
+	return h + (grid_height(c + vec2(step_to, 0.0)) - h) * d.x + (grid_height(c + vec2(0.0, step_to)) - h) * d.y;
+}
+
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	float seed = fract(dot(o.xz, vec2(0.371, 0.713)));
@@ -82,8 +100,12 @@ void vertex() {
 			VERTEX = o - vec3(0.0, 500.0, 0.0);
 		} else {
 			local *= size;
-			VERTEX = vec3(home.x + local.x, a.x + local.y + dot(b.xy, local.xz), home.y + local.z);
-			NORMAL = normalize(mix(NORMAL, vec3(-b.x, 1.0, -b.y), 0.25));
+			// Lying things (leaves, twigs, moss) follow the ground vertex by vertex, not a plane
+			// taken at the centre of the clump.
+			bool lying = niche == 0 || niche == 1 || niche == 5;
+			float base = lying ? drawn_height(home + local.xz) : a.x + dot(b.xy, local.xz);
+			VERTEX = vec3(home.x + local.x, base + local.y, home.y + local.z);
+			NORMAL = normalize(mix(NORMAL, vec3(-b.x, 1.0, -b.y), niche == 0 ? 0.75 : 0.25));
 		}
 		seed = rnd.w;
 	} else if (sway > 0.0) {

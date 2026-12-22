@@ -343,13 +343,13 @@ static func _dead_leaf(
 	var tone: Color = LEAF_TONES[rng.randi_range(0, LEAF_TONES.size() - 1)]
 	tone = tone * rng.randf_range(0.65, 1.0)
 	tone.a = rng.randf_range(0.05, 0.3)
-	var fold := rng.randf_range(-0.10, 0.34)
-	var curl := rng.randf_range(-0.10, 0.32)
+	var fold := rng.randf_range(-0.06, 0.22)
+	var curl := rng.randf_range(-0.04, 0.14)
 	var wave := rng.randf_range(0.05, 0.20)
 	var phase := rng.randf() * TAU
 	var twist := rng.randf_range(-0.25, 0.25)
 	var basis := Basis.from_euler(
-		Vector3(rng.randf_range(-0.16, 0.16), turn, rng.randf_range(-0.16, 0.16))
+		Vector3(rng.randf_range(-0.05, 0.05), turn, rng.randf_range(-0.05, 0.05))
 	)
 	var id := rng.randf()
 	var first := b.vertices.size()
@@ -384,7 +384,7 @@ static func leaves(rng: RandomNumberGenerator, count: int, rings: int, cross: in
 	var b := Shapes.Builder.new()
 	for i in count:
 		var at := Vector3(
-			rng.randf_range(-0.2, 0.2), 0.008 + 0.022 * i / count, rng.randf_range(-0.2, 0.2)
+			rng.randf_range(-0.2, 0.2), 0.002 + 0.006 * i / count, rng.randf_range(-0.2, 0.2)
 		)
 		_dead_leaf(b, rng, at, rng.randf() * TAU, rings, cross)
 	Shapes._smooth(b)
