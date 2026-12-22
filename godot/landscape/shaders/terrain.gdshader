@@ -154,7 +154,7 @@ void fragment() {
 		vec3 woods = mix(site_woods_a, site_woods_b, fine);
 		vec3 stone = mix(texture(layers, vec3(world.xy * vec2(0.02, 0.03), 2.0)).rgb,
 				texture(layers, vec3(world.zy * vec2(0.02, 0.03), 2.0)).rgb, facing) * site_stone;
-		float cliff = smoothstep(0.70, 0.98, length(b.xy) + (grain - 0.5) * 0.5);
+		float cliff = smoothstep(0.50, 0.85, length(b.xy) + (grain - 0.5) * 0.5);
 		color = mix(mix(meadow_tint(a, b, world.xz), woods, smoothstep(0.35, 0.6, b.w + grain * 0.2)), stone, cliff);
 		n = normalize(base + vec3(grain - 0.5, 0.0, fine - 0.5) * 0.35);
 	} else {
@@ -171,7 +171,8 @@ void fragment() {
 		vec3 face = cross(wdx, wdy);
 		vec2 tri_slope = face.xz / max(abs(face.y), length(face) * 0.05);
 		vec2 lean = length(tri_slope) - 0.15 > length(b.xy) ? tri_slope : b.xy;
-		float steep = smoothstep(0.55, 1.05, max(length(b.xy), length(tri_slope) - 0.15));
+		// Bascule serrée (35° à 44°) : deux vues fondues à parts égales donnent une matière baveuse.
+		float steep = smoothstep(0.70, 0.96, max(length(b.xy), length(tri_slope) - 0.15));
 		float facing = smoothstep(0.3, 0.7, abs(lean.x) / (abs(lean.x) + abs(lean.y) + 0.0001));
 		vec3 share = vec3(1.0 - steep, steep * facing, steep * (1.0 - facing));
 		float damp = a.y;
@@ -181,6 +182,17 @@ void fragment() {
 		w[2] = a.w * 2.6; // roche
 		w[3] = (1.0 - smoothstep(0.35, 1.0, over + (b.w - 0.5) * 1.0)) * smoothstep(0.35, 0.55, b.w + 0.12) * 1.8; // galets
 		w[4] = (1.0 - smoothstep(0.1, 0.65, over)) * 1.0; // limon
+		// Tenue des matières sur la pente (docs/references/science-du-monde.md, 1.1) : le meuble
+		// glisse vers 35°, la roche affleure dès 30° et domine ensuite, la mousse tient jusqu'à 50°.
+		// La limite ondule : un bruit décale la pente lue de quelques degrés.
+		float rise = length(b.xy) + (tone_noise(world.xz * 1.3) - 0.5) * 0.20 + (tone_noise(world.xz * 5.1) - 0.5) * 0.08;
+		float crag = smoothstep(0.45, 0.75, rise);
+		float loose_hold = 1.0 - crag * smoothstep(-0.05, 0.10, over);
+		w[0] *= loose_hold;
+		w[3] *= loose_hold;
+		w[4] *= loose_hold;
+		w[1] *= 1.0 - smoothstep(0.85, 1.25, rise);
+		w[2] += crag * 2.2;
 		vec3 color_sum = vec3(0.0);
 		vec3 bump_sum = vec3(0.0);
 		float rough_sum = 0.0;
