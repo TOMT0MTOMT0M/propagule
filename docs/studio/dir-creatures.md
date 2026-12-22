@@ -42,6 +42,69 @@ Fichiers : `godot/locomotion/rig.gd`, `gait.gd`, `joint_drive.gd`, `body_plan.gd
 2. Membres qui entrent dans le tronc : hanches et épaules écartées par les capsules de `flesh`, butées lues dans la recette.
 3. Planche de marche des sept corps (touches 1 à 7), profil et trois quarts, pas, trot, galop.
 
+## Plans demandés par Tom le 22/12 (préparés sans code)
+
+### Remarques du producteur sur les images, ajoutées aux lots
+
+| Remarque | Va dans |
+|---|---|
+| Œil blanc et rond qui fait jouet | Lot B : œil enfoncé dans son orbite, sclère sombre ou absente, iris large, pupille propre à l'espèce (fente, barre, trou), paupière qui couvre le haut, reflet humide petit. Fiche `/reference` (yeux réels : seiche, gecko, chèvre, crapaud) avant. |
+| En vol, pattes repliées sous le corps comme assis | Lot C : pose de vol des pattes dans `rig.gd` (`_fly_feet`) : traînées vers l'arrière le long du ventre, serrées, sorties vers l'avant à l'atterrissage seulement. |
+| Touffes d'herbe plantées dans le dos en vol | Lot B : ce sont les brins de duvet ou de crête qui restent droits ; les coucher par la vitesse. Si ce sont de vrais brins d'herbe du paysage, je le signale à `dir-monde`. À trancher sur la première planche. |
+
+### Plan 1 : éditeur de créature (spec portée par `dir-jeu`)
+
+**Ce qui existe déjà**
+- La recette est un arbre de segments (`recipe.rs`) : axe (tronc, cou, queue) ou membre, attache de 0 à 255 le long du parent, direction libre (0,5° de pas), longueur, rayons, symétrie. Poser ou déplacer un **membre** librement est donc déjà possible ; la validation refuse ce qui est hors bornes.
+- `Capabilities::of(recette)` recalcule tout (marche, vol, nage, saut, creuser, grimper) : fonction pure, donc relançable à chaque geste de l'éditeur.
+- `anatomy.rs` déduit muscles, articulations, ventre, crête, tête et doigts de façon continue : allonger une patte change le corps sans saut.
+- `plan.rs` : quelques mesures lisibles dépliées en recette ; `brood.rs` : une différence de corps à la fois, avec gain et prix lus sur le corps.
+
+**Ce qui manque**
+1. **Pièces de surface** : la bouche et les yeux ne sont pas dans la recette. `coat.rs` les place seul sur la tête (`eyes(mesh, head)`, `mouth(mesh, head)`). Un organe n'a qu'un genre et une taille par segment, sans place. À ajouter (format 3, les formats 1 et 2 toujours lus) : une liste de pièces `{genre, segment, attache le long du segment, angle autour, taille}`, en entiers. Genres : bouche, œil, narine, oreille, plus les organes étranges. Quelques octets par pièce ; la recette reste sous 8 Ko.
+2. **Régime** : un gène de bouche (broyeuse, tranchante, filtreuse, suceuse) qui règle la mâchoire, les dents et le tube digestif (masse et place dans le tronc).
+3. **Sens dans `Capabilities`** : un groupe `senses` et un groupe `bite` (voir ci-dessous).
+4. **Poser sur la surface** : un lancer de rayon sur la peau qui rend (segment, attache, angle). `organs.gd` sait déjà trouver le sommet le plus proche et son os.
+5. **Maillage par étapes** pour l'animation : os seuls, pièces de muscle, peau.
+
+**Ce que la place d'une pièce change vraiment** (tout calculé, rien d'écrit à la main)
+
+| Pièce | Ce qui se calcule | Effet en jeu |
+|---|---|---|
+| Yeux | Cône de chaque œil depuis sa place et sa normale ; le corps lui-même masque. Champ total, champ commun aux deux yeux, angle mort, hauteur du regard | Yeux de côté : on voit venir de presque partout, mais on juge mal les distances. Yeux de face : saut, piqué et morsure précis, grand angle mort derrière. Yeux hauts : voir par-dessus l'herbe ou hors de l'eau, corps immergé. Taille : vision de nuit, contre masse et fragilité |
+| Bouche | Portée = distance de la bouche au point d'appui, cou compris ; hauteur atteinte ; force = muscle de mâchoire × levier (bouche près de la charnière : forte et lente ; au bout d'un museau long : rapide et faible) | Ce qu'on peut brouter, cueillir, saisir ou briser ; boire sans se coucher ; bouche sous le corps : filtrer le fond |
+| Narines, oreilles | Hauteur et écartement | Respirer corps immergé ; direction d'un bruit |
+| Toute pièce | Masse ajoutée à sa place | Centre de masse déplacé : tête lourde au bout d'un long cou = queue ou pattes avant à renforcer, sinon `fragile`. Traînée en vol et en nage |
+| Membres | Déjà calculé | Longueur, levier, muscles disputés dans le tronc |
+
+**Animation de construction** (calculée, 6 à 8 secondes, rejouée en 2 secondes à chaque retouche)
+1. **Os** : la colonne pousse de la racine vers les bouts, vertèbre après vertèbre ; les membres bourgeonnent à leur attache et s'allongent dans l'ordre de l'arbre ; chaque articulation prend sa forme (rotule, charnière) avec un petit rebond.
+2. **Muscles** : les pièces d'`anatomy.rs` grossissent de l'origine vers l'insertion, les plus gros d'abord ; le corps essaie un pas ou un battement et chaque muscle sollicité se gonfle, ce qui montre à quoi il sert.
+3. **Organes et pièces** : la bouche s'ouvre, les yeux se forment et se tournent vers la caméra.
+4. **Peau** : elle se referme du ventre vers le dos comme une membrane qui gagne ; le motif (réaction-diffusion, déjà itératif) s'étale à partir de quelques foyers ; duvet et voiles en dernier.
+5. **Premier souffle** : la cage se soulève, les paupières clignent, le corps se pose sur ses pattes. Les jauges de capacités montent en même temps (pourcentages).
+Technique : front de croissance par sommet (distance à la racine le long de l'arbre, cuite en couleur de sommet) lu par les shaders ; aucun maillage recalculé pendant l'animation. Trois mailles : os (capsules et rotules), muscles, peau.
+
+**Ordre de travail** : (a) format 3 et pièces de surface en Rust, (b) sens et morsure dans `Capabilities`, (c) pose sur la peau et animation côté Godot. (a) et (b) : `procgen-dev` Opus ; (c) : `godot-dev` Sonnet. L'écran lui-même (`godot/editor/**`) est à `dir-jeu`.
+
+### Plan 2 : chaque partie différente (générateur d'espèces par graine)
+
+**Ce qui existe** : `plan::random_creature(graine)` et `random::random_recipe` (pour tests, pas pour le jeu), quatre plans fixes dans `families.rs`, trois chasseurs fixes (`hunter`, `ambusher`, `plunger`), `Capabilities` comme juge, PRNG figé.
+
+**Principe** : la graine de la partie + le site donnent une **faune** : une fonction pure `fauna(graine, site) -> [Espèce]`, espèce = recette + peau + voix + tempérament. Même graine, même faune (sauvegarde = la graine seule).
+
+1. **Grammaire de corps** au lieu de quatre plans fixes. Tirages indépendants : forme du tronc (goutte, dalle, perles, colonne dressée, anneau), nombre de paires de membres (0 à 5), rôle de chaque paire (appui, voile, rame, pince, antenne), port (écarté, dressé, suspendu), cou et queue (absent, court, long, en lame), place de la tête (devant, dessous, au bout d'un mât), nombre et place des yeux, organes étranges (0 à 3). Les quatre plans actuels deviennent quatre points de cet espace.
+2. **Viabilité** : chaque tirage passe par `Recipe::new` puis `Capabilities` ; on rejette (et on retire, 32 essais au plus, puis repli sur un plan sûr) ce qui ne tient pas debout, ne peut ni marcher ni nager, est `fragile`, ou ne remplit pas son **rôle**.
+3. **Rôles** par site : brouteur, fouisseur, planeur, nageur, et les trois chasseurs. Un rôle est un test sur les capacités, pas un corps : la chasseuse de poursuite doit courir plus vite que la croisière du joueur mais moins que son sprint ; l'Affût doit être bas, lourd et rapide sur 5 m ; l'Aplomb doit voler ou grimper. Le corps qui remplit le rôle change à chaque partie.
+4. **Lisible et étrange** : un trait dominant par espèce, exagéré (un seul : pattes, cou, voile, tête, nombre), silhouettes de la même faune tenues à distance les unes des autres (rapport hauteur/longueur, nombre d'appuis, contour), symétrie gardée. Rejet des proportions trop familières (quadrupède à long cou et longue queue).
+5. **Peau** : motif (paramètres de réaction-diffusion), deux teintes tirées dans la palette du site (camouflage) ou à l'opposé (avertissement, pour les venimeux), relief, duvet. Les chasseurs d'une même partie ont une signature commune visible de nuit (lueurs, yeux).
+6. **Voix** : déjà tirée du corps (`godot/audio/voice`, masse) ; ajouter la graine pour le timbre et le rythme (avec `dir-son`).
+7. **Comportement** : tempérament tiré parmi ceux de `core_sim` (`Temperament`), borné par le corps : un corps lent ne poursuit pas (avec `dir-jeu`).
+8. **Héritière du joueur** : sans éditeur, tirée de la cellule **et** de la graine ; avec l'éditeur, l'éditeur part de ce tirage.
+
+Où : nouveau module `crates/creature_mesh/src/fauna.rs` (grammaire, rôles, rejet), tests de déterminisme (même graine, mêmes octets) et de viabilité sur 1 000 graines. Agent : `procgen-dev` Opus. Contrôle visuel : planche de 24 espèces de 6 graines, jugée sur « étrange, lisible, pas deux pareilles, pas de dinosaure ».
+Demandes : `dir-jeu` (graine de partie, rôles par site, `shore_stage.gd` qui appelle la faune au lieu de `families::hunter`), `dir-technique` (pont : `CreatureBody` depuis une espèce), `dir-son` (voix par graine).
+
 ## Ensuite
 
 | # | Lot | Agent | Dépend de |
@@ -77,4 +140,5 @@ Aucune.
 
 ## Notes au producteur
 
+- 22/12 : plans « éditeur de créature » et « chaque partie différente » écrits ci-dessus, sans code ; remarques sur l'œil, les pattes en vol et les touffes dans le dos rangées dans les lots B et C.
 - 22/12 : tableau écrit, lecture faite, briefs A, B, C prêts. Rien lancé, rien vérifié. En attente du feu vert.
