@@ -18,11 +18,14 @@ put() {
   mkdir -p "$TREE/godot/addons/propagule/bin"
   cp -f "$ROOT/godot/addons/propagule/bin/godot_bridge.dll" "$TREE/godot/addons/propagule/bin/" || exit 2
   [ -d "$TREE/godot/.godot" ] || cp -r "$ROOT/godot/.godot" "$TREE/godot/.godot"
+  # Même sonde des deux côtés, même sur un commit d'avant la sonde.
+  mkdir -p "$TREE/godot/tools"; cp -f "$ROOT/godot/tools/perf_probe.gd" "$TREE/godot/tools/"
+  grep -q PerfProbe "$TREE/godot/project.godot" || sed -i 's|^\[gui\]|[autoload]\n\nPerfProbe="*res://tools/perf_probe.gd"\n\n[gui]|' "$TREE/godot/project.godot"
 }
 for round in 1 2; do
   for side in a b; do
     sha=$A; [ $side = b ] && sha=$B
     put "$sha"
-    PERF_PROJECT="$TREE/godot" bash scripts/perf-bench.sh "$NAME-$side$round" "$@" | grep -E '^BENCH profile [0-9]+:|^CUT [a-z-]+:|^PERF' | sed "s/^/$side$round $(git rev-parse --short "$sha") /"
+    PERF_PROJECT="$TREE/godot" bash scripts/perf-bench.sh "$NAME-$side$round" "$@" | grep -E '^BENCH profile [0-9]+:|^CUT [a-z-]+:|^PERF|^shore_stage|^errors' | sed "s/^/$side$round $(git rev-parse --short "$sha") /"
   done
 done

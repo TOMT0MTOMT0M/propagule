@@ -2,6 +2,8 @@ extends Node
 ## Mesure : 1920×1080, synchro verticale coupée, un même trajet de 10 s à la troisième personne.
 ## `--bench=1,2` mesure les profils nommés l'un après l'autre et écrit une ligne `BENCH` par profil.
 ## `--cuts` (avec `--bench=2`) rejoue ensuite le trajet en coupant une famille à la fois, pour
+## `--passes` ajoute, par profil, le temps de carte de chaque passe du moteur (lignes `PASS`),
+## lu dans les repères du moteur (`RenderingDevice.get_captured_timestamp_*`).
 ## attribuer les coûts : une ligne `CUT` par famille. Outil de mesure seulement, jamais un réglage.
 
 const SECONDS := 10.0
@@ -24,6 +26,9 @@ var _objects := 0
 var _cuts: Array = []
 var _cut := -1
 var _undo := Callable()
+var _passes := false
+var _pass_time := {}
+var _pass_frames := 0
 
 
 func _ready() -> void:
@@ -36,6 +41,12 @@ func _ready() -> void:
 	window.position = DisplayServer.screen_get_position()
 	proof.walker.driven = false
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	_passes = "--passes" in OS.get_cmdline_user_args()
+	if _passes:
+		# Les repères par passe ne sont pris que si le profileur « visual » du moteur est actif.
+		print("BENCH passes: visual profiler %s" % EngineDebugger.has_profiler("visual"))
+		if EngineDebugger.has_profiler("visual"):
+			EngineDebugger.profiler_enable("visual", true)
 	if "--cuts" in OS.get_cmdline_user_args():
 		_cuts = _cases()
 	_next()
@@ -104,6 +115,20 @@ func _next() -> void:
 	_script = 0.0
 	_physics = 0.0
 	_objects = 0
+	_pass_time.clear()
+	_pass_frames = 0
+
+
+func _read_passes() -> void:
+	var device := RenderingServer.get_rendering_device()
+	var count := device.get_captured_timestamps_count()
+	if count < 2:
+		return
+	_pass_frames += 1
+	for i in count - 1:
+		var title := device.get_captured_timestamp_name(i)
+		var cost := (device.get_captured_timestamp_gpu_time(i + 1) - device.get_captured_timestamp_gpu_time(i)) / 1000000.0
+		_pass_time[title] = _pass_time.get(title, 0.0) + cost
 
 
 func _process(delta: float) -> void:
@@ -122,6 +147,8 @@ func _process(delta: float) -> void:
 		_script += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
 		_physics += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
 		_objects += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)
+		if _passes:
+			_read_passes()
 	_last = now
 	if _clock >= SECONDS:
 		_report()
@@ -135,6 +162,12 @@ func _report() -> void:
 	var sum := 0.0
 	for value in _frames:
 		sum += value
+	if _passes and _pass_frames > 0:
+		var names := _pass_time.keys()
+		names.sort_custom(func(a: String, b: String) -> bool: return _pass_time[a] > _pass_time[b])
+		for title: String in names:
+			if _pass_time[title] / _pass_frames >= 0.02:
+				print("PASS %.2f ms  %s" % [_pass_time[title] / _pass_frames, title])
 	var late := 0
 	for value in _frames:
 		if value > 33.3:

@@ -15,7 +15,7 @@ var _started := 0
 var _begin := 0
 var _scripts := 0.0
 var _slices := {}
-var _preset := ""
+var _counts := PackedFloat64Array()
 
 
 class Sentinel:
@@ -38,6 +38,10 @@ func _ready() -> void:
 	if _path.is_empty():
 		return
 	process_priority = -100
+	# Toujours la même image mesurée : 1920×1080, comme le parcours à captures.
+	get_window().borderless = true
+	get_window().size = Vector2i(1920, 1080)
+	get_window().position = DisplayServer.screen_get_position()
 	_started = Time.get_ticks_msec()
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	set_process(true)
@@ -92,8 +96,24 @@ func _process(_delta: float) -> void:
 		row.cpu += RenderingServer.viewport_get_measured_render_time_cpu(get_viewport().get_viewport_rid())
 		row.draws += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
 		row.tris += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
-		if frame > 100.0 and _spikes.size() < 400:
-			_spikes.append("%7.1f s  %-22s %7.1f ms (scripts %.1f, gpu %.1f)" % [(Time.get_ticks_msec() - _started) / 1000.0, label, frame, _scripts, gpu])
+		# Ce qui a changé pendant l'image : pipelines compilés (shader vu pour la première fois),
+		# nœuds et objets nés (instanciation), mémoire vidéo (textures et maillages envoyés).
+		var counts := PackedFloat64Array([
+			Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_CANVAS) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH)
+			+ Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW)
+			+ Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION),
+			Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+			Performance.get_monitor(Performance.OBJECT_COUNT),
+			Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0,
+		])
+		if frame > 50.0 and _spikes.size() < 400 and _counts.size() == 4:
+			var line := "%7.1f s  %-16s %7.1f ms (scripts %.1f, gpu %.1f) pipelines +%d, nodes %+d, objects %+d, vram %+d MB" % [
+				(Time.get_ticks_msec() - _started) / 1000.0, label, frame, _scripts, gpu,
+				counts[0] - _counts[0], counts[1] - _counts[1], counts[2] - _counts[2], counts[3] - _counts[3],
+			]
+			_spikes.append(line)
+			print("PERF spike ", line)
+		_counts = counts
 	_last = now
 	_begin = Time.get_ticks_usec()
 
@@ -128,6 +148,6 @@ func _exit_tree() -> void:
 		var n: int = cell[0]
 		file.store_line("%s | %d | %.2f | %.1f | %.2f | %.2f | %d | %.2f | %d" % [slice, n, cell[1] / n, cell[2], cell[3] / n, cell[4] / n, cell[5] / n, cell[6] / 1e6 / n, cell[7]])
 	file.store_line("")
-	file.store_line("SPIKES (> 100 ms)")
+	file.store_line("SPIKES (> 50 ms)")
 	for line in _spikes:
 		file.store_line(line)
