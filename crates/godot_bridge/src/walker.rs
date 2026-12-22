@@ -21,6 +21,13 @@ const WADE: f32 = 0.35;
 const FLOAT: f32 = 0.75;
 /// Nager vide le souffle en tant de secondes ; provisoire.
 const SWIM_SECONDS: f32 = 40.0;
+/// Immobile à flot, le souffle se refait en tant de secondes ; provisoire.
+const REST_SECONDS: f32 = 25.0;
+/// Dans l'eau, un corps à bout de souffle ne l'est plus à partir de cette part.
+const AFLOAT: f32 = 0.1;
+/// Air des poumons sous lequel le corps remonte de lui-même, puis d'où il peut replonger.
+const SURFACE_AT: f32 = 0.2;
+const DIVE_FROM: f32 = 0.7;
 /// Pieds sous la surface quand on flotte, en longueurs de patte (comme le fond posé par la rive).
 const DRAFT: f32 = 0.95;
 /// Coup de pouce de jeu sur la vitesse sous l'eau (`docs/references/vol-et-nage.md`).
@@ -407,7 +414,7 @@ impl Walker {
         if self.air != Air::Ground {
             return false;
         }
-        if !self.under && self.order.climb < -0.3 && self.lungs > 0.15 {
+        if !self.under && self.order.climb < -0.3 && self.lungs > DIVE_FROM && !self.winded {
             self.under = true;
             self.height = float;
             self.tilt = -0.3;
@@ -434,7 +441,8 @@ impl Walker {
         let ease = |k: f32| 1.0 - (-k * delta).exp();
         self.lungs = (self.lungs - delta / self.limits.lungs).max(0.0);
         let choking = self.lungs <= 0.0;
-        let climb = if choking { 1.0 } else { self.order.climb };
+        let short = self.lungs < SURFACE_AT || self.winded;
+        let climb = if short { 1.0 } else { self.order.climb };
         let asked = wish[0].hypot(wish[1]) > 0.05;
         let mut turn = 0.0;
         if asked {
@@ -481,15 +489,21 @@ impl Walker {
             0.4 * delta / SWIM_SECONDS
         };
         self.breath = (self.breath + work).clamp(0.0, 1.0);
-        self.winded = choking || self.breath <= 0.0;
+        self.winded = choking || self.breath <= 0.0 || (self.winded && self.breath < AFLOAT);
     }
 
     /// Au-dessus de la croisière, tout le travail est pris sur le souffle ; en dessous, ce qui
     /// reste de la dépense tenable le refait.
     fn breathe(&mut self, delta: f32) {
         if self.swimming() {
-            self.breath = (self.breath - delta / SWIM_SECONDS).max(0.0);
-            self.winded = self.breath <= 0.0;
+            // Nager use le souffle ; faire la planche le refait.
+            let change = if self.speed < 0.25 * self.limits.swim {
+                delta / REST_SECONDS
+            } else {
+                -delta / SWIM_SECONDS
+            };
+            self.breath = (self.breath + change).clamp(0.0, 1.0);
+            self.winded = self.breath <= 0.0 || (self.winded && self.breath < AFLOAT);
             return;
         }
         let l = &self.limits;
@@ -622,6 +636,18 @@ mod tests {
             }
         }
         assert!(!w.under && w.height > -2.0, "{w:?}");
+    }
+
+    #[test]
+    fn a_spent_swimmer_floats_and_gets_its_breath_back() {
+        let c = Capabilities::of(&families::slab().unwrap());
+        let mut w = Walker::new(Limits::of(&c));
+        w.water = Some([0.0, -6.0]);
+        (w.breath, w.winded) = (0.0, true);
+        for _ in 0..60 * 4 {
+            w.advance([0.0; 2], 0.0, -6.0, STEP);
+        }
+        assert!(w.swimming() && !w.winded && w.breath > AFLOAT, "{w:?}");
     }
 
     #[test]

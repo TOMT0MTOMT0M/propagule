@@ -28,7 +28,10 @@ const HUNGER_STEP: i32 = FULL * FINE / (480 * SECOND as i32);
 const THIRST_STEP: i32 = FULL * FINE / (360 * SECOND as i32);
 /// De chaude à morte de froid en 100 s, la nuit, au sec.
 const COLD_STEP: i32 = FULL * FINE / (100 * SECOND as i32);
-const DROWN_STEP: i32 = FULL * FINE / (10 * SECOND as i32);
+/// À bout de souffle dans l'eau, il reste tant de pas avant de se noyer ; provisoire.
+pub const DROWN_LIMIT: u32 = 15 * SECOND;
+/// Le souffle revenu, la marge se refait tant de fois plus vite qu'elle ne s'use.
+const DROWN_RELIEF: u32 = 3;
 const WARM_STEP: i32 = COLD_STEP;
 const DRINK_STEP: i32 = 2_000 * FINE / SECOND as i32;
 const STARVE_LIMIT: u32 = 90 * SECOND;
@@ -174,6 +177,8 @@ pub struct Shore {
     heat: i32,
     starving: u32,
     soaked: u32,
+    /// Pas passés à se noyer. Non sauvegardé : une reprise rend la marge entière.
+    drowning: u32,
     wound: u32,
     eaten: Vec<u8>,
     chewing: u32,
@@ -202,6 +207,7 @@ impl Shore {
             heat: FULL * FINE,
             starving: 0,
             soaked: 0,
+            drowning: 0,
             wound: 0,
             eaten: vec![0; config.plants.len()],
             chewing: 0,
@@ -251,6 +257,11 @@ impl Shore {
 
     pub fn soaked(&self) -> bool {
         self.soaked > 0
+    }
+
+    /// Part de la marge de noyade entamée, en pour mille.
+    pub fn drowning(&self) -> u32 {
+        self.drowning.min(DROWN_LIMIT) * 1_000 / DROWN_LIMIT
     }
 
     pub fn wounded(&self) -> bool {
@@ -428,11 +439,13 @@ impl Shore {
             self.soaked.saturating_sub(1)
         };
         if s.swimming && s.winded {
-            self.heat -= DROWN_STEP;
-            if self.heat <= 0 {
+            self.drowning += 1;
+            if self.drowning >= DROWN_LIMIT {
                 self.die(Cause::Drowned);
+                return;
             }
-            return;
+        } else {
+            self.drowning = self.drowning.saturating_sub(DROWN_RELIEF);
         }
         let dark = (self.clock.min(NIGHT).saturating_sub(DUSK)) as i32;
         if self.sheltered || dark == 0 {
@@ -620,6 +633,7 @@ impl Shore {
         self.thirst = self.thirst.max(5_000 * FINE);
         self.heat = FULL * FINE;
         (self.starving, self.soaked, self.wound, self.chewing) = (0, 0, 0, 0);
+        self.drowning = 0;
         (self.sheltered, self.resting, self.drinking) = (false, false, false);
         self.goal = self.config.lair;
         self.enter(Mood::Roam);

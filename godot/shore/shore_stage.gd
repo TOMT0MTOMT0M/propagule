@@ -47,6 +47,7 @@ const CLIMATES := {
 const HEIR_SIZES: Array[float] = [1.0, 0.44, 0.42, 0.62]
 const HUNTER_SIZE := 0.52
 ## Somme des tailles d'organites de la cellule de départ (`presets::player`), en 255es.
+const CHOKE_EVERY := 2.0
 const STARTING := {"beater": 152.0, "retort": 94.0, "garner": 72.0, "ember": 54.0}
 ## Ordre des sortes d'organites (`OrganelleKind`).
 const KINDS: Array[String] = ["beater", "retort", "garner", "ember"]
@@ -132,6 +133,8 @@ var _water: Underwater
 var _feel: AirFeel
 var _bumped := 0.0
 var _time := 0.0
+## Prochain cri d'un corps qui se noie.
+var _choke_at := 0.0
 var _finished := false
 var _won := false
 
@@ -788,6 +791,10 @@ func _cross_surface() -> void:
 
 func _show(_delta: float) -> void:
 	_hud.show_state(now, player.motor.breath, player.motor.lungs)
+	if now.get("drowning", 0.0) > 0.0 and _time >= _choke_at and not _finished:
+		_choke_at = _time + CHOKE_EVERY
+		player.cry("pain")
+		_ambience.footstep("eau", 30.0)
 	# Sans anneau à l'écran, le corps le dit déjà : il grelotte, halète, ses lueurs pâlissent.
 	player.shiver = clampf((0.65 - now["heat"]) / 0.5, 0.0, 1.0)
 	player.parched = clampf((0.6 - now["thirst"]) / 0.5, 0.0, 1.0)

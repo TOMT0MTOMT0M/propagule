@@ -146,3 +146,34 @@ fn a_flyer_is_not_chased_but_waited_for_at_the_water() {
     assert_eq!(shore.mood(), Mood::Roam);
     assert_eq!(shore.hunter_goal(), bank);
 }
+
+#[test]
+fn drowning_leaves_a_margin_and_heals() {
+    let mut shore = Shore::new(config(1));
+    let sinking = Senses {
+        player: Vec2 { x: 10_000, y: 0 },
+        swimming: true,
+        winded: true,
+        hunter: Vec2 {
+            x: -900_000,
+            y: -900_000,
+        },
+        ..Senses::default()
+    };
+    for _ in 0..10 * TICK_HZ {
+        shore.step(&sinking);
+    }
+    assert!(shore.outcome().is_none() && shore.drowning() > 600);
+    let afloat = Senses {
+        winded: false,
+        ..sinking
+    };
+    for _ in 0..5 * TICK_HZ {
+        shore.step(&afloat);
+    }
+    assert_eq!(shore.drowning(), 0);
+    for _ in 0..16 * TICK_HZ {
+        shore.step(&sinking);
+    }
+    assert_eq!(shore.outcome(), Some(Some(Cause::Drowned)));
+}

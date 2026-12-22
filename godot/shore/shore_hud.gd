@@ -12,7 +12,10 @@ const Fonts := preload("res://ui/fonts.gd")
 const MARGIN := 44.0
 const LOW := 0.4
 const URGENT := 0.15
-const GAUGES := {&"breath": "Souffle", &"lungs": "Air"}
+const GAUGES := {&"breath": "Souffle"}
+## L'air de plongée se lit en bulles : on ne le confond pas avec le souffle.
+const BUBBLES := 8
+const WATERY := Color(0.62, 0.86, 1.0)
 ## Leçon du guide : touche, bouton, geste.
 const LESSONS := {
 	"wings": ["Maj", "RT", "Courir"],
@@ -43,6 +46,9 @@ var day := 1
 var reach := 280.0
 
 var _state := {}
+var _air := 1.0
+var _drowned := 0.0
+var _recovering := false
 ## Présence de chaque anneau, de 0 à 1.
 var _seen := {&"hunger": 0.0, &"thirst": 0.0, &"heat": 0.0}
 var _column := VBoxContainer.new()
@@ -105,7 +111,11 @@ func _label_caps(key: String, pad: String) -> void:
 func show_state(state: Dictionary, breath: float, lungs := 1.0) -> void:
 	_state = state
 	_gauge(&"breath", breath, true)
-	_gauge(&"lungs", lungs, lungs < 0.97)
+	_air = lungs
+	var drowned: float = state.get("drowning", 0.0)
+	if drowned != _drowned:
+		_recovering = drowned < _drowned
+		_drowned = drowned
 	_alert(&"wound", "Blessée" if state["wounded"] else "", true)
 	_alert(&"hunger", "Affamée" if state["hunger"] <= URGENT else "", state["hunger"] <= 0.0)
 	_alert(&"thirst", "Assoiffée" if state["thirst"] <= URGENT else "", state["thirst"] <= 0.0)
@@ -181,6 +191,8 @@ func _draw() -> void:
 			draw_rect(edge, Color(DANGER, 0.32 * _hurt * (1.0 - i / 24.0)), false, 9.0)
 	if not _state.is_empty():
 		_draw_needs()
+		_draw_air()
+		_draw_drowning()
 		_draw_day()
 	if _goal.is_finite():
 		_draw_goal()
@@ -223,6 +235,48 @@ func _draw_needs() -> void:
 			draw_arc(at, RING, -PI * 0.5, -PI * 0.5 + TAU * value, 48, ink, 6.0, true)
 		_draw_need(at, need[0], ink)
 		_say_at(at + Vector2(0.0, RING + 30.0), need[1], 17, ink)
+
+
+func _draw_air() -> void:
+	if _air >= 0.995:
+		return
+	var at := _column.position + Vector2(24.0, -26.0)
+	var ink := DANGER if _air < 0.3 else WATERY
+	_say_at(at + Vector2(12.0, 7.0), "Air", 20, ink)
+	for i in BUBBLES:
+		var spot := at + Vector2(46.0 + i * 25.0, 0.0)
+		draw_circle(spot, 10.0, SHADE, true, -1.0, true)
+		if i < ceili(_air * BUBBLES):
+			draw_circle(spot, 8.0, Color(ink, 0.85), true, -1.0, true)
+			draw_circle(spot + Vector2(-2.5, -2.5), 2.2, Color.WHITE, true, -1.0, true)
+		else:
+			draw_arc(spot, 8.0, 0.0, TAU, 24, Color(PALE, 0.35), 1.5, true)
+
+
+## La noyade : le bord de l'image bat, et la marge restante se vide au-dessus de l'invite. Le
+## souffle revenu (la marge se refait), l'alarme se tait.
+func _draw_drowning() -> void:
+	var drowned: float = _state.get("drowning", 0.0)
+	if drowned <= 0.0:
+		return
+	var ink := PALE if _recovering else DANGER
+	if not _recovering:
+		var beat := 0.5 + 0.5 * sin(_clock * 6.0)
+		for i in 14:
+			var edge := Rect2(Vector2.ZERO, size).grow(-i * 9.0)
+			var deep := (0.10 + 0.14 * beat) * (1.0 - i / 14.0)
+			draw_rect(edge, Color(DANGER, deep), false, 9.0)
+	var words := "Tu reprends souffle" if _recovering else "Tu te noies. Arrête de nager"
+	var middle := Vector2(size.x * 0.5, size.y - 232.0)
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(SHADE, 0.72)
+	back.set_corner_radius_all(16)
+	draw_style_box(back, Rect2(middle + Vector2(-220.0, -40.0), Vector2(440.0, 82.0)))
+	_say_at(middle, words, 30, ink)
+	var bar := Rect2(middle + Vector2(-180.0, 16.0), Vector2(360.0, 12.0))
+	draw_rect(bar, Color(PALE, 0.16))
+	bar.size.x *= clampf(1.0 - drowned, 0.0, 1.0)
+	draw_rect(bar, ink)
 
 
 ## Pictogrammes tracés : une baie, une goutte, une flamme.

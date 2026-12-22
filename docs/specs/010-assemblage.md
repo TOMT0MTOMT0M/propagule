@@ -87,6 +87,18 @@ fondu, et se retire au-dessus de 43 % ; rouge-orangé sous 15 %. Avant cela le c
 grelotte sous 65 % de chaleur, halète sous 60 % d'eau, ses lueurs pâlissent sous 60 % de nourriture
 (`shore_stage.gd`, `locomotion/creature.gd`).
 
+## Noyade (valeurs provisoires)
+
+- Nager vide le souffle en 40 s ; presque immobile à flot, il se refait en 25 s, et le corps n'est
+  plus à bout de souffle à 10 %.
+- À bout de souffle dans l'eau, il reste 15 s (`core_sim::shore::DROWN_LIMIT`) ; la marge se refait
+  trois fois plus vite qu'elle ne s'use. La noyade n'entame plus la chaleur. La marge n'est pas
+  sauvegardée.
+- En plongée, le corps remonte de lui-même sous 20 % d'air ou à bout de souffle, et ne replonge
+  qu'au-dessus de 70 %.
+- À l'écran : « Tu te noies. Arrête de nager », bord rouge-orangé, barre de marge, cri et
+  éclaboussure toutes les 2 s. Le souffle reste une jauge ambre ; l'air de plongée, des bulles.
+
 ## Reste à faire
 
 - Toutes les valeurs sont provisoires : personne n'a encore joué à la main.

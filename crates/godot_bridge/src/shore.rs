@@ -248,6 +248,7 @@ fn describe(shore: &Shore) -> VarDictionary {
         "sheltered" => shore.sheltered(),
         "resting" => shore.resting(),
         "wet" => shore.soaked(),
+        "drowning" => shore.drowning() as f32 / 1_000.0,
         "wounded" => shore.wounded(),
         "pace" => shore.pace() as f32 / 100.0,
         "over" => shore.outcome().is_some(),
