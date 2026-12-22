@@ -146,7 +146,12 @@ impl Aloft {
         let gamma = sink.atan2(m.speed.max(0.01));
         let mut target = -(1.0 / wings.ratio).atan();
         if flapping {
-            target = 0.10 + 0.30 * up;
+            // Trop lent pour grimper, le corps reprend d'abord de la vitesse.
+            let ready = ((v / wings.stall_speed - 0.8) / 0.35).clamp(0.0, 1.0);
+            target = (0.10 + 0.30 * up) * ready - 0.04 * (1.0 - ready);
+        } else if !order.brake {
+            // Le nez descend de lui-même avant le décrochage : il faut se cabrer pour y tomber.
+            target -= 0.45 * (1.1 - v / wings.stall_speed).clamp(0.0, 0.6);
         }
         target -= dive * 0.85;
         if flare {
@@ -161,7 +166,7 @@ impl Aloft {
         let wanted = GRAVITY * gamma.cos() / self.bank.cos().max(0.45) + steer;
         let most = LIFT_MAX + 0.35 * self.brake + 0.3 * self.flap;
         let slow = v < wings.stall_speed * 0.92;
-        if slow && !flapping && self.brake < 0.5 && self.since > 1.0 && target > gamma - 0.1 {
+        if slow && !flapping && order.brake && !flare && self.since > 1.0 {
             self.stall = 1.0;
         }
         self.stall = (self.stall - delta * 0.9).max(0.0);

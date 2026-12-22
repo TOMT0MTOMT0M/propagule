@@ -55,6 +55,8 @@ pub struct Limits {
     /// Nage en surface, puis sous l'eau.
     pub swim: f32,
     pub dive: f32,
+    /// Pieds sous la surface quand on flotte, en mètres.
+    pub draft: f32,
     /// Apnée en secondes ; infinie avec des branchies.
     pub lungs: f32,
     /// Vitesse verticale d'un corps immobile sous l'eau.
@@ -84,6 +86,7 @@ impl Limits {
             leg: si(c.ground.leg_length_mm).max(0.02),
             swim: si(c.swim.surface_mm_s),
             dive: si(c.swim.dive_mm_s) * WATER_GAME,
+            draft: DRAFT * si(c.ground.leg_length_mm),
             lungs: c.swim.breath_hold_ms.map_or(f32::INFINITY, si),
             buoyancy,
             wings: Wings::of(c),
@@ -159,7 +162,7 @@ impl Walker {
 
     /// Pieds d'un corps qui flotte : jamais plus bas que le fond.
     fn afloat(&self) -> Option<f32> {
-        (self.water).map(|[top, bed]| (top - DRAFT * self.limits.leg).max(bed))
+        (self.water).map(|[top, bed]| (top - self.limits.draft).max(bed))
     }
 
     /// Hauteur au-dessus du sol, ou de l'eau si elle est plus haute.

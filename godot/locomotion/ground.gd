@@ -31,8 +31,12 @@ func build(random_seed: int) -> void:
 
 
 func _build_water() -> void:
-	var disc := PlaneMesh.new()
-	disc.size = Vector2.ONE * POND_RADIUS * 2.3
+	var disc := CylinderMesh.new()
+	disc.top_radius = POND_RADIUS * 1.12
+	disc.bottom_radius = disc.top_radius
+	disc.height = 0.02
+	disc.cap_bottom = false
+	disc.radial_segments = 96
 	var ripples := FastNoiseLite.new()
 	ripples.frequency = 0.02
 	var bumps := NoiseTexture2D.new()

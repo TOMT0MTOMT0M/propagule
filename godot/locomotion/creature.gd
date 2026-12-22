@@ -58,6 +58,7 @@ func is_grown() -> bool:
 
 ## Pose la créature dans le monde. Attend la peau si elle n'est pas prête.
 func setup(at: Vector2, heading: float) -> void:
+	motor.draft = plan.hip_height * 1.05
 	motor.setup(body, at, heading)
 	rig.setup(plan, motor, get_world_3d().direct_space_state)
 	_build_skeleton()
@@ -82,6 +83,7 @@ func move_to(at: Vector2, heading: float) -> void:
 		fresh.footfall.connect(link["callable"])
 	rig = fresh
 	motor = Motor.new()
+	motor.draft = plan.hip_height * 1.05
 	motor.setup(body, at, heading)
 	rig.setup(plan, motor, get_world_3d().direct_space_state)
 	_write_pose()

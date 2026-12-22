@@ -280,7 +280,7 @@ func _swing(foot: Foot, leg: Plan.Leg, motor: Motor, duration: float, delta: flo
 		foot.spot += ahead * throw * gait.gallop * plan.hip_height
 		# En plein vol, les pieds quittent franchement le sol avec le corps.
 		foot.spot.y += gait.flight() * 0.20 * plan.hip_height * sin(PI * t)
-	foot.normal = foot.normal.slerp(foot.goal_normal, 1.0 - exp(-12.0 * delta)).normalized()
+	foot.normal = foot.normal.lerp(foot.goal_normal, 1.0 - exp(-12.0 * delta)).normalized()
 	if t >= 1.0:
 		foot.planted = true
 		foot.spot = foot.goal
@@ -337,7 +337,7 @@ func _fly_feet(motor: Motor, delta: float) -> void:
 		else:
 			_cast(foot, goal)
 			foot.spot.y = maxf(foot.spot.y, foot.goal.y)
-		foot.normal = foot.normal.slerp(Vector3.UP, 1.0 - exp(-8.0 * delta)).normalized()
+		foot.normal = foot.normal.lerp(Vector3.UP, 1.0 - exp(-8.0 * delta)).normalized()
 		foot.yaw = lerp_angle(foot.yaw, motor.heading, 0.2)
 		foot.heel = lerpf(foot.heel, lerpf(0.8, 0.0, open), 1.0 - exp(-14.0 * delta))
 		foot.curl = lerpf(foot.curl, lerpf(0.9, 0.0, open), 1.0 - exp(-14.0 * delta))
@@ -357,7 +357,10 @@ func _loose_leg(leg: Plan.Leg, motor: Motor, afloat: bool, open: float) -> Vecto
 		# Qui nage de la queue traîne ses pattes et ne s'en sert que pour se diriger.
 		var paddle := 1.0 if motor.swim_mode == "Paddle" else 0.35
 		var phase := TAU * (_stroke * 1.2 + (0.5 if leg.side > 0 else 0.0) + 0.25 * leg.girdle)
-		local = Vector3(out * 0.8, -0.62 * stand, lerpf(-0.45, -0.05, paddle) * stand)
+		var kicks := motor.swim_mode == "Paddle"
+		local = Vector3(out * 0.8, -0.62 * stand, -0.05 * stand)
+		if not kicks:
+			local = Vector3(out * 0.75, -0.22 * stand, -0.62 * leg.reach)
 		local.z += 0.34 * paddle * cos(phase) * stand
 		local.y += 0.16 * paddle * maxf(sin(phase), 0.0) * stand
 	local = local.lerp(Vector3(out, -0.94 * stand, 0.12 * stand), open)

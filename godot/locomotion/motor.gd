@@ -55,6 +55,8 @@ var mass := 1.0
 var flight := "None"
 var dive_speed := 1.0
 var swim_mode := "Paddle"
+## Hauteur debout, donnée avant `setup` : elle règle la flottaison.
+var draft := 0.0
 
 var _body: CreatureBody
 
@@ -75,6 +77,8 @@ func setup(body: CreatureBody, at: Vector2, toward: float) -> void:
 	position = at
 	heading = toward
 	body.place_at(at, toward)
+	if draft > 0.0:
+		body.set_draft(draft)
 
 
 func forward() -> Vector2:

@@ -272,6 +272,15 @@ impl CreatureBody {
         }
     }
 
+    /// Profondeur des pieds d'un corps qui flotte : sa hauteur debout, dos hors de l'eau. Un corps
+    /// aux pattes écartées flotte plus haut que ne le dit la longueur de ses os.
+    #[func]
+    fn set_draft(&mut self, depth: f64) {
+        if let Some(w) = &mut self.walker {
+            w.limits.draft = depth.max(0.05) as f32;
+        }
+    }
+
     /// Ordres de vol et de plongée, gardés jusqu'au prochain appel. `climb` : 1 monter, -1 piquer.
     /// `flap` ouvre les voiles en l'air, puis bat ; relâché, le corps plane.
     #[func]
