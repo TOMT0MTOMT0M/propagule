@@ -67,6 +67,8 @@ Un code de sortie 0 de Godot ne prouve rien : un script ou un shader cassé sort
 - Toute tâche part d'une spec dans `docs/specs/` (`/spec`). Toute décision durable : un ADR (`/adr`).
 - Une branche et une PR par tâche. Jamais de commit direct sur `main`.
 - On ne commence un jalon que si le précédent est fini et amusant seul.
+- Skills du projet : `/spec`, `/adr`, `/verify`, `/boucle-qualite`, `/capture`, `/emprunt`, `/pont-gdext`, `/shader-godot`, `/test-reseau`, `/budget-perf`.
+- Tout ce qui se voit est envoyé en image à Tom (`/capture`), à chaque étape visible.
 - Délégation : simulation → `sim-dev`, créatures et planètes → `procgen-dev`, réseau → `net-dev`, rendu → `render-dev`, scènes et interface → `godot-dev`, décisions → `architecte`, exécutions → `test-runner`, relecture → `reviewer`, qualité du résultat → `juge`.
 - Tout ce qui se voit ou se ressent (rendu, maillage, sensation de jeu) passe par `/boucle-qualite` : produire, vérifier, faire juger par le `juge`, corriger, jusqu'à ce qu'il soit satisfait (5 itérations au plus).
 
