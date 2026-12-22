@@ -1,5 +1,7 @@
 # Optimisations rendu : les rapides
 
+> **Obsolète en partie (22/12/2026).** La rive est à 100 % de netteté par défaut (et non 0,67), et la GI en demi-résolution (ligne 2) est faite. Lire [docs/technique/reglages-video.md](../technique/reglages-video.md) et [mesures.md](mesures.md).
+
 Lecture du code seulement, aucune mesure : les gains sont des estimations. Cible : 60 images/s en 1080p sur RTX 3060 Ti. La scène visée est la rive (paysage, profil « eleve » par défaut, FSR 2 à 0,67, SDFGI, brouillard volumétrique, flou de profondeur). Les numéros de ligne peuvent bouger : d'autres agents modifient le code. Chemins depuis `godot/`.
 
 | # | Quoi | Où | Changement | Gain | Pourquoi | Min | Risque visuel |

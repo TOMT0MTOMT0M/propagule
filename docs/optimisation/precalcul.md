@@ -1,5 +1,7 @@
 # Précalcul et écran de chargement
 
+> **Obsolète en partie (22/12/2026).** Le socle (lot 1) est construit dans `godot/bake/`, pas sous les noms de fichiers proposés au § 4. Pour ce qui existe et ce qui est branché, lire [docs/technique/precalcul-et-chargement.md](../technique/precalcul-et-chargement.md).
+
 22/12/2026. Lecture du code seule (modifié en parallèle : les numéros de ligne peuvent bouger), rien lancé ni mesuré. Chemins depuis `godot/` sauf `crates/`. Complète les quatre listes voisines sans les répéter.
 
 **À savoir avant.** Les seuls temps de chargement relevés pour le paysage : 10 à 14 s la première fois, 4 à 5 s ensuite (`docs/perf/landscape-proof.md:78`, machine partagée). Rien ne justifie aujourd'hui « quelques minutes » : n'allonger le chargement que pour ce qui se mesure. Le précalcul raccourcit les attentes et supprime des à-coups ; il accélère peu l'image par seconde.

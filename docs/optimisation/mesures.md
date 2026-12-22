@@ -31,3 +31,10 @@ Décision (provisoire, n° 80 de `docs/propositions/decisions.md`) : netteté à
 - Optimisations sans changement d'image de `dir-monde` (`2ab8392`).
 - Temps de chargement de la rive après le découpage en étapes (`a60e3ae`) ; avant : 11 s caches chauds, voir `chargement-rive.md`.
 - La phase cellule, l'ouverture, le globe.
+
+## Autres relevés du 22/12/2026
+
+Tirés du journal de `dir-technique`, fenêtres des autres directions ouvertes.
+
+- Parcours complet du menu à l'aube (`--autoplay --haste`), vers 12 h 50 : 552 s, 21 captures. Ce n'est pas une durée de jeu : le pilote abrège les âges.
+- Rive, vers 12 h 55, avant le découpage en étapes : environ 19,5 s de construction avec quatre gels (3,1 ; 2,5 ; 7,9 ; 4,7 s). Le diagnostic qui a suivi n'en a retrouvé que 11 s et trois gels (voir `chargement-rive.md`).

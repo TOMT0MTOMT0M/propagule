@@ -535,7 +535,7 @@ Les 15 organes étranges :
 | ✅ | Recette de cellule canonique | `creature_core/src/cell/` |
 | ✅ | Manger, grandir, être mangé | `rules.rs`, `world.rs` |
 | ✅ | Milieu vivant, Godot sans règle | `server`, `godot_bridge` |
-| ✅ | `VERIFY: PASS` (script) | `scripts/verify.sh` (non relancé) |
+| ✅ | `VERIFY: PASS` (script) | `scripts/verify-commit.sh` au vert le 22 déc. (commit `29a8b68`) |
 | ✅ | Capture lisible, membranes, profondeur | `cell.gdshader` |
 
 ### 002 Écosystème
@@ -654,11 +654,11 @@ Décision de Tom : après l'intégration complète. Hors des comptes « à faire
 | État | Origine | Élément | Preuve |
 |---|---|---|---|
 | ⬜ | 2.4 | 12 Géants en demi-résolution | aucun code |
-| 🟧 | 2.4 | 13 Indirect en demi-résolution et mesure | `bench.gd` ; mesures périmées |
+| 🟧 | 2.4 | 13 Indirect en demi-résolution et mesure | GI en demi-résolution faite (`project.godot`) ; son gain seul n'est pas mesuré (`optimisation/mesures.md`) |
 | ⬜ | 2.5 | 1 BC7 et couverture alpha dans les mips | `gpu_bake.gd` : `generate_mipmaps` sans `compress` |
 | 🟧 | 4.4 | Niveaux d'animation selon la distance | non fait |
 | 🟧 | spec 003 | Coût sous 1 ms à chaque niveau | niveaux allégé et minimal non mesurés |
-| 🟧 | déc. 11 | 60 images/s photoréaliste (spec 001, spec 008 critère 11) | mesures périmées |
+| 🟧 | déc. 11 | 60 images/s photoréaliste (spec 001, spec 008 critère 11) | mesurée sur la rive le 22 déc., non tenue, machine chargée (`optimisation/mesures.md`) |
 
 ---
 

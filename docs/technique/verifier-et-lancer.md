@@ -1,0 +1,166 @@
+# Vérifier, lancer, reconstruire
+
+État au 22/12/2026. Écrit d'après les scripts de `scripts/`, lus sans les lancer. Toutes les commandes se lancent en Git Bash, depuis la racine du dépôt (`T:\propagule`).
+
+## La règle avant tout
+
+**Un code de sortie 0 de Godot ne prouve rien.** Un script ou un shader cassé sort quand même en 0. Seuls comptent :
+
+- un log sans `SCRIPT ERROR`, `SHADER ERROR`, `ERROR:` ni `Parse Error` ;
+- la ligne attendue (`SMOKE: PASS`, `TOUR: PASS`, etc.).
+
+Sans fenêtre (`--headless`), Godot ne dessine rien : ni captures, ni shaders compilés.
+
+## Quel script pour quoi
+
+| Script | Ce qu'il contrôle | Fenêtre | Compile le pont | Résultat |
+|---|---|---|---|---|
+| `verify-commit.sh` | **la référence** : l'état commité | non | oui, à part | `VERIFY: PASS`, `FAIL` ou `UNVERIFIED` |
+| `verify.sh` | l'arbre de travail en cours | non | oui, **et remplace la DLL du jeu** | idem |
+| `smoke.sh` | compilation du pont et scène de fumée | non | oui | `SMOKE: PASS` ou `FAIL` |
+| `tour.sh` | tout le jeu, du menu à l'aube | oui | non | `TOUR: PASS` ou `FAIL` |
+| `net-test.sh` | réseau | non | non | `NET: PASS` ou `FAIL` |
+| `shot.sh` | une capture d'une scène | oui | non | `SHOT: PASS` ou `FAIL` |
+
+## Variables
+
+| Variable | Pour | Défaut |
+|---|---|---|
+| `PROPAGULE_GODOT` | le Godot utilisé par les scripts | `T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe` |
+| `PROPAGULE_BRIDGE_PROFILE` | `smoke.sh` : `debug` pour compiler le pont en debug | `release` |
+| `TOUR_TIMEOUT` | `tour.sh` : délai en secondes | 900 |
+| `NET_SECONDS` | `net-test.sh` : durée de chaque mesure de charge | 3 |
+| `NET_STRICT` | `net-test.sh` : `1` rend la charge à 12 clients bloquante | 0 |
+| `SHOT_ARGS`, `SHOT_TIMEOUT` | `shot.sh` : arguments en plus, délai en secondes | vide, 90 |
+
+**Ne jamais utiliser `GODOT4_BIN`** pour choisir le Godot : la variable globale de la machine pointe sur la 4.7.2 d'un autre projet. Les scripts l'écrasent avec `PROPAGULE_GODOT`.
+
+## `verify-commit.sh` : la vérification de référence
+
+```bash
+bash scripts/verify-commit.sh            # HEAD
+bash scripts/verify-commit.sh 29a8b68    # une autre révision
+```
+
+Il vérifie **ce qui est commité**. Un fichier à moitié écrit par quelqu'un d'autre ne le fait pas échouer. Un changement non commité n'est pas vérifié.
+
+- Il travaille dans `out/verif/tree`, un second dossier de travail git, remis sur la révision à chaque passage. Ce dossier a sa compilation (`target/`) et sa copie du pont. La DLL du jeu n'est ni lue ni touchée : on peut garder des fenêtres Godot ouvertes.
+- Il y lance `scripts/verify.sh` (la version commitée).
+- Une seule vérification à la fois : le verrou est le dossier `out/verif/lock`. Les suivantes attendent, 40 minutes au plus. Si le script a été tué brutalement, le verrou reste : le supprimer (`rmdir out/verif/lock`) seulement si aucune vérification ne tourne.
+- Premier passage : import complet du projet Godot (délai de 15 minutes), et tout se compile. Durée habituelle d'un passage : **à vérifier** (non relevée).
+
+Il rend le commit vérifié, la ligne de `verify.sh`, puis `verify-commit: commit <sha>, code <n>`.
+
+| Code | Sens |
+|---|---|
+| 0 | `VERIFY: PASS` |
+| 1 | `VERIFY: FAIL (...)` : la dernière étape nommée a échoué |
+| 2 | `VERIFY: UNVERIFIED` : un contrôle n'a pas été lancé, ou verrou tenu trop longtemps |
+
+## `verify.sh` : l'arbre en cours
+
+```bash
+bash scripts/verify.sh
+```
+
+Étapes, dans l'ordre, arrêt au premier échec : `cargo fmt --check`, `cargo clippy` (sans avertissement), `cargo test --workspace`, `gdformat` et `gdlint` sur `godot/scripts` seulement, `smoke.sh`, `net-test.sh`. Sans gdtoolkit installé, le résultat est `UNVERIFIED`.
+
+Il peut échouer sans que votre travail soit en cause :
+
+- un autre a un fichier à moitié écrit dans l'arbre partagé ;
+- une fenêtre Godot ouverte verrouille la DLL (`SMOKE: FAIL (copie du pont impossible…)`).
+
+**Attention** : par `smoke.sh`, il copie dans `godot/addons/propagule/bin/` un pont construit depuis l'arbre en cours. Pour la DLL du jeu, voir plus bas.
+
+## `smoke.sh` : la scène de fumée
+
+```bash
+bash scripts/smoke.sh                                   # res://scenes/smoke.tscn
+bash scripts/smoke.sh res://scenes/smoke.tscn           # une autre scène
+PROPAGULE_BRIDGE_PROFILE=debug bash scripts/smoke.sh    # pont en debug
+```
+
+Il compile `godot_bridge` (release par défaut : en debug, la peau et le motif sont bien plus lents), copie la bibliothèque, importe le projet, lance la scène. Logs : `out/import.log` et `out/smoke.log`. Il exige `SMOKE: PASS` et aucune ligne d'erreur.
+
+Il ne va pas jusqu'à la rive : utiliser `tour.sh`.
+
+## `tour.sh` : le parcours complet
+
+```bash
+bash scripts/tour.sh                                   # sortie dans out/tour
+bash scripts/tour.sh out/studio/integration
+bash scripts/tour.sh out/tour-rive --start=creature
+TOUR_TIMEOUT=1200 bash scripts/tour.sh
+```
+
+Il lance le jeu avec fenêtre, `--max-fps 60`, `--autoplay --haste`, et écrit les captures et `run.log` dans le dossier de sortie. Il utilise la DLL déjà en place (il ne compile rien).
+
+`TOUR: PASS` demande : la ligne `GAME: end of the tour`, aucune ligne d'erreur, pas de dépassement de délai. Les fuites signalées à la fermeture sont notées, pas bloquantes (voir [a-auditer](../a-auditer.md)). Un parcours complet a pris 552 s le 22/12.
+
+## `net-test.sh` : le réseau
+
+```bash
+bash scripts/net-test.sh
+NET_STRICT=1 NET_SECONDS=10 bash scripts/net-test.sh
+```
+
+Tests de `core_sim`, `protocol`, `transport`, `server` (cinq tests nommés doivent avoir tourné), puis mesure de charge en release.
+
+Limite connue : la charge à 12 clients ne converge pas au dernier palier. L'échec est affiché mais ne bloque pas (multijoueur mis de côté). `NET_STRICT=1` la rend bloquante. Ces tests sont en temps réel : sensibles à la charge de la machine.
+
+## `shot.sh` : une capture
+
+```bash
+bash scripts/shot.sh res://scenes/landscape_proof.tscn out/captures/rive.png
+bash scripts/shot.sh <scène> <sortie.png> [graine] [images_à_attendre] [palier]
+```
+
+Fenêtre 1920×1080, pas de temps fixe, `--demo` ajouté. Défauts : graine 7, 150 images. Il refuse une image unie, et efface le PNG en cas d'échec. Il lui faut Python avec Pillow. Log : `out/shot.log`.
+
+## Reconstruire le pont du jeu
+
+Dans le studio, **seule `dir-technique`** le fait (voir la [charte](../studio/README.md)). Les demandes passent par [pont.md](../studio/pont.md).
+
+**La DLL du jeu vient toujours de `out/verif/tree/target/release/`, après un `VERIFY: PASS`. Jamais de l'arbre en cours.**
+
+1. Commiter le Rust voulu.
+2. Annoncer la copie aux autres directions, **dix minutes avant**.
+3. `bash scripts/verify-commit.sh`. Attendre `VERIFY: PASS`.
+4. Faire fermer toutes les fenêtres Godot (elles verrouillent la DLL) : pause Godot pour tout le monde.
+5. Copier :
+
+```bash
+cp out/verif/tree/target/release/godot_bridge.dll godot/addons/propagule/bin/
+cmp out/verif/tree/target/release/godot_bridge.dll godot/addons/propagule/bin/godot_bridge.dll && echo copie-ok
+```
+
+6. Envoyer le message « DLL copiée » (dire le commit), et noter ce qu'elle contient dans [pont.md](../studio/pont.md).
+
+Ne pas laisser une autre vérification démarrer entre les étapes 3 et 5 : elle reconstruirait `out/verif/tree` sur un autre commit.
+
+Hors studio (ou seul sur la machine), `bash scripts/smoke.sh` compile et copie le pont depuis l'arbre en cours.
+
+## Lancer le jeu
+
+```powershell
+& "T:\tools\godot\4.8\Godot_v4.8-stable_win64_console.exe" --path T:\propagule\godot
+```
+
+Les arguments du jeu se placent après `--` :
+
+```powershell
+... --path T:\propagule\godot -- --start=creature --site=low_streets --seed=7
+... --path T:\propagule\godot -- --autoplay --haste --shots=T:\propagule\out\essai
+```
+
+| Argument | Effet |
+|---|---|
+| `--start=play` | saute à l'âge de la cellule |
+| `--start=creature` | saute à la rive |
+| `--start=menu`, `globe`, `opening` | autres points d'entrée (`menu` par défaut) |
+| `--site=<id>`, `--seed=N` | lieu et graine |
+| `--autoplay` | le pilote joue seul, dans une partie d'essai à part |
+| `--haste` | abrège les âges |
+| `--shots=<dossier absolu>` | captures aux moments attendus |
+
+La liste complète est en tête de `godot/game/game.gd` et dans la [spec 010](../specs/010-assemblage.md).

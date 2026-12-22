@@ -1,5 +1,7 @@
 # Chargement de la rive : où passe le temps
 
+> **Obsolète en partie (22/12/2026).** Depuis ce diagnostic, la rive se construit par étapes (`build_steps`) et la chauffe des shaders est branchée. Pour l'état actuel, lire [docs/technique/precalcul-et-chargement.md](../technique/precalcul-et-chargement.md). Les durées ci-dessous datent d'avant.
+
 22/12/2026. Diagnostic seul : aucun fichier du jeu n'a été modifié. Chemins depuis `godot/`. Les numéros de ligne datent de 12 h 55 et peuvent bouger (d'autres agents écrivent dans ces fichiers).
 
 ## Comment on a mesuré

@@ -1,5 +1,7 @@
 # Optimisations rapides : créatures et rive
 
+> **Obsolète en partie (22/12/2026).** La ligne 2 (profil de compilation du pont) et la ligne 5 (cache mémoire des peaux) sont faites. Lire [docs/technique/pont.md](../technique/pont.md) et [verifier-et-lancer.md](../technique/verifier-et-lancer.md).
+
 Lecture du code seulement, le 22/12/2026 : rien n'a été lancé ni mesuré. Les gains sont des estimations, les minutes aussi (travail d'agent, hors relecture). Le code bougeait pendant la lecture : les numéros de ligne sont à revérifier. Trié par rapport gain/effort.
 
 | # | Quoi | Où | Changement | Gain attendu et pourquoi | Effort (min) | Risque |
