@@ -48,32 +48,34 @@ Pause : Échap ou Start. Le guide de la rive ne dit pas encore qu'on peut voler 
 
 ## Taux de complétion
 
-**Ce sont des comptages de lignes de la checklist, pas une mesure de qualité** : (✅ + moitié des 🟧) sur le nombre de lignes, écartées (❌) exclues. Une ligne vaut une autre, qu'il s'agisse d'un grain de pollen ou d'un âge entier, et ✅ veut dire « code présent et branché », pas « essayé ».
+**Ce sont des comptages de lignes de la checklist, pas une mesure de qualité** : (✅ + moitié des 🟧) sur le nombre de lignes, annulées (❌) et optimisation reportée exclues. Une ligne vaut une autre, qu'il s'agisse d'un grain de pollen ou d'un âge entier, et ✅ veut dire « code présent et branché », pas « essayé ».
 
 | Phase ou système | ✅ | 🟧 | ⬜ | Lignes | Taux |
 |---|---|---|---|---|---|
-| Ouverture | 3 | 2 | 2 | 7 | 57 % |
-| Cellule | 57 | 35 | 28 | 120 | 62 % |
-| Passage cellule vers créature | 3 | 2 | 2 | 7 | 57 % |
-| Créature : corps | 13 | 23 | 16 | 52 | 47 % |
-| Créature : marche | 12 | 1 | 0 | 13 | 96 % |
-| Créature : vol | 6 | 2 | 0 | 8 | 88 % |
-| Créature : nage | 5 | 2 | 0 | 7 | 86 % |
-| Créature : creuser | 0 | 3 | 3 | 6 | 25 % |
-| Monde : paysage | 34 | 51 | 40 | 125 | 48 % |
-| Monde : météo et événements rares | 4 | 9 | 1 | 14 | 61 % |
-| Monde : sites et écosystème | 7 | 17 | 5 | 29 | 53 % |
-| Dangers et but | 2 | 13 | 7 | 22 | 39 % |
-| Progression et déblocages | 11 | 13 | 10 | 34 | 51 % |
-| Interface et menus | 11 | 14 | 0 | 25 | 72 % |
-| Sauvegarde | 0 | 3 | 0 | 3 | 50 % |
-| Son et voix | 8 | 7 | 2 | 17 | 68 % |
-| Multijoueur (mis de côté) | 1 | 2 | 0 | 3 | 67 % |
-| Âges suivants (Écho, Empreinte, Autre) | 0 | 1 | 5 | 6 | 8 % |
-| Moteur, licences, outils | 3 | 2 | 1 | 6 | 67 % |
-| **Ensemble** | **180** | **202** | **122** | **504** | **56 %** (45 % hier) |
+| Ouverture | 4 | 0 | 1 | 5 | 80 % |
+| Cellule | 40 | 22 | 17 | 79 | 65 % |
+| Passage cellule vers créature | 1 | 2 | 1 | 4 | 50 % |
+| Créature : corps | 10 | 8 | 9 | 27 | 52 % |
+| Créature : marche | 6 | 1 | 0 | 7 | 93 % |
+| Créature : vol | 2 | 1 | 0 | 3 | 83 % |
+| Créature : nage | 1 | 2 | 0 | 3 | 67 % |
+| Créature : creuser | 0 | 2 | 0 | 2 | 50 % |
+| Monde : paysage | 35 | 65 | 20 | 120 | 56 % |
+| Monde : météo et événements rares | 5 | 2 | 1 | 8 | 75 % |
+| Monde : sites et écosystème | 4 | 13 | 5 | 22 | 48 % |
+| Dangers et but | 1 | 10 | 4 | 15 | 40 % |
+| Progression et déblocages | 9 | 9 | 9 | 27 | 50 % |
+| Interface et menus | 9 | 7 | 0 | 16 | 78 % |
+| Sauvegarde | 0 | 1 | 0 | 1 | 50 % |
+| Son et voix | 9 | 7 | 0 | 16 | 78 % |
+| Multijoueur (mis de côté) | 0 | 2 | 0 | 2 | 50 % |
+| Âges suivants (Écho, Empreinte, Autre) | 0 | 0 | 4 | 4 | 0 % |
+| Moteur, licences, outils | 3 | 2 | 0 | 5 | 80 % |
+| **Ensemble** | **139** | **156** | **71** | **366** | **59 %** |
 
-Les petites sections sont peu fiables : « multijoueur 67 % » compte trois lignes dont une « mis de côté » respectée, alors que rien n'est jouable à plusieurs.
+Les petites sections sont peu fiables : « multijoueur 50 % » ne compte que 2 lignes, alors que rien n'est jouable à plusieurs.
+
+Ce comptage porte sur la checklist nettoyée le 22 décembre : 99 doublons retirés ; 45 lignes annulées et 6 lignes d'optimisation reportée sont hors du calcul. La répartition par phase a été refaite à cette occasion : les taux ne se comparent pas ligne à ligne aux précédents.
 
 ## Jamais essayé par un humain
 
