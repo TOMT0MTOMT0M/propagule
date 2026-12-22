@@ -55,21 +55,26 @@ Le journal donne deux mesures :
 
 Raideur et traînée des rayons : dans `_bend_rays`. Apparence : entrée `veil` d'un préréglage de `skin_presets.gd`.
 
-## État honnête (lot A, jugé sur `out/essaim/dir-creatures/lot-a/tour-final/planche.png`)
+## État honnête (lot A2, commit `8409b11`, jugé sur `out/essaim/dir-creatures/lot-a2/tour-3/planche.png` et `lot-a2/atterrissage/planche-atterrissage.png`)
 
 | Point | État |
 |---|---|
 | Aile fermée lisible, veines, contre-jour | vu sur planche |
-| Contact à l'atterrissage | une aile s'étire en long ruban : faux |
-| Piqué | éventail cassé |
-| Dépliage et cabré | illisibles |
-| Sous l'eau | 1,5 cm de traversée, capture mal cadrée |
-| Croisements de rayons | présents |
-| En jeu sur la rive après ce lot | non vérifié |
+| Contact à l'atterrissage | plus de ruban : ailes tenues à plat 0,18 s puis repliées ; les deux ailes restent dissemblables, l'une vue par la tranche |
+| Piqué | ailes ramenées en V vers l'arrière : lisible |
+| Cabré | deux ailes lisibles |
+| Dépliage | petit amas, illisible |
+| Sous l'eau | lisible mais sombre ; les seuls croisements restants y sont (4 relevés) |
+| Traversée du corps et du sol | 2 à 3 cm au pire (`VEIL_FAULTS`), pas tenu |
+| Étirement | plafonné à 1,09 sur l'atterrissage ; 1,62 relevé une fois sur le film complet, cause non trouvée |
+| En jeu sur la rive | non vérifié |
+
+Mesures en plus dans le journal : `stretch` dans `VEIL_FAULTS` (longueur / repos). Arguments du banc en plus : `--landing=<s>` (8 vues toutes les 3 images), `--record=a,b` (images à 30/s), `--probe=a,b` (journal par aile). Film de l'atterrissage : `out/essaim/dir-creatures/lot-a2/atterrissage/film-atterrissage.webp`.
 
 ## Reste à faire
 
-- Finir les points ci-dessus (lot A2, sorties sous `out/essaim/dir-creatures/lot-a2/`).
+- Lot A3 : attache unilatérale et sous-pas de [tissu-stable.md](../references/tissu-stable.md) (pas encore appliqués), traversée du corps à zéro, dépliage lisible, ailes symétriques au toucher, pic d'étirement à 1,62.
+- Coût des passes de collision par point en GDScript : à mesurer.
 - Ailes fermées et immobiles résolues une image sur deux (pas fait).
 - Voiles sans rayons (planeur) : elles se dessinent mais ne se déploient pas.
 - Ailes mouillées avec le corps.
