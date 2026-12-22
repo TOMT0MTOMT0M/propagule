@@ -40,6 +40,8 @@ uniform float reading_luma = 0.61; // clarté minimale derrière une encre sombr
 uniform float night_luma = 0.38; // clarté maximale derrière une encre claire
 uniform vec2 probe = vec2(0.5); // centre de la colonie, en coordonnées d'écran
 uniform float dispersion = 0.05;
+// Verre sombre : forcé (1), ou de lui-même quand il n'y a presque rien à réfracter.
+uniform float dark : hint_range(0.0, 1.0) = 0.0;
 
 const vec3 WHITE = vec3(1.0, 0.994, 0.975);
 const vec3 INK = vec3(0.10, 0.12, 0.11);
@@ -128,6 +130,7 @@ void fragment() {
 	float across = clamp(spot.y / shapes[owner].w, -1.0, 1.0);
 	float alpha = 1.0;
 	float night = 0.0;
+	float empty = dark;
 
 #if GLASS_LEVEL > 0
 	vec2 px = SCREEN_PIXEL_SIZE;
@@ -150,6 +153,11 @@ void fragment() {
 	// Fond sombre : la colonie entière passe en verre nu et encre claire (voir ink.gdshader).
 	float around = dot(textureLod(screen, probe, 7.0).rgb, LUMA);
 	night = (1.0 - smoothstep(0.30, 0.36, around)) * step(solidity, 0.5);
+	// Lu plus près que `around` : une planète voisine ne doit pas compter comme fond.
+	float under = dot(textureLod(screen, probe, 5.0).rgb, LUMA);
+	empty = max(empty, (1.0 - smoothstep(0.03, 0.09, under)) * step(solidity, 0.9));
+	night = max(night, empty);
+	vec3 behind = color;
 	// Voile adaptatif : mince quand l'encre se lit déjà, plus épais là où elle se perdrait.
 	float lift = clamp((reading_luma - luma) / max(1.0 - luma, 0.05), 0.0, 0.9);
 	float drop = clamp((luma - night_luma) / max(luma, 0.05), 0.0, 0.9);
@@ -167,7 +175,28 @@ void fragment() {
 #else
 	vec3 color = WHITE;
 	alpha = max(max(0.76, solidity), glow * 0.96);
+	vec3 behind = vec3(0.0);
+	night = empty;
 #endif
+
+	// Verre sombre : sa propre teinte froide, et un volume qui se voit sans rien derrière.
+	if (empty > 0.0) {
+		float up = 0.5 - 0.5 * across;
+		float lit = max(facing, 0.0);
+		float back = max(-facing, 0.0);
+		vec3 deep = mix(vec3(0.050, 0.078, 0.112), vec3(0.125, 0.172, 0.232), up * up);
+		// La paroi : un bord qui s'éclaire, sa face intérieure, la lumière ressortie en bas.
+		float wall = exp(-pow((depth - bevel) / 5.0, 2.0));
+		float pooled = exp(-pow((depth - bevel * 0.45) / (bevel * 0.28), 2.0));
+		float edge_light = slope * (0.20 + 0.36 * lit * lit + 0.22 * back * back);
+		deep += vec3(0.52, 0.70, 0.92) * (edge_light + wall * 0.06 * back * back);
+		deep += vec3(0.40, 0.62, 0.90) * pooled * smoothstep(0.2, 1.0, back) * 0.24;
+		// Le dos bombé prend le jour : une lueur large, haute, sans arête.
+		float crown = exp(-pow((across + 0.66) / 0.30, 2.0)) * smoothstep(bevel * 0.35, bevel, depth);
+		deep += vec3(0.55, 0.72, 0.95) * crown * 0.11;
+		color = mix(color, mix(deep, behind, 0.14), empty);
+		alpha = max(alpha, 0.95 * empty);
+	}
 
 	float level = traits[owner].z;
 	if (level >= 0.0) {

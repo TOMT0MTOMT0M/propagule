@@ -17,6 +17,9 @@ const GAUGES := {&"breath": "Souffle"}
 const BUBBLES := 8
 ## Encre d'eau : sombre sur verre clair, l'encre du verre la retourne sur fond de nuit.
 const WATERY := Color(0.05, 0.36, 0.52)
+## Les bulles restent bleues de jour comme de nuit : corps clair, cerne sombre.
+const BUBBLE_BLUE := Color(0.40, 0.72, 0.98)
+const BUBBLE_RIM := Color(0.04, 0.27, 0.50)
 ## Leçon du guide : touche, bouton, geste.
 const LESSONS := {
 	"wings": ["Maj", "RT", "Courir"],
@@ -70,6 +73,8 @@ var _caps := Node2D.new()
 ## Le verre sous les jauges et le cadran, et ce qu'on y dessine.
 var _glass := GlassBody.new()
 var _face := Node2D.new()
+## Les bulles d'air, par-dessus le verre mais sans l'encre adaptative.
+var _water := Node2D.new()
 var _bubbles := {}
 var _dial := Control.new()
 var _strip := Control.new()
@@ -123,6 +128,8 @@ func _make_vessels() -> void:
 	_face.material = ink
 	_face.draw.connect(_draw_face)
 	add_child(_face)
+	_water.draw.connect(_draw_air)
+	add_child(_water)
 
 
 ## La leçon dont la touche s'affiche en bas quand aucune action n'est à portée ; vide : aucune.
@@ -228,6 +235,7 @@ func _process(delta: float) -> void:
 	_place_vessels()
 	queue_redraw()
 	_face.queue_redraw()
+	_water.queue_redraw()
 
 
 ## Ceux des besoins qui restent se serrent à gauche ; une vésicule naît en gonflant.
@@ -279,7 +287,8 @@ func _draw_face() -> void:
 		return
 	_draw_needs()
 	if _strip.visible:
-		_draw_air()
+		var label := _strip.position + Vector2(34.0, AIR_STRIP.y * 0.5 + 7.0)
+		_say_at(label, "Air", 20, DANGER if _air < 0.3 else INK)
 	if _drown.visible:
 		_draw_drowning()
 	_draw_day()
@@ -325,16 +334,20 @@ func _draw_needs() -> void:
 
 
 func _draw_air() -> void:
+	if _state.is_empty() or not _strip.visible:
+		return
 	var at := _strip.position + Vector2(28.0, AIR_STRIP.y * 0.5)
 	var low := _air < 0.3
-	_say_at(at + Vector2(6.0, 7.0), "Air", 20, DANGER if low else INK)
 	for i in BUBBLES:
 		var spot := at + Vector2(44.0 + i * 24.0, 0.0)
 		if i < ceili(_air * BUBBLES):
-			_face.draw_circle(spot, 9.0, DANGER if low else WATERY, true, -1.0, true)
-			_face.draw_circle(spot + Vector2(-2.5, -2.5), 2.2, PALE, true, -1.0, true)
+			var body := DANGER if low else BUBBLE_BLUE
+			_water.draw_circle(spot, 9.0, body, true, -1.0, true)
+			_water.draw_arc(spot, 9.0, 0.0, TAU, 32, Color(BUBBLE_RIM, 0.85), 1.6, true)
+			_water.draw_circle(spot + Vector2(-2.8, -2.8), 2.4, Color.WHITE, true, -1.0, true)
 		else:
-			_face.draw_arc(spot, 8.0, 0.0, TAU, 24, Color(INK, 0.35), 1.5, true)
+			_water.draw_circle(spot, 8.0, Color(BUBBLE_BLUE, 0.14), true, -1.0, true)
+			_water.draw_arc(spot, 8.0, 0.0, TAU, 24, Color(0.52, 0.76, 0.98, 0.85), 1.6, true)
 
 
 ## La noyade : le bord de l'image bat, et la marge restante se vide au-dessus de l'invite. Le

@@ -23,6 +23,8 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_card)
+	# La cause se lit sur eau claire comme sur eau sombre : verre fumé, encre claire.
+	_card.set_dark(true)
 	for entry: Array in [[_title, &"ScreenTitle"], [_cause, &"Lead"], [_kept, &"Detail"]]:
 		var label: Label = entry[0]
 		label.theme_type_variation = entry[1]

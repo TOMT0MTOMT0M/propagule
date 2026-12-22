@@ -14,15 +14,28 @@ const VesicleSlider := preload("res://ui/vesicle_slider.gd")
 const VesicleSwitch := preload("res://ui/vesicle_switch.gd")
 const QUALITIES: Array[String] = ["Minimal", "Allégé", "Complet"]
 const SETTINGS := "user://settings.cfg"
+const Settings := preload("res://ui/settings.gd")
+const Buses := preload("res://audio/sound_buses.gd")
+## Groupes de bus réglables, deux par ligne.
+const VOLUMES: Array = [
+	[[&"music", "Musique"], [&"world", "Monde"]],
+	[[&"voices", "Voix"], [&"ui", "Interface"]],
+]
 
 var _segments: Array[VesicleButton] = []
+## Verre des curseurs de groupe : un corps de verre ne porte que seize formes.
+var _sounds := GlassBody.new()
 ## Premier bouton après les réglages : les lignes ajoutées passent avant lui.
 var _tail: Control
 
 
 func _init() -> void:
 	super(700.0)
-	add_theme_constant_override("separation", 14)
+	add_theme_constant_override("separation", 10)
+	add_child(_sounds)
+	move_child(_sounds, inlay.get_index() + 1)
+	_sounds.tune({"bevel": 13.0, "bend": 24.0, "milk": 0.30, "shade": 0.08, "merge": 14.0})
+	_sounds.follow_probe(body)
 	add_title("Options")
 	var glass := _row("Qualité du verre")
 	var group := ButtonGroup.new()
@@ -52,6 +65,7 @@ func _init() -> void:
 	slider.value_changed.connect(func(value: float) -> void: scale_chosen.emit(value))
 
 	_add_volume()
+	_add_group_volumes()
 
 	var switch := VesicleSwitch.new()
 	switch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -73,6 +87,11 @@ func _init() -> void:
 	back.pressed.connect(func() -> void: closed.emit())
 	_segments[Membrane.quality].button_pressed = true
 	focus_first(_segments[Membrane.quality])
+
+
+func steady(density := 0.6) -> void:
+	super(density)
+	_sounds.tune({"solidity": Membrane.SOLID if Membrane.contrast else density})
 
 
 func _pair() -> HBoxContainer:
@@ -109,9 +128,45 @@ func _add_volume() -> void:
 	slider.step = 0.05
 	slider.value = settings.get_value("sound", "volume", 1.0)
 	_set_volume(slider.value)
-	_row("Volume").add_child(slider)
+	_row("Volume général").add_child(slider)
 	slider.join(inlay)
 	slider.value_changed.connect(_on_volume)
+
+
+## Un curseur par groupe, sous le volume général.
+func _add_group_volumes() -> void:
+	for pair: Array in VOLUMES:
+		var pebble := MarginContainer.new()
+		pebble.custom_minimum_size.y = 62.0
+		pebble.add_theme_constant_override("margin_left", 32)
+		pebble.add_theme_constant_override("margin_right", 24)
+		add_vesicle(pebble)
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 26)
+		pebble.add_child(line)
+		for entry: Array in pair:
+			var half := HBoxContainer.new()
+			half.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			line.add_child(half)
+			var label := Label.new()
+			label.text = entry[1]
+			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			half.add_child(label)
+			var slider := VesicleSlider.new()
+			slider.custom_minimum_size.x = 176.0
+			slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			slider.max_value = 1.0
+			slider.step = 0.05
+			slider.value = Settings.volume(entry[0])
+			Buses.set_volume(entry[0], slider.value)
+			half.add_child(slider)
+			slider.join(_sounds)
+			slider.value_changed.connect(_on_group_volume.bind(entry[0]))
+
+
+func _on_group_volume(value: float, group: StringName) -> void:
+	Buses.set_volume(group, value)
+	Settings.put_volume(group, value)
 
 
 func _on_volume(value: float) -> void:

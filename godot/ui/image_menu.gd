@@ -54,7 +54,9 @@ func _init() -> void:
 	_build_general(_page(card, GENERAL))
 	var options := VideoPresets.options()
 	for first in range(0, options.size(), rows):
-		var words: String = VideoPresets.PAGE_NAMES[mini(first / rows, 2)]
+		var index := first / rows
+		var names := VideoPresets.PAGE_NAMES
+		var words: String = names[index] if index < names.size() else "Suite %d" % (index - 1)
 		var page := _page(card, words)
 		var glass := new_inlay(page)
 		for option: Dictionary in options.slice(first, first + rows):
@@ -201,9 +203,11 @@ func _add_option(page: VBoxContainer, option: Dictionary, glass: GlassBody) -> v
 		switch.toggled.connect(func(on: bool) -> void: _keep(key, on))
 		_widgets[key] = switch
 	elif option.has("choices"):
+		# Les noms de la liste s'il y en a, sinon la valeur et son unité.
+		var names: Array = option.get("names", [])
 		var words: Array[String] = []
-		for value: Variant in option["choices"]:
-			words.append(str(value))
+		for i in option["choices"].size():
+			words.append(names[i] if i < names.size() else _amount(option, option["choices"][i]))
 		var choice := VesicleChoice.new(words)
 		choice.custom_minimum_size.x = SLIDER_WIDTH + 106.0
 		line.add_child(choice)
@@ -248,13 +252,15 @@ func _show_option(option: Dictionary) -> void:
 		widget.get_meta(&"shown").text = _amount(option, value)
 
 
-## Des mètres pour la portée des ombres, des pas pour les reflets, sinon une part.
-func _amount(option: Dictionary, value: float) -> String:
-	if option["type"] == "int":
-		return str(int(value))
-	if option["max"] > 10.0:
-		return "%d m" % roundi(value)
-	return _percent(value)
+## La valeur et l'unité que donne la liste ; « % » : une part, écrite en centièmes.
+func _amount(option: Dictionary, value: Variant) -> String:
+	var suffix: String = option.get("suffix", "")
+	if suffix == "%":
+		return "%d %%" % roundi(float(value) * 100.0)
+	var number := str(roundi(value))
+	if option["type"] != "int" and float(option.get("step", 1.0)) < 1.0:
+		number = String.num(value, 2).replace(".", ",")
+	return number if suffix.is_empty() else "%s %s" % [number, suffix]
 
 
 func _keep(key: String, wanted: Variant) -> void:

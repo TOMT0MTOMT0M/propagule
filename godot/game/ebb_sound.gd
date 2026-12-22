@@ -5,6 +5,8 @@ extends Node
 const Buses := preload("res://audio/sound_buses.gd")
 const RATE := 22050
 
+## 0 calme, 1 l'eau presque partie : le cœur s'accélère.
+var strain := 0.0
 var _drain := AudioStreamPlayer.new()
 var _breath := AudioStreamPlayer.new()
 var _heart := AudioStreamPlayer.new()
@@ -12,8 +14,6 @@ var _once := AudioStreamPlayer.new()
 var _rng := RandomNumberGenerator.new()
 var _next_beat := 0.0
 var _clock := 0.0
-## 0 calme, 1 l'eau presque partie : le cœur s'accélère.
-var strain := 0.0
 
 
 func _ready() -> void:
@@ -22,7 +22,9 @@ func _ready() -> void:
 	for player: AudioStreamPlayer in [_drain, _breath, _heart, _once]:
 		player.bus = Buses.SFX
 		add_child(player)
-	_drain.stream = _noise(2.0, 0.06, true, func(t: float) -> float: return 0.7 + 0.3 * sin(t * 9.0))
+	_drain.stream = _noise(
+		2.0, 0.06, true, func(t: float) -> float: return 0.7 + 0.3 * sin(t * 9.0)
+	)
 	_drain.volume_db = -14.0
 	_drain.play()
 	_breath.stream = _noise(1.5, 0.22, true, func(_t: float) -> float: return 1.0)
@@ -47,7 +49,10 @@ func inhale(charge: float) -> void:
 
 func cough() -> void:
 	_once.stream = _noise(
-		0.55, 0.35, false, func(t: float) -> float: return exp(-t * 14.0) + exp(-absf(t - 0.22) * 22.0)
+		0.55,
+		0.35,
+		false,
+		func(t: float) -> float: return exp(-t * 14.0) + exp(-absf(t - 0.22) * 22.0)
 	)
 	_once.volume_db = -6.0
 	_once.play()
@@ -59,14 +64,11 @@ func drown() -> void:
 	_once.play()
 
 
-## Le silence, puis un accord qui s'ouvre et un long souffle dehors.
+## Un long souffle dehors ; l'accord revient à la musique (silence, puis entrée du motif).
 func born() -> void:
 	strain = -1.0
 	create_tween().tween_property(_drain, "volume_db", -60.0, 0.5)
 	inhale(-1.0)
-	_once.stream = _tones([196.0, 293.66, 392.0, 493.88, 587.33], 3.6, 0.55)
-	_once.volume_db = -3.0
-	_once.play()
 	_breath.stream = _noise(
 		2.6, 0.12, false, func(t: float) -> float: return smoothstep(0.0, 0.5, t) * exp(-t * 1.1)
 	)

@@ -38,6 +38,14 @@ func set_density(value: float) -> void:
 	_ink.set_shader_parameter("solidity", density)
 
 
+## Verre sombre, teinté et bombé, à l'encre claire, quel que soit le fond. Devant un fond
+## presque noir, le verre y passe de lui-même : inutile de l'appeler.
+func set_dark(on: bool) -> void:
+	var forced := 1.0 if on else 0.0
+	_body.tune({"dark": forced})
+	_ink.set_shader_parameter("dark", forced)
+
+
 ## Une ligne de plus, centrée, à l'encre du verre.
 func add_line(label: Label) -> void:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

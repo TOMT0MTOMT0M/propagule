@@ -63,6 +63,8 @@ func _run() -> void:
 		if shot[2] == "ask":
 			menu.ask(false)
 		await _wait(40)
+		if shot[1] == &"options":
+			print("OPTIONS_PROOF: panel size ", menu.size)
 		await RenderingServer.frame_post_draw
 		var file := "%s%s.png" % [shot[0], "-nuit" if _night else ""]
 		get_viewport().get_texture().get_image().save_png(_out.path_join(file))

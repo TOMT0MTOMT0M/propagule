@@ -47,6 +47,21 @@ static func put(key: String, wanted: Variant) -> void:
 	apply()
 
 
+## Volume d'un groupe de bus (`SoundBuses.GROUPS`), de 0 à 1.
+static func volume(group: StringName) -> float:
+	var file := ConfigFile.new()
+	file.load(PATH)
+	return file.get_value("sound", String(group), 1.0)
+
+
+static func put_volume(group: StringName, wanted: float) -> void:
+	# Relu à chaque fois : le guide écrit dans le même fichier.
+	var file := ConfigFile.new()
+	file.load(PATH)
+	file.set_value("sound", String(group), wanted)
+	file.save(PATH)
+
+
 ## Applique ce qui ne demande pas de scène : le thème et le verre.
 static func apply() -> void:
 	_load()

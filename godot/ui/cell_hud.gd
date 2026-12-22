@@ -113,8 +113,12 @@ func _sprout(tier: int) -> void:
 	var inside := Vector2(0.0, LENS * 0.3)
 	_bud.position = inside
 	_bud.show()
+	_bud.self_modulate.a = 0.0
 	_bud_tween = create_tween().set_trans(Tween.TRANS_SINE)
 	_bud_tween.tween_property(_bud, "position", away, Membrane.seconds(0.25))
+	_bud_tween.parallel().tween_property(_bud, "self_modulate:a", 1.0, Membrane.seconds(0.25))
 	_bud_tween.tween_interval(BUD_SECONDS)
 	_bud_tween.tween_property(_bud, "position", inside, Membrane.seconds(0.25))
+	# Le mot s'efface avant de repasser sur le chiffre.
+	_bud_tween.parallel().tween_property(_bud, "self_modulate:a", 0.0, Membrane.seconds(0.1))
 	_bud_tween.tween_callback(_bud.hide)

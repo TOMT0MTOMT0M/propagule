@@ -22,6 +22,7 @@ Dans les options (pause, puis « Options »), deux boutons ouvrent ces panneaux.
 **Image** : un onglet « Général » puis les effets du paysage, sept lignes par onglet.
 
 - Général : préréglage (Bas, Moyen, Élevé, Ultra ; « Personnalisé » s'affiche dès qu'un effet s'écarte), netteté de la 3D (59, 77 ou 100 %), images par seconde (30, 60, 120, 144, sans limite), fenêtre ou plein écran (à confirmer en 10 s, sinon retour), synchronisation verticale, taille du cache disque et bouton « Vider » (deux appuis).
+- Les onglets d'effets sont découpés par sept dans l'ordre de `OPTIONS` (« Lumière », « Paysage », « Finitions », puis « Suite 2 », etc.).
 - Effets : ombres, ombres de contact, ombrage des creux, lumière rebondie et indirecte, brume, herbe, sol sans motifs répétés, reflets dans l'eau, flou de distance.
 
 ## Où est le code
@@ -35,7 +36,19 @@ Dans les options (pause, puis « Options »), deux boutons ouvrent ces panneaux.
 
 ## Ajouter un effet réglable
 
-Ajouter la clé dans les quatre entrées de `PROFILES`, une ligne dans `OPTIONS` (`key`, `label`, `type`, bornes ou `choices`), puis la lire dans `set_quality`. Le menu se construit tout seul.
+Ajouter la clé dans les quatre entrées de `PROFILES`, une ligne dans `OPTIONS`, puis la lire dans `set_quality`. Le menu se construit tout seul d'après la ligne :
+
+| Ligne de `OPTIONS` | Commande |
+|---|---|
+| `type: "bool"` | interrupteur |
+| avec `choices` | segments ; libellés pris dans `names` s'il existe, sinon la valeur et `suffix` |
+| sinon (`min`, `max`, `step`) | curseur, valeur suivie de `suffix` |
+
+`suffix` est facultatif. `"%"` veut dire que la valeur est une part (0,85 s'affiche « 85 % ») ; toute autre unité est écrite telle quelle (« 190 m »).
+
+## Volumes
+
+Dans le panneau « Options » lui-même (`godot/ui/options_menu.gd`) : « Volume général » (bus 0, clé `volume`), puis « Musique », « Monde », « Voix », « Interface » (clés `music`, `world`, `voices`, `ui`), de 0 à 100 %. Tout est dans la section `sound` de `user://settings.cfg` ; les quatre groupes passent par `Settings.volume()` / `put_volume()` et `SoundBuses.set_volume()` (`godot/audio/sound_buses.gd`, qui dit quels bus suivent). Ils sont appliqués quand le menu est construit. Ces quatre curseurs ont leur propre corps de verre (16 formes au plus par corps).
 
 ## Lancer l'essai
 
@@ -48,5 +61,5 @@ Ajouter la clé dans les quatre entrées de `PROFILES`, une ligne dans `OPTIONS`
 - La limite d'images, la synchronisation et le plein écran ne s'appliquent que si le joueur les a réglés.
 - Les effets agissent sur le paysage (rive). Leur effet sur les autres scènes : à vérifier.
 - `dead_move` n'est lu que sur la rive ; zone morte du stick en cellule : à vérifier.
-- Au moment d'écrire, des changements non commités touchent ces fichiers (noms et unités des choix dans `OPTIONS`, onglets en plus, volumes par groupe dans les options). Ils ne sont pas décrits ici.
+- Volumes et unités : non commités à l'écriture ; l'effet des curseurs de volume n'a pas été vérifié à l'oreille.
 - Coût en images par seconde de chaque effet : non mesuré.
