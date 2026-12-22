@@ -1,0 +1,40 @@
+# Retours de Tom, essai du 22 décembre au soir
+
+Essai à la main, vers 22 h 30, sur l'arbre principal (commit `041dbdd`, donc avec le lot d'herbe `503acc6` qui inondait la console d'erreurs ; annulé depuis par `45d8812`). Créature jouée : quadrupède de 18,4 kg, sprint à 13,8 m/s.
+
+Ordre voulu par Tom : **finir la passe d'optimisation d'abord** (herbe, plans, etc.), puis traiter ce qui suit.
+
+## Ce qui va
+
+- Le ressenti général est bon : « on est sur la bonne voie ».
+
+## Éditeur de créature (la Trame) — à refaire dans cet ordre
+
+1. **Le squelette d'abord**, guidé et simple : queue ou non et où, taille des pattes, forme des jambes, taille du corps, bipède ou quadrupède.
+2. **Ensuite seulement** les muscles et la peau se construisent sur ce squelette.
+3. **Puis le placement libre** des yeux et de la bouche sur le corps. Aujourd'hui tout traverse le corps et on ne peut pas vraiment choisir l'endroit.
+4. **Puis la couleur** et davantage de personnalisation.
+- L'éditeur actuel est jugé buggé.
+
+## Déplacement et collisions
+
+- **Trop rapide** : le quadrupède court trop vite (sprint à 13,8 m/s, soit 50 km/h, pour 18 kg). Agréable mais excessif.
+- **On traverse la montagne** à grande vitesse : le joueur se retrouve sous le relief et prend des dégâts de chute.
+- **Les chasseurs passent aussi sous la montagne** et attaquent par-dessous.
+- **Collisions sur tous les objets du décor** : trouver une règle procédurale — on passe par-dessus, on monte dessus ou on est arrêté, selon l'espèce et sa taille.
+- **Murs invisibles** rencontrés ; Tom ne sait pas si c'est voulu.
+
+## Monde
+
+- **Trop vide** : très peu de créatures, peu de choses à faire.
+
+## Animations
+
+- **Manger et boire** à refaire, plus réalistes.
+
+## Console de la session
+
+- 69 939 lignes, presque toutes la même erreur : `The object does not have any 'meta' values with the key 'tile'` dans `landscape/cover.gd:506` (`_sift_collect`), à chaque image. Cause : le lot d'herbe `503acc6`, jamais passé par un parcours. Annulé.
+- Cette inondation a effacé le reste du journal : les autres erreurs de la session ne sont plus lisibles. À la prochaine session, écrire la console dans un fichier.
+- À la fermeture : 1 objet d'interface et 30 objets non libérés (fuites connues, non bloquantes).
+- La sauvegarde de la rive est écrite très souvent (des dizaines de fois dans la session) : à vérifier.
