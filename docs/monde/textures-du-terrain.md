@@ -71,7 +71,11 @@ Lectures de texture ajoutées par pixel (estimation, non mesurée) : pierre proc
 
 Capture : `out/essaim/dir-monde/textures2/tmp/run.sh <dossier> <heure> <vues> [debug]` (script jetable, hors dépôt) ; paires `out/essaim/dir-monde/textures2/paire-*.png`.
 
-**Traînées vues de loin ou en biais** : sur un versant presque dans l'axe du regard, tout motif se tasse en lignes (vérifié avec un damier posé à la place des matières) ; ce n'est pas un étirement de la texture et ce lot ne le change pas.
+**Sol « étiré » au premier plan des versants : cause mesurée (22/12/2026, lieu `brine`).** C'est la vue rasante : la face est vue à 13 degrés, sa matière se tasse 4 à 8 fois en travers du regard et se lit en traînées.
+Preuve : `out/essaim/dir-monde/etire/preuve-rasance.png` (haut : en biais ; bas : le même point de face, sans aucune traînée ; colonne 2 : étirement des projections, de 1 à 2 ; colonne 3 : tassement par la vue, jusqu'à 8 et plus).
+Écartés (`preuve-projections.png`, `diag/`) : seuils de projection, hexagones (traînées présentes sans eux et sur une lecture unique du dessus), carte des matières, densité de texels. L'anisotropie 4x, 16x ou coupée change peu la bande. FSR2 à 0,67 ne l'enlève pas ; en mouvement, non essayé.
+Aucun shader modifié. Suite possible : relief vrai du sol de près (parallaxe avec occlusion) ; `anisotropic_filtering_level` à 16x dans le projet (défaut actuel 4x, gain faible ici).
+Diagnostic : `out/essaim/dir-monde/etire/tmp/run.sh <dossier> <lieu> [vues] [modes]` (jetable ; les modes remplacent le shader en mémoire).
 
 ## Lancer et capturer
 
