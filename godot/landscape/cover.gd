@@ -61,6 +61,15 @@ var _grass_shade := 17.0
 var _cells: Array[PackedFloat32Array] = []
 
 ## Familles dont le shader écarte une touffe quand son tirage dépasse la couverture du terrain.
+## Familles du pré dont les tuiles sont triées (voir `_sift`), marge du tri et tuiles gardées.
+const SIFTED := ["micro", "near", "shade", "mid", "far", "sweep"]
+const SIFT_MARGIN := 0.06
+const SIFT_KEEP := 400
+var _sift_lock := Mutex.new()
+var _sift_done: Array = []
+var _sift_tasks: Array[int] = []
+var _meadow := 1.0
+
 const COVERED := {"micro": 0, "near": 0, "shade": 0, "mid": 0, "far": 0, "sweep": 0, "reeds": 1, "ferns": 2}
 
 
@@ -71,7 +80,8 @@ func build(ground: Node3D, trail: Node, plants: Texture2DArray, plant_detail: Te
 	_plant_detail = plant_detail
 	_rng.seed = 2200
 	KINDS = Place.kinds(BASE)
-	_cells = _ground.cover_cells(minf(Place.get_value("meadow"), 1.0))
+	_meadow = minf(Place.get_value("meadow"), 1.0)
+	_cells = _ground.cover_cells(_meadow)
 	# Du brin isolé à la touffe d'un seul triangle par brin : chaque rang relaie le précédent.
 	var state := _rng.state
 	_bed("micro", Shapes.tuft(_rng, 9, 6, 0.30, 0.0050, 0.05), _grass(0.0), 150.0, Vector4(-1, 0, 2.6, 3.8), 2.0, Shade.NONE)
@@ -160,7 +170,7 @@ func _shadow_double(mesh: Mesh) -> void:
 	owner.doubled = true
 	var none: Array[MultiMeshInstance3D] = []
 	var bed: Dictionary = owner.duplicate()
-	bed.merge({"name": owner.name + " ombre", "of": owner.name, "multimesh": sets[-1], "sets": sets, "meshes": [mesh], "nodes": none, "shade": Shade.ONLY, "material": material, "doubled": false}, true)
+	bed.merge({"name": owner.name + " ombre", "of": owner.name, "multimesh": sets[-1], "sets": sets, "sifted": {}, "sifting": {}, "meshes": [mesh], "nodes": none, "shade": Shade.ONLY, "material": material, "doubled": false}, true)
 	_beds.append(bed)
 
 
@@ -194,6 +204,11 @@ func _apply() -> void:
 			fade.y = 0.0
 		for multimesh: MultiMesh in bed.sets:
 			multimesh.visible_instance_count = int(multimesh.instance_count * _density * bed.live)
+		# Les tuiles triées suivent le maillage et la densité de leur famille.
+		bed.shown = int(bed.multimesh.instance_count * _density * bed.live)
+		for entry: Dictionary in bed.sifted.values():
+			entry.mm.mesh = bed.multimesh.mesh
+			entry.mm.visible_instance_count = (entry.picks as PackedInt32Array).bsearch(bed.shown)
 		bed.on = bed.live > 0.0 and (_shadows or bed.shade != Shade.ONLY) and (not double or _plant_shade > 0.0)
 		bed.span = fade.w
 		# Le shader écrase tout brin hors de [x, w], à 12 % près (0,88 à 1,12) : au-delà, la tuile
@@ -249,6 +264,7 @@ func _lay(bed: Dictionary) -> void:
 
 
 func follow(eye: Vector3) -> void:
+	_sift_collect()
 	var lens := _lens_fade(eye)
 	for material in living:
 		material.set_shader_parameter("focus", eye)
@@ -409,11 +425,101 @@ func _settle(bed: Dictionary, node: MultiMeshInstance3D, tile: Vector2i, _half: 
 		rank = clampi(ceili((most + 0.1) * 4.0) - 1, 0, 3)
 	node.multimesh = bed.sets[rank]
 	node.set_meta("dry", dry)
+	node.set_meta("tile", tile)
 	node.visible = dry
 	if not dry:
 		return
 	node.position = Vector3(corner.x, 0.0, corner.y)
 	node.custom_aabb = AABB(Vector3(-0.3, heights.x - 0.3, -0.3), Vector3(size + 0.6, heights.y - heights.x + 1.6, size + 0.6))
+	if bed.name in SIFTED:
+		_sift(bed, node, tile)
+
+
+## Tri d'une tuile du pré. Le shader écarte toute touffe dont le tirage dépasse la couverture du
+## terrain à sa place : plus de la moitié des touffes envoyées (comptage du 22/12). Un fil de
+## calcul dresse, pour cette tuile du monde, la liste des seules touffes qui peuvent pousser
+## (couverture lue dans les cartes du sol, au plus bas niveau d'eau, plus une marge) ; la tuile
+## garde la liste complète tant que la sienne n'est pas prête. Le shader fait toujours le test
+## final : l'image est la même, avec moitié moins de sommets.
+func _sift(bed: Dictionary, node: MultiMeshInstance3D, tile: Vector2i) -> void:
+	var entry: Variant = bed.sifted.get(tile)
+	if entry != null:
+		node.multimesh = entry.mm
+		return
+	if bed.sifting.has(tile):
+		return
+	bed.sifting[tile] = true
+	_sift_tasks.append(WorkerThreadPool.add_task(_sift_job.bind(_beds.find(bed), bed.data, float(bed.size), tile)))
+
+
+## Dans un fil : ne lit que des tableaux figés (touffes de la famille, cartes du sol).
+func _sift_job(bed_index: int, data: PackedFloat32Array, size: float, tile: Vector2i) -> void:
+	var corner: Vector2 = Vector2(tile) * size
+	var rows := PackedFloat32Array()
+	var picks := PackedInt32Array()
+	for i in data.size() / 16:
+		var x := corner.x + data[i * 16 + 3]
+		var z := corner.y + data[i * 16 + 11]
+		var a: Vector4 = _ground.sample(x, z)
+		var b: Vector4 = _ground.sample_extra(x, z)
+		# Comme `meadow` (ground.gdshaderinc), rivière à son étiage le plus bas (0,3 m sous la
+		# normale, spec 012) : jamais moins que le shader.
+		var over: float = a.x - _ground.water_y(z) + 0.35
+		var cover := smoothstep(0.30, 0.95, over + (b.w - 0.5) * 0.7) * (1.0 - a.w)
+		cover *= lerpf(0.28, 1.0, smoothstep(0.20, 0.38, b.w + a.y * 0.25)) * smoothstep(1.05, 0.55, Vector2(b.x, b.y).length()) * _meadow
+		if data[i * 16 + 12] <= cover + SIFT_MARGIN:
+			rows.append_array(data.slice(i * 16, i * 16 + 16))
+			picks.append(i)
+	_sift_lock.lock()
+	_sift_done.append([bed_index, tile, rows, picks])
+	_sift_lock.unlock()
+
+
+## Sur le fil principal : pose les listes prêtes sur les tuiles qui les attendent encore.
+func _sift_collect() -> void:
+	if _sift_tasks.is_empty():
+		return
+	for index in range(_sift_tasks.size() - 1, -1, -1):
+		if WorkerThreadPool.is_task_completed(_sift_tasks[index]):
+			WorkerThreadPool.wait_for_task_completion(_sift_tasks[index])
+			_sift_tasks.remove_at(index)
+	_sift_lock.lock()
+	var done := _sift_done
+	_sift_done = []
+	_sift_lock.unlock()
+	for item: Array in done:
+		var bed: Dictionary = _beds[item[0]]
+		var tile: Vector2i = item[1]
+		var rows: PackedFloat32Array = item[2]
+		var picks: PackedInt32Array = item[3]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.mesh = bed.multimesh.mesh
+		mm.instance_count = picks.size()
+		if not picks.is_empty():
+			mm.buffer = rows
+		mm.visible_instance_count = picks.bsearch(bed.shown)
+		bed.sifting.erase(tile)
+		var live := {}
+		for node: MultiMeshInstance3D in bed.nodes:
+			var at: Variant = node.get_meta("tile", null)
+			if at == null:
+				continue
+			live[at] = true
+			if at == tile and node.get_meta("dry", false):
+				node.multimesh = mm
+		if bed.sifted.size() >= SIFT_KEEP:
+			for old: Vector2i in bed.sifted.keys():
+				if not live.has(old):
+					bed.sifted.erase(old)
+		bed.sifted[tile] = {"mm": mm, "picks": picks}
+
+
+func _exit_tree() -> void:
+	for task in _sift_tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_sift_tasks.clear()
 
 
 func _grass(reed: float) -> ShaderMaterial:
@@ -479,7 +585,7 @@ func add_bed(title: String, mesh: Mesh, material: ShaderMaterial, per_m2: float,
 	var nodes: Array[MultiMeshInstance3D] = []
 	_beds.append({
 		"name": title, "multimesh": multimesh, "nodes": nodes, "size": size, "shade": shade, "material": material,
-		"sets": sets, "meshes": [mesh], "of": title, "doubled": false, "litter": false,
+		"sets": sets, "data": data, "sifted": {}, "sifting": {}, "shown": count, "meshes": [mesh], "of": title, "doubled": false, "litter": false,
 		"fade": fade, "at": Vector2i(1 << 20, 0), "eye": Vector2(INF, INF), "ring": Vector2.ZERO, "side": 0, "span": 0.0, "on": false, "live": 1.0, "stretch": 1.0, "lead": false,
 	})
 
