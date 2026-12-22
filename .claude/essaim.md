@@ -28,3 +28,7 @@ Avant tout travail visuel nouveau, suis `.claude/skills/reference/SKILL.md` : ch
 
 ## Rapport final
 En français, court : ce qui est fait, les chemins des 1 à 4 meilleures captures, ce qui est faible, ce qui est à auditer plus tard, les choix à faire valider par Tom.
+
+## Charge de la machine (demande de Tom, 22/12/2026)
+
+La carte graphique de Tom chauffe quand plusieurs fenêtres Godot tournent ensemble. Une seule fenêtre Godot à la fois par agent, fermée dès la capture prise ; `--max-fps 60` sauf pour une mesure de temps d'image ; runs courts. Ne ferme que les fenêtres que tu as lancées.
