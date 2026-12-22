@@ -1,6 +1,6 @@
 # Documentation de PROPAGULE
 
-Point d'entrée : [ETAT.md](ETAT.md) (le jeu aujourd'hui), [ROADMAP.md](ROADMAP.md) (état réel et jalons), [studio/README.md](studio/README.md) (qui fait quoi), puis [propositions/decisions.md](propositions/decisions.md) (ce qui est tranché). En cas de désaccord entre documents : les décisions, puis les ADR, puis la spec, puis les propositions.
+Point d'entrée : [ETAT.md](ETAT.md) (le jeu aujourd'hui), [ESSAIS.md](ESSAIS.md) (retours des essais de Tom), [ROADMAP.md](ROADMAP.md) (état réel et jalons), [studio/README.md](studio/README.md) (qui fait quoi), puis [propositions/decisions.md](propositions/decisions.md) (ce qui est tranché). En cas de désaccord entre documents : les décisions, puis les ADR, puis la spec, puis les propositions.
 
 États : **à jour** ; **en partie dépassé** ; **périmé** (remplacé, gardé pour mémoire) ; **proposition** (design non construit ou construit en partie) ; **référence** (étude, à relire avant usage) ; **relevé** (mesure datée). État relevé le 22/12/2026 après-midi.
 
