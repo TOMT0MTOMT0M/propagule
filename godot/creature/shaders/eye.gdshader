@@ -190,8 +190,8 @@ void fragment() {
 		edge *= 1.0 - smoothstep(0.75, 0.9, abs(q.x)) * lid;
 		float open_ring = (1.0 - smoothstep(0.05, 0.3, d_lid)) * (1.0 - lid);
 		col *= 1.0 - 0.4 * open_ring;
-		float wet = smoothstep(0.0, 0.22, soak - coat_here.y * 0.75);
-		col *= mix(1.0, 0.55, wet);
+		float wet = smoothstep(-0.02, 0.12, soak - coat_here.y * 0.9) * smoothstep(0.02, 0.12, soak);
+		col *= mix(1.0, 0.3, wet);
 		ALBEDO = mix(clamp(col, vec3(0.004), vec3(0.9)), vec3(0.008, 0.005, 0.004), edge);
 		NORMAL = bump(VERTEX, normalize(NORMAL), rest, grad, unit_scale);
 		float rough = dry_roughness + micro_tone * 0.10 + slow.x * 0.12 + crease * 0.12;

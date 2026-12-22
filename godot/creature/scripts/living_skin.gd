@@ -22,7 +22,11 @@ var _tone_said := PackedFloat32Array()
 var _coat := PackedFloat32Array()
 var _rest := PackedVector3Array()
 var _mouth := Vector4.ZERO
-var _puff: CPUParticles3D
+## Deux bouffées en alternance : relancer la seule effaçait la précédente, qui doit rester derrière.
+var _puffs: Array[CPUParticles3D] = []
+var _turn := 0
+## Taille d'une bouffée, mètres : tirée de la taille du corps pour se lire à la distance de jeu.
+var _puff_size := 0.08
 var _exhaled := false
 ## Orbites que la peau creuse autour de chaque œil : centre au repos, rayon (8 au plus).
 var _orbits := PackedVector4Array()
@@ -41,6 +45,7 @@ func dress(
 	_bind(self, binds, skeleton)
 	if plan != null:
 		_material.set_shader_parameter("joint_reach", plan.hip_height * 0.19)
+		_puff_size = plan.hip_height * 0.28
 	_organs = Organs.new()
 	skeleton.add_child(_organs)
 	_organs.setup(data, skeleton, binds)
@@ -96,8 +101,11 @@ func live(breath: float, tone: PackedFloat32Array) -> void:
 
 
 ## Mouillure de 0 à 1, surface de l'eau (monde, `-INF` sans eau), nuit de 0 à 1, chair qui
-## tasse en mètres, air autour du corps (vent moins vitesse, m/s).
-func weather(soak: float, water: float, night: float, squash: float, air: Vector3) -> void:
+## tasse en mètres, air autour du corps (vent moins vitesse, m/s), ébranlement à l'impact
+## (déplacement en mètres, force de 0 à 1).
+func weather(
+	soak: float, water: float, night: float, squash: float, air: Vector3, jolt := Vector2.ZERO
+) -> void:
 	var said := Vector3(soak, night, 0.0)
 	if not said.is_equal_approx(_said):
 		_said = said
@@ -109,9 +117,11 @@ func weather(soak: float, water: float, night: float, squash: float, air: Vector
 			_fluff.set_shader_parameter("soak", soak)
 	_material.set_shader_parameter("water_y", maxf(water, -1e9))
 	_material.set_shader_parameter("squash", squash)
+	_material.set_shader_parameter("jolt", jolt)
 	if _fluff != null:
 		_fluff.set_shader_parameter("squash", squash)
 		_fluff.set_shader_parameter("flow", air)
+		_fluff.set_shader_parameter("jolt", jolt.x)
 
 
 ## Retard des chairs et flexion des articulations, os par os (`locomotion/soft_flesh.gd`).
@@ -301,6 +311,7 @@ func _down(data: Dictionary, count: int, longest: float) -> ArrayMesh:
 	var uv := PackedVector2Array()
 	var tint := PackedVector2Array()
 	var follow := PackedFloat32Array()
+	var clumps := PackedFloat32Array()
 	var muscle: PackedVector2Array = data["muscle"]
 	var eyes: Array = data["eyes"]
 	var bones := PackedInt32Array()
@@ -351,6 +362,8 @@ func _down(data: Dictionary, count: int, longest: float) -> ArrayMesh:
 			longest * lerpf(0.25, 0.85, pow(random.randf(), 2.0)) * lerpf(0.4, 1.1, dorsal)
 		)
 		root -= out * 0.006
+		# Le cœur de la mèche mouillée : le centre d'une case de 4,5 cm.
+		var clump := (root / 0.045).floor() * 0.045 + Vector3.ONE * 0.0225 - root
 		var first := place.size()
 		var tone := random.randf()
 		for k in STRAND_STEPS + 1:
@@ -361,6 +374,7 @@ func _down(data: Dictionary, count: int, longest: float) -> ArrayMesh:
 				uv.append(Vector2(side, s))
 				tint.append(Vector2(tone, length))
 				follow.append_array([muscle[a].x, muscle[a].y, dorsal, 0.0])
+				clumps.append_array([clump.x, clump.y, clump.z])
 				bones.append_array(skin_bones.slice(a * 4, a * 4 + 4))
 				weights.append_array(skin_weights.slice(a * 4, a * 4 + 4))
 			if k < STRAND_STEPS:
@@ -374,11 +388,15 @@ func _down(data: Dictionary, count: int, longest: float) -> ArrayMesh:
 	arrays[Mesh.ARRAY_TEX_UV] = uv
 	arrays[Mesh.ARRAY_TEX_UV2] = tint
 	arrays[Mesh.ARRAY_CUSTOM0] = follow
+	arrays[Mesh.ARRAY_CUSTOM1] = clumps
 	arrays[Mesh.ARRAY_BONES] = bones
 	arrays[Mesh.ARRAY_WEIGHTS] = weights
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var fluff := ArrayMesh.new()
-	var format := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+	var format := (
+		(Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+		| (Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
+	)
 	fluff.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
 	return fluff
 
@@ -397,8 +415,8 @@ func _coat_around(at: Vector3, reach: float) -> Vector4:
 	return sum / count
 
 
-## La buée des narines : quelques volutes par expiration, qui suivent le museau (laissées dans
-## l'air, elles s'égrenaient en chapelet derrière un corps en mouvement).
+## La buée des narines : une bouffée par expiration, lâchée d'un coup puis laissée dans l'air,
+## où elle gonfle et s'efface derrière le corps qui avance.
 func _add_puff(nostril: Vector4, head: int) -> void:
 	if nostril.w <= 0.0:
 		return
@@ -430,44 +448,51 @@ func _add_puff(nostril: Vector4, head: int) -> void:
 	# Pas d'arête là où une volute traverse le museau.
 	mist.proximity_fade_enabled = true
 	mist.proximity_fade_distance = 0.06
-	_puff = CPUParticles3D.new()
-	_puff.mesh = quad
-	_puff.emitting = false
-	_puff.one_shot = true
-	_puff.amount = 40
-	_puff.lifetime = 0.9
-	_puff.explosiveness = 0.3
-	_puff.randomness = 0.3
-	_puff.local_coords = true
-	_puff.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
-	_puff.emission_points = PackedVector3Array(
-		[Vector3(nostril.x, 0, 0), Vector3(-nostril.x, 0, 0)]
-	)
-	_puff.direction = Vector3(0.0, -0.35, 1.0)
-	_puff.spread = 13.0
-	_puff.damping_min = 0.3
-	_puff.damping_max = 0.6
-	_puff.gravity = Vector3(0.0, 0.12, 0.0)
-	_puff.color_ramp = fade
-	_puff.scale_amount_curve = swell
-	_puff.visibility_range_end = 15.0
-	_puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_organs.pin(_puff, head, Transform3D(Basis(), Vector3(0, nostril.y, nostril.z + nostril.w)))
+	for i in 2:
+		var puff := _puff_emitter(quad, nostril, fade, swell)
+		_organs.pin(puff, head, Transform3D(Basis(), Vector3(0, nostril.y, nostril.z + nostril.w)))
+		_puffs.append(puff)
+
+
+func _puff_emitter(quad: Mesh, nostril: Vector4, fade: Gradient, swell: Curve) -> CPUParticles3D:
+	var puff := CPUParticles3D.new()
+	puff.mesh = quad
+	puff.emitting = false
+	puff.one_shot = true
+	puff.amount = 12
+	puff.lifetime = 1.3
+	puff.explosiveness = 0.93
+	puff.randomness = 0.3
+	puff.local_coords = false
+	puff.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+	puff.emission_points = PackedVector3Array([Vector3(nostril.x, 0, 0), Vector3(-nostril.x, 0, 0)])
+	puff.direction = Vector3(0.0, -0.35, 1.0)
+	puff.spread = 13.0
+	puff.damping_min = 0.6
+	puff.damping_max = 1.0
+	puff.gravity = Vector3(0.0, 0.12, 0.0)
+	puff.color_ramp = fade
+	puff.scale_amount_curve = swell
+	puff.visibility_range_end = 15.0
+	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return puff
 
 
 ## `exhaling` : le corps rend son souffle. `cold` de 0 à 1 ; `winded` de 0 à 1, l'effort récent.
 func exhale(exhaling: bool, cold: float, winded: float) -> void:
 	var starts := exhaling and not _exhaled
 	_exhaled = exhaling
-	if _puff == null or not starts or cold <= 0.02 or not _puff.is_inside_tree():
+	if _puffs.is_empty() or not starts or cold <= 0.02 or not _puffs[0].is_inside_tree():
 		return
 	var camera := get_viewport().get_camera_3d()
-	if camera == null or camera.global_position.distance_to(_puff.global_position) > 15.0:
+	if camera == null or camera.global_position.distance_to(_puffs[0].global_position) > 15.0:
 		return
-	var size := maxf(_puff.emission_points[0].x, 0.012) * lerpf(5.0, 8.0, winded)
-	_puff.scale_amount_min = size * 0.7
-	_puff.scale_amount_max = size * 1.3
-	_puff.initial_velocity_min = lerpf(0.1, 0.25, winded)
-	_puff.initial_velocity_max = lerpf(0.3, 0.55, winded)
-	_puff.color = Color(1, 1, 1, clampf(cold * lerpf(0.09, 0.15, winded), 0.0, 0.16))
-	_puff.restart()
+	_turn = 1 - _turn
+	var puff := _puffs[_turn]
+	var size := _puff_size * lerpf(1.0, 1.4, winded)
+	puff.scale_amount_min = size * 0.7
+	puff.scale_amount_max = size * 1.4
+	puff.initial_velocity_min = lerpf(0.3, 0.6, winded)
+	puff.initial_velocity_max = lerpf(0.8, 1.3, winded)
+	puff.color = Color(1, 1, 1, clampf(cold * lerpf(0.5, 0.65, winded), 0.0, 0.65))
+	puff.restart()

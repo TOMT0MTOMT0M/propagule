@@ -80,6 +80,7 @@ uniform vec4 nostril = vec4(0.0); // position (|x|, y, z), rayon
 group_uniforms life;
 uniform float breath = 0.0; // mètres, à la cage thoracique (UV.x)
 uniform float squash = 0.0; // réception d'un saut : la chair s'étale puis rentre, mètres
+uniform vec2 jolt = vec2(0.0); // ébranlement à l'impact : déplacement vertical (m), force 0..1
 uniform float soak = 0.0; // trempé à 1 ; sèche du dos vers le ventre
 uniform float water_y = -1e9; // surface de l'eau, monde
 uniform float night = 0.0;
@@ -119,7 +120,8 @@ void vertex() {
 	ivec4 held = ivec4(CUSTOM2 + 0.5);
 	vec3 loose = lag[held.x].xyz * CUSTOM3.x + lag[held.y].xyz * CUSTOM3.y
 			+ lag[held.z].xyz * CUSTOM3.z + lag[held.w].xyz * CUSTOM3.w;
-	VERTEX += loose * (1.0 - smoothstep(0.15, 0.55, CUSTOM1.y));
+	// À l'impact, les flancs et les cuisses suivent aussi, pas seulement le dessous.
+	VERTEX += loose * max(1.0 - smoothstep(0.15, 0.55, CUSTOM1.y), jolt.y * 0.8);
 	// Autour d'une articulation pliée, la peau glisse sur le muscle et se fronce.
 	int own = int(UV2.x + 0.5);
 	vec4 a = joint_near[own], b = joint_far[own];
@@ -137,6 +139,11 @@ void vertex() {
 	// Le flanc s'élargit et les gros muscles (cuisses) s'écrasent en bourrelet.
 	float meat = max(UV.x, clamp(UV2.y * 60.0, 0.0, 0.8));
 	VERTEX += NORMAL * squash * meat * (1.0 - 0.6 * CUSTOM1.y);
+	// Le ventre, la gorge et les cuisses tombent puis rebondissent ; l'échine tient.
+	float soft = meat * (1.0 - smoothstep(0.45, 0.75, CUSTOM1.y));
+	VERTEX.y += jolt.x * soft;
+	// Il s'étale en tombant ; au rebond il rentre à peine, sans se creuser.
+	VERTEX += NORMAL * max(-jolt.x * 0.55, -jolt.x * 0.2) * soft;
 	depth_under = water_y - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 }
 
@@ -398,8 +405,11 @@ void fragment() {
 	float film = wetness * smoothstep(-0.45, 0.25, broad.x + hollow * 0.4 + 0.15);
 	film = max(film, lip_wet * 0.75);
 	float under = smoothstep(-0.02, 0.10, depth_under);
-	// Le dos sèche d'abord, par grandes plaques.
-	float soaked = smoothstep(0.0, 0.16, soak - dorsal * 0.74 + broad.x * 0.20 + slow.x * 0.06) * (1.0 - under);
+	// Le dos sèche d'abord, par grandes plaques ; le ventre, les plis et les creux en dernier.
+	float upward = smoothstep(-0.5, 0.8, (mat3(INV_VIEW_MATRIX) * geo_n).y);
+	float dries = mix(dorsal, upward, 0.55) - crease * 0.3 - hollow * 0.15;
+	float soaked = smoothstep(-0.02, 0.09, soak - dries * 0.92 + broad.x * 0.10 + slow.x * 0.03)
+			* smoothstep(0.02, 0.12, soak) * (1.0 - under);
 	// L'eau tient par nappes : lisses là où elle reste, satinées autour.
 	float pool = smoothstep(-0.12, 0.16, mid.x + broad.x * 0.6 + hollow * 0.2);
 	film = max(film, soaked * (1.0 - dirt * 0.6));
@@ -422,7 +432,16 @@ void fragment() {
 			bead_grad = -bt / radius * 1.1 / sqrt(max(1.0 - q * q * 0.75, 0.1));
 		}
 	}
-	grad *= 1.0 - film * 0.35 - soaked * pool * 0.4;
+	// Ruissellement : de fins filets qui descendent les flancs.
+	float run = 0.0;
+	float run_fade = cell_fade(px, 0.03);
+	if (soaked > 0.01 && run_fade > 0.0) {
+		float line = noise_d(vec3(rest.x * 30.0, rest.y * 5.0 + TIME * 0.35, rest.z * 30.0)).x;
+		run = smoothstep(0.075, 0.015, abs(line - 0.08)) * soaked * run_fade
+				* smoothstep(0.2, 0.45, dorsal) * (1.0 - smoothstep(0.8, 0.98, dorsal));
+	}
+	// L'eau noie le grain : le reflet s'élargit en plages au lieu de pétiller.
+	grad *= 1.0 - max(film * 0.35, soaked * (0.4 + 0.3 * pool));
 	vec3 n = bump(VERTEX, geo_n, rest, mix(grad, bead_grad, bead), unit_scale);
 	// Un pixel ne regarde jamais l'envers de la peau.
 	n = normalize(n + VIEW * max(0.0, 0.04 - dot(n, VIEW)));
@@ -442,8 +461,9 @@ void fragment() {
 	col *= mix(1.0, 0.8, bead);
 	// Trempée, la peau fonce franchement et sa couleur se sature.
 	float grey = dot(col, vec3(0.25, 0.65, 0.10));
-	col = mix(col, max(mix(vec3(grey), col, 1.45), vec3(0.0)) * 0.36, soaked);
-	rough = mix(rough, mix(0.34, 0.09, pool) + 0.04 * abs(mid.x), soaked * (1.0 - crust));
+	col = mix(col, max(mix(vec3(grey), col, 1.6), vec3(0.0)) * 0.2, soaked);
+	rough = mix(rough, mix(0.34, 0.20, pool) + 0.04 * abs(mid.x), soaked * (1.0 - crust));
+	rough = mix(rough, 0.08, run);
 	// Sous l'eau, l'absorption écrase tout : on relève la peau sans la faire luire.
 	col = mix(col, col * 1.35 + vec3(0.003, 0.006, 0.006), under);
 	if (sheen > 0.0) {
@@ -453,25 +473,27 @@ void fragment() {
 	}
 
 	ALBEDO = clamp(col, vec3(0.003), vec3(0.9));
-	// Le ciel dans l'eau : un reflet qui glisse sur le dos et les arêtes, éteint la nuit.
-	float water_on = max(soaked * (0.25 + 0.75 * pool), bead) * (1.0 - crust);
+	// Le ciel dans l'eau : une large plage claire sur le contour du dessus, éteinte la nuit.
+	float water_on = max(max(soaked * (0.45 + 0.55 * pool), bead), run) * (1.0 - crust);
 	vec3 mirror = vec3(0.0);
 	if (water_on > 0.0) {
-		vec3 wn = normalize(mat3(INV_VIEW_MATRIX) * n);
+		// Normale presque lisse : à 6 m le reflet doit tenir en une plage, pas en grains.
+		vec3 wn = normalize(mat3(INV_VIEW_MATRIX) * normalize(mix(geo_n, n, 0.35)));
 		vec3 wv = normalize(mat3(INV_VIEW_MATRIX) * VIEW);
-		float sky = smoothstep(0.05, 0.9, reflect(-wv, wn).y);
-		float fresnel = 0.035 + pow(1.0 - clamp(dot(wn, wv), 0.0, 1.0), 4.0);
-		mirror = vec3(0.42, 0.55, 0.74) * sky * fresnel * water_on * (1.0 - 0.95 * night) * 1.15;
+		float sky = smoothstep(-0.05, 0.75, reflect(-wv, wn).y);
+		float fresnel = 0.03 + pow(1.0 - clamp(dot(wn, wv), 0.0, 1.0), 3.0) * 0.9;
+		float crown = pow(clamp(wn.y, 0.0, 1.0), 6.0) * pool * soaked * 0.025;
+		mirror = vec3(0.50, 0.60, 0.74) * (sky * fresnel * 0.55 + crown) * water_on * (1.0 - 0.95 * night);
 	}
 	float rim = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);
 	EMISSION = glow_color * lamp + vec3(0.55, 0.85, 0.30) * spore + mirror
 			+ (col * 0.22 + vec3(0.025, 0.085, 0.085) * rim) * under * (1.0 - 0.85 * night);
 	NORMAL = n;
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
-	SPECULAR = mix(0.42, 0.55 + 0.25 * soaked * pool, film) * (1.0 - crease * 0.6) * (1.0 - shade * 0.7);
-	// Le vernis suit la forme lisse du corps : trempé, il n'en reste qu'un peu, sinon plastique.
-	CLEARCOAT = film * mix(0.7, 0.2 * pool, soaked);
-	CLEARCOAT_ROUGHNESS = mix(0.12, 0.08, soaked);
+	SPECULAR = mix(0.42, 0.55 - 0.15 * soaked + 0.2 * soaked * pool, film) * (1.0 - crease * 0.6) * (1.0 - shade * 0.7);
+	// Le vernis suit la forme lisse du corps : trempé, il donne le grand reflet du soleil.
+	CLEARCOAT = film * mix(0.7, 0.06 + 0.3 * pool, soaked);
+	CLEARCOAT_ROUGHNESS = mix(0.12, 0.26, soaked);
 	AO = (1.0 - crease * 0.55) * (1.0 - hollow * 0.45) * (1.0 - shade * 0.7);
 	AO_LIGHT_AFFECT = 0.45;
 	SSS_STRENGTH = scatter * (0.45 + 0.55 * thin) * (1.0 - dirt);

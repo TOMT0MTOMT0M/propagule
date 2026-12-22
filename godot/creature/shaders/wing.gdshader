@@ -31,6 +31,7 @@ varying float valley;
 varying flat float rank;
 // Ce que la toile laisse passer du jour.
 varying vec3 through;
+varying float gloss;
 uniform float transmission = 0.62;
 
 vec3 node(int row, int c, int r) {
@@ -127,18 +128,23 @@ void fragment() {
 	col = mix(col, glow_color * 0.5, ring);
 	// Fond des plis dans l'ombre, étoffe mouillée plus sombre et luisante.
 	float shade = valley * (0.35 + 0.35 * folded);
-	col *= (1.0 - 0.6 * shade) * mix(1.0, 0.62, wet) * mix(1.0, 0.80, folded);
+	col *= (1.0 - 0.6 * shade) * mix(1.0, 0.80, folded);
+	// Mouillée : plus sombre et plus saturée ; l'épaule sèche d'abord, le bord en dernier.
+	float damp = smoothstep(-0.05, 0.12, wet - (1.0 - UV.y) * 1.0) * smoothstep(0.02, 0.12, wet);
+	float grey = dot(col, vec3(0.25, 0.65, 0.10));
+	col = mix(col, max(mix(vec3(grey), col, 1.5), vec3(0.0)) * 0.40, damp);
 	ALBEDO = col;
 	NORMAL = n;
-	ROUGHNESS = mix(mix(0.62, 0.85, folded), 0.52, wet);
-	SPECULAR = mix(0.20, 0.18, wet) * (1.0 - 0.7 * folded);
+	ROUGHNESS = mix(mix(0.62, 0.85, folded), 0.42, damp);
+	SPECULAR = mix(0.20 * (1.0 - 0.7 * folded), 0.06, damp);
 	AO = 1.0 - shade;
 	AO_LIGHT_AFFECT = 0.5;
 	// Le jour passe au travers, sauf dans les nervures et les veines ; pliée, presque plus.
 	float clear = (1.0 - 0.85 * rib) * (1.0 - 0.65 * vein) * (1.0 - 0.45 * band);
 	// Plus dense le long des rayons et à l'épaule : le jour n'y passe qu'à peine.
 	clear *= mix(0.3, 1.0, smoothstep(0.02, 0.24, ray)) * mix(0.3, 1.0, smoothstep(0.05, 0.62, UV.y));
-	through = mix(blood, edge_color, 0.1) * clear * mix(1.0, 0.04, folded) * mix(1.0, 0.35, wet);
+	through = mix(blood, edge_color, 0.1) * clear * mix(1.0, 0.04, folded) * mix(1.0, 0.3, damp);
+	gloss = damp;
 	EMISSION = glow_color * glow * ring;
 }
 
@@ -152,5 +158,7 @@ void light() {
 	SPECULAR_LIGHT += through * LIGHT_COLOR / PI * behind * transmission * (0.45 + 1.2 * halo)
 			* (LIGHT_IS_DIRECTIONAL ? 1.0 : ATTENUATION);
 	vec3 h = normalize(LIGHT + VIEW);
-	SPECULAR_LIGHT += pow(max(dot(NORMAL, h), 0.0), 24.0) * 0.06 * (1.0 - folded) * max(facing, 0.0) * ATTENUATION * LIGHT_COLOR;
+	// Trempée, le reflet se resserre, même repliée : un trait brillant, jamais un voile.
+	SPECULAR_LIGHT += pow(max(dot(NORMAL, h), 0.0), mix(24.0, 120.0, gloss))
+			* mix(0.06 * (1.0 - folded), 0.012, gloss) * max(facing, 0.0) * ATTENUATION * LIGHT_COLOR;
 }

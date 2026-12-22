@@ -53,7 +53,7 @@ func setup(plan: Plan) -> void:
 func impact(speed: float) -> void:
 	for i in _soft.size():
 		if _soft[i] > 0.0:
-			_pace[i] += Vector3(0.0, -minf(speed, 7.0) * 0.85, 0.0)
+			_pace[i] += Vector3(0.0, -minf(speed, 7.0) * 1.6, 0.0)
 
 
 func follow(shown: Array[Transform3D], delta: float) -> void:

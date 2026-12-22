@@ -139,6 +139,7 @@ func material(name: String, values: Dictionary, sail := false) -> void:
 		"n": PackedVector3Array(),
 		"uv": PackedVector2Array(),
 		"uv2": PackedVector2Array(),
+		"c": PackedFloat32Array(),
 		"b": PackedInt32Array(),
 		"w": PackedFloat32Array(),
 		"i": PackedInt32Array()
@@ -187,6 +188,8 @@ func bristle(
 	var side := way.cross(Vector3.UP if absf(way.y) < 0.9 else Vector3.RIGHT).normalized()
 	side = side.rotated(way, _random.randf() * PI)
 	var root := _points[at] - _normals[at] * width
+	# Trempés, les crins d'une même case de 7 cm se rejoignent en mèche (voir le shader).
+	var clump := (root / 0.07).floor() * 0.07 + Vector3.ONE * 0.035 - root
 	for k in STEPS + 1:
 		var s := float(k) / STEPS
 		var w := width * pow(1.0 - s * 0.96, 0.8)
@@ -197,7 +200,8 @@ func bristle(
 				root + side * w * (e - 0.5) + bend * length * s * s,
 				way,
 				Vector2(e, s),
-				Vector2(length, phase)
+				Vector2(length, phase),
+				clump
 			)
 		if k < STEPS:
 			var a := first + k * 2
@@ -264,8 +268,15 @@ func sail(name: String, line: PackedInt32Array, heights: PackedFloat32Array, way
 
 
 func _vertex(
-	m: Dictionary, at: int, place: Vector3, way: Vector3, uv: Vector2, uv2: Vector2
+	m: Dictionary,
+	at: int,
+	place: Vector3,
+	way: Vector3,
+	uv: Vector2,
+	uv2: Vector2,
+	clump := Vector3.ZERO
 ) -> void:
+	m.c.append_array([clump.x, clump.y, clump.z])
 	m.v.append(place)
 	m.n.append(way)
 	m.uv.append(uv)
@@ -286,11 +297,13 @@ func finish() -> void:
 		arrays[Mesh.ARRAY_NORMAL] = m.n
 		arrays[Mesh.ARRAY_TEX_UV] = m.uv
 		arrays[Mesh.ARRAY_TEX_UV2] = m.uv2
+		arrays[Mesh.ARRAY_CUSTOM0] = m.c
 		arrays[Mesh.ARRAY_BONES] = m.b
 		arrays[Mesh.ARRAY_WEIGHTS] = m.w
 		arrays[Mesh.ARRAY_INDEX] = m.i
 		var mesh := ArrayMesh.new()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var format := Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
 		var node := MeshInstance3D.new()
 		node.mesh = mesh
 		node.material_override = m.material
@@ -368,8 +381,10 @@ func night(value: float) -> void:
 		(e.mats[0] as ShaderMaterial).set_shader_parameter("night", value)
 
 
-## Mouillure de 0 à 1 : les paupières foncent et brillent comme la peau.
+## Mouillure de 0 à 1 : paupières et appendices foncent et brillent comme la peau.
 func soak(value: float) -> void:
+	for m in _appendages:
+		m.set_shader_parameter("soak", value)
 	for e: Dictionary in _eyes:
 		(e.mats[1] as ShaderMaterial).set_shader_parameter("soak", value)
 

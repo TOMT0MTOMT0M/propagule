@@ -2,6 +2,8 @@ extends Node3D
 ## Studio photo : une créature générée, sa peau procédurale, une prise de vue.
 ## Arguments après `--` : `--creature=0..2`, `--view=wide|close|macro`.
 ## Au clavier : flèches gauche et droite pour changer de créature, Tab pour changer de vue.
+## Banc des corps qui marchent : `--out=dossier [--bodies=3,9] [--shots=wet,land,breath]`
+## (9 : la chasseuse). Prend ses images puis se ferme.
 
 const SkinMesh := preload("res://creature/scripts/skin_mesh.gd")
 const SkinPresets := preload("res://creature/scripts/skin_presets.gd")
@@ -13,9 +15,17 @@ var _view := "wide"
 var _stage: Node3D
 var _camera := Camera3D.new()
 var _backdrop: AreaLight3D
+## Banc des corps qui marchent : la créature filmée et le soleil.
+var _walker: Node3D
+var _sun := DirectionalLight3D.new()
+var _out := ""
 
 
 func _ready() -> void:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--out="):
+			_bench(argument.trim_prefix("--out="))
+			return
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--creature="):
 			_index = clampi(
@@ -32,7 +42,7 @@ func _ready() -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not event.is_pressed():
+	if _walker != null or not event.is_pressed():
 		return
 	var count := SkinPresets.LIST.size()
 	match (event as InputEventKey).keycode:
@@ -360,3 +370,217 @@ func _flank(body: SkinMesh, fraction: float, away: Vector3) -> Vector3:
 			best = score
 			found = point
 	return found
+
+
+# --- Banc des corps qui marchent ---
+
+
+func _bench(out: String) -> void:
+	_out = out
+	var bodies := [3, 9]
+	var shots := ["wet", "land", "breath"]
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--bodies="):
+			bodies = Array(argument.trim_prefix("--bodies=").split(",")).map(func(s): return int(s))
+		elif argument.begins_with("--shots="):
+			shots = Array(argument.trim_prefix("--shots=").split(","))
+	DirAccess.make_dir_recursive_absolute(out)
+	var window := get_window()
+	window.borderless = true
+	window.size = Vector2i(1920, 1080)
+	var viewport := get_viewport()
+	viewport.msaa_3d = Viewport.MSAA_2X
+	viewport.use_taa = true
+	RenderingServer.viewport_set_measure_render_time(viewport.get_viewport_rid(), true)
+	_outdoors()
+	var ground: Node3D = load("res://locomotion/ground.gd").new()
+	add_child(ground)
+	ground.build(5)
+	add_child(_camera)
+	_camera.near = 0.01
+	_camera.current = true
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	for i: int in bodies:
+		if _walker != null:
+			_walker.queue_free()
+		await _spawn(i)
+		var tag := "c%d" % i
+		if "wet" in shots:
+			await _shoot_wet(tag)
+		if "land" in shots:
+			await _shoot_land(tag)
+		if "breath" in shots:
+			await _shoot_breath(tag)
+	print("BENCH done")
+	get_tree().quit()
+
+
+func _outdoors() -> void:
+	_sun.rotation = Vector3(-0.62, -0.95, 0)
+	_sun.light_color = Color(1.0, 0.90, 0.76)
+	_sun.light_energy = 3.0
+	_sun.shadow_enabled = true
+	_sun.directional_shadow_max_distance = 30.0
+	add_child(_sun)
+	var sky := ProceduralSkyMaterial.new()
+	sky.sky_top_color = Color(0.24, 0.36, 0.52)
+	sky.sky_horizon_color = Color(0.70, 0.71, 0.68)
+	sky.ground_horizon_color = Color(0.70, 0.71, 0.68)
+	sky.ground_bottom_color = Color(0.62, 0.62, 0.58)
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = Sky.new()
+	environment.sky.sky_material = sky
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_energy = 0.75
+	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	environment.tonemap_exposure = 1.25
+	environment.ssao_enabled = true
+	environment.ssao_radius = 0.5
+	var holder := WorldEnvironment.new()
+	holder.environment = environment
+	add_child(holder)
+
+
+func _spawn(i: int) -> void:
+	_walker = load("res://locomotion/creature.gd").new()
+	add_child(_walker)
+	var look: Dictionary = SkinPresets.walker(5 if i == 9 else i)
+	if i == 9:
+		look["organs"] = "hunter"
+	_walker.grow(CreatureBody.hunter() if i == 9 else CreatureBody.sample(i), look)
+	while not _walker.is_grown():
+		await get_tree().process_frame
+	_walker.setup(Vector2(0, 0), 0.4)
+	await _step(100)
+
+
+func _step(frames: int) -> void:
+	for i in frames:
+		_walker.advance(1.0 / 60.0)
+		await get_tree().process_frame
+
+
+func _snap(file: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [_out, file])
+	print("SNAP ", file)
+
+
+## Caméra sur le flanc éclairé. `along` : du bassin (0) à la tête (1).
+func _side(dist: float, lift: float, along: float, fov: float, ahead := 0.35) -> void:
+	var trunk: Vector3 = _walker.rig.pose[0].origin
+	var mid := trunk.lerp(_walker.eye_point(), along)
+	var f: Vector2 = _walker.motor.forward()
+	var right := Vector3(-f.y, 0, f.x)
+	if right.dot(_sun.global_basis.z) < 0.0:
+		right = -right
+	_camera.fov = fov
+	_camera.position = (
+		mid + (right + Vector3(f.x, 0, f.y) * ahead).normalized() * dist + Vector3.UP * lift
+	)
+	_camera.look_at(mid)
+
+
+func _shoot_wet(tag: String) -> void:
+	var h: float = _walker.plan.hip_height
+	var rid := get_viewport().get_viewport_rid()
+	for state: Array in [[0.0, "dry"], [0.55, "half"], [1.0, "wet"]]:
+		_walker.soak = state[0]
+		_side(6.0, 1.9, 0.5, 34.0)
+		await _step(4)
+		_walker.soak = state[0]
+		var cost := 0.0
+		for k in 30:
+			await get_tree().process_frame
+			cost += RenderingServer.viewport_get_measured_render_time_gpu(rid)
+		print("GPU %s %s far %.2f ms" % [tag, state[1], cost / 30.0])
+		await _snap("%s-far-%s" % [tag, state[1]])
+		_side(h * 2.3, h * 0.8, 0.5, 40.0)
+		await _step(1)
+		cost = 0.0
+		for k in 30:
+			await get_tree().process_frame
+			cost += RenderingServer.viewport_get_measured_render_time_gpu(rid)
+		print("GPU %s %s near %.2f ms" % [tag, state[1], cost / 30.0])
+		await _snap("%s-near-%s" % [tag, state[1]])
+	_walker.soak = 0.0
+	await _step(3)
+
+
+## Six images autour de l'impact : en l'air, au contact, puis le rebond.
+func _shoot_land(tag: String) -> void:
+	var h: float = _walker.plan.hip_height
+	await _step(60)
+	# Un premier saut, pour compter les images jusqu'au contact ; le second est filmé.
+	var flight := 0
+	for jump in 2:
+		_walker.jump()
+		var was := false
+		for k in 240:
+			_side(h * 2.3, -h * (0.05 if tag == "c9" else 0.3), 0.2, 40.0, 0.0)
+			await _step(1)
+			if jump == 1 and k == flight - 5:
+				await _snap(tag + "-land-0")
+			var up: bool = _walker.motor.air == 2
+			if was and not up:
+				flight = k
+				break
+			was = up
+		if jump == 0:
+			await _step(150)
+	var gaps := [0, 4, 4, 6, 8]
+	for n in gaps.size():
+		for k: int in gaps[n]:
+			_side(h * 2.3, -h * (0.05 if tag == "c9" else 0.3), 0.2, 40.0, 0.0)
+			await _step(1)
+		await _snap("%s-land-%d" % [tag, n + 1])
+		var peak := 0.0
+		for v: Vector4 in _walker._flesh.lag:
+			peak = maxf(peak, Vector3(v.x, v.y, v.z).length())
+		print(
+			(
+				"LAND %s %d lag %.3f jolt %.3f squash %.3f"
+				% [tag, n + 1, peak, _walker._jolt, _walker._squash]
+			)
+		)
+
+
+## La buée, de profil, à 6 m, en course puis à l'arrêt.
+func _shoot_breath(tag: String) -> void:
+	_walker.set_cold(1.0)
+	_walker.wish = _walker.motor.forward()
+	_walker.wish_speed = 4.0
+	var taken := 0
+	var was := false
+	var since := -1
+	for k in 420:
+		_side(6.0, 2.0, 0.9, 34.0, 0.0)
+		await _step(1)
+		var now: bool = _walker._skin._exhaled
+		if now and not was and k > 80:
+			since = 0
+		was = now
+		if since >= 0:
+			since += 1
+		if since == 12 or since == 30:
+			await _snap("%s-breath-run-%d" % [tag, taken])
+			taken += 1
+		if taken >= 2:
+			break
+	_walker.wish = Vector2.ZERO
+	_walker.wish_speed = 0.0
+	for k in 60:
+		_side(6.0, 2.0, 0.9, 34.0, 0.0)
+		await _step(1)
+	was = _walker._skin._exhaled
+	for k in 300:
+		_side(6.0, 2.0, 0.9, 34.0, 0.0)
+		await _step(1)
+		if _walker._skin._exhaled and not was:
+			break
+		was = _walker._skin._exhaled
+	await _step(14)
+	await _snap(tag + "-breath-still")
+	_walker.set_cold(-1.0)

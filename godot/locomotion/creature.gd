@@ -62,6 +62,10 @@ var _airborne := false
 var _fall := 0.0
 var _squash := 0.0
 var _squash_pace := 0.0
+## Ébranlement des chairs à la réception : un ressort peu amorti, et sa force qui s'éteint.
+var _jolt := 0.0
+var _jolt_pace := 0.0
+var _jolt_force := 0.0
 var _span := -1.0
 
 var _look := {}
@@ -188,11 +192,19 @@ func _land(delta: float) -> void:
 	elif _airborne and not motor.swimming and not motor.under:
 		var speed := maxf(-_fall, 0.0)
 		_flesh.impact(speed)
-		_squash_pace += minf(speed / 2.5, 1.4) * plan.hip_height * 2.8
+		var hit := clampf(speed / 2.0, 0.7, 1.4)
+		_squash_pace += hit * plan.hip_height * 4.0
+		_jolt_pace -= hit * plan.hip_height * 2.8
+		_jolt_force = maxf(_jolt_force, minf(hit, 1.0))
 	_airborne = airborne
 	var dt := clampf(delta, 0.002, 0.034)
 	_squash_pace += (-_squash * 520.0 - _squash_pace * 9.0) * dt
-	_squash = clampf(_squash + _squash_pace * dt, -0.05 * plan.hip_height, 0.085 * plan.hip_height)
+	_squash = clampf(_squash + _squash_pace * dt, -0.07 * plan.hip_height, 0.12 * plan.hip_height)
+	# Trois rebonds à 3 Hz environ, assez lents pour se voir à la distance de jeu.
+	_jolt_pace += (-_jolt * 360.0 - _jolt_pace * 5.5) * dt
+	var reach := 0.12 * plan.hip_height
+	_jolt = clampf(_jolt + _jolt_pace * dt, -reach, reach)
+	_jolt_force = move_toward(_jolt_force, 0.0, dt * 1.1)
 
 
 ## Les voiles après le corps : elles se posent contre lui.
@@ -203,7 +215,8 @@ func _drape(rain: float, delta: float) -> void:
 	_veils.advance(rig, motor, wind, rain, bed_level, space, delta)
 	var shake := 0.0007 * motor.airspeed * plan.hip_height if motor.flying else 0.0
 	var at := Vector3(motor.position.x, rig.pose[0].origin.y - 1.0, motor.position.y)
-	_sheet.drape(_veils.texels(), _veils.origin - at, shake, _veils.soak)
+	# La toile se mouille avec le corps (la simulation garde sa propre charge d'eau).
+	_sheet.drape(_veils.texels(), _veils.origin - at, shake, maxf(soak, _veils.soak))
 
 
 ## Pires défauts des voiles à cette image, en mètres (voir `VeilCloth.faults`).
@@ -302,7 +315,8 @@ func advance(delta: float) -> void:
 	if draped and posed:
 		_drape(rain, step)
 	var air := wind - Vector3(drift.x, motor.rise, drift.y)
-	_skin.weather(soak, water_level, _night, _squash, air)
+	var jolt := Vector2(_jolt, _jolt_force)
+	_skin.weather(soak, water_level, _night, _squash, air, jolt)
 	var nape := (eye_point() - _nape) / maxf(delta, 0.001)
 	_nape = eye_point()
 	if not light:

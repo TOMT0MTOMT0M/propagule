@@ -1,6 +1,6 @@
 # La peau, l'œil et les chairs
 
-État au 22/12/2026 : dans le code et utilisé par tout corps qui marche (`3040082`, `e8f7826`). Jugé sur planches, **non jugé en jeu**. `skin.gdshader` a des changements non commités (animation de construction) : cette page décrit l'état commité. Entrée : [creatures.md](creatures.md).
+État au 22/12/2026, 18 h 25 : lot B3 (mouillé, chair, buée) **non commité**, décrit ci-dessous. Jugé sur planche (`out/essaim/dir-creatures/lot-b3/planche-b3.png`), **non jugé en jeu**. Références photo : [pelage et cuir mouillés](../references/pelage-et-cuir-mouilles.md). Entrée : [creatures.md](creatures.md).
 
 ## Où est le code
 
@@ -41,8 +41,11 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
 
 Aucun script commité n'appelle ces deux fonctions : la rive passe par sa météo, que le corps trouve seul.
 
-- `soak` monte vite dans l'eau, lentement sous la pluie, redescend ensuite. La peau sèche du dos vers le ventre ; elle fonce et luit ; les paupières et le duvet suivent.
-- La buée sort des narines quand le flanc redescend, à moins de 15 m de la caméra, hors de l'eau.
+- `soak` monte vite dans l'eau, lentement sous la pluie, redescend ensuite. Le dos et ce qui regarde le ciel sèchent d'abord, le ventre, les plis et les creux en dernier.
+- Peau trempée (`skin.gdshader`) : couleur × 0,2 et saturée à 1,6, rugosité 0,20 à 0,34, grain noyé, filets qui ruissellent sur les flancs, reflet du ciel et vernis sur le dessus.
+- Duvet, crins et appendices : collés en mèches (`CUSTOM1` / `CUSTOM0`), raccourcis de 20 % environ, couchés, sombres. Paupières : couleur × 0,3.
+- Ailes (`wing.gdshader`) : couleur × 0,40 et saturée à 1,5, de l'attache (sèche d'abord) au bord libre ; `ROUGHNESS` 0,42, `SPECULAR` 0,06, lumière traversante × 0,3 ; reflet du soleil resserré (exposant 120, force 0,012). Un reflet large blanchissait la toile.
+- La buée part en une bouffée par expiration (deux émetteurs en alternance, 12 particules, 1,3 s), restée dans l'air derrière le corps ; taille `hip_height` × 0,28, opacité 0,5 à 0,65, à moins de 15 m, hors de l'eau.
 - La nuit est lue sur la luminosité du ciel.
 
 ## Crête, duvet, chairs
@@ -50,7 +53,8 @@ Aucun script commité n'appelle ces deux fonctions : la rive passe par sa mété
 - Crête et crins : brins fins et inégaux, couchés par la vitesse, hérissés à l'alerte.
 - Duvet : sur le dos et la nuque seulement, planté dans la peau, coupé au loin.
 - Chairs : ventre, gorge et cuisses retardent sur leur os ; la peau fronce aux articulations pliées.
-- Réception d'un saut ou d'un vol : les chairs continuent de descendre (`impact`) et le corps se tasse (`squash`, dans `Creature._land`).
+- Réception d'un saut ou d'un vol : les chairs continuent de descendre (`impact`, vitesse × 1,6) et le corps se tasse (`squash`, de -0,07 à 0,12 × `hip_height`).
+- Ébranlement (`jolt`, dans `Creature._land`) : ressort peu amorti (raideur 360, frein 5,5, environ 3 Hz), borné à 0,12 × `hip_height` ; ventre, gorge et cuisses tombent et rebondissent, l'échine tient.
 
 ## Réglages
 
@@ -63,11 +67,23 @@ Aucun script commité n'appelle ces deux fonctions : la rive passe par sa mété
 | Débattement des chairs | `soft_flesh.gd`, `setup` |
 | Distance du duvet | réglage vidéo `down_range` (25 m par défaut) |
 
+## Tenu, pas tenu (planche B3, bancs `c3` ailée et `c9` chasseuse)
+
+| Critère | État |
+|---|---|
+| Corps sec, à moitié, mouillé distincts à 6 m | tenu sur le corps ; les ailes de `c3` se distinguent surtout sec contre mouillé |
+| Ailes mouillées plus sombres et saturées | tenu sur `c3`, repliées ; **ouvertes, non capturées** |
+| Buée visible, traîne en course | tenu sur les images fixes |
+| Chair à l'atterrissage | visible sur `c9`, à peine sur `c3` ; non montré en film |
+| Silhouette de `c9` | **pas tenu** : une longue bande s'étire depuis le corps (pâle une fois mouillée), absente de la planche de 15 h 25 ; cause non cherchée |
+
+Coût : 5,6 à 8,8 ms de GPU sur la dernière série du banc (`--shots=wet`), sec et mouillé du même ordre ; la série précédente montait à 13,8 ms, sec compris. Mesures bruitées, pas de comparaison avant et après.
+
 ## Limites et reste à faire
 
-- Stade « à moitié sec » peu lisible ; les ailes restent sèches à l'œil.
-- Chair à l'atterrissage invisible sur les images fixes : à amplifier et montrer en film.
-- Buée à peine visible sur la chasseuse, ne traîne pas en course.
+- La bande de `c9` : à trouver (toile ou appendice).
+- Ailes ouvertes mouillées, en vol : à capturer.
+- Chair à l'atterrissage : à montrer en film.
 - Têtes « reptile » de près.
 - Peau mouillée et vue sous l'eau : à vérifier sur la rive.
 - La recette n'a pas de gène de couleur : les préréglages en tiennent lieu.
