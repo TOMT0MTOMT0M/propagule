@@ -23,10 +23,10 @@ use crate::layout::{Layout, PlacedSegment};
 use crate::recipe::{Recipe, SegmentKind};
 
 /// π ≈ 355/113, exact à 1e-7 près.
-const PI_NUM: u64 = 355;
-const PI_DEN: u64 = 113;
+pub(crate) const PI_NUM: u64 = 355;
+pub(crate) const PI_DEN: u64 = 113;
 /// Gravité en mm/s².
-const GRAVITY: u64 = 9_810;
+pub(crate) const GRAVITY: u64 = 9_810;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Stats {
@@ -48,24 +48,14 @@ impl Stats {
 
     pub fn from_layout(layout: &Layout) -> Self {
         let segments = layout.segments();
-        let mut is_leaf = vec![true; segments.len()];
-        for p in segments.iter().filter_map(|s| s.parent) {
-            is_leaf[p] = false;
-        }
+        let is_leaf = leaves(segments);
 
         // Volume × 6/π et aire × 1/π, pour ne diviser qu'une fois.
         let mut volume_acc = 0u64;
         let mut skin_acc = 0u64;
         for (s, leaf) in segments.iter().zip(&is_leaf) {
-            let (a, b, l) = (s.radius_start as u64, s.radius_end as u64, s.length as u64);
-            volume_acc += 2 * l * (a * a + a * b + b * b);
-            if *leaf {
-                volume_acc += 4 * b * b * b;
-            }
-            if s.parent.is_none() {
-                volume_acc += 4 * a * a * a;
-            }
-            skin_acc += (a + b) * l;
+            volume_acc += raw_volume(s, *leaf);
+            skin_acc += raw_skin(s);
         }
         let volume_mm3 = volume_acc * PI_NUM / (6 * PI_DEN);
         let skin_mm2 = skin_acc * PI_NUM / PI_DEN;
@@ -104,12 +94,42 @@ impl Stats {
     }
 }
 
-struct Support {
-    length: u64,
-    thinnest: u64,
+pub(crate) fn leaves(segments: &[PlacedSegment]) -> Vec<bool> {
+    let mut is_leaf = vec![true; segments.len()];
+    for p in segments.iter().filter_map(|s| s.parent) {
+        is_leaf[p] = false;
+    }
+    is_leaf
 }
 
-fn supports(layout: &Layout, is_leaf: &[bool]) -> Vec<Support> {
+/// Volume de l'enveloppe, × 6/π.
+pub(crate) fn raw_volume(s: &PlacedSegment, leaf: bool) -> u64 {
+    let (a, b, l) = (s.radius_start as u64, s.radius_end as u64, s.length as u64);
+    let mut volume = 2 * l * (a * a + a * b + b * b);
+    if leaf {
+        volume += 4 * b * b * b;
+    }
+    if s.parent.is_none() {
+        volume += 4 * a * a * a;
+    }
+    volume
+}
+
+/// Aire latérale, × 1/π.
+pub(crate) fn raw_skin(s: &PlacedSegment) -> u64 {
+    (s.radius_start + s.radius_end) as u64 * s.length as u64
+}
+
+pub(crate) struct Support {
+    /// Segment du bout, dans [`Layout::segments`].
+    pub tip: usize,
+    pub length: u64,
+    pub thinnest: u64,
+    /// Hauteur entre l'attache au tronc et le bout, en mm.
+    pub drop: u64,
+}
+
+pub(crate) fn supports(layout: &Layout, is_leaf: &[bool]) -> Vec<Support> {
     let segments = layout.segments();
     let (lo, hi) = layout.bounds();
     let ground = lo[1] + (hi[1] - lo[1]) / 8;
@@ -132,6 +152,8 @@ fn supports(layout: &Layout, is_leaf: &[bool]) -> Vec<Support> {
         }
         if s.start[1] > tip.end[1] {
             found.push(Support {
+                tip: i,
+                drop: (s.start[1] - tip.end[1]) as u64,
                 length,
                 thinnest: thinnest as u64,
             });
@@ -150,7 +172,7 @@ fn mean_axis_radius(segments: &[PlacedSegment]) -> u64 {
 
 /// `3400 · (g / 1000)^0,75` mW. `g^0,75 = √√(g³)`, calculé avec 8 bits de fraction ;
 /// `3400 / 1000^0,75 = 19,119`.
-fn kleiber_mw(mass_g: u64) -> u64 {
+pub(crate) fn kleiber_mw(mass_g: u64) -> u64 {
     let root = ((u128::from(mass_g).pow(3)) << 32).isqrt().isqrt();
     (root * 19_119 / (1_000 << 8)) as u64
 }

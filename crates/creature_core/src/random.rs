@@ -4,6 +4,10 @@
 use crate::recipe::{
     Direction, Recipe, RecipeError, Segment, SegmentKind, LENGTH_RANGE, MAX_SEGMENTS, RADIUS_RANGE,
 };
+use crate::tissue::Tissue;
+
+/// Rayon minimal tiré ici. Plus haut que la borne du format, pour que le corpus reste le même.
+const THINNEST: u16 = 8;
 
 /// SplitMix64 de Sebastiano Vigna (domaine public). Figé : changer une constante change toutes
 /// les créatures tirées d'une graine.
@@ -57,8 +61,8 @@ pub fn random_recipe(seed: u64, profile: Profile) -> Recipe {
             Err(RecipeError::ExtentTooLarge { .. }) if segments.iter().any(is_reducible) => {
                 for s in &mut segments {
                     s.length = (s.length / 4 * 3).max(LENGTH_RANGE.0);
-                    s.radius_start = (s.radius_start / 4 * 3).max(RADIUS_RANGE.0);
-                    s.radius_end = (s.radius_end / 4 * 3).max(RADIUS_RANGE.0);
+                    s.radius_start = (s.radius_start / 4 * 3).max(THINNEST);
+                    s.radius_end = (s.radius_end / 4 * 3).max(THINNEST);
                 }
             }
             Err(_) => {
@@ -86,7 +90,7 @@ impl Builder {
         length: i32,
         radii: (i32, i32),
     ) -> usize {
-        let radius = |r: i32| r.clamp(RADIUS_RANGE.0.into(), RADIUS_RANGE.1.into()) as u16;
+        let radius = |r: i32| r.clamp(THINNEST.into(), RADIUS_RANGE.1.into()) as u16;
         self.0.push(Segment {
             parent: parent.map(|p| p as u8),
             kind,
@@ -97,6 +101,7 @@ impl Builder {
             length: length.clamp(LENGTH_RANGE.0.into(), LENGTH_RANGE.1.into()) as u16,
             radius_start: radius(radii.0),
             radius_end: radius(radii.1),
+            tissue: Tissue::default_for(kind),
         });
         self.0.len() - 1
     }

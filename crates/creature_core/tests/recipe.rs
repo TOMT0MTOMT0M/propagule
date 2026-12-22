@@ -1,8 +1,8 @@
 use creature_core::codec::{FORMAT_VERSION, MAX_ENCODED_BYTES};
 use creature_core::recipe::{MAX_BONES, MAX_SEGMENTS};
 use creature_core::{
-    decode, encode, random_recipe, DecodeError, Direction, Layout, Profile, Recipe, RecipeError,
-    Segment, SegmentKind, Side, SplitMix64, Stats,
+    decode, encode, random_recipe, Capabilities, DecodeError, Direction, Layout, Profile, Recipe,
+    RecipeError, Segment, SegmentKind, Side, SplitMix64, Stats, Tissue,
 };
 
 fn segment(parent: Option<u8>, kind: SegmentKind, direction: [i32; 3]) -> Segment {
@@ -15,7 +15,18 @@ fn segment(parent: Option<u8>, kind: SegmentKind, direction: [i32; 3]) -> Segmen
         length: 400,
         radius_start: 100,
         radius_end: 80,
+        tissue: Tissue::default_for(kind),
     }
+}
+
+/// La même recette écrite au format 1 : on retire la chair (25 derniers octets de chaque segment).
+fn to_v1(bytes: &[u8]) -> Vec<u8> {
+    let mut out = bytes[..6].to_vec();
+    out[4] = 1;
+    for segment in bytes[6..].as_chunks::<37>().0 {
+        out.extend(&segment[..12]);
+    }
+    out
 }
 
 /// Tronc horizontal et deux paires de pattes droites.
@@ -78,7 +89,7 @@ fn encoding_does_not_depend_on_segment_order() {
 
 #[test]
 fn non_canonical_bytes_are_refused() {
-    let bytes = encode(&Recipe::new(quadruped()).unwrap());
+    let bytes = to_v1(&encode(&Recipe::new(quadruped()).unwrap()));
     let mut swapped = bytes.clone();
     swapped[18..30].copy_from_slice(&bytes[30..42]);
     swapped[30..42].copy_from_slice(&bytes[18..30]);
@@ -89,15 +100,50 @@ fn non_canonical_bytes_are_refused() {
 fn golden_bytes_do_not_change() {
     // Si ce test casse, le format a changé : il faut une nouvelle version et une migration.
     let recipe = Recipe::new(vec![segment(None, SegmentKind::Axis, [0, 1, 2])]).unwrap();
-    let expected = [
+    let v1 = [
         b'P', b'P', b'G', b'L', 1, 1, 255, 0, 0, 0, 64, 127, 0x90, 1, 100, 0, 80, 0,
     ];
-    assert_eq!(encode(&recipe), expected);
+    let tissue = [
+        64, 0, 30, 20, 0, 15, 51, 128, 64, 15, 51, 128, 64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ];
+    let mut v2 = v1.to_vec();
+    v2[4] = 2;
+    v2.extend(tissue);
+    assert_eq!(encode(&recipe), v2);
+    assert_eq!(decode(&v1), Ok(recipe));
+}
+
+#[test]
+fn format_1_is_still_read_with_default_tissue() {
+    for recipe in corpus() {
+        assert_eq!(decode(&to_v1(&encode(&recipe))), Ok(recipe));
+    }
+}
+
+#[test]
+fn bad_tissue_is_refused() {
+    let good = encode(&Recipe::new(vec![segment(None, SegmentKind::Axis, [0, 1, 2])]).unwrap());
+    let patched = |at: usize, value: u8| {
+        let mut b = good.clone();
+        b[18 + at] = value;
+        decode(&b)
+    };
+    let unknown = Err(DecodeError::UnknownGene { segment: 0 });
+    for at in [1, 4, 13, 23] {
+        assert_eq!(patched(at, 200), unknown, "gene {at}");
+    }
+    // Largeur de voile sans voile : écriture non canonique. Angle de plus de 180°, griffe vide.
+    assert_eq!(patched(14, 1), Err(DecodeError::NotCanonical));
+    let out_of_range = Err(DecodeError::Invalid(RecipeError::TissueOutOfRange {
+        segment: 0,
+    }));
+    assert_eq!(patched(2, 181), out_of_range);
+    assert_eq!(patched(18, 3), out_of_range);
 }
 
 #[test]
 fn malformed_bytes_give_typed_errors() {
-    let good = encode(&Recipe::new(quadruped()).unwrap());
+    let good = to_v1(&encode(&Recipe::new(quadruped()).unwrap()));
     let patched = |at: usize, value: u8| {
         let mut b = good.clone();
         b[at] = value;
@@ -265,8 +311,10 @@ fn hostile_bytes_never_panic() {
         };
         if let Ok(recipe) = decode(&bytes) {
             accepted += 1;
-            assert_eq!(encode(&recipe), bytes);
+            let again = encode(&recipe);
+            assert_eq!(if bytes[4] == 1 { to_v1(&again) } else { again }, bytes);
             Stats::of(&recipe);
+            Capabilities::of(&recipe);
         }
     }
     assert!(
@@ -360,7 +408,7 @@ fn stats_follow_the_shape() {
 }
 
 /// Empreinte FNV-1a des recettes et statistiques du corpus. Elle doit être la même sur toutes
-/// les machines ; elle ne change que si le générateur, le format ou une formule change.
+/// les machines ; elle ne change que si le générateur, le format 1 ou une formule change.
 #[test]
 fn corpus_fingerprint_is_pinned() {
     let mut hash = 0xcbf2_9ce4_8422_2325u64;
@@ -376,7 +424,7 @@ fn corpus_fingerprint_is_pinned() {
             s.metabolic_mw,
         ];
         let stats = numbers.into_iter().flat_map(u64::to_le_bytes);
-        for byte in encode(&recipe).into_iter().chain(stats) {
+        for byte in to_v1(&encode(&recipe)).into_iter().chain(stats) {
             hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
         }
     }

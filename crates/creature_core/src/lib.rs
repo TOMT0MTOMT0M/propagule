@@ -1,6 +1,9 @@
 //! Génome d'une créature : recette quantifiée, format binaire canonique, pose de repos et
 //! statistiques tirées de la morphologie.
 //!
+//! [`Capabilities`] déduit du corps ce que la créature sait faire : courir, sauter, voler, nager,
+//! creuser, grimper.
+//!
 //! Tout est en entiers : la recette, la pose et les statistiques sont identiques sur toutes les
 //! machines. La géométrie visible (flottants) vit dans `creature_mesh`.
 //!
@@ -12,15 +15,25 @@
 
 #![forbid(unsafe_code)]
 
+pub mod body;
+pub mod capabilities;
 pub mod cell;
 pub mod codec;
+mod fixed;
 pub mod layout;
+pub mod plan;
 pub mod random;
 pub mod recipe;
 pub mod stats;
+pub mod tissue;
+pub mod tuning;
 
+pub use body::Body;
+pub use capabilities::Capabilities;
 pub use codec::{decode, encode, DecodeError};
 pub use layout::{Layout, PlacedSegment, Side};
+pub use plan::random_creature;
 pub use random::{random_recipe, Profile, SplitMix64};
 pub use recipe::{Direction, Recipe, RecipeError, Segment, SegmentKind};
 pub use stats::Stats;
+pub use tissue::Tissue;

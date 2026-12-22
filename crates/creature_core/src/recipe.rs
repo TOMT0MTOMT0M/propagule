@@ -1,6 +1,7 @@
 //! La recette : un arbre de segments en entiers quantifiés.
 
 use crate::layout::Layout;
+use crate::tissue::Tissue;
 use std::fmt;
 
 /// Nombre maximal de segments écrits dans une recette.
@@ -9,8 +10,8 @@ pub const MAX_SEGMENTS: usize = 64;
 pub const MAX_BONES: usize = 80;
 /// Bornes de longueur d'un segment, en mm.
 pub const LENGTH_RANGE: (u16, u16) = (20, 4000);
-/// Bornes de rayon d'un segment, en mm.
-pub const RADIUS_RANGE: (u16, u16) = (8, 1500);
+/// Bornes de rayon d'un segment, en mm. Les ailes d'une petite bête demandent des os de 3 mm.
+pub const RADIUS_RANGE: (u16, u16) = (3, 1500);
 /// Encombrement maximal de la créature sur chaque axe, en mm.
 pub const MAX_EXTENT: i32 = 20_000;
 /// Composante dominante de toute direction : les directions vivent sur la surface d'un cube.
@@ -74,6 +75,7 @@ pub struct Segment {
     pub radius_start: u16,
     /// Rayon au bout du segment, en mm.
     pub radius_end: u16,
+    pub tissue: Tissue,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,6 +109,10 @@ pub enum RecipeError {
         segment: usize,
     },
     RadiusOutOfRange {
+        segment: usize,
+    },
+    /// Angle, voile ou griffe hors bornes.
+    TissueOutOfRange {
         segment: usize,
     },
     ExtentTooLarge {
@@ -206,6 +212,9 @@ fn check_fields(i: usize, s: &Segment, all: &[Segment]) -> Result<(), RecipeErro
     }
     if !in_range(s.radius_start, RADIUS_RANGE) || !in_range(s.radius_end, RADIUS_RANGE) {
         return Err(RecipeError::RadiusOutOfRange { segment: i });
+    }
+    if !s.tissue.is_valid() {
+        return Err(RecipeError::TissueOutOfRange { segment: i });
     }
     let parent_kind = s.parent.map(|p| all[usize::from(p)].kind);
     match (s.kind, parent_kind) {
