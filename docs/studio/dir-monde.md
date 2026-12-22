@@ -6,7 +6,22 @@ Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, avant le
 
 ## État
 
-**En attente du « feu vert » du producteur** : des agents de l'ancienne organisation écrivent encore dans `godot/landscape`, `godot/weather` et `godot/snow`. Aucun agent de code lancé. Lecture faite, briefs prêts ci-dessous.
+**Feu vert reçu le 22/12 (après l'essai de Tom : « bonne ébauche », la rive manque de réalisme).** Trois agents de code en cours, périmètres disjoints, une seule fenêtre Godot à la fois (verrou `out/essaim/dir-monde/godot.lock`, consignes dans `out/essaim/dir-monde/CONSIGNES.md`) :
+
+| Lot | Agent | Fichiers | Captures |
+|---|---|---|---|
+| T, étapes 1 à 3 (textures) | `render-dev` Sonnet | `landscape/shaders/terrain.gdshader`, `solid.gdshader`, `tiling.gdshaderinc` | `out/essaim/dir-monde/textures/` |
+| Modèles (pose, traversées, formes, essai Blender) | `render-dev` Sonnet | `landscape/remains.gd`, `shelter.gd`, `shapes.gd`, `features.gd`, `glsl_solids.gd`, `landscape/models/`, `tools/blender/` | `out/essaim/dir-monde/modeles/` |
+| W1 (ciel de nuit dans l'eau, chemin de lune) | `render-dev` Sonnet | `landscape/shaders/water.gdshader`, `sky.gdshader`, `sky_phenomena.gdshaderinc`, `night_sky.gdshaderinc`, `landscape_proof.gd` | `out/essaim/dir-monde/nuit/` |
+
+Ordre ensuite : W2, puis M1 (moteur de traces), M2, M3.
+
+**Blender** : trouvé à `T:\blander\blender.exe`, version 5.0.1 (l'entrée du registre pointe encore sur une 2.93 désinstallée). Utilisé sans fenêtre, par scripts gardés dans `tools/blender/` ; aucun module ni serveur installé.
+
+**Options vidéo** (demande de Tom) : chaque effet nouveau porte une clé de profil (`PROFILES` de `landscape_proof.gd`) ; `dir-jeu` fait le menu, `dir-technique` mesure.
+
+### Lot « modèles » (retour de Tom : objets « buggés, clippés »)
+Pose correcte sur le relief (hauteur sous l'emprise, enfoncement, inclinaison), plus de traversées (distances minimales, rien dans l'abri), formes moins anguleuses, puis première famille de rochers et galets fabriqués par calcul dans Blender (GLB, moins de 3 000 triangles), gardée seulement si elle est nettement meilleure à l'image.
 
 Images jugées au départ :
 - `out/essaim/vague-10/sites/planche-sites.png` : les dix vues d'arrivée (2ᵉ colonne) sont le même lac, même cadrage, même soleil ; seule la teinte du sol change. Les rives (3ᵉ colonne) se distinguent bien. Abri de glace (Mare de Fonte) : bleu saturé, lisse, fait jouet. Sel du Lagon Blanc : éclats trop nets, posés sur l'herbe.
