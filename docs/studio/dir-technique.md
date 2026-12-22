@@ -2,7 +2,7 @@
 
 Tenu par la direction technique. Périmètre : `crates/godot_bridge/**`, `crates/protocol`, `server`, `transport`, `scripts/**`, `godot/project.godot`, `godot/bake/**`, `godot/addons/**`, `docs/optimisation/**`, `docs/adr/**`, plus la configuration de compilation (`Cargo.toml` racine, section `[profile]` seulement). Demandes de pont : [pont.md](pont.md).
 
-**État au 22/12/2026 :** en attente du « feu vert » du producteur. Aucun agent de code lancé, aucune mesure faite. Tout ce qui suit vient de la lecture de `docs/optimisation/` et du code ; les numéros de ligne sont à revérifier au moment d'agir (quatre agents de l'ancienne organisation écrivaient encore).
+**État au 22/12/2026, après-midi :** feu vert reçu ; lots 0, 1 et 2 en cours (voir « Journal » en bas pour ce qui est fait et commité). Aucune mesure faite encore. Rendez-vous d'intégration : vers 19 h 30, pont release + `verify.sh` + parcours complet, résultat au producteur pour 19 h 45. Tout ce qui suit vient de la lecture de `docs/optimisation/` et du code ; les numéros de ligne sont à revérifier au moment d'agir (quatre agents de l'ancienne organisation écrivaient encore).
 
 ## Constats de départ
 
@@ -116,3 +116,9 @@ Aucune pour l'instant. Les besoins hérités de la vague 10 sont dans [pont.md](
 
 - 22/12/2026 : tableau et `pont.md` écrits ; attente du feu vert.
 - 22/12/2026 : consignes du producteur reçues. Agents Haiku permis pour la recherche. Les effets « waouh » de `dir-monde` (nuages volumétriques, reflets du ciel la nuit, textures) passent chacun derrière une clé de `PROFILES`, et entrent dans la mesure avant/après du lot 3. Specs 011 et 012 : demandes P9 et P10 dans `pont.md`. Test UDP instable rangé au lot 0.
+- 22/12/2026, feu vert. Le producteur a déjà obtenu `VERIFY: PASS` à 12 h 17 et posé la DLL release.
+  - Fait, commité : `smoke.sh` compile et copie la release (`51a7c71`) ; GI demi-résolution, `opt-level = 3` pour `creature_mesh` et `creature_core` en debug, `godot/bake/video.gd` (`VideoSettings` : préréglage, netteté 100 % par défaut, limite d'images, synchronisation verticale, plein écran, réglages séparés par clé ; `1791398`) ; cache mémoire des peaux dans le pont (`cbc54de`, 14 tests du pont au vert, pas encore dans la DLL) ; socle du précalcul `godot/bake/{disk_cache,loader,step,curtain}.gd` avec tests `DISK_CACHE: PASS` et `LOADER: PASS` (`7119ad1`).
+  - En cours : `godot/bake/warmup.gd` (agent) ; test UDP lancé cinq fois puis parcours `--autoplay --haste --shots=out/studio/integration` (agent).
+  - Envoyé : listes d'optimisations et demandes vidéo à `dir-monde`, `dir-creatures`, `dir-jeu`, `dir-son`.
+  - Reste du lot : reconstruire la DLL release (annoncer avant), `verify.sh`, mesure avant/après (la GI demi-résolution se bascule par `RenderingServer.gi_set_use_half_resolution` pour comparer), note au producteur.
+  - Pour reprendre après une coupure : `git log --oneline -8`, `git status --short godot/bake crates/godot_bridge scripts`, puis ce journal.
