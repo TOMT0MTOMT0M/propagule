@@ -1,0 +1,73 @@
+# PROPAGULE
+
+Jeu d'évolution « de la cellule aux étoiles » : le joueur façonne une espèce (éditeur de créatures), la fait survivre dans un écosystème simulé, puis la mène à la tribu, à la civilisation et à l'espace. Rendu réaliste, solo et multijoueur jusqu'à 12 joueurs (coop ou espèces rivales sur la même planète), open source sous GPL v3, sortie Steam.
+
+**Jeu original.** Aucun nom, créature, pièce d'éditeur, écran, texte, niveau, musique ni asset repris d'un jeu existant (Spore, Thrive ou autre). On étudie des mécaniques de genre, on ne recopie pas un jeu.
+
+Le plan complet, les jalons et les décisions de départ sont dans `MASTER_PROMPT.md`. Les repos à réutiliser sont en annexe du master prompt.
+
+## Carte du dépôt
+
+- `crates/creature_core` : génome, format de recette, migrations, validation, statistiques. Rust pur, partagé avec le serveur.
+- `crates/creature_mesh` : champ implicite, maillage, poids, UV, LOD. Rust pur, en tâches de fond.
+- `crates/core_sim` : règles, ECS (`bevy_ecs` seul), écosystème, évolution, génération. Aucune dépendance à Godot.
+- `crates/protocol` : `Command`, `Snapshot`, `Event`, versionnés.
+- `crates/server` : boucle autoritaire, zones d'intérêt, sauvegardes.
+- `crates/transport` : canal mémoire (solo), Steam (multijoueur), UDP (tests et serveur dédié).
+- `crates/godot_bridge` : pont gdext. Seule crate qui dépend de Godot.
+- `godot/` : rendu, interface, sons, éditeurs, contrôles. Aucune règle de jeu.
+- `docs/gdd/` : design. `docs/specs/` : une spec par tâche. `docs/adr/` : décisions techniques. `docs/perf/` : budgets et mesures.
+- `scripts/` : `verify.sh`, `smoke.sh`, `shot.sh`, `net-test.sh`.
+- `tests/visual/` : images de référence.
+
+## Invariants
+
+- Les règles vivent en Rust. Godot lit l'état et l'affiche.
+- Serveur autoritaire partout. Le solo est le même serveur, en local, par le canal mémoire : jamais d'accès direct à l'état depuis le client.
+- Le client n'envoie que des `Command` et ne reçoit que des `Snapshot` et des `Event`.
+- Déterminisme strict (entiers ou virgule fixe, PRNG Rust figé et versionné) pour la génération, la génétique, l'évolution et l'économie. Flottants admis pour le mouvement et l'animation : le serveur tranche.
+- On transporte la recette d'une création (génome, 2 à 8 Ko, données pures), jamais son maillage, ni scène, ni script.
+- Les stats d'une créature découlent de sa morphologie (masse, leviers, surface, coût métabolique), pas d'une liste de pièces.
+- Tous les joueurs d'une session sont dans la même phase.
+- Version de Godot et de chaque crate figées (ADR 0001). Ne jamais les monter sans l'accord de Tom.
+
+## Code tiers
+
+Le jeu est open source sous GPL v3. Règle : **copier d'abord, écrire ensuite.** Avant d'écrire un système, cherche-le dans les repos de l'annexe du master prompt et reprends le code existant.
+
+- Code réutilisable tel quel : MIT, BSD, Apache-2.0, MPL-2.0, GPL v3 (dont Thrive). Garde les en-têtes de licence et note chaque emprunt dans `THIRD_PARTY.md` (nom, URL, licence, commit, fichiers repris).
+- Assets : CC0 de préférence ; CC-BY avec crédit. Les assets de Thrive et Megascans ne se reprennent pas tant que leur licence n'a pas été lue et notée.
+- Interdit : dépôt sans licence, licence « recherche » ou non commerciale, et tout ce qui vient d'un jeu propriétaire.
+- Copier du code n'est pas copier un jeu : le nom, les créatures, les pièces, l'interface, les textes, les niveaux et la musique de PROPAGULE restent originaux, y compris vis-à-vis de Thrive.
+- Aucun serveur MCP ni plugin sans l'accord de Tom.
+
+## Commandes
+
+- Vérification complète : `bash scripts/verify.sh` (rend PASS, FAIL ou UNVERIFIED).
+- Tests Rust : `cargo test --workspace`
+- Lint : `cargo clippy --workspace --all-targets -- -D warnings`
+- Formatage : `cargo fmt --all` ; GDScript : `gdformat godot/` et `gdlint godot/`
+- Scène de fumée : `bash scripts/smoke.sh` (demande `GODOT4_BIN`)
+- Capture de rendu : `bash scripts/shot.sh <scène>` (avec fenêtre : `--headless` ne dessine rien)
+- Test réseau : `bash scripts/net-test.sh` (un serveur, deux clients, empreintes d'état comparées)
+
+Un code de sortie 0 de Godot ne prouve rien : un script ou un shader cassé sort quand même en 0. Seuls comptent les logs sans `SCRIPT ERROR`, `SHADER ERROR` ni `ERROR:`, et la ligne `SMOKE: PASS`.
+
+## Définition de « fini »
+
+- `scripts/verify.sh` rend PASS.
+- Si la tâche se voit : une capture lue et comparée à la référence.
+- Si elle touche au réseau : `net-test.sh` passe.
+- Si elle touche au rendu : le budget de `docs/perf/` est tenu, mesure à l'appui.
+- Le `reviewer` l'a relue contre sa spec.
+
+## Façon de travailler
+
+- Toute tâche part d'une spec dans `docs/specs/` (`/spec`). Toute décision durable : un ADR (`/adr`).
+- Une branche et une PR par tâche. Jamais de commit direct sur `main`.
+- On ne commence un jalon que si le précédent est fini et amusant seul.
+- Délégation : simulation → `sim-dev`, créatures et planètes → `procgen-dev`, réseau → `net-dev`, rendu → `render-dev`, scènes et interface → `godot-dev`, décisions → `architecte`, exécutions → `test-runner`, relecture → `reviewer`.
+
+## Langue
+
+Code, identifiants et messages de commit en anglais. Specs, ADR, docs et commentaires de haut niveau en français.

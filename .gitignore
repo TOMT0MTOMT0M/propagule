@@ -1,0 +1,7 @@
+/target
+/godot/.godot/
+/godot/addons/propagule/bin/
+/_refs/
+/out/
+*.log
+*.tmp

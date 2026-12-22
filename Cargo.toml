@@ -1,0 +1,27 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/creature_core",
+    "crates/creature_mesh",
+    "crates/core_sim",
+    "crates/protocol",
+    "crates/server",
+    "crates/transport",
+    "crates/godot_bridge",
+]
+
+[workspace.package]
+edition = "2021"
+license = "GPL-3.0-or-later"
+publish = false
+
+# Versions figées (ADR 0001). Ne pas les monter sans l'accord de Tom.
+[workspace.dependencies]
+godot = { version = "=0.5.6", features = ["api-4-7"] }
+creature_core = { path = "crates/creature_core" }
+creature_mesh = { path = "crates/creature_mesh" }
+core_sim = { path = "crates/core_sim" }
+protocol = { path = "crates/protocol" }
+
+[workspace.lints.clippy]
+all = "warn"
