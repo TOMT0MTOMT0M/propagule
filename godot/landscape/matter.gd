@@ -51,13 +51,13 @@ static func salt() -> StandardMaterial3D:
 
 
 static func ice() -> StandardMaterial3D:
-	var out := mineral(Color(0.44, 0.63, 0.76), Color(0.16, 0.27, 0.36), 0.14, 0.35, 0.9)
+	var out := mineral(Color(0.58, 0.68, 0.74), Color(0.22, 0.29, 0.34), 0.14, 0.35, 0.9)
 	out.backlight_enabled = true
-	out.backlight = Color(0.12, 0.34, 0.48)
+	out.backlight = Color(0.14, 0.28, 0.36)
 	out.rim_enabled = true
 	out.rim = 0.35
 	out.emission_enabled = true
-	out.emission = Color(0.04, 0.12, 0.20)
+	out.emission = Color(0.02, 0.05, 0.08)
 	out.emission_energy_multiplier = 0.35
 	return out
 
