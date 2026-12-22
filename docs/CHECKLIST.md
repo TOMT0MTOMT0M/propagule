@@ -668,9 +668,9 @@ Décision de Tom : après l'intégration complète. Hors des comptes « à faire
 |---|---|---|
 | ✅ | Neige volumétrique : épaisseur réelle, le corps s'y enfonce | `snow/snow.gd` : manteau à congères, surface déplacée près de la créature, enfoncement selon la masse ; ralentissement et coût à porter en Rust (`out/essaim/vague-10/besoins-pont.md`) |
 | 🟧 | Neige détruite par la créature : sillon du corps, empreintes profondes, neige poussée et projetée, traces qui se recomblent sous la chute | fait et vu sur captures (`snow/snow_map.gd`, `spray.gd`) ; poudre au battement d'ailes et neige des branches peu visibles, boue et herbe : le corps couche l'herbe seulement |
-| ⬜ | Ailes sans traversée du corps : collisions voiles/corps/sol au repos, au pliage et en vol | les voiles traversent le tronc |
-| ⬜ | Voiles et peaux simulées comme un tissu : tension, plis, flottement au vent et à la vitesse, inertie au battement | voiles rigides |
-| ⬜ | Peau souple : glissement sur les muscles, plis aux articulations, tremblement des chairs à l'impact | peau collée au squelette |
+| 🟧 | Ailes sans traversée du corps : collisions voiles/corps/sol au repos, au pliage et en vol | fait et vu sur le banc et la rive (`locomotion/veil_cloth.gd`, `flesh.gd`) ; restent 2,6 cm au pire en course, quelques croisements brefs aile avant/arrière en vol et à la pose |
+| 🟧 | Voiles et peaux simulées comme un tissu : tension, plis, flottement au vent et à la vitesse, inertie au battement | `locomotion/veil_cloth.gd`, `veil_rig.gd`, `creature/shaders/wing.gdshader` : fait et vu ; contre-jour et vent fort sur la rive à juger |
+| 🟧 | Peau souple : glissement sur les muscles, plis aux articulations, tremblement des chairs à l'impact | `locomotion/soft_flesh.gd`, `skin.gdshader` : plis visibles au cou, à la gorge et aux genoux ; ballottement du ventre à juger en mouvement |
 
 ## Annulées
 
