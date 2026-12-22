@@ -105,12 +105,45 @@ Après une nuit réussie, 7 s avant le bilan : le soleil monte de 13 degrés, do
 qui passe (`day_light.gd`, `apply(hour, rise)`). Au gîte, la lueur d'appoint du corps est presque
 éteinte : plus de halo orangé sous la dalle.
 
+## Portée à l'aube (valeurs provisoires)
+
+- La créature pond en entrant au gîte ; à l'aube, trois petits se tiennent devant (`brood_view.gd`).
+  Stick ou flèches comparent (1, 2, 3 directement), « agir » ou « bondir » garde. Le petit gardé est le
+  corps du jour suivant et reste dans la sauvegarde (`body`).
+- Règle `creature_mesh::brood` : neuf natures ; un gain d'au moins 10 %, un prix d'au moins 2,5 %,
+  trois gains différents. Le premier petit répond à ce que la vie a demandé (courir, nager, bondir,
+  voler). Bornes : 8 à 45 kg, pointe 17 m/s, bond 1,8 m ; qui vole vole encore.
+- À l'écran, les écarts sont en pour cent, la valeur brute en petit.
+
+## Allures, courbe des jours, première mort (valeurs provisoires)
+
+- Pas, trot, course : faim et soif à 85, 110, 220 % (arrêt 70 %) ; entendu à 8, 14, 25 m (accroupi 2 m).
+- Jour 1 : la Coureuse seule, 82 % de sa pointe, avertit 2,6 s, charge 7 s. Jour 2 : maladie, avertit
+  2,2 s. Jour 3 : chaleur, 1,9 s. Ensuite 1,7 s. Jamais moins de 1,6 s ; deux menaces à la fois au plus.
+- Calme, Vive, Rude : écrites dans la règle (`shore/curve.rs`), aucun menu ne les propose encore.
+- La première mort de la partie est rattrapée sur place : réserves à moitié, plaie refermée, 30 s de
+  répit, la cause est dite.
+
+## Chute, chaleur, maladie (valeurs provisoires)
+
+- Chute : le corps encaisse une hauteur tirée de ses pattes, de son bond et de sa masse
+  (`safe_fall_mm`) ; au-delà il est blessé, au-delà de trois fois il meurt. On tombe d'un aplomb.
+- Chaleur : au-delà de 34 °C ressentis (soleil +7, course +8, mouillé −16). Brûlant à 70 % : plus lent,
+  deux fois plus de soif ; à 100 %, 25 s pour trouver l'ombre ou l'eau.
+- Maladie : une plaie jamais lavée à l'eau vive. Plus lent, une fois et demie plus de besoins, mortelle
+  en 4 min ; deux pousses ou 12 s de repos au gîte la guérissent, et la portée y résiste. L'eau
+  croupie est dans la règle, mais aucune mare n'est encore posée.
+- L'Affût (dalle, au fond de l'eau) et l'Aplomb (éventail, pique du ciel, aussi sur ce qui vole) sont
+  écrits et testés (`shore/beasts.rs`), mais **endormis** : ils ne sont pas dessinés, et rien
+  d'invisible ne mord. Pour les réveiller : `pools` et `open_sky` dans `ShoreSim.begin`.
+- Creuser une motte : écrit dans la règle, non affiché, aucune motte posée.
+
 ## Reste à faire
 
 - Toutes les valeurs sont provisoires : personne n'a encore joué à la main.
 - Le relief est le même pour tous les lieux ; seuls le climat et le ciel changent.
 - `experience` et `touch_loss` sont lus par le pont mais pas affichés.
-- La lignée ne pond pas encore (spec 008) : une mort ramène la même créature.
+- Dessiner l'Affût et l'Aplomb, poser les eaux croupies et les mottes, un choix d'allure au menu.
 - En vol, la chasseuse ne tente rien d'autre que le guet : pas d'attaque au décollage.
 - Voiles sans rayons (planeur à patagium) : dessinées, pas déployées.
 - En ligne : le bilan et la rive ne passent pas par le protocole.

@@ -70,7 +70,8 @@ func _process(delta: float) -> void:
 	_clock += delta
 	var camera: Camera3D = _shore.land.walker.camera
 	var night: float = _shore._light.night
-	_frame(camera, delta)
+	if not _shore._brooding:
+		_frame(camera, delta)
 	_light_bodies(camera, night)
 	_ground_bodies()
 	_watch_hunter(camera, night)

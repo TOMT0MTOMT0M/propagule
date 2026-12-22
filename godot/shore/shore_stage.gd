@@ -13,6 +13,7 @@ signal counted(what: String)
 signal spoke(words: String, danger: bool)
 signal shot_wanted(title: String, wait: float)
 
+const BroodView := preload("res://shore/brood_view.gd")
 const Climate := preload("res://weather/climate.gd")
 const Controls := preload("res://shore/controls.gd")
 const Creature := preload("res://locomotion/creature.gd")
@@ -27,6 +28,7 @@ const Pilot := preload("res://shore/shore_pilot.gd")
 const Underwater := preload("res://shore/underwater.gd")
 const AirFeel := preload("res://shore/air_feel.gd")
 const NightSky := preload("res://shore/night_sky.gd")
+const Snow := preload("res://snow/snow.gd")
 const AMBIENCE := preload("res://audio/ambience/world_ambience.tscn")
 
 ## Noms du climat, dans l'ordre de `sites.gd`.
@@ -78,7 +80,15 @@ const CAUSES := [
 	"La soif t'a prise. La rivière n'est jamais loin.",
 	"Le froid t'a prise. Un gîte aurait gardé ta chaleur.",
 	"À bout de souffle, tu as coulé.",
+	"L'Affût t'a prise au bord de l'eau.",
+	"L'Aplomb est tombé du ciel.",
+	"La chute était trop haute pour ce corps.",
+	"Le soleil t'a prise. L'ombre et l'eau rafraîchissent.",
+	"La maladie t'a prise. Les pousses amères et le repos la soignent.",
 ]
+## Taille des petits à côté de leur mère, et calque des corps de `shore_shine.gd`.
+const YOUNG := 0.5
+const BODIES := 1 << 10
 
 ## Partie à ouvrir ou à reprendre, et arguments du jeu : posés avant l'entrée dans l'arbre.
 var state := {}
@@ -140,6 +150,15 @@ var _choke_at := 0.0
 var _sunrise := 0.0
 var _finished := false
 var _won := false
+## La portée de cette nuit : ce que dit la règle, puis les corps, chacun sous un support réduit.
+var _litter: Array = []
+var _young: Array[Creature] = []
+var _holders: Array[Node3D] = []
+var _heir := -1
+var _brooding := false
+var _family := 0
+var _genome := {}
+var _was_up := false
 
 
 func _ready() -> void:
@@ -154,17 +173,18 @@ func _ready() -> void:
 	var family := CreatureBody.heir_family(cell)
 	if options.has("family"):
 		family = clampi(int(options["family"]), 0, 3)
-	var coat := _look(3 + family, HEIR_SIZES[family])
-	coat["heritage"] = _genes(cell)
-	if family == 2:
-		# Même plan de corps que la chasseuse : le pelage doré les distingue.
-		coat["skin"].merge(COAT, true)
-		coat["down_root"] = Color(0.20, 0.11, 0.035)
-		coat["down_tip"] = Color(0.72, 0.54, 0.24)
 	var recipe := CreatureBody.heir(cell)
+	# Un petit choisi à l'aube a remplacé le corps venu de la cellule.
+	var bred := Marshalls.base64_to_raw(str(state.get("body", "")))
 	if options.has("family"):
 		recipe = CreatureBody.sample(3 + family)
-	player.grow(recipe, coat)
+	elif not bred.is_empty():
+		recipe = bred
+		family = clampi(int(state.get("family", family)), 0, 3)
+	_family = family
+	_genome = _genes(cell)
+	if not player.grow(recipe, _coat()):
+		player.grow(CreatureBody.heir(cell), _coat())
 	var prey := _look(5, HUNTER_SIZE)
 	prey["organs"] = "hunter"
 	hunter.grow(CreatureBody.hunter(), prey)
@@ -189,6 +209,7 @@ func _ready() -> void:
 	await get_tree().physics_frame
 	_begin()
 	add_child(NightSky.new(self))
+	add_child(Snow.new(self))
 	_reach = leg * 5.6
 	_ready_to_play = true
 	_advance(1.0 / 60.0)
@@ -226,6 +247,10 @@ func snapshot() -> Dictionary:
 		"site": str(state.get("site", "")),
 		"cell": state.get("cell", ""),
 		"day": _day + int(_won),
+		"body": state.get("body", ""),
+		"family": _family,
+		"mercy": state.get("mercy", true),
+		"hardy": state.get("hardy", false),
 		"shore": Marshalls.raw_to_base64(_sim.save()) if _sim != null and not _finished else "",
 	}
 
@@ -240,6 +265,7 @@ func restart() -> void:
 		_say("again")
 	else:
 		_day += 1
+		_adopt()
 		_begin_day(PackedByteArray())
 		_say("new_day")
 	_put(hunter, _lair, 0.0)
@@ -261,7 +287,107 @@ func nearest_plant(at: Vector2) -> Vector2:
 	return best
 
 
+# --- La portée ---
+
+
+## Les trois petits poussent dans des fils pendant que la mère dort.
+func _lay() -> void:
+	if not _young.is_empty():
+		return
+	var recipe := Marshalls.base64_to_raw(str(state.get("body", "")))
+	if recipe.is_empty() or options.has("family"):
+		var cell := Marshalls.base64_to_raw(str(state.get("cell", "")))
+		recipe = CreatureBody.heir(cell)
+		if options.has("family"):
+			recipe = CreatureBody.sample(3 + _family)
+	_litter = CreatureBody.litter(recipe, _sim.habits(), int(state.get("seed", "1")) + _day)
+	for young: Dictionary in _litter:
+		var small := Creature.new()
+		small.grow(young["recipe"], _coat())
+		_young.append(small)
+
+
+## Le matin, devant le gîte : on regarde les trois, on en garde un.
+func _brood() -> void:
+	_lay()
+	if _litter.is_empty():
+		return
+	for small in _young:
+		while not small.is_grown():
+			await get_tree().process_frame
+	var side := den.mouth.orthogonal()
+	land.clear_brush(den.place + den.mouth * 4.2, 3.4)
+	var apart := maxf(player.plan.hip_height * YOUNG * 3.6, 1.5)
+	for i in _young.size():
+		var at := den.place + den.mouth * 4.2 + side * apart * (i - (_young.size() - 1) * 0.5)
+		var holder := Node3D.new()
+		# Réduit autour du point où il se tient : ses pieds restent au sol.
+		var foot := Vector3(at.x, land.ground.height(at.x, at.y), at.y)
+		holder.position = foot * (1.0 - YOUNG)
+		holder.scale = Vector3.ONE * YOUNG
+		add_child(holder)
+		holder.add_child(_young[i])
+		_young[i].setup(at, atan2(den.mouth.x, den.mouth.y) + 0.5)
+		_lit(_young[i])
+		_holders.append(holder)
+	_brooding = true
+	var view := BroodView.new(_litter, _young)
+	if _pilot != null:
+		view.alone = 6.0
+		view.picked = _day % _litter.size()
+	_hud.add_child(view)
+	_hud._column.hide()
+	shot_wanted.emit("12-portee", 3.0)
+	_heir = await view.chosen
+	_young[_heir].cry("content")
+	state["body"] = Marshalls.raw_to_base64(_litter[_heir]["recipe"])
+	print("SHORE: hatchling %d kept, nature %d" % [_heir, _litter[_heir]["nature"]])
+	view.queue_free()
+	await get_tree().create_timer(0.8, false).timeout
+
+
+func _lit(body: Creature) -> void:
+	for part: VisualInstance3D in body.find_children("*", "VisualInstance3D", true, false):
+		part.layers |= BODIES
+
+
+## Le petit gardé, devenu grand, prend la place de sa mère.
+func _adopt() -> void:
+	_brooding = false
+	_hud._column.show()
+	if _heir >= 0:
+		var mother := player
+		player = _young[_heir]
+		player.reparent(self, false)
+		_wet.erase(mother)
+		mother.queue_free()
+		player.rig.footfall.connect(_on_step.bind(player))
+		_reach = float(player.body.capabilities()["leg_length"]) * 5.6
+		_span = player.span()
+		_feel.queue_free()
+		_feel = AirFeel.new(self)
+		add_child(_feel)
+	for holder in _holders:
+		holder.queue_free()
+	_holders.clear()
+	_young.clear()
+	_litter.clear()
+	_heir = -1
+	_put(player, _start, PI * 0.5)
+
+
 # --- Mise en place ---
+
+
+func _coat() -> Dictionary:
+	var coat := _look(3 + _family, HEIR_SIZES[_family])
+	coat["heritage"] = _genome
+	if _family == 2:
+		# Même plan de corps que la chasseuse : le pelage doré les distingue.
+		coat["skin"].merge(COAT, true)
+		coat["down_root"] = Color(0.20, 0.11, 0.035)
+		coat["down_tip"] = Color(0.72, 0.54, 0.24)
+	return coat
 
 
 func _look(index: int, size: float) -> Dictionary:
@@ -346,7 +472,12 @@ func _begin_day(saved: PackedByteArray) -> bool:
 		"plants": spots,
 		"kinds": kinds,
 		"cold": cold,
+		"day": _day,
+		"mercy": state.get("mercy", true),
+		"hardy": state.get("hardy", false),
 	}
+	var able := player.body.capabilities()
+	_place.merge({"walk": able["walk"], "cruise": able["cruise"], "safe_fall": able["safe_fall"]})
 	_sim = ClassDB.instantiate("ShoreSim")
 	var sound: bool = _sim.begin(_place, saved)
 	now = _sim.state()
@@ -391,6 +522,10 @@ func _advance(delta: float) -> void:
 	_drive_hunter()
 	_carry(player, delta)
 	_carry(hunter, delta)
+	if _brooding:
+		for i in _young.size():
+			_young[i].rig.look_target = land.walker.camera.global_position
+			_young[i].advance(delta)
 	if not _finished:
 		now = _sim.tick(_senses(), delta)
 		for event: Dictionary in _sim.events():
@@ -417,7 +552,20 @@ func _advance(delta: float) -> void:
 
 func _senses() -> Dictionary:
 	var able := player.motor
+	var up := able.air == Creature.Motor.Air.FLIGHT
+	var leapt := up and not _was_up
+	_was_up = up
+	var fall: float = player.body.take_fall()
+	var sky: RefCounted = land.weather.sky.director.state
 	return {
+		# L'eau amortit ; la terre, non.
+		"fall": fall if land.depth_at(able.position) < 0.3 else 0.0,
+		"leapt": leapt,
+		"altitude": able.altitude,
+		"under": able.under,
+		"cover": land.tree_gap(able.position) < 2.4,
+		"warmth": sky.temperature,
+		"sun": (1.0 - clampf(sky.cloud, 0.0, 1.0)) * (1.0 - _light.night),
 		"player": able.position,
 		"speed": able.speed,
 		"running": able.speed > able.cruise_speed * 1.05,
@@ -499,7 +647,8 @@ func _drive_hunter() -> void:
 	var able := hunter.motor
 	var goal: Vector2 = now["goal"]
 	var to := goal - able.position
-	var paces := [able.walk_speed, 0.0, able.cruise_speed * 0.85, 0.0, able.top_speed, 3.2]
+	var paces := [able.walk_speed, 0.0, able.cruise_speed * 0.85, 0.0]
+	paces.append_array([able.top_speed * float(now["fierce"]), 3.2])
 	hunter.wish_speed = paces[now["mood"]]
 	hunter.wish = to.normalized() if to.length() > 1.0 else Vector2.ZERO
 	hunter.rig.look_target = Vector3.INF
@@ -692,7 +841,15 @@ func _move_camera(delta: float) -> void:
 	if able.under:
 		reach = maxf(_reach * 1.15, _span * 0.6)
 	var eye := target + turn * Vector3(0.25 * hip, 0.25 * hip + 0.12 * far * soar, reach)
-	if now["resting"]:
+	if _brooding:
+		var mid := den.place + den.mouth * 4.2
+		var out := mid + den.mouth * maxf(player.plan.hip_height * 4.6, 4.6)
+		target = Vector3(mid.x, land.ground.height(mid.x, mid.y), mid.y)
+		eye = Vector3(out.x, target.y + 1.25, out.y)
+		# Les cartes tiennent le bas de l'image : la portée se tient au-dessus.
+		target.y -= 0.55
+		turn = Basis.looking_at(target - eye)
+	elif now["resting"]:
 		# On dort : la vue recule devant l'entrée et regarde la nuit passer.
 		var out := den.place + den.mouth * 7.0 + den.mouth.orthogonal() * 2.5
 		eye = Vector3(out.x, den.position.y + 1.7, out.y)
@@ -880,16 +1037,52 @@ func _hear(event: Dictionary) -> void:
 			shot_wanted.emit("10-nuit", 1.0)
 		ShoreSim.SHELTERED:
 			player.cry("content")
+			_lay()
 			_say("sheltered")
 			counted.emit("den")
 			saved.emit()
 			shot_wanted.emit("11-gite", 0.6)
+		ShoreSim.SPARED:
+			_spare(int(event["detail"]))
+		ShoreSim.FELL:
+			player.cry("pain")
+			_shake = 1.0
+			_hud.hurt()
+			_say("fell")
+		ShoreSim.SCORCHED:
+			_say("scorched")
+		ShoreSim.FOUL:
+			_say("stale")
+		ShoreSim.SICKENED:
+			_say("sickened")
+		ShoreSim.CURED:
+			state["hardy"] = true
+			_say("cured")
+		ShoreSim.WASHED:
+			_say("washed")
 		ShoreSim.DIED:
 			_finish(int(event["detail"]))
 		ShoreSim.DAWN:
 			_finish(-1)
 	if options.has("autoplay"):
 		print("SHORE: %5.1f s  event %d %d" % [_time, event["type"], event["detail"]])
+
+
+## La première mort de la partie, rattrapée : on repart sur place, et on sait pourquoi.
+func _spare(cause: int) -> void:
+	state["mercy"] = false
+	player.cry("pain")
+	_shake = 1.0
+	_hud.hurt()
+	if player.motor.swimming or player.motor.under:
+		_put(player, _nearest_bank(player.motor.position), player.motor.heading)
+		_eye = Vector3.INF
+		_trail = Vector3.INF
+	_line_age = INF
+	_say("spared")
+	spoke.emit(CAUSES[cause] + " Pour cette fois, tu te relèves.", true)
+	shot_wanted.emit("09-rattrapee", 0.6)
+	saved.emit()
 
 
 func _finish(cause: int) -> void:
@@ -913,6 +1106,7 @@ func _finish(cause: int) -> void:
 	if tally["deaths"] > 0:
 		rows.append(["Morts", str(tally["deaths"])])
 	if cause < 0:
+		await _brood()
 		if tally["wounds"] == 0 and tally["deaths"] == 0:
 			counted.emit("clean_night")
 		ended.emit(true, "L'aube", "La nuit est passée. Ta lignée tient la rive.", rows)
@@ -989,6 +1183,8 @@ func _advise(delta: float) -> void:
 	var hour: float = now["hour"]
 	var checks := [
 		["drown", player.motor.swimming and player.motor.winded],
+		["unwashed", now["unwashed"] and _day > 1],
+		["sick", now["sick"]],
 		["cold", now["heat"] < 0.6 and not player.motor.swimming],
 		["swim", player.motor.swimming],
 		["current", _depth(player) > 0.2],

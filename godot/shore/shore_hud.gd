@@ -54,7 +54,7 @@ var _seen := {&"hunger": 0.0, &"thirst": 0.0, &"heat": 0.0}
 var _column := VBoxContainer.new()
 var _body := GlassBody.new()
 var _gauges := {}
-var _alerts := Chips.new([&"wound", &"hunger", &"thirst", &"heat"] as Array[StringName])
+var _alerts := Chips.new([&"wound", &"sick", &"stew", &"hunger", &"thirst", &"heat"] as Array[StringName])
 var _prompt := Chips.new([&"act"] as Array[StringName], Control.SIZE_SHRINK_CENTER)
 var _caps := Node2D.new()
 var _lesson := ""
@@ -117,6 +117,9 @@ func show_state(state: Dictionary, breath: float, lungs := 1.0) -> void:
 		_recovering = drowned < _drowned
 		_drowned = drowned
 	_alert(&"wound", "Blessée" if state["wounded"] else "", true)
+	_alert(&"sick", "Malade" if state.get("sick", false) else "", state.get("illness", 0.0) > 0.6)
+	var stew: float = state.get("stew", 0.0)
+	_alert(&"stew", "Brûlante" if stew >= 0.7 else "", stew >= 0.95)
 	_alert(&"hunger", "Affamée" if state["hunger"] <= URGENT else "", state["hunger"] <= 0.0)
 	_alert(&"thirst", "Assoiffée" if state["thirst"] <= URGENT else "", state["thirst"] <= 0.0)
 	_alert(&"heat", "Transie" if state["heat"] <= LOW else "", state["heat"] <= URGENT)
