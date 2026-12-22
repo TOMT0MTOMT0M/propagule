@@ -1,0 +1,71 @@
+# Le son de la Trame
+
+Mis à jour le 22/12/2026.
+
+La Trame est l'éditeur de créature à la sortie de l'eau ([spec 011](../specs/011-la-trame-editeur-de-creature.md)). `godot/audio/trame/trame_sound.gd` sonorise ses gestes et la construction du corps (os, muscles, peau, première inspiration). Retour à [la vue d'ensemble](README.md).
+
+```gdscript
+const Sound := preload("res://audio/trame/trame_sound.gd")
+
+var sound := Sound.new()
+add_child(sound)
+sound.breath_wanted.connect(_first_breath)   # à vous de jouer l'inspiration
+sound.open()
+sound.gesture(&"diet", 0.4)                  # prix dépensé, 0 à 1
+sound.stage(&"bones", 0.2)                   # à chaque image pendant la construction
+sound.bone_set(0.25, Vector3(0.4, 0.0, 0.0))
+```
+
+Les sons sont calculés à la création du nœud, dans un fil de travail. **Tout appel avant la fin est sans effet** (`is_ready()`). Le nœud continue en pause.
+
+## L'API
+
+| Appel | Effet |
+|---|---|
+| `open()`, `close()` | eau à l'ouverture et à la fermeture de l'écran |
+| `gesture(kind, cost)` | `kind` : `diet`, `mouth`, `eyes`, `frame` ; `cost` 0 à 1, trois paliers de hauteur (plus cher, plus grave) |
+| `refuse()` | choix trop cher |
+| `stage_started(nom)`, `stage(nom, progression)`, `stage_finished(nom)` | étapes de construction, progression 0 à 1 |
+| `bone_set(length_m, position)` | un os se dépose |
+| `part_set(kind)` | `mouth` ou `eye` (au singulier) |
+| `is_ready()` | les sons sont prêts |
+| signal `breath_wanted` | 0,5 s de silence après le début de l'étape `breath` : jouer l'inspiration |
+
+## Les étapes et les plages
+
+- `bones` : un grain continu. `muscles` : un frottement. `skin` : un souffle qui s'assombrit (de 1900 à 170 Hz) et s'éteint en se fermant. `breath` : silence puis le signal. L'étape `parts` de l'animation n'a pas de couche continue : ses sons viennent de `part_set`.
+- Les couches suivent la **vitesse** de la progression : plein niveau à 0,55 par seconde, muettes si la progression s'arrête. Relâcher, reprendre ou reculer ne fait pas de clic.
+- **Longueur d'os** : de 0,03 m (note la plus aiguë) à 1,2 m (la plus grave), sur les notes du motif.
+- **Largeur** : `position.x` à ±1,5 m place l'os tout à fait sur le côté.
+
+Les os et les pièces vont sur le bus `Sfx`, les gestes, `refuse`, `open` et `close` sur `Ui`.
+
+## Ce qui est branché
+
+- **L'écran** `godot/editor/trame.gd` (en cours chez la direction jeu) appelle déjà `open`, `close`, `refuse` et `gesture` avec `diet`, `mouth`, `eyes`. **Le jeu n'ouvre pas encore cet écran** (seule une scène d'essai l'utilise, d'après une recherche).
+- **La construction** (`godot/creature/build/body_build.gd`) émet des signaux de mêmes noms et signatures. Ils ne sont reliés au son que dans la scène d'essai `creature/build/build_proof.gd` :
+
+```gdscript
+for signal_name in ["stage_started", "stage", "stage_finished", "bone_set", "part_set"]:
+    build.connect(signal_name, Callable(sound, signal_name))
+```
+
+Donc **rien de la Trame ne s'entend en jeu** aujourd'hui. Le [tableau son](../studio/dir-son.md) dit que l'écran et l'animation n'existent pas : c'est dépassé, ils existent mais ne sont pas reliés au jeu.
+
+## Essayer
+
+```bash
+godot --headless --path godot --script res://audio/trame/trame_proof.gd -- --out=T:/propagule/out/studio/son/wav
+```
+
+Écrit chaque recette (`trame_*.wav`), les gestes (`trame_gestes`), une construction (`trame_construction`) et une construction interrompue (`trame_interrompue`), avec les mêmes règles que le nœud. Échos et réverbération n'y sont pas.
+
+## Régler
+
+Niveaux des couches : `LAYER_DB` (`trame_mix.gd`). Niveaux des sons brefs : les méthodes du même fichier. Recettes : `trame_voices.gd`.
+
+## Limites connues
+
+- Jamais écoutée. Doutes : succion de la bouche (assombrie au lot 10), peau qui peut sonner « whoosh ».
+- Niveaux non calés contre la musique (vers -27 LUFS).
+- Variantes des gestes jugées presque identiques : en cours de correction au 22/12/2026.

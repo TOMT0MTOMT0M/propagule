@@ -4,7 +4,7 @@ Relevé au commit `d8b3b2f`, d'après l'historique, les tableaux du studio et le
 
 Tom a joué à la main à midi. Son verdict : « bonne ébauche ».
 
-`VERIFY: PASS` relancé par le producteur à 12 h 17. Les commits faits depuis n'ont pas été revérifiés pour ce relevé.
+Vérification de référence (`bash scripts/verify-commit.sh`, sur l'état commité) : `VERIFY: PASS` au commit `29a8b68`, puis parcours automatique `TOUR: PASS` (menu à l'aube) vers 14 h. Les commits faits depuis n'ont pas été revérifiés pour ce relevé. Détail : [technique/verifier-et-lancer.md](technique/verifier-et-lancer.md).
 
 ## Le jeu aujourd'hui
 
@@ -26,7 +26,7 @@ Une première fois, et après toute modification du Rust (Git Bash, fenêtres Go
 bash scripts/smoke.sh
 ```
 
-Le script compile et copie le pont en release. Dans le studio, seule `dir-technique` le reconstruit ([charte](studio/README.md)).
+Le script compile et copie le pont en release, depuis l'arbre en cours. Dans le studio, seule `dir-technique` reconstruit le pont du jeu : elle prend la DLL dans `out/verif/tree` après un `bash scripts/verify-commit.sh` au vert ([procédure](technique/verifier-et-lancer.md), [charte](studio/README.md)).
 
 Puis, en PowerShell :
 
@@ -80,8 +80,8 @@ Chaque point est porté par une direction du studio ; l'avancement est dans son 
 
 ## Jamais vérifié
 
-- **Le son à l'oreille** : aucune session ne peut écouter ; les sons sont seulement analysés. Extraits dans `out/studio/son/`.
-- **La performance** : aucune mesure à jour. Les gains notés dans [optimisation/](optimisation/) sont des estimations.
+- **Le son à l'oreille** : aucune session ne peut écouter ; les sons sont seulement analysés. Extraits dans `out/studio/son/`. Fonctionnement, branchements et limites du son : [son/](son/README.md). Pas encore relié au jeu : le son de la Trame, le frôlement d'herbe haute, le retrait du fond en danger sur la rive.
+- **La performance** : une première mesure sur la rive, machine chargée ([mesures.md](optimisation/mesures.md)) : 60 images/s non tenues (24,7 ms par image à 100 % de netteté, profil « élevé »). À refaire au calme. Les gains notés dans les listes de [optimisation/](optimisation/) restent des estimations.
 - **La manette**, dans aucun écran.
 - Ce que Tom n'a pas signalé n'est pas pour autant essayé : on ne sait pas jusqu'où son essai est allé (vol, plongée, nuit entière, portée).
 - **La durée réelle** d'une phase cellule et d'une journée, et la difficulté : toutes les valeurs de jeu sont provisoires.

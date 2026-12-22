@@ -1,0 +1,113 @@
+# Rendre et mesurer un son
+
+Mis à jour le 22/12/2026.
+
+Aucune session ne peut écouter. On écrit donc le son dans un fichier, puis on le mesure et on regarde son spectrogramme (une image des fréquences au fil du temps). Retour à [la vue d'ensemble](README.md).
+
+## Exporter
+
+`godot` désigne l'exécutable 4.8 (`$PROPAGULE_GODOT`, voir `.claude/essaim.md`). Lancer depuis la racine du dépôt, puis lire le log : Godot rend 0 même avec un script cassé. Une seule fenêtre Godot à la fois.
+
+| Quoi | Commande | Sortie |
+|---|---|---|
+| Cellule : détails et deux scènes | `godot --path godot res://scenes/audio_proof.tscn -- --cellule` | `out/studio/son/wav/` |
+| Cellule : sons bruts par famille | `godot --headless --path godot res://scenes/audio_proof.tscn -- --render=<famille,…>` | `out/essaim/son-2/` |
+| Rive, lot 3 (neige, ailes, plongée, orage) | `godot --headless --path godot -s res://audio/ambience/ambience_proof.gd -- lot3` | `out/studio/son/wav/` |
+| Rive, lot 8 (pas, gestes, souffle, détails) | même commande, `-- lot8` | idem |
+| Faune et annonces | même commande, `-- lot6 [graine=N] [sans-scenes]` | idem |
+| Voix | `godot --headless --path godot res://scenes/voice_proof.tscn -- --export` | idem |
+| Musique | `godot --headless --path godot --script res://audio/music/render.gd -- --out=<dossier>` | le dossier (sinon `user://musique`) |
+| Trame | `godot --headless --path godot --script res://audio/trame/trame_proof.gd -- --out=<dossier>` | le dossier (sinon `out/studio/son/wav/`) |
+| Mélange complet | `godot --headless --path godot -s res://audio/mix_proof.gd -- --out=<dossier> [--only=a,b]` | le dossier (sinon `user://mix`) |
+
+`audio_proof.gd` dit que, pour des scènes calées au son près, il faut ajouter `--write-movie <tmp.avi> --fixed-fps 60` avant le `--`. Les commandes `--headless` des scènes `.tscn` n'ont pas été relancées pour cette page.
+
+`out/` est ignoré par git (`.gitignore`) : WAV, MP3 et scripts qui s'y trouvent n'existent que sur la machine qui les a produits.
+
+## Fabriquer un MP3 et un spectrogramme
+
+```bash
+ffmpeg -y -i son.wav -b:a 128k son.mp3
+ffmpeg -y -i son.wav -lavfi "showspectrumpic=s=1600x600:legend=1:scale=log:drange=90" son.png
+```
+
+Les montages des extraits (plusieurs sons à la suite, parfois avec un gain d'écoute de +18 à +22 dB) ont été faits par des scripts jetables dans `out/studio/son/tmp/`. Il n'existe pas de script unique.
+
+## Mesurer le niveau
+
+```bash
+ffmpeg -nostats -i son.wav -af ebur128=peak=true -f null -
+```
+
+Lire le bloc « Summary » : `I` (LUFS intégrés), `LRA` (amplitude), `Peak` (crête vraie).
+
+## Le contrôle des WAV
+
+```bash
+python out/studio/son/tmp/dirson_check.py "out/studio/son/wav/*.wav"
+```
+
+Il signale `CLIP` (crête au-dessus de -1 dB), `BORD` (départ ou fin non nuls, donc clic), `MUET` (crête sous -40 dB), `DC` (composante continue). Le script n'étant pas versionné, le voici :
+
+```python
+# dir-son : contrôle de WAV (crête, RMS, bords, saut max entre échantillons, composante continue)
+import sys, glob, wave, numpy as np
+for f in sorted(glob.glob(sys.argv[1])):
+    w = wave.open(f); n = w.getnframes(); ch = w.getnchannels(); sw = w.getsampwidth()
+    a = np.frombuffer(w.readframes(n), dtype=np.int16 if sw == 2 else np.uint8).astype(np.float64)
+    a = a / 32768.0 if sw == 2 else (a - 128) / 128.0
+    a = a.reshape(-1, ch).mean(axis=1)
+    pk = 20*np.log10(max(np.abs(a).max(), 1e-9)); rms = 20*np.log10(max(np.sqrt((a**2).mean()), 1e-9))
+    edge = max(abs(a[0]), abs(a[-1])); jump = np.abs(np.diff(a)).max(); dc = a.mean()
+    flag = ("CLIP " if pk > -1.0 else "") + ("BORD " if edge > 0.02 else "") + ("MUET " if pk < -40 else "") + ("DC " if abs(dc) > 0.01 else "")
+    print(f"{f.split('/')[-1].split(chr(92))[-1]:28s} {n/w.getframerate():5.2f}s pk{pk:6.1f} rms{rms:6.1f} bord{edge:.3f} saut{jump:.2f} {flag}")
+```
+
+Attention : en mode boucle (`underwater`, `wing_glide`, `aurora`), un `BORD` ne veut pas dire un clic ; c'est le raccord qu'il faut regarder.
+
+## Les indicateurs du juge
+
+Une relecture « juge » a analysé le signal avec `out/studio/son/tmp/juge_a.py` à `juge_f.py` (non versionnés).
+
+| Indicateur | Ce qu'il dit | Repère tiré de son verdict |
+|---|---|---|
+| Platitude spectrale (100 à 8 000 Hz) | 0 : hauteur nette ; élevée : bruit | 0,42 à 0,45 = « bruit blanc sans forme » (pas `herbe`, `sable`) |
+| Tonalité | part d'énergie autour du pic le plus fort | près de 1 : sinus pur, « bip » |
+| Corrélation entre variantes | les variantes diffèrent-elles ? | 0,98 à 1,00 = identiques |
+| Part d'énergie par bande | infra-grave, aigus parasites | 21 à 49 % sous 60 Hz et 14 à 21 % vers 15-16 kHz = défauts |
+
+Ce sont des valeurs qui ont été **rejetées**, pas des seuils officiels : aucun seuil chiffré n'est écrit dans le tableau.
+
+## Les extraits (`out/studio/son/`, MP3 et PNG)
+
+| N° | Contenu |
+|---|---|
+| 01, 02, 03 | musique : menu ; globe ; jour, vol, danger |
+| 04, 05 | mélange de la rive : jour ; nuit avec averse et danger |
+| 06 | neige |
+| 07 | ailes |
+| 08 | plongée et première inspiration |
+| 09 | orage et ciel (tonnerre, rafales, aurore, étoile filante) |
+| 10, 11, 12, 13 | voix : cinq corps ; chasseurs ; états ; portée |
+| 14 | pas : matières |
+| 15 | gestes du corps |
+| 16 | souffle |
+| 17 | petits détails (gouttes, glace, insecte) |
+| 18, 19, 20 | Trame : gestes ; construction ; construction interrompue |
+| 21, 22, 23 | faune : appels ; soir puis nuit au niveau du jeu (très bas, -30 LUFS) ; annonces |
+| 24, 25, 26 | cellule : détails ; calme et énergie ; poursuite |
+| 27, 28 | musique : signatures ; sous la pluie |
+
+Les corrections en cours au 22/12/2026 peuvent rendre certains extraits dépassés : regarder leur date.
+
+## Ce que la mesure ne peut pas dire
+
+Les cinq points que seule une oreille peut trancher, d'après le juge (22/12/2026) :
+
+1. si les voix font « animal » ou « synthé vocal », surtout les cris proches, les insectes et la syrinx ;
+2. si l'herbe, le sable et la neige évoquent leur matière une fois calés sur le pas animé ;
+3. si le globe (64 % de silence) et le la tenu du menu sont sobres, ou vides et lassants ;
+4. si les quatre gestes de la Trame et les genres de chasseurs se reconnaissent sans regarder ;
+5. si la fatigue vient avec les fonds continus après vingt minutes de jeu.
+
+Plus généralement, la mesure ne dit pas si un son est agréable ou crédible, ni comment il rend sur les enceintes ou le casque du joueur, et un extrait n'est pas le jeu : rien ne remplace un essai en jouant.

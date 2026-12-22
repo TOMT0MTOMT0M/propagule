@@ -1,5 +1,7 @@
 # Voix des créatures : références et choix
 
+**Section 4 (prototype) dépassée (22/12/2026)** : plus de gestes, voix déduite du corps et non d'un préréglage seul, export dans `out/studio/son/wav/`. La recherche reste valable. État actuel : [son/voix-des-creatures.md](../son/voix-des-creatures.md).
+
 Recherche courte (22/12/2026). Licences relevées sur la page ou le fichier cité. Aucun code ni donnée n'a été repris.
 
 ## 1. Approches possibles

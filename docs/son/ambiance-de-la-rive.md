@@ -1,0 +1,89 @@
+# L'ambiance de la rive
+
+Mis à jour le 22/12/2026.
+
+Un seul nœud, `godot/audio/ambience/world_ambience.gd`, fait tout le son du monde de la rive : météo, rivière, faune, pas et gestes du corps. Le jeu lui pousse des valeurs ; il ne connaît aucune règle. Retour à [la vue d'ensemble](README.md).
+
+```gdscript
+var ambience := preload("res://audio/ambience/world_ambience.tscn").instantiate()
+add_child(ambience)
+ambience.connect_weather(weather)          # pluie, vent, neige, tonnerre
+ambience.footstep("boue", 45.0)
+```
+
+## API publique
+
+« Niveau » : reste en place jusqu'au prochain appel. « Coup » : à appeler à chaque événement. Valeurs de 0 à 1 sauf mention.
+
+| Méthode | Type | Effet |
+|---|---|---|
+| `connect_weather(weather)` | une fois | suit `rain_level`, `wind_level`, `thunder` ; lit neige et température |
+| `set_rain_level(l)`, `set_wind_level(l)`, `set_snow_level(l)` | niveau | à la main, sans météo |
+| `set_water_distance(m)` | niveau | mètres jusqu'à la rivière (`INF` : aucune) |
+| `set_snow_wetness(l)` | niveau | neige lourde au-dessus de 0,5 |
+| `set_night(l)` | niveau | fond plus bas, plus sombre, creusé d'accalmies ; faune rare |
+| `set_tension(l)` | niveau | danger : vent et eau baissent (-6 dB) et perdent leurs aigus |
+| `set_glide(l)` | niveau | air sur la voilure ; remettre à 0 |
+| `set_submerged(l)` | niveau | tête sous l'eau : tout s'étouffe |
+| `set_breath(rythme, profondeur, froid)` | niveau | cycles par seconde ; profondeur 0 : muet |
+| `aurora(l)` | niveau | souffle très haut |
+| `set_fauna_seed(n)` | une fois | mêmes espèces pour la même graine |
+| `announce(event, l)` | niveau | annonce d'un événement ; 0 éteint |
+| `thunder(m, force)` | coup | grondement maintenant ; distance en mètres |
+| `strike(m)` | coup | éclair : le grondement suit à 343 m/s |
+| `footstep(surface, kg)` | coup | un pas ; plus lourd, plus grave et plus fort |
+| `snow_dig(force)`, `snow_throw(force)` | coup | neige raclée (six par seconde au plus) ou projetée |
+| `wing(&"beat"` ou `&"snap", force)` | coup | battement, toile qui claque |
+| `dive(entering, m/s)` | coup | entrée ou sortie de l'eau |
+| `first_breath()` | une fois par nœud | première inspiration ; l'appelant retient si elle a eu lieu |
+| `drink()`, `chew(&"tendre"`, `&"dur"`, `&"chair")` | coup | gorgée, mâchoire |
+| `lie_down(kg)`, `shake(kg)` | coup | se coucher, s'ébrouer |
+| `land(kg, m/s)` | coup | atterrissage ; rien sous 0,3 m/s |
+| `brush(m/s)` | coup, répétable | frôlement d'herbe ; s'espace seul |
+| `meteor()` | coup | une note de verre lointaine |
+| `masking()` | lecture | part d'un pas couverte par pluie, vent, tonnerre, troupeau |
+| `is_bank_ready()` | lecture | sons de base calculés |
+| `animals = false` | propriété | fait taire la faune |
+
+**Surfaces** de `footstep` : `herbe`, `boue`, `neige`, `pierre`, `eau`, `sable`, `mousse`, `cendre`, `vase`. Une surface inconnue sonne comme `herbe`. Au-dessus de 80 kg, un choc sourd s'ajoute.
+
+## Ce qui se joue tout seul
+
+- **Rafales**, par vent soutenu.
+- **Gouttes** des feuilles après la pluie, d'autant plus longtemps qu'il a plu.
+- **Glace** qui craque : sous -6 °C à moins de 25 m de l'eau.
+- **Insecte** près de l'oreille : temps calme, chaud, de jour.
+- **Faune**.
+
+La température vient de la météo branchée (12 °C sinon).
+
+## Nuit, danger, masquage
+
+La nuit retire au lieu d'ajouter. `masking()` rend 0 (rien n'est couvert) à 1 : pluie et vent forts, un tonnerre récent ou un troupeau proche. **Aucune règle de jeu ne le lit encore** ; la règle « la pluie couvre le bruit des pas » reste à écrire.
+
+## La faune d'ambiance
+
+Des animaux qu'on entend sans les voir, avec la synthèse des [voix](voix-des-creatures.md). Corps types (`Voices.FAUNA`) : `echassier` (3 kg), `sac` (200 kg), `siffleur` (0,2 kg), `stridulant` (1 kg), `nocturne` (8 kg), `troupeau` (90 kg). La graine choisit l'espèce parmi 8 par corps.
+
+- De jour : les quatre premiers. La nuit (`set_night` ≥ 0,5) : `nocturne` et `stridulant`. Le `troupeau` seulement par `announce`.
+- Appels situés : direction, distance, air (aigus perdus au loin), retard du trajet. Un second individu répond 4 fois sur 10.
+- Toutes les 8 à 24 s, plus espacés la nuit, avec de longs silences. Muets sous forte pluie, neige ou grand vent.
+
+## Annonces
+
+`announce(event, niveau)`, pour `crue`, `brume`, `floraison`, `troupeau`, `carcasse` (mouches, d'un côté), `eboulis` (chutes répétées toutes les 9 à 16 s). Un nom inconnu est ignoré. La brume assourdit aussi vent, rivière et faune.
+
+## Branché dans `godot/shore/` aujourd'hui
+
+Météo, graine de faune, distance à l'eau, nuit, faune coupée quand la chasse commence, pas (`herbe`, `eau`, `neige`, `pierre`, `boue` seulement), neige creusée et projetée (signaux de `snow/snow.gd`), atterrir, s'ébrouer, plongée, première inspiration, ailes, plané, sous l'eau (`underwater.gd`), se coucher, souffle, manger (toujours `&"tendre"`), boire, annonces (le soir pour le lendemain), aurore, étoile filante et tonnerre (`night_sky.gd`).
+
+**Pas branché** : `brush` (frôlement d'herbe haute), `set_tension`, `masking`, surfaces `sable`, `mousse`, `cendre`, `vase` (il manque la donnée de matière du sol), `chew(&"dur"` / `&"chair")`. Rien ici n'a été essayé en jouant : contrôlé par recherche des appels.
+
+## Essayer et régler
+
+`ambience_proof.gd` écrit les sons en WAV (voir [rendre-et-mesurer.md](rendre-et-mesurer.md)). Les réglages sont les constantes en tête du fichier (`LOOPS`, `SHOTS`, `NIGHT_DB`, `TENSE_DB`, `CALLERS`, `EVENTS`) et les volumes dans les méthodes.
+
+## Limites connues
+
+- Jamais écoutée. Doutes : souffle au repos peut-être inaudible sous le vent, sable et frôlement proches d'un bruit sans forme, stridulant électronique, fond de vent qui couvre les appels.
+- Timbres en cours de correction au 22/12/2026.

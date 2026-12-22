@@ -1,5 +1,7 @@
 # Musique : le motif et son usage (décision 50)
 
+**En partie dépassé (22/12/2026)** : la notation du motif reste valable ; les scènes, les signatures (il y en a trois de plus) et les démos sont décrites dans [son/musique.md](../son/musique.md).
+
 ## Notation du motif
 Ré, 72 à la noire, 4/4, deux mesures. Ré4 (noire pointée), mi4 (croche), si4 (blanche), la4 (ronde).
 Demi-tons depuis le ré : 0, +2, +9, +7. Ni tierce ni septième : il se recolore (fa dièse en vol). Source : `godot/audio/music/motif.gd`.

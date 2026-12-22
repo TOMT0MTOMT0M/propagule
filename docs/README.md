@@ -44,18 +44,31 @@ Cinq sessions de direction et un producteur. Chaque direction tient son tableau.
 | [dir-technique.md](studio/dir-technique.md) | Tableau technique | vivant |
 | [pont.md](studio/pont.md) | Demandes d'accès au pont Rust | vivant |
 
+## `technique/` : comment ça marche
+
+Moteur, outils et pont, pour quelqu'un qui arrive sans contexte. Tenu par `dir-technique`.
+
+| Document | À quoi il sert | État |
+|---|---|---|
+| [verifier-et-lancer.md](technique/verifier-et-lancer.md) | Scripts de vérification, variables, reconstruction du pont, arguments du jeu | à jour |
+| [pont.md](technique/pont.md) | Fonctions du pont Rust classe par classe, et ce que la DLL contient | à jour |
+| [precalcul-et-chargement.md](technique/precalcul-et-chargement.md) | Cache disque, chargement par étapes, rideau, chauffe des shaders | à jour |
+| [reglages-video.md](technique/reglages-video.md) | `VideoSettings`, préréglages, netteté, GI | à jour |
+
 ## `optimisation/` : pistes relevées dans le code
 
-Lecture du code seule, aucune mesure : les gains sont estimés. Réparties entre les directions par [dir-technique](studio/dir-technique.md).
+Les listes viennent d'une lecture du code, sans mesure : les gains sont estimés. Les mesures sont dans `mesures.md`. Réparties entre les directions par [dir-technique](studio/dir-technique.md).
 
 | Document | Sujet | État |
 |---|---|---|
-| [rendu.md](optimisation/rendu.md) | Gains de rendu rapides | référence |
+| [rendu.md](optimisation/rendu.md) | Gains de rendu rapides | en partie dépassé |
 | [paysage.md](optimisation/paysage.md) | Paysage | référence |
-| [creature-et-rive.md](optimisation/creature-et-rive.md) | Créatures et rive | référence |
+| [creature-et-rive.md](optimisation/creature-et-rive.md) | Créatures et rive | en partie dépassé |
 | [cellule-interface-son-chargement.md](optimisation/cellule-interface-son-chargement.md) | Cellule, interface, son, chargements | référence |
-| [precalcul.md](optimisation/precalcul.md) | Précalcul et écran de chargement | référence ; socle construit (`godot/bake/`) |
+| [precalcul.md](optimisation/precalcul.md) | Précalcul et écran de chargement | en partie dépassé ; référence ; socle construit (`godot/bake/`) |
 | [reutilisation.md](optimisation/reutilisation.md) | Réemplois, doublons, idées | référence |
+| [mesures.md](optimisation/mesures.md) | Mesures de performance datées | relevé |
+| [chargement-rive.md](optimisation/chargement-rive.md) | Diagnostic des gels au chargement de la rive | en partie dépassé |
 
 ## `gdd/` : vision et recherche
 
