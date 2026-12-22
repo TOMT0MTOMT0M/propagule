@@ -6,6 +6,8 @@ Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, fin du s
 
 ## État
 
+**Arrêt du 22/12 à 21 h 45 (quota).** Cinq lots commités et dans la file de `perf.md`, rien en cours, aucun fichier du périmètre non commité, aucune fenêtre ni agent. Reprise : la « Suite » ci-dessous. Correction de `docs/optimisation/methode-grands-studios.md` (action n° 3 déjà faite) écrite, non commitée.
+
 **Chantier images par seconde (décision 88), depuis 20 h le 22/12 — une session neuve repart d'ici.** Règle : même image ou mieux, pour moins cher ; `dir-technique` seule mesure (`docs/studio/perf.md` : verrou `out/studio/perf.lock`, créneaux de mesure aux minutes 00–10 et 30–40, file des lots en bas de page).
 - `1b18ef6` **Lot 1, shader du sol** : matière qui ne peut pas gagner le mélange par hauteur non lue (ordre de lecture roche, mousse, galets, limon, litière ; borne prouvée) ; parallaxe à pas adaptatif (pas plus de pas que de demi-texels du mip lu) ; bruits de la bande mouillée et teinte lointaine du pré calculés seulement où ils comptent ; herbe : teinte du pré une fois par sommet. Preuve : captures à temps figé avant/après identiques au bruit près sur six vues (`sol-soir/fixe-avant` contre `fixe-1`). Inscrit dans la file, gain non mesuré.
 - `774ee34` **Lot 2, roches** (`solid.gdshader`) : mousse (trois vues, touffes) lue seulement là où elle peut prendre ; coulures sautées quand `stains` vaut zéro. Identique par construction, prouvé au bruit près.
