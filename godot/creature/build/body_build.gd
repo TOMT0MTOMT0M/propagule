@@ -363,7 +363,10 @@ func _announce(heard: bool) -> void:
 		_bone_due.clear()
 	# Un os à la fois, espacés : en rafale, l'oreille n'en distingue qu'un sur trois.
 	var clock := Time.get_ticks_msec()
-	if not _bone_due.is_empty() and clock - _bone_last >= BONE_GAP_MS:
+	# La file se vide plus vite quand elle s'allonge, pour finir avec l'étape des os.
+	var waiting := _bone_due.size()
+	var gap := BONE_GAP_MS if waiting <= 3 else (45 if waiting <= 8 else 30)
+	if waiting > 0 and clock - _bone_last >= gap:
 		var due: int = _bone_due.pop_front()
 		_bone_last = clock
 		bone_set.emit(_bones.lengths[due], _bones.middles[due])
