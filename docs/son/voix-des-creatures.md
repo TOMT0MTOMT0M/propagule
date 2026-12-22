@@ -48,6 +48,8 @@ Toutes les clés sont facultatives.
 
 ## Genres de chasseurs (`hunter_trait(genre)`)
 
+Depuis le lot 12B (`8a7f169`) chaque genre a sa partition rythmique, ses formants et son registre, et **remplace le type de source du cri** : `runner` en clics, `sky` et `fan` en syrinx, `raider` en stridulation ; la hauteur vient toujours de la masse. Un cri de chasseur dure 1,7 à 2,8 s. Mesuré : distance spectrale minimale entre genres 3,3 → 8,9 dB, corrélation d'enveloppe maximale 0,95 → 0,45. Pas fait : l'accident propre à chaque genre (sous-harmonique, saut, modulation). Non écouté ; `runner` pourrait sonner comme une crécelle.
+
 | Genre (alias français) | Signature |
 |---|---|
 | `runner` (`coureuse`) | roulement de clics qui accélère |
