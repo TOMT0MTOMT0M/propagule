@@ -27,14 +27,28 @@ vec3 dir(int i) {
 	return vec3(r * cos(t), z, r * sin(t));
 }
 
+// Bloc tombé puis usé : arêtes émoussées, base plate qui s'élargit, à peine litée.
 float rock(vec3 q) {
-	q += 0.12 * vec3(fbm(q * 1.3, 3), fbm(q * 1.3 + 7.0, 3), fbm(q * 1.3 + 13.0, 3));
-	float d = length(q / vec3(1.0, 0.72, 0.85)) * 0.85 - 0.86;
-	for (int i = 0; i < 13; i++) d = smax(d, dot(q, dir(i)) - 0.42 - 0.34 * hash(ivec3(i, 3, 3)), 0.07);
-	float strata = q.y * 7.0 + fbm(q * 1.5, 3) * 2.0;
-	d += 0.022 * abs(fract(strata) * 2.0 - 1.0) + 0.09 * fbm(q * 2.6, 5);
+	q += 0.11 * vec3(fbm(q * 1.2, 3), fbm(q * 1.2 + 7.0, 3), fbm(q * 1.2 + 13.0, 3));
+	// La jupe : le pied s'évase et s'enfonce, il ne rentre pas sous le bloc.
+	q.xz /= 1.0 + 0.30 * smoothstep(0.10, -0.55, q.y);
+	float d = length(q / vec3(1.0, 0.72, 0.85)) * 0.85 - 0.84;
+	for (int i = 0; i < 10; i++) d = smax(d, dot(q, dir(i)) - 0.46 - 0.34 * hash(ivec3(i, 3, 3)), 0.2);
+	d = smax(d, -q.y - 0.50, 0.04);
+	float strata = q.y * 6.0 + fbm(q * 1.5, 3) * 2.0;
+	d += 0.010 * abs(fract(strata) * 2.0 - 1.0) + 0.075 * fbm(q * 2.3, 4) + 0.008 * fbm(q * 9.0, 2);
 	float crack = abs(fbm(q * 1.4 + 31.0, 3));
-	return d + 0.05 * (1.0 - smoothstep(0.0, 0.05, crack));
+	return d + 0.022 * (1.0 - smoothstep(0.0, 0.07, crack));
+}
+
+// Galet roulé : un ellipsoïde aplati, à peine cabossé.
+float pebble(vec3 q) {
+	q += 0.10 * vec3(fbm(q * 1.1, 2), fbm(q * 1.1 + 7.0, 2), fbm(q * 1.1 + 13.0, 2));
+	vec3 r = vec3(0.92, 0.55, 0.74);
+	float k0 = length(q / r), k1 = length(q / (r * r));
+	float d = k0 * (k0 - 1.0) / max(k1, 1e-4);
+	for (int i = 0; i < 4; i++) d = smax(d, dot(q, dir(i)) - 0.55 - 0.3 * hash(ivec3(i, 3, 3)), 0.28);
+	return d + 0.012 * fbm(q * 5.0, 3);
 }
 
 // Cassure du béton : chaque éclat est un plan incliné au hasard, les arêtes tombent aux limites des cellules.
@@ -47,7 +61,7 @@ float chips(vec3 q, float size) {
 	vec3 n = vec3(hash(id + 101), hash(id + 131), hash(id + 171)) * 2.0 - 1.0;
 	return (dot(-off, n) * 0.8 + (hash(id + 201) - 0.5) * 0.9) * size;
 }
-float shatter(vec3 q) { return chips(q, 0.55) * 0.75 + chips(q + 5.0, 0.21) * 0.8 + chips(q + 9.0, 0.085) * 0.7; }
+float shatter(vec3 q) { return chips(q, 0.55) * 0.55 + chips(q + 5.0, 0.21) * 0.4 + chips(q + 9.0, 0.085) * 0.3; }
 
 float worn(vec3 q, float d) {
 	float spall = fbm(q * 1.5 + 4.0, 3) + chips(q, 0.16) * 0.8;
@@ -101,7 +115,7 @@ void main() {
 	ivec3 c = ivec3(gl_GlobalInvocationID);
 	if (any(greaterThanEqual(c, p.dims))) return;
 	vec3 q = (vec3(c) - vec3(p.dims - 1) * 0.5) * p.cell;
-	float d = p.kind == 0 ? rock(q) : p.kind == 1 ? slab(q) : p.kind == 2 ? footing(q) : wall(q);
+	float d = p.kind == 0 ? rock(q) : p.kind == 1 ? slab(q) : p.kind == 2 ? footing(q) : p.kind == 3 ? wall(q) : pebble(q);
 	field[(c.z * p.dims.y + c.y) * p.dims.x + c.x] = d;
 }
 """

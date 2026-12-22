@@ -565,20 +565,36 @@ static func _root_flare(wood: Builder, seed_value: int, trunk: float, rank: int)
 	rng.seed = seed_value + 977
 	var count := 6
 	var start := rng.randf() * TAU
+	var bark_noise := FastNoiseLite.new()
+	bark_noise.seed = seed_value
+	bark_noise.frequency = 1.0
 	for i in count:
 		var turn := start + TAU * i / count + rng.randf_range(-0.35, 0.35)
 		var out := Vector3(cos(turn), 0.0, sin(turn))
 		var side := Vector3(-out.z, 0.0, out.x) * rng.randf_range(-0.9, 0.9)
 		var reach := trunk * rng.randf_range(3.5, 7.0)
-		var thick := trunk * rng.randf_range(0.36, 0.6)
+		var thick := trunk * rng.randf_range(0.3, 0.5)
 		var path := PackedVector3Array([
-			out * trunk * 0.6 + Vector3.UP * trunk * rng.randf_range(1.5, 2.4),
-			out * trunk * 1.6 + side * trunk * 0.2 + Vector3.UP * trunk * 0.45,
-			out * reach * 0.55 + side * trunk * 0.9 + Vector3.UP * trunk * 0.08,
-			out * reach * 0.85 + side * trunk + Vector3.DOWN * 0.08,
-			out * reach + side * trunk * 1.5 + Vector3.DOWN * 0.45,
+			out * trunk * 0.2 + Vector3.UP * trunk * rng.randf_range(1.3, 1.9),
+			out * trunk * 1.35 + side * trunk * 0.2 + Vector3.UP * trunk * 0.22,
+			out * reach * 0.5 + side * trunk * 0.9 + Vector3.DOWN * 0.06,
+			out * reach * 0.75 + side * trunk + Vector3.DOWN * 0.3,
+			out * reach * 0.9 + side * trunk * 1.5 + Vector3.DOWN * 0.85,
 		])
-		tube(wood, path, PackedFloat32Array([thick * 0.6, thick, thick * 0.55, thick * 0.32, 0.015]), 8 if rank == 0 else 3)
+		var radii := PackedFloat32Array([thick * 0.35, thick, thick * 0.55, thick * 0.32, 0.015])
+		if rank > 0:
+			tube(wood, path, radii, 3)
+			continue
+		# Courbe lissée et écorce : sans elles la racine fait un coude à facettes.
+		var curve := PackedVector3Array()
+		var girths := PackedFloat32Array()
+		for k in 17:
+			var at := k / 4.0
+			var j := mini(int(at), 3)
+			var u := at - j
+			curve.append(path[j].cubic_interpolate(path[j + 1], path[maxi(j - 1, 0)], path[mini(j + 2, 4)], u))
+			girths.append(lerpf(radii[j], radii[j + 1], u))
+		gnarl(wood, curve, girths, 10, bark_noise, 0.45)
 	for i in wood.vertices.size():
 		var shade := lerpf(0.3, 1.0, smoothstep(0.0, trunk * 2.6, wood.vertices[i].y))
 		wood.colors[i] = Color(shade, wood.colors[i].g, wood.colors[i].b)

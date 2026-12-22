@@ -48,6 +48,21 @@ func _solid(layer: int, tiles: float, moss: float, tint: Vector3, stains := 0.3)
 	return out
 
 
+## Repère penché comme le sol sous `at`.
+func _lie(at: Vector2) -> Basis:
+	return Basis(Quaternion(Vector3.UP, _ground.normal(at.x, at.y)))
+
+
+## Retire ce qui occupe la place d'un gîte.
+func clear(at: Vector2, radius: float) -> void:
+	for node in get_children():
+		if not (node is MeshInstance3D) or node.position == Vector3.ZERO:
+			continue
+		var size: float = node.basis.x.length()
+		if size < 4.0 and Vector2(node.position.x, node.position.z).distance_to(at) < radius + size * 0.8:
+			node.queue_free()
+
+
 func _turned(lean: float) -> Basis:
 	return Basis.from_euler(Vector3(_rng.randfn() * lean, _rng.randf() * TAU, _rng.randfn() * lean))
 
@@ -69,37 +84,120 @@ func _ice() -> void:
 	var snow := Matter.snow()
 	var blocks: Array[ArrayMesh] = []
 	for k in 5:
-		blocks.append(Matter.lump(600 + k, 0.24, k < 3))
+		blocks.append(Shapes.boulder(600 + k, 0.16, 9 if k < 3 else 4))
 	# Blocs échoués sur les berges, quelques-uns hauts comme un homme.
 	for i in 110:
 		var at := _spot(-0.6, 16.0)
 		if _crowds(at, 5.0):
 			continue
 		var size := 0.14 + 0.5 * pow(_rng.randf(), 3.0) + (1.2 if i % 23 == 7 else 0.0)
-		var basis := _turned(0.5).scaled_local(Vector3(size, size * _rng.randf_range(0.45, 0.9), size * _rng.randf_range(0.6, 1.0)))
-		_add(blocks[i % 5], ice if i % 3 else snow, _on_ground(at, size * 0.12), basis)
+		var basis := _turned(0.2).scaled_local(Vector3(size, size * _rng.randf_range(0.45, 0.9), size * _rng.randf_range(0.6, 1.0)))
+		if not _land._remains.claim(at, size):
+			continue
+		var frame: Transform3D = _land._remains.seat(at, size)
+		var spot := Transform3D(frame.basis * basis, frame.origin + Vector3.UP * basis.y.length() * 0.2)
+		spot.origin.y -= _land._remains.daylight(blocks[i % 5], spot, 0.03 + 0.04 * size)
+		_add(blocks[i % 5], ice if i % 3 else snow, spot.origin, spot.basis)
 		if size > 0.5:
 			_land._remains.blockers.append(Vector3(at.x, at.y, size * 0.8))
 	# Radeaux sur l'eau.
 	var floes: Array[ArrayMesh] = []
 	for k in 6:
-		floes.append(Matter.crust(620 + k, 0.11))
+		floes.append(Shapes.floe(620 + k, 0.11))
 	for i in 130:
 		var z := _rng.randf_range(-90.0, 90.0)
 		var x: float = _ground.river_x(z) + _rng.randf_range(-0.9, 0.9) * _ground.river_half(z)
 		if absf(z - 1.0) < 5.0:
 			continue
-		var size := 0.15 + 1.1 * pow(_rng.randf(), 2.5)
+		var size := 0.15 + 0.9 * pow(_rng.randf(), 2.5)
 		var basis := Basis(Vector3.UP, _rng.randf() * TAU).scaled_local(Vector3(size, 0.6 + size * 0.5, size * _rng.randf_range(0.55, 1.0)))
-		_add(floes[i % 6], ice if i % 4 else snow, Vector3(x, _ground.water_y(z) - 0.04, z), basis)
-	# Le front de la calotte, au loin : une falaise bleue.
-	for i in 150:
-		var turn := PI * 0.25 + i / 150.0 * PI * 1.5
-		var far := 150.0 + 18.0 * sin(turn * 5.0) + _rng.randf_range(-7.0, 7.0)
+		# Un radeau flotte : il ne traverse pas la berge.
+		var aground := false
+		for k in 4:
+			var off := Vector2.from_angle(TAU * k / 4.0) * size
+			aground = aground or _ground.height(x + off.x, z + off.y) > _ground.water_y(z) - 0.02
+		if aground:
+			continue
+		_add(floes[i % 6], ice if i % 4 else snow, Vector3(x, _ground.water_y(z) - 0.02, z), basis)
+	_ice_front()
+
+
+## Le front de la calotte, au loin : une falaise continue, fendue en lames verticales, litée,
+## couronnée de séracs et de neige. Les couleurs sont portées par les sommets.
+func _ice_front() -> void:
+	var glacier := StandardMaterial3D.new()
+	glacier.vertex_color_use_as_albedo = true
+	glacier.vertex_color_is_srgb = true
+	glacier.roughness = 0.55
+	var walls: Array[ArrayMesh] = []
+	for k in 4:
+		walls.append(_ice_wall(640 + k))
+	var count := 36
+	for i in count:
+		var turn := PI * 0.25 + (i + 0.5) / count * PI * 1.5
+		var far := 152.0 + 16.0 * sin(turn * 5.0) + _rng.randf_range(-4.0, 4.0)
 		var at := Vector2(cos(turn), sin(turn)) * far
-		var size := _rng.randf_range(5.0, 10.0)
-		var basis := _turned(0.12).scaled_local(Vector3(size, size * _rng.randf_range(0.8, 1.7), size * 0.8))
-		_add(blocks[i % 3], ice, _on_ground(at, size * 0.25), basis, 900.0)
+		var wide := far * PI * 1.5 / count * 1.45
+		var tall := 8.0 + 3.5 * sin(turn * 3.0 + 1.0) + _rng.randf_range(-1.5, 2.0)
+		# La face regarde le centre de la vallée.
+		var inward := Vector3(-cos(turn), 0.0, -sin(turn))
+		var basis := Basis(Vector3.UP.cross(inward), Vector3.UP, inward)
+		var base := _on_ground(at, -1.0)
+		_add(walls[i % 4], glacier, base, basis.scaled_local(Vector3(wide, tall, 10.0)), 900.0)
+
+
+## Pan de front glaciaire : x de -0,5 à 0,5, pied en y = 0, haut vers 1, face vers +z.
+func _ice_wall(seed_value: int) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.frequency = 1.0
+	noise.fractal_octaves = 2
+	var columns := 44
+	var rows := 22
+	var points: Array[Vector3] = []
+	var colors: Array[Color] = []
+	for j in rows + 1:
+		var t := float(j) / rows
+		for i in columns + 1:
+			var x := float(i) / columns - 0.5
+			# Lames de glace : des retraits francs d'une colonne à l'autre.
+			var slab := lerpf(noise.get_noise_1d(x * 5.0), snappedf(noise.get_noise_1d(x * 9.0), 0.16), 0.5)
+			var cleft := maxf(0.0, 1.0 - absf(noise.get_noise_1d(x * 20.0 + 30.0)) * 7.0)
+			# Une crête bosselée : ni aiguilles, ni toits plats d'immeubles.
+			var crest := 0.84 + 0.34 * noise.get_noise_1d(x * 3.5 + 60.0) + 0.09 * noise.get_noise_1d(x * 17.0)
+			crest -= 0.06 * cleft
+			# Les bords retombent : deux pans voisins se recouvrent sans marche.
+			crest *= 1.0 - 0.28 * smoothstep(0.30, 0.5, absf(x))
+			var up := minf(t / 0.7, 1.0)
+			var bed := up * 6.0 + noise.get_noise_2d(x * 3.0, up * 2.0) * 1.2
+			var ledge := 0.07 * (bed - floorf(bed))
+			var face := 0.5 * slab - 0.22 * cleft - 0.55 * up * up - ledge + 0.10 * noise.get_noise_2d(x * 14.0, up * 4.0)
+			var at := Vector3(x, crest * up, face)
+			if t > 0.7:
+				var back := (t - 0.7) / 0.3
+				at = Vector3(x, crest * (1.0 - back * back) + 0.05 * noise.get_noise_2d(x * 12.0, back * 5.0), face - back * 1.1)
+			points.append(at)
+			var tone := Color(0.60, 0.70, 0.75).lerp(Color(0.42, 0.54, 0.61), clampf(1.0 - up * 1.7, 0.0, 1.0))
+			tone = tone.lerp(Color(0.74, 0.79, 0.82), 0.5 * smoothstep(0.0, 0.3, noise.get_noise_2d(x * 4.0, floorf(bed) * 3.0)))
+			tone = tone.lerp(Color(0.22, 0.38, 0.49), cleft)
+			if t > 0.5:
+				tone = tone.lerp(Color(0.88, 0.90, 0.93), smoothstep(0.5, 0.74, t))
+			colors.append(tone)
+	var b := Shapes.Builder.new()
+	for j in rows:
+		for i in columns:
+			var a := j * (columns + 1) + i
+			# Triangles séparés : les cassures de la glace restent franches.
+			for tri: Array in [[a, a + 1, a + columns + 1], [a + 1, a + columns + 2, a + columns + 1]]:
+				var p0 := points[tri[0]]
+				var p1 := points[tri[1]]
+				var p2 := points[tri[2]]
+				var normal := (p1 - p0).cross(p2 - p0).normalized()
+				var first := b.vertices.size()
+				for k: int in tri:
+					b.point(points[k], normal, Vector2.ZERO, colors[k])
+				b.triangle(first, first + 1, first + 2)
+	return b.commit(ArrayMesh.new())
 
 
 ## Prisme irrégulier à `sides` pans, posé à plat (colonne de basalte, chicot).
@@ -134,10 +232,10 @@ func _salt() -> void:
 		clusters.append(Matter.crystals(_rng))
 	var pads: Array[ArrayMesh] = []
 	for k in 8:
-		pads.append(Matter.crust(640 + k, 0.09))
+		pads.append(Shapes.floe(640 + k, 0.09))
 	var mounds: Array[ArrayMesh] = []
 	for k in 4:
-		mounds.append(Matter.lump(660 + k, 0.22, true))
+		mounds.append(Shapes.boulder(660 + k, 0.2, 7, 3))
 	# Bouquets sur les berges, enfoncés dans leur croûte.
 	for i in 170:
 		var at := _spot(-0.8, 5.0)
@@ -148,8 +246,9 @@ func _salt() -> void:
 		var big := _rng.randf_range(0.12, 0.4) * (2.4 if i % 19 == 3 else 1.0)
 		var basis := _turned(0.1).scaled_local(Vector3(big, big * _rng.randf_range(0.5, 1.0), big))
 		_add(clusters[i % 6], salt, _on_ground(at, -big * 0.06), basis, 120.0)
-		var wide := big * _rng.randf_range(1.6, 3.2)
-		_add(pads[i % 8], salt, _on_ground(at, -0.045), Basis(Vector3.UP, _rng.randf() * TAU).scaled_local(Vector3(wide, 0.6, wide * 0.7)), 90.0)
+		var wide := minf(big * _rng.randf_range(1.6, 3.2), 0.8)
+		if _ground.normal(at.x, at.y).y > 0.9:
+			_add(pads[i % 8], salt, _land._remains.seat(at, wide, 1.0).origin + Vector3.UP * 0.01, _lie(at) * Basis(Vector3.UP, _rng.randf() * TAU).scaled_local(Vector3(wide, 0.6, wide * 0.7)), 90.0)
 		if i % 9 == 0:
 			var tall := _rng.randf_range(0.3, 0.9)
 			var side := at + Vector2(_rng.randfn(), _rng.randfn()) * 0.6
@@ -159,8 +258,13 @@ func _salt() -> void:
 		var z := _rng.randfn(0.0, 30.0)
 		var at := _bank(z, _rng.randfn(-0.05, 0.3), 1.0 if i % 2 else -1.0)
 		var wide := 0.07 + 0.45 * pow(_rng.randf(), 2.5)
-		var high := maxf(_ground.height(at.x, at.y), _ground.water_y(z)) - 0.025
+		var land_y: float = _ground.height(at.x, at.y)
+		var high := maxf(land_y, _ground.water_y(z)) - 0.025
 		var basis := Basis(Vector3.UP, _rng.randf() * TAU).scaled_local(Vector3(wide, 0.45, wide * _rng.randf_range(0.35, 0.8)))
+		if land_y > _ground.water_y(z) and _ground.normal(at.x, at.y).y < 0.88:
+			continue
+		if land_y > _ground.water_y(z):
+			basis = _lie(at) * basis
 		_add(pads[i % 8], salt, Vector3(at.x, high, at.y), basis, 60.0)
 
 
@@ -349,15 +453,20 @@ func _city() -> void:
 			var size := _rng.randf_range(0.8, 1.7)
 			var mesh := pieces[kind]
 			var skin: ShaderMaterial = skins[[1, 0, 2][kind]]
+			if not _land._remains.claim(at, 1.6 * size):
+				continue
 			var base := _on_ground(at, -0.25)
 			base.y = maxf(base.y, _ground.water_y(z) - 0.9)
 			var node := _add(mesh, skin, base, basis.scaled(Vector3.ONE * size))
+			if base.y > _ground.water_y(z) - 0.5:
+				_land._remains.settle_piece(node, 0.9)
 			_land._remains.blockers.append(Vector3(at.x, at.y, 1.4 * size))
 			if _rng.randf() < 0.45:
 				_land._remains._creepers(node, mesh, 420)
 
 
-func _rusty_pipe(points: Array, radius: float, material: Material) -> void:
+## `rest` positif : le tuyau est couché sur le sol, son axe à cette hauteur.
+func _rusty_pipe(points: Array, radius: float, material: Material, rest := -1.0) -> void:
 	var path := PackedVector3Array()
 	for k in points.size() - 1:
 		for s in 8:
@@ -365,11 +474,14 @@ func _rusty_pipe(points: Array, radius: float, material: Material) -> void:
 			var p: Vector3 = points[k]
 			path.append(p.cubic_interpolate(points[k + 1], points[maxi(k - 1, 0)], points[mini(k + 2, points.size() - 1)], t))
 	path.append(points[-1])
+	if rest >= 0.0:
+		for i in path.size():
+			path[i].y = _ground.height(path[i].x, path[i].z) + rest
 	var radii := PackedFloat32Array()
 	radii.resize(path.size())
 	radii.fill(radius)
 	var b := Shapes.Builder.new()
-	Shapes.tube(b, path, radii, 10)
+	Shapes.tube(b, path, radii, 10, true)
 	# Brides à intervalles réguliers : on reconnaît la main.
 	for k in range(4, path.size() - 2, 7):
 		var flange := PackedFloat32Array([radius * 1.45, radius * 1.45])
@@ -387,7 +499,7 @@ func _pipes() -> void:
 		for k in 6:
 			var at := _bank(z - 6.0 + k * 3.4, float(line[1]) + sin(k * 2.0) * 1.6 - (3.0 if k >= 4 else 0.0), line[2])
 			points.append(_on_ground(at, 0.25 + 0.2 * sin(k * 1.7)))
-		_rusty_pipe(points, line[3], rust)
+		_rusty_pipe(points, line[3], rust, float(line[3]) * 0.6)
 	# Chevalements de puits, debout dans la steppe et dans l'eau.
 	for spot: Vector2 in [_bank(-24.0, 12.0, 1.0), _bank(30.0, -5.0, 1.0), _bank(-52.0, 30.0, 1.0), _bank(46.0, 24.0, -1.0)]:
 		var base := _on_ground(spot)
@@ -396,7 +508,8 @@ func _pipes() -> void:
 		var lean := Vector3(_rng.randfn() * 0.6, 0.0, _rng.randfn() * 0.6)
 		var corners := [Vector3(1, 0, 1), Vector3(-1, 0, 1), Vector3(-1, 0, -1), Vector3(1, 0, -1)]
 		for c in 4:
-			var foot: Vector3 = base + corners[c] * wide + Vector3.DOWN * 0.3
+			var foot: Vector3 = base + corners[c] * wide
+			foot.y = _ground.height(foot.x, foot.z) - 0.3
 			var head: Vector3 = base + corners[c] * wide * 0.3 + Vector3.UP * tall + lean
 			_rusty_pipe([foot, head], 0.09, rust)
 			for level in 3:
@@ -410,7 +523,7 @@ func _pipes() -> void:
 		var z := _rng.randf_range(-40.0, 40.0)
 		var at := _bank(z, _rng.randf_range(-0.3, 2.5), 1.0 if i % 2 else -1.0)
 		var size := _rng.randf_range(0.15, 0.7)
-		_add(_land._remains.rocks[i % 4], black, _on_ground(at), _turned(0.1).scaled(Vector3(size, size * 0.14, size * 0.8)), 60.0)
+		_add(_land._remains.pebbles[i % 3], black, _land._remains.seat(at, size, 1.0).origin, _lie(at) * _turned(0.0).scaled_local(Vector3(size, size * 0.2, size * 0.8)), 60.0)
 
 
 ## La mine : voies et ferrailles rouillées, déblais.
@@ -422,13 +535,14 @@ func _mine() -> void:
 			var z := -26.0 + k * 3.0
 			var at := _bank(z, 6.0 + side + maxf(k - 6.0, 0.0) * -2.4, 1.0)
 			points.append(_on_ground(at, 0.07 + maxf(k - 6.0, 0.0) * 0.12))
-		_rusty_pipe(points, 0.045, rust)
+		_rusty_pipe(points, 0.045, rust, 0.08)
 	for k in 30:
 		var z := -26.0 + k * 0.65
 		var at := _bank(z, 6.0, 1.0)
 		var tie := BoxMesh.new()
 		tie.size = Vector3(1.1, 0.08, 0.2)
-		_add(tie, rust, _on_ground(at, 0.02), Basis(Vector3.UP, _rng.randfn() * 0.12), 80.0)
+		var rest := Vector3(at.x, _ground.height(at.x, at.y) + 0.01, at.y)
+		_add(tie, rust, rest, _lie(at) * Basis(Vector3.UP, _rng.randfn() * 0.12), 80.0)
 	for i in 5:
 		var at := _bank(-30.0 + i * 15.0, 10.0 + (i % 2) * 8.0, -1.0 if i % 2 else 1.0)
 		var base := _on_ground(at)
@@ -448,7 +562,13 @@ func _glow() -> void:
 			continue
 		var size := 0.2 + 0.7 * pow(_rng.randf(), 2.5)
 		var tall := size * (2.6 if i % 6 == 0 else 1.0)
-		_add(rocks[i % 4], glass, _on_ground(at, tall * 0.25), _turned(0.35).scaled(Vector3(size, tall, size)))
+		var turned := _turned(0.22).scaled_local(Vector3(size, tall, size))
+		if not _land._remains.claim(at, size):
+			continue
+		var frame: Transform3D = _land._remains.seat(at, size, 0.4)
+		var spot := Transform3D(frame.basis * turned, frame.origin + Vector3.UP * tall * 0.2)
+		spot.origin.y -= _land._remains.daylight(rocks[i % 4], spot, 0.03 + 0.04 * size)
+		_add(rocks[i % 4], glass, spot.origin, spot.basis)
 		if size > 0.45:
 			_land._remains.blockers.append(Vector3(at.x, at.y, size * 0.8))
 	var cap := StandardMaterial3D.new()

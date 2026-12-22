@@ -18,7 +18,19 @@ static func build(land: Node3D, den: Node3D) -> void:
 	kit.noise.seed = 5101
 	kit.noise.frequency = 0.38
 	kit.noise.fractal_octaves = 3
+	_make_room(land, den)
 	kit.call(String(Place.get_value("shelter")))
+
+
+## Le décor semé avant que le gîte ait sa place s'efface devant lui et devant son entrée.
+static func _make_room(land: Node3D, den: Node3D) -> void:
+	var spots := [[den.place, 3.6], [den.place + den.mouth * 3.4, 2.2]]
+	for spot: Array in spots:
+		land._remains.clear(spot[0], spot[1])
+	for child in land.get_children():
+		if child.has_method("clear") and child != land._remains:
+			for spot: Array in spots:
+				child.clear(spot[0], spot[1])
 
 
 class Kit:
@@ -28,6 +40,8 @@ class Kit:
 	var side: Vector3
 	var rng := RandomNumberGenerator.new()
 	var noise := FastNoiseLite.new()
+	## Emprises des pierres déjà posées contre le gîte : x, z, rayon.
+	var laid: Array[Vector3] = []
 
 	## Hauteur du sol sous un point local, rapportée au plancher du gîte.
 	func under(at: Vector3) -> float:
@@ -55,11 +69,36 @@ class Kit:
 		den.add_child(node)
 		return node
 
-	## Posé sur le sol, enfoncé d'une part `sink` de sa taille.
-	func stone(mesh: Mesh, material: Material, at: Vector3, size: Vector3, sink := 0.3, lean := 0.35) -> MeshInstance3D:
-		var basis := Basis.from_euler(Vector3(rng.randfn() * lean, rng.randf() * TAU, rng.randfn() * lean))
-		at.y = under(at) + size.y * (1.0 - sink * 2.0)
-		return add(mesh, material, at, basis.scaled_local(size))
+	## Posé sur le relief, enfoncé d'une part `sink` de sa hauteur, penché comme le sol. Deux
+	## pierres ne se traversent pas : la seconde est abandonnée.
+	func stone(mesh: Mesh, material: Material, at: Vector3, size: Vector3, sink := 0.3, lean := 0.12) -> MeshInstance3D:
+		var turn := Basis.from_euler(Vector3(rng.randfn() * lean, rng.randf() * TAU, rng.randfn() * lean))
+		var wide := maxf(size.x, size.z)
+		for other in laid:
+			if Vector2(at.x, at.z).distance_to(Vector2(other.x, other.y)) < (wide + other.z) * 0.85:
+				return null
+		laid.append(Vector3(at.x, at.z, wide))
+		var frame: Transform3D = land._remains.seat(den.place + Vector2(at.x, at.z), wide)
+		at.y = frame.origin.y - den.position.y + size.y * (0.55 - sink)
+		var spot := Transform3D(frame.basis * turn.scaled_local(size), at)
+		# Posé sur rien, jamais : le contour bas entre en terre.
+		var world := Transform3D(spot.basis, den.position + at)
+		spot.origin.y -= land._remains.daylight(mesh, world, 0.02 + 0.04 * wide)
+		return add(mesh, material, spot.origin, spot.basis)
+
+	## Galets et petits blocs au pied d'une paroi, pour qu'elle sorte d'une base et non d'un trait.
+	func scree(material: Material, from: float, far: float, count: int, big: float) -> void:
+		for k in count:
+			var turn := rng.randf_range(from, TAU - from)
+			var size := big * rng.randf_range(0.35, 1.0)
+			var lumps: Array[ArrayMesh] = land._remains.pebbles
+			stone(lumps[k % lumps.size()], material, way(turn) * (far + rng.randf_range(-0.15, 0.55)), Vector3(size, size * 0.8, size))
+
+	## Plaque couchée à plat sur la pente.
+	func lay(mesh: Mesh, material: Material, at: Vector3, size: Vector3) -> void:
+		var frame: Transform3D = land._remains.seat(den.place + Vector2(at.x, at.z), maxf(size.x, size.z), 1.0)
+		at.y = frame.origin.y - den.position.y + 0.01
+		add(mesh, material, at, frame.basis * Basis(Vector3.UP, rng.randf() * TAU).scaled_local(size))
 
 	## Coque entre deux surfaces (dehors, dedans), trouée là où `open` le dit. `at` rend le point de
 	## la peau extérieure pour (u, v) entre 0 et 1.
@@ -68,6 +107,7 @@ class Kit:
 		var points: Array[Vector3] = []
 		var normals: Array[Vector3] = []
 		var centre := Vector3(0.0, 0.3, 0.0)
+		var outward := 0.0
 		for j in rows + 1:
 			for i in columns + 1:
 				var u := float(i) / columns
@@ -75,11 +115,17 @@ class Kit:
 				var here: Vector3 = at.call(u, v)
 				var du: Vector3 = at.call(u + 0.004, v) - at.call(u - 0.004, v)
 				var dv: Vector3 = at.call(u, v + 0.004) - at.call(u, v - 0.004)
-				var n := du.cross(dv).normalized()
-				if n.dot(here - centre) < 0.0:
-					n = -n
+				var n := du.cross(dv)
+				if n.length_squared() > 1e-12:
+					n = n.normalized()
+					outward += n.dot((here - centre).normalized())
 				points.append(here)
 				normals.append(n)
+		# Un seul sens pour toute la coque : juger point par point retournait les ressauts.
+		for k in normals.size():
+			normals[k] = normals[k] * signf(outward)
+			if normals[k].length_squared() < 0.5:
+				normals[k] = Vector3.UP
 		for layer in 2:
 			var flip := 1.0 if layer == 0 else -1.0
 			for k in points.size():
@@ -93,6 +139,8 @@ class Kit:
 			for i in columns:
 				if open.call((i + 0.5) / columns, (j + 0.5) / rows):
 					holes[Vector2i(i, j)] = true
+		if not holes.is_empty():
+			_ground_only(points, holes, columns, rows)
 		for j in rows:
 			for i in columns:
 				if holes.has(Vector2i(i, j)):
@@ -121,27 +169,90 @@ class Kit:
 						b.point(b.vertices[k], out, Vector2.ZERO, Color(0.7, 0.7, 0.7))
 					b.triangle(first, first + 1, first + 2)
 					b.triangle(first + 1, first + 3, first + 2)
+		Shapes.compact(b)
 		return b.commit(ArrayMesh.new())
 
-	## Tube noueux le long de quelques points.
-	func limb(b: Shapes.Builder, points: Array, from: float, to: float, sides := 16) -> void:
+	## Les lambeaux de paroi qui ne tiennent plus au sol tombent avec les trous.
+	func _ground_only(points: Array[Vector3], holes: Dictionary, columns: int, rows: int) -> void:
+		var held := {}
+		var queue: Array[Vector2i] = []
+		for j in rows:
+			for i in columns:
+				var cell := Vector2i(i, j)
+				var p := points[j * (columns + 1) + i]
+				if not holes.has(cell) and p.y < under(p) + 0.12:
+					held[cell] = true
+					queue.append(cell)
+		while not queue.is_empty():
+			var cell: Vector2i = queue.pop_back()
+			for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var next := cell + step
+				next.x = posmod(next.x, columns)
+				if next.y < 0 or next.y >= rows or held.has(next) or holes.has(next):
+					continue
+				# Les deux bords en u ne se touchent que sur les coques fermées.
+				var row := next.y * (columns + 1)
+				if absi(next.x - cell.x) > 1 and points[row].distance_to(points[row + columns]) > 0.3:
+					continue
+				held[next] = true
+				queue.append(next)
+		if held.is_empty():
+			return
+		for j in rows:
+			for i in columns:
+				if not held.has(Vector2i(i, j)):
+					holes[Vector2i(i, j)] = true
+
+	## Racine ou branche le long de quelques points : elle s'amincit, serpente, se cannelle et
+	## s'évase là où elle entre en terre. `rough` bas : bois équarri ou métal.
+	func limb(b: Shapes.Builder, points: Array, from: float, to: float, sides := 16, rough := 1.0, square := 0.0) -> PackedVector3Array:
 		var path := PackedVector3Array()
 		var radii := PackedFloat32Array()
-		var steps := 10
 		for k in points.size() - 1:
 			var p0: Vector3 = points[maxi(k - 1, 0)]
 			var p1: Vector3 = points[k]
 			var p2: Vector3 = points[k + 1]
 			var p3: Vector3 = points[mini(k + 2, points.size() - 1)]
-			for s in steps:
-				var t := float(s) / steps
-				var at := p1.cubic_interpolate(p2, p0, p3, t)
-				path.append(at + Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * from * 0.06)
+			var steps := clampi(int(p1.distance_to(p2) / maxf(from * 0.3, 0.05)), 6, 22)
+			for n in steps:
+				path.append(p1.cubic_interpolate(p2, p0, p3, float(n) / steps))
 		path.append(points[-1])
+		var run := from * 23.0
+		var bent := PackedVector3Array()
 		for k in path.size():
-			var knot := 1.0 + 0.22 * noise.get_noise_1d(k * 0.23 + from * 40.0)
-			radii.append(lerpf(from, to, float(k) / (path.size() - 1)) * knot * rng.randf_range(0.94, 1.06))
-		Shapes.tube(b, path, radii, sides)
+			var t := float(k) / (path.size() - 1)
+			if k > 0:
+				run += path[k].distance_to(path[k - 1])
+			# Deux ondulations : le coude et le tremblé. Les bouts restent où on les a mis.
+			var sway := Vector3(noise.get_noise_1d(run * 2.2), noise.get_noise_1d(run * 2.2 + 31.0), noise.get_noise_1d(run * 2.2 + 67.0))
+			sway += Vector3(noise.get_noise_1d(run * 6.0 + 9.0), noise.get_noise_1d(run * 6.0 + 49.0), noise.get_noise_1d(run * 6.0 + 83.0)) * 0.2
+			var at := path[k] + sway * from * 0.4 * rough * minf(minf(t, 1.0 - t) * 6.0, 1.0)
+			var girth := lerpf(from, to, pow(t, 0.8)) * (1.0 + 0.12 * rough * noise.get_noise_1d(run * 2.5 + 5.0))
+			# Collet évasé contre la terre.
+			var near := 1.0 - smoothstep(0.0, 0.45, at.y - under(at))
+			girth *= 1.0 + 0.7 * near * smoothstep(0.5, 0.9, t) * rough * float(to > from * 0.08)
+			bent.append(at)
+			radii.append(girth)
+		Shapes.gnarl(b, bent, radii, maxi(sides if sides < 12 else sides + 8, 6), noise, 0.55 * rough, square)
+		return bent
+
+	## Racines secondaires qui quittent la principale, tombent et se plantent, puis leur chevelu.
+	func rootlets(b: Shapes.Builder, path: PackedVector3Array, radius: float, count: int) -> void:
+		for k in count:
+			var i := rng.randi_range(path.size() / 5, path.size() - 3)
+			var from := path[i]
+			var along := (path[i + 1] - path[i - 1]).normalized()
+			var off := along.cross(Vector3.UP).normalized() * (1.0 if k % 2 else -1.0)
+			var reach := rng.randf_range(0.35, 1.1)
+			var far := from + off * reach + along * rng.randf_range(-0.2, 0.5) * reach
+			far.y = minf(under(far) - 0.08, from.y - 0.1)
+			var mid := from.lerp(far, 0.5) + off * 0.12 + Vector3.UP * rng.randf_range(0.02, 0.2)
+			var thick := radius * rng.randf_range(0.25, 0.45)
+			var made := limb(b, [from, mid, far], thick, 0.004, 7)
+			for hair in 3:
+				var at := made[rng.randi_range(1, made.size() - 2)]
+				var end := at + Vector3(rng.randfn() * 0.22, -rng.randf_range(0.1, 0.4), rng.randfn() * 0.22)
+				limb(b, [at, at.lerp(end, 0.5) + Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * 0.06, end], thick * 0.22, 0.002, 6)
 
 	func wood(b: Shapes.Builder, material: Material) -> void:
 		b.uvs.resize(b.vertices.size())
@@ -150,7 +261,7 @@ class Kit:
 	## Chapeaux en console, en étage sur l'écorce.
 	func brackets(at: Vector3, out: Vector3, count: int, color: Color) -> void:
 		var flesh := Matter.mineral(color, color.darkened(0.55), 0.7, 3.0, 0.5)
-		var disc := Matter.lump(71, 0.18)
+		var disc := Shapes.boulder(71, 0.18, 0, 2, false)
 		for k in count:
 			var spot := at + Vector3(rng.randfn() * 0.12, k * 0.14, rng.randfn() * 0.12)
 			var wide := rng.randf_range(0.10, 0.22)
@@ -194,9 +305,10 @@ class Kit:
 		var heart := skin(7, 2.4, 0.15, Vector3(2.3, 1.55, 0.95))
 		var thick := 0.42
 		var radius := func(turn: float, along: float) -> float:
-			var furrow := noise.get_noise_3d(cos(turn) * 14.0, along * 0.35, sin(turn) * 14.0)
+			# Des plaques d'écorce, pas des lattes : les sillons se rompent le long du tronc.
+			var furrow := 0.6 * noise.get_noise_3d(cos(turn) * 14.0, along * 0.9, sin(turn) * 14.0) + 0.5 * noise.get_noise_3d(cos(turn) * 24.0, along * 4.0, sin(turn) * 24.0)
 			var swell := noise.get_noise_3d(cos(turn) * 3.0, along * 0.9, sin(turn) * 3.0)
-			return (1.72 + 0.14 * maxf(-along - 1.0, 0.0) / 2.6) * (1.0 + 0.14 * furrow + 0.10 * swell)
+			return (1.72 + 0.14 * maxf(-along - 1.0, 0.0) / 2.6) * (1.0 + 0.09 * furrow + 0.14 * swell)
 		var end := func(turn: float, front: bool) -> float:
 			var torn := noise.get_noise_2d(turn * 2.5, 7.0 if front else 31.0) * 0.8 + noise.get_noise_2d(turn * 11.0, 3.0) * 0.35
 			return (1.7 if front else -3.5) + torn
@@ -207,7 +319,7 @@ class Kit:
 			var along := lerpf(end.call(turn, false), end.call(turn, true), v)
 			return spot.call(turn, along, radius.call(turn, along))
 		var never := func(_u: float, _v: float) -> bool: return false
-		add(shell(at, never, 128, 40, thick), bark)
+		add(shell(at, never, 180, 64, thick), bark)
 		# La tranche du bois aux deux bouts, en anneau clair et fendu.
 		for front: bool in [true, false]:
 			var ring := Shapes.Builder.new()
@@ -230,9 +342,10 @@ class Kit:
 		for k in 6:
 			var turn := (-1.0 if k % 2 else 1.0) * rng.randf_range(0.5, 1.5)
 			var from := -mouth * rng.randf_range(0.4, 3.0) + side * sin(turn) * 1.7 + Vector3.UP * (cos(turn) * 1.6 + 1.1)
-			var far := from + side * signf(turn) * rng.randf_range(1.0, 2.2)
-			far.y = under(far) - 0.2
-			limb(b, [from, (from + far) * 0.5 + side * signf(turn) * 0.5 + Vector3.UP * 0.3, far], 0.17, 0.03)
+			# Chicots de branches cassées.
+			var out := (side * sin(turn) + Vector3.UP * cos(turn)).normalized()
+			var stub := rng.randf_range(0.35, 0.9)
+			limb(b, [from - out * 0.3, from + out * stub * 0.5, from + out * stub - mouth * stub * 0.3], rng.randf_range(0.16, 0.28), 0.06)
 		limb(b, [-mouth * 3.4 + Vector3.UP * 1.3, -mouth * 4.6 + Vector3.UP * 0.9 + side * 0.6, -mouth * 5.6 + Vector3.UP * (under(-mouth * 5.6) - 0.2) + side], 0.75, 0.3, 24)
 		wood(b, bark)
 		brackets(side * 1.85 + mouth * 0.6 + Vector3.UP * 0.6, side, 5, Color(0.66, 0.30, 0.10))
@@ -244,98 +357,168 @@ class Kit:
 		block(-mouth * 3.6, 1.0)
 
 	func roots() -> void:
-		var earth := skin(1, 0.55, 0.9, Vector3(0.85, 0.80, 0.70))
+		var earth := skin(1, 0.55, 0.5, Vector3(0.80, 0.70, 0.58))
 		var bark := skin(7, 1.6, 0.6, Vector3(0.95, 0.82, 0.68))
 		var at := func(u: float, v: float) -> Vector3:
 			var gap := 0.85 * sqrt(maxf(1.0 - pow(v / 0.62, 2.0), 0.0))
 			var turn := lerpf(gap, TAU - gap, u)
-			var lift := v * 1.45
-			var bump := 1.0 + 0.30 * noise.get_noise_3d(cos(turn) * 2.0, v * 2.0, sin(turn) * 2.0) + 0.08 * noise.get_noise_3d(cos(turn) * 8.0, v * 8.0, sin(turn) * 8.0)
+			var lift := maxf(v, 0.0) * 1.45
+			var bump := 1.0 + 0.30 * noise.get_noise_3d(cos(turn) * 2.0, v * 2.0, sin(turn) * 2.0) + 0.13 * noise.get_noise_3d(cos(turn) * 8.0, v * 8.0, sin(turn) * 8.0)
 			var out := way(turn) * 2.35 * bump * cos(minf(lift, 1.5))
 			return out + Vector3.UP * (under(out) * (1.0 - v) - 0.2 + 2.1 * sin(minf(lift, 1.45)) * bump)
 		var never := func(_u: float, _v: float) -> bool: return false
 		add(shell(at, never, 96, 36, 0.35), earth)
 		var b := Shapes.Builder.new()
-		# Grosses racines qui enjambent l'entrée, puis d'autres qui courent sur la butte.
+		# Grosses racines qui enjambent l'entrée.
 		for k in 5:
 			var lean := -1.0 if k % 2 == 0 else 1.0
 			var start := way(lean * rng.randf_range(0.75, 1.05)) * 2.55
 			var finish := way(-lean * rng.randf_range(0.3, 1.0)) * 2.3
 			var high := mouth * rng.randf_range(1.5, 2.2) + side * lean * 0.3 + Vector3.UP * rng.randf_range(1.35, 1.9)
-			limb(b, [start + Vector3.UP * (under(start) - 0.3), way(lean * 0.8) * 2.35 + Vector3.UP * 1.1, high, finish + Vector3.UP * 0.9], rng.randf_range(0.14, 0.27), 0.07)
-		for k in 14:
-			var turn := 0.9 + k * (TAU - 1.8) / 13.0
-			var far := way(turn + rng.randf_range(-0.5, 0.5)) * rng.randf_range(3.0, 4.4)
-			limb(b, [Vector3.UP * 2.2 + way(turn) * 0.4, way(turn + rng.randf_range(-0.2, 0.2)) * 1.7 + Vector3.UP * 1.65, way(turn) * 2.45 + Vector3.UP * 0.6, far + Vector3.UP * (under(far) - 0.25)], rng.randf_range(0.08, 0.30), 0.025, 10)
-		for k in 30:
+			var knee := way(lean * 0.8) * 2.35
+			var thick := rng.randf_range(0.13, 0.25)
+			var arch := limb(b, [finish + Vector3.UP * 0.9, high, knee + Vector3.UP * (under(knee) * 0.5 + 1.1), start + Vector3.UP * (under(start) - 0.35)], thick * 0.7, thick, 20)
+			rootlets(b, arch, thick, 3)
+		# Celles du dos épousent la motte, puis courent au sol et plongent.
+		for k in 13:
+			var turn := 1.0 + k * (TAU - 2.0) / 12.0 + rng.randf_range(-0.15, 0.15)
+			var thick := rng.randf_range(0.07, 0.22)
+			var points := []
+			for v: float in [0.98, 0.76, 0.52, 0.30, 0.12]:
+				var gap := 0.85 * sqrt(maxf(1.0 - pow(v / 0.62, 2.0), 0.0))
+				turn += rng.randf_range(-0.16, 0.16)
+				var here: Vector3 = at.call(clampf((turn - gap) / (TAU - 2.0 * gap), 0.02, 0.98), v)
+				points.append(here + (here - Vector3.UP * 0.3).normalized() * thick * 0.45)
+			var far := way(turn + rng.randf_range(-0.4, 0.4)) * rng.randf_range(3.2, 4.5)
+			var run := ((points[-1] as Vector3) + far) * 0.5
+			points.append(run + Vector3.UP * (under(run) + thick * 0.2 - run.y))
+			points.append(far + Vector3.UP * (under(far) - 0.3))
+			var made := limb(b, points, thick * 1.15, 0.018, 18)
+			rootlets(b, made, thick, 4)
+		# Chevelu qui pend sous les arches.
+		for k in 44:
 			var from := way(rng.randf_range(-0.8, 0.8)) * 2.1 + Vector3.UP * rng.randf_range(1.2, 1.75)
-			limb(b, [from, from + Vector3(rng.randfn() * 0.15, -0.45, rng.randfn() * 0.15), from + Vector3(rng.randfn() * 0.2, -rng.randf_range(0.5, 0.95), rng.randfn() * 0.2)], 0.014, 0.003, 4)
-		# La souche dont les racines sont nées.
-		limb(b, [Vector3.UP * 1.9 - mouth * 0.4, Vector3.UP * 2.9 - mouth * 0.6, Vector3.UP * 3.7 - mouth * 0.9 + side * 0.3], 0.66, 0.36, 24)
+			limb(b, [from, from + Vector3(rng.randfn() * 0.15, -0.3, rng.randfn() * 0.15), from + Vector3(rng.randfn() * 0.22, -rng.randf_range(0.4, 0.9), rng.randfn() * 0.22)], rng.randf_range(0.008, 0.022), 0.002, 6)
+		# La souche dont les racines sont nées, cassée en échardes.
+		var crown := Vector3.UP * 2.75 - mouth * 0.65
+		limb(b, [Vector3.UP * 1.4 - mouth * 0.35, Vector3.UP * 2.15 - mouth * 0.5, crown], 0.82, 0.50, 34)
+		for k in 9:
+			var turn := TAU * k / 9.0
+			var rim := crown + Vector3(cos(turn), 0.0, sin(turn)) * 0.36
+			limb(b, [rim - Vector3.UP * 0.2, rim + Vector3(cos(turn) * 0.08, rng.randf_range(0.15, 0.65), sin(turn) * 0.08)], 0.13, 0.008, 7, 0.8)
 		wood(b, bark)
+		# Terre et cailloux pris entre les racines.
+		var lumps: Array[ArrayMesh] = land._remains.pebbles
+		for k in 90:
+			var turn := rng.randf_range(0.95, TAU - 0.95)
+			var v := rng.randf_range(0.0, 0.6)
+			var gap := 0.85 * sqrt(maxf(1.0 - pow(v / 0.62, 2.0), 0.0))
+			var here: Vector3 = at.call(clampf((turn - gap) / (TAU - 2.0 * gap), 0.02, 0.98), v)
+			var big := rng.randf_range(0.05, 0.17)
+			add(lumps[k % lumps.size()], earth, here, Basis.from_euler(Vector3(rng.randfn(), rng.randf() * TAU, rng.randfn())).scaled_local(Vector3(big, big * 0.7, big)))
+		scree(earth, 0.95, 2.45, 46, 0.24)
 		for k in 9:
 			var turn := 1.1 + k * (TAU - 2.2) / 8.0
 			block(way(turn) * 2.05, 0.55)
 
-	## Voûte de matière creuse (glace ou sel), bosselée, ouverte vers l'eau.
-	func dome(material: Material, rough: float, sharp: bool, tall: float) -> void:
+	## Voûte de matière creuse (glace ou sel), bosselée et litée, ouverte vers l'eau. Rend sa peau
+	## extérieure (u, v) pour y accrocher ce qui doit la toucher.
+	func dome(material: Material, rough: float, beds: float, tall: float) -> Callable:
 		var at := func(u: float, v: float) -> Vector3:
-			var gap := 0.95 * sqrt(maxf(1.0 - pow(v / 0.66, 2.0), 0.0))
+			var gap := 0.95 * (1.0 - smoothstep(0.2, 0.74, v))
 			var turn := lerpf(gap, TAU - gap, u)
-			var lift := v * 1.5
+			var lift := maxf(v, 0.0) * PI * 0.5
 			var n := Vector3(cos(turn) * cos(lift), sin(lift), sin(turn) * cos(lift))
-			var bump := noise.get_noise_3dv(n * 2.3) * rough + noise.get_noise_3dv(n * 7.0) * rough * 0.35
-			if sharp:
-				bump = snappedf(bump, 0.07)
-			var out := way(turn) * 2.45 * cos(lift) * (1.0 + bump)
-			return out + Vector3.UP * (under(out) * (1.0 - v) - 0.2 + tall * sin(lift) * (1.0 + bump))
+			var bump := noise.get_noise_3dv(n * 1.5) * rough + noise.get_noise_3dv(n * 4.0) * rough * 0.3
+			# Lits de neige tassée : des ressauts à peu près horizontaux, jamais réguliers.
+			var bed := n.y * 9.0 + noise.get_noise_3dv(n * 2.0) * 2.0
+			bump += beds * (smoothstep(0.0, 0.8, bed - floorf(bed)) - 0.5)
+			var out := way(turn) * 2.5 * cos(lift) * (1.0 + bump)
+			# Le dos, plus haut que l'avant : une congère poussée par le vent, pas une coupole.
+			# Nul au sommet : tous les caps doivent s'y rejoindre à la même hauteur.
+			var lean := 1.0 - 0.16 * cos(turn) * cos(lift)
+			return out + Vector3.UP * (under(out) * (1.0 - v) - 0.25 + tall * pow(maxf(sin(lift), 0.0), 0.85) * (1.0 + bump * 0.7) * lean)
 		var never := func(_u: float, _v: float) -> bool: return false
-		add(shell(at, never, 110, 44, 0.34), material)
+		add(shell(at, never, 132, 56, 0.34), material)
 		for k in 10:
 			var turn := 1.1 + k * (TAU - 2.2) / 9.0
 			block(way(turn) * 2.15, 0.55)
+		return at
+
+	## Point de la peau, et sa normale vers le dehors.
+	func _on_skin(at: Callable, u: float, v: float) -> Array:
+		var here: Vector3 = at.call(u, v)
+		var du: Vector3 = at.call(u + 0.004, v) - at.call(u - 0.004, v)
+		var dv: Vector3 = at.call(u, v + 0.004) - at.call(u, minf(v, 0.99) - 0.004)
+		var n := du.cross(dv).normalized()
+		if n.dot(here - Vector3(0.0, 0.3, 0.0)) < 0.0:
+			n = -n
+		return [here, n.slerp(Vector3.UP, smoothstep(0.88, 0.99, v)) if v > 0.88 else n]
+
+	## Neige tombée sur le dos de la voûte : elle en suit la forme et meurt en biseau.
+	func cap(at: Callable, material: Material) -> void:
+		var b := Shapes.Builder.new()
+		var columns := 96
+		var rows := 20
+		for j in rows + 1:
+			var t := float(j) / rows
+			for i in columns + 1:
+				var u := float(i) / columns
+				var edge := 0.64 + 0.16 * noise.get_noise_2d(cos(u * TAU) * 16.0, sin(u * TAU) * 16.0)
+				var v := lerpf(edge, 0.995, t)
+				var skin := _on_skin(at, u, v)
+				var thick := 0.01 + 0.13 * smoothstep(0.0, 0.3, t)
+				b.point((skin[0] as Vector3) + (skin[1] as Vector3) * thick + Vector3.UP * thick * 0.5, skin[1], Vector2.ZERO)
+		for j in rows:
+			for i in columns:
+				var a := j * (columns + 1) + i
+				b.triangle(a, a + 1, a + columns + 1)
+				b.triangle(a + 1, a + columns + 2, a + columns + 1)
+		add(b.commit(ArrayMesh.new()), material)
 
 	func ice() -> void:
 		var glass := Matter.ice()
 		var snow := Matter.snow()
-		dome(glass, 0.34, false, 2.25)
-		for k in 26:
-			var turn := rng.randf_range(0.8, TAU - 0.8)
-			var big := rng.randf_range(0.2, 0.65)
-			stone(Matter.lump(100 + k % 4, 0.22, k % 3 == 0), snow if k % 2 else glass, way(turn) * rng.randf_range(2.3, 3.3), Vector3(big, big * 0.6, big), 0.35)
-		# Congère sur le dos.
-		for k in 9:
-			var turn := rng.randf_range(1.4, TAU - 1.4)
-			add(Matter.lump(120 + k % 3, 0.2), snow, way(turn) * rng.randf_range(0.2, 1.1) + Vector3.UP * rng.randf_range(1.85, 2.1), Basis(Vector3.UP, rng.randf() * TAU).scaled_local(Vector3(0.9, 0.22, 0.7)))
-		# Stalactites à la lèvre de l'entrée.
+		var at := dome(glass, 0.2, 0.018, 2.35)
+		cap(at, snow)
+		var lumps: Array[ArrayMesh] = []
+		for k in 4:
+			lumps.append(Shapes.boulder(100 + k, 0.16, 6, 3))
+		# Éboulis de glace appuyé contre le pied.
+		for k in 44:
+			var turn := rng.randf_range(1.15, TAU - 1.15)
+			var big := rng.randf_range(0.14, 0.55)
+			stone(lumps[k % 4], snow if k % 3 == 0 else glass, way(turn) * (rng.randf_range(2.45, 2.9) + big * 0.4), Vector3(big, big * 0.75, big), 0.35)
+		# Stalactites sous l'arche : elles partent de la tranche, là où la voûte finit.
 		var b := Shapes.Builder.new()
-		for k in 34:
-			var turn := rng.randf_range(-0.85, 0.85)
-			var high := 2.25 * 0.66 * sqrt(maxf(1.0 - pow(turn / 0.95, 2.0), 0.0))
-			var from := way(turn) * 2.25 * cos(asin(clampf(high / 2.25, 0.0, 1.0))) + Vector3.UP * (high + 0.05)
-			var long := rng.randf_range(0.08, 0.55)
-			Shapes.tube(b, PackedVector3Array([from, from + Vector3.DOWN * long * 0.5, from + Vector3.DOWN * long]), PackedFloat32Array([0.045, 0.022, 0.002]), 7)
+		for k in 46:
+			var skin := _on_skin(at, 0.0 if k % 2 == 0 else 1.0, rng.randf_range(0.34, 0.70))
+			var from: Vector3 = (skin[0] as Vector3) - (skin[1] as Vector3) * 0.17
+			var long := minf(rng.randf_range(0.06, 0.5) * (1.0 if k % 5 else 1.5), from.y - under(from) - 0.95)
+			if long < 0.05:
+				continue
+			var thick := 0.02 + long * 0.09
+			from.y += 0.04
+			Shapes.tube(b, PackedVector3Array([from, from + Vector3.DOWN * long * 0.4, from + Vector3.DOWN * long * 0.75, from + Vector3.DOWN * long]), PackedFloat32Array([thick, thick * 0.55, thick * 0.3, 0.002]), 8)
 		add(b.commit(ArrayMesh.new()), glass)
 
 	func salt() -> void:
 		var crust := Matter.salt()
-		dome(crust, 0.26, false, 1.95)
+		var shape := dome(crust, 0.22, 0.015, 2.05)
 		var clusters: Array[ArrayMesh] = []
 		for k in 4:
 			clusters.append(Matter.crystals(rng))
-		for k in 34:
-			var turn := rng.randf_range(1.0, TAU - 1.0)
+		for k in 46:
 			var high := rng.randf()
-			var lift := high * 1.35
-			var at := way(turn) * 2.45 * cos(lift) + Vector3.UP * (1.95 * sin(lift) - 0.1)
-			var up := (at - Vector3.UP * 0.4).normalized()
-			var basis := Basis(Quaternion(Vector3.UP, up))
-			add(clusters[k % 4], crust, at, basis.scaled_local(Vector3.ONE * rng.randf_range(0.12, 0.32) * (1.3 - high * 0.6)))
-		for k in 30:
-			var turn := rng.randf_range(0.7, TAU - 0.7)
-			var spot := way(turn) * rng.randf_range(2.4, 4.0)
-			var big := rng.randf_range(0.25, 0.8)
-			stone(clusters[k % 4], crust, spot, Vector3(big, big, big), 0.52, 0.12)
+			var skin := _on_skin(shape, rng.randf_range(0.06, 0.94), high * 0.85)
+			var up: Vector3 = skin[1]
+			var basis := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, rng.randf() * TAU)
+			var size := rng.randf_range(0.10, 0.26) * (1.3 - high * 0.6)
+			add(clusters[k % 4], crust, (skin[0] as Vector3) - up * size * 0.12, basis.scaled_local(Vector3.ONE * size))
+		for k in 34:
+			var turn := rng.randf_range(1.1, TAU - 1.1)
+			var big := rng.randf_range(0.2, 0.6)
+			stone(clusters[k % 4], crust, way(turn) * (rng.randf_range(2.5, 3.7) + big * 0.3), Vector3(big, big, big), 0.6, 0.05)
 
 	## L'entrée d'une galerie : boisage pourri, planches, déblais entassés dessus, un bout de voie.
 	func adit() -> void:
@@ -351,10 +534,10 @@ class Kit:
 				var foot := mouth * along + side * s * 1.55
 				foot.y = under(foot) - 0.3
 				var head := mouth * (along + lean) + side * s * 1.35 + Vector3.UP * (1.95 + rng.randfn() * 0.08)
-				limb(b, [foot, head], 0.15, 0.14, 7)
+				limb(b, [foot, head], 0.15, 0.14, 12, 0.3, 0.7)
 				posts.append(head)
 				block(mouth * along + side * s * 1.75, 0.45)
-			limb(b, [posts[0] - side * 0.35 + Vector3.UP * 0.1, (posts[0] + posts[1]) * 0.5 + Vector3.UP * (0.06 - rng.randf() * 0.22), posts[1] + side * 0.35 + Vector3.UP * 0.12], 0.17, 0.16, 7)
+			limb(b, [posts[0] - side * 0.35 + Vector3.UP * 0.1, (posts[0] + posts[1]) * 0.5 + Vector3.UP * (0.06 - rng.randf() * 0.22), posts[1] + side * 0.35 + Vector3.UP * 0.12], 0.17, 0.16, 12, 0.3, 0.7)
 		wood(b, timber)
 		var plank := BoxMesh.new()
 		plank.size = Vector3.ONE
@@ -366,27 +549,99 @@ class Kit:
 		for s: float in [-1.0, 1.0]:
 			for k in 6:
 				add(plank, timber, side * s * 1.66 + mouth * (0.2 - k * 0.02) + Vector3.UP * (0.2 + k * 0.34), Basis.looking_at(mouth.rotated(Vector3.UP, rng.randfn() * 0.03)).scaled_local(Vector3(0.05, 0.22, rng.randf_range(2.4, 3.6))))
-		var lumps: Array[ArrayMesh] = land._remains.rocks
-		# Le talus qui a englouti la galerie, sauf sa bouche.
-		for k in 520:
-			var x := rng.randfn(0.0, 1.9)
-			var along := rng.randf_range(-4.2, 0.9)
-			var high := maxf(3.4 - x * x * 0.24 - pow(along + 1.4, 2.0) * 0.14, 0.2)
-			var y := rng.randf() * high
-			if absf(x) < 2.0 and y < 2.5 and along > -2.9:
-				y = 2.55 + rng.randf() * maxf(high - 2.55, 0.1)
-				if absf(x) > 1.85:
-					y = rng.randf() * high
+		# Le talus qui a englouti la galerie : une masse pleine sur le boisage, sa bouche libre.
+		var height_of := func(x: float, along: float) -> float:
+			var high := 3.3 - x * x * 0.2 - pow(along + 1.4, 2.0) * 0.17
+			high += 0.45 * noise.get_noise_2d(x * 2.5, along * 2.5) + 0.14 * absf(noise.get_noise_2d(x * 8.0, along * 8.0)) + 0.08 * noise.get_noise_2d(x * 23.0, along * 23.0)
+			if absf(x) < 2.0 and along > -2.9:
+				high = maxf(high, 2.42)
+			return maxf(high, -0.3)
+		var heap := func(x: float, along: float) -> Vector3:
 			var spot := side * x + mouth * along
-			var big := rng.randf_range(0.14, 0.55)
-			var basis := Basis.from_euler(Vector3(rng.randf() * TAU, rng.randf() * TAU, 0.0))
-			add(lumps[k % lumps.size()], rock, spot + Vector3.UP * (under(spot) * 0.6 + y), basis.scaled_local(Vector3(big, big * 0.7, big)))
+			var high: float = height_of.call(x, along)
+			return spot + Vector3.UP * (under(spot) * clampf(1.0 - high / 2.4, 0.0, 1.0) + high)
+		var mound := Shapes.Builder.new()
+		var columns := 64
+		var rows := 56
+		for j in rows + 1:
+			var along := lerpf(-5.2, 0.9, float(j) / rows)
+			for i in columns + 1:
+				var x := lerpf(-4.6, 4.6, float(i) / columns)
+				var here: Vector3 = heap.call(x, along)
+				var du: Vector3 = heap.call(x + 0.1, along) - heap.call(x - 0.1, along)
+				var dv: Vector3 = heap.call(x, along + 0.1) - heap.call(x, along - 0.1)
+				var n := du.cross(dv).normalized()
+				mound.point(here, n if n.y > 0.0 else -n, Vector2.ZERO)
+		for j in rows:
+			for i in columns:
+				var a := j * (columns + 1) + i
+				mound.triangle(a, a + 1, a + columns + 1)
+				mound.triangle(a + 1, a + columns + 2, a + columns + 1)
+		# La face avant, de part et d'autre de la bouche ; au-dessus, seulement le front du toit.
+		for i in columns:
+			var x0 := lerpf(-4.6, 4.6, float(i) / columns)
+			var x1 := lerpf(-4.6, 4.6, float(i + 1) / columns)
+			var first := mound.vertices.size()
+			for x: float in [x0, x1]:
+				var top: Vector3 = heap.call(x, 0.9)
+				var low := top
+				low.y = 2.3 if absf(x) < 1.75 else under(top) - 0.3
+				mound.point(top, mouth, Vector2.ZERO)
+				mound.point(Vector3(low.x, minf(low.y, top.y), low.z), mouth, Vector2.ZERO)
+			mound.triangle(first, first + 2, first + 1)
+			mound.triangle(first + 2, first + 3, first + 1)
+		# Fond et flancs vus de l'intérieur, entre les planches.
+		for wall: Array in [
+			[side * -1.8 + mouth * -2.9, side * 1.8 + mouth * -2.9, mouth],
+			[side * -1.8 + mouth * -2.9, side * -1.8 + mouth * 0.9, side],
+			[side * 1.8 + mouth * -2.9, side * 1.8 + mouth * 0.9, -side],
+		]:
+			var first := mound.vertices.size()
+			for end: Vector3 in [wall[0], wall[1]]:
+				mound.point(end + Vector3.UP * (under(end) - 0.3), wall[2], Vector2.ZERO, Color(0.25, 0.25, 0.25))
+				mound.point(end + Vector3.UP * 2.4, wall[2], Vector2.ZERO, Color(0.25, 0.25, 0.25))
+			mound.triangle(first, first + 2, first + 1)
+			mound.triangle(first + 2, first + 3, first + 1)
+		add(mound.commit(ArrayMesh.new()), rock)
+		var lumps: Array[ArrayMesh] = []
+		for k in 5:
+			lumps.append(Shapes.boulder(800 + k, 0.18, 11, 3, true, 0.09))
+		# Blocs à demi pris dans la masse, plus gros en bas.
+		var set_: Array[Vector3] = []
+		for k in 520:
+			var x := rng.randf_range(-3.9, 3.9)
+			var along := rng.randf_range(-4.6, 0.75)
+			var high: float = height_of.call(x, along)
+			if high < 0.0:
+				continue
+			var big := (0.12 + 0.42 * pow(rng.randf(), 2.0)) * (1.0 + 0.5 * clampf(1.0 - high / 2.4, 0.0, 1.0))
+			# Rien qui déborde dans la bouche.
+			if absf(x) < 1.7 + big and along > 0.9 - big * 1.2 and high < 2.7:
+				continue
+			var spot: Vector3 = heap.call(x, along)
+			var crowded := false
+			for other in set_:
+				crowded = crowded or other.distance_to(spot) < big * 1.15
+			if crowded:
+				continue
+			set_.append(spot)
+			var basis := Basis.from_euler(Vector3(rng.randfn() * 0.5, rng.randf() * TAU, rng.randfn() * 0.5))
+			add(lumps[k % lumps.size()], rock, spot - Vector3.UP * big * 0.3, basis.scaled_local(Vector3(big, big * 0.75, big)))
 		for k in 10:
 			var turn := 1.6 + k * (TAU - 3.2) / 9.0
 			block(way(turn) * 2.3, 0.7)
+		scree(rock, 1.0, 3.5, 40, 0.3)
 		var rails := Shapes.Builder.new()
 		for s: float in [-0.34, 0.34]:
-			limb(rails, [mouth * 1.0 + side * s + Vector3.UP * 0.06, mouth * 3.2 + side * s + Vector3.UP * (under(mouth * 3.2) + 0.06), mouth * 4.6 + side * s * 2.2 + Vector3.UP * (under(mouth * 4.6) + 0.35)], 0.04, 0.04, 6)
+			var line := []
+			for k in 8:
+				var spot := mouth * (1.0 + k * 0.5) + side * s * (1.0 + maxf(k - 4.0, 0.0) * 0.25)
+				line.append(spot + Vector3.UP * (under(spot) + 0.04))
+			var path := PackedVector3Array(line)
+			var radii := PackedFloat32Array()
+			radii.resize(path.size())
+			radii.fill(0.045)
+			Shapes.tube(rails, path, radii, 8, true)
 		wood(rails, rust)
 
 	## Orgues de basalte écartées par le gel : une grotte à piliers, des fûts tombés pour toit.
@@ -408,25 +663,42 @@ class Kit:
 		var put := func(at: Vector3, high: float, thick: float, lean: Vector3, k: int) -> void:
 			var basis := Basis.from_euler(lean) * Basis(Vector3.UP, rng.randf() * 1.0)
 			add(shafts[k % 4], basalt, at + Vector3.UP * (high * 0.5 + under(at) - 0.35), basis.scaled_local(Vector3(thick, high, thick)))
-		for k in 170:
-			var turn := rng.randf_range(0.62, TAU - 0.62)
-			var far := 2.0 + pow(rng.randf(), 1.6) * 1.7
-			var high := maxf((4.2 - far) * rng.randf_range(0.6, 1.45), 0.25) * (1.0 + 0.5 * maxf(-cos(turn), 0.0))
-			put.call(way(turn) * far, high + 0.4, rng.randf_range(0.24, 0.36), Vector3(rng.randfn() * 0.04, 0.0, rng.randfn() * 0.04), k)
-		for k in 9:
-			var along := -2.3 + k * 0.44
-			var basis := Basis.looking_at(Vector3.UP, mouth) * Basis(Vector3.UP, 0.0)
-			var lie := Basis(Quaternion(Vector3.UP, side.rotated(Vector3.UP, rng.randfn() * 0.12)))
-			basis = lie
-			add(shafts[k % 4], basalt, mouth * along + side * rng.randfn() * 0.25 + Vector3.UP * (2.25 + rng.randfn() * 0.14), basis.scaled_local(Vector3(0.28, rng.randf_range(4.2, 5.2), 0.28)))
-		for k in 16:
-			var turn := rng.randf_range(0.3, TAU - 0.3)
-			var at := way(turn) * rng.randf_range(3.6, 5.0)
-			var lie := Basis(Quaternion(Vector3.UP, way(rng.randf() * TAU)))
-			add(shafts[k % 4], basalt, at + Vector3.UP * (under(at) + 0.1), lie.scaled_local(Vector3(0.26, rng.randf_range(0.5, 1.6), 0.26)))
+		# Orgues : un pavage hexagonal, les fûts se touchent sans se traverser.
+		var cell := 0.58
+		var made := 0
+		for j in range(-8, 9):
+			for i in range(-8, 9):
+				var along := (i + 0.5 * (j & 1)) * cell
+				var across := j * cell * 0.866
+				var far := Vector2(along, across).length()
+				var turn := atan2(across, along)
+				if far < 1.95 or far > 3.7 or absf(turn) < 0.66 or rng.randf() < smoothstep(2.9, 3.7, far) * 0.6:
+					continue
+				var high := maxf((4.2 - far) * rng.randf_range(0.7, 1.25), 0.25) * (1.0 + 0.5 * maxf(-cos(turn), 0.0))
+				# Ceux du premier rang portent le toit.
+				if far < 2.45 and absf(mouth.dot(way(turn)) * far + 0.3) < 1.8:
+					high = 2.35
+				made += 1
+				var at := mouth * along + side * across
+				var tall := high + 0.4
+				add(shafts[made % 4], basalt, at + Vector3.UP * (tall * 0.5 + under(at) - 0.4), Basis(Vector3.UP, rng.randf() * 0.1).scaled_local(Vector3(0.30, tall, 0.30)))
+		for k in 7:
+			var along := -2.1 + k * 0.55
+			var lie := Basis(Quaternion(Vector3.UP, side.rotated(Vector3.UP, rng.randfn() * 0.05)))
+			add(shafts[k % 4], basalt, mouth * along + side * rng.randfn() * 0.2 + Vector3.UP * (2.22 + rng.randfn() * 0.05), lie.scaled_local(Vector3(0.28, rng.randf_range(4.4, 5.0), 0.28)))
+		# Fûts tombés, couchés le long de la butte.
+		for k in 12:
+			var turn := 0.9 + k * (TAU - 1.8) / 11.0
+			var at := way(turn) * rng.randf_range(4.2, 4.9)
+			var long := rng.randf_range(0.6, 1.3)
+			var frame: Transform3D = land._remains.seat(den.place + Vector2(at.x, at.z), long * 0.5, 1.0)
+			var lie := frame.basis * Basis(Quaternion(Vector3.UP, way(turn + PI * 0.5 + rng.randfn() * 0.15)))
+			at.y = frame.origin.y - den.position.y + 0.14
+			add(shafts[k % 4], basalt, at, lie.scaled_local(Vector3(0.26, long, 0.26)))
 		for k in 10:
 			var turn := 1.0 + k * (TAU - 2.0) / 9.0
 			block(way(turn) * 2.3, 0.6)
+		scree(basalt, 0.9, 3.7, 34, 0.26)
 
 	## Une coque de métal retournée : tôles rongées, membrures, proue ouverte vers l'eau.
 	func wreck() -> void:
@@ -454,8 +726,8 @@ class Kit:
 				var u := k / 32.0
 				var p: Vector3 = at.call(u, minf(v, 1.0))
 				path.append(p * Vector3(1.012, 1.02, 1.012))
-				radii.append(0.055)
-			Shapes.tube(b, path, radii, 8)
+				radii.append(0.085 * (1.0 + 0.7 * noise.get_noise_2d(k * 1.9, rib * 7.0)))
+			Shapes.gnarl(b, path, radii, 12, noise, 0.3, 0.85)
 		var keel := PackedVector3Array()
 		var keel_radii := PackedFloat32Array()
 		for k in 17:
@@ -463,13 +735,14 @@ class Kit:
 			keel_radii.append(0.10)
 		keel.append(keel[-1] + mouth * 0.7 + Vector3.UP * 0.1)
 		keel_radii.append(0.03)
-		Shapes.tube(b, keel, keel_radii, 9)
-		limb(b, [side * 2.3 + mouth * 1.4 + Vector3.UP * (under(side * 2.3 + mouth * 1.4) - 0.2), side * 2.6 + mouth * 2.4 + Vector3.UP * 0.9, side * 2.0 + mouth * 3.6 + Vector3.UP * (under(side * 2.0 + mouth * 3.6) - 0.1)], 0.08, 0.06, 8)
+		Shapes.gnarl(b, keel, keel_radii, 14, noise, 0.3, 0.8)
+		limb(b, [side * 2.3 + mouth * 1.4 + Vector3.UP * (under(side * 2.3 + mouth * 1.4) - 0.2), side * 2.6 + mouth * 2.4 + Vector3.UP * 0.9, side * 2.0 + mouth * 3.6 + Vector3.UP * (under(side * 2.0 + mouth * 3.6) - 0.1)], 0.08, 0.06, 12, 0.35, 0.8)
 		wood(b, dark)
 		for k in 6:
 			var spot := side * (-1.0 if k % 2 else 1.0) * rng.randf_range(2.3, 3.4) + mouth * rng.randf_range(-2.0, 2.6)
 			var wide := rng.randf_range(0.3, 0.8)
-			add(Matter.crust(300 + k, 0.05), rust, spot + Vector3.UP * (under(spot) + 0.02), Basis.from_euler(Vector3(rng.randfn() * 0.2, rng.randf() * TAU, rng.randfn() * 0.2)).scaled_local(Vector3(wide, 1.0, wide * 0.7)))
+			lay(Shapes.floe(300 + k, 0.04), rust, spot, Vector3(wide, 1.0, wide * 0.7))
+		scree(dark, 1.2, 2.5, 26, 0.22)
 		if float(Place.get_value("ivy")) > 0.0:
 			land._remains._creepers(hull, hull.mesh, roundi(1100.0 * float(Place.get_value("ivy"))))
 		for k in 6:
@@ -500,8 +773,8 @@ class Kit:
 			for k in 49:
 				var p: Vector3 = at.call(k / 48.0, ring)
 				path.append(p + (p - mouth * p.dot(mouth) - Vector3.UP * 0.85) * 0.02)
-				radii.append(0.085)
-			Shapes.tube(b, path, radii, 9)
+				radii.append(0.10 * (1.0 + 0.5 * noise.get_noise_2d(k * 1.7, ring * 40.0)))
+			Shapes.gnarl(b, path, radii, 12, noise, 0.25, 0.9)
 		# Fond bombé à l'arrière.
 		for k in 9:
 			var deep := 1.0 - k / 9.0
@@ -510,14 +783,14 @@ class Kit:
 			for s in 49:
 				var turn := s / 48.0 * TAU
 				path.append(-mouth * (3.45 + 0.4 * (1.0 - deep * deep)) + (side * sin(turn) + Vector3.UP * cos(turn)) * 1.8 * deep + Vector3.UP * 0.85)
-				radii.append(0.14)
-			Shapes.tube(b, path, radii, 8)
-		limb(b, [mouth * -2.0 + Vector3.UP * 2.7, mouth * -2.0 + Vector3.UP * 3.4, mouth * -0.9 + Vector3.UP * 3.5, side * 3.0 + Vector3.UP * (under(side * 3.0) - 0.2)], 0.17, 0.17, 12)
+				radii.append(0.14 * (1.0 + 0.2 * noise.get_noise_2d(s * 1.3, k * 9.0)))
+			Shapes.gnarl(b, path, radii, 10, noise, 0.2, 0.5)
+		limb(b, [mouth * -2.0 + Vector3.UP * 2.7, mouth * -2.0 + Vector3.UP * 3.4, mouth * -0.9 + Vector3.UP * 3.5, side * 3.0 + Vector3.UP * (under(side * 3.0) - 0.2)], 0.17, 0.17, 14, 0.35)
 		wood(b, dark)
 		for k in 8:
 			var spot := side * (-1.0 if k % 2 else 1.0) * rng.randf_range(1.9, 3.0) + mouth * rng.randf_range(-3.0, 2.8)
 			var wide := rng.randf_range(0.4, 1.0)
-			add(Matter.crust(330 + k, 0.08), skin(5, 1.4, 0.0, Vector3(0.10, 0.08, 0.06)), spot + Vector3.UP * (under(spot) - 0.01), Basis(Vector3.UP, rng.randf() * TAU).scaled_local(Vector3(wide, 1.0, wide * 0.6)))
+			lay(Shapes.floe(330 + k, 0.06), skin(5, 1.4, 0.0, Vector3(0.10, 0.08, 0.06)), spot, Vector3(wide, 1.0, wide * 0.6))
 		for k in 7:
 			var along := -3.0 + k * 0.75
 			for s: float in [-1.0, 1.0]:
@@ -527,27 +800,31 @@ class Kit:
 	## Des pans de béton tombés les uns contre les autres.
 	func ruin() -> void:
 		var concrete := skin(2, 0.5, 0.35, Vector3(0.75, 0.78, 0.72))
-		var lumps: Array[ArrayMesh] = []
-		for k in 4:
-			lumps.append(Matter.lump(400 + k, 0.10, true, 9, 12))
-		var panels: Array = [
-			[side * 1.9, Vector3(0.22, 1.7, 2.2), -0.38],
-			[-side * 1.9, Vector3(0.22, 1.5, 2.0), 0.44],
-			[-mouth * 2.0, Vector3(2.0, 1.5, 0.22), 0.0],
-		]
-		for panel: Array in panels:
+		var slab: ArrayMesh = land._remains.pieces[0]
+		var wall: ArrayMesh = land._remains.pieces[2]
+		var walls: ShaderMaterial = land._remains._concrete[2]
+		# Les deux pans montent vers l'arrière : la dalle s'y couche, penchée de même.
+		for panel: Array in [
+			[side * 1.9, mouth, 1.0, -0.04],
+			[-side * 1.9, mouth, 1.0, 0.04],
+			[-mouth * 2.25, side, 0.85, 0.0],
+		]:
 			var at: Vector3 = panel[0]
-			var basis := Basis(mouth, float(panel[2])) * Basis.looking_at(mouth)
-			add(lumps[0], concrete, at + Vector3.UP * 0.9, basis.scaled_local(panel[1]))
-		add(lumps[1], concrete, Vector3.UP * 2.35 - mouth * 0.2, Basis(mouth, 0.10) * Basis.looking_at(mouth).scaled_local(Vector3(2.6, 0.24, 2.4)))
+			var run: Vector3 = panel[1]
+			var size: float = panel[2]
+			var basis := Basis(run, Vector3.UP, run.cross(Vector3.UP)) * Basis(Vector3.RIGHT, float(panel[3]))
+			add(wall, walls, at + Vector3.UP * (under(at) + 1.5 * size - 0.25), basis.scaled_local(Vector3.ONE * size))
+		var level := under(Vector3.ZERO) * 0.5 + 1.96
+		add(slab, land._remains._concrete[0], Vector3.UP * level - mouth * 0.2, Basis(mouth, Vector3.UP, mouth.cross(Vector3.UP)).rotated(side, 0.2 * signf(side.cross(mouth).y)))
+		var lumps: Array[ArrayMesh] = land._remains.rocks
 		for k in 40:
-			var turn := rng.randf_range(0.8, TAU - 0.8)
-			var big := rng.randf_range(0.15, 0.6)
-			stone(lumps[k % 4], concrete, way(turn) * rng.randf_range(2.2, 3.8), Vector3(big, big * 0.55, big), 0.3)
+			var turn := rng.randf_range(1.1, TAU - 1.1)
+			var big := rng.randf_range(0.15, 0.5)
+			stone(lumps[k % 4], concrete, way(turn) * (rng.randf_range(2.4, 3.8) + big * 0.4), Vector3(big, big * 0.7, big), 0.4)
 		var b := Shapes.Builder.new()
 		for k in 18:
-			var from := Vector3.UP * 2.3 + side * rng.randf_range(-2.4, 2.4) + mouth * rng.randf_range(1.2, 2.2)
-			limb(b, [from, from + mouth * 0.4 + Vector3.DOWN * 0.2, from + mouth * 0.5 + Vector3(rng.randfn() * 0.2, -rng.randf_range(0.3, 0.9), 0.0)], 0.022, 0.012, 5)
+			var from := Vector3.UP * (level - 0.33) + side * rng.randf_range(-1.3, 1.3) + mouth * 1.2
+			limb(b, [from, from + mouth * 0.25 + Vector3.DOWN * 0.1, from + mouth * 0.32 + Vector3(rng.randfn() * 0.1, -rng.randf_range(0.2, 0.55), 0.0)], 0.022, 0.012, 5)
 		wood(b, skin(5, 1.0, 0.0, Vector3(0.6, 0.28, 0.14)))
 		for k in 10:
 			var turn := 1.0 + k * (TAU - 2.0) / 9.0
