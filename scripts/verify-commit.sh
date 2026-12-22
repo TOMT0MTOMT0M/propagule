@@ -103,11 +103,9 @@ unset CARGO_TARGET_DIR
 bash scripts/verify.sh 2>&1 | tee "$ROOT/out/verif/log-$SHA.txt"
 CODE=${PIPESTATUS[0]}
 # La fumée ne va pas sur la rive : quelques secondes de pilote automatique sur la rive, avec
-# fenêtre, échec à la première ligne d'erreur (scripts/shore-check.sh). La fenêtre attend la
-# fin d'une mesure en cours (out/studio/perf.lock). VERIFY_SHORE=0 pour s'en passer.
+# fenêtre, échec à la première ligne d'erreur (scripts/shore-check.sh). VERIFY_SHORE=0 pour s'en
+# passer.
 if [ "$CODE" -eq 0 ] && [ "${VERIFY_SHORE:-1}" = 1 ] && [ -f scripts/shore-check.sh ]; then
-  held=0
-  while [ -e "$ROOT/out/studio/perf.lock" ] && [ "$held" -lt 900 ]; do sleep 10; held=$((held + 10)); done
   echo "== rive (pilote automatique)" | tee -a "$ROOT/out/verif/log-$SHA.txt"
   if ! bash scripts/shore-check.sh 2>&1 | tee -a "$ROOT/out/verif/log-$SHA.txt" | grep -q '^SHORE-CHECK: PASS'; then
     echo "VERIFY: FAIL (scripts/shore-check.sh)" | tee -a "$ROOT/out/verif/log-$SHA.txt"
