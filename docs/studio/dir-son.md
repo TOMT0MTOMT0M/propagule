@@ -39,11 +39,26 @@ Extraits : `out/studio/son/06-neige.mp3`, `07-ailes.mp3`, `08-plongee-inspiratio
 
 ## Ensuite
 
-- **Lot 4 — Voix d'après le corps** (`audio/voice/**`) : la voix lit le vrai corps (masse, longueur du cou, bouche, régime, état : faim, froid, peur) au lieu d'un préréglage ; voix des nouveaux chasseurs ; cris de la portée et son du choix du petit ; chant du motif à l'aube revu. Attend de `dir-creatures` la liste des mesures du corps disponibles.
-- **Lot 5 — Faune qui a une vraie voix** (réutilisation n° 27) : les quatre animaux d'ambiance passent par `voice_synth` avec des corps types, situés en 3D.
-- **Lot 6 — Pluie qui couvre les pas** : côté son, la pluie et le vent masquent déjà à l'oreille ; la règle (portée d'écoute de la chasseuse réduite sous la pluie) est à écrire par `dir-jeu` ; le son fournit `masking()` (0 à 1) lu par la règle.
+- **Lot 5 — Voix d’après le corps et la Donne** (`audio/voice/**`) : la voix lit le vrai corps (masse, longueur du cou, bouche, régime, état : faim, froid, peur) au lieu d'un préréglage ; voix des nouveaux chasseurs ; cris de la portée et son du choix du petit ; chant du motif à l'aube revu. Attend de `dir-creatures` la liste des mesures du corps disponibles.
+- **Lot 6 — Faune qui a une vraie voix** (réutilisation n° 27) : les quatre animaux d'ambiance passent par `voice_synth` avec des corps types, situés en 3D.
+- **Lot 7 — Pluie qui couvre les pas** : côté son, la pluie et le vent masquent déjà à l'oreille ; la règle (portée d'écoute de la chasseuse réduite sous la pluie) est à écrire par `dir-jeu` ; le son fournit `masking()` (0 à 1) lu par la règle.
 - **Cellule** : pouls lié à l'énergie et non au danger (C24) ; claquement de coque (troisième geste propre) ; nuées d'insectes (P21) ; boue.
 - Signatures musicales pour portée, choix du petit, première inspiration.
+
+## Effet « waouh » : ce que le son apporte (demande de Tom, 22/12)
+
+L'impression de jeu fini vient de petites réponses justes, pas de couches en plus. Trois familles, à glisser dans les lots au fil de l'eau (petits sujets : agents Haiku après le feu vert).
+
+- **Réponse sonore à chaque action** : rien de ce que fait le joueur ne reste muet. Boire (gorgées au rythme de l'animation), mâcher selon la nourriture, se coucher (poids qui se pose, souffle), se secouer en sortant de l'eau (gouttes), frôler l'herbe haute, atterrir (masse et sol), se retourner vite (frottement de peau), menus et éditeur (touchers de verre très courts, accordés sur le ré du motif, jamais de « bip »).
+- **Silence et respiration de la nuit** : la nuit retire des couches au lieu d'en ajouter. Vent plus bas et plus grave, faune rare et lointaine, propre souffle de la créature audible au repos (plus court quand elle a froid ou peur), cœur seulement en danger ; un creux de silence presque total avant l'aube, puis le motif résolu. La musique se tait souvent : elle entre sur un événement, pas en continu.
+- **Petits détails qui situent** : gouttes qui tombent des feuilles après la pluie, glace qui craque près de l'eau par grand froid, insecte qui passe près de l'oreille, galet qui roule sous le pas, écho court sous un vestige ou dans le gîte (réflexion courte, pas de grande réverbération), son qui s'étouffe sous la neige qui tombe. Chaque détail n'existe que dans sa plage de taille et de météo.
+
+Recherche d'idées en cours (agent Haiku, lecture web seule) ; ses pistes retenues seront ajoutées ici.
+
+## Specs nouvelles
+
+- **Spec 011, la Trame (éditeur de créature)** : sonoriser les quatre gestes (régime, bouche, yeux, charpente : un toucher de matière par geste, hauteur selon le prix en étoffe) et la **construction du corps** pendant l'inspiration tenue (environ 6 s, abrégeable) : contour qui s'étire (membrane tendue), os qui se déposent (lames de bois sèches, espacées, sur les notes du motif), muscles (frottement sourd), peau qui se referme (souffle qui se ferme), yeux qui s'ouvrent (silence, puis la première inspiration). Le son doit suivre l'animation réelle et supporter le relâché-repris : il me faut de `dir-creatures` des signaux d'étape (`stage(nom, progression)`), pas une durée fixe. Devient le **lot 4**.
+- **Spec 012, la Donne (tirage par partie)** : chaque espèce tirée reçoit une voix tirée de son génome (taille, régime, défense) et de son corps (masse ± 20 %, cou, bouche) : c'est le lot « voix d'après le corps », avec une graine par espèce (même partie, même voix) et un trait de voix par genre de chasseur pour qu'on le reconnaisse à l'oreille. Annonce sonore de chaque événement (crue, brume, floraison, troupeau qui couvre le bruit du joueur, carcasse, éboulis) : un son d'approche avant l'image. Devient le **lot 5** ; la règle de masquage (pluie, troupeau) partage `masking()`.
 
 ## Plus tard
 
