@@ -55,6 +55,12 @@ Il vérifie **ce qui est commité**. Un fichier à moitié écrit par quelqu'un 
 
 Il rend le commit vérifié, la ligne de `verify.sh`, puis `verify-commit: commit <sha>, code <n>`.
 
+Depuis le 22/12/2026 au soir, `verify-commit.sh` ajoute après `verify.sh` un **contrôle court de la rive** (`scripts/shore-check.sh`, environ une minute, avec fenêtre) : le vrai jeu lancé sur la rive avec le pilote automatique, arrêté à la première ligne `ERROR:`, `SCRIPT ERROR` ou `SHADER ERROR`, réussi après 20 s de rive sans erreur. Son échec rend `VERIFY: FAIL (scripts/shore-check.sh)` et aucun `pass-<commit>.txt`. Raison : le lot d'herbe `503acc6` passait la fumée et écrivait une erreur par image sur la rive. La fenêtre attend la fin d'une mesure (`out/studio/perf.lock`) ; `VERIFY_SHORE=0` pour s'en passer. Seul : `bash scripts/shore-check.sh [secondes]`, depuis la racine de l'arbre à éprouver.
+
+## `figer-jouable.sh` : la version jouable à part
+
+`bash scripts/figer-jouable.sh [révision, HEAD par défaut]` pose **le commit demandé** dans `out/jouable` avec la DLL de `out/verif/tree`. Il refuse (`JOUABLE: FAIL`) si ce commit n'est couvert par aucun `pass-*.txt`, ou si la DLL de `out/verif/tree` vient d'un commit dont le Rust diffère. Il ne fige jamais un autre commit que celui demandé (défaut corrigé le 22/12 : il prenait celui de `out/verif/tree`). `out/jouable/JOUABLE.txt` donne le commit, l'heure et le commit de la DLL.
+
 | Code | Sens |
 |---|---|
 | 0 | `VERIFY: PASS` |

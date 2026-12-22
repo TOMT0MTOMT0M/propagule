@@ -7,6 +7,7 @@
 # la DLL du jeu n'est ni lue ni touchée, les fenêtres Godot ouvertes ne gênent pas.
 # Usage : bash scripts/verify-commit.sh [révision, HEAD par défaut]
 # Rend la ligne de scripts/verify.sh (VERIFY: PASS, FAIL ou UNVERIFIED), précédée du commit.
+# Après verify.sh, un contrôle court de la rive (scripts/shore-check.sh) : son échec rend FAIL.
 #
 # Pas de file inutile : un commit déjà passé, ou ancêtre d'un commit passé, est couvert et
 # rend PASS tout de suite ; un commit déjà en échec rend son échec sans rejouer
@@ -101,7 +102,23 @@ unset CARGO_TARGET_DIR
 # scripts/install-bridge.sh exige avant de poser la DLL dans le jeu.
 bash scripts/verify.sh 2>&1 | tee "$ROOT/out/verif/log-$SHA.txt"
 CODE=${PIPESTATUS[0]}
-if [ "$CODE" -eq 0 ] && grep -q '^VERIFY: PASS' "$ROOT/out/verif/log-$SHA.txt"; then
+# La fumée ne va pas sur la rive : quelques secondes de pilote automatique sur la rive, avec
+# fenêtre, échec à la première ligne d'erreur (scripts/shore-check.sh). La fenêtre attend la
+# fin d'une mesure en cours (out/studio/perf.lock). VERIFY_SHORE=0 pour s'en passer.
+if [ "$CODE" -eq 0 ] && [ "${VERIFY_SHORE:-1}" = 1 ] && [ -f scripts/shore-check.sh ]; then
+  held=0
+  while [ -e "$ROOT/out/studio/perf.lock" ] && [ "$held" -lt 900 ]; do sleep 10; held=$((held + 10)); done
+  echo "== rive (pilote automatique)" | tee -a "$ROOT/out/verif/log-$SHA.txt"
+  if ! bash scripts/shore-check.sh 2>&1 | tee -a "$ROOT/out/verif/log-$SHA.txt" | grep -q '^SHORE-CHECK: PASS'; then
+    echo "VERIFY: FAIL (scripts/shore-check.sh)" | tee -a "$ROOT/out/verif/log-$SHA.txt"
+    sed -i 's/^VERIFY: PASS$/verify.sh: PASS (avant la rive)/' "$ROOT/out/verif/log-$SHA.txt"
+    CODE=1
+  else
+    grep '^SHORE-CHECK' "$ROOT/out/verif/log-$SHA.txt"
+  fi
+fi
+if [ "$CODE" -eq 0 ] && grep -q '^VERIFY: PASS' "$ROOT/out/verif/log-$SHA.txt" &&
+  ! grep -q '^VERIFY: FAIL' "$ROOT/out/verif/log-$SHA.txt"; then
   cp "$ROOT/out/verif/log-$SHA.txt" "$ROOT/out/verif/pass-$SHA.txt"
   echo "$SHA" > "$ROOT/out/verif/last-pass"
 elif [ "$CODE" -eq 1 ]; then
