@@ -38,14 +38,14 @@ Nombre de lignes, compté après nettoyage : **99 lignes retirées comme doublon
 1. **Jouer à la main, clavier puis manette, et régler** (spec 008 critères 10 et 12) : jamais fait ; tout le reste en dépend.
 2. **Ponte et choix du petit à l'aube** (spec 008 critère 8, déc. 42 et 51) : la lignée ne change plus une fois à terre.
 3. **Le lieu change la rive** (déc. 14) : même relief, mêmes plantes, même chasseuse partout.
-4. **Étiage court et première inspiration** (déc. 52, spec 008) : le passage est une montée sans geste.
+4. **Étiage court et première inspiration** (déc. 52, spec 008) : le passage est une montée sans geste. — fait le 22 déc. (à essayer en jeu).
 5. **Ouverture qui suit le site choisi** (déc. 29) : lieu d'arrivée fixe.
 6. **Allures, première mort offerte, courbe des vingt premières minutes** (déc. 44, boucle de jeu).
 7. **Écosystème relié au jeu** (spec 002, déc. 24) : `eco_sim` n'a aucun utilisateur.
-8. **Éditeur (Kyste) relié aux règles** : maquette inaccessible en jeu.
+8. **Éditeur (Kyste) relié aux règles** : maquette inaccessible en jeu. — fait le 22 déc. (à essayer en jeu).
 9. **Dangers et chasseurs en plus** (chute, maladie, chaleur ; cinq des six chasseurs).
 10. **Motif de quatre notes** (déc. 50) : composé et branché (`audio/music/`), pas encore écouté.
-11. **Trois lignées et réglage des touches** (déc. 48 et 49, accessibilité).
+11. **Trois lignées et réglage des touches** (déc. 48 et 49, accessibilité). — fait le 22 déc. (à essayer en jeu).
 
 ---
 
@@ -370,7 +370,7 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 | ⬜ | Lest | aucun code |
 | ⬜ | Loge | aucun code |
 | ⬜ | Suture | aucun code |
-| 🟧 | Le Kyste (éditeur) (panneau maquette, spec 003) | `kyste_proof` sans serveur ; en jeu E est neutralisé (`game_ui.gd`) |
+| 🟧 | Le Kyste (éditeur) (panneau maquette, spec 003) | en jeu : touche E / X à l'abri, une fois par palier (`editor/kyste.gd`) ; rien ne s'y achète, et la forme est appliquée en rouvrant l'eau faute de commande `send_reshape` |
 | ✅ | Paliers et recul de vue (spec 001) | `TIER_RADIUS_UM`, `cell_proof.gd` |
 | ⬜ | Grappe pluricellulaire | aucun code |
 | 🟧 | Mort : vue vers une sœur, cause désignée | `lineage.rs`, `death_veil.gd` ; pas de kyste dormant |
@@ -392,10 +392,10 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 | 🟧 | Découvertes (mise au point sur une espèce) | aucun code de découverte ; guide seul |
 | 🟧 | Règles de justice (1,5 s, répit) (tout s'annonce, règle des deux) | répit ; la chasseuse de la rive avertit avant de charger (`WARNING`) ; rien de tel pour les cellules |
 | ✅ | La mort coûte ce qui n'est pas transmis (déc. 3 et 20) | `lineage_tier` |
-| ⬜ | Première mort offerte | aucun code |
-| ⬜ | Courbe des vingt premières minutes | non réglée ni jouée |
-| ⬜ | Allures Calme, Vive, Rude | aucun code |
-| 🟧 | Accessibilité | « réduire » et volume dans les options ; pas de vitesse du monde |
+| ✅ | Première mort offerte | `Shore::spare` (`shore.rs`), testé |
+| 🟧 | Courbe des vingt premières minutes | réglée (`shore/curve.rs`), pas jouée à la main |
+| 🟧 | Allures Calme, Vive, Rude | dans la règle (`Temper`) ; aucun menu |
+| 🟧 | Accessibilité | taille du texte, contraste, secousses, éclairs, touches (`ui/comfort_menu.gd`, `ui/bindings_menu.gd`) ; pas de vitesse du monde |
 | 🟧 | Arbre de lignée et bilan de fin | bilan de fin affiché (`game.gd` `_show_report`) ; pas d'arbre |
 | ✅ | Rivales (bots) et classement (déc. 23) | trois lignées et classement au bilan (`_ranking`) |
 | ⬜ | Dix moments : séparation, ombre, renversement mis en scène (dont le renversement) | non produits |
@@ -511,15 +511,15 @@ Les 15 organes étranges :
 | ⬜ | Âge IV, l'Empreinte | aucun code |
 | ⬜ | Âge V, l'Autre (Lamelles, Legs) (déc. 46 et 47) | aucun code, pas même les Lamelles |
 | ⬜ | Trois souches, cinq milieux, Disette (déc. 41) | aucun code |
-| ⬜ | Couvée, choix de son petit, partenaire (ponte à l'aube ; déc. 42, spec 008 critère 8) | aucun code |
-| 🟧 | Six chasseurs (Affût, Coureuse, Éventail, Aplomb, Pilleuse, Rivale) | une seule chasseuse (`families::hunter`) |
-| 🟧 | Dangers : faim, soif, froid, chaleur | faim, soif, froid (`shore.rs`) ; pas de trop chaud |
+| 🟧 | Couvée, choix de son petit, partenaire (ponte à l'aube ; déc. 42, spec 008 critère 8) | ponte et choix à l'aube (`brood.rs`, `brood_view.gd`) ; pas de partenaire |
+| 🟧 | Six chasseurs (Affût, Coureuse, Éventail, Aplomb, Pilleuse, Rivale) | la Coureuse ; Affût et Aplomb en règle et tests (`shore/beasts.rs`), pas dessinés, endormis |
+| ✅ | Dangers : faim, soif, froid, chaleur | `shore.rs`, `shore/harm.rs` |
 | 🟧 | Dangers du monde : tempête, froid, visibilité | froid selon le climat, pluie qui mouille ; tempête et visibilité sans règle |
-| 🟧 | Chute, noyade, maladie, zone irradiée, nuit | noyade avec marge et alerte, nuit (`shore.rs`) ; ni chute, ni maladie, ni zone irradiée |
+| 🟧 | Chute, noyade, maladie, zone irradiée, nuit | chute, noyade, maladie de plaie, nuit ; eau croupie sans mare ; pas de zone irradiée |
 | 🟧 | Menu principal (déc. 49) | `game/main_menu.gd` ; pas de Crédits, et il s'affiche dès la première ouverture |
 | 🟧 | Nouvelle lignée (globe, allure, nom) | globe ; ni allure ni nom |
-| 🟧 | Sauvegarde automatique, trois lignées, migrations (déc. 48, spec 008 critère 9 ; reprise complète sans test) | une seule partie, copie `.bak` (`game/save_file.gd`) ; ni trois lignées ni migration |
-| 🟧 | Options (image, son, commandes, accessibilité) (touches modifiables) | verre, taille, volume, guide, réduction ; pas de touches |
+| 🟧 | Sauvegarde automatique, trois lignées, migrations (déc. 48, spec 008 critère 9 ; reprise complète sans test) | trois lignées au choix, une partie par lignée (`game/lineage_pick.gd`) ; reprise sans test, pas de migration |
+| 🟧 | Options (image, son, commandes, accessibilité) (touches modifiables) | verre, taille, volume, guide, réduction, confort, touches réassignables ; pas d'options d'image ; la rive écrit encore ses touches en dur |
 | 🟧 | Pause, fin, crédits | pause, bilan et fins de nuit ; pas de crédits |
 | 🟧 | Musique : motif de quatre notes | `audio/music/` (`motif.gd`, `score.gd`, `conductor.gd`) ; à écouter |
 | 🟧 | Récompenses par âge | six dépôts en cellule, trois sur la rive (`progress/catalog.gd`) ; rien au-delà |
@@ -599,7 +599,7 @@ Les 15 organes étranges :
 | 🟧 | 7 Toujours finissable | gîte cherché sur la rive d'en face (`den.gd`) ; aucun essai sur 200 graines, pas de ponte |
 | 🟧 | 10 Manette et clavier (HUD compris, spec 003) | commandes déclarées pour les deux (`shore/controls.gd`) ; jamais jouées |
 | ⬜ | 12 Plaisir (Tom) (test des cinq questions, boucle de jeu) | Tom n'a pas joué |
-| 🟧 | Passage depuis la cellule, `inherit` (Étiage court, déc. 52) | montée vers la surface (`game/passage.gd`) et héritage (`CreatureBody.heir`) ; ni Étiage ni première inspiration tenue |
+| ✅ | Passage depuis la cellule, `inherit` (Étiage court, déc. 52) | Étiage joué et première inspiration tenue (`game/ebb.gd`), puis héritage (`CreatureBody.heir`) ; pas d'essai à la manette réelle |
 
 ---
 
@@ -635,7 +635,7 @@ Les numéros renvoient aux décisions.
 | État | Demande | Ce qu'on trouve |
 |---|---|---|
 | 🟧 | Le lieu de naissance change eau, nourriture, dangers (14) (choix 8, déc. 14 ; le relief reste identique) | règles de la cellule et climat de la rive ; ni nourriture ni dangers propres au lieu |
-| 🟧 | Déblocages et écran de complétion (33) (Strate à cinq couches et carnet ; boucle de jeu, progression) | neuf dépôts ; écran à une couche sur cinq |
+| ✅ | Déblocages et écran de complétion (33) (Strate à cinq couches et carnet ; boucle de jeu, progression) | Strate à cinq couches, silhouettes et pourcentage global (`game/progress/finds.gd`, `ui/strate/`) ; pas de carnet |
 | ⬜ | L'ouverture suit le site choisi (29) (vue de départ fixe, `LONGITUDE` et `LATITUDE`) | lieu fixe |
 | ⬜ | Chasseurs et espèces minimales par site (24) (spec 002 : aucun plancher dans `site.rs` ni `world.rs`) | non fait |
 | 🟧 | Abysses noirs, bioluminescence (25, 19) (lumière du vivant en cellule) | lueurs en zones sombres dans le jeu ; noir profond seulement dans `abyss/` |

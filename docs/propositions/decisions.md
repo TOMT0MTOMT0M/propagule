@@ -92,3 +92,18 @@ Choix faits pendant l'assemblage, voir la [spec 010](../specs/010-assemblage.md)
 | # | Question | Décision | Statut |
 |---|---|---|---|
 | 58 | Comment empêcher le vol d'annuler la chasseuse ? | Elle ne suit pas un corps en vol : elle guette à la berge la plus proche puis devant le gîte, 25 s chacun. Pluie forte et vent renchérissent le battement. Voir la spec 010. | provisoire, à valider par Tom |
+
+## Kyste et lignées (22/12/2026)
+
+| # | Question | Décision | Statut |
+|---|---|---|---|
+| 59 | Quand s'ouvre le Kyste ? | À l'abri (rien à transmettre, aucune ébauche en attente), une fois par palier ; on déplace et range, on n'achète rien. | provisoire, à valider par Tom |
+| 60 | Comment garder trois lignées ? | Une partie enregistrée par lignée de départ. | provisoire, à valider par Tom |
+
+## Portée et dangers de la rive (22/12/2026)
+
+| # | Question | Décision | Statut |
+|---|---|---|---|
+| 61 | Que choisit-on à l'aube ? | Un petit sur trois : une différence chacun, un gain et un prix, en pour cent ; le premier répond à la façon de jouer. | provisoire, à valider par Tom |
+| 62 | Comment offrir la première mort ? | On se relève sur place, une fois par partie, réserves à moitié, la cause dite. | provisoire, à valider par Tom |
+| 63 | Dans quel ordre viennent les dangers ? | Jour 1 la Coureuse, jour 2 la maladie et l'Affût, jour 3 la chaleur et l'Aplomb. Les deux nouveaux chasseurs restent endormis tant qu'ils ne sont pas dessinés. | provisoire, à valider par Tom |
