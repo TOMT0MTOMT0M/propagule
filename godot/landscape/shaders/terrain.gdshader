@@ -304,7 +304,9 @@ void fragment() {
 			}
 		}
 		skins[0].color *= site_soil;
-		skins[1].color *= site_moss;
+		// Albédo mesuré (22/12) : la mousse rendait 0,06 de lumière, sans bleu ; une végétation
+		// verte en rend 0,10 dans le visible. Éclaircie et un peu désaturée.
+		skins[1].color = mix(vec3(dot(skins[1].color, vec3(0.2126, 0.7152, 0.0722))), skins[1].color, 0.82) * 1.45 * site_moss;
 		skins[2].color *= site_stone;
 		skins[3].color *= mix(site_stone, site_silt, 0.5);
 		skins[4].color *= site_silt;
@@ -400,7 +402,7 @@ void fragment() {
 		// Bande mouillée : plus sombre et plus lisse.
 		// Bande irrégulière de 10 à 40 cm au-dessus de l'eau.
 		float ragged = tone_noise(world.xz * 1.7) * 0.65 + tone_noise(world.xz * 6.3) * 0.35;
-		float wet = 1.0 - smoothstep(0.02, 0.08 + 0.34 * ragged, over);
+		float wet = 1.0 - smoothstep(0.02, 0.10 + 0.45 * ragged, over);
 		wet = max(wet, smoothstep(0.75, 1.0, damp) * 0.45);
 		float ash = site_ash * smoothstep(1.0, 0.5, length(b.xy)) * smoothstep(0.05, 0.2, over);
 		if (ash > 0.0) {
@@ -465,7 +467,11 @@ void fragment() {
 			wet = max(wet, slick * 0.6);
 			seep = mud * smoothstep(0.022, 0.034, deep) * max(smoothstep(0.30, 0.10, over), wx_puddle);
 		}
-		color *= mix(1.0, 0.55, wet);
+		// Mouillé : une matière poreuse (limon, litière) fonce bien plus qu'une roche, et sa teinte
+		// se sature (Lagarde, surfaces mouillées).
+		float porous = (part[0] * 0.9 + part[1] * 0.6 + part[2] * 0.35 + part[3] * 0.4 + part[4]) / total;
+		color *= mix(1.0, mix(0.74, 0.40, porous), wet);
+		color = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.0 + 0.25 * wet), vec3(0.0));
 		// Film d'eau : presque un miroir juste au-dessus de la ligne, puis de moins en moins.
 		float film = smoothstep(0.55, 1.0, wet) * smoothstep(0.16, 0.0, over);
 		rough = mix(rough, mix(0.8, 0.25, smoothstep(-0.02, 0.03, over)), wet * 0.85);
