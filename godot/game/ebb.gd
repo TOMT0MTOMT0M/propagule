@@ -39,7 +39,7 @@ var _ground := PackedFloat32Array()
 var _film := ColorRect.new()
 var _film_skin := ShaderMaterial.new()
 var _torn := 0.0
-var _veil := ColorRect.new()
+var _veil := TextureRect.new()
 var _words := Label.new()
 var _frame := Control.new()
 var _cell: LivingCell
@@ -106,7 +106,9 @@ func _init(world: Node, recipe: PackedByteArray, autoplay: bool) -> void:
 		label.size = Vector2(SIZE.x, 80.0)
 		_frame.add_child(label)
 	_frame.add_child(_caps)
-	_veil.color = Color(1.0, 0.93, 0.78, 0.0)
+	_veil.texture = _morning()
+	_veil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_veil.modulate.a = 0.0
 	_veil.size = SIZE
 	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_frame.add_child(_veil)
@@ -173,6 +175,28 @@ static func _glow() -> GradientTexture2D:
 	return made
 
 
+## Le matin : une source chaude à droite, qui se fond vers un vert d'eau.
+static func _morning() -> GradientTexture2D:
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.30, 0.65, 1.0])
+	ramp.colors = PackedColorArray(
+		[
+			Color(1.0, 0.99, 0.93),
+			Color(0.99, 0.90, 0.68),
+			Color(0.78, 0.74, 0.55),
+			Color(0.33, 0.42, 0.36),
+		]
+	)
+	var made := GradientTexture2D.new()
+	made.gradient = ramp
+	made.fill = GradientTexture2D.FILL_RADIAL
+	made.fill_from = Vector2(0.72, 0.40)
+	made.fill_to = Vector2(-0.15, 1.05)
+	made.width = 480
+	made.height = 270
+	return made
+
+
 func _wet(at: Vector2) -> bool:
 	var column := clampi(int(at.x / 4.0), 0, GRID.x - 1)
 	var row := clampi(int(at.y / 4.0), 0, GRID.y - 1)
@@ -183,7 +207,7 @@ func _wet(at: Vector2) -> bool:
 func whiten(words: String) -> void:
 	_words.text = words
 	var tween := create_tween()
-	tween.tween_property(_veil, "color:a", 1.0, 1.4).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(_veil, "modulate:a", 1.0, 1.4).set_trans(Tween.TRANS_SINE)
 	tween.tween_property(_words, "modulate:a", 1.0, 0.5)
 	tween.tween_interval(1.4)
 	await tween.finished
@@ -196,7 +220,7 @@ func reveal() -> void:
 			part.hide()
 	var tween := create_tween()
 	tween.tween_property(_words, "modulate:a", 0.0, 0.5)
-	tween.tween_property(_veil, "color:a", 0.0, 1.8).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(_veil, "modulate:a", 0.0, 1.8).set_trans(Tween.TRANS_SINE)
 	await tween.finished
 
 
@@ -373,7 +397,8 @@ func _be_born() -> void:
 	_sound.born()
 	_say("Première inspiration", "L'air entre. Plus rien ne sera pareil.")
 	_show_caps([])
-	shot_wanted.emit("06c-naissance", 1.1)
+	shot_wanted.emit("06c-rupture", 0.28)
+	shot_wanted.emit("06c-naissance", 1.6)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9
 	for i in 90:
@@ -384,7 +409,7 @@ func _be_born() -> void:
 				{
 					"way": way,
 					"speed": rng.randf_range(90.0, 420.0),
-					"size": rng.randf_range(2.0, 7.0),
+					"size": rng.randf_range(2.0, 11.0),
 				}
 			)
 		)
@@ -440,14 +465,18 @@ func _draw_marks() -> void:
 			_marks.draw_arc(_at, reach, top, tip, 96, PALE, 9.0, true)
 			_marks.draw_circle(_at + Vector2.from_angle(tip) * reach, 14.0, PALE, true, -1.0, true)
 	else:
-		var spread := 1.0 - exp(-_born_time * 1.6)
-		var fade := clampf(1.0 - _born_time / 3.0, 0.0, 1.0)
-		for i in 3:
-			var wave := _born_time - i * 0.35
-			if wave > 0.0 and wave < 2.0:
-				var ring := Color(1.0, 0.93, 0.72, 0.7 * (1.0 - wave / 2.0))
-				_marks.draw_arc(_at, 90.0 + wave * 520.0, 0.0, TAU, 128, ring, 6.0, true)
+		var rim := _cell.radius * 3.7 * 0.37
+		var spread := 1.0 - exp(-_born_time * 2.6)
+		var fade := clampf(1.0 - _born_time / 2.4, 0.0, 1.0)
 		for drop in _droplets:
-			var at: Vector2 = _at + drop["way"] * drop["speed"] * spread
-			_marks.draw_circle(at, drop["size"] * fade, Color(1.0, 0.96, 0.84, fade), true, -1.0, true)
-
+			var way: Vector2 = drop["way"]
+			var flown: float = rim + drop["speed"] * spread
+			var tail: float = drop["speed"] * 0.22 * exp(-_born_time * 2.6)
+			var at: Vector2 = _at + way * flown
+			var width: float = drop["size"] * fade
+			if tail > 2.0:
+				var back := at - way * tail
+				_marks.draw_line(back, at, Color(0.85, 0.95, 0.90, 0.28 * fade), width * 0.55, true)
+			_marks.draw_circle(at, width, Color(0.80, 0.93, 0.88, 0.55 * fade), true, -1.0, true)
+			var glint := at + Vector2(width, -width) * 0.3
+			_marks.draw_circle(glint, width * 0.35, Color(1.0, 0.98, 0.9, fade), true, -1.0, true)
