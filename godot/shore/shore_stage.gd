@@ -1157,6 +1157,12 @@ func _follow_weather() -> void:
 
 ## La caméra cadre seule (`shore_camera.gd`) : on ne lui passe que le corps et l'état.
 func _move_camera(delta: float) -> void:
+	var beast := _cast.body_of(_cast.striking())
+	var threat: Creature = beast if beast != null else hunter
+	if threat != null and threat.plan != null:
+		var at := threat.motor.position
+		var tall: float = threat.plan.hip_height * 2.0
+		_camera.peek_at(Vector3(at.x, land.ground.height(at.x, at.y) + tall * 0.5, at.y), tall)
 	_camera.follow(delta, player, now["resting"], _brooding, _pilot != null, _time, _shake)
 	_shake = maxf(_shake - delta * 1.8, 0.0)
 
@@ -1192,8 +1198,8 @@ func _show(_delta: float) -> void:
 	if (now["mood"] in [3, 4] or beast != null) and not _finished:
 		var threat: Creature = beast if beast != null else hunter
 		var way := (threat.motor.position - player.motor.position).normalized()
-		var ahead := Vector2(-sin(_camera.yaw), -cos(_camera.yaw))
-		angle = ahead.angle_to(way)
+		var seen := _camera.seen_yaw()
+		angle = Vector2(-sin(seen), -cos(seen)).angle_to(way)
 	_hud.threaten(angle)
 	if _ambience.has_method("set_tension"):
 		_ambience.set_tension(0.0 if angle == INF else 1.0)
@@ -1250,11 +1256,13 @@ func _hear(event: Dictionary) -> void:
 			_met = true
 			_cry_of(int(event["detail"]), "alert")
 			_say(["warned", "warned_ambush", "warned_sky"][int(event["detail"])])
-			shot_wanted.emit("09-chasseuse", 0.9)
+			_camera.peek(2.8)
+			shot_wanted.emit("09-chasseuse", 1.3)
 		ShoreSim.CHARGED:
 			_cry_of(int(event["detail"]), "call")
 			_say("charged")
-			shot_wanted.emit("09-charge", 0.8)
+			_camera.peek(2.2)
+			shot_wanted.emit("09-charge", 1.0)
 		ShoreSim.ESCAPED:
 			_say("escaped")
 			counted.emit("fled")

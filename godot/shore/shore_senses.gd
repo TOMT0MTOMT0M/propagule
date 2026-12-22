@@ -86,7 +86,7 @@ func _announce(sighting: Dictionary) -> void:
 
 ## Côté par rapport à la caméra : 0 devant, positif à droite.
 func _angle(toward: Vector2) -> float:
-	var yaw: float = _stage._camera.yaw
+	var yaw: float = _stage._camera.seen_yaw()
 	return Vector2(-sin(yaw), -cos(yaw)).angle_to(toward)
 
 

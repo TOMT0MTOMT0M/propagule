@@ -13,6 +13,8 @@ Décisions 66 à 71. Après les lots 1 à 3, ces deux specs passent devant le re
 
 ## État
 
+- 22/12, 20 h : **lot « la chasseuse se voit »** commité. À « Une chasseuse t'a trouvée » et « Elle charge ! », la vue se tourne vers elle et se resserre (`shore_camera.gd` `peek`), sans toucher aux commandes ; `tour.sh` réussi, captures regardées : `out/essaim/dir-jeu/lot-regard/09-chasseuse.png`, `09-charge.png` (elle est dans le cadre, de face, à 9-13 m). **Quelle bête Tom voit** : en partie normale la Donne est tirée, donc `ShoreCast.recipe` prend `FaunaSim.hunter_body` : la Coureuse est un corps tiré (sur la capture : tête en bulbe, deux gros yeux orange), **pas** la silhouette fixe neuve `dart` de `dir-creatures` ; les corps fixes ne servent que sans tirage. Règle laissée telle quelle : imposer le corps fixe changerait les allures que `ShoreSim` a bornées sur la pointe du joueur (pas sûr sans Rust). **Reste** : un relief peut encore la cacher ; pas essayé à la manette ni en vol ; l'Affût et l'Aplomb passent par le même regard, non vus ; pas de mesure de perf (aucun rendu ajouté).
+
 État au 22/12 en fin de chantier du soir. Aucun agent en cours, aucune fenêtre Godot à moi. Une session qui repart d'ici lit cette section, puis `docs/ESSAIS.md`.
 
 **Chantier du soir (« les choix de la Trame ont un effet sur la rive »)**, page [rive-sens-et-regime.md](../systemes/rive-sens-et-regime.md), décision 87 :

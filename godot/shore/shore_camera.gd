@@ -29,6 +29,15 @@ const LEAP := 6.0
 const FRAMED := 0.6
 const GLANCE_MOST := 2.0
 const GLANCE_SPEED := 1.3
+## Regard par-dessus l'épaule vers un chasseur qui avertit ou charge : la vue seule tourne et
+## se resserre, les commandes gardent `yaw`. Écart laissé entre le chasseur et l'axe (le corps
+## du joueur ne le cache pas), vitesse, durée pendant laquelle la souris ne l'annule pas, part
+## du champ gardée au plus serré, et part de la hauteur d'image que le chasseur doit prendre.
+const PEEK_SIDE := 0.3
+const PEEK_SPEED := 4.5
+const PEEK_HOLD := 1.0
+const PEEK_TIGHT := 0.6
+const PEEK_SHARE := 0.16
 
 var yaw := 0.0
 var pitch := PITCH_REST
@@ -42,6 +51,15 @@ var _span := 0.0
 var _looked := 99.0
 ## Ce qu'il reste à tourner, en radians, positif à droite.
 var _glance := 0.0
+## Regard vers le chasseur : angle ajouté à la vue, secondes restantes, âge, poids (0 à 1),
+## place et hauteur du chasseur, champ voulu.
+var _peek := 0.0
+var _peek_left := 0.0
+var _peek_age := 0.0
+var _peek_in := 0.0
+var _peek_at := Vector3.ZERO
+var _peek_tall := 1.0
+var _peek_fov := 0.0
 ## Ancre lissée et vitesse estimée du corps.
 var _anchor := Vector3.INF
 var _last := Vector3.ZERO
@@ -96,8 +114,27 @@ func glance(angle: float) -> void:
 		_glance = signf(angle) * (off - FRAMED)
 
 
+## Tourne la vue vers le chasseur pendant `seconds` ; `peek_at` dit où il est, à chaque image.
+func peek(seconds: float) -> void:
+	_peek_left = seconds
+	_peek_age = 0.0
+
+
+func peek_at(at: Vector3, tall: float) -> void:
+	_peek_at = at
+	_peek_tall = tall
+
+
+## Lacet de ce que l'image montre (regard vers le chasseur compris) ; `yaw` reste celui des
+## commandes.
+func seen_yaw() -> float:
+	return yaw + _peek
+
+
 func look_mouse(move: Vector2) -> void:
 	_looked = 0.0
+	if _peek_age > PEEK_HOLD:
+		_peek_left = 0.0
 	var turn := MOUSE_SPEED * float(Controls.option("look_mouse_x", 1.0))
 	var tilt := MOUSE_SPEED * 0.8 * float(Controls.option("look_mouse_y", 1.0))
 	if Controls.option("invert_y_mouse", false):
@@ -140,6 +177,7 @@ func follow(
 	_track(delta, body, fresh)
 	_recentre(delta, player, autopilot)
 	_turn_to_glance(delta, player)
+	_turn_to_peek(delta, player, fresh)
 
 	var hip := player.plan.hip_height
 	var soar := smoothstep(0.0, 1.0, _soar)
@@ -151,7 +189,7 @@ func follow(
 	var target := (
 		_anchor + Vector3.UP * hip * 0.75 + _lead * soar * lined * lined * (0.8 + 1.2 * _rush)
 	)
-	var turn := Basis.from_euler(Vector3(pitch, yaw, 0.0))
+	var turn := Basis.from_euler(Vector3(pitch, yaw + _peek, 0.0))
 	# En vol, le recul suit l'envergure et la vitesse, sans dépasser une borne.
 	var far := clampf(
 		_span * 1.3 + _span * 0.45 * _rush, reach * 1.5, maxf(reach * 2.6, _span * 1.8)
@@ -186,6 +224,7 @@ func follow(
 	eye = _cross_surface(eye, able.under)
 	var shake := Vector3(sin(clock * 71.0), sin(clock * 83.0), 0.0) * 0.05 * jolt * jolt
 	camera.fov = _fov + soar * (1.0 - still) * (3.0 + 11.0 * _rush)
+	camera.fov = lerpf(camera.fov, _peek_fov, smoothstep(0.0, 1.0, _peek_in))
 	camera.global_transform = Transform3D(view, eye + view * shake)
 
 
@@ -259,6 +298,33 @@ func _recentre(delta: float, player: Creature, autopilot: bool) -> void:
 		pitch = lerpf(pitch, PITCH_REST, _ease(2.0, delta) * idle)
 	if autopilot and wish != Vector2.ZERO:
 		yaw = lerp_angle(yaw, behind, _ease(1.6, delta))
+
+
+## Regard vers le chasseur qui avertit ou charge, puis retour ; jamais en vol ni en plongée.
+func _turn_to_peek(delta: float, player: Creature, fresh: bool) -> void:
+	var able := player.motor
+	var grounded := _borne <= 0.0 and able.air != Creature.Motor.Air.FLIGHT
+	if fresh or _still > 0.0 or not grounded:
+		_peek_left = 0.0
+	var goal := 0.0
+	var way := Vector2(_peek_at.x - _anchor.x, _peek_at.z - _anchor.z)
+	if _peek_left > 0.0 and way.length() > 0.5:
+		_peek_left -= delta
+		_peek_age += delta
+		var gap := angle_difference(yaw, atan2(-way.x, -way.y))
+		goal = gap - (PEEK_SIDE if gap >= 0.0 else -PEEK_SIDE)
+		var half := atan(_peek_tall / PEEK_SHARE * 0.5 / way.length())
+		_peek_fov = clampf(rad_to_deg(half * 2.0), _fov * PEEK_TIGHT, _fov)
+		_peek_in = minf(_peek_in + delta * 2.5, 1.0)
+	else:
+		_peek_left = 0.0
+		_peek_in = maxf(_peek_in - delta * 2.0, 0.0)
+	if fresh:
+		_peek = 0.0
+		_peek_in = 0.0
+	var step := angle_difference(_peek, goal)
+	_peek += clampf(step * _ease(7.0, delta), -PEEK_SPEED * delta, PEEK_SPEED * delta)
+	_peek = wrapf(_peek, -PI, PI)
 
 
 ## Glisse vers le chasseur aperçu ; jamais en vol ni en plongée.
