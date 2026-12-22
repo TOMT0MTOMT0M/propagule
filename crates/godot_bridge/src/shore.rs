@@ -75,7 +75,8 @@ impl ShoreSim {
 
     /// Avance avec les places d'aujourd'hui : `player`, `hunter` (x, z en mètres), `speed` et
     /// `depth` (m), et les drapeaux `running`, `airborne`, `crouching`, `swimming`, `winded`,
-    /// `at_water`, `acting`, `raining`, `hunter_winded`. Rend l'état (voir `state`).
+    /// `at_water`, `acting`, `raining`, `hunter_winded`, `flying`, et `bank` (x, z : où guetter).
+    /// Rend l'état (voir `state`).
     #[func]
     fn tick(&mut self, senses: VarDictionary, delta: f64) -> VarDictionary {
         let flag = |key: &str| {
@@ -104,6 +105,8 @@ impl ShoreSim {
             raining: flag("raining"),
             hunter: at("hunter"),
             hunter_winded: flag("hunter_winded"),
+            flying: flag("flying"),
+            bank: at("bank"),
         };
         let Some(shore) = &mut self.shore else {
             return VarDictionary::new();

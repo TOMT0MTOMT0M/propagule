@@ -137,7 +137,8 @@ func advance(delta: float) -> void:
 
 ## Le sol que la simulation connaît sous le corps ; elle en a besoin pour finir un saut.
 func _floor_under(at: Vector2) -> float:
-	var top := rig.pose[0].origin.y + plan.hip_height
+	# En vol, le relief peut monter plus vite que le corps : on le cherche de plus haut.
+	var top := rig.pose[0].origin.y + plan.hip_height + (3.0 if motor.flying else 0.0)
 	var from := Vector3(at.x, top, at.y)
 	var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 400.0)
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
@@ -167,6 +168,25 @@ func travel() -> Dictionary:
 		"stall": motor.stall,
 		"lungs": motor.lungs,
 	}
+
+
+## Envergure, voiles déployées, en mètres ; 0 sans ailes.
+func span() -> float:
+	var out := 0.0
+	for wing in plan.wings:
+		var reach := 0.0
+		var chains: Array = [wing.spar]
+		chains.append_array(wing.rays)
+		var spar := 0.0
+		for i: int in wing.spar:
+			spar += plan.bones[i].length()
+		for chain: Array in wing.rays:
+			var ray := 0.0
+			for i: int in chain:
+				ray += plan.bones[i].length()
+			reach = maxf(reach, spar + ray)
+		out = maxf(out, reach * 2.0)
+	return out
 
 
 func eye_point() -> Vector3:

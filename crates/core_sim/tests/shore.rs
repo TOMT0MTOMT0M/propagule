@@ -126,3 +126,23 @@ fn the_same_steps_and_a_saved_game_give_the_same_night() {
     assert!(Shore::load(config(5), &broken).is_none());
     assert!(Shore::load(config(5), &[]).is_none());
 }
+
+#[test]
+fn a_flyer_is_not_chased_but_waited_for_at_the_water() {
+    let mut shore = Shore::new(config(3));
+    shore.force_prowl();
+    let bank = Vec2 { x: 7_000, y: 3_000 };
+    let s = Senses {
+        hunter: Vec2 { x: 0, y: 5_000 },
+        speed: 9_000,
+        airborne: true,
+        flying: true,
+        bank,
+        ..Senses::default()
+    };
+    for _ in 0..10 * TICK_HZ {
+        shore.step(&s);
+    }
+    assert_eq!(shore.mood(), Mood::Roam);
+    assert_eq!(shore.hunter_goal(), bank);
+}

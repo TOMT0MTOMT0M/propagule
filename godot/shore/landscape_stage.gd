@@ -4,10 +4,14 @@ extends "res://landscape/landscape_proof.gd"
 
 const HULL := 0.95
 const CASE := 8.0
+## Part du houppier qui arrête un corps : le feuillage du bord plie.
+const DENSE := 0.72
 
 var _cases := {}
 var _trees := PackedVector2Array()
 var _surface: StaticBody3D
+## Masses qu'un corps en vol heurte : {at, wide, tall} (ellipsoïde), rangées par case.
+var _crowns := {}
 var _float_depth := 0.5
 
 
@@ -34,12 +38,60 @@ func settle(leg: float, length: float) -> void:
 	_add_surface()
 	for block: Vector3 in _remains.blockers:
 		_file(block)
+	_file_crowns()
 	for lod: Dictionary in _cover._lods:
 		if lod.near > 10.0:
 			for tree: Node3D in lod.fine:
 				var trunk := 0.24 * tree.scale.x
 				_file(Vector3(tree.position.x, tree.position.z, trunk))
 				_trees.append(Vector2(tree.position.x, tree.position.z))
+
+
+## La masse d'arbre la plus enfoncée dans la boule (`at`, `girth`) : de combien et par où en
+## sortir, à l'horizontale ; nul si la boule est libre.
+func crown_push(at: Vector3, girth: float) -> Vector2:
+	var flat := Vector2(at.x, at.z)
+	var push := Vector2.ZERO
+	for crown: Dictionary in _crowns.get(_case_of(flat), []):
+		var centre: Vector3 = crown.at
+		var up: float = (at.y - centre.y) / (crown.tall + girth * 0.5)
+		if absf(up) >= 1.0:
+			continue
+		var need: float = crown.wide * sqrt(1.0 - up * up) + girth
+		var away := flat - Vector2(centre.x, centre.z)
+		var far := away.length()
+		if far < need and need - far > push.length():
+			push = (away / far if far > 0.01 else Vector2.RIGHT) * (need - far)
+	return push
+
+
+## Troncs et houppiers des arbres, d'après les espèces du couvert.
+func _file_crowns() -> void:
+	for i in _cover._lods.size():
+		var kind: Dictionary = Cover.KINDS[i]
+		if kind.habit == "bush":
+			continue
+		var pine: bool = kind.habit == "pine"
+		var first: float = kind.first
+		for tree: Node3D in _cover._lods[i].fine:
+			var size: float = tree.basis.get_scale().x
+			var tall: float = kind.tall * size
+			var high := Vector3.UP * tall * lerpf(first, 1.0, 0.5)
+			var wide := tall * (0.20 if pine else 0.36) * DENSE
+			_file_crown(tree.position + high, wide, tall * (1.0 - first) * 0.52)
+			var trunk: float = kind.trunk * size * 1.2
+			_file_crown(tree.position + high * 0.5, trunk, high.y * 0.55)
+
+
+func _file_crown(at: Vector3, wide: float, tall: float) -> void:
+	var flat := Vector2(at.x, at.z)
+	var reach := Vector2.ONE * (wide + 3.0)
+	var low := _case_of(flat - reach)
+	var high := _case_of(flat + reach)
+	var crown := {"at": at, "wide": wide, "tall": tall}
+	for x in range(low.x, high.x + 1):
+		for y in range(low.y, high.y + 1):
+			_crowns.get_or_add(Vector2i(x, y), []).append(crown)
 
 
 ## Niveau de l'eau, crue comprise.

@@ -12,6 +12,8 @@ const GRAVITY: f32 = 9.81;
 const EFFICIENCY: f32 = creature_core::tuning::MUSCLE_EFFICIENCY_PM as f32 / 1_000.0;
 /// Ce que le sol laisse passer avant de déraper, en accélération.
 const GRIP: f32 = 0.7 * GRAVITY;
+/// Surcoût du vol battu par le plus gros temps. À régler.
+const WET_FLIGHT: f32 = 1.2;
 /// À bout de souffle, on ne repart qu'avec cette part de la réserve.
 const RECOVERED: f32 = 0.2;
 /// Eau, en longueurs de patte : le courant prend au genou, on nage au ventre.
@@ -130,6 +132,8 @@ pub struct Walker {
     pub lungs: f32,
     /// Temps restant au sol après une mauvaise arrivée.
     pub stumble: f32,
+    /// Gêne du temps en vol (pluie, vent), de 0 à 1.
+    pub burden: f32,
 }
 
 impl Walker {
@@ -157,6 +161,20 @@ impl Walker {
             tilt: 0.0,
             lungs: 1.0,
             stumble: 0.0,
+            burden: 0.0,
+        }
+    }
+
+    /// Choc en vol : une part de l'élan est perdue ; le sol donné n'est jamais traversé.
+    pub fn bump(&mut self, keep: f32, floor: f32) {
+        if self.aloft.is_none() {
+            return;
+        }
+        self.speed *= keep.clamp(0.0, 1.0);
+        self.rise = self.rise.min(0.0);
+        if self.height < floor {
+            self.height = floor;
+            self.rise = 1.0;
         }
     }
 
@@ -338,6 +356,12 @@ impl Walker {
         self.position[1] += self.heading.cos() * self.speed * delta;
         self.height += self.rise * delta;
         self.lungs = (self.lungs + delta * 0.7).min(1.0);
+        // Voiles trempées, air haché : battre coûte plus, planer repose moins.
+        if m.spent > 0.0 {
+            m.spent *= 1.0 + WET_FLIGHT * self.burden;
+        } else {
+            m.spent *= 1.0 - 0.7 * self.burden;
+        }
         self.breath = (self.breath - m.spent * delta / self.limits.breath.max(1.0)).clamp(0.0, 1.0);
         self.winded = self.breath <= 0.0 || (self.winded && self.breath < RECOVERED);
         self.aloft = Some(aloft);

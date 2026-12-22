@@ -6,6 +6,8 @@ var wish := Vector2.ZERO
 var run := false
 var act := false
 var jump := false
+var flap := false
+var climb := 0.0
 
 ## Tourne en rond tant de secondes, pour se faire trouver (`--prowl`).
 var bait := 0.0

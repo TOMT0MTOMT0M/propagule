@@ -57,6 +57,10 @@ const SNIFF: u32 = 2 * SECOND;
 const WARN_RANGE: i32 = 14_000;
 const BITE_RANGE: i32 = 1_300;
 pub const WOUND: u32 = 60 * SECOND;
+/// Elle change de guet (point d'eau, gîte) à ce rythme, tant que sa proie est en l'air.
+const LURK: u32 = 25 * SECOND;
+/// Le guet du gîte se tient à cette distance de l'entrée.
+const LURK_DEN: i32 = 8_000;
 /// Au-delà, l'eau est trop profonde pour elle.
 const HUNTER_DEPTH: i32 = 550;
 const ROAM: i32 = 32_000;
@@ -129,6 +133,10 @@ pub struct Senses {
     pub raining: bool,
     pub hunter: Vec2,
     pub hunter_winded: bool,
+    /// Porté par ses voiles.
+    pub flying: bool,
+    /// Où guetter au bord de l'eau, près du joueur.
+    pub bank: Vec2,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -478,6 +486,18 @@ impl Shore {
             (_, _, true) => 11_000,
             _ => 5_000,
         };
+        // Une proie en l'air ne se suit pas : elle va l'attendre là où il faudra se poser.
+        if s.flying && self.mood != Mood::Retreat {
+            if self.mood == Mood::Charge {
+                self.tally.escapes += 1;
+                self.events.push(ShoreEvent::Escaped);
+            }
+            if self.mood != Mood::Roam {
+                self.enter(Mood::Roam);
+            }
+            self.goal = self.lurk(s);
+            return;
+        }
         match self.mood {
             Mood::Roam => {
                 let quiet = if self.tally.deaths > 0 {
@@ -540,6 +560,19 @@ impl Shore {
                     self.enter(Mood::Roam);
                 }
             }
+        }
+    }
+
+    /// Au point d'eau le plus proche de sa proie, puis devant le gîte, tour à tour.
+    fn lurk(&self, s: &Senses) -> Vec2 {
+        if (self.since / LURK).is_multiple_of(2) {
+            return s.bank;
+        }
+        let den = self.config.den;
+        let side = den.to(self.config.lair).with_length(LURK_DEN);
+        Vec2 {
+            x: den.x + side.x,
+            y: den.y + side.y,
         }
     }
 

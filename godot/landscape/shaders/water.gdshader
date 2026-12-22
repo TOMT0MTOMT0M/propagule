@@ -93,79 +93,100 @@ void fragment() {
 	}
 	vec3 vn = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 
-	// Réfraction : on refuse les points situés devant la surface.
-	vec2 bent = SCREEN_UV + vn.xy * vec2(0.5, 0.5) * clamp(deep, 0.0, 1.0) * 0.18 / max(dist * 0.25, 1.0) * border_fade(SCREEN_UV);
-	vec3 floor_view = view_at(bent, INV_PROJECTION_MATRIX);
-	if (floor_view.z > VERTEX.z) {
-		bent = SCREEN_UV;
-		floor_view = view_at(bent, INV_PROJECTION_MATRIX);
-	}
-	float path = clamp(distance(floor_view, VERTEX), 0.0, 30.0);
-	vec3 absorb = exp(-path * vec3(0.85, 0.72, 1.25));
-	vec3 through = textureLod(screen, bent, 0.0).rgb * absorb;
-	// Caustiques : deux bruits qui glissent ; leurs lignes de rencontre concentrent le soleil sur le fond.
-	vec3 floor_world = (INV_VIEW_MATRIX * vec4(floor_view, 1.0)).xyz;
-	float sunk = world.y - floor_world.y;
-	if (sunk > 0.0 && sunk < 0.9 && dist < 25.0) {
-		vec2 q = floor_world.xz * 4.2 + r * 0.6;
-		float a1 = tone_noise(q + vec2(TIME * 0.55, TIME * 0.31));
-		float a2 = tone_noise(q * 1.31 + vec2(-TIME * 0.43, TIME * 0.49) + 19.0);
-		float web = pow(clamp(1.0 - abs(a1 - a2) * 2.6, 0.0, 1.0), 7.0);
-		float shallow = smoothstep(0.02, 0.10, sunk) * smoothstep(0.9, 0.25, sunk) * smoothstep(25.0, 8.0, dist);
-		through *= 1.0 + (web * 1.5 - 0.18) * shallow * (1.0 - wx_cloud);
-	}
-	vec3 body = vec3(0.020, 0.021, 0.011) * (1.0 - absorb);
+	if (CAMERA_POSITION_WORLD.y < world.y) {
+		// Vue d'en dessous : droit au-dessus, le ciel entre par une fenêtre ronde qui tremble ;
+		// au-delà de l'angle limite, la surface renvoie le fond comme un miroir sombre.
+		vec3 up = normalize(world - CAMERA_POSITION_WORLD);
+		vec3 bumped = normalize(vec3(r.x * 0.35, 1.0, r.y * 0.35) + (n - vec3(0.0, 1.0, 0.0)) * 2.0);
+		float facing = dot(up, bumped);
+		float window = smoothstep(0.60, 0.74, facing);
+		vec3 out_ray = normalize(vec3(up.x * 1.33, max(facing, 0.05), up.z * 1.33));
+		vec3 above = sky_light(out_ray, sun_dir, 3) * sky_gain * vec3(0.75, 0.95, 1.0);
+		float glint = pow(clamp(1.0 - abs(tone_noise(world.xz * 3.0 + r * 1.5 + TIME * 0.35) - tone_noise(world.xz * 3.7 - r - TIME * 0.28 + 11.0)) * 2.4, 0.0, 1.0), 6.0);
+		vec3 mirrored = vec3(0.010, 0.040, 0.042) * (1.0 + 2.5 * glint) * clamp(sky_gain, 0.1, 1.0);
+		float rim = smoothstep(0.58, 0.66, facing) * (1.0 - smoothstep(0.66, 0.76, facing));
+		ALBEDO = vec3(0.0);
+		EMISSION = mix(mirrored, above + glint * 0.10, window) + vec3(0.06, 0.16, 0.16) * rim + vec3(0.2) * splat;
+		ROUGHNESS = 1.0;
+		SPECULAR = 0.0;
+		sun_specular = 0.0;
+		NORMAL = -vn;
+	} else {
 
-	// Reflet : lancer de rayon dans l'image, sinon ciel calculé.
-	vec3 ray = reflect(normalize(VERTEX), vn);
-	vec3 world_ray = (INV_VIEW_MATRIX * vec4(ray, 0.0)).xyz;
-	world_ray.y = abs(world_ray.y);
-	vec3 mirror = sky_light(world_ray, sun_dir, 6) * sky_gain;
-	float stride = 0.10 + dist * 0.02;
-	vec3 pos = VERTEX + ray * stride * fract(52.98 * fract(dot(FRAGCOORD.xy, vec2(0.0671, 0.00584))));
-	for (int i = 0; i < reflection_steps; i++) {
-		pos += ray * stride;
-		stride *= 1.17;
-		vec4 clip = PROJECTION_MATRIX * vec4(pos, 1.0);
-		vec2 suv = clip.xy / clip.w * 0.5 + 0.5;
-		if (clip.w <= 0.0 || any(lessThan(suv, vec2(0.0))) || any(greaterThan(suv, vec2(1.0)))) {
-			break;
+		// Réfraction : on refuse les points situés devant la surface.
+		vec2 bent = SCREEN_UV + vn.xy * vec2(0.5, 0.5) * clamp(deep, 0.0, 1.0) * 0.18 / max(dist * 0.25, 1.0) * border_fade(SCREEN_UV);
+		vec3 floor_view = view_at(bent, INV_PROJECTION_MATRIX);
+		if (floor_view.z > VERTEX.z) {
+			bent = SCREEN_UV;
+			floor_view = view_at(bent, INV_PROJECTION_MATRIX);
 		}
-		float gap = view_at(suv, INV_PROJECTION_MATRIX).z - pos.z;
-		if (gap > 0.0 && gap < stride * 2.2) {
-			mirror = mix(mirror, textureLod(screen, suv, 1.0).rgb, border_fade(suv));
-			break;
+		float path = clamp(distance(floor_view, VERTEX), 0.0, 30.0);
+		vec3 absorb = exp(-path * vec3(0.85, 0.72, 1.25));
+		vec3 through = textureLod(screen, bent, 0.0).rgb * absorb;
+		// Caustiques : deux bruits qui glissent ; leurs lignes de rencontre concentrent le soleil sur le fond.
+		vec3 floor_world = (INV_VIEW_MATRIX * vec4(floor_view, 1.0)).xyz;
+		float sunk = world.y - floor_world.y;
+		if (sunk > 0.0 && sunk < 0.9 && dist < 25.0) {
+			vec2 q = floor_world.xz * 4.2 + r * 0.6;
+			float a1 = tone_noise(q + vec2(TIME * 0.55, TIME * 0.31));
+			float a2 = tone_noise(q * 1.31 + vec2(-TIME * 0.43, TIME * 0.49) + 19.0);
+			float web = pow(clamp(1.0 - abs(a1 - a2) * 2.6, 0.0, 1.0), 7.0);
+			float shallow = smoothstep(0.02, 0.10, sunk) * smoothstep(0.9, 0.25, sunk) * smoothstep(25.0, 8.0, dist);
+			through *= 1.0 + (web * 1.5 - 0.18) * shallow * (1.0 - wx_cloud);
 		}
+		vec3 body = vec3(0.020, 0.021, 0.011) * (1.0 - absorb);
+
+		// Reflet : lancer de rayon dans l'image, sinon ciel calculé.
+		vec3 ray = reflect(normalize(VERTEX), vn);
+		vec3 world_ray = (INV_VIEW_MATRIX * vec4(ray, 0.0)).xyz;
+		world_ray.y = abs(world_ray.y);
+		vec3 mirror = sky_light(world_ray, sun_dir, 6) * sky_gain;
+		float stride = 0.10 + dist * 0.02;
+		vec3 pos = VERTEX + ray * stride * fract(52.98 * fract(dot(FRAGCOORD.xy, vec2(0.0671, 0.00584))));
+		for (int i = 0; i < reflection_steps; i++) {
+			pos += ray * stride;
+			stride *= 1.17;
+			vec4 clip = PROJECTION_MATRIX * vec4(pos, 1.0);
+			vec2 suv = clip.xy / clip.w * 0.5 + 0.5;
+			if (clip.w <= 0.0 || any(lessThan(suv, vec2(0.0))) || any(greaterThan(suv, vec2(1.0)))) {
+				break;
+			}
+			float gap = view_at(suv, INV_PROJECTION_MATRIX).z - pos.z;
+			if (gap > 0.0 && gap < stride * 2.2) {
+				mirror = mix(mirror, textureLod(screen, suv, 1.0).rgb, border_fade(suv));
+				break;
+			}
+		}
+		float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(vn, VIEW), 0.0), 5.0);
+		// Écume : aux obstacles et dans les rapides (carte d'écoulement), étirée et portée par le courant.
+		float froth = mix(texture(layers, vec3((world.xz - d0) * 1.3, 3.0)).a, texture(layers, vec3((world.xz - d1) * 1.3 + 0.4, 3.0)).a, k);
+		vec2 along = -normalize(vec2(river_slope(world.z), 1.0));
+		mat2 stretch = mat2(vec2(-along.y * 13.0, along.x * 4.0), vec2(along.x * 13.0, along.y * 4.0));
+		// Filets allongés qui filent dans le sens du courant : défilement continu, deux phases fondues.
+		vec2 s0 = stretch * (world.xz - d0 * 1.5);
+		vec2 s1 = stretch * (world.xz - d1 * 1.5);
+		float lace = mix(tone_noise(s0), tone_noise(s1 + 5.0), k);
+		float fleck = mix(tone_noise((world.xz - d0) * 23.0), tone_noise((world.xz - d1) * 23.0 + 9.0), k);
+		float churn = clamp((froth * 0.2 + lace * 0.5 + fleck * 0.3 - 0.5) * 1.9 + 0.5, 0.0, 1.0);
+		float force = clamp(max(stream.z * 1.4, rapid * 0.45), 0.0, 1.0);
+		float foam = smoothstep(0.76 - 0.55 * force, 0.96 - 0.48 * force, churn) * smoothstep(0.04, 0.25, force);
+		// Des paquets, pas des bandes : la mousse se rompt en amas et en bulles.
+		float clump = mix(tone_noise((world.xz - d0) * 2.3 + 3.0), tone_noise((world.xz - d1) * 2.3 + 31.0), k);
+		foam *= smoothstep(0.30, 0.68, clump) * (0.35 + 0.65 * smoothstep(0.30, 0.70, fleck));
+		// Collerette autour de ce qui perce la surface : mince épaisseur d'eau là où le lit est pourtant profond.
+		float collar = smoothstep(0.20, 0.03, sunk) * smoothstep(0.015, 0.07, deep - sunk) * step(0.0, sunk);
+		foam = max(foam, collar * smoothstep(0.25, 0.70, churn + 0.08) * smoothstep(0.02, 0.3, speed));
+		foam = max(foam, smoothstep(0.62, 0.9, churn) * smoothstep(0.10, 0.02, deep) * 0.3);
+		foam = max(foam, crest * (0.25 + 0.6 * froth));
+		float ragged = 0.5 + tone_noise(world.xz * 3.1 + vec2(TIME * 0.3, 0.0));
+		float edge = smoothstep(0.0, 0.12 * ragged, path);
+		ALBEDO = vec3(0.82, 0.86, 0.92) * foam;
+		EMISSION = mix(textureLod(screen, SCREEN_UV, 0.0).rgb, mix(through + body, mirror * (1.0 - 0.45 * wx_cloud), fresnel) * (1.0 - foam) + vec3(0.09, 0.12, 0.16) * foam + vec3(0.10, 0.12, 0.14) * splat * (1.0 - foam), edge);
+		ROUGHNESS = mix(0.09, 0.5, max(foam, rapid * 0.4));
+		SPECULAR = 0.5 * edge;
+		sun_specular = SPECULAR;
+		NORMAL = vn;
 	}
-	float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(vn, VIEW), 0.0), 5.0);
-	// Écume : aux obstacles et dans les rapides (carte d'écoulement), étirée et portée par le courant.
-	float froth = mix(texture(layers, vec3((world.xz - d0) * 1.3, 3.0)).a, texture(layers, vec3((world.xz - d1) * 1.3 + 0.4, 3.0)).a, k);
-	vec2 along = -normalize(vec2(river_slope(world.z), 1.0));
-	mat2 stretch = mat2(vec2(-along.y * 13.0, along.x * 4.0), vec2(along.x * 13.0, along.y * 4.0));
-	// Filets allongés qui filent dans le sens du courant : défilement continu, deux phases fondues.
-	vec2 s0 = stretch * (world.xz - d0 * 1.5);
-	vec2 s1 = stretch * (world.xz - d1 * 1.5);
-	float lace = mix(tone_noise(s0), tone_noise(s1 + 5.0), k);
-	float fleck = mix(tone_noise((world.xz - d0) * 23.0), tone_noise((world.xz - d1) * 23.0 + 9.0), k);
-	float churn = clamp((froth * 0.2 + lace * 0.5 + fleck * 0.3 - 0.5) * 1.9 + 0.5, 0.0, 1.0);
-	float force = clamp(max(stream.z * 1.4, rapid * 0.45), 0.0, 1.0);
-	float foam = smoothstep(0.76 - 0.55 * force, 0.96 - 0.48 * force, churn) * smoothstep(0.04, 0.25, force);
-	// Des paquets, pas des bandes : la mousse se rompt en amas et en bulles.
-	float clump = mix(tone_noise((world.xz - d0) * 2.3 + 3.0), tone_noise((world.xz - d1) * 2.3 + 31.0), k);
-	foam *= smoothstep(0.30, 0.68, clump) * (0.35 + 0.65 * smoothstep(0.30, 0.70, fleck));
-	// Collerette autour de ce qui perce la surface : mince épaisseur d'eau là où le lit est pourtant profond.
-	float collar = smoothstep(0.20, 0.03, sunk) * smoothstep(0.015, 0.07, deep - sunk) * step(0.0, sunk);
-	foam = max(foam, collar * smoothstep(0.25, 0.70, churn + 0.08) * smoothstep(0.02, 0.3, speed));
-	foam = max(foam, smoothstep(0.62, 0.9, churn) * smoothstep(0.10, 0.02, deep) * 0.3);
-	foam = max(foam, crest * (0.25 + 0.6 * froth));
-	float ragged = 0.5 + tone_noise(world.xz * 3.1 + vec2(TIME * 0.3, 0.0));
-	float edge = smoothstep(0.0, 0.12 * ragged, path);
-	ALBEDO = vec3(0.82, 0.86, 0.92) * foam;
-	EMISSION = mix(textureLod(screen, SCREEN_UV, 0.0).rgb, mix(through + body, mirror * (1.0 - 0.45 * wx_cloud), fresnel) * (1.0 - foam) + vec3(0.09, 0.12, 0.16) * foam + vec3(0.10, 0.12, 0.14) * splat * (1.0 - foam), edge);
-	ROUGHNESS = mix(0.09, 0.5, max(foam, rapid * 0.4));
-	SPECULAR = 0.5 * edge;
-	sun_specular = SPECULAR;
-	NORMAL = vn;
 }
 
 #include "surface_light.gdshaderinc"

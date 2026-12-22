@@ -306,6 +306,22 @@ impl CreatureBody {
         }
     }
 
+    /// Gêne du temps en vol (0 à 1).
+    #[func]
+    fn set_burden(&mut self, burden: f64) {
+        if let Some(w) = &mut self.walker {
+            w.burden = (burden as f32).clamp(0.0, 1.0);
+        }
+    }
+
+    /// Choc en vol : `keep` est la part de vitesse gardée, `floor` le sol à ne pas traverser.
+    #[func]
+    fn bump(&mut self, keep: f64, floor: f64) {
+        if let Some(w) = &mut self.walker {
+            w.bump(keep as f32, floor as f32);
+        }
+    }
+
     /// Courant (m/s, plan x, z) subi pendant `delta` secondes.
     #[func]
     fn drift(&mut self, flow: Vector2, delta: f64) {

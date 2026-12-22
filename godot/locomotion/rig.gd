@@ -397,7 +397,9 @@ func _cast(foot: Foot, at: Vector3) -> void:
 	query.to = Vector3(at.x, top - 4.0 * plan.hip_height - (80.0 if top == 40.0 else 0.0), at.z)
 	var hit := space.intersect_ray(query)
 	foot.goal = hit.position if hit else Vector3(at.x, top - plan.hip_height, at.z)
-	foot.goal_normal = hit.normal if hit else Vector3.UP
+	# Un rayon parti de l'intérieur d'un volume rend une normale nulle : on la remplace.
+	var sound := hit and (hit.normal as Vector3).length_squared() > 0.5
+	foot.goal_normal = hit.normal if sound else Vector3.UP
 
 
 # --- Corps ---
