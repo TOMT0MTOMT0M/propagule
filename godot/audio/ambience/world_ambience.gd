@@ -327,7 +327,7 @@ func meteor() -> void:
 func set_fauna_seed(value: int) -> void:
 	if value == _fauna_seed:
 		return
-	_fauna_seed = seed
+	_fauna_seed = value
 	_calls.clear()
 	if is_node_ready():
 		Bank.prepare(_fauna_names())
