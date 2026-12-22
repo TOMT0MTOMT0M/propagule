@@ -81,6 +81,11 @@ func setup(body: CreatureBody, at: Vector2, toward: float) -> void:
 		body.set_draft(draft)
 
 
+## Le corps dont ce mouvement est le reflet ; nul avant `setup`.
+func body() -> CreatureBody:
+	return _body
+
+
 func forward() -> Vector2:
 	return Vector2(sin(heading), cos(heading))
 

@@ -89,6 +89,9 @@ class Support:
 	var sway := 0.0
 
 
+static var _asked := false
+static var _on_rust := true
+
 var plan: Plan
 var gait := Gait.new()
 var feet: Array[Foot] = []
@@ -103,6 +106,8 @@ var wings := WingPose.new()
 var look_target := Vector3.INF
 ## Enregistreur de référence (`rig_trace.gd`), nul hors des bancs lancés avec `--trace`.
 var trace: RefCounted
+## La même pose calculée en Rust (`BodyRig` du pont), ou nul : alors tout se calcule ici.
+var rust: RefCounted
 var space: PhysicsDirectSpaceState3D
 
 ## Mesures : glissement d'un pied posé, sauts d'angle, pour juger sans voir bouger.
@@ -146,6 +151,8 @@ var _flying := false
 ## Part de nage et de vol porté, de 0 à 1, puis phase des gestes de nage, en tours.
 var _wet := 0.0
 var _soaring := 0.0
+## Vrai tant que le choix entre le pont et le calcul d'ici reste à faire.
+var _hiring := false
 var _stroke := 0.0
 ## Part de la colonne dans la nage : faible chez qui rame.
 var _sinuous := 0.3
@@ -174,6 +181,19 @@ var _glance_left := 0.0
 var _whim := RandomNumberGenerator.new()
 ## Un seul rayon, réutilisé par toutes les pattes.
 var _ray := PhysicsRayQueryParameters3D.new()
+
+
+## Vrai si la pose doit se calculer en Rust : choix par défaut dès que le pont porte `BodyRig` ;
+## `--rig=gdscript` garde le calcul d'ici, `--rig=rust` le redemande.
+static func wants_rust() -> bool:
+	if not _asked:
+		_asked = true
+		for argument in OS.get_cmdline_user_args():
+			if argument == "--rig=rust":
+				_on_rust = true
+			elif argument == "--rig=gdscript":
+				_on_rust = false
+	return _on_rust and ClassDB.class_exists("BodyRig")
 
 
 func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
@@ -225,6 +245,81 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 		_tail_velocity.append(Vector3.ZERO)
 	_tail_root = pose[plan.trunk[0]].origin
 	shown = pose
+	rust = null
+	_hiring = wants_rust()
+
+
+## Confie la pose au pont, si le corps s'y prête. Décidé après la première image calculée ici :
+## c'est elle qui dit si la rive a dû rapiécer des os oubliés (`orphan_drive.gd`). Restent ici :
+## un corps dont le mouvement ne vient pas de `CreatureBody` (chasseur que la règle place
+## elle-même), un corps rapiécé, un corps enregistré (la trace décrit le calcul d'ici), un corps
+## que le pont refuse.
+func _hire(motor: Motor) -> void:
+	_hiring = false
+	if trace != null or motor.get_script() != Motor or motor.body() == null:
+		return
+	if drive.has_meta(&"orphans") and not drive.get(&"_twins").is_empty():
+		return
+	var made: RefCounted = ClassDB.instantiate("BodyRig")
+	if not made.call("setup", motor.body(), flesh.thick, flesh.taper):
+		return
+	made.call("reset", space)
+	rust = made
+
+
+## Une image calculée par le pont : la pose, et ce que le reste du jeu lit dans ce squelette.
+func _advance_rust(motor: Motor, delta: float) -> bool:
+	if motor.get_script() != Motor:
+		# Le mouvement ne vient plus du corps (chasseur placé par la règle) : retour au calcul d'ici.
+		rust = null
+		return false
+	var made: Array[Transform3D] = rust.call("advance", delta, look_target, space)
+	if made.is_empty():
+		push_warning("Rig: BodyRig refused a frame, back to GDScript")
+		rust = null
+		return false
+	_read_rust(made)
+	var steps: PackedFloat32Array = rust.call("footfalls")
+	for k in range(0, steps.size(), 8):
+		footfall.emit(
+			Vector3(steps[k], steps[k + 1], steps[k + 2]),
+			Vector3(steps[k + 3], steps[k + 4], steps[k + 5]),
+			steps[k + 6],
+			steps[k + 7]
+		)
+	return true
+
+
+func _read_rust(made: Array[Transform3D]) -> void:
+	if made.is_empty():
+		return
+	pose = made
+	shown = made
+	drive.tone = rust.call("tone")
+	_soaring = rust.call("soaring")
+	var stride: Dictionary = rust.call("gait")
+	gait.cycle = stride["cycle"]
+	gait.stride = stride["stride"]
+	gait.frequency = stride["frequency"]
+	gait.run = stride["run"]
+	var state: Array = rust.call("feet")
+	for i in mini(state.size(), feet.size()):
+		var foot := feet[i]
+		var read: Dictionary = state[i]
+		foot.planted = read["planted"]
+		foot.spot = read["spot"]
+		foot.load = read["load"]
+		foot.normal = read["normal"]
+	if wings.folds.is_empty():
+		return
+	var folds: Array = rust.call("folds")
+	for i in mini(folds.size(), wings.folds.size()):
+		var fold := wings.folds[i]
+		var read: Dictionary = folds[i]
+		for key: String in read:
+			fold.set(key, read[key])
+	flesh.from = rust.call("flesh_from")
+	flesh.axis = rust.call("flesh_axis")
 
 
 ## Part de vol porté, de 0 à 1, en fondu : pour une caméra qui prend du champ.
@@ -244,6 +339,11 @@ func advance(motor: Motor, delta: float) -> void:
 		trace.motion("M", motor, delta, look_target)
 	_time += delta
 	frames += 1
+	if _hiring and frames > 1:
+		_hire(motor)
+	if rust != null and _advance_rust(motor, delta):
+		Clock.mark(&"rig.rust")
+		return
 	var flat := motor.forward() * motor.speed
 	_velocity = Vector3(flat.x, _velocity.y, flat.y)
 	var afloat := motor.swimming or motor.under

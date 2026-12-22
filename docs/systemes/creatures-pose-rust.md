@@ -136,3 +136,16 @@ rust.write(skeleton, position)
 - `wing` et `length` ne sont pas dans `folds()` : ils ne changent pas, `wing_pose.gd` les remplit à son `setup`.
 - Les coups d'œil suivent les mêmes lois et la même graine que `rig.gd`, mais un autre générateur : la tête au calme ne regarde pas aux mêmes instants.
 - Entrée refusée (objet nul, mouvement non fini, squelette trop court) : valeur vide, corps inchangé, un seul avertissement par instance. Un tableau vide rendu par `advance` veut donc dire « image perdue ».
+
+## Bascule côté Godot (22/12/2026, 21 h 10)
+
+`rig.gd` reste l'objet que tout le monde lit (`pose`, `shown`, `feet`, `gait`, `drive.tone`, `wings.folds`, `flesh`, signal `footfall`) ; il confie le calcul à `BodyRig` quand c'est possible et recopie le résultat dans ces mêmes champs. `creature.gd` laisse alors `BodyRig.write` poser les os.
+
+- **Choix** : Rust par défaut dès que la DLL porte la classe (`ClassDB.class_exists("BodyRig")`, sans nom de classe dans le script : il se lit aussi avec une DLL plus ancienne). `--rig=gdscript` garde le calcul GDScript, `--rig=rust` le redemande.
+- **Restent en GDScript** : un corps dont le moteur n'est pas `motor.gd` même (`beast_motor.gd` : Affût, Aplomb) ; un corps que la rustine `orphan_drive.gd` de la rive a dû rapiécer (os oubliés trouvés à la première image, toujours calculée en GDScript : le choix se fait à la deuxième) ; un corps enregistré (`--trace`, la trace décrit le calcul GDScript) ; un corps que `BodyRig.setup` refuse ; un corps dont une image revient vide (avertissement, retour définitif).
+- **Pas recopié** : les compteurs de banc (`worst_slip`, `knee_spikes`, `steps`…) et le nom d'allure (`gait.name()`), qui restent ceux du départ. Les planches de `locomotion_proof` qui les lisent se lancent avec `--rig=gdscript`.
+- **État** : écrit, relu par `gdformat` et `gdlint`, jamais exécuté avec la classe tant que la DLL n'est pas refaite.
+
+## Rame dans l'eau comparée (22/12/2026, 21 h 20)
+
+`flight_film.tscn -- --swimmer=N --trace=dossier` (sans fenêtre : `--headless` suffit pour une trace) envoie le corps N à la mare à la place de la Dalle. Corps 0, 5 et 6 (nage « rame ») : environ 650 images dans l'eau chacun, plongée et remontée comprises. Rejeu : `RIG: PASS`, écart au pire 0,19 mm et 0,07°, 9 à 12 µs par image. Il ne reste de jamais comparé que le regard sans cible et la reprise après une valeur non finie.

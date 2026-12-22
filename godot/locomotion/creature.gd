@@ -494,15 +494,19 @@ func _write_pose(wings := true) -> void:
 		var burst := 0.35 + 0.65 * maxf(sin(clock * 2.1), 0.0)
 		var jolt := Vector3(sin(clock * 97.0), sin(clock * 113.0) * 0.4, sin(clock * 89.0))
 		position += jolt * shiver * burst * plan.hip_height * 0.012
-	var inverses: Array[Transform3D] = []
-	for i in plan.bones.size():
-		var whole := rig.shown[i]
-		whole.origin -= at
-		inverses.append(whole.affine_inverse())
-		var parent := plan.bones[i].parent
-		var local := whole if parent < 0 else inverses[parent] * whole
-		_skeleton.set_bone_pose_position(i, local.origin)
-		_skeleton.set_bone_pose_rotation(i, local.basis.get_rotation_quaternion())
+	if rig.rust != null:
+		# Le pont pose lui-même les os qu'il vient de calculer.
+		rig.rust.call("write", _skeleton, at)
+	else:
+		var inverses: Array[Transform3D] = []
+		for i in plan.bones.size():
+			var whole := rig.shown[i]
+			whole.origin -= at
+			inverses.append(whole.affine_inverse())
+			var parent := plan.bones[i].parent
+			var local := whole if parent < 0 else inverses[parent] * whole
+			_skeleton.set_bone_pose_position(i, local.origin)
+			_skeleton.set_bone_pose_rotation(i, local.basis.get_rotation_quaternion())
 	Clock.mark(&"write.bones")
 	if wings:
 		_veils.write_bones(_skeleton, rig, at)

@@ -258,3 +258,11 @@ L'image est portée par `dir-monde` ; ceci est la part des créatures. Chaque d�
 
 - 22/12 : plans « éditeur de créature » et « chaque partie différente » écrits ci-dessus, sans code ; remarques sur l'œil, les pattes en vol et les touffes dans le dos rangées dans les lots B et C.
 - 22/12 : tableau écrit, lecture faite, briefs A, B, C prêts. Rien lancé, rien vérifié. En attente du feu vert.
+
+## 22/12, 21 h 20 : bascule de la pose sur `BodyRig` (cap 1 du producteur)
+
+- **Écrit et commité côté Godot** : `rig.gd` confie la pose à `BodyRig` dès que la DLL porte la classe (repli GDScript, `--rig=gdscript`) ; détail dans `docs/systemes/creatures-pose-rust.md`. Sans la classe, rien ne change : vérifié par trois passages sans fenêtre, journaux sans erreur.
+- **Rame comparée** : corps 0, 5, 6 dans la mare, `RIG: PASS` à 0,19 mm.
+- **Bloqué sur** : la DLL (celle en place date de 15 h 16). Dès qu'elle est refaite par `dir-technique` : film avant/après (`film.tscn`, `flight_film.tscn`, avec et sans `--rig=gdscript`), `--clock`, puis ligne dans la file de `perf.md`.
+- **Sur la rive** : joueur et Coureuse passent en Rust (si la Coureuse n'a pas d'os rapiécés) ; Affût et Aplomb (`beast_motor.gd`) restent en GDScript, il faudrait une entrée `BodyRig.advance` qui reçoive le mouvement. À faire ensuite si la mesure le justifie.
+- Cap 2 (faune hors champ) : à décider sur le `--clock` d'après bascule ; la pose Rust coûte 10 à 26 µs, le reste par corps est la chair souple, les voiles et les uniformes de peau.

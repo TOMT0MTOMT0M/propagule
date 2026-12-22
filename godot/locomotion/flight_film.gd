@@ -33,6 +33,8 @@ var _side := 1.0
 var _folder := ""
 var _taken := 0
 var _landed := -1.0
+## Le corps qui va à l'eau : la dalle, ou un autre avec `--swimmer=N` (traces de la rame).
+var _swimmer := 4
 
 
 func _ready() -> void:
@@ -41,6 +43,8 @@ func _ready() -> void:
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--shots="):
 			_folder = argument.get_slice("=", 1)
+		elif argument.begins_with("--swimmer="):
+			_swimmer = int(argument.get_slice("=", 1))
 		elif argument == "--cut=flight":
 			_shots = FLIGHT
 			_end = 21.0
@@ -50,7 +54,7 @@ func _ready() -> void:
 	# L'envol part du sud, face au nord ; la dalle attend au bord de la mare.
 	_creatures[3].move_to(Vector2(-55.0, -88.0), 0.35)
 	var shore := Ground.POND + Vector2(-1.0, 0.25).normalized() * (Ground.POND_RADIUS + 3.0)
-	_creatures[4].move_to(shore, PI * 0.5)
+	_creatures[_swimmer].move_to(shore, PI * 0.5)
 	_label.position = Vector2(56, 44)
 	_label.add_theme_font_size_override("font_size", 34)
 
@@ -58,7 +62,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	for i in _shots.size():
 		if _time + delta >= _shots[i][0]:
-			_current = _shots[i][1]
+			# Les plans de la mare suivent le nageur choisi.
+			_current = _swimmer if _shots[i][1] == 4 else _shots[i][1]
 	super._process(delta)
 	if not _folder.is_empty() and _time >= _taken * 0.5:
 		_taken += 1
@@ -89,7 +94,7 @@ func _act(creature: Creature, index: int) -> void:
 	creature.climb = 0.0
 	creature.brake = false
 	creature.wish_speed = creature.motor.top_speed
-	if index == 4:
+	if index == _swimmer:
 		if t < 29.0:
 			creature.wish = Vector2.ZERO
 			return
