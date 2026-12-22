@@ -19,6 +19,7 @@ pub mod field;
 mod fronts;
 pub mod mesher;
 pub mod refine;
+pub mod rig;
 pub mod samples;
 pub mod skeleton;
 pub mod skin;

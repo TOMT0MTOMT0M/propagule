@@ -1,0 +1,402 @@
+//! Les pieds au sol : où chacun se pose, quand il part, l'arc de son pas.
+
+use super::math::*;
+use super::{quickened, BodyPlan, Footfall, Ground, Leg, Motion, Rig};
+use fast_surface_nets::glam::{Vec2, Vec3};
+use std::f64::consts::PI;
+
+/// Pli du genou, en radians, sous lequel une patte restée en arrière quitte le sol.
+const TOE_OFF: f64 = 0.60;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Foot {
+    pub planted: bool,
+    /// Point d'appui sous l'articulation des doigts, fixe dans le monde tant que la patte porte.
+    pub spot: Vec3,
+    pub normal: Vec3,
+    pub yaw: f64,
+    /// Poids porté, de 0 à 1.
+    pub load: f64,
+    pub(super) from: Vec3,
+    pub(super) goal: Vec3,
+    pub(super) goal_normal: Vec3,
+    pub(super) progress: f64,
+    /// Hauteur de l'obstacle à passer ; -inf : pas encore sondée.
+    pub(super) clearance: f64,
+    pub(super) heel: f64,
+    pub(super) curl: f64,
+    pub(super) heel_rate: f64,
+    pub(super) curl_rate: f64,
+    pub(super) excess: f64,
+    pub(super) contact: Vec3,
+    /// Vitesse du pied au départ du pas, puis sol survolé, lissé.
+    pub(super) launch: Vec3,
+    pub(super) level: f64,
+    /// Durée imposée du pas de réception ; 0 pour un pas ordinaire.
+    pub(super) brief: f64,
+    /// Sans appui : place du pied depuis la hanche, sa vitesse, inclinaison avec le corps.
+    pub(super) loose: bool,
+    pub(super) hang: Vec3,
+    pub(super) hang_rate: Vec3,
+    pub(super) tilt: Vec2,
+    /// Pli du genou (0 : tendu) et sa vitesse, puis les mêmes à l'instant du lever.
+    pub(super) flex: f64,
+    pub(super) flex_rate: f64,
+    pub(super) flex_from: f64,
+    pub(super) flex_push: f64,
+    pub(super) duration: f64,
+    /// Écart qui garde le pied levé hors du tronc, lissé.
+    pub(super) aside: Vec3,
+    /// Sol à dégager sous le pied levé.
+    pub(super) clear: f64,
+}
+
+impl Default for Foot {
+    fn default() -> Self {
+        Self {
+            planted: true,
+            spot: Vec3::ZERO,
+            normal: Vec3::Y,
+            yaw: 0.0,
+            load: 1.0,
+            from: Vec3::ZERO,
+            goal: Vec3::ZERO,
+            goal_normal: Vec3::Y,
+            progress: 0.0,
+            clearance: 0.0,
+            heel: 0.0,
+            curl: 0.0,
+            heel_rate: 0.0,
+            curl_rate: 0.0,
+            excess: 0.0,
+            contact: Vec3::ZERO,
+            launch: Vec3::ZERO,
+            level: 0.0,
+            brief: 0.0,
+            loose: false,
+            hang: Vec3::ZERO,
+            hang_rate: Vec3::ZERO,
+            tilt: Vec2::ZERO,
+            flex: 0.0,
+            flex_rate: 0.0,
+            flex_from: 0.0,
+            flex_push: 0.0,
+            duration: 0.3,
+            aside: Vec3::ZERO,
+            clear: 0.0,
+        }
+    }
+}
+
+impl Foot {
+    /// Où est son sol : sous l'appui, sinon là où il va se poser.
+    pub(super) fn floor(&self) -> f64 {
+        f64::from(if self.planted {
+            self.spot.y
+        } else {
+            self.goal.y
+        })
+    }
+
+    pub(super) fn lift(&mut self, launch: Vec3) {
+        self.planted = false;
+        self.loose = false;
+        self.from = self.spot;
+        self.launch = launch;
+        self.level = f64::from(self.spot.y);
+        self.progress = 0.0;
+        self.clearance = f64::NEG_INFINITY;
+        self.excess = 0.0;
+        self.flex_from = self.flex;
+        self.flex_push = clamp(self.flex_rate, -9.0, 9.0);
+    }
+
+    pub(super) fn bend(&mut self, heel: f64, curl: f64, w: f64, delta: f64) {
+        (self.heel, self.heel_rate) = settle(self.heel, self.heel_rate, heel, w, delta);
+        (self.curl, self.curl_rate) = settle(self.curl, self.curl_rate, curl, w, delta);
+    }
+}
+
+pub(super) fn bend_rate(plan: &BodyPlan) -> f64 {
+    quickened(34.0, plan)
+}
+
+impl Rig {
+    /// Où la patte voudrait se poser, `ahead` secondes plus tard, pour un appui de durée
+    /// `stance`.
+    pub(super) fn home(
+        &self,
+        plan: &BodyPlan,
+        leg: &Leg,
+        motion: &Motion,
+        ahead: f64,
+        stance: f64,
+    ) -> Vec3 {
+        let time = ahead + stance * 0.5;
+        let mut local = leg.contact - plan.center;
+        // Lancé, un corps haut sur pattes ramène ses appuis sous lui.
+        if leg.metapod.is_some() {
+            local.x = (f64::from(local.x) * lerp(1.0, 0.78, self.gait.run)) as f32;
+        }
+        // Au galop, les postérieurs se posent loin sous le ventre, les antérieurs loin devant.
+        let throw = if leg.girdle == 0 { 0.28 } else { 0.12 };
+        local.z = (f64::from(local.z) + self.gait.gallop * plan.hip_height * throw) as f32;
+        let yaw = motion.heading + motion.turn_rate * time;
+        let middle = motion.heading + motion.turn_rate * time * 0.5;
+        let travel = vec3(middle.sin(), 0.0, middle.cos()) * motion.speed as f32 * time as f32;
+        let [x, z] = motion.position;
+        Vec3::new(x, 0.0, z) + travel + about_up(yaw) * Vec3::new(local.x, 0.0, local.z)
+    }
+
+    /// Sol sous `at` : point et normale.
+    pub(super) fn cast(&self, plan: &BodyPlan, at: Vec3, ground: &mut Ground) -> (Vec3, Vec3) {
+        let set = self.supports.first().is_some_and(|s| s.height != 0.0);
+        let top = if set { self.mean_height() } else { 40.0 };
+        let deep = if top == 40.0 { 80.0 } else { 0.0 };
+        let from = Vec3::new(at.x, (top + plan.hip_height) as f32, at.z);
+        let to = Vec3::new(at.x, (top - 4.0 * plan.hip_height - deep) as f32, at.z);
+        match ground(from, to) {
+            // Un rayon parti de l'intérieur d'un volume rend une normale nulle : on la remplace.
+            Some((point, normal)) if normal.length_squared() > 0.5 => (point, normal),
+            Some((point, _)) => (point, Vec3::Y),
+            None => (
+                Vec3::new(at.x, (top - plan.hip_height) as f32, at.z),
+                Vec3::Y,
+            ),
+        }
+    }
+
+    pub(super) fn ground_under(&self, plan: &BodyPlan, girdle: usize) -> f64 {
+        let legs = &plan.girdles[girdle].legs;
+        let share = |i: &usize| self.feet[*i].floor() / legs.len() as f64;
+        legs.iter().map(share).sum()
+    }
+
+    pub(super) fn advance_feet(
+        &mut self,
+        plan: &BodyPlan,
+        motion: &Motion,
+        walking: bool,
+        delta: f64,
+        ground: &mut Ground,
+    ) {
+        if self.flying {
+            self.fly_feet(plan, motion, delta, ground);
+            return;
+        }
+        let mut airborne = self.feet.iter().filter(|f| !f.planted).count();
+        let swing = if walking {
+            self.gait.swing_time()
+        } else {
+            0.42 * plan.hip_height.sqrt()
+        };
+        let scale = plan.hip_height.min(1.0);
+        let duty = self.gait.duty;
+        for (i, leg) in plan.legs.iter().enumerate() {
+            let mut foot = self.feet[i];
+            let phase = self.gait.phase(leg.girdle, leg.side);
+            if foot.planted {
+                let mut lift = false;
+                if walking {
+                    let into = (phase - duty) / (1.0 - duty);
+                    // Patte tendue à bout : elle part en avance plutôt que de déraper.
+                    // Sauf si le pied est devant : le corps s'en rapproche.
+                    let back = foot.spot - self.pose[leg.upper].origin;
+                    let behind = f64::from(back.x) * f64::from(self.velocity.x)
+                        + f64::from(back.z) * f64::from(self.velocity.z)
+                        <= 0.02;
+                    let late = foot.excess > 0.05 * scale && phase > duty * 0.4;
+                    // Presque tendue derrière lui, elle quitte le sol avant que le genou ne
+                    // claque.
+                    let taut = foot.flex + 2.0 * foot.flex_rate * delta < TOE_OFF;
+                    lift = (into > 0.0 && into < 0.6)
+                        || (foot.excess > 0.015 * scale && behind)
+                        || late
+                        || (behind && taut && phase > duty * 0.55);
+                } else if airborne == 0 {
+                    let off = self.home(plan, leg, motion, 0.0, 0.0) - foot.spot;
+                    lift = flat_length(off) > 0.10 * plan.hip_height || foot.excess > 0.03 * scale;
+                }
+                if lift {
+                    foot.lift(Vec3::ZERO);
+                    airborne += 1;
+                }
+            } else if foot.loose {
+                // Retour du vol ou de l'eau : le pied file vers son appui avec sa vitesse acquise.
+                foot.lift(foot.hang_rate + self.velocity);
+            }
+            if !foot.planted {
+                self.swing(plan, i, &mut foot, motion, swing, delta, ground);
+            }
+            self.shape_foot(plan, leg, &mut foot, phase, walking, delta);
+            self.feet[i] = foot;
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn swing(
+        &mut self,
+        plan: &BodyPlan,
+        index: usize,
+        foot: &mut Foot,
+        motion: &Motion,
+        duration: f64,
+        delta: f64,
+        ground: &mut Ground,
+    ) {
+        let leg = &plan.legs[index];
+        // Les postérieurs touchent d'abord, les antérieurs juste après.
+        let duration = if foot.brief > 0.0 {
+            foot.brief
+        } else {
+            duration
+        };
+        foot.duration = duration;
+        foot.progress = (foot.progress + delta / duration).min(1.0);
+        let t = foot.progress;
+        if t < 0.62 || foot.clearance == f64::NEG_INFINITY {
+            // Au-delà, l'appui est choisi : le pied n'en change plus à la dernière image.
+            let left = (1.0 - t) * duration;
+            let stance = if motion.speed > 0.1 {
+                self.gait.stance_time()
+            } else {
+                0.0
+            };
+            let at = self.within_reach(plan, leg, foot, motion, left, stance.min(2.0));
+            (foot.goal, foot.goal_normal) = self.cast(plan, at, ground);
+            let toward = motion.heading + motion.turn_rate * left;
+            foot.yaw = lerp_angle(foot.yaw, toward, ease(13.0, delta));
+        }
+        if foot.clearance == f64::NEG_INFINITY {
+            // Obstacle entre le départ et l'arrivée : le pied passe par-dessus.
+            let (probe, _) = self.cast(plan, mix(foot.from, foot.goal, 0.55), ground);
+            let highest = f64::from(foot.from.y.max(foot.goal.y));
+            foot.clearance = (f64::from(probe.y) - highest).max(0.0);
+        }
+        // Le pied part de l'arrêt et y revient : aucune cassure de vitesse au lever ni à la pose.
+        let along = smoothstep(0.0, 1.0, t.powf(0.94));
+        let arc = (PI * t.powf(0.86)).sin().powi(2);
+        let froude = self.gait.froude;
+        let mut lift = plan.hip_height * lerp(0.11, 0.18, clamp(froude, 0.0, 1.0));
+        if leg.metapod.is_none() {
+            // Arthropode : pas rasants, un peu plus hauts lancé.
+            lift = plan.hip_height * lerp(0.13, 0.22, smoothstep(0.05, 1.0, froude));
+        }
+        if foot.brief > 0.0 {
+            lift = 0.0;
+        }
+        foot.spot = mix(foot.from, foot.goal, along);
+        let goal_y = f64::from(foot.goal.y);
+        foot.level = lerp(foot.level, goal_y, ease(4.0, delta / duration));
+        let over = lerp(foot.level, goal_y, smoothstep(0.6, 1.0, t));
+        foot.spot.y = lerp(f64::from(foot.from.y), over, along) as f32;
+        let gallop = self.gait.gallop;
+        let low = f64::from(foot.spot.y);
+        foot.clear = low + arc * (lift * 0.35 + foot.clearance);
+        foot.spot.y = (low + arc * (lift * (1.0 + 0.5 * gallop) + foot.clearance)) as f32;
+        // Vitesse acquise au départ, éteinte à l'arrivée (terme de Hermite).
+        foot.spot += foot.launch * (duration * t * (1.0 - t) * (1.0 - t)) as f32;
+        if gallop > 0.01 {
+            // Les postérieurs finissent leur ruade derrière, les antérieurs se lancent loin devant.
+            let ahead = vec3(motion.heading.sin(), 0.0, motion.heading.cos());
+            let throw = if leg.girdle == 0 {
+                -0.12 * (PI * (t / 0.7).min(1.0)).sin().powi(2)
+            } else {
+                0.14 * (PI * clamp((t - 0.3) / 0.7, 0.0, 1.0)).sin().powi(2)
+            };
+            foot.spot += ahead * (throw * gallop * plan.hip_height) as f32;
+            // En plein vol, les pieds quittent franchement le sol avec le corps.
+            let rise = self.gait.flight() * 0.20 * plan.hip_height * (PI * t).sin().powi(2);
+            foot.spot.y = (f64::from(foot.spot.y) + rise) as f32;
+        }
+        foot.normal = unit(mix(foot.normal, foot.goal_normal, ease(12.0, delta)));
+        if t >= 1.0 {
+            foot.planted = true;
+            foot.brief = 0.0;
+            foot.launch = Vec3::ZERO;
+            foot.spot = foot.goal;
+            foot.normal = foot.goal_normal;
+            foot.contact = foot.spot;
+            // Le poids arrive : la ceinture encaisse.
+            let fresh = smoothstep(0.0, 0.4, self.since_landing);
+            self.supports[leg.girdle].shock +=
+                fresh * 0.12 * plan.hip_height.sqrt() * (0.6 + froude.min(2.0));
+            self.footfalls.push(Footfall {
+                leg: index,
+                at: foot.spot,
+                normal: foot.normal,
+                yaw: foot.yaw,
+                radius: plan.bones[leg.paw].radius_head,
+            });
+        }
+    }
+
+    /// Même point, ramené à ce que la patte pourra toucher en arrivant (descente, virage serré).
+    fn within_reach(
+        &self,
+        plan: &BodyPlan,
+        leg: &Leg,
+        foot: &Foot,
+        motion: &Motion,
+        ahead: f64,
+        stance: f64,
+    ) -> Vec3 {
+        let at = self.home(plan, leg, motion, ahead, stance);
+        let now = self.pose[leg.upper].origin;
+        let hip = now + self.velocity * ahead as f32;
+        let drop = f64::from(now.y) - foot.level;
+        let far = (leg.safe_reach * 0.93).powi(2) - drop * drop;
+        let most = far.max(0.01 * leg.reach * leg.reach).sqrt();
+        let span = limit2(Vec2::new(at.x - hip.x, at.z - hip.z), most);
+        Vec3::new(hip.x + span.x, at.y, hip.z + span.y)
+    }
+
+    fn shape_foot(
+        &self,
+        plan: &BodyPlan,
+        leg: &Leg,
+        foot: &mut Foot,
+        phase: f64,
+        walking: bool,
+        delta: f64,
+    ) {
+        let (mut heel, mut curl) = (0.0, 0.0);
+        let load;
+        if !foot.planted {
+            let t = foot.progress;
+            heel = lerp(0.72, 1.05, smoothstep(0.0, 0.35, t)) * (1.0 - smoothstep(0.42, 0.92, t));
+            curl = lerp(0.5, 1.15, smoothstep(0.0, 0.25, t)) * (1.0 - smoothstep(0.35, 0.8, t));
+            curl -= 0.22 * smoothstep(0.6, 0.85, t) * (1.0 - smoothstep(0.93, 1.0, t));
+            load = 0.0;
+        } else if walking {
+            let duty = self.gait.duty;
+            let s = if phase < duty {
+                clamp(phase / duty, 0.0, 1.0)
+            } else {
+                1.0
+            };
+            // Le talon se lève avant le départ : le genou commence à plier pied encore au sol.
+            heel = 0.72 * smoothstep(0.45, 1.0, s) - 0.10 * (1.0 - smoothstep(0.0, 0.25, s));
+            load = (PI * clamp(s, 0.04, 0.96)).sin();
+        } else {
+            // Au repos, la patte déchargée se détend : talon levé, bout du pied au sol.
+            let spare = smoothstep(0.35, 0.9, -self.lean * leg.side) * (1.0 - self.moving);
+            load = 1.0 - 0.8 * spare;
+            if leg.girdle == 0 && plan.legs.len() == 4 {
+                heel = 0.34 * spare;
+            }
+        }
+        let small = if leg.metapod.is_none() { 0.35 } else { 1.0 };
+        // Le poignet plie moins que le jarret : la patte avant reste une colonne sous l'épaule.
+        if leg.girdle > 0 && leg.metapod.is_some() {
+            heel *= 0.65;
+        }
+        if foot.brief > 0.0 {
+            heel = 0.0;
+            curl = -0.15;
+        }
+        foot.bend(heel * small, curl * small, bend_rate(plan), delta);
+        foot.tilt *= (-14.0 * delta).exp() as f32;
+        foot.load = lerp(foot.load, load, ease(14.0, delta));
+    }
+}

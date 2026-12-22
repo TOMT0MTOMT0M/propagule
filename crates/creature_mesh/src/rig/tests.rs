@@ -1,0 +1,129 @@
+use super::*;
+use crate::fauna::{species_body, SpeciesTraits};
+use crate::{families, samples, Skeleton};
+use creature_core::{random_creature, Capabilities, Recipe};
+
+const STEP: f64 = 1.0 / 60.0;
+
+fn rig_of(recipe: &Recipe) -> Result<Rig, RigError> {
+    let plan = BodyPlan::read(recipe, &Skeleton::of(recipe))?;
+    let capsules = Flesh::bare(&plan);
+    let able = Ability::of(&Capabilities::of(recipe));
+    Rig::new(Arc::new(plan), able, capsules)
+}
+
+/// Marche en virage, saut, vol porté, plongée, puis arrêt : une demi-seconde de chaque.
+fn outing(rig: &mut Rig, mut watch: impl FnMut(&Rig, &Motion)) {
+    let flat = &mut |from: Vec3, _: Vec3| Some((Vec3::new(from.x, 0.0, from.z), Vec3::Y));
+    let whim = &mut || Glance {
+        pause: 0.4,
+        to: [0.3, -0.1],
+    };
+    let mut motion = Motion {
+        breath: 1.0,
+        ..Motion::default()
+    };
+    rig.reset(&motion, flat);
+    for image in 0..180 {
+        let stage = image / 30;
+        motion.speed = [1.2, 5.0, 5.0, 6.0, 1.0, 0.0][stage];
+        motion.turn_rate = [0.5, 0.0, 0.0, -0.4, 0.2, 0.0][stage];
+        motion.air = if stage == 2 || stage == 3 {
+            Air::Flight
+        } else {
+            Air::Ground
+        };
+        motion.flying = stage == 3;
+        motion.under = stage == 4;
+        motion.flap = if stage == 3 { 1.0 } else { 0.0 };
+        motion.beat += STEP * 3.0;
+        motion.rise = if stage == 2 {
+            2.0 - f64::from(image as i32 - 60) * 0.13
+        } else {
+            0.0
+        };
+        motion.height = (motion.height + motion.rise * STEP).max(0.0);
+        motion.altitude = motion.height;
+        motion.heading += motion.turn_rate * STEP;
+        let way = motion.forward() * (motion.speed * STEP) as f32;
+        motion.position[0] += way.x;
+        motion.position[1] += way.y;
+        rig.advance(&motion, STEP, Some([2.0, 1.0, 5.0]), flat, whim);
+        watch(rig, &motion);
+    }
+}
+
+fn samples() -> Vec<Recipe> {
+    let first = samples::all().into_iter().flatten();
+    first.chain(families::all().into_iter().flatten()).collect()
+}
+
+#[test]
+fn planted_feet_stay_put_and_bones_keep_their_length() {
+    let recipes = samples();
+    assert_eq!(recipes.len(), 7);
+    for recipe in &recipes {
+        let mut rig = rig_of(recipe).unwrap();
+        let mut before: Vec<Foot> = Vec::new();
+        let mut steps = 0;
+        outing(&mut rig, |rig, _| {
+            steps += rig.footfalls().len();
+            for (now, was) in rig.feet().iter().zip(&before) {
+                assert!(!(now.planted && was.planted) || now.spot == was.spot);
+            }
+            before = rig.feet().to_vec();
+            let plan = rig.plan();
+            for leg in &plan.legs {
+                let hip = rig.pose()[leg.upper].origin;
+                let knee = rig.pose()[leg.lower].origin;
+                let long = plan.bones[leg.upper].length;
+                assert!((math::distance(hip, knee) - long).abs() < 1e-3);
+            }
+        });
+        assert!(steps > 0);
+    }
+}
+
+#[test]
+fn the_same_outing_gives_the_same_pose() {
+    for recipe in samples() {
+        let mut rig = rig_of(&recipe).unwrap();
+        outing(&mut rig, |_, _| {});
+        let first = rig.pose().to_vec();
+        outing(&mut rig, |_, _| {});
+        assert_eq!(first, rig.pose());
+    }
+}
+
+/// Les espèces tirées de la rive, de 0,6 à 614 kg : jamais de panique, jamais un os perdu.
+#[test]
+fn two_hundred_drawn_bodies_move_without_losing_a_bone() {
+    let mut posed = 0;
+    for seed in 0..200_u64 {
+        let traits = SpeciesTraits {
+            size: (seed % 41) as u8,
+            speed: (seed * 7 % 64) as u8,
+            defence: (seed * 13 % 64) as u8,
+            tempo: (seed * 5 % 32) as u8,
+            flesh: (seed * 11 % 65) as u8,
+            light: (seed * 17 % 101) as u8,
+        };
+        // Les corps de `random_creature` n'ont pas de pied : ils sont refusés, pas mal posés.
+        assert_eq!(rig_of(&random_creature(seed)).err(), Some(RigError::NoLegs));
+        let Ok(mut rig) = rig_of(&species_body(&traits, seed)) else {
+            continue;
+        };
+        posed += 1;
+        outing(&mut rig, |rig, motion| {
+            let [x, z] = motion.position;
+            for (i, frame) in rig.pose().iter().enumerate() {
+                let far = Vec3::new(x, frame.origin.y, z).distance(frame.origin);
+                assert!(
+                    frame.is_finite() && far < 15.0,
+                    "seed {seed}, bone {i}: {far}"
+                );
+            }
+        });
+    }
+    assert!(posed > 150, "{posed} bodies stand on legs");
+}

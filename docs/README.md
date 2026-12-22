@@ -146,7 +146,8 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [creatures-peau.md](systemes/creatures-peau.md) | Peau, œil, mouillé, duvet, chairs | à jour (état commité) |
 | [creatures-ailes.md](systemes/creatures-ailes.md) | Ailes en tissu et repli | chantier en cours |
 | [creatures-pose-et-allures.md](systemes/creatures-pose-et-allures.md) | Marche, trot, galop, vol, repos | chantier en cours |
-| [creatures-optimisations.md](systemes/creatures-optimisations.md) | Ce qui est coupé quand on ne le voit pas | à jour ; gains non mesurés |
+| [creatures-optimisations.md](systemes/creatures-optimisations.md) | Ce qui est coupé quand on ne le voit pas ; où part le temps d'un corps ; trace de référence de la pose | à jour ; gains non mesurés |
+| [creatures-pose-rust.md](systemes/creatures-pose-rust.md) | La pose des corps portée en Rust (`creature_mesh::rig`), rejouée contre des traces | écrit et rejoué hors ligne ; pas encore branché au pont ni au jeu |
 | [creatures-voix.md](systemes/creatures-voix.md) | Voix : branchement côté corps | à jour au 22/12/2026 |
 | [creatures-construction.md](systemes/creatures-construction.md) | Animation de construction du corps (os, muscles, bouche et yeux, peau, souffle) | écrit ; pas branché dans la Trame |
 | [creatures-bancs-et-planches.md](systemes/creatures-bancs-et-planches.md) | Scènes d'essai, arguments, planches | à jour (état commité) |
