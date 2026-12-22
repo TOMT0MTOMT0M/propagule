@@ -101,7 +101,9 @@ Fichiers : `crates/core_sim/**`, `crates/eco_sim/**`. Précédé de la **spec 01
 
 ## Demandes reçues
 
-Aucune.
+| De | Demande | État |
+|---|---|---|
+| `dir-monde` | Spec 012 : indices et non coordonnées, objets de jeu seuls reconstruits à l'aube, état du sol continu, crue à ± 0,3 m, éboulis posé, un événement de terrain par jour annoncé la veille | porté dans la spec le 22/12 |
 
 ## Notes au producteur
 

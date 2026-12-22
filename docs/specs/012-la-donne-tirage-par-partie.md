@@ -41,16 +41,19 @@ Cinq tirages, chacun avec sa propre suite de nombres (voir « Graines »).
 - **L'année** : sèche, humide, froide ou douce, tirée une fois. Elle biaise la météo de chaque jour (le climat du site reste la base) et la pousse des plantes.
 - **Un événement par jour**, pioché sans remise dans un paquet de la partie :
   - du ciel : les six événements rares de la spec 006 (aurore, étoiles filantes, météorite…), brume épaisse, nuit sans lune, orage sec ;
-  - de l'eau : crue (le gué se ferme, le courant double), étiage (un passage s'ouvre) ;
-  - du vivant : floraison (nourriture abondante un jour), passage d'un troupeau (bruit qui couvre le sien, chasseurs détournés), carcasse échouée (nourriture du mêle-tout, attire un chasseur), éclosion d'insectes ;
-  - du sol : gel précoce, éboulis qui ouvre ou ferme un abri.
+  - de l'eau : crue (le gué se ferme, le courant double), étiage (un passage s'ouvre) : le plan d'eau monte ou baisse d'environ 0,3 m, berges, roseaux et carte d'écoulement restent fixes (à confirmer par `dir-monde`) ;
+  - du vivant : floraison (nourriture abondante un jour), passage d'un troupeau (bruit qui couvre le sien, chasseurs détournés), carcasse échouée (nourriture du mêle-tout, attire un chasseur ; le corps couché est une recette de `dir-creatures`, pas un modèle à part), éclosion d'insectes ;
+  - du sol : gel précoce, éboulis : un tas de blocs posé sur une place candidate « pied de pente », qui barre ou ouvre un passage ; le relief lui-même ne change jamais.
 - Chaque événement dit ce qu'il change dans la règle et s'annonce (ciel, son, phrase du guide la première fois).
 - Contraintes : jour 1, un événement doux seulement ; jamais deux événements durs de suite en Calme et en Vive ; un événement n'est proposé que si le site le permet (pas de crue sans rivière).
-- La météo fine de chaque jour sort de la même Donne (aujourd'hui `director._rng.seed = graine + jour`, `shore_stage.gd:497`).
+- La météo fine de chaque jour sort de la même Donne : l'année biaise les poids de `weather/climate.gd` et la température, et une graine par jour entre dans `director.setup` (aujourd'hui `director._rng.seed = graine + jour`, `shore_stage.gd:497`). L'état du sol (mouillé, neige, flaques) se poursuit d'un jour au suivant : on ne repart pas de zéro à l'aube.
+- **Un seul événement de terrain par jour au plus**, annoncé la veille quand c'est possible (la crue suit un jour de pluie) : la Donne tire donc l'événement du lendemain en même temps que le ciel du jour.
 
 ### 4. La nourriture et l'eau
 
-- `dir-monde` fournit pour chaque site un grand nombre de **places candidates** par genre (plantes des trois sortes, mottes à tubercules, mares croupies, nids, points d'eau sûrs). La Donne en retient une partie chaque jour : les plantes repoussent ailleurs.
+- `dir-monde` fournit pour chaque site `candidates(site, genre)` : une liste ordonnée et stable de quelques centaines de places par genre (plantes des trois sortes, mottes à tubercules, mares croupies, nids, points d'eau sûrs, pieds de pente). La Donne en retient une partie chaque jour : les plantes repoussent ailleurs.
+- **La règle choisit des indices, jamais des coordonnées** : les hauteurs du terrain sont cuites sur la carte graphique en flottants et ne sont pas identiques au bit près. Pour les planchers de distance, chaque candidat porte une position arrondie au décimètre, en entiers, donnée à la règle au départ comme aujourd'hui pour les plantes.
+- Seuls les objets de jeu changent d'un jour à l'autre (nourriture, mottes, nids, gîtes : quelques centaines), reconstruits à l'aube. Herbe, arbres et rochers de décor restent fixes.
 - Planchers : de quoi tenir la journée à moins de 40 s de course du départ le jour 1 ; toujours un point d'eau sûr ; la quantité totale suit l'année et la courbe des jours (`shore/curve.rs`).
 
 ### 5. Les abris
@@ -89,8 +92,8 @@ La phase cellule tire déjà de la graine les tempéraments des lignées rivales
 | Qui | Quoi |
 |---|---|
 | `dir-jeu` | Cette spec ; `core_sim::deal` ; tables par site ; effets des événements dans la règle ; lien avec `eco_sim` ; ligne de bilan |
-| `dir-creatures` | `corps(genre de chasseur, graine) -> recette` et `corps(génome, graine) -> recette`, bornés (silhouette de genre, vitesse) ; robes et organes tirés |
-| `dir-monde` | Places candidates par site et par genre (nourriture, eau, mares, mottes, gîtes, ciel ouvert, couvert) ; météo dirigée par la Donne (année, jour) ; mise en scène des événements (crue, brume, floraison, carcasse, éboulis) |
+| `dir-creatures` | Recette d'un corps couché pour la carcasse ; `corps(genre de chasseur, graine) -> recette` et `corps(génome, graine) -> recette`, bornés (silhouette de genre, vitesse) ; robes et organes tirés |
+| `dir-monde` | `candidates(site, genre)`, liste stable par site et par genre (nourriture, eau, mares, mottes, gîtes, pieds de pente, ciel ouvert, couvert) ; météo dirigée par la Donne (année, jour) ; mise en scène des événements (crue, brume, floraison, carcasse, éboulis) |
 | `dir-son` | Voix des corps tirés ; annonce sonore de chaque événement |
 | `dir-technique` | Pont : lire la Donne et le jour ; graine sur 64 bits de bout en bout |
 
@@ -98,7 +101,7 @@ La phase cellule tire déjà de la graine les tempéraments des lignées rivales
 
 1. **La Donne existe et place** : module, graines par domaine, nourriture et gîtes tirés parmi les candidats, année et météo. Deux graines donnent déjà deux journées différentes.
 2. **Chasseurs tirés** : genres par partie (Coureuse, Affût, Aplomb), corps et penchants tirés.
-3. **Calendrier d'événements** : d'abord ceux du ciel (déjà dessinés), puis crue, floraison, carcasse, troupeau.
+3. **Calendrier d'événements**, du moins cher au plus cher : ceux du ciel et la brume (déjà dessinés), floraison, crue et étiage, carcasse, éboulis, troupeau.
 4. **Espèces par `eco_sim`** : quatre à six espèces visibles, corps tirés du génome, prélèvement.
 5. La cellule.
 
