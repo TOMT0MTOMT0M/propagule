@@ -64,16 +64,16 @@ Nombre de lignes. Un même sujet revient dans plusieurs sources : les totaux com
 | ✅ | C6 Diatomées | en décor du jeu (`particles.gdshader` `relics`, `cell_proof.gd` `_relics`) |
 | ✅ | C7 Grains de pollen | idem, grains de pollen en décor |
 | 🟧 | C8 Mort qui nourrit | lambeaux avalés par les voisines (`scripts/cell_remains.gd`), visuel seul ; aucune nourriture rendue en Rust |
-| ⬜ | C9 Bactéries grignoteuses | aucun code |
+| ❌ | C9 Bactéries grignoteuses | aucun code — annulé le 22 déc. : détail, la cellule a assez de dangers |
 | ✅ | C10 Nuée de bâtonnets | `particles.gdshader` (`rods`) |
-| ⬜ | C11 Biofilm selon la salinité | aucun code |
+| ❌ | C11 Biofilm selon la salinité | aucun code — annulé le 22 déc. : détail peu visible |
 | ✅ | C12 Particules browniennes | `particles.gdshader` |
 | ✅ | C13 Optique imparfaite | `lens.gdshader` (`dust`, grain) |
 | ✅ | C14 Mise au point qui respire | `lens.gdshader`, `particles.gdshader` |
 | 🟧 | C15 Aberration et barillet | aberration faite (`lens.gdshader`) ; pas de barillet |
 | ✅ | C16 Bulles d'oxygène | bulles en décor (`particles.gdshader` `bubble`) |
 | 🟧 | C17 Verre roulé (abri) | éclats en décor (`particles.gdshader`) ; pas d'abri en Rust |
-| ⬜ | C18 Éclats colonisés | aucun code |
+| ❌ | C18 Éclats colonisés | aucun code — annulé le 22 déc. : détail peu visible |
 | ⬜ | C19 Pluie de nourriture | aucun code (`forage.rs` : nappes fixes) |
 | ⬜ | C20 Goutte et courant de fond (événement) | courant visuel seul, pas d'événement |
 | 🟧 | C21 Ombre géante | silhouettes floues permanentes (`_draw_giants`) ; pas d'événement |
@@ -103,8 +103,8 @@ Nombre de lignes. Un même sujet revient dans plusieurs sources : les totaux com
 | 🟧 | P15 Silence qui trahit | la faune se tait quand la chasseuse arrive (`ambience.animals`) ; rien d'autre |
 | 🟧 | P16 Mousse et lichen | mousse (`solid.gdshader`) ; pas de lichen |
 | ⬜ | P17 Croûte calcaire | aucun code |
-| ⬜ | P18 Tessons au sol | cailloux oui, pas de tessons |
-| ⬜ | P19 Bouteille irisée | aucun code |
+| ❌ | P18 Tessons au sol | cailloux oui, pas de tessons — annulé le 22 déc. : regroupé dans les ruines |
+| ❌ | P19 Bouteille irisée | aucun code — annulé le 22 déc. : regroupé dans les ruines |
 | ⬜ | P20 Strate humaine dans la falaise | aucun code |
 | 🟧 | P21 Nuées d'insectes | `undergrowth.gd` `_flying` ; pas de son ni de papillons |
 | 🟧 | P22 Ce qui vole (poussière, pollen, aigrettes) | `fauna.gdshader` ; aigrettes dans `flight/` seulement |
@@ -121,7 +121,7 @@ Nombre de lignes. Un même sujet revient dans plusieurs sources : les totaux com
 | ✅ | Optique de microscope (cellule seule) | `lens.gdshader` |
 | ✅ | Pollen orné | grains de pollen en décor de la cellule (`particles.gdshader`) |
 | 🟧 | Poussière dans les rayons | `fauna.gdshader` |
-| ⬜ | Collemboles, tardigrades | aucun code |
+| ❌ | Collemboles, tardigrades | aucun code — annulé le 22 déc. : détail invisible à l'échelle jouée |
 | 🟧 | Moucherons, larves, vers, cloportes | moucherons et un scarabée (`undergrowth.gd`) |
 | 🟧 | Sable et petits tessons | `grain`, `pebbles` (`detail_layers.gd`) ; pas de tessons |
 | 🟧 | Rosée, ménisques | rosée en points (`landscape-proof.md`, code `cover.gd`) |
@@ -143,16 +143,16 @@ Nombre de lignes. Un même sujet revient dans plusieurs sources : les totaux com
 | 🟧 | L4 Flagelle, cils, rotifère | cils en vagues ; pas de rotifère |
 | ✅ | L5 Grands organismes flous en fond | `_draw_giants` |
 | 🟧 | L6 Halo de phase propre à chaque lieu | halo commun, pas par lieu |
-| ⬜ | L7 Gel, contamination, vortex | aucun code |
-| ⬜ | L8 Édifices de sédiments des parties | aucun code (la carotte de la Strate est un écran) |
+| ❌ | L7 Gel, contamination, vortex | aucun code — annulé le 22 déc. : trop vague, couvert par la météo et les dangers |
+| ❌ | L8 Édifices de sédiments des parties | aucun code (la carotte de la Strate est un écran) — annulé le 22 déc. : l'écran de la Strate suffit |
 | 🟧 | L9 Lueur qui répond par espèce | lueurs par espèce dans les zones sombres (`cell_dusk.gd`) ; pas de réponse |
 | ⬜ | L10 Banc d'alevins | aucun code |
 | 🟧 | L11 Muscles sous la peau, fourrure au vent | tonus musculaire passé à la peau et duvet qui traîne, sur la créature jouée ; pas de fourrure au vent |
-| ⬜ | L12 Boue qui colle, toilettage | saleté fixe dans `skin.gdshader`, aucune règle |
+| ❌ | L12 Boue qui colle, toilettage | saleté fixe dans `skin.gdshader`, aucune règle — annulé le 22 déc. : corvée sans plaisir |
 | 🟧 | L13 Parade, sommeil, fuite de groupe | dormir au gîte est une règle (`core_sim/src/shore.rs`) ; aucune pose de sommeil, ni parade ni groupe |
 | 🟧 | L14 Sillage par carte de hauteur | ondes (`trail.gd`), carte d'écoulement (`river.gd`) |
 | 🟧 | L15 Brume basse et vapeur | `mist.gdshader` ; pas de vapeur de source |
-| ⬜ | L16 Lianes-cordes | aucun code |
+| ❌ | L16 Lianes-cordes | aucun code — annulé le 22 déc. : gadget |
 | ⬜ | L17 Éboulement qui ouvre un passage | aucun code |
 | 🟧 | L18 Marée et crue | crue selon la météo (`river.rise`), l'eau monte sur la rive ; aucun passage ouvert |
 | 🟧 | L19 Saisons | neige et fonte dans `weather/` ; pas de floraison |
@@ -171,13 +171,13 @@ Nombre de lignes. Un même sujet revient dans plusieurs sources : les totaux com
 | ❌ | Gravures-indices, jungle réactive | proche d'autres jeux |
 | ❌ | Micro-effets de menu | hors sobriété |
 | ⬜ | Pierre taillée, carrières, terrassements | aucun code |
-| ⬜ | Céramique, faïence, grès | aucun code |
+| ❌ | Céramique, faïence, grès | aucun code — annulé le 22 déc. : regroupé dans les ruines |
 | 🟧 | Verre dépoli ou irisé | éclats au microscope et dans `abyss/` |
-| ⬜ | Or, bronze, cuivre | aucun code |
+| ❌ | Or, bronze, cuivre | aucun code — annulé le 22 déc. : regroupé dans les ruines |
 | ✅ | Béton en blocs et dalles encroûtés | `remains.gd` (mousse) |
-| ⬜ | Charbon et suie | aucun code (hors parure « suie ») |
+| ❌ | Charbon et suie | aucun code (hors parure « suie ») — annulé le 22 déc. : regroupé dans les ruines |
 | ⬜ | Bois et acier enfouis | aucun vestige de ce genre |
-| ⬜ | Aluminium, plastiques enfouis, fonte | aucun code au paysage |
+| ❌ | Aluminium, plastiques enfouis, fonte | aucun code au paysage — annulé le 22 déc. : regroupé dans les ruines |
 | 🟧 | Silhouettes lisibles (bouteille, pile de pont) | piles de pont dans `opening/` ; pas de bouteille |
 | ✅ | Éclats de plastique au microscope | `particles.gdshader` `shard` |
 | 🟧 | Rouille en trace brune | vide rouillé dans le béton (`landscape-proof.md`, `solid.gdshader`) |
@@ -241,7 +241,7 @@ Les fichiers **31 à 38** (descendants, mutations, voler, nager, prédateurs, vi
 | ✅ | Cordes, syrinx, stridulation, clics, sac | `voice_synth.gd` |
 | ✅ | Six émotions à contour tiré | `voice_gestures.gd`, `voice_proof.tscn` |
 | ✅ | Branchée sur la créature qui marche | cris de la joueuse et de la chasseuse sur la rive (`creature.gd` `cry`, touche V) |
-| ⬜ | Portage en Rust ou précalcul à la naissance | aucun code |
+| ❌ | Portage en Rust ou précalcul à la naissance | aucun code — annulé le 22 déc. : inutile, la voix marche en jeu |
 | ❌ | Vocodeurs, RAVE, granulaire | licence, données, coût |
 
 ### 2.4 Passes de rendu retenues (§2.2)
@@ -274,8 +274,8 @@ Les fichiers **31 à 38** (descendants, mutations, voler, nager, prédateurs, vi
 | 🟧 | 6 Contre-jour avec ambiante transmise | `leaf_light.gdshaderinc` |
 | 🟧 | 7 Normales de détail et vernis de la peau | `skin.gdshader` (CLEARCOAT), désormais en jeu ; détail non revu |
 | ⬜ | 8 Pavage hexagonal près de la caméra | aucun code |
-| ⬜ | 9 Nuages volumétriques de smdexw | non essayé (nuages maison précalculés) |
-| ⬜ | 10 Essai XeGTAO | aucun code |
+| ❌ | 9 Nuages volumétriques de smdexw | non essayé (nuages maison précalculés) — annulé le 22 déc. : nos nuages suffisent |
+| ❌ | 10 Essai XeGTAO | aucun code — annulé le 22 déc. : remplacé par l'occlusion de Godot 4.8 |
 
 ### 2.6 Kit de matériaux cible (30 matières)
 
@@ -293,8 +293,8 @@ Les fichiers **31 à 38** (descendants, mutations, voler, nager, prédateurs, vi
 
 | État | Technique | Preuve |
 |---|---|---|
-| ⬜ | Colonisation de l'espace pour les feuillus | aucun code |
-| ⬜ | L-systèmes | aucun code |
+| ❌ | Colonisation de l'espace pour les feuillus | aucun code — annulé le 22 déc. : les arbres actuels suffisent |
+| ❌ | L-systèmes | aucun code — annulé le 22 déc. : les arbres actuels suffisent |
 | 🟧 | Densité par pente, humidité, eau ; associations | `cover.gd`, `undergrowth.gd` |
 | 🟧 | Galets roulés, éboulis par tassement | blocs de rivière (`river.gd`), gravats (`remains.gd`) |
 | ✅ | Carte d'écoulement | `river.gd` (32 × 768) |
@@ -316,7 +316,7 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 | ⬜ | 2 Pierre à retourner | aucun code |
 | 🟧 | 3 Brindille à casser | brindilles en décor |
 | 🟧 | 4 Arbuste à secouer | baies mangées sur la rive (règle Rust), buisson qui se vide ; pas de secousse |
-| ⬜ | 5 Tige à graines à plier | aucun code |
+| ❌ | 5 Tige à graines à plier | aucun code — annulé le 22 déc. : gadget |
 | 🟧 | 6 Hautes herbes pour se cacher | herbe qui plie ; se baisser rend discrète, sans effet propre de l'herbe |
 | ⬜ | 7 Sous-bois réservé aux petits | aucun code |
 | ⬜ | 8 Terre à creuser | aucun code |
@@ -324,24 +324,24 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 | ⬜ | 10 Nid | aucun code |
 | ✅ | 11 Se laisser porter par le courant | le courant emporte joueuse et chasseuse (`walker.rs` `drift`) |
 | 🟧 | 12 Gué | la profondeur décide qui passe (`landscape_stage.gd` `depth_at`) ; aucun gué garanti |
-| ⬜ | 13 Bois flottant-radeau | aucun code |
-| ⬜ | 14 Feuille-radeau | aucun code |
+| ❌ | 13 Bois flottant-radeau | aucun code — annulé le 22 déc. : gadget |
+| ❌ | 14 Feuille-radeau | aucun code — annulé le 22 déc. : gadget |
 | ✅ | 15 Boire | `core_sim/src/shore.rs`, invite « Boire » |
 | 🟧 | 16 Boue | son de pas dans la boue près de l'eau ; aucune règle |
 | ⬜ | 17 Arbre mort à pousser | aucun code |
 | 🟧 | 18 Tronc-passerelle | troncs en décor |
 | 🟧 | 19 Tronc creux | idem |
-| ⬜ | 20 Écorce à arracher | aucun code |
+| ❌ | 20 Écorce à arracher | aucun code — annulé le 22 déc. : gadget |
 | ✅ | 21 Champignons à manger | mangeables (`undergrowth.gd` `edibles`, règle `shore.rs`) |
 | ⬜ | 22 Grimper à un arbre | aucun code |
 | 🟧 | 23 Falaise et ascendance | `flight/` (démo) |
-| ⬜ | 24 Branche-catapulte | aucun code |
-| ⬜ | 25 Toile ou fil | aucun code |
-| ⬜ | 26 Vestige à traîner | aucun code |
+| ❌ | 24 Branche-catapulte | aucun code — annulé le 22 déc. : gadget |
+| ❌ | 25 Toile ou fil | aucun code — annulé le 22 déc. : gadget |
+| ❌ | 26 Vestige à traîner | aucun code — annulé le 22 déc. : gadget |
 | 🟧 | 27 Vestige creux, abri | collisions (`blockers`) seulement |
-| ⬜ | 28 Éboulis déclenché | aucun code |
+| ❌ | 28 Éboulis déclenché | aucun code — annulé le 22 déc. : doublon de L17 |
 | 🟧 | 29 Essaim d'insectes | insectes en décor |
-| ⬜ | 30 Marque de territoire | aucun code |
+| ❌ | 30 Marque de territoire | aucun code — annulé le 22 déc. : sans objet en solo |
 
 ### 2.9 Monde procédural : les 8 lots
 
@@ -354,7 +354,7 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 | 🟧 | 5 Premières actions | manger, boire, dormir (`shore.rs`) ; ni pousser ni casser |
 | ✅ | 6 Le courant porte | `walker.rs` `drift`, `landscape_stage.gd` `current_at` |
 | ⬜ | 7 Eaux dormantes | aucun code |
-| ⬜ | 8 Creuser et bâtir | aucun code |
+| ❌ | 8 Creuser et bâtir | aucun code — annulé le 22 déc. : creuser est suivi ailleurs ; bâtir attend les âges suivants |
 
 ### 2.10 Paysage (observations), polices, son, vol et nage
 
@@ -536,7 +536,7 @@ Les six du premier lot, auxquels s'ajoutent trois dépôts de la rive (Anneaux d
 | 🟧 | Fouissage | calcul seul |
 | 🟧 | Grimpe | calcul seul |
 | ⬜ | Maîtrise (0 à 100) | aucun code |
-| ⬜ | Le muscle s'adapte à l'usage | aucun code |
+| ❌ | Le muscle s'adapte à l'usage | aucun code — annulé le 22 déc. : la lignée change par la couvée, pas par l'usage |
 | ⬜ | Phrase « pourquoi » chiffrée dans un éditeur | `FlightLimit` existe, pas d'éditeur |
 | ✅ | Commandes de vol et de nage en jeu | tenir « bondir » pour voler ou remonter, « se baisser » pour piquer ou plonger (`shore_stage.gd`) |
 | 🟧 | Muscles visibles sous la peau | `creature_mesh/src/anatomy.rs`, sur la créature jouée ; non jugé |
@@ -555,12 +555,12 @@ Les 15 organes étranges :
 | ✅ | 7 Membres en surnombre | le chapelet à dix pattes peut être l'héritière (`families::heir`) |
 | 🟧 | 8 Lanternes commandées | bulbes et leurre sur la créature jouée (`organs.gd`), pâlissent avec la faim ; non commandées |
 | ⬜ | 9 Gorge à échos | aucun code |
-| ⬜ | 10 Fil et toile | aucun code |
+| ❌ | 10 Fil et toile | aucun code — annulé le 22 déc. : gadget |
 | ⬜ | 11 Venin | aucun code |
 | ⬜ | 12 Grande mue | aucun code |
 | 🟧 | 13 Branchies-plumes | branchies dans le calcul ; visibles sur la créature jouée selon l'héritage, sans lien avec le calcul |
-| ⬜ | 14 Colonie attelée | aucun code |
-| ⬜ | 15 Corps de pression | aucun code |
+| ❌ | 14 Colonie attelée | aucun code — annulé le 22 déc. : trop loin du reste du corps |
+| ❌ | 15 Corps de pression | aucun code — annulé le 22 déc. : sans objet tant que les abysses ne se jouent pas |
 
 ### 4.5 Monde
 
@@ -792,6 +792,6 @@ Les numéros renvoient aux décisions.
 | 🟧 | Météo par région avec conséquences (39) | climat du site sur la rive, froid et pluie dans la règle |
 | 🟧 | Détail selon la taille (27) | paysage réglé sur la taille de la créature ; décor de la cellule |
 | 🟧 | Lieu caché (17) | rien en jeu |
-| ⬜ | Outil 3D « bob » | non installé (exécutable Linux seul) |
+| ❌ | Outil 3D « bob » | non installé (exécutable Linux seul) — annulé le 22 déc. : irréalisable ici (exécutable Linux seul) |
 
 Voir [ETAT.md](ETAT.md) pour la vue d'ensemble et [ROADMAP.md](ROADMAP.md) pour les jalons.
