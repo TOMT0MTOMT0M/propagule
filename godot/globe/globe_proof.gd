@@ -189,6 +189,7 @@ func _build_interface() -> void:
 	title.add_line(_words("Où naître ?", 44))
 	title.add_line(_words("La Terre, vers l'an 6200", 21))
 	layer.add_child(title)
+	title.set_density(0.25)
 	var help := "Glisser ou stick : tourner     Molette ou gâchettes : approcher"
 	help += "     ◄ ► : site suivant     N ou Y : jour et nuit"
 	var foot := Caption.new()
@@ -197,9 +198,10 @@ func _build_interface() -> void:
 	foot.anchor_right = 0.5
 	foot.anchor_top = 1.0
 	foot.anchor_bottom = 1.0
-	foot.offset_top = -104.0
-	foot.offset_bottom = -104.0
+	foot.offset_top = -92.0
+	foot.offset_bottom = -92.0
 	layer.add_child(foot)
+	foot.set_density(0.25)
 
 
 ## Ombre très douce dans un coin : le texte reste lisible devant les nuages.
