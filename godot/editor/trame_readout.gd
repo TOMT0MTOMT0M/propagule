@@ -13,6 +13,9 @@ const FONT_PX := 22
 const FILL := Color(0.05, 0.33, 0.36)
 const TAIL := 74.0
 
+## Yeux du corps montré.
+var eyes := 2
+
 ## Angles en radians.
 var _field := 0.0
 var _overlap := 0.0
@@ -94,7 +97,7 @@ func _draw() -> void:
 		top += ROW * factor
 
 
-## Vu de dessus, museau en haut. Les deux traits clairs : le champ du corps hérité.
+## Vu de dessus, l'avant en haut. Les deux traits clairs : le champ du corps hérité.
 func _dial(at: Vector2, radius: float, px: int) -> void:
 	draw_circle(at, radius, Color(0.05, 0.13, 0.15, 0.9), true, -1.0, true)
 	_wedge(at, radius - 5.0, _field, Color(0.20, 0.52, 0.55))
@@ -103,10 +106,10 @@ func _dial(at: Vector2, radius: float, px: int) -> void:
 		var old := Vector2.UP.rotated(way * _old_field * 0.5)
 		draw_line(at + old * (radius - 16.0), at + old * radius, Membrane.PALE, 2.5, true)
 	draw_circle(at, 17.0, Color(0.92, 0.95, 0.92), true, -1.0, true)
-	# Rien vu à deux yeux : c'est un œil unique, au milieu.
-	var eyes: Array = [0.0] if _overlap < deg_to_rad(3.0) else [-7.0, 7.0]
-	for side: float in eyes:
-		draw_circle(at + Vector2(side, -12), 4.5, Membrane.INK, true, -1.0, true)
+	var apart := minf(14.0, 28.0 / maxf(eyes - 1.0, 1.0))
+	for i in eyes:
+		var side := (i - (eyes - 1) * 0.5) * apart
+		draw_circle(at + Vector2(side, -12), minf(4.5, apart * 0.4), Membrane.INK, true, -1.0, true)
 	var seen := "vu : %d°" % roundi(rad_to_deg(_field))
 	var under := at + Vector2(-radius * 2.0, radius + px + 2.0)
 	draw_string(

@@ -186,20 +186,31 @@ func _settled() -> void:
 	await get_tree().create_timer(1.0).timeout
 
 
-## Le cran le plus en avant des lignes d'yeux (elles vont de l'arrière vers l'avant).
+## La place des lignes d'yeux que les deux yeux voient le mieux ensemble. Les places viennent du
+## pont, jamais d'ici : le dernier cran d'une ligne n'est pas forcément devant à deux (sur le dos,
+## l'œil devient unique et médian).
 func _eyes_forward() -> void:
+	var best := {}
+	var most := -1.0
 	for line: Dictionary in _trame._lines:
 		if not line["eyes"]:
 			continue
-		for i in range(line["positions"].size() - 1, -1, -1):
+		for i in line["positions"].size():
 			var place := {
 				"segment": line["segment"][i],
 				"attach": line["attach"][i],
 				"angle": line["angle"][i],
 			}
-			var before: Dictionary = _trame.choices["eyes"]
-			if _trame.try_choices({"eyes": place}) and _trame.choices["eyes"] != before:
-				return
+			var made: Dictionary = _trame._compose(_trame._with("eyes", place))
+			if made.is_empty():
+				continue
+			var overlap: float = made["capabilities"]["senses"]["overlap"]
+			if overlap > most:
+				most = overlap
+				best = place
+	if not best.is_empty():
+		_trame.try_choices({"eyes": best})
+	print("GAME: trame eyes forward %s, overlap %.0f deg" % [best, rad_to_deg(most)])
 
 
 ## Essai (`--trame` et `--shots`) : une vue de trois quarts face du corps sur la rive.

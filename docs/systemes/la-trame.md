@@ -40,34 +40,46 @@ Code : `godot/game/trame_passage.gd`, appelé par `game.gd`.
 - **Sauvegarde de la rive** : `body` (recette en base64) et `trame` : `bytes` (32 octets, base64), `budget`, `price`, `upkeep`, `leanings`, `life` (sans la recette de la cellule). Une reprise ne rouvre pas la Trame.
 - **Rive** : après chaque `ShoreSim.begin`, `set_build` (sens aiguisés, entretien ; `nests` et `carrion` vides) ; `stock` au premier matin seulement, si la DLL a `spare` et `stock`.
 - **Essayer** : `godot --path godot -- --start=trame --save=user://essai-trame.sav` (droit à la Trame). `--trame=devant|garder|annuler` fait jouer l'écran tout seul et, avec `--shots=<dossier>`, photographie la Trame puis le corps sur la rive. Chemin complet : `--start=play --haste --autoplay`. Reprise : `--start=menu --autoplay --resume` avec le même `--save`.
-- **Limites** : jamais joué à la main dans le parcours (essais pilotés) ; pas d'animation de construction ; la rive ne donne ni nids ni charogne à `set_build` ; le mini-jeu d'inspiration (et sa toux) n'est plus joué ; `SHORE: heir` affiche les sens avant `sharpen`.
+- **Limites** : jamais joué à la main dans le parcours (essais pilotés) ; la rive ne donne ni nids ni charogne à `set_build` ; le mini-jeu d'inspiration (et sa toux) n'est plus joué ; `SHORE: heir` affiche les sens avant `sharpen`.
 
 ## L'écran
 
 Régime, bouche et yeux sur le corps hérité, qui est montré vivant et recomposé à chaque geste.
 
+### La construction du corps dans l'écran
+
+Code : `trame_breath.gd` (quand), `trame_stage.gd` (le nœud [`BodyBuild`](creatures-construction.md)).
+
+- **À l'ouverture** le corps hérité se monte en 2,6 s, depuis `t` = 0,14 (les os se voient déjà), sur une peau d'ébauche (`pattern["draft"]`, ignoré par une DLL qui ne le connaît pas). Tout appui franc (touche, bouton, clic, stick) finit la construction et agit quand même.
+- **Pendant « Inspirer » tenu** le corps composé se monte dans le temps qui reste des 3 s (à partir de 0,35 s, l'appui bref garde son autre sens). Relâché, le corps vivant revient ; une reprise repart de là où la construction s'était arrêtée. La peau se calcule d'avance quand un corps reste 0,8 s à l'écran.
+- « Garder le corps hérité » sort sans animation. Recette refusée ou peau jamais prête : l'écran continue sans construction.
+- **Son** : les cinq signaux de `BodyBuild` vont à `trame_sound.gd` ; changer d'onglet fait un geste gratuit ; `open()` attend que les sons soient synthétisés (avant, il se perdait). `breath_wanted` n'est pas relié : la rive joue elle-même `first_breath()`.
+- **Ébauche vivante** : sans construction à l'ouverture, un premier corps grossier précède le corps complet (utile seulement avec la DLL qui a `draft`).
+
 ### Fichiers (`godot/editor/`)
 
 - `trame.gd` : l'écran (commandes, cartes, signaux).
+- `trame_breath.gd` (construction), `trame_hints.gd` (aides du périphérique), `trame_words.gd` (phrase du haut).
 - `trame_rules.gd` : seule porte vers les règles ; `trame_stage.gd` (créature, caméra, champ de vue au sol), `trame_water.gdshader` ; `trame_card.gd`, `trame_readout.gd` (sens), `trame_cloth.gd` (étoffe), `trame_marks.gd` (lignes et point).
 - `trame_proof.tscn` / `.gd` : scène d'essai.
 
 ### Lancer la scène d'essai
 
-`godot --path godot res://editor/trame_proof.tscn` se joue. Après `--` : `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines`, `--budget=70` (étoffe forcée), `--site=<clé>`, `--pad`. `refuse` demande `--budget=85` pour que le refus ait lieu. Captures : `bash scripts/shot.sh editor/trame_proof.tscn <png> 7 2500`, avec `SHOT_ARGS="--case=..."`. La peau pousse dans un fil : il faut plus de 1 000 images.
+`godot --path godot res://editor/trame_proof.tscn` se joue. Après `--` : `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines|setup|build|hold` (`build` et `hold` écrivent des images dans `--out=<dossier>` ; `--nointro` saute la construction), `--budget=70` (étoffe forcée), `--site=<clé>`, `--pad`. `refuse` demande `--budget=85` pour que le refus ait lieu. Captures : `bash scripts/shot.sh editor/trame_proof.tscn <png> 7 2500`, avec `SHOT_ARGS="--case=..."`. La peau pousse dans un fil : il faut plus de 1 000 images.
 
 ### Attente, mémoire des corps et cadrage
 
 - `trame_stage.gd` garde les 8 derniers corps posés (cachés, `PROCESS_MODE_DISABLED`) : revenir sur un choix vu est immédiat. `prepare(recipe)` fait pousser d'avance le corps visé (survol ou focus d'un bouton, cran sous la souris, cran suivant après un déplacement au stick), un calcul spéculatif à la fois, 4 gardés au plus.
 - Pendant la pousse, l'ancien corps reste vivant et une goutte « La peau se referme ··· » paraît sous la phrase du haut.
 - La pose d'un corps neuf (`Creature.setup`, hors du périmètre de l'écran) fige encore environ 0,3 à 0,4 s.
-- Le cadrage pousse la créature à gauche et un peu vers le haut ; en vue rapprochée l'arrière du corps peut passer sous « Ses sens ».
+- Le cadrage recule et décale la caméra pour que le corps, voiles telles qu'elles tombent, tienne entre les deux cartes, la phrase et l'étoffe. En vue rapprochée (bouche, yeux) seules les voiles et la tête comptent, avec un recul borné à 1,7 fois : le reste du corps peut passer sous une carte. Pendant la construction, les rayons d'aile déployés comptent : le corps paraît plus petit.
 - La trame dessinée suit l'os le plus proche, rentrée pour la bouche afin de rester sur la mâchoire.
 
 ### Ce que disent les sens
 
 - Les sens qui changent viennent en tête (barre, repère hérité, pastille) ; les autres en gris sur une ligne. Faim en hausse : pastille ambre (un coût) ; nuit en forte baisse : rouge-orangé.
 - Sur la ligne du dos, l'œil est unique et médian : rien n'est « vu des deux yeux » (règle de `creature_core::senses`), le cadran montre un œil et la phrase le dit.
+- Le cadran dessine autant d'yeux que le corps en porte. Si le corps hérité n'en a pas deux, le bouton dit « Yeux hérités : N » et prévient que les placer les remplace tous par une paire.
 - Un choix trop cher : le bouton visé se cercle de rouge-orangé, avec la barre d'étoffe.
 
 ### Ce que le jeu appelle
@@ -94,11 +106,13 @@ trame.open(life, site_key)  # "" : aucun lieu
 
 A / E : geste ; glisser ou ZQSD : point ; molette ou flèches : taille ; clic droit : tourner ; R : corps hérité ; « agir » ou le bouton « Inspirer » tenu 3 s : sortir. Manette : LB / RB, stick gauche, croix, stick droit, X bref (hérité) ou tenu (inspirer), B (retour).
 
+La carte de gauche montre en capuchons les commandes du dernier périphérique touché (clavier et souris, ou manette).
+
 ### Limites et non vérifié
 
 - Vérifié par événements simulés (manette, clavier, un clic) ; pas avec une vraie manette, ni le glisser continu, ni la molette, ni le clic droit, ni des touches réassignées.
 - Temps mesurés le 22/12 à 15 h 02 (1080p, DLL de 15 h 01 avec le corps gardé, 4 essais), jusqu'au corps à l'écran : première ouverture 2,3 à 2,9 s (une fois 9 s, cause non trouvée) ; premier choix de bouche ou d'yeux 0,4 à 0,5 s (3,2 s avant) ; retour sur un choix vu 40 à 65 ms ; choix survolé 0,36 à 0,44 s. Le reste est la pose du corps (`Creature.setup`, une image figée). Les sens changent tout de suite.
-- Pas d'animation de construction ni de fondu ; pas de charpente. La sauvegarde est faite par le jeu (« Dans le jeu »).
+- Pas de charpente. La sauvegarde est faite par le jeu (« Dans le jeu »).
 - Le son de la Trame est branché (`open`, `gesture`, `refuse`, `close`), pas écouté.
 - Coût GPU de l'interface mesuré une fois : environ 0,35 ms (machine partagée avec d'autres fenêtres Godot, à refaire).
 - `verify.sh` et `smoke.sh` pas lancés. Pas essayé hors 1920x1080.

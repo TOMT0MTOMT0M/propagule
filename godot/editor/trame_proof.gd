@@ -1,12 +1,14 @@
 extends Node
 ## La Trame seule, pour les captures et les essais. Arguments après `--` :
-## `--case=open|side|front|one|mouth|refuse|wait|time|lines`, `--budget=<n>`, `--site=<clé>`,
+## `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines|setup|build|hold`,
+## `--nointro`, `--out=<dossier>`, `--budget=<n>`, `--site=<clé>`,
 ## `--pad` (indications de manette). Sans `--case`, l'écran se joue.
 
 const Trame := preload("res://editor/trame.gd")
 
 var _screen := Trame.new()
 var _case := ""
+var _out := ""
 
 
 func _ready() -> void:
@@ -20,12 +22,24 @@ func _ready() -> void:
 	life["fled"] = 3
 	if options.has("budget"):
 		life["budget"] = int(options["budget"])
+	_screen.intro = not options.has("nointro")
+	_out = options.get("out", "")
 	add_child(_screen)
 	_screen.composed.connect(_on_composed)
 	_screen.cancelled.connect(get_tree().quit)
 	var opened := Time.get_ticks_msec()
 	_screen.open(life, options.get("site", ""))
+	if _case == "build" or _case == "hold":
+		if options.has("pad"):
+			_screen.set("_pad", true)
+		await _film(opened)
+		get_tree().quit()
+		return
 	if _case == "time":
+		var stage: Node = _screen.get("_stage")
+		while _screen.intro and not (stage.building != null and stage.building.visible):
+			await get_tree().process_frame
+		print("TIME: premiere image du corps %d ms" % (Time.get_ticks_msec() - opened))
 		await _settled()
 		print("TIME: ouverture %d ms" % (Time.get_ticks_msec() - opened))
 	if options.has("pad"):
@@ -44,6 +58,21 @@ func _play() -> void:
 	await _settled()
 	if _case == "open":
 		_probe()
+		await _frames(300)
+		var stage: Node = _screen.get("_stage")
+		var camera: Camera3D = stage.camera
+		var points: PackedVector3Array = stage.call("_outline", false, false)
+		var box := Rect2(camera.unproject_position(points[0]), Vector2.ZERO)
+		for i in points.size():
+			var at := camera.unproject_position(points[i])
+			box = box.expand(at)
+			if at.x < 700.0 or at.x > 1350.0 or at.y < 250.0:
+				print("FRAME: point %d of %d at %s world %s" % [i, points.size(), at, points[i]])
+		print("FRAME: box %s far %.2f span %.2f" % [box, stage.get("_far"), stage.get("_span")])
+	if _case == "setup":
+		await _setup_parts()
+		get_tree().quit()
+		return
 	if _case == "input":
 		await _commands()
 		return
@@ -102,14 +131,77 @@ func _play() -> void:
 		_screen.try_choices({"eye_pairs": 2})
 
 
+## `build` : la construction d'ouverture ; `hold` : abrégée par un appui, puis « Inspirer » tenu,
+## relâché, repris. Images dans `--out=<dossier>`.
+func _film(opened: int) -> void:
+	var stage: Node = _screen.get("_stage")
+	DirAccess.make_dir_recursive_absolute(_out)
+	while not (stage.building != null and stage.building.visible):
+		await get_tree().process_frame
+	print("FILM: first body image after %d ms" % (Time.get_ticks_msec() - opened))
+	if _case == "build":
+		var begun := Time.get_ticks_msec()
+		for i in 5:
+			await _seconds(i * 0.55 - (Time.get_ticks_msec() - begun) / 1000.0)
+			print("FILM: image %d, t %.2f" % [i, stage.building.t])
+			await _snap("ouverture_%d" % i)
+		await _settled()
+		print("FILM: settled after %d ms" % (Time.get_ticks_msec() - opened))
+		await _seconds(1.0)
+		await _snap("ouverture_5")
+		return
+	await _seconds(0.4)
+	var start := Time.get_ticks_msec()
+	_key(KEY_R, true)
+	_key(KEY_R, false)
+	await _settled()
+	print("FILM: abridged by a key, settled %d ms later" % (Time.get_ticks_msec() - start))
+	_screen.select_gesture(Trame.EYES)
+	_screen.try_choices({"eyes_size": 140})
+	await _settled()
+	await _seconds(2.5)
+	_screen.call("_begin", "button")
+	await _seconds(1.4)
+	await _snap("tenu_relache")
+	_screen.call("_release", "button")
+	await _seconds(0.5)
+	print("FILM: released, resume from %.2f" % _screen.get("_breath").reached())
+	await _snap("relache")
+	_screen.composed.disconnect(_on_composed)
+	var done := [false]
+	_screen.composed.connect(func(_c: Dictionary) -> void: done[0] = true)
+	_screen.call("_begin", "button")
+	start = Time.get_ticks_msec()
+	for at: float in [0.7, 1.4, 2.1, 2.8]:
+		await _seconds(at - (Time.get_ticks_msec() - start) / 1000.0)
+		var build: Node = stage.building
+		print("FILM: held %.1f s, t %.2f, shown %s" % [at, build.t, build.visible])
+		await _snap("tenu_%d" % roundi(at * 10))
+	while not done[0]:
+		await get_tree().process_frame
+	print("FILM: composed after %d ms, t %.2f" % [Time.get_ticks_msec() - start, stage.building.t])
+	await _snap("tenu_fin")
+
+
+func _seconds(time: float) -> void:
+	await get_tree().create_timer(maxf(time, 0.01)).timeout
+
+
+func _snap(title: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(_out.path_join(title + ".png"))
+
+
 ## Rejoue les commandes comme un joueur et dit ce qu'elles ont changé.
 func _commands() -> void:
 	await _tap_pad(JOY_BUTTON_RIGHT_SHOULDER)
 	print("INPUT: RB -> geste %d" % _screen.gesture)
 	await _tap_pad(JOY_BUTTON_DPAD_RIGHT)
 	print("INPUT: croix droite -> bouche %d" % _screen.choices["mouth_size"])
+	await _aids("aide_manette")
 	await _tap_key(KEY_LEFT)
 	print("INPUT: fleche gauche -> bouche %d" % _screen.choices["mouth_size"])
+	await _aids("aide_clavier")
 	await _tap_key(KEY_E)
 	print("INPUT: E bref -> geste %d" % _screen.gesture)
 	await _tap_key(KEY_Q)
@@ -147,6 +239,14 @@ func _commands() -> void:
 	print("INPUT: E tenu sans effet (l'ecran aurait du se fermer)")
 
 
+## Quelles aides sont à l'écran après le dernier appui, et leur image avec `--out`.
+func _aids(title: String) -> void:
+	print("INPUT: aides manette %s (%s)" % [_screen.get("_pad"), title])
+	if _out != "":
+		await _frames(60)
+		await _snap(title)
+
+
 func _tap_pad(button: JoyButton) -> void:
 	for down: bool in [true, false]:
 		var event := InputEventJoypadButton.new()
@@ -178,6 +278,71 @@ func _mouse(at: Vector2, down: bool) -> void:
 	event.global_position = at
 	event.pressed = down
 	Input.parse_input_event(event)
+
+
+## Ce que coûte chaque morceau de `Creature.setup` (l'image figée), rejoué ici pas à pas.
+func _setup_parts() -> void:
+	var Creature := load("res://locomotion/creature.gd")
+	var Skin := load("res://creature/scripts/living_skin.gd")
+	var Sheet := load("res://creature/scripts/veil_sheet.gd")
+	var stage: Node = _screen.get("_stage")
+	for turn in 3:
+		var made: Node3D = Creature.new()
+		made.grow(_screen.get("_body")["recipe"], stage.call("_coat"))
+		while not made.is_grown():
+			await get_tree().process_frame
+		stage.add_child(made)
+		var mark := [Time.get_ticks_usec()]
+		var said: Array[String] = []
+		var lap := func(title: String) -> void:
+			var now := Time.get_ticks_usec()
+			said.append("%s %d" % [title, (now - mark[0]) / 1000])
+			mark[0] = now
+		var plan: RefCounted = made.plan
+		made.motor.draft = plan.hip_height * 1.05
+		made.motor.setup(made.body, Vector2.ZERO, 0.0)
+		var skin: Dictionary = made.body.take_skin()
+		lap.call("take_skin")
+		made.rig.flesh.setup(plan, skin)
+		made.rig.setup(plan, made.motor, made.get_world_3d().direct_space_state)
+		lap.call("rig")
+		var veils: Dictionary = made.body.veils()
+		var cloths: Object = made.get("_veils")
+		if not made.rig.wings.folds.is_empty() and not veils.is_empty():
+			var wings: Array = Sheet.blocks(veils).filter(
+				(
+					made.get("_is_wing")
+					if false
+					else (func(block: Dictionary) -> bool: return block["wing"])
+				)
+			)
+			cloths.setup(plan, made.rig, wings)
+		lap.call("toile")
+		made.call("_build_skeleton")
+		var skeleton: Skeleton3D = made.get("_skeleton")
+		lap.call("squelette")
+		cloths.add_bones(skeleton, skin)
+		lap.call("poids des voiles (add_bones)")
+		var hide: MeshInstance3D = Skin.new()
+		skeleton.add_child(hide)
+		var look: Dictionary = stage.call("_coat")
+		var bare := look.duplicate()
+		bare.erase("heritage")
+		bare["down"] = 0
+		hide.dress(skin.duplicate(true), skeleton, bare, plan)
+		lap.call("peau et yeux")
+		var full: MeshInstance3D = Skin.new()
+		skeleton.add_child(full)
+		full.dress(skin.duplicate(true), skeleton, look, plan)
+		lap.call("peau, organes et duvet")
+		if not veils.is_empty():
+			var sheet: Node3D = Sheet.new()
+			skeleton.add_child(sheet)
+			sheet.dress(veils, skeleton, look, cloths.cloths)
+		lap.call("voiles")
+		print("SETUP: %s (ms), duvet %s brins" % [", ".join(said), look["down"]])
+		made.queue_free()
+		await _frames(10)
 
 
 ## Temps GPU par image, interface affichée puis masquée (le monde seul).

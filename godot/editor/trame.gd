@@ -18,6 +18,9 @@ const Card := preload("res://editor/trame_card.gd")
 const Readout := preload("res://editor/trame_readout.gd")
 const Cloth := preload("res://editor/trame_cloth.gd")
 const Marks := preload("res://editor/trame_marks.gd")
+const Hints := preload("res://editor/trame_hints.gd")
+const Words := preload("res://editor/trame_words.gd")
+const Breath := preload("res://editor/trame_breath.gd")
 const Sound := preload("res://audio/trame/trame_sound.gd")
 const THEME := preload("res://ui/membrane_theme.tres")
 const GESTURES := ["Régime", "Bouche", "Yeux"]
@@ -34,10 +37,13 @@ const PART_EYES := 2
 const HOLD := 3.0
 const TAP := 0.35
 const REPEAT := 0.14
+const BREATHE := "Inspirer (maintiens)"
 const MARGIN := 40.0
 ## Le plus petit texte de l'écran : lisible sur une télévision.
 const SMALL_PX := 22
 
+## Faux : pas de construction à l'ouverture (essais).
+var intro := true
 var choices := {}
 var gesture := DIET
 
@@ -67,7 +73,7 @@ var _size_words := {}
 var _more := {}
 var _place_words := {}
 var _extra_words := {}
-var _hint := Label.new()
+var _hints := Hints.new()
 var _state: Label
 var _breathe: Button
 var _keep: Button
@@ -83,6 +89,10 @@ var _done := true
 var _asked: Array = []
 ## Le cran sous la souris, pour le préparer une fois.
 var _aimed := {}
+var _breath: Breath
+var _greeted := false
+## Yeux du corps hérité : il n'en a pas toujours deux.
+var _heir_eyes := 2
 
 
 func _init() -> void:
@@ -105,6 +115,7 @@ func _ready() -> void:
 	_waiting.visible = false
 	add_child(_waiting)
 	add_child(_sound)
+	_breath = Breath.new(_stage, _sound)
 	visible = false
 	if not _asked.is_empty():
 		open(_asked[0], _asked[1])
@@ -129,16 +140,22 @@ func open(life: Dictionary, site: String) -> void:
 		push_error("TRAME: the cell was refused")
 		return
 	_inherited = _senses_of(_body)
-	_done = false
-	visible = true
+	_heir_eyes = _eyes_of(_body)
 	_wear()
 	select_gesture(DIET)
-	_sound.open()
+	_done = false
+	visible = true
+	_greeted = false
+	if intro:
+		_breath.open(_body["recipe"])
 
 
 ## Change de geste : 0 régime, 1 bouche, 2 yeux.
 func select_gesture(index: int) -> void:
-	gesture = posmod(index, GESTURES.size())
+	var next := posmod(index, GESTURES.size())
+	if next != gesture and not _done:
+		_sound.gesture(SOUNDS[next], 0.0)
+	gesture = next
 	_stage.view = gesture
 	_stage.yaw = 0.0
 	_stage.pitch = 0.0
@@ -168,6 +185,7 @@ func try_choices(wanted: Dictionary) -> bool:
 		return false
 	choices = next
 	_body = made
+	_breath.changed()
 	_wear()
 	_refresh()
 	var spent := float(_rules.price(choices) - Rules.INHERITED)
@@ -246,6 +264,14 @@ func _compose(wanted: Dictionary) -> Dictionary:
 	return made
 
 
+func _eyes_of(body: Dictionary) -> int:
+	var count := 0
+	for part: Dictionary in body.get("parts", []):
+		if part["kind"] == PART_EYES:
+			count += part["positions"].size()
+	return count
+
+
 func _senses_of(body: Dictionary) -> Dictionary:
 	return _rules.sharpen(body["capabilities"]["senses"])
 
@@ -308,7 +334,7 @@ func _build_left() -> void:
 		_foresees(button, func() -> Dictionary: return {"diet": diet})
 		_diets.append(button)
 	_build_part(MOUTH, "mouth", "Reprendre la place héritée")
-	_build_part(EYES, "eyes", "Reprendre la place héritée")
+	_build_part(EYES, "eyes", "Reprendre les yeux hérités")
 	for count: int in [1, 2]:
 		var button := _chip("", true)
 		button.pressed.connect(func() -> void: try_choices({"eye_pairs": count}))
@@ -317,11 +343,7 @@ func _build_left() -> void:
 		_pairs.append(button)
 	for page in _pages:
 		_left.add(page)
-	_hint.theme_type_variation = &"Small"
-	_hint.add_theme_font_size_override("font_size", SMALL_PX)
-	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_hint.custom_minimum_size.x = 430.0
-	_left.add(_hint)
+	_left.add(_hints)
 
 
 func _build_part(which: int, key: String, back_words: String) -> void:
@@ -379,7 +401,7 @@ func _build_bottom() -> void:
 	row.add_theme_constant_override("separation", 14)
 	_keep = _chip("Garder le corps hérité", false)
 	_keep.pressed.connect(func() -> void: _finish(_fresh()))
-	_breathe = _chip("Inspirer (maintiens)", false)
+	_breathe = _chip(BREATHE, false)
 	_breathe.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var goal := Membrane.chip(Color(Membrane.GOAL, 0.85), 22.0)
 	for state: String in ["normal", "hover", "pressed"]:
@@ -463,7 +485,8 @@ func _show_controls() -> void:
 		_diets[i].text = "%s\n%s" % [names[i], note]
 		_diets[i].set_pressed_no_signal(int(choices["diet"]) == i + 1)
 	var extra := _rules.price(_with("eye_pairs", 2)) - _rules.price(_with("eye_pairs", 1))
-	_pairs[0].text = "Une paire d'yeux"
+	var kept: bool = choices["eyes"].is_empty() and _heir_eyes != 2
+	_pairs[0].text = "Yeux hérités : %d" % _heir_eyes if kept else "Une paire d'yeux"
 	_pairs[1].text = "Deux paires · + %d %% d'étoffe" % extra
 	for i in 2:
 		_pairs[i].set_pressed_no_signal(int(choices["eye_pairs"]) == i + 1)
@@ -489,6 +512,8 @@ func _show_controls() -> void:
 		if int(lean["night"]) > 100
 		else "Plus grands : la nuit s'éclaire, la faim monte."
 	)
+	if kept:
+		_extra_words[EYES].text = "Les placer remplace tous les yeux hérités par une paire."
 	_show_hint()
 
 
@@ -498,19 +523,9 @@ func _with(key: String, value: Variant) -> Dictionary:
 	return other
 
 
-## Les commandes du geste en cours, pas plus.
+## Les commandes du geste en cours, pour le périphérique en main.
 func _show_hint() -> void:
-	var words := ""
-	if _pad:
-		words = "Stick : placer\nCroix ◀ ▶ : taille"
-		if gesture == DIET:
-			words = "LB / RB : geste\nX tenu : inspirer"
-	else:
-		words = "Glisser : placer\nMolette : taille"
-		if gesture == DIET:
-			var act := Bindings.key_name("creature_act")
-			words = "A / E : geste\n%s tenu : inspirer" % act
-	_hint.text = words
+	_hints.show_for(_pad, gesture != DIET)
 
 
 func _show_senses(senses: Dictionary) -> void:
@@ -537,6 +552,7 @@ func _show_senses(senses: Dictionary) -> void:
 	# Ce qui change d'abord ; le reste attend en gris, en dessous.
 	var first := rows.filter(func(row: Array) -> bool: return row[4] != "=")
 	var rest := rows.filter(func(row: Array) -> bool: return row[4] == "=")
+	_readout.eyes = _eyes_of(_body)
 	_readout.show_senses(senses["field"], senses["overlap"], old["field"], first + rest)
 
 
@@ -548,30 +564,10 @@ static func _gap(points: int) -> String:
 
 func _sentence(senses: Dictionary) -> String:
 	if gesture == DIET:
-		if int(choices["diet"]) == 1:
-			return "Brouteur : les plantes te nourrissent bien. Ni œufs, ni proies, ni charogne."
-		return "Mêle-tout : tu manges presque tout. La charogne peut te rendre malade."
-	return _mouth_sentence(senses) if gesture == MOUTH else _eyes_sentence(senses)
-
-
-func _mouth_sentence(senses: Dictionary) -> String:
-	if not senses["head_down"]:
-		return "Bouche basse : tu manges sans quitter les alentours des yeux."
-	if float(senses["mouth_reach"]) > float(_inherited["mouth_reach"]) * 1.02:
-		return "Bouche en avant : tu attrapes de plus loin, mais tu baisses la tête."
-	return "Plus bas : tu guettes en mangeant. En avant : tu atteins plus loin."
-
-
-func _eyes_sentence(senses: Dictionary) -> String:
-	var field := roundi(rad_to_deg(float(senses["field"])))
-	var both := rad_to_deg(float(senses["overlap"]))
-	if both < 3.0:
-		return "Un seul œil au milieu : %d° de vue, et rien n'est vu à deux yeux." % field
-	if field >= 250:
-		return "Des yeux sur les côtés : tu la verras venir, tu jugeras mal ton saut."
-	if both >= 90.0:
-		return "Des yeux devant : tu juges bien la distance, mais derrière toi, rien."
-	return "Fais glisser tes yeux : sur les côtés pour veiller, devant pour viser."
+		return Words.diet(int(choices["diet"]))
+	if gesture == MOUTH:
+		return Words.mouth(senses, _inherited)
+	return Words.eyes(senses, _eyes_of(_body))
 
 
 func _say(words: String) -> void:
@@ -590,6 +586,9 @@ func _process(delta: float) -> void:
 	if _done or not visible:
 		return
 	_clock += delta
+	if not _greeted and _sound.is_ready():
+		_greeted = true
+		_sound.open()
 	Membrane.advance(_clock, Vector2(_stage.yaw, _stage.pitch) * 4.0)
 	_caption.position = Vector2(size.x * 0.5, MARGIN * 0.7)
 	_show_waiting(delta)
@@ -597,20 +596,28 @@ func _process(delta: float) -> void:
 	_push(delta)
 	_show_marks()
 	var senses := _senses_of(_body)
-	_stage.show_field(senses["field"], senses["overlap"], gesture == EYES)
-	_stage.show_reach(senses["mouth_reach"], gesture == MOUTH)
+	var living := not _stage.shows_build()
+	_stage.show_field(senses["field"], senses["overlap"], gesture == EYES and living)
+	_stage.show_reach(senses["mouth_reach"], gesture == MOUTH and living)
 	_stage.look_toward(_stage.camera.position if gesture == DIET else Vector3.INF)
 	if _holding != "":
 		_held += delta
+		# Le remplissage écrit « Inspire… » : les mots du bouton s'effacent dessous.
+		if _held > TAP:
+			_breathe.text = ""
 		_fill.queue_redraw()
+		if _held > TAP:
+			_breath.inhale(delta, HOLD - _held, _body["recipe"])
 		if _held >= HOLD:
 			_holding = ""
+			_breathe.text = "Inspire…"
 			_finish(choices)
+	_breath.advance(delta, _holding != "", _body["recipe"])
 
 
 ## Une goutte discrète pendant que la peau pousse ; l'ancien corps reste, vivant.
 func _show_waiting(delta: float) -> void:
-	_waited = 0.0 if _stage.is_settled() else _waited + delta
+	_waited = 0.0 if _stage.is_settled() or _breath.opening else _waited + delta
 	_waiting.visible = _waited > 0.12
 	if not _waiting.visible:
 		return
@@ -757,7 +764,7 @@ func _placed() -> Vector2:
 func _show_marks() -> void:
 	_marks.lines.clear()
 	_marks.points = PackedVector2Array()
-	if gesture == DIET or _stage.player == null:
+	if gesture == DIET or _stage.player == null or _stage.shows_build():
 		return
 	for line: Dictionary in _lines:
 		if not line["mouth" if gesture == MOUTH else "eyes"]:
@@ -795,7 +802,10 @@ func _release(source: String) -> void:
 	if _holding != source:
 		return
 	_holding = ""
+	_breathe.text = BREATHE
 	_fill.queue_redraw()
+	if _held > TAP:
+		_breath.release()
 	if _held >= TAP:
 		return
 	if source == "tap_e":
@@ -814,6 +824,7 @@ func _finish(chosen: Dictionary) -> void:
 	if made.is_empty() or _done:
 		return
 	_done = true
+	_breath.finish()
 	_sound.close()
 	var out := chosen.duplicate(true)
 	out["bytes"] = made["bytes"]
@@ -843,6 +854,8 @@ func _input(event: InputEvent) -> void:
 		if not (event is InputEventJoypadMotion and absf(event.axis_value) < 0.4):
 			_pad = pad
 			_show_hint()
+	if _breath.opening and _is_press(event):
+		_breath.abridge()
 	var taken := false
 	if event is InputEventKey:
 		taken = _key(event)
@@ -855,6 +868,13 @@ func _input(event: InputEvent) -> void:
 			taken = gesture != DIET
 	if taken:
 		get_viewport().set_input_as_handled()
+
+
+## Un appui franc, qui abrège la construction et agit quand même.
+func _is_press(event: InputEvent) -> bool:
+	if event is InputEventJoypadMotion:
+		return absf(event.axis_value) > 0.4
+	return event.is_pressed() and not event.is_echo()
 
 
 func _key(event: InputEventKey) -> bool:

@@ -5,6 +5,7 @@ extends Node3D
 const Creature := preload("res://locomotion/creature.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const Membrane := preload("res://ui/membrane.gd")
+const BodyBuild := preload("res://creature/build/body_build.gd")
 const WATER := preload("res://editor/trame_water.gdshader")
 ## Mêmes valeurs que `shore_stage.gd` : le corps d'ici est celui de la rive.
 const HEIR_SIZES: Array[float] = [1.0, 0.44, 0.42, 0.62]
@@ -33,6 +34,20 @@ var view := 0
 ## Le côté d'où regarder, +1 ou -1 : celui des lignes de trame.
 var side := 1.0
 
+## La construction du corps, préparée (peau en calcul) ou à l'écran à la place du corps vivant.
+var building: BodyBuild
+## Vrai : le corps vivant n'est pas encore posé (la construction d'ouverture joue).
+var hold_pose := false
+
+var _building_recipe := PackedByteArray()
+var _building_rough := false
+## L'ébauche du premier corps (peau grossière, mêmes os), montrée en attendant la peau complète.
+var _draft: Creature
+var _draft_recipe := PackedByteArray()
+var _showing := false
+var _snap := true
+var _environment: Environment
+var _shift := Vector2.ZERO
 var _wanted_recipe := PackedByteArray()
 var _shown_recipe := PackedByteArray()
 ## Recette -> `Creature` : peau en calcul ou prête mais pas encore posée, hors de l'arbre.
@@ -53,7 +68,6 @@ var _aim := Vector3.INF
 var _far := 0.0
 var _around := 50.0
 var _above := 14.0
-var _left := 0.0
 var _bone_heads := PackedVector3Array()
 var _bone_tails := PackedVector3Array()
 var _veiled := PackedByteArray()
@@ -127,6 +141,7 @@ func _air() -> void:
 	environment.fog_depth_begin = 4.0
 	environment.fog_depth_end = 14.0
 	environment.fog_density = 1.0
+	_environment = environment
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	add_child(world)
@@ -156,6 +171,65 @@ func prepare(recipe: PackedByteArray) -> void:
 		return
 	if _spares.values().all(func(c: Creature) -> bool: return c.is_grown()):
 		_start(recipe)
+
+
+## Lance le calcul de la peau d'une construction, sans la monter. Faux si elle n'est pas prête à
+## être commencée (autre calcul en cours, recette refusée).
+func prepare_build(recipe: PackedByteArray, rough := false) -> bool:
+	if building != null and _building_recipe == recipe and _building_rough == rough:
+		return true
+	if (
+		_showing
+		or (building != null and not building.is_ready() and not building.body.skin_ready())
+	):
+		return false
+	drop_build()
+	var made := BodyBuild.new()
+	made.auto = false
+	made.visible = false
+	made.process_mode = Node.PROCESS_MODE_DISABLED
+	add_child(made)
+	if not made.setup(recipe, _rough_coat() if rough else _coat()):
+		made.queue_free()
+		return false
+	building = made
+	_building_recipe = recipe
+	_building_rough = rough
+	return true
+
+
+## Montre la construction (dès qu'elle a commencé) à la place du corps vivant, ou l'inverse.
+func show_build(on: bool) -> void:
+	_showing = on and building != null
+	if building != null:
+		building.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+	_swap()
+
+
+func shows_build() -> bool:
+	return building != null and building.visible
+
+
+func drop_build() -> void:
+	if building == null:
+		return
+	_showing = false
+	# Jamais montée : ses nœuds en attente ne sont dans aucun arbre.
+	if not building.is_ready():
+		for member: String in ["_skeleton", "_muscle"]:
+			var node: Variant = building.get(member)
+			if is_instance_valid(node) and not node.is_inside_tree():
+				node.free()
+	building.queue_free()
+	building = null
+
+
+func _swap() -> void:
+	var seen := _showing and building.is_ready() and building.t > 0.0
+	if building != null:
+		building.visible = seen
+	if player != null:
+		player.visible = not seen
 
 
 ## Vrai quand le corps à l'écran est celui demandé.
@@ -202,7 +276,8 @@ func _process(delta: float) -> void:
 	if player != null:
 		player.rig.look_target = _aim
 		player.advance(delta)
-		_follow(delta)
+	_swap()
+	_follow(delta)
 
 
 func _grow() -> void:
@@ -211,13 +286,14 @@ func _grow() -> void:
 	if _bodies.has(_wanted_recipe):
 		_show(_wanted_recipe, _bodies[_wanted_recipe])
 		return
+	_sketch()
 	if not _spares.has(_wanted_recipe):
 		var busy := _spares.values().filter(func(c: Creature) -> bool: return not c.is_grown())
 		if busy.size() < AT_ONCE and not _start(_wanted_recipe):
 			_shown_recipe = _wanted_recipe
 		return
 	var made: Creature = _spares[_wanted_recipe]
-	if not made.is_grown():
+	if not made.is_grown() or hold_pose:
 		return
 	# La pose tient une image (0,3 s) : l'écran a d'abord le temps d'afficher le geste.
 	if _ready_recipe != _wanted_recipe:
@@ -228,6 +304,32 @@ func _grow() -> void:
 	add_child(made)
 	made.setup(Vector2.ZERO, 0.0)
 	_show(_wanted_recipe, made)
+
+
+## Au tout premier corps, une ébauche (`draft` : ignoré par un pont qui ne le connaît pas) pousse à
+## côté de la peau complète et la précède à l'écran.
+func _sketch() -> void:
+	# Pendant la construction d'ouverture, personne ne le verrait : la peau complète suffit.
+	if player != null or hold_pose:
+		return
+	if _draft != null and _draft_recipe != _wanted_recipe:
+		_drop(_draft)
+		_draft = null
+	if _draft == null:
+		var made := Creature.new()
+		if not made.grow(_wanted_recipe, _rough_coat()):
+			_drop(made)
+			return
+		_draft = made
+		_draft_recipe = _wanted_recipe
+		return
+	var whole: Creature = _spares.get(_wanted_recipe)
+	if hold_pose or not _draft.is_grown() or (whole != null and whole.is_grown()):
+		return
+	add_child(_draft)
+	_draft.setup(Vector2.ZERO, 0.0)
+	player = _draft
+	_measure()
 
 
 func _start(recipe: PackedByteArray) -> bool:
@@ -250,6 +352,12 @@ func _show(recipe: PackedByteArray, body: Creature) -> void:
 	if player != null:
 		player.visible = false
 		player.process_mode = Node.PROCESS_MODE_DISABLED
+	if _draft != null:
+		if _draft.is_inside_tree():
+			_draft.queue_free()
+		else:
+			_drop(_draft)
+		_draft = null
 	body.visible = true
 	body.process_mode = Node.PROCESS_MODE_INHERIT
 	player = body
@@ -273,9 +381,19 @@ static func _drop(body: Creature) -> void:
 
 
 func _exit_tree() -> void:
+	drop_build()
 	for spare: Creature in _spares.values():
 		_drop(spare)
 	_spares.clear()
+	if _draft != null and not _draft.is_inside_tree():
+		_drop(_draft)
+		_draft = null
+
+
+func _rough_coat() -> Dictionary:
+	var look := _coat().duplicate(true)
+	look["pattern"]["draft"] = true
+	return look
 
 
 func _coat() -> Dictionary:
@@ -312,41 +430,114 @@ func _measure() -> void:
 	var head: int = player.plan.head
 	_head_size = maxf(player.plan.bones[head].length(), _span * 0.1)
 	_head = (bones["head"][head] + bones["tail"][head]) * 0.5
-	if _far == 0.0:
-		_far = _span * 2.3
 	_soil.set_shader_parameter("scale", clampf(_span, 0.4, 2.5))
 	print("TRAME: body span %.2f head %.2f" % [_span, _head_size])
 
 
+## La place de la prise de vue : le recul et le décalage tiennent le corps, voiles comprises, entre
+## les cartes.
 func _follow(delta: float) -> void:
-	# [recul, tour depuis l'avant, hauteur] en mètres et degrés ; puis de combien de pixels (à
-	# 1080p) le point visé est poussé à gauche du centre, pour que « Ses sens » ne morde pas.
-	var shot := [_span * 3.05, 52.0, 17.0]
-	var target := _middle
-	var left := 150.0
-	if view == 1:
+	var built := building != null and building.visible
+	if player == null and not built:
+		return
+	var span := _span
+	var middle := _middle
+	if built:
+		var core := building.bounds(true)
+		span = maxf(core.get_longest_axis_size(), 0.2)
+		middle = core.get_center()
+	# [recul, tour depuis l'avant, hauteur] en mètres et degrés.
+	var shot := [span * 3.05, 52.0, 17.0]
+	var target := middle
+	var close := view != 0 and not built
+	if close and view == 1:
 		shot = [_head_size * 10.5, 74.0, 5.0]
 		target = on_head(_head) + Vector3.DOWN * _head_size * 0.2
-		left = 250.0
-	elif view == 2:
+	elif close:
 		shot = [_head_size * 11.5, 44.0, 24.0]
 		target = on_head(_head)
-		left = 250.0
-	var blend := 1.0 if Membrane.reduced else 1.0 - exp(-delta * 7.0)
-	_far = lerpf(_far, shot[0], blend)
+	var blend := 1.0 if Membrane.reduced or _snap else 1.0 - exp(-delta * 7.0)
+	_snap = false
 	_around = lerpf(_around, shot[1] * side + yaw, blend)
 	_above = lerpf(_above, clampf(shot[2] + pitch, -5.0, 80.0), blend)
 	var way := Vector3(0.0, 0.0, 1.0)
 	way = way.rotated(Vector3.RIGHT, -deg_to_rad(_above)).rotated(Vector3.UP, deg_to_rad(_around))
+	var fit := _fit(target, way, shot[0], built, close)
+	_far = fit[0] if _far == 0.0 else lerpf(_far, fit[0], blend)
+	_shift = _shift.lerp(fit[1], blend)
 	var at := target + way * _far
 	at.y = maxf(at.y, 0.06)
 	camera.position = at
 	camera.look_at(target)
-	_left = lerpf(_left, left, blend)
-	# La caméra glisse de côté sans tourner : la scène part d'autant vers la gauche.
-	var per_pixel := 2.0 * _far * tan(deg_to_rad(camera.fov) * 0.5) / 1080.0
-	# Et vers le haut : les pattes restent au-dessus de la barre d'étoffe.
-	camera.position += (camera.basis.x * _left - camera.basis.y * 45.0) * per_pixel
+	# La caméra glisse de côté sans tourner : la scène part d'autant dans l'autre sens.
+	camera.position += camera.basis.x * _shift.x + camera.basis.y * _shift.y
+	_environment.fog_depth_begin = maxf(4.0, _far + 0.8)
+	_environment.fog_depth_end = _environment.fog_depth_begin + 10.0
+
+
+## [recul, décalage] : le plus petit recul depuis `near` où les points du corps tiennent dans le
+## cadre libre. De près, seules les voiles et la tête comptent, en largeur, et le recul est borné.
+func _fit(target: Vector3, way: Vector3, near: float, built: bool, close: bool) -> Array:
+	var points := _outline(built, close)
+	var view_size := get_viewport().get_visible_rect().size
+	var focal := view_size.y * 0.5 / tan(deg_to_rad(camera.fov) * 0.5)
+	var half := view_size * 0.5
+	# Bords libres en pixels depuis le centre, y vers le haut : les deux cartes, la phrase, l'étoffe.
+	var low := Vector2(560.0 - half.x, 225.0 - half.y)
+	var high := Vector2(half.x - 500.0, half.y - 125.0)
+	var right := Vector3.UP.cross(way).normalized()
+	var up := way.cross(right)
+	var far := near
+	var most := near * (1.7 if close else 3.0)
+	while true:
+		var least := Vector2(-INF, -INF)
+		var limit := Vector2(INF, INF)
+		for point in points:
+			var rel := point - target
+			var at := Vector2(rel.dot(right), rel.dot(up))
+			var deep := maxf(far - rel.dot(way), 0.05)
+			least = least.max(at - high * deep / focal)
+			limit = limit.min(at - low * deep / focal)
+		var fits := least.x <= limit.x and (close or least.y <= limit.y)
+		if fits or far >= most:
+			var wanted := (least + limit) * 0.5
+			if close:
+				# Le point visé reste un peu à gauche du centre.
+				wanted = Vector2(250.0, -45.0) * far / focal
+				wanted.x = clampf(wanted.x, minf(least.x, limit.x), maxf(least.x, limit.x))
+			return [far, wanted]
+		far = minf(far * 1.04, most)
+	return [near, Vector2.ZERO]
+
+
+## Des points du corps à garder à l'écran.
+func _outline(built: bool, close: bool) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	if built:
+		var core := building.bounds(true)
+		for i in 8:
+			out.append(core.get_endpoint(i))
+		for bone in building.plan.bones:
+			out.append(bone.head)
+			out.append(bone.tail)
+		return out
+	for i in mini(_veiled.size(), player.plan.bones.size()):
+		# Les rayons d'aile sont dessinés par la toile, pas par ces os.
+		if _veiled[i] != 0 or (close and i != player.plan.head):
+			continue
+		var bone := player.plan.bones[i]
+		var moved: Transform3D = player.rig.pose[i] * bone.rest.affine_inverse()
+		var thick := maxf(bone.radius_head, bone.radius_tail)
+		for point: Vector3 in [bone.head, bone.tail]:
+			out.append(moved * point + Vector3.UP * thick)
+			out.append(moved * point - Vector3.UP * thick)
+	# Les voiles telles qu'elles tombent : les os que la toile ajoute au squelette affiché.
+	var skeleton: Skeleton3D = player.get("_skeleton")
+	for i in range(player.plan.bones.size(), skeleton.get_bone_count()):
+		out.append(skeleton.global_transform * skeleton.get_bone_global_pose(i).origin)
+	# Les organes dressés au-dessus de la tête.
+	out.append(on_head(_head) + Vector3.UP * _head_size * 2.0)
+	return out
 
 
 ## Le champ de vue au sol : jaune vu, plus vif vu des deux yeux, rien derrière. Radians.
