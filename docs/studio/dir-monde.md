@@ -8,14 +8,14 @@ Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, avant le
 
 **État au 22/12 au soir — une session neuve repart d'ici.** Décision 85 de Tom : le rendu photoréaliste d'abord, plancher à 30 images/s en 1080p ; son avis : « ça manque de réalisme encore sur le terrain et les textures ». **Terrain et textures sont le chantier n° 1 de demain** (plan : `docs/references/terrain-photorealiste.md`, dix étapes, la première étant de mesurer le coût GPU du sol).
 
-**Commité et vérifié (`VERIFY: PASS` sur `c57fd51`)**
+**Commité et vérifié (`VERIFY: PASS` sur `e7c4835`)**
 - Sol de près (`130d753`) ; étalonnage de l'image et plein jour resserré (`8502ad9`, `ed97f80`) ; moteur de traces unique (`7667fbc`) ; modèles : pierres assises, rochers ronds, dôme de glace, pied des troncs (`3a65747`) ; glace désaturée (`b769710`).
 - Triangles (`3a9653d`) : « élevé » de 17,5 M à 9,6 M (mesure de `dir-technique`), cible de 8 M non atteinte de près ; clés de géométrie par profil, « ultra » garde l'origine.
 - Textures, suite (`3b93de1`) ; neige, suite : névés épais à bord mouillé, gerbes rondes (`e639680`) ; herbe tramée près de l'objectif et absente des abris (`321613e`) ; glacier du fond en langue de vallée (`c57fd51`) ; argument de banc `--off=` (`e9cfcef`).
 
-**Commité après, non vérifié** : diagnostic du sol étiré (`8344b23`, documents seuls).
+**Relief du sol de près** (`e7c4835`, `VERIFY: PASS`) : parallaxe avec occlusion derrière la clé `ground_relief` (élevé et ultra), coupable au banc par `--off=ground_relief`. Gain net sur le sol moussu (`out/essaim/dir-monde/relief/paires/low_streets-sol50.png`), modeste sur le versant de roche de `brine` ; coulures légères sur les bosses ; glissement en mouvement non vérifié ; coût estimé à 30–80 lectures de texture par pixel proche, non mesuré — à réserver à « ultra » si la mesure de `dir-technique` le demande.
 
-**En cours à 18 h 45** : un agent sur le relief vrai du sol de près (parallaxe avec occlusion, clé `ground_relief`), `landscape/shaders/terrain.gdshader` et insertions dans `landscape_proof.gd`, captures `out/essaim/dir-monde/relief/`. Rien de lui n'est commité.
+**Aucun agent en cours, aucune fenêtre Godot ouverte, dossier de travail propre dans le périmètre (22/12, 18 h 52).** Le diagnostic du sol étiré (`8344b23`) est commité.
 
 **Défauts ouverts, par ordre**
 1. Sol étiré au premier plan des versants (vu par Tom) : cause prouvée = vue rasante d'une surface plate (`out/essaim/dir-monde/etire/preuve-rasance.png`), pas la projection. Réponse : relief vrai (parallaxe, puis grille déplacée, puis débris en petits maillages).
