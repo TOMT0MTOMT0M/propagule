@@ -14,6 +14,7 @@ const GROUPS := {
 		["swim_right", "Nager à droite"],
 		["burst", "Effort, inspirer"],
 		["divide", "Se diviser"],
+		["cyst", "Former le Kyste"],
 		["choose_1", "Première ébauche"],
 		["choose_2", "Deuxième ébauche"],
 		["choose_3", "Troisième ébauche"],

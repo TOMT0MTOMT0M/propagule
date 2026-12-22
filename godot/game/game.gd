@@ -12,6 +12,8 @@ extends Node
 
 const Lineages := preload("res://editor/lineages.gd")
 const LineagePick := preload("res://game/lineage_pick.gd")
+const Kyste := preload("res://editor/kyste.gd")
+const Bindings := preload("res://ui/bindings.gd")
 const Ebb := preload("res://game/ebb.gd")
 const Comfort := preload("res://game/comfort.gd")
 const GameUi := preload("res://game/game_ui.gd")
@@ -59,6 +61,10 @@ var _shore: Node
 var _save: SaveFile
 ## Lignée de la partie ouverte ; vide pour une partie d'avant les trois lignées.
 var _lineage := ""
+## Organites rangés par le Kyste, et palier où il a servi (un par transmission).
+var _pocket: Array = []
+var _kyste_tier := 0
+var _kyste: Control
 ## Chiffres des séances d'avant, pour un bilan qui couvre toute la phase.
 var _past := {}
 var _finish_wait := 0.0
@@ -263,6 +269,8 @@ func _on_lineage(id: String, resume: bool) -> void:
 		return
 	_changing = true
 	_past = {}
+	_pocket = []
+	_kyste_tier = 0
 	_played = 0.0
 	await _close_home()
 	_choose_site()
@@ -291,6 +299,8 @@ func _resume() -> void:
 		_enter_shore(saved)
 		return
 	_past = saved.get("report", {})
+	_pocket = _whole(saved.get("pocket", []))
+	_kyste_tier = int(saved.get("kyste", 0))
 	World.launch = {
 		"seed": int(saved.get("seed", "1")),
 		"site": _site_number(),
@@ -449,6 +459,92 @@ func _welcome() -> void:
 		_guide.say("welcome_site", {"site": words})
 
 
+# --- Le Kyste ---
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _world == null or _ui.screen != &"hud" or _kyste != null or _changing:
+		return
+	if event.is_action_pressed("cyst") and not event.is_echo():
+		get_viewport().set_input_as_handled()
+		_open_kyste()
+
+
+## À l'abri seulement : rien à transmettre, aucune ébauche en attente, une fois par palier.
+func _open_kyste() -> void:
+	var me := _world.me
+	var lineage: Dictionary = _world.source().call("lineage")
+	var why := ""
+	if lineage.is_empty() or me.get("id", 0) == 0 or _world.complete:
+		return
+	if me["tier"] > me["lineage_tier"] or me["drafts_open"] > 0:
+		why = "Le Kyste se forme à l'abri : divise-toi d'abord."
+	elif int(lineage["tier"]) <= _kyste_tier:
+		why = "La coque a déjà servi. Transmets un palier de plus."
+	if not why.is_empty():
+		_ui.tell(why)
+		return
+	_world.process_mode = PROCESS_MODE_DISABLED
+	_guide.process_mode = PROCESS_MODE_DISABLED
+	_ui.close_drafts()
+	_ui.open(&"none")
+	_kyste = Kyste.new(_world, lineage["recipe"], _pocket)
+	_kyste.closed.connect(_close_kyste)
+	_kyste.applied.connect(_reshape)
+	_ui.root().add_child(_kyste)
+	_link_buttons()
+
+
+func _close_kyste() -> void:
+	_kyste.queue_free()
+	_kyste = null
+	_world.process_mode = PROCESS_MODE_INHERIT
+	_guide.process_mode = PROCESS_MODE_INHERIT
+	_ui.open(&"hud")
+
+
+## La nouvelle forme passe aux règles. Le pont n'a pas encore de commande de remodelage : à
+## défaut, l'eau est rouverte comme à une reprise de partie, avec cette forme.
+func _reshape(recipe: PackedByteArray, pocket: Array) -> void:
+	_changing = true
+	var lineage: Dictionary = _world.source().call("lineage")
+	_pocket = pocket
+	_kyste_tier = int(lineage["tier"])
+	_sound.play_event("place_organelle")
+	if _world.source().has_method("send_reshape"):
+		_world.source().call("send_reshape", recipe)
+		_close_kyste()
+		_store()
+		_changing = false
+		return
+	_past = _report()
+	await _draw_curtain(1.0, 0.5)
+	_kyste.queue_free()
+	_kyste = null
+	World.launch = {
+		"seed": int(_world.seed_text()),
+		"site": _site_number(),
+		"recipe": recipe,
+		"tier": _kyste_tier,
+	}
+	await _clear_age()
+	_begin(load(WORLD).instantiate())
+	_store()
+	_draw_curtain(0.0, 0.8)
+	_changing = false
+
+
+## Le JSON rend des flottants : la recette veut des entiers.
+static func _whole(items: Array) -> Array:
+	var found := []
+	for item: Dictionary in items:
+		var made := {}
+		for key: String in item:
+			made[key] = int(item[key])
+		found.append(made)
+	return found
+
+
 # --- Sauvegarde et fin de la phase cellule ---
 
 
@@ -464,6 +560,8 @@ func _store() -> void:
 				{
 					"age": "cell",
 					"lineage": _lineage,
+					"pocket": _pocket,
+					"kyste": _kyste_tier,
 					"seed": _world.seed_text(),
 					"site": _site,
 					"recipe": SaveFile.pack(lineage["recipe"]),
@@ -744,6 +842,8 @@ func _on_event(event: Dictionary) -> void:
 		World.DRAFTED:
 			_sound.play_event("draft_pick")
 			_ui.close_drafts()
+			if not _world.complete:
+				_ui.tell("%s : former un Kyste et placer tes organites" % Bindings.key_name("cyst"))
 			_store()
 		World.DIED:
 			_sound.play_event("death")
