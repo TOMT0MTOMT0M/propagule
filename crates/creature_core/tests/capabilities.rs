@@ -29,7 +29,7 @@ fn fingerprint_is_pinned() {
             hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
         }
     }
-    assert_eq!(hash, 0x526e_331f_af0d_3225, "{hash:#018x}");
+    assert_eq!(hash, 0x88ca_c41a_bdb4_e008, "{hash:#018x}");
 }
 
 /// Les trois créatures chiffrées de la proposition, à la tolérance près.
@@ -165,4 +165,38 @@ fn a_loaded_body_tires_sooner() {
     assert!(heavy.ground.sprint_mm_s < light.ground.sprint_mm_s);
     assert!(heavy.run_ms(8_000).unwrap() < light.run_ms(8_000).unwrap());
     assert_eq!(light.run_ms(light.ground.cruise_mm_s), None);
+}
+
+/// Trop lourd pour ses voiles, ou sans voile : pas de vol. Plus léger que ce que ses muscles
+/// soutiennent : vol battu sans fin ; plus lourd : le souffle s'épuise.
+#[test]
+fn wings_carry_and_muscles_sustain() {
+    let small = of(Plan::SMALL_FLYER);
+    assert!(small.wings.carried_g > small.mass_g && small.wings.flapped_g > small.mass_g);
+    assert_eq!(small.wings.flap_ms, None);
+    // Corps compris, la finesse est toujours moins bonne que celle de l'aile seule.
+    assert!(small.wings.soar_ratio_pm < small.flight.glide_ratio_pm);
+    let heavy = of(Plan {
+        armor_mm: 60,
+        ..Plan::SMALL_FLYER
+    });
+    assert_eq!(heavy.flight.mode, Flight::None);
+    assert!(heavy.wings.carried_g < heavy.mass_g);
+    assert_eq!(of(Plan::MEDIUM_DIGGER).wings.area_mm2, 0);
+}
+
+/// Pennycuick : une petite aile bat plus vite qu'une grande.
+#[test]
+fn small_wings_beat_faster() {
+    let small = of(Plan::SMALL_FLYER).wings.beat_mhz;
+    let large = of(Plan {
+        wings: Plan::SMALL_FLYER.wings.map(|w| Wings {
+            length: w.length * 2,
+            chord: w.chord * 2,
+            ..w
+        }),
+        ..Plan::SMALL_FLYER
+    });
+    assert!((3_000..15_000).contains(&small), "{small}");
+    assert!(large.wings.beat_mhz < small);
 }

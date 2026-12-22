@@ -4,6 +4,7 @@
 //! `docs/specs/004-recompenses-et-effort.md`. Corps des créatures : `docs/specs/005-corps-et-capacites.md`,
 //! « Branchement ».
 
+mod aloft;
 mod creature;
 mod presenter;
 mod shore;

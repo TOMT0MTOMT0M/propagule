@@ -12,12 +12,14 @@
 
 pub mod anatomy;
 pub mod coat;
+pub mod families;
 pub mod field;
 pub mod mesher;
 pub mod refine;
 pub mod samples;
 pub mod skeleton;
 pub mod skin;
+pub mod veil;
 
 pub use coat::{dress, Coat, Dressed, Pattern};
 pub use fast_surface_nets::glam;

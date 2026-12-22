@@ -13,15 +13,15 @@ const HEIR_SIZE: i32 = 340;
 const HUNTER_SIZE: u32 = 480;
 
 /// Directions en millièmes, longueurs et rayons en mm.
-struct Draft {
-    segments: Vec<Segment>,
-    push: Muscle,
-    pull: Muscle,
+pub(crate) struct Draft {
+    pub segments: Vec<Segment>,
+    pub push: Muscle,
+    pub pull: Muscle,
     bone: u8,
 }
 
 impl Draft {
-    fn new(push: Muscle, pull: Muscle, bone: u8) -> Self {
+    pub fn new(push: Muscle, pull: Muscle, bone: u8) -> Self {
         Self {
             segments: Vec::new(),
             push,
@@ -30,7 +30,7 @@ impl Draft {
         }
     }
 
-    fn add(
+    pub fn add(
         &mut self,
         kind: SegmentKind,
         (parent, attach): (usize, u8),
@@ -56,12 +56,12 @@ impl Draft {
         self.segments.len() - 1
     }
 
-    fn axis(&mut self, on: (usize, u8), rise: i32, length: u16, radii: (u16, u16)) -> usize {
+    pub fn axis(&mut self, on: (usize, u8), rise: i32, length: u16, radii: (u16, u16)) -> usize {
         self.add(SegmentKind::Axis, on, [0, rise, 1_000], length, radii)
     }
 
     /// Queue qui s'affine, portée puis tombante.
-    fn tail(&mut self, on: usize, count: usize, length: u16, radii: (u16, u16), rise: i32) {
+    pub fn tail(&mut self, on: usize, count: usize, length: u16, radii: (u16, u16), rise: i32) {
         let mut at = (on, 0);
         let radius = |i: usize| {
             let t = (i as f32 / count as f32).powf(0.8);
@@ -75,7 +75,7 @@ impl Draft {
     }
 
     /// Membre dédoublé : bassin soudé, puis les segments articulés bout à bout.
-    fn limb(&mut self, on: (usize, u8), parts: &[([i32; 3], u16, (u16, u16))], foot: Foot) {
+    pub fn limb(&mut self, on: (usize, u8), parts: &[([i32; 3], u16, (u16, u16))], foot: Foot) {
         let mut at = on;
         for (k, (way, length, radii)) in parts.iter().enumerate() {
             let i = self.add(SegmentKind::Limb, at, *way, *length, *radii);
@@ -103,7 +103,7 @@ impl Draft {
     }
 }
 
-const fn muscle(bulk: u8, lever: u8, fast: u8, tendon: u8) -> Muscle {
+pub(crate) const fn muscle(bulk: u8, lever: u8, fast: u8, tendon: u8) -> Muscle {
     Muscle {
         bulk,
         lever,

@@ -128,6 +128,24 @@ pub struct Flying {
     pub peak_power_mw: u64,
 }
 
+/// Ce qu'il faut pour faire voler le corps, en plus de [`Flying`]. Tout à 0 sans voile.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Wings {
+    pub area_mm2: u64,
+    pub span_mm: u64,
+    /// Traînée du corps : surface × coefficient.
+    pub body_drag_mm2: u64,
+    /// Finesse × 1000, corps compris ; [`Flying::glide_ratio_pm`] ne compte que l'aile.
+    pub soar_ratio_pm: u64,
+    /// Fréquence de battement en croisière (Pennycuick 1990), en millihertz.
+    pub beat_mhz: u64,
+    /// Masse la plus lourde que ces voiles portent, puis que ces muscles soutiennent en battant.
+    pub carried_g: u64,
+    pub flapped_g: u64,
+    /// Durée du vol battu en croisière, souffle plein. `None` : sans limite, ou pas de vol battu.
+    pub flap_ms: Option<u64>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Swimming {
     pub mode: SwimMode,
@@ -172,6 +190,7 @@ pub struct Capabilities {
     pub endurance: Endurance,
     pub jump: Jump,
     pub flight: Flying,
+    pub wings: Wings,
     pub swim: Swimming,
     pub dig: Digging,
     pub climb: Climbing,
@@ -188,6 +207,7 @@ impl Capabilities {
         let ground = ground(body, &endurance);
         let jump = jump(body, &ground);
         let flight = flight(body);
+        let wings = wings(body, &flight, &endurance);
         let (swim, swim_power) = swim(body);
         let dig = dig(body);
         let climb = climb(body, &ground);
@@ -227,6 +247,7 @@ impl Capabilities {
             endurance,
             jump,
             flight,
+            wings,
             swim,
             dig,
             climb,
@@ -481,6 +502,42 @@ fn flight(body: &Body) -> Flying {
     };
     f.vertical_takeoff = f.mode >= Flight::Flap && f.peak_power_mw >= f.hover_power_mw;
     f
+}
+
+fn wings(body: &Body, f: &Flying, endurance: &Endurance) -> Wings {
+    let (area, span) = (body.wing_area_mm2, body.wing_span_mm);
+    if area == 0 || span == 0 {
+        return Wings::default();
+    }
+    let mass = u128::from(body.mass_g);
+    // M^(2/3) en kg : ∛(g²) / 100, ici × 1000.
+    let bulk = icbrt(mass * mass * 1_000_000_000) / 100;
+    let body_drag_mm2 = BODY_DRAG_MM2 * bulk / 1_000;
+    let wing_drag = if body.flight.mass_mg > 0 {
+        WING_DRAG_PM
+    } else {
+        PATAGIUM_DRAG_PM
+    };
+    let slender = (PI_NUM * OSWALD_PM * f.aspect_pm / (PI_DEN * 1_000)).max(1);
+    let drag = wing_drag + body_drag_mm2 * 1_000 / area;
+    // 1,08 · √g · ρ^(-1/3) · M^(1/3) / (b · S^(1/4)), en mm et en grammes.
+    let third = u128::from(icbrt(mass * 1_000_000_000)) / 10;
+    let quarter = (u128::from(area) * 1_000_000_000_000).isqrt().isqrt();
+    let beat = BEAT_FACTOR * third / (u128::from(span) * quarter).max(1);
+    let share = u128::from(f.sustained_power_mw) * 1_000 / u128::from(f.cruise_power_mw.max(1));
+    let missing = f.cruise_power_mw.saturating_sub(f.sustained_power_mw);
+    let flaps = f.mode >= Flight::Burst;
+    Wings {
+        area_mm2: area,
+        span_mm: span,
+        body_drag_mm2,
+        soar_ratio_pm: (slender * 1_000_000 / drag).isqrt() / 2,
+        beat_mhz: beat as u64,
+        carried_g: body.mass_g * MAX_WING_LOADING_MN_M2 / f.wing_loading_mn_m2.max(1),
+        // La puissance demandée croît comme M^(3/2) à voile égale.
+        flapped_g: body.mass_g * icbrt(share * share * 1_000) / 1_000,
+        flap_ms: (flaps && missing > 0).then(|| endurance.breath_mj * 1_000 / missing.max(1)),
+    }
 }
 
 /// Rend aussi la puissance mécanique du mode retenu.

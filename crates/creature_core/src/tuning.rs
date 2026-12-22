@@ -120,6 +120,11 @@ pub const FLAP_EFFICIENCY_PM: u64 = 700;
 /// Ajout à la proposition, à régler.
 pub const BURST_MARGIN_PM: u64 = 1_500;
 
+/// Traînée du corps en vol : 0,0055 m² × M^(2/3) (`docs/references/vol-et-nage.md`).
+pub const BODY_DRAG_MM2: u64 = 5_500;
+/// 1,08 · √9,81 · 1,2^(-1/3) (Pennycuick 1990, B §4.3), ramené aux mm et aux millihertz.
+pub const BEAT_FACTOR: u128 = 100_656_000;
+
 // --- Nage : (rendement, traînée en profondeur) en millièmes (P §3.6) ---
 
 pub const PADDLE_WEBBED: (u64, u64) = (330, 20);

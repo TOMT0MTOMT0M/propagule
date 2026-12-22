@@ -4,9 +4,12 @@
 use std::thread::JoinHandle;
 
 use creature_core::{cell, decode, encode, Capabilities, Recipe, SegmentKind, Side};
-use creature_mesh::{build, dress, glam, samples, Dressed, Pattern, Quality, Skeleton};
+use creature_mesh::{
+    build, dress, families, glam, samples, veil, Dressed, Pattern, Quality, Skeleton,
+};
 use godot::prelude::*;
 
+use crate::aloft::Order;
 use crate::walker::{Limits, Walker};
 
 type Skin = Option<Dressed>;
@@ -34,11 +37,15 @@ impl Drop for CreatureBody {
 
 #[godot_api]
 impl CreatureBody {
-    /// Recette d'exemple encodée : 0 quadrupède, 1 bipède, 2 six pattes. Vide sinon.
+    /// Recette d'exemple encodée : 0 quadrupède, 1 bipède, 2 six pattes, 3 éventail (il vole),
+    /// 4 dalle, 5 échasses, 6 chapelet. Vide sinon.
     #[func]
     fn sample(which: i64) -> PackedByteArray {
-        let recipes = samples::all().ok();
-        let recipe = recipes.and_then(|r| r.into_iter().nth(usize::try_from(which).ok()?));
+        let recipes = samples::all().ok().zip(families::all().ok());
+        let mut recipes = recipes
+            .into_iter()
+            .flat_map(|(a, b)| a.into_iter().chain(b));
+        let recipe = usize::try_from(which).ok().and_then(|i| recipes.nth(i));
         recipe.map_or_else(PackedByteArray::new, |r| {
             PackedByteArray::from(encode(&r).as_slice())
         })
@@ -89,7 +96,10 @@ impl CreatureBody {
         let (mut head, mut tail) = (PackedVector3Array::new(), PackedVector3Array::new());
         let mut radius_head = PackedFloat32Array::new();
         let mut radius_tail = PackedFloat32Array::new();
+        let mut veil = PackedByteArray::new();
         for b in bones {
+            let tissue = self.recipe.as_ref().map(|r| r.segments()[b.source].tissue);
+            veil.push(tissue.and_then(|t| t.veil).map_or(0, |v| v.kind.code()));
             parent.push(b.parent.map_or(-1, |p| p as i32));
             side.push(match (b.kind, b.side) {
                 (SegmentKind::Axis, _) => 0,
@@ -112,6 +122,8 @@ impl CreatureBody {
             "tail" => &tail,
             "radius_head" => &radius_head,
             "radius_tail" => &radius_tail,
+            // 0 rien, 1 membrane, 2 plumage, 3 palmure, 4 nageoire.
+            "veil" => &veil,
         }
     }
 
@@ -138,7 +150,19 @@ impl CreatureBody {
             "jump_height" => si(c.jump.height_mm),
             "jump_length" => si(c.jump.running_length_mm),
             "can_fly" => c.flight.mode != creature_core::capabilities::Flight::None,
+            "flight" => format!("{:?}", c.flight.mode),
+            "flight_limit" => format!("{:?}", c.flight.limit),
+            "wing_area" => c.wings.area_mm2 as f64 * 1e-6,
+            "wing_span" => si(c.wings.span_mm),
+            "stall_speed" => si(c.flight.min_mm_s),
+            "fly_speed" => si(c.flight.cruise_mm_s),
+            "glide_ratio" => si(c.wings.soar_ratio_pm),
+            "beat" => si(c.wings.beat_mhz),
+            "flap_time" => or_inf(c.wings.flap_ms),
             "swim" => si(c.swim.surface_mm_s),
+            "swim_mode" => format!("{:?}", c.swim.mode),
+            "dive" => si(c.swim.dive_mm_s),
+            "breath_hold" => or_inf(c.swim.breath_hold_ms),
             "dig" => si(c.dig.speed_mm_s[1]),
             "climb" => si(c.climb.speed_mm_s),
         }
@@ -175,6 +199,41 @@ impl CreatureBody {
         self.work.as_ref().is_some_and(JoinHandle::is_finished)
     }
 
+    /// Les voiles du corps (membranes, nageoires, palmures), prêtes pour un maillage. Vide si
+    /// aucune.
+    #[func]
+    fn veils(&self) -> VarDictionary {
+        let (Some(recipe), Some(skeleton)) = (&self.recipe, &self.skeleton) else {
+            return VarDictionary::new();
+        };
+        let sheet = veil::sheet(recipe, skeleton);
+        if sheet.is_empty() {
+            return VarDictionary::new();
+        }
+        let vertices: PackedVector3Array = sheet.positions.iter().map(|p| self.place(*p)).collect();
+        let normals: PackedVector3Array = (sheet.normals.iter())
+            .map(|n| Vector3::new(n.x, n.y, n.z))
+            .collect();
+        let pair = |v: &[[f32; 2]]| -> PackedVector2Array {
+            v.iter().map(|u| Vector2::new(u[0], u[1])).collect()
+        };
+        let (uv, panel) = (pair(&sheet.uv), pair(&sheet.panel));
+        let bones: PackedInt32Array = (sheet.weights.iter())
+            .flat_map(|w| w.bones.map(i32::from))
+            .collect();
+        let weights: PackedFloat32Array = sheet.weights.iter().flat_map(|w| w.weights).collect();
+        let indices: PackedInt32Array = sheet.indices.iter().map(|i| *i as i32).collect();
+        vdict! {
+            "vertices" => &vertices,
+            "normals" => &normals,
+            "uv" => &uv,
+            "panel" => &panel,
+            "bones" => &bones,
+            "weights" => &weights,
+            "indices" => &indices,
+        }
+    }
+
     /// La peau, une seule fois ; attend le calcul s'il n'est pas fini. Vide en cas d'échec.
     #[func]
     fn take_skin(&mut self) -> VarDictionary {
@@ -197,6 +256,37 @@ impl CreatureBody {
     fn set_water(&mut self, depth: f64) {
         if let Some(w) = &mut self.walker {
             w.depth = (depth as f32).max(0.0);
+        }
+    }
+
+    /// Hauteur de la surface et du fond sous le corps : elles permettent de flotter, de plonger et
+    /// de se poser sur l'eau, et remplacent `set_water`. `-INF` en surface : pas d'eau.
+    #[func]
+    fn set_pool(&mut self, surface: f64, bed: f64) {
+        if let Some(w) = &mut self.walker {
+            let known = surface.is_finite() && bed.is_finite();
+            w.water = known.then_some([surface as f32, bed as f32]);
+            if !known {
+                w.depth = 0.0;
+            }
+        }
+    }
+
+    /// Ordres de vol et de plongée, gardés jusqu'au prochain appel. `climb` : 1 monter, -1 piquer.
+    /// `flap` ouvre les voiles en l'air, puis bat ; relâché, le corps plane.
+    #[func]
+    fn steer(&mut self, climb: f64, flap: bool, brake: bool) {
+        if let Some(w) = &mut self.walker {
+            let climb = climb.clamp(-1.0, 1.0) as f32;
+            w.order = Order { climb, flap, brake };
+        }
+    }
+
+    /// Vitesse verticale de l'air (thermique, vent de pente), en m/s.
+    #[func]
+    fn set_updraft(&mut self, rise: f64) {
+        if let Some(w) = &mut self.walker {
+            w.updraft = rise as f32;
         }
     }
 
@@ -223,7 +313,9 @@ impl CreatureBody {
 
     /// Avance puis rend l'état : `position` (x, z), `heading`, `speed`, `turn_rate`,
     /// `acceleration`, `air` (0 sol, 1 armement, 2 vol), `height`, `rise`, `coil`, `breath`
-    /// (0 à 1), `winded`.
+    /// (0 à 1), `winded`, `swimming`. En vol porté : `flying`, `bank`, `pitch`, `airspeed`, `stall`,
+    /// `flap`, `beat` (en tours), `tuck`, `brake`, `load`. Partout : `altitude`, `under` (sous
+    /// l'eau), `lungs`, `stumble`.
     #[func]
     fn advance(&mut self, wish: Vector2, speed: f64, floor: f64, delta: f64) -> VarDictionary {
         let Some(w) = &mut self.walker else {
@@ -231,6 +323,7 @@ impl CreatureBody {
         };
         let delta = (delta as f32).clamp(1e-4, 0.1);
         w.advance([wish.x, wish.y], speed as f32, floor as f32, delta);
+        let aloft = w.aloft.unwrap_or_default();
         vdict! {
             "position" => Vector2::new(w.position[0], w.position[1]),
             "heading" => w.heading,
@@ -244,6 +337,20 @@ impl CreatureBody {
             "breath" => w.breath,
             "winded" => w.winded,
             "swimming" => w.swimming(),
+            "flying" => w.aloft.is_some(),
+            "bank" => aloft.bank,
+            "pitch" => if w.under { w.tilt } else { aloft.pitch },
+            "airspeed" => aloft.airspeed,
+            "stall" => aloft.stall,
+            "flap" => aloft.flap,
+            "beat" => aloft.phase,
+            "tuck" => aloft.tuck,
+            "brake" => aloft.brake,
+            "load" => aloft.load,
+            "altitude" => w.altitude(),
+            "under" => w.under,
+            "lungs" => w.lungs,
+            "stumble" => w.stumble,
         }
     }
 

@@ -1,0 +1,299 @@
+//! Quatre plans de corps qui ne doivent rien au coureur à longue queue de [`crate::samples`] :
+//!
+//! - l'éventail : corps en goutte, quatre pattes grêles, deux paires de voiles en éventail portées
+//!   par des rayons, qui se referment le long du dos ;
+//! - la dalle : bas, large, pattes écartées et palmées, queue en lame ; il nage ;
+//! - les échasses : un tronc court très haut, le cou court plongeant ;
+//! - le chapelet : tronc en perles, cinq paires de pattes.
+//!
+//! Ce que chacun sait faire n'est écrit nulle part : [`creature_core::Capabilities`] le déduit.
+
+use crate::samples::{muscle, Draft};
+use creature_core::tissue::{Claws, Foot, Joint, Organ, OrganKind, Veil, VeilKind};
+use creature_core::{Recipe, RecipeError, SegmentKind};
+
+const LIMB: SegmentKind = SegmentKind::Limb;
+
+/// Un rayon d'éventail : direction, longueur.
+type Ray = ([i32; 3], u16);
+/// Un os de bras : direction, longueur, rayons, largeur de voile.
+type Arm = ([i32; 3], u16, (u16, u16), u16);
+
+impl Draft {
+    /// Voile en éventail : un bras dédoublé, puis des rayons qui partent tous de son bout. Le
+    /// premier rayon est le bord d'attaque ; il a deux phalanges, la seconde longue de `tip`.
+    /// `flank` : écart au bout entre le dernier rayon et le flanc.
+    fn fan(
+        &mut self,
+        on: (usize, u8),
+        arm: &[Arm],
+        rays: &[Ray],
+        (tip, flank): (u16, u16),
+        bulk: u8,
+    ) {
+        let mut at = on;
+        for (k, (way, length, radii, chord)) in arm.iter().enumerate() {
+            let i = self.add(LIMB, at, *way, *length, *radii);
+            let s = &mut self.segments[i];
+            s.mirrored = k == 0;
+            s.tissue.joint = if k == 0 { Joint::Ball } else { Joint::Hinge };
+            s.tissue.bone = 150;
+            s.tissue.push = muscle(if k == 0 { bulk } else { 40 }, 60, 90, 60);
+            s.tissue.pull = muscle(if k == 0 { bulk / 4 } else { 20 }, 60, 90, 60);
+            s.tissue.veil = Some(membrane(*chord, *chord));
+            at = (i, 255);
+        }
+        let wrist = at;
+        // Vecteur de chaque rayon, en mm ; le premier compte sa seconde phalange.
+        let reach = |k: usize| {
+            let (way, length) = &rays[k];
+            let norm = i64::from(way.iter().map(|c| c * c).sum::<i32>()).isqrt();
+            let whole = i64::from(*length) + if k == 0 { i64::from(tip) } else { 0 };
+            way.map(|c| i64::from(c) * whole / norm)
+        };
+        // Largeur du gène : celle qui donne l'aire du triangle tendu jusqu'au rayon suivant,
+        // moins le creux du bord libre. Le dernier rayon garde l'écart du flanc.
+        let gap = |k: usize| {
+            if k + 1 == rays.len() {
+                return flank;
+            }
+            let (a, b) = (reach(k), reach(k + 1));
+            let cross = [
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0],
+            ];
+            let twice = cross.iter().map(|c| c * c).sum::<i64>().isqrt();
+            let long = a.iter().map(|c| c * c).sum::<i64>().isqrt();
+            (twice * 82 / (100 * long)) as u16
+        };
+        for (k, (way, length)) in rays.iter().enumerate() {
+            let thick = if k == 0 { 9 } else { 6 };
+            let wide = gap(k);
+            if k > 0 || tip == 0 {
+                self.ray(wrist, *way, *length, (thick, 4), (0, wide));
+                continue;
+            }
+            // Triangle partagé entre les deux phalanges du bord d'attaque.
+            let middle = (u32::from(wide) * u32::from(*length) / u32::from(*length + tip)) as u16;
+            let i = self.ray(wrist, *way, *length, (thick, 5), (0, middle));
+            let bent = [way[0], way[1], way[2] - 250];
+            self.ray((i, 255), bent, tip, (5, 3), (middle, wide));
+        }
+    }
+
+    fn ray(
+        &mut self,
+        at: (usize, u8),
+        way: [i32; 3],
+        length: u16,
+        radii: (u16, u16),
+        chord: (u16, u16),
+    ) -> usize {
+        let i = self.add(LIMB, at, way, length, radii);
+        let tissue = &mut self.segments[i].tissue;
+        tissue.bone = 200;
+        tissue.push = muscle(4, 60, 90, 60);
+        tissue.pull = muscle(4, 60, 90, 60);
+        tissue.veil = Some(membrane(chord.0, chord.1));
+        i
+    }
+
+    /// Pose une voile et des griffes sur les derniers segments ajoutés, qui forment un pied.
+    fn web(&mut self, width: u16) {
+        let foot = self.segments.len() - 1;
+        self.segments[foot].tissue.veil = Some(Veil {
+            kind: VeilKind::Web,
+            width_start: width / 3,
+            width_end: width,
+        });
+    }
+}
+
+const fn membrane(width_start: u16, width_end: u16) -> Veil {
+    Veil {
+        kind: VeilKind::Membrane,
+        width_start,
+        width_end,
+    }
+}
+
+/// L'éventail. Léger, tout en voiles : il décolle et tient l'air.
+pub fn fan_wing() -> Result<Recipe, RecipeError> {
+    let mut d = Draft::new(muscle(70, 45, 150, 170), muscle(24, 60, 128, 60), 96);
+    let rump = d.axis((0, 0), 60, 170, (36, 56));
+    let back = d.axis((rump, 255), 90, 170, (56, 70));
+    let chest = d.axis((back, 255), 160, 210, (70, 60));
+    let nape = d.axis((chest, 255), 420, 90, (48, 40));
+    d.axis((nape, 255), -420, 190, (50, 17));
+    d.tail(rump, 4, 120, (30, 6), 60);
+    // Une vessie de gaz allège le milieu du corps ; la poitrine garde ses muscles.
+    d.segments[back].tissue.organ = Some(Organ {
+        kind: OrganKind::GasSac,
+        size: 130,
+    });
+    let blade = d.segments.len() - 1;
+    d.segments[blade].tissue.veil = Some(Veil {
+        kind: VeilKind::Fin,
+        width_start: 30,
+        width_end: 170,
+    });
+    for (on, way) in [((rump, 120), -260), ((back, 200), 260)] {
+        d.limb(
+            on,
+            &[
+                ([1_000, -500, way / 2], 60, (38, 32)),
+                ([420, -1_000, way + 260], 180, (30, 17)),
+                ([60, -1_000, way - 460], 200, (17, 11)),
+                ([60, -260, 1_000], 60, (12, 8)),
+            ],
+            Foot::Digitigrade,
+        );
+    }
+    d.fan(
+        (chest, 40),
+        &[
+            ([1_000, 560, -80], 230, (30, 18), 330),
+            ([1_000, 160, 330], 300, (18, 11), 480),
+        ],
+        &[
+            ([1_000, 20, 160], 800),
+            ([1_000, 0, -330], 1_120),
+            ([1_000, -20, -900], 1_010),
+            ([560, -30, -1_000], 860),
+            ([130, -40, -1_000], 700),
+        ],
+        (640, 420),
+        255,
+    );
+    d.fan(
+        (rump, 60),
+        &[([1_000, 420, -260], 130, (18, 10), 170)],
+        &[
+            ([1_000, 60, -420], 420),
+            ([820, 20, -1_000], 400),
+            ([300, 0, -1_000], 340),
+        ],
+        (0, 150),
+        60,
+    );
+    Recipe::new(d.segments)
+}
+
+/// La dalle. Des lobes soudés élargissent le tronc ; la tête, large et plate, n'a pas de cou.
+pub fn slab() -> Result<Recipe, RecipeError> {
+    let mut d = Draft::new(muscle(120, 70, 100, 60), muscle(60, 60, 110, 60), 120);
+    let rear = d.axis((0, 0), 40, 260, (120, 168));
+    let middle = d.axis((rear, 255), 20, 300, (168, 178));
+    let front = d.axis((middle, 255), 0, 260, (178, 150));
+    d.axis((front, 255), -60, 300, (160, 112));
+    d.tail(rear, 5, 190, (112, 26), 40);
+    let count = d.segments.len();
+    for segment in &mut d.segments {
+        let tissue = &mut segment.tissue;
+        (tissue.push.bulk, tissue.pull.bulk) = (55, 55);
+    }
+    for (k, width) in [(3, 150), (2, 290), (1, 360)] {
+        d.segments[count - k].tissue.veil = Some(Veil {
+            kind: VeilKind::Fin,
+            width_start: width * 2 / 3,
+            width_end: width,
+        });
+    }
+    // Lobes du flanc : de la chair portée par la colonne, sans articulation.
+    for (on, reach, radii) in [
+        ((rear, 150), 190, (118, 62)),
+        ((middle, 128), 250, (142, 70)),
+        ((front, 110), 200, (128, 60)),
+    ] {
+        let i = d.add(LIMB, on, [1_000, -60, 0], reach, radii);
+        d.segments[i].mirrored = true;
+        d.segments[i].tissue.joint = Joint::Fused;
+    }
+    for (on, way) in [((rear, 90), -520), ((front, 170), 420)] {
+        d.limb(
+            on,
+            &[
+                ([1_000, -260, way / 3], 270, (92, 78)),
+                ([1_000, 160, way], 270, (82, 56)),
+                ([360, -1_000, way / 3], 330, (56, 34)),
+                ([420, -60, 1_000 + way / 2], 150, (42, 26)),
+            ],
+            Foot::Plantigrade,
+        );
+        d.web(300);
+    }
+    Recipe::new(d.segments)
+}
+
+/// Les échasses. Le corps passe au-dessus des herbes ; la tête pend entre les pattes de devant.
+pub fn stilts() -> Result<Recipe, RecipeError> {
+    let mut d = Draft::new(muscle(200, 40, 170, 200), muscle(60, 60, 128, 60), 170);
+    let rump = d.axis((0, 0), 520, 240, (150, 205));
+    let dome = d.axis((rump, 255), 60, 250, (205, 200));
+    let brow = d.axis((dome, 255), -520, 220, (200, 128));
+    let nape = d.axis((brow, 255), -1_300, 190, (110, 84));
+    d.axis((nape, 255), -900, 330, (98, 30));
+    d.tail(rump, 2, 110, (90, 24), -420);
+    for (on, way) in [((rump, 90), -420), ((brow, 40), 380)] {
+        d.limb(
+            on,
+            &[
+                ([1_000, 60, way / 3], 150, (128, 108)),
+                ([420, -1_000, way + 340], 620, (110, 52)),
+                ([60, -1_000, way - 420], 700, (52, 34)),
+                ([-60, -1_000, 60], 330, (34, 28)),
+                ([40, -120, 1_000], 120, (36, 24)),
+            ],
+            Foot::Unguligrade,
+        );
+    }
+    Recipe::new(d.segments)
+}
+
+/// Le chapelet : des perles de chair pincées aux jointures, une paire de pattes par perle.
+pub fn beads() -> Result<Recipe, RecipeError> {
+    let mut d = Draft::new(muscle(130, 60, 120, 100), muscle(60, 60, 110, 60), 120);
+    let sizes = [96, 128, 146, 140, 118];
+    let mut at = (0, 0);
+    let mut pearls = Vec::new();
+    for (k, size) in sizes.into_iter().enumerate() {
+        // Le dos monte puis redescend : l'arche tient le ventre loin du sol.
+        let rise = 220 - 110 * k as i32;
+        let swell = d.axis(at, rise, 105, (size * 5 / 10, size));
+        let pinch = d.axis((swell, 255), rise, 105, (size, size * 5 / 10));
+        pearls.push(swell);
+        at = (pinch, 255);
+    }
+    d.axis(at, -260, 210, (92, 58));
+    d.tail(0, 2, 120, (46, 10), 420);
+    for (k, on) in pearls.into_iter().enumerate() {
+        let way = 230 * (k as i32 - 2);
+        d.limb(
+            (on, 240),
+            &[
+                ([1_000, -120, way / 2], 110, (64, 52)),
+                ([1_000, 620, way], 260, (52, 32)),
+                ([460, -1_000, way / 2], 560 - 10 * k as u16, (34, 17)),
+                ([600, -80, 520 + way], 80, (21, 14)),
+            ],
+            Foot::Plantigrade,
+        );
+    }
+    Recipe::new(d.segments)
+}
+
+/// Griffes de fouisseur : larges, droites, aux pattes de devant.
+pub fn shovel() -> Claws {
+    Claws {
+        count: 4,
+        length_mm: 60,
+        width_mm: 9,
+        curve: 15,
+    }
+}
+
+/// Dans l'ordre des touches 4 à 7 de `locomotion_proof`.
+pub fn all() -> Result<[Recipe; 4], RecipeError> {
+    Ok([fan_wing()?, slab()?, stilts()?, beads()?])
+}
