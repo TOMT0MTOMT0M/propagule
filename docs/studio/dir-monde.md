@@ -1,0 +1,78 @@
+# Tableau de la direction Monde (`dir-monde`)
+
+Périmètre d'écriture : `godot/landscape/**`, `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, rendu de la cellule. Charte : [README.md](README.md).
+
+Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, avant le feu vert.
+
+## État
+
+**En attente du « feu vert » du producteur** : des agents de l'ancienne organisation écrivent encore dans `godot/landscape`, `godot/weather` et `godot/snow`. Aucun agent de code lancé. Lecture faite, briefs prêts ci-dessous.
+
+Images jugées au départ :
+- `out/essaim/vague-10/sites/planche-sites.png` : les dix vues d'arrivée (2ᵉ colonne) sont le même lac, même cadrage, même soleil ; seule la teinte du sol change. Les rives (3ᵉ colonne) se distinguent bien. Abri de glace (Mare de Fonte) : bleu saturé, lisse, fait jouet. Sel du Lagon Blanc : éclats trop nets, posés sur l'herbe.
+- `out/essaim/vague-10/neige/planche-neige.png` : sillons et pas convaincants ; neige projetée en gros carrés blancs ; herbe enneigée d'un blanc uniforme, sans brins qui dépassent ni variation ; fond des mares en taches sombres répétées ; image d'ensemble molle (3D calculée à 67 %).
+
+## Maintenant (trois premiers lots, périmètres disjoints)
+
+### Lot M1 : un seul moteur de traces, pour tous les sols et tous les corps
+- **But** : la carte de `snow/snow_map.gd` (capsules, pattes, souffles, 1024², fenêtre repliée) devient le moteur unique. Chaque matière la lit à sa façon : neige (creux profond, bourrelet), boue et vase (creux qui garde l'eau, bords luisants), sable (creux net qui s'éboule), mousse (tassée, qui se relève lentement), herbe couchée, cendre (creux clair sur fond sombre, bouffée).
+- **Fichiers** : `snow/snow_map.gd`, `snow/snow.gd`, `landscape/trail.gd` (ne garde que les ondes de l'eau), `landscape/shaders/terrain.gdshader` (`soft` par sol, lignes 83-88 et 188), `landscape/matter.gd`. `weather/tracks.gd` archivé (prototype remplacé).
+- **Tous les corps** : une liste de corps inscrits (groupe ou registre) remplace les `[player, hunter]` écrits à la main. Le côté `godot/shore/**` est à `dir-jeu` : demande ci-dessous.
+- **Optimisations du même fichier, faites dans la foulée** (accord `dir-technique`) : carte non calculée sans rien à tracer (paysage n° 2), ombre de la nappe coupée (n° 1), voile de neige posé seulement s'il y a une charge (rendu n° 5).
+- **Fini quand** : une planche de six sols (neige, boue, sable, mousse, cendre, vase) avec les traces du joueur et de la chasseuse, lisibles et différentes, sans erreur au log.
+- **Agent** : `render-dev` (Opus : moteur partagé, délicat).
+
+### Lot M2 : défauts d'image de la neige, de la pluie et de l'eau
+- Neige projetée en gros flocons carrés → grains fins, ronds, tailles variées, poudre qui retombe (`snow/spray.gd`, `spray.gdshader`).
+- Herbe enneigée uniforme → brins qui percent, neige en paquets sur les touffes, variation de teinte et d'ombre (`snow/coat.gdshader`, `snow_surface.gdshader`, part neige de `landscape/shaders/` de l'herbe).
+- Traits de pluie épais et blancs → fins, gris translucides, étirés par la vitesse, estompés au loin (`weather/renderer.gd`, `weather/shaders/`).
+- Fond des mares en taches sombres répétées → fond continu (galets, limon, dégradé de profondeur) (`landscape/shaders/water.gdshader` et le fond du terrain sous l'eau).
+- **Références** : `/reference` avant (pluie photographiée, poudreuse projetée, herbe sous la neige, fond de mare).
+- **Fini quand** : quatre paires avant/après, jugées une fois par le `juge`.
+- **Agent** : `render-dev` (Sonnet). Disjoint de M1 : M2 ne touche ni `snow_map.gd`, ni `snow.gd`, ni `terrain.gdshader`, ni `trail.gd`.
+
+### Lot M3 : sites — arrivées distinctes, abri de glace, sel
+- Vues d'arrivée trop semblables → par site : cadrage, heure et hauteur du soleil, ciel, relief du rivage et élément-signature visible de loin (cheminées, arbres noyés, nappe irisée, glace, fosse rouge) (`globe/**`, `landscape/place.gd`, `landscape/features.gd`).
+- Abri de glace qui fait jouet → glace sale et translucide, givre, neige tassée dessus, fissures, moins de bleu (`landscape/shelter.gd`).
+- Cristaux de sel trop nets → croûte irrégulière, bords fondus dans le sol, polygones de dessiccation, éclat discret (`landscape/features.gd`, `matter.gd` côté sel seulement, en accord avec M1 : M1 passe d'abord sur `matter.gd`, sinon M3 n'y touche pas).
+- **Fini quand** : nouvelle planche des dix sites où l'on reconnaît chaque arrivée sans lire le nom.
+- **Agent** : `render-dev` (Sonnet).
+
+## Ensuite
+
+1. **Netteté de l'image** : le profil par défaut « eleve » calcule la 3D à 67 % (FSR 2) puis agrandit (`landscape/landscape_proof.gd:27-32`, `:181-183`). Proposition à `dir-technique` : passer « eleve » à 0,77 ou 1,0 avec TAA, en payant par les optimisations rapides (PCSS, GI en demi-résolution, radiance 128). Décision sur mesure, portée par `dir-technique`.
+2. **Sillage du nageur** : onde continue dans `trail.gd` (`ripple`), appelée par le corps qui nage ou patauge ; lueur de plancton la nuit (réutilisation n° 3 et 4). Appel côté `shore_stage.gd` : `dir-jeu`.
+3. **Peau mouillée** par la pluie et la nage, qui sèche : je fournis l'humidité (`wx_wetness`, immersion), `dir-creatures` la lit dans `skin.gdshader`.
+4. **Éclats de boue, sable, poussière, vase** par la réserve de `snow/spray.gd` ; une seule réserve de gouttes (`splash.gd` → `spray.gd`) (réutilisation n° 12 et 13).
+5. **Orage** : éclairs, ciel, rideaux de pluie, lumière (spec 006).
+6. **Optimisations rapides du périmètre**, avec `dir-technique` : paysage n° 3 (tuiles d'herbe), 5, 8, 10, 11, 12, 13, 14, 15 ; rendu n° 1, 3, 4, 6, 7, 8, 13 ; caches du terrain et des congères (paysage n° 6, 7, `precalcul.md`).
+7. **Que le lieu change la rive** : plantes, eau, danger par site (ETAT, « cinq prochaines choses » n° 5), partie image.
+
+## Plus tard
+
+- **Lieu caché** de chaque site (lac rond déjà là) : le rendre désirable et lisible de loin.
+- **Abysses** (`godot/abyss/**`) : reprise de l'image, lumière du vivant.
+- Rivière qui emporte feuilles, écume et graines (réutilisation n° 29) ; lucioles (n° 26) ; lichen, givre et rouille par réaction-diffusion (n° 28).
+- Une seule famille de bruits et d'effets météo (`weather.gdshaderinc` et `common.gdshaderinc`, n° 33) ; retrait de `contact_shadows.gd` (n° 22).
+- Globe, ouverture, rendu de la cellule : rien de prévu tant que la rive n'est pas au niveau.
+
+## Demandes aux autres
+
+| À | Quoi | État |
+|---|---|---|
+| `dir-technique` | Quel niveau de qualité par défaut (échelle 3D de « eleve ») ; accord pour faire moi-même les optimisations rapides de mes fichiers, elle mesure | à envoyer au feu vert |
+| `dir-jeu` | Dans `godot/shore/**` : inscrire chaque corps (joueur, chasseuse, bêtes) au moteur de traces au lieu des listes à la main (`shore_stage.gd:767`, `shore_shine.gd:36`) ; appeler le sillage depuis `_carry` (`shore_stage.gd:677`) | à envoyer au feu vert |
+| `dir-creatures` | Lire une humidité de peau dans `skin.gdshader` (`:43`, `:329`) ; capsules mesurées sur la chair (`flesh.gd:18-22`) pour creuser la neige | à envoyer au feu vert |
+| `dir-son` | Rien pour l'instant (plus tard : un signal « pas dans telle matière » pour les sons de pas) | — |
+
+## Demandes reçues
+
+Aucune.
+
+## Fait
+
+- 22/12 : lecture de la charte, de l'état, de la spec 006 et des notes d'optimisation ; deux planches jugées ; tableau écrit.
+
+## Notes au producteur
+
+- Rien à montrer à Tom pour l'instant.
