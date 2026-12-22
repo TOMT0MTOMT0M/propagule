@@ -28,6 +28,8 @@ const STAGES: Array[StringName] = [&"bones", &"muscles", &"parts", &"skin", &"br
 ## Bornes des étapes sur `t`.
 const EDGES: Array[float] = [0.0, 0.30, 0.60, 0.71, 0.91, 1.0]
 const BONES := 80
+## Écart minimal entre deux `bone_set`, pour que chaque os s'entende.
+const BONE_GAP_MS := 60
 
 ## Durée d'une construction complète à `rate` = 1, secondes.
 var duration := 7.0
@@ -66,6 +68,8 @@ var _bone_said: Array[bool] = []
 var _mouth_said := false
 var _eye_said: Array[bool] = []
 var _clock := 0.0
+var _bone_due: Array[int] = []
+var _bone_last := 0
 
 
 ## Lit la recette et lance le calcul de la peau. `look` : une entrée de `SkinPresets`, avec
@@ -353,8 +357,16 @@ func _announce(heard: bool) -> void:
 	for i in _bone_said.size():
 		var there := grown >= _bones.done[i]
 		if there and not _bone_said[i] and heard:
-			bone_set.emit(_bones.lengths[i], _bones.middles[i])
+			_bone_due.append(i)
 		_bone_said[i] = there
+	if not heard:
+		_bone_due.clear()
+	# Un os à la fois, espacés : en rafale, l'oreille n'en distingue qu'un sur trois.
+	var clock := Time.get_ticks_msec()
+	if not _bone_due.is_empty() and clock - _bone_last >= BONE_GAP_MS:
+		var due: int = _bone_due.pop_front()
+		_bone_last = clock
+		bone_set.emit(_bones.lengths[due], _bones.middles[due])
 	var parts := _part(t, 2)
 	var open := parts > 0.08
 	if open and not _mouth_said and heard:
