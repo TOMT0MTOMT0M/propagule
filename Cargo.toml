@@ -23,3 +23,10 @@ creature_core = { path = "crates/creature_core" }
 
 [workspace.lints.clippy]
 all = "warn"
+
+# Maillage et motif de peau : calcul lourd, optimisé même en debug (tests et essais plus rapides).
+[profile.dev.package.creature_mesh]
+opt-level = 3
+
+[profile.dev.package.creature_core]
+opt-level = 3
