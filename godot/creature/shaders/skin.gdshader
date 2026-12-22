@@ -76,6 +76,8 @@ uniform vec4 orbits[8]; // chaque œil : centre au repos, rayon
 uniform int orbit_count = 0;
 uniform vec4 mouth = vec4(0.0); // z du museau, y de la fente, longueur, pente
 uniform vec4 nostril = vec4(0.0); // position (|x|, y, z), rayon
+uniform vec4 siphon = vec4(0.0); // bout de l'avant : centre au repos, rayon ; remplace la gueule
+uniform vec3 siphon_color : source_color = vec3(0.66, 0.62, 0.60); // bord clair de la fente
 
 group_uniforms life;
 uniform float breath = 0.0; // mètres, à la cage thoracique (UV.x)
@@ -323,7 +325,34 @@ void fragment() {
 	// Bouche, narines, tour des yeux.
 	float shade = 0.0;
 	float lip_wet = 0.0;
-	if (mouth.z > 0.0) {
+	if (siphon.w > 0.0) {
+		// Fente verticale aux lèvres plissées, cernée de clair : ni narines ni gueule.
+		vec3 at = (rest - siphon.xyz) / siphon.w;
+		// Seulement le bout : en remontant sur les côtés, le clair ferait un chanfrein.
+		float deep = 1.0 - smoothstep(0.45, 0.75, -at.z);
+		float tall = at.y / 1.2;
+		float spindle = sqrt(max(1.0 - tall * tall, 0.0)) * deep;
+		float side = abs(at.x) + 0.04 * sin(at.y * 7.0);
+		float wave = at.y * 19.0 + side * 5.0 + sign(at.x) * 1.6;
+		float pleat = sin(wave);
+		// Deux lèvres claires, côtelées, au bord festonné.
+		float wide = (0.47 + 0.11 * pleat) * spindle;
+		float inside = step(0.001, spindle);
+		float pale = (1.0 - smoothstep(wide - 0.05, wide + 0.04, side)) * inside;
+		float rim = (1.0 - smoothstep(0.04, 0.16, abs(side - wide - 0.11))) * smoothstep(0.0, 0.3, spindle);
+		col = mix(col, color_edge * 0.3, rim * 0.95);
+		// Lèvres sombres, à peine éclaircies : un bout pâle se lisait comme un museau blanc.
+		col = mix(col, mix(col * 0.42, siphon_color, 0.16) * (1.0 + mid.x * 0.25), pale);
+		float gape = (0.11 + 0.10 * max(pleat, 0.0)) * spindle;
+		float cut = (1.0 - smoothstep(gape, gape + 0.04, side)) * inside;
+		float fold = smoothstep(0.25, 0.85, -pleat) * pale;
+		shade = max(shade, max(cut, fold * 0.85));
+		grad.x += sign(at.x) * (cut - 0.6 * rim) * 1.3;
+		grad.y += cos(wave) * pale * 0.9;
+		crease *= 1.0 - pale * 0.7;
+		lip_wet = max(lip_wet, max(cut, pale * 0.4));
+	}
+	if (mouth.z > 0.0 && siphon.w <= 0.0) {
 		float back = mouth.x - rest.z;
 		float run = clamp(back / mouth.z, 0.0, 1.0);
 		float line = mouth.y + mouth.w * back + mouth.z * (0.06 * sin(run * 4.5) + 0.012 * mid.x);

@@ -87,3 +87,7 @@ Coût : 5,6 à 8,8 ms de GPU sur la dernière série du banc (`--shots=wet`), se
 - Têtes « reptile » de près.
 - Peau mouillée et vue sous l'eau : à vérifier sur la rive.
 - La recette n'a pas de gène de couleur : les préréglages en tiennent lieu.
+
+## Avant sans museau (lot S3, 22/12 au soir)
+
+`skin.gdshader` ne peint plus de narines, sauf si l'apparence met `"nostrils": true` (aucune ne le fait). Quand au moins deux yeux sont sur pédoncules (Éventail, Aplomb), `living_skin.gd` (`_siphon`) pose à la place de la gueule une fente verticale aux lèvres sombres plissées (uniformes `siphon`, `siphon_color`) ; le souffle en sort. Limites : de trois quarts le bout reste un renflement rayé ; à 10 m le motif ne se lit presque plus ; la géométrie du bout du tronc (Rust) n'a pas changé. Planches : `out/essaim/dir-creatures/lot-s3/planche.png` (lèvres encore claires), `lot-s1/planche.png` (lèvres assombries, état commité).

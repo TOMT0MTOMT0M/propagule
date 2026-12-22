@@ -56,14 +56,23 @@ func dress(
 	for key: String in look["skin"]:
 		_material.set_shader_parameter(key, look["skin"][key])
 	_material.set_shader_parameter("mouth", data["mouth"])
-	_material.set_shader_parameter("nostril", data["nostril"])
+	# Pas de narines sauf si l'apparence les demande.
+	var nostril: Vector4 = data["nostril"]
+	var painted := nostril if look.get("nostrils", false) else Vector4.ZERO
+	_material.set_shader_parameter("nostril", painted)
+	# Yeux au bout de pédoncules : l'avant n'est pas un museau, il porte un siphon.
+	var siphon := _siphon(data, plan)
+	_material.set_shader_parameter("siphon", siphon)
+	if siphon.w > 0.0:
+		# Le souffle sort de la fente.
+		nostril = Vector4(0.0, siphon.y, siphon.z, nostril.w)
 	var eyes: Array = data["eyes"]
 	if not eyes.is_empty():
 		_add_eyes(eyes, int(data["head"]), look)
 		_material.set_shader_parameter("orbit_count", mini(_orbits.size(), MAX_ORBITS))
 		_orbits.resize(MAX_ORBITS)
 		_material.set_shader_parameter("orbits", _orbits)
-	_add_puff(data["nostril"], int(data["head"]))
+	_add_puff(nostril, int(data["head"]))
 	material_override = _material
 	if plan != null and look.has("organs"):
 		_organs.grow(look["organs"], data, plan)
@@ -413,6 +422,25 @@ func _coat_around(at: Vector3, reach: float) -> Vector4:
 		var i := _organs.nearest(at)
 		return Vector4(_coat[i * 4], _coat[i * 4 + 1], _coat[i * 4 + 2], _coat[i * 4 + 3])
 	return sum / count
+
+
+## Siphon (centre au repos, rayon) si deux yeux au moins sont au bout d'os portés par la tête.
+func _siphon(data: Dictionary, plan: RefCounted) -> Vector4:
+	var mouth: Vector4 = data["mouth"]
+	var nostril: Vector4 = data["nostril"]
+	if plan == null or mouth.z <= 0.0 or nostril.w <= 0.0:
+		return Vector4.ZERO
+	var head := int(data["head"])
+	var stalked := 0
+	for eye: Dictionary in data["eyes"]:
+		for bone: Variant in plan.bones:
+			if bone.parent == head and bone.tail.distance_to(eye["center"]) < eye["radius"] * 1.5:
+				stalked += 1
+				break
+	if stalked < 2:
+		return Vector4.ZERO
+	var height := (mouth.y + nostril.y) * 0.5
+	return Vector4(0.0, height, mouth.x, (nostril.y - mouth.y) * 1.3)
 
 
 ## La buée des narines : une bouffée par expiration, lâchée d'un coup puis laissée dans l'air,
