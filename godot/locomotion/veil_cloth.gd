@@ -409,7 +409,8 @@ func faults() -> Dictionary:
 	var across := fold.frame.x * _side
 	var spots := PackedVector3Array()
 	for p in panels:
-		for r in range(1, ROWS):
+		# Au ras de l'épaule, l'étoffe sort du corps : c'est son attache, pas un défaut.
+		for r in range(1 if p < panels - 1 else 2, ROWS):
 			var line := (p * ROWS + r) * COLS
 			for c in COLS - 1:
 				if p == panels - 1 and c == COLS - 2:
@@ -417,9 +418,7 @@ func faults() -> Dictionary:
 				spots.append((_at[line + c] + _at[line + c + 1]) * 0.5)
 			for c in range(1, COLS - 1):
 				spots.append(_at[line + c])
-				# Au ras de l'épaule, l'étoffe sort du corps : c'est son attache.
-				if r > 1 or p < panels - 1:
-					spots.append((_at[line + c] + _at[line + c - COLS]) * 0.5)
+				spots.append((_at[line + c] + _at[line + c - COLS]) * 0.5)
 	spots.append_array(ray)
 	for spot in spots:
 		deep = maxf(deep, _flesh.depth(spot + origin, _near))

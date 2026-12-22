@@ -59,8 +59,8 @@ func panels() -> int:
 
 
 func advance(
-	rig: Rig, motor: Motor, wind: Vector3, rain: float, space: PhysicsDirectSpaceState3D,
-	delta: float
+	rig: Rig, motor: Motor, wind: Vector3, rain: float, bed: float,
+	space: PhysicsDirectSpaceState3D, delta: float
 ) -> void:
 	if cloths.is_empty():
 		return
@@ -86,7 +86,11 @@ func advance(
 		cloth.load = motor.load if motor.flying else 0.0
 		cloth.speed = motor.airspeed if motor.flying else 0.0
 		cloth.aim(rig.shown, center, jump)
-		_feel_ground(cloth, space)
+		if afloat:
+			# La surface de l'eau arrête les rayons de collision : dans l'eau, seul le fond compte.
+			cloth.floors.fill(bed)
+		else:
+			_feel_ground(cloth, space)
 	if cloths.size() > 1:
 		var step := func(i: int) -> void: cloths[i].solve(delta)
 		var task := WorkerThreadPool.add_group_task(step, cloths.size(), -1, true)
@@ -100,7 +104,9 @@ func _feel_ground(cloth: Cloth, space: PhysicsDirectSpaceState3D) -> void:
 	for k in cloth.rays * 2:
 		var row := (k / 2) * Cloth.ROWS + (Cloth.HINGE if k % 2 == 0 else Cloth.ROWS - 1)
 		var tip := cloth._aim[row] + cloth.origin
-		var ray := PhysicsRayQueryParameters3D.create(tip + Vector3.UP, tip + Vector3.DOWN * 2.0)
+		# Parti de la hauteur du dos : une branche au-dessus ne compte pas.
+		var from := Vector3(tip.x, maxf(tip.y, origin.y) + 0.1, tip.z)
+		var ray := PhysicsRayQueryParameters3D.create(from, tip + Vector3.DOWN * 2.0)
 		var hit := space.intersect_ray(ray)
 		cloth.floors[k] = hit.position.y if hit else -INF
 

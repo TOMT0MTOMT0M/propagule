@@ -121,8 +121,8 @@ void fragment() {
 	col *= (1.0 - 0.6 * shade) * mix(1.0, 0.62, wet) * mix(1.0, 0.80, folded);
 	ALBEDO = col;
 	NORMAL = n;
-	ROUGHNESS = mix(0.62, 0.46, wet);
-	SPECULAR = mix(0.22, 0.28, wet);
+	ROUGHNESS = mix(0.62, 0.52, wet);
+	SPECULAR = mix(0.20, 0.18, wet);
 	AO = 1.0 - shade;
 	AO_LIGHT_AFFECT = 0.5;
 	// Le jour passe au travers, sauf dans les nervures et les veines ; pliée, presque plus.

@@ -116,7 +116,8 @@ func _drape(delta: float) -> void:
 	if is_instance_valid(_weather) and _weather.director != null:
 		wind = _weather.director.state.wind()
 		rain = clampf(_weather.director.state.rain * 1.5, 0.0, 0.8)
-	_veils.advance(rig, motor, wind, rain, get_world_3d().direct_space_state, delta)
+	var space := get_world_3d().direct_space_state
+	_veils.advance(rig, motor, wind, rain, bed_level, space, delta)
 	var shake := 0.0007 * motor.airspeed * plan.hip_height if motor.flying else 0.0
 	var at := Vector3(motor.position.x, rig.pose[0].origin.y - 1.0, motor.position.y)
 	_sheet.drape(_veils.texels(), _veils.origin - at, shake, _veils.soak)

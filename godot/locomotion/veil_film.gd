@@ -15,6 +15,7 @@ const VIEWS := {
 	"face": [0.55, -0.12, 2.6],
 	"dessus": [PI, -1.15, 2.8],
 	"large": [PI - 0.6, -0.22, 4.6],
+	"proche": [PI - 0.6, -0.30, 3.0],
 	"derriere": [PI, -0.12, 4.6],
 	"dessous": [0.8, 0.55, 4.2],
 	"gros": [PI * 0.5 + 0.25, -0.05, 1.15],
@@ -105,7 +106,7 @@ func _look_for_moment() -> void:
 		for k in 6:
 			var name := "%s-%d" % [series[1], k]
 			if series[0] >= 0.0 and _time >= series[0] + 0.02 + k * 0.16 and not _done.has(name):
-				due = [name, ["large"]]
+				due = [name, ["proche"]]
 	if due.is_empty():
 		return
 	_done[due[0]] = true
