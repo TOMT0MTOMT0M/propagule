@@ -478,6 +478,8 @@ class Kit:
 
 	func ice() -> void:
 		var glass := Matter.ice()
+		# Le pied de la voûte : encoche bleue et saleté.
+		glass.set_shader_parameter("foot", den.position.y)
 		var snow := Matter.snow()
 		var at := dome(glass, 0.2, 0.018, 2.35)
 		cap(at, snow)

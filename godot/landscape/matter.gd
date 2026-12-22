@@ -3,6 +3,9 @@ extends RefCounted
 ## gravats. Rien n'y est droit ni uni : grain, salissure et bords déchiquetés.
 
 const Shapes := preload("shapes.gd")
+const IceShader := preload("shaders/ice.gdshader")
+
+static var _grain: ImageTexture
 
 
 static func _noise(seed_: int, frequency: float, size := 512) -> NoiseTexture2D:
@@ -50,16 +53,46 @@ static func salt() -> StandardMaterial3D:
 	return out
 
 
-static func ice() -> StandardMaterial3D:
-	var out := mineral(Color(0.58, 0.68, 0.74), Color(0.22, 0.29, 0.34), 0.14, 0.35, 0.9)
-	out.backlight_enabled = true
-	out.backlight = Color(0.14, 0.28, 0.36)
-	out.rim_enabled = true
-	out.rim = 0.35
-	out.emission_enabled = true
-	out.emission = Color(0.02, 0.05, 0.08)
-	out.emission_energy_multiplier = 0.35
+## Glace altérée, blanche en surface ; le bleu vient de l'épaisseur (shaders/ice.gdshader). Elle lit
+## la couleur de sommet comme une forme (creux, envers), pas comme une teinte.
+static func ice() -> ShaderMaterial:
+	var out := ShaderMaterial.new()
+	out.shader = IceShader
+	var normal := _noise(31, 0.03)
+	normal.as_normal_map = true
+	normal.bump_strength = 6.0
+	out.set_shader_parameter("grain", _ice_grain())
+	out.set_shader_parameter("bumps", normal)
 	return out
+
+
+## Trois bruits rangés dans une image : taches (rouge), fentes (vert), grain (bleu).
+static func _ice_grain() -> ImageTexture:
+	if _grain != null:
+		return _grain
+	const SIZE := 512
+	var channels: Array[PackedByteArray] = []
+	for k in 3:
+		var noise := FastNoiseLite.new()
+		noise.seed = 41 + k
+		noise.frequency = [0.006, 0.009, 0.09][k]
+		noise.fractal_octaves = [5, 1, 3][k]
+		if k == 1:
+			noise.noise_type = FastNoiseLite.TYPE_CELLULAR
+			noise.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+			noise.domain_warp_enabled = true
+			noise.domain_warp_amplitude = 18.0
+			noise.domain_warp_frequency = 0.02
+		channels.append(noise.get_seamless_image(SIZE, SIZE).get_data())
+	var data := PackedByteArray()
+	data.resize(SIZE * SIZE * 3)
+	for i in SIZE * SIZE:
+		for k in 3:
+			data[i * 3 + k] = channels[k][i]
+	var image := Image.create_from_data(SIZE, SIZE, false, Image.FORMAT_RGB8, data)
+	image.generate_mipmaps()
+	_grain = ImageTexture.create_from_image(image)
+	return _grain
 
 
 static func snow() -> StandardMaterial3D:

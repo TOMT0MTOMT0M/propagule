@@ -241,6 +241,13 @@ func _faceted(points: Array[Vector3], colors: Array[Color], count: int, flip := 
 	return b.commit(ArrayMesh.new())
 
 
+## Couleur (sRGB) d'une glace vue après `metres` de trajet de la lumière : le rouge part d'abord.
+func _through(metres: float) -> Color:
+	var red := 0.50 * exp(-0.28 * metres)
+	var lit := Color(red, 0.52 * exp(-0.052 * metres), 0.54 * exp(-0.005 * metres))
+	return lit.linear_to_srgb()
+
+
 ## La langue en un seul maillage, en coordonnées du monde : une face découpée en piliers de
 ## largeurs inégales séparés par des crevasses, puis la surface qui remonte la vallée.
 func _ice_tongue(rng: RandomNumberGenerator, front: float, mid: float) -> ArrayMesh:
@@ -304,15 +311,15 @@ func _ice_tongue(rng: RandomNumberGenerator, front: float, mid: float) -> ArrayM
 				var y := foot + (crest + 1.0) * t + 0.5 * noise.get_noise_2d(c[0] * 0.5, t * 9.0 + 7.0) * t
 				at = Vector3(px, y, z)
 				var dirt := smoothstep(-0.05, 0.35, noise.get_noise_2d(c[0] * 0.05, t * 1.2 + 20.0))
-				tone = Color(0.63, 0.66, 0.68).lerp(Color(0.42, 0.40, 0.37), dirt)
+				tone = Color(0.70, 0.71, 0.71).lerp(Color(0.48, 0.46, 0.43), dirt)
 				# Lits inclinés, dont quelques bandes chargées de roche.
 				var bed := sin(y * 0.75 + c[0] * 0.07 + 2.0 * noise.get_noise_1d(c[0] * 0.02 + 90.0))
 				tone = tone.lerp(Color(0.25, 0.22, 0.19), smoothstep(0.75, 1.0, bed) * 0.4)
-				tone = tone.lerp(Color(0.24, 0.50, 0.66), c[4] * (1.0 - 0.4 * t))
-				tone = tone.lerp(Color(0.12, 0.33, 0.50), smoothstep(0.02, 0.4, c[3]))
-				tone = tone.lerp(Color(0.02, 0.09, 0.17), smoothstep(0.4, 0.9, c[3]) * (1.0 - 0.6 * t))
+				tone = tone.lerp(_through(3.5), c[4] * (1.0 - 0.4 * t))
+				tone = tone.lerp(_through(5.0), smoothstep(0.08, 0.5, c[3]))
+				tone = tone.lerp(_through(8.0).darkened(0.65), smoothstep(0.4, 0.9, c[3]) * (1.0 - 0.6 * t))
 				# Pied : encoche bleue puis débris.
-				tone = tone.lerp(Color(0.09, 0.24, 0.34), smoothstep(0.22, 0.05, t))
+				tone = tone.lerp(_through(6.0).darkened(0.3), smoothstep(0.22, 0.05, t))
 				tone = tone.lerp(Color(0.21, 0.19, 0.17), smoothstep(0.1, 0.4, noise.get_noise_2d(c[0] * 0.12, 60.0)) * smoothstep(0.34, 0.1, t))
 				tone = tone.lerp(Color(0.82, 0.84, 0.87), smoothstep(0.9, 1.0, t) * (1.0 - c[3]))
 			else:
@@ -329,9 +336,9 @@ func _ice_tongue(rng: RandomNumberGenerator, front: float, mid: float) -> ArrayM
 				var y := foot + crest + 1.0 + (climb + hump - 1.7 * split) * broad
 				y = maxf(y, _ground.height(px, z) + (5.0 * broad - 1.0) * smoothstep(0.0, 0.15, d))
 				at = Vector3(px, y, z)
-				tone = Color(0.78, 0.80, 0.84).lerp(Color(0.52, 0.52, 0.51), smoothstep(0.0, 0.4, noise.get_noise_2d(c[0] * 0.06, back * 0.03 + 50.0)))
-				tone = tone.lerp(Color(0.20, 0.42, 0.57), split)
-				tone = tone.lerp(Color(0.08, 0.22, 0.34), c[3] * (1.0 - smoothstep(0.0, 0.3, d)))
+				tone = Color(0.79, 0.80, 0.81).lerp(Color(0.55, 0.55, 0.54), smoothstep(0.0, 0.4, noise.get_noise_2d(c[0] * 0.06, back * 0.03 + 50.0)))
+				tone = tone.lerp(_through(4.0), split * split)
+				tone = tone.lerp(_through(6.0).darkened(0.3), c[3] * (1.0 - smoothstep(0.0, 0.3, d)))
 				# Moraine médiane qui serpente et moraines de bord.
 				var line := absf(u - 0.22 - 0.12 * noise.get_noise_1d(back * 0.04 + 5.0))
 				var morain := maxf(1.0 - smoothstep(0.015, 0.07, line), smoothstep(0.68, 0.84, absf(u)))
