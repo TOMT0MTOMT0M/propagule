@@ -65,6 +65,8 @@ func _process(delta: float) -> void:
 		var wanted := _strength if _left[key] > 0.0 and night > 0.5 else 0.0
 		_fade[key] = move_toward(_fade[key], wanted, delta * 0.4)
 	_put("aurora", _fade[&"aurora"])
+	_shore._ambience.aurora(_fade[&"aurora"])
+	_shore._light.aurora = _fade[&"aurora"]
 	_put("shower", _fade[&"meteor_shower"])
 	var clear: bool = _shore.land.weather.sky.director.state.cloud < 0.6
 	if night > 0.8 and clear:
@@ -139,6 +141,7 @@ func _shoot_star() -> void:
 	_put("star_to", to)
 	_star = 0.0
 	_star_seconds = STAR_SECONDS
+	_shore._ambience.meteor()
 
 
 func _heading() -> Vector3:

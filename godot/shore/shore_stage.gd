@@ -4,7 +4,8 @@ extends Node3D
 ## sont dans `core_sim::shore` : on lui dit où sont les corps, elle répond, on montre.
 ##
 ## Arguments : `--autoplay` (pilote), `--haste` (abrège le jour), `--hour=N` (0 départ,
-## 1 crépuscule, 2 nuit), `--prowl` (chasseuse tout près), `--sky=clear|rain|snow|storm|thunder|fog`.
+## 1 crépuscule, 2 nuit), `--prowl` (chasseuse tout près),
+## `--sky=clear|rain|snow|storm|thunder|fog`.
 
 signal opened
 signal saved
@@ -16,12 +17,12 @@ signal shot_wanted(title: String, wait: float)
 const BroodView := preload("res://shore/brood_view.gd")
 const ShoreCamera := preload("res://shore/shore_camera.gd")
 const Climate := preload("res://weather/climate.gd")
+const Bindings := preload("res://ui/bindings.gd")
 const Controls := preload("res://shore/controls.gd")
 const Creature := preload("res://locomotion/creature.gd")
 const DayLight := preload("res://shore/day_light.gd")
 const Den := preload("res://shore/den.gd")
 const FlightPilot := preload("res://shore/flight_pilot.gd")
-const Hud := preload("res://shore/shore_hud.gd")
 const Land := preload("res://shore/landscape_stage.gd")
 const Lines := preload("res://shore/shore_lines.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
@@ -105,7 +106,7 @@ var _place := {}
 var _day := 1
 var _light: DayLight
 var _ambience: Node
-var _hud := Hud.new()
+var _hud := KeyHud.new()
 var _pilot: Pilot
 var _ready_to_play := false
 var _start := Vector2.ZERO
@@ -147,10 +148,21 @@ var _brooding := false
 var _family := 0
 var _genome := {}
 var _was_up := false
+## Sons du corps : ce qu'il faisait à l'image d'avant.
+var _was_under := false
+var _was_flying := false
+var _was_tuck := 0.0
+var _was_beat := 0.0
+## Trempé par une nage, et couché : pour s'ébrouer et se poser une seule fois.
+var _drenched := false
+var _was_resting := false
+## Les petits poussent encore.
+var _laying := false
 
 
 func _ready() -> void:
 	Controls.ensure()
+	Bindings.apply()
 	_day = int(state.get("day", 1))
 	if options.has("flight"):
 		_pilot = FlightPilot.new()
@@ -175,6 +187,8 @@ func _ready() -> void:
 		player.grow(CreatureBody.heir(cell), _coat())
 	var prey := _look(5, HUNTER_SIZE)
 	prey["organs"] = "hunter"
+	# Sa voix : la même à chaque reprise de la partie, propre à son genre.
+	hunter.species_seed = hash("hunter|%s|runner" % state.get("seed", "1"))
 	hunter.grow(CreatureBody.hunter(), prey)
 	land = Land.new()
 	add_child(land)
@@ -198,8 +212,14 @@ func _ready() -> void:
 	_camera = ShoreCamera.new(land, den)
 	_camera.fit(player)
 	_begin()
+	# La voix naît avec le corps, à son entrée dans l'arbre.
+	if hunter._voice != null and hunter._voice.body != null:
+		hunter._voice.body.genre = &"runner"
 	add_child(NightSky.new(self))
-	add_child(Snow.new(self))
+	var snow := Snow.new(self)
+	snow.dug.connect(_ambience.snow_dig)
+	snow.thrown.connect(_ambience.snow_throw)
+	add_child(snow)
 	_ready_to_play = true
 	_advance(1.0 / 60.0)
 	for i in 20:
@@ -211,8 +231,7 @@ func _exit_tree() -> void:
 	_hud.queue_free()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	# Le paysage règle la vue à sa main ; l'eau et le globe la veulent neutre.
-	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	get_viewport().scaling_3d_scale = 1.0
+	VideoSettings.apply(get_viewport())
 
 
 ## Accroche l'affichage à l'interface du jeu, à son échelle.
@@ -240,6 +259,7 @@ func snapshot() -> Dictionary:
 		"family": _family,
 		"mercy": state.get("mercy", true),
 		"hardy": state.get("hardy", false),
+		"breathed": state.get("breathed", false),
 		"shore": Marshalls.raw_to_base64(_sim.save()) if _sim != null and not _finished else "",
 	}
 
@@ -279,8 +299,9 @@ func nearest_plant(at: Vector2) -> Vector2:
 
 ## Les trois petits poussent dans des fils pendant que la mère dort.
 func _lay() -> void:
-	if not _young.is_empty():
+	if _laying or not _young.is_empty():
 		return
+	_laying = true
 	var recipe := Marshalls.base64_to_raw(str(state.get("body", "")))
 	if recipe.is_empty() or options.has("family"):
 		var cell := Marshalls.base64_to_raw(str(state.get("cell", "")))
@@ -292,11 +313,16 @@ func _lay() -> void:
 		var small := Creature.new()
 		small.grow(young["recipe"], _coat())
 		_young.append(small)
+		# Une image entre deux petits : l'écran ne se fige pas.
+		await get_tree().process_frame
+	_laying = false
 
 
 ## Le matin, devant le gîte : on regarde les trois, on en garde un.
 func _brood() -> void:
 	_lay()
+	while _laying:
+		await get_tree().process_frame
 	if _litter.is_empty():
 		return
 	for small in _young:
@@ -325,8 +351,10 @@ func _brood() -> void:
 	_hud.add_child(view)
 	_hud._column.hide()
 	shot_wanted.emit("12-portee", 3.0)
+	# La portée appelle une fois, d'une seule gorge.
+	_young[0].cry("brood")
 	_heir = await view.chosen
-	_young[_heir].cry("content")
+	_young[_heir].cry("chosen")
 	state["body"] = Marshalls.raw_to_base64(_litter[_heir]["recipe"])
 	print("SHORE: hatchling %d kept, nature %d" % [_heir, _litter[_heir]["nature"]])
 	view.queue_free()
@@ -350,6 +378,8 @@ func _adopt() -> void:
 		mother.queue_free()
 		player.rig.footfall.connect(_on_step.bind(player))
 		_camera.fit(player)
+		_was_flying = false
+		_was_under = false
 		_feel.queue_free()
 		_feel = AirFeel.new(self)
 		add_child(_feel)
@@ -419,6 +449,7 @@ func _begin() -> void:
 			_plants[node.position] = node
 	_ambience = AMBIENCE.instantiate()
 	add_child(_ambience)
+	_ambience.set_fauna_seed(int(state.get("seed", "1")))
 	_ambience.connect_weather(land.weather.sky)
 	var saved := Marshalls.base64_to_raw(str(state.get("shore", "")))
 	var sound := _begin_day(saved)
@@ -517,6 +548,7 @@ func _advance(delta: float) -> void:
 	_drive_hunter()
 	_carry(player, delta)
 	_carry(hunter, delta)
+	_voice_wings()
 	if _brooding:
 		for i in _young.size():
 			_young[i].rig.look_target = land.walker.camera.global_position
@@ -680,6 +712,7 @@ func _dry_way(at: Vector2, way: Vector2) -> Vector2:
 ## Eau, courant, obstacles, puis le corps.
 func _carry(body: Creature, delta: float) -> void:
 	var at := body.motor.position
+	var fall := Vector2(body.motor.speed, body.motor.rise).length()
 	var deep := _depth(body)
 	body.body.set_water(deep)
 	if deep > 0.02:
@@ -698,17 +731,67 @@ func _carry(body: Creature, delta: float) -> void:
 	if body.motor.flying:
 		_meet_trees(body, delta)
 		_gusts(body)
+	var aloft := body.motor.air == Creature.Motor.Air.FLIGHT
+	var sinking := absf(body.motor.rise)
 	body.advance(delta)
 	var in_water := _depth(body) > 0.06
-	if in_water and not _wet.get(body, false):
+	var flew := body.motor.air == Creature.Motor.Air.FLIGHT
+	var entered: bool = in_water and not _wet.get(body, false)
+	var left: bool = not in_water and _wet.get(body, false) and flew
+	if entered:
 		var surface := Vector3(at.x, land.water_level(at.y), at.y)
 		var force := clampf(body.motor.speed / 5.0, 0.1, 1.0)
 		land.splash(surface, force)
-		_ambience.footstep("eau", body.motor.mass * (1.0 + 3.0 * force))
-	elif not in_water and _wet.get(body, false) and body.motor.air == Creature.Motor.Air.FLIGHT:
+		if body != player or not body.motor.under:
+			_ambience.footstep("eau", body.motor.mass * (1.0 + 3.0 * force))
+	elif left:
 		land.splash(Vector3(at.x, land.water_level(at.y), at.y), 0.45)
-		_ambience.footstep("eau", body.motor.mass * 1.5)
+		if body != player:
+			_ambience.footstep("eau", body.motor.mass * 1.5)
 	_wet[body] = in_water
+	if body == player:
+		_voice_water(left, fall)
+		_voice_ground(aloft and not flew and not in_water, sinking)
+
+
+## Ce que le corps fait à la terre ferme : le choc d'un atterrissage, puis s'ébrouer au sec.
+func _voice_ground(touched: bool, sinking: float) -> void:
+	var able := player.motor
+	if touched:
+		_ambience.land(able.mass, sinking)
+	if able.swimming or able.under:
+		_drenched = true
+	elif _drenched and able.air == Creature.Motor.Air.GROUND and _depth(player) < 0.02:
+		_drenched = false
+		_ambience.shake(able.mass)
+
+
+## La surface passée : plongeon, sortie d'un bond, et la première inspiration de la partie.
+func _voice_water(leapt_out: bool, speed: float) -> void:
+	var under: bool = player.motor.under
+	if under != _was_under or leapt_out:
+		_ambience.dive(under, maxf(speed, absf(player.motor.rise)))
+	if _was_under and not under and not state.get("breathed", false):
+		_ambience.first_breath()
+		state["breathed"] = true
+	_was_under = under
+
+
+## Les voiles : un son par battement, la toile qui claque, l'air d'un plané.
+func _voice_wings() -> void:
+	var able := player.motor
+	var flying: bool = able.flying and not _finished
+	var opened_sails := flying and not _was_flying
+	var pulled_out := flying and _was_tuck > 0.5 and able.tuck <= 0.5
+	if opened_sails or pulled_out:
+		_ambience.wing(&"snap", clampf(able.airspeed / 12.0, 0.3, 1.0))
+	elif flying and able.flap > 0.3 and able.beat < _was_beat - 0.5:
+		_ambience.wing(&"beat", able.flap)
+	var gliding := flying and able.flap < 0.2 and able.tuck < 0.3
+	_ambience.set_glide(clampf(able.airspeed / 12.0, 0.2, 1.0) if gliding else 0.0)
+	_was_flying = flying
+	_was_tuck = able.tuck
+	_was_beat = able.beat
 
 
 ## En vol : le relief arrête, les arbres se contournent de justesse ou se heurtent.
@@ -781,6 +864,8 @@ func _on_step(at: Vector3, _normal: Vector3, yaw: float, radius: float, body: Cr
 		land.trail.step(flat, yaw + PI, radius * 3.2)
 		if sky.snow_depth > 0.02:
 			surface = "neige"
+		elif land.ground.sample(flat.x, flat.y).w > 0.5:
+			surface = "pierre"
 		elif sky.wetness > 0.5 or land.shore_gap(flat) < 1.2:
 			surface = "boue"
 	var away := 0.0 if body == player else flat.distance_to(player.motor.position)
@@ -812,7 +897,9 @@ func _follow_weather() -> void:
 		land._on_weather(values)
 		_light.take_day()
 	_ambience.set_water_distance(land.shore_gap(player.motor.position))
-	_ambience.animals = _light.night < 0.6 and now["mood"] < 3
+	# La nuit a ses bêtes : seule la chasse les fait taire.
+	_ambience.animals = now["mood"] < 3
+	_ambience.set_night(_light.night)
 
 
 ## La caméra cadre seule (`shore_camera.gd`) : on ne lui passe que le corps et l'état.
@@ -827,10 +914,25 @@ func _show(_delta: float) -> void:
 		_choke_at = _time + CHOKE_EVERY
 		player.cry("pain")
 		_ambience.footstep("eau", 30.0)
+	_breathe()
+	if now["resting"] and not _was_resting:
+		_ambience.lie_down(player.motor.mass)
+	_was_resting = now["resting"]
 	# Sans anneau à l'écran, le corps le dit déjà : il grelotte, halète, ses lueurs pâlissent.
 	player.shiver = clampf((0.65 - now["heat"]) / 0.5, 0.0, 1.0)
 	player.parched = clampf((0.6 - now["thirst"]) / 0.5, 0.0, 1.0)
 	player.glow(clampf(now["hunger"] / 0.6, 0.2, 1.0))
+	(
+		player
+		. set_voice_state(
+			{
+				"hunger": 1.0 - now["hunger"],
+				"cold": 1.0 - now["heat"],
+				"fatigue": 1.0 - player.motor.breath,
+				"fear": 1.0 if now["mood"] in [3, 4] else 0.0,
+			}
+		)
+	)
 	var camera: Camera3D = land.walker.camera
 	var gap := player.motor.position.distance_to(den.place)
 	var wanted: bool = now["hour"] > 0.7 and not now["sheltered"] and gap > 3.0
@@ -844,6 +946,17 @@ func _show(_delta: float) -> void:
 		var ahead := Vector2(-sin(_camera.yaw), -cos(_camera.yaw))
 		angle = ahead.angle_to(way)
 	_hud.threaten(angle)
+
+
+## Le souffle entendu suit l'effort, au rythme que le corps montre (`creature.gd`).
+func _breathe() -> void:
+	var able := player.motor
+	var effort := clampf(able.speed / able.top_speed, 0.0, 1.0)
+	if able.flying:
+		effort = able.flap
+	effort = maxf(effort, maxf(1.0 - able.breath, player.parched * 0.85))
+	var rate := lerpf(1.6, 9.0, effort) / sqrt(player.plan.hip_height) / TAU
+	_ambience.set_breath(rate, 0.12 + 0.88 * effort, player.shiver)
 
 
 ## Place d'un point du monde dans l'affichage ; hors champ, il glisse au bord de l'écran.
@@ -872,11 +985,11 @@ func _show_bare() -> void:
 func _hear(event: Dictionary) -> void:
 	match int(event["type"]):
 		ShoreSim.ATE:
-			_ambience.footstep("herbe", 6.0)
+			_ambience.chew(&"tendre")
 			_show_bare()
 			shot_wanted.emit("08-manger", 0.1)
 		ShoreSim.DRANK:
-			_ambience.footstep("eau", 4.0)
+			_ambience.drink()
 			land.trail.ripple(player.motor.position, 0.12, -0.4)
 			shot_wanted.emit("07-boire", 1.2)
 		ShoreSim.WARNED:
@@ -992,7 +1105,7 @@ func _say(id: String) -> void:
 	_line_times[id] = told + 1
 	_line_rank = line["rank"]
 	_line_age = 0.0
-	var words: String = line["text"].format(Lines.KEYS[_pad])
+	var words := Lines.text(id, _pad)
 	spoke.emit(words, line["rank"] == 3)
 	if options.has("autoplay"):
 		print("SHORE: %5.1f s  %s" % [_time, words])
@@ -1002,6 +1115,8 @@ func _say(id: String) -> void:
 func _coach(delta: float) -> String:
 	var able := player.motor
 	var flies := able.flight in ["Flap", "Hover", "Burst"]
+	# Des voiles sans muscle : elles planent, elles ne battent pas.
+	var sails := able.flight == "Glide"
 	if able.flying:
 		_flapped += delta * float(able.flap > 0.5)
 		_glided += delta * float(able.flap < 0.2 and able.tuck < 0.3)
@@ -1011,23 +1126,30 @@ func _coach(delta: float) -> String:
 		return "under"
 	if able.swimming:
 		return "" if _dived else "dive"
-	if not flies or now["sheltered"]:
+	if not (flies or sails) or now["sheltered"]:
 		return ""
 	if able.flying:
 		if able.breath < 0.25:
 			return "spent"
 		if land.weather.sky.director.state.rain > 0.5:
 			return "foul"
-		if _flapped < 2.5:
+		if flies and _flapped < 2.5:
 			return "flap"
 		if _glided < 2.5:
 			return "glide"
 		return "stoop" if not _stooped and able.altitude > 5.0 else ""
-	if _flapped > 0.0:
+	return _first_flight(flies)
+
+
+## Pas encore volé : le décollage, puis les ailes une fois en l'air.
+func _first_flight(flies: bool) -> String:
+	if _flapped > 0.0 or _glided > 0.0:
 		return ""
-	if able.air == Creature.Motor.Air.FLIGHT:
-		return "flap"
-	return "wings" if _time > 5.0 else ""
+	if player.motor.air == Creature.Motor.Air.FLIGHT:
+		return "flap" if flies else "sail"
+	if _time <= 5.0:
+		return ""
+	return "wings" if flies else "sail"
 
 
 ## Un conseil à la fois, quand rien de plus pressé n'est affiché.
@@ -1045,7 +1167,8 @@ func _advise(delta: float) -> void:
 		_say(lesson)
 		if _line_age == 0.0:
 			_lesson = lesson
-			_hud.coach(lesson, _pad)
+			# La pastille du vol plané seul : courir pour l'élan.
+			_hud.coach("wings" if lesson == "sail" else lesson, _pad)
 	if _line_age < LINE_SECONDS + 1.5:
 		return
 	var hour: float = now["hour"]
@@ -1075,11 +1198,16 @@ func _advise(delta: float) -> void:
 				return
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventJoypadButton:
+## Quel périphérique parle : vu avant que l'interface ne garde l'appui pour elle.
+func _input(event: InputEvent) -> void:
+	var tilted := event is InputEventJoypadMotion and absf(event.axis_value) > 0.5
+	if event is InputEventJoypadButton or tilted:
 		_pad = true
 	elif event is InputEventKey or event is InputEventMouseButton:
 		_pad = false
+
+
+func _unhandled_input(event: InputEvent) -> void:
 	if not _ready_to_play or _pilot != null:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -1096,3 +1224,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		player.jump()
 	elif event.is_action_pressed("creature_call"):
 		player.cry("call")
+
+
+## Les pastilles de l'affichage montrent les touches réassignées.
+class KeyHud:
+	extends "res://shore/shore_hud.gd"
+
+	func _label_caps(key: String, pad: String) -> void:
+		var action: String = Lines.CAPS.get(key, "")
+		if action.is_empty():
+			super(key, pad)
+		else:
+			super(Bindings.key_name(action), Bindings.pad_name(action))

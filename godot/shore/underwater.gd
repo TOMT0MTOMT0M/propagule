@@ -1,12 +1,11 @@
 extends Node3D
 ## Sous la surface : air teinté et brume courte, rayons qui descendent, grains en suspension,
-## bulles, image qui ondule, sons étouffés. Tout suit l'œil et se défait en ressortant.
+## bulles, image qui ondule, sons étouffés (`set_submerged` de l'ambiance). Tout suit l'œil
+## et se défait en ressortant.
 
 const HAZE := Color(0.045, 0.20, 0.19)
 const DEPTH_FOG := 0.13
 const SHAFTS := 16
-## Coupure du son sous l'eau, en hertz.
-const MUFFLED := 650.0
 
 const LENS := """
 shader_type canvas_item;
@@ -52,7 +51,6 @@ var _shafts: Array[MeshInstance3D] = []
 var _motes: CPUParticles3D
 var _bubbles: CPUParticles3D
 var _kept := {}
-var _muffle := AudioEffectLowPassFilter.new()
 var _clock := 0.0
 
 
@@ -97,11 +95,6 @@ func _ready() -> void:
 	_bubbles.emission_sphere_radius = 0.12
 	_bubbles.gravity = Vector3(0.0, 0.7, 0.0)
 	_bubbles.initial_velocity_max = 0.25
-	_muffle.cutoff_hz = MUFFLED
-
-
-func _exit_tree() -> void:
-	_hush(false)
 
 
 ## Après la caméra, à chaque image.
@@ -160,16 +153,7 @@ func _switch(sunk: bool) -> void:
 	_layer.visible = sunk
 	for ray in _shafts:
 		ray.visible = sunk
-	_hush(sunk)
-
-
-func _hush(on: bool) -> void:
-	var bus := 0
-	for i in range(AudioServer.get_bus_effect_count(bus) - 1, -1, -1):
-		if AudioServer.get_bus_effect(bus, i) == _muffle:
-			AudioServer.remove_bus_effect(bus, i)
-	if on:
-		AudioServer.add_bus_effect(bus, _muffle)
+	_shore._ambience.set_submerged(1.0 if sunk else 0.0)
 
 
 func _specks(amount: int, size: float, tone: Color, life: float) -> CPUParticles3D:

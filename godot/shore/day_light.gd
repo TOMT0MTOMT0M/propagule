@@ -8,6 +8,9 @@ const MOON := Vector2(30.0, -62.0)
 const MOON_TONE := Color(0.60, 0.72, 1.0)
 const MOON_POWER := 1.7
 const NIGHT_AIR := Color(0.30, 0.44, 0.74)
+const AURORA_AIR := Color(0.30, 0.80, 0.60)
+## Air de la nuit : assez clair pour lire les pentes et les falaises.
+const NIGHT_POWER := 1.8
 const LOW_TONE := Color(1.0, 0.42, 0.16)
 ## Nuit réussie : le soleil monte encore de tant de degrés, doré, à travers une brume qui passe.
 const DAWN_LIFT := 13.0
@@ -17,6 +20,8 @@ const DAWN_MIST := 0.0038
 const SKY_STEP := 0.6
 
 var night := 0.0
+## Force de l'aurore, de 0 à 1 : elle teinte l'air de la nuit (posée par le ciel de nuit).
+var aurora := 0.0
 
 var _land: Node3D
 var _day_power := 4.4
@@ -25,6 +30,8 @@ var _fog_power := 0.55
 var _seen := INF
 ## Densité de la brume volumétrique avant l'aube, ou -1.
 var _mist := -1.0
+## L'éclairage global du profil étouffe l'air de nuit : on le coupe quand il fait déjà sombre.
+var _bounce := true
 
 
 func _init(land: Node3D) -> void:
@@ -71,9 +78,10 @@ func apply(hour: float, rise := 0.0) -> void:
 	_land._contact.sun = sun.basis.z
 	var air: Environment = _land._environment
 	air.background_energy_multiplier = lerpf(1.0, 0.075, night)
-	air.ambient_light_color = NIGHT_AIR
+	air.ambient_light_color = NIGHT_AIR.lerp(AURORA_AIR, 0.5 * aurora * night)
 	air.ambient_light_sky_contribution = 1.0 - 0.92 * night
-	air.ambient_light_energy = lerpf(air.ambient_light_energy, 1.5, night)
+	air.ambient_light_energy = lerpf(air.ambient_light_energy, NIGHT_POWER, night)
+	_set_bounce(air, night)
 	air.adjustment_saturation = 1.0 - 0.35 * night
 	air.fog_light_energy = _fog_power * lerpf(1.0, 0.05, night)
 	air.volumetric_fog_ambient_inject = 0.12 * (1.0 - night)
@@ -97,3 +105,18 @@ func apply(hour: float, rise := 0.0) -> void:
 
 func _way(high: float, turn: float) -> Vector3:
 	return Basis.from_euler(Vector3(deg_to_rad(-high), PI + deg_to_rad(turn), 0.0)).z
+
+
+## Bascule avec un écart entre l'aller et le retour, pour ne pas clignoter au crépuscule.
+func _set_bounce(air: Environment, dark: float) -> void:
+	var wanted := _bounce
+	if dark > 0.85:
+		wanted = false
+	elif dark < 0.6:
+		wanted = true
+	if wanted == _bounce:
+		return
+	_bounce = wanted
+	var profile: Variant = _land.get("_profile")
+	var allowed: bool = profile is Dictionary and bool(profile.get("sdfgi", false))
+	air.sdfgi_enabled = wanted and allowed

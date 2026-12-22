@@ -21,7 +21,7 @@ const PITCH_FLIGHT := -0.24
 const LOOK_HOLD := 1.5
 const LOOK_EASE := 1.2
 ## Vitesse de recalage la plus vive, en radians par seconde.
-const TURN_MOST := 1.8
+const TURN_MOST := 2.4
 ## Au-delà, l'ancre ne glisse plus : le corps a été déplacé d'un coup.
 const LEAP := 6.0
 
@@ -131,7 +131,11 @@ func follow(
 	var sunk := smoothstep(0.0, 1.0, _sunk)
 	var ahead := Vector3(sin(able.heading), 0.0, cos(able.heading))
 	_lead = ahead if fresh else _lead.lerp(ahead, _ease(3.0, delta))
-	var target := _anchor + Vector3.UP * hip * 0.75 + _lead * soar * (1.2 + 1.6 * _rush)
+	# En virage, le regard ne devance plus le corps : sinon il glisse vers un coin de l'image.
+	var lined := clampf(cos(angle_difference(yaw, able.heading + PI)), 0.0, 1.0)
+	var target := (
+		_anchor + Vector3.UP * hip * 0.75 + _lead * soar * lined * lined * (0.8 + 1.2 * _rush)
+	)
 	var turn := Basis.from_euler(Vector3(pitch, yaw, 0.0))
 	# En vol, le recul suit l'envergure et la vitesse, sans dépasser une borne.
 	var far := clampf(
@@ -230,7 +234,7 @@ func _recentre(delta: float, player: Creature, autopilot: bool) -> void:
 		var hold := idle * _borne
 		if not toward:
 			var gap := angle_difference(yaw, behind)
-			yaw += clampf(gap * 2.0, -TURN_MOST, TURN_MOST) * delta * hold
+			yaw += clampf(gap * 3.0, -TURN_MOST, TURN_MOST) * delta * hold
 		var slope := PITCH_FLIGHT + clampf(_rise * 0.04, -0.5, 0.1)
 		if able.under:
 			slope = -0.05 + able.pitch * 0.4

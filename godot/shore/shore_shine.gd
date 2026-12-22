@@ -18,6 +18,8 @@ var _glow := OmniLight3D.new()
 var _shades: Array[Decal] = []
 var _eyes: Array[MeshInstance3D] = []
 var _eye_light := OmniLight3D.new()
+## Envergure de chaque corps, mesurée une fois.
+var _spans := {}
 var _clock := 0.0
 
 
@@ -109,7 +111,9 @@ func _ground_bodies() -> void:
 		var aloft: float = 1.0 if body.motor.flying else 0.0
 		var reach: float = hip * 3.0 + 25.0 * aloft
 		_shades[i].visible = _shore.land.depth_at(at) < 0.05 and high < reach
-		var wide: float = lerpf(hip * 1.5, body.span() * 0.8, aloft)
+		if not _spans.has(body):
+			_spans[body] = body.span()
+		var wide: float = lerpf(hip * 1.5, _spans[body] * 0.8, aloft)
 		_shades[i].size = Vector3(wide, maxf(hip * 0.9, 0.35), hip * 2.8)
 		_shades[i].albedo_mix = 1.0 - 0.7 * aloft * clampf(high / reach, 0.0, 1.0)
 		_shades[i].global_transform = Transform3D(
