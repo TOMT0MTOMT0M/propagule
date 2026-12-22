@@ -32,9 +32,9 @@ func _init(names: Array[StringName], side := Control.SIZE_SHRINK_BEGIN) -> void:
 
 
 ## Verre dense et encre sombre, lisibles sur une eau comme sur un ciel.
-func steady() -> void:
-	_body.tune({"solidity": 0.6})
-	_ink.set_shader_parameter("solidity", 0.6)
+func steady(density := 0.6) -> void:
+	_body.tune({"solidity": density})
+	_ink.set_shader_parameter("solidity", density)
 
 
 ## Remplit la pastille de rouge-orangé, ou la rend au verre nu.
@@ -48,6 +48,18 @@ func warn(title: StringName, on: bool) -> void:
 		label.add_theme_color_override("font_color", Color.WHITE)
 	else:
 		label.remove_theme_color_override("font_color")
+
+
+## Liquide dans la pastille, de 0 à 1 depuis la gauche : un temps qui s'écoule. L'encre claire
+## cernée reste lisible sur la part pleine comme sur la part vide.
+func fill(title: StringName, level: float, liquid: Color) -> void:
+	_body.tune({"liquid": liquid})
+	var label: VesicleLabel = _labels[title]
+	_body.set_level(label, level)
+	label.material = null
+	label.add_theme_color_override("font_color", Color.WHITE)
+	label.add_theme_color_override("font_outline_color", Color(Membrane.SHADE, 0.85))
+	label.add_theme_constant_override("outline_size", 7)
 
 
 ## Un texte vide retire la pastille.

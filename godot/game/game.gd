@@ -27,8 +27,16 @@ const ResultCard := preload("res://game/result_card.gd")
 const SaveFile := preload("res://game/save_file.gd")
 const Sites := preload("res://globe/sites.gd")
 const SoundDirector := preload("res://audio/sound_director.gd")
+const Video := preload("res://bake/video.gd")
 const World := preload("res://game/game_world.gd")
 const GLOBE := "res://scenes/globe_proof.tscn"
+## Les cartes de la planète, lues pendant le voile plutôt qu'à l'ouverture du globe.
+const GLOBE_DATA: Array[String] = [
+	"res://globe/data/clouds.res",
+	"res://globe/data/color.res",
+	"res://globe/data/height.res",
+	"res://globe/data/masks.res",
+]
 const OPENING := "res://scenes/opening_proof.tscn"
 const WORLD := "res://scenes/game_world.tscn"
 const SHORE := "res://shore/shore_stage.gd"
@@ -77,6 +85,7 @@ var _guide: Guide
 var _progress := Progress.new()
 var _sound: SoundDirector
 var _camera_man: Photographer
+var _was_touching := false
 var _curtain := ColorRect.new()
 var _changing := false
 var _loading := Loading.new(_curtain)
@@ -113,6 +122,7 @@ func _ready() -> void:
 	_ui.screen_changed.connect(_on_screen_changed)
 	_ui.draft_chosen.connect(func(index: int) -> void: _world.choose(index))
 	_make_guide()
+	Video.changed().connect(_on_video_changed)
 	_ui.guide_toggled.connect(_on_guide_toggled)
 	_ui.set_guide_option(_guide.enabled)
 	_hang_curtain()
@@ -144,10 +154,15 @@ func _process(delta: float) -> void:
 		return
 	var me := _world.me
 	_ui.show_player(me, "Surcroît : tu luis et tu attires" if _world.surplus else "")
+	_ui.cell_notes().watch(_world, delta)
 	_guide.watch(_world, _ui.veil().visible)
 	_sound.set_danger(_world.danger)
 	_sound.set_player_size(me["tier"] / TOP_TIER)
 	_sound.set_effort(me["bursting"], me["burst_wait"])
+	_sound.set_energy(me.get("energy", 1.0))
+	if _world.touching and not _was_touching:
+		_sound.play_event("brush")
+	_was_touching = _world.touching
 	_played += delta
 	_watch_finish(delta, me)
 	_run_script(me)
@@ -388,7 +403,7 @@ func _make_guide() -> void:
 
 func _choose_site() -> void:
 	var veil := await _loading.behind(
-		[GLOBE],
+		[GLOBE] + GLOBE_DATA,
 		&"globe",
 		"La planète tourne jusqu’à toi…",
 		func() -> void:
@@ -496,7 +511,8 @@ func _link_buttons() -> void:
 		if button.get_parent() is GameUi.DraftCards:
 			button.mouse_entered.connect(_click.bind("draft_hover"))
 		else:
-			button.pressed.connect(_click.bind("ui_confirm"))
+			var back: bool = button is Button and button.text.begins_with("Retour")
+			button.pressed.connect(_click.bind("ui_back" if back else "ui_accept"))
 
 
 func _click(event: String) -> void:
@@ -546,9 +562,11 @@ func _open_kyste() -> void:
 	_kyste.applied.connect(_reshape)
 	_ui.root().add_child(_kyste)
 	_link_buttons()
+	_sound.play_event("shell_clap", 0.7)
 
 
 func _close_kyste() -> void:
+	_sound.play_event("shell_clap", 0.7)
 	_kyste.queue_free()
 	_kyste = null
 	_world.process_mode = PROCESS_MODE_INHERIT
@@ -813,6 +831,15 @@ func _on_shore_choice(id: StringName) -> void:
 	_draw_curtain(0.0, 0.8)
 
 
+## Le paysage de la rive relit les réglages d'image dès qu'ils changent.
+func _on_video_changed(_key: String) -> void:
+	if _shore == null:
+		return
+	var land: Variant = _shore.get("land")
+	if land != null and land.has_method("apply_video"):
+		land.apply_video()
+
+
 func _on_guide_toggled(on: bool) -> void:
 	_guide.enabled = on
 	if _shore != null:
@@ -853,6 +880,7 @@ func _on_event(event: Dictionary) -> void:
 			_sound.play_event("divide")
 		World.DRAFTS:
 			_ui.offer(_world.drafts(), _world)
+			_sound.play_event("draft_offer")
 			_shoot("3-ebauches", 1.2)
 		World.DRAFTED:
 			_sound.play_event("draft_pick")

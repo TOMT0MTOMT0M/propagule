@@ -33,6 +33,11 @@ func join(body: GlassBody) -> void:
 	_place()
 
 
+## Replace la goutte après un `set_value_no_signal`.
+func show_state() -> void:
+	_place()
+
+
 func _gui_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_left", true):
 		value -= step

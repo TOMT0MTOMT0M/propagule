@@ -5,6 +5,7 @@ extends "res://ui/cell_ui.gd"
 signal draft_chosen(index: int)
 signal guide_toggled(on: bool)
 
+const CellNotes := preload("res://game/cell_notes.gd")
 const Chips := preload("res://game/chips.gd")
 const DeathVeil := preload("res://game/death_veil.gd")
 const DraftCards := preload("res://game/draft_cards.gd")
@@ -23,6 +24,7 @@ var _cards := DraftCards.new()
 var _divide_keys := Node2D.new()
 var _divisible := false
 var _veil := DeathVeil.new()
+var _cell_notes := CellNotes.new()
 var _scrim := ColorRect.new()
 var _guide_switch := VesicleSwitch.new()
 var _longest_wait := 0.0
@@ -34,6 +36,8 @@ func _init() -> void:
 	for part: Control in [_status, _notice, _prompt, _cards]:
 		_root.add_child(part)
 		part.hide()
+	_cell_notes.hide()
+	_root.add_child(_cell_notes)
 	_root.add_child(_veil)
 	_scrim.color = Color(0.01, 0.04, 0.05, 0.42)
 	_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -80,6 +84,7 @@ func open(wanted: StringName) -> void:
 	for part: Control in [_status, _notice, _prompt]:
 		part.visible = wanted == &"hud"
 	_notice.visible = wanted in [&"hud", &"shore"]
+	_cell_notes.visible = wanted == &"hud"
 	_scrim.visible = wanted == &"result"
 	_cards.visible = wanted == &"hud" and _cards.get_meta(&"open", false)
 
@@ -87,6 +92,11 @@ func open(wanted: StringName) -> void:
 ## Replace les menus une fois que leurs tailles sont connues.
 func layout_soon() -> void:
 	_layout.call_deferred()
+
+
+## Les mots posés près de la cellule : refus de la bouche, souffle.
+func cell_notes() -> CellNotes:
+	return _cell_notes
 
 
 func home() -> MainMenu:

@@ -1,12 +1,14 @@
 extends "res://ui/settings_page.gd"
-## « Image » : un préréglage, chaque réglage séparément, puis l'écran. Tout est rangé par
-## `VideoSettings` (`bake/video.gd`). Un passage en plein écran (ou en fenêtre) se confirme,
-## sinon il est annulé au bout de quelques secondes.
+## « Image » en onglets : le préréglage et l'écran, puis chaque effet du paysage, tiré de sa
+## liste (`video_presets.gd`). Tout est rangé par `VideoSettings` (`bake/video.gd`). Un passage
+## en plein écran (ou en fenêtre) se confirme, sinon il est annulé au bout de quelques secondes.
 
 const Video := preload("res://bake/video.gd")
 const VideoPresets := preload("res://ui/video_presets.gd")
 const CONFIRM_SECONDS := 10.0
 const CHOICE_WIDTH := 500.0
+const SLIDER_WIDTH := 390.0
+const GENERAL := "Général"
 const CUSTOM := 4
 const PRESET_WORDS: Array[String] = ["Bas", "Moyen", "Élevé", "Ultra", "Personnalisé"]
 ## Dans l'ordre de `VideoSettings.SHARPNESS`.
@@ -17,14 +19,17 @@ const SCREEN_WORDS: Array[String] = ["Fenêtre", "Plein écran"]
 
 var _preset := VesicleChoice.new(PRESET_WORDS, CUSTOM)
 var _sharp := VesicleChoice.new(SHARP_WORDS)
-## clé de l'effet -> choix
-var _levels := {}
+## clé de l'effet -> interrupteur, curseur ou choix
+var _widgets := {}
+var _tabs: Array[VesicleButton] = []
+var _pages: Array[VBoxContainer] = []
+var _tab_row: HBoxContainer
 var _fps := VesicleChoice.new(FPS_WORDS)
 var _screen := VesicleChoice.new(SCREEN_WORDS)
 var _vsync: VesicleSwitch
 var _cache: Label
 var _empty: VesicleButton
-var _cards: Array[Control] = []
+var _card: Control
 var _foot: HBoxContainer
 var _ask: Control
 var _revert: VesicleButton
@@ -35,35 +40,37 @@ var _previous := false
 
 func _init() -> void:
 	super(960.0)
-	add_theme_constant_override("separation", 14)
+	add_theme_constant_override("separation", 22)
 	add_title("Image")
-	var quality := add_card()
-	_cards.append(quality.get_parent())
-	_add_choice(quality, "Préréglage", _preset)
-	_preset.chosen.connect(_on_preset)
-	_add_choice(quality, "Netteté de la 3D", _sharp)
-	_sharp.chosen.connect(_on_sharp)
-	for effect: Array in VideoPresets.EFFECTS:
-		var choice := VesicleChoice.new(VideoPresets.LEVEL_NAMES)
-		_add_choice(quality, effect[1], choice)
-		choice.chosen.connect(_on_level.bind(effect[0]))
-		_levels[effect[0]] = choice
+	_tab_row = HBoxContainer.new()
+	_tab_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_tab_row.add_theme_constant_override("separation", 30)
+	add_child(_tab_row)
+	var card := add_card()
+	_card = card.get_parent()
+	var rows := VideoPresets.PAGE_ROWS
+	card.custom_minimum_size.y = rows * ROW + (rows - 1) * 6.0
 
-	var display := add_card()
-	_cards.append(display.get_parent())
-	_add_choice(display, "Images par seconde", _fps)
-	_fps.chosen.connect(func(index: int) -> void: Video.put("max_fps", FPS[index]))
-	_add_choice(display, "Affichage", _screen)
-	_screen.chosen.connect(_on_screen)
-	var line := add_line(display, "Image sans déchirure")
-	_vsync = add_switch(line, Video.value("vsync"), inlay)
-	_vsync.toggled.connect(_on_vsync)
-	_build_cache(display)
+	_build_general(_page(card, GENERAL))
+	var options := VideoPresets.options()
+	for first in range(0, options.size(), rows):
+		var words: String = VideoPresets.PAGE_NAMES[mini(first / rows, 2)]
+		var page := _page(card, words)
+		var glass := new_inlay(page)
+		for option: Dictionary in options.slice(first, first + rows):
+			_add_option(page, option, glass)
 
 	_build_question()
 	_foot = add_foot()
 	add_back(_foot)
-	focus_first(_preset)
+	focus_first(_tabs[0])
+	show_page(0)
+
+
+func show_page(index: int) -> void:
+	for i in _pages.size():
+		_pages[i].visible = i == index
+		_tabs[i].modulate = Color.WHITE if i == index else Color(1, 1, 1, 0.55)
 
 
 func open() -> void:
@@ -99,12 +106,9 @@ func ask(previous: bool) -> void:
 ## Relit les réglages sans rien enregistrer.
 func refresh() -> void:
 	_show_cache()
-	var base := Video.preset_index()
-	var custom := false
-	for key: String in _levels:
-		custom = custom or Video.has(key)
-		_levels[key].show_choice(clampi(int(Video.value(key, base)), 0, 3))
-	_preset.show_choice(CUSTOM if custom else base)
+	for option: Dictionary in VideoPresets.options():
+		_show_option(option)
+	_preset.show_choice(CUSTOM if VideoPresets.is_custom() else Video.preset_index())
 	_sharp.show_choice(_nearest_sharpness(float(Video.value("scale"))))
 	_fps.show_choice(maxi(FPS.find(int(Video.value("max_fps"))), 0))
 	_screen.show_choice(1 if Video.value("fullscreen") else 0)
@@ -161,13 +165,101 @@ func _on_sharp(index: int) -> void:
 	Video.apply(get_viewport())
 
 
-## Revenir à la valeur du préréglage efface le réglage séparé.
-func _on_level(index: int, key: String) -> void:
-	if index == Video.preset_index():
-		Video.forget(key)
+func _page(card: VBoxContainer, words: String) -> VBoxContainer:
+	var tab := VesicleButton.new(words, &"", 54.0)
+	tab.custom_minimum_size.x = 250.0
+	tab.pressed.connect(show_page.bind(_pages.size()))
+	_tabs.append(add_button(tab, _tab_row))
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 6)
+	card.add_child(page)
+	_pages.append(page)
+	return page
+
+
+func _build_general(page: VBoxContainer) -> void:
+	_add_choice(page, "Préréglage", _preset)
+	_preset.chosen.connect(_on_preset)
+	_add_choice(page, "Netteté de la 3D", _sharp)
+	_sharp.chosen.connect(_on_sharp)
+	_add_choice(page, "Images par seconde", _fps)
+	_fps.chosen.connect(func(index: int) -> void: Video.put("max_fps", FPS[index]))
+	_add_choice(page, "Affichage", _screen)
+	_screen.chosen.connect(_on_screen)
+	var line := add_line(page, "Image sans déchirure")
+	_vsync = add_switch(line, Video.value("vsync"), new_inlay(page))
+	_vsync.toggled.connect(_on_vsync)
+	_build_cache(page)
+
+
+## Une ligne par entrée de la liste du paysage : interrupteur, choix ou curseur.
+func _add_option(page: VBoxContainer, option: Dictionary, glass: GlassBody) -> void:
+	var key: String = option["key"]
+	var line := add_line(page, option["label"])
+	if option["type"] == "bool":
+		var switch := add_switch(line, VideoPresets.current(key), glass)
+		switch.toggled.connect(func(on: bool) -> void: _keep(key, on))
+		_widgets[key] = switch
+	elif option.has("choices"):
+		var words: Array[String] = []
+		for value: Variant in option["choices"]:
+			words.append(str(value))
+		var choice := VesicleChoice.new(words)
+		choice.custom_minimum_size.x = SLIDER_WIDTH + 106.0
+		line.add_child(choice)
+		choice.chosen.connect(func(index: int) -> void: _keep(key, option["choices"][index]))
+		_widgets[key] = choice
 	else:
-		Video.put(key, index)
-	refresh()
+		var slider := VesicleSlider.new()
+		slider.custom_minimum_size.x = SLIDER_WIDTH
+		slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		slider.min_value = option["min"]
+		slider.max_value = option["max"]
+		slider.step = option["step"]
+		line.add_child(slider)
+		var shown := Label.new()
+		shown.custom_minimum_size.x = 90.0
+		shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		shown.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		line.add_child(shown)
+		slider.join(glass)
+		slider.set_meta(&"shown", shown)
+		slider.value_changed.connect(
+			func(value: float) -> void:
+				shown.text = _amount(option, value)
+				_keep(key, int(value) if option["type"] == "int" else snappedf(value, 0.01))
+		)
+		_widgets[key] = slider
+
+
+## Montre la valeur en cours sans rien enregistrer.
+func _show_option(option: Dictionary) -> void:
+	var key: String = option["key"]
+	var value: Variant = VideoPresets.current(key)
+	var widget: Control = _widgets[key]
+	if widget is VesicleSwitch:
+		widget.set_pressed_no_signal(value)
+		widget.show_state()
+	elif widget is VesicleChoice:
+		widget.show_choice(maxi(option["choices"].find(value), 0))
+	else:
+		widget.set_value_no_signal(value)
+		widget.show_state()
+		widget.get_meta(&"shown").text = _amount(option, value)
+
+
+## Des mètres pour la portée des ombres, des pas pour les reflets, sinon une part.
+func _amount(option: Dictionary, value: float) -> String:
+	if option["type"] == "int":
+		return str(int(value))
+	if option["max"] > 10.0:
+		return "%d m" % roundi(value)
+	return _percent(value)
+
+
+func _keep(key: String, wanted: Variant) -> void:
+	VideoPresets.keep(key, wanted)
+	_preset.show_choice(CUSTOM if VideoPresets.is_custom() else Video.preset_index())
 
 
 func _on_vsync(on: bool) -> void:
@@ -209,8 +301,8 @@ func _show_countdown() -> void:
 
 ## La question prend la place des réglages : rien d'autre ne se touche.
 func _swap(asking: bool) -> void:
-	for card in _cards:
-		card.visible = not asking
+	_card.visible = not asking
+	_tab_row.visible = not asking
 	_foot.visible = not asking
 	_ask.visible = asking
 	_recenter.call_deferred()
@@ -230,4 +322,5 @@ func _answer(keep: bool) -> void:
 	_swap(false)
 	refresh()
 	if visible:
+		show_page(0)
 		_screen.grab_focus()

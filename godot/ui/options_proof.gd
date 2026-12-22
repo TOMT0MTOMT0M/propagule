@@ -12,6 +12,9 @@ const SHOTS: Array = [
 	["commandes-manette", &"controls", "page1"],
 	["commandes-jeu", &"controls", "page2"],
 	["image", &"image", ""],
+	["image-lumiere", &"image", "tab1"],
+	["image-paysage", &"image", "tab2"],
+	["image-finitions", &"image", "tab3"],
 	["image-personnalise", &"image", "custom"],
 	["image-confirmation", &"image", "ask"],
 ]
@@ -45,14 +48,18 @@ func _run() -> void:
 		Video.value("preset")
 		Video._values.clear()
 		if shot[2] == "custom":
-			Video._values["grass"] = 0
+			Video._values["density"] = 0.4
 		ui.open(shot[1])
 		var menu: Control = ui._menus[shot[1]]
 		if shot[2].begins_with("page"):
 			menu.show_page(int(shot[2].right(1)))
 			menu._tabs[int(shot[2].right(1))].grab_focus()
+		if shot[1] == &"image":
+			var tab := int(shot[2].right(1)) if shot[2].begins_with("tab") else 0
+			menu.show_page(2 if shot[2] == "custom" else tab)
+			menu._tabs[tab].grab_focus()
 		if shot[2] == "custom":
-			menu._levels["grass"].grab_focus()
+			menu._widgets["density"].grab_focus()
 		if shot[2] == "ask":
 			menu.ask(false)
 		await _wait(40)

@@ -37,6 +37,12 @@ func join(body: GlassBody) -> void:
 	_slide(1.0 if button_pressed else 0.0)
 
 
+## Replace la goutte après un `set_pressed_no_signal`.
+func show_state() -> void:
+	if _body != null:
+		_slide(1.0 if button_pressed else 0.0)
+
+
 func _on_toggled(on: bool) -> void:
 	var tween := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_method(_slide, _travel, 1.0 if on else 0.0, Membrane.seconds(0.22))

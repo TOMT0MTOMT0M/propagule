@@ -39,6 +39,8 @@ const KINDS := 4
 const POINTER_REACH := 1.6
 ## Portée de l'alerte sonore, en rayons du joueur.
 const HEARING := 5.0
+## Deux corps se touchent sous cette part de la somme de leurs rayons.
+const CONTACT := 1.08
 
 ## Partie à ouvrir : `seed`, `site` (1 à 9), `recipe` et `tier` d'une lignée reprise, et `demo`
 ## pour l'eau du menu, menée par le pilote. Lu à la naissance du monde, que l'ouverture crée.
@@ -53,6 +55,10 @@ var surplus := false
 var me := {}
 ## 0 calme, 1 menace au contact : pour le son.
 var danger := 0.0
+## Une cellule frôle la nôtre (son de membrane).
+var touching := false
+## Contact avec une cellule que la bouche refuse : `id`, `refusal` (1 à 4) et `threat`.
+var blocked := {}
 
 var _pilot: Autopilot
 var _marks := Marks.new()
@@ -172,6 +178,14 @@ func seed_text() -> String:
 	return _options["seed"]
 
 
+## Position et rayon de notre cellule à l'écran, en pixels de la fenêtre.
+func player_on_screen() -> Rect2:
+	var scale := _um_per_px()
+	var at: Vector2 = _shown.get(me["id"], me)["pos"]
+	var middle := get_viewport_rect().size * 0.5 + (at - _camera) / scale
+	return Rect2(middle, Vector2.ONE * me["radius"] / scale)
+
+
 ## Aperçu d'une recette : même shader et même atlas que dans l'eau.
 func make_preview(recipe: PackedByteArray, radius_px: float, middle: Vector2) -> Node2D:
 	var node := MultiMeshInstance2D.new()
@@ -222,12 +236,17 @@ func _wanted_direction() -> Vector2:
 		return wish
 	var gap := get_viewport().get_mouse_position() - get_viewport_rect().size * 0.5
 	var full: float = me["radius"] / _um_per_px() * POINTER_REACH
+	# « Pointeur, en cellule » : plus haut, la pleine allure vient plus près du corps.
+	full /= maxf(Settings.value("cell_cursor"), 0.1)
 	return (gap / full).limit_length(1.0)
 
 
 func _track_cells(cells: Array, delta: float) -> void:
 	super(cells, delta)
 	danger = 0.0
+	touching = false
+	blocked = {}
+	var closest := INF
 	var half := get_viewport_rect().size * _um_per_px() * 0.5
 	for cell: Dictionary in cells:
 		var state: Dictionary = _shown[cell["id"]]
@@ -240,6 +259,15 @@ func _track_cells(cells: Array, delta: float) -> void:
 		if state["threat"] and not me.is_empty() and me["id"] != 0:
 			var room: float = cell["pos"].distance_to(me["pos"]) - cell["radius"] - me["radius"]
 			danger = maxf(danger, 1.0 - room / (me["radius"] * HEARING))
+		if not me.is_empty() and me["id"] != 0 and cell["id"] != me["id"]:
+			var apart: float = cell["pos"].distance_to(me["pos"])
+			var reach: float = (cell["radius"] + me["radius"]) * CONTACT
+			if apart < reach:
+				touching = touching or not state["threat"]
+				var code: int = cell.get("refusal", 0)
+				if code != 0 and apart / reach < closest:
+					closest = apart / reach
+					blocked = {"id": cell["id"], "refusal": code, "threat": state["threat"]}
 	danger = clampf(danger, 0.0, 1.0)
 
 
