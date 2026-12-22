@@ -19,6 +19,54 @@ varying vec3 world;
 
 #include "cloud_light.gdshaderinc"
 
+// Le ciel complet dans le reflet : nuages, lune, étoiles, aurore. 0 (profil « bas ») : le seul
+// dégradé d'atmosphère.
+uniform float sky_reflection = 1.0;
+uniform float glint_gain = 0.55; // force du chemin de lune et du scintillement du soleil
+global uniform float wx_fog;
+varying float sky_time; // `TIME`, pour les fonctions du ciel
+varying float glint_spread; // variance des pentes non résolues par la normale
+varying float glint_foot; // taille au sol d'un pixel
+
+#define TIME sky_time
+#include "night_sky.gdshaderinc"
+#undef TIME
+
+// Le relief cache-t-il le ciel dans cette direction ? L'image ne montre pas ce qui dépasse du cadre :
+// on le lit dans la carte des hauteurs.
+float hill_ahead(vec3 from, vec3 ray) {
+	float hide = 0.0;
+	float far = 5.0;
+	for (int i = 0; i < 8; i++) {
+		vec3 p = from + ray * far;
+		hide = max(hide, smoothstep(-0.3, 0.5 + far * 0.05, textureLod(map_a, map_uv(p.xz), 0.0).x - p.y));
+		far *= 1.6;
+	}
+	return hide;
+}
+
+// Ce que renvoie un rayon qui ne touche rien. `spread` : angle couvert par le pixel dans le reflet.
+vec3 sky_seen(vec3 ray, float spread) {
+	float energy = 1.0 / max(night_gain, 0.01);
+	vec3 color = vec3(0.0);
+	if (night < 0.999 || sky_reflection < 0.5) {
+		color = sky_light(ray, sun_dir, 6) * sky_gain;
+		if (sky_reflection > 0.5) {
+			color = sky_cover(ray, color);
+		}
+		color *= site_sky * energy;
+	}
+	if (night > 0.0 && sky_reflection > 0.5) {
+		// La lune est bien plus vive que le disque peint au ciel : son image reste nette dans l'eau.
+		vec3 dark = night_sky(ray, spread, 7.0);
+		if (aurora > 0.0) {
+			dark += aurora_mirror(ray) * aurora * aurora_veil();
+		}
+		color = mix(color, dark, night);
+	}
+	return color;
+}
+
 void vertex() {
 	VERTEX.y += wx_river;
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -60,6 +108,8 @@ vec3 view_at(vec2 uv, mat4 inv_proj) {
 
 void fragment() {
 	sun_at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	sky_time = TIME;
+	glint_foot = length(fwidth(sun_at.xz));
 	float bed = texture(map_a, map_uv(world.xz)).x;
 	float deep = max(world.y - bed, 0.0);
 	vec4 stream = flow_here(world.xz);
@@ -99,6 +149,8 @@ void fragment() {
 		crest = smoothstep(0.35, 1.1, texture(waves, at).r * held);
 	}
 	vec3 vn = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	// Mare calme : pentes serrées, reflet ramassé ; vent, pluie, courant et lointain l'étalent.
+	glint_spread = 0.0012 + 0.0011 * min(length(wx_wind.xz), 12.0) + 0.012 * wx_rain + 0.03 * rapid + 0.005 * smoothstep(8.0, 90.0, dist);
 
 	if (CAMERA_POSITION_WORLD.y < world.y) {
 		// Vue d'en dessous : droit au-dessus, le ciel entre par une fenêtre ronde qui tremble ;
@@ -108,7 +160,7 @@ void fragment() {
 		float facing = dot(up, bumped);
 		float window = smoothstep(0.60, 0.74, facing);
 		vec3 out_ray = normalize(vec3(up.x * 1.33, max(facing, 0.05), up.z * 1.33));
-		vec3 above = sky_light(out_ray, sun_dir, 3) * sky_gain * vec3(0.75, 0.95, 1.0);
+		vec3 above = sky_seen(out_ray, length(fwidth(out_ray))) * vec3(0.75, 0.95, 1.0);
 		float glint = pow(clamp(1.0 - abs(tone_noise(world.xz * 3.0 + r * 1.5 + TIME * 0.35) - tone_noise(world.xz * 3.7 - r - TIME * 0.28 + 11.0)) * 2.4, 0.0, 1.0), 6.0);
 		vec3 mirrored = vec3(0.010, 0.040, 0.042) * (1.0 + 2.5 * glint) * clamp(sky_gain, 0.1, 1.0);
 		float rim = smoothstep(0.58, 0.66, facing) * (1.0 - smoothstep(0.66, 0.76, facing));
@@ -121,7 +173,9 @@ void fragment() {
 	} else {
 
 		// Réfraction : on refuse les points situés devant la surface.
-		vec2 bent = SCREEN_UV + vn.xy * vec2(0.5, 0.5) * clamp(deep, 0.0, 1.0) * 0.18 / max(dist * 0.25, 1.0) * border_fade(SCREEN_UV);
+		// Seules les rides décalent : l'inclinaison moyenne tassait le bas de l'image en traînées.
+		vec2 tilt = vn.xy - (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy;
+		vec2 bent = SCREEN_UV + tilt * vec2(0.9, -0.9) * clamp(deep, 0.0, 1.0) * 0.18 / max(dist * 0.25, 1.0) * border_fade(SCREEN_UV);
 		vec3 floor_view = view_at(bent, INV_PROJECTION_MATRIX);
 		if (floor_view.z > VERTEX.z) {
 			bent = SCREEN_UV;
@@ -141,13 +195,20 @@ void fragment() {
 			float shallow = smoothstep(0.02, 0.10, sunk) * smoothstep(0.9, 0.25, sunk) * smoothstep(25.0, 8.0, dist);
 			through *= 1.0 + (web * 1.5 - 0.18) * shallow * (1.0 - wx_cloud);
 		}
-		vec3 body = site_body * (1.0 - absorb) * (1.0 - 0.85 * night_dim);
+		vec3 body = site_body * (1.0 - absorb) * (1.0 - 0.85 * max(night_dim, night * sky_reflection));
 
 		// Reflet : lancer de rayon dans l'image, sinon ciel calculé.
 		vec3 ray = reflect(normalize(VERTEX), vn);
 		vec3 world_ray = (INV_VIEW_MATRIX * vec4(ray, 0.0)).xyz;
 		world_ray.y = abs(world_ray.y);
-		vec3 mirror = sky_light(world_ray, sun_dir, 6) * sky_gain * site_sky;
+		vec3 mirror = sky_seen(normalize(world_ray), min(length(fwidth(world_ray)), 0.01));
+		float sky_part = 1.0; // ce qui, du reflet, vient du ciel et non de l'image
+		if (sky_reflection > 0.5) {
+			float hill = hill_ahead(sun_at, normalize(world_ray));
+			vec3 bank = mix(vec3(0.040, 0.045, 0.032) / max(night_gain, 0.01), vec3(0.004, 0.006, 0.011), night);
+			mirror = mix(mirror, bank, hill);
+			sky_part -= hill;
+		}
 		float stride = 0.10 + dist * 0.02;
 		vec3 pos = VERTEX + ray * stride * fract(52.98 * fract(dot(FRAGCOORD.xy, vec2(0.0671, 0.00584))));
 		for (int i = 0; i < reflection_steps; i++) {
@@ -160,11 +221,30 @@ void fragment() {
 			}
 			float gap = view_at(suv, INV_PROJECTION_MATRIX).z - pos.z;
 			if (gap > 0.0 && gap < stride * 2.2) {
-				mirror = mix(mirror, textureLod(screen, suv, 1.0).rgb, border_fade(suv));
+				// On resserre le point touché par moitiés : sans cela le bord du reflet fait des marches.
+				vec3 short_ = pos - ray * stride / 1.17;
+				vec3 long_ = pos;
+				for (int j = 0; j < 5; j++) {
+					vec3 mid = (short_ + long_) * 0.5;
+					vec4 c = PROJECTION_MATRIX * vec4(mid, 1.0);
+					if (view_at(c.xy / c.w * 0.5 + 0.5, INV_PROJECTION_MATRIX).z - mid.z > 0.0) {
+						long_ = mid;
+					} else {
+						short_ = mid;
+					}
+				}
+				vec4 at = PROJECTION_MATRIX * vec4(long_, 1.0);
+				suv = at.xy / at.w * 0.5 + 0.5;
+				// Passé derrière un objet mince, le rayon ne l'a pas vraiment touché : on fond.
+				float sure = border_fade(suv) * (1.0 - smoothstep(stride * 0.6, stride * 1.6, view_at(suv, INV_PROJECTION_MATRIX).z - long_.z));
+				mirror = mix(mirror, textureLod(screen, suv, 1.0).rgb, sure);
+				sky_part *= 1.0 - sure;
 				break;
 			}
 		}
 		float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(vn, VIEW), 0.0), 5.0);
+		// La nuit, l'œil s'est habitué au noir : le ciel dans l'eau se lit mieux que ne le dit Fresnel.
+		fresnel = mix(fresnel, 0.10 + 0.9 * fresnel, night * sky_reflection);
 		// Écume : aux obstacles et dans les rapides (carte d'écoulement), étirée et portée par le courant.
 		float froth = mix(texture(layers, vec3((world.xz - d0) * 1.3, 3.0)).a, texture(layers, vec3((world.xz - d1) * 1.3 + 0.4, 3.0)).a, k);
 		vec2 along = -normalize(vec2(river_slope(world.z), 1.0));
@@ -188,10 +268,10 @@ void fragment() {
 		float ragged = 0.5 + tone_noise(world.xz * 3.1 + vec2(TIME * 0.3, 0.0));
 		float edge = smoothstep(0.0, 0.12 * ragged, path);
 		ALBEDO = vec3(0.82, 0.86, 0.92) * foam;
-		EMISSION = mix(textureLod(screen, SCREEN_UV, 0.0).rgb, mix(through + body, mirror * (1.0 - 0.45 * wx_cloud), fresnel) * (1.0 - foam) + vec3(0.09, 0.12, 0.16) * foam + vec3(0.10, 0.12, 0.14) * splat * (1.0 - foam), edge);
+		EMISSION = mix(textureLod(screen, SCREEN_UV, 0.0).rgb, mix(through + body, mirror * (1.0 - 0.45 * wx_cloud * (1.0 - sky_reflection)), fresnel) * (1.0 - foam) + vec3(0.09, 0.12, 0.16) * foam + vec3(0.10, 0.12, 0.14) * splat * (1.0 - foam), edge);
 		ROUGHNESS = mix(0.09, 0.5, max(foam, rapid * 0.4));
 		SPECULAR = 0.5 * edge;
-		sun_specular = SPECULAR;
+		sun_specular = edge * (1.0 - foam) * clamp(sky_part * 1.3, 0.0, 1.0); // chemin de lumière (light)
 		if (site_shine != vec3(0.0)) {
 			// Le fond du lac rond bat, très bas, sous l'eau noire.
 			float slow = tone_noise(floor_world.xz * 0.11 + vec2(TIME * 0.03, 0.0));
@@ -221,10 +301,55 @@ void fragment() {
 			EMISSION *= 1.0 - green;
 			ROUGHNESS = mix(ROUGHNESS, 0.65, green);
 			SPECULAR *= 1.0 - 0.7 * green;
+			sun_specular *= 1.0 - green;
 			NORMAL = normalize(mix(NORMAL, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz), green));
 		}
 		NORMAL = NORMAL;
 	}
 }
 
-#include "surface_light.gdshaderinc"
+// Diffus de Burley comme le reste du décor ; le reflet direct du soleil ou de la lune (la même
+// lumière) suit la distribution gaussienne des pentes de l'eau et s'étire en chemin scintillant.
+void light() {
+	vec3 sun = LIGHT_COLOR * ATTENUATION;
+	float veil = 1.0;
+	if (LIGHT_IS_DIRECTIONAL) {
+		sun *= cloud_sun(sun_at, mat3(INV_VIEW_MATRIX) * LIGHT, TIME);
+		// Voilé ou sous la pluie, l'astre n'a plus de reflet net.
+		veil = (1.0 - smoothstep(0.2, 0.8, wx_cloud)) * (1.0 - 0.95 * smoothstep(0.0, 0.35, wx_rain));
+	}
+	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
+	float nv = max(dot(NORMAL, VIEW), 1e-4);
+	vec3 h = normalize(VIEW + LIGHT);
+	float lh = clamp(dot(LIGHT, h), 0.0, 1.0);
+	float fd90 = 2.0 * lh * lh * ROUGHNESS - 0.5;
+	float burley = (1.0 + fd90 * pow(1.0 - nv, 5.0)) * (1.0 + fd90 * pow(1.0 - nl, 5.0)) * nl / PI;
+	DIFFUSE_LIGHT += sun * burley;
+	if (nl > 0.0 && sun_specular > 0.0 && veil > 0.0) {
+		vec3 hw = mat3(INV_VIEW_MATRIX) * h;
+		vec3 nw = mat3(INV_VIEW_MATRIX) * NORMAL;
+		float hy = max(hw.y, 0.05);
+		// Clapot fin, étiré en travers du regard vers l'astre : ses crêtes donnent des éclats couchés.
+		// Trop petit pour le pixel, il revient dans la largeur de la distribution.
+		vec3 toward = mat3(INV_VIEW_MATRIX) * LIGHT;
+		vec2 ahead = normalize(toward.xz + vec2(1e-4, 0.0));
+		// Déformé par un bruit large : des crêtes qui se courbent et se rompent, pas des barreaux.
+		vec2 warp = vec2(tone_noise(sun_at.xz * 1.3 + TIME * 0.11), tone_noise(sun_at.xz * 1.7 + 19.0 - TIME * 0.09));
+		vec2 q = vec2(dot(sun_at.xz, vec2(-ahead.y, ahead.x)) * 3.1, dot(sun_at.xz, ahead) * 8.0) + warp * vec2(2.5, 4.5);
+		float seen = smoothstep(0.07, 0.015, glint_foot);
+		vec2 chop = vec2(tone_noise(q + TIME * vec2(0.5, 0.9)) - tone_noise(q * 1.9 - TIME * vec2(0.7, 0.6) + 31.0),
+				tone_noise(q * 0.8 - TIME * vec2(0.3, 0.8) + 7.0) - tone_noise(q * 2.3 + TIME * vec2(0.6, 0.4) + 53.0));
+		// Près de l'œil, un grain plus fin rompt les grands éclats en traits.
+		chop += 0.55 * (vec2(tone_noise(q * 2.7 + TIME * vec2(0.9, 1.3) + 71.0), tone_noise(q * 3.1 - TIME * vec2(1.1, 0.8) + 89.0)) - 0.5)
+				* smoothstep(0.02, 0.005, glint_foot);
+		vec2 slope = nw.xz / max(nw.y, 0.2) - hw.xz / hy + chop * sqrt(glint_spread) * 2.6 * seen;
+		float gap = dot(slope, slope);
+		float spread = glint_spread * mix(1.0, 0.16, seen);
+		// Des éclats serrés sur les facettes bien tournées, et un halo doux dessous.
+		float facets = exp(-gap / spread) / spread + 0.07 * exp(-gap / (glint_spread * 3.0)) / glint_spread;
+		float fresnel = 0.02 + 0.98 * pow(1.0 - lh, 5.0);
+		float shine = fresnel * facets / (4.0 * PI * hy * hy * hy * hy * max(nv, 0.1));
+		// Plafond doux : un bord franc se lirait comme un défaut.
+		SPECULAR_LIGHT += sun * (0.5 * shine / (0.5 + shine)) * glint_gain * veil * sun_specular * SPECULAR_AMOUNT;
+	}
+}

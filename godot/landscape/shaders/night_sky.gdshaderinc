@@ -1,0 +1,131 @@
+// Le ciel tel qu'on le voit : la nuit (étoiles, voie lactée, lune, aurore, étoiles filantes) et la
+// couverture de nuages du jour. Commun au ciel (sky.gdshader) et aux reflets de l'eau (water.gdshader).
+// L'incluant déclare `wx_cloud` et `wx_fog`. Un shader spatial, où les fonctions n'ont pas `TIME`,
+// le redéfinit avant l'inclusion.
+
+// Aurore, étoiles filantes et pluie d'étoiles : celles du module météo.
+#include "res://weather/shaders/sky_phenomena.gdshaderinc"
+
+uniform sampler2D dome : filter_linear, repeat_disable; // nuages calculés au chargement (glsl_clouds.gd)
+uniform float night = 0.0;
+uniform float night_gain = 1.0; // compense l'énergie du fond, baissée la nuit
+uniform vec3 moon_dir = vec3(-0.6, 0.5, 0.6);
+
+vec4 dome_at(vec3 dir) {
+	vec3 o = dir / (abs(dir.x) + max(dir.y, 0.0) + abs(dir.z));
+	return textureLod(dome, vec2(o.x + o.z, o.x - o.z) * 0.5 + 0.5, 0.0);
+}
+
+// Nuages et voile du jour posés sur le fond d'atmosphère `base`.
+vec3 sky_cover(vec3 dir, vec3 base) {
+	float up = max(dir.y, 0.0);
+	if (up > 0.0) {
+		vec4 cloud = dome_at(dir);
+		base = base * cloud.a + cloud.rgb;
+	}
+	// Ciel couvert : voûte grise, plus claire au zénith, soleil noyé.
+	vec3 lid = mix(vec3(0.42, 0.45, 0.50), vec3(0.62, 0.66, 0.74), up) * (0.85 + 0.3 * textureLod(dome, dir.xz * 0.45 / (up + 0.35) + 0.5, 0.0).a);
+	base = mix(base, lid, wx_cloud * 0.95);
+	// Sous l'horizon : sol sombre, pour que l'ambiance vienne surtout d'en haut.
+	return mix(base, vec3(0.05, 0.05, 0.035), smoothstep(0.0, -0.12, dir.y));
+}
+
+// `wx_stars` élargi à la taille du pixel : `spread` est l'angle qu'il couvre, 0 pour le ciel.
+// Un point plus petit qu'un pixel fourmille ; élargi, il garde presque son éclat.
+vec3 wide_stars(vec3 dir, float spread) {
+	vec3 p = dir * 330.0;
+	vec3 cell = floor(p);
+	float r = h21(cell.xy + cell.z * 17.3);
+	if (r < 0.984) {
+		return vec3(0.0);
+	}
+	float d = length(fract(p) - 0.5);
+	float mag = 0.07 + 2.2 * pow(h21(cell.zy + 4.1), 9.0);
+	vec3 tint = mix(vec3(1.0, 0.86, 0.72), vec3(0.76, 0.84, 1.0), h21(cell.xz + 9.0));
+	float size = clamp(spread * 330.0, 0.36, 0.62);
+	return tint * mag * smoothstep(size, 0.0, d) * (0.36 / size);
+}
+
+// Le ciel de nuit, en valeurs finales : fond bleu profond, étoiles, voie lactée, lune, et des
+// nuages que la lune éclaire.
+vec3 night_sky(vec3 dir, float spread, float moon_gain) {
+	float up = max(dir.y, 0.0);
+	float mu = dot(dir, moon_dir);
+	vec3 color = mix(vec3(0.020, 0.034, 0.070), vec3(0.002, 0.005, 0.018), pow(up, 0.45));
+	color += vec3(0.014, 0.022, 0.040) * pow(max(mu, 0.0), 6.0);
+
+	// Nuages : la forme de ceux du jour, et des masses quand le temps se couvre.
+	vec4 heap = dome_at(dir);
+	vec2 p = dir.xz / (up + 0.16);
+	float big = fbm(p * 1.1 + vec2(TIME * 0.004, 0.0));
+	float fine = fbm(p * 3.6 + big * 1.7);
+	float lid = smoothstep(0.55, 1.0, wx_cloud) * smoothstep(0.22, 0.62, big * 0.75 + fine * 0.35 + wx_cloud * 0.16);
+	float thick = clamp(max((1.0 - heap.a) * smoothstep(0.05, 0.6, wx_cloud + 0.35), lid), 0.0, 1.0);
+	float relief = mix(dot(heap.rgb, vec3(0.3, 0.5, 0.2)) * 0.6, fine, lid);
+	float open = 1.0 - thick;
+
+	float above = smoothstep(0.0, 0.10, dir.y) * (1.0 - wx_fog * 0.8);
+	vec3 axis = normalize(vec3(0.50, 0.42, 0.76));
+	float off = dot(dir, axis);
+	float band = exp(-off * off * 16.0);
+	float dust = fbm(dir.xz / (up + 0.5) * 6.0);
+	float lane = smoothstep(0.42, 0.66, fbm(dir.xz / (up + 0.5) * 11.0 + 7.0)) * exp(-off * off * 90.0);
+	vec3 milky = mix(vec3(0.016, 0.024, 0.052), vec3(0.052, 0.040, 0.042), dust * band) * band * (0.35 + 1.5 * dust * dust) * (1.0 - 0.7 * lane);
+	float wink = 0.85 + 0.15 * sin(TIME * 2.3 + dot(floor(dir * 330.0), vec3(1.7, 3.1, 2.3)));
+	vec3 stars = wide_stars(dir, spread) * wink + wide_stars(dir.zxy * 1.63, spread * 1.63) * (0.12 + 0.5 * band);
+	color += (stars * 1.1 + milky) * above * open * open;
+
+	// La lune, grossie pour qu'on la lise : mers sombres, bord adouci, halo.
+	float away = acos(clamp(mu, -1.0, 1.0));
+	float disc = smoothstep(0.0215 + spread, 0.0200 - spread, away);
+	if (disc > 0.0) {
+		vec3 side = normalize(cross(moon_dir, vec3(0.0, 1.0, 0.0)));
+		vec2 face = vec2(dot(dir, side), dot(dir, cross(side, moon_dir))) / 0.021;
+		float seas = smoothstep(0.42, 0.72, fbm(face * 2.3 + 4.0));
+		float limb = sqrt(max(1.0 - dot(face, face) * 0.75, 0.0));
+		vec3 rock = vec3(0.62, 0.66, 0.72) * (1.0 - 0.38 * seas) * (0.5 + 0.5 * limb) * (0.85 + 0.3 * fbm(face * 9.0));
+		color = mix(color, rock * moon_gain, disc * (1.0 - thick * 0.96));
+	}
+	color += vec3(0.10, 0.13, 0.20) * exp(-away * 22.0) * (1.0 - thick * 0.6);
+
+	if (shower > 0.0) {
+		color += wx_shower(dir) * open * above;
+	}
+	if (star_age >= 0.0) {
+		color += vec3(0.85, 0.92, 1.0) * streak(dir, star_from, star_to, star_age) * 5.0 * open;
+	}
+
+	// Les nuages couvrent le fond : ventres sombres, liserés d'argent du côté de la lune.
+	vec3 cloud = mix(vec3(0.001, 0.003, 0.009), vec3(0.024, 0.033, 0.056), clamp(relief * 2.2 - 0.45, 0.0, 1.0));
+	float rim = thick * (1.0 - thick) * 4.0;
+	cloud += vec3(0.11, 0.14, 0.21) * (rim * pow(max(mu, 0.0), 3.0) + 0.22 * pow(max(mu, 0.0), 14.0) * (1.0 - relief * 0.6));
+	cloud += vec3(0.010, 0.014, 0.024) * rim;
+	color = mix(color, cloud, thick * smoothstep(-0.01, 0.07, dir.y));
+	return mix(color, vec3(0.004, 0.007, 0.012), smoothstep(0.0, -0.08, dir.y));
+}
+
+// Ce que l'aurore ajoute au ciel de nuit, par temps plus ou moins couvert.
+float aurora_veil() {
+	return 4.0 * (1.0 - 0.85 * smoothstep(0.5, 1.0, wx_cloud));
+}
+
+// L'aurore pour un reflet : les mêmes rideaux, dix coupes au lieu de trente-quatre, un peu élargis.
+vec3 aurora_mirror(vec3 dir) {
+	if (dir.y < 0.03) {
+		return vec3(0.0);
+	}
+	vec3 sum = vec3(0.0);
+	for (int i = 0; i < 10; i++) {
+		float up = (float(i) + 0.5) / 10.0;
+		vec2 p = dir.xz / (dir.y + 0.06) * (1.0 + up * 0.986);
+		for (int c = 0; c < 2; c++) {
+			float fold = sin(p.x * 0.9 + float(c) * 2.4 + TIME * 0.05) * 0.45 + (noise(vec2(p.x * 1.6 - TIME * 0.07, float(c) * 5.0)) - 0.5) * 1.1;
+			float d = abs(p.y - (-2.6 - float(c) * 1.9 + fold));
+			float rays = 0.25 + 0.75 * pow(noise(vec2((p.x + fold * 0.6) * 11.0, TIME * 0.35 + float(c) * 9.0)), 2.0);
+			float swell = smoothstep(0.25, 0.7, noise(vec2(p.x * 0.45 + TIME * 0.03, float(c) * 3.0)));
+			vec3 tint = mix(vec3(0.08, 1.0, 0.45), vec3(0.34, 0.16, 0.62), smoothstep(0.2, 0.85, up));
+			sum += tint * exp(-d * 6.0) * rays * swell * smoothstep(0.0, 0.08, up) * exp(-up * 2.6);
+		}
+	}
+	return sum * 0.12 * smoothstep(0.03, 0.2, dir.y);
+}

@@ -23,6 +23,11 @@ const Features := preload("features.gd")
 
 const SUN_HEIGHT := 14.0
 const SUN_TURN := 56.0
+## Ce que la nuit dit au ciel et que l'eau doit aussi savoir pour le refléter.
+const SKY_SHARED := [
+	"night", "night_gain", "moon_dir", "aurora", "shower", "radiant", "star_from", "star_to",
+	"star_age",
+]
 
 const PROFILES := [
 	{"name": "bas", "contact": false, "scale": 0.5, "sdfgi": false, "ssil": false, "ssao": false, "fog": false, "shadow": 2048, "reach": 110.0, "density": 0.40, "spread": 0.65, "blades": false, "rays": 0, "dof": false},
@@ -190,6 +195,7 @@ func set_quality(index: int) -> void:
 	_lens.dof_blur_far_enabled = profile.dof
 	_lens.dof_blur_near_enabled = profile.dof
 	_water.set_shader_parameter("reflection_steps", profile.rays)
+	_water.set_shader_parameter("sky_reflection", 1.0 if index > 0 else 0.0)
 	_cover.set_quality(profile.density, profile.spread, profile.blades)
 	_profile = profile
 	# Les ombres de contact du moteur (4.8) remplacent la passe maison quand le réglage de projet est actif.
@@ -243,6 +249,10 @@ func _process(delta: float) -> void:
 	_cover.clear = clampf(0.45 * layers.ratio, 0.10, 0.8)
 	_cover.follow(walker.camera.global_position)
 	_haze.set_shader_parameter("eye", walker.camera.global_position)
+	for key: String in SKY_SHARED:
+		var value: Variant = _dome.get_shader_parameter(key)
+		if value != null:
+			_water.set_shader_parameter(key, value)
 	undergrowth.follow(walker.camera.global_position)
 	trail.advance(Vector2(at.x, at.z), clampf(20.0 * layers.ratio, 5.0, 120.0), delta)
 	ground.near_material.set_shader_parameter("walker", Vector4(at.x, at.y, at.z, 0.24 * layers.ratio))
@@ -382,6 +392,7 @@ func _add_water(layers: Texture2DArray, detail: Texture2DArray) -> void:
 	_water.set_shader_parameter("layers", layers)
 	_water.set_shader_parameter("layer_detail", detail)
 	_water.set_shader_parameter("sun_dir", _sun.global_basis.z)
+	_water.set_shader_parameter("dome", _dome.get_shader_parameter("dome"))
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(Ground.FAR_SIZE, Ground.FAR_SIZE)
 	plane.subdivide_depth = 32
