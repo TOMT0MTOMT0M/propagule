@@ -6,6 +6,7 @@ render_mode unshaded;
 #include "res://opening/world.gdshaderinc"
 
 uniform sampler2D behind : filter_linear, repeat_disable; // le décor, souvent rendu plus petit
+uniform float behind_part = 1.0;
 uniform sampler2D cell_view : filter_linear, repeat_disable;
 uniform float drop_far = 400.0; // distance au centre de la goutte, en rayons ; < 1 : dedans
 uniform vec2 drop_aim = vec2(0.0); // décalage du centre, en tangentes d'angle
@@ -18,21 +19,107 @@ uniform float wake = 0.0; // 0 : endormie, 1 : éveillée
 uniform float beat = 0.0;
 uniform float fade = 1.0;
 
+// Le décor n'occupe que le coin haut gauche de sa cible, de taille fixe.
+vec3 fetch(vec2 uv) {
+	vec2 half_texel = 0.5 / vec2(textureSize(behind, 0));
+	return textureLod(behind, clamp(uv * behind_part, half_texel, vec2(behind_part) - half_texel), 0.0).rgb;
+}
+
+// Agrandissement bicubique (Catmull-Rom, neuf lectures).
+vec3 upscaled(vec2 uv) {
+	vec2 size = vec2(textureSize(behind, 0)) * behind_part;
+	vec2 at = uv * size;
+	vec2 base = floor(at - 0.5) + 0.5;
+	vec2 f = at - base;
+	vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+	vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+	vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+	vec2 w3 = f * f * (-0.5 + 0.5 * f);
+	vec2 w12 = w1 + w2;
+	vec2 p0 = (base - 1.0) / size;
+	vec2 p12 = (base + w2 / w12) / size;
+	vec2 p3 = (base + 2.0) / size;
+	vec3 sum = fetch(vec2(p0.x, p0.y)) * w0.x * w0.y + fetch(vec2(p12.x, p0.y)) * w12.x * w0.y + fetch(vec2(p3.x, p0.y)) * w3.x * w0.y;
+	sum += fetch(vec2(p0.x, p12.y)) * w0.x * w12.y + fetch(vec2(p12.x, p12.y)) * w12.x * w12.y + fetch(vec2(p3.x, p12.y)) * w3.x * w12.y;
+	sum += fetch(vec2(p0.x, p3.y)) * w0.x * w3.y + fetch(vec2(p12.x, p3.y)) * w12.x * w3.y + fetch(vec2(p3.x, p3.y)) * w3.x * w3.y;
+	return clamp(sum, 0.0, 1.0);
+}
+
+float luma_at(vec2 texel, vec2 size) {
+	return dot(fetch(texel / size), vec3(0.3, 0.55, 0.15));
+}
+
+// Contraste orienté de part et d'autre de la frontière entre deux rangées.
+float step_at(float x, float b, vec2 size) {
+	return luma_at(vec2(x, b - 0.5), size) - luma_at(vec2(x, b + 0.5), size);
+}
+
+// Anticrénelage des crêtes et des rives presque horizontales : on retrouve la longueur de la
+// marche, puis on la remplace par la pente qu'elle représente.
+vec3 smoothed_edges(vec2 uv, vec3 color) {
+	vec2 size = vec2(textureSize(behind, 0)) * behind_part;
+	vec2 p = uv * size;
+	float b = floor(p.y + 0.5);
+	float x = floor(p.x) + 0.5;
+	float here = step_at(x, b, size);
+	if (abs(here) < 0.13) {
+		return color;
+	}
+	float reach[2];
+	float turn[2];
+	for (int side = 0; side < 2; side++) {
+		float way = side == 0 ? -1.0 : 1.0;
+		reach[side] = 16.0;
+		turn[side] = 0.0;
+		for (int i = 1; i < 16; i++) {
+			float k = x + way * float(i);
+			if (step_at(k, b, size) * here < 0.5 * here * here) {
+				reach[side] = float(i);
+				if (step_at(k, b - 1.0, size) * here > 0.5 * here * here) {
+					turn[side] = -0.5;
+				} else if (step_at(k, b + 1.0, size) * here > 0.5 * here * here) {
+					turn[side] = 0.5;
+				}
+				break;
+			}
+		}
+	}
+	float left = x - reach[0] + 0.5;
+	float right = x + reach[1] - 0.5;
+	float half_run = 0.5 * (right - left);
+	float along = clamp((p.x - left) / max(half_run, 0.5), 0.0, 2.0);
+	float line = b + (along < 1.0 ? turn[0] * (1.0 - along) : turn[1] * (along - 1.0));
+	if (turn[0] == 0.0 && turn[1] == 0.0 || abs(p.y - b) > 0.75) {
+		return color;
+	}
+	vec3 above = fetch(vec2(x, b - 0.5) / size);
+	vec3 below = fetch(vec2(x, b + 0.5) / size);
+	return mix(above, below, clamp((p.y - line) / behind_part + 0.5, 0.0, 1.0));
+}
+
 vec3 blurred(vec2 uv, float radius, vec2 px) {
-	if (radius < px.y) {
-		// Léger rehaut de netteté : compense l'agrandissement du décor.
-		vec3 mid = textureLod(behind, uv, 0.0).rgb;
-		vec2 d = 1.0 / vec2(textureSize(behind, 0));
-		vec3 near = textureLod(behind, uv + vec2(d.x, 0.0), 0.0).rgb + textureLod(behind, uv - vec2(d.x, 0.0), 0.0).rgb;
-		near += textureLod(behind, uv + vec2(0.0, d.y), 0.0).rgb + textureLod(behind, uv - vec2(0.0, d.y), 0.0).rgb;
-		return clamp(mid + (mid - near * 0.25) * 0.45 * step(1.05, d.y / px.y), 0.0, 1.0);
+	if (radius < px.y * 1.5) {
+		vec3 mid = upscaled(uv);
+		// Efface la trame des nuages : seuls les voisins de teinte proche sont mêlés.
+		vec2 d = 1.0 / (vec2(textureSize(behind, 0)) * behind_part);
+		vec3 sum = mid;
+		float total = 1.0;
+		for (int i = 0; i < 8; i++) {
+			float a = float(i) * TAU / 8.0 + 0.39;
+			vec3 c = fetch(uv + vec2(cos(a), sin(a)) * d * (i % 2 == 0 ? 1.2 : 2.3));
+			vec3 gap = c - mid;
+			float w = exp(-dot(gap, gap) * 500.0);
+			sum += c * w;
+			total += w;
+		}
+		return smoothed_edges(uv, sum / total);
 	}
 	vec3 sum = vec3(0.0);
 	float total = 0.0;
-	for (int i = 0; i < 28; i++) {
+	for (int i = 0; i < 90; i++) {
 		float a = float(i) * 2.39996;
-		float r = sqrt((float(i) + 0.5) / 28.0) * radius;
-		vec3 c = textureLod(behind, uv + vec2(cos(a) * px.x / px.y, sin(a)) * r, 0.0).rgb;
+		float r = sqrt((float(i) + 0.5) / 90.0) * radius;
+		vec3 c = fetch(uv + vec2(cos(a) * px.x / px.y, sin(a)) * r);
 		// Les points brillants l'emportent, comme dans un vrai objectif.
 		float w = 0.15 + pow(max(c.r, max(c.g, c.b)), 5.0) * 2.5;
 		sum += c * w;
@@ -150,8 +237,16 @@ vec4 bead(vec3 rd, vec3 mid, float wobble, bool fine, vec2 at) {
 	}
 	vec3 seen = vec3(0.5);
 	if (micro < 0.999) {
-		vec3 look = normalize(view_basis * outward);
-		seen = develop(world(cam, look, fine ? 0.004 : 0.03, 0.5, false));
+		// Tout près, l'image renversée passerait par le foyer de la goutte (une tache sombre
+		// au centre) : elle se fond avant dans la vue droite, celle qu'on a une fois dedans.
+		float upright = fine ? 1.0 - smoothstep(1.9, 2.9, far) : 0.0;
+		seen = vec3(0.0);
+		if (upright < 1.0) {
+			seen += develop(world(cam, normalize(view_basis * outward), fine ? 0.004 : 0.03, 0.5, false)) * (1.0 - upright);
+		}
+		if (upright > 0.0) {
+			seen += develop(world(cam, normalize(view_basis * rd), 0.004, 0.5, false)) * upright;
+		}
 		// L'eau prend un peu de lumière et de couleur.
 		seen = seen * vec3(0.90, 0.88, 0.85) + vec3(0.012, 0.022, 0.026);
 	}
@@ -196,18 +291,20 @@ void fragment() {
 		uv -= normalize(uv + 1e-5) * ring * 0.012;
 		float soft = (1.0 - wake) * 0.0035 / cell_scale;
 		soft += px.y * 0.5 * (1.0 / cell_scale - 1.0);
+		float whole = smoothstep(0.985, 1.0, cell_scale);
+		soft += smoothstep(0.40, 0.75, max(abs(uv.x), abs(uv.y))) * 0.035 * (1.0 - whole);
 		vec3 cell = vec3(0.0);
 		for (int i = 0; i < 12; i++) {
 			float a = float(i) * 2.39996;
 			vec2 o = vec2(cos(a) / aspect, sin(a)) * sqrt((float(i) + 0.5) / 12.0);
-			cell += textureLod(cell_view, uv + 0.5 + o * soft, 0.0).rgb;
+			// Hors de l'image, elle se reflète en miroir : aucun cadre, même pendant l'approche.
+			vec2 wrapped = 1.0 - abs(mod(uv + 0.5 + o * soft, 2.0) - 1.0);
+			cell += textureLod(cell_view, wrapped, 0.0).rgb;
 		}
 		cell /= 12.0;
 		// Champ rond qui s'élargit : aucun bord d'image visible pendant l'approche.
 		float open = smoothstep(0.75, 1.0, cell_scale);
 		float mask = 1.0 - smoothstep(0.20 + 0.55 * open, 0.49 + 0.55 * open, length(uv));
-		float whole = smoothstep(0.985, 1.0, cell_scale);
-		mask *= 1.0 - smoothstep(0.44, 0.5, max(abs(uv.x), abs(uv.y))) * (1.0 - whole);
 		color = mix(color, cell, mask * cell_seen);
 		// Endormie : terne et froide. La couleur revient depuis le centre.
 		float warm = clamp(wake * 2.2 - r * 0.9, 0.0, 1.0);

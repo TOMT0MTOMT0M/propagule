@@ -144,6 +144,30 @@ float domes(vec2 m, float size, float fill, float tall, int salt, inout float lu
 	return tall * (0.55 + 0.45 * roll.y) * sqrt(1.0 - d * d);
 }
 
+// Un arbre par case : couronne déchiquetée, feuillu en boule bosselée ou résineux pointu.
+float crowns(vec2 m, vec2 q_m, float size, float fill, float tall, int salt, float ragged, inout float luck) {
+	vec2 q = q_m / size;
+	vec2 fl = floor(q);
+	uint h = cell_hash(ivec3(int(fl.x), salt, int(fl.y)));
+	vec4 roll = vec4(uvec4(h, h >> 8u, h >> 16u, h >> 24u) & uvec4(255u)) / 255.0;
+	if (roll.x > fill) {
+		return 0.0;
+	}
+	float wide = 0.28 + 0.15 * roll.y;
+	vec2 at = wide + (1.0 - 2.0 * wide) * roll.zw;
+	bool pine = roll.w > 0.52;
+	float d = length(q - fl - at) / (wide * (pine ? 0.85 : 1.0)) * (1.0 + ragged * (pine ? 0.45 : 0.32));
+	if (d >= 1.0) {
+		return 0.0;
+	}
+	luck = roll.w;
+	float high = tall * (0.55 + 0.45 * roll.y);
+	if (pine) {
+		return high * (1.55 * pow(1.0 - d, 0.85) + 0.12);
+	}
+	return high * (0.35 + 0.65 * sqrt(1.0 - d * d));
+}
+
 float woodland(vec2 p, float h) {
 	float wood = noise2(p / 0.31) + 0.7 * noise2(p / 0.09 + 4.0) + 0.3 * noise2(p / 0.033);
 	return smoothstep(-0.22, 0.26, wood + min((h - 0.007) * 5.0, 0.12)) * 0.93;
@@ -160,12 +184,13 @@ float cover_height(vec2 p, float h, float foot, out int kind, out float luck) {
 	if (h > 0.007 && foot < 0.004) {
 		float fill = woodland(p, h);
 		float leaves = 1.1 * noise2(m / 1.9) + 0.6 * noise2(m / 0.7);
-		float a = domes(m, 8.3, fill, 6.0, 11, luck);
-		float b = domes(turned + 3.0, 6.4, fill, 4.6, 12, luck);
+		float ragged = noise2(m / 1.15 + 11.0) + 0.6 * noise2(m / 0.43);
+		float a = crowns(m, m, 8.3, fill, 6.4, 11, ragged, luck);
+		float b = crowns(m, turned + 3.0, 6.4, fill, 5.0, 12, ragged, luck);
 		float c = domes(turned.yx, 3.1, fill * 0.9 + 0.06, 1.7, 13, luck);
-		top = max(max(a, b), max(c, domes(turned - 9.0, 15.0, fill * 0.35, 10.5, 14, luck)));
+		top = max(max(a, b), max(c, crowns(m, turned - 9.0, 15.0, fill * 0.35, 9.5, 14, ragged, luck)));
 		if (top > 0.0) {
-			top += leaves * min(top, 1.5);
+			top += leaves * min(top, 1.9);
 			kind = 2;
 		}
 	}
@@ -435,8 +460,9 @@ vec3 near_ground(vec2 p, float h, vec3 n, int kind, float luck, float foot) {
 	if (kind == 2) {
 		// Feuillage : une teinte par arbre, plus sombre au creux.
 		vec3 leaf = mix(vec3(0.030, 0.050, 0.014), vec3(0.085, 0.092, 0.024), luck);
-		leaf = mix(leaf, vec3(0.105, 0.070, 0.026), smoothstep(0.86, 1.0, luck));
-		return leaf * (0.75 + 0.9 * noise2(m / 0.8) + 0.4 * noise2(m / 0.27));
+		leaf = mix(leaf, vec3(0.022, 0.042, 0.022), step(0.52, luck));
+		leaf = mix(leaf, vec3(0.105, 0.070, 0.026), smoothstep(0.90, 1.0, luck));
+		return leaf * (1.1 + 1.1 * noise2(m / 0.8) + 0.4 * noise2(m / 0.27));
 	}
 	if (kind == 1) {
 		vec3 weed = mix(rock * 0.8, vec3(0.030, 0.034, 0.012), 0.75 * smoothstep(0.0026, 0.0004, h));
@@ -574,14 +600,18 @@ vec3 water_color(vec3 p, vec3 rd, vec3 up, float foot, float bed, vec3 lit, bool
 			vec3 calm = reflect(rd, normalize(mix(up, n, 0.1)));
 			calm.y = abs(calm.y) + 0.002;
 			float s = 0.03;
+			float hidden = 0.0;
 			for (int i = 0; i < 12; i++) {
 				vec3 q = p + calm * s;
-				if (max(q.y, 0.005) < land_near(q.xz, 0.12)) {
-					sky = mix(vec3(0.020, 0.026, 0.018), sky, 1.0 - exp(-s * 0.09));
+				// Bord fondu : un test net dessinait des marches le long de la rive.
+				float over = land_near(q.xz, 0.12) - max(q.y, 0.005);
+				hidden = max(hidden, smoothstep(-0.0025 - s * 0.006, 0.0025 + s * 0.006, over) * exp(-s * 0.09));
+				if (hidden > 0.97) {
 					break;
 				}
 				s *= 1.5;
 			}
+			sky = mix(sky, vec3(0.020, 0.026, 0.018), hidden);
 		}
 	}
 	vec3 half_way = normalize(sun_dir - rd);
@@ -600,6 +630,18 @@ vec3 water_color(vec3 p, vec3 rd, vec3 up, float foot, float bed, vec3 lit, bool
 	return color;
 }
 
+// 1 entre quelques dizaines et quelques centaines de kilomètres d'altitude.
+float middle(float alt) {
+	return smoothstep(45.0, 130.0, alt) * (1.0 - smoothstep(900.0, 2600.0, alt));
+}
+
+// Bancs de brume et petits amas, en kilomètres.
+float banks(vec3 p, float foot) {
+	float f = noise3(p / 61.0 + 2.0) + 0.55 * noise3(p / 23.0) + 0.30 * noise3(p / 8.7 + 4.0);
+	f += 0.17 * noise3(p / 3.3) * (1.0 - smoothstep(0.6, 2.0, foot));
+	return smoothstep(0.12, 0.62, f);
+}
+
 // Tout ce qu'on voit dans une direction. `foot_angle` : angle couvert par un pixel.
 vec3 world(vec3 ro, vec3 rd, float foot_angle, float dither, bool fine) {
 	vec2 sea = shell(ro, rd, 0.0);
@@ -607,6 +649,8 @@ vec3 world(vec3 ro, vec3 rd, float foot_angle, float dither, bool fine) {
 	vec3 color = vec3(0.0);
 	bool low = ro.y < RELIEF_BELOW;
 	bool land = false;
+	float graze = 1.0; // passage le plus près d'une crête, en pixels
+	float graze_s = 0.0;
 	if (low) {
 		float s = 0.0004;
 		float last_s = s;
@@ -623,6 +667,10 @@ vec3 world(vec3 ro, vec3 rd, float foot_angle, float dither, bool fine) {
 				int kind;
 				float luck;
 				gap -= cover_height(q.xz, bare, s * foot_angle, kind, luck);
+			}
+			if (fine && s > 0.25 && bare > 0.012 && gap < graze * s * foot_angle * 1.6) {
+				graze = max(gap / (s * foot_angle * 1.6), 0.0);
+				graze_s = s;
 			}
 			if (gap < s * 0.0008) {
 				land = true;
@@ -704,7 +752,8 @@ vec3 world(vec3 ro, vec3 rd, float foot_angle, float dither, bool fine) {
 			h = land_far(p, foot, photo.a);
 			if (h > 0.0) {
 				float ahead = land_far(p + toward * e, foot, photo.a);
-				side = dot(up, sun_dir) - (ahead - h) / e * 0.7;
+				// En descendant, le soleil rasant creuse le relief.
+				side = dot(up, sun_dir) - (ahead - h) / e * (0.7 + 2.3 * middle(ro.y));
 				color_far = far_ground(p, photo.rgb, h, foot);
 			}
 		} else {
@@ -762,17 +811,37 @@ vec3 world(vec3 ro, vec3 rd, float foot_angle, float dither, bool fine) {
 		float keep = 1.0 - cloud_volume;
 		color = mix(color * (1.0 - 0.5 * shadow * keep), white, a * 0.94 * keep);
 	}
+	float mid_way = !low && t < 1e6 ? middle(ro.y) : 0.0;
+	if (mid_way > 0.0) {
+		// Deux couches : des amas clairs et, décalée loin du soleil, leur ombre portée.
+		vec3 toward = normalize(sun_dir - up * dot(sun_dir, up) + 1e-5);
+		float puff = banks(p, foot);
+		float shadow = banks(p + toward * 11.0, foot);
+		vec3 lit = sun_through_air(p + up * 4.0);
+		color *= 1.0 - 0.55 * shadow * mid_way;
+		float edge = clamp(1.0 + (puff - banks(p + toward * 3.0, foot)) * 1.8, 0.35, 1.8);
+		vec3 white = lit * vec3(1.15, 1.02, 0.90) * edge * 0.75 + vec3(0.030, 0.042, 0.065);
+		color = mix(color, white, puff * 0.82 * mid_way);
+	}
 	vec3 through;
 	vec3 veil = air(ro, rd, t, fine ? 12 : 6, through);
 	if (t < 1e6) {
 		// Vu de haut, un voile bleu trop fort effacerait le relief : on le perce un peu.
-		float clear = 0.55 * smoothstep(8.0, 60.0, ro.y);
+		float clear = 0.55 * smoothstep(8.0, 60.0, ro.y) + 0.20 * middle(ro.y);
 		veil *= 1.0 - clear;
 		through = pow(through, vec3(1.0 - clear));
 	}
 	color = color * through + veil;
 	if (t >= 1e6) {
 		color += sun_disc(rd) * through;
+	}
+	// Bord des crêtes : couverture partielle du pixel, sinon elles se découpent en marches.
+	if (!land && graze < 1.0) {
+		vec3 lit = sun_through_air(ro + rd * graze_s);
+		vec3 ridge_through;
+		vec3 ridge_veil = air(ro, rd, graze_s, 6, ridge_through);
+		vec3 ridge = vec3(0.028, 0.034, 0.015) * (lit * 2.0 + 0.35);
+		color = mix(color, ridge * ridge_through + ridge_veil, 1.0 - graze);
 	}
 	if (cloud_volume > 0.0) {
 		float mean_t;

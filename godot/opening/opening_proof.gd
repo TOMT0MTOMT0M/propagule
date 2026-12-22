@@ -13,6 +13,7 @@ const WaveGenerator := preload("res://opening/ocean/wave_generator.gd")
 const WaveCascade := preload("res://opening/ocean/wave_cascade_parameters.gd")
 const DATA := "res://opening/data/%s.res"
 const CELL_SCENE := "res://scenes/cell_proof.tscn"
+const GAME_FONTS := "res://ui/fonts.gd"
 
 ## Point d'arrivée : le bout sud-ouest de l'Europe. Est = -Z, sud = +X dans le repère local.
 const LONGITUDE := -8.9
@@ -31,8 +32,8 @@ const FLIGHT: Array[Array] = [
 	[23.0, 62.0, -44.0, -6.0, -0.8, 6.0, 50.0],
 	[27.0, 7.4, -30.0, 0.0, -0.7, 3.8, 52.0],
 	[30.0, 1.60, -20.0, 2.0, -0.5, 2.4, 52.0],
-	[33.0, 0.42, -11.0, 8.0, -0.32, 1.10, 52.0],
-	[36.0, 0.125, -6.0, 8.0, -0.20, 0.32, 50.0],
+	[33.0, 0.50, -12.0, 8.0, -0.32, 1.10, 52.0],
+	[36.0, 0.165, -7.0, 8.0, -0.20, 0.32, 50.0],
 	[38.5, 0.026, -3.0, 5.0, -0.13, -0.04, 46.0],
 	[41.0, 0.0024, 0.0, 4.0, -0.10, -0.19, 42.0],
 	[60.0, 0.0019, 2.5, 4.0, -0.10, -0.20, 40.0],
@@ -74,6 +75,7 @@ var _drop := ColorRect.new()
 var _pond := SubViewport.new()
 var _game := TextureRect.new()
 var _caption := Label.new()
+var _caption_font := FontVariation.new()
 var _cell: Node
 var _waves: Node
 var _wave_list: Array[WaveCascade] = []
@@ -194,17 +196,17 @@ func _setup_waves() -> void:
 
 
 func _setup_caption() -> void:
-	var font := FontVariation.new()
-	font.base_font = ThemeDB.fallback_font
-	font.variation_embolden = -0.45
-	font.spacing_glyph = 2
-	_caption.add_theme_font_override("font", font)
+	_caption_font.base_font = ThemeDB.fallback_font
+	# La police des titres du jeu, si l'interface la fournit.
+	if ResourceLoader.exists(GAME_FONTS):
+		_caption_font.base_font = load(GAME_FONTS).face(&"CardTitle")
+	_caption.add_theme_font_override("font", _caption_font)
 	_caption.add_theme_color_override("font_color", Color(0.96, 0.97, 0.95))
 	# Une ombre diffuse suffit à la lecture : aucun bandeau derrière le texte.
-	_caption.add_theme_color_override("font_shadow_color", Color(0.0, 0.02, 0.03, 0.16))
+	_caption.add_theme_color_override("font_shadow_color", Color(0.0, 0.02, 0.03, 0.14))
 	_caption.add_theme_constant_override("shadow_offset_x", 0)
-	_caption.add_theme_constant_override("shadow_offset_y", 1)
-	_caption.add_theme_constant_override("shadow_outline_size", 10)
+	_caption.add_theme_constant_override("shadow_offset_y", 2)
+	_caption.add_theme_constant_override("shadow_outline_size", 16)
 	add_child(_caption)
 
 
@@ -257,16 +259,20 @@ func _apply() -> void:
 
 ## Nuages et relief coûtent cher : le décor est rendu plus petit, puis agrandi. Les changements
 ## tombent dans les nuages et sous le flou de mise au point, où ils ne se voient pas.
+## La cible garde sa taille : la réallouer en plein vol ferait un à-coup.
 func _size_world(screen: Vector2) -> void:
 	var part := 1.0
-	if time > 42.5:
+	if time > 43.5:
 		part = 0.5
 	elif time > 23.0:
 		part = 0.67
-	var wanted := Vector2i(screen * part)
-	if _far.size != wanted:
-		_far.size = wanted
-	_world.size = Vector2(wanted)
+	var full := Vector2i(screen)
+	if _far.size != full:
+		_far.size = full
+	var used := Vector2(Vector2i(screen * part))
+	_world.size = used
+	_world.material.set_shader_parameter("pixel", Vector2.ONE / used)
+	_drop.material.set_shader_parameter("behind_part", used.y / screen.y)
 
 
 func _feed_drop() -> void:
@@ -299,18 +305,23 @@ func _beat() -> float:
 	return 0.0
 
 
+## La phrase monte doucement en se resserrant, puis s'efface sur place.
 func _show_caption(screen: Vector2) -> void:
 	var seen := 0.0
+	var arrived := 1.0
 	for line: Array in LINES:
-		var alpha := smoothstep(line[0], line[0] + 1.0, time)
+		var alpha := smoothstep(line[0], line[0] + 1.1, time)
 		alpha *= 1.0 - smoothstep(line[1] - 1.0, line[1], time)
 		if alpha > seen:
 			seen = alpha
 			_caption.text = line[2]
+			arrived = 1.0 - pow(1.0 - clampf((time - line[0]) / 2.2, 0.0, 1.0), 3.0)
 	_caption.modulate.a = seen
-	_caption.add_theme_font_size_override("font_size", int(screen.y * 0.030))
+	var height := maxi(int(screen.y * 0.047), 22)
+	_caption.add_theme_font_size_override("font_size", height)
+	_caption_font.spacing_glyph = roundi(height * lerpf(0.13, 0.025, arrived))
 	_caption.size = Vector2(screen.x, 0.0)
-	_caption.position = Vector2(screen.x * 0.075, screen.y * 0.83)
+	_caption.position = Vector2(screen.x * 0.075, screen.y * 0.82 + (1.0 - arrived) * height * 0.45)
 
 
 func _pose(at: float) -> Array[float]:
