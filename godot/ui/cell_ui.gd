@@ -6,6 +6,7 @@ signal quit_wanted
 signal screen_changed(screen: StringName)
 
 const Membrane := preload("res://ui/membrane.gd")
+const Fonts := preload("res://ui/fonts.gd")
 const Colony := preload("res://ui/colony.gd")
 const CellHud := preload("res://ui/cell_hud.gd")
 const PauseMenu := preload("res://ui/pause_menu.gd")
@@ -29,6 +30,7 @@ var _clock := 0.0
 
 func _init() -> void:
 	layer = 20
+	Fonts.dress(THEME)
 	_root.theme = THEME
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)

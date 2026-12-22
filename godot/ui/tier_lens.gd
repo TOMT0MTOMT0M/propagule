@@ -3,6 +3,7 @@ extends Control
 ## comme le micromètre d'un oculaire.
 
 const Membrane := preload("res://ui/membrane.gd")
+const Fonts := preload("res://ui/fonts.gd")
 const TICKS := 40
 const NUMERALS: Array[String] = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
 
@@ -38,7 +39,7 @@ func _draw() -> void:
 		draw_line(
 			middle + way * (reach - length), middle + way * reach, ink, 2.6 if done else 1.6, true
 		)
-	var font := get_theme_default_font()
+	var font := Fonts.face(&"CardTitle")
 	var words := numeral(_tier)
 	var tall := 44
 	var wide := font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall).x

@@ -34,7 +34,7 @@ func _ready() -> void:
 
 
 func add_title(words: String) -> void:
-	add_vesicle(VesicleLabel.new(words, 28, 56.0))
+	add_vesicle(VesicleLabel.new(words, 30, 56.0, &"CardTitle"))
 
 
 ## `within` : conteneur d'accueil, la colonne par défaut.

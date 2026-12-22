@@ -44,7 +44,7 @@ func add_detail(detail: String, cost := 0) -> void:
 	lines.add_child(title)
 	var small := Label.new()
 	small.text = detail
-	small.add_theme_font_size_override("font_size", 18)
+	small.theme_type_variation = &"Small"
 	lines.add_child(small)
 	text = ""
 
