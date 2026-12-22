@@ -407,8 +407,8 @@ func _grow_lichen(
 	var r: float = throat.radius_tail
 	sac(
 		nearest(middle + Vector3.DOWN * r * 1.4),
-		Vector3(r * 0.62, r * 0.55, r * 1.45),
-		r * 0.52,
+		Vector3(r * 0.56, r * 0.55, r * 1.05),
+		r * 0.46,
 		{
 			"skin_color": Color(0.20, 0.13, 0.10),
 			"vein_color": Color(0.10, 0.03, 0.03),
