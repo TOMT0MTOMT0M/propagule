@@ -142,3 +142,9 @@ Le grain de détail de près s'efface là où la projection bascule du dessus au
 **L'arc net en bas à droite de `brine-versant.png` n'est pas une tache** : c'est la silhouette d'une bosse du relief devant le sol qui la suit, en segments droits (arêtes du maillage). Preuve : `out/essaim/dir-monde/sol-soir/tmp/arc4.png`. Il faudrait un maillage de terrain plus fin de près ; non fait.
 
 Paires : `out/essaim/dir-monde/sol-soir/paires/versant-vivant.png`, `travers-vivant.png`. Gain modeste au crépuscule ; à revoir en plein jour.
+
+## Front du glacier du fond : plus de pans en accordéon (22/12, second chantier du soir)
+
+Dans `features.gd`, la langue de glace du fond n'est plus faite de piliers droits à une normale par face : paroi bombée à épaule ronde, déplacée par un bruit à plusieurs échelles, fentes étroites et sombres, séracs au sommet, normales lissées. Sa matière est un shader intégré au fichier (`FRACTURED_ICE` : blocs et fissures par pixel, deux bruits 3D, aucune texture, `cull_disabled`) ; `ice.gdshader` n'est pas touché. Environ 8 700 → 17 136 triangles, construits une fois au chargement. Temps d'image non mesuré.
+
+Limites : de près la glace fait un peu cire drapée plutôt que cassante ; pied de la paroi brunâtre ; les pics rocheux voisins (`_valley_side`) restent facettés. Paire : `out/essaim/dir-monde/glace-bleue/paire-front.png` ; vue `front-pres` ajoutée au banc de la glace.

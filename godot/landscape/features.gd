@@ -6,6 +6,69 @@ const Shapes := preload("shapes.gd")
 const Place := preload("place.gd")
 const Ground := preload("ground.gd")
 const Matter := preload("matter.gd")
+const FRACTURED_ICE := """
+shader_type spatial;
+render_mode cull_disabled;
+
+varying vec3 world_at;
+varying vec3 world_normal;
+
+void vertex() {
+	world_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+}
+
+float hash(vec3 p) {
+	p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.13));
+	p *= 17.0;
+	return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+
+// Value noise in -1..1 (x) and its gradient (yzw).
+vec4 noised(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	vec3 u = f * f * (3.0 - 2.0 * f);
+	vec3 du = 6.0 * f * (1.0 - f);
+	float a = hash(i);
+	float b = hash(i + vec3(1, 0, 0));
+	float c = hash(i + vec3(0, 1, 0));
+	float d = hash(i + vec3(1, 1, 0));
+	float e = hash(i + vec3(0, 0, 1));
+	float g = hash(i + vec3(1, 0, 1));
+	float h = hash(i + vec3(0, 1, 1));
+	float k = hash(i + vec3(1, 1, 1));
+	float k1 = b - a, k2 = c - a, k3 = e - a, k4 = a - b - c + d;
+	float k5 = a - c - e + h, k6 = a - b - e + g, k7 = -a + b + c - d + e - g - h + k;
+	float v = a + k1 * u.x + k2 * u.y + k3 * u.z + k4 * u.x * u.y + k5 * u.y * u.z + k6 * u.z * u.x + k7 * u.x * u.y * u.z;
+	vec3 grad = du * vec3(k1 + k4 * u.y + k6 * u.z + k7 * u.y * u.z,
+			k2 + k5 * u.z + k4 * u.x + k7 * u.z * u.x,
+			k3 + k6 * u.x + k5 * u.y + k7 * u.x * u.y);
+	return vec4(v * 2.0 - 1.0, grad * 2.0);
+}
+
+void fragment() {
+	vec3 n = normalize(world_normal);
+	float wall = 1.0 - smoothstep(0.45, 0.85, n.y);
+	// Upright columns on the wall: stretched noise, folded so that the creases stay sharp.
+	vec3 big_scale = vec3(0.65, 0.07, 0.65);
+	vec3 small_scale = vec3(1.5, 0.3, 1.5);
+	vec4 big = noised(world_at * big_scale);
+	vec4 small = noised(world_at * small_scale + vec3(19.0));
+	vec3 grad = sign(big.x) * big.yzw * big_scale * 0.5 + sign(small.x) * small.yzw * small_scale * 0.14;
+	// Broken blocks: each irregular cell tilts its own way, so the breaks are edges, not folds.
+	vec3 cell = floor(world_at * vec3(0.5, 0.38, 0.5) + vec3(small.x * 0.25, big.x * 0.8, small.x * 0.25));
+	vec3 tilt = vec3(hash(cell), hash(cell + 7.0), hash(cell + 13.0)) - 0.5;
+	grad += tilt * 0.55 * wall;
+	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n - (grad - n * dot(grad, n))), 0.0)).xyz);
+	// Thin broken fissures along the creases, on the wall only.
+	float fissure = (1.0 - smoothstep(0.02, 0.11, abs(big.x))) * smoothstep(-0.2, 0.35, small.x) * wall;
+	vec3 tone = pow(COLOR.rgb, vec3(2.2));
+	tone *= 0.94 + 0.12 * small.x;
+	ALBEDO = mix(tone, vec3(0.015, 0.075, 0.12), fissure * 0.85);
+	ROUGHNESS = 0.6;
+}
+"""
 
 var _land: Node3D
 var _ground: Node3D
@@ -143,7 +206,11 @@ func _ice_front() -> void:
 	var front := -rng.randf_range(128.0, 142.0)
 	var mid: float = _ground.river_x(front)
 	# Sans ombre portée : à cette distance la carte d'ombre raye la face de bandes obliques.
-	var tongue := _add(_ice_tongue(rng, front, mid), glacier, Vector3.ZERO, Basis.IDENTITY, 900.0)
+	# La langue porte en plus un relief calculé par pixel, sans texture : blocs et fissures.
+	var fractured := ShaderMaterial.new()
+	fractured.shader = Shader.new()
+	fractured.shader.code = FRACTURED_ICE
+	var tongue := _add(_ice_tongue(rng, front, mid), fractured, Vector3.ZERO, Basis.IDENTITY, 900.0)
 	tongue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# La roche des flancs : le même matériau, avec un grain projeté dans le monde.
 	var crag: StandardMaterial3D = glacier.duplicate()
@@ -248,18 +315,27 @@ func _through(metres: float) -> Color:
 	return lit.linear_to_srgb()
 
 
-## La langue en un seul maillage, en coordonnées du monde : une face découpée en piliers de
-## largeurs inégales séparés par des crevasses, puis la surface qui remonte la vallée.
+## La langue en un seul maillage, en coordonnées du monde : une face bombée et fracturée par du
+## bruit à plusieurs échelles, fendue de crevasses étroites, puis la surface en séracs qui remonte
+## la vallée. Normales lissées : les cassures viennent de la forme.
 func _ice_tongue(rng: RandomNumberGenerator, front: float, mid: float) -> ArrayMesh:
 	var noise := FastNoiseLite.new()
 	noise.seed = rng.randi()
 	noise.frequency = 1.0
 	noise.fractal_octaves = 3
+	# Blocs irréguliers : une valeur par cellule.
+	var blocks := FastNoiseLite.new()
+	blocks.seed = noise.seed + 1
+	blocks.noise_type = FastNoiseLite.TYPE_CELLULAR
+	blocks.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
+	blocks.fractal_type = FastNoiseLite.FRACTAL_NONE
+	blocks.frequency = 1.0
 	var half := rng.randf_range(48.0, 56.0)
 	var high := rng.randf_range(10.5, 12.5)
 	var foot: float = _ground.water_y(front) - 1.0
-	# Colonnes : x, avancée de la face, écart de crête, crevasse (0 à 1), glace fraîche (0 à 1).
-	var columns: Array[PackedFloat32Array] = []
+	# Pans : centre, avancée, écart de crête, glace fraîche. Fentes : x, demi-largeur, profondeur.
+	var pans: Array[PackedFloat32Array] = []
+	var cracks: Array[Vector3] = []
 	var x := -half
 	while x < half:
 		var wide := 1.6 + 8.0 * pow(rng.randf(), 2.2)
@@ -272,82 +348,137 @@ func _ice_tongue(rng: RandomNumberGenerator, front: float, mid: float) -> ArrayM
 		elif roll > 0.87:
 			lift -= rng.randf_range(2.5, 5.0)
 		var fresh := 1.0 if rng.randf() < 0.16 else 0.0
-		var steps := maxi(2, int(wide / 0.9))
-		for k in steps + 1:
-			var s := float(k) / steps
-			var round := sin(PI * clampf(s, 0.08, 0.92))
-			columns.append(PackedFloat32Array([x + wide * s, out + 0.9 * round, lift * (0.55 + 0.45 * round), 0.0, fresh]))
+		pans.append(PackedFloat32Array([x + wide * 0.5, out, lift, fresh]))
 		x += wide
 		var gap := rng.randf_range(0.9, 2.8)
 		var depth := rng.randf_range(0.35, 1.0)
-		# La glace bleuit de part et d'autre de la fente.
-		columns[-1][3] = 0.3 * depth
-		columns[-steps - 1][3] = 0.2 * depth
-		columns.append(PackedFloat32Array([x + gap * 0.5, out - 2.0 - 4.0 * depth, lift - 4.0 * depth * rng.randf(), depth, 0.0]))
+		cracks.append(Vector3(x + gap * 0.5, 0.35 + 0.3 * gap, depth))
 		x += gap
-	var face_rows := 16
-	var top_rows := 26
+	# Colonnes régulières, resserrées sur les fentes pour qu'elles restent étroites et nettes.
+	var lines: Array[float] = []
+	for crack: Vector3 in cracks:
+		for side_of: float in [-1.0, 0.0, 1.0]:
+			lines.append(crack.x + side_of * crack.y)
+	var mark := -half
+	while mark <= half:
+		if cracks.all(func(c: Vector3) -> bool: return absf(mark - c.x) > c.y + 0.3):
+			lines.append(mark)
+		mark += 0.8
+	lines.sort()
+	var face_rows := 34
+	var top_rows := 34
 	var rows := face_rows + top_rows
-	var count := columns.size()
+	var count := lines.size()
 	var points: Array[Vector3] = []
 	var colors: Array[Color] = []
 	for j in rows + 1:
+		var pan := 0
 		for i in count:
-			var c := columns[i]
-			var u := clampf(c[0] / half, -1.0, 1.0)
-			var px := mid + c[0]
+			var cx := lines[i]
+			while pan < pans.size() - 2 and cx > pans[pan + 1][0]:
+				pan += 1
+			var here := pans[pan]
+			var next := pans[pan + 1]
+			var blend := smoothstep(0.25, 0.75, inverse_lerp(here[0], next[0], cx))
+			var jut := lerpf(here[1], next[1], blend)
+			var lift := 0.5 * lerpf(here[2], next[2], blend)
+			var fresh := lerpf(here[3], next[3], blend)
+			var u := clampf(cx / half, -1.0, 1.0)
 			# La langue est bombée et ses flancs plongent dans les berges.
 			var side := 1.0 - smoothstep(0.3, 1.0, absf(u))
-			var crest := high * (1.0 - 0.25 * u * u) + 2.6 * noise.get_noise_1d(c[0] * 0.045) + c[2]
+			var crest := high * (1.0 - 0.25 * u * u) + 2.6 * noise.get_noise_1d(cx * 0.045) + lift
 			crest = maxf(crest, 3.0) * side
 			# Le front avance en lobe au milieu.
-			var lobe := 11.0 * (1.0 - u * u) - 5.0 + 4.0 * noise.get_noise_1d(c[0] * 0.03 + 40.0)
-			var at: Vector3
+			var lobe := 11.0 * (1.0 - u * u) - 5.0 + 4.0 * noise.get_noise_1d(cx * 0.03 + 40.0)
+			var t := minf(float(j) / face_rows, 1.0)
+			var d := maxf(float(j - face_rows) / top_rows, 0.0)
+			var crack := 0.0
+			for c: Vector3 in cracks:
+				var cut := clampf(1.0 - absf(cx - c.x) / c.y, 0.0, 1.0)
+				# Les fentes peu profondes ne descendent pas jusqu'au pied.
+				var start := maxf(0.0, 1.0 - 1.4 * c.z)
+				crack = maxf(crack, cut * c.z * smoothstep(start - 0.1, start + 0.25, t))
+			# Pas de fente sur les bords, où la paroi est nulle et mordrait dans les flancs.
+			crack *= smoothstep(0.0, 0.3, side)
+			var px := mid + cx + 0.9 * noise.get_noise_2d(cx * 0.05, t * 1.2 + 3.0) * side
+			# La paroi : contreforts, dalles verticales décrochées, grain ; ventre puis épaule ronde.
+			# Fractures verticales : des arêtes en creux, serrées en x, presque constantes en hauteur.
+			var slab := 1.0 - 2.0 * absf(noise.get_noise_2d(cx * 0.3, t * 0.7 + 4.0))
+			var relief := 3.2 * noise.get_noise_1d(cx * 0.07 + 11.0) + 1.0 * noise.get_noise_2d(cx * 0.16, t * 1.3)
+			relief += 0.55 * slab + 0.25 * noise.get_noise_2d(cx * 0.45, t * 2.4 + 8.0)
+			var round_off := 2.4 * sin(PI * minf(t * 0.85, 1.0)) - 7.0 * pow(t, 2.5) - 0.8 * maxf(0.0, 1.0 - t * 6.0)
+			var wall := front + lobe + jut + relief * smoothstep(0.0, 0.2, side) + round_off - 4.5 * crack
+			var serac := blocks.get_noise_2d(cx * 0.2 + 0.6 * noise.get_noise_1d(cx * 0.3 + d * 40.0) + 17.0, d * 16.0)
+			var lip := foot + (crest + 1.0) * t + (1.0 * serac * side - 3.2 * crack) * smoothstep(0.7, 1.0, t)
+			lip += 0.35 * noise.get_noise_2d(cx * 0.3, t * 3.0 + 7.0) * t
+			var at := Vector3(px, lip, wall)
 			var tone: Color
 			if j <= face_rows:
-				var t := float(j) / face_rows
-				var rough := noise.get_noise_2d(c[0] * 0.35, t * 5.0)
-				var z := front + lobe + c[1] + 1.1 * rough - 2.6 * pow(t, 2.0) - 1.8 * maxf(0.0, 1.0 - t * 6.0)
-				var y := foot + (crest + 1.0) * t + 0.5 * noise.get_noise_2d(c[0] * 0.5, t * 9.0 + 7.0) * t
-				at = Vector3(px, y, z)
-				var dirt := smoothstep(-0.05, 0.35, noise.get_noise_2d(c[0] * 0.05, t * 1.2 + 20.0))
-				tone = Color(0.70, 0.71, 0.71).lerp(Color(0.48, 0.46, 0.43), dirt)
-				# Lits inclinés, dont quelques bandes chargées de roche.
-				var bed := sin(y * 0.75 + c[0] * 0.07 + 2.0 * noise.get_noise_1d(c[0] * 0.02 + 90.0))
-				tone = tone.lerp(Color(0.25, 0.22, 0.19), smoothstep(0.75, 1.0, bed) * 0.4)
-				tone = tone.lerp(_through(3.5), c[4] * (1.0 - 0.4 * t))
-				tone = tone.lerp(_through(5.0), smoothstep(0.08, 0.5, c[3]))
-				tone = tone.lerp(_through(8.0).darkened(0.65), smoothstep(0.4, 0.9, c[3]) * (1.0 - 0.6 * t))
+				var dirt := smoothstep(-0.05, 0.35, noise.get_noise_2d(cx * 0.05, t * 1.2 + 20.0))
+				tone = Color(0.72, 0.74, 0.75).lerp(Color(0.50, 0.48, 0.45), dirt)
+				# Lits inclinés et ondulés, dont quelques bandes chargées de roche.
+				var bed := noise.get_noise_2d(cx * 0.025 + 90.0, lip * 0.33 + cx * 0.02)
+				tone = tone.lerp(Color(0.27, 0.24, 0.21), smoothstep(0.12, 0.3, bed) * 0.3)
+				tone = tone.lerp(_through(3.5), maxf(fresh, smoothstep(0.3, 0.75, -slab)) * (0.8 - 0.3 * t))
+				# Coulures et fissures verticales.
+				var streak := 1.0 - absf(noise.get_noise_2d(cx * 0.55, t * 0.9 + 33.0)) * 7.0
+				tone = tone.lerp(_through(5.0).darkened(0.2), maxf(streak, 0.0) * 0.6)
 				# Pied : encoche bleue puis débris.
-				tone = tone.lerp(_through(6.0).darkened(0.3), smoothstep(0.22, 0.05, t))
-				tone = tone.lerp(Color(0.21, 0.19, 0.17), smoothstep(0.1, 0.4, noise.get_noise_2d(c[0] * 0.12, 60.0)) * smoothstep(0.34, 0.1, t))
-				tone = tone.lerp(Color(0.82, 0.84, 0.87), smoothstep(0.9, 1.0, t) * (1.0 - c[3]))
+				tone = tone.lerp(_through(3.5), smoothstep(0.2, 0.05, t) * 0.5)
+				tone = tone.lerp(Color(0.21, 0.19, 0.17), smoothstep(0.1, 0.4, noise.get_noise_2d(cx * 0.12, 60.0)) * smoothstep(0.24, 0.08, t))
+				tone = tone.lerp(Color(0.82, 0.84, 0.87), smoothstep(0.88, 1.0, t))
 			else:
-				var d := float(j - face_rows) / top_rows
 				var back := 170.0 * pow(d, 1.5)
-				var z := front + (lobe + c[1]) * (1.0 - smoothstep(0.0, 0.25, d)) - 2.6 - back
-				px = lerpf(px, _ground.river_x(z) + c[0] * (1.0 - 0.45 * d), smoothstep(0.0, 0.5, d))
+				var z := lerpf(wall, front - 6.0 + 0.3 * lobe * (1.0 - d), smoothstep(0.0, 0.3, d)) - back
+				px = lerpf(px, _ground.river_x(z) + cx * (1.0 - 0.45 * d), smoothstep(0.0, 0.5, d))
 				# Surface : une rampe cassée de crevasses transversales, posée sur le relief.
-				var split := maxf(0.0, 1.0 - absf(noise.get_noise_2d(c[0] * 0.025, back * 0.14)) * 6.0) * smoothstep(0.0, 0.08, d)
-				var hump := 1.6 * noise.get_noise_2d(c[0] * 0.07, back * 0.07 + 30.0) * smoothstep(0.0, 0.2, d)
+				var warp := noise.get_noise_2d(cx * 0.08, back * 0.05 + 70.0)
+				var split := maxf(0.0, 1.0 - absf(noise.get_noise_2d(cx * 0.025, back * 0.13 + 1.5 * warp)) * 7.0) * smoothstep(0.0, 0.08, d)
+				var hump := 1.8 * noise.get_noise_2d(cx * 0.07, back * 0.06 + 30.0) + 0.35 * noise.get_noise_2d(cx * 0.18, back * 0.09)
 				var climb := back * 0.11 + 7.0 * smoothstep(0.55, 1.0, d)
 				# En amont la langue reste large : elle ne se ferme pas en pointe.
 				var broad := 1.0 - smoothstep(lerpf(0.3, 0.8, d), 1.0, absf(u))
-				var y := foot + crest + 1.0 + (climb + hump - 1.7 * split) * broad
+				var y := foot + crest + 1.0 + (climb + hump * smoothstep(0.0, 0.2, d) - 2.4 * split) * broad
+				y += (1.0 * serac * side - 3.2 * crack) * (1.0 - smoothstep(0.05, 0.45, d))
 				y = maxf(y, _ground.height(px, z) + (5.0 * broad - 1.0) * smoothstep(0.0, 0.15, d))
-				at = Vector3(px, y, z)
-				tone = Color(0.79, 0.80, 0.81).lerp(Color(0.55, 0.55, 0.54), smoothstep(0.0, 0.4, noise.get_noise_2d(c[0] * 0.06, back * 0.03 + 50.0)))
+				at = Vector3(px, lerpf(lip, y, smoothstep(0.0, 0.1, d)), z)
+				tone = Color(0.79, 0.80, 0.81).lerp(Color(0.55, 0.55, 0.54), smoothstep(0.0, 0.4, noise.get_noise_2d(cx * 0.06, back * 0.03 + 50.0)))
 				tone = tone.lerp(_through(4.0), split * split)
-				tone = tone.lerp(_through(6.0).darkened(0.3), c[3] * (1.0 - smoothstep(0.0, 0.3, d)))
 				# Moraine médiane qui serpente et moraines de bord.
 				var line := absf(u - 0.22 - 0.12 * noise.get_noise_1d(back * 0.04 + 5.0))
 				var morain := maxf(1.0 - smoothstep(0.015, 0.07, line), smoothstep(0.68, 0.84, absf(u)))
-				tone = tone.lerp(Color(0.30, 0.27, 0.24), morain * (0.7 + 0.3 * noise.get_noise_2d(c[0] * 0.4, back * 0.2)))
+				tone = tone.lerp(Color(0.30, 0.27, 0.24), morain * (0.7 + 0.3 * noise.get_noise_2d(cx * 0.4, back * 0.2)))
+			# Fentes : bleues sur les bords, sombres au fond.
+			var fade := 1.0 - smoothstep(0.1, 0.45, d)
+			tone = tone.lerp(_through(5.0), smoothstep(0.02, 0.3, crack) * fade)
+			tone = tone.lerp(_through(8.0).darkened(0.7), smoothstep(0.1, 0.4, crack) * fade)
 			# Flancs rocailleux.
 			tone = tone.lerp(Color(0.28, 0.25, 0.22), smoothstep(0.78, 0.95, absf(u)))
 			points.append(at)
 			colors.append(tone)
-	return _faceted(points, colors, count)
+	return _smoothed(points, colors, count)
+
+
+## Maille une grille à sommets partagés, normales moyennées (pondérées par l'aire).
+func _smoothed(points: Array[Vector3], colors: Array[Color], count: int) -> ArrayMesh:
+	var normals := PackedVector3Array()
+	normals.resize(points.size())
+	var faces := PackedInt32Array()
+	for j in points.size() / count - 1:
+		for i in count - 1:
+			var a := j * count + i
+			for tri: Array in [[a, a + 1, a + count], [a + 1, a + count + 1, a + count]]:
+				var p0 := points[tri[0]]
+				var area := (points[tri[1]] - p0).cross(points[tri[2]] - p0)
+				for k: int in tri:
+					normals[k] += area
+					faces.append(k)
+	var b := Shapes.Builder.new()
+	for k in points.size():
+		b.point(points[k], normals[k].normalized(), Vector2.ZERO, colors[k])
+	for f in range(0, faces.size(), 3):
+		b.triangle(faces[f], faces[f + 1], faces[f + 2])
+	return b.commit(ArrayMesh.new())
 
 
 ## Prisme irrégulier à `sides` pans, posé à plat (colonne de basalte, chicot).
