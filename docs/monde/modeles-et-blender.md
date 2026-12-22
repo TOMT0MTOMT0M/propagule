@@ -78,3 +78,7 @@ Ajouter un modèle : écrire une fonction dans `tools/blender/` qui crée ses ob
 - Gros blocs de berge : ceux que la paroi refuse (normale.y < 0,72, ou enfoncés aux trois quarts) descendent la pente jusqu'à trouver une assise (`Remains._seat_block`), posés après les autres pierres, qui ne bougent pas.
 - La glace et la neige (`matter.gd`) restent des matières unies.
 - Aucune mesure d'images par seconde. À surveiller : le gîte de racines et les galets plus nombreux.
+
+## Rocher de berge de `low_streets` (22/12, second chantier du soir)
+
+Le gros rocher moussu du premier plan avait disparu depuis le lot modèles. Cause probable : il n'était pas refusé par la pose mais redistribué — le lierre (`remains.gd`, `_creepers`) tire un nombre variable de hasards dans le même générateur avant `_scatter_rocks`, et plus aucun gros bloc n'était candidat à cet endroit. Il est maintenant posé à la main, assis, sans tirage : liste `bank_boulders` du lieu dans `place.gd`, lue au début de `_scatter_rocks`. Limites : moins moussu que l'ancien ; creux de terrain marqué autour, vu de près ; tant que le lierre et les pierres partagent un générateur, une retouche du lierre peut encore déplacer d'autres pierres (leur donner des générateurs séparés). Paire : `out/essaim/dir-monde/sol-soir/paires/rocher-berge.png` ; vues `rocher` et `rocher_pres` ajoutées au banc du soir.

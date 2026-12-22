@@ -315,6 +315,23 @@ func _scatter_rocks(rocks: Array[ArrayMesh]) -> void:
 	var spots: Array = []
 	# Gros blocs refusés là où ils sont tombés : assis après coup, sans déplacer les autres pierres.
 	var fallen: Array = []
+	# Landmark boulders first, without drawing from the shared generator: the random layout around
+	# them does not move, and stones that would overlap them are refused.
+	for boulder: Vector4 in Place.get_value("bank_boulders"):
+		var z := boulder.x
+		var at := Vector2(_ground.river_x(z) + _ground.river_half(z) + boulder.y, z)
+		var size := boulder.z
+		var frame := seat(at, size, 1.0)
+		var lean := Basis.from_euler(Vector3(0.08, boulder.w, -0.06))
+		var basis := frame.basis * lean.scaled(Vector3(1.0, 0.8, 1.0) * size)
+		var mesh: ArrayMesh = rocks[1]
+		var spot := Transform3D(basis, frame.origin)
+		spot.origin.y -= daylight(mesh, spot, 0.02 + 0.05 * size)
+		var node := MeshInstance3D.new()
+		node.mesh = mesh
+		spots.append([node, spot])
+		_mark(at, size * 0.9, node)
+		blockers.append(Vector3(at.x, at.y, basis.x.length() * 0.9))
 	for i in int(2600.0 * float(Place.get_value("rocks"))):
 		var z := _rng.randf_range(-180, 180)
 		var side := -1.0 if _rng.randf() < 0.5 else 1.0

@@ -33,7 +33,9 @@ const BASE := {
 	# Silhouette de chaque espèce (vide : celle de `cover.gd`) et forme du terrain (glsl_terrain.gd).
 	"habit": [], "shape": 0,
 	# Pierres et vestiges.
-	"rocks": 1.0, "rock_size": 1.0, "river_rocks": 1.0, "ruins": true, "features": [],
+	"rocks": 1.0, "rock_size": 1.0, "river_rocks": 1.0,
+	# Hand-placed boulders of the near bank: (z, metres from the water edge, size, turn).
+	"bank_boulders": [], "ruins": true, "features": [],
 	# Lumière et air.
 	"sun": Color(1, 1, 1), "power": 1.0, "fog": Color(0.62, 0.66, 0.72), "haze": 0.0,
 	"mist": 0.0003, "sky": Vector3(1, 1, 1), "saturation": 1.0, "contrast": 1.08,
@@ -54,7 +56,7 @@ const SITES := {
 		"silt": Color(1.05, 0.98, 0.86), "leaf": Vector3(1.05, 1.02, 0.9),
 		"absorb": Vector3(0.80, 0.60, 1.05), "body": Vector3(0.026, 0.030, 0.012),
 		"count": [1.0, 0.8, 0.15, 1.3, 1.1], "ivy": 1.8, "features": ["city"],
-		"shelter": "roots",
+		"shelter": "roots", "bank_boulders": [Vector4(2.65, 2.6, 0.6, 2.1)],
 		"habit": ["weeping", "column", "pine", "bush", "bush"], "shape": 7,
 	},
 	# Calotte du Couchant : toundra givrée, mare limpide, glace et blocs, aucun arbre.
