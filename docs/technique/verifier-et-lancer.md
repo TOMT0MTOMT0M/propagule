@@ -21,6 +21,7 @@ Sans fenêtre (`--headless`), Godot ne dessine rien : ni captures, ni shaders co
 | `tour.sh` | tout le jeu, du menu à l'aube | oui | non | `TOUR: PASS` ou `FAIL` |
 | `net-test.sh` | réseau | non | non | `NET: PASS` ou `FAIL` |
 | `shot.sh` | une capture d'une scène | oui | non | `SHOT: PASS` ou `FAIL` |
+| `install-bridge.sh` | pose dans le jeu la DLL du dernier état vérifié | non | non | `BRIDGE: INSTALLED`, `SAME` ou `FAIL` |
 
 ## Variables
 
@@ -47,6 +48,9 @@ Il vérifie **ce qui est commité**. Un fichier à moitié écrit par quelqu'un 
 - Il travaille dans `out/verif/tree`, un second dossier de travail git, remis sur la révision à chaque passage. Ce dossier a sa compilation (`target/`) et sa copie du pont. La DLL du jeu n'est ni lue ni touchée : on peut garder des fenêtres Godot ouvertes.
 - Il y lance `scripts/verify.sh` (la version commitée).
 - Une seule vérification à la fois : le verrou est le dossier `out/verif/lock`. Les suivantes attendent, 40 minutes au plus. Si le script a été tué brutalement, le verrou reste : le supprimer (`rmdir out/verif/lock`) seulement si aucune vérification ne tourne.
+- Pas de file inutile : un commit déjà passé, ou ancêtre d'un commit passé, rend `VERIFY: PASS` tout de suite (« couvert par le PASS du commit X »). Un commit déjà en échec rend son échec sans rejouer (`VERIFY_FORCE=1` pour rejouer). Pendant l'attente du verrou, le script sort dès qu'un autre passage a couvert le commit. Sans révision donnée, il vérifie le HEAD du moment où il obtient le verrou.
+- Journaux : `out/verif/log-<commit>.txt` pour chaque passage, `out/verif/pass-<commit>.txt` pour chaque réussite, `out/verif/last-pass` pour le dernier commit passé.
+- Après un `FAIL`, il affiche les premières erreurs et les commits entrés depuis le dernier `PASS` : prévenir la direction du commit fautif et `dir-technique`, ne pas relancer avant la correction. Cause la plus fréquente : un fichier dont dépend un fichier commité est resté non commité.
 - Premier passage : import complet du projet Godot (délai de 15 minutes), et tout se compile. Durée habituelle d'un passage : **à vérifier** (non relevée).
 
 Il rend le commit vérifié, la ligne de `verify.sh`, puis `verify-commit: commit <sha>, code <n>`.
@@ -124,19 +128,11 @@ Dans le studio, **seule `dir-technique`** le fait (voir la [charte](../studio/RE
 **La DLL du jeu vient toujours de `out/verif/tree/target/release/`, après un `VERIFY: PASS`. Jamais de l'arbre en cours.**
 
 1. Commiter le Rust voulu.
-2. Annoncer la copie aux autres directions, **dix minutes avant**.
-3. `bash scripts/verify-commit.sh`. Attendre `VERIFY: PASS`.
-4. Faire fermer toutes les fenêtres Godot (elles verrouillent la DLL) : pause Godot pour tout le monde.
-5. Copier :
+2. `bash scripts/verify-commit.sh`. Attendre `VERIFY: PASS`.
+3. `bash scripts/install-bridge.sh`. Il rend `BRIDGE: INSTALLED`, `BRIDGE: SAME` (déjà à jour) ou `BRIDGE: FAIL`.
+4. Envoyer le message « DLL posée » (dire le commit), et noter ce qu'elle contient dans [pont.md](../studio/pont.md). Chacun relance ses fenêtres Godot pour charger la neuve.
 
-```bash
-cp out/verif/tree/target/release/godot_bridge.dll godot/addons/propagule/bin/
-cmp out/verif/tree/target/release/godot_bridge.dll godot/addons/propagule/bin/godot_bridge.dll && echo copie-ok
-```
-
-6. Envoyer le message « DLL copiée » (dire le commit), et noter ce qu'elle contient dans [pont.md](../studio/pont.md).
-
-Ne pas laisser une autre vérification démarrer entre les étapes 3 et 5 : elle reconstruirait `out/verif/tree` sur un autre commit.
+`install-bridge.sh` ne prend la DLL de `out/verif/tree` que si un `pass-<commit>.txt` existe pour le commit de ce dossier et qu'aucune vérification ne tourne. Il n'est plus nécessaire de faire fermer les fenêtres : sous Windows une DLL chargée ne peut pas être écrasée mais peut être renommée ; le script écarte alors l'ancienne sous `godot_bridge.old-<heure>.dll` (effacée à la pose suivante) et copie la neuve. Les fenêtres déjà ouvertes gardent l'ancienne jusqu'à leur fermeture. **Limite : le renommage sous verrou réel n'a pas encore été éprouvé** (aux deux poses du 22/12, aucune fenêtre ne tenait la DLL) ; s'il échoue, revenir à la pause Godot annoncée dix minutes avant. Sources : [pont-dll-verrou-windows.md](../references/pont-dll-verrou-windows.md).
 
 Hors studio (ou seul sur la machine), `bash scripts/smoke.sh` compile et copie le pont depuis l'arbre en cours.
 

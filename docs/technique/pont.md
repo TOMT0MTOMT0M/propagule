@@ -19,7 +19,7 @@ Toutes sont des `RefCounted`. Il n'y en a pas d'autre.
 
 ## Ce qui est dans la DLL du jeu
 
-La DLL en place (`godot/addons/propagule/bin/godot_bridge.dll`, copiée le 22/12 à 13 h 48) est identique, octet pour octet, à celle de `out/verif/tree`, construite sur le commit `29a8b68`.
+La DLL en place (`godot/addons/propagule/bin/godot_bridge.dll`) a été posée le 22/12 à 14 h 59 depuis `out/verif/tree`, construite sur le commit `eec4624` (`VERIFY: PASS`). Elle contient tout ce que cette page décrit, P18 et P19 compris. Le tableau des demandes ([pont.md du studio](../studio/pont.md)) dit ce qui attend la prochaine pose.
 
 **Pas encore dedans** (attend la prochaine reconstruction) :
 
@@ -232,7 +232,7 @@ Une instance par corps : `load`, puis `grow_skin`, puis `take_skin`.
 
 **Cache des peaux** : en mémoire, 10 entrées, clé = recette et les cinq valeurs du motif. La plus anciennement rangée sort. Il disparaît à la fermeture du jeu ; rien sur disque. Un échec n'est pas gardé.
 
-**Cache des corps** (P19, pas encore dans la DLL au 22/12/2026, 15 h) : sous le cache des peaux, 10 corps sans visage gardés en mémoire, clé = segments de la recette et motif. Deux recettes aux mêmes segments (même corps, autre bouche, autres yeux, autre régime) ne refont ni le maillage, ni les poids, ni le motif : seules les pièces du visage sont reposées (4 à 6 ms mesurés en Rust par `dir-creatures`, contre environ 3 s). Rien ne change côté GDScript : `grow_skin` puis `take_skin`.
+**Cache des corps** (P19, dans la DLL depuis le 22/12 à 14 h 59) : sous le cache des peaux, 10 corps sans visage gardés en mémoire, clé = segments de la recette et motif. Deux recettes aux mêmes segments (même corps, autre bouche, autres yeux, autre régime) ne refont ni le maillage, ni les poids, ni le motif : seules les pièces du visage sont reposées (4 à 6 ms mesurés en Rust par `dir-creatures`, contre environ 3 s). Rien ne change côté GDScript : `grow_skin` puis `take_skin`.
 
 Détruire un `CreatureBody` pendant une croissance attend la fin du fil.
 
@@ -323,7 +323,7 @@ Juste après `begin` (reprise comprise : rien de ceci n'est sauvegardé) :
 |---|---|
 | `set_cast(cast: Dictionary) -> bool` | chasseurs tirés par la Donne ; faux sans partie ou dictionnaire mal formé |
 | `set_build(build: Dictionary) -> bool` | corps composé par la Trame ; faux de même |
-| `stock(spare: int)` | réserves en plus, % d'une réserve pleine ; partie neuve seulement ; **pas encore dans la DLL** |
+| `stock(spare: int)` | réserves en plus, % d'une réserve pleine ; partie neuve seulement |
 
 `set_cast`, toutes les clés attendues : `hunters` (comme `DealSim.describe()["hunters"]`), `drawn_ambush`, `drawn_sky` (bool), `ground_bank`, `ground_thicket`, `ground_open`, `ground_height` (PackedVector2Array), `gentle` (bool : accueil ou Calme), `event` (code de `DealSim.day`, -1 si aucun).
 
@@ -390,8 +390,8 @@ Juste après `begin` (reprise comprise : rien de ceci n'est sauvegardé) :
 | `bites_per_plant() -> int` | bouchées pour vider une plante | 0 |
 | `picked()` | `nests`, `carrion` (PackedByteArray) : bouchées prises | tableaux vides |
 | `refused() -> int` | nourriture refusée par le régime au dernier `tick` (`FOOD_EGGS`, `FOOD_CARRION`) | -1 |
-| `water_shift() -> float` | plan d'eau du jour : +0,3 crue, -0,3 étiage (m) ; **pas encore dans la DLL** | 0 |
-| `herd_passing() -> bool` | un troupeau passe ; **pas encore dans la DLL** | false |
+| `water_shift() -> float` | plan d'eau du jour : +0,3 crue, -0,3 étiage (m) | 0 |
+| `herd_passing() -> bool` | un troupeau passe | false |
 
 **`speed_bounds(kind: int, player_top: float) -> Vector2`** (static) : pointe la plus basse et la plus haute admises (m/s) pour le corps d'un chasseur. `Vector2.ZERO` si le genre est inconnu.
 
