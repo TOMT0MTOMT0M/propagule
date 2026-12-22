@@ -33,6 +33,9 @@ var pitch := 0.0
 var view := 0
 ## Le côté d'où regarder, +1 ou -1 : celui des lignes de trame.
 var side := 1.0
+## Ce que le gros plan doit montrer (repère du corps au repos) : les pièces et les lignes du geste.
+## Les têtes héritées n'ont pas toutes leurs yeux sur l'os de la tête.
+var focus := PackedVector3Array()
 
 ## La construction du corps, préparée (peau en calcul) ou à l'écran à la place du corps vivant.
 var building: BodyBuild
@@ -449,20 +452,24 @@ func _follow(delta: float) -> void:
 	# [recul, tour depuis l'avant, hauteur] en mètres et degrés.
 	var shot := [span * 3.05, 52.0, 17.0]
 	var target := middle
-	var close := view != 0 and not built
-	if close and view == 1:
-		shot = [_head_size * 10.5, 74.0, 5.0]
-		target = on_head(_head) + Vector3.DOWN * _head_size * 0.2
-	elif close:
-		shot = [_head_size * 11.5, 44.0, 24.0]
-		target = on_head(_head)
+	var close := view != 0 and not built and not focus.is_empty()
+	var near_points := PackedVector3Array()
+	if close:
+		for point in focus:
+			near_points.append(on_body(point, 0.0))
+		var box := AABB(near_points[0], Vector3.ZERO)
+		for point in near_points:
+			box = box.expand(point)
+		var reach := maxf(_head_size * 9.0, box.get_longest_axis_size() * 2.4)
+		shot = [reach, 62.0, 8.0] if view == 1 else [reach, 44.0, 24.0]
+		target = box.get_center()
 	var blend := 1.0 if Membrane.reduced or _snap else 1.0 - exp(-delta * 7.0)
 	_snap = false
 	_around = lerpf(_around, shot[1] * side + yaw, blend)
 	_above = lerpf(_above, clampf(shot[2] + pitch, -5.0, 80.0), blend)
 	var way := Vector3(0.0, 0.0, 1.0)
 	way = way.rotated(Vector3.RIGHT, -deg_to_rad(_above)).rotated(Vector3.UP, deg_to_rad(_around))
-	var fit := _fit(target, way, shot[0], built, close)
+	var fit := _fit(target, way, shot[0], built, near_points)
 	_far = fit[0] if _far == 0.0 else lerpf(_far, fit[0], blend)
 	_shift = _shift.lerp(fit[1], blend)
 	var at := target + way * _far
@@ -476,8 +483,12 @@ func _follow(delta: float) -> void:
 
 
 ## [recul, décalage] : le plus petit recul depuis `near` où les points du corps tiennent dans le
-## cadre libre. De près, seules les voiles et la tête comptent, en largeur, et le recul est borné.
-func _fit(target: Vector3, way: Vector3, near: float, built: bool, close: bool) -> Array:
+## cadre libre. En gros plan (`held` non vide), `held` tient en entier, les voiles seulement en
+## largeur, et le recul est borné.
+func _fit(
+	target: Vector3, way: Vector3, near: float, built: bool, held: PackedVector3Array
+) -> Array:
+	var close := not held.is_empty()
 	var points := _outline(built, close)
 	var view_size := get_viewport().get_visible_rect().size
 	var focal := view_size.y * 0.5 / tan(deg_to_rad(camera.fov) * 0.5)
@@ -488,24 +499,27 @@ func _fit(target: Vector3, way: Vector3, near: float, built: bool, close: bool) 
 	var right := Vector3.UP.cross(way).normalized()
 	var up := way.cross(right)
 	var far := near
-	var most := near * (1.7 if close else 3.0)
+	var most := near * (2.2 if close else 3.0)
+	var tall := points.size() if not close else 0
+	points.append_array(held)
 	while true:
 		var least := Vector2(-INF, -INF)
 		var limit := Vector2(INF, INF)
-		for point in points:
-			var rel := point - target
+		for i in points.size():
+			var rel := points[i] - target
 			var at := Vector2(rel.dot(right), rel.dot(up))
 			var deep := maxf(far - rel.dot(way), 0.05)
-			least = least.max(at - high * deep / focal)
-			limit = limit.min(at - low * deep / focal)
-		var fits := least.x <= limit.x and (close or least.y <= limit.y)
+			var lo := at - high * deep / focal
+			var hi := at - low * deep / focal
+			least.x = maxf(least.x, lo.x)
+			limit.x = minf(limit.x, hi.x)
+			# Les voiles d'un gros plan peuvent sortir par le haut ou le bas, pas sous une carte.
+			if i >= points.size() - held.size() or i < tall:
+				least.y = maxf(least.y, lo.y)
+				limit.y = minf(limit.y, hi.y)
+		var fits := least.x <= limit.x and least.y <= limit.y
 		if fits or far >= most:
-			var wanted := (least + limit) * 0.5
-			if close:
-				# Le point visé reste un peu à gauche du centre.
-				wanted = Vector2(250.0, -45.0) * far / focal
-				wanted.x = clampf(wanted.x, minf(least.x, limit.x), maxf(least.x, limit.x))
-			return [far, wanted]
+			return [far, (least + limit) * 0.5]
 		far = minf(far * 1.04, most)
 	return [near, Vector2.ZERO]
 
@@ -523,7 +537,7 @@ func _outline(built: bool, close: bool) -> PackedVector3Array:
 		return out
 	for i in mini(_veiled.size(), player.plan.bones.size()):
 		# Les rayons d'aile sont dessinés par la toile, pas par ces os.
-		if _veiled[i] != 0 or (close and i != player.plan.head):
+		if _veiled[i] != 0 or close:
 			continue
 		var bone := player.plan.bones[i]
 		var moved: Transform3D = player.rig.pose[i] * bone.rest.affine_inverse()
@@ -536,7 +550,8 @@ func _outline(built: bool, close: bool) -> PackedVector3Array:
 	for i in range(player.plan.bones.size(), skeleton.get_bone_count()):
 		out.append(skeleton.global_transform * skeleton.get_bone_global_pose(i).origin)
 	# Les organes dressés au-dessus de la tête.
-	out.append(on_head(_head) + Vector3.UP * _head_size * 2.0)
+	if not close:
+		out.append(on_head(_head) + Vector3.UP * _head_size * 2.0)
 	return out
 
 

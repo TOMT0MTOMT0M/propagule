@@ -20,6 +20,7 @@ const Cloth := preload("res://editor/trame_cloth.gd")
 const Marks := preload("res://editor/trame_marks.gd")
 const Hints := preload("res://editor/trame_hints.gd")
 const Words := preload("res://editor/trame_words.gd")
+const Chip := preload("res://editor/trame_chip.gd")
 const Breath := preload("res://editor/trame_breath.gd")
 const Sound := preload("res://audio/trame/trame_sound.gd")
 const THEME := preload("res://ui/membrane_theme.tres")
@@ -157,6 +158,7 @@ func select_gesture(index: int) -> void:
 		_sound.gesture(SOUNDS[next], 0.0)
 	gesture = next
 	_stage.view = gesture
+	_focus()
 	_stage.yaw = 0.0
 	_stage.pitch = 0.0
 	for i in GESTURES.size():
@@ -285,6 +287,23 @@ func _wear() -> void:
 			for point: Vector3 in line["positions"]:
 				lean += point.x
 	_stage.side = -1.0 if lean < 0.0 else 1.0
+	_focus()
+
+
+## Ce que le gros plan du geste doit montrer : ses lignes et la pièce portée, du côté regardé.
+func _focus() -> void:
+	var out := PackedVector3Array()
+	var mouth := gesture == MOUTH
+	for line: Dictionary in _lines:
+		if line["mouth" if mouth else "eyes"]:
+			out.append_array(line["positions"])
+	for part: Dictionary in _body.get("parts", []):
+		if part["kind"] == (PART_MOUTH if mouth else PART_EYES):
+			out.append_array(part["positions"])
+	_stage.focus = PackedVector3Array()
+	for point in out:
+		if point.x * _stage.side > -0.02:
+			_stage.focus.append(point)
 
 
 # --- Construction de l'écran ---
@@ -316,7 +335,7 @@ func _build_left() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	for i in GESTURES.size():
-		var tab := _chip(GESTURES[i], true)
+		var tab := Chip.make(GESTURES[i], true)
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.pressed.connect(select_gesture.bind(i))
 		tabs.add_child(tab)
@@ -327,7 +346,7 @@ func _build_left() -> void:
 		page.add_theme_constant_override("separation", 10)
 		_pages.append(page)
 	for diet: int in [1, 2]:
-		var button := _chip("", true)
+		var button := Chip.make("", true)
 		button.custom_minimum_size.y = 78.0
 		button.pressed.connect(func() -> void: try_choices({"diet": diet}))
 		_pages[DIET].add_child(button)
@@ -336,7 +355,7 @@ func _build_left() -> void:
 	_build_part(MOUTH, "mouth", "Reprendre la place héritée")
 	_build_part(EYES, "eyes", "Reprendre les yeux hérités")
 	for count: int in [1, 2]:
-		var button := _chip("", true)
+		var button := Chip.make("", true)
 		button.pressed.connect(func() -> void: try_choices({"eye_pairs": count}))
 		_pages[EYES].add_child(button)
 		_foresees(button, func() -> Dictionary: return {"eye_pairs": count})
@@ -351,17 +370,17 @@ func _build_part(which: int, key: String, back_words: String) -> void:
 	var place := _label("", &"Value")
 	page.add_child(place)
 	_place_words[which] = place
-	var back := _chip(back_words, false)
+	var back := Chip.make(back_words, false)
 	back.pressed.connect(func() -> void: try_choices({key: {}}))
 	page.add_child(back)
 	_foresees(back, func() -> Dictionary: return {key: {}})
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
-	var less := _chip("−", false)
+	var less := Chip.make("−", false)
 	var words := _label("", &"Value")
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var more := _chip("+", false)
+	var more := Chip.make("+", false)
 	for pair: Array in [[less, -1], [more, 1]]:
 		var button: Button = pair[0]
 		button.custom_minimum_size.x = 76.0
@@ -399,9 +418,9 @@ func _build_bottom() -> void:
 	_bottom.add(_cloth)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 14)
-	_keep = _chip("Garder le corps hérité", false)
+	_keep = Chip.make("Garder le corps hérité", false)
 	_keep.pressed.connect(func() -> void: _finish(_fresh()))
-	_breathe = _chip(BREATHE, false)
+	_breathe = Chip.make(BREATHE, false)
 	_breathe.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var goal := Membrane.chip(Color(Membrane.GOAL, 0.85), 22.0)
 	for state: String in ["normal", "hover", "pressed"]:
@@ -427,35 +446,6 @@ func _label(words: String, kind: StringName) -> Label:
 		label.add_theme_font_size_override("font_size", SMALL_PX)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
-
-
-## Une pastille : remplie quand elle est choisie, cerclée d'encre quand elle a le focus.
-func _chip(words: String, toggle: bool) -> Button:
-	var button := Button.new()
-	button.text = words
-	button.toggle_mode = toggle
-	button.custom_minimum_size.y = 52.0
-	var plain := Membrane.chip(Color(0.05, 0.20, 0.22, 0.13), 22.0)
-	var over := Membrane.chip(Color(0.05, 0.20, 0.22, 0.22), 22.0)
-	var chosen := Membrane.chip(Color(1.0, 1.0, 0.98, 0.95), 22.0)
-	chosen.set_border_width_all(2)
-	chosen.border_color = Color(0.05, 0.33, 0.36)
-	var ring := Membrane.chip(Color(1.0, 1.0, 1.0, 0.0), 22.0)
-	ring.draw_center = false
-	ring.set_border_width_all(4)
-	ring.border_color = Membrane.INK
-	ring.set_expand_margin_all(4.0)
-	for box: StyleBoxFlat in [plain, over, chosen]:
-		box.content_margin_left = 16.0
-		box.content_margin_right = 16.0
-	button.add_theme_stylebox_override("normal", plain)
-	button.add_theme_stylebox_override("hover", over)
-	button.add_theme_stylebox_override("pressed", chosen)
-	button.add_theme_stylebox_override("hover_pressed", chosen)
-	button.add_theme_stylebox_override("focus", ring)
-	for state: String in ["font", "font_hover", "font_pressed", "font_hover_pressed", "font_focus"]:
-		button.add_theme_color_override(state + "_color", Membrane.INK)
-	return button
 
 
 func _first_of(which: int) -> Button:

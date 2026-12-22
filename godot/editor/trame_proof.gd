@@ -1,14 +1,17 @@
 extends Node
 ## La Trame seule, pour les captures et les essais. Arguments après `--` :
 ## `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines|setup|build|hold`,
+## `heads`, `--family=0..3` (lignée héritée),
 ## `--nointro`, `--out=<dossier>`, `--budget=<n>`, `--site=<clé>`,
 ## `--pad` (indications de manette). Sans `--case`, l'écran se joue.
 
 const Trame := preload("res://editor/trame.gd")
+const CellRecipe := preload("res://editor/recipe.gd")
 
 var _screen := Trame.new()
 var _case := ""
 var _out := ""
+var _tag := ""
 
 
 func _ready() -> void:
@@ -24,6 +27,9 @@ func _ready() -> void:
 		life["budget"] = int(options["budget"])
 	_screen.intro = not options.has("nointro")
 	_out = options.get("out", "")
+	_tag = options.get("family", "")
+	if options.has("family"):
+		life["cell"] = _cell_of(int(options["family"]))
 	add_child(_screen)
 	_screen.composed.connect(_on_composed)
 	_screen.cancelled.connect(get_tree().quit)
@@ -76,8 +82,8 @@ func _play() -> void:
 	if _case == "input":
 		await _commands()
 		return
-	if _case == "perf":
-		await _perf()
+	if _case == "perf" or _case == "heads":
+		await _measured_or_shown()
 		return
 	if _case == "time" or _case == "lines":
 		if _case == "time":
@@ -192,6 +198,14 @@ func _snap(title: String) -> void:
 	get_viewport().get_texture().get_image().save_png(_out.path_join(title + ".png"))
 
 
+func _measured_or_shown() -> void:
+	if _case == "perf":
+		await _perf()
+		return
+	await _heads()
+	get_tree().quit()
+
+
 ## Rejoue les commandes comme un joueur et dit ce qu'elles ont changé.
 func _commands() -> void:
 	await _tap_pad(JOY_BUTTON_RIGHT_SHOULDER)
@@ -237,6 +251,59 @@ func _commands() -> void:
 	await _frames(200)
 	_key(KEY_E, false)
 	print("INPUT: E tenu sans effet (l'ecran aurait du se fermer)")
+
+
+## Une cellule qui mène à cette lignée : un trait poussé, ou une membrane allongée. On essaie des
+## variantes de la cellule de départ jusqu'à ce que le pont en accepte une.
+func _cell_of(family: int) -> PackedByteArray:
+	var bridge: RefCounted = ClassDB.instantiate("PropaguleBridge")
+	bridge.start_game({})
+	var start: PackedByteArray = bridge.lineage()["recipe"]
+	var kind: int = [0, 2, 3, -1][family]
+	# Tailles admises : 20 à 110. Membrane : rayon 90 à 255, normalisée.
+	for size: int in [110, 100, 90, 80, 70]:
+		for other: int in [20, 28, 36]:
+			for side: int in [110, 130, 150]:
+				var parts := CellRecipe.unpack(start)
+				var rim: PackedByteArray = parts["rim"]
+				for item: Dictionary in parts["organelles"]:
+					if kind >= 0:
+						item["size"] = size if item["kind"] == kind else other
+				if kind < 0:
+					for i in rim.size():
+						var turn := TAU * i / rim.size()
+						var long := Vector2(cos(turn) / 255.0, sin(turn) / side)
+						rim[i] = roundi(1.0 / long.length())
+				var cell := CellRecipe.pack(rim, parts["organelles"])
+				if bridge.cell_traits(cell, 1.0).is_empty():
+					continue
+				if CreatureBody.heir_family(cell) == family:
+					print(
+						"CELL: family %d, size %d, other %d, side %d" % [family, size, other, side]
+					)
+					return cell
+	print("CELL: no cell found for family %d" % family)
+	return start
+
+
+## La lignée héritée : au repos, au geste des yeux, puis les yeux placés au mieux devant.
+func _heads() -> void:
+	await _seconds(2.0)
+	print("HEADS: eyes %d, said %s" % [_screen.get("_heir_eyes"), _screen.get("_said")])
+	print("HEADS: senses %s" % [_screen.get("_inherited")])
+	await _snap("tete%s_repos" % _tag)
+	_screen.select_gesture(Trame.MOUTH)
+	await _seconds(1.5)
+	await _snap("tete%s_bouche" % _tag)
+	_screen.select_gesture(Trame.EYES)
+	await _seconds(1.5)
+	print("HEADS: said %s" % _screen.get("_said"))
+	await _snap("tete%s_yeux" % _tag)
+	_place_eyes("overlap")
+	await _settled()
+	await _seconds(1.5)
+	print("HEADS: said %s" % _screen.get("_said"))
+	await _snap("tete%s_devant" % _tag)
 
 
 ## Quelles aides sont à l'écran après le dernier appui, et leur image avec `--out`.
