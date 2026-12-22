@@ -119,8 +119,10 @@ func steer(stage: Node, delta: float) -> void:
 		stage.shot_wanted.emit("v%03d" % _shots, 0.02)
 		var t: Dictionary = body.travel()
 		print(
-			"TOUR: v%03d %s %s alt %.1f speed %.1f breath %.2f lungs %.2f"
-			% [_shots, _phase, t["mode"], t["altitude"], t["speed"], able.breath, able.lungs]
+			(
+				"TOUR: v%03d %s %s alt %.1f speed %.1f breath %.2f lungs %.2f"
+				% [_shots, _phase, t["mode"], t["altitude"], t["speed"], able.breath, able.lungs]
+			)
 		)
 
 

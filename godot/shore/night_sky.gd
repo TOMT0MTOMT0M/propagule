@@ -25,6 +25,8 @@ var _wait := 6.0
 var _drawn := false
 var _forced := ""
 var _force_in := 0.0
+## L'événement à montrer ce soir : celui de `--event`, sinon celui de la Donne.
+var _promised := ""
 var _sent := {}
 
 
@@ -86,7 +88,8 @@ func _process(delta: float) -> void:
 ## avec ses chances. Puis l'événement forcé, s'il y en a un.
 func _draw_night() -> void:
 	var director: Node = _shore.land.weather.sky.director
-	if not _forced.is_empty():
+	_promised = _forced if not _forced.is_empty() else str(_shore._omens.sky_event())
+	if not _promised.is_empty():
 		_force_in = FORCE_WAIT
 		return
 	if director.sun_direction().y < -0.14 or director.state.cloud >= 0.4:
@@ -101,9 +104,9 @@ func _draw_night() -> void:
 
 func _force() -> void:
 	var data := {}
-	if _forced == "meteorite":
+	if _promised == "meteorite":
 		data = {"at": _ahead(70.0)}
-	_shore.land.weather.sky.director.rare_event.emit(StringName(_forced), data)
+	_shore.land.weather.sky.director.rare_event.emit(StringName(_promised), data)
 
 
 func _on_rare(id: StringName, data: Dictionary) -> void:

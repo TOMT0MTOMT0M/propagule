@@ -36,6 +36,8 @@ const ShoreWarm := preload("res://shore/shore_warm.gd")
 const Underwater := preload("res://shore/underwater.gd")
 const AirFeel := preload("res://shore/air_feel.gd")
 const NightSky := preload("res://shore/night_sky.gd")
+const Omens := preload("res://shore/shore_omens.gd")
+const OrphanDrive := preload("res://shore/orphan_drive.gd")
 const Snow := preload("res://snow/snow.gd")
 const AMBIENCE := preload("res://audio/ambience/world_ambience.tscn")
 
@@ -172,6 +174,7 @@ var _grounds: Array = []
 var _today: Array = []
 ## La Donne s'applique-t-elle à la journée ouverte ? Pas à une nuit commencée sans elle.
 var _dealt := false
+var _omens: Omens
 ## Données du matin, gardées entre deux étapes du chargement.
 var _morning := {}
 var _load_ratio := 0.0
@@ -467,6 +470,7 @@ func _brood() -> void:
 		holder.add_child(_young[i])
 		_young[i].setup(at, atan2(den.mouth.x, den.mouth.y) + 0.5)
 		_lit(_young[i])
+		_trace(_young[i])
 		_holders.append(holder)
 	_brooding = true
 	var view := BroodView.new(_litter, _young)
@@ -500,6 +504,8 @@ func _adopt() -> void:
 		player = _young[_heir]
 		player.reparent(self, false)
 		_wet.erase(mother)
+		if _traced():
+			land.trail.remove_body(mother)
 		mother.queue_free()
 		player.rig.footfall.connect(_on_step.bind(player))
 		_camera.fit(player)
@@ -573,11 +579,14 @@ func _step_day() -> void:
 	add_child(_ambience)
 	_ambience.set_fauna_seed(int(state.get("seed", "1")))
 	_ambience.connect_weather(land.weather.sky)
+	_omens = Omens.new(self)
+	add_child(_omens)
 
 
 func _step_player() -> void:
 	add_child(player)
 	player.rig.footfall.connect(_on_step.bind(player))
+	_trace(player)
 	_camera.fit(player)
 	var saved := Marshalls.base64_to_raw(str(state.get("shore", "")))
 	# La journée se tire avec les allures du corps : avant de le poser.
@@ -600,6 +609,7 @@ func _step_player() -> void:
 func _step_hunter() -> void:
 	add_child(hunter)
 	hunter.rig.footfall.connect(_on_step.bind(hunter))
+	_trace(hunter)
 	hunter.setup(_lair, 0.0)
 	# La voix naît avec le corps, à son entrée dans l'arbre.
 	if hunter._voice != null and hunter._voice.body != null:
@@ -629,6 +639,7 @@ func _step_beast(kind: int) -> void:
 	if kind == ShoreCast.AMBUSH:
 		var beast := _cast.body_of(kind)
 		beast.rig.footfall.connect(_on_step.bind(beast))
+		_trace(beast)
 	# La règle n'éveille que ce qui est dessiné.
 	_give_cast()
 
@@ -668,10 +679,16 @@ func _begin_day(saved: PackedByteArray) -> bool:
 		_place["pools"] = ShoreDeal.pools(land)
 	var sound: bool = _sim.begin(_place, saved)
 	_give_cast()
+	_omens.morning()
 	# Le corps composé par la Trame, à redonner après chaque `begin` ; l'étoffe restante, le premier
 	# matin seulement.
 	var fresh := saved.is_empty() and _day == 1
-	TramePassage.apply(_sim, state.get("trame", {}), able.get("senses", {}), fresh)
+	var apply := Callable(TramePassage, "apply")
+	var given: Array = [_sim, state.get("trame", {}), able.get("senses", {}), fresh]
+	# La carcasse du jour, dès que `trame_passage.gd` sait la recevoir.
+	if apply.get_argument_count() > given.size():
+		given.append(_omens.carrion_places())
+	apply.callv(given)
 	now = _sim.state()
 	now["target"] = 0
 	_show_bare()
@@ -725,6 +742,7 @@ func _advance(delta: float) -> void:
 	_drive_player(delta)
 	_drive_hunter()
 	_carry(player, delta)
+	OrphanDrive.ensure(hunter)
 	_carry(hunter, delta)
 	_cast.drive(now.get("beasts", []), player, delta)
 	_voice_wings()
@@ -1041,6 +1059,9 @@ func _on_step(at: Vector3, _normal: Vector3, yaw: float, radius: float, body: Cr
 	if deep > 0.015:
 		surface = "eau"
 		land.trail.ripple(flat, maxf(radius * 1.6, 0.05), -0.55)
+	elif _traced():
+		# L'empreinte est écrite par le moteur de traces, qui sait aussi la matière.
+		surface = String(land.trail.matter_at(at))
 	else:
 		# Le paysage compte le cap depuis -Z.
 		land.trail.step(flat, yaw + PI, radius * 3.2)
@@ -1053,6 +1074,16 @@ func _on_step(at: Vector3, _normal: Vector3, yaw: float, radius: float, body: Cr
 	var away := 0.0 if body == player else flat.distance_to(player.motor.position)
 	if away < 25.0:
 		_ambience.footstep(surface, body.motor.mass / (1.0 + away * 0.4))
+
+
+## Le moteur de traces du paysage est-il là ?
+func _traced() -> bool:
+	return land.trail != null and land.trail.has_method("add_body")
+
+
+func _trace(body: Creature) -> void:
+	if _traced():
+		land.trail.add_body(body)
 
 
 # --- Météo et image ---
@@ -1085,7 +1116,7 @@ func _follow_weather() -> void:
 		"wx_cloud": sky.cloud,
 		"wx_rain": sky.rain,
 		"wx_snow": clampf(sky.snow_depth / 0.09, 0.0, 1.0),
-		"wx_river": sky.river_rise,
+		"wx_river": sky.river_rise + _omens.shift,
 	}
 	var moved := _air.is_empty()
 	for key: String in values:
@@ -1217,6 +1248,7 @@ func _hear(event: Dictionary) -> void:
 		ShoreSim.DUSK:
 			_say("dusk")
 			_announce_tomorrow()
+			_omens.dusk()
 			saved.emit()
 			shot_wanted.emit("10-crepuscule", 0.5)
 		ShoreSim.NIGHT:

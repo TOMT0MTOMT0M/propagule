@@ -5,6 +5,7 @@ extends Node3D
 const BeastMotor := preload("res://shore/beast_motor.gd")
 const Creature := preload("res://locomotion/creature.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
+const OrphanDrive := preload("res://shore/orphan_drive.gd")
 
 const AMBUSH := 1
 const SKY := 2
@@ -17,8 +18,6 @@ const LURK := 1
 const WARN := 2
 const STRIKE := 3
 const FADE_SECONDS := 0.8
-## Pas le plus long donné au squelette d'une bête (s).
-const STEP := 1.0 / 90.0
 ## Montée et descente les plus vives montrées (m/s) ; la règle pique à une vingtaine.
 const CLIMB_SPEED := 30.0
 
@@ -137,10 +136,8 @@ func drive(beasts: Array, player: Creature, delta: float) -> void:
 			continue
 		if phase != AWAY:
 			_steer(kind, body, state, player, delta)
-		# À petits pas : sous un corps bas, les ressorts du squelette divergent sur une image longue.
-		var steps := ceili(delta / STEP)
-		for i in steps:
-			body.advance(delta / steps)
+		OrphanDrive.ensure(body)
+		body.advance(delta)
 
 
 func _put(body: Creature, state: Dictionary, player: Creature) -> void:
@@ -167,6 +164,10 @@ func _steer(kind: int, body: Creature, state: Dictionary, player: Creature, delt
 	motor.speed = minf(speed, 20.0)
 	body.rig.look_target = player.eye_point() if phase in [LURK, WARN] else Vector3.INF
 	if kind == AMBUSH:
+		# Pendant l'annonce, il se ramasse : le squelette lit l'armement d'un saut.
+		var warned := phase == WARN
+		motor.air = BeastMotor.Air.COIL if warned else BeastMotor.Air.GROUND
+		motor.coil = move_toward(motor.coil, 0.7 if warned else 0.0, delta * 0.6)
 		if speed > 0.4:
 			toward = way
 		motor.heading = lerp_angle(
