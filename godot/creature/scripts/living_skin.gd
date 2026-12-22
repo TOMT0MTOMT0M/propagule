@@ -6,19 +6,27 @@ extends MeshInstance3D
 const SKIN := preload("res://creature/shaders/skin.gdshader")
 const EYE := preload("res://creature/shaders/eye.gdshader")
 const DOWN := preload("res://creature/shaders/down.gdshader")
+const Organs := preload("res://creature/scripts/organs.gd")
 const STRAND_STEPS := 4
 
 var _material := ShaderMaterial.new()
+var _organs: Organs
+## Alerte de 0 à 1 : la voile se dresse, les yeux clignent plus vite ; elle retombe seule.
+var alarm := 0.0
 
 
 ## `data` : `CreatureBody.take_skin()`. `look` : une entrée de `SkinPresets.WALKERS`.
-func dress(data: Dictionary, skeleton: Skeleton3D, look: Dictionary) -> void:
+## `plan` (`body_plan.gd`) : sans lui, pas d'organes posés.
+func dress(data: Dictionary, skeleton: Skeleton3D, look: Dictionary, plan: RefCounted = null) -> void:
 	if data.is_empty():
 		push_error("LivingSkin: no surface")
 		return
 	mesh = _surface(data)
 	var binds := skeleton.create_skin_from_rest_transforms()
 	_bind(self, binds, skeleton)
+	_organs = Organs.new()
+	skeleton.add_child(_organs)
+	_organs.setup(data, skeleton, binds)
 	_material.shader = SKIN
 	for key: String in look["skin"]:
 		_material.set_shader_parameter(key, look["skin"][key])
@@ -28,8 +36,10 @@ func dress(data: Dictionary, skeleton: Skeleton3D, look: Dictionary) -> void:
 	if not eyes.is_empty():
 		_material.set_shader_parameter("eye_rest", eyes[0]["center"])
 		_material.set_shader_parameter("eye_radius", eyes[0]["radius"])
-		_add_eyes(eyes, int(data["head"]), skeleton, look["eye"])
+		_add_eyes(eyes, int(data["head"]), skeleton, look)
 	material_override = _material
+	if plan != null and look.has("organs"):
+		_organs.grow(look["organs"], data, plan)
 	if look["down"] > 0:
 		var down := MeshInstance3D.new()
 		down.mesh = _down(data, look["down"], look["down_length"])
@@ -47,6 +57,21 @@ func dress(data: Dictionary, skeleton: Skeleton3D, look: Dictionary) -> void:
 func live(breath: float, tone: PackedFloat32Array) -> void:
 	_material.set_shader_parameter("breath", breath)
 	_material.set_shader_parameter("tone", tone)
+
+
+## Les organes vivent à part : effort de 0 à 1, phase du souffle, vitesse du corps.
+func stir(delta: float, effort: float, phase: float, drift: Vector3) -> void:
+	alarm = move_toward(alarm, 0.0, delta * 0.35)
+	_organs.live(delta, effort, phase, alarm, drift)
+
+
+func call_out() -> void:
+	alarm = 1.0
+	_organs.call_out()
+
+
+func startle(amount: float) -> void:
+	alarm = maxf(alarm, amount)
 
 
 func _bind(node: MeshInstance3D, binds: Skin, skeleton: Skeleton3D) -> void:
@@ -82,24 +107,35 @@ func _add_eyes(eyes: Array, head: int, skeleton: Skeleton3D, look: Dictionary) -
 	ball.height = 2.0
 	ball.radial_segments = 32
 	ball.rings = 16
-	var iris := ShaderMaterial.new()
-	iris.shader = EYE
-	for key: String in look:
-		iris.set_shader_parameter(key, look[key])
-	var holder := BoneAttachment3D.new()
-	skeleton.add_child(holder)
-	holder.bone_name = skeleton.get_bone_name(head)
-	var to_head := skeleton.get_bone_global_rest(head).affine_inverse()
 	for eye: Dictionary in eyes:
 		# Le regard part un peu vers l'avant.
 		var out: Vector3 = (eye["out"] + eye["forward"] * 0.18).normalized()
-		var side: Vector3 = eye["up"].cross(out).normalized()
-		var turn := Basis(side, out.cross(side), out).scaled(Vector3.ONE * float(eye["radius"]))
-		var node := MeshInstance3D.new()
-		node.mesh = ball
-		node.material_override = iris
-		node.transform = to_head * Transform3D(turn, eye["center"])
-		holder.add_child(node)
+		var r := float(eye["radius"])
+		_eyeball(ball, head, eye["center"], out, eye["up"], r * look.get("eye_scale", 1.0), look, look["eye"])
+		# Yeux en plus : [vers l'arrière, vers le haut, taille], en rayons de l'œil principal.
+		for more: Array in look.get("more_eyes", []):
+			var guess: Vector3 = eye["center"] - eye["forward"] * r * more[0] + eye["up"] * r * more[1]
+			var i := _organs.nearest(guess + out * r * 0.5)
+			var size: float = r * more[2]
+			var normal := _organs.normal(i)
+			_eyeball(ball, head, _organs.point(i) - normal * size * 0.45, normal, eye["up"], size, look,
+				look.get("more_eye", look["eye"]))
+
+
+func _eyeball(ball: Mesh, head: int, center: Vector3, out: Vector3, up: Vector3, radius: float, look: Dictionary, colors: Dictionary) -> void:
+	var iris := ShaderMaterial.new()
+	iris.shader = EYE
+	for key: String in colors:
+		iris.set_shader_parameter(key, colors[key])
+	var lid: Color = look["skin"].get("color_base", Color(0.12, 0.09, 0.07))
+	iris.set_shader_parameter("lid_color", lid)
+	var side := up.cross(out).normalized()
+	var turn := Basis(side, out.cross(side), out).scaled(Vector3.ONE * radius)
+	var node := MeshInstance3D.new()
+	node.mesh = ball
+	node.material_override = iris
+	_organs.pin(node, head, Transform3D(turn, center))
+	_organs.eye(iris)
 
 
 ## Duvet clairsemé, plus dense sur le dos et la nuque. Chaque brin est un ruban sans largeur,

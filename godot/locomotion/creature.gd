@@ -26,6 +26,7 @@ var _skeleton := Skeleton3D.new()
 var _skin: LivingSkin
 var _voice := Voice.new()
 var _breath := 0.0
+var _watched := Vector3.INF
 var _tone := PackedFloat32Array()
 
 
@@ -53,7 +54,7 @@ func setup(at: Vector2, heading: float) -> void:
 	_tone.resize(TONES)
 	_skin = LivingSkin.new()
 	_skeleton.add_child(_skin)
-	_skin.dress(body.take_skin(), _skeleton, _look)
+	_skin.dress(body.take_skin(), _skeleton, _look, plan)
 	_build_voice()
 	_write_pose()
 
@@ -74,10 +75,12 @@ func move_to(at: Vector2, heading: float) -> void:
 func jump() -> void:
 	if motor.jump():
 		_voice.cry("alert")
+		_skin.startle(0.8)
 
 
 func cry(emotion: String) -> void:
 	_voice.cry(emotion)
+	_skin.call_out()
 
 
 func advance(delta: float) -> void:
@@ -90,7 +93,15 @@ func advance(delta: float) -> void:
 	_breath += delta * lerpf(1.6, 9.0, effort) / sqrt(plan.hip_height)
 	for i in mini(rig.drive.tone.size(), TONES):
 		_tone[i] = rig.drive.tone[i]
-	_skin.live(sin(_breath) * lerpf(0.007, 0.014, effort) * plan.hip_height, _tone)
+	_skin.live(sin(_breath) * lerpf(0.007, 0.022, effort * effort) * plan.hip_height, _tone)
+	# Ce qui surgit dans le regard met en alerte.
+	if rig.look_target != Vector3.INF and _watched != Vector3.INF:
+		var leap := rig.look_target.distance_to(_watched) / maxf(delta, 0.001)
+		if leap > 40.0:
+			_skin.startle(0.5)
+	_watched = rig.look_target
+	var drift := motor.forward() * motor.speed
+	_skin.stir(delta, effort, _breath, Vector3(drift.x, motor.rise, drift.y))
 	var camera := get_viewport().get_camera_3d()
 	if camera:
 		var away := camera.global_position.distance_to(eye_point())

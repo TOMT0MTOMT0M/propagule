@@ -412,8 +412,8 @@ func _advance_supports(motor: Motor, delta: float) -> void:
 		var breath := sin(_time * 1.7) * 0.004 * height
 		var crouch := lerpf(0.985, 0.92, clampf(gait.froude * 0.6, 0.0, 1.0))
 		if plan.legs[girdle.legs[0]].metapod < 0:
-			# Arthropode : ventre près du sol au ralenti, dressé sur ses pattes lancé.
-			crouch = lerpf(0.76, 1.04, smoothstep(0.05, 0.9, gait.froude))
+			# Arthropode : haut sur ses pattes, sinon les coudes dépassent du dos en boules.
+			crouch = lerpf(0.96, 1.08, smoothstep(0.05, 0.9, gait.froude))
 		var goal := support.ground + height * crouch + breath - excess * 1.2
 		goal += lerpf(vault, bounce, gait.run)
 		goal -= coil * height * 0.34

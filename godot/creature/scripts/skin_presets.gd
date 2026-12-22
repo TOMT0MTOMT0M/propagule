@@ -179,41 +179,134 @@ const SIZES: Array[String] = [
 ]
 const WALKERS: Array[Dictionary] = [
 	{
+		# Porteur de lichen : grande bête cendrée, face d'os, un jardin sur le dos.
 		"title": "Quadrupède",
 		"base": 1,
 		"scale": 0.62,
+		"organs": "lichen",
 		"skin":
 		{
-			"color_base": Color(0.235, 0.165, 0.110),
-			"color_mark": Color(0.085, 0.058, 0.042),
-			"color_belly": Color(0.52, 0.41, 0.30),
+			"color_base": Color(0.150, 0.140, 0.122),
+			"color_mark": Color(0.050, 0.052, 0.040),
+			"color_belly": Color(0.44, 0.34, 0.29),
 			"mark_level": 0.56,
 			"mark_soft": 0.16,
 			"mark_amount": 0.85,
-			"fold_depth": 0.0034,
-			"dust": 0.25,
+			"fold_depth": 0.0045,
+			"dust": 0.14,
+			"mud_height": 0.30,
+			"lichen": 1.0,
+			"lichen_size": 0.16,
+			"scars": 1.0,
+			"scar_size": 0.28,
+			"face_mask": 0.92,
+			"translucency": 0.6,
 		},
+		"eye":
+		{
+			"iris_inner": Color(0.62, 0.74, 0.52),
+			"iris_outer": Color(0.16, 0.24, 0.16),
+			"sclera": Color(0.02, 0.015, 0.012),
+			"pupil": Vector2(0.52, 0.13),
+			"iris_size": 0.90,
+			"shine": 0.22,
+		},
+		"more_eyes": [[2.7, 1.5, 0.62], [4.4, 1.9, 0.40]],
 		"pattern": {"feed": 0.034, "kill": 0.0615, "axis": 2.6, "steps": 3000, "seed": 5},
-		"down": 9000,
-		"down_length": 0.075,
-		"down_root": Color(0.10, 0.065, 0.040),
-		"down_tip": Color(0.46, 0.33, 0.20),
+		"down": 2600,
+		"down_length": 0.090,
+		"down_root": Color(0.09, 0.09, 0.06),
+		"down_tip": Color(0.46, 0.47, 0.32),
 		"voice": {"mouth": 0.7, "roughness": 0.25, "diet": 0.3, "individual": 5},
 	},
 	{
+		# Veilleur : peau nue ardoise, voile ambrée, antennes, yeux laiteux.
 		"title": "Bipède",
 		"base": 2,
 		"scale": 3.0,
-		"skin": {"fold_depth": 0.0024, "plate_depth": 0.20},
+		"organs": "veil",
+		"skin":
+		{
+			"color_base": Color(0.040, 0.042, 0.062),
+			"color_mark": Color(0.125, 0.085, 0.130),
+			"color_edge": Color(0.012, 0.010, 0.020),
+			"color_belly": Color(0.46, 0.30, 0.31),
+			"mark_level": 0.60,
+			"edge_amount": 0.35,
+			"fold_depth": 0.0032,
+			"plate_depth": 0.14,
+			"dust": 0.08,
+			"dust_color": Color(0.30, 0.27, 0.30),
+			"sheen": 0.65,
+			"scars": 0.8,
+			"scar_size": 0.24,
+			"glow": 1.5,
+			"glow_size": 0.085,
+			"glow_color": Color(0.16, 0.85, 0.68),
+			"translucency": 0.8,
+		},
+		"eye":
+		{
+			"iris_inner": Color(0.80, 0.84, 0.80),
+			"iris_outer": Color(0.46, 0.55, 0.60),
+			"sclera": Color(0.30, 0.22, 0.24),
+			"pupil": Vector2(0.09, 0.09),
+			"iris_size": 0.93,
+			"shine": 0.35,
+			"lid_side": 1.0,
+		},
+		"eye_scale": 1.30,
+		"more_eyes": [[-3.0, -0.2, 0.34], [-4.6, -0.3, 0.26], [-6.0, -0.4, 0.20]],
+		"more_eye":
+		{
+			"iris_inner": Color(0.03, 0.02, 0.02),
+			"iris_outer": Color(0.01, 0.01, 0.012),
+			"sclera": Color(0.01, 0.01, 0.01),
+			"pupil": Vector2(0.3, 0.3),
+			"iris_size": 0.95,
+		},
 		"pattern": {"feed": 0.039, "kill": 0.0600, "axis": 2.4, "steps": 3000, "seed": 8},
 		"down": 0,
 		"voice": {"mouth": 0.9, "roughness": 0.45, "diet": 0.9, "individual": 9},
 	},
 	{
+		# Pâle des mares : chair translucide, branchies, bulbes, grappe d'yeux.
 		"title": "Six pattes",
 		"base": 0,
 		"scale": 2.4,
-		"skin": {"wetness": 0.75, "fold_depth": 0.0018},
+		"organs": "pale",
+		"skin":
+		{
+			"color_base": Color(0.470, 0.455, 0.440),
+			"color_mark": Color(0.180, 0.150, 0.230),
+			"color_edge": Color(0.20, 0.07, 0.11),
+			"color_belly": Color(0.60, 0.46, 0.43),
+			"mark_level": 0.66,
+			"mark_soft": 0.18,
+			"mark_amount": 0.80,
+			"edge_amount": 0.5,
+			"wetness": 0.40,
+			"fold_depth": 0.0030,
+			"innards": 0.8,
+			"glow": 2.0,
+			"glow_size": 0.075,
+			"glow_color": Color(0.20, 0.80, 0.90),
+			"scars": 0.6,
+			"scatter": 0.30,
+			"translucency": 0.8,
+			"blood": Color(0.75, 0.30, 0.34),
+		},
+		"eye":
+		{
+			"iris_inner": Color(0.10, 0.015, 0.02),
+			"iris_outer": Color(0.025, 0.006, 0.01),
+			"sclera": Color(0.015, 0.008, 0.01),
+			"pupil": Vector2(0.20, 0.20),
+			"iris_size": 0.92,
+			"shine": 0.5,
+		},
+		"eye_scale": 1.15,
+		"more_eyes": [[-2.2, 0.5, 0.55], [1.9, 0.9, 0.60], [3.4, 0.5, 0.40], [0.4, 2.0, 0.36]],
 		"pattern": {"feed": 0.037, "kill": 0.0605, "axis": 1.0, "steps": 3000, "seed": 3},
 		"down": 0,
 		"voice":
@@ -235,5 +328,6 @@ static func walker(index: int) -> Dictionary:
 	skin.erase("nostril")
 	skin.merge(look["skin"], true)
 	look["skin"] = skin
-	look["eye"] = base["eye"]
+	if not look.has("eye"):
+		look["eye"] = base["eye"]
 	return look

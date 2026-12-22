@@ -50,6 +50,20 @@ uniform vec3 dust_color : source_color = vec3(0.45, 0.36, 0.27);
 uniform float dust = 0.0;
 uniform float mud_height = 0.0; // hauteur de boue séchée, position posée
 
+group_uniforms heritage; // tout à zéro : la peau d'origine
+uniform float lichen = 0.0; // croûte symbiotique sur le dos
+uniform float lichen_size = 0.09;
+uniform vec3 lichen_color : source_color = vec3(0.36, 0.42, 0.26);
+uniform vec3 lichen_dark : source_color = vec3(0.10, 0.15, 0.07);
+uniform float scars = 0.0;
+uniform float scar_size = 0.20;
+uniform float innards = 0.0; // organes vus au travers des flancs
+uniform float face_mask = 0.0; // face nue, couleur d'os
+uniform vec3 mask_color : source_color = vec3(0.55, 0.50, 0.42);
+uniform float glow = 0.0; // points lumineux des flancs
+uniform float glow_size = 0.07;
+uniform vec3 glow_color : source_color = vec3(0.2, 0.9, 0.7);
+
 group_uniforms face;
 uniform vec3 eye_rest = vec3(0.0);
 uniform float eye_radius = 0.0;
@@ -178,6 +192,51 @@ void fragment() {
 	float flush = thin * thin * 0.28 + belly * 0.12;
 	col = mix(col, col * (0.6 + blood * 1.3), flush * scatter);
 
+	if (face_mask > 0.0 && mouth.z > 0.0) {
+		float front = smoothstep(mouth.x - mouth.z * 1.55, mouth.x - mouth.z * 1.15, rest.z + mid.x * mouth.z * 0.35);
+		col = mix(col, mask_color * (1.0 + slow.x * 0.35) * (1.0 - groove * 0.35), front * face_mask);
+	}
+	if (innards > 0.0) {
+		vec4 gut = noise_d(mirrored / (plate_size * 17.0) + 31.0);
+		vec4 gut2 = noise_d(mirrored / (plate_size * 8.0) + 13.0 + gut.x);
+		float window = (1.0 - smoothstep(0.45, 0.75, dorsal)) * smoothstep(0.1, 0.5, thin + 0.25);
+		float mass = smoothstep(0.02, 0.22, gut.x) * window * innards;
+		col = mix(col, vec3(0.10, 0.015, 0.035), mass * 0.8);
+		col = mix(col, vec3(0.05, 0.06, 0.12), smoothstep(0.045, 0.0, abs(gut2.x)) * window * innards * 0.75);
+	}
+	if (scars > 0.0) {
+		vec3 q = rest / scar_size;
+		vec4 bend = noise_d(q * 0.8 + 19.0);
+		vec4 cut = noise_d(q * vec3(3.2, 0.9, 1.1) + bend.x * 1.6 + 7.0);
+		float where = smoothstep(0.10, 0.25, noise_d(q * 0.55 + 43.0).x);
+		float scar = smoothstep(0.034, 0.008, abs(cut.x)) * where * scars * smoothstep(0.2, 0.4, dorsal);
+		col = mix(col, vec3(0.42, 0.29, 0.27) * (1.0 + mid.x * 0.4), scar * 0.8);
+		grad += cut.yzw * sign(cut.x) * vec3(3.2, 0.9, 1.1) / scar_size * scar * 0.004;
+	}
+	float crust = 0.0;
+	if (lichen > 0.0) {
+		vec4 a = noise_d(rest / lichen_size);
+		vec4 b = noise_d(rest / (lichen_size * 0.28) + 9.0);
+		vec4 c = noise_d(rest / (lichen_size * 0.09) + 3.0);
+		float zone = smoothstep(0.52, 0.86, dorsal + a.x * 0.35) * lichen;
+		crust = smoothstep(0.02, 0.10, a.x * 0.8 + b.x * 0.5 + zone - 0.72) * step(0.05, zone);
+		vec3 growth = mix(lichen_dark, lichen_color, smoothstep(-0.25, 0.3, b.x + c.x * 0.7));
+		growth = mix(growth, lichen_color * 1.7, smoothstep(0.22, 0.38, c.x) * 0.6);
+		col = mix(col, growth, crust);
+		grad += (b.yzw / (lichen_size * 0.28) * 0.006 + c.yzw / (lichen_size * 0.09) * 0.003) * lichen_size * crust * 3.0;
+	}
+	float lamp = 0.0;
+	if (glow > 0.0) {
+		float gb; vec3 gs; vec3 gt; vec3 gr;
+		cells(mirrored / glow_size + 27.0, 0.75, gb, gs, gt, gr);
+		float band = smoothstep(0.24, 0.36, dorsal) * (1.0 - smoothstep(0.56, 0.72, dorsal));
+		float dot_size = mix(0.16, 0.34, gr.y);
+		float body_only = mouth.z > 0.0 ? 1.0 - smoothstep(mouth.x - mouth.z * 2.0, mouth.x - mouth.z * 1.5, rest.z) : 1.0;
+		lamp = (1.0 - smoothstep(dot_size * 0.55, dot_size, length(gt))) * band * step(0.45, gr.x) * body_only;
+		col = mix(col, glow_color * 0.7, lamp);
+		lamp *= glow * (0.65 + 0.35 * sin(TIME * 1.3 + rest.z * 5.0 + gr.z * 2.0));
+	}
+
 	// Bouche, narines, tour des yeux.
 	float shade = 0.0;
 	float lip_wet = 0.0;
@@ -257,6 +316,8 @@ void fragment() {
 
 	float rough = dry_roughness + micro_tone * 0.10 + slow.x * 0.12 + crease * 0.12 - wart_top * 0.05;
 	rough = mix(rough, 0.95, dirt);
+	film *= 1.0 - crust;
+	rough = mix(rough, 0.92, crust);
 	rough = mix(rough, 0.20 + 0.10 * abs(slow.x), film);
 	rough = mix(rough, 0.05, bead);
 	rough = sqrt(rough * rough + lost * lost * 0.35 * (1.0 - film * 0.5));
@@ -270,6 +331,7 @@ void fragment() {
 	}
 
 	ALBEDO = clamp(col, vec3(0.004), vec3(0.9));
+	EMISSION = glow_color * lamp;
 	NORMAL = n;
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
 	SPECULAR = mix(0.42, 0.55, film) * (1.0 - crease * 0.6) * (1.0 - shade * 0.7);

@@ -9,6 +9,10 @@ uniform vec3 iris_outer : source_color = vec3(0.16, 0.08, 0.03);
 uniform vec3 sclera : source_color = vec3(0.10, 0.07, 0.05);
 uniform vec2 pupil = vec2(0.22, 0.12); // demi-axes horizontal, vertical
 uniform float iris_size = 0.72;
+uniform vec3 lid_color : source_color = vec3(0.12, 0.09, 0.07);
+uniform float lid = 0.0; // 0 ouvert, 1 fermé
+uniform float lid_side = 0.0; // 1 : la paupière se ferme de côté
+uniform float shine = 0.0; // tapis réfléchissant, pour les yeux de nuit
 
 varying vec3 local;
 
@@ -37,4 +41,12 @@ void fragment() {
 	ROUGHNESS = 0.04;
 	SPECULAR = 0.6;
 	SSS_STRENGTH = 0.0;
+	EMISSION = col * shine * (1.0 - smoothstep(0.7, 1.0, e - 1.0));
+	// Paupières : deux lèvres de peau qui se rejoignent.
+	float axis = mix(p.y, p.x, lid_side);
+	float edge = 1.08 * (1.0 - lid) - 0.04;
+	float shut = smoothstep(edge, edge + 0.06, abs(axis - 0.04)) * step(0.001, lid);
+	ALBEDO = mix(ALBEDO, lid_color * (0.8 + 0.4 * noise_d(p * 9.0).x), shut);
+	ROUGHNESS = mix(ROUGHNESS, 0.7, shut);
+	EMISSION *= 1.0 - shut;
 }
