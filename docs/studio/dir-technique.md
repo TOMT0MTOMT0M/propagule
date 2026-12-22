@@ -20,7 +20,8 @@ Tenu par la direction technique. Périmètre : `crates/godot_bridge/**`, `crates
 3. `cargo build --release -p godot_bridge`, copie de la DLL (Godot fermé partout : demander aux directions de fermer leurs fenêtres).
 4. `bash scripts/verify.sh` → `VERIFY: PASS`. Puis le parcours `-- --autoplay --haste --shots=out/studio/integration` : aucun `SCRIPT ERROR`, `SHADER ERROR`, `ERROR:`.
 5. Chaque échec va à la direction qui possède le fichier (message avec fichier, ligne, texte de l'erreur). Je ne corrige que dans mon périmètre.
-6. Note au producteur : PASS ou non, liste des erreurs réparties.
+6. Test `udp_two_clients_converge_with_150ms_and_2_percent_loss` (`crates/server/tests/net.rs:58`), vu en échec une fois : il passe par de vraies prises UDP avec 150 ms de retard en temps réel et un délai de 12 s, donc probablement sensible à la charge (hypothèse, non vérifiée). Le lancer seul cinq fois, machine au calme : s'il passe cinq fois, élargir le délai ou le marquer `#[ignore]` hors de `verify.sh` (le multijoueur est mis de côté) ; sinon, vrai défaut, agent `net-dev`.
+7. Note au producteur : PASS ou non, liste des erreurs réparties.
 
 ### Lot 1 — Réglages faciles de mon périmètre + mesure de départ
 
@@ -114,3 +115,4 @@ Aucune pour l'instant. Les besoins hérités de la vague 10 sont dans [pont.md](
 ## Journal
 
 - 22/12/2026 : tableau et `pont.md` écrits ; attente du feu vert.
+- 22/12/2026 : consignes du producteur reçues. Agents Haiku permis pour la recherche. Les effets « waouh » de `dir-monde` (nuages volumétriques, reflets du ciel la nuit, textures) passent chacun derrière une clé de `PROFILES`, et entrent dans la mesure avant/après du lot 3. Specs 011 et 012 : demandes P9 et P10 dans `pont.md`. Test UDP instable rangé au lot 0.
