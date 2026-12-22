@@ -9,6 +9,15 @@ const Motor := preload("motor.gd")
 const Flesh := preload("flesh.gd")
 ## Rang du joint le long d'un rayon, sur ROWS - 1 tronçons.
 const HINGE := 5
+## Plané, en radians, paire avant puis paires arrière : dièdre au-dessus de l'horizontale, flèche,
+## et relèvement en plus du bout des rayons. Les deux paires ne se superposent ainsi jamais.
+const GLIDE_RAISE := [0.34, 0.06]
+const GLIDE_SWEEP := [0.11, 0.30]
+const GLIDE_TIP := [0.13, 0.08]
+## Respiration du plané : amplitude, battements par seconde, et correction en virage.
+const BREATH := 0.05
+const BREATH_RATE := 0.33
+const TRIM := 0.5
 
 
 class Fold:
@@ -35,6 +44,9 @@ var _held := 0.0
 var _flew := false
 ## De 0 à 1 : les ailes se tiennent à l'horizontale plutôt que dans le roulis du corps.
 var _level := 0.0
+## De 0 à 1 : part du plané dans la pose, et horloge de sa respiration.
+var _glide := 0.0
+var _clock := 0.0
 
 
 func setup(plan: Plan) -> void:
@@ -79,6 +91,14 @@ func pose(
 	# Au frein comme au sol : le roulis du virage ne tombe pas d'un coup au toucher.
 	var level := smoothstep(0.15, 0.8, motor.brake) if motor.flying else 1.0
 	_level = move_toward(_level, level, delta * 4.0)
+	# Le plané s'efface devant le battement, le piqué et le frein ; au sol il tombe vite, pour
+	# que les ailes touchent à plat.
+	var soar := 0.0
+	if motor.flying:
+		soar = (1.0 - clampf(motor.flap, 0.0, 1.0)) * (1.0 - smoothstep(0.1, 0.7, motor.brake))
+		soar *= 1.0 - smoothstep(0.0, 0.6, motor.tuck)
+	_glide = move_toward(_glide, soar, delta * (2.2 if motor.flying else 8.0))
+	_clock += delta
 	for fold in folds:
 		# L'aile arrière se range la première et s'ouvre la dernière : elle passe dessous.
 		var w := 6.5 if goal > fold.open else (12.0 if landing else 9.5)
@@ -101,6 +121,8 @@ func _place(
 	if wing.pair > 0:
 		ceiling = _under(fold, base)
 	var side := float(wing.side)
+	# Le bout des rayons remonte un peu plus que leur base.
+	var tip := _glide * (GLIDE_TIP[mini(wing.pair, 1)] as float)
 	var at := placed[wing.trunk].origin
 	at += base * (_plan.bones[wing.spar[0]].head - _plan.bones[wing.trunk].head)
 	fold.spar[0] = at
@@ -115,13 +137,13 @@ func _place(
 			laid = Vector3(-0.05 * side, -0.06, 1.0)
 		var way := _between(free * _plan.bones[index].direction(), fold.frame * laid, fold.arm)
 		var length := _plan.bones[index].length()
-		var tip := at + way * length
+		var reach_end := at + way * length
 		if k > 0 or wing.spar.size() == 1:
-			var clear := _clear(tip, 0.014, wing, flesh)
+			var clear := _clear(reach_end, 0.014, wing, flesh)
 			way = (clear - at).normalized()
-			tip = at + way * length
+			reach_end = at + way * length
 		_turn(index, free, way, at, turned, placed)
-		at = tip
+		at = reach_end
 		fold.spar[k + 1] = at
 	var last := maxi(wing.rays.size() - 1, 1)
 	for r in wing.rays.size():
@@ -141,7 +163,9 @@ func _place(
 		var bent := way
 		if wing.rays[r].size() > 1:
 			var second := wing.rays[r][1]
-			var tail := _beaten(wing, second, base, motor, late + 0.45, 1.0, fold.open, ceiling)
+			var tail := _beaten(
+				wing, second, base, motor, late + 0.45, 1.0, fold.open, ceiling, tip
+			)
 			bent = _between(tail * _plan.bones[second].direction(), way, fold.fan)
 		fold.outer[r] = bent
 		_turn(first, free, way, at, turned, placed)
@@ -159,7 +183,8 @@ func _beaten(
 	late: float,
 	reach: float,
 	open: float,
-	ceiling: float
+	ceiling: float,
+	tip := 0.0
 ) -> Basis:
 	var phase := TAU * (motor.beat - 0.10 * wing.pair) - late
 	var beat := cos(phase)
@@ -174,10 +199,12 @@ func _beaten(
 	roll *= 1.0 if wing.pair == 0 else 0.35
 	base = Basis(base.z.normalized(), -roll) * base
 	var size := 0.72 if wing.pair == 0 else 0.5
-	# En plané, les ailes sont étalées à plat ; le dièdre ne vient qu'avec le battement ou le frein.
+	# Sans battement ni plané, les ailes sont à plat.
 	var carried := 0.10 + 0.05 * late * clampf(motor.load, 0.0, 2.0)
 	var raised := lerpf(-0.02, carried, motor.flap) + 0.22 * motor.brake
 	raised += motor.flap * size * beat * lerpf(0.65, 1.0, reach)
+	raised += _soaring(wing, right.y, late, reach) + tip
+	sweep += _glide * (GLIDE_SWEEP[mini(wing.pair, 1)] as float)
 	raised = minf(raised, ceiling)
 	var feather := -0.20 * motor.brake + 0.20 * motor.flap * sin(phase)
 	return (
@@ -186,6 +213,15 @@ func _beaten(
 		* Basis(Vector3.RIGHT, feather)
 		* Basis(Vector3.UP, wing.side * sweep)
 	)
+
+
+## Dièdre du plané, jamais figé : une respiration lente, qui monte de la base vers le bout, et
+## l'aile basse d'un virage qui se relève pour corriger le roulis (`lean` : roulis du corps).
+func _soaring(wing: Plan.Wing, lean: float, late: float, reach: float) -> float:
+	var phase := TAU * BREATH_RATE * _clock - late - 0.9 * wing.pair
+	var breath := BREATH * reach * (sin(phase) + 0.4 * sin(2.3 * phase + 1.7 * wing.side))
+	var trim := TRIM * maxf(-wing.side * lean, 0.0)
+	return _glide * ((GLIDE_RAISE[mini(wing.pair, 1)] as float) + breath + trim)
 
 
 ## L'aile arrière passe toujours sous celle de devant : angle le plus haut qui lui est permis.

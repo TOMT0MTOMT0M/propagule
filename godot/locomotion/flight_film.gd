@@ -17,8 +17,8 @@ const SHOTS := [
 ]
 const FLIGHT := [
 	[0.0, 3, 1.45, -0.08, 3.6, "Course et envol"],
-	[4.5, 3, 1.57, -0.02, 4.6, "Croisière"],
-	[9.0, 3, 1.57, -0.06, 4.2, "Approche et atterrissage"],
+	[4.5, 3, 1.80, -0.16, 4.6, "Croisière"],
+	[9.0, 3, 2.25, -0.18, 4.2, "Approche et atterrissage"],
 	[17.4, 3, 1.30, -0.12, 3.2, "Repli"],
 ]
 

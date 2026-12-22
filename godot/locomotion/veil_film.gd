@@ -24,8 +24,10 @@ const VIEWS := {
 	"eau": [PI * 0.5 + 0.2, -0.3, 1.9, -1.0],
 	"pose": [0.8, -0.34, 4.4],
 	"toucher": [0.0, -0.32, 4.4],
+	"devant": [0.0, -0.04, 4.6],
+	"dessous": [PI - 0.5, 1.05, 3.6],
 }
-## Les douze vignettes de la planche, dans l'ordre : nom, angle, moment (voir `_ready_for`).
+## Les vignettes de la planche, dans l'ordre : nom, angle, moment (voir `_ready_for`).
 const BOARD := [
 	["01-repos-profil", "profil"],
 	["02-repos-quart", "quart"],
@@ -35,6 +37,9 @@ const BOARD := [
 	["06-plane", "dos"],
 	["13-plane-profil", "cote"],
 	["14-plane-quart", "large"],
+	["15-plane-face", "devant"],
+	["16-plane-dessous", "dessous"],
+	["17-approche", "large"],
 	["07-contre-jour", "jour"],
 	["08-pique", "dessus"],
 	["09-cabre", "avant"],
@@ -180,8 +185,10 @@ func _ready_for(name: String) -> bool:
 			return t > 9.5 and motor.flap > 0.5 and top > 0.93
 		"battement-bas":
 			return t > 9.5 and motor.flap > 0.5 and top < -0.93
-		"plane", "plane-profil", "plane-quart":
+		"plane", "plane-profil", "plane-quart", "plane-face", "plane-dessous":
 			return t >= 14.0
+		"approche":
+			return t >= 16.2 and motor.flying and motor.flap < 0.2
 		"contre-jour":
 			return t >= 15.0
 		"pique":

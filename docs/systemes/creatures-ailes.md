@@ -84,10 +84,13 @@ Les rangs 1 et 2 du flanc, contre l'épaule, ne comptent pas dans `stretch` : il
 
 Film : `lot-a3/vol-apres/film-vol.mp4` (vol complet), `lot-a3/final/film-depliage.webp`.
 
+**Lot A5 (non commité, `out/essaim/dir-creatures/lot-a5/planche.png` et `film-planche.png`)** : plané en dièdre (19,5° devant, 3,4° derrière) ; de profil, de trois quarts et de face l'aile se lit ouverte et tendue, **la ligne « de profil vues par la tranche » ci-dessus est réglée** (de profil pur, les deux côtés se recouvrent). Contact et repli inchangés à l'œil.
+Mesures : `skin` 1,38 cm, `stretch` 1,77 (contre 1,69, pas tenu), `root` 1,36, `ground` 0,28 cm ; coût moyen 18,4 ms, bruité. Non vérifié : virage appuyé, rive en jeu, `smoke.sh`.
+
 ## Reste à faire
 
 - Peau et longueur près du poignet : donner aux capsules une sortie par le dehors, ou écarter l'attache de la toile du corps dans Rust.
-- Profil en plané : choisir entre ailes à plat (actuel) et léger dièdre, ou monter la caméra de `flight_film.gd`.
+- Plané : la paire arrière, petite et presque à plat, se lit peu de profil.
 - Coût : porter le solveur en Rust (P5 et P6 de [pont.md](../studio/pont.md)) ; `_clear_between` est la partie la plus lourde (estimation, non profilée).
 - Voiles sans rayons (planeur) : elles se dessinent mais ne se déploient pas.
 - `bash scripts/smoke.sh` à repasser fenêtres Godot fermées (le lot n'a pas pu le lancer).
