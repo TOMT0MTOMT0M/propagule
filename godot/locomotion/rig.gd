@@ -12,6 +12,7 @@ const Motor := preload("motor.gd")
 const JointDrive := preload("joint_drive.gd")
 const Flesh := preload("flesh.gd")
 const WingPose := preload("wing_pose.gd")
+const Clock := preload("clock.gd")
 ## Au-dessus, en vol, les pattes ne cherchent plus le sol (voir `_high_above`).
 const AIRBORNE_HIPS := 3.0
 const LANDING_S := 0.6
@@ -100,6 +101,8 @@ var drive := JointDrive.new()
 var flesh := Flesh.new()
 var wings := WingPose.new()
 var look_target := Vector3.INF
+## Enregistreur de référence (`rig_trace.gd`), nul hors des bancs lancés avec `--trace`.
+var trace: RefCounted
 var space: PhysicsDirectSpaceState3D
 
 ## Mesures : glissement d'un pied posé, sauts d'angle, pour juger sans voir bouger.
@@ -176,6 +179,8 @@ var _ray := PhysicsRayQueryParameters3D.new()
 func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 	plan = body
 	space = world
+	if trace:
+		trace.motion("Z", motor, 0.0, look_target)
 	_whim.seed = body.bones.size() * 7919 + body.legs.size()
 	var reach := INF
 	var spread := 0.0
@@ -235,6 +240,8 @@ func motor_point(motor: Motor, rest: Vector3) -> Vector3:
 
 
 func advance(motor: Motor, delta: float) -> void:
+	if trace:
+		trace.motion("M", motor, delta, look_target)
 	_time += delta
 	frames += 1
 	var flat := motor.forward() * motor.speed
@@ -251,25 +258,38 @@ func advance(motor: Motor, delta: float) -> void:
 	if not _flying:
 		gait.advance(pace, delta)
 	_feel_landing(motor, delta)
+	Clock.mark(&"rig.gait")
 	_advance_feet(motor, walking, delta)
+	Clock.mark(&"rig.feet")
 	_advance_supports(motor, delta)
+	Clock.mark(&"rig.supports")
 	_pose_spine(motor)
 	_relieve(delta)
+	Clock.mark(&"rig.spine")
 	_pose_legs(delta)
+	Clock.mark(&"rig.legs")
 	_pose_arms()
 	_pose_tail(motor, delta)
+	Clock.mark(&"rig.tail")
 	_pose_head(motor, delta)
+	Clock.mark(&"rig.head")
 	_pose_carried(plan.carried, delta)
+	Clock.mark(&"rig.carried")
 	if not wings.folds.is_empty():
 		flesh.follow(pose)
 		wings.pose(motor, _turned, pose, flesh, delta)
 	_pose_carried(plan.wing_carried, delta)
+	Clock.mark(&"rig.wings")
 	for i in feet.size():
 		for bone in plan.legs[i].bones:
 			_load[bone] = feet[i].load
 	shown = drive.resolve(plan, pose, _load, delta)
+	Clock.mark(&"rig.drive")
+	if trace:
+		trace.shown(shown)
 	if not _sound():
 		_recover(motor)
+	Clock.mark(&"rig.sound")
 
 
 ## Aucune valeur non finie dans ce qui passe d'une image à l'autre.
@@ -724,6 +744,8 @@ func _cast(foot: Foot, at: Vector3) -> void:
 	_ray.from = Vector3(at.x, top + plan.hip_height, at.z)
 	_ray.to = Vector3(at.x, top - 4.0 * plan.hip_height - (80.0 if top == 40.0 else 0.0), at.z)
 	var hit := space.intersect_ray(_ray)
+	if trace:
+		trace.cast(_ray.from, _ray.to, hit)
 	foot.goal = hit.position if hit else Vector3(at.x, top - plan.hip_height, at.z)
 	# Un rayon parti de l'intérieur d'un volume rend une normale nulle : on la remplace.
 	var sound := hit and (hit.normal as Vector3).length_squared() > 0.5
@@ -1465,6 +1487,8 @@ func _advance_gaze(motor: Motor, from: Vector3, delta: float) -> void:
 		_glance_left = _whim.randf_range(0.7, 3.2)
 		var wide := 0.55 if _whim.randf() < 0.3 else 0.22
 		_glance = Vector2(_whim.randf_range(-wide, wide), _whim.randf_range(-0.16, 0.12))
+		if trace:
+			trace.put("W", PackedFloat64Array([_glance_left, _glance.x, _glance.y]))
 	goal += _glance * (1.0 - _moving) * (1.0 - maxf(_wet, _soaring))
 	goal.x = clampf(goal.x, -HEAD_YAW, HEAD_YAW)
 	# Le regard tient sa cible puis saute : la tête ne suit pas les petits écarts.

@@ -41,6 +41,8 @@ var _show_marks := false
 var _label := Label.new()
 var _random := RandomNumberGenerator.new()
 var _time := 0.0
+var _frames := 0
+var _trace := ""
 
 var _demo := false
 var _pace := "walk"
@@ -92,6 +94,8 @@ func _ready() -> void:
 		await get_tree().process_frame
 	for i in grown.size():
 		var creature := grown[i]
+		if not _trace.is_empty():
+			creature.trace_path = "%s/corps-%d.rig" % [_trace, i]
 		creature.setup(places[(i - _current + BODIES) % BODIES], 0.4 * i)
 		creature.rig.footfall.connect(_on_footfall)
 		_creatures.append(creature)
@@ -107,6 +111,11 @@ func _ready() -> void:
 	set_process(true)
 
 
+func _exit_tree() -> void:
+	if Creature.Clock.timed:
+		Creature.Clock.report(_frames)
+
+
 func _is_grown(creature: Creature) -> bool:
 	return creature.is_grown()
 
@@ -114,6 +123,7 @@ func _is_grown(creature: Creature) -> bool:
 func _process(delta: float) -> void:
 	delta = minf(delta, 1.0 / 25.0)
 	_time += delta
+	_frames += 1
 	for i in _creatures.size():
 		if i == _current:
 			_drive(_creatures[i], delta)
@@ -291,7 +301,9 @@ func _look_around(index: int, delta: float) -> void:
 	state.look = _random.randf_range(1.4, 4.0)
 	var creature := _creatures[index]
 	if _random.randf() < 0.45:
-		creature.rig.look_target = _creatures[(index + 1 + _random.randi() % 2) % BODIES].eye_point()
+		creature.rig.look_target = (
+			_creatures[(index + 1 + _random.randi() % 2) % BODIES].eye_point()
+		)
 	else:
 		var forward := creature.motor.forward().rotated(_random.randf_range(-1.1, 1.1)) * 6.0
 		var drop := _random.randf_range(-1.6, 0.6)
@@ -479,6 +491,10 @@ func _read_arguments() -> void:
 		var value := argument.get_slice("=", 1)
 		if argument == "--demo":
 			_demo = true
+		elif argument == "--clock":
+			Creature.Clock.timed = true
+		elif argument.begins_with("--trace="):
+			_trace = value
 		elif argument.begins_with("--creature="):
 			_current = int(value)
 		elif argument.begins_with("--gait="):

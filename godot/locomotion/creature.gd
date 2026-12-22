@@ -11,6 +11,8 @@ const VeilSheet := preload("res://creature/scripts/veil_sheet.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const SoftFlesh := preload("soft_flesh.gd")
 const VeilRig := preload("veil_rig.gd")
+const Clock := preload("clock.gd")
+const RigTrace := preload("rig_trace.gd")
 const Weather := preload("res://weather/weather_director.gd")
 const Voice := preload("res://audio/voice/creature_voice.gd")
 ## Le tonus de chaque os, borné par la taille du tableau du shader.
@@ -26,6 +28,8 @@ const LONG_STEP := 1.0 / 30.0
 static var _weather_found: Node
 
 var title := ""
+## Fichier où enregistrer la pose image par image (`rig_trace.gd`), à donner avant `setup`.
+var trace_path := ""
 var body := CreatureBody.new()
 var plan: Plan
 var motor := Motor.new()
@@ -69,6 +73,7 @@ var _jolt_force := 0.0
 var _span := -1.0
 
 var _look := {}
+var _recipe := PackedByteArray()
 var _veils := VeilRig.new()
 var _flesh := SoftFlesh.new()
 ## Vitesse du corps à l'image d'avant, à la nuque : ses à-coups font balancer les organes.
@@ -92,6 +97,7 @@ func grow(recipe: PackedByteArray, look: Dictionary) -> bool:
 		push_error("Creature: invalid recipe")
 		return false
 	_look = look
+	_recipe = recipe
 	title = look["title"]
 	plan = Plan.read(body)
 	body.grow_skin(look["pattern"])
@@ -109,6 +115,11 @@ func setup(at: Vector2, heading: float) -> void:
 	var skin := body.take_skin()
 	_find_mast(skin["eyes"])
 	rig.flesh.setup(plan, skin)
+	if not trace_path.is_empty():
+		var trace := RigTrace.new()
+		if trace.open(trace_path):
+			trace.head(_recipe, plan, motor, rig.flesh)
+			rig.trace = trace
 	rig.setup(plan, motor, get_world_3d().direct_space_state)
 	var veils := body.veils()
 	if not rig.wings.folds.is_empty() and not veils.is_empty():
@@ -214,10 +225,12 @@ func _drape(rain: float, delta: float) -> void:
 		return
 	var space := get_world_3d().direct_space_state
 	_veils.advance(rig, motor, wind, rain, bed_level, space, delta)
+	Clock.mark(&"veil.solve")
 	var shake := 0.0007 * motor.airspeed * plan.hip_height if motor.flying else 0.0
 	var at := Vector3(motor.position.x, rig.pose[0].origin.y - 1.0, motor.position.y)
 	# La toile se mouille avec le corps (la simulation garde sa propre charge d'eau).
 	_sheet.drape(_veils.texels(), _veils.origin - at, shake, maxf(soak, _veils.soak))
+	Clock.mark(&"veil.drape")
 
 
 ## Pires défauts des voiles à cette image, en mètres (voir `VeilCloth.faults`).
@@ -237,6 +250,7 @@ func move_to(at: Vector2, heading: float) -> void:
 	for link: Dictionary in rig.footfall.get_connections():
 		fresh.footfall.connect(link["callable"])
 	fresh.flesh = rig.flesh
+	fresh.trace = rig.trace
 	rig = fresh
 	motor = Motor.new()
 	motor.draft = plan.hip_height * 1.05
@@ -258,6 +272,7 @@ func cry(emotion: String) -> void:
 
 
 func advance(delta: float) -> void:
+	Clock.start()
 	motor.floor_height = _floor_under(motor.position)
 	if water_level > -INF:
 		body.set_pool(water_level, bed_level)
@@ -267,6 +282,7 @@ func advance(delta: float) -> void:
 		_pooled = false
 	body.steer(climb, flap, brake)
 	motor.advance(wish, wish_speed, delta)
+	Clock.mark(&"motor")
 	var camera := get_viewport().get_camera_3d()
 	var away := 0.0
 	var seen := true
@@ -281,6 +297,7 @@ func advance(delta: float) -> void:
 	var posed := not light or _owed > 0.0 or delta * 2.0 > LONG_STEP + 0.001
 	_owed += delta
 	var step := _owed
+	Clock.mark(&"view")
 	if posed:
 		rig.advance(motor, step)
 		_owed = 0.0
@@ -299,10 +316,13 @@ func advance(delta: float) -> void:
 		# Il rend l'air quand le flanc redescend.
 		if not (motor.swimming or motor.under):
 			_skin.exhale(cos(_breath) < 0.0, _cold(), _winded)
+	Clock.mark(&"skin.live")
 	_land(delta)
 	if posed:
 		_flesh.follow(rig.shown, step)
+		Clock.mark(&"soft.follow")
 		_skin.wobble(_flesh.lag, _flesh.near, _flesh.far)
+		Clock.mark(&"skin.wobble")
 	# Ce qui surgit dans le regard met en alerte.
 	if rig.look_target != Vector3.INF and _watched != Vector3.INF:
 		var leap := rig.look_target.distance_to(_watched) / maxf(delta, 0.001)
@@ -311,6 +331,7 @@ func advance(delta: float) -> void:
 	_watched = rig.look_target
 	var drift := motor.forward() * motor.speed
 	var rain := _weather_step(delta)
+	Clock.mark(&"weather")
 	# Des ailes vues de loin gardent leur drapé : leurs os ne suivraient pas le corps.
 	var draped := not light or (seen and _sheet != null)
 	if draped and posed:
@@ -318,13 +339,16 @@ func advance(delta: float) -> void:
 	var air := wind - Vector3(drift.x, motor.rise, drift.y)
 	var jolt := Vector2(_jolt, _jolt_force)
 	_skin.weather(soak, water_level, _night, _squash, air, jolt)
+	Clock.mark(&"skin.weather")
 	var nape := (eye_point() - _nape) / maxf(delta, 0.001)
 	_nape = eye_point()
 	if not light:
 		_skin.stir(delta, effort, _breath, Vector3(drift.x, motor.rise, drift.y), nape, wind)
+	Clock.mark(&"skin.stir")
 	if camera:
 		var heard := camera.global_position.distance_to(eye_point())
 		_voice.volume_db = -6.0 - 20.0 * log(maxf(heard / 5.0, 1.0)) / log(10.0)
+	Clock.mark(&"voice")
 	if posed:
 		_write_pose(draped)
 
@@ -459,6 +483,7 @@ func set_voice_state(d: Dictionary) -> void:
 
 
 func _write_pose(wings := true) -> void:
+	Clock.start()
 	var at := Vector3(motor.position.x, rig.pose[0].origin.y - 1.0, motor.position.y)
 	position = at
 	if shiver > 0.0:
@@ -476,5 +501,7 @@ func _write_pose(wings := true) -> void:
 		var local := whole if parent < 0 else inverses[parent] * whole
 		_skeleton.set_bone_pose_position(i, local.origin)
 		_skeleton.set_bone_pose_rotation(i, local.basis.get_rotation_quaternion())
+	Clock.mark(&"write.bones")
 	if wings:
 		_veils.write_bones(_skeleton, rig, at)
+		Clock.mark(&"write.veils")

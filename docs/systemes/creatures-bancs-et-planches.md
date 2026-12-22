@@ -35,7 +35,7 @@ La 4 (éventail) vole, la 5 (dalle) nage. La mare est en x = 40, z = -46.
 
 | Scène | Arguments |
 |---|---|
-| `locomotion_proof` | `--creature=0..6`, `--gait=walk\|trot\|gallop\|run`, `--view=chase\|side`, `--sheet=chemin.png`, `--jump=seconde`, `--metrics=secondes`, `--demo` |
+| `locomotion_proof` | `--creature=0..6`, `--gait=walk\|trot\|gallop\|run`, `--view=chase\|side`, `--sheet=chemin.png`, `--jump=seconde`, `--metrics=secondes`, `--demo`, `--clock` (temps par étape, lignes `CLOCK` à la fermeture), `--trace=dossier` (pose enregistrée image par image, voir [creatures-optimisations.md](creatures-optimisations.md)) |
 | `film` | ceux du dessus ; se ferme seule. Pour enregistrer : `--write-movie fichier` et `--fixed-fps 30` (avant `--`) |
 | `flight_film` | idem, plus `--shots=dossier` (une image par demi-seconde) |
 | `veil_film` | `--shots=dossier`, `--only=repos,depliage,plane...`, `--film` (sans arrêt, pour `--write-movie`), `--end=secondes`, `--wind=x,z`, `--body=numéro` (3 par défaut) |
