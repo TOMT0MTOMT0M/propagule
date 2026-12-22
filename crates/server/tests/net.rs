@@ -67,8 +67,11 @@ fn udp_two_clients_converge_with_150ms_and_2_percent_loss() {
     assert!(settled.is_some(), "clients did not converge");
     rig.assert_clean();
 
-    // Les défauts simulés ont bien eu lieu : au moins 150 ms (4,5 pas) de retard.
-    assert!(rig.lag.0 >= 4, "lag {:?}", rig.lag);
+    // Les défauts simulés ont bien eu lieu : des vues en retard d'au moins 150 ms (4,5 pas).
+    // On regarde le plus grand retard et non le plus petit : sur une machine chargée, un pas
+    // qui traîne plus de 150 ms laisse une vue arriver avec un seul pas de retard. Le retard
+    // en temps réel est prouvé par `transport::udp::latency_and_loss_are_really_applied`.
+    assert!(rig.lag.1 >= 4, "lag {:?}", rig.lag);
     let bots = rig.bots.iter().map(|b| b.client.transport());
     let drops: u64 =
         bots.map(|t| t.simulated_drops()).sum::<u64>() + rig.server.transport().simulated_drops();

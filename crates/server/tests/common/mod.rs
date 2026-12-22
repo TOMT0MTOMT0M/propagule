@@ -208,8 +208,10 @@ pub fn udp_rig(count: usize, config: WorldConfig, link: Option<LinkConditions>) 
     )
 }
 
-/// Joue `seconds` en temps réel, fige le monde, puis attend au plus 5 s que tous
+/// Joue `seconds` en temps réel, fige le monde, puis attend au plus 15 s que tous
 /// les clients aient l'état final. Rend le temps de convergence.
+/// Le délai est large exprès : le test tourne en temps réel sur de vraies prises UDP, et une
+/// machine chargée (compilations, fenêtres Godot) le faisait échouer à 5 s.
 pub fn play_then_settle(rig: &mut UdpRig, seconds: u32) -> Option<Duration> {
     let mut pacer = Pacer::new(TICK_HZ);
     for _ in 0..seconds * TICK_HZ {
@@ -219,7 +221,7 @@ pub fn play_then_settle(rig: &mut UdpRig, seconds: u32) -> Option<Duration> {
     rig.server.set_paused(true);
     let start = Instant::now();
     while !rig.converged() {
-        if start.elapsed() > Duration::from_secs(5) {
+        if start.elapsed() > Duration::from_secs(15) {
             return None;
         }
         rig.frame();
