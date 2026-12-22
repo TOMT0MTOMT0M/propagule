@@ -1,0 +1,197 @@
+extends RefCounted
+## Calculs GPU hors écran (terrain, textures, champs de distance) sur un RenderingDevice local.
+
+const TerrainGlsl := preload("glsl_terrain.gd")
+const TextureGlsl := preload("glsl_textures.gd")
+const SolidGlsl := preload("glsl_solids.gd")
+
+var _rd: RenderingDevice
+var _owned: Array[RID] = []
+
+
+func _init() -> void:
+	_rd = RenderingServer.create_local_rendering_device()
+
+
+func is_ready() -> bool:
+	return _rd != null
+
+
+func dispose() -> void:
+	if _rd == null:
+		return
+	for index in range(_owned.size() - 1, -1, -1):
+		if _owned[index].is_valid():
+			_rd.free_rid(_owned[index])
+	_owned.clear()
+	_rd.free()
+	_rd = null
+
+
+## Rend deux cartes RGBAF : hauteur, humidité, ruissellement, roche ; pente x, pente z, occlusion, taches.
+func terrain(
+	res: int, size: float, iterations: int, erosion: float, uplift: float, macro: PackedByteArray, macro_res: int, macro_size: float
+) -> Array[PackedByteArray]:
+	var shader := _compile(TerrainGlsl.SOURCE)
+	var pipeline := _own(_rd.compute_pipeline_create(shader))
+	var bytes := res * res * 16
+	var a := _own(_rd.storage_buffer_create(bytes))
+	var b := _own(_rd.storage_buffer_create(bytes))
+	var extra := _own(_rd.storage_buffer_create(bytes))
+	var guide_bytes := macro
+	if guide_bytes.is_empty():
+		guide_bytes = PackedByteArray()
+		guide_bytes.resize(64)
+	var guide := _own(_rd.storage_buffer_create(guide_bytes.size(), guide_bytes))
+	var sets: Array[RID] = [_buffers(shader, [a, b, guide, extra]), _buffers(shader, [b, a, guide, extra])]
+	var modes := PackedInt32Array([0 if macro.is_empty() else 1])
+	for _i in iterations:
+		modes.append(2)
+	modes.append_array(PackedInt32Array([3, 4]))
+	var groups := ceili(res / 8.0)
+	var flip := 0
+	var done := 0
+	while done < modes.size():
+		var list := _rd.compute_list_begin()
+		_rd.compute_list_bind_compute_pipeline(list, pipeline)
+		# Par lots : une soumission trop longue ferait redémarrer le pilote.
+		for _i in mini(200, modes.size() - done):
+			var push := PackedByteArray()
+			push.resize(32)
+			push.encode_s32(0, modes[done])
+			push.encode_s32(4, res)
+			push.encode_float(8, size)
+			push.encode_s32(12, macro_res)
+			push.encode_float(16, macro_size)
+			push.encode_float(20, erosion)
+			push.encode_float(24, uplift)
+			_rd.compute_list_bind_uniform_set(list, sets[flip], 0)
+			_rd.compute_list_set_push_constant(list, push, push.size())
+			_rd.compute_list_dispatch(list, groups, groups, 1)
+			_rd.compute_list_add_barrier(list)
+			flip = 1 - flip
+			done += 1
+		_rd.compute_list_end()
+		_rd.submit()
+		_rd.sync()
+	return [_rd.buffer_get_data(a if flip == 0 else b), _rd.buffer_get_data(extra)]
+
+
+## Rend deux Texture2DArray (couleur + hauteur ou alpha ; normale + rugosité + occlusion).
+## Le résultat est gardé dans `user://`, avec l'empreinte du code qui l'a produit.
+func texture_arrays(first_kind: int, count: int, res: int) -> Array[Texture2DArray]:
+	var name := "user://landscape_%s_%d_%d_%d.bin" % [TextureGlsl.SOURCE.md5_text().left(10), first_kind, count, res]
+	var images := _load_images(name, count * 2, res)
+	if images.is_empty():
+		images = _bake_images(first_kind, count, res)
+		# Un seul cache par jeu de textures : l'ancien ne sert plus dès que le code change.
+		for old in DirAccess.get_files_at("user://"):
+			if old.begins_with("landscape_") and old.ends_with("_%d_%d_%d.bin" % [first_kind, count, res]):
+				DirAccess.remove_absolute("user://" + old)
+		var file := FileAccess.open(name, FileAccess.WRITE)
+		if file != null:
+			for image in images:
+				file.store_buffer(image.get_data())
+	var out: Array[Texture2DArray] = [Texture2DArray.new(), Texture2DArray.new()]
+	out[0].create_from_images(images.slice(0, count))
+	out[1].create_from_images(images.slice(count))
+	return out
+
+
+func _load_images(path: String, count: int, res: int) -> Array[Image]:
+	var images: Array[Image] = []
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return images
+	var size := Image.create_empty(res, res, true, Image.FORMAT_RGBA8).get_data().size()
+	if file.get_length() != size * count:
+		return images
+	for _i in count:
+		images.append(Image.create_from_data(res, res, true, Image.FORMAT_RGBA8, file.get_buffer(size)))
+	return images
+
+
+func _bake_images(first_kind: int, count: int, res: int) -> Array[Image]:
+	var shader := _compile(TextureGlsl.SOURCE)
+	var pipeline := _own(_rd.compute_pipeline_create(shader))
+	var color := _own(_rd.storage_buffer_create(res * res * 4))
+	var detail := _own(_rd.storage_buffer_create(res * res * 4))
+	var uniform_set := _buffers(shader, [color, detail])
+	var colors: Array[Image] = []
+	var details: Array[Image] = []
+	for layer in count:
+		var push := PackedByteArray()
+		push.resize(16)
+		push.encode_s32(0, first_kind + layer)
+		push.encode_s32(4, res)
+		var list := _rd.compute_list_begin()
+		_rd.compute_list_bind_compute_pipeline(list, pipeline)
+		_rd.compute_list_bind_uniform_set(list, uniform_set, 0)
+		_rd.compute_list_set_push_constant(list, push, push.size())
+		_rd.compute_list_dispatch(list, ceili(res / 8.0), ceili(res / 8.0), 1)
+		_rd.compute_list_end()
+		_rd.submit()
+		_rd.sync()
+		for pair: Array in [[color, colors], [detail, details]]:
+			var image := Image.create_from_data(res, res, false, Image.FORMAT_RGBA8, _rd.buffer_get_data(pair[0]))
+			image.generate_mipmaps()
+			pair[1].append(image)
+	return colors + details
+
+
+## Champ de distance d'une forme, échantillonné aux nœuds d'une grille centrée.
+func solid(kind: int, seed_value: float, dims: Vector3i, cell: Vector3) -> PackedFloat32Array:
+	var shader := _compile(SolidGlsl.SOURCE)
+	var pipeline := _own(_rd.compute_pipeline_create(shader))
+	var field := _own(_rd.storage_buffer_create(dims.x * dims.y * dims.z * 4))
+	var push := PackedByteArray()
+	push.resize(32)
+	push.encode_s32(0, dims.x)
+	push.encode_s32(4, dims.y)
+	push.encode_s32(8, dims.z)
+	push.encode_s32(12, kind)
+	push.encode_float(16, cell.x)
+	push.encode_float(20, cell.y)
+	push.encode_float(24, cell.z)
+	push.encode_float(28, seed_value)
+	var list := _rd.compute_list_begin()
+	_rd.compute_list_bind_compute_pipeline(list, pipeline)
+	_rd.compute_list_bind_uniform_set(list, _buffers(shader, [field]), 0)
+	_rd.compute_list_set_push_constant(list, push, push.size())
+	_rd.compute_list_dispatch(list, ceili(dims.x / 4.0), ceili(dims.y / 4.0), ceili(dims.z / 4.0))
+	_rd.compute_list_end()
+	_rd.submit()
+	_rd.sync()
+	return _rd.buffer_get_data(field).to_float32_array()
+
+
+var _shaders := {}
+
+
+func _compile(source: String) -> RID:
+	if _shaders.has(source):
+		return _shaders[source]
+	var text := RDShaderSource.new()
+	text.source_compute = source
+	var spirv := _rd.shader_compile_spirv_from_source(text)
+	if not spirv.compile_error_compute.is_empty():
+		push_error("landscape compute: " + spirv.compile_error_compute)
+	var shader := _own(_rd.shader_create_from_spirv(spirv))
+	_shaders[source] = shader
+	return shader
+
+
+func _buffers(shader: RID, buffers: Array) -> RID:
+	var uniforms: Array[RDUniform] = []
+	for index in buffers.size():
+		var entry := RDUniform.new()
+		entry.uniform_type = RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER
+		entry.binding = index
+		entry.add_id(buffers[index])
+		uniforms.append(entry)
+	return _own(_rd.uniform_set_create(uniforms, shader, 0))
+
+
+func _own(rid: RID) -> RID:
+	_owned.append(rid)
+	return rid

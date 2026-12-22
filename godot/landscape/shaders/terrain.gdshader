@@ -1,0 +1,132 @@
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+
+#include "ground.gdshaderinc"
+
+uniform sampler2DArray layers : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2DArray layer_detail : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform bool far_ground = false;
+uniform float hole_half = 0.0;
+uniform float grass_reach = 120.0;
+
+varying vec3 world;
+
+void vertex() {
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec2 uv = map_uv(world.xz);
+	world.y = textureLod(map_a, uv, 0.0).x - UV2.x;
+	if (far_ground) {
+		vec2 inside = vec2(hole_half) - abs(world.xz);
+		world.y -= 40.0 * smoothstep(4.0, 24.0, min(inside.x, inside.y));
+	}
+	VERTEX.y = world.y;
+	vec2 g = textureLod(map_b, uv, 0.0).xy;
+	NORMAL = normalize(vec3(-g.x, 1.0, -g.y));
+}
+
+struct Skin {
+	vec3 color;
+	float h;
+	vec2 tilt;
+	float rough;
+	float ao;
+};
+
+Skin sample_flat(int layer, vec2 p, vec2 dx, vec2 dy, float blend) {
+	// Deux échelles tournées l'une par rapport à l'autre : la répétition ne se lit plus.
+	vec2 q = mat2(vec2(0.829, 0.559), vec2(-0.559, 0.829)) * p * 0.37 + 0.31;
+	vec2 qx = mat2(vec2(0.829, 0.559), vec2(-0.559, 0.829)) * dx * 0.37;
+	vec2 qy = mat2(vec2(0.829, 0.559), vec2(-0.559, 0.829)) * dy * 0.37;
+	vec4 c = mix(textureGrad(layers, vec3(p, float(layer)), dx, dy), textureGrad(layers, vec3(q, float(layer)), qx, qy), blend);
+	vec4 d = mix(textureGrad(layer_detail, vec3(p, float(layer)), dx, dy), textureGrad(layer_detail, vec3(q, float(layer)), qx, qy), blend);
+	return Skin(c.rgb, c.a, d.xy * 2.0 - 1.0, d.z, d.w);
+}
+
+void fragment() {
+	vec2 uv = map_uv(world.xz);
+	vec4 a = texture(map_a, uv);
+	vec4 b = texture(map_b, uv);
+	vec3 base = normalize(vec3(-b.x, 1.0, -b.y));
+	float dist = length(VERTEX);
+	float over = a.x - river_level(world.z);
+	vec3 color;
+	vec3 n = base;
+	float rough = 0.95;
+	float ao = mix(0.45, 1.0, b.z);
+	if (far_ground) {
+		// Au loin : teintes de couverture, le détail vient des arbres et de la brume.
+		float grain = texture(layers, vec3(world.xz * 0.013, 2.0)).a;
+		float fine = texture(layers, vec3(world.xz * 0.05, 0.0)).a;
+		vec3 woods = mix(vec3(0.026, 0.036, 0.013), vec3(0.060, 0.066, 0.022), fine);
+		vec3 stone = texture(layers, vec3(world.zy * vec2(0.02, 0.03), 2.0)).rgb;
+		float cliff = smoothstep(0.70, 0.98, length(b.xy) + (grain - 0.5) * 0.5);
+		color = mix(mix(meadow_tint(a, b), woods, smoothstep(0.35, 0.6, b.w + grain * 0.2)), stone, cliff);
+		n = normalize(base + vec3(grain - 0.5, 0.0, fine - 0.5) * 0.35);
+	} else {
+		vec2 p = world.xz * 0.62;
+		vec2 dx = dFdx(p);
+		vec2 dy = dFdy(p);
+		float macro_mix = clamp(0.3 + smoothstep(6.0, 40.0, dist) * 0.45, 0.0, 1.0);
+		float grass = meadow(a, b, world.z);
+		float damp = a.y;
+		float w[5];
+		w[0] = 0.5; // litière
+		w[1] = smoothstep(0.35, 0.75, damp) * smoothstep(0.1, 0.7, over) * (0.4 + b.w) + grass * 0.5; // mousse
+		w[2] = a.w * 2.6; // roche
+		w[3] = (1.0 - smoothstep(0.35, 1.0, over + (b.w - 0.5) * 1.0)) * smoothstep(0.35, 0.55, b.w + 0.12) * 1.8; // galets
+		w[4] = (1.0 - smoothstep(0.1, 0.65, over)) * 1.0; // limon
+		vec3 color_sum = vec3(0.0);
+		vec2 tilt = vec2(0.0);
+		float rough_sum = 0.0;
+		float ao_sum = 0.0;
+		float total = 0.0;
+		// Mélange par hauteur : les galets percent le limon au lieu de s'y fondre.
+		Skin skins[5];
+		float top = 0.0;
+		for (int i = 0; i < 5; i++) {
+			if (w[i] > 0.02) {
+				if (i == 2) {
+					vec3 s = abs(base);
+					vec2 side = s.x > s.z ? world.zy : world.xy;
+					vec2 rock_p = mix(world.xz, side, step(0.75, length(b.xy))) * 0.33;
+					skins[i] = sample_flat(2, rock_p, dFdx(rock_p), dFdy(rock_p), 0.35);
+				} else {
+					skins[i] = sample_flat(i, p, dx, dy, macro_mix);
+				}
+				w[i] *= 0.25 + skins[i].h;
+				top = max(top, w[i]);
+			}
+		}
+		for (int i = 0; i < 5; i++) {
+			if (w[i] > 0.02) {
+				float k = max(w[i] - top + 0.16, 0.0);
+				color_sum += skins[i].color * k;
+				tilt += skins[i].tilt * k;
+				rough_sum += skins[i].rough * k;
+				ao_sum += skins[i].ao * k;
+				total += k;
+			}
+		}
+		color = color_sum / total;
+		n = normalize(base + vec3(tilt.x, 0.0, tilt.y) / total * 0.5);
+		rough = rough_sum / total;
+		ao *= ao_sum / total;
+		// Grande variation de teinte, pour casser l'uniformité.
+		color *= 0.78 + 0.5 * texture(layers, vec3(world.xz * 0.021, 0.0)).a;
+		// Au-delà de la portée des brins, le sol prend la teinte moyenne du pré.
+		float far_mix = grass * smoothstep(grass_reach * 0.3, grass_reach * 0.95, dist);
+		color = mix(color, meadow_tint(a, b) * 0.85, far_mix);
+		ao *= mix(1.0, 0.62, grass * (1.0 - smoothstep(10.0, 60.0, dist)));
+		// Bande mouillée : plus sombre et plus lisse.
+		float wet = 1.0 - smoothstep(0.02, 0.24, over + (b.w - 0.5) * 0.12);
+		wet = max(wet, smoothstep(0.75, 1.0, damp) * 0.45);
+		color *= mix(1.0, 0.36, wet);
+		rough = mix(rough, mix(0.8, 0.45, smoothstep(-0.02, 0.03, over)), wet * 0.85);
+	}
+	ALBEDO = color;
+	ROUGHNESS = rough;
+	SPECULAR = 0.35;
+	AO = ao;
+	AO_LIGHT_AFFECT = 0.35;
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+}

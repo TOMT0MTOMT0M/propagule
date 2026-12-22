@@ -10,3 +10,4 @@ Vérifications mises de côté pour aller plus vite (règle « Rythme » de `CLA
 - Relecture par le `reviewer` des specs 001, 002 et 003.
 - Outil 3D « bob » (github.com/Bndrwe/bob, MIT, créé le 18/12/2026) : exécutable Linux seulement, page de téléchargement vide selon un article ; à relire directement sur le dépôt avant toute installation (WSL ou Docker nécessaires sous Windows).
 - Peau des créatures : bruit à dérivées proche de la version d'I. Quilez, hachage PCG3D, relief sans tangentes : licences à vérifier et à noter dans THIRD_PARTY.md ; cuisson des motifs trop lente (5 min pour 3 créatures) ; écailles facettées en gros plan.
+- Paysage : temps par image non mesuré (17 millions de triangles au profil élevé, arbres sans niveaux de détail, SDFGI) ; feuillage en cartes découpées ; poutre d'acier à remplacer par une trace de rouille (cohérence avec monde.md).
