@@ -39,3 +39,17 @@ Tirés du journal de `dir-technique`, fenêtres des autres directions ouvertes.
 - Parcours complet du menu à l'aube (`--autoplay --haste`), vers 12 h 50 : 552 s, 21 captures. Ce n'est pas une durée de jeu : le pilote abrège les âges.
 - Rive, vers 12 h 55, avant le découpage en étapes : environ 19,5 s de construction avec quatre gels (3,1 ; 2,5 ; 7,9 ; 4,7 s). Le diagnostic qui a suivi n'en a retrouvé que 11 s et trois gels (voir `chargement-rive.md`).
 - Aperçu de la Trame, mesuré par `dir-jeu` avec la DLL de 14 h 59 (P19, corps gardé) : choix neuf 3,2 s → 0,4 à 0,5 s ; retour sur un choix déjà vu 40 à 65 ms ; première ouverture encore 2,3 à 2,9 s (une fois 9 s) ; image figée 0,35 à 0,45 s à `Creature.setup` (côté GDScript, `dir-creatures`). Chiffres rapportés, non remesurés par `dir-technique`.
+
+## Relevé du 22/12/2026, 18 h 30 (sous charge, non concluant pour le temps)
+
+Banc de la rive (`landscape_proof.tscn -- --bench=N`), 1080p, arbre de travail au commit `d0c9584`, DLL de 18 h 24. **Trois autres fenêtres Godot ouvertes, carte graphique à 99 % avant et après le banc** : les temps ne valent pas mesure, seuls les comptes de triangles et d'appels de dessin sont sûrs.
+
+| Profil | Moyenne | Médiane | p99 | GPU | Triangles | Appels | Mémoire vidéo |
+|---|---|---|---|---|---|---|---|
+| élevé (1er passage) | 54,2 ms | 52,3 | 73,0 | 51,5 ms | 9,58 M | 1 376 | 1 254 Mo |
+| élevé (2e passage) | 52,4 ms | 52,2 | 91,4 | 49,7 ms | 9,57 M | 1 372 | 1 254 Mo |
+| moyen | 16,4 ms | 15,8 | 24,3 | 15,1 ms | 5,38 M | 959 | 843 Mo |
+
+- Triangles en « élevé » : 17,5 M (13 h 50) → 9,6 M après le lot « triangles » de `dir-monde` (`3a9653d`). Appels de dessin : environ 1 590 → 1 375.
+- Temps en « élevé » : 24,7 ms à 13 h 50 (deux fenêtres ouvertes) contre 52 ms ici (trois fenêtres, carte saturée). Charge des autres fenêtres ou régression (étalonnage, brume, ombres de contact, reflets du ciel, doubles d'ombre entrés depuis) : **non établi**. À refaire au calme à l'intégration de 20 h, puis en coupant un effet à la fois si l'écart reste.
+- « Moyen » tient 60 images/s même sous cette charge (16,4 ms de moyenne, p99 à 24 ms).
