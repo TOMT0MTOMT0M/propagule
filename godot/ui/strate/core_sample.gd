@@ -1,6 +1,9 @@
 extends Control
 ## La carotte : une coupe de sédiment à cinq couches. Les dépôts obtenus sont des nodules
-## colorés dans leur couche, les suivants des empreintes vides.
+## colorés dans leur couche, les suivants des empreintes vides. Seule la couche feuilletée les
+## montre ; cliquer une couche l'ouvre.
+
+signal layer_picked(layer: int)
 
 const Catalog := preload("res://game/progress/catalog.gd")
 const Fonts := preload("res://ui/fonts.gd")
@@ -41,7 +44,21 @@ var _font := Fonts.face(&"Value")
 
 
 func _init() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton and event.pressed):
+		return
+	if event.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var bottom := size.y
+	for layer in Catalog.LAYERS.size():
+		bottom -= size.y * SHARES[layer]
+		if event.position.y >= bottom - 1.0:
+			layer_picked.emit(layer)
+			return
 
 
 func show_state(unlocked: Array, focus: String, finds: Array, open: int) -> void:
@@ -58,7 +75,6 @@ func _draw() -> void:
 		var tall := size.y * SHARES[layer]
 		var top := bottom - tall
 		_band(top, bottom, EARTHS[layer], layer)
-		_grit(top, bottom, layer)
 		var title: String = Catalog.LAYERS[layer]
 		if layer < _finds.size():
 			var won: int = _finds[layer].filter(func(f: Dictionary) -> bool: return f["won"]).size()
@@ -66,28 +82,39 @@ func _draw() -> void:
 		draw_string(
 			_font, Vector2(22.0, top + 34.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, PALE
 		)
-		if layer < _finds.size():
+		if layer == _open and layer < _finds.size():
 			if layer == PARURES:
 				_deposits(top, tall)
 			else:
 				_nodules(top, tall, _finds[layer])
 		if layer == _open:
-			var picked := Membrane.chip(Color(1.0, 1.0, 1.0, 0.0), 30.0)
-			picked.set_border_width_all(3)
-			picked.border_color = PALE
+			var picked := Membrane.chip(Color(Membrane.AMBER, 0.0), 30.0)
+			picked.set_border_width_all(5)
+			picked.border_color = Membrane.AMBER
 			draw_style_box(picked, Rect2(5.0, top + 9.0, size.x - 10.0, tall - 16.0))
 		bottom = top
 	# Galbe de la carotte : sombre sur les flancs, un filet de lumière à gauche.
+	# Chaque bande suit l'arrondi : rien ne dépasse aux quatre coins.
 	for i in 14:
-		var shade := Color(0.0, 0.0, 0.0, 0.030)
-		draw_rect(Rect2(0.0, 0.0, 4.0 * (i + 1), size.y), shade)
-		draw_rect(Rect2(size.x - 6.0 * (i + 1), 0.0, 6.0 * (i + 1), size.y), shade)
+		var shade := Color(0.0, 0.0, 0.0, 0.030 * (14 - i))
+		_flank(4.0 * i, 4.0, shade)
+		_flank(size.x - 6.0 * (i + 1), 6.0, shade)
 	draw_rect(Rect2(size.x * 0.12, 0.0, 10.0, size.y), Color(1, 1, 1, 0.07))
 
 
-func _edge(height: float, x: float, seed_value: int) -> float:
+func _flank(left: float, wide: float, shade: Color) -> void:
+	var cut := _curve(left + wide * 0.5)
+	draw_rect(Rect2(left, cut, wide, size.y - cut * 2.0), shade)
+
+
+## Ce que l'arrondi retire en haut et en bas, à cette abscisse.
+func _curve(x: float) -> float:
 	var side := clampf(minf(x, size.x - x), 0.0, ROUND)
-	var curve := ROUND - sqrt(maxf(ROUND * ROUND - (ROUND - side) * (ROUND - side), 0.0))
+	return ROUND - sqrt(maxf(ROUND * ROUND - (ROUND - side) * (ROUND - side), 0.0))
+
+
+func _edge(height: float, x: float, seed_value: int) -> float:
+	var curve := _curve(x)
 	if height <= 1.0:
 		return height + curve
 	if height >= size.y - 1.0:
@@ -105,14 +132,6 @@ func _band(top: float, bottom: float, earth: Color, layer: int) -> void:
 		points.append(Vector2(x, _edge(bottom, x, layer)))
 	draw_colored_polygon(points, earth)
 	draw_polyline(points.slice(0, POINTS + 1), Color(1, 1, 1, 0.22), 2.0, true)
-
-
-func _grit(top: float, bottom: float, layer: int) -> void:
-	for i in 70:
-		var x := fposmod(sin((i + 1) * 12.99 + layer * 7.1) * 4375.85, 1.0) * size.x
-		var y := lerpf(top + 9.0, bottom - 9.0, fposmod(i * 0.618 + layer * 0.3, 1.0))
-		var tone := Color(1, 1, 1, 0.10) if i % 3 == 0 else Color(0, 0, 0, 0.22)
-		draw_circle(Vector2(x, y), 1.0 + fposmod(i * 0.37, 1.0) * 3.0, tone)
 
 
 func _deposits(top: float, _tall: float) -> void:

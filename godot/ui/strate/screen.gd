@@ -13,6 +13,11 @@ const VesicleButton := preload("res://ui/vesicle_button.gd")
 const CoreSample := preload("res://ui/strate/core_sample.gd")
 const Medal := preload("res://ui/strate/medal.gd")
 const Finds := preload("res://game/progress/finds.gd")
+const LivingCell := preload("res://editor/living_cell.gd")
+const Adornment := preload("res://ui/strate/adornment.gd")
+const KeyHints := preload("res://ui/key_hints.gd")
+const PORTRAIT := 240.0
+const CELL_PX := 96.0
 const PARURES := 3
 const SHADE := Color(0.03, 0.07, 0.08, 0.82)
 const PALE := Membrane.PALE
@@ -27,12 +32,18 @@ var _states := {}
 var _medals := {}
 var _percent: Label
 var _mine := Medal.new()
+## Sa cellule vivante, quand le monde de la cellule est là ; sinon le médaillon `_mine`.
+var _holder := Control.new()
+var _cell: LivingCell
+var _worn := Adornment.new()
+var _outline := PackedFloat32Array()
+## La ligne sous le focus : seule à dire comment l'obtenir.
+var _hot := ""
 var _title := Label.new()
 var _title_button: VesicleButton
 var _stats := Label.new()
 var _detail: Label
 var _layer := PARURES
-var _tabs: Array[VesicleButton] = []
 var _rows: Array = []
 var _names: Array = []
 var _focus: String = Catalog.DEPOSITS[0]["id"]
@@ -51,6 +62,7 @@ func _init(tracker: Tracker) -> void:
 	_percent = _pale("", &"Lead", Vector2(320.0, 66.0))
 	add_child(_percent)
 	add_child(_core)
+	_core.layer_picked.connect(_pick_layer)
 	_core.position = Vector2(90.0, TOP)
 	_core.size = Vector2(430.0, 860.0)
 	add_child(_list)
@@ -59,14 +71,12 @@ func _init(tracker: Tracker) -> void:
 	add_child(_side)
 	_side.position = Vector2(1410.0, TOP)
 	_build_side()
-	var keys := _pale(
-		"LB et RB, ou Page haut et bas : changer de couche", &"Small", Vector2(90.0, 1030.0)
-	)
+	var keys := KeyHints.new([["Couche", ["Pg ↑", "Pg ↓"], ["LB", "RB"]]], 430.0, PALE)
+	keys.position = Vector2(90.0, 1022.0)
 	add_child(keys)
-	var upcoming := PackedStringArray()
-	for next in Catalog.NEXT.slice(0, 2):
-		upcoming.append("%s : %s" % [next["name"], next["hint"]])
-	_detail = _pale("Bientôt\n" + "\n".join(upcoming), &"Detail", Vector2(610.0, 916.0))
+	var next: Dictionary = Catalog.NEXT[0]
+	var soon := "Bientôt : %s. %s" % [next["name"], next["hint"]]
+	_detail = _pale(soon, &"Detail", Vector2(610.0, 930.0))
 	add_child(_detail)
 	hide()
 
@@ -84,7 +94,9 @@ func open() -> void:
 	_side.show()
 	_list.show()
 	_refresh()
-	_buttons[_focus if _layer == PARURES else Catalog.DEPOSITS[0]["id"]].grab_focus()
+	_hot = _focus if _layer == PARURES else Catalog.DEPOSITS[0]["id"]
+	_show_how()
+	_buttons[_hot].grab_focus()
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, Membrane.seconds(0.25))
 
@@ -96,23 +108,23 @@ func _input(event: InputEvent) -> void:
 	var turn := 0
 	if event is InputEventJoypadButton and event.pressed:
 		if event.button_index == JOY_BUTTON_LEFT_SHOULDER:
-			turn = -1
-		elif event.button_index == JOY_BUTTON_RIGHT_SHOULDER:
 			turn = 1
+		elif event.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+			turn = -1
 	elif event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_PAGEUP:
-			turn = -1
-		elif event.keycode == KEY_PAGEDOWN:
 			turn = 1
+		elif event.keycode == KEY_PAGEDOWN:
+			turn = -1
 	if turn != 0:
-		_show_layer(posmod(_layer + turn, Catalog.LAYERS.size()))
-		_rows[0].grab_focus()
+		_pick_layer(posmod(_layer + turn, Catalog.LAYERS.size()))
 		get_viewport().set_input_as_handled()
 
 
-func _show_layer(layer: int) -> void:
+func _pick_layer(layer: int) -> void:
 	_layer = layer
 	_refresh()
+	_rows[0].grab_focus()
 
 
 func close() -> void:
@@ -133,14 +145,6 @@ func _pale(words: String, role: StringName, at: Vector2) -> Label:
 
 func _build_list() -> void:
 	_list.add_theme_constant_override("separation", 9)
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 10)
-	_list.add_child(tabs)
-	for layer in Catalog.LAYERS.size():
-		var tab := VesicleButton.new(Catalog.LAYERS[layer], &"", 54.0)
-		tab.custom_minimum_size.x = 120.0
-		tab.pressed.connect(_show_layer.bind(layer))
-		_tabs.append(_list.add_button(tab, tabs))
 	for deposit in Catalog.DEPOSITS:
 		var id: String = deposit["id"]
 		var button := VesicleButton.new("", &"", 68.0)
@@ -187,7 +191,13 @@ func _build_side() -> void:
 	portrait.custom_minimum_size.y = 330.0
 	portrait.alignment = BoxContainer.ALIGNMENT_CENTER
 	_side.add_vesicle(portrait, null, 60.0)
-	_mine.custom_minimum_size = Vector2(240.0, 240.0)
+	_holder.custom_minimum_size = Vector2(PORTRAIT, PORTRAIT)
+	_holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_holder.draw.connect(_draw_light)
+	_holder.hide()
+	portrait.add_child(_holder)
+	_mine.custom_minimum_size = Vector2(PORTRAIT, PORTRAIT)
 	_mine.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	portrait.add_child(_mine)
 	_title.theme_type_variation = &"Value"
@@ -238,8 +248,7 @@ func _refresh() -> void:
 			how.text = deposit["how"]
 			var need := _tracker.need(deposit)
 			state.text = "%d / %d" % [mini(_tracker.best(deposit), need), need]
-	for layer in _tabs.size():
-		_tabs[layer].modulate = Color.WHITE if layer == _layer else Color(1, 1, 1, 0.55)
+	_show_how()
 	_detail.visible = _layer == PARURES
 	_percent.text = "%d %% de la Strate mise au jour" % Finds.percent(profile)
 	_core.show_state(profile.unlocked, _focus if _layer == PARURES else "", all, _layer)
@@ -248,6 +257,7 @@ func _refresh() -> void:
 		profile.prefs.get("motif", ""),
 		profile.prefs.get("glow", "")
 	)
+	_dress()
 	_title.text = title_of(profile.prefs)
 	_title_button.visible = not _titles().is_empty()
 	_stats.text = _life_stats()
@@ -267,26 +277,75 @@ func _titles() -> Array:
 
 func _life_stats() -> String:
 	var p := _tracker.profile
-	var minutes := p.count("seconds") / 60
+	var eaten := 0
+	for kind: String in ["crumb", "fiber", "drop", "pearl"]:
+		eaten += p.count("ate." + kind)
+	var deaths := p.count("deaths.hunter") + p.count("deaths.rival")
 	return (
 		"\n"
 		. join(
 			[
 				"Toutes les vies",
-				"Parties : %d      Temps : %d min" % [p.count("games"), minutes],
+				"Parties : %d      Temps : %d min" % [p.count("games"), p.count("seconds") / 60],
 				"Meilleur palier : %d" % p.count("best.tier"),
-				"Miettes %d   Fibres %d" % [p.count("ate.crumb"), p.count("ate.fiber")],
-				"Gouttes %d   Perles %d" % [p.count("ate.drop"), p.count("ate.pearl")],
-				"Proies %d   Divisions %d" % [p.count("ate.prey"), p.count("divided")],
-				"Frôlements %d" % p.count("grazed"),
-				"Morts : %d par chasseuse," % p.count("deaths.hunter"),
-				"%d par lignée rivale" % p.count("deaths.rival"),
+				"Grains %d      Proies %d" % [eaten, p.count("ate.prey")],
+				"Divisions %d      Morts %d" % [p.count("divided"), deaths],
 			]
 		)
 	)
 
 
+## Montre sa cellule vivante, avec la recette donnée. Sans monde capable de la dessiner, le
+## médaillon reste.
+func show_cell(world: Node, recipe: PackedByteArray) -> void:
+	if _cell != null:
+		_cell.queue_free()
+		_worn.get_parent().remove_child(_worn)
+		_cell = null
+	var able := world != null and world.has_method("make_preview")
+	_holder.visible = able
+	_mine.visible = not able
+	if not able:
+		return
+	_cell = LivingCell.new(world)
+	_cell.radius = CELL_PX
+	_cell.still = true
+	_cell.position = Vector2.ONE * PORTRAIT * 0.5
+	_holder.add_child(_cell)
+	_cell.show_recipe(recipe)
+	_holder.add_child(_worn)
+	_outline.clear()
+	for point: Vector2 in world.source().call("cell_outline", recipe, 72):
+		_outline.append(point.length())
+	_dress()
+
+
+func _dress() -> void:
+	if _cell == null:
+		return
+	var prefs := _tracker.profile.prefs
+	_worn.motif = prefs.get("motif", "")
+	_worn.glow = prefs.get("glow", "")
+	_worn.sheen = prefs.get("sheen", "")
+	_worn.place(_cell.position, CELL_PX, -PI * 0.5, _outline)
+
+
+## Le champ clair sous la lame : sans lui, la cellule se perd sur le verre sombre.
+func _draw_light() -> void:
+	var middle := Vector2.ONE * PORTRAIT * 0.5
+	for i in 12:
+		var reach := PORTRAIT * 0.55 - i * 3.0
+		_holder.draw_circle(middle, reach, Color(PALE, 0.075), true, -1.0, true)
+
+
+func _show_how() -> void:
+	for id: String in _states:
+		_states[id][0].visible = id == _hot
+
+
 func _on_focus(id: String) -> void:
+	_hot = id
+	_show_how()
 	if _layer != PARURES:
 		return
 	_focus = id

@@ -143,3 +143,10 @@ Les lignes 66 et 70 sont des demandes de Tom ; les autres sont les choix faits p
 | 80 | La netteté à 100 % tient-elle ? | On la garde par défaut : mesurée le 22/12, l'échelle pèse peu (4,6 ms entre 67 % et 100 %), le coût est dans les 17,5 millions de triangles par image. Aucune échelle ne tenait 60 images/s pendant la mesure (machine chargée) : à refaire au calme, et alléger la géométrie. Détail : `docs/optimisation/mesures.md`. | provisoire, à valider par Tom |
 | 81 | La Trame et le mini-jeu d'inspiration de l'Étiage font-ils double emploi ? | Oui : dans le jeu, l'Étiage s'arrête à la berge et l'inspiration tenue de la Trame est la première inspiration (spec 011). Le mini-jeu reste dans `ebb.gd`, joué seulement sans la Trame. | provisoire, à valider par Tom |
 | 82 | Un œil unique médian (ligne du dos) est-il un choix de joueur dans la Trame ? | Oui : le cyclope est gardé. Champ étroit et aucun relief, c'est un vrai compromis et il va dans le sens de l'étrange voulu par Tom. L'écran le dit (« un seul œil »). | provisoire (direction créatures), à valider |
+
+## Interface : écrans (22/12/2026, direction jeu)
+
+| # | Question | Décision | Statut |
+|---|---|---|---|
+| 83 | Pourcentages ou nombres à l'écran ? | Pourcentages pour les traits et les comparaisons, nombres pour les décomptes d'actes (grains, proies, divisions, frôlements). Le classement du bilan montre chaque lignée en part de la meilleure (100 %). | demande de Tom (pourcentages), répartition provisoire à valider |
+| 84 | Que se passe-t-il à la première ouverture ? | Le jeu choisit seul La Filante, l'allure Vive et les Basses rues ; le menu vient ensuite. | provisoire, à valider par Tom |

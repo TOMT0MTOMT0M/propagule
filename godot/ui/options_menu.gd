@@ -13,6 +13,7 @@ signal image_wanted
 const VesicleSlider := preload("res://ui/vesicle_slider.gd")
 const VesicleSwitch := preload("res://ui/vesicle_switch.gd")
 const QUALITIES: Array[String] = ["Minimal", "Allégé", "Complet"]
+const WIDE_SLIDER := 320.0
 const SETTINGS := "user://settings.cfg"
 const Settings := preload("res://ui/settings.gd")
 const Buses := preload("res://audio/sound_buses.gd")
@@ -54,13 +55,15 @@ func _init() -> void:
 		_segments.append(segment)
 
 	var slider := VesicleSlider.new()
-	slider.custom_minimum_size.x = 378.0
+	slider.custom_minimum_size.x = WIDE_SLIDER
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.min_value = 0.8
 	slider.max_value = 1.3
 	slider.step = 0.05
 	slider.value = 1.0
-	_row("Taille de l’interface").add_child(slider)
+	var line := _row("Taille de l’interface")
+	line.add_child(slider)
+	_add_value(line, slider)
 	slider.join(inlay)
 	slider.value_changed.connect(func(value: float) -> void: scale_chosen.emit(value))
 
@@ -128,13 +131,15 @@ func _add_volume() -> void:
 	var settings := ConfigFile.new()
 	settings.load(SETTINGS)
 	var slider := VesicleSlider.new()
-	slider.custom_minimum_size.x = 378.0
+	slider.custom_minimum_size.x = WIDE_SLIDER
 	slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	slider.max_value = 1.0
 	slider.step = 0.05
 	slider.value = settings.get_value("sound", "volume", 1.0)
 	_set_volume(slider.value)
-	_row("Volume général").add_child(slider)
+	var line := _row("Volume général")
+	line.add_child(slider)
+	_add_value(line, slider)
 	slider.join(inlay)
 	slider.value_changed.connect(_on_volume)
 
@@ -159,15 +164,29 @@ func _add_group_volumes() -> void:
 			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			half.add_child(label)
 			var slider := VesicleSlider.new()
-			slider.custom_minimum_size.x = 176.0
+			slider.custom_minimum_size.x = 136.0
 			slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			slider.max_value = 1.0
 			slider.step = 0.05
 			slider.value = Settings.volume(entry[0])
 			Buses.set_volume(entry[0], slider.value)
 			half.add_child(slider)
+			_add_value(half, slider)
 			slider.join(_sounds)
 			slider.value_changed.connect(_on_group_volume.bind(entry[0]))
+
+
+## La valeur en pourcentage, à droite du curseur.
+func _add_value(line: HBoxContainer, slider: VesicleSlider) -> void:
+	var shown := Label.new()
+	shown.theme_type_variation = &"Detail"
+	shown.custom_minimum_size.x = 66.0
+	shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	shown.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var write := func(value: float) -> void: shown.text = "%d %%" % roundi(value * 100.0)
+	write.call(slider.value)
+	slider.value_changed.connect(write)
+	line.add_child(shown)
 
 
 func _on_group_volume(value: float, group: StringName) -> void:

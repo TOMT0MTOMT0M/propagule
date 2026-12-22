@@ -12,6 +12,15 @@ const Membrane := preload("res://ui/membrane.gd")
 const Recipe := preload("res://editor/recipe.gd")
 const LivingCell := preload("res://editor/living_cell.gd")
 const Traits := preload("res://editor/trait_bars.gd")
+const KeyHints := preload("res://ui/key_hints.gd")
+## Aide : [ce que ça fait, touches, boutons de manette].
+const HELP := [
+	["Choisir", ["Tab"], ["LB", "RB"]],
+	["Pousser", ["ZQSD"], ["Stick G"]],
+	["Ranger", ["Suppr"], ["X"]],
+	["Reposer", ["R"], ["Y"]],
+	["Glisser", ["Souris"], []],
+]
 const SIZE := Vector2(1920.0, 1080.0)
 const MIDDLE := Vector2(960.0, 500.0)
 const CELL_PX := 300.0
@@ -413,15 +422,8 @@ func _build_effects() -> void:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.custom_minimum_size = Vector2(412.0, 0.0)
 		lines.add_child(label)
-	var help := Label.new()
-	help.text = (
-		"Souris : glisser.  Clavier : Tab, ZQSD, Suppr, R.\n"
-		+ "Manette : LB et RB, stick, X ranger, Y reposer."
-	)
-	help.theme_type_variation = &"Small"
-	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	help.custom_minimum_size.x = 412.0
-	lines.add_child(help)
+	lines.add_child(HSeparator.new())
+	lines.add_child(KeyHints.new(HELP, 412.0))
 
 
 func _build_tools() -> void:

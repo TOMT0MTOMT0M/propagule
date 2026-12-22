@@ -82,6 +82,8 @@ func _init(world: Node, held: Dictionary) -> void:
 			label.custom_minimum_size = Vector2(WIDE - 56.0, 0.0)
 			lines.add_child(label)
 		var bars := Traits.new(SHOWN)
+		# Deux lignes réservées à la phrase : les barres s'alignent d'une carte à l'autre.
+		(lines.get_child(1) as Label).custom_minimum_size.y = 58.0
 		bars.custom_minimum_size.x = WIDE - 56.0
 		lines.add_child(bars)
 		var parts := shares(all, id)
@@ -171,7 +173,7 @@ func ask_temper(id: String, from: Control = null) -> void:
 	_over = from
 	for card: Colony in _cards + [get_node("Back")]:
 		card.hide()
-	_paces = Colony.new(640.0)
+	_paces = Colony.new(690.0)
 	add_child(_paces)
 	_paces.add_title("Quelle allure ?")
 	var choices: Array[VesicleButton] = []

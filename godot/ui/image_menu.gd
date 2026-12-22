@@ -72,7 +72,7 @@ func _init() -> void:
 func show_page(index: int) -> void:
 	for i in _pages.size():
 		_pages[i].visible = i == index
-		_tabs[i].modulate = Color.WHITE if i == index else Color(1, 1, 1, 0.55)
+		mark_tab(_tabs[i], i == index)
 
 
 func open() -> void:

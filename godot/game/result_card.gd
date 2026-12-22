@@ -5,11 +5,12 @@ extends "res://ui/colony.gd"
 signal chosen(id: StringName)
 
 const Spores := preload("res://game/spores.gd")
+const BAR := 160.0
 
 
 ## `rows` : paires [libellé, valeur]. `choices` : triplets [identifiant, mots, pictogramme].
 ## `figures` : paires [nombre, ce qu'il compte], montrées en grand.
-## `ranking` : lignes {name, points, color, mine}, dans l'ordre.
+## `ranking` : lignes {name, points, color, mine}, dans l'ordre ; montrées en part du meilleur.
 func _init(
 	title: String,
 	lead: String,
@@ -61,7 +62,7 @@ func _init(
 	for row: Array in rows:
 		for i in 2:
 			var label := _label(row[i], &"Detail" if i == 0 else &"Value")
-			label.add_theme_font_size_override("font_size", 20)
+			label.add_theme_font_size_override("font_size", 22)
 			if i == 1:
 				label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -97,10 +98,15 @@ func _label(words: String, role: StringName) -> Label:
 	return label
 
 
-## Une ligne par lignée : rang, pastille, nom, points. La tienne est mise en avant.
+## Une ligne par lignée : rang, pastille, nom, part du meilleur et sa barre.
+## La tienne est mise en avant.
 func _ranking(entries: Array) -> VBoxContainer:
 	var list := VBoxContainer.new()
 	list.add_theme_constant_override("separation", 4)
+	list.add_child(_label("Face à la meilleure lignée", &"Small"))
+	var best := 1
+	for entry: Dictionary in entries:
+		best = maxi(best, int(entry["points"]))
 	for i in entries.size():
 		var entry: Dictionary = entries[i]
 		var line := PanelContainer.new()
@@ -129,8 +135,27 @@ func _ranking(entries: Array) -> VBoxContainer:
 		title.add_theme_font_size_override("font_size", 22)
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cells.add_child(title)
-		var points := _label("%d points" % entry["points"], &"Value")
-		points.add_theme_font_size_override("font_size", 22)
-		cells.add_child(points)
+		var share := float(entry["points"]) / best
+		cells.add_child(_bar(i, share, entry["color"]))
+		var shown := _label("%d %%" % roundi(share * 100.0), &"Value")
+		shown.add_theme_font_size_override("font_size", 22)
+		shown.custom_minimum_size.x = 76.0
+		shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		cells.add_child(shown)
 		list.add_child(line)
 	return list
+
+
+## Barre courte : les `Panel` nommés « Dot » gardent leur couleur (voir `_ready`).
+func _bar(line: int, share: float, color: Color) -> Panel:
+	var track := Panel.new()
+	track.name = "DotTrack%d" % line
+	track.custom_minimum_size = Vector2(BAR, 10.0)
+	track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	track.add_theme_stylebox_override("panel", Membrane.chip(Color(Membrane.INK, 0.22), 5.0))
+	var fill := Panel.new()
+	fill.name = "DotFill%d" % line
+	fill.size = Vector2(maxf(BAR * share, 10.0), 10.0)
+	fill.add_theme_stylebox_override("panel", Membrane.chip(color.darkened(0.25), 5.0))
+	track.add_child(fill)
+	return track

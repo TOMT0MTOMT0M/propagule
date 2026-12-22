@@ -17,6 +17,7 @@ Verre épais et arrondi qui réfracte la scène, encre qui s'adapte au fond.
 | `game/chips.gd` | pastilles (alerte, invite, jauge liquide) |
 | `ui/vesicle_button.gd`, `_label`, `_choice`, `_slider`, `_switch`, `_gauge`, `_slot` | commandes |
 | `ui/keycap.gd` | touche ou bouton dessiné |
+| `ui/key_hints.gd` | aide en pastilles : action, touches, boutons |
 | `ui/fonts.gd` | police d'un rôle pour ce qui se dessine à la main (`Fonts.face(&"Value")`) |
 
 ## Un menu
@@ -57,7 +58,7 @@ Essai : `godot --path godot --windowed --resolution 1920x1080 res://ui/glass_dar
 
 ## Polices et tailles
 
-Choisir une variation de thème (`theme_type_variation`), jamais un fichier de police : `ScreenTitle` (66), `CardTitle` (33), `Lead` (26), texte courant et `Value` (24), `Detail` (20), `Small` (18). Titres en Bricolage Grotesque, textes en Atkinson Hyperlegible Next. `project.godot` pose la police de texte par défaut ; le thème pose le reste. Comparer une autre paire : `-- --fonts=youngserif` ou `unbounded`.
+Choisir une variation de thème (`theme_type_variation`), jamais un fichier de police : `ScreenTitle` (66), `CardTitle` (33), `Lead` (26), texte courant et `Value` (24), `Detail` (22), `Small` (21). Titres en Bricolage Grotesque, textes en Atkinson Hyperlegible Next. `project.godot` pose la police de texte par défaut ; le thème pose le reste. Comparer une autre paire : `-- --fonts=youngserif` ou `unbounded`.
 
 ## Couleurs de sens (les seules)
 

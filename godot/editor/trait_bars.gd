@@ -4,8 +4,8 @@ extends Control
 const Membrane := preload("res://ui/membrane.gd")
 const Fonts := preload("res://ui/fonts.gd")
 const Settings := preload("res://ui/settings.gd")
-const ROW := 30.0
-const FONT_PX := 19
+const ROW := 32.0
+const FONT_PX := 22
 
 var _rows: Array
 var _now := {}
@@ -40,7 +40,7 @@ func _draw() -> void:
 	var factor := float(Settings.value("text"))
 	var px := roundi(FONT_PX * factor)
 	var high := ROW * factor
-	var label_wide := 122.0 * factor
+	var label_wide := 134.0 * factor
 	var tail := 84.0 * factor if not _extra.is_empty() else 0.0
 	for i in _rows.size():
 		var key: String = _rows[i][1]
@@ -57,6 +57,4 @@ func _draw() -> void:
 			draw_line(mark - Vector2(0, 9), mark + Vector2(0, 9), Membrane.INK, 3.0, true)
 		if _extra.has(key):
 			var at := Vector2(size.x - tail, base.y)
-			draw_string(
-				_font, at, _extra[key], HORIZONTAL_ALIGNMENT_RIGHT, tail, px, Membrane.INK
-			)
+			draw_string(_font, at, _extra[key], HORIZONTAL_ALIGNMENT_RIGHT, tail, px, Membrane.INK)

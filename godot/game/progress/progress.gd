@@ -20,6 +20,7 @@ const Colony := preload("res://ui/colony.gd")
 const Chips := preload("res://game/chips.gd")
 const Announce := preload("res://ui/strate/announce.gd")
 const Screen := preload("res://ui/strate/screen.gd")
+const Lineages := preload("res://editor/lineages.gd")
 const Adornment := preload("res://ui/strate/adornment.gd")
 
 ## Entre deux gouttes, en secondes de jeu.
@@ -147,6 +148,7 @@ func count(counter: String) -> void:
 
 
 func open_from_home() -> void:
+	_portray()
 	_screen.open()
 
 
@@ -154,7 +156,22 @@ func open_screen() -> void:
 	_announce.dismiss()
 	_hint.hide()
 	_ui.pause_menu().hide()
+	_portray()
 	_screen.open()
+
+
+## Sa cellule dans la Strate : celle de la partie, sinon la forme de la dernière lignée.
+func _portray() -> void:
+	var world: Node = _world if _world != null else get_parent().get("_stage")
+	var recipe := PackedByteArray()
+	if _world != null:
+		recipe = _world.source().call("lineage").get("recipe", recipe)
+	if recipe.is_empty():
+		var memory := ConfigFile.new()
+		memory.load("user://memory.cfg")
+		var id: String = memory.get_value("lineage", "last", "")
+		recipe = Lineages.recipe(id if not Lineages.find(id).is_empty() else "darter")
+	_screen.show_cell(world, recipe)
 
 
 func _input(event: InputEvent) -> void:

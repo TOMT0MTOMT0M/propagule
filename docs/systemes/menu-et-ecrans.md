@@ -7,9 +7,18 @@
 - **Menu** (`game/main_menu.gd`) : Continuer (s'il y a une partie), Nouvelle lignée, Strate, Options, Crédits, Quitter.
 - **Crédits** (`ui/credits_menu.gd`) : licence GPL v3 en tête, emprunts, texte de la licence de Godot (`Engine.get_license_text()`). Molette, flèches, Page haut et bas, stick gauche ou droit, croix. « Retour », Échap, B ou Start ramènent au menu.
 - La liste est une **copie** de `THIRD_PARTY.md`, qui est hors de `res://` et manquerait à un jeu exporté. Toute ligne ajoutée là-bas s'ajoute à `SECTIONS`.
-- **Première ouverture** (`game/first_run.gd`) : ni fichier de partie, ni lignée dans `memory.cfg`. L'ouverture démarre sans menu, avec la première lignée (La Filante), l'allure Vive et le premier lieu (Basses rues). Ensuite, le menu. Choix provisoire, à reporter dans `decisions.md`.
+- **Première ouverture** (`game/first_run.gd`) : ni fichier de partie, ni lignée dans `memory.cfg`. L'ouverture démarre sans menu, avec la première lignée (La Filante), l'allure Vive et le premier lieu (Basses rues). Ensuite, le menu. Décision 84.
 - **Allure** (`game/lineage_pick.gd`) : après « Choisir » ou « Recommencer » : Calme, Vive, Rude. Elle est gardée dans la partie (`temper` : 0, 1, 2) et passée à la rive (`ShoreSim` et `DealSim`). « Reprendre » garde l'allure de la partie ; une partie ancienne est Vive. Elle ne change rien à la phase cellule.
 - **Pour cent** : mesures des lignées (part de la meilleure des trois ; « Autonomie » est la réserve rapportée à l'entretien), ébauches, Kyste, choix du petit (les valeurs brutes en m/s et en secondes sont retirées).
+
+## Lisibilité (22/12, après jugement)
+
+- **Bilan** : le classement montre chaque lignée en part de la meilleure, avec une barre. Les décomptes d'actes restent des nombres (décision 83).
+- **Onglets** (Image, Commandes, Touches) : l'onglet ouvert se remplit d'ambre (`Colony.mark_tab`), les autres restent pleins.
+- **Strate** : plus d'onglets, la carotte est le seul sélecteur (clic sur une couche, LB et RB, Page haut et bas). Elle ne montre les dépôts que de la couche ouverte ; seule la ligne sous le focus dit comment l'obtenir. La cellule de la lignée est dessinée vivante avec ses parures (`show_cell`, appelée par `game/progress/progress.gd`) ; sans monde de cellule (la rive), le médaillon reste.
+- **Aides de commandes** : `ui/key_hints.gd` (Kyste, Strate).
+- **Options** : chaque curseur dit sa valeur en pour cent.
+- **Texte** : `Detail` à 22, `Small` à 21 (20 et 18 avant).
 
 ## Essayer
 
@@ -24,4 +33,6 @@
 - `snapshot()` de la rive ne garde pas `temper` : c'est `game.gd` qui l'ajoute à l'écriture.
 - `THIRD_PARTY.md` ne liste ni Godot ni godot-rust (les crédits les citent).
 - Après la sortie de l'eau, dans la même séance, `_store` (`game.gd`) écrit encore la cellule : `_world` n'est pas libéré. La nuit sur la rive n'est donc pas sauvegardée avant une reprise. Antérieur à ce lot, à corriger.
-- Restent du jugement des écrans (22/12) : onglets inactifs pâles, aide du Kyste en texte, curseurs d'Options sans pourcentage, Strate encore chargée (disque à la place de la cellule), fiche du globe en verre presque nu (`globe/`).
+- Jugement du 22/12 (second passage) : **non satisfait** ; ses deux points graves (Strate en double, petit texte) sont corrigés, sans nouveau passage du juge.
+- Restent : la phrase des lignées à aligner à l'œil après tout changement de texte ; rappel LB et RB absent près des onglets d'Image, Commandes et Touches ; « Symétrie » et « Rétablir » sans touche dans l'aide du Kyste ; interrupteurs sans « Oui / Non » ; « Reposer » désactivé très pâle ; le Kyste n'a été capturé qu'à +0 % ; « 100 % = la meilleure des trois » n'est pas dit sur les lignées ; fiche du globe en verre presque nu (`globe/`).
+- Le texte agrandi n'a pas été revu hors de ces écrans (HUD, rive, Trame).

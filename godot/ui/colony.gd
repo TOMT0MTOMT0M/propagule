@@ -72,6 +72,11 @@ func wire(button: VesicleButton, on: GlassBody) -> void:
 	button.button_down.connect(on.press.bind(button))
 
 
+## L'onglet ouvert se remplit de liquide ; les autres restent aussi lisibles que lui.
+func mark_tab(tab: Control, current: bool) -> void:
+	body.set_level(tab, 1.0 if current else -1.0)
+
+
 func focus_first(control: Control) -> void:
 	_first = control
 

@@ -19,7 +19,7 @@ var _where := Label.new()
 
 
 func _init() -> void:
-	super(440.0)
+	super(500.0)
 	add_vesicle(VesicleLabel.new("PROPAGULE", 52, 96.0, &"ScreenTitle"), null, 48.0)
 	_resume = add_button(VesicleButton.new("", &"resume", 88.0))
 	var lines := VBoxContainer.new()

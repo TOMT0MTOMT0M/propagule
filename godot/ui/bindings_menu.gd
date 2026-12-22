@@ -78,7 +78,7 @@ func _show_group(group: String) -> void:
 		_rows.remove_child(child)
 		child.queue_free()
 	for key: String in _tabs:
-		_tabs[key].modulate = Color.WHITE if key == group else Color(1, 1, 1, 0.55)
+		mark_tab(_tabs[key], key == group)
 	var head := _line(_rows, "Geste")
 	for words: String in ["Clavier", "Manette"]:
 		var label := Label.new()

@@ -57,6 +57,12 @@ func _run() -> void:
 	_press("Strate")
 	await _wait(1.2)
 	await _shot("strate")
+	var page := InputEventKey.new()
+	page.keycode = KEY_PAGEDOWN
+	page.pressed = true
+	Input.parse_input_event(page)
+	await _wait(0.6)
+	await _shot("strate-couche")
 	await _cancel()
 	await _wait(0.5)
 	_press("Nouvelle lignée")
