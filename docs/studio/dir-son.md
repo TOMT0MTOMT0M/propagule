@@ -17,6 +17,7 @@ Ligne de goût (Tom a jugé la première version « slop ») : sobre, peu de cou
 - Feu vert reçu le 22/12. Consigne : enchaîner les lots sans attendre, tableau à jour à chaque lot ; pour 19 h 45 tout commité, aucun agent en cours, fenêtres Godot fermées, note finale au producteur.
 - Lot 1 (musique) : agent lancé, écrit dans `godot/audio/music/**`. Non commité tant que non relu.
 - Lot 3 (sons de la rive) : rendu, relu (niveaux et spectrogrammes), commité `fec5cda`. `verify.sh` pas encore passé (attend le lot 1, en cours dans le même dossier `audio/`). Branchements demandés à `dir-jeu` et `dir-monde` par message.
+- `dir-jeu` a accepté les sept branchements (pierre, neige, plongée, ailes, sous l'eau, première inspiration mémorisée en sauvegarde, aurore, étoile filante, `shutdown()`) et les fait après son agent caméra ; le pas « neige » est appelé par `dir-jeu`, pas par `dir-monde`. **Noms des méthodes de `world_ambience.gd` gelés jusqu'à ce soir** (prévenir `dir-jeu` avant tout renommage). La règle « pluie couvre les pas » sera sa spec 013, en Rust.
 - Lot 5 (voix d'après le corps, spec 012) : agent lancé, écrit dans `godot/audio/voice/**`. Non commité tant que non relu.
 - Lot 2 (banque et mixage) : part quand le lot 1 est commité.
 - Reprise après coupure : `git status godot/audio` montre ce que les agents ont laissé ; relire, exporter les extraits dans `out/studio/son/`, `bash scripts/verify.sh`, commiter.
