@@ -15,7 +15,14 @@ const HINGE := WingPose.HINGE
 const ROWS := 10
 const COLS := 5
 const PLEATS := 6.0
-const PASSES := 2
+## Pas de toile par image ; un tour de liens chacun.
+const SUBSTEPS := 2
+## Attache à longue portée : un point ne s'éloigne pas de son ancrage au-delà de ce repos.
+const REACH := 1.10
+## Saut d'une attache en une image au-delà duquel la vitesse acquise est oubliée (mètres).
+const JUMP := 0.12
+## Mouvement des cibles en deçà duquel une aile fermée n'est résolue qu'une image sur deux.
+const STILL := 0.004
 ## Écart gardé entre la membrane et la peau, en mètres pour une hanche à un mètre.
 const SKIN := 0.026
 ## Relief de l'aile du dessous : mailles le long du dos et en travers, écart gardé au-dessus.
@@ -41,6 +48,8 @@ var origin := Vector3.ZERO
 var pins := PackedVector3Array()
 ## Aile du même côté sur laquelle celle-ci se couche, si elle existe.
 var below: RefCounted
+## Où se trouvent les pires défauts de la dernière mesure (lu par le banc).
+var where := {}
 
 var _plan: Plan
 var _flesh: Flesh
@@ -60,6 +69,15 @@ var _rim := PackedVector2Array()
 var _pin_bone := PackedInt32Array()
 var _pin_local := PackedVector3Array()
 var _born := false
+## Cumul du fil de toile depuis le poignet, au repos.
+var _from_root := PackedFloat32Array()
+## Capsules du corps à portée de ce qu'on est en train de poser.
+var _by_rear := PackedInt32Array()
+var _by_front := PackedInt32Array()
+var _low_box := PackedVector3Array()
+var _high_box := PackedVector3Array()
+var _seen := PackedVector3Array()
+var _owed := 0.0
 ## Longueur et hauteur du paquet fermé, et part fermée de chaque rang (la base s'ouvre la première).
 var _reach := 0.0
 var _deep := 0.0
@@ -96,6 +114,10 @@ func setup(plan: Plan, flesh: Flesh, state: WingPose.Fold, blocks: Array) -> voi
 	_near.append_array(flesh.legs[1 if _side > 0.0 else 0])
 	for block: Dictionary in blocks:
 		_measure(block)
+	_from_root = _long.duplicate()
+	for n in _from_root.size():
+		if n % (ROWS * COLS) >= COLS:
+			_from_root[n] += _from_root[n - COLS]
 	_read_rim(blocks[-1])
 
 
@@ -175,19 +197,72 @@ func aim(shown: Array[Transform3D], center: Vector3, jump: Vector3) -> void:
 
 func solve(delta: float) -> void:
 	_clock += delta
-	var dt := clampf(delta, 0.002, 0.034)
+	_owed += delta
+	if _rests():
+		return
+	var dt := clampf(_owed, 0.002, 0.034)
+	_owed = 0.0
+	_measure_capsules()
 	_read_below()
 	var closed := smoothstep(0.30, 0.97, fold.fan)
 	if fold.rate < -0.15:
 		_closing = move_toward(_closing, 1.0, dt * 8.0)
 	elif fold.rate > 0.15:
 		_closing = move_toward(_closing, 0.0, dt * 8.0)
+	# À l'ouverture les rangs se libèrent franchement l'un après l'autre, de la base au bout.
+	var stagger := lerpf(1.6, 0.5, _closing)
 	for r in ROWS:
 		var s := float(r) / (ROWS - 1)
-		_stow[r] = clampf(closed * 1.5 - 0.5 * lerpf(1.0 - s, s, _closing), 0.0, 1.0)
+		var order := lerpf(1.0 - s, s, _closing)
+		_stow[r] = clampf(closed * (1.0 + stagger) - stagger * order, 0.0, 1.0)
 	_bend_rays(dt)
 	_stretch(dt)
 	_born = true
+
+
+## Fermée et immobile, l'aile saute une image sur deux : rien ne bouge autour d'elle.
+func _rests() -> bool:
+	var still := _born and fold.fan > 0.97 and absf(fold.rate) < 0.05 and _owed < 0.02
+	if not still:
+		_seen = _aim.duplicate()
+		_seen.append_array(pins)
+		return false
+	for n in _aim.size():
+		if _aim[n].distance_squared_to(_seen[n]) > STILL * STILL:
+			return false
+	for r in ROWS:
+		if pins[r].distance_squared_to(_seen[_aim.size() + r]) > STILL * STILL:
+			return false
+	return true
+
+
+func _measure_capsules() -> void:
+	_low_box.resize(_flesh.count)
+	_high_box.resize(_flesh.count)
+	for i in _flesh.count:
+		var a := _flesh.from[i]
+		var b := a + _flesh.axis[i]
+		var wide := Vector3.ONE * (_flesh.thick[i] + maxf(_flesh.taper[i], 0.0) + SKIN * _scale)
+		_low_box[i] = a.min(b) - wide
+		_high_box[i] = a.max(b) + wide
+
+
+## Ne garde que les capsules qui peuvent toucher ces points (relatifs à `origin`).
+func _gather(points: PackedVector3Array, room: float) -> void:
+	var low := points[0]
+	var high := points[0]
+	for point in points:
+		low = low.min(point)
+		high = high.max(point)
+	var box := AABB(low + origin, high - low).grow(room)
+	_by_rear.clear()
+	_by_front.clear()
+	for i in _near:
+		if box.intersects(AABB(_low_box[i], _high_box[i] - _low_box[i])):
+			_by_rear.append(i)
+	for i in _flesh.front:
+		if box.intersects(AABB(_low_box[i], _high_box[i] - _low_box[i])):
+			_by_front.append(i)
 
 
 # --- Rayons ---
@@ -195,9 +270,11 @@ func solve(delta: float) -> void:
 
 func _bend_rays(dt: float) -> void:
 	var shut := fold.fan
+	var closed := smoothstep(0.30, 0.97, shut)
 	var wrist := _aim[0]
 	var margin := SKIN * _scale * 0.8
 	var stiff := lerpf(1.0, 1.7, shut) / sqrt(_scale / 0.37)
+	_gather(_aim, 0.2 * _scale)
 	for k in rays:
 		var length := fold.length[k]
 		var step := length / (ROWS - 1)
@@ -241,10 +318,14 @@ func _bend_rays(dt: float) -> void:
 	for k in rays:
 		for i in ROWS:
 			var n := k * ROWS + i
-			if i > 0 and _stow[i] > 0.0:
-				ray[n] = ray[n].lerp(_packed(k, float(i) / (ROWS - 1), margin), _stow[i])
-				_speed[n] *= 1.0 - _stow[i]
+			# À l'ouverture, un rayon quitte le paquet d'un bloc : retenu par le bout seulement,
+			# il se roulait en petit amas. La toile, elle, se libère de la base au bout.
+			var held := lerpf(clampf(closed * 2.2 - 1.2, 0.0, 1.0), _stow[i], _closing)
+			if i > 0 and held > 0.0:
+				ray[n] = ray[n].lerp(_packed(k, float(i) / (ROWS - 1), margin), held)
+				_speed[n] *= 1.0 - held
 	_keep_order()
+	_gather(ray, 0.08 * _scale)
 	# Jamais plus long qu'au repos ; le sol, puis le dessous, puis la peau ont le dernier mot.
 	for k in rays:
 		var step := fold.length[k] / (ROWS - 1)
@@ -257,7 +338,20 @@ func _bend_rays(dt: float) -> void:
 				place = _over(place)
 			place = _clean(place, margin)
 			place = _clean(_within(place, ray[n - 1], step * 1.04), margin)
-			ray[n] = _within(place, ray[n - 1], step * 1.09)
+			# La peau et le sol ont le dernier mot ; la longueur se reprend avant eux.
+			place = _clean(_within(place, ray[n - 1], step * 1.07), margin)
+			place.y = maxf(place.y, _low(k, s))
+			ray[n] = place
+	_close_roots()
+
+
+## Contre le poignet, les rayons voisins ne s'écartent pas plus que la toile, même après la peau.
+func _close_roots() -> void:
+	for k in range(1, rays):
+		for i in range(1, 3):
+			var n := k * ROWS + i
+			var most := maxf(_width[(k - 1) * ROWS + i], 0.02) * 1.15
+			ray[n] = _within(ray[n], ray[n - ROWS], most)
 
 
 func _within(place: Vector3, from: Vector3, most: float) -> Vector3:
@@ -293,9 +387,9 @@ func _low(k: int, s: float) -> float:
 
 ## Hors du corps, et de son côté de l'échine.
 func _outside(place: Vector3, margin: float, shut: float) -> Vector3:
-	var spot := _flesh.push(place + origin, margin, _near)
+	var spot := _flesh.push(place + origin, margin, _by_rear)
 	if shut > 0.2:
-		spot = _flesh.push(spot, margin, _flesh.front)
+		spot = _flesh.push(spot, margin, _by_front)
 	return _beside(spot - origin, margin)
 
 
@@ -339,8 +433,8 @@ func _packed(k: int, s: float, margin: float) -> Vector3:
 ## Hors de toute chair.
 func _clean(place: Vector3, margin: float) -> Vector3:
 	for attempt in 5:
-		var spot := _flesh.push(place + origin, margin * 0.5, _near)
-		spot = _flesh.push(spot, margin * 0.5, _flesh.front) - origin
+		var spot := _flesh.push(place + origin, margin * 0.5, _by_rear)
+		spot = _flesh.push(spot, margin * 0.5, _by_front) - origin
 		if spot.is_equal_approx(place):
 			break
 		place = spot
@@ -426,7 +520,8 @@ func _over(place: Vector3) -> Vector3:
 func _stretch(dt: float) -> void:
 	var shut := fold.fan
 	var margin := SKIN * _scale
-	var damp := exp(-lerpf(4.5, 9.0, maxf(soak, shut)) * dt)
+	var h := dt / SUBSTEPS
+	var damp := exp(-lerpf(4.5, 9.0, maxf(soak, shut)) * h)
 	var slack := lerpf(1.035, 1.06, shut) - 0.02 * soak
 	var weight := Vector3(0, -lerpf(2.0, 7.0, maxf(soak, shut)), 0) + push * 0.8
 	var lift := 14.0 * clampf(load, 0.0, 2.4) * fold.open
@@ -437,6 +532,10 @@ func _stretch(dt: float) -> void:
 		var first := p * ROWS * COLS
 		var normals := PackedVector3Array()
 		var gaps := PackedFloat32Array()
+		var from_a := PackedVector3Array()
+		var from_b := PackedVector3Array()
+		var to_a := PackedVector3Array()
+		var to_b := PackedVector3Array()
 		# Bords : les rayons, ou le bras et le flanc.
 		for r in ROWS:
 			var a := _rim_point(r) if flank else ray[p * ROWS + r]
@@ -446,145 +545,208 @@ func _stretch(dt: float) -> void:
 				var last := ray[(rays - 1) * ROWS + r]
 				a = a.lerp(last, _stow[r])
 				b = b.lerp(last - fold.frame.y * (0.02 * _scale), _stow[r])
-			_at[first + r * COLS] = a
-			_at[first + r * COLS + COLS - 1] = b
+			to_a.append(a)
+			to_b.append(b)
+			from_a.append(_at[first + r * COLS] if _born else a)
+			from_b.append(_at[first + r * COLS + COLS - 1] if _born else b)
 			gaps.append(minf(a.distance_to(b), _width[p * ROWS + r] * 1.04))
+			# Une attache qui saute emporte sa toile avec elle, sans la lancer.
+			var jump_a := a - from_a[r]
+			var jump_b := b - from_b[r]
+			if maxf(jump_a.length_squared(), jump_b.length_squared()) > JUMP * JUMP:
+				for c in range(1, COLS - 1):
+					var n := first + r * COLS + c
+					_at[n] += jump_a.lerp(jump_b, float(c) / (COLS - 1))
+					_flow[n] = Vector3.ZERO
+				from_a[r] = a
+				from_b[r] = b
 		for r in ROWS:
 			var here := first + r * COLS
-			var above := first + maxi(r - 1, 0) * COLS
-			var below := first + mini(r + 1, ROWS - 1) * COLS
-			var along := _at[below] - _at[above] + _at[below + COLS - 1] - _at[above + COLS - 1]
-			var face := (_at[here + COLS - 1] - _at[here]).cross(along) * -_side
+			var above := maxi(r - 1, 0)
+			var below := mini(r + 1, ROWS - 1)
+			var along := to_a[below] - to_a[above] + to_b[below] - to_b[above]
+			var face := (to_b[r] - to_a[r]).cross(along) * -_side
 			normals.append(face.normalized() if face.length_squared() > 1e-10 else out)
-		# Air, poids, élan.
-		var wanted := PackedVector3Array()
-		wanted.resize(ROWS * COLS)
+		var held := _at.slice(first, first + ROWS * COLS)
+		held.append_array(to_a)
+		held.append_array(to_b)
+		_gather(held, 0.08 * _scale)
 		var fresh := PackedVector3Array()
 		fresh.resize(ROWS * COLS)
-		for r in ROWS:
-			var here := first + r * COLS
-			var a := _at[here]
-			var b := _at[here + COLS - 1]
-			fresh[r * COLS] = a
-			fresh[r * COLS + COLS - 1] = b
-			var back := first + maxi(r - 1, 0) * COLS
-			var over := 0.09 * r
-			var up := normals[r]
-			var s := float(r) / (ROWS - 1)
-			for c in range(1, COLS - 1):
-				var t := float(c) / (COLS - 1)
-				var bow := 4.0 * t * (1.0 - t)
-				var goal := a.lerp(b, t)
-				if not flank:
-					# Le bord libre avance en pétale entre deux rayons.
-					goal += (goal - _at[back].lerp(_at[back + COLS - 1], t)) * (over * bow)
-					# Cambrure : la toile porteuse bombe vers le haut entre ses rayons.
-					var camber := 0.17 * _scale * clampf(load, 0.4, 2.2) * fold.open
-					goal += up * (camber * bow * sin(PI * minf(s, 0.85)))
-				var n := r * COLS + c
-				wanted[n] = goal
-				if not _born or r == 0:
-					fresh[n] = goal
-					_at[here + c] = goal
-					_flow[here + c] = Vector3.ZERO
-					continue
-				var pace := _flow[here + c]
-				# La toile prend l'air : pression sur sa face, ondes qui courent vers le bord.
-				var wind := (air - pace).dot(up)
-				var wave := sin(_clock * (17.0 + 1.1 * speed) - r * 1.15 + p * 1.7 + c * 0.6)
-				pace += (
-					(
-						(goal - _at[here + c]) * 55.0
-						+ (
-							up
-							* (
-								lift
-								+ clampf(wind * absf(wind) * 0.9, -60.0, 60.0)
-								+ wave * drum * s * s
-							)
-						)
-						+ weight
-					)
-					* dt
-				)
-				pace *= damp
-				_flow[here + c] = pace
-				fresh[n] = _at[here + c] + pace * dt
-		# Liens : ils tirent, ils ne poussent pas.
-		for pass_index in PASSES:
-			for r in range(1, ROWS):
-				var line := r * COLS
-				var tie := gaps[r] * slack / (COLS - 1)
-				for c in COLS - 1:
-					var way := fresh[line + c + 1] - fresh[line + c]
-					var span := way.length()
-					if span > tie and span > 0.0001:
-						way *= (span - tie) / span
-						if c == 0:
-							fresh[line + 1] -= way
-						elif c == COLS - 2:
-							fresh[line + c] += way
-						else:
-							fresh[line + c] += way * 0.5
-							fresh[line + c + 1] -= way * 0.5
+		var wanted := PackedVector3Array()
+		wanted.resize(ROWS * COLS)
+		for turn in SUBSTEPS:
+			var part := float(turn + 1) / SUBSTEPS
+			# Air, poids, élan.
+			for r in ROWS:
+				var here := first + r * COLS
+				var a := from_a[r].lerp(to_a[r], part)
+				var b := from_b[r].lerp(to_b[r], part)
+				fresh[r * COLS] = a
+				fresh[r * COLS + COLS - 1] = b
+				var back := maxi(r - 1, 0)
+				var rear_a := from_a[back].lerp(to_a[back], part)
+				var rear_b := from_b[back].lerp(to_b[back], part)
+				var over := 0.09 * r
+				var up := normals[r]
+				var s := float(r) / (ROWS - 1)
 				for c in range(1, COLS - 1):
-					var way := fresh[line + c] - fresh[line + c - COLS]
-					var span := way.length()
-					var most := _long[(p * ROWS + r) * COLS + c] * 1.05
-					if span > most and span > 0.0001:
-						way *= (span - most) / span
-						if r == 1:
-							fresh[line + c] -= way
-						else:
-							fresh[line + c] -= way * 0.5
-							fresh[line + c - COLS] += way * 0.5
-		# Garde-fou, corps, sol ; puis la vitesse vraiment prise.
-		var touch := shut > 0.2
-		for r in range(1, ROWS):
-			var s := float(r) / (ROWS - 1)
-			var low := maxf(_low(mini(p, rays - 1), s), _low(mini(p + 1, rays - 1), s))
-			var most := gaps[r] * 0.30 + 0.004
-			for c in range(1, COLS - 1):
-				var n := r * COLS + c
-				var off := fresh[n] - wanted[n]
-				if off.length_squared() > most * most:
-					fresh[n] = wanted[n] + off.normalized() * most
-				if touch or flank or r < 3:
-					fresh[n] = _outside(fresh[n], margin, shut)
-				if touch or flank:
-					fresh[n] = _over(fresh[n])
-				if fresh[n].y < low:
-					fresh[n].y = low
-		# Rangés : un seul pli rond entre deux rayons, posé par-dessus.
-		for r in range(1, ROWS):
-			if _stow[r] <= 0.0 or flank:
-				continue
-			var a := fresh[r * COLS]
-			var b := fresh[r * COLS + COLS - 1]
-			for c in range(1, COLS - 1):
-				var t := float(c) / (COLS - 1)
-				var ridge := (
-					fold.frame.x
-					* _side
-					* (0.028 * _scale * sin(PI * t) * sin(PI * float(r) / ROWS))
-				)
-				fresh[r * COLS + c] = fresh[r * COLS + c].lerp(a.lerp(b, t) + ridge, _stow[r])
-		for r in range(1 if not flank else 2, ROWS):
-			for c in range(1, COLS - 1):
-				var n := r * COLS + c
-				fresh[n] = _clean(fresh[n], margin)
-		_clear_between(fresh, margin)
-		_hold(fresh, p, margin, touch or flank)
-		_cap(fresh, p)
-		for r in range(1, ROWS):
-			for c in range(1, COLS - 1):
-				var n := r * COLS + c
-				if _born:
-					_flow[first + n] = (
-						((fresh[n] - _at[first + n]) / dt).limit_length(14.0) * (1.0 - _stow[r])
+					var t := float(c) / (COLS - 1)
+					var bow := 4.0 * t * (1.0 - t)
+					var goal := a.lerp(b, t)
+					if not flank:
+						# Le bord libre avance en pétale entre deux rayons.
+						goal += (goal - rear_a.lerp(rear_b, t)) * (over * bow)
+						# Cambrure : la toile porteuse bombe vers le haut entre ses rayons.
+						var camber := 0.17 * _scale * clampf(load, 0.4, 2.2) * fold.open
+						goal += up * (camber * bow * sin(PI * minf(s, 0.85)))
+					var n := r * COLS + c
+					wanted[n] = goal
+					if not _born or r == 0:
+						fresh[n] = goal
+						_at[here + c] = goal
+						_flow[here + c] = Vector3.ZERO
+						continue
+					var pace := _flow[here + c]
+					# La toile prend l'air : pression sur sa face, ondes qui courent vers le bord.
+					var wind := (air - pace).dot(up)
+					var wave := sin(_clock * (17.0 + 1.1 * speed) - r * 1.15 + p * 1.7 + c * 0.6)
+					pace += (
+						(
+							(goal - _at[here + c]) * 55.0
+							+ (
+								up
+								* (
+									lift
+									+ clampf(wind * absf(wind) * 0.9, -60.0, 60.0)
+									+ wave * drum * s * s
+								)
+							)
+							+ weight
+						)
+						* h
 					)
-				_at[first + n] = fresh[n]
+					pace *= damp
+					_flow[here + c] = pace
+					fresh[n] = _at[here + c] + pace * h
+			_tie(fresh, p, gaps, slack)
+			# Garde-fou, corps, sol : après les liens, à chaque pas.
+			var touch := shut > 0.2
+			for r in range(1, ROWS):
+				var s := float(r) / (ROWS - 1)
+				var low := maxf(_low(mini(p, rays - 1), s), _low(mini(p + 1, rays - 1), s))
+				var most := gaps[r] * 0.30 + 0.004
+				for c in range(1, COLS - 1):
+					var n := r * COLS + c
+					var off := fresh[n] - wanted[n]
+					if off.length_squared() > most * most:
+						fresh[n] = wanted[n] + off.normalized() * most
+					if touch or flank or r < 3:
+						fresh[n] = _outside(fresh[n], margin, shut)
+					if fresh[n].y < low:
+						fresh[n].y = low
+			if turn == SUBSTEPS - 1:
+				_settle(fresh, p, margin, touch or flank)
+			for r in range(1, ROWS):
+				for c in range(1, COLS - 1):
+					var n := r * COLS + c
+					if _born:
+						_flow[first + n] = (
+							((fresh[n] - _at[first + n]) / h).limit_length(10.0) * (1.0 - _stow[r])
+						)
+					_at[first + n] = fresh[n]
+			for r in ROWS:
+				_at[first + r * COLS] = fresh[r * COLS]
+				_at[first + r * COLS + COLS - 1] = fresh[r * COLS + COLS - 1]
 		_write(p, first, normals, out, shut)
+
+
+## Liens : ils tirent, ils ne poussent pas. Puis l'attache à longue portée vers les deux bords
+## et vers le poignet.
+func _tie(fresh: PackedVector3Array, p: int, gaps: PackedFloat32Array, slack: float) -> void:
+	for r in range(1, ROWS):
+		var line := r * COLS
+		var tie := gaps[r] * slack / (COLS - 1)
+		for c in COLS - 1:
+			var way := fresh[line + c + 1] - fresh[line + c]
+			var span := way.length()
+			if span > tie and span > 0.0001:
+				way *= (span - tie) / span
+				if c == 0:
+					fresh[line + 1] -= way
+				elif c == COLS - 2:
+					fresh[line + c] += way
+				else:
+					fresh[line + c] += way * 0.5
+					fresh[line + c + 1] -= way * 0.5
+		for c in range(1, COLS - 1):
+			var way := fresh[line + c] - fresh[line + c - COLS]
+			var span := way.length()
+			var most := _long[(p * ROWS + r) * COLS + c] * 1.05
+			if span > most and span > 0.0001:
+				way *= (span - most) / span
+				if r == 1:
+					fresh[line + c] -= way
+				else:
+					fresh[line + c] -= way * 0.5
+					fresh[line + c - COLS] += way * 0.5
+	_tether(fresh, p)
+
+
+func _tether(fresh: PackedVector3Array, p: int, give := REACH) -> void:
+	var flank := p == panels - 1
+	for r in range(1, ROWS):
+		var line := r * COLS
+		var a := fresh[line]
+		var b := fresh[line + COLS - 1]
+		var rest := maxf(maxf(_width[p * ROWS + r], a.distance_to(b)), 0.02) * give
+		for c in range(1, COLS - 1):
+			var t := float(c) / (COLS - 1)
+			var place := _within(fresh[line + c], a, rest * t)
+			place = _within(place, b, rest * (1.0 - t))
+			if not flank:
+				var far := maxf(_from_root[(p * ROWS + r) * COLS + c], 0.02) * give
+				place = _within(place, fresh[c], far)
+			fresh[line + c] = place
+
+
+## Fin de l'image : paquet fermé, aile du dessous, longueurs, et la peau a le dernier mot.
+func _settle(fresh: PackedVector3Array, p: int, margin: float, layered: bool) -> void:
+	var flank := p == panels - 1
+	if layered:
+		for r in range(1, ROWS):
+			for c in range(1, COLS - 1):
+				fresh[r * COLS + c] = _over(fresh[r * COLS + c])
+	# Rangés : un seul pli rond entre deux rayons, posé par-dessus.
+	for r in range(1, ROWS):
+		if _stow[r] <= 0.0 or flank:
+			continue
+		var a := fresh[r * COLS]
+		var b := fresh[r * COLS + COLS - 1]
+		for c in range(1, COLS - 1):
+			var t := float(c) / (COLS - 1)
+			var ridge := (
+				fold.frame.x * _side * (0.028 * _scale * sin(PI * t) * sin(PI * float(r) / ROWS))
+			)
+			fresh[r * COLS + c] = fresh[r * COLS + c].lerp(a.lerp(b, t) + ridge, _stow[r])
+	for r in range(1 if not flank else 2, ROWS):
+		for c in range(1, COLS - 1):
+			var n := r * COLS + c
+			fresh[n] = _clean(fresh[n], margin)
+	_clear_between(fresh, margin)
+	_hold(fresh, p, margin, layered)
+	_cap(fresh, p)
+	_tether(fresh, p)
+	for r in range(1 if not flank else 2, ROWS):
+		var s := float(r) / (ROWS - 1)
+		var low := maxf(_low(mini(p, rays - 1), s), _low(mini(p + 1, rays - 1), s))
+		for c in range(1, COLS - 1):
+			var n := r * COLS + c
+			fresh[n] = _clean(fresh[n], margin)
+			fresh[n].y = maxf(fresh[n].y, low)
+	_clear_between(fresh, margin)
+	# Borne dure, lâche : rare, elle empêche qu'une peau contournée étire la toile sans fin.
+	_tether(fresh, p, 1.25)
 
 
 ## Dernier mot : la toile ne s'allonge pas, passe sur l'aile du dessous et reste hors de la peau.
@@ -643,28 +805,38 @@ func _cap(fresh: PackedVector3Array, p: int) -> void:
 ## Une maille peut enjamber un os sans qu'aucun de ses points n'y soit : on écarte son milieu.
 ## Les bords (rayons, attache) restent en place, les points intérieurs font tout le chemin.
 func _clear_between(fresh: PackedVector3Array, margin: float) -> void:
-	for attempt in 4:
+	if _by_rear.is_empty() and _by_front.is_empty():
+		return
+	for attempt in 3:
+		var moved := false
 		for r in range(1, ROWS):
 			for c in COLS - 1:
 				var n := r * COLS + c
-				_part(fresh, n, n + 1, c > 0, c + 1 < COLS - 1, margin)
-				if c > 0:
-					# Le premier rang tient à l'épaule : seul le point du dessous s'écarte.
-					_part(fresh, n, n - COLS, true, r > 1, margin)
+				if _part(fresh, n, n + 1, c > 0, c + 1 < COLS - 1, margin):
+					moved = true
+				# Le premier rang tient à l'épaule : seul le point du dessous s'écarte.
+				if c > 0 and _part(fresh, n, n - COLS, true, r > 1, margin):
+					moved = true
+		if not moved:
+			return
 
 
 func _part(
 	fresh: PackedVector3Array, a: int, b: int, free_a: bool, free_b: bool, margin: float
-) -> void:
+) -> bool:
 	var middle := (fresh[a] + fresh[b]) * 0.5 + origin
 	var clear := _clean(middle - origin, margin) + origin - middle
-	if clear == Vector3.ZERO:
-		return
-	var share := 1.0 if free_a and free_b else 2.0
+	if clear.length_squared() < 0.000001:
+		return false
+	# Un bout fixé qui est lui-même sous la peau ne se dégage jamais : sans borne, le point libre
+	# fuyait à chaque tour, et la toile s'allongeait de plusieurs fois.
+	var share := 1.0 if free_a and free_b else 1.4
+	clear = clear.limit_length(0.04 * _scale)
 	if free_a:
 		fresh[a] += clear * share
 	if free_b:
 		fresh[b] += clear * share
+	return true
 
 
 func _rim_point(r: int) -> Vector3:
@@ -704,7 +876,7 @@ func _write(p: int, first: int, normals: PackedVector3Array, out: Vector3, shut:
 func faults() -> Dictionary:
 	# Avant le premier pas (ou juste après un saut), il n'y a pas encore d'étoffe à juger.
 	if not _born:
-		return {"skin": 0.0, "spine": 0.0, "ground": 0.0, "stretch": 0.0}
+		return {"skin": 0.0, "spine": 0.0, "ground": 0.0, "stretch": 0.0, "root": 0.0}
 	var deep := 0.0
 	var cross := 0.0
 	var sunk := 0.0
@@ -722,14 +894,31 @@ func faults() -> Dictionary:
 				spots.append(_at[line + c])
 				spots.append((_at[line + c] + _at[line + c - COLS]) * 0.5)
 	spots.append_array(ray)
-	for spot in spots:
-		deep = maxf(deep, _flesh.depth(spot + origin, _near))
-		deep = maxf(deep, _flesh.depth(spot + origin, _flesh.front))
+	for n in spots.size():
+		var spot := spots[n]
+		var under := maxf(
+			_flesh.depth(spot + origin, _near), _flesh.depth(spot + origin, _flesh.front)
+		)
+		if under > deep:
+			deep = under
+			var sheets := spots.size() - ray.size()
+			where["skin"] = (
+				"ray %d/%d" % [(n - sheets) / ROWS, (n - sheets) % ROWS]
+				if n >= sheets
+				else "sheet %d/%d" % [n, sheets]
+			)
 		cross = maxf(cross, -(spot + origin - fold.spar[0]).dot(across))
 	for k in rays:
 		for i in ROWS:
 			sunk = maxf(sunk, _low(k, float(i) / (ROWS - 1)) - 0.02 - ray[k * ROWS + i].y)
-	return {"skin": deep, "spine": cross, "ground": sunk, "stretch": stretched()}
+	var root := 0.0
+	for r in range(1, 3):
+		var line := ((panels - 1) * ROWS + r) * COLS
+		var length := 0.0
+		for c in COLS - 1:
+			length += _at[line + c].distance_to(_at[line + c + 1])
+		root = maxf(root, length / _allowed(panels - 1, r, _at[line], _at[line + COLS - 1]))
+	return {"skin": deep, "spine": cross, "ground": sunk, "stretch": stretched(), "root": root}
 
 
 ## Plus grand rapport longueur / longueur au repos : tronçons des rayons, rangées et fil de toile.
@@ -740,7 +929,10 @@ func stretched() -> float:
 	for k in rays:
 		var step := fold.length[k] / (ROWS - 1)
 		for i in range(1, ROWS):
-			most = maxf(most, ray[k * ROWS + i].distance_to(ray[k * ROWS + i - 1]) / step)
+			var ratio := ray[k * ROWS + i].distance_to(ray[k * ROWS + i - 1]) / step
+			if ratio > most:
+				most = ratio
+				where["stretch"] = "ray %d/%d" % [k, i]
 	for p in panels:
 		# Au flanc, les deux rangs contre l'épaule contournent le corps : ils ne comptent pas.
 		for r in range(3 if p == panels - 1 else 1, ROWS):
@@ -748,12 +940,21 @@ func stretched() -> float:
 			var span := 0.0
 			for c in COLS - 1:
 				span += _at[line + c].distance_to(_at[line + c + 1])
-			most = maxf(most, span / _allowed(p, r, _at[line], _at[line + COLS - 1]))
+			var wide := span / _allowed(p, r, _at[line], _at[line + COLS - 1])
+			if wide > most:
+				most = wide
+				where["stretch"] = (
+					"row p%d r%d span %.3f rest %.3f edges %.3f"
+					% [p, r, span, _width[line / COLS], _at[line].distance_to(_at[line + COLS - 1])]
+				)
 			if p == panels - 1:
 				continue
 			for c in range(1, COLS - 1):
 				var rest := maxf(_long[line + c], 0.02)
-				most = maxf(most, _at[line + c].distance_to(_at[line + c - COLS]) / rest)
+				var tall := _at[line + c].distance_to(_at[line + c - COLS]) / rest
+				if tall > most:
+					most = tall
+					where["stretch"] = "long p%d r%d c%d rest %.3f" % [p, r, c, rest]
 	return most
 
 

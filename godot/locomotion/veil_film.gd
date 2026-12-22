@@ -20,9 +20,10 @@ const VIEWS := {
 	"jour": [PI * 0.5 + 0.3, 0.45, 3.2, -1.0],
 	"avant": [0.45, -0.34, 5.6],
 	"dessus": [PI - 0.35, -1.25, 4.8],
-	"depli": [0.45, -0.42, 3.6],
+	"depli": [0.55, -0.30, 2.5],
 	"eau": [PI * 0.5 + 0.2, -0.3, 1.9, -1.0],
 	"pose": [0.8, -0.34, 4.4],
+	"toucher": [0.0, -0.32, 4.4],
 }
 ## Les douze vignettes de la planche, dans l'ordre : nom, angle, moment (voir `_ready_for`).
 const BOARD := [
@@ -32,10 +33,12 @@ const BOARD := [
 	["04-battement-haut", "face"],
 	["05-battement-bas", "face"],
 	["06-plane", "dos"],
+	["13-plane-profil", "cote"],
+	["14-plane-quart", "large"],
 	["07-contre-jour", "jour"],
 	["08-pique", "dessus"],
 	["09-cabre", "avant"],
-	["10-contact", "pose"],
+	["10-contact", "toucher"],
 	["11-repli", "pose"],
 	["12-sous-l-eau", "eau"],
 ]
@@ -56,6 +59,8 @@ var _touch := -1.0
 var _record := Vector2(-1, -1)
 var _probe := Vector2(-1, -1)
 var _recorded := 0
+var _costs := PackedFloat32Array()
+var _places := {}
 
 
 func _ready() -> void:
@@ -116,10 +121,18 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	var creature := _creatures[_body]
 	if creature.has_method("veil_faults"):
+		_costs.append(creature._veils.cost)
 		var faults: Dictionary = creature.veil_faults()
 		for key: String in faults:
 			if faults[key] > _worst.get(key, [0.0, 0.0])[0]:
 				_worst[key] = [faults[key], _time]
+				for i in creature._veils.cloths.size():
+					var cloth: RefCounted = creature._veils.cloths[i]
+					var own: Dictionary = cloth.faults()
+					if own.get(key, 0.0) >= faults[key]:
+						_places[key] = (
+							"wing %d fan %.2f %s" % [i, cloth.fold.fan, cloth.where.get(key, "")]
+						)
 	if not _rolling and Engine.get_process_frames() % 6 == 0:
 		var hits := creature.veil_crossings()
 		if hits > 0:
@@ -134,6 +147,22 @@ func _process(delta: float) -> void:
 			_recorded += 1
 	if _time >= _end:
 		print("VEIL_FAULTS (m, seconde): ", _worst)
+		print("VEIL worst at: ", _places)
+		var sum := 0.0
+		for cost in _costs:
+			sum += cost
+		_costs.sort()
+		print(
+			(
+				"VEIL cost ms per frame: mean %.2f p95 %.2f max %.2f over %d"
+				% [
+					sum / maxi(_costs.size(), 1),
+					_costs[int(_costs.size() * 0.95)],
+					_costs[-1],
+					_costs.size()
+				]
+			)
+		)
 		get_tree().quit()
 
 
@@ -146,12 +175,12 @@ func _ready_for(name: String) -> bool:
 		"repos-profil", "repos-quart":
 			return t >= 1.8
 		"depliage":
-			return _leapt >= 0.0 and t >= _leapt + 0.18
+			return _leapt >= 0.0 and t >= _leapt + 0.24
 		"battement-haut":
 			return t > 9.5 and motor.flap > 0.5 and top > 0.93
 		"battement-bas":
 			return t > 9.5 and motor.flap > 0.5 and top < -0.93
-		"plane":
+		"plane", "plane-profil", "plane-quart":
 			return t >= 14.0
 		"contre-jour":
 			return t >= 15.0
@@ -171,7 +200,7 @@ func _ready_for(name: String) -> bool:
 ## La caméra du film : trois quarts, à distance fixe du corps.
 func _save_frame(name: String) -> void:
 	_busy = true
-	_frame(VIEWS["pose"])
+	_frame(VIEWS["depli" if _time < 9.0 else "pose"])
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_jpg(_folder.path_join("%s.jpg" % name), 0.9)
 	_busy = false
@@ -229,13 +258,41 @@ func _look_for_moment() -> void:
 	if not _only.is_empty() and not _only.has((due[0] as String).substr(3).get_slice("-", 0)):
 		return
 	_busy = true
+	var creature := _creatures[_body]
 	print("VEIL shot %s at %.2f open %.2f" % [due[0], _time, _creatures[_body].rig.wings.opened()])
 	_frame(VIEWS[due[1]])
 	for k in 3:
 		await RenderingServer.frame_post_draw
 	var image := get_viewport().get_texture().get_image()
 	image.save_jpg(_folder.path_join("%s.jpg" % due[0]), 0.94)
+	print("VEIL uneven %s bank %.3f:%s" % [due[0], creature.motor.bank, _uneven(creature)])
 	_busy = false
+
+
+## Écart entre chaque aile de droite et le miroir de sa jumelle : poignet et bout du premier rayon.
+func _uneven(creature: Creature) -> String:
+	var into := Basis(Vector3.UP, creature.motor.heading).transposed()
+	var mirror := Vector3(-1, 1, 1)
+	var text := ""
+	for a: RefCounted in creature._veils.cloths:
+		for b: RefCounted in creature._veils.cloths:
+			if a.fold.wing.pair != b.fold.wing.pair or a.fold.wing.side >= b.fold.wing.side:
+				continue
+			var one: Vector3 = into * (a.fold.spar[-1] - a.fold.spar[0])
+			var two: Vector3 = into * (b.fold.spar[-1] - b.fold.spar[0])
+			var end: Vector3 = into * (a.ray[a.ROWS - 1] + a.origin - a.fold.spar[0])
+			var other: Vector3 = into * (b.ray[b.ROWS - 1] + b.origin - b.fold.spar[0])
+			text += (
+				" pair %d wrist %.3f tip %.3f (y %.2f/%.2f)"
+				% [
+					a.fold.wing.pair,
+					one.distance_to(two * mirror),
+					end.distance_to(other * mirror),
+					end.y,
+					other.y
+				]
+			)
+	return text
 
 
 func _frame(view: Array) -> void:

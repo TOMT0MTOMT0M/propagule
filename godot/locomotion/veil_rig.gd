@@ -15,6 +15,8 @@ var first_bone := 0
 var origin := Vector3.ZERO
 ## Eau retenue par les voiles, de 0 à 1.
 var soak := 0.0
+## Durée de la dernière résolution de toutes les nappes, en millisecondes.
+var cost := 0.0
 var _plan: Plan
 var _travel := Vector3.ZERO
 var _push := Vector3.ZERO
@@ -109,8 +111,10 @@ func advance(
 		for i in range(cloths.size() - 1, -1, -1):
 			if (cloths[i].fold.wing.side > 0) == (side == 1):
 				cloths[i].solve(delta)
+	var start := Time.get_ticks_usec()
 	var task := WorkerThreadPool.add_group_task(step, 2, -1, true)
 	WorkerThreadPool.wait_for_group_task_completion(task)
+	cost = (Time.get_ticks_usec() - start) * 0.001
 
 
 ## Le sol sous le pli et sous le bout de chaque rayon.

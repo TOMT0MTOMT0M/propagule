@@ -81,7 +81,7 @@ func pose(
 	_level = move_toward(_level, level, delta * 4.0)
 	for fold in folds:
 		# L'aile arrière se range la première et s'ouvre la dernière : elle passe dessous.
-		var w := 8.5 if goal > fold.open else (12.0 if landing else 9.5)
+		var w := 6.5 if goal > fold.open else (12.0 if landing else 9.5)
 		w *= 1.0 if fold.wing.pair == 0 else (0.85 if goal > fold.open else 1.2)
 		fold.rate += (w * w * (goal - fold.open) - 2.0 * w * fold.rate) * delta
 		fold.open = clampf(fold.open + fold.rate * delta, 0.0, 1.0)
@@ -174,7 +174,9 @@ func _beaten(
 	roll *= 1.0 if wing.pair == 0 else 0.35
 	base = Basis(base.z.normalized(), -roll) * base
 	var size := 0.72 if wing.pair == 0 else 0.5
-	var raised := 0.10 + 0.05 * late * clampf(motor.load, 0.0, 2.0) + 0.22 * motor.brake
+	# En plané, les ailes sont étalées à plat ; le dièdre ne vient qu'avec le battement ou le frein.
+	var carried := 0.10 + 0.05 * late * clampf(motor.load, 0.0, 2.0)
+	var raised := lerpf(-0.02, carried, motor.flap) + 0.22 * motor.brake
 	raised += motor.flap * size * beat * lerpf(0.65, 1.0, reach)
 	raised = minf(raised, ceiling)
 	var feather := -0.20 * motor.brake + 0.20 * motor.flap * sin(phase)
