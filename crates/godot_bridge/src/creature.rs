@@ -9,7 +9,8 @@ use creature_core::{
     cell, decode, encode, Capabilities, Diet, Recipe, Segment, SegmentKind, Senses, Side,
 };
 use creature_mesh::{
-    brood, build, families, glam, grow, samples, veil, Dressed, Grown, Pattern, Quality, Skeleton,
+    brood, build, dress, families, glam, grow, samples, veil, Dressed, Grown, Pattern, Quality,
+    Skeleton,
 };
 use godot::prelude::*;
 
@@ -116,6 +117,12 @@ fn skin_of(recipe: &Recipe, pattern: &Pattern) -> Skin {
     skins.get_or_compute(SkinKey::of(recipe, pattern), || {
         Some(body_of(recipe, pattern)?.wear(recipe.parts()))
     })
+}
+
+/// L'ébauche d'une peau : maillage d'aperçu, habillé d'un trait. Rapide, donc sans cache.
+fn draft_of(recipe: &Recipe, pattern: &Pattern) -> Skin {
+    let mesh = build(recipe, Quality::Preview).ok()?;
+    Some(Arc::new(dress(mesh, pattern)))
 }
 
 /// Le corps habillé sans visage (maillage, poids, motif : tout ce qui coûte), gardé en mémoire.
@@ -322,6 +329,9 @@ impl CreatureBody {
     // --- Peau ---
 
     /// Lance le calcul de la peau. `pattern` : `feed`, `kill`, `axis`, `steps`, `seed` du motif.
+    /// Avec `draft` vrai : une ébauche (maillage d'aperçu, motif plus gros, environ dix fois plus
+    /// vite, jamais gardée en mémoire) à montrer en attendant ; rappeler ensuite sans `draft` pour
+    /// le corps complet. Mêmes os dans les deux cas.
     #[func]
     fn grow_skin(&mut self, pattern: VarDictionary) {
         let Some(recipe) = self.recipe.clone() else {
@@ -332,6 +342,7 @@ impl CreatureBody {
             let whole = value.try_to::<i64>().map(|v| v as f64);
             value.try_to::<f64>().or(whole).unwrap_or(default)
         };
+        let draft = pattern.get("draft").and_then(|v| v.try_to::<bool>().ok());
         let pattern = Pattern {
             feed: number("feed", 0.037) as f32,
             kill: number("kill", 0.0605) as f32,
@@ -339,7 +350,14 @@ impl CreatureBody {
             steps: number("steps", 3_000.0).clamp(0.0, 20_000.0) as usize,
             seed: number("seed", 1.0) as u64,
         };
-        self.work = Some(std::thread::spawn(move || skin_of(&recipe, &pattern)));
+        let draft = draft.unwrap_or(false);
+        self.work = Some(std::thread::spawn(move || {
+            if draft {
+                draft_of(&recipe, &pattern)
+            } else {
+                skin_of(&recipe, &pattern)
+            }
+        }));
     }
 
     #[func]
@@ -778,12 +796,22 @@ mod tests {
         for recipe in [&bare, &full] {
             let skin = skin_of(recipe, &pattern).unwrap();
             let mesh = build(recipe, Quality::Baked).unwrap();
-            let whole = creature_mesh::dress(mesh, &pattern);
+            let whole = dress(mesh, &pattern);
             assert_eq!(skin.mesh.positions, whole.mesh.positions);
             assert_eq!(skin.mesh.parts, whole.mesh.parts);
             assert_eq!(format!("{:?}", skin.coat), format!("{:?}", whole.coat));
             assert_eq!(format!("{:?}", skin.eyes), format!("{:?}", whole.eyes));
         }
+        // L'ébauche : mêmes os, moins de sommets.
+        let (draft, whole) = (
+            draft_of(&full, &pattern).unwrap(),
+            skin_of(&full, &pattern).unwrap(),
+        );
+        assert_eq!(
+            draft.mesh.skeleton.bones.len(),
+            whole.mesh.skeleton.bones.len()
+        );
+        assert!(draft.mesh.positions.len() < whole.mesh.positions.len());
     }
 
     #[test]

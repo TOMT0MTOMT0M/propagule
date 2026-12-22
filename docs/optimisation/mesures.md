@@ -38,3 +38,4 @@ Tirés du journal de `dir-technique`, fenêtres des autres directions ouvertes.
 
 - Parcours complet du menu à l'aube (`--autoplay --haste`), vers 12 h 50 : 552 s, 21 captures. Ce n'est pas une durée de jeu : le pilote abrège les âges.
 - Rive, vers 12 h 55, avant le découpage en étapes : environ 19,5 s de construction avec quatre gels (3,1 ; 2,5 ; 7,9 ; 4,7 s). Le diagnostic qui a suivi n'en a retrouvé que 11 s et trois gels (voir `chargement-rive.md`).
+- Aperçu de la Trame, mesuré par `dir-jeu` avec la DLL de 14 h 59 (P19, corps gardé) : choix neuf 3,2 s → 0,4 à 0,5 s ; retour sur un choix déjà vu 40 à 65 ms ; première ouverture encore 2,3 à 2,9 s (une fois 9 s) ; image figée 0,35 à 0,45 s à `Creature.setup` (côté GDScript, `dir-creatures`). Chiffres rapportés, non remesurés par `dir-technique`.

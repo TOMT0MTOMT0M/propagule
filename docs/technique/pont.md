@@ -224,7 +224,7 @@ Une instance par corps : `load`, puis `grow_skin`, puis `take_skin`.
 
 | Fonction | Effet |
 |---|---|
-| `grow_skin(pattern: Dictionary)` | lance le calcul dans un fil ; sans corps, ne fait rien |
+| `grow_skin(pattern: Dictionary)` | lance le calcul dans un fil ; sans corps, ne fait rien. Clé `draft` vraie (P20, pas encore dans la DLL au 22/12 à 15 h 20) : ébauche rapide (maillage d'aperçu, motif plus gros, mêmes os), jamais gardée en cache ; la prendre avec `take_skin()`, puis rappeler sans `draft` pour le corps complet |
 | `skin_ready() -> bool` | le calcul est fini |
 | `take_skin() -> Dictionary` | la peau, une seule fois ; **attend** si le calcul n'est pas fini ; vide en cas d'échec |
 
