@@ -130,6 +130,7 @@ var _gust_left := 0.0
 var _next_animal := 6.0
 var _strikes: Array[Array] = []
 var _last_step := -1
+var _dig_at := 0
 var _last := {}
 var _snow_wet := 0.0
 var _glide := 0.0
@@ -271,6 +272,11 @@ func set_snow_wetness(level: float) -> void:
 
 ## Neige raclée ou creusée, un appel par coup de patte.
 func snow_dig(force: float) -> void:
+	# Deux corps dans la neige en demandent une dizaine par seconde : on en garde six au plus.
+	var now := Time.get_ticks_msec()
+	if now - _dig_at < 160:
+		return
+	_dig_at = now
 	_play("snow_dig", AIR, lerpf(-23.0, -13.0, clampf(force, 0.0, 1.0)))
 
 
