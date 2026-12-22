@@ -7,7 +7,14 @@ const GLASS := preload("res://shaders/ui/glass.gdshader")
 const INK_SHADER := preload("res://shaders/ui/ink.gdshader")
 const LEVEL_LINE := "#define GLASS_LEVEL 2"
 const INK := Color(0.10, 0.12, 0.11)
+## Couleurs de sens, les seules : rouge-orangé pour le danger, jaune pour l'objectif, ambre
+## pour ce qui baisse ou ce qui est rempli.
+const DANGER := Color(1.0, 0.42, 0.20)
+const GOAL := Color(1.0, 0.86, 0.28)
 const AMBER := Color(1.0, 0.72, 0.30)
+## Encre claire et ombre, pour ce qui s'écrit à même le monde.
+const PALE := Color(0.95, 0.97, 0.94)
+const SHADE := Color(0.02, 0.05, 0.06)
 const LIGHT_ANGLE := -2.2
 ## Marge du rectangle dessiné autour d'une colonie : l'ombre et le gonflement y tiennent.
 const BLEED := 60.0
@@ -69,6 +76,18 @@ static func ink(node: CanvasItem, material: ShaderMaterial) -> void:
 		if child is Control:
 			child.material = material
 			ink(child, material)
+
+
+## Petite pastille posée sur une vésicule (case, ligne, segment) : galet au liseré de lumière.
+static func chip(fill: Color, radius := 18.0) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.set_corner_radius_all(int(radius))
+	box.corner_detail = 12
+	box.set_border_width_all(1)
+	box.border_color = Color(1.0, 1.0, 1.0, 0.55 * clampf(fill.a * 6.0, 0.0, 1.0))
+	box.anti_aliasing = true
+	return box
 
 
 static func seconds(wanted: float) -> float:

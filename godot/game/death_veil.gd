@@ -1,14 +1,17 @@
 extends ColorRect
-## Mort : un voile sobre, la cause, ce que l'on garde. Il se lève à la renaissance.
+## Mort : un voile sobre, et une vésicule qui dit la cause et ce que l'on garde. Elle reste sous
+## le corps qui se dissout, et se lève à la renaissance.
 
 const Membrane := preload("res://ui/membrane.gd")
+const Caption := preload("res://ui/caption.gd")
 ## Léger : la dissolution du corps doit se voir derrière.
-const SHADE := Color(0.02, 0.05, 0.06, 0.30)
-const PALE := Color(0.95, 0.97, 0.94)
+const SHADE := Color(Membrane.SHADE, 0.30)
 ## Le temps de lire, même si la renaissance arrive plus tôt.
 const LINGER := 1.1
-const OUTLINE := 10
+## Haut de la vésicule, en part de la hauteur : sous la cellule du joueur, au centre.
+const TOP := 0.62
 
+var _card := Caption.new()
 var _title := Label.new()
 var _cause := Label.new()
 var _kept := Label.new()
@@ -19,24 +22,21 @@ func _init() -> void:
 	color = SHADE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	for entry: Array in [
-		[_title, &"ScreenTitle", -92.0], [_cause, &"Lead", 6.0], [_kept, &"Detail", 50.0]
-	]:
+	add_child(_card)
+	for entry: Array in [[_title, &"ScreenTitle"], [_cause, &"Lead"], [_kept, &"Detail"]]:
 		var label: Label = entry[0]
 		label.theme_type_variation = entry[1]
-		pale(label)
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.set_anchors_and_offsets_preset(Control.PRESET_HCENTER_WIDE)
-		label.offset_top = entry[2]
-		add_child(label)
+		_card.add_line(label)
 	hide()
 
 
-## Encre claire cernée de sombre : lisible sans assombrir toute l'image.
-static func pale(label: Label) -> void:
-	label.add_theme_color_override("font_color", PALE)
-	label.add_theme_color_override("font_outline_color", Color(SHADE, 0.75))
-	label.add_theme_constant_override("outline_size", OUTLINE)
+func _process(_delta: float) -> void:
+	_card.position = Vector2(size.x * 0.5, size.y * TOP)
+
+
+## Une ligne de plus sous les trois siennes (le relevé de la Strate).
+func add_note(label: Label) -> void:
+	_card.add_line(label)
 
 
 func fall(cause: String, kept: String) -> void:

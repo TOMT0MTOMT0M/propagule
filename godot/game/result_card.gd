@@ -101,9 +101,7 @@ func _ranking(entries: Array) -> VBoxContainer:
 	for i in entries.size():
 		var entry: Dictionary = entries[i]
 		var line := PanelContainer.new()
-		var back := StyleBoxFlat.new()
-		back.bg_color = Color(entry["color"], 0.26 if entry["mine"] else 0.0)
-		back.set_corner_radius_all(14)
+		var back := Membrane.chip(Color(entry["color"], 0.26 if entry["mine"] else 0.0), 14.0)
 		back.content_margin_left = 14.0
 		back.content_margin_right = 14.0
 		back.content_margin_top = 1.0
@@ -119,9 +117,7 @@ func _ranking(entries: Array) -> VBoxContainer:
 		dot.name = "Dot%d" % i
 		dot.custom_minimum_size = Vector2(18.0, 18.0)
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var round := StyleBoxFlat.new()
-		round.bg_color = entry["color"]
-		round.set_corner_radius_all(9)
+		var round := Membrane.chip(entry["color"], 9.0)
 		round.set_border_width_all(2)
 		round.border_color = Color(0.1, 0.12, 0.11, 0.7)
 		dot.add_theme_stylebox_override("panel", round)

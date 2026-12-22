@@ -15,7 +15,8 @@ const URGENT := 0.15
 const GAUGES := {&"breath": "Souffle"}
 ## L'air de plongée se lit en bulles : on ne le confond pas avec le souffle.
 const BUBBLES := 8
-const WATERY := Color(0.62, 0.86, 1.0)
+## Encre d'eau : sombre sur verre clair, l'encre du verre la retourne sur fond de nuit.
+const WATERY := Color(0.05, 0.36, 0.52)
 ## Leçon du guide : touche, bouton, geste.
 const LESSONS := {
 	"wings": ["Maj", "RT", "Courir"],
@@ -32,13 +33,20 @@ const FADE := 1.6
 const SLACK := 0.03
 ## Part du fondu pendant laquelle le souffle monte : l'anneau ne paraît qu'ensuite.
 const RISEN := 0.4
-const PALE := Color(0.93, 0.96, 0.94)
-const AMBER := Color(0.96, 0.66, 0.22)
+const PALE := Membrane.PALE
+const AMBER := Membrane.AMBER
+const INK := Membrane.INK
 const ACTIONS: Array[String] = ["", "Manger", "Boire", "Dormir"]
-## Jaune : l'objectif, et lui seul. Rouge-orangé : le danger.
-const GOAL := Color(1.0, 0.86, 0.28)
-const DANGER := Color(1.0, 0.42, 0.20)
-const SHADE := Color(0.02, 0.05, 0.06, 0.55)
+const GOAL := Membrane.GOAL
+const DANGER := Membrane.DANGER
+## Cerne des repères posés à même le monde.
+const SHADE := Color(Membrane.SHADE, 0.55)
+## Vésicules de l'état du corps et du jour, en pixels de l'interface.
+const BUBBLE := Vector2(80.0, 106.0)
+const DIAL := Vector2(172.0, 122.0)
+const DIAL_REACH := 56.0
+const AIR_STRIP := Vector2(262.0, 44.0)
+const DROWN := Vector2(480.0, 92.0)
 
 ## Posé par `shore_shine.gd`.
 var day := 1
@@ -54,9 +62,18 @@ var _seen := {&"hunger": 0.0, &"thirst": 0.0, &"heat": 0.0}
 var _column := VBoxContainer.new()
 var _body := GlassBody.new()
 var _gauges := {}
-var _alerts := Chips.new([&"wound", &"sick", &"stew", &"hunger", &"thirst", &"heat"] as Array[StringName])
+var _alerts := Chips.new(
+	[&"wound", &"sick", &"stew", &"hunger", &"thirst", &"heat"] as Array[StringName]
+)
 var _prompt := Chips.new([&"act"] as Array[StringName], Control.SIZE_SHRINK_CENTER)
 var _caps := Node2D.new()
+## Le verre sous les jauges et le cadran, et ce qu'on y dessine.
+var _glass := GlassBody.new()
+var _face := Node2D.new()
+var _bubbles := {}
+var _dial := Control.new()
+var _strip := Control.new()
+var _drown := Control.new()
 var _lesson := ""
 var _shown := ""
 var _font := Fonts.face(&"Value")
@@ -82,10 +99,30 @@ func _init() -> void:
 	var ink := Membrane.make_material(Membrane.INK_SHADER)
 	_body.share_ink(ink)
 	Membrane.ink(_column, ink)
+	_make_vessels()
 	for part: Control in [_column, _alerts, _prompt]:
 		add_child(part)
 	add_child(_caps)
 	_label_caps("E", "X")
+
+
+func _make_vessels() -> void:
+	add_child(_glass)
+	_glass.tune({"merge": 16.0, "bevel": 20.0, "bend": 36.0})
+	for need: Array in NEEDS:
+		_bubbles[need[0]] = Control.new()
+	for vessel: Control in _bubbles.values() + [_dial, _strip, _drown]:
+		vessel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vessel.hide()
+		add_child(vessel)
+		_glass.follow(vessel, 58.0 if vessel == _dial else -1.0, 5.0)
+	var ink := Membrane.make_material(Membrane.INK_SHADER)
+	_glass.share_ink(ink)
+	# Le même point de mesure que le souffle : tout le bas bascule ensemble.
+	_glass.follow_probe(_body)
+	_face.material = ink
+	_face.draw.connect(_draw_face)
+	add_child(_face)
 
 
 ## La leçon dont la touche s'affiche en bas quand aucune action n'est à portée ; vide : aucune.
@@ -181,30 +218,71 @@ func _process(delta: float) -> void:
 		_seen[key] = move_toward(_seen[key], 1.0 if wanted else 0.0, delta * FADE)
 		most = maxf(most, _seen[key])
 	# Sans anneau, le souffle descend à leur place.
-	var lifted := (RING * 2.0 + 46.0) * smoothstep(0.0, RISEN, most)
+	var lifted := (BUBBLE.y + 14.0) * smoothstep(0.0, RISEN, most)
 	_column.position = Vector2(MARGIN, size.y - MARGIN - _column.size.y - lifted)
 	_alerts.position = Vector2(MARGIN, MARGIN)
 	_prompt.reset_size()
 	_prompt.position = Vector2((size.x - _prompt.size.x) * 0.5, size.y - 150.0)
 	_caps.visible = _prompt.size.x > 10.0 and _prompt.get_combined_minimum_size().x > 10.0
 	_caps.position = _prompt.position + Vector2(-_caps.get_meta(&"wide"), 5.0)
+	_place_vessels()
 	queue_redraw()
+	_face.queue_redraw()
 
 
+## Ceux des besoins qui restent se serrent à gauche ; une vésicule naît en gonflant.
+func _place_vessels() -> void:
+	var told := not _state.is_empty()
+	var place := 0.0
+	for need: Array in NEEDS:
+		var bubble: Control = _bubbles[need[0]]
+		var shown: float = smoothstep(RISEN, 1.0, _seen[need[0]])
+		bubble.visible = told and shown > 0.0
+		bubble.size = BUBBLE * lerpf(0.6, 1.0, shown)
+		var middle := Vector2(MARGIN + BUBBLE.x * 0.5 + place, size.y - MARGIN - BUBBLE.y * 0.5)
+		bubble.position = middle - bubble.size * 0.5
+		place += (BUBBLE.x + 8.0) * shown
+	_dial.visible = told
+	_dial.size = DIAL
+	_dial.position = Vector2(size.x - MARGIN - DIAL.x, MARGIN)
+	_strip.visible = told and _air < 0.995
+	_strip.size = AIR_STRIP
+	_strip.position = _column.position + Vector2(0.0, -AIR_STRIP.y - 14.0)
+	_drown.visible = told and _state.get("drowning", 0.0) > 0.0
+	_drown.size = DROWN
+	_drown.position = Vector2((size.x - DROWN.x) * 0.5, size.y - 280.0)
+
+
+## Sous le verre : ce qui se pose sur l'image entière ou sur le monde.
 func _draw() -> void:
 	if _hurt > 0.0:
-		for i in 24:
-			var edge := Rect2(Vector2.ZERO, size).grow(-i * 9.0)
-			draw_rect(edge, Color(DANGER, 0.32 * _hurt * (1.0 - i / 24.0)), false, 9.0)
-	if not _state.is_empty():
-		_draw_needs()
-		_draw_air()
-		_draw_drowning()
-		_draw_day()
+		_pulse_edge(24, 0.32 * _hurt)
+	var drowned: float = _state.get("drowning", 0.0)
+	if drowned > 0.0 and not _recovering:
+		_pulse_edge(14, 0.10 + 0.14 * (0.5 + 0.5 * sin(_clock * 6.0)))
 	if _goal.is_finite():
 		_draw_goal()
 	if is_finite(_threat):
 		_draw_threat()
+
+
+## Le bord de l'image se teinte de danger.
+func _pulse_edge(bands: int, deep: float) -> void:
+	for i in bands:
+		var edge := Rect2(Vector2.ZERO, size).grow(-i * 9.0)
+		draw_rect(edge, Color(DANGER, deep * (1.0 - float(i) / bands)), false, 9.0)
+
+
+## Sur le verre : réserves, air, noyade, course du soleil.
+func _draw_face() -> void:
+	if _state.is_empty():
+		return
+	_draw_needs()
+	if _strip.visible:
+		_draw_air()
+	if _drown.visible:
+		_draw_drowning()
+	_draw_day()
 
 
 func _draw_goal() -> void:
@@ -219,79 +297,75 @@ func _draw_goal() -> void:
 	draw_string(_font, at, _goal_words, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
 
 
-## Les réserves qui manquent, chacune dans un anneau : ambre quand elle baisse, rouge-orangé
-## quand elle menace la vie. Ceux qui restent se serrent à gauche.
+## Les réserves qui manquent, chacune dans sa vésicule : ambre quand elle baisse, rouge-orangé
+## quand elle menace la vie.
 func _draw_needs() -> void:
-	var place := 0.0
 	for need: Array in NEEDS:
-		var shown: float = smoothstep(RISEN, 1.0, _seen[need[0]])
-		if shown <= 0.0:
+		var bubble: Control = _bubbles[need[0]]
+		if not bubble.visible:
 			continue
+		var shown: float = smoothstep(RISEN, 1.0, _seen[need[0]])
 		var value: float = clampf(_state[need[0]], 0.0, 1.0)
-		var at := Vector2(MARGIN + RING + place, size.y - MARGIN - RING - 22.0)
-		place += (RING * 2.0 + 30.0) * shown
-		var ink := AMBER
+		var at := bubble.position + Vector2(bubble.size.x * 0.5, bubble.size.x * 0.5)
+		var tint := AMBER
 		var beat := 0.0
 		if value <= URGENT:
-			ink = DANGER
+			tint = DANGER
 			beat = 2.5 * absf(sin(_clock * 3.5))
-		ink.a = shown
-		draw_circle(at, RING + 6.0 + beat, Color(SHADE, SHADE.a * shown), true, -1.0, true)
-		draw_arc(at, RING, 0.0, TAU, 48, Color(PALE, 0.16 * shown), 6.0, true)
+		tint.a = shown
+		var reach := RING + beat
+		_face.draw_arc(at, reach, 0.0, TAU, 48, Color(INK, 0.20 * shown), 6.0, true)
 		if value > 0.005:
-			draw_arc(at, RING, -PI * 0.5, -PI * 0.5 + TAU * value, 48, ink, 6.0, true)
-		_draw_need(at, need[0], ink)
-		_say_at(at + Vector2(0.0, RING + 30.0), need[1], 17, ink)
+			var to := -PI * 0.5 + TAU * value
+			_face.draw_arc(at, reach, -PI * 0.5, to, 48, Color(INK, 0.30 * shown), 9.0, true)
+			_face.draw_arc(at, reach, -PI * 0.5, to, 48, tint, 6.0, true)
+		_draw_need(at, need[0], tint)
+		var under := Vector2(at.x, bubble.position.y + bubble.size.y - 14.0)
+		_say_at(under, need[1], 17, Color(INK, shown))
 
 
 func _draw_air() -> void:
-	if _air >= 0.995:
-		return
-	var at := _column.position + Vector2(24.0, -26.0)
-	var ink := DANGER if _air < 0.3 else WATERY
-	_say_at(at + Vector2(12.0, 7.0), "Air", 20, ink)
+	var at := _strip.position + Vector2(28.0, AIR_STRIP.y * 0.5)
+	var low := _air < 0.3
+	_say_at(at + Vector2(6.0, 7.0), "Air", 20, DANGER if low else INK)
 	for i in BUBBLES:
-		var spot := at + Vector2(46.0 + i * 25.0, 0.0)
-		draw_circle(spot, 10.0, SHADE, true, -1.0, true)
+		var spot := at + Vector2(44.0 + i * 24.0, 0.0)
 		if i < ceili(_air * BUBBLES):
-			draw_circle(spot, 8.0, Color(ink, 0.85), true, -1.0, true)
-			draw_circle(spot + Vector2(-2.5, -2.5), 2.2, Color.WHITE, true, -1.0, true)
+			_face.draw_circle(spot, 9.0, DANGER if low else WATERY, true, -1.0, true)
+			_face.draw_circle(spot + Vector2(-2.5, -2.5), 2.2, PALE, true, -1.0, true)
 		else:
-			draw_arc(spot, 8.0, 0.0, TAU, 24, Color(PALE, 0.35), 1.5, true)
+			_face.draw_arc(spot, 8.0, 0.0, TAU, 24, Color(INK, 0.35), 1.5, true)
 
 
 ## La noyade : le bord de l'image bat, et la marge restante se vide au-dessus de l'invite. Le
 ## souffle revenu (la marge se refait), l'alarme se tait.
 func _draw_drowning() -> void:
 	var drowned: float = _state.get("drowning", 0.0)
-	if drowned <= 0.0:
-		return
-	var ink := PALE if _recovering else DANGER
-	if not _recovering:
-		var beat := 0.5 + 0.5 * sin(_clock * 6.0)
-		for i in 14:
-			var edge := Rect2(Vector2.ZERO, size).grow(-i * 9.0)
-			var deep := (0.10 + 0.14 * beat) * (1.0 - i / 14.0)
-			draw_rect(edge, Color(DANGER, deep), false, 9.0)
+	var tint := INK if _recovering else DANGER
 	var words := "Tu reprends souffle" if _recovering else "Tu te noies. Arrête de nager"
-	var middle := Vector2(size.x * 0.5, size.y - 232.0)
-	var back := StyleBoxFlat.new()
-	back.bg_color = Color(SHADE, 0.72)
-	back.set_corner_radius_all(16)
-	draw_style_box(back, Rect2(middle + Vector2(-220.0, -40.0), Vector2(440.0, 82.0)))
-	_say_at(middle, words, 30, ink)
-	var bar := Rect2(middle + Vector2(-180.0, 16.0), Vector2(360.0, 12.0))
-	draw_rect(bar, Color(PALE, 0.16))
-	bar.size.x *= clampf(1.0 - drowned, 0.0, 1.0)
-	draw_rect(bar, ink)
+	var middle := _drown.position + Vector2(DROWN.x * 0.5, 44.0)
+	_say_at(middle, words, 28, tint)
+	var from := middle + Vector2(-170.0, 24.0)
+	var reach := 340.0 * clampf(1.0 - drowned, 0.0, 1.0)
+	_capillary(from, 340.0, Color(INK, 0.20))
+	if reach > 0.0:
+		_capillary(from, reach, DANGER if not _recovering else WATERY)
+
+
+## Un trait épais aux bouts ronds.
+func _capillary(from: Vector2, long: float, tint: Color) -> void:
+	var to := from + Vector2(long, 0.0)
+	_face.draw_line(from, to, tint, 10.0, true)
+	for end: Vector2 in [from, to]:
+		_face.draw_circle(end, 5.0, tint, true, -1.0, true)
 
 
 ## Pictogrammes tracés : une baie, une goutte, une flamme.
 func _draw_need(at: Vector2, key: StringName, ink: Color) -> void:
 	if key == &"hunger":
-		draw_circle(at + Vector2(-4.0, 3.0), 6.5, ink, true, -1.0, true)
-		draw_circle(at + Vector2(6.0, 4.0), 5.0, ink, true, -1.0, true)
-		draw_line(at + Vector2(-3.0, -3.0), at + Vector2(4.0, -11.0), ink, 2.5, true)
+		_face.draw_circle(at + Vector2(-4.0, 3.0), 6.5, ink, true, -1.0, true)
+		_face.draw_circle(at + Vector2(6.0, 4.0), 5.0, ink, true, -1.0, true)
+		_face.draw_line(at + Vector2(-3.0, -3.0), at + Vector2(4.0, -11.0), ink, 2.5, true)
 		return
 	var tall := 13.0
 	var shape := PackedVector2Array()
@@ -315,34 +389,29 @@ func _draw_need(at: Vector2, key: StringName, ink: Color) -> void:
 			Vector2(0, -4)
 		]:
 			shape.append(at + point)
-	draw_colored_polygon(shape, ink)
+	_face.draw_colored_polygon(shape, ink)
 
 
 ## La course du soleil : un demi-cercle en haut à droite, le jour puis la nuit, l'aube en jaune.
 func _draw_day() -> void:
 	var hour: float = clampf(_state["hour"], 0.0, 3.0)
-	var at := Vector2(size.x - MARGIN - 78.0, MARGIN + 66.0)
-	var reach := 58.0
-	var plate := Rect2(at - Vector2(84.0, 78.0), Vector2(168.0, 116.0))
-	var back := StyleBoxFlat.new()
-	back.bg_color = SHADE
-	back.set_corner_radius_all(44)
-	back.set_border_width_all(1)
-	back.border_color = Color(PALE, 0.35)
-	back.anti_aliasing = true
-	draw_style_box(back, plate)
+	var at := _dial.position + Vector2(DIAL.x * 0.5, DIAL.y * 0.62)
+	var reach := DIAL_REACH
 	# Le jour occupe les deux premiers tiers, la nuit le dernier.
-	draw_arc(at, reach, PI, PI + PI * 2.0 / 3.0, 40, Color(PALE, 0.55), 3.0, true)
-	draw_arc(at, reach, PI + PI * 2.0 / 3.0, TAU, 20, Color(0.50, 0.66, 1.0, 0.85), 3.0, true)
-	draw_circle(at + Vector2(reach, 0.0), 4.5, GOAL, true, -1.0, true)
+	_face.draw_arc(at, reach, PI, PI + PI * 2.0 / 3.0, 40, Color(INK, 0.45), 3.0, true)
+	_face.draw_arc(at, reach, PI + PI * 2.0 / 3.0, TAU, 20, Color(0.52, 0.66, 1.0), 3.0, true)
+	_face.draw_circle(at + Vector2(reach, 0.0), 6.0, Color(INK, 0.6), true, -1.0, true)
+	_face.draw_circle(at + Vector2(reach, 0.0), 4.0, GOAL, true, -1.0, true)
 	var turn := PI + PI * hour / 3.0
 	var sun := at + Vector2(cos(turn), sin(turn)) * reach
 	if hour < 2.0:
-		draw_circle(sun, 13.0, Color(AMBER, 0.28), true, -1.0, true)
-		draw_circle(sun, 8.0, PALE.lerp(AMBER, clampf(hour, 0.0, 1.0)), true, -1.0, true)
+		_face.draw_circle(sun, 13.0, Color(AMBER, 0.28), true, -1.0, true)
+		_face.draw_circle(
+			sun, 8.0, Color(1.0, 0.92, 0.60).lerp(AMBER, clampf(hour, 0.0, 1.0)), true, -1.0, true
+		)
 	else:
-		draw_circle(sun, 8.0, Color(0.80, 0.88, 1.0), true, -1.0, true)
-		draw_circle(sun + Vector2(4.0, -3.0), 7.0, Color(0.05, 0.09, 0.12), true, -1.0, true)
+		_face.draw_circle(sun, 8.0, Color(0.60, 0.74, 1.0), true, -1.0, true)
+		_face.draw_circle(sun + Vector2(4.0, -3.0), 7.0, Color(0.86, 0.91, 0.97), true, -1.0, true)
 	var moment := "Jour"
 	if _state.get("over", false) and _state.get("cause", 0) < 0:
 		moment = "Aube"
@@ -350,16 +419,14 @@ func _draw_day() -> void:
 		moment = "Nuit"
 	elif hour >= 1.0:
 		moment = "Crépuscule"
-	_say_at(at + Vector2(0.0, -12.0), "Jour %d" % day, 20, Color.WHITE)
-	_say_at(at + Vector2(0.0, 24.0), moment if moment != "Jour" else "Lumière", 17, PALE)
+	_say_at(at + Vector2(0.0, -12.0), "Jour %d" % day, 20, INK)
+	_say_at(at + Vector2(0.0, 24.0), moment if moment != "Jour" else "Lumière", 17, INK)
 
 
-func _say_at(at: Vector2, words: String, tall: int, ink: Color) -> void:
+func _say_at(at: Vector2, words: String, tall: int, tint: Color) -> void:
 	var wide := _font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall).x
 	var from := at - Vector2(wide * 0.5, 0.0)
-	var back := Color(SHADE, SHADE.a * ink.a)
-	draw_string_outline(_font, from, words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, 6, back)
-	draw_string(_font, from, words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, ink)
+	_face.draw_string(_font, from, words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, tint)
 
 
 ## Trois chevrons emboîtés, pointés du côté de la chasseuse : on la situe sans le son.

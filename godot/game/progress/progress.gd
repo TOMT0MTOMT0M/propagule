@@ -95,11 +95,7 @@ func _ready() -> void:
 	_hint.hide()
 	_screen.closed.connect(_on_screen_closed)
 	_recap.theme_type_variation = &"Detail"
-	GameUi.DeathVeil.pale(_recap)
-	_recap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_recap.set_anchors_and_offsets_preset(Control.PRESET_HCENTER_WIDE)
-	_recap.offset_top = 112.0
-	_ui.veil().add_child(_recap)
+	_ui.veil().add_note(_recap)
 	_ui.screen_changed.connect(_on_ui_screen)
 	if _options.has("shots"):
 		_camera_man = Photographer.new(_options["shots"])

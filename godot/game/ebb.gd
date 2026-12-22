@@ -17,7 +17,6 @@ const LivingCell := preload("res://editor/living_cell.gd")
 const Bindings := preload("res://ui/bindings.gd")
 const Keycap := preload("res://ui/keycap.gd")
 const Settings := preload("res://ui/settings.gd")
-const Fonts := preload("res://ui/fonts.gd")
 const SIZE := Vector2(1920.0, 1080.0)
 const BANK := 1560.0
 ## Durée du retrait de l'eau jusqu'à la berge.
@@ -27,9 +26,12 @@ const SPEED := 330.0
 ## Hors de l'eau, le temps qu'on tient.
 const DRY_SECONDS := 2.0
 const FILL_SECONDS := 2.2
-const GOLD := Color(1.0, 0.80, 0.28)
-const DANGER := Color(1.0, 0.36, 0.20)
-const PALE := Color(0.96, 0.97, 0.93)
+const Membrane := preload("res://ui/membrane.gd")
+const Caption := preload("res://ui/caption.gd")
+const THEME := preload("res://ui/membrane_theme.tres")
+const GOLD := Membrane.GOAL
+const DANGER := Membrane.DANGER
+const PALE := Membrane.PALE
 ## Cailloux à contourner : centre et rayon.
 const ROCKS := [[Vector2(830, 370), 80.0], [Vector2(1100, 730), 100.0], [Vector2(1310, 390), 62.0]]
 
@@ -50,6 +52,7 @@ var _frame := Control.new()
 var _cell: LivingCell
 var _halo := Sprite2D.new()
 var _marks := Node2D.new()
+var _caption := Caption.new()
 var _title := Label.new()
 var _hint := Label.new()
 var _caps := Node2D.new()
@@ -77,6 +80,7 @@ func _init(world: Node, recipe: PackedByteArray, autoplay: bool) -> void:
 	layer = 90
 	_auto = autoplay
 	_frame.mouse_filter = Control.MOUSE_FILTER_STOP
+	_frame.theme = THEME
 	add_child(_frame)
 	var water := ColorRect.new()
 	water.size = SIZE
@@ -99,17 +103,17 @@ func _init(world: Node, recipe: PackedByteArray, autoplay: bool) -> void:
 	_film.material = _film_skin
 	_film.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_frame.add_child(_film)
-	for entry: Array in [[_title, &"CardTitle", 56, 54.0], [_hint, &"Lead", 30, 134.0]]:
+	# Le verre lit l'écran tel qu'il est sous lui : l'eau, et non une copie plus ancienne.
+	var copy := BackBufferCopy.new()
+	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	_frame.add_child(copy)
+	for entry: Array in [[_title, &"CardTitle", 52], [_hint, &"Lead", 28]]:
 		var label: Label = entry[0]
-		label.add_theme_font_override("font", Fonts.face(entry[1]))
+		label.theme_type_variation = entry[1]
 		label.add_theme_font_size_override("font_size", roundi(entry[2] * Settings.value("text")))
-		label.add_theme_color_override("font_color", PALE)
-		label.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.05, 0.85))
-		label.add_theme_constant_override("outline_size", 12)
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.position = Vector2(0.0, entry[3])
-		label.size = Vector2(SIZE.x, 80.0)
-		_frame.add_child(label)
+		_caption.add_line(label)
+	_caption.position = Vector2(SIZE.x * 0.5, 40.0)
+	_frame.add_child(_caption)
 	_frame.add_child(_caps)
 	_veil.texture = _morning()
 	_veil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -117,7 +121,7 @@ func _init(world: Node, recipe: PackedByteArray, autoplay: bool) -> void:
 	_veil.size = SIZE
 	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_frame.add_child(_veil)
-	_words.add_theme_font_override("font", Fonts.face(&"CardTitle"))
+	_words.theme_type_variation = &"CardTitle"
 	_words.add_theme_font_size_override("font_size", roundi(38 * Settings.value("text")))
 	_words.add_theme_color_override("font_color", Color(0.14, 0.11, 0.06))
 	_words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

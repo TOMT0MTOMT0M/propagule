@@ -15,7 +15,7 @@ const EARTHS: Array[Color] = [
 ## Part de la hauteur de chaque couche, de bas en haut.
 const SHARES: Array[float] = [0.21, 0.17, 0.17, 0.25, 0.20]
 const PARURES := 3
-const PALE := Color(0.96, 0.97, 0.93)
+const PALE := preload("res://ui/membrane.gd").PALE
 const PEARLS := {
 	"stripes": Color(0.78, 0.55, 0.70),
 	"soot": Color(0.16, 0.18, 0.20),
@@ -104,7 +104,7 @@ func _grit(top: float, bottom: float, layer: int) -> void:
 		draw_circle(Vector2(x, y), 1.0 + fposmod(i * 0.37, 1.0) * 3.0, tone)
 
 
-func _deposits(top: float, tall: float) -> void:
+func _deposits(top: float, _tall: float) -> void:
 	for i in Catalog.DEPOSITS.size():
 		var id: String = Catalog.DEPOSITS[i]["id"]
 		var at := Vector2(

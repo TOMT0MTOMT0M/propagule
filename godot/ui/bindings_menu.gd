@@ -92,10 +92,10 @@ func _show_group(group: String) -> void:
 		for kind: String in ["key", "pad"]:
 			var cell := Button.new()
 			cell.custom_minimum_size = Vector2(210.0, 42.0)
-			cell.add_theme_stylebox_override("normal", _chip(0.10))
-			cell.add_theme_stylebox_override("hover", _chip(0.20))
-			cell.add_theme_stylebox_override("pressed", _chip(0.25))
-			var ring := _chip(0.20)
+			cell.add_theme_stylebox_override("normal", Membrane.chip(Color(Membrane.INK, 0.10)))
+			cell.add_theme_stylebox_override("hover", Membrane.chip(Color(Membrane.INK, 0.20)))
+			cell.add_theme_stylebox_override("pressed", Membrane.chip(Color(Membrane.INK, 0.25)))
+			var ring := Membrane.chip(Color(Membrane.INK, 0.20))
 			ring.set_border_width_all(3)
 			ring.border_color = Membrane.INK
 			cell.add_theme_stylebox_override("focus", ring)
@@ -103,13 +103,6 @@ func _show_group(group: String) -> void:
 			line.add_child(cell)
 			_cells[[entry[0], kind]] = cell
 	_refresh()
-
-
-func _chip(alpha: float) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(Membrane.INK, alpha)
-	box.set_corner_radius_all(18)
-	return box
 
 
 func _line(into: Container, words: String) -> HBoxContainer:

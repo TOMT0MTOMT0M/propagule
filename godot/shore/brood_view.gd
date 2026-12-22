@@ -44,7 +44,7 @@ const FULL_BAR := 0.4
 const BAR := Vector2(362.0, 9.0)
 ## Jaune : l'objectif. Le gain est plein et vert d'eau, le prix creux et pâle, jamais rouge. Un
 ## cerne sombre les tient sur le verre clair comme sur le verre sombre.
-const GOAL := Color(1.0, 0.86, 0.28)
+const GOAL := Membrane.GOAL
 const GAIN := Color(0.36, 0.84, 0.74)
 const PRICE := Color(0.90, 0.92, 0.94)
 const EDGE := Color(0.03, 0.12, 0.13, 0.9)
@@ -245,7 +245,11 @@ func _draw_bar(bar: Node2D, share: float, better: bool) -> void:
 	var up := -1.0 if better else 1.0
 	var tip := Vector2(8.0, 16.0)
 	var arrow := PackedVector2Array(
-		[tip + Vector2(0.0, 7.0 * up), tip + Vector2(8.0, -5.0 * up), tip + Vector2(-8.0, -5.0 * up)]
+		[
+			tip + Vector2(0.0, 7.0 * up),
+			tip + Vector2(8.0, -5.0 * up),
+			tip + Vector2(-8.0, -5.0 * up)
+		]
 	)
 	bar.draw_colored_polygon(arrow, tint)
 	arrow.append(arrow[0])

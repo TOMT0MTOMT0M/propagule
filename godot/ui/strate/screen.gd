@@ -15,7 +15,7 @@ const Medal := preload("res://ui/strate/medal.gd")
 const Finds := preload("res://game/progress/finds.gd")
 const PARURES := 3
 const SHADE := Color(0.03, 0.07, 0.08, 0.94)
-const PALE := Color(0.95, 0.97, 0.94)
+const PALE := Membrane.PALE
 const TOP := 150.0
 
 var _tracker: Tracker
@@ -59,7 +59,9 @@ func _init(tracker: Tracker) -> void:
 	add_child(_side)
 	_side.position = Vector2(1410.0, TOP)
 	_build_side()
-	var keys := _pale("LB et RB, ou Page haut et bas : changer de couche", &"Small", Vector2(90.0, 1030.0))
+	var keys := _pale(
+		"LB et RB, ou Page haut et bas : changer de couche", &"Small", Vector2(90.0, 1030.0)
+	)
 	add_child(keys)
 	var upcoming := PackedStringArray()
 	for next in Catalog.NEXT.slice(0, 3):

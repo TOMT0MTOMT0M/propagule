@@ -53,6 +53,7 @@ var _remove: VesicleButton
 var _place: VesicleButton
 var _mirror: VesicleButton
 var _confirm: VesicleButton
+var _wanted := Vector2.ZERO
 
 
 func _init(world: Node, recipe: PackedByteArray, pocket: Array) -> void:
@@ -69,7 +70,9 @@ func _init(world: Node, recipe: PackedByteArray, pocket: Array) -> void:
 	var shade := ColorRect.new()
 	shade.color = Color(0.012, 0.06, 0.07, 0.72)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	shade.size = SIZE
+	# Plus large que le dessin : une fenêtre plus haute ou plus large reste couverte.
+	shade.size = SIZE * 2.0
+	shade.position = -SIZE * 0.5
 	add_child(shade)
 	var shell := Node2D.new()
 	shell.draw.connect(_draw_shell.bind(shell))
@@ -119,9 +122,6 @@ func _process(delta: float) -> void:
 		_wanted = Vector2.ZERO
 	_marks.queue_redraw()
 	_place_panels()
-
-
-var _wanted := Vector2.ZERO
 
 
 func _input(event: InputEvent) -> void:

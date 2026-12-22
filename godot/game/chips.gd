@@ -7,8 +7,7 @@ const GlassBody := preload("res://ui/glass_body.gd")
 const VesicleLabel := preload("res://ui/vesicle_label.gd")
 const HEIGHT := 46.0
 const MARGIN := 48.0
-## Rouge-orangé : le danger, et lui seul.
-const DANGER := Color(1.0, 0.42, 0.20)
+const DANGER := Membrane.DANGER
 
 var _body := GlassBody.new()
 var _labels := {}

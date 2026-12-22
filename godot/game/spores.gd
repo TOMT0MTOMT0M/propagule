@@ -4,7 +4,7 @@ extends Control
 const COUNT := 70
 const SECONDS := 3.2
 ## Jaune : l'objectif atteint.
-const GOLD := Color(1.0, 0.84, 0.30)
+const GOLD := preload("res://ui/membrane.gd").GOAL
 
 var _age := 0.0
 var _seeds: Array[Vector4] = []

@@ -5,7 +5,7 @@ extends "res://bake/curtain.gd"
 
 const Membrane := preload("res://ui/membrane.gd")
 const GlassBody := preload("res://ui/glass_body.gd")
-const Fonts := preload("res://ui/fonts.gd")
+const THEME := preload("res://ui/membrane_theme.tres")
 const WATER := preload("res://ui/loading_water.gdshader")
 const TIPS: Array[String] = [
 	"Une cellule plus large que toi peut t’avaler : garde tes distances.",
@@ -61,6 +61,7 @@ func _init() -> void:
 	_sea.shader = WATER
 	_background.material = _sea
 	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage.theme = THEME
 	_root.add_child(_stage)
 	_spot = _soft_spot()
 	_heart.draw.connect(_draw_heart)
@@ -237,7 +238,7 @@ func _write(text: Label, role: StringName, tall: int, color: Color) -> void:
 	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	text.add_theme_font_override("font", Fonts.face(role))
+	text.theme_type_variation = role
 	text.add_theme_font_size_override("font_size", tall)
 	text.add_theme_color_override("font_color", color)
 	_stage.add_child(text)

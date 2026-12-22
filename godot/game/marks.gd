@@ -3,8 +3,9 @@ extends Node2D
 ## rivales. La forme dit le sens, la couleur le confirme.
 
 const Lineages := preload("res://game/lineages.gd")
+const Membrane := preload("res://ui/membrane.gd")
 const Fonts := preload("res://ui/fonts.gd")
-const DANGER := Color(0.93, 0.30, 0.12)
+const DANGER := Membrane.DANGER
 const SHIELD := Color(1.0, 0.99, 0.92)
 ## Une menace est signalée à moins de tant de rayons du joueur, membrane à membrane.
 const ALERT := 1.2
