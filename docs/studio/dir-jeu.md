@@ -13,6 +13,10 @@ Décisions 66 à 71. Après les lots 1 à 3, ces deux specs passent devant le re
 
 ## État
 
+- 22/12, arrêt sur quota (ordre du producteur) : deux agents arrêtés en cours de lot (pics d'entrée dans la Trame ; `shore.den` étalé), **rien de commité, aucun parcours joué**, aucune fenêtre Godot à moi.
+  - Leurs fichiers ont été remis à l'état commité ; le travail commencé, non prouvé, est gardé hors dépôt dans `out/essaim/dir-jeu/perf/arret-2212-non-prouve.patch` (380 lignes : `editor/trame*.gd`, `game/game.gd`, `game/trame_passage.gd`, `shore/den.gd`, `shore/shore_stage.gd`) : à relire avant de s'en servir, pas à appliquer les yeux fermés.
+  - Reprise : même ordre que ci-dessous (Trame, `shore.den`, portée de nuit, chargements, cellule) ; tour de fenêtre entre mes agents par `mkdir out/essaim/dir-jeu/window.lock`.
+
 - 22/12, 21 h 15 : **chantier images par seconde, état pour reprise mémoire vide.** Consignes en vigueur : plus de note de lot au producteur (seulement blocage ou fin de liste) ; chaque lot commité va dans la file de `perf.md` et ici ; avant toute fenêtre Godot, `test -e out/studio/perf.lock` et pas aux minutes 00-10 ni 30-40 ; parcours réussi avant chaque commit de rive ; suivre `docs/optimisation/methode-grands-studios.md` ; mon levier n'est pas la moyenne (tenue par la carte) mais les **pics** et les **chargements**.
   - Commités, parcours complet réussi (`out/essaim/dir-jeu/perf/lot2/`, 20 captures, 0 erreur ; `perf/complet/` pour le lot 1 seul) : lot 1 HUD (`a41fd5d`) ; captures de parcours écrites dans un fil (`game/photographer.gd`, outil : les captures ne faussent plus la liste des pics) ; portée de l'aube posée un petit par image (`shore_stage.gd` `_brood` : 664 ms → 435 ms au plus).
   - Outil à réutiliser : `bash scripts/tour.sh <dossier> "--perf=T:/propagule/<dossier>/perf.txt"` donne les pics par étape avec la part des scripts, les pipelines et les nœuds créés. Durées des étapes de chargement de la rive : `%APPDATA%/Godot/app_userdata/PROPAGULE/cache/timings_shore.json`.
