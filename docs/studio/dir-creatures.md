@@ -162,5 +162,7 @@ L'image est portée par `dir-monde` ; ceci est la part des créatures. Chaque d�
 
 ## Notes au producteur
 
+- 22/12 : deux fiches de référence écrites par des agents Haiku, non relues en détail : `docs/references/yeux.md` (lot B : pas de blanc, pupille selon le mode de vie, éclat nocturne selon l'angle, œil enfoncé) et `docs/references/ailes-repliees.md` (lots A et C : repli en éventail puis plis, pattes traînées en arrière ou collées au bord de la voile, atterrissage en 0,5 s ailes en frein). Lacunes notées dans les fiches (durées précises, translucidité, iris).
+
 - 22/12 : plans « éditeur de créature » et « chaque partie différente » écrits ci-dessus, sans code ; remarques sur l'œil, les pattes en vol et les touffes dans le dos rangées dans les lots B et C.
 - 22/12 : tableau écrit, lecture faite, briefs A, B, C prêts. Rien lancé, rien vérifié. En attente du feu vert.
