@@ -6,6 +6,7 @@
 use crate::families;
 use creature_core::cell::CellRecipe;
 use creature_core::part::{implied, Spot, PART_SIZE_RANGE, UNDER};
+use creature_core::trame::seat;
 use creature_core::{Diet, Layout, Part, PartKind, Place, Recipe, RecipeError};
 
 /// Taille des choix encodés.
@@ -111,26 +112,34 @@ impl TrameChoices {
     }
 }
 
-/// Le corps de cette cellule, avec ces choix. Une place hors du corps, ou qui ne convient pas à
-/// la pièce, est refusée ; une taille hors bornes y est ramenée.
+/// Le corps de cette cellule, avec ces choix. Une place qui n'est sur aucune ligne de trame faite
+/// pour la pièce est refusée ([`RecipeError::OffTrame`]) ; une taille hors bornes y est ramenée.
 pub fn compose(cell: &CellRecipe, choices: &TrameChoices) -> Result<Recipe, RecipeError> {
     let (_, body) = families::heir(cell)?;
+    let seated = |kind, place: Option<Place>| match place {
+        Some(place) => seat(&body, kind, place)
+            .map(Some)
+            .ok_or(RecipeError::OffTrame { kind }),
+        None => Ok(None),
+    };
+    let mouth_place = seated(PartKind::Mouth, choices.mouth)?;
+    let eyes_place = seated(PartKind::Eye, choices.eyes)?;
     let layout = Layout::of(&body);
     let [mouth, eyes] = implied(&layout);
     let scaled =
         |size: u16, pc: u8, (low, high): (u8, u8)| size * u16::from(pc.clamp(low, high)) / 100;
     let mut parts = Vec::new();
     // Une pièce laissée d'office ne s'écrit pas : le corps reste celui de l'héritage.
-    if choices.mouth.is_some() || choices.mouth_size != 100 {
+    if mouth_place.is_some() || choices.mouth_size != 100 {
         parts.push(Part {
-            place: choices.mouth.unwrap_or(mouth.place),
+            place: mouth_place.unwrap_or(mouth.place),
             size: scaled(mouth.size, choices.mouth_size, MOUTH_SIZE_PC),
             ..mouth
         });
     }
-    if choices.eyes.is_some() || choices.eyes_size != 100 || choices.eye_pairs > 1 {
+    if eyes_place.is_some() || choices.eyes_size != 100 || choices.eye_pairs > 1 {
         let size = scaled(eyes.size, choices.eyes_size, EYES_SIZE_PC);
-        let first = choices.eyes.unwrap_or(eyes.place);
+        let first = eyes_place.unwrap_or(eyes.place);
         parts.push(eyes_at(&layout, first, size));
         if choices.eye_pairs > 1 {
             let (back, front) = SECOND_PAIR_ATTACH;

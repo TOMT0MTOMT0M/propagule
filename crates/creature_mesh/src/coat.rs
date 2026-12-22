@@ -349,7 +349,10 @@ fn placed_eyes(mesh: &CreatureMesh, part: &Part) -> Vec<Eye> {
         .unwrap_or((seat.from + way * seat.radius, way));
     let ahead = Vec3::new(axis.x, 0.0, axis.z).normalize_or(Vec3::Z);
     let cube = (f32::from(part.place.attach) / 255.0).powi(3);
-    let tilt = (GAZE_TILT_PM.0 as f32 + GAZE_TILT_PM.1 as f32 * cube) * 0.001;
+    let tilt = (GAZE_TILT_PM.0 as f32
+        + GAZE_TILT_PM.1 as f32 * cube
+        + GAZE_TILT_PM.2 as f32 * cube * cube)
+        * 0.001;
     let out = (normal + ahead * tilt).normalize_or(way);
     globes(globe(seat.bone, axis, up, hit, out, radius), part.mirrored)
 }

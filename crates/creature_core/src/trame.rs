@@ -48,6 +48,32 @@ pub struct Line {
     pub points: Vec<LinePoint>,
 }
 
+/// Écart permis entre une place et sa ligne, en pas d'attache et d'angle.
+const SLACK: u8 = 1;
+
+/// La place, ramenée sur la ligne de ce corps qui porte ce genre de pièce ; `None` si elle n'est
+/// sur aucune. Un œil droit vaut l'œil gauche dont il est l'image.
+pub fn seat(recipe: &Recipe, kind: PartKind, place: Place) -> Option<Place> {
+    trame_lines(recipe).iter().find_map(|line| {
+        if !line.kind.carries(kind) {
+            return None;
+        }
+        let on = || line.points.iter().map(|p| p.place);
+        let on = || on().filter(|p| p.segment == place.segment);
+        let angle = on().next()?.angle;
+        let low = on().map(|p| p.attach).min()?;
+        let high = on().map(|p| p.attach).max()?;
+        let turned = |a: u8| place.angle.wrapping_sub(a).min(a.wrapping_sub(place.angle));
+        let near = turned(angle).min(turned(angle.wrapping_neg())) <= SLACK;
+        let along = low.saturating_sub(SLACK)..=high.saturating_add(SLACK);
+        (near && along.contains(&place.attach)).then_some(Place {
+            attach: place.attach.clamp(low, high),
+            angle,
+            ..place
+        })
+    })
+}
+
 pub fn trame_lines(recipe: &Recipe) -> Vec<Line> {
     let layout = Layout::of(recipe);
     let placed = layout.segments();

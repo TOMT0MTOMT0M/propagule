@@ -65,6 +65,8 @@ pub struct Body {
     pub upright_pm: u64,
     /// Flexion moyenne des pattes, en degrés.
     pub leg_flexion: u64,
+    /// Du talon le plus en arrière au doigt le plus en avant, en Z.
+    pub stance_z_mm: (i32, i32),
     /// Poids sur la section des os d'appui.
     pub bone_stress_kpa: u64,
 
@@ -259,6 +261,12 @@ impl Body {
             let n = feet.len() as u64;
             let mut bone_section = 0;
             let mut flexion = (0, 0);
+            let soles = feet
+                .iter()
+                .map(|f| (placed[f.tip].start[2], placed[f.tip].end[2]));
+            body.stance_z_mm = soles.fold((i32::MAX, i32::MIN), |(lo, hi), (a, b)| {
+                (lo.min(a).min(b), hi.max(a).max(b))
+            });
             for foot in &feet {
                 let shape = usize::from(genes[foot.tip].foot.code());
                 body.leg_length_mm += foot.length * FOOT_LENGTH_PM[shape] / 1_000;

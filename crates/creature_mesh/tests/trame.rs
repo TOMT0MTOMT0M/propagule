@@ -1,6 +1,7 @@
 use creature_core::cell::{presets, random_cell, CellRecipe};
 use creature_core::{
-    decode, encode, trame_lines, Capabilities, Diet, LineKind, PartKind, Place, Recipe, Senses,
+    decode, encode, trame_lines, Capabilities, Diet, LineKind, PartKind, Place, Recipe,
+    RecipeError, Senses,
 };
 use creature_mesh::trame::CHOICES_BYTES;
 use creature_mesh::{build, compose, dress, families, Pattern, Quality, TrameChoices};
@@ -59,6 +60,9 @@ fn choices_change_the_senses_and_the_recipe_is_enough() {
         assert!(side.field_deg > front.field_deg, "{told}");
         assert!(side.overlap_deg < front.overlap_deg, "{told}");
         assert!(side.blind_rear < front.blind_rear, "{told}");
+        // Yeux franchement en avant : environ 170° de champ, dont 100° vus des deux yeux.
+        assert!((150..=195).contains(&front.field_deg), "{told}");
+        assert!((85..=120).contains(&front.overlap_deg), "{told}");
         assert!(two.blind_rear < front.blind_rear, "{told}");
 
         let segment = on(&body, LineKind::Flank, 0).segment;
@@ -111,6 +115,39 @@ fn malformed_choices_are_refused() {
         ..Default::default()
     };
     assert!(compose(&presets::player(), &nowhere).is_err());
+}
+
+/// Le serveur refuse ce que l'écran empêche : une pièce hors des lignes faites pour elle.
+#[test]
+fn parts_stay_on_their_trame_lines() {
+    let cell = presets::player();
+    let body = families::heir(&cell).unwrap().1;
+    let mouth = |place| {
+        let choices = TrameChoices {
+            mouth: Some(place),
+            ..Default::default()
+        };
+        compose(&cell, &choices)
+    };
+    let eyes = |place| {
+        let choices = TrameChoices {
+            eyes: Some(place),
+            ..Default::default()
+        };
+        compose(&cell, &choices)
+    };
+    let chin = on(&body, LineKind::Ventral, 1_000);
+    let beside = Place { angle: 127, ..chin };
+    assert_eq!(mouth(chin).unwrap(), mouth(beside).unwrap());
+    let off = |kind| Err(RecipeError::OffTrame { kind });
+    assert_eq!(
+        mouth(on(&body, LineKind::Dorsal, 500)),
+        off(PartKind::Mouth)
+    );
+    assert_eq!(eyes(chin), off(PartKind::Eye));
+    for kind in [LineKind::Dorsal, LineKind::Crown, LineKind::Flank] {
+        assert!(eyes(on(&body, kind, 1_000)).is_ok());
+    }
 }
 
 /// La peau pose l'œil là où la recette le dit, à la distance d'un rayon de tête au plus.

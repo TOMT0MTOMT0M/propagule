@@ -184,11 +184,16 @@ pub const IMPLIED_EYE_ANGLE: u8 = 48;
 pub const IMPLIED_MOUTH_PM: i32 = 620;
 /// Angle de la ligne haute des yeux. À régler.
 pub const CROWN_ANGLE: u8 = 20;
-/// Demi-ouverture du cône d'un œil. À régler.
-pub const EYE_HALF_ANGLE_DEG: i64 = 80;
-/// Ouverture de l'orbite vers l'avant : à l'arrière de la tête, puis ce qui s'ajoute au museau
-/// (croît comme le cube de l'attache). À régler.
-pub const GAZE_TILT_PM: (i64, i64) = (250, 2_500);
+/// Demi-ouverture du cône d'un œil de côté, puis d'un œil tourné vers l'avant, dont l'orbite plus
+/// profonde rétrécit le champ. À régler.
+pub const EYE_HALF_ANGLE_DEG: (i64, i64) = (80, 68);
+/// Ouverture de l'orbite vers l'avant : à l'arrière de la tête, puis ce qui s'ajoute au museau,
+/// comme le cube de l'attache et comme sa puissance sixième. Le dernier terme ne touche que les
+/// yeux franchement en avant. À régler.
+pub const GAZE_TILT_PM: (i64, i64, i64) = (250, 2_500, 7_000);
+/// Puissance sixième de l'attache à partir de laquelle l'œil est tout à fait en avant (attache
+/// d'environ 198, la plus avancée des lignes de trame). À régler.
+pub const FRONT_EYE_PM: i64 = 210;
 /// Portée de vue de nuit d'un œil de 1 mm ; elle croît comme le diamètre à la puissance 2/3 :
 /// 45 % de la portée de jour pour 20 mm. À régler.
 pub const NIGHT_SIGHT_PM: u64 = 61;

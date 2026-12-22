@@ -127,6 +127,10 @@ pub enum RecipeError {
         part: usize,
     },
     SeveralMouths,
+    /// Place choisie qui n'est sur aucune ligne de trame portant ce genre de pièce.
+    OffTrame {
+        kind: PartKind,
+    },
 }
 
 impl fmt::Display for RecipeError {

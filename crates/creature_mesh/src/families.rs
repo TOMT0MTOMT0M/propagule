@@ -24,7 +24,7 @@ impl Draft {
     /// Voile en éventail : un bras dédoublé, puis des rayons qui partent tous de son bout. Le
     /// premier rayon est le bord d'attaque ; il a deux phalanges, la seconde longue de `tip`.
     /// `flank` : écart au bout entre le dernier rayon et le flanc.
-    fn fan(
+    pub(crate) fn fan(
         &mut self,
         on: (usize, u8),
         arm: &[Arm],

@@ -14,6 +14,7 @@ pub mod anatomy;
 pub mod brood;
 pub mod coat;
 pub mod families;
+pub mod fauna;
 pub mod field;
 pub mod mesher;
 pub mod refine;

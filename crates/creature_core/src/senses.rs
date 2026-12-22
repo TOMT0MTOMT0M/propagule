@@ -105,12 +105,13 @@ impl Senses {
                 let night = (bright * NIGHT_SIGHT_PM / 1_000).min(1_000);
                 self.night_pm = self.night_pm.max(night);
                 let gaze = gaze(layout, place);
+                let cone = cos_turn(half_angle_deg(place.attach), 180);
                 let from = spot.position.map(i64::from);
                 let snout =
                     |b: &&Ball| b.source == usize::from(place.segment) && b.along > spot.along;
                 let body: Vec<&Ball> = balls.iter().filter(|b| !snout(b)).collect();
                 for (ray, seen) in seen[side].iter_mut().enumerate() {
-                    *seen |= sees(from, gaze, ray, &body);
+                    *seen |= sees(from, (gaze, cone), ray, &body);
                 }
             }
         }
@@ -131,6 +132,17 @@ impl Senses {
     }
 }
 
+/// Attache à la puissance sixième, en millièmes.
+fn sixth_pm(attach: u8) -> i64 {
+    i64::from(attach).pow(6) * 1_000 / 255i64.pow(6)
+}
+
+/// Demi-ouverture du cône, plus étroite à mesure que l'œil passe à l'avant de la tête.
+fn half_angle_deg(attach: u8) -> i64 {
+    let (side, front) = EYE_HALF_ANGLE_DEG;
+    side - (side - front) * sixth_pm(attach).min(FRONT_EYE_PM) / FRONT_EYE_PM
+}
+
 /// Direction du regard d'un œil, en [`UNIT`].
 fn gaze(layout: &Layout, place: Place) -> [i64; 3] {
     let source = usize::from(place.segment);
@@ -146,7 +158,9 @@ fn gaze(layout: &Layout, place: Place) -> [i64; 3] {
         ahead = [0, 0, UNIT];
     }
     let cube = i64::from(place.attach).pow(3);
-    let tilt = GAZE_TILT_PM.0 + GAZE_TILT_PM.1 * cube / 255i64.pow(3);
+    let tilt = GAZE_TILT_PM.0
+        + GAZE_TILT_PM.1 * cube / 255i64.pow(3)
+        + GAZE_TILT_PM.2 * sixth_pm(place.attach) / 1_000;
     unit(std::array::from_fn(|k| out[k] + ahead[k] * tilt / 1_000))
 }
 
@@ -169,10 +183,9 @@ fn balls(layout: &Layout) -> Vec<Ball> {
 }
 
 /// Le rayon 0 part droit devant, puis on tourne vers la gauche.
-fn sees(from: [i64; 3], gaze: [i64; 3], ray: usize, balls: &[&Ball]) -> bool {
+fn sees(from: [i64; 3], (gaze, cone): ([i64; 3], i64), ray: usize, balls: &[&Ball]) -> bool {
     let half = RAYS as i64 / 2;
     let (x, z) = (sin_turn(ray as i64, half), cos_turn(ray as i64, half));
-    let cone = cos_turn(EYE_HALF_ANGLE_DEG, 180);
     if dot([x, 0, z], gaze) < cone * UNIT {
         return false;
     }
