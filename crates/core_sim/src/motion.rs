@@ -11,10 +11,16 @@ use crate::{Vec2, UNITS_PER_UM};
 const HEADING_PER_RADIAN: i64 = 683_565_276;
 /// Vitesse, en unités par pas et par racine de rayon, quand poussée = traînée.
 const SPEED_SCALE: i64 = 75;
+/// Racine du rayon de départ d'un joueur (20 µm). Au-delà, l'allure ne suit la taille qu'à
+/// moitié : une grande cellule ne rattrape pas une plus petite à coup sûr.
+const MIDDLE_ROOT: i64 = 143;
+/// La traînée grandit avec l'allure : elle double à cette vitesse (environ 108 µm/s). Un corps
+/// bardé de battants y gagne donc de moins en moins.
+const HEAVY_WATER: i64 = 3_700;
 /// Inertie du milieu entraîné, par racine de rayon, en 1024e.
 const INERTIA_SCALE: i64 = 14;
 /// Le battant balaie autour de son ancrage : son couple dépasse poussée × bras de levier.
-const TORQUE_GAIN: i64 = 8;
+const TORQUE_GAIN: i64 = 6;
 /// Correction de cap : gain sur l'écart, et amortissement en pas.
 const TURN_GAIN: i64 = 3;
 const TURN_DAMPING: i64 = 5;
@@ -113,14 +119,16 @@ impl Body {
 
     fn accelerate(&mut self, stats: &CellStats, thrust: Vec2, torque: i64) {
         let root = i64::from(self.radius).isqrt();
-        let speed = SPEED_SCALE * root;
+        let speed = SPEED_SCALE * root.min((root + MIDDLE_ROOT) / 2);
         // Une grande cellule met plus de temps à changer d'allure.
         let inertia = |own: i32| (i64::from(own) * INERTIA_SCALE * root / 1024).max(1);
         let mass = inertia(stats.mass);
 
         let local = self.vel.rotated(self.angle().wrapping_neg());
+        let water = HEAVY_WATER + i64::from(self.vel.length());
         let gain = |push: i32, vel: i32, drag: i32| {
-            ((i64::from(push) * speed - i64::from(vel) * i64::from(drag)) / mass) as i32
+            let drag = i64::from(vel) * i64::from(drag) * water / HEAVY_WATER;
+            ((i64::from(push) * speed - drag) / mass) as i32
         };
         let change = Vec2 {
             x: gain(thrust.x, local.x, stats.drag_forward),

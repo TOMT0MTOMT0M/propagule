@@ -32,6 +32,14 @@ pub const BURST_VIGOR: i32 = UNIT * 8 / 5;
 /// Pas entre la fin d'un effort et le suivant.
 pub const BURST_RECHARGE: u32 = 90;
 
+/// Une poursuite de la même proie s'arrête au bout de ce temps (4 s) : le chasseur est essoufflé.
+/// Sa poussée baisse peu à peu jusque-là.
+pub const CHASE_LIMIT: u32 = 120;
+/// Pas d'essoufflement (6 s) : une cellule sauvage ne chasse plus, un joueur nage moins fort.
+pub const WINDED: u32 = 180;
+/// Poussée d'une cellule essoufflée, hors effort, en [`UNIT`].
+pub const WINDED_VIGOR: i32 = UNIT * 3 / 5;
+
 /// Un même prédateur ne récompense un frôlement qu'une fois dans ce délai (une minute).
 pub const GRAZE_MEMORY: u32 = 1_800;
 
@@ -40,6 +48,14 @@ pub const SURPLUS_SHARE: i32 = 2;
 
 pub fn food_matter(kind: u8) -> i32 {
     FOOD_MATTER[usize::from(kind.min(FOOD_KINDS - 1))]
+}
+
+/// Poussée hors effort après `chase` pas de poursuite, en [`UNIT`]. La même pour tous.
+pub fn breath(chase: u32, winded: bool) -> i32 {
+    if winded {
+        return WINDED_VIGOR;
+    }
+    UNIT - (UNIT - WINDED_VIGOR) * chase.min(CHASE_LIMIT) as i32 / CHASE_LIMIT as i32
 }
 
 /// Digestion d'un pas : un quart plus vite en appétit, sans cumul.
@@ -55,7 +71,7 @@ pub fn appetite(rate: i32, streak: u32) -> i32 {
 /// l'essentiel pour grandir ; une cellule sauvage en vit, sinon elle viderait le milieu.
 pub fn energy_from(digested: i32, player: bool) -> i32 {
     if player {
-        digested / 4
+        digested / 3
     } else {
         digested
     }
@@ -99,9 +115,35 @@ pub fn can_eat(eater_radius: i32, prey_radius: i32) -> bool {
 /// Palier transmis qui termine la phase : le quatrième.
 pub const PHASE_GOAL_TIER: u8 = 6;
 
-/// Fenêtre des bouches : sous un tiers du rayon du mangeur, une proie est trop petite.
+/// Fenêtre des bouches : sous un cinquième du rayon du mangeur, une proie est trop petite.
+/// Les plus petites proies restent donc prenables jusqu'au palier qui termine la phase.
 pub fn too_small(eater_radius: i32, prey_radius: i32) -> bool {
-    i64::from(prey_radius) * 3 < i64::from(eater_radius)
+    i64::from(prey_radius) * 5 < i64::from(eater_radius)
+}
+
+/// Pourquoi une cellule n'en avale pas une autre. Les codes sont stables, 0 = elle peut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum MealRefusal {
+    /// Trop grosse : son rayon dépasse les quatre cinquièmes de celui du mangeur.
+    TooBig = 1,
+    /// Trop petite : elle file hors de la bouche (fenêtre des bouches).
+    TooSmall = 2,
+    /// Même lignée : une sœur.
+    Kin = 3,
+    /// Répit de naissance.
+    Shielded = 4,
+}
+
+/// Ce que la taille seule interdit. `window` : fenêtre des bouches active.
+pub fn size_refusal(window: bool, eater_radius: i32, prey_radius: i32) -> Option<MealRefusal> {
+    if !can_eat(eater_radius, prey_radius) {
+        Some(MealRefusal::TooBig)
+    } else if window && too_small(eater_radius, prey_radius) {
+        Some(MealRefusal::TooSmall)
+    } else {
+        None
+    }
 }
 
 /// Énergie perdue au contact d'un prédateur qui n'avale pas.
@@ -126,7 +168,7 @@ fn square_um(radius: i32) -> i64 {
 
 /// Matière à digérer pour quitter ce palier.
 pub fn growth_needed(tier: u8) -> i32 {
-    (square_um(tier_radius(tier)) * 3_600) as i32
+    (square_um(tier_radius(tier)) * 4_200) as i32
 }
 
 /// Matière que rend une cellule mangée.
@@ -145,9 +187,11 @@ pub fn gut_capacity(stats: &CellStats, radius: i32) -> i32 {
     (square_um(radius) * i64::from(stats.area) * 400 / i64::from(UNIT)) as i32
 }
 
-/// Matière que les cornues transforment en un pas.
+/// Matière transformée en un pas : par les cornues, et un peu par le corps lui-même. Une petite
+/// cornue digère ainsi toujours plus que l'entretien et la nage ne coûtent.
 pub fn digestion_rate(stats: &CellStats, radius: i32) -> i32 {
-    (square_um(radius) * i64::from(stats.digestion) * 72 / i64::from(UNIT)) as i32
+    let power = i64::from(stats.digestion) * 72 + i64::from(stats.area);
+    (square_um(radius) * power / i64::from(UNIT)) as i32
 }
 
 /// Coût d'entretien d'un pas : la membrane (proportionnelle au rayon) et les organites.

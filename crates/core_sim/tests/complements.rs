@@ -1,10 +1,14 @@
 //! Règles de la spec 009.
 
-use core_sim::rules::{tier_radius, too_small, touch_cost, MAX_TIER};
-use core_sim::{
-    Action, Complements, SimEvent, SiteModifiers, SpeciesConfig, Temperament, World, WorldConfig,
+use core_sim::rules::{
+    digestion_rate, energy_from, swim_cost, tier_radius, too_small, touch_cost, upkeep, MAX_TIER,
+    PHASE_GOAL_TIER, PLAYER_START_TIER,
 };
-use creature_core::cell::presets;
+use core_sim::{
+    Action, CellRecipe, Complements, MealRefusal, SimEvent, SiteModifiers, SpeciesConfig,
+    Temperament, World, WorldConfig,
+};
+use creature_core::cell::{presets, CellStats, OrganelleKind, SIZE_RANGE};
 
 fn full(site: u8) -> WorldConfig {
     WorldConfig {
@@ -41,8 +45,9 @@ fn all_rules_on_a_site_stay_deterministic() {
 
 #[test]
 fn a_giant_cannot_eat_the_tiny_and_a_touch_costs_energy() {
-    assert!(too_small(tier_radius(7), tier_radius(3)));
-    assert!(!too_small(tier_radius(3), tier_radius(0)));
+    assert!(too_small(tier_radius(7), tier_radius(1)));
+    // L'espèce la plus nombreuse (palier 1) reste mangeable jusqu'au bout de la phase.
+    assert!(!too_small(tier_radius(PHASE_GOAL_TIER), tier_radius(1)));
     // Sans la fenêtre, le géant finit par gober le tout petit ; avec, jamais.
     let hunter = SpeciesConfig {
         recipe: presets::large(),
@@ -68,6 +73,58 @@ fn a_giant_cannot_eat_the_tiny_and_a_touch_costs_energy() {
         assert_eq!(dead, !window);
     }
     assert_eq!(touch_cost(2_000), 300);
+}
+
+/// Même la plus petite cornue permise par l'éditeur nourrit une cellule qui nage sans arrêt.
+#[test]
+fn a_full_gut_always_pays_for_swimming() {
+    let mut organelles = presets::player().organelles().to_vec();
+    let retort = organelles
+        .iter()
+        .position(|o| o.kind == OrganelleKind::Retort);
+    organelles.remove(retort.unwrap());
+    let last = organelles
+        .iter_mut()
+        .find(|o| o.kind == OrganelleKind::Retort);
+    last.unwrap().size = SIZE_RANGE.0;
+    let lean = CellRecipe::new(*presets::player().rim(), organelles).unwrap();
+    for recipe in [presets::player(), lean] {
+        let stats = CellStats::of(&recipe);
+        let effort = stats.beaters.iter().map(|b| i64::from(b.strength)).sum();
+        for tier in PLAYER_START_TIER..=MAX_TIER {
+            let radius = tier_radius(tier);
+            let gain = energy_from(digestion_rate(&stats, radius), true);
+            let cost = upkeep(&stats, radius) + swim_cost(&stats, radius, effort);
+            assert!(gain > cost, "tier {tier}: {gain} for {cost}");
+        }
+    }
+}
+
+#[test]
+fn a_refused_meal_says_why() {
+    let config = WorldConfig {
+        wild: vec![],
+        food: 0,
+        complements: Complements::ALL,
+        ..WorldConfig::default()
+    };
+    let mut world = World::new(1, config);
+    world.join(1);
+    world.join(2);
+    let cell = |w: &World, p| w.player(p).unwrap().cell;
+    let (a, b) = (cell(&world, 1), cell(&world, 2));
+    assert_eq!(world.meal_refusal(a, b), Some(MealRefusal::TooBig));
+    world.force_tier(1, 5);
+    assert_eq!(world.meal_refusal(a, b), Some(MealRefusal::Shielded));
+    (0..300).for_each(|_| world.step());
+    assert_eq!(world.meal_refusal(a, b), None);
+    world.force_tier(1, MAX_TIER);
+    world.force_tier(2, 1);
+    assert_eq!(world.meal_refusal(a, b), Some(MealRefusal::TooSmall));
+    world.apply(1, Action::Divide).unwrap();
+    let sister = world.cells().last().unwrap().id;
+    assert_eq!(world.meal_refusal(a, sister), Some(MealRefusal::Kin));
+    assert_eq!(MealRefusal::TooBig as u8, 1);
 }
 
 #[test]

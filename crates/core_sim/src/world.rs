@@ -1,16 +1,16 @@
 use creature_core::cell::angle::UNIT;
 use creature_core::cell::{encode, presets, random_cell, CellRecipe, CellStats, OrganelleKind};
 
-use crate::behavior::{think, Mind, Temperament, THINK_PERIOD};
+use crate::behavior::{give_up, pursued, think, Mind, Temperament, THINK_PERIOD};
 use crate::complements::{Complements, Death, Experience, Report, SiteModifiers};
 use crate::forage::{grain_kind, scatter, Forage};
 use crate::grid::Grid;
 use crate::motion::Body;
 use crate::rules::{
-    appetite, burst_cost, burst_floor, burst_ticks, can_eat, digestion_rate, energy_capacity,
-    energy_from, food_matter, growth_needed, gut_capacity, matter_of, percent, swim_cost,
-    tier_radius, too_small, touch_cost, upkeep, BURST_RECHARGE, BURST_VIGOR, FOOD_RADIUS, MAX_TIER,
-    PLAYER_START_TIER, STREAK_WINDOW,
+    appetite, breath, burst_cost, burst_floor, burst_ticks, can_eat, digestion_rate,
+    energy_capacity, energy_from, food_matter, growth_needed, gut_capacity, matter_of, percent,
+    swim_cost, tier_radius, too_small, touch_cost, upkeep, BURST_RECHARGE, BURST_VIGOR,
+    CHASE_LIMIT, FOOD_RADIUS, MAX_TIER, PLAYER_START_TIER, STREAK_WINDOW, WINDED,
 };
 use crate::{Rng, Vec2, BIRTH_SHIELD, RESPAWN_DELAY, RNG_VERSION, RULES_VERSION, UNITS_PER_UM};
 
@@ -70,6 +70,11 @@ pub struct Cell {
     pub burst: u32,
     /// Pas à attendre avant le prochain effort.
     pub recharge: u32,
+    /// Proie poursuivie, 0 sans poursuite, et souffle déjà dépensé, en pas.
+    pub quarry: u32,
+    pub chase: u32,
+    /// Pas d'essoufflement restants, après une poursuite trop longue.
+    pub winded: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -236,8 +241,8 @@ impl Default for WorldConfig {
         };
         Self {
             size_um: 2_048,
-            food: 2_600,
-            food_per_tick: 5,
+            food: 3_900,
+            food_per_tick: 8,
             player_recipe: presets::player(),
             player_tier: PLAYER_START_TIER,
             wild: vec![
@@ -488,7 +493,7 @@ impl World {
             }
             h.write_vec(c.wish);
             h.write(c.sister_of.map_or(-1, i64::from));
-            for v in [c.shield, c.burst, c.recharge] {
+            for v in [c.shield, c.burst, c.recharge, c.quarry, c.chase, c.winded] {
                 h.write(i64::from(v));
             }
         }
@@ -554,22 +559,29 @@ impl World {
         let cell_grid = self.cell_grid();
         let food_grid = Grid::new(self.size, self.food.iter().map(|f| f.pos));
         let glowing = self.glowing();
+        let window = self.config.complements.mouth_window;
         for i in 0..self.cells.len() {
             let cell = &self.cells[i];
+            let thinks = self.tick.wrapping_add(cell.id).is_multiple_of(THINK_PERIOD);
             if let Some(owner) = cell.owner {
                 if let Some(p) = find(&self.players, owner, |p| p.id) {
                     self.cells[i].wish = self.players[p].wish;
                 }
-            } else if self.tick.wrapping_add(cell.id).is_multiple_of(THINK_PERIOD) {
+                if thinks {
+                    let quarry = pursued(i, &self.cells, &cell_grid, window);
+                    self.pursue(i, quarry);
+                }
+            } else if thinks {
                 let mind = Mind {
                     temperament: self.temperament(cell.species),
                     sated: self.sated(cell),
                     starving: cell.energy < self.energy_capacity(cell) / 4,
                     light: self.config.site.light,
-                    window: self.config.complements.mouth_window,
+                    winded: cell.winded > 0,
+                    window,
                     glowing: &glowing,
                 };
-                self.cells[i].wish = think(
+                let (wish, quarry) = think(
                     i,
                     &self.cells,
                     &cell_grid,
@@ -579,6 +591,27 @@ impl World {
                     self.size,
                     &mut self.rng,
                 );
+                self.cells[i].wish = wish;
+                self.pursue(i, quarry);
+            }
+        }
+    }
+
+    /// Compte le souffle d'une poursuite, à chaque décision. Même règle pour tous ; au bout, une
+    /// cellule sauvage se détourne, un joueur garde son cap mais ralentit.
+    fn pursue(&mut self, index: usize, quarry: u32) {
+        let target = find(&self.cells, quarry, |c| c.id).map(|i| self.cells[i].body.pos);
+        let c = &mut self.cells[index];
+        c.chase = if quarry != 0 && quarry == c.quarry && c.winded == 0 {
+            c.chase + THINK_PERIOD
+        } else {
+            c.chase.saturating_sub(THINK_PERIOD)
+        };
+        c.quarry = quarry;
+        if c.chase >= CHASE_LIMIT {
+            (c.quarry, c.chase, c.winded) = (0, 0, WINDED);
+            if let Some(at) = target.filter(|_| c.owner.is_none()) {
+                c.wish = give_up(c.body.pos, at);
             }
         }
     }
@@ -586,6 +619,7 @@ impl World {
     fn swim_and_spend(&mut self) {
         for c in &mut self.cells {
             c.shield = c.shield.saturating_sub(1);
+            c.winded = c.winded.saturating_sub(1);
             let stats = &self.species[usize::from(c.species)].stats;
             let player = c.owner.and_then(|id| find(&self.players, id, |p| p.id));
             let pressing = player.is_some_and(|p| self.players[p].pressing);
@@ -598,7 +632,7 @@ impl World {
             // À court d'énergie, la cellule nage encore, à demi-force.
             let vigor = match (c.burst > 0, c.energy > 0) {
                 (true, _) => BURST_VIGOR,
-                (false, true) => UNIT,
+                (false, true) => breath(c.chase, c.winded > 0),
                 (false, false) => UNIT / 2,
             };
             let heavy = self.config.complements.surplus_effects
@@ -1005,6 +1039,9 @@ impl World {
             sister_of: None,
             burst: 0,
             recharge: 0,
+            quarry: 0,
+            chase: 0,
+            winded: 0,
             body: Body {
                 pos,
                 heading: self.rng.next_u64() as u32,

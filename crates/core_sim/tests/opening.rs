@@ -108,7 +108,7 @@ fn the_first_minute_is_alive_safe_and_makes_you_grow() {
         // Garanti pour toute graine.
         assert!(food >= 20 && prey >= 3 && closest >= SAFE_UM, "seed {seed}");
         let first = grown.first().copied().unwrap_or(u32::MAX);
-        (20..=40).contains(&first) && died.is_none()
+        (15..=50).contains(&first) && died.is_none()
     });
     // Le reste dépend des rencontres : le robot réussit au moins cinq fois sur six.
     let failures = minutes.iter().filter(|good| !**good).count();

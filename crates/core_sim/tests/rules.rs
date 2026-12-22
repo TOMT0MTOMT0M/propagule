@@ -1,6 +1,6 @@
 use core_sim::rules::{
     burst_ticks, can_eat, food_matter, growth_needed, tier_radius, APPETITE_STREAK, BURST_RECHARGE,
-    FOOD_KINDS, FOOD_PEARL, MAX_TIER, PLAYER_START_TIER, STREAK_WINDOW,
+    CHASE_LIMIT, FOOD_KINDS, FOOD_PEARL, MAX_TIER, PLAYER_START_TIER, STREAK_WINDOW, WINDED,
 };
 use core_sim::{
     Action, Body, CellRecipe, RejectReason, Rng, SimEvent, SpeciesConfig, Vec2, World, WorldConfig,
@@ -204,7 +204,7 @@ fn same_seed_same_hash_after_10_000_steps() {
     assert_eq!(a.state_hash(), GOLDEN, "got {:#018x}", a.state_hash());
 }
 
-const GOLDEN: u64 = 0xB9E9_B368_F6E9_99BA;
+const GOLDEN: u64 = 0x7E28_C7A3_6DE4_31B7;
 
 #[test]
 fn hash_depends_on_commands() {
@@ -445,6 +445,56 @@ fn a_burst_is_faster_short_and_paid_in_energy() {
     world.apply(1, Action::Burst { active: true }).unwrap();
     world.step();
     assert!(world.cells()[0].burst > 0);
+}
+
+/// Allure du fuyard : à peine celle du chasseur, pour que la poursuite dure. À pleine nage, le
+/// chasseur est distancé avant de s'essouffler.
+const PACE: i32 = 52;
+
+/// Fuir sans effort suffit à semer un chasseur : il s'essouffle et abandonne.
+#[test]
+fn a_hunter_runs_out_of_breath_and_gives_up() {
+    let hunter = SpeciesConfig {
+        recipe: presets::large(),
+        tier: 5,
+        count: 2,
+    };
+    let (mut survivors, mut gave_up) = (0, 0);
+    for seed in 0..12 {
+        let config = WorldConfig {
+            size_um: 700,
+            food: 0,
+            wild: vec![hunter.clone()],
+            ..WorldConfig::default()
+        };
+        let mut world = World::new(seed, config);
+        world.join(1);
+        let id = world.player(1).unwrap().cell;
+        let mut winded = false;
+        for _ in 0..30 * TICK_HZ {
+            let Some(me) = world.cell(id) else { break };
+            let hunters = world.cells().iter().filter(|c| c.owner.is_none());
+            let near = hunters.min_by_key(|c| c.body.pos.dist_sq(me.body.pos));
+            let Some(near) = near else { break };
+            let away = near.body.pos.to(me.body.pos);
+            let gap = away.length() - me.body.radius - near.body.radius;
+            // Il provoque la poursuite, puis fuit en restant à portée.
+            let wish = away.with_length(if gap < 30 * UNITS_PER_UM { PACE } else { -PACE });
+            let (dx, dy) = (wish.x as i8, wish.y as i8);
+            world.apply(1, Action::Move { dx, dy }).unwrap();
+            world.step();
+            for c in world.cells() {
+                assert!(c.chase < CHASE_LIMIT && c.winded <= WINDED);
+                // Essoufflée, elle ne vise plus personne.
+                assert!(c.winded == 0 || c.owner.is_some() || c.quarry == 0);
+                winded |= c.owner.is_none() && c.winded > 0;
+            }
+        }
+        survivors += u32::from(world.cell(id).is_some());
+        gave_up += u32::from(winded);
+    }
+    println!("{survivors} of 12 survive, {gave_up} saw a hunter give up");
+    assert!(survivors >= 10 && gave_up >= 3);
 }
 
 #[test]

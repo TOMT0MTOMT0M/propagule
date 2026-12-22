@@ -27,6 +27,7 @@ pub use creature_core::cell::CellRecipe;
 pub use draft::Draft;
 pub use motion::Body;
 pub use rng::{Rng, RNG_VERSION};
+pub use rules::MealRefusal;
 pub use vec2::Vec2;
 pub use world::{
     Action, Cell, Food, Player, PlayerId, RejectReason, SimEvent, Species, SpeciesConfig, World,
@@ -34,7 +35,7 @@ pub use world::{
 };
 
 /// À incrémenter quand une règle change : entre dans `World::state_hash`.
-pub const RULES_VERSION: u32 = 2;
+pub const RULES_VERSION: u32 = 3;
 /// Pas de simulation par seconde.
 pub const TICK_HZ: u32 = 30;
 /// Unités de virgule fixe par micromètre.

@@ -4,7 +4,8 @@
 use super::*;
 use crate::draft::{self, Draft};
 use crate::rules::{
-    drafts_for, drains_to_sister, graze_reward, GRAZE_MEMORY, PHASE_GOAL_TIER, SURPLUS_SHARE,
+    drafts_for, drains_to_sister, graze_reward, size_refusal, MealRefusal, GRAZE_MEMORY,
+    PHASE_GOAL_TIER, SURPLUS_SHARE,
 };
 
 /// Rencontre en cours avec un prédateur tout proche.
@@ -24,8 +25,7 @@ pub(crate) fn kin(a: &Cell, b: &Cell) -> bool {
 /// `eater` peut manger `prey`, sans tenir compte du répit de naissance. `window` : une proie
 /// trop petite échappe à la bouche.
 pub(crate) fn hunts(window: bool, eater: &Cell, prey: &Cell) -> bool {
-    let (a, b) = (eater.body.radius, prey.body.radius);
-    can_eat(a, b) && !(window && too_small(a, b)) && !kin(eater, prey)
+    size_refusal(window, eater.body.radius, prey.body.radius).is_none() && !kin(eater, prey)
 }
 
 /// Un palier gagné non transmis, et au moins la moitié du suivant.
@@ -45,6 +45,18 @@ impl World {
         let p = find(&self.players, id, |p| p.id)?;
         let c = find(&self.cells, self.players[p].cell, |c| c.id)?;
         Some((p, c))
+    }
+
+    /// Pourquoi la cellule `eater` ne peut pas avaler la cellule `prey` ; `None` si elle le peut,
+    /// ou si l'une des deux n'existe plus. Mêmes règles que `step`.
+    pub fn meal_refusal(&self, eater: u32, prey: u32) -> Option<MealRefusal> {
+        let (eater, prey) = (self.cell(eater)?, self.cell(prey)?);
+        if kin(eater, prey) {
+            return Some(MealRefusal::Kin);
+        }
+        let window = self.config.complements.mouth_window;
+        size_refusal(window, eater.body.radius, prey.body.radius)
+            .or((prey.shield > 0).then_some(MealRefusal::Shielded))
     }
 
     /// Ébauches que donnerait une division maintenant ; 0 si elle est impossible.

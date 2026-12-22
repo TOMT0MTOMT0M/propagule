@@ -12,8 +12,8 @@ pub const THINK_PERIOD: u32 = 6;
 /// voit donc venir un chasseur, et une proie se laisse approcher.
 const SENSE_BASE: i32 = 40 * UNITS_PER_UM;
 const SENSE_PER_RADIUS: i32 = 5;
-const HUNT_BASE: i32 = 30 * UNITS_PER_UM;
-const HUNT_PER_RADIUS: i32 = 2;
+const HUNT_BASE: i32 = 20 * UNITS_PER_UM;
+const HUNT_PER_RADIUS: i32 = 1;
 const ALARM_BASE: i32 = 20 * UNITS_PER_UM;
 /// En dessous de cette part de son rayon, une proie ne vaut pas la poursuite.
 const WORTHWHILE: i32 = 3;
@@ -22,6 +22,8 @@ const FORAGE: i32 = 105;
 /// Un chasseur ne va pas à pleine poussée : une proie qui réagit peut le distancer.
 const HUNT: i32 = 65;
 const HURRY: i32 = 127;
+/// Une cellule sauvage qui fuit ne donne pas tout : un poursuivant décidé la rattrape.
+const FLEE: i32 = 100;
 
 /// Caractère d'une espèce sauvage.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -40,6 +42,8 @@ pub struct Mind<'a> {
     pub sated: bool,
     /// Sous un quart d'énergie.
     pub starving: bool,
+    /// Essoufflée par une poursuite : ne chasse pas.
+    pub winded: bool,
     /// Perceptions, en pour cent.
     pub light: i32,
     /// Fenêtre des bouches active.
@@ -49,7 +53,8 @@ pub struct Mind<'a> {
 }
 
 /// Nouvelle intention de `cells[index]`. Une cellule repue (`sated`) ne mange ni ne
-/// chasse. Les chasseurs s'écartent d'un joueur qui vient de naître.
+/// chasse. Les chasseurs s'écartent d'un joueur qui vient de naître. Rend aussi la proie
+/// poursuivie, 0 sans poursuite.
 #[allow(clippy::too_many_arguments)]
 pub fn think(
     index: usize,
@@ -60,7 +65,7 @@ pub fn think(
     mind: &Mind,
     size: i32,
     rng: &mut Rng,
-) -> Vec2 {
+) -> (Vec2, u32) {
     let me = &cells[index].body;
     let (sated, kind) = (mind.sated, mind.temperament);
     let sense = percent(SENSE_BASE + SENSE_PER_RADIUS * me.radius, mind.light);
@@ -105,6 +110,7 @@ pub fn think(
                 newborn = candidate;
             }
         } else if !sated
+            && !mind.winded
             && gap <= if glows { hunt * 3 / 2 } else { hunt }
             && other.radius * WORTHWHILE >= me.radius
             && (prey.is_none() || candidate < prey)
@@ -113,9 +119,9 @@ pub fn think(
         }
     }
     if let Some((_, _, from)) = threat.or(newborn) {
-        return flee(me.pos, from, size);
+        return (flee(me.pos, from, size), 0);
     }
-    if let Some((gap, _, at)) = prey {
+    if let Some((gap, id, at)) = prey {
         // L'opportuniste prend ce qui est le plus près.
         let grain_nearer = kind == Temperament::Opportunist
             && food_grid
@@ -127,18 +133,18 @@ pub fn think(
             } else {
                 HUNT
             };
-            return me.pos.to(at).with_length(speed);
+            return (me.pos.to(at).with_length(speed), id);
         }
     }
     if kind == Temperament::Ambusher && !mind.starving {
-        return Vec2::default();
+        return (Vec2::default(), 0);
     }
     if sated {
-        return wander(me.pos, cells[index].wish, size, rng);
+        return (wander(me.pos, cells[index].wish, size, rng), 0);
     }
     if let (Temperament::Gregarious, Some((gap, _, at))) = (kind, mate) {
         if gap > sense / 3 {
-            return me.pos.to(at).with_length(FORAGE);
+            return (me.pos.to(at).with_length(FORAGE), 0);
         }
     }
     let close = food_grid
@@ -147,10 +153,34 @@ pub fn think(
         .min_by_key(|&(dist, id, _)| (dist, id));
     if let Some((dist, _, at)) = close {
         if dist <= i64::from(sense).pow(2) {
-            return me.pos.to(at).with_length(FORAGE);
+            return (me.pos.to(at).with_length(FORAGE), 0);
         }
     }
-    wander(me.pos, cells[index].wish, size, rng)
+    (wander(me.pos, cells[index].wish, size, rng), 0)
+}
+
+/// Proie qu'une cellule de joueur poursuit, 0 sans poursuite : la plus proche de celles vers
+/// qui elle nage, à portée de chasse. Un joueur s'essouffle comme une cellule sauvage.
+pub fn pursued(index: usize, cells: &[Cell], grid: &Grid, window: bool) -> u32 {
+    let (me, wish) = (&cells[index].body, cells[index].wish);
+    let range = HUNT_BASE + HUNT_PER_RADIUS * me.radius;
+    let ahead = |to: Vec2| {
+        let along = i64::from(to.x) * i64::from(wish.x) + i64::from(to.y) * i64::from(wish.y);
+        // À moins de 45° environ du cap voulu.
+        along * 10 > i64::from(to.length()) * i64::from(wish.length()) * 7
+    };
+    grid.near(me.pos, range + 2 * me.radius)
+        .filter(|&i| i != index && cells[i].shield == 0 && hunts(window, &cells[index], &cells[i]))
+        .map(|i| (me.pos.to(cells[i].body.pos), &cells[i]))
+        .map(|(to, prey)| (to.length() - me.radius - prey.body.radius, prey.id, to))
+        .filter(|&(gap, _, to)| gap <= range && ahead(to))
+        .min_by_key(|&(gap, id, _)| (gap, id))
+        .map_or(0, |(_, id, _)| id)
+}
+
+/// Le chasseur à bout de souffle se détourne de sa proie.
+pub fn give_up(pos: Vec2, quarry: Vec2) -> Vec2 {
+    quarry.to(pos).with_length(WANDER)
 }
 
 /// Droit à l'opposé, en glissant le long des bords.
@@ -175,7 +205,7 @@ fn flee(pos: Vec2, from: Vec2, size: i32) -> Vec2 {
             away.x = inward.x;
         }
     }
-    away.with_length(HURRY)
+    away.with_length(FLEE)
 }
 
 /// Garde son cap, en change de temps en temps, et revient toujours vers l'intérieur.

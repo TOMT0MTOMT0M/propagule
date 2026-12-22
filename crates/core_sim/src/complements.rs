@@ -69,11 +69,11 @@ impl SiteModifiers {
             9 => (90, 90, 80),
             _ => (100, 100, 100),
         };
-        // Les Cheminées ont des courants montants : environ 8 µm/s.
+        // Les Cheminées ont des courants montants : environ 5 µm/s.
         let current = if site == 4 {
             Vec2 {
                 x: 0,
-                y: -UNITS_PER_UM / 4,
+                y: -UNITS_PER_UM / 6,
             }
         } else {
             Vec2::default()
