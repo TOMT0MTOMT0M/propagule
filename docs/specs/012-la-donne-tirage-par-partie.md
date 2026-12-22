@@ -117,3 +117,16 @@ La phase cellule tire déjà de la graine les tempéraments des lignées rivales
 ## Hors de cette spec
 
 Relief tiré par partie, sites nouveaux, règles des trois chasseurs manquants, évolution des espèces pendant la partie (spec 002, plus tard), multijoueur.
+
+## Tranche 1 écrite (22/12/2026)
+
+`crates/core_sim/src/deal.rs` et `sites.rs` ; pas encore branchée (pont : demande P13 de `docs/studio/pont.md`). Choix faits là où la spec était muette, provisoires :
+
+- **Chasseurs** : la Coureuse est de toutes les parties (elle seule est à pied et s'annonce) ; l'Affût entre au jour 2, l'Aplomb au jour 3. Pas d'Affût à la Fosse Rouge ni à la Saumure, pas d'Aplomb au Lac à Deux Eaux. En Calme et en accueil : Coureuse et Affût ; sur les deux sites sans Affût, l'Aplomb vient au jour 4 (à accorder avec `Pressure` en tranche 2).
+- **Événements** : 17 (les six rares de la spec 006 et onze autres). Durs : brume, nuit sans lune, orage sec, crue, carcasse, gel, éboulis. Paquet de 8 au plus, dont 2, 3 ou 4 durs selon l'allure, aucun en accueil ; épuisé, il est rebattu. La veille d'une crue, la pluie pèse cinq fois plus. Tous les événements ont la même chance : la rareté relative reste à régler.
+- **Nourriture** : 90 plantes au jour 1 en Vive et année neutre (130 aujourd'hui) ; 100, 85, 75 puis 65 % selon le jour ; + 20 % en Calme, − 20 % en Rude ; de − 25 à + 20 % selon l'année. Plancher : une journée entière de faim à moins de 30 s de course en ligne droite (les 40 s, détours compris). Pas de mare croupie au jour 1. Gîtes retirés chaque jour.
+- **Météo** : `warmth` (dixièmes de degré) s'ajoute à la température, `weights` (pour cent) multiplient les poids de `weather/climate.gd`, `weather.seed` remplace `graine + jour`.
+- **Sauvegarde** : version, graine, site, allure, profil vierge.
+- L'Anneau Muet a le rang 10 dans `sites.rs` ; `game.gd` (`_site_number`) rend encore 0 pour lui.
+
+**Reste, tranche 2** : la rive obéit aux chasseurs tirés (`hunters`, `enters`) au lieu des jours de `Pressure` ; heures, patience et terrain appliqués ; bornes de vitesse passées au tirage du corps. Les tests de planchers tournent sur des places fictives : à refaire avec les vraies listes de `dir-monde`.
