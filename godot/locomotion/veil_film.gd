@@ -95,6 +95,13 @@ func _ready() -> void:
 	_current = _body
 	await super._ready()
 	print("VEIL body %d: %d wings" % [_body, _creatures[_body].plan.wings.size()])
+	var cloths: Array = _creatures[_body]._veils.cloths
+	print(
+		(
+			"VEIL solver: %d of %d wings on Rust"
+			% [cloths.filter(func(c: RefCounted) -> bool: return c.on_rust()).size(), cloths.size()]
+		)
+	)
 	var plan := _creatures[_body].plan
 	for wing in plan.wings:
 		var sizes := []

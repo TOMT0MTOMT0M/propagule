@@ -1,4 +1,6 @@
 extends RefCounted
+# Deux chemins vivent ici ; le solveur GDScript partira quand le chemin Rust aura fait ses preuves.
+# gdlint: disable=max-file-lines
 ## Une aile en tissu : les rayons ploient et traînent, la membrane tendue entre eux est une nappe
 ## de points tenue par des liens qui ne résistent qu'à l'étirement (dynamique par positions).
 ## `wing_pose.gd` donne où vont les rayons ; ici on trouve où ils sont vraiment, contre le corps
@@ -7,6 +9,9 @@ extends RefCounted
 ##
 ## `solve` ne lit que ses propres tableaux et ceux de l'aile du dessous (`below`), résolue avant
 ## elle : les deux côtés du corps se calculent en parallèle.
+##
+## Le même solveur existe en Rust (`VeilSolver`, `creature_mesh::veil_cloth`) : changer un réglage
+## ici oblige à le changer là-bas. Le pont ne répond qu'au fil principal.
 
 const Plan := preload("body_plan.gd")
 const Flesh := preload("flesh.gd")
@@ -28,6 +33,11 @@ const SKIN := 0.026
 ## Relief de l'aile du dessous : mailles le long du dos et en travers, écart gardé au-dessus.
 const RELIEF := Vector2i(26, 14)
 const LAYER := 0.034
+
+## Vrai : résoudre par `VeilSolver` si le pont le porte. `--veil=rust` ou `--veil=gdscript` (après
+## `--`) l'emporte, pour comparer.
+static var rust := false
+static var _asked := false
 
 var fold: WingPose.Fold
 var panels := 0
@@ -87,6 +97,9 @@ var _relief := PackedFloat32Array()
 var _relief_axes := Basis.IDENTITY
 var _relief_low := Vector2.ZERO
 var _relief_cell := Vector2.ONE
+## Solveur Rust de cette aile ; `null` : le calcul reste en GDScript.
+var _solver: Object
+var _jump := Vector3.ZERO
 
 
 func setup(plan: Plan, flesh: Flesh, state: WingPose.Fold, blocks: Array) -> void:
@@ -119,6 +132,64 @@ func setup(plan: Plan, flesh: Flesh, state: WingPose.Fold, blocks: Array) -> voi
 		if n % (ROWS * COLS) >= COLS:
 			_from_root[n] += _from_root[n - COLS]
 	_read_rim(blocks[-1])
+	_hire()
+
+
+static func wants_rust() -> bool:
+	if not _asked:
+		_asked = true
+		for argument in OS.get_cmdline_user_args():
+			if argument == "--veil=rust":
+				rust = true
+			elif argument == "--veil=gdscript":
+				rust = false
+	return rust and ClassDB.class_exists("VeilSolver")
+
+
+func on_rust() -> bool:
+	return _solver != null
+
+
+## Confie l'aile au solveur Rust, avec la forme et le corps mesurés ici.
+func _hire() -> void:
+	_solver = null
+	if not wants_rust():
+		return
+	var shape := {
+		"side": _side,
+		"fore": fold.wing.pair == 0,
+		"scale": _scale,
+		"length": fold.length,
+		"spar": fold.spar.size(),
+		"width": _width,
+		"long": _long,
+		"rim": _rim,
+	}
+	var made: Object = ClassDB.instantiate("VeilSolver")
+	if made.call("setup", shape, _capsules()):
+		_solver = made
+	else:
+		push_warning("VeilCloth: VeilSolver refused the wing, GDScript keeps it")
+
+
+func _capsules() -> Dictionary:
+	return {
+		"square": _flesh.square,
+		"thick": _flesh.thick,
+		"taper": _flesh.taper,
+		"near": _near,
+		"front": _flesh.front,
+	}
+
+
+## Squelette de calcul relu : nouvelle pose, nouvelles capsules, l'étoffe renaît.
+func rebind(flesh: Flesh, state: WingPose.Fold) -> void:
+	fold = state
+	_flesh = flesh
+	_born = false
+	if _solver != null and not _solver.call("set_body", _capsules()):
+		push_warning("VeilCloth: VeilSolver refused the new body, back to GDScript")
+		_solver = null
 
 
 ## Longueurs au repos d'un panneau, lues sur la nappe calculée en Rust.
@@ -173,6 +244,7 @@ func _read_rim(block: Dictionary) -> void:
 ## À appeler avant `solve`, hors des tâches : ancre les pinces du flanc et vise les rayons.
 func aim(shown: Array[Transform3D], center: Vector3, jump: Vector3) -> void:
 	origin = center
+	_jump = jump
 	for r in ROWS:
 		pins[r] = shown[_pin_bone[r]] * _pin_local[r] - center
 	var wrist := fold.spar[-1] - center
@@ -196,6 +268,9 @@ func aim(shown: Array[Transform3D], center: Vector3, jump: Vector3) -> void:
 
 
 func solve(delta: float) -> void:
+	if _solver != null:
+		_solve_rust(delta)
+		return
 	_clock += delta
 	_owed += delta
 	if _rests():
@@ -217,6 +292,40 @@ func solve(delta: float) -> void:
 		_stow[r] = clampf(closed * (1.0 + stagger) - stagger * order, 0.0, 1.0)
 	_bend_rays(dt)
 	_stretch(dt)
+	_born = true
+
+
+## Même résultat, au même endroit, que le chemin GDScript. Un refus rend l'aile au GDScript pour de
+## bon.
+func _solve_rust(delta: float) -> void:
+	var under := PackedVector3Array()
+	if below != null and below._born:
+		under = below._at
+	var made: PackedVector4Array = _solver.call(
+		"step",
+		PackedFloat32Array([delta, fold.fan, fold.open, fold.rate, soak, load, speed]),
+		origin,
+		_jump,
+		fold.frame,
+		air,
+		push,
+		fold.spar,
+		_aim,
+		pins,
+		_flesh.from,
+		_flesh.axis,
+		floors,
+		under
+	)
+	if made.is_empty():
+		push_warning("VeilCloth: VeilSolver refused a step, back to GDScript")
+		_solver = null
+		_born = false
+		solve(delta)
+		return
+	sheet = made
+	_at = _solver.call("points")
+	ray = _solver.call("rays")
 	_born = true
 
 

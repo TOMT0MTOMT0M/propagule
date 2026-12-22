@@ -55,9 +55,7 @@ func setup(plan: Plan, rig: Rig, blocks: Array) -> void:
 ## Après un déplacement forcé, le squelette de calcul est neuf : on le relit.
 func rebind(rig: Rig) -> void:
 	for i in cloths.size():
-		cloths[i].fold = rig.wings.folds[i]
-		cloths[i]._flesh = rig.flesh
-		cloths[i]._born = false
+		cloths[i].rebind(rig.flesh, rig.wings.folds[i])
 
 
 func panels() -> int:
@@ -106,15 +104,24 @@ func advance(
 			cloth.floors.fill(bed)
 		else:
 			_feel_ground(cloth, space)
-	# Un côté du corps par tâche, de l'arrière vers l'avant : l'aile du dessous d'abord.
+	var start := Time.get_ticks_usec()
+	if cloths.any(func(cloth: Cloth) -> bool: return cloth.on_rust()):
+		# Le pont ne répond qu'au fil principal : une aile après l'autre, l'arrière d'abord.
+		for i in range(cloths.size() - 1, -1, -1):
+			cloths[i].solve(delta)
+	else:
+		_solve_apart(delta)
+	cost = (Time.get_ticks_usec() - start) * 0.001
+
+
+## Un côté du corps par tâche, de l'arrière vers l'avant : l'aile du dessous d'abord.
+func _solve_apart(delta: float) -> void:
 	var step := func(side: int) -> void:
 		for i in range(cloths.size() - 1, -1, -1):
 			if (cloths[i].fold.wing.side > 0) == (side == 1):
 				cloths[i].solve(delta)
-	var start := Time.get_ticks_usec()
 	var task := WorkerThreadPool.add_group_task(step, 2, -1, true)
 	WorkerThreadPool.wait_for_group_task_completion(task)
-	cost = (Time.get_ticks_usec() - start) * 0.001
 
 
 ## Le sol sous le pli et sous le bout de chaque rayon.
