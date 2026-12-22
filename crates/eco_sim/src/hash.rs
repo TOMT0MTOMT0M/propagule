@@ -29,11 +29,30 @@ impl Fnv {
             temperature_tolerance,
             light,
             light_tolerance,
+            salinity,
+            acidity,
+            respiration,
+            scent,
+            detox,
+            repair,
+            anchor,
         } = genome;
         for value in [size, speed, defence, tempo].into_iter().chain(feeding) {
             self.add(u64::from(*value));
         }
-        for value in [temperature, temperature_tolerance, light, light_tolerance] {
+        for value in [
+            temperature,
+            temperature_tolerance,
+            light,
+            light_tolerance,
+            salinity,
+            acidity,
+            respiration,
+            scent,
+            detox,
+            repair,
+            anchor,
+        ] {
             self.add(u64::from(*value));
         }
     }
@@ -51,7 +70,6 @@ impl World {
             u64::from(p.columns),
             u64::from(p.rows),
             p.capacity as u64,
-            u64::from(p.surface_light),
             u64::from(p.evolution_interval),
             u64::from(p.mutants_per_species),
             u64::from(p.speciation_distance),
@@ -63,6 +81,9 @@ impl World {
         ] {
             hash.add(value);
         }
+        for value in self.site.values() {
+            hash.add_signed(i64::from(value));
+        }
         hash.add_signed(i64::from(self.climate_drift));
         hash.add_signed(self.imported);
         hash.add_signed(self.exported);
@@ -72,12 +93,22 @@ impl World {
                 zone.base_temperature,
                 zone.light,
                 zone.temperature,
+                zone.salinity,
+                zone.acidity,
+                zone.oxygen,
+                zone.turbidity,
+                zone.toxicity,
+                zone.chemical_supply,
+                zone.flushing,
+                zone.base_radiation,
+                zone.radiation,
             ] {
                 hash.add(u64::from(value));
             }
             for value in [
                 zone.capacity,
                 zone.nutrient_supply,
+                zone.organic_supply,
                 zone.nutrients,
                 zone.organics,
                 zone.detritus,

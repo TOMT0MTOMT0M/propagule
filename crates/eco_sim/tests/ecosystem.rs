@@ -2,7 +2,7 @@
 
 use std::thread;
 
-use eco_sim::{Feeding, Params, SpeciesId, World};
+use eco_sim::{Feeding, Params, Site, SpeciesId, World};
 
 const LONG_RUN: u32 = 5_000;
 const SEEDS: u64 = 20;
@@ -72,7 +72,7 @@ fn same_seed_same_history() {
     assert!(first[0] != first[1] && first[1] != first[2]);
     // Valeur témoin : si elle change, le déroulement des graines a changé. Le vouloir, monter
     // `MODEL_VERSION`, puis la remplacer.
-    assert_eq!(first[0], 0xca26_0599_4ab2_ab0e, "{first:016x?}");
+    assert_eq!(first[0], 0xca38_9059_655c_586d, "{first:016x?}");
 }
 
 /// Sert surtout en mode debug, où un dépassement d'entier arrête le test.
@@ -169,12 +169,12 @@ fn evolution_grows_a_consistent_tree() {
 #[test]
 fn producers_fade_in_the_dark() {
     for_seeds(5, |seed| {
-        let dark = Params {
+        let dark = Site {
             surface_light: 0,
-            ..without_evolution()
+            ..Site::reference()
         };
         let mut lit = World::new(seed, without_evolution());
-        let mut night = World::new(seed, dark);
+        let mut night = World::at_site(seed, without_evolution(), &dark);
         let start = role_biomass(&night, Feeding::Photosynthesis);
         advance(&mut lit, 300);
         advance(&mut night, 300);
@@ -287,4 +287,30 @@ fn populations_cycle_without_seasons() {
     });
     println!("predator max/min (%) without seasons: {swings:?}");
     assert!(swings.iter().filter(|&&swing| swing > 120).count() >= 3);
+}
+
+/// Spec 002, section « Lieux de départ » : la graine ne change pas, le lieu décide.
+#[test]
+fn the_same_seed_gives_another_ecosystem_elsewhere() {
+    let run = |id: &str| {
+        let site = Site::presets().into_iter().find(|s| s.id == id);
+        let site = site.expect("a known site");
+        // Le site passe par son format texte : ce qu'on enregistre rejoue la même histoire.
+        let site = Site::from_text(&site.to_text()).expect("a readable site");
+        let mut world = World::at_site(7, Params::default(), &site);
+        advance(&mut world, 3_000);
+        assert_eq!(world.total_matter(), world.matter_balance());
+        world
+    };
+    let (streets, vents) = (run("low_streets"), run("vents"));
+    assert_eq!(streets.state_hash(), run("low_streets").state_hash());
+    assert_eq!(vents.state_hash(), run("vents").state_hash());
+    let share = |world: &World, mode: Feeding| {
+        let diets = world.biomass_by_feeding();
+        diets[mode as usize] * 100 / diets.iter().sum::<i64>().max(1)
+    };
+    assert!(share(&streets, Feeding::Photosynthesis) > 40);
+    assert_eq!(share(&streets, Feeding::Chemosynthesis), 0);
+    assert!(share(&vents, Feeding::Chemosynthesis) > 40);
+    assert_eq!(share(&vents, Feeding::Photosynthesis), 0);
 }

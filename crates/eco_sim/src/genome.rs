@@ -1,7 +1,8 @@
-//! Génome d'une espèce : douze traits quantifiés, et le phénotype qui en découle.
+//! Génome d'une espèce : traits quantifiés, et le phénotype qui en découle.
 
 use crate::fixed::{frac, inverse_root, mul, ONE};
 use crate::rng::Rng;
+use crate::world::Zone;
 
 pub const MAX_SIZE: u8 = 40;
 pub const MAX_SPEED: u8 = 63;
@@ -10,8 +11,12 @@ pub const MAX_TEMPO: u8 = 31;
 pub const MAX_TOLERANCE: u8 = 40;
 /// Échelle commune de la lumière et de la température.
 pub const MAX_CLIMATE: u8 = 100;
-/// Somme des quatre parts de nutrition.
+/// Somme des parts de nutrition.
 pub const FEEDING_TOTAL: u8 = 64;
+/// Nombre de modes de nutrition.
+pub const MODES: usize = 6;
+/// Plafond commun de la respiration, du flair, de l'épuration, de la réparation et de l'ancrage.
+pub const MAX_ABILITY: u8 = 63;
 
 /// Mode de nutrition ; sert d'indice dans [`Genome::feeding`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -20,14 +25,20 @@ pub enum Feeding {
     Absorption = 1,
     Predation = 2,
     Scavenging = 3,
+    /// Énergie de composés dissous (hydrogène, sulfure, fer), sans lumière.
+    Chemosynthesis = 4,
+    /// Énergie de l'hydrogène que le rayonnement tire de l'eau.
+    Radiolysis = 5,
 }
 
 impl Feeding {
-    pub const ALL: [Feeding; 4] = [
+    pub const ALL: [Feeding; MODES] = [
         Feeding::Photosynthesis,
         Feeding::Absorption,
         Feeding::Predation,
         Feeding::Scavenging,
+        Feeding::Chemosynthesis,
+        Feeding::Radiolysis,
     ];
 
     pub fn name(self) -> &'static str {
@@ -36,6 +47,8 @@ impl Feeding {
             Feeding::Absorption => "absorption",
             Feeding::Predation => "predation",
             Feeding::Scavenging => "scavenging",
+            Feeding::Chemosynthesis => "chemosynthesis",
+            Feeding::Radiolysis => "radiolysis",
         }
     }
 }
@@ -49,11 +62,24 @@ pub struct Genome {
     /// Rythme du métabolisme : manger et dépenser vite, ou lentement.
     pub tempo: u8,
     /// Parts de nutrition ; leur somme vaut toujours [`FEEDING_TOTAL`].
-    pub feeding: [u8; 4],
+    pub feeding: [u8; MODES],
     pub temperature: u8,
     pub temperature_tolerance: u8,
     pub light: u8,
     pub light_tolerance: u8,
+    /// Sel et acidité que la cellule supporte le mieux (échelles de [`crate::Site`]).
+    pub salinity: u8,
+    pub acidity: u8,
+    /// De 0, vie sans air, à [`MAX_ABILITY`], respiration complète et défenses contre l'oxygène.
+    pub respiration: u8,
+    /// Odorat : chasser sans voir.
+    pub scent: u8,
+    /// Pompes et enzymes contre les polluants.
+    pub detox: u8,
+    /// Réparation des dégâts du rayonnement.
+    pub repair: u8,
+    /// Tenue au courant.
+    pub anchor: u8,
 }
 
 impl Genome {
@@ -77,6 +103,17 @@ impl Genome {
             && self.light <= MAX_CLIMATE
             && self.temperature_tolerance <= MAX_TOLERANCE
             && self.light_tolerance <= MAX_TOLERANCE
+            && self.salinity <= MAX_CLIMATE
+            && self.acidity <= MAX_CLIMATE
+            && [
+                self.respiration,
+                self.scent,
+                self.detox,
+                self.repair,
+                self.anchor,
+            ]
+            .iter()
+            .all(|&ability| ability <= MAX_ABILITY)
             && self
                 .feeding
                 .iter()
@@ -88,7 +125,9 @@ impl Genome {
     /// Distance génétique : somme pondérée des écarts de traits.
     pub fn distance(&self, other: &Genome) -> u32 {
         let gap = |a: u8, b: u8| u32::from(a.abs_diff(b));
-        let feeding: u32 = (0..4).map(|i| gap(self.feeding[i], other.feeding[i])).sum();
+        let feeding: u32 = (0..MODES)
+            .map(|i| gap(self.feeding[i], other.feeding[i]))
+            .sum();
         2 * gap(self.size, other.size)
             + gap(self.speed, other.speed)
             + gap(self.defence, other.defence)
@@ -98,6 +137,13 @@ impl Genome {
             + gap(self.temperature_tolerance, other.temperature_tolerance)
             + gap(self.light, other.light)
             + gap(self.light_tolerance, other.light_tolerance)
+            + gap(self.salinity, other.salinity)
+            + gap(self.acidity, other.acidity)
+            + gap(self.respiration, other.respiration) / 2
+            + gap(self.scent, other.scent) / 2
+            + gap(self.detox, other.detox) / 2
+            + gap(self.repair, other.repair) / 2
+            + gap(self.anchor, other.anchor) / 2
     }
 
     /// Descendant muté : un ou deux traits bougent un peu, plus rarement un grand transfert
@@ -110,7 +156,7 @@ impl Genome {
                 let delta = if rng.below(2) == 0 { -size } else { size };
                 (i32::from(value) + delta).clamp(0, i32::from(max)) as u8
             };
-            match rng.below(9) {
+            match rng.below(16) {
                 0 => child.size = step(rng, child.size, 3, MAX_SIZE),
                 1 => child.speed = step(rng, child.speed, 8, MAX_SPEED),
                 2 => child.defence = step(rng, child.defence, 8, MAX_DEFENCE),
@@ -122,9 +168,20 @@ impl Genome {
                 }
                 6 => child.light = step(rng, child.light, 8, MAX_CLIMATE),
                 7 => child.light_tolerance = step(rng, child.light_tolerance, 6, MAX_TOLERANCE),
+                8 => child.salinity = step(rng, child.salinity, 8, MAX_CLIMATE),
+                9 => child.acidity = step(rng, child.acidity, 6, MAX_CLIMATE),
+                10 => child.respiration = step(rng, child.respiration, 12, MAX_ABILITY),
+                11 => child.scent = step(rng, child.scent, 12, MAX_ABILITY),
+                12 => child.detox = step(rng, child.detox, 12, MAX_ABILITY),
+                13 => child.repair = step(rng, child.repair, 12, MAX_ABILITY),
+                14 => child.anchor = step(rng, child.anchor, 12, MAX_ABILITY),
                 _ => {
-                    let from = rng.below(4) as usize;
-                    let to = (from + 1 + rng.below(3) as usize) % 4;
+                    // Un mode pratiqué en cède un peu à un autre.
+                    let mut from = rng.below(MODES as u32) as usize;
+                    while child.feeding[from] == 0 {
+                        from = (from + 1) % MODES;
+                    }
+                    let to = (from + 1 + rng.below(MODES as u32 - 1) as usize) % MODES;
                     let wanted = if rng.below(4) == 0 {
                         rng.range(24, 64)
                     } else {
@@ -148,7 +205,7 @@ pub struct Phenotype {
     /// Lenteur métabolique due à la taille (loi de Kleiber, masse^-1/4).
     pub pace: i64,
     /// Ingestion maximale par mode de nutrition.
-    pub intake: [i64; 4],
+    pub intake: [i64; MODES],
     pub upkeep: i64,
     /// Part des individus qui passe dans chaque zone voisine.
     pub dispersal: i64,
@@ -178,6 +235,14 @@ impl Phenotype {
             + mul(frac(6, 100), mul(speed, speed))
             + mul(frac(6, 100), defence)
             + mul(frac(1, 100), predation)
+            // Solutés de compensation dans le sel, pompes à protons loin du pH neutre.
+            + frac(3, 100) * i64::from(genome.salinity) / 100
+            + frac(4, 100) * (i64::from(genome.acidity) - 50).abs() / 50
+            + mul(frac(1, 100), ability(genome.respiration))
+            + mul(frac(2, 100), ability(genome.scent))
+            + mul(frac(25, 1000), ability(genome.detox))
+            + mul(frac(25, 1000), ability(genome.repair))
+            + mul(frac(2, 100), ability(genome.anchor))
             // Membrane et noyau ont une taille minimale : ils pèsent lourd dans un corps minuscule.
             + mul(frac(6, 100), inverse_root(4 * size));
         Self {
@@ -185,29 +250,50 @@ impl Phenotype {
             pace,
             intake,
             upkeep: mul(pace, cost),
-            dispersal: frac(1, 2000) + mul(frac(8, 1000), speed),
+            dispersal: mul(
+                frac(1, 2000) + mul(frac(8, 1000), speed),
+                ONE - ability(genome.anchor) * 3 / 4,
+            ),
         }
     }
+}
+
+/// Une aptitude `0..=MAX_ABILITY` en Q16.
+pub(crate) fn ability(value: u8) -> i64 {
+    i64::from(value) * ONE / i64::from(MAX_ABILITY)
 }
 
 /// Accord entre un optimum et une valeur du milieu, en Q16. Une large tolérance baisse le sommet.
 fn match_one(optimum: u8, tolerance: u8, value: i64) -> i64 {
     let width = 15 + i64::from(tolerance);
-    let gap = (i64::from(optimum) - value).abs().min(width);
     let peak = ONE - i64::from(tolerance) * ONE / 200;
-    mul(peak, ONE - gap * gap * ONE / (width * width))
+    mul(peak, bell(optimum, width, value))
 }
 
-/// Accord d'un génome avec le climat d'une zone, en Q16.
-pub fn climate_match(genome: &Genome, temperature: i64, light: i64) -> i64 {
-    mul(
+/// Parabole : 1 à l'optimum, 0 à `width` de là.
+fn bell(optimum: u8, width: i64, value: i64) -> i64 {
+    let gap = (i64::from(optimum) - value).abs().min(width);
+    ONE - gap * gap * ONE / (width * width)
+}
+
+/// Accord d'un génome avec le climat et l'eau d'une zone, en Q16.
+///
+/// Sel et acidité ont une largeur fixe : une cellule faite pour la saumure éclate en eau douce, et
+/// une amie de l'acide dépérit en eau neutre.
+pub(crate) fn climate_match(genome: &Genome, zone: &Zone) -> i64 {
+    let climate = mul(
         match_one(
             genome.temperature,
             genome.temperature_tolerance,
-            temperature,
+            i64::from(zone.temperature),
         ),
-        match_one(genome.light, genome.light_tolerance, light),
-    )
+        match_one(genome.light, genome.light_tolerance, i64::from(zone.light)),
+    );
+    let water = mul(
+        bell(genome.salinity, 30, i64::from(zone.salinity)),
+        bell(genome.acidity, 20, i64::from(zone.acidity)),
+    );
+    mul(climate, water)
 }
 
 /// Facilité, en Q16, avec laquelle `hunter` attrape `prey` : rapport de tailles, puis course,
@@ -221,7 +307,9 @@ pub fn catchability(hunter: &Genome, prey: &Genome) -> i64 {
         return 0;
     }
     let fit = ONE - off * off * ONE / (reach * reach);
-    let (fast, chased) = (i64::from(hunter.speed), i64::from(prey.speed));
+    // Une cellule ancrée court moins bien.
+    let pace = |g: &Genome| i64::from(g.speed) * (128 - i64::from(g.anchor)) / 128;
+    let (fast, chased) = (pace(hunter), pace(prey));
     let chase = (64 + 2 * fast) * ONE / (64 + fast + chased);
     let armour = 64 * ONE / (64 + 2 * i64::from(prey.defence));
     mul(mul(fit, chase), armour)
@@ -248,11 +336,18 @@ mod tests {
             speed: 10,
             defence: 5,
             tempo: 15,
-            feeding: [64, 0, 0, 0],
+            feeding: [64, 0, 0, 0, 0, 0],
             temperature: 50,
             temperature_tolerance: 10,
             light: 70,
             light_tolerance: 10,
+            salinity: 0,
+            acidity: 50,
+            respiration: 63,
+            scent: 0,
+            detox: 0,
+            repair: 0,
+            anchor: 0,
         }
     }
 
@@ -281,7 +376,7 @@ mod tests {
     fn only_a_suitable_size_ratio_allows_predation() {
         let prey = sample();
         let mut hunter = sample();
-        hunter.feeding = [0, 0, 64, 0];
+        hunter.feeding = [0, 0, 64, 0, 0, 0];
         assert_eq!(catchability(&hunter, &prey), 0);
         hunter.size = prey.size + 14;
         let plain = catchability(&hunter, &prey);

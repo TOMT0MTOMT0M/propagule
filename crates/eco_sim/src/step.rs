@@ -1,11 +1,28 @@
 //! Une génération : climat, repas, morts, naissances, brassage de l'eau, migration.
 
-use crate::fixed::{frac, mul, ratio, ONE};
-use crate::genome::{climate_match, Feeding, Genome, Phenotype, FEEDING_TOTAL};
+use crate::fixed::{frac, inverse_root, mul, ratio, ONE};
+use crate::genome::{ability, climate_match, Feeding, Genome, Phenotype, FEEDING_TOTAL, MODES};
 use crate::world::{Population, World, Zone};
 
-/// Part de la nourriture ingérée qui devient de la matière vivante, par mode de nutrition.
-const ASSIMILATION: [i64; 4] = [ONE, frac(6, 10), frac(6, 10), frac(6, 10)];
+/// Part de la nourriture ingérée qui devient de la matière vivante, à pleine respiration.
+const ASSIMILATION: [i64; MODES] = [ONE, frac(72, 100), frac(72, 100), frac(72, 100), ONE, ONE];
+/// Ce qu'il en reste sans respirer. Fermenter rend moins (l'écart réel est bien plus grand) ; la lumière et l'hydrogène du
+/// rayonnement se passent d'air ; la chimie y perd son meilleur oxydant.
+const WITHOUT_AIR: [i64; MODES] = [
+    ONE,
+    frac(75, 100),
+    frac(65, 100),
+    frac(75, 100),
+    frac(8, 10),
+    ONE,
+];
+/// Mortalité par génération d'une cellule sans défense, au maximum de chaque contrainte.
+const POISONING: i64 = frac(5, 100);
+const IRRADIATION: i64 = frac(8, 100);
+const OXIDATION: i64 = frac(3, 100);
+const WASHOUT: i64 = frac(3, 100);
+/// Part du rayonnement qui demeure entre deux pouls.
+const CALM: i64 = frac(4, 10);
 /// Un stock ou une proie ne perd jamais plus de cette part en une génération.
 const MAX_REMOVAL: i64 = ONE / 2;
 /// En dessous de cet effectif, un groupe isolé risque de disparaître (effet Allee).
@@ -13,44 +30,120 @@ const VIABLE_GROUP: i64 = 8;
 /// Même règle en matière, pour les minuscules : cette fraction de la capacité de la zone.
 const VIABLE_SHARE: i64 = 1 << 14;
 
+/// Producteurs d'une zone, en biomasse, selon l'énergie qu'ils se partagent.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Producers {
+    pub light: i64,
+    pub chemistry: i64,
+    pub radiation: i64,
+}
+
 /// Ce qu'un individu rencontre dans une zone. Les fonctions de ce type servent à la fois au pas
 /// de génération et à l'estimation des mutants : un mutant est jugé par les règles qu'il subira.
 pub(crate) struct Habitat<'a> {
     zone: &'a Zone,
-    /// Lumière restante sous l'ombre des producteurs, saturée, Q16.
+    /// Énergie restante une fois partagée entre producteurs, saturée, Q16.
     light: i64,
+    chemistry: i64,
+    radiation: i64,
     crowding: i64,
 }
 
+/// Rapport d'un génome avec l'eau d'une zone. Taux en Q16.
+pub(crate) struct Vitals {
+    /// Ingestion par unité de biomasse, hors prédation.
+    pub grazing: [i64; MODES],
+    /// Ingestion d'un chasseur entouré de proies.
+    pub hunger: i64,
+    pub assimilation: [i64; MODES],
+    pub upkeep: i64,
+    /// Morts qui restent sur place, hors prédation, encombrement et maladies.
+    pub damage: i64,
+    /// Emportés par le courant, hors du milieu.
+    pub washed: i64,
+}
+
 impl<'a> Habitat<'a> {
-    pub fn new(zone: &'a Zone, producers: i64, living: i64) -> Self {
-        let shaded =
-            i64::from(zone.light) * ONE / 100 * zone.capacity / (zone.capacity + producers);
+    pub fn new(zone: &'a Zone, producers: Producers, living: i64) -> Self {
+        let shared = |supply: u8, users: i64| {
+            let left = i64::from(supply) * ONE / 100 * zone.capacity / (zone.capacity + users);
+            mul(frac(5, 4), ratio(left, left + ONE / 4))
+        };
         Self {
             zone,
-            light: mul(frac(5, 4), ratio(shaded, shaded + ONE / 4)),
+            light: shared(zone.light, producers.light),
+            // Ces deux sources portent moins de vie que le soleil.
+            chemistry: mul(
+                frac(8, 10),
+                shared(zone.chemical_supply, 2 * producers.chemistry),
+            ),
+            radiation: mul(frac(9, 10), shared(zone.radiation, 4 * producers.radiation)),
             crowding: mul(frac(2, 100), ratio(living, zone.capacity)),
         }
     }
 
-    /// Ingestion par unité de biomasse, hors prédation, Q16.
-    pub fn grazing(&self, genome: &Genome, phenotype: &Phenotype, fit: i64) -> [i64; 4] {
+    pub fn vitals(&self, genome: &Genome, phenotype: &Phenotype) -> Vitals {
         let zone = self.zone;
+        let share = |value: u8| i64::from(value) * ONE / 100;
+        // Au plus neuf dixièmes d'une contrainte sont parés.
+        let exposed = |defence: u8| ONE - ability(defence) * 9 / 10;
+        let warmth = warmth(zone.temperature);
+        let fit = mul(climate_match(genome, zone), warmth);
+
         // Une grande cellule a moins de surface par volume : elle capte moins bien le dilué.
         let half = zone.capacity / 32 * (16 + i64::from(genome.size)) / 16;
-        let organic_half = half / 4;
-        let solid = ratio(zone.detritus, zone.detritus + zone.capacity / 128);
+        let fed = ratio(zone.nutrients, zone.nutrients + half);
         let limits = [
-            mul(self.light, ratio(zone.nutrients, zone.nutrients + half)),
-            ratio(zone.organics, zone.organics + organic_half),
+            mul(self.light, fed),
+            ratio(zone.organics, zone.organics + half / 4),
             0,
-            solid,
+            ratio(zone.detritus, zone.detritus + zone.capacity / 128),
+            mul(self.chemistry, fed),
+            mul(self.radiation, fed),
         ];
-        let mut rates = [0; 4];
-        for (mode, rate) in rates.iter_mut().enumerate() {
-            *rate = mul(mul(phenotype.intake[mode], fit), limits[mode]);
+        let grazing =
+            std::array::from_fn(|mode| mul(mul(phenotype.intake[mode], fit), limits[mode]));
+        // Dans une eau trouble, qui ne flaire pas chasse à l'aveugle.
+        let blind = mul(share(zone.turbidity), exposed(genome.scent)) * 6 / 10;
+        let hunger = mul(
+            mul(phenotype.intake[Feeding::Predation as usize], fit),
+            ONE - blind,
+        );
+
+        // Peu d'oxygène suffit à une petite cellule, d'où la saturation (1 à pleine teneur).
+        let oxygen = share(zone.oxygen);
+        let breath = mul(
+            ability(genome.respiration),
+            mul(frac(23, 20), ratio(oxygen, oxygen + frac(15, 100))).min(ONE),
+        );
+        let assimilation = std::array::from_fn(|mode| {
+            let floor = WITHOUT_AIR[mode];
+            mul(ASSIMILATION[mode], floor + mul(ONE - floor, breath))
+        });
+
+        // Les polluants se concentrent de proie en chasseur.
+        let ladder = ONE
+            + i64::from(genome.feeding[Feeding::Predation as usize]) * ONE
+                / i64::from(FEEDING_TOTAL);
+        let poison = mul(
+            mul(share(zone.toxicity), exposed(genome.detox)),
+            mul(POISONING, ladder),
+        );
+        let rays = mul(
+            mul(share(zone.radiation), exposed(genome.repair)),
+            IRRADIATION,
+        );
+        let rust = mul(mul(oxygen, exposed(genome.respiration)), OXIDATION);
+        let washed = mul(mul(share(zone.flushing), exposed(genome.anchor)), WASHOUT);
+        let age = mul(mul(phenotype.pace, frac(1, 100)), warmth);
+        Vitals {
+            grazing,
+            hunger,
+            assimilation,
+            upkeep: mul(phenotype.upkeep, warmth),
+            damage: age + poison + rays + rust,
+            washed,
         }
-        rates
     }
 
     /// Saturation de la prédation selon la biomasse accessible (Holling), Q16.
@@ -63,13 +156,26 @@ impl<'a> Habitat<'a> {
         ratio(kin_biomass, kin_biomass + self.zone.capacity / 128)
     }
 
-    /// Mortalité hors prédation : âge, encombrement, et maladies qui frappent ce qui abonde.
-    pub fn mortality(&self, phenotype: &Phenotype, kin_biomass: i64) -> i64 {
+    /// Mortalité due aux autres, hors prédation : encombrement, et maladies qui frappent ce qui
+    /// abonde.
+    pub fn density_mortality(&self, phenotype: &Phenotype, kin_biomass: i64) -> i64 {
         let disease = mul(
             frac(6, 100),
             ratio(kin_biomass, self.zone.capacity).min(ONE),
         );
-        mul(phenotype.pace, frac(1, 100) + self.crowding.min(ONE / 16)) + disease
+        mul(phenotype.pace, self.crowding.min(ONE / 16)) + disease
+    }
+}
+
+/// Vitesse de toute la chimie du vivant : elle double tous les 40 points (32 °C). C'est bien moins
+/// que dans la réalité (tous les 10 °C environ), pour que les sites froids restent jouables.
+fn warmth(temperature: u8) -> i64 {
+    let gap = i64::from(temperature) - 45;
+    let root = inverse_root((gap.unsigned_abs() * 16 / 40) as u32);
+    if gap < 0 {
+        root
+    } else {
+        ONE * ONE / root
     }
 }
 
@@ -80,7 +186,7 @@ pub(crate) struct Census {
     pub biomass: Vec<i64>,
     /// Biomasse de tout ce qui ressemble à chaque variété présente, pondérée par la ressemblance.
     pub kin: Vec<i64>,
-    pub producers: i64,
+    pub producers: Producers,
     pub living: i64,
 }
 
@@ -105,14 +211,21 @@ impl World {
                     .sum()
             })
             .collect();
-        let producers = present
-            .iter()
-            .zip(&biomass)
-            .map(|(&v, &b)| {
-                b * i64::from(self.varieties[v].genome.feeding[Feeding::Photosynthesis as usize])
-                    / i64::from(FEEDING_TOTAL)
-            })
-            .sum();
+        let users = |mode: Feeding| -> i64 {
+            present
+                .iter()
+                .zip(&biomass)
+                .map(|(&v, &b)| {
+                    b * i64::from(self.varieties[v].genome.feeding[mode as usize])
+                        / i64::from(FEEDING_TOTAL)
+                })
+                .sum()
+        };
+        let producers = Producers {
+            light: users(Feeding::Photosynthesis),
+            chemistry: users(Feeding::Chemosynthesis),
+            radiation: users(Feeding::Radiolysis),
+        };
         Census {
             living: biomass.iter().sum(),
             present,
@@ -122,8 +235,16 @@ impl World {
         }
     }
 
-    /// Saisons en triangle, et dérive lente au hasard.
+    /// Pouls du rayonnement, saisons en triangle, et dérive lente au hasard.
     pub(crate) fn update_climate(&mut self) {
+        let period = self.site.pulse_period as u64;
+        if period > 0 {
+            let active = self.generation % period < period.div_ceil(8);
+            let level = if active { ONE } else { CALM };
+            for zone in &mut self.zones {
+                zone.radiation = mul(i64::from(zone.base_radiation), level) as u8;
+            }
+        }
         let year = i64::from(self.params.year);
         if year == 0 {
             return;
@@ -134,11 +255,13 @@ impl World {
         if day == 0 {
             self.climate_drift = (self.climate_drift + self.rng.range(-3, 3)).clamp(-15, 15);
         }
+        let swing = i64::from(self.site.season_temperature);
+        let light_swing = i64::from(self.site.season_light);
         for zone in &mut self.zones {
             let base = i64::from(zone.base_temperature) + i64::from(self.climate_drift);
-            zone.temperature = (base + 7 * wave / 100).clamp(0, 100) as u8;
+            zone.temperature = (base + swing * wave / 100).clamp(0, 100) as u8;
             let light = i64::from(zone.base_light);
-            zone.light = (light + light * wave / 400).clamp(0, 100) as u8;
+            zone.light = (light + light * wave * light_swing / 10_000).clamp(0, 100) as u8;
         }
     }
 
@@ -151,27 +274,24 @@ impl World {
         let zone = &self.zones[z];
         let habitat = Habitat::new(zone, census.producers, census.living);
 
-        let mut grazed = vec![[0i64; 4]; n];
-        let mut demand = [0i64; 4];
+        let mut grazed = vec![[0i64; MODES]; n];
+        let mut demand = [0i64; MODES];
         let mut meals: Vec<(usize, usize, i64)> = Vec::new();
         let mut bitten = vec![0i64; n];
+        let mut vitals: Vec<Vitals> = Vec::with_capacity(n);
         let visible: Vec<i64> = (0..n)
             .map(|j| mul(census.biomass[j], habitat.exposure(census.kin[j])))
             .collect();
         for i in 0..n {
             let index = census.present[i];
             let variety = &self.varieties[index];
-            let fit = climate_match(
-                &variety.genome,
-                i64::from(zone.temperature),
-                i64::from(zone.light),
-            );
-            let rates = habitat.grazing(&variety.genome, &variety.phenotype, fit);
-            for mode in 0..4 {
-                grazed[i][mode] = mul(census.biomass[i], rates[mode]);
+            let own = habitat.vitals(&variety.genome, &variety.phenotype);
+            for mode in 0..MODES {
+                grazed[i][mode] = mul(census.biomass[i], own.grazing[mode]);
                 demand[mode] += grazed[i][mode];
             }
-            let hunger = mul(variety.phenotype.intake[Feeding::Predation as usize], fit);
+            let hunger = own.hunger;
+            vitals.push(own);
             if hunger == 0 {
                 continue;
             }
@@ -195,38 +315,51 @@ impl World {
 
         // Rationnement : ni les stocks ni les proies ne passent sous la moitié d'un coup.
         let ration = |stock: i64, wanted: i64| ratio(mul(stock, MAX_REMOVAL), wanted).min(ONE);
+        // Les trois sortes de producteurs bâtissent avec les mêmes nutriments.
+        let minerals = ration(zone.nutrients, demand[0] + demand[4] + demand[5]);
         let supply = [
-            ration(zone.nutrients, demand[0]),
+            minerals,
             ration(zone.organics, demand[1]),
             ONE,
             ration(zone.detritus, demand[3]),
+            minerals,
+            minerals,
         ];
         let mut net = vec![0i64; n];
         let (mut nutrients, mut organics, mut detritus) = (0i64, 0i64, 0i64);
+        let mut washed_away = 0i64;
         for i in 0..n {
-            let mut taken = [0i64; 4];
-            for mode in 0..4 {
+            let mut taken = [0i64; MODES];
+            for mode in 0..MODES {
                 taken[mode] = mul(grazed[i][mode], supply[mode]);
-                let kept = mul(taken[mode], ASSIMILATION[mode]);
+                let kept = mul(taken[mode], vitals[i].assimilation[mode]);
                 net[i] += kept;
                 organics += taken[mode] - kept;
             }
-            nutrients -= taken[0];
+            nutrients -= taken[0] + taken[4] + taken[5];
             organics -= taken[1];
             detritus -= taken[3];
             let phenotype = &self.varieties[census.present[i]].phenotype;
-            let burnt = mul(census.biomass[i], phenotype.upkeep);
-            let dead = mul(
-                census.biomass[i],
-                habitat.mortality(phenotype, census.kin[i]),
+            let own = &vitals[i];
+            let [upkeep, deaths, washed] = bounded_losses(
+                own.upkeep,
+                own.damage + habitat.density_mortality(phenotype, census.kin[i]),
+                own.washed,
             );
-            net[i] -= burnt + dead;
+            let burnt = mul(census.biomass[i], upkeep);
+            let dead = mul(census.biomass[i], deaths);
+            let washed = mul(census.biomass[i], washed);
+            net[i] -= burnt + dead + washed;
+            washed_away += washed;
             nutrients += burnt;
             detritus += dead;
         }
         for (hunter, prey, bite) in meals {
             let bite = mul(bite, ration(census.biomass[prey], bitten[prey]));
-            let kept = mul(bite, ASSIMILATION[Feeding::Predation as usize]);
+            let kept = mul(
+                bite,
+                vitals[hunter].assimilation[Feeding::Predation as usize],
+            );
             net[prey] -= bite;
             net[hunter] += kept;
             organics += bite - kept;
@@ -253,23 +386,33 @@ impl World {
         let mineral = zone.organics / 32;
         zone.organics -= mineral;
         zone.nutrients += mineral;
-        let inflow = zone.nutrient_supply / 32;
-        let lost = [zone.nutrients / 32, zone.organics / 64, zone.detritus / 256];
-        zone.nutrients += inflow - lost[0];
-        zone.organics -= lost[1];
+        // Un fort courant renouvelle l'eau jusqu'à cinq fois plus vite.
+        let flow = |quantity: i64| quantity * (25 + i64::from(zone.flushing)) / 25;
+        let inflow = [
+            flow(zone.nutrient_supply / 32),
+            flow(zone.organic_supply / 64),
+        ];
+        let lost = [
+            flow(zone.nutrients / 32),
+            flow(zone.organics / 64),
+            flow(zone.detritus / 256),
+        ];
+        zone.nutrients += inflow[0] - lost[0];
+        zone.organics += inflow[1] - lost[1];
         zone.detritus -= lost[2];
-        self.imported += inflow;
-        self.exported += lost.iter().sum::<i64>();
+        self.imported += inflow.iter().sum::<i64>();
+        self.exported += lost.iter().sum::<i64>() + washed_away;
     }
 
     /// Diffusion du dissous entre zones voisines et chute des restes vers le fond.
     pub(crate) fn mix_water(&mut self) {
         let columns = usize::from(self.params.columns);
         let before = self.zones.clone();
+        let flow = 25 + i64::from(self.site.flushing);
         for a in 0..before.len() {
             for b in self.neighbours(a).filter(|&b| b > a).collect::<Vec<_>>() {
-                let nutrients = (before[a].nutrients - before[b].nutrients) / 64;
-                let organics = (before[a].organics - before[b].organics) / 64;
+                let nutrients = (before[a].nutrients - before[b].nutrients) / 64 * flow / 25;
+                let organics = (before[a].organics - before[b].organics) / 64 * flow / 25;
                 self.zones[a].nutrients -= nutrients;
                 self.zones[b].nutrients += nutrients;
                 self.zones[a].organics -= organics;
@@ -289,6 +432,7 @@ impl World {
         let neighbours: Vec<Vec<usize>> =
             (0..zones).map(|z| self.neighbours(z).collect()).collect();
         let mut arrivals = vec![0i64; zones];
+        let flow = 25 + i64::from(self.site.flushing);
         for variety in &mut self.varieties {
             arrivals.fill(0);
             for (z, around) in neighbours.iter().enumerate() {
@@ -300,7 +444,7 @@ impl World {
                     let left = resident + arrivals[z].min(0);
                     let movers = self
                         .rng
-                        .round_q16(resident * variety.phenotype.dispersal)
+                        .round_q16(resident * (variety.phenotype.dispersal * flow / 25))
                         .min(left);
                     arrivals[z] -= movers;
                     arrivals[next] += movers;
@@ -333,6 +477,13 @@ impl World {
     }
 }
 
+/// Dépense, morts et emportés, ramenés ensemble sous la moitié de la biomasse : avec les morsures,
+/// une population ne perd jamais plus que ce qu'elle a.
+fn bounded_losses(upkeep: i64, deaths: i64, washed: i64) -> [i64; 3] {
+    let scale = ratio(MAX_REMOVAL, upkeep + deaths + washed).min(ONE);
+    [upkeep, deaths, washed].map(|loss| mul(loss, scale))
+}
+
 /// Croissance nette par unité de biomasse d'un génome plongé dans une zone, Q16.
 ///
 /// `kin` est la biomasse locale des génomes ressemblants, `hunters` les `(génome, ingestion / proies
@@ -345,14 +496,17 @@ pub(crate) fn growth_rate(
     hunters: &[(&Genome, i64)],
     prey: &[(&Genome, i64)],
 ) -> i64 {
-    let zone = habitat.zone;
-    let fit = climate_match(genome, i64::from(zone.temperature), i64::from(zone.light));
-    let mut rate = -phenotype.upkeep - habitat.mortality(phenotype, kin);
-    let grazing = habitat.grazing(genome, phenotype, fit);
-    for mode in 0..4 {
-        rate += mul(grazing[mode], ASSIMILATION[mode]);
+    let own = habitat.vitals(genome, phenotype);
+    let losses = bounded_losses(
+        own.upkeep,
+        own.damage + habitat.density_mortality(phenotype, kin),
+        own.washed,
+    );
+    let mut rate = -losses.iter().sum::<i64>();
+    for mode in 0..MODES {
+        rate += mul(own.grazing[mode], own.assimilation[mode]);
     }
-    let hunger = mul(phenotype.intake[Feeding::Predation as usize], fit);
+    let hunger = own.hunger;
     if hunger > 0 {
         let reachable: i64 = prey
             .iter()
@@ -360,7 +514,7 @@ pub(crate) fn growth_rate(
             .sum();
         rate += mul(
             mul(hunger, habitat.satiation(reachable)),
-            ASSIMILATION[Feeding::Predation as usize],
+            own.assimilation[Feeding::Predation as usize],
         );
     }
     let exposure = habitat.exposure(kin);

@@ -1,10 +1,12 @@
 //! État du monde, paramètres et interface publique.
 
-use crate::fixed::{mul, ONE};
+use crate::fixed::{inverse_root, mul, ONE};
 use crate::genome::{
-    catchability, kinship, Feeding, Genome, Phenotype, FEEDING_TOTAL, MAX_CLIMATE,
+    catchability, kinship, Feeding, Genome, Phenotype, FEEDING_TOTAL, MAX_ABILITY, MAX_CLIMATE,
+    MODES,
 };
 use crate::rng::Rng;
+use crate::site::Site;
 use crate::tree::{SpeciesId, SpeciesRecord};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,8 +17,6 @@ pub struct Params {
     pub rows: u16,
     /// Capacité moyenne d'une zone, en unités de matière. Au plus `1 << 28`.
     pub capacity: i64,
-    /// Lumière à la surface, `0..=100`.
-    pub surface_light: u8,
     /// Générations entre deux tours de mutation ; 0 arrête l'évolution.
     pub evolution_interval: u32,
     /// Mutants essayés par espèce à chaque tour.
@@ -37,7 +37,6 @@ impl Default for Params {
             columns: 6,
             rows: 4,
             capacity: 1 << 26,
-            surface_light: 90,
             evolution_interval: 10,
             mutants_per_species: 3,
             speciation_distance: 24,
@@ -57,10 +56,23 @@ pub struct Zone {
     /// Lumière et température du moment.
     pub light: u8,
     pub temperature: u8,
+    /// Propriétés de l'eau, `0..=100`, aux échelles de [`Site`].
+    pub salinity: u8,
+    pub acidity: u8,
+    pub oxygen: u8,
+    pub turbidity: u8,
+    pub toxicity: u8,
+    pub chemical_supply: u8,
+    pub flushing: u8,
+    /// Rayonnement au sommet du pouls, et du moment.
+    pub base_radiation: u8,
+    pub radiation: u8,
     /// Biomasse à laquelle l'ombre portée divise la lumière par deux.
     pub capacity: i64,
     /// Teneur en nutriments de l'eau qui entre.
     pub nutrient_supply: i64,
+    /// Matière organique dissoute de l'eau qui entre.
+    pub organic_supply: i64,
     pub nutrients: i64,
     /// Matière organique dissoute, nourriture des absorbeurs.
     pub organics: i64,
@@ -119,6 +131,7 @@ impl Variety {
 #[derive(Clone, Debug)]
 pub struct World {
     pub(crate) params: Params,
+    pub(crate) site: Site,
     pub(crate) generation: u64,
     pub(crate) rng: Rng,
     pub(crate) zones: Vec<Zone>,
@@ -135,17 +148,25 @@ pub struct World {
 }
 
 impl World {
-    /// Crée un milieu et ses espèces fondatrices.
+    /// Crée un milieu sans contrainte, celui de [`Site::reference`].
     ///
     /// # Panics
-    /// Si la grille est vide, ou si un paramètre sort de ses bornes.
+    /// Comme [`World::at_site`].
     pub fn new(seed: u64, params: Params) -> Self {
+        Self::at_site(seed, params, &Site::reference())
+    }
+
+    /// Crée le milieu d'un lieu de départ et ses espèces fondatrices.
+    ///
+    /// # Panics
+    /// Si la grille est vide, ou si un paramètre ou le site sort de ses bornes.
+    pub fn at_site(seed: u64, params: Params, site: &Site) -> Self {
         assert!(params.columns > 0 && params.rows > 0, "empty grid");
         assert!(
             (1 << 16..=1 << 28).contains(&params.capacity),
             "capacity out of range"
         );
-        assert!(params.surface_light <= MAX_CLIMATE, "light out of range");
+        assert!(site.is_valid(), "invalid site");
         assert!(params.max_varieties > 0, "a species needs one variety");
         let mut rng = Rng::new(seed);
         let (columns, rows) = (i64::from(params.columns), i64::from(params.rows));
@@ -154,27 +175,50 @@ impl World {
             for column in 0..columns {
                 // La lumière baisse d'un facteur constant par rangée ; le fond est plus riche.
                 let depth = row * ONE / (rows - 1).max(1);
-                let clear = mul(ONE - depth, ONE - depth);
-                let light = i64::from(params.surface_light) * clear / ONE;
-                let warm = 25 + 50 * column / (columns - 1).max(1);
-                let temperature = warm - mul(12, depth) + i64::from(rng.range(-6, 6));
+                let lit = ONE - depth * i64::from(site.depth_shade) / 100;
+                // Les particules absorbent la lumière tout du long.
+                let murk = i64::from(site.turbidity) * (ONE + 4 * depth) / (10 * ONE);
+                let clear = mul(mul(lit, lit), inverse_root(murk as u32));
+                let light = i64::from(site.surface_light) * clear / ONE;
+                let [west, east] = site.temperature.map(i64::from);
+                let warm = west + (east - west) * column / (columns - 1).max(1);
+                // Le hasard local reste plus petit que l'écart d'un bout à l'autre du site.
+                let patchy = ((east - west).abs() / 8 + 1).min(6) as i32;
+                let temperature = warm
+                    + i64::from(site.bottom_warming) * depth / ONE
+                    + i64::from(rng.range(-patchy, patchy));
+                let at = |[top, bottom]: [i32; 2]| {
+                    i64::from(top) + i64::from(bottom - top) * depth / ONE
+                };
                 let capacity = params.capacity * i64::from(rng.range(75, 125)) / 100;
-                let supply = mul(capacity, ONE / 8 + depth * 3 / 8);
+                let supply = capacity * at(site.nutrient_supply) / 100;
+                let organic_supply = capacity * at(site.organic_supply) / 100;
                 zones.push(Zone {
                     base_light: light as u8,
                     base_temperature: temperature.clamp(0, 100) as u8,
                     light: light as u8,
                     temperature: temperature.clamp(0, 100) as u8,
+                    salinity: at(site.salinity) as u8,
+                    acidity: at(site.acidity) as u8,
+                    oxygen: at(site.oxygen) as u8,
+                    turbidity: site.turbidity as u8,
+                    toxicity: at(site.toxicity) as u8,
+                    chemical_supply: at(site.chemical_supply) as u8,
+                    flushing: site.flushing as u8,
+                    base_radiation: at(site.radiation) as u8,
+                    radiation: at(site.radiation) as u8,
                     capacity,
                     nutrient_supply: supply,
+                    organic_supply,
                     nutrients: supply,
-                    organics: capacity / 16,
+                    organics: capacity / 16 + organic_supply,
                     detritus: capacity / 16,
                 });
             }
         }
         let mut world = Self {
             params,
+            site: site.clone(),
             generation: 0,
             rng,
             zones,
@@ -192,33 +236,65 @@ impl World {
         world
     }
 
-    /// Deux producteurs, un absorbeur, un charognard et un prédateur, tirés près de types sûrs.
+    /// Deux producteurs, un absorbeur, un charognard et un prédateur, tirés près de types sûrs, plus
+    /// les mangeurs de chimie et de rayonnement là où ces sources existent. Leur corps vient d'une
+    /// eau voisine : à peu près au bon sel et à la bonne température, armé aux trois quarts contre le reste.
+    /// Le milieu trie ensuite.
     fn add_founders(&mut self) {
-        use Feeding::{Absorption, Photosynthesis, Predation, Scavenging};
+        use Feeding::{
+            Absorption, Chemosynthesis, Photosynthesis, Predation, Radiolysis, Scavenging,
+        };
+        let site = self.site.clone();
+        let middle = |[a, b]: [i32; 2]| (a + b) / 2;
+        let armed = |[a, b]: [i32; 2]| a.max(b) * i32::from(MAX_ABILITY) * 3 / 400;
+        let warmth = middle(site.temperature) + site.bottom_warming / 2;
         let founders = [
             (Photosynthesis, 6, 8, 65, 64),
             (Photosynthesis, 14, 8, 35, 64),
             (Absorption, 4, 16, 15, 64),
             (Scavenging, 12, 24, 15, 128),
             (Predation, 24, 32, 45, 256),
+            (Chemosynthesis, 6, 8, 15, 64),
+            (Radiolysis, 6, 8, 15, 64),
         ];
-        for (index, (mode, size, speed, light, scarcity)) in founders.into_iter().enumerate() {
+        for (mode, size, speed, light, scarcity) in founders {
+            let absent = match mode {
+                Chemosynthesis => site.chemical_supply == [0, 0],
+                Radiolysis => site.radiation == [0, 0],
+                _ => false,
+            };
+            if absent {
+                continue;
+            }
             let rng = &mut self.rng;
-            let mut near = |value: i32, reach: i32| (value + rng.range(-reach, reach)) as u8;
-            let mut feeding = [0; 4];
+            let mut within = |value: i32, reach: i32, max: u8| {
+                (value + rng.range(-reach, reach)).clamp(0, i32::from(max)) as u8
+            };
+            let mut feeding = [0; MODES];
             feeding[mode as usize] = FEEDING_TOTAL;
             let genome = Genome {
-                size: near(size, 3),
-                speed: near(speed, 6),
-                defence: near(8, 6),
-                tempo: near(15, 5),
+                size: within(size, 3, u8::MAX),
+                speed: within(speed, 6, u8::MAX),
+                defence: within(8, 6, u8::MAX),
+                tempo: within(15, 5, u8::MAX),
                 feeding,
-                temperature: near(45, 10),
-                temperature_tolerance: near(24, 6),
-                light: near(light, 8),
-                light_tolerance: near(26, 6),
+                temperature: within(warmth + 1, 10, MAX_CLIMATE),
+                temperature_tolerance: within(24, 6, u8::MAX),
+                light: within(light * site.surface_light / 90, 8, MAX_CLIMATE),
+                light_tolerance: within(26, 6, u8::MAX),
+                salinity: within(middle(site.salinity), 4, MAX_CLIMATE),
+                acidity: within(middle(site.acidity), 3, MAX_CLIMATE),
+                respiration: within(
+                    (middle(site.oxygen) * 2).min(100) * i32::from(MAX_ABILITY) / 100,
+                    6,
+                    MAX_ABILITY,
+                ),
+                scent: within(armed([site.turbidity; 2]), 3, MAX_ABILITY),
+                detox: within(armed(site.toxicity), 3, MAX_ABILITY),
+                repair: within(armed(site.radiation), 3, MAX_ABILITY),
+                anchor: within(armed([site.flushing; 2]), 3, MAX_ABILITY),
             };
-            let id = SpeciesId(index as u32);
+            let id = SpeciesId(self.tree.len() as u32);
             let mut variety = Variety::new(id, genome.clone(), self.zones.len());
             for (z, zone) in self.zones.iter().enumerate() {
                 variety.add_matter(z, zone.capacity / scarcity);
@@ -312,6 +388,10 @@ impl World {
         &self.params
     }
 
+    pub fn site(&self) -> &Site {
+        &self.site
+    }
+
     pub fn generation(&self) -> u64 {
         self.generation
     }
@@ -383,6 +463,18 @@ impl World {
             .filter(|v| v.species == species)
             .map(Variety::total_biomass)
             .sum()
+    }
+
+    /// Matière vivante répartie selon ce qui la nourrit, dans l'ordre de [`Feeding::ALL`].
+    pub fn biomass_by_feeding(&self) -> [i64; MODES] {
+        let mut shares = [0; MODES];
+        for variety in &self.varieties {
+            let biomass = variety.total_biomass();
+            for (share, part) in shares.iter_mut().zip(variety.genome.feeding) {
+                *share += biomass / i64::from(FEEDING_TOTAL) * i64::from(part);
+            }
+        }
+        shares
     }
 
     /// Matière présente dans le milieu, vivante ou non.

@@ -4,8 +4,8 @@
 //! le milieu façonné par les résidents. S'il fait mieux que sa variété mère dans une zone, il s'y
 //! installe avec une part de la population mère ; la compétition décide ensuite.
 
-use crate::fixed::{frac, mul, ratio};
-use crate::genome::{climate_match, kinship, Feeding, Genome, Phenotype};
+use crate::fixed::{frac, mul, ratio, ONE};
+use crate::genome::{ability, kinship, Genome, Phenotype};
 use crate::step::{growth_rate, Habitat};
 use crate::tree::{SpeciesId, SpeciesRecord};
 use crate::world::{Variety, World, Zone};
@@ -19,10 +19,29 @@ impl World {
     pub(crate) fn evolve(&mut self) {
         let living: Vec<SpeciesId> = self.living_species().collect();
         for species in living {
-            for _ in 0..self.params.mutants_per_species {
+            // Rayonnement subi : jusqu'à trois fois plus de mutants.
+            let base = self.params.mutants_per_species;
+            let extra = mul(i64::from(base) * 2, self.mutagenesis(species)) as u32;
+            for _ in 0..base + extra {
                 self.try_mutant(species);
             }
         }
+    }
+
+    /// Dose qui atteint les gènes d'une espèce, moyenne sur les zones où elle vit, Q16. Bien
+    /// réparer en écarte jusqu'à la moitié.
+    fn mutagenesis(&self, species: SpeciesId) -> i64 {
+        let (mut dose, mut homes) = (0, 0);
+        for variety in self.varieties.iter().filter(|v| v.species == species) {
+            let leak = ONE - ability(variety.genome.repair) / 2;
+            for (zone, population) in self.zones.iter().zip(&variety.populations) {
+                if population.count > 0 {
+                    dose += mul(i64::from(zone.radiation) * ONE / 100, leak);
+                    homes += 1;
+                }
+            }
+        }
+        dose / homes.max(1)
     }
 
     /// Tire un mutant dans une population au hasard et l'installe s'il fait mieux.
@@ -41,7 +60,11 @@ impl World {
             return;
         }
         let (parent, zone) = homes[self.rng.below(homes.len() as u32) as usize];
-        let genome = self.varieties[parent].genome.mutated(&mut self.rng);
+        let mut genome = self.varieties[parent].genome.mutated(&mut self.rng);
+        // Des lésions multiples donnent aussi des sauts plus grands, le plus souvent perdants.
+        if self.rng.below(100) < u32::from(self.zones[zone].radiation) {
+            genome = genome.mutated(&mut self.rng);
+        }
         if genome == self.varieties[parent].genome
             || !self.does_better(&genome, parent, zone, &self.zones[zone])
             || !self.does_better(&genome, parent, zone, &self.average_year(zone))
@@ -148,12 +171,7 @@ impl World {
         let mut hunters: Vec<(&Genome, i64)> = Vec::new();
         for (i, &v) in census.present.iter().enumerate() {
             let variety = &self.varieties[v];
-            let fit = climate_match(
-                &variety.genome,
-                i64::from(zone.temperature),
-                i64::from(zone.light),
-            );
-            let hunger = mul(variety.phenotype.intake[Feeding::Predation as usize], fit);
+            let hunger = habitat.vitals(&variety.genome, &variety.phenotype).hunger;
             if hunger == 0 {
                 continue;
             }
