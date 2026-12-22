@@ -230,6 +230,28 @@ impl ShoreSim {
         known.map_or(0.0, |(s, k)| f64::from(s.sight(k)) / 1_000.0)
     }
 
+    /// Réserves de départ en plus, en % d'une réserve pleine (`TrameSim.spare`). À appeler juste
+    /// après le `begin` d'une partie neuve ; sans effet passé le premier matin.
+    #[func]
+    fn stock(&mut self, spare: i64) {
+        if let Some(shore) = &mut self.shore {
+            shore.stock(i32::try_from(spare).unwrap_or(0));
+        }
+    }
+
+    /// Écart du plan d'eau aujourd'hui, en m : la crue le monte (+0,3), l'étiage le baisse
+    /// (-0,3). L'affichage déplace l'eau d'autant. 0 sans partie ou sans événement.
+    #[func]
+    fn water_shift(&self) -> f64 {
+        (self.shore.as_ref()).map_or(0.0, |s| f64::from(s.water_shift()) / 1_000.0)
+    }
+
+    /// Vrai pendant qu'un troupeau passe : il couvre les bruits et détourne les chasseurs.
+    #[func]
+    fn herd_passing(&self) -> bool {
+        self.shore.as_ref().is_some_and(Shore::herd_passing)
+    }
+
     /// Portée de la bouche autour du corps, en m. 0 sans partie.
     #[func]
     fn mouth_reach(&self) -> f64 {

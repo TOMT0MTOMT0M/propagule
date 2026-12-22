@@ -413,6 +413,16 @@ impl TrameSim {
             .is_some_and(|(budget, price)| trame::accept(budget, price))
     }
 
+    /// Réserves de départ en plus, en % d'une réserve pleine (0 à 15) : l'étoffe que la Trame
+    /// n'a pas dépensée. À passer à `ShoreSim.stock`. 0 pour un -1 de `price` ou `budget`.
+    #[func]
+    fn spare(budget: i64, price: i64) -> i64 {
+        let read = |v: i64| i32::try_from(v).ok().filter(|v| *v >= 0);
+        read(budget)
+            .zip(read(price))
+            .map_or(0, |(budget, price)| trame::spare(budget, price).into())
+    }
+
     /// Les sens du corps avec ce que la cellule leur ajoute. `senses` et le retour : la forme de
     /// `capabilities.senses` (`field`, `overlap`, `blind_rear` en radians, `eye_height` et
     /// `mouth_reach` en m, `night` et `bite` en parts, `head_down`, `diet`). Vide si l'une des
