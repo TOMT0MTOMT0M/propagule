@@ -2,9 +2,20 @@
 
 Périmètre d'écriture : `godot/landscape/**`, `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, rendu de la cellule. Charte : [README.md](README.md).
 
-Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, avant le feu vert (retour de Tom sur les textures intégré).
+Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, 19 h 30, fin du chantier du soir.
 
 ## État
+
+**Chantier du soir du 22/12 (19 h 10 – 19 h 30) : réalisme du terrain — une session neuve repart d'ici.** Trois lots commités, images regardées par la direction, aucun agent en cours, aucune fenêtre Godot ouverte.
+- `aa4d6a6` **Versants** : roche dominante dès 30°, litière/galets/limon retirés des pentes, mousse jusqu'à ~45°, bascule dessus/côté resserrée (35°–44°). Le versant de roche sombre de `brine` n'a plus de matière baveuse. Paires : `out/essaim/dir-monde/sol-soir/paires/brine-travers.png`, `brine-versant.png`.
+- `920845a` **Glace** : surface blanc-gris mate, bleu seulement en épaisseur (`ice.gdshader`, agent Sonnet). Planche : `out/essaim/dir-monde/glace-bleue/paire-glace.png`.
+- `f626595` **Albédos et bord d'eau** : mousse éclaircie d'après mesure (0,06 → ~0,10), bande mouillée foncée selon la porosité. Gain discret. Paires : `sol-soir/paires/mousse-albedo.png`, `bord-mouille.png`.
+- **`VERIFY: PASS` sur `f626595`** (`scripts/verify-commit.sh`, 19 h 26, journal `out/essaim/dir-monde/sol-soir/verify-soir.log` ; charge réseau à 12 clients en échec, non bloquant).
+- Détail et limites : `docs/monde/textures-du-terrain.md`. Aucune lecture de texture ajoutée au sol ; glace ≈ 6 lectures par pixel comme avant ; **rien n'est mesuré en temps d'image** (à `dir-technique`).
+- **Restes, par ordre** : 1) berge en pente douce floue à 50 cm : prouvé que ni le relief, ni les hexagones, ni les taches n'en sont la cause (`sol-soir/tmp/c2.png`) ; c'est la définition des matières → scans 2K (fiche terrain, étape 7 ; téléchargement et `THIRD_PARTY.md` à faire). 2) Brins d'herbe et teinte lointaine du pré à recaler sur l'albédo mesuré ; neige à 0,70 au lieu de 0,85 (`SNOW_TINT`, touche tous les shaders, à essayer avec l'exposition). 3) Glace : encoche turquoise, petits blocs mouchetés, front du fond facetté. 4) Feuilles-objets qui flottent au-dessus de la berge (`brine`, vue « bord »). 5) `gdformat` voudrait reformater `matter.gd`, `features.gd`, `shelter.gd` (hors du contrôle de `verify.sh`).
+- **Banc du soir** : `out/essaim/dir-monde/sol-soir/tmp/run.sh <dossier> <lieu> <vues> [--debug=a+b]` (vues : versant, travers, depart, sol50, bord, pre, rive ; modes : norelief, nohex, noblot, albedo, g09 à g72 pour mesurer un albédo contre des cartes de gris), `sheet.py` pour les planches.
+
+*(État précédent, avant le chantier du soir :)*
 
 **État au 22/12 au soir — une session neuve repart d'ici.** Décision 85 de Tom : le rendu photoréaliste d'abord, plancher à 30 images/s en 1080p ; son avis : « ça manque de réalisme encore sur le terrain et les textures ». **Terrain et textures sont le chantier n° 1 de demain** (plan : `docs/references/terrain-photorealiste.md`, dix étapes, la première étant de mesurer le coût GPU du sol).
 
