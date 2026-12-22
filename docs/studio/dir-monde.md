@@ -10,7 +10,7 @@ Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, avant le
 
 | Lot | Agent | Fichiers | Captures |
 |---|---|---|---|
-| T, étapes 1 à 3 (textures) | `render-dev` Sonnet | `landscape/shaders/terrain.gdshader`, `solid.gdshader`, `tiling.gdshaderinc` | `out/essaim/dir-monde/textures/` |
+| Optimisations A + signaux `dug`/`thrown` de la neige | `render-dev` Sonnet | `snow/snow.gd`, `landscape/cover.gd`, `river.gd`, `trail.gd`, `undergrowth.gd`, `globe/globe_proof.gd` | `out/essaim/dir-monde/optim/` |
 | Modèles (pose, traversées, formes, essai Blender) | `render-dev` Sonnet | `landscape/remains.gd`, `shelter.gd`, `shapes.gd`, `features.gd`, `glsl_solids.gd`, `landscape/models/`, `tools/blender/` | `out/essaim/dir-monde/modeles/` |
 | W1 (ciel de nuit dans l'eau, chemin de lune) | `render-dev` Sonnet | `landscape/shaders/water.gdshader`, `sky.gdshader`, `sky_phenomena.gdshaderinc`, `night_sky.gdshaderinc`, `landscape_proof.gd` | `out/essaim/dir-monde/nuit/` |
 
@@ -130,10 +130,13 @@ Règle proposée : la graine de la partie donne une graine météo, une graine d
 
 ## Fait
 
+- 22/12 : **lot T étapes 1 à 3** (`3a9b9f9`), crédit du pavage par hexagones dans `THIRD_PARTY.md`. Non vérifié par `verify.sh`.
 - 22/12 : lecture de la charte, de l'état, de la spec 006 et des notes d'optimisation ; deux planches jugées ; tableau écrit.
 - 22/12 : étude des textures (`docs/references/textures.md`), lot T en tête, tirage par graine préparé, traînée blanche ajoutée aux défauts. Recherche seule, aucun code.
 - 22/12 : étude « effet waouh » (`docs/references/effet-waouh.md`), lot W en tête. Recherche seule, aucun code.
 
 ## Notes au producteur
+
+- **22/12, lot T étapes 1 à 3 : commité (`3a9b9f9`), images regardées par la direction, `verify.sh` pas encore lancé** (deux agents tiennent la fenêtre Godot ; à faire au prochain creux). Fait : normales tournées, relief à 1,0, pentes rocheuses sans couture, mélange par hauteur, pavage par hexagones (uniform `hex_tiling`, à relier au profil). Mon regard : gain net sur la pente rocheuse (fissures répétées disparues) et sur la berge (galets en relief, liseré disparu) ; vu de haut, le quadrillage a disparu ; le sol nu d'herbe rase reste un tapis vert mou, et la mousse garde un grain de tissu. Reste (étapes 4 à 6) : variation large, normales de détail, mousse à refaire, parallaxe, cailloux dispersés. À montrer à Tom : `out/essaim/dir-monde/textures/planche-avant-apres.png` (avant à gauche, après à droite).
 
 - Rien à montrer à Tom pour l'instant.
