@@ -30,8 +30,11 @@ static func opening_names(scene: StringName, tier: int) -> Array[String]:
 
 ## Ce qu'il faut pour que le titre chante tout de suite : sa première mesure, et la goutte.
 static func urgent() -> Array[String]:
-	var names := opening_names(&"menu", 3)
-	for name: String in opening_names(&"globe", 3) + opening_names(&"germ", 3):
+	var names: Array[String] = []
+	# Jamais deux fois le même nom : deux tâches ne doivent pas rendre la même note.
+	for name: String in (
+		opening_names(&"menu", 3) + opening_names(&"globe", 3) + opening_names(&"germ", 3)
+	):
 		if not names.has(name):
 			names.append(name)
 	return names
@@ -128,9 +131,22 @@ func _make(index: int) -> void:
 		stream = ResourceLoader.load(path, "AudioStreamWAV", ResourceLoader.CACHE_MODE_IGNORE)
 	if stream == null:
 		stream = Instruments.render(name)
-		var draft := "%s/%s.%d.tmp.res" % [CACHE_DIR, name, OS.get_process_id()]
-		if ResourceSaver.save(stream, draft) == OK:
-			DirAccess.rename_absolute(draft, path)
+		_keep(stream, name, path)
 	_mutex.lock()
 	_streams[name] = stream
 	_mutex.unlock()
+
+
+## Écriture puis renommage, avec un brouillon par processus et par fil. Si le disque refuse, rien
+## n'est signalé : le son reste en mémoire et sera refait au prochain lancement.
+static func _keep(stream: AudioStreamWAV, name: String, path: String) -> void:
+	DirAccess.make_dir_recursive_absolute(CACHE_DIR)
+	var draft := (
+		"%s/%s.%d.%d.tmp.res" % [CACHE_DIR, name, OS.get_process_id(), OS.get_thread_caller_id()]
+	)
+	var probe := FileAccess.open(draft, FileAccess.WRITE)
+	if probe == null:
+		return
+	probe.close()
+	if ResourceSaver.save(stream, draft) != OK or DirAccess.rename_absolute(draft, path) != OK:
+		DirAccess.remove_absolute(draft)

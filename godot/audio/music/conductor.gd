@@ -3,12 +3,17 @@ extends Node
 ## (`add_child(Conductor.new(self))`). Ce nœud lit l'état affiché (écran, ouverture, cellule, rive)
 ## et ne le modifie pas ; il choisit la scène, l'horloge (`sequencer.gd`) fait le reste.
 
+const AmbienceBank := preload("res://audio/ambience/ambience_bank.gd")
 const Bank := preload("res://audio/music/music_bank.gd")
+const Buses := preload("res://audio/sound_buses.gd")
+const CreatureVoice := preload("res://audio/voice/creature_voice.gd")
+const Opening := preload("res://audio/ambience/opening_soundtrack.gd")
 const Instruments := preload("res://audio/music/instruments.gd")
 const Mix := preload("res://audio/ambience/ambience_mix.gd")
 const Mixing := preload("res://audio/music/mixing.gd")
 const Motif := preload("res://audio/music/motif.gd")
 const Sequencer := preload("res://audio/music/sequencer.gd")
+const WorldAmbience := preload("res://audio/ambience/world_ambience.gd")
 
 const BUS := &"Score"
 const VOICES := 48
@@ -28,7 +33,11 @@ const CELL_DANGER_OFF := 0.3
 const EMERGENCE_HOLD := 5 * Motif.BAR_BEATS * Motif.BEAT
 ## Secondes de l'ouverture où les premières notes tombent dans la goutte.
 const OPENING_CUES := [[47.6, 1], [53.8, 2]]
-const PAUSE_DB := -8.0
+const PAUSE_DB := Buses.PAUSE_DB
+## Scènes où la musique se retire d'elle-même.
+const ALARMS: Array[StringName] = [&"danger", &"charge"]
+## Bus de la rive qui reculent sous la voix.
+const SHORE_BUSES: Array[StringName] = [&"World", &"WorldRiver"]
 
 var _game: Node
 var _bank := Bank.new()
@@ -51,6 +60,11 @@ var _was_passing := false
 var _was_dawn := false
 var _transpose := 0
 var _tracked := false
+## Volume de la partition avant effacement : fondu d'entrée et pause.
+var _level := Mixing.FADE_FROM_DB
+var _duck := 0.0
+var _callers: Array[AudioStreamPlayer] = []
+var _warmed := false
 
 
 func _init(game: Node) -> void:
@@ -67,7 +81,8 @@ func _ready() -> void:
 	add_child(player)
 	player.play()
 	_playback = player.get_stream_playback()
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(BUS), Mixing.FADE_FROM_DB)
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(BUS), Buses.LEVELS[BUS] + _level)
+	get_tree().node_added.connect(_on_node_added)
 	_bank.start()
 
 
@@ -77,6 +92,9 @@ func _exit_tree() -> void:
 		if child is AudioStreamPlayer:
 			child.stop()
 	_bank.cancel()
+	# Le chef vit autant que le jeu : la banque d'ambiance partagée s'arrête avec lui.
+	AmbienceBank.shutdown()
+	Buses.voice_duck_db = 0.0
 
 
 func _process(delta: float) -> void:
@@ -99,14 +117,53 @@ func _process(delta: float) -> void:
 			_sing(_later[i][1])
 			_later.remove_at(i)
 	_fade(delta)
+	_mix(delta)
+	_warm()
+
+
+## Fondu d'entrée, pause, et effacement sous un cri ou en danger.
+func _mix(delta: float) -> void:
 	var paused: bool = _game.get("_ui").screen in [&"pause", &"options"]
-	var bus := AudioServer.get_bus_index(BUS)
 	var goal := PAUSE_DB if paused else 0.0
-	var rate := Mixing.FADE_IN_DB_PER_S if _fading_in else 20.0
 	if _playing:
-		var db := move_toward(AudioServer.get_bus_volume_db(bus), goal, delta * rate)
-		AudioServer.set_bus_volume_db(bus, db)
-		_fading_in = _fading_in and db < goal
+		var rate := Mixing.FADE_IN_DB_PER_S if _fading_in else 20.0
+		_level = move_toward(_level, goal, delta * rate)
+		_fading_in = _fading_in and _level < goal
+	var calling := _callers.any(func(voice: AudioStreamPlayer) -> bool: return voice.playing)
+	var alarm := _sequencer.wanted in ALARMS
+	_duck = _ducked(_duck, Buses.MUSIC_DUCK_DB, calling or alarm, delta)
+	Buses.set_gain(BUS, Buses.LEVELS[BUS] + _level + _duck)
+	Buses.voice_duck_db = _ducked(Buses.voice_duck_db, Buses.VOICE_DUCK_DB, calling, delta)
+	for bus: StringName in SHORE_BUSES:
+		if AudioServer.get_bus_index(bus) != -1:
+			Buses.set_gain(bus, Buses.LEVELS[bus] + Buses.voice_duck_db)
+
+
+static func _ducked(now: float, depth: float, on: bool, delta: float) -> float:
+	var seconds := Buses.DUCK_ATTACK_S if on else Buses.DUCK_RELEASE_S
+	return move_toward(now, depth if on else 0.0, delta * absf(depth) / seconds)
+
+
+## Dès que la musique joue, prépare en basse priorité les sons de l'ouverture et de la rive.
+func _warm() -> void:
+	if _warmed or not _playing:
+		return
+	_warmed = true
+	var names: Array[String] = []
+	names.assign(Opening.LAYERS.keys())
+	for cue: Array in Opening.CUES:
+		names.append(cue[1])
+	names.append_array(WorldAmbience.LOOPS.keys())
+	AmbienceBank.prepare(names)
+
+
+## Les voix des créatures vont sur leur bus, et la musique les écoute.
+func _on_node_added(node: Node) -> void:
+	if node.get_script() == CreatureVoice:
+		var voice: AudioStreamPlayer = node
+		voice.bus = Buses.VOICE
+		_callers.append(voice)
+		voice.tree_exiting.connect(func() -> void: _callers.erase(voice), CONNECT_ONE_SHOT)
 
 
 ## Ne demande une scène à l'horloge que lorsque sa première mesure est rendue : au premier
@@ -173,6 +230,7 @@ func _cell_scene() -> StringName:
 	return &"danger" if _in_danger else &"germ"
 
 
+# gdlint: disable=max-returns
 func _shore_scene(shore: Node) -> StringName:
 	_transpose = 0
 	var now: Dictionary = shore.get("now")
@@ -259,6 +317,8 @@ func _sing(note: Dictionary) -> void:
 	if stream == null or _playback == null:
 		return
 	var db: float = (Mixing.SIGNATURE_DB if signature else note.db) + Mixing.MASTER_DB
+	if not signature:
+		db += Buses.SCENE_TRIM_DB.get(_sequencer.scene, 0.0)
 	var id := _playback.play_stream(
 		stream, 0.0, db, pow(2.0, _transpose / 12.0), AudioServer.PLAYBACK_TYPE_DEFAULT, BUS
 	)

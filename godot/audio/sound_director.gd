@@ -1,5 +1,6 @@
 extends Node
-## Ambiance et sons de la phase cellule (la musique est à part : `music/conductor.gd`). Le jeu pousse des valeurs et des événements ; ce nœud ne
+## Ambiance et sons de la phase cellule (la musique est à part : `music/conductor.gd`).
+## Le jeu pousse des valeurs et des événements ; ce nœud ne
 ## connaît aucune règle et ne rend aucune décision de jeu.
 ##
 ##   director.set_danger(0.7)          0 calme .. 1 menace au contact
@@ -48,7 +49,7 @@ const BITES: Array[String] = ["eat_crumb", "eat_fiber", "eat_drop", "eat_pearl",
 const CHAIN_STEPS: Array[int] = [3, 6, 10]
 ## Ce qui ne s'efface jamais devant le danger, et de combien le reste recule (dB).
 const ALERTS: Array[String] = ["hit", "graze", "death"]
-const DANGER_DUCK := 7.0
+const DANGER_DUCK := Buses.DANGER_DUCK
 ## Couleur d'eau par site : profondeur, hauteur du fond, bulles, grésil, ouverture du filtre.
 ## Valeurs plus grandes pour "bulles" et "grésil" : plus d'événements.
 const SITES := {
@@ -244,10 +245,7 @@ func _process(delta: float) -> void:
 
 func _start_loops() -> void:
 	_is_ready = true
-	for entry: Array in [
-		["water_loop", Buses.AMBIENCE],
-		["swell_loop", Buses.AMBIENCE]
-	]:
+	for entry: Array in [["water_loop", Buses.AMBIENCE], ["swell_loop", Buses.AMBIENCE]]:
 		var player := AudioStreamPlayer.new()
 		player.stream = _bank.fetch(entry[0])
 		player.bus = entry[1]
@@ -269,12 +267,17 @@ func _update_mix(delta: float) -> void:
 	var breath := _wandering("breath", delta)
 	var open := 1.0 - _hush
 	Buses.ambience_filter.cutoff_hz = (
-		lerpf(7000.0, 1300.0, sqrt(_depth)) * _site[4] * (1.0 + 0.2 * breath) * lerpf(0.25, 1.0, open)
+		lerpf(7000.0, 1300.0, sqrt(_depth))
+		* _site[4]
+		* (1.0 + 0.2 * breath)
+		* lerpf(0.25, 1.0, open)
 	)
-	Buses.set_gain(Buses.AMBIENCE, linear_to_db(lerpf(0.12, 1.0, open)) - 4.0 * _danger)
+	var db := linear_to_db(lerpf(0.12, 1.0, open))
+	var level: float = Buses.LEVELS[Buses.AMBIENCE] + Buses.voice_duck_db
+	Buses.set_gain(Buses.AMBIENCE, level + db + Buses.AMBIENCE_DANGER_DB * _danger)
 
-	_approach(_loops["water_loop"], -16.0 + 3.0 * breath, delta)
-	_approach(_loops["swell_loop"], -19.0 + 5.0 * _wandering("swell", delta), delta)
+	_approach(_loops["water_loop"], Buses.WATER_LOOP_DB + 3.0 * breath, delta)
+	_approach(_loops["swell_loop"], Buses.SWELL_LOOP_DB + 5.0 * _wandering("swell", delta), delta)
 	_loops["water_loop"].pitch_scale = _site[1] + 0.04 * _wandering("speed_a", delta)
 	_loops["swell_loop"].pitch_scale = _site[1] + 0.09 * _wandering("speed_b", delta)
 

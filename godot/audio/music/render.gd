@@ -151,7 +151,8 @@ func _play(bank: Bank, seconds: float, cues: Array) -> PackedFloat32Array:
 			var name := Instruments.name_of(note.inst, note.midi, note.beats)
 			var stream := bank.fetch(name)
 			if stream != null:
-				voices.append([t, stream, note.db, -1.0, note.inst == "skin"])
+				var db: float = note.db + Mixing.Buses.SCENE_TRIM_DB.get(sequencer.scene, 0.0)
+				voices.append([t, stream, db, -1.0, note.inst == "skin"])
 		t += STEP
 	for voice: Array in voices:
 		var release := [voice[3] - voice[0], Mixing.CUT_DB_PER_S] if voice[3] >= 0.0 else []

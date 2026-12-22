@@ -1,5 +1,5 @@
 extends RefCounted
-## Bus et lecteurs communs à l'ouverture et au monde. Tout passe par le limiteur du bus Game.
+## Bus et lecteurs communs à l'ouverture et au monde. Tout passe par le limiteur du maître.
 
 const Buses := preload("res://audio/sound_buses.gd")
 
@@ -15,7 +15,8 @@ static func bus(name: StringName, gain := 0.0) -> AudioEffectLowPassFilter:
 		AudioServer.add_bus(index)
 		AudioServer.set_bus_name(index, name)
 		AudioServer.set_bus_send(index, Buses.GAME)
-		AudioServer.set_bus_volume_db(index, gain)
+		# La table de `sound_buses.gd` l'emporte sur `gain`.
+		AudioServer.set_bus_volume_db(index, Buses.LEVELS.get(name, gain))
 		var filter := AudioEffectLowPassFilter.new()
 		filter.cutoff_hz = 16000.0
 		AudioServer.add_bus_effect(index, filter)

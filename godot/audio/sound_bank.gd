@@ -64,10 +64,7 @@ func _make(index: int) -> void:
 		stream = ResourceLoader.load(path, "AudioStreamWAV", ResourceLoader.CACHE_MODE_IGNORE)
 	if stream == null:
 		stream = Voices.render(name)
-		# Écriture puis renommage : deux instances du jeu ne se lisent pas à moitié écrites.
-		var draft := "%s/%s.%d.tmp.res" % [CACHE_DIR, name, OS.get_process_id()]
-		if ResourceSaver.save(stream, draft) == OK:
-			DirAccess.rename_absolute(draft, path)
+		_keep(stream, name, path)
 	_mutex.lock()
 	_streams[name] = stream
 	_mutex.unlock()
@@ -77,3 +74,18 @@ func _drop_stale_files() -> void:
 	for file in DirAccess.get_files_at(CACHE_DIR):
 		if not file.contains(_key) and not file.contains(".tmp."):
 			DirAccess.remove_absolute(CACHE_DIR.path_join(file))
+
+
+## Écriture puis renommage, avec un brouillon par processus et par fil. Si le disque refuse, rien
+## n'est signalé : le son reste en mémoire et sera refait au prochain lancement.
+static func _keep(stream: AudioStreamWAV, name: String, path: String) -> void:
+	DirAccess.make_dir_recursive_absolute(CACHE_DIR)
+	var draft := (
+		"%s/%s.%d.%d.tmp.res" % [CACHE_DIR, name, OS.get_process_id(), OS.get_thread_caller_id()]
+	)
+	var probe := FileAccess.open(draft, FileAccess.WRITE)
+	if probe == null:
+		return
+	probe.close()
+	if ResourceSaver.save(stream, draft) != OK or DirAccess.rename_absolute(draft, path) != OK:
+		DirAccess.remove_absolute(draft)
