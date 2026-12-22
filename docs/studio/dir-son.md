@@ -16,7 +16,8 @@ Ligne de goût (Tom a jugé la première version « slop ») : sobre, peu de cou
 
 - Feu vert reçu le 22/12. Consigne : enchaîner les lots sans attendre, tableau à jour à chaque lot ; pour 19 h 45 tout commité, aucun agent en cours, fenêtres Godot fermées, note finale au producteur.
 - Lot 1 (musique) : agent lancé, écrit dans `godot/audio/music/**`. Non commité tant que non relu.
-- Lot 3 (sons de la rive) : agent lancé, écrit dans `godot/audio/ambience/**`. Non commité tant que non relu.
+- Lot 3 (sons de la rive) : rendu, relu (niveaux et spectrogrammes), commité `fec5cda`. `verify.sh` pas encore passé (attend le lot 1, en cours dans le même dossier `audio/`). Branchements demandés à `dir-jeu` et `dir-monde` par message.
+- Lot 5 (voix d'après le corps, spec 012) : agent lancé, écrit dans `godot/audio/voice/**`. Non commité tant que non relu.
 - Lot 2 (banque et mixage) : part quand le lot 1 est commité.
 - Reprise après coupure : `git status godot/audio` montre ce que les agents ont laissé ; relire, exporter les extraits dans `out/studio/son/`, `bash scripts/verify.sh`, commiter.
 - À prévoir : `dir-jeu` ralentit la phase cellule ; réaccorder ensuite les sons de la cellule liés à la vitesse.
@@ -109,6 +110,8 @@ Pistes retenues de la recherche (agent Haiku, 22/12 ; liens non vérifiés un à
 
 ## Fait
 
+- 22/12, lot 3 (`fec5cda`) : recettes `neige`, `neige_mouillee`, `snow_dig`, `snow_throw`, `wing_beat`, `wing_snap`, `wing_glide`, `dive_in`, `dive_out`, `underwater`, `first_breath`, `gust`, `aurora`, `meteor`, deux tonnerres de plus. API dans `world_ambience.gd` : `footstep` (avec `"neige"`, `"pierre"`), `set_snow_wetness`, `snow_dig`, `snow_throw`, `wing(&"beat"|&"snap", force)`, `set_glide`, `dive(entering, speed)`, `set_submerged`, `first_breath`, `aurora`, `meteor`, `masking`. Analysé seulement, jamais écouté : crêtes de −8 à −1,1 dBFS, aucun fichier muet. Extraits : `out/studio/son/06-neige.mp3`, `07-ailes.mp3`, `08-plongee-inspiration.mp3`, `09-orage-ciel.mp3`. Doutes à l'écoute : `first_breath` (peut sonner frottement plutôt que respiration), `aurora` (peut siffler, facultative), neige (peut sonner « bois »), `wing_glide` (air sans caractère de toile). Rien n'est encore branché dans le jeu.
+- 22/12 (`08cf5d6`) : banque de la cellule gardée entre les âges (`SoundDirector.shutdown()` à la fermeture).
 - 22/12 : lecture des sources, tableau écrit, briefs des lots 1 à 3 prêts. Aucun code touché.
 
 ## Notes au producteur
