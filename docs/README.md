@@ -8,7 +8,7 @@ Point d'entrée : [ROADMAP.md](ROADMAP.md) (état réel et jalons), puis [propos
 
 | Document | À quoi il sert | État |
 |---|---|---|
-| [README](../README.md) | Présenter, lancer, vérifier le jeu | à jour |
+| [README](../README.md) | Présenter, lancer, vérifier le jeu | en partie dépassé (voir [ETAT.md](ETAT.md) pour le lancement) |
 | [CLAUDE.md](../CLAUDE.md) | Invariants et façon de travailler, lu par tous les agents | à jour, sauf `bevy_ecs` et `tests/visual/`, absents du code |
 | [MASTER_PROMPT.md](../MASTER_PROMPT.md) | Plan d'origine, jalons, dépôts à réutiliser | en partie dépassé (voir sa première ligne) |
 | [THIRD_PARTY.md](../THIRD_PARTY.md) | Emprunts et licences | à jour |
@@ -19,6 +19,7 @@ Les consignes des agents sont dans `.claude/` : [essaim.md](../.claude/essaim.md
 
 | Document | À quoi il sert | État |
 |---|---|---|
+| [ETAT.md](ETAT.md) | Une page : le jeu aujourd'hui, comment le lancer, taux par phase, ce qui attend Tom | à jour au 22/12/2026 |
 | [ROADMAP.md](ROADMAP.md) | Où on en est, jalons, dette, demandes en attente | à jour |
 | [a-auditer.md](a-auditer.md) | Vérifications remises à plus tard | à jour ; deux points du paysage réglés le 22/12/2026 |
 | [CHECKLIST.md](CHECKLIST.md) | Checklist des recherches et idées : fait, à moitié, à faire | à jour au 22/12/2026 |
@@ -37,9 +38,9 @@ Les consignes des agents sont dans `.claude/` : [essaim.md](../.claude/essaim.md
 | [decisions.md](propositions/decisions.md) | Décisions prises, fait foi | à jour |
 | [phase-cellule.md](propositions/phase-cellule.md) | Design complet de la phase cellule | proposition, construite en partie ; touches et multijoueur à relire avec le code et la décision 30 |
 | [boucle-de-jeu.md](propositions/boucle-de-jeu.md) | Récompenses, difficulté, ordre des règles à ajouter | proposition ; lignes 1, 2, 4 à 8 faites |
-| [progression.md](propositions/progression.md) | Déblocages (Lignée et Strate), complétion | proposition, rien de construit |
-| [monde.md](propositions/monde.md) | La Terre de 6200, sites, vestiges, site caché | proposition ; globe et `eco_sim` faits, pas les règles de jeu |
-| [corps-et-competences.md](propositions/corps-et-competences.md) | Phase créature : corps, capacités, organes étranges | proposition ; calcul fait dans `creature_core` |
+| [progression.md](propositions/progression.md) | Déblocages (Lignée et Strate), complétion | proposition ; premier lot de la Strate fait |
+| [monde.md](propositions/monde.md) | La Terre de 6200, sites, vestiges, site caché | proposition ; globe et réglages de règles par site faits |
+| [corps-et-competences.md](propositions/corps-et-competences.md) | Phase créature : corps, capacités, organes étranges | proposition ; marche, saut, nage et vol en jeu |
 | [ouverture.md](propositions/ouverture.md) | Découpage de la séquence d'ouverture | à jour en gros ; le son et « à décider » à relire |
 | [le-jeu-complet.md](propositions/le-jeu-complet.md) | Vision du jeu complet : but, dangers, sauvegarde, civilisation | proposition ; source du jalon créature |
 
@@ -51,18 +52,21 @@ Les consignes des agents sont dans `.claude/` : [essaim.md](../.claude/essaim.md
 | [002](specs/002-ecosysteme-l2.md) | Écosystème L2 et dix sites | construite, non reliée au jeu |
 | [003](specs/003-hud-membrane.md) | Interface « Membrane » | fait, 22/12/2026 |
 | [004](specs/004-recompenses-et-effort.md) | Effort, division, ébauches, événements | fait (règles, pont, affichage), 22/12/2026 |
-| [005](specs/005-corps-et-capacites.md) | Corps format 2 et capacités | calcul fait, ni pont ni mouvement |
-| [006](specs/006-meteo.md) | Météo et ciel | prototype GDScript, branché au paysage ; à porter en Rust |
+| [005](specs/005-corps-et-capacites.md) | Corps format 2, capacités, branchement, vol et nage | en jeu pour marche, saut, nage et vol ; creuser et grimper à faire |
+| [006](specs/006-meteo.md) | Météo et ciel | en GDScript, dans le paysage et sur la rive ; à porter en Rust |
 | [007](specs/007-deblocages-premier-lot.md) | Déblocages : premier lot de la Strate | fait côté Godot |
-| [008](specs/008-creature-jouable.md) | Créature jouable : la première nuit | à faire ; choix provisoires à valider par Tom |
+| [008](specs/008-creature-jouable.md) | Créature jouable : la première nuit | construite en partie (sans ponte) ; choix provisoires à valider par Tom |
+| [009](specs/009-regles-cellule-complements.md) | Compléments des règles de cellule | fait et allumé en jeu ; son en-tête « non branché » est dépassé |
+| [010](specs/010-assemblage.md) | Assemblage : un seul jeu, lancement, première nuit | fait, jamais joué à la main ; son « vol à part » est dépassé |
 
 ## `adr/` : décisions techniques
 
 | Document | À quoi il sert | État |
 |---|---|---|
-| [0001](adr/0001-versions-figees.md) | Versions figées (Godot, gdext) | à jour |
+| [0001](adr/0001-versions-figees.md) | Versions figées (Godot, gdext) | Godot remplacé par 0004, le reste à jour |
 | [0002](adr/0002-reprise-thrive.md) | Étude de reprise de Thrive | à lire avec 0003 : rien n'est repris |
 | [0003](adr/0003-gpl-et-steamworks.md) | GPL et Steam | à jour, revue juridique à faire |
+| [0004](adr/0004-passage-a-godot-4.8.md) | Passage à Godot 4.8 | à jour |
 
 ## `references/` : études avant de construire
 
@@ -83,7 +87,7 @@ Les consignes des agents sont dans `.claude/` : [essaim.md](../.claude/essaim.md
 
 | Document | À quoi il sert | État |
 |---|---|---|
-| [photorealisme-cellule.md](audits/photorealisme-cellule.md) | Écart avec de vraies micrographies, 12 corrections | à jour, corrections non appliquées |
+| [photorealisme-cellule.md](audits/photorealisme-cellule.md) | Écart avec de vraies micrographies, 12 corrections | à jour ; corrections appliquées en partie |
 | [photorealisme-monde.md](audits/photorealisme-monde.md) | Ce qui sépare le monde 3D d'une photo | audit du 22/12/2026 ; causes déduites du code, rien relancé |
 
 ## `perf/` : mesures et budgets
