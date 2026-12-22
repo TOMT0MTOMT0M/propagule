@@ -15,6 +15,8 @@ uniform float fine_grain = 0.0; // grains et micro-relief, petites créatures se
 uniform vec4 walker = vec4(0.0, 0.0, 0.0, 0.17); // position et demi-longueur de la créature
 uniform float site_ash = 0.0; // part de cendre au sol, de 0 à 1 ; aucun lieu n'en montre encore
 
+uniform bool ground_relief = true; // profil de qualité : faux, sol plat (parallaxe coupée)
+
 varying vec3 world;
 
 #include "cloud_light.gdshaderinc"
@@ -95,6 +97,39 @@ float draped_height(float layer, vec3 at, vec3 share, float freq) {
 	return v + (share.z > 0.0 ? texture(layers, vec3(at.xy * freq, layer)).a * share.z : 0.0);
 }
 
+// Profondeur des creux de chaque matière, en mètres : litière, mousse, roche, galets, limon.
+const float RELIEF_DEPTH[5] = float[5](0.032, 0.022, 0.048, 0.048, 0.014);
+
+// Les deux matières qui dominent au point, vues par la projection dominante. Poids et hauteurs se
+// départagent comme dans le mélange de la couleur. Rend la profondeur sous la surface (m).
+struct Ground {
+	int view; // 0 dessus, 1 côté x, 2 côté z
+	ivec2 layer;
+	vec2 weight;
+	vec2 scale;
+	vec2 lod;
+	Relief first;
+	Relief second;
+};
+
+vec2 relief_plane(vec3 at, int view) {
+	return view == 0 ? at.xz : (view == 1 ? at.zy : at.xy);
+}
+
+float relief_depth(Ground g, vec3 at) {
+	vec2 p = relief_plane(at, g.view);
+	float h0 = relief_height(layers, float(g.layer.x), g.first, p * g.scale.x, g.lod.x);
+	float d0 = (1.0 - smoothstep(0.15, 0.85, h0)) * RELIEF_DEPTH[g.layer.x];
+	if (g.weight.y <= 0.0) {
+		return d0;
+	}
+	float h1 = relief_height(layers, float(g.layer.y), g.second, p * g.scale.y, g.lod.y);
+	float d1 = (1.0 - smoothstep(0.15, 0.85, h1)) * RELIEF_DEPTH[g.layer.y];
+	vec2 v = g.weight * (0.25 + vec2(h0, h1));
+	vec2 k = max(v - max(v.x, v.y) + 0.16, vec2(0.0));
+	return (d0 * k.x + d1 * k.y) / (k.x + k.y);
+}
+
 void fragment() {
 	sun_at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec2 uv = map_uv(world.xz);
@@ -158,15 +193,97 @@ void fragment() {
 		float top = 0.0;
 		// Les matières discrètes se passent des hexagones : moins de lectures.
 		float lead = max(max(max(w[0], w[1]), max(w[2], w[3])), w[4]);
+		// Relief vrai, de près : on suit le regard sous la surface jusqu'à toucher la matière, et
+		// tout ce qui suit est lu à ce point (`at`). La géométrie ne bouge pas.
+		vec3 at = world;
+		float raised = 0.0; // part de l'effet, 0 à 1
+		float sunk_part = 0.0; // profondeur touchée, 0 (crête) à 1 (fond)
+		vec3 crest = vec3(0.0); // pente du relief, en plus des normales des matières
+		if (ground_relief && hex_tiling) {
+			float size = clamp(walker.w / 0.24, 0.5, 1.4);
+			vec3 look = normalize(world - CAMERA_POSITION_WORLD);
+			float facing = dot(-look, base);
+			raised = smoothstep(15.0 * size, 6.0 * size, dist) * smoothstep(0.02, 0.14, facing);
+			if (raised > 0.0) {
+				Ground g;
+				g.view = share.x >= max(share.y, share.z) ? 0 : (share.y >= share.z ? 1 : 2);
+				g.layer = ivec2(0, 1);
+				for (int i = 1; i < 5; i++) {
+					if (w[i] > w[g.layer.x]) {
+						g.layer.x = i;
+					}
+				}
+				g.layer.y = g.layer.x == 0 ? 1 : 0;
+				for (int i = 0; i < 5; i++) {
+					if (i != g.layer.x && w[i] > w[g.layer.y]) {
+						g.layer.y = i;
+					}
+				}
+				g.weight = vec2(w[g.layer.x], w[g.layer.y]);
+				g.weight.y *= step(0.35 * g.weight.x, g.weight.y);
+				g.scale = vec2(g.layer.x == 2 ? 0.33 : 0.62, g.layer.y == 2 ? 0.33 : 0.62);
+				vec2 spin = vec2(g.layer.x == 2 ? 0.2 : 1.0, g.layer.y == 2 ? 0.2 : 1.0);
+				if (g.view != 0) {
+					spin = vec2(0.12);
+				}
+				vec2 p0 = relief_plane(world, g.view);
+				g.first = relief_at(p0 * g.scale.x, spin.x);
+				if (g.weight.y > 0.0) {
+					g.second = relief_at(p0 * g.scale.y, spin.y);
+				}
+				// Niveau de mip : entre le grand et le petit côté de l'empreinte du pixel.
+				float texel = sqrt(length(wdx) * length(wdy)) * float(textureSize(layers, 0).x);
+				// Un cran plus flou : des hauteurs trop fines s'étirent en coulures sur les flancs.
+				g.lod = max(log2(max(texel * g.scale, vec2(1.0))), vec2(0.0)) + 0.8;
+				float deepest = max(RELIEF_DEPTH[g.layer.x], g.weight.y > 0.0 ? RELIEF_DEPTH[g.layer.y] : 0.0) * raised;
+				// En vue rasante, le trajet est borné : sinon la matière glisse.
+				float fall = max(facing, 0.22);
+				int steps = int(mix(18.0, 9.0, smoothstep(0.2, 0.9, facing)));
+				float stride = deepest / fall / float(steps);
+				float t = 0.0;
+				float gap = relief_depth(g, world) * raised; // du rayon au sol
+				float before_t = 0.0;
+				float before_gap = gap;
+				for (int i = 1; i <= steps && gap > 0.0; i++) {
+					before_t = t;
+					before_gap = gap;
+					t = stride * float(i);
+					gap = relief_depth(g, world + look * t) * raised - t * fall;
+				}
+				// Recherche fine entre les deux derniers pas (fausse position).
+				for (int i = 0; i < 3 && gap < 0.0; i++) {
+					float mid = mix(before_t, t, clamp(before_gap / (before_gap - gap), 0.1, 0.9));
+					float mid_gap = relief_depth(g, world + look * mid) * raised - mid * fall;
+					if (mid_gap > 0.0) {
+						before_t = mid;
+						before_gap = mid_gap;
+					} else {
+						t = mid;
+						gap = mid_gap;
+					}
+				}
+				float hit = mix(before_t, t, clamp(before_gap / max(before_gap - gap, 1e-5), 0.0, 1.0));
+				at = world + look * hit;
+				// Flancs des bosses : deux voisins donnent la pente, le soleil les prend ou non.
+				float here = relief_depth(g, at);
+				sunk_part = clamp(here / max(RELIEF_DEPTH[g.layer.x], 0.001), 0.0, 1.0);
+				vec3 along = normalize(cross(base, vec3(0.0, 0.0, 1.0)));
+				vec3 across_ = cross(along, base);
+				const float REACH = 0.012;
+				crest = (along * (relief_depth(g, at + along * REACH) - here)
+						+ across_ * (relief_depth(g, at + across_ * REACH) - here)) / REACH * raised;
+				crest *= min(1.0, 0.7 / (length(crest) + 1e-4));
+			}
+		}
 		for (int i = 0; i < 5; i++) {
 			if (w[i] > 0.02) {
 				float near_hex = hex * smoothstep(0.15, 0.35, w[i] / lead);
 				bool stone = i == 2;
-				skins[i] = sample_slope(i, stone ? 0.33 : 0.62, world, wdx, wdy, share, second, near_hex, stone ? 0.2 : 1.0, bumps[i]);
+				skins[i] = sample_slope(i, stone ? 0.33 : 0.62, at, wdx, wdy, share, second, near_hex, stone ? 0.2 : 1.0, bumps[i]);
 				if (i == 1) {
 					// La mousse calculée a des grains alignés : ils sont à peine adoucis, puis
 					// regroupés en touffes inégales, et bossellent moins que la pierre.
-					float clump = draped_noise(world, share, 7.0, 0.0) * 0.6 + draped_noise(world, share, 19.0, 5.0) * 0.4;
+					float clump = draped_noise(at, share, 7.0, 0.0) * 0.6 + draped_noise(at, share, 19.0, 5.0) * 0.4;
 					skins[i].color = mix(skins[i].color, textureLod(layers, vec3(p, 1.0), 9.0).rgb, 0.2) * (0.55 + 0.9 * clump);
 					bumps[i] *= 0.55;
 				}
@@ -191,9 +308,12 @@ void fragment() {
 			}
 		}
 		color = color_sum / total;
-		n = normalize(base + bump_sum / total);
+		n = normalize(base + bump_sum / total * (1.0 + 0.25 * raised) + crest * 0.6);
 		rough = rough_sum / total;
 		ao *= ao_sum / total;
+		// Creux : les fonds voient moins de ciel et de soleil que les crêtes.
+		color *= mix(1.0, mix(1.12, 0.80, sunk_part), raised);
+		ao *= mix(1.0, mix(1.0, 0.62, sunk_part), raised);
 		// Grande variation de teinte, pour casser l'uniformité.
 		color *= 0.78 + 0.5 * texture(layers, vec3(world.xz * 0.021, 0.0)).a;
 		vec2 zones = tone_zones(world.xz);
@@ -211,10 +331,10 @@ void fragment() {
 			const mat2 SKEW = mat2(vec2(0.342, 0.940), vec2(-0.940, 0.342));
 			float side = step(0.5, steep);
 			bool along_x = facing > 0.5;
-			vec3 across = along_x ? world.zyx : world;
+			vec3 across = along_x ? at.zyx : at;
 			vec3 ddx = along_x ? wdx.zyx : wdx;
 			vec3 ddy = along_x ? wdy.zyx : wdy;
-			vec2 q = SKEW * mix(world.xz, across.xy, side) * 2.7;
+			vec2 q = SKEW * mix(at.xz, across.xy, side) * 2.7;
 			vec2 qx = SKEW * mix(wdx.xz, ddx.xy, side) * 2.7;
 			vec2 qy = SKEW * mix(wdy.xz, ddy.xy, side) * 2.7;
 			vec4 grain_c = textureGrad(layers, vec3(q, float(grit)), qx, qy);
@@ -231,7 +351,7 @@ void fragment() {
 		// Grain : une troisième échelle, lisible seulement au ras du sol.
 		if (fine_grain > 0.0 && dist < 3.0) {
 			float close = fine_grain * smoothstep(3.0, 0.6, dist);
-			vec2 fine_p = world.xz * 5.3;
+			vec2 fine_p = at.xz * 5.3;
 			int fine_layer = w[4] > w[0] ? 4 : (w[3] > w[0] ? 3 : 4);
 			vec4 fc = texture(layers, vec3(fine_p, float(fine_layer)));
 			vec4 fd = texture(layer_detail, vec3(fine_p, float(fine_layer)));

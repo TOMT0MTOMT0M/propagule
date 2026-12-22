@@ -38,10 +38,10 @@ const SKY_SHARED := [
 ]
 
 const PROFILES := [
-	{"name": "bas", "lod_px": 2.0, "blade_lod": true, "litter_lod": true, "plant_shade": 10.0, "grass_shade": 11.0, "prop_shade": 10.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": false, "scale": 0.5, "sdfgi": false, "ssil": false, "ssao": false, "fog": false, "shadow": 2048, "reach": 110.0, "density": 0.40, "spread": 0.65, "blades": false, "rays": 0, "dof": false, "hex_tiling": false, "sky_reflection": false, "tint": false, "vignette": false, "grain": false},
-	{"name": "moyen", "lod_px": 1.5, "blade_lod": true, "litter_lod": true, "plant_shade": 12.0, "grass_shade": 12.0, "prop_shade": 12.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": true, "scale": 0.59, "sdfgi": false, "ssil": false, "ssao": true, "fog": true, "shadow": 2048, "reach": 150.0, "density": 0.65, "spread": 0.8, "blades": false, "rays": 14, "dof": false, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true},
-	{"name": "eleve", "lod_px": 1.5, "blade_lod": true, "litter_lod": true, "plant_shade": 16.0, "grass_shade": 11.5, "prop_shade": 14.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": true, "scale": 0.67, "sdfgi": true, "ssil": false, "ssao": true, "fog": true, "shadow": 4096, "reach": 190.0, "density": 0.85, "spread": 1.0, "blades": true, "rays": 22, "dof": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true},
-	{"name": "ultra", "lod_px": 1.0, "blade_lod": false, "litter_lod": false, "plant_shade": 0.0, "grass_shade": 17.0, "prop_shade": 45.0, "far_cells": 128, "ground_proxy": false, "river_lod": false, "shadow_proxy": false, "caster_min": 0.12, "contact": true, "scale": 1.0, "sdfgi": true, "ssil": true, "ssao": true, "fog": true, "shadow": 8192, "reach": 240.0, "density": 1.0, "spread": 1.25, "blades": true, "rays": 32, "dof": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true},
+	{"name": "bas", "lod_px": 2.0, "blade_lod": true, "litter_lod": true, "plant_shade": 10.0, "grass_shade": 11.0, "prop_shade": 10.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": false, "scale": 0.5, "sdfgi": false, "ssil": false, "ssao": false, "fog": false, "shadow": 2048, "reach": 110.0, "density": 0.40, "spread": 0.65, "blades": false, "rays": 0, "dof": false, "ground_relief": false, "hex_tiling": false, "sky_reflection": false, "tint": false, "vignette": false, "grain": false},
+	{"name": "moyen", "lod_px": 1.5, "blade_lod": true, "litter_lod": true, "plant_shade": 12.0, "grass_shade": 12.0, "prop_shade": 12.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": true, "scale": 0.59, "sdfgi": false, "ssil": false, "ssao": true, "fog": true, "shadow": 2048, "reach": 150.0, "density": 0.65, "spread": 0.8, "blades": false, "rays": 14, "dof": false, "ground_relief": false, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true},
+	{"name": "eleve", "lod_px": 1.5, "blade_lod": true, "litter_lod": true, "plant_shade": 16.0, "grass_shade": 11.5, "prop_shade": 14.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": true, "scale": 0.67, "sdfgi": true, "ssil": false, "ssao": true, "fog": true, "shadow": 4096, "reach": 190.0, "density": 0.85, "spread": 1.0, "blades": true, "rays": 22, "dof": true, "ground_relief": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true},
+	{"name": "ultra", "lod_px": 1.0, "blade_lod": false, "litter_lod": false, "plant_shade": 0.0, "grass_shade": 17.0, "prop_shade": 45.0, "far_cells": 128, "ground_proxy": false, "river_lod": false, "shadow_proxy": false, "caster_min": 0.12, "contact": true, "scale": 1.0, "sdfgi": true, "ssil": true, "ssao": true, "fog": true, "shadow": 8192, "reach": 240.0, "density": 1.0, "spread": 1.25, "blades": true, "rays": 32, "dof": true, "ground_relief": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true},
 ]
 
 ## Les clés de `PROFILES` que le joueur peut régler une à une (`VideoSettings.value`), dans
@@ -60,6 +60,7 @@ const OPTIONS := [
 	{"key": "spread", "label": "Portée de l'herbe", "type": "float", "min": 0.5, "max": 1.35, "step": 0.05, "suffix": "%"},
 	{"key": "blades", "label": "Ombres de l'herbe", "type": "bool"},
 	{"key": "hex_tiling", "label": "Sol sans motifs répétés", "type": "bool"},
+	{"key": "ground_relief", "label": "Relief du sol de près", "type": "bool"},
 	{"key": "rays", "label": "Reflets du paysage dans l'eau", "type": "int", "choices": [0, 14, 22, 32], "names": ["Aucun", "Légers", "Fins", "Très fins"]},
 	{"key": "sky_reflection", "label": "Ciel reflété dans l'eau", "type": "bool"},
 	{"key": "dof", "label": "Flou de distance", "type": "bool"},
@@ -374,6 +375,7 @@ func set_quality(index: int) -> void:
 	_water.set_shader_parameter("sky_reflection", 1.0 if profile.sky_reflection else 0.0)
 	_cover.set_quality(profile.density, profile.spread, profile.blades)
 	_profile = profile
+	_apply_ground_relief()
 	apply_geometry(profile)
 	# Les ombres de contact du moteur (4.8) remplacent la passe maison quand le réglage de projet est actif.
 	_contact.enabled = profile.contact and not ProjectSettings.get_setting("rendering/lights_and_shadows/contact_shadow/enabled", false)
@@ -433,9 +435,15 @@ func set_creature_scale(value: float) -> void:
 	trail.active = layers.alive("prints")
 	ground.near_material.set_shader_parameter("fine_grain", layers.weight("grain"))
 	ground.near_material.set_shader_parameter("trace_relief", not "trace_relief" in _muted)
+	_apply_ground_relief()
 	_contact.reach = clampf(0.22 * layers.ratio, 0.04, 0.8)
 	_reach_changed()
 	print("LANDSCAPE: scale %.2f, %.2f m, layers %s" % [layers.scale, layers.length, " ".join(layers.names())])
+
+
+func _apply_ground_relief() -> void:
+	var wanted: bool = _profile.get("ground_relief", true) and not "ground_relief" in _muted
+	ground.near_material.set_shader_parameter("ground_relief", wanted)
 
 
 func _reach_changed() -> void:

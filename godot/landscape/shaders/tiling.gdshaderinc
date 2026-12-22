@@ -78,3 +78,56 @@ Skin hex_skin(sampler2DArray tex, sampler2DArray detail, float layer, vec2 uv, v
 	sharp /= sharp.x + sharp.y + sharp.z;
 	return skin_mix(a, b, c, height_mix(vec3(a.h, b.h, c.h), sharp));
 }
+
+// Relief vrai : la hauteur seule, dans les mêmes hexagones que la matière. Les trois prises sont
+// réglées une fois au point de la surface, puis suivies le long du rayon (quelques centimètres).
+struct Relief {
+	mat3 a; // uv du sol vers uv de la prise (affine)
+	mat3 b;
+	mat3 c;
+	vec3 w;
+};
+
+mat3 relief_tap(ivec2 id, float spin) {
+	vec2 rnd = vec2(hex_hash(id) >> 8u) / 16777216.0;
+	float angle = (fract(rnd.x * 7.31 + rnd.y * 3.77) - 0.5) * 6.2831853 * spin;
+	mat2 turn = mat2(vec2(cos(angle), sin(angle)), vec2(-sin(angle), cos(angle)));
+	vec2 center = vec2(float(id.x) + 0.5 * float(id.y), float(id.y) * 0.8660254) / HEX_GRID;
+	vec2 shift = center + rnd - turn * center;
+	return mat3(vec3(turn[0], 0.0), vec3(turn[1], 0.0), vec3(shift, 1.0));
+}
+
+Relief relief_at(vec2 uv, float spin) {
+	vec2 torn = vec2(tone_noise(uv * 9.0), tone_noise(uv * 9.0 + 31.0)) - 0.5;
+	vec2 st = uv * HEX_GRID + torn * 0.3;
+	vec2 skewed = vec2(st.x - 0.57735027 * st.y, 1.15470054 * st.y);
+	ivec2 base = ivec2(floor(skewed));
+	vec3 t = vec3(fract(skewed), 0.0);
+	t.z = 1.0 - t.x - t.y;
+	float s = step(0.0, -t.z);
+	float s2 = 2.0 * s - 1.0;
+	vec3 w = vec3(-t.z * s2, s - t.y * s2, s - t.x * s2);
+	int i = int(s);
+	vec3 sharp = w * w * w;
+	sharp /= sharp.x + sharp.y + sharp.z;
+	// Une prise presque absente n'est pas lue.
+	sharp = max(sharp - 0.05, vec3(0.0));
+	sharp /= sharp.x + sharp.y + sharp.z;
+	return Relief(relief_tap(base + ivec2(i, i), spin), relief_tap(base + ivec2(i, 1 - i), spin),
+			relief_tap(base + ivec2(1 - i, i), spin), sharp);
+}
+
+float relief_height(sampler2DArray tex, float layer, Relief r, vec2 uv, float lod) {
+	vec3 h = vec3(0.0);
+	vec3 q = vec3(uv, 1.0);
+	if (r.w.x > 0.0) {
+		h.x = textureLod(tex, vec3((r.a * q).xy, layer), lod).a;
+	}
+	if (r.w.y > 0.0) {
+		h.y = textureLod(tex, vec3((r.b * q).xy, layer), lod).a;
+	}
+	if (r.w.z > 0.0) {
+		h.z = textureLod(tex, vec3((r.c * q).xy, layer), lod).a;
+	}
+	return dot(h, height_mix(h, r.w));
+}

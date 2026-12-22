@@ -116,3 +116,7 @@ Planche avant/après de la direction : `out/essaim/dir-monde/textures/planche-av
 | [mmikk/hextile-demo](https://github.com/mmikk/hextile-demo) (Mikkelsen, JCGT 2022) | MIT | pavage par hexagones, réécrit d'après l'article |
 
 Détail dans [THIRD_PARTY.md](../../THIRD_PARTY.md). Étude d'origine : [references/textures.md](../references/textures.md) (ses numéros de ligne datent d'avant le lot).
+
+Relief vrai de près (22/12) : parallaxe à occlusion dans `terrain.gdshader` (hauteur alpha des deux matières dominantes, mêmes hexagones : `relief_at` dans `tiling.gdshaderinc`), pleine sous 6 m × taille, nulle au-delà de 15 m ; uniform/clé `ground_relief` (élevé, ultra ; banc `--off=ground_relief`), profondeurs `RELIEF_DEPTH`.
+Captures avant/après : `out/essaim/dir-monde/relief/paires/` (script `relief/tmp/run.sh <dossier> <site> <vues>`).
+Limites : pas d'auto-ombre portée vers le soleil (il faudrait toucher `surface_light.gdshaderinc`), coulures légères sur les flancs raides des bosses, glissement en mouvement et coût en images/s non vérifiés.
