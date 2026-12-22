@@ -89,7 +89,16 @@ var _ground_pitch := 0.0
 var _ground_roll := 0.0
 var _knees := PackedVector3Array()
 var _load := PackedFloat32Array()
+## En l'air ou dans l'eau : aucun pied ne porte.
 var _flying := false
+## Part de nage et de vol porté, de 0 à 1, puis phase des gestes de nage, en tours.
+var _wet := 0.0
+var _soaring := 0.0
+var _stroke := 0.0
+## Voiles ouvertes, de 0 à 1.
+var _open := 0.0
+## Part de la colonne dans la nage : faible chez qui rame.
+var _sinuous := 0.3
 var _tail_root := Vector3.ZERO
 ## Affaissement de chaque ceinture pour qu'aucune patte portante ne soit tendue à bout.
 var _sink := PackedFloat32Array()
@@ -105,6 +114,7 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 		spread = maxf(spread, absf(leg.contact.x - plan.bones[leg.upper].head.x))
 	gait.setup(plan.girdles.size(), plan.hip_height, reach, spread)
 	gait.gallop_from = motor.gallop_from
+	_sinuous = 0.3 if motor.swim_mode == "Paddle" else 1.0
 	gait.cycle = 0.55
 	pose.resize(plan.bones.size())
 	_turned.resize(plan.bones.size())
@@ -137,6 +147,11 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 	shown = pose
 
 
+## Part de vol porté, de 0 à 1, en fondu : pour une caméra qui prend du champ.
+func soaring() -> float:
+	return _soaring
+
+
 ## Point de la pose de repos, porté par la position et le cap de la simulation.
 func motor_point(motor: Motor, rest: Vector3) -> Vector3:
 	var local := rest - Vector3(0, plan.center.y, plan.center.z)
@@ -149,19 +164,25 @@ func advance(motor: Motor, delta: float) -> void:
 	frames += 1
 	var flat := motor.forward() * motor.speed
 	_velocity = Vector3(flat.x, _velocity.y, flat.y)
-	_flying = motor.air == Motor.Air.FLIGHT
+	var afloat := motor.swimming or motor.under
+	_flying = motor.air == Motor.Air.FLIGHT or afloat
+	_wet = move_toward(_wet, 1.0 if afloat else 0.0, delta * 2.5)
+	_soaring = move_toward(_soaring, 1.0 if motor.flying else 0.0, delta * 2.5)
+	_stroke += delta * (0.35 + 1.5 * motor.speed / motor.dive_speed) / pow(plan.hip_height, 0.4)
 	# Tourner sur place demande aussi des pas : la vitesse des pieds compte, pas celle du corps.
 	var pace := maxf(motor.speed, absf(motor.turn_rate) * plan.hip_height * 0.55)
-	_moving = move_toward(_moving, 1.0 if pace > 0.12 else 0.0, delta * 4.0)
+	var walking := pace > 0.12 and not motor.flying and not afloat
+	_moving = move_toward(_moving, 1.0 if walking else 0.0, delta * 4.0)
 	if not _flying:
 		gait.advance(pace, delta)
-	_advance_feet(motor, pace > 0.12, delta)
+	_advance_feet(motor, walking, delta)
 	_advance_supports(motor, delta)
 	_pose_spine(motor)
 	_relieve(delta)
 	_pose_legs(delta)
 	_pose_arms()
-	_pose_tail(delta)
+	_pose_wings(motor, delta)
+	_pose_tail(motor, delta)
 	_pose_head(motor, delta)
 	for i in feet.size():
 		for bone in plan.legs[i].bones:
@@ -288,6 +309,13 @@ func _fly_feet(motor: Motor, delta: float) -> void:
 	var fall := motor.height - motor.floor_height
 	var left := (motor.rise + sqrt(maxf(motor.rise * motor.rise + 19.62 * fall, 0.0))) / 9.81
 	var open := 1.0 - smoothstep(0.06, 0.26, left)
+	var afloat := motor.swimming or motor.under
+	if motor.flying:
+		# Les pattes sortent une seconde avant le sol.
+		left = motor.altitude / maxf(-motor.rise, 0.3)
+		open = 1.0 - smoothstep(0.35, 1.2, left)
+	elif afloat:
+		open = 0.0
 	for i in feet.size():
 		var foot := feet[i]
 		var leg := plan.legs[i]
@@ -300,10 +328,15 @@ func _fly_feet(motor: Motor, delta: float) -> void:
 		var hip := pose[leg.upper].origin
 		var goal := _home(leg, motor, lerpf(-0.05, 0.06, open), 0.0)
 		goal.y = hip.y - plan.girdles[leg.girdle].stand * lerpf(0.60, 0.94, open)
+		if motor.flying or afloat:
+			goal = hip + _loose_leg(leg, motor, afloat, open)
 		foot.spot += _velocity * delta
 		foot.spot = foot.spot.lerp(goal, 1.0 - exp(-13.0 * delta))
-		_cast(foot, goal)
-		foot.spot.y = maxf(foot.spot.y, foot.goal.y)
+		if afloat:
+			foot.goal = foot.spot
+		else:
+			_cast(foot, goal)
+			foot.spot.y = maxf(foot.spot.y, foot.goal.y)
 		foot.normal = foot.normal.slerp(Vector3.UP, 1.0 - exp(-8.0 * delta)).normalized()
 		foot.yaw = lerp_angle(foot.yaw, motor.heading, 0.2)
 		foot.heel = lerpf(foot.heel, lerpf(0.8, 0.0, open), 1.0 - exp(-14.0 * delta))
@@ -313,6 +346,22 @@ func _fly_feet(motor: Motor, delta: float) -> void:
 		foot.from = foot.spot
 		foot.progress = 0.72
 		foot.clearance = 0.0
+
+
+## Patte sans appui, depuis la hanche : repliée sous le ventre en vol, elle rame dans l'eau.
+func _loose_leg(leg: Plan.Leg, motor: Motor, afloat: bool, open: float) -> Vector3:
+	var stand := plan.girdles[leg.girdle].stand
+	var out := leg.contact.x - plan.bones[leg.upper].head.x
+	var local := Vector3(out * 0.5, -0.46 * stand, -0.42 * stand)
+	if afloat:
+		# Qui nage de la queue traîne ses pattes et ne s'en sert que pour se diriger.
+		var paddle := 1.0 if motor.swim_mode == "Paddle" else 0.35
+		var phase := TAU * (_stroke * 1.2 + (0.5 if leg.side > 0 else 0.0) + 0.25 * leg.girdle)
+		local = Vector3(out * 0.8, -0.62 * stand, lerpf(-0.45, -0.05, paddle) * stand)
+		local.z += 0.34 * paddle * cos(phase) * stand
+		local.y += 0.16 * paddle * maxf(sin(phase), 0.0) * stand
+	local = local.lerp(Vector3(out, -0.94 * stand, 0.12 * stand), open)
+	return Basis(Vector3.UP, motor.heading) * Basis(Vector3.RIGHT, _pitch * (1.0 - open)) * local
 
 
 func _shape_foot(foot: Foot, leg: Plan.Leg, phase: float, walking: bool, delta: float) -> void:
@@ -449,9 +498,17 @@ func _fly_supports(motor: Motor, delta: float) -> void:
 		support.roll = lerpf(support.roll, 0.0, 1.0 - exp(-6.0 * delta))
 	var w := 8.0 / sqrt(plan.hip_height)
 	var goal_pitch := clampf(-motor.rise * 0.085, -0.34, 0.26)
+	var goal_roll := 0.0
+	if motor.flying:
+		goal_pitch = -motor.pitch
+		goal_roll = -motor.bank
+	elif motor.swimming or motor.under:
+		goal_pitch = -motor.pitch + 0.03 * sin(TAU * _stroke)
+		goal_roll = clampf(-motor.turn_rate * 0.4, -0.7, 0.7)
+	_bend = lerpf(_bend, clampf(motor.turn_rate * 0.45, -0.6, 0.6) * _wet, 1.0 - exp(-5.0 * delta))
 	_pitch_velocity += (w * w * (goal_pitch - _pitch) - 1.6 * w * _pitch_velocity) * delta
 	_pitch += _pitch_velocity * delta
-	_roll = lerpf(_roll, 0.0, 1.0 - exp(-4.0 * delta))
+	_roll = lerpf(_roll, goal_roll, 1.0 - exp(-(9.0 if motor.flying else 4.0) * delta))
 	_steady_height = lerpf(_steady_height, _mean_height(), 1.0 - exp(-9.0 * delta))
 
 
@@ -517,6 +574,8 @@ func _twist_at(z: float) -> Vector3:
 	var wave := sin(2.0 * TAU * gait.cycle - along * 3.4) * 0.055 * _moving * (1.0 - gait.gallop)
 	flex += wave * (0.0 if _supports.size() < 2 else 2.0)
 	yaw += sin(TAU * gait.cycle - along * 3.0) * 0.05 * _moving * (1.0 - gait.gallop)
+	# Dans l'eau, une onde de côté descend la colonne et grandit vers la queue.
+	yaw += _wet * _sinuous * 0.24 * (0.55 - 0.6 * along) * sin(TAU * _stroke + along * 2.4)
 	return Vector3(along * flex, yaw + along * _bend, roll)
 
 
@@ -525,6 +584,8 @@ func _pose_spine(motor: Motor) -> void:
 	# Galop : le corps bascule d'un train sur l'autre et s'élève quand plus aucun pied ne porte.
 	var rock := 0.0 if _flying else -0.13 * gait.gallop * cos(TAU * (gait.cycle - 0.20)) * _moving
 	var soar := 0.0 if _flying else gait.flight() * 0.17 * plan.hip_height * _moving
+	# Le corps monte quand les voiles descendent.
+	soar -= 0.10 * plan.hip_height * _open * motor.flap * cos(TAU * motor.beat)
 	for i in plan.trunk:
 		var bone := plan.bones[i]
 		var twist := _twist_at((bone.head.z + bone.tail.z) * 0.5)
@@ -812,11 +873,74 @@ func _pose_arms() -> void:
 			pose[i] = Transform3D(_turned[i] * bone.rest.basis, at)
 
 
+# --- Voiles ---
+
+
+## Chaque os d'aile est orienté depuis le tronc, pas depuis l'os précédent : balayage vers
+## l'arrière pour se fermer comme un éventail, puis roulis autour de l'axe du corps pour battre.
+func _pose_wings(motor: Motor, delta: float) -> void:
+	var goal := 0.0
+	if motor.flying:
+		goal = 1.0 - 0.62 * motor.tuck
+	elif motor.air == Motor.Air.FLIGHT:
+		goal = 0.12
+	_open = lerpf(_open, goal, 1.0 - exp(-(9.0 if goal > _open else 5.0) * delta))
+	for wing in plan.wings:
+		var base := _turned[wing.trunk]
+		var depth := 0
+		for i in wing.spar:
+			_pose_wing_bone(wing, i, base, motor, depth * 0.35, [1.45, 0.62][mini(depth, 1)], 0.5)
+			depth += 1
+		for r in wing.rays.size():
+			var last := float(r) / maxi(wing.rays.size() - 1, 1)
+			for k in wing.rays[r].size():
+				# Le bout suit la racine, l'arrière suit l'avant : une onde court dans la voile.
+				var late := 0.75 + 0.35 * last + 0.45 * k
+				# La seconde phalange du bord d'attaque revient vers l'avant.
+				var shut := lerpf(1.50, 1.66, last) if k == 0 else 1.54 - PI
+				_pose_wing_bone(wing, wing.rays[r][k], base, motor, late, shut, 1.0)
+
+
+func _pose_wing_bone(
+	wing: Plan.Wing,
+	index: int,
+	base: Basis,
+	motor: Motor,
+	late: float,
+	shut: float,
+	reach: float
+) -> void:
+	var bone := plan.bones[index]
+	var phase := TAU * (motor.beat - 0.22 * wing.pair) - late
+	var beat := cos(phase)
+	var fold := 1.0 - _open
+	# La voile se rétracte un peu en remontant.
+	fold = clampf(fold + 0.16 * motor.flap * maxf(sin(phase + PI), 0.0) * _open, 0.0, 1.0)
+	var sweep := (shut - plan.sweep_of(index)) * fold
+	var size := 0.72 if wing.pair == 0 else 0.5
+	var raised := 0.10 + 0.05 * late * clampf(motor.load, 0.0, 2.0) + 0.22 * motor.brake
+	raised += motor.flap * size * beat * lerpf(0.65, 1.0, reach)
+	raised *= _open
+	# Au repos, le plan de la voile bascule contre le flanc.
+	raised -= 0.95 * fold * reach
+	var feather := -0.20 * motor.brake + 0.20 * motor.flap * sin(phase)
+	var way := (
+		Basis(Vector3.BACK, wing.side * raised)
+		* Basis(Vector3.RIGHT, feather * _open)
+		* Basis(Vector3.UP, wing.side * sweep)
+	)
+	_turned[index] = base * way
+	pose[index] = Transform3D(_turned[index] * bone.rest.basis, _carried(bone.parent, bone.head))
+
+
 # --- Queue et tête ---
 
 
-func _pose_tail(delta: float) -> void:
+func _pose_tail(motor: Motor, delta: float) -> void:
 	var floor_height := _supports[0].ground
+	if motor.flying or motor.swimming or motor.under:
+		floor_height = motor.floor_height if motor.flying else -INF
+	var borne := maxf(_wet, _soaring)
 	var root := pose[plan.trunk[0]].origin
 	_velocity.y = lerpf(_velocity.y, (root.y - _tail_root.y) / delta, 1.0 - exp(-20.0 * delta))
 	_tail_root = root
@@ -826,7 +950,7 @@ func _pose_tail(delta: float) -> void:
 	var beat := cos(TAU * (gait.cycle - 0.55)) * gait.gallop + 0.25 * sin(2.0 * TAU * gait.cycle)
 	var carry := (
 		Basis(Vector3.UP, atan2(_turned[plan.trunk[0]].z.x, _turned[plan.trunk[0]].z.z))
-		* Basis(Vector3.RIGHT, 0.2 * _pitch + 0.10 * beat * _moving)
+		* Basis(Vector3.RIGHT, lerpf(0.2, 0.9, borne) * _pitch + 0.10 * beat * _moving)
 	)
 	var before := Vector3.ZERO
 	for k in plan.tail.size():
@@ -838,6 +962,7 @@ func _pose_tail(delta: float) -> void:
 		# Au repos, la queue fouette par moments.
 		var flick := pow(maxf(sin(_time * 0.53), 0.0), 14.0) * (1.0 - _moving)
 		sway += sin(_time * 9.0 - k * 0.8) * 0.22 * along * flick
+		sway += _wet * _sinuous * 0.62 * along * sin(TAU * _stroke - 1.5 - k * 0.7)
 		var aim := (carry * Basis(Vector3.UP, sway) * bone.direction()).normalized()
 		var goal := from + aim * bone.length()
 		var w := lerpf(18.0, 9.0, along) / pow(plan.hip_height, 0.4)
@@ -853,8 +978,9 @@ func _pose_tail(delta: float) -> void:
 			free = aim.slerp(free, most / fold)
 		if k > 0:
 			var bend := before.angle_to(free)
-			if bend > 0.14:
-				free = before.slerp(free, 0.14 / bend)
+			var supple := lerpf(0.14, 0.34, _wet)
+			if bend > supple:
+				free = before.slerp(free, supple / bend)
 		else:
 			# La base part de la croupe, sans coude.
 			var rump := (_turned[bone.parent] * bone.direction()).normalized()
@@ -904,7 +1030,7 @@ func _pose_head(motor: Motor, delta: float) -> void:
 	# La tête garde son assiette dans le monde : ni le tangage ni le roulis du corps n'y arrivent.
 	var steady := (
 		Basis(Vector3.UP, motor.heading + _gaze.x)
-		* Basis(Vector3.RIGHT, -_gaze.y + _pitch * 0.15 + _gasp * (0.16 + 0.09 * sin(_time * 9.0)))
+		* Basis(Vector3.RIGHT, -_gaze.y + _pitch * lerpf(0.15, 0.6, maxf(_wet, _soaring)) + _gasp * (0.16 + 0.09 * sin(_time * 9.0)))
 		# Au calme, la tête se penche de temps en temps, comme pour écouter.
 		* Basis(
 			Vector3.BACK,

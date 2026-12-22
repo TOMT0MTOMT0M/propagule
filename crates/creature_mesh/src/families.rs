@@ -52,7 +52,7 @@ impl Draft {
             way.map(|c| i64::from(c) * whole / norm)
         };
         // Largeur du gène : celle qui donne l'aire du triangle tendu jusqu'au rayon suivant,
-        // moins le creux du bord libre. Le dernier rayon garde l'écart du flanc.
+        // plus le galbe du bord libre. Le dernier rayon garde l'écart du flanc.
         let gap = |k: usize| {
             if k + 1 == rays.len() {
                 return flank;
@@ -65,7 +65,7 @@ impl Draft {
             ];
             let twice = cross.iter().map(|c| c * c).sum::<i64>().isqrt();
             let long = a.iter().map(|c| c * c).sum::<i64>().isqrt();
-            (twice * 82 / (100 * long)) as u16
+            (twice * 106 / (100 * long)) as u16
         };
         for (k, (way, length)) in rays.iter().enumerate() {
             let thick = if k == 0 { 9 } else { 6 };
@@ -125,7 +125,7 @@ pub fn fan_wing() -> Result<Recipe, RecipeError> {
     let back = d.axis((rump, 255), 90, 170, (56, 70));
     let chest = d.axis((back, 255), 160, 210, (70, 60));
     let nape = d.axis((chest, 255), 420, 90, (48, 40));
-    d.axis((nape, 255), -420, 190, (50, 17));
+    d.axis((nape, 255), -300, 120, (56, 34));
     d.tail(rump, 4, 120, (30, 6), 60);
     // Une vessie de gaz allège le milieu du corps ; la poitrine garde ses muscles.
     d.segments[back].tissue.organ = Some(Organ {
@@ -193,11 +193,11 @@ pub fn slab() -> Result<Recipe, RecipeError> {
         let tissue = &mut segment.tissue;
         (tissue.push.bulk, tissue.pull.bulk) = (55, 55);
     }
-    for (k, width) in [(3, 150), (2, 290), (1, 360)] {
+    for (k, start, end) in [(3, 40, 150), (2, 150, 300), (1, 300, 330)] {
         d.segments[count - k].tissue.veil = Some(Veil {
             kind: VeilKind::Fin,
-            width_start: width * 2 / 3,
-            width_end: width,
+            width_start: start,
+            width_end: end,
         });
     }
     // Lobes du flanc : de la chair portée par la colonne, sans articulation.

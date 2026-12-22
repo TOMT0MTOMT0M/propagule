@@ -1,15 +1,19 @@
 extends Node3D
-## Preuve de la créature reliée : trois recettes, un seul code, des os à la voix. Une créature est
-## pilotée, les autres errent.
+## Preuve de la créature reliée : sept recettes, un seul code, des os à la voix. Une créature est
+## pilotée, les autres errent. La 4 (l'éventail) vole, la 5 (la dalle) nage bien ; la mare est à
+## 60 m du centre.
 ##
 ## Clavier : ZQSD ou flèches (touches physiques), Maj pour courir, Espace pour sauter, souris pour
-## la caméra, molette pour la distance, V pour crier, 1 à 3 ou Tab pour changer de corps, B pour
-## voir les
-## appuis, Échap pour libérer la souris. Manette : stick gauche (l'inclinaison dose la vitesse),
-## gâchette droite pour courir, A pour sauter, X pour crier, stick droit pour la caméra, Y pour
+## la caméra, molette pour la distance, V pour crier, 1 à 7 ou Tab pour changer de corps, B pour
+## voir les appuis, Échap pour libérer la souris. Manette : stick gauche (l'inclinaison dose la vitesse),
+## gâchette droite pour courir, A pour sauter (tenir : voler), gâchette gauche pour piquer, B pour
+## freiner, X pour crier, stick droit pour la caméra, Y pour
 ## changer de corps.
 ##
-## Arguments de capture : `--creature=0..2`, `--gait=walk|trot|gallop|run`, `--view=chase|side`,
+## Voler (corps à voiles) : courir, sauter et garder Espace, qui bat et monte ; relâcher pour
+## planer ; Ctrl pique ; X freine. Dans l'eau, Ctrl plonge et Espace remonte.
+##
+## Arguments de capture : `--creature=0..6`, `--gait=walk|trot|gallop|run`, `--view=chase|side`,
 ## `--sheet=chemin.png` (6 images d'un cycle, caméra fixe), `--jump=seconde`, `--metrics=secondes`.
 
 const Creature := preload("creature.gd")
@@ -17,12 +21,14 @@ const Ground := preload("ground.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const PRINT := preload("shaders/print.gdshader")
 const PRINTS := 600
+const BODIES := 7
 const SUN_YAW := -0.95
 const SHEET_CELL := Vector2i(640, 540)
 
 var _creatures: Array[Creature] = []
 var _wander: Array[Dictionary] = []
 var _current := 0
+var _ground := Ground.new()
 var _camera := Camera3D.new()
 var _yaw := 0.6
 var _tilt := -0.24
@@ -53,9 +59,8 @@ func _ready() -> void:
 	viewport.use_taa = true
 	viewport.msaa_3d = Viewport.MSAA_2X
 	_build_sky()
-	var ground := Ground.new()
-	add_child(ground)
-	ground.build(5)
+	add_child(_ground)
+	_ground.build(5)
 	_build_prints()
 	add_child(_camera)
 	_camera.fov = 42.0
@@ -64,9 +69,17 @@ func _ready() -> void:
 	set_process(false)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	var places := [Vector2(0, 0), Vector2(5.5, 3.0), Vector2(-6.0, 4.0)]
+	var places := [
+		Vector2(0, 0),
+		Vector2(5.5, 3.0),
+		Vector2(-6.0, 4.0),
+		Vector2(3.0, 9.0),
+		Vector2(-8.0, -5.0),
+		Vector2(9.0, -6.0),
+		Vector2(-2.0, -9.5),
+	]
 	var grown: Array[Creature] = []
-	for i in 3:
+	for i in BODIES:
 		var creature := Creature.new()
 		add_child(creature)
 		if creature.grow(CreatureBody.sample(i), Looks.walker(i)):
@@ -79,7 +92,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	for i in grown.size():
 		var creature := grown[i]
-		creature.setup(places[(i - _current + 3) % 3], 0.4 * i)
+		creature.setup(places[(i - _current + BODIES) % BODIES], 0.4 * i)
 		creature.rig.footfall.connect(_on_footfall)
 		_creatures.append(creature)
 		_wander.append(
@@ -107,6 +120,9 @@ func _process(delta: float) -> void:
 		else:
 			_roam(i, delta)
 		_look_around(i, delta)
+		var at := _creatures[i].motor.position
+		_creatures[i].water_level = _ground.water_at(at)
+		_creatures[i].bed_level = _ground.height_at(at.x, at.y)
 		_creatures[i].advance(delta)
 	_place_marks()
 	_move_camera(delta)
@@ -133,7 +149,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_on_key(event.physical_keycode)
 	elif event is InputEventJoypadButton and event.pressed:
 		if event.button_index == JOY_BUTTON_Y:
-			_current = (_current + 1) % 3
+			_current = (_current + 1) % BODIES
 		elif event.button_index == JOY_BUTTON_A:
 			_creatures[_current].jump()
 		elif event.button_index == JOY_BUTTON_X:
@@ -142,10 +158,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_key(key: Key) -> void:
 	match key:
-		KEY_1, KEY_2, KEY_3:
+		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7:
 			_current = key - KEY_1
 		KEY_TAB:
-			_current = (_current + 1) % 3
+			_current = (_current + 1) % BODIES
 		KEY_SPACE:
 			_creatures[_current].jump()
 		KEY_V:
@@ -179,6 +195,15 @@ func _drive(creature: Creature, _delta: float) -> void:
 	creature.wish = (right * stick.x - ahead * stick.y).limit_length(1.0)
 	var trigger := Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT)
 	var sprint := maxf(trigger, 1.0 if Input.is_physical_key_pressed(KEY_SHIFT) else 0.0)
+	var pressed := func(key: Key, button: JoyButton) -> bool:
+		return Input.is_physical_key_pressed(key) or Input.is_joy_button_pressed(0, button)
+	creature.flap = pressed.call(KEY_SPACE, JOY_BUTTON_A)
+	creature.brake = pressed.call(KEY_X, JOY_BUTTON_B)
+	var sink := maxf(
+		Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT),
+		1.0 if Input.is_physical_key_pressed(KEY_CTRL) else 0.0
+	)
+	creature.climb = (1.0 if creature.flap else 0.0) - sink
 	# Le stick va jusqu'à la croisière, la gâchette puise dans le souffle.
 	creature.wish_speed = lerpf(creature.motor.walk_speed, creature.motor.top_speed, sprint) * push
 
@@ -237,6 +262,10 @@ func _roam(index: int, delta: float) -> void:
 		var pace := "trot" if _random.randf() < 0.3 else "walk"
 		state.speed = pace_of(creature, pace) * _random.randf_range(0.7, 1.0)
 	creature.wish = Vector2.ZERO
+	# Laissé à lui-même, un corps plane et remonte à la surface.
+	creature.climb = 0.0
+	creature.flap = false
+	creature.brake = false
 	if state.wait <= 0.0:
 		var push := Vector2.ZERO
 		for other in _creatures:
@@ -262,7 +291,7 @@ func _look_around(index: int, delta: float) -> void:
 	state.look = _random.randf_range(1.4, 4.0)
 	var creature := _creatures[index]
 	if _random.randf() < 0.45:
-		creature.rig.look_target = _creatures[(index + 1 + _random.randi() % 2) % 3].eye_point()
+		creature.rig.look_target = _creatures[(index + 1 + _random.randi() % 2) % BODIES].eye_point()
 	else:
 		var forward := creature.motor.forward().rotated(_random.randf_range(-1.1, 1.1)) * 6.0
 		var drop := _random.randf_range(-1.6, 0.6)
@@ -340,10 +369,10 @@ func _build_marks() -> void:
 	rod.top_radius = 0.016
 	rod.bottom_radius = 0.016
 	rod.height = 0.5
-	for i in 6:
+	for i in 10:
 		var material := StandardMaterial3D.new()
 		material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		material.albedo_color = Color.from_hsv(i / 6.0, 0.75, 1.0)
+		material.albedo_color = Color.from_hsv(i / 10.0, 0.75, 1.0)
 		var mark := MeshInstance3D.new()
 		mark.mesh = rod
 		mark.material_override = material
@@ -368,7 +397,8 @@ func _move_camera(delta: float) -> void:
 		if _sheet_start < 0.0:
 			_focus = middle
 		return
-	_focus = _focus.lerp(middle, 1.0 - exp(-5.0 * delta))
+	# En vol, l'œil suit la vitesse au lieu de traîner derrière.
+	_focus = _focus.lerp(middle, 1.0 - exp(-(5.0 + 1.6 * creature.motor.airspeed) * delta))
 	if _demo:
 		_yaw = (
 			creature.motor.heading + (PI * 0.5 if _view == "side" else 0.75) * _sunny_side(creature)
@@ -379,7 +409,8 @@ func _move_camera(delta: float) -> void:
 		_yaw -= _stick(JOY_AXIS_RIGHT_X) * 2.6 * delta
 		_tilt = clampf(_tilt - _stick(JOY_AXIS_RIGHT_Y) * 1.8 * delta, -1.2, 0.25)
 	var turn := Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _tilt)
-	var at := _focus + Vector3.UP * 0.1 * height + turn * Vector3.BACK * _distance
+	var far := _distance * maxf(1.0, height / 1.4) * (1.0 + 0.5 * creature.rig.soaring())
+	var at := _focus + Vector3.UP * 0.1 * height + turn * Vector3.BACK * far
 	var ray := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 6.0, at + Vector3.DOWN * 0.4)
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	if hit:
@@ -411,18 +442,33 @@ func _update_label() -> void:
 	var creature := _creatures[_current]
 	var able := creature.motor
 	_label.text = (
-		"%s, %.0f kg : %s, %.1f m/s (croisière %.1f, sprint %.1f)\nSouffle %d %%%s"
+		"%s, %.0f kg : %s, %.1f m/s (croisière %.1f, sprint %.1f)\nSouffle %d %%%s%s"
 		% [
 			creature.title,
 			able.mass,
-			creature.rig.gait.name(),
+			_state_name(creature),
 			able.speed,
 			able.cruise_speed,
 			able.top_speed,
 			roundi(able.breath * 100.0),
-			", à bout" if able.winded else ""
+			", à bout" if able.winded else "",
+			", air %d %%" % roundi(able.lungs * 100.0) if able.lungs < 1.0 else ""
 		]
 	)
+
+
+func _state_name(creature: Creature) -> String:
+	var able := creature.motor
+	if able.flying:
+		var way := "battu" if able.flap > 0.5 else "plané"
+		if able.stall > 0.3:
+			way = "décrochage"
+		return "vol %s à %.0f m" % [way, able.altitude]
+	if able.under:
+		return "sous l'eau"
+	if able.swimming:
+		return "nage"
+	return creature.rig.gait.name()
 
 
 # --- Captures et mesures ---

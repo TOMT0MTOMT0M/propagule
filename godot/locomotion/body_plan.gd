@@ -19,6 +19,8 @@ class Bone:
 	var tail := Vector3.ZERO
 	var radius_head := 0.1
 	var radius_tail := 0.1
+	## 0 rien, 1 membrane, 2 plumage, 3 palmure, 4 nageoire.
+	var veil := 0
 	var rest := Transform3D.IDENTITY
 
 	func length() -> float:
@@ -48,6 +50,16 @@ class Leg:
 	var safe_reach := 1.0
 
 
+class Wing:
+	## Bras, puis rayons du bord d'attaque vers le flanc, chacun de la racine au bout.
+	var spar := PackedInt32Array()
+	var rays: Array[PackedInt32Array] = []
+	var trunk := 0
+	var side := 1
+	## Rang d'avant en arrière : les paires battent en décalé.
+	var pair := 0
+
+
 class Girdle:
 	## Os de l'axe qui porte la paire, et point d'attache au repos.
 	var bone := 0
@@ -65,6 +77,7 @@ var head := -1
 var tail := PackedInt32Array()
 var legs: Array[Leg] = []
 var arms: Array[PackedInt32Array] = []
+var wings: Array[Wing] = []
 var girdles: Array[Girdle] = []
 ## Milieu des ceintures au repos : c'est lui que suit la position donnée par la simulation.
 var center := Vector3.ZERO
@@ -89,6 +102,7 @@ func _read_bones(data: Dictionary) -> void:
 		bone.tail = data.tail[i]
 		bone.radius_head = data.radius_head[i]
 		bone.radius_tail = data.radius_tail[i]
+		bone.veil = data.veil[i]
 		bone.rest = Transform3D(Basis(Quaternion(Vector3.UP, bone.direction())), bone.head)
 		bones.append(bone)
 
@@ -131,6 +145,8 @@ func _read_limbs() -> void:
 	var chains: Array[PackedInt32Array] = []
 	for i in bones.size():
 		if bones[i].kind == Kind.LIMB and bones[bones[i].parent].kind == Kind.AXIS:
+			if _read_wing(i):
+				continue
 			var chain := PackedInt32Array([i])
 			var at := i
 			while at >= 0:
@@ -159,11 +175,59 @@ func _read_limbs() -> void:
 		# Cuisse, jambe et pied : en dessous, la cinématique inverse n'a rien à plier.
 		if chain.size() >= (4 if bones[chain[0]].fused else 3):
 			_add_leg(chain)
+		else:
+			arms.append(chain)
 	hip_height = 0.0
 	for leg in legs:
 		hip_height += bones[leg.upper].head.y / legs.size()
 	for girdle in girdles:
 		center += girdle.point / girdles.size()
+
+
+## Un membre à voile qui se divise en rayons est une aile.
+func _read_wing(root: int) -> bool:
+	var wing := Wing.new()
+	var at := root
+	while at >= 0:
+		wing.spar.append(at)
+		var next := _limb_children(at)
+		if next.size() != 1:
+			for start in next:
+				var ray := PackedInt32Array([start])
+				while _limb_child(ray[-1]) >= 0:
+					ray.append(_limb_child(ray[-1]))
+				wing.rays.append(ray)
+			break
+		at = next[0]
+	if wing.rays.is_empty() or bones[root].veil not in [1, 2]:
+		return false
+	wing.trunk = bones[root].parent
+	wing.side = bones[root].side
+	wing.rays.sort_custom(
+		func(a: PackedInt32Array, b: PackedInt32Array) -> bool:
+			return sweep_of(a[0]) < sweep_of(b[0])
+	)
+	for other in wings:
+		if other.side == wing.side:
+			var ahead := bones[other.spar[0]].head.z > bones[root].head.z
+			wing.pair += 1 if ahead else 0
+			other.pair += 0 if ahead else 1
+	wings.append(wing)
+	return true
+
+
+## Angle d'un os d'aile vu de dessus : 0 vers le côté, PI/2 vers l'arrière.
+func sweep_of(index: int) -> float:
+	var way := bones[index].direction()
+	return atan2(-way.z, absf(way.x))
+
+
+func _limb_children(at: int) -> PackedInt32Array:
+	var found := PackedInt32Array()
+	for i in range(at + 1, bones.size()):
+		if bones[i].parent == at:
+			found.append(i)
+	return found
 
 
 func _add_leg(chain: PackedInt32Array) -> void:

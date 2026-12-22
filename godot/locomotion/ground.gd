@@ -5,6 +5,11 @@ extends Node3D
 const SOIL := preload("shaders/soil.gdshader")
 const SIZE := 200.0
 const CELL := 0.5
+## Mare d'essai pour nager et plonger, à l'écart du centre : milieu (x, z), rayon, profondeur.
+const POND := Vector2(40.0, -46.0)
+const POND_RADIUS := 17.0
+const POND_DEPTH := 6.5
+const WATER := 0.0
 
 var _hills := FastNoiseLite.new()
 var _lumps := FastNoiseLite.new()
@@ -22,10 +27,49 @@ func build(random_seed: int) -> void:
 	_build_soil()
 	_build_stones(random)
 	_build_tufts(random)
+	_build_water()
+
+
+func _build_water() -> void:
+	var disc := PlaneMesh.new()
+	disc.size = Vector2.ONE * POND_RADIUS * 2.3
+	var ripples := FastNoiseLite.new()
+	ripples.frequency = 0.02
+	var bumps := NoiseTexture2D.new()
+	bumps.seamless = true
+	bumps.as_normal_map = true
+	bumps.bump_strength = 3.0
+	bumps.noise = ripples
+	var material := StandardMaterial3D.new()
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	material.albedo_color = Color(0.06, 0.13, 0.13, 0.55)
+	material.roughness = 0.06
+	material.normal_enabled = true
+	material.normal_texture = bumps
+	material.normal_scale = 0.35
+	material.uv1_scale = Vector3.ONE * 5.0
+	disc.material = material
+	var view := MeshInstance3D.new()
+	view.mesh = disc
+	view.position = Vector3(POND.x, WATER, POND.y)
+	view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(view)
 
 
 func height_at(x: float, z: float) -> float:
-	return _hills.get_noise_2d(x, z) * 2.6 + _lumps.get_noise_2d(x, z) * 0.26
+	var land := _hills.get_noise_2d(x, z) * 2.6 + _lumps.get_noise_2d(x, z) * 0.26
+	var away := Vector2(x, z).distance_to(POND) / POND_RADIUS
+	if away > 1.6:
+		return land
+	# Le bord rejoint le niveau de l'eau, puis le fond se creuse en cuvette.
+	land = lerpf(land, WATER + 0.25 + land * 0.12, 1.0 - smoothstep(1.0, 1.6, away))
+	return land - (POND_DEPTH + 0.25) * smoothstep(1.02, 0.35, away)
+
+
+## Surface de l'eau à cet endroit, `-INF` à sec.
+func water_at(at: Vector2) -> float:
+	return WATER if at.distance_to(POND) < POND_RADIUS * 1.1 else -INF
 
 
 func _build_soil() -> void:
@@ -159,6 +203,8 @@ func _build_tufts(random: RandomNumberGenerator) -> void:
 		var z := random.randf_range(-60.0, 60.0)
 		var dense := _hills.get_noise_2d(x * 5.0, z * 5.0)
 		var size := random.randf_range(0.6, 1.3) if dense > -0.05 else 0.0
+		if Vector2(x, z).distance_to(POND) < POND_RADIUS:
+			size = 0.0
 		var turn := Basis(Vector3.UP, random.randf() * TAU).scaled(Vector3.ONE * size)
 		many.set_instance_transform(i, Transform3D(turn, Vector3(x, height_at(x, z) - 0.01, z)))
 	var view := MultiMeshInstance3D.new()

@@ -13,8 +13,8 @@ use fast_surface_nets::glam::Vec3;
 /// Mailles d'un panneau, en travers puis vers le bout.
 const ACROSS: usize = 9;
 const ALONG: usize = 18;
-/// Creux du bord libre entre deux rayons, et ventre de la toile, en part de l'écart.
-const SCALLOP: f32 = 0.16;
+/// Creux du bord libre entre deux rayons (négatif : des pétales), et ventre de la toile.
+const SCALLOP: f32 = -0.09;
 const BILLOW: f32 = 0.05;
 
 #[derive(Clone, Debug, Default)]
@@ -130,7 +130,7 @@ fn edge(bones: &[Bone], chain: &[usize]) -> Edge {
     pins
 }
 
-/// Point à la fraction `s` de la longueur du bord.
+/// Point à la fraction `s` de la longueur du bord, prolongé tout droit au-delà de 1.
 fn along(edge: &Edge, s: f32) -> Pin {
     let total: f32 = edge.windows(2).map(|w| w[0].at.distance(w[1].at)).sum();
     let mut left = s * total;
@@ -145,7 +145,12 @@ fn along(edge: &Edge, s: f32) -> Pin {
         }
         left -= length;
     }
-    edge[edge.len() - 1]
+    let end = edge[edge.len() - 1];
+    let way = (end.at - edge[edge.len() - 2].at).normalize_or_zero();
+    Pin {
+        at: end.at + way * left,
+        bone: end.bone,
+    }
 }
 
 fn fan(sheet: &mut Sheet, bones: &[Bone], spar: &[usize], rays: &[Vec<usize>], chord_mm: u16) {
@@ -242,31 +247,15 @@ fn strip(sheet: &mut Sheet, bones: &[Bone], i: usize, veil: Veil) {
         (_, VeilKind::Web) => (flat(Vec3::X), -flat(Vec3::X)),
         _ => (Vec3::ZERO, 2.0 * flat(-Vec3::Z)),
     };
-    // La nageoire file au-delà de l'os et se fend entre ses deux lobes.
+    // Au bout du membre, la nageoire se fend entre ses deux lobes ; la palmure s'arrondit.
     let last = !(bones.iter()).any(|b| b.parent == Some(i));
-    let tail_bone = |way: Vec3| {
-        let run = if last { end * 1.1 } else { 0.0 };
-        vec![
-            Pin {
-                at: bone.head + way * start,
-                bone: i,
-            },
-            Pin {
-                at: bone.tail + way * end + axis * run,
-                bone: i,
-            },
-        ]
+    let run = |by: f32| axis * if last { end * by } else { 0.0 };
+    let (lobe, middle) = match veil.kind {
+        VeilKind::Web => (run(0.15), run(0.75)),
+        _ => (run(0.8), run(0.0)),
     };
-    let spine = vec![
-        Pin {
-            at: bone.head,
-            bone: i,
-        },
-        Pin {
-            at: bone.tail,
-            bone: i,
-        },
-    ];
+    let pin = |at: Vec3| Pin { at, bone: i };
+    let spine = vec![pin(bone.head), pin(bone.tail + middle)];
     let kind = if veil.kind == VeilKind::Membrane {
         0.0
     } else {
@@ -274,7 +263,9 @@ fn strip(sheet: &mut Sheet, bones: &[Bone], i: usize, veil: Veil) {
     };
     for way in [up, down] {
         if way != Vec3::ZERO && start.max(end) > 0.0 {
-            panel(sheet, bones, &spine, &tail_bone(way), 0.0, kind);
+            let rim = [bone.head + way * start, bone.tail + way * end + lobe];
+            let bulge = if last { -0.1 } else { 0.0 };
+            panel(sheet, bones, &spine, &rim.map(pin).to_vec(), bulge, kind);
         }
     }
 }

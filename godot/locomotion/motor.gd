@@ -23,6 +23,26 @@ var breath := 1.0
 var winded := false
 var swimming := false
 
+## Vol porté : voiles ouvertes (`air` vaut alors FLIGHT). `bank` positif tourne vers les caps
+## croissants, `beat` compte les battements, `load` vaut 1 quand la portance égale le poids.
+var flying := false
+var bank := 0.0
+## Assiette du corps, nez en haut, en vol comme sous l'eau.
+var pitch := 0.0
+var airspeed := 0.0
+var stall := 0.0
+var flap := 0.0
+var beat := 0.0
+var tuck := 0.0
+var brake := 0.0
+var load := 0.0
+## Hauteur des pieds au-dessus du sol ou de l'eau.
+var altitude := 0.0
+## Sous la surface, air des poumons (0 à 1), temps à terre après une mauvaise arrivée.
+var under := false
+var lungs := 1.0
+var stumble := 0.0
+
 ## Capacités (`CreatureBody.capabilities`), en unités SI.
 var walk_speed := 1.0
 var run_from := 2.0
@@ -31,6 +51,10 @@ var cruise_speed := 3.0
 var top_speed := 5.0
 var jump_speed := 0.0
 var mass := 1.0
+## « None », « Glide », « Burst », « Flap » ou « Hover ».
+var flight := "None"
+var dive_speed := 1.0
+var swim_mode := "Paddle"
 
 var _body: CreatureBody
 
@@ -45,6 +69,9 @@ func setup(body: CreatureBody, at: Vector2, toward: float) -> void:
 	top_speed = able.sprint
 	jump_speed = able.jump_speed
 	mass = able.mass
+	flight = able.flight
+	dive_speed = maxf(able.dive, 0.1)
+	swim_mode = able.swim_mode
 	position = at
 	heading = toward
 	body.place_at(at, toward)
@@ -69,6 +96,20 @@ func advance(wish: Vector2, wish_speed: float, delta: float) -> void:
 	breath = state.breath
 	winded = state.winded
 	swimming = state.swimming
+	flying = state.flying
+	bank = state.bank
+	pitch = state.pitch
+	airspeed = state.airspeed
+	stall = state.stall
+	flap = state.flap
+	beat = state.beat
+	tuck = state.tuck
+	brake = state.brake
+	load = state.load
+	altitude = state.altitude
+	under = state.under
+	lungs = state.lungs
+	stumble = state.stumble
 
 
 ## Faux si le corps ne peut pas sauter maintenant.

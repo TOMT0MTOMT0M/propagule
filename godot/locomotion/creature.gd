@@ -7,6 +7,7 @@ const Plan := preload("body_plan.gd")
 const Motor := preload("motor.gd")
 const Rig := preload("rig.gd")
 const LivingSkin := preload("res://creature/scripts/living_skin.gd")
+const VeilSheet := preload("res://creature/scripts/veil_sheet.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const Voice := preload("res://audio/voice/creature_voice.gd")
 const VoiceBody := preload("res://audio/voice/voice_body.gd")
@@ -20,12 +21,21 @@ var motor := Motor.new()
 var rig := Rig.new()
 var wish := Vector2.ZERO
 var wish_speed := 0.0
+## Ordres de vol et de plongée, tenus d'une image à l'autre : 1 monter, -1 piquer ou plonger ;
+## `flap` ouvre les voiles en l'air puis bat, relâché le corps plane ; `brake` se cabre.
+var climb := 0.0
+var flap := false
+var brake := false
+## Surface et fond de l'eau sous le corps, donnés par le décor ; `-INF` : pas d'eau connue.
+var water_level := -INF
+var bed_level := -INF
 
 var _look := {}
 var _skeleton := Skeleton3D.new()
 var _skin: LivingSkin
 var _voice := Voice.new()
 var _breath := 0.0
+var _pooled := false
 var _watched := Vector3.INF
 var _tone := PackedFloat32Array()
 
@@ -55,6 +65,11 @@ func setup(at: Vector2, heading: float) -> void:
 	_skin = LivingSkin.new()
 	_skeleton.add_child(_skin)
 	_skin.dress(body.take_skin(), _skeleton, _look, plan)
+	var veils := body.veils()
+	if not veils.is_empty():
+		var sheet := VeilSheet.new()
+		_skeleton.add_child(sheet)
+		sheet.dress(veils, _skeleton, _look)
 	_build_voice()
 	_write_pose()
 
@@ -85,10 +100,19 @@ func cry(emotion: String) -> void:
 
 func advance(delta: float) -> void:
 	motor.floor_height = _floor_under(motor.position)
+	if water_level > -INF:
+		body.set_pool(water_level, bed_level)
+		_pooled = true
+	elif _pooled:
+		body.set_pool(-INF, -INF)
+		_pooled = false
+	body.steer(climb, flap, brake)
 	motor.advance(wish, wish_speed, delta)
 	rig.advance(motor, delta)
 	# On halète quand le souffle baisse, pas seulement quand on court.
 	var effort := clampf(motor.speed / motor.top_speed, 0.0, 1.0)
+	if motor.flying:
+		effort = motor.flap
 	effort = maxf(effort, 1.0 - motor.breath)
 	_breath += delta * lerpf(1.6, 9.0, effort) / sqrt(plan.hip_height)
 	for i in mini(rig.drive.tone.size(), TONES):
@@ -113,7 +137,7 @@ func advance(delta: float) -> void:
 func _floor_under(at: Vector2) -> float:
 	var top := rig.pose[0].origin.y + plan.hip_height
 	var from := Vector3(at.x, top, at.y)
-	var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 40.0)
+	var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 400.0)
 	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
 	return hit.position.y if hit else motor.floor_height
 

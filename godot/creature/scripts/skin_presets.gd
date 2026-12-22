@@ -332,10 +332,141 @@ const WALKERS: Array[Dictionary] = [
 	},
 ]
 
+## Les quatre plans de corps de `creature_mesh::families`, à la suite des trois précédents.
+const FAMILIES: Array[Dictionary] = [
+	{
+		# Éventail : corps de velours sombre, voiles rousses à ocelles pâles.
+		"title": "Éventail",
+		"base": 2,
+		"scale": 1.0,
+		"skin":
+		{
+			"color_base": Color(0.055, 0.050, 0.072),
+			"color_mark": Color(0.30, 0.13, 0.07),
+			"color_edge": Color(0.02, 0.015, 0.02),
+			"color_belly": Color(0.58, 0.36, 0.24),
+			"mark_level": 0.62,
+			"edge_amount": 0.3,
+			"dust": 0.05,
+			"sheen": 0.55,
+			"translucency": 0.7,
+		},
+		"eye":
+		{
+			"iris_inner": Color(0.92, 0.80, 0.42),
+			"iris_outer": Color(0.42, 0.24, 0.08),
+			"sclera": Color(0.03, 0.02, 0.02),
+			"pupil": Vector2(0.40, 0.12),
+			"iris_size": 0.92,
+			"shine": 0.4,
+		},
+		"eye_scale": 1.35,
+		"more_eyes": [[1.9, 1.0, 0.45]],
+		"veil":
+		{
+			"root_color": Color(0.10, 0.055, 0.060),
+			"edge_color": Color(0.66, 0.31, 0.12),
+			"mark_color": Color(0.050, 0.030, 0.045),
+			"blood": Color(0.95, 0.30, 0.08),
+			"glow_color": Color(0.72, 0.92, 0.78),
+			"ocelli": 0.85,
+			"glow": 0.12,
+		},
+		"pattern": {"feed": 0.037, "kill": 0.0600, "axis": 2.0, "steps": 3000, "seed": 4},
+		"down": 5200,
+		"down_length": 0.060,
+		"down_root": Color(0.05, 0.04, 0.06),
+		"down_tip": Color(0.50, 0.30, 0.18),
+		"voice": {"mouth": 0.6, "roughness": 0.3, "diet": 0.5, "individual": 14},
+	},
+	{
+		# Dalle : cuir de vase, ventre pâle, nageoire de queue rayée.
+		"title": "Dalle",
+		"base": 0,
+		"scale": 3.4,
+		"skin":
+		{
+			"color_base": Color(0.085, 0.115, 0.095),
+			"color_mark": Color(0.36, 0.34, 0.16),
+			"color_edge": Color(0.02, 0.03, 0.03),
+			"color_belly": Color(0.62, 0.55, 0.42),
+			"mark_level": 0.60,
+			"wetness": 0.75,
+			"scatter": 0.35,
+			"translucency": 0.5,
+		},
+		"eye_scale": 0.9,
+		"more_eyes": [[2.4, 0.9, 0.8]],
+		"veil":
+		{
+			"root_color": Color(0.09, 0.12, 0.10),
+			"edge_color": Color(0.46, 0.42, 0.22),
+			"mark_color": Color(0.03, 0.05, 0.05),
+			"blood": Color(0.55, 0.45, 0.15),
+		},
+		"pattern": {"feed": 0.030, "kill": 0.0600, "axis": 1.0, "steps": 3000, "seed": 12},
+		"down": 0,
+		"voice": {"mouth": 0.9, "roughness": 0.5, "diet": 0.5, "individual": 21},
+	},
+	{
+		# Échasses : cuir gris bleuté, pattes noires, tête d'os qui pend.
+		"title": "Échasses",
+		"base": 1,
+		"scale": 0.55,
+		"skin":
+		{
+			"color_base": Color(0.165, 0.180, 0.205),
+			"color_mark": Color(0.045, 0.045, 0.055),
+			"color_belly": Color(0.40, 0.36, 0.36),
+			"mark_level": 0.50,
+			"mark_amount": 0.9,
+			"fold_depth": 0.0050,
+			"dust": 0.12,
+			"dust_color": Color(0.24, 0.22, 0.20),
+			"mud_height": 0.30,
+			"face_mask": 0.85,
+			"scars": 0.7,
+			"scar_size": 0.3,
+		},
+		"more_eyes": [[1.8, 1.4, 0.7], [3.4, 1.7, 0.5]],
+		"pattern": {"feed": 0.035, "kill": 0.0615, "axis": 1.6, "steps": 3000, "seed": 17},
+		"down": 1500,
+		"down_length": 0.16,
+		"down_root": Color(0.05, 0.05, 0.06),
+		"down_tip": Color(0.34, 0.34, 0.36),
+		"voice": {"mouth": 0.8, "roughness": 0.35, "diet": 0.8, "individual": 27},
+	},
+	{
+		# Chapelet : perles de laque rouge sombre, jointures claires.
+		"title": "Chapelet",
+		"base": 2,
+		"scale": 2.0,
+		"skin":
+		{
+			"color_base": Color(0.150, 0.040, 0.035),
+			"color_mark": Color(0.030, 0.022, 0.030),
+			"color_edge": Color(0.30, 0.14, 0.08),
+			"color_belly": Color(0.62, 0.42, 0.28),
+			"mark_level": 0.58,
+			"edge_amount": 0.4,
+			"dust": 0.06,
+			"sheen": 0.8,
+			"glow": 1.2,
+			"glow_size": 0.07,
+			"glow_color": Color(1.0, 0.62, 0.22),
+		},
+		"more_eyes": [[-1.8, 0.4, 0.6], [1.8, 0.9, 0.7], [3.2, 0.9, 0.5]],
+		"pattern": {"feed": 0.038, "kill": 0.0610, "axis": 0.6, "steps": 3000, "seed": 23},
+		"down": 0,
+		"voice": {"mouth": 0.5, "roughness": 0.5, "diet": 0.4, "individual": 33},
+	},
+]
+
 
 ## Apparence complète d'un corps qui marche, prête pour `LivingSkin.dress`.
 static func walker(index: int) -> Dictionary:
-	var look := WALKERS[index].duplicate(true)
+	var known := WALKERS.size()
+	var look := (WALKERS[index] if index < known else FAMILIES[index - known]).duplicate(true)
 	var base := LIST[look["base"]]
 	var skin: Dictionary = base["skin"].duplicate()
 	for key in SIZES:
