@@ -17,9 +17,7 @@ func _init() -> void:
 	var draw_of := RandomNumberGenerator.new()
 	draw_of.seed = 5
 	for i in COUNT:
-		_seeds.append(
-			Vector4(draw_of.randf(), draw_of.randf(), draw_of.randf(), draw_of.randf())
-		)
+		_seeds.append(Vector4(draw_of.randf(), draw_of.randf(), draw_of.randf(), draw_of.randf()))
 
 
 func _process(delta: float) -> void:
@@ -39,7 +37,11 @@ func _draw() -> void:
 		var side := (seed_of.x - 0.5) * 2.0
 		var out := signf(side) * (250.0 + 220.0 * absf(side) + 110.0 * sqrt(life))
 		var at := from + Vector2(out, 120.0)
-		at.y += 240.0 * seed_of.y - (110.0 + 190.0 * seed_of.y) * life + sin(life * 9.0 + seed_of.x * 30.0) * 9.0
+		at.y += (
+			240.0 * seed_of.y
+			- (110.0 + 190.0 * seed_of.y) * life
+			+ sin(life * 9.0 + seed_of.x * 30.0) * 9.0
+		)
 		var glow := sin(life * PI)
 		var wide := 2.5 + 4.0 * seed_of.z
 		draw_circle(at, wide * 2.4, Color(GOLD, 0.16 * glow), true, -1.0, true)

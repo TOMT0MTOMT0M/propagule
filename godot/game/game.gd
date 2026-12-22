@@ -378,15 +378,18 @@ func _store() -> void:
 		var lineage: Dictionary = _world.source().call("lineage")
 		if lineage.is_empty():
 			return
-		_save.write(
-			{
-				"age": "cell",
-				"seed": _world.seed_text(),
-				"site": _site,
-				"recipe": SaveFile.pack(lineage["recipe"]),
-				"tier": lineage["tier"],
-				"report": _report(),
-			}
+		(
+			_save
+			. write(
+				{
+					"age": "cell",
+					"seed": _world.seed_text(),
+					"site": _site,
+					"recipe": SaveFile.pack(lineage["recipe"]),
+					"tier": lineage["tier"],
+					"report": _report(),
+				}
+			)
 		)
 	elif _shore != null:
 		_save.write(_shore.snapshot())
@@ -480,13 +483,16 @@ func _ranking() -> Array:
 	var entries := []
 	for entry: Dictionary in _world.source().call("ranking"):
 		var mine: bool = entry["owner"] <= 1
-		entries.append(
-			{
-				"name": "Toi" if mine else World.Lineages.title(entry["owner"]),
-				"points": entry["points"],
-				"color": PLAYER_INK if mine else World.Lineages.ink(entry["owner"]),
-				"mine": mine,
-			}
+		(
+			entries
+			. append(
+				{
+					"name": "Toi" if mine else World.Lineages.title(entry["owner"]),
+					"points": entry["points"],
+					"color": PLAYER_INK if mine else World.Lineages.ink(entry["owner"]),
+					"mine": mine,
+				}
+			)
 		)
 	return entries
 
@@ -652,8 +658,8 @@ func _cause(event: Dictionary) -> String:
 	if hunter.get("owner", 0) != 0:
 		return "Par la lignée %s, plus large que toi" % World.Lineages.title(hunter["owner"])
 	var temper: int = _world.source().call("temperament", hunter.get("species", 0))
-	var words := "chasseuse" if TEMPERS[temper].is_empty() else TEMPERS[temper]
-	return "Par une %s plus large que toi" % words
+	var words := ("chasseuse %s" % TEMPERS[temper]).strip_edges()
+	return "Par une %s, plus large que toi" % words
 
 
 func _on_screen_changed(screen: StringName) -> void:

@@ -181,7 +181,11 @@ func _process(delta: float) -> void:
 
 ## La parure n'est pas toujours dans un monde : on la libère avec soi.
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE and is_instance_valid(_adornment) and not _adornment.is_inside_tree():
+	if (
+		what == NOTIFICATION_PREDELETE
+		and is_instance_valid(_adornment)
+		and not _adornment.is_inside_tree()
+	):
 		_adornment.free()
 
 

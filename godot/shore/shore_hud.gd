@@ -188,8 +188,16 @@ func _draw_need(at: Vector2, key: StringName, ink: Color) -> void:
 			shape.append(at + Vector2(cos(turn) * 8.0, 3.0 + sin(turn) * 8.0))
 	else:
 		for point: Vector2 in [
-			Vector2(2, -13), Vector2(5, -5), Vector2(9, 0), Vector2(8, 7), Vector2(3, 11),
-			Vector2(-3, 11), Vector2(-8, 7), Vector2(-9, 1), Vector2(-4, -6), Vector2(-3, -1),
+			Vector2(2, -13),
+			Vector2(5, -5),
+			Vector2(9, 0),
+			Vector2(8, 7),
+			Vector2(3, 11),
+			Vector2(-3, 11),
+			Vector2(-8, 7),
+			Vector2(-9, 1),
+			Vector2(-4, -6),
+			Vector2(-3, -1),
 			Vector2(0, -4)
 		]:
 			shape.append(at + point)
