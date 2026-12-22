@@ -624,10 +624,11 @@ func _enter_shore(state: Dictionary, ebb: Node = null) -> void:
 	if resumed:
 		words = PackedStringArray(["Au bord de l'eau"])
 	_shoot("06-passage", 1.0 if resumed else 3.0)
-	var from := 0.0 if ebb == null else 0.7
-	await _passage.climb(words, 1.6 if resumed else Passage.RISE_SECONDS, from)
-	if ebb != null:
-		ebb.queue_free()
+	if ebb == null:
+		await _passage.climb(words, 1.6 if resumed else Passage.RISE_SECONDS)
+	else:
+		_shoot("06d-lumiere", 1.7)
+		await ebb.whiten("\n".join(words))
 	await get_tree().create_timer(0.4).timeout
 	await _clear_age()
 	_curtain.color = Color(0.0, 0.0, 0.0, 0.0)
@@ -648,7 +649,11 @@ func _enter_shore(state: Dictionary, ebb: Node = null) -> void:
 	_shore.add_child(Shine.new(_shore))
 	_store()
 	_ui.open(&"shore")
-	await _passage.surface()
+	if ebb == null:
+		await _passage.surface()
+	else:
+		await ebb.reveal()
+		ebb.queue_free()
 	_changing = false
 
 

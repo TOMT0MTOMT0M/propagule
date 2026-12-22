@@ -1,19 +1,25 @@
 shader_type canvas_item;
-// L'Étiage vu de dessus : la flaque qui se retire vers la berge, la vase qui craque, la berge
-// et l'air au-delà. Tout est en pixels d'un cadre de 1920 x 1080.
+// L'Étiage vu de dessus. Un seul relief (texture faite par `ebb.gd`, qui lit le même pour le
+// jeu) : l'eau est ce qui passe sous le niveau. En baissant, elle découvre une boue luisante
+// qui sèche et se fend. Lumière rasante venue de la berge. Cadre de 1920 x 1080.
 
-uniform float edge_x = -80.0;   // bord gauche de l'eau : il avance vers la berge
-uniform float squeeze = 0.0;    // 0 flaque large, 1 flaque étranglée
-uniform float bank_x = 1560.0;
+uniform sampler2D ground : filter_linear, repeat_disable; // r : hauteur, g : pierre
+uniform float level = 1.1;
 uniform float clock = 0.0;
-uniform float dawn = 0.0;       // 0 sous l'eau, 1 l'air s'est ouvert
-uniform float goal = 1.0;       // lueur de l'objectif
-uniform vec3 rocks[3];          // centre et rayon
+uniform float dawn = 0.0;
+
+const vec2 FRAME = vec2(1920.0, 1080.0);
+const vec3 SUN = vec3(0.78, -0.42, 0.46);
+const float BANK = 1560.0;
 
 float hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
 	q += dot(q, q.yzx + 33.33);
 	return fract((q.x + q.y) * q.z);
+}
+
+vec2 hash2(vec2 p) {
+	return vec2(hash(p), hash(p + 19.19));
 }
 
 float noise(vec2 p) {
@@ -26,119 +32,168 @@ float noise(vec2 p) {
 
 float fbm(vec2 p) {
 	float a = 0.5, s = 0.0;
+	mat2 turn = mat2(vec2(1.6, 1.2), vec2(-1.2, 1.6));
 	for (int i = 0; i < 4; i++) {
 		s += a * noise(p);
-		p = p * 2.03 + 17.0;
+		p = turn * p + 7.3;
 		a *= 0.5;
 	}
 	return s;
 }
 
-// Distance au bord de la plaque de vase la plus proche : les craquelures.
-float cracks(vec2 p) {
+// x : distance au grain le plus proche ; y : écart aux deux premiers (bord) ; z : hasard.
+vec3 cells(vec2 p) {
 	vec2 i = floor(p);
-	float first = 9.0, second = 9.0;
+	float first = 9.0, second = 9.0, luck = 0.0;
 	for (int y = -1; y <= 1; y++) {
 		for (int x = -1; x <= 1; x++) {
 			vec2 c = i + vec2(float(x), float(y));
-			float d = length(c + vec2(hash(c), hash(c + 5.2)) - p);
+			float d = length(c + hash2(c) - p);
 			if (d < first) {
 				second = first;
 				first = d;
+				luck = hash(c + 3.7);
 			} else if (d < second) {
 				second = d;
 			}
 		}
 	}
-	return second - first;
+	return vec3(first, second - first, luck);
+}
+
+vec2 shape(vec2 p) {
+	return texture(ground, p / FRAME).rg;
+}
+
+// Relief fin, en pixels de haut : bosses de boue, graviers, fentes de la vase sèche.
+float detail(vec2 p, float dry, float rocky) {
+	vec2 warp = vec2(fbm(p / 130.0), fbm(p / 130.0 + 31.0)) - 0.5;
+	float h = fbm(p / 70.0 + warp) * 22.0 + fbm(p / 17.0) * 5.0;
+	vec3 gravel = cells(p / 23.0 + warp * 2.0);
+	h += step(0.80, gravel.z) * sqrt(max(1.0 - gravel.x * gravel.x * 5.0, 0.0)) * 8.0;
+	if (dry > 0.001) {
+		// Grandes plaques, puis petites : jamais deux fois la même taille.
+		vec3 big = cells(p / 150.0 + warp * 1.6);
+		vec3 small = cells(p / 58.0 + warp * 2.6 + 5.0);
+		float split = (1.0 - smoothstep(0.0, 0.028 + 0.075 * dry, big.y)) * 15.0;
+		split += (1.0 - smoothstep(0.0, 0.11 * dry, small.y)) * 6.0 * step(0.35, big.z);
+		h += smoothstep(0.0, 0.4, big.y) * 7.0 * dry - split * dry;
+	}
+	if (rocky > 0.01) {
+		h += (fbm(p / 26.0) * 34.0 + fbm(p / 7.0) * 6.0) * rocky;
+	}
+	return h;
 }
 
 float caustic(vec2 p) {
-	float a = noise(p + vec2(clock * 0.31, clock * 0.17));
-	float b = noise(p * 1.37 - vec2(clock * 0.23, clock * 0.29));
-	return pow(1.0 - abs(a - b), 9.0);
+	vec2 w = vec2(fbm(p * 0.7 + clock * 0.12), fbm(p * 0.7 - clock * 0.10 + 9.0)) * 1.4;
+	vec3 a = cells(p + w + vec2(clock * 0.16, clock * 0.05));
+	return pow(1.0 - smoothstep(0.0, 0.34, a.y), 3.0);
+}
+
+float ripple(vec2 p) {
+	return fbm(p / 115.0 + vec2(clock * 0.20, clock * 0.11)) + 0.5 * fbm(p / 47.0 - vec2(clock * 0.27, -clock * 0.16));
 }
 
 void fragment() {
-	vec2 p = UV * vec2(1920.0, 1080.0);
-	float warp = (fbm(p / 190.0) - 0.5) * 150.0 + (noise(p / 37.0) - 0.5) * 18.0;
-	float wave = sin(p.y / 71.0 + clock * 2.1) * 6.0;
-	float half_high = mix(640.0, 300.0, squeeze);
-	// Positif dans l'eau.
-	float water = min(p.x - (edge_x + warp + wave), bank_x + warp * 0.35 - p.x);
-	// Une flaque, pas un bassin : ses rives s'arrondissent vers le large et festonnent.
-	float along = clamp((p.x - edge_x) / max(bank_x - edge_x, 1.0), 0.0, 1.0);
-	float round_end = sqrt(clamp(along * 2.4, 0.0, 1.0));
-	float festoon = (fbm(vec2(p.x / 260.0, step(540.0, p.y) * 7.0)) - 0.5) * 220.0;
-	water = min(water, half_high * (0.45 + 0.55 * round_end) + festoon + warp - abs(p.y - 540.0));
+	vec2 p = UV * FRAME;
+	vec2 g = shape(p);
+	float edge_grain = (fbm(p / 31.0) - 0.5) * 0.045;
+	float depth = level - g.r + edge_grain;
+	float wet = smoothstep(-0.004, 0.006, depth);
 
-	// Vase : sombre et luisante près de l'eau, pâle et craquelée plus loin.
-	float out_far = clamp(-water / 340.0, 0.0, 1.0);
-	float grain = fbm(p / 24.0);
-	vec3 mud = mix(vec3(0.12, 0.095, 0.070), vec3(0.42, 0.34, 0.24), out_far) * (0.75 + 0.55 * grain);
-	vec2 at = p / 92.0 + vec2(fbm(p / 60.0), fbm(p / 60.0 + 9.0)) * 0.8;
-	float gap = cracks(at);
-	mud *= 1.0 - 0.62 * (1.0 - smoothstep(0.015, 0.10, gap)) * smoothstep(0.15, 0.6, out_far);
-	mud += vec3(0.10, 0.11, 0.10) * pow(noise(p / 9.0), 8.0) * (1.0 - out_far);
-
-	// Eau : fond vu au travers, plus trouble et sombre au large, réseaux de lumière au bord.
-	float deep = clamp(water / 280.0, 0.0, 1.0);
-	vec3 bed = vec3(0.20, 0.22, 0.15) * (0.7 + 0.6 * fbm(p / 46.0));
-	vec3 col_w = mix(bed, vec3(0.020, 0.105, 0.115), 0.30 + 0.62 * deep);
-	col_w += vec3(0.45, 0.68, 0.50) * caustic((p + vec2(fbm(p / 80.0), fbm(p / 80.0 + 4.0)) * 60.0) / 46.0) * (0.22 - 0.16 * deep);
-	float motes = step(0.985, noise(p / 4.5 + vec2(clock * 0.6, 0.0)));
-	col_w += vec3(0.35, 0.45, 0.35) * motes * 0.35;
-
-	float wet = smoothstep(-3.0, 9.0, water);
-	vec3 col = mix(mud, col_w, wet);
-	// Liseré d'écume, là où l'eau se retire.
-	col += vec3(0.75, 0.82, 0.72) * exp(-abs(water) / 7.0) * (0.22 + 0.25 * noise(p / 13.0 - clock));
-
-	// La berge : galets, mousse, puis l'air et sa lumière.
-	float bank = p.x - (bank_x + warp * 0.35);
-	if (bank > 0.0) {
-		float stones = cracks(p / 46.0);
-		vec3 rock = vec3(0.24, 0.22, 0.18) * (0.55 + 0.9 * fbm(p / 17.0));
-		rock *= 0.55 + 0.45 * smoothstep(0.02, 0.28, stones);
-		vec3 moss = vec3(0.10, 0.19, 0.06) * (0.6 + 1.0 * fbm(p / 8.0));
-		rock = mix(rock, moss, smoothstep(0.48, 0.66, fbm(p / 130.0 + 3.0)));
-		col = mix(col, rock, smoothstep(0.0, 26.0, bank));
-		float air = smoothstep(60.0, 420.0, bank);
-		col = mix(col, vec3(1.05, 0.90, 0.66), air * (0.60 + 0.25 * fbm(p / 210.0 - clock * 0.05)));
+	// Sous l'eau, le fond se voit dévié par les rides.
+	vec2 slope = vec2(0.0);
+	if (depth > 0.0) {
+		float r0 = ripple(p);
+		slope = vec2(ripple(p + vec2(3.0, 0.0)) - r0, ripple(p + vec2(0.0, 3.0)) - r0) * 3.0;
 	}
-	// Cailloux : ombre portée, grain, lumière venue de la berge, mousse au pied.
-	for (int i = 0; i < 3; i++) {
-		vec2 from = p - rocks[i].xy;
-		float lumpy = rocks[i].z * (1.0 + 0.44 * (fbm(from / 45.0 + float(i) * 11.0) - 0.5));
-		float shade = length(from - vec2(-18.0, 22.0)) - lumpy * 1.08;
-		col *= 1.0 - 0.45 * (1.0 - smoothstep(-24.0, 26.0, shade));
-		float d = length(from) - lumpy;
-		if (d < 2.0) {
-			vec2 n = from / lumpy;
-			float dome = sqrt(max(1.0 - dot(n, n), 0.0));
-			vec2 bumps = (vec2(fbm(p / 21.0), fbm(p / 21.0 + 7.0)) - 0.5) * 1.3;
-			vec3 normal = normalize(vec3(n + bumps, dome + 0.15));
-			float lit = max(dot(normal, normalize(vec3(0.7, -0.5, 0.55))), 0.0);
-			vec3 stone = vec3(0.23, 0.21, 0.18) * (0.55 + 0.85 * fbm(p / 11.0));
-			stone += vec3(0.08) * step(0.78, noise(p / 3.5));
-			float mossy = smoothstep(0.52, 0.68, fbm(p / 34.0 + 2.0)) * (1.0 - dome * 0.7);
-			stone = mix(stone, vec3(0.09, 0.16, 0.06), mossy);
-			stone *= 0.35 + 1.25 * lit;
-			col = mix(col, stone, 1.0 - smoothstep(-2.0, 2.0, d));
+	vec2 at = p + slope * 130.0 * clamp(depth * 4.0, 0.0, 1.0);
+	vec2 here = shape(at);
+	float above = max(here.r - level, 0.0);
+	float dry = smoothstep(0.05, 0.34, above) * (1.0 - smoothstep(BANK - 20.0, BANK + 30.0, at.x));
+	float rocky = here.g;
+
+	float h0 = detail(at, dry, rocky);
+	float hx = detail(at + vec2(2.0, 0.0), dry, rocky);
+	float hy = detail(at + vec2(0.0, 2.0), dry, rocky);
+	float big_x = shape(at + vec2(6.0, 0.0)).g - rocky;
+	float big_y = shape(at + vec2(0.0, 6.0)).g - rocky;
+	vec3 n = normalize(vec3(-(hx - h0) / 2.0 - big_x * 9.0, -(hy - h0) / 2.0 - big_y * 9.0, 1.0));
+	vec3 sun = normalize(SUN);
+	float lit = max(dot(n, sun), 0.0);
+
+	// Matière : vase brune, limon pâle en séchant, veines et grains.
+	float patch = fbm(at / 230.0);
+	vec3 soaked = mix(vec3(0.085, 0.066, 0.045), vec3(0.16, 0.125, 0.075), patch);
+	vec3 parched = mix(vec3(0.40, 0.31, 0.20), vec3(0.55, 0.46, 0.32), fbm(at / 90.0));
+	vec3 albedo = mix(soaked, parched, smoothstep(0.02, 0.36, above));
+	albedo *= 0.80 + 0.40 * noise(at / 3.0);
+	vec3 film = mix(vec3(0.10, 0.17, 0.04), vec3(0.23, 0.26, 0.07), noise(at / 9.0));
+	albedo = mix(albedo, film, smoothstep(0.56, 0.72, fbm(at / 120.0 + 4.0)) * (1.0 - dry) * 0.8);
+	vec3 gravel = cells(at / 23.0 + (vec2(fbm(at / 130.0), fbm(at / 130.0 + 31.0)) - 0.5) * 2.0);
+	float pebble = step(0.80, gravel.z) * (1.0 - smoothstep(0.30, 0.45, gravel.x));
+	albedo = mix(albedo, mix(vec3(0.20, 0.19, 0.17), vec3(0.50, 0.44, 0.34), fract(gravel.z * 17.0)), pebble);
+	// Pierres et berge.
+	float bank = smoothstep(-26.0, 30.0, at.x - BANK + (fbm(at / 60.0) - 0.5) * 90.0);
+	float stone = max(smoothstep(0.03, 0.22, rocky), bank);
+	vec3 rock = mix(vec3(0.15, 0.145, 0.13), vec3(0.34, 0.31, 0.25), fbm(at / 41.0));
+	rock += vec3(0.16) * step(0.82, noise(at / 4.0));
+	albedo = mix(albedo, rock, stone);
+	// Mousse : coussins de petites billes, éclairées une à une.
+	float where_moss = smoothstep(0.50, 0.62, fbm(at / 105.0 + 11.0)) * stone;
+	vec3 tuft = cells(at / 9.0);
+	float dome = 1.0 - clamp(tuft.x * 1.3, 0.0, 1.0);
+	vec3 moss = mix(vec3(0.035, 0.085, 0.015), vec3(0.24, 0.36, 0.06), dome * (0.5 + tuft.z * 0.7));
+	albedo = mix(albedo, moss, where_moss);
+
+	float cavity = clamp(0.55 + (h0 - 12.0) / 34.0, 0.35, 1.1);
+	vec3 col = albedo * (vec3(0.30, 0.38, 0.46) * cavity + vec3(2.15, 1.72, 1.18) * lit);
+
+	// Boue fraîche : elle brille.
+	float gloss = (1.0 - smoothstep(0.0, 0.17, above)) * (1.0 - stone * 0.6);
+	vec3 half_way = normalize(sun + vec3(0.0, 0.0, 1.0));
+	vec3 glossy_n = normalize(n + vec3(0.0, 0.0, 0.6));
+	col += vec3(1.0, 0.90, 0.68) * pow(max(dot(glossy_n, half_way), 0.0), 90.0) * gloss * 1.5 * (1.0 - wet);
+	col += vec3(0.16, 0.20, 0.24) * pow(1.0 - n.z, 1.5) * gloss * (1.0 - wet);
+
+	if (wet > 0.0) {
+		float deep = clamp(depth / 0.45, 0.0, 1.0);
+		vec3 under = col * mix(vec3(0.62, 0.92, 0.86), vec3(0.14, 0.40, 0.45), deep);
+		under = mix(under, vec3(0.012, 0.075, 0.085), deep * 0.78);
+		float light = caustic(at / 62.0) * 0.55 + caustic(at / 34.0 + 4.0) * 0.30;
+		under += vec3(0.55, 0.80, 0.55) * light * (0.42 - 0.34 * deep) * smoothstep(0.0, 0.05, depth);
+		// Le ciel se mire sur les rides, et le soleil y pétille.
+		vec3 surface = normalize(vec3(-slope * 7.0, 1.0));
+		float sky = smoothstep(0.35, 0.75, fbm(p / 260.0 + surface.xy * 2.0 + vec2(clock * 0.03, 0.0)));
+		under += vec3(0.20, 0.34, 0.42) * sky * (0.10 + 0.16 * deep);
+		under += vec3(1.3, 1.15, 0.80) * pow(max(dot(surface, half_way), 0.0), 220.0) * 0.8;
+		// Matière en suspension, sur deux profondeurs.
+		for (int k = 0; k < 2; k++) {
+			vec2 q = (p + vec2(clock * (9.0 + 7.0 * float(k)), sin(clock * 0.6) * 8.0)) / (34.0 + 30.0 * float(k));
+			vec2 c = floor(q);
+			float mote = smoothstep(0.09, 0.0, length(fract(q) - 0.2 - 0.6 * hash2(c))) * step(0.82, hash(c + 9.0));
+			under += vec3(0.45, 0.62, 0.45) * mote * 0.35;
 		}
-		col += vec3(0.6, 0.72, 0.6) * exp(-abs(d - 6.0) / 5.0) * wet * 0.28;
+		col = mix(col, under, wet);
 	}
-	// L'objectif luit en jaune au ras de la berge.
-	float lip = exp(-abs(bank + 4.0) / 36.0);
-	col += vec3(1.0, 0.80, 0.28) * lip * goal * (0.30 + 0.12 * sin(clock * 3.2 + p.y / 120.0));
-	// Rais de soleil qui tombent de la berge.
-	float slant = (p.y + p.x * 0.42) / 150.0;
-	float ray = noise(vec2(slant, clock * 0.11)) * noise(vec2(slant * 2.3, 4.0 - clock * 0.07));
-	col += vec3(0.95, 0.78, 0.45) * ray * 0.34 * smoothstep(700.0, 1900.0, p.x);
+	// Ménisque : un filet clair au bord, doublé d'une ombre.
+	col += vec3(0.95, 0.98, 0.86) * exp(-abs(depth - 0.006) * 260.0) * (0.30 + 0.45 * noise(p / 19.0 - clock * 0.7));
+	col *= 1.0 - 0.28 * exp(-abs(depth + 0.014) * 160.0);
 
-	// Vignette ; l'aube de la première inspiration la chasse.
-	float far = length((UV - 0.5) * vec2(1.35, 1.0));
-	col *= 1.0 - 0.55 * smoothstep(0.35, 0.95, far) * (1.0 - dawn);
-	col = mix(col, col * vec3(1.18, 1.06, 0.88) + vec3(0.16, 0.13, 0.08), dawn);
+	// L'objectif : un soleil jaune sur la berge.
+	float lip = exp(-pow((p.x - BANK + 6.0 + (fbm(p / 60.0) - 0.5) * 70.0) / 34.0, 2.0));
+	col += vec3(1.0, 0.72, 0.16) * lip * (0.20 + 0.09 * sin(clock * 3.0 + p.y / 110.0)) * (1.0 - dawn);
+	// Rais rasants et brume d'air au-delà de la berge.
+	float slant = (p.y + p.x * 0.52) / 170.0;
+	float ray = smoothstep(0.35, 0.9, noise(vec2(slant, clock * 0.09)) * noise(vec2(slant * 2.7, 4.0 - clock * 0.06)) * 2.0);
+	col += vec3(0.60, 0.44, 0.20) * ray * smoothstep(500.0, 1900.0, p.x) * 0.45;
+	col = mix(col, vec3(1.05, 0.82, 0.52), smoothstep(BANK + 80.0, 2150.0, p.x) * 0.55);
+
+	// Profondeur de champ et vignette ; l'aube les chasse.
+	float far = length((UV - 0.5) * vec2(1.30, 1.0));
+	col *= 1.0 - 0.60 * smoothstep(0.30, 0.95, far) * (1.0 - 0.8 * dawn);
+	col = col / (1.0 + col * 0.18) * 1.14;
+	col = mix(col, col * vec3(1.35, 1.15, 0.92) + vec3(0.10, 0.075, 0.035), dawn);
 	COLOR = vec4(col, 1.0);
 }

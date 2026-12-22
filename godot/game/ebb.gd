@@ -10,6 +10,8 @@ signal spoke(words: String, danger: bool)
 enum Step { SWIM, BREATH, BORN }
 
 const SHADER := preload("res://game/ebb.gdshader")
+const FILM := preload("res://game/ebb_film.gdshader")
+const GRID := Vector2i(480, 270)
 const EbbSound := preload("res://game/ebb_sound.gd")
 const LivingCell := preload("res://editor/living_cell.gd")
 const Bindings := preload("res://ui/bindings.gd")
@@ -29,9 +31,16 @@ const GOLD := Color(1.0, 0.80, 0.28)
 const DANGER := Color(1.0, 0.36, 0.20)
 const PALE := Color(0.96, 0.97, 0.93)
 ## Cailloux à contourner : centre et rayon.
-const ROCKS := [[Vector2(850, 410), 74.0], [Vector2(1110, 690), 92.0], [Vector2(1300, 420), 58.0]]
+const ROCKS := [[Vector2(830, 370), 80.0], [Vector2(1100, 730), 100.0], [Vector2(1310, 390), 62.0]]
 
 var _skin := ShaderMaterial.new()
+## Hauteur du relief, une case pour 4 pixels : le shader et le jeu lisent la même.
+var _ground := PackedFloat32Array()
+var _film := ColorRect.new()
+var _film_skin := ShaderMaterial.new()
+var _torn := 0.0
+var _veil := ColorRect.new()
+var _words := Label.new()
 var _frame := Control.new()
 var _cell: LivingCell
 var _marks := Node2D.new()
@@ -58,7 +67,8 @@ var _droplets: Array[Dictionary] = []
 
 
 func _init(world: Node, recipe: PackedByteArray, autoplay: bool) -> void:
-	layer = 10
+	# Au-dessus de l'interface : le voile de la fin couvre la construction de la rive.
+	layer = 90
 	_auto = autoplay
 	_frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_frame)
@@ -66,10 +76,7 @@ func _init(world: Node, recipe: PackedByteArray, autoplay: bool) -> void:
 	water.size = SIZE
 	water.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_skin.shader = SHADER
-	var stones := PackedVector3Array()
-	for rock: Array in ROCKS:
-		stones.append(Vector3(rock[0].x, rock[0].y, rock[1]))
-	_skin.set_shader_parameter("rocks", stones)
+	_skin.set_shader_parameter("ground", _raise_ground())
 	water.material = _skin
 	_frame.add_child(water)
 	_marks.draw.connect(_draw_marks)
@@ -78,6 +85,10 @@ func _init(world: Node, recipe: PackedByteArray, autoplay: bool) -> void:
 	_cell.radius = 92.0
 	_frame.add_child(_cell)
 	_cell.show_recipe(recipe)
+	_film_skin.shader = FILM
+	_film.material = _film_skin
+	_film.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.add_child(_film)
 	for entry: Array in [[_title, &"CardTitle", 56, 54.0], [_hint, &"Lead", 30, 134.0]]:
 		var label: Label = entry[0]
 		label.add_theme_font_override("font", Fonts.face(entry[1]))
@@ -90,7 +101,82 @@ func _init(world: Node, recipe: PackedByteArray, autoplay: bool) -> void:
 		label.size = Vector2(SIZE.x, 80.0)
 		_frame.add_child(label)
 	_frame.add_child(_caps)
+	_veil.color = Color(1.0, 0.93, 0.78, 0.0)
+	_veil.size = SIZE
+	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.add_child(_veil)
+	_words.add_theme_font_override("font", Fonts.face(&"CardTitle"))
+	_words.add_theme_font_size_override("font_size", roundi(38 * Settings.value("text")))
+	_words.add_theme_color_override("font_color", Color(0.14, 0.11, 0.06))
+	_words.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_words.size = SIZE
+	_words.modulate.a = 0.0
+	_frame.add_child(_words)
 	add_child(_sound)
+
+
+static func _level(drain: float) -> float:
+	return lerpf(1.10, 0.17, drain)
+
+
+## La cuvette : haute à gauche, creuse au pied de la berge, avec des bosses qui gardent des
+## flaques et des pierres qui émergent.
+func _raise_ground() -> ImageTexture:
+	var broad := FastNoiseLite.new()
+	broad.seed = 7
+	broad.frequency = 0.0032
+	broad.fractal_octaves = 4
+	var lumpy := FastNoiseLite.new()
+	lumpy.seed = 23
+	lumpy.frequency = 0.013
+	var image := Image.create_empty(GRID.x, GRID.y, false, Image.FORMAT_RGF)
+	_ground.resize(GRID.x * GRID.y)
+	for row in GRID.y:
+		for column in GRID.x:
+			var p := Vector2(column, row) * 4.0
+			var side := (p.y - 540.0) / 600.0
+			var h := 0.80 * (1.0 - clampf(p.x / BANK, 0.0, 1.0)) + 0.55 * pow(absf(side), 2.6)
+			h += 0.34 * broad.get_noise_2dv(p) + 0.04
+			# La berge se relève : l'eau bute dessus.
+			h += 1.4 * smoothstep(BANK - 30.0, BANK + 90.0, p.x + 60.0 * lumpy.get_noise_2dv(p))
+			var stone := 0.0
+			for rock: Array in ROCKS:
+				var reach: float = rock[1] * (1.0 + 0.30 * lumpy.get_noise_2dv(p))
+				var far: float = p.distance_to(rock[0]) / reach
+				if far < 1.0:
+					stone = maxf(stone, sqrt(1.0 - far * far))
+			h += stone * 1.2
+			_ground[row * GRID.x + column] = h
+			image.set_pixel(column, row, Color(h, stone, 0.0))
+	return ImageTexture.create_from_image(image)
+
+
+func _wet(at: Vector2) -> bool:
+	var column := clampi(int(at.x / 4.0), 0, GRID.x - 1)
+	var row := clampi(int(at.y / 4.0), 0, GRID.y - 1)
+	return _ground[row * GRID.x + column] < _level(_drain)
+
+
+## La lumière envahit tout, et la phrase se lit sur elle.
+func whiten(words: String) -> void:
+	_words.text = words
+	var tween := create_tween()
+	tween.tween_property(_veil, "color:a", 1.0, 1.4).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(_words, "modulate:a", 1.0, 0.5)
+	tween.tween_interval(1.4)
+	await tween.finished
+
+
+## La rive est prête derrière : le blanc se retire.
+func reveal() -> void:
+	for part: CanvasItem in _frame.get_children():
+		if part != _veil and part != _words:
+			part.hide()
+	var tween := create_tween()
+	tween.tween_property(_words, "modulate:a", 0.0, 0.5)
+	tween.tween_property(_veil, "color:a", 0.0, 1.8).set_trans(Tween.TRANS_SINE)
+	await tween.finished
 
 
 func _ready() -> void:
@@ -119,13 +205,32 @@ func _process(delta: float) -> void:
 			_breathe(delta)
 		Step.BORN:
 			_live(delta)
-	var edge := lerpf(-90.0, BANK - 190.0, _drain)
-	_skin.set_shader_parameter("edge_x", edge)
-	_skin.set_shader_parameter("squeeze", _drain)
+	_skin.set_shader_parameter("level", _level(_drain))
 	_skin.set_shader_parameter("clock", _clock)
-	_skin.set_shader_parameter("goal", 1.0 if _step != Step.BORN else 0.3)
-	_cell.position = _at
+	_dress_cell()
 	_marks.queue_redraw()
+
+
+## La cellule se déforme : étirée dans sa course, ronde et tremblante quand elle gonfle.
+func _dress_cell() -> void:
+	_cell.position = _at
+	var swell := maxf(_charge, 0.0) if _step == Step.BREATH else 0.0
+	var speed := clampf(_way.length() / SPEED, 0.0, 1.0)
+	var shake := 0.025 * swell * sin(_clock * 38.0) if not Settings.value("calm_shake") else 0.0
+	var pulse := 0.0
+	if _step == Step.BORN:
+		# Le premier souffle : la poitrine qu'elle n'a pas encore retombe et remonte.
+		pulse = 0.07 * sin(_born_time * 4.2) * exp(-_born_time * 0.5)
+		_torn = minf(_born_time / 0.7, 1.0)
+	_cell.stretch = Vector2(1.0 + 0.12 * speed + shake + pulse, 1.0 - 0.07 * speed - shake + pulse)
+	var side := _cell.radius * 4.1
+	_film.size = Vector2(side, side)
+	_film.position = _at - _film.size * 0.5
+	var shallow := 0.35 + 0.65 * smoothstep(0.55, 0.9, _drain)
+	_film_skin.set_shader_parameter("swell", swell)
+	_film_skin.set_shader_parameter("torn", _torn)
+	_film_skin.set_shader_parameter("clock", _clock)
+	_film_skin.set_shader_parameter("wet", shallow if _step == Step.SWIM else 1.0)
 
 
 func _begin_swim(title: String, hint: String) -> void:
@@ -134,6 +239,7 @@ func _begin_swim(title: String, hint: String) -> void:
 	_drain = 0.0
 	_dry = 0.0
 	_way = Vector2.ZERO
+	_torn = 0.0
 	_cell.radius = 92.0
 	_say(title, hint)
 	_show_caps([])
@@ -146,8 +252,7 @@ func _swim(delta: float) -> void:
 		wish = ((_frame.get_local_mouse_position() - _at) / 140.0).limit_length(1.0)
 	if _auto:
 		wish = _pilot()
-	var edge := lerpf(-90.0, BANK - 190.0, _drain)
-	var wet := _at.x > edge + 20.0
+	var wet := _wet(_at)
 	# Dans la vase on rame : quatre fois plus lent.
 	_way = _way.lerp(wish * SPEED * (1.0 if wet else 0.28), 1.0 - exp(-4.0 * delta))
 	_at += _way * delta
@@ -301,7 +406,7 @@ func _draw_marks() -> void:
 			# Danger : le corps sèche.
 			_marks.draw_arc(_at, 126.0, -PI * 0.5, -PI * 0.5 + TAU * _dry, 64, DANGER, 9.0, true)
 	elif _step == Step.BREATH:
-		var reach := 170.0
+		var reach := 196.0
 		_marks.draw_arc(_at, reach, 0.0, TAU, 96, Color(0.02, 0.05, 0.05, 0.55), 20.0, true)
 		var top := -PI * 0.5
 		_marks.draw_arc(

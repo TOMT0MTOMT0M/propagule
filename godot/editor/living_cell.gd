@@ -6,6 +6,8 @@ extends Node2D
 var phase := 0.0
 var radius := 90.0
 var effort := 0.35
+## Déformation d'ensemble, pour l'élan et le souffle.
+var stretch := Vector2.ONE
 
 var _world: Node
 var _cell: MultiMeshInstance2D
@@ -37,6 +39,6 @@ func _process(delta: float) -> void:
 	var heading := -PI * 0.5 + 0.10 * sin(now * 0.9)
 	var bob := Vector2(5.0 * sin(now * 0.6), 4.0 * sin(now * 1.1))
 	var breath := 1.0 + 0.012 * sin(now * 2.1)
-	_cell.multimesh.set_instance_transform_2d(
-		0, Transform2D(heading, Vector2.ONE * radius * breath, 0.0, bob)
-	)
+	var shape := Transform2D(heading, Vector2.ONE * radius * breath, 0.0, Vector2.ZERO)
+	shape = Transform2D(Vector2(stretch.x, 0.0), Vector2(0.0, stretch.y), bob) * shape
+	_cell.multimesh.set_instance_transform_2d(0, shape)
