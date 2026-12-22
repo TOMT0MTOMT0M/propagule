@@ -15,6 +15,12 @@ const Weather := preload("res://weather/weather_director.gd")
 const Voice := preload("res://audio/voice/creature_voice.gd")
 ## Le tonus de chaque os, borné par la taille du tableau du shader.
 const TONES := 80
+## Un corps qui n'est pas celui du joueur passe en régime allégé au-delà de `FAR_AWAY` mètres de
+## la caméra, ou hors de son champ au-delà de `UNSEEN_AWAY` : ni voiles hors champ, ni organes, et
+## la pose une image sur deux, jamais à plus de `LONG_STEP` secondes d'écart.
+const FAR_AWAY := 30.0
+const UNSEEN_AWAY := 12.0
+const LONG_STEP := 1.0 / 30.0
 
 ## La météo de la scène, cherchée une fois pour tous les corps.
 static var _weather_found: Node
@@ -68,6 +74,8 @@ var _breath := 0.0
 var _pooled := false
 var _watched := Vector3.INF
 var _tone := PackedFloat32Array()
+## Temps pas encore donné à la pose.
+var _owed := 0.0
 
 
 ## Lit la recette et lance le calcul de la peau ; `setup` termine le travail.
@@ -227,7 +235,23 @@ func advance(delta: float) -> void:
 		_pooled = false
 	body.steer(climb, flap, brake)
 	motor.advance(wish, wish_speed, delta)
-	rig.advance(motor, delta)
+	var camera := get_viewport().get_camera_3d()
+	var away := 0.0
+	var seen := true
+	var light := false
+	if camera and not _is_player():
+		var middle := global_position + Vector3.UP
+		away = camera.global_position.distance_to(middle)
+		if away > UNSEEN_AWAY:
+			seen = _in_view(camera, middle)
+			light = away > FAR_AWAY or not seen
+	# Régime allégé : on saute cette image si la suivante rattrape sans dépasser `LONG_STEP`.
+	var posed := not light or _owed > 0.0 or delta * 2.0 > LONG_STEP + 0.001
+	_owed += delta
+	var step := _owed
+	if posed:
+		rig.advance(motor, step)
+		_owed = 0.0
 	# On halète quand le souffle baisse, pas seulement quand on court.
 	var effort := clampf(motor.speed / motor.top_speed, 0.0, 1.0)
 	if motor.flying:
@@ -236,10 +260,12 @@ func advance(delta: float) -> void:
 	_breath += delta * lerpf(1.6, 9.0, effort) / sqrt(plan.hip_height)
 	for i in mini(rig.drive.tone.size(), TONES):
 		_tone[i] = rig.drive.tone[i]
-	_skin.live(sin(_breath) * lerpf(0.013, 0.030, effort * effort) * plan.hip_height, _tone)
+	if not light:
+		_skin.live(sin(_breath) * lerpf(0.013, 0.030, effort * effort) * plan.hip_height, _tone)
 	_land(delta)
-	_flesh.follow(rig.shown, delta)
-	_skin.wobble(_flesh.lag, _flesh.near, _flesh.far)
+	if posed:
+		_flesh.follow(rig.shown, step)
+		_skin.wobble(_flesh.lag, _flesh.near, _flesh.far)
 	# Ce qui surgit dans le regard met en alerte.
 	if rig.look_target != Vector3.INF and _watched != Vector3.INF:
 		var leap := rig.look_target.distance_to(_watched) / maxf(delta, 0.001)
@@ -248,17 +274,35 @@ func advance(delta: float) -> void:
 	_watched = rig.look_target
 	var drift := motor.forward() * motor.speed
 	var rain := _weather_step(delta)
-	_drape(rain, delta)
+	# Des ailes vues de loin gardent leur drapé : leurs os ne suivraient pas le corps.
+	var draped := not light or (seen and _sheet != null)
+	if draped and posed:
+		_drape(rain, step)
 	var air := wind - Vector3(drift.x, motor.rise, drift.y)
 	_skin.weather(soak, water_level, _night, _squash, air)
 	var nape := (eye_point() - _nape) / maxf(delta, 0.001)
 	_nape = eye_point()
-	_skin.stir(delta, effort, _breath, Vector3(drift.x, motor.rise, drift.y), nape, wind)
-	var camera := get_viewport().get_camera_3d()
+	if not light:
+		_skin.stir(delta, effort, _breath, Vector3(drift.x, motor.rise, drift.y), nape, wind)
 	if camera:
-		var away := camera.global_position.distance_to(eye_point())
-		_voice.volume_db = -6.0 - 20.0 * log(maxf(away / 5.0, 1.0)) / log(10.0)
-	_write_pose()
+		var heard := camera.global_position.distance_to(eye_point())
+		_voice.volume_db = -6.0 - 20.0 * log(maxf(heard / 5.0, 1.0)) / log(10.0)
+	if posed:
+		_write_pose(draped)
+
+
+## Le corps du joueur est celui que la scène désigne comme tel : toujours à plein régime.
+func _is_player() -> bool:
+	return get_parent() != null and get_parent().get("player") == self
+
+
+## Le corps, pris large, touche le champ de la caméra.
+func _in_view(camera: Camera3D, middle: Vector3) -> bool:
+	var reach := maxf(span() * 0.5, plan.hip_height * 3.0) + 1.0
+	for side: Plane in camera.get_frustum():
+		if side.distance_to(middle) > reach:
+			return false
+	return true
 
 
 ## Le sol que la simulation connaît sous le corps ; elle en a besoin pour finir un saut.
@@ -361,7 +405,7 @@ func set_voice_state(d: Dictionary) -> void:
 		_voice.set_state(d)
 
 
-func _write_pose() -> void:
+func _write_pose(wings := true) -> void:
 	var at := Vector3(motor.position.x, rig.pose[0].origin.y - 1.0, motor.position.y)
 	position = at
 	if shiver > 0.0:
@@ -379,4 +423,5 @@ func _write_pose() -> void:
 		var local := whole if parent < 0 else inverses[parent] * whole
 		_skeleton.set_bone_pose_position(i, local.origin)
 		_skeleton.set_bone_pose_rotation(i, local.basis.get_rotation_quaternion())
-	_veils.write_bones(_skeleton, rig, at)
+	if wings:
+		_veils.write_bones(_skeleton, rig, at)

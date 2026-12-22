@@ -7,6 +7,8 @@ extends Node3D
 const APPENDAGE := preload("res://creature/shaders/appendage.gdshader")
 const SAC := preload("res://creature/shaders/sac.gdshader")
 const STEPS := 7
+## Cases de la grille des sommets, en nombre sur la plus grande dimension du corps.
+const GRID := 14.0
 
 var _points: PackedVector3Array
 var _normals: PackedVector3Array
@@ -31,6 +33,10 @@ var _clock := 0.0
 var _trail := Vector3.ZERO
 var _trail_pace := Vector3.ZERO
 var _nape := Vector3.ZERO
+## Sommets rangés par case : coin bas de chaque case occupée, et ses sommets.
+var _cell_side := 1.0
+var _cell_low := PackedVector3Array()
+var _cell_items: Array[PackedInt32Array] = []
 
 
 func setup(data: Dictionary, skeleton: Skeleton3D, binds: Skin) -> void:
@@ -41,17 +47,51 @@ func setup(data: Dictionary, skeleton: Skeleton3D, binds: Skin) -> void:
 	_skeleton = skeleton
 	_binds = binds
 	_random.seed = 29
+	_sort_points()
 
 
-## Sommet de peau le plus proche d'un point du repos.
+func _sort_points() -> void:
+	_cell_low.clear()
+	_cell_items.clear()
+	if _points.is_empty():
+		return
+	var box := AABB(_points[0], Vector3.ZERO)
+	for p in _points:
+		box = box.expand(p)
+	_cell_side = maxf(box.get_longest_axis_size() / GRID, 0.001)
+	var cells := {}
+	for i in _points.size():
+		var key := Vector3i((_points[i] / _cell_side).floor())
+		if not cells.has(key):
+			cells[key] = []
+		cells[key].append(i)
+	for key: Vector3i in cells:
+		_cell_low.append(Vector3(key) * _cell_side)
+		_cell_items.append(PackedInt32Array(cells[key]))
+
+
+## Sommet de peau le plus proche d'un point du repos ; à égalité, le premier.
 func nearest(at: Vector3) -> int:
+	var far := PackedFloat32Array()
+	far.resize(_cell_low.size())
+	var closest := 0
+	var side := Vector3.ONE * _cell_side
+	for c in _cell_low.size():
+		far[c] = at.distance_squared_to(at.clamp(_cell_low[c], _cell_low[c] + side))
+		if far[c] < far[closest]:
+			closest = c
 	var best := 0
 	var away := INF
-	for i in _points.size():
-		var d := _points[i].distance_squared_to(at)
-		if d < away:
-			away = d
-			best = i
+	# La case la plus proche d'abord : elle écarte presque toutes les autres.
+	for k in _cell_low.size() + 1:
+		var c := closest if k == 0 else k - 1
+		if far[c] > away * 1.0001 + 1e-9:
+			continue
+		for i in _cell_items[c]:
+			var d := _points[i].distance_squared_to(at)
+			if d < away or (d == away and i < best):
+				away = d
+				best = i
 	return best
 
 
@@ -288,7 +328,7 @@ func sac(
 ## `still` : un œil secondaire, qui ne cligne pas.
 func eye(mat: ShaderMaterial, lids: ShaderMaterial, still := false) -> void:
 	var wait := INF if still else _random.randf_range(1.0, 5.0)
-	_eyes.append({"mats": [mat, lids], "wait": wait, "blink": 1.0})
+	_eyes.append({"mats": [mat, lids], "wait": wait, "blink": 1.0, "lid": 0.0})
 
 
 ## La nuit, de 0 à 1 : le tapis des yeux se met à répondre.
@@ -359,8 +399,12 @@ func live(
 		if e.blink >= 1.0:
 			continue
 		e.blink = minf(e.blink + delta / 0.22, 1.0)
+		var lid: float = sin(PI * e.blink) if e.blink < 1.0 else 0.0
+		if lid == e.lid:
+			continue
+		e.lid = lid
 		for m: ShaderMaterial in e.mats:
-			m.set_shader_parameter("lid", sin(PI * e.blink) if e.blink < 1.0 else 0.0)
+			m.set_shader_parameter("lid", lid)
 
 
 ## Une poche pend au bout d'un ressort : elle retarde sur l'os qui la porte.

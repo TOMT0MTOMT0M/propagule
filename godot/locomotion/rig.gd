@@ -12,6 +12,9 @@ const Motor := preload("motor.gd")
 const JointDrive := preload("joint_drive.gd")
 const Flesh := preload("flesh.gd")
 const WingPose := preload("wing_pose.gd")
+## Au-dessus, en vol, les pattes ne cherchent plus le sol (voir `_high_above`).
+const AIRBORNE_HIPS := 3.0
+const LANDING_S := 0.6
 const HEAD_YAW := 1.25
 ## Une patte réelle ne se tend jamais tout à fait et ne se replie pas à plat. Entre le début de la
 ## zone et sa borne, la distance hanche-cheville est amortie : le genou n'a ni butée ni claquement.
@@ -140,6 +143,8 @@ var _lean := 0.0
 var _glance := Vector2.ZERO
 var _glance_left := 0.0
 var _whim := RandomNumberGenerator.new()
+## Un seul rayon, réutilisé par toutes les pattes.
+var _ray := PhysicsRayQueryParameters3D.new()
 
 
 func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
@@ -456,8 +461,9 @@ func _fly_feet(motor: Motor, delta: float) -> void:
 			foot.hang[axis] = eased.x
 			foot.hang_rate[axis] = eased.y
 		foot.spot = hip + foot.hang
-		if afloat:
+		if afloat or _high_above(motor):
 			foot.goal = foot.spot
+			foot.goal_normal = Vector3.UP
 		else:
 			_cast(foot, foot.spot)
 			if foot.spot.y < foot.goal.y:
@@ -474,6 +480,14 @@ func _fly_feet(motor: Motor, delta: float) -> void:
 		else:
 			_bend_foot(foot, lerpf(0.0, 0.8, tucked), lerpf(0.0, 0.9, tucked), delta)
 		foot.load = lerpf(foot.load, 0.0, 1.0 - exp(-14.0 * delta))
+
+
+## En vol, le sol est hors de portée des pattes : plus de `AIRBORNE_HIPS` hauteurs de hanche, et
+## encore plus de `LANDING_S` secondes avant de le toucher.
+func _high_above(motor: Motor) -> bool:
+	if not motor.flying or motor.altitude <= AIRBORNE_HIPS * plan.hip_height:
+		return false
+	return motor.altitude > LANDING_S * -motor.rise
 
 
 ## Ce que les à-coups du corps donnent aux pattes libres, en part de leur longueur : elles
@@ -559,10 +573,9 @@ func _shape_foot(foot: Foot, leg: Plan.Leg, phase: float, walking: bool, delta: 
 
 func _cast(foot: Foot, at: Vector3) -> void:
 	var top := _mean_height() if not _supports.is_empty() and _supports[0].height != 0.0 else 40.0
-	var query := PhysicsRayQueryParameters3D.new()
-	query.from = Vector3(at.x, top + plan.hip_height, at.z)
-	query.to = Vector3(at.x, top - 4.0 * plan.hip_height - (80.0 if top == 40.0 else 0.0), at.z)
-	var hit := space.intersect_ray(query)
+	_ray.from = Vector3(at.x, top + plan.hip_height, at.z)
+	_ray.to = Vector3(at.x, top - 4.0 * plan.hip_height - (80.0 if top == 40.0 else 0.0), at.z)
+	var hit := space.intersect_ray(_ray)
 	foot.goal = hit.position if hit else Vector3(at.x, top - plan.hip_height, at.z)
 	# Un rayon parti de l'intérieur d'un volume rend une normale nulle : on la remplace.
 	var sound := hit and (hit.normal as Vector3).length_squared() > 0.5

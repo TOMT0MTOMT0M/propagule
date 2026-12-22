@@ -16,6 +16,7 @@ var _material := ShaderMaterial.new()
 var _organs: Organs
 var _fluff: ShaderMaterial
 var _said := Vector3(-1.0, -1.0, 0.0)
+var _tone_said := PackedFloat32Array()
 
 
 ## `data` : `CreatureBody.take_skin()`. `look` : une entrée de `SkinPresets.WALKERS`.
@@ -52,7 +53,7 @@ func dress(
 	if look["down"] > 0:
 		var down := MeshInstance3D.new()
 		# Invisible de loin : autant de triangles skinnés en moins.
-		down.visibility_range_end = 25.0
+		down.visibility_range_end = float(VideoSettings.value("down_range", 25.0))
 		down.mesh = _down(data, look["down"], minf(look["down_length"], 0.065))
 		down.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var fluff := ShaderMaterial.new()
@@ -72,6 +73,9 @@ func dress(
 ## Souffle en mètres, tonus de 0 à 1 par os.
 func live(breath: float, tone: PackedFloat32Array) -> void:
 	_material.set_shader_parameter("breath", breath)
+	if tone == _tone_said:
+		return
+	_tone_said = tone.duplicate()
 	_material.set_shader_parameter("tone", tone)
 	if _fluff != null:
 		_fluff.set_shader_parameter("tone", tone)

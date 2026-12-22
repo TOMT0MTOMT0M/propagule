@@ -90,6 +90,11 @@ varying vec3 limb; // axe de l'os porteur
 varying float depth_under; // mètres sous la surface
 varying vec4 knot; // articulation la plus proche, force des fronces
 
+// Un détail s'efface quand sa cellule passe de deux pixels à un seul.
+float cell_fade(float px, float size) {
+	return 1.0 - smoothstep(0.5, 1.0, px / size);
+}
+
 float fold_field(vec3 p, out vec3 grad) {
 	vec3 k = vec3(1.0, 1.0, fold_across) / fold_size;
 	vec4 warp = noise_d(p * k * 0.45 + 11.3);
@@ -190,7 +195,8 @@ void fragment() {
 
 	// 4. Verrues ou tubercules : une cellule sur quelques-unes gonfle, avec un pore au sommet.
 	float wart_top = 0.0;
-	if (wart_depth > 0.0) {
+	float wart_fade = cell_fade(px, wart_size);
+	if (wart_depth > 0.0 && wart_fade > 0.0) {
 		float wb; vec3 ws; vec3 wt; vec3 wr;
 		cells(rest / wart_size + 3.0, 0.8, wb, ws, wt, wr);
 		float on = step(1.0 - wart_density * smoothstep(0.25, 0.8, dorsal), wr.x);
@@ -198,10 +204,10 @@ void fragment() {
 		float q = length(wt) / radius;
 		if (q < 1.0 && on > 0.0) {
 			float bell = 1.0 - q * q;
-			grad += -4.0 * wart_depth * bell * wt / (radius * radius);
+			grad += -4.0 * wart_depth * bell * wt / (radius * radius) * wart_fade;
 			float pore = smoothstep(0.28, 0.05, q) * step(0.6, wr.z);
-			crease += pore * 0.6;
-			wart_top = bell;
+			crease += pore * 0.6 * wart_fade;
+			wart_top = bell * wart_fade;
 		}
 	}
 
@@ -268,14 +274,23 @@ void fragment() {
 	}
 	float lamp = 0.0;
 	if (glow > 0.0) {
-		float gb; vec3 gs; vec3 gt; vec3 gr;
-		cells(mirrored / glow_size + 27.0, 0.75, gb, gs, gt, gr);
 		float band = smoothstep(0.24, 0.36, dorsal) * (1.0 - smoothstep(0.56, 0.72, dorsal));
-		float dot_size = mix(0.16, 0.34, gr.y);
 		float body_only = mouth.z > 0.0 ? 1.0 - smoothstep(mouth.x - mouth.z * 2.0, mouth.x - mouth.z * 1.5, rest.z) : 1.0;
-		lamp = (1.0 - smoothstep(dot_size * 0.55, dot_size, length(gt))) * band * step(0.45, gr.x) * body_only;
+		// Trop loin pour un point par pixel : il reste la lueur moyenne du flanc, sans les points.
+		float lamp_fade = cell_fade(px, glow_size);
+		float spark = 0.04;
+		float pulse = 0.65;
+		if (lamp_fade > 0.0) {
+			float gb; vec3 gs; vec3 gt; vec3 gr;
+			cells(mirrored / glow_size + 27.0, 0.75, gb, gs, gt, gr);
+			float dot_size = mix(0.16, 0.34, gr.y);
+			float point = (1.0 - smoothstep(dot_size * 0.55, dot_size, length(gt))) * step(0.45, gr.x);
+			spark = mix(spark, point, lamp_fade);
+			pulse += 0.35 * sin(TIME * 1.3 + rest.z * 5.0 + gr.z * 2.0) * lamp_fade;
+		}
+		lamp = spark * band * body_only;
 		col = mix(col, glow_color * 0.7, lamp);
-		lamp *= glow * (0.65 + 0.35 * sin(TIME * 1.3 + rest.z * 5.0 + gr.z * 2.0));
+		lamp *= glow * pulse;
 	}
 
 	// Bouche, narines, tour des yeux.
@@ -343,13 +358,14 @@ void fragment() {
 	film = max(film, soaked * (1.0 - dirt * 0.6));
 	float bead = 0.0;
 	vec3 bead_grad = vec3(0.0);
-	if (bead_size > 0.0) {
+	float bead_fade = bead_size > 0.0 ? cell_fade(px, bead_size) : 0.0;
+	if (bead_fade > 0.0) {
 		float bb; vec3 bs; vec3 bt; vec3 br;
 		cells(rest / bead_size + 47.0, 0.9, bb, bs, bt, br);
 		float radius = mix(0.12, 0.44, br.y * br.y);
 		float q = length(bt) / radius;
 		if (q < 1.0 && br.x > 0.45) {
-			bead = smoothstep(1.0, 0.85, q);
+			bead = smoothstep(1.0, 0.85, q) * bead_fade;
 			bead_grad = -bt / radius * 1.1 / sqrt(max(1.0 - q * q * 0.75, 0.1));
 		}
 	}
