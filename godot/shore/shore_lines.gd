@@ -64,6 +64,9 @@ const LINES := {
 	"dusk": {"rank": 2, "text": "Le soleil descend. Il reste une minute avant le froid"},
 	"night": {"rank": 2, "text": "La nuit est là"},
 	"warned": {"rank": 3, "text": "Une chasseuse t'a trouvée. L'eau profonde ou un gîte l'arrête"},
+	"warned_ambush": {"rank": 3, "text": "Quelque chose est tapi au bord. Écarte-toi"},
+	"warned_sky":
+	{"rank": 3, "text": "Une ombre tombe sur toi. Un couvert ou un écart la trompent"},
 	"charged": {"rank": 3, "text": "Elle charge ! {run} pour fuir, {jump} pour éviter la morsure"},
 	"escaped": {"rank": 2, "text": "Elle renonce. Reprends ton souffle"},
 	"bitten": {"rank": 3, "text": "Blessée. Une seconde morsure serait la dernière"},

@@ -122,7 +122,7 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [009](specs/009-regles-cellule-complements.md) | Compléments des règles de cellule | fait et allumé en jeu ; rythme provisoire, à régler en jouant |
 | [010](specs/010-assemblage.md) | Assemblage : un seul jeu, lancement, première nuit, portée | fait ; les mentions « jamais joué à la main » datent d'avant l'essai de Tom |
 | [011](specs/011-la-trame-editeur-de-creature.md) | La Trame : éditeur de créature à la sortie de l'eau | règles écrites ; écran en cours |
-| [012](specs/012-la-donne-tirage-par-partie.md) | La Donne : chaque partie différente | règles écrites ; branchement sur la rive en cours |
+| [012](specs/012-la-donne-tirage-par-partie.md) | La Donne : chaque partie différente | règles écrites ; branché sur la rive, pas joué |
 
 ## `systemes/` : une page par système construit
 
@@ -133,7 +133,9 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [rideau-de-chargement.md](systemes/rideau-de-chargement.md) | Rideau entre les scènes | à jour au 22/12/2026 |
 | [cellule-rythme-refus-souffle.md](systemes/cellule-rythme-refus-souffle.md) | Rythme de la cellule, refus de manger, essoufflement | à jour au 22/12/2026 |
 | [ecran-style-membrane.md](systemes/ecran-style-membrane.md) | Comment faire un écran dans le style « Membrane » | à jour au 22/12/2026 |
-| [la-donne.md](systemes/la-donne.md) | Tirage par partie : règles et pont | à jour au 22/12/2026 |
+| [menu-et-ecrans.md](systemes/menu-et-ecrans.md) | Menu, crédits, première ouverture, choix de l'allure, parcours des écrans | à jour au 22/12/2026 |
+| [la-donne.md](systemes/la-donne.md) | Tirage par partie : règles, pont, rive | à jour au 22/12/2026 |
+| [chargement-de-la-rive.md](systemes/chargement-de-la-rive.md) | Étapes du chargement de la rive, mesures | à jour au 22/12/2026 |
 | [la-trame.md](systemes/la-trame.md) | Composition de la créature : règles | à jour au 22/12/2026 |
 | [rive-guide-touches-sons.md](systemes/rive-guide-touches-sons.md) | Guide, touches réassignables et sons de la rive | à jour au 22/12/2026 |
 | [creatures.md](systemes/creatures.md) | Créatures : page d'entrée | à jour au 22/12/2026 |

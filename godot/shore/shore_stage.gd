@@ -13,6 +13,8 @@ signal ended(won: bool, title: String, lead: String, rows: Array)
 signal counted(what: String)
 signal spoke(words: String, danger: bool)
 signal shot_wanted(title: String, wait: float)
+## Chargement de la rive : part faite (0 à 1) et libellé de l'étape en cours, pour le rideau.
+signal loading_progress(ratio: float, label: String)
 
 const BroodView := preload("res://shore/brood_view.gd")
 const ShoreCamera := preload("res://shore/shore_camera.gd")
@@ -27,6 +29,9 @@ const Land := preload("res://shore/landscape_stage.gd")
 const Lines := preload("res://shore/shore_lines.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const Pilot := preload("res://shore/shore_pilot.gd")
+const ShoreCast := preload("res://shore/shore_cast.gd")
+const ShoreDeal := preload("res://shore/shore_deal.gd")
+const ShoreWarm := preload("res://shore/shore_warm.gd")
 const Underwater := preload("res://shore/underwater.gd")
 const AirFeel := preload("res://shore/air_feel.gd")
 const NightSky := preload("res://shore/night_sky.gd")
@@ -158,6 +163,18 @@ var _drenched := false
 var _was_resting := false
 ## Les petits poussent encore.
 var _laying := false
+## La Donne de la partie, les corps de l'Affût et de l'Aplomb, leurs terrains.
+var _deal := ShoreDeal.new()
+var _cast: ShoreCast
+var _grounds: Array = []
+## Les plantes du jour, parmi celles du paysage.
+var _today: Array = []
+## La Donne s'applique-t-elle à la journée ouverte ? Pas à une nuit commencée sans elle.
+var _dealt := false
+## Données du matin, gardées entre deux étapes du chargement.
+var _morning := {}
+var _load_ratio := 0.0
+var _load_label := ""
 
 
 func _ready() -> void:
@@ -185,46 +202,146 @@ func _ready() -> void:
 	_genome = _genes(cell)
 	if not player.grow(recipe, _coat()):
 		player.grow(CreatureBody.heir(cell), _coat())
+	(
+		_deal
+		. open(
+			int(state.get("seed", "1")),
+			# Sans lieu (lancement direct), le paysage prend les Rues Basses : la Donne aussi.
+			str(state.get("site", "")) if state.get("site", "") else "low_streets",
+			int(state.get("temper", 1)),
+			bool(state.get("welcome", false))
+		)
+	)
+	_cast = ShoreCast.new()
+	land = Land.new()
+	land.deferred_build = true
+	add_child(land)
+	_cast.land = land
+	add_child(_cast)
+	var loader := BakeLoader.new()
+	# À part des durées du chargeur du jeu, qui réécrit les siennes en finissant.
+	loader.timings_path = "user://cache/timings_shore.json"
+	add_child(loader)
+	land.build_steps(loader)
+	_add_steps(loader)
+	loader.step_started.connect(_on_load_step)
+	loader.progress.connect(_on_load_ratio)
+	await loader.run()
+	loader.queue_free()
+	opened.emit()
+
+
+func _on_load_step(_id: StringName, label: String) -> void:
+	_load_label = label
+	loading_progress.emit(_load_ratio, _load_label)
+
+
+func _on_load_ratio(ratio: float) -> void:
+	_load_ratio = ratio
+	loading_progress.emit(_load_ratio, _load_label)
+
+
+## La suite du paysage : un corps par étape, pour que le rideau ne gèle pas.
+func _add_steps(loader: BakeLoader) -> void:
+	loader.add_step(&"shore.draw_runner", "Une chasseuse naît", 3.0, _step_draw_runner)
+	var beasts: Array = []
+	if ClassDB.class_has_method("ShoreSim", "set_cast") and _deal.is_drawn():
+		beasts = ShoreCast.wanted(_deal)
+	for kind: int in beasts:
+		loader.add_step(
+			StringName("shore.draw_%d" % kind),
+			"Une autre bête naît",
+			3.0,
+			_step_draw_beast.bind(kind)
+		)
+	loader.add_step(&"shore.settle", "Le sol prend forme", 2.0, _step_settle)
+	loader.add_step(&"shore.den", "Un abri sur l'autre rive", 4.0, _step_den)
+	loader.add_step(&"shore.sky_day", "Le temps se lève", 5.0, _step_sky)
+	loader.add_step(&"shore.skins", "Les peaux poussent", 3.0, _step_skins)
+	loader.add_step(&"shore.day", "La journée se prépare", 2.0, _step_day)
+	loader.add_step(&"shore.body_player", "Ton corps s'éveille", 3.0, _step_player)
+	loader.add_step(&"shore.body_runner", "Quelque chose bouge", 1.0, _step_hunter)
+	for kind: int in beasts:
+		loader.add_step(
+			StringName("shore.body_%d" % kind), "Quelque chose bouge", 2.0, _step_beast.bind(kind)
+		)
+	loader.add_step(&"shore.night", "La nuit attend son heure", 9.0, _step_night)
+	loader.add_step(&"shore.first_look", "Premier regard", 10.0, _step_first_look)
+	loader.add_step(&"shore.warmup", "Les couleurs se fixent", 5.0, _step_warmup)
+
+
+func _step_draw_runner() -> void:
 	var prey := _look(5, HUNTER_SIZE)
 	prey["organs"] = "hunter"
 	# Sa voix : la même à chaque reprise de la partie, propre à son genre.
-	hunter.species_seed = hash("hunter|%s|runner" % state.get("seed", "1"))
-	hunter.grow(CreatureBody.hunter(), prey)
-	land = Land.new()
-	add_child(land)
+	hunter.species_seed = _deal.body_seed(0, hash("hunter|%s|runner" % state.get("seed", "1")))
+	var top: float = player.body.capabilities()["sprint"]
+	hunter.grow(ShoreCast.recipe(_deal, 0, "hunter", top), prey)
+
+
+func _step_draw_beast(kind: int) -> void:
+	_cast.grow(kind, _deal, _look, player.body.capabilities()["sprint"])
+
+
+func _step_settle() -> void:
+	# Sans calcul GPU (sans fenêtre), le paysage ne finit jamais : la rive non plus.
 	while not land.is_built():
 		await get_tree().process_frame
 	var leg: float = player.body.capabilities()["leg_length"]
 	land.settle(leg, leg * 2.1)
+
+
+func _step_den() -> void:
 	_water = Underwater.new(self)
 	add_child(_water)
 	_feel = AirFeel.new(self)
 	add_child(_feel)
 	add_child(den)
 	den.build(land)
+
+
+func _step_sky() -> void:
 	_set_weather()
 	_light = DayLight.new(land)
-	while not (player.is_grown() and hunter.is_grown()):
+
+
+func _step_skins() -> void:
+	while not (player.is_grown() and hunter.is_grown() and _cast.is_grown()):
 		await get_tree().process_frame
 	# Les corps de collision n'existent pour les rayons qu'après un pas de physique.
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	_camera = ShoreCamera.new(land, den)
-	_camera.fit(player)
-	_begin()
-	# La voix naît avec le corps, à son entrée dans l'arbre.
-	if hunter._voice != null and hunter._voice.body != null:
-		hunter._voice.body.genre = &"runner"
+
+
+func _step_night() -> void:
 	add_child(NightSky.new(self))
+	await get_tree().process_frame
 	var snow := Snow.new(self)
 	snow.dug.connect(_ambience.snow_dig)
 	snow.thrown.connect(_ambience.snow_throw)
 	add_child(snow)
+
+
+func _step_first_look() -> void:
 	_ready_to_play = true
 	_advance(1.0 / 60.0)
 	for i in 20:
 		await get_tree().process_frame
-	opened.emit()
+
+
+func _step_warmup(step: BakeStep) -> void:
+	var warmup := ShaderWarmup.new()
+	add_child(warmup)
+	var total := ShoreWarm.collect(self, warmup)
+	step.set_total(total)
+	var done := [0]
+	warmup.progress.connect(
+		func(now_done: int, _all: int) -> void:
+			step.advance(now_done - done[0])
+			done[0] = now_done
+	)
+	await warmup.run()
+	print("SHORE: warmup %d pairs" % total)
 
 
 func _exit_tree() -> void:
@@ -249,7 +366,7 @@ func set_paused(on: bool) -> void:
 
 ## Ce qu'il faut pour reprendre ici.
 func snapshot() -> Dictionary:
-	return {
+	var kept := {
 		"age": "shore",
 		"seed": str(state.get("seed", "1")),
 		"site": str(state.get("site", "")),
@@ -262,6 +379,9 @@ func snapshot() -> Dictionary:
 		"breathed": state.get("breathed", false),
 		"shore": Marshalls.raw_to_base64(_sim.save()) if _sim != null and not _finished else "",
 	}
+	if _dealt:
+		kept["deal"] = _deal.stamp()
+	return kept
 
 
 ## Après une fin : un jour de plus si l'aube est venue, sinon la rive de départ.
@@ -435,15 +555,12 @@ func _genes(cell: PackedByteArray) -> Dictionary:
 	return genes
 
 
-func _begin() -> void:
+func _step_day() -> void:
 	var ground: Node3D = land.ground
 	_start = Vector2(ground.river_x(START_Z) + ground.river_half(START_Z) + 1.2, START_Z)
 	_lair = Vector2(ground.river_x(48.0) + ground.river_half(48.0) + 22.0, 48.0)
 	_lair = land.clear_of(_lair, 1.0)
-	for body: Creature in [player, hunter]:
-		add_child(body)
-	player.rig.footfall.connect(_on_step.bind(player))
-	hunter.rig.footfall.connect(_on_step.bind(hunter))
+	_camera = ShoreCamera.new(land, den)
 	for node in land.undergrowth.get_children():
 		if node is MeshInstance3D:
 			_plants[node.position] = node
@@ -451,7 +568,14 @@ func _begin() -> void:
 	add_child(_ambience)
 	_ambience.set_fauna_seed(int(state.get("seed", "1")))
 	_ambience.connect_weather(land.weather.sky)
+
+
+func _step_player() -> void:
+	add_child(player)
+	player.rig.footfall.connect(_on_step.bind(player))
+	_camera.fit(player)
 	var saved := Marshalls.base64_to_raw(str(state.get("shore", "")))
+	# La journée se tire avec les allures du corps : avant de le poser.
 	var sound := _begin_day(saved)
 	if options.has("prowl"):
 		_lair = _start + Vector2(5.0, 9.0)
@@ -465,8 +589,18 @@ func _begin() -> void:
 		at = _sim.last_place()
 	# On sort de l'eau : dos à la rivière.
 	player.setup(at, PI * 0.5)
+	_morning = {"saved": saved, "sound": sound}
+
+
+func _step_hunter() -> void:
+	add_child(hunter)
+	hunter.rig.footfall.connect(_on_step.bind(hunter))
 	hunter.setup(_lair, 0.0)
+	# La voix naît avec le corps, à son entrée dans l'arbre.
+	if hunter._voice != null and hunter._voice.body != null:
+		hunter._voice.body.genre = &"runner"
 	_camera.face(player.motor.heading)
+	var saved: PackedByteArray = _morning["saved"]
 	_say("welcome" if saved.is_empty() else "resumed")
 	print(
 		(
@@ -476,20 +610,39 @@ func _begin() -> void:
 				state.get("site", ""),
 				den.place,
 				_place["plants"].size(),
-				not saved.is_empty() and sound
+				not saved.is_empty() and _morning["sound"]
 			]
 		)
 	)
 	print("SHORE: heir %s" % player.body.capabilities())
 
 
+func _step_beast(kind: int) -> void:
+	if not _cast.kinds().has(kind):
+		return
+	_cast.set_up(kind, _lair)
+	if kind == ShoreCast.AMBUSH:
+		var beast := _cast.body_of(kind)
+		beast.rig.footfall.connect(_on_step.bind(beast))
+	# La règle n'éveille que ce qui est dessiné.
+	_give_cast()
+
+
 func _begin_day(saved: PackedByteArray) -> bool:
+	var able := player.body.capabilities()
+	# Une nuit commencée sans la Donne (ancienne sauvegarde) finit avec ses plantes.
+	_dealt = _deal.is_drawn() and (saved.is_empty() or state.has("deal"))
+	var edibles: Array = land.undergrowth.edibles
+	_today = edibles
+	if _dealt:
+		_today = _deal.pick_day(_day, edibles, _start, den.place, able["cruise"])
+		_apply_weather()
 	var spots := PackedVector2Array()
 	var kinds := PackedByteArray()
-	for entry: Array in land.undergrowth.edibles:
+	for entry: Array in _today:
 		spots.append(Vector2(entry[0].x, entry[0].z))
 		kinds.append(entry[1])
-	var warm: float = land.weather.sky.director.base_temperature()
+	var warm: float = land.weather.sky.director.base_temperature() + _deal.warmth()
 	var cold := clampi(roundi(100.0 + (12.0 - warm) * 2.5), 70, 150) + 15 * (_day - 1)
 	_place = {
 		"seed": int(state.get("seed", "1")) + _day - 1,
@@ -499,17 +652,33 @@ func _begin_day(saved: PackedByteArray) -> bool:
 		"kinds": kinds,
 		"cold": cold,
 		"day": _day,
+		"temper": int(state.get("temper", 1)),
 		"mercy": state.get("mercy", true),
 		"hardy": state.get("hardy", false),
 	}
-	var able := player.body.capabilities()
 	_place.merge({"walk": able["walk"], "cruise": able["cruise"], "safe_fall": able["safe_fall"]})
 	_sim = ClassDB.instantiate("ShoreSim")
+	# Les cachettes de l'eau n'ont de sens que si l'Affût tiré a un corps à montrer.
+	if _cast.kinds().has(ShoreCast.AMBUSH):
+		_place["pools"] = ShoreDeal.pools(land)
 	var sound: bool = _sim.begin(_place, saved)
+	_give_cast()
 	now = _sim.state()
 	now["target"] = 0
 	_show_bare()
 	return sound
+
+
+## Les chasseurs de la partie, à redonner après chaque `begin`.
+func _give_cast() -> void:
+	if not _dealt or not _sim.has_method("set_cast"):
+		return
+	if _grounds.is_empty():
+		_grounds = ShoreDeal.grounds(land)
+	var ambush := _cast.is_drawn(ShoreCast.AMBUSH)
+	var sky := _cast.is_drawn(ShoreCast.SKY)
+	if not _sim.set_cast(_deal.cast(_grounds, ambush, sky)):
+		push_error("SHORE: set_cast refused")
 
 
 func _put(body: Creature, at: Vector2, heading: float) -> void:
@@ -548,6 +717,7 @@ func _advance(delta: float) -> void:
 	_drive_hunter()
 	_carry(player, delta)
 	_carry(hunter, delta)
+	_cast.drive(now.get("beasts", []), player, delta)
 	_voice_wings()
 	if _brooding:
 		for i in _young.size():
@@ -591,7 +761,7 @@ func _senses() -> Dictionary:
 		"altitude": able.altitude,
 		"under": able.under,
 		"cover": land.tree_gap(able.position) < 2.4,
-		"warmth": sky.temperature,
+		"warmth": sky.temperature + _deal.warmth(),
 		"sun": (1.0 - clampf(sky.cloud, 0.0, 1.0)) * (1.0 - _light.night),
 		"player": able.position,
 		"speed": able.speed,
@@ -686,6 +856,9 @@ func _drive_hunter() -> void:
 	var paces := [able.walk_speed, 0.0, able.cruise_speed * 0.85, 0.0]
 	paces.append_array([able.top_speed * float(now["fierce"]), 3.2])
 	hunter.wish_speed = paces[now["mood"]]
+	# Partie de loin, elle vient au trot : au pas, on ne la croiserait jamais.
+	if now["mood"] == 0 and now.get("hunter_eager", false):
+		hunter.wish_speed = able.cruise_speed
 	hunter.wish = to.normalized() if to.length() > 1.0 else Vector2.ZERO
 	hunter.rig.look_target = Vector3.INF
 	if now["mood"] in [1, 3, 4]:
@@ -876,6 +1049,22 @@ func _on_step(at: Vector3, _normal: Vector3, yaw: float, radius: float, body: Cr
 # --- Météo et image ---
 
 
+## Le temps du matin selon la Donne du jour.
+func _apply_weather() -> void:
+	var sky: Node3D = land.weather.sky
+	var director: Node = sky.director
+	director._rng.seed = _deal.today["weather"]["seed"]
+	var kind: String = options.get("sky", "")
+	if kind.is_empty():
+		kind = _deal.pick_weather(director)
+	director.state.temperature = director.base_temperature() + _deal.warmth()
+	sky.force(kind, true)
+	if _ambience != null and _ambience.has_method("announce"):
+		for event: StringName in ShoreDeal.SOUNDS.values():
+			_ambience.announce(event, 0.0)
+	print("SHORE: deal weather %s, %.0f C" % [kind, director.state.temperature])
+
+
 ## Le temps qu'il fait change la lumière du paysage par petits pas.
 func _follow_weather() -> void:
 	var director: Node = land.weather.sky.director
@@ -941,11 +1130,15 @@ func _show(_delta: float) -> void:
 	else:
 		_hud.point(_on_screen(camera, den.position + Vector3.UP * 2.6), "Gîte  %d m" % roundi(gap))
 	var angle := INF
-	if now["mood"] in [3, 4] and not _finished:
-		var way := (hunter.motor.position - player.motor.position).normalized()
+	var beast := _cast.body_of(_cast.striking())
+	if (now["mood"] in [3, 4] or beast != null) and not _finished:
+		var threat: Creature = beast if beast != null else hunter
+		var way := (threat.motor.position - player.motor.position).normalized()
 		var ahead := Vector2(-sin(_camera.yaw), -cos(_camera.yaw))
 		angle = ahead.angle_to(way)
 	_hud.threaten(angle)
+	if _ambience.has_method("set_tension"):
+		_ambience.set_tension(0.0 if angle == INF else 1.0)
 
 
 ## Le souffle entendu suit l'effort, au rythme que le corps montre (`creature.gd`).
@@ -972,11 +1165,13 @@ func _on_screen(camera: Camera3D, at: Vector3) -> Vector2:
 
 func _show_bare() -> void:
 	var bare: PackedInt32Array = _sim.bare()
-	var edibles: Array = land.undergrowth.edibles
-	for i in edibles.size():
-		var node: Node3D = _plants.get(edibles[i][0])
+	var shown := {}
+	for i in _today.size():
+		shown[_today[i][0]] = not bare.has(i)
+	for entry: Array in land.undergrowth.edibles:
+		var node: Node3D = _plants.get(entry[0])
 		if node != null:
-			node.visible = not bare.has(i)
+			node.visible = shown.get(entry[0], false)
 
 
 # --- Événements et guide ---
@@ -993,11 +1188,11 @@ func _hear(event: Dictionary) -> void:
 			land.trail.ripple(player.motor.position, 0.12, -0.4)
 			shot_wanted.emit("07-boire", 1.2)
 		ShoreSim.WARNED:
-			hunter.cry("alert")
-			_say("warned")
+			_cry_of(int(event["detail"]), "alert")
+			_say(["warned", "warned_ambush", "warned_sky"][int(event["detail"])])
 			shot_wanted.emit("09-chasseuse", 0.9)
 		ShoreSim.CHARGED:
-			hunter.cry("call")
+			_cry_of(int(event["detail"]), "call")
 			_say("charged")
 			shot_wanted.emit("09-charge", 0.8)
 		ShoreSim.ESCAPED:
@@ -1012,6 +1207,7 @@ func _hear(event: Dictionary) -> void:
 			shot_wanted.emit("09-morsure", 0.1)
 		ShoreSim.DUSK:
 			_say("dusk")
+			_announce_tomorrow()
 			saved.emit()
 			shot_wanted.emit("10-crepuscule", 0.5)
 		ShoreSim.NIGHT:
@@ -1048,6 +1244,19 @@ func _hear(event: Dictionary) -> void:
 			_finish(-1)
 	if options.has("autoplay"):
 		print("SHORE: %5.1f s  event %d %d" % [_time, event["type"], event["detail"]])
+
+
+func _cry_of(kind: int, emotion: String) -> void:
+	var body: Creature = hunter if kind == 0 else _cast.body_of(kind)
+	if body != null:
+		body.cry(emotion)
+
+
+## Ce que demain apporte s'entend dès le soir.
+func _announce_tomorrow() -> void:
+	var event := _deal.tomorrow_sound()
+	if _dealt and event != &"" and _ambience.has_method("announce"):
+		_ambience.announce(event, 0.5)
 
 
 ## La première mort de la partie, rattrapée : on repart sur place, et on sait pourquoi.
