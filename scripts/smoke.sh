@@ -9,18 +9,25 @@ SCENE="${1:-res://scenes/smoke.tscn}"
 LOG="out/smoke.log"
 mkdir -p out godot/addons/propagule/bin
 
-cargo build -p godot_bridge -q || { echo "SMOKE: FAIL (cargo build)"; exit 1; }
-if [ -f target/debug/godot_bridge.dll ]; then
+# Le jeu tourne avec le pont en release (la debug rend la peau et le motif bien plus lents).
+# PROPAGULE_BRIDGE_PROFILE=debug pour l'ancien comportement.
+PROFILE="${PROPAGULE_BRIDGE_PROFILE:-release}"
+if [ "$PROFILE" = "release" ]; then
+  cargo build --release -p godot_bridge -q || { echo "SMOKE: FAIL (cargo build)"; exit 1; }
+else
+  cargo build -p godot_bridge -q || { echo "SMOKE: FAIL (cargo build)"; exit 1; }
+fi
+if [ -f target/$PROFILE/godot_bridge.dll ]; then
   LIB=godot_bridge.dll
-elif [ -f target/debug/libgodot_bridge.so ]; then
+elif [ -f target/$PROFILE/libgodot_bridge.so ]; then
   LIB=libgodot_bridge.so
 else
   echo "SMOKE: FAIL (bibliothèque du pont introuvable)"; exit 1
 fi
 # Sous Windows, un Godot encore ouvert verrouille la DLL : la copie échoue et on testerait l'ancien pont.
-if ! cmp -s "target/debug/$LIB" "godot/addons/propagule/bin/$LIB"; then
-  cp "target/debug/$LIB" godot/addons/propagule/bin/ 2>/dev/null
-  if ! cmp -s "target/debug/$LIB" "godot/addons/propagule/bin/$LIB"; then
+if ! cmp -s "target/$PROFILE/$LIB" "godot/addons/propagule/bin/$LIB"; then
+  cp "target/$PROFILE/$LIB" godot/addons/propagule/bin/ 2>/dev/null
+  if ! cmp -s "target/$PROFILE/$LIB" "godot/addons/propagule/bin/$LIB"; then
     echo "SMOKE: FAIL (copie du pont impossible : ferme les fenêtres Godot ouvertes)"; exit 1
   fi
 fi
