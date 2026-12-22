@@ -266,3 +266,9 @@ L'image est portée par `dir-monde` ; ceci est la part des créatures. Chaque d�
 - **Bloqué sur** : la DLL (celle en place date de 15 h 16). Dès qu'elle est refaite par `dir-technique` : film avant/après (`film.tscn`, `flight_film.tscn`, avec et sans `--rig=gdscript`), `--clock`, puis ligne dans la file de `perf.md`.
 - **Sur la rive** : joueur et Coureuse passent en Rust (si la Coureuse n'a pas d'os rapiécés) ; Affût et Aplomb (`beast_motor.gd`) restent en GDScript, il faudrait une entrée `BodyRig.advance` qui reçoive le mouvement. À faire ensuite si la mesure le justifie.
 - Cap 2 (faune hors champ) : à décider sur le `--clock` d'après bascule ; la pose Rust coûte 10 à 26 µs, le reste par corps est la chair souple, les voiles et les uniformes de peau.
+
+## 22/12, 21 h 30 : arrêt (quota), état laissé
+
+- **Pose Rust prête, éteinte.** `rig.gd` ne passe sur `BodyRig` que sur demande (`--rig=rust`) ; par défaut tout reste en GDScript, même avec une DLL refaite. Commits `c403e3e` (Rust), `dc3ff6a` et `2392696` (pont, dont `lead`), `5f83426` (Godot). Jamais exécutée dans Godot : la DLL en place (19 h 37) n'a pas la classe.
+- **Prouvé** : rejeu des traces marche, vol, autres corps et rame dans l'eau, `RIG: PASS` à 0,4 mm au pire. Film « avant » : `out/essaim/dir-creatures/bascule/avant-flight_film/` (87 images), `--clock` 3,97 ms pour 7 corps.
+- **Reprise** : DLL par `dir-technique`, puis film `--rig=rust` comparé au film « avant », `--clock`, passer le défaut à vrai (`_on_rust` dans `rig.gd`), ligne dans la file de `perf.md`. `verify-commit.sh` pas lancé ce soir. Lot « yeux » (`2c33f29`) en attente du verdict de mesure.

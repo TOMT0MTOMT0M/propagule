@@ -90,7 +90,7 @@ class Support:
 
 
 static var _asked := false
-static var _on_rust := true
+static var _on_rust := false
 
 var plan: Plan
 var gait := Gait.new()
@@ -183,7 +183,8 @@ var _whim := RandomNumberGenerator.new()
 var _ray := PhysicsRayQueryParameters3D.new()
 
 
-## Vrai si la pose doit se calculer en Rust : choix par défaut dès que le pont porte `BodyRig` ;
+## Vrai si la pose doit se calculer en Rust : seulement sur demande (`--rig=rust`) tant que la
+## bascule n'est pas vue à l'image, et si le pont porte `BodyRig` ;
 ## `--rig=gdscript` garde le calcul d'ici, `--rig=rust` le redemande.
 static func wants_rust() -> bool:
 	if not _asked:
