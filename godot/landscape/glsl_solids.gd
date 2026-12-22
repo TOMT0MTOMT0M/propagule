@@ -1,5 +1,6 @@
 extends RefCounted
-## Champs de distance des rochers (0) et des vestiges : dalle (1), poutre (2), pan de mur (3).
+## Champs de distance des rochers (0) et des vestiges en béton : dalle (1), massif où un profilé a laissé
+## son empreinte (2), pan de mur (3). L'acier lui-même a disparu.
 
 const SOURCE := """#version 450
 layout(local_size_x = 4, local_size_y = 4, local_size_z = 4) in;
@@ -36,57 +37,71 @@ float rock(vec3 q) {
 	return d + 0.05 * (1.0 - smoothstep(0.0, 0.05, crack));
 }
 
-float worn(vec3 q, float d) {
-	float spall = fbm(q * 1.9 + 4.0, 4);
-	d += 0.035 * smoothstep(0.20, 0.27, spall) + 0.014 * fbm(q * 7.0, 4);
-	return d;
+// Cassure du béton : chaque éclat est un plan incliné au hasard, les arêtes tombent aux limites des cellules.
+float chips(vec3 q, float size) {
+	vec3 x = q / size; ivec3 i = ivec3(floor(x)); vec3 f = fract(x); float best = 9.0; ivec3 id = i; vec3 off = vec3(0.0);
+	for (int k = 0; k < 27; k++) {
+		ivec3 o = ivec3(k % 3, (k / 3) % 3, k / 9) - 1, c = i + o; vec3 r = vec3(o) + vec3(hash(c), hash(c + 31), hash(c + 67)) - f;
+		float d = dot(r, r); if (d < best) { best = d; id = c; off = r; }
+	}
+	vec3 n = vec3(hash(id + 101), hash(id + 131), hash(id + 171)) * 2.0 - 1.0;
+	return (dot(-off, n) * 0.8 + (hash(id + 201) - 0.5) * 0.9) * size;
 }
+float shatter(vec3 q) { return chips(q, 0.55) * 0.75 + chips(q + 5.0, 0.21) * 0.8 + chips(q + 9.0, 0.085) * 0.7; }
+
+float worn(vec3 q, float d) {
+	float spall = fbm(q * 1.5 + 4.0, 3) + chips(q, 0.16) * 0.8;
+	d += 0.042 * step(0.23, spall) * smoothstep(0.20, 0.30, spall);
+	return d + 0.004 * fbm(q * 11.0, 3);
+}
+float bars(vec2 a, float step_) { return length(vec2(abs(fract(a.x / step_) - 0.5) * step_, a.y)) - 0.015; }
 
 float slab(vec3 q) {
-	float d = box(q, vec3(2.1, 0.17, 1.45)) - 0.015;
-	vec2 e = q.xz + 0.28 * vec2(fbm(vec3(q.xz * 1.6, 0.3), 5), fbm(vec3(q.xz * 1.6, 8.3), 5));
-	d = max(d, dot(e, normalize(vec2(0.85, 0.5))) - 1.55);
-	d = max(d, dot(e, normalize(vec2(-0.7, 0.7))) - 1.62);
-	d = max(d, dot(e, normalize(vec2(-0.3, -1.0))) - 1.28);
-	// Deux fractures qui traversent, et un réseau plus fin en surface.
-	float f1 = abs(e.x * 0.8 + e.y * 0.35 + 0.25 + 0.25 * fbm(vec3(q.xz * 2.2, 5.0), 4)) - 0.025 - 0.02 * noise(q * 3.0);
-	float f2 = abs(e.y * 0.9 - e.x * 0.3 - 0.2 + 0.3 * fbm(vec3(q.xz * 1.8, 15.0), 4)) - 0.018;
-	if (e.x * 0.8 + e.y * 0.35 + 0.25 < 0.0) f2 = 1.0;
-	d = smax(d, -f1, 0.05); d = smax(d, -f2, 0.04);
-	float fine = abs(fbm(vec3(q.xz * 1.7, 25.0), 4)) * 0.6;
-	d += 0.035 * (1.0 - smoothstep(0.0, 0.03, fine)) * smoothstep(0.0, 0.1, q.y);
-	return worn(q, d);
+	float d = box(q, vec3(2.1, 0.17, 1.45)); float jag = shatter(q * vec3(1.0, 0.7, 1.0));
+	d = max(d, dot(q.xz, normalize(vec2(0.85, 0.5))) - 1.50 + jag * 0.8);
+	d = max(d, dot(q.xz, normalize(vec2(-0.7, 0.7))) - 1.55 + jag * 0.8);
+	d = max(d, dot(q.xz, normalize(vec2(-0.3, -1.0))) - 1.20 + jag * 0.8);
+	float f1 = abs(q.x * 0.8 + q.z * 0.35 + 0.25 + 0.5 * jag + 0.18 * fbm(vec3(q.xz * 1.7, 5.0), 3)) - 0.022;
+	float f2 = abs(q.z * 0.9 - q.x * 0.3 - 0.2 + 0.5 * jag) - 0.014;
+	if (q.x * 0.8 + q.z * 0.35 + 0.25 + 0.5 * jag < 0.0) f2 = 1.0;
+	d = max(d, -f1); d = max(d, -f2);
+	d = worn(q, d);
+	return max(d, -min(bars(q.xy, 0.42), bars(vec2(q.z, q.y - 0.02), 0.42)));
 }
 
-float beam(vec3 q) {
-	q.y += 0.018 * q.x * q.x; q.z += 0.03 * sin(q.x * 1.3);
-	float eat = fbm(vec3(q.x * 2.4, q.y * 5.0, 1.0), 4);
-	float t = 0.018 + 0.006 * noise(q * vec3(5.0, 14.0, 14.0));
-	float d = box(q, vec3(2.05, 0.2, t));
-	float lip = 0.13 - 0.07 * smoothstep(0.1, 0.5, fbm(vec3(q.x * 2.1, sign(q.y) * 4.0, sign(q.z) * 3.0), 4));
-	d = min(d, box(vec3(q.x, abs(q.y) - 0.2, q.z), vec3(2.05, t, lip)));
-	d = max(d, 0.10 * (eat - 0.24) * (1.0 - smoothstep(0.12, 0.17, abs(q.y))) * 4.0);
-	d = max(d, abs(q.x + 0.2 * fbm(vec3(q.yz * 6.0, 2.0), 3)) - 1.93);
-	return d + 0.004 * fbm(q * 16.0, 3);
+float footing(vec3 q) {
+	float jag = shatter(q);
+	float d = box(q, vec3(1.45, 0.42, 0.42));
+	d = max(d, q.y * 0.9 + q.x * 0.22 - 0.33 + jag * 0.28);
+	d = max(d, abs(q.x + 0.15 * q.z) - 1.18 + jag * 0.35);
+	d = max(d, q.z * 0.8 + q.y * 0.55 - 0.44 + jag * 0.2);
+	d = worn(q, d);
+	// Le profilé noyé dans la masse : son vide en double T, ouvert sur le dessus.
+	vec3 v = q; v.y -= 0.16; v.yz += 0.006 * vec2(fbm(q * 6.0, 3), fbm(q * 6.0 + 3.0, 3));
+	float gone = min(box(v, vec3(3.0, 0.20, 0.030)), box(vec3(v.x, abs(v.y) - 0.20, v.z), vec3(3.0, 0.030, 0.13)));
+	return max(d, -gone);
 }
 
 float wall(vec3 q) {
-	float d = box(q, vec3(2.3, 1.5, 0.15)) - 0.01;
-	float top = 0.75 - 0.42 * q.x + 0.75 * fbm(vec3(q.x * 1.2, 0.0, 3.0), 5) + 0.12 * step(0.4, fract(q.x * 1.3)) + 0.05 * noise(q * 9.0);
-	d = max(d, (q.y - top) * 0.7);
-	float hole = box(q - vec3(-0.75, 0.1, 0.0), vec3(0.42, 0.55, 0.6)) - 0.02 + 0.18 * fbm(q * 2.2 + 9.0, 4);
-	d = smax(d, -hole, 0.05);
-	d = max(d, (abs(q.x + 0.35 * fbm(vec3(q.y * 1.4, 4.0, 1.0), 4)) - 2.05) * 0.8);
-	float crack = abs(fbm(vec3(q.xy * 0.9, 45.0), 4)) * 0.8;
-	d += 0.05 * (1.0 - smoothstep(0.0, 0.03, crack));
-	return worn(q, d);
+	float jag = shatter(q * vec3(1.0, 1.0, 0.6));
+	float d = box(q, vec3(2.3, 1.5, 0.17));
+	float top = 0.72 - 0.30 * q.x + 0.35 * fbm(vec3(q.x * 0.9, 0.0, 3.0), 3);
+	d = max(d, (q.y - top + jag * 1.1) * 0.75);
+	// Baie d'origine : deux bords droits, le linteau est tombé.
+	float bay = box(q - vec3(0.55, 1.0, 0.0), vec3(0.52, 1.05, 0.6)) + jag * 0.12;
+	d = max(d, -bay);
+	d = max(d, (abs(q.x) - 1.95 + jag * 0.9) * 0.85);
+	float crack = abs(q.x + 0.75 + q.y * 0.35 + jag * 0.35) - 0.012;
+	d = max(d, -crack);
+	d = worn(q, d);
+	return max(d, -min(bars(q.xz, 0.46), bars(vec2(q.y, q.z - 0.02), 0.50)));
 }
 
 void main() {
 	ivec3 c = ivec3(gl_GlobalInvocationID);
 	if (any(greaterThanEqual(c, p.dims))) return;
 	vec3 q = (vec3(c) - vec3(p.dims - 1) * 0.5) * p.cell;
-	float d = p.kind == 0 ? rock(q) : p.kind == 1 ? slab(q) : p.kind == 2 ? beam(q) : wall(q);
+	float d = p.kind == 0 ? rock(q) : p.kind == 1 ? slab(q) : p.kind == 2 ? footing(q) : wall(q);
 	field[(c.z * p.dims.y + c.y) * p.dims.x + c.x] = d;
 }
 """

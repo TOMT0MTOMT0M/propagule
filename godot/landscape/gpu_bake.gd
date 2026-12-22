@@ -4,6 +4,9 @@ extends RefCounted
 const TerrainGlsl := preload("glsl_terrain.gd")
 const TextureGlsl := preload("glsl_textures.gd")
 const SolidGlsl := preload("glsl_solids.gd")
+const CloudGlsl := preload("glsl_clouds.gd")
+## Lues comme de simples fichiers (dossier ignoré par l'import) : à inclure dans un futur export.
+const TEXTURES := "res://landscape/textures/"
 
 var _rd: RenderingDevice
 var _owned: Array[RID] = []
@@ -77,17 +80,19 @@ func terrain(
 	return [_rd.buffer_get_data(a if flip == 0 else b), _rd.buffer_get_data(extra)]
 
 
-## Rend deux Texture2DArray (couleur + hauteur ou alpha ; normale + rugosité + occlusion).
-## Le résultat est gardé dans `user://`, avec l'empreinte du code qui l'a produit.
-func texture_arrays(first_kind: int, count: int, res: int) -> Array[Texture2DArray]:
-	var name := "user://landscape_%s_%d_%d_%d.bin" % [TextureGlsl.SOURCE.md5_text().left(10), first_kind, count, res]
+## Rend deux Texture2DArray (couleur + hauteur ou alpha ; normale + rugosité + occlusion ou finesse).
+## `scans` : couches lues dans `textures/` (préfixe donné) ; les autres sont calculées.
+## Le résultat est gardé dans `user://`, avec l'empreinte de ce qui l'a produit.
+func texture_arrays(first_kind: int, count: int, res: int, prefix: String, scans: Array) -> Array[Texture2DArray]:
+	var mark := TextureGlsl.SOURCE
+	for layer: int in scans:
+		for part: String in ["c", "d"]:
+			mark += FileAccess.get_md5(TEXTURES + "%s_%d_%s.webp" % [prefix, layer, part])
+	var name := "user://landscape_%s_%d_%d_%d.bin" % [mark.md5_text().left(10), first_kind, count, res]
 	var images := _load_images(name, count * 2, res)
 	if images.is_empty():
-		images = _bake_images(first_kind, count, res)
-		# Un seul cache par jeu de textures : l'ancien ne sert plus dès que le code change.
-		for old in DirAccess.get_files_at("user://"):
-			if old.begins_with("landscape_") and old.ends_with("_%d_%d_%d.bin" % [first_kind, count, res]):
-				DirAccess.remove_absolute("user://" + old)
+		images = _bake_images(first_kind, count, res, prefix, scans)
+		_forget("_%d_%d_%d.bin" % [first_kind, count, res])
 		var file := FileAccess.open(name, FileAccess.WRITE)
 		if file != null:
 			for image in images:
@@ -96,6 +101,48 @@ func texture_arrays(first_kind: int, count: int, res: int) -> Array[Texture2DArr
 	out[0].create_from_images(images.slice(0, count))
 	out[1].create_from_images(images.slice(count))
 	return out
+
+
+## Un seul cache par sujet : l'ancien ne sert plus dès que le code ou les fichiers changent.
+func _forget(ending: String) -> void:
+	for old in DirAccess.get_files_at("user://"):
+		if old.begins_with("landscape_") and old.ends_with(ending):
+			DirAccess.remove_absolute("user://" + old)
+
+
+## Voûte de nuages en demi-octaèdre : lumière (rgb) et transmission (a), calculée une fois pour toutes.
+func clouds(res: int, sun: Vector3) -> ImageTexture:
+	var source := CloudGlsl.source()
+	var name := "user://landscape_%s_clouds.bin" % (source + str(sun) + str(res)).md5_text().left(10)
+	var data := FileAccess.get_file_as_bytes(name) if FileAccess.file_exists(name) else PackedByteArray()
+	if data.is_empty():
+		var shader := _compile(source)
+		var pipeline := _own(_rd.compute_pipeline_create(shader))
+		var buffer := _own(_rd.storage_buffer_create(res * res * 8))
+		var uniform_set := _buffers(shader, [buffer])
+		var rows := 16
+		for start in range(0, res, rows):
+			var push := PackedByteArray()
+			push.resize(32)
+			push.encode_float(0, sun.x)
+			push.encode_float(4, sun.y)
+			push.encode_float(8, sun.z)
+			push.encode_s32(12, res)
+			push.encode_s32(16, start)
+			var list := _rd.compute_list_begin()
+			_rd.compute_list_bind_compute_pipeline(list, pipeline)
+			_rd.compute_list_bind_uniform_set(list, uniform_set, 0)
+			_rd.compute_list_set_push_constant(list, push, push.size())
+			_rd.compute_list_dispatch(list, ceili(res / 8.0), rows / 8, 1)
+			_rd.compute_list_end()
+			_rd.submit()
+			_rd.sync()
+		data = _rd.buffer_get_data(buffer)
+		_forget("_clouds.bin")
+		var file := FileAccess.open(name, FileAccess.WRITE)
+		if file != null:
+			file.store_buffer(data)
+	return ImageTexture.create_from_image(Image.create_from_data(res, res, false, Image.FORMAT_RGBAH, data))
 
 
 func _load_images(path: String, count: int, res: int) -> Array[Image]:
@@ -111,7 +158,7 @@ func _load_images(path: String, count: int, res: int) -> Array[Image]:
 	return images
 
 
-func _bake_images(first_kind: int, count: int, res: int) -> Array[Image]:
+func _bake_images(first_kind: int, count: int, res: int, prefix: String, scans: Array) -> Array[Image]:
 	var shader := _compile(TextureGlsl.SOURCE)
 	var pipeline := _own(_rd.compute_pipeline_create(shader))
 	var color := _own(_rd.storage_buffer_create(res * res * 4))
@@ -120,6 +167,19 @@ func _bake_images(first_kind: int, count: int, res: int) -> Array[Image]:
 	var colors: Array[Image] = []
 	var details: Array[Image] = []
 	for layer in count:
+		if layer in scans:
+			for pair: Array in [["c", colors], ["d", details]]:
+				var scan := Image.new()
+				var path := TEXTURES + "%s_%d_%s.webp" % [prefix, layer, pair[0]]
+				if scan.load_webp_from_buffer(FileAccess.get_file_as_bytes(path)) != OK:
+					push_error("landscape: cannot read " + path)
+					scan = Image.create_empty(res, res, false, Image.FORMAT_RGBA8)
+				scan.convert(Image.FORMAT_RGBA8)
+				if scan.get_width() != res:
+					scan.resize(res, res, Image.INTERPOLATE_LANCZOS)
+				scan.generate_mipmaps()
+				pair[1].append(scan)
+			continue
 		var push := PackedByteArray()
 		push.resize(16)
 		push.encode_s32(0, first_kind + layer)

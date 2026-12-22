@@ -2,12 +2,16 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "ground.gdshaderinc"
+#include "trail.gdshaderinc"
 
 uniform sampler2DArray layers : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray layer_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool far_ground = false;
 uniform float hole_half = 0.0;
 uniform float grass_reach = 120.0;
+uniform float fine_grain = 0.0; // grains et micro-relief, petites créatures seulement
+uniform vec4 walker = vec4(0.0, 0.0, 0.0, 0.17); // position et demi-longueur de la créature
+uniform float print_depth = 0.012;
 
 varying vec3 world;
 
@@ -60,7 +64,7 @@ void fragment() {
 		vec3 woods = mix(vec3(0.026, 0.036, 0.013), vec3(0.060, 0.066, 0.022), fine);
 		vec3 stone = texture(layers, vec3(world.zy * vec2(0.02, 0.03), 2.0)).rgb;
 		float cliff = smoothstep(0.70, 0.98, length(b.xy) + (grain - 0.5) * 0.5);
-		color = mix(mix(meadow_tint(a, b), woods, smoothstep(0.35, 0.6, b.w + grain * 0.2)), stone, cliff);
+		color = mix(mix(meadow_tint(a, b, world.xz), woods, smoothstep(0.35, 0.6, b.w + grain * 0.2)), stone, cliff);
 		n = normalize(base + vec3(grain - 0.5, 0.0, fine - 0.5) * 0.35);
 	} else {
 		vec2 p = world.xz * 0.62;
@@ -113,20 +117,59 @@ void fragment() {
 		ao *= ao_sum / total;
 		// Grande variation de teinte, pour casser l'uniformité.
 		color *= 0.78 + 0.5 * texture(layers, vec3(world.xz * 0.021, 0.0)).a;
+		vec2 zones = tone_zones(world.xz);
+		color *= mix(vec3(0.80, 0.90, 0.92), vec3(1.22, 1.08, 0.90), clamp(0.5 + zones.x + zones.y * 0.8, 0.0, 1.0));
 		// Au-delà de la portée des brins, le sol prend la teinte moyenne du pré.
 		float far_mix = grass * smoothstep(grass_reach * 0.3, grass_reach * 0.95, dist);
-		color = mix(color, meadow_tint(a, b) * 0.85, far_mix);
+		color = mix(color, meadow_tint(a, b, world.xz) * 0.85, far_mix);
 		ao *= mix(1.0, 0.62, grass * (1.0 - smoothstep(10.0, 60.0, dist)));
+		// Grain : une troisième échelle, lisible seulement au ras du sol.
+		if (fine_grain > 0.0 && dist < 3.0) {
+			float close = fine_grain * smoothstep(3.0, 0.6, dist);
+			vec2 fine_p = world.xz * 5.3;
+			int fine_layer = w[4] > w[0] ? 4 : (w[3] > w[0] ? 3 : 4);
+			vec4 fc = texture(layers, vec3(fine_p, float(fine_layer)));
+			vec4 fd = texture(layer_detail, vec3(fine_p, float(fine_layer)));
+			color *= mix(1.0, 0.55 + 0.9 * fc.a, close);
+			n = normalize(n + vec3(fd.x * 2.0 - 1.0, 0.0, fd.y * 2.0 - 1.0) * 0.55 * close);
+		}
 		// Bande mouillée : plus sombre et plus lisse.
 		float wet = 1.0 - smoothstep(0.02, 0.24, over + (b.w - 0.5) * 0.12);
 		wet = max(wet, smoothstep(0.75, 1.0, damp) * 0.45);
+		// Empreintes : creux, bourrelet, terre retournée ; l'eau remonte au fond près de la rive.
+		float held = trail_mask(world.xz);
+		if (held > 0.0) {
+			float px = trail_frame.z / 1024.0;
+			vec2 at = world.xz / trail_frame.z;
+			vec2 e = vec2(1.0 / 1024.0, 0.0);
+			vec4 mark = texture(trail, at);
+			vec2 g = vec2(texture(trail, at + e.xy).r - texture(trail, at - e.xy).r, texture(trail, at + e.yx).r - texture(trail, at - e.yx).r);
+			float soft = clamp(w[4] * 2.2 + wet * 0.8 + (1.0 - grass) * 0.25 + damp * 0.3, 0.30, 1.0) * held;
+			n = normalize(n + vec3(g.x, 0.0, g.y) * soft * print_depth / (2.0 * px));
+			float deep = clamp(mark.r, 0.0, 1.0) * soft;
+			color *= 1.0 - 0.62 * deep + 0.30 * clamp(-mark.r, 0.0, 1.0) * soft;
+			ao *= 1.0 - 0.6 * deep;
+			float pool = deep * smoothstep(0.34, 0.08, over);
+			wet = max(wet, pool);
+			n = normalize(mix(n, vec3(0.0, 1.0, 0.0), pool * 0.6));
+			// Herbe foulée : le sol s'éclaircit entre les brins couchés.
+			ao = mix(ao, max(ao, 0.8), mark.g * held * 0.4);
+		}
 		color *= mix(1.0, 0.36, wet);
+		// Film d'eau : presque un miroir juste au-dessus de la ligne, puis de moins en moins.
+		float film = smoothstep(0.55, 1.0, wet) * smoothstep(0.16, 0.0, over);
 		rough = mix(rough, mix(0.8, 0.45, smoothstep(-0.02, 0.03, over)), wet * 0.85);
+		rough = mix(rough, 0.16, film * (0.35 + 0.65 * smoothstep(0.55, 0.3, skins[4].h)) * step(0.02, w[4]));
+		n = normalize(mix(n, base, film * 0.35));
 	}
+	// Ombre douce du corps, calculée : la créature touche le sol même hors du soleil.
+	vec3 away = walker.xyz + vec3(0.0, walker.w * 0.75, 0.0) - world;
+	float gap = dot(away, away) / (walker.w * walker.w);
+	ao *= 1.0 - 0.62 / (1.0 + gap * gap * 0.55) * step(gap, 30.0);
 	ALBEDO = color;
 	ROUGHNESS = rough;
 	SPECULAR = 0.35;
 	AO = ao;
-	AO_LIGHT_AFFECT = 0.35;
+	AO_LIGHT_AFFECT = 0.4;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }

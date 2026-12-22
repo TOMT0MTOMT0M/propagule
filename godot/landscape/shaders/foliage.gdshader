@@ -1,29 +1,39 @@
 shader_type spatial;
-render_mode cull_disabled, world_vertex_coords, diffuse_lambert_wrap, specular_schlick_ggx;
+render_mode cull_disabled, world_vertex_coords;
 
 #include "ground.gdshaderinc"
 #include "wind.gdshaderinc"
+#include "trail.gdshaderinc"
 
 uniform sampler2DArray plants : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2DArray plant_detail : filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float layer = 0.0;
 uniform bool scatter = false; // posé sur le terrain par le shader
 uniform float niche = 0.0; // 0 : sous-bois humide, 1 : tapis bas
-uniform vec3 focus = vec3(0.0);
-uniform vec4 walker = vec4(0.0, 0.0, 0.0, 0.5);
-uniform vec2 reach = vec2(40.0, 55.0);
+uniform vec3 focus = vec3(0.0); // caméra
+uniform vec2 reach = vec2(40.0, 55.0); // disparition (début, fin)
+uniform vec2 enter = vec2(-2.0, -1.0); // apparition (début, fin)
 uniform float sway = 1.0;
-uniform float translucency = 0.8;
-uniform vec3 tint : source_color = vec3(1.0);
+uniform float translucency = 1.0;
+uniform vec3 tint = vec3(1.0);
 uniform float variation = 0.35;
 
 varying vec3 shade;
+varying float inner;
+varying vec2 seen; // apparu, pas encore disparu
 
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	float seed = fract(dot(o.xz, vec2(0.371, 0.713)));
 	vec4 rnd = scatter ? INSTANCE_CUSTOM : vec4(0.0, seed, seed, fract(seed * 7.7));
-	shade = mix(vec3(1.0), mix(vec3(0.72, 0.85, 0.80), vec3(1.45, 1.18, 0.75), rnd.w), variation) * mix(0.55, 1.0, COLOR.r);
+	// Teinte par plante, puis par rameau : vert froid à vert-jaune fatigué.
+	float mood = clamp(rnd.w * 0.65 + COLOR.b * 0.35, 0.0, 1.0);
+	shade = mix(vec3(1.0), mix(vec3(0.70, 0.88, 0.82), vec3(1.42, 1.14, 0.66), mood), variation) * mix(0.82, 1.18, fract(COLOR.b * 5.3)) * tint;
+	vec2 zones = tone_zones(o.xz);
+	shade *= mix(vec3(0.72, 0.90, 0.88), vec3(1.30, 1.08, 0.74), clamp(0.5 + zones.y * 1.3 + zones.x * 0.5, 0.0, 1.0));
+	inner = COLOR.r;
+	float d = distance(focus.xz, o.xz) * (0.92 + 0.16 * rnd.y);
+	seen = vec2(smoothstep(enter.x, enter.y, d), 1.0 - smoothstep(reach.x, reach.y, d));
 	if (scatter) {
 		vec2 uv = map_uv(o.xz);
 		vec4 a = textureLod(map_a, uv, 0.0);
@@ -34,39 +44,53 @@ void vertex() {
 		} else {
 			cover = cover * 0.5 + smoothstep(0.3, 0.6, a.y) * smoothstep(0.35, 0.8, a.x - river_level(o.z)) * (1.0 - a.w) * 0.6;
 		}
-		float d = distance(focus.xz, o.xz) * (0.88 + 0.24 * rnd.y);
-		float size = 1.0 - smoothstep(reach.x, reach.y, d);
+		float size = seen.y;
+		seen = vec2(1.0);
 		if (rnd.x > cover || size < 0.02) {
 			VERTEX = o - vec3(0.0, 500.0, 0.0);
 		} else {
 			vec3 local = (VERTEX - o) * size;
-			vec2 push = wind_at(o.xz, rnd.z, TIME) * sway;
-			vec2 away = o.xz - walker.xz;
-			push += normalize(away + 1e-4) * smoothstep(walker.w + 0.5, walker.w * 0.5, length(away)) * 0.7;
+			vec4 mark = trail_at(o.xz);
+			vec2 push = wind_at(o.xz, rnd.z, TIME) * sway * (1.0 - mark.g) + mark.ba * mark.g * 1.1;
 			local.xz += push * max(local.y, 0.0);
+			local.y *= 1.0 - 0.72 * mark.g;
 			VERTEX = vec3(o.x + local.x, a.x + local.y + dot(b.xy, local.xz) - 0.01, o.z + local.z);
 			NORMAL = normalize(mix(NORMAL, vec3(-b.x, 1.0, -b.y), 0.4));
 		}
 	} else {
+		// Le tronc plie avec la houle, la branche balance, le rameau frissonne.
 		float h = max(VERTEX.y - o.y, 0.0);
-		vec2 push = wind_at(VERTEX.xz * 0.6, fract(VERTEX.x * 1.7 + VERTEX.z), TIME) * sway;
-		VERTEX.xz += push * COLOR.g * 0.18 + push * h * 0.006;
+		float gust = wind_gust(o.xz, TIME);
+		VERTEX.xz += WIND_DIR * gust * h * h * 0.0012 * sway * wind_power;
+		float phase = COLOR.a * 6.283 + TIME * (1.1 + 0.7 * COLOR.a);
+		VERTEX += vec3(WIND_DIR.x * sin(phase), 0.45 * sin(phase * 1.31 + 1.0), WIND_DIR.y * cos(phase * 0.87)) * (0.012 + 0.045 * gust) * min(h, 8.0) * 0.22 * sway * wind_power;
+		float flutter = sin(TIME * (5.0 + 3.0 * COLOR.b) + COLOR.b * 50.0 + dot(VERTEX, vec3(2.1, 1.3, 1.7)));
+		VERTEX += NORMAL * flutter * COLOR.g * (0.006 + 0.020 * gust) * sway * wind_power;
 	}
 }
 
 void fragment() {
+	// Fondu entre niveaux de détail : tramage, que l'upscaling temporel lisse.
+	float dither = lod_dither(FRAGCOORD.xy, TIME, PROJECTION_MATRIX[3][3] > 0.5);
 	vec4 c = texture(plants, vec3(UV, layer));
 	vec4 n = texture(plant_detail, vec3(UV, layer));
-	// Les mipmaps rongent la découpe : on la regonfle avec la distance.
-	vec2 px = max(fwidth(UV) * 512.0, vec2(1.0));
-	ALPHA = clamp(c.a * (1.0 + 0.14 * log2(max(px.x, px.y))), 0.0, 1.0);
-	ALPHA_SCISSOR_THRESHOLD = 0.45;
-	vec3 color = c.rgb * tint * shade;
-	ALBEDO = color;
-	BACKLIGHT = color * vec3(1.35, 1.2, 0.55) * translucency;
+	// Une carte vue par la tranche trahit le procédé : elle s'efface.
+	vec3 plane = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	float edge = scatter ? 1.0 : smoothstep(0.06, 0.24, abs(dot(plane, VIEW)));
+	vec2 px = max(fwidth(UV) * 1024.0, vec2(1.0));
+	ALPHA = seen.y <= dither || 1.0 - seen.x > dither ? 0.0 : clamp(c.a * (1.0 + 0.16 * log2(max(px.x, px.y))), 0.0, 1.0) * edge;
+	ALPHA_SCISSOR_THRESHOLD = 0.42;
+	// L'intérieur de la couronne est plus sombre et plus froid, le bord prend la lumière.
+	float open = mix(0.34, 1.0, smoothstep(0.05, 0.85, inner));
+	ALBEDO = c.rgb * shade * mix(0.62, 1.0, open);
+	BACKLIGHT = vec3(1.55, 1.42, 0.50) * translucency * n.a * open;
 	ROUGHNESS = n.z;
-	SPECULAR = 0.3;
-	vec2 tilt = (n.xy * 2.0 - 1.0) * 0.8;
-	NORMAL = normalize(NORMAL + vec3(tilt, 0.0));
-	AO = mix(0.6, 1.0, shade.g);
+	SPECULAR = 0.42 * open;
+	// Les normales restent celles de la couronne sur les deux faces : le moteur les retourne, on annule.
+	vec3 round_n = FRONT_FACING ? NORMAL : -NORMAL;
+	NORMAL = normalize(round_n + vec3(n.xy * 2.0 - 1.0, 0.0) * 0.55);
+	AO = open;
+	AO_LIGHT_AFFECT = 0.55;
 }
+
+#include "leaf_light.gdshaderinc"

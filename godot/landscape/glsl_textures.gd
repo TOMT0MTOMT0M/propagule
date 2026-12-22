@@ -1,7 +1,6 @@
 extends RefCounted
-## Matières répétables (0 à 8) et découpes végétales (16 à 21), entièrement calculées.
+## Matières répétables calculées. Les couches 0, 2, 3, 4, 5 et 7 viennent maintenant de scans CC0 (`textures/`).
 ## 0 litière, 1 mousse, 2 roche, 3 galets, 4 limon, 5 béton, 6 rouille, 7 écorce, 8 rides d'eau.
-## 16 fronde, 17 rameau feuillu, 18 lierre, 19 conifère lointain, 20 feuillu lointain, 21 trèfle.
 
 const SOURCE := """#version 450
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -127,70 +126,12 @@ void surface(vec2 uv, float h, out vec3 c, out float rough) {
 	}
 }
 
-bool leaf(vec2 q, vec2 at, float ang, float len, float wid, out vec2 l) {
-	q -= at; l = vec2(q.x * cos(ang) + q.y * sin(ang), -q.x * sin(ang) + q.y * cos(ang)) / len;
-	return l.x > 0.0 && l.x < 1.0 && abs(l.y) < wid * pow(sin(3.14159 * pow(l.x, 0.75)), 0.8);
-}
-float seg(vec2 q, vec2 a, vec2 b) { vec2 d = b - a; return length(q - a - d * clamp(dot(q - a, d) / dot(d, d), 0.0, 1.0)); }
-
-void plant(vec2 uv, out vec4 c, out vec4 n) {
-	float grain = noise(uv, 90, 3) * 0.5 + 0.5; n = vec4(0.5, 0.5, 0.7, 1.0);
-	if (p.kind == 16) {
-		c = vec4(0.075, 0.125, 0.026, 0.0); vec2 q = vec2(uv.x - 0.5, 1.0 - uv.y); float x = abs(q.x);
-		float v = q.y - x * 0.42; float k = 25.0; float id = floor(v * k), f = fract(v * k), vi = (id + 0.5) / k;
-		float len = 0.47 * pow(max(1.0 - vi, 0.0), 0.75) * smoothstep(-0.02, 0.2, vi) * (0.92 + 0.12 * h1(int(id) + (q.x > 0.0 ? 50 : 0), 2)); float al = x / max(len, 0.001);
-		float half_w = 0.46 * (1.0 - pow(min(al, 1.0), 2.2)) * (0.62 + 0.38 * abs(sin(al * 6.2831853 * max(len, 0.03) * 13.0)));
-		if (vi > 0.0 && vi < 0.99 && al < 1.0 && abs(f - 0.5) < half_w) { c.a = 1.0; float rib = smoothstep(0.05, 0.0, abs(f - 0.5)); c.rgb *= 0.72 + 0.5 * grain + 0.35 * rib + 0.25 * al; n.xy = vec2(0.5, 0.5 + 0.35 * (f - 0.5) * 2.0); }
-		if (x < 0.006 * (1.3 - q.y) && q.y < 0.985) c = vec4(0.13, 0.10, 0.04, 1.0);
-	} else if (p.kind == 17 || p.kind == 18 || p.kind == 21) {
-		bool ivy = p.kind == 18, clo = p.kind == 21; vec3 base = ivy ? vec3(0.034, 0.066, 0.018) : clo ? vec3(0.06, 0.105, 0.024) : vec3(0.070, 0.105, 0.024);
-		c = vec4(base, 0.0); vec2 q = vec2(uv.x, 1.0 - uv.y);
-		if (!clo) for (int b = 0; b < 5; b++) {
-			vec2 s = vec2(0.5, 0.02 + 0.16 * float(b)), e = b == 0 ? vec2(0.52, 0.93) : s + vec2((b & 1) == 1 ? 0.33 : -0.33, 0.27) * (1.1 - 0.12 * float(b));
-			if (seg(q, s, e) < 0.0045) c = vec4(0.085, 0.060, 0.035, 1.0);
-		}
-		int count = clo ? 58 : ivy ? 34 : 120;
-		for (int i = 0; i < count; i++) {
-			float r0 = h1(i, 1), r1 = h1(i, 2), r2 = h1(i, 3), r3 = h1(i, 4); vec2 at; float ang;
-			if (clo) { at = vec2(0.14 + 0.72 * r0, 0.14 + 0.72 * r1); ang = r2 * 6.28; }
-			else {
-				int b = i % 5; vec2 s = vec2(0.5, 0.02 + 0.16 * float(b)), e = b == 0 ? vec2(0.52, 0.93) : s + vec2((b & 1) == 1 ? 0.33 : -0.33, 0.27) * (1.1 - 0.12 * float(b));
-				float t = 0.15 + 0.85 * (float(i / 5) + r0 * 0.7) / float(count / 5); at = mix(s, e, t); ang = atan(e.y - s.y, e.x - s.x) + ((i / 5 & 1) == 0 ? 0.85 : -0.85) * (0.6 + 0.7 * r2);
-			}
-			vec2 l; bool hit = false;
-			if (ivy || clo) {
-				vec2 d = q - at; float a = atan(d.y, d.x) - ang, r = length(d) / ((ivy ? 0.070 : 0.052) * (0.65 + 0.6 * r3));
-				float edge = ivy ? 0.62 + 0.38 * pow(abs(cos(a * 2.5)), 0.8) * (0.7 + 0.3 * cos(a)) : 0.55 + 0.45 * pow(abs(cos(a * 1.5)), 0.6);
-				hit = r < edge; l = vec2(r, sin(a * (ivy ? 2.5 : 1.5)) * r * 0.4);
-			} else hit = leaf(q, at, ang, 0.078 * (0.7 + 0.55 * r3), 0.27, l);
-			if (hit) {
-				float vein = smoothstep(0.05, 0.0, abs(l.y)) * 0.35 + 0.12 * smoothstep(0.6, 1.0, sin((l.x + abs(l.y) * 0.8) * 42.0));
-				vec3 t = mix(base * vec3(0.62, 0.72, 0.6), base * vec3(1.55, 1.25, 1.0), r1); if (r2 > 0.975 && !clo) t = vec3(0.16, 0.115, 0.03);
-				c = vec4(t * (0.78 + 0.3 * grain + vein), 1.0); n.xy = 0.5 + 0.38 * vec2(cos(ang + 1.57), -sin(ang + 1.57)) * (l.y * 2.0 + (r0 - 0.5)); n.z = ivy ? 0.5 : 0.62;
-			}
-		}
-	} else if (p.kind == 19) {
-		float v = 1.0 - uv.y, x = abs(uv.x - 0.5); c = vec4(0.022, 0.034, 0.013, 0.0);
-		float layer = fract(v * 17.0 + noise(uv, 5, 2) * 0.8 + x * 2.4); float w = 0.40 * pow(1.0 - v, 0.85) * (0.55 + 0.45 * layer) * (0.8 + 0.5 * noise(uv, 9, 8)) + 0.004;
-		if (v > 0.06 && x < w + 0.02 * noise(uv, 60, 9) && noise(uv, 40, 6) > -0.32 - 0.4 * (1.0 - x / w)) c.a = 1.0;
-		if (x < 0.008 && v < 0.9) c = vec4(0.04, 0.03, 0.02, 1.0);
-		c.rgb *= 0.45 + 1.1 * (1.0 - layer) * (0.6 + 0.8 * grain); n.x = 0.5 + 0.45 * (uv.x - 0.5) / max(w, 0.02) * 0.8;
-	} else {
-		c = vec4(0.055, 0.075, 0.020, 0.0); vec2 q = vec2(uv.x, 1.0 - uv.y); if (abs(q.x - 0.5 + 0.03 * noise(uv, 5, 2)) < 0.014 && q.y < 0.6) c = vec4(0.05, 0.04, 0.03, 1.0);
-		for (int i = 0; i < 26; i++) {
-			float t = h1(i, 1) * 6.2831853, r = sqrt(h1(i, 2)); vec2 o = vec2(0.5, 0.6) + r * vec2(cos(t) * 0.30, sin(t) * 0.27); float s = 0.075 + 0.055 * h1(i, 3); vec2 d = (q - o) / s;
-			if (length(d) < 1.0 + 0.5 * noise(uv, 26, 4) + 0.4 * noise(uv, 60, 14)) { c = vec4(vec3(0.055, 0.075, 0.020) * (0.5 + 0.45 * d.y + 0.4 * h1(i, 4) + 0.5 * grain), 1.0); n.xy = 0.5 + 0.35 * vec2(d.x * 0.5 + (o.x - 0.5) * 2.0, d.y * 0.6); }
-		}
-	}
-}
-
 vec3 to_srgb(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
 void main() {
 	ivec2 c = ivec2(gl_GlobalInvocationID.xy);
 	if (c.x >= p.res || c.y >= p.res) return;
 	vec2 uv = (vec2(c) + 0.5) / float(p.res); vec4 col, det;
-	if (p.kind >= 16) { plant(uv, col, det); }
-	else {
+	{
 		float e = 1.0 / float(p.res), h = height(uv); float hx = height(uv + vec2(e, 0.0)), hy = height(uv + vec2(0.0, e)); vec3 rgb; float rough;
 		surface(uv, h, rgb, rough); col = vec4(rgb, h);
 		vec3 n = normalize(vec3((h - hx) * 26.0, (h - hy) * 26.0, 1.0));

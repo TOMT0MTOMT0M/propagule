@@ -1,80 +1,111 @@
 extends Node3D
 ## Preuve de rendu : un méandre en fin de journée, quelques millénaires après nous.
 ## Arguments après `--` : `--quality=0..3`, `--shots=dossier` (trois captures puis sortie).
-## Touches : 1 à 4 pour la qualité, Échap pour libérer la souris.
+## Touches : 1 à 4 pour la qualité, + et - (ou Page haut et bas) pour la taille, Échap pour libérer la souris.
 
 const GpuBake := preload("gpu_bake.gd")
 const Ground := preload("ground.gd")
 const Cover := preload("cover.gd")
 const Remains := preload("remains.gd")
 const Walker := preload("walker.gd")
+const Trail := preload("trail.gd")
+const DetailLayers := preload("detail_layers.gd")
+const ContactShadows := preload("contact_shadows.gd")
+const Bench := preload("bench.gd")
 
 const SUN_HEIGHT := 14.0
 const SUN_TURN := 56.0
 
 const PROFILES := [
-	{"name": "bas", "scale": 0.5, "sdfgi": false, "ssil": false, "ssao": false, "fog": false, "shadow": 2048, "reach": 110.0, "density": 0.40, "spread": 0.65, "blades": false, "rays": 0, "dof": false},
-	{"name": "moyen", "scale": 0.59, "sdfgi": false, "ssil": false, "ssao": true, "fog": true, "shadow": 2048, "reach": 150.0, "density": 0.65, "spread": 0.8, "blades": false, "rays": 14, "dof": false},
-	{"name": "eleve", "scale": 0.67, "sdfgi": true, "ssil": false, "ssao": true, "fog": true, "shadow": 4096, "reach": 190.0, "density": 0.85, "spread": 1.0, "blades": true, "rays": 22, "dof": true},
-	{"name": "ultra", "scale": 1.0, "sdfgi": true, "ssil": true, "ssao": true, "fog": true, "shadow": 8192, "reach": 240.0, "density": 1.0, "spread": 1.25, "blades": true, "rays": 32, "dof": true},
+	{"name": "bas", "contact": false, "scale": 0.5, "sdfgi": false, "ssil": false, "ssao": false, "fog": false, "shadow": 2048, "reach": 110.0, "density": 0.40, "spread": 0.65, "blades": false, "rays": 0, "dof": false},
+	{"name": "moyen", "contact": true, "scale": 0.59, "sdfgi": false, "ssil": false, "ssao": true, "fog": true, "shadow": 2048, "reach": 150.0, "density": 0.65, "spread": 0.8, "blades": false, "rays": 14, "dof": false},
+	{"name": "eleve", "contact": true, "scale": 0.67, "sdfgi": true, "ssil": false, "ssao": true, "fog": true, "shadow": 4096, "reach": 190.0, "density": 0.85, "spread": 1.0, "blades": true, "rays": 22, "dof": true},
+	{"name": "ultra", "contact": true, "scale": 1.0, "sdfgi": true, "ssil": true, "ssao": true, "fog": true, "shadow": 8192, "reach": 240.0, "density": 1.0, "spread": 1.25, "blades": true, "rays": 32, "dof": true},
 ]
 
-var _ground: Node3D
+var ground: Node3D
 var _cover: Node3D
 var _remains: Node3D
-var _walker: Node3D
+var walker: Node3D
+var layers := DetailLayers.new()
+var trail: Node
+var _skin: ShaderMaterial
+var _contact: CompositorEffect
+var _profile: Dictionary
 var _water: ShaderMaterial
 var _environment: Environment
 var _sun: DirectionalLight3D
 var _lens: CameraAttributesPractical
 var _shots := ""
 var _views: Array = []
-var _wait := 0
+var _only := ""
 
 
 func _ready() -> void:
 	var quality := 2
+	var measured := PackedStringArray()
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--quality="):
 			quality = clampi(int(argument.trim_prefix("--quality=")), 0, 3)
 		elif argument.begins_with("--shots="):
 			_shots = argument.trim_prefix("--shots=")
+		elif argument.begins_with("--scale="):
+			layers.set_scale(float(argument.trim_prefix("--scale=")))
+		elif argument.begins_with("--only="):
+			_only = argument.trim_prefix("--only=")
+		elif argument.begins_with("--bench="):
+			measured = argument.trim_prefix("--bench=").split(",")
 	var started := Time.get_ticks_msec()
 	var bake := GpuBake.new()
 	if not bake.is_ready():
 		print("LANDSCAPE: no compute device (headless?), nothing to draw")
 		return
-	var solids: Array = bake.texture_arrays(0, 9, 1024)
-	var plants: Array = bake.texture_arrays(16, 6, 512)
+	var solids: Array = bake.texture_arrays(0, 9, 1024, "mat", [0, 2, 3, 4, 5, 7])
+	var plants: Array = bake.texture_arrays(16, 6, 1024, "leaf", [0, 1, 2, 3, 4, 5])
 	print("LANDSCAPE: textures %d ms" % (Time.get_ticks_msec() - started))
-	_ground = Ground.new()
-	add_child(_ground)
-	_ground.build(bake, solids[0], solids[1])
+	ground = Ground.new()
+	add_child(ground)
+	ground.mounds = Remains.mounds()
+	trail = Trail.new()
+	add_child(trail)
+	ground.build(bake, solids[0], solids[1])
 	print("LANDSCAPE: ground %d ms" % (Time.get_ticks_msec() - started))
 	_remains = Remains.new()
 	add_child(_remains)
-	_remains.setup(_ground, solids[0], solids[1])
+	_remains.setup(ground, solids[0], solids[1])
 	_remains.build(bake, plants[0], plants[1])
 	print("LANDSCAPE: solids %d ms" % (Time.get_ticks_msec() - started))
+	var toward := Basis.from_euler(Vector3(deg_to_rad(-SUN_HEIGHT), PI + deg_to_rad(SUN_TURN), 0.0)).z
+	var dome: ImageTexture = bake.clouds(1536, toward)
+	print("LANDSCAPE: clouds %d ms" % (Time.get_ticks_msec() - started))
 	bake.dispose()
 	_cover = Cover.new()
 	add_child(_cover)
-	_cover.build(_ground, plants[0], plants[1], _remains.material(7, 0.8, 0.45, 0.0, 0.0, 0.25, 0.8))
+	await _cover.build(ground, trail, plants[0], plants[1], _remains.material(7, 0.8, 0.45, 0.0, 0.25, 0.8))
+	print("LANDSCAPE: cover %d ms" % (Time.get_ticks_msec() - started))
 	var skin := ShaderMaterial.new()
 	skin.shader = preload("shaders/creature.gdshader")
 	skin.set_shader_parameter("layers", solids[0])
 	skin.set_shader_parameter("layer_detail", solids[1])
-	_walker = Walker.new()
-	add_child(_walker)
-	_walker.setup(_ground, _remains.blockers, skin)
-	_light()
+	_skin = skin
+	walker = Walker.new()
+	add_child(walker)
+	walker.setup(ground, _remains.blockers, skin)
+	walker.trail = trail
+	_light(dome)
 	_add_water(solids[0], solids[1])
-	var start: float = _ground.river_x(1.0) + _ground.river_half(1.0) + 2.4
-	_walker.place(start, 1.0, 0.12)
+	var start: float = ground.river_x(1.0) + ground.river_half(1.0) + 2.4
+	walker.place(start, 1.0, 0.12)
 	set_quality(quality)
+	set_creature_scale(layers.scale)
 	print("LANDSCAPE: ready %d ms, quality %s" % [Time.get_ticks_msec() - started, PROFILES[quality].name])
 	if not _shots.is_empty():
 		_begin_shots()
+	elif not measured.is_empty():
+		var bench := Bench.new()
+		bench.proof = self
+		bench.profiles = measured
+		add_child(bench)
 
 
 func set_quality(index: int) -> void:
@@ -93,7 +124,36 @@ func set_quality(index: int) -> void:
 	_lens.dof_blur_near_enabled = profile.dof
 	_water.set_shader_parameter("reflection_steps", profile.rays)
 	_cover.set_quality(profile.density, profile.spread, profile.blades)
-	_ground.near_material.set_shader_parameter("grass_reach", 130.0 * profile.spread)
+	_profile = profile
+	_contact.enabled = profile.contact
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if index >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	_sun.directional_shadow_split_1 = 0.035 if index >= 2 else 0.12
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW if index < 3 else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_set_sdfgi_ray_count(RenderingServer.ENV_SDFGI_RAY_COUNT_8 if index < 3 else RenderingServer.ENV_SDFGI_RAY_COUNT_16)
+	RenderingServer.environment_set_sdfgi_frames_to_update_light(RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_8_FRAMES)
+	_reach_changed()
+
+
+## Taille de la créature, de 0 (6 cm) à 1 (12 m) : allume, éclaircit ou éteint les couches de détail.
+func set_creature_scale(value: float) -> void:
+	layers.set_scale(value)
+	walker.set_ratio(layers.ratio)
+	_cover.set_scale_factor(layers)
+	ground.show_distant(layers.alive("relief"))
+	trail.active = layers.alive("prints")
+	ground.near_material.set_shader_parameter("fine_grain", layers.weight("grain"))
+	ground.near_material.set_shader_parameter("print_depth", 0.045 * layers.ratio)
+	_contact.reach = clampf(0.22 * layers.ratio, 0.04, 0.8)
+	_reach_changed()
+	print("LANDSCAPE: scale %.2f, %.2f m, layers %s" % [layers.scale, layers.length, " ".join(layers.names())])
+
+
+func _reach_changed() -> void:
+	ground.near_material.set_shader_parameter("grass_reach", 165.0 * _profile.spread * layers.stretch)
+	_sun.directional_shadow_max_distance = _profile.reach * layers.stretch
+	_lens.dof_blur_near_enabled = _profile.dof and layers.ratio < 2.0
+	_lens.dof_blur_near_distance = 0.75 * layers.ratio
+	_lens.dof_blur_near_transition = 0.5 * layers.ratio
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -101,16 +161,23 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		var index: int = event.keycode - KEY_1
 		if index >= 0 and index < PROFILES.size():
 			set_quality(index)
+		elif event.keycode in [KEY_EQUAL, KEY_KP_ADD, KEY_PAGEUP]:
+			set_creature_scale(layers.scale + 0.1)
+		elif event.keycode in [KEY_MINUS, KEY_KP_SUBTRACT, KEY_PAGEDOWN, KEY_6]:
+			set_creature_scale(layers.scale - 0.1)
 
 
-func _process(_delta: float) -> void:
-	if _walker == null:
+func _process(delta: float) -> void:
+	if walker == null or _profile.is_empty():
 		return
-	var at: Vector3 = _walker.global_position
-	_cover.follow(_walker.camera.global_position, Vector4(at.x, at.y, at.z, 0.30))
+	var at: Vector3 = walker.global_position
+	_cover.clear = clampf(0.45 * layers.ratio, 0.10, 0.8)
+	_cover.follow(walker.camera.global_position)
+	trail.advance(Vector2(at.x, at.z), clampf(20.0 * layers.ratio, 5.0, 120.0), delta)
+	ground.near_material.set_shader_parameter("walker", Vector4(at.x, at.y, at.z, 0.24 * layers.ratio))
 
 
-func _light() -> void:
+func _light(clouds: ImageTexture) -> void:
 	_sun = DirectionalLight3D.new()
 	_sun.rotation = Vector3(deg_to_rad(-SUN_HEIGHT), PI + deg_to_rad(SUN_TURN), 0.0)
 	# Teinte et force tirées de la transmission du ciel à cette hauteur (atmosphere.gdshaderinc).
@@ -132,6 +199,7 @@ func _light() -> void:
 	var dome := ShaderMaterial.new()
 	dome.shader = preload("shaders/sky.gdshader")
 	dome.set_shader_parameter("sun_dir", toward)
+	dome.set_shader_parameter("dome", clouds)
 	var sky := Sky.new()
 	sky.sky_material = dome
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
@@ -157,16 +225,16 @@ func _light() -> void:
 	_environment.fog_enabled = true
 	_environment.fog_light_color = Color(0.62, 0.66, 0.72)
 	_environment.fog_light_energy = 0.55
-	_environment.fog_density = 0.00055
+	_environment.fog_density = 0.00038
 	_environment.fog_aerial_perspective = 0.75
 	_environment.fog_sun_scatter = 0.04
 	_environment.fog_sky_affect = 0.0
-	_environment.volumetric_fog_density = 0.0020
+	_environment.volumetric_fog_density = 0.0005
 	_environment.volumetric_fog_albedo = Color(0.95, 0.95, 0.97)
 	_environment.volumetric_fog_anisotropy = 0.6
 	_environment.volumetric_fog_length = 140.0
 	_environment.volumetric_fog_detail_spread = 2.2
-	_environment.volumetric_fog_ambient_inject = 0.25
+	_environment.volumetric_fog_ambient_inject = 0.12
 	_environment.volumetric_fog_sky_affect = 0.0
 	_environment.adjustment_enabled = true
 	_environment.adjustment_contrast = 1.08
@@ -174,14 +242,13 @@ func _light() -> void:
 	var world := WorldEnvironment.new()
 	world.environment = _environment
 	add_child(world)
-	# Brume basse sur l'eau.
+	# Brume en nappes, sur l'eau et dans les creux.
 	var mist := FogVolume.new()
-	mist.size = Vector3(130.0, 2.6, 380.0)
-	mist.position = Vector3(0.0, 0.9, -40.0)
-	var haze := FogMaterial.new()
-	haze.density = 0.010
-	haze.height_falloff = 1.1
-	haze.edge_fade = 0.35
+	mist.size = Vector3(380.0, 9.0, 380.0)
+	mist.position = Vector3(0.0, 4.0, 0.0)
+	var haze := ShaderMaterial.new()
+	haze.shader = preload("shaders/mist.gdshader")
+	ground.bind(haze)
 	mist.material = haze
 	add_child(mist)
 	_lens = CameraAttributesPractical.new()
@@ -190,13 +257,20 @@ func _light() -> void:
 	_lens.dof_blur_far_transition = 90.0
 	_lens.dof_blur_near_distance = 0.75
 	_lens.dof_blur_near_transition = 0.5
-	_walker.camera.attributes = _lens
+	walker.camera.attributes = _lens
+	_contact = ContactShadows.new()
+	_contact.sun = _sun.global_basis.z
+	var chain := Compositor.new()
+	chain.compositor_effects = [_contact]
+	world.compositor = chain
 
 
 func _add_water(layers: Texture2DArray, detail: Texture2DArray) -> void:
 	_water = ShaderMaterial.new()
 	_water.shader = preload("shaders/water.gdshader")
-	_ground.bind(_water)
+	ground.bind(_water)
+	trail.bind(_water)
+	trail.bind(ground.near_material)
 	_water.set_shader_parameter("layers", layers)
 	_water.set_shader_parameter("layer_detail", detail)
 	_water.set_shader_parameter("sun_dir", _sun.global_basis.z)
@@ -216,43 +290,57 @@ func _add_water(layers: Texture2DArray, detail: Texture2DArray) -> void:
 
 func _begin_shots() -> void:
 	DirAccess.make_dir_recursive_absolute(_shots)
-	_walker.driven = false
+	walker.driven = false
 	var window := get_window()
 	window.borderless = true
 	window.size = Vector2i(1920, 1080)
 	window.position = DisplayServer.screen_get_position()
-	var camera: Camera3D = _walker.camera
-	var third := camera.global_transform
+	var start := Vector2(walker.global_position.x, walker.global_position.z)
 	var spot: Vector3 = _remains.ruin_spot
-	var z := 34.0
-	var high := Vector3(_ground.river_x(z) + 9.0, 0.0, z)
-	high.y = _ground.height(high.x, high.z) + 5.5
-	var wide := Transform3D(Basis.IDENTITY, high).looking_at(Vector3(_ground.river_x(-40.0) + 6.0, 1.5, -40.0))
-	var close := Vector3(spot.x - 4.6, 0.0, spot.z + 4.4)
-	close.y = maxf(_ground.height(close.x, close.z), 0.0) + 1.25
-	var ruin := Transform3D(Basis.IDENTITY, close).looking_at(spot + Vector3(0.7, 0.75, -0.3))
-	_views = [["troisieme-personne", third, 58.0], ["plan-large", wide, 50.0], ["vestige", ruin, 46.0]]
-	_next_view()
-	RenderingServer.frame_post_draw.connect(_on_drawn)
+	var bank: float = ground.river_x(7.0) + ground.river_half(7.0)
+	# Nom, échelle, position de la créature, cap, caméra libre (position, cible, champ) ou vide.
+	var tree: Vector3 = _cover.nearest_tree(spot + Vector3(6, 0, 4))
+	_views = [
+		["troisieme-personne", 0.47, start, 0.12, []],
+		["feuillage", 0.47, start, 0.12, [tree + Vector3(-4.5, 2.6, 5.0), tree + Vector3(0.3, 4.6, 0.0), 42.0]],
+		["traces-de-pas", 0.47, Vector2(bank + 0.7, 4.0), 0.0, [Vector3(bank + 1.5, 0.85, 7.0), Vector3(ground.river_x(5.6) + ground.river_half(5.6) + 0.35, 0.1, 5.6), 50.0]],
+		["vestige", 0.47, start, 0.12, [spot + Vector3(-1.6, 1.25, 3.7), spot + Vector3(1.3, 0.45, 0.0), 46.0]],
+		["echelle-petite", 0.12, start, 0.12, []],
+		["echelle-grande", 0.92, start, 0.12, []],
+	]
+	for view in _views.duplicate():
+		if not _only.is_empty() and view[0] != _only:
+			_views.erase(view)
+	while not _views.is_empty():
+		var view: Array = _views.pop_front()
+		set_creature_scale(view[1])
+		var goal: Vector2 = view[2]
+		var way := Vector2(sin(view[3]), cos(view[3]))
+		# La créature arrive en marchant : ses traces sont celles du jeu, pas un décor.
+		for i in 100:
+			var at := goal + way * (1.0 - i / 99.0) * 4.0 * layers.ratio
+			if view[0] == "traces-de-pas":
+				at = Vector2(ground.river_x(at.y) + ground.river_half(at.y) + 0.35, at.y)
+			walker.place(at.x, at.y, view[3])
+			walker.mark(4.0 * layers.ratio / 99.0)
+			if not view[4].is_empty():
+				_aim(view[4])
+			await get_tree().process_frame
+		for i in 60:
+			if not view[4].is_empty():
+				_aim(view[4])
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var image := get_viewport().get_texture().get_image()
+		var path := "%s/%s.png" % [_shots, view[0]]
+		if image.save_png(path) != OK:
+			push_error("LANDSCAPE: cannot write " + path)
+		print("LANDSCAPE: saved %s %s" % [path, image.get_size()])
+	get_tree().quit()
 
 
-func _next_view() -> void:
-	_walker.camera.global_transform = _views[0][1]
-	_walker.camera.fov = _views[0][2]
-	_wait = 110
-
-
-func _on_drawn() -> void:
-	_wait -= 1
-	if _wait > 0 or _views.is_empty():
-		return
-	var image := get_viewport().get_texture().get_image()
-	var path := "%s/%s.png" % [_shots, _views[0][0]]
-	if image.save_png(path) != OK:
-		push_error("LANDSCAPE: cannot write " + path)
-	print("LANDSCAPE: saved %s %s" % [path, image.get_size()])
-	_views.pop_front()
-	if _views.is_empty():
-		get_tree().quit()
-	else:
-		_next_view()
+func _aim(lens: Array) -> void:
+	var eye: Vector3 = lens[0]
+	eye.y += ground.height(eye.x, eye.z) if eye.y < 2.0 and lens[2] == 50.0 else 0.0
+	walker.camera.global_transform = Transform3D(Basis.IDENTITY, eye).looking_at(lens[1])
+	walker.camera.fov = lens[2]

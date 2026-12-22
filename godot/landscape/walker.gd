@@ -15,7 +15,13 @@ var yaw := 0.0
 var pitch := -0.10
 var distance := 1.75
 
+## Rapport de taille à la doublure de 72 cm, et carte de déformation à marquer.
+var ratio := 1.0
+var trail: Node
+
 var _body: Node3D
+var _walked := 0.0
+var _side := 1.0
 var _heading := 0.0
 var _speed := Vector2.ZERO
 var _bob := 0.0
@@ -44,6 +50,36 @@ func setup(terrain: Node3D, obstacles: Array[Vector3], skin: Material) -> void:
 	camera.far = 6000.0
 	add_child(camera)
 	camera.top_level = true
+
+
+func set_ratio(value: float) -> void:
+	ratio = value
+	_body.scale = Vector3.ONE * ratio
+	camera.near = clampf(0.05 * ratio, 0.012, 0.2)
+	_pose(1.0)
+
+
+## Pose les pas : deux pattes en diagonale à chaque demi-foulée, plus le corps qui couche l'herbe.
+func mark(moved: float) -> void:
+	if trail == null:
+		return
+	var at := Vector2(global_position.x, global_position.z)
+	var forward := Vector2(-sin(_heading), -cos(_heading))
+	var right := Vector2(-forward.y, forward.x)
+	var deep: float = ground.water_y(at.y) - ground.height(at.x, at.y)
+	if deep < 0.02:
+		trail.body(at, _heading, 0.30 * ratio, 0.85)
+	_walked += moved
+	if _walked < 0.20 * ratio:
+		return
+	_walked = 0.0
+	_side = -_side
+	for end: float in [1.0, -1.0]:
+		var foot := at + forward * 0.22 * end * ratio + right * 0.13 * _side * end * ratio
+		if ground.water_y(foot.y) - ground.height(foot.x, foot.y) > 0.015:
+			trail.ripple(foot, maxf(0.07 * ratio, 0.05), -0.55)
+		else:
+			trail.step(foot, _heading, 0.15 * ratio)
 
 
 func place(x: float, z: float, facing: float) -> void:
@@ -79,25 +115,26 @@ func _process(delta: float) -> void:
 	yaw -= look.x * absf(look.x) * 2.8 * delta
 	pitch = clampf(pitch - look.y * absf(look.y) * 1.8 * delta, -1.1, 0.45)
 	var fast := Input.is_physical_key_pressed(KEY_SHIFT) or Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) > 0.4
-	var wish := move.rotated(-yaw) * (RUN if fast else WALK)
+	var wish := move.rotated(-yaw) * (RUN if fast else WALK) * pow(ratio, 0.6)
 	_speed = _speed.lerp(wish, 1.0 - exp(-8.0 * delta))
 	var at := Vector2(global_position.x, global_position.z)
 	var next := at + _speed * delta
 	for block in blockers:
 		var away := next - Vector2(block.x, block.y)
-		var need := block.z + RADIUS
+		var need := block.z + RADIUS * ratio
 		if away.length_squared() < need * need and away.length() > 0.001:
 			next = Vector2(block.x, block.y) + away.normalized() * need
 	var limit: float = ground.NEAR_SIZE * 0.5 - 30.0
 	next = next.clamp(-Vector2.ONE * limit, Vector2.ONE * limit)
 	# L'eau profonde arrête la marche.
-	if ground.height(next.x, next.y) < ground.water_y(next.y) - 0.28:
+	if ground.height(next.x, next.y) < ground.water_y(next.y) - 0.28 * ratio:
 		next = at
 		_speed *= 0.5
 	if _speed.length() > 0.1:
 		_heading = lerp_angle(_heading, atan2(-_speed.x, -_speed.y), 1.0 - exp(-9.0 * delta))
 	_bob += _speed.length() * delta * 7.0
 	global_position = Vector3(next.x, ground.height(next.x, next.y), next.y)
+	mark(next.distance_to(at))
 	_pose(1.0 - exp(-12.0 * delta))
 
 
@@ -105,13 +142,13 @@ func _pose(blend: float) -> void:
 	var up: Vector3 = ground.normal(global_position.x, global_position.z)
 	var forward := Vector3(-sin(_heading), 0.0, -cos(_heading))
 	forward = (forward - up * forward.dot(up)).normalized()
-	_body.basis = Basis(_body.basis.get_rotation_quaternion().slerp(Basis.looking_at(forward, up).get_rotation_quaternion(), blend))
-	_body.position.y = absf(sin(_bob)) * 0.02
-	var target := global_position + Vector3.UP * 0.42
+	_body.basis = Basis(_body.basis.orthonormalized().get_rotation_quaternion().slerp(Basis.looking_at(forward, up).get_rotation_quaternion(), blend)).scaled(Vector3.ONE * ratio)
+	_body.position.y = absf(sin(_bob)) * 0.02 * ratio
+	var target := global_position + Vector3.UP * 0.42 * ratio
 	var direction := Basis.from_euler(Vector3(pitch, yaw, 0.0))
-	var eye := target + direction * Vector3(0.22, 0.10, distance)
-	eye.y = maxf(eye.y, ground.height(eye.x, eye.z) + 0.24)
-	eye.y = maxf(eye.y, ground.water_y(eye.z) + 0.15)
+	var eye := target + direction * Vector3(0.22, 0.10, distance) * ratio
+	eye.y = maxf(eye.y, ground.height(eye.x, eye.z) + 0.24 * ratio)
+	eye.y = maxf(eye.y, ground.water_y(eye.z) + 0.15 * ratio)
 	camera.global_position = camera.global_position.lerp(eye, blend)
 	camera.global_basis = direction
 

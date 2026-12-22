@@ -11,11 +11,13 @@ uniform int layer = 2;
 uniform float tiles = 0.55;
 uniform float moss = 0.6;
 uniform float stains = 0.0;
-uniform float rust_bleed = 0.0;
+uniform int imprint = 0; // 1 et 3 : barres disparues (dalle, mur), 2 : profilé disparu
+uniform float facets = 0.0; // cassures à arêtes vives
 uniform float bury = 0.35;
 uniform float relief = 0.8;
 
 varying vec3 local_pos;
+varying vec3 raw;
 varying vec3 local_n;
 varying vec3 world;
 varying vec3 world_n;
@@ -26,12 +28,26 @@ void vertex() {
 	seed = fract(dot(MODEL_MATRIX[3].xz, vec2(0.317, 0.771)));
 	local_pos = VERTEX * s + seed * 7.0;
 	local_n = NORMAL;
+	raw = VERTEX;
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	world_n = normalize((MODEL_MATRIX * vec4(NORMAL / s, 0.0)).xyz);
 }
 
 vec4 tri(sampler2DArray tex, float index, vec3 p, vec3 w) {
 	return texture(tex, vec3(p.zy, index)) * w.x + texture(tex, vec3(p.xz, index)) * w.y + texture(tex, vec3(p.xy, index)) * w.z;
+}
+
+// L'acier a disparu : il reste sa forme en creux et la rouille bue par le béton autour.
+float steel_gone(vec3 q) {
+	if (imprint == 2) {
+		q.y -= 0.16;
+		vec2 web = abs(q.zy) - vec2(0.03, 0.20);
+		vec2 lip = abs(vec2(q.z, abs(q.y) - 0.20)) - vec2(0.13, 0.03);
+		return min(length(max(web, 0.0)), length(max(lip, 0.0)));
+	}
+	vec2 bar = imprint == 1 ? vec2(abs(fract(q.x / 0.42) - 0.5) * 0.42, q.y) : vec2(abs(fract(q.x / 0.46) - 0.5) * 0.46, q.z);
+	float other = imprint == 1 ? length(vec2(abs(fract(q.z / 0.42) - 0.5) * 0.42, q.y - 0.02)) : length(vec2(abs(fract(q.y / 0.50) - 0.5) * 0.50, q.z - 0.02));
+	return min(length(bar), other) - 0.014;
 }
 
 void fragment() {
@@ -50,8 +66,17 @@ void fragment() {
 	float streak = texture(layers, vec3(world.x * 0.55 + world.z * 0.55, world.y * 0.045, 2.0)).a;
 	float vertical = 1.0 - abs(n.y);
 	color *= 1.0 - stains * vertical * smoothstep(0.42, 0.75, streak) * 0.65;
-	float bleed = smoothstep(0.60, 0.78, texture(layers, vec3(world.z * 0.4 + world.x * 0.6 + 0.3, world.y * 0.06 + seed, 5.0)).a) * rust_bleed;
-	color = mix(color, vec3(0.20, 0.085, 0.032) * (0.6 + 0.8 * c.a), bleed * 0.7);
+	if (imprint > 0) {
+		float d = max(steel_gone(raw), 0.0);
+		// Auréole irrégulière, plus longue vers le bas : l'eau a entraîné la rouille.
+		float soak = texture(layers, vec3(raw.xy * 0.8 + raw.z * 0.6, 6.0)).a;
+		float drip = imprint == 1 ? 0.0 : max(steel_gone(raw + vec3(0.0, 0.10 + 0.22 * soak, 0.0)), 0.0);
+		float rust = smoothstep(0.085, 0.0, d + (soak - 0.5) * 0.07);
+		rust = max(rust, 0.55 * smoothstep(0.09, 0.0, drip + (soak - 0.5) * 0.09) * vertical);
+		vec3 iron = mix(vec3(0.085, 0.034, 0.018), vec3(0.34, 0.135, 0.045), clamp(soak * 1.2 + smoothstep(0.0, 0.05, d) * 0.4 - 0.2, 0.0, 1.0));
+		color = mix(color, iron * (0.7 + 0.6 * c.a), rust * 0.88);
+		rough = mix(rough, 0.95, rust);
+	}
 	color *= mix(0.45, 1.0, cavity);
 
 	vec4 ma = texture(map_a, map_uv(world.xz));
@@ -75,6 +100,11 @@ void fragment() {
 
 	vec2 tilt = mix(d.xy, md.xy, m) * 2.0 - 1.0;
 	vec3 bump = tilt.x * (w.x * vec3(0.0, 0.0, 1.0) + (w.y + w.z) * vec3(1.0, 0.0, 0.0)) + tilt.y * (w.y * vec3(0.0, 0.0, 1.0) + (w.x + w.z) * vec3(0.0, 1.0, 0.0));
+	if (facets > 0.0) {
+		vec3 plane = normalize(cross(dFdy(world), dFdx(world)));
+		plane *= sign(dot(plane, n) + 1e-4);
+		n = normalize(mix(n, plane, facets * smoothstep(9.0, 3.0, length(VERTEX))));
+	}
 	n = normalize(n + (MODEL_MATRIX * vec4(bump, 0.0)).xyz / length(MODEL_MATRIX[0].xyz) * relief);
 	ALBEDO = color;
 	ROUGHNESS = rough;

@@ -44,7 +44,7 @@ static func tuft(rng: RandomNumberGenerator, blades: int, segments: int, tall: f
 		var side := Vector3(-out.z, 0.0, out.x).rotated(Vector3.UP, rng.randf_range(-0.9, 0.9))
 		var root := Vector3(rng.randf_range(-1, 1), 0.0, rng.randf_range(-1, 1)) * spread
 		var length := tall * rng.randf_range(0.5, 1.15)
-		var lean := rng.randf_range(0.12, 0.75)
+		var lean := rng.randf_range(0.10, 0.62) if segments > 1 else rng.randf_range(0.2, 0.6)
 		var shade := Color(rng.randf(), 0.0, 0.0)
 		var at := root
 		var previous := -1
@@ -85,7 +85,7 @@ static func fern(rng: RandomNumberGenerator, fronds: int, segments: int) -> Arra
 			var normal := side.cross(forward).normalized()
 			if normal.y < 0.0:
 				normal = -normal
-			var half := length * 0.23
+			var half := length * 0.15
 			# Pliée le long de la nervure : deux pans, pour accrocher la lumière.
 			var droop := -normal * half * 0.28
 			var tone := Color(0.55 + 0.45 * t, 0.0, 0.0)
@@ -107,15 +107,6 @@ static func ground_leaves(rng: RandomNumberGenerator, cards: int) -> ArrayMesh:
 		var center := Vector3(rng.randf_range(-0.12, 0.12), 0.02 + 0.014 * index, rng.randf_range(-0.12, 0.12))
 		var basis := Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, rng.randf_range(-0.3, 0.3)))
 		_card(b, center, basis.x * 0.085, basis.z * 0.085, basis.y, Color(0.6 + 0.4 * index / maxf(cards - 1, 1), 0.0, 0.0))
-	return b.commit(ArrayMesh.new())
-
-
-static func cross_card(width: float, tall: float) -> ArrayMesh:
-	var b := Builder.new()
-	for k in 3:
-		var side := Vector3.RIGHT.rotated(Vector3.UP, PI * k / 3.0) * width * 0.5
-		var normal := (side.cross(Vector3.UP).normalized() + Vector3.UP * 0.6).normalized()
-		_card(b, Vector3.UP * tall * 0.5, side, Vector3.DOWN * tall * 0.5, normal, Color.WHITE)
 	return b.commit(ArrayMesh.new())
 
 
@@ -149,54 +140,143 @@ static func tube(b: Builder, path: PackedVector3Array, radii: PackedFloat32Array
 		previous = first
 
 
-## Arbre ou arbuste : surface 0 écorce, surface 1 rameaux (cartes orientées autour de la couronne).
-static func tree(rng: RandomNumberGenerator, tall: float, trunk: float, branches: int, first: float, card: float, bushy: bool) -> ArrayMesh:
+## Rameau : base sur la branche, plié le long de l'axe, pointe qui retombe. `fine` : 8 triangles, sinon 2.
+static func _sprig(b: Builder, base: Vector3, way: Vector3, up: Vector3, size: float, normal: Vector3, color: Color, fine: bool) -> void:
+	var side := way.cross(up).normalized()
+	var face := side.cross(way).normalized()
+	var rows := 2 if fine else 1
+	var columns := 2 if fine else 1
+	var first := b.vertices.size()
+	for j in rows + 1:
+		var t := float(j) / rows
+		for i in columns + 1:
+			var u := float(i) / columns
+			var fold := absf(u - 0.5) * 2.0
+			var at := base + way * size * t * (1.0 - 0.06 * t) + side * size * (u - 0.5) - face * size * (0.17 * fold + 0.16 * t * t)
+			var shade := (normal + side * (u - 0.5) * 0.7 + way * (t - 0.4) * 0.4).normalized()
+			b.point(at, shade, Vector2(u, 1.0 - t), Color(color.r, color.g * (0.35 + 0.65 * t), color.b, color.a))
+	for j in rows:
+		for i in columns:
+			var a := first + j * (columns + 1) + i
+			b.triangle(a, a + 1, a + columns + 1)
+			b.triangle(a + 1, a + columns + 2, a + columns + 1)
+
+
+## Silhouette de la couronne : portée des branches selon la hauteur (0 à 1).
+static func _profile(habit: String, t: float, first: float) -> float:
+	var u := clampf((t - first) / (1.0 - first), 0.0, 1.0)
+	if habit == "pine":
+		return (1.05 - u) * 0.27
+	if habit == "airy":
+		return 0.40 * pow(maxf(1.0 - pow(absf(u - 0.62) / 0.75, 2.0), 0.02), 0.6)
+	if habit == "bush":
+		return 0.42 * (1.1 - 0.7 * u)
+	return 0.50 * pow(maxf(1.0 - pow(absf(u - 0.38) / 0.78, 2.0), 0.03), 0.55)
+
+
+## Arbre ou arbuste : surface 0 écorce, surface 1 rameaux. Même graine = même arbre à chaque niveau de détail.
+## Rang 0 : tronc, charpentières, ramilles et rameaux pliés ; rang 1 : le tiers des rameaux, agrandis.
+static func tree(seed_value: int, spec: Dictionary, rank: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
 	var wood := Builder.new()
 	var leaves := Builder.new()
-	var stems := rng.randi_range(4, 6) if bushy else 1
-	var crown := Vector3.UP * tall * (0.45 if bushy else 0.68)
+	var habit: String = spec.habit
+	var tall: float = spec.tall
+	var trunk: float = spec.trunk
+	var first: float = spec.first
+	var bushy := habit == "bush"
+	var stems := 6 if bushy else 1
+	var steps := 10
+	var crown := Vector3(rng.randf_range(-0.05, 0.05) * tall, tall * (0.5 if bushy else lerpf(first, 1.0, 0.48)), rng.randf_range(-0.05, 0.05) * tall)
+	var girth := Vector3(tall * 0.42, tall * (1.0 - first) * 0.55, tall * 0.42)
+	var count := 0
+	var lost := rng.randf() * TAU
 	for stem in stems:
 		var path := PackedVector3Array()
 		var radii := PackedFloat32Array()
 		var at := Vector3.DOWN * 0.3
 		var heading := Vector3.UP
 		if bushy:
-			heading = Vector3(cos(TAU * stem / stems), 1.3, sin(TAU * stem / stems)).normalized()
-		var steps := 9
+			heading = Vector3(cos(TAU * stem / stems) * 0.7, 1.0, sin(TAU * stem / stems) * 0.7).normalized()
+			at = Vector3(heading.x, -0.05, heading.z) * 0.06
+		var wander := 0.05 if habit == "pine" else 0.17
 		for i in steps + 1:
 			var t := float(i) / steps
 			path.append(at)
-			radii.append(trunk * (1.0 - t * 0.88) * (1.0 + 0.7 * exp(-t * 14.0)))
-			heading = (heading + Vector3(rng.randf_range(-1, 1), 0.35, rng.randf_range(-1, 1)) * 0.16).normalized()
-			at += heading * (tall + 0.3) / steps * (0.75 if bushy else 0.95)
-		tube(wood, path, radii, 5 if bushy else 10)
-		for index in maxi(branches / stems, 1):
-			var t := lerpf(first, 0.98, (index + rng.randf()) / maxf(branches / float(stems), 1.0))
-			var base := path[int(t * steps)].lerp(path[mini(int(t * steps) + 1, steps)], fposmod(t * steps, 1.0))
-			var turn := index * 2.4 + stem + rng.randf_range(-0.4, 0.4)
-			var reach := tall * (0.30 if bushy else 0.42) * (1.15 - t * 0.75) * rng.randf_range(0.7, 1.15)
-			var way := Vector3(cos(turn), rng.randf_range(0.15, 0.75), sin(turn)).normalized()
+			radii.append(trunk * (1.0 - t * 0.9) * (1.0 + 0.9 * exp(-t * 16.0)))
+			heading = (heading + Vector3(rng.randf_range(-1, 1), 0.45, rng.randf_range(-1, 1)) * wander).normalized()
+			at += heading * (tall + 0.3) / steps * (0.72 if bushy else 0.97)
+		tube(wood, path, radii, [4 if bushy else 12, 3 if bushy else 6][rank])
+		var limbs: int = maxi(spec.branches / stems, 1)
+		for index in limbs:
+			var t := clampf(lerpf(first, 0.99, pow((index + rng.randf() * 0.7) / limbs, 0.9)), 0.0, 0.999)
+			var low := int(t * steps)
+			var base := path[low].lerp(path[low + 1], t * steps - low)
+			var turn := index * 2.399 + stem + rng.randf_range(-0.5, 0.5)
+			var reach := tall * _profile(habit, t, first) * rng.randf_range(0.55, 1.12)
+			# Un côté plus maigre que l'autre et quelques trouées : la silhouette n'est plus une boule.
+			reach *= 1.0 - 0.38 * maxf(cos(turn - lost), 0.0) * (0.0 if habit == "pine" else 1.0)
+			var rise := rng.randf_range(-0.05, 0.12) if habit == "pine" else lerpf(rng.randf_range(0.25, 0.6), 1.3, t * t)
+			var way := Vector3(cos(turn), rise, sin(turn)).normalized()
 			var limb := PackedVector3Array()
 			var limb_radii := PackedFloat32Array()
 			var tip := base
-			for i in 6:
+			var thick := maxf(trunk * 0.40 * (1.0 - t * 0.7) * clampf(reach / (tall * 0.3), 0.3, 1.0), 0.006)
+			for i in 7:
 				limb.append(tip)
-				limb_radii.append(maxf(trunk * 0.42 * (1.0 - t * 0.6) * (1.0 - i / 5.5), 0.004))
-				way = (way + Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.5, 0.9), rng.randf_range(-1, 1)) * 0.24).normalized()
-				tip += way * reach / 5.0
-			tube(wood, limb, limb_radii, 4 if bushy else 5)
-			for i in range(1, 6):
-				for _twig in (3 if bushy else 9):
-					var spread := Vector3(rng.randfn(), rng.randfn() * 0.7, rng.randfn()) * reach * (0.11 if bushy else 0.12)
-					var center := limb[i] + spread
-					var outward := (center - crown).normalized()
-					var basis := Basis.looking_at((outward + Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * 0.5).normalized(), Vector3.UP.rotated(Vector3.FORWARD, 0.3))
-					var normal := (outward + Vector3.UP * 0.35).normalized()
-					var depth := clampf((center - crown).length() / (tall * 0.42), 0.25, 1.0)
-					var size := card * rng.randf_range(0.7, 1.25)
-					var roll := basis.rotated(basis.z, rng.randf() * TAU)
-					_card(leaves, center, roll.x * size * 0.5, roll.y * size * 0.5, normal, Color(depth, 1.0, 0.0))
+				limb_radii.append(maxf(thick * (1.0 - i / 6.4), 0.003))
+				var pull := -0.02 if habit == "pine" else 0.16
+				way = (way + Vector3(rng.randf_range(-1, 1) * 0.26, pull + rng.randf_range(-0.2, 0.2), rng.randf_range(-1, 1) * 0.26)).normalized()
+				tip += way * reach / 6.0
+			tube(wood, limb, limb_radii, [4 if bushy else 6, 3][rank])
+			var clump := limb[4]
+			for i in range(1 if habit == "pine" else 2, 7):
+				for twig in (1 if bushy else 2):
+					var p := limb[i]
+					var along := (limb[i] - limb[i - 1]).normalized()
+					var fan := along.cross(Vector3.UP).normalized() * (1.0 if (i + twig) % 2 else -1.0)
+					var branch := (along * 0.7 + fan * rng.randf_range(0.4, 1.1) + Vector3.UP * rng.randf_range(-0.25, 0.55)).normalized()
+					if i == 6 and twig == 0:
+						branch = along
+					var span := reach * rng.randf_range(0.16, 0.36) * (0.6 if habit == "pine" else 1.0)
+					var end := p + branch * span
+					if rank == 0:
+						tube(wood, PackedVector3Array([p, p + branch * span * 0.5, end + Vector3.DOWN * span * 0.06]), PackedFloat32Array([thick * 0.28, thick * 0.18, 0.002]), 3)
+					var phase := rng.randf()
+					for k in int(spec.sprigs):
+						var u := (k + 1.0) / float(spec.sprigs)
+						var center := p + branch * span * u
+						var scatter := Vector3(rng.randfn(), rng.randfn() * 0.7, rng.randfn()) * 0.42
+						var lay := (branch + scatter + Vector3.UP * (0.02 if habit == "pine" else 0.18)).normalized()
+						var out := ((center - crown) / girth)
+						var depth := clampf(out.length() * 0.95 - 0.05, 0.0, 1.0)
+						var normal := (out.normalized() * 0.65 + (center - clump).normalized() * 0.45 + Vector3.UP * 0.22).normalized()
+						var size: float = spec.card * rng.randf_range(0.65, 1.2)
+						var tilt := (Vector3.UP + Vector3(rng.randfn(), rng.randfn() * 0.4, rng.randfn()) * 0.55).normalized()
+						var tone := Color(depth, clampf(0.3 + 0.7 * u, 0.0, 1.0), rng.randf(), phase)
+						count += 1
+						if rank == 0:
+							_sprig(leaves, center, lay, tilt, size, normal, tone, true)
+						elif count % 3 == 0:
+							_sprig(leaves, center - lay * size * 0.2, lay, tilt, size * 1.6, normal, tone, false)
 	return leaves.commit(wood.commit(ArrayMesh.new()))
+
+
+## Sphère écrasée à bas prix (baies, chapeaux, corps d'insecte) ; couleur = teinte par sommet.
+static func ball(b: Builder, center: Vector3, basis: Basis, color: Color, rings := 5, sides := 8, top_only := false) -> void:
+	var first := b.vertices.size()
+	for j in rings + 1:
+		var lat := PI * j / rings * (0.55 if top_only else 1.0)
+		for i in sides + 1:
+			var lon := TAU * i / sides
+			var n := Vector3(sin(lat) * cos(lon), cos(lat), sin(lat) * sin(lon))
+			b.point(center + basis * n, (basis.inverse().transposed() * n).normalized(), Vector2(float(i) / sides, float(j) / rings), color)
+	for j in rings:
+		for i in sides:
+			var a := first + j * (sides + 1) + i
+			b.triangle(a, a + 1, a + sides + 1)
+			b.triangle(a + 1, a + sides + 2, a + sides + 1)
 
 
 ## Surface nets : un sommet par cellule traversée, normale et cavité lues dans le champ.

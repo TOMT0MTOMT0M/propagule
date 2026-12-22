@@ -6,6 +6,10 @@ const NEAR_RES := 1024
 const FAR_SIZE := 6144.0
 const FAR_RES := 1024
 const CHUNK := 48.0
+const CELL := 4.0
+
+## Terre accumulée au pied des vestiges : x, z, rayon, hauteur. À remplir avant `build`.
+var mounds: Array[Vector4] = []
 
 var near_material: ShaderMaterial
 var far_material: ShaderMaterial
@@ -18,6 +22,9 @@ var _near: PackedFloat32Array
 var _near_extra: PackedFloat32Array
 var _far: PackedFloat32Array
 var _far_extra: PackedFloat32Array
+var _lows := PackedFloat32Array()
+var _highs := PackedFloat32Array()
+var _distant: Array[GeometryInstance3D] = []
 
 
 static func river_x(z: float) -> float:
@@ -39,10 +46,13 @@ func build(bake: RefCounted, layers: Texture2DArray, detail: Texture2DArray) -> 
 	_far_extra = far[1].to_float32_array()
 	_near = near[0].to_float32_array()
 	_near_extra = near[1].to_float32_array()
+	for mound in mounds:
+		_heap(mound)
+	_measure_cells()
 	far_a = _texture(far[0], FAR_RES)
 	far_b = _texture(far[1], FAR_RES)
-	near_a = _texture(near[0], NEAR_RES)
-	near_b = _texture(near[1], NEAR_RES)
+	near_a = _texture(_near.to_byte_array(), NEAR_RES)
+	near_b = _texture(_near_extra.to_byte_array(), NEAR_RES)
 	near_material = _material(near_a, near_b, NEAR_SIZE, layers, detail)
 	far_material = _material(far_a, far_b, FAR_SIZE, layers, detail)
 	far_material.set_shader_parameter("far_ground", true)
@@ -60,6 +70,71 @@ func build(bake: RefCounted, layers: Texture2DArray, detail: Texture2DArray) -> 
 	for z in 8:
 		for x in 8:
 			_tile(wide, Vector2(x, z) * far_chunk - Vector2.ONE * FAR_SIZE * 0.5, far_chunk, far_material, 0.0, 0.0)
+
+
+## Bosse douce et irrégulière, pentes recalculées, sol plus humide et sans roche.
+func _heap(mound: Vector4) -> void:
+	var step := NEAR_SIZE / NEAR_RES
+	var reach := ceili(mound.z / step) + 2
+	var ci := int((mound.x / NEAR_SIZE + 0.5) * NEAR_RES)
+	var cj := int((mound.y / NEAR_SIZE + 0.5) * NEAR_RES)
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.45
+	for j in range(cj - reach, cj + reach + 1):
+		for i in range(ci - reach, ci + reach + 1):
+			var at := (j * NEAR_RES + i) * 4
+			var x := (i + 0.5) * step - NEAR_SIZE * 0.5
+			var z := (j + 0.5) * step - NEAR_SIZE * 0.5
+			var far := Vector2(x - mound.x, z - mound.y).length() / mound.z
+			var rise := smoothstep(1.0, 0.25, far + noise.get_noise_2d(x, z) * 0.35)
+			_near[at] += rise * mound.w * (1.0 + 0.5 * noise.get_noise_2d(x * 2.3, z * 2.3))
+			_near[at + 1] = minf(_near[at + 1] + rise * 0.18, 1.0)
+			_near[at + 3] *= 1.0 - rise
+	for j in range(cj - reach, cj + reach + 1):
+		for i in range(ci - reach, ci + reach + 1):
+			var at := (j * NEAR_RES + i) * 4
+			_near_extra[at] = (_near[at + 4] - _near[at - 4]) / (2.0 * step)
+			_near_extra[at + 1] = (_near[at + NEAR_RES * 4] - _near[at - NEAR_RES * 4]) / (2.0 * step)
+
+
+## Bornes de hauteur par case de 4 m, pour placer sans calcul les tuiles qui suivent la caméra.
+func _measure_cells() -> void:
+	var side := int(NEAR_SIZE / CELL)
+	_lows.resize(side * side)
+	_highs.resize(side * side)
+	var span := NEAR_RES * CELL / NEAR_SIZE
+	for cz in side:
+		for cx in side:
+			var low := INF
+			var high := -INF
+			for j in 5:
+				for i in 5:
+					var x := mini(int((cx + i / 4.0) * span), NEAR_RES - 1)
+					var z := mini(int((cz + j / 4.0) * span), NEAR_RES - 1)
+					var h := _near[(z * NEAR_RES + x) * 4]
+					low = minf(low, h)
+					high = maxf(high, h)
+			_lows[cz * side + cx] = low
+			_highs[cz * side + cx] = high
+
+
+## Hauteurs extrêmes d'un carré (coin, côté) ; x > y si le carré est hors de la carte proche.
+func span(corner: Vector2, size: float) -> Vector2:
+	var side := int(NEAR_SIZE / CELL)
+	var first := Vector2i(((corner / NEAR_SIZE + Vector2.ONE * 0.5) * side).floor())
+	var last := Vector2i((((corner + Vector2.ONE * size) / NEAR_SIZE + Vector2.ONE * 0.5) * side).ceil())
+	var out := Vector2(INF, -INF)
+	for cz in range(maxi(first.y, 0), mini(last.y, side)):
+		for cx in range(maxi(first.x, 0), mini(last.x, side)):
+			out.x = minf(out.x, _lows[cz * side + cx])
+			out.y = maxf(out.y, _highs[cz * side + cx])
+	return out
+
+
+## Les montagnes ne sont dessinées que si la créature est assez haute pour les voir.
+func show_distant(on: bool) -> void:
+	for node in _distant:
+		node.visible = on
 
 
 func height(x: float, z: float) -> float:
@@ -145,6 +220,8 @@ func _tile(mesh: Mesh, corner: Vector2, size: float, material: Material, from: f
 	if size > 100.0:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.gi_mode = GeometryInstance3D.GI_MODE_STATIC if size < 100.0 else GeometryInstance3D.GI_MODE_DISABLED
+	if size > 100.0 and (corner + Vector2.ONE * size * 0.5).length() > 1600.0:
+		_distant.append(node)
 	add_child(node)
 
 

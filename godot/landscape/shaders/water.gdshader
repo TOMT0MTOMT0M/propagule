@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode ambient_light_disabled, specular_schlick_ggx, depth_draw_always, cull_disabled;
 
 #include "ground.gdshaderinc"
+#include "trail.gdshaderinc"
 #include "atmosphere.gdshaderinc"
 
 uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap, repeat_disable;
@@ -51,6 +52,17 @@ void fragment() {
 	float dist = length(VERTEX);
 	float calm = mix(0.055, 0.02, smoothstep(10.0, 120.0, dist)) * (0.5 + 0.9 * smoothstep(0.5, 0.05, deep));
 	vec3 n = normalize(vec3(r.x * calm, 1.0, r.y * calm));
+	// Ondes laissées par la créature (trail.gd) : elles inclinent la surface et accrochent le ciel.
+	float held = trail_mask(world.xz);
+	float crest = 0.0;
+	if (held > 0.0) {
+		vec2 at = world.xz / trail_frame.z;
+		vec2 e = vec2(1.0 / 512.0, 0.0);
+		vec2 g = vec2(texture(waves, at + e.xy).r - texture(waves, at - e.xy).r, texture(waves, at + e.yx).r - texture(waves, at - e.yx).r);
+		g = clamp(g, vec2(-1.2), vec2(1.2)) * held;
+		n = normalize(n - vec3(g.x, 0.0, g.y) * 0.42);
+		crest = smoothstep(0.35, 1.1, texture(waves, at).r * held);
+	}
 	vec3 vn = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 
 	// Réfraction : on refuse les points situés devant la surface.
@@ -90,6 +102,7 @@ void fragment() {
 	// Écume rare, sur les hauts-fonds et au ras des berges.
 	float froth = texture(layers, vec3(world.xz * 0.9 - flow * speed * t0 * 0.7, 3.0)).a * (1.0 - k) + texture(layers, vec3(world.xz * 0.9 - flow * speed * t1 * 0.7 + 0.4, 3.0)).a * k;
 	float foam = smoothstep(0.62, 0.95, froth) * smoothstep(0.10, 0.02, deep) * 0.35;
+	foam = max(foam, crest * (0.25 + 0.6 * froth));
 	float edge = smoothstep(0.0, 0.035, path);
 	ALBEDO = vec3(0.35) * foam;
 	EMISSION = mix(textureLod(screen, SCREEN_UV, 0.0).rgb, mix(through + body, mirror, fresnel) * (1.0 - foam), edge);
