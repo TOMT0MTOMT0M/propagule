@@ -20,7 +20,7 @@ Ce que la série montre :
 - Passer de 0,67 à 1,0 coûte 4,6 ms ; de 0,77 à 1,0, 1,1 ms. L'échelle pèse peu.
 - 17,5 millions de triangles par image, passes d'ombre comprises : le rendu est limité par la géométrie, pas par les pixels.
 
-Décision (provisoire, n° 75 de `docs/propositions/decisions.md`) : netteté à 100 % par défaut, puisque Tom trouvait l'image pixelisée et que l'échelle n'est pas le poste lourd. Le gain est à chercher dans les triangles : ombres des petits objets, densité et portée de l'herbe, dalles lointaines, niveaux de détail. Demandé à `dir-monde`, avec un compte par famille. Objectif : sous 8 millions de triangles en « élevé ».
+Décision (provisoire, n° 80 de `docs/propositions/decisions.md`) : netteté à 100 % par défaut, puisque Tom trouvait l'image pixelisée et que l'échelle n'est pas le poste lourd. Le gain est à chercher dans les triangles : ombres des petits objets, densité et portée de l'herbe, dalles lointaines, niveaux de détail. Demandé à `dir-monde`, avec un compte par famille. Objectif : sous 8 millions de triangles en « élevé ».
 
 À refaire au calme (aucune autre fenêtre), profils « moyen » et « élevé », à l'intégration de 19 h 30.
 
