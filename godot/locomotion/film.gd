@@ -2,6 +2,7 @@ extends "res://locomotion/locomotion_proof.gd"
 ## Film de la créature reliée : pilote et caméra scénarisés par-dessus la scène de preuve.
 ## Lancer avec `--write-movie` et `--fixed-fps 30` ; la scène se ferme seule à la fin.
 ## Option `--cut=gaits` : le quadrupède seul, de profil, 4 s au pas, 4 s au trot, 4 s au galop.
+## Option `--cut=others` : échasses, chapelet et dalle, que le film ne montre pas.
 
 const WARMUP := 2.0
 ## début, corps, allure, caméra (angle depuis le cap, hauteur, distance), point visé (0 croupe,
@@ -26,6 +27,17 @@ const GAITS := [
 	[4.0, 0, "trot", 1.57, -0.07, 5.8, 0.45, "Quadrupède, au trot"],
 	[8.0, 0, "gallop", 1.57, -0.07, 6.2, 0.45, "Quadrupède, au galop"],
 ]
+## Les corps que le film ne montre pas : échasses, chapelet, dalle (traces de la pose).
+const OTHERS := [
+	[0.0, 5, "walk", 1.60, -0.12, 6.0, 0.45, "Échasses, au pas"],
+	[3.5, 5, "gallop", 1.60, -0.12, 6.5, 0.45, "Échasses, à la course"],
+	[6.5, 5, "trot", 1.40, -0.10, 6.5, 0.45, "Échasses, saut"],
+	[9.0, 6, "walk", 1.20, -0.30, 4.6, 0.45, "Chapelet, lentement"],
+	[12.5, 6, "gallop", 1.60, -0.28, 5.0, 0.45, "Chapelet, vite"],
+	[15.5, 6, "trot", 1.30, -0.16, 5.0, 0.45, "Chapelet, saut"],
+	[18.0, 4, "walk", 1.60, -0.16, 5.2, 0.45, "Dalle, au pas"],
+	[21.0, 4, "gallop", 1.60, -0.16, 5.6, 0.45, "Dalle, vite"],
+]
 
 var _shots := SHOTS
 var _end := 30.0
@@ -41,6 +53,9 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("--cut=gaits"):
 		_shots = GAITS
 		_end = 12.0
+	elif OS.get_cmdline_user_args().has("--cut=others"):
+		_shots = OTHERS
+		_end = 24.0
 	await super._ready()
 	_camera.fov = 40.0
 	_label.position = Vector2(56, 44)

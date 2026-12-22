@@ -90,3 +90,7 @@ Temps de la pose dans le rejeu, version optimisée : 6 à 12 µs par image, 21 �
 - Seuls les os sont comparés. Le tonus, les pas émis et l'ouverture des ailes ne sont pas dans les traces ; les ailes sont vérifiées par leurs os.
 - Un pas de temps nul ne fait rien. Un corps sans patte au sol est refusé (`RigError::NoLegs`) ; `rig.gd` planterait.
 - Après une valeur non finie, le corps repart de sa pose de repos sans avertissement.
+
+## Rejeu complémentaire (22/12/2026, 20 h 56)
+
+Les 14 premières traces ne montraient ni les échasses ni le chapelet en mouvement. Trace ajoutée avec `film.tscn -- --cut=others --trace=…` (échasses, chapelet, dalle : pas, course, saut) : `out/essaim/dir-creatures/perf-1/trace-autres/`, rejouée par la direction : `RIG: PASS`, écart maximal 0,12 mm et 0,08° (échasses 0,04 mm, chapelet 0,10 mm, dalle 0,12 mm). **Reste jamais comparé** : la rame des pattes dans l'eau (corps 0, 5 ou 6 à la nage), le regard sans cible, la reprise après une valeur non finie.
