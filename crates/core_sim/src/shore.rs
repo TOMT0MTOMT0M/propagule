@@ -88,6 +88,10 @@ const SNIFF: u32 = 2 * SECOND;
 /// Distance d'où elle s'annonce avant de charger.
 const WARN_RANGE: i32 = 14_000;
 const BITE_RANGE: i32 = 1_300;
+/// D'où la Coureuse voit une proie à découvert : en plein jour, puis en pleine nuit.
+const HUNTER_SIGHT: [i32; 2] = [16_000, 7_000];
+/// Herbe assez haute pour cacher un corps baissé, en mm.
+const HIDING_GRASS: i32 = 300;
 pub const WOUND: u32 = 60 * SECOND;
 /// Elle change de guet (point d'eau, gîte) à ce rythme, tant que sa proie est en l'air.
 const LURK: u32 = 25 * SECOND;
@@ -762,6 +766,29 @@ impl Shore {
         self.mood_time = 0;
     }
 
+    /// Vrai si rien ne montre le corps à la Coureuse : sous un couvert, sous l'eau, ou baissé dans
+    /// l'herbe haute. Le gîte et l'eau profonde la tiennent déjà à l'écart.
+    pub fn hidden(&self, s: &Senses) -> bool {
+        s.cover || s.under || s.crouching && self.wits.grass >= HIDING_GRASS
+    }
+
+    /// D'où la Coureuse voit le joueur en ce moment, en mm : moins loin la nuit, dans la brume,
+    /// les premiers jours, et de moitié s'il se baisse. Zéro s'il est caché.
+    pub fn hunter_sight(&self, s: &Senses) -> i32 {
+        if self.hidden(s) {
+            return 0;
+        }
+        let [day, night] = HUNTER_SIGHT;
+        let dark = (self.clock.clamp(DUSK, NIGHT) - DUSK) as i32;
+        let far = day - (day - night) * dark / (NIGHT - DUSK) as i32;
+        let far = far.min(self.haze(Kind::Runner)) * self.pressure.ears / 100;
+        if s.crouching {
+            far / 2
+        } else {
+            far
+        }
+    }
+
     /// Loin de `from`, dans le prolongement de la chasseuse.
     fn flee_from(&mut self, from: Vec2, hunter: Vec2) {
         let away = from.to(hunter);
@@ -786,6 +813,7 @@ impl Shore {
         // Ce qui la met hors jeu : elle n'entre ni au gîte ni en eau profonde.
         let safe = self.sheltered || s.depth > HUNTER_DEPTH || s.swimming;
         let noise = self.noise(s);
+        let seen = !safe && gap < self.hunter_sight(s);
         self.eager = false;
         if !self.awake(Kind::Runner) {
             // Hors de ses heures, elle lâche la piste et dort chez elle ; un assaut annoncé finit.
@@ -835,7 +863,7 @@ impl Shore {
                     self.roam(s);
                 }
                 let room = self.pressing() < self.pressure.most;
-                if self.since > self.quiet && room && !safe && gap < noise {
+                if self.since > self.quiet && room && !safe && (seen || gap < noise) {
                     self.goal = s.hunter;
                     self.enter(Mood::Sniff);
                 }
@@ -847,19 +875,27 @@ impl Shore {
                 }
             }
             Mood::Follow => {
-                // Elle va où elle a entendu ; le silence la perd.
-                if gap < noise * 2 {
+                // Elle va où elle a vu ou entendu ; le silence à couvert la perd. Cachée, la proie
+                // ne se trouve plus qu'à portée d'oreille : il faut presque lui marcher dessus.
+                let (track, near) = if self.hidden(s) {
+                    (noise, noise)
+                } else {
+                    (noise * 2, noise.max(6_000) * 2)
+                };
+                if seen || gap < track {
                     self.goal = s.player;
                 }
                 if safe || self.mood_time > FOLLOW_LIMIT * patience / 100 {
                     self.flee_from(s.player, s.hunter);
                     self.enter(Mood::Retreat);
-                } else if gap < WARN_RANGE && gap < noise.max(6_000) * 2 {
+                } else if gap < WARN_RANGE && (seen || gap < near) {
                     self.goal = s.hunter;
                     self.enter(Mood::Warn);
                     self.events.push(ShoreEvent::Warned { by: Kind::Runner });
                 } else if within(s.hunter, self.goal, 2_000) {
-                    self.enter(Mood::Roam);
+                    // Piste perdue : elle s'éloigne pour de bon avant de rôder à nouveau.
+                    self.flee_from(s.player, s.hunter);
+                    self.enter(Mood::Retreat);
                 }
             }
             Mood::Warn => {

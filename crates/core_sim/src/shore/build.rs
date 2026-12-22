@@ -101,7 +101,7 @@ pub(super) struct Wits {
     /// Le cap vient de l'appelant, et non du chemin parcouru.
     told: bool,
     /// Hauteur de l'herbe autour du corps, en mm.
-    grass: i32,
+    pub(super) grass: i32,
     /// Mange, d'une bouchée à l'autre. Non sauvegardé : redit à chaque pas.
     pub eating: bool,
     sights: [Option<Sighting>; 3],

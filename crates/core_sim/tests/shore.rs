@@ -459,7 +459,8 @@ fn day_print(shore: &mut Shore) -> i64 {
     i64::from_le_bytes(bytes[bytes.len() - 8..].try_into().unwrap())
 }
 
-/// Témoins pris avant la Donne : sans elle, rien ne doit changer.
+/// Témoins pris sans la Donne : sans elle, rien ne doit changer. Repris le 22/12 quand la
+/// Coureuse s'est mise à voir (règle changée exprès).
 #[test]
 fn without_a_deal_the_days_are_what_they_were() {
     let mut prints = Vec::new();
@@ -476,18 +477,18 @@ fn without_a_deal_the_days_are_what_they_were() {
         }
     }
     let known = [
-        8709993708748151892,
-        4167295513636692449,
-        9123640123594120331,
-        5867547457074095606,
-        -2208058116098243674,
-        8198981058247613007,
-        8835403125248084374,
-        5979286916245698461,
-        -1245884371347531013,
-        -3690391476690928583,
-        -2919021892541416072,
-        3865798723658841803,
+        8077418199498589778,
+        8013971437890530347,
+        4924966734675585959,
+        884684637736032356,
+        9061743581355417543,
+        -3598433319930656879,
+        -2034029915924475159,
+        -4659581611170070928,
+        7948217866537615051,
+        6019844081098609053,
+        -8012825070985182345,
+        -3124463684859140687,
     ];
     assert_eq!(prints, known);
 }
@@ -907,4 +908,67 @@ fn a_hunter_gives_up_sooner_when_less_patient_and_sleeps_undrawn() {
         charging
     };
     assert!(chase(70) * 3 < chase(130) * 2);
+}
+
+/// La Coureuse voit : une proie immobile à découvert, à dix mètres, est repérée ; sous un couvert
+/// ou baissée dans l'herbe haute, elle ne l'est pas, et une piste suivie se perd.
+#[test]
+fn the_runner_sees_a_still_prey_in_the_open_and_loses_a_hidden_one() {
+    let start = |cover: bool, crouching: bool, grass: i32| {
+        let mut shore = Shore::new(config(3));
+        shore.force_prowl();
+        let mut s = Senses {
+            player: Vec2 { x: 0, y: 0 },
+            hunter: Vec2 { x: 10_000, y: 0 },
+            cover,
+            crouching,
+            ..Senses::default()
+        };
+        let mut moods = Vec::new();
+        for _ in 0..20 * TICK_HZ {
+            shore.look(Vec2 { x: 1, y: 0 }, grass);
+            // Elle ne bouge que si elle chasse : on regarde ce qu'elle décide, pas où elle rôde.
+            if shore.mood() != Mood::Roam {
+                s.hunter = walk_hunter(&shore, s.hunter);
+            }
+            shore.step(&s);
+            if moods.last() != Some(&shore.mood()) {
+                moods.push(shore.mood());
+            }
+        }
+        moods
+    };
+    let open = start(false, false, 0);
+    assert!(open.contains(&Mood::Warn), "{open:?}");
+    assert_eq!(start(true, false, 0), [Mood::Roam]);
+    assert_eq!(start(false, true, 400), [Mood::Roam]);
+    // Baissée sur un sol ras, à dix mètres, elle se voit encore de huit mètres seulement.
+    assert_eq!(start(false, true, 0), [Mood::Roam]);
+
+    // Suivie, puis cachée : elle va au dernier endroit vu, ne trouve rien, et s'en va.
+    let mut shore = Shore::new(config(3));
+    shore.force_prowl();
+    let mut s = Senses {
+        hunter: Vec2 { x: 15_500, y: 0 },
+        ..Senses::default()
+    };
+    let mut warned = false;
+    for tick in 0..60 * TICK_HZ {
+        // Vue à découvert, elle se glisse six mètres plus loin sous un couvert et ne bouge plus.
+        s.cover = tick > 2 * TICK_HZ + 5;
+        s.player.y = if s.cover { 6_000 } else { 0 };
+        s.hunter = if shore.mood() == Mood::Roam {
+            s.hunter
+        } else {
+            walk_hunter(&shore, s.hunter)
+        };
+        shore.step(&s);
+        warned |= shore
+            .drain_events()
+            .iter()
+            .any(|e| matches!(e, ShoreEvent::Warned { .. }));
+    }
+    assert!(!warned);
+    assert!(matches!(shore.mood(), Mood::Retreat | Mood::Roam));
+    assert!(s.hunter.to(s.player).length() > 20_000, "{:?}", s.hunter);
 }
