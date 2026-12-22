@@ -64,6 +64,20 @@ impl Layout {
         &self.segments
     }
 
+    /// La tête : le bout d'axe le plus en avant, la hauteur comptant à moitié.
+    pub fn head(&self) -> usize {
+        let tips = (0..self.segments.len())
+            .filter(|i| self.segments[*i].kind == SegmentKind::Axis && self.is_axis_tip(*i));
+        tips.max_by_key(|i| 2 * self.segments[*i].end[2] + self.segments[*i].end[1])
+            .unwrap_or(0)
+    }
+
+    /// Aucun autre segment d'axe ne prolonge celui-ci.
+    pub(crate) fn is_axis_tip(&self, i: usize) -> bool {
+        let child = |s: &PlacedSegment| s.parent == Some(i) && s.kind == SegmentKind::Axis;
+        !self.segments.iter().any(child)
+    }
+
     /// Boîte englobante, rayons compris.
     pub fn bounds(&self) -> ([i32; 3], [i32; 3]) {
         let mut lo = [i32::MAX; 3];

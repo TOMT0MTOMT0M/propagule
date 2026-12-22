@@ -8,6 +8,7 @@
 use crate::body::{Body, MusclePool};
 use crate::fixed::{icbrt, log2_q8, mass_pow_017, mass_pow_032};
 use crate::recipe::Recipe;
+use crate::senses::Senses;
 use crate::stats::{kleiber_mw, GRAVITY, PI_DEN, PI_NUM};
 use crate::tuning::*;
 
@@ -195,6 +196,8 @@ pub struct Capabilities {
     pub dig: Digging,
     pub climb: Climbing,
     pub costs: Costs,
+    /// En dernier : l'empreinte des tests les sépare du reste.
+    pub senses: Senses,
 }
 
 impl Capabilities {
@@ -252,6 +255,7 @@ impl Capabilities {
             dig,
             climb,
             costs,
+            senses: body.senses,
         }
     }
 

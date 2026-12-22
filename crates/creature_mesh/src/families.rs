@@ -298,7 +298,7 @@ const HUNTER_SIZE: u32 = 520;
 /// Le plan de corps que la cellule laisse à la créature, et ce corps. Le trait le plus marqué
 /// décide : de grosses réserves donnent la dalle, un métabolisme vif les échasses, une cellule
 /// étirée le chapelet ; une cellule ordinaire ou poussée par ses flagelles, l'éventail qui vole.
-/// Fonction pure : même cellule, même corps.
+/// Fonction pure : même cellule, même corps. C'est [`crate::compose`] sans aucun choix.
 pub fn heir(cell: &CellRecipe) -> Result<(usize, Recipe), RecipeError> {
     let (own, model) = (CellStats::of(cell), CellStats::of(&presets::player()));
     let lean = |own: i32, model: i32| {

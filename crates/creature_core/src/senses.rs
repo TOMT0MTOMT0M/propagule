@@ -1,0 +1,235 @@
+//! Sens d'un corps : ce que voient ses yeux, ce qu'atteint sa bouche. Mesurés en entiers sur les
+//! capsules de la pose de repos, jamais sur le maillage.
+//!
+//! # Vue
+//!
+//! On échantillonne l'horizon : [`RAYS`] directions horizontales, une tous les 3°. Un œil voit une
+//! direction si elle est dans son cône et si aucune capsule du corps ne la barre. Les capsules
+//! sont remplacées par des boules posées le long de leur axe, au plus à un rayon l'une de l'autre.
+//!
+//! L'orbite regarde vers l'extérieur de la peau, à demi redressée vers l'horizon, et s'ouvre vers
+//! l'avant à mesure que l'œil avance sur la tête, comme sur un crâne ovoïde : la capsule seule,
+//! presque un cylindre, ne donnerait que des yeux de côté. Pour la même raison, le museau devant
+//! l'œil ne barre pas la vue : le regard passe au-dessus.
+
+use crate::fixed::{cos_turn, icbrt, sin_turn, UNIT};
+use crate::layout::{Layout, PlacedSegment};
+use crate::part::{dot, unit, worn, Diet, Frame, Part, PartKind, Place, Spot, UNDER};
+use crate::recipe::{Recipe, SegmentKind};
+use crate::stats::Support;
+use crate::tuning::*;
+
+/// Directions de l'horizon.
+const RAYS: usize = 120;
+const DEGREES_PER_RAY: u64 = 360 / RAYS as u64;
+/// Boules par capsule, au plus.
+const MAX_BALLS: i32 = 24;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Senses {
+    /// Part de l'horizon vue par un œil au moins, en degrés.
+    pub field_deg: u64,
+    /// Part vue à la fois par un œil gauche et un œil droit, en degrés.
+    pub overlap_deg: u64,
+    /// Arc aveugle d'un seul tenant autour de l'arrière, en degrés.
+    pub blind_rear: u64,
+    /// Hauteur de l'œil le plus haut au-dessus du sol, au repos.
+    pub eye_height_mm: u64,
+    /// Portée de vue de nuit, en millièmes de celle de jour.
+    pub night_pm: u64,
+    /// Jusqu'où la bouche va devant l'appui avant (l'épaule), cou tendu vers une plante.
+    pub mouth_reach_mm: u64,
+    /// Masse d'une bouchée, en millièmes de celle du corps.
+    pub bite_pm: u64,
+    /// Il faut baisser la tête pour manger : la bouche n'est pas sous la tête.
+    pub head_down: bool,
+    /// `None` : la recette n'en dit rien.
+    pub diet: Option<Diet>,
+}
+
+struct Ball {
+    /// Segment de la recette, et distance le long de son axe.
+    source: usize,
+    along: i32,
+    center: [i64; 3],
+    radius: i64,
+}
+
+impl Senses {
+    pub(crate) fn measure(recipe: &Recipe, layout: &Layout, feet: &[Support], mass_g: u64) -> Self {
+        let mut senses = Self {
+            diet: recipe.diet(),
+            ..Self::default()
+        };
+        let ground = layout.bounds().0[1];
+        let parts = worn(recipe, layout);
+        senses.look(layout, &parts, ground);
+        let mouth = parts.iter().find(|p| p.kind == PartKind::Mouth);
+        if let Some((mouth, spot)) = mouth.and_then(|m| Some((m, Spot::of(layout, m.place)?))) {
+            senses.mouth_reach_mm = reach(layout, feet, mouth.place, &spot, ground);
+            // La bouchée : longueur de fente au carré, sur la largeur que la tête permet.
+            let size = u64::from(mouth.size);
+            let volume = size * size * size.min(2 * spot.radius as u64);
+            let bite_mg = volume * BITE_FILL_PM / 1_000;
+            senses.bite_pm = bite_mg / mass_g.max(1);
+            let index = layout.segments().iter();
+            let tip = (index.enumerate()).any(|(i, s)| {
+                s.source == usize::from(mouth.place.segment) && layout.is_axis_tip(i)
+            });
+            let ahead = (spot.reach - spot.along) * 1_000 / spot.reach;
+            let under = mouth.place.angle == UNDER && (!tip || ahead >= LOW_MOUTH_PM);
+            senses.head_down = !under;
+        }
+        senses
+    }
+
+    fn look(&mut self, layout: &Layout, parts: &[Part], ground: i32) {
+        let balls = balls(layout);
+        // Vu par un œil gauche, droit, ou médian.
+        let mut seen = [[false; RAYS]; 3];
+        for eye in parts.iter().filter(|p| p.kind == PartKind::Eye) {
+            for angle in eye.angles() {
+                let place = Place { angle, ..eye.place };
+                let Some(spot) = Spot::of(layout, place) else {
+                    continue;
+                };
+                let side = match angle {
+                    0 | UNDER => 2,
+                    a if a < UNDER => 0,
+                    _ => 1,
+                };
+                let height = (spot.position[1] - ground).max(0) as u64;
+                self.eye_height_mm = self.eye_height_mm.max(height);
+                // La lumière captée croît comme la surface de l'œil ; la portée, moins vite.
+                let bright = icbrt(u128::from(eye.size).pow(2) * 1_000_000_000);
+                let night = (bright * NIGHT_SIGHT_PM / 1_000).min(1_000);
+                self.night_pm = self.night_pm.max(night);
+                let gaze = gaze(layout, place);
+                let from = spot.position.map(i64::from);
+                let snout =
+                    |b: &&Ball| b.source == usize::from(place.segment) && b.along > spot.along;
+                let body: Vec<&Ball> = balls.iter().filter(|b| !snout(b)).collect();
+                for (ray, seen) in seen[side].iter_mut().enumerate() {
+                    *seen |= sees(from, gaze, ray, &body);
+                }
+            }
+        }
+        let [left, right, median] = seen;
+        let any = |ray: usize| left[ray] || right[ray] || median[ray];
+        let degrees = |count: usize| count as u64 * DEGREES_PER_RAY;
+        self.field_deg = degrees((0..RAYS).filter(|r| any(*r)).count());
+        self.overlap_deg = degrees((0..RAYS).filter(|r| left[*r] && right[*r]).count());
+        let rear = RAYS / 2;
+        let blind = |rays: &mut dyn Iterator<Item = usize>| rays.take_while(|r| !any(*r)).count();
+        self.blind_rear = degrees(if any(rear) {
+            0
+        } else {
+            // De l'arrière vers la gauche, puis vers la droite.
+            let one = blind(&mut (0..=rear).rev());
+            one + blind(&mut (rear + 1..RAYS))
+        });
+    }
+}
+
+/// Direction du regard d'un œil, en [`UNIT`].
+fn gaze(layout: &Layout, place: Place) -> [i64; 3] {
+    let source = usize::from(place.segment);
+    let Some(s) = layout.segments().iter().find(|s| s.source == source) else {
+        return [0; 3];
+    };
+    let frame = Frame::of(s);
+    let mut out = frame.radial(place.angle);
+    out[1] /= 2;
+    // L'avant du regard est à l'horizon, même quand la tête pend.
+    let mut ahead = unit([frame.axis[0], 0, frame.axis[2]]);
+    if ahead == [0; 3] {
+        ahead = [0, 0, UNIT];
+    }
+    let cube = i64::from(place.attach).pow(3);
+    let tilt = GAZE_TILT_PM.0 + GAZE_TILT_PM.1 * cube / 255i64.pow(3);
+    unit(std::array::from_fn(|k| out[k] + ahead[k] * tilt / 1_000))
+}
+
+/// Boules qui tiennent lieu de capsules.
+fn balls(layout: &Layout) -> Vec<Ball> {
+    let mut balls = Vec::new();
+    for s in layout.segments() {
+        let count = (s.length / s.radius_start.min(s.radius_end) + 1).min(MAX_BALLS);
+        for k in 0..=count {
+            let center = |a: usize| s.start[a] + (s.end[a] - s.start[a]) * k / count;
+            balls.push(Ball {
+                source: s.source,
+                along: s.length * k / count,
+                center: std::array::from_fn(|a| i64::from(center(a))),
+                radius: i64::from(s.radius_start + (s.radius_end - s.radius_start) * k / count),
+            });
+        }
+    }
+    balls
+}
+
+/// Le rayon 0 part droit devant, puis on tourne vers la gauche.
+fn sees(from: [i64; 3], gaze: [i64; 3], ray: usize, balls: &[&Ball]) -> bool {
+    let half = RAYS as i64 / 2;
+    let (x, z) = (sin_turn(ray as i64, half), cos_turn(ray as i64, half));
+    let cone = cos_turn(EYE_HALF_ANGLE_DEG, 180);
+    if dot([x, 0, z], gaze) < cone * UNIT {
+        return false;
+    }
+    balls.iter().all(|b| {
+        let to: [i64; 3] = std::array::from_fn(|k| b.center[k] - from[k]);
+        // Demi-épaisseur de la boule à la hauteur de l'œil.
+        let slice = b.radius * b.radius - to[1] * to[1];
+        let along = (to[0] * x + to[2] * z) / UNIT;
+        let across = (to[0] * z - to[2] * x) / UNIT;
+        // Une boule qui contient l'œil est celle d'un segment voisin noyé dans la tête.
+        let inside = to[0] * to[0] + to[2] * to[2] <= slice;
+        slice <= 0 || along <= 0 || inside || across * across >= slice
+    })
+}
+
+/// De l'épaule à la bouche, cou tendu vers une plante : le cou descend d'autant que l'épaule
+/// est haute, mais sans piquer au-delà de [`REACH_DROP_PM`] de sa longueur.
+fn reach(layout: &Layout, feet: &[Support], mouth: Place, spot: &Spot, ground: i32) -> u64 {
+    let placed = layout.segments();
+    // Racine de chaque patte, et le segment d'axe qui la porte.
+    let hips: Vec<(usize, &PlacedSegment)> = (feet.iter())
+        .filter_map(|foot| {
+            let mut limb = &placed[foot.tip];
+            loop {
+                let p = limb.parent?;
+                if placed[p].kind == SegmentKind::Axis {
+                    return Some((p, limb));
+                }
+                limb = &placed[p];
+            }
+        })
+        .collect();
+    let source = usize::from(mouth.segment);
+    let mut at = placed.iter().position(|s| s.source == source);
+    let mut leave = spot.along;
+    let mut neck = 0;
+    let mut pivot = None;
+    let mut last = [0; 3];
+    while let Some(i) = at {
+        let s = &placed[i];
+        let gap = |limb: &PlacedSegment| (leave - s.length * limb.attach / 255).abs();
+        let nearest = hips.iter().filter(|h| h.0 == i);
+        if let Some((_, limb)) = nearest.min_by_key(|h| gap(h.1)) {
+            pivot = Some((neck + gap(limb), limb.start));
+            break;
+        }
+        neck += leave;
+        last = s.start;
+        at = s.parent;
+        if let Some(p) = at {
+            leave = placed[p].length * s.attach / 255;
+        }
+    }
+    // Sans patte devant, tout le corps jusqu'à la racine sert de cou.
+    let (neck, shoulder) = pivot.unwrap_or((neck, last));
+    let neck = i64::from(neck);
+    let height = i64::from(shoulder[1] - ground).max(0);
+    let drop = height.min(neck * REACH_DROP_PM / 1_000);
+    (neck * neck - drop * drop).isqrt() as u64
+}

@@ -1,4 +1,4 @@
-//! Format binaire de la recette, version 2.
+//! Format binaire de la recette, version 3.
 //!
 //! ```text
 //! en-tête (6 octets) : "PPGL" | version u8 | nombre de segments u8
@@ -9,20 +9,25 @@
 //!                       | voile : genre u8, largeurs 2 x u16
 //!                       | griffes : nombre u8, longueur u8, largeur u8, courbure u8
 //!                       | cuirasse u8 | organe : genre u8, taille u8
+//! fin (2 octets)     : régime u8 (0 = absent) | nombre de pièces u8
+//! pièce (7 octets)   : genre u8 | segment u8 | attache u8 | angle u8 | taille u16
+//!                       | symétrique u8
 //! ```
 //! Petit-boutiste. Drapeaux : bit 0 = membre, bit 1 = symétrique, le reste à zéro. Un genre de
 //! voile ou d'organe à 0, ou zéro griffe : absent, et le reste du champ est à zéro.
 //! Il n'existe qu'une suite d'octets valide par recette : toute autre écriture est refusée.
 //!
 //! La version 1 (segments de 12 octets, sans chair) se lit toujours : chaque segment reçoit
-//! [`Tissue::default_for`]. On n'écrit que la version 2.
+//! [`Tissue::default_for`]. La version 2 s'arrête aux segments. Aucune des deux n'a de pièces ni
+//! de régime. On n'écrit que la version 3.
 
+use crate::part::{Diet, Part, PartKind, Place, MAX_PARTS};
 use crate::recipe::{Direction, Recipe, RecipeError, Segment, SegmentKind, MAX_SEGMENTS};
 use crate::tissue::{Claws, Foot, Joint, Muscle, Organ, OrganKind, Tissue, Veil, VeilKind};
 use std::fmt;
 
 pub const MAGIC: [u8; 4] = *b"PPGL";
-pub const FORMAT_VERSION: u8 = 2;
+pub const FORMAT_VERSION: u8 = 3;
 /// Octets d'un segment sans l'indice du parent.
 pub(crate) const GENE_BYTES: usize = SHAPE_BYTES + TISSUE_BYTES;
 const SHAPE_BYTES: usize = 11;
@@ -31,8 +36,12 @@ const HEADER_BYTES: usize = 6;
 /// Segment de la version 1 : le parent et la forme.
 const SEGMENT_BYTES_V1: usize = SHAPE_BYTES + 1;
 const SEGMENT_BYTES: usize = SEGMENT_BYTES_V1 + TISSUE_BYTES;
+/// Régime et nombre de pièces, après les segments (version 3).
+const TRAILER_BYTES: usize = 2;
+pub(crate) const PART_BYTES: usize = 7;
 /// Taille maximale d'une recette encodée ; à vérifier avant toute allocation côté réseau.
-pub const MAX_ENCODED_BYTES: usize = HEADER_BYTES + SEGMENT_BYTES * MAX_SEGMENTS;
+pub const MAX_ENCODED_BYTES: usize =
+    HEADER_BYTES + SEGMENT_BYTES * MAX_SEGMENTS + TRAILER_BYTES + PART_BYTES * MAX_PARTS;
 
 const NO_PARENT: u8 = u8::MAX;
 const FLAG_LIMB: u8 = 1;
@@ -60,6 +69,8 @@ pub enum DecodeError {
     UnknownGene {
         segment: usize,
     },
+    /// Régime, genre de pièce ou drapeau de symétrie inconnu de cette version.
+    UnknownTrailer,
     /// Le parent doit précéder l'enfant : c'est ce qui exclut les cycles dès la lecture.
     ParentAfterChild {
         segment: usize,
@@ -143,13 +154,27 @@ fn tissue_bytes(t: &Tissue) -> [u8; TISSUE_BYTES] {
     ]
 }
 
+pub(crate) fn part_bytes(p: &Part) -> [u8; PART_BYTES] {
+    let [s0, s1] = p.size.to_le_bytes();
+    let Place {
+        segment,
+        attach,
+        angle,
+    } = p.place;
+    let kind = p.kind.code();
+    [kind, segment, attach, angle, s0, s1, p.mirrored.into()]
+}
+
 pub fn encode(recipe: &Recipe) -> Vec<u8> {
     write(recipe, FORMAT_VERSION)
 }
 
 fn write(recipe: &Recipe, version: u8) -> Vec<u8> {
     let segments = recipe.segments();
-    let mut out = Vec::with_capacity(HEADER_BYTES + SEGMENT_BYTES * segments.len());
+    let parts = recipe.parts();
+    let mut out = Vec::with_capacity(
+        HEADER_BYTES + SEGMENT_BYTES * segments.len() + TRAILER_BYTES + PART_BYTES * parts.len(),
+    );
     out.extend(MAGIC);
     out.push(version);
     out.push(segments.len() as u8);
@@ -159,6 +184,11 @@ fn write(recipe: &Recipe, version: u8) -> Vec<u8> {
         if version > 1 {
             out.extend(tissue_bytes(&s.tissue));
         }
+    }
+    if version > 2 {
+        out.push(recipe.diet().map_or(0, Diet::code));
+        out.push(parts.len() as u8);
+        out.extend(parts.iter().flat_map(part_bytes));
     }
     out
 }
@@ -177,10 +207,18 @@ pub fn decode(bytes: &[u8]) -> Result<Recipe, DecodeError> {
     }
     let segment_bytes = match version {
         1 => SEGMENT_BYTES_V1,
-        FORMAT_VERSION => SEGMENT_BYTES,
+        2 | FORMAT_VERSION => SEGMENT_BYTES,
         _ => return Err(DecodeError::UnsupportedVersion(version)),
     };
-    let expected = HEADER_BYTES + segment_bytes * usize::from(count);
+    let (body, trailer) = body
+        .split_at_checked(segment_bytes * usize::from(count))
+        .unwrap_or((body, &[]));
+    let ending = match trailer {
+        _ if version < 3 => 0,
+        [_, parts, ..] => TRAILER_BYTES + PART_BYTES * usize::from(*parts),
+        _ => TRAILER_BYTES,
+    };
+    let expected = HEADER_BYTES + segment_bytes * usize::from(count) + ending;
     if bytes.len() != expected {
         return Err(DecodeError::LengthMismatch {
             expected,
@@ -192,11 +230,42 @@ pub fn decode(bytes: &[u8]) -> Result<Recipe, DecodeError> {
         .enumerate()
         .map(|(i, chunk)| decode_segment(i, chunk))
         .collect::<Result<Vec<_>, _>>()?;
-    let recipe = Recipe::new(segments).map_err(DecodeError::Invalid)?;
+    let (diet, parts) = decode_trailer(trailer).ok_or(DecodeError::UnknownTrailer)?;
+    let recipe = Recipe::with_parts(segments, parts, diet).map_err(DecodeError::Invalid)?;
     if write(&recipe, version) != bytes {
         return Err(DecodeError::NotCanonical);
     }
     Ok(recipe)
+}
+
+/// `None` si un code est inconnu. Vide avant la version 3.
+fn decode_trailer(trailer: &[u8]) -> Option<(Option<Diet>, Vec<Part>)> {
+    let Some(([diet, _], parts)) = trailer.split_first_chunk::<TRAILER_BYTES>() else {
+        return Some((None, Vec::new()));
+    };
+    let diet = match diet {
+        0 => None,
+        code => Some(Diet::from_code(*code)?),
+    };
+    let part = |chunk: &[u8; PART_BYTES]| {
+        let [kind, segment, attach, angle, s0, s1, mirrored] = *chunk;
+        Some(Part {
+            kind: PartKind::from_code(kind)?,
+            place: Place {
+                segment,
+                attach,
+                angle,
+            },
+            size: u16::from_le_bytes([s0, s1]),
+            mirrored: match mirrored {
+                0 => false,
+                1 => true,
+                _ => return None,
+            },
+        })
+    };
+    let parts = parts.as_chunks::<PART_BYTES>().0.iter().map(part);
+    Some((diet, parts.collect::<Option<_>>()?))
 }
 
 fn decode_segment(i: usize, chunk: &[u8]) -> Result<Segment, DecodeError> {

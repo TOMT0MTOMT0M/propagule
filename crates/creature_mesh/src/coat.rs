@@ -9,7 +9,9 @@ use crate::mesher::CreatureMesh;
 use crate::refine::Neighbours;
 use crate::skeleton::Bone;
 use crate::skin::{SkinWeights, INFLUENCES};
-use creature_core::{SegmentKind, SplitMix64};
+use creature_core::part::UNDER;
+use creature_core::tuning::{GAZE_TILT_PM, LOW_MOUTH_PM};
+use creature_core::{Part, PartKind, SegmentKind, SplitMix64};
 use fast_surface_nets::glam::Vec3;
 
 /// Réglages de Gray-Scott. `axis` > 1 allonge le motif en travers du corps (rayures).
@@ -39,6 +41,8 @@ pub struct Coat {
 
 #[derive(Clone, Copy, Debug)]
 pub struct Eye {
+    /// Os qui porte l'œil.
+    pub bone: usize,
     pub center: Vec3,
     pub out: Vec3,
     pub up: Vec3,
@@ -251,7 +255,8 @@ fn gray_scott(
 /// Repère de la tête : axe, dessus, côté gauche.
 fn frame(bone: &Bone) -> (Vec3, Vec3, Vec3) {
     let axis = (bone.tail - bone.head).normalize_or(Vec3::Z);
-    let up = (Vec3::Y - axis * axis.y).normalize_or(Vec3::Y);
+    // Tête à la verticale : le dessus est la nuque, comme dans `creature_core::part`.
+    let up = (Vec3::Y - axis * axis.y).normalize_or(-Vec3::Z * axis.y.signum());
     (axis, up, up.cross(axis))
 }
 
@@ -270,7 +275,90 @@ fn skin_along(mesh: &CreatureMesh, from: Vec3, way: Vec3, width: f32) -> Option<
     (sum.2 > 0.0).then(|| (sum.0 / sum.2, sum.1.normalize_or(way)))
 }
 
+fn parts(mesh: &CreatureMesh, kind: PartKind) -> impl Iterator<Item = &Part> {
+    mesh.parts.iter().filter(move |p| p.kind == kind)
+}
+
+/// Où une pièce tombe sur son os. Même règle que `creature_core::part::Spot`.
+struct Seat {
+    bone: usize,
+    /// Point de l'axe de l'os.
+    from: Vec3,
+    /// Ce qui reste de l'os devant la pièce, bout arrondi compris, en part de sa longueur.
+    ahead: f32,
+    radius: f32,
+}
+
+fn seat(mesh: &CreatureMesh, part: &Part) -> Option<Seat> {
+    let bones = &mesh.skeleton.bones;
+    let index = (bones.iter()).position(|b| b.source == usize::from(part.place.segment))?;
+    let bone = &bones[index];
+    let tip = !(bones.iter()).any(|b| b.parent == Some(index) && b.kind == SegmentKind::Axis);
+    let reach = bone.length() + if tip { bone.radius_tail } else { 0.0 };
+    let along = reach * f32::from(part.place.attach) / 255.0;
+    let t = (along / bone.length()).min(1.0);
+    Some(Seat {
+        bone: index,
+        from: bone.head.lerp(bone.tail, t),
+        ahead: 1.0 - along / reach,
+        radius: bone.radius_head + (bone.radius_tail - bone.radius_head) * t,
+    })
+}
+
+/// Un œil et, s'il est `mirrored`, son jumeau de l'autre côté du plan de symétrie.
+fn globes(eye: Eye, mirrored: bool) -> Vec<Eye> {
+    let mirror = Vec3::new(-1.0, 1.0, 1.0);
+    let twin = mirrored.then(|| Eye {
+        center: eye.center * mirror,
+        out: eye.out * mirror,
+        up: eye.up * mirror,
+        forward: eye.forward * mirror,
+        ..eye
+    });
+    std::iter::once(eye).chain(twin).collect()
+}
+
+fn globe(bone: usize, axis: Vec3, up: Vec3, hit: Vec3, out: Vec3, radius: f32) -> Eye {
+    let forward = (axis - out * out.dot(axis)).normalize_or(axis);
+    let above = forward.cross(out).normalize_or(up);
+    Eye {
+        bone,
+        center: hit - out * radius * 0.35,
+        out,
+        up: if above.y < 0.0 { -above } else { above },
+        forward,
+        radius,
+    }
+}
+
+/// L'œil que la recette pose : l'orbite s'ouvre vers l'avant à mesure qu'elle avance sur la tête,
+/// comme dans `creature_core::senses`.
+fn placed_eyes(mesh: &CreatureMesh, part: &Part) -> Vec<Eye> {
+    let Some(seat) = seat(mesh, part) else {
+        return Vec::new();
+    };
+    let (axis, up, side) = frame(&mesh.skeleton.bones[seat.bone]);
+    let radius = f32::from(part.size) * 0.0005;
+    let (sin, cos) = (f32::from(part.place.angle) / 256.0 * std::f32::consts::TAU).sin_cos();
+    let way = side * sin + up * cos;
+    // Un petit œil ne trouve parfois aucun sommet dans son rayon : on élargit, puis on se
+    // contente de la capsule.
+    let (hit, normal) = [radius * 0.8, seat.radius * 0.5]
+        .into_iter()
+        .find_map(|width| skin_along(mesh, seat.from, way, width))
+        .unwrap_or((seat.from + way * seat.radius, way));
+    let ahead = Vec3::new(axis.x, 0.0, axis.z).normalize_or(Vec3::Z);
+    let cube = (f32::from(part.place.attach) / 255.0).powi(3);
+    let tilt = (GAZE_TILT_PM.0 as f32 + GAZE_TILT_PM.1 as f32 * cube) * 0.001;
+    let out = (normal + ahead * tilt).normalize_or(way);
+    globes(globe(seat.bone, axis, up, hit, out, radius), part.mirrored)
+}
+
 fn eyes(mesh: &CreatureMesh, head: usize) -> Vec<Eye> {
+    if parts(mesh, PartKind::Eye).next().is_some() {
+        let placed = parts(mesh, PartKind::Eye).flat_map(|p| placed_eyes(mesh, p));
+        return placed.collect();
+    }
     let bone = &mesh.skeleton.bones[head];
     let (axis, up, side) = frame(bone);
     let t = 0.40;
@@ -281,26 +369,15 @@ fn eyes(mesh: &CreatureMesh, head: usize) -> Vec<Eye> {
     let Some((hit, normal)) = skin_along(mesh, from, way, radius * 0.8) else {
         return Vec::new();
     };
-    [1.0f32, -1.0]
-        .into_iter()
-        .map(|sign| {
-            let mirror = Vec3::new(sign, 1.0, 1.0);
-            let out = (normal * mirror).normalize();
-            let ahead = axis - out * out.dot(axis);
-            let forward = ahead.normalize_or(axis);
-            let above = forward.cross(out).normalize_or(up);
-            Eye {
-                center: hit * mirror - out * radius * 0.35,
-                out,
-                up: if above.y < 0.0 { -above } else { above },
-                forward,
-                radius,
-            }
-        })
-        .collect()
+    globes(globe(head, axis, up, hit, normal, radius), true)
 }
 
 fn mouth(mesh: &CreatureMesh, head: usize) -> [f32; 4] {
+    let placed = parts(mesh, PartKind::Mouth)
+        .next()
+        .and_then(|p| Some((p, seat(mesh, p)?)));
+    // Au bout du museau, sauf si la recette en dit plus.
+    let head = placed.as_ref().map_or(head, |(_, seat)| seat.bone);
     let bone = &mesh.skeleton.bones[head];
     let (axis, up, _) = frame(bone);
     let snout = mesh
@@ -311,11 +388,24 @@ fn mouth(mesh: &CreatureMesh, head: usize) -> [f32; 4] {
         .map(|(p, _)| p.z)
         .fold(f32::MIN, f32::max);
     let slope = -axis.y / axis.z.max(0.3);
-    let lip = bone.tail - up * (0.22 * bone.radius_tail);
+    let Some((part, seat)) = placed else {
+        let lip = bone.tail - up * (0.22 * bone.radius_tail);
+        return [
+            snout,
+            lip.y - slope * (snout - lip.z),
+            0.62 * bone.length() * axis.z.max(0.3),
+            slope,
+        ];
+    };
+    // En reculant, la fente passe du bout du museau au dessous de la tête.
+    let under = (seat.ahead * 1000.0 / LOW_MOUTH_PM as f32).min(1.0);
+    let way = if part.place.angle == UNDER { -up } else { up };
+    let lip = seat.from + way * ((0.22 + 0.6 * under) * seat.radius);
+    let front = snout - seat.ahead * bone.length() * axis.z.max(0.3);
     [
-        snout,
-        lip.y - slope * (snout - lip.z),
-        0.62 * bone.length() * axis.z.max(0.3),
+        front,
+        lip.y - slope * (front - lip.z),
+        f32::from(part.size) * 0.001 * axis.z.max(0.3),
         slope,
     ]
 }
@@ -356,7 +446,7 @@ fn socket(dressed: &mut Dressed, eye: &Eye) {
     }
 }
 
-/// Capuchon ouvert en amande autour de l'œil, porté par l'os de la tête.
+/// Capuchon ouvert en amande autour de l'œil, porté par le même os que lui.
 fn eyelid(dressed: &mut Dressed, eye: &Eye) {
     const SEGMENTS: usize = 40;
     const RINGS: usize = 12;
@@ -378,7 +468,7 @@ fn eyelid(dressed: &mut Dressed, eye: &Eye) {
         ..dressed.coat[nearest]
     };
     let mut weights = SkinWeights {
-        bones: [dressed.head as u16; INFLUENCES],
+        bones: [eye.bone as u16; INFLUENCES],
         weights: [0.0; INFLUENCES],
     };
     weights.weights[0] = 1.0;

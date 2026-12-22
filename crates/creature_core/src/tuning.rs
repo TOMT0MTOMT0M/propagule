@@ -173,3 +173,32 @@ pub const CLAW_LOAD_MN_MM2: u64 = 8_000;
 pub const PAD_ADHESION_MN_MM2: u64 = 100;
 /// Part de la puissance qui fait monter (P §3.8).
 pub const CLIMB_YIELD_PM: u64 = 500;
+
+// --- Pièces de surface et sens (spec 011) ---
+
+/// Place d'office des yeux, sur la longueur de la tête, et leur angle depuis le dessus (256 pas).
+/// Celle de `creature_mesh::coat` : la changer déplacerait les yeux des corps existants.
+pub const IMPLIED_EYE_ALONG_PM: i32 = 400;
+pub const IMPLIED_EYE_ANGLE: u8 = 48;
+/// Fente d'office, sur la longueur de la tête. Même remarque.
+pub const IMPLIED_MOUTH_PM: i32 = 620;
+/// Angle de la ligne haute des yeux. À régler.
+pub const CROWN_ANGLE: u8 = 20;
+/// Demi-ouverture du cône d'un œil. À régler.
+pub const EYE_HALF_ANGLE_DEG: i64 = 80;
+/// Ouverture de l'orbite vers l'avant : à l'arrière de la tête, puis ce qui s'ajoute au museau
+/// (croît comme le cube de l'attache). À régler.
+pub const GAZE_TILT_PM: (i64, i64) = (250, 2_500);
+/// Portée de vue de nuit d'un œil de 1 mm ; elle croît comme le diamètre à la puissance 2/3 :
+/// 45 % de la portée de jour pour 20 mm. À régler.
+pub const NIGHT_SIGHT_PM: u64 = 61;
+/// Masse d'une bouchée, sur le volume de la gueule (mg par mm³, en millièmes). À régler.
+pub const BITE_FILL_PM: u64 = 1_000;
+/// Part de la tête qui dépasse devant une bouche dite basse. À régler.
+pub const LOW_MOUTH_PM: i32 = 250;
+/// Le cou tendu vers le sol pique au plus de cette part de sa longueur. À régler.
+pub const REACH_DROP_PM: i64 = 700;
+/// Chair d'une mâchoire, sur le cylindre de la fente et du crâne. À régler.
+pub const JAW_PM: u64 = 400;
+/// Boyaux longs du brouteur, en part de la masse du corps (spec 011 §4). À régler.
+pub const GRAZER_GUT_PM: u64 = 60;

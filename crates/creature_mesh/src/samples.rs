@@ -5,8 +5,9 @@
 //! qui fait la hanche et l'épaule, et qui loge les muscles de la cuisse.
 
 use creature_core::cell::{presets, CellRecipe, CellStats};
+use creature_core::part::PART_SIZE_RANGE;
 use creature_core::tissue::{Claws, Foot, Joint, Muscle};
-use creature_core::{Direction, Recipe, RecipeError, Segment, SegmentKind, Tissue};
+use creature_core::{Direction, Part, Recipe, RecipeError, Segment, SegmentKind, Tissue};
 
 /// Taille de l'héritière et de la Coureuse, en millièmes des modèles.
 const HEIR_SIZE: i32 = 340;
@@ -241,6 +242,10 @@ pub fn rebuilt(model: &Recipe, build: &Build) -> Result<Recipe, RecipeError> {
         value.clamp(low.into(), 4_000) as u16
     };
     let share = |v: u8, pm: u32| (u32::from(v) * pm / 1_000).min(255) as u8;
+    let parts = model.parts().iter().map(|p| Part {
+        size: scale(p.size, build.girth, PART_SIZE_RANGE.0).min(PART_SIZE_RANGE.1),
+        ..*p
+    });
     let segments = model.segments().iter().map(|s| {
         let mut s = *s;
         let limb = s.kind == SegmentKind::Limb;
@@ -266,7 +271,7 @@ pub fn rebuilt(model: &Recipe, build: &Build) -> Result<Recipe, RecipeError> {
         }
         s
     });
-    Recipe::new(segments.collect())
+    Recipe::with_parts(segments.collect(), parts.collect(), model.diet())
 }
 
 /// Ce que la cellule laisse à la créature (spec 008, « Héritage ») : elle colore le corps, elle

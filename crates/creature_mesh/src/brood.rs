@@ -400,7 +400,8 @@ fn vary(parent: &Recipe, nature: Trait, notch: u32) -> Option<Recipe> {
     if nature == Trait::Bladder && !segments.iter().any(is_bladder) {
         return None;
     }
-    Recipe::new(segments).ok()
+    // Le petit garde la bouche, les yeux et le régime de son parent.
+    Recipe::with_parts(segments, parent.parts().to_vec(), parent.diet()).ok()
 }
 
 fn is_bladder(s: &Segment) -> bool {

@@ -24,12 +24,20 @@ fn same_recipe_same_result() {
 #[test]
 fn fingerprint_is_pinned() {
     let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    let mut senses = hash;
     for seed in 0..200 {
-        for byte in format!("{:?}", Capabilities::of(&random_creature(seed))).bytes() {
+        let text = format!("{:?}", Capabilities::of(&random_creature(seed)));
+        // Les sens, ajoutés au format 3, ont leur propre empreinte.
+        let (body, seen) = text.split_once(", senses: ").unwrap();
+        for byte in body.bytes().chain(*b" }") {
             hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+        for byte in seen.bytes() {
+            senses = (senses ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
         }
     }
     assert_eq!(hash, 0x88ca_c41a_bdb4_e008, "{hash:#018x}");
+    assert_eq!(senses, 0x33dd_cdcf_f08a_728c, "{senses:#018x}");
 }
 
 /// Les trois créatures chiffrées de la proposition, à la tolérance près.

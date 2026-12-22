@@ -1,0 +1,89 @@
+//! Lignes de trame : les courbes de la peau où une bouche ou un œil peut glisser (spec 011).
+//!
+//! Elles suivent les capsules de la pose de repos, pas le maillage. Chaque point porte sa
+//! coordonnée de recette, à renvoyer telle quelle dans les choix du joueur.
+
+use crate::layout::Layout;
+use crate::part::{PartKind, Place, Spot, UNDER};
+use crate::recipe::Recipe;
+use crate::tuning::{CROWN_ANGLE, IMPLIED_EYE_ANGLE};
+
+/// Intervalles d'une ligne sur chaque segment.
+const STEPS: u32 = 16;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum LineKind {
+    /// Milieu du dessus de la tête, de la nuque au museau.
+    Dorsal,
+    /// Haut de la tête, à gauche de la ligne médiane.
+    Crown,
+    /// Flanc gauche de la tête.
+    Flank,
+    /// Milieu du dessous : le cou, le menton, jusqu'au bout du museau.
+    Ventral,
+}
+
+impl LineKind {
+    /// Une paire d'yeux posée sur une ligne médiane devient un œil unique.
+    pub fn carries(self, kind: PartKind) -> bool {
+        match kind {
+            PartKind::Mouth => self == Self::Ventral,
+            PartKind::Eye => self != Self::Ventral,
+            PartKind::Nostril | PartKind::Ear => false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LinePoint {
+    /// En mm, repère de la créature au repos (celui de [`Layout`]).
+    pub position: [i32; 3],
+    pub place: Place,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line {
+    pub kind: LineKind,
+    /// De l'arrière vers l'avant.
+    pub points: Vec<LinePoint>,
+}
+
+pub fn trame_lines(recipe: &Recipe) -> Vec<Line> {
+    let layout = Layout::of(recipe);
+    let placed = layout.segments();
+    let head = layout.head();
+    // Le cou : de la tête en remontant, jusqu'au premier segment qui porte un membre dédoublé.
+    let carries_limbs = |i: usize| {
+        let limb = |s: &crate::Segment| s.mirrored && s.parent == Some(placed[i].source as u8);
+        recipe.segments().iter().any(limb)
+    };
+    let mut throat = vec![head];
+    let mut at = placed[head].parent;
+    while let Some(i) = at.filter(|i| !carries_limbs(*i)) {
+        throat.insert(0, i);
+        at = placed[i].parent;
+    }
+    // Les yeux s'arrêtent avant l'arrondi du museau, où une paire se toucherait.
+    let bridge = placed[head].length * 255 / (placed[head].length + placed[head].radius_end);
+    let line = |kind: LineKind, segments: &[usize], angle: u8, last: i32| Line {
+        kind,
+        points: (segments.iter())
+            .flat_map(|i| (0..=STEPS).map(move |step| (*i, step)))
+            .filter_map(|(i, step)| {
+                let place = Place {
+                    segment: placed[i].source as u8,
+                    attach: (last as u32 * step / STEPS) as u8,
+                    angle,
+                };
+                let position = Spot::of(&layout, place)?.position;
+                Some(LinePoint { position, place })
+            })
+            .collect(),
+    };
+    vec![
+        line(LineKind::Dorsal, &[head], 0, 255),
+        line(LineKind::Crown, &[head], CROWN_ANGLE, bridge),
+        line(LineKind::Flank, &[head], IMPLIED_EYE_ANGLE, bridge),
+        line(LineKind::Ventral, &throat, UNDER, 255),
+    ]
+}

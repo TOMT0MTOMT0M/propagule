@@ -5,7 +5,9 @@
 //! muscles ni cuirasse.
 
 use crate::layout::{Layout, PlacedSegment, Side};
+use crate::part::{implied, Diet, Part, PartKind, Place, Spot};
 use crate::recipe::{Recipe, SegmentKind};
+use crate::senses::Senses;
 use crate::stats::{leaves, raw_skin, raw_volume, supports, GRAVITY, PI_DEN, PI_NUM};
 use crate::tissue::{Joint, Muscle, OrganKind, VeilKind};
 use crate::tuning::*;
@@ -99,6 +101,8 @@ pub struct Body {
     pub gills: bool,
     /// Muscle de la poche à réaction.
     pub jet_mg: u64,
+
+    pub senses: Senses,
 }
 
 struct Limb {
@@ -219,6 +223,26 @@ impl Body {
                     body.jet_mg += organ_mg / 2;
                 }
             }
+        }
+        // Une tête ordinaire pèse déjà sa bouche et ses yeux : l'écart peut être négatif.
+        let (own, own_moment) = parts_mass(recipe, &layout);
+        let own_volume = own * 1_000 / SOFT_DENSITY_PM as i64;
+        mass_mg = mass_mg.saturating_add_signed(own);
+        body.volume_mm3 = body.volume_mm3.saturating_add_signed(own_volume);
+        for (m, part) in moment.iter_mut().zip(own_moment) {
+            *m += part;
+        }
+        if recipe.diet() == Some(Diet::Grazer) {
+            // Les boyaux sont dans le segment d'axe le plus gros.
+            let gut = mass_mg * GRAZER_GUT_PM / 1_000;
+            let axis = (0..count).filter(|i| placed[*i].kind == SegmentKind::Axis);
+            if let Some(s) = axis.max_by_key(|i| volumes[*i]).map(|i| &placed[i]) {
+                for (axis, m) in moment.iter_mut().enumerate() {
+                    *m += i128::from(gut) * i128::from(s.start[axis] + s.end[axis]);
+                }
+            }
+            mass_mg += gut;
+            body.volume_mm3 += gut * 1_000 / SOFT_DENSITY_PM;
         }
         body.mass_g = (mass_mg / 1_000).max(1);
         body.armor_g = armor_mg / 1_000;
@@ -355,6 +379,7 @@ impl Body {
         if clawed_limbs > 1 {
             body.claw_grip_mn /= 2;
         }
+        body.senses = Senses::measure(recipe, &layout, &feet, body.mass_g);
         body
     }
 
@@ -367,6 +392,47 @@ impl Body {
     pub fn share_pm(&self, pool: &MusclePool) -> u64 {
         pool.mass_mg / self.mass_g
     }
+}
+
+/// Chair de la bouche et des yeux écrits, moins celle de la bouche et des yeux d'office qu'ils
+/// remplacent : (masse en mg, moment doublé, comme celui des segments).
+fn parts_mass(recipe: &Recipe, layout: &Layout) -> (i64, [i128; 3]) {
+    let written = recipe.parts();
+    let replaced = implied(layout);
+    let replaced = replaced
+        .iter()
+        .filter(|p| written.iter().any(|w| w.kind == p.kind));
+    let (mut total, mut moment) = (0, [0i128; 3]);
+    for (sign, part) in (written.iter().map(|p| (1, p))).chain(replaced.map(|p| (-1, p))) {
+        for angle in part.angles() {
+            let Some(spot) = Spot::of(
+                layout,
+                Place {
+                    angle,
+                    ..part.place
+                },
+            ) else {
+                continue;
+            };
+            let mass = sign * part_mass(part, &spot) as i64;
+            total += mass;
+            for (m, p) in moment.iter_mut().zip(spot.position) {
+                *m += 2 * i128::from(mass) * i128::from(p);
+            }
+        }
+    }
+    (total, moment)
+}
+
+/// En mg. La mâchoire suit la largeur de la tête là où elle s'ouvre ; l'œil est une boule.
+fn part_mass(part: &Part, spot: &Spot) -> u64 {
+    let size = u64::from(part.size);
+    let volume = match part.kind {
+        PartKind::Mouth => size * (spot.radius as u64).pow(2) * PI_NUM / PI_DEN * JAW_PM / 1_000,
+        PartKind::Eye => size.pow(3) * PI_NUM / (6 * PI_DEN),
+        PartKind::Nostril | PartKind::Ear => 0,
+    };
+    volume * SOFT_DENSITY_PM / 1_000
 }
 
 fn veil_area(s: &PlacedSegment, v: crate::tissue::Veil) -> u64 {

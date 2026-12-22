@@ -1,6 +1,7 @@
 //! La recette : un arbre de segments en entiers quantifiés.
 
 use crate::layout::Layout;
+use crate::part::{Diet, Part, PartKind, Place, MAX_PARTS};
 use crate::tissue::Tissue;
 use std::fmt;
 
@@ -118,6 +119,14 @@ pub enum RecipeError {
     ExtentTooLarge {
         extent_mm: i32,
     },
+    TooManyParts {
+        count: usize,
+    },
+    /// Pièce hors bornes, hors d'un segment d'axe, ou mal placée pour son genre.
+    BadPart {
+        part: usize,
+    },
+    SeveralMouths,
 }
 
 impl fmt::Display for RecipeError {
@@ -133,18 +142,42 @@ impl std::error::Error for RecipeError {}
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Recipe {
     segments: Vec<Segment>,
+    parts: Vec<Part>,
+    diet: Option<Diet>,
 }
 
 impl Recipe {
     /// Valide l'arbre puis le range en ordre canonique : parcours en profondeur, enfants triés
     /// par le contenu de leur sous-arbre. L'ordre de la liste fournie est donc sans effet.
     pub fn new(segments: Vec<Segment>) -> Result<Self, RecipeError> {
+        Self::with_parts(segments, Vec::new(), None)
+    }
+
+    /// Comme [`Recipe::new`], avec des pièces de surface, dont les places renvoient à la liste
+    /// de segments fournie, et un régime.
+    pub fn with_parts(
+        segments: Vec<Segment>,
+        parts: Vec<Part>,
+        diet: Option<Diet>,
+    ) -> Result<Self, RecipeError> {
         let children = check_tree(&segments)?;
         for (i, s) in segments.iter().enumerate() {
             check_fields(i, s, &segments)?;
         }
+        if parts.len() > MAX_PARTS {
+            return Err(RecipeError::TooManyParts { count: parts.len() });
+        }
+        if let Some(part) = parts.iter().position(|p| !p.is_valid(&segments)) {
+            return Err(RecipeError::BadPart { part });
+        }
+        if parts.iter().filter(|p| p.kind == PartKind::Mouth).count() > 1 {
+            return Err(RecipeError::SeveralMouths);
+        }
+        let (segments, parts) = canonical_order(&segments, &children, &parts);
         let recipe = Self {
-            segments: canonical_order(&segments, &children),
+            segments,
+            parts,
+            diet,
         };
         let bones = recipe.bone_count();
         if bones > MAX_BONES {
@@ -160,6 +193,16 @@ impl Recipe {
     /// Segments en ordre canonique : un parent précède toujours ses enfants, la racine est en 0.
     pub fn segments(&self) -> &[Segment] {
         &self.segments
+    }
+
+    /// Pièces de surface écrites, en ordre canonique. Voir [`crate::part::worn`] pour celles que
+    /// le corps porte vraiment.
+    pub fn parts(&self) -> &[Part] {
+        &self.parts
+    }
+
+    pub fn diet(&self) -> Option<Diet> {
+        self.diet
     }
 
     fn bone_count(&self) -> usize {
@@ -234,10 +277,18 @@ fn check_fields(i: usize, s: &Segment, all: &[Segment]) -> Result<(), RecipeErro
     Ok(())
 }
 
-fn canonical_order(segments: &[Segment], children: &[Vec<usize>]) -> Vec<Segment> {
+fn canonical_order(
+    segments: &[Segment],
+    children: &[Vec<usize>],
+    parts: &[Part],
+) -> (Vec<Segment>, Vec<Part>) {
     /// Clé d'un sous-arbre : (profondeur, gènes) de chaque nœud, en profondeur d'abord.
+    /// Puis les pièces de chaque nœud, qui ne départagent que des sous-arbres de mêmes gènes.
     /// Deux sous-arbres de même clé sont identiques, donc interchangeables.
-    type Key = Vec<(u8, [u8; crate::codec::GENE_BYTES])>;
+    type Key = (
+        Vec<(u8, [u8; crate::codec::GENE_BYTES])>,
+        Vec<Vec<[u8; crate::codec::PART_BYTES]>>,
+    );
 
     // La récursion est bornée par MAX_SEGMENTS.
     fn visit(
@@ -245,32 +296,47 @@ fn canonical_order(segments: &[Segment], children: &[Vec<usize>]) -> Vec<Segment
         depth: u8,
         segments: &[Segment],
         children: &[Vec<usize>],
+        parts: &[Part],
     ) -> (Key, Vec<usize>) {
         let mut subtrees: Vec<_> = children[i]
             .iter()
-            .map(|c| visit(*c, depth + 1, segments, children))
+            .map(|c| visit(*c, depth + 1, segments, children, parts))
             .collect();
         subtrees.sort();
-        let mut key = vec![(depth, crate::codec::gene_bytes(&segments[i]))];
+        let own = parts.iter().filter(|p| usize::from(p.place.segment) == i);
+        let mut own: Vec<_> = own.map(crate::codec::part_bytes).collect();
+        own.sort_unstable();
+        let mut key = (
+            vec![(depth, crate::codec::gene_bytes(&segments[i]))],
+            vec![own],
+        );
         let mut order = vec![i];
         for (k, o) in subtrees {
-            key.extend(k);
+            key.0.extend(k.0);
+            key.1.extend(k.1);
             order.extend(o);
         }
         (key, order)
     }
 
     let root = segments.iter().position(|s| s.parent.is_none());
-    let (_, order) = visit(root.unwrap_or(0), 0, segments, children);
+    let (_, order) = visit(root.unwrap_or(0), 0, segments, children, parts);
     let mut new_index = vec![0u8; segments.len()];
     for (new, old) in order.iter().enumerate() {
         new_index[*old] = new as u8;
     }
-    order
-        .iter()
-        .map(|old| Segment {
-            parent: segments[*old].parent.map(|p| new_index[usize::from(p)]),
-            ..segments[*old]
-        })
-        .collect()
+    let moved = order.iter().map(|old| Segment {
+        parent: segments[*old].parent.map(|p| new_index[usize::from(p)]),
+        ..segments[*old]
+    });
+    let parts = parts.iter().map(|p| Part {
+        place: Place {
+            segment: new_index[usize::from(p.place.segment)],
+            ..p.place
+        },
+        ..*p
+    });
+    let mut parts: Vec<Part> = parts.collect();
+    parts.sort_unstable_by_key(crate::codec::part_bytes);
+    (moved.collect(), parts)
 }

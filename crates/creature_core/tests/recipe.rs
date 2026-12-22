@@ -1,8 +1,9 @@
 use creature_core::codec::{FORMAT_VERSION, MAX_ENCODED_BYTES};
 use creature_core::recipe::{MAX_BONES, MAX_SEGMENTS};
 use creature_core::{
-    decode, encode, random_recipe, Capabilities, DecodeError, Direction, Layout, Profile, Recipe,
-    RecipeError, Segment, SegmentKind, Side, SplitMix64, Stats, Tissue,
+    decode, encode, random_recipe, Capabilities, DecodeError, Diet, Direction, Layout, Part,
+    PartKind, Place, Profile, Recipe, RecipeError, Segment, SegmentKind, Side, SplitMix64, Stats,
+    Tissue,
 };
 
 fn segment(parent: Option<u8>, kind: SegmentKind, direction: [i32; 3]) -> Segment {
@@ -109,7 +110,11 @@ fn golden_bytes_do_not_change() {
     let mut v2 = v1.to_vec();
     v2[4] = 2;
     v2.extend(tissue);
-    assert_eq!(encode(&recipe), v2);
+    let mut v3 = v2.clone();
+    v3[4] = 3;
+    v3.extend([0, 0]);
+    assert_eq!(encode(&recipe), v3);
+    assert_eq!(decode(&v2), Ok(recipe.clone()));
     assert_eq!(decode(&v1), Ok(recipe));
 }
 
@@ -118,6 +123,75 @@ fn format_1_is_still_read_with_default_tissue() {
     for recipe in corpus() {
         assert_eq!(decode(&to_v1(&encode(&recipe))), Ok(recipe));
     }
+}
+
+fn part(kind: PartKind, segment: u8, (attach, angle): (u8, u8), size: u16) -> Part {
+    Part {
+        kind,
+        place: Place {
+            segment,
+            attach,
+            angle,
+        },
+        size,
+        mirrored: kind == PartKind::Eye,
+    }
+}
+
+#[test]
+fn parts_are_canonical_and_checked() {
+    // Deux branches jumelles : seules les pièces les départagent.
+    let twin = |parent| segment(Some(parent), SegmentKind::Axis, [0, 1, 2]);
+    let tree = vec![
+        segment(None, SegmentKind::Axis, [0, 0, 1]),
+        twin(0),
+        twin(0),
+    ];
+    let on = |i: u8| {
+        vec![
+            part(PartKind::Mouth, i, (255, 128), 90),
+            part(PartKind::Eye, i, (100, 48), 30),
+            part(PartKind::Eye, 0, (20, 60), 12),
+        ]
+    };
+    let make = |parts| Recipe::with_parts(tree.clone(), parts, Some(Diet::Grazer));
+    let recipe = make(on(1)).unwrap();
+    let mut shuffled = on(2);
+    shuffled.reverse();
+    assert_eq!(encode(&recipe), encode(&make(shuffled).unwrap()));
+    let bytes = encode(&recipe);
+    assert_eq!(decode(&bytes).as_ref(), Ok(&recipe));
+    let mut unknown = bytes.clone();
+    unknown[6 + 3 * 37] = 9;
+    assert_eq!(decode(&unknown), Err(DecodeError::UnknownTrailer));
+    assert!(matches!(
+        decode(&bytes[..bytes.len() - 1]),
+        Err(DecodeError::LengthMismatch { .. })
+    ));
+
+    let bad = Err(RecipeError::BadPart { part: 0 });
+    for wrong in [
+        part(PartKind::Mouth, 9, (255, 128), 90),
+        part(PartKind::Mouth, 1, (255, 50), 90),
+        part(PartKind::Eye, 1, (100, 200), 30),
+        part(PartKind::Eye, 1, (100, 48), 0),
+    ] {
+        assert_eq!(make(vec![wrong]), bad);
+    }
+    // Chaque octet abîmé : refus typé, ou recette saine, jamais de plantage.
+    for at in 6..bytes.len() {
+        for value in [0, 1, 2, 3, 127, 128, 200, 255] {
+            let mut hostile = bytes.clone();
+            hostile[at] = value;
+            if let Ok(recipe) = decode(&hostile) {
+                assert_eq!(encode(&recipe), hostile);
+                Capabilities::of(&recipe);
+            }
+        }
+    }
+
+    let mouth = on(1)[0];
+    assert_eq!(make(vec![mouth, mouth]), Err(RecipeError::SeveralMouths));
 }
 
 #[test]

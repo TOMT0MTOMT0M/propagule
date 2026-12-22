@@ -13,6 +13,25 @@ pub(crate) fn icbrt(value: u128) -> u64 {
     root as u64
 }
 
+/// Longueur d'un vecteur unitaire.
+pub(crate) const UNIT: i64 = 1 << 14;
+
+/// Sinus en [`UNIT`], l'angle étant compté en `half` pas pour un demi-tour. Formule de Bhaskara :
+/// erreur sous 0,002, et une symétrie exacte.
+pub(crate) fn sin_turn(step: i64, half: i64) -> i64 {
+    let step = step.rem_euclid(2 * half);
+    if step > half {
+        return -sin_turn(step - half, half);
+    }
+    let p = step * (half - step);
+    UNIT * 16 * p / (5 * half * half - 4 * p)
+}
+
+pub(crate) fn cos_turn(step: i64, half: i64) -> i64 {
+    // `half` est pair partout où on s'en sert.
+    sin_turn(step + half / 2, half)
+}
+
 /// Masses couvertes par les tables : 2^0 à 2^27 g, soit 134 t.
 const OCTAVES: usize = 28;
 

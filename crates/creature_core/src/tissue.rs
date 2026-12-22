@@ -33,6 +33,7 @@ macro_rules! gene_enum {
         }
     };
 }
+pub(crate) use gene_enum;
 
 gene_enum!(
     /// Articulation entre un segment et son parent.

@@ -20,6 +20,7 @@ pub mod refine;
 pub mod samples;
 pub mod skeleton;
 pub mod skin;
+pub mod trame;
 pub mod veil;
 
 pub use coat::{dress, Coat, Dressed, Pattern};
@@ -27,3 +28,4 @@ pub use fast_surface_nets::glam;
 pub use mesher::{build, CreatureMesh, MeshError, Quality};
 pub use skeleton::{Bone, Skeleton};
 pub use skin::{SkinWeights, INFLUENCES};
+pub use trame::{compose, TrameChoices};
