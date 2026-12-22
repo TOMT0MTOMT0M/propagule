@@ -18,7 +18,7 @@ Ordre ensuite : W2, puis M1 (moteur de traces), M2, M3.
 
 **Blender** : trouvé à `T:\blander\blender.exe`, version 5.0.1 (l'entrée du registre pointe encore sur une 2.93 désinstallée). Utilisé sans fenêtre, par scripts gardés dans `tools/blender/` ; aucun module ni serveur installé.
 
-**Options vidéo** (demande de Tom) : chaque effet nouveau porte une clé de profil (`PROFILES` de `landscape_proof.gd`) ; `dir-jeu` fait le menu, `dir-technique` mesure.
+**Options vidéo** (demande de Tom) : `dir-jeu` fournit `video_shadows`, `video_grass`, `video_clouds`, `video_effects` (0 à 3) et `video_scale` par `Settings.value()` (`res://ui/settings.gd`) et le signal `video_changed(key, value)`. **À faire après le retour de W1** (qui tient `landscape_proof.gd`) : lire ces clés à la place du profil global (ombres : atlas, portée, contact ; herbe : densité, étendue, brins ; effets : occlusion, brouillard, pas de reflet, SDFGI, flou, SSIL, reflet du ciel, hexagones ; nuages : plus tard) et ne plus imposer l'échelle 3D (`:181-183`), que le menu décide. Correspondance envoyée à `dir-jeu` le 22/12.
 
 ### Lot « modèles » (retour de Tom : objets « buggés, clippés »)
 Pose correcte sur le relief (hauteur sous l'emprise, enfoncement, inclinaison), plus de traversées (distances minimales, rien dans l'abri), formes moins anguleuses, puis première famille de rochers et galets fabriqués par calcul dans Blender (GLB, moins de 3 000 triangles), gardée seulement si elle est nettement meilleure à l'image.
