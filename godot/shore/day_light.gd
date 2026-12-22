@@ -78,7 +78,7 @@ func apply(hour: float, rise := 0.0) -> void:
 	_land._contact.sun = sun.basis.z
 	var air: Environment = _land._environment
 	air.background_energy_multiplier = lerpf(1.0, 0.075, night)
-	air.ambient_light_color = NIGHT_AIR.lerp(AURORA_AIR, 0.5 * aurora * night)
+	air.ambient_light_color = NIGHT_AIR.lerp(AURORA_AIR, 0.2 * aurora * night)
 	air.ambient_light_sky_contribution = 1.0 - 0.92 * night
 	air.ambient_light_energy = lerpf(air.ambient_light_energy, NIGHT_POWER, night)
 	_set_bounce(air, night)
