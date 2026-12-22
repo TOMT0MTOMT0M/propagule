@@ -86,13 +86,15 @@ void vertex() {
 		float dry = meadow_dry(a, b, o.xz);
 		// Une touffe partage sa teinte ; le brin n'y ajoute qu'un écart faible.
 		float clump = tone_noise(o.xz * 1.9 + 11.0);
-		vec3 fresh = meadow_tint(a, b, o.xz) * (0.62 + 0.62 * clump) * (0.82 + 0.36 * rnd.w);
+		// Sécheresse et teinte du pré : une fois par sommet, pas trois (onze bruits de moins).
+		vec3 field = meadow_tint_dry(dry, o.xz);
+		vec3 fresh = field * (0.62 + 0.62 * clump) * (0.82 + 0.36 * rnd.w);
 		fresh = mix(fresh, fresh * vec3(0.78, 1.04, 1.10), smoothstep(0.55, 0.85, clump) * (1.0 - dry));
 		float straw = step(0.97 - 0.34 * dry, fract(rnd.w * 7.3 + COLOR.r));
 		tint = mix(fresh, tip_color * site_straw * 6.0 * (0.45 + 0.35 * rnd.z), max(straw * 0.6, t * t * (0.05 + 0.20 * dry)));
 		tint = mix(tint, mix(vec3(0.075, 0.098, 0.030), tip_color * 0.6, t * 0.45), reed);
 		tint = mix(tint, vec3(0.145, 0.108, 0.062) * (0.7 + 0.6 * rnd.z), dead * 0.9);
-		soil = meadow_tint(a, b, o.xz) * 0.8;
+		soil = field * 0.8;
 		snowy = max(snow_cover(o + vec3(local.x, a.x - o.y, local.z), 0.85), frost_at(o + vec3(local.x, 0.0, local.z), 0.86) * 0.8);
 		up_blade = t;
 		rise = local.y;

@@ -62,15 +62,23 @@ float meadow(vec4 a, vec4 b, float z) {
 }
 
 // 0 : pré gras, 1 : paille. Le relief décide, l'eau reverdit, plaques et zones cassent l'uniformité.
-float meadow_dry(vec4 a, vec4 b, vec2 w) {
-	vec2 zones = tone_zones(w);
+// `zones` : `tone_zones(w)`, à passer quand l'appelant l'a déjà calculé (cinq bruits).
+float meadow_dry_zoned(vec4 a, vec4 b, vec2 w, vec2 zones) {
 	float bank = smoothstep(2.2, 0.3, a.x - river_level(w.y));
 	return clamp(0.52 - a.y * 1.1 + (b.w - 0.5) * 0.6 + zones.x * 1.1 + zones.y * 1.3 - bank * 0.45, 0.0, 1.0);
 }
 
-vec3 meadow_tint(vec4 a, vec4 b, vec2 w) {
-	float dry = meadow_dry(a, b, w);
+float meadow_dry(vec4 a, vec4 b, vec2 w) {
+	return meadow_dry_zoned(a, b, w, tone_zones(w));
+}
+
+// La teinte du pré pour une sécheresse déjà connue (`meadow_dry`) : elle n'est pas recalculée.
+vec3 meadow_tint_dry(float dry, vec2 w) {
 	vec3 color = dry < 0.55 ? mix(site_lush, site_plain, dry / 0.55) : mix(site_plain, site_straw, (dry - 0.55) / 0.45);
 	// Quelques plaques roussies.
 	return mix(color, site_burnt, smoothstep(0.70, 0.86, tone_noise(w * 0.19 + 53.0)) * 0.55);
+}
+
+vec3 meadow_tint(vec4 a, vec4 b, vec2 w) {
+	return meadow_tint_dry(meadow_dry(a, b, w), w);
 }

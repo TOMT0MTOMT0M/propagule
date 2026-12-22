@@ -251,6 +251,12 @@ void fragment() {
 				// En vue rasante, le trajet est borné : sinon la matière glisse.
 				float fall = max(facing, 0.22);
 				int steps = int(mix(18.0, 9.0, smoothstep(0.2, 0.9, facing)));
+				// Pas adaptatif : les hauteurs sont lues à un mip dont le texel vaut `cell` mètres.
+				// Chercher plus fin qu'un demi-texel relit la même pente ; le trajet, mesuré dans
+				// le plan de la matière, ne demande donc pas plus de pas que de demi-texels.
+				float cell = max(texel, 1.0 / max(g.scale.x, g.scale.y)) * 1.7411 / float(textureSize(layers, 0).x);
+				float span = deepest / fall * length(relief_plane(look, g.view));
+				steps = clamp(int(ceil(span / cell * 2.0)) + 1, 2, steps);
 				float stride = deepest / fall / float(steps);
 				float t = 0.0;
 				float gap = relief_depth(g, world) * raised; // du rayon au sol
@@ -287,7 +293,18 @@ void fragment() {
 				crest *= min(1.0, 0.7 / (length(crest) + 1e-4));
 			}
 		}
-		for (int i = 0; i < 5; i++) {
+		// Ordre de lecture : les matières qui dominent d'abord (roche, mousse, galets, limon, litière).
+		// Une matière qui, même à sa plus grande hauteur, resterait sous la plus haute déjà lue de
+		// plus que la marge du mélange a un poids final nul : elle n'est pas lue du tout. Le résultat
+		// est le même au bit près. Exceptions : le limon près de l'eau (sa hauteur règle le film) et
+		// le grain fin, qui compare les poids entre eux.
+		const int ORDER[5] = int[5](2, 1, 3, 4, 0);
+		bool skip_ok = !(fine_grain > 0.0 && dist < 3.0);
+		for (int o = 0; o < 5; o++) {
+			int i = ORDER[o];
+			if (w[i] > 0.02 && skip_ok && w[i] * 1.25 <= top - 0.16 && (i != 4 || over >= 0.16)) {
+				w[i] = 0.0;
+			}
 			if (w[i] > 0.02) {
 				float near_hex = hex * smoothstep(0.15, 0.35, w[i] / lead);
 				bool stone = i == 2;
@@ -385,7 +402,10 @@ void fragment() {
 		}
 		// Au-delà de la portée des brins, le sol prend la teinte moyenne du pré.
 		float far_mix = grass * smoothstep(grass_reach * 0.3, grass_reach * 0.95, dist);
-		color = mix(color, meadow_tint(a, b, world.xz) * 0.85, far_mix);
+		// Nulle de près : la teinte n'est calculée que là où elle entre, avec les zones déjà lues.
+		if (far_mix > 0.0) {
+			color = mix(color, meadow_tint_dry(meadow_dry_zoned(a, b, world.xz, zones), world.xz) * 0.85, far_mix);
+		}
 		ao *= mix(1.0, 0.62, grass * (1.0 - smoothstep(10.0, 60.0, dist)));
 		// Grain : une troisième échelle, lisible seulement au ras du sol.
 		if (fine_grain > 0.0 && dist < 3.0) {
@@ -426,8 +446,12 @@ void fragment() {
 		}
 		// Bande mouillée : plus sombre et plus lisse.
 		// Bande irrégulière de 10 à 40 cm au-dessus de l'eau.
-		float ragged = tone_noise(world.xz * 1.7) * 0.65 + tone_noise(world.xz * 6.3) * 0.35;
-		float wet = 1.0 - smoothstep(0.02, 0.10 + 0.45 * ragged, over);
+		// Au-dessus de 55 cm la bande vaut toujours zéro : ses deux bruits ne sont pas calculés.
+		float wet = 0.0;
+		if (over < 0.55) {
+			float ragged = tone_noise(world.xz * 1.7) * 0.65 + tone_noise(world.xz * 6.3) * 0.35;
+			wet = 1.0 - smoothstep(0.02, 0.10 + 0.45 * ragged, over);
+		}
 		wet = max(wet, smoothstep(0.75, 1.0, damp) * 0.45);
 		float ash = site_ash * smoothstep(1.0, 0.5, length(b.xy)) * smoothstep(0.05, 0.2, over);
 		if (ash > 0.0) {
