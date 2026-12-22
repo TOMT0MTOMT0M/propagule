@@ -149,3 +149,7 @@ rust.write(skeleton, position)
 ## Rame dans l'eau comparée (22/12/2026, 21 h 20)
 
 `flight_film.tscn -- --swimmer=N --trace=dossier` (sans fenêtre : `--headless` suffit pour une trace) envoie le corps N à la mare à la place de la Dalle. Corps 0, 5 et 6 (nage « rame ») : environ 650 images dans l'eau chacun, plongée et remontée comprises. Rejeu : `RIG: PASS`, écart au pire 0,19 mm et 0,07°, 9 à 12 µs par image. Il ne reste de jamais comparé que le regard sans cible et la reprise après une valeur non finie.
+
+## `BodyRig.lead` : mouvement donné par le script (22/12/2026, 21 h 30)
+
+`lead(values: PackedFloat64Array) -> bool` : x et z du sol, puis les champs `MOTION` de `rig_trace.gd` (26 valeurs lues, jusqu'à `under`). Après cet appel, `reset` et `advance` lisent ce mouvement au lieu de celui du `CreatureBody`. Prévu pour l'Affût et l'Aplomb (`beast_motor.gd`). **Pas encore branché dans `rig.gd`** : `shore_cast.gd` change aussi `motor.draft`, que la pose Rust tire des capacités de la recette ; à comparer sur une trace de la rive avant de basculer ces deux corps.

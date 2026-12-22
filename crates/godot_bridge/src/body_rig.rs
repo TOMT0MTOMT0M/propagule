@@ -25,6 +25,8 @@ use crate::walker::{Air, Walker};
 
 /// Valeurs par pas dans `footfalls()`.
 const FOOTFALL: usize = 8;
+/// Valeurs lues par `lead` : deux de position, puis `MOTION` de `rig_trace.gd` jusqu'à `under`.
+const LED: usize = 26;
 
 /// La pose d'un corps. Une instance par corps.
 #[derive(GodotClass)]
@@ -37,6 +39,8 @@ struct BodyRig {
     /// toutes les couches, corps solides seulement, aucune exclusion, pas d'impact de l'intérieur.
     ray: Option<Gd<PhysicsRayQueryParameters3D>>,
     warned: Cell<bool>,
+    /// Mouvement donné par le script (`lead`), à la place de celui du corps.
+    led: Option<Motion>,
 }
 
 #[godot_api]
@@ -79,6 +83,47 @@ impl BodyRig {
             }
             Err(why) => self.refuse(&format!("setup: {why}")),
         }
+    }
+
+    /// Pour un corps que le script place lui-même (`beast_motor.gd`), sans `CreatureBody.advance` :
+    /// le mouvement que liront `reset` et `advance` jusqu'au prochain `lead`. `values` : x et z du
+    /// sol, puis les champs `MOTION` de `rig_trace.gd`, dans cet ordre. Faux si la liste est trop
+    /// courte ; le mouvement du corps reste alors lu.
+    #[func]
+    fn lead(&mut self, values: PackedFloat64Array) -> bool {
+        let v = values.as_slice();
+        if v.len() < LED {
+            return self.refuse("lead: too few values");
+        }
+        self.led = Some(Motion {
+            position: [v[0] as f32, v[1] as f32],
+            heading: v[2],
+            speed: v[3],
+            turn_rate: v[4],
+            acceleration: v[5],
+            air: match v[6] as i32 {
+                0 => rig::Air::Ground,
+                1 => rig::Air::Coil,
+                _ => rig::Air::Flight,
+            },
+            height: v[7],
+            rise: v[8],
+            floor_height: v[9],
+            coil: v[10],
+            breath: v[11],
+            swimming: v[13] != 0.0,
+            flying: v[14] != 0.0,
+            bank: v[15],
+            pitch: v[16],
+            flap: v[19],
+            beat: v[20],
+            tuck: v[21],
+            brake: v[22],
+            load: v[23],
+            altitude: v[24],
+            under: v[25] != 0.0,
+        });
+        true
     }
 
     /// Repose le corps, immobile et sans mémoire, là où `CreatureBody.place_at` vient de le mettre
@@ -247,7 +292,7 @@ impl BodyRig {
             return Err("no body, call setup first");
         };
         let mut space = space.ok_or("no physics space")?;
-        let motion = body.bind().motion();
+        let motion = self.led.unwrap_or_else(|| body.bind().motion());
         if !is_sound(&motion) {
             return Err("the motion is not finite");
         }
