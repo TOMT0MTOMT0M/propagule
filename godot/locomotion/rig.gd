@@ -81,6 +81,7 @@ var _gaze_velocity := Vector2.ZERO
 var _gaze_goal := Vector2.ZERO
 var _steady_height := 0.0
 var _neck_lift := 0.0
+var _gasp := 0.0
 var _time := 0.0
 var _moving := 0.0
 var _velocity := Vector3.ZERO
@@ -425,7 +426,9 @@ func _advance_supports(motor: Motor, delta: float) -> void:
 		var width := absf(plan.legs[girdle.legs[0]].contact.x)
 		support.yaw = lerpf(support.yaw, twist * 0.5 * 0.20, blend)
 		support.roll = lerpf(support.roll, clampf(lean, -1.0, 1.0) * 0.085, blend)
-		support.sway = lerpf(support.sway, lean * width * 0.16 * (1.0 - 0.6 * gait.run), blend)
+		# Au repos, le poids passe lentement d'un côté à l'autre.
+		var idle := sin(_time * 0.37 + i * 0.9) * width * 0.12 * (1.0 - _moving)
+		support.sway = lerpf(support.sway, lean * width * 0.16 * (1.0 - 0.6 * gait.run) + idle, blend)
 	_advance_attitude(motor, delta)
 	_steady_height = lerpf(_steady_height, _mean_height(), 1.0 - exp(-4.0 * delta))
 
@@ -826,6 +829,9 @@ func _pose_tail(delta: float) -> void:
 		var from := _carried(bone.parent, bone.head)
 		var sway := -_supports[0].yaw * 0.55 * sin(PI * along)
 		sway += sin(_time * 0.8 - k * 0.55) * 0.05 * along - _bend * 0.5 * along
+		# Au repos, la queue fouette par moments.
+		var flick := pow(maxf(sin(_time * 0.53), 0.0), 14.0) * (1.0 - _moving)
+		sway += sin(_time * 9.0 - k * 0.8) * 0.22 * along * flick
 		var aim := (carry * Basis(Vector3.UP, sway) * bone.direction()).normalized()
 		var goal := from + aim * bone.length()
 		var w := lerpf(18.0, 9.0, along) / pow(plan.hip_height, 0.4)
@@ -884,14 +890,17 @@ func _pose_head(motor: Motor, delta: float) -> void:
 	var chest := plan.trunk[-1]
 	var root := _carried(chest, plan.bones[chest].tail)
 	_advance_gaze(motor, root, delta)
+	# À bout de souffle, le cou tombe et la tête hoche au rythme du halètement.
+	_gasp = lerpf(_gasp, clampf((0.85 - motor.breath) / 0.6, 0.0, 1.0), 1.0 - exp(-3.0 * delta))
 	if not plan.neck.is_empty():
 		_pose_neck(motor, root, chest, skull)
 	var at := _carried(skull.parent, skull.head)
 	# La tête garde son assiette dans le monde : ni le tangage ni le roulis du corps n'y arrivent.
 	var steady := (
 		Basis(Vector3.UP, motor.heading + _gaze.x)
-		* Basis(Vector3.RIGHT, -_gaze.y + _pitch * 0.15)
-		* Basis(Vector3.BACK, _roll * 0.25 - _gaze.x * 0.10)
+		* Basis(Vector3.RIGHT, -_gaze.y + _pitch * 0.15 + _gasp * (0.16 + 0.09 * sin(_time * 9.0)))
+		# Au calme, la tête se penche de temps en temps, comme pour écouter.
+		* Basis(Vector3.BACK, _roll * 0.25 - _gaze.x * 0.10 + pow(sin(_time * 0.29), 7.0) * 0.30 * (1.0 - _moving))
 	)
 	_turned[plan.head] = steady
 	pose[plan.head] = Transform3D(steady * skull.rest.basis, at)
@@ -905,7 +914,7 @@ func _pose_neck(motor: Motor, root: Vector3, chest: int, skull: Plan.Bone) -> vo
 	var ahead := rest_root - plan.center
 	calm += Basis(Vector3.UP, motor.heading) * Vector3(0, ahead.y, ahead.z)
 	var swing := Basis(Vector3.UP, motor.heading + _gaze.x * 0.45)
-	var lowered := Basis(Vector3.RIGHT, 0.28 * gait.run - _gaze.y * 0.35)
+	var lowered := Basis(Vector3.RIGHT, 0.28 * gait.run - _gaze.y * 0.35 + 0.22 * _gasp)
 	var stable := calm + swing * lowered * arm
 	var rigid := root + _turned[chest] * arm
 	# La nuque reste à portée du garrot : au saut, la tête part avec le corps.

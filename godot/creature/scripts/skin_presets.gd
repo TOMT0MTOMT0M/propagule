@@ -197,6 +197,7 @@ const WALKERS: Array[Dictionary] = [
 			"mud_height": 0.30,
 			"lichen": 1.0,
 			"lichen_size": 0.16,
+			"lichen_glow": 0.30,
 			"scars": 1.0,
 			"scar_size": 0.28,
 			"face_mask": 0.92,

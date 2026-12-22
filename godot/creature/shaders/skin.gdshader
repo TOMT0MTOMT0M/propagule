@@ -55,6 +55,7 @@ uniform float lichen = 0.0; // croûte symbiotique sur le dos
 uniform float lichen_size = 0.09;
 uniform vec3 lichen_color : source_color = vec3(0.36, 0.42, 0.26);
 uniform vec3 lichen_dark : source_color = vec3(0.10, 0.15, 0.07);
+uniform float lichen_glow = 0.0; // spores pâles, visibles à la brune
 uniform float scars = 0.0;
 uniform float scar_size = 0.20;
 uniform float innards = 0.0; // organes vus au travers des flancs
@@ -214,6 +215,7 @@ void fragment() {
 		grad += cut.yzw * sign(cut.x) * vec3(3.2, 0.9, 1.1) / scar_size * scar * 0.004;
 	}
 	float crust = 0.0;
+	float spore = 0.0;
 	if (lichen > 0.0) {
 		vec4 a = noise_d(rest / lichen_size);
 		vec4 b = noise_d(rest / (lichen_size * 0.28) + 9.0);
@@ -223,6 +225,7 @@ void fragment() {
 		vec3 growth = mix(lichen_dark, lichen_color, smoothstep(-0.25, 0.3, b.x + c.x * 0.7));
 		growth = mix(growth, lichen_color * 1.7, smoothstep(0.22, 0.38, c.x) * 0.6);
 		col = mix(col, growth, crust);
+		spore = smoothstep(0.30, 0.44, c.x) * crust * lichen_glow;
 		grad += (b.yzw / (lichen_size * 0.28) * 0.006 + c.yzw / (lichen_size * 0.09) * 0.003) * lichen_size * crust * 3.0;
 	}
 	float lamp = 0.0;
@@ -331,7 +334,7 @@ void fragment() {
 	}
 
 	ALBEDO = clamp(col, vec3(0.004), vec3(0.9));
-	EMISSION = glow_color * lamp;
+	EMISSION = glow_color * lamp + vec3(0.55, 0.85, 0.30) * spore;
 	NORMAL = n;
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
 	SPECULAR = mix(0.42, 0.55, film) * (1.0 - crease * 0.6) * (1.0 - shade * 0.7);

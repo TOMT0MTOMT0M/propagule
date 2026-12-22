@@ -261,7 +261,7 @@ func _grow_lichen(plan: RefCounted, u: float, head: float, back: float, chest: f
 	material("frond", {"root_color": Color(0.07, 0.09, 0.03), "tip_color": Color(0.34, 0.40, 0.16),
 		"sway": 0.16, "droop": 0.55})
 	material("bloom", {"root_color": Color(0.10, 0.08, 0.04), "tip_color": Color(0.55, 0.16, 0.10),
-		"sway": 0.30, "glow": 0.35, "glow_color": Color(1.0, 0.55, 0.25)})
+		"sway": 0.30, "glow": 1.3, "glow_color": Color(1.0, 0.55, 0.25)})
 	material("barbel", {"root_color": Color(0.30, 0.24, 0.19), "tip_color": Color(0.55, 0.38, 0.30),
 		"sway": 0.18, "droop": 0.45})
 	for i in ridge_line(back - u * 0.2, chest, 30, u * 0.06):
@@ -289,7 +289,7 @@ func _grow_lichen(plan: RefCounted, u: float, head: float, back: float, chest: f
 	var middle: Vector3 = throat.head.lerp(throat.tail, 0.55)
 	var r: float = throat.radius_tail
 	sac(nearest(middle + Vector3.DOWN * r * 1.4), Vector3(r * 0.62, r * 0.55, r * 1.45), r * 0.52,
-		{"skin_color": Color(0.20, 0.13, 0.10), "vein_color": Color(0.10, 0.03, 0.03), "opacity": 1.0}, 1.4, 0.09)
+		{"skin_color": Color(0.20, 0.13, 0.10), "vein_color": Color(0.10, 0.03, 0.03), "opacity": 1.0}, 0.9, 0.09)
 
 
 ## Veilleur : une voile de peau sur l'échine et deux longues antennes.

@@ -245,6 +245,13 @@ func _roam(index: int, delta: float) -> void:
 
 func _look_around(index: int, delta: float) -> void:
 	var state := _wander[index]
+	# Ce qui file à côté attire le regard avant tout le reste.
+	var me := _creatures[index]
+	for other in _creatures:
+		var gap := other.motor.position.distance_to(me.motor.position)
+		if other != me and other.motor.speed > maxf(2.0, me.motor.speed + 1.0) and gap < 16.0:
+			me.rig.look_target = other.eye_point()
+			return
 	state.look -= delta
 	if state.look > 0.0:
 		return
