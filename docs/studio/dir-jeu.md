@@ -211,3 +211,9 @@ Aucune pour l'instant (aucun lot fini).
 - Des yeux placés sur une ligne laissent les pédoncules ou le mât hérités sans yeux.
 - Image figée de `Creature.setup` (0,35-0,45 s) : poids des voiles (`veil_rig.add_bones`, boucle GDScript sur tous les sommets) 175-195 ms ; organes et duvet 90-110 ms ; peau et yeux 50-65 ms.
 - `body_plan.gd` ne suit qu'une chaîne par racine de membre : une seconde paire de pattes sur le même bassin n'est posée par personne ; rustine chez moi : `godot/shore/orphan_drive.gd`, à retirer quand c'est corrigé.
+
+## Relevé de ronde (`dir-technique`, décision 89)
+
+Commits de code arrivés sans documentation dans le commit ou sans preuve `out/verif/pass-<commit>.txt` (`bash scripts/releve-commits.sh <révision>`). À régulariser par la direction ; une preuve arrive d'elle-même à la ronde suivante si HEAD passe.
+- 23/12, 0 h 54 : `0b91a07` (tuiles vides cachées) et `610fc5c` (tuiles en quarts) : vérifiés (`pass`), sans documentation dans le commit.
+- 23/12, 0 h 54 : `a811c4e` (petits objets du monde) : sans documentation ni preuve `out/verif/pass-*` à 0 h 54.

@@ -181,3 +181,8 @@ Pistes retenues de la recherche (agent Haiku, 22/12 ; liens non vérifiés un à
 ## Notes au producteur
 
 - 22/12, fin des lots 1, 3 et 5 : note envoyée. `verify.sh` lancé deux fois : `VERIFY: FAIL (cargo test)` les deux fois, sur des tests Rust hors du son (`server --test net` puis `core_sim --test opening`) ; la scène de fumée n'a donc pas tourné. Les lots sont « analysés, non vérifiés par `verify.sh` » : à relancer quand les tests Rust repassent. Extraits à faire écouter : `out/studio/son/01` à `03`, `06` à `13`.
+
+## Relevé de ronde (`dir-technique`, décision 89)
+
+Commits de code arrivés sans documentation dans le commit ou sans preuve `out/verif/pass-<commit>.txt` (`bash scripts/releve-commits.sh <révision>`). À régulariser par la direction ; une preuve arrive d'elle-même à la ronde suivante si HEAD passe.
+- 23/12, 0 h 54 : `27f13fd` (garde-fous des sons de mouvement) : documenté, sans preuve `out/verif/pass-*` à 0 h 54.

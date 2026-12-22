@@ -214,3 +214,9 @@ Règle proposée : la graine de la partie donne une graine météo, une graine d
 - **22/12, lot T étapes 1 à 3 : commité (`3a9b9f9`), images regardées par la direction, `verify.sh` pas encore lancé** (deux agents tiennent la fenêtre Godot ; à faire au prochain creux). Fait : normales tournées, relief à 1,0, pentes rocheuses sans couture, mélange par hauteur, pavage par hexagones (uniform `hex_tiling`, à relier au profil). Mon regard : gain net sur la pente rocheuse (fissures répétées disparues) et sur la berge (galets en relief, liseré disparu) ; vu de haut, le quadrillage a disparu ; le sol nu d'herbe rase reste un tapis vert mou, et la mousse garde un grain de tissu. Reste (étapes 4 à 6) : variation large, normales de détail, mousse à refaire, parallaxe, cailloux dispersés. À montrer à Tom : `out/essaim/dir-monde/textures/planche-avant-apres.png` (avant à gauche, après à droite).
 
 - Rien à montrer à Tom pour l'instant.
+
+## Relevé de ronde (`dir-technique`, décision 89)
+
+Commits de code arrivés sans documentation dans le commit ou sans preuve `out/verif/pass-<commit>.txt` (`bash scripts/releve-commits.sh <révision>`). À régulariser par la direction ; une preuve arrive d'elle-même à la ronde suivante si HEAD passe.
+- 23/12, 0 h 54 : `bbde11d` (teinte cuite de l'herbe) : vérifié, sans documentation dans le commit.
+- 23/12, 0 h 54 : `6a3c5cd` (shader du sol, carte de teinte) : sans documentation ni preuve `out/verif/pass-*` à 0 h 54.
