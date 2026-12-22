@@ -21,6 +21,16 @@ const DEFAULTS := {
 
 static var _values := {}
 static var _loaded := false
+static var _hub: Object
+
+
+## Signal `changed(key: String)` émis après chaque réglage modifié (clé vide : préréglage
+## changé, tout relire). Une scène s'y branche : `VideoSettings.changed().connect(_on_video)`.
+static func changed() -> Signal:
+	if _hub == null:
+		_hub = Object.new()
+		_hub.add_user_signal("changed", [{"name": "key", "type": TYPE_STRING}])
+	return Signal(_hub, "changed")
 
 
 static func value(key: String, fallback: Variant = null) -> Variant:
@@ -41,6 +51,7 @@ static func put(key: String, wanted: Variant) -> void:
 	_values[key] = wanted
 	_save()
 	apply()
+	changed().emit(key)
 
 
 ## Oublie un réglage séparé : la clé reprend la valeur du préréglage.
@@ -48,6 +59,7 @@ static func forget(key: String) -> void:
 	_load()
 	_values.erase(key)
 	_save()
+	changed().emit(key)
 
 
 ## Choisir un préréglage efface les réglages séparés des effets ; fenêtre et netteté restent.
@@ -58,6 +70,7 @@ static func choose_preset(preset: String) -> void:
 			_values.erase(key)
 	_values["preset"] = preset
 	_save()
+	changed().emit("")
 
 
 static func preset_index() -> int:
@@ -68,19 +81,24 @@ static func preset_index() -> int:
 ## s'il est donné (FSR 2 gardé à 100 % comme anticrénelage).
 static func apply(viewport: Viewport = null) -> void:
 	_load()
-	Engine.max_fps = int(value("max_fps"))
-	DisplayServer.window_set_vsync_mode(
-		DisplayServer.VSYNC_ENABLED if bool(value("vsync")) else DisplayServer.VSYNC_DISABLED
-	)
-	var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-	if bool(value("fullscreen")) != full:
-		DisplayServer.window_set_mode(
-			(
-				DisplayServer.WINDOW_MODE_FULLSCREEN
-				if bool(value("fullscreen"))
-				else DisplayServer.WINDOW_MODE_WINDOWED
-			)
+	# Limite d'images, synchronisation et plein écran ne sont touchés que si le joueur les a
+	# réglés : un `--max-fps` de lancement ou un banc de mesure garde la main sinon.
+	if has("max_fps"):
+		Engine.max_fps = int(value("max_fps"))
+	if has("vsync"):
+		DisplayServer.window_set_vsync_mode(
+			DisplayServer.VSYNC_ENABLED if bool(value("vsync")) else DisplayServer.VSYNC_DISABLED
 		)
+	if has("fullscreen"):
+		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		if bool(value("fullscreen")) != full:
+			DisplayServer.window_set_mode(
+				(
+					DisplayServer.WINDOW_MODE_FULLSCREEN
+					if bool(value("fullscreen"))
+					else DisplayServer.WINDOW_MODE_WINDOWED
+				)
+			)
 	if viewport != null:
 		viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
 		viewport.scaling_3d_scale = clampf(float(value("scale")), 0.5, 1.0)
