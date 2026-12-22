@@ -85,6 +85,8 @@ pub(super) struct Scene<'a> {
     pub dry: bool,
     /// Places que l'Aplomb survole. Vide : il tourne autour de sa proie.
     pub haunts: &'a [Vec2],
+    /// Portée de l'Affût à la place de [`SPRING`], eau basse.
+    pub spring: Option<i32>,
     pub pressure: &'a Pressure,
     /// Le répit est fini et le nombre de menaces permet d'en ouvrir une.
     pub open: bool,
@@ -203,7 +205,7 @@ impl Beast {
             }
             Phase::Lurk => {
                 let ready = scene.open && scene.called && reachable;
-                if ready && within(self.at, s.player, SPRING) {
+                if ready && within(self.at, s.player, scene.spring.unwrap_or(SPRING)) {
                     // Il vise où l'on est maintenant : bouger pendant l'annonce suffit.
                     self.aim = s.player;
                     self.from = self.at;

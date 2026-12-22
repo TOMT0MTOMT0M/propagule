@@ -22,7 +22,7 @@ pub struct Cast {
     pub grounds: [Vec<Vec2>; 4],
     /// Calme ou partie d'accueil : l'Aplomb ne corrige pas son piqué et se repose deux fois plus.
     pub gentle: bool,
-    /// Événement du jour. Sans effet pour l'instant (tranche 3).
+    /// Événement du jour ; ses effets sont dans `omens.rs`.
     pub event: Option<Event>,
 }
 
@@ -79,7 +79,8 @@ impl Shore {
         self.cast.as_ref()
     }
 
-    /// Ce chasseur est-il de la partie, entré, montré et dans ses heures ? Sinon il dort ou se
+    /// Ce chasseur est-il de la partie, entré, montré, dans ses heures, et laissé libre par
+    /// l'événement du jour ? Sinon il dort ou se
     /// tient à l'écart. Sans Donne, les jours de `Pressure` décident.
     pub fn awake(&self, kind: Kind) -> bool {
         let night = self.clock >= NIGHT;
@@ -93,6 +94,7 @@ impl Shore {
         };
         cast.is_drawn(kind)
             && !(kind == Kind::Sky && night)
+            && !self.held_back(kind)
             && (cast.hunter(kind))
                 .is_some_and(|h| self.config.day.max(1) >= h.enters && h.watch.covers(self.clock))
     }

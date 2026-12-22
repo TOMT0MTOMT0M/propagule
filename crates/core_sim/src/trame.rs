@@ -22,19 +22,26 @@ const RESERVE_CLOTH: i32 = 10;
 /// Le corps hérité, sans rien changer.
 pub const INHERITED: i32 = 60;
 /// Prix et faim d'une bouche ou d'yeux à leur plus grande taille, et cette taille.
+///
+/// Les prix se règlent ensemble : quatre choix forts (grande bouche, grands yeux, seconde paire,
+/// régime contraire). Le budget de base en paie deux, un budget de 120 en paie trois, le plus
+/// grand les paie tous.
 const MOUTH: Growth = Growth {
     largest: 160,
-    cloth: 8,
+    cloth: 16,
     hunger: 3,
 };
 const EYES: Growth = Growth {
     largest: 200,
-    cloth: 10,
+    cloth: 18,
     hunger: 4,
 };
-const EXTRA_PAIR: i32 = 12;
+const EXTRA_PAIR: i32 = 18;
 const EXTRA_PAIR_HUNGER: i32 = 3;
-const AGAINST_DIET: i32 = 10;
+const AGAINST_DIET: i32 = 16;
+/// L'étoffe non dépensée devient des réserves de départ, en pour cent d'une réserve pleine : tant
+/// au plus, atteint par le corps hérité au budget de base.
+pub const MOST_SPARE: i32 = 15;
 /// Un lieu sombre a déjà ouvert les yeux de la cellule : les agrandir y coûte moitié prix.
 const DIM_LIGHT: i32 = 70;
 
@@ -200,6 +207,14 @@ pub fn accept(budget: i32, price: i32) -> bool {
     price <= budget
 }
 
+/// Réserves de départ en plus, en pour cent d'une réserve pleine, de 0 à [`MOST_SPARE`]. À passer
+/// à [`Shore::stock`](crate::shore::Shore::stock).
+pub fn spare(budget: i32, price: i32) -> i32 {
+    let whole = BASE_BUDGET - INHERITED;
+    let left = budget.saturating_sub(price).clamp(0, whole);
+    left * MOST_SPARE / whole
+}
+
 impl World {
     /// Le vécu de la cellule de ce joueur, tel que la Trame le lit. À demander avant de fermer la
     /// partie de la cellule.
@@ -259,19 +274,19 @@ mod tests {
             diet: Some(Diet::Omnivore),
             ..kept
         };
-        assert_eq!(cost(against), 70);
+        assert_eq!(cost(against), 76);
         let four_eyes = Choices {
             eye_pairs: 2,
             ..kept
         };
-        assert_eq!((cost(four_eyes), upkeep(&cell, &four_eyes)), (72, 3));
+        assert_eq!((cost(four_eyes), upkeep(&cell, &four_eyes)), (78, 3));
         let big = Choices {
             mouth_size: 160,
             eyes_size: 200,
             ..kept
         };
-        assert_eq!((cost(big), upkeep(&cell, &big)), (78, 7));
-        assert_eq!(price(&cell, 5, &big), 73);
+        assert_eq!((cost(big), upkeep(&cell, &big)), (94, 7));
+        assert_eq!(price(&cell, 5, &big), 85);
         let small = Choices {
             mouth_size: 60,
             eyes_size: 60,
@@ -279,6 +294,53 @@ mod tests {
         };
         assert_eq!((cost(small), upkeep(&cell, &small)), (60, 0));
         assert!(accept(100, 100) && !accept(100, 101));
+    }
+
+    #[test]
+    fn a_plain_cell_pays_two_strong_choices_a_rich_one_more() {
+        let life = |surplus, reserves| CellLife {
+            tier: PHASE_GOAL_TIER,
+            surplus,
+            reserves,
+            ..CellLife::default()
+        };
+        let (plain, good) = (budget(&life(false, 0)), budget(&life(true, 100)));
+        let rich = budget(&CellLife {
+            tier: PHASE_GOAL_TIER + 1,
+            ..life(true, 100)
+        });
+        let cell = leanings(&life(false, 0));
+        // Chaque bit est un choix fort, sur un site clair (1) ou sombre (5).
+        for (site, mask) in [1, 5]
+            .into_iter()
+            .flat_map(|s| (0..16).map(move |m| (s, m)))
+        {
+            let has = |bit: u32| mask & (1 << bit) != 0;
+            let choices = Choices {
+                mouth_size: if has(0) { 160 } else { 100 },
+                eyes_size: if has(1) { 200 } else { 100 },
+                eye_pairs: if has(2) { 2 } else { 1 },
+                diet: has(3).then_some(Diet::Omnivore),
+                ..Choices::default()
+            };
+            let asked = price(&cell, site, &choices);
+            let count = u32::count_ones(mask);
+            let told = format!("site {site}, choices {mask:04b}: {asked}");
+            assert_eq!(accept(plain, asked), count <= 2, "{told}");
+            assert_eq!(accept(good, asked), count <= 3 || site == 5, "{told}");
+            assert!(accept(rich, asked), "{told}");
+        }
+    }
+
+    #[test]
+    fn cloth_left_over_becomes_reserves() {
+        assert_eq!(spare(BASE_BUDGET, INHERITED), 15);
+        assert_eq!(spare(MOST_BUDGET, INHERITED), 15);
+        assert_eq!(
+            (spare(100, 80), spare(100, 100), spare(100, 101)),
+            (7, 0, 0)
+        );
+        assert_eq!(spare(i32::MAX, i32::MIN), 15);
     }
 
     #[test]

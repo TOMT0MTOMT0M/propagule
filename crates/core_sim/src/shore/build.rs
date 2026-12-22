@@ -247,9 +247,10 @@ impl Shore {
     pub fn sight(&self, by: Kind) -> i32 {
         let day = i64::from(SIGHT[by as usize]);
         let night = self.body().map_or(1_000, |b| b.night_pm.min(1_000) as i64);
+        let night = self.night_sight(night);
         let dark = i64::from(self.clock.clamp(DUSK, NIGHT) - DUSK);
         let lost = (1_000 - night) * dark / i64::from(NIGHT - DUSK);
-        (day * (1_000 - lost) / 1_000) as i32
+        ((day * (1_000 - lost) / 1_000) as i32).min(self.haze(by))
     }
 
     /// Chasseurs signalés en ce moment : la Coureuse, l'Affût, l'Aplomb. Toujours vide sans corps
@@ -321,6 +322,7 @@ impl Shore {
                     Some(Diet::Omnivore) => 80,
                     None => 100,
                 };
+                let share = share * self.harvest(self.diet()) / 100;
                 (kind, MEALS[usize::from(kind)], share)
             }
             Meal::Nest(i) => {
@@ -389,7 +391,7 @@ impl Shore {
             let gap = to.length();
             let how = if present && self.sees(s, by, to, gap) {
                 Some(Notice::Seen)
-            } else if present && gap < EARSHOT[by as usize] {
+            } else if present && gap < EARSHOT[by as usize] * self.hearing() / 100 {
                 Some(Notice::Heard)
             } else {
                 pressing.then_some(Notice::Warned)

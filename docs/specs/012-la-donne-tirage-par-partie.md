@@ -147,3 +147,27 @@ Relief tiré par partie, sites nouveaux, règles des trois chasseurs manquants, 
 **Ce que Godot doit envoyer et lire** (`shore_stage.gd`, après le pont) : `temper` à `begin` ; `pools` (places au bord de l'eau, pour l'Affût) ; `set_cast` avec les chasseurs de `DealSim.describe()`, `drawn_ambush`, `drawn_sky`, les quatre listes de terrain ; lire `beasts[0]` et `beasts[1]` (`phase`, `at`, `height`, `aim`, `from`, `since`, `share`) et poser un corps là où la règle le dit, sans passer par le marcheur, avec un fondu au retour à la phase 0 ; dans `_drive_hunter`, quand `hunter_eager` est vrai et l'humeur 0, faire avancer la Coureuse à `cruise_speed` et non au pas (cause probable de « pas de chasseurs » : elle vient au pas de très loin).
 
 **Reste** : l'Affût annonce environ une fois pour cinq journées dans la mesure d'essai, à régler avec les vraies places ; effets des événements (tranche 3) ; espèces (tranche 4).
+
+## Tranche 3, part des règles, écrit le 22/12
+
+`crates/core_sim/src/shore/omens.rs` lit `Cast.event`, déjà donné par `set_cast`. Rien n'est sauvegardé en plus ; sans `Cast`, les journées témoins sont identiques. Le tirage n'a pas changé (`DEAL_VERSION` reste à 1). L'événement dure toute la journée, sauf le troupeau. Valeurs provisoires :
+
+| Événement | Effet dans la règle |
+|---|---|
+| Aurore | la perte de vue de la nuit est réduite de moitié |
+| Brume épaisse | Coureuse et Aplomb vus à 15 m au plus, Affût à 8 m ; l'Aplomb ne vole pas |
+| Nuit sans lune | portée de vue la nuit : 60 % de celle du corps |
+| Orage sec | bruit du joueur − 25 %, mais il entend les chasseurs de moitié moins loin ; l'Aplomb ne vole pas |
+| Crue | plan d'eau + 300 mm, nager coûte 300 au lieu de 200, mares croupies rincées |
+| Étiage | plan d'eau − 300 mm, nager coûte 150, détente de l'Affût 3,6 m au lieu de 5,2 |
+| Floraison | plantes : + 40 % de faim rendue |
+| Troupeau | de 90 à 240 s : bruit du joueur et ouïe à 50 %, aucun chasseur n'ouvre d'assaut |
+| Carcasse | la Coureuse y passe une ronde sur deux (places de `Build.carrion`) |
+| Éclosion d'insectes | plantes : + 40 % pour le mêle-tout seul |
+| Gel précoce | froid 30 s avant le crépuscule, × 1,25 (sans pousser la rigueur au-delà de 160) |
+| Éboulis | trotter et courir s'entendent 25 % plus loin |
+| Étoile filante, pluie d'étoiles, météorite, halo, arc-en-ciel | aucun |
+
+`Shore::water_shift()` dit de combien déplacer l'eau ; la règle ne l'ajoute pas à `Senses::depth`, qui doit venir de l'eau déplacée. `Shore::herd_passing()` dit quand le troupeau passe. Aucun événement ne raccourcit une annonce (testé pour les 17, avec reprise de sauvegarde).
+
+**Manque** : pont pour ces deux lectures ; plan d'eau, courant doublé, gué fermé, blocs de l'éboulis, corps de la carcasse, troupeau et annonces à l'écran et au son ; places de la carcasse à passer dans `carrion` le jour venu ; fuite des chasseurs à l'impact de la météorite (la règle ne connaît pas l'heure de l'impact). Les effets jouent dès que le pont est reconstruit, même si l'événement n'est pas encore montré.

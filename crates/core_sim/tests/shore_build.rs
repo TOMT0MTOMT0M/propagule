@@ -1,8 +1,9 @@
 //! Le corps composé dans la Trame change la rive : vue, bouche, régime (spec 011, tranche 1).
 
+use core_sim::deal::{Event, Ground, Hunter, Watch};
 use core_sim::shore::{
-    Build, Cause, Kind, Notice, Senses, Shore, ShoreConfig, ShoreEvent, Sighting, Source, Target,
-    CARRION, EGGS, NIGHT, WARNING,
+    Build, Cast, Cause, Kind, Notice, Senses, Shore, ShoreConfig, ShoreEvent, Sighting, Source,
+    Target, CARRION, EGGS, NIGHT, WARNING,
 };
 use core_sim::{Vec2, TICK_HZ};
 use creature_core::{Diet, Senses as BodySenses};
@@ -182,6 +183,52 @@ fn night_grass_and_overlap_change_how_far_one_sees() {
 }
 
 #[test]
+fn eyes_above_the_grass_keep_the_whole_view() {
+    // Par-dessus une herbe de 60 cm, de près puis de loin.
+    let told = |eye_height_mm: u64, grass: i32, gap: i32| {
+        let mut shore = shore(BodySenses {
+            eye_height_mm,
+            ..heir()
+        });
+        shore.look(Vec2 { x: 1, y: 0 }, grass);
+        shore.step(&Senses {
+            acting: false,
+            hunter: Vec2 { x: gap, y: 0 },
+            ..at(Vec2::default())
+        });
+        shore.sightings()[0].map(|s| s.how)
+    };
+    let seen = Some(Notice::Seen);
+    assert_eq!(
+        (told(700, 600, 45_000), told(500, 600, 45_000)),
+        (seen, None)
+    );
+    assert_eq!(
+        (told(700, 600, 11_000), told(500, 600, 11_000)),
+        (seen, seen)
+    );
+    assert_eq!(told(500, 0, 45_000), seen);
+}
+
+#[test]
+fn cloth_left_over_fills_the_first_morning_once() {
+    let morning = |day: u32, spare: i32| {
+        let mut shore = Shore::new(ShoreConfig { day, ..config() });
+        shore.stock(spare);
+        shore.stock(spare);
+        shore.reserves()
+    };
+    let plain = Shore::new(config()).reserves();
+    assert_eq!(morning(1, 0), plain);
+    assert_eq!(
+        morning(1, 15),
+        [plain[0] + 1_500, plain[1] + 1_500, plain[2]]
+    );
+    assert_eq!(morning(1, 90), morning(1, 15));
+    assert_eq!(morning(2, 15), plain);
+}
+
+#[test]
 fn a_grazer_and_an_omnivore_do_not_live_on_the_same_food() {
     let gain = |diet: Diet, place: Vec2| {
         let mut shore = shore(eats(diet));
@@ -268,6 +315,84 @@ fn a_big_mouth_empties_a_plant_and_a_mound_faster_for_the_same_food() {
     assert_eq!([small.2, usual.2, big.2], [4, 3, 2]);
     assert_eq!([small.0, usual.0, big.0], [128, 90, 64]);
     assert!((small.1 - big.1).abs() < 60, "{small:?} {big:?}");
+}
+
+/// Le corps composé, un jour marqué par cet événement.
+fn marked(senses: BodySenses, event: Option<Event>) -> Shore {
+    let mut shore = shore(senses);
+    shore.set_cast(Cast {
+        event,
+        ..Cast::default()
+    });
+    shore
+}
+
+#[test]
+fn bloom_feeds_all_and_hatching_insects_only_the_omnivore() {
+    let gain = |diet: Diet, event| {
+        let mut shore = marked(eats(diet), event);
+        let before = shore.reserves()[0];
+        // Une seule bouchée : trois rempliraient la réserve et cacheraient l'écart.
+        (0..TICK_HZ).for_each(|_| shore.step(&at(Vec2::default())));
+        shore.reserves()[0] - before
+    };
+    for diet in [Diet::Grazer, Diet::Omnivore] {
+        let plain = gain(diet, None);
+        assert!(gain(diet, Some(Event::Bloom)) * 10 > plain * 13);
+        let hatched = gain(diet, Some(Event::InsectHatch));
+        assert_eq!(hatched > plain, diet == Diet::Omnivore);
+    }
+}
+
+#[test]
+fn the_moonless_night_hides_and_the_aurora_shows() {
+    let sight = |event| {
+        let mut shore = marked(heir(), event);
+        let day = shore.sight(Kind::Runner);
+        shore.force_clock(NIGHT);
+        (day, shore.sight(Kind::Runner))
+    };
+    let (day, night) = sight(None);
+    let (day_too, dark) = sight(Some(Event::MoonlessNight));
+    let (_, bright) = sight(Some(Event::Aurora));
+    assert_eq!(day, day_too);
+    assert!(dark < night && night < bright && bright < day);
+}
+
+#[test]
+fn a_stranded_carcass_draws_the_runner() {
+    // Pas où elle veut aller à la carcasse, en cinq minutes de ronde.
+    let visits = |event| {
+        let mut shore = shore(heir());
+        shore.set_cast(Cast {
+            hunters: vec![Hunter {
+                kind: Kind::Runner,
+                body_seed: 0,
+                watch: Watch::Day,
+                patience: 100,
+                ground: Ground::Open,
+                enters: 1,
+            }],
+            event,
+            ..Cast::default()
+        });
+        let mut hits = 0;
+        for _ in 0..300 * TICK_HZ {
+            shore.step(&Senses {
+                acting: false,
+                hunter: Vec2 {
+                    x: 40_000,
+                    y: 70_000,
+                },
+                ..at(Vec2 { x: 9_000, y: 0 })
+            });
+            let goal = shore.hunter_goal();
+            hits += u32::from((goal.x - CARCASS.x).abs() <= 4_000 && goal.y.abs() <= 4_000);
+        }
+        hits
+    };
+    let (usual, drawn) = (visits(None), visits(Some(Event::Carcass)));
+    assert!(drawn > 60 * TICK_HZ && drawn > usual * 3, "{usual} {drawn}");
 }
 
 #[test]

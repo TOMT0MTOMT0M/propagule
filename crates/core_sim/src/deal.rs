@@ -94,7 +94,7 @@ impl Year {
     }
 }
 
-/// Ce qui peut arriver un jour. Les effets sur la rive viendront avec la tranche 3.
+/// Ce qui peut arriver un jour. Les effets sur la rive sont dans `shore/omens.rs`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Event {
     // Le ciel.

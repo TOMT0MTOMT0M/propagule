@@ -194,3 +194,13 @@ Régime de chasse, partenaire et couvée (décision 42), retouche du corps aprè
 - Yeux en avant : le calcul rendait 189 à 225° ; demandé à `dir-creatures` de resserrer vers 170° pour que le contraste avec des yeux de côté (près de 300°) se sente en jeu.
 - Pas encore fait chez `dir-creatures` : forme de bouche selon le régime, bouche basse et seconde paire d'yeux dans la peau, animation de construction. Pont : à reconstruire (`pont.md`).
 - Reste chez `dir-jeu` pour la tranche 1 : `price()` et penchants dans `core_sim`, effets des sens et du régime dans `core_sim::shore`, l'écran `godot/editor/trame*.gd`, la sauvegarde.
+
+## Finitions des règles, écrit le 22/12
+
+Dans `crates/core_sim` (`src/trame.rs`, `src/shore.rs`). Ces prix remplacent ceux du tableau « Prix ».
+
+- **Prix** : bouche agrandie jusqu'à 16, yeux agrandis jusqu'à 18 (9 sur un site sombre), seconde paire 18, régime contraire 16. Corps hérité 60, budget de 100 à 130 : inchangés. Sur quatre choix forts, un budget de 100 en paie deux, 120 en paie trois, 130 les paie tous (128 en tout). Un choix à moitié poussé coûte moitié prix.
+- **Étoffe non dépensée** : `trame::spare(budget, price)` rend de 0 à 15 (15 dès 40 d'étoffe de reste) ; `Shore::stock(spare)` ajoute ce pour cent d'une réserve pleine à la faim et à la soif du départ. Premier matin seulement ; le redire ne rajoute rien.
+- **Yeux hauts** : la règle existait (`Shore::look`) ; un test la garde. Des yeux au-dessus de l'herbe voient la Coureuse à pleine portée ; en dessous, pas au-delà de 12 m.
+
+**Manque** : pont pour `spare` et `stock` ; prix recopiés dans `godot/editor/trame_rules.gd` (repli sans pont) à remettre au pas ; l'œil à fleur d'eau en nageant et l'angle mort sous le museau ; les prix de la charpente (tranche 2) devront entrer dans le même réglage.

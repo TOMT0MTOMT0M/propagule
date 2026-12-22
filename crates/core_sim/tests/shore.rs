@@ -577,28 +577,182 @@ fn dealt_hunters_keep_their_day_their_hours_and_their_warning() {
 }
 
 #[test]
-fn a_dealt_day_repeats_survives_a_save_and_ignores_its_event() {
+fn a_dealt_day_repeats_and_survives_a_save_whatever_its_event() {
     let deal = Deal::draw(11, "low_streets", Temper::Brisk, false).unwrap();
+    let calm = [
+        Event::ShootingStar,
+        Event::StarShower,
+        Event::Meteorite,
+        Event::Halo,
+        Event::Rainbow,
+    ];
     let play = |event| {
         let mut shore = dealt(&deal, 3, event);
-        let told = stroll(&mut shore, 600 * TICK_HZ);
+        let mut told = stroll(&mut shore, 200 * TICK_HZ);
+        let config = ShoreConfig {
+            day: 3,
+            temper: deal.temper,
+            pools: (-20..20).map(|i| Vec2 { x: 0, y: i * 3_000 }).collect(),
+            ..config(deal.seed + 3)
+        };
+        let mut back = Shore::load(config, &shore.save()).unwrap();
+        // Redonner deux fois le même jour ne double rien.
+        back.set_cast(shore.cast().unwrap().clone());
+        back.set_cast(shore.cast().unwrap().clone());
+        let rest = stroll(&mut shore, 300 * TICK_HZ);
+        assert_eq!(rest, stroll(&mut back, 300 * TICK_HZ), "{event:?}");
+        assert_eq!(shore.save(), back.save(), "{event:?}");
+        // Aucun événement ne raccourcit une annonce.
+        assert!(rest.iter().all(|(_, _, s)| s.is_none_or(|s| s >= WARNING)));
+        told.extend(rest);
         (told, shore.save())
     };
-    assert_eq!(play(None), play(Some(Event::Flood)));
+    let plain = play(None);
+    for event in Event::ALL {
+        let day = play(Some(event));
+        assert_eq!(day, play(Some(event)), "{event:?}");
+        if calm.contains(&event) {
+            assert_eq!(day, plain, "{event:?}");
+        }
+    }
+}
 
-    let mut whole = dealt(&deal, 3, None);
-    stroll(&mut whole, 200 * TICK_HZ);
-    let config = ShoreConfig {
-        day: 3,
-        temper: deal.temper,
-        pools: (-20..20).map(|i| Vec2 { x: 0, y: i * 3_000 }).collect(),
-        ..config(deal.seed + 3)
+/// Une rive de plein jour (jour 4) qui ne connaît que cet événement, sans chasseur.
+fn under(event: Option<Event>) -> Shore {
+    let mut shore = wild(1, 4);
+    shore.set_cast(Cast {
+        event,
+        ..Cast::default()
+    });
+    shore
+}
+
+#[test]
+fn water_events_move_the_level_the_swim_and_the_foul_pools() {
+    let [none, flood, low] = [None, Some(Event::Flood), Some(Event::LowWater)].map(under);
+    assert_eq!(
+        [&none, &flood, &low].map(Shore::water_shift),
+        [0, 300, -300]
+    );
+    let swum = |mut shore: Shore| {
+        let s = Senses {
+            swimming: true,
+            depth: 2_000,
+            ..Senses::default()
+        };
+        let before = shore.reserves()[0];
+        (0..30 * TICK_HZ).for_each(|_| shore.step(&s));
+        before - shore.reserves()[0]
     };
-    let mut back = Shore::load(config, &whole.save()).unwrap();
-    back.set_cast(whole.cast().unwrap().clone());
-    let told = stroll(&mut whole, 300 * TICK_HZ);
-    assert_eq!(told, stroll(&mut back, 300 * TICK_HZ));
-    assert_eq!(whole.save(), back.save());
+    let [none, flood, low] = [none, flood, low].map(swum);
+    assert!(low < none && none < flood, "{low} {none} {flood}");
+
+    let foul = |event| {
+        let mut shore = Shore::new(ShoreConfig {
+            foul: vec![(Vec2::default(), 3_000)],
+            ..config(1)
+        });
+        shore.set_cast(Cast {
+            event,
+            ..Cast::default()
+        });
+        shore.foul_at(&Senses::default())
+    };
+    assert!(foul(None) && foul(Some(Event::LowWater)) && !foul(Some(Event::Flood)));
+}
+
+#[test]
+fn low_water_keeps_the_ambusher_away_from_the_bank() {
+    // Au bord, à 4,5 m de la cachette : à portée d'ordinaire, plus à l'étiage.
+    let warned = |event| {
+        let mut shore = alone(Kind::Ambush, 100, true);
+        let cast = shore.cast().unwrap().clone();
+        shore.set_cast(Cast { event, ..cast });
+        // Il s'installe loin des yeux : on n'arrive au bord qu'ensuite, juste en face de lui.
+        for tick in 0..100 * TICK_HZ {
+            let lurks = shore.beasts()[0].phase == Phase::Lurk;
+            let x = if lurks { 4_500 } else { 30_000 };
+            let y = if lurks { shore.beasts()[0].at.y } else { 0 };
+            shore.step(&Senses {
+                player: Vec2 { x, y },
+                at_water: true,
+                hunter: Vec2 {
+                    x: -800_000,
+                    y: -800_000,
+                },
+                ..Senses::default()
+            });
+            let warned = ShoreEvent::Warned { by: Kind::Ambush };
+            if shore.drain_events().contains(&warned) {
+                return true;
+            }
+            assert!(tick < 10 * TICK_HZ || shore.beasts()[0].phase != Phase::Away);
+        }
+        false
+    };
+    assert!(warned(None) && !warned(Some(Event::LowWater)));
+}
+
+#[test]
+fn mist_storm_and_herd_hold_hunters_back_and_change_what_is_heard() {
+    let noise = |event, clock: u32, speed: i32| {
+        let mut shore = under(event);
+        shore.force_clock(clock);
+        shore.noise(&Senses {
+            speed,
+            running: speed > 4_000,
+            ..Senses::default()
+        })
+    };
+    let noon = 150 * TICK_HZ;
+    let plain = noise(None, noon, 6_000);
+    assert_eq!(noise(Some(Event::DryStorm), noon, 6_000), plain * 3 / 4);
+    assert_eq!(noise(Some(Event::Herd), noon, 6_000), plain / 2);
+    assert_eq!(noise(Some(Event::Herd), 300 * TICK_HZ, 6_000), plain);
+    assert_eq!(noise(Some(Event::Rockfall), noon, 6_000), plain * 5 / 4);
+    let walk = noise(None, noon, 700);
+    assert_eq!(noise(Some(Event::Rockfall), noon, 700), walk);
+
+    let awake = |kind, event, clock| {
+        let mut shore = alone(kind, 100, true);
+        let cast = shore.cast().unwrap().clone();
+        shore.set_cast(Cast { event, ..cast });
+        shore.force_clock(clock);
+        shore.awake(kind)
+    };
+    for event in [Event::ThickMist, Event::DryStorm] {
+        assert!(!awake(Kind::Sky, Some(event), noon) && awake(Kind::Runner, Some(event), noon));
+    }
+    for kind in [Kind::Runner, Kind::Ambush, Kind::Sky] {
+        assert!(awake(kind, None, noon) && !awake(kind, Some(Event::Herd), noon));
+        assert!(awake(kind, Some(Event::Herd), 300 * TICK_HZ));
+    }
+    let sight = |event| under(event).sight(Kind::Runner);
+    assert_eq!(
+        (sight(None), sight(Some(Event::ThickMist))),
+        (50_000, 15_000)
+    );
+}
+
+#[test]
+fn an_early_frost_bites_sooner_and_harder() {
+    let left = |event, until: u32| {
+        let mut shore = under(event);
+        shore.force_clock(350 * TICK_HZ);
+        while shore.clock() < until {
+            shore.step(&Senses::default());
+        }
+        shore.reserves()[2]
+    };
+    let frost = Some(Event::EarlyFrost);
+    let dusk = 389 * TICK_HZ;
+    assert!(left(None, dusk) == 10_000 && left(frost, dusk) < 10_000);
+    // Dure, mais qui rentre au tout début de la nuit vit encore.
+    let night = left(frost, NIGHT);
+    assert!(
+        night > 2_000 && night + 1_500 < left(None, NIGHT),
+        "{night}"
+    );
 }
 
 /// Un seul chasseur, à toute heure du jour, d'une patience donnée.

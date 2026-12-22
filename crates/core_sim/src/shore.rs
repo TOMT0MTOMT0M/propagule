@@ -14,6 +14,7 @@ mod build;
 mod cast;
 mod curve;
 mod harm;
+mod omens;
 mod save;
 
 pub use beasts::{Beast, Kind, Phase, STOOP};
@@ -42,6 +43,8 @@ const REST_PACE: u32 = 8;
 
 /// Les réserves sont comptées en centièmes, pour qu'un pas ne s'arrondisse pas à zéro.
 const FINE: i32 = 100;
+/// Faim et soif du premier matin.
+const START: [i32; 2] = [6_000 * FINE, 5_000 * FINE];
 /// Pleine à vide en 8 min (faim) et 6 min (soif).
 const HUNGER_STEP: i32 = FULL * FINE / (480 * SECOND as i32);
 const THIRST_STEP: i32 = FULL * FINE / (360 * SECOND as i32);
@@ -339,8 +342,8 @@ impl Shore {
             rng: Rng::new(config.seed),
             clock: 0,
             since: 0,
-            hunger: 6_000 * FINE,
-            thirst: 5_000 * FINE,
+            hunger: START[0],
+            thirst: START[1],
             heat: FULL * FINE,
             starving: 0,
             soaked: 0,
@@ -373,6 +376,18 @@ impl Shore {
             wits: Wits::default(),
             config,
         }
+    }
+
+    /// Réserves de départ en plus, en pour cent d'une réserve pleine : l'étoffe que la Trame n'a
+    /// pas dépensée (voir [`crate::trame::spare`]). À dire juste après `new`. Sans effet passé le
+    /// premier matin ; le redire ne rajoute rien.
+    pub fn stock(&mut self, spare: i32) {
+        if self.config.day > 1 || self.clock > 0 {
+            return;
+        }
+        let more = FULL * FINE / 100 * spare.clamp(0, crate::trame::MOST_SPARE);
+        self.hunger = self.hunger.max(START[0] + more);
+        self.thirst = self.thirst.max(START[1] + more);
     }
 
     pub fn clock(&self) -> u32 {
@@ -439,7 +454,7 @@ impl Shore {
         } else {
             made
         };
-        made * self.pressure.ears / 100
+        made * self.pressure.ears / 100 * self.din(gait) / 100
     }
 
     /// Mottes déjà creusées.
@@ -658,7 +673,9 @@ impl Shore {
         let effort = if self.resting || self.hush > 0 {
             // Le repos allonge le temps, pas la faim.
             0
-        } else if s.swimming || s.flying {
+        } else if s.swimming {
+            self.swim_toll()
+        } else if s.flying {
             200
         } else {
             TOLL[self.gait(s) as usize]
@@ -721,12 +738,13 @@ impl Shore {
         } else {
             self.drowning = self.drowning.saturating_sub(DROWN_RELIEF);
         }
-        let dark = (self.clock.min(NIGHT).saturating_sub(DUSK)) as i32;
+        let (falls, cold) = self.frost();
+        let dark = (self.clock.min(NIGHT).saturating_sub(falls)) as i32;
         if self.sheltered || dark == 0 {
             self.heat = (self.heat + WARM_STEP).min(FULL * FINE);
             return;
         }
-        let mut loss = COLD_STEP * dark / (NIGHT - DUSK) as i32 * self.config.cold / 100;
+        let mut loss = COLD_STEP * dark / (NIGHT - falls) as i32 * cold / 100;
         if self.soaked > 0 {
             loss *= 2;
         }
@@ -892,7 +910,8 @@ impl Shore {
     }
 
     /// Un tour au hasard, tiré un peu vers le joueur : elle rôde, elle n'attend pas chez elle.
-    /// Avec la Donne, un tour sur deux passe par son terrain préféré, au plus près du joueur.
+    /// Avec la Donne, un tour sur deux passe par son terrain préféré, au plus près du joueur, ou
+    /// par la carcasse échouée.
     fn roam(&mut self, s: &Senses) {
         if let Some(cast) = &self.cast {
             let haunts = cast.haunts(Kind::Runner).iter().copied();
@@ -901,6 +920,7 @@ impl Shore {
             if spot.is_none() && banks.is_some_and(|h| h.ground == Ground::Bank) {
                 spot = Some(s.bank);
             }
+            let spot = self.lure(s.player).or(spot);
             let spot = spot.filter(|p| within(*p, s.player, 2 * ROAM));
             if let Some(spot) = spot.filter(|_| self.rng.below(2) == 0) {
                 self.goal = Vec2 {
@@ -940,6 +960,7 @@ impl Shore {
                 },
                 dry,
                 haunts,
+                spring: self.low_spring().filter(|_| !dry),
                 called: self.awake(by),
                 patience: self.patience(by),
                 gentle: cast.is_some_and(|c| c.gentle),

@@ -74,7 +74,7 @@ impl Shore {
     /// L'eau à portée est-elle croupie ?
     pub fn foul_at(&self, s: &Senses) -> bool {
         let mut pools = self.config.foul.iter();
-        pools.any(|(at, reach)| super::within(s.player, *at, *reach))
+        !self.rinsed() && pools.any(|(at, reach)| super::within(s.player, *at, *reach))
     }
 
     pub(super) fn hurt_by_the_land(&mut self, s: &Senses) {
