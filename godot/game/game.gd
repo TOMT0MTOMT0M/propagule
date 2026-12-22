@@ -10,6 +10,7 @@ extends Node
 const GameUi := preload("res://game/game_ui.gd")
 const Guide := preload("res://game/guide.gd")
 const Photographer := preload("res://game/photographer.gd")
+const Progress := preload("res://game/progress/progress.gd")
 const Sites := preload("res://globe/sites.gd")
 const SoundDirector := preload("res://audio/sound_director.gd")
 const World := preload("res://game/game_world.gd")
@@ -34,6 +35,7 @@ var _stage: Node
 var _world: World
 var _ui := GameUi.new()
 var _guide := Guide.new()
+var _progress := Progress.new()
 var _sound: SoundDirector
 var _camera_man: Photographer
 var _curtain := ColorRect.new()
@@ -52,7 +54,9 @@ func _ready() -> void:
 		get_window().position = DisplayServer.screen_get_position()
 		_camera_man = Photographer.new(_options["shots"])
 		add_child(_camera_man)
+	_progress.attach(_ui)
 	add_child(_ui)
+	add_child(_progress)
 	_ui.quit_wanted.connect(get_tree().quit)
 	_ui.screen_changed.connect(_on_screen_changed)
 	_ui.draft_chosen.connect(func(index: int) -> void: _world.choose(index))
@@ -140,6 +144,7 @@ func _begin(world: World) -> void:
 	add_child(_world)
 	move_child(_world, 0)
 	_world.set_process(true)
+	_progress.begin(_world, _sound)
 	print("GAME: play, seed %s" % _world._options["seed"])
 	_ui.open(&"hud")
 	for button: BaseButton in _ui.buttons():
