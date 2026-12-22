@@ -1,0 +1,77 @@
+extends CanvasLayer
+## Étalonnage selon l'heure, vignettage et grain, sur la 3D seule (la couche est sous l'interface).
+## L'heure est lue sur le soleil et le ciel : la règle et `day_light.gd` n'ont rien à dire ici.
+
+## Forces pleines ; au-delà, l'effet se remarque.
+const VIGNETTE := 0.16
+const GRAIN := 0.022
+
+var tint := true
+var vignette := true
+var grain := true
+## Couverture du ciel, de 0 à 1, dite par la météo.
+var cloud := 0.0
+
+var _sun: DirectionalLight3D
+var _dome: ShaderMaterial
+var _air: Environment
+var _camera: Camera3D
+var _paint := ShaderMaterial.new()
+
+
+func setup(
+	sun: DirectionalLight3D, dome: ShaderMaterial, air: Environment, camera: Camera3D
+) -> void:
+	_sun = sun
+	_dome = dome
+	_air = air
+	_camera = camera
+	layer = -10
+	_paint.shader = load("res://landscape/shaders/grade.gdshader")
+	var sheet := ColorRect.new()
+	sheet.material = _paint
+	sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sheet.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(sheet)
+
+
+func _process(_delta: float) -> void:
+	if _sun == null:
+		return
+	var toward := _sun.global_basis.z
+	var night_value: Variant = _dome.get_shader_parameter("night")
+	var day := 1.0 - (float(night_value) if night_value != null else 0.0)
+	var high := rad_to_deg(asin(clampf(toward.y, -1.0, 1.0)))
+	var low := (1.0 - smoothstep(5.0, 30.0, high)) * day
+	# Le soleil du matin est à l'est (x > 0), celui du soir à l'ouest (azimuts de `day_light.gd`).
+	var morning := 1.0 if toward.x > 0.0 else 0.0
+	var clear := 1.0 - cloud
+	var gold := low * clear * (1.0 - morning)
+	var fresh := low * clear * morning
+	# Halo de brume du côté du soleil : plus large quand il est bas.
+	_air.fog_sun_scatter = (0.05 + 0.08 * low) * clear * day
+	# Un peu plus de pied le jour ; la nuit garde la courbe par défaut, qui se lit mieux.
+	_air.tonemap_agx_contrast = lerpf(1.25, 1.31, day)
+	# Une scène qui met le paysage de côté (autre caméra) garde son image.
+	visible = (tint or vignette or grain) and _camera.is_current()
+	if not visible:
+		return
+	var shadows := Color.WHITE
+	var lights := Color.WHITE
+	var lift := 0.0
+	var richness := 1.0
+	if tint:
+		shadows = shadows.lerp(Color(0.95, 0.98, 1.07), gold)
+		lights = lights.lerp(Color(1.025, 0.985, 0.91), gold)
+		shadows = shadows.lerp(Color(0.95, 1.00, 1.06), fresh)
+		lights = lights.lerp(Color(1.01, 1.00, 0.98), fresh)
+		shadows = shadows.lerp(Color(0.97, 0.99, 1.03), cloud * day)
+		lift = 0.55 * low + 0.15 * cloud * day
+		richness = 1.0 + (0.07 * clear + 0.05 * gold) * day
+	_paint.set_shader_parameter("shadow_tint", Vector3(shadows.r, shadows.g, shadows.b))
+	_paint.set_shader_parameter("light_tint", Vector3(lights.r, lights.g, lights.b))
+	_paint.set_shader_parameter("lift", lift)
+	_paint.set_shader_parameter("richness", richness)
+	_paint.set_shader_parameter("vignette", VIGNETTE if vignette else 0.0)
+	# La nuit, le grain se verrait : moitié.
+	_paint.set_shader_parameter("grain", GRAIN * (0.5 + 0.5 * day) if grain else 0.0)

@@ -22,9 +22,15 @@ const Splash := preload("splash.gd")
 const Place := preload("place.gd")
 const Shelter := preload("shelter.gd")
 const Features := preload("features.gd")
+const Grade := preload("grade.gd")
 
 const SUN_HEIGHT := 14.0
 const SUN_TURN := 56.0
+## Brume d'air par temps clair : le relief lointain prend la couleur du ciel.
+const AIR_DENSITY := 0.00045
+## Force du reflet direct de l'astre sur l'eau : soleil de jour, soleil rasant, lune. Au-delà,
+## le jour, la traînée devient une plaque blanche qui efface vaguelettes et reflets.
+const GLINT := Vector3(0.17, 0.34, 0.55)
 ## Ce que la nuit dit au ciel et que l'eau doit aussi savoir pour le refléter.
 const SKY_SHARED := [
 	"night", "night_gain", "moon_dir", "aurora", "shower", "radiant", "star_from", "star_to",
@@ -32,29 +38,34 @@ const SKY_SHARED := [
 ]
 
 const PROFILES := [
-	{"name": "bas", "contact": false, "scale": 0.5, "sdfgi": false, "ssil": false, "ssao": false, "fog": false, "shadow": 2048, "reach": 110.0, "density": 0.40, "spread": 0.65, "blades": false, "rays": 0, "dof": false, "hex_tiling": false, "sky_reflection": false},
-	{"name": "moyen", "contact": true, "scale": 0.59, "sdfgi": false, "ssil": false, "ssao": true, "fog": true, "shadow": 2048, "reach": 150.0, "density": 0.65, "spread": 0.8, "blades": false, "rays": 14, "dof": false, "hex_tiling": true, "sky_reflection": true},
-	{"name": "eleve", "contact": true, "scale": 0.67, "sdfgi": true, "ssil": false, "ssao": true, "fog": true, "shadow": 4096, "reach": 190.0, "density": 0.85, "spread": 1.0, "blades": true, "rays": 22, "dof": true, "hex_tiling": true, "sky_reflection": true},
-	{"name": "ultra", "contact": true, "scale": 1.0, "sdfgi": true, "ssil": true, "ssao": true, "fog": true, "shadow": 8192, "reach": 240.0, "density": 1.0, "spread": 1.25, "blades": true, "rays": 32, "dof": true, "hex_tiling": true, "sky_reflection": true},
+	{"name": "bas", "contact": false, "scale": 0.5, "sdfgi": false, "ssil": false, "ssao": false, "fog": false, "shadow": 2048, "reach": 110.0, "density": 0.40, "spread": 0.65, "blades": false, "rays": 0, "dof": false, "hex_tiling": false, "sky_reflection": false, "tint": false, "vignette": false, "grain": false},
+	{"name": "moyen", "contact": true, "scale": 0.59, "sdfgi": false, "ssil": false, "ssao": true, "fog": true, "shadow": 2048, "reach": 150.0, "density": 0.65, "spread": 0.8, "blades": false, "rays": 14, "dof": false, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true},
+	{"name": "eleve", "contact": true, "scale": 0.67, "sdfgi": true, "ssil": false, "ssao": true, "fog": true, "shadow": 4096, "reach": 190.0, "density": 0.85, "spread": 1.0, "blades": true, "rays": 22, "dof": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true},
+	{"name": "ultra", "contact": true, "scale": 1.0, "sdfgi": true, "ssil": true, "ssao": true, "fog": true, "shadow": 8192, "reach": 240.0, "density": 1.0, "spread": 1.25, "blades": true, "rays": 32, "dof": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true},
 ]
 
 ## Les clés de `PROFILES` que le joueur peut régler une à une (`VideoSettings.value`), dans
 ## l'ordre d'affichage. `type` : bool, int ou float ; bornes `min`/`max`/`step` ou `choices`.
+## Facultatif : `names` (libellé de chaque valeur de `choices`, dans le même ordre) et `suffix`
+## (unité ; « % » : la valeur est une part, à multiplier par 100).
 const OPTIONS := [
-	{"key": "shadow", "label": "Finesse des ombres", "type": "int", "choices": [2048, 4096, 8192]},
-	{"key": "reach", "label": "Portée des ombres", "type": "float", "min": 80.0, "max": 300.0, "step": 10.0},
+	{"key": "shadow", "label": "Finesse des ombres", "type": "int", "choices": [2048, 4096, 8192], "names": ["Normales", "Fines", "Très fines"], "suffix": "px"},
+	{"key": "reach", "label": "Portée des ombres", "type": "float", "min": 80.0, "max": 300.0, "step": 10.0, "suffix": "m"},
 	{"key": "contact", "label": "Ombres de contact", "type": "bool"},
 	{"key": "ssao", "label": "Ombrage des creux", "type": "bool"},
 	{"key": "sdfgi", "label": "Lumière rebondie", "type": "bool"},
 	{"key": "ssil", "label": "Lumière indirecte proche", "type": "bool"},
 	{"key": "fog", "label": "Brume en volume", "type": "bool"},
-	{"key": "density", "label": "Densité de l'herbe", "type": "float", "min": 0.25, "max": 1.0, "step": 0.05},
-	{"key": "spread", "label": "Portée de l'herbe", "type": "float", "min": 0.5, "max": 1.35, "step": 0.05},
+	{"key": "density", "label": "Densité de l'herbe", "type": "float", "min": 0.25, "max": 1.0, "step": 0.05, "suffix": "%"},
+	{"key": "spread", "label": "Portée de l'herbe", "type": "float", "min": 0.5, "max": 1.35, "step": 0.05, "suffix": "%"},
 	{"key": "blades", "label": "Ombres de l'herbe", "type": "bool"},
 	{"key": "hex_tiling", "label": "Sol sans motifs répétés", "type": "bool"},
-	{"key": "rays", "label": "Reflets du paysage dans l'eau", "type": "int", "min": 0, "max": 32, "step": 2},
+	{"key": "rays", "label": "Reflets du paysage dans l'eau", "type": "int", "choices": [0, 14, 22, 32], "names": ["Aucun", "Légers", "Fins", "Très fins"]},
 	{"key": "sky_reflection", "label": "Ciel reflété dans l'eau", "type": "bool"},
 	{"key": "dof", "label": "Flou de distance", "type": "bool"},
+	{"key": "tint", "label": "Teinte selon l'heure", "type": "bool"},
+	{"key": "vignette", "label": "Bords assombris", "type": "bool"},
+	{"key": "grain", "label": "Grain de l'image", "type": "bool"},
 ]
 
 ## Étapes de construction, dans l'ordre : identifiant, libellé, poids (dixièmes de seconde), méthode.
@@ -86,6 +97,9 @@ var _water: ShaderMaterial
 var _environment: Environment
 var _sun: DirectionalLight3D
 var _lens: CameraAttributesPractical
+var _grade: Grade
+## `--grain=0`, `--vignette=0`, `--tint=0` : captures sans la passe d'image.
+var _muted := PackedStringArray()
 var _shots := ""
 var _views: Array = []
 var _only := ""
@@ -155,6 +169,8 @@ func _read_arguments() -> void:
 			_only = argument.trim_prefix("--only=")
 		elif argument.begins_with("--weather="):
 			_weather = argument.trim_prefix("--weather=")
+		elif argument in ["--grain=0", "--vignette=0", "--tint=0"]:
+			_muted.append(argument.trim_prefix("--").trim_suffix("=0"))
 		elif argument.begins_with("--bench="):
 			_measured = argument.trim_prefix("--bench=").split(",")
 	if _quality < 0:
@@ -343,6 +359,10 @@ func set_quality(index: int) -> void:
 	_environment.volumetric_fog_enabled = profile.fog
 	_lens.dof_blur_far_enabled = profile.dof
 	_lens.dof_blur_near_enabled = profile.dof
+	# Les ombres de contact du moteur sont actives au projet : la clé les coupe sur le soleil.
+	_sun.shadow_contact_shadows_allow = profile.contact
+	for key: String in ["tint", "vignette", "grain"]:
+		_grade.set(key, profile[key] and not key in _muted)
 	_water.set_shader_parameter("reflection_steps", profile.rays)
 	_water.set_shader_parameter("sky_reflection", 1.0 if profile.sky_reflection else 0.0)
 	_cover.set_quality(profile.density, profile.spread, profile.blades)
@@ -385,6 +405,8 @@ func _tile_hex(root: Node) -> void:
 ## Taille de la créature, de 0 (6 cm) à 1 (12 m) : allume, éclaircit ou éteint les couches de détail.
 func set_creature_scale(value: float) -> void:
 	layers.set_scale(value)
+	# L'occlusion garde la taille des creux que le regard distingue.
+	_environment.ssao_radius = clampf(0.6 * layers.ratio, 0.15, 1.6)
 	walker.set_ratio(layers.ratio)
 	_cover.set_scale_factor(layers)
 	undergrowth.set_scale_factor(layers)
@@ -427,6 +449,10 @@ func _process(delta: float) -> void:
 		var value: Variant = _dome.get_shader_parameter(key)
 		if value != null:
 			_water.set_shader_parameter(key, value)
+	var night: Variant = _dome.get_shader_parameter("night")
+	var high := rad_to_deg(asin(clampf(_sun.global_basis.z.y, -1.0, 1.0)))
+	var by_day := lerpf(GLINT.y, GLINT.x, smoothstep(3.0, 14.0, high))
+	_water.set_shader_parameter("glint_gain", lerpf(by_day, GLINT.z, float(night) if night != null else 0.0))
 	undergrowth.follow(walker.camera.global_position)
 	trail.advance(Vector2(at.x, at.z), clampf(20.0 * layers.ratio, 5.0, 120.0), delta)
 	ground.near_material.set_shader_parameter("walker", Vector4(at.x, at.y, at.z, 0.24 * layers.ratio))
@@ -452,10 +478,11 @@ func _on_weather(values: Dictionary) -> void:
 	_sun.light_color = Color(1.0, 0.70, 0.38).linear_to_srgb().lerp(Color(0.86, 0.90, 1.0), cloud) * (Place.get_value("sun") as Color)
 	var haze: float = Place.get_value("haze")
 	var air: Color = Place.get_value("fog")
-	_environment.fog_density = 0.0003 + haze + 0.0028 * rain + 0.0012 * snow
+	_environment.fog_density = AIR_DENSITY + haze + 0.0028 * rain + 0.0012 * snow
 	_environment.fog_light_color = air.lerp(air * Color(0.82, 0.83, 0.85), cloud)
 	_environment.ambient_light_energy = 1.0 + 0.25 * cloud - 0.2 * snow
 	_contact.power = 0.35 * (1.0 - 0.6 * cloud)
+	_grade.cloud = cloud
 	# Le ciel d'ambiance est recalculé.
 	_dome.set_shader_parameter("sun_dir", _sun.global_basis.z)
 
@@ -501,20 +528,25 @@ func _light(clouds: ImageTexture) -> void:
 	_environment.sdfgi_min_cell_size = 0.25
 	_environment.sdfgi_use_occlusion = true
 	_environment.sdfgi_bounce_feedback = 0.4
-	_environment.ssao_radius = 0.7
-	_environment.ssao_intensity = 1.6
+	_environment.ssao_radius = 0.6
+	_environment.ssao_intensity = 2.2
+	_environment.ssao_power = 1.6
+	_environment.ssao_detail = 0.8
+	# Un soupçon sur le soleil direct : sans lui, un caillou au soleil ne tient pas au sol.
+	_environment.ssao_light_affect = 0.18
 	_environment.ssil_radius = 3.0
 	_environment.glow_enabled = true
-	_environment.glow_intensity = 0.35
+	_environment.glow_intensity = 0.3
 	_environment.glow_bloom = 0.0
-	_environment.glow_hdr_threshold = 1.0
+	# Le halo revient au soleil, à ses reflets et aux lueurs ; les nuages blancs restent nets.
+	_environment.glow_hdr_threshold = 1.6
 	_environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	_environment.fog_enabled = true
 	_environment.fog_light_color = Place.get_value("fog")
 	_environment.fog_light_energy = 0.55
-	_environment.fog_density = 0.0003 + float(Place.get_value("haze"))
-	_environment.fog_aerial_perspective = 0.75
-	_environment.fog_sun_scatter = 0.04
+	_environment.fog_density = AIR_DENSITY + float(Place.get_value("haze"))
+	_environment.fog_aerial_perspective = 0.92
+	_environment.fog_sun_scatter = 0.1
 	_environment.fog_sky_affect = 0.0
 	_environment.volumetric_fog_density = Place.get_value("mist")
 	_environment.volumetric_fog_albedo = Color(0.95, 0.95, 0.97)
@@ -540,9 +572,10 @@ func _light(clouds: ImageTexture) -> void:
 	mist.material = haze
 	add_child(mist)
 	_lens = CameraAttributesPractical.new()
-	_lens.dof_blur_amount = 0.035
-	_lens.dof_blur_far_distance = 55.0
-	_lens.dof_blur_far_transition = 90.0
+	# Le lointain s'adoucit à peine : flou plus tôt, le paysage a l'air d'une maquette.
+	_lens.dof_blur_amount = 0.022
+	_lens.dof_blur_far_distance = 130.0
+	_lens.dof_blur_far_transition = 260.0
 	_lens.dof_blur_near_distance = 0.75
 	_lens.dof_blur_near_transition = 0.5
 	walker.camera.attributes = _lens
@@ -551,6 +584,9 @@ func _light(clouds: ImageTexture) -> void:
 	var chain := Compositor.new()
 	chain.compositor_effects = [_contact]
 	world.compositor = chain
+	_grade = Grade.new()
+	add_child(_grade)
+	_grade.setup(_sun, _dome, _environment, walker.camera)
 
 
 func _add_water(layers: Texture2DArray, detail: Texture2DArray) -> void:

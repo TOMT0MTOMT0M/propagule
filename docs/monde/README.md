@@ -12,6 +12,7 @@ Pages de la direction Monde (paysage, ciel, eau, météo, globe). Écrites le 22
 | [neige.md](neige.md) | manteau, congères, traces, gerbes (à compléter) |
 | [globe-et-ouverture.md](globe-et-ouverture.md) | choix du lieu et arrivée de l'orbite à la goutte |
 | [sol-de-pres.md](sol-de-pres.md) | semis du sous-bois : galets, brindilles, litière, mousse |
+| [etalonnage-de-l-image.md](etalonnage-de-l-image.md) | ancrage, lointain, AgX, halo, reflet du soleil, teinte selon l'heure |
 
 ## Pages encore à écrire, par les lots en cours
 
