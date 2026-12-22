@@ -13,10 +13,11 @@ Décisions 66 à 71. Après les lots 1 à 3, ces deux specs passent devant le re
 
 ## État
 
+- Consigne du producteur : enchaîner jusqu'à 20 h sans attendre ; pour 19 h 45, tout commité, fenêtres fermées, aucun agent en cours, note finale.
 - 22/12/2026, après-midi : **feu vert reçu**. Tom a joué à la main : « bonne ébauche ». Ses retours passent devant les lots prévus.
 - **En cours (trois agents)** :
   - **Lot A, cellule plus douce** (`sim-dev`, Opus, `crates/core_sim/**`) : rythme ralenti, poursuivants qu'on peut semer (vitesse, essoufflement, abandon, détection), plus de nourriture, enquête sur « je ne peux plus manger ni regagner d'énergie vers la troisième évolution », raison du refus de manger exposée. Suite : pont (`dir-technique`), puis affichage de la raison (`godot/game/`).
-  - **Lot C, options** (`hud-dev`, Sonnet, `godot/ui/**`) : panneau Commandes (sensibilités par axe, inversions, zones mortes) et panneau Image (préréglages Bas à Ultra et chaque réglage à part). Clés `look_*`, `invert_*`, `dead_*`, `video_*` dans `ui/settings.gd` ; ombres, herbe, nuages, effets à brancher par `dir-monde` et `dir-technique`.
+  - **Lot C, options** (`hud-dev`, Sonnet, `godot/ui/**`) : panneau Commandes (sensibilités par axe, inversions, zones mortes) et panneau Image (préréglages Bas à Ultra et chaque réglage à part). Clés `look_*`, `invert_*`, `dead_*`, `cell_cursor` dans `ui/settings.gd` ; l'image passe par `VideoSettings` (`godot/bake/video.gd`, à `dir-technique`).
   - **Lot B, caméra de la rive** (`godot-dev`, Sonnet, `godot/shore/**`) : un seul script de caméra, suivi stable, pas de roulis en vol, recul borné, inversion verticale en option.
 - Ensuite, dans l'ordre : affichage « pourquoi je ne peux pas manger ceci », lots 1 et 2, tranche 1 de la Donne (spec 012), tranche 1 de la Trame (spec 011). À moi aussi sur la rive : chasseurs absents, rien à faire en vol, allures invisibles.
 - Fait : tableau, specs 011 et 012, décisions 66 à 71.
@@ -127,6 +128,11 @@ Fichiers : `crates/core_sim/**`, `crates/eco_sim/**`. Précédé de la **spec 01
 
 | De | Demande | État |
 |---|---|---|
+| `dir-technique` | Menu Image branché sur `VideoSettings` (`godot/bake/video.gd`) : préréglage, netteté, limite d'images, synchronisation, plein écran, un réglage par effet (liste du paysage) ; `VideoSettings.apply(get_viewport())` au démarrage (`game/game.gd`) ; retirer le `scaling_3d` forcé de `shore_stage.gd` ~225 | menu en cours (lot C) ; les deux appels restent à faire après le lot B |
+| `dir-technique` | Signatures de pont attendues : P1 (`send_reshape`), P9 (spec 011), P10 (spec 012), P7 (neige profonde) ; ligne dans `pont.md` et message dès que le lot A est commité | à faire après le lot A |
+| `dir-technique` | Optimisations faciles : cuvette de l'Étiage calculée une fois (`game/ebb.gd` ~80, ~132) ; `load_threaded_request` en avance (`game/game.gd` ~401, ~736) ; cacher `_world` et la loupe sous l'Étiage (~697-712) ; `await process_frame` entre deux petits (`shore_stage.gd` `_brood`) ; `span()` une fois (`shore_shine.gd` ~134) | à faire, fichier par fichier, quand aucun agent ne les tient |
+| `dir-technique` | Rideau de chargement : habillage Membrane et branchement dans `game/game.gd` quand le socle `godot/bake/` est annoncé | en attente de son message |
+| `dir-creatures` | `travel()` et pilotage du vol inchangés aujourd'hui ; liste de ce que `travel()` donne à venir | reçu |
 | `dir-monde` | Spec 012 : indices et non coordonnées, objets de jeu seuls reconstruits à l'aube, état du sol continu, crue à ± 0,3 m, éboulis posé, un événement de terrain par jour annoncé la veille | porté dans la spec le 22/12 |
 
 ## Notes au producteur
