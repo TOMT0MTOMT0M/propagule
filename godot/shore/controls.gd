@@ -2,6 +2,8 @@ extends RefCounted
 ## Commandes de la créature, ajoutées au démarrage à celles du projet. Le déplacement reprend
 ## les actions `swim_*` : mêmes touches physiques, même stick.
 
+const Settings := preload("res://ui/settings.gd")
+
 const KEYS := {
 	"creature_run": [KEY_SHIFT],
 	"creature_jump": [KEY_SPACE],
@@ -49,3 +51,23 @@ static func ensure() -> void:
 	var click := InputEventMouseButton.new()
 	click.button_index = MOUSE_BUTTON_LEFT
 	InputMap.action_add_event("creature_act", click)
+
+
+## Un réglage du joueur, ou `fallback` tant que la clé n'existe pas.
+static func option(key: String, fallback: Variant) -> Variant:
+	if not Settings.DEFAULTS.has(key):
+		return fallback
+	var value: Variant = Settings.value(key)
+	return fallback if value == null else value
+
+
+## Un stick à zone morte ronde, puis réponse progressive (`curve` > 1 : fin près du centre).
+static func stick(
+	left: String, right: String, up: String, down: String, dead_key: String, curve: float
+) -> Vector2:
+	var raw := Input.get_vector(left, right, up, down, 0.0)
+	var dead := clampf(float(option(dead_key, 0.2)), 0.0, 0.9)
+	var far := raw.length()
+	if far <= dead:
+		return Vector2.ZERO
+	return raw / far * pow(minf((far - dead) / (1.0 - dead), 1.0), curve)

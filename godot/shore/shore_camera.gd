@@ -1,0 +1,324 @@
+extends RefCounted
+## Seul maître du cadrage sur la rive : marche, course, nage, plongée, vol, repos et portée.
+## La vue suit une ancre lissée du corps (ni le pas ni les secousses de l'animation), ne roule
+## jamais, et fond d'un état à l'autre.
+
+const Controls := preload("res://shore/controls.gd")
+const Creature := preload("res://locomotion/creature.gd")
+const Den := preload("res://shore/den.gd")
+const Land := preload("res://shore/landscape_stage.gd")
+
+## Distance de repos, en longueurs de patte.
+const REACH := 3.7
+const NEAREST := 1.6
+const FARTHEST := 9.0
+const AIM_SPEED := 2.6
+const MOUSE_SPEED := 0.0028
+const PITCH_REST := -0.16
+## En vol : un peu au-dessus, pour voir où l'on va et le sol survolé.
+const PITCH_FLIGHT := -0.24
+## Secondes sans toucher au regard avant le recalage, puis durée de sa reprise.
+const LOOK_HOLD := 1.5
+const LOOK_EASE := 1.2
+## Vitesse de recalage la plus vive, en radians par seconde.
+const TURN_MOST := 1.8
+## Au-delà, l'ancre ne glisse plus : le corps a été déplacé d'un coup.
+const LEAP := 6.0
+
+var yaw := 0.0
+var pitch := PITCH_REST
+## Recul au sol, en mètres ; la molette le règle.
+var reach := 5.0
+
+var _land: Land
+var _den: Den
+var _fov := 0.0
+var _span := 0.0
+var _looked := 99.0
+## Ancre lissée et vitesse estimée du corps.
+var _anchor := Vector3.INF
+var _last := Vector3.ZERO
+var _pace := Vector3.ZERO
+var _lead := Vector3.ZERO
+## Parts fondues : vol, vitesse, sous l'eau, recalage, cadrage fixe.
+var _soar := 0.0
+var _rush := 0.0
+var _sunk := 0.0
+var _borne := 0.0
+var _still := 0.0
+var _rise := 0.0
+## Corrections d'obstacle, lissées.
+var _pull := 0.0
+var _lift := 0.0
+var _dip := Vector3.ZERO
+var _still_eye := Vector3.ZERO
+var _still_at := Vector3.ZERO
+
+
+func _init(land: Land, den: Den) -> void:
+	_land = land
+	_den = den
+	_fov = land.walker.camera.fov
+
+
+## Règle les distances sur la taille de ce corps.
+func fit(body: Creature) -> void:
+	reach = float(body.body.capabilities()["leg_length"]) * REACH
+	_span = body.span()
+
+
+## La prochaine image se pose d'un coup, sans glisser depuis l'ancienne place.
+func snap() -> void:
+	_anchor = Vector3.INF
+
+
+func face(heading: float) -> void:
+	yaw = heading + PI
+	pitch = PITCH_REST
+	snap()
+
+
+func zoom(step: float) -> void:
+	reach = clampf(reach * step, NEAREST, FARTHEST)
+
+
+func look_mouse(move: Vector2) -> void:
+	_looked = 0.0
+	var turn := MOUSE_SPEED * float(Controls.option("look_mouse_x", 1.0))
+	var tilt := MOUSE_SPEED * 0.8 * float(Controls.option("look_mouse_y", 1.0))
+	if Controls.option("invert_y_mouse", false):
+		tilt = -tilt
+	yaw -= move.x * turn
+	_tilt(-move.y * tilt)
+
+
+func look_pad(delta: float) -> void:
+	var look := Controls.stick("look_left", "look_right", "look_up", "look_down", "dead_look", 2.0)
+	if look == Vector2.ZERO:
+		return
+	_looked = 0.0
+	var turn := AIM_SPEED * float(Controls.option("look_pad_x", 1.0))
+	var tilt := AIM_SPEED * 0.7 * float(Controls.option("look_pad_y", 1.0))
+	if Controls.option("invert_x_pad", false):
+		turn = -turn
+	if Controls.option("invert_y_pad", false):
+		tilt = -tilt
+	yaw -= look.x * turn * delta
+	_tilt(-look.y * tilt * delta)
+
+
+## Une image. `brooding` : les trois petits devant le gîte ; `jolt` : secousse, de 0 à 1.
+func follow(
+	delta: float,
+	player: Creature,
+	resting: bool,
+	brooding: bool,
+	autopilot: bool,
+	clock: float,
+	jolt: float
+) -> void:
+	var camera: Camera3D = _land.walker.camera
+	var able := player.motor
+	var body := Vector3(able.position.x, player.rig.pose[0].origin.y, able.position.y)
+	_land.walker.global_position = Vector3(body.x, _land.ground.height(body.x, body.z), body.z)
+	var fresh := not _anchor.is_finite() or _anchor.distance_to(body) > LEAP
+	_blend(delta, player, resting or brooding, fresh)
+	_track(delta, body, fresh)
+	_recentre(delta, player, autopilot)
+
+	var hip := player.plan.hip_height
+	var soar := smoothstep(0.0, 1.0, _soar)
+	var sunk := smoothstep(0.0, 1.0, _sunk)
+	var ahead := Vector3(sin(able.heading), 0.0, cos(able.heading))
+	_lead = ahead if fresh else _lead.lerp(ahead, _ease(3.0, delta))
+	var target := _anchor + Vector3.UP * hip * 0.75 + _lead * soar * (1.2 + 1.6 * _rush)
+	var turn := Basis.from_euler(Vector3(pitch, yaw, 0.0))
+	# En vol, le recul suit l'envergure et la vitesse, sans dépasser une borne.
+	var far := clampf(
+		_span * 1.3 + _span * 0.45 * _rush, reach * 1.5, maxf(reach * 2.6, _span * 1.8)
+	)
+	var back := lerpf(reach, far, soar)
+	back = lerpf(back, maxf(reach * 1.15, _span * 0.6), sunk)
+	var aside := 0.25 * hip * (1.0 - soar)
+	var eye := target + turn * Vector3(aside, 0.25 * hip + 0.05 * far * soar, back)
+	var free := eye
+
+	# Sous la surface : l'œil reste dans le lit, entre le fond et l'eau.
+	var dip := _sunk_eye(eye, target) - eye if _sunk > 0.0 else Vector3.ZERO
+	_dip = dip if fresh or _sunk <= 0.0 else _dip.lerp(dip, _ease(6.0, delta))
+	eye += _dip * sunk
+	eye = _clear(eye, target, delta, sunk, fresh)
+
+	# Ce que les obstacles ont déplacé, le regard le rattrape ; l'horizon reste droit.
+	var meant := (target - free).normalized()
+	var got := (target - eye).normalized()
+	var view := turn
+	if meant.dot(got) < 0.9999:
+		view = Basis(Quaternion(meant, got)) * turn
+	view = Basis.looking_at(-view.z)
+
+	_frame_still(delta, player, brooding, resting, fresh)
+	var still := smoothstep(0.0, 1.0, _still)
+	if still > 0.0:
+		var fixed := Basis.looking_at(_still_at - _still_eye)
+		view = view.slerp(fixed, still)
+		eye = eye.lerp(_still_eye, still)
+
+	eye = _cross_surface(eye, able.under)
+	var shake := Vector3(sin(clock * 71.0), sin(clock * 83.0), 0.0) * 0.05 * jolt * jolt
+	camera.fov = _fov + soar * (1.0 - still) * (3.0 + 11.0 * _rush)
+	camera.global_transform = Transform3D(view, eye + view * shake)
+
+
+func _ease(rate: float, delta: float) -> float:
+	return 1.0 - exp(-rate * delta)
+
+
+func _tilt(by: float) -> void:
+	pitch = clampf(pitch + by, -1.1, 0.4)
+
+
+func _blend(delta: float, player: Creature, still: bool, fresh: bool) -> void:
+	var able := player.motor
+	var aloft := 1.0 if able.flying else (0.3 if able.air == Creature.Motor.Air.FLIGHT else 0.0)
+	var under := 1.0 if able.under else 0.0
+	var borne := 1.0 if able.flying or able.under else 0.0
+	var pace := clampf((maxf(able.airspeed, 0.0) - 6.0) / 8.0, 0.0, 1.0) if able.flying else 0.0
+	if fresh:
+		_soar = aloft
+		_sunk = under
+		_borne = borne
+		_still = 1.0 if still else 0.0
+		_rush = pace
+		_rise = able.rise
+		return
+	_soar = move_toward(_soar, aloft, delta * 1.4)
+	_sunk = move_toward(_sunk, under, delta * 2.2)
+	_borne = move_toward(_borne, borne, delta * 1.5)
+	_still = move_toward(_still, 1.0 if still else 0.0, delta * 1.3)
+	_rush = lerpf(_rush, pace, _ease(1.2, delta))
+	_rise = lerpf(_rise, able.rise, _ease(3.0, delta))
+
+
+## L'ancre suit sans retard une allure régulière, et avale les à-coups.
+func _track(delta: float, body: Vector3, fresh: bool) -> void:
+	if fresh or delta <= 0.0:
+		_anchor = body
+		_last = body
+		_pace = Vector3.ZERO
+		return
+	_pace = _pace.lerp((body - _last) / delta, _ease(5.0, delta))
+	_last = body
+	# Au sol, la vitesse verticale n'est que le pas : on ne la prolonge pas.
+	_anchor += Vector3(_pace.x, _pace.y * _soar, _pace.z) * delta
+	var flat := _ease(10.0, delta)
+	_anchor.x = lerpf(_anchor.x, body.x, flat)
+	_anchor.z = lerpf(_anchor.z, body.z, flat)
+	_anchor.y = lerpf(_anchor.y, body.y, _ease(7.0, delta))
+
+
+## En vol et en plongée, la vue revient derrière le corps quand la main a lâché le regard.
+func _recentre(delta: float, player: Creature, autopilot: bool) -> void:
+	_looked += delta
+	var able := player.motor
+	var idle := 1.0 if autopilot else clampf((_looked - LOOK_HOLD) / LOOK_EASE, 0.0, 1.0)
+	var behind := able.heading + PI
+	var wish := player.wish
+	# Pousser vers soi fait faire demi-tour au corps : la vue ne le poursuit pas en rond.
+	var toward := wish.length() > 0.2 and wish.dot(Vector2(-sin(yaw), -cos(yaw))) < -0.5
+	if _borne > 0.0:
+		var hold := idle * _borne
+		if not toward:
+			var gap := angle_difference(yaw, behind)
+			yaw += clampf(gap * 2.0, -TURN_MOST, TURN_MOST) * delta * hold
+		var slope := PITCH_FLIGHT + clampf(_rise * 0.04, -0.5, 0.1)
+		if able.under:
+			slope = -0.05 + able.pitch * 0.4
+		pitch = lerpf(pitch, slope, _ease(1.6, delta) * hold)
+		return
+	if _soar > 0.0:
+		pitch = lerpf(pitch, PITCH_REST, _ease(2.0, delta) * idle)
+	if autopilot and wish != Vector2.ZERO:
+		yaw = lerp_angle(yaw, behind, _ease(1.6, delta))
+
+
+## Talus et houppiers : on se rapproche et on monte vite, on revient doucement.
+func _clear(eye: Vector3, target: Vector3, delta: float, sunk: float, fresh: bool) -> Vector3:
+	var near := 1.0
+	for k in 6:
+		var spot := target.lerp(eye, near)
+		# Au milieu d'un houppier, ou derrière un talus trop haut pour le survoler.
+		var high := _rise_over(target, spot) > 0.3 * spot.distance_to(target)
+		if not high and _land.crown_push(spot, 0.2) == Vector2.ZERO:
+			break
+		near *= 0.82
+	var pull := (1.0 - near) * (1.0 - sunk)
+	_pull = pull if fresh else lerpf(_pull, pull, _ease(14.0 if pull > _pull else 1.8, delta))
+	eye = eye.lerp(target, _pull)
+	var lift := _rise_over(target, eye) * (1.0 - sunk)
+	_lift = lift if fresh else lerpf(_lift, lift, _ease(10.0 if lift > _lift else 2.0, delta))
+	eye.y += _lift
+	# Planchers fermes : jamais dans le sol, ni sous l'eau hors d'une plongée.
+	eye.y = maxf(eye.y, _land.ground.height(eye.x, eye.z) + lerpf(0.25, 0.15, sunk))
+	var dry: float = _land.water_level(eye.z) + 0.2
+	if sunk <= 0.0:
+		eye.y = maxf(eye.y, dry)
+	return eye
+
+
+## De combien lever l'œil pour voir le corps par-dessus le relief.
+func _rise_over(target: Vector3, eye: Vector3) -> float:
+	var lift := 0.0
+	for part: float in [0.2, 0.4, 0.6, 0.8, 1.0]:
+		var spot := target.lerp(eye, part)
+		var over: float = _land.ground.height(spot.x, spot.z) + 0.15 - spot.y
+		lift = maxf(lift, over / part)
+	return lift
+
+
+func _sunk_eye(eye: Vector3, target: Vector3) -> Vector3:
+	for k in 10:
+		if _land.depth_at(Vector2(eye.x, eye.z)) > 0.55:
+			break
+		eye = eye.lerp(Vector3(_land.ground.river_x(eye.z), eye.y, eye.z), 0.35)
+	var top: float = _land.water_level(eye.z) - 0.2
+	var bed: float = _land.ground.height(eye.x, eye.z) + 0.18
+	eye.y = clampf(minf(eye.y, target.y + 0.35), minf(bed, top), top)
+	return eye
+
+
+## Les cadrages posés : la portée du matin, et le sommeil devant le gîte.
+func _frame_still(
+	delta: float, player: Creature, brooding: bool, resting: bool, fresh: bool
+) -> void:
+	if not (brooding or resting):
+		return
+	var eye: Vector3
+	var at: Vector3
+	if brooding:
+		var mid := _den.place + _den.mouth * 4.2
+		var out := mid + _den.mouth * maxf(player.plan.hip_height * 4.6, 4.6)
+		var floor_y: float = _land.ground.height(mid.x, mid.y)
+		eye = Vector3(out.x, floor_y + 1.25, out.y)
+		# Les cartes tiennent le bas de l'image : la portée se tient au-dessus.
+		at = Vector3(mid.x, floor_y - 0.55, mid.y)
+	else:
+		# Assez près pour voir la créature dormir.
+		var out := _den.place + _den.mouth * 4.4 + _den.mouth.orthogonal() * 1.6
+		var floor_y: float = _land.ground.height(out.x, out.y)
+		eye = Vector3(out.x, maxf(floor_y + 0.5, _den.position.y + 1.0), out.y)
+		at = _anchor + Vector3.UP * 0.25
+	# Entré d'un coup dans le fondu, ou déjà posé : on glisse alors d'un cadrage à l'autre.
+	var rate := 1.0 if fresh or _still < 0.05 else _ease(3.0, delta)
+	_still_eye = _still_eye.lerp(eye, rate)
+	_still_at = _still_at.lerp(at, rate)
+
+
+## La surface ne coupe jamais l'image : l'œil la franchit d'un coup.
+func _cross_surface(eye: Vector3, under: bool) -> Vector3:
+	if _land.depth_at(Vector2(eye.x, eye.z)) <= 0.0:
+		return eye
+	var level: float = _land.water_level(eye.z)
+	if absf(eye.y - level) < 0.13:
+		eye.y = level + (-0.13 if under else 0.13)
+	return eye

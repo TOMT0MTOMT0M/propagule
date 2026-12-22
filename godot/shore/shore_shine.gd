@@ -1,12 +1,10 @@
 extends Node
-## Ce qui fait lire la scène sans rien changer aux règles : cadrage rapproché, contre-jour et
+## Ce qui fait lire la scène sans rien changer aux règles : contre-jour et
 ## ombre de contact sous les corps, lueur de nuit, yeux de la chasseuse. Lit l'âge de la rive et
 ## passe après lui à chaque image ; les corps et leurs matières ne sont pas touchés.
 
 ## Couche visuelle des corps : les lumières d'appoint n'éclairent qu'eux.
 const BODIES := 1 << 10
-## Distance de la caméra, en longueurs de patte.
-const REACH := 3.7
 const RIM_TONE := Color(1.0, 0.90, 0.72)
 const RIM_NIGHT := Color(0.55, 0.72, 1.0)
 const WARM := Color(1.0, 0.62, 0.24)
@@ -20,8 +18,6 @@ var _glow := OmniLight3D.new()
 var _shades: Array[Decal] = []
 var _eyes: Array[MeshInstance3D] = []
 var _eye_light := OmniLight3D.new()
-var _rest := Transform3D.IDENTITY
-var _resting := false
 var _clock := 0.0
 
 
@@ -32,7 +28,6 @@ func _init(shore: Node) -> void:
 
 func _ready() -> void:
 	var player: Node3D = _shore.player
-	_shore._reach = float(player.body.capabilities()["leg_length"]) * REACH
 	for body: Node3D in [player, _shore.hunter]:
 		for part: VisualInstance3D in body.find_children("*", "VisualInstance3D", true, false):
 			part.layers |= BODIES
@@ -65,37 +60,20 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if _shore.now.is_empty():
+	# Rien à éclairer tant que les appoints ne sont pas posés ou que la chasseuse manque.
+	if _shore.now.is_empty() or _shades.size() < 2 or not _eye_light.is_inside_tree():
+		return
+	if not (_shore.player.is_inside_tree() and is_instance_valid(_shore.hunter)):
+		return
+	if not _shore.hunter.is_inside_tree():
 		return
 	_clock += delta
 	var camera: Camera3D = _shore.land.walker.camera
 	var night: float = _shore._light.night
-	if not _shore._brooding:
-		_frame(camera, delta)
 	_light_bodies(camera, night)
 	_ground_bodies()
 	_watch_hunter(camera, night)
 	_shore._hud.day = _shore._day
-
-
-## Au repos, la vue reste assez près pour voir la créature dormir.
-func _frame(camera: Camera3D, delta: float) -> void:
-	var resting: bool = _shore.now["resting"]
-	if not resting:
-		_resting = false
-		return
-	var den: Node3D = _shore.den
-	var out: Vector2 = den.place + den.mouth * 4.4 + den.mouth.orthogonal() * 1.6
-	var floor_y: float = _shore.land.ground.height(out.x, out.y)
-	var eye := Vector3(out.x, maxf(floor_y + 0.5, den.position.y + 1.0), out.y)
-	var target: Vector3 = _shore.player.position
-	target.y = _shore.player.rig.pose[0].origin.y
-	var wanted := Transform3D(Basis.IDENTITY, eye).looking_at(target + Vector3.UP * 0.25)
-	if not _resting:
-		_rest = camera.global_transform
-		_resting = true
-	_rest = _rest.interpolate_with(wanted, 1.0 - exp(-2.0 * delta))
-	camera.global_transform = _rest
 
 
 ## Un liseré venu de derrière détache le corps du sol ; un appoint de face garde sa couleur.

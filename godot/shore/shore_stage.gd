@@ -14,6 +14,7 @@ signal spoke(words: String, danger: bool)
 signal shot_wanted(title: String, wait: float)
 
 const BroodView := preload("res://shore/brood_view.gd")
+const ShoreCamera := preload("res://shore/shore_camera.gd")
 const Climate := preload("res://weather/climate.gd")
 const Controls := preload("res://shore/controls.gd")
 const Creature := preload("res://locomotion/creature.gd")
@@ -56,8 +57,6 @@ const STARTING := {"beater": 152.0, "retort": 94.0, "garner": 72.0, "ember": 54.
 const KINDS: Array[String] = ["beater", "retort", "garner", "ember"]
 ## Après un heurt contre un arbre, le même ne ralentit pas deux fois de suite.
 const BUMP_AGAIN := 0.8
-## Secondes sans toucher au regard avant que la vue se recale derrière un corps en vol.
-const LOOK_HOLD := 1.2
 const START_Z := 1.0
 ## L'heure du soleil aux quatre repères de la règle.
 const SUN_HOURS: Array[float] = [15.0, 18.5, 20.0, 30.0]
@@ -69,8 +68,6 @@ const COAT := {
 	"color_mark": Color(0.16, 0.095, 0.040),
 	"color_belly": Color(0.74, 0.56, 0.32),
 }
-const AIM_SPEED := 2.6
-const MOUSE_SPEED := 0.0028
 const PRESS := 0.35
 const LINE_SECONDS := 4.5
 const SAVE_EVERY := 45.0
@@ -113,12 +110,7 @@ var _pilot: Pilot
 var _ready_to_play := false
 var _start := Vector2.ZERO
 var _lair := Vector2.ZERO
-var _yaw := 0.0
-var _pitch := -0.16
-var _reach := 5.0
-var _eye := Vector3.INF
-var _trail := Vector3.INF
-var _roll := 0.0
+var _camera: ShoreCamera
 var _shake := 0.0
 var _pad := false
 var _wet := {}
@@ -128,12 +120,8 @@ var _line_rank := 0
 var _line_age := INF
 var _line_times := {}
 var _since_save := 0.0
-## Part de vue de vol (0 au sol, 1 porté), part de vitesse, champ au repos.
-var _soar := 0.0
-var _rush := 0.0
-var _fov := 0.0
-var _looked := 99.0
-var _span := 0.0
+## Piqué au stick : armé une fois l'avant et l'arrière relâchés en vol.
+var _stick_pitch := false
 ## Ce que le joueur a déjà fait en vol et dans l'eau, et la dernière leçon dite.
 var _flapped := 0.0
 var _glided := 0.0
@@ -207,10 +195,11 @@ func _ready() -> void:
 	# Les corps de collision n'existent pour les rayons qu'après un pas de physique.
 	await get_tree().physics_frame
 	await get_tree().physics_frame
+	_camera = ShoreCamera.new(land, den)
+	_camera.fit(player)
 	_begin()
 	add_child(NightSky.new(self))
 	add_child(Snow.new(self))
-	_reach = leg * 5.6
 	_ready_to_play = true
 	_advance(1.0 / 60.0)
 	for i in 20:
@@ -269,9 +258,7 @@ func restart() -> void:
 		_begin_day(PackedByteArray())
 		_say("new_day")
 	_put(hunter, _lair, 0.0)
-	_eye = Vector3.INF
-	_trail = Vector3.INF
-	_face(player.motor.heading)
+	_camera.face(player.motor.heading)
 
 
 func nearest_plant(at: Vector2) -> Vector2:
@@ -362,8 +349,7 @@ func _adopt() -> void:
 		_wet.erase(mother)
 		mother.queue_free()
 		player.rig.footfall.connect(_on_step.bind(player))
-		_reach = float(player.body.capabilities()["leg_length"]) * 5.6
-		_span = player.span()
+		_camera.fit(player)
 		_feel.queue_free()
 		_feel = AirFeel.new(self)
 		add_child(_feel)
@@ -449,11 +435,20 @@ func _begin() -> void:
 	# On sort de l'eau : dos à la rivière.
 	player.setup(at, PI * 0.5)
 	hunter.setup(_lair, 0.0)
-	_face(player.motor.heading)
+	_camera.face(player.motor.heading)
 	_say("welcome" if saved.is_empty() else "resumed")
-	print("SHORE: day %d, site %s, den %s, %d plants, resumed %s" % [
-		_day, state.get("site", ""), den.place, _place["plants"].size(), not saved.is_empty() and sound
-	])
+	print(
+		(
+			"SHORE: day %d, site %s, den %s, %d plants, resumed %s"
+			% [
+				_day,
+				state.get("site", ""),
+				den.place,
+				_place["plants"].size(),
+				not saved.is_empty() and sound
+			]
+		)
+	)
 	print("SHORE: heir %s" % player.body.capabilities())
 
 
@@ -609,25 +604,19 @@ func _drive_player(delta: float) -> void:
 		player.climb = _pilot.climb
 		if _pilot is FlightPilot and _pilot.done:
 			get_tree().quit()
-		if push != Vector2.ZERO:
-			var behind := atan2(-able.forward().x, -able.forward().y)
-			_yaw = lerp_angle(_yaw, behind, 1.0 - exp(-1.6 * delta))
 	else:
-		var stick := Input.get_vector("swim_left", "swim_right", "swim_up", "swim_down")
+		var stick := Controls.stick(
+			"swim_left", "swim_right", "swim_up", "swim_down", "dead_move", 1.2
+		)
 		# Relatif à la caméra : pousser vers le haut éloigne la créature de l'écran.
-		var ahead := Vector2(-sin(_yaw), -cos(_yaw))
-		push = Vector2(cos(_yaw), -sin(_yaw)) * stick.x - ahead * stick.y
+		var ahead := Vector2(-sin(_camera.yaw), -cos(_camera.yaw))
+		push = Vector2(cos(_camera.yaw), -sin(_camera.yaw)) * stick.x - ahead * stick.y
 		fast = _held("creature_run")
-		var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
-		if look.length() > 0.2:
-			_looked = 0.0
-		_yaw -= look.x * look.length() * AIM_SPEED * delta
-		_tilt(-look.y * look.length() * AIM_SPEED * 0.7 * delta)
-		# Tenir « bondir » : ouvrir les voiles, battre, monter ; dans l'eau, remonter. « Se
-		# baisser » pique en vol et plonge dans l'eau. Relâcher tout : planer.
-		player.flap = _held("creature_jump")
-		var sink := able.flying or able.swimming or able.under
-		player.climb = float(player.flap) - float(sink and _held("creature_crouch"))
+		_camera.look_pad(delta)
+		_steer_height(stick.y)
+		if _stick_pitch:
+			# L'avant et l'arrière pilotent la hauteur : le corps, lui, garde son élan devant.
+			push = Vector2(cos(_camera.yaw), -sin(_camera.yaw)) * stick.x + ahead * stick.length()
 	var busy: bool = now["target"] != 0 and _acting() and push.length() < 0.3
 	player.wish = Vector2.ZERO if busy else push.limit_length(1.0)
 	var pace := lerpf(able.walk_speed, able.cruise_speed, 0.5)
@@ -640,6 +629,21 @@ func _drive_player(delta: float) -> void:
 	if busy and now["target"] < 3:
 		var spot := able.position + able.forward() * 0.6
 		player.rig.look_target = Vector3(spot.x, land.ground.height(spot.x, spot.y), spot.y)
+
+
+## Tenir « bondir » : ouvrir les voiles, battre, monter ; dans l'eau, remonter. « Se baisser »
+## pique en vol et plonge dans l'eau. Relâcher tout : planer.
+func _steer_height(lean: float) -> void:
+	var able := player.motor
+	# Réglage « en vol, pousser en avant fait piquer » : sans retourner l'élan du décollage.
+	if not able.flying or not Controls.option("invert_y_flight", false):
+		_stick_pitch = false
+	elif absf(lean) < 0.2:
+		_stick_pitch = true
+	player.flap = _held("creature_jump")
+	var sink := able.flying or able.swimming or able.under
+	var climb := float(player.flap) - float(sink and _held("creature_crouch"))
+	player.climb = clampf(climb + (lean if _stick_pitch else 0.0), -1.0, 1.0)
 
 
 ## La règle dit l'humeur et le but ; les allures viennent du corps de la chasseuse.
@@ -811,145 +815,10 @@ func _follow_weather() -> void:
 	_ambience.animals = _light.night < 0.6 and now["mood"] < 3
 
 
-func _face(heading: float) -> void:
-	_yaw = heading + PI
-	_pitch = -0.16
-
-
-func _tilt(by: float) -> void:
-	_pitch = clampf(_pitch + by, -1.1, 0.4)
-
-
+## La caméra cadre seule (`shore_camera.gd`) : on ne lui passe que le corps et l'état.
 func _move_camera(delta: float) -> void:
-	var camera: Camera3D = land.walker.camera
-	if _fov == 0.0:
-		_fov = camera.fov
-		_span = player.span()
-	var able := player.motor
-	var hip := player.plan.hip_height
-	var body := player.position
-	body.y = player.rig.pose[0].origin.y
-	land.walker.global_position = Vector3(body.x, land.ground.height(body.x, body.z), body.z)
-	_follow_flight(delta)
-	var soar := smoothstep(0.0, 1.0, _soar)
-	var ahead := Vector3(sin(able.heading), 0.0, cos(able.heading))
-	var target := body + Vector3.UP * hip * 0.75 + ahead * soar * (1.5 + 2.0 * _rush)
-	var turn := Basis.from_euler(Vector3(_pitch, _yaw, 0.0))
-	# En vol, le recul se règle sur l'envergure et grandit avec la vitesse.
-	var far := maxf(_reach * 1.6, _span * 1.15) + _span * 0.55 * _rush
-	var reach := lerpf(_reach, far, soar)
-	if able.under:
-		reach = maxf(_reach * 1.15, _span * 0.6)
-	var eye := target + turn * Vector3(0.25 * hip, 0.25 * hip + 0.12 * far * soar, reach)
-	if _brooding:
-		var mid := den.place + den.mouth * 4.2
-		var out := mid + den.mouth * maxf(player.plan.hip_height * 4.6, 4.6)
-		target = Vector3(mid.x, land.ground.height(mid.x, mid.y), mid.y)
-		eye = Vector3(out.x, target.y + 1.25, out.y)
-		# Les cartes tiennent le bas de l'image : la portée se tient au-dessus.
-		target.y -= 0.55
-		turn = Basis.looking_at(target - eye)
-	elif now["resting"]:
-		# On dort : la vue recule devant l'entrée et regarde la nuit passer.
-		var out := den.place + den.mouth * 7.0 + den.mouth.orthogonal() * 2.5
-		eye = Vector3(out.x, den.position.y + 1.7, out.y)
-		target = den.position + Vector3.UP * 1.0
-		turn = Basis.looking_at(target - eye)
-	if able.under:
-		eye = _sunk_eye(eye, target)
-		turn = Basis.looking_at(target - eye)
-	else:
-		# Un talus entre l'œil et le corps : on monte au-dessus et on plonge le regard.
-		var lift := _rise_over(target, eye)
-		# Trop haut à monter : on se rapproche plutôt que de regarder le sol d'en haut.
-		for k in 4:
-			if lift <= 0.3 * eye.distance_to(target):
-				break
-			eye = target.lerp(eye, 0.75)
-			lift = _rise_over(target, eye)
-		if lift > 0.02:
-			eye.y += lift
-			turn = Basis.looking_at(target - eye)
-		eye.y = maxf(eye.y, land.ground.height(eye.x, eye.z) + 0.25)
-		eye.y = maxf(eye.y, land.water_level(eye.z) + 0.2)
-	# Jamais au milieu d'un houppier : la vue se rapproche jusqu'à retrouver l'air libre.
-	for k in 6:
-		if land.crown_push(eye, 0.2) == Vector2.ZERO:
-			break
-		# Par-dessus d'abord : se coller au corps le ferait sortir du cadre.
-		eye = eye.lerp(target, 0.12) + Vector3.UP * 0.35 * soar
-	if not _eye.is_finite():
-		_eye = eye
-	# La vue suit la distance au corps plutôt que sa place : lancé, il ne sort pas du cadre.
-	var rate := 2.0 if now["resting"] else lerpf(11.0, 5.0, soar)
-	if _trail.is_finite():
-		_eye += (body - _trail) * soar
-	_trail = body
-	_eye = _eye.lerp(eye, 1.0 - exp(-rate * delta))
-	_cross_surface()
+	_camera.follow(delta, player, now["resting"], _brooding, _pilot != null, _time, _shake)
 	_shake = maxf(_shake - delta * 1.8, 0.0)
-	var jolt := Vector3(sin(_time * 71.0), sin(_time * 83.0), 0.0) * 0.05 * _shake * _shake
-	var blend := 1.0 - exp(-(2.5 if now["resting"] else lerpf(20.0, 7.0, soar)) * delta)
-	var basis_now := camera.global_basis.orthonormalized().slerp(turn, blend)
-	# Un peu de gîte en virage ; l'horizon reste lisible.
-	var roll := able.bank * 0.22 * soar if able.flying else 0.0
-	_roll = lerpf(_roll, roll, 1.0 - exp(-4.0 * delta))
-	basis_now = Basis.looking_at(-basis_now.z) * Basis(Vector3.BACK, _roll)
-	camera.fov = _fov + soar * (4.0 + 14.0 * _rush)
-	camera.global_transform = Transform3D(basis_now, _eye + turn * jolt)
-
-
-## De combien lever l'œil pour voir le corps par-dessus le relief.
-func _rise_over(target: Vector3, eye: Vector3) -> float:
-	var lift := 0.0
-	for part: float in [0.2, 0.4, 0.6, 0.8]:
-		var spot := target.lerp(eye, part)
-		var over: float = land.ground.height(spot.x, spot.z) + 0.15 - spot.y
-		lift = maxf(lift, over / part)
-	return lift
-
-
-## En vol, la vue se recale derrière le corps tant que le joueur ne regarde pas ailleurs.
-func _follow_flight(delta: float) -> void:
-	var able := player.motor
-	var aloft := 1.0 if able.flying else (0.3 if able.air == Creature.Motor.Air.FLIGHT else 0.0)
-	_soar = move_toward(_soar, aloft, delta * (1.1 if aloft > _soar else 0.7))
-	var pace := clampf((maxf(able.airspeed, 0.0) - 6.0) / 8.0, 0.0, 1.0) if able.flying else 0.0
-	_rush = lerpf(_rush, pace, 1.0 - exp(-2.0 * delta))
-	_looked += delta
-	var borne := able.flying or able.under
-	if _looked < LOOK_HOLD and _pilot == null:
-		return
-	if borne:
-		_yaw = lerp_angle(_yaw, able.heading + PI, 1.0 - exp(-2.2 * delta))
-		var slope := -0.14 + clampf(able.rise * 0.04, -0.55, 0.12)
-		if able.under:
-			slope = -0.05 + able.pitch * 0.4
-		_pitch = lerpf(_pitch, slope, 1.0 - exp(-1.8 * delta))
-	elif _soar > 0.0:
-		_pitch = lerpf(_pitch, -0.16, 1.0 - exp(-2.0 * delta))
-
-
-## Œil sous la surface : dans le lit, entre le fond et l'eau.
-func _sunk_eye(eye: Vector3, target: Vector3) -> Vector3:
-	for k in 10:
-		if land.depth_at(Vector2(eye.x, eye.z)) > 0.55:
-			break
-		eye = eye.lerp(Vector3(land.ground.river_x(eye.z), eye.y, eye.z), 0.35)
-	var top := land.water_level(eye.z) - 0.2
-	var bed: float = land.ground.height(eye.x, eye.z) + 0.18
-	eye.y = clampf(minf(eye.y, target.y + 0.35), minf(bed, top), top)
-	return eye
-
-
-## La surface ne coupe jamais l'image : l'œil la franchit d'un coup.
-func _cross_surface() -> void:
-	var flat := Vector2(_eye.x, _eye.z)
-	if land.depth_at(flat) <= 0.0:
-		return
-	var level := land.water_level(_eye.z)
-	if absf(_eye.y - level) < 0.13:
-		_eye.y = level + (-0.13 if player.motor.under else 0.13)
 
 
 func _show(_delta: float) -> void:
@@ -972,7 +841,7 @@ func _show(_delta: float) -> void:
 	var angle := INF
 	if now["mood"] in [3, 4] and not _finished:
 		var way := (hunter.motor.position - player.motor.position).normalized()
-		var ahead := Vector2(-sin(_yaw), -cos(_yaw))
+		var ahead := Vector2(-sin(_camera.yaw), -cos(_camera.yaw))
 		angle = ahead.angle_to(way)
 	_hud.threaten(angle)
 
@@ -1076,8 +945,7 @@ func _spare(cause: int) -> void:
 	_hud.hurt()
 	if player.motor.swimming or player.motor.under:
 		_put(player, _nearest_bank(player.motor.position), player.motor.heading)
-		_eye = Vector3.INF
-		_trail = Vector3.INF
+		_camera.snap()
 	_line_age = INF
 	_say("spared")
 	spoke.emit(CAUSES[cause] + " Pour cette fois, tu te relèves.", true)
@@ -1215,9 +1083,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _ready_to_play or _pilot != null:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_looked = 0.0
-		_yaw -= event.relative.x * MOUSE_SPEED
-		_tilt(-event.relative.y * MOUSE_SPEED * 0.8)
+		_camera.look_mouse(event.relative)
 	elif event is InputEventMouseButton and event.pressed:
 		var step := 0.0
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
@@ -1225,7 +1091,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			step = 1.1
 		if step > 0.0:
-			_reach = clampf(_reach * step, 1.6, 9.0)
+			_camera.zoom(step)
 	elif event.is_action_pressed("creature_jump") and not _finished:
 		player.jump()
 	elif event.is_action_pressed("creature_call"):
