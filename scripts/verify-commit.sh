@@ -48,7 +48,12 @@ if [ ! -d godot/.godot ]; then
   timeout 900 "$GODOT" --headless --path godot --import >/dev/null 2>&1
 fi
 unset CARGO_TARGET_DIR
-bash scripts/verify.sh
-CODE=$?
+# Le journal reste dans out/verif/ ; un PASS laisse pass-<commit>.txt, que
+# scripts/install-bridge.sh exige avant de poser la DLL dans le jeu.
+bash scripts/verify.sh 2>&1 | tee "$ROOT/out/verif/log-$SHA.txt"
+CODE=${PIPESTATUS[0]}
+if [ "$CODE" -eq 0 ] && grep -q '^VERIFY: PASS' "$ROOT/out/verif/log-$SHA.txt"; then
+  cp "$ROOT/out/verif/log-$SHA.txt" "$ROOT/out/verif/pass-$SHA.txt"
+fi
 echo "verify-commit: commit $SHA, code $CODE"
 exit $CODE

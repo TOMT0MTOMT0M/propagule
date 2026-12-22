@@ -19,6 +19,20 @@ if [ ! -f "$src" ]; then
   echo "BRIDGE: FAIL (no built DLL at $src; run scripts/verify-commit.sh first)"
   exit 1
 fi
+# Sans chemin donné : n'accepter que la DLL d'un état dont la vérification est
+# passée (fichier pass-<commit>.txt) et qu'aucune vérification ne reconstruit.
+if [ $# -eq 0 ]; then
+  if [ -d "$root/out/verif/lock" ]; then
+    echo "BRIDGE: FAIL (a verification is running in out/verif; wait for it)"
+    exit 1
+  fi
+  sha="$(git -C "$root/out/verif/tree" rev-parse --short HEAD 2>/dev/null)"
+  if [ ! -f "$root/out/verif/pass-$sha.txt" ]; then
+    echo "BRIDGE: FAIL (no VERIFY: PASS recorded for $sha)"
+    exit 1
+  fi
+  echo "BRIDGE: source built on verified commit $sha"
+fi
 mkdir -p "$bin"
 
 # Anciennes DLL écartées : on enlève celles que plus aucune fenêtre ne tient.
