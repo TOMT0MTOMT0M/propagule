@@ -23,6 +23,7 @@ const Place := preload("place.gd")
 const Shelter := preload("shelter.gd")
 const Features := preload("features.gd")
 const Grade := preload("grade.gd")
+const SkyBake := preload("sky_bake.gd")
 
 const SUN_HEIGHT := 14.0
 const SUN_TURN := 56.0
@@ -113,6 +114,7 @@ var undergrowth: Node3D
 var weather: Node
 var _splash: Node3D
 var _dome: ShaderMaterial
+var _sky_bake: SkyBake
 var _haze: ShaderMaterial
 var _weather := "sec"
 ## Gardés d'une étape de construction à l'autre.
@@ -476,6 +478,10 @@ func _process(delta: float) -> void:
 		var value: Variant = _dome.get_shader_parameter(key)
 		if value != null:
 			_water.set_shader_parameter(key, value)
+	# D'autres écrivent le soleil du ciel directement (shore/day_light.gd) : on le relit ici.
+	var toward: Variant = _dome.get_shader_parameter("sun_dir")
+	if toward != null:
+		_sky_bake.follow(toward)
 	var night: Variant = _dome.get_shader_parameter("night")
 	var high := rad_to_deg(asin(clampf(_sun.global_basis.z.y, -1.0, 1.0)))
 	var by_day := lerpf(GLINT.y, GLINT.x, smoothstep(3.0, 14.0, high))
@@ -539,6 +545,10 @@ func _light(clouds: ImageTexture) -> void:
 	dome.set_shader_parameter("site_sky", Place.get_value("sky"))
 	dome.set_shader_parameter("sun_dir", toward)
 	dome.set_shader_parameter("dome", clouds)
+	# L'atmosphère est cuite dans deux petites cartes, refaites quand le soleil change de hauteur.
+	_sky_bake = SkyBake.new()
+	_sky_bake.bind(dome)
+	_sky_bake.follow(toward)
 	var sky := Sky.new()
 	sky.sky_material = dome
 	# Le ciel de nuit vit (TIME) : la cuvette se refait par tranches.
@@ -630,6 +640,7 @@ func _add_water(layers: Texture2DArray, detail: Texture2DArray) -> void:
 	_water.set_shader_parameter("layer_detail", detail)
 	_water.set_shader_parameter("sun_dir", _sun.global_basis.z)
 	_water.set_shader_parameter("dome", _dome.get_shader_parameter("dome"))
+	_sky_bake.bind(_water)
 	var plane := PlaneMesh.new()
 	plane.size = Vector2(Ground.FAR_SIZE, Ground.FAR_SIZE)
 	plane.subdivide_depth = 32

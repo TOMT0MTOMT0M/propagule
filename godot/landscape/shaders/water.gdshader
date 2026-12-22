@@ -4,6 +4,7 @@ render_mode ambient_light_disabled, specular_schlick_ggx, depth_draw_always, cul
 #include "ground.gdshaderinc"
 #include "trail.gdshaderinc"
 #include "atmosphere.gdshaderinc"
+#include "sky_baked.gdshaderinc"
 
 uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 uniform sampler2D depth_map : hint_depth_texture, filter_nearest, repeat_disable;
@@ -50,7 +51,7 @@ vec3 sky_seen(vec3 ray, float spread) {
 	float energy = 1.0 / max(night_gain, 0.01);
 	vec3 color = vec3(0.0);
 	if (night < 0.999 || sky_reflection < 0.5) {
-		color = sky_light(ray, sun_dir, 6) * sky_gain;
+		color = sky_light_baked(ray, sun_dir, 6) * sky_gain;
 		if (sky_reflection > 0.5) {
 			color = sky_cover(ray, color);
 		}

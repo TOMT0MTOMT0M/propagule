@@ -34,6 +34,15 @@ vec3 sun_through(vec3 o, vec3 sun) {
 	return extinction(depth);
 }
 
+// La couleur du ciel à partir de ses deux intégrales (air, brume) et de l'angle au soleil.
+vec3 sky_shade(vec3 ray, vec3 haze, float mu) {
+	float g = 0.78;
+	float phase_r = 0.0597 * (1.0 + mu * mu);
+	float phase_m = 0.1194 * (1.0 - g * g) * (1.0 + mu * mu) / ((2.0 + g * g) * pow(1.0 + g * g - 2.0 * g * mu, 1.5));
+	// Le terme constant remplace grossièrement les diffusions multiples.
+	return SUN_POWER * (ray * RAYLEIGH * (phase_r + 0.035) + haze * MIE * (phase_m + 0.03));
+}
+
 vec3 sky_light(vec3 dir, vec3 sun, int steps) {
 	dir = normalize(vec3(dir.x, max(dir.y, 0.004), dir.z));
 	vec3 o = vec3(0.0, PLANET + 0.25, 0.0);
@@ -54,10 +63,5 @@ vec3 sky_light(vec3 dir, vec3 sun, int steps) {
 		haze += light * dens.y;
 		depth += dens * 0.5;
 	}
-	float mu = dot(dir, sun);
-	float g = 0.78;
-	float phase_r = 0.0597 * (1.0 + mu * mu);
-	float phase_m = 0.1194 * (1.0 - g * g) * (1.0 + mu * mu) / ((2.0 + g * g) * pow(1.0 + g * g - 2.0 * g * mu, 1.5));
-	// Le terme constant remplace grossièrement les diffusions multiples.
-	return SUN_POWER * (ray * RAYLEIGH * (phase_r + 0.035) + haze * MIE * (phase_m + 0.03));
+	return sky_shade(ray, haze, dot(dir, sun));
 }
