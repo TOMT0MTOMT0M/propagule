@@ -72,6 +72,6 @@ Niveaux des couches : `LAYER_DB` (`trame_mix.gd`). Niveaux des sons brefs : les 
 
 ## Sur la vraie animation (lot 14, `304d6c8`)
 
-Mesuré sur `BodyBuild` (`creature/build/body_build.gd`) par la preuve `audio/trame/trame_live_proof.gd` : le contrat de signaux est respecté. L'étape des os dure 2,5 s pour environ 49 os (22 ms d'écart médian, jusqu'à 14 en un dixième de seconde) : un os qui arrive moins de 45 ms après le précédent est tu (`BONE_GAP_S` dans `trame_mix.gd`). Les prises d'un même geste restent à 23 cents au plus les unes des autres (le jeu est accordé en ré). Extrait : `out/studio/son/29-trame-vraie-construction.mp3`. Non écouté.
+Mesuré sur `BodyBuild` (`creature/build/body_build.gd`) par la preuve `audio/trame/trame_live_proof.gd` : le contrat de signaux est respecté. L'étape des os dure 2,5 s pour environ 49 os (22 ms d'écart médian, jusqu'à 14 en un dixième de seconde) : un os qui arrive moins de 28 ms après le précédent est tu (`BONE_GAP_S`, 45 ms à l'origine dans `trame_mix.gd`). Les prises d'un même geste restent à 23 cents au plus les unes des autres (le jeu est accordé en ré). Extrait : `out/studio/son/29-trame-vraie-construction.mp3`. Non écouté.
 
 Depuis `31589d2` (direction créatures) les `bone_set` sortent espacés d'au moins 60 ms : le filtre `BONE_GAP_S` ne coupe plus rien et reste un garde-fou. Remesuré : écart médian 67 à 71 ms ; pour 48 à 51 os, les derniers chocs sortent 1,4 à 2 s après la fin de l'étape `bones`.

@@ -16,7 +16,7 @@ const SKIN_SHUT_HZ := 170.0
 const BREATH_SILENCE_S := 0.5
 ## Écart minimal entre deux os entendus : l'animation en pose jusqu'à 14 en un dixième de seconde.
 ## Ceux qui tombent dans l'intervalle sont tus (une file les décalerait de l'image).
-const BONE_GAP_S := 0.045
+const BONE_GAP_S := 0.028
 ## Longueurs d'os (m) qui donnent la note la plus aiguë et la plus grave.
 const SHORT_BONE := 0.03
 const LONG_BONE := 1.2
