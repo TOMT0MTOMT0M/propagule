@@ -54,6 +54,22 @@ Valeurs provisoires, personne n'a encore joué à la main.
 - Guide : une leçon à la fois, avec la touche et le bouton en bas (élan et saut, battre, planer, piquer, souffle court, plonger, remonter).
 - Essai : `--start=creature --autoplay --flight --shots=<dossier>` (envol, bosquet, piqué, plongée, sortie, pose).
 
+## Organes hérités
+
+Purement visuel (`creature/scripts/organs.gd`). La force de chaque famille d'organites est la somme
+des tailles de la cellule rapportée à celle de la cellule de départ (1). Valeurs provisoires.
+
+| Organite | Sur le corps | Seuil |
+|---|---|---|
+| Battant | antennes et barbillons (plus longs), puis voile d'échine | voile au-delà de 1,05 |
+| Cornue | branchies externes au cou, puis poche à la gorge | poche à partir de 1,15 |
+| Grenier | bulbes de réserve luisants (2 à 9) | toujours |
+| Braise | leurre lumineux dressé devant le front, avec sa lueur | toujours |
+
+La chasseuse a son échine rouge-orangé et des antennes à braises. Un corps ailé garde le dos libre :
+la voile reste sur le cou, les bulbes sur les flancs. Essais : `--organs=battant,cornue,grenier,braise`,
+`--family=0..3`.
+
 ## Reste à faire
 
 - Toutes les valeurs sont provisoires : personne n'a encore joué à la main.

@@ -45,6 +45,10 @@ const CLIMATES := {
 ## chasseuse : celles des corps dans `creature_mesh::families`.
 const HEIR_SIZES: Array[float] = [1.0, 0.44, 0.42, 0.62]
 const HUNTER_SIZE := 0.52
+## Somme des tailles d'organites de la cellule de départ (`presets::player`), en 255es.
+const STARTING := {"beater": 152.0, "retort": 94.0, "garner": 72.0, "ember": 54.0}
+## Ordre des sortes d'organites (`OrganelleKind`).
+const KINDS: Array[String] = ["beater", "retort", "garner", "ember"]
 ## Après un heurt contre un arbre, le même ne ralentit pas deux fois de suite.
 const BUMP_AGAIN := 0.8
 ## Secondes sans toucher au regard avant que la vue se recale derrière un corps en vol.
@@ -141,14 +145,22 @@ func _ready() -> void:
 	# Les peaux poussent dans des fils pendant que le paysage se construit.
 	var cell := Marshalls.base64_to_raw(str(state.get("cell", "")))
 	var family := CreatureBody.heir_family(cell)
+	if options.has("family"):
+		family = clampi(int(options["family"]), 0, 3)
 	var coat := _look(3 + family, HEIR_SIZES[family])
+	coat["heritage"] = _genes(cell)
 	if family == 2:
 		# Même plan de corps que la chasseuse : le pelage doré les distingue.
 		coat["skin"].merge(COAT, true)
 		coat["down_root"] = Color(0.20, 0.11, 0.035)
 		coat["down_tip"] = Color(0.72, 0.54, 0.24)
-	player.grow(CreatureBody.heir(cell), coat)
-	hunter.grow(CreatureBody.hunter(), _look(5, HUNTER_SIZE))
+	var recipe := CreatureBody.heir(cell)
+	if options.has("family"):
+		recipe = CreatureBody.sample(3 + family)
+	player.grow(recipe, coat)
+	var prey := _look(5, HUNTER_SIZE)
+	prey["organs"] = "hunter"
+	hunter.grow(CreatureBody.hunter(), prey)
 	land = Land.new()
 	add_child(land)
 	while not land.is_built():
@@ -251,6 +263,25 @@ func _look(index: int, size: float) -> Dictionary:
 	if look.has("down_length"):
 		look["down_length"] *= size
 	return look
+
+
+## Ce que la cellule a gardé de chaque famille d'organites, 1 pour la cellule de départ.
+## `--organs=battant,cornue,grenier,braise` force les forces (essais).
+func _genes(cell: PackedByteArray) -> Dictionary:
+	var sums := {}
+	var bridge: RefCounted = ClassDB.instantiate("PropaguleBridge")
+	for organelle: Dictionary in bridge.cell_organelles(cell):
+		var kind: String = KINDS[organelle["kind"]]
+		sums[kind] = sums.get(kind, 0.0) + float(organelle["size"]) * 255.0
+	var genes := {}
+	var forced := str(options.get("organs", "")).split(",", false)
+	for i in KINDS.size():
+		var kind := KINDS[i]
+		genes[kind] = sums[kind] / STARTING[kind] if sums.has(kind) else 1.0
+		if i < forced.size():
+			genes[kind] = float(forced[i])
+	print("SHORE: genes %s" % genes)
+	return genes
 
 
 func _begin() -> void:

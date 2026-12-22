@@ -43,6 +43,8 @@ func dress(
 	material_override = _material
 	if plan != null and look.has("organs"):
 		_organs.grow(look["organs"], data, plan)
+	elif plan != null and look.has("heritage"):
+		_organs.grow_heritage(look["heritage"], data, plan)
 	if look["down"] > 0:
 		var down := MeshInstance3D.new()
 		down.mesh = _down(data, look["down"], look["down_length"])
