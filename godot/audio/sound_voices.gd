@@ -86,17 +86,10 @@ const NAMES: Array[String] = [
 	"creak_1",
 	"creak_2",
 	"creak_3",
-	"pulse",
-	"mote",
-	"glass",
 	"far_0",
 	"far_1",
 	"water_loop",
 	"swell_loop",
-	"root_loop",
-	"dread_loop",
-	"pad_low",
-	"pad_mid",
 	"death",
 	"tier_up",
 ]
@@ -251,123 +244,9 @@ func _far(variant: int, random_seed: int) -> AudioStreamWAV:
 	return c.to_stream(false, 0.7, 1.8)
 
 
-# --- Matière accordée ---
+# --- Bouche ---
 
 
-func _root_loop(_variant: int, random_seed: int) -> AudioStreamWAV:
-	# Le fond : un grondement qui penche vers la tonique sans jamais tenir une note.
-	var c := Canvas.new(31.0, 22050, random_seed)
-	for p: Array in [[0.5, 1.0], [0.8, 0.5], [1.19, 0.3]]:
-		var f: float = ROOT_HZ * p[0]
-		c.resonate(
-			0.0,
-			31.0,
-			c.wander(31.0, 2.0, f * 0.95, f * 1.05),
-			0.09,
-			c.wander(31.0, 2.6, 0.0, p[1])
-		)
-	c.noise(0.0, 31.0, 70.0, c.wander(31.0, 3.0, 0.1, 0.5), 0.4)
-	c.fold_loop(3.0)
-	return c.to_stream(true, 0.75, 1.8)
-
-
-func _pad_low(_variant: int, random_seed: int) -> AudioStreamWAV:
-	return _hum(ROOT_HZ, random_seed)
-
-
-func _pad_mid(_variant: int, random_seed: int) -> AudioStreamWAV:
-	return _hum(ROOT_HZ * 2.0, random_seed)
-
-
-func _hum(f: float, random_seed: int) -> AudioStreamWAV:
-	# Un corps creux excité par le courant : modes inharmoniques qui vont et viennent.
-	var c := Canvas.new(9.0, 22050, random_seed)
-	for p: Array in [[1.0, 1.0, 0.11], [2.32, 0.6, 0.06], [3.87, 0.35, 0.04]]:
-		var hz: float = f * p[0]
-		var swell := c.wander(9.0, 0.8, 0.0, p[1])
-		var shape := _arc(9.0, 1.0)
-		c.resonate(
-			0.0,
-			9.0,
-			c.wander(9.0, 1.4, hz * 0.985, hz * 1.015),
-			p[2],
-			func(t: float) -> float: return shape.call(t) * swell.call(t),
-			c.rng.randf_range(-0.35, 0.35)
-		)
-	c.noise(0.0, 9.0, f * 5.0, _arc(9.0, 0.025), 0.3, true)
-	return c.to_stream(false, 0.8, 1.5)
-
-
-func _mote(_variant: int, random_seed: int) -> AudioStreamWAV:
-	# Goutte accordée à ré4 : un choc, une petite cavité, rien qui traîne.
-	var c := Canvas.new(1.4, 32000, random_seed)
-	var f := ROOT_HZ * 4.0
-	_snap(c, 0.0, 0.18, -0.2)
-	c.ping(0.004, f, 0.11, 1.0, -0.1, 0.09, 0.003)
-	c.ping(0.006, f * 2.41, 0.04, 0.3, 0.3, 0.05)
-	_drop(c, c.rng.randf_range(0.08, 0.16), f * 3.3, 0.25, 0.35)
-	c.resonate(0.0, 1.2, f, 0.07, _pluck(0.01, 0.25, 0.5))
-	return c.to_stream(false, 0.8)
-
-
-func _glass(_variant: int, random_seed: int) -> AudioStreamWAV:
-	# Une coque de silice qu'on effleure.
-	var c := Canvas.new(2.0, 32000, random_seed)
-	var f := ROOT_HZ * 8.0
-	for i in 5:
-		var at := i * c.rng.randf_range(0.015, 0.06)
-		var pan := c.rng.randf_range(-0.7, 0.7)
-		for p: Array in [[1.0, 1.0, 0.16], [2.76, 0.45, 0.08], [5.4, 0.2, 0.035]]:
-			var level: float = p[1] * c.rng.randf_range(0.2, 0.8)
-			c.ping(at, f * p[0] * c.rng.randf_range(0.985, 1.015), p[2], level, pan)
-		_snap(c, at, 0.12, pan)
-	return c.to_stream(false, 0.7)
-
-
-func _dread_loop(_variant: int, random_seed: int) -> AudioStreamWAV:
-	# Une masse qui frotte tout près : deux modes graves voisins et des grincements.
-	var c := Canvas.new(23.0, 22050, random_seed)
-	for ratio: float in [1.0, 1.09, 2.13]:
-		var f := ROOT_HZ * ratio
-		c.resonate(
-			0.0,
-			23.0,
-			c.wander(23.0, 1.1, f * 0.97, f * 1.03),
-			0.14,
-			c.wander(23.0, 1.3, 0.05, 0.9 / ratio),
-			c.rng.randf_range(-0.6, 0.6)
-		)
-	for i in 9:
-		var length := c.rng.randf_range(0.7, 2.4)
-		c.grind(
-			c.rng.randf() * 20.0,
-			length,
-			c.wander(length, 0.3, 9.0, 55.0),
-			_arc(length, c.rng.randf_range(0.08, 0.3)),
-			_membrane(c.rng.randf_range(120.0, 260.0)),
-			c.rng.randf_range(-0.8, 0.8)
-		)
-	c.fold_loop(3.0)
-	return c.to_stream(true, 0.8, 2.6)
-
-
-func _pulse(_variant: int, random_seed: int) -> AudioStreamWAV:
-	# Double battement sourd d'une poche molle.
-	var c := Canvas.new(0.9, 22050, random_seed)
-	for hit: Array in [[0.0, 1.0], [0.19, 0.55]]:
-		c.ping(hit[0], 58.0, 0.075, hit[1], 0.0, -0.3, 0.004)
-		c.noise(hit[0], 0.3, 230.0, _pluck(0.004, 0.04, 0.9 * hit[1]), 0.4)
-		c.grind(hit[0], 0.1, 90.0, 0.12 * hit[1], _membrane(160.0))
-	return c.to_stream(false, 0.85, 2.2)
-
-
-# --- Événements ---
-
-
-# Une bouchée par sorte de nourriture : la même gorgée, une matière différente.
-
-
-## La membrane aspire puis claque mouillée. `gulp` : durée de l'aspiration.
 static func _gulp(c: Canvas, at: float, gulp: float, amp: float) -> void:
 	var sweep := c.rng.randf_range(8000.0, 16000.0)
 	c.noise(

@@ -41,6 +41,12 @@ const TABLE := {
 		"amp": [0.0, 0.8, 0.7, 0.0], "rough": 0.05, "breath": 0.25, "pulse_hz": 24.0,
 		"pulse": 0.6, "step": 0.97,
 	},
+	# Le motif du jeu (audio/music/motif.gd) : quatre notes justes, [demi-tons, secondes].
+	"motif":
+	{
+		"notes": [[0, 0.9], [2, 0.3], [9, 1.2], [7, 1.8]], "level": 0.7, "open": [0.3, 0.8, 0.6, 0.3],
+		"amp": [0.0, 1.0, 0.85, 0.0], "rough": 0.0, "breath": 0.1, "pulse_hz": 0.0, "pulse": 0.0,
+	},
 	"courtship":
 	{
 		"syllables": [5, 7], "length": 0.22, "gap": 0.08, "level": 0.72,
@@ -60,6 +66,8 @@ static func sample(curve: PackedFloat32Array, x: float) -> float:
 ## Le plan d'un cri : liste de syllabes avec début, durée, contours tirés au hasard.
 static func plan(emotion: String, size_scale: float, rng: RandomNumberGenerator) -> Array:
 	var gesture: Dictionary = TABLE[emotion]
+	if gesture.has("notes"):
+		return _sung(gesture)
 	var count := rng.randi_range(gesture.syllables[0], gesture.syllables[1])
 	var out := []
 	var at := 0.02
@@ -82,4 +90,28 @@ static func plan(emotion: String, size_scale: float, rng: RandomNumberGenerator)
 		)
 		at += length + gesture.gap * size_scale * rng.randf_range(0.6, 1.7)
 		drift *= float(gesture.step) * rng.randf_range(0.96, 1.04)
+	return out
+
+
+## Un chant accordé : rien n'est tiré au hasard, les hauteurs sont des rapports exacts.
+static func _sung(gesture: Dictionary) -> Array:
+	var out := []
+	var at := 0.02
+	for note: Array in gesture.notes:
+		var ratio := pow(2.0, note[0] / 12.0)
+		var length: float = note[1] * 0.92
+		(
+			out
+			. append(
+				{
+					"at": at,
+					"length": length,
+					"pitch": PackedFloat32Array([ratio, ratio]),
+					"open": PackedFloat32Array(gesture.open),
+					"amp": PackedFloat32Array(gesture.amp),
+					"level": 1.0,
+				}
+			)
+		)
+		at += note[1]
 	return out

@@ -59,7 +59,13 @@ static func _phonate(
 ) -> void:
 	var syrinx := body.source == Body.Source.SYRINX
 	var base := body.base_pitch() * (1.0 + 0.09 * sin(float(body.individual) * 2.399))
+	var tuned: bool = gesture.has("notes")
+	if tuned:
+		# Le ré le plus proche de la voix de ce corps : le chant s'accorde à la musique.
+		base = 73.416 * pow(2.0, roundf(log(base / 73.416) / log(2.0)))
 	var rough := clampf(body.roughness + 0.35 * body.diet + float(gesture.rough), 0.0, 1.0)
+	if tuned:
+		rough *= 0.25
 	var jitter := 0.008 + 0.075 * rough * rough
 	var shimmer := 0.04 + 0.3 * rough
 	var breath := 0.06 + float(gesture.breath) + 0.18 * rough
@@ -90,7 +96,7 @@ static func _phonate(
 			if n % 640 == 0:
 				wander_to = now.randf_range(-1.0, 1.0)
 			wander = lerpf(wander, wander_to, 0.12)
-			hz = base * Gestures.sample(syllable.pitch, x) * (1.0 + wander * (0.02 + 0.06 * rough))
+			hz = base * Gestures.sample(syllable.pitch, x) * (1.0 + wander * (0.004 if tuned else 0.02 + 0.06 * rough))
 			amp = Gestures.sample(syllable.amp, x) * syllable.level
 		var step := minf(hz * cycle_pitch, RATE * 0.22) / RATE
 		phase += step

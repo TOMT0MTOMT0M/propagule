@@ -1,5 +1,5 @@
 extends Node
-## Ambiance et sons de la phase cellule. Le jeu pousse des valeurs et des événements ; ce nœud ne
+## Ambiance et sons de la phase cellule (la musique est à part : `music/conductor.gd`). Le jeu pousse des valeurs et des événements ; ce nœud ne
 ## connaît aucune règle et ne rend aucune décision de jeu.
 ##
 ##   director.set_danger(0.7)          0 calme .. 1 menace au contact
@@ -40,18 +40,6 @@ const EVENTS := {
 	"ui_confirm": [0, Buses.UI, -12.0, 0.0, false],
 }
 
-## Accords en demi-tons depuis la tonique. Le tirage évite de répéter le même deux fois.
-const CALM_CHORDS := [
-	[0, 7, 14, 16, 23],
-	[-3, 4, 12, 16, 19],
-	[5, 12, 16, 21, 28],
-	[-5, 2, 11, 14, 21],
-	[2, 9, 14, 18, 21],
-	[0, 7, 12, 19, 26],
-]
-const TENSE_CHORDS := [
-	[0, 7, 13, 15, 20], [1, 8, 12, 17, 20], [0, 6, 12, 15, 23], [-4, 3, 11, 14, 18]
-]
 ## Déplacement de la tonique à chaque palier ; la suite tourne sans s'éloigner.
 const TIER_STEPS: Array[int] = [2, 3, -4, 2, 2, -5]
 ## Sortes de nourriture dans l'ordre du jeu, la proie en dernier.
@@ -80,8 +68,6 @@ var _is_ready := false
 var _rng := RandomNumberGenerator.new()
 var _loops := {}
 var _voices := {}
-var _pads: Array[Dictionary] = []
-var _queue: Array[Dictionary] = []
 var _clock := 0.0
 
 var _danger := 0.0
@@ -92,10 +78,7 @@ var _size_goal := 0.0
 var _depth_goal := 0.0
 
 var _root := 0
-var _drone_root := 0.0
 var _tier_steps_taken := 0
-var _chord: Array = CALM_CHORDS[0]
-var _last_mote := 2
 var _drift := {}
 var _next_voice := 6.0
 var _next_creak := 9.0
@@ -106,15 +89,11 @@ var _longest_wait := 0.1
 var _next_pant := 0.0
 var _last_variant := {}
 
-var _next_chord := 0.5
-var _next_mote := 5.0
-var _next_glow := 4.0
 var _next_bubble := 1.0
 var _next_crackle := 2.0
 var _next_far := 14.0
-var _next_pulse := 0.0
 
-## Creux passager : 0 rien, 1 musique et eau presque éteintes. Remonte tout seul.
+## Creux passager : 0 rien, 1 eau presque éteinte. Remonte tout seul.
 var _hush := 0.0
 var _hush_goal := 0.0
 var _hush_hold := 0.0
@@ -124,10 +103,10 @@ var _hush_recovery := 1.0
 func _ready() -> void:
 	_rng.randomize()
 	Buses.ensure()
-	for bus: StringName in [Buses.MUSIC, Buses.AMBIENCE, Buses.SFX, Buses.UI]:
+	for bus: StringName in [Buses.AMBIENCE, Buses.SFX, Buses.UI]:
 		var player := AudioStreamPlayer.new()
 		var polyphonic := AudioStreamPolyphonic.new()
-		polyphonic.polyphony = 32 if bus == Buses.MUSIC else 16
+		polyphonic.polyphony = 16
 		player.stream = polyphonic
 		player.bus = bus
 		add_child(player)
@@ -207,8 +186,6 @@ func play_event(event: String, strength := 1.0, level := 0) -> void:
 			_begin_tier()
 		"death":
 			_begin_hush(0.92, 3.5, 5.0)
-			_release_pads()
-			_next_chord = _clock + 5.0
 		"hit":
 			_begin_hush(0.45 * strength, 0.1, 0.9)
 	var spec: Array = EVENTS[event]
@@ -245,19 +222,14 @@ func _process(delta: float) -> void:
 	_depth = lerpf(_depth, _depth_goal, 1.0 - exp(-delta * 0.7))
 	_update_hush(delta)
 	_update_mix(delta)
-	_update_music()
 	_update_life()
-	_flush_queue()
-	_fade_pads(delta)
 
 
 func _start_loops() -> void:
 	_is_ready = true
 	for entry: Array in [
 		["water_loop", Buses.AMBIENCE],
-		["swell_loop", Buses.AMBIENCE],
-		["root_loop", Buses.MUSIC],
-		["dread_loop", Buses.MUSIC]
+		["swell_loop", Buses.AMBIENCE]
 	]:
 		var player := AudioStreamPlayer.new()
 		player.stream = _bank.fetch(entry[0])
@@ -267,9 +239,6 @@ func _start_loops() -> void:
 		# Départ à un endroit au hasard : deux parties ne commencent pas pareil.
 		player.play(_rng.randf() * player.stream.get_length())
 		_loops[entry[0]] = player
-	_next_chord += _clock
-	_next_mote += _clock
-	_next_glow += _clock
 	_next_bubble += _clock
 	_next_crackle += _clock
 	_next_far += _clock
@@ -285,23 +254,12 @@ func _update_mix(delta: float) -> void:
 	Buses.ambience_filter.cutoff_hz = (
 		lerpf(7000.0, 1300.0, sqrt(_depth)) * _site[4] * (1.0 + 0.2 * breath) * lerpf(0.25, 1.0, open)
 	)
-	var brightness := lerpf(6500.0, 2400.0, _depth) * lerpf(1.0, 0.6, _danger)
-	Buses.music_filter.cutoff_hz = brightness * (1.0 + 0.25 * breath) * lerpf(0.08, 1.0, open)
-	Buses.set_gain(Buses.MUSIC, linear_to_db(lerpf(0.06, 1.0, open)))
 	Buses.set_gain(Buses.AMBIENCE, linear_to_db(lerpf(0.12, 1.0, open)) - 4.0 * _danger)
 
-	_drone_root = move_toward(_drone_root, _root, delta * 6.0)
-	var drone_pitch := pow(2.0, _drone_root / 12.0)
 	_approach(_loops["water_loop"], -16.0 + 3.0 * breath, delta)
 	_approach(_loops["swell_loop"], -19.0 + 5.0 * _wandering("swell", delta), delta)
 	_loops["water_loop"].pitch_scale = _site[1] + 0.04 * _wandering("speed_a", delta)
 	_loops["swell_loop"].pitch_scale = _site[1] + 0.09 * _wandering("speed_b", delta)
-	_approach(_loops["root_loop"], lerpf(-23.0, -16.0, _size) + 3.0 * _depth, delta)
-	_loops["root_loop"].pitch_scale = drone_pitch
-	_approach(
-		_loops["dread_loop"], -80.0 if _danger < 0.03 else linear_to_db(_danger) - 13.0, delta
-	)
-	_loops["dread_loop"].pitch_scale = drone_pitch * lerpf(1.0, 1.04, _danger)
 
 
 ## Marche lente et sans période entre -1 et 1, une par nom.
@@ -321,107 +279,11 @@ func _approach(player: AudioStreamPlayer, goal: float, delta: float) -> void:
 	player.volume_db = linear_to_db(maxf(gain, 0.0001))
 
 
-# --- Musique ---
-
-
-func _update_music() -> void:
-	if _clock >= _next_chord:
-		_spread_chord()
-		_next_chord = (
-			_clock
-			+ lerpf(14.0, 20.0, _size) * lerpf(1.0, 0.6, _danger) * _rng.randf_range(0.6, 1.7)
-		)
-	if _clock >= _next_mote:
-		if _hush < 0.3 and _rng.randf() > _danger:
-			_sing_mote()
-		_next_mote = _clock + _gap(6.5, 0.3, 20.0)
-	if _clock >= _next_glow:
-		if _rng.randf() < 0.1 + 0.5 * _depth:
-			var note: int = _chord[_rng.randi_range(2, _chord.size() - 1)]
-			_play(
-				"glass",
-				Buses.MUSIC,
-				_rng.randf_range(-26.0, -19.0),
-				_root + note - 12 * (_rng.randi() % 2)
-			)
-		_next_glow = _clock + _gap(7.0, 1.0, 22.0) * lerpf(1.5, 0.7, _depth)
-	if _danger > 0.25 and _clock >= _next_pulse:
-		_play("pulse", Buses.MUSIC, lerpf(-16.0, -7.0, _danger), _rng.randf_range(-0.4, 0.4))
-		_next_pulse = _clock + lerpf(2.3, 0.82, _danger) * _rng.randf_range(0.82, 1.22)
-
-
-func _spread_chord() -> void:
-	var pool: Array = TENSE_CHORDS if _rng.randf() < smoothstep(0.2, 0.75, _danger) else CALM_CHORDS
-	var pick: Array = pool[_rng.randi() % pool.size()]
-	if pick == _chord:
-		pick = pool[(pool.find(pick) + 1) % pool.size()]
-	_chord = pick
-	# Deux ou trois corps seulement : de la place entre eux, pas une nappe.
-	var count := _rng.randi_range(1, 3)
-	# Petit : voix claires et serrées. Grand : l'accord descend et s'étale.
-	var register := 12 if _size < 0.35 else 0
-	for i in count:
-		var index: int = 0 if i == 0 else _rng.randi_range(1, _chord.size() - 1)
-		var note: int = _chord[index] + (register if i > 0 else 0)
-		var delay := 0.0 if i == 0 else _rng.randf_range(0.8, 7.0)
-		_queue.append({at = _clock + delay, note = note, db = -14.0 - 2.0 * i})
-
-
-func _sing_mote() -> void:
-	# Marche au hasard sur les notes de l'accord présent : jamais de motif écrit.
-	_last_mote = clampi(_last_mote + _rng.randi_range(-2, 2), 0, _chord.size() * 2 - 1)
-	var note: int = _chord[_last_mote % _chord.size()] + 12 * (_last_mote / _chord.size())
-	if _size > 0.6:
-		note -= 12
-	_play("mote", Buses.MUSIC, _rng.randf_range(-19.0, -12.0), _root + note)
-
-
-func _flush_queue() -> void:
-	for i in range(_queue.size() - 1, -1, -1):
-		var item := _queue[i]
-		if _clock < item.at:
-			continue
-		_queue.remove_at(i)
-		var low: bool = item.note < 9
-		var id := _play(
-			"pad_low" if low else "pad_mid",
-			Buses.MUSIC,
-			item.db,
-			_root + item.note - (0 if low else 12)
-		)
-		_pads.append({id = id, db = item.db, end = _clock + 20.0, fading = false})
-
-
-func _release_pads() -> void:
-	_queue.clear()
-	for pad in _pads:
-		pad.fading = true
-
-
-func _fade_pads(delta: float) -> void:
-	var playback: AudioStreamPlaybackPolyphonic = _voices[Buses.MUSIC]
-	for i in range(_pads.size() - 1, -1, -1):
-		var pad := _pads[i]
-		if pad.fading:
-			pad.db -= 24.0 * delta
-			if playback.is_stream_playing(pad.id):
-				playback.set_stream_volume(pad.id, pad.db)
-			if pad.db < -60.0 and playback.is_stream_playing(pad.id):
-				playback.stop_stream(pad.id)
-		if _clock > pad.end or pad.db < -60.0:
-			_pads.remove_at(i)
-
-
 func _begin_tier() -> void:
-	# La musique s'efface pendant l'étranglement et revient, transposée, quand l'accord s'ouvre.
+	# La tonique change à chaque palier ; la musique la lit et transpose avec.
 	_root += TIER_STEPS[_tier_steps_taken % TIER_STEPS.size()]
 	_tier_steps_taken += 1
-	var release := Voices.TIER_RELEASE / pow(2.0, _root / 12.0)
-	_release_pads()
-	_begin_hush(0.9, release, 2.5)
-	_chord = CALM_CHORDS[0]
-	_next_chord = _clock + release + 3.5
-	_next_mote = _clock + release + 4.5
+	_begin_hush(0.9, Voices.TIER_RELEASE / pow(2.0, _root / 12.0), 2.5)
 
 
 # --- Vie de l'eau ---
@@ -435,7 +297,6 @@ func _update_life() -> void:
 		_next_crackle = maxf(_next_crackle, until)
 		_next_voice = maxf(_next_voice, until)
 		_next_creak = maxf(_next_creak, until)
-		_next_mote = maxf(_next_mote, until)
 		_next_silence = _clock + _rng.randf_range(22.0, 50.0)
 	if _clock >= _next_bubble:
 		_play(

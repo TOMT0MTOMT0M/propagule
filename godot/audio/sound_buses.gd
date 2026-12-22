@@ -1,6 +1,7 @@
 extends RefCounted
 ## Crée les bus par code, sans toucher à `project.godot` ni au bus Master.
-## Music, Ambience, Sfx et Ui se déversent dans Game, qui porte le limiteur.
+## Music, Ambience, Sfx et Ui se déversent dans Game, qui porte le limiteur. La partition a son propre
+## bus, `Score` (voir `music/conductor.gd`) : `Music` reste pour la porte de l'ouverture.
 
 const GAME := &"Game"
 const MUSIC := &"Music"
@@ -8,8 +9,7 @@ const AMBIENCE := &"Ambience"
 const SFX := &"Sfx"
 const UI := &"Ui"
 
-## Filtres pilotés par le directeur.
-static var music_filter: AudioEffectLowPassFilter
+## Filtre piloté par le directeur.
 static var ambience_filter: AudioEffectLowPassFilter
 
 
@@ -20,10 +20,9 @@ static func ensure() -> void:
 	limiter.ceiling_db = -1.0
 	limiter.pre_gain_db = 3.5
 	_add(GAME, &"Master", [limiter])
-	music_filter = _low_pass(6000.0)
 	ambience_filter = _low_pass(2500.0)
 	# Eau peu profonde : des réflexions courtes et inégales, pas une grande salle lisse.
-	_add(MUSIC, GAME, [music_filter, _echoes(97.0, 233.0, -13.0), _reverb(0.55, 0.7, 0.14)])
+	_add(MUSIC, GAME, [])
 	_add(AMBIENCE, GAME, [ambience_filter, _echoes(41.0, 113.0, -15.0), _reverb(0.4, 0.75, 0.08)])
 	_add(SFX, GAME, [_echoes(29.0, 67.0, -17.0), _reverb(0.3, 0.7, 0.07)])
 	_add(UI, GAME, [])
