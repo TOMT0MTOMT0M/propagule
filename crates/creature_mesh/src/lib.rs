@@ -24,6 +24,7 @@ pub mod skeleton;
 pub mod skin;
 pub mod trame;
 pub mod veil;
+pub mod veil_cloth;
 
 pub use coat::{dress, grow, Coat, Dressed, Grown, Pattern};
 pub use fast_surface_nets::glam;
