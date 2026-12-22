@@ -6,6 +6,7 @@ extends Node3D
 const Shapes := preload("shapes.gd")
 const Ground := preload("ground.gd")
 const Place := preload("place.gd")
+const Forms := preload("litter_forms.gd")
 const GLADE_RES := 768
 
 ## Position et genre (0 baies, 1 pousses, 2 champignons).
@@ -17,6 +18,14 @@ var _rng := RandomNumberGenerator.new()
 var _prop: Shader = load("res://landscape/shaders/prop.gdshader")
 var _glades := Image.create_empty(GLADE_RES, GLADE_RES, false, Image.FORMAT_L8)
 var _air: Array[MultiMeshInstance3D] = []
+## Ombrage des feuillages vu du ciel : la litière et la mousse s'y amassent.
+var _canopy := Image.create_empty(GLADE_RES, GLADE_RES, false, Image.FORMAT_L8)
+## Coussins posés par la scène (souches, troncs) : ils suivent la règle de taille de la litière.
+var _cushions: Array[MeshInstance3D] = []
+var _rock: ShaderMaterial
+var _moss: Array[ArrayMesh] = []
+var _moss_skin: ShaderMaterial
+var _canopy_texture: ImageTexture
 
 
 func build(ground: Node3D, cover: Node3D, remains: Node3D, start: Vector2) -> void:
@@ -24,6 +33,8 @@ func build(ground: Node3D, cover: Node3D, remains: Node3D, start: Vector2) -> vo
 	_cover = cover
 	_rng.seed = 7300
 	_glades.fill(Color.BLACK)
+	_rock = remains.material(2, 1.0, 0.0, 0.0, 0.0, 1.0)
+	_shade_map()
 	_grow_edibles(start)
 	_fallen_wood(remains, start)
 	_litter()
@@ -34,6 +45,8 @@ func build(ground: Node3D, cover: Node3D, remains: Node3D, start: Vector2) -> vo
 
 
 func set_scale_factor(layers: RefCounted) -> void:
+	for node in _cushions:
+		node.visible = layers.alive("litter")
 	for node in _air:
 		node.visible = layers.alive("fauna")
 		(node.material_override as ShaderMaterial).set_shader_parameter(
@@ -57,8 +70,25 @@ func _material(niche: int, sway: float, variation: float) -> ShaderMaterial:
 	return out
 
 
+func _shade_map() -> void:
+	_canopy.fill(Color.BLACK)
+	for lod: Dictionary in _cover._lods:
+		var radius: float = clampf(float(lod.tall) * 0.32, 0.6, 3.8)
+		for tree: Node3D in lod.fine:
+			var at := Vector2(tree.position.x, tree.position.z)
+			_stamp(_canopy, at, radius, 1.0 if lod.tall > 4.0 else 0.75)
+			# Au pied des grands arbres l'ombre éclaircit l'herbe : on y voit le tapis de feuilles.
+			if lod.tall > 4.0:
+				_glade(at, radius * 0.7, 0.82)
+	_canopy_texture = ImageTexture.create_from_image(_canopy)
+
+
 ## Clairière : l'herbe s'écarte pour qu'on voie ce qui s'y trouve.
 func _glade(at: Vector2, radius: float, strength: float) -> void:
+	_stamp(_glades, at, radius, strength)
+
+
+func _stamp(map: Image, at: Vector2, radius: float, strength: float) -> void:
 	var pixel: float = Ground.NEAR_SIZE / GLADE_RES
 	var c := Vector2i(((at / Ground.NEAR_SIZE + Vector2.ONE * 0.5) * GLADE_RES).floor())
 	var reach := ceili(radius / pixel) + 1
@@ -68,8 +98,8 @@ func _glade(at: Vector2, radius: float, strength: float) -> void:
 				(Vector2(i, j) + Vector2(0.5, 0.5)) * pixel - Vector2.ONE * Ground.NEAR_SIZE * 0.5
 			)
 			var v := strength * smoothstep(radius, radius * 0.45, w.distance_to(at))
-			if v > _glades.get_pixel(i, j).r:
-				_glades.set_pixel(i, j, Color(v, v, v))
+			if v > map.get_pixel(i, j).r:
+				map.set_pixel(i, j, Color(v, v, v))
 
 
 func _leaf(
@@ -167,17 +197,12 @@ func _berry_bush() -> ArrayMesh:
 				# Quelques baies pas mûres (rougeâtres) et des tailles inégales.
 				var ripe := _rng.randf()
 				if ripe < 0.14:
-					color = Color(0.17, 0.035, 0.045, 0.6).lerp(Color(0.13, 0.17, 0.05, 0.5), ripe * 7.0)
+					color = Color(0.17, 0.035, 0.045, 0.6).lerp(
+						Color(0.13, 0.17, 0.05, 0.5), ripe * 7.0
+					)
 				var girth := _rng.randf_range(0.0065, 0.0165)
 				var shape := Vector3(1.0, _rng.randf_range(0.85, 1.12), _rng.randf_range(0.9, 1.08))
-				Shapes.ball(
-					b,
-					heart + spread,
-					Basis.from_scale(shape * girth),
-					color,
-					6,
-					8
-				)
+				Shapes.ball(b, heart + spread, Basis.from_scale(shape * girth), color, 6, 8)
 	return b.commit(ArrayMesh.new())
 
 
@@ -197,7 +222,9 @@ func _shoots() -> ArrayMesh:
 			var t := i / 13.0
 			angle += 0.03 + 4.8 * pow(t, 5.0) * 0.45
 			at += (Vector3.UP * cos(angle) + out * sin(angle)) * tall / 10.0 * (1.0 - 0.45 * t)
-		var flesh := Color(Place.get_value("shoot") as Color, 0.25).lerp(Color(0.24, 0.20, 0.07, 0.1), age * age)
+		var flesh := Color(Place.get_value("shoot") as Color, 0.25).lerp(
+			Color(0.24, 0.20, 0.07, 0.1), age * age
+		)
 		_stem(b, path, _rng.randf_range(0.007, 0.012), 0.0045, flesh, 7)
 		Shapes.ball(
 			b,
@@ -241,7 +268,9 @@ func _mushrooms() -> ArrayMesh:
 		var tilt := Basis.from_euler(
 			Vector3(_rng.randfn() * 0.2, _rng.randf() * TAU, _rng.randfn() * 0.2)
 		)
-		var cap := Color(Place.get_value("cap") as Color, 0.55).lerp(Color(0.62, 0.40, 0.12, 0.55), _rng.randf())
+		var cap := Color(Place.get_value("cap") as Color, 0.55).lerp(
+			Color(0.62, 0.40, 0.12, 0.55), _rng.randf()
+		)
 		Shapes.ball(b, head, tilt.scaled_local(Vector3(size, size * 0.62, size)), cap, 7, 14, true)
 		# Dessous à lames : un cône clair rentrant.
 		var centre := b.point(
@@ -380,10 +409,21 @@ func _lichen() -> ArrayMesh:
 			var far := sqrt(_rng.randf())
 			var spot := at + Vector3(cos(turn), 0.0, sin(turn)) * far * wide
 			spot.y = wide * 0.55 * sqrt(1.0 - far * far)
-			var tone := Color(0.20, 0.25, 0.12, 0.2).lerp(Color(0.45, 0.42, 0.26, 0.2), _rng.randf())
-			Shapes.ball(b, spot, Basis.from_scale(Vector3.ONE * _rng.randf_range(0.006, 0.014)), tone, 3, 5)
+			var tone := Color(0.20, 0.25, 0.12, 0.2).lerp(
+				Color(0.45, 0.42, 0.26, 0.2), _rng.randf()
+			)
+			Shapes.ball(
+				b, spot, Basis.from_scale(Vector3.ONE * _rng.randf_range(0.006, 0.014)), tone, 3, 5
+			)
 			if k % 6 == 0:
-				Shapes.ball(b, spot + Vector3.UP * 0.012, Basis.from_scale(Vector3.ONE * 0.011), Color(fruit, 0.6), 4, 6)
+				Shapes.ball(
+					b,
+					spot + Vector3.UP * 0.012,
+					Basis.from_scale(Vector3.ONE * 0.011),
+					Color(fruit, 0.6),
+					4,
+					6
+				)
 	return b.commit(ArrayMesh.new())
 
 
@@ -394,7 +434,9 @@ func _mussels() -> ArrayMesh:
 	for k in 34:
 		var at := Vector3(_rng.randfn() * 0.09, absf(_rng.randfn()) * 0.035, _rng.randfn() * 0.09)
 		var long := _rng.randf_range(0.025, 0.055)
-		var basis := Basis.from_euler(Vector3(_rng.randf_range(-1.0, 0.2), _rng.randf() * TAU, _rng.randf_range(-0.5, 0.5)))
+		var basis := Basis.from_euler(
+			Vector3(_rng.randf_range(-1.0, 0.2), _rng.randf() * TAU, _rng.randf_range(-0.5, 0.5))
+		)
 		var tone := Color(shell, 0.85).lerp(Color(0.10, 0.08, 0.07, 0.6), _rng.randf() * 0.5)
 		Shapes.ball(b, at, basis.scaled_local(Vector3(long * 0.42, long * 0.30, long)), tone, 6, 10)
 	return b.commit(ArrayMesh.new())
@@ -431,13 +473,27 @@ func _break(b: Shapes.Builder, centre: Vector3, out: Vector3, radius: float) -> 
 	for k in 23:
 		var a := TAU * k / 22.0
 		var rim := side * cos(a) + up * sin(a)
-		var long := _rng.randf_range(0.0, 0.35) if k % 2 else _rng.randf_range(-0.1, 0.1)
+		var long := _rng.randf_range(0.0, 0.24) if k % 2 else _rng.randf_range(-0.06, 0.06)
 		b.point(
 			centre + rim * radius * 0.97 + out * radius * long,
 			(out + rim * 0.4).normalized(),
 			Vector2(1.0, k / 22.0),
 			Color(0.050, 0.032, 0.017, 0.0) if k % 2 else Color(0.018, 0.012, 0.008, 0.0)
 		)
+	# Flanc des échardes, jusque sous l'écorce : sans lui on voit à travers la cassure.
+	var skirt := b.vertices.size()
+	for k in 23:
+		var a := TAU * k / 22.0
+		var rim := side * cos(a) + up * sin(a)
+		b.point(
+			centre + rim * radius * 0.95 - out * radius * 0.3,
+			rim,
+			Vector2(1.0, k / 22.0),
+			Color(0.022, 0.015, 0.009, 0.0)
+		)
+	for k in 22:
+		b.triangle(heart + 1 + k, heart + 2 + k, skirt + k)
+		b.triangle(heart + 2 + k, skirt + k + 1, skirt + k)
 	# Cernes : deux couronnes entre le cœur et l'écorce, pour ne pas laisser un aplat.
 	var ring := b.vertices.size()
 	for band: float in [0.66, 0.36]:
@@ -554,6 +610,8 @@ func _fallen_wood(remains: Node3D, start: Vector2) -> void:
 					PackedFloat32Array([radius * 0.45, radius * 0.3, radius * 0.12]),
 					6
 				)
+		if kind < 2:
+			_moss_foot(home, way, 0.34 if kind == 1 else 0.24, kind == 0)
 		wood.uvs.resize(wood.vertices.size())
 		var node := _place(
 			wood.commit(ArrayMesh.new()), bark, origin, 0.0, 1.0, 110.0 if kind < 2 else 35.0
@@ -572,73 +630,29 @@ func _fallen_wood(remains: Node3D, start: Vector2) -> void:
 			edibles.append([p, 2])
 
 
-func _dead_leaves() -> ArrayMesh:
-	var b := Shapes.Builder.new()
-	var tones := [
-		Color(0.22, 0.115, 0.038, 0.2),
-		Color(0.115, 0.062, 0.028, 0.15),
-		Color(0.30, 0.21, 0.085, 0.25),
-		Color(0.17, 0.085, 0.030, 0.2)
-	]
-	for i in 5:
-		var turn := _rng.randf() * TAU
-		var way := Vector3(cos(turn), _rng.randf_range(-0.12, 0.2), sin(turn)).normalized()
-		var at := Vector3(
-			_rng.randf_range(-0.14, 0.14), 0.006 + 0.004 * i, _rng.randf_range(-0.14, 0.14)
+func _moss_foot(home: Vector2, way: Vector2, spread: float, along: bool) -> void:
+	# Tirage à part : poser la mousse ne déplace rien d'autre.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(home)
+	if _moss.is_empty():
+		for i in 2:
+			_moss.append(Forms.moss(rng, 3, 3, 260))
+		_moss_skin = _textured(-1, 4, 0.0)
+	for k in 8:
+		var turn := rng.randf() * TAU
+		var at := home + Vector2(cos(turn), sin(turn)) * spread * rng.randf_range(0.8, 1.25)
+		if along:
+			at = (
+				home
+				+ way * rng.randf_range(-1.4, 1.4)
+				+ Vector2(-way.y, way.x) * rng.randf_range(0.14, 0.28) * (1.0 if k % 2 else -1.0)
+			)
+		var p := Vector3(at.x, _ground.height(at.x, at.y), at.y)
+		var node := _place(
+			_moss[k % 2], _moss_skin, p, rng.randf() * TAU, rng.randf_range(0.8, 1.5), 22.0
 		)
-		_leaf(
-			b,
-			at,
-			way,
-			_rng.randf_range(0.045, 0.085),
-			_rng.randf_range(0.028, 0.05),
-			tones[i % 4],
-			_rng.randf_range(-0.2, 0.6)
-		)
-	return b.commit(ArrayMesh.new())
-
-
-func _twigs() -> ArrayMesh:
-	var b := Shapes.Builder.new()
-	var at := Vector3(-0.14, 0.008, 0.0)
-	var path := PackedVector3Array()
-	for i in 6:
-		path.append(at)
-		at += Vector3(0.056, _rng.randfn() * 0.006, _rng.randfn() * 0.022)
-	_stem(b, path, 0.008, 0.003, Color(0.13, 0.085, 0.05, 0.15), 4)
-	for i in [2, 4]:
-		var tip := (
-			path[i] + Vector3(_rng.randf_range(0.02, 0.08), 0.02, _rng.randf_range(-0.08, 0.08))
-		)
-		_stem(
-			b, PackedVector3Array([path[i], tip]), 0.004, 0.0015, Color(0.16, 0.11, 0.065, 0.15), 3
-		)
-	return b.commit(ArrayMesh.new())
-
-
-func _pebbles() -> ArrayMesh:
-	var b := Shapes.Builder.new()
-	var tones := [
-		Color(0.17, 0.155, 0.135, 0.35),
-		Color(0.085, 0.08, 0.075, 0.45),
-		Color(0.28, 0.245, 0.19, 0.3),
-		Color(0.18, 0.10, 0.065, 0.3)
-	]
-	for i in 5:
-		var size := 0.010 + 0.030 * pow(_rng.randf(), 2.0)
-		var basis := Basis.from_euler(
-			Vector3(_rng.randf_range(-0.3, 0.3), _rng.randf() * TAU, _rng.randf_range(-0.3, 0.3))
-		)
-		var shape := Vector3(_rng.randf_range(0.8, 1.5), _rng.randf_range(0.45, 0.8), 1.0) * size
-		Shapes.ball(
-			b,
-			Vector3(_rng.randf_range(-0.2, 0.2), size * 0.2, _rng.randf_range(-0.2, 0.2)),
-			basis.scaled_local(shape),
-			tones[i % 4],
-			4,
-			7
-		)
-	return b.commit(ArrayMesh.new())
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_cushions.append(node)
 
 
 func _beetle() -> ArrayMesh:
@@ -665,16 +679,95 @@ func _beetle() -> ArrayMesh:
 	return b.commit(ArrayMesh.new())
 
 
+## Matière texturée : 1 roche, 2 écorce, 3 feuille, 4 mousse.
+func _textured(niche: int, kind: int, variation: float) -> ShaderMaterial:
+	var out := _material(niche, 0.0, variation)
+	out.set_shader_parameter("kind", kind)
+	out.set_shader_parameter("layers", _rock.get_shader_parameter("layers"))
+	out.set_shader_parameter("layer_detail", _rock.get_shader_parameter("layer_detail"))
+	out.set_shader_parameter("canopy", _canopy_texture)
+	return out
+
+
+## Deux finesses d'une même couche : la grossière prend le relais là où la fine s'éteint.
+func _pair(
+	title: String,
+	meshes: Array[ArrayMesh],
+	niche: int,
+	kind: int,
+	densities: Vector2,
+	near: Vector2,
+	far: Vector2,
+	sizes: Vector2
+) -> void:
+	_cover.add_bed(
+		title,
+		meshes[0],
+		_textured(niche, kind, 0.3),
+		densities.x,
+		Vector4(-1, 0, near.x, near.y),
+		sizes.x,
+		0
+	)
+	var skin := _textured(niche, kind, 0.3)
+	skin.set_shader_parameter("enter", near / far.x)
+	_cover.add_bed(
+		title, meshes[1], skin, densities.y, Vector4(near.x, near.y, far.x, far.y), sizes.y, 0
+	)
+
+
 ## Tuiles qui suivent la caméra, comme le pré (cover.gd).
 func _litter() -> void:
-	_cover.add_bed(
-		"litter", _dead_leaves(), _material(0, 0.0, 0.35), 9.0, Vector4(-1, 0, 9, 14), 4.0, 0
+	_pair(
+		"litter",
+		[Forms.leaves(_rng, 11, 11, 5), Forms.leaves(_rng, 9, 3, 3)],
+		0,
+		3,
+		Vector2(7.0, 6.0),
+		Vector2(4.5, 6.0),
+		Vector2(11.0, 15.0),
+		Vector2(3.0, 4.0)
 	)
-	_cover.add_bed("twigs", _twigs(), _material(1, 0.0, 0.3), 2.2, Vector4(-1, 0, 12, 18), 6.0, 1)
-	_cover.add_bed(
-		"pebbles", _pebbles(), _material(2, 0.0, 0.3), 3.5, Vector4(-1, 0, 11, 17), 6.0, 0
+	_pair(
+		"twigs",
+		[Forms.twigs(_rng, 3, false), Forms.twigs(_rng, 2, false)],
+		1,
+		2,
+		Vector2(2.2, 1.6),
+		Vector2(7.0, 9.0),
+		Vector2(12.0, 17.0),
+		Vector2(4.0, 6.0)
 	)
-	_cover.add_bed("drift", _twigs(), _material(3, 0.0, 0.4), 16.0, Vector4(-1, 0, 22, 32), 8.0, 0)
+	_pair(
+		"pebbles",
+		[Forms.pebbles(_rng, 2, 6, 14), Forms.pebbles(_rng, 1, 5, 0)],
+		2,
+		1,
+		Vector2(3.5, 2.2),
+		Vector2(3.8, 5.0),
+		Vector2(9.0, 13.0),
+		Vector2(3.0, 6.0)
+	)
+	_cover.add_bed(
+		"drift",
+		Forms.twigs(_rng, 1, true),
+		_textured(3, 2, 0.4),
+		5.0,
+		Vector4(-1, 0, 12, 17),
+		8.0,
+		0
+	)
+	# Les coussins font partie du tapis : même plage de taille que la litière.
+	_pair(
+		"litter",
+		[Forms.moss(_rng, 3, 2, 170), Forms.moss(_rng, 3, 1, 0)],
+		5,
+		4,
+		Vector2(1.6, 1.6),
+		Vector2(5.0, 6.5),
+		Vector2(12.0, 16.0),
+		Vector2(3.0, 6.0)
+	)
 	_cover.add_bed("fauna", _beetle(), _material(4, 0.0, 0.2), 0.35, Vector4(-1, 0, 6, 9), 4.0, 0)
 
 

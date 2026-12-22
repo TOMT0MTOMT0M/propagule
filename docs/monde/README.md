@@ -11,6 +11,7 @@ Pages de la direction Monde (paysage, ciel, eau, météo, globe). Écrites le 22
 | [chargement-du-paysage.md](chargement-du-paysage.md) | construction par étapes |
 | [neige.md](neige.md) | manteau, congères, traces, gerbes (à compléter) |
 | [globe-et-ouverture.md](globe-et-ouverture.md) | choix du lieu et arrivée de l'orbite à la goutte |
+| [sol-de-pres.md](sol-de-pres.md) | semis du sous-bois : galets, brindilles, litière, mousse |
 
 ## Pages encore à écrire, par les lots en cours
 
@@ -18,6 +19,5 @@ Pages de la direction Monde (paysage, ciel, eau, météo, globe). Écrites le 22
 |---|---|
 | moteur de traces (tous les sols, tous les corps) | M1 |
 | modèles fabriqués avec Blender (`tools/blender/`, `godot/landscape/models/`) | modèles |
-| sol de près (cailloux, brindilles, feuilles mortes, mousse) | sol de près |
 
 Tenir une page à jour fait partie du lot (règle 8 de la [charte](../studio/README.md)). Marquer « obsolète » en tête une page dépassée.

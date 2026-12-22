@@ -52,6 +52,34 @@ float leaf_litter(vec2 uv, int per, int s, out float pick) {
 	return best;
 }
 
+// Mousse : coussins inégaux, puis des pousses en étoile semées au hasard par-dessus (aucune grille lisible).
+float shoots(vec2 uv, int per, int s, out float pick) {
+	vec2 x = uv * float(per); ivec2 i = ivec2(floor(x)); float best = 0.0; pick = 0.0;
+	for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+		ivec2 o = i + ivec2(z, y), c = wrap(o, per);
+		for (int k = 0; k < 2; k++) {
+			vec2 d = x - vec2(o) - vec2(hash(c, s + k * 7), hash(c, s + 1 + k * 7));
+			float spin = hash(c, s + 2 + k * 7) * 6.2831853, a = atan(d.y, d.x) + spin;
+			float arm = 0.45 + 0.55 * pow(abs(cos(a * 2.5)), 1.5);
+			float r = length(d) / ((0.55 + 0.5 * hash(c, s + 3 + k * 7)) * arm);
+			float v = (1.0 - r * r) * (0.55 + 0.45 * hash(c, s + 4 + k * 7));
+			if (v > best) { best = v; pick = hash(c, s + 5 + k * 7); }
+		}
+	}
+	return best;
+}
+float moss(vec2 uv, out float hue) {
+	vec2 w = warp(uv, 5, 0.09, 4);
+	vec3 big = cells(w, 5, 2), small = cells(warp(uv, 11, 0.04, 14), 12, 22);
+	float a = sqrt(max(1.0 - big.x * big.x * (1.6 + 1.6 * big.z), 0.0));
+	float b = sqrt(max(1.0 - small.x * small.x * (2.4 + 2.0 * small.z), 0.0)) * 0.7;
+	float dome = max(a * (0.65 + 0.35 * big.z), b);
+	hue = a > b ? big.z : small.z;
+	vec2 j = warp(uv, 23, 0.012, 31);
+	float q, q2; float t = max(shoots(j, 38, 41, q), shoots(warp(uv, 31, 0.008, 51), 61, 71, q2) * 0.85);
+	return clamp(0.10 + 0.52 * dome + 0.30 * t * (0.4 + 0.6 * dome) + 0.14 * fbm(uv, 9, 6, 7), 0.0, 1.0);
+}
+
 float height(vec2 uv) {
 	if (p.kind == 0) {
 		float q; float l = max(leaf_litter(uv, 14, 3, q), leaf_litter(uv, 26, 33, q) * 0.7);
@@ -59,8 +87,7 @@ float height(vec2 uv) {
 		return clamp(0.32 + 0.3 * fbm(uv, 6, 7, 1) + 0.12 * (0.6 - crumbs) + 0.42 * l * smoothstep(-0.25, 0.2, fbm(uv, 4, 4, 60)), 0.0, 1.0);
 	}
 	if (p.kind == 1) {
-		vec3 c = cells(warp(uv, 8, 0.03, 4), 13, 2); vec3 t = cells(warp(uv, 16, 0.01, 8), 110, 5);
-		return clamp(0.62 - 0.45 * c.x * c.x + 0.22 * (0.7 - t.x) + 0.3 * fbm(uv, 10, 5, 7), 0.0, 1.0);
+		float hue; return moss(uv, hue);
 	}
 	if (p.kind == 2) {
 		vec2 w = warp(uv, 4, 0.12, 1);
@@ -103,8 +130,10 @@ void surface(vec2 uv, float h, out vec3 c, out float rough) {
 		float on = step(0.01, max(l, l2 * 0.7)) * smoothstep(-0.25, 0.2, fbm(uv, 4, 4, 60));
 		c = mix(soil, dead * (0.6 + 0.6 * f), on); rough = mix(0.95, 0.72, on);
 	} else if (p.kind == 1) {
-		c = mix(vec3(0.022, 0.034, 0.010), vec3(0.115, 0.135, 0.030), smoothstep(0.25, 0.85, h)) * (0.65 + 0.7 * f);
-		c = mix(c, vec3(0.16, 0.13, 0.05), 0.35 * smoothstep(0.55, 0.85, m)); rough = 0.96;
+		float hue; moss(uv, hue);
+		c = mix(vec3(0.010, 0.016, 0.004), vec3(0.075, 0.110, 0.018), smoothstep(0.18, 0.62, h));
+		c = mix(c, mix(vec3(0.175, 0.215, 0.030), vec3(0.22, 0.175, 0.045), smoothstep(0.6, 0.9, hue)), smoothstep(0.55, 0.92, h));
+		c *= (0.7 + 0.6 * f) * (0.75 + 0.5 * hue); rough = 0.96;
 	} else if (p.kind == 2) {
 		c = mix(vec3(0.10, 0.095, 0.088), vec3(0.29, 0.275, 0.25), clamp(h * 0.9 + 0.5 * (f - 0.5), 0.0, 1.0));
 		c = mix(c, vec3(0.27, 0.20, 0.13), 0.45 * smoothstep(0.5, 0.8, m));
