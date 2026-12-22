@@ -53,3 +53,20 @@ Banc de la rive (`landscape_proof.tscn -- --bench=N`), 1080p, arbre de travail a
 - Triangles en « élevé » : 17,5 M (13 h 50) → 9,6 M après le lot « triangles » de `dir-monde` (`3a9653d`). Appels de dessin : environ 1 590 → 1 375.
 - Temps en « élevé » : 24,7 ms à 13 h 50 (deux fenêtres ouvertes) contre 52 ms ici (trois fenêtres, carte saturée). Charge des autres fenêtres ou régression (étalonnage, brume, ombres de contact, reflets du ciel, doubles d'ombre entrés depuis) : **non établi**. À refaire au calme à l'intégration de 20 h, puis en coupant un effet à la fois si l'écart reste.
 - « Moyen » tient le plancher de 33,3 ms avec marge, et même 60 images/s en moyenne, sous cette charge (16,4 ms de moyenne, p99 à 24 ms). « Élevé » ne tient pas 33,3 ms dans ces conditions (52 ms).
+
+## Relevé du 22/12/2026, 19 h 07 (au calme) : la référence du jour
+
+Banc de la rive (`landscape_proof.tscn -- --bench=N`), 1080p, état commité `10c48f0` (`VERIFY: PASS`, DLL correspondante, parcours `TOUR: PASS` juste avant). **Aucune autre fenêtre Godot, carte graphique à 0 % avant le banc.** Un passage par profil. Plancher : 33,3 ms (30 images/s).
+
+| Profil | Moyenne | Médiane | 99e centile | GPU | Triangles | Appels | Mémoire vidéo | Contre 33,3 ms |
+|---|---|---|---|---|---|---|---|---|
+| moyen | 14,7 ms (68 images/s) | 14,5 | 16,4 | 14,4 ms | 5,38 M | 960 | 845 Mo | tenu, 18,6 ms de marge |
+| élevé | 21,0 ms (48 images/s) | 20,2 | 39,5 | 20,7 ms | 9,56 M | 1 373 | 1 256 Mo | tenu en moyenne, 12,3 ms de marge ; le 99e centile dépasse (pics à 39,5 ms) |
+
+- « Élevé » comprend tout ce qui est commité à 19 h : traces au sol, ombres de contact, étalonnage, relief du sol de près (`ground_relief`), toile d'aile en Rust. Il reste environ 12 ms de moyenne à dépenser en réalisme avant le plancher, mais les pics (99e centile) sont déjà au-dessus : toute dépense nouvelle doit d'abord ne pas les aggraver.
+- Les 52 ms relevés à 18 h 30 venaient de la charge des autres fenêtres, pas d'une régression.
+- Les coupures d'effets une à une n'ont pas été mesurées (consigne de Tom).
+
+## Règle de mesure (Tom, 22/12/2026)
+
+On mesure l'état courant du jeu, une fois, aux points de contrôle (raccords, intégration), fenêtres des autres directions fermées. Pas de mesure par variante ni d'effet coupé un à un, sauf si un profil passe sous le plancher de 30 images/s : alors un seul passage de plus, sur l'effet suspect.
