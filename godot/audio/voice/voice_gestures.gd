@@ -1,0 +1,85 @@
+extends RefCounted
+## Une émotion est un geste : contours de hauteur (multiplicateur de la fondamentale), d'ouverture
+## et d'intensité, découpage en syllabes, rugosité ajoutée. Les contours sont des points répartis
+## régulièrement sur la durée d'une syllabe, déformés au hasard à chaque cri.
+
+const NAMES: Array[String] = ["call", "alert", "fear", "pain", "content", "courtship"]
+
+const TABLE := {
+	"call":
+	{
+		"syllables": [1, 2], "length": 0.75, "gap": 0.18, "level": 0.75,
+		"pitch": [0.85, 1.12, 1.2, 1.05, 0.8], "open": [0.2, 0.85, 1.0, 0.7, 0.25],
+		"amp": [0.0, 0.8, 1.0, 0.85, 0.0], "rough": 0.0, "breath": 0.0, "pulse_hz": 0.0,
+		"pulse": 0.0, "step": 1.0,
+	},
+	"alert":
+	{
+		"syllables": [3, 4], "length": 0.14, "gap": 0.11, "level": 0.9,
+		"pitch": [1.25, 1.6, 1.45, 1.1], "open": [0.4, 1.0, 0.9, 0.3],
+		"amp": [0.2, 1.0, 0.8, 0.0], "rough": 0.2, "breath": 0.0, "pulse_hz": 0.0,
+		"pulse": 0.0, "step": 1.03,
+	},
+	"fear":
+	{
+		"syllables": [1, 2], "length": 0.8, "gap": 0.09, "level": 0.92,
+		"pitch": [1.35, 2.0, 1.75, 2.1, 1.7, 1.15], "open": [0.7, 1.0, 1.0, 0.9, 1.0, 0.5],
+		"amp": [0.3, 1.0, 0.8, 1.0, 0.7, 0.0], "rough": 0.55, "breath": 0.15, "pulse_hz": 70.0,
+		"pulse": 0.55, "step": 0.94,
+	},
+	"pain":
+	{
+		"syllables": [1, 1], "length": 0.38, "gap": 0.1, "level": 0.95,
+		"pitch": [2.1, 1.8, 1.25, 0.8], "open": [1.0, 0.9, 0.6, 0.2],
+		"amp": [0.9, 1.0, 0.45, 0.0], "rough": 0.45, "breath": 0.2, "pulse_hz": 95.0,
+		"pulse": 0.35, "step": 1.0,
+	},
+	"content":
+	{
+		"syllables": [2, 3], "length": 0.6, "gap": 0.2, "level": 0.45,
+		"pitch": [0.68, 0.76, 0.72, 0.64], "open": [0.05, 0.2, 0.15, 0.05],
+		"amp": [0.0, 0.8, 0.7, 0.0], "rough": 0.05, "breath": 0.25, "pulse_hz": 24.0,
+		"pulse": 0.6, "step": 0.97,
+	},
+	"courtship":
+	{
+		"syllables": [5, 7], "length": 0.22, "gap": 0.08, "level": 0.72,
+		"pitch": [0.95, 1.3, 1.1, 1.45], "open": [0.3, 0.8, 0.5, 0.9],
+		"amp": [0.0, 1.0, 0.75, 0.0], "rough": 0.0, "breath": 0.05, "pulse_hz": 0.0,
+		"pulse": 0.0, "step": 1.06,
+	},
+}
+
+
+static func sample(curve: PackedFloat32Array, x: float) -> float:
+	var at := clampf(x, 0.0, 1.0) * (curve.size() - 1)
+	var i := mini(int(at), curve.size() - 2)
+	return lerpf(curve[i], curve[i + 1], smoothstep(0.0, 1.0, at - i))
+
+
+## Le plan d'un cri : liste de syllabes avec début, durée, contours tirés au hasard.
+static func plan(emotion: String, size_scale: float, rng: RandomNumberGenerator) -> Array:
+	var gesture: Dictionary = TABLE[emotion]
+	var count := rng.randi_range(gesture.syllables[0], gesture.syllables[1])
+	var out := []
+	var at := 0.02
+	var drift := 1.0
+	for s in count:
+		var length: float = gesture.length * size_scale * rng.randf_range(0.75, 1.3)
+		var pitch := PackedFloat32Array()
+		for v: float in gesture.pitch:
+			pitch.append(v * drift * rng.randf_range(0.9, 1.1))
+		var open := PackedFloat32Array()
+		for v: float in gesture.open:
+			open.append(clampf(v * rng.randf_range(0.8, 1.15), 0.0, 1.0))
+		var amp := PackedFloat32Array(gesture.amp)
+		var level: float = rng.randf_range(0.7, 1.0)
+		if emotion == "courtship" and s % 2 == 1:
+			level *= 0.75
+			length *= 0.6
+		out.append(
+			{"at": at, "length": length, "pitch": pitch, "open": open, "amp": amp, "level": level}
+		)
+		at += length + gesture.gap * size_scale * rng.randf_range(0.6, 1.7)
+		drift *= float(gesture.step) * rng.randf_range(0.96, 1.04)
+	return out
