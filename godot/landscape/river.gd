@@ -46,13 +46,18 @@ func build(ground: Node3D, rocks: Array, stone: Material) -> void:
 		var mean := clampf(discharge / maxf(area, 0.2), 0.12 * minf(discharge, 1.0), 1.9)
 		var slope := Ground.river_x(z + 0.5) - Ground.river_x(z - 0.5)
 		var along := Vector2(-slope, -1.0).normalized()
+		# Un rocher trop loin en z l'est aussi à vol d'oiseau : la ligne n'en garde que les proches.
+		var close: Array[Vector3] = []
+		for rock in obstacles:
+			if absf(z - rock.y) <= rock.z * 9.0:
+				close.append(rock)
 		for i in COLUMNS:
 			var x := mid + ((i + 0.5) / COLUMNS * 2.0 - 1.0) * half
 			var depth := depths[i]
 			var speed := mean * (0.35 + 0.95 * sqrt(depth / deepest)) * smoothstep(0.0, 0.05, depth)
 			var flow := along * speed
 			var foam := smoothstep(1.0, 2.1, speed) * 0.45
-			for rock in obstacles:
+			for rock in close:
 				var away := Vector2(x - rock.x, z - rock.y)
 				var far := away.length()
 				var size: float = rock.z

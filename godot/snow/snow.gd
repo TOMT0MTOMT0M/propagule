@@ -5,6 +5,10 @@ extends Node3D
 ## Branchement : `add_child(preload("res://snow/snow.gd").new(stage))` une fois les corps posés.
 ## `--snow=<mètres>` (essais) impose l'épaisseur au départ.
 
+## Pour le son (force de 0 à 1) : une patte s'enfonce profond ; une gerbe part.
+signal dug(force: float)
+signal thrown(force: float)
+
 const SnowMap := preload("snow_map.gd")
 const Spray := preload("spray.gd")
 const SURFACE := preload("snow_surface.gdshader")
@@ -17,6 +21,8 @@ const HALF := 16.0
 const CORE := 3.0
 ## Sous ce manteau, rien n'existe.
 const THIN := 0.012
+## Délai minimal entre deux `thrown`.
+const THROW_GAP := 0.25
 
 var _stage: Node
 var _land: Node3D
@@ -27,6 +33,15 @@ var _surface := MeshInstance3D.new()
 var _field := Image.new()
 var _bodies := {}
 var _awake := true
+var _quiet := 0.0
+## Ce que la carte des congères lit, relevé au branchement ; le calcul attend la première neige.
+var _down := Vector2.ZERO
+var _blockers: Array = []
+var _trees := PackedVector2Array()
+var _shades: Array[Vector3] = []
+var _lair := Vector2.ZERO
+var _task := -1
+var _baked := false
 
 
 func _init(stage: Node) -> void:
@@ -40,21 +55,61 @@ func _ready() -> void:
 	if _stage.options.has("snow"):
 		var state: RefCounted = _land.weather.sky.director.state
 		state.snow_depth = float(_stage.options["snow"])
-	_bake_field()
-	var field := ImageTexture.create_from_image(_field)
+	_snapshot()
 	_material.shader = SURFACE
 	_land.ground.bind(_material)
-	_material.set_shader_parameter("snow_mult", field)
 	_material.set_shader_parameter("carve", _map.texture)
 	_material.set_shader_parameter("carve_size", SnowMap.SIZE)
-	for ground: ShaderMaterial in [_land.ground.near_material, _land.ground.far_material]:
-		ground.set_shader_parameter("snow_mult", field)
 	_surface.mesh = _grid()
 	_surface.material_override = _material
 	_surface.custom_aabb = AABB(Vector3(-HALF, -40.0, -HALF), Vector3(HALF * 2.0, 120.0, HALF * 2.0))
 	_surface.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_surface)
+	# Partie ouverte sous la neige : la carte est faite tout de suite, comme le reste du chargement.
+	if _land.weather.sky.director.state.snow_depth > 0.002:
+		_need_field(true)
+
+
+func _exit_tree() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+
+
+func _snapshot() -> void:
+	var wind: Vector3 = _land.weather.sky.director.state.wind()
+	_down = Vector2(wind.x, wind.z).normalized() if Vector2(wind.x, wind.z).length() > 0.1 else Vector2(0.86, -0.51)
+	_blockers = _land._remains.blockers.duplicate()
+	_trees = _land._trees.duplicate()
+	var seen := {}
+	for list: Array in _land._crowns.values():
+		for crown: Dictionary in list:
+			var centre: Vector3 = crown.at
+			if not seen.has(centre) and crown.wide > 0.8:
+				seen[centre] = true
+				_shades.append(Vector3(centre.x, centre.z, crown.wide * 1.25))
+	_lair = _stage.den.place
+
+
+## La carte des congères : lancée en fil à la première neige qui tombe ; `now` l'exige tout de suite.
+func _need_field(now: bool) -> void:
+	if _baked:
+		return
+	if _task < 0 and not now:
+		_task = WorkerThreadPool.add_task(_bake_field)
+		return
+	if _task >= 0:
+		if not now and not WorkerThreadPool.is_task_completed(_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+	else:
+		_bake_field()
+	_baked = true
+	var field := ImageTexture.create_from_image(_field)
+	for material: ShaderMaterial in [_material, _land.ground.near_material, _land.ground.far_material]:
+		material.set_shader_parameter("snow_mult", field)
 
 
 ## Congères sous le vent des obstacles, creux comblés, crêtes pelées, peu sous les arbres et le gîte.
@@ -68,8 +123,7 @@ func _bake_field() -> void:
 	var small := FastNoiseLite.new()
 	small.seed = 12
 	small.frequency = 0.3
-	var wind: Vector3 = _land.weather.sky.director.state.wind()
-	var down := Vector2(wind.x, wind.z).normalized() if Vector2(wind.x, wind.z).length() > 0.1 else Vector2(0.86, -0.51)
+	var down := _down
 	var values := PackedFloat32Array()
 	values.resize(FIELD_RES * FIELD_RES)
 	var heights := PackedFloat32Array()
@@ -90,18 +144,13 @@ func _bake_field() -> void:
 			# Allongées en travers du vent : des bancs, pas des taches rondes.
 			var bank := broad.get_noise_2d(warp.dot(down) * 1.8, warp.dot(down.orthogonal()) * 0.7)
 			values[at] = clampf(1.0 + bank * 1.1 + small.get_noise_2d(x, z) * 0.3 + hollow, 0.3, 2.2)
-	for block: Vector3 in _land._remains.blockers:
+	for block: Vector3 in _blockers:
 		_drift(values, Vector2(block.x, block.y), maxf(block.z, 0.3), down)
-	for tree: Vector2 in _land._trees:
+	for tree: Vector2 in _trees:
 		_drift(values, tree, 0.45, down)
-	var seen := {}
-	for list: Array in _land._crowns.values():
-		for crown: Dictionary in list:
-			var centre: Vector3 = crown.at
-			if not seen.has(centre) and crown.wide > 0.8:
-				seen[centre] = true
-				_shade(values, Vector2(centre.x, centre.z), crown.wide * 1.25, 0.32)
-	_shade(values, _stage.den.place, 2.6, 0.12)
+	for crown in _shades:
+		_shade(values, Vector2(crown.x, crown.y), crown.z, 0.32)
+	_shade(values, _lair, 2.6, 0.12)
 	_field = Image.create_from_data(FIELD_RES, FIELD_RES, false, Image.FORMAT_RF, values.to_byte_array())
 
 
@@ -138,6 +187,7 @@ func depth_at(at: Vector2) -> float:
 	var state: RefCounted = _land.weather.sky.director.state
 	if state.snow_depth <= 0.002:
 		return 0.0
+	_need_field(true)
 	var side: float = _land.ground.NEAR_SIZE
 	var p := (at / side + Vector2.ONE * 0.5) * FIELD_RES - Vector2.ONE * 0.5
 	p = p.clamp(Vector2.ZERO, Vector2.ONE * (FIELD_RES - 1.001))
@@ -154,6 +204,9 @@ func _process(delta: float) -> void:
 		return
 	var state: RefCounted = _land.weather.sky.director.state
 	var on: bool = state.snow_depth > THIN
+	_quiet -= delta
+	if state.snow_depth > 0.0 or state.snowfall > 0.0:
+		_need_field(state.snow_depth > 0.002)
 	_bend_grass()
 	_surface.visible = on
 	_spray.visible = on
@@ -260,14 +313,17 @@ func _body(body: Node3D, state: RefCounted, delta: float) -> void:
 		if not airborne and able.speed > able.cruise_speed * 1.05:
 			for foot in body.rig.feet:
 				if foot.planted and randf() < delta * 16.0:
+					_throw(body, clampf(able.speed / (able.cruise_speed * 2.0), 0.0, 1.0) * clampf(depth / 0.2, 0.2, 1.0))
 					var spot := Vector3(foot.spot.x, floor_y + depth, foot.spot.z)
 					_spray.burst(spot, floor_y, 34, size * 0.35, -ahead * 1.2 + Vector3.UP * 2.6, 2.4, 0.05, true, 1.0)
 					_spray.burst(spot + Vector3.UP * 0.1, floor_y, 9, size * 0.4, -ahead * 0.5 + Vector3.UP * 1.5, 1.4, size * 0.38, false, 1.3)
 		if held.air and not airborne:
+			_throw(body, clampf(depth / 0.15, 0.3, 1.0))
 			_map.blast(at, size * 1.5, depth * 0.55)
 			_spray.burst(surface, floor_y, 90, size * 0.9, Vector3.UP * 1.0, 3.2, 0.04, true, 1.0)
 			_spray.burst(surface + Vector3.UP * 0.1, floor_y, 70, size * 1.2, Vector3.UP * 0.4, 2.4, size * 0.36, false, 1.6)
 		if airborne and not held.air:
+			_throw(body, clampf(depth / 0.25, 0.2, 0.7))
 			_map.blast(at, size * 1.2, depth * 0.4)
 			_spray.burst(surface, floor_y, 45, size * 0.7, -ahead + Vector3.UP * 1.6, 1.8, 0.03, true, 0.9)
 			_spray.burst(surface, floor_y, 30, size, Vector3.UP * 0.5, 2.0, size * 0.45, false, 1.4)
@@ -294,10 +350,26 @@ func _on_step(at: Vector3, _normal: Vector3, yaw: float, radius: float, body: No
 		return
 	var sink := minf(_sink_of(body), depth * 0.85)
 	_map.paw(flat, yaw, maxf(radius * 4.8, 0.14), sink)
+	# Profond : à partir de 6 cm ; 36 cm, le plus qu'un corps enfonce, vaut 1.
+	if sink > 0.06:
+		var heard := _heard(body, clampf((sink - 0.04) / 0.32, 0.0, 1.0))
+		if heard >= 0.05:
+			dug.emit(heard)
 	var force := clampf(body.motor.speed / 3.0, 0.15, 1.0)
 	var push: Vector3 = Vector3(sin(yaw), 0.0, cos(yaw)) * float(body.motor.speed) * 0.25
 	var ground := at.y
 	_spray.burst(Vector3(at.x, ground + depth, at.z), ground, int(4.0 + 14.0 * force), radius * 2.5, push + Vector3.UP * 0.8 * force, 0.5 + force, 0.028, true, 0.7)
+
+
+## La force vue du joueur : ce que fait l'autre corps s'affaiblit avec la distance.
+func _heard(body: Node3D, force: float) -> float:
+	return force / (1.0 + body.motor.position.distance_to(_stage.player.motor.position) * 0.4)
+
+
+func _throw(body: Node3D, force: float) -> void:
+	if _quiet <= 0.0:
+		_quiet = THROW_GAP
+		thrown.emit(_heard(body, force))
 
 
 ## Une patte sous la surface creuse tout ce qu'elle parcourt : empreinte posée, patte qui traîne.

@@ -6,6 +6,8 @@ extends Node
 const RES := 1024
 const WAVE_RES := 512
 const MAX_STAMPS := 16
+## Pas d'onde (à 60 par seconde) après la dernière `ripple` : au-delà l'eau est plate et dort.
+const WAVE_TICKS := 900
 
 const SOURCE := """#version 450
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -93,6 +95,7 @@ var active := true
 var _stamps := PackedFloat32Array()
 var _before := Vector2(1e6, 1e6)
 var _clock := 0.0
+var _calm := WAVE_TICKS
 var _rd: RenderingDevice
 var _pipeline: RID
 var _shader: RID
@@ -122,6 +125,7 @@ func body(at: Vector2, heading: float, radius: float, weight: float) -> void:
 
 
 func ripple(at: Vector2, radius: float, power: float) -> void:
+	_calm = 0
 	_add([at.x, at.y, 0.0, radius, 2.0, power])
 
 
@@ -147,7 +151,11 @@ func advance(at: Vector2, window: float, delta: float) -> void:
 	_clock = fmod(_clock, 1.0 / 60.0)
 	if ticks == 0 and _stamps.is_empty() and center.is_equal_approx(_before):
 		return
-	RenderingServer.call_on_render_thread(_dispatch.bind(center, _before, size, delta, _stamps.duplicate(), ticks))
+	var wave_ticks := ticks if _calm < WAVE_TICKS else 0
+	# Les dernières rides sont effacées une fois, pour ne pas rester figées.
+	var flatten := _calm < WAVE_TICKS and _calm + ticks >= WAVE_TICKS
+	_calm = mini(_calm + ticks, WAVE_TICKS)
+	RenderingServer.call_on_render_thread(_dispatch.bind(center, _before, size, delta, _stamps.duplicate(), wave_ticks, flatten))
 	_before = center
 	_stamps.clear()
 
@@ -193,7 +201,7 @@ func _texture(res: int, format: RenderingDevice.DataFormat) -> RID:
 	return out
 
 
-func _dispatch(at: Vector2, before: Vector2, window: float, delta: float, stamps: PackedFloat32Array, ticks: int) -> void:
+func _dispatch(at: Vector2, before: Vector2, window: float, delta: float, stamps: PackedFloat32Array, ticks: int, flatten: bool) -> void:
 	if not _set.is_valid():
 		return
 	if not stamps.is_empty():
@@ -212,6 +220,9 @@ func _dispatch(at: Vector2, before: Vector2, window: float, delta: float, stamps
 		var groups := (RES if pass_index == 0 else WAVE_RES) / 8
 		_rd.compute_list_dispatch(list, groups, groups, 1)
 	_rd.compute_list_end()
+	if flatten:
+		for index in [1, 2]:
+			_rd.texture_clear(_textures[index], Color(0, 0, 0, 0), 0, 1, 0, 1)
 
 
 func _exit_tree() -> void:

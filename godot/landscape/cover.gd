@@ -89,6 +89,7 @@ func set_scale_factor(layers: RefCounted) -> void:
 		bed.stretch = layers.stretch
 		bed.lead = bed.name in ["near", "mid", "far"] and not layers.alive({"near": "micro", "mid": "near", "far": "mid"}[bed.name])
 	_far_density(lerpf(0.55, 1.0, layers.weight("canopy")))
+	_far_shown(layers.alive("relief"))
 	for material in living:
 		if material.shader == GRASS:
 			material.set_shader_parameter("dew", 0.3 * layers.weight("grain"))
@@ -105,6 +106,9 @@ func _apply() -> void:
 		bed.multimesh.visible_instance_count = int(bed.multimesh.instance_count * _density * bed.live)
 		bed.on = bed.live > 0.0 and (_shadows or bed.shade != Shade.ONLY)
 		bed.span = fade.w
+		# Le shader écrase tout brin hors de [x, w], à 12 % près (0,88 à 1,12) : au-delà, la tuile
+		# entière peut ne pas être dessinée.
+		bed.ring = Vector2(fade.x * 0.89, fade.w * 1.14)
 		var material: ShaderMaterial = bed.material
 		if material.shader == GRASS:
 			material.set_shader_parameter("reach", fade)
@@ -148,6 +152,7 @@ func _lay(bed: Dictionary) -> void:
 	for node in nodes:
 		node.cast_shadow = MODES[bed.shade] if _shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	bed.at = Vector2i(1 << 20, 0)
+	bed.eye = Vector2(INF, INF)
 
 
 func follow(eye: Vector3) -> void:
@@ -160,6 +165,7 @@ func follow(eye: Vector3) -> void:
 		var size: float = bed.size
 		var at := Vector2i(floori(eye.x / size), floori(eye.z / size))
 		if at == bed.at:
+			_trim(bed, Vector2(eye.x, eye.z))
 			continue
 		var old: Vector2i = bed.at
 		bed.at = at
@@ -172,6 +178,25 @@ func follow(eye: Vector3) -> void:
 				if maxi(absi(tile.x - old.x), absi(tile.y - old.y)) <= half:
 					continue
 				_settle(bed, bed.nodes[j * side + i], tile, half)
+		bed.eye = Vector2(INF, INF)
+		_trim(bed, Vector2(eye.x, eye.z))
+
+
+## La grille est carrée, la portée ronde : les coins (et le centre des rangs lointains) sortent du
+## rendu. À plat, depuis la caméra, comme le shader ; refait quand elle a bougé d'un quart de tuile.
+func _trim(bed: Dictionary, eye: Vector2) -> void:
+	var size: float = bed.size
+	var slack := size * 0.25
+	if eye.distance_to(bed.eye) < slack:
+		return
+	bed.eye = eye
+	var ring: Vector2 = bed.ring
+	for node: MultiMeshInstance3D in bed.nodes:
+		var low := Vector2(node.position.x, node.position.z) - eye
+		var high := low + Vector2.ONE * size
+		var nearest := low.max(-high).max(Vector2.ZERO).length()
+		var farthest := low.abs().max(high.abs()).length()
+		node.visible = node.get_meta("dry", false) and nearest <= ring.y + slack and farthest >= ring.x - slack
 
 
 func _settle(bed: Dictionary, node: MultiMeshInstance3D, tile: Vector2i, _half: int) -> void:
@@ -182,8 +207,10 @@ func _settle(bed: Dictionary, node: MultiMeshInstance3D, tile: Vector2i, _half: 
 	var wet: bool = heights.y < level + 0.05
 	if bed.name == "reeds":
 		wet = heights.x > level + 0.6 or heights.y < level - 0.35
-	node.visible = heights.x <= heights.y and not wet
-	if not node.visible:
+	var dry: bool = heights.x <= heights.y and not wet
+	node.set_meta("dry", dry)
+	node.visible = dry
+	if not dry:
 		return
 	node.position = Vector3(corner.x, 0.0, corner.y)
 	node.custom_aabb = AABB(Vector3(-0.3, heights.x - 0.3, -0.3), Vector3(size + 0.6, heights.y - heights.x + 1.6, size + 0.6))
@@ -249,7 +276,7 @@ func add_bed(title: String, mesh: Mesh, material: ShaderMaterial, per_m2: float,
 	var nodes: Array[MultiMeshInstance3D] = []
 	_beds.append({
 		"name": title, "multimesh": multimesh, "nodes": nodes, "size": size, "shade": shade, "material": material,
-		"fade": fade, "at": Vector2i(1 << 20, 0), "side": 0, "span": 0.0, "on": false, "live": 1.0, "stretch": 1.0, "lead": false,
+		"fade": fade, "at": Vector2i(1 << 20, 0), "eye": Vector2(INF, INF), "ring": Vector2.ZERO, "side": 0, "span": 0.0, "on": false, "live": 1.0, "stretch": 1.0, "lead": false,
 	})
 
 
@@ -399,6 +426,15 @@ func _clearing(z: float) -> Vector2:
 func _far_density(share: float) -> void:
 	for node in _far_cells:
 		node.multimesh.visible_instance_count = int(node.multimesh.instance_count * share)
+
+
+## Sans le relief lointain, les lisières à plus de 1 600 m n'ont plus de sol sous elles.
+func _far_shown(relief: bool) -> void:
+	for node in _far_cells:
+		var box := node.custom_aabb
+		var low := Vector2(box.position.x, box.position.z)
+		var high := Vector2(box.end.x, box.end.z)
+		node.visible = relief or low.max(-high).max(Vector2.ZERO).length() <= 1600.0
 
 
 func _far_woods(skin: ShaderMaterial, spans: PackedFloat32Array) -> void:

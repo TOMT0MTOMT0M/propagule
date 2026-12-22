@@ -298,7 +298,7 @@ func _grow_edibles(start: Vector2) -> void:
 	var forms: Array = Place.get_value("food")
 	for kind in 3:
 		for i in 3:
-			meshes[kind].append(_food(forms[kind]))
+			meshes[kind].append(_with_lods(_food(forms[kind])))
 	var skins := [_material(-1, 0.25, 0.15), _material(-1, 0.3, 0.45), _material(-1, 0.0, 0.35)]
 	skins[0].set_shader_parameter("bloom", 1.0)
 	# D'abord autour du départ, puis en taches le long de la vallée.
@@ -343,6 +343,14 @@ func _grow_edibles(start: Vector2) -> void:
 				45.0
 			)
 			edibles.append([p, kind])
+
+
+## Niveaux de détail automatiques, comme les roches (remains.gd).
+func _with_lods(raw: ArrayMesh) -> ArrayMesh:
+	var importer := ImporterMesh.new()
+	importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, raw.surface_get_arrays(0))
+	importer.generate_lods(60.0, 0.0, [])
+	return importer.get_mesh()
 
 
 func _food(form: String) -> ArrayMesh:
