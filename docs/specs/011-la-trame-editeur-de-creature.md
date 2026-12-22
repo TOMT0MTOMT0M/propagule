@@ -77,7 +77,7 @@ On fait glisser la paire d'yeux sur les lignes de trame de la tête : d'avant en
 | Réglage | Ce que cela change dans la règle |
 |---|---|
 | **Sur les côtés** | Champ large (jusqu'à 320°) : le danger est vu presque partout, donc signalé plus tôt. Peu de recouvrement : les distances se jugent mal, la nourriture se repère de moins loin (− 25 %) |
-| **Vers l'avant** | Champ étroit (environ 140°) avec fort recouvrement : nourriture, gîte et proies repérés de plus loin (+ 40 %), réception des sauts plus sûre. Derrière soi, on ne voit rien : seul l'ouïe prévient |
+| **Vers l'avant** | Champ étroit (environ 170°, dont une centaine vue par les deux yeux) : nourriture, gîte et proies repérés de plus loin (+ 40 %), réception des sauts plus sûre. Derrière soi, on ne voit rien : seul l'ouïe prévient |
 | **Hauts sur la tête** | On voit par-dessus l'herbe haute, et à fleur d'eau en nageant. Angle mort sous le museau : la nourriture au sol se repère de moins loin |
 | Taille : petite → grande | Portée de vue la nuit de − 30 % à + 60 %. De grands yeux coûtent à nourrir (faim + 4 %) |
 | Seconde paire | Comble l'angle mort de la première. Étoffe et entretien en plus |
@@ -184,3 +184,13 @@ Contrat entre `dir-jeu` et `dir-creatures` : l'écran n'envoie que des `TrameCho
 ## Hors de cette spec
 
 Régime de chasse, partenaire et couvée (décision 42), retouche du corps après la sortie de l'eau, effet de règle des organes hérités, maîtrise (spec 005).
+
+## Tranche 1, part de `dir-creatures` écrite (22/12/2026, commit 099b909)
+
+- En Rust : `Capabilities.senses`, `creature_mesh::compose(&CellRecipe, &TrameChoices)`, `TrameChoices { diet, mouth: Option<Place>, mouth_size, eyes: Option<Place>, eyes_size, eye_pairs }` sur 32 octets (tailles en pour cent de l'hérité : bouche 60 à 160, yeux 60 à 200 ; une ou deux paires), `Diet { Grazer, Omnivore }`, `trame_lines(&Recipe)` avec `LineKind { Dorsal, Crown, Flank, Ventral }`.
+- Le brouteur pèse déjà + 6 % dans `mass_g` : `core_sim` ne le recompte pas. `diet: None` = règles d'avant.
+- `mouth_reach_mm` se mesure depuis l'épaule, pas depuis le pied : la règle de portée (`plant_near`) ajoute la position de l'épaule.
+- Valeurs de départ (champ / recouvrement / aveugle arrière en degrés, hauteur d'œil en mm, nuit en millièmes, portée en mm, bouchée en millièmes) : éventail 291 / 27 / 69, 472, 507, 351, 24 ; chasseuse 213 / 45 / 147, 641, 418, 275, 9. Tous les corps hérités ont `head_down` vrai : la bouche basse est donc un vrai gain à choisir.
+- Yeux en avant : le calcul rendait 189 à 225° ; demandé à `dir-creatures` de resserrer vers 170° pour que le contraste avec des yeux de côté (près de 300°) se sente en jeu.
+- Pas encore fait chez `dir-creatures` : forme de bouche selon le régime, bouche basse et seconde paire d'yeux dans la peau, animation de construction. Pont : à reconstruire (`pont.md`).
+- Reste chez `dir-jeu` pour la tranche 1 : `price()` et penchants dans `core_sim`, effets des sens et du régime dans `core_sim::shore`, l'écran `godot/editor/trame*.gd`, la sauvegarde.
