@@ -476,12 +476,18 @@ func _brood() -> void:
 		var foot := Vector3(at.x, land.ground.height(at.x, at.y), at.y)
 		holder.position = foot * (1.0 - YOUNG)
 		holder.scale = Vector3.ONE * YOUNG
+		# Cachés le temps de les poser, un par image (un `setup` fige l'image 0,2 s) ; ils
+		# apparaissent ensuite ensemble, comme avant.
+		holder.hide()
 		add_child(holder)
 		holder.add_child(_young[i])
 		_young[i].setup(at, atan2(den.mouth.x, den.mouth.y) + 0.5)
 		_lit(_young[i])
-		_trace(_young[i])
 		_holders.append(holder)
+		await get_tree().process_frame
+	for i in _young.size():
+		_holders[i].show()
+		_trace(_young[i])
 	_brooding = true
 	var view := BroodView.new(_litter, _young)
 	if _pilot != null:
