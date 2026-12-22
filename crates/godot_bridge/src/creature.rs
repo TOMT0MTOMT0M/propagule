@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 
-use creature_core::{cell, decode, encode, Capabilities, Recipe, SegmentKind, Side};
+use creature_core::{cell, decode, encode, Capabilities, Diet, Recipe, SegmentKind, Senses, Side};
 use creature_mesh::{
     brood, build, dress, families, glam, samples, veil, Dressed, Pattern, Quality, Skeleton,
 };
@@ -270,45 +270,16 @@ impl CreatureBody {
 
     /// Ce que ce corps sait faire. `gallop_from` et `sprint_time` valent `INF` s'ils n'existent
     /// pas (corps qui ne galope pas, sprint sans limite).
+    ///
+    /// `senses` : `field`, `overlap`, `blind_rear` (radians d'horizon), `eye_height` (m, au
+    /// repos), `night` (portée de nuit, part de celle de jour), `mouth_reach` (m, devant
+    /// l'épaule), `bite` (part de la masse du corps), `head_down`, `diet` (0 aucun, 1 brouteur,
+    /// 2 mêle-tout).
     #[func]
     fn capabilities(&self) -> VarDictionary {
-        let Some(c) = &self.capabilities else {
-            return VarDictionary::new();
-        };
-        let si = |v: u64| v as f64 / 1_000.0;
-        let or_inf = |v: Option<u64>| v.map_or(f64::INFINITY, si);
-        vdict! {
-            "mass" => si(c.mass_g),
-            "legs" => i64::from(c.ground.legs),
-            "leg_length" => si(c.ground.leg_length_mm),
-            "walk" => si(c.ground.walk_mm_s),
-            "run_from" => si(c.ground.run_from_mm_s),
-            "gallop_from" => or_inf(c.ground.gallop_from_mm_s),
-            "cruise" => si(c.ground.cruise_mm_s),
-            "sprint" => si(c.ground.sprint_mm_s),
-            "sprint_time" => or_inf(c.ground.sprint_ms),
-            "jump_speed" => si(c.jump.speed_mm_s),
-            "jump_height" => si(c.jump.height_mm),
-            "jump_length" => si(c.jump.running_length_mm),
-            "can_fly" => c.flight.mode != creature_core::capabilities::Flight::None,
-            "flight" => format!("{:?}", c.flight.mode),
-            "flight_limit" => format!("{:?}", c.flight.limit),
-            "wing_area" => c.wings.area_mm2 as f64 * 1e-6,
-            "wing_span" => si(c.wings.span_mm),
-            "stall_speed" => si(c.flight.min_mm_s),
-            "fly_speed" => si(c.flight.cruise_mm_s),
-            "glide_ratio" => si(c.wings.soar_ratio_pm),
-            "beat" => si(c.wings.beat_mhz),
-            "flap_time" => or_inf(c.wings.flap_ms),
-            "swim" => si(c.swim.surface_mm_s),
-            "swim_mode" => format!("{:?}", c.swim.mode),
-            "dive" => si(c.swim.dive_mm_s),
-            "breath_hold" => or_inf(c.swim.breath_hold_ms),
-            "dig" => si(c.dig.speed_mm_s[1]),
-            "climb" => si(c.climb.speed_mm_s),
-            "safe_fall" => si(c.safe_fall_mm()),
-            "dig_soft" => si(c.dig.speed_mm_s[0]),
-        }
+        self.capabilities
+            .as_ref()
+            .map_or_else(VarDictionary::new, capabilities_dictionary)
     }
 
     // --- Peau ---
@@ -561,6 +532,8 @@ impl CreatureBody {
         let mut eyes = Array::<VarDictionary>::new();
         for eye in &skin.eyes {
             eyes.push(&vdict! {
+                // Os qui porte l'œil, dans l'ordre de `bones()`.
+                "bone" => eye.bone as i64,
                 "center" => self.place(eye.center),
                 "out" => way(eye.out),
                 "up" => way(eye.up),
@@ -586,6 +559,66 @@ impl CreatureBody {
             "nostril" => Vector4::new(x, y + self.lift, z, r),
         }
     }
+}
+
+/// Les clés de `CreatureBody.capabilities()`.
+pub(crate) fn capabilities_dictionary(c: &Capabilities) -> VarDictionary {
+    let si = |v: u64| v as f64 / 1_000.0;
+    let or_inf = |v: Option<u64>| v.map_or(f64::INFINITY, si);
+    vdict! {
+        "mass" => si(c.mass_g),
+        "legs" => i64::from(c.ground.legs),
+        "leg_length" => si(c.ground.leg_length_mm),
+        "walk" => si(c.ground.walk_mm_s),
+        "run_from" => si(c.ground.run_from_mm_s),
+        "gallop_from" => or_inf(c.ground.gallop_from_mm_s),
+        "cruise" => si(c.ground.cruise_mm_s),
+        "sprint" => si(c.ground.sprint_mm_s),
+        "sprint_time" => or_inf(c.ground.sprint_ms),
+        "jump_speed" => si(c.jump.speed_mm_s),
+        "jump_height" => si(c.jump.height_mm),
+        "jump_length" => si(c.jump.running_length_mm),
+        "can_fly" => c.flight.mode != creature_core::capabilities::Flight::None,
+        "flight" => format!("{:?}", c.flight.mode),
+        "flight_limit" => format!("{:?}", c.flight.limit),
+        "wing_area" => c.wings.area_mm2 as f64 * 1e-6,
+        "wing_span" => si(c.wings.span_mm),
+        "stall_speed" => si(c.flight.min_mm_s),
+        "fly_speed" => si(c.flight.cruise_mm_s),
+        "glide_ratio" => si(c.wings.soar_ratio_pm),
+        "beat" => si(c.wings.beat_mhz),
+        "flap_time" => or_inf(c.wings.flap_ms),
+        "swim" => si(c.swim.surface_mm_s),
+        "swim_mode" => format!("{:?}", c.swim.mode),
+        "dive" => si(c.swim.dive_mm_s),
+        "breath_hold" => or_inf(c.swim.breath_hold_ms),
+        "dig" => si(c.dig.speed_mm_s[1]),
+        "climb" => si(c.climb.speed_mm_s),
+        "safe_fall" => si(c.safe_fall_mm()),
+        "dig_soft" => si(c.dig.speed_mm_s[0]),
+        "senses" => &senses(&c.senses),
+    }
+}
+
+fn senses(s: &Senses) -> VarDictionary {
+    let angle = |degrees: u64| (degrees as f64).to_radians();
+    let si = |v: u64| v as f64 / 1_000.0;
+    vdict! {
+        "field" => angle(s.field_deg),
+        "overlap" => angle(s.overlap_deg),
+        "blind_rear" => angle(s.blind_rear),
+        "eye_height" => si(s.eye_height_mm),
+        "night" => si(s.night_pm),
+        "mouth_reach" => si(s.mouth_reach_mm),
+        "bite" => si(s.bite_pm),
+        "head_down" => s.head_down,
+        "diet" => diet_code(s.diet),
+    }
+}
+
+/// 0 : la recette n'en dit rien.
+pub(crate) fn diet_code(diet: Option<Diet>) -> i64 {
+    diet.map_or(0, |d| i64::from(d.code()))
 }
 
 fn packed(recipe: Option<Recipe>) -> PackedByteArray {

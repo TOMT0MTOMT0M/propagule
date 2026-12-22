@@ -10,6 +10,7 @@ mod deal;
 mod presenter;
 mod shore;
 mod solo;
+mod trame;
 mod walker;
 
 use std::collections::BTreeMap;
