@@ -20,6 +20,8 @@ const DRAFTS := 7
 const DRAFTED := 8
 const REFUSED := 9
 const PREY := 4
+## Palier à transmettre pour finir la phase, comme `rules::PHASE_GOAL_TIER`.
+const GOAL := 6
 ## `reason` d'un refus : rien à transmettre pour l'instant.
 const NOT_READY := 3
 ## Anneau de prise : petit, et pas à chaque bouchée d'une série.
@@ -37,6 +39,15 @@ const POINTER_REACH := 1.6
 ## Portée de l'alerte sonore, en rayons du joueur.
 const HEARING := 5.0
 
+## Partie à ouvrir : `seed`, `site` (1 à 9), `recipe` et `tier` d'une lignée reprise, et `demo`
+## pour l'eau du menu, menée par le pilote. Lu à la naissance du monde, que l'ouverture crée.
+static var launch := {}
+
+## Le palier voulu est transmis : la phase est finie.
+var complete := false
+## Le joueur porte un surcroît : il luit et attire.
+var surplus := false
+
 ## Dernier état lu, le même pour tout ce qui s'affiche pendant l'image.
 var me := {}
 ## 0 calme, 1 menace au contact : pour le son.
@@ -51,7 +62,17 @@ var _last_ring := -10.0
 
 
 func _open_source() -> void:
-	super()
+	if use_mock or not ClassDB.class_has_method("PropaguleBridge", "start_game"):
+		super()
+	else:
+		_source = ClassDB.instantiate("PropaguleBridge")
+		if _source is Node:
+			add_child(_source)
+		var start := launch.duplicate()
+		start["seed"] = int(_options["seed"])
+		_source.call("start_game", start)
+		if _options.has("tier") and not launch.has("demo"):
+			_source.call("force_tier", int(_options["tier"]))
 	me = _source.call("player")
 
 
@@ -64,6 +85,9 @@ func _process(delta: float) -> void:
 	_send_commands(delta)
 	_source.call("tick", delta)
 	me = _source.call("player")
+	if _source.has_method("phase_complete"):
+		complete = _source.call("phase_complete")
+		surplus = _source.call("surplus")
 	_update_view(delta)
 	for event: Dictionary in _source.call("events"):
 		_show_event(event)
@@ -158,9 +182,11 @@ func make_preview(recipe: PackedByteArray, radius_px: float, middle: Vector2) ->
 
 func _read_options() -> void:
 	super()
-	if not _options.has("seed"):
+	if launch.has("seed"):
+		_options["seed"] = str(launch["seed"])
+	elif not _options.has("seed") or launch.has("demo"):
 		_options["seed"] = str(randi() % 1_000_000)
-	if _options.has("autoplay"):
+	if _options.has("autoplay") or launch.has("demo"):
 		_pilot = Autopilot.new()
 
 
@@ -203,6 +229,8 @@ func _track_cells(cells: Array, delta: float) -> void:
 		state["threat"] = cell["threat"] and not _sisters.has(cell["id"])
 		var off: Vector2 = (cell["pos"] - _camera).abs()
 		state["in_view"] = off.x < half.x and off.y < half.y
+		if surplus and cell["id"] == me.get("id", 0):
+			state["glow"] = maxf(state["glow"], 0.42 + 0.12 * sin(_clock * 2.4))
 		if state["threat"] and not me.is_empty() and me["id"] != 0:
 			var room: float = cell["pos"].distance_to(me["pos"]) - cell["radius"] - me["radius"]
 			danger = maxf(danger, 1.0 - room / (me["radius"] * HEARING))

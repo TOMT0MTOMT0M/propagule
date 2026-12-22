@@ -7,7 +7,6 @@ const HIGH := 36.0
 const FONT_PX := 20
 const CAP := Color(0.11, 0.14, 0.13, 0.92)
 const EDGE := Color(0.95, 0.97, 0.94, 0.85)
-const DIM := Color(0.95, 0.97, 0.94, 0.30)
 ## Bras de la croix directionnelle, dans l'ordre des ébauches : gauche, haut, droite.
 const ARMS: Array[Vector2] = [Vector2.LEFT, Vector2.UP, Vector2.RIGHT]
 
@@ -38,18 +37,37 @@ func _init(kind: StringName, words := "", arm := 0) -> void:
 func _draw() -> void:
 	draw_style_box(_box, Rect2(0.0, 0.0, width, HIGH))
 	if _kind == &"dpad":
-		var middle := Vector2(width, HIGH) * 0.5
-		for i in 4:
-			var way := Vector2.from_angle(PI + i * PI * 0.5)
-			var tone := EDGE if way.is_equal_approx(ARMS[_arm]) else DIM
-			var side := way.orthogonal() * 4.0
-			var arm := [way * 4.0 + side, way * 13.0 + side, way * 13.0 - side, way * 4.0 - side]
-			draw_colored_polygon(
-				PackedVector2Array(arm.map(func(p: Vector2) -> Vector2: return middle + p)), tone
-			)
+		_draw_cross(Vector2(width, HIGH) * 0.5)
 		return
 	var at := Vector2((width - _text_width()) * 0.5, HIGH * 0.5 + FONT_PX * 0.36)
 	draw_string(_font, at, _words, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_PX, EDGE)
+
+
+## Une croix d'un seul tenant, au trait, dont la branche à presser est pleine.
+func _draw_cross(middle: Vector2) -> void:
+	const HALF := 4.5
+	const REACH := 13.0
+	var way := ARMS[_arm]
+	var side := way.orthogonal() * HALF
+	var arm := PackedVector2Array(
+		[
+			middle + side + way * HALF,
+			middle + side + way * REACH,
+			middle - side + way * REACH,
+			middle - side + way * HALF,
+			middle
+		]
+	)
+	draw_colored_polygon(arm, EDGE)
+	var outline := PackedVector2Array()
+	for i in 4:
+		var out := Vector2.from_angle(i * PI * 0.5)
+		var across := out.orthogonal() * HALF
+		outline.append(middle + out * REACH + across)
+		outline.append(middle + out * REACH - across)
+		outline.append(middle + out * HALF - across)
+	outline.append(outline[0])
+	draw_polyline(outline, Color(EDGE, 0.75), 1.6, true)
 
 
 func _text_width() -> float:

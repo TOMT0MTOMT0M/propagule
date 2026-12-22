@@ -24,8 +24,9 @@ float dusk(vec2 at) {
 void fragment() {
 	vec2 at = camera_um + (UV - 0.5) * screen * um_per_px;
 	float dark = dusk(at);
-	// Le joueur reste lisible : un peu de lampe le suit.
+	// Le joueur reste lisible et garde sa couleur : la lampe porte son corps, et un peu autour.
 	vec2 gap = (at - player_um) / (player_radius_um * 2.2);
-	dark *= 1.0 - 0.35 * exp(-dot(gap, gap));
+	float body = 1.0 - smoothstep(1.05, 1.75, distance(at, player_um) / player_radius_um);
+	dark *= 1.0 - max(0.92 * body, 0.45 * exp(-dot(gap, gap)));
 	COLOR = vec4(mix(vec3(1.0), NIGHT, dark), 1.0);
 }

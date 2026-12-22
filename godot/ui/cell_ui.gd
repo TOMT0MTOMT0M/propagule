@@ -24,6 +24,9 @@ var _hud := CellHud.new()
 var _pause := PauseMenu.new()
 var _options := OptionsMenu.new()
 var _cyst := CystPanel.new()
+var _menus := {&"pause": _pause, &"options": _options, &"editor": _cyst}
+## Écran d'où l'on a ouvert les options.
+var _from: StringName = &"pause"
 var _wanted_scale := 1.0
 var _clock := 0.0
 
@@ -40,7 +43,7 @@ func _init() -> void:
 	_pause.resumed.connect(open.bind(&"hud"))
 	_pause.options_wanted.connect(open.bind(&"options"))
 	_pause.quit_wanted.connect(func() -> void: quit_wanted.emit())
-	_options.closed.connect(open.bind(&"pause"))
+	_options.closed.connect(func() -> void: open(_from))
 	_options.quality_chosen.connect(Membrane.set_quality)
 	_options.scale_chosen.connect(_on_scale_chosen)
 	_options.reduced_chosen.connect(Membrane.set_reduced)
@@ -92,9 +95,10 @@ func hud_top() -> float:
 func open(wanted: StringName) -> void:
 	if wanted == screen:
 		return
-	var menus := {&"pause": _pause, &"options": _options, &"editor": _cyst}
-	for key: StringName in menus:
-		var menu: Colony = menus[key]
+	if wanted == &"options":
+		_from = screen
+	for key: StringName in _menus:
+		var menu: Colony = _menus[key]
 		if key == wanted:
 			menu.open()
 		else:
@@ -119,7 +123,7 @@ func _go_back() -> void:
 		&"hud":
 			open(&"pause")
 		&"options":
-			open(&"pause")
+			open(_from)
 		_:
 			open(&"hud")
 
@@ -154,7 +158,7 @@ func _layout() -> void:
 	var room := window / zoom
 	_root.size = room
 	_hud.position = Vector2(MARGIN, room.y - MARGIN - _hud.size.y)
-	for menu: Colony in [_pause, _options, _cyst]:
+	for menu: Colony in _menus.values():
 		menu.reset_size()
 		menu.position.y = roundf((room.y - menu.size.y) * 0.5)
 	_pause.position.x = MENU_LEFT

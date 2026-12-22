@@ -1,22 +1,28 @@
 extends Node
-## Le jeu : choix du lieu, ouverture, puis la partie de la phase cellule en solo contre des
-## lignées tenues par des bots.
+## Le jeu d'un bout à l'autre : menu, lieu de naissance, ouverture, âge de la cellule, bilan,
+## sortie de l'eau, première nuit de la créature. Il enchaîne et sauvegarde ; les règles sont en
+## Rust, l'affichage de chaque âge dans son monde.
 ##
-## Arguments après `--` : `--start=globe|opening|play` (globe par défaut), `--autoplay` (pilote
-## de démonstration), `--shots=<dossier>`, `--seconds=N` (quitte après N secondes de partie),
-## `--ripe=N` (force un palier après N secondes), `--doom=N` (le pilote cherche la mort après
-## N secondes, une fois), et ceux de `cell_proof.gd`.
+## Arguments après `--` : `--start=menu|globe|opening|play|creature` (menu par défaut),
+## `--autoplay` (pilote de démonstration, partie d'essai à part), `--haste` (abrège les âges),
+## `--save=<fichier>`, `--resume` (le pilote reprend la partie), `--site=<id>`,
+## `--shots=<dossier>`, `--seconds=N` (quitte après N secondes), `--ripe=N` (force un palier
+## après N secondes), `--doom=N` (le pilote cherche la mort après N secondes, une fois), et ceux
+## de `cell_proof.gd` et de `shore_stage.gd`.
 
 const GameUi := preload("res://game/game_ui.gd")
 const Guide := preload("res://game/guide.gd")
 const Photographer := preload("res://game/photographer.gd")
 const Progress := preload("res://game/progress/progress.gd")
+const ResultCard := preload("res://game/result_card.gd")
+const SaveFile := preload("res://game/save_file.gd")
 const Sites := preload("res://globe/sites.gd")
 const SoundDirector := preload("res://audio/sound_director.gd")
 const World := preload("res://game/game_world.gd")
 const GLOBE := "res://scenes/globe_proof.tscn"
 const OPENING := "res://scenes/opening_proof.tscn"
 const WORLD := "res://scenes/game_world.tscn"
+const SHORE := "res://shore/shore_stage.gd"
 const MEMORY := "user://memory.cfg"
 ## Dès la deuxième partie, on ne revoit que la fin de l'ouverture (décision 29).
 const SHORT_OPENING_AT := 46.0
@@ -28,13 +34,27 @@ const WATER_DEPTH := 0.25
 ## Force du son de chaque bouchée : miette, fibre, goutte, perle, proie.
 const BITES: Array[float] = [0.35, 0.5, 0.7, 1.0, 1.0]
 const SIZE := Vector2i(1920, 1080)
+## Entre la dernière transmission et le bilan : le temps de voir la sœur partir.
+const REPORT_WAIT := 2.6
+const PASSAGE_TONE := Color(0.90, 0.95, 0.92)
+const PASSAGE_INK := Color(0.10, 0.16, 0.16)
+## Même ordre que `PropaguleBridge.temperament`.
+const TEMPERS: Array[String] = ["", "craintive", "opportuniste", "embusquée", "grégaire"]
 
 var _options := {}
 var _site: StringName = &""
 var _stage: Node
 var _world: World
+## Le monde de la créature, `shore_stage.gd`.
+var _shore: Node
+var _save: SaveFile
+## Chiffres des séances d'avant, pour un bilan qui couvre toute la phase.
+var _past := {}
+var _finish_wait := 0.0
+var _reported := false
+var _passage := Label.new()
 var _ui := GameUi.new()
-var _guide := Guide.new()
+var _guide: Guide
 var _progress := Progress.new()
 var _sound: SoundDirector
 var _camera_man: Photographer
@@ -57,22 +77,33 @@ func _ready() -> void:
 	_progress.attach(_ui)
 	add_child(_ui)
 	add_child(_progress)
-	_ui.quit_wanted.connect(get_tree().quit)
+	var trial := "user://partie-essai.sav" if _options.has("autoplay") else "user://partie.sav"
+	_save = SaveFile.new(_options.get("save", trial))
+	_ui.quit_wanted.connect(_quit)
+	_ui.home().resumed.connect(_resume)
+	_ui.home().started.connect(_start_new)
+	_ui.home().strate_wanted.connect(_open_strate)
+	_ui.pause_menu().home_wanted.connect(_go_home)
+	_ui.pause_menu().leave_wanted.connect(_leave_water)
 	_ui.screen_changed.connect(_on_screen_changed)
 	_ui.draft_chosen.connect(func(index: int) -> void: _world.choose(index))
-	_guide.process_mode = PROCESS_MODE_DISABLED
-	_guide.spoke.connect(_on_guide_spoke)
-	add_child(_guide)
+	_make_guide()
 	_ui.guide_toggled.connect(func(on: bool) -> void: _guide.enabled = on)
 	_ui.set_guide_option(_guide.enabled)
 	_hang_curtain()
-	match _options.get("start", "globe"):
+	_site = StringName(_options.get("site", ""))
+	match _options.get("start", "menu"):
 		"play":
+			World.launch = {"site": _site_number()}
 			_begin(load(WORLD).instantiate())
 		"opening":
 			_open_story()
-		_:
+		"globe":
 			_choose_site()
+		"creature":
+			_enter_shore({"seed": _options.get("seed", "7")})
+		_:
+			_open_home()
 
 
 func _process(delta: float) -> void:
@@ -83,13 +114,150 @@ func _process(delta: float) -> void:
 	if _world.process_mode == PROCESS_MODE_DISABLED:
 		return
 	var me := _world.me
-	_ui.show_player(me)
+	_ui.show_player(me, "Surcroît : tu luis et tu attires" if _world.surplus else "")
 	_guide.watch(_world, _ui.veil().visible)
 	_sound.set_danger(_world.danger)
 	_sound.set_player_size(me["tier"] / TOP_TIER)
 	_sound.set_effort(me["bursting"], me["burst_wait"])
 	_played += delta
+	_watch_finish(delta, me)
 	_run_script(me)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_store()
+
+
+func _quit() -> void:
+	_store()
+	get_tree().quit()
+
+
+# --- Menu principal ---
+
+
+func _open_home() -> void:
+	World.launch = {"demo": true, "site": 7}
+	_stage = load(WORLD).instantiate()
+	add_child(_stage)
+	move_child(_stage, 0)
+	var saved := _save.read()
+	_ui.home().offer(_describe(saved))
+	_ui.open(&"home")
+	_ui.layout_soon()
+	_link_buttons()
+	if not _options.has("autoplay"):
+		return
+	await get_tree().create_timer(3.0).timeout
+	_shoot("00-menu", 0.0)
+	await get_tree().create_timer(0.6).timeout
+	if _options.has("resume") and not saved.is_empty():
+		_resume()
+	else:
+		_start_new()
+
+
+## « Cellule, palier III, Saumure » : de quoi reconnaître sa partie.
+func _describe(saved: Dictionary) -> String:
+	if saved.is_empty():
+		return ""
+	var words: String = "La première nuit"
+	if saved["age"] == "cell":
+		words = "Cellule, palier %s" % GameUi.TierLens.numeral(int(saved.get("tier", 1)))
+	elif int(saved.get("day", 1)) > 1:
+		words = "Jour %d" % int(saved["day"])
+	var where := _site_name(StringName(saved.get("site", "")))
+	return words if where.is_empty() else "%s, %s" % [words, where]
+
+
+func _open_strate() -> void:
+	_ui.home().hide()
+	_progress.open_from_home()
+
+
+func _close_home() -> void:
+	_ui.open(&"none")
+	await _draw_curtain(1.0, 0.5)
+	_stage.queue_free()
+	_stage = null
+	await get_tree().process_frame
+
+
+func _start_new() -> void:
+	if _changing:
+		return
+	_changing = true
+	_past = {}
+	_played = 0.0
+	await _close_home()
+	_choose_site()
+	_draw_curtain(0.0, 0.6)
+	_changing = false
+
+
+func _resume() -> void:
+	if _changing:
+		return
+	_changing = true
+	var saved := _save.read()
+	await _close_home()
+	_site = StringName(saved.get("site", ""))
+	if saved["age"] == "shore":
+		_changing = false
+		_enter_shore(saved)
+		return
+	_past = saved.get("report", {})
+	World.launch = {
+		"seed": int(saved.get("seed", "1")),
+		"site": _site_number(),
+		"recipe": SaveFile.unpack(saved, "recipe"),
+		"tier": int(saved.get("tier", 1)),
+	}
+	_begin(load(WORLD).instantiate())
+	_draw_curtain(0.0, 0.6)
+	_changing = false
+
+
+func _go_home() -> void:
+	if _changing:
+		return
+	_changing = true
+	_store()
+	_ui.open(&"none")
+	await _draw_curtain(1.0, 0.4)
+	await _clear_age()
+	_open_home()
+	_draw_curtain(0.0, 0.6)
+	_changing = false
+
+
+## Retire l'âge en cours, quel qu'il soit, et tout ce qui le suivait.
+func _clear_age() -> void:
+	_progress.leave()
+	_ui.close_drafts()
+	_ui.pause_menu().leave.hide()
+	_guide.queue_free()
+	_make_guide()
+	_tally.clear()
+	for node: Node in [_world, _shore, _sound]:
+		if node != null:
+			node.queue_free()
+	_world = null
+	_shore = null
+	_sound = null
+	# Une image d'écart : la carte rend sa mémoire avant que la suite prenne la sienne.
+	await get_tree().process_frame
+
+
+func _make_guide() -> void:
+	_guide = Guide.new()
+	_guide.process_mode = PROCESS_MODE_DISABLED
+	_guide.spoke.connect(_on_guide_spoke)
+	add_child(_guide)
+
+
+# --- Naissance ---
 
 
 func _choose_site() -> void:
@@ -99,7 +267,24 @@ func _choose_site() -> void:
 	if _options.has("autoplay"):
 		_stage._step(1)
 		await get_tree().create_timer(3.0).timeout
+		_shoot("01-lieu", 0.0)
+		await get_tree().create_timer(0.3).timeout
 		_stage._confirm()
+
+
+## Rang du site dans `monde.md`, de 1 à 9 ; 0 si aucun n'est choisi.
+func _site_number() -> int:
+	for i in Sites.ALL.size():
+		if StringName(Sites.ALL[i]["id"]) == _site:
+			return i + 1
+	return 0
+
+
+func _site_name(id: StringName) -> String:
+	for site: Dictionary in Sites.ALL:
+		if StringName(site["id"]) == id:
+			return site["name"]
+	return ""
 
 
 func _on_site_chosen(id: StringName) -> void:
@@ -119,6 +304,7 @@ func _on_site_chosen(id: StringName) -> void:
 
 func _open_story() -> void:
 	_start_sound()
+	World.launch = {"site": _site_number()}
 	_stage = load(OPENING).instantiate()
 	_stage.cell_scene = WORLD
 	if _knows_opening():
@@ -140,6 +326,8 @@ func _on_opening_finished() -> void:
 func _begin(world: World) -> void:
 	_start_sound()
 	_world = world
+	_reported = false
+	_finish_wait = 0.0
 	_world.happened.connect(_on_event)
 	add_child(_world)
 	move_child(_world, 0)
@@ -147,22 +335,240 @@ func _begin(world: World) -> void:
 	_progress.begin(_world, _sound)
 	print("GAME: play, seed %s" % _world.seed_text())
 	_ui.open(&"hud")
-	for button: BaseButton in _ui.buttons():
-		button.focus_entered.connect(_sound.play_event.bind("ui_hover"))
-		if button.get_parent() is GameUi.DraftCards:
-			button.mouse_entered.connect(_sound.play_event.bind("draft_hover"))
-		else:
-			button.pressed.connect(_sound.play_event.bind("ui_confirm"))
+	_link_buttons()
 	_guide.process_mode = PROCESS_MODE_INHERIT
 	_welcome()
 
 
+## Chaque bouton sonne, une fois : les écrans arrivent à des moments différents.
+func _link_buttons() -> void:
+	for button: BaseButton in _ui.buttons():
+		if button.has_meta(&"linked"):
+			continue
+		button.set_meta(&"linked", true)
+		button.focus_entered.connect(_click.bind("ui_hover"))
+		if button.get_parent() is GameUi.DraftCards:
+			button.mouse_entered.connect(_click.bind("draft_hover"))
+		else:
+			button.pressed.connect(_click.bind("ui_confirm"))
+
+
+func _click(event: String) -> void:
+	if _sound != null:
+		_sound.play_event(event)
+
+
 func _welcome() -> void:
-	for site: Dictionary in Sites.ALL:
-		if site["id"] == _site:
-			_guide.say("welcome_site", {"site": site["name"]})
+	var words := _site_name(_site)
+	if words.is_empty():
+		_guide.say("welcome")
+	else:
+		_guide.say("welcome_site", {"site": words})
+
+
+# --- Sauvegarde et fin de la phase cellule ---
+
+
+## Écrit la partie en cours. Appelé aux moments sûrs : transmission, bilan, menu, sortie.
+func _store() -> void:
+	if _world != null:
+		var lineage: Dictionary = _world.source().call("lineage")
+		if lineage.is_empty():
 			return
-	_guide.say("welcome")
+		_save.write(
+			{
+				"age": "cell",
+				"seed": _world.seed_text(),
+				"site": _site,
+				"recipe": SaveFile.pack(lineage["recipe"]),
+				"tier": lineage["tier"],
+				"report": _report(),
+			}
+		)
+	elif _shore != null:
+		_save.write(_shore.snapshot())
+
+
+## Bilan de toute la phase : cette séance, plus celles d'avant la reprise.
+func _report() -> Dictionary:
+	var now: Dictionary = _world.source().call("report")
+	var all := {}
+	for key: String in now:
+		if key == "food":
+			var sum: Array[int] = [0, 0, 0, 0]
+			var old: Array = _past.get("food", sum)
+			for i in sum.size():
+				sum[i] = now["food"][i] + int(old[i])
+			all["food"] = sum
+		elif key == "organelles":
+			var kept: Array = _past.get("organelles", []).duplicate()
+			kept.append_array(Array(now["organelles"]))
+			all["organelles"] = kept
+		else:
+			all[key] = now[key] + _past.get(key, 0)
+	return all
+
+
+func _watch_finish(delta: float, me: Dictionary) -> void:
+	if not _world.complete:
+		return
+	_ui.pause_menu().leave.show()
+	if _reported or me["drafts_open"] > 0 or me["id"] == 0 or _ui.screen != &"hud":
+		_finish_wait = 0.0
+		return
+	_finish_wait += delta
+	if _finish_wait > REPORT_WAIT:
+		_reported = true
+		_show_report()
+
+
+func _show_report() -> void:
+	_store()
+	var all := _report()
+	var food: Array = all["food"]
+	var seconds := int(all["seconds"])
+	var kept := {}
+	for kind: int in all["organelles"]:
+		var title: String = GameUi.DraftCards.NAMES[int(kind)]
+		kept[title] = kept.get(title, 0) + 1
+	var organelles := PackedStringArray()
+	for title: String in kept:
+		organelles.append(title if kept[title] == 1 else "%s x%d" % [title, kept[title]])
+	var deaths: int = all["deaths"]
+	var lost: int = all["lost"]
+	var rows := [
+		["Durée", "%d min %02d s" % [seconds / 60, seconds % 60]],
+		[
+			"Mangés",
+			(
+				"%s, %s"
+				% [
+					GameUi.Catalog.many(food[0] + food[1] + food[2] + food[3], "grain"),
+					GameUi.Catalog.many(all["prey"], "proie")
+				]
+			)
+		],
+		["Divisions", str(int(all["divisions"]))],
+		["Organites", ", ".join(organelles) if organelles.size() > 0 else "aucun"],
+		["Frôlements", str(int(all["grazed"]))],
+		[
+			"Morts",
+			"aucune" if deaths == 0 else "%d, %s" % [deaths, _lost_words(lost)],
+		],
+		["Classement", _ranking()],
+	]
+	var card := ResultCard.new(
+		"Une lignée tient",
+		"Ta forme est transmise. L'eau est devenue trop petite pour ce qui vient.",
+		rows,
+		[[&"leave", "Sortir de l'eau", &"climb"], [&"stay", "Rester encore", &"resume"]]
+	)
+	card.chosen.connect(_on_report_choice)
+	_ui.present(card)
+	_link_buttons()
+	_shoot("05-bilan", 1.0)
+	if _options.has("autoplay"):
+		await get_tree().create_timer(4.0).timeout
+		_leave_water()
+
+
+func _lost_words(lost: int) -> String:
+	return "sans rien perdre" if lost == 0 else GameUi.Catalog.many(lost, "palier") + " perdus"
+
+
+func _ranking() -> String:
+	var names := PackedStringArray()
+	for entry: Dictionary in _world.source().call("ranking"):
+		var mine: bool = entry["owner"] <= 1
+		var title := "toi" if mine else World.Lineages.title(entry["owner"])
+		names.append("%s %d" % [title, entry["points"]])
+	return ", ".join(names)
+
+
+func _on_report_choice(id: StringName) -> void:
+	if id == &"leave":
+		_leave_water()
+	else:
+		_ui.open(&"hud")
+
+
+# --- Sortie de l'eau et créature ---
+
+
+## Passage court : la lumière monte, quelques mots pendant que la rive se construit.
+func _leave_water() -> void:
+	if _changing or _world == null:
+		return
+	_changing = true
+	_store()
+	var lineage: Dictionary = _world.source().call("lineage")
+	var state := {"seed": _world.seed_text(), "cell": SaveFile.pack(lineage["recipe"])}
+	_ui.open(&"none")
+	_curtain.color = Color(PASSAGE_TONE, 0.0)
+	await _draw_curtain(1.0, 1.4)
+	await _clear_age()
+	_changing = false
+	_enter_shore(state)
+
+
+func _enter_shore(state: Dictionary) -> void:
+	_changing = true
+	_curtain.color = Color(PASSAGE_TONE, 1.0)
+	_passage.text = "Des milliers de générations plus tard,\nl'une d'elles touche le bord."
+	if state.get("age", "") == "shore":
+		_passage.text = "Au bord de l'eau"
+	_passage.modulate.a = 0.0
+	_passage.show()
+	var tween := create_tween()
+	tween.tween_property(_passage, "modulate:a", 1.0, 0.6)
+	await tween.finished
+	_shoot("06-passage", 0.0)
+	await get_tree().create_timer(0.8).timeout
+	state["site"] = _site
+	_shore = load(SHORE).new()
+	_shore.state = state
+	_shore.options = _options
+	_shore.shot_wanted.connect(_shoot)
+	_shore.saved.connect(_store)
+	_shore.ended.connect(_on_shore_ended)
+	_shore.spoke.connect(_ui.tell)
+	add_child(_shore)
+	move_child(_shore, 0)
+	await _shore.opened
+	_store()
+	_ui.open(&"shore")
+	tween = create_tween()
+	tween.tween_property(_passage, "modulate:a", 0.0, 0.5)
+	await tween.finished
+	_passage.hide()
+	await _draw_curtain(0.0, 1.6)
+	_curtain.color = Color(0.0, 0.0, 0.0, 0.0)
+	_changing = false
+
+
+## Fin d'une nuit, bonne ou mauvaise. `rows` : ce que la rive a compté.
+func _on_shore_ended(won: bool, title: String, lead: String, rows: Array) -> void:
+	_store()
+	var next := [&"again", "Vivre un jour de plus", &"resume"]
+	if not won:
+		next = [&"again", "Repartir de la rive", &"resume"]
+	var card := ResultCard.new(title, lead, rows, [next, [&"home", "Menu principal", &"back"]])
+	card.chosen.connect(_on_shore_choice)
+	_ui.present(card)
+	_link_buttons()
+	_shoot("12-aube" if won else "11-mort", 1.2)
+
+
+func _on_shore_choice(id: StringName) -> void:
+	if id == &"home":
+		_go_home()
+		return
+	_ui.open(&"none")
+	await _draw_curtain(1.0, 0.5)
+	_shore.restart()
+	_store()
+	_ui.open(&"shore")
+	_draw_curtain(0.0, 0.8)
 
 
 func _on_guide_spoke(words: String, danger: bool) -> void:
@@ -203,6 +609,7 @@ func _on_event(event: Dictionary) -> void:
 		World.DRAFTED:
 			_sound.play_event("draft_pick")
 			_ui.close_drafts()
+			_store()
 		World.DIED:
 			_sound.play_event("death")
 			_ui.close_drafts()
@@ -215,22 +622,27 @@ func _cause(event: Dictionary) -> String:
 	var hunter := _world.seen_cell(event["id"])
 	if hunter.get("owner", 0) != 0:
 		return "Par la lignée %s, plus large que toi" % World.Lineages.title(hunter["owner"])
-	return "Par une chasseuse plus large que toi"
+	var temper: int = _world.source().call("temperament", hunter.get("species", 0))
+	var words := "chasseuse" if TEMPERS[temper].is_empty() else TEMPERS[temper]
+	return "Par une %s plus large que toi" % words
 
 
 func _on_screen_changed(screen: StringName) -> void:
+	var stopped := screen in [&"pause", &"options", &"result"]
+	var mode := PROCESS_MODE_DISABLED if stopped else PROCESS_MODE_INHERIT
 	if _world != null:
-		var stopped := screen in [&"pause", &"options"]
-		_world.process_mode = PROCESS_MODE_DISABLED if stopped else PROCESS_MODE_INHERIT
-		_guide.process_mode = _world.process_mode
+		_world.process_mode = mode
+		_guide.process_mode = mode
+	if _shore != null:
+		_shore.set_paused(stopped)
 
 
 func _start_sound() -> void:
 	if _sound == null:
 		_sound = SoundDirector.new()
 		_sound.set_depth(WATER_DEPTH)
-		_sound.set_site(_site)
 		add_child(_sound)
+	_sound.set_site(_site)
 
 
 func _hang_curtain() -> void:
@@ -241,6 +653,15 @@ func _hang_curtain() -> void:
 	_curtain.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(_curtain)
+	_passage.theme = GameUi.THEME
+	_passage.theme_type_variation = &"CardTitle"
+	_passage.add_theme_color_override("font_color", PASSAGE_INK)
+	_passage.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_passage.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_passage.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_passage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_passage.hide()
+	layer.add_child(_passage)
 
 
 func _draw_curtain(to: float, duration: float) -> void:
@@ -272,6 +693,8 @@ func _shoot(title: String, wait: float) -> void:
 func _run_script(me: Dictionary) -> void:
 	if _played > 2.0:
 		_shoot("1-debut", 0.0)
+	if _options.has("haste") and _played > 5.0 and me["tier"] < World.GOAL and me["id"] != 0:
+		_world.force_tier(World.GOAL)
 	if _options.has("ripe") and _played > float(_options["ripe"]):
 		_options.erase("ripe")
 		_world.force_tier(me["tier"] + 1)

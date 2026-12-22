@@ -47,6 +47,10 @@ func _draw() -> void:
 			_accept()
 		&"back":
 			_back()
+		&"seed":
+			_seed()
+		&"climb":
+			_climb()
 		_:
 			push_error("MEMBRANE: unknown pictogram %s" % kind)
 
@@ -198,6 +202,26 @@ func _quit() -> void:
 func _accept() -> void:
 	_stroke(_arc(Vector2.ZERO, 0.82, -0.12 * PI, 1.62 * PI))
 	_stroke(PackedVector2Array([Vector2(-0.36, 0.02), Vector2(-0.06, 0.34), Vector2(0.62, -0.5)]))
+
+
+## Nouvelle partie : une propagule, son noyau et le germe qui pointe.
+func _seed() -> void:
+	_stroke(_arc(Vector2(-0.12, 0.18), 0.6, -0.12 * PI, 1.62 * PI))
+	_dot(Vector2(-0.2, 0.24), 0.2)
+	_stroke(
+		_curve(Vector2(0.2, -0.24), Vector2(0.35, -0.5), Vector2(0.45, -0.7), Vector2(0.8, -0.78)),
+		0.13,
+		0.07
+	)
+
+
+## Sortir de l'eau : une flèche au-dessus de l'onde.
+func _climb() -> void:
+	_stroke(
+		_curve(Vector2(-0.85, 0.6), Vector2(-0.3, 0.25), Vector2(0.3, 0.95), Vector2(0.85, 0.6))
+	)
+	_stroke(PackedVector2Array([Vector2(0.0, 0.2), Vector2(0.0, -0.75)]))
+	_stroke(PackedVector2Array([Vector2(-0.4, -0.38), Vector2(0.0, -0.8), Vector2(0.4, -0.38)]))
 
 
 func _back() -> void:

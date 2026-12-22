@@ -8,14 +8,17 @@ signal guide_toggled(on: bool)
 const Chips := preload("res://game/chips.gd")
 const DeathVeil := preload("res://game/death_veil.gd")
 const DraftCards := preload("res://game/draft_cards.gd")
+const MainMenu := preload("res://game/main_menu.gd")
+const ResultCard := preload("res://game/result_card.gd")
 const Catalog := preload("res://game/progress/catalog.gd")
 const Keycap := preload("res://ui/keycap.gd")
 const TierLens := preload("res://ui/tier_lens.gd")
 const VesicleSwitch := preload("res://ui/vesicle_switch.gd")
 
-var _status := Chips.new([&"shield", &"streak", &"risk"] as Array[StringName])
+var _status := Chips.new([&"shield", &"streak", &"risk", &"surplus"] as Array[StringName])
 var _notice := Chips.new([&"notice"] as Array[StringName], Control.SIZE_SHRINK_CENTER)
 var _prompt := Chips.new([&"divide"] as Array[StringName], Control.SIZE_SHRINK_CENTER)
+var _home := MainMenu.new()
 var _cards := DraftCards.new()
 var _divide_keys := Node2D.new()
 var _divisible := false
@@ -36,6 +39,10 @@ func _init() -> void:
 	_root.move_child(_veil, 0)
 	_cards.chosen.connect(func(index: int) -> void: draft_chosen.emit(index))
 	_add_guide_option()
+	_root.add_child(_home)
+	_menus[&"home"] = _home
+	_home.options_wanted.connect(open.bind(&"options"))
+	_home.quit_wanted.connect(func() -> void: quit_wanted.emit())
 
 
 func _process(delta: float) -> void:
@@ -51,7 +58,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	# Avant la partie, l'ouverture et le globe gardent leurs touches ; en jeu, B ne met pas
 	# en pause.
 	var pad_back: bool = event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B
-	if screen == &"none" or (screen == &"hud" and pad_back):
+	if screen in [&"none", &"home", &"result"] or (screen == &"hud" and pad_back):
 		return
 	super(event)
 
@@ -61,6 +68,27 @@ func open(wanted: StringName) -> void:
 	for part: Control in [_status, _notice, _prompt]:
 		part.visible = wanted == &"hud"
 	_cards.visible = wanted == &"hud" and _cards.get_meta(&"open", false)
+
+
+## Replace les menus une fois que leurs tailles sont connues.
+func layout_soon() -> void:
+	_layout.call_deferred()
+
+
+func home() -> MainMenu:
+	return _home
+
+
+## Montre un bilan ; un seul à la fois.
+func present(card: ResultCard) -> void:
+	if _menus.has(&"result"):
+		_menus[&"result"].queue_free()
+	_menus[&"result"] = card
+	_root.add_child(card)
+	_layout.call_deferred()
+	# Le même écran peut se suivre : on repart de rien.
+	screen = &"none"
+	open(&"result")
 
 
 func buttons() -> Array[Node]:
@@ -108,7 +136,7 @@ func _add_guide_option() -> void:
 	_guide_switch.toggled.connect(func(on: bool) -> void: guide_toggled.emit(on))
 
 
-func show_player(me: Dictionary) -> void:
+func show_player(me: Dictionary, surplus := "") -> void:
 	# Durées pleines : les plus longues vues, pour ne pas recopier la règle.
 	_longest_wait = maxf(_longest_wait, me["burst_wait"])
 	_longest_burst = maxf(_longest_burst, me["burst_left"])
@@ -135,6 +163,7 @@ func show_player(me: Dictionary) -> void:
 	if alive and me["streak"] > 1:
 		streak = "Série  %d%s" % [me["streak"], "   en appétit" if me["appetite"] else ""]
 	_status.say(&"streak", streak)
+	_status.say(&"surplus", surplus)
 	var risk: int = me["tier"] - me["lineage_tier"]
 	var words := ""
 	if alive and risk > 0:
@@ -182,3 +211,6 @@ func _center(part: Control, top: float) -> void:
 func _layout() -> void:
 	super()
 	_status.position = Vector2(MARGIN, MARGIN)
+	_home.position.x = MENU_LEFT
+	if _menus.has(&"result"):
+		_menus[&"result"].position.x = roundf((_root.size.x - _menus[&"result"].size.x) * 0.5)

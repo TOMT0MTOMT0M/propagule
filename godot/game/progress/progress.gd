@@ -117,6 +117,23 @@ func begin(world: World, sound: SoundDirector) -> void:
 	_world.add_overlay(_adornment)
 
 
+## La partie quitte l'écran : la parure sort du monde avant qu'il disparaisse.
+func leave() -> void:
+	if _world == null:
+		return
+	_world.happened.disconnect(_on_event)
+	_adornment.get_parent().remove_child(_adornment)
+	_world = null
+	_queue.clear()
+	_announce.dismiss()
+	_hint.hide()
+	tracker.profile.save()
+
+
+func open_from_home() -> void:
+	_screen.open()
+
+
 func open_screen() -> void:
 	_announce.dismiss()
 	_hint.hide()
@@ -288,6 +305,9 @@ func _on_screen_closed() -> void:
 	if _ui.screen == &"pause":
 		_ui.pause_menu().open()
 		_entry.grab_focus()
+	elif _ui.screen == &"home":
+		_ui.home().open()
+		_ui.home().strate.grab_focus()
 	elif game.get("_stage") != null:
 		game._stage.process_mode = PROCESS_MODE_INHERIT
 

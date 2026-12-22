@@ -1,0 +1,61 @@
+extends "res://ui/colony.gd"
+## Menu principal : le nom du jeu, puis la partie en cours, une nouvelle, la Strate, les
+## options et la sortie. Derrière, une eau vivante.
+
+signal resumed
+signal started
+signal strate_wanted
+signal options_wanted
+signal quit_wanted
+
+const FRESH := "Nouvelle partie"
+
+var strate: VesicleButton
+
+var _resume: VesicleButton
+var _fresh: VesicleButton
+var _where := Label.new()
+
+
+func _init() -> void:
+	super(440.0)
+	add_vesicle(VesicleLabel.new("PROPAGULE", 52, 96.0, &"ScreenTitle"), null, 48.0)
+	_resume = add_button(VesicleButton.new("", &"resume", 88.0))
+	var lines := VBoxContainer.new()
+	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lines.alignment = BoxContainer.ALIGNMENT_CENTER
+	lines.add_theme_constant_override("separation", -4)
+	_resume.add_child(lines)
+	lines.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	lines.offset_left = VesicleButton.INSET + VesicleButton.PICTOGRAM_SIDE + 20.0
+	var title := Label.new()
+	title.text = "Continuer"
+	lines.add_child(title)
+	_where.theme_type_variation = &"Small"
+	lines.add_child(_where)
+	_resume.pressed.connect(func() -> void: resumed.emit())
+	_fresh = add_button(VesicleButton.new(FRESH, &"seed"))
+	_fresh.pressed.connect(_on_fresh)
+	_fresh.focus_exited.connect(func() -> void: _fresh.text = FRESH)
+	strate = add_button(VesicleButton.new("Strate", &"garner"))
+	strate.pressed.connect(func() -> void: strate_wanted.emit())
+	var options := add_button(VesicleButton.new("Options", &"options"))
+	options.pressed.connect(func() -> void: options_wanted.emit())
+	var quit := add_button(VesicleButton.new("Quitter", &"quit"))
+	quit.pressed.connect(func() -> void: quit_wanted.emit())
+
+
+## `where` : ce qu'on reprendrait ; vide s'il n'y a pas de partie.
+func offer(where: String) -> void:
+	_where.text = where
+	_resume.visible = not where.is_empty()
+	_fresh.text = FRESH
+	focus_first(_resume if _resume.visible else _fresh)
+
+
+## Une partie existe : la remplacer demande un second appui.
+func _on_fresh() -> void:
+	if _resume.visible and _fresh.text == FRESH:
+		_fresh.text = "Remplacer la partie ?"
+		return
+	started.emit()
