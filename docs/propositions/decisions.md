@@ -107,3 +107,10 @@ Choix faits pendant l'assemblage, voir la [spec 010](../specs/010-assemblage.md)
 | 61 | Que choisit-on à l'aube ? | Un petit sur trois : une différence chacun, un gain et un prix, en pour cent ; le premier répond à la façon de jouer. | provisoire, à valider par Tom |
 | 62 | Comment offrir la première mort ? | On se relève sur place, une fois par partie, réserves à moitié, la cause dite. | provisoire, à valider par Tom |
 | 63 | Dans quel ordre viennent les dangers ? | Jour 1 la Coureuse, jour 2 la maladie et l'Affût, jour 3 la chaleur et l'Aplomb. Les deux nouveaux chasseurs restent endormis tant qu'ils ne sont pas dessinés. | provisoire, à valider par Tom |
+
+## Image et chargements (22/12/2026, direction technique)
+
+| # | Question | Décision | Statut |
+|---|---|---|---|
+| 64 | Quelle netteté par défaut sur la rive ? | Rendu natif (100 %) avec le détail « élevé », au lieu de 67 % agrandi ; repli à 77 % si la mesure ne tient pas 60 images/s. Menu « Image » : netteté et détail séparés. | provisoire, à valider par Tom |
+| 65 | Où vit le précalcul ? | Dans `godot/bake/` (cache disque à clés, étapes de chargement, chauffe des shaders) ; l'habillage de l'écran reste à l'interface. | provisoire, à valider par Tom |

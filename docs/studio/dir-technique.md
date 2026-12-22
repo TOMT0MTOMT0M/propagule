@@ -1,0 +1,116 @@
+# Tableau de `dir-technique`
+
+Tenu par la direction technique. Périmètre : `crates/godot_bridge/**`, `crates/protocol`, `server`, `transport`, `scripts/**`, `godot/project.godot`, `godot/bake/**`, `godot/addons/**`, `docs/optimisation/**`, `docs/adr/**`, plus la configuration de compilation (`Cargo.toml` racine, section `[profile]` seulement). Demandes de pont : [pont.md](pont.md).
+
+**État au 22/12/2026 :** en attente du « feu vert » du producteur. Aucun agent de code lancé, aucune mesure faite. Tout ce qui suit vient de la lecture de `docs/optimisation/` et du code ; les numéros de ligne sont à revérifier au moment d'agir (quatre agents de l'ancienne organisation écrivaient encore).
+
+## Constats de départ
+
+- La DLL en place (`godot/addons/propagule/bin/godot_bridge.dll`, 6,0 Mo, 11:52) est la version **debug**. `scripts/smoke.sh` compile en debug et copie la debug, alors que la charte dit `cargo build --release`. À chaque `verify.sh`, la release est écrasée par la debug : peau et motif bien plus lents en jeu.
+- `godot/project.godot`, section `[rendering]` : trois lignes seulement. Ni GI en demi-résolution, ni réglage de cache de shaders.
+- `godot/bake/` n'existe pas encore. Pas d'`export_presets.cfg`.
+- Profil par défaut de la rive : `eleve`, 3D calculée à 67 % puis agrandie par FSR 2 (`godot/landscape/landscape_proof.gd:27-32`, `:181-183`). C'est la cause de l'image « pixelisée ».
+
+## Maintenant (dès le feu vert)
+
+### Lot 0 — Intégration (moi, plus un `test-runner` Haiku)
+
+1. `git status` : vérifier que les quatre anciens agents ont fini et que leurs fichiers sont commités par leur direction.
+2. `smoke.sh` : compiler et copier la **release** (`PROPAGULE_BRIDGE_PROFILE=debug` pour l'ancien comportement). Petite retouche, faite par moi.
+3. `cargo build --release -p godot_bridge`, copie de la DLL (Godot fermé partout : demander aux directions de fermer leurs fenêtres).
+4. `bash scripts/verify.sh` → `VERIFY: PASS`. Puis le parcours `-- --autoplay --haste --shots=out/studio/integration` : aucun `SCRIPT ERROR`, `SHADER ERROR`, `ERROR:`.
+5. Chaque échec va à la direction qui possède le fichier (message avec fichier, ligne, texte de l'erreur). Je ne corrige que dans mon périmètre.
+6. Note au producteur : PASS ou non, liste des erreurs réparties.
+
+### Lot 1 — Réglages faciles de mon périmètre + mesure de départ
+
+Une seule mesure « avant » (rive, profil `eleve`, 1080p, fenêtre seule, 60 s : temps d'image médian et 99e centile, temps de chargement de la rive), puis les réglages, puis la même mesure « après ». Résultats dans `docs/perf/` (fichier `studio-lots.md`).
+
+| Quoi | Où | Derrière un réglage ? |
+|---|---|---|
+| GI en demi-résolution | `project.godot` `[rendering]` : `global_illumination/gi/use_half_resolution=true` | Oui : le menu de qualité le remet en pleine résolution en « ultra » (`RenderingServer.gi_set_use_half_resolution`) |
+| Pont en release partout | `scripts/smoke.sh` (lot 0) | Sans objet |
+| Crates de maillage optimisées même en debug | `Cargo.toml` racine : `[profile.dev.package.creature_mesh]` et `creature_core`, `opt-level = 3` | Sans objet |
+| Cache mémoire des peaux par recette (10 entrées) | `crates/godot_bridge/src/creature.rs:237-262` | Sans objet, même résultat |
+
+Agent : un `godot-dev` Sonnet pour le cache des peaux ; le reste est de la retouche à la main.
+
+### Lot 2 — Socle du précalcul (lot 1 de `precalcul.md`)
+
+Dans `godot/bake/` (mon périmètre), pour ne pas écrire dans `game/` ni `ui/` :
+
+- `bake/disk_cache.gd` : `user://cache/`, clé (`version / sujet / site / graine / résolution`), en-tête (version, taille), écriture `.tmp` puis renommage, purge des `.tmp` et des vieux sites (3 gardés), taille totale et « vider ».
+- `bake/loader.gd` : file d'étapes pondérées, progression sur comptes réels, jamais en arrière ; signaux `step_started`, `progress`, `done`. Lance aussi les `load_threaded_request`.
+- `bake/warmup.gd` : chauffe des shaders, réellement dessinée derrière un rideau, deux images, puis libérée. Liste de couples maillage + matière fournie par chaque direction (une fonction `warm_list()` par système).
+- `bake/curtain.gd` : rideau sobre par défaut (fond sombre, barre, une ligne). `dir-jeu` l'habille en style Membrane et le branche dans `game/game.gd`.
+
+Agents (trois au plus, périmètres disjoints) : A `disk_cache.gd` ; B `loader.gd` + `curtain.gd` ; C `warmup.gd`. Tous Sonnet. Mesure du temps de chargement avant et après, une fois.
+
+## Ensuite
+
+- **Lot 3 — Qualité par défaut et menu.** Proposition : séparer la **netteté** (échelle de rendu) du **niveau de détail** (ombres, GI, herbe). Nouveau défaut : détail `eleve`, netteté 100 % (rendu natif, FSR 2 gardé à 1,0 comme anticrénelage), payé par les optimisations du lot 1 et de `rendu.md` n° 1 à 7. Si la mesure ne tient pas 60 images/s : repli à 77 % avec `fsr_sharpness` remonté, pas en dessous. Menu « Image » : Netteté (Performance 59 %, Équilibrée 77 %, Nette 100 %), Détail (bas, moyen, élevé, ultra), et « Automatique » qui choisit au premier lancement. `dir-monde` porte `PROFILES` et `set_quality`, `dir-jeu` le menu (`ui/settings.gd`, `ui/options_menu.gd`), moi la mesure et le réglage enregistré. Décision provisoire notée dans `decisions.md` (n° 64).
+- **Lot 4 — Terrain en cache par site** (`precalcul.md` lot 2) : je fournis `disk_cache`, `dir-monde` l'appelle dans `gpu_bake.gd` et `ground.gd`.
+- **Lot 5 — Cartes du site en cache** (rivière, pluie, imposteurs ; `precalcul.md` lot 5) : `dir-monde` avec mon socle.
+- **Lot 6 — Peaux en cache disque** (`precalcul.md` lot 6) : moi côté pont, `dir-creatures` pour la version de `creature_mesh`.
+- **Demandes de pont** au fil de l'eau, voir [pont.md](pont.md) : P1 (forme de la cellule sans rouvrir l'eau) en premier.
+
+## Plus tard
+
+- Matières, feuillages, nuages livrés compressés (`precalcul.md` lot 3) : poids du dépôt à décider.
+- Rive préparée pendant l'ouverture et la cellule (lot 8) : risque élevé, après mesure.
+- `export_presets.cfg`, « shader baker », bouton « Cache : X Mo — Vider » dans les options (lot 9).
+- Ombres lointaines cuites (lot 10, facultatif).
+- Solveur de voile en Rust, os de rayon subdivisés (pont P3, P5) : chantiers, pas des réglages.
+- Audit groupé : voir `docs/a-auditer.md`.
+
+## Répartition des 55 pistes d'optimisation
+
+Référence : fichier de `docs/optimisation/` et numéro de ligne du tableau. Ordre dans chaque liste : gain sur effort. **Règle : toute piste marquée ◐ change l'image et passe derrière un réglage de qualité** (clé dans `PROFILES` ou option), les autres sont invisibles.
+
+### À moi
+
+- `rendu` 2 (GI demi-résolution, ◐) ; `creature-et-rive` 2 (profil de compilation), 5 (cache mémoire des peaux) ; socle de cache pour `paysage` 6 et 7.
+
+### Demandées à `dir-monde`
+
+1. Sans changement d'image, d'abord : `creature-et-rive` 1 = `paysage` 2 (neige calculée sans neige, `snow/snow.gd:150-167`) ; `rendu` 5 (voile de neige toujours dessiné, `snow.gd:180`) ; `rendu` 3 (disque solaire, `sky.gdshader:84-87`) ; `paysage` 3 (portée des tuiles d'herbe, `cover.gd:99-150`) ; `paysage` 5 (rochers de la carte d'écoulement, `river.gd:31-79`) ; `paysage` 14 (ondes sans rien dans l'eau, `trail.gd:145-226`) ; `paysage` 12 (LOD des comestibles, `undergrowth.gd:296-345`) ; `paysage` 13 (lisières lointaines).
+2. Avec changement d'image (◐, derrière `PROFILES`) : `rendu` 1 (PCSS, `landscape_proof.gd:285`) ; `rendu` 4 et `paysage` 9 (reflets de l'eau) ; `rendu` 6 et 7 (radiance 128, pas d'atmosphère) ; `rendu` 8 (fondu des découpes) ; `rendu` 9 = `paysage` 1 (ombre de la neige) ; `paysage` 4, 8, 10, 11, 15 ; `rendu` 13.
+3. Chargements : `cellule…` 3 et 4 (globe en fil, mipmaps cuits) ; `cellule…` 8 (rochers bloquants) ; `creature-et-rive` 12 (congères à la première neige) ; `paysage` 6 et 7 (avec mon socle, lots 4 et 5).
+4. Cellule : `cellule…` 10 à 13 (`godot/scripts/recipe_atlas.gd`, `cell_proof.gd`).
+5. En réserve, sur mesure seulement : `rendu` 11, 12.
+
+### Demandées à `dir-creatures`
+
+- `creature-et-rive` 7 (chasseuse lointaine, `locomotion/creature.gd:152-185`) ; 4 (duvet, `living_skin.gd:48-56`, ◐) ; 8 (ailes pliées, `veil_rig.gd:62-97`) ; 9, 10, 11, 13 (petites) ; 14 (grille de sommets, `organs.gd:42`) ; 6 (motif de peau sur 4 fils, `coat.rs:190-245`, résultat identique au bit près, Opus) ; `rendu` 10 (Voronoï de peau, `skin.gdshader`, ◐).
+
+### Demandées à `dir-jeu`
+
+- `cellule…` 1 (cuvette de l'Étiage en fil, `game/ebb.gd:80`, `:132`) ; 2 et 7 (ouverture et rive en `load_threaded_request`, `game/game.gd:401`, `:736`) ; 6 (cellule cachée sous l'Étiage, `game.gd:697-712`) ; `creature-et-rive` 3 (petits montés un par image, `shore/shore_stage.gd:320-331`) ; 9 côté `shore_shine.gd:134`. Plus tard : habillage Membrane du rideau et menu « Image ».
+
+### Demandées à `dir-son`
+
+- `cellule…` 5 (banque `static`, `audio/sound_director.gd:66`, `:115`) ; 9 (sons de l'ouverture préparés dès le menu).
+
+## Demandes aux autres (envoyées après le feu vert, lignes revérifiées)
+
+| À | Quoi | État |
+|---|---|---|
+| toutes | Fermer les fenêtres Godot pendant la reconstruction du pont (lot 0) | à envoyer |
+| toutes | Liste d'optimisations ci-dessus, par message, avec fichier et ligne | à envoyer |
+| `dir-monde`, `dir-jeu` | Qualité par défaut et menu « Image » (lot 3) | à envoyer |
+| toutes | Une fonction `warm_list()` par système pour la chauffe des shaders | après le lot 2 |
+
+## Demandes reçues
+
+Aucune pour l'instant. Les besoins hérités de la vague 10 sont dans [pont.md](pont.md).
+
+## Briefs prêts
+
+- **Cache des peaux** (`godot-dev`, Sonnet) : dans `crates/godot_bridge/src/creature.rs`, autour de `dress`, cache statique `Mutex<Vec<(clé, Arc<Dressed>)>>` borné à 10, clé = octets de recette + motif ; un test : deux appels, même pointeur. Ne pas compiler la DLL ni lancer `verify.sh`.
+- **`disk_cache.gd`** (`godot-dev`, Sonnet) : API `key(parts) -> String`, `has`, `load_bytes`, `store_bytes` (`.tmp` puis renommage), `purge_tmp`, `keep_sites(n)`, `size_bytes`, `clear` ; en-tête magique + version + longueur ; un script de test sans fenêtre dans `godot/bake/tests/`. N'écrire que dans `godot/bake/`.
+- **`loader.gd` + `curtain.gd`** (`godot-dev`, Sonnet) : étapes `{name, label, weight, run: Callable}`, les `run` peuvent `await` ; poids relus de `user://cache/timings.json` ; rideau en `CanvasLayer` au-dessus de tout. N'écrire que dans `godot/bake/`.
+- **`warmup.gd`** (`render-dev`, Sonnet) : reçoit une liste de `{mesh, material}` ou de scènes, les dessine deux images dans un coin sous le rideau, libère ; rend le nombre de couples chauffés. N'écrire que dans `godot/bake/`.
+
+## Journal
+
+- 22/12/2026 : tableau et `pont.md` écrits ; attente du feu vert.
