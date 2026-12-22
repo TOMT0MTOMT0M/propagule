@@ -10,6 +10,8 @@ const OrphanDrive := preload("res://shore/orphan_drive.gd")
 const AMBUSH := 1
 const SKY := 2
 const GENRES := {AMBUSH: &"ambush", SKY: &"sky"}
+## Corps fixes en données (silhouettes propres aux chasseuses), voir `fixed_bodies.gd`.
+const FixedBodies := preload("res://creature/scripts/fixed_bodies.gd")
 ## Fonction de `CreatureBody` qui donne la recette, plan de peau, échelle des motifs.
 const BODIES := {AMBUSH: ["ambusher", 4, 0.6], SKY: ["plunger", 3, 1.3]}
 ## Phases de `core_sim::shore::beasts`.
@@ -56,7 +58,7 @@ static func recipe(deal: RefCounted, kind: int, maker: String, top: float) -> Pa
 				% [kind, Time.get_ticks_msec() - began, bounds.x, bounds.y]
 			)
 		)
-	return drawn if not drawn.is_empty() else ClassDB.class_call_static("CreatureBody", maker)
+	return drawn if not drawn.is_empty() else FixedBodies.recipe(maker)
 
 
 ## Tire un corps et lance sa peau. `look` : (plan, échelle) -> robe. Un corps par étape.

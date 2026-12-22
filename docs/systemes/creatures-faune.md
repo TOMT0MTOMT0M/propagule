@@ -130,3 +130,15 @@ En tête de `fauna.rs` : `TRIES`, `HELD`, `LEAST_WINDOW`, `SKY_GIRTH`, `MASS_SWI
 ## Refaire vite un corps de la Trame
 
 Un choix de bouche, d'yeux ou de régime ne change pas les segments, donc ni le maillage ni le motif. `grow(mesh, motif)` rend un corps sans visage (`Grown`), à garder ; `Grown::wear(recette.parts())` pose le visage, au bit près comme `dress`. Clé de cache : `recette.segments()` et le motif. Le motif se calcule sur 4 fils, au bit près comme sur un seul. Mesures : `cargo run --release -p creature_mesh --example preview`. Le pont ne s'en sert pas encore.
+
+## Chasseuses fixes : une silhouette à elles (lot S1, 22/12 au soir)
+
+Les trois corps fixes (`families::hunter`, `ambusher`, `plunger`) servent quand la Donne n'a pas tiré de corps (`ShoreCast.recipe` : corps tiré par `FaunaSim`, sinon corps fixe). Jusqu'ici la Coureuse était les échasses agrandies et l'Affût la dalle agrandie.
+
+- **Coureuse** (`families.rs`, `dart`) : un trait horizontal. Bassin étroit, taille pincée, poitrail profond en avant, longue queue raide en balancier, mât dressé au-dessus des épaules. 40,7 kg, pointe 13,4 m/s (avant : 37,8 kg, 13,5 m/s).
+- **Affût** (`boulder`) : un rocher. Dos en bosse, moignon de queue en lame, pattes courtes palmées, couronne de sept rayons relevée. 48,7 kg, 7,8 m/s à terre, 2,5 m/s dans l'eau (avant : 49,8 kg, 8,0 et 2,2).
+- **Aplomb** : toujours l'éventail agrandi (à faire).
+
+**Sans DLL** : la DLL posée ne connaît pas ces plans. Godot les lit dans `godot/creature/scripts/fixed_bodies.gd` (recettes encodées en hexadécimal), fichier écrit par `cargo run -p creature_mesh --example fixed_bodies -- godot/creature/scripts/fixed_bodies.gd` puis `gdformat`. À relancer après tout changement de ces plans. Quand la DLL sera refaite, pont et fichier donneront les mêmes octets ; on pourra alors supprimer le fichier et rendre `ShoreCast.recipe` à `CreatureBody`.
+
+Limites : en partie normale les chasseurs sont tirés par la Donne, ces corps ne se voient donc que sans tirage ; jamais vus chasser sur la rive ; la simulation (`ShoreSim`, dans la DLL) garde les chiffres des anciens corps fixes. Planche : `out/essaim/dir-creatures/lot-s1/planche.png`.

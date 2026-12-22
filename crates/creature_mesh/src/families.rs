@@ -374,11 +374,91 @@ pub fn heir(cell: &CellRecipe) -> Result<(usize, Recipe), RecipeError> {
     Ok((family, body))
 }
 
-/// La chasseuse : les échasses, à la taille d'une bête qui court après une vingtaine de kilos.
+/// Le plan de la Coureuse : un trait horizontal. Bassin étroit, taille pincée, poitrail profond
+/// porté en avant, longue queue raide en balancier ; le mât se dresse au-dessus des épaules.
+/// Rien du dôme des échasses : on la reconnaît de loin à sa ligne couchée.
+fn dart() -> Result<Recipe, RecipeError> {
+    let mut d = Draft::new(muscle(80, 40, 170, 70), muscle(60, 60, 128, 60), 170);
+    let rump = d.axis((0, 0), 140, 300, (92, 142));
+    let loin = d.axis((rump, 255), 40, 320, (142, 118));
+    let chest = d.axis((loin, 255), -60, 330, (118, 190));
+    let brow = d.axis((chest, 255), -460, 200, (190, 116));
+    let head = d.axis((brow, 255), -1_200, 90, (100, 70));
+    d.tail(rump, 5, 250, (104, 20), 90);
+    for (on, way) in [((rump, 110), -420), ((chest, 170), 380)] {
+        d.limb(
+            on,
+            &[
+                ([1_000, 60, way / 3], 150, (128, 108)),
+                ([420, -1_000, way + 340], 620, (110, 52)),
+                ([60, -1_000, way - 420], 700, (52, 34)),
+                ([-60, -1_000, 60], 330, (34, 28)),
+                ([40, -120, 1_000], 120, (36, 24)),
+            ],
+            Foot::Unguligrade,
+        );
+    }
+    let mast = d.mast((chest, 200), 190, 150);
+    let tissue = &mut d.segments[mast].tissue;
+    (tissue.push.bulk, tissue.pull.bulk) = (0, 0);
+    let parts = vec![
+        d.mouth(head, 255, 165),
+        d.eye((mast, 180), 62, 92, true),
+        d.eye((mast, 180), 0, 98, false),
+    ];
+    Recipe::with_parts(d.segments, parts, None)
+}
+
+/// Le plan de l'Affût : un rocher. Dos en bosse haute, moignon de queue en lame, pattes courtes
+/// palmées sous le corps, et une couronne de sept rayons devant. Rien de la dalle plate et longue.
+fn boulder() -> Result<Recipe, RecipeError> {
+    let mut d = Draft::new(muscle(120, 70, 100, 60), muscle(60, 60, 110, 60), 120);
+    let rear = d.axis((0, 0), 520, 230, (124, 236));
+    let hump = d.axis((rear, 255), 60, 250, (236, 262));
+    let front = d.axis((hump, 255), -380, 250, (262, 172));
+    let head = d.axis((front, 255), 160, 140, (172, 128));
+    d.tail(rear, 3, 150, (108, 24), -160);
+    let count = d.segments.len();
+    for segment in &mut d.segments {
+        let tissue = &mut segment.tissue;
+        (tissue.push.bulk, tissue.pull.bulk) = (55, 55);
+    }
+    for (k, start, end) in [(2, 60, 260), (1, 260, 300)] {
+        d.segments[count - k].tissue.veil = Some(Veil {
+            kind: VeilKind::Fin,
+            width_start: start,
+            width_end: end,
+        });
+    }
+    for (on, way) in [((rear, 110), -520), ((front, 150), 420)] {
+        d.limb(
+            on,
+            &[
+                ([1_000, -260, way / 3], 250, (96, 80)),
+                ([1_000, 160, way], 230, (84, 58)),
+                ([360, -1_000, way / 3], 330, (58, 36)),
+                ([420, -60, 1_000 + way / 2], 150, (44, 28)),
+            ],
+            Foot::Plantigrade,
+        );
+        d.web(300);
+    }
+    d.grow_front(Front::Star, head, 160, (0, 0), 7);
+    let parts = vec![
+        d.mouth(head, 255, 118),
+        d.eye((hump, 225), 34, 30, true),
+        d.eye((hump, 150), 0, 36, false),
+        d.eye((front, 120), 26, 24, true),
+    ];
+    Recipe::with_parts(d.segments, parts, None)
+}
+
+/// La chasseuse (la Coureuse) : son plan à elle, à la taille d'une bête qui court après une
+/// vingtaine de kilos.
 pub fn hunter() -> Result<Recipe, RecipeError> {
     // Tout en endurance : elle court un peu plus vite qu'une héritière, pas deux fois.
     rebuilt(
-        &stilts()?,
+        &dart()?,
         &Build {
             drive: 450,
             fast: 0,
@@ -387,9 +467,9 @@ pub fn hunter() -> Result<Recipe, RecipeError> {
     )
 }
 
-/// L'Affût : la dalle, une cinquantaine de kilos. Rapide dans l'eau, lente à terre.
+/// L'Affût : son plan à lui, une cinquantaine de kilos. Rapide dans l'eau, lent à terre.
 pub fn ambusher() -> Result<Recipe, RecipeError> {
-    rebuilt(&slab()?, &Build::uniform(600))
+    rebuilt(&boulder()?, &Build::uniform(600))
 }
 
 /// L'Aplomb : l'éventail en plus grand, assez pour emporter une proie de vingt kilos.
