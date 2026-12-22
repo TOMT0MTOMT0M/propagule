@@ -88,6 +88,8 @@ func texture_arrays(first_kind: int, count: int, res: int, prefix: String, scans
 	for layer: int in scans:
 		for part: String in ["c", "d"]:
 			mark += FileAccess.get_md5(TEXTURES + "%s_%d_%s.webp" % [prefix, layer, part])
+	if prefix == "leaf":
+		mark += "sprigs-3"
 	var name := "user://landscape_%s_%d_%d_%d.bin" % [mark.md5_text().left(10), first_kind, count, res]
 	var images := _load_images(name, count * 2, res)
 	if images.is_empty():
@@ -196,7 +198,60 @@ func _bake_images(first_kind: int, count: int, res: int, prefix: String, scans: 
 			var image := Image.create_from_data(res, res, false, Image.FORMAT_RGBA8, _rd.buffer_get_data(pair[0]))
 			image.generate_mipmaps()
 			pair[1].append(image)
+	if prefix == "leaf":
+		for layer: int in [1, 3, 4]:
+			_sprigs(colors, details, layer)
 	return colors + details
+
+
+## Un grand rameau scanné devient un bouquet de cinq petits : l'échelle des feuilles est divisée par deux
+## sans un triangle de plus. x, y : attache (fraction de l'image), z : angle, w : taille.
+func _sprigs(colors: Array[Image], details: Array[Image], layer: int) -> void:
+	var res := colors[layer].get_width()
+	var size := res / 2
+	var small: Array[PackedByteArray] = []
+	var whole: Array[PackedByteArray] = []
+	for image: Image in [colors[layer], details[layer]]:
+		var copy := Image.create_from_data(res, res, false, Image.FORMAT_RGBA8, image.get_data().slice(0, res * res * 4))
+		copy.resize(size, size, Image.INTERPOLATE_LANCZOS)
+		small.append(copy.get_data())
+		var blank := Image.create_empty(res, res, false, Image.FORMAT_RGBA8)
+		blank.fill(Color(0.16, 0.2, 0.06, 0.0) if whole.is_empty() else Color(0.5, 0.5, 0.8, 0.5))
+		whole.append(blank.get_data())
+	# Rameau central : la tige qui porte les cinq autres.
+	for y in range(int(res * 0.30), res):
+		var x := int(res * 0.5 + sin(y * 0.012) * res * 0.012)
+		for dx in range(-3, 4):
+			var at := (y * res + x + dx) * 4
+			whole[0][at] = 66
+			whole[0][at + 1] = 52
+			whole[0][at + 2] = 30
+			whole[0][at + 3] = 255
+	for spot: Array in [[0.50, 0.86, -1.05, 0.92], [0.50, 0.74, 1.00, 0.95], [0.49, 0.58, -0.70, 0.90], [0.51, 0.50, 0.66, 0.86], [0.50, 0.37, 0.05, 0.86], [0.50, 0.66, -0.20, 0.82], [0.50, 0.80, 0.35, 0.80], [0.50, 0.44, -1.25, 0.70], [0.50, 0.62, 1.45, 0.70]]:
+		var root := Vector2(spot[0], spot[1]) * res
+		var c := cos(spot[2])
+		var s := sin(spot[2])
+		var scale_: float = spot[3]
+		var reach := int(size * scale_) + 2
+		for y in range(maxi(int(root.y) - reach, 0), mini(int(root.y) + reach / 2, res)):
+			for x in range(maxi(int(root.x) - reach, 0), mini(int(root.x) + reach, res)):
+				var dx := (x - root.x) / scale_
+				var dy := (y - root.y) / scale_
+				var u := int(dx * c + dy * s + size * 0.5)
+				var v := int(-dx * s + dy * c + size * 0.99)
+				if u < 0 or v < 0 or u >= size or v >= size:
+					continue
+				var from := (v * size + u) * 4
+				if small[0][from + 3] < 100:
+					continue
+				var to := (y * res + x) * 4
+				for k in 4:
+					whole[0][to + k] = small[0][from + k]
+					whole[1][to + k] = small[1][from + k]
+	for pair: Array in [[colors, 0], [details, 1]]:
+		var image := Image.create_from_data(res, res, false, Image.FORMAT_RGBA8, whole[pair[1]])
+		image.generate_mipmaps()
+		pair[0][layer] = image
 
 
 ## Champ de distance d'une forme, échantillonné aux nœuds d'une grille centrée.

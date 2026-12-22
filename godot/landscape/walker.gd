@@ -79,7 +79,7 @@ func mark(moved: float) -> void:
 		if ground.water_y(foot.y) - ground.height(foot.x, foot.y) > 0.015:
 			trail.ripple(foot, maxf(0.07 * ratio, 0.05), -0.55)
 		else:
-			trail.step(foot, _heading, 0.15 * ratio)
+			trail.step(foot, _heading, 0.19 * ratio)
 
 
 func place(x: float, z: float, facing: float) -> void:

@@ -10,6 +10,7 @@ uniform sampler2DArray plant_detail : filter_linear_mipmap_anisotropic, repeat_d
 uniform float layer = 0.0;
 uniform bool scatter = false; // posé sur le terrain par le shader
 uniform float niche = 0.0; // 0 : sous-bois humide, 1 : tapis bas
+uniform sampler2D glades : hint_default_black, filter_linear, repeat_disable; // clairières (undergrowth.gd)
 uniform vec3 focus = vec3(0.0); // caméra
 uniform vec2 reach = vec2(40.0, 55.0); // disparition (début, fin)
 uniform vec2 enter = vec2(-2.0, -1.0); // apparition (début, fin)
@@ -44,6 +45,7 @@ void vertex() {
 		} else {
 			cover = cover * 0.5 + smoothstep(0.3, 0.6, a.y) * smoothstep(0.35, 0.8, a.x - river_level(o.z)) * (1.0 - a.w) * 0.6;
 		}
+		cover *= 1.0 - texture(glades, uv).r;
 		float size = seen.y;
 		seen = vec2(1.0);
 		if (rnd.x > cover || size < 0.02) {
@@ -61,11 +63,13 @@ void vertex() {
 		// Le tronc plie avec la houle, la branche balance, le rameau frissonne.
 		float h = max(VERTEX.y - o.y, 0.0);
 		float gust = wind_gust(o.xz, TIME);
-		VERTEX.xz += WIND_DIR * gust * h * h * 0.0012 * sway * wind_power;
+		float force = wind_force();
+		vec2 dir = wind_dir();
+		VERTEX.xz += dir * gust * h * h * 0.0012 * sway * wind_power * force;
 		float phase = COLOR.a * 6.283 + TIME * (1.1 + 0.7 * COLOR.a);
-		VERTEX += vec3(WIND_DIR.x * sin(phase), 0.45 * sin(phase * 1.31 + 1.0), WIND_DIR.y * cos(phase * 0.87)) * (0.012 + 0.045 * gust) * min(h, 8.0) * 0.22 * sway * wind_power;
+		VERTEX += vec3(dir.x * sin(phase), 0.45 * sin(phase * 1.31 + 1.0), dir.y * cos(phase * 0.87)) * (0.012 + 0.045 * gust) * min(h, 8.0) * 0.22 * sway * wind_power * force;
 		float flutter = sin(TIME * (5.0 + 3.0 * COLOR.b) + COLOR.b * 50.0 + dot(VERTEX, vec3(2.1, 1.3, 1.7)));
-		VERTEX += NORMAL * flutter * COLOR.g * (0.006 + 0.020 * gust) * sway * wind_power;
+		VERTEX += NORMAL * flutter * COLOR.g * (0.006 + 0.020 * gust) * sway * wind_power * force;
 	}
 }
 
@@ -82,13 +86,19 @@ void fragment() {
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	// L'intérieur de la couronne est plus sombre et plus froid, le bord prend la lumière.
 	float open = mix(0.34, 1.0, smoothstep(0.05, 0.85, inner));
-	ALBEDO = c.rgb * shade * mix(0.62, 1.0, open);
+	float lit = mix(0.60, 1.0, smoothstep(0.05, 0.85, inner));
+	ALBEDO = c.rgb * shade * mix(0.70, 1.0, lit) * (1.0 - 0.25 * wx_wetness);
 	BACKLIGHT = vec3(1.55, 1.42, 0.50) * translucency * n.a * open;
-	ROUGHNESS = n.z;
-	SPECULAR = 0.42 * open;
+	ROUGHNESS = mix(n.z, 0.22, wx_wetness * 0.8);
+	SPECULAR = (scatter ? 0.15 : 0.42) * lit;
 	// Les normales restent celles de la couronne sur les deux faces : le moteur les retourne, on annule.
 	vec3 round_n = FRONT_FACING ? NORMAL : -NORMAL;
 	NORMAL = normalize(round_n + vec3(n.xy * 2.0 - 1.0, 0.0) * 0.55);
+	// Une part de la lumière du ciel traverse le limbe.
+	EMISSION = ALBEDO * vec3(0.055, 0.070, 0.095) * n.a * lit * (1.0 - 0.5 * wx_cloud);
+	float white = snow_cover((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y + 0.1);
+	ALBEDO = mix(ALBEDO, SNOW_TINT, white);
+	BACKLIGHT *= 1.0 - white;
 	AO = open;
 	AO_LIGHT_AFFECT = 0.55;
 }

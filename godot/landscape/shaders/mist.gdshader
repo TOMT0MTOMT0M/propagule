@@ -3,7 +3,7 @@ shader_type fog;
 
 #include "ground.gdshaderinc"
 
-uniform float strength = 0.05;
+uniform float strength = 0.025;
 
 float swirl(vec3 p) {
 	float low = tone_noise(p.xz * 0.045 + p.y * 0.21);

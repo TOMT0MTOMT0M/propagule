@@ -7,6 +7,8 @@ class Builder:
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var colors := PackedColorArray()
+	## Facultatif (un par sommet ou vide) : demi-largeur des brins, pour garder un pixel au loin.
+	var sides_ := PackedVector2Array()
 	var indices := PackedInt32Array()
 
 	func point(at: Vector3, normal: Vector3, uv: Vector2, color := Color.WHITE) -> int:
@@ -31,6 +33,8 @@ class Builder:
 		arrays[Mesh.ARRAY_NORMAL] = normals
 		arrays[Mesh.ARRAY_TEX_UV] = uvs
 		arrays[Mesh.ARRAY_COLOR] = colors
+		if sides_.size() == vertices.size():
+			arrays[Mesh.ARRAY_TEX_UV2] = sides_
 		arrays[Mesh.ARRAY_INDEX] = indices
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 		return mesh
@@ -43,7 +47,7 @@ static func tuft(rng: RandomNumberGenerator, blades: int, segments: int, tall: f
 		var out := Vector3(cos(turn), 0.0, sin(turn))
 		var side := Vector3(-out.z, 0.0, out.x).rotated(Vector3.UP, rng.randf_range(-0.9, 0.9))
 		var root := Vector3(rng.randf_range(-1, 1), 0.0, rng.randf_range(-1, 1)) * spread
-		var length := tall * rng.randf_range(0.5, 1.15)
+		var length := tall * ([0.45, 0.75, 1.15][blade % 3] as float) * rng.randf_range(0.85, 1.12)
 		var lean := rng.randf_range(0.10, 0.62) if segments > 1 else rng.randf_range(0.2, 0.6)
 		var shade := Color(rng.randf(), 0.0, 0.0)
 		var at := root
@@ -56,10 +60,13 @@ static func tuft(rng: RandomNumberGenerator, blades: int, segments: int, tall: f
 			var half := width * 0.5 * (1.0 - pow(t, 1.8)) * lerpf(0.75, 1.0, minf(t * 4.0, 1.0))
 			if s == segments:
 				var tip := b.point(at, normal, Vector2(0.5, t), shade)
+				b.sides_.append(Vector2.ZERO)
 				b.triangle(previous, previous + 1, tip)
 			else:
 				var left := b.point(at - side * half, (normal - side * 0.45).normalized(), Vector2(0.0, t), shade)
 				b.point(at + side * half, (normal + side * 0.45).normalized(), Vector2(1.0, t), shade)
+				b.sides_.append(Vector2(-side.x, -side.z) * half)
+				b.sides_.append(Vector2(side.x, side.z) * half)
 				if previous >= 0:
 					b.triangle(previous, previous + 1, left)
 					b.triangle(previous + 1, left + 1, left)

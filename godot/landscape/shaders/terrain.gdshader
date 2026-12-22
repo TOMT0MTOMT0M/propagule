@@ -23,6 +23,8 @@ void vertex() {
 		vec2 inside = vec2(hole_half) - abs(world.xz);
 		world.y -= 40.0 * smoothstep(4.0, 24.0, min(inside.x, inside.y));
 	}
+	// La neige a une épaisseur : elle enfouit les pieds, pas le lit de la rivière.
+	world.y += min(wx_snow_depth, 0.3) * wx_snow * smoothstep(0.02, 0.2, textureLod(map_a, uv, 0.0).x - river_level(world.z));
 	VERTEX.y = world.y;
 	vec2 g = textureLod(map_b, uv, 0.0).xy;
 	NORMAL = normalize(vec3(-g.x, 1.0, -g.y));
@@ -57,6 +59,7 @@ void fragment() {
 	vec3 n = base;
 	float rough = 0.95;
 	float ao = mix(0.45, 1.0, b.z);
+	float tracked = 0.0;
 	if (far_ground) {
 		// Au loin : teintes de couverture, le détail vient des arbres et de la brume.
 		float grain = texture(layers, vec3(world.xz * 0.013, 2.0)).a;
@@ -134,7 +137,9 @@ void fragment() {
 			n = normalize(n + vec3(fd.x * 2.0 - 1.0, 0.0, fd.y * 2.0 - 1.0) * 0.55 * close);
 		}
 		// Bande mouillée : plus sombre et plus lisse.
-		float wet = 1.0 - smoothstep(0.02, 0.24, over + (b.w - 0.5) * 0.12);
+		// Bande irrégulière de 10 à 40 cm au-dessus de l'eau.
+		float ragged = tone_noise(world.xz * 1.7) * 0.65 + tone_noise(world.xz * 6.3) * 0.35;
+		float wet = 1.0 - smoothstep(0.02, 0.08 + 0.34 * ragged, over);
 		wet = max(wet, smoothstep(0.75, 1.0, damp) * 0.45);
 		// Empreintes : creux, bourrelet, terre retournée ; l'eau remonte au fond près de la rive.
 		float held = trail_mask(world.xz);
@@ -147,20 +152,54 @@ void fragment() {
 			float soft = clamp(w[4] * 2.2 + wet * 0.8 + (1.0 - grass) * 0.25 + damp * 0.3, 0.30, 1.0) * held;
 			n = normalize(n + vec3(g.x, 0.0, g.y) * soft * print_depth / (2.0 * px));
 			float deep = clamp(mark.r, 0.0, 1.0) * soft;
-			color *= 1.0 - 0.62 * deep + 0.30 * clamp(-mark.r, 0.0, 1.0) * soft;
-			ao *= 1.0 - 0.6 * deep;
+			float rim = clamp(-mark.r, 0.0, 1.0) * soft;
+			tracked = deep;
+			color *= 1.0 - 0.45 * deep + 0.55 * rim;
+			rough = mix(rough, 0.55, deep);
+			ao *= 1.0 - 0.3 * deep;
 			float pool = deep * smoothstep(0.34, 0.08, over);
 			wet = max(wet, pool);
 			n = normalize(mix(n, vec3(0.0, 1.0, 0.0), pool * 0.6));
 			// Herbe foulée : le sol s'éclaircit entre les brins couchés.
 			ao = mix(ao, max(ao, 0.8), mark.g * held * 0.4);
 		}
-		color *= mix(1.0, 0.36, wet);
+		color *= mix(1.0, 0.55, wet);
 		// Film d'eau : presque un miroir juste au-dessus de la ligne, puis de moins en moins.
 		float film = smoothstep(0.55, 1.0, wet) * smoothstep(0.16, 0.0, over);
-		rough = mix(rough, mix(0.8, 0.45, smoothstep(-0.02, 0.03, over)), wet * 0.85);
+		rough = mix(rough, mix(0.8, 0.25, smoothstep(-0.02, 0.03, over)), wet * 0.85);
 		rough = mix(rough, 0.16, film * (0.35 + 0.65 * smoothstep(0.55, 0.3, skins[4].h)) * step(0.02, w[4]));
 		n = normalize(mix(n, base, film * 0.35));
+	}
+	// Pluie : sol assombri et lustré, puis flaques dans les replats bas.
+	color *= mix(1.0, 0.60, wx_wetness);
+	rough = mix(rough, 0.35, wx_wetness * 0.65);
+	rough = max(rough, 0.45 * wx_wetness);
+	if (!far_ground && wx_puddle > 0.001 && over > 0.0) {
+		float basin = tone_noise(world.xz * 0.55 + 3.0) * 0.7 + tone_noise(world.xz * 1.9) * 0.3 + tracked * 0.35;
+		float flat_ = smoothstep(0.34, 0.08, length(b.xy));
+		float pool = smoothstep(0.74 - 0.30 * wx_puddle, 0.80 - 0.30 * wx_puddle, basin) * flat_;
+		if (pool > 0.0) {
+			vec3 still = vec3(0.0, 1.0, 0.0);
+			if (wx_rain > 0.01 && dist < 14.0) {
+				vec2 ring = rain_rings(world.xz, TIME, wx_rain);
+				still = normalize(vec3(ring.x * 0.22, 1.0, ring.y * 0.22));
+			}
+			color = mix(color, color * 0.45, pool);
+			rough = mix(rough, 0.03, pool);
+			n = normalize(mix(n, still, pool));
+			ao = mix(ao, 1.0, pool);
+		}
+	}
+	float white = snow_cover(world, base.y) * smoothstep(0.0, 0.12, over);
+	if (white > 0.0) {
+		// Le fond des empreintes reste tassé, ombré de bleu.
+		vec3 snow = SNOW_TINT * (0.92 + 0.16 * tone_noise(world.xz * 2.3));
+		color = mix(color, mix(snow, vec3(0.20, 0.25, 0.36), smoothstep(0.02, 0.4, tracked)), white);
+		rough = mix(rough, 0.6, white);
+		float drift = tone_noise(world.xz * 2.6) - tone_noise(world.xz * 2.6 + vec2(0.35, 0.0));
+		float drift_z = tone_noise(world.xz * 2.6) - tone_noise(world.xz * 2.6 + vec2(0.0, 0.35));
+		n = normalize(mix(n, normalize(base + vec3(drift, 0.0, drift_z) * 0.35), white * (1.0 - smoothstep(0.1, 0.5, tracked))));
+		ao = mix(ao, mix(0.85, 1.0, b.z), white * (1.0 - tracked * 0.6));
 	}
 	// Ombre douce du corps, calculée : la créature touche le sol même hors du soleil.
 	vec3 away = walker.xyz + vec3(0.0, walker.w * 0.75, 0.0) - world;
@@ -168,7 +207,7 @@ void fragment() {
 	ao *= 1.0 - 0.62 / (1.0 + gap * gap * 0.55) * step(gap, 30.0);
 	ALBEDO = color;
 	ROUGHNESS = rough;
-	SPECULAR = 0.35;
+	SPECULAR = 0.35 * (1.0 - 0.65 * wx_wetness);
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.4;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

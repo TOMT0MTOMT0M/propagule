@@ -5,6 +5,7 @@ render_mode cull_disabled, world_vertex_coords;
 #include "wind.gdshaderinc"
 #include "trail.gdshaderinc"
 
+uniform sampler2D glades : hint_default_black, filter_linear, repeat_disable; // clairières (undergrowth.gd)
 uniform vec3 focus = vec3(0.0); // caméra
 uniform vec4 reach = vec4(0.0, 0.0, 18.0, 26.0); // apparition, disparition
 uniform float reed = 0.0;
@@ -16,6 +17,9 @@ varying vec3 tint;
 varying float up_blade;
 varying float crush;
 varying vec3 world;
+varying float dead;
+varying float snowy;
+varying vec3 soil;
 
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
@@ -28,6 +32,7 @@ void vertex() {
 	if (reed > 0.5) {
 		cover = smoothstep(-0.30, -0.05, over) * smoothstep(0.42, 0.12, over) * smoothstep(0.50, 0.62, b.w) * (1.0 - a.w);
 	}
+	cover *= 1.0 - texture(glades, uv).r;
 	float d = distance(focus.xz, o.xz) * (0.88 + 0.24 * rnd.y);
 	float size = smoothstep(reach.x, reach.y + 0.001, d) * (1.0 - smoothstep(reach.z, reach.w, d));
 	size *= mix(0.25, 1.0, smoothstep(clear * 0.5, clear * 1.6, distance(focus.xz, o.xz)));
@@ -38,17 +43,35 @@ void vertex() {
 		float vigor = 0.42 + 0.75 * a.y + 0.9 * (b.w - 0.4) + 0.35 * rnd.z;
 		local.y *= mix(clamp(vigor, 0.28, 1.4), 1.0, reed);
 		float t = UV.y;
+		// Brins morts (un sur huit), dont quelques-uns couchés au sol.
+		float fate = fract(COLOR.r * 13.7 + rnd.w * 3.1);
+		dead = step(fate, 0.13) * (1.0 - reed);
+		if (fate < 0.05 && reed < 0.5) {
+			local.xz += normalize(local.xz + vec2(1e-4)) * local.y * 0.85;
+			local.y *= 0.10;
+		}
+		// La neige tasse le pré et enfouit le pied des brins.
+		local.y *= 1.0 - 0.35 * wx_snow * (1.0 - reed);
 		vec4 mark = trail_at(o.xz);
 		crush = mark.g;
 		vec2 push = wind_at(o.xz, rnd.z, TIME) * t * t * (1.0 - 0.8 * crush);
 		float tall = max(local.y, 0.0);
 		local.xz += push * tall * 1.6;
+		// Jamais plus fin qu'un pixel interne.
+		if (PROJECTION_MATRIX[3][3] < 0.5) {
+			vec3 side = mat3(MODEL_MATRIX) * vec3(UV2.x, 0.0, UV2.y);
+			float half_w = length(side);
+			if (half_w > 1e-5) {
+				float pixel = distance(CAMERA_POSITION_WORLD, VERTEX) * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
+				local += side / half_w * max(pixel * 0.55 - half_w, 0.0) * size;
+			}
+		}
 		local.y -= dot(push, push) * tall * 0.9;
 		// Couchée au passage : le brin pivote vers le sens de la marche puis se relève (trail.gd).
 		float lean = crush * (1.05 + 0.35 * rnd.y);
 		local.xz += mark.ba * tall * sin(lean);
 		local.y = mix(local.y, local.y * cos(lean) + 0.012, step(0.001, crush));
-		VERTEX = vec3(o.x + local.x, a.x + local.y + dot(b.xy, local.xz) - 0.015, o.z + local.z);
+		VERTEX = vec3(o.x + local.x, a.x + local.y + dot(b.xy, local.xz) - 0.04, o.z + local.z);
 		vec3 ground_n = normalize(vec3(-b.x, 1.0, -b.y));
 		NORMAL = normalize(mix(NORMAL, ground_n, 0.5));
 		float dry = meadow_dry(a, b, o.xz);
@@ -59,6 +82,9 @@ void vertex() {
 		float straw = step(0.97 - 0.34 * dry, fract(rnd.w * 7.3 + COLOR.r));
 		tint = mix(fresh, tip_color * (0.45 + 0.35 * rnd.z), max(straw * 0.6, t * t * (0.05 + 0.20 * dry)));
 		tint = mix(tint, mix(vec3(0.075, 0.098, 0.030), tip_color * 0.6, t * 0.45), reed);
+		tint = mix(tint, vec3(0.145, 0.108, 0.062) * (0.7 + 0.6 * rnd.z), dead * 0.9);
+		soil = meadow_tint(a, b, o.xz) * 0.8;
+		snowy = snow_cover(o + vec3(local.x, a.x - o.y, local.z), 0.85);
 		up_blade = t;
 		world = VERTEX;
 	}
@@ -69,12 +95,16 @@ void fragment() {
 	// Nervure centrale et stries : invisibles de loin, utiles au ras du sol.
 	float rib = 1.0 - 0.28 * smoothstep(0.16, 0.02, abs(UV.x - 0.5)) + 0.10 * sin(UV.x * 60.0);
 	float close = smoothstep(2.5, 0.8, -VERTEX.z);
-	ALBEDO = tint * mix(0.40, 1.05, root) * mix(1.0, rib, close) * (1.0 - 0.18 * crush);
-	BACKLIGHT = vec3(1.30, 1.36, 0.52) * root * mix(1.0, 0.72 + 0.4 * rib, close);
-	ROUGHNESS = 0.50;
+	vec3 color = mix(soil, tint, smoothstep(0.0, 0.15, up_blade));
+	color *= mix(0.65, 1.05, root) * mix(1.0, rib, close) * (1.0 - 0.18 * crush);
+	color *= 1.0 - 0.35 * wx_wetness;
+	float white = snowy * smoothstep(0.25, 0.75, up_blade + 0.25 * sin(world.x * 41.0 + world.z * 37.0));
+	ALBEDO = mix(color, SNOW_TINT, max(white, snowy * smoothstep(0.35, 0.05, up_blade)));
+	BACKLIGHT = vec3(1.30, 1.36, 0.52) * root * mix(1.0, 0.72 + 0.4 * rib, close) * (1.0 - 0.7 * dead) * (1.0 - white);
+	ROUGHNESS = mix(0.50, 0.24, wx_wetness);
 	SPECULAR = 0.35 * root;
-	AO = mix(0.22, 1.0, root);
-	AO_LIGHT_AFFECT = 0.65;
+	AO = mix(0.50, 1.0, root);
+	AO_LIGHT_AFFECT = 0.20;
 	vec3 blade_n = FRONT_FACING ? NORMAL : -NORMAL;
 	NORMAL = blade_n;
 	if (dew > 0.0) {
@@ -86,7 +116,7 @@ void fragment() {
 		ROUGHNESS = mix(ROUGHNESS, 0.06, drop);
 		SPECULAR = mix(SPECULAR, 1.0, drop);
 		ALBEDO *= 1.0 - 0.3 * drop;
-		EMISSION = vec3(0.10, 0.11, 0.12) * drop;
+		EMISSION = vec3(0.025, 0.028, 0.03) * drop;
 		NORMAL = normalize(NORMAL + vec3((fract(cell) - 0.5) * vec2(2.4, -2.4), 0.0) * drop);
 	}
 }

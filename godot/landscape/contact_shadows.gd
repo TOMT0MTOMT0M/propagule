@@ -36,7 +36,7 @@ var sun := Vector3.UP
 var near := 0.05
 var far := 6000.0
 var reach := 0.22
-var power := 0.5
+var power := 0.35
 
 var _rd: RenderingDevice
 var _shader: RID

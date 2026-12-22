@@ -3,8 +3,6 @@ extends Node3D
 ## À la date du jeu l'acier exposé a disparu : il n'en reste que des vides et de la rouille dans le béton.
 
 const Shapes := preload("shapes.gd")
-const SOLID := preload("shaders/solid.gdshader")
-const FOLIAGE := preload("shaders/foliage.gdshader")
 const SolidGlsl := preload("glsl_solids.gd")
 const Ground := preload("ground.gd")
 const RUIN_Z := -9.0
@@ -12,6 +10,11 @@ const RUIN_Z := -9.0
 ## Obstacles pour la doublure de créature : x, z, rayon.
 var blockers: Array[Vector3] = []
 var ruin_spot := Vector3.ZERO
+
+var SOLID: Shader = load("res://landscape/shaders/solid.gdshader")
+var FOLIAGE: Shader = load("res://landscape/shaders/foliage.gdshader")
+## Formes de roche, réutilisées dans le lit de la rivière.
+var rocks: Array[ArrayMesh] = []
 
 var _ground: Node3D
 var _layers: Texture2DArray
@@ -120,7 +123,8 @@ func build(bake: RefCounted, plants: Texture2DArray, plant_detail: Texture2DArra
 		meshes.append(_with_lods(_built[index]))
 	_built.clear()
 	_place_ruins(meshes[4], meshes[5], meshes[6])
-	_scatter_rocks(meshes.slice(0, 4))
+	rocks.assign(meshes.slice(0, 4))
+	_scatter_rocks(rocks)
 	_scatter_rubble(meshes.slice(0, 4))
 
 

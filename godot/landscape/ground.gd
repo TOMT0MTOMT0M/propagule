@@ -11,6 +11,9 @@ const CELL := 4.0
 ## Terre accumulée au pied des vestiges : x, z, rayon, hauteur. À remplir avant `build`.
 var mounds: Array[Vector4] = []
 
+## Hauts-fonds caillouteux (z du centre) : le lit remonte, l'eau accélère.
+const RIFFLES: Array[float] = [1.5, -17.0, 27.0, -52.0, 58.0]
+
 var near_material: ShaderMaterial
 var far_material: ShaderMaterial
 var near_a: ImageTexture
@@ -48,6 +51,8 @@ func build(bake: RefCounted, layers: Texture2DArray, detail: Texture2DArray) -> 
 	_near_extra = near[1].to_float32_array()
 	for mound in mounds:
 		_heap(mound)
+	for riffle in RIFFLES:
+		_shallow(riffle)
 	_measure_cells()
 	far_a = _texture(far[0], FAR_RES)
 	far_b = _texture(far[1], FAR_RES)
@@ -95,6 +100,25 @@ func _heap(mound: Vector4) -> void:
 			var at := (j * NEAR_RES + i) * 4
 			_near_extra[at] = (_near[at + 4] - _near[at - 4]) / (2.0 * step)
 			_near_extra[at + 1] = (_near[at + NEAR_RES * 4] - _near[at - NEAR_RES * 4]) / (2.0 * step)
+
+
+## Radier : le lit remonte jusqu'à une dizaine de centimètres sous l'eau, de façon irrégulière.
+func _shallow(at_z: float) -> void:
+	var step := NEAR_SIZE / NEAR_RES
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.8
+	var first := int((at_z - 5.0 + NEAR_SIZE * 0.5) / step)
+	for j in range(first, first + int(10.0 / step) + 1):
+		var z := (j + 0.5) * step - NEAR_SIZE * 0.5
+		var long := smoothstep(4.5, 1.0, absf(z - at_z))
+		var mid := int((river_x(z) + NEAR_SIZE * 0.5) / step)
+		var reach := int(river_half(z) / step) + 2
+		for i in range(mid - reach, mid + reach + 1):
+			var x := (i + 0.5) * step - NEAR_SIZE * 0.5
+			var at := (j * NEAR_RES + i) * 4
+			var bar := water_y(z) - 0.11 + noise.get_noise_2d(x, z) * 0.10
+			if _near[at] < bar:
+				_near[at] = lerpf(_near[at], bar, long * smoothstep(1.05, 0.75, absf(x - river_x(z)) / river_half(z)))
 
 
 ## Bornes de hauteur par case de 4 m, pour placer sans calcul les tuiles qui suivent la caméra.
@@ -198,7 +222,7 @@ func _texture(bytes: PackedByteArray, res: int) -> ImageTexture:
 
 func _material(a: Texture2D, b: Texture2D, size: float, layers: Texture2DArray, detail: Texture2DArray) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
-	material.shader = preload("shaders/terrain.gdshader")
+	material.shader = load("res://landscape/shaders/terrain.gdshader")
 	material.set_shader_parameter("map_a", a)
 	material.set_shader_parameter("map_b", b)
 	material.set_shader_parameter("map_size", size)

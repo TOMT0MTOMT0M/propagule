@@ -5,9 +5,6 @@ extends Node3D
 
 const Shapes := preload("shapes.gd")
 const Impostors := preload("impostors.gd")
-const GRASS := preload("shaders/grass.gdshader")
-const FOLIAGE := preload("shaders/foliage.gdshader")
-const IMPOSTOR := preload("shaders/impostor.gdshader")
 
 enum Shade { NONE, CAST, ONLY }
 
@@ -30,6 +27,11 @@ var living: Array[ShaderMaterial] = []
 
 ## Rayon dégagé devant la caméra : un brin collé à l'objectif cache toute la scène.
 var clear := 0.3
+
+# Chargés à l'usage : les globaux `wx_*` doivent exister avant leur compilation.
+var GRASS: Shader = load("res://landscape/shaders/grass.gdshader")
+var FOLIAGE: Shader = load("res://landscape/shaders/foliage.gdshader")
+var IMPOSTOR: Shader = load("res://landscape/shaders/impostor.gdshader")
 
 var _ground: Node3D
 var _trail: Node
@@ -54,7 +56,7 @@ func build(ground: Node3D, trail: Node, plants: Texture2DArray, plant_detail: Te
 	# Du brin isolé à la touffe d'un seul triangle par brin : chaque rang relaie le précédent.
 	_bed("micro", Shapes.tuft(_rng, 9, 6, 0.30, 0.0050, 0.05), _grass(0.0), 150.0, Vector4(-1, 0, 2.6, 3.8), 2.0, Shade.NONE)
 	_bed("near", Shapes.tuft(_rng, 11, 3, 0.33, 0.0062, 0.07), _grass(0.0), 105.0, Vector4(-1, 0, 7.5, 11.0), 4.0, Shade.NONE)
-	_bed("shade", Shapes.tuft(_rng, 7, 1, 0.33, 0.018, 0.10), _grass(0.0), 24.0, Vector4(-1, 0, 11, 17), 6.0, Shade.ONLY)
+	_bed("shade", Shapes.tuft(_rng, 7, 2, 0.33, 0.009, 0.10), _grass(0.0), 24.0, Vector4(-1, 0, 11, 17), 6.0, Shade.ONLY)
 	_bed("mid", Shapes.tuft(_rng, 9, 2, 0.34, 0.0125, 0.12), _grass(0.0), 34.0, Vector4(6.5, 10.5, 22, 31), 8.0, Shade.NONE)
 	_bed("far", Shapes.tuft(_rng, 9, 1, 0.36, 0.030, 0.24), _grass(0.0), 11.0, Vector4(20, 30, 50, 68), 16.0, Shade.NONE)
 	_bed("sweep", Shapes.tuft(_rng, 7, 1, 0.40, 0.085, 0.45), _grass(0.0), 2.6, Vector4(46, 66, 120, 165), 32.0, Shade.NONE)
@@ -82,6 +84,9 @@ func set_scale_factor(layers: RefCounted) -> void:
 		bed.stretch = layers.stretch
 		bed.lead = bed.name in ["near", "mid", "far"] and not layers.alive({"near": "micro", "mid": "near", "far": "mid"}[bed.name])
 	_far_density(lerpf(0.55, 1.0, layers.weight("canopy")))
+	for material in living:
+		if material.shader == GRASS:
+			material.set_shader_parameter("dew", 0.3 * layers.weight("grain"))
 	_apply()
 
 
@@ -271,10 +276,18 @@ func _woods(bark: ShaderMaterial) -> void:
 		_lods.append(lod)
 		var placed := 0
 		var tries := 0
+		var grove: Array[Vector2] = []
 		while placed < kind.count and tries < kind.count * 14:
 			tries += 1
 			var x := _rng.randf_range(-185, 185)
 			var z := _rng.randf_range(-185, 185)
+			# Les arbres viennent en bosquets : plus d'un sur deux pousse près d'un aîné.
+			var young := false
+			if not grove.is_empty() and _rng.randf() < 0.38:
+				var near: Vector2 = grove[_rng.randi_range(0, grove.size() - 1)] + Vector2(_rng.randfn(), _rng.randfn()) * kind.gap * 1.1
+				x = near.x
+				z = near.y
+				young = _rng.randf() < 0.4
 			if Vector2(x, z).distance_to(_clearing(z)) < 11.0 + kind.gap:
 				continue
 			var a: Vector4 = _ground.sample(x, z)
@@ -288,7 +301,8 @@ func _woods(bark: ShaderMaterial) -> void:
 				wish = smoothstep(0.36, 0.6, e.w + a.y * 0.2) * smoothstep(0.4, 0.9, over) * (1.0 - a.w)
 			if _rng.randf() > wish:
 				continue
-			var size := _rng.randf_range(0.6, 1.25)
+			var size := _rng.randf_range(0.22, 0.45) if young else _rng.randf_range(0.6, 1.25)
+			grove.append(Vector2(x, z))
 			var yaw := _rng.randf()
 			var variant := placed % variants
 			# Rang 2 : l'ombre des arbres proches vient de la version allégée, jamais des rameaux pliés.

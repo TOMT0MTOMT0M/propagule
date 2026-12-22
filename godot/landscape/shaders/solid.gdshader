@@ -81,12 +81,16 @@ void fragment() {
 
 	vec4 ma = texture(map_a, map_uv(world.xz));
 	float above = world.y - ma.x;
-	// Mousse : dessus, creux et pied de l'objet.
-	vec4 mc = texture(layers, vec3(world.xz * 0.9 + world.y * 0.4, 1.0));
-	vec4 md = texture(layer_detail, vec3(world.xz * 0.9 + world.y * 0.4, 1.0));
+	// Mousse : sur les replats, dans les creux et au pied ; projetée sur trois axes, sans étirement.
+	vec3 wm = pow(abs(n), vec3(4.0));
+	wm /= wm.x + wm.y + wm.z;
+	vec4 mc = tri(layers, 1.0, world * 0.9, wm);
+	vec4 md = tri(layer_detail, 1.0, world * 0.9, wm);
 	float patchy = texture(layers, vec3(world.xz * 0.11 + world.y * 0.07 + seed, 0.0)).a;
-	float grow = smoothstep(-0.1, 0.75, n.y) * 0.8 + (1.0 - cavity) * 0.7 + smoothstep(0.7, 0.0, above) * 0.45 + (patchy - 0.5) * 1.6;
+	float foot = smoothstep(0.45, 0.0, above);
+	float grow = smoothstep(-0.1, 0.75, n.y) * 0.8 + (1.0 - cavity) * 0.7 + foot * 0.45 + (patchy - 0.5) * 1.6;
 	float m = smoothstep(0.62, 0.80, grow * moss * 1.25 + (mc.a - c.a) * 0.35) * step(0.001, moss);
+	m *= max(smoothstep(0.2, 0.7, n.y), max(foot, (1.0 - cavity) * 0.6));
 	color = mix(color, mc.rgb * mix(0.8, 1.25, patchy), m);
 	rough = mix(rough, md.z, m);
 
@@ -106,9 +110,14 @@ void fragment() {
 		n = normalize(mix(n, plane, facets * smoothstep(9.0, 3.0, length(VERTEX))));
 	}
 	n = normalize(n + (MODEL_MATRIX * vec4(bump, 0.0)).xyz / length(MODEL_MATRIX[0].xyz) * relief);
+	color *= mix(1.0, 0.55, wx_wetness * (1.0 - 0.3 * wet));
+	rough = mix(rough, 0.48, wx_wetness * 0.6);
+	float white = snow_cover(world, n.y);
+	color = mix(color, SNOW_TINT, white);
+	rough = mix(rough, 0.7, white);
 	ALBEDO = color;
 	ROUGHNESS = rough;
-	SPECULAR = 0.4;
+	SPECULAR = 0.4 * (1.0 - 0.6 * wx_wetness);
 	AO = cavity * mix(1.0, d.w, 0.7) * mix(1.0, 0.45, earth);
 	AO_LIGHT_AFFECT = 0.3;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

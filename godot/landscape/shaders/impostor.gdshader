@@ -29,7 +29,7 @@ void vertex() {
 	vec2 q = vec2(UV.x - 0.5, 1.0 - UV.y);
 	VERTEX = o + (x * q.x + tilt * (q.y - 0.025)) * size;
 	float gust = wind_gust(o.xz, TIME);
-	VERTEX.xz += WIND_DIR * gust * q.y * q.y * size * 0.010 * wind_power;
+	VERTEX.xz += wind_dir() * gust * q.y * q.y * size * 0.010 * wind_power * wind_force();
 	NORMAL = z;
 	card_x = x;
 	card_z = z;
@@ -62,8 +62,9 @@ void fragment() {
 	vec3 m = normalize(n.rgb / max(n.a, 0.05) * 2.0 - 1.0 + vec3(0.0, 0.0, 1e-4));
 	vec3 world_n = card_x * m.x + vec3(0.0, 1.0, 0.0) * m.y + card_z * m.z;
 	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
-	ALBEDO = color * mood;
-	BACKLIGHT = vec3(1.40, 1.30, 0.50) * 0.75;
+	float white = snow_cover((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, world_n.y + 0.25);
+	ALBEDO = mix(color * mood * (1.0 - 0.25 * wx_wetness), SNOW_TINT, white);
+	BACKLIGHT = vec3(1.40, 1.30, 0.50) * 0.75 * (1.0 - white);
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.2;
 	AO = 0.8;

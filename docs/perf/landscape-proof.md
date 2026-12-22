@@ -49,13 +49,22 @@ Profil élevé à l'échelle 0,12 : 8,97 ms en moyenne (13,17 à 0,47), avec d'a
 - `textures/` porte un `.gdignore` et se lit directement : à inclure à la main dans l'export.
 - Filtre d'érosion de runevision non repris (source inaccessible, erreur 403) : l'incision fluviale existante reste.
 
+## Ajouts de la 3e passe
+
+- Audit, lot A : niveaux (exposition 0,95, halo en `SCREEN`, brume 0,025), herbe (pied enfoncé à 4 cm, brins morts et couchés, trois longueurs, au moins un pixel de large), rameaux recomposés en bouquets dans l'atlas (`gpu_bake._sprigs`), bosquets et jeunes pousses, mousse sur trois axes, rive irrégulière, empreintes, occlusion `MEDIUM`.
+- `undergrowth.gd` : baies, pousses, champignons (362 touffes, emplacements dans `edibles`), troncs, souches, branches, clairières dans l'herbe, litière, brindilles, cailloux, laisses de crue, insectes, pollen, moucherons (couches `litter`, `twigs`, `pebbles`, `drift`, `fauna`).
+- `river.gd` : radiers, blocs, carte d'écoulement 32 × 768, `flow_at(position) -> Vector3` (aussi sur la scène, et groupe `river_flow`). Rien n'emporte encore la créature.
+- Météo : `shaders/weather.gdshaderinc` lit `wx_*` ; `weather_hook.gd` pose les valeurs par défaut. Touches 7 sec, 8 pluie, 9 neige, 0 vent et crue ; `-- --weather=pluie|neige|crue`. La pluie et la neige qui tombent restent au module météo.
+- Captures : `out/essaim/paysage-3/`.
+
 ## Reste à faire
 
-1. Plantes comestibles : **rien n'est fait**.
-2. Pollen, moucherons, insectes, troupeaux, rosée : **rien n'est fait** (`dew` existe dans le shader d'herbe mais n'est pas branché).
-3. Éclaboussures : absentes. Ondes branchées, jamais vérifiées en image.
-4. Empreintes : présentes dans la carte, presque illisibles à l'écran.
-5. Dispositions jamais vérifiées en jouant : les captures sont automatiques.
+1. **Aucune mesure de temps d'image** depuis la 3e passe (six agents en parallèle). À mesurer : profil élevé complet, puis clairières et herbe (une lecture de texture de plus par sommet), tuiles de litière, brindilles, cailloux et laisses, environ 600 nœuds de comestibles et de bois mort, occlusion `MEDIUM`, shader d'eau, pluie et neige, temps de chargement (recomposition de l'atlas au premier lancement).
+2. Écume et rapides peu lisibles à l'image ; ronds de pluie et flaques peu visibles sous l'herbe.
+3. Rectangles pâles flottant au loin : ils disparaissent quand on coupe les cartes d'imposteurs proches ; cause non trouvée.
+4. Cassure des troncs en aplat, baies et pousses un peu lisses, rosée en points blancs au ras du sol.
+5. Pas d'éclaboussures, pas de troupeaux. Niveaux : 1,3 % de pixels au-dessus de 248 à contre-jour (cible 0,5 %).
+6. Dispositions jamais vérifiées en jouant : les captures sont automatiques.
 
 ## Fabrication (au chargement, sur GPU)
 
@@ -92,4 +101,4 @@ VRAM relevée en passant d'un profil au suivant dans la même session.
 
 1. Temps par image, effet par effet, sur scène seule. Suspects : arbres, cascades d'ombre, SDFGI, recouvrement de l'herbe.
 2. Traînées de FSR 2.2 sur l'herbe en mouvement.
-3. `river_x`, `river_half` et `water_y` existent en GLSL et en GDScript : à garder identiques.
+3. `river_x`, `river_half` et `water_y` existent en GLSL (dont `water.gdshader`) et en GDScript : à garder identiques.

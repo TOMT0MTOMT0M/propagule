@@ -1,6 +1,7 @@
 extends Node3D
 ## Preuve de rendu : un méandre en fin de journée, quelques millénaires après nous.
 ## Arguments après `--` : `--quality=0..3`, `--shots=dossier` (trois captures puis sortie).
+## Essais de météo : 7 sec, 8 pluie, 9 neige, 0 vent et crue ; ou `--weather=pluie`.
 ## Touches : 1 à 4 pour la qualité, + et - (ou Page haut et bas) pour la taille, Échap pour libérer la souris.
 
 const GpuBake := preload("gpu_bake.gd")
@@ -12,6 +13,9 @@ const Trail := preload("trail.gd")
 const DetailLayers := preload("detail_layers.gd")
 const ContactShadows := preload("contact_shadows.gd")
 const Bench := preload("bench.gd")
+const River := preload("river.gd")
+const Undergrowth := preload("undergrowth.gd")
+const WeatherHook := preload("weather_hook.gd")
 
 const SUN_HEIGHT := 14.0
 const SUN_TURN := 56.0
@@ -39,6 +43,11 @@ var _lens: CameraAttributesPractical
 var _shots := ""
 var _views: Array = []
 var _only := ""
+var river: Node3D
+var undergrowth: Node3D
+var weather: Node
+var _dome: ShaderMaterial
+var _weather := "sec"
 
 
 func _ready() -> void:
@@ -53,9 +62,13 @@ func _ready() -> void:
 			layers.set_scale(float(argument.trim_prefix("--scale=")))
 		elif argument.begins_with("--only="):
 			_only = argument.trim_prefix("--only=")
+		elif argument.begins_with("--weather="):
+			_weather = argument.trim_prefix("--weather=")
 		elif argument.begins_with("--bench="):
 			measured = argument.trim_prefix("--bench=").split(",")
 	var started := Time.get_ticks_msec()
+	# Les globaux de la météo avant tout shader qui les lit.
+	WeatherHook.ensure()
 	var bake := GpuBake.new()
 	if not bake.is_ready():
 		print("LANDSCAPE: no compute device (headless?), nothing to draw")
@@ -84,7 +97,7 @@ func _ready() -> void:
 	await _cover.build(ground, trail, plants[0], plants[1], _remains.material(7, 0.8, 0.45, 0.0, 0.25, 0.8))
 	print("LANDSCAPE: cover %d ms" % (Time.get_ticks_msec() - started))
 	var skin := ShaderMaterial.new()
-	skin.shader = preload("shaders/creature.gdshader")
+	skin.shader = load("res://landscape/shaders/creature.gdshader")
 	skin.set_shader_parameter("layers", solids[0])
 	skin.set_shader_parameter("layer_detail", solids[1])
 	_skin = skin
@@ -95,9 +108,23 @@ func _ready() -> void:
 	_light(dome)
 	_add_water(solids[0], solids[1])
 	var start: float = ground.river_x(1.0) + ground.river_half(1.0) + 2.4
+	river = River.new()
+	add_child(river)
+	river.build(ground, _remains.rocks, _remains.material(2, 1.4, 0.3, 0.2, 0.03, 0.9))
+	_water.set_shader_parameter("flow_map", river.texture)
+	undergrowth = Undergrowth.new()
+	add_child(undergrowth)
+	undergrowth.build(ground, _cover, _remains, Vector2(start, 1.0))
+	print("LANDSCAPE: river and undergrowth %d ms, %d edibles" % [Time.get_ticks_msec() - started, undergrowth.edibles.size()])
+	weather = WeatherHook.new()
+	add_child(weather)
+	weather.changed.connect(_on_weather)
 	walker.place(start, 1.0, 0.12)
 	set_quality(quality)
 	set_creature_scale(layers.scale)
+	weather.apply(_weather)
+	var riffle := Vector3(ground.river_x(1.5), ground.water_y(1.5) - 0.05, 1.5)
+	print("LANDSCAPE: flow_at riffle %s" % flow_at(riffle))
 	print("LANDSCAPE: ready %d ms, quality %s" % [Time.get_ticks_msec() - started, PROFILES[quality].name])
 	if not _shots.is_empty():
 		_begin_shots()
@@ -128,7 +155,7 @@ func set_quality(index: int) -> void:
 	_contact.enabled = profile.contact
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if index >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	_sun.directional_shadow_split_1 = 0.035 if index >= 2 else 0.12
-	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW if index < 3 else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW if index < 2 else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
 	RenderingServer.environment_set_sdfgi_ray_count(RenderingServer.ENV_SDFGI_RAY_COUNT_8 if index < 3 else RenderingServer.ENV_SDFGI_RAY_COUNT_16)
 	RenderingServer.environment_set_sdfgi_frames_to_update_light(RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_8_FRAMES)
 	_reach_changed()
@@ -139,10 +166,11 @@ func set_creature_scale(value: float) -> void:
 	layers.set_scale(value)
 	walker.set_ratio(layers.ratio)
 	_cover.set_scale_factor(layers)
+	undergrowth.set_scale_factor(layers)
 	ground.show_distant(layers.alive("relief"))
 	trail.active = layers.alive("prints")
 	ground.near_material.set_shader_parameter("fine_grain", layers.weight("grain"))
-	ground.near_material.set_shader_parameter("print_depth", 0.045 * layers.ratio)
+	ground.near_material.set_shader_parameter("print_depth", 0.055 * layers.ratio)
 	_contact.reach = clampf(0.22 * layers.ratio, 0.04, 0.8)
 	_reach_changed()
 	print("LANDSCAPE: scale %.2f, %.2f m, layers %s" % [layers.scale, layers.length, " ".join(layers.names())])
@@ -173,8 +201,30 @@ func _process(delta: float) -> void:
 	var at: Vector3 = walker.global_position
 	_cover.clear = clampf(0.45 * layers.ratio, 0.10, 0.8)
 	_cover.follow(walker.camera.global_position)
+	undergrowth.follow(walker.camera.global_position)
 	trail.advance(Vector2(at.x, at.z), clampf(20.0 * layers.ratio, 5.0, 120.0), delta)
 	ground.near_material.set_shader_parameter("walker", Vector4(at.x, at.y, at.z, 0.24 * layers.ratio))
+
+
+## Vitesse de l'eau au point donné, pour la créature qui sera emportée.
+func flow_at(at: Vector3) -> Vector3:
+	return river.flow_at(at) if river != null else Vector3.ZERO
+
+
+## Lumière et air sous le temps d'essai ; les matières, elles, lisent les globaux.
+func _on_weather(values: Dictionary) -> void:
+	var cloud: float = values.wx_cloud
+	var rain: float = values.wx_rain
+	var snow: float = values.wx_snow
+	river.rise = values.wx_river
+	_sun.light_energy = 4.4 * (1.0 - 0.80 * cloud)
+	_sun.light_color = Color(1.0, 0.70, 0.38).linear_to_srgb().lerp(Color(0.86, 0.90, 1.0), cloud)
+	_environment.fog_density = 0.00038 + 0.0028 * rain + 0.0012 * snow
+	_environment.fog_light_color = Color(0.62, 0.66, 0.72).lerp(Color(0.50, 0.54, 0.60), cloud)
+	_environment.ambient_light_energy = 1.0 + 0.25 * cloud - 0.2 * snow
+	_contact.power = 0.35 * (1.0 - 0.6 * cloud)
+	# Le ciel d'ambiance est recalculé.
+	_dome.set_shader_parameter("sun_dir", _sun.global_basis.z)
 
 
 func _light(clouds: ImageTexture) -> void:
@@ -197,7 +247,8 @@ func _light(clouds: ImageTexture) -> void:
 	add_child(_sun)
 	var toward := _sun.global_basis.z
 	var dome := ShaderMaterial.new()
-	dome.shader = preload("shaders/sky.gdshader")
+	dome.shader = load("res://landscape/shaders/sky.gdshader")
+	_dome = dome
 	dome.set_shader_parameter("sun_dir", toward)
 	dome.set_shader_parameter("dome", clouds)
 	var sky := Sky.new()
@@ -210,7 +261,7 @@ func _light(clouds: ImageTexture) -> void:
 	_environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	_environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	_environment.tonemap_mode = Environment.TONE_MAPPER_AGX
-	_environment.tonemap_exposure = 1.15
+	_environment.tonemap_exposure = 0.95
 	_environment.sdfgi_cascades = 4
 	_environment.sdfgi_min_cell_size = 0.25
 	_environment.sdfgi_use_occlusion = true
@@ -220,8 +271,9 @@ func _light(clouds: ImageTexture) -> void:
 	_environment.ssil_radius = 3.0
 	_environment.glow_enabled = true
 	_environment.glow_intensity = 0.35
-	_environment.glow_bloom = 0.02
-	_environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	_environment.glow_bloom = 0.0
+	_environment.glow_hdr_threshold = 1.0
+	_environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	_environment.fog_enabled = true
 	_environment.fog_light_color = Color(0.62, 0.66, 0.72)
 	_environment.fog_light_energy = 0.55
@@ -238,7 +290,7 @@ func _light(clouds: ImageTexture) -> void:
 	_environment.volumetric_fog_sky_affect = 0.0
 	_environment.adjustment_enabled = true
 	_environment.adjustment_contrast = 1.08
-	_environment.adjustment_saturation = 1.08
+	_environment.adjustment_saturation = 1.0
 	var world := WorldEnvironment.new()
 	world.environment = _environment
 	add_child(world)
@@ -247,7 +299,7 @@ func _light(clouds: ImageTexture) -> void:
 	mist.size = Vector3(380.0, 9.0, 380.0)
 	mist.position = Vector3(0.0, 4.0, 0.0)
 	var haze := ShaderMaterial.new()
-	haze.shader = preload("shaders/mist.gdshader")
+	haze.shader = load("res://landscape/shaders/mist.gdshader")
 	ground.bind(haze)
 	mist.material = haze
 	add_child(mist)
@@ -267,7 +319,7 @@ func _light(clouds: ImageTexture) -> void:
 
 func _add_water(layers: Texture2DArray, detail: Texture2DArray) -> void:
 	_water = ShaderMaterial.new()
-	_water.shader = preload("shaders/water.gdshader")
+	_water.shader = load("res://landscape/shaders/water.gdshader")
 	ground.bind(_water)
 	trail.bind(_water)
 	trail.bind(ground.near_material)
@@ -307,6 +359,11 @@ func _begin_shots() -> void:
 		["vestige", 0.47, start, 0.12, [spot + Vector3(-1.6, 1.25, 3.7), spot + Vector3(1.3, 0.45, 0.0), 46.0]],
 		["echelle-petite", 0.12, start, 0.12, []],
 		["echelle-grande", 0.92, start, 0.12, []],
+		["comestibles", 0.47, start + Vector2(0.4, 0.2), 0.0, [_eye(start + Vector2(0.2, -0.2), 0.75), _eye(start + Vector2(1.1, -2.6), 0.1), 52.0]],
+		["sous-bois", 0.30, start + Vector2(2.0, -2.4), 0.0, [_eye(start + Vector2(1.7, -2.1), 0.55), _eye(start + Vector2(3.1, -3.8), 0.05), 55.0]],
+		["riviere", 0.47, start, 0.12, [Vector3(ground.river_x(-6.0) + ground.river_half(-6.0) - 0.4, 1.5, -6.0), Vector3(ground.river_x(2.0) - 0.5, -0.2, 2.0), 52.0]],
+		["pluie", 0.47, start, 0.12, [], "pluie"],
+		["neige", 0.47, start, 0.12, [], "neige"],
 	]
 	for view in _views.duplicate():
 		if not _only.is_empty() and view[0] != _only:
@@ -314,6 +371,7 @@ func _begin_shots() -> void:
 	while not _views.is_empty():
 		var view: Array = _views.pop_front()
 		set_creature_scale(view[1])
+		weather.apply(view[5] if view.size() > 5 else _weather)
 		var goal: Vector2 = view[2]
 		var way := Vector2(sin(view[3]), cos(view[3]))
 		# La créature arrive en marchant : ses traces sont celles du jeu, pas un décor.
@@ -337,6 +395,11 @@ func _begin_shots() -> void:
 			push_error("LANDSCAPE: cannot write " + path)
 		print("LANDSCAPE: saved %s %s" % [path, image.get_size()])
 	get_tree().quit()
+
+
+## Point à `up` mètres au-dessus du sol.
+func _eye(at: Vector2, up: float) -> Vector3:
+	return Vector3(at.x, ground.height(at.x, at.y) + up, at.y)
 
 
 func _aim(lens: Array) -> void:

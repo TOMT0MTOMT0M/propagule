@@ -1,4 +1,5 @@
 #include "tone.gdshaderinc"
+#include "weather.gdshaderinc"
 
 // Cartes du terrain et couverture végétale, partagées par le sol, les plantes et les objets.
 uniform sampler2D map_a : filter_linear, repeat_disable; // hauteur, humidité, ruissellement, roche
@@ -10,7 +11,7 @@ vec2 map_uv(vec2 w) {
 }
 
 float river_level(float z) {
-	return 0.003 * z;
+	return 0.003 * z + wx_river;
 }
 
 // Part du sol couverte d'herbe : ni roche, ni grève, ni pente raide.
