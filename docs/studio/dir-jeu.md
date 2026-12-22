@@ -13,9 +13,13 @@ Décisions 66 à 71. Après les lots 1 à 3, ces deux specs passent devant le re
 
 ## État
 
-- 22/12/2026 : tableau écrit à la lecture seule, rien lancé. **Aucun agent de code tant que le producteur n'a pas dit « feu vert »** (quatre agents de l'ancienne organisation écrivent encore).
-- En cours : rien.
-- Fait : rien.
+- 22/12/2026, après-midi : **feu vert reçu**. Tom a joué à la main : « bonne ébauche ». Ses retours passent devant les lots prévus.
+- **En cours (trois agents)** :
+  - **Lot A, cellule plus douce** (`sim-dev`, Opus, `crates/core_sim/**`) : rythme ralenti, poursuivants qu'on peut semer (vitesse, essoufflement, abandon, détection), plus de nourriture, enquête sur « je ne peux plus manger ni regagner d'énergie vers la troisième évolution », raison du refus de manger exposée. Suite : pont (`dir-technique`), puis affichage de la raison (`godot/game/`).
+  - **Lot C, options** (`hud-dev`, Sonnet, `godot/ui/**`) : panneau Commandes (sensibilités par axe, inversions, zones mortes) et panneau Image (préréglages Bas à Ultra et chaque réglage à part). Clés `look_*`, `invert_*`, `dead_*`, `video_*` dans `ui/settings.gd` ; ombres, herbe, nuages, effets à brancher par `dir-monde` et `dir-technique`.
+  - **Lot B, caméra de la rive** (`godot-dev`, Sonnet, `godot/shore/**`) : un seul script de caméra, suivi stable, pas de roulis en vol, recul borné, inversion verticale en option.
+- Ensuite, dans l'ordre : affichage « pourquoi je ne peux pas manger ceci », lots 1 et 2, tranche 1 de la Donne (spec 012), tranche 1 de la Trame (spec 011). À moi aussi sur la rive : chasseurs absents, rien à faire en vol, allures invisibles.
+- Fait : tableau, specs 011 et 012, décisions 66 à 71.
 
 ## Cap
 
