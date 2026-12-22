@@ -203,14 +203,15 @@ static func _stone(
 
 
 ## Quelques galets et éclats parmi des grains, à demi enterrés. `levels` : finesse des gros.
-static func pebbles(rng: RandomNumberGenerator, levels: int, stones: int, gravel: int) -> ArrayMesh:
+static func pebbles(rng: RandomNumberGenerator, levels: int, stones: int, gravel: int, small := 0.0) -> ArrayMesh:
 	var b := Shapes.Builder.new()
 	var fine := _sphere(levels)
+	var lesser := _sphere(maxi(levels - 1, 0))
 	var grain := _sphere(maxi(levels - 2, 0))
 	for i in stones:
 		var size := 0.011 + 0.030 * pow(rng.randf(), 2.2)
 		var at := Vector3(rng.randf_range(-0.24, 0.24), -size * 0.08, rng.randf_range(-0.24, 0.24))
-		_stone(b, rng, fine, at, size, rng.randf() < 0.3)
+		_stone(b, rng, lesser if size < small else fine, at, size, rng.randf() < 0.3)
 	for i in gravel:
 		var size := rng.randf_range(0.004, 0.011)
 		var at := Vector3(rng.randfn() * 0.14, size * 0.25, rng.randfn() * 0.14)
@@ -227,7 +228,8 @@ static func _branch(
 	thick: float,
 	tip: float,
 	tone: Color,
-	sides: int
+	sides: int,
+	drawn: int
 ) -> void:
 	var previous := -1
 	var side := Vector3.UP
@@ -265,21 +267,26 @@ static func _branch(
 		)
 		var heart := b.point(path[i] + forward * radii[i] * 0.4, forward, Vector2(-1, 0), wood)
 		var first := b.vertices.size()
+		# Autant de tirages que la version fine (`drawn` pans) : la suite du hasard ne bouge pas.
+		var longs := PackedFloat32Array()
+		var darks := PackedFloat32Array()
+		for k in drawn + 1:
+			longs.append(rng.randf_range(0.0, 1.4) if k % 2 else 0.0)
+			darks.append(rng.randf() * 0.5)
 		for k in sides + 1:
 			var angle := TAU * k / sides
 			var out := across * cos(angle) + up * sin(angle)
-			var long := rng.randf_range(0.0, 1.4) if k % 2 else 0.0
 			b.point(
-				path[i] + out * radii[i] * 0.96 + forward * radii[i] * long,
+				path[i] + out * radii[i] * 0.96 + forward * radii[i] * longs[k],
 				(forward + out * 0.6).normalized(),
 				Vector2(-1, 0),
-				wood.darkened(rng.randf() * 0.5)
+				wood.darkened(darks[k])
 			)
 		for k in sides:
 			b.triangle(heart, first + k, first + k + 1)
 
 
-static func twigs(rng: RandomNumberGenerator, count: int, bleached: bool) -> ArrayMesh:
+static func twigs(rng: RandomNumberGenerator, count: int, bleached: bool, sides := 6) -> ArrayMesh:
 	var b := Shapes.Builder.new()
 	var tones := [
 		Color(0.090, 0.062, 0.042, 0.1),
@@ -311,7 +318,7 @@ static func twigs(rng: RandomNumberGenerator, count: int, bleached: bool) -> Arr
 			at += Vector3(cos(turn), 0.0, sin(turn)) * long / steps
 			at.y = thick * rng.randf_range(0.6, 1.0)
 			path.append(at)
-		_branch(b, rng, path, thick, thick * rng.randf_range(0.5, 0.8), tone, 6)
+		_branch(b, rng, path, thick, thick * rng.randf_range(0.5, 0.8), tone, sides, 6)
 		for fork in rng.randi_range(0, 2):
 			var i := rng.randi_range(2, steps - 2)
 			var way := turn + rng.randf_range(0.5, 1.1) * (1.0 if rng.randf() < 0.5 else -1.0)
@@ -321,7 +328,7 @@ static func twigs(rng: RandomNumberGenerator, count: int, bleached: bool) -> Arr
 			var end := mid + step.rotated(Vector3.UP, rng.randf_range(-0.5, 0.5))
 			end.y = thick * 0.5 + rng.randf() * 0.012
 			_branch(
-				b, rng, PackedVector3Array([path[i], mid, end]), thick * 0.55, thick * 0.28, tone, 5
+				b, rng, PackedVector3Array([path[i], mid, end]), thick * 0.55, thick * 0.28, tone, sides - 1, 5
 			)
 	return b.commit(ArrayMesh.new())
 
@@ -385,7 +392,7 @@ static func leaves(rng: RandomNumberGenerator, count: int, rings: int, cross: in
 
 
 ## Coussins de mousse : bosses inégales hérissées de pousses courtes.
-static func moss(rng: RandomNumberGenerator, cushions: int, levels: int, shoots: int) -> ArrayMesh:
+static func moss(rng: RandomNumberGenerator, cushions: int, levels: int, shoots: int, keep := 1.0, broad := 1.0) -> ArrayMesh:
 	var b := Shapes.Builder.new()
 	var ball := _sphere(levels)
 	for c in cushions:
@@ -438,13 +445,16 @@ static func moss(rng: RandomNumberGenerator, cushions: int, levels: int, shoots:
 			)
 			var side := (
 				lean.cross(Vector3(rng.randfn(), 0.3, rng.randfn())).normalized()
-				* rng.randf_range(0.0014, 0.0028)
+				* rng.randf_range(0.0014, 0.0028) * broad
 			)
 			var tall := rng.randf_range(0.006, 0.014)
 			var tip := Color(0.13, 0.17, 0.028, 0.0).lerp(
 				Color(0.19, 0.14, 0.040, 0.0), rng.randf() * rng.randf()
 			)
 			var base := Color(green.r * 0.7, green.g * 0.7, green.b * 0.7, 0.0)
+			# Une pousse sur `1 / keep` est dessinée ; toutes sont tirées, le hasard reste le même.
+			if int((s + 1) * keep) == int(s * keep):
+				continue
 			var a := b.point(foot - side, out, Vector2.ZERO, base)
 			b.point(foot + side, out, Vector2.ZERO, base)
 			b.point(foot + lean * tall, out, Vector2.ZERO, tip)

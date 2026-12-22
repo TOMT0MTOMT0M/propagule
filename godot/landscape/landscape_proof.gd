@@ -38,10 +38,10 @@ const SKY_SHARED := [
 ]
 
 const PROFILES := [
-	{"name": "bas", "contact": false, "scale": 0.5, "sdfgi": false, "ssil": false, "ssao": false, "fog": false, "shadow": 2048, "reach": 110.0, "density": 0.40, "spread": 0.65, "blades": false, "rays": 0, "dof": false, "hex_tiling": false, "sky_reflection": false, "tint": false, "vignette": false, "grain": false},
-	{"name": "moyen", "contact": true, "scale": 0.59, "sdfgi": false, "ssil": false, "ssao": true, "fog": true, "shadow": 2048, "reach": 150.0, "density": 0.65, "spread": 0.8, "blades": false, "rays": 14, "dof": false, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true},
-	{"name": "eleve", "contact": true, "scale": 0.67, "sdfgi": true, "ssil": false, "ssao": true, "fog": true, "shadow": 4096, "reach": 190.0, "density": 0.85, "spread": 1.0, "blades": true, "rays": 22, "dof": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true},
-	{"name": "ultra", "contact": true, "scale": 1.0, "sdfgi": true, "ssil": true, "ssao": true, "fog": true, "shadow": 8192, "reach": 240.0, "density": 1.0, "spread": 1.25, "blades": true, "rays": 32, "dof": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true},
+	{"name": "bas", "lod_px": 2.0, "blade_lod": true, "litter_lod": true, "plant_shade": 10.0, "grass_shade": 11.0, "prop_shade": 10.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": false, "scale": 0.5, "sdfgi": false, "ssil": false, "ssao": false, "fog": false, "shadow": 2048, "reach": 110.0, "density": 0.40, "spread": 0.65, "blades": false, "rays": 0, "dof": false, "hex_tiling": false, "sky_reflection": false, "tint": false, "vignette": false, "grain": false},
+	{"name": "moyen", "lod_px": 1.5, "blade_lod": true, "litter_lod": true, "plant_shade": 12.0, "grass_shade": 12.0, "prop_shade": 12.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": true, "scale": 0.59, "sdfgi": false, "ssil": false, "ssao": true, "fog": true, "shadow": 2048, "reach": 150.0, "density": 0.65, "spread": 0.8, "blades": false, "rays": 14, "dof": false, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true},
+	{"name": "eleve", "lod_px": 1.5, "blade_lod": true, "litter_lod": true, "plant_shade": 16.0, "grass_shade": 11.5, "prop_shade": 14.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": true, "scale": 0.67, "sdfgi": true, "ssil": false, "ssao": true, "fog": true, "shadow": 4096, "reach": 190.0, "density": 0.85, "spread": 1.0, "blades": true, "rays": 22, "dof": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true},
+	{"name": "ultra", "lod_px": 1.0, "blade_lod": false, "litter_lod": false, "plant_shade": 0.0, "grass_shade": 17.0, "prop_shade": 45.0, "far_cells": 128, "ground_proxy": false, "river_lod": false, "shadow_proxy": false, "caster_min": 0.12, "contact": true, "scale": 1.0, "sdfgi": true, "ssil": true, "ssao": true, "fog": true, "shadow": 8192, "reach": 240.0, "density": 1.0, "spread": 1.25, "blades": true, "rays": 32, "dof": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true},
 ]
 
 ## Les clés de `PROFILES` que le joueur peut régler une à une (`VideoSettings.value`), dans
@@ -68,6 +68,9 @@ const OPTIONS := [
 	{"key": "grain", "label": "Grain de l'image", "type": "bool"},
 ]
 
+## Clés de `PROFILES` qui ne règlent que la quantité de géométrie (docs/monde/triangles-de-la-rive.md).
+const GEOMETRY_KEYS := ["lod_px", "blade_lod", "litter_lod", "plant_shade", "grass_shade", "prop_shade", "far_cells", "ground_proxy", "river_lod", "shadow_proxy", "caster_min"]
+
 ## Étapes de construction, dans l'ordre : identifiant, libellé, poids (dixièmes de seconde), méthode.
 const STAGES := [
 	[&"shore.matter", "Les matières", 4.0, &"_stage_matter"],
@@ -87,6 +90,7 @@ var deferred_build := false
 var ground: Node3D
 var _cover: Node3D
 var _remains: Node3D
+var _features: Node3D
 var walker: Node3D
 var layers := DetailLayers.new()
 var trail: Node
@@ -256,9 +260,9 @@ func _stage_water(step: BakeStep) -> void:
 
 
 func _stage_features(_step: BakeStep) -> void:
-	var features: Node3D = Features.new()
-	add_child(features)
-	await features.build(self)
+	_features = Features.new()
+	add_child(_features)
+	await _features.build(self)
 
 
 func _stage_river(_step: BakeStep) -> void:
@@ -367,6 +371,7 @@ func set_quality(index: int) -> void:
 	_water.set_shader_parameter("sky_reflection", 1.0 if profile.sky_reflection else 0.0)
 	_cover.set_quality(profile.density, profile.spread, profile.blades)
 	_profile = profile
+	apply_geometry(profile)
 	# Les ombres de contact du moteur (4.8) remplacent la passe maison quand le réglage de projet est actif.
 	_contact.enabled = profile.contact and not ProjectSettings.get_setting("rendering/lights_and_shadows/contact_shadow/enabled", false)
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if index >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -375,6 +380,17 @@ func set_quality(index: int) -> void:
 	RenderingServer.environment_set_sdfgi_ray_count(RenderingServer.ENV_SDFGI_RAY_COUNT_8 if index < 3 else RenderingServer.ENV_SDFGI_RAY_COUNT_16)
 	RenderingServer.environment_set_sdfgi_frames_to_update_light(RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_8_FRAMES)
 	_reach_changed()
+
+
+## La part géométrique d'un profil : niveaux de détail, maillages allégés, doubles d'ombre.
+func apply_geometry(profile: Dictionary) -> void:
+	get_viewport().mesh_lod_threshold = profile.lod_px
+	_cover.set_geometry(profile.blade_lod, profile.litter_lod, profile.plant_shade, profile.grass_shade)
+	undergrowth.set_geometry(profile.prop_shade)
+	ground.set_geometry(profile.far_cells, profile.ground_proxy)
+	river.set_geometry(not profile.river_lod, 0.5 if profile.river_lod else 1.0)
+	_remains.set_geometry(profile.shadow_proxy, profile.caster_min)
+	_features.set_geometry(profile.shadow_proxy)
 
 
 ## Relit tous les réglages vidéo du joueur (le menu l'appelle après un changement).

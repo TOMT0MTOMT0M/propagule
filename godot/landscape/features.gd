@@ -20,6 +20,14 @@ func build(land: Node3D) -> void:
 		call("_" + name)
 
 
+## Les grosses pièces (ville, glace, basalte) confient leur ombre à un double allégé.
+func set_geometry(shadow_proxy: bool) -> void:
+	for child in get_children():
+		var node := child as MeshInstance3D
+		if node != null and node.mesh is ArrayMesh and (node.mesh as ArrayMesh).surface_get_array_index_len(0) >= 3000:
+			_land._remains.shadow_double(node, shadow_proxy)
+
+
 func _bank(z: float, out: float, way: float) -> Vector2:
 	return Vector2(_ground.river_x(z) + way * (_ground.river_half(z) + out), z)
 

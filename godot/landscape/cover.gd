@@ -49,6 +49,14 @@ var _far_cells: Array[MultiMeshInstance3D] = []
 var _density := 1.0
 var _reach := 1.0
 var _shadows := true
+## Géométrie allégée (clés de profil, voir docs/monde/triangles-de-la-rive.md).
+var _plant_shade := 0.0
+var _grass_shade := 17.0
+## Couverture maximale par case de 4 m (pré, roseaux, fougères) : `ground.cover_cells`.
+var _cells: Array[PackedFloat32Array] = []
+
+## Familles dont le shader écarte une touffe quand son tirage dépasse la couverture du terrain.
+const COVERED := {"micro": 0, "near": 0, "shade": 0, "mid": 0, "far": 0, "sweep": 0, "reeds": 1, "ferns": 2}
 
 
 func build(ground: Node3D, trail: Node, plants: Texture2DArray, plant_detail: Texture2DArray, bark: ShaderMaterial) -> void:
@@ -58,16 +66,33 @@ func build(ground: Node3D, trail: Node, plants: Texture2DArray, plant_detail: Te
 	_plant_detail = plant_detail
 	_rng.seed = 2200
 	KINDS = Place.kinds(BASE)
+	_cells = _ground.cover_cells(minf(Place.get_value("meadow"), 1.0))
 	# Du brin isolé à la touffe d'un seul triangle par brin : chaque rang relaie le précédent.
+	var state := _rng.state
 	_bed("micro", Shapes.tuft(_rng, 9, 6, 0.30, 0.0050, 0.05), _grass(0.0), 150.0, Vector4(-1, 0, 2.6, 3.8), 2.0, Shade.NONE)
+	_lighten(Shapes.tuft(_again(state), 9, 4, 0.30, 0.0050, 0.05))
+	state = _rng.state
 	_bed("near", Shapes.tuft(_rng, 11, 3, 0.33, 0.0062, 0.07), _grass(0.0), 105.0, Vector4(-1, 0, 7.5, 11.0), 4.0, Shade.NONE)
+	_lighten(Shapes.tuft(_again(state), 11, 2, 0.33, 0.0062, 0.07))
 	_bed("shade", Shapes.tuft(_rng, 7, 2, 0.33, 0.009, 0.10), _grass(0.0), 24.0, Vector4(-1, 0, 11, 17), 6.0, Shade.ONLY)
+	# Au-delà de quelques mètres : moins de brins, plus larges, même couvert.
+	state = _rng.state
 	_bed("mid", Shapes.tuft(_rng, 9, 2, 0.34, 0.0125, 0.12), _grass(0.0), 34.0, Vector4(6.5, 10.5, 22, 31), 8.0, Shade.NONE)
+	_lighten(Shapes.tuft(_again(state), 7, 2, 0.34, 0.016, 0.12))
+	state = _rng.state
 	_bed("far", Shapes.tuft(_rng, 9, 1, 0.36, 0.030, 0.24), _grass(0.0), 11.0, Vector4(20, 30, 50, 68), 16.0, Shade.NONE)
+	_lighten(Shapes.tuft(_again(state), 6, 1, 0.36, 0.044, 0.24))
+	state = _rng.state
 	_bed("sweep", Shapes.tuft(_rng, 7, 1, 0.40, 0.085, 0.45), _grass(0.0), 2.6, Vector4(46, 66, 120, 165), 32.0, Shade.NONE)
+	_lighten(Shapes.tuft(_again(state), 6, 1, 0.40, 0.098, 0.45))
+	state = _rng.state
 	_bed("reeds", Shapes.tuft(_rng, 7, 3, 0.95, 0.013, 0.07), _grass(1.0), 5.0, Vector4(-1, 0, 45, 62), 16.0, Shade.CAST)
+	_shadow_double(Shapes.tuft(_again(state), 7, 2, 0.95, 0.015, 0.07))
+	state = _rng.state
 	_bed("ferns", Shapes.fern(_rng, 11, 6), _foliage(0.0, true, Vector2(26, 38), 0.0), 1.2, Vector4(-1, 0, 26, 38), 12.0, Shade.CAST)
 	_beds[-1].material.set_shader_parameter("translucency", 0.45)
+	_lighten(Shapes.fern(_again(state), 11, 4))
+	_shadow_double(Shapes.fern(_again(state), 11, 3))
 	_bed("carpet", Shapes.ground_leaves(_rng, 3), _foliage(5.0, true, Vector2(12, 18), 1.0), 30.0, Vector4(-1, 0, 12, 18), 6.0, Shade.NONE)
 	_beds[-1].material.set_shader_parameter("translucency", 0.45)
 	await _woods(bark)
@@ -81,10 +106,64 @@ func set_quality(density: float, reach: float, shadows: bool) -> void:
 	_apply()
 
 
+## Géométrie selon le profil : brins à moins de segments, ombres des plantes hautes portées par un
+## double allégé et court (`plant_shade` en mètres ; 0 : la plante projette elle-même, sur toute sa
+## portée), fin de l'ombre de l'herbe.
+func set_geometry(light_blades: bool, light_litter: bool, plant_shade: float, grass_shade: float) -> void:
+	_plant_shade = plant_shade
+	_grass_shade = grass_shade
+	for bed in _beds:
+		if bed.meshes.size() > 1:
+			var light: bool = light_litter if bed.litter else light_blades
+			for multimesh: MultiMesh in bed.sets:
+				multimesh.mesh = bed.meshes[1 if light else 0]
+	_apply()
+
+
+## Maillage allégé de la dernière famille de brins posée.
+func _lighten(light: Mesh) -> void:
+	_beds[-1].meshes.append(light)
+
+
+## Maillage allégé d'une famille du sol (undergrowth.gd) : la dernière posée, ou celle qui porte `full`.
+func set_light_mesh(light: Mesh, full: Mesh = null) -> void:
+	var bed: Dictionary = _beds[-1]
+	for other in _beds:
+		if full != null and other.meshes[0] == full:
+			bed = other
+	bed.meshes.append(light)
+	bed.litter = true
+
+
+## Le même hasard, rejoué pour la version allégée d'un maillage : mêmes brins, moins de segments.
+func _again(state: int) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.state = state
+	return rng
+
+
+## Double d'ombre d'une famille : mêmes plantes aux mêmes places, maillage léger, portée courte.
+func _shadow_double(mesh: Mesh) -> void:
+	var owner: Dictionary = _beds[-1]
+	var sets: Array[MultiMesh] = []
+	for source: MultiMesh in owner.sets:
+		var copy := source.duplicate() as MultiMesh
+		copy.mesh = mesh
+		sets.append(copy)
+	var material := owner.material.duplicate() as ShaderMaterial
+	living.append(material)
+	owner.doubled = true
+	var none: Array[MultiMeshInstance3D] = []
+	var bed: Dictionary = owner.duplicate()
+	bed.merge({"name": owner.name + " ombre", "of": owner.name, "multimesh": sets[-1], "sets": sets, "meshes": [mesh], "nodes": none, "shade": Shade.ONLY, "material": material, "doubled": false}, true)
+	_beds.append(bed)
+
+
 ## Les distances de relais grandissent avec la créature : ce qui compte est la taille à l'écran.
 func set_scale_factor(layers: RefCounted) -> void:
 	for bed in _beds:
-		var live: float = layers.weight(bed.name) if layers.has(bed.name) else 1.0
+		var title: String = bed.of
+		var live: float = layers.weight(title) if layers.has(title) else 1.0
 		bed.live = live
 		bed.stretch = layers.stretch
 		bed.lead = bed.name in ["near", "mid", "far"] and not layers.alive({"near": "micro", "mid": "near", "far": "mid"}[bed.name])
@@ -100,11 +179,17 @@ func _apply() -> void:
 	for bed in _beds:
 		var k: float = _reach * bed.stretch
 		var fade: Vector4 = bed.fade * k
+		var double: bool = bed.name != bed.of
+		if bed.name == "shade":
+			fade = Vector4(-1.0, 0.0, _grass_shade * 0.65, _grass_shade) * k
+		elif double:
+			fade = Vector4(-1.0, 0.0, minf(_plant_shade * 0.7, bed.fade.z), minf(_plant_shade, bed.fade.w)) * k
 		if bed.lead:
 			fade.x = -1.0
 			fade.y = 0.0
-		bed.multimesh.visible_instance_count = int(bed.multimesh.instance_count * _density * bed.live)
-		bed.on = bed.live > 0.0 and (_shadows or bed.shade != Shade.ONLY)
+		for multimesh: MultiMesh in bed.sets:
+			multimesh.visible_instance_count = int(multimesh.instance_count * _density * bed.live)
+		bed.on = bed.live > 0.0 and (_shadows or bed.shade != Shade.ONLY) and (not double or _plant_shade > 0.0)
 		bed.span = fade.w
 		# Le shader écrase tout brin hors de [x, w], à 12 % près (0,88 à 1,12) : au-delà, la tuile
 		# entière peut ne pas être dessinée.
@@ -149,8 +234,11 @@ func _lay(bed: Dictionary) -> void:
 		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		add_child(node)
 		nodes.append(node)
+	var cast: int = MODES[bed.shade] if _shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if bed.doubled and _plant_shade > 0.0:
+		cast = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for node in nodes:
-		node.cast_shadow = MODES[bed.shade] if _shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.cast_shadow = cast
 	bed.at = Vector2i(1 << 20, 0)
 	bed.eye = Vector2(INF, INF)
 
@@ -208,6 +296,13 @@ func _settle(bed: Dictionary, node: MultiMeshInstance3D, tile: Vector2i, _half: 
 	if bed.name == "reeds":
 		wet = heights.x > level + 0.6 or heights.y < level - 0.35
 	var dry: bool = heights.x <= heights.y and not wet
+	# Seules les touffes dont le tirage reste sous la couverture de la tuile sont envoyées au GPU.
+	var rank: int = bed.sets.size() - 1
+	if dry and bed.sets.size() > 1:
+		var most := _most(_cells[COVERED[bed.of]], corner, size)
+		dry = most > 0.001
+		rank = clampi(ceili((most + 0.1) * 4.0) - 1, 0, 3)
+	node.multimesh = bed.sets[rank]
 	node.set_meta("dry", dry)
 	node.visible = dry
 	if not dry:
@@ -273,11 +368,46 @@ func add_bed(title: String, mesh: Mesh, material: ShaderMaterial, per_m2: float,
 		for k in 4:
 			data[i * 16 + 12 + k] = _rng.randf()
 	multimesh.buffer = data
+	var sets: Array[MultiMesh] = [multimesh]
+	if title in COVERED:
+		sets = _ranked(multimesh, data)
 	var nodes: Array[MultiMeshInstance3D] = []
 	_beds.append({
 		"name": title, "multimesh": multimesh, "nodes": nodes, "size": size, "shade": shade, "material": material,
+		"sets": sets, "meshes": [mesh], "of": title, "doubled": false, "litter": false,
 		"fade": fade, "at": Vector2i(1 << 20, 0), "eye": Vector2(INF, INF), "ring": Vector2.ZERO, "side": 0, "span": 0.0, "on": false, "live": 1.0, "stretch": 1.0, "lead": false,
 	})
+
+
+## Quatre préfixes d'une famille : les touffes de tirage sous 0,25, 0,5, 0,75, puis toutes.
+func _ranked(full: MultiMesh, data: PackedFloat32Array) -> Array[MultiMesh]:
+	var out: Array[MultiMesh] = []
+	for limit: float in [0.25, 0.5, 0.75]:
+		var kept := PackedFloat32Array()
+		for i in full.instance_count:
+			if data[i * 16 + 12] <= limit:
+				kept.append_array(data.slice(i * 16, i * 16 + 16))
+		var part := MultiMesh.new()
+		part.transform_format = MultiMesh.TRANSFORM_3D
+		part.use_custom_data = true
+		part.mesh = full.mesh
+		part.instance_count = kept.size() / 16
+		if not kept.is_empty():
+			part.buffer = kept
+		out.append(part)
+	out.append(full)
+	return out
+
+
+func _most(cells: PackedFloat32Array, corner: Vector2, size: float) -> float:
+	var side := int(_ground.NEAR_SIZE / _ground.CELL)
+	var first := Vector2i(((corner / _ground.NEAR_SIZE + Vector2.ONE * 0.5) * side).floor())
+	var last := Vector2i((((corner + Vector2.ONE * size) / _ground.NEAR_SIZE + Vector2.ONE * 0.5) * side).ceil())
+	var most := 0.0
+	for cz in range(clampi(first.y, 0, side - 1), clampi(last.y, 1, side)):
+		for cx in range(clampi(first.x, 0, side - 1), clampi(last.x, 1, side)):
+			most = maxf(most, cells[cz * side + cx])
+	return most
 
 
 func _woods(bark: ShaderMaterial) -> void:

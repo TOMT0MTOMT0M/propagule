@@ -17,6 +17,9 @@ var rise := 0.0
 var obstacles: Array[Vector3] = []
 
 var _data := PackedFloat32Array()
+var _blocks: Array[MeshInstance3D] = []
+## Blocs dont le sommet reste sous l'eau.
+var _drowned: Array[MeshInstance3D] = []
 var _ground: Node3D
 
 
@@ -159,6 +162,17 @@ func _place(rocks: Array, stone: Material) -> void:
 		)
 		node.visibility_range_end = clampf(spot.z * 300.0, 30.0, 150.0)
 		add_child(node)
+		_blocks.append(node)
+		if node.position.y + spot.z * 0.6 < Ground.water_y(spot.y) - 0.05:
+			_drowned.append(node)
 		# Seul ce qui affleure brise la surface.
 		if node.position.y + spot.z * 0.6 > Ground.water_y(spot.y) - 0.05:
 			obstacles.append(spot)
+
+
+## Géométrie selon le profil : ombre des blocs noyés, finesse de tous les blocs.
+func set_geometry(drowned_shadows: bool, detail: float) -> void:
+	for node in _blocks:
+		node.lod_bias = detail
+	for node in _drowned:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if drowned_shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

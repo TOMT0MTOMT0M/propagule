@@ -9,6 +9,10 @@ const Place := preload("place.gd")
 const RUIN_Z := -9.0
 
 ## Obstacles pour la doublure de créature : x, z, rayon.
+## Rayon à partir duquel une pierre reçoit un double d'ombre.
+const BIG_STONE := 0.3
+
+var _stones: Array[MeshInstance3D] = []
 var blockers: Array[Vector3] = []
 var ruin_spot := Vector3.ZERO
 
@@ -270,6 +274,42 @@ func _with_lods(builder: Shapes.Builder) -> ArrayMesh:
 	return importer.get_mesh()
 
 
+## Géométrie selon le profil : les blocs et les pièces de béton confient leur ombre à un double
+## allégé (`shadow_proxy`) ; les pierres plus petites que `caster_min` n'en projettent pas.
+func set_geometry(shadow_proxy: bool, caster_min: float) -> void:
+	for i in _stones.size():
+		# Un gîte ou un lieu a pu retirer la pierre depuis.
+		if not is_instance_valid(_stones[i]):
+			continue
+		var node: MeshInstance3D = _stones[i]
+		if node.basis.x.length() < BIG_STONE:
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if node.basis.x.length() < caster_min else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for child in get_children():
+		var node := child as MeshInstance3D
+		if node != null and (node.mesh in pieces or (node.mesh in rocks and node.basis.x.length() >= BIG_STONE)):
+			shadow_double(node, shadow_proxy)
+
+
+## Le même maillage en ombre seule, à un niveau de détail bien plus grossier ; fils du nœud, il
+## part avec lui.
+func shadow_double(node: MeshInstance3D, on: bool) -> void:
+	var twin := node.get_node_or_null(^"ombre") as MeshInstance3D
+	if twin == null:
+		if not on or node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_ON:
+			return
+		twin = MeshInstance3D.new()
+		twin.name = "ombre"
+		twin.mesh = node.mesh
+		twin.material_override = node.material_override
+		twin.lod_bias = 0.25
+		twin.visibility_range_end = node.visibility_range_end
+		twin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+		twin.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		node.add_child(twin)
+	twin.visible = on
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if on else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
 func _scatter_rocks(rocks: Array[ArrayMesh]) -> void:
 	var stone := material(2, 0.5, 0.50, 0.35, 0.22, 0.9)
 	var spots: Array = []
@@ -330,6 +370,7 @@ func _scatter_rocks(rocks: Array[ArrayMesh]) -> void:
 		node.material_override = stone
 		node.transform = spot
 		var size := spot.basis.x.length()
+		_stones.append(node)
 		node.lod_bias = 0.8 if size > 0.4 else 0.6
 		node.visibility_range_end = clampf(size * 260.0, 18.0, 400.0)
 		if size < 0.12:

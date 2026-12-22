@@ -14,6 +14,7 @@ Pages de la direction Monde (paysage, ciel, eau, météo, globe). Écrites le 22
 | [sol-de-pres.md](sol-de-pres.md) | semis du sous-bois : galets, brindilles, litière, mousse |
 | [moteur-de-traces.md](moteur-de-traces.md) | la carte unique des traces, sa lecture par matière, le registre des corps, `matter_at` |
 | [modeles-et-blender.md](modeles-et-blender.md) | pose et ancrage des pierres, formes des abris, pied des troncs, essai Blender |
+| [triangles-de-la-rive.md](triangles-de-la-rive.md) | comptes de triangles par famille, clés de géométrie par profil, reste à faire |
 
 ## Pages encore à écrire, par les lots en cours
 

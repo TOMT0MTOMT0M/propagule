@@ -26,6 +26,8 @@ var _rock: ShaderMaterial
 var _moss: Array[ArrayMesh] = []
 var _moss_skin: ShaderMaterial
 var _canopy_texture: ImageTexture
+## Comestibles et leur double d'ombre.
+var _shaded: Array[MeshInstance3D] = []
 
 
 func build(ground: Node3D, cover: Node3D, remains: Node3D, start: Vector2) -> void:
@@ -52,6 +54,16 @@ func set_scale_factor(layers: RefCounted) -> void:
 		(node.material_override as ShaderMaterial).set_shader_parameter(
 			"box", 4.0 * clampf(layers.ratio, 0.3, 1.5)
 		)
+
+
+## Jusqu'où (m) les comestibles projettent une ombre, par un double qui ne fait que cela.
+func set_geometry(prop_shade: float) -> void:
+	for node in _shaded:
+		var near: bool = prop_shade < node.visibility_range_end
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if near else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var twin := node.get_child(0) as MeshInstance3D
+		twin.visible = near
+		twin.visibility_range_end = prop_shade
 
 
 func follow(eye: Vector3) -> void:
@@ -363,7 +375,7 @@ func _grow_edibles(start: Vector2) -> void:
 		for i in _rng.randi_range(2, 3):
 			var at := centre + Vector2(_rng.randfn(), _rng.randfn()) * 0.22 * float(i > 0)
 			var p := Vector3(at.x, _ground.height(at.x, at.y), at.y)
-			_place(
+			var node := _place(
 				meshes[kind][_rng.randi_range(0, 2)],
 				skins[kind],
 				p,
@@ -371,6 +383,14 @@ func _grow_edibles(start: Vector2) -> void:
 				_rng.randf_range(0.8, 1.2),
 				45.0
 			)
+			var twin := MeshInstance3D.new()
+			twin.mesh = node.mesh
+			twin.material_override = node.material_override
+			twin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			twin.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			twin.visible = false
+			node.add_child(twin)
+			_shaded.append(node)
 			edibles.append([p, kind])
 
 
@@ -718,9 +738,12 @@ func _pair(
 
 ## Tuiles qui suivent la caméra, comme le pré (cover.gd).
 func _litter() -> void:
+	var state := _rng.state
+	var leaves := Forms.leaves(_rng, 11, 11, 5)
+	var light_leaves := Forms.leaves(_again(state), 11, 9, 3)
 	_pair(
 		"litter",
-		[Forms.leaves(_rng, 11, 11, 5), Forms.leaves(_rng, 9, 3, 3)],
+		[leaves, Forms.leaves(_rng, 9, 3, 3)],
 		0,
 		3,
 		Vector2(7.0, 6.0),
@@ -728,9 +751,13 @@ func _litter() -> void:
 		Vector2(11.0, 15.0),
 		Vector2(3.0, 4.0)
 	)
+	_cover.set_light_mesh(light_leaves, leaves)
+	state = _rng.state
+	var sticks := Forms.twigs(_rng, 3, false)
+	var light_sticks := Forms.twigs(_again(state), 3, false, 4)
 	_pair(
 		"twigs",
-		[Forms.twigs(_rng, 3, false), Forms.twigs(_rng, 2, false)],
+		[sticks, Forms.twigs(_rng, 2, false)],
 		1,
 		2,
 		Vector2(2.2, 1.6),
@@ -738,9 +765,17 @@ func _litter() -> void:
 		Vector2(12.0, 17.0),
 		Vector2(4.0, 6.0)
 	)
+	_cover.set_light_mesh(light_sticks, sticks)
+	state = _rng.state
+	var stones := Forms.pebbles(_rng, 2, 6, 14)
+	# Seuls les plus gros galets gardent leur finesse.
+	var light_stones := Forms.pebbles(_again(state), 2, 6, 14, 0.024)
+	state = _rng.state
+	var far_stones := Forms.pebbles(_rng, 1, 5, 0)
+	var light_far := Forms.pebbles(_again(state), 0, 5, 0)
 	_pair(
 		"pebbles",
-		[Forms.pebbles(_rng, 2, 6, 14), Forms.pebbles(_rng, 1, 5, 0)],
+		[stones, far_stones],
 		2,
 		1,
 		Vector2(3.5, 2.2),
@@ -748,19 +783,28 @@ func _litter() -> void:
 		Vector2(9.0, 13.0),
 		Vector2(3.0, 6.0)
 	)
+	_cover.set_light_mesh(light_far, far_stones)
+	_cover.set_light_mesh(light_stones, stones)
+	state = _rng.state
+	var drift := Forms.twigs(_rng, 1, true)
+	var light_drift := Forms.twigs(_again(state), 1, true, 4)
 	_cover.add_bed(
 		"drift",
-		Forms.twigs(_rng, 1, true),
+		drift,
 		_textured(3, 2, 0.4),
 		5.0,
 		Vector4(-1, 0, 12, 17),
 		8.0,
 		0
 	)
+	_cover.set_light_mesh(light_drift)
 	# Les coussins font partie du tapis : même plage de taille que la litière.
+	state = _rng.state
+	var cushions := Forms.moss(_rng, 3, 2, 170)
+	var light_cushions := Forms.moss(_again(state), 3, 2, 170, 0.6, 1.3)
 	_pair(
 		"litter",
-		[Forms.moss(_rng, 3, 2, 170), Forms.moss(_rng, 3, 1, 0)],
+		[cushions, Forms.moss(_rng, 3, 1, 0)],
 		5,
 		4,
 		Vector2(1.6, 1.6),
@@ -768,7 +812,15 @@ func _litter() -> void:
 		Vector2(12.0, 16.0),
 		Vector2(3.0, 6.0)
 	)
+	_cover.set_light_mesh(light_cushions, cushions)
 	_cover.add_bed("fauna", _beetle(), _material(4, 0.0, 0.2), 0.35, Vector4(-1, 0, 6, 9), 4.0, 0)
+
+
+## Le même hasard, rejoué pour la version allégée d'un maillage.
+func _again(state: int) -> RandomNumberGenerator:
+	var rng := RandomNumberGenerator.new()
+	rng.state = state
+	return rng
 
 
 func _flying() -> void:

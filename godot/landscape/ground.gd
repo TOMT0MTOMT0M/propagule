@@ -29,6 +29,11 @@ var _far_extra: PackedFloat32Array
 var _lows := PackedFloat32Array()
 var _highs := PackedFloat32Array()
 var _distant: Array[GeometryInstance3D] = []
+## Dalles fines, leurs doubles d'ombre grossiers, et les dalles lointaines avec leurs deux maillages.
+var _fine: Array[MeshInstance3D] = []
+var _casters: Array[MeshInstance3D] = []
+var _wide: Array[MeshInstance3D] = []
+var _wide_meshes: Array[ArrayMesh] = []
 
 
 static func river_x(z: float) -> float:
@@ -81,16 +86,76 @@ func build(bake: RefCounted, layers: Texture2DArray, detail: Texture2DArray, pau
 	var fine := _grid(CHUNK, 128, 0.6)
 	var coarse := _grid(CHUNK, 32, 1.5)
 	var count := int(NEAR_SIZE / CHUNK)
+	var caster := _grid(CHUNK, 48, 1.5)
 	for z in count:
 		for x in count:
 			var corner := Vector2(x, z) * CHUNK - Vector2.ONE * NEAR_SIZE * 0.5
-			_tile(fine, corner, CHUNK, near_material, 0.0, 78.0)
+			_fine.append(_tile(fine, corner, CHUNK, near_material, 0.0, 78.0))
+			# Bien sous le sol vu : entre deux sommets écartés, sous un soleil rasant, il ne doit pas
+			# ombrer la surface fine (seules les berges et les bosses projettent encore).
+			var twin := _tile(caster, corner, CHUNK, near_material, 0.0, 78.0)
+			twin.position.y = -0.35
+			twin.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			twin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			twin.visible = false
+			_casters.append(twin)
 			_tile(coarse, corner, CHUNK, near_material, 78.0, 0.0)
 	var far_chunk := FAR_SIZE / 8.0
-	var wide := _grid(far_chunk, 128, 12.0)
+	_wide_meshes = [_grid(far_chunk, 128, 12.0), _grid(far_chunk, 64, 24.0)]
 	for z in 8:
 		for x in 8:
-			_tile(wide, Vector2(x, z) * far_chunk - Vector2.ONE * FAR_SIZE * 0.5, far_chunk, far_material, 0.0, 0.0)
+			_wide.append(_tile(_wide_meshes[0], Vector2(x, z) * far_chunk - Vector2.ONE * FAR_SIZE * 0.5, far_chunk, far_material, 0.0, 0.0))
+
+
+## Géométrie selon le profil : finesse des dalles lointaines, ombre du sol proche portée par un double
+## grossier (48 cases au lieu de 128).
+func set_geometry(far_cells: int, coarse_shadow: bool) -> void:
+	for node in _wide:
+		node.mesh = _wide_meshes[0 if far_cells >= 128 else 1]
+	for node in _fine:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if coarse_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	for node in _casters:
+		node.visible = coarse_shadow
+
+
+## Couverture maximale par case de 4 m, comme les shaders la calculent (ground.gdshaderinc, `meadow` ;
+## grass et foliage pour roseaux et fougères) : [pré, roseaux, fougères]. L'eau peut monter de 60 cm
+## ou baisser de 30 : les bornes sont prises larges.
+func cover_cells(site_meadow: float) -> Array[PackedFloat32Array]:
+	var side := int(NEAR_SIZE / CELL)
+	var out: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+	for map in out:
+		map.resize(side * side)
+	var texels := int(NEAR_RES * CELL / NEAR_SIZE) + 1
+	for cz in side:
+		for cx in side:
+			var first_x := int(cx * NEAR_RES * CELL / NEAR_SIZE) - 1
+			var first_z := int(cz * NEAR_RES * CELL / NEAR_SIZE) - 1
+			var grass := 0.0
+			var reeds := 0.0
+			var ferns := 0.0
+			for j in range(0, texels + 2, 3):
+				var z := clampi(first_z + j, 0, NEAR_RES - 1)
+				var level := 0.003 * ((z + 0.5) * NEAR_SIZE / NEAR_RES - NEAR_SIZE * 0.5)
+				for i in range(0, texels + 2, 3):
+					var at := (z * NEAR_RES + clampi(first_x + i, 0, NEAR_RES - 1)) * 4
+					var over := _near[at] - level
+					var damp := _near[at + 1]
+					var rock := _near[at + 3]
+					var patch := _near_extra[at + 3]
+					var slope := Vector2(_near_extra[at], _near_extra[at + 1]).length()
+					var meadow := (
+						smoothstep(0.30, 0.95, over + 0.3 + (patch - 0.5) * 0.7) * (1.0 - rock)
+						* lerpf(0.28, 1.0, smoothstep(0.20, 0.38, patch + damp * 0.25))
+						* smoothstep(1.05, 0.55, slope) * site_meadow
+					)
+					grass = maxf(grass, meadow)
+					ferns = maxf(ferns, meadow * smoothstep(0.42, 0.72, damp + (patch - 0.5) * 0.55))
+					reeds = maxf(reeds, smoothstep(-0.60, -0.35, over) * smoothstep(1.02, 0.72, over) * smoothstep(0.50, 0.62, patch) * (1.0 - rock))
+			out[0][cz * side + cx] = grass
+			out[1][cz * side + cx] = reeds
+			out[2][cz * side + cx] = ferns
+	return out
 
 
 ## Bosse douce et irrégulière, pentes recalculées, sol plus humide et sans roche.
@@ -248,7 +313,7 @@ func _material(a: Texture2D, b: Texture2D, size: float, layers: Texture2DArray, 
 	return material
 
 
-func _tile(mesh: Mesh, corner: Vector2, size: float, material: Material, from: float, to: float) -> void:
+func _tile(mesh: Mesh, corner: Vector2, size: float, material: Material, from: float, to: float) -> MeshInstance3D:
 	var node := MeshInstance3D.new()
 	node.mesh = mesh
 	node.material_override = material
@@ -264,6 +329,7 @@ func _tile(mesh: Mesh, corner: Vector2, size: float, material: Material, from: f
 	if size > 100.0 and (corner + Vector2.ONE * size * 0.5).length() > 1600.0:
 		_distant.append(node)
 	add_child(node)
+	return node
 
 
 ## Grille plate avec jupe : la hauteur vient du shader, la jupe (UV2.x) cache les raccords.
