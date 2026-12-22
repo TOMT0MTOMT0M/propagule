@@ -3,6 +3,7 @@
 # verrou out/studio/perf.lock (les directions n'ouvrent aucune fenêtre Godot tant qu'il existe),
 # lance le banc, et rejette le passage si une autre fenêtre Godot s'est ouverte pendant la mesure.
 # Usage : bash scripts/perf-bench.sh <nom> [arguments du banc, défaut : --bench=1,2]
+# --passes (banc seulement) : une ligne PASS par passe du moteur (temps de carte), par profil et par coupe.
 # PERF_GAME=1 : lance le vrai jeu (scène principale, pilote automatique, sonde) au lieu du banc ;
 #   résultat de la sonde dans out/studio/bench/<nom>.probe.txt, captures dans out/studio/bench/<nom>-shots.
 # PERF_PROJECT=<dossier godot d'un autre arbre> mesure un autre état (voir scripts/perf-ab.sh).
@@ -35,13 +36,21 @@ for try in 1 2 3 4 5; do
     SHOTS="--shots=$ABS/$NAME-shots"; [ "${PERF_SHOTS:-1}" = 0 ] && SHOTS=""
     timeout "${PERF_TIMEOUT:-900}" "$GODOT" --path "${PERF_PROJECT:-godot}" --max-fps 60 -- --autoplay --haste ${SHOTS:+"$SHOTS"} "--perf=$ABS/$NAME.probe.txt" "${ARGS[@]}" > "$OUT/$NAME.log" 2>&1
   else
-    timeout "${PERF_TIMEOUT:-600}" "$GODOT" --path "${PERF_PROJECT:-godot}" "$SCENE" -- "${ARGS[@]}" > "$OUT/$NAME.log" 2>&1
+    # --passes : les repères par passe du moteur n'existent qu'avec un débogueur branché ;
+    # scripts/debug-sink.py en tient lieu (il accepte la connexion et jette tout).
+    DEBUG=()
+    case " ${ARGS[*]} " in *" --passes "*)
+      python scripts/debug-sink.py 6017 & SINK=$!; sleep 1
+      DEBUG=(--remote-debug tcp://127.0.0.1:6017) ;;
+    esac
+    timeout "${PERF_TIMEOUT:-600}" "$GODOT" --path "${PERF_PROJECT:-godot}" "${DEBUG[@]}" "$SCENE" -- "${ARGS[@]}" > "$OUT/$NAME.log" 2>&1
+    [ -n "${SINK:-}" ] && kill "$SINK" 2>/dev/null
   fi
   kill $WATCH 2>/dev/null
   if [ -s "$OUT/$NAME.others" ]; then
     echo "PERF: POLLUTED try $try ($(wc -l < "$OUT/$NAME.others") samples with another window)"; sleep 20; continue
   fi
-  grep -E '^(BENCH|CUT)' "$OUT/$NAME.log"
+  grep -E '^(BENCH|CUT|PASS)' "$OUT/$NAME.log"
   [ "${PERF_GAME:-0}" = 1 ] && { sed -n 1,12p "$OUT/$NAME.probe.txt"; grep -c -E '^SCRIPT ERROR|^SHADER ERROR|^ERROR:' "$OUT/$NAME.log" | sed 's/^/errors: /'; }
   echo "PERF: CLEAN ($NAME, $(git rev-parse --short HEAD), $(date +%H:%M))" | tee -a "$OUT/$NAME.log"
   exit 0
