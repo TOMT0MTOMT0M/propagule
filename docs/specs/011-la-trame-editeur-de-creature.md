@@ -140,6 +140,10 @@ Placer est gratuit : c'est le cœur de l'écran. Grossir, ajouter et contredire 
 
 Pendant l'inspiration tenue : le contour de la cellule s'étire, les os se déposent le long de la trame, les muscles s'y enroulent, la peau se referme, les yeux s'ouvrent. Six secondes environ, calculée sur le vrai corps (pas un film), abrégée si on relâche puis reprend. Elle appartient à `dir-creatures`.
 
+## Son
+
+Prêt chez `dir-son` : `godot/audio/trame/trame_sound.gd` (un nœud à ajouter à l'écran). `open()` et `close()` à l'ouverture et à la fermeture ; `gesture(kind, cost)` à chaque geste (`&"diet"`, `&"mouth"`, `&"eyes"`, `&"frame"` ; `cost` de 0 à 1 = prix en étoffe rapporté au budget) ; `refuse()` quand le corps est trop cher. L'animation de construction (`dir-creatures`) appelle `stage_started`, `stage`, `stage_finished`, `bone_set`, `part_set` sur le même nœud. À l'étape `breath`, le nœud émet `breath_wanted` : le relier à la première inspiration de l'ambiance, sans rappeler `first_breath()` ailleurs pour cette sortie de l'eau.
+
 ## Données et règles
 
 - **Choix** : une petite structure d'entiers, `TrameChoices` (plan, trois proportions, bouche : place et taille, yeux : place, taille, paires, régime), une trentaine d'octets. Une place est la coordonnée de recette (segment, attache, angle) du point choisi sur une ligne de trame, renvoyée telle quelle. Les choix ne sont qu'une entrée de `compose` ; on peut les garder pour rouvrir l'écran, mais aucune règle ne les lit.
