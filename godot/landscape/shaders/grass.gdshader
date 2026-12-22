@@ -30,19 +30,30 @@ varying float rise; // hauteur au-dessus du pied
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	vec4 rnd = INSTANCE_CUSTOM;
-	vec2 uv = map_uv(o.xz);
-	vec4 a = textureLod(map_a, uv, 0.0);
-	vec4 b = textureLod(map_b, uv, 0.0);
-	float over = a.x - river_level(o.z);
-	float cover = meadow(a, b, o.z);
-	if (reed > 0.5) {
-		cover = smoothstep(-0.30, -0.05, over) * smoothstep(0.42, 0.12, over) * smoothstep(0.50, 0.62, b.w) * (1.0 - a.w);
-	}
-	cover *= 1.0 - texture(glades, uv).r;
-	cover *= 1.0 - textureLod(footprint, uv, 0.0).r;
+	// Plus de la moitié des touffes envoyées sont écartées ici (comptage du 22/12) : on les écarte
+	// au plus tôt. Hors de portée, aucune carte n'est lue ; sous la couverture du terrain, ni les
+	// clairières ni les emprises, qui ne font que la réduire.
 	float d = distance(focus.xz, o.xz) * (0.88 + 0.24 * rnd.y);
 	float size = smoothstep(reach.x, reach.y + 0.001, d) * (1.0 - smoothstep(reach.z, reach.w, d));
 	size *= mix(0.25, 1.0, smoothstep(clear * 0.5, clear * 1.6, distance(focus.xz, o.xz)));
+	vec2 uv = map_uv(o.xz);
+	vec4 a = vec4(0.0);
+	vec4 b = vec4(0.0);
+	float over = 0.0;
+	float cover = -1.0;
+	if (size >= 0.02) {
+		a = textureLod(map_a, uv, 0.0);
+		b = textureLod(map_b, uv, 0.0);
+		over = a.x - river_level(o.z);
+		cover = meadow(a, b, o.z);
+		if (reed > 0.5) {
+			cover = smoothstep(-0.30, -0.05, over) * smoothstep(0.42, 0.12, over) * smoothstep(0.50, 0.62, b.w) * (1.0 - a.w);
+		}
+		if (rnd.x <= cover) {
+			cover *= 1.0 - textureLod(glades, uv, 0.0).r;
+			cover *= 1.0 - textureLod(footprint, uv, 0.0).r;
+		}
+	}
 	if (rnd.x > cover || size < 0.02) {
 		VERTEX = o - vec3(0.0, 500.0, 0.0);
 	} else {
