@@ -26,7 +26,8 @@ Fichiers partagés : `docs/CHECKLIST.md` (chacun ne touche que ses lignes), `doc
 4. **Agents** : trois agents de code au plus en même temps par direction, chacun avec un périmètre de fichiers disjoint. Peu de tests (un ou deux par règle), pas de mesures de performance sauf `dir-technique`.
 5. **Qualité** : pour tout ce qui se voit, boucle capture → regard critique → correction, jusqu'à ce que l'image ne fasse plus « prototype ». Interface : style « Membrane », statistiques en pourcentages, rouge-orangé réservé au danger, jaune aux objectifs, clavier et manette.
 6. **Décisions** : ne pas poser de questions à Tom. Décider, noter dans `docs/propositions/decisions.md` (marqué provisoire), continuer. Toute nouvelle règle de jeu passe d'abord par une spec (`dir-jeu`).
-7. **Vérification** : `bash scripts/verify.sh` avant de déclarer un lot fini (si la DLL est verrouillée, réessayer plus tard ; ne pas fermer les fenêtres des autres).
+7. **Vérification** : `bash scripts/verify.sh` avant de déclarer un lot fini (si la DLL est verrouillée, réessayer plus tard ; ne pas fermer les fenêtres des autres). Depuis le 22 décembre, la vérification de référence est `bash scripts/verify-commit.sh` (état commité, dossier à part).
+8. **Documentation à chaque fin de tâche** (demande de Tom, 22 décembre) : un lot n'est fini que si sa documentation est à jour dans le même commit ou le suivant. À tenir : la page du système touché (ce qu'il fait, comment le lancer et le régler, ses limites connues), la spec si la règle a changé, `docs/ETAT.md` et `docs/CHECKLIST.md` pour ses lignes, `docs/README.md` si une page est créée, `THIRD_PARTY.md` pour tout emprunt. Écrire pour quelqu'un qui arrive sans contexte ; marquer « obsolète » une page dépassée plutôt que la laisser fausse.
 
 ## Se parler
 
