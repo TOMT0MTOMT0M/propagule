@@ -12,6 +12,34 @@ mkdir -p "$OUT"
 ABS="$(cd "$OUT" && pwd -W 2>/dev/null || pwd)"
 LOG="$OUT/run.log"
 
+# File d'attente : un seul parcours complet à la fois sur la machine (trois en parallèle
+# s'étouffent : 1 s de jeu par minute, délai dépassé sans erreur). Verrou commun à tous les
+# arbres (arbre de travail, out/verif/tree, out/jouable...), dans l'arbre principal. Il ne vaut
+# que pour les parcours : captures courtes et bancs restent libres. Verrou de plus de 20 min :
+# périmé, ignoré.
+MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
+QUEUE="$MAIN/out/studio/window.lock"
+mkdir -p "$MAIN/out/studio"
+waited=0
+until mkdir "$QUEUE" 2>/dev/null; do
+  if [ -n "$(find "$QUEUE" -maxdepth 0 -mmin +20 2>/dev/null)" ]; then
+    echo "TOUR: verrou périmé (plus de 20 min), repris"
+    rmdir "$QUEUE" 2>/dev/null
+    continue
+  fi
+  [ "$waited" -eq 0 ] && echo "TOUR: un autre parcours tourne, j'attends mon tour"
+  sleep 10; waited=$((waited + 10))
+done
+trap 'rmdir "$QUEUE" 2>/dev/null' EXIT
+# Sauvegarde et réglages à part : les parcours ne touchent ni la partie ni les réglages de Tom
+# (sous Windows, user:// suit APPDATA). Dossier gardé d'un parcours à l'autre (cache de
+# shaders chaud) ; TOUR_OWN_SAVE=0 pour jouer avec le user:// commun.
+if [ "${TOUR_OWN_SAVE:-1}" = 1 ]; then
+  mkdir -p "$MAIN/out/studio/tour-appdata"
+  APPDATA="$(cd "$MAIN/out/studio/tour-appdata" && pwd -W 2>/dev/null || pwd)"
+  export APPDATA
+fi
+
 timeout "${TOUR_TIMEOUT:-900}" "$GODOT" --path godot --max-fps 60 -- \
   --autoplay --haste "--shots=$ABS" "$@" >"$LOG" 2>&1
 CODE=$?

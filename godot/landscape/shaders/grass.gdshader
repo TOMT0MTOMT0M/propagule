@@ -30,30 +30,19 @@ varying float rise; // hauteur au-dessus du pied
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	vec4 rnd = INSTANCE_CUSTOM;
-	// Plus de la moitié des touffes envoyées sont écartées ici (comptage du 22/12) : on les écarte
-	// au plus tôt. Hors de portée, aucune carte n'est lue ; sous la couverture du terrain, ni les
-	// clairières ni les emprises, qui ne font que la réduire.
+	vec2 uv = map_uv(o.xz);
+	vec4 a = textureLod(map_a, uv, 0.0);
+	vec4 b = textureLod(map_b, uv, 0.0);
+	float over = a.x - river_level(o.z);
+	float cover = meadow(a, b, o.z);
+	if (reed > 0.5) {
+		cover = smoothstep(-0.30, -0.05, over) * smoothstep(0.42, 0.12, over) * smoothstep(0.50, 0.62, b.w) * (1.0 - a.w);
+	}
+	cover *= 1.0 - texture(glades, uv).r;
+	cover *= 1.0 - textureLod(footprint, uv, 0.0).r;
 	float d = distance(focus.xz, o.xz) * (0.88 + 0.24 * rnd.y);
 	float size = smoothstep(reach.x, reach.y + 0.001, d) * (1.0 - smoothstep(reach.z, reach.w, d));
 	size *= mix(0.25, 1.0, smoothstep(clear * 0.5, clear * 1.6, distance(focus.xz, o.xz)));
-	vec2 uv = map_uv(o.xz);
-	vec4 a = vec4(0.0);
-	vec4 b = vec4(0.0);
-	float over = 0.0;
-	float cover = -1.0;
-	if (size >= 0.02) {
-		a = textureLod(map_a, uv, 0.0);
-		b = textureLod(map_b, uv, 0.0);
-		over = a.x - river_level(o.z);
-		cover = meadow(a, b, o.z);
-		if (reed > 0.5) {
-			cover = smoothstep(-0.30, -0.05, over) * smoothstep(0.42, 0.12, over) * smoothstep(0.50, 0.62, b.w) * (1.0 - a.w);
-		}
-		if (rnd.x <= cover) {
-			cover *= 1.0 - textureLod(glades, uv, 0.0).r;
-			cover *= 1.0 - textureLod(footprint, uv, 0.0).r;
-		}
-	}
 	if (rnd.x > cover || size < 0.02) {
 		VERTEX = o - vec3(0.0, 500.0, 0.0);
 	} else {
@@ -94,22 +83,19 @@ void vertex() {
 		VERTEX = vec3(o.x + local.x, a.x + local.y + dot(b.xy, local.xz) - 0.04, o.z + local.z);
 		vec3 ground_n = normalize(vec3(-b.x, 1.0, -b.y));
 		NORMAL = normalize(mix(NORMAL, ground_n, 0.5));
-		// La passe d'ombre ne lit ni teinte ni neige : elle s'arrête à la place du sommet.
-		if (!IN_SHADOW_PASS) {
-			// Sécheresse et teinte du pré : une lecture de la carte cuite (tone_bake.gd), pas six bruits.
-			float dry;
-			vec3 field = meadow_tint_at(a, b, o.xz, uv, dry);
-			// Une touffe partage sa teinte ; le brin n'y ajoute qu'un écart faible.
-			float clump = tone_noise(o.xz * 1.9 + 11.0);
-			vec3 fresh = field * (0.62 + 0.62 * clump) * (0.82 + 0.36 * rnd.w);
-			fresh = mix(fresh, fresh * vec3(0.78, 1.04, 1.10), smoothstep(0.55, 0.85, clump) * (1.0 - dry));
-			float straw = step(0.97 - 0.34 * dry, fract(rnd.w * 7.3 + COLOR.r));
-			tint = mix(fresh, tip_color * site_straw * 6.0 * (0.45 + 0.35 * rnd.z), max(straw * 0.6, t * t * (0.05 + 0.20 * dry)));
-			tint = mix(tint, mix(vec3(0.075, 0.098, 0.030), tip_color * 0.6, t * 0.45), reed);
-			tint = mix(tint, vec3(0.145, 0.108, 0.062) * (0.7 + 0.6 * rnd.z), dead * 0.9);
-			soil = field * 0.8;
-			snowy = max(snow_cover(o + vec3(local.x, a.x - o.y, local.z), 0.85), frost_at(o + vec3(local.x, 0.0, local.z), 0.86) * 0.8);
-		}
+		float dry = meadow_dry(a, b, o.xz);
+		// Une touffe partage sa teinte ; le brin n'y ajoute qu'un écart faible.
+		float clump = tone_noise(o.xz * 1.9 + 11.0);
+		// Sécheresse et teinte du pré : une fois par sommet, pas trois (onze bruits de moins).
+		vec3 field = meadow_tint_dry(dry, o.xz);
+		vec3 fresh = field * (0.62 + 0.62 * clump) * (0.82 + 0.36 * rnd.w);
+		fresh = mix(fresh, fresh * vec3(0.78, 1.04, 1.10), smoothstep(0.55, 0.85, clump) * (1.0 - dry));
+		float straw = step(0.97 - 0.34 * dry, fract(rnd.w * 7.3 + COLOR.r));
+		tint = mix(fresh, tip_color * site_straw * 6.0 * (0.45 + 0.35 * rnd.z), max(straw * 0.6, t * t * (0.05 + 0.20 * dry)));
+		tint = mix(tint, mix(vec3(0.075, 0.098, 0.030), tip_color * 0.6, t * 0.45), reed);
+		tint = mix(tint, vec3(0.145, 0.108, 0.062) * (0.7 + 0.6 * rnd.z), dead * 0.9);
+		soil = field * 0.8;
+		snowy = max(snow_cover(o + vec3(local.x, a.x - o.y, local.z), 0.85), frost_at(o + vec3(local.x, 0.0, local.z), 0.86) * 0.8);
 		up_blade = t;
 		rise = local.y;
 		world = VERTEX;
