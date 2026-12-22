@@ -2,6 +2,7 @@ extends Node3D
 ## Terrain : une carte lointaine (montagnes) et une carte proche (jouable), affichées par dalles.
 
 const Place := preload("place.gd")
+const ToneBake := preload("tone_bake.gd")
 const NEAR_SIZE := 384.0
 const NEAR_RES := 1024
 const FAR_SIZE := 6144.0
@@ -18,6 +19,9 @@ const RIFFLES: Array[float] = [1.5, -17.0, 27.0, -52.0, 58.0]
 var near_material: ShaderMaterial
 var far_material: ShaderMaterial
 var near_a: ImageTexture
+
+## Zones de teinte cuites une fois (tone_bake.gd), données à toute matière liée par `bind`.
+var _tone := ToneBake.new(NEAR_SIZE)
 var near_b: ImageTexture
 var far_a: ImageTexture
 var far_b: ImageTexture
@@ -281,6 +285,7 @@ func bind(material: ShaderMaterial) -> void:
 	material.set_shader_parameter("map_a", near_a)
 	material.set_shader_parameter("map_b", near_b)
 	material.set_shader_parameter("map_size", NEAR_SIZE)
+	_tone.bind(material)
 
 
 func _bilinear(data: PackedFloat32Array, res: int, size: float, x: float, z: float) -> Vector4:

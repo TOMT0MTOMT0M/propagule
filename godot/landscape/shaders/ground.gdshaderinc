@@ -5,6 +5,9 @@
 uniform sampler2D map_a : filter_linear, repeat_disable; // hauteur, humidité, ruissellement, roche
 uniform sampler2D map_b : filter_linear, repeat_disable; // pente x, pente z, occlusion, taches
 uniform float map_size = 384.0;
+// Zones de teinte cuites sur l'emprise de `map_a` (tone_bake.gd) : r, g `tone_zones`, b plaques roussies.
+uniform sampler2D tone_map : hint_default_black, filter_linear, repeat_disable;
+uniform bool tone_baked = false;
 
 // Le lieu (place.gd).
 uniform vec3 site_soil = vec3(1.0);
@@ -77,6 +80,19 @@ vec3 meadow_tint_dry(float dry, vec2 w) {
 	vec3 color = dry < 0.55 ? mix(site_lush, site_plain, dry / 0.55) : mix(site_plain, site_straw, (dry - 0.55) / 0.45);
 	// Quelques plaques roussies.
 	return mix(color, site_burnt, smoothstep(0.70, 0.86, tone_noise(w * 0.19 + 53.0)) * 0.55);
+}
+
+// Sécheresse et teinte du pré en une lecture de la carte cuite au lieu de six bruits ; sans carte,
+// les bruits. `uv` : `map_uv(w)`.
+vec3 meadow_tint_at(vec4 a, vec4 b, vec2 w, vec2 uv, out float dry) {
+	if (!tone_baked) {
+		dry = meadow_dry(a, b, w);
+		return meadow_tint_dry(dry, w);
+	}
+	vec3 baked = textureLod(tone_map, uv, 0.0).rgb;
+	dry = meadow_dry_zoned(a, b, w, baked.rg);
+	vec3 color = dry < 0.55 ? mix(site_lush, site_plain, dry / 0.55) : mix(site_plain, site_straw, (dry - 0.55) / 0.45);
+	return mix(color, site_burnt, smoothstep(0.70, 0.86, baked.b) * 0.55);
 }
 
 vec3 meadow_tint(vec4 a, vec4 b, vec2 w) {
