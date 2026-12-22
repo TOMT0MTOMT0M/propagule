@@ -428,7 +428,9 @@ func _advance_supports(motor: Motor, delta: float) -> void:
 		support.roll = lerpf(support.roll, clampf(lean, -1.0, 1.0) * 0.085, blend)
 		# Au repos, le poids passe lentement d'un côté à l'autre.
 		var idle := sin(_time * 0.37 + i * 0.9) * width * 0.12 * (1.0 - _moving)
-		support.sway = lerpf(support.sway, lean * width * 0.16 * (1.0 - 0.6 * gait.run) + idle, blend)
+		support.sway = lerpf(
+			support.sway, lean * width * 0.16 * (1.0 - 0.6 * gait.run) + idle, blend
+		)
 	_advance_attitude(motor, delta)
 	_steady_height = lerpf(_steady_height, _mean_height(), 1.0 - exp(-4.0 * delta))
 
@@ -694,7 +696,9 @@ func _pose_legs(delta: float) -> void:
 			if _limb_depth(at, reached, lower.radius_head) <= 0.0:
 				break
 			wanted += 0.1
-		_swivel[i] = lerpf(_swivel[i], wanted, 1.0 - exp((-30.0 if wanted > _swivel[i] else -8.0) * delta))
+		_swivel[i] = lerpf(
+			_swivel[i], wanted, 1.0 - exp((-30.0 if wanted > _swivel[i] else -8.0) * delta)
+		)
 		pole = pole.slerp(out, clampf(_swivel[i] / 1.4, 0.0, 1.0))
 		pole = (pole - line * pole.dot(line)).normalized()
 		var knee := hip + line * x + pole * bow
@@ -797,7 +801,9 @@ func _pose_arms() -> void:
 			var i := chain[k]
 			var bone := plan.bones[i]
 			var joint := k - (1 if plan.bones[chain[0]].fused else 0)
-			var angle := beat * (0.16 - 0.05 * joint) - 0.35 * gait.run * (1.0 if joint == 1 else 0.0)
+			var angle := (
+				beat * (0.16 - 0.05 * joint) - 0.35 * gait.run * (1.0 if joint == 1 else 0.0)
+			)
 			angle += sin(_time * 0.9 + joint + side) * 0.03
 			if bone.fused:
 				angle = 0.0
@@ -900,7 +906,10 @@ func _pose_head(motor: Motor, delta: float) -> void:
 		Basis(Vector3.UP, motor.heading + _gaze.x)
 		* Basis(Vector3.RIGHT, -_gaze.y + _pitch * 0.15 + _gasp * (0.16 + 0.09 * sin(_time * 9.0)))
 		# Au calme, la tête se penche de temps en temps, comme pour écouter.
-		* Basis(Vector3.BACK, _roll * 0.25 - _gaze.x * 0.10 + pow(sin(_time * 0.29), 7.0) * 0.30 * (1.0 - _moving))
+		* Basis(
+			Vector3.BACK,
+			_roll * 0.25 - _gaze.x * 0.10 + pow(sin(_time * 0.29), 7.0) * 0.30 * (1.0 - _moving)
+		)
 	)
 	_turned[plan.head] = steady
 	pose[plan.head] = Transform3D(steady * skull.rest.basis, at)

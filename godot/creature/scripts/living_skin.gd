@@ -9,15 +9,18 @@ const DOWN := preload("res://creature/shaders/down.gdshader")
 const Organs := preload("res://creature/scripts/organs.gd")
 const STRAND_STEPS := 4
 
-var _material := ShaderMaterial.new()
-var _organs: Organs
 ## Alerte de 0 à 1 : la voile se dresse, les yeux clignent plus vite ; elle retombe seule.
 var alarm := 0.0
+
+var _material := ShaderMaterial.new()
+var _organs: Organs
 
 
 ## `data` : `CreatureBody.take_skin()`. `look` : une entrée de `SkinPresets.WALKERS`.
 ## `plan` (`body_plan.gd`) : sans lui, pas d'organes posés.
-func dress(data: Dictionary, skeleton: Skeleton3D, look: Dictionary, plan: RefCounted = null) -> void:
+func dress(
+	data: Dictionary, skeleton: Skeleton3D, look: Dictionary, plan: RefCounted = null
+) -> void:
 	if data.is_empty():
 		push_error("LivingSkin: no surface")
 		return
@@ -101,7 +104,7 @@ func _surface(data: Dictionary) -> ArrayMesh:
 	return surface
 
 
-func _add_eyes(eyes: Array, head: int, skeleton: Skeleton3D, look: Dictionary) -> void:
+func _add_eyes(eyes: Array, head: int, _skeleton: Skeleton3D, look: Dictionary) -> void:
 	var ball := SphereMesh.new()
 	ball.radius = 1.0
 	ball.height = 2.0
@@ -111,18 +114,46 @@ func _add_eyes(eyes: Array, head: int, skeleton: Skeleton3D, look: Dictionary) -
 		# Le regard part un peu vers l'avant.
 		var out: Vector3 = (eye["out"] + eye["forward"] * 0.18).normalized()
 		var r := float(eye["radius"])
-		_eyeball(ball, head, eye["center"], out, eye["up"], r * look.get("eye_scale", 1.0), look, look["eye"])
+		_eyeball(
+			ball,
+			head,
+			eye["center"],
+			out,
+			eye["up"],
+			r * look.get("eye_scale", 1.0),
+			look,
+			look["eye"]
+		)
 		# Yeux en plus : [vers l'arrière, vers le haut, taille], en rayons de l'œil principal.
 		for more: Array in look.get("more_eyes", []):
-			var guess: Vector3 = eye["center"] - eye["forward"] * r * more[0] + eye["up"] * r * more[1]
+			var guess: Vector3 = (
+				eye["center"] - eye["forward"] * r * more[0] + eye["up"] * r * more[1]
+			)
 			var i := _organs.nearest(guess + out * r * 0.5)
 			var size: float = r * more[2]
 			var normal := _organs.normal(i)
-			_eyeball(ball, head, _organs.point(i) - normal * size * 0.45, normal, eye["up"], size, look,
-				look.get("more_eye", look["eye"]))
+			_eyeball(
+				ball,
+				head,
+				_organs.point(i) - normal * size * 0.45,
+				normal,
+				eye["up"],
+				size,
+				look,
+				look.get("more_eye", look["eye"])
+			)
 
 
-func _eyeball(ball: Mesh, head: int, center: Vector3, out: Vector3, up: Vector3, radius: float, look: Dictionary, colors: Dictionary) -> void:
+func _eyeball(
+	ball: Mesh,
+	head: int,
+	center: Vector3,
+	out: Vector3,
+	up: Vector3,
+	radius: float,
+	look: Dictionary,
+	colors: Dictionary
+) -> void:
 	var iris := ShaderMaterial.new()
 	iris.shader = EYE
 	for key: String in colors:

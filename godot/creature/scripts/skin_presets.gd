@@ -54,9 +54,12 @@ const LIST: Array[Dictionary] = [
 		"sink": 0.028,
 		"views":
 		{
-			"wide": {"at": [0.50, 0.14], "azimuth": 66.0, "height": 13.0, "distance": 4.9, "fov": 20.0},
-			"close": {"at": [0.05, -0.05], "azimuth": 58.0, "height": 9.0, "distance": 2.7, "fov": 11.0},
-			"macro": {"at": [0.62, 0.0], "azimuth": 62.0, "height": 22.0, "distance": 2.4, "fov": 4.6},
+			"wide":
+			{"at": [0.50, 0.14], "azimuth": 66.0, "height": 13.0, "distance": 4.9, "fov": 20.0},
+			"close":
+			{"at": [0.05, -0.05], "azimuth": 58.0, "height": 9.0, "distance": 2.7, "fov": 11.0},
+			"macro":
+			{"at": [0.62, 0.0], "azimuth": 62.0, "height": 22.0, "distance": 2.4, "fov": 4.6},
 		},
 	},
 	{
@@ -108,9 +111,12 @@ const LIST: Array[Dictionary] = [
 		"sink": 0.012,
 		"views":
 		{
-			"wide": {"at": [0.55, 0.27], "azimuth": 46.0, "height": 7.0, "distance": 5.0, "fov": 20.0},
-			"close": {"at": [0.05, -0.05], "azimuth": 58.0, "height": 9.0, "distance": 2.7, "fov": 11.0},
-			"macro": {"at": [0.62, 0.0], "azimuth": 62.0, "height": 22.0, "distance": 2.4, "fov": 4.6},
+			"wide":
+			{"at": [0.55, 0.27], "azimuth": 46.0, "height": 7.0, "distance": 5.0, "fov": 20.0},
+			"close":
+			{"at": [0.05, -0.05], "azimuth": 58.0, "height": 9.0, "distance": 2.7, "fov": 11.0},
+			"macro":
+			{"at": [0.62, 0.0], "azimuth": 62.0, "height": 22.0, "distance": 2.4, "fov": 4.6},
 		},
 	},
 	{
@@ -164,9 +170,12 @@ const LIST: Array[Dictionary] = [
 		"sink": 0.022,
 		"views":
 		{
-			"wide": {"at": [0.54, 0.36], "azimuth": 50.0, "height": 12.0, "distance": 5.0, "fov": 20.0},
-			"close": {"at": [0.05, -0.05], "azimuth": 58.0, "height": 9.0, "distance": 2.7, "fov": 11.0},
-			"macro": {"at": [0.62, 0.0], "azimuth": 62.0, "height": 22.0, "distance": 2.4, "fov": 4.6},
+			"wide":
+			{"at": [0.54, 0.36], "azimuth": 50.0, "height": 12.0, "distance": 5.0, "fov": 20.0},
+			"close":
+			{"at": [0.05, -0.05], "azimuth": 58.0, "height": 9.0, "distance": 2.7, "fov": 11.0},
+			"macro":
+			{"at": [0.62, 0.0], "azimuth": 62.0, "height": 22.0, "distance": 2.4, "fov": 4.6},
 		},
 	},
 ]
@@ -312,7 +321,14 @@ const WALKERS: Array[Dictionary] = [
 		"pattern": {"feed": 0.037, "kill": 0.0605, "axis": 1.0, "steps": 3000, "seed": 3},
 		"down": 0,
 		"voice":
-		{"mouth": 0.6, "sac": true, "sac_litres": 9.0, "roughness": 0.2, "diet": 0.4, "individual": 2},
+		{
+			"mouth": 0.6,
+			"sac": true,
+			"sac_litres": 9.0,
+			"roughness": 0.2,
+			"diet": 0.4,
+			"individual": 2
+		},
 	},
 ]
 

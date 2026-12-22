@@ -3,9 +3,11 @@ extends Node3D
 ## pilotée, les autres errent.
 ##
 ## Clavier : ZQSD ou flèches (touches physiques), Maj pour courir, Espace pour sauter, souris pour
-## la caméra, molette pour la distance, V pour crier, 1 à 3 ou Tab pour changer de corps, B pour voir les
+## la caméra, molette pour la distance, V pour crier, 1 à 3 ou Tab pour changer de corps, B pour
+## voir les
 ## appuis, Échap pour libérer la souris. Manette : stick gauche (l'inclinaison dose la vitesse),
-## gâchette droite pour courir, A pour sauter, X pour crier, stick droit pour la caméra, Y pour changer de corps.
+## gâchette droite pour courir, A pour sauter, X pour crier, stick droit pour la caméra, Y pour
+## changer de corps.
 ##
 ## Arguments de capture : `--creature=0..2`, `--gait=walk|trot|gallop|run`, `--view=chase|side`,
 ## `--sheet=chemin.png` (6 images d'un cycle, caméra fixe), `--jump=seconde`, `--metrics=secondes`.
@@ -80,7 +82,9 @@ func _ready() -> void:
 		creature.setup(places[(i - _current + 3) % 3], 0.4 * i)
 		creature.rig.footfall.connect(_on_footfall)
 		_creatures.append(creature)
-		_wander.append({"goal": places[i], "wait": 0.0, "speed": 0.0, "look": 0.0, "call": 6.0 + 5.0 * i})
+		_wander.append(
+			{"goal": places[i], "wait": 0.0, "speed": 0.0, "look": 0.0, "call": 6.0 + 5.0 * i}
+		)
 		print("LOCO_BODY %s: %s" % [creature.title, creature.body.capabilities()])
 	print("LOCO_GROWN: %d ms" % (Time.get_ticks_msec() - started))
 	_build_marks()
@@ -486,7 +490,10 @@ func _print_metrics() -> void:
 		var rig := creature.rig
 		print(
 			(
-				"LOCO %s: clip=%d/%d worst_clip=%.3f steps=%d worst_slip=%.4f m overreach=%d/%d knee=%.0f deg/s spikes=%d h=%.2f"
+				(
+					"LOCO %s: clip=%d/%d worst_clip=%.3f steps=%d worst_slip=%.4f m "
+					+ "overreach=%d/%d knee=%.0f deg/s spikes=%d h=%.2f"
+				)
 				% [
 					creature.title,
 					rig.clip_poses,
