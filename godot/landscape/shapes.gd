@@ -126,7 +126,11 @@ static func _card(b: Builder, center: Vector3, side: Vector3, down: Vector3, nor
 	b.triangle(a + 1, a + 3, a + 2)
 
 
-static func tube(b: Builder, path: PackedVector3Array, radii: PackedFloat32Array, sides: int) -> void:
+static func tube(b: Builder, path: PackedVector3Array, radii: PackedFloat32Array, sides: int, capped := false) -> void:
+	if capped:
+		var last := path.size() - 1
+		_cap(b, path, radii, sides, 0, 1)
+		_cap(b, path, radii, sides, last, last - 1)
 	var previous := -1
 	var side := Vector3.RIGHT
 	for i in path.size():
@@ -145,6 +149,267 @@ static func tube(b: Builder, path: PackedVector3Array, radii: PackedFloat32Array
 				b.triangle(previous + k, previous + k + 1, first + k)
 				b.triangle(previous + k + 1, first + k + 1, first + k)
 		previous = first
+
+
+## Tige noueuse : section cannelée qui tourne, crêtes d'écorce, bourrelets ; `square` l'aplatit
+## en barre (métal, bois équarri). La couleur R marque les sillons pour `solid.gdshader`.
+static func gnarl(b: Builder, path: PackedVector3Array, radii: PackedFloat32Array, sides: int, noise: FastNoiseLite, rough: float, square := 0.0) -> void:
+	var first := b.vertices.size()
+	var side := Vector3.RIGHT
+	var run := radii[0] * 37.0
+	for i in path.size():
+		var forward := (path[mini(i + 1, path.size() - 1)] - path[maxi(i - 1, 0)]).normalized()
+		side = (side - forward * side.dot(forward)).normalized()
+		if side.length_squared() < 0.5:
+			side = forward.cross(Vector3.FORWARD).normalized()
+		var up := forward.cross(side)
+		if i > 0:
+			run += path[i].distance_to(path[i - 1])
+		for k in sides:
+			var angle := TAU * k / sides
+			var bark := angle + run * 1.3
+			var ring := Vector3(cos(bark), sin(bark), 0.0)
+			var ridge := 1.0 - absf(noise.get_noise_3d(ring.x * 6.0, ring.y * 6.0, run * 0.7)) * 3.6
+			var knot := maxf(noise.get_noise_3d(ring.x * 2.4 + 19.0, ring.y * 2.4, run * 2.6) - 0.12, 0.0) * 1.8
+			var grain := noise.get_noise_3d(ring.x * 14.0, ring.y * 14.0, run * 8.0)
+			var oval := 0.16 * cos(2.0 * (angle + run * 0.8)) + 0.08 * cos(3.0 * angle - run * 2.1)
+			var far := 1.0 + rough * (oval + 0.24 * ridge + 0.32 * knot + 0.10 * grain)
+			var flat := pow(pow(absf(cos(angle)), 5.0) + pow(absf(sin(angle)), 5.0), -0.2)
+			far *= lerpf(1.0, flat * (0.55 + 0.45 * absf(cos(angle))), square)
+			var out := side * cos(angle) + up * sin(angle)
+			var cavity := clampf(0.82 + 0.35 * ridge * rough + 0.2 * knot, 0.45, 1.0)
+			b.point(path[i] + out * radii[i] * far, out, Vector2.ZERO, Color(cavity, cavity, cavity))
+	var from := b.indices.size()
+	for i in path.size() - 1:
+		for k in sides:
+			var a := first + i * sides + k
+			var c := first + i * sides + (k + 1) % sides
+			b.triangle(a, c, a + sides)
+			b.triangle(c, c + sides, a + sides)
+	for end: int in [0, path.size() - 1]:
+		var next := 1 if end == 0 else end - 1
+		var forward := (path[end] - path[next]).normalized()
+		var tip := b.point(path[end] + forward * radii[end] * 0.6, forward, Vector2.ZERO)
+		for k in sides:
+			var a := first + end * sides + k
+			var c := first + end * sides + (k + 1) % sides
+			b.triangle(tip, a, c)
+	# Normales lisses refaites sur le seul morceau qu'on vient d'ajouter.
+	var sums := {}
+	for t in range(from, b.indices.size(), 3):
+		var i := b.indices[t]
+		var j := b.indices[t + 1]
+		var k := b.indices[t + 2]
+		var face := (b.vertices[k] - b.vertices[i]).cross(b.vertices[j] - b.vertices[i])
+		for v: int in [i, j, k]:
+			sums[v] = sums.get(v, Vector3.ZERO) + face
+	for v: int in sums:
+		if (sums[v] as Vector3).length_squared() > 0.0:
+			b.normals[v] = (sums[v] as Vector3).normalized()
+
+
+## Bout bombé : un tube coupé net laisse voir son intérieur.
+static func _cap(b: Builder, path: PackedVector3Array, radii: PackedFloat32Array, sides: int, at: int, from: int) -> void:
+	var forward := (path[at] - path[from]).normalized()
+	# Même repère que le tube : on le reconstruit le long du chemin.
+	var side := Vector3.RIGHT
+	for i in path.size():
+		var way := (path[mini(i + 1, path.size() - 1)] - path[maxi(i - 1, 0)]).normalized()
+		side = (side - way * side.dot(way)).normalized()
+		if side.length_squared() < 0.5:
+			side = way.cross(Vector3.FORWARD).normalized()
+		if i == at:
+			break
+	var up := (path[mini(at + 1, path.size() - 1)] - path[maxi(at - 1, 0)]).normalized().cross(side)
+	var tip := b.point(path[at] + forward * radii[at] * 0.45, forward, Vector2(0.5, at), Color.WHITE)
+	for k in sides:
+		var first := b.vertices.size()
+		for n in 2:
+			var angle := TAU * (k + n) / sides
+			var out := side * cos(angle) + up * sin(angle)
+			b.point(path[at] + out * radii[at], (out + forward).normalized(), Vector2(float(k + n) / sides, at), Color.WHITE)
+		b.triangle(tip, first, first + 1)
+
+
+## Normales lisses refaites d'après les triangles (sens horaire vu de face).
+static func _smooth(b: Builder) -> void:
+	var sums := PackedVector3Array()
+	sums.resize(b.vertices.size())
+	for t in range(0, b.indices.size(), 3):
+		var i := b.indices[t]
+		var j := b.indices[t + 1]
+		var k := b.indices[t + 2]
+		var face := (b.vertices[k] - b.vertices[i]).cross(b.vertices[j] - b.vertices[i])
+		sums[i] += face
+		sums[j] += face
+		sums[k] += face
+	for i in sums.size():
+		if sums[i].length_squared() > 0.0:
+			b.normals[i] = sums[i].normalized()
+
+
+static func with_lods(b: Builder) -> ArrayMesh:
+	var raw := b.commit(ArrayMesh.new())
+	var importer := ImporterMesh.new()
+	importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, raw.surface_get_arrays(0))
+	importer.generate_lods(60.0, 0.0, [])
+	return importer.get_mesh()
+
+
+## Sphère géodésique unité : `level` subdivisions d'un icosaèdre.
+static func _geode(level: int) -> Array:
+	var t := (1.0 + sqrt(5.0)) * 0.5
+	var points: Array[Vector3] = []
+	for v: Vector3 in [
+		Vector3(-1, t, 0), Vector3(1, t, 0), Vector3(-1, -t, 0), Vector3(1, -t, 0),
+		Vector3(0, -1, t), Vector3(0, 1, t), Vector3(0, -1, -t), Vector3(0, 1, -t),
+		Vector3(t, 0, -1), Vector3(t, 0, 1), Vector3(-t, 0, -1), Vector3(-t, 0, 1),
+	]:
+		points.append(v.normalized())
+	var faces := PackedInt32Array([
+		0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+		3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1,
+	])
+	for _pass in level:
+		var middle := {}
+		var next := PackedInt32Array()
+		for f in range(0, faces.size(), 3):
+			var mids := PackedInt32Array()
+			for e in 3:
+				var a := faces[f + e]
+				var c := faces[f + (e + 1) % 3]
+				var key := Vector2i(mini(a, c), maxi(a, c))
+				if not middle.has(key):
+					middle[key] = points.size()
+					points.append((points[a] + points[c]).normalized())
+				mids.append(middle[key])
+			next.append_array([faces[f], mids[0], mids[2], faces[f + 1], mids[1], mids[0], faces[f + 2], mids[2], mids[1], mids[0], mids[1], mids[2]])
+		faces = next
+	return [points, faces]
+
+
+static func _softmin(a: float, b: float, k: float) -> float:
+	var h := maxf(k - absf(a - b), 0.0) / k
+	return minf(a, b) - h * h * k * 0.25
+
+
+## Bloc arrondi aux cassures émoussées : `cuts` plans rabotent une sphère bosselée, la base
+## est plate et un peu élargie. Rayon à peu près 1. `level` 4 : 5 120 triangles, 3 : 1 280.
+static func boulder(seed_value: int, rough: float, cuts: int, level := 4, lods := true, soft := 0.14) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.frequency = 0.5
+	noise.fractal_octaves = 3
+	var planes: Array[Vector4] = []
+	for k in cuts:
+		var n := Vector3(rng.randfn(), rng.randfn() * 0.6, rng.randfn()).normalized()
+		planes.append(Vector4(n.x, n.y, n.z, rng.randf_range(0.68, 0.98)))
+	var geode := _geode(level)
+	var dirs: Array[Vector3] = geode[0]
+	var faces: PackedInt32Array = geode[1]
+	var b := Builder.new()
+	for dir in dirs:
+		var bump := noise.get_noise_3dv(dir * 1.3) * 2.0 + noise.get_noise_3dv(dir * 4.0 + Vector3.ONE * 9.0) * 0.5
+		var far := 1.0 + rough * bump
+		for plane in planes:
+			var toward := dir.dot(Vector3(plane.x, plane.y, plane.z))
+			if toward > 0.2:
+				far = _softmin(far, plane.w / toward, soft)
+		if dir.y < -0.3:
+			far = _softmin(far, 0.55 / -dir.y, 0.18)
+		var at := dir * far
+		var flare := 1.0 + 0.12 * smoothstep(0.1, -0.6, dir.y)
+		at.x *= flare
+		at.z *= flare
+		var cavity := clampf(0.92 + noise.get_noise_3dv(dir * 4.0) * 0.5, 0.6, 1.0)
+		b.point(at, dir, Vector2.ZERO, Color(cavity, cavity, cavity))
+	for f in range(0, faces.size(), 3):
+		b.triangle(faces[f], faces[f + 1], faces[f + 2])
+	_smooth(b)
+	return with_lods(b) if lods else b.commit(ArrayMesh.new())
+
+
+## Plaque échouée ou glaçon : contour irrégulier sans pointes, tranche franche, dessus bombé.
+## Rayon 1, épaisseur `tall`.
+static func floe(seed_value: int, tall: float) -> ArrayMesh:
+	var noise := FastNoiseLite.new()
+	noise.seed = seed_value
+	noise.frequency = 0.8
+	noise.fractal_octaves = 3
+	var sides := 32
+	var b := Builder.new()
+	var rings := [[0.0, 1.0], [0.55, 0.95], [0.9, 0.8], [1.0, 0.5], [0.97, -0.6]]
+	for r in rings.size():
+		for i in sides:
+			var a := TAU * i / sides
+			var dir := Vector2.from_angle(a)
+			var far: float = 1.0 + noise.get_noise_2dv(dir * 1.2) * 0.32 + noise.get_noise_2dv(dir * 3.5) * 0.07
+			var at := dir * far * float(rings[r][0])
+			var up: float = tall * float(rings[r][1]) * (1.0 + noise.get_noise_2dv(at * 2.0) * 0.2)
+			var out := Vector3(dir.x, 0.0, dir.y) * smoothstep(0.6, 1.0, float(rings[r][0]))
+			b.point(Vector3(at.x, up, at.y), (Vector3.UP + out * 1.5).normalized(), Vector2.ZERO)
+	for r in rings.size() - 1:
+		for i in sides:
+			var a := r * sides + i
+			var c := r * sides + (i + 1) % sides
+			b.triangle(a, c, a + sides)
+			b.triangle(c, c + sides, a + sides)
+	_smooth(b)
+	return b.commit(ArrayMesh.new())
+
+
+## Ne garde que le plus gros morceau : les éclats détachés d'un champ flotteraient.
+static func keep_main(b: Builder) -> void:
+	var root := PackedInt32Array()
+	root.resize(b.vertices.size())
+	for i in root.size():
+		root[i] = i
+	for t in range(0, b.indices.size(), 3):
+		for e in 2:
+			var x := b.indices[t]
+			var y := b.indices[t + e + 1]
+			while root[x] != x:
+				root[x] = root[root[x]]
+				x = root[x]
+			while root[y] != y:
+				root[y] = root[root[y]]
+				y = root[y]
+			root[y] = x
+	var count := {}
+	var best := -1
+	for i in root.size():
+		var x := i
+		while root[x] != x:
+			x = root[x]
+		root[i] = x
+		count[x] = count.get(x, 0) + 1
+		if best < 0 or count[x] > count[best]:
+			best = x
+	var keep := PackedInt32Array()
+	for t in range(0, b.indices.size(), 3):
+		if root[b.indices[t]] == best:
+			keep.append_array([b.indices[t], b.indices[t + 1], b.indices[t + 2]])
+	b.indices = keep
+	compact(b)
+
+
+## Retire les sommets qu'aucun triangle n'emploie.
+static func compact(b: Builder) -> void:
+	var remap := PackedInt32Array()
+	remap.resize(b.vertices.size())
+	remap.fill(-1)
+	var out := Builder.new()
+	for k in b.indices.size():
+		var i := b.indices[k]
+		if remap[i] < 0:
+			remap[i] = out.point(b.vertices[i], b.normals[i], b.uvs[i], b.colors[i])
+		b.indices[k] = remap[i]
+	b.vertices = out.vertices
+	b.normals = out.normals
+	b.uvs = out.uvs
+	b.colors = out.colors
 
 
 ## Rameau : base sur la branche, plié le long de l'axe, pointe qui retombe. `fine` : 8 triangles, sinon 2.
@@ -221,6 +486,8 @@ static func tree(seed_value: int, spec: Dictionary, rank: int) -> ArrayMesh:
 			heading = (heading + Vector3(rng.randf_range(-1, 1), 0.45, rng.randf_range(-1, 1)) * wander).normalized()
 			at += heading * (tall + 0.3) / steps * (0.72 if bushy else 0.97)
 		tube(wood, path, radii, [4 if bushy else 12, 3 if bushy else 6][rank])
+		if not bushy:
+			_root_flare(wood, seed_value, trunk, rank)
 		var limbs: int = maxi(spec.branches / stems, 1)
 		for index in limbs:
 			var t := clampf(lerpf(first, 0.99, pow((index + rng.randf() * 0.7) / limbs, 0.9)), 0.0, 0.999)
@@ -289,6 +556,32 @@ static func tree(seed_value: int, spec: Dictionary, rank: int) -> ArrayMesh:
 			leaves.point(Vector3.UP * tall * 0.5, Vector3.UP, Vector2.ZERO)
 		leaves.triangle(0, 1, 2)
 	return leaves.commit(wood.commit(ArrayMesh.new()))
+
+
+## Départs de racines : le pied s'évase et plonge en terre au lieu d'en sortir en cylindre.
+## Tirage à part : la ramure de l'arbre ne change pas. Le pied est assombri (contact).
+static func _root_flare(wood: Builder, seed_value: int, trunk: float, rank: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value + 977
+	var count := 6
+	var start := rng.randf() * TAU
+	for i in count:
+		var turn := start + TAU * i / count + rng.randf_range(-0.35, 0.35)
+		var out := Vector3(cos(turn), 0.0, sin(turn))
+		var side := Vector3(-out.z, 0.0, out.x) * rng.randf_range(-0.9, 0.9)
+		var reach := trunk * rng.randf_range(3.5, 7.0)
+		var thick := trunk * rng.randf_range(0.36, 0.6)
+		var path := PackedVector3Array([
+			out * trunk * 0.6 + Vector3.UP * trunk * rng.randf_range(1.5, 2.4),
+			out * trunk * 1.6 + side * trunk * 0.2 + Vector3.UP * trunk * 0.45,
+			out * reach * 0.55 + side * trunk * 0.9 + Vector3.UP * trunk * 0.08,
+			out * reach * 0.85 + side * trunk + Vector3.DOWN * 0.08,
+			out * reach + side * trunk * 1.5 + Vector3.DOWN * 0.45,
+		])
+		tube(wood, path, PackedFloat32Array([thick * 0.6, thick, thick * 0.55, thick * 0.32, 0.015]), 8 if rank == 0 else 3)
+	for i in wood.vertices.size():
+		var shade := lerpf(0.3, 1.0, smoothstep(0.0, trunk * 2.6, wood.vertices[i].y))
+		wood.colors[i] = Color(shade, wood.colors[i].g, wood.colors[i].b)
 
 
 ## Sphère écrasée à bas prix (baies, chapeaux, corps d'insecte) ; couleur = teinte par sommet.
@@ -375,6 +668,7 @@ static func surface(field: PackedFloat32Array, dims: Vector3i, cell: Vector3) ->
 						continue
 					b.triangle(a, c, d)
 					b.triangle(a, d, e)
+	keep_main(b)
 	return [b]
 
 
