@@ -1,6 +1,6 @@
 # 011 — La Trame : composer sa première créature
 
-**Statut :** spec écrite le 22/12/2026, aucun code. Demande de Tom du même jour (décisions 64 à 67). Toutes les valeurs : provisoires, à régler en jouant.
+**Statut :** spec écrite le 22/12/2026, aucun code. Demande de Tom du même jour (décisions 66 à 69). Toutes les valeurs : provisoires, à régler en jouant.
 **Sources :** spec 005 (corps calculé), spec 008 (passage, héritage), spec 010 (organes hérités), `godot/editor/kyste.gd` (éditeur de cellule), `docs/propositions/corps-et-competences.md`.
 **Partage :** écran, règles, prix et textes à `dir-jeu` ; recette, capacités, fabrication du corps et animation de construction à `dir-creatures` ; pont à `dir-technique`. Détail en fin de document.
 

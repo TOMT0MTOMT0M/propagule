@@ -9,7 +9,7 @@ Sources : `docs/ETAT.md`, `docs/CHECKLIST.md`, specs 008 à 010, décisions 40 �
 1. **Un éditeur de créature à la sortie de l'eau** : spec [011, la Trame](../specs/011-la-trame-editeur-de-creature.md), écrite. Régime, bouche et yeux d'abord (tranche 1). Corps, sens calculés et animation de construction : `dir-creatures`.
 2. **Chaque partie différente** : spec [012, la Donne](../specs/012-la-donne-tirage-par-partie.md), écrite. Espèces, chasseurs, calendrier, nourriture et abris tirés de la graine. Corps tirés : `dir-creatures` ; places candidates, météo et événements : `dir-monde`.
 
-Décisions 64 à 69. Après les lots 1 à 3, ces deux specs passent devant le reste de « Ensuite » : tranche 1 de la Donne (lot 4 bis), tranche 1 de la Trame (lot 5 bis).
+Décisions 66 à 71. Après les lots 1 à 3, ces deux specs passent devant le reste de « Ensuite » : tranche 1 de la Donne (lot 4 bis), tranche 1 de la Trame (lot 5 bis).
 
 ## État
 
@@ -53,6 +53,26 @@ Fichiers : `crates/core_sim/**`, `crates/eco_sim/**`. Précédé de la **spec 01
 - Affût, Aplomb, tubercules, eau croupie : vérifier que la règle accepte les places fournies par Godot et dire exactement quels champs du pont manquent (`pools`, `open_sky`, `mounds`, `dig`, `foul`).
 - Critères 2, 4 et 7 de la spec 008 : déterminisme sur dix minutes, Coureuse juste et nuit finissable sur 200 graines (un test chacun, pas plus).
 - Sortie : la liste des besoins de pont, à déposer dans `docs/studio/pont.md` pour `dir-technique`.
+
+## Petits détails qui font « jeu fini » (demande de Tom, 22/12)
+
+À glisser dans les lots 1 et 2 quand le fichier est déjà ouvert, sinon lot à part après eux. Rien ici n'est une règle de jeu.
+
+| Où | Détail |
+|---|---|
+| Transitions | Aucun changement d'écran sec : fondu par l'eau ou par le verre entre menu, globe, ouverture, bilan, rive ; la pause arrive en verre qui s'épaissit, pas d'un coup |
+| Menu | Le fond vit (dernier gîte, déc. 49) ; le bouton survolé se gonfle et répond au son ; « Reprendre » dit le lieu et le jour |
+| Boutons et curseurs | Même réponse partout : survol, appui, relâchement, refus (petit recul, jamais de rouge) ; focus manette toujours visible |
+| Touches affichées | Toujours la vraie touche ou le vrai bouton (`ui/keycap.gd`), qui change dès qu'on passe du clavier à la manette |
+| Actions tenues | Manger, boire, dormir, inspirer : un anneau qui se remplit autour de la touche, et une fin nette (son, léger éclat) |
+| Besoins | L'anneau qui apparaît sous 40 % entre en douceur et pulse au rythme du souffle ; il s'en va quand on est remis |
+| Danger | La marque de bord d'écran grossit avec la proximité et pointe la direction ; à la morsure, courte secousse (réglable dans Confort) |
+| Récompenses | Dépôt de Strate : une seconde de mise en valeur (verre qui s'éclaire, nom, pourcentage qui monte), sans arrêter le jeu |
+| Chiffres | Tout pourcentage qui change glisse vers sa valeur au lieu de sauter |
+| Choix du petit, ébauches | Les cartes arrivent l'une après l'autre ; celle qu'on garde vient à soi, les autres se dissolvent |
+| Mort et aube | La cause dite en une phrase, puis un fondu lent ; l'aube monte avant le texte « un jour de plus » |
+| Textes | Une seule voix : tutoiement, phrases courtes, aucun mot technique ; mêmes mots pour les mêmes choses d'un écran à l'autre |
+| Chargements | Jamais d'écran figé : un conseil de jeu et la goutte qui respire (étapes fournies par `dir-technique`) |
 
 ## Ensuite
 

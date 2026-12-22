@@ -117,13 +117,13 @@ Choix faits pendant l'assemblage, voir la [spec 010](../specs/010-assemblage.md)
 
 ## Demandes de Tom du 22 décembre : éditeur de créature, parties différentes
 
-Les lignes 64 et 68 sont des demandes de Tom ; les autres sont les choix faits pour y répondre. Voir les specs [011](../specs/011-la-trame-editeur-de-creature.md) et [012](../specs/012-la-donne-tirage-par-partie.md).
+Les lignes 66 et 70 sont des demandes de Tom ; les autres sont les choix faits pour y répondre. Voir les specs [011](../specs/011-la-trame-editeur-de-creature.md) et [012](../specs/012-la-donne-tirage-par-partie.md).
 
 | # | Question | Décision | Statut |
 |---|---|---|---|
-| 64 | La première créature est-elle imposée par la cellule ? | Non : la cellule pèse (régime, par exemple), mais un vrai éditeur s'ouvre à la sortie de l'eau. On choisit herbivore ou omnivore, où poser la bouche, où poser les yeux, et chaque choix change une règle. L'éditeur fabrique squelette et muscles, avec une animation calculée du corps qui se construit. | demande de Tom |
-| 65 | Quelle forme prend cet éditeur ? | « La Trame », entre l'Étiage et la première inspiration. Pas de catalogue de pièces : on déplace des points de sens sur un corps entier, les chiffres se mesurent sur la géométrie. Monnaie : l'étoffe de la cellule. Placer est gratuit ; grossir, ajouter et contredire la cellule se paient. | provisoire, à valider par Tom |
-| 66 | Que donne la cellule ? | Un budget d'étoffe et des penchants : la charpente héritée, un régime et certains choix sont offerts ; aller contre reste permis, plus cher. On peut garder le corps hérité d'un bouton. | provisoire, à valider par Tom |
-| 67 | Quels régimes au départ ? | Brouteur et mêle-tout. Le régime de chasse attend des proies à poursuivre. | provisoire, à valider par Tom |
-| 68 | Deux parties se ressemblent-elles ? | Non : le monde peut rester le même, mais ni les créatures ni les événements. Beaucoup de calculé et d'aléatoire, toujours depuis la graine de la partie. | demande de Tom |
-| 69 | Que tire-t-on, que garde-t-on ? | « La Donne » tire par partie : espèces du site, chasseurs et leurs corps, année et événement de chaque jour, places de la nourriture et des abris. Restent fixes : la Terre, les sites et leur relief, les règles, l'ordre des leçons (jours 1 à 3), une première partie douce. | provisoire, à valider par Tom |
+| 66 | La première créature est-elle imposée par la cellule ? | Non : la cellule pèse (régime, par exemple), mais un vrai éditeur s'ouvre à la sortie de l'eau. On choisit herbivore ou omnivore, où poser la bouche, où poser les yeux, et chaque choix change une règle. L'éditeur fabrique squelette et muscles, avec une animation calculée du corps qui se construit. | demande de Tom |
+| 67 | Quelle forme prend cet éditeur ? | « La Trame », entre l'Étiage et la première inspiration. Pas de catalogue de pièces : on déplace des points de sens sur un corps entier, les chiffres se mesurent sur la géométrie. Monnaie : l'étoffe de la cellule. Placer est gratuit ; grossir, ajouter et contredire la cellule se paient. | provisoire, à valider par Tom |
+| 68 | Que donne la cellule ? | Un budget d'étoffe et des penchants : la charpente héritée, un régime et certains choix sont offerts ; aller contre reste permis, plus cher. On peut garder le corps hérité d'un bouton. | provisoire, à valider par Tom |
+| 69 | Quels régimes au départ ? | Brouteur et mêle-tout. Le régime de chasse attend des proies à poursuivre. | provisoire, à valider par Tom |
+| 70 | Deux parties se ressemblent-elles ? | Non : le monde peut rester le même, mais ni les créatures ni les événements. Beaucoup de calculé et d'aléatoire, toujours depuis la graine de la partie. | demande de Tom |
+| 71 | Que tire-t-on, que garde-t-on ? | « La Donne » tire par partie : espèces du site, chasseurs et leurs corps, année et événement de chaque jour, places de la nourriture et des abris. Restent fixes : la Terre, les sites et leur relief, les règles, l'ordre des leçons (jours 1 à 3), une première partie douce. | provisoire, à valider par Tom |

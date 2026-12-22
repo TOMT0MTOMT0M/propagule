@@ -1,6 +1,6 @@
 # 012 — La Donne : chaque partie est différente
 
-**Statut :** spec écrite le 22/12/2026, aucun code. Demande de Tom du même jour (décisions 68 et 69). Valeurs provisoires.
+**Statut :** spec écrite le 22/12/2026, aucun code. Demande de Tom du même jour (décisions 70 et 71). Valeurs provisoires.
 **Sources :** spec 002 (`eco_sim`), spec 006 (météo, six événements rares), spec 008 et 010 (rive), décisions 24, 44 et 63, `docs/optimisation/reutilisation.md` n° 9, 14, 15, 31.
 **Partage :** tirage et règles à `dir-jeu` ; corps tirés à `dir-creatures` ; places candidates, météo et mise en scène des événements à `dir-monde` ; voix à `dir-son` ; pont à `dir-technique`.
 
