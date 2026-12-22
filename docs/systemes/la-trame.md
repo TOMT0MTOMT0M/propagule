@@ -26,7 +26,7 @@
 
 ## Limites et non vérifié
 
-- DLL du 22/12 à 13 h 48 : P16 répond (`budget`, `leanings`, `price`, `upkeep`, `accept`, `sharpen`, `cell_life`), avec les anciens prix ; `spare` (P18) absente.
+- DLL du 22/12 à 15 h 01 : P16 et P18 répondent (`budget`, `leanings`, `price`, `upkeep`, `accept`, `sharpen`, `cell_life`, `spare`), prix 16 / 18 / 18 / 16.
 - Le sens offert n'est lu par aucune règle.
 - Charpente (plan, proportions), œil à fleur d'eau, angle mort sous le museau : pas faits.
 - Jamais joué. Valeurs provisoires.
@@ -54,7 +54,21 @@ Régime, bouche et yeux sur le corps hérité, qui est montré vivant et recompo
 
 ### Lancer la scène d'essai
 
-`godot --path godot res://editor/trame_proof.tscn` se joue. Après `--` : `--case=open|side|front|mouth|refuse|input|perf`, `--budget=70` (étoffe forcée), `--site=<clé>`, `--pad`. Captures : `bash scripts/shot.sh editor/trame_proof.tscn <png> 7 2500`, avec `SHOT_ARGS="--case=..."`. La peau pousse dans un fil : il faut plus de 1 000 images.
+`godot --path godot res://editor/trame_proof.tscn` se joue. Après `--` : `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines`, `--budget=70` (étoffe forcée), `--site=<clé>`, `--pad`. `refuse` demande `--budget=85` pour que le refus ait lieu. Captures : `bash scripts/shot.sh editor/trame_proof.tscn <png> 7 2500`, avec `SHOT_ARGS="--case=..."`. La peau pousse dans un fil : il faut plus de 1 000 images.
+
+### Attente, mémoire des corps et cadrage
+
+- `trame_stage.gd` garde les 8 derniers corps posés (cachés, `PROCESS_MODE_DISABLED`) : revenir sur un choix vu est immédiat. `prepare(recipe)` fait pousser d'avance le corps visé (survol ou focus d'un bouton, cran sous la souris, cran suivant après un déplacement au stick), un calcul spéculatif à la fois, 4 gardés au plus.
+- Pendant la pousse, l'ancien corps reste vivant et une goutte « La peau se referme ··· » paraît sous la phrase du haut.
+- La pose d'un corps neuf (`Creature.setup`, hors du périmètre de l'écran) fige encore environ 0,3 à 0,4 s.
+- Le cadrage pousse la créature à gauche et un peu vers le haut ; en vue rapprochée l'arrière du corps peut passer sous « Ses sens ».
+- La trame dessinée suit l'os le plus proche, rentrée pour la bouche afin de rester sur la mâchoire.
+
+### Ce que disent les sens
+
+- Les sens qui changent viennent en tête (barre, repère hérité, pastille) ; les autres en gris sur une ligne. Faim en hausse : pastille ambre (un coût) ; nuit en forte baisse : rouge-orangé.
+- Sur la ligne du dos, l'œil est unique et médian : rien n'est « vu des deux yeux » (règle de `creature_core::senses`), le cadran montre un œil et la phrase le dit.
+- Un choix trop cher : le bouton visé se cercle de rouge-orangé, avec la barre d'étoffe.
 
 ### Ce que le jeu appelle
 
@@ -74,7 +88,7 @@ trame.open(life, site_key)  # "" : aucun lieu
 
 ### Replis sans pont
 
-`trame_rules.gd` appelle `TrameSim` si la méthode existe, sinon applique une copie provisoire des règles (prix 16 / 18 / 18 / 16, `spare` 0 à 15). Avec la DLL actuelle, les prix affichés sont ceux de la DLL (anciens) et `spare` vient du repli. La clé `budget` de `life` force l'étoffe (essais). Retirer les replis quand la DLL est à jour.
+`trame_rules.gd` appelle `TrameSim` si la méthode existe, sinon applique une copie provisoire des règles (prix 16 / 18 / 18 / 16, `spare` 0 à 15). La DLL de 15 h 01 donne les prix 16 / 18 / 18 / 16 et a `spare`. La clé `budget` de `life` force l'étoffe (essais). Retirer les replis quand la DLL est à jour.
 
 ### Commandes
 
@@ -83,7 +97,7 @@ A / E : geste ; glisser ou ZQSD : point ; molette ou flèches : taille ; clic dr
 ### Limites et non vérifié
 
 - Vérifié par événements simulés (manette, clavier, un clic) ; pas avec une vraie manette, ni le glisser continu, ni la molette, ni le clic droit, ni des touches réassignées.
-- Le corps met environ 3 s à se refaire après un choix (les sens changent tout de suite).
+- Temps mesurés le 22/12 à 15 h 02 (1080p, DLL de 15 h 01 avec le corps gardé, 4 essais), jusqu'au corps à l'écran : première ouverture 2,3 à 2,9 s (une fois 9 s, cause non trouvée) ; premier choix de bouche ou d'yeux 0,4 à 0,5 s (3,2 s avant) ; retour sur un choix vu 40 à 65 ms ; choix survolé 0,36 à 0,44 s. Le reste est la pose du corps (`Creature.setup`, une image figée). Les sens changent tout de suite.
 - Pas d'animation de construction ni de fondu ; pas de charpente. La sauvegarde est faite par le jeu (« Dans le jeu »).
 - Le son de la Trame est branché (`open`, `gesture`, `refuse`, `close`), pas écouté.
 - Coût GPU de l'interface mesuré une fois : environ 0,35 ms (machine partagée avec d'autres fenêtres Godot, à refaire).

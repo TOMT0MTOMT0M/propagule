@@ -16,6 +16,11 @@ const COAT := {
 const KINDS: Array[String] = ["beater", "retort", "garner", "ember"]
 const STARTING := {"beater": 152.0, "retort": 94.0, "garner": 72.0, "ember": 54.0}
 const HAZE := Color(0.045, 0.135, 0.145)
+## Corps gardés pour revenir sans attendre (cachés, à l'arrêt), celui à l'écran compris.
+const KEPT := 8
+## Corps calculés d'avance jamais montrés, au plus ; et calculs de peau lancés à la fois.
+const SPARES := 4
+const AT_ONCE := 3
 
 ## `creature.gd` traite à plein régime le corps que son parent désigne ainsi.
 var player: Creature
@@ -30,8 +35,11 @@ var side := 1.0
 
 var _wanted_recipe := PackedByteArray()
 var _shown_recipe := PackedByteArray()
-var _growing: Creature
-var _growing_recipe := PackedByteArray()
+## Recette -> `Creature` : peau en calcul ou prête mais pas encore posée, hors de l'arbre.
+var _spares := {}
+## Recette -> `Creature` posée ; la plus récemment montrée est en dernier.
+var _bodies := {}
+var _ready_recipe := PackedByteArray()
 var _family := 0
 var _genes := {}
 var _soil := ShaderMaterial.new()
@@ -45,6 +53,10 @@ var _aim := Vector3.INF
 var _far := 0.0
 var _around := 50.0
 var _above := 14.0
+var _left := 0.0
+var _bone_heads := PackedVector3Array()
+var _bone_tails := PackedVector3Array()
+var _veiled := PackedByteArray()
 
 
 func _ready() -> void:
@@ -137,6 +149,15 @@ func wear(recipe: PackedByteArray) -> void:
 	_wanted_recipe = recipe
 
 
+## Calcule d'avance, sans le montrer, un corps que le joueur vise (survol, focus). Un seul calcul
+## spéculatif à la fois, et jamais pendant qu'il attend le sien.
+func prepare(recipe: PackedByteArray) -> void:
+	if _bodies.has(recipe) or _spares.has(recipe) or not is_settled():
+		return
+	if _spares.values().all(func(c: Creature) -> bool: return c.is_grown()):
+		_start(recipe)
+
+
 ## Vrai quand le corps à l'écran est celui demandé.
 func is_settled() -> bool:
 	return player != null and _shown_recipe == _wanted_recipe
@@ -148,6 +169,27 @@ func on_head(point: Vector3) -> Vector3:
 		return point
 	var head: int = player.plan.head
 	return player.rig.pose[head] * player.plan.bones[head].rest.affine_inverse() * point
+
+
+## Comme `on_head`, mais le point suit l'os le plus proche de lui (la ligne de bouche descend le
+## long du cou) ; `tuck` le rentre un peu vers cet os, pour qu'il reste sur la peau.
+func on_body(point: Vector3, tuck: float) -> Vector3:
+	if player == null:
+		return point
+	var best := player.plan.head
+	var axis := point
+	var closest := INF
+	for i in _bone_heads.size():
+		if _veiled[i] != 0:
+			continue
+		var on := Geometry3D.get_closest_point_to_segment(point, _bone_heads[i], _bone_tails[i])
+		var gap := on.distance_squared_to(point)
+		if gap < closest:
+			closest = gap
+			best = i
+			axis = on
+	var rest: Transform3D = player.plan.bones[best].rest
+	return player.rig.pose[best] * rest.affine_inverse() * point.lerp(axis, tuck)
 
 
 ## Ce que la tête regarde ; `Vector3.INF` : rien.
@@ -164,26 +206,76 @@ func _process(delta: float) -> void:
 
 
 func _grow() -> void:
-	if _growing == null:
-		if _wanted_recipe == _shown_recipe or _wanted_recipe.is_empty():
-			return
-		var made := Creature.new()
-		if not made.grow(_wanted_recipe, _coat()):
-			_shown_recipe = _wanted_recipe
-			return
-		_growing = made
-		_growing_recipe = _wanted_recipe
-	if not _growing.is_grown():
+	if _wanted_recipe == _shown_recipe or _wanted_recipe.is_empty():
 		return
-	var old := player
-	add_child(_growing)
-	_growing.setup(Vector2.ZERO, 0.0)
-	player = _growing
-	_growing = null
-	_shown_recipe = _growing_recipe
-	if old != null:
-		old.queue_free()
+	if _bodies.has(_wanted_recipe):
+		_show(_wanted_recipe, _bodies[_wanted_recipe])
+		return
+	if not _spares.has(_wanted_recipe):
+		var busy := _spares.values().filter(func(c: Creature) -> bool: return not c.is_grown())
+		if busy.size() < AT_ONCE and not _start(_wanted_recipe):
+			_shown_recipe = _wanted_recipe
+		return
+	var made: Creature = _spares[_wanted_recipe]
+	if not made.is_grown():
+		return
+	# La pose tient une image (0,3 s) : l'écran a d'abord le temps d'afficher le geste.
+	if _ready_recipe != _wanted_recipe:
+		_ready_recipe = _wanted_recipe
+		return
+	_ready_recipe = PackedByteArray()
+	_spares.erase(_wanted_recipe)
+	add_child(made)
+	made.setup(Vector2.ZERO, 0.0)
+	_show(_wanted_recipe, made)
+
+
+func _start(recipe: PackedByteArray) -> bool:
+	var made := Creature.new()
+	if not made.grow(recipe, _coat()):
+		_drop(made)
+		return false
+	_spares[recipe] = made
+	for old: PackedByteArray in _spares.keys():
+		if _spares.size() <= SPARES:
+			break
+		var spare: Creature = _spares[old]
+		if old != _wanted_recipe and old != recipe and spare.is_grown():
+			_drop(spare)
+			_spares.erase(old)
+	return true
+
+
+func _show(recipe: PackedByteArray, body: Creature) -> void:
+	if player != null:
+		player.visible = false
+		player.process_mode = Node.PROCESS_MODE_DISABLED
+	body.visible = true
+	body.process_mode = Node.PROCESS_MODE_INHERIT
+	player = body
+	_shown_recipe = recipe
+	_bodies.erase(recipe)
+	_bodies[recipe] = body
+	while _bodies.size() > KEPT:
+		var oldest: PackedByteArray = _bodies.keys()[0]
+		_bodies[oldest].queue_free()
+		_bodies.erase(oldest)
 	_measure()
+
+
+## Un corps jamais posé n'est dans aucun arbre : ses nœuds en attente se libèrent à la main.
+static func _drop(body: Creature) -> void:
+	for member: String in ["_skeleton", "_voice"]:
+		var node: Node = body.get(member)
+		if node != null and not node.is_inside_tree():
+			node.free()
+	body.free()
+
+
+func _exit_tree() -> void:
+	for spare: Creature in _spares.values():
+		_drop(spare)
+	_spares.clear()
 
 
 func _coat() -> Dictionary:
@@ -212,6 +304,9 @@ func _measure() -> void:
 		for point: Vector3 in [bones["head"][i], bones["tail"][i]]:
 			box = AABB(point, Vector3.ZERO) if first else box.expand(point)
 			first = false
+	_bone_heads = bones["head"]
+	_bone_tails = bones["tail"]
+	_veiled = bones["veil"]
 	_span = maxf(box.get_longest_axis_size(), 0.2)
 	_middle = box.get_center()
 	var head: int = player.plan.head
@@ -224,15 +319,19 @@ func _measure() -> void:
 
 
 func _follow(delta: float) -> void:
-	# [recul, tour depuis l'avant, hauteur] en mètres et degrés.
-	var shot := [_span * 2.3, 52.0, 17.0]
+	# [recul, tour depuis l'avant, hauteur] en mètres et degrés ; puis de combien de pixels (à
+	# 1080p) le point visé est poussé à gauche du centre, pour que « Ses sens » ne morde pas.
+	var shot := [_span * 3.05, 52.0, 17.0]
 	var target := _middle
+	var left := 150.0
 	if view == 1:
-		shot = [_head_size * 9.0, 74.0, 5.0]
+		shot = [_head_size * 10.5, 74.0, 5.0]
 		target = on_head(_head) + Vector3.DOWN * _head_size * 0.2
+		left = 250.0
 	elif view == 2:
-		shot = [_head_size * 9.5, 44.0, 24.0]
+		shot = [_head_size * 11.5, 44.0, 24.0]
 		target = on_head(_head)
+		left = 250.0
 	var blend := 1.0 if Membrane.reduced else 1.0 - exp(-delta * 7.0)
 	_far = lerpf(_far, shot[0], blend)
 	_around = lerpf(_around, shot[1] * side + yaw, blend)
@@ -243,6 +342,11 @@ func _follow(delta: float) -> void:
 	at.y = maxf(at.y, 0.06)
 	camera.position = at
 	camera.look_at(target)
+	_left = lerpf(_left, left, blend)
+	# La caméra glisse de côté sans tourner : la scène part d'autant vers la gauche.
+	var per_pixel := 2.0 * _far * tan(deg_to_rad(camera.fov) * 0.5) / 1080.0
+	# Et vers le haut : les pattes restent au-dessus de la barre d'étoffe.
+	camera.position += (camera.basis.x * _left - camera.basis.y * 45.0) * per_pixel
 
 
 ## Le champ de vue au sol : jaune vu, plus vif vu des deux yeux, rien derrière. Radians.

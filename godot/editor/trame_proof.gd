@@ -1,6 +1,6 @@
 extends Node
 ## La Trame seule, pour les captures et les essais. Arguments après `--` :
-## `--case=open|side|front|mouth|refuse`, `--budget=<étoffe forcée>`, `--site=<clé>`,
+## `--case=open|side|front|one|mouth|refuse|wait|time|lines`, `--budget=<n>`, `--site=<clé>`,
 ## `--pad` (indications de manette). Sans `--case`, l'écran se joue.
 
 const Trame := preload("res://editor/trame.gd")
@@ -23,7 +23,11 @@ func _ready() -> void:
 	add_child(_screen)
 	_screen.composed.connect(_on_composed)
 	_screen.cancelled.connect(get_tree().quit)
+	var opened := Time.get_ticks_msec()
 	_screen.open(life, options.get("site", ""))
+	if _case == "time":
+		await _settled()
+		print("TIME: ouverture %d ms" % (Time.get_ticks_msec() - opened))
 	if options.has("pad"):
 		_screen.set("_pad", true)
 	_play.call_deferred()
@@ -46,8 +50,31 @@ func _play() -> void:
 	if _case == "perf":
 		await _perf()
 		return
+	if _case == "time" or _case == "lines":
+		if _case == "time":
+			await _times()
+		else:
+			await _eye_notches()
+		get_tree().quit()
+		return
+	if _case == "wait":
+		# La scène est arrêtée juste après le geste : la goutte d'attente reste à l'écran.
+		_screen.select_gesture(Trame.EYES)
+		await _frames(120)
+		_screen.try_choices({"eyes_size": 160})
+		_screen.get("_stage").process_mode = Node.PROCESS_MODE_DISABLED
+		return
 	var start := Time.get_ticks_msec()
-	if _case == "side":
+	if _case == "one":
+		# Le cran le plus en avant de la ligne du dos : un œil unique.
+		_screen.select_gesture(Trame.EYES)
+		var line: Dictionary = _screen.get("_lines")[0]
+		var last: int = line["positions"].size() - 1
+		var place := {}
+		for key: String in ["segment", "attach", "angle"]:
+			place[key] = line[key][last]
+		_screen.try_choices({"eyes": place, "eyes_size": 160})
+	elif _case == "side":
 		_screen.select_gesture(Trame.EYES)
 		_place_eyes("field")
 	elif _case == "front":
@@ -171,6 +198,71 @@ func _perf() -> void:
 			ui += RenderingServer.viewport_get_measured_render_time_gpu(main)
 			scene += RenderingServer.viewport_get_measured_render_time_gpu(world.get_viewport_rid())
 		print("PERF: ui %s, canvas %.2f ms, monde %.2f ms" % [shown, ui / 120.0, scene / 120.0])
+
+
+## Temps jusqu'au corps à l'écran : premier choix, retour, choix survolé.
+func _times() -> void:
+	await _frames(30)
+	await _timed("premier choix", {"eyes_size": 140})
+	await _timed("retour au corps vu", {"eyes_size": 100})
+	await _timed("choix deja vu", {"eyes_size": 140})
+	if _screen.has_method("prepare"):
+		_screen.prepare({"mouth_size": 140})
+		await _frames(360)
+	await _timed("choix survole", {"mouth_size": 140})
+
+
+func _timed(title: String, wanted: Dictionary) -> void:
+	var stage: Node = _screen.get("_stage")
+	var start := Time.get_ticks_usec()
+	_screen.try_choices(wanted)
+	var called := Time.get_ticks_usec() - start
+	var last := Time.get_ticks_usec()
+	var longest := 0
+	var frames := 0
+	while not stage.is_settled():
+		await get_tree().process_frame
+		frames += 1
+		var now := Time.get_ticks_usec()
+		longest = maxi(longest, now - last)
+		last = now
+	var all := (Time.get_ticks_usec() - start) / 1000
+	print(
+		(
+			"TIME: %s %d ms (%d images, appel %d ms, image la plus longue %d ms)"
+			% [title, all, frames, called / 1000, longest / 1000]
+		)
+	)
+	await _frames(20)
+
+
+## Ce que le pont mesure à chaque cran des lignes d'yeux, pour le corps hérité.
+func _eye_notches() -> void:
+	for line: Dictionary in _screen.get("_lines"):
+		if not line["eyes"]:
+			continue
+		for i in line["positions"].size():
+			var place := {}
+			for key: String in ["segment", "attach", "angle"]:
+				place[key] = line[key][i]
+			var wanted: Dictionary = _screen.choices.duplicate()
+			wanted["eyes"] = place
+			var made: Dictionary = _screen.call("_compose", wanted)
+			if made.is_empty():
+				continue
+			var senses: Dictionary = made["capabilities"]["senses"]
+			print(
+				(
+					"NOTCH: kind %d %s -> champ %d deux %d nuit %.2f"
+					% [
+						line["kind"],
+						place,
+						roundi(rad_to_deg(senses["field"])),
+						roundi(rad_to_deg(senses["overlap"])),
+						senses["night"]
+					]
+				)
+			)
 
 
 ## Essaie tous les crans des lignes d'yeux et garde celui qui donne le plus de `sense`.

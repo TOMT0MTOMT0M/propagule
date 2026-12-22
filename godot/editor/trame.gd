@@ -52,6 +52,9 @@ var _left: Card
 var _right: Card
 var _bottom: Card
 var _caption := Caption.new()
+var _waiting := Caption.new()
+var _waiting_words: Label
+var _waited := 0.0
 var _said := ""
 var _readout := Readout.new()
 var _cloth := Cloth.new()
@@ -61,6 +64,7 @@ var _pages: Array[VBoxContainer] = []
 var _diets: Array[Button] = []
 var _pairs: Array[Button] = []
 var _size_words := {}
+var _more := {}
 var _place_words := {}
 var _extra_words := {}
 var _hint := Label.new()
@@ -77,6 +81,8 @@ var _turning := false
 var _clock := 0.0
 var _done := true
 var _asked: Array = []
+## Le cran sous la souris, pour le préparer une fois.
+var _aimed := {}
 
 
 func _init() -> void:
@@ -94,6 +100,10 @@ func _ready() -> void:
 	_build_right()
 	_build_bottom()
 	add_child(_caption)
+	_waiting_words = _label("", &"Lead")
+	_waiting.add_line(_waiting_words)
+	_waiting.visible = false
+	add_child(_waiting)
 	add_child(_sound)
 	visible = false
 	if not _asked.is_empty():
@@ -148,6 +158,7 @@ func try_choices(wanted: Dictionary) -> bool:
 	var asked := _rules.price(next)
 	if not _rules.accepts(asked) and asked > _rules.price(choices):
 		_cloth.refuse(asked)
+		_flash_refused(wanted)
 		_sound.refuse()
 		_say("Ta cellule n'a pas amassé assez d'étoffe pour ça.")
 		_show_controls()
@@ -162,6 +173,56 @@ func try_choices(wanted: Dictionary) -> bool:
 	var spent := float(_rules.price(choices) - Rules.INHERITED)
 	_sound.gesture(SOUNDS[gesture], clampf(spent / _rules.budget(), 0.0, 1.0))
 	return true
+
+
+## Fait pousser d'avance le corps que donneraient ces choix, s'ils sont abordables.
+func prepare(wanted: Dictionary) -> void:
+	var next := choices.duplicate(true)
+	next.merge(wanted, true)
+	if _done or next == choices or not _rules.accepts(_rules.price(next)):
+		return
+	var made := _compose(next)
+	if not made.is_empty():
+		_stage.prepare(made["recipe"])
+
+
+## Survol ou focus d'un bouton : on prépare ce qu'il donnerait.
+func _foresees(button: Button, wanted: Callable) -> void:
+	var soon := func() -> void: prepare(wanted.call())
+	button.mouse_entered.connect(soon)
+	button.focus_entered.connect(soon)
+
+
+## Le bouton dont le choix vient d'être refusé rougit un instant.
+func _flash_refused(wanted: Dictionary) -> void:
+	var button: Button = null
+	if wanted.has("eye_pairs"):
+		button = _pairs[int(wanted["eye_pairs"]) - 1]
+	elif wanted.has("diet"):
+		button = _diets[int(wanted["diet"]) - 1]
+	for which: int in SIZES:
+		if wanted.has(SIZES[which][0]):
+			button = _more[which]
+	if button == null:
+		return
+	# L'encre des cartes ignore `modulate` : le refus se lit sur un bord rouge-orangé.
+	var box: StyleBoxFlat = button.get_theme_stylebox("normal")
+	if box.border_color == Membrane.DANGER:
+		return
+	var hover: StyleBox = button.get_theme_stylebox("hover")
+	var red := box.duplicate() as StyleBoxFlat
+	red.set_border_width_all(4)
+	red.border_color = Membrane.DANGER
+	button.add_theme_stylebox_override("normal", red)
+	button.add_theme_stylebox_override("hover", red)
+	# Attaché au bouton : rien ne reste à rappeler si l'écran se ferme avant.
+	var back := button.create_tween()
+	back.tween_interval(Cloth.SHOWN)
+	back.tween_callback(
+		func() -> void:
+			button.add_theme_stylebox_override("normal", box)
+			button.add_theme_stylebox_override("hover", hover)
+	)
 
 
 func _fresh() -> Dictionary:
@@ -224,7 +285,7 @@ func _build_left() -> void:
 		return Vector2(MARGIN, roundf((size.y - extent.y) * 0.42))
 	add_child(_left)
 	_left.add(_label("La Trame", &"CardTitle"))
-	_state = _label("", &"Small")
+	_state = _label("Le corps qui sortira de l'eau.", &"Small")
 	_left.add(_state)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
@@ -244,6 +305,7 @@ func _build_left() -> void:
 		button.custom_minimum_size.y = 78.0
 		button.pressed.connect(func() -> void: try_choices({"diet": diet}))
 		_pages[DIET].add_child(button)
+		_foresees(button, func() -> Dictionary: return {"diet": diet})
 		_diets.append(button)
 	_build_part(MOUTH, "mouth", "Reprendre la place héritée")
 	_build_part(EYES, "eyes", "Reprendre la place héritée")
@@ -251,6 +313,7 @@ func _build_left() -> void:
 		var button := _chip("", true)
 		button.pressed.connect(func() -> void: try_choices({"eye_pairs": count}))
 		_pages[EYES].add_child(button)
+		_foresees(button, func() -> Dictionary: return {"eye_pairs": count})
 		_pairs.append(button)
 	for page in _pages:
 		_left.add(page)
@@ -269,6 +332,7 @@ func _build_part(which: int, key: String, back_words: String) -> void:
 	var back := _chip(back_words, false)
 	back.pressed.connect(func() -> void: try_choices({key: {}}))
 	page.add_child(back)
+	_foresees(back, func() -> Dictionary: return {key: {}})
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	var less := _chip("−", false)
@@ -280,9 +344,12 @@ func _build_part(which: int, key: String, back_words: String) -> void:
 		var button: Button = pair[0]
 		button.custom_minimum_size.x = 76.0
 		button.pressed.connect(_step_size.bind(pair[1]))
+		var size_key: String = SIZES[which][0]
+		_foresees(button, func() -> Dictionary: return {size_key: _sized(which, pair[1])})
 	row.add_child(less)
 	row.add_child(words)
 	row.add_child(more)
+	_more[which] = more
 	page.add_child(row)
 	_size_words[which] = words
 	var extra := _label("", &"Small")
@@ -293,12 +360,12 @@ func _build_part(which: int, key: String, back_words: String) -> void:
 
 
 func _build_right() -> void:
-	_right = Card.new(352.0, 8)
+	_right = Card.new(330.0, 8)
 	_right.place = func(extent: Vector2) -> Vector2:
 		return Vector2(size.x - extent.x - MARGIN, roundf((size.y - extent.y) * 0.42))
 	add_child(_right)
 	_right.add(_label("Ses sens", &"CardTitle"))
-	_readout.custom_minimum_size.x = 352.0
+	_readout.custom_minimum_size.x = 330.0
 	_right.add(_readout)
 
 
@@ -461,13 +528,16 @@ func _show_senses(senses: Dictionary) -> void:
 	for row: Array in [
 		["Portée de bouche", "mouth_reach"],
 		["Bouchée", "bite"],
-		["Hauteur des yeux", "eye_height"],
+		["Hauteur d’œil", "eye_height"],
 	]:
 		var now := roundi(float(senses[row[1]]) / maxf(float(old[row[1]]), 0.001) * 100.0)
 		rows.append([row[0], now / 200.0, 0.5, "%d %%" % now, _gap(now - 100), false])
 	var more := _rules.upkeep(choices)
 	rows.append(["Faim", (100 + more) / 200.0, 0.5, "%d %%" % (100 + more), _gap(more), false])
-	_readout.show_senses(senses["field"], senses["overlap"], old["field"], rows)
+	# Ce qui change d'abord ; le reste attend en gris, en dessous.
+	var first := rows.filter(func(row: Array) -> bool: return row[4] != "=")
+	var rest := rows.filter(func(row: Array) -> bool: return row[4] == "=")
+	_readout.show_senses(senses["field"], senses["overlap"], old["field"], first + rest)
 
 
 static func _gap(points: int) -> String:
@@ -493,11 +563,14 @@ func _mouth_sentence(senses: Dictionary) -> String:
 
 
 func _eyes_sentence(senses: Dictionary) -> String:
-	var field := rad_to_deg(float(senses["field"]))
-	if field >= 250.0:
+	var field := roundi(rad_to_deg(float(senses["field"])))
+	var both := rad_to_deg(float(senses["overlap"]))
+	if both < 3.0:
+		return "Un seul œil au milieu : %d° de vue, et rien n'est vu à deux yeux." % field
+	if field >= 250:
 		return "Des yeux sur les côtés : tu la verras venir, tu jugeras mal ton saut."
-	if field <= 205.0:
-		return "Des yeux devant : tu repères de loin, mais derrière toi, rien."
+	if both >= 90.0:
+		return "Des yeux devant : tu juges bien la distance, mais derrière toi, rien."
 	return "Fais glisser tes yeux : sur les côtés pour veiller, devant pour viser."
 
 
@@ -519,9 +592,7 @@ func _process(delta: float) -> void:
 	_clock += delta
 	Membrane.advance(_clock, Vector2(_stage.yaw, _stage.pitch) * 4.0)
 	_caption.position = Vector2(size.x * 0.5, MARGIN * 0.7)
-	_state.text = (
-		"Le corps qui sortira de l'eau." if _stage.is_settled() else "La peau se referme…"
-	)
+	_show_waiting(delta)
 	_turn(delta)
 	_push(delta)
 	_show_marks()
@@ -535,6 +606,19 @@ func _process(delta: float) -> void:
 		if _held >= HOLD:
 			_holding = ""
 			_finish(choices)
+
+
+## Une goutte discrète pendant que la peau pousse ; l'ancien corps reste, vivant.
+func _show_waiting(delta: float) -> void:
+	_waited = 0.0 if _stage.is_settled() else _waited + delta
+	_waiting.visible = _waited > 0.12
+	if not _waiting.visible:
+		return
+	var dots := 3 if Membrane.reduced else 1 + int(_waited * 3.0) % 3
+	_waiting_words.text = "La peau se referme " + "·".repeat(dots)
+	_waiting_words.custom_minimum_size.x = 300.0
+	# Sous la phrase du haut : rien ne recouvre le corps.
+	_waiting.position = Vector2(size.x * 0.5, MARGIN * 0.7 + 100.0)
 
 
 func _turn(delta: float) -> void:
@@ -586,10 +670,21 @@ func _move_key_down(action: String) -> bool:
 
 ## Déplace le point du geste en cours vers son voisin, dans cette direction d'écran.
 func nudge(way: Vector2) -> void:
+	var place := _neighbor(way)
+	if place.is_empty():
+		return
+	_put(place)
+	# Le cran d'après dans la même direction : le plus probable.
+	var after := _neighbor(way)
+	if not after.is_empty():
+		prepare(_at(after))
+
+
+func _neighbor(way: Vector2) -> Dictionary:
 	var spots := _spots()
 	var here := _placed()
 	if spots.is_empty() or here == Vector2.INF:
-		return
+		return {}
 	var best := -1
 	var closest := INF
 	for i in spots.size():
@@ -601,12 +696,15 @@ func nudge(way: Vector2) -> void:
 		if score < closest:
 			closest = score
 			best = i
-	if best >= 0:
-		_put(spots[best][1])
+	return {} if best < 0 else spots[best][1]
 
 
 func _put(place: Dictionary) -> void:
-	try_choices({"mouth" if gesture == MOUTH else "eyes": place})
+	try_choices(_at(place))
+
+
+func _at(place: Dictionary) -> Dictionary:
+	return {"mouth" if gesture == MOUTH else "eyes": place}
 
 
 ## [point à l'écran, place] de chaque cran des lignes du geste en cours.
@@ -630,7 +728,8 @@ func _spots() -> Array:
 
 
 func _screen(point: Vector3) -> Vector2:
-	var world := _stage.on_head(point)
+	# Sous le corps (bouche), la trame est rentrée vers l'os : elle ne pend pas sous le museau.
+	var world := _stage.on_body(point, 0.3 if gesture == MOUTH else 0.0)
 	if _stage.camera.is_position_behind(world):
 		return Vector2.INF
 	return _stage.camera.unproject_position(world)
@@ -725,9 +824,12 @@ func _finish(chosen: Dictionary) -> void:
 func _step_size(way: int) -> void:
 	if not SIZES.has(gesture):
 		return
-	var key: String = SIZES[gesture][0]
-	var value := clampi(int(choices[key]) + way * 10, SIZES[gesture][1], SIZES[gesture][2])
-	try_choices({key: value})
+	try_choices({SIZES[gesture][0]: _sized(gesture, way)})
+
+
+func _sized(which: int, way: int) -> int:
+	var key: String = SIZES[which][0]
+	return clampi(int(choices[key]) + way * 10, SIZES[which][1], SIZES[which][2])
 
 
 # --- Commandes ---
@@ -835,20 +937,31 @@ func _gui_input(event: InputEvent) -> void:
 			_stage.pitch = clampf(_stage.pitch + event.relative.y * 0.2, -20.0, 50.0)
 		elif _dragging:
 			_drag(event.position, INF)
+		else:
+			var spot := _spot_near(event.position, 40.0)
+			if spot != _aimed:
+				_aimed = spot
+				if not spot.is_empty():
+					prepare(_at(spot))
 
 
 ## Pose le point sur le cran le plus proche de la souris, s'il est à moins de `reach` pixels.
 func _drag(at: Vector2, reach: float) -> bool:
+	var best := _spot_near(at, reach)
+	if best.is_empty():
+		return false
+	_put(best)
+	return true
+
+
+func _spot_near(at: Vector2, reach: float) -> Dictionary:
 	var best := {}
 	for spot: Array in _spots():
 		var gap: float = spot[0].distance_to(at)
 		if gap < reach:
 			reach = gap
 			best = spot[1]
-	if best.is_empty():
-		return false
-	_put(best)
-	return true
+	return best
 
 
 func _cancel() -> void:

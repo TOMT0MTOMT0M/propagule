@@ -5,8 +5,10 @@ extends Control
 const Membrane := preload("res://ui/membrane.gd")
 const Fonts := preload("res://ui/fonts.gd")
 const Settings := preload("res://ui/settings.gd")
-const DIAL := 170.0
-const ROW := 50.0
+const DIAL := 150.0
+const ROW := 52.0
+## Un sens inchangé tient sur une ligne grise, sans barre.
+const STILL := 34.0
 const FONT_PX := 22
 const FILL := Color(0.05, 0.33, 0.36)
 const TAIL := 74.0
@@ -30,7 +32,10 @@ func show_senses(field: float, overlap: float, old_field: float, rows: Array) ->
 	_overlap = overlap
 	_old_field = old_field
 	_rows = rows
-	custom_minimum_size.y = DIAL + _rows.size() * ROW * float(Settings.value("text")) + 10.0
+	var tall := 0.0
+	for row: Array in rows:
+		tall += STILL if row[4] == "=" else ROW
+	custom_minimum_size.y = DIAL + (tall + FONT_PX) * float(Settings.value("text")) + 16.0
 	queue_redraw()
 
 
@@ -39,19 +44,37 @@ func _draw() -> void:
 	var px := roundi(FONT_PX * factor)
 	var tail := TAIL * factor
 	_dial(Vector2(size.x * 0.5, DIAL * 0.5), DIAL * 0.5 - 8.0, px)
-	for i in _rows.size():
-		var row: Array = _rows[i]
-		var top := DIAL + 10.0 + i * ROW * factor
+	var top := DIAL + px + 12.0
+	for row: Array in _rows:
 		var base := Vector2(0.0, top + px)
-		draw_string(_plain, base, row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, px, Membrane.INK)
+		if row[4] == "=":
+			var grey := Color(Membrane.INK, 0.74)
+			draw_string(_plain, base, row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, px - 2, grey)
+			draw_string(
+				_plain, base, row[3], HORIZONTAL_ALIGNMENT_RIGHT, size.x - tail - 8.0, px - 2, grey
+			)
+			draw_string(
+				_plain,
+				Vector2(size.x - tail, base.y),
+				"=",
+				HORIZONTAL_ALIGNMENT_CENTER,
+				tail,
+				px - 2,
+				grey
+			)
+			top += STILL * factor
+			continue
+		draw_string(_strong, base, row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, px, Membrane.INK)
 		draw_string(
 			_strong, base, row[3], HORIZONTAL_ALIGNMENT_RIGHT, size.x - tail - 8.0, px, Membrane.INK
 		)
-		var changed: bool = row[4] != "="
-		if changed:
-			var color := Membrane.DANGER if row[5] else Color(0.08, 0.30, 0.33)
-			var chip := Membrane.chip(color, 11.0)
-			draw_style_box(chip, Rect2(size.x - tail, top + px * 0.04, tail, px * 1.22))
+		# Ambre : un coût (la faim qui monte) ; rouge-orangé : un danger ; sinon le corps change.
+		var cost: bool = row[0] == "Faim" and row[4].begins_with("+")
+		var color := Membrane.DANGER if row[5] else Color(0.08, 0.30, 0.33)
+		if cost:
+			color = Membrane.AMBER
+		var chip := Membrane.chip(color, 11.0)
+		draw_style_box(chip, Rect2(size.x - tail, top + px * 0.04, tail, px * 1.22))
 		draw_string(
 			_strong,
 			Vector2(size.x - tail, base.y),
@@ -59,7 +82,7 @@ func _draw() -> void:
 			HORIZONTAL_ALIGNMENT_CENTER,
 			tail,
 			px,
-			Membrane.PALE if changed and not row[5] else Membrane.INK
+			Membrane.INK if row[5] or cost else Membrane.PALE
 		)
 		var from := Vector2(4.0, top + px + 11.0)
 		var wide := size.x - 8.0
@@ -68,6 +91,7 @@ func _draw() -> void:
 		draw_line(from, from + Vector2(wide * clampf(row[1], 0.02, 1.0), 0.0), fill, 7.0, true)
 		var mark := from + Vector2(wide * clampf(row[2], 0.0, 1.0), 0.0)
 		draw_line(mark - Vector2(0, 7), mark + Vector2(0, 7), Membrane.INK, 2.5, true)
+		top += ROW * factor
 
 
 ## Vu de dessus, museau en haut. Les deux traits clairs : le champ du corps hérité.
@@ -79,27 +103,14 @@ func _dial(at: Vector2, radius: float, px: int) -> void:
 		var old := Vector2.UP.rotated(way * _old_field * 0.5)
 		draw_line(at + old * (radius - 16.0), at + old * radius, Membrane.PALE, 2.5, true)
 	draw_circle(at, 17.0, Color(0.92, 0.95, 0.92), true, -1.0, true)
-	draw_circle(at + Vector2(-7, -12), 4.5, Membrane.INK, true, -1.0, true)
-	draw_circle(at + Vector2(7, -12), 4.5, Membrane.INK, true, -1.0, true)
+	# Rien vu à deux yeux : c'est un œil unique, au milieu.
+	var eyes: Array = [0.0] if _overlap < deg_to_rad(3.0) else [-7.0, 7.0]
+	for side: float in eyes:
+		draw_circle(at + Vector2(side, -12), 4.5, Membrane.INK, true, -1.0, true)
 	var seen := "vu : %d°" % roundi(rad_to_deg(_field))
-	draw_string_outline(
-		_strong,
-		at + Vector2(-radius, radius * 0.62),
-		seen,
-		HORIZONTAL_ALIGNMENT_CENTER,
-		radius * 2.0,
-		px,
-		6,
-		Color(0.05, 0.13, 0.15)
-	)
+	var under := at + Vector2(-radius * 2.0, radius + px + 2.0)
 	draw_string(
-		_strong,
-		at + Vector2(-radius, radius * 0.62),
-		seen,
-		HORIZONTAL_ALIGNMENT_CENTER,
-		radius * 2.0,
-		px - 2,
-		Membrane.PALE
+		_strong, under, seen, HORIZONTAL_ALIGNMENT_CENTER, radius * 4.0, px - 2, Membrane.INK
 	)
 
 
