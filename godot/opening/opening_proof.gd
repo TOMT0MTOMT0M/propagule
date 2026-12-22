@@ -14,6 +14,7 @@ const WaveCascade := preload("res://opening/ocean/wave_cascade_parameters.gd")
 const DATA := "res://opening/data/%s.res"
 const CELL_SCENE := "res://scenes/cell_proof.tscn"
 const GAME_FONTS := "res://ui/fonts.gd"
+const Soundtrack := preload("res://audio/ambience/opening_soundtrack.gd")
 
 ## Point d'arrivée : le bout sud-ouest de l'Europe. Est = -Z, sud = +X dans le repère local.
 const LONGITUDE := -8.9
@@ -117,6 +118,8 @@ func _ready() -> void:
 		for viewport: Viewport in [get_viewport(), _pond, _far]:
 			RenderingServer.viewport_set_measure_render_time(viewport.get_viewport_rid(), true)
 	seek(time)
+	# La bande son suit `time` toute seule.
+	add_child(Soundtrack.new())
 
 
 func _process(delta: float) -> void:
