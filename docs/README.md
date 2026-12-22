@@ -24,6 +24,12 @@ Les consignes des agents sont dans `.claude/` : [essaim.md](../.claude/essaim.md
 | [a-auditer.md](a-auditer.md) | Vérifications remises à plus tard | en partie dépassé (Tom a joué à la main à midi) ; recoupe la « dette » de la ROADMAP |
 | [CHECKLIST.md](CHECKLIST.md) | Checklist des recherches et idées : fait, à moitié, à faire | tenue par les directions ; synthèse sans les derniers ajouts de Tom |
 
+## `monde/` : les systèmes du monde
+
+| Document | À quoi il sert | État |
+|---|---|---|
+| [README](monde/README.md) | Une page par système de la direction Monde : textures du terrain, reflets du ciel dans l'eau, réglages vidéo du paysage, chargement par étapes, neige, globe et ouverture | à jour au 22/12 ; pages des lots en cours à venir |
+
 ## `studio/` : organisation du travail
 
 Cinq sessions de direction et un producteur. Chaque direction tient son tableau.
@@ -57,6 +63,23 @@ Lecture du code seule, aucune mesure : les gains sont estimés. Réparties entre
 |---|---|---|
 | [vision.md](gdd/vision.md) | Le jeu en une page | en partie dépassé (brouillon, questions tranchées) |
 | [ouverture-effet-wow.md](gdd/ouverture-effet-wow.md) | Recherche sur ce qui rend une ouverture marquante | référence |
+
+## `son/` : le son
+
+Comment marche le son, comment l'essayer et le brancher. Tout est calculé par le code ; vérifié par mesure seulement, jamais écouté. Des corrections de timbre étaient en cours le 22/12/2026.
+
+| Document | À quoi il sert | État |
+|---|---|---|
+| [README.md](son/README.md) | Vue d'ensemble, carte des fichiers | à jour |
+| [brancher-un-son.md](son/brancher-un-son.md) | Pour les autres directions : quel appel pour quel événement | à jour |
+| [banques-et-caches.md](son/banques-et-caches.md) | Calcul, cache, premier lancement | à jour |
+| [mixage-et-bus.md](son/mixage-et-bus.md) | Bus, niveaux, volumes, mesures | à jour |
+| [musique.md](son/musique.md) | Scènes, bascules, signatures | à jour |
+| [voix-des-creatures.md](son/voix-des-creatures.md) | Voix déduite du corps | à jour |
+| [ambiance-de-la-rive.md](son/ambiance-de-la-rive.md) | API de la rive, faune, annonces | à jour |
+| [cellule.md](son/cellule.md) | Son de la phase cellule et des menus | à jour |
+| [trame.md](son/trame.md) | Son de l'éditeur de créature | à jour |
+| [rendre-et-mesurer.md](son/rendre-et-mesurer.md) | Extraits et contrôles sans écoute | à jour |
 
 ## `propositions/` : design
 
@@ -124,10 +147,10 @@ Lecture du code seule, aucune mesure : les gains sont estimés. Réparties entre
 | [effet-waouh.md](references/effet-waouh.md) | Impression de jeu fini : ciel de nuit, nuages, détails | référence, lot en cours |
 | [yeux.md](references/yeux.md) | Yeux d'animaux réels, pour le shader de l'œil | référence, non relue en détail |
 | [ailes-repliees.md](references/ailes-repliees.md) | Ailes repliées et atterrissage chez les animaux | référence, non relue en détail |
-| [musique.md](references/musique.md) | Motif de quatre notes et son usage | à jour |
+| [musique.md](references/musique.md) | Motif de quatre notes et son usage | en partie dépassé (voir [son/musique.md](son/musique.md)) |
 | [polices.md](references/polices.md) | Polices retenues et écartées | à jour |
 | [son-anti-generique.md](references/son-anti-generique.md) | Règles pour un son qui ne fait pas synthétique | référence |
-| [voix-creatures.md](references/voix-creatures.md) | Voix procédurale : choix et prototype | référence |
+| [voix-creatures.md](references/voix-creatures.md) | Voix procédurale : choix et prototype | référence ; prototype dépassé (voir [son/voix-des-creatures.md](son/voix-des-creatures.md)) |
 | [vol-et-nage.md](references/vol-et-nage.md) | Sensations et prototype du vol et de la nage (`godot/flight/`) | référence ; prototype fait, pas de photo cherchée |
 
 ## `audits/`
