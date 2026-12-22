@@ -6,6 +6,7 @@
 
 mod aloft;
 mod creature;
+mod deal;
 mod presenter;
 mod shore;
 mod solo;
