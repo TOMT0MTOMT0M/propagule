@@ -27,17 +27,18 @@ static func render_all(into: Dictionary) -> void:
 		for pan in BONE_PANS.size():
 			for take in BONE_TAKES:
 				var key := "bone_%d_%d_%d" % [note, pan, take]
-				into[key] = _bone(note, BONE_PANS[pan], hash("bone%d_%d" % [note, take]))
+				var voiced := hash("bone%d_%d" % [note, take])
+				into[key] = _bone(note, BONE_PANS[pan], take, voiced)
 	for take in TAKES:
 		into["part_mouth_%d" % take] = _suck(hash("mouth%d" % take))
 		into["part_eye_%d" % take] = _eye(hash("eye%d" % take))
 		into["refuse_%d" % take] = _refuse(hash("refuse%d" % take))
 		into["open_%d" % take] = _water(1.1, 900.0, 240.0, 11, hash("open%d" % take))
-		into["close_%d" % take] = _water(0.6, 520.0, 130.0, 4, hash("close%d" % take))
+		into["close_%d" % take] = _water(0.6, 520.0, 130.0, 4, hash("close%d" % take), 45.0)
 		for kind in GESTURES:
 			for tier in COST_STEPS.size():
 				var key := "gesture_%s_%d_%d" % [kind, tier, take]
-				into[key] = _gesture(kind, tier, hash(key))
+				into[key] = _gesture(kind, tier, take, hash(key))
 	into["loop_grain"] = _grain_loop(hash("grain"))
 	into["loop_muscles"] = _muscle_loop(hash("muscles"))
 	into["loop_skin"] = _skin_loop(hash("skin"))
@@ -59,16 +60,45 @@ static func _sweep(length: float, from: float, to: float) -> Callable:
 	return func(t: float) -> float: return from * pow(to / from, clampf(t / length, 0.0, 1.0))
 
 
+## Écart d'une prise à l'autre : un facteur tiré autour de 1.
+static func _vary(c: Canvas, amount: float) -> float:
+	return 1.0 + c.rng.randf_range(-amount, amount)
+
+
+## Second contact de la même matière, propre à chaque prise : un rebond qui ne tombe jamais au
+## même endroit. La première prise n'en a pas.
+static func _rebound(c: Canvas, take: int, hz: float, decay: float, amp: float, pan := 0.0) -> void:
+	if take == 0:
+		return
+	var at: float = [0.0, 0.0085, 0.019][take] * _vary(c, 0.2)
+	c.ping(at, hz * _vary(c, 0.015), decay * 0.8, amp * c.rng.randf_range(0.5, 0.75), pan)
+	var knock := _pluck(0.0003, 0.002, amp * 0.9)
+	c.noise(at, 0.012, hz * c.rng.randf_range(3.0, 7.0), knock, 0.35, true, pan)
+
+
+## Micro-chocs de la matière qui cède : placés, forts et teintés autrement à chaque prise.
+static func _contacts(c: Canvas, cutoff: float, level: float, span: float, pan := 0.0) -> void:
+	for i in c.rng.randi_range(2, 4):
+		var at := c.rng.randf_range(0.001, span)
+		var hit := level * c.rng.randf_range(0.35, 1.0)
+		var tone := cutoff * _vary(c, 0.4)
+		c.noise(at, 0.012, tone, _pluck(0.0003, 0.0018 * _vary(c, 0.4), hit), 0.3, true, pan)
+
+
 ## Lame de bois mouillée : moins de 60 ms, un fondamental accordé, un partiel faux, un choc mat.
-static func _bone(note: int, pan: float, random_seed: int) -> AudioStreamWAV:
+static func _bone(note: int, pan: float, take: int, random_seed: int) -> AudioStreamWAV:
 	var c := Canvas.new(0.058, RATE, random_seed)
-	var hz := _d(BONE_STEPS[note])
-	var decay := lerpf(0.012, 0.0075, note / 7.0)
-	c.ping(0.0, hz, decay, 0.8, pan, 0.0, c.rng.randf_range(0.0007, 0.0016))
-	c.ping(0.0, hz * c.rng.randf_range(2.55, 2.85), 0.0035, c.rng.randf_range(0.1, 0.25), pan)
-	var knock := _pluck(0.0004, 0.003, c.rng.randf_range(0.5, 0.9))
-	c.noise(0.0, 0.02, c.rng.randf_range(900.0, 1700.0), knock, 0.25, false, pan)
-	return c.to_stream(false, 0.7, 1.3, 0.0)
+	var hz := _d(BONE_STEPS[note]) * _vary(c, 0.02)
+	var decay: float = lerpf(0.012, 0.0075, note / 7.0) * [0.78, 1.25][take] * _vary(c, 0.12)
+	c.ping(0.0, hz, decay, 0.8 * _vary(c, 0.2), pan, 0.0, c.rng.randf_range(0.0004, 0.002))
+	var late := c.rng.randf_range(0.0, 0.004)
+	var ratio := c.rng.randf_range(2.5, 2.9)
+	c.ping(late, hz * ratio, 0.0035 * _vary(c, 0.3), c.rng.randf_range(0.12, 0.34), pan)
+	var knock := _pluck(0.0004, 0.003 * _vary(c, 0.3), c.rng.randf_range(0.6, 1.3))
+	c.noise(0.0, 0.02, c.rng.randf_range(800.0, 2100.0), knock, 0.25, false, pan)
+	_contacts(c, 1900.0, 2.0, 0.022, pan)
+	_rebound(c, take, hz, decay, 0.8, pan)
+	return c.to_stream(false, 0.7 * _vary(c, 0.08), 1.3, 0.0)
 
 
 ## Petite succion humide : une bande de bruit qui descend, puis deux bulles.
@@ -111,34 +141,55 @@ static func _eye(random_seed: int) -> AudioStreamWAV:
 
 
 ## Un toucher de matière par geste, sur le ré ; plus cher : plus grave et plus plein.
-static func _gesture(kind: StringName, tier: int, random_seed: int) -> AudioStreamWAV:
+static func _gesture(kind: StringName, tier: int, take: int, random_seed: int) -> AudioStreamWAV:
 	var c := Canvas.new(0.22, RATE, random_seed)
 	var step := float(COST_STEPS[tier])
-	var long := 1.0 + 0.3 * tier
+	# Les trois prises se partagent la plage au lieu de la tirer au sort : jamais deux jumelles.
+	var long: float = (1.0 + 0.3 * tier) * [0.74, 1.28, 1.0][take] * _vary(c, 0.08)
+	var tune: float = [0.982, 1.018, 1.0][take] * _vary(c, 0.004)
+	# Le second mode n'attaque pas tout à fait avec le premier, et son rapport bouge un peu.
+	var late := c.rng.randf_range(0.0, 0.005)
+	var loud: float = [1.3, 0.72, 1.0][take] * _vary(c, 0.1)
+	var bright: float = [1.0, 1.3, 0.72][take] * _vary(c, 0.1)
 	var hz := 0.0
 	match kind:
 		&"diet":  # peau
-			hz = _d(step, -1)
-			c.ping(0.0, hz, 0.026 * long, 0.8, 0.0, -0.03, 0.002)
-			c.ping(0.0, hz * 1.59, 0.012, 0.25, 0.0, 0.0, 0.002)
-			c.noise(0.0, 0.05, 650.0, _pluck(0.002, 0.009, 1.0), 0.15)
+			hz = _d(step, -1) * tune
+			c.ping(0.0, hz, 0.026 * long, 0.8, 0.0, -0.03 * _vary(c, 0.8), 0.002 * _vary(c, 0.5))
+			c.ping(
+				late,
+				hz * 1.59 * _vary(c, 0.05),
+				0.012 * long,
+				0.25 * _vary(c, 0.5),
+				0.0,
+				0.0,
+				0.002
+			)
+			c.noise(0.0, 0.05, 650.0 * bright, _pluck(0.002, 0.009 * long, loud), 0.15)
+			_contacts(c, 900.0, 3.6, 0.04)
 		&"mouth":  # eau
-			hz = _d(step)
-			c.ping(0.004, hz, 0.018 * long, 0.8, 0.0, 0.09, 0.002)
-			c.noise(0.0, 0.03, _sweep(0.03, 1500.0, 600.0), _arc(0.03, 0.45), 0.6, true)
+			hz = _d(step) * tune
+			c.ping(0.004 + late, hz, 0.018 * long, 0.8, 0.0, 0.09 * _vary(c, 0.6), 0.002)
+			var sweep := _sweep(0.03, 1500.0 * bright, 600.0 * bright)
+			c.noise(0.0, 0.03, sweep, _arc(0.03, 0.45 * loud), 0.6, true)
+			_contacts(c, 1400.0, 2.4, 0.035)
 		&"eyes":  # verre mouillé
-			hz = _d(step, 1)
-			c.ping(0.0, hz, 0.028 * long, 0.55, 0.0, 0.0, 0.0025)
-			c.ping(0.0, hz * 2.32, 0.009, 0.14, 0.0, 0.0, 0.0015)
-			c.noise(0.0, 0.015, 2200.0, _pluck(0.0005, 0.003, 0.3), 0.3, true)
+			hz = _d(step, 1) * tune
+			c.ping(0.0, hz, 0.028 * long, 0.55, 0.0, 0.0, 0.0025 * _vary(c, 0.5))
+			var glint := hz * 2.32 * _vary(c, 0.03)
+			c.ping(late, glint, 0.009 * long, 0.2 * _vary(c, 0.5), 0.0, 0.0, 0.0015)
+			c.noise(0.0, 0.015, 2200.0 * bright, _pluck(0.0005, 0.003, 0.45 * loud), 0.3, true)
+			_contacts(c, 3200.0, 0.9, 0.04)
 		_:  # bois
-			hz = _d(step)
-			c.ping(0.0, hz, 0.016 * long, 0.8, 0.0, 0.0, 0.001)
-			c.ping(0.0, hz * 2.76, 0.006, 0.22)
-			c.noise(0.0, 0.02, 1300.0, _pluck(0.0004, 0.003, 0.7), 0.25)
+			hz = _d(step) * tune
+			c.ping(0.0, hz, 0.016 * long, 0.8, 0.0, 0.0, 0.001 * _vary(c, 0.6))
+			c.ping(late, hz * 2.76 * _vary(c, 0.05), 0.006 * long, 0.22 * _vary(c, 0.5))
+			c.noise(0.0, 0.02, 1300.0 * bright, _pluck(0.0004, 0.003 * long, 0.7 * loud), 0.25)
+			_contacts(c, 1700.0, 2.8, 0.03)
+	_rebound(c, take, hz, 0.02 * long, 0.75)
 	if tier > 0:
-		c.ping(0.0, hz * 0.5, 0.022 * long, 0.22 * tier, 0.0, 0.0, 0.003)
-	return c.to_stream(false, 0.55 + 0.06 * tier, 1.2, 0.0)
+		c.ping(late, hz * 0.5, 0.022 * long, 0.22 * tier * _vary(c, 0.3), 0.0, 0.0, 0.003)
+	return c.to_stream(false, (0.55 + 0.06 * tier) * _vary(c, 0.08), 1.2, 0.0)
 
 
 ## Refus : un coup mou contre une peau, puis son rebond plus faible.
@@ -154,7 +205,7 @@ static func _refuse(random_seed: int) -> AudioStreamWAV:
 
 ## L'eau qui baisse : une nappe qui s'assombrit et quelques bulles espacées au hasard.
 static func _water(
-	length: float, from: float, to: float, bubbles: int, random_seed: int
+	length: float, from: float, to: float, bubbles: int, random_seed: int, floor_hz := 0.0
 ) -> AudioStreamWAV:
 	var c := Canvas.new(length, RATE, random_seed)
 	for side: float in [-0.6, 0.6]:
@@ -165,7 +216,32 @@ static func _water(
 		var amp := 0.05 + 0.2 * pow(c.rng.randf(), 2.0)
 		var pan := c.rng.randf_range(-0.7, 0.7)
 		c.ping(at, c.rng.randf_range(from * 0.5, from * 1.2), 0.009, amp, pan, 0.5, 0.0015)
+	if floor_hz > 0.0:
+		_thin(c.left, c.rate, floor_hz)
+		_thin(c.right, c.rate, floor_hz)
 	return c.to_stream(false, 0.6, 1.2, 0.0)
+
+
+## Passe-haut à 24 dB par octave : retire l'infra-grave que les enceintes ne rendent pas.
+static func _thin(buffer: PackedFloat32Array, rate: int, hz: float) -> void:
+	var w := TAU * hz / rate
+	var alpha := sin(w) / (2.0 * 0.707)
+	var b0 := (1.0 + cos(w)) * 0.5 / (1.0 + alpha)
+	var a1 := -2.0 * cos(w) / (1.0 + alpha)
+	var a2 := (1.0 - alpha) / (1.0 + alpha)
+	for stage in 2:
+		var x1 := 0.0
+		var x2 := 0.0
+		var y1 := 0.0
+		var y2 := 0.0
+		for i in buffer.size():
+			var x := buffer[i]
+			var y := b0 * (x - 2.0 * x1 + x2) - a1 * y1 - a2 * y2
+			x2 = x1
+			x1 = x
+			y2 = y1
+			y1 = y
+			buffer[i] = y
 
 
 ## Grain sous les os : de très petits contacts mats, irréguliers.

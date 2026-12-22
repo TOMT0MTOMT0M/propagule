@@ -43,9 +43,9 @@ const EVENTS := {
 	"draft_offer": [0, Buses.UI, -16.0, 0.3, false],
 	"sigh": [0, Buses.SFX, -23.0, 1.0, false],
 	"brush": [3, Buses.SFX, -23.0, 2.5, false],
-	"ui_hover": [0, Buses.UI, -25.0, 0.0, false],
-	"ui_accept": [0, Buses.UI, -15.0, 0.0, false],
-	"ui_back": [0, Buses.UI, -16.0, 0.0, false],
+	"ui_hover": [3, Buses.UI, -25.0, 0.0, false],
+	"ui_accept": [3, Buses.UI, -15.0, 0.0, false],
+	"ui_back": [3, Buses.UI, -16.0, 0.0, false],
 }
 
 ## Déplacement de la tonique à chaque palier ; la suite tourne sans s'éloigner.

@@ -10,6 +10,8 @@ const RATE := 32000
 const BLOCK := 64
 const TAIL := 0.12
 const MAX_FORMANTS := 14
+## Fondamentale (Hz) sous laquelle une gorge reçoit des harmoniques de présence.
+const LOW_VOICE := 110.0
 
 
 static func render(body: Body, emotion: String, index: int) -> PackedFloat32Array:
@@ -66,27 +68,23 @@ static func _raw(body: Body, emotion: String, now: RandomNumberGenerator) -> Pac
 	var syllables: Array = Gestures.plan(emotion, size_scale, now)
 	if emotion == "call" and body.call_notes == 1:
 		syllables.resize(1)
+	var tuned: bool = gesture.has("notes")
+	if mark.has("score") and not tuned:
+		syllables = Gestures.scored(mark.score, syllables, size_scale, now)
 	syllables = Gestures.shape(syllables, emotion, body)
 	if mark.has("pitch"):
 		gesture.rough = float(gesture.rough) + float(mark.rough)
-		var longer := 0.0
 		for syllable: Dictionary in syllables:
-			syllable.at += longer
-			longer += syllable.length * (float(mark.length) - 1.0)
-			syllable.length *= float(mark.length)
 			for p in syllable.pitch.size():
 				syllable.pitch[p] *= float(mark.pitch)
 			for p in syllable.open.size():
 				syllable.open[p] *= float(mark.open)
-	if layer == &"hiccup":
-		syllables = _hiccup(syllables)
+	var source: int = body.source if tuned else int(mark.get("source", body.source))
 	var prelude: float = mark.get("prelude", 0.0)
 	for syllable: Dictionary in syllables:
 		syllable.at += prelude
 	var last: Dictionary = syllables[-1]
 	var seconds: float = last.at + last.length + TAIL + (0.45 if body.sac else 0.0)
-	if layer == &"clicks":
-		seconds += 0.2
 	var frames := int(seconds * RATE)
 	var voiced := PackedFloat32Array()
 	voiced.resize(frames)
@@ -98,13 +96,13 @@ static func _raw(body: Body, emotion: String, now: RandomNumberGenerator) -> Pac
 		for b in range(first / BLOCK, mini((first + count) / BLOCK + 1, openness.size())):
 			var x := float(b * BLOCK - first) / count
 			openness[b] = Gestures.sample(syllable.open, x) * body.mouth
-		match body.source:
+		match source:
 			Body.Source.STRIDULATION:
 				_stridulate(voiced, first, count, syllable, body, gesture, who.seed, now)
 			Body.Source.CLICKS:
 				_click(voiced, first, count, syllable, body, gesture, now)
 			_:
-				_phonate(voiced, first, count, syllable, body, gesture, now)
+				_phonate(voiced, first, count, syllable, body, gesture, source, now)
 		if layer == &"twin":
 			# Une seconde gorge, une quarte et demie plus haut, au contour retourné.
 			var other := syllable.duplicate()
@@ -114,46 +112,33 @@ static func _raw(body: Body, emotion: String, now: RandomNumberGenerator) -> Pac
 				turned[p] = 1.42 * maxf(2.0 * float(mark.centre) - turned[p], 0.4)
 			other.pitch = turned
 			var late := mini(first + int(0.05 * RATE), frames - 1)
-			_phonate(voiced, late, mini(count, frames - late), other, body, gesture, now)
-	var out := _tract(voiced, openness, body, who)
+			_phonate(voiced, late, mini(count, frames - late), other, body, gesture, source, now)
+	var out := _tract(voiced, openness, body, source, float(mark.get("formants", 1.0)), who)
 	if body.sac:
 		_add_sac(out, voiced, body, who)
+	if (
+		body.base_pitch() * float(mark.get("pitch", 1.0)) < LOW_VOICE
+		and source == Body.Source.FOLDS
+	):
+		_presence(out, now)
+	var band: Array = mark.get("band", [0.0, 0.0])
+	var reach := clampf(pow(body.mass_kg / 40.0, -0.2), 0.6, 1.6)
+	if band[0] > 0.0:
+		_cut(out, band[0] * reach, true)
+	if band[1] > 0.0:
+		_cut(out, band[1] * reach, false)
 	# Grelottement, puis pulsation du genre.
 	if body.cold > 0.0:
 		_pulse(out, 11.0, 0.7 * body.cold)
 	if mark.has("am_hz"):
 		_pulse(out, mark.am_hz, mark.am_depth)
-	var last_end: float = last.at + last.length
 	match layer:
 		&"growl":
 			_chest(out, voiced, body.base_pitch() * float(mark.pitch))
-		&"clicks":
-			_roll(out, body, prelude, last_end, now)
 		&"whistle":
 			_whistle(out, body, now)
 		&"knocks":
 			_knocks(out, body, now)
-	return out
-
-
-static func _hiccup(syllables: Array) -> Array:
-	var out := []
-	var shift := 0.0
-	for syllable: Dictionary in syllables:
-		var at: float = syllable.at + shift
-		var piece := maxf(syllable.length * 0.3, 0.07)
-		for k in 3:
-			var note := syllable.duplicate()
-			note.at = at
-			note.length = piece
-			var pitch: PackedFloat32Array = syllable.pitch.duplicate()
-			for p in pitch.size():
-				pitch[p] *= 1.75 if k == 1 else 0.82
-			note.pitch = pitch
-			note.amp = PackedFloat32Array([0.2, 1.0, 0.7, 0.0])
-			out.append(note)
-			at += piece + 0.05
-		shift += at - (syllable.at + shift) - syllable.length
 	return out
 
 
@@ -168,6 +153,63 @@ static func _peak(samples: PackedFloat32Array) -> float:
 	for v in samples:
 		peak = maxf(peak, absf(v))
 	return peak
+
+
+## Passe-haut ou passe-bas à 24 dB par octave : le registre d'un genre (bec, lèvres, gorge).
+static func _cut(out: PackedFloat32Array, hz: float, high: bool) -> void:
+	var w := TAU * minf(hz, RATE * 0.45) / RATE
+	var alpha := sin(w) / (2.0 * 0.707)
+	var side := 1.0 + cos(w) if high else 1.0 - cos(w)
+	var b0 := side * 0.5 / (1.0 + alpha)
+	var b1 := (-side if high else side) / (1.0 + alpha)
+	var a1 := -2.0 * cos(w) / (1.0 + alpha)
+	var a2 := (1.0 - alpha) / (1.0 + alpha)
+	for stage in 2:
+		var x1 := 0.0
+		var x2 := 0.0
+		var y1 := 0.0
+		var y2 := 0.0
+		for n in out.size():
+			var x := out[n]
+			var y := b0 * (x + x2) + b1 * x1 - a1 * y1 - a2 * y2
+			x2 = x1
+			x1 = x
+			y2 = y1
+			y1 = y
+			out[n] = y
+
+
+static func _rms(samples: PackedFloat32Array) -> float:
+	var sum := 0.0
+	for v in samples:
+		sum += v * v
+	return sqrt(sum / maxi(samples.size(), 1))
+
+
+## Une voix très grave ne passe pas sur une petite enceinte : des harmoniques tirées de la voix
+## elle-même et une rugosité battue irrégulièrement, sans monter la fondamentale.
+static func _presence(out: PackedFloat32Array, now: RandomNumberGenerator) -> void:
+	var peak := _peak(out)
+	var rich := PackedFloat32Array()
+	rich.resize(out.size())
+	var beat := 0
+	var period := 1
+	var depth := 0.0
+	for n in out.size():
+		if beat >= period:
+			beat = 0
+			period = int(RATE / (34.0 * now.randf_range(0.7, 1.35)))
+			depth = now.randf_range(0.45, 0.9)
+		var x := out[n] / peak
+		var gate := 1.0 - depth * float(beat) / period
+		rich[n] = (tanh(5.0 * x) * 0.6 + absf(x)) * gate
+		beat += 1
+	_cut(rich, 190.0, true)
+	_cut(rich, 1100.0, false)
+	# Dosé sur l'énergie et non sur la crête : un sac grave écrase vite tout le reste.
+	var gain := 0.9 * _rms(out) / maxf(_rms(rich), 0.0001)
+	for n in out.size():
+		out[n] += rich[n] * gain
 
 
 ## Choc résonant amorti, ajouté à l'instant `at`.
@@ -185,6 +227,25 @@ static func _strike(
 		var v := sin(TAU * hz * t) * exp(-t / decay)
 		v += now.randf_range(-0.7, 0.7) * exp(-t / 0.0006)
 		out[first + k] += v * gain * minf(1.0, k / 12.0)
+
+
+## Bruit de chair frappée : une bouffée de souffle colorée autour de `hz`.
+static func _thump(
+	out: PackedFloat32Array,
+	at: float,
+	hz: float,
+	decay: float,
+	gain: float,
+	now: RandomNumberGenerator
+) -> void:
+	var first := int(at * RATE)
+	var f := 2.0 * sin(PI * minf(hz / RATE, 0.16))
+	var low := 0.0
+	var mid := 0.0
+	for k in mini(int(decay * 6.0 * RATE), out.size() - first):
+		low += f * mid
+		mid += f * (now.randf_range(-1.0, 1.0) - low - 0.5 * mid)
+		out[first + k] += mid * gain * exp(-k / (decay * RATE)) * minf(1.0, k / 40.0)
 
 
 ## Poitrine : une résonance sur la fondamentale grave, que le conduit seul laisse passer à peine.
@@ -206,48 +267,71 @@ static func _chest(out: PackedFloat32Array, source: PackedFloat32Array, hz: floa
 		out[n] += low[n] * gain
 
 
-## Clics secs qui s'accélèrent avant la voix, puis trois qui ralentissent après.
-static func _roll(
-	out: PackedFloat32Array, body: Body, prelude: float, after: float, now: RandomNumberGenerator
-) -> void:
-	var gain := _peak(out) * 0.75
-	var hz := clampf(5.0 * Body.SOUND_SPEED / (4.0 * body.tract_length()), 1100.0, 4200.0)
-	var at := 0.012
-	var gap := 0.085
-	while at < prelude:
-		_strike(out, at, hz, 0.004, gain * (0.5 + 0.5 * at / prelude), now)
-		at += gap
-		gap = maxf(gap * 0.8, 0.024)
-	at = after + 0.03
-	gap = 0.04
-	for i in 3:
-		_strike(out, at, hz * 0.92, 0.004, gain * (0.6 - 0.15 * i), now)
-		at += gap
-		gap *= 1.5
-
-
-## Sifflement qui monte de plus d'une octave et chevauche l'attaque de la voix.
+## Sifflement soufflé : le souffle part avant la note, qui monte en tremblant d'un quart de ton à
+## peine, décroche une fois, reprend plus haut et s'éteint dans l'air.
 static func _whistle(out: PackedFloat32Array, body: Body, now: RandomNumberGenerator) -> void:
-	var gain := _peak(out) * 0.42
+	var gain := _peak(out) * 0.8
 	var low := clampf(2100.0 * pow(body.mass_kg, -0.15) * body.tune, 600.0, 2400.0)
-	var count := mini(int(0.68 * RATE), out.size())
+	var count := mini(int(1.25 * RATE), out.size())
+	var crack := now.randf_range(0.5, 0.62)
 	var phase := 0.0
-	var noise := 0.0
+	var cents := 0.0
+	var cents_to := 0.0
+	var flutter := 1.0
+	var air_low := 0.0
+	var air_mid := 0.0
+	var hz := low
+	var rough := 0.0
+	var rasp := 0.0
+	var dark_a := 0.0
+	var dark_b := 0.0
 	for n in count:
 		var x := float(n) / count
-		var hz := low * pow(2.3, x * x * (3.0 - 2.0 * x)) * (1.0 + 0.012 * sin(TAU * 17.0 * x))
-		phase += TAU * hz * (1.0 + 0.012 * now.randfn(0.0, 1.0)) / RATE
-		noise += 0.3 * (now.randf_range(-1.0, 1.0) - noise)
-		var v := sin(phase) + 0.12 * sin(phase * 2.0) + noise * 0.25
-		out[n] += v * gain * pow(sin(PI * x), 0.7)
+		if n % 480 == 0:
+			cents_to = now.randf_range(-48.0, 48.0)
+			flutter = now.randf_range(0.6, 1.0)
+		if n % 32 == 0:
+			cents = lerpf(cents, cents_to, 0.16)
+			var rise := x / crack * 0.55 if x < crack else 0.68 + 0.32 * (x - crack) / (1.0 - crack)
+			hz = low * pow(2.3, rise) * pow(2.0, (cents + now.randfn(0.0, 16.0)) / 1200.0)
+		phase += TAU * hz / RATE
+		# Bruit autour de la note : le souffle que la note n'a pas pris.
+		var f := 2.0 * sin(PI * minf(hz / RATE, 0.16))
+		air_low += f * air_mid
+		air_mid += f * (now.randf_range(-1.0, 1.0) - air_low - 0.3 * air_mid)
+		# L'air qui passe fait trembler la force de la note, sans période.
+		rough += 0.025 * (now.randf_range(-1.0, 1.0) - rough)
+		rasp += 0.025 * (rough - rasp)
+		# Décrochage : la note tombe presque, le souffle continue.
+		var hole := 1.0 - 0.92 * exp(-pow((x - crack) / 0.028, 2.0))
+		var voiced := smoothstep(0.04, 0.22, x) * hole * flutter
+		var breath := 0.9 + 1.4 * exp(-x / 0.09)
+		var note := (sin(phase) + 0.07 * sin(phase * 2.0)) * maxf(0.0, 1.0 + 9.0 * rasp)
+		dark_a += 0.55 * (air_mid - dark_a)
+		dark_b += 0.55 * (dark_a - dark_b)
+		var v := note * voiced * 0.6 + dark_b * breath * 0.5
+		# La force monte avec la note puis coupe court.
+		var swell := 0.07 + 0.93 * x * x * x
+		out[n] += v * gain * swell * minf(1.0, x / 0.02) * minf(1.0, (1.0 - x) / 0.07)
 
 
-## Trois coups sourds dans la gorge avant la voix.
+## Trois coups sourds et espacés dans la gorge avant la voix.
 static func _knocks(out: PackedFloat32Array, body: Body, now: RandomNumberGenerator) -> void:
-	var gain := _peak(out) * 0.9
-	var hz := clampf(0.8 * Body.SOUND_SPEED / (4.0 * body.tract_length()), 90.0, 320.0)
+	var gain := _peak(out) * 1.3
+	var throat := PackedFloat32Array()
+	throat.resize(out.size())
+	var hz := clampf(1.4 * Body.SOUND_SPEED / (4.0 * body.tract_length()), 180.0, 520.0)
+	var at := 0.015
 	for i in 3:
-		_strike(out, 0.015 + 0.16 * i, hz * (1.0 - 0.07 * i), 0.03, gain, now)
+		var low := hz * (1.0 - 0.07 * i)
+		_strike(throat, at, low, 0.022, gain * 0.55, now)
+		_strike(throat, at, low * 2.32, 0.009, gain * 0.3, now)
+		_thump(throat, at, low * 1.5, 0.028, gain * 1.6, now)
+		at += 0.52 * now.randf_range(0.92, 1.08)
+	# Un coup de gorge est mat : rien ne claque au-dessus de 2,5 kHz.
+	_cut(throat, 2500.0, false)
+	for n in out.size():
+		out[n] += throat[n]
 
 
 ## Cordes vocales ou syrinx : impulsions à fermeture brusque, réglées cycle par cycle.
@@ -258,9 +342,10 @@ static func _phonate(
 	syllable: Dictionary,
 	body: Body,
 	gesture: Dictionary,
+	source: int,
 	now: RandomNumberGenerator
 ) -> void:
-	var syrinx := body.source == Body.Source.SYRINX
+	var syrinx := source == Body.Source.SYRINX
 	var base := body.base_pitch() * (1.0 + 0.09 * sin(float(body.individual) * 2.399))
 	var lean := sin(float(body.individual)) + body.oblique
 	var tuned: bool = gesture.has("notes")
@@ -373,6 +458,16 @@ static func _stridulate(
 	var stroke := float(count) / strokes
 	var excite := PackedFloat32Array()
 	excite.resize(count)
+	# Deux dérives lentes et irrégulières, un point tous les 1024 échantillons.
+	var bend := PackedFloat32Array()
+	var pace := PackedFloat32Array()
+	var b := 1.0
+	var p := 1.0
+	for i in count / 1024 + 2:
+		b = clampf(lerpf(b, 1.0, 0.2) + now.randfn(0.0, 0.05), 0.86, 1.14)
+		p = clampf(lerpf(p, 1.0, 0.2) + now.randfn(0.0, 0.1), 0.72, 1.3)
+		bend.append(b)
+		pace.append(p)
 	var at := 0.0
 	while at < count:
 		var x := at / count
@@ -387,8 +482,11 @@ static func _stridulate(
 			excite[i + k] += (
 				hit * now.randf_range(-1.0, 1.0) * exp(-k / 3.0) * now.randf_range(0.5, 1.4)
 			)
-		var rate := teeth * Gestures.sample(syllable.pitch, x) * (0.6 + 0.6 * bow)
+		var rate := teeth * Gestures.sample(syllable.pitch, x) * (0.6 + 0.6 * bow) * pace[i / 1024]
 		at += RATE / rate * (1.0 + now.randfn(0.0, 0.06 + 0.12 * body.roughness))
+		# Le grattoir accroche : un micro-arrêt.
+		if now.randf() < 0.012:
+			at += RATE * now.randf_range(0.012, 0.035)
 	var rough: float = gesture.rough
 	for mode: Array in [
 		[1.0, 0.0045, 1.0], [2.31, 0.002, 0.6], [3.87, 0.0012, 0.45], [0.47, 0.006, 0.4]
@@ -401,6 +499,10 @@ static func _stridulate(
 		var y1 := 0.0
 		var y2 := 0.0
 		for n in count:
+			if n % 64 == 0:
+				var k := n / 1024
+				var drift := lerpf(bend[k], bend[k + 1], (n % 1024) / 1024.0)
+				c1 = 2.0 * r * cos(TAU * minf(hz * drift, RATE * 0.45) / RATE)
 			var y := excite[n] * gain + c1 * y1 + c2 * y2
 			y2 = y1
 			y1 = y
@@ -441,13 +543,21 @@ static func _click(
 ## Conduit vocal : tube fermé à la source, F_n = (2n-1) c / 4L, déformé par individu et par la
 ## bouche. Résonateurs passe-bande en parallèle, coefficients recalculés tous les BLOCK.
 static func _tract(
-	source: PackedFloat32Array, openness: PackedFloat32Array, body: Body, who: RandomNumberGenerator
+	source: PackedFloat32Array,
+	openness: PackedFloat32Array,
+	body: Body,
+	kind: int,
+	shift: float,
+	who: RandomNumberGenerator
 ) -> PackedFloat32Array:
 	var frames := source.size()
 	var out := PackedFloat32Array()
 	out.resize(frames)
 	var quarter := Body.SOUND_SPEED / (4.0 * body.tract_length())
-	var stridulates := body.source == Body.Source.STRIDULATION
+	var stridulates := kind == Body.Source.STRIDULATION
+	# La peur raccourcit la gorge, la fatigue et le froid la relâchent ou la referment.
+	shift *= (1.0 + 0.09 * body.fear) * (1.0 - 0.07 * body.fatigue) * (1.0 - 0.04 * body.cold)
+	shift *= 1.0 + 0.04 * body.hunger
 	var direct := 1.0 if stridulates else 0.04
 	for n in frames:
 		out[n] = source[n] * direct
@@ -456,7 +566,7 @@ static func _tract(
 	var formants := 0
 	for i in MAX_FORMANTS:
 		var spread := who.randf_range(0.86, 1.15) * body.formant_scale
-		var centre := quarter * (2 * i + 1) * spread
+		var centre := quarter * (2 * i + 1) * spread * shift
 		if centre * 1.15 > RATE * 0.47:
 			break
 		formants += 1
@@ -474,6 +584,8 @@ static func _tract(
 				hz *= lerpf(0.65, 1.45, open)
 			elif i == 1:
 				hz *= lerpf(0.9, 1.1, open)
+			else:
+				hz *= lerpf(0.9, 1.08, open)
 			hz = clampf(hz, 40.0, RATE * 0.47)
 			var width := 45.0 + hz * (0.075 + 0.07 * (1.0 - open))
 			var w := TAU * hz / RATE

@@ -7,6 +7,13 @@ const NAMES: Array[String] = [
 	"call", "alert", "fear", "pain", "content", "courtship", "brood", "chosen"
 ]
 
+## Forme d'attaque d'une note de partition : arche, coup sec, montée.
+const ATTACKS := [
+	[0.0, 0.8, 1.0, 0.85, 0.0],
+	[0.9, 1.0, 0.55, 0.2, 0.0],
+	[0.05, 0.2, 0.45, 0.75, 1.0, 0.9, 0.0],
+]
+
 const TABLE := {
 	"call":
 	{
@@ -178,6 +185,40 @@ static func plan(emotion: String, size_scale: float, rng: RandomNumberGenerator)
 		)
 		at += length + gesture.gap * size_scale * rng.randf_range(0.6, 1.7)
 		drift *= float(gesture.step) * rng.randf_range(0.96, 1.04)
+	return out
+
+
+## Le rythme d'un genre posé sur le geste : les syllabes viennent de la partition `score` (voir
+## `voice_body.gd`), les contours de hauteur et d'ouverture restent ceux de l'émotion.
+static func scored(
+	score: Array, syllables: Array, size_scale: float, rng: RandomNumberGenerator
+) -> Array:
+	var last: Dictionary = syllables[-1]
+	var stretch := clampf(sqrt((last.at + last.length) / 1.2), 0.75, 1.25)
+	stretch *= clampf(sqrt(size_scale), 0.85, 1.15)
+	var out := []
+	for i in score.size():
+		var note: Array = score[i]
+		var mood: Dictionary = syllables[i % syllables.size()]
+		var pitch := PackedFloat32Array()
+		for p in 5:
+			var x := p / 4.0
+			var felt := lerpf(1.0, sample(mood.pitch, x), 0.5)
+			pitch.append(felt * lerpf(note[3], note[4], x) * rng.randf_range(0.95, 1.05))
+		var at: float = note[0] * stretch * rng.randf_range(0.96, 1.04)
+		(
+			out
+			. append(
+				{
+					"at": 0.02 + at,
+					"length": float(note[1]) * stretch * rng.randf_range(0.88, 1.14),
+					"pitch": pitch,
+					"open": mood.open.duplicate(),
+					"amp": PackedFloat32Array(ATTACKS[note[5]]),
+					"level": float(note[2]) * rng.randf_range(0.85, 1.0),
+				}
+			)
+		)
 	return out
 
 

@@ -58,23 +58,96 @@ const SOURCES := {
 
 ## Signature audible par genre de chasseur, posée sur le corps tiré. Les trois premiers sont
 ## écrits dans `shore/beasts.rs` ; les trois autres sont annoncés par la spec 012.
+## `score` : le rythme du cri, une ligne par syllabe [début s, durée s, force, hauteur de départ,
+## hauteur d'arrivée, attaque (0 arche, 1 coup sec, 2 montée)].
+## `formants` : déplacement du conduit ; `band` : [passe-haut, passe-bas] en Hz pour 40 kg
+## (0 : rien) ; `source` : remplace celle du corps pour le cri seulement, la hauteur restant donnée
+## par la masse ; `prelude` : silence de voix (s) que remplit la couche du genre.
 const HUNTER_TRAITS := {
-	&"runner": {"name": "roulement de clics qui accélère", "layer": &"clicks", "prelude": 0.36},
+	&"runner":
+	{
+		"name": "roulement de clics qui accélère",
+		"layer": &"",
+		"source": Source.CLICKS,
+		"formants": 1.25,
+		"band": [1500.0, 0.0],
+		"score":
+		[
+			[0.0, 0.035, 1.0, 1.5, 1.5, 1],
+			[0.3, 0.035, 0.95, 1.55, 1.55, 1],
+			[0.56, 0.035, 0.9, 1.6, 1.6, 1],
+			[0.77, 0.035, 0.85, 1.7, 1.7, 1],
+			[0.94, 0.035, 0.75, 1.75, 1.75, 1],
+			[1.07, 0.035, 0.7, 1.85, 1.85, 1],
+			[1.17, 0.035, 0.65, 1.9, 1.9, 1],
+			[1.25, 0.035, 0.6, 2.0, 2.0, 1],
+			[1.32, 0.035, 0.55, 2.0, 2.0, 1],
+			[1.39, 0.2, 0.6, 2.2, 2.4, 1],
+		],
+	},
 	&"ambush":
 	{
 		"name": "râle grave pulsé",
 		"layer": &"growl",
 		"pitch": 0.47,
 		"rough": 0.25,
-		"length": 1.8,
 		"open": 0.6,
 		"am_hz": 8.5,
 		"am_depth": 0.92,
+		"formants": 0.75,
+		"band": [0.0, 650.0],
+		"score": [[0.0, 2.7, 1.0, 0.92, 1.08, 2]],
 	},
-	&"sky": {"name": "sifflement montant", "layer": &"whistle", "prelude": 0.42},
-	&"fan": {"name": "double voix", "layer": &"twin", "centre": 1.05},
-	&"raider": {"name": "hoquet à deux hauteurs", "layer": &"hiccup"},
-	&"rival": {"name": "trois coups de gorge", "layer": &"knocks", "prelude": 0.55},
+	&"sky":
+	{
+		"name": "sifflement montant",
+		"layer": &"whistle",
+		"prelude": 1.35,
+		"source": Source.SYRINX,
+		"formants": 1.2,
+		"band": [1000.0, 3900.0],
+		"score": [[0.0, 0.2, 0.9, 1.6, 0.9, 1]],
+	},
+	&"fan":
+	{
+		"name": "double voix",
+		"layer": &"twin",
+		"centre": 1.05,
+		"source": Source.SYRINX,
+		"formants": 0.9,
+		"band": [420.0, 2300.0],
+		"score":
+		[
+			[0.0, 0.13, 0.9, 1.0, 1.05, 0],
+			[0.21, 0.13, 0.9, 1.15, 1.2, 0],
+			[1.05, 0.9, 1.0, 1.35, 0.8, 0],
+		],
+	},
+	&"raider":
+	{
+		"name": "hoquet à deux hauteurs",
+		"layer": &"",
+		"source": Source.STRIDULATION,
+		"band": [260.0, 0.0],
+		"score":
+		[
+			[0.0, 0.07, 1.0, 0.8, 0.8, 1],
+			[0.12, 0.1, 0.9, 1.75, 1.75, 1],
+			[0.62, 0.07, 1.0, 0.8, 0.8, 1],
+			[0.74, 0.1, 0.9, 1.75, 1.75, 1],
+			[1.62, 0.07, 1.0, 0.8, 0.8, 1],
+			[1.74, 0.1, 0.9, 1.75, 1.75, 1],
+		],
+	},
+	&"rival":
+	{
+		"name": "trois coups de gorge",
+		"layer": &"knocks",
+		"prelude": 1.75,
+		"formants": 0.78,
+		"band": [130.0, 1300.0],
+		"score": [[0.0, 0.42, 0.55, 0.85, 0.62, 0]],
+	},
 }
 const GENRE_ALIASES := {
 	&"coureuse": &"runner",

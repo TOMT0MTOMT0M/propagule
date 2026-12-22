@@ -12,9 +12,15 @@ const ROOT_HZ := 73.416
 const TIER_RELEASE := 1.7
 
 const NAMES: Array[String] = [
-	"ui_hover",
-	"ui_accept",
-	"ui_back",
+	"ui_hover_0",
+	"ui_hover_1",
+	"ui_hover_2",
+	"ui_accept_0",
+	"ui_accept_1",
+	"ui_accept_2",
+	"ui_back_0",
+	"ui_back_1",
+	"ui_back_2",
 	"shell_clap_0",
 	"shell_clap_1",
 	"shell_clap_2",
@@ -596,25 +602,49 @@ static func _glass(c: Canvas, at: float, hz: float, decay: float, amp: float, pa
 	c.noise(at, 0.012, 3200.0, _pluck(0.0002, 0.0015, amp * 0.35), 0.2, true, pan)
 
 
-func _ui_hover(_variant: int, random_seed: int) -> AudioStreamWAV:
+## Toucher de menu : un choc bruité de quelques millisecondes, puis une petite matière (verre
+## mouillé ou bois) dont les modes, faux entre eux, s'éteignent en battant.
+static func _tap(c: Canvas, at: float, hz: float, decay: float, amp: float, pan: float) -> void:
+	var rng := c.rng
+	var knock := _pluck(0.0002, rng.randf_range(0.0014, 0.0028), amp * 1.5)
+	c.noise(
+		at, rng.randf_range(0.004, 0.008), rng.randf_range(1900.0, 4200.0), knock, 0.2, true, pan
+	)
+	var tuned := hz * rng.randf_range(0.996, 1.004)
+	var long := decay * rng.randf_range(0.75, 1.3)
+	c.ping(at, tuned, long, amp * 0.5, pan, 0.0, 0.0008)
+	# Le même mode, à peine à côté : la décroissance bat au lieu d'être lisse.
+	var beside := tuned * (1.0 + rng.randf_range(0.025, 0.06))
+	c.ping(at + rng.randf_range(0.0, 0.003), beside, long * 0.6, amp * 0.3, pan, 0.0, 0.0008)
+	var second := tuned * 2.32 * rng.randf_range(0.98, 1.02)
+	c.ping(at, second, long * 0.55, amp * rng.randf_range(0.26, 0.42), pan, 0.0, 0.0005)
+	c.ping(at, tuned * 4.25 * rng.randf_range(0.97, 1.03), long * 0.25, amp * 0.16, pan)
+	# Le grain de la matière mouillée autour de la note.
+	c.noise(at, long * 5.0, tuned * 1.1, _pluck(0.001, long * 1.3, amp * 0.9), 0.82, true, pan)
+
+
+func _ui_hover(variant: int, random_seed: int) -> AudioStreamWAV:
 	var c := Canvas.new(0.11, 44100, random_seed)
-	_glass(c, 0.0, ROOT_HZ * 16.0, 0.012, 1.0, 0.0)
-	return c.to_stream(false, 0.5, 1.1, 0.0004)
+	_tap(c, 0.0, ROOT_HZ * 16.0, [0.011, 0.009, 0.013][variant], 1.0, 0.0)
+	return c.to_stream(false, 0.76, 1.2, 0.0004)
 
 
-func _ui_accept(_variant: int, random_seed: int) -> AudioStreamWAV:
+func _ui_accept(variant: int, random_seed: int) -> AudioStreamWAV:
 	var c := Canvas.new(0.36, 44100, random_seed)
-	_glass(c, 0.0, ROOT_HZ * 16.0, 0.03, 0.9, -0.15)
-	_glass(c, 0.045, ROOT_HZ * 24.0, 0.045, 0.7, 0.15)
+	var gap: float = [0.045, 0.052, 0.04][variant]
+	_tap(c, 0.0, ROOT_HZ * 16.0, 0.026, 0.9, -0.15)
+	_tap(c, gap, ROOT_HZ * 24.0, 0.038, 0.7, 0.15)
 	_drop(c, 0.004, ROOT_HZ * 4.0, 0.35, 0.0)
-	return c.to_stream(false, 0.65, 1.2, 0.0004)
+	var peak: float = [0.97, 0.93, 0.77][variant]
+	return c.to_stream(false, peak, 1.8, 0.0004)
 
 
-func _ui_back(_variant: int, random_seed: int) -> AudioStreamWAV:
+func _ui_back(variant: int, random_seed: int) -> AudioStreamWAV:
 	var c := Canvas.new(0.4, 44100, random_seed)
-	_glass(c, 0.0, ROOT_HZ * 12.0, 0.028, 0.8, 0.15)
-	_glass(c, 0.05, ROOT_HZ * 8.0, 0.05, 0.9, -0.15)
-	return c.to_stream(false, 0.65, 1.2, 0.0004)
+	var gap: float = [0.05, 0.062, 0.044][variant]
+	_tap(c, 0.0, ROOT_HZ * 12.0, 0.025, 0.8, 0.15)
+	_tap(c, gap, ROOT_HZ * 8.0, 0.044, 0.9, -0.15)
+	return c.to_stream(false, 0.92, 1.3, 0.0004)
 
 
 # --- Petites réponses ---
