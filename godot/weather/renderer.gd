@@ -246,8 +246,10 @@ func _light() -> void:
 	var light_dir := toward
 	if up > -0.04:
 		sun.light_color = Color(1.0, 0.56, 0.36).lerp(Color(1.0, 0.95, 0.88), smoothstep(0.0, 0.45, up)).lerp(Color(0.86, 0.9, 0.96), veil)
-		sun.light_energy = 3.2 * (1.0 - storm) * smoothstep(-0.04, 0.2, up) * (1.0 - veil * lerpf(0.92, 0.78, minf(s.snowfall * 2.0, 1.0))) * (1.0 - s.fog * 0.5)
+		sun.light_energy = 3.2 * (1.0 - storm) * smoothstep(-0.04, 0.2, up) * (1.0 - veil * lerpf(0.92, 0.66, minf(s.snowfall * 2.0, 1.0))) * (1.0 - s.fog * 0.5)
 		sun.light_angular_distance = lerpf(0.5, 6.0, veil)
+		# Sous un ciel couvert la lumière vient de partout : les ombres portées s'effacent presque.
+		sun.shadow_opacity = 1.0 - veil * 0.72
 	else:
 		# Lune : lumière faible et froide, haute à l'opposé.
 		light_dir = Vector3(-toward.x, 0.55, -toward.z).normalized()
@@ -261,9 +263,14 @@ func _light() -> void:
 	environment.tonemap_exposure = lerpf(1.4, 1.0, day) * (1.0 - snowy * 0.12) * (1.0 + s.snowfall * 0.25) * (1.0 + storm * 0.3)
 	var fog_color := Color(0.02, 0.028, 0.045).lerp(Color(0.56, 0.62, 0.70), day) * lerpf(1.0, 0.45, storm)
 	var gale := smoothstep(5.0, 16.0, s.wind_speed)
+	# Temps de neige calme : tout est gris moyen ; on rouvre un peu l'écart entre neige et silhouettes.
+	var hush := minf(s.snowfall * 2.0, 1.0) * (1.0 - gale)
+	environment.adjustment_enabled = hush > 0.01
+	environment.adjustment_contrast = 1.0 + 0.16 * hush
+	environment.adjustment_brightness = 1.0 + 0.07 * hush
 	fog_color = fog_color.lerp(Color(0.72, 0.76, 0.83) * day, s.snowfall * gale * 0.7)
 	environment.fog_light_color = fog_color
-	environment.fog_density = 0.0015 + s.rain * 0.010 + s.snowfall * (0.007 + gale * 0.022) + s.fog * 0.012
+	environment.fog_density = 0.0015 + s.rain * 0.010 + s.snowfall * (0.004 + gale * 0.025) + s.fog * 0.012
 	environment.volumetric_fog_enabled = s.fog > 0.05
 	environment.volumetric_fog_density = 0.008 * s.fog
 	for index in fog_layers.size():

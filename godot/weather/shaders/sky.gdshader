@@ -50,6 +50,8 @@ void sky() {
 		col += top * pow(max(mu, 0.0), 8.0) * (1.0 - thick) * 0.7;
 		// Couvert : le ciel s'uniformise, avec des masses plus sombres.
 		vec3 grey = mix(vec3(0.006, 0.008, 0.012), vec3(0.36, 0.39, 0.44), day) * (0.55 + 0.9 * big) * (1.0 - 0.35 * detail);
+		// Sous la neige, de larges masses plus claires et plus sombres, et un jour diffus du côté du soleil.
+		grey *= mix(1.0, (0.55 + 0.9 * smoothstep(0.3, 0.7, big)) * (1.0 + 0.45 * pow(max(mu, 0.0), 4.0)), min(wx_snowfall * 2.0, 1.0));
 		col = mix(col, grey, smoothstep(0.6, 1.0, cover));
 		col *= mix(1.0, 0.16 + 0.35 * smoothstep(0.35, 0.7, detail), storm);
 		// Tempête : masses lourdes et lambeaux qui filent sous elles, liseré clair à l'horizon.

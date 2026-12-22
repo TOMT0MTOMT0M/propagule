@@ -28,6 +28,8 @@ void vertex() {
 	vec3 world = p + side * VERTEX.x * width + along * VERTEX.y * len;
 	fade = smoothstep(0.35, 1.2, d) * smoothstep(box.x * 0.75, box.x * 0.3, d) * wx_open(p);
 	fade *= clamp(sqrt(0.003 / width) * 1.3, 0.55, 1.0);
+	// Sous les rafales le trait s'allonge : il s'éclaircit d'autant, sinon le rideau bouche la vue.
+	fade *= clamp(9.5 / length(vel), 0.6, 1.0);
 	float ground = textureLod(wx_height_map, wx_uv(p.xz), 0.0).r;
 	fade *= step(ground, p.y);
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world, 1.0);
