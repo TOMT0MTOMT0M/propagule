@@ -29,6 +29,8 @@ var _tier := 0
 var _tier_held := false
 var _energy := 0.35
 var _arena := Vector2.ONE
+var _hits: Array[Dictionary] = []
+var _hit_rest := 0.0
 
 
 func start_solo(run_seed: int) -> void:
@@ -42,7 +44,7 @@ func start_solo(run_seed: int) -> void:
 	_player["heading"] = -0.35
 	_cells.append(_player)
 	# Deux voisines placées à la main, pour que la comparaison de taille soit visible d'emblée.
-	_cells.append(_make_cell(2, 2, 0, Vector2(43.0, 17.0), 25.0))
+	_cells.append(_make_cell(2, 2, 0, Vector2(39.0, 13.0), 25.0))
 	_cells.append(_make_cell(3, 1, 0, Vector2(-27.0, -17.0), 5.6))
 	_cells.append(_make_cell(4, 1, 1, Vector2(-31.0, 24.0), 6.4))
 	for i in large_count - 1:
@@ -68,6 +70,7 @@ func tick(delta: float) -> void:
 		cell["clock"] += delta * 0.7
 		_steer(cell, Vector2.from_angle(cell["heading"] + cell["turn"]) * push, delta)
 	_separate()
+	_sting(delta)
 	_wrap_around_player()
 	_eat()
 
@@ -104,6 +107,26 @@ func cells() -> Array[Dictionary]:
 
 func food() -> PackedVector2Array:
 	return _food
+
+
+## Hors interface du pont actuel : coups reçus depuis le dernier appel (cellule touchée,
+## angle d'où vient le coup, force de 0 à 1). Sert à montrer l'effet avant que la règle existe.
+func take_hits() -> Array[Dictionary]:
+	var out := _hits.duplicate()
+	_hits.clear()
+	return out
+
+
+func _sting(delta: float) -> void:
+	_hit_rest -= delta
+	for cell in _cells:
+		if _hit_rest > 0.0 or cell["species"] != 2:
+			continue
+		var gap: Vector2 = cell["pos"] - _player["pos"]
+		if gap.length() < (cell["radius"] + _player["radius"]) * 0.97:
+			_hits.append({"id": PLAYER_ID, "angle": gap.angle(), "strength": 0.8})
+			_energy = maxf(_energy - 0.05, 0.0)
+			_hit_rest = 2.6
 
 
 func cell_outline(recipe: PackedByteArray, points: int) -> PackedVector2Array:
@@ -259,7 +282,7 @@ func _separate() -> void:
 			if cell["id"] == big["id"]:
 				continue
 			var gap: Vector2 = cell["pos"] - big["pos"]
-			var least: float = (cell["radius"] + big["radius"]) * 1.12
+			var least: float = (cell["radius"] + big["radius"]) * 0.96
 			if gap.length_squared() < least * least and gap != Vector2.ZERO:
 				cell["pos"] += gap.normalized() * (least - gap.length()) * 0.2
 
@@ -273,6 +296,9 @@ func _wrap_around_player() -> void:
 func _wrapped(at: Vector2, center: Vector2, margin: float) -> Vector2:
 	var half := _arena * margin
 	var gap := at - center
+	# Dans l'arène, la position reste exacte au bit près : l'affichage suit la nourriture ainsi.
+	if absf(gap.x) <= half.x and absf(gap.y) <= half.y:
+		return at
 	return center + Vector2(wrapf(gap.x, -half.x, half.x), wrapf(gap.y, -half.y, half.y))
 
 

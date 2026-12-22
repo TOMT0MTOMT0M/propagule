@@ -1,6 +1,15 @@
 # Mesures — scène de la preuve cellule (spec 001)
 
-**Date :** 22/12/2026. **Budget :** au moins 60 images/s en 1920×1080 (critère 7). **Verdict : tenu.** La charge de 200 cellules est mesurée sur le faux monde : le pont ne sait pas l'imposer.
+> **Performance à auditer.** Les mesures ci-dessous datent d'avant la refonte du rendu du 22/12/2026 (membranes vivantes, contacts, ingestion, quatre nourritures, débris, éclats). Rien n'a été remesuré : une douzaine d'autres fenêtres tournaient. Le tableau ne vaut plus comme preuve du budget.
+>
+> Coûts ajoutés, à regarder en premier :
+> - `cell.gdshader` : trois bruits de plus près de la membrane, six vacuoles, treize cils par frange. En échange, les pixels vides autour d'une cellule sortent sans calcul, et les géants n'ont plus de cils.
+> - Côté scripts : recherche des contacts (cellules du cadre triées par x), texture de déformation de 9 × 256 pixels envoyée à chaque image, suivi de la nourriture du cadre.
+> - 120 débris de plus, quelques bruits de plus dans le fond, 260 éclats au plus.
+>
+> Nouveaux interrupteurs de `--off=` : `membrane`, `vacuoles`, `contacts`, `engulf`, `debris`, `current`, `sparks`, `shake`, `slowmo`.
+
+**Date :** 22/12/2026. **Budget :** au moins 60 images/s en 1920×1080 (critère 7). **Verdict (avant refonte) : tenu.** La charge de 200 cellules est mesurée sur le faux monde : le pont ne sait pas l'imposer.
 
 ## Machine
 

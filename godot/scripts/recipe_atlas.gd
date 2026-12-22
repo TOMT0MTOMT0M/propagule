@@ -16,6 +16,7 @@ var organelle_texture: ImageTexture
 
 var _outlines := Image.create_empty(ANGLES, ROWS, false, Image.FORMAT_RF)
 var _organelles := Image.create_empty(MAX_ORGANELLES * 2 + 1, ROWS, false, Image.FORMAT_RGBAF)
+var _radii: Array[PackedFloat32Array] = []
 var _row_of := {}
 var _dirty := false
 
@@ -38,6 +39,16 @@ func row(recipe: PackedByteArray, source: Object) -> int:
 	_write_organelles(index, source.call("cell_organelles", recipe))
 	_dirty = true
 	return index
+
+
+## Rayon de la membrane dans une direction, « vue » de face : une bosse voisine compte aussi.
+func extent(index: int, angle: float) -> float:
+	var radii := _radii[index]
+	var center := roundi(angle / TAU * ANGLES)
+	var best := 0.0
+	for k in range(-2, 3):
+		best = maxf(best, radii[posmod(center + k * 14, ANGLES)] * cos(k * 14.0 * TAU / ANGLES))
+	return best
 
 
 func flush() -> void:
@@ -66,6 +77,8 @@ func _write_outline(index: int, points: PackedVector2Array) -> void:
 		for step in range(ceili(low), floori(high) + 1):
 			var t := (float(step) - from) / span
 			radii[posmod(step, ANGLES)] = lerpf(a.length(), b.length(), t)
+	var smoothed := PackedFloat32Array()
+	smoothed.resize(ANGLES)
 	for i in ANGLES:
 		var sum := 0.0
 		var total := 0.0
@@ -73,15 +86,27 @@ func _write_outline(index: int, points: PackedVector2Array) -> void:
 			var weight := exp(-k * k / 8.0)
 			sum += radii[posmod(i + k, ANGLES)] * weight
 			total += weight
-		_outlines.set_pixel(i, index, Color(sum / total, 0.0, 0.0))
+		smoothed[i] = sum / total
+		_outlines.set_pixel(i, index, Color(smoothed[i], 0.0, 0.0))
+	if _radii.size() <= index:
+		_radii.resize(index + 1)
+	_radii[index] = smoothed
 
 
 func _write_organelles(index: int, list: Array) -> void:
 	var count := mini(list.size(), MAX_ORGANELLES)
-	_organelles.set_pixel(0, index, Color(count, 0.0, 0.0, 0.0))
+	var widest := 0.0
+	for radius in _radii[index]:
+		widest = maxf(widest, radius)
+	_organelles.set_pixel(0, index, Color(count, widest, 0.0, 0.0))
+	# Un seul organe de propulsion : un long fouet. Plusieurs : des franges de cils.
+	var engines := 0
+	for item: Dictionary in list:
+		engines += 1 if SHAPE_OF_KIND.get(item["kind"], SHAPE_UNKNOWN) == 0 else 0
+	var lone := 1.0 if engines == 1 else 0.0
 	for i in count:
 		var item: Dictionary = list[i]
 		var at: Vector2 = item["pos"]
 		var shape: int = SHAPE_OF_KIND.get(item["kind"], SHAPE_UNKNOWN)
 		_organelles.set_pixel(1 + i * 2, index, Color(at.x, at.y, item["size"], item["angle"]))
-		_organelles.set_pixel(2 + i * 2, index, Color(shape, i * 0.618 + index * 0.37, 0.0, 0.0))
+		_organelles.set_pixel(2 + i * 2, index, Color(shape, i * 0.618 + index * 0.37, lone, 0.0))

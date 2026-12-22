@@ -8,18 +8,31 @@ render_mode unshaded, blend_premul_alpha;
 
 uniform sampler2D outline_tex : filter_nearest, repeat_disable;
 uniform sampler2D organelle_tex : filter_nearest, repeat_disable;
+// Une ligne par cellule affichée : 0 à 3 contacts (normale, plan, arrondi), 4 (graine,
+// renflement, éclat, blessure), 5 à 7 ingestions (position, rayon, avancement),
+// 8 (onde de palier, son origine, angle du coup). Tout en rayons de la cellule.
+uniform sampler2D deform_tex : filter_nearest, repeat_disable;
 uniform float clock = 0.0;
 uniform float gain = 1.0;
 // Mode « géants » du fond : l'effort de l'instance devient son opacité.
 uniform bool distant = false;
+// Interrupteurs de qualité.
+uniform bool membrane_on = true;
+uniform bool vacuoles_on = true;
 
 const int ANGLES = 256;
+const int CONTACTS = 4;
+const int MEALS = 3;
 const vec3 BACKDROP = vec3(0.60, 0.65, 0.60);
 const vec2 LAMP_DIR = vec2(-0.72, -0.69);
 
 varying vec2 p_unit;
 varying flat vec4 v_custom; // ligne de recette, effort, phase du battement, flou
 varying flat vec4 v_tint; // pigment, rayon en micromètres
+varying flat vec4 v_self; // graine, renflement, éclat, blessure
+varying flat vec4 v_wave; // onde de palier (0 : aucune), son origine, angle du coup
+varying flat vec4 v_contact[4];
+varying flat vec4 v_meal[3];
 
 // Hasard en entiers : exact, donc aucune couture entre deux cases du bruit.
 vec2 hash22(vec2 p) {
@@ -65,6 +78,33 @@ mat2 turn(float a) {
 	return mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a)));
 }
 
+float smin(float a, float b, float k) {
+	float h = max(k - abs(a - b), 0.0) / k;
+	return min(a, b) - h * h * k * 0.25;
+}
+
+float smax(float a, float b, float k) {
+	return -smin(-a, -b, k);
+}
+
+float angle_gap(float a, float b) {
+	return abs(mod(a - b + PI, TAU) - PI);
+}
+
+// Crête lumineuse qui part de l'avant et fait le tour de la membrane des deux côtés.
+float crest(float a) {
+	if (v_wave.x <= 0.0) {
+		return 0.0;
+	}
+	float d = (angle_gap(a, v_wave.y) - v_wave.x * 3.9 + 0.3) / 0.34;
+	return exp(-d * d) * (1.0 - smoothstep(0.7, 1.0, v_wave.x));
+}
+
+float wound(float a) {
+	float d = angle_gap(a, v_wave.z) / 0.55;
+	return v_self.w * exp(-d * d);
+}
+
 // Distance signée approchée à la membrane (négative dedans), interpolation cubique.
 float membrane(vec2 p, int row, float seed, out float depth) {
 	float a = atan(p.y, p.x);
@@ -81,8 +121,21 @@ float membrane(vec2 p, int row, float seed, out float depth) {
 	float c3 = 0.5 * (r3 - r0) + 1.5 * (r1 - r2);
 	float radius = ((c3 * f + c2) * f + c1) * f + r1;
 	float slope = ((3.0 * c3 * f + 2.0 * c2) * f + c1) * float(ANGLES) / TAU;
-	// La membrane respire.
-	radius *= 1.0 + 0.010 * sin(3.0 * a + clock * 1.1 + seed) + 0.007 * sin(5.0 * a - clock * 1.7 + seed);
+	// La membrane ondule lentement, et se plisse par endroits.
+	radius *= 1.0 + 0.010 * sin(3.0 * a + clock * 1.1 + seed);
+	radius *= 1.0 + 0.055 * crest(a) - 0.13 * wound(a);
+	if (membrane_on) {
+		radius *= 1.0 + 0.020 * sin(2.0 * a + clock * 0.37 + seed * 1.3)
+				+ 0.014 * sin(5.0 * a - clock * 0.53 + seed * 2.1)
+				+ 0.008 * sin(9.0 * a + clock * 0.81 + seed * 3.7);
+		if (v_custom.w < 0.04 && abs(r / radius - 1.0) < 0.2) {
+			vec2 ring = p / r;
+			float where = smoothstep(0.42, 0.68, noise(ring * 2.1 + seed + clock * 0.03));
+			float crease = 1.0 - abs(2.0 * noise(ring * 4.2 - seed + clock * 0.05) - 1.0);
+			radius *= 1.0 - 0.034 * where * smoothstep(0.35, 1.05, crease)
+					+ 0.010 * (noise(ring * 8.0 + seed) - 0.5);
+		}
+	}
 	float sd = (r - radius) / sqrt(1.0 + slope * slope / max(r * r, 0.16));
 	// Au centre, tous les rayons se croisent : la profondeur y tend vers une constante.
 	depth = mix(0.75, max(-sd, 0.0), smoothstep(0.05, 0.6, r / radius));
@@ -90,7 +143,7 @@ float membrane(vec2 p, int row, float seed, out float depth) {
 }
 
 // Ajoute un organite : épaisseur optique, pigment absorbé, couverture hors membrane.
-void organelle(vec2 p, vec4 place, vec2 info, float soft_unit, float beat, float effort,
+void organelle(vec2 p, vec4 place, vec3 info, float soft_unit, float beat, float effort,
 		inout float thick, inout vec3 pigment, inout float outside) {
 	int shape = int(info.x + 0.5);
 	float size = max(place.z, 0.01);
@@ -102,27 +155,54 @@ void organelle(vec2 p, vec4 place, vec2 info, float soft_unit, float beat, float
 	}
 	q = q * turn(place.w);
 	if (shape == 0) {
-		// Battant : un bulbe d'ancrage et cinq filaments qui ondulent en décalé.
-		float bulb = 1.0 - smoothstep(0.03, 0.12 + s, length((q + vec2(0.07, 0.0)) * vec2(0.8, 1.0)));
-		thick += bulb * 0.10;
-		pigment += bulb * vec3(0.42, 0.46, 0.48);
-		if (q.x < -0.08) {
+		// Au loin et hors foyer, un poil ne se voit plus.
+		if (distant || q.x < -0.22) {
 			return;
 		}
-		float swing = mix(0.10, 0.24, effort);
-		for (int k = 0; k < 5; k++) {
-			float lane = float(k) - 2.0;
-			float len = 1.12 - 0.07 * abs(lane) + 0.14 * sin(lane * 2.3 + info.y * 9.0);
-			float wave = 5.2 * q.x - beat + lane * 0.75 + info.y;
-			float mid = lane * (0.055 + 0.13 * q.x) + swing * q.x * sin(wave + 0.5 * sin(lane * 4.0));
-			float slope = lane * 0.13 + swing * (sin(wave) + 5.2 * q.x * cos(wave));
+		if (info.z > 0.5) {
+			// Fouet unique : une onde part de la base et s'amplifie vers la pointe.
+			float len = 1.22;
+			float u = clamp(q.x / len, 0.0, 1.0);
+			float sway = mix(0.07, 0.15, effort) * smoothstep(0.0, 0.55, u);
+			float wave = 7.6 * q.x - beat + info.y * 6.0;
+			float mid = sway * sin(wave) + 0.07 * u * u * sin(clock * 0.7 + info.y * 9.0);
+			float slope = sway * 7.6 * cos(wave);
 			float d = abs(q.y - mid) / sqrt(1.0 + slope * slope);
-			float width = mix(0.026, 0.007, clamp(q.x / len, 0.0, 1.0));
+			float width = mix(0.024, 0.006, u);
 			float line = 1.0 - smoothstep(width - s * 0.6, width + s, d);
-			line *= 1.0 - smoothstep(len - 0.12 - s, len, q.x);
-			line *= smoothstep(-0.08, 0.02, q.x) * min(1.0, width / s + 0.35);
-			thick += line * 0.075;
-			pigment += line * vec3(0.24, 0.25, 0.22);
+			line *= 1.0 - smoothstep(len - 0.10 - s, len, q.x);
+			line *= smoothstep(-0.08, 0.0, q.x) * min(1.0, width / s + 0.35);
+			thick += line * 0.10;
+			pigment += line * vec3(0.34, 0.35, 0.31);
+			outside = max(outside, line);
+			return;
+		}
+		// Frange de cils : treize poils fins, chacun en retard sur son voisin. L'aller est
+		// raide et rapide, le retour courbé et lent.
+		float swing = mix(0.16, 0.42, effort);
+		for (int k = 0; k < 13; k++) {
+			float lane = (float(k) - 6.0) / 6.0;
+			float luck = sin(float(k) * 12.9 + info.y * 41.0);
+			float len = 0.80 + 0.13 * luck - 0.16 * lane * lane;
+			float x = q.x + 0.10 * lane * lane + 0.03;
+			if (x < 0.0 || x > len) {
+				continue;
+			}
+			float u = x / len;
+			float phase = beat - lane * 2.1 + info.y * 6.28 + 0.3 * luck;
+			float bend = swing * (sin(phase) + 0.30 * sin(2.0 * phase));
+			float curl = swing * 0.75 * cos(phase);
+			float fan = lane * 0.20 + luck * 0.05;
+			float mid = lane * 0.34 + 0.02 * luck + x * (fan + bend * u - curl * u * u);
+			float slope = fan + 2.0 * bend * u - 3.0 * curl * u * u;
+			float d = abs(q.y - mid) / sqrt(1.0 + slope * slope);
+			float width = mix(0.015, 0.004, u);
+			float line = 1.0 - smoothstep(width - s * 0.6, width + s, d);
+			line *= (1.0 - smoothstep(0.82, 1.0, u)) * min(1.0, width / s + 0.30);
+			// Petit grain basal sous la membrane, à la racine de chaque cil.
+			float base = 1.0 - smoothstep(0.012, 0.03 + s, length(vec2(x - 0.01, q.y - lane * 0.34)));
+			thick += line * 0.055 + base * 0.03;
+			pigment += line * vec3(0.21, 0.22, 0.19) + base * vec3(0.20, 0.22, 0.22);
 			outside = max(outside, line);
 		}
 	} else if (shape == 1) {
@@ -173,16 +253,79 @@ void organelle(vec2 p, vec4 place, vec2 info, float soft_unit, float beat, float
 	}
 }
 
+// Écrase la membrane contre ses voisines, et l'ouvre puis la referme sur une proie.
+void reshape(vec2 p, inout float sd, inout float depth) {
+	for (int i = 0; i < CONTACTS; i++) {
+		vec4 c = v_contact[i];
+		if (c.w <= 0.0) {
+			break;
+		}
+		float wall = dot(p, c.xy) - c.z;
+		sd = smax(sd, wall, c.w);
+		depth = min(depth, max(-wall, 0.0));
+	}
+	for (int i = 0; i < MEALS; i++) {
+		vec4 m = v_meal[i];
+		if (m.z <= 0.0 || m.w > 0.4) {
+			continue;
+		}
+		float start = smoothstep(0.0, 0.05, m.w);
+		float open = start * (1.0 - smoothstep(0.08, 0.26, m.w));
+		float swell = start * (1.0 - smoothstep(0.24, 0.40, m.w));
+		vec2 out_dir = normalize(m.xy + vec2(1e-4));
+		// Deux lèvres montent autour de la proie...
+		if (swell > 0.01) {
+			sd = smin(sd, length(p - m.xy) - m.z * 1.85 * swell, 0.02 + 0.10 * swell);
+		}
+		// ... et l'ouverture entre elles recule vers l'extérieur en se fermant.
+		if (open > 0.01) {
+			vec2 mouth = m.xy + out_dir * m.z * 2.2 * (1.0 - open);
+			float gap = length(p - mouth) - m.z * 1.30 * open;
+			sd = smax(sd, -gap, 0.04);
+			depth = min(depth, max(gap, 0.0) + (1.0 - open) * 0.3);
+		}
+	}
+}
+
+// Gouttes claires du cytoplasme ; la première se remplit puis se vide d'un coup.
+void vacuoles(vec2 p, float seed, float soft, float room, inout float thick, inout vec3 pigment) {
+	for (int k = 0; k < 6; k++) {
+		vec2 luck = hash22(vec2(float(k) + 0.5, floor(seed * 13.0) + 0.5));
+		float a = luck.x * TAU;
+		vec2 at = vec2(cos(a), sin(a)) * (0.30 + 0.38 * luck.y);
+		at += 0.015 * vec2(sin(clock * 0.31 + a * 5.0), cos(clock * 0.27 + a * 3.0));
+		float rad = 0.030 + 0.050 * fract(luck.x * 7.3);
+		if (k == 0) {
+			float cycle = fract(clock / 8.0 + luck.y);
+			rad = 0.115 * smoothstep(0.0, 0.8, cycle) * (1.0 - smoothstep(0.92, 0.98, cycle));
+		}
+		float d = length(p - at) - rad;
+		if (d > 0.05 + soft || rad < 0.01) {
+			continue;
+		}
+		float body = room * (1.0 - smoothstep(-soft, soft, d));
+		float wall = room * (1.0 - smoothstep(0.004, 0.012 + soft, abs(d)));
+		thick -= body * 0.09 * sqrt(clamp(-d / rad, 0.0, 1.0));
+		pigment *= 1.0 - 0.75 * body;
+		pigment += wall * vec3(0.17, 0.19, 0.18);
+	}
+}
+
 void field(vec2 p, int row, float aa, out float thick, out vec3 pigment, out float outside,
 		out float sd) {
 	float blur = v_custom.w;
 	float soft = max(aa, blur);
-	float seed = float(row) * 1.7 + v_tint.w;
+	float seed = v_self.x;
 	thick = 0.0;
 	pigment = vec3(0.0);
 	outside = 0.0;
 	float depth;
+	vec2 raw = p;
+	p *= 1.0 - v_self.y;
 	sd = membrane(p, row, seed, depth);
+	if (!distant) {
+		reshape(raw, sd, depth);
+	}
 	float inside = 1.0 - smoothstep(-soft, soft, sd);
 	if (inside > 0.0) {
 		// Corps bombé, puis cytoplasme : grain fin, grains épars, lente circulation.
@@ -202,15 +345,41 @@ void field(vec2 p, int row, float aa, out float thick, out vec3 pigment, out flo
 			pigment += room * (vec3(0.55) * (mottled - 0.36) + dust * vec3(0.13, 0.14, 0.15)
 					+ rods * vec3(0.10, 0.11, 0.10)
 					+ beads * vec3(0.12, 0.15, 0.18));
+			if (vacuoles_on && !distant) {
+				vacuoles(p, seed, soft, inside * fine * smoothstep(0.0, 0.05, depth), thick, pigment);
+			}
 		}
+	}
+	// Vacuole digestive : elle se scelle autour de la proie, puis rétrécit.
+	for (int i = 0; i < MEALS && !distant; i++) {
+		vec4 m = v_meal[i];
+		float sealed = smoothstep(0.14, 0.26, m.w) * (1.0 - smoothstep(0.86, 1.0, m.w));
+		float rad = m.z * mix(1.55, 0.80, smoothstep(0.35, 1.0, m.w));
+		float d = length(raw - m.xy) - rad;
+		if (m.z <= 0.0 || sealed <= 0.0 || d > 0.08 + soft) {
+			continue;
+		}
+		float body = sealed * (1.0 - smoothstep(-soft, soft, d));
+		float wall = sealed * (1.0 - smoothstep(0.006, 0.018 + soft, abs(d)));
+		thick += wall * 0.07 - body * 0.07;
+		pigment = pigment * (1.0 - 0.85 * body) + wall * vec3(0.26, 0.28, 0.24);
 	}
 	int count = int(texelFetch(organelle_tex, ivec2(0, row), 0).r + 0.5);
 	for (int i = 0; i < count; i++) {
 		vec4 place = texelFetch(organelle_tex, ivec2(1 + i * 2, row), 0);
-		vec2 info = texelFetch(organelle_tex, ivec2(2 + i * 2, row), 0).xy;
+		vec3 info = texelFetch(organelle_tex, ivec2(2 + i * 2, row), 0).xyz;
 		// Les organites internes flottent un peu, chacun à son rythme.
 		if (info.x > 0.5) {
 			place.xy += 0.012 * vec2(sin(clock * 0.6 + info.y * 9.0), cos(clock * 0.5 + info.y * 7.0));
+		}
+		// Ce qui serait coupé par un contact est repoussé vers l'intérieur.
+		float body = info.x > 0.5 ? place.z * 0.95 + 0.03 : 0.0;
+		for (int k = 0; k < CONTACTS && !distant; k++) {
+			vec4 c = v_contact[k];
+			if (c.w <= 0.0) {
+				break;
+			}
+			place.xy -= c.xy * max(dot(place.xy, c.xy) + body - c.z, 0.0);
 		}
 		float effort = distant ? 0.3 : v_custom.y;
 		// Dans l'épaisseur de la cellule, tous les organites ne sont pas au foyer.
@@ -223,6 +392,24 @@ void vertex() {
 	p_unit = VERTEX;
 	v_custom = INSTANCE_CUSTOM;
 	v_tint = COLOR;
+	v_self = vec4(INSTANCE_CUSTOM.x * 1.7, 0.0, 0.0, 0.0);
+	v_wave = vec4(0.0);
+	for (int i = 0; i < CONTACTS; i++) {
+		v_contact[i] = vec4(0.0);
+	}
+	for (int i = 0; i < MEALS; i++) {
+		v_meal[i] = vec4(0.0);
+	}
+	if (!distant && INSTANCE_ID < textureSize(deform_tex, 0).y) {
+		for (int i = 0; i < CONTACTS; i++) {
+			v_contact[i] = texelFetch(deform_tex, ivec2(i, INSTANCE_ID), 0);
+		}
+		v_self = texelFetch(deform_tex, ivec2(CONTACTS, INSTANCE_ID), 0);
+		for (int i = 0; i < MEALS; i++) {
+			v_meal[i] = texelFetch(deform_tex, ivec2(CONTACTS + 1 + i, INSTANCE_ID), 0);
+		}
+		v_wave = texelFetch(deform_tex, ivec2(CONTACTS + 1 + MEALS, INSTANCE_ID), 0);
+	}
 }
 
 void fragment() {
@@ -233,6 +420,19 @@ void fragment() {
 	vec2 to_light = normalize(px * LAMP_DIR.x + py * LAMP_DIR.y);
 	int row = int(v_custom.x + 0.5);
 	float blur = v_custom.w;
+	// Loin du corps et de tout battant, il n'y a rien à dessiner : on évite trois évaluations.
+	vec2 head = texelFetch(organelle_tex, ivec2(0, row), 0).xy;
+	if (length(p) > head.y * 1.08 + 0.32 + blur * 5.0) {
+		bool empty = true;
+		for (int i = 0; i < int(head.x + 0.5) && empty; i++) {
+			vec4 place = texelFetch(organelle_tex, ivec2(1 + i * 2, row), 0);
+			float shape = texelFetch(organelle_tex, ivec2(2 + i * 2, row), 0).x;
+			empty = shape > 0.5 || length(p - place.xy) > place.z * 1.5 + 0.1;
+		}
+		if (empty) {
+			discard;
+		}
+	}
 	float shift = max(max(aa * 0.9, 0.011), blur * 0.7);
 
 	float thick;
@@ -255,7 +455,17 @@ void fragment() {
 	float inside = 1.0 - smoothstep(-soft, soft, sd);
 	// Membrane : une épaisseur (feuillet sombre), un liseré clair dedans, un halo dehors.
 	float w = max(0.016 * pow(12.0 / v_tint.w, 0.6), aa * 1.1) + blur * 0.6;
-	float uneven = 0.75 + 0.5 * noise(normalize(p + 1e-4) * 2.6 + float(row) * 5.0);
+	vec2 ring = normalize(p + 1e-4);
+	float uneven = 1.0;
+	float pleat = 0.0;
+	if (membrane_on) {
+		// Paroi tantôt fine, tantôt épaisse, doublée d'un repli interne par endroits.
+		uneven = 0.45 + 1.25 * noise(ring * 2.6 + v_self.x + clock * 0.02);
+		w = max(w * mix(0.6, 1.5, uneven - 0.45), aa * 1.1);
+		float where = smoothstep(0.50, 0.66, noise(ring * 1.9 - v_self.x));
+		float inward = w * 2.4 + 0.075 * noise(ring * 4.5 + v_self.x * 2.0 + clock * 0.03);
+		pleat = where * exp(-pow((sd + inward) / (w * 0.7), 2.0)) / (1.0 + blur * 12.0);
+	}
 	float leaflet = uneven * exp(-pow((sd + w) / w, 2.0)) / (1.0 + blur * 12.0);
 	float inner_rim = exp(-pow((sd + w * 3.4) / (w * 1.5), 2.0)) / (1.0 + blur * 12.0);
 	float halo = exp(-max(sd, 0.0) / (0.055 + blur)) * (1.0 - inside);
@@ -263,7 +473,7 @@ void fragment() {
 	vec3 tint = v_tint.rgb;
 	vec3 absorb = max(pigment, vec3(0.0)) * (distant ? 0.5 : 1.0);
 	absorb += inside * tint * (0.17 + 0.32 * thick);
-	absorb += leaflet * (tint * 0.30 + vec3(0.48));
+	absorb += (leaflet + pleat * 0.42) * (tint * 0.30 + vec3(0.48));
 	vec3 through = exp(-absorb * gain);
 	float light = relief + inner_rim * 0.10 + halo * 0.13 / (1.0 + blur * 6.0);
 	through *= 1.0 + min(light, 0.0);
@@ -275,6 +485,16 @@ void fragment() {
 	float veil = inside * 0.04;
 	color = color * (1.0 - veil) + BACKDROP * 1.15 * veil;
 	alpha = alpha + veil * (1.0 - alpha);
+	// Récompense et danger, en lumière ajoutée : éclat doré du repas, crête du palier, coup.
+	if (v_self.z + v_self.w + v_wave.x > 0.004) {
+		float a = atan(p.y, p.x);
+		float rim_in = inside * exp(sd / 0.16);
+		float rim_out = (1.0 - inside) * exp(-max(sd, 0.0) / 0.10);
+		color += vec3(1.0, 0.74, 0.30) * v_self.z * (0.22 * rim_in + 0.05 * inside + 0.14 * rim_out);
+		color += vec3(1.0, 0.88, 0.62) * crest(a) * (0.55 * rim_in + 0.35 * rim_out);
+		float hit = v_self.w * 0.30 + wound(a);
+		color += vec3(1.0, 0.26, 0.12) * hit * (0.60 * rim_in + 0.40 * rim_out);
+	}
 	float fade = distant ? v_custom.y : 1.0;
 	COLOR = vec4(color, alpha) * fade;
 }
