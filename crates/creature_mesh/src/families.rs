@@ -6,8 +6,12 @@
 //! - les échasses : un tronc court très haut, le cou court plongeant ;
 //! - le chapelet : tronc en perles, cinq paires de pattes.
 //!
+//! Aucun n'a de museau. Chacun a son avant ([`crate::fronts`]), d'à peu près la masse de la tête
+//! qu'il remplace : pédoncules, étoile, mât, bouclier. Le reste du corps n'en dépend pas.
+//!
 //! Ce que chacun sait faire n'est écrit nulle part : [`creature_core::Capabilities`] le déduit.
 
+use crate::fronts::{Front, STALK};
 use crate::samples::{muscle, rebuilt, Build, Draft};
 use creature_core::cell::{presets, CellRecipe, CellStats};
 use creature_core::tissue::{Foot, Joint, Organ, OrganKind, Veil, VeilKind};
@@ -125,8 +129,8 @@ pub fn fan_wing() -> Result<Recipe, RecipeError> {
     let rump = d.axis((0, 0), 60, 170, (36, 56));
     let back = d.axis((rump, 255), 90, 170, (56, 70));
     let chest = d.axis((back, 255), 160, 210, (70, 60));
-    let nape = d.axis((chest, 255), 420, 90, (48, 40));
-    d.axis((nape, 255), -300, 120, (56, 34));
+    let nape = d.axis((chest, 255), 120, 52, (60, 59));
+    let head = d.axis((nape, 255), 0, 52, (59, 55));
     d.tail(rump, 4, 120, (30, 6), 60);
     // Une vessie de gaz allège le milieu du corps ; la poitrine garde ses muscles.
     d.segments[back].tissue.organ = Some(Organ {
@@ -178,16 +182,25 @@ pub fn fan_wing() -> Result<Recipe, RecipeError> {
         (0, 150),
         60,
     );
-    Recipe::new(d.segments)
+    // Deux yeux au bout de pédoncules, un petit au milieu ; pas de tête marquée.
+    let stalk = (32, 235);
+    d.grow_front(Front::Stalks, head, 0, stalk, 0);
+    let parts = vec![
+        d.mouth(head, 130, 118),
+        d.eye((head, STALK / 2), stalk.0, 68, true),
+        d.eye((head, 90), 0, 34, false),
+    ];
+    Recipe::with_parts(d.segments, parts, None)
 }
 
-/// La dalle. Des lobes soudés élargissent le tronc ; la tête, large et plate, n'a pas de cou.
+/// La dalle. Des lobes soudés élargissent le tronc ; une couronne de rayons charnus entoure
+/// la bouche, et cinq yeux affleurent sur le dos.
 pub fn slab() -> Result<Recipe, RecipeError> {
     let mut d = Draft::new(muscle(120, 70, 100, 60), muscle(60, 60, 110, 60), 120);
     let rear = d.axis((0, 0), 40, 260, (120, 168));
     let middle = d.axis((rear, 255), 20, 300, (168, 178));
     let front = d.axis((middle, 255), 0, 260, (178, 150));
-    d.axis((front, 255), -60, 300, (160, 112));
+    let head = d.axis((front, 255), -60, 150, (150, 124));
     d.tail(rear, 5, 190, (112, 26), 40);
     let count = d.segments.len();
     for segment in &mut d.segments {
@@ -224,17 +237,25 @@ pub fn slab() -> Result<Recipe, RecipeError> {
         );
         d.web(300);
     }
-    Recipe::new(d.segments)
+    d.grow_front(Front::Star, head, -60, (0, 0), 5);
+    let parts = vec![
+        d.mouth(head, 255, 118),
+        d.eye((front, 225), 34, 27, true),
+        d.eye((front, 170), 0, 34, false),
+        d.eye((front, 100), 26, 22, true),
+    ];
+    Recipe::with_parts(d.segments, parts, None)
 }
 
-/// Les échasses. Le corps passe au-dessus des herbes ; la tête pend entre les pattes de devant.
+/// Les échasses. Le corps passe au-dessus des herbes ; un mât y porte trois yeux. Pas de tête : le
+/// tronc se referme entre les pattes de devant, la bouche au bout, tournée vers le sol.
 pub fn stilts() -> Result<Recipe, RecipeError> {
     let mut d = Draft::new(muscle(80, 40, 170, 70), muscle(60, 60, 128, 60), 170);
     let rump = d.axis((0, 0), 520, 240, (150, 205));
     let dome = d.axis((rump, 255), 60, 250, (205, 200));
     let brow = d.axis((dome, 255), -520, 220, (200, 128));
-    let nape = d.axis((brow, 255), -1_300, 190, (110, 84));
-    d.axis((nape, 255), -900, 330, (98, 30));
+    let nape = d.axis((brow, 255), -1_100, 100, (106, 84));
+    let head = d.axis((nape, 255), -1_500, 84, (84, 70));
     d.tail(rump, 2, 110, (90, 24), -420);
     for (on, way) in [((rump, 90), -420), ((brow, 40), 380)] {
         d.limb(
@@ -249,10 +270,20 @@ pub fn stilts() -> Result<Recipe, RecipeError> {
             Foot::Unguligrade,
         );
     }
-    Recipe::new(d.segments)
+    let mast = d.mast((dome, 40), 150, 78);
+    // De la chair qui porte des yeux, pas un moteur.
+    let tissue = &mut d.segments[mast].tissue;
+    (tissue.push.bulk, tissue.pull.bulk) = (0, 0);
+    let parts = vec![
+        d.mouth(head, 255, 165),
+        d.eye((mast, 180), 62, 92, true),
+        d.eye((mast, 180), 0, 98, false),
+    ];
+    Recipe::with_parts(d.segments, parts, None)
 }
 
-/// Le chapelet : des perles de chair pincées aux jointures, une paire de pattes par perle.
+/// Le chapelet : des perles de chair pincées aux jointures, une paire de pattes par perle, et un
+/// bouclier en croissant devant.
 pub fn beads() -> Result<Recipe, RecipeError> {
     let mut d = Draft::new(muscle(130, 60, 120, 100), muscle(60, 60, 110, 60), 120);
     let sizes = [96, 128, 146, 140, 118];
@@ -266,7 +297,7 @@ pub fn beads() -> Result<Recipe, RecipeError> {
         pearls.push(swell);
         at = (pinch, 255);
     }
-    d.axis(at, -260, 210, (92, 58));
+    let head = d.axis(at, -160, 92, (60, 84));
     d.tail(0, 2, 120, (46, 10), 420);
     for (k, on) in pearls.into_iter().enumerate() {
         let way = 230 * (k as i32 - 2);
@@ -281,7 +312,15 @@ pub fn beads() -> Result<Recipe, RecipeError> {
             Foot::Plantigrade,
         );
     }
-    Recipe::new(d.segments)
+    // Cinq yeux en arc sur le croissant, la bouche dessous.
+    d.grow_front(Front::Shield, head, -160, (0, 0), 0);
+    let parts = vec![
+        d.mouth(head, 130, 145),
+        d.eye((head, 70), 44, 56, true),
+        d.eye((head, 120), 0, 60, false),
+        d.eye((head, 100), 24, 40, true),
+    ];
+    Recipe::with_parts(d.segments, parts, None)
 }
 
 /// Dans l'ordre des touches 4 à 7 de `locomotion_proof`.

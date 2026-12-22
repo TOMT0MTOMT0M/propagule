@@ -10,13 +10,12 @@
 //! Fonctions pures : même graine, mêmes octets. Toutes les constantes sont à régler.
 
 use crate::families;
+use crate::fronts::{sprouts, Front, MAST, MAST_EYES, STALK};
 use crate::samples::{muscle, rebuilt, Build, Draft};
 use creature_core::capabilities::Flight;
-use creature_core::part::{PART_SIZE_RANGE, UNDER};
 use creature_core::tissue::{Claws, Foot, Joint, Organ, OrganKind, Veil, VeilKind};
 use creature_core::{
-    Body, Capabilities, Diet, Layout, Part, PartKind, Place, Recipe, RecipeError, SegmentKind,
-    SplitMix64,
+    Body, Capabilities, Diet, Layout, Part, PartKind, Recipe, RecipeError, SegmentKind, SplitMix64,
 };
 
 /// Essais avant le repli sur un plan sûr.
@@ -244,26 +243,6 @@ impl Posture {
     fn upright(self) -> bool {
         matches!(self, Self::Zigzag | Self::Pillar | Self::Stilt)
     }
-}
-
-/// L'avant du corps : où vont la bouche et les yeux. Jamais de museau : la bouche est dessous, au
-/// bout d'une trompe ou au milieu d'une étoile.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Front {
-    /// Un dôme, des yeux en grappe.
-    Dome,
-    /// Des yeux au bout de pédoncules courts.
-    Stalks,
-    /// Pas de tête : les yeux sur le tronc, la bouche au bout d'une trompe.
-    Siphon,
-    /// Un bouclier en croissant, les yeux dessus, la bouche dessous.
-    Shield,
-    /// Pas de tête : une rangée d'yeux le long du tronc.
-    Bare,
-    /// Pas de tête : un mât court porte trois yeux qui font le tour de l'horizon.
-    Turret,
-    /// Des rayons charnus autour de la bouche.
-    Star,
 }
 
 const FRONTS: [Front; 7] = [
@@ -818,13 +797,6 @@ struct Builder<'a> {
     parts: Vec<Part>,
 }
 
-/// Attache des pédoncules sur l'os de la tête.
-const STALK: i32 = 150;
-
-fn part_size(mm: i32) -> u16 {
-    (mm as u16).clamp(PART_SIZE_RANGE.0, PART_SIZE_RANGE.1)
-}
-
 /// Marque provisoire des muscles d'une patte : [`Model::finish`] règle leur vraie masse.
 const LEG_BULK: u8 = 101;
 
@@ -1003,11 +975,7 @@ impl<'a> Builder<'a> {
     /// De la chair portée par l'axe, sans articulation. Jamais vers le bas : ce n'est pas un appui.
     fn lobe(&mut self, on: (usize, u8), way: [i32; 3], reach: i32, radii: (i32, i32)) -> usize {
         let (length, radii) = (self.mm(reach), (self.radius(radii.0), self.radius(radii.1)));
-        let i = self.d.add(LIMB, on, way, length, radii);
-        self.d.segments[i].mirrored = true;
-        self.d.segments[i].tissue.joint = Joint::Fused;
-        self.d.segments[i].tissue.push.bulk = 0;
-        i
+        self.d.lobe(on, way, length, radii)
     }
 
     /// L'avant du corps et ses pièces. Rend le segment qui porte la bouche.
@@ -1022,27 +990,18 @@ impl<'a> Builder<'a> {
         let mast = (face.front == Front::Turret).then(|| {
             let arch = self.s.trunk == Trunk::Arch;
             let on = self.slot(if arch { 500 } else { 780 });
-            self.axis(on, [0, 1_000, 160], 135, (34, 46))
+            let (way, length, radii) = MAST;
+            self.axis(on, way, length, radii)
         });
         for look in &face.looks {
             self.eye(look, head, mast);
         }
-        let s = &self.d.segments[head];
-        let wide = i32::from(s.radius_start.max(s.radius_end));
         let attach = match face.front {
             Front::Siphon => 255,
             _ => face.mouth.0,
         };
-        self.parts.push(Part {
-            kind: PartKind::Mouth,
-            place: Place {
-                segment: head as u8,
-                attach: attach as u8,
-                angle: UNDER,
-            },
-            size: part_size(wide * face.mouth.1 / 100),
-            mirrored: false,
-        });
+        let mouth = self.d.mouth(head, attach as u8, face.mouth.1);
+        self.parts.push(mouth);
         head
     }
 
@@ -1061,28 +1020,10 @@ impl<'a> Builder<'a> {
                 let (segment, attach) = self.slot(along);
                 (segment, i32::from(attach))
             }
-            Host::Mast => (mast.unwrap_or(head), 150),
+            Host::Mast => (mast.unwrap_or(head), MAST_EYES),
         };
-        let s = &self.d.segments[segment];
-        // Sur ce qui se dresse, le « dessus » est la nuque.
-        let [_, up, ahead] = s.direction.components().map(i8::unsigned_abs);
-        let angle = if up > ahead {
-            UNDER - look.angle
-        } else {
-            look.angle
-        };
-        let (start, end) = (i32::from(s.radius_start), i32::from(s.radius_end));
-        let here = start + (end - start) * attach / 255;
-        self.parts.push(Part {
-            kind: PartKind::Eye,
-            place: Place {
-                segment: segment as u8,
-                attach: attach as u8,
-                angle,
-            },
-            size: part_size(here * look.big / 100),
-            mirrored: look.paired,
-        });
+        let eye = (self.d).eye((segment, attach), look.angle, look.big, look.paired);
+        self.parts.push(eye);
     }
 
     /// Un cou épais, puis une tête aussi courte que large, avec ce qui pousse dessus.
@@ -1096,42 +1037,10 @@ impl<'a> Builder<'a> {
         let r = face.radius;
         let way = [0, face.rise, 1_000];
         let head = self.axis(at, way, r * face.long / 100, (r * 9 / 10, r));
-        // Dans le plan perpendiculaire à la tête : de côté, et vers le dessus.
-        let across = |x: i32, y: i32, ahead: i32| [x, y, ahead - y * face.rise / 1_000];
-        match face.front {
-            Front::Stalks => {
-                let up = match face.stalk.0 {
-                    56 => 199,
-                    48 => 414,
-                    32 => 1_000,
-                    _ => 1_870,
-                };
-                let radii = (r * 22 / 100, r * 31 / 100);
-                let reach = r * face.stalk.1 / 100;
-                self.lobe((head, STALK as u8), across(1_000, up, 0), reach, radii);
-            }
-            Front::Shield => {
-                // Un seul croissant : le bras de côté, puis la corne qui file vers l'arrière.
-                let brow = (r * 66 / 100, r * 46 / 100);
-                let on = self.lobe((head, 160), across(1_000, 0, 60), r * 150 / 100, brow);
-                let horn = (self.radius(r * 46 / 100), self.radius(r * 14 / 100));
-                let length = self.mm(r * 170 / 100);
-                let i = self.d.add(LIMB, (on, 255), [420, 60, -1_000], length, horn);
-                self.d.segments[i].tissue.joint = Joint::Fused;
-                self.d.segments[i].tissue.push.bulk = 0;
-            }
-            Front::Star => {
-                let around: &[(i32, i32)] = match face.count {
-                    3 => &[(500, 866), (1_000, 0), (500, -866)],
-                    4 => &[(383, 924), (924, 383), (924, -383), (383, -924)],
-                    _ => &[(309, 951), (809, 588), (1_000, 0), (809, -588), (309, -951)],
-                };
-                for (x, y) in around {
-                    let radii = (r * 24 / 100, r * 9 / 100);
-                    self.lobe((head, 235), across(*x, *y, 750), r * 230 / 100, radii);
-                }
-            }
-            _ => {}
+        let mut last = head;
+        for s in sprouts(face.front, r, face.rise, face.stalk, face.count) {
+            let on = s.on.map_or((last, 255), |attach| (head, attach));
+            last = self.lobe(on, s.way, s.length, s.radii);
         }
         head
     }

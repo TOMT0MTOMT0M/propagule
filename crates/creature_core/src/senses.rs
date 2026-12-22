@@ -10,13 +10,16 @@
 //! L'orbite regarde vers l'extérieur de la peau, à demi redressée vers l'horizon, et s'ouvre vers
 //! l'avant à mesure que l'œil avance sur la tête, comme sur un crâne ovoïde : la capsule seule,
 //! presque un cylindre, ne donnerait que des yeux de côté. Pour la même raison, le museau devant
-//! l'œil ne barre pas la vue : le regard passe au-dessus.
+//! l'œil ne barre pas la vue : le regard passe au-dessus. Un œil posé au pied d'un pédoncule est au
+//! bout du pédoncule, comme sur la peau ; et la chair soudée à l'os de l'œil (pédoncules, croissant,
+//! rayons) ne le gêne pas non plus : le globe en dépasse.
 
 use crate::fixed::{cos_turn, icbrt, sin_turn, UNIT};
 use crate::layout::{Layout, PlacedSegment};
 use crate::part::{dot, unit, worn, Diet, Frame, Part, PartKind, Place, Spot, UNDER};
 use crate::recipe::{Recipe, SegmentKind};
 use crate::stats::Support;
+use crate::tissue::Joint;
 use crate::tuning::*;
 
 /// Directions de l'horizon.
@@ -24,6 +27,8 @@ const RAYS: usize = 120;
 const DEGREES_PER_RAY: u64 = 360 / RAYS as u64;
 /// Boules par capsule, au plus.
 const MAX_BALLS: i32 = 24;
+/// Cosinus, en %, sous lequel un membre ne pousse plus dans le sens de l'œil.
+const STALK_ALIGN_PC: i64 = 97;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Senses {
@@ -63,7 +68,7 @@ impl Senses {
         };
         let ground = layout.bounds().0[1];
         let parts = worn(recipe, layout);
-        senses.look(layout, &parts, ground);
+        senses.look(recipe, layout, &parts, ground);
         let mouth = parts.iter().find(|p| p.kind == PartKind::Mouth);
         if let Some((mouth, spot)) = mouth.and_then(|m| Some((m, Spot::of(layout, m.place)?))) {
             senses.mouth_reach_mm = reach(layout, feet, mouth.place, &spot, ground);
@@ -83,7 +88,7 @@ impl Senses {
         senses
     }
 
-    fn look(&mut self, layout: &Layout, parts: &[Part], ground: i32) {
+    fn look(&mut self, recipe: &Recipe, layout: &Layout, parts: &[Part], ground: i32) {
         let balls = balls(layout);
         // Vu par un œil gauche, droit, ou médian.
         let mut seen = [[false; RAYS]; 3];
@@ -98,7 +103,9 @@ impl Senses {
                     a if a < UNDER => 0,
                     _ => 1,
                 };
-                let height = (spot.position[1] - ground).max(0) as u64;
+                let stalk = stalk(layout, place, &spot);
+                let position = stalk.map_or(spot.position, |s| s.end);
+                let height = (position[1] - ground).max(0) as u64;
                 self.eye_height_mm = self.eye_height_mm.max(height);
                 // La lumière captée croît comme la surface de l'œil ; la portée, moins vite.
                 let bright = icbrt(u128::from(eye.size).pow(2) * 1_000_000_000);
@@ -106,10 +113,12 @@ impl Senses {
                 self.night_pm = self.night_pm.max(night);
                 let gaze = gaze(layout, place);
                 let cone = cos_turn(half_angle_deg(place.attach), 180);
-                let from = spot.position.map(i64::from);
+                let from = position.map(i64::from);
                 let snout =
                     |b: &&Ball| b.source == usize::from(place.segment) && b.along > spot.along;
-                let body: Vec<&Ball> = balls.iter().filter(|b| !snout(b)).collect();
+                let own = |b: &&Ball| welded(recipe, b.source, usize::from(place.segment));
+                let body = balls.iter().filter(|b| !snout(b) && !own(b));
+                let body: Vec<&Ball> = body.collect();
                 for (ray, seen) in seen[side].iter_mut().enumerate() {
                     *seen |= sees(from, (gaze, cone), ray, &body);
                 }
@@ -141,6 +150,37 @@ fn sixth_pm(attach: u8) -> i64 {
 fn half_angle_deg(attach: u8) -> i64 {
     let (side, front) = EYE_HALF_ANGLE_DEG;
     side - (side - front) * sixth_pm(attach).min(FRONT_EYE_PM) / FRONT_EYE_PM
+}
+
+/// Chair sans articulation portée par ce segment d'axe, directement ou de proche en proche.
+fn welded(recipe: &Recipe, mut at: usize, axis: usize) -> bool {
+    let segments = recipe.segments();
+    while segments[at].kind == SegmentKind::Limb && segments[at].tissue.joint == Joint::Fused {
+        let Some(parent) = segments[at].parent else {
+            return false;
+        };
+        at = usize::from(parent);
+        if at == axis {
+            return true;
+        }
+    }
+    false
+}
+
+/// Le membre qui pousse à la place de l'œil et dans son sens, s'il y en a un : il le porte.
+fn stalk<'a>(layout: &'a Layout, place: Place, spot: &Spot) -> Option<&'a PlacedSegment> {
+    let placed = layout.segments();
+    placed.iter().find(|s| {
+        let Some(parent) = s.parent.map(|p| &placed[p]) else {
+            return false;
+        };
+        let base = parent.length * s.attach / 255;
+        s.kind == SegmentKind::Limb
+            && parent.source == usize::from(place.segment)
+            && (base - spot.along).abs() <= s.radius_start
+            && dot(Frame::of(s).axis, Frame::of(parent).radial(place.angle)) * 100
+                >= STALK_ALIGN_PC * UNIT * UNIT
+    })
 }
 
 /// Direction du regard d'un œil, en [`UNIT`].

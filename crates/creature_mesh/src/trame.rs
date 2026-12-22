@@ -5,8 +5,9 @@
 
 use crate::families;
 use creature_core::cell::CellRecipe;
-use creature_core::part::{implied, Spot, PART_SIZE_RANGE, UNDER};
+use creature_core::part::{worn, Spot, PART_SIZE_RANGE, UNDER};
 use creature_core::trame::seat;
+use creature_core::tuning::IMPLIED_EYE_ANGLE;
 use creature_core::{Diet, Layout, Part, PartKind, Place, Recipe, RecipeError};
 
 /// Taille des choix encodés.
@@ -125,35 +126,42 @@ pub fn compose(cell: &CellRecipe, choices: &TrameChoices) -> Result<Recipe, Reci
     let mouth_place = seated(PartKind::Mouth, choices.mouth)?;
     let eyes_place = seated(PartKind::Eye, choices.eyes)?;
     let layout = Layout::of(&body);
-    let [mouth, eyes] = implied(&layout);
-    let scaled =
-        |size: u16, pc: u8, (low, high): (u8, u8)| size * u16::from(pc.clamp(low, high)) / 100;
-    let mut parts = Vec::new();
-    // Une pièce laissée d'office ne s'écrit pas : le corps reste celui de l'héritage.
-    if mouth_place.is_some() || choices.mouth_size != 100 {
-        parts.push(Part {
+    // Ce que le corps hérité porte déjà, dans l'ordre de sa recette.
+    let own = worn(&body, &layout);
+    let of = |kind| own.iter().copied().filter(move |p: &Part| p.kind == kind);
+    let scaled = |size: u16, pc: u8, (low, high): (u8, u8)| {
+        (u32::from(size) * u32::from(pc.clamp(low, high)) / 100) as u16
+    };
+    let mut parts: Vec<Part> = of(PartKind::Mouth)
+        .map(|mouth| Part {
             place: mouth_place.unwrap_or(mouth.place),
             size: scaled(mouth.size, choices.mouth_size, MOUTH_SIZE_PC),
             ..mouth
-        });
-    }
-    if eyes_place.is_some() || choices.eyes_size != 100 || choices.eye_pairs > 1 {
-        let size = scaled(eyes.size, choices.eyes_size, EYES_SIZE_PC);
-        let first = eyes_place.unwrap_or(eyes.place);
-        parts.push(eyes_at(&layout, first, size));
+        })
+        .collect();
+    let sized = |eye: &Part| scaled(eye.size, choices.eyes_size, EYES_SIZE_PC);
+    // La première paire est la principale : choisir sa place, c'est la garder seule.
+    if let Some(main) = of(PartKind::Eye).next() {
+        let first = eyes_place.unwrap_or(main.place);
+        if eyes_place.is_some() {
+            parts.push(eyes_at(&layout, first, sized(&main)));
+        } else {
+            parts.extend(of(PartKind::Eye).map(|e| eyes_at(&layout, e.place, sized(&e))));
+        }
         if choices.eye_pairs > 1 {
             let (back, front) = SECOND_PAIR_ATTACH;
             let second = Place {
                 attach: if first.attach >= 128 { back } else { front },
                 // Un œil médian reçoit en renfort une vraie paire, sur les flancs.
                 angle: if first.angle.is_multiple_of(UNDER) {
-                    eyes.place.angle
+                    IMPLIED_EYE_ANGLE
                 } else {
                     first.angle
                 },
                 ..first
             };
-            parts.push(eyes_at(&layout, second, size * SECOND_PAIR_PC / 100));
+            let size = u32::from(sized(&main)) * u32::from(SECOND_PAIR_PC) / 100;
+            parts.push(eyes_at(&layout, second, size as u16));
         }
     }
     Recipe::with_parts(body.segments().to_vec(), parts, choices.diet)

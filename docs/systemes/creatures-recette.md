@@ -38,6 +38,21 @@ Une place est `{segment, attach, angle}` : segment d'axe ; 0 à 255 le long du s
 - La bouche est unique, sur la ligne médiane. Une paire d'yeux s'écrit par son œil gauche.
 - Une recette sans bouche ou sans yeux reçoit ceux de `implied` : la place d'avant le format 3.
 
+## Les corps de départ (lot R4, non jugé)
+
+Quatre plans dans `crates/creature_mesh/src/families.rs`, choisis par la cellule (`heir`). Les trois chasseurs fixes en reprennent trois. Aucun n'a de museau ; chacun écrit sa bouche et ses yeux dans la recette.
+
+| Plan | Chasseur fixe | Avant | Yeux | Bouche |
+|---|---|---|---|---|
+| Éventail | Aplomb | pédoncules, sans tête marquée | 2 sur pédoncules, 1 médian | dessous |
+| Dalle | Affût | étoile de 10 rayons | 5 sur le dos | au milieu des rayons |
+| Échasses | Coureuse | mât au milieu du dos | 3 sur le mât | au bout du tronc, vers le sol |
+| Chapelet | aucun | bouclier en croissant | 5 en arc | dessous |
+
+Les avants sont partagés avec la faune tirée : `crates/creature_mesh/src/fronts.rs`. Le reste du corps n'a pas changé : masse et locomotion restent à moins de 4 % d'avant (mesure : `cargo run --release -p creature_mesh --example fauna -- familles <dossier>`).
+
+La bouche porte moins loin devant l'épaule qu'avant (de 25 à 48 % de moins). Pour l'éventail et le chapelet elle est sous la tête : ils mangent sans la baisser.
+
 ## `compose` et les choix
 
 `compose(cellule, choix)` : la charpente héritée de la cellule (`families::heir`), plus les choix du joueur. Fonction pure.
@@ -50,11 +65,11 @@ Une place est `{segment, attach, angle}` : segment d'axe ; 0 à 255 le long du s
 | `eyes_size` | 60 à 200 % |
 | `eye_pairs` | 1 ou 2 |
 
-Les choix tiennent en 32 octets (21 réservés pour la suite). Une place hors des lignes de trame est refusée (`RecipeError::OffTrame`). Une taille hors bornes est ramenée. La seconde paire fait 60 % de la première et se place à l'opposé. Des choix par défaut rendent le corps hérité, octet pour octet.
+Les choix tiennent en 32 octets (21 réservés pour la suite). Une place hors des lignes de trame est refusée (`RecipeError::OffTrame`). Une taille hors bornes est ramenée. La taille vaut pour tous les yeux hérités. **Choisir la place des yeux remplace tous les yeux hérités par une seule paire** (pédoncules et mât restent, sans yeux). La seconde paire fait 60 % de la première paire écrite et se place à l'opposé. Des choix par défaut rendent le corps hérité, octet pour octet.
 
 ## Lignes de trame
 
-Quatre courbes où glisser une pièce : dorsale, haut du crâne, flanc (yeux), ventrale (bouche, du cou au museau). Elles suivent les capsules de la pose de repos, pas la peau. Le pont les rend en mètres (`TrameSim.lines`).
+Quatre courbes où glisser une pièce : dorsale, haut du crâne, flanc (yeux), ventrale (bouche, du cou au museau). Elles sont toujours sur l'os de tête, même quand les yeux hérités sont ailleurs (dalle, échasses). Les lignes des yeux avancent sur l'arrondi du bout (`EYES_ON_CAP_PC`, `creature_core/src/trame.rs`). Elles suivent les capsules de la pose de repos, pas la peau. Le pont les rend en mètres (`TrameSim.lines`).
 
 ## Essayer
 
@@ -74,6 +89,8 @@ Changer `IMPLIED_*` déplace les yeux des corps existants.
 
 ## Limites et reste à faire
 
+- Têtes : le chapelet rappelle encore une fourmi (perles et pattes), les yeux de l'éventail un escargot, et un court moignon reste sous les échasses. Rien n'a été vu dans Godot.
+- `samples.rs` (bancs de locomotion) garde des têtes de reptile.
 - Charpente héritée seulement : pas de choix de plan ni de proportions (tranche 2 de la spec 011).
 - La forme de la bouche ne change pas avec le régime.
 - Le shader de peau dessine encore la fente jusqu'au museau : une bouche basse n'est pas rendue (noté au tableau, non revérifié dans le shader).

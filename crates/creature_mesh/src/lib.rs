@@ -16,6 +16,7 @@ pub mod coat;
 pub mod families;
 pub mod fauna;
 pub mod field;
+mod fronts;
 pub mod mesher;
 pub mod refine;
 pub mod samples;

@@ -10,6 +10,8 @@ use crate::tuning::{CROWN_ANGLE, IMPLIED_EYE_ANGLE};
 
 /// Intervalles d'une ligne sur chaque segment.
 const STEPS: u32 = 16;
+/// Jusqu'où un œil avance sur le bout arrondi de la tête, en % de son rayon.
+const EYES_ON_CAP_PC: i32 = 65;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum LineKind {
@@ -89,8 +91,9 @@ pub fn trame_lines(recipe: &Recipe) -> Vec<Line> {
         throat.insert(0, i);
         at = placed[i].parent;
     }
-    // Les yeux s'arrêtent avant l'arrondi du museau, où une paire se toucherait.
-    let bridge = placed[head].length * 255 / (placed[head].length + placed[head].radius_end);
+    // Les yeux avancent sur l'arrondi du bout, mais s'arrêtent avant qu'une paire se touche.
+    let (length, round) = (placed[head].length, placed[head].radius_end);
+    let bridge = (length + round * EYES_ON_CAP_PC / 100) * 255 / (length + round);
     let line = |kind: LineKind, segments: &[usize], angle: u8, last: i32| Line {
         kind,
         points: (segments.iter())

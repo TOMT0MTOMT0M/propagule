@@ -389,6 +389,8 @@ struct Seat {
     /// Ce qui reste de l'os devant la pièce, bout arrondi compris, en part de sa longueur.
     ahead: f32,
     radius: f32,
+    /// Part du bout arrondi déjà parcourue : 0 sur l'os, 1 à la pointe.
+    over: f32,
 }
 
 fn seat(mesh: &CreatureMesh, part: &Part) -> Option<Seat> {
@@ -404,6 +406,7 @@ fn seat(mesh: &CreatureMesh, part: &Part) -> Option<Seat> {
         from: bone.head.lerp(bone.tail, t),
         ahead: 1.0 - along / reach,
         radius: bone.radius_head + (bone.radius_tail - bone.radius_head) * t,
+        over: ((along - bone.length()) / bone.radius_tail).clamp(0.0, 1.0),
     })
 }
 
@@ -442,7 +445,8 @@ fn placed_eyes(mesh: &CreatureMesh, part: &Part) -> Vec<Eye> {
     let (axis, up, side) = frame(&mesh.skeleton.bones[seat.bone]);
     let radius = f32::from(part.size) * 0.0005;
     let (sin, cos) = (f32::from(part.place.angle) / 256.0 * std::f32::consts::TAU).sin_cos();
-    let way = side * sin + up * cos;
+    // Sur le bout arrondi, la peau se referme en demi-sphère.
+    let way = (side * sin + up * cos) * (1.0 - seat.over * seat.over).sqrt() + axis * seat.over;
     // Un petit œil ne trouve parfois aucun sommet dans son rayon : on élargit, puis on se
     // contente de la capsule.
     let (hit, normal) = [radius * 0.8, seat.radius * 0.5]

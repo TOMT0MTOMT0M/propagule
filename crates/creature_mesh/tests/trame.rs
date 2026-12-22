@@ -1,6 +1,6 @@
 use creature_core::cell::{presets, random_cell, CellRecipe};
 use creature_core::{
-    decode, encode, trame_lines, Capabilities, Diet, LineKind, PartKind, Place, Recipe,
+    decode, encode, trame_lines, Capabilities, Diet, Layout, LineKind, PartKind, Place, Recipe,
     RecipeError, Senses,
 };
 use creature_mesh::trame::CHOICES_BYTES;
@@ -10,7 +10,7 @@ fn cells() -> impl Iterator<Item = CellRecipe> {
     std::iter::once(presets::player()).chain((0..12).map(random_cell))
 }
 
-/// Empreinte des segments de l'héritière, prise avant le format 3 : elle ne doit pas bouger.
+/// Empreinte des héritières, pièces comprises : elle ne bouge que si l'on change un plan exprès.
 #[test]
 fn inherited_bodies_are_pinned() {
     let mut hash = 0xcbf2_9ce4_8422_2325u64;
@@ -18,13 +18,11 @@ fn inherited_bodies_are_pinned() {
         let heir = families::heir(&cell).unwrap().1;
         assert_eq!(compose(&cell, &TrameChoices::default()).unwrap(), heir);
         let bytes = encode(&heir);
-        let segments = usize::from(bytes[5]) * 37;
-        for byte in &bytes[5..6 + segments] {
+        for byte in &bytes[5..] {
             hash = (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
         }
-        assert_eq!(bytes[6 + segments..], [0, 0]);
     }
-    assert_eq!(hash, 0xfd3b_2c0e_7b4b_ce35, "{hash:#018x}");
+    assert_eq!(hash, 0x2cb5_398c_6967_23da, "{hash:#018x}");
 }
 
 /// Point d'une ligne, de 0 (arrière) à 1000 (avant).
@@ -183,5 +181,27 @@ fn the_skin_follows_the_recipe() {
             assert!(gap < head.radius_head, "{gap} {}", head.radius_head);
             assert!(dressed.mesh.positions.iter().all(|p| p.is_finite()));
         }
+    }
+}
+
+/// Chaque famille : un avant à elle, sans museau, que la peau et la Trame reconnaissent.
+#[test]
+fn starters_have_no_snout() {
+    for body in families::all().unwrap() {
+        let layout = Layout::of(&body);
+        let head = &layout.segments()[layout.head()];
+        let on = |kind| body.parts().iter().filter(move |p| p.kind == kind);
+        let mouths: Vec<_> = on(PartKind::Mouth).collect();
+        assert_eq!(mouths.len(), 1);
+        assert_eq!(usize::from(mouths[0].place.segment), head.source);
+        // Au-delà, `anatomy` lui donnerait mâchoire, arcades et narines.
+        assert!(2 * head.length < 3 * head.radius_start.max(head.radius_end));
+        let eyes: usize = on(PartKind::Eye).map(|p| p.angles().count()).sum();
+        assert!(eyes % 2 == 1, "{eyes} eyes");
+        for line in trame_lines(&body) {
+            assert!(!line.points.is_empty(), "{:?}", line.kind);
+        }
+        let senses = Capabilities::of(&body).senses;
+        assert!(senses.field_deg >= 180 && senses.mouth_reach_mm > 0);
     }
 }

@@ -36,6 +36,8 @@ Le tronc, l'avant et le gréement ne sont pas tirés : ils tournent avec la grai
 
 ### L'avant du corps (`Front`)
 
+Formes dans `crates/creature_mesh/src/fronts.rs`, partagées avec les corps de départ ([creatures-recette.md](creatures-recette.md)).
+
 Aucun n'a de museau : la bouche est dessous, sauf pour la trompe et l'étoile.
 
 | Avant | Yeux | Bouche |
@@ -48,7 +50,7 @@ Aucun n'a de museau : la bouche est dessous, sauf pour la trompe et l'étoile.
 | Mât | 3, autour d'un mât court | sous le tronc |
 | Étoile | 2 paires en retrait | au milieu de 6 à 10 rayons charnus |
 
-Côté maillage (`anatomy.rs`, `is_stubby`), une tête plus courte que 1,5 fois son rayon n'a ni mâchoire, ni arcades, ni narines. Les corps du joueur ont une tête plus longue : ils ne changent pas.
+Côté maillage (`anatomy.rs`, `is_stubby`), une tête plus courte que 1,5 fois son rayon n'a ni mâchoire, ni arcades, ni narines. Les corps de départ du joueur suivent la même règle depuis le lot R4.
 
 ### Le gréement (`Rig`)
 
@@ -121,9 +123,8 @@ En tête de `fauna.rs` : `TRIES`, `HELD`, `LEAST_WINDOW`, `SKY_GIRTH`, `MASS_SWI
 - Une trompe sur une colonne se lit encore un peu comme un nez.
 - Le bouclier, de profil, rappelle des oreilles tombantes ; le tandem vu de dessus, une libellule.
 - Les pattes se ressemblent d'un corps à l'autre (mêmes pieds).
-- Un œil ne se pose pas sur l'arrondi du bout de la tête : les yeux restent sur le dessus et les côtés.
+- Le tirage ne pose pas d'œil sur l'arrondi du bout de la tête ; la peau et la Trame le permettent depuis le lot R4.
 - Robes jamais vues dans Godot. Marque rouge-orangé des chasseurs à poser côté peau.
-- `families.rs` (corps du joueur, chasseurs fixes) garde des têtes « reptile ».
 - `species_body` n’est appelé que par un banc (`build_proof.gd`) : aucune espèce tirée sur la rive.
 
 ## Refaire vite un corps de la Trame

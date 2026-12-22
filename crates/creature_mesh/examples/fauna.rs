@@ -2,17 +2,20 @@
 //!
 //! `cargo run --release -p creature_mesh --example fauna -- <graine> [dossier]`
 //! `cargo run --release -p creature_mesh --example fauna -- planche <graine> <dossier>`
+//! `cargo run --release -p creature_mesh --example fauna -- familles <dossier>`
 //!
 //! Avec un dossier, chaque corps y est écrit en OBJ, voiles et yeux compris (groupe `eyes`).
 //! `planche` : trois chasseurs de chaque genre, six espèces de traits proches, et le corps volant
-//! du joueur. Sans argument : taux de
+//! du joueur. `familles` : le corps de départ de chaque famille et les trois chasseurs fixes, avec
+//! toutes leurs capacités. Sans argument : taux de
 //! rejet et couverture des motifs de robe.
 
-use creature_core::cell::presets;
+use creature_core::cell::{presets, random_cell};
 use creature_core::{Capabilities, Recipe, SplitMix64};
 use creature_mesh::fauna::{
     hide, hunter_drawn, species_drawn, HunterKind, Silhouette, SpeciesTraits, TRIES,
 };
+use creature_mesh::samples::{rebuilt, Build};
 use creature_mesh::{build, dress, families, veil, Pattern, Quality};
 use std::error::Error;
 use std::f32::consts::{PI, TAU};
@@ -40,6 +43,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     let Some(seed) = args.first() else {
         return survey();
     };
+    if seed == "familles" {
+        let [_, folder] = &args[..] else {
+            return Err("familles <dossier>".into());
+        };
+        return starters(Path::new(folder));
+    }
     if seed == "planche" {
         let [_, seed, folder] = &args[..] else {
             return Err("planche <graine> <dossier>".into());
@@ -86,6 +95,34 @@ fn board(seed: u64, folder: &Path) -> Result<(), Box<dyn Error>> {
     }
     let (_, player) = families::heir(&presets::player())?;
     show("Joueur", &player, 0, Some(folder))
+}
+
+fn starters(folder: &Path) -> Result<(), Box<dyn Error>> {
+    let mut bodies = Vec::new();
+    for (wanted, name) in ["eventail", "dalle", "echasses", "chapelet"]
+        .iter()
+        .enumerate()
+    {
+        let cells = std::iter::once(presets::player()).chain((0..2_000).map(random_cell));
+        let mut heirs = cells.filter_map(|cell| families::heir(&cell).ok());
+        // Une famille que le hasard ne donne pas : son plan, à la taille d'une héritière.
+        let body = match heirs.find(|(family, _)| *family == wanted) {
+            Some((_, body)) => body,
+            None => {
+                println!("{name} : aucune cellule tirée n'y mène");
+                rebuilt(&families::all()?[wanted], &Build::uniform(440))?
+            }
+        };
+        bodies.push((*name, body));
+    }
+    bodies.push(("coureuse", families::hunter()?));
+    bodies.push(("affut", families::ambusher()?));
+    bodies.push(("aplomb", families::plunger()?));
+    for (name, body) in &bodies {
+        show(name, body, 0, Some(folder))?;
+        println!("= {name} {:?}", Capabilities::of(body));
+    }
+    Ok(())
 }
 
 fn show(name: &str, recipe: &Recipe, tries: u32, out: Option<&Path>) -> Result<(), Box<dyn Error>> {
