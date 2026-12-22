@@ -1,8 +1,8 @@
 # Documentation de PROPAGULE
 
-Point d'entrée : [ROADMAP.md](ROADMAP.md) (état réel et jalons), puis [propositions/decisions.md](propositions/decisions.md) (ce qui est tranché). En cas de désaccord entre documents : les décisions, puis les ADR, puis la spec, puis les propositions.
+Point d'entrée : [ETAT.md](ETAT.md) (le jeu aujourd'hui), [ROADMAP.md](ROADMAP.md) (état réel et jalons), [studio/README.md](studio/README.md) (qui fait quoi), puis [propositions/decisions.md](propositions/decisions.md) (ce qui est tranché). En cas de désaccord entre documents : les décisions, puis les ADR, puis la spec, puis les propositions.
 
-États : **à jour** ; **en partie dépassé** ; **proposition** (design non construit ou construit en partie) ; **référence** (étude, à relire avant usage) ; **relevé** (mesure datée). État relevé le 22/12/2026.
+États : **à jour** ; **en partie dépassé** ; **périmé** (remplacé, gardé pour mémoire) ; **proposition** (design non construit ou construit en partie) ; **référence** (étude, à relire avant usage) ; **relevé** (mesure datée). État relevé le 22/12/2026 après-midi.
 
 ## Racine du dépôt
 
@@ -19,10 +19,37 @@ Les consignes des agents sont dans `.claude/` : [essaim.md](../.claude/essaim.md
 
 | Document | À quoi il sert | État |
 |---|---|---|
-| [ETAT.md](ETAT.md) | Une page : le jeu aujourd'hui, comment le lancer, taux par phase, ce qui attend Tom | à jour au 22/12/2026 |
+| [ETAT.md](ETAT.md) | Le jeu aujourd'hui, comment le lancer, retours de l'essai de Tom, ce qui n'est pas vérifié | à jour au 22/12/2026, après-midi |
 | [ROADMAP.md](ROADMAP.md) | Où on en est, jalons, dette, demandes en attente | à jour |
-| [a-auditer.md](a-auditer.md) | Vérifications remises à plus tard | à jour ; deux points du paysage réglés le 22/12/2026 |
-| [CHECKLIST.md](CHECKLIST.md) | Checklist des recherches et idées : fait, à moitié, à faire | à jour au 22/12/2026 |
+| [a-auditer.md](a-auditer.md) | Vérifications remises à plus tard | en partie dépassé (Tom a joué à la main à midi) ; recoupe la « dette » de la ROADMAP |
+| [CHECKLIST.md](CHECKLIST.md) | Checklist des recherches et idées : fait, à moitié, à faire | tenue par les directions ; synthèse sans les derniers ajouts de Tom |
+
+## `studio/` : organisation du travail
+
+Cinq sessions de direction et un producteur. Chaque direction tient son tableau.
+
+| Document | À quoi il sert | État |
+|---|---|---|
+| [README.md](studio/README.md) | Charte : périmètres d'écriture, règles communes, messages | à jour |
+| [dir-jeu.md](studio/dir-jeu.md) | Tableau jeu et interface | vivant |
+| [dir-monde.md](studio/dir-monde.md) | Tableau monde | vivant |
+| [dir-creatures.md](studio/dir-creatures.md) | Tableau créatures | vivant |
+| [dir-son.md](studio/dir-son.md) | Tableau son | vivant |
+| [dir-technique.md](studio/dir-technique.md) | Tableau technique | vivant |
+| [pont.md](studio/pont.md) | Demandes d'accès au pont Rust | vivant |
+
+## `optimisation/` : pistes relevées dans le code
+
+Lecture du code seule, aucune mesure : les gains sont estimés. Réparties entre les directions par [dir-technique](studio/dir-technique.md).
+
+| Document | Sujet | État |
+|---|---|---|
+| [rendu.md](optimisation/rendu.md) | Gains de rendu rapides | référence |
+| [paysage.md](optimisation/paysage.md) | Paysage | référence |
+| [creature-et-rive.md](optimisation/creature-et-rive.md) | Créatures et rive | référence |
+| [cellule-interface-son-chargement.md](optimisation/cellule-interface-son-chargement.md) | Cellule, interface, son, chargements | référence |
+| [precalcul.md](optimisation/precalcul.md) | Précalcul et écran de chargement | référence ; socle construit (`godot/bake/`) |
+| [reutilisation.md](optimisation/reutilisation.md) | Réemplois, doublons, idées | référence |
 
 ## `gdd/` : vision et recherche
 
@@ -55,9 +82,11 @@ Les consignes des agents sont dans `.claude/` : [essaim.md](../.claude/essaim.md
 | [005](specs/005-corps-et-capacites.md) | Corps format 2, capacités, branchement, vol et nage | en jeu pour marche, saut, nage et vol ; creuser et grimper à faire |
 | [006](specs/006-meteo.md) | Météo et ciel | en GDScript, dans le paysage et sur la rive ; à porter en Rust |
 | [007](specs/007-deblocages-premier-lot.md) | Déblocages : premier lot de la Strate | fait côté Godot |
-| [008](specs/008-creature-jouable.md) | Créature jouable : la première nuit | construite en partie (sans ponte) ; choix provisoires à valider par Tom |
-| [009](specs/009-regles-cellule-complements.md) | Compléments des règles de cellule | fait et allumé en jeu ; son en-tête « non branché » est dépassé |
-| [010](specs/010-assemblage.md) | Assemblage : un seul jeu, lancement, première nuit | fait, jamais joué à la main ; son « vol à part » est dépassé |
+| [008](specs/008-creature-jouable.md) | Créature jouable : la première nuit | construite en partie ; portée à l'aube en jeu ; choix provisoires à valider par Tom |
+| [009](specs/009-regles-cellule-complements.md) | Compléments des règles de cellule | fait et allumé en jeu ; son en-tête « non branché » est dépassé ; rythme en cours de réglage |
+| [010](specs/010-assemblage.md) | Assemblage : un seul jeu, lancement, première nuit, portée | fait ; les mentions « jamais joué à la main » datent d'avant l'essai de Tom |
+| [011](specs/011-la-trame-editeur-de-creature.md) | La Trame : éditeur de créature à la sortie de l'eau | spec écrite, pas de code |
+| [012](specs/012-la-donne-tirage-par-partie.md) | La Donne : chaque partie différente | spec écrite, pas de code |
 
 ## `adr/` : décisions techniques
 
@@ -78,6 +107,11 @@ Les consignes des agents sont dans `.claude/` : [essaim.md](../.claude/essaim.md
 | [passes-de-rendu.md](references/passes-de-rendu.md) | Techniques de rendu, choix, budget | référence ; une partie des ajouts est faite |
 | [veille-textures-eclairage.md](references/veille-textures-eclairage.md) | Nouveautés textures et éclairage | référence |
 | [paysage.md](references/paysage.md) | Photos et observations de rive | référence |
+| [textures.md](references/textures.md) | Moins de répétition, plus de relief | référence, lot en cours |
+| [effet-waouh.md](references/effet-waouh.md) | Impression de jeu fini : ciel de nuit, nuages, détails | référence, lot en cours |
+| [yeux.md](references/yeux.md) | Yeux d'animaux réels, pour le shader de l'œil | référence, non relue en détail |
+| [ailes-repliees.md](references/ailes-repliees.md) | Ailes repliées et atterrissage chez les animaux | référence, non relue en détail |
+| [musique.md](references/musique.md) | Motif de quatre notes et son usage | à jour |
 | [polices.md](references/polices.md) | Polices retenues et écartées | à jour |
 | [son-anti-generique.md](references/son-anti-generique.md) | Règles pour un son qui ne fait pas synthétique | référence |
 | [voix-creatures.md](references/voix-creatures.md) | Voix procédurale : choix et prototype | référence |
@@ -88,16 +122,16 @@ Les consignes des agents sont dans `.claude/` : [essaim.md](../.claude/essaim.md
 | Document | À quoi il sert | État |
 |---|---|---|
 | [photorealisme-cellule.md](audits/photorealisme-cellule.md) | Écart avec de vraies micrographies, 12 corrections | à jour ; corrections appliquées en partie |
-| [photorealisme-monde.md](audits/photorealisme-monde.md) | Ce qui sépare le monde 3D d'une photo | audit du 22/12/2026 ; causes déduites du code, rien relancé |
+| [photorealisme-monde.md](audits/photorealisme-monde.md) | Ce qui sépare le monde 3D d'une photo | en partie dépassé : captures antérieures aux ajouts de la journée |
 
 ## `perf/` : mesures et budgets
 
 | Document | À quoi il sert | État |
 |---|---|---|
-| [cell-proof.md](perf/cell-proof.md) | Scène cellule | relevé périmé (avant refonte du rendu) |
-| [landscape-proof.md](perf/landscape-proof.md) | Paysage, profils, restes à faire | relevé non fiable (carte partagée) |
-| [weather-proof.md](perf/weather-proof.md) | Coût de la météo | relevé à refaire au repos |
-| [hud-membrane.md](perf/hud-membrane.md) | Coût de l'interface (tenu) | relevé |
+| [cell-proof.md](perf/cell-proof.md) | Scène cellule | périmé (avant refonte du rendu) |
+| [landscape-proof.md](perf/landscape-proof.md) | Paysage, profils, restes à faire | périmé (paysage changé depuis) |
+| [weather-proof.md](perf/weather-proof.md) | Coût de la météo | périmé, à refaire au repos |
+| [hud-membrane.md](perf/hud-membrane.md) | Coût de l'interface | périmé (Godot 4.7.2, écrans ajoutés depuis) |
 | [abyss-proof.md](perf/abyss-proof.md) | Technique du milieu sans soleil | non mesuré |
 | [creature-proof.md](perf/creature-proof.md) | Peau des créatures | non mesuré |
 | [creature-mesh.md](perf/creature-mesh.md) | Temps de maillage | relevé |
@@ -106,7 +140,7 @@ Les consignes des agents sont dans `.claude/` : [essaim.md](../.claude/essaim.md
 
 ## `idees/` : réserve d'idées
 
-Rien ici n'est décidé. [00-selection.md](idees/00-selection.md) trie les fichiers 01 à 30 ; les fichiers 31 à 38 ne sont pas triés. [_consigne.md](idees/_consigne.md) est la consigne donnée aux agents.
+Rien ici n'est décidé. [00-selection.md](idees/00-selection.md) trie les fichiers 01 à 30 ; les fichiers 31 à 38 ne sont pas triés. [_consigne.md](idees/_consigne.md) est la consigne donnée aux agents qui ont écrit la réserve (périmée).
 
 | Document | Sujet | État |
 |---|---|---|

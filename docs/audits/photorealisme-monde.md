@@ -1,5 +1,7 @@
 # Audit d'image : ce qui sépare le monde d'une photo
 
+**Périmé en partie depuis le 22 décembre 2026, après-midi** (captures antérieures aux rives par site et à la neige) : voir [textures.md](../references/textures.md), [effet-waouh.md](../references/effet-waouh.md) et [le tableau monde](../studio/dir-monde.md).
+
 Date : 22 décembre 2026. Captures lues dans `out/essaim/`, une par une, avec agrandissements ×2 sur les zones douteuses et mesure des niveaux (luminance 0 à 255).
 
 **À savoir avant de lire**

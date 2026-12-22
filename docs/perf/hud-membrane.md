@@ -1,5 +1,7 @@
 # Mesures — interface « Membrane » (spec 003)
 
+**Périmé depuis le 22 décembre 2026** (mesuré sous Godot 4.7.2, écrans ajoutés depuis) : voir [le tableau technique](../studio/dir-technique.md) ; mesure à refaire.
+
 **Date :** 22/12/2026. **Budget :** moins de 1 ms par image en 1920×1080 au niveau complet. **Verdict : tenu, 0,35 ms au pire.**
 
 ## Conditions

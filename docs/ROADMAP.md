@@ -1,8 +1,8 @@
 # Feuille de route de PROPAGULE
 
-État relevé le 22/12/2026 au matin (commit `b0e3079`), en lisant le code et l'historique. Ni Godot ni cargo n'ont été lancés pour l'écrire : « fait » veut dire que le code est là et branché, pas qu'il a été rejoué. Un travail sur le vol était en cours et non commité : revérifier avant de se fier à une ligne. Vue d'ensemble : [ETAT.md](ETAT.md).
+État relevé le 22/12/2026 après-midi (commit `d8b3b2f`), d'après l'historique, les tableaux du studio et les specs. Ni Godot ni cargo n'ont été lancés pour l'écrire : « fait » veut dire que le code est là et branché, pas qu'il a été rejoué. Des sessions écrivaient encore dans le code. Vue d'ensemble et retours de l'essai de Tom : [ETAT.md](ETAT.md).
 
-Index des documents : [README.md](README.md). Décisions : [propositions/decisions.md](propositions/decisions.md).
+Index des documents : [README.md](README.md). Décisions : [propositions/decisions.md](propositions/decisions.md). Qui fait quoi (cinq directions et un producteur) : [studio/README.md](studio/README.md).
 
 ## Où on en est
 
@@ -10,13 +10,13 @@ Index des documents : [README.md](README.md). Décisions : [propositions/decisio
 
 | Partie | Jouable | Démonstration ou code isolé | Document seulement |
 |---|---|---|---|
-| **Phase cellule** | Menu, lieu, ouverture, nage, nourritures, série, effort, frôlement, division, ébauches nées du vécu, fenêtre des bouches, tempéraments, zones sombres à lueurs, mort et renaissance, trois lignées rivales, fin au quatrième palier avec bilan et classement ([spec 009](specs/009-regles-cellule-complements.md)) | `kyste_proof` (éditeur ; en jeu E n'ouvre rien), `abyss_proof` | Champs locaux et soir, nouveaux organites, grappe et Étiage |
-| **Phase créature** | La première nuit sur la rive ([spec 010](specs/010-assemblage.md)) : corps hérité de la cellule, marche, course, saut, nage, plongée, vol, faim, soif, froid, chasseuse, gîte, aube | `locomotion_proof` (sept corps), `creature_proof`, `flight_proof` | Ponte et choix du petit, fouissage et grimpe jouables, éditeur, organes étranges sur la créature jouée |
-| **Monde** | Le site change les règles de la cellule, le climat de la rive et le son ; rivière à courant, plantes comestibles | `eco_sim` (dix sites, évolution, non relié), `landscape_proof` | Relief, espèces et dangers propres au site ; éléments interactifs ; site irradié |
-| **Météo** | Pluie, neige, vent, tonnerre et crue sur la rive ; froid et pluie dans la règle | `weather_proof` ; événements rares (tirés en partie, mais le ciel du paysage ne les montre pas) | Portage des règles météo en Rust |
-| **Son** | Cellule, ouverture, ambiances de la rive, pas selon le sol, cris des créatures | `audio_proof`, `voice_proof` | Motif musical ; rien n'a été jugé à l'oreille |
-| **Interface** | Menu principal, HUD, pause, options (dont volume), guide, voile de mort, cartes d'ébauches, bilans, HUD de la rive | Panneau du Kyste (maquette sans logique) | Choix des touches, crédits |
-| **Progression** | Ébauches ; Strate : neuf dépôts (six en cellule, trois sur la rive), profil local, annonce, écran ([spec 007](specs/007-deblocages-premier-lot.md)) | | Pistes de Lignée, variantes, quatre couches de la Strate |
+| **Phase cellule** | Menu, trois lignées de départ, lieu, ouverture, nage, nourritures, série, effort, frôlement, division, ébauches nées du vécu, Kyste (rangement à l'abri), fenêtre des bouches, tempéraments, zones sombres à lueurs, mort et renaissance, trois lignées rivales, fin au quatrième palier avec bilan et classement ([spec 009](specs/009-regles-cellule-complements.md)) | `kyste_proof`, `abyss_proof` | Champs locaux et soir, nouveaux organites, grappe et Étiage pluricellulaire |
+| **Phase créature** | Sortie de l'eau jouée, rive ([spec 010](specs/010-assemblage.md)) : corps hérité de la cellule, marche, course, saut, nage, plongée, vol, faim, soif, froid, chaleur, chute, maladie, chasseuse, gîte, aube, portée de trois petits | `locomotion_proof` (sept corps), `creature_proof`, `flight_proof` ; Affût et Aplomb (écrits, endormis) | Éditeur de créature ([spec 011](specs/011-la-trame-editeur-de-creature.md)), fouissage et grimpe jouables, organes étranges sur la créature jouée |
+| **Monde** | Dix sites dont un caché, chacun avec sa rive, son relief, son abri, sa nourriture et son arrivée ; rivière à courant ; neige en relief creusée par les corps | `eco_sim` (dix sites, évolution, non relié), `landscape_proof` | Parties différentes à chaque fois ([spec 012](specs/012-la-donne-tirage-par-partie.md)) ; éléments interactifs |
+| **Météo** | Pluie, neige, vent, tonnerre et crue sur la rive ; ciel de nuit et événements rares visibles ; froid et pluie dans la règle | `weather_proof` | Portage des règles météo en Rust |
+| **Son** | Cellule, ouverture, ambiances de la rive, pas selon le sol, cris des créatures, musique adaptative sur un motif de quatre notes | `audio_proof`, `voice_proof` ; sons de rive écrits et pas tous branchés | Voix tirée de la partie (spec 012) ; rien n'a été jugé à l'oreille |
+| **Interface** | Menu principal, HUD, pause, options (volume, touches, confort, commandes, image), guide, voile de mort, cartes d'ébauches et de portée, bilans, HUD de la rive | | Crédits ; style et police uniques sur tous les écrans |
+| **Progression** | Ébauches ; Strate à cinq couches, silhouettes et pourcentage global ; profil local, annonce, écran ([spec 007](specs/007-deblocages-premier-lot.md)) | | Pistes de Lignée, variantes, carnet |
 | **Multijoueur** | Rien (mis de côté) | `server`, `protocol`, `transport` (mémoire et UDP, testés avec des robots) ; `steam.rs` vide | Relais Steam, salons |
 | **Phases suivantes** | Rien | Rien | Écho, Empreinte, Autre (décision 40, qui remplacerait tribu, civilisation et espace) |
 
@@ -33,14 +33,14 @@ On ne commence un jalon que si le précédent est fini et amusant seul (`CLAUDE.
 | Jouer à la main, clavier puis manette, et régler vitesses, coûts, densités | [boucle-de-jeu §9](propositions/boucle-de-jeu.md), [a-auditer](a-auditer.md) | `core_sim/src/rules.rs`, `godot/game` | à faire | Tom a joué dix minutes et quatre réponses sur cinq de la §9 sont bonnes |
 | Déblocages, étape 1 : compteurs, profil local, six dépôts, annonce | [progression §7](propositions/progression.md) | `core_sim`, `server`, `protocol`, `godot/ui` | premier lot fait côté Godot (`godot/game/progress/`, `godot/ui/strate/`, [spec 007](specs/007-deblocages-premier-lot.md), 22/12/2026) ; profil et serveur à faire | Un dépôt gagné est encore là après relance du jeu ; test des compteurs et du profil |
 | Déblocages, étapes 2 à 5 : pistes liées au vécu, écran de la Strate, parures, variantes | [progression §7](propositions/progression.md) | idem, `creature_core/src/cell` | à faire | L'écran affiche un pourcentage et une ébauche dit pourquoi elle est proposée |
-| Éditeur (Kyste) relié aux règles | [phase-cellule §5](propositions/phase-cellule.md), ligne 14 de [boucle-de-jeu](propositions/boucle-de-jeu.md) | `godot/kyste`, `godot/ui/cyst_panel.gd`, `protocol`, `server` | en cours | Une forme modelée en partie est validée par le serveur et change la nage |
+| Éditeur (Kyste) relié aux règles | [phase-cellule §5](propositions/phase-cellule.md), ligne 14 de [boucle-de-jeu](propositions/boucle-de-jeu.md) | `godot/editor/kyste.gd`, `protocol`, `server` | en cours (ouvert en jeu, à l'abri, une fois par palier ; forme appliquée en rouvrant l'eau, rien ne s'y achète) | Une forme modelée en partie est validée par le serveur et change la nage |
 | Règle manquante : fenêtre des bouches | décision 6, [spec 009](specs/009-regles-cellule-complements.md) | `core_sim`, `godot_bridge` | fait | Un test prouve qu'une proie trop petite n'est pas avalée |
 | Règles manquantes : caractères d'espèces, zones, creux sombre et soir | [boucle-de-jeu §8](propositions/boucle-de-jeu.md), lignes 9 et 12 | `core_sim`, `godot/scripts/cell_dusk.gd` | en cours (tempéraments faits ; zones sombres sans effet ; pas de soir) | Trois conduites distinctes ; une zone sombre change nourriture et dangers |
 | Organites obtenus par le vécu, nouveaux organites (Écope, Vanne…) | décision 5, [monde §4](propositions/monde.md), [phase-cellule §4](propositions/phase-cellule.md) | `creature_core/src/cell`, `core_sim` | en cours (vécu fait ; aucun nouvel organite) | Une ébauche dépend d'un geste compté, et chaque organite a un effet testé |
 | Effet du site sur les règles (trois premiers : Rues-Basses, Mare de Fonte, Fosse Rouge) | décision 14, [monde §8 et §12](propositions/monde.md), [spec 009](specs/009-regles-cellule-complements.md) | `core_sim`, `godot_bridge` | en cours (température, lumière, richesse, courant ; pas d'espèces propres) | Même graine, deux sites : eau, nourriture, espèces et pilotage diffèrent, mesurés par un test |
 | Fin de phase au quatrième palier : bilan, arbre de lignée, classement des rivales | décisions 4 et 23, [boucle-de-jeu §6](propositions/boucle-de-jeu.md) | `core_sim`, `godot_bridge`, `godot/game` | en cours (bilan et classement faits ; pas d'arbre) | Une partie peut se terminer et affiche le bilan |
 | Image : les 12 corrections de l'audit | [audit d'image](audits/photorealisme-cellule.md) | `godot/shaders`, `godot/scripts`, `godot/ui` | en cours (sept faites, cinq à juger à l'image) | Captures avant et après jugées |
-| Ouverture : la vue de l'espace suit le site choisi | décision 29, [ouverture](propositions/ouverture.md) | `godot/opening`, `godot/game/game.gd` | à faire | Deux sites donnent deux arrivées différentes (la version courte est faite) |
+| Ouverture : la vue de l'espace suit le site choisi | décision 29, [ouverture](propositions/ouverture.md) | `godot/opening`, `godot/game/game.gd` | fait, à juger en jeu | Deux sites donnent deux arrivées différentes |
 
 ### J2. Première créature jouable
 
@@ -55,7 +55,8 @@ Ordre de [corps-et-competences §8](propositions/corps-et-competences.md). Sourc
 | Peau et yeux en jeu, avec niveaux de détail | [passes-de-rendu §5](references/passes-de-rendu.md) | `godot/creature`, `godot/shore` | en cours (en jeu ; sans niveaux de détail, non mesuré) | Même matière au studio et dans le paysage, 60 images/s mesurées |
 | Voix d'après le corps | décision 37, [voix-creatures](references/voix-creatures.md) | `godot/audio/voice` | en cours (en jeu ; réglée surtout par préréglage) | La créature jouée crie avec une voix tirée de sa recette |
 | Planer puis voler, nager, puis creuser et grimper | décisions 31 et 34, [corps-et-competences §3 et §6](propositions/corps-et-competences.md) | `godot_bridge`, `godot/shore` | en cours (vol et nage en jeu ; creuser et grimper absents) | Chaque déplacement est jouable et refusé à un corps qui n'en a pas les moyens, avec la raison |
-| Éditeur de créature | spec 005, [progression §3.2](propositions/progression.md) | `godot` (nouveau), `creature_core` | à faire | Changer un membre change les chiffres et la démarche |
+| Éditeur de créature (« la Trame ») | [spec 011](specs/011-la-trame-editeur-de-creature.md), décisions 66 à 69 | `godot/editor`, `creature_core`, `creature_mesh`, `godot_bridge` | à faire (spec écrite) | Changer un choix change les chiffres et le corps |
+| Chaque partie différente (« la Donne ») | [spec 012](specs/012-la-donne-tirage-par-partie.md), décisions 70 et 71 | `core_sim`, `creature_mesh`, `godot/landscape`, `godot/weather` | à faire (spec écrite) | Deux graines donnent des créatures et des événements différents |
 | Organes étranges de l'an 6200 (quatre d'abord : lanternes, voile de vent, estomac à plastique, flancs électriques) | décisions 32 et 35, [corps-et-competences §7](propositions/corps-et-competences.md) | `creature_core`, `creature_mesh`, `godot/creature` | en cours (parure visuelle sur les corps de démonstration ; aucun effet) | Les quatre se voient, pèsent, coûtent et changent le jeu |
 
 ### J3. Monde vivant
@@ -84,7 +85,7 @@ Ordre de [corps-et-competences §8](propositions/corps-et-competences.md). Sourc
 | Sujet | Source | État |
 |---|---|---|
 | Multijoueur : les bots du solo remplacés par des joueurs | décision 30, [phase-cellule §9](propositions/phase-cellule.md), [net](perf/net.md) | mis de côté par Tom ; réseau déjà écrit, budget dépassé au dernier palier |
-| Site irradié caché (l'Anneau Muet) | décision 17, [monde §6](propositions/monde.md) | à faire (préréglage présent dans `eco_sim`, absent du globe, ce qui est voulu) |
+| Site irradié caché (l'Anneau Muet) | décision 17, [monde §6](propositions/monde.md) | en partie (sur le globe, rive irradiée ; aucune règle d'irradiation) |
 | Tribu, civilisation, espace | [MASTER_PROMPT §7](../MASTER_PROMPT.md) | à faire |
 | Revue juridique : GPL et Steam, noms d'organites | [decisions](propositions/decisions.md), [ADR 0003](adr/0003-gpl-et-steamworks.md) | à faire, avant toute sortie commerciale |
 | Contact avec l'équipe de Thrive | [ADR 0002](adr/0002-reprise-thrive.md) | Tom l'écrit lui-même (leur projet refuse les messages rédigés par une IA) |
@@ -103,12 +104,14 @@ Résumé de [decisions.md](propositions/decisions.md), qui fait foi.
 8. Ce qu'on affiche dépend de la taille du joueur (27).
 9. Interface « Membrane » ; guide, météo, voix des créatures (15, 36, 37, 39).
 10. Pas de questions à Tom : choisir, noter, continuer ; il corrige en voyant ([CLAUDE.md](../CLAUDE.md), « Rythme »).
+11. Un éditeur de créature à la sortie de l'eau, et des parties différentes à chaque fois (66 à 71).
+12. Le travail est organisé en studio : cinq directions et un producteur ([charte](studio/README.md)).
 
 ## Dette de vérification
 
 De [a-auditer.md](a-auditer.md) et de [perf/](perf/).
 
-- **Jamais joué à la main** : le jeu entier, clavier et manette ; durée réelle d'une journée ; son à l'oreille. Réglages de vitesse, coûts et densités provisoires.
+- **Essai à la main** : Tom a joué à midi le 22/12 (« bonne ébauche », retours dans [ETAT.md](ETAT.md)). Jamais vérifiés : manette, durée réelle d'une journée, son à l'oreille. Réglages de vitesse, coûts et densités provisoires.
 - **Mesures faussées ou périmées** : cellule (mesurée avant la refonte du rendu) ; paysage (autres fenêtres Godot ouvertes, version finale non mesurée) ; météo (à refaire au repos).
 - **Jamais mesuré** : milieu sans soleil, peau des créatures, HUD aux niveaux allégé et minimal, carte plus faible, version exportée.
 - **Hors budget** : débit réseau au dernier palier (26,6 Ko/s pour 16) ; maillage d'aperçu des corps extrêmes (au-delà de 30 ms) ; cuisson des motifs de peau (près de 5 min pour trois créatures).
@@ -120,11 +123,13 @@ De [a-auditer.md](a-auditer.md) et de [perf/](perf/).
 
 ## Demandes de Tom pas encore servies
 
+Les retours de l'essai du 22/12 à midi sont dans [ETAT.md](ETAT.md) et dans les tableaux du [studio](studio/README.md).
+
 | Demande | Ce qui manque | Jalon |
 |---|---|---|
-| Le lieu de naissance change l'eau, la nourriture et les dangers (14) | Règles de cellule et climat de rive faits ; mêmes plantes, relief et chasseuse partout | J1, J3 |
-| Déblocages et écran de complétion (33) | Neuf dépôts en jeu ; étapes 2 à 5 et les autres couches à faire | J1 |
-| L'ouverture suit le site choisi (29) | Lieu d'arrivée fixe | J1 |
+| Le lieu de naissance change l'eau, la nourriture et les dangers (14) | Rive, relief, abri et nourriture propres à chaque site ; chasseuse identique partout | J1, J3 |
+| Déblocages et écran de complétion (33) | Strate à cinq couches en jeu ; pistes de Lignée et carnet à faire | J1 |
+| L'ouverture suit le site choisi (29) | Fait, à juger en jeu | J1 |
 | Chasseurs et espèces minimales sur chaque site (24) | `eco_sim` non retouché depuis la décision | J1, J3 |
 | Abysses : noir profond, éclair d'alarme adouci (25) et bioluminescence en zones sombres (19) | Lueurs en jeu ; éclair adouci non appliqué | J1 |
 | Corps à os et muscles, compétences, vol et nage (31, 34) | Creuser et grimper | J2 |
@@ -132,5 +137,5 @@ De [a-auditer.md](a-auditer.md) et de [perf/](perf/).
 | Voix des créatures (37) | En jeu ; à juger à l'oreille | J2 |
 | Météo par région avec conséquences (39) | Climat de la rive ; rien à boire dans les flaques, traces sans effet | J3 |
 | Détail selon la taille (27) | Fait pour le décor ; pas de chargement du lointain selon la taille | J3 |
-| Lieu caché (17) | Rien en jeu | plus tard |
+| Lieu caché (17) | Sur le globe et jouable ; pas de règle d'irradiation ni de mémoire dans la sauvegarde | plus tard |
 | Outil 3D « bob » ([CLAUDE.md](../CLAUDE.md)) | Non installé : exécutable Linux seul, à réévaluer | hors jalon |

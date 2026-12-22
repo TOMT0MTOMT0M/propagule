@@ -1,24 +1,32 @@
-# État de PROPAGULE au matin du 22 décembre 2026
+# État de PROPAGULE au 22 décembre 2026, après-midi
 
-Relevé au commit `b0e3079`, en lisant le code. Rien n'a été lancé pour l'écrire. Détail ligne par ligne : [CHECKLIST.md](CHECKLIST.md) ; jalons : [ROADMAP.md](ROADMAP.md).
+Relevé au commit `d8b3b2f`, d'après l'historique, les tableaux du studio et les specs. Rien n'a été lancé pour l'écrire. Des sessions écrivaient encore dans le code (changements non commités) : revérifier avant de se fier à une ligne. Détail ligne par ligne : [CHECKLIST.md](CHECKLIST.md) ; jalons : [ROADMAP.md](ROADMAP.md).
+
+Tom a joué à la main à midi. Son verdict : « bonne ébauche ».
+
+`VERIFY: PASS` relancé par le producteur à 12 h 17. Les commits faits depuis n'ont pas été revérifiés pour ce relevé.
 
 ## Le jeu aujourd'hui
 
-1. Un seul jeu : menu, choix du lieu sur la Terre de 6200, ouverture de l'orbite à la goutte.
-2. Âge de la cellule, vue de dessus : manger, grandir, se diviser, choisir des organites nés du vécu, contre trois lignées de bots. Au quatrième palier, un bilan.
-3. Sortie de l'eau : la forme de la cellule donne l'un de quatre plans de corps à la créature.
-4. Première nuit sur la rive : boire, manger, froid, rivière et courant, une chasseuse, un gîte, l'aube ou la mort ; puis des jours de plus, plus froids. La créature court, saute, nage, plonge et, selon son corps, vole.
-5. Sauvegarde automatique d'une partie, Strate (neuf dépôts), guide, sons procéduraux. Pas de ponte, pas de descendance à terre, pas de troisième âge.
+1. Un seul jeu : menu, choix d'une des trois lignées de départ (une partie enregistrée par lignée), choix du lieu sur la Terre de 6200, ouverture de l'orbite à la goutte.
+2. Âge de la cellule, vue de dessus : manger, grandir, se diviser, choisir des organites nés du vécu, ranger ses organites dans le Kyste (à l'abri, une fois par palier, rien ne s'y achète), contre trois lignées de bots. Au quatrième palier, un bilan.
+3. Sortie de l'eau jouée : l'eau se retire, première inspiration. La forme de la cellule donne le corps de la créature.
+4. Sur la rive : boire, manger, froid, chaleur, chutes, maladie, noyade, rivière à courant, une chasseuse, un gîte. La première mort de la partie est rattrapée. La créature court, saute, nage, plonge et, selon son corps, vole.
+5. À l'aube : portée de trois petits, chacun avec une différence de corps, un gain et un prix en pourcentages ; on en garde un et l'on vit des jours de plus en plus durs.
+6. Dix sites, dont un caché, avec chacun sa rive, son relief, son abri, sa nourriture et son arrivée. Neige en relief que les corps creusent. Ailes en tissu et peau souple (partiel).
+7. Autour : Strate à cinq couches, guide, réglage des touches, options de confort, panneaux Commandes (sensibilité, inversions, zones mortes) et Image (préréglages), musique adaptative sur un motif de quatre notes, sons et voix procéduraux.
 
-Un travail sur le vol (la chasseuse guette l'eau et le gîte quand on vole) était en cours et non commité à l'heure du relevé.
+Pas encore là : éditeur de créature ([spec 011](specs/011-la-trame-editeur-de-creature.md)), parties différentes à chaque fois ([spec 012](specs/012-la-donne-tirage-par-partie.md)), creuser et grimper, pistes de Lignée, crédits, multijoueur (mis de côté), âges suivants. L'Affût et l'Aplomb (deux autres chasseurs) sont écrits dans les règles mais endormis : pas dessinés.
 
 ## Lancer
 
-Une première fois, et après toute modification du Rust (Git Bash, Godot fermé) :
+Une première fois, et après toute modification du Rust (Git Bash, fenêtres Godot fermées) :
 
 ```bash
 bash scripts/smoke.sh
 ```
+
+Le script compile et copie le pont en release. Dans le studio, seule `dir-technique` le reconstruit ([charte](studio/README.md)).
 
 Puis, en PowerShell :
 
@@ -28,12 +36,15 @@ Puis, en PowerShell :
 
 Le jeu s'ouvre sur le menu. Pour sauter à un âge : ajouter `-- --start=play` (cellule) ou `-- --start=creature` (rive). Autres arguments : [spec 010](specs/010-assemblage.md).
 
+Touches par défaut (réassignables dans les options ; sur la rive, les phrases du guide écrivent encore les touches en dur) :
+
 | Cellule | Clavier et souris | Manette |
 |---|---|---|
 | Nager | ZQSD, flèches, ou clic gauche maintenu | stick gauche |
 | Effort | Espace ou clic droit | A ou gâchette droite |
 | Se diviser | F | Y |
 | Choisir une ébauche | 1, 2, 3 | croix gauche, haut, droite |
+| Former le Kyste (à l'abri) | E | X |
 
 | Rive | Clavier et souris | Manette |
 |---|---|---|
@@ -44,63 +55,43 @@ Le jeu s'ouvre sur le menu. Pour sauter à un âge : ajouter `-- --start=play` (
 | Manger, boire, dormir (maintenir) | E ou clic gauche | X |
 | Crier | V | Y |
 
-Pause : Échap ou Start. Le guide de la rive ne dit pas encore qu'on peut voler ni plonger.
+Pause : Échap ou Start.
 
-## Taux de complétion
+## Retours de l'essai de Tom
 
-**Ce sont des comptages de lignes de la checklist, pas une mesure de qualité** : (✅ + moitié des 🟧) sur le nombre de lignes, annulées (❌) et optimisation reportée exclues. Une ligne vaut une autre, qu'il s'agisse d'un grain de pollen ou d'un âge entier, et ✅ veut dire « code présent et branché », pas « essayé ».
+Chaque point est porté par une direction du studio ; l'avancement est dans son tableau, qui fait foi.
 
-| Phase ou système | ✅ | 🟧 | ⬜ | Lignes | Taux |
-|---|---|---|---|---|---|
-| Ouverture | 4 | 0 | 1 | 5 | 80 % |
-| Cellule | 40 | 22 | 17 | 79 | 65 % |
-| Passage cellule vers créature | 1 | 2 | 1 | 4 | 50 % |
-| Créature : corps | 10 | 8 | 9 | 27 | 52 % |
-| Créature : marche | 6 | 1 | 0 | 7 | 93 % |
-| Créature : vol | 2 | 1 | 0 | 3 | 83 % |
-| Créature : nage | 1 | 2 | 0 | 3 | 67 % |
-| Créature : creuser | 0 | 2 | 0 | 2 | 50 % |
-| Monde : paysage | 35 | 65 | 20 | 120 | 56 % |
-| Monde : météo et événements rares | 5 | 2 | 1 | 8 | 75 % |
-| Monde : sites et écosystème | 4 | 13 | 5 | 22 | 48 % |
-| Dangers et but | 1 | 10 | 4 | 15 | 40 % |
-| Progression et déblocages | 9 | 9 | 9 | 27 | 50 % |
-| Interface et menus | 9 | 7 | 0 | 16 | 78 % |
-| Sauvegarde | 0 | 1 | 0 | 1 | 50 % |
-| Son et voix | 9 | 7 | 0 | 16 | 78 % |
-| Multijoueur (mis de côté) | 0 | 2 | 0 | 2 | 50 % |
-| Âges suivants (Écho, Empreinte, Autre) | 0 | 0 | 4 | 4 | 0 % |
-| Moteur, licences, outils | 3 | 2 | 0 | 5 | 80 % |
-| **Ensemble** | **139** | **156** | **71** | **366** | **59 %** |
+| Retour | Porté par | Au moment du relevé |
+|---|---|---|
+| Phase cellule trop rapide | [dir-jeu](studio/dir-jeu.md) | en cours (lot A) |
+| Ennemis trop rapides, qu'on ne sème jamais | [dir-jeu](studio/dir-jeu.md) | en cours (lot A) |
+| Pas assez de nourriture | [dir-jeu](studio/dir-jeu.md) | en cours (lot A) |
+| Vers la troisième évolution, certaines cellules deviennent impossibles à manger et l'énergie ne remonte plus | [dir-jeu](studio/dir-jeu.md) | **à enquêter** (lot A) ; cause non connue |
+| Caméra de la créature bizarre, surtout en vol | [dir-jeu](studio/dir-jeu.md) ; pose de vol : [dir-creatures](studio/dir-creatures.md) | en cours (lot B) |
+| Options de sensibilité manquantes | [dir-jeu](studio/dir-jeu.md) | panneau commité (`c4fb662`), non essayé à la main ; tous les réglages ne sont pas encore lus par le jeu |
+| Options vidéo manquantes (préréglages et réglages séparés) | [dir-jeu](studio/dir-jeu.md), [dir-technique](studio/dir-technique.md), [dir-monde](studio/dir-monde.md) | panneau commité ; application par effet à finir |
+| Partie créature : une ébauche, manque de réalisme | [dir-creatures](studio/dir-creatures.md), [dir-monde](studio/dir-monde.md) | en cours |
+| Les modèles 3D (pierres, etc.) se traversent | [dir-monde](studio/dir-monde.md) | en cours (lot « modèles ») |
+| Textures répétitives et sans relief | [dir-monde](studio/dir-monde.md) | en cours ([étude](references/textures.md)) |
+| Effet « waouh » : reflets du ciel la nuit, nuages volumétriques optimisés, petits détails | [dir-monde](studio/dir-monde.md), avec [dir-son](studio/dir-son.md) | en cours ([étude](references/effet-waouh.md)) |
+| HUD pas partout au style « Membrane », police pas appliquée partout | [dir-jeu](studio/dir-jeu.md) | audit de tous les écrans prévu |
+| Un éditeur de créature au début | [dir-jeu](studio/dir-jeu.md), [dir-creatures](studio/dir-creatures.md), [dir-technique](studio/dir-technique.md) | [spec 011](specs/011-la-trame-editeur-de-creature.md) écrite, pas de code |
+| Des parties différentes à chaque fois | les cinq directions | [spec 012](specs/012-la-donne-tirage-par-partie.md) écrite, pas de code |
 
-Les petites sections sont peu fiables : « multijoueur 50 % » ne compte que 2 lignes, alors que rien n'est jouable à plusieurs.
+## Jamais vérifié
 
-Ce comptage porte sur la checklist nettoyée le 22 décembre : 99 doublons retirés ; 45 lignes annulées et 6 lignes d'optimisation reportée sont hors du calcul. La répartition par phase a été refaite à cette occasion : les taux ne se comparent pas ligne à ligne aux précédents.
-
-## Jamais essayé par un humain
-
-- **Le jeu à la main**, du menu à l'aube : seuls des pilotes automatiques et des captures.
+- **Le son à l'oreille** : aucune session ne peut écouter ; les sons sont seulement analysés. Extraits dans `out/studio/son/`.
+- **La performance** : aucune mesure à jour. Les gains notés dans [optimisation/](optimisation/) sont des estimations.
 - **La manette**, dans aucun écran.
-- **Le son à l'oreille** : ambiances, ouverture, voix.
-- **La durée réelle** d'une phase cellule et d'une journée (dix minutes sur le papier).
-- **La performance** : aucune mesure à jour (reportée à l'optimisation d'ensemble).
-- **Le plaisir et la difficulté** : toutes les valeurs de jeu sont provisoires.
+- Ce que Tom n'a pas signalé n'est pas pour autant essayé : on ne sait pas jusqu'où son essai est allé (vol, plongée, nuit entière, portée).
+- **La durée réelle** d'une phase cellule et d'une journée, et la difficulté : toutes les valeurs de jeu sont provisoires.
 
 ## Décisions provisoires qui attendent Tom
 
-Voir [decisions.md](propositions/decisions.md).
+Les décisions 40 à 71 de [decisions.md](propositions/decisions.md) sont provisoires (arc du jeu, mort, sauvegarde, Kyste, dangers, netteté et précalcul, éditeur, tirage par partie), ainsi que toutes les valeurs des specs 009 à 012. Les décisions 1 à 39 restent révisables.
 
-- **40 à 52** : arc en cinq âges, trois souches, couvée, mort, dureté, écran, Legs, fin, sauvegarde, menu, musique, première nuit, Étiage.
-- **54 à 57** : créature d'environ 19 kg (la [spec 008](specs/008-creature-jouable.md) disait 3 à 6 kg), reprise sur la même rive avec le même corps, jours de plus 15 % plus froids, journée de dix minutes.
-- **Spec 009** (règles de cellule : fenêtre des bouches, contact, surcroît, tempéraments, ébauches, fin, sites) et **spec 010** (assemblage) : toutes les valeurs.
-- **45** : appliquée telle qu'écrite (souffle seul, anneaux sous 40 %) ; à valider en jouant.
-- **Noyade** (marge de 15 s) : valeurs provisoires dans la spec 010.
-- Les décisions 1 à 39 restent révisables ; la 8 (Godot 4.7.2) est remplacée par l'[ADR 0004](adr/0004-passage-a-godot-4.8.md) (décision 53).
+## Travail en cours
 
-## Les cinq prochaines choses
+Le travail est organisé en studio : cinq directions et un producteur ([charte](studio/README.md)). Tableaux : [jeu et interface](studio/dir-jeu.md), [monde](studio/dir-monde.md), [créatures](studio/dir-creatures.md), [son](studio/dir-son.md), [technique](studio/dir-technique.md) ; demandes entre directions autour du pont Rust : [pont.md](studio/pont.md).
 
-1. **Jouer vingt minutes**, clavier puis manette, son allumé, et noter ce qui gêne. Tout le reste se règle là-dessus.
-2. **Faire essayer le vol et la plongée** : conseils et bulles d'air sont là, jamais joués à la main.
-3. **Relier les organes visibles aux capacités** : ils suivent l'héritage de la cellule, sans effet propre.
-4. **La ponte et le choix du petit à l'aube** : c'est ce qui manque pour que la lignée continue à terre.
-5. **Que le lieu change la rive** : plantes, eau, danger, et non le seul climat.
+Les taux de complétion du relevé du matin (commit `b0e3079`) ne sont pas repris ici : ils datent d'avant les ajouts de la journée. Les comptages sont dans la synthèse de [CHECKLIST.md](CHECKLIST.md), qui n'inclut pas les derniers ajouts de Tom.

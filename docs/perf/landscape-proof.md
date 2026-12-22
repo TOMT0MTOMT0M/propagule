@@ -1,5 +1,7 @@
 # Preuve de paysage (phase créature)
 
+**Périmé depuis le 22 décembre 2026** (relief par site, neige, abris ajoutés depuis) : voir [optimisation/paysage.md](../optimisation/paysage.md) ; mesure à refaire.
+
 Scène : `godot/scenes/landscape_proof.tscn`, code dans `godot/landscape/`. Relief et objets calculés ; textures scannées CC0 (voir `THIRD_PARTY.md`).
 
 ## Temps par image

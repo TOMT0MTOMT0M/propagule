@@ -1,5 +1,7 @@
 # Mesures — scène de la preuve cellule (spec 001)
 
+**Périmé depuis le 22 décembre 2026** (refonte du rendu) : voir [les pistes d'optimisation](../optimisation/cellule-interface-son-chargement.md) ; rien n'a été remesuré.
+
 > **Performance à auditer.** Les mesures ci-dessous datent d'avant la refonte du rendu du 22/12/2026 (membranes vivantes, contacts, ingestion, quatre nourritures, débris, éclats). Rien n'a été remesuré : une douzaine d'autres fenêtres tournaient. Le tableau ne vaut plus comme preuve du budget.
 >
 > Coûts ajoutés, à regarder en premier :

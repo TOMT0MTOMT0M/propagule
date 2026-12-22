@@ -1,5 +1,7 @@
 # Consigne des agents à idées
 
+**Périmé depuis le 22 décembre 2026** (la réserve d'idées est écrite) : voir [la sélection](00-selection.md) et [le studio](../studio/README.md).
+
 PROPAGULE est un jeu ORIGINAL d'évolution (Godot, rendu photoréaliste mais jouable sur une RTX 3060 Ti, 1 à 12 joueurs).
 Cadre : la vraie Terre vers l'an 6200, quatre mille ans après une guerre nucléaire en 2200. Époque appelée « la Jachère ». Plus d'humains, la nature a repris le dessus, il reste des vestiges. On choisit son lieu de naissance (ville noyée, mare dans la glace, mine acide, sources chaudes sans lumière, saumure, delta, lagon salé, nappe d'huile, lac à deux eaux, lac de cratère irradié caché). Phase cellule vue de dessus comme sous un microscope ; plus tard, phase créature à la troisième personne dans des paysages naturels. Dans le noir, la lumière vient du vivant. Ton : documentaire naturaliste, sobre, étrange et beau.
 
