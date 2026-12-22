@@ -42,7 +42,7 @@ Mis à jour le 22/12/2026.
 | Neige creusée, projetée | `_ambience.snow_dig(f)`, `snow_throw(f)` | fait |
 | Frôler l'herbe haute | `_ambience.brush(vitesse)` | **pas branché** |
 | La nuit tombe | `_ambience.set_night(niveau)` | fait |
-| Chasse, danger sur la rive | `_ambience.set_tension(niveau)` | **pas branché** |
+| Une chasseuse avertit ou charge | `_ambience.set_tension(1.0)`, puis `0.0` | **à brancher** (`shore_stage.gd`, après `_hud.threaten(angle)`) |
 | Événement du jour annoncé | `_ambience.announce(&"crue", 0.5)` | fait |
 | Aurore, étoile filante | `_ambience.aurora(l)`, `meteor()` | fait |
 | Éclair | `_ambience.strike(m)` ou `thunder(m, force)` | `thunder` fait |

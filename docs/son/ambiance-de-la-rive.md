@@ -22,7 +22,7 @@ ambience.footstep("boue", 45.0)
 | `set_water_distance(m)` | niveau | mètres jusqu'à la rivière (`INF` : aucune) |
 | `set_snow_wetness(l)` | niveau | neige lourde au-dessus de 0,5 |
 | `set_night(l)` | niveau | fond plus bas, plus sombre, creusé d'accalmies ; faune rare |
-| `set_tension(l)` | niveau | danger : vent et eau baissent (-6 dB) et perdent leurs aigus |
+| `set_tension(l)` | niveau 0..1 | danger : vent, feuilles et rivière reculent de 6 dB et s'assombrissent, la faune se tait, les voix ressortent |
 | `set_glide(l)` | niveau | air sur la voilure ; remettre à 0 |
 | `set_submerged(l)` | niveau | tête sous l'eau : tout s'étouffe |
 | `set_breath(rythme, profondeur, froid)` | niveau | cycles par seconde ; profondeur 0 : muet |
