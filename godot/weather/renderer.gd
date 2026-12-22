@@ -6,8 +6,9 @@ signal crater_formed(at: Vector3, radius: float)
 signal meteor_impact(at: Vector3)
 
 const Globals := preload("globals.gd")
-const RAIN := 18000
-const SPLASHES := 1600
+const RAIN := 30000
+const RAIN_FAR := 30000
+const SPLASHES := 2200
 
 var director: Node
 var camera: Camera3D
@@ -15,14 +16,22 @@ var environment: Environment
 var sun := DirectionalLight3D.new()
 var sky_material := ShaderMaterial.new()
 var shake := 0.0
+## false : la scène a déjà son ciel et son soleil, on n'ajoute que les effets.
+var manage_sky := true
+## Hauteur du sol (x, z) -> y, fournie par la scène ; sinon on prend le sol sous la caméra.
+var ground_height := Callable()
 
 var rain_node: MultiMeshInstance3D
+var rain_far: MultiMeshInstance3D
+var drift_node: MultiMeshInstance3D
+var debris_node: MultiMeshInstance3D
 var splash_node: MultiMeshInstance3D
 var snow_nodes: Array[MultiMeshInstance3D] = []
 var curtains: Array[MeshInstance3D] = []
 var fog_layers: Array[FogVolume] = []
 var lens: ColorRect
 
+var _snow_tint := Vector3.ONE
 var _fade := {"aurora": 0.0, "rainbow": 0.0, "halo": 0.0, "shower": 0.0}
 var _timer := {"aurora": 0.0, "rainbow": 0.0, "halo": 0.0, "shower": 0.0}
 var _strength := {"aurora": 1.0, "rainbow": 1.0, "halo": 1.0, "shower": 1.0}
@@ -34,9 +43,13 @@ var _meteor: Node3D
 var _meteor_from := Vector3.ZERO
 var _meteor_to := Vector3.ZERO
 var _meteor_age := 0.0
-var _ring: MeshInstance3D
-var _ring_age := -1.0
-var _smoke: Array[GPUParticles3D] = []
+var _shock: MeshInstance3D
+var _blast: MultiMeshInstance3D
+var _plume: MultiMeshInstance3D
+var _smoke_column: MultiMeshInstance3D
+var _impact_age := -1.0
+var _shaking := false
+var _debris: Array[Node3D] = []
 var _rng := RandomNumberGenerator.new()
 
 
@@ -45,7 +58,11 @@ func setup(weather: Node, view: Camera3D) -> void:
 	camera = view
 	Globals.ensure()
 	_rng.seed = 11
-	_build_sky()
+	if manage_sky:
+		_build_sky()
+	else:
+		sky_material.shader = load("res://weather/shaders/sky.gdshader")
+		environment = Environment.new()
 	_build_precipitation()
 	_build_fog()
 	_build_lens()
@@ -53,6 +70,7 @@ func setup(weather: Node, view: Camera3D) -> void:
 	_bolt_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_bolt_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_bolt_material.disable_fog = true
+	_bolt_material.vertex_color_use_as_albedo = true
 	_bolt.material_override = _bolt_material
 	_bolt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_bolt)
@@ -126,9 +144,12 @@ func _build_precipitation() -> void:
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
 	rain_node = _field(RAIN, quad, "rain.gdshader", {})
+	rain_far = _field(RAIN_FAR, quad, "rain.gdshader", {"box": Vector3(36, 18, 36)})
+	drift_node = _field(420, quad, "drift.gdshader", {})
+	debris_node = _field(260, quad, "debris.gdshader", {})
 	splash_node = _field(SPLASHES, quad, "splash.gdshader", {})
 	# Trois couches de neige : gros flocons flous tout près, moyens, poussière lointaine.
-	for layer: Array in [[320, Vector3(8, 6, 8), 0.034, 0.8, 0.7], [5200, Vector3(20, 12, 20), 0.024, 0.45, 1.0], [12000, Vector3(48, 20, 48), 0.036, 0.6, 0.8]]:
+	for layer: Array in [[350, Vector3(8, 6, 8), 0.017, 0.9, 0.55], [12000, Vector3(20, 12, 20), 0.018, 0.55, 1.0], [42000, Vector3(44, 18, 44), 0.036, 0.6, 0.95]]:
 		snow_nodes.append(_field(layer[0], quad, "snow.gdshader", {"box": layer[1], "size": layer[2], "soft": layer[3], "opacity": layer[4]}))
 	for radius: float in [14.0, 30.0]:
 		var tube := CylinderMesh.new()
@@ -171,6 +192,7 @@ func _build_fog() -> void:
 		var volume := FogVolume.new()
 		volume.size = Vector3(70.0, layer[1], 70.0)
 		volume.position.y = layer[0]
+		volume.set_meta("base", layer[0])
 		volume.material = material
 		volume.visible = false
 		add_child(volume)
@@ -179,6 +201,7 @@ func _build_fog() -> void:
 
 func _build_lens() -> void:
 	var layer := CanvasLayer.new()
+	layer.layer = -1  # sous l'interface
 	add_child(layer)
 	lens = ColorRect.new()
 	lens.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -191,16 +214,19 @@ func _build_lens() -> void:
 
 
 func _process(delta: float) -> void:
-	if director == null:
+	if director == null or camera == null:
 		return
 	director.listener = camera.global_position
 	_light()
 	_precipitation()
 	_rare(delta)
 	_fall(delta)
+	_aftermath(delta)
 	shake = maxf(shake - delta * 1.6, 0.0)
-	camera.h_offset = _rng.randf_range(-1, 1) * shake * 0.06
-	camera.v_offset = _rng.randf_range(-1, 1) * shake * 0.06
+	if shake > 0.0 or _shaking:
+		camera.h_offset = _rng.randf_range(-1, 1) * shake * 0.06
+		camera.v_offset = _rng.randf_range(-1, 1) * shake * 0.06
+		_shaking = shake > 0.0
 
 
 func _light() -> void:
@@ -210,12 +236,14 @@ func _light() -> void:
 	var day := smoothstep(-0.1, 0.2, up)
 	var storm := 1.0 if director.kind in ["storm", "thunder"] else 0.0
 	storm *= smoothstep(0.7, 0.95, s.cloud)
+	# Sous la neige, le sol renvoie tout : la tempête reste claire.
+	storm *= 1.0 - 0.8 * clampf(s.snowfall * 2.0, 0.0, 1.0)
 	var veil := smoothstep(0.3, 0.95, s.cloud)
 	var snowy := clampf(s.snow_depth / 0.09, 0.0, 1.0)
 	var light_dir := toward
 	if up > -0.04:
 		sun.light_color = Color(1.0, 0.56, 0.36).lerp(Color(1.0, 0.95, 0.88), smoothstep(0.0, 0.45, up)).lerp(Color(0.86, 0.9, 0.96), veil)
-		sun.light_energy = 3.2 * smoothstep(-0.04, 0.2, up) * (1.0 - veil * lerpf(0.92, 0.78, minf(s.snowfall * 2.0, 1.0))) * (1.0 - s.fog * 0.5)
+		sun.light_energy = 3.2 * (1.0 - storm) * smoothstep(-0.04, 0.2, up) * (1.0 - veil * lerpf(0.92, 0.78, minf(s.snowfall * 2.0, 1.0))) * (1.0 - s.fog * 0.5)
 		sun.light_angular_distance = lerpf(0.5, 6.0, veil)
 	else:
 		# Lune : lumière faible et froide, haute à l'opposé.
@@ -226,12 +254,13 @@ func _light() -> void:
 	sun.look_at_from_position(Vector3.ZERO, -light_dir.normalized(), Vector3.UP if absf(light_dir.y) < 0.99 else Vector3.RIGHT)
 	sky_material.set_shader_parameter("sun_dir", toward)
 	sky_material.set_shader_parameter("darkness", storm)
-	environment.ambient_light_energy = (1.0 + veil * 0.35 + snowy * 0.1) * lerpf(2.6, 1.0, day) * (1.0 - snowy * 0.55 * (1.0 - day))
-	environment.tonemap_exposure = lerpf(1.7, 1.0, day) * (1.0 - snowy * 0.12) * (1.0 + storm * 0.3)
+	environment.ambient_light_energy = (1.0 + veil * 0.35 + snowy * 0.1) * lerpf(1.8, 1.0, day) * (1.0 - snowy * 0.45 * (1.0 - day))
+	environment.tonemap_exposure = lerpf(1.4, 1.0, day) * (1.0 - snowy * 0.12) * (1.0 + s.snowfall * 0.25) * (1.0 + storm * 0.3)
 	var fog_color := Color(0.02, 0.028, 0.045).lerp(Color(0.56, 0.62, 0.70), day) * lerpf(1.0, 0.45, storm)
+	var gale := smoothstep(5.0, 16.0, s.wind_speed)
+	fog_color = fog_color.lerp(Color(0.72, 0.76, 0.83) * day, s.snowfall * gale * 0.7)
 	environment.fog_light_color = fog_color
-	var fall := maxf(s.rain, s.snowfall)
-	environment.fog_density = 0.0015 + s.rain * 0.010 + s.snowfall * 0.007 + s.fog * 0.012
+	environment.fog_density = 0.0015 + s.rain * 0.010 + s.snowfall * (0.007 + gale * 0.022) + s.fog * 0.012
 	environment.volumetric_fog_enabled = s.fog > 0.05
 	environment.volumetric_fog_density = 0.008 * s.fog
 	for index in fog_layers.size():
@@ -239,17 +268,30 @@ func _light() -> void:
 		volume.visible = s.fog > 0.05
 		var material := volume.material as FogMaterial
 		material.density = [0.55, 0.16, 0.07][index] * s.fog
-		volume.position.x = sin(Time.get_ticks_msec() * 0.00004 + index * 2.0) * 4.0
+		var eye := camera.global_position
+		volume.position = Vector3(eye.x + sin(Time.get_ticks_msec() * 0.00004 + index * 2.0) * 4.0, _ground_at(eye.x, eye.z) + float(volume.get_meta("base")), eye.z)
 	var lens_material := lens.material as ShaderMaterial
 	var open := camera.global_position.y > -100.0
 	lens.visible = s.rain > 0.15 and open
 	lens_material.set_shader_parameter("amount", s.rain * clampf(1.0 + camera.global_basis.z.y * -2.0, 0.3, 1.0))
 	_flash_light.visible = director.flash > 0.01
-	_flash_light.light_energy = director.flash * 2.2
+	_flash_light.light_energy = director.flash * 1.2
+	# Au soleil bas la neige reste rose pâle, pas saumon.
+	var low_sun := smoothstep(0.45, 0.05, up) * smoothstep(-0.04, 0.05, up) * (1.0 - veil)
+	_snow_tint = Vector3.ONE.lerp(Vector3(1.0, 1.29, 1.44) * 0.86, low_sun)
 	_bolt_material.albedo_color = Color(5.0, 5.6, 8.0, smoothstep(0.1, 0.5, director.flash))
 	_bolt.visible = director.flash > 0.08
-	if fall <= 0.0:
-		return
+
+
+## Teinte à passer au sol (`snow_sun`) pour corriger la neige au soleil bas.
+func snow_tint() -> Vector3:
+	return _snow_tint
+
+
+func _ground_at(x: float, z: float) -> float:
+	if ground_height.is_valid():
+		return ground_height.call(x, z)
+	return camera.global_position.y - 1.7
 
 
 func _precipitation() -> void:
@@ -258,6 +300,14 @@ func _precipitation() -> void:
 	var light := lerpf(0.10, 1.0, day) * (1.0 if not director.kind in ["storm", "thunder"] else 0.7)
 	rain_node.visible = s.rain > 0.01
 	rain_node.multimesh.visible_instance_count = int(RAIN * s.rain)
+	rain_far.visible = rain_node.visible
+	rain_far.multimesh.visible_instance_count = int(RAIN_FAR * s.rain)
+	(rain_far.material_override as ShaderMaterial).set_shader_parameter("light", light)
+	drift_node.visible = s.wind_speed > 6.0 and (s.snow_depth > 0.01 or s.rain > 0.2)
+	debris_node.visible = s.wind_speed > 10.0 and s.snow_depth < 0.03
+	debris_node.multimesh.visible_instance_count = int(debris_node.multimesh.instance_count * smoothstep(10.0, 18.0, s.wind_speed))
+	(drift_node.material_override as ShaderMaterial).set_shader_parameter("light", light)
+	(debris_node.material_override as ShaderMaterial).set_shader_parameter("light", light)
 	splash_node.visible = s.rain > 0.01
 	splash_node.multimesh.visible_instance_count = int(SPLASHES * s.rain)
 	(rain_node.material_override as ShaderMaterial).set_shader_parameter("light", light)
@@ -273,42 +323,61 @@ func _precipitation() -> void:
 
 # --- Orage -----------------------------------------------------------------------------------------
 func _on_lightning(at: Vector3, distance: float, _delay: float) -> void:
+	if camera == null:
+		return
 	var eye := camera.global_position
 	var flat := Vector3(at.x - eye.x, 0.0, at.z - eye.z).normalized()
-	var base := eye + flat * clampf(distance, 60.0, 400.0)
-	base.y = 0.0
-	sky_material.set_shader_parameter("flash_dir", (flat + Vector3(0, 0.25, 0)).normalized())
+	var far := clampf(distance, 60.0, 400.0)
+	var base := eye + flat * far
+	base.y = _ground_at(base.x, base.z) if ground_height.is_valid() else 0.0
+	var side := flat.cross(Vector3.UP).normalized()
+	var top := base + Vector3(0, far * 0.85, 0) + side * _rng.randf_range(-0.12, 0.12) * far
+	sky_material.set_shader_parameter("flash_dir", (base.lerp(top, 0.8) - eye).normalized())
 	_flash_light.look_at_from_position(Vector3.ZERO, -(flat + Vector3(0, 0.6, 0)).normalized())
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var side := flat.cross(Vector3.UP).normalized()
-	var width := base.distance_to(eye) * 0.0016
-	var point := base + Vector3(0, base.distance_to(eye) * 0.55, 0)
-	var steps := 26
-	for i in steps:
-		var next := point.lerp(base, 1.0 / (steps - i))
-		if i < steps - 1:
-			next += side * _rng.randf_range(-1, 1) * width * 9.0
-		_ribbon(tool, point, next, side * width)
-		# Branches qui meurent dans l'air.
-		if i % 5 == 3:
-			var from := next
-			var drift := side * (1.0 if _rng.randf() > 0.5 else -1.0)
-			for k in 6:
-				var to := from + (drift * _rng.randf_range(2, 8) - Vector3(0, _rng.randf_range(3, 8), 0)) * width
-				_ribbon(tool, from, to, side * width * 0.35 * (1.0 - k / 6.0))
-				from = to
-		point = next
+	var width := far * 0.0019
+	var trunk := _jagged(top, base, side, far * 0.07, 6)
+	var count := trunk.size() - 1
+	for i in count:
+		var t := float(i) / count
+		# Le sommet se perd dans le nuage ; le canal s'affine vers le sol.
+		var color := Color(1, 1, 1, smoothstep(0.0, 0.22, t))
+		_ribbon(tool, trunk[i], trunk[i + 1], side * width * lerpf(1.0, 0.3, t), color)
+		if i > 4 and i < count - 10 and i % 9 == 4:
+			var way := side * (1.0 if _rng.randf() > 0.5 else -1.0)
+			var end: Vector3 = trunk[i] + (way * _rng.randf_range(0.05, 0.16) - Vector3(0, _rng.randf_range(0.06, 0.2), 0)) * far
+			var branch := _jagged(trunk[i], end, side, far * 0.025, 4)
+			for k in branch.size() - 1:
+				var left := 1.0 - float(k) / branch.size()
+				_ribbon(tool, branch[k], branch[k + 1], side * width * 0.3 * left, Color(1, 1, 1, 0.3 * left + 0.05))
 	_bolt.mesh = tool.commit()
 
 
-func _ribbon(tool: SurfaceTool, a: Vector3, b: Vector3, half: Vector3) -> void:
+## Déplacement des milieux : un trait brisé à toutes les échelles.
+func _jagged(from: Vector3, to: Vector3, side: Vector3, sway: float, levels: int) -> Array[Vector3]:
+	var points: Array[Vector3] = [from, to]
+	for level in levels:
+		var next: Array[Vector3] = [points[0]]
+		for i in points.size() - 1:
+			var middle := points[i].lerp(points[i + 1], _rng.randf_range(0.4, 0.6))
+			next.append(middle + side * _rng.randf_range(-sway, sway) + Vector3(0, _rng.randf_range(-sway, sway) * 0.35, 0))
+			next.append(points[i + 1])
+		points = next
+		sway *= 0.52
+	return points
+
+
+func _ribbon(tool: SurfaceTool, a: Vector3, b: Vector3, half: Vector3, color: Color) -> void:
+	tool.set_color(color)
 	for point: Vector3 in [a - half, a + half, b + half, a - half, b + half, b - half]:
 		tool.add_vertex(point)
 
 
 # --- Événements rares ------------------------------------------------------------------------------
 func _on_rare(id: StringName, data: Dictionary) -> void:
+	if camera == null:
+		return
 	match id:
 		&"aurora":
 			_timer.aurora = data.get("seconds", 120.0)
@@ -407,16 +476,6 @@ func _glow(color: Color) -> StandardMaterial3D:
 
 
 func _fall(delta: float) -> void:
-	if _ring_age >= 0.0:
-		_ring_age += delta
-		var radius := 0.5 + _ring_age * 22.0
-		_ring.scale = Vector3(radius, 1.0, radius)
-		(_ring.material_override as StandardMaterial3D).albedo_color.a = maxf(0.18 - _ring_age * 0.16, 0.0)
-		if radius >= camera.global_position.distance_to(_meteor_to) and shake <= 0.0 and _ring_age < 1.0:
-			shake = 1.0
-		if _ring_age > 1.3:
-			_ring.queue_free()
-			_ring_age = -1.0
 	if _meteor == null:
 		return
 	_meteor_age += delta / 2.6
@@ -455,85 +514,169 @@ func _impact() -> void:
 	sky_material.set_shader_parameter("flash_dir", (_meteor_to - camera.global_position).normalized())
 	_flash_light.look_at_from_position(Vector3.ZERO, -((_meteor_to - camera.global_position).normalized() + Vector3(0, 0.8, 0)).normalized())
 	_bolt.mesh = null
-	_ring = MeshInstance3D.new()
-	var torus := TorusMesh.new()
-	torus.inner_radius = 0.985
-	torus.outer_radius = 1.0
-	torus.rings = 64
-	torus.ring_segments = 6
-	_ring.mesh = torus
-	var material := _glow(Color(0.6, 0.55, 0.48, 0.18))
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_ring.material_override = material
-	_ring.position = _meteor_to + Vector3(0, 0.2, 0)
-	add_child(_ring)
-	_ring_age = 0.0
-	# Gerbe de terre, puis fumée qui dure : le cratère reste un lieu à découvrir.
-	_puff(160, 1.6, true, Color(0.09, 0.075, 0.06, 0.85), 6.0, 13.0, -9.8, 0.35, 0.3)
-	_puff(90, 6.0, false, Color(0.20, 0.19, 0.18, 0.3), 0.4, 1.0, 0.3, 0.7, 0.7)
-	_puff(70, 1.4, true, Color(4.0, 1.4, 0.3, 1.0), 4.0, 11.0, -9.8, 0.05, 0.2)
+	clear_crater()
+	_impact_age = 0.0
+	# Bulle d'air comprimé, mur de poussière au sol, panache, puis la colonne qui reste : un lieu à découvrir.
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 64
+	sphere.rings = 32
+	_shock = MeshInstance3D.new()
+	_shock.mesh = sphere
+	var air := ShaderMaterial.new()
+	air.shader = load("res://weather/shaders/shock.gdshader")
+	air.render_priority = -1  # avant la poussière, qu'elle recopierait sinon par-dessus
+	_shock.material_override = air
+	_shock.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_shock.position = _meteor_to
+	add_child(_shock)
+	_blast = _puffs(1, 220)
+	_plume = _puffs(2, 90)
+	_smoke_column = _puffs(0, 70)
+	_embers()
+	# Boule de feu : une seconde et demie de lumière chaude.
+	var fire := OmniLight3D.new()
+	fire.light_color = Color(1.0, 0.55, 0.22)
+	fire.omni_range = 40.0
+	fire.omni_attenuation = 0.9
+	fire.light_energy = 12.0
+	fire.position = _meteor_to + Vector3(0, 2.0, 0)
+	add_child(fire)
+	_debris.append(fire)
+	create_tween().tween_property(fire, "light_energy", 0.0, 1.8).set_ease(Tween.EASE_IN)
+	_ejecta(2.2)
 	crater_formed.emit(_meteor_to, 2.2)
 	meteor_impact.emit(_meteor_to)
 
 
-func _puff(count: int, life: float, once: bool, color: Color, slow: float, fast: float, gravity: float, size: float, spread: float) -> void:
-	var gradient := Gradient.new()
-	gradient.set_color(0, Color(1, 1, 1, 1))
-	gradient.set_color(1, Color(1, 1, 1, 0))
-	var dot := GradientTexture2D.new()
-	dot.gradient = gradient
-	dot.fill = GradientTexture2D.FILL_RADIAL
-	dot.fill_from = Vector2(0.5, 0.5)
-	dot.fill_to = Vector2(0.5, 0.0)
-	var process := ParticleProcessMaterial.new()
-	process.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	process.emission_sphere_radius = spread
-	process.direction = Vector3.UP
-	process.spread = 60.0 if once else 14.0
-	process.initial_velocity_min = slow
-	process.initial_velocity_max = fast
-	process.gravity = Vector3(0.0, gravity, 0.0)
-	process.scale_min = 0.6
-	process.scale_max = 1.6
-	var grow := Curve.new()
-	grow.add_point(Vector2(0, 0.4))
-	grow.add_point(Vector2(1, 1.6))
-	var curve := CurveTexture.new()
-	curve.curve = grow
-	process.scale_curve = curve
-	var fade := Gradient.new()
-	fade.set_color(0, Color(color, 0.0))
-	fade.add_point(0.15, color)
-	fade.set_color(fade.get_point_count() - 1, Color(color, 0.0))
-	var ramp := GradientTexture1D.new()
-	ramp.gradient = fade
-	ramp.use_hdr = true
-	process.color_ramp = ramp
-	var material := StandardMaterial3D.new()
-	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED if color.r > 1.0 else BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	material.vertex_color_use_as_albedo = true
-	material.albedo_texture = dot
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+func _puffs(kind: int, count: int) -> MultiMeshInstance3D:
 	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE * size * 2.0
+	quad.size = Vector2.ONE
+	var node := _field(count, quad, "puff.gdshader", {"kind": kind, "count": float(count), "origin": _meteor_to})
+	node.visible = true
+	return node
+
+
+func _embers() -> void:
+	var process := ParticleProcessMaterial.new()
+	process.direction = Vector3.UP
+	process.spread = 55.0
+	process.initial_velocity_min = 4.0
+	process.initial_velocity_max = 11.0
+	process.gravity = Vector3(0.0, -9.8, 0.0)
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE * 0.025
+	var material := _glow(Color(3.0, 1.1, 0.25))
+	material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	quad.material = material
 	var particles := GPUParticles3D.new()
-	particles.amount = count
-	particles.lifetime = life
-	particles.one_shot = once
-	particles.explosiveness = 0.95 if once else 0.0
+	particles.amount = 90
+	particles.lifetime = 1.6
+	particles.one_shot = true
+	particles.explosiveness = 0.95
 	particles.process_material = process
 	particles.draw_pass_1 = quad
-	particles.position = _meteor_to + Vector3(0, -0.2, 0)
+	particles.position = _meteor_to
 	particles.visibility_aabb = AABB(Vector3(-20, -5, -20), Vector3(40, 30, 40))
 	add_child(particles)
-	_smoke.append(particles)
+	_debris.append(particles)
+
+
+## Blocs rejetés, de plus en plus petits en s'éloignant, jusqu'à quatre rayons.
+func _ejecta(radius: float) -> void:
+	var noise := FastNoiseLite.new()
+	noise.frequency = 0.9
+	var grain := NoiseTexture2D.new()
+	grain.noise = noise
+	grain.seamless = true
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(0.55, 0.5, 0.45))
+	ramp.set_color(1, Color(1.0, 0.96, 0.9))
+	grain.color_ramp = ramp
+	var stone := StandardMaterial3D.new()
+	stone.albedo_color = Color(0.3, 0.23, 0.17)
+	stone.albedo_texture = grain
+	stone.uv1_triplanar = true
+	stone.uv1_scale = Vector3.ONE * 3.0
+	stone.roughness = 0.95
+	var shapes: Array[ArrayMesh] = []
+	for i in 6:
+		shapes.append(_clod())
+	for i in 70:
+		var angle := _rng.randf() * TAU
+		var reach := radius * lerpf(1.15, 4.0, pow(_rng.randf(), 1.6))
+		var size := lerpf(0.2, 0.03, (reach / radius - 1.15) / 2.85) * _rng.randf_range(0.4, 1.3)
+		var block := MeshInstance3D.new()
+		block.mesh = shapes[i % shapes.size()]
+		block.material_override = stone
+		var x := _meteor_to.x + cos(angle) * reach
+		var z := _meteor_to.z + sin(angle) * reach
+		var y := _ground_at(x, z) if ground_height.is_valid() else _meteor_to.y
+		# Sur le bourrelet du cratère, le sol est relevé.
+		y += 0.3 * exp(-pow(reach / radius - 1.05, 2.0) * 22.0)
+		block.position = Vector3(x, y, z)
+		block.rotation = Vector3(_rng.randf_range(-0.4, 0.4), _rng.randf() * TAU, _rng.randf_range(-0.4, 0.4))
+		block.scale = Vector3(1.0, _rng.randf_range(0.4, 0.7), _rng.randf_range(0.6, 1.3)) * size
+		add_child(block)
+		_debris.append(block)
+
+
+## Motte cassée : une sphère grossière, sommets poussés au hasard, facettes franches.
+func _clod() -> ArrayMesh:
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.0
+	sphere.height = 2.0
+	sphere.radial_segments = 9
+	sphere.rings = 5
+	var arrays := sphere.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var pushed := {}
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tool.set_smooth_group(-1)
+	for index: int in arrays[Mesh.ARRAY_INDEX]:
+		var key := Vector3i((verts[index] * 100.0).round())
+		if not pushed.has(key):
+			pushed[key] = verts[index] * _rng.randf_range(0.55, 1.35)
+		tool.add_vertex(pushed[key])
+	tool.generate_normals()
+	return tool.commit()
+
+
+func _aftermath(delta: float) -> void:
+	if _impact_age < 0.0:
+		return
+	_impact_age += delta
+	var toward: Vector3 = director.sun_direction()
+	var day := smoothstep(-0.1, 0.2, toward.y)
+	for node: MultiMeshInstance3D in [_blast, _plume, _smoke_column]:
+		var material := node.material_override as ShaderMaterial
+		material.set_shader_parameter("age", _impact_age)
+		material.set_shader_parameter("sun_dir", toward)
+		material.set_shader_parameter("light", lerpf(0.25, 1.0, day))
+	if _shock == null:
+		return
+	var radius := 1.0 + _impact_age * 34.0
+	_shock.scale = Vector3.ONE * radius
+	(_shock.material_override as ShaderMaterial).set_shader_parameter("strength", maxf(1.0 - _impact_age / 0.9, 0.0))
+	if radius >= camera.global_position.distance_to(_meteor_to) and shake <= 0.0 and _impact_age < 0.6:
+		shake = 1.0
+	if _impact_age > 0.9:
+		_shock.queue_free()
+		_shock = null
 
 
 func clear_crater() -> void:
-	for particles in _smoke:
-		particles.queue_free()
-	_smoke.clear()
+	for node in _debris:
+		node.queue_free()
+	_debris.clear()
+	for node: Node in [_shock, _blast, _plume, _smoke_column]:
+		if node != null:
+			node.queue_free()
+	_shock = null
+	_blast = null
+	_plume = null
+	_smoke_column = null
+	_impact_age = -1.0
 	crater_formed.emit(Vector3.ZERO, 0.0)

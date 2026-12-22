@@ -55,25 +55,33 @@ float wx_snow_mask(vec3 world, vec3 world_normal) {
 	return facing * cover * wx_open(world);
 }
 
-// Ronds de pluie : une goutte par case, à un instant propre à chaque case.
+// Ronds de pluie : une goutte par case ; 2 à 3 rides fines, de taille et de force tirées au sort,
+// éteintes en 0,4 s environ.
 vec2 wx_rings(vec2 p, float time, float density) {
 	vec2 slope = vec2(0.0);
-	for (int layer = 0; layer < 2; layer++) {
-		vec2 q = p * (layer == 0 ? 2.6 : 3.9) + float(layer) * 17.7;
+	for (int layer = 0; layer < 3; layer++) {
+		float scale = 3.1 + float(layer) * 1.3;
+		vec2 q = p * scale + float(layer) * 17.7;
 		vec2 cell = floor(q);
 		for (int y = -1; y <= 1; y++) {
 			for (int x = -1; x <= 1; x++) {
 				vec2 c = cell + vec2(float(x), float(y));
 				float seed = wx_hash(c);
-				float phase = time * (0.9 + seed * 0.5) + seed * 9.0;
-				float life = fract(phase);
-				float drop = wx_hash(c + floor(phase));
-				vec2 center = c + 0.2 + 0.6 * vec2(wx_hash(c + floor(phase) * 1.7), drop);
-				vec2 d = q - center;
+				float phase = time * (0.9 + seed * 0.6) + seed * 9.0;
+				float turn = mod(floor(phase), 997.0);
+				float life = fract(phase) / (0.55 + 0.25 * seed);
+				float drop = wx_hash(c + turn * 0.37);
+				if (life >= 1.0 || drop > density) {
+					continue;
+				}
+				vec2 center = c + 0.15 + 0.7 * vec2(wx_hash(c + turn * 1.7), wx_hash(c + turn * 2.9 + 5.0));
+				float big = 0.33 + 0.67 * wx_hash(c + turn * 3.1);
+				// Distances en mètres.
+				vec2 d = (q - center) / scale;
 				float r = length(d);
-				float front = r - life * 0.95;
-				float ring = sin(front * 38.0) * smoothstep(0.13, 0.0, abs(front)) * (1.0 - life) * (1.0 - life);
-				slope += (r > 0.001 ? d / r : vec2(0.0)) * ring * step(drop, density);
+				float behind = 0.11 * big * life - r;
+				float wave = sin(behind * 220.0) * smoothstep(0.0, 0.008, behind) * smoothstep(0.075, 0.028, behind);
+				slope += (r > 0.001 ? d / r : vec2(0.0)) * wave * (1.0 - life) * (0.33 + 0.67 * big);
 			}
 		}
 	}

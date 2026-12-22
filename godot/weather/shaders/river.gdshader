@@ -3,6 +3,8 @@ render_mode depth_draw_always, cull_disabled;
 // Eau du bras mort : monte avec wx_river, se trouble, reçoit les ronds de pluie, gèle.
 #include "common.gdshaderinc"
 
+uniform vec4 crater = vec4(0.0);
+
 varying vec3 world;
 
 void vertex() {
@@ -12,6 +14,10 @@ void vertex() {
 }
 
 void fragment() {
+	// Un cratère frais reste sec : l'eau n'y vient qu'avec la pluie ou la crue.
+	if (crater.w > 0.0 && wx_river < 0.02 && length(world.xz - crater.xy) < crater.z * 1.3) {
+		discard;
+	}
 	float ice = wx_ice;
 	float wind = length(wx_wind);
 	vec2 p = world.xz;

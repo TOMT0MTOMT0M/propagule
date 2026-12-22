@@ -5,8 +5,7 @@ extends Node3D
 ## C site suivant, Espace éclair. Flèches : tourner et avancer. Échap : quitter.
 ## Arguments après `--` : `--tour`, `--shots=dossier` (captures et coûts puis sortie), `--only=nom`.
 
-const Director := preload("director.gd")
-const Renderer := preload("renderer.gd")
+const Weather := preload("weather_director.gd")
 const Ground := preload("test_ground.gd")
 const Tracks := preload("tracks.gd")
 const Climate := preload("climate.gd")
@@ -23,6 +22,7 @@ const SCENES := [
 	["tempete", "rues_basses", 300.0, 15.0, "storm", VIEW, ""],
 	["orage", "marais_affaisse", 200.0, 18.0, "thunder", [Vector3(1.0, 1.7, 9.0), Vector3(0.0, 2.6, 0.0), 70.0], "bolt"],
 	["neige-chute", "mare_de_fonte", 330.0, 11.0, "precip", VIEW, ""],
+	["neige-tempete", "mare_de_fonte", 330.0, 11.0, "storm", VIEW, ""],
 	["neige-traces", "anneau_muet", 20.0, 9.5, "clear", [Vector3(2.6, 1.25, 5.4), Vector3(0.2, -0.1, 1.8), 52.0], "tracks"],
 	["neige-fonte", "anneau_muet", 75.0, 13.0, "clear", VIEW, "melt"],
 	["brouillard", "nappe_irisee", 290.0, 11.0, "fog", VIEW, ""],
@@ -37,8 +37,9 @@ const SCENES := [
 	["meteorite-cratere", "rues_basses", 150.0, 17.0, "clear", [Vector3(2.0, 2.6, 5.0), Vector3(-0.5, 0.2, -2.0), 55.0], "crater"],
 ]
 
-var director := Director.new()
-var renderer := Renderer.new()
+var weather: Node3D = Weather.new()
+var director: Node
+var renderer: Node3D
 var ground := Ground.new()
 var tracks := Tracks.new()
 var camera := Camera3D.new()
@@ -51,19 +52,23 @@ var _heading := 0.0
 
 func _ready() -> void:
 	Globals.ensure()
-	director.automatic = false
-	director.minutes_per_second = 0.0
-	director.setup(7, "rues_basses", 120.0, 16.2)
-	add_child(director)
 	add_child(ground)
 	ground.build()
 	tracks.setup(Vector3(0, 0, Ground.SIZE))
-	director.basins = ground.basins()
 	add_child(camera)
 	camera.current = true
 	camera.far = 900.0
-	add_child(renderer)
-	renderer.setup(director, camera)
+	# Même anticrénelage que le paysage.
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
+	get_viewport().scaling_3d_scale = 0.77
+	weather.automatic = false
+	weather.hour = 16.2
+	weather.day = 120.0
+	add_child(weather)
+	director = weather.director
+	renderer = weather.renderer
+	renderer.ground_height = ground.height
+	director.basins = ground.basins()
 	renderer.crater_formed.connect(_on_crater)
 	director.puddle_formed.connect(func(at: Vector3, liters: float) -> void: print("WEATHER: puddle_formed %v %.0f L" % [at, liters]))
 	director.thunder.connect(func(distance: float, _l: float) -> void: print("WEATHER: thunder %.0f m" % distance))
@@ -99,12 +104,18 @@ func _aim(view: Array) -> void:
 
 
 func _on_crater(at: Vector3, radius: float) -> void:
-	ground.ground_material.set_shader_parameter("crater", Vector4(at.x, at.z, radius, 1.0 if radius > 0.0 else 0.0))
-	ground.ground_material.set_shader_parameter("crater_heat", 1.0 if radius > 0.0 else 0.0)
+	var crater := Vector4(at.x, at.z, radius, 1.0 if radius > 0.0 else 0.0)
+	for material: ShaderMaterial in ground.crater_materials:
+		material.set_shader_parameter("crater", crater)
+	_heat = 1.0 if radius > 0.0 else 0.0
 
 
 func _process(delta: float) -> void:
 	var s: RefCounted = director.state
+	# Les braises s'éteignent en une minute.
+	_heat = maxf(_heat - delta / 60.0, 0.0)
+	ground.ground_material.set_shader_parameter("crater_heat", _heat)
+	ground.ground_material.set_shader_parameter("snow_sun", renderer.snow_tint())
 	if _walking and (s.snow_depth > 0.02 or s.wetness > 0.6):
 		_walk += delta
 		if _walk > 0.45:
@@ -124,6 +135,7 @@ func _process(delta: float) -> void:
 
 ## Un marcheur invisible à quatre pattes : ses empreintes traversent le premier plan.
 var _paw := 0.0
+var _heat := 0.0
 
 
 func _step() -> void:
@@ -276,7 +288,7 @@ func _stage(entry: Array) -> void:
 
 ## Tourne la caméra vers le soleil (1) ou à l'opposé (-1) : halo et arc-en-ciel en dépendent.
 func _face(side: float) -> void:
-	var sun := director.sun_direction()
+	var sun: Vector3 = director.sun_direction()
 	var flat := Vector3(sun.x, 0.0, sun.z).normalized() * side
 	camera.position = Vector3(0.0, 1.9, 0.0) - flat * 9.0
 	camera.position.y = ground.height(camera.position.x, camera.position.z) + 1.8
@@ -337,7 +349,7 @@ func _capture(folder: String, only: String) -> void:
 				await get_tree().create_timer(1.9).timeout
 			"impact":
 				director.rare_event.emit(&"meteorite", {"at": spot})
-				await get_tree().create_timer(2.75).timeout
+				await get_tree().create_timer(3.1).timeout
 			"crater":
 				director.rare_event.emit(&"meteorite", {"at": spot})
 				await get_tree().create_timer(9.0).timeout

@@ -10,6 +10,7 @@ const HOLLOWS := [Vector4(1.3, 1.6, 2.0, 0.16), Vector4(-2.6, -2.5, 1.5, 0.12), 
 const SLAB := Vector3(-5.2, 0.0, -3.0)
 
 var ground_material := ShaderMaterial.new()
+var crater_materials: Array[ShaderMaterial] = []  # à prévenir quand un cratère se forme
 var _noise := FastNoiseLite.new()
 var _rng := RandomNumberGenerator.new()
 
@@ -33,6 +34,7 @@ func build() -> void:
 	var river := ShaderMaterial.new()
 	river.shader = load("res://weather/shaders/river.gdshader")
 	_node(water, river, Vector3(0, -0.45, 0))
+	crater_materials.assign([ground_material, river])
 	_slab(_solid(materials.rock, 0.7, Color(0.85, 0.83, 0.8)))
 	_rocks(_solid(materials.rock, 0.8, Color(0.8, 0.8, 0.78)))
 	_trees(_solid(materials.bark, 0.9, Color.WHITE, 1.0))
@@ -285,6 +287,7 @@ func _grass() -> void:
 	material.shader = load("res://weather/shaders/foliage.gdshader")
 	material.set_shader_parameter("textured", 0.0)
 	material.set_shader_parameter("tint", Color(0.36, 0.41, 0.2))
+	crater_materials.append(material)
 	var spots: Array[Transform3D] = []
 	while spots.size() < 11000:
 		var x := _rng.randf_range(-18.0, 16.0)

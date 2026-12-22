@@ -10,6 +10,9 @@ signal thunder(distance: float, loudness: float)
 signal puddle_formed(at: Vector3, liters: float)
 signal puddle_dried(at: Vector3)
 signal rare_event(id: StringName, data: Dictionary)
+## Niveaux 0..1 pour le son, émis quand ils bougent d'au moins 0,01.
+signal rain_level(level: float)
+signal wind_level(level: float)
 
 const Globals := preload("globals.gd")
 const State := preload("state.gd")
@@ -41,6 +44,8 @@ var _pending: Array = []  # [secondes restantes, distance]
 var _raining := 0.0  # minutes de pluie récentes (arc-en-ciel)
 var _clock := 0.0
 var _night_rolled := -1
+var _sent_rain := -1.0
+var _sent_wind := -1.0
 
 
 func setup(seed_value: int, site_name: String, day_of_year := 100.0, hour_of_day := 16.0) -> void:
@@ -259,3 +264,10 @@ func _publish() -> void:
 	Globals.put(&"wx_temp", s.temperature)
 	Globals.put(&"wx_flash", flash * (0.6 + 0.4 * sin(_clock * 60.0)))
 	Globals.put(&"wx_river", s.river_rise)
+	if absf(s.rain - _sent_rain) >= 0.01 or (s.rain == 0.0 and _sent_rain != 0.0):
+		_sent_rain = s.rain
+		rain_level.emit(s.rain)
+	var wind := clampf(s.wind_speed * (0.7 + 0.6 * gust) / 20.0, 0.0, 1.0)
+	if absf(wind - _sent_wind) >= 0.01:
+		_sent_wind = wind
+		wind_level.emit(wind)

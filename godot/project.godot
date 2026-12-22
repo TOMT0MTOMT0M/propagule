@@ -85,3 +85,74 @@ choose_3={
 [rendering]
 
 renderer/rendering_method="forward_plus"
+
+[shader_globals]
+
+wx_wetness={
+"type": "float",
+"value": 0.0
+}
+wx_rain={
+"type": "float",
+"value": 0.0
+}
+wx_snowfall={
+"type": "float",
+"value": 0.0
+}
+wx_snow={
+"type": "float",
+"value": 0.0
+}
+wx_snow_depth={
+"type": "float",
+"value": 0.0
+}
+wx_puddle={
+"type": "float",
+"value": 0.0
+}
+wx_ice={
+"type": "float",
+"value": 0.0
+}
+wx_cloud={
+"type": "float",
+"value": 0.0
+}
+wx_fog={
+"type": "float",
+"value": 0.0
+}
+wx_gust={
+"type": "float",
+"value": 0.0
+}
+wx_temp={
+"type": "float",
+"value": 15.0
+}
+wx_flash={
+"type": "float",
+"value": 0.0
+}
+wx_river={
+"type": "float",
+"value": 0.0
+}
+wx_wind={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+wx_frame={
+"type": "vec3",
+"value": Vector3(0, 0, 64)
+}
+wx_height_map={
+"type": "sampler2D",
+"value": ""
+}
+wx_track_map={
+"type": "sampler2D",
+"value": ""
+}

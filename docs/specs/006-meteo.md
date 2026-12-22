@@ -13,7 +13,7 @@ Une météo qui change selon le site et la saison, se voit (pluie, neige, brouil
 **À porter en Rust** : le directeur est une règle de jeu (« les règles vivent en Rust »). Il est en GDScript le temps de la preuve ; le serveur enverra ensuite `State` dans ses `Snapshot`, les événements dans ses `Event`. Le déterminisme n'est pas garanti en l'état (flottants, pas de temps variable).
 
 ## Interface : paramètres globaux de shader
-Ajoutés à l'exécution par `weather/globals.gd` (`Globals.ensure()` avant de charger un shader qui les lit). Pour l'éditeur, les déclarer aussi dans `project.godot`, section `[shader_globals]` (non fait : hors périmètre).
+Déclarés avec des valeurs neutres dans `project.godot` (`[shader_globals]`) : toute scène peut les lire. Les trois textures y sont sans image ; `Globals.ensure()` pose les neutres (sol à -10 000 m, aucune trace). Un décor qui fournit sa carte appelle `ensure()` (ou ajoute le nœud météo) **avant** de la poser.
 
 | Global | Type | Sens |
 |---|---|---|
@@ -38,8 +38,21 @@ Fournis **par le décor** à la météo (pluie, impacts, neige et abri s'en serv
 | `wx_frame` | vec3 | centre x, centre z, côté en mètres de la carte |
 | `wx_track_map` | sampler2D RF | enfoncement 0..1 des traces (`weather/tracks.gd`) |
 
+## Ajouter la météo à une scène
+```gdscript
+var weather: Node3D = preload("res://weather/weather_director.tscn").instantiate()
+weather.site = "marais_affaisse"; weather.automatic = false  # réglages avant add_child
+add_child(weather)                       # suit la caméra active ; `weather.camera` pour l'imposer
+weather.set_ground(func(x, z): return terrain_height(x, z), Vector2.ZERO, 64.0)  # carré couvert, en m
+weather.set_season(1); weather.set_hour(18.0)        # 0 printemps ... 3 hiver
+weather.force("thunder")  # clear cloudy overcast precip storm thunder fog rain snow blizzard lightning
+weather.force("aurora")   # aurora rainbow halo meteorite shooting_star meteor_shower
+weather.thunder.connect(func(distance, loudness): pass)  # et rain_level, wind_level (0..1)
+```
+Une scène qui a déjà son `WorldEnvironment` et son soleil (détecté, ou `manage_sky = false`) ne reçoit que les effets : son ciel inclut alors `shaders/sky_phenomena.gdshaderinc` pour l'aurore, le halo, l'arc et l'éclair. Sans `set_ground`, pas d'éclaboussures ni de chasse-neige. Le sol du décor lit les `wx_*` lui-même.
+
 ## Signaux du directeur
-`weather_changed(kind)`, `storm_started(kind)`, `storm_ended`, `lightning_struck(at, distance, thunder_delay)`, `thunder(distance, loudness)` (après le délai, à 343 m/s, pour le son), `puddle_formed(at, liters)`, `puddle_dried(at)`, `rare_event(id, data)`.
+`weather_changed(kind)`, `storm_started(kind)`, `storm_ended`, `lightning_struck(at, distance, thunder_delay)`, `thunder(distance, loudness)` (après le délai, à 343 m/s, pour le son), `rain_level(level)` et `wind_level(level)` (0..1, rafales comprises, à chaque variation d'au moins 0,01 ; pour le son), `puddle_formed(at, liters)`, `puddle_dried(at)`, `rare_event(id, data)`.
 
 ## Conséquences de jeu (données, aucune règle côté Godot)
 `director.gameplay()` : `drinkable` (flaques : position, litres, gelée), `slippery` 0..1, `visibility_m`, `energy_cost` (facteur dû au froid, au vent et à l'eau), `track_depth_m`, `river_rise_m`.
@@ -55,10 +68,13 @@ Fournis **par le décor** à la météo (pluie, impacts, neige et abri s'en serv
 | Arc-en-ciel | pluie qui vient de cesser, soleil entre 2 et 42°, trouées | dès que possible |
 
 ## Références
-Aucune photo consultée sur le web pour ce prototype : observations de culture générale (sol mouillé plus sombre et plus lisse, flaques dans les creux ; neige bleutée dans l'ombre, scintillante au soleil, fondant en plaques ; aurore verte à la base, violette en haut, en rideaux striés ; halo à 22°, arc à 42° du point antisolaire). À refaire avec `/reference` avant la passe de finition.
+Passe du 22/12 : coup d'œil aux vignettes de Wikimedia Commons (poussière d'explosion au sol : volutes opaques, dessus clair, dessous sombre, jupe basse qui s'étale) ; pas de fiche `docs/references/`, rien de téléchargé. Le reste vient d'observations de culture générale (sol mouillé plus sombre et plus lisse, flaques dans les creux ; neige bleutée dans l'ombre, scintillante au soleil, fondant en plaques ; aurore verte à la base, violette en haut, en rideaux striés ; halo à 22°, arc à 42° du point antisolaire). À refaire avec `/reference` avant la passe de finition.
 
 ## Hors champ
 Lune réelle, ombres de nuages sur le sol, son, traces des vraies créatures, météo sous l'eau et en phase cellule.
+
+## Reste faible (22/12/2026)
+Ronds de pluie fins mais presque effacés par FSR 2 (pas de vecteurs de mouvement) ; blocs éjectés anguleux et sombres ; boule de feu en taches ; pas de congères au pied des objets ; nuages toujours en bruit 2D (le ciel du paysage doit les remplacer).
 
 ## Critères
 - `weather_proof.tscn` démarre sans `SCRIPT ERROR`, `SHADER ERROR` ni `ERROR:`.

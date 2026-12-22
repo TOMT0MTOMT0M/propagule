@@ -1,9 +1,10 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled;
 // Traits de pluie : un nombre fixe de quads replié dans une boîte qui suit la caméra.
+// Une goutte fait 2 mm et file 1/60 s ; plus fine qu'un pixel, elle garde un pixel et perd en opacité.
 #include "common.gdshaderinc"
 
-uniform vec3 box = vec3(24.0, 16.0, 24.0);
+uniform vec3 box = vec3(14.0, 10.0, 14.0);
 uniform float light = 1.0;
 
 varying float fade;
@@ -17,11 +18,14 @@ void vertex() {
 	p = mod(p - center + box * 0.5, box) + center - box * 0.5;
 	vec3 along = normalize(vel);
 	vec3 to_cam = CAMERA_POSITION_WORLD - p;
-	vec3 side = normalize(cross(along, to_cam));
-	float len = 0.18 + 0.2 * seed.y;
-	vec3 world = p + side * VERTEX.x * 0.008 + along * VERTEX.y * len;
 	float d = length(to_cam);
-	fade = smoothstep(0.5, 1.8, d) * smoothstep(box.x * 0.7, box.x * 0.25, d) * wx_open(p);
+	vec3 side = normalize(cross(along, to_cam));
+	float len = length(vel) / 60.0 * (0.9 + 0.5 * seed.y);
+	float pixel = d * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
+	float width = max(0.002, pixel * 1.1);
+	vec3 world = p + side * VERTEX.x * width + along * VERTEX.y * len;
+	fade = smoothstep(0.35, 1.2, d) * smoothstep(box.x * 0.75, box.x * 0.3, d) * wx_open(p);
+	fade *= clamp(sqrt(0.002 / width) * 1.3, 0.4, 1.0);
 	float ground = textureLod(wx_height_map, wx_uv(p.xz), 0.0).r;
 	fade *= step(ground, p.y);
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world, 1.0);
@@ -29,6 +33,6 @@ void vertex() {
 
 void fragment() {
 	float edge = 1.0 - abs(UV.x * 2.0 - 1.0);
-	ALBEDO = vec3(0.55, 0.62, 0.72) * (light + wx_flash * 3.0);
-	ALPHA = edge * sin(UV.y * PI) * fade * 0.34;
+	ALBEDO = vec3(0.62, 0.68, 0.78) * (light + wx_flash * 3.0);
+	ALPHA = edge * sin(UV.y * PI) * fade * 0.42;
 }
