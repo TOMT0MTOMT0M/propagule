@@ -8,6 +8,7 @@ extends Node
 ##   director.set_depth(0.5)           0 surface claire .. 1 obscurité
 ##   director.set_site(&"brine")       couleur d'eau du lieu de naissance (et sa profondeur)
 ##   director.set_effort(true, 0.0)    à chaque image : effort en cours, secondes d'attente
+##   director.set_energy(0.8)          à chaque image : réserve du joueur, le pouls la suit
 ##   director.play_bite(2, 3)          sorte de nourriture (4 : proie), bouchées d'affilée
 ##   director.play_event("eat")        voir EVENTS ; "tier_up" et "death" sont mis en scène
 
@@ -37,8 +38,14 @@ const EVENTS := {
 	"hit": [2, Buses.SFX, -4.0, 1.5, false],
 	"death": [0, Buses.SFX, -2.0, 0.0, true],
 	"place_organelle": [0, Buses.SFX, -6.0, 0.0, true],
-	"ui_hover": [0, Buses.UI, -20.0, 0.6, false],
-	"ui_confirm": [0, Buses.UI, -12.0, 0.0, false],
+	"shell_clap": [4, Buses.SFX, -7.0, 1.2, false],
+	"pulse": [2, Buses.SFX, -19.0, 0.2, true],
+	"draft_offer": [0, Buses.UI, -16.0, 0.3, false],
+	"sigh": [0, Buses.SFX, -23.0, 1.0, false],
+	"brush": [3, Buses.SFX, -23.0, 2.5, false],
+	"ui_hover": [0, Buses.UI, -25.0, 0.0, false],
+	"ui_accept": [0, Buses.UI, -15.0, 0.0, false],
+	"ui_back": [0, Buses.UI, -16.0, 0.0, false],
 }
 
 ## Déplacement de la tonique à chaque palier ; la suite tourne sans s'éloigner.
@@ -48,7 +55,20 @@ const BITES: Array[String] = ["eat_crumb", "eat_fiber", "eat_drop", "eat_pearl",
 ## Série : nombre de bouchées à partir duquel la matière s'épaissit d'un cran.
 const CHAIN_STEPS: Array[int] = [3, 6, 10]
 ## Ce qui ne s'efface jamais devant le danger, et de combien le reste recule (dB).
-const ALERTS: Array[String] = ["hit", "graze", "death"]
+## L'interface (bus Ui) ne recule pas non plus : un menu ne dépend pas du chasseur.
+const ALERTS: Array[String] = ["hit", "graze", "death", "shell_clap", "pulse"]
+## La tension monte par paliers : calme, présence, poursuite, au contact. Seuils de montée sur
+## le danger reçu ; on ne redescend qu'un peu en dessous.
+const TENSION_STEPS: Array[float] = [0.0, 0.35, 0.65, 1.0]
+const TENSION_UP: Array[float] = [0.0, 0.08, 0.42, 0.78]
+const TENSION_SLACK := 0.06
+## Une poursuite s'arrête dans les règles au bout de 4 s : passé ce temps sans que la menace
+## monte d'un palier, l'oreille s'habitue et la tension retombe.
+const TIRE_AFTER := 4.0
+const TIRE_FADE := 4.0
+const TIRED_SHARE := 0.45
+## Délai minimal entre deux frôlements (s).
+const BRUSH_GAP := 1.0
 const DANGER_DUCK := Buses.DANGER_DUCK
 ## Couleur d'eau par site : profondeur, hauteur du fond, bulles, grésil, ouverture du filtre.
 ## Valeurs plus grandes pour "bulles" et "grésil" : plus d'événements.
@@ -91,6 +111,26 @@ var _bursting := false
 var _longest_wait := 0.1
 var _next_pant := 0.0
 var _last_variant := {}
+var _panted := false
+var _next_brush := 0.0
+
+## Tension : palier entendu, plus haut palier de la poursuite en cours, durée de celle-ci.
+var _step := 0
+var _peak_step := 0
+var _strain := 0.0
+var _calm := 0.0
+
+## Réserve du joueur, -1 tant que `set_energy` n'est pas appelé (pas de pouls).
+var _energy := -1.0
+var _energy_heard := 1.0
+var _energy_fed := -10.0
+var _next_beat := 0.0
+var _alive := true
+
+## Bouchées en série : 0 isolée, 1 rafale serrée.
+var _series := 0.0
+var _last_bite := -10.0
+var _chain_level := -1
 
 var _next_bubble := 1.0
 var _next_crackle := 2.0
@@ -151,6 +191,16 @@ func set_depth(value: float) -> void:
 	_depth_goal = clampf(value, 0.0, 1.0)
 
 
+## Réserve du joueur, 0..1, à chaque image. Le pouls est lent et plein quand elle est haute,
+## rapide, faible et irrégulier quand elle est basse ; le danger n'en change que le niveau.
+## Sans appel depuis une demi-seconde (pause, menu), le pouls se tait.
+func set_energy(value: float) -> void:
+	if _energy < 0.0:
+		_energy_heard = clampf(value, 0.0, 1.0)
+	_energy = clampf(value, 0.0, 1.0)
+	_energy_fed = _clock
+
+
 ## Un site inconnu (départ direct en partie) garde l'eau claire par défaut.
 func set_site(site: StringName) -> void:
 	if not SITES.has(site):
@@ -165,6 +215,10 @@ func set_effort(bursting: bool, wait: float) -> void:
 		play_event("effort")
 		_longest_wait = 0.1
 	_bursting = bursting
+	# L'effort est passé et la poche a fini de récupérer : un dernier souffle, très bas.
+	if _panted and not bursting and wait <= 0.0:
+		_panted = false
+		play_event("sigh")
 	if bursting or wait <= 0.0:
 		_next_pant = _clock + 0.15
 		return
@@ -172,19 +226,31 @@ func set_effort(bursting: bool, wait: float) -> void:
 	var left := wait / _longest_wait
 	if _clock >= _next_pant and left > 0.15:
 		play_event("pant", left)
-		_next_pant = _clock + lerpf(1.1, 0.5, left) * _rng.randf_range(0.85, 1.2)
+		_panted = true
+		_next_pant = _clock + lerpf(1.35, 0.68, left) * _rng.randf_range(0.85, 1.2)
 
 
 ## Une bouchée : sa matière, une poussière au hasard, et l'épaisseur de la série.
+## Des bouchées qui se suivent de près baissent et perdent leur poussière : pas de mitraillette.
 func play_bite(kind: int, streak := 1, strength := 1.0) -> void:
-	play_event(BITES[clampi(kind, 0, BITES.size() - 1)], strength)
-	play_event("grain", _rng.randf_range(0.4, 1.0))
+	var since := _clock - _last_bite
+	_last_bite = _clock
+	_series = maxf(0.0, _series - since * 0.6)
+	var crowd := _series
+	_series = minf(1.0, _series + 0.3)
+	var trim := -6.0 * crowd
+	var bend := _rng.randf_range(-1.2, 1.2) * crowd
+	_emit(BITES[clampi(kind, 0, BITES.size() - 1)], strength, 0, trim, bend)
+	if since > 0.12 and _rng.randf() > 0.6 * crowd:
+		_emit("grain", _rng.randf_range(0.4, 1.0), 0, trim - 2.0 * crowd)
 	var level := -1
 	for step in CHAIN_STEPS:
 		if streak >= step:
 			level += 1
-	if level >= 0:
-		play_event("chain", 0.6 + 0.2 * level, level)
+	# La matière de série ne sonne qu'au passage d'un cran, puis une fois sur quatre.
+	if level > _chain_level or (level >= 0 and streak % 4 == 0):
+		_emit("chain", 0.6 + 0.2 * level, level, trim * 0.5)
+	_chain_level = level
 
 
 func is_bank_ready() -> bool:
@@ -194,6 +260,14 @@ func is_bank_ready() -> bool:
 ## `strength` 0..1 module le volume (grosse ou petite proie, choc léger ou fort).
 ## `level` : épaisseur, pour les sons rangés par crans ("chain").
 func play_event(event: String, strength := 1.0, level := 0) -> void:
+	_emit(event, strength, level)
+
+
+## `trim` (dB) et `bend` (demi-tons) : retouches internes d'une occurrence.
+func _emit(event: String, strength: float, level: int, trim := 0.0, bend := 0.0) -> void:
+	# Ancien nom encore employé par le jeu.
+	if event == "ui_confirm":
+		event = "ui_accept"
 	if not EVENTS.has(event):
 		push_warning("SoundDirector: unknown event '%s'" % event)
 		return
@@ -201,20 +275,29 @@ func play_event(event: String, strength := 1.0, level := 0) -> void:
 		"tier_up":
 			_begin_tier()
 		"death":
+			_alive = false
 			_begin_hush(0.92, 3.5, 5.0)
+		"rebirth":
+			_alive = true
 		"hit":
-			_begin_hush(0.45 * strength, 0.1, 0.9)
+			_begin_hush(0.45 * strength, 0.1, 1.3)
+		"shell_clap":
+			_begin_hush(0.25 * strength, 0.05, 0.8)
+		"brush":
+			if _clock < _next_brush:
+				return
+			_next_brush = _clock + BRUSH_GAP
 	var spec: Array = EVENTS[event]
 	var sound := event
 	if spec[0] > 0:
 		sound = "%s_%d" % [event, level * int(spec[0]) + _pick(event, spec[0])]
-	var pitch := _rng.randf_range(-spec[3], spec[3])
+	var pitch := _rng.randf_range(-spec[3], spec[3]) + bend
 	if spec[4]:
 		pitch += _root
 	var db: float = spec[2] + linear_to_db(lerpf(0.35, 1.0, clampf(strength, 0.0, 1.0)))
-	if not ALERTS.has(event):
+	if spec[1] != Buses.UI and not ALERTS.has(event):
 		db -= DANGER_DUCK * _danger
-	_play(sound, spec[1], db, pitch)
+	_play(sound, spec[1], db + trim, pitch)
 
 
 ## Une variante au hasard, jamais deux fois de suite la même.
@@ -235,12 +318,56 @@ func _process(delta: float) -> void:
 		if not _bank.is_complete():
 			return
 		_start_loops()
-	_danger = lerpf(_danger, _danger_goal, 1.0 - exp(-delta * 1.6))
+	_update_tension(delta)
 	_size = lerpf(_size, _size_goal, 1.0 - exp(-delta * 0.5))
 	_depth = lerpf(_depth, _depth_goal, 1.0 - exp(-delta * 0.7))
 	_update_hush(delta)
 	_update_mix(delta)
 	_update_life()
+	_update_pulse(delta)
+
+
+## `_danger` est la tension entendue, pas la distance au chasseur : elle prend des paliers, et
+## retombe quand la même poursuite s'éternise (le chasseur s'essouffle).
+func _update_tension(delta: float) -> void:
+	while _step < 3 and _danger_goal > TENSION_UP[_step + 1]:
+		_step += 1
+	while _step > 0 and _danger_goal < TENSION_UP[_step] - TENSION_SLACK:
+		_step -= 1
+	if _step > _peak_step:
+		# La menace monte pour de bon : l'habitude repart presque de zéro.
+		_peak_step = _step
+		_strain = minf(_strain, TIRE_AFTER * 0.5)
+	if _step == 0:
+		_calm += delta
+		_strain = move_toward(_strain, 0.0, delta * 2.0)
+		if _calm > 1.5:
+			_peak_step = 0
+	else:
+		_calm = 0.0
+		_strain = minf(_strain + delta, TIRE_AFTER + TIRE_FADE)
+	var tired := smoothstep(TIRE_AFTER, TIRE_AFTER + TIRE_FADE, _strain)
+	var goal := TENSION_STEPS[_step] * lerpf(1.0, TIRED_SHARE, tired)
+	var speed := 1.8 if goal > _danger else 0.8
+	_danger = lerpf(_danger, goal, 1.0 - exp(-delta * speed))
+
+
+## Le pouls suit la réserve du joueur ; le danger n'en monte que le niveau.
+func _update_pulse(delta: float) -> void:
+	if _energy < 0.0 or not _alive or _clock - _energy_fed > 0.5:
+		return
+	_energy_heard = lerpf(_energy_heard, _energy, 1.0 - exp(-delta * 1.5))
+	if _clock < _next_beat:
+		return
+	var full := smoothstep(0.15, 0.7, _energy_heard)
+	var trim := lerpf(-4.0, 0.0, full) + 5.0 * _danger
+	_emit("pulse", 1.0, 0 if full >= 0.5 else 1, trim, 3.0 * (1.0 - full))
+	var uneven := lerpf(0.22, 0.03, full)
+	var period := lerpf(0.8, 1.75, full) * _rng.randf_range(1.0 - uneven, 1.0 + uneven)
+	# Presque à vide, un battement manque de temps en temps.
+	if full < 0.2 and _rng.randf() < 0.12:
+		period *= 1.8
+	_next_beat = _clock + period
 
 
 func _start_loops() -> void:
@@ -341,15 +468,15 @@ func _update_life() -> void:
 			_rng.randf_range(-19.0, -9.0),
 			_rng.randf_range(-6.0, 4.0)
 		)
-		_next_voice = _clock + _gap(11.0, 2.5, 30.0) * lerpf(1.0, 2.0, _danger)
+		_next_voice = _clock + _gap(13.0, 3.0, 34.0) * lerpf(1.0, 2.0, _danger)
 	if _clock >= _next_creak:
 		_play(
 			"creak_%d" % (_rng.randi() % 4),
 			Buses.AMBIENCE,
-			_rng.randf_range(-24.0, -14.0) + 6.0 * _danger,
+			_rng.randf_range(-24.0, -14.0) + 4.0 * _danger,
 			_rng.randf_range(-7.0, 3.0)
 		)
-		_next_creak = _clock + _gap(14.0, 2.0, 34.0) * lerpf(1.0, 0.35, _danger)
+		_next_creak = _clock + _gap(15.0, 2.5, 36.0) * lerpf(1.0, 0.5, _danger)
 	if _clock >= _next_far:
 		_play(
 			"far_%d" % (_rng.randi() % 2),
