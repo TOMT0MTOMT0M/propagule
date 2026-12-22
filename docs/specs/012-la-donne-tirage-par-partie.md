@@ -161,7 +161,7 @@ Relief tiré par partie, sites nouveaux, règles des trois chasseurs manquants, 
 | Crue | plan d'eau + 300 mm, nager coûte 300 au lieu de 200, mares croupies rincées |
 | Étiage | plan d'eau − 300 mm, nager coûte 150, détente de l'Affût 3,6 m au lieu de 5,2 |
 | Floraison | plantes : + 40 % de faim rendue |
-| Troupeau | de 90 à 240 s : bruit du joueur et ouïe à 50 %, aucun chasseur n'ouvre d'assaut |
+| Troupeau | de 90 à 210 s : bruit du joueur et ouïe à 50 %, aucun chasseur n'ouvre d'assaut |
 | Carcasse | la Coureuse y passe une ronde sur deux (places de `Build.carrion`) |
 | Éclosion d'insectes | plantes : + 40 % pour le mêle-tout seul |
 | Gel précoce | froid 30 s avant le crépuscule, × 1,25 (sans pousser la rigueur au-delà de 160) |
@@ -171,3 +171,16 @@ Relief tiré par partie, sites nouveaux, règles des trois chasseurs manquants, 
 `Shore::water_shift()` dit de combien déplacer l'eau ; la règle ne l'ajoute pas à `Senses::depth`, qui doit venir de l'eau déplacée. `Shore::herd_passing()` dit quand le troupeau passe. Aucun événement ne raccourcit une annonce (testé pour les 17, avec reprise de sauvegarde).
 
 **Manque** : pont pour ces deux lectures ; plan d'eau, courant doublé, gué fermé, blocs de l'éboulis, corps de la carcasse, troupeau et annonces à l'écran et au son ; places de la carcasse à passer dans `carrion` le jour venu ; fuite des chasseurs à l'impact de la météorite (la règle ne connaît pas l'heure de l'impact). Les effets jouent dès que le pont est reconstruit, même si l'événement n'est pas encore montré.
+
+## Chasseurs présents et ration, écrit le 22/12
+
+Retour d'essai de Tom : « chasseurs absents ». `DEAL_VERSION` passe à 2 (les plantes garanties changent ; le tirage des chasseurs, de l'année et des événements est le même). Valeurs provisoires :
+
+- **Rondes** : hors de sa garde, la Coureuse sort de 0 à 120 s, de 210 à 270, de 390 à 450 et de 540 à 600. Jamais plus de 120 s sans chasseur en garde, chaque jour. Le troupeau, qui écarte tout le monde, passe de 90 à 210 s au lieu de 240.
+- **Premier répit** : au jour 1, avec un `Cast`, 45 s au lieu de 90 ; 60 s au lieu de 120 en Calme, 60 s aussi en accueil. Durée d'annonce, de charge et vitesse engagée inchangées.
+- **Ration** : les plantes garanties atteignables couvrent deux journées de `DAY_HUNGER` (12 420) au lieu d'une, car le trot coûte 110 % et la course 220 %. Le nombre total de plantes n'a pas bougé : il couvre au moins 6,9 journées.
+- Sans `Cast`, rien ne change (journées témoins identiques).
+
+Tests : `some_hunter_is_always_about` (200 graines, 5 jours, avec et sans Affût et Aplomb dessinés), `the_first_meeting_comes_early_and_can_be_fled` (200 graines), `the_leanest_day_still_feeds` (200 graines, 5 jours).
+
+**Reste** : les biais de météo ne valent toujours que pour le matin (côté Godot).

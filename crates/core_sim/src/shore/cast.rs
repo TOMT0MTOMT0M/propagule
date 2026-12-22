@@ -11,6 +11,14 @@ use super::{Kind, Shore, Temper, DAWN, DUSK, NIGHT, SECOND};
 use crate::deal::{Deal, Event, Hunter, Watch};
 use crate::Vec2;
 
+/// Rondes de la Coureuse hors de sa garde : elle seule est de toutes les parties, dès le jour 1 et
+/// toujours dessinée. Quelle que soit la garde tirée et le troupeau (`omens.rs`), jamais plus de
+/// 120 s sans personne. En secondes, début compris, fin exclue.
+const ROUNDS: [(u32, u32); 4] = [(0, 120), (210, 270), (390, 450), (540, 600)];
+/// Répit du premier matin avec la Donne, puis quand la partie est douce : sans lui, 90 et 120 s.
+/// Une première rencontre reste possible avant 90 s ; l'annonce garde toute sa durée.
+const FIRST_GRACE: [u32; 2] = [45 * SECOND, 60 * SECOND];
+
 /// Ce que la Donne dit de la journée à la rive.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Cast {
@@ -69,9 +77,20 @@ impl Watch {
     }
 }
 
+impl Hunter {
+    /// Dehors à cette heure : dans sa garde, ou pour la Coureuse dans une de ses rondes.
+    pub fn on_duty(&self, clock: u32) -> bool {
+        let round = |(from, to): (u32, u32)| (from * SECOND..to * SECOND).contains(&clock);
+        self.watch.covers(clock) || self.kind == Kind::Runner && ROUNDS.into_iter().any(round)
+    }
+}
+
 impl Shore {
     /// Donne à la rive les chasseurs de la partie. À appeler juste après `new` ou `load`.
     pub fn set_cast(&mut self, cast: Cast) {
+        if self.config.day <= 1 {
+            self.quiet = self.quiet.min(FIRST_GRACE[usize::from(cast.gentle)]);
+        }
         self.cast = Some(cast);
     }
 
@@ -96,7 +115,7 @@ impl Shore {
             && !(kind == Kind::Sky && night)
             && !self.held_back(kind)
             && (cast.hunter(kind))
-                .is_some_and(|h| self.config.day.max(1) >= h.enters && h.watch.covers(self.clock))
+                .is_some_and(|h| self.config.day.max(1) >= h.enters && h.on_duty(self.clock))
     }
 
     /// Patience de ce chasseur, en pour cent. Rien sans Donne.

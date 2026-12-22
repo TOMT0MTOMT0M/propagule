@@ -20,7 +20,8 @@ use crate::Vec2;
 const WATER_SHIFT: i32 = 300;
 /// Le troupeau passe entre ces deux heures.
 const HERD_COMES: u32 = 90 * SECOND;
-const HERD_GONE: u32 = 240 * SECOND;
+/// Deux minutes, pas plus : la rive n'est jamais plus longtemps sans chasseur (`cast.rs`).
+const HERD_GONE: u32 = 210 * SECOND;
 /// Dans la brume, on ne voit pas plus loin ; l'Affût couché, lui, se devine de plus près encore.
 const MIST_SIGHT: [i32; 3] = [15_000, 8_000, 15_000];
 /// Le gel précoce : le froid vient plus tôt, mord plus fort, sans pousser au-delà de `FROST_MOST`

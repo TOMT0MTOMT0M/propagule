@@ -18,7 +18,7 @@ use crate::sites::site_number;
 use crate::Rng;
 
 /// À incrémenter dès qu'un tirage ou une table change : une partie en cours garde sa version.
-pub const DEAL_VERSION: u32 = 1;
+pub const DEAL_VERSION: u32 = 2;
 
 /// Les suites de nombres, une par domaine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -342,6 +342,10 @@ const SHARES: [i32; 3] = [40, 35, 25];
 /// Le premier jour, de quoi manger à moins de tant de secondes de course. Les distances sont à vol
 /// d'oiseau : seuls trois quarts du rayon comptent, le reste va aux détours.
 const NEAR_SECONDS: i32 = 40;
+/// Faim que les plantes garanties couvrent. `DAY_HUNGER` est celle d'un corps qui marche à peine :
+/// le trot coûte 110 %, la course 220 %, et le mêle-tout ne tire que 80 % d'une plante. Deux
+/// journées, soit dix plantes, couvrent un effort moyen de 160 % chez le mêle-tout.
+const RATION: i32 = DAY_HUNGER * 2;
 /// Course supposée quand le corps n'est pas donné, en dm/s.
 const PACE: i32 = 35;
 
@@ -668,7 +672,7 @@ fn lead(order: &mut [u32], list: &[Candidate], fits: impl Fn(&Candidate) -> bool
 }
 
 /// Met en tête de chaque sorte, à tour de rôle, assez de plantes qui conviennent pour manger une
-/// journée. Rend combien par sorte, et si cela suffit.
+/// journée ([`RATION`]). Rend combien par sorte, et si cela suffit.
 fn ration(
     orders: &mut [Vec<u32>; 3],
     plants: &[Vec<Candidate>; 3],
@@ -679,7 +683,7 @@ fn ration(
     loop {
         let before = food;
         for kind in 0..3 {
-            if food >= DAY_HUNGER {
+            if food >= RATION {
                 return (counts, true);
             }
             if lead(&mut orders[kind][counts[kind]..], &plants[kind], fits) {
@@ -758,7 +762,7 @@ mod tests {
         // `DEAL_VERSION`, puis les remplacer.
         assert_eq!(
             first,
-            [0xd7c0_994c_6155_e963, 0x9724_d616_2684_6427],
+            [0xeec4_7348_3d4e_79a8, 0x9724_d616_2684_6427],
             "{first:#018x?}"
         );
         assert!(Deal::draw(7, "nowhere", Temper::Brisk, false).is_none());
@@ -807,7 +811,7 @@ mod tests {
                             }
                         }
                     }
-                    assert!(food >= DAY_HUNGER, "{told}: {food}");
+                    assert!(food >= RATION, "{told}: {food}");
                     let sure = |i: &u32| places.springs[*i as usize].reachable;
                     assert!(now.springs.iter().any(sure), "{told}");
                     assert!((2..=3).contains(&now.dens.len()), "{told}");
@@ -817,6 +821,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Autant de plantes que la vraie rive (346), deux cents graines, cinq jours, l'allure la plus
+    /// maigre : il en reste au moins 34, et de quoi manger cinq journées même au mêle-tout.
+    #[test]
+    fn the_leanest_day_still_feeds() {
+        let mut places = places(1);
+        for (list, count) in places.plants.iter_mut().zip([116, 115, 115]) {
+            list.truncate(count);
+        }
+        let (mut fewest, mut leanest) = (usize::MAX, i32::MAX);
+        for seed in 0..200 {
+            let deal = Deal::draw(seed, "low_streets", Temper::Harsh, false).unwrap();
+            for day in 1..=5 {
+                let plants = deal.day(day, &places).plants;
+                let food = |kind: usize| plants[kind].len() as i32 * MEALS[kind].0 * 3;
+                fewest = fewest.min(plants.iter().map(Vec::len).sum());
+                leanest = leanest.min((0..3).map(food).sum());
+            }
+        }
+        assert!(fewest >= 34, "{fewest} plants");
+        assert!(leanest * 80 / 100 >= DAY_HUNGER * 5, "{leanest}");
     }
 
     #[test]

@@ -1,10 +1,11 @@
 //! La rive : froid, chasseurs justes, première mort offerte, chute, chaleur, maladie, sauvegarde.
 
-use core_sim::deal::{Deal, Event, Ground, Hunter, Watch};
+use core_sim::deal::{Candidates, Deal, Event, Ground, Hunter, Watch};
 use core_sim::shore::{
-    Cast, Cause, Kind, Mood, Phase, Senses, Shore, ShoreConfig, ShoreEvent, Source, Temper, NIGHT,
-    SICK_LIMIT, WARNING,
+    speed_bounds, Cast, Cause, Kind, Mood, Phase, Senses, Shore, ShoreConfig, ShoreEvent, Source,
+    Temper, NIGHT, SICK_LIMIT, WARNING,
 };
+use core_sim::sites::SITE_KEYS;
 use core_sim::{Vec2, TICK_HZ};
 
 fn config(seed: u64) -> ShoreConfig {
@@ -554,7 +555,8 @@ fn stroll(shore: &mut Shore, ticks: u32) -> Vec<(Kind, u32, Option<u32>)> {
 #[test]
 fn dealt_hunters_keep_their_day_their_hours_and_their_warning() {
     let mut met = [0; 3];
-    for seed in 0..60 {
+    // L'Affût annonce rarement : moins de graines, et le compte tient au hasard.
+    for seed in 0..90 {
         let temper = [Temper::Calm, Temper::Brisk][seed as usize % 2];
         let site = ["low_streets", "red_pit", "two_water_lake"][seed as usize % 3];
         let deal = Deal::draw(seed, site, temper, seed % 7 == 0).unwrap();
@@ -568,12 +570,102 @@ fn dealt_hunters_keep_their_day_their_hours_and_their_warning() {
                 let hunter = deal.hunters.iter().find(|h| h.kind == by).unwrap();
                 assert!(day >= hunter.enters, "seed {seed}, day {day}, {by:?}");
                 // L'horloge avance avant la chasse : un pas d'écart est admis.
-                assert!(hunter.watch.covers(clock), "seed {seed}, {hunter:?}");
+                assert!(hunter.on_duty(clock), "seed {seed}, {hunter:?}");
                 met[by as usize] += 1;
             }
         }
     }
     assert!(met.iter().all(|count| *count >= 30), "{met:?}");
+}
+
+/// Deux cents graines, cinq jours : jamais plus de 120 s sans chasseur en garde, même quand
+/// l'affichage ne sait montrer que la Coureuse et quel que soit l'événement tiré.
+#[test]
+fn some_hunter_is_always_about() {
+    let mut herds = 0;
+    for seed in 0..200 {
+        let site = SITE_KEYS[seed as usize % SITE_KEYS.len()];
+        let temper = [Temper::Calm, Temper::Brisk, Temper::Harsh][seed as usize % 3];
+        let deal = Deal::draw(seed, site, temper, seed % 7 == 0).unwrap();
+        for day in 1..=5 {
+            let event = deal.day(day, &Candidates::default()).event;
+            herds += u32::from(event == Event::Herd);
+            for drawn in [[false; 2], [true; 2]] {
+                let mut shore = dealt(&deal, day, Some(event));
+                let cast = shore.cast().unwrap().clone();
+                shore.set_cast(Cast { drawn, ..cast });
+                let mut alone = 0;
+                for second in 0..600 {
+                    shore.force_clock(second * TICK_HZ);
+                    let about = [Kind::Runner, Kind::Ambush, Kind::Sky];
+                    let about = about.into_iter().any(|kind| shore.awake(kind));
+                    assert!(
+                        about || second > 0,
+                        "seed {seed}, day {day}: asleep at dawn"
+                    );
+                    alone = if about { 0 } else { alone + 1 };
+                    assert!(
+                        alone <= 120,
+                        "seed {seed}, day {day}, {event:?} at {second}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(herds > 0);
+}
+
+/// Au premier jour de deux cents graines, qui va au-devant de la Coureuse est averti avant 90 s ;
+/// qui file dès l'annonce n'est pas mordu.
+#[test]
+fn the_first_meeting_comes_early_and_can_be_fled() {
+    for seed in 0..200 {
+        let temper = [Temper::Calm, Temper::Brisk, Temper::Harsh][seed as usize % 3];
+        let deal = Deal::draw(seed, "low_streets", temper, seed % 7 == 0).unwrap();
+        let mut shore = dealt(&deal, 1, None);
+        // Gîte de la Coureuse à la distance de la vraie rive : une cinquantaine de mètres.
+        let mut s = Senses {
+            hunter: Vec2 { x: 0, y: 50_000 },
+            ..Senses::default()
+        };
+        let mut warned = None;
+        for tick in 0..120 * TICK_HZ {
+            let fleeing = warned.is_some();
+            s.speed = if fleeing { 8_000 } else { 3_000 };
+            s.running = fleeing;
+            let gap = s.hunter.to(s.player);
+            let step = gap.with_length(s.speed / TICK_HZ as i32);
+            if fleeing {
+                s.player.x += step.x;
+                s.player.y += step.y;
+            } else if gap.length() > 10_000 {
+                s.player.x -= step.x;
+                s.player.y -= step.y;
+            }
+            // En charge, à la plus haute pointe admise pour son corps.
+            s.hunter = match shore.mood() {
+                Mood::Charge => {
+                    let top = speed_bounds(Kind::Runner, 8_000).1;
+                    let step = s.hunter.to(s.player).with_length(top / TICK_HZ as i32);
+                    Vec2 {
+                        x: s.hunter.x + step.x,
+                        y: s.hunter.y + step.y,
+                    }
+                }
+                _ => walk_hunter(&shore, s.hunter),
+            };
+            shore.step(&s);
+            for event in shore.drain_events() {
+                match event {
+                    ShoreEvent::Warned { .. } => warned = warned.or(Some(tick)),
+                    ShoreEvent::Bitten { .. } => panic!("seed {seed}: bitten at {tick}"),
+                    _ => {}
+                }
+            }
+        }
+        let met = warned.unwrap_or_else(|| panic!("seed {seed}: no warning"));
+        assert!(met < 90 * TICK_HZ, "seed {seed}: {met}");
+    }
 }
 
 #[test]
