@@ -83,7 +83,7 @@ void fragment() {
 	color = mix(vec3(grey), color, 1.18);
 	color *= mix(vec3(0.93, 1.0, 1.05), vec3(1.02, 1.0, 0.98), smoothstep(0.1, 0.7, grey));
 	color += vec3(1.0, 0.86, 0.58) * flash;
-	color *= 1.0 - 0.42 * smoothstep(0.18, 1.15, r2);
+	color *= 1.0 - 0.25 * smoothstep(0.18, 1.15, r2);
 	color *= 1.0 - dust(SCREEN_UV / px * unit);
 	if (grain_on) {
 		float grain = hash21(FRAGCOORD.xy + fract(clock * 7.13) * 91.0) - 0.5;

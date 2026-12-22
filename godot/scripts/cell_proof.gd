@@ -7,6 +7,7 @@ extends Node2D
 ## `--off=a,b` (coupe des effets : field, split, glow, grain, lens, giants, grains, membrane,
 ## vacuoles, contacts, engulf, debris, current, sparks, shake, slowmo).
 
+const Contacts := preload("res://scripts/contacts.gd")
 const MockWorld := preload("res://scripts/mock_world.gd")
 const RecipeAtlas := preload("res://scripts/recipe_atlas.gd")
 const CELL_SHADER := preload("res://shaders/cell.gdshader")
@@ -50,17 +51,15 @@ const MEAL_SECONDS := 2.4
 ## Deux prises à moins de ce délai s'enchaînent : chaque effet monte d'un cran.
 const CHAIN_SECONDS := 2.2
 const CHAIN_MAX := 6
-const FAR_GRAINS := 2700
+const FAR_GRAINS := 1600
 const NEAR_GRAINS := 900
 const GRAIN_OCTAVES := 1.6
 const DEBRIS := 120
 ## Texture des déformations : une ligne par cellule dessinée (voir `cell.gdshader`).
 const MAX_CONTACTS := 4
 const MAX_MEALS := 3
-const DEFORM_COLUMNS := MAX_CONTACTS + MAX_MEALS + 2
+const DEFORM_COLUMNS := MAX_CONTACTS + MAX_MEALS + 3
 const DEFORM_ROWS := 256
-## Une membrane ne cède jamais plus que cette part de son rayon.
-const MAX_SQUASH := 0.40
 const GIANTS := 9
 ## Les géants sont trop loin pour garder leur couleur : une ombre bleutée, comme en vrai.
 const GIANT_PIGMENT := Color(0.95, 0.72, 0.58)
@@ -101,6 +100,8 @@ var _player_id := 0
 ## Réserve montrée par la cellule du joueur : -1 affamée, 0 ordinaire, 1 repue.
 var _vigor := 0.0
 var _shake := 0.0
+## 0 vivant, 1 mort : l'objectif perd la mise au point.
+var _loss := 0.0
 var _tier_time := TIER_SECONDS
 var _rng := RandomNumberGenerator.new()
 var _deform := PackedFloat32Array()
@@ -128,6 +129,30 @@ func _ready() -> void:
 	_open_source()
 	_build_layers()
 	_update_view(0.0)
+
+
+func _enter_tree() -> void:
+	get_viewport().size_changed.connect(_fit_screen)
+	_fit_screen.call_deferred()
+
+
+func _exit_tree() -> void:
+	get_viewport().size_changed.disconnect(_fit_screen)
+
+
+## Tout ce qui dépend de la taille de l'image. Appelé aussi quand le monde est en pause.
+func _fit_screen() -> void:
+	if _view_um <= 0.0 or not _backdrop.is_inside_tree():
+		return
+	var screen := get_viewport_rect().size
+	_world.position = screen * 0.5 - _camera / _um_per_px()
+	_world.scale = Vector2.ONE / _um_per_px()
+	_backdrop.size = screen
+	_lens.size = screen
+	_backdrop.material.set_shader_parameter("aspect", screen.x / screen.y)
+	for node: CanvasItem in [_far_grains, _debris, _vestiges, _rods, _near_grains]:
+		node.material.set_shader_parameter("screen", screen)
+		node.material.set_shader_parameter("um_per_px", _um_per_px())
 
 
 func _process(delta: float) -> void:
@@ -387,10 +412,12 @@ func _update_view(delta: float) -> void:
 	_update_zoom(player, delta)
 
 	var screen := get_viewport_rect().size
-	_world.position = screen * 0.5 - _camera / _um_per_px()
-	_world.scale = Vector2.ONE / _um_per_px()
+	_fit_screen()
 	_track_meals(_source.call("food"), player["id"], delta)
-	_find_contacts()
+	_contacts.clear()
+	if not _off.has("contacts"):
+		var half := screen * _um_per_px() * 0.5
+		_contacts = Contacts.find(_shown, _camera, half, _atlas)
 	_draw_cells(player["id"])
 	_draw_food()
 	_draw_sparks(delta)
@@ -398,21 +425,17 @@ func _update_view(delta: float) -> void:
 	_draw_giants(cells, screen)
 	_atlas.flush()
 
-	_backdrop.size = screen
-	_lens.size = screen
 	_backdrop.material.set_shader_parameter("drift", _camera / _view_um)
-	_backdrop.material.set_shader_parameter("aspect", screen.x / screen.y)
 	var blink := sin(PI * clampf(_zoom_time / ZOOM_SECONDS, 0.0, 1.0))
-	_lens.material.set_shader_parameter("defocus", blink * blink * 0.12)
+	_loss = move_toward(_loss, 1.0 if player["id"] == 0 else 0.0, delta * 1.6)
+	_lens.material.set_shader_parameter("defocus", maxf(blink * blink * 0.12, _loss * 0.2))
 	_tier_time = minf(_tier_time + delta, TIER_SECONDS)
 	_lens.material.set_shader_parameter("burst", _tier_time / TIER_SECONDS)
 	for node in _animated_layers():
 		node.material.set_shader_parameter("clock", _clock)
 	_rods.material.set_shader_parameter("player_px", player["radius"] / _um_per_px())
 	for node: CanvasItem in [_far_grains, _debris, _vestiges, _rods, _near_grains]:
-		node.material.set_shader_parameter("screen", screen)
 		node.material.set_shader_parameter("camera_um", _camera)
-		node.material.set_shader_parameter("um_per_px", _um_per_px())
 
 
 func _animated_layers() -> Array[CanvasItem]:
@@ -516,20 +539,22 @@ func _mourn(alive: Dictionary) -> void:
 		# Le pigment est ce qui est absorbé : la couleur vue est ce qui passe.
 		var tone := Color(exp(-pigment.r), exp(-pigment.g), exp(-pigment.b)) * 0.55
 		var radius: float = state["radius"]
-		for i in 42:
+		var mine := id == _player_id
+		var swell := 1.35 if mine else 1.0
+		for i in 90 if mine else 46:
 			if _remains.size() >= MAX_REMAINS:
 				return
-			var cloud := i < 7
+			var cloud := i < (12 if mine else 7)
 			var way := Vector2.from_angle(_rng.randf() * TAU)
 			var reach := _rng.randf_range(0.0, 0.9)
 			var piece := {"kind": KIND_CLOUD if cloud else KIND_SHRED, "tone": tone}
 			piece["pos"] = state["pos"] + way * radius * reach * (0.6 if cloud else 1.0)
 			piece["push"] = way * radius * _rng.randf_range(0.1, 0.9 if not cloud else 0.3)
-			piece["size"] = radius * _rng.randf_range(0.07, 0.20)
+			piece["size"] = radius * swell * _rng.randf_range(0.07, 0.24)
 			if cloud:
 				piece["size"] = radius * _rng.randf_range(0.45, 0.75)
 			piece["age"] = 0.0
-			piece["life"] = REMAINS_SECONDS * _rng.randf_range(0.55, 1.0)
+			piece["life"] = REMAINS_SECONDS * swell * _rng.randf_range(0.55, 1.0)
 			piece["seed"] = _rng.randf()
 			_remains.append(piece)
 
@@ -591,12 +616,12 @@ func _celebrate(player_id: int) -> void:
 	var state: Dictionary = _shown[player_id]
 	state["pulse_speed"] = 1.3
 	state["glow"] = 1.0
-	for i in 54:
-		var angle := TAU * (i + _rng.randf()) / 54.0
+	for i in 22:
+		var angle := TAU * (i + _rng.randf()) / 22.0
 		var way := Vector2.from_angle(angle)
 		var speed: float = state["radius"] * _rng.randf_range(0.7, 2.6)
 		var from: Vector2 = state["pos"] + way * state["radius"]
-		_spark(KIND_MOTE, -1, from, way * speed, _rng.randf_range(0.9, 1.9), 0.0065)
+		_spark(KIND_MOTE, -1, from, way * speed, _rng.randf_range(0.9, 1.9), 0.0045)
 
 
 ## Coups reçus, si la source sait les dire. `strike` peut aussi être appelée de l'extérieur.
@@ -680,7 +705,7 @@ func _start_meal(at: Vector2, luck: float, player_id: int) -> void:
 	state["last_meal"] = _clock
 	var joy: float = float(state["chain"]) / CHAIN_MAX
 	var meal := {"cell": eater, "from": place, "seed": luck, "time": 0.0, "shed": 0}
-	meal["motes"] = roundi(lerpf(7.0, 22.0, joy)) if eater == player_id else 4
+	meal["motes"] = roundi(lerpf(4.0, 10.0, joy)) if eater == player_id else 4
 	_meals.append(meal)
 	state["pulse_speed"] += lerpf(0.45, 0.95, joy)
 	state["glow"] = minf(state["glow"] + lerpf(0.35, 0.65, joy), 1.0)
@@ -726,66 +751,13 @@ func _food_kind(luck: float) -> int:
 	return KIND_DIATOM if luck < 0.86 else KIND_CRYSTAL
 
 
-## Jamais sous cinq pixels : la nourriture doit rester lisible à tous les paliers.
+## Jamais sous neuf pixels (en 1080p) : la nourriture reste lisible à tous les paliers.
 func _food_size(luck: float) -> float:
-	return maxf(FOOD_RADIUS_UM, _um_per_px() * 5.0) * (1.0 + 0.4 * fmod(luck * 17.0, 1.0))
-
-
-## Paires de membranes qui se touchent : chacune reçoit le même plan, la petite cède le plus.
-func _find_contacts() -> void:
-	_contacts.clear()
-	if _off.has("contacts"):
-		return
-	var half := get_viewport_rect().size * _um_per_px() * 0.5
-	var near: Array[Dictionary] = []
-	var widest := 0.0
-	for state: Dictionary in _shown.values():
-		var gap: Vector2 = (state["pos"] - _camera).abs()
-		var margin: float = state["radius"] * 1.4
-		if gap.x < half.x + margin and gap.y < half.y + margin:
-			near.append(state)
-			widest = maxf(widest, state["radius"])
-	near.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["pos"].x < b["pos"].x)
-	for i in near.size():
-		var a := near[i]
-		var at: Vector2 = a["pos"]
-		var radius: float = a["radius"]
-		for j in range(i + 1, near.size()):
-			var b := near[j]
-			var gap: Vector2 = b["pos"] - at
-			if gap.x > (radius + widest) * 1.4:
-				break
-			var reach: float = (radius + b["radius"]) * 1.4
-			if gap.length_squared() < reach * reach and gap != Vector2.ZERO:
-				_press(a, b, gap)
-
-
-func _press(a: Dictionary, b: Dictionary, gap: Vector2) -> void:
-	var angle := gap.angle()
-	var reach_a: float = _atlas.extent(a["row"], angle - a["heading"]) * a["radius"]
-	var reach_b: float = _atlas.extent(b["row"], angle + PI - b["heading"]) * b["radius"]
-	var overlap := reach_a + reach_b - gap.length()
-	if overlap <= 0.0:
-		return
-	# L'une est presque entièrement sur l'autre : ce n'est plus un contact, on relâche.
-	overlap *= 1.0 - smoothstep(1.1, 1.7, overlap / minf(reach_a, reach_b))
-	var share := reach_b / (reach_a + reach_b)
-	_add_contact(a, angle, reach_a, overlap * share)
-	_add_contact(b, angle + PI, reach_b, overlap * (1.0 - share))
-
-
-func _add_contact(state: Dictionary, angle: float, reach: float, cut: float) -> void:
-	var radius: float = state["radius"]
-	var depth := minf(cut, reach * MAX_SQUASH) / radius
-	if depth < 0.002:
-		return
-	var normal := Vector2.from_angle(angle - state["heading"])
-	var list: Array = _contacts.get_or_add(state["id"], [])
-	list.append(Vector4(normal.x, normal.y, reach / radius - depth, minf(depth, 0.35)))
+	return maxf(FOOD_RADIUS_UM, _view_um / 1080.0 * 9.0) * (1.0 + 0.4 * fmod(luck * 17.0, 1.0))
 
 
 ## Remplit la ligne `i` de la texture des déformations.
-func _write_deform(i: int, state: Dictionary, is_player: bool) -> void:
+func _write_deform(i: int, state: Dictionary, is_player: bool, rank: float) -> void:
 	if i >= DEFORM_ROWS:
 		return
 	var start := i * DEFORM_COLUMNS * 4
@@ -808,6 +780,12 @@ func _write_deform(i: int, state: Dictionary, is_player: bool) -> void:
 		_deform[wave] = maxf(_tier_time / TIER_SECONDS, 0.001)
 	_deform[wave + 2] = state["hurt_angle"]
 	_deform[wave + 3] = _vigor if is_player else 0.0
+	# Dernier texel : menace (dite par la source), variété individuelle, rapport de taille.
+	if not is_player:
+		var last := wave + 4
+		_deform[last] = 1.0 if state.get("threat", false) else 0.0
+		_deform[last + 1] = 1.0
+		_deform[last + 2] = rank
 
 
 func _write_meals(row_of: Dictionary) -> void:
@@ -839,12 +817,18 @@ func _draw_cells(player_id: int) -> void:
 	_deform.resize(DEFORM_COLUMNS * DEFORM_ROWS * 4)
 	_deform.fill(0.0)
 	var row_of := {}
+	var own: float = _shown[player_id]["radius"] if _shown.has(player_id) else 0.0
 	for i in ids.size():
 		row_of[ids[i]] = i
 		var state: Dictionary = _shown[ids[i]]
 		var pigment := PLAYER_PIGMENT if ids[i] == player_id else _pigment_of(state)
 		var blur := 0.0
 		if ids[i] != player_id:
+			# Chaque individu a sa nuance, à quinze pour cent près.
+			var s: float = state["seed"]
+			pigment.r *= 1.0 + 0.15 * sin(s * 1.3)
+			pigment.g *= 1.0 + 0.15 * sin(s * 2.7)
+			pigment.b *= 1.0 + 0.15 * sin(s * 4.1)
 			# Un corps bien plus gros que la profondeur de champ n'est jamais tout à fait net.
 			blur = clampf((state["radius"] / (_view_um / VIEW_IN_RADII) - 1.6) * 0.003, 0.0, 0.006)
 		var radius: float = state["radius"] * (1.0 + state["pulse"])
@@ -852,7 +836,8 @@ func _draw_cells(player_id: int) -> void:
 		mesh.set_instance_color(i, Color(pigment, state["radius"]))
 		var data := Color(state["row"], state["effort"], state["beat"], blur)
 		mesh.set_instance_custom_data(i, data)
-		_write_deform(i, state, ids[i] == player_id)
+		var rank: float = state["radius"] / own if own > 0.0 else 1.0
+		_write_deform(i, state, ids[i] == player_id, rank)
 	_write_meals(row_of)
 	var bytes := _deform.to_byte_array()
 	_deform_image.set_data(DEFORM_COLUMNS, DEFORM_ROWS, false, Image.FORMAT_RGBAF, bytes)
@@ -896,6 +881,8 @@ func _draw_food() -> void:
 				)
 				angle += _clock * (0.6 if luck > 0.12 else -0.6)
 			KIND_DIATOM:
+				# La fibre est un fil : allongée, sinon elle se perd parmi les miettes.
+				size *= 1.3
 				angle += sin(_clock * 0.3 + phase) * 1.2
 				at += Vector2.from_angle(angle) * sin(_clock * 1.4 + phase) * size * 0.25
 			KIND_CRYSTAL:
@@ -977,5 +964,5 @@ func _draw_giants(cells: Array, screen: Vector2) -> void:
 		_put_cell(mesh, i, screen * 0.5 + lattice * span, heading, screen.y * 0.42 * zoom)
 		mesh.set_instance_color(i, Color(GIANT_PIGMENT, 12.0))
 		var row := _atlas.row(_giant_recipes[i % _giant_recipes.size()], _source)
-		var data := Color(row, fade * 0.8, fmod(_clock * 0.8 + i, TAU), 0.055 + 0.02 * (i % 3))
+		var data := Color(row, fade * 0.5, fmod(_clock * 0.8 + i, TAU), 0.055 + 0.02 * (i % 3))
 		mesh.set_instance_custom_data(i, data)

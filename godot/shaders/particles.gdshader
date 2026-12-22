@@ -78,7 +78,7 @@ void vertex() {
 		v_at *= vec2(1.0, 0.42);
 		v_px = size;
 		VERTEX = at + mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * v_at * size;
-		v_look = vec3(blur, 0.7 * fade / (1.0 + 2.5 * blur), member.z);
+		v_look = vec3(blur, 0.42 * fade / (1.0 + 2.5 * blur), member.z);
 	} else if (debris) {
 		float pick = fract(seed.x * 73.0 + seed.y * 19.0);
 		float luck = fract(seed.y * 61.0 + seed.x * 7.0);
@@ -183,6 +183,6 @@ void fragment() {
 		float bright = disc * mix(exp(-d * d * 7.0) * 0.8, 0.30, smoothstep(0.0, 0.5, v_look.x));
 		vec3 warm = mix(vec3(0.10, 0.17, 0.17), vec3(0.24, 0.19, 0.10), v_look.z);
 		float a = clamp(dark, 0.0, 1.0);
-		COLOR = vec4(warm * a + vec3(0.95, 0.97, 0.86) * bright, a) * v_look.y;
+		COLOR = vec4(warm * a + vec3(0.95, 0.97, 0.86) * bright, a) * v_look.y * 0.7;
 	}
 }

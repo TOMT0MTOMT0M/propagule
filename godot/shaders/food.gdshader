@@ -7,7 +7,7 @@ render_mode unshaded, blend_premul_alpha;
 
 uniform float clock = 0.0;
 
-const vec3 BACKDROP = vec3(0.60, 0.65, 0.60);
+const vec3 BACKDROP = vec3(0.65, 0.71, 0.68);
 const vec3 GOLD = vec3(1.0, 0.76, 0.34);
 
 varying vec2 v_at;
@@ -24,6 +24,17 @@ float dome(float d) {
 
 float gauss(float x) {
 	return exp(-x * x);
+}
+
+// Bruit de valeur : une matière sans trame.
+float clot(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = smoothstep(0.0, 1.0, p - i);
+	float a = fract(sin(dot(i, vec2(12.99, 78.23))) * 4375.85);
+	float b = fract(sin(dot(i + vec2(1.0, 0.0), vec2(12.99, 78.23))) * 4375.85);
+	float c = fract(sin(dot(i + vec2(0.0, 1.0), vec2(12.99, 78.23))) * 4375.85);
+	float d = fract(sin(dot(i + vec2(1.0), vec2(12.99, 78.23))) * 4375.85);
+	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 
 // Goutte d'huile nacrée : sphère réfringente qui tremblote, bord sombre, point focal vif.
@@ -61,8 +72,7 @@ void crumb(vec2 q, float seed, float aa, vec2 lamp, inout vec3 absorb, inout vec
 				+ 0.10 * sin(7.0 * ang - seed * 40.0));
 		float body = 1.0 - smoothstep(-aa, aa, d);
 		edge = min(edge, d);
-		float speck = 0.5 + 0.5 * sin(v.x * 17.0 + 3.0 * sin(v.y * 11.0) + f * 7.0)
-				* sin(v.y * 19.0 + 3.0 * sin(v.x * 13.0) + seed * 60.0);
+		float speck = smoothstep(0.2, 0.8, clot(v * 7.0 + seed * 40.0 + f * 5.0));
 		float lit = dot(v / rad, lamp);
 		vec3 matter = mix(vec3(0.50, 0.74, 1.10), vec3(0.72, 0.56, 1.00), luck(seed, f + 6.0));
 		// Chaque morceau recouvre le précédent : pas de somme qui vire au noir.
@@ -80,17 +90,17 @@ void fibre(vec2 q, float seed, float aa, vec2 lamp, inout vec3 absorb, inout vec
 	float mid = 0.23 * sin(2.4 * x + p) + 0.07 * sin(5.0 * x - p * 0.6);
 	float slope = 0.55 * cos(2.4 * x + p) + 0.35 * cos(5.0 * x - p * 0.6);
 	float away = (q.y - mid) / sqrt(1.0 + slope * slope);
-	float width = 0.17 * (1.0 - 0.45 * pow(min(abs(x) / 1.5, 1.0), 2.0));
+	float width = 0.25 * (1.0 - 0.45 * pow(min(abs(x) / 1.5, 1.0), 2.0));
 	float d = max(abs(away) - width, abs(x) - 1.45);
 	float body = 1.0 - smoothstep(-aa, aa, d);
 	float wall = body * gauss((d + 0.04) / 0.045);
 	float rung = gauss((fract(x * 2.6 + seed * 9.0) - 0.5) / 0.09) * body;
 	edge = d;
 	absorb += body * vec3(0.16, 0.05, 0.14) + wall * vec3(0.95, 0.62, 0.78) + rung * vec3(0.42, 0.24, 0.34);
-	light += body * vec3(0.80, 0.98, 0.86) * 0.55 * gauss((away + 0.05 * sign(lamp.y)) / 0.07);
+	light += body * vec3(0.80, 0.94, 0.86) * 0.36 * gauss((away + 0.05 * sign(lamp.y)) / 0.07);
 }
 
-// Perle : la rare. Nacre irisée en couches, halo qui bat, deux éclats en orbite.
+// Perle : la rare. Nacre irisée en couches, bord sombre, point focal.
 void pearl(vec2 q, float seed, float aa, vec2 lamp, out vec4 made) {
 	float r = length(q);
 	float d = r - 0.80;
@@ -105,18 +115,10 @@ void pearl(vec2 q, float seed, float aa, vec2 lamp, out vec4 made) {
 	ball += vec3(0.20, 0.26, 0.34) * gauss((r - 0.70) / 0.07) * (1.0 - lit);
 	vec2 hot = q - lamp * 0.34;
 	ball += vec3(1.0) * exp(-dot(hot, hot) * 45.0);
-	ball *= 1.0 - 0.45 * smoothstep(0.66, 0.80, r);
+	ball *= 1.0 - 0.68 * smoothstep(0.58, 0.80, r);
 	float beat = 0.5 + 0.5 * sin(clock * 2.4 + seed * 60.0);
 	float halo = exp(-max(d, 0.0) * (4.6 - 1.6 * beat)) * (1.0 - body) * (1.0 - smoothstep(1.15, 1.65, r));
-	float ring = gauss((r - 1.04 - 0.08 * beat) / 0.028) * 0.45;
-	float sparks = 0.0;
-	for (int k = 0; k < 2; k++) {
-		float a = clock * 1.3 + float(k) * PI + seed * 30.0;
-		vec2 g = q - vec2(cos(a), sin(a)) * 1.12;
-		sparks += exp(-dot(g, g) * 140.0) + 0.4 * exp(-abs(g.x) * 34.0 - abs(g.y) * 7.0)
-				+ 0.4 * exp(-abs(g.y) * 34.0 - abs(g.x) * 7.0);
-	}
-	vec3 glow = vec3(0.74, 0.94, 1.0) * (halo * (0.34 + 0.20 * beat) + ring) + vec3(1.0) * sparks;
+	vec3 glow = vec3(0.74, 0.94, 1.0) * halo * (0.17 + 0.10 * beat);
 	made = vec4(ball * body + glow, body);
 }
 
@@ -142,7 +144,7 @@ void fragment() {
 		// Grain de lumière : point chaud, halo doux, vacille en s'éteignant.
 		float life = smoothstep(0.0, 0.12, t) * (1.0 - t) * (0.8 + 0.2 * sin(clock * 23.0 + seed * 90.0));
 		vec3 glow = GOLD * exp(-r * r * 3.0) * 0.55 + vec3(1.0, 0.95, 0.80) * exp(-r * r * 22.0) * 1.1;
-		COLOR = vec4(glow * life * frame, 0.0);
+		COLOR = vec4(glow * life * frame * 0.55, 0.0);
 	} else if (kind == 5) {
 		// Anneau de prise : il s'ouvre vite et s'amincit.
 		float grown = 1.0 - pow(1.0 - t, 3.0);
@@ -151,7 +153,9 @@ void fragment() {
 		COLOR = vec4((GOLD * line * 0.50 + vec3(1.0, 0.92, 0.72) * heart * 0.6) * (1.0 - t) * frame, 0.0);
 	} else if (kind == 6) {
 		// Matière perdue : gouttelette de cytoplasme, nacre grise à bord sombre.
-		float d = r / 0.8;
+		// Ni deux gouttes de la même taille, ni tout à fait rondes.
+		float pull = 0.7 * (fract(seed * 13.7) - 0.5);
+		float d = length(q * vec2(1.0 + pull, 1.0 - pull)) / (0.30 + 0.65 * fract(seed * 7.3));
 		float body = (1.0 - smoothstep(1.0 - aa * 1.3, 1.0 + aa * 1.3, d)) * (1.0 - smoothstep(0.5, 1.0, t));
 		float a = body * (0.16 + 0.34 * gauss((d - 0.85) / 0.22));
 		COLOR = vec4(vec3(0.40, 0.50, 0.48) * a + vec3(0.92, 0.96, 0.90) * body
@@ -164,11 +168,12 @@ void fragment() {
 				- 0.09 * sin(5.0 * a - seed * 30.0);
 		float body = 1.0 - smoothstep(-0.40 - aa, 0.22 + aa, d);
 		float speck = smoothstep(0.55, 0.95, sin(v.x * 9.0 + seed * 40.0) * sin(v.y * 11.0 - seed * 70.0));
-		float cover = body * (0.36 + 0.40 * speck) * t;
+		float cover = body * (0.55 + 0.40 * speck) * t;
 		COLOR = vec4(v_tone * cover, cover);
 	} else if (kind == 8) {
 		// Nuage : le cytoplasme répandu trouble l'eau, puis se dilue.
-		float lumps = 0.65 + 0.35 * sin(q.x * 4.0 + seed * 20.0 + clock * 0.4) * sin(q.y * 5.0 - clock * 0.3);
+		vec2 drift = q * 2.6 + seed * 20.0 + vec2(clock * 0.15, -clock * 0.11);
+		float lumps = 0.25 + 0.9 * clot(drift) + 0.5 * (clot(drift * 2.7) - 0.5);
 		float cover = exp(-r * r * 2.4) * (1.0 - smoothstep(1.1, 1.65, r)) * lumps * t * 0.70;
 		COLOR = vec4(v_tone * cover, cover);
 	} else {
@@ -192,13 +197,9 @@ void fragment() {
 				fibre(q, seed, aa, lamp, absorb, light, edge);
 				aura = vec3(0.74, 0.94, 0.96);
 			}
-			// La goutte seule accroche des éclats.
-			float wink = pow(0.5 + 0.5 * sin(clock * 1.5 + seed * 70.0), 24.0);
-			vec2 g = q - lamp * 0.34;
-			float star = exp(-dot(g, g) * 60.0) + 0.5 * exp(-abs(g.x) * 30.0 - abs(g.y) * 5.0)
-					+ 0.5 * exp(-abs(g.y) * 30.0 - abs(g.x) * 5.0);
-			light += vec3(1.0, 0.99, 0.93) * star * wink * (kind == 0 ? 0.8 : 0.15);
-			float halo = exp(-max(edge, 0.0) * 4.2) * frame * (0.07 + 0.22 * v_info.w);
+			float halo = exp(-max(edge, 0.0) * 4.2) * frame * (0.04 + 0.11 * v_info.w);
+			// Bord sombre : la nourriture se détache du fond clair sans briller.
+			absorb += vec3(0.55, 0.45, 0.50) * gauss((edge + 0.02) / 0.09);
 			light += aura * halo * (edge > 0.0 ? 1.0 : 0.3);
 			// Digérée, elle pâlit et se défait en lumière.
 			absorb *= 1.0 - melt;

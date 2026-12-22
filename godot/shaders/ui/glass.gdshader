@@ -54,7 +54,9 @@ void vertex() {
 // Galet : rectangle très arrondi dont les côtés sont eux-mêmes légèrement bombés.
 float pebble(vec2 p, vec2 size, vec4 trait, out vec2 normal) {
 	vec2 u = clamp(p / size, -1.0, 1.0);
-	vec2 q = abs(p) - size - trait.w * (1.0 - u.yx * u.yx) + trait.x;
+	// Un grand panneau se bombe à peine : sinon ses bords paraissent pincés.
+	float swollen = trait.w * (1.0 - 0.75 * smoothstep(140.0, 230.0, size.x));
+	vec2 q = abs(p) - size - swollen * (1.0 - u.yx * u.yx) + trait.x;
 	vec2 side = vec2(p.x < 0.0 ? -1.0 : 1.0, p.y < 0.0 ? -1.0 : 1.0);
 	if (q.x > 0.0 && q.y > 0.0) {
 		float reach = length(q);
@@ -113,12 +115,13 @@ void fragment() {
 		glow = mix(glow, traits[i].y, share);
 	}
 	// `n` n'est pas normalisée : elle s'annule au milieu d'un col, où le verre est plat.
-	// Ondulation lente, d'un pixel environ.
-	d += life * 1.1 * sin(local.x * 0.021 + clock * 0.55) * sin(local.y * 0.027 - clock * 0.41);
+	// Ondulation lente, d'un pixel environ, presque nulle sur les grands panneaux.
+	float wide = shape_count > 0 ? smoothstep(140.0, 230.0, shapes[owner].z) : 0.0;
+	d += life * 1.1 * (1.0 - 0.85 * wide) * sin(local.x * 0.021 + clock * 0.55) * sin(local.y * 0.027 - clock * 0.41);
 
 	float depth = -d;
 	float cover = clamp(0.5 - d * scale, 0.0, 1.0);
-	float rim = 1.0 - clamp(depth / bevel, 0.0, 1.0);
+	float rim = 1.0 - clamp(depth / mix(bevel, max(bevel, 34.0), wide), 0.0, 1.0);
 	float slope = 1.0 - sqrt(max(1.0 - rim * rim, 0.0)); // pente d'un bord en quart de rond
 	float facing = dot(n, vec2(cos(light_angle), sin(light_angle)));
 	vec2 spot = local - shapes[owner].xy;
@@ -129,7 +132,9 @@ void fragment() {
 #if GLASS_LEVEL > 0
 	vec2 px = SCREEN_PIXEL_SIZE;
 	// Le bord ramène l'image du dedans, le dos bombé grossit un peu.
-	vec2 shift = -n * bend * slope;
+	// Sur un grand panneau, seuls les 26 px du bord plient l'image.
+	float lip = 1.0 - clamp(depth / 26.0, 0.0, 1.0);
+	vec2 shift = -n * bend * mix(slope, 0.6 * (1.0 - sqrt(max(1.0 - lip * lip, 0.0))), wide);
 	float lod = mix(blur, min(blur, 0.3), smoothstep(0.0, 0.5, rim));
 	lod = max(lod + log2(scale), 0.0);
 	vec2 step_uv = shift * scale * px;

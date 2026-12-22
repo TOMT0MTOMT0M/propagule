@@ -35,10 +35,10 @@ float noise(vec2 p) {
 void fragment() {
 	vec2 at = (UV - 0.5) * vec2(aspect, 1.0);
 	float lamp = exp(-dot(at - vec2(-0.06, -0.06), at - vec2(-0.06, -0.06)) * 1.35);
-	vec3 color = mix(vec3(0.19, 0.30, 0.35), vec3(0.74, 0.79, 0.74), lamp);
+	vec3 color = mix(vec3(0.42, 0.51, 0.52), vec3(0.77, 0.82, 0.77), lamp);
 	vec2 far = at + drift * 0.10;
 	float veil = noise(far * 1.7 + clock * 0.012) * 0.6 + noise(far * 3.9 - clock * 0.017) * 0.4;
-	color *= 0.86 + 0.26 * veil;
+	color *= 0.90 + 0.19 * veil;
 	if (current_on) {
 		// Courant : fines nappes étirées dans le sens de l'écoulement, tordues par les voiles.
 		vec2 flow = at + drift * 0.22;
