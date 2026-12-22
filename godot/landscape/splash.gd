@@ -23,7 +23,7 @@ func _init() -> void:
 	# Embruns : de petits paquets d'eau pulvérisée qui donnent son volume à la gerbe.
 	var soft := GradientTexture2D.new()
 	var ramp := Gradient.new()
-	ramp.set_color(0, Color(1.0, 1.0, 1.0, 0.8))
+	ramp.set_color(0, Color(1.0, 1.0, 1.0, 0.45))
 	ramp.set_color(1, Color(1.0, 1.0, 1.0, 0.0))
 	soft.gradient = ramp
 	soft.fill = GradientTexture2D.FILL_RADIAL
@@ -36,7 +36,9 @@ func _init() -> void:
 	mist.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mist.billboard_keep_scale = true
 	mist.vertex_color_use_as_albedo = true
-	_spray.size = Vector2.ONE * 0.17
+	mist.emission_enabled = true
+	mist.emission = Color(0.22, 0.25, 0.29)
+	_spray.size = Vector2.ONE * 0.055
 	_spray.material = mist
 
 
@@ -46,7 +48,7 @@ func burst(at: Vector3, force: float) -> void:
 	# Colonne centrale, couronne plus évasée, puis les embruns.
 	_jet(at, _drop, int(80.0 + 620.0 * force), 0.55 + 0.4 * force, 0.08 + 0.14 * force, 26.0, 1.4 + 2.4 * force)
 	_jet(at, _drop, int(60.0 + 500.0 * force), 0.4 + 0.3 * force, 0.16 + 0.24 * force, 62.0, 1.0 + 1.7 * force)
-	_jet(at, _spray, int(12.0 + 110.0 * force), 0.4 + 0.45 * force, 0.10 + 0.20 * force, 50.0, 0.7 + 1.3 * force)
+	_jet(at, _spray, int(40.0 + 260.0 * force), 0.4 + 0.45 * force, 0.10 + 0.20 * force, 50.0, 0.7 + 1.3 * force)
 	if trail != null:
 		trail.ripple(Vector2(at.x, at.z), 0.07 + 0.18 * force, -0.5 - 0.6 * force)
 

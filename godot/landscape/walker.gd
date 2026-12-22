@@ -56,6 +56,14 @@ func setup(terrain: Node3D, obstacles: Array[Vector3], skin: Material) -> void:
 	camera.top_level = true
 
 
+## Laisse la place à une vraie créature : la caméra et la position restent, menées d'ailleurs.
+func stand_aside() -> void:
+	driven = false
+	_body.hide()
+	set_process(false)
+	set_process_unhandled_input(false)
+
+
 func set_ratio(value: float) -> void:
 	ratio = value
 	_body.scale = Vector3.ONE * ratio
