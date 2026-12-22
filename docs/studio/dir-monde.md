@@ -98,7 +98,7 @@ Règle proposée : la graine de la partie donne une graine météo, une graine d
 
 | De | Quoi | État |
 |---|---|---|
-| `dir-jeu` (spec 012, « la Donne ») | 1) `candidates(site, genre)` : places candidates ordonnées et stables (plantes, mottes, mares croupies, nids, points d'eau, gîtes, ciel ouvert, couvert), choisies par indice côté Rust ; 2) météo dirigée par une « année » et une graine par jour, état poursuivi d'un jour à l'autre ; 3) mise en scène : brume épaisse, floraison, crue et étiage (plan d'eau ±0,3 m, à vérifier), carcasse échouée (corps de `dir-creatures`), éboulis (tas de blocs posé, relief inchangé) | avis rendu le 22/12 ; code après le feu vert, derrière les lots T et M1 |
+| `dir-jeu` (spec 012, « la Donne ») | 1) `candidates(site, genre)` : places candidates ordonnées et stables (plantes, mottes, mares croupies, nids, points d'eau, gîtes, ciel ouvert, couvert), choisies par indice côté Rust ; 2) météo dirigée par une « année » et une graine par jour, état poursuivi d'un jour à l'autre ; 3) mise en scène : brume épaisse, floraison, crue et étiage (plan d'eau ±0,3 m, à vérifier), carcasse échouée (corps de `dir-creatures`), éboulis (tas de blocs posé, relief inchangé) | avis rendu le 22/12, corrections portées à la spec ; ajout de `dir-jeu` : chaque candidat porte une position en entiers, arrondie au décimètre, donnée à la règle au départ ; reste à confirmer ±0,3 m en lisant le code du niveau d'eau ; code après le feu vert, derrière les lots T et M1 |
 
 ## Fait
 
