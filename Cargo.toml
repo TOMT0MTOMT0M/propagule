@@ -19,9 +19,6 @@ publish = false
 [workspace.dependencies]
 godot = { version = "=0.5.6", features = ["api-4-7"] }
 creature_core = { path = "crates/creature_core" }
-creature_mesh = { path = "crates/creature_mesh" }
-core_sim = { path = "crates/core_sim" }
-protocol = { path = "crates/protocol" }
 
 [workspace.lints.clippy]
 all = "warn"

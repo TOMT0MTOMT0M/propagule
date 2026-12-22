@@ -1,0 +1,436 @@
+use crate::view::{EntityDelta, MAX_ENTITIES};
+use crate::wire::{DecodeError, Reader, Writer};
+use crate::{MAX_CLIENT_MESSAGE, MAX_SERVER_MESSAGE, PROTOCOL_VERSION};
+
+pub const MAX_COMMANDS_PER_PACKET: usize = 32;
+pub const MAX_EVENTS_PER_PACKET: usize = 32;
+
+/// Intention d'un joueur. Jamais un résultat : le serveur tranche.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    /// Direction voulue, chaque axe dans -127..=127.
+    Move {
+        dx: i8,
+        dy: i8,
+    },
+    Eat {
+        food: u32,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RejectReason {
+    NoCreature,
+    OutOfBounds,
+    UnknownTarget,
+    OutOfRange,
+    Cooldown,
+    TooFast,
+}
+
+/// Fait ponctuel, livré une fois et dans l'ordre (renvoyé jusqu'à l'acquit).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    Spawned { creature: u32 },
+    Ate { food: u32, gained: u32 },
+    Died,
+    PlayerJoined { player: u8 },
+    PlayerLeft { player: u8 },
+    CommandRejected { seq: u32, reason: RejectReason },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClientMessage {
+    /// Demande d'entrée, répétée jusqu'au `Welcome`.
+    Hello,
+    Input {
+        /// Jeton reçu dans `Welcome`.
+        token: u32,
+        /// Dernier instantané appliqué, 0 pour demander un instantané complet.
+        ack_snapshot: u32,
+        /// Dernier événement reçu.
+        ack_event: u32,
+        /// Numéro de la première commande ; les suivantes se suivent.
+        first_seq: u32,
+        /// Toutes les commandes non acquittées : la perte d'un paquet est
+        /// couverte par le suivant.
+        commands: Vec<Command>,
+    },
+    Bye {
+        token: u32,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    Full,
+    WrongVersion,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Welcome {
+    pub token: u32,
+    pub player: u8,
+    pub tick_hz: u8,
+    /// Un instantané tous les `snapshot_every` pas.
+    pub snapshot_every: u8,
+    pub world_size: i32,
+    pub interest_radius: i32,
+}
+
+/// État exact du joueur destinataire.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SelfState {
+    /// 0 si le joueur attend sa réapparition.
+    pub creature: u32,
+    pub energy: u32,
+    /// Dernière commande traitée : base de la future prédiction locale.
+    pub last_command: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Snapshot {
+    /// Commence à 1.
+    pub seq: u32,
+    pub tick: u32,
+    /// Instantané de référence ; `None` = complet.
+    pub baseline: Option<u32>,
+    pub me: SelfState,
+    /// Empreinte de la vue reconstruite attendue.
+    pub checksum: u32,
+    /// Identifiants strictement croissants.
+    pub removed: Vec<u32>,
+    /// Identifiants strictement croissants.
+    pub changed: Vec<EntityDelta>,
+    /// Numéro du premier événement ; les suivants se suivent.
+    pub first_event: u32,
+    pub events: Vec<Event>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ServerMessage {
+    Welcome(Welcome),
+    Refused(Refusal),
+    Snapshot(Snapshot),
+    /// Le serveur a fermé la session.
+    Closed,
+}
+
+fn header(kind: u8) -> Writer {
+    let mut w = Writer::default();
+    w.u8(PROTOCOL_VERSION);
+    w.u8(kind);
+    w
+}
+
+fn open(bytes: &[u8], max: usize) -> Result<(u8, Reader<'_>), DecodeError> {
+    if bytes.len() > max {
+        return Err(DecodeError::TooLarge);
+    }
+    let mut r = Reader::new(bytes);
+    let version = r.u8()?;
+    if version != PROTOCOL_VERSION {
+        return Err(DecodeError::WrongVersion(version));
+    }
+    Ok((r.u8()?, r))
+}
+
+impl ClientMessage {
+    pub fn encode(&self) -> Vec<u8> {
+        match self {
+            Self::Hello => header(0).bytes,
+            Self::Input {
+                token,
+                ack_snapshot,
+                ack_event,
+                first_seq,
+                commands,
+            } => {
+                debug_assert!(commands.len() <= MAX_COMMANDS_PER_PACKET);
+                let mut w = header(1);
+                w.u32_fixed(*token);
+                w.var(*ack_snapshot);
+                w.var(*ack_event);
+                w.var(*first_seq);
+                w.var(commands.len() as u32);
+                for command in commands {
+                    match *command {
+                        Command::Move { dx, dy } => {
+                            w.u8(0);
+                            w.u8(dx as u8);
+                            w.u8(dy as u8);
+                        }
+                        Command::Eat { food } => {
+                            w.u8(1);
+                            w.var(food);
+                        }
+                    }
+                }
+                w.bytes
+            }
+            Self::Bye { token } => {
+                let mut w = header(2);
+                w.u32_fixed(*token);
+                w.bytes
+            }
+        }
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
+        let (kind, mut r) = open(bytes, MAX_CLIENT_MESSAGE)?;
+        let message = match kind {
+            0 => Self::Hello,
+            1 => {
+                let token = r.u32_fixed()?;
+                let ack_snapshot = r.var()?;
+                let ack_event = r.var()?;
+                let first_seq = r.var()?;
+                let count = r.count(MAX_COMMANDS_PER_PACKET, 2)?;
+                if first_seq == 0 || first_seq.checked_add(count as u32).is_none() {
+                    return Err(DecodeError::Invalid("command sequence"));
+                }
+                let mut commands = Vec::with_capacity(count);
+                for _ in 0..count {
+                    commands.push(match r.u8()? {
+                        0 => Command::Move {
+                            dx: r.u8()? as i8,
+                            dy: r.u8()? as i8,
+                        },
+                        1 => Command::Eat { food: r.var()? },
+                        _ => return Err(DecodeError::Invalid("command")),
+                    });
+                }
+                Self::Input {
+                    token,
+                    ack_snapshot,
+                    ack_event,
+                    first_seq,
+                    commands,
+                }
+            }
+            2 => Self::Bye {
+                token: r.u32_fixed()?,
+            },
+            _ => return Err(DecodeError::Invalid("message type")),
+        };
+        r.finish()?;
+        Ok(message)
+    }
+}
+
+impl Event {
+    fn write(&self, w: &mut Writer) {
+        match *self {
+            Self::Spawned { creature } => {
+                w.u8(0);
+                w.var(creature);
+            }
+            Self::Ate { food, gained } => {
+                w.u8(1);
+                w.var(food);
+                w.var(gained);
+            }
+            Self::Died => w.u8(2),
+            Self::PlayerJoined { player } => {
+                w.u8(3);
+                w.u8(player);
+            }
+            Self::PlayerLeft { player } => {
+                w.u8(4);
+                w.u8(player);
+            }
+            Self::CommandRejected { seq, reason } => {
+                w.u8(5);
+                w.var(seq);
+                w.u8(reason as u8);
+            }
+        }
+    }
+
+    fn read(r: &mut Reader) -> Result<Self, DecodeError> {
+        Ok(match r.u8()? {
+            0 => Self::Spawned { creature: r.var()? },
+            1 => Self::Ate {
+                food: r.var()?,
+                gained: r.var()?,
+            },
+            2 => Self::Died,
+            3 => Self::PlayerJoined { player: r.u8()? },
+            4 => Self::PlayerLeft { player: r.u8()? },
+            5 => Self::CommandRejected {
+                seq: r.var()?,
+                reason: match r.u8()? {
+                    0 => RejectReason::NoCreature,
+                    1 => RejectReason::OutOfBounds,
+                    2 => RejectReason::UnknownTarget,
+                    3 => RejectReason::OutOfRange,
+                    4 => RejectReason::Cooldown,
+                    5 => RejectReason::TooFast,
+                    _ => return Err(DecodeError::Invalid("reject reason")),
+                },
+            },
+            _ => return Err(DecodeError::Invalid("event")),
+        })
+    }
+}
+
+/// Écrit des identifiants strictement croissants par écarts.
+struct IdWriter(u32);
+
+impl IdWriter {
+    fn write(&mut self, w: &mut Writer, id: u32) {
+        debug_assert!(id > self.0);
+        w.var(id - self.0);
+        self.0 = id;
+    }
+}
+
+struct IdReader(u32);
+
+impl IdReader {
+    fn read(&mut self, r: &mut Reader) -> Result<u32, DecodeError> {
+        let step = r.var()?;
+        self.0 = match self.0.checked_add(step) {
+            Some(id) if step > 0 => id,
+            _ => return Err(DecodeError::Invalid("entity order")),
+        };
+        Ok(self.0)
+    }
+}
+
+impl Snapshot {
+    fn write(&self, w: &mut Writer) {
+        w.var(self.seq);
+        w.var(self.tick);
+        w.var(self.baseline.map_or(0, |b| self.seq - b));
+        w.var(self.me.creature);
+        w.var(self.me.energy);
+        w.var(self.me.last_command);
+        w.u32_fixed(self.checksum);
+        w.var(self.removed.len() as u32);
+        let mut ids = IdWriter(0);
+        for &id in &self.removed {
+            ids.write(w, id);
+        }
+        w.var(self.changed.len() as u32);
+        let mut ids = IdWriter(0);
+        for delta in &self.changed {
+            ids.write(w, delta.id);
+            delta.write(w);
+        }
+        w.var(self.events.len() as u32);
+        if !self.events.is_empty() {
+            w.var(self.first_event);
+            for event in &self.events {
+                event.write(w);
+            }
+        }
+    }
+
+    fn read(r: &mut Reader) -> Result<Self, DecodeError> {
+        let seq = r.var()?;
+        let tick = r.var()?;
+        let baseline = match r.var()? {
+            0 => None,
+            age if age < seq => Some(seq - age),
+            _ => return Err(DecodeError::Invalid("baseline")),
+        };
+        let me = SelfState {
+            creature: r.var()?,
+            energy: r.var()?,
+            last_command: r.var()?,
+        };
+        let checksum = r.u32_fixed()?;
+        let count = r.count(MAX_ENTITIES, 1)?;
+        let mut removed = Vec::with_capacity(count);
+        let mut ids = IdReader(0);
+        for _ in 0..count {
+            removed.push(ids.read(r)?);
+        }
+        let count = r.count(MAX_ENTITIES, 2)?;
+        let mut changed = Vec::with_capacity(count);
+        let mut ids = IdReader(0);
+        for _ in 0..count {
+            let id = ids.read(r)?;
+            changed.push(EntityDelta::read(id, r)?);
+        }
+        let count = r.count(MAX_EVENTS_PER_PACKET, 1)?;
+        let first_event = if count > 0 { r.var()? } else { 0 };
+        if first_event.checked_add(count as u32).is_none() {
+            return Err(DecodeError::Invalid("event sequence"));
+        }
+        let mut events = Vec::with_capacity(count);
+        for _ in 0..count {
+            events.push(Event::read(r)?);
+        }
+        Ok(Self {
+            seq,
+            tick,
+            baseline,
+            me,
+            checksum,
+            removed,
+            changed,
+            first_event,
+            events,
+        })
+    }
+}
+
+impl ServerMessage {
+    pub fn encode(&self) -> Vec<u8> {
+        match self {
+            Self::Welcome(m) => {
+                let mut w = header(0);
+                w.u32_fixed(m.token);
+                w.u8(m.player);
+                w.u8(m.tick_hz);
+                w.u8(m.snapshot_every);
+                w.var_signed(m.world_size);
+                w.var_signed(m.interest_radius);
+                w.bytes
+            }
+            Self::Refused(reason) => {
+                let mut w = header(1);
+                w.u8(*reason as u8);
+                w.bytes
+            }
+            Self::Snapshot(snapshot) => {
+                let mut w = header(2);
+                snapshot.write(&mut w);
+                w.bytes
+            }
+            Self::Closed => header(3).bytes,
+        }
+    }
+
+    pub fn decode(bytes: &[u8]) -> Result<Self, DecodeError> {
+        let (kind, mut r) = open(bytes, MAX_SERVER_MESSAGE)?;
+        let message = match kind {
+            0 => {
+                let welcome = Welcome {
+                    token: r.u32_fixed()?,
+                    player: r.u8()?,
+                    tick_hz: r.u8()?,
+                    snapshot_every: r.u8()?,
+                    world_size: r.var_signed()?,
+                    interest_radius: r.var_signed()?,
+                };
+                if welcome.tick_hz == 0 || welcome.snapshot_every == 0 {
+                    return Err(DecodeError::Invalid("rate"));
+                }
+                Self::Welcome(welcome)
+            }
+            1 => Self::Refused(match r.u8()? {
+                0 => Refusal::Full,
+                1 => Refusal::WrongVersion,
+                _ => return Err(DecodeError::Invalid("refusal")),
+            }),
+            2 => Self::Snapshot(Snapshot::read(&mut r)?),
+            3 => Self::Closed,
+            _ => return Err(DecodeError::Invalid("message type")),
+        };
+        r.finish()?;
+        Ok(message)
+    }
+}
