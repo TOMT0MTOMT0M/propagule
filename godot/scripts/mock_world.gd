@@ -14,6 +14,21 @@ const KIND_CORE := 3
 const TIER_RADIUS: Array[float] = [12.0, 18.0, 27.0, 40.0, 60.0]
 const PLAYER_ID := 1
 const FOOD_ENERGY := 0.07
+## Mêmes numéros que `PropaguleBridge` (spec 004).
+const EVENT_BORN := 0
+const EVENT_ATE := 1
+const EVENT_TIER_UP := 2
+const EVENT_TOUCHED := 3
+const EVENT_DIVIDED := 6
+const EVENT_DRAFTS := 7
+const EVENT_DRAFTED := 8
+const EVENT_REFUSED := 9
+const NOT_READY := 3
+const STREAK_SECONDS := 1.6
+const BURST_SECONDS := 1.5
+const BURST_REST := 3.0
+const SHIELD_SECONDS := 8.0
+const MAX_EVENTS := 256
 const ARENA_IN_RADII := Vector2(15.0, 9.5)
 
 var small_count := 46
@@ -31,6 +46,14 @@ var _energy := 0.35
 var _arena := Vector2.ONE
 var _hits: Array[Dictionary] = []
 var _hit_rest := 0.0
+var _events: Array[Dictionary] = []
+var _drafts: Array[Dictionary] = []
+var _age := 0.0
+var _streak := 0
+var _last_meal := -10.0
+var _burst_held := false
+var _burst_end := -10.0
+var _lineage_tier := 0
 
 
 func start_solo(run_seed: int) -> void:
@@ -54,13 +77,107 @@ func start_solo(run_seed: int) -> void:
 	_food.clear()
 	for i in food_count:
 		_food.append(_random_point())
+	_events.clear()
+	_drafts.clear()
+	_age = 0.0
+	_streak = 0
+	_last_meal = -10.0
+	_burst_end = -10.0
+	_lineage_tier = 0
+	_tell(EVENT_BORN, {"id": PLAYER_ID, "sister": false})
+
+
+## Ici, une rivale n'est qu'une étiquette sur les premières grandes cellules.
+func start_solo_with_rivals(run_seed: int, rivals: int) -> void:
+	start_solo(run_seed)
+	var owner := 2
+	for cell in _cells:
+		if cell["species"] == 2 and owner < rivals + 2:
+			cell["owner"] = owner
+			owner += 1
 
 
 func send_move(direction: Vector2) -> void:
 	_wish = direction.limit_length(1.0)
 
 
+func send_burst(active: bool) -> void:
+	if active and not _burst_held and _wish != Vector2.ZERO and _age > _burst_end + BURST_REST:
+		_burst_end = _age + BURST_SECONDS
+	_burst_held = active
+
+
+func send_divide() -> void:
+	if _drafts_ready() == 0:
+		_tell(EVENT_REFUSED, {"reason": NOT_READY})
+		return
+	_lineage_tier = _tier
+	var id := _cells.size() + 1
+	_cells.append(_make_cell(id, 0, 0, _player["pos"], _player["radius"]))
+	for kind in 2:
+		_drafts.append({"kind": kind, "recipe": PackedByteArray([0, kind + 1, 0xA7])})
+	_tell(EVENT_DIVIDED, {"id": id, "tier": _tier})
+	_tell(EVENT_DRAFTS, {"count": _drafts.size()})
+
+
+func send_choose(index: int) -> void:
+	if index < 0 or index >= _drafts.size():
+		_tell(EVENT_REFUSED, {"reason": NOT_READY})
+		return
+	_player["recipe"] = _drafts[index]["recipe"]
+	_tell(EVENT_DRAFTED, {"kind": _drafts[index]["kind"]})
+	_drafts.clear()
+
+
+func events() -> Array[Dictionary]:
+	var out := _events.duplicate()
+	_events.clear()
+	return out
+
+
+func drafts() -> Array[Dictionary]:
+	return _drafts
+
+
+func food_kinds() -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(_food.size())
+	for i in out.size():
+		out[i] = _kind_of(i)
+	return out
+
+
+## Mesures inventées, seulement pour remplir les cartes d'ébauche.
+func cell_traits(recipe: PackedByteArray, _radius: float) -> Dictionary:
+	var out := {"mass": 100, "upkeep": 100, "burst": BURST_SECONDS}
+	for key: String in ["thrust", "digestion", "reserve"]:
+		out[key] = 100
+	if recipe[1] > 0:
+		out[["thrust", "digestion"][(recipe[1] - 1) % 2]] = 130
+		out["mass"] = 106
+	return out
+
+
+func _drafts_ready() -> int:
+	return 2 if _tier > _lineage_tier and _drafts.is_empty() else 0
+
+
+func _kind_of(index: int) -> int:
+	return 3 if index % 23 == 0 else index % 3
+
+
+func _tell(type: int, fields: Dictionary) -> void:
+	fields["type"] = type
+	fields["pos"] = _player["pos"]
+	_events.append(fields)
+	if _events.size() > MAX_EVENTS:
+		_events.pop_front()
+
+
 func tick(delta: float) -> void:
+	_age += delta
+	if _age - _last_meal > STREAK_SECONDS:
+		_streak = 0
 	_steer(_player, _wish, delta)
 	for cell in _cells:
 		if cell["id"] == PLAYER_ID:
@@ -83,6 +200,18 @@ func player() -> Dictionary:
 		"radius": _player["radius"],
 		"tier": _tier,
 		"energy": _energy,
+		"progress": _energy,
+		"gut": clampf(1.0 - (_age - _last_meal) * 0.5, 0.0, 1.0),
+		"protected": _age < SHIELD_SECONDS,
+		"protected_left": maxf(SHIELD_SECONDS - _age, 0.0),
+		"streak": _streak,
+		"appetite": _streak >= 5,
+		"bursting": _age < _burst_end,
+		"burst_left": maxf(_burst_end - _age, 0.0),
+		"burst_wait": clampf(_burst_end + BURST_REST - _age, 0.0, BURST_REST),
+		"lineage_tier": _lineage_tier,
+		"drafts_ready": _drafts_ready(),
+		"drafts_open": _drafts.size(),
 	}
 
 
@@ -95,6 +224,9 @@ func cells() -> Array[Dictionary]:
 				{
 					"id": cell["id"],
 					"species": cell["species"],
+					"owner": cell.get("owner", 1 if cell["id"] == PLAYER_ID else 0),
+					"threat": cell["radius"] > _player["radius"] * 1.25,
+					"edible": cell["radius"] * 1.25 < _player["radius"],
 					"pos": cell["pos"],
 					"heading": cell["heading"],
 					"radius": cell["radius"],
@@ -125,6 +257,7 @@ func _sting(delta: float) -> void:
 		var gap: Vector2 = cell["pos"] - _player["pos"]
 		if gap.length() < (cell["radius"] + _player["radius"]) * 0.97:
 			_hits.append({"id": PLAYER_ID, "angle": gap.angle(), "strength": 0.8})
+			_tell(EVENT_TOUCHED, {"id": cell["id"], "species": cell["species"]})
 			_energy = maxf(_energy - 0.05, 0.0)
 			_hit_rest = 2.6
 
@@ -179,6 +312,7 @@ func force_tier(tier: int) -> void:
 	_tier = clampi(tier, 0, TIER_RADIUS.size() - 1)
 	_player["radius"] = TIER_RADIUS[_tier]
 	_tier_held = true
+	_tell(EVENT_TIER_UP, {"tier": _tier})
 
 
 ## Hors interface du pont : `count` cellules, toutes dans le cadre, pour la mesure.
@@ -330,9 +464,14 @@ func _eat() -> void:
 		var side := -1.0 if _rng.randf() < 0.5 else 1.0
 		_food[i] = center + Vector2(side * _arena.x * 0.98, _rng.randf_range(-1.0, 1.0) * _arena.y)
 		_energy += FOOD_ENERGY
+		_streak += 1
+		_last_meal = _age
+		var bite := {"id": 0, "kind": _kind_of(i), "value": 1, "gained": 1, "streak": _streak}
+		_tell(EVENT_ATE, bite)
 	if _energy >= 1.0 and not _tier_held and _tier < TIER_RADIUS.size() - 1:
 		_energy = 0.2
 		_tier += 1
 		_widen()
+		_tell(EVENT_TIER_UP, {"tier": _tier})
 	_energy = minf(_energy, 1.0)
 	_player["radius"] = lerpf(_player["radius"], TIER_RADIUS[_tier], 0.03)

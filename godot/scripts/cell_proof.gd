@@ -697,11 +697,9 @@ func _draw_cells(player_id: int) -> void:
 	for i in ids.size():
 		row_of[ids[i]] = i
 		var state: Dictionary = _shown[ids[i]]
-		var pigment := PIGMENTS[posmod(state["species"], PIGMENTS.size())]
+		var pigment := PLAYER_PIGMENT if ids[i] == player_id else _pigment_of(state)
 		var blur := 0.0
-		if ids[i] == player_id:
-			pigment = PLAYER_PIGMENT
-		else:
+		if ids[i] != player_id:
 			# Un corps bien plus gros que la profondeur de champ n'est jamais tout à fait net.
 			blur = clampf((state["radius"] / (_view_um / VIEW_IN_RADII) - 1.6) * 0.003, 0.0, 0.006)
 		var radius: float = state["radius"] * (1.0 + state["pulse"])
@@ -714,6 +712,11 @@ func _draw_cells(player_id: int) -> void:
 	var bytes := _deform.to_byte_array()
 	_deform_image.set_data(DEFORM_COLUMNS, DEFORM_ROWS, false, Image.FORMAT_RGBAF, bytes)
 	_deform_texture.update(_deform_image)
+
+
+## Teinte des autres cellules, par espèce. La partie la remplace pour les lignées rivales.
+func _pigment_of(state: Dictionary) -> Color:
+	return PIGMENTS[posmod(state["species"], PIGMENTS.size())]
 
 
 func _put_cell(mesh: MultiMesh, i: int, at: Vector2, heading: float, radius: float) -> void:

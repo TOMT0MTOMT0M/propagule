@@ -8,10 +8,10 @@ mod solo;
 
 use std::collections::BTreeMap;
 
-use core_sim::rules::APPETITE_STREAK;
-use core_sim::TICK_HZ;
+use core_sim::rules::{self, APPETITE_STREAK};
+use core_sim::{TICK_HZ, UNITS_PER_UM};
 use creature_core::cell::angle::UNIT;
-use creature_core::cell::{self, CellRecipe};
+use creature_core::cell::{self, CellRecipe, CellStats};
 use godot::prelude::*;
 
 use presenter::{position, CellPose};
@@ -200,6 +200,7 @@ impl PropaguleBridge {
             return Array::new();
         };
         let mut out = Array::new();
+        let me = solo.presenter.player().cell;
         for cell in solo.presenter.cells() {
             // La recette arrive avant toute vue ; si elle manque, il n'y a rien à dessiner.
             let Some(bytes) = solo.recipe(cell.species) else {
@@ -209,7 +210,7 @@ impl PropaguleBridge {
                 .recipes
                 .entry(cell.species)
                 .or_insert_with(|| PackedByteArray::from(bytes));
-            out.push(&cell_dictionary(&cell, recipe));
+            out.push(&cell_dictionary(&cell, &me, recipe));
         }
         out
     }
@@ -261,6 +262,27 @@ impl PropaguleBridge {
             });
         }
         out
+    }
+
+    /// Ce que la forme donne à un corps de ce rayon (en µm), avec les formules des règles :
+    /// `thrust`, `digestion`, `reserve` (énergie maximale), `burst` (secondes d'effort),
+    /// `mass`, `upkeep` (entretien). Sert à comparer deux ébauches. Vide si invalide.
+    #[func]
+    fn cell_traits(&self, recipe: PackedByteArray, radius: f64) -> VarDictionary {
+        let Some(recipe) = decode(&recipe) else {
+            return VarDictionary::new();
+        };
+        let stats = CellStats::of(&recipe);
+        let radius = sim_radius(radius.clamp(1.0, 1_000.0) as f32);
+        let thrust: i32 = stats.beaters.iter().map(|b| b.strength).sum();
+        vdict! {
+            "thrust" => i64::from(thrust),
+            "digestion" => i64::from(rules::digestion_rate(&stats, radius)),
+            "reserve" => i64::from(rules::energy_capacity(&stats, radius)),
+            "burst" => rules::burst_ticks(&stats) as f32 / TICK_HZ as f32,
+            "mass" => i64::from(stats.mass),
+            "upkeep" => i64::from(rules::upkeep(&stats, radius)),
+        }
     }
 
     /// Empreinte de l'état du serveur local, pour les tests. 0 sans partie.
@@ -376,8 +398,19 @@ fn event_dictionary(event: &Event) -> Option<VarDictionary> {
     })
 }
 
-fn cell_dictionary(cell: &CellPose, recipe: &PackedByteArray) -> VarDictionary {
+fn sim_radius(micrometers: f32) -> i32 {
+    (micrometers * UNITS_PER_UM as f32) as i32
+}
+
+/// `threat` : assez grande pour manger le joueur ; `edible` : assez petite pour être mangée.
+/// Une sœur (même lignée, voir `EVENT_DIVIDED`) n'est ni l'un ni l'autre : à l'appelant de
+/// l'écarter, le protocole ne le dit pas.
+fn cell_dictionary(cell: &CellPose, me: &CellPose, recipe: &PackedByteArray) -> VarDictionary {
+    let (size, mine) = (sim_radius(cell.radius), sim_radius(me.radius));
+    let other = me.id != 0 && cell.id != me.id;
     vdict! {
+        "threat" => other && rules::can_eat(size, mine),
+        "edible" => other && rules::can_eat(mine, size),
         "id" => i64::from(cell.id),
         "species" => i64::from(cell.species),
         "owner" => i64::from(cell.owner),

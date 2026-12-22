@@ -1,0 +1,91 @@
+extends Node2D
+## Repères posés dans l'eau, en micromètres : répit de naissance, menaces proches, lignées
+## rivales. La forme dit le sens, la couleur le confirme.
+
+const Lineages := preload("res://game/lineages.gd")
+const DANGER := Color(0.93, 0.30, 0.12)
+const SHIELD := Color(1.0, 0.99, 0.92)
+## Une menace est signalée à moins de tant de rayons du joueur, membrane à membrane.
+const ALERT := 3.0
+const TAG_PX := 19
+
+var _me := {}
+var _shown := {}
+var _um_per_px := 1.0
+var _clock := 0.0
+var _shield := 0.0
+var _font := ThemeDB.fallback_font
+
+
+func show_state(me: Dictionary, shown: Dictionary, um_per_px: float, clock: float) -> void:
+	_me = me
+	_shown = shown
+	_um_per_px = um_per_px
+	_clock = clock
+	# Durée pleine du répit : la plus longue vue, sans la supposer ici.
+	_shield = maxf(_shield, me["protected_left"])
+	queue_redraw()
+
+
+func _draw() -> void:
+	for state: Dictionary in _shown.values():
+		if state.get("owner", 0) != 0 and state["id"] != _me["id"]:
+			_draw_rival(state)
+	if not _shown.has(_me.get("id", 0)):
+		return
+	var mine: Dictionary = _shown[_me["id"]]
+	if _me["protected"]:
+		_draw_shield(mine)
+	for state: Dictionary in _shown.values():
+		if state.get("threat", false):
+			_draw_threat(mine, state)
+
+
+func _draw_shield(mine: Dictionary) -> void:
+	var reach: float = mine["radius"] * (1.42 + 0.03 * sin(_clock * 3.0))
+	var left: float = _me["protected_left"] / maxf(_shield, 0.01)
+	draw_circle(mine["pos"], reach, Color(SHIELD, 0.10))
+	draw_arc(mine["pos"], reach, 0.0, TAU, 96, Color(SHIELD, 0.35), _px(2.0), true)
+	var start := -PI * 0.5
+	draw_arc(mine["pos"], reach, start, start + TAU * left, 96, Color(SHIELD, 0.95), _px(5.0), true)
+
+
+## Trois chevrons du côté du danger, d'autant plus nets qu'il est proche.
+func _draw_threat(mine: Dictionary, other: Dictionary) -> void:
+	var gap: Vector2 = other["pos"] - mine["pos"]
+	var room: float = (gap.length() - other["radius"] - mine["radius"]) / mine["radius"]
+	if room > ALERT:
+		return
+	var near := 1.0 - maxf(room, 0.0) / ALERT
+	var reach: float = mine["radius"] * 1.30
+	for i in 3:
+		var angle := gap.angle() + (i - 1) * 0.26
+		var way := Vector2.from_angle(angle)
+		var tip: Vector2 = mine["pos"] + way * (reach + _px(13.0))
+		var root: Vector2 = mine["pos"] + way * reach
+		var side := way.orthogonal() * _px(12.0)
+		var line := PackedVector2Array([root + side, tip, root - side])
+		draw_polyline(line, Color(DANGER, 0.25 + 0.75 * near), _px(2.5 + 2.5 * near), true)
+
+
+## Anneau en pointillés et nom : une rivale se reconnaît sans la couleur.
+func _draw_rival(state: Dictionary) -> void:
+	var ink := Lineages.ink(state["owner"])
+	var reach: float = state["radius"] * 1.22 + _px(6.0)
+	for i in 12:
+		var from := TAU * i / 12.0 + _clock * 0.08
+		draw_arc(state["pos"], reach, from, from + 0.30, 8, Color(ink, 0.85), _px(3.0), true)
+	var words := Lineages.title(state["owner"])
+	var wide := _font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_PX).x
+	var at: Vector2 = state["pos"] - Vector2(0.0, reach + _px(12.0))
+	draw_set_transform(at, 0.0, Vector2.ONE * _um_per_px)
+	var corner := Vector2(-wide * 0.5, 0.0)
+	draw_string_outline(
+		_font, corner, words, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_PX, 5, Color(1.0, 1.0, 1.0, 0.55)
+	)
+	draw_string(_font, corner, words, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_PX, ink.darkened(0.45))
+	draw_set_transform(Vector2.ZERO)
+
+
+func _px(count: float) -> float:
+	return count * _um_per_px

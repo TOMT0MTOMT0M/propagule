@@ -64,6 +64,8 @@ const ACTS := {
 	"jeu": 60.0,
 }
 
+## Scène montrée dans la goutte : la partie y met la sienne avant d'ajouter l'ouverture.
+var cell_scene := CELL_SCENE
 var time := 0.0
 
 var _far := SubViewport.new()
@@ -91,7 +93,7 @@ func _ready() -> void:
 	_pond.size = Vector2i(get_viewport_rect().size)
 	_pond.render_target_update_mode = SubViewport.UPDATE_ONCE
 	add_child(_pond)
-	_cell = load(CELL_SCENE).instantiate()
+	_cell = load(cell_scene).instantiate()
 	_pond.add_child(_cell)
 	# Sa vie dépend de nous jusqu'à l'éveil : voir `_wake_cell`.
 	_cell.set_process(false)
