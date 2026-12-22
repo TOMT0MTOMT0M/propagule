@@ -63,6 +63,14 @@ var _cells: Array[PackedFloat32Array] = []
 ## Familles dont le shader écarte une touffe quand son tirage dépasse la couverture du terrain.
 const COVERED := {"micro": 0, "near": 0, "shade": 0, "mid": 0, "far": 0, "sweep": 0, "reeds": 1, "ferns": 2}
 
+## Chaque tuile est coupée en quarts (`SPLIT` par côté) : mêmes touffes aux mêmes places, mais le tri
+## par le champ de la caméra, par la portée et par la couverture du terrain se fait quatre fois plus fin.
+const SPLIT := 2
+const QUARTERS := SPLIT * SPLIT
+## Rangs de tirage : une liste ne garde que les touffes dont le tirage ne dépasse pas le sien. Le
+## préfixe de densité se compte dans la liste entière du rang, pas dans le quart.
+const BASES := [0.25, 0.5, 0.75, 1.0]
+
 
 func build(ground: Node3D, trail: Node, plants: Texture2DArray, plant_detail: Texture2DArray, bark: ShaderMaterial) -> void:
 	_ground = ground
@@ -151,16 +159,21 @@ func _again(state: int) -> RandomNumberGenerator:
 func _shadow_double(mesh: Mesh) -> void:
 	var owner: Dictionary = _beds[-1]
 	var sets: Array[MultiMesh] = []
-	for source: MultiMesh in owner.sets:
-		var copy := source.duplicate() as MultiMesh
-		copy.mesh = mesh
-		sets.append(copy)
+	var lists: Array = []
+	for rank: Array in owner.lists:
+		var copies: Array = []
+		for list: Dictionary in rank:
+			var copy := (list.mm as MultiMesh).duplicate() as MultiMesh
+			copy.mesh = mesh
+			sets.append(copy)
+			copies.append({"mm": copy, "picks": list.picks, "base": list.base})
+		lists.append(copies)
 	var material := owner.material.duplicate() as ShaderMaterial
 	living.append(material)
 	owner.doubled = true
 	var none: Array[MultiMeshInstance3D] = []
 	var bed: Dictionary = owner.duplicate()
-	bed.merge({"name": owner.name + " ombre", "of": owner.name, "multimesh": sets[-1], "sets": sets, "meshes": [mesh], "nodes": none, "shade": Shade.ONLY, "material": material, "doubled": false}, true)
+	bed.merge({"name": owner.name + " ombre", "of": owner.name, "multimesh": sets[-1], "sets": sets, "lists": lists, "lows": PackedVector2Array(), "dry": PackedByteArray(), "meshes": [mesh], "nodes": none, "shade": Shade.ONLY, "material": material, "doubled": false}, true)
 	_beds.append(bed)
 
 
@@ -192,8 +205,10 @@ func _apply() -> void:
 		if bed.lead:
 			fade.x = -1.0
 			fade.y = 0.0
-		for multimesh: MultiMesh in bed.sets:
-			multimesh.visible_instance_count = int(multimesh.instance_count * _density * bed.live)
+		# Préfixe de densité : celui de la liste de base, retrouvé dans chaque quart par le rang d'origine.
+		for rank: Array in bed.lists:
+			for list: Dictionary in rank:
+				list.mm.visible_instance_count = (list.picks as PackedInt32Array).bsearch(int(list.base * _density * bed.live))
 		bed.on = bed.live > 0.0 and (_shadows or bed.shade != Shade.ONLY) and (not double or _plant_shade > 0.0)
 		bed.span = fade.w
 		# Le shader écrase tout brin hors de [x, w], à 12 % près (0,88 à 1,12) : au-delà, la tuile
@@ -230,11 +245,12 @@ func _lay(bed: Dictionary) -> void:
 		side = mini(ceili(bed.span / bed.size) * 2 + 1, int(_ground.NEAR_SIZE / bed.size) | 1)
 	bed.side = side
 	var nodes: Array[MultiMeshInstance3D] = bed.nodes
-	while nodes.size() > side * side:
+	while nodes.size() > side * side * QUARTERS:
 		nodes.pop_back().queue_free()
-	while nodes.size() < side * side:
+	while nodes.size() < side * side * QUARTERS:
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = bed.multimesh
+		node.visible = false
 		node.material_override = bed.material
 		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		add_child(node)
@@ -244,6 +260,12 @@ func _lay(bed: Dictionary) -> void:
 		cast = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for node in nodes:
 		node.cast_shadow = cast
+	var lows: PackedVector2Array = bed.lows
+	lows.resize(nodes.size())
+	bed.lows = lows
+	var dry := PackedByteArray()
+	dry.resize(nodes.size())
+	bed.dry = dry
 	bed.at = Vector2i(1 << 20, 0)
 	bed.eye = Vector2(INF, INF)
 
@@ -277,7 +299,7 @@ func follow(eye: Vector3) -> void:
 				var tile := Vector2i(at.x - half + posmod(i - at.x + half, side), at.y - half + posmod(j - at.y + half, side))
 				if maxi(absi(tile.x - old.x), absi(tile.y - old.y)) <= half:
 					continue
-				_settle(bed, bed.nodes[j * side + i], tile, half)
+				_settle(bed, (j * side + i) * QUARTERS, tile)
 		bed.eye = Vector2(INF, INF)
 		_trim(bed, Vector2(eye.x, eye.z))
 
@@ -384,15 +406,22 @@ func _trim(bed: Dictionary, eye: Vector2) -> void:
 		return
 	bed.eye = eye
 	var ring: Vector2 = bed.ring
-	for node: MultiMeshInstance3D in bed.nodes:
-		var low := Vector2(node.position.x, node.position.z) - eye
-		var high := low + Vector2.ONE * size
+	var part := Vector2.ONE * (size / SPLIT)
+	var nodes: Array[MultiMeshInstance3D] = bed.nodes
+	var lows: PackedVector2Array = bed.lows
+	var dry: PackedByteArray = bed.dry
+	for index in nodes.size():
+		if dry[index] == 0:
+			continue
+		var low := lows[index] - eye
+		var high := low + part
 		var nearest := low.max(-high).max(Vector2.ZERO).length()
 		var farthest := low.abs().max(high.abs()).length()
-		node.visible = node.get_meta("dry", false) and nearest <= ring.y + slack and farthest >= ring.x - slack
+		nodes[index].visible = nearest <= ring.y + slack and farthest >= ring.x - slack
 
 
-func _settle(bed: Dictionary, node: MultiMeshInstance3D, tile: Vector2i, _half: int) -> void:
+## Pose les quarts d'une tuile du monde (nœuds `first` à `first + QUARTERS - 1`).
+func _settle(bed: Dictionary, first: int, tile: Vector2i) -> void:
 	var size: float = bed.size
 	var corner := Vector2(tile) * size
 	var heights: Vector2 = _ground.span(corner, size)
@@ -400,22 +429,39 @@ func _settle(bed: Dictionary, node: MultiMeshInstance3D, tile: Vector2i, _half: 
 	var wet: bool = heights.y < level + 0.05
 	if bed.name == "reeds":
 		wet = heights.x > level + 0.6 or heights.y < level - 0.35
-	var dry: bool = heights.x <= heights.y and not wet
+	var whole: bool = heights.x <= heights.y and not wet
+	var lists: Array = bed.lists
+	var ranked: bool = lists.size() > 1
 	# Seules les touffes dont le tirage reste sous la couverture de la tuile sont envoyées au GPU.
-	var rank: int = bed.sets.size() - 1
-	if dry and bed.sets.size() > 1:
+	var rank: int = lists.size() - 1
+	if whole and ranked:
 		var most := _most(_cells[COVERED[bed.of]], corner, size)
-		dry = most > 0.001
+		whole = most > 0.001
 		rank = clampi(ceili((most + 0.1) * 4.0) - 1, 0, 3)
-	node.multimesh = bed.sets[rank]
-	# Une liste dont rien n'est montré (densité, rang vide) ne vaut pas un appel de dessin.
-	dry = dry and node.multimesh.visible_instance_count != 0
-	node.set_meta("dry", dry)
-	node.visible = dry
-	if not dry:
-		return
-	node.position = Vector3(corner.x, 0.0, corner.y)
-	node.custom_aabb = AABB(Vector3(-0.3, heights.x - 0.3, -0.3), Vector3(size + 0.6, heights.y - heights.x + 1.6, size + 0.6))
+	var part: float = size / SPLIT
+	var margin: float = bed.margin
+	for quarter in QUARTERS:
+		var node: MultiMeshInstance3D = bed.nodes[first + quarter]
+		var low := corner + Vector2(quarter % SPLIT, quarter / SPLIT) * part
+		# Un quart où rien ne peut pousser n'est pas dessiné.
+		var dry: bool = whole and (not ranked or _most(_cells[COVERED[bed.of]], low, part) > 0.001)
+		var multimesh: MultiMesh = lists[rank][quarter].mm
+		# Une liste dont rien n'est montré (densité, rang vide) ne vaut pas un appel de dessin.
+		dry = dry and multimesh.visible_instance_count != 0
+		bed.dry[first + quarter] = 1 if dry else 0
+		bed.lows[first + quarter] = low
+		node.visible = dry
+		if not dry:
+			continue
+		node.multimesh = multimesh
+		node.position = Vector3(corner.x, 0.0, corner.y)
+		var span: Vector2 = _ground.span(low, part)
+		if span.x > span.y:
+			span = heights
+		node.custom_aabb = AABB(
+			Vector3(low.x - corner.x - margin, span.x - 0.3, low.y - corner.y - margin),
+			Vector3(part + margin * 2.0, span.y - span.x + 1.6, part + margin * 2.0)
+		)
 
 
 func _grass(reed: float) -> ShaderMaterial:
@@ -457,11 +503,6 @@ func add_bed(title: String, mesh: Mesh, material: ShaderMaterial, per_m2: float,
 	elif title in ["reeds", "ferns", "carpet"]:
 		thick = Place.get_value(title)
 	var count := maxi(int(per_m2 * thick * size * size), 1)
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_custom_data = true
-	multimesh.mesh = mesh
-	multimesh.instance_count = count
 	var data := PackedFloat32Array()
 	data.resize(count * 16)
 	for i in count:
@@ -474,35 +515,66 @@ func add_bed(title: String, mesh: Mesh, material: ShaderMaterial, per_m2: float,
 			data[i * 16 + k] = row[k]
 		for k in 4:
 			data[i * 16 + 12 + k] = _rng.randf()
-	multimesh.buffer = data
-	var sets: Array[MultiMesh] = [multimesh]
-	if title in COVERED:
-		sets = _ranked(multimesh, data)
+	var lists := _lists(data, size, mesh, BASES if title in COVERED else [1.0])
+	var sets: Array[MultiMesh] = []
+	for rank: Array in lists:
+		for list: Dictionary in rank:
+			sets.append(list.mm)
+	# Une touffe déborde de son quart : la boîte de tri la couvre (jamais moins que 30 cm).
+	var box := mesh.get_aabb()
+	var margin := maxf(0.3, maxf(maxf(absf(box.position.x), absf(box.end.x)), maxf(absf(box.position.z), absf(box.end.z))) * 1.28 + 0.05)
 	var nodes: Array[MultiMeshInstance3D] = []
 	_beds.append({
-		"name": title, "multimesh": multimesh, "nodes": nodes, "size": size, "shade": shade, "material": material,
-		"sets": sets, "meshes": [mesh], "of": title, "doubled": false, "litter": false,
+		"name": title, "multimesh": sets[-1], "nodes": nodes, "size": size, "shade": shade, "material": material,
+		"sets": sets, "lists": lists, "lows": PackedVector2Array(), "dry": PackedByteArray(), "margin": margin,
+		"meshes": [mesh], "of": title, "doubled": false, "litter": false,
 		"fade": fade, "at": Vector2i(1 << 20, 0), "eye": Vector2(INF, INF), "ring": Vector2.ZERO, "side": 0, "span": 0.0, "on": false, "live": 1.0, "stretch": 1.0, "lead": false,
 	})
 
 
-## Quatre préfixes d'une famille : les touffes de tirage sous 0,25, 0,5, 0,75, puis toutes.
-func _ranked(full: MultiMesh, data: PackedFloat32Array) -> Array[MultiMesh]:
-	var out: Array[MultiMesh] = []
-	for limit: float in [0.25, 0.5, 0.75]:
-		var kept := PackedFloat32Array()
-		for i in full.instance_count:
-			if data[i * 16 + 12] <= limit:
-				kept.append_array(data.slice(i * 16, i * 16 + 16))
-		var part := MultiMesh.new()
-		part.transform_format = MultiMesh.TRANSFORM_3D
-		part.use_custom_data = true
-		part.mesh = full.mesh
-		part.instance_count = kept.size() / 16
-		if not kept.is_empty():
-			part.buffer = kept
-		out.append(part)
-	out.append(full)
+## Les listes d'une famille : par rang de tirage (`limits`), puis par quart de tuile, dans l'ordre
+## d'origine. Chacune garde le rang de ses touffes dans sa liste de base (`picks`) et la taille de
+## cette base (`base`) : de quoi retrouver, quart par quart, le préfixe de densité exact.
+func _lists(data: PackedFloat32Array, size: float, mesh: Mesh, limits: Array) -> Array:
+	var part := size / SPLIT
+	var last := limits.size() - 1
+	var rows: Array[PackedFloat32Array] = []
+	var picks: Array[PackedInt32Array] = []
+	var bases := PackedInt32Array()
+	var totals := PackedInt32Array()
+	totals.resize(BASES.size())
+	for limit: float in limits:
+		var base := 0
+		while BASES[base] < limit:
+			base += 1
+		bases.append(base)
+		for quarter in QUARTERS:
+			rows.append(PackedFloat32Array())
+			picks.append(PackedInt32Array())
+	for i in data.size() / 16:
+		var draw := data[i * 16 + 12]
+		var row := data.slice(i * 16, i * 16 + 16)
+		var quarter := mini(int(data[i * 16 + 3] / part), SPLIT - 1) + SPLIT * mini(int(data[i * 16 + 11] / part), SPLIT - 1)
+		for rank in limits.size():
+			if draw <= limits[rank] or rank == last:
+				rows[rank * QUARTERS + quarter].append_array(row)
+				picks[rank * QUARTERS + quarter].append(totals[bases[rank]])
+		for base in BASES.size():
+			if draw <= BASES[base] or base == BASES.size() - 1:
+				totals[base] += 1
+	var out: Array = []
+	for rank in limits.size():
+		var parts: Array = []
+		for quarter in QUARTERS:
+			var multimesh := MultiMesh.new()
+			multimesh.transform_format = MultiMesh.TRANSFORM_3D
+			multimesh.use_custom_data = true
+			multimesh.mesh = mesh
+			multimesh.instance_count = picks[rank * QUARTERS + quarter].size()
+			if multimesh.instance_count > 0:
+				multimesh.buffer = rows[rank * QUARTERS + quarter]
+			parts.append({"mm": multimesh, "picks": picks[rank * QUARTERS + quarter], "base": totals[bases[rank]]})
+		out.append(parts)
 	return out
 
 
