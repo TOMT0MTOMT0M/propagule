@@ -42,7 +42,10 @@ func setup(plan: Plan, rig: Rig, blocks: Array) -> void:
 		cloth.setup(plan, rig.flesh, state, mine)
 		for other in cloths:
 			# `folds` va de l'avant vers l'arrière : l'aile de devant se couche sur celle-ci.
-			if other.fold.wing.side == state.wing.side and other.fold.wing.pair == state.wing.pair - 1:
+			if (
+				other.fold.wing.side == state.wing.side
+				and other.fold.wing.pair == state.wing.pair - 1
+			):
 				other.below = cloth
 		cloths.append(cloth)
 
@@ -63,8 +66,13 @@ func panels() -> int:
 
 
 func advance(
-	rig: Rig, motor: Motor, wind: Vector3, rain: float, bed: float,
-	space: PhysicsDirectSpaceState3D, delta: float
+	rig: Rig,
+	motor: Motor,
+	wind: Vector3,
+	rain: float,
+	bed: float,
+	space: PhysicsDirectSpaceState3D,
+	delta: float
 ) -> void:
 	if cloths.is_empty():
 		return
@@ -87,7 +95,8 @@ func advance(
 		cloth.air = fluid * lerpf(1.0, 0.35, cloth.fold.fan)
 		cloth.push = _push * 0.6
 		cloth.soak = soak
-		cloth.load = motor.load if motor.flying else 0.0
+		# Freiner gonfle la toile comme une charge de plus.
+		cloth.load = motor.load + 0.9 * motor.brake if motor.flying else 0.0
 		cloth.speed = motor.airspeed if motor.flying else 0.0
 		cloth.aim(rig.shown, center, jump)
 		if afloat:
@@ -158,11 +167,25 @@ func _pierced(a: Cloth, b: Cloth) -> int:
 				for r in Cloth.ROWS - 1:
 					for c in Cloth.COLS - 1:
 						var n := (p * Cloth.ROWS + r) * Cloth.COLS + c
-						var q := [b._at[n], b._at[n + 1], b._at[n + Cloth.COLS], b._at[n + Cloth.COLS + 1]]
+						var q := [
+							b._at[n], b._at[n + 1], b._at[n + Cloth.COLS], b._at[n + Cloth.COLS + 1]
+						]
 						if from.distance_squared_to(q[0]) > 0.16:
 							continue
-						hit = hit or Geometry3D.segment_intersects_triangle(from, to, q[0], q[1], q[2]) != null
-						hit = hit or Geometry3D.segment_intersects_triangle(from, to, q[1], q[3], q[2]) != null
+						hit = (
+							hit
+							or (
+								Geometry3D.segment_intersects_triangle(from, to, q[0], q[1], q[2])
+								!= null
+							)
+						)
+						hit = (
+							hit
+							or (
+								Geometry3D.segment_intersects_triangle(from, to, q[1], q[3], q[2])
+								!= null
+							)
+						)
 			found += 1 if hit else 0
 	return found
 
@@ -182,7 +205,9 @@ func add_bones(skeleton: Skeleton3D, skin: Dictionary) -> void:
 				chains[i] = [base, chain, cloths[w].fold.length[r]]
 			for k in JOINTS.size() - 1:
 				skeleton.add_bone("rayon_%d_%d_%d" % [w, r, k])
-				var from := _rest_point(chain, float(JOINTS[k]) / (Cloth.ROWS - 1), cloths[w].fold.length[r])
+				var from := _rest_point(
+					chain, float(JOINTS[k]) / (Cloth.ROWS - 1), cloths[w].fold.length[r]
+				)
 				var way := _plan.bones[chain[0 if k < 2 else -1]]
 				skeleton.set_bone_rest(base + k, Transform3D(way.rest.basis, from))
 	if chains.is_empty() or skin.is_empty():
@@ -245,4 +270,12 @@ func write_bones(skeleton: Skeleton3D, rig: Rig, at: Vector3) -> void:
 				guide = Basis(Quaternion(guide.y.normalized(), way)) * guide
 				skeleton.set_bone_pose_position(bone, a + cloth.origin - at)
 				skeleton.set_bone_pose_rotation(bone, guide.get_rotation_quaternion())
+				# Aile fermée, le rayon se ramasse et s'affine : sa peau suit, rien ne dépasse.
+				var rest: float = (
+					cloth.fold.length[r] * (JOINTS[k + 1] - JOINTS[k]) / (Cloth.ROWS - 1)
+				)
+				var thin := lerpf(1.0, 0.55, cloth.fold.fan)
+				skeleton.set_bone_pose_scale(
+					bone, Vector3(thin, clampf(a.distance_to(b) / rest, 0.3, 1.1), thin)
+				)
 				bone += 1

@@ -1,14 +1,13 @@
 extends RefCounted
 ## Geste des ailes : où vont l'épaule, le coude, le poignet et chaque rayon, ouverts ou repliés.
-## Le repli se fait en trois temps, comme chez les perce-oreilles et les chauves-souris : l'éventail
-## se ferme, le bras se plie en Z contre l'épaule, puis le bout des rayons se rabat vers l'avant
-## par-dessus la racine. Le paquet tient le long du haut du flanc et laisse voir le corps.
+## Le repli : l'éventail se ferme et le bras se plie en Z contre l'épaule, comme l'aile d'un
+## oiseau ; les rayons pointent ensemble vers la queue. La forme du paquet est dans `veil_cloth.gd`.
 ## La souplesse (rayons qui ploient, membrane) vient ensuite, dans `veil_cloth.gd`.
 
 const Plan := preload("body_plan.gd")
 const Motor := preload("motor.gd")
 const Flesh := preload("flesh.gd")
-## Rang du pli transversal le long d'un rayon, sur ROWS - 1 tronçons.
+## Rang du joint le long d'un rayon, sur ROWS - 1 tronçons.
 const HINGE := 5
 
 
@@ -23,10 +22,9 @@ class Fold:
 	var inner := PackedVector3Array()
 	var outer := PackedVector3Array()
 	var length := PackedFloat32Array()
-	## Avancement des trois temps du repli, de 0 à 1.
+	## Avancement du repli de l'éventail et du bras, de 0 à 1.
 	var fan := 1.0
 	var arm := 1.0
-	var cross := 1.0
 	var frame := Basis.IDENTITY
 
 
@@ -67,14 +65,13 @@ func pose(
 		goal = 1.0 - 0.45 * motor.tuck
 	for fold in folds:
 		# L'aile arrière se range la première et s'ouvre la dernière : elle passe dessous.
-		var w := 8.5 if goal > fold.open else 6.5
-		w *= 1.0 if fold.wing.pair == 0 else (0.85 if goal > fold.open else 1.3)
+		var w := 8.5 if goal > fold.open else 8.0
+		w *= 1.0 if fold.wing.pair == 0 else (0.85 if goal > fold.open else 1.2)
 		fold.rate += (w * w * (goal - fold.open) - 2.0 * w * fold.rate) * delta
 		fold.open = clampf(fold.open + fold.rate * delta, 0.0, 1.0)
 		var shut := 1.0 - fold.open
 		fold.fan = smoothstep(0.0, 0.72, shut)
 		fold.arm = smoothstep(0.10, 0.88, shut)
-		fold.cross = smoothstep(0.60, 1.0, shut)
 		_place(fold, motor, turned, placed, flesh)
 
 
@@ -130,9 +127,7 @@ func _place(
 			var second := wing.rays[r][1]
 			var tail := _beaten(wing, second, base, motor, late + 0.45, 1.0, fold.open, ceiling)
 			bent = _between(tail * _plan.bones[second].direction(), way, fold.fan)
-		# Le bout se rabat vers l'avant en passant par l'extérieur.
-		var hinge := (fold.frame.y - way * way.dot(fold.frame.y)).normalized()
-		fold.outer[r] = bent.rotated(hinge, -side * fold.cross * deg_to_rad(176.0))
+		fold.outer[r] = bent
 		_turn(first, free, way, at, turned, placed)
 		if wing.rays[r].size() > 1:
 			var knee := at + way * _plan.bones[first].length()
@@ -141,8 +136,14 @@ func _place(
 
 ## Pose battue ou planée d'un os d'aile, membrane tendue, depuis le tronc et non l'os précédent.
 func _beaten(
-	wing: Plan.Wing, index: int, base: Basis, motor: Motor, late: float, reach: float,
-	open: float, ceiling: float
+	wing: Plan.Wing,
+	index: int,
+	base: Basis,
+	motor: Motor,
+	late: float,
+	reach: float,
+	open: float,
+	ceiling: float
 ) -> Basis:
 	var phase := TAU * (motor.beat - 0.10 * wing.pair) - late
 	var beat := cos(phase)
@@ -214,7 +215,11 @@ func _ray_clear(
 
 
 func _turn(
-	index: int, free: Basis, way: Vector3, at: Vector3, turned: Array[Basis],
+	index: int,
+	free: Basis,
+	way: Vector3,
+	at: Vector3,
+	turned: Array[Basis],
 	placed: Array[Transform3D]
 ) -> void:
 	var bone := _plan.bones[index]

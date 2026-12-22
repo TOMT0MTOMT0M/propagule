@@ -6,37 +6,32 @@ extends "res://locomotion/locomotion_proof.gd"
 ## pour `--write-movie`), `--end=secondes`, `--wind=x,z`, `--body=numéro`.
 
 const FAN := 3
-const CELL := Vector2i(960, 540)
-## Angle depuis le cap (0 : derrière), hauteur, distance.
+## Angle depuis le cap (0 : derrière), hauteur, distance. Un quatrième terme à -1 : côté ombre.
 const VIEWS := {
-	"dos": [PI, -0.30, 2.6],
-	"quart": [PI - 0.85, -0.28, 2.6],
-	"profil": [PI * 0.5, -0.06, 2.6],
-	"face": [0.55, -0.12, 2.6],
-	"dessus": [PI, -1.15, 2.8],
-	"large": [PI - 0.6, -0.22, 4.6],
-	"proche": [PI - 0.6, -0.30, 3.0],
-	"derriere": [PI, -0.12, 4.6],
-	"dessous": [0.8, 0.55, 4.2],
-	"gros": [PI * 0.5 + 0.25, -0.05, 1.15],
-	"ventre": [PI * 0.5 - 0.4, 0.12, 1.2],
-	"cote": [PI * 0.5, -0.05, 4.4],
+	"profil": [PI * 0.5, -0.10, 1.75],
+	"quart": [PI - 0.95, -0.40, 1.75],
+	"large": [PI - 0.7, -0.22, 3.4],
+	"sol": [PI - 0.9, -0.20, 3.2],
+	"face": [0.75, -0.10, 3.8],
+	"cote": [PI * 0.5, -0.05, 4.6],
+	"dos": [PI, -0.75, 3.9],
+	"jour": [PI * 0.5 + 0.3, 0.45, 3.2, -1.0],
+	"eau": [PI * 0.5 + 0.2, -0.12, 2.2],
 }
-## Moment (s), nom, angles.
-const MOMENTS := [
-	[1.8, "repos", ["dos", "quart", "profil", "face", "dessus"]],
-	[3.6, "marche", ["dos", "quart", "profil"]],
-	[3.85, "marche-b", ["quart", "gros", "ventre"]],
-	[6.0, "course", ["dos", "quart", "profil"]],
-	[6.15, "course-b", ["quart", "gros", "ventre"]],
-	[6.35, "course-c", ["dos", "gros"]],
-	[9.0, "vol", ["large", "derriere", "cote", "dessous"]],
-	[9.1, "vol-b", ["large", "cote"]],
-	[9.2, "vol-c", ["large", "cote"]],
-	[14.0, "plane", ["large", "dessous"]],
-	[17.0, "virage", ["large", "derriere"]],
-	[20.9, "pique", ["large", "cote"]],
-	[42.2, "plonge", ["large", "cote", "quart"]],
+## Les douze vignettes de la planche, dans l'ordre : nom, angle, moment (voir `_ready_for`).
+const BOARD := [
+	["01-repos-profil", "profil"],
+	["02-repos-quart", "quart"],
+	["03-depliage", "large"],
+	["04-battement-haut", "face"],
+	["05-battement-bas", "face"],
+	["06-plane", "dos"],
+	["07-contre-jour", "jour"],
+	["08-pique", "large"],
+	["09-cabre", "large"],
+	["10-contact", "sol"],
+	["11-repli", "sol"],
+	["12-sous-l-eau", "eau"],
 ]
 
 var _folder := ""
@@ -72,6 +67,19 @@ func _ready() -> void:
 	_current = _body
 	await super._ready()
 	print("VEIL body %d: %d wings" % [_body, _creatures[_body].plan.wings.size()])
+	var plan := _creatures[_body].plan
+	for wing in plan.wings:
+		var sizes := []
+		for chain: Array in [wing.spar] + wing.rays:
+			sizes.append(
+				chain.map(func(i: int) -> float: return snappedf(plan.bones[i].length(), 0.01))
+			)
+		print(
+			(
+				"VEIL wing side %d pair %d hip %.2f: %s"
+				% [wing.side, wing.pair, plan.hip_height, sizes]
+			)
+		)
 	_creatures[_body].move_to(Vector2(-55.0, -88.0), 0.35)
 	for i in _creatures.size():
 		_creatures[i].visible = i == _body
@@ -106,41 +114,68 @@ func _process(delta: float) -> void:
 		get_tree().quit()
 
 
+# gdlint: disable=max-returns
+func _ready_for(name: String) -> bool:
+	var motor := _creatures[_body].motor
+	var t := _time
+	var top := cos(TAU * motor.beat - 0.9)
+	match name.substr(3):
+		"repos-profil", "repos-quart":
+			return t >= 1.8
+		"depliage":
+			return _leapt >= 0.0 and t >= _leapt + 0.18
+		"battement-haut":
+			return t > 9.5 and motor.flap > 0.5 and top > 0.93
+		"battement-bas":
+			return t > 9.5 and motor.flap > 0.5 and top < -0.93
+		"plane":
+			return t >= 14.0
+		"contre-jour":
+			return t >= 15.0
+		"pique":
+			return t >= 15.9
+		"cabre":
+			return t > 16.5 and motor.flying and motor.brake > 0.5
+		"contact":
+			return _landed >= 0.0 and t >= _landed + 0.03
+		"repli":
+			return _landed >= 0.0 and t >= _landed + 0.24
+		"sous-l-eau":
+			return t >= 42.2
+	return false
+
+
 func _look_for_moment() -> void:
 	var due := []
-	for moment: Array in MOMENTS:
-		if _time >= moment[0] and not _done.has(moment[1]):
-			due = [moment[1], moment[2]]
+	for shot: Array in BOARD:
+		if not _done.has(shot[0]) and _ready_for(shot[0]):
+			due = shot
 			break
-	for series: Array in [[_leapt, "envol"], [_landed, "pose"]]:
-		for k in 6:
-			var name := "%s-%d" % [series[1], k]
-			if series[0] >= 0.0 and _time >= series[0] + 0.02 + k * 0.16 and not _done.has(name):
-				due = [name, ["proche"]]
 	if due.is_empty():
 		return
 	_done[due[0]] = true
-	if not _only.is_empty() and not _only.has((due[0] as String).get_slice("-", 0)):
+	if not _only.is_empty() and not _only.has((due[0] as String).substr(3).get_slice("-", 0)):
 		return
 	_busy = true
-	for view: String in due[1]:
-		_frame(VIEWS[view])
-		for k in 2:
-			await RenderingServer.frame_post_draw
-		var image := get_viewport().get_texture().get_image()
-		image.save_jpg(_folder.path_join("%s_%s.jpg" % [due[0], view]), 0.94)
+	print("VEIL shot %s at %.2f open %.2f" % [due[0], _time, _creatures[_body].rig.wings.opened()])
+	_frame(VIEWS[due[1]])
+	for k in 3:
+		await RenderingServer.frame_post_draw
+	var image := get_viewport().get_texture().get_image()
+	image.save_jpg(_folder.path_join("%s.jpg" % due[0]), 0.94)
 	_busy = false
 
 
 func _frame(view: Array) -> void:
 	var creature := _creatures[_body]
-	var middle := creature.rig.pose[0].origin.lerp(creature.eye_point(), 0.4)
-	# Les vues de côté se prennent du côté du soleil.
-	var yaw: float = creature.motor.heading + PI + wrapf(view[0] - PI, -PI, PI) * _sunny_side(creature)
+	var middle := creature.rig.pose[0].origin.lerp(creature.eye_point(), 0.25)
+	# Les vues de côté se prennent du côté du soleil, sauf à contre-jour.
+	var side: float = _sunny_side(creature) * (view[3] if view.size() > 3 else 1.0)
+	var yaw: float = creature.motor.heading + PI + wrapf(view[0] - PI, -PI, PI) * side
 	var turn := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, view[1])
 	var at: Vector3 = middle + turn * Vector3.BACK * view[2]
-	if not creature.motor.under:
-		at.y = maxf(at.y, _ground.height_at(at.x, at.z) + 0.15)
+	# Sous l'eau aussi : la caméra reste au-dessus du fond.
+	at.y = maxf(at.y, _ground.height_at(at.x, at.z) + 0.15)
 	_camera.position = at
 	_camera.look_at(middle)
 
@@ -181,13 +216,13 @@ func _act(creature: Creature) -> void:
 			creature.jump()
 		if _leapt < 0.0 and able.flying:
 			_leapt = t
-		creature.flap = t < 13.0 or (t > 17.5 and t < 20.0)
+		creature.flap = t < 13.0 or (t > 17.5 and t < 19.0)
 		creature.climb = 1.0 if t < 12.5 else 0.0
 		if t < 8.4:
 			heading = 0.35
 		elif t > 16.0 and t < 20.0:
 			heading += 1.2
-		if t > 20.5 and t < 21.3:
+		if t > 15.3 and t < 16.1:
 			creature.climb = -0.9
 		if t > 9.0 and able.air == Creature.Motor.Air.GROUND:
 			creature.wish_speed = 0.0 if t > _landed + 2.5 else able.walk_speed * 0.8
@@ -205,7 +240,9 @@ func _act(creature: Creature) -> void:
 		heading = atan2(away.x, away.y) if t < 37.0 else heading + 0.7
 		if t > 38.5:
 			creature.climb = -0.9
-	creature.wish = Vector2(sin(heading), cos(heading)) if creature.wish_speed > 0.0 else Vector2.ZERO
+	creature.wish = (
+		Vector2(sin(heading), cos(heading)) if creature.wish_speed > 0.0 else Vector2.ZERO
+	)
 
 
 func _move_camera(delta: float) -> void:
@@ -230,7 +267,9 @@ func _move_camera(delta: float) -> void:
 	var middle := creature.rig.pose[0].origin.lerp(creature.eye_point(), 0.4)
 	_focus = middle if cut else _focus.lerp(middle, 1.0 - exp(-14.0 * delta))
 	_focus = Vector3(middle.x, _focus.y, middle.z)
-	var at := _focus + Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _tilt) * Vector3.BACK * _distance
+	var at := (
+		_focus + Basis(Vector3.UP, _yaw) * Basis(Vector3.RIGHT, _tilt) * Vector3.BACK * _distance
+	)
 	if not creature.motor.under:
 		at.y = maxf(at.y, _ground.height_at(at.x, at.z) + 0.3)
 	_camera.position = at

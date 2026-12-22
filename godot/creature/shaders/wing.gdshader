@@ -28,6 +28,9 @@ global uniform vec3 wx_wind;
 varying vec2 at;
 varying float folded;
 varying float valley;
+// Ce que la toile laisse passer du jour.
+varying vec3 through;
+uniform float transmission = 0.75;
 
 vec3 node(int row, int c, int r) {
 	return texelFetch(cloth, ivec2(c, row + r), 0).xyz;
@@ -82,7 +85,7 @@ void vertex() {
 	valley = (1.0 - wave) * smoothstep(0.002, 0.010, pleat.w);
 	// Frémissement fin du bord libre.
 	float bow = 4.0 * UV.x * (1.0 - UV.x);
-	float shake = (flutter + length(wx_wind) * 0.0006 * (1.0 - 0.6 * folded)) * bow * UV.y * UV.y;
+	float shake = (flutter * 4.0 * (1.0 - folded) + length(wx_wind) * 0.0006 * (1.0 - 0.6 * folded)) * bow * UV.y * UV.y;
 	float beat = TIME * 31.0 - UV.y * 11.0 + UV2.y * 2.1 + UV.x * 3.0;
 	vec3 face = cross(pu, pv);
 	face = length(face) > 1e-7 ? normalize(face) : vec3(0.0, 1.0, 0.0);
@@ -111,22 +114,37 @@ void fragment() {
 	col = mix(col, mark_color, 0.72 * band * smoothstep(0.1, 0.5, UV.y));
 	col = mix(col, mark_color, 0.55 * max(rib, rim));
 	col *= 1.0 - 0.30 * vein;
-	col *= mix(1.0, 0.82 + 0.18 * fibre, 0.7);
+	col *= mix(1.0, 0.82 + 0.18 * fibre, 0.7 * (1.0 - folded));
+	// Repliée, chaque panneau est un pli : clair sur sa bosse, sombre contre les rayons.
+	col *= mix(1.0, 0.55 + 0.33 * sin(3.14159 * UV.x), folded);
 	// Un ocelle par panneau, près du bord libre.
 	float eye = length(vec2((UV.x - 0.5) * 1.0, (UV.y - 0.70) * 1.5));
-	float ring = (smoothstep(0.03, 0.0, abs(eye - 0.15)) + smoothstep(0.07, 0.03, eye)) * ocelli * (1.0 - 0.75 * folded);
+	float ring = (smoothstep(0.03, 0.0, abs(eye - 0.15)) + smoothstep(0.07, 0.03, eye)) * ocelli * (1.0 - folded);
 	col = mix(col, glow_color * 0.5, ring);
 	// Fond des plis dans l'ombre, étoffe mouillée plus sombre et luisante.
 	float shade = valley * (0.35 + 0.35 * folded);
 	col *= (1.0 - 0.6 * shade) * mix(1.0, 0.62, wet) * mix(1.0, 0.80, folded);
 	ALBEDO = col;
 	NORMAL = n;
-	ROUGHNESS = mix(0.62, 0.52, wet);
-	SPECULAR = mix(0.20, 0.18, wet);
+	ROUGHNESS = mix(mix(0.62, 0.85, folded), 0.52, wet);
+	SPECULAR = mix(0.20, 0.18, wet) * (1.0 - 0.7 * folded);
 	AO = 1.0 - shade;
 	AO_LIGHT_AFFECT = 0.5;
 	// Le jour passe au travers, sauf dans les nervures et les veines ; pliée, presque plus.
 	float clear = (1.0 - 0.85 * rib) * (1.0 - 0.65 * vein) * (1.0 - 0.45 * band);
-	BACKLIGHT = mix(blood, edge_color, 0.35) * clear * mix(0.55, 0.06, folded) * mix(1.0, 0.45, wet);
+	through = mix(blood, edge_color, 0.2) * clear * mix(1.0, 0.04, folded) * mix(1.0, 0.35, wet);
 	EMISSION = glow_color * glow * ring;
+}
+
+// La transmission ignore l'ombre portée : sinon la membrane, qui se fait de l'ombre à elle-même,
+// reste noire à contre-jour.
+void light() {
+	float facing = dot(NORMAL, LIGHT);
+	DIFFUSE_LIGHT += clamp((facing + 0.25) / 1.25, 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI;
+	float behind = clamp(-facing, 0.0, 1.0);
+	float halo = pow(clamp(dot(-LIGHT, VIEW), 0.0, 1.0), 6.0);
+	SPECULAR_LIGHT += through * LIGHT_COLOR / PI * behind * transmission * (0.45 + 1.2 * halo)
+			* (LIGHT_IS_DIRECTIONAL ? 1.0 : ATTENUATION);
+	vec3 h = normalize(LIGHT + VIEW);
+	SPECULAR_LIGHT += pow(max(dot(NORMAL, h), 0.0), 24.0) * 0.06 * (1.0 - folded) * max(facing, 0.0) * ATTENUATION * LIGHT_COLOR;
 }
