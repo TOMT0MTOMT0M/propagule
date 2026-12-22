@@ -42,22 +42,40 @@ vec4 tri(sampler2DArray tex, float index, vec3 p, vec3 w) {
 	return texture(tex, vec3(p.zy, index)) * w.x + texture(tex, vec3(p.xz, index)) * w.y + texture(tex, vec3(p.xy, index)) * w.z;
 }
 
+// Une face vue à plat : pavage par hexagones près (`hex` à 1), lecture simple au-delà.
+Skin face_skin(float index, vec2 uv, vec2 dx, vec2 dy, float hex, float spin) {
+	if (hex <= 0.0) {
+		return skin_at(layers, layer_detail, index, uv, dx, dy, mat2(1.0));
+	}
+	Skin near_skin = hex_skin(layers, layer_detail, index, uv, dx, dy, spin);
+	if (hex >= 1.0) {
+		return near_skin;
+	}
+	Skin far_skin = skin_at(layers, layer_detail, index, uv, dx, dy, mat2(1.0));
+	return skin_mix(far_skin, near_skin, far_skin, vec3(1.0 - hex, hex, 0.0));
+}
+
 // Trois axes départagés par la hauteur : une face mange l'autre pierre à pierre, sans voile.
-// La pente de la normale revient en repère d'objet, axe par axe.
-void tri_skin(float index, vec3 p, vec3 w, out vec4 c, out vec4 d, out vec3 bump) {
-	vec4 cx = texture(layers, vec3(p.zy, index));
-	vec4 cy = texture(layers, vec3(p.xz, index));
-	vec4 cz = texture(layers, vec3(p.xy, index));
-	vec4 dx = texture(layer_detail, vec3(p.zy, index));
-	vec4 dy = texture(layer_detail, vec3(p.xz, index));
-	vec4 dz = texture(layer_detail, vec3(p.xy, index));
-	vec3 k = height_mix(vec3(cx.a, cy.a, cz.a), w);
-	c = cx * k.x + cy * k.y + cz * k.z;
-	d = dx * k.x + dy * k.y + dz * k.z;
-	vec2 tx = dx.xy * 2.0 - 1.0;
-	vec2 ty = dy.xy * 2.0 - 1.0;
-	vec2 tz = dz.xy * 2.0 - 1.0;
-	bump = vec3(0.0, tx.y, tx.x) * k.x + vec3(ty.x, 0.0, ty.y) * k.y + vec3(tz.x, tz.y, 0.0) * k.z;
+// La pente de la normale revient en repère d'objet, axe par axe. Un axe presque nul n'est pas lu.
+Skin tri_skin(float index, vec3 p, vec3 px, vec3 py, vec3 w, float hex, out vec3 bump) {
+	Skin none = Skin(vec3(0.0), 0.0, vec2(0.0), 0.0, 0.0);
+	Skin sx = none;
+	Skin sy = none;
+	Skin sz = none;
+	w *= step(vec3(0.03), w);
+	if (w.x > 0.0) {
+		sx = face_skin(index, p.zy, px.zy, py.zy, hex, 0.12);
+	}
+	if (w.y > 0.0) {
+		sy = face_skin(index, p.xz, px.xz, py.xz, hex, 1.0);
+	}
+	if (w.z > 0.0) {
+		sz = face_skin(index, p.xy, px.xy, py.xy, hex, 0.12);
+	}
+	vec3 k = height_mix(vec3(sx.h, sy.h, sz.h), w) * step(vec3(0.00001), w);
+	k /= k.x + k.y + k.z;
+	bump = vec3(0.0, sx.tilt.y, sx.tilt.x) * k.x + vec3(sy.tilt.x, 0.0, sy.tilt.y) * k.y + vec3(sz.tilt.x, sz.tilt.y, 0.0) * k.z;
+	return skin_mix(sx, sy, sz, k);
 }
 
 // L'acier a disparu : il reste sa forme en creux et la rouille bue par le béton autour.
@@ -78,13 +96,17 @@ void fragment() {
 	vec3 w = pow(abs(normalize(local_n)), vec3(5.0));
 	w /= w.x + w.y + w.z;
 	vec3 p = local_pos * tiles;
-	vec4 c;
-	vec4 d;
+	float dist = length(VERTEX);
+	// L'écorce a un fil : la paver le casserait.
+	float hex = hex_tiling && layer != 7 ? 1.0 - smoothstep(30.0, 42.0, dist) : 0.0;
 	vec3 body_bump;
-	tri_skin(float(layer), p, w, c, d, body_bump);
+	Skin body = tri_skin(float(layer), p, dFdx(p), dFdy(p), w, hex, body_bump);
 	vec4 wide = tri(layers, float(layer), p * 0.23 + 0.4, w);
-	vec3 color = c.rgb * mix(0.72, 1.3, wide.a);
-	float rough = d.z;
+	vec3 color = body.color * mix(0.72, 1.3, wide.a);
+	// Grandes plaques de teinte, en repère du monde : deux blocs voisins ne sont pas jumeaux.
+	float blot = tone_noise(world.xz * 0.55 + world.y * vec2(0.41, -0.37) + 3.0);
+	color *= mix(vec3(0.78, 0.82, 0.88), vec3(1.20, 1.10, 0.94), smoothstep(0.25, 0.75, blot));
+	float rough = body.rough;
 	float cavity = COLOR.r;
 	vec3 n = normalize(world_n);
 
@@ -100,7 +122,7 @@ void fragment() {
 		float rust = smoothstep(0.085, 0.0, d + (soak - 0.5) * 0.07);
 		rust = max(rust, 0.55 * smoothstep(0.09, 0.0, drip + (soak - 0.5) * 0.09) * vertical);
 		vec3 iron = mix(vec3(0.085, 0.034, 0.018), vec3(0.34, 0.135, 0.045), clamp(soak * 1.2 + smoothstep(0.0, 0.05, d) * 0.4 - 0.2, 0.0, 1.0));
-		color = mix(color, iron * (0.7 + 0.6 * c.a), rust * 0.88);
+		color = mix(color, iron * (0.7 + 0.6 * body.h), rust * 0.88);
 		rough = mix(rough, 0.95, rust);
 	}
 	color *= mix(0.45, 1.0, cavity);
@@ -114,27 +136,36 @@ void fragment() {
 	// Mousse : sur les replats, dans les creux et au pied ; projetée sur trois axes, sans étirement.
 	vec3 wm = pow(abs(n), vec3(4.0));
 	wm /= wm.x + wm.y + wm.z;
-	vec4 mc;
-	vec4 md;
+	vec3 moss_at = world * 0.9;
 	vec3 moss_bump;
-	tri_skin(1.0, world * 0.9, wm, mc, md, moss_bump);
-	// Comme au sol : grains adoucis, touffes inégales, peu de bosses.
+	vec3 moss_dx = dFdx(moss_at);
+	vec3 moss_dy = dFdy(moss_at);
+	Skin moss_skin = Skin(vec3(0.0), 0.0, vec2(0.0), 0.0, 0.0);
+	moss_bump = vec3(0.0);
+	if (moss > 0.001) {
+		moss_skin = tri_skin(1.0, moss_at, moss_dx, moss_dy, wm, hex_tiling ? 1.0 - smoothstep(10.0, 16.0, dist) : 0.0, moss_bump);
+	}
+	// Comme au sol : grains à peine adoucis, touffes inégales.
 	float clump = tone_noise(world.xz * 7.0 + world.y * 5.0) * 0.6 + tone_noise(world.xy * 19.0 + world.z * 13.0) * 0.4;
-	mc.rgb = mix(mc.rgb, textureLod(layers, vec3(world.xz, 1.0), 9.0).rgb, 0.55) * (0.55 + 0.9 * clump);
-	moss_bump *= 0.45;
+	vec3 moss_color = mix(moss_skin.color, textureLod(layers, vec3(world.xz, 1.0), 9.0).rgb, 0.2) * (0.55 + 0.9 * clump);
+	moss_bump *= 0.7;
 	float patchy = texture(layers, vec3(world.xz * 0.11 + world.y * 0.07 + seed, 0.0)).a;
 	float foot = smoothstep(0.45, 0.0, above);
 	float grow = smoothstep(-0.1, 0.75, n.y) * 0.8 + (1.0 - cavity) * 0.7 + foot * 0.45 + (patchy - 0.5) * 1.6;
-	float m = smoothstep(0.62, 0.80, grow * moss * 1.25 + (mc.a - c.a) * 0.35) * step(0.001, moss);
+	float m = smoothstep(0.62, 0.80, grow * moss * 1.25 + (moss_skin.h - body.h) * 0.35) * step(0.001, moss);
 	m *= max(smoothstep(0.2, 0.7, n.y), max(foot, (1.0 - cavity) * 0.6));
-	color = mix(color, mc.rgb * site_moss * mix(0.8, 1.25, patchy), m);
-	rough = mix(rough, md.z, m);
+	color = mix(color, moss_color * site_moss * mix(0.8, 1.25, patchy), m);
+	rough = mix(rough, moss_skin.rough, m);
 
 	// Terre remontée au contact du sol : l'objet sort de terre au lieu d'y être posé.
-	vec4 soil = texture(layers, vec3(world.xz * 0.62, 0.0));
+	// Trois axes au pied seulement : plaquée à plat, la terre filait en traînées sur les flancs.
+	vec4 soil = vec4(0.0, 0.0, 0.0, 0.5);
+	if (above < bury * 1.8) {
+		soil = tri(layers, 0.0, world * 0.62, wm);
+	}
 	float earth = smoothstep(bury, 0.0, above + (soil.a - 0.5) * bury * 1.4);
 	color = mix(color, soil.rgb * site_soil, earth);
-	float wet = 1.0 - smoothstep(0.03, 0.22, world.y - river_level(world.z) + (c.a - 0.5) * 0.1);
+	float wet = 1.0 - smoothstep(0.03, 0.22, world.y - river_level(world.z) + (body.h - 0.5) * 0.1);
 	color *= mix(1.0, 0.42, wet);
 	rough = mix(rough, 0.28, wet * 0.85);
 
@@ -162,7 +193,7 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = 0.4 * (1.0 - 0.6 * wx_wetness);
 	sun_specular = SPECULAR;
-	AO = cavity * mix(1.0, d.w, 0.7) * mix(1.0, 0.45, earth);
+	AO = cavity * mix(1.0, body.ao, 0.7) * mix(1.0, 0.45, earth);
 	AO_LIGHT_AFFECT = 0.3;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }

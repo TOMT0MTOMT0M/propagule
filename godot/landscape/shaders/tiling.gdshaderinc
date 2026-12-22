@@ -59,7 +59,10 @@ Skin hex_tap(sampler2DArray tex, sampler2DArray detail, float layer, vec2 uv, ve
 
 // `spin` : 0 pour une matière à motif orienté, 1 pour toutes les directions.
 Skin hex_skin(sampler2DArray tex, sampler2DArray detail, float layer, vec2 uv, vec2 dx, vec2 dy, float spin) {
-	vec2 st = uv * HEX_GRID;
+	// La grille est tordue par un bruit : là où la hauteur ne départage pas deux prises (mousse),
+	// la frontière reste déchirée au lieu de suivre le bord droit d'un hexagone.
+	vec2 torn = vec2(tone_noise(uv * 9.0), tone_noise(uv * 9.0 + 31.0)) - 0.5;
+	vec2 st = uv * HEX_GRID + torn * 0.3;
 	vec2 skewed = vec2(st.x - 0.57735027 * st.y, 1.15470054 * st.y);
 	ivec2 base = ivec2(floor(skewed));
 	vec3 t = vec3(fract(skewed), 0.0);

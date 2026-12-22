@@ -1,5 +1,7 @@
 # Textures du terrain et des pierres
 
+État : lot « 4 à 6 » contrôlé à 18 h 17 (log sans erreur, qualité « élevé » seulement ; « bas » non essayé ; non commité). Gains visibles modestes : la répétition des falaises change peu, et le pavage des pierres n'est pas démontré par une capture de grande roche.
+
 Page lue le 22/12/2026 vers 14 h sur l'**état commité** (commit `3a9b9f9` compris). Au même moment, `glsl_textures.gd` et `shaders/terrain.gdshader` étaient en cours de modification par d'autres agents (matières calculées, moteur de traces) : ces changements ne sont pas décrits ici.
 
 ## Ce que fait le système
@@ -53,7 +55,23 @@ Les piles calculées sont écrites dans le dossier `user://` de Godot : `landsca
 - Par-dessus : croûte de sel, bande mouillée, empreintes, pluie et flaques, neige et givre.
 - Le sol lointain (`far_ground`) n'utilise que des teintes et quelques lectures de bruit.
 
-`solid.gdshader` utilise le mélange par hauteur entre ses trois axes. Il n'utilise **pas** le pavage par hexagones.
+`solid.gdshader` utilise le mélange par hauteur entre ses trois axes et, depuis le lot 4-6, le pavage par hexagones (voir ci-dessous).
+
+## Pentes, pierres, détail (lot « textures 4 à 6 », 22/12/2026)
+
+- **Pentes du sol** : les cinq matières (plus seulement la roche) passent de la vue de dessus aux deux vues de côté entre les pentes 0,55 et 1,05 (`sample_slope`). La pente est la plus raide de celle de la carte et de celle du triangle dessiné, moins 0,15. Les bruits fins (touffes de mousse, taches) et les teintes du sol lointain suivent les mêmes vues.
+- **Pierres** : pavage par hexagones jusqu'à 30 m, fondu à 42 m (mousse : 10 à 16 m), sauf l'écorce (couche 7, à fil). Un axe de poids inférieur à 0,03 n'est pas lu. Coupé par `hex_tiling`.
+- **Mousse** : mélange avec sa teinte moyenne ramené de 0,55 à 0,2, sol et pierres ; bosses un peu plus fortes.
+- **Terre au pied des pierres** : projetée sur trois axes (à plat, elle filait sur les flancs).
+- **Détail de près** (sol) : une couche fine de normales et de hauteur sous 8 m, fondue avec la distance, coupée par `hex_tiling`.
+- **Variation** : taches sèches ou sombres de un à deux mètres sur le sol, plaques de teinte sur les pierres (bruit seul, aucune lecture de texture).
+- **Frontières d'hexagones** : la grille est tordue par un bruit, pour les matières à hauteur plate (mousse). Les taches à bords droits du sol nu de près restent visibles : leur cause n'est pas trouvée.
+
+Lectures de texture ajoutées par pixel (estimation, non mesurée) : pierre proche, +6 à +12 pour le corps et autant pour la mousse ; sol proche, +2 sous 8 m ; sol en pente de plus de 29 degrés, une à deux vues de plus par matière (6 lectures chacune avec hexagones) ; sol lointain, +1 à plat, jusqu'à +5 en pente.
+
+Capture : `out/essaim/dir-monde/textures2/tmp/run.sh <dossier> <heure> <vues> [debug]` (script jetable, hors dépôt) ; paires `out/essaim/dir-monde/textures2/paire-*.png`.
+
+**Traînées vues de loin ou en biais** : sur un versant presque dans l'axe du regard, tout motif se tasse en lignes (vérifié avec un damier posé à la place des matières) ; ce n'est pas un étirement de la texture et ce lot ne le change pas.
 
 ## Lancer et capturer
 
@@ -80,7 +98,7 @@ Planche avant/après de la direction : `out/essaim/dir-monde/textures/planche-av
 ## Limites connues
 
 - Selon la direction, le sol nu d'herbe rase reste un tapis vert mou, et la mousse garde un grain de tissu.
-- Pas encore fait (étapes 4 à 6 du lot) : variation large de rugosité, normales de détail pour toutes les tailles, matières complètes pour sel, glace, neige, parallaxe.
+- Pas encore fait : matières complètes pour sel, glace, neige ; parallaxe.
 - Non vérifié : que les scans raccordent bien sur leurs bords (supposé dans l'étude).
 - **Coût non mesuré.** Les chiffres de l'étude sont des estimations.
 - Vérification : `VERIFY: PASS` sur l'état commité `f72e8d6`, d'après le tableau de la direction (`verify-commit.sh`) ; il ne juge ni l'image ni le coût.

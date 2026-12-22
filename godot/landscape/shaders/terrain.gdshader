@@ -56,6 +56,45 @@ Skin sample_flat(int layer, vec2 p, vec2 dx, vec2 dy, float second, float hex, f
 	return skin_mix(far_skin, near_skin, far_skin, vec3(1.0 - hex, hex, 0.0));
 }
 
+// Une matière plaquée selon la pente : vue de dessus fondue avec les deux vues de côté, sans
+// bascule. `share` : parts du dessus, du côté x et du côté z. `bump` revient en repère du monde.
+Skin sample_slope(int layer, float scale, vec3 at, vec3 ax, vec3 ay, vec3 share, float second, float hex, float spin, out vec3 bump) {
+	// Une vue absente a un poids nul ; ses valeurs ne doivent pas entrer dans la somme.
+	Skin none = Skin(vec3(0.0), 0.0, vec2(0.0), 0.0, 0.0);
+	Skin flat_view = none;
+	Skin side_x = none;
+	Skin side_z = none;
+	if (share.x > 0.0) {
+		flat_view = sample_flat(layer, at.xz * scale, ax.xz * scale, ay.xz * scale, second, hex, spin);
+	}
+	if (share.y > 0.0) {
+		side_x = sample_flat(layer, at.zy * scale, ax.zy * scale, ay.zy * scale, second, hex, 0.12);
+	}
+	if (share.z > 0.0) {
+		side_z = sample_flat(layer, at.xy * scale, ax.xy * scale, ay.xy * scale, second, hex, 0.12);
+	}
+	vec3 k = height_mix(vec3(flat_view.h, side_x.h, side_z.h), share) * step(vec3(0.00001), share);
+	k /= k.x + k.y + k.z;
+	bump = vec3(flat_view.tilt.x, 0.0, flat_view.tilt.y) * k.x
+			+ vec3(0.0, side_x.tilt.y, side_x.tilt.x) * k.y
+			+ vec3(side_z.tilt.x, side_z.tilt.y, 0.0) * k.z;
+	return skin_mix(flat_view, side_x, side_z, k);
+}
+
+// Bruit et hauteur de matière pris dans les mêmes vues que la matière : en plan, ils fileraient
+// sur les versants. Une vue absente n'est pas calculée.
+float draped_noise(vec3 at, vec3 share, float freq, float shift) {
+	float v = share.x > 0.0 ? tone_noise(at.xz * freq + shift) * share.x : 0.0;
+	v += share.y > 0.0 ? tone_noise(at.zy * freq + shift) * share.y : 0.0;
+	return v + (share.z > 0.0 ? tone_noise(at.xy * freq + shift) * share.z : 0.0);
+}
+
+float draped_height(float layer, vec3 at, vec3 share, float freq) {
+	float v = share.x > 0.0 ? texture(layers, vec3(at.xz * freq, layer)).a * share.x : 0.0;
+	v += share.y > 0.0 ? texture(layers, vec3(at.zy * freq, layer)).a * share.y : 0.0;
+	return v + (share.z > 0.0 ? texture(layers, vec3(at.xy * freq, layer)).a * share.z : 0.0);
+}
+
 void fragment() {
 	sun_at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec2 uv = map_uv(world.xz);
@@ -72,10 +111,14 @@ void fragment() {
 	float seep = 0.0; // eau au fond des empreintes
 	if (far_ground) {
 		// Au loin : teintes de couverture, le détail vient des arbres et de la brume.
-		float grain = texture(layers, vec3(world.xz * 0.013, 2.0)).a;
-		float fine = texture(layers, vec3(world.xz * 0.05, 0.0)).a;
+		float steep = smoothstep(0.55, 1.05, length(b.xy));
+		float facing = smoothstep(0.3, 0.7, abs(base.x) / (abs(base.x) + abs(base.z) + 0.0001));
+		vec3 share = vec3(1.0 - steep, steep * facing, steep * (1.0 - facing));
+		float grain = draped_height(2.0, world, share, 0.013);
+		float fine = draped_height(0.0, world, share, 0.05);
 		vec3 woods = mix(site_woods_a, site_woods_b, fine);
-		vec3 stone = texture(layers, vec3(world.zy * vec2(0.02, 0.03), 2.0)).rgb * site_stone;
+		vec3 stone = mix(texture(layers, vec3(world.xy * vec2(0.02, 0.03), 2.0)).rgb,
+				texture(layers, vec3(world.zy * vec2(0.02, 0.03), 2.0)).rgb, facing) * site_stone;
 		float cliff = smoothstep(0.70, 0.98, length(b.xy) + (grain - 0.5) * 0.5);
 		color = mix(mix(meadow_tint(a, b, world.xz), woods, smoothstep(0.35, 0.6, b.w + grain * 0.2)), stone, cliff);
 		n = normalize(base + vec3(grain - 0.5, 0.0, fine - 0.5) * 0.35);
@@ -89,6 +132,13 @@ void fragment() {
 		float second = clamp(smoothstep(0.35, 0.65, tone_noise(world.xz * 0.23)) + smoothstep(6.0, 40.0, dist) * 0.4 - 0.2, 0.0, 1.0);
 		float hex = hex_tiling ? 1.0 - smoothstep(34.0, 48.0, dist) : 0.0;
 		float grass = meadow(a, b, world.z);
+		// Pente qui étire : celle de la carte, ou celle du triangle vu quand il est plus raide.
+		vec3 face = cross(wdx, wdy);
+		vec2 tri_slope = face.xz / max(abs(face.y), length(face) * 0.05);
+		vec2 lean = length(tri_slope) - 0.15 > length(b.xy) ? tri_slope : b.xy;
+		float steep = smoothstep(0.55, 1.05, max(length(b.xy), length(tri_slope) - 0.15));
+		float facing = smoothstep(0.3, 0.7, abs(lean.x) / (abs(lean.x) + abs(lean.y) + 0.0001));
+		vec3 share = vec3(1.0 - steep, steep * facing, steep * (1.0 - facing));
 		float damp = a.y;
 		float w[5];
 		w[0] = 0.5; // litière
@@ -111,53 +161,14 @@ void fragment() {
 		for (int i = 0; i < 5; i++) {
 			if (w[i] > 0.02) {
 				float near_hex = hex * smoothstep(0.15, 0.35, w[i] / lead);
-				if (i == 2) {
-					// Roche : vue de dessus fondue avec les deux vues de côté, sans bascule.
-					float steep = smoothstep(0.55, 0.95, length(b.xy));
-					float facing = smoothstep(0.3, 0.7, abs(base.x) / (abs(base.x) + abs(base.z) + 0.0001));
-					vec3 share = vec3(1.0 - steep, steep * facing, steep * (1.0 - facing));
-					Skin flat_rock;
-					Skin side_x;
-					Skin side_z;
-					if (share.x > 0.0) {
-						flat_rock = sample_flat(2, world.xz * 0.33, wdx.xz * 0.33, wdy.xz * 0.33, second, near_hex, 0.2);
-					}
-					if (share.y > 0.0) {
-						side_x = sample_flat(2, world.zy * 0.33, wdx.zy * 0.33, wdy.zy * 0.33, second, near_hex, 0.12);
-					}
-					if (share.z > 0.0) {
-						side_z = sample_flat(2, world.xy * 0.33, wdx.xy * 0.33, wdy.xy * 0.33, second, near_hex, 0.12);
-					}
-					vec3 k = height_mix(vec3(flat_rock.h * step(0.0001, share.x), side_x.h * step(0.0001, share.y), side_z.h * step(0.0001, share.z)), share);
-					// Une vue absente a un poids nul ; ses valeurs ne doivent pas entrer dans la somme.
-					if (share.x <= 0.0) {
-						flat_rock = Skin(vec3(0.0), 0.0, vec2(0.0), 0.0, 0.0);
-						k.x = 0.0;
-					}
-					if (share.y <= 0.0) {
-						side_x = Skin(vec3(0.0), 0.0, vec2(0.0), 0.0, 0.0);
-						k.y = 0.0;
-					}
-					if (share.z <= 0.0) {
-						side_z = Skin(vec3(0.0), 0.0, vec2(0.0), 0.0, 0.0);
-						k.z = 0.0;
-					}
-					k /= k.x + k.y + k.z;
-					skins[i] = skin_mix(flat_rock, side_x, side_z, k);
-					bumps[i] = vec3(flat_rock.tilt.x, 0.0, flat_rock.tilt.y) * k.x
-							+ vec3(0.0, side_x.tilt.y, side_x.tilt.x) * k.y
-							+ vec3(side_z.tilt.x, side_z.tilt.y, 0.0) * k.z;
-				} else {
-					skins[i] = sample_flat(i, p, dx, dy, second, near_hex, 1.0);
-					float relief = 1.0;
-					if (i == 1) {
-						// La mousse calculée a des grains alignés : ils sont adoucis, puis regroupés
-						// en touffes inégales, et bossellent moins que la pierre.
-						float clump = tone_noise(world.xz * 7.0) * 0.6 + tone_noise(world.xz * 19.0 + 5.0) * 0.4;
-						skins[i].color = mix(skins[i].color, textureLod(layers, vec3(p, 1.0), 9.0).rgb, 0.55) * (0.55 + 0.9 * clump);
-						relief = 0.35;
-					}
-					bumps[i] = vec3(skins[i].tilt.x, 0.0, skins[i].tilt.y) * relief;
+				bool stone = i == 2;
+				skins[i] = sample_slope(i, stone ? 0.33 : 0.62, world, wdx, wdy, share, second, near_hex, stone ? 0.2 : 1.0, bumps[i]);
+				if (i == 1) {
+					// La mousse calculée a des grains alignés : ils sont à peine adoucis, puis
+					// regroupés en touffes inégales, et bossellent moins que la pierre.
+					float clump = draped_noise(world, share, 7.0, 0.0) * 0.6 + draped_noise(world, share, 19.0, 5.0) * 0.4;
+					skins[i].color = mix(skins[i].color, textureLod(layers, vec3(p, 1.0), 9.0).rgb, 0.2) * (0.55 + 0.9 * clump);
+					bumps[i] *= 0.55;
 				}
 				w[i] *= 0.25 + skins[i].h;
 				top = max(top, w[i]);
@@ -187,6 +198,32 @@ void fragment() {
 		color *= 0.78 + 0.5 * texture(layers, vec3(world.xz * 0.021, 0.0)).a;
 		vec2 zones = tone_zones(world.xz);
 		color *= mix(vec3(0.80, 0.90, 0.92), vec3(1.22, 1.08, 0.90), clamp(0.5 + zones.x + zones.y * 0.8, 0.0, 1.0));
+		// Taches d'un à deux mètres : herbe sèche, terre sombre, plus ou moins lustrées.
+		float blot = draped_noise(world, share, 0.85, 11.0) * 0.7 + draped_noise(world, share, 2.7, 0.0) * 0.3;
+		float dry = smoothstep(0.52, 0.80, blot);
+		float dark = smoothstep(0.48, 0.20, blot);
+		color *= mix(vec3(1.0), vec3(1.13, 1.02, 0.87), dry) * mix(vec3(1.0), vec3(0.76, 0.79, 0.82), dark);
+		rough = clamp(rough + 0.08 * dry - 0.14 * dark, 0.0, 1.0);
+		// Normales de détail : un grain fin, tourné contre la matière, fondu avec la distance.
+		if (hex_tiling && dist < 8.0) {
+			float close = smoothstep(8.0, 2.0, dist);
+			int grit = part[2] > total * 0.5 ? 2 : (part[3] > total * 0.4 ? 3 : 4);
+			const mat2 SKEW = mat2(vec2(0.342, 0.940), vec2(-0.940, 0.342));
+			float side = step(0.5, steep);
+			bool along_x = facing > 0.5;
+			vec3 across = along_x ? world.zyx : world;
+			vec3 ddx = along_x ? wdx.zyx : wdx;
+			vec3 ddy = along_x ? wdy.zyx : wdy;
+			vec2 q = SKEW * mix(world.xz, across.xy, side) * 2.7;
+			vec2 qx = SKEW * mix(wdx.xz, ddx.xy, side) * 2.7;
+			vec2 qy = SKEW * mix(wdy.xz, ddy.xy, side) * 2.7;
+			vec4 grain_c = textureGrad(layers, vec3(q, float(grit)), qx, qy);
+			vec2 tilt = (textureGrad(layer_detail, vec3(q, float(grit)), qx, qy).xy * 2.0 - 1.0) * SKEW;
+			vec3 lift = side < 0.5 ? vec3(tilt.x, 0.0, tilt.y)
+					: (along_x ? vec3(0.0, tilt.y, tilt.x) : vec3(tilt.x, tilt.y, 0.0));
+			n = normalize(n + lift * 0.7 * close);
+			color *= mix(1.0, 0.68 + 0.64 * grain_c.a, close);
+		}
 		// Au-delà de la portée des brins, le sol prend la teinte moyenne du pré.
 		float far_mix = grass * smoothstep(grass_reach * 0.3, grass_reach * 0.95, dist);
 		color = mix(color, meadow_tint(a, b, world.xz) * 0.85, far_mix);
