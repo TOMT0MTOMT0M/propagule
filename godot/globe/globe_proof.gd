@@ -10,6 +10,7 @@ signal site_chosen(id: StringName)
 const Membrane := preload("res://ui/membrane.gd")
 const Sites := preload("res://globe/sites.gd")
 const Place := preload("res://landscape/place.gd")
+const Caption := preload("res://ui/caption.gd")
 const SiteCard := preload("res://globe/site_card.gd")
 const SiteMarkers := preload("res://globe/site_markers.gd")
 const PLANET := preload("res://globe/planet.gdshader")
@@ -183,14 +184,22 @@ func _build_interface() -> void:
 	layer.add_child(_card)
 	_card.theme = THEME
 	_card.chosen.connect(_confirm)
-	_words(layer, "Où naître ?", 44, Vector2(84.0, 64.0), 1.0)
-	_words(layer, "La Terre, vers l'an 6200", 21, Vector2(87.0, 126.0), 0.72)
+	var title := Caption.new()
+	title.position = Vector2(300.0, 40.0)
+	title.add_line(_words("Où naître ?", 44))
+	title.add_line(_words("La Terre, vers l'an 6200", 21))
+	layer.add_child(title)
 	var help := "Glisser ou stick : tourner     Molette ou gâchettes : approcher"
 	help += "     ◄ ► : site suivant     N ou Y : jour et nuit"
-	var line := _words(layer, help, 17, Vector2(87.0, 0.0), 0.62)
-	line.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	line.offset_left = 87.0
-	line.offset_top = -76.0
+	var foot := Caption.new()
+	foot.add_line(_words(help, 17))
+	foot.anchor_left = 0.5
+	foot.anchor_right = 0.5
+	foot.anchor_top = 1.0
+	foot.anchor_bottom = 1.0
+	foot.offset_top = -104.0
+	foot.offset_bottom = -104.0
+	layer.add_child(foot)
 
 
 ## Ombre très douce dans un coin : le texte reste lisible devant les nuages.
@@ -211,15 +220,11 @@ func _veil(corner: Vector2, reach: Vector2) -> TextureRect:
 	return made
 
 
-func _words(layer: CanvasLayer, words: String, tall: int, at: Vector2, alpha: float) -> Label:
+## Une ligne de légende, que la vésicule (`ui/caption.gd`) centre et encre.
+func _words(words: String, tall: int) -> Label:
 	var made := Label.new()
 	made.text = words
-	made.position = at
 	made.add_theme_font_size_override("font_size", tall)
-	made.add_theme_color_override("font_color", Color(1.0, 0.99, 0.96, alpha))
-	made.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.5))
-	made.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(made)
 	return made
 
 
