@@ -33,4 +33,4 @@ Chaque message reçu par une session lui fait relire tout son contexte (200 000 
 
 ## Quand le contexte de la direction dépasse 70 %
 
-Écrire l'état complet dans `docs/studio/<direction>.md` (ce qui est commité, en cours, à faire, pièges), commiter, et le dire au producteur : il ouvrira une session neuve qui repartira de ce tableau.
+Écrire l'état complet dans `docs/studio/<direction>.md` (ce qui est commité, en cours, à faire, pièges), commiter, et le dire au producteur : il videra la conversation de la session et lui renverra une consigne de départ : elle repartira de ce tableau, mémoire vide. Même chose à chaque fin de chantier.
