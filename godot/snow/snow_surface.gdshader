@@ -88,6 +88,9 @@ void fragment() {
 	float hollow = clamp(m.r / 0.14, 0.0, 1.0);
 	vec3 fresh = vec3(0.70, 0.735, 0.80) * (0.95 + 0.10 * tone_noise(world.xz * 2.1));
 	vec3 packed = vec3(0.50, 0.565, 0.70);
+	// De grandes plages : croûte lissée par le vent, plus claire ; poudre mate, un peu plus froide.
+	float crust = smoothstep(0.42, 0.68, tone_noise(world.xz * 0.23 + 3.0) * 0.7 + tone_noise(world.xz * 0.9) * 0.3);
+	fresh *= mix(vec3(0.90, 0.93, 0.97), vec3(1.05, 1.03, 1.0), crust);
 	vec3 color = mix(fresh, packed, m.b * (0.45 + 0.55 * hollow));
 	// La lumière qui traverse la neige bleuit les creux.
 	color *= mix(vec3(1.0), vec3(0.66, 0.79, 1.02), hollow);
@@ -95,7 +98,7 @@ void fragment() {
 	float thin = 1.0 - smoothstep(0.008, 0.05, here + (tone_noise(world.xz * 23.0) - 0.5) * 0.03);
 	color = mix(color, vec3(0.20, 0.19, 0.17), thin * 0.75);
 	ALBEDO = color;
-	ROUGHNESS = mix(0.72, 0.42, m.b);
+	ROUGHNESS = mix(mix(0.80, 0.56, crust), 0.42, m.b);
 	SPECULAR = 0.25;
 	sun_specular = 0.25;
 	AO = 1.0 - hollow * 0.5;

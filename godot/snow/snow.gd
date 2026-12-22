@@ -14,6 +14,7 @@ const Spray := preload("spray.gd")
 const SURFACE := preload("snow_surface.gdshader")
 const COAT := preload("coat.gdshader")
 const LivingSkin := preload("res://creature/scripts/living_skin.gd")
+const Neves := preload("neves.gd")
 ## Côté de la carte des congères : celui de la carte proche du terrain.
 const FIELD_RES := 512
 ## Surface fine : demi-côté, et demi-côté de la partie à 2,5 cm.
@@ -67,6 +68,8 @@ func _ready() -> void:
 	_surface.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_surface)
+	# Le givre permanent du lieu : des névés en relief.
+	add_child(Neves.new(_stage))
 	# Partie ouverte sous la neige : la carte est faite tout de suite, comme le reste du chargement.
 	if _land.weather.sky.director.state.snow_depth > 0.002:
 		_need_field(true)
