@@ -7,7 +7,9 @@ const Canvas := preload("res://audio/sound_canvas.gd")
 const Cell := preload("res://audio/sound_voices.gd")
 
 ## Surfaces de pas reconnues.
-const SURFACES: Array[String] = ["herbe", "boue", "neige", "pierre", "eau"]
+const SURFACES: Array[String] = [
+	"herbe", "boue", "neige", "pierre", "eau", "sable", "mousse", "cendre", "vase"
+]
 
 
 static func render(name: String) -> AudioStreamWAV:
@@ -607,3 +609,351 @@ func _meteor(variant: int, random_seed: int) -> AudioStreamWAV:
 	c.ping(0.02, hz * 2.76, 0.16, 0.09, pan, 0.0, 0.004)
 	c.ping(0.23 + 0.04 * variant, hz, 0.4, 0.1, -pan, 0.0, 0.02)
 	return c.to_stream(false, 0.4, 1.0, 0.0)
+
+
+# --- Pas : autres matières ---
+
+
+## Choc net, échantillon par échantillon : `noise` suit des courbes trop lentes pour un grain.
+static func _tick(c: Canvas, at: float, hz: float, decay: float, amp: float, pan := 0.0) -> void:
+	var gains := Canvas._pan_gains(pan)
+	var first := int(at * c.rate)
+	var count := mini(int(decay * 6.0 * c.rate), c.frames - first)
+	var f := 2.0 * sin(PI * minf(hz / c.rate, 0.16))
+	var low := 0.0
+	var mid := 0.0
+	var env := amp
+	var fall := exp(-1.0 / (decay * c.rate))
+	for n in count:
+		low += f * mid
+		mid += f * (c.rng.randf() * 2.0 - 1.0 - low - 0.9 * mid)
+		var v := mid * env * minf(n / 12.0, 1.0)
+		c.left[first + n] += v * gains.x
+		c.right[first + n] += v * gains.y
+		env *= fall
+
+
+## Passe-bas à deux pôles sur toute la toile : sans lui, les souffles sonnent comme du bruit blanc.
+static func _soften(c: Canvas, hz: float) -> void:
+	c.left = _low_pass(c.left, hz, c.rate)
+	c.right = _low_pass(c.right, hz, c.rate)
+
+
+static func _low_pass(buffer: PackedFloat32Array, hz: float, rate: int) -> PackedFloat32Array:
+	var k := 1.0 - exp(-TAU * hz / rate)
+	var first := 0.0
+	var second := 0.0
+	for i in buffer.size():
+		first += (buffer[i] - first) * k
+		second += (first - second) * k
+		buffer[i] = second
+	return buffer
+
+
+func _sable(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Sable sec : une tape mate, puis les grains qui roulent sous la patte.
+	var c := Canvas.new(0.34, 32000, random_seed)
+	c.noise(0.0, 0.12, 170.0, _pluck(0.004, 0.022, 0.55), 0.3)
+	var middle := c.rng.randf_range(0.045, 0.075)
+	for i in c.rng.randi_range(70, 110):
+		var at := clampf(c.rng.randfn(middle, 0.032), 0.006, 0.2)
+		var level := 0.5 * pow(c.rng.randf(), 2.0)
+		var hz := c.rng.randf_range(2200.0, 5000.0)
+		_tick(c, at, hz, c.rng.randf_range(0.0006, 0.0018), level, c.rng.randf_range(-0.3, 0.3))
+	_soften(c, 5500.0)
+	return c.to_stream(false, 0.5, 1.2, 0.0)
+
+
+func _mousse(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Mousse : le poids s'y noie, l'éponge rend un peu d'eau.
+	var c := Canvas.new(0.46, 32000, random_seed)
+	c.noise(0.0, 0.35, 115.0, _pluck(0.018, 0.06, 1.0), 0.4)
+	var from := c.rng.randf_range(300.0, 420.0)
+	var squeeze := func(t: float) -> float: return from + 900.0 * t
+	c.noise(0.025, 0.26, squeeze, _arc(0.26, 0.3), 0.35, true)
+	for i in c.rng.randi_range(8, 16):
+		var at := c.rng.randf_range(0.02, 0.22)
+		_tick(c, at, c.rng.randf_range(600.0, 1400.0), 0.002, 0.12 * c.rng.randf())
+	for i in c.rng.randi_range(1, 3):
+		var at := c.rng.randf_range(0.08, 0.28)
+		Cell._drop(c, at, c.rng.randf_range(260.0, 520.0), c.rng.randf_range(0.05, 0.12), 0.0)
+	_soften(c, 2600.0)
+	return c.to_stream(false, 0.45, 1.1, 0.0)
+
+
+func _cendre(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Cendre : presque pas de choc, un petit nuage de poudre qui se soulève et retombe.
+	var c := Canvas.new(0.55, 32000, random_seed)
+	c.noise(0.0, 0.15, 130.0, _pluck(0.01, 0.03, 0.5), 0.3)
+	var from := c.rng.randf_range(1300.0, 2000.0)
+	var settle := func(t: float) -> float: return 350.0 + from * exp(-t * 7.0)
+	var puff := c.wander(0.5, 0.05, 0.6, 1.0)
+	var cloud := func(t: float) -> float:
+		return 0.45 * puff.call(t) * (1.0 - exp(-t / 0.03)) * exp(-t / 0.11)
+	c.noise(0.01, 0.5, settle, cloud, 0.1)
+	for i in c.rng.randi_range(20, 35):
+		var at := c.rng.randf_range(0.02, 0.35)
+		_tick(c, at, c.rng.randf_range(1500.0, 3000.0), 0.0008, 0.07 * c.rng.randf())
+	_soften(c, 3200.0)
+	return c.to_stream(false, 0.36, 1.0, 0.0)
+
+
+func _vase(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Vase : la patte s'enfonce, la succion la retient longtemps, puis lâche d'un coup gras.
+	var c := Canvas.new(1.0, 32000, random_seed)
+	c.noise(0.0, 0.35, 80.0, _pluck(0.02, 0.07, 1.1), 0.45)
+	c.noise(0.03, 0.3, c.wander(0.3, 0.06, 180.0, 450.0), _arc(0.3, 0.5), 0.55, true)
+	var length := c.rng.randf_range(0.36, 0.46)
+	var suck := func(t: float) -> float: return 130.0 + 650.0 * pow(t / length, 2.5)
+	var pull := func(t: float) -> float:
+		return 0.55 * pow(t / length, 1.5) * (1.0 - smoothstep(0.9 * length, length, t))
+	c.noise(0.24, length, suck, pull, 0.8, true)
+	var free := 0.24 + length
+	Cell._drop(c, free, c.rng.randf_range(115.0, 175.0), 0.6, 0.0)
+	_tick(c, free, 700.0, 0.006, 0.25)
+	for i in c.rng.randi_range(2, 5):
+		var at := c.rng.randf_range(0.08, 0.6)
+		Cell._drop(c, at, c.rng.randf_range(110.0, 320.0), c.rng.randf_range(0.1, 0.3), 0.0)
+	return c.to_stream(false, 0.65, 1.5, 0.0)
+
+
+# --- Gestes du corps ---
+
+
+func _drink(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Une gorgée : la lèvre aspire, puis la gorge avale en deux temps.
+	var c := Canvas.new(0.62, 32000, random_seed)
+	var length := c.rng.randf_range(0.12, 0.18)
+	var from := c.rng.randf_range(550.0, 750.0)
+	var sip := func(t: float) -> float: return from + 1100.0 * t / length
+	c.noise(0.006, length, sip, _arc(length, 0.3), 0.55, true)
+	for i in c.rng.randi_range(5, 10):
+		var at := 0.006 + c.rng.randf() * length
+		Cell._drop(c, at, c.rng.randf_range(800.0, 2200.0), c.rng.randf_range(0.03, 0.1), 0.0)
+	var gulp := length + c.rng.randf_range(0.09, 0.15)
+	Cell._drop(c, gulp, c.rng.randf_range(190.0, 260.0), 0.6, 0.0)
+	c.noise(gulp, 0.12, 190.0, _pluck(0.008, 0.028, 0.8), 0.45)
+	var second := gulp + c.rng.randf_range(0.07, 0.1)
+	Cell._drop(c, second, c.rng.randf_range(300.0, 420.0), 0.25, 0.0)
+	c.noise(second, 0.1, 150.0, _pluck(0.006, 0.02, 0.35), 0.4)
+	return c.to_stream(false, 0.55, 1.2, 0.0)
+
+
+func _chew_tendre(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Plante tendre : l'écrasement juteux, puis la mâchoire qui revient.
+	var c := Canvas.new(0.36, 32000, random_seed)
+	for bite: Array in [[0.006, 1.0], [c.rng.randf_range(0.13, 0.18), 0.45]]:
+		c.noise(
+			bite[0], 0.11, c.wander(0.11, 0.025, 500.0, 1300.0), _arc(0.11, 0.35 * bite[1]), 0.4
+		)
+		for i in c.rng.randi_range(9, 16):
+			var at: float = bite[0] + c.rng.randf() * 0.08
+			var level: float = 0.3 * pow(c.rng.randf(), 2.0) * bite[1]
+			_tick(c, at, c.rng.randf_range(900.0, 3200.0), 0.0016, level)
+		var at: float = bite[0] + c.rng.randf_range(0.02, 0.07)
+		Cell._drop(c, at, c.rng.randf_range(500.0, 1100.0), 0.1 * bite[1], 0.0)
+	return c.to_stream(false, 0.55, 1.2, 0.0)
+
+
+func _chew_dur(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Coque : un craquement sec, puis les éclats broyés.
+	var c := Canvas.new(0.34, 32000, random_seed)
+	var hz := c.rng.randf_range(900.0, 1500.0)
+	_tick(c, 0.006, hz * 1.4, 0.004, 1.0)
+	c.ping(0.006, hz, 0.006, 0.35, 0.0, 0.0, 0.0002)
+	c.ping(0.007, hz * 2.43, 0.0035, 0.2, 0.0, 0.0, 0.0002)
+	c.noise(0.006, 0.08, 260.0, _pluck(0.003, 0.014, 0.45), 0.4)
+	for i in c.rng.randi_range(3, 6):
+		var at := c.rng.randf_range(0.02, 0.07)
+		_tick(c, at, c.rng.randf_range(1400.0, 3600.0), 0.0022, c.rng.randf_range(0.25, 0.6))
+	for i in c.rng.randi_range(14, 24):
+		var at := c.rng.randf_range(0.12, 0.25)
+		_tick(c, at, c.rng.randf_range(1100.0, 3000.0), 0.001, 0.2 * c.rng.randf())
+	return c.to_stream(false, 0.6, 1.3, 0.0)
+
+
+func _chew_chair(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Chair : sourd et mouillé, la fibre qui résiste puis cède.
+	var c := Canvas.new(0.46, 32000, random_seed)
+	c.noise(0.006, 0.2, 340.0, _pluck(0.02, 0.05, 0.9), 0.4)
+	var skin := Cell._membrane(c.rng.randf_range(160.0, 240.0))
+	c.grind(0.02, 0.2, c.wander(0.2, 0.04, 45.0, 110.0), _arc(0.2, 0.55), skin, 0.0, 0.8)
+	c.noise(0.05, 0.22, c.wander(0.22, 0.04, 500.0, 1100.0), _arc(0.22, 0.18), 0.6, true)
+	for i in c.rng.randi_range(3, 6):
+		var at := c.rng.randf_range(0.03, 0.32)
+		Cell._drop(c, at, c.rng.randf_range(220.0, 650.0), c.rng.randf_range(0.08, 0.22), 0.0)
+	return c.to_stream(false, 0.55, 1.4, 0.0)
+
+
+func _lie_down(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Le poids se pose en deux temps, le sol froisse, puis tout le souffle se relâche.
+	var c := Canvas.new(2.2, 32000, random_seed)
+	var second := c.rng.randf_range(0.26, 0.38)
+	for hit: Array in [[0.006, 0.7], [second, 1.0]]:
+		c.noise(hit[0], 0.5, 95.0, _pluck(0.04, 0.1, hit[1]), 0.4)
+		c.noise(hit[0], 0.2, 260.0, _pluck(0.02, 0.04, 0.2 * hit[1]), 0.2)
+	for i in 70:
+		var at := clampf(c.rng.randfn(second, 0.14), 0.01, 0.75)
+		var level := 0.12 * pow(c.rng.randf(), 2.0)
+		_tick(c, at, c.rng.randf_range(1200.0, 3800.0), 0.0015, level, c.rng.randf_range(-0.5, 0.5))
+	var start := second + c.rng.randf_range(0.35, 0.5)
+	var from := c.rng.randf_range(750.0, 950.0)
+	var sink := func(t: float) -> float: return from - 520.0 * t
+	c.noise(start, 1.2, sink, _pluck(0.14, 0.27, 0.24), 0.45, true)
+	c.noise(start, 1.2, 230.0, _pluck(0.11, 0.25, 0.28), 0.25)
+	_soften(c, 2400.0)
+	return c.to_stream(false, 0.55, 1.2, 0.0)
+
+
+func _shake(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# S'ébrouer : la peau claque d'un côté puis de l'autre, chaque volte jette ses gouttes.
+	var c := Canvas.new(1.3, 32000, random_seed)
+	var t := 0.008
+	var side := 1.0
+	while t < 0.75:
+		var push := sin(PI * clampf((t + 0.08) / 0.9, 0.0, 1.0))
+		var skin := Cell._membrane(c.rng.randf_range(130.0, 230.0))
+		c.grind(t, 0.05, 380.0, _pluck(0.003, 0.014, 0.5 * push), skin, 0.35 * side, 0.8)
+		c.noise(t, 0.07, c.rng.randf_range(600.0, 1200.0), _pluck(0.008, 0.018, 0.4 * push), 0.3)
+		for i in c.rng.randi_range(14, 24):
+			var at := t + 0.01 + 0.14 * pow(c.rng.randf(), 1.5)
+			var level := 0.4 * push * pow(c.rng.randf(), 2.0)
+			var pan := side * c.rng.randf_range(0.1, 0.9)
+			_tick(c, at, c.rng.randf_range(1800.0, 4800.0), 0.0012, level, pan)
+		t += c.rng.randf_range(0.085, 0.135)
+		side = -side
+	for i in c.rng.randi_range(9, 15):
+		var at := 0.7 + 0.5 * pow(c.rng.randf(), 1.4)
+		var pan := c.rng.randf_range(-0.8, 0.8)
+		var level := c.rng.randf_range(0.04, 0.14)
+		Cell._drop(c, at, c.rng.randf_range(900.0, 2600.0), level, pan)
+	return c.to_stream(false, 0.6, 1.3, 0.0)
+
+
+func _land(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Retomber : deux appuis presque ensemble, très graves, le coffre qui encaisse, des débris.
+	var c := Canvas.new(0.6, 32000, random_seed)
+	var second := c.rng.randf_range(0.038, 0.065)
+	c.noise(0.0, 0.45, 68.0, _pluck(0.006, 0.075, 1.3), 0.5)
+	c.noise(second, 0.4, 92.0, _pluck(0.005, 0.06, 0.9), 0.45)
+	_tick(c, 0.006, 420.0, 0.008, 0.35)
+	_tick(c, second, 320.0, 0.009, 0.22)
+	var chest := Cell._membrane(c.rng.randf_range(90.0, 130.0))
+	c.grind(second, 0.08, 260.0, _pluck(0.002, 0.025, 0.35), chest, 0.0, 0.7)
+	for i in c.rng.randi_range(12, 22):
+		var at := second + 0.03 + 0.25 * pow(c.rng.randf(), 1.6)
+		var level := 0.1 * c.rng.randf()
+		_tick(c, at, c.rng.randf_range(800.0, 2600.0), 0.0014, level, c.rng.randf_range(-0.5, 0.5))
+	return c.to_stream(false, 0.7, 1.5, 0.0)
+
+
+func _brush(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Frôlement : quelques lames qui ploient et se relâchent, d'un flanc vers l'arrière.
+	var c := Canvas.new(0.5, 32000, random_seed)
+	var length := c.rng.randf_range(0.3, 0.44)
+	var side := 0.6 if c.rng.randf() < 0.5 else -0.6
+	var tone := c.wander(length, 0.07, 2000.0, 4200.0)
+	c.noise(0.006, length, tone, _arc(length, 0.04), 0.35, true, side)
+	for i in c.rng.randi_range(18, 34):
+		var x := clampf(c.rng.randfn(0.45, 0.2), 0.0, 1.0)
+		var level := 0.45 * pow(c.rng.randf(), 2.0) * sin(PI * x)
+		var pan := side * (1.0 - 1.3 * x)
+		_tick(c, 0.008 + length * x, c.rng.randf_range(1800.0, 4600.0), 0.0018, level, pan)
+	_soften(c, 6000.0)
+	return c.to_stream(false, 0.45, 1.1, 0.0)
+
+
+# --- Souffle ---
+
+
+## L'air dans une gorge : deux résonances qui glissent, jamais un chuintement plat.
+static func _breathe(c: Canvas, length: float, from: float, to: float, envelope: Callable) -> void:
+	var catch := c.wander(length, 0.09, 0.65, 1.0)
+	var level := func(t: float) -> float: return envelope.call(t) * catch.call(t)
+	var jig := c.wander(length, 0.14, 0.92, 1.08)
+	var low := func(t: float) -> float: return lerpf(from, to, t / length) * jig.call(t)
+	var high := func(t: float) -> float: return 2.3 * low.call(t)
+	var soft := func(t: float) -> float: return 0.3 * level.call(t)
+	var chest := func(t: float) -> float: return 0.45 * level.call(t)
+	c.noise(0.0, length, low, level, 0.6, true)
+	c.noise(0.0, length, high, soft, 0.65, true)
+	c.noise(0.0, length, 240.0, chest, 0.25)
+
+
+func _breath_in(_variant: int, random_seed: int) -> AudioStreamWAV:
+	var c := Canvas.new(0.75, 32000, random_seed)
+	var envelope := func(t: float) -> float:
+		return smoothstep(0.0, 0.45, t) * (1.0 - smoothstep(0.52, 0.73, t))
+	_breathe(c, 0.75, c.rng.randf_range(430.0, 520.0), c.rng.randf_range(780.0, 920.0), envelope)
+	_soften(c, 2600.0)
+	return c.to_stream(false, 0.45, 1.0, 0.0)
+
+
+func _breath_out(_variant: int, random_seed: int) -> AudioStreamWAV:
+	var c := Canvas.new(1.05, 32000, random_seed)
+	var envelope := func(t: float) -> float:
+		return smoothstep(0.0, 0.12, t) * exp(-t / 0.36) * (1.0 - smoothstep(0.85, 1.04, t))
+	_breathe(c, 1.05, c.rng.randf_range(620.0, 720.0), c.rng.randf_range(300.0, 370.0), envelope)
+	# Au fond, la gorge accroche à peine.
+	var throat := Cell._membrane(c.rng.randf_range(170.0, 230.0))
+	c.grind(0.1, 0.5, 34.0, _arc(0.5, 0.06), throat, 0.0, 0.8)
+	_soften(c, 2200.0)
+	return c.to_stream(false, 0.5, 1.0, 0.0)
+
+
+# --- Détails qui situent ---
+
+
+func _drip(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Une goutte tombée d'une feuille : la feuille qui tape, puis la petite bulle.
+	var c := Canvas.new(0.28, 32000, random_seed)
+	var pan := c.rng.randf_range(-0.8, 0.8)
+	var leaf := c.rng.randf_range(380.0, 900.0)
+	_tick(c, 0.006, c.rng.randf_range(1600.0, 3600.0), 0.0016, 0.5, pan)
+	c.ping(0.006, leaf, 0.008, 0.22, pan, 0.0, 0.0003)
+	var after := c.rng.randf_range(0.025, 0.07)
+	Cell._drop(c, after, c.rng.randf_range(850.0, 2000.0), c.rng.randf_range(0.18, 0.4), pan)
+	return c.to_stream(false, 0.5, 1.1, 0.0)
+
+
+func _ice_crack(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# La glace travaille : un coup sec, la fissure qui court par à-coups, la plaque qui résonne.
+	var c := Canvas.new(1.6, 32000, random_seed)
+	var pan := c.rng.randf_range(-0.7, 0.7)
+	_tick(c, 0.008, 3400.0, 0.003, 1.0, pan)
+	c.noise(0.008, 0.3, 160.0, _pluck(0.003, 0.05, 0.7), 0.4, false, pan)
+	var slab := c.rng.randf_range(280.0, 420.0)
+	var modes := [[slab, 0.06, 0.5], [slab * 2.71, 0.035, 0.4], [slab * 5.18, 0.018, 0.3]]
+	c.grind(0.008, 0.25, 140.0, _pluck(0.001, 0.05, 0.6), modes, pan, 0.9)
+	var t := 0.06
+	var gap := c.rng.randf_range(0.02, 0.05)
+	for i in c.rng.randi_range(6, 11):
+		t += gap * c.rng.randf_range(0.4, 1.8)
+		gap *= 1.22
+		var level := 0.5 * pow(0.82, i)
+		var side := pan + c.rng.randf_range(-0.3, 0.3)
+		_tick(c, t, c.rng.randf_range(1500.0, 4200.0), 0.0025, level, side)
+		c.ping(t, slab * c.rng.randf_range(2.5, 4.5), 0.014, 0.12 * level, side, -0.25)
+	return c.to_stream(false, 0.6, 1.3, 0.0)
+
+
+func _fly_by(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Un insecte frôle l'oreille : il arrive d'un côté, sa note tombe en passant, il s'éloigne.
+	var c := Canvas.new(1.25, 22050, random_seed)
+	var wing := c.rng.randf_range(165.0, 230.0)
+	var middle := c.rng.randf_range(0.5, 0.68)
+	var waver := c.wander(1.2, 0.08, 0.95, 1.05)
+	var pitch := func(t: float) -> float:
+		return wing * waver.call(t) * (1.12 - 0.24 * smoothstep(middle - 0.18, middle + 0.18, t))
+	var swell := func(t: float) -> float:
+		var away := (t - middle) / 0.2
+		return smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(1.0, 1.2, t)) / (1.0 + away * away)
+	var body := [[wing * 3.1, 0.004, 1.0], [wing * 5.7, 0.0025, 0.6], [wing * 9.3, 0.0015, 0.3]]
+	c.grind(0.0, 1.22, pitch, swell, body, 0.0, 0.08)
+	var side := 1.0 if c.rng.randf() < 0.5 else -1.0
+	for i in c.frames:
+		var x := side * clampf((float(i) / c.rate - middle) * 3.0, -0.9, 0.9)
+		var gains := Canvas._pan_gains(x)
+		c.left[i] *= gains.x
+		c.right[i] *= gains.y
+	return c.to_stream(false, 0.45, 1.2, 0.0)

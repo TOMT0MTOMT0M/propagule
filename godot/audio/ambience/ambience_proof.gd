@@ -2,6 +2,7 @@ extends SceneTree
 ## Sans affichage : `godot --headless --path godot -s res://audio/ambience/ambience_proof.gd`
 ## Écrit chaque couche et les deux démonstrations en WAV dans `out/essaim/son-3/`.
 ## Avec `-- lot3` : seulement les sons de la rive (dans `out/studio/son/wav/`) et un tour de l'API.
+## Avec `-- lot8` : pas, gestes, souffle et détails.
 
 const Voices := preload("res://audio/ambience/ambience_voices.gd")
 const Buses := preload("res://audio/sound_buses.gd")
@@ -28,6 +29,10 @@ func _initialize() -> void:
 func _run() -> void:
 	if OS.get_cmdline_user_args().has("lot3"):
 		await _shore_sounds()
+		quit()
+		return
+	if OS.get_cmdline_user_args().has("lot8"):
+		await _body_sounds()
 		quit()
 		return
 	_folder = ProjectSettings.globalize_path("res://").path_join("../out/essaim/son-3")
@@ -198,3 +203,80 @@ func _world() -> void:
 
 func _call_animal(world: Node, name: String, db: float) -> void:
 	world.Mix.shot(world, world._bank.fetch(name), world.AIR, db)
+
+
+## `-- lot8` : les gestes, le souffle et les détails, puis un tour de la nouvelle API.
+func _body_sounds() -> void:
+	_folder = ProjectSettings.globalize_path("res://").path_join("../out/studio/son/wav")
+	_folder = _folder.simplify_path()
+	DirAccess.make_dir_recursive_absolute(_folder)
+	var world := World.instantiate()
+	var names: Array = []
+	for surface: String in ["herbe", "sable", "mousse", "cendre", "vase"]:
+		for i in world.STEP_VARIANTS:
+			names.append("%s_%d" % [surface, i])
+	var shots: Array = world.SHOTS.keys()
+	for family: String in shots.slice(shots.find("drink")):
+		for i in world.SHOTS[family]:
+			names.append("%s_%d" % [family, i])
+	for name: String in names:
+		var path := _folder.path_join(name + ".wav")
+		print("AUDIO: %s %s" % [error_string(Voices.render(name).save_to_wav(path)), name])
+	root.add_child(world)
+	while not world.is_bank_ready():
+		await process_frame
+	for surface: String in Voices.SURFACES:
+		world.footstep(surface, 40.0)
+	world.footstep("inconnue", 40.0)
+	world.drink()
+	for kind: StringName in [&"tendre", &"dur", &"chair", &"autre"]:
+		world.chew(kind)
+	world.lie_down(45.0)
+	world.shake(45.0)
+	world.land(45.0, 4.0)
+	world.brush(2.0)
+	await _wait(1.5)
+	await _breath_demo(world)
+	await _details_tour(world)
+	world.queue_free()
+	await _wait(0.5)
+
+
+## Repos de nuit, effort, puis froid : enregistré tel que le jeu le jouera.
+func _breath_demo(world: Node) -> void:
+	Buses.ensure()
+	AudioServer.add_bus_effect(AudioServer.get_bus_index(Buses.GAME), _recorder)
+	world.animals = false
+	world.set_wind_level(0.0)
+	world.set_night(1.0)
+	await _wait(6.0)
+	_recorder.set_recording_active(true)
+	for phase: Array in [[0.25, 0.15, 0.0, 9.0], [1.1, 0.85, 0.0, 8.0], [0.6, 0.45, 1.0, 8.0]]:
+		world.set_breath(phase[0], phase[1], phase[2])
+		await _wait(phase[3])
+	world.set_breath(0.25, 0.0, 0.0)
+	await _wait(1.5)
+	_record("demo-souffle")
+
+
+## Force les trois détails automatiques et la nuit, et dit ce qui a joué.
+func _details_tour(world: Node) -> void:
+	world.animals = true
+	world.set_night(0.0)
+	await _wait(6.0)
+	world.set_rain_level(0.8)
+	await _wait(2.0)
+	world.set_rain_level(0.0)
+	await _wait(5.0)
+	world._temperature = -12.0
+	world.set_water_distance(8.0)
+	world._next_ice = 0.0
+	await _wait(0.5)
+	world._temperature = 18.0
+	world._next_fly = 0.0
+	await _wait(0.5)
+	print("API: details %s, soaked %.2f" % [world._last.keys(), world._soaked])
+	world.set_night(1.0)
+	await _wait(6.0)
+	var wind: AudioStreamPlayer = world._players["wind"]
+	print("API: night %.2f, wind pitch %.2f" % [world._night, wind.pitch_scale])

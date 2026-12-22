@@ -1,3 +1,4 @@
+# gdlint: disable=max-public-methods
 extends Node
 ## Ambiance d'un monde 3D. Ajouter `world_ambience.tscn` à la scène, puis :
 ##   connect_weather(weather)          pluie, vent, neige et tonnerre de `weather_director.tscn`
@@ -6,7 +7,12 @@ extends Node
 ##   set_wind_level(0.4) ; set_snow_level(1.0)
 ##   thunder(800.0, 0.9)               le grondement arrive maintenant (signal météo, déjà retardé)
 ##   strike(800.0)                     éclair à 800 m : le grondement suit à 343 m/s
-##   footstep("boue", 45.0)            "herbe", "boue", "neige", "pierre" ou "eau" ; masse en kg
+##   footstep("boue", 45.0)            voir `Voices.SURFACES` (inconnue : herbe) ; kg
+##   drink() ; chew(&"dur")            gorgée ; mâchoire : &"tendre", &"dur" ou &"chair"
+##   lie_down(45.0) ; shake(45.0)      se coucher ; s'ébrouer (masse en kg)
+##   land(45.0, 4.0) ; brush(2.0)      atterrir (masse, m/s) ; frôler l'herbe haute (m/s)
+##   set_breath(0.25, 0.15, 0.0)       souffle propre : cycles/s, profondeur, froid
+##   set_night(1.0)                    le fond baisse, la faune s'espace
 ##   set_snow_wetness(0.8)             neige lourde au-dessus de 0,5 (lue de la météo si branchée)
 ##   snow_dig(0.6) ; snow_throw(1.0)   neige raclée, neige projetée (force 0..1)
 ##   wing(&"beat", 0.7)                &"beat" au retournement du battement, &"snap" toile tendue
@@ -49,6 +55,19 @@ const SHOTS := {
 	"dive_out": 3,
 	"gust": 3,
 	"meteor": 3,
+	"drink": 4,
+	"chew_tendre": 4,
+	"chew_dur": 4,
+	"chew_chair": 4,
+	"lie_down": 3,
+	"shake": 3,
+	"land": 4,
+	"brush": 4,
+	"breath_in": 3,
+	"breath_out": 3,
+	"drip": 4,
+	"ice_crack": 3,
+	"fly_by": 3,
 }
 const NEAR_THUNDER: Array[int] = [0, 1, 4, 5]
 const OPEN_HZ := 16000.0
@@ -61,6 +80,9 @@ const STEP_VARIANTS := 4
 ## Le monde reste sous le limiteur, orage compris.
 const BUS_GAIN := -7.0
 const SOUND_SPEED := 343.0
+## Durée maximale de l'égouttement après une longue pluie (s).
+const DRIP_SPAN := 180.0
+const ICE_BELOW := -6.0
 
 var animals := true
 
@@ -88,6 +110,23 @@ var _sunk_hz := OPEN_HZ
 var _snow_hz := OPEN_HZ
 var _boom := 0.0
 var _breathed := false
+var _night := 0.0
+var _night_goal := 0.0
+var _temperature := 12.0
+var _brush_wait := 0.0
+var _breath_rate := 0.25
+var _breath_depth := 0.0
+var _cold := 0.0
+var _breath_left := 0.0
+var _breath_inward := true
+var _breath_db := 0.0
+var _breather: AudioStreamPlayer
+var _shiver_time := 0.0
+var _soaked := 0.0
+var _drip_age := 0.0
+var _next_drip := 1.0
+var _next_ice := randf_range(30.0, 90.0)
+var _next_fly := randf_range(40.0, 120.0)
 
 
 func _ready() -> void:
@@ -158,8 +197,7 @@ func thunder(distance: float, loudness: float) -> void:
 
 func footstep(surface: String, mass_kg: float) -> void:
 	if not Voices.SURFACES.has(surface):
-		push_warning("WorldAmbience: unknown surface '%s'" % surface)
-		return
+		surface = "herbe"
 	_last_step = (_last_step + 1 + randi() % (STEP_VARIANTS - 1)) % STEP_VARIANTS
 	var mass := maxf(mass_kg, 0.05)
 	# Plus lourd : plus grave et plus fort.
@@ -258,6 +296,7 @@ func _process(delta: float) -> void:
 		var warmth: Variant = _weather.director.state.get("temperature")
 		if warmth != null:
 			set_snow_wetness(smoothstep(-2.5, 1.0, warmth))
+			_temperature = warmth
 	# Un grondement couvre quelques secondes.
 	_boom = maxf(_boom - delta / 6.0, 0.0)
 	_gust_left -= delta
@@ -266,7 +305,7 @@ func _process(delta: float) -> void:
 		_gust_left = randf_range(1.5, 5.0)
 		# Par vent soutenu, les fortes poussées s'entendent passer.
 		if _gust_goal > 1.05 and _wind > 0.45 and randf() < 0.7:
-			_play("gust", AIR, lerpf(-22.0, -13.0, _wind))
+			_play("gust", AIR, lerpf(-22.0, -13.0, _wind) - 4.0 * _night)
 	_gust = lerpf(_gust, _gust_goal, 1.0 - exp(-delta * 0.8))
 	var wind := clampf(_wind * _gust, 0.0, 1.2)
 	var near := 0.0 if is_inf(_water) else clampf(1.0 - _water / 60.0, 0.0, 1.0)
@@ -282,6 +321,11 @@ func _process(delta: float) -> void:
 		"aurora": 0.022 * _aurora * (1.0 - _submerged),
 		"underwater": 0.4 * _submerged,
 	}
+	# La nuit retire au fond : moins fort, plus grave. De jour, rien ne change.
+	_night = lerpf(_night, _night_goal, 1.0 - exp(-delta * 0.4))
+	goals["wind"] *= db_to_linear(-4.5 * _night)
+	goals["leaves"] *= db_to_linear(-5.0 * _night)
+	goals["river"] *= db_to_linear(-3.0 * _night)
 	for layer: String in LOOPS:
 		if not _players.has(layer):
 			if goals[layer] <= 0.0:
@@ -292,6 +336,8 @@ func _process(delta: float) -> void:
 			_players[layer] = Mix.loop(self, stream, LOOPS[layer])
 		var quick: bool = layer == "underwater" or layer == "wing_glide"
 		Mix.glide(_players[layer], goals[layer], delta, 5.0 if quick else 1.2)
+		if layer in ["wind", "leaves", "river"]:
+			_players[layer].pitch_scale = 1.0 - (0.08 if layer == "leaves" else 0.15) * _night
 	# La neige feutre tout ; la distance ôte les aigus de la rivière.
 	_snow_hz = lerpf(_snow_hz, lerpf(OPEN_HZ, 2200.0, _snow), 1.0 - exp(-delta))
 	# L'immersion se fait vite, et se compte en octaves.
@@ -300,6 +346,8 @@ func _process(delta: float) -> void:
 	_air.cutoff_hz = minf(_snow_hz, _sunk_hz)
 	_river.cutoff_hz = minf(lerpf(900.0, 12000.0, near * near), _sunk_hz)
 	_update_animals(delta)
+	_update_breath(delta)
+	_update_details(delta)
 
 
 func _update_strikes(delta: float) -> void:
@@ -315,11 +363,134 @@ func _update_animals(delta: float) -> void:
 	_next_animal -= delta
 	if _next_animal > 0.0:
 		return
-	_next_animal = randf_range(7.0, 22.0)
+	_next_animal = randf_range(7.0, 22.0) * (1.0 + 1.5 * _night)
 	if not animals or _rain > 0.35 or _snow > 0.3 or _wind > 0.75:
 		return
 	var names := ANIMALS.keys()
 	var name: String = names[randi() % names.size()]
 	var variant := "%s_%d" % [name, randi() % int(ANIMALS[name][0])]
-	var db: float = ANIMALS[name][1] - randf_range(0.0, 8.0)
+	var db: float = ANIMALS[name][1] - randf_range(0.0, 8.0) - 4.0 * _night
 	Mix.shot(self, _bank.fetch(variant), AIR, db, randf_range(0.9, 1.1))
+
+
+## Une gorgée ; à appeler à chaque gorgée de l'animation.
+func drink() -> void:
+	_play("drink", BODY, -22.0)
+
+
+## Un coup de mâchoire : `&"tendre"` (plante), `&"dur"` (graine, coque) ou `&"chair"`.
+func chew(kind: StringName) -> void:
+	var family := "chew_%s" % kind
+	_play(family if SHOTS.has(family) else "chew_tendre", BODY, -23.0)
+
+
+## Le corps se couche : le poids se pose, le souffle se relâche ; la masse (kg) règle la gravité.
+func lie_down(mass_kg: float) -> void:
+	var heft := log(maxf(mass_kg, 0.05) / 30.0) / log(10.0)
+	_play("lie_down", BODY, clampf(-21.0 + 4.0 * heft, -30.0, -15.0), _heft_pitch(mass_kg))
+
+
+## S'ébrouer en sortant de l'eau.
+func shake(mass_kg: float) -> void:
+	var heft := log(maxf(mass_kg, 0.05) / 30.0) / log(10.0)
+	_play("shake", BODY, clampf(-21.0 + 4.0 * heft, -30.0, -15.0), _heft_pitch(mass_kg))
+
+
+## Atterrissage : masse (kg) et vitesse verticale au contact (m/s). Sous 0,3 m/s : rien.
+func land(mass_kg: float, speed: float) -> void:
+	if speed < 0.3:
+		return
+	var heft := log(maxf(mass_kg, 0.05) / 30.0) / log(10.0)
+	var db := lerpf(-22.0, -10.0, clampf(speed / 7.0, 0.0, 1.0)) + 4.0 * heft
+	_play("land", BODY, clampf(db, -30.0, -5.0), _heft_pitch(mass_kg))
+
+
+## Frôlement d'herbe haute ou de feuillage ; peut être appelé à chaque image, il s'espace seul.
+func brush(speed: float) -> void:
+	if speed < 0.2 or _brush_wait > 0.0:
+		return
+	if _play("brush", AIR, lerpf(-29.0, -21.0, clampf(speed / 5.0, 0.0, 1.0))):
+		_brush_wait = randf_range(0.25, 0.45)
+
+
+## Souffle propre : cycles par seconde, profondeur 0..1 (0 : muet), froid 0..1 ; reste en l'état.
+func set_breath(rate: float, depth: float, cold: float) -> void:
+	_breath_rate = clampf(rate, 0.1, 2.5)
+	_breath_depth = clampf(depth, 0.0, 1.0)
+	_cold = clampf(cold, 0.0, 1.0)
+
+
+## Nuit 0..1 : le fond baisse et s'assombrit, la faune s'espace et s'éloigne.
+func set_night(level: float) -> void:
+	_night_goal = clampf(level, 0.0, 1.0)
+
+
+func _heft_pitch(mass_kg: float) -> float:
+	return clampf(pow(maxf(mass_kg, 0.05) / 30.0, -0.14), 0.7, 1.45)
+
+
+func _update_breath(delta: float) -> void:
+	# Tête sous l'eau : on retient son souffle.
+	if _breath_depth <= 0.001 or _submerged > 0.5:
+		_breath_left = 0.0
+		_breath_inward = true
+		return
+	if is_instance_valid(_breather):
+		# Le froid fait trembler l'air : deux battements qui ne tombent jamais ensemble.
+		_shiver_time += delta
+		var tremble := sin(_shiver_time * TAU * 9.3) + 0.6 * sin(_shiver_time * TAU * 6.1)
+		_breather.volume_db = _breath_db + 4.0 * _cold * (tremble - 0.6)
+	_breath_left -= delta
+	if _breath_left > 0.0:
+		return
+	var slot := (0.4 if _breath_inward else 0.6) / _breath_rate
+	var family := "breath_in" if _breath_inward else "breath_out"
+	var variant := randi() % int(SHOTS[family])
+	var stream := _bank.fetch("%s_%d" % [family, variant])
+	if stream == null:
+		return
+	_breath_db = lerpf(-28.0, -17.0, _breath_depth) - (3.0 if _breath_inward else 0.0)
+	_breath_db += randf_range(-1.5, 1.0)
+	var player := AudioStreamPlayer.new()
+	player.stream = stream
+	player.bus = BODY
+	player.volume_db = _breath_db
+	var fit := clampf(stream.get_length() / slot, 0.85, 1.5)
+	player.pitch_scale = fit * (1.0 + 0.22 * _cold) * randf_range(0.95, 1.05)
+	player.finished.connect(player.queue_free)
+	add_child(player)
+	player.play()
+	_breather = player
+	_breath_left = slot * randf_range(0.9, 1.12)
+	_breath_inward = not _breath_inward
+
+
+## Gouttes après la pluie, glace par grand froid, insecte de jour : joués sans qu'on les demande.
+func _update_details(delta: float) -> void:
+	_brush_wait = maxf(_brush_wait - delta, 0.0)
+	var heard := _submerged < 0.5
+	if _rain > 0.15:
+		# Plus il a plu, plus les feuilles s'égouttent longtemps.
+		_soaked = minf(_soaked + delta * _rain / 20.0, 1.0)
+		_drip_age = 0.0
+	elif _rain < 0.05 and _soaked > 0.05:
+		_drip_age += delta
+		_next_drip -= delta
+		if _next_drip <= 0.0:
+			_next_drip = randf_range(0.25, 2.2) * (1.0 + _drip_age / 30.0)
+			if heard and _snow < 0.3:
+				_play("drip", AIR, randf_range(-33.0, -26.0))
+		if _drip_age > DRIP_SPAN * _soaked:
+			_soaked = 0.0
+	if _temperature < ICE_BELOW and _water < 25.0:
+		_next_ice -= delta
+		if _next_ice <= 0.0:
+			_next_ice = randf_range(40.0, 120.0)
+			if heard:
+				_play("ice_crack", AIR, randf_range(-27.0, -22.0), randf_range(0.85, 1.15))
+	var calm := _wind < 0.35 and _rain < 0.05 and _snow < 0.1
+	if calm and animals and _night < 0.25 and _temperature > 10.0 and heard:
+		_next_fly -= delta
+		if _next_fly <= 0.0:
+			_next_fly = randf_range(70.0, 200.0)
+			_play("fly_by", AIR, randf_range(-31.0, -26.0))
