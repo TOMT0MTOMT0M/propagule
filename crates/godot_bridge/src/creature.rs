@@ -5,9 +5,11 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 
-use creature_core::{cell, decode, encode, Capabilities, Diet, Recipe, SegmentKind, Senses, Side};
+use creature_core::{
+    cell, decode, encode, Capabilities, Diet, Recipe, Segment, SegmentKind, Senses, Side,
+};
 use creature_mesh::{
-    brood, build, dress, families, glam, samples, veil, Dressed, Pattern, Quality, Skeleton,
+    brood, build, families, glam, grow, samples, veil, Dressed, Grown, Pattern, Quality, Skeleton,
 };
 use godot::prelude::*;
 
@@ -23,6 +25,21 @@ const SKIN_CACHE_SIZE: usize = 10;
 #[derive(Clone, PartialEq, Eq)]
 struct SkinKey {
     recipe: Vec<u8>,
+    pattern: PatternKey,
+}
+
+impl SkinKey {
+    fn of(recipe: &Recipe, pattern: &Pattern) -> Self {
+        Self {
+            recipe: encode(recipe),
+            pattern: PatternKey::of(pattern),
+        }
+    }
+}
+
+/// Le motif, comparable au bit près.
+#[derive(Clone, PartialEq, Eq)]
+struct PatternKey {
     feed: u32,
     kill: u32,
     axis: u32,
@@ -30,8 +47,8 @@ struct SkinKey {
     seed: u64,
 }
 
-impl SkinKey {
-    fn of(recipe: &Recipe, pattern: &Pattern) -> Self {
+impl PatternKey {
+    fn of(pattern: &Pattern) -> Self {
         // Sans `..` : un champ ajouté au motif doit entrer dans la clé.
         let Pattern {
             feed,
@@ -41,7 +58,6 @@ impl SkinKey {
             seed,
         } = *pattern;
         Self {
-            recipe: encode(recipe),
             feed: feed.to_bits(),
             kill: kill.to_bits(),
             axis: axis.to_bits(),
@@ -49,6 +65,14 @@ impl SkinKey {
             seed,
         }
     }
+}
+
+/// Ce qui change un corps sans visage : les segments et le motif. Les pièces (bouche, yeux) et
+/// le régime n'y entrent pas : deux recettes aux mêmes segments partagent le même corps.
+#[derive(Clone, PartialEq, Eq)]
+struct BodyKey {
+    segments: Vec<Segment>,
+    pattern: PatternKey,
 }
 
 struct Cache<K, V> {
@@ -90,8 +114,21 @@ fn skin_of(recipe: &Recipe, pattern: &Pattern) -> Skin {
     static SKINS: OnceLock<Cache<SkinKey, Dressed>> = OnceLock::new();
     let skins = SKINS.get_or_init(Cache::new);
     skins.get_or_compute(SkinKey::of(recipe, pattern), || {
+        Some(body_of(recipe, pattern)?.wear(recipe.parts()))
+    })
+}
+
+/// Le corps habillé sans visage (maillage, poids, motif : tout ce qui coûte), gardé en mémoire.
+/// Un nouveau visage sur un corps gardé ne refait que les pièces (demande P19).
+fn body_of(recipe: &Recipe, pattern: &Pattern) -> Option<Arc<Grown>> {
+    static BODIES: OnceLock<Cache<BodyKey, Grown>> = OnceLock::new();
+    let key = BodyKey {
+        segments: recipe.segments().to_vec(),
+        pattern: PatternKey::of(pattern),
+    };
+    BODIES.get_or_init(Cache::new).get_or_compute(key, || {
         let mesh = build(recipe, Quality::Baked).ok()?;
-        Some(dress(mesh, pattern))
+        Some(grow(mesh, pattern))
     })
 }
 
@@ -722,6 +759,31 @@ mod tests {
             ..SensesValues::of(&Senses::default())
         };
         assert!(broken.senses().is_none());
+    }
+
+    #[test]
+    fn a_new_face_on_a_kept_body_matches_a_full_dress() {
+        let pattern = Pattern {
+            feed: 0.037,
+            kill: 0.0605,
+            axis: 1.0,
+            steps: 40,
+            seed: 7,
+        };
+        let full =
+            creature_mesh::fauna::hunter_body(creature_mesh::fauna::HunterKind::Runner, 3, 0, 0);
+        assert!(!full.parts().is_empty());
+        let bare = Recipe::with_parts(full.segments().to_vec(), Vec::new(), None).unwrap();
+        // Le corps sans visage d'abord : la recette entière reprend ensuite le corps gardé.
+        for recipe in [&bare, &full] {
+            let skin = skin_of(recipe, &pattern).unwrap();
+            let mesh = build(recipe, Quality::Baked).unwrap();
+            let whole = creature_mesh::dress(mesh, &pattern);
+            assert_eq!(skin.mesh.positions, whole.mesh.positions);
+            assert_eq!(skin.mesh.parts, whole.mesh.parts);
+            assert_eq!(format!("{:?}", skin.coat), format!("{:?}", whole.coat));
+            assert_eq!(format!("{:?}", skin.eyes), format!("{:?}", whole.eyes));
+        }
     }
 
     #[test]

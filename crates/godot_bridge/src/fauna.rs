@@ -19,8 +19,8 @@ struct FaunaSim {
 #[godot_api]
 impl FaunaSim {
     /// Le corps d'un chasseur (`kind` : 0 Coureuse, 1 Affût, 2 Aplomb) dont la pointe tombe entre
-    /// `sprint_min` et `sprint_max`, en m/s : `x` et `y` de `ShoreSim.speed_bounds`. Des bornes hors
-    /// de portée (moins de 6 m/s, plus de 16) donnent le chasseur fixe du genre, réglé au plus près.
+    /// `sprint_min` et `sprint_max`, en m/s : `x` et `y` de `ShoreSim.speed_bounds`. Des bornes qui
+    /// débordent de la plage du genre (`HunterKind::pace`) y sont ramenées par `creature_mesh`.
     /// Vide si le genre est inconnu.
     #[func]
     fn hunter_body(kind: i64, seed: i64, sprint_min: f64, sprint_max: f64) -> PackedByteArray {

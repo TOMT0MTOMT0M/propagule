@@ -232,6 +232,8 @@ Une instance par corps : `load`, puis `grow_skin`, puis `take_skin`.
 
 **Cache des peaux** : en mémoire, 10 entrées, clé = recette et les cinq valeurs du motif. La plus anciennement rangée sort. Il disparaît à la fermeture du jeu ; rien sur disque. Un échec n'est pas gardé.
 
+**Cache des corps** (P19, pas encore dans la DLL au 22/12/2026, 15 h) : sous le cache des peaux, 10 corps sans visage gardés en mémoire, clé = segments de la recette et motif. Deux recettes aux mêmes segments (même corps, autre bouche, autres yeux, autre régime) ne refont ni le maillage, ni les poids, ni le motif : seules les pièces du visage sont reposées (4 à 6 ms mesurés en Rust par `dir-creatures`, contre environ 3 s). Rien ne change côté GDScript : `grow_skin` puis `take_skin`.
+
 Détruire un `CreatureBody` pendant une croissance attend la fin du fil.
 
 **`take_skin()`** :
