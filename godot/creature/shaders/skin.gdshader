@@ -65,6 +65,12 @@ uniform float glow = 0.0; // points lumineux des flancs
 uniform float glow_size = 0.07;
 uniform vec3 glow_color : source_color = vec3(0.2, 0.9, 0.7);
 
+group_uniforms build; // construction dans l'éditeur ; les défauts ne changent rien
+uniform float build_front = 2.0; // la membrane gagne du ventre (0) au dos (1) ; 1,5 et plus : finie
+uniform float build_reveal = 1.0; // le motif s'étale depuis les foyers ; 1 : partout
+uniform vec3 build_foci[5]; // foyers, au repos
+uniform float build_span = 1.0; // longueur du corps, mètres
+
 group_uniforms face;
 uniform vec4 orbits[8]; // chaque œil : centre au repos, rayon
 uniform int orbit_count = 0;
@@ -136,6 +142,18 @@ void vertex() {
 
 void fragment() {
 	vec3 geo_n = normalize(NORMAL);
+	float build_edge = 0.0;
+	if (build_front < 1.5) {
+		float order = baked.y + noise_d(rest / (build_span * 0.11)).x * 0.26 + noise_d(rest / (build_span * 0.04)).x * 0.04;
+		if (UV.y < 0.0) {
+			order = -UV.y; // rayon d'aile : de la racine vers le bout
+		}
+		float over = build_front - order;
+		if (over < 0.0) {
+			discard;
+		}
+		build_edge = 1.0 - smoothstep(0.0, 0.13, over);
+	}
 	float px = max(length(dFdx(rest)), length(dFdy(rest))); // mètres par pixel
 	float pattern = baked.x, dorsal = baked.y, thin = baked.z, curve = baked.w;
 	vec3 mirrored = vec3(abs(rest.x), rest.yz);
@@ -345,6 +363,19 @@ void fragment() {
 		lip_wet = max(lip_wet, ring);
 	}
 
+	if (build_reveal < 1.0) {
+		// Peau encore sans pigment hors des foyers.
+		float near = 1e6;
+		for (int i = 0; i < 5; i++) {
+			near = min(near, distance(rest, build_foci[i]));
+		}
+		near += (noise_d(rest / (build_span * 0.05) + 3.0).x * 0.09 + mid.x * 0.02) * build_span;
+		float spread = smoothstep(-0.03, 0.03, build_reveal * build_span * 0.62 - near);
+		vec3 bare = mix(vec3(0.40, 0.20, 0.17), vec3(0.55, 0.36, 0.30), clamp(pattern + slow.x, 0.0, 1.0) * 0.6);
+		col = mix(bare, col, spread);
+		lamp *= spread;
+		spore *= spread;
+	}
 	crease = clamp(crease, 0.0, 1.0);
 	float hollow = clamp((0.5 - curve) * 1.6, 0.0, 1.0);
 	vec3 deep = col * mix(vec3(0.30), blood * 0.55, 0.25 * scatter);
@@ -396,6 +427,9 @@ void fragment() {
 	// Un pixel ne regarde jamais l'envers de la peau.
 	n = normalize(n + VIEW * max(0.0, 0.04 - dot(n, VIEW)));
 
+	col = mix(col, vec3(0.78, 0.50, 0.42), build_edge * build_edge * 0.9);
+	film = max(film, build_edge);
+	lost *= 1.0 - build_edge;
 	float rough = dry_roughness + micro_tone * 0.10 + slow.x * 0.12 + crease * 0.12 - wart_top * 0.05;
 	rough = mix(rough, 0.95, dirt);
 	film *= 1.0 - crust;

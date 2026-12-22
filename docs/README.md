@@ -147,6 +147,7 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [creatures-pose-et-allures.md](systemes/creatures-pose-et-allures.md) | Marche, trot, galop, vol, repos | chantier en cours |
 | [creatures-optimisations.md](systemes/creatures-optimisations.md) | Ce qui est coupé quand on ne le voit pas | à jour ; gains non mesurés |
 | [creatures-voix.md](systemes/creatures-voix.md) | Voix : branchement côté corps | à jour au 22/12/2026 |
+| [creatures-construction.md](systemes/creatures-construction.md) | Animation de construction du corps (os, muscles, bouche et yeux, peau, souffle) | écrit ; pas branché dans la Trame |
 | [creatures-bancs-et-planches.md](systemes/creatures-bancs-et-planches.md) | Scènes d'essai, arguments, planches | à jour (état commité) |
 
 ## `adr/` : décisions techniques
