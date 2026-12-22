@@ -13,6 +13,8 @@ Décisions 66 à 71. Après les lots 1 à 3, ces deux specs passent devant le re
 
 ## État
 
+- 22/12, chantier herbe (`godot/landscape/cover.gd`, ma part : les tuiles) arrêté sur limite d'usage : agent stoppé avant d'écrire, **`cover.gd` intact, rien de commité, aucune mesure prise**. À faire, un commit chacun, paire de captures identique et comptes `--bench=2` (triangles, appels) : 1) cacher les tuiles dont le `MultiMesh` montre zéro instance ; 2) couper chaque tuile en quarts (mêmes touffes aux mêmes places, `custom_aabb`, `_trim` et tri par quart ; préfixe de densité exact par `bsearch` des rangs d'origine) pour un tri par le champ deux fois plus fin ; 3) les trois demandes de `dir-creatures` dans `perf.md`, section « Herbe : ce que les cascades du soleil redessinent » (tri des tuiles de roseaux, fougères et de leurs doubles ; `bed.of == "reeds"` dans `_settle` ; rangs de densité des doubles). Pas étudié : tuiles cachées par le relief.
+
 - 22/12, arrêt sur quota (ordre du producteur) : deux agents arrêtés en cours de lot (pics d'entrée dans la Trame ; `shore.den` étalé), **rien de commité, aucun parcours joué**, aucune fenêtre Godot à moi.
   - Leurs fichiers ont été remis à l'état commité ; le travail commencé, non prouvé, est gardé hors dépôt dans `out/essaim/dir-jeu/perf/arret-2212-non-prouve.patch` (380 lignes : `editor/trame*.gd`, `game/game.gd`, `game/trame_passage.gd`, `shore/den.gd`, `shore/shore_stage.gd`) : à relire avant de s'en servir, pas à appliquer les yeux fermés.
   - Reprise : même ordre que ci-dessous (Trame, `shore.den`, portée de nuit, chargements, cellule) ; tour de fenêtre entre mes agents par `mkdir out/essaim/dir-jeu/window.lock`.
