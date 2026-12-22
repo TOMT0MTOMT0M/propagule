@@ -12,6 +12,7 @@ var _screen := Trame.new()
 var _case := ""
 var _out := ""
 var _tag := ""
+var _padded := false
 
 
 func _ready() -> void:
@@ -28,6 +29,7 @@ func _ready() -> void:
 	_screen.intro = not options.has("nointro")
 	_out = options.get("out", "")
 	_tag = options.get("family", "")
+	_padded = options.has("pad")
 	if options.has("family"):
 		life["cell"] = _cell_of(int(options["family"]))
 	add_child(_screen)
@@ -43,7 +45,8 @@ func _ready() -> void:
 		return
 	if _case == "time":
 		var stage: Node = _screen.get("_stage")
-		while _screen.intro and not (stage.building != null and stage.building.visible):
+		# La construction d'ouverture, ou sinon le premier corps posé (l'ébauche).
+		while stage.player == null and not stage.shows_build():
 			await get_tree().process_frame
 		print("TIME: premiere image du corps %d ms" % (Time.get_ticks_msec() - opened))
 		await _settled()
@@ -237,6 +240,7 @@ func _commands() -> void:
 			break
 	await _frames(2)
 	print("INPUT: clic -> bouche %s -> %s" % [before, _screen.choices["mouth"]])
+	await _pad_places()
 	await _tap_pad(JOY_BUTTON_X)
 	print("INPUT: X bref -> %s" % _screen.choices)
 	var breathe: Button = _screen.get("_breathe")
@@ -247,10 +251,15 @@ func _commands() -> void:
 	_key(KEY_ENTER, false)
 	print("INPUT: Entree relachee a 1 s, sans sortir")
 	await _frames(5)
+	# Avec `--pad`, on sort à la manette ; sinon au clavier.
+	if _padded:
+		await _pad_breathes()
+		return
 	_key(KEY_E, true)
 	await _frames(200)
 	_key(KEY_E, false)
 	print("INPUT: E tenu sans effet (l'ecran aurait du se fermer)")
+	await _pad_breathes()
 
 
 ## Une cellule qui mène à cette lignée : un trait poussé, ou une membrane allongée. On essaie des
@@ -312,6 +321,50 @@ func _aids(title: String) -> void:
 	if _out != "":
 		await _frames(60)
 		await _snap(title)
+
+
+## Manette : placer au stick (les quatre sens), régler la taille, puis sortir en tenant X.
+func _pad_places() -> void:
+	for part: String in ["mouth", "eyes"]:
+		_screen.select_gesture(Trame.MOUTH if part == "mouth" else Trame.EYES)
+		await _frames(60)
+		var moved := 0
+		for way: Array in [[0, 1.0], [1, 1.0], [0, -1.0], [1, -1.0]]:
+			var before: Dictionary = _screen.choices[part]
+			_stick(way[0], way[1])
+			await _frames(4)
+			_stick(way[0], 0.0)
+			await _frames(20)
+			moved += 1 if _screen.choices[part] != before else 0
+		print(
+			"INPUT: stick, %s deplacee %d fois sur 4 -> %s" % [part, moved, _screen.choices[part]]
+		)
+	await _tap_pad(JOY_BUTTON_DPAD_RIGHT)
+	print("INPUT: croix droite -> yeux %d" % _screen.choices["eyes_size"])
+	await _aids("manette_yeux")
+
+
+func _stick(axis: int, value: float) -> void:
+	var event := InputEventJoypadMotion.new()
+	event.axis = axis as JoyAxis
+	event.axis_value = value
+	Input.parse_input_event(event)
+
+
+## « X » tenu jusqu'au bout : l'écran doit rendre le corps.
+func _pad_breathes() -> void:
+	var done := [false]
+	_screen.composed.disconnect(_on_composed)
+	_screen.composed.connect(func(_c: Dictionary) -> void: done[0] = true)
+	var event := InputEventJoypadButton.new()
+	event.button_index = JOY_BUTTON_X
+	event.pressed = true
+	var start := Time.get_ticks_msec()
+	Input.parse_input_event(event)
+	while not done[0] and Time.get_ticks_msec() - start < 9000:
+		await get_tree().process_frame
+	print("INPUT: X tenu -> composed %s apres %d ms" % [done[0], Time.get_ticks_msec() - start])
+	get_tree().quit()
 
 
 func _tap_pad(button: JoyButton) -> void:

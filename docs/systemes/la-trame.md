@@ -72,7 +72,7 @@ Code : `trame_breath.gd` (quand), `trame_stage.gd` (le nœud [`BodyBuild`](creat
 - `trame_stage.gd` garde les 8 derniers corps posés (cachés, `PROCESS_MODE_DISABLED`) : revenir sur un choix vu est immédiat. `prepare(recipe)` fait pousser d'avance le corps visé (survol ou focus d'un bouton, cran sous la souris, cran suivant après un déplacement au stick), un calcul spéculatif à la fois, 4 gardés au plus.
 - Pendant la pousse, l'ancien corps reste vivant et une goutte « La peau se referme ··· » paraît sous la phrase du haut.
 - La pose d'un corps neuf (`Creature.setup`, hors du périmètre de l'écran) fige encore environ 0,3 à 0,4 s.
-- Le cadrage recule et décale la caméra pour que le corps, voiles telles qu'elles tombent, tienne entre les deux cartes, la phrase et l'étoffe. En vue rapprochée (bouche, yeux) seules les voiles et la tête comptent, avec un recul borné à 2,2 fois : le reste du corps peut passer sous une carte. Pendant la construction, les rayons d'aile déployés comptent : le corps paraît plus petit.
+- Le cadrage recule et décale la caméra pour que le corps, voiles telles qu'elles tombent, tienne entre les deux cartes, la phrase et l'étoffe. En vue rapprochée (bouche, yeux) la caméra vise les pièces et les lignes du geste (les têtes héritées n'ont pas toutes leurs yeux sur l'os de la tête), à deux longueurs de corps au moins : la pièce, la tête et le milieu du corps restent entre les cartes, les pattes ou la queue peuvent passer dessous. Pendant la construction, les rayons d'aile déployés comptent : le corps paraît plus petit.
 - La trame dessinée suit l'os le plus proche, rentrée pour la bouche afin de rester sur la mâchoire.
 
 ### Ce que disent les sens

@@ -460,9 +460,13 @@ func _follow(delta: float) -> void:
 		var box := AABB(near_points[0], Vector3.ZERO)
 		for point in near_points:
 			box = box.expand(point)
-		var reach := maxf(_head_size * 9.0, box.get_longest_axis_size() * 2.4)
+		# La tête et le milieu du corps restent entre les cartes : on doit reconnaître la créature.
+		near_points.append(on_head(_head))
+		near_points.append(on_body(_middle, 0.0))
+		# À deux longueurs de corps, le cadre libre en montre au moins la moitié.
+		var reach := maxf(_span * 2.0, box.get_longest_axis_size() * 2.4)
 		shot = [reach, 62.0, 8.0] if view == 1 else [reach, 44.0, 24.0]
-		target = box.get_center()
+		target = box.get_center().lerp(near_points[-1], 0.4)
 	var blend := 1.0 if Membrane.reduced or _snap else 1.0 - exp(-delta * 7.0)
 	_snap = false
 	_around = lerpf(_around, shot[1] * side + yaw, blend)
@@ -499,7 +503,7 @@ func _fit(
 	var right := Vector3.UP.cross(way).normalized()
 	var up := way.cross(right)
 	var far := near
-	var most := near * (2.2 if close else 3.0)
+	var most := near * (1.6 if close else 3.0)
 	var tall := points.size() if not close else 0
 	points.append_array(held)
 	while true:
