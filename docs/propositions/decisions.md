@@ -127,3 +127,11 @@ Les lignes 66 et 70 sont des demandes de Tom ; les autres sont les choix faits p
 | 69 | Quels régimes au départ ? | Brouteur et mêle-tout. Le régime de chasse attend des proies à poursuivre. | provisoire, à valider par Tom |
 | 70 | Deux parties se ressemblent-elles ? | Non : le monde peut rester le même, mais ni les créatures ni les événements. Beaucoup de calculé et d'aléatoire, toujours depuis la graine de la partie. | demande de Tom |
 | 71 | Que tire-t-on, que garde-t-on ? | « La Donne » tire par partie : espèces du site, chasseurs et leurs corps, année et événement de chaque jour, places de la nourriture et des abris. Restent fixes : la Terre, les sites et leur relief, les règles, l'ordre des leçons (jours 1 à 3), une première partie douce. | provisoire, à valider par Tom |
+
+## Chargements et options (22/12/2026, direction jeu)
+
+| # | Question | Décision | Statut |
+|---|---|---|---|
+| 72 | Que voit-on pendant un chargement ? | Un rideau sombre « Membrane » : une goutte qui respire, le nom de l'étape, une barre, un conseil. Après l'Étiage, la phrase sur fond blanc passe à ce rideau, qui s'ouvre sur la rive ; le retrait progressif du blanc n'est plus joué. | provisoire, à valider par Tom |
+| 73 | Que fait « Vider le cache » ? | Il efface le cache disque et les durées relevées par le chargeur (elles se refont au chargement suivant), après confirmation. | provisoire, à valider par Tom |
+| 74 | La vue penche-t-elle en vol ? | Non : horizon toujours droit. L'option « pousser en avant fait piquer » confie la hauteur au stick en vol. | provisoire, à valider par Tom |
