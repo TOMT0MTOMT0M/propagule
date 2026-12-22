@@ -87,10 +87,28 @@ Film : `lot-a3/vol-apres/film-vol.mp4` (vol complet), `lot-a3/final/film-depliag
 **Lot A5 (non commité, `out/essaim/dir-creatures/lot-a5/planche.png` et `film-planche.png`)** : plané en dièdre (19,5° devant, 3,4° derrière) ; de profil, de trois quarts et de face l'aile se lit ouverte et tendue, **la ligne « de profil vues par la tranche » ci-dessus est réglée** (de profil pur, les deux côtés se recouvrent). Contact et repli inchangés à l'œil.
 Mesures : `skin` 1,38 cm, `stretch` 1,77 (contre 1,69, pas tenu), `root` 1,36, `ground` 0,28 cm ; coût moyen 18,4 ms, bruité. Non vérifié : virage appuyé, rive en jeu, `smoke.sh`.
 
+## Solveur en Rust (lot A6)
+
+La toile se résout par défaut en Rust (`VeilSolver`, voir [pont.md](../technique/pont.md)), sur le fil principal, une aile après l'autre, l'arrière d'abord. Le GDScript mesure la forme, vise les rayons, puis écrit le résultat aux mêmes endroits (`sheet`, `_at`, `ray`).
+
+- **Réglage** : `static var rust` en tête de `veil_cloth.gd` ; `-- --veil=gdscript` ou `--veil=rust` l'emporte.
+- **Repli automatique** sur le GDScript (ailes en parallèle) : classe absente, `setup` ou `set_body` refusé, ou `step` vide (un avertissement, retour définitif pour cette aile).
+- **À maintenir** : les deux solveurs ont les mêmes règles ; un réglage se change des deux côtés.
+
+Mesures sur `veil_film` (corps 3, 4 ailes, 2701 images, machine partagée), planche `out/essaim/dir-creatures/lot-a6/planche.png` :
+
+| | GDScript | Rust |
+|---|---|---|
+| Coût moyen / p95 / max (ms par image) | 13,74 / 19,63 / 49,12 | 0,63 / 0,82 / 12,66 |
+| `skin` / `stretch` / `root` | 2,10 cm / 1,60 / 1,36 | 2,10 cm / 1,60 / 1,36 |
+
+Les 17 vignettes sont identiques à l'œil. `skin` (2,1 cm, sous l'eau) et `stretch` restent au-dessus des cibles, dans les deux chemins.
+
+Non vérifié : autres corps que le 3, ailes en jeu sur la rive, repli après un refus en cours de partie, `smoke.sh`.
+
 ## Reste à faire
 
 - Peau et longueur près du poignet : donner aux capsules une sortie par le dehors, ou écarter l'attache de la toile du corps dans Rust.
 - Plané : la paire arrière, petite et presque à plat, se lit peu de profil.
-- Coût : porter le solveur en Rust (P5 et P6 de [pont.md](../studio/pont.md)) ; `_clear_between` est la partie la plus lourde (estimation, non profilée).
 - Voiles sans rayons (planeur) : elles se dessinent mais ne se déploient pas.
 - `bash scripts/smoke.sh` à repasser fenêtres Godot fermées (le lot n'a pas pu le lancer).

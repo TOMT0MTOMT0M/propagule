@@ -1,5 +1,5 @@
 extends RefCounted
-# Deux chemins vivent ici ; le solveur GDScript partira quand le chemin Rust aura fait ses preuves.
+# Deux chemins vivent ici : Rust par défaut, GDScript en repli. Changer un réglage dans les deux.
 # gdlint: disable=max-file-lines
 ## Une aile en tissu : les rayons ploient et traînent, la membrane tendue entre eux est une nappe
 ## de points tenue par des liens qui ne résistent qu'à l'étirement (dynamique par positions).
@@ -36,7 +36,7 @@ const LAYER := 0.034
 
 ## Vrai : résoudre par `VeilSolver` si le pont le porte. `--veil=rust` ou `--veil=gdscript` (après
 ## `--`) l'emporte, pour comparer.
-static var rust := false
+static var rust := true
 static var _asked := false
 
 var fold: WingPose.Fold
