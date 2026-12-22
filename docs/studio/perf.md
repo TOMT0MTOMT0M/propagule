@@ -77,6 +77,47 @@ Rappel : jamais en baissant une distance, une densité, une résolution ou en co
 | `dir-son` | Le son ne passe pas par la carte. Cible : **moins de 0,3 ms par image sur le fil principal** et aucune allocation de flux en jeu (pics) ; tout le calcul sur le fil audio | sonde ; banc audio de `dir-son` (sans fenêtre, admis sous verrou) | préallocation des voix, bus et flux prêts au chargement |
 | `dir-technique` | Socle non attribué (6,5 ms) à ouvrir ; pics et gels de chargement ; fuites à la fermeture ; chauffe des shaders à tous les âges ; cache disque | ce relevé | n° 1, 2, 5, 9, 10 |
 
+## Herbe : ce que les cascades du soleil redessinent (comptage de `dir-creatures`, 22/12, 21 h 45)
+
+Outil : `godot --path godot res://tools/shadow_count.tscn` (compte les triangles et les appels de la passe d'ombre en « élevé », puis retire l'ombre d'une famille à la fois ; aucun temps mesuré). Un seul point de vue (départ de la rive) ; journal `out/essaim/dir-creatures/ombres/count-1.log`.
+
+| Famille | Triangles dans les cascades | Part | Appels |
+|---|---|---|---|
+| Passe d'ombre entière | 2,97 M | 100 % | 569 |
+| Restes (`_remains`) | 0,62 M | 21 % | 150 |
+| **Fougères, double d'ombre** (`ferns ombre`) | **0,49 M** | 16 % | 28 |
+| Arbres et arbustes | 0,38 M | 13 % | 138 |
+| Reliefs (`_features`) | 0,37 M | 13 % | 36 |
+| **Roseaux, double d'ombre** (`reeds ombre`) | **0,37 M** | 12 % | 16 |
+| **Herbe, tuiles d'ombre** (`shade`) | **0,29 M** | 10 % | 30 |
+| Sous-bois | 0,26 M | 9 % | 71 |
+| Sol | 0,18 M | 6 % | 40 |
+| Rivière, créature, reste du couvert | 0,03 M | 1 % | 60 |
+
+Lecture : herbe et couvert font 1,15 M de triangles d'ombre (39 %), dont **0,85 M pour les seuls doubles des roseaux et des fougères**, deux plantes qui ne poussent que sur une petite part du terrain. Leurs tuiles envoient donc surtout des touffes que le shader écrase (tirage au-dessus de la couverture), dans chaque cascade.
+
+Changements demandés au propriétaire de `cover.gd` (je n'y touche pas ; image et ombres identiques par construction, le shader garde son test final) :
+
+1. **Trier les tuiles des roseaux, des fougères et de leurs doubles** comme celles du pré. `SIFTED` ne contient que les six familles du pré et `_sift_job` n'applique que la formule du pré (`cover.gd:465-470`). Il faut la couverture de chaque famille (`_cells[COVERED[bed.of]]` donne déjà le majorant par case de 4 m ; la formule exacte est celle du shader pour `kind` roseau et pour les fougères). Le double trie avec la formule de sa plante (`bed.of`) : mêmes touffes, aux mêmes places. Attendu : la plus grande part des 0,85 M.
+2. **`_settle` : `if bed.name == "reeds"` ne vaut pas pour le double** (`"reeds ombre"`), qui prend la règle d'eau par défaut : ses tuiles ne sont donc pas les mêmes que celles des roseaux (tuiles d'ombre envoyées là où aucun roseau n'est dessiné, et peut-être l'inverse : roseaux sans ombre). Écrire `bed.of == "reeds"`.
+3. **Rang de densité des doubles** : `_ranked` ne garde que quatre rangs (25, 50, 75, 100 %) ; une tuile dont la couverture maximale est de 5 % envoie encore 25 % de ses touffes. Le tri du point 1 le rend sans objet ; sans lui, ajouter des rangs à 5 et 12 %.
+4. Tuiles d'ombre de l'herbe (`shade`, 0,29 M) : déjà triées ; rien à demander.
+
+Hors herbe, pour `dir-monde` : les restes (0,62 M, 150 appels) et les reliefs (0,37 M) pèsent plus que toute l'herbe d'ombre ; `remains.gd` a déjà ses doubles, à recompter avec le même outil.
+
+## Herbe
+
+Diagnostic de `dir-monde` (22/12, 21 h 52 à 21 h 58, banc « élevé », arbre à part `out/perf/monde`, journaux `out/studio/bench/monde-diag-*.log`, un passage par variante, non commitées) :
+
+| Variante de `grass.gdshader` | Médiane | Lecture |
+|---|---|---|
+| témoin (`99c1142`) | 18,70 ms | |
+| tout le calcul du sommet, puis brin écrasé | 17,96 ms | découpe et pixels de l'herbe : ≈ 0,75 ms |
+| brin écrasé d'entrée, sans aucun calcul | 16,20 ms | **calcul du sommet : ≈ 1,75 ms** (cartes, bruits de teinte, vent) |
+| pixels sans éclairage | 17,83 ms | éclairage des brins : ≈ 0,9 ms |
+
+Suite prévue, non commencée : sortir du sommet ce qui ne dépend que de la touffe (sept bruits de teinte, sécheresse, neige, givre), calculé aujourd'hui pour chaque sommet et dans chaque passe (profondeur, couleur, ombre) ; le sauter dans les passes d'ombre et de profondeur.
+
 ## File de mesure
 
 Une ligne par lot **commité**. La direction remplit les quatre premières colonnes ; `dir-technique` remplit le reste. Un lot sans gain mesuré ou avec perte d'image est retiré par sa direction.
