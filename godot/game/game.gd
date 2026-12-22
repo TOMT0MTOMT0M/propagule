@@ -22,7 +22,7 @@ const SHORT_OPENING_AT := 46.0
 ## La goutte a laissé la place à la cellule : inutile d'attendre la fin de la séquence.
 const OPENING_OVER_AT := 57.4
 const TOP_TIER := 7.0
-## La source ne dit rien de la profondeur : eau claire partout, en attendant les sites.
+## Profondeur du son quand aucun site n'est choisi ; un site pose la sienne.
 const WATER_DEPTH := 0.25
 ## Force du son de chaque bouchée : miette, fibre, goutte, perle, proie.
 const BITES: Array[float] = [0.35, 0.5, 0.7, 1.0, 1.0]
@@ -60,6 +60,7 @@ func _ready() -> void:
 	_guide.spoke.connect(_on_guide_spoke)
 	add_child(_guide)
 	_ui.guide_toggled.connect(func(on: bool) -> void: _guide.enabled = on)
+	_ui._guide_switch.button_pressed = _guide.enabled
 	_hang_curtain()
 	match _options.get("start", "globe"):
 		"play":
@@ -79,9 +80,10 @@ func _process(delta: float) -> void:
 		return
 	var me := _world.me
 	_ui.show_player(me)
-	_guide.watch(me, _world.danger, _world.seen_cells())
+	_guide.watch(_world, _ui._veil.visible)
 	_sound.set_danger(_world.danger)
 	_sound.set_player_size(me["tier"] / TOP_TIER)
+	_sound.set_effort(me["bursting"], me["burst_wait"])
 	_played += delta
 	_run_script(me)
 
@@ -142,7 +144,10 @@ func _begin(world: World) -> void:
 	_ui.open(&"hud")
 	for button: BaseButton in _ui.buttons():
 		button.focus_entered.connect(_sound.play_event.bind("ui_hover"))
-		button.pressed.connect(_sound.play_event.bind("ui_confirm"))
+		if button.get_parent() is GameUi.DraftCards:
+			button.mouse_entered.connect(_sound.play_event.bind("draft_hover"))
+		else:
+			button.pressed.connect(_sound.play_event.bind("ui_confirm"))
 	_guide.process_mode = PROCESS_MODE_INHERIT
 	_welcome()
 
@@ -155,8 +160,10 @@ func _welcome() -> void:
 	_guide.say("welcome")
 
 
-func _on_guide_spoke(words: String) -> void:
+func _on_guide_spoke(words: String, danger: bool) -> void:
 	_ui.tell(words)
+	if danger:
+		_shoot("guide-danger", 0.2)
 	if _options.has("autoplay") and not words.is_empty():
 		print("GUIDE: %5.1f s  %s" % [_played, words])
 
@@ -168,8 +175,12 @@ func _on_event(event: Dictionary) -> void:
 	match type:
 		World.BORN:
 			_ui.show_birth(event["sister"], _world.me["lineage_tier"])
+			if _tally.has(World.DIED):
+				_sound.play_event("rebirth")
 		World.ATE:
-			_sound.play_event("eat", BITES[clampi(event["kind"], 0, BITES.size() - 1)])
+			_sound.play_bite(
+				event["kind"], event["streak"], BITES[clampi(event["kind"], 0, BITES.size() - 1)]
+			)
 			if event["streak"] >= 3:
 				_shoot("2-manger", 0.25)
 		World.TIER_UP:
@@ -178,14 +189,14 @@ func _on_event(event: Dictionary) -> void:
 		World.TOUCHED:
 			_sound.play_event("hit", 0.7)
 		World.GRAZED:
-			_sound.play_event("hit", 0.2)
+			_sound.play_event("graze")
 		World.DIVIDED:
-			_sound.play_event("place_organelle")
+			_sound.play_event("divide")
 		World.DRAFTS:
 			_ui.offer(_world.drafts(), _world)
 			_shoot("3-ebauches", 1.2)
 		World.DRAFTED:
-			_sound.play_event("place_organelle", 0.7)
+			_sound.play_event("draft_pick")
 			_ui.close_drafts()
 		World.DIED:
 			_sound.play_event("death")
@@ -213,6 +224,7 @@ func _start_sound() -> void:
 	if _sound == null:
 		_sound = SoundDirector.new()
 		_sound.set_depth(WATER_DEPTH)
+		_sound.set_site(_site)
 		add_child(_sound)
 
 

@@ -17,13 +17,10 @@ const GAINS: Array[Array] = [
 
 var _body := GlassBody.new()
 var _ink: ShaderMaterial
-var _bold := FontVariation.new()
 var _slots: Array[Button] = []
 
 
 func _init() -> void:
-	_bold.base_font = ThemeDB.fallback_font
-	_bold.variation_embolden = 0.35
 	add_theme_constant_override("separation", 26)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_body)
@@ -60,11 +57,11 @@ func offer(drafts: Array, world: Node) -> void:
 		var draft: Dictionary = drafts[i]
 		var middle := Vector2(CARD.x * 0.5, 86.0)
 		slot.add_child(world.make_preview(draft["recipe"], CELL_PX, middle))
-		_line(slot, NAMES[draft["kind"]], 31, 156.0)
+		_line(slot, NAMES[draft["kind"]], &"CardTitle", 154.0)
 		var then := _traits(world, draft["recipe"])
-		_line(slot, _gain(draft["kind"], now, then), 24, 197.0)
-		_line(slot, _cost(now, then), 20, 230.0)
-		_line(slot, "%d   %s" % [i + 1, PAD[i]], 23, 264.0)
+		_line(slot, _gain(draft["kind"], now, then), &"Value", 199.0)
+		_line(slot, _cost(now, then), &"Detail", 233.0)
+		_line(slot, "%d   %s" % [i + 1, PAD[i]], &"Value", 266.0)
 	Membrane.ink(self, _ink)
 	reset_size()
 	modulate.a = 0.0
@@ -98,11 +95,10 @@ func _percent(now: Dictionary, then: Dictionary, key: String) -> int:
 	return roundi(100.0 * (float(then[key]) / float(now[key]) - 1.0))
 
 
-func _line(slot: Control, words: String, tall: int, top: float) -> void:
+func _line(slot: Control, words: String, role: StringName, top: float) -> void:
 	var made := Label.new()
 	made.text = words
-	made.add_theme_font_size_override("font_size", tall)
-	made.add_theme_font_override("font", _bold)
+	made.theme_type_variation = role
 	made.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	made.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	made.position = Vector2(0.0, top)

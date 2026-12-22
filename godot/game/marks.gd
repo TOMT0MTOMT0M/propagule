@@ -3,6 +3,7 @@ extends Node2D
 ## rivales. La forme dit le sens, la couleur le confirme.
 
 const Lineages := preload("res://game/lineages.gd")
+const Fonts := preload("res://ui/fonts.gd")
 const DANGER := Color(0.93, 0.30, 0.12)
 const SHIELD := Color(1.0, 0.99, 0.92)
 ## Une menace est signalée à moins de tant de rayons du joueur, membrane à membrane.
@@ -14,7 +15,7 @@ var _shown := {}
 var _um_per_px := 1.0
 var _clock := 0.0
 var _shield := 0.0
-var _font := ThemeDB.fallback_font
+var _font := Fonts.face(&"Value")
 
 
 func show_state(me: Dictionary, shown: Dictionary, um_per_px: float, clock: float) -> void:

@@ -17,9 +17,11 @@ func _init() -> void:
 	color = SHADE
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	for entry: Array in [[_title, 58, -84.0], [_cause, 26, 6.0], [_kept, 22, 50.0]]:
+	for entry: Array in [
+		[_title, &"ScreenTitle", -92.0], [_cause, &"Lead", 6.0], [_kept, &"Detail", 50.0]
+	]:
 		var label: Label = entry[0]
-		label.add_theme_font_size_override("font_size", entry[1])
+		label.theme_type_variation = entry[1]
 		label.add_theme_color_override("font_color", PALE)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.set_anchors_and_offsets_preset(Control.PRESET_HCENTER_WIDE)
