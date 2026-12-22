@@ -54,6 +54,10 @@ var soak := 0.0
 ## Pluie donnée par le décor (`set_rain`) ; négatif : lue sur la météo de la scène.
 var _rain_given := -1.0
 var _night := 0.0
+## Froid donné par le décor (`set_cold`) ; négatif : lu sur la météo de la scène.
+var _cold_given := -1.0
+## L'effort récent : le souffle reste court un moment après la course.
+var _winded := 0.0
 var _airborne := false
 var _fall := 0.0
 var _squash := 0.0
@@ -141,6 +145,20 @@ func set_rain(amount: float) -> void:
 	_rain_given = minf(amount, 1.0)
 
 
+## Froid de l'air autour de ce corps, de 0 à 1 : la buée se voit à la narine. Négatif : on
+## revient à la température de la météo trouvée dans la scène.
+func set_cold(amount: float) -> void:
+	_cold_given = minf(amount, 1.0)
+
+
+func _cold() -> float:
+	if _cold_given >= 0.0:
+		return _cold_given
+	if is_instance_valid(_weather) and _weather.director != null:
+		return clampf((9.0 - _weather.director.state.temperature) / 9.0, 0.0, 1.0)
+	return 0.0
+
+
 ## Pluie, vent et mouillure de ce corps, avec ou sans ailes. Rend la pluie.
 func _weather_step(delta: float) -> float:
 	var rain := 0.0
@@ -170,11 +188,11 @@ func _land(delta: float) -> void:
 	elif _airborne and not motor.swimming and not motor.under:
 		var speed := maxf(-_fall, 0.0)
 		_flesh.impact(speed)
-		_squash_pace += minf(speed / 2.5, 1.4) * plan.hip_height * 2.0
+		_squash_pace += minf(speed / 2.5, 1.4) * plan.hip_height * 2.8
 	_airborne = airborne
 	var dt := clampf(delta, 0.002, 0.034)
-	_squash_pace += (-_squash * 340.0 - _squash_pace * 9.0) * dt
-	_squash = clampf(_squash + _squash_pace * dt, -0.04 * plan.hip_height, 0.07 * plan.hip_height)
+	_squash_pace += (-_squash * 520.0 - _squash_pace * 9.0) * dt
+	_squash = clampf(_squash + _squash_pace * dt, -0.05 * plan.hip_height, 0.085 * plan.hip_height)
 
 
 ## Les voiles après le corps : elles se posent contre lui.
@@ -257,11 +275,16 @@ func advance(delta: float) -> void:
 	if motor.flying:
 		effort = motor.flap
 	effort = maxf(effort, maxf(1.0 - motor.breath, parched * 0.85))
-	_breath += delta * lerpf(1.6, 9.0, effort) / sqrt(plan.hip_height)
+	_winded = maxf(effort, _winded - delta * 0.09)
+	_breath += delta * lerpf(1.6, 9.0, maxf(effort, _winded * 0.8)) / sqrt(plan.hip_height)
 	for i in mini(rig.drive.tone.size(), TONES):
 		_tone[i] = rig.drive.tone[i]
 	if not light:
-		_skin.live(sin(_breath) * lerpf(0.013, 0.030, effort * effort) * plan.hip_height, _tone)
+		var deep := lerpf(0.016, 0.034, maxf(effort, _winded) * maxf(effort, _winded))
+		_skin.live(sin(_breath) * deep * plan.hip_height, _tone)
+		# Il rend l'air quand le flanc redescend.
+		if not (motor.swimming or motor.under):
+			_skin.exhale(cos(_breath) < 0.0, _cold(), _winded)
 	_land(delta)
 	if posed:
 		_flesh.follow(rig.shown, step)

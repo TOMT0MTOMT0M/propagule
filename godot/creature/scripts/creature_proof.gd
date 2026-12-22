@@ -162,8 +162,14 @@ func _show() -> void:
 	var skin := _material("skin", preset["skin"])
 	var eyes: Array = body.meta["eyes"]
 	skin.set_shader_parameter("unit_scale", scale_factor)
-	skin.set_shader_parameter("eye_rest", _vector(eyes[0]["rest"]))
-	skin.set_shader_parameter("eye_radius", float(body.meta["eye_radius"]))
+	var radius := float(body.meta["eye_radius"])
+	var orbits := PackedVector4Array()
+	for eye: Dictionary in eyes:
+		var at := _vector(eye["rest"])
+		orbits.append(Vector4(at.x, at.y, at.z, radius))
+	skin.set_shader_parameter("orbit_count", mini(orbits.size(), 8))
+	orbits.resize(8)
+	skin.set_shader_parameter("orbits", orbits)
 	var instance := MeshInstance3D.new()
 	instance.mesh = body.mesh
 	instance.material_override = skin
@@ -175,7 +181,9 @@ func _show() -> void:
 		var lids := ball.duplicate() as MeshInstance3D
 		var cover := (ball.material_override as ShaderMaterial).duplicate() as ShaderMaterial
 		cover.set_shader_parameter("shell", 1.0)
-		cover.set_shader_parameter("lid_color", preset["skin"]["color_base"])
+		for key: String in preset["skin"]:
+			cover.set_shader_parameter(key, preset["skin"][key])
+		cover.set_shader_parameter("rest_place", ball.transform)
 		lids.material_override = cover
 		root.add_child(lids)
 	if int(preset["hair"]) > 0:

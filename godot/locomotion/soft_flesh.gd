@@ -53,12 +53,12 @@ func setup(plan: Plan) -> void:
 func impact(speed: float) -> void:
 	for i in _soft.size():
 		if _soft[i] > 0.0:
-			_pace[i] += Vector3(0.0, -minf(speed, 7.0) * 0.55, 0.0)
+			_pace[i] += Vector3(0.0, -minf(speed, 7.0) * 0.85, 0.0)
 
 
 func follow(shown: Array[Transform3D], delta: float) -> void:
 	var dt := clampf(delta, 0.002, 0.034)
-	var w := 15.0 / sqrt(_plan.hip_height / 0.4)
+	var w := 20.0 / sqrt(_plan.hip_height / 0.4)
 	for i in _soft.size():
 		var bone := _plan.bones[i]
 		if bone.parent >= 0:
@@ -77,7 +77,7 @@ func follow(shown: Array[Transform3D], delta: float) -> void:
 		var jolt := ((speed - _went[i]) / maxf(delta, 0.001)).limit_length(60.0)
 		_was[i] = at
 		_went[i] = speed
-		_pace[i] += (-w * w * _mass[i] - 0.42 * w * _pace[i] - jolt * 0.6) * dt
+		_pace[i] += (-w * w * _mass[i] - 0.28 * w * _pace[i] - jolt * 0.75) * dt
 		_mass[i] += _pace[i] * dt
 		# Plus la chair s'étire, plus elle résiste.
 		var out := _mass[i]

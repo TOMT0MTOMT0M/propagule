@@ -6,8 +6,10 @@ extends MeshInstance3D
 const SKIN := preload("res://creature/shaders/skin.gdshader")
 const EYE := preload("res://creature/shaders/eye.gdshader")
 const DOWN := preload("res://creature/shaders/down.gdshader")
-const Organs := preload("res://creature/scripts/organs.gd")
+const Organs := preload("res://creature/scripts/organs_heritage.gd")
 const STRAND_STEPS := 4
+## Taille du tableau `orbits` du shader de peau.
+const MAX_ORBITS := 8
 
 ## Alerte de 0 à 1 : la voile se dresse, les yeux clignent plus vite ; elle retombe seule.
 var alarm := 0.0
@@ -17,6 +19,13 @@ var _organs: Organs
 var _fluff: ShaderMaterial
 var _said := Vector3(-1.0, -1.0, 0.0)
 var _tone_said := PackedFloat32Array()
+var _coat := PackedFloat32Array()
+var _rest := PackedVector3Array()
+var _mouth := Vector4.ZERO
+var _puff: CPUParticles3D
+var _exhaled := false
+## Orbites que la peau creuse autour de chaque œil : centre au repos, rayon (8 au plus).
+var _orbits := PackedVector4Array()
 
 
 ## `data` : `CreatureBody.take_skin()`. `look` : une entrée de `SkinPresets.WALKERS`.
@@ -35,6 +44,9 @@ func dress(
 	_organs = Organs.new()
 	skeleton.add_child(_organs)
 	_organs.setup(data, skeleton, binds)
+	_coat = data["coat"]
+	_rest = data["vertices"]
+	_mouth = data["mouth"]
 	_material.shader = SKIN
 	for key: String in look["skin"]:
 		_material.set_shader_parameter(key, look["skin"][key])
@@ -42,9 +54,11 @@ func dress(
 	_material.set_shader_parameter("nostril", data["nostril"])
 	var eyes: Array = data["eyes"]
 	if not eyes.is_empty():
-		_material.set_shader_parameter("eye_rest", eyes[0]["center"])
-		_material.set_shader_parameter("eye_radius", eyes[0]["radius"])
-		_add_eyes(eyes, int(data["head"]), skeleton, look)
+		_add_eyes(eyes, int(data["head"]), look)
+		_material.set_shader_parameter("orbit_count", mini(_orbits.size(), MAX_ORBITS))
+		_orbits.resize(MAX_ORBITS)
+		_material.set_shader_parameter("orbits", _orbits)
+	_add_puff(data["nostril"], int(data["head"]))
 	material_override = _material
 	if plan != null and look.has("organs"):
 		_organs.grow(look["organs"], data, plan)
@@ -90,6 +104,7 @@ func weather(soak: float, water: float, night: float, squash: float, air: Vector
 		_material.set_shader_parameter("soak", soak)
 		_material.set_shader_parameter("night", night)
 		_organs.night(night)
+		_organs.soak(soak)
 		if _fluff != null:
 			_fluff.set_shader_parameter("soak", soak)
 	_material.set_shader_parameter("water_y", maxf(water, -1e9))
@@ -172,7 +187,11 @@ func _surface(data: Dictionary) -> ArrayMesh:
 	return surface
 
 
-func _add_eyes(eyes: Array, head: int, _skeleton: Skeleton3D, look: Dictionary) -> void:
+func _add_eyes(eyes: Array, head: int, look: Dictionary) -> void:
+	# Les yeux de la recette d'abord : si le tableau déborde, ce sont les petits qui manquent.
+	for eye: Dictionary in eyes:
+		var at: Vector3 = eye["center"]
+		_orbits.append(Vector4(at.x, at.y, at.z, eye["radius"]))
 	var ball := SphereMesh.new()
 	ball.radius = 1.0
 	ball.height = 2.0
@@ -188,8 +207,10 @@ func _add_eyes(eyes: Array, head: int, _skeleton: Skeleton3D, look: Dictionary) 
 		# Le regard part un peu vers l'avant.
 		var out: Vector3 = (eye["out"] + eye["forward"] * 0.18).normalized()
 		var r := float(eye["radius"])
+		# L'os qui porte cet œil ; un pont plus ancien ne le dit pas : la tête.
+		var bone := int(eye.get("bone", head))
 		_eyeball(
-			ball, head, eye["center"], out, eye["up"], r * look.get("eye_scale", 1.0), look, colors
+			ball, bone, eye["center"], out, eye["up"], r * look.get("eye_scale", 1.0), look, colors
 		)
 		# Yeux en plus : [vers l'arrière, vers le haut, taille], en rayons de l'œil principal.
 		for more: Array in look.get("more_eyes", []):
@@ -199,9 +220,9 @@ func _add_eyes(eyes: Array, head: int, _skeleton: Skeleton3D, look: Dictionary) 
 			var i := _organs.nearest(guess + out * r * 0.5)
 			var size: float = r * more[2]
 			var normal := _organs.normal(i)
-			_eyeball(
+			var place := _eyeball(
 				ball,
-				head,
+				bone,
 				_organs.point(i) - normal * size * 0.6,
 				normal,
 				eye["up"],
@@ -210,11 +231,13 @@ func _add_eyes(eyes: Array, head: int, _skeleton: Skeleton3D, look: Dictionary) 
 				look.get("more_eye", colors),
 				true
 			)
+			_orbits.append(Vector4(place.x, place.y, place.z, size))
 
 
+## Pose un globe et ses paupières sur l'os `bone` ; rend la place du globe au repos.
 func _eyeball(
 	ball: Mesh,
-	head: int,
+	bone: int,
 	center: Vector3,
 	out: Vector3,
 	up: Vector3,
@@ -222,7 +245,7 @@ func _eyeball(
 	look: Dictionary,
 	colors: Dictionary,
 	still := false
-) -> void:
+) -> Vector3:
 	var iris := ShaderMaterial.new()
 	iris.shader = EYE
 	for key: String in colors:
@@ -230,13 +253,6 @@ func _eyeball(
 	if still:
 		for key: String in ["iris_inner", "iris_outer"]:
 			iris.set_shader_parameter(key, (colors[key] as Color).darkened(0.4))
-	var base: Color = look["skin"].get("color_base", Color(0.12, 0.09, 0.07))
-	var around := base.lerp(look["skin"].get("color_mark", base), 0.25).darkened(0.15)
-	# Une face d'os a des paupières d'os, pas de la couleur du dos.
-	if float(look["skin"].get("face_mask", 0.0)) > 0.5:
-		var bone: Color = look["skin"].get("mask_color", Color(0.55, 0.50, 0.42))
-		around = around.lerp(bone, 0.6)
-	iris.set_shader_parameter("lid_color", around)
 	var side := up.cross(out).normalized()
 	var turn := Basis(side, out.cross(side), out).scaled(Vector3.ONE * radius)
 	# Enfoncé dans l'orbite : la peau et l'arcade le recouvrent en partie.
@@ -248,15 +264,24 @@ func _eyeball(
 	var node := MeshInstance3D.new()
 	node.mesh = ball
 	node.material_override = iris
-	_organs.pin(node, head, place)
+	_organs.pin(node, bone, place)
 	var cover := iris.duplicate() as ShaderMaterial
 	cover.set_shader_parameter("shell", 1.0)
+	# La paupière porte la peau : mêmes réglages, mêmes attributs que la joue autour.
+	for key: String in look["skin"]:
+		cover.set_shader_parameter(key, look["skin"][key])
+	cover.set_shader_parameter("mouth", _mouth)
+	cover.set_shader_parameter("coat_here", _coat_around(center, radius * 2.2))
+	cover.set_shader_parameter("rest_place", place)
 	var lids := MeshInstance3D.new()
 	lids.mesh = ball
 	lids.material_override = cover
 	lids.visibility_range_end = 40.0
-	_organs.pin(lids, head, place)
+	# Son ombre ne dessinait qu'un trait noir autour de l'œil.
+	lids.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_organs.pin(lids, bone, place)
 	_organs.eye(iris, cover, still)
+	return place.origin
 
 
 ## Duvet du dos et de la nuque, jamais sous le corps : là, la chair bouge sans les brins et ils
@@ -356,3 +381,93 @@ func _down(data: Dictionary, count: int, longest: float) -> ArrayMesh:
 	var format := Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
 	fluff.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
 	return fluff
+
+
+## Moyenne des attributs cuits de la peau à moins de `reach` d'un point du repos.
+func _coat_around(at: Vector3, reach: float) -> Vector4:
+	var sum := Vector4.ZERO
+	var count := 0
+	for i in _rest.size():
+		if _rest[i].distance_squared_to(at) < reach * reach:
+			sum += Vector4(_coat[i * 4], _coat[i * 4 + 1], _coat[i * 4 + 2], _coat[i * 4 + 3])
+			count += 1
+	if count == 0:
+		var i := _organs.nearest(at)
+		return Vector4(_coat[i * 4], _coat[i * 4 + 1], _coat[i * 4 + 2], _coat[i * 4 + 3])
+	return sum / count
+
+
+## La buée des narines : quelques volutes par expiration, qui suivent le museau (laissées dans
+## l'air, elles s'égrenaient en chapelet derrière un corps en mouvement).
+func _add_puff(nostril: Vector4, head: int) -> void:
+	if nostril.w <= 0.0:
+		return
+	var soft := GradientTexture2D.new()
+	soft.fill = GradientTexture2D.FILL_RADIAL
+	soft.fill_from = Vector2(0.5, 0.5)
+	soft.fill_to = Vector2(0.5, 0.0)
+	soft.gradient = Gradient.new()
+	soft.gradient.set_color(0, Color(1, 1, 1, 0.75))
+	soft.gradient.set_color(1, Color(1, 1, 1, 0))
+	soft.gradient.add_point(0.45, Color(1, 1, 1, 0.35))
+	var mist := StandardMaterial3D.new()
+	mist.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mist.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mist.vertex_color_use_as_albedo = true
+	mist.albedo_texture = soft
+	mist.backlight_enabled = true
+	mist.backlight = Color(0.6, 0.6, 0.6)
+	var quad := QuadMesh.new()
+	quad.material = mist
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.92, 0.94, 0.97, 0.0))
+	fade.set_color(1, Color(0.92, 0.94, 0.97, 0.0))
+	fade.add_point(0.18, Color(0.92, 0.94, 0.97, 1.0))
+	var swell := Curve.new()
+	swell.add_point(Vector2(0.0, 0.25))
+	swell.add_point(Vector2(1.0, 1.0))
+	mist.billboard_keep_scale = true
+	# Pas d'arête là où une volute traverse le museau.
+	mist.proximity_fade_enabled = true
+	mist.proximity_fade_distance = 0.06
+	_puff = CPUParticles3D.new()
+	_puff.mesh = quad
+	_puff.emitting = false
+	_puff.one_shot = true
+	_puff.amount = 40
+	_puff.lifetime = 0.9
+	_puff.explosiveness = 0.3
+	_puff.randomness = 0.3
+	_puff.local_coords = true
+	_puff.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+	_puff.emission_points = PackedVector3Array(
+		[Vector3(nostril.x, 0, 0), Vector3(-nostril.x, 0, 0)]
+	)
+	_puff.direction = Vector3(0.0, -0.35, 1.0)
+	_puff.spread = 13.0
+	_puff.damping_min = 0.3
+	_puff.damping_max = 0.6
+	_puff.gravity = Vector3(0.0, 0.12, 0.0)
+	_puff.color_ramp = fade
+	_puff.scale_amount_curve = swell
+	_puff.visibility_range_end = 15.0
+	_puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_organs.pin(_puff, head, Transform3D(Basis(), Vector3(0, nostril.y, nostril.z + nostril.w)))
+
+
+## `exhaling` : le corps rend son souffle. `cold` de 0 à 1 ; `winded` de 0 à 1, l'effort récent.
+func exhale(exhaling: bool, cold: float, winded: float) -> void:
+	var starts := exhaling and not _exhaled
+	_exhaled = exhaling
+	if _puff == null or not starts or cold <= 0.02 or not _puff.is_inside_tree():
+		return
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or camera.global_position.distance_to(_puff.global_position) > 15.0:
+		return
+	var size := maxf(_puff.emission_points[0].x, 0.012) * lerpf(5.0, 8.0, winded)
+	_puff.scale_amount_min = size * 0.7
+	_puff.scale_amount_max = size * 1.3
+	_puff.initial_velocity_min = lerpf(0.1, 0.25, winded)
+	_puff.initial_velocity_max = lerpf(0.3, 0.55, winded)
+	_puff.color = Color(1, 1, 1, clampf(cold * lerpf(0.09, 0.15, winded), 0.0, 0.16))
+	_puff.restart()

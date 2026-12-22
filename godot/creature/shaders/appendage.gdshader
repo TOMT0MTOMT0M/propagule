@@ -17,6 +17,7 @@ uniform float sway = 0.10;
 uniform float droop = 0.0;
 uniform float raise = 1.0; // dressé à 1, couché à 0
 uniform vec3 lag = vec3(0.0); // traîne due au mouvement, monde
+uniform float give = 1.0; // souplesse : part de cette traîne que le brin suit
 
 varying float along;
 varying float across;
@@ -32,7 +33,7 @@ void vertex() {
 	float soft = along * along * len;
 	world += vec3(sin(TIME * 1.7 + phase), 0.3 * sin(TIME * 2.3 + phase), cos(TIME * 1.3 + phase * 1.7))
 			* sway * soft;
-	world += lag * soft;
+	world += lag * soft * give;
 	world.y -= (droop + (1.0 - raise) * 0.35) * soft;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
 }

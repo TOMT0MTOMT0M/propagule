@@ -1,0 +1,696 @@
+extends "organs.gd"
+## Qui porte quoi : les organes hérités de la cellule, la chasseuse et les trois héritages. Les
+## outils qui les posent (brins, membranes, poches) sont dans `organs.gd`.
+
+# --- Héritage de la cellule ---
+
+
+## Ce que la cellule a gardé de ses organites se lit sur le corps (spec 010). `genes` : la force de
+## chaque famille, 1 pour la cellule de départ : battant (voile d'échine, antennes), cornue
+## (branchies externes, poche de gorge), grenier (bulbes de réserve), braise (leurre lumineux).
+## Un corps ailé garde le dos nu : les voiles repliées s'y couchent.
+func grow_heritage(genes: Dictionary, data: Dictionary, plan: RefCounted) -> void:
+	var u: float = plan.hip_height
+	var skull: RefCounted = plan.bones[plan.head]
+	var head: float = skull.length()
+	var back: float = plan.bones[plan.trunk[0]].head.z
+	var chest: float = plan.bones[plan.trunk[-1]].tail.z
+	var winged: bool = not plan.wings.is_empty()
+	_antennae(data, head, genes["beater"], Color(0.25, 0.95, 0.80))
+	if genes["beater"] > 1.05:
+		var rear: float = chest if winged else lerpf(back, chest, 0.05)
+		var front: float = skull.head.z - head * 0.25
+		var tall: float = u * clampf(0.30 + 0.24 * (genes["beater"] - 1.0), 0.30, 0.60)
+		_crest(rear, front, u, tall, Color(0.08, 0.10, 0.20), Color(0.20, 0.50, 0.62))
+	_gills(plan, u, genes["retort"])
+	_bulbs(plan, u, back, chest, genes["garner"], winged)
+	_lure(plan, u, genes["ember"])
+	finish()
+
+
+## La chasseuse porte la sienne : une échine déchirée et des antennes à braises, rouge-orangé.
+func _grow_hunter(
+	data: Dictionary,
+	plan: RefCounted,
+	u: float,
+	head: float,
+	back: float,
+	_chest: float,
+	skull: RefCounted
+) -> void:
+	var rear: float = plan.bones[plan.tail[0]].tail.z if not plan.tail.is_empty() else back
+	_mane(rear, skull.head.z - head * 0.3, u)
+	_antennae(data, head, 1.5, Color(1.0, 0.34, 0.10))
+
+
+## Crins de l'échine : implantés en rangs irréguliers, de longueurs inégales, couchés vers
+## l'arrière, et souples.
+func _mane(rear: float, front: float, u: float) -> void:
+	material(
+		"mane",
+		{
+			"root_color": Color(0.035, 0.018, 0.016),
+			"tip_color": Color(0.34, 0.10, 0.045),
+			"sway": 0.07,
+			"droop": 0.22,
+			"give": 1.7
+		}
+	)
+	_manes.append(_mesh["mane"]["material"])
+	var line := ridge_line(rear, front, 40, u * 0.06)
+	for k in line.size():
+		var t := float(k) / maxi(line.size() - 1, 1)
+		var envelope := pow(sin(PI * clampf(t * 0.82 + 0.09, 0.0, 1.0)), 0.8)
+		# Des touffes : la longueur varie par paquets, puis de crin à crin.
+		var tuft := 0.7 + 0.3 * sin(t * 23.0) * sin(t * 7.3 + 1.0)
+		for j in 11:
+			var seat := (
+				point(line[k])
+				+ Vector3(
+					_random.randfn() * u * 0.035, 0.0, _random.randf_range(-0.5, 0.5) * u * 0.07
+				)
+			)
+			var at := nearest(seat)
+			var side := clampf((point(at).x - point(line[k]).x) / (u * 0.06), -1.0, 1.0)
+			var long := u * 0.40 * envelope * tuft * pow(_random.randf_range(0.25, 1.0), 0.6)
+			if _random.randf() < 0.07:
+				long *= 1.45
+			var way := Vector3(
+				side * 0.35 + _random.randfn() * 0.16,
+				_random.randf_range(0.65, 1.0),
+				_random.randf_range(-0.95, -0.35)
+			)
+			var bend := Vector3(
+				_random.randfn() * 0.12,
+				_random.randf_range(-0.42, -0.12),
+				_random.randf_range(-0.6, -0.25)
+			)
+			bristle("mane", at, way, bend, long, u * _random.randf_range(0.007, 0.012))
+
+
+func _antennae(data: Dictionary, head: float, force: float, light: Color) -> void:
+	var eyes: Array = data["eyes"]
+	if eyes.is_empty():
+		return
+	material(
+		"antenna",
+		{
+			"root_color": Color(0.14, 0.09, 0.06),
+			"tip_color": Color(0.55, 0.40, 0.26),
+			"sway": 0.12,
+			"droop": 0.36,
+			"glow": 2.0,
+			"glow_color": light
+		}
+	)
+	var long := head * clampf(1.1 + 1.5 * (force - 1.0), 0.8, 2.8)
+	for eye_data: Dictionary in eyes:
+		var side := signf(eye_data["center"].x)
+		var r: float = eye_data["radius"]
+		# Plantée derrière et au-dessus de l'œil, couchée vers la nuque : rien devant le regard.
+		var i := nearest(eye_data["center"] + Vector3(-side * r * 0.3, r * 2.4, -r * 2.2))
+		var way := Vector3(side * 0.75, 0.9, -0.3)
+		var bend := Vector3(side * 0.35, -0.30, -0.45)
+		whisker("antenna", i, way, bend, long * 0.6, head * 0.015)
+		# Deux barbillons sous la joue, pendants et souples.
+		for k in 2:
+			var j := nearest(eye_data["center"] + Vector3(0, -r * 2.8, -r * (0.6 + k * 1.4)))
+			whisker(
+				"antenna",
+				j,
+				Vector3(side * 0.6, -0.6, -0.4),
+				Vector3(0, -0.25, -0.45),
+				long * 0.12,
+				head * 0.008
+			)
+
+
+## Voile en lambeaux sur l'échine, en deux rangs ouverts en V.
+func _crest(rear: float, front: float, u: float, tall: float, root: Color, tip: Color) -> void:
+	material(
+		"sail",
+		{
+			"root_color": root,
+			"tip_color": tip,
+			"opacity": 0.78,
+			"ribs": 1.0,
+			"ragged": 1.0,
+			"sway": 0.16,
+			"droop": 0.20,
+			"glow": 0.22,
+			"glow_color": tip
+		},
+		true
+	)
+	var line := ridge_line(rear, front, 18, u * 0.06)
+	for side in [-1.0, 1.0]:
+		var heights := PackedFloat32Array()
+		for k in line.size():
+			var t := float(k) / maxi(line.size() - 1, 1)
+			var lobe := absf(sin(t * 9.0 + (0.0 if side < 0.0 else 1.9)))
+			heights.append(
+				tall * pow(sin(PI * clampf(t * 0.86 + 0.07, 0.0, 1.0)), 0.6) * (0.35 + 0.65 * lobe)
+			)
+		if line.size() > 1:
+			sail("sail", line, heights, Vector3(side * 0.55, 0.9, -1.0))
+
+
+## Branchies externes de part et d'autre du cou ; une poche à la gorge si la cornue a grossi.
+func _gills(plan: RefCounted, u: float, force: float) -> void:
+	material(
+		"gill",
+		{
+			"root_color": Color(0.22, 0.05, 0.10),
+			"tip_color": Color(0.72, 0.34, 0.48),
+			"sway": 0.20,
+			"droop": 0.20,
+			"glow": 0.5,
+			"glow_color": Color(0.85, 0.35, 0.70)
+		}
+	)
+	var neck: RefCounted = (
+		plan.bones[plan.neck[0]] if not plan.neck.is_empty() else plan.bones[plan.trunk[-1]]
+	)
+	var root: Vector3 = neck.head.lerp(neck.tail, 0.75)
+	var r: float = neck.radius_tail
+	var long := maxf(u * clampf(0.20 + 0.34 * (force - 1.0), 0.14, 0.55), neck.radius_tail * 1.7)
+	for side in [-1.0, 1.0]:
+		for stalk in 3:
+			var i := nearest(
+				root + Vector3(side * r * 1.3, r * (stalk * 0.6 - 0.45), -stalk * r * 0.3)
+			)
+			# Vers le côté et le bas : les voiles, elles, montent.
+			var way := Vector3(side, stalk * 0.38 - 0.42, -0.75).normalized()
+			strand("gill", i, way, Vector3.UP, long, u * 0.026)
+			for barb in 7:
+				var spread := Vector3(
+					_random.randf_range(-0.2, 0.2),
+					_random.randf_range(-0.6, 0.6),
+					_random.randf_range(-0.4, 0.4)
+				)
+				strand(
+					"gill",
+					i,
+					way + spread * 0.7,
+					Vector3.UP,
+					long * _random.randf_range(0.3, 0.75),
+					u * 0.012,
+					true
+				)
+	if force < 1.15:
+		return
+	var middle: Vector3 = neck.head.lerp(neck.tail, 0.5)
+	sac(
+		nearest(middle + Vector3.DOWN * r * 1.4),
+		Vector3(r * 0.60, r * 0.58, r * 1.0) * clampf(force * 0.8, 0.9, 1.4),
+		r * 0.40,
+		{"skin_color": Color(0.36, 0.20, 0.12), "vein_color": Color(0.14, 0.03, 0.05)},
+		0.9,
+		0.09
+	)
+
+
+## Bulbes de réserve : le long du dos, ou bas sur les flancs quand des voiles couvrent le dos.
+func _bulbs(
+	_plan: RefCounted, u: float, back: float, chest: float, force: float, winged: bool
+) -> void:
+	var count := clampi(roundi(3.0 * force), 2, 9)
+	var size := u * clampf(0.038 + 0.016 * force, 0.04, 0.08)
+	var line := ridge_line(back, chest - u * 0.12, count, u * 0.08)
+	for k in line.size():
+		var i := line[k]
+		var side := 1.0 if k % 2 == 0 else -1.0
+		if winged:
+			var z := lerpf(back, chest, float(k) / maxi(count - 1, 1))
+			i = nearest(Vector3(side * u * 0.6, point(line[k]).y - u * 0.32, z))
+		else:
+			i = nearest(point(i) + Vector3(side * u * 0.24, 0, 0))
+		var own := size * _random.randf_range(0.7, 1.3)
+		sac(
+			i,
+			Vector3(own, own * 0.75, own * 1.45),
+			own * 0.30,
+			{
+				"skin_color": Color(0.20, 0.11, 0.06),
+				"vein_color": Color(0.08, 0.03, 0.02),
+				"glow": 0.7 + 0.3 * force,
+				"glow_color": Color(0.30, 0.92, 0.55),
+				"opacity": 0.8
+			},
+			0.2,
+			0.08
+		)
+
+
+## Le leurre : une perle au bout d'une tige dressée devant le front, loin des voiles, avec ses
+## filaments et sa lueur sur le sol.
+func _lure(plan: RefCounted, u: float, force: float) -> void:
+	var skull: RefCounted = plan.bones[plan.head]
+	var head: float = skull.length()
+	material(
+		"stalk",
+		{
+			"root_color": Color(0.22, 0.12, 0.06),
+			"tip_color": Color(0.50, 0.52, 0.40),
+			"sway": 0.0,
+			"glow": 0.8,
+			"glow_color": Color(0.22, 0.92, 0.80)
+		}
+	)
+	# La tige ne traîne pas : la perle doit rester à son bout.
+	_appendages.pop_back()
+	material(
+		"lure",
+		{
+			"root_color": Color(0.14, 0.07, 0.05),
+			"tip_color": Color(0.45, 0.62, 0.55),
+			"sway": 0.30,
+			"droop": 0.55,
+			"glow": 2.0,
+			"glow_color": Color(0.22, 0.92, 0.80)
+		}
+	)
+	var brow: Vector3 = skull.head.lerp(skull.tail, 0.42)
+	var i := nearest(brow + Vector3.UP * head)
+	var way := Vector3(0.0, 1.0, 1.05).normalized()
+	var long := minf(head * clampf(1.0 + 0.5 * (force - 1.0), 0.95, 1.4), u * 0.55)
+	var width := head * 0.11
+	strand("stalk", i, way, Vector3.RIGHT, long, width)
+	var tip := point(i) - normal(i) * width * 0.3 + way * long
+	var size := head * clampf(0.11 * force, 0.10, 0.20)
+	var pearl := SphereMesh.new()
+	pearl.radius = 1.0
+	pearl.height = 2.0
+	pearl.radial_segments = 20
+	pearl.rings = 12
+	var skin := ShaderMaterial.new()
+	skin.shader = SAC
+	skin.set_shader_parameter("skin_color", Color(0.20, 0.34, 0.30))
+	skin.set_shader_parameter("vein_color", Color(0.05, 0.08, 0.10))
+	skin.set_shader_parameter("glow", 2.6 + force)
+	skin.set_shader_parameter("glow_color", Color(0.22, 0.92, 0.80))
+	_lights.append([skin, 2.6 + force])
+	var node := MeshInstance3D.new()
+	node.mesh = pearl
+	node.material_override = skin
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var bone := bone_of(i)
+	pin(node, bone, Transform3D(Basis(), tip))
+	node.scale = Vector3(size, size, size)
+	for k in 7:
+		var around := TAU * k / 7.0
+		var out := Vector3(cos(around) * 0.5, -0.8, sin(around) * 0.5)
+		_hang("lure", i, tip, out, head * _random.randf_range(0.2, 0.42), head * 0.022)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(0.22, 0.92, 0.80)
+	lamp.light_energy = 0.22 * force
+	lamp.omni_range = u * 3.0
+	lamp.light_volumetric_fog_energy = 0.2
+	pin(lamp, bone, Transform3D(Basis(), tip))
+	_lights.append([lamp, lamp.light_energy])
+
+
+## Un filament pendu à un point en l'air, porté par les os du sommet `at`.
+func _hang(name: String, at: int, root: Vector3, way: Vector3, length: float, width: float) -> void:
+	var m: Dictionary = _mesh[name]
+	var first: int = m.v.size()
+	var phase := _random.randf() * TAU
+	way = way.normalized()
+	var side := way.cross(Vector3.FORWARD).normalized()
+	for k in STEPS + 1:
+		var s := float(k) / STEPS
+		for e in 2:
+			_vertex(
+				m,
+				at,
+				root + side * width * (1.0 - 0.8 * s) * (e - 0.5),
+				way,
+				Vector2(e, s),
+				Vector2(length, phase)
+			)
+		if k < STEPS:
+			var a := first + k * 2
+			m.i.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
+
+
+# --- Trois héritages ---
+
+
+## `kind` : "lichen", "veil" ou "pale". `plan` : `body_plan.gd` du même corps.
+func grow(kind: String, data: Dictionary, plan: RefCounted) -> void:
+	var u: float = plan.hip_height
+	var skull: RefCounted = plan.bones[plan.head]
+	var head: float = skull.length()
+	var back: float = plan.bones[plan.trunk[0]].head.z
+	var chest: float = plan.bones[plan.trunk[-1]].tail.z
+	var rear: float = plan.bones[plan.tail[-1]].tail.z if not plan.tail.is_empty() else back - u
+	var at: Vector4 = data["mouth"]
+	var mouth := [at.x, at.y, at.z]
+	match kind:
+		"lichen":
+			_grow_lichen(plan, u, head, back, chest, mouth)
+		"veil":
+			_grow_veil(data, u, head, back, rear, skull)
+			_grow_tail_fan(plan, u)
+		"pale":
+			_grow_pale(plan, u, back, chest, mouth, head)
+		"hunter":
+			_grow_hunter(data, plan, u, head, back, chest, skull)
+	finish()
+
+
+## Porteur de lichen : un jardin de frondes sur le dos, des barbillons, une poche à la gorge.
+func _grow_lichen(
+	plan: RefCounted, u: float, head: float, back: float, chest: float, mouth: Array
+) -> void:
+	material(
+		"frond",
+		{
+			"root_color": Color(0.07, 0.09, 0.03),
+			"tip_color": Color(0.34, 0.40, 0.16),
+			"sway": 0.16,
+			"droop": 0.55
+		}
+	)
+	material(
+		"bloom",
+		{
+			"root_color": Color(0.10, 0.08, 0.04),
+			"tip_color": Color(0.55, 0.16, 0.10),
+			"sway": 0.30,
+			"glow": 1.3,
+			"glow_color": Color(1.0, 0.55, 0.25)
+		}
+	)
+	material(
+		"barbel",
+		{
+			"root_color": Color(0.30, 0.24, 0.19),
+			"tip_color": Color(0.55, 0.38, 0.30),
+			"sway": 0.18,
+			"droop": 0.45
+		}
+	)
+	for i in ridge_line(back - u * 0.2, chest, 30, u * 0.06):
+		for k in 3:
+			var way := normal(i) + Vector3(_random.randf_range(-0.9, 0.9), 0.0, -0.7)
+			var long := u * _random.randf_range(0.07, 0.24)
+			if _random.randf() < 0.35:
+				long *= 0.4
+			strand(
+				"frond",
+				i,
+				way,
+				Vector3(1, 0, _random.randf_range(-0.6, 0.6)),
+				long,
+				u * 0.040,
+				true
+			)
+		if _random.randf() < 0.22:
+			strand(
+				"bloom",
+				i,
+				normal(i) + Vector3(_random.randf_range(-0.3, 0.3), 0.4, -0.2),
+				Vector3.RIGHT,
+				u * _random.randf_range(0.22, 0.38),
+				u * 0.010
+			)
+	for k in 110:
+		var at := Vector3(
+			_random.randf_range(-0.3, 0.3) * u, u * 3.0, _random.randf_range(back - u * 0.2, chest)
+		)
+		var i := nearest(at)
+		strand(
+			"frond",
+			i,
+			normal(i) + Vector3(0, 0, -0.5),
+			normal(i).cross(Vector3.FORWARD),
+			u * _random.randf_range(0.03, 0.08),
+			u * 0.022,
+			true
+		)
+	# Des mousses pendent de la gorge, du ventre et sous la queue : la silhouette s'effiloche.
+	material(
+		"moss",
+		{
+			"root_color": Color(0.10, 0.12, 0.06),
+			"tip_color": Color(0.33, 0.37, 0.22),
+			"sway": 0.10,
+			"droop": 0.85
+		}
+	)
+	var rear: float = plan.bones[plan.tail[-1]].tail.z if not plan.tail.is_empty() else back - u
+	for k in 70:
+		var z := _random.randf_range(lerpf(back, rear, 0.75), chest)
+		var from_tail := z < back
+		var side := _random.randf_range(-1.0, 1.0)
+		var i := nearest(
+			Vector3(side * u * (0.10 if from_tail else 0.34), u * (0.6 if from_tail else 0.45), z)
+		)
+		var clump := _random.randf_range(0.10, 0.30) * u
+		for j in 3:
+			strand(
+				"moss",
+				i,
+				Vector3(side * 0.25, -0.8, -0.45),
+				Vector3(0, 0, 1),
+				clump * _random.randf_range(0.5, 1.0),
+				u * 0.011
+			)
+	for side in [-1.0, 1.0]:
+		for k in 5:
+			var z: float = mouth[0] - mouth[2] * (0.15 + 0.17 * k)
+			var i := nearest(Vector3(side * head * 0.14, mouth[1] - head * 0.16, z))
+			strand(
+				"barbel",
+				i,
+				Vector3(side * 0.35, -1.0, 0.25),
+				Vector3.RIGHT,
+				head * _random.randf_range(0.28, 0.62),
+				head * 0.022
+			)
+	var throat: RefCounted = (
+		plan.bones[plan.neck[-1]] if not plan.neck.is_empty() else plan.bones[plan.head]
+	)
+	var middle: Vector3 = throat.head.lerp(throat.tail, 0.55)
+	var r: float = throat.radius_tail
+	sac(
+		nearest(middle + Vector3.DOWN * r * 1.4),
+		Vector3(r * 0.56, r * 0.55, r * 1.05),
+		r * 0.46,
+		{
+			"skin_color": Color(0.20, 0.13, 0.10),
+			"vein_color": Color(0.10, 0.03, 0.03),
+			"opacity": 1.0
+		},
+		0.9,
+		0.09
+	)
+
+
+## Veilleur : une voile de peau sur l'échine et deux longues antennes.
+func _grow_veil(
+	data: Dictionary, u: float, head: float, back: float, rear: float, skull: RefCounted
+) -> void:
+	material(
+		"sail",
+		{
+			"root_color": Color(0.09, 0.025, 0.05),
+			"tip_color": Color(0.62, 0.20, 0.09),
+			"opacity": 0.72,
+			"ribs": 1.0,
+			"ragged": 1.0,
+			"sway": 0.12,
+			"droop": 0.12,
+			"glow": 0.18,
+			"glow_color": Color(0.9, 0.35, 0.12)
+		},
+		true
+	)
+	material(
+		"antenna",
+		{
+			"root_color": Color(0.10, 0.08, 0.11),
+			"tip_color": Color(0.45, 0.36, 0.42),
+			"sway": 0.12,
+			"droop": 0.42,
+			"glow": 1.6,
+			"glow_color": Color(0.25, 0.95, 0.75)
+		}
+	)
+	# Deux voiles déchirées, ouvertes en V, en lambeaux de hauteurs inégales : ni l'une ni
+	# l'autre ne fait une crête régulière.
+	var line := ridge_line(back + (rear - back) * 0.30, skull.head.z - head * 0.3, 30, u * 0.045)
+	for side in [-1.0, 1.0]:
+		var run := PackedInt32Array()
+		var heights := PackedFloat32Array()
+		var shift := 0.0 if side < 0.0 else 1.9
+		for k in line.size():
+			var t := float(k) / maxi(line.size() - 1, 1)
+			var lobe := absf(sin(t * 8.5 + shift))
+			var envelope := pow(sin(PI * clampf(t * 0.9 + 0.05, 0.0, 1.0)), 0.6) * (1.0 - 0.4 * t)
+			var high := (
+				u * 0.78 * envelope * (0.15 + 0.85 * lobe * lobe) * (1.0 if k % 3 != 1 else 0.62)
+			)
+			if lobe > 0.22:
+				run.append(line[k])
+				heights.append(high * _random.randf_range(0.8, 1.15))
+			if (lobe <= 0.22 or k == line.size() - 1) and run.size() > 1:
+				sail("sail", run, heights, Vector3(side * 0.75, 1, -0.8))
+			if lobe <= 0.22:
+				run = PackedInt32Array()
+				heights = PackedFloat32Array()
+	var eyes: Array = data["eyes"]
+	if eyes.is_empty():
+		return
+	for eye_data: Dictionary in eyes:
+		var side := signf(eye_data["center"].x)
+		var r: float = eye_data["radius"]
+		var i := nearest(eye_data["center"] + Vector3(-side * r * 0.3, r * 1.9, -r * 0.6))
+		whisker(
+			"antenna",
+			i,
+			Vector3(side * 0.6, 0.8, -0.35),
+			Vector3(side * 0.15, -0.2, -0.5),
+			head * 2.6,
+			head * 0.024
+		)
+		for k in 3:
+			var j := nearest(eye_data["center"] + Vector3(0, -r * 1.6, -r * (1.0 + k)))
+			whisker(
+				"antenna",
+				j,
+				Vector3(side * 0.8, -0.5, -0.4),
+				Vector3(0, -0.3, -0.4),
+				head * 0.34,
+				head * 0.010
+			)
+
+
+## Au bout de la queue, un faisceau de filaments à perles lumineuses : un leurre.
+func _grow_tail_fan(plan: RefCounted, u: float) -> void:
+	if plan.tail.is_empty():
+		return
+	material(
+		"lure",
+		{
+			"root_color": Color(0.10, 0.05, 0.08),
+			"tip_color": Color(0.55, 0.30, 0.28),
+			"sway": 0.30,
+			"droop": 0.30,
+			"glow": 2.2,
+			"glow_color": Color(0.20, 0.90, 0.75)
+		}
+	)
+	var last: RefCounted = plan.bones[plan.tail[-1]]
+	var i := nearest(last.tail)
+	sac(
+		i,
+		Vector3(u * 0.045, u * 0.045, u * 0.085),
+		0.0,
+		{
+			"skin_color": Color(0.20, 0.30, 0.28),
+			"vein_color": Color(0.05, 0.08, 0.10),
+			"glow": 2.6,
+			"glow_color": Color(0.20, 0.90, 0.75)
+		},
+		0.3,
+		0.12
+	)
+	for k in 14:
+		var around := TAU * k / 14.0
+		var way := Vector3(cos(around) * 0.55, sin(around) * 0.55 + 0.1, -1.0)
+		strand(
+			"lure", i, way, way.cross(Vector3.UP), u * _random.randf_range(0.22, 0.48), u * 0.009
+		)
+
+
+## Pâle des mares : branchies à vif, bulbes luisants sur le dos.
+func _grow_pale(
+	plan: RefCounted, u: float, back: float, chest: float, mouth: Array, head: float
+) -> void:
+	material(
+		"gill",
+		{
+			"root_color": Color(0.24, 0.03, 0.07),
+			"tip_color": Color(0.80, 0.20, 0.26),
+			"sway": 0.22,
+			"droop": 0.18,
+			"glow": 0.55,
+			"glow_color": Color(1.0, 0.30, 0.35)
+		}
+	)
+	material(
+		"feeler",
+		{
+			"root_color": Color(0.35, 0.27, 0.30),
+			"tip_color": Color(0.70, 0.55, 0.55),
+			"sway": 0.20,
+			"droop": 0.35,
+			"glow": 1.2,
+			"glow_color": Color(0.2, 0.9, 0.8)
+		}
+	)
+	var neck: RefCounted = (
+		plan.bones[plan.neck[0]] if not plan.neck.is_empty() else plan.bones[plan.trunk[-1]]
+	)
+	var root: Vector3 = neck.head.lerp(neck.tail, 0.75)
+	var r: float = neck.radius_tail
+	for side in [-1.0, 1.0]:
+		for stalk in 3:
+			var i := nearest(
+				root + Vector3(side * r * 1.3, r * (stalk * 0.65 - 0.35), -stalk * r * 0.35)
+			)
+			var way := Vector3(side, stalk * 0.55 - 0.15, -0.85).normalized()
+			var long := u * (0.70 - 0.10 * absf(stalk - 1))
+			strand("gill", i, way, Vector3.UP, long, u * 0.030)
+			for barb in 12:
+				var spread := Vector3(
+					_random.randf_range(-0.2, 0.2),
+					_random.randf_range(-0.7, 0.7),
+					_random.randf_range(-0.5, 0.5)
+				)
+				strand(
+					"gill",
+					i,
+					way + spread * 0.7,
+					Vector3.UP,
+					long * _random.randf_range(0.35, 0.85),
+					u * 0.011,
+					true
+				)
+		for k in 3:
+			var z: float = mouth[0] - mouth[2] * (0.1 + 0.2 * k)
+			var i := nearest(Vector3(side * head * 0.2, mouth[1] - head * 0.1, z))
+			strand(
+				"feeler",
+				i,
+				Vector3(side * 0.8, -0.7, 0.5),
+				Vector3.UP,
+				head * (0.55 - 0.1 * k),
+				head * 0.014
+			)
+	var line := ridge_line(back, chest - u * 0.1, 7, u * 0.08)
+	for k in line.size():
+		var size := (
+			u
+			* (0.070 + 0.075 * sin(PI * (k + 0.6) / (line.size() + 0.2)))
+			* _random.randf_range(0.8, 1.15)
+		)
+		var i := line[k]
+		if k % 2 == 1:
+			i = nearest(point(i) + Vector3(u * 0.14 * (1.0 if k % 4 == 1 else -1.0), 0, 0))
+		sac(
+			i,
+			Vector3(size, size * 0.85, size * 1.25),
+			size * 0.22,
+			{
+				"skin_color": Color(0.30, 0.24, 0.25),
+				"vein_color": Color(0.22, 0.04, 0.09),
+				"glow": 0.8,
+				"glow_color": Color(0.75, 0.85, 0.30),
+				"opacity": 0.86
+			},
+			0.25,
+			0.09
+		)
