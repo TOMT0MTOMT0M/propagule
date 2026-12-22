@@ -59,8 +59,12 @@ func advance(speed: float, delta: float) -> void:
 	duty = lerpf(duty, goal_duty, blend)
 	run = lerpf(run, smoothstep(0.4, 1.0, froude) if pairs < 3 else 0.0, blend)
 	gallop = lerpf(gallop, smoothstep(1.5, 2.5, froude) if pairs == 2 else 0.0, blend * 0.6)
-	_lag = lerpf(_lag, lerpf(0.5 / pairs, 0.5, quick), blend)
-	_flank = lerpf(0.5, 0.16, gallop)
+	# Galop : les postérieurs presque ensemble, puis les antérieurs, et deux temps de vol (bref
+	# membres tendus, long membres groupés).
+	goal_duty = lerpf(goal_duty, 0.25, gallop)
+	duty = lerpf(duty, goal_duty, blend * gallop)
+	_lag = lerpf(_lag, lerpf(lerpf(0.5 / pairs, 0.5, quick), 0.45, gallop), blend)
+	_flank = lerpf(0.5, 0.09, gallop)
 	# Longueur de foulée selon le nombre de Froude (Alexander), bornée par ce que la patte atteint.
 	stride = 2.3 * hip_height * pow(maxf(froude, 0.01), 0.3)
 	var travel := (
@@ -71,6 +75,16 @@ func advance(speed: float, delta: float) -> void:
 	stride = minf(stride, travel / duty)
 	frequency = speed / maxf(stride, 0.01)
 	cycle = fposmod(cycle + frequency * delta, 1.0)
+
+
+## 0 quand un pied porte, jusqu'à 1 au milieu d'un temps de vol du galop (ramassé ou étendu).
+func flight() -> float:
+	return gallop * maxf(_bump(0.89, 0.14), 0.55 * _bump(0.40, 0.09))
+
+
+func _bump(center: float, half: float) -> float:
+	var away := absf(wrapf(cycle - center, -0.5, 0.5))
+	return pow(cos(PI * 0.5 * minf(away / half, 1.0)), 2.0)
 
 
 ## Phase d'une patte : 0 à la pose, `duty` au lever.

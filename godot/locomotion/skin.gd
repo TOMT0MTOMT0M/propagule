@@ -128,7 +128,12 @@ func _axis_ring(knots: Array[Dictionary], k: int, t: float, tail_count: int) -> 
 	var at: Vector3 = knot.from.cubic_interpolate(knot.to, before, after, t)
 	var next: Vector3 = knot.from.cubic_interpolate(knot.to, before, after, minf(t + 0.05, 1.05))
 	var along: Vector3 = (next - at).normalized()
+	# Rayon en courbe continue, pour que le cou ne montre pas de cran à chaque vertèbre.
+	var r0_before: float = knots[k - 1].r0 if k > 0 else knot.r0
+	var r1_after: float = knots[k + 1].r1 if k < knots.size() - 1 else knot.r1
 	var r: float = lerpf(knot.r0, knot.r1, t)
+	if k > 0 and k < knots.size() - 2:
+		r = cubic_interpolate(knot.r0, knot.r1, r0_before, r1_after, t)
 	var is_head := k == knots.size() - 1
 	var in_trunk := k >= tail_count and k < tail_count + _plan.trunk.size()
 	var wide := r * 0.86
@@ -143,9 +148,11 @@ func _axis_ring(knots: Array[Dictionary], k: int, t: float, tail_count: int) -> 
 		# Crâne large, pommettes, puis museau.
 		var brow := exp(-pow((t - 0.24) / 0.17, 2.0))
 		var jaw := exp(-pow((t - 0.40) / 0.26, 2.0))
-		wide = r * (0.86 + 0.24 * brow) * sqrt(maxf(1.0 - pow(t, 7.0), 0.0))
-		tall = r * (0.92 + 0.16 * brow) * sqrt(maxf(1.0 - pow(t, 7.0), 0.0))
-		belly = 0.86 + 0.22 * jaw
+		# La nuque reprend la section du cou avant de s'élargir en crâne.
+		var join := smoothstep(0.0, 0.22, t)
+		wide = r * lerpf(0.86, 0.86 + 0.24 * brow, join) * sqrt(maxf(1.0 - pow(t, 7.0), 0.0))
+		tall = r * lerpf(1.0, 0.92 + 0.16 * brow, join) * sqrt(maxf(1.0 - pow(t, 7.0), 0.0))
+		belly = lerpf(1.0, 0.86 + 0.22 * jaw, join)
 	if k == 0:
 		var tip := sqrt(minf(t * 4.0, 1.0))
 		wide *= tip
@@ -194,11 +201,11 @@ func _limb_ring(
 	var wide := r * 0.82
 	if k == 0:
 		# Masse de la cuisse : large contre le corps, aplatie, elle se fond dans le flanc.
-		deep *= 1.0 + 0.24 * sin(PI * clampf(t * 1.5, 0.0, 1.0))
+		deep *= 1.0 + 0.34 * sin(PI * clampf(t * 1.5, 0.0, 1.0))
 		wide *= 0.72 + 0.22 * t
-		if t < 0.12:
-			deep *= sqrt(t / 0.12) * 0.7 + 0.3
-			wide *= sqrt(t / 0.12) * 0.7 + 0.3
+		var root := lerpf(0.60, 1.0, smoothstep(0.0, 0.30, t))
+		deep *= root
+		wide *= root
 	elif k == 1:
 		deep *= 1.0 + 0.30 * exp(-pow((t - 0.25) / 0.17, 2.0))
 	if not tip:
@@ -232,15 +239,15 @@ func _limb_ring(
 		other = k + 1
 		weight = 0.5 * smoothstep(0.65, 1.0, t)
 	var link := _pair(chain[k], chain[other], weight)
-	if k == 0 and t < 0.35:
-		link = _pair(chain[0], bone.parent, 0.75 * (1.0 - smoothstep(0.0, 0.35, t)))
+	if k == 0 and t < 0.5:
+		link = _pair(chain[0], bone.parent, 0.85 * (1.0 - smoothstep(0.0, 0.5, t)))
 	var dark := clampf((k + t) / chain.size(), 0.0, 1.0)
 	var at := bone.head.lerp(bone.tail, t)
 	var belly := exp(-pow((t - [0.42, 0.27][mini(k, 1)]) / 0.20, 2.0)) if k < 2 else 0.0
 	_muscle = Vector2(chain[k], belly * r * 0.20)
 	if k == 0:
 		# Le haut du membre naît sous la peau du flanc.
-		at.x -= bone.side * r * 0.55 * (1.0 - smoothstep(0.0, 0.45, t))
+		at.x -= bone.side * r * 0.70 * (1.0 - smoothstep(0.0, 0.50, t))
 	_ring(at, side * wide, front * deep, 1.0, link, Color(0, 0.5, dark, 0))
 
 

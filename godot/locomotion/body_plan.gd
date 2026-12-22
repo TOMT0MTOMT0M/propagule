@@ -112,14 +112,16 @@ static func quadruped() -> RefCounted:
 	for step: Array in [[0.36, 200, 214, 166], [0.8, 200, 166, 134], [0.75, 190, 132, 118]]:
 		nape = plan._axis(nape, 255, Vector3(0, step[0], 1), step[1], step[2], step[3])
 	plan._axis(nape, 255, Vector3(0, -0.34, 1), 430, 142, 62)
-	plan._tail(hips, 7, 165, 105, 14, -0.22)
-	var thigh: int = plan._limb(hips, 90, Vector3(0.10, -1, 0.44), 430, 175, 84)
-	var shin: int = plan._limb(thigh, 255, Vector3(0.0, -1, -0.68), 420, 84, 46)
-	var meta: int = plan._limb(shin, 255, Vector3(-0.02, -1, 0.14), 260, 47, 42)
+	plan._tail(hips, 7, 165, 105, 14, -0.08)
+	# Derrière : le genou pointe vers l'avant sous le ventre, le jarret vers l'arrière. Devant :
+	# le coude pointe vers l'arrière, haut contre la poitrine, et l'avant-bras tombe droit.
+	var thigh: int = plan._limb(hips, 90, Vector3(0.10, -1, 0.72), 440, 165, 84)
+	var shin: int = plan._limb(thigh, 255, Vector3(0.0, -1, -0.78), 460, 84, 46)
+	var meta: int = plan._limb(shin, 255, Vector3(-0.02, -1, 0.10), 280, 47, 42)
 	plan._limb(meta, 255, Vector3(0.03, -0.05, 1), 130, 50, 34)
-	var shoulder: int = plan._limb(chest, 120, Vector3(0.10, -1, -0.55), 460, 160, 78)
-	var fore: int = plan._limb(shoulder, 255, Vector3(-0.02, -1, 0.35), 470, 76, 46)
-	var wrist: int = plan._limb(fore, 255, Vector3(-0.02, -1, 0.12), 190, 46, 44)
+	var shoulder: int = plan._limb(chest, 120, Vector3(0.10, -1, -0.68), 390, 145, 74)
+	var fore: int = plan._limb(shoulder, 255, Vector3(-0.02, -1, 0.16), 540, 72, 46)
+	var wrist: int = plan._limb(fore, 255, Vector3(-0.02, -1, 0.30), 170, 46, 42)
 	plan._limb(wrist, 255, Vector3(0.03, -0.05, 1), 135, 52, 34)
 	plan._build()
 	return plan
@@ -140,7 +142,7 @@ static func hexapod() -> RefCounted:
 	last = plan._axis(last, 255, Vector3(0, 0.22, 1), 170, 175, 140)
 	last = plan._axis(last, 255, Vector3(0, 0.12, 1), 160, 140, 130)
 	plan._axis(last, 255, Vector3(0, -0.12, 1), 400, 165, 78)
-	plan._tail(first, 9, 200, 155, 12, -0.10)
+	plan._tail(first, 9, 180, 155, 12, 0.12)
 	for pair: Array in [[ribs[0], 100, -0.42], [ribs[2], 0, 0.0], [ribs[3], 130, 0.42]]:
 		var upper: int = plan._limb(pair[0], pair[1], Vector3(1, 0.40, pair[2]), 430, 105, 62)
 		var lower: int = plan._limb(upper, 255, Vector3(0.42, -1, pair[2] * 0.4), 740, 66, 34)
@@ -162,7 +164,7 @@ func _tail(parent: int, count: int, length: int, r0: int, r1: int, rise: float) 
 	for i in count:
 		var a := int(lerpf(r0, r1, pow(float(i) / count, 0.8)))
 		var b := int(lerpf(r0, r1, pow(float(i + 1) / count, 0.8)))
-		var droop := rise - 0.02 * i
+		var droop := rise - 0.008 * i
 		last = _axis(last, 0 if i == 0 else 255, Vector3(0, droop, -1), length, a, b)
 
 
@@ -216,7 +218,7 @@ func _place() -> void:
 				if side != 0 and from_axis:
 					# Un membre naît sur le flanc, pas au centre du corps.
 					var flank := lerpf(p.radius_head, p.radius_tail, s.attach)
-					bone.head += Vector3(side * maxf(flank - s.r0 * 0.62, flank * 0.35), 0, 0)
+					bone.head += Vector3(side * maxf(flank - s.r0 * 0.30, flank * 0.60), 0, 0)
 					bone.head.y -= flank * 0.12
 			bone.tail = bone.head + dir * s.length
 			own.append(bones.size())

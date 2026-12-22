@@ -4,16 +4,17 @@ extends "res://locomotion/locomotion_proof.gd"
 
 const END := 33.0
 const WARMUP := 2.0
+const JUMP_SHOT := 4
 ## début, corps, nombre de Froude, caméra (angle depuis le cap, hauteur, distance), titre.
 const SHOTS := [
 	[0.0, 1, 0.16, 1.85, -0.27, 4.3, "Quadrupède, au pas"],
 	[6.0, 1, 0.75, 2.05, -0.25, 4.5, "Quadrupède, au trot"],
 	[10.5, 1, 9.0, 1.75, -0.24, 5.0, "Quadrupède, au galop"],
 	[15.0, 1, 9.0, 2.45, -0.36, 5.4, "Quadrupède, virage"],
-	[19.0, 1, 0.8, 1.6, -0.16, 5.0, "Quadrupède, saut"],
+	[19.0, 1, 0.8, 1.35, -0.16, 5.0, "Quadrupède, saut"],
 	[22.0, 0, 0.16, 2.1, -0.22, 4.4, "Bipède, à la marche"],
 	[25.0, 0, 9.0, 1.8, -0.22, 4.8, "Bipède, à la course"],
-	[28.0, 2, 0.12, 2.3, -0.46, 4.6, "Six pattes, lentement"],
+	[28.0, 2, 0.035, 2.3, -0.46, 4.6, "Six pattes, lentement"],
 	[30.5, 2, 9.0, 1.95, -0.42, 4.8, "Six pattes, vite"],
 ]
 const SPAWN_HEADING := [2.4, 0.4, -1.9]
@@ -87,9 +88,15 @@ func _move_camera(delta: float) -> void:
 	var shot := _shot_at(_time)
 	var data: Array = SHOTS[shot]
 	var middle := creature.rig.pose[0].origin.lerp(creature.eye_point(), 0.4)
-	var cut: bool = _shot < 0 or SHOTS[_shot][1] != data[1]
+	var jump_cut: bool = shot != _shot and shot == JUMP_SHOT
+	var cut: bool = _shot < 0 or SHOTS[_shot][1] != data[1] or jump_cut
 	if cut:
 		_side = _sunny_side(creature)
+		if jump_cut:
+			# Jamais à contre-jour pendant le saut : le flanc vu est celui que le soleil éclaire.
+			var lit := func(side: float) -> float:
+				return cos(creature.motor.heading + data[3] * side - SUN_YAW)
+			_side = 1.0 if lit.call(1.0) > lit.call(-1.0) else -1.0
 		_angle = data[3]
 		_tilt = data[4]
 		_distance = data[5]

@@ -27,7 +27,7 @@ func setup(body: Plan, at: Vector2, heading: float) -> void:
 	motor.heading = heading
 	motor.agility = 1.0 / pow(plan.hip_height, 0.5)
 	rig.setup(plan, motor, get_world_3d().direct_space_state)
-	motor.top_speed = rig.gait.speed_at([2.0, 3.0, 0.9][mini(plan.girdles.size(), 3) - 1])
+	motor.top_speed = rig.gait.speed_at([2.0, 3.0, 1.6][mini(plan.girdles.size(), 3) - 1])
 	motor.jump_speed = sqrt(2.0 * 9.81 * 0.75 * plan.hip_height)
 	motor.coil_time = 0.24 * sqrt(plan.hip_height)
 	_build_skeleton()
