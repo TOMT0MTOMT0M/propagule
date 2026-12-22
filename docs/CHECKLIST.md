@@ -75,7 +75,7 @@ Nombre de lignes, compté après nettoyage : **99 lignes retirées comme doublon
 | 🟧 | C21 Ombre géante | silhouettes floues permanentes (`_draw_giants`) ; pas d'événement |
 | ⬜ | C22 Nuit soudaine | aucun code |
 | 🟧 | C23 Éclair bleu au contact | éclats (`cell_proof.gd`), alarme dans `abyss/` seulement |
-| 🟧 | C24 Pouls selon l'énergie | son `pulse` lié au danger, pas à l'énergie (`sound_director.gd`) |
+| ✅ | C24 Pouls selon l'énergie | `set_energy` (`sound_director.gd`), appelé par `game.gd` ; jamais écouté |
 | ✅ | C25 Voix de la membrane | bouchées, effort, halètement, choc (`sound_director.gd`) |
 
 ### 1.2 Paysage et créature (25)
@@ -303,7 +303,7 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 | ✅ | Détails en événements irréguliers, silences | `_update_life` |
 | ✅ | Bulles, crépitements type crevettes | `sound_bank.gd` (`bubble_*`, `crackle_*`) |
 | 🟧 | Rendu « enregistré » (décision 26) (palier sonore raccourci) | à juger à l'oreille |
-| 🟧 | Trois gestes propres (voix d'eau, craquement, claquement) | `voice_*`, `creak_*` ; claquement de coque non identifié |
+| ✅ | Trois gestes propres (voix d'eau, craquement, claquement) | `voice_*`, `creak_*`, `shell_clap` (joué au Kyste) ; jamais écouté |
 | ✅ | Traînée du corps et fréquence de battement dans `Capabilities` | `capabilities.rs` `body_drag_mm2`, `beat_mhz` |
 
 ---
@@ -521,7 +521,7 @@ Les 15 organes étranges :
 | 🟧 | Sauvegarde automatique, trois lignées, migrations (déc. 48, spec 008 critère 9 ; reprise complète sans test) | trois lignées au choix, une partie par lignée (`game/lineage_pick.gd`) ; reprise sans test, pas de migration |
 | 🟧 | Options (image, son, commandes, accessibilité) (touches modifiables) | verre, taille, volume, guide, réduction, confort, touches réassignables ; pas d'options d'image ; la rive écrit encore ses touches en dur |
 | 🟧 | Pause, fin, crédits | pause, bilan et fins de nuit ; pas de crédits |
-| 🟧 | Musique : motif de quatre notes | `audio/music/` (`motif.gd`, `score.gd`, `conductor.gd`) ; à écouter |
+| 🟧 | Musique : motif de quatre notes | `audio/music/` ; joue dès le menu, scène du globe, bascules sur la mesure ; à écouter |
 | 🟧 | Récompenses par âge | six dépôts en cellule, trois sur la rive (`progress/catalog.gd`) ; rien au-delà |
 
 ---
@@ -640,7 +640,7 @@ Les numéros renvoient aux décisions.
 | ⬜ | Chasseurs et espèces minimales par site (24) (spec 002 : aucun plancher dans `site.rs` ni `world.rs`) | non fait |
 | 🟧 | Abysses noirs, bioluminescence (25, 19) (lumière du vivant en cellule) | lueurs en zones sombres dans le jeu ; noir profond seulement dans `abyss/` |
 | ✅ | Faune étrange de l'an 6200 (32) (voiles, yeux en plus, dix pattes, antennes, leurre, branchies) | quatre plans de corps inédits ; organes hérités sur la créature jouée et la chasseuse |
-| 🟧 | Voix des créatures (37) (ni régime ni état complet) | en jeu sur la rive ; réglée surtout par préréglage |
+| 🟧 | Voix des créatures (37) | déduite du corps (masse, cou, tête), état, genre du chasseur, portée (`voice_body.gd` `from_body`) ; régime et bouche pas encore passés ; à écouter |
 | 🟧 | Météo par région avec conséquences (39) (déc. 39, spec 006 ; aurore, étoiles filantes, météorite visibles la nuit) | climat du site sur la rive, froid et pluie dans la règle |
 | 🟧 | Détail selon la taille (27) (déc. 27) | paysage réglé sur la taille de la créature ; décor de la cellule |
 | 🟧 | Lieu caché (17) (l'Anneau Muet) | lueur de nuit au sud-ouest de la baie d'Hudson sur le globe, fiche « Sans nom », rive irradiée (`silent_ring`) ; jamais cliqué à la main, pas de règle d'irradiation ni de mémoire dans la sauvegarde |
