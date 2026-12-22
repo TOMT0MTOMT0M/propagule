@@ -1,0 +1,280 @@
+// Une cellule = un seul rectangle. Tout est analytique (distance à la membrane, organites) :
+// aucune facette à aucun zoom, et le flou de profondeur se règle par un seul nombre.
+//
+// L'éclairage imite le contraste interférentiel d'un vrai microscope : on calcule une
+// épaisseur optique, et on montre sa différence entre deux points décalés vers la lumière.
+shader_type canvas_item;
+render_mode unshaded, blend_premul_alpha;
+
+uniform sampler2D outline_tex : filter_nearest, repeat_disable;
+uniform sampler2D organelle_tex : filter_nearest, repeat_disable;
+uniform float clock = 0.0;
+uniform float gain = 1.0;
+// Mode « géants » du fond : l'effort de l'instance devient son opacité.
+uniform bool distant = false;
+
+const int ANGLES = 256;
+const vec3 BACKDROP = vec3(0.60, 0.65, 0.60);
+const vec2 LAMP_DIR = vec2(-0.72, -0.69);
+
+varying vec2 p_unit;
+varying flat vec4 v_custom; // ligne de recette, effort, phase du battement, flou
+varying flat vec4 v_tint; // pigment, rayon en micromètres
+
+// Hasard en entiers : exact, donc aucune couture entre deux cases du bruit.
+vec2 hash22(vec2 p) {
+	uvec2 v = uvec2(ivec2(floor(p)));
+	v = v * 1664525u + 1013904223u;
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	v ^= v >> 16u;
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	v ^= v >> 16u;
+	return vec2(v) / 4294967295.0;
+}
+
+float corner(vec2 i, vec2 f, vec2 o) {
+	return dot(normalize(hash22(i + o) - 0.5), f - o);
+}
+
+// Bruit de gradient, autour de 0,5 : pas de motif en carrés sous l'éclairage rasant.
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = p - i;
+	vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+	float low = mix(corner(i, f, vec2(0.0)), corner(i, f, vec2(1.0, 0.0)), u.x);
+	float high = mix(corner(i, f, vec2(0.0, 1.0)), corner(i, f, vec2(1.0)), u.x);
+	return clamp(0.5 + 0.75 * mix(low, high, u.y), 0.0, 1.0);
+}
+
+// Granules ronds, un au plus par case, tirés au sort : épaisseur d'une bille.
+float granules(vec2 p, float density, float soft) {
+	vec2 i = floor(p);
+	vec2 pick = hash22(i + 3.0);
+	if (pick.x > density) {
+		return 0.0;
+	}
+	float rad = 0.13 + 0.20 * pick.y * pick.y;
+	vec2 at = rad + (1.0 - 2.0 * rad) * hash22(i + 17.0);
+	float d = length(p - i - at);
+	return (1.0 - smoothstep(rad * 0.35, rad + soft, d)) * rad * 3.6;
+}
+
+mat2 turn(float a) {
+	return mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a)));
+}
+
+// Distance signée approchée à la membrane (négative dedans), interpolation cubique.
+float membrane(vec2 p, int row, float seed, out float depth) {
+	float a = atan(p.y, p.x);
+	float r = max(length(p), 1e-4);
+	float x = fract(a / TAU) * float(ANGLES);
+	int i = int(floor(x));
+	float f = x - float(i);
+	float r0 = texelFetch(outline_tex, ivec2((i + 255) & 255, row), 0).r;
+	float r1 = texelFetch(outline_tex, ivec2(i & 255, row), 0).r;
+	float r2 = texelFetch(outline_tex, ivec2((i + 1) & 255, row), 0).r;
+	float r3 = texelFetch(outline_tex, ivec2((i + 2) & 255, row), 0).r;
+	float c1 = 0.5 * (r2 - r0);
+	float c2 = r0 - 2.5 * r1 + 2.0 * r2 - 0.5 * r3;
+	float c3 = 0.5 * (r3 - r0) + 1.5 * (r1 - r2);
+	float radius = ((c3 * f + c2) * f + c1) * f + r1;
+	float slope = ((3.0 * c3 * f + 2.0 * c2) * f + c1) * float(ANGLES) / TAU;
+	// La membrane respire.
+	radius *= 1.0 + 0.010 * sin(3.0 * a + clock * 1.1 + seed) + 0.007 * sin(5.0 * a - clock * 1.7 + seed);
+	float sd = (r - radius) / sqrt(1.0 + slope * slope / max(r * r, 0.16));
+	// Au centre, tous les rayons se croisent : la profondeur y tend vers une constante.
+	depth = mix(0.75, max(-sd, 0.0), smoothstep(0.05, 0.6, r / radius));
+	return sd;
+}
+
+// Ajoute un organite : épaisseur optique, pigment absorbé, couverture hors membrane.
+void organelle(vec2 p, vec4 place, vec2 info, float soft_unit, float beat, float effort,
+		inout float thick, inout vec3 pigment, inout float outside) {
+	int shape = int(info.x + 0.5);
+	float size = max(place.z, 0.01);
+	vec2 q = (p - place.xy) / size;
+	float s = clamp(soft_unit / size, 0.01, 0.6);
+	float reach = shape == 0 ? 1.5 : 1.12 + s * 1.2;
+	if (dot(q, q) > reach * reach) {
+		return;
+	}
+	q = q * turn(place.w);
+	if (shape == 0) {
+		// Battant : un bulbe d'ancrage et cinq filaments qui ondulent en décalé.
+		float bulb = 1.0 - smoothstep(0.03, 0.12 + s, length((q + vec2(0.07, 0.0)) * vec2(0.8, 1.0)));
+		thick += bulb * 0.10;
+		pigment += bulb * vec3(0.42, 0.46, 0.48);
+		if (q.x < -0.08) {
+			return;
+		}
+		float swing = mix(0.10, 0.24, effort);
+		for (int k = 0; k < 5; k++) {
+			float lane = float(k) - 2.0;
+			float len = 1.12 - 0.07 * abs(lane) + 0.14 * sin(lane * 2.3 + info.y * 9.0);
+			float wave = 5.2 * q.x - beat + lane * 0.75 + info.y;
+			float mid = lane * (0.055 + 0.13 * q.x) + swing * q.x * sin(wave + 0.5 * sin(lane * 4.0));
+			float slope = lane * 0.13 + swing * (sin(wave) + 5.2 * q.x * cos(wave));
+			float d = abs(q.y - mid) / sqrt(1.0 + slope * slope);
+			float width = mix(0.026, 0.007, clamp(q.x / len, 0.0, 1.0));
+			float line = 1.0 - smoothstep(width - s * 0.6, width + s, d);
+			line *= 1.0 - smoothstep(len - 0.12 - s, len, q.x);
+			line *= smoothstep(-0.08, 0.02, q.x) * min(1.0, width / s + 0.35);
+			thick += line * 0.075;
+			pigment += line * vec3(0.24, 0.25, 0.22);
+			outside = max(outside, line);
+		}
+	} else if (shape == 1) {
+		// Poche digestive : boudin courbé à paroi épaisse, cloisonné, contenu brun.
+		vec2 v = q - vec2(0.0, 0.42);
+		float along = clamp(atan(v.x, -v.y), -1.05, 1.05);
+		float girth = 0.36 + 0.06 * sin(along * 3.0 + info.y * 7.0);
+		float d = length(v - 0.68 * vec2(sin(along), -cos(along))) - girth;
+		float body = 1.0 - smoothstep(-s, s, d);
+		float wall = 1.0 - smoothstep(0.025, 0.07 + s, abs(d + 0.05));
+		float folds = 0.5 + 0.5 * sin(along * 13.0 + 1.3 * sin(length(v) * 9.0 + clock * 0.4 + info.y));
+		folds *= (1.0 - smoothstep(-0.20, -0.10, d)) * (1.0 - smoothstep(0.08, 0.3, s));
+		thick += body * 0.10 + wall * 0.10 + folds * 0.07;
+		pigment += body * vec3(0.12, 0.25, 0.33) + wall * vec3(0.18, 0.28, 0.33)
+				+ folds * vec3(0.16, 0.27, 0.32);
+	} else if (shape == 2) {
+		// Réserve : grappe de gouttelettes très réfringentes.
+		for (int k = 0; k < 8; k++) {
+			vec2 luck = hash22(vec2(float(k) + 0.5, floor(info.y * 50.0)));
+			float a = float(k) * 2.4 + info.y * 6.0;
+			float far = sqrt(float(k) / 8.0) * (0.72 + 0.16 * luck.x);
+			vec2 at = vec2(cos(a), sin(a)) * far;
+			float rad = k == 0 ? 0.34 : 0.13 + 0.17 * luck.y;
+			float d = length(q - at) / rad;
+			float edge = s / rad;
+			float ball = sqrt(max(1.0 - d * d, 0.0)) * (1.0 - smoothstep(1.0 - edge, 1.0, d) * 0.5);
+			thick += ball * 0.30 * rad * 2.0;
+			pigment += (1.0 - smoothstep(1.0 - edge, 1.0 + edge, d)) * vec3(0.05, 0.10, 0.28);
+			pigment -= exp(-d * d * 9.0) * vec3(0.10);
+		}
+	} else if (shape == 3) {
+		// Noyau : disque voilé, chromatine en mottes, nucléole dense.
+		float a = atan(q.y, q.x);
+		float d = length(q) - 0.94 - 0.03 * sin(3.0 * a + info.y * 5.0);
+		float body = 1.0 - smoothstep(-s, s, d);
+		float wall = 1.0 - smoothstep(0.02, 0.06 + s, abs(d + 0.03));
+		float clumps = noise(q * 4.5 + info.y * 20.0) * (1.0 - smoothstep(0.1, 0.4, s));
+		float core = 1.0 - smoothstep(0.24 - s, 0.27 + s, length(q - vec2(0.24, -0.18)));
+		thick += body * (0.16 + 0.10 * clumps) + wall * 0.05 + core * 0.16;
+		pigment += body * (vec3(0.16, 0.19, 0.13) + clumps * vec3(0.26, 0.30, 0.20))
+				+ wall * vec3(0.20, 0.24, 0.12) + core * vec3(0.34, 0.40, 0.27);
+	} else {
+		float d = length(q);
+		float body = 1.0 - smoothstep(0.9 - s, 0.9 + s, d);
+		float wall = 1.0 - smoothstep(0.05, 0.12 + s, abs(d - 0.82));
+		thick += wall * 0.12;
+		pigment += body * vec3(0.10) + wall * vec3(0.22);
+	}
+}
+
+void field(vec2 p, int row, float aa, out float thick, out vec3 pigment, out float outside,
+		out float sd) {
+	float blur = v_custom.w;
+	float soft = max(aa, blur);
+	float seed = float(row) * 1.7 + v_tint.w;
+	thick = 0.0;
+	pigment = vec3(0.0);
+	outside = 0.0;
+	float depth;
+	sd = membrane(p, row, seed, depth);
+	float inside = 1.0 - smoothstep(-soft, soft, sd);
+	if (inside > 0.0) {
+		// Corps bombé, puis cytoplasme : grain fin, grains épars, lente circulation.
+		thick += inside * 0.36 * (1.0 - exp(-depth * 6.0 / (1.0 + blur * 9.0)));
+		float fine = exp(-blur * 26.0);
+		if (fine > 0.02) {
+			float grain = clamp(v_tint.w / 12.0, 0.55, 2.4);
+			vec2 stream = 0.05 * vec2(sin(p.y * 3.0 + clock * 0.23), cos(p.x * 3.0 - clock * 0.19));
+			vec2 g = (p + stream) * grain;
+			float mottled = noise(g * 5.0 + seed) * 0.65 + noise(g * 13.0 - seed) * 0.35;
+			// Bord clair, coeur chargé : la limite entre les deux est irrégulière.
+			float room = smoothstep(0.05, 0.24, depth + 0.16 * (mottled - 0.5)) * fine;
+			float rods = granules(vec2(g.x + g.y * 0.6, (g.y - g.x * 0.6) * 2.6) * 6.0 + seed, 0.5, aa * grain * 14.0);
+			float dust = granules(g * 19.0 + seed, 0.75, aa * grain * 19.0);
+			float beads = granules((g + stream) * 9.0 - seed, 0.42, aa * grain * 9.0);
+			thick += room * (0.13 * mottled + 0.034 * dust + 0.055 * beads + 0.035 * rods);
+			pigment += room * (vec3(0.55) * (mottled - 0.36) + dust * vec3(0.13, 0.14, 0.15)
+					+ rods * vec3(0.10, 0.11, 0.10)
+					+ beads * vec3(0.12, 0.15, 0.18));
+		}
+	}
+	int count = int(texelFetch(organelle_tex, ivec2(0, row), 0).r + 0.5);
+	for (int i = 0; i < count; i++) {
+		vec4 place = texelFetch(organelle_tex, ivec2(1 + i * 2, row), 0);
+		vec2 info = texelFetch(organelle_tex, ivec2(2 + i * 2, row), 0).xy;
+		// Les organites internes flottent un peu, chacun à son rythme.
+		if (info.x > 0.5) {
+			place.xy += 0.012 * vec2(sin(clock * 0.6 + info.y * 9.0), cos(clock * 0.5 + info.y * 7.0));
+		}
+		float effort = distant ? 0.3 : v_custom.y;
+		// Dans l'épaisseur de la cellule, tous les organites ne sont pas au foyer.
+		float off_focus = info.x > 0.5 && info.x < 2.5 ? 0.028 * pow(fract(info.y * 3.7), 2.0) : 0.0;
+		organelle(p, place, info, soft + off_focus, v_custom.z, effort, thick, pigment, outside);
+	}
+}
+
+void vertex() {
+	p_unit = VERTEX;
+	v_custom = INSTANCE_CUSTOM;
+	v_tint = COLOR;
+}
+
+void fragment() {
+	vec2 p = p_unit;
+	vec2 px = dFdx(p);
+	vec2 py = dFdy(p);
+	float aa = max(length(px), length(py));
+	vec2 to_light = normalize(px * LAMP_DIR.x + py * LAMP_DIR.y);
+	int row = int(v_custom.x + 0.5);
+	float blur = v_custom.w;
+	float shift = max(max(aa * 0.9, 0.011), blur * 0.7);
+
+	float thick;
+	float ignored_out;
+	float ignored_sd;
+	float outside;
+	float sd;
+	vec3 pigment;
+	vec3 ignored_pigment;
+	field(p, row, aa, thick, pigment, outside, sd);
+	float toward;
+	float away;
+	field(p + to_light * shift, row, aa, toward, ignored_pigment, ignored_out, ignored_sd);
+	field(p - to_light * shift, row, aa, away, ignored_pigment, ignored_out, ignored_sd);
+	// Face à la lumière, l'épaisseur monte en s'éloignant d'elle.
+	float relief = (away - toward) * 1.9 * gain / (1.0 + blur * 3.0);
+	relief = relief / (1.0 + abs(relief) * 0.9);
+
+	float soft = max(aa, blur);
+	float inside = 1.0 - smoothstep(-soft, soft, sd);
+	// Membrane : une épaisseur (feuillet sombre), un liseré clair dedans, un halo dehors.
+	float w = max(0.016 * pow(12.0 / v_tint.w, 0.6), aa * 1.1) + blur * 0.6;
+	float uneven = 0.75 + 0.5 * noise(normalize(p + 1e-4) * 2.6 + float(row) * 5.0);
+	float leaflet = uneven * exp(-pow((sd + w) / w, 2.0)) / (1.0 + blur * 12.0);
+	float inner_rim = exp(-pow((sd + w * 3.4) / (w * 1.5), 2.0)) / (1.0 + blur * 12.0);
+	float halo = exp(-max(sd, 0.0) / (0.055 + blur)) * (1.0 - inside);
+
+	vec3 tint = v_tint.rgb;
+	vec3 absorb = max(pigment, vec3(0.0)) * (distant ? 0.5 : 1.0);
+	absorb += inside * tint * (0.17 + 0.32 * thick);
+	absorb += leaflet * (tint * 0.30 + vec3(0.48));
+	vec3 through = exp(-absorb * gain);
+	float light = relief + inner_rim * 0.10 + halo * 0.13 / (1.0 + blur * 6.0);
+	through *= 1.0 + min(light, 0.0);
+	float least = min(through.r, min(through.g, through.b));
+	vec3 color = BACKDROP * (through - least);
+	color += vec3(1.0, 0.985, 0.94) * max(light, 0.0) * 0.72;
+	// Léger voile laiteux : le cytoplasme diffuse la lumière.
+	float alpha = 1.0 - least;
+	float veil = inside * 0.04;
+	color = color * (1.0 - veil) + BACKDROP * 1.15 * veil;
+	alpha = alpha + veil * (1.0 - alpha);
+	float fade = distant ? v_custom.y : 1.0;
+	COLOR = vec4(color, alpha) * fade;
+}
