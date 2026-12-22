@@ -12,7 +12,7 @@ Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, avant le
 |---|---|---|---|
 | M1 (moteur de traces unique, registre des corps, `matter_at`) | `render-dev` Opus | `snow/snow_map.gd`, `snow/snow.gd`, shaders de `snow/`, `landscape/trail.gd`, `shaders/terrain.gdshader`, `shaders/grass.gdshader`, `matter.gd`, `weather/tracks.gd`, nouveau `landscape/traces.gd` | `out/essaim/dir-monde/traces/` |
 | Modèles (pose, traversées, formes, essai Blender) | `render-dev` Sonnet | `landscape/remains.gd`, `shelter.gd`, `shapes.gd`, `features.gd`, `glsl_solids.gd`, `landscape/models/`, `tools/blender/` | `out/essaim/dir-monde/modeles/` |
-| Chargement par étapes (`build_steps`) + `VideoSettings` + clés `hex_tiling`, `sky_reflection` | `godot-dev` Sonnet | `landscape/landscape_proof.gd`, `ground.gd`, `impostors.gd`, `gpu_bake.gd` | `out/essaim/dir-monde/chargement/` |
+| W2 (ancrage, lointain, étalonnage, grain, vignette) | `render-dev` Sonnet | `landscape/landscape_proof.gd`, nouveaux `landscape/grade.gd`, `shaders/grade.gdshader` | `out/essaim/dir-monde/image/` |
 
 Ordre ensuite : **chargement** (découpage de `_ready`, avec le branchement de `VideoSettings` : même fichier), W2, puis M1 (moteur de traces), M2, M3.
 
@@ -132,6 +132,7 @@ Règle proposée : la graine de la partie donne une graine météo, une graine d
 
 ## Fait
 
+- 22/12 : **chargement par étapes + réglages vidéo** (`a60e3ae`) : `build_steps(loader)` en 10 étapes, `deferred_build`, `VideoSettings` clé par clé, `OPTIONS`, `apply_video()`, clés `hex_tiling` et `sky_reflection`. Images avant/après identiques (`out/essaim/dir-monde/chargement/planche-avant-apres.png`). Plus longue image relevée 1,4 à 1,7 s (roches), les autres sous 0,85 s, machine chargée. **Reste** : couper `remains.build` (paramètre `pause`), niveaux de détail des roches en fils, caches disque — après le retour du lot modèles. **Alerte** envoyée à `dir-technique` : l'échelle 3D par défaut est passée à 1,0 (natif), coût non mesuré. Branchement dans `shore_stage.gd` envoyé à `dir-jeu`. Non vérifié par `verify.sh`.
 - 22/12 : **optimisations A** (`2ab8392`) : congères en fil à la première neige, tuiles d'herbe masquées à plat, lisières lointaines, rochers par ligne, ondes endormies, niveaux de détail des comestibles, signaux `dug`/`thrown`. Paires identiques à l'œil (`out/essaim/dir-monde/optim/pairs/`). Rien mesuré, non vérifié par `verify.sh`. Non fait : chargement en fil du globe (à faire dans `game/game.gd`, signalé à `dir-jeu` et `dir-technique`).
 - 22/12 : **W1** (`18f534d`). Non vérifié par `verify.sh`. Reste : reflet de lune de près, vue sous l'eau non capturée, nuit trop noire (chez `dir-jeu`).
 - 22/12 : **lot T étapes 1 à 3** (`3a9b9f9`), crédit du pavage par hexagones dans `THIRD_PARTY.md`. Non vérifié par `verify.sh`.
