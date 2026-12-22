@@ -170,7 +170,7 @@ func _water_loop(_variant: int, random_seed: int) -> AudioStreamWAV:
 	# Le micro dans l'eau : grondement, ressac irrégulier, grésil lointain.
 	var c := Canvas.new(26.0, 22050, random_seed)
 	c.noise(0.0, 26.0, c.wander(26.0, 1.9, 80.0, 240.0), c.wander(26.0, 2.3, 0.35, 1.0))
-	c.noise(0.0, 26.0, 55.0, c.wander(26.0, 3.1, 0.4, 1.3), 0.3)
+	c.noise(0.0, 26.0, 70.0, c.wander(26.0, 3.1, 0.25, 0.8), 0.3)
 	c.noise(
 		0.0, 26.0, c.wander(26.0, 1.3, 500.0, 1500.0), c.wander(26.0, 0.7, 0.0, 0.07), 0.3, true
 	)
@@ -658,7 +658,8 @@ func _pulse(variant: int, random_seed: int) -> AudioStreamWAV:
 		var at: float = beat[0]
 		var amp: float = beat[1]
 		var hz: float = ROOT_HZ * float(beat[2])
-		c.ping(at, hz, decay, amp, 0.0, -0.12, 0.012)
+		c.ping(at, hz, decay, amp, 0.0, -0.06, 0.012)
+		c.ping(at, hz * 2.0, decay * 0.7, amp * 0.35, 0.0, -0.06, 0.01)
 		c.ping(at, hz * 3.0, decay * 0.5, amp * (0.45 if full else 0.55), 0.0, -0.08, 0.008)
 		var thud := _pluck(0.008, decay * 0.45, amp * 0.4)
 		c.noise(at, 0.14, 210.0 if full else 320.0, thud, 0.4, true)

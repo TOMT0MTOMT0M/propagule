@@ -43,9 +43,11 @@ const DUCK_ATTACK_S := 0.2
 const DUCK_RELEASE_S := 1.5
 const DANGER_DUCK := 7.0  # événements de la cellule qui reculent devant le danger
 const AMBIENCE_DANGER_DB := -4.0  # eau de la cellule au danger maximal
-const WATER_LOOP_DB := -16.0  # boucle d'eau de la cellule
+const WATER_LOOP_DB := -17.5  # boucle d'eau de la cellule
 const SWELL_LOOP_DB := -19.0  # houle de la cellule
 const CEILING_DB := -1.0  # crête finale
+## Coupe l’infra-grave de la cellule (eau, chocs) sans toucher au grave audible.
+const SUB_CUT_HZ := 32.0
 
 ## Effacement de l'ambiance en cours (0 à VOICE_DUCK_DB), posé par le chef d'orchestre.
 static var voice_duck_db := 0.0
@@ -64,8 +66,12 @@ static func ensure() -> void:
 	ambience_filter = _low_pass(2500.0)
 	# Eau peu profonde : des réflexions courtes et inégales, pas une grande salle lisse.
 	_add(MUSIC, GAME, [])
-	_add(AMBIENCE, GAME, [ambience_filter, _echoes(41.0, 113.0, -15.0), _reverb(0.4, 0.75, 0.08)])
-	_add(SFX, GAME, [_echoes(29.0, 67.0, -17.0), _reverb(0.3, 0.7, 0.07)])
+	_add(
+		AMBIENCE,
+		GAME,
+		[ambience_filter, _echoes(41.0, 113.0, -15.0), _reverb(0.4, 0.75, 0.08), _sub_cut()]
+	)
+	_add(SFX, GAME, [_echoes(29.0, 67.0, -17.0), _reverb(0.3, 0.7, 0.07), _sub_cut()])
 	_add(UI, GAME, [])
 	_add(VOICE, GAME, [])
 
@@ -88,6 +94,14 @@ static func _low_pass(cutoff: float) -> AudioEffectLowPassFilter:
 	var filter := AudioEffectLowPassFilter.new()
 	filter.cutoff_hz = cutoff
 	filter.resonance = 0.4
+	return filter
+
+
+static func _sub_cut() -> AudioEffectHighPassFilter:
+	var filter := AudioEffectHighPassFilter.new()
+	filter.cutoff_hz = SUB_CUT_HZ
+	filter.resonance = 0.5
+	filter.db = AudioEffectFilter.FILTER_6DB
 	return filter
 
 

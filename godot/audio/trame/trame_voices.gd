@@ -15,6 +15,10 @@ const GESTURES: Array[StringName] = [&"diet", &"mouth", &"eyes", &"frame"]
 ## Trois paliers de prix : ré, puis si et la au-dessous.
 const COST_STEPS: Array[int] = [0, -3, -5]
 const LAYERS: Array[StringName] = [&"grain", &"muscles", &"skin"]
+## Succion : passe-bas résonant qui se referme avec le mouvement.
+const SUCK_CUT_FROM_HZ := 1700.0
+const SUCK_CUT_TO_HZ := 650.0
+const SUCK_CUT_Q := 0.9
 
 
 ## Rend toute la banque dans `into` (clé -> AudioStreamWAV).
@@ -75,7 +79,27 @@ static func _suck(random_seed: int) -> AudioStreamWAV:
 	for i in 2:
 		var at := c.rng.randf_range(0.075, 0.11) + i * 0.018
 		c.ping(at, c.rng.randf_range(230.0, 430.0), 0.007, 0.5 - i * 0.2, 0.0, 0.6, 0.001)
+	# Sans cette coupe, les flancs du passe-bande laissent une traînée jusque dans l'aigu.
+	_darken(c.left, c.rate, SUCK_CUT_FROM_HZ, SUCK_CUT_TO_HZ, 0.11)
+	_darken(c.right, c.rate, SUCK_CUT_FROM_HZ, SUCK_CUT_TO_HZ, 0.11)
 	return c.to_stream(false, 0.6, 1.2, 0.0)
+
+
+## Passe-bas résonant (24 dB par octave) dont la coupure glisse de `from` à `to` en `length` s.
+static func _darken(
+	buffer: PackedFloat32Array, rate: int, from: float, to: float, length: float
+) -> void:
+	var low := [0.0, 0.0]
+	var mid := [0.0, 0.0]
+	for i in buffer.size():
+		var cutoff := from * pow(to / from, clampf(i / (length * rate), 0.0, 1.0))
+		var f := 2.0 * sin(PI * cutoff / rate)
+		var x := buffer[i]
+		for stage in 2:
+			low[stage] += f * mid[stage]
+			mid[stage] += f * (x - low[stage] - mid[stage] / SUCK_CUT_Q)
+			x = low[stage]
+		buffer[i] = x
 
 
 ## Œil : un tout petit clic mouillé.

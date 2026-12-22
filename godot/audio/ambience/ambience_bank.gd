@@ -8,6 +8,15 @@ const Voices := preload("res://audio/ambience/ambience_voices.gd")
 const CACHE_DIR := "user://audio_cache_ambience"
 ## À augmenter quand une recette change.
 const VERSION := 1
+## Fichiers dont dépendent les sons : les appels de faune passent par la voix des créatures.
+const SOURCES: Array[String] = [
+	"res://audio/ambience/ambience_voices.gd",
+	"res://audio/voice/voice_synth.gd",
+	"res://audio/voice/voice_body.gd",
+	"res://audio/voice/voice_gestures.gd",
+	"res://audio/sound_canvas.gd",
+	"res://audio/sound_voices.gd",
+]
 
 static var _streams := {}
 ## Sons déjà demandés à un fil de travail : jamais deux fois le même.
@@ -79,9 +88,13 @@ static func _open() -> void:
 		return
 	_key = "v%d" % VERSION
 	DirAccess.make_dir_recursive_absolute(CACHE_DIR)
-	var source := "res://audio/ambience/ambience_voices.gd"
-	if FileAccess.file_exists(source):
-		_key += "_" + FileAccess.get_md5(source).left(8)
+	# Une seule empreinte pour toutes les sources : le nom de fichier reste court.
+	var prints := ""
+	for source in SOURCES:
+		if FileAccess.file_exists(source):
+			prints += FileAccess.get_md5(source)
+	if prints != "":
+		_key += "_" + prints.md5_text().left(8)
 	# Les rendus d'anciennes recettes ne serviront plus.
 	for file in DirAccess.get_files_at(CACHE_DIR):
 		if not file.contains(_key) and not file.contains(".tmp."):
