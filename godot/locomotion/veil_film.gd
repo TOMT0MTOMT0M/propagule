@@ -3,9 +3,9 @@ extends "res://locomotion/locomotion_proof.gd"
 ## pique, se pose, puis plonge. À chaque moment choisi le temps s'arrête et la caméra tourne autour
 ## du corps. Lancer avec `--fixed-fps 60`.
 ## Options : `--shots=dossier` (images), `--only=repos,vol` (moments gardés), `--film` (pas d'arrêt,
-## pour `--write-movie`), `--end=secondes`, `--wind=x,z`.
+## pour `--write-movie`), `--end=secondes`, `--wind=x,z`, `--body=numéro`.
 
-const BODY := 3
+const FAN := 3
 const CELL := Vector2i(960, 540)
 ## Angle depuis le cap (0 : derrière), hauteur, distance.
 const VIEWS := {
@@ -42,6 +42,7 @@ const MOMENTS := [
 var _folder := ""
 var _only := PackedStringArray()
 var _rolling := false
+var _body := FAN
 var _end := 45.0
 var _wind := Vector3.INF
 var _done := {}
@@ -54,12 +55,13 @@ var _crossed := 0
 
 func _ready() -> void:
 	_demo = true
-	_current = BODY
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--shots="):
 			_folder = argument.get_slice("=", 1)
 		elif argument.begins_with("--only="):
 			_only = argument.get_slice("=", 1).split(",")
+		elif argument.begins_with("--body="):
+			_body = int(argument.get_slice("=", 1))
 		elif argument == "--film":
 			_rolling = true
 		elif argument.begins_with("--end="):
@@ -67,14 +69,16 @@ func _ready() -> void:
 		elif argument.begins_with("--wind="):
 			var parts := argument.get_slice("=", 1).split(",")
 			_wind = Vector3(float(parts[0]), 0, float(parts[1]))
+	_current = _body
 	await super._ready()
-	_creatures[BODY].move_to(Vector2(-55.0, -88.0), 0.35)
+	print("VEIL body %d: %d wings" % [_body, _creatures[_body].plan.wings.size()])
+	_creatures[_body].move_to(Vector2(-55.0, -88.0), 0.35)
 	for i in _creatures.size():
-		_creatures[i].visible = i == BODY
+		_creatures[i].visible = i == _body
 	if _wind != Vector3.INF:
 		RenderingServer.global_shader_parameter_set("wx_wind", _wind)
-		if "wind" in _creatures[BODY]:
-			_creatures[BODY].wind = _wind
+		if "wind" in _creatures[_body]:
+			_creatures[_body].wind = _wind
 	_label.visible = _rolling
 	_label.position = Vector2(56, 44)
 	_label.add_theme_font_size_override("font_size", 34)
@@ -84,7 +88,7 @@ func _process(delta: float) -> void:
 	if _busy:
 		return
 	super._process(delta)
-	var creature := _creatures[BODY]
+	var creature := _creatures[_body]
 	if creature.has_method("veil_faults"):
 		var faults: Dictionary = creature.veil_faults()
 		for key: String in faults:
@@ -129,7 +133,7 @@ func _look_for_moment() -> void:
 
 
 func _frame(view: Array) -> void:
-	var creature := _creatures[BODY]
+	var creature := _creatures[_body]
 	var middle := creature.rig.pose[0].origin.lerp(creature.eye_point(), 0.4)
 	# Les vues de côté se prennent du côté du soleil.
 	var yaw: float = creature.motor.heading + PI + wrapf(view[0] - PI, -PI, PI) * _sunny_side(creature)
@@ -205,7 +209,7 @@ func _act(creature: Creature) -> void:
 
 
 func _move_camera(delta: float) -> void:
-	var creature := _creatures[BODY]
+	var creature := _creatures[_body]
 	var t := _time
 	var angle := 2.3 + 0.55 * t
 	var far := 3.0
@@ -234,4 +238,4 @@ func _move_camera(delta: float) -> void:
 
 
 func _update_label() -> void:
-	_label.text = _state_name(_creatures[BODY]) if not _creatures.is_empty() else ""
+	_label.text = _state_name(_creatures[_body]) if not _creatures.is_empty() else ""

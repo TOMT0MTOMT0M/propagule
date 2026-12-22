@@ -103,7 +103,7 @@ void vertex() {
 	ivec4 held = ivec4(CUSTOM2 + 0.5);
 	vec3 loose = lag[held.x].xyz * CUSTOM3.x + lag[held.y].xyz * CUSTOM3.y
 			+ lag[held.z].xyz * CUSTOM3.z + lag[held.w].xyz * CUSTOM3.w;
-	VERTEX += loose * mix(1.0, 0.12, smoothstep(0.15, 0.68, CUSTOM1.y));
+	VERTEX += loose * (1.0 - smoothstep(0.15, 0.55, CUSTOM1.y));
 	// Autour d'une articulation pliée, la peau glisse sur le muscle et se fronce.
 	int own = int(UV2.x + 0.5);
 	vec4 a = joint_near[own], b = joint_far[own];
@@ -113,7 +113,7 @@ void vertex() {
 	float reach = min(joint_reach, 0.55 * distance(a.xyz, b.xyz));
 	knot.w = clamp(knot.w * 1.9, 0.0, 1.0) * (1.0 - smoothstep(0.3, 1.0, abs(dot(rest - knot.xyz, limb)) / reach));
 	rest += (rest - knot.xyz) * knot.w * 0.16;
-	VERTEX += NORMAL * (breath * UV.x + tone[int(UV2.x + 0.5)] * UV2.y);
+	VERTEX += NORMAL * (breath * UV.x * (1.0 - 0.9 * smoothstep(0.35, 0.75, CUSTOM1.y)) + tone[int(UV2.x + 0.5)] * UV2.y);
 	if (fold_depth > 0.0) {
 		vec3 g;
 		VERTEX += NORMAL * fold_field(rest, g) * fold_depth * 0.8;
