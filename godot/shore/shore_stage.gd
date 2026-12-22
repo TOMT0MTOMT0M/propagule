@@ -39,6 +39,8 @@ const NightSky := preload("res://shore/night_sky.gd")
 const Omens := preload("res://shore/shore_omens.gd")
 const OrphanDrive := preload("res://shore/orphan_drive.gd")
 const ShoreGrass := preload("res://shore/shore_grass.gd")
+## Avec `--haste`, combien de secondes attendre la chasseuse avant d'abréger le jour quand même.
+const HASTE_PATIENCE := 100.0
 const Snow := preload("res://snow/snow.gd")
 const AMBIENCE := preload("res://audio/ambience/world_ambience.tscn")
 
@@ -118,6 +120,8 @@ var _ambience: Node
 var _hud := KeyHud.new()
 var _pilot: Pilot
 var _ready_to_play := false
+## Un chasseur a-t-il déjà prévenu dans cette partie ? Seul `--haste` s'en sert.
+var _met := false
 var _start := Vector2.ZERO
 var _lair := Vector2.ZERO
 var _camera: ShoreCamera
@@ -769,7 +773,10 @@ func _advance(delta: float) -> void:
 		_since_save = 0.0
 		saved.emit()
 	if options.has("haste") and not _finished:
-		if _time > 24.0 and now["hour"] < 0.8:
+		# Le jour n'est abrégé qu'une fois la chasseuse passée (ou trop attendue) : son répit du
+		# premier matin dure 45 s, un parcours abrégé ne la croisait jamais.
+		var seen := _met or _time > HASTE_PATIENCE
+		if _time > 24.0 and seen and now["mood"] in [0, 5] and now["hour"] < 0.8:
 			_sim.force_hour(0.8)
 		elif now["sheltered"] and now["hour"] < 0.97:
 			_sim.force_hour(0.97)
@@ -1236,6 +1243,7 @@ func _hear(event: Dictionary) -> void:
 			land.trail.ripple(player.motor.position, 0.12, -0.4)
 			shot_wanted.emit("07-boire", 1.2)
 		ShoreSim.WARNED:
+			_met = true
 			_cry_of(int(event["detail"]), "alert")
 			_say(["warned", "warned_ambush", "warned_sky"][int(event["detail"])])
 			shot_wanted.emit("09-chasseuse", 0.9)

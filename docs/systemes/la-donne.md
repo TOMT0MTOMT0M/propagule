@@ -37,6 +37,8 @@ La sauvegarde n'a besoin que de la graine, la version, le site, l'allure et « p
 
 `godot/shore/shore_omens.gd` : ce que la journée a de particulier, dit et montré.
 
+- `--haste` (parcours) n'abrège le jour qu'après le premier avertissement d'un chasseur, ou au bout de 100 s : forcé à 24 s, le joueur était au gîte avant la fin du répit de 45 s et ne croisait personne. `shore_grass.gd` dit où la créature froisse l'herbe haute (`brush`).
+
 - Une phrase par événement dans le bandeau du guide, 4,5 s après l'ouverture (après la phrase d'accueil), et une au crépuscule pour le lendemain. Elle passe devant les leçons et les conseils, pas devant un danger. Affichée même guide coupé.
 - Niveau de l'eau : `water_shift()` s'ajoute à la montée due au temps (`river.rise`, donc profondeur et courant, et le global `wx_river`). Les traces et la neige ne le lisent pas.
 - Ciel imposé pour la journée : brume (`fog`), orage sec (`thunder` sans pluie), événements du ciel (`clear`). Ces derniers sont donnés à `night_sky.gd`, qui les montre à la nuit (aurore, étoile filante, pluie d'étoiles, météorite ; halo et arc-en-ciel : phrase seule).
