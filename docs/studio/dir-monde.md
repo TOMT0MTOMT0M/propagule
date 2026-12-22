@@ -2,9 +2,20 @@
 
 Périmètre d'écriture : `godot/landscape/**`, `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, rendu de la cellule. Charte : [README.md](README.md).
 
-Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, 19 h 30, fin du chantier du soir.
+Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, fin du second chantier du soir.
 
 ## État
+
+**Second chantier du soir du 22/12 : les défauts qui cassent l'illusion — une session neuve repart d'ici.** Quatre lots commités, paires regardées par la direction, aucun agent en cours, aucune fenêtre Godot ouverte.
+- `2f72342` **Versant de roche** (`terrain.gdshader`) : coulures d'eau sombres, patine par plaques, mousse des creux, bruits seuls. Gain modeste au crépuscule, à revoir en plein jour. **L'arc net de `brine-versant.png` n'est pas une tache** mais la silhouette d'une bosse du relief en segments droits (`sol-soir/tmp/arc4.png`) : il faut un terrain plus fin de près. Paires : `sol-soir/paires/versant-vivant.png`, `travers-vivant.png`.
+- `b8644c2` **Front du glacier** (`features.gd`) : paroi bombée, crevassée, normales lissées, shader intégré `FRACTURED_ICE` ; ~8 700 → 17 136 triangles. Reste : aspect « cire drapée » de près, pied brunâtre, pics voisins (`_valley_side`) facettés. Paire : `glace-bleue/paire-front.png`.
+- `f27639b` **Feuilles posées** (`prop.gdshader`, `litter_forms.gd`) : la litière suit le terrain sommet par sommet. Reste : feuilles plates et nettes. Paire : `sol-soir/paires/feuilles-posees.png`.
+- `70907d3` **Rocher de berge de `low_streets`** (`place.gd` : `bank_boulders` ; `remains.gd`) : posé à la main, assis. Cause de la disparition : lierre et pierres partagent un générateur de hasard — à séparer. Reste : moins moussu, creux marqué autour. Paire : `sol-soir/paires/rocher-berge.png`.
+- Vérification : **`VERIFY: PASS` sur `70907d3`** (`scripts/verify-commit.sh`, 19 h 44, `SMOKE: PASS`, journal `out/essaim/dir-monde/sol-soir/verify-soir-2.log` ; charge réseau à 12 clients en échec, non bloquant).
+- **Rien n'est mesuré en temps d'image** (à `dir-technique`) : une quinzaine de bruits par pixel de roche nue, deux bruits 3D par pixel du glacier, 3 lectures de texture par sommet de litière.
+- Pièges : `gdformat`/`gdlint` signalent des lignes longues dans `features.gd`, `remains.gd`, `place.gd`, `litter_forms.gd` (hors `verify.sh`). Bancs : `sol-soir/tmp/run.sh` (vues ajoutées : `rocher`, `rocher_pres`, option `--probe`), `glace-bleue/tmp/run.sh` (vue `front-pres`).
+
+*(Chantier précédent :)*
 
 **Chantier du soir du 22/12 (19 h 10 – 19 h 30) : réalisme du terrain — une session neuve repart d'ici.** Trois lots commités, images regardées par la direction, aucun agent en cours, aucune fenêtre Godot ouverte.
 - `aa4d6a6` **Versants** : roche dominante dès 30°, litière/galets/limon retirés des pentes, mousse jusqu'à ~45°, bascule dessus/côté resserrée (35°–44°). Le versant de roche sombre de `brine` n'a plus de matière baveuse. Paires : `out/essaim/dir-monde/sol-soir/paires/brine-travers.png`, `brine-versant.png`.
