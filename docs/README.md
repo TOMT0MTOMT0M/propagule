@@ -138,6 +138,7 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [chargement-de-la-rive.md](systemes/chargement-de-la-rive.md) | Étapes du chargement de la rive, mesures | à jour au 22/12/2026 |
 | [la-trame.md](systemes/la-trame.md) | Composition de la créature : règles | à jour au 22/12/2026 |
 | [rive-guide-touches-sons.md](systemes/rive-guide-touches-sons.md) | Guide, touches réassignables et sons de la rive | à jour au 22/12/2026 |
+| [rive-sens-et-regime.md](systemes/rive-sens-et-regime.md) | Sens et régime du corps composé sur la rive ; vue de la Coureuse | à jour au 22/12/2026 |
 | [creatures.md](systemes/creatures.md) | Créatures : page d'entrée | à jour au 22/12/2026 |
 | [creatures-recette.md](systemes/creatures-recette.md) | Recette format 3, bouche, yeux, `compose`, lignes de trame | à jour au 22/12/2026 |
 | [creatures-sens.md](systemes/creatures-sens.md) | Vue et bouche mesurées sur le corps | à jour au 22/12/2026 |

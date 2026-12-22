@@ -129,7 +129,9 @@ func _answer(choices: Dictionary) -> void:
 
 
 ## À appeler après chaque `ShoreSim.begin`. `fresh` : premier matin d'une partie neuve.
-static func apply(sim: Object, trame: Dictionary, senses: Dictionary, fresh: bool) -> void:
+static func apply(
+	sim: Object, trame: Dictionary, senses: Dictionary, fresh: bool, carrion := PackedVector2Array()
+) -> void:
 	if trame.is_empty() or senses.is_empty() or not sim.has_method("set_build"):
 		return
 	# Le JSON de la sauvegarde rend des flottants : le pont veut des entiers.
@@ -144,7 +146,7 @@ static func apply(sim: Object, trame: Dictionary, senses: Dictionary, fresh: boo
 		"senses": ClassDB.class_call_static("TrameSim", "sharpen", leanings, senses),
 		"upkeep": int(trame["upkeep"]),
 		"nests": PackedVector2Array(),
-		"carrion": PackedVector2Array(),
+		"carrion": carrion,
 	}
 	if not sim.set_build(build):
 		push_error("SHORE: set_build refused")

@@ -98,6 +98,21 @@ const LINES := {
 		"times": 3,
 		"text": "Tes voiles planent : élan avec {run}, {jump}, puis maintiens {jump} en l'air"
 	},
+	"meal_carrion":
+	{"rank": 2, "text": "Ce corps ne mange que des plantes. La charogne, c'est pour un omnivore"},
+	"meal_eggs":
+	{"rank": 2, "text": "Ce corps ne mange que des plantes. Les œufs, c'est pour un omnivore"},
+	"meal_bare":
+	{"rank": 2, "text": "Plus rien sur cette plante aujourd'hui. Cherches-en une autre"},
+	"meal_far": {"rank": 2, "text": "Trop loin : approche ta bouche"},
+	"meal_footing": {"rank": 2, "text": "Pose-toi sur la terre ferme pour manger"},
+	"meal_spent": {"rank": 2, "text": "Il ne reste rien de cette carcasse"},
+	"meal_big": {"rank": 2, "text": "Grande bouche : tu vides une plante en deux bouchées"},
+	"meal_small": {"rank": 2, "text": "Petite bouche : quatre bouchées par plante"},
+	"meal_grazer":
+	{"rank": 2, "text": "Brouteur : les plantes te nourrissent mieux, mais elles seules"},
+	"meal_omnivore":
+	{"rank": 2, "text": "Omnivore : les plantes nourrissent moins, la charogne se mange aussi"},
 }
 
 

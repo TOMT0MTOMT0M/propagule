@@ -44,6 +44,8 @@ const GOAL := Membrane.GOAL
 const DANGER := Membrane.DANGER
 ## Cerne des repères posés à même le monde.
 const SHADE := Color(Membrane.SHADE, 0.55)
+## Chasseur seulement perçu : pâle, le rouge-orangé reste à l'avertissement.
+const FAINT := Color(1.0, 0.93, 0.82)
 ## Vésicules de l'état du corps et du jour, en pixels de l'interface.
 const BUBBLE := Vector2(80.0, 106.0)
 const DIAL := Vector2(172.0, 122.0)
@@ -85,6 +87,7 @@ var _font := Fonts.face(&"Value")
 var _goal := Vector2.INF
 var _goal_words := ""
 var _threat := INF
+var _marks: Array[Dictionary] = []
 var _hurt := 0.0
 var _clock := 0.0
 
@@ -197,6 +200,12 @@ func threaten(angle: float) -> void:
 	_threat = angle
 
 
+## Chasseurs perçus sans avertissement : `angle` (0 devant), `near` (0 loin, 1 sur toi),
+## `heard` (entendu sans être vu).
+func perceive(marks: Array[Dictionary]) -> void:
+	_marks = marks
+
+
 func hurt() -> void:
 	_hurt = 1.0
 
@@ -270,6 +279,8 @@ func _draw() -> void:
 		_pulse_edge(14, 0.10 + 0.14 * (0.5 + 0.5 * sin(_clock * 6.0)))
 	if _goal.is_finite():
 		_draw_goal()
+	for mark: Dictionary in _marks:
+		_draw_mark(mark)
 	if is_finite(_threat):
 		_draw_threat()
 
@@ -452,3 +463,25 @@ func _draw_threat() -> void:
 		var line := PackedVector2Array([root + side, root + way * 16.0, root - side])
 		draw_polyline(line, SHADE, 11.0, true)
 		draw_polyline(line, DANGER, 6.0, true)
+
+
+## Un chevron au bord de l'image, qui grossit quand le chasseur approche : plein pour l'œil,
+## en pointillé et plus flou pour l'oreille.
+func _draw_mark(mark: Dictionary) -> void:
+	var way := Vector2.UP.rotated(mark["angle"])
+	# En bas, la marque reste au-dessus de l'invite.
+	var half := size * 0.5 - Vector2(90.0, 90.0 if way.y < 0.0 else 210.0)
+	var root := size * 0.5 + way * half
+	var near: float = mark["near"]
+	var grown := lerpf(0.7, 1.7, near)
+	var side := way.orthogonal() * 22.0 * grown
+	var tip := root + way * 15.0 * grown
+	var ends: Array[Vector2] = [root + side, root - side]
+	for end: Vector2 in ends:
+		if mark["heard"]:
+			var alpha := lerpf(0.4, 0.65, near)
+			draw_dashed_line(end, tip, Color(FAINT, alpha * 0.25), 12.0 * grown, 9.0 * grown)
+			draw_dashed_line(end, tip, Color(FAINT, alpha), 4.0 * grown, 9.0 * grown)
+		else:
+			draw_line(end, tip, SHADE, 9.0 * grown, true)
+			draw_line(end, tip, Color(FAINT, lerpf(0.65, 0.9, near)), 4.5 * grown, true)

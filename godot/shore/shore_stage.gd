@@ -19,6 +19,7 @@ signal loading_progress(ratio: float, label: String)
 const TramePassage := preload("res://game/trame_passage.gd")
 const BroodView := preload("res://shore/brood_view.gd")
 const ShoreCamera := preload("res://shore/shore_camera.gd")
+const ShoreSenses := preload("res://shore/shore_senses.gd")
 const Climate := preload("res://weather/climate.gd")
 const Bindings := preload("res://ui/bindings.gd")
 const Controls := preload("res://shore/controls.gd")
@@ -37,6 +38,7 @@ const Underwater := preload("res://shore/underwater.gd")
 const AirFeel := preload("res://shore/air_feel.gd")
 const NightSky := preload("res://shore/night_sky.gd")
 const Omens := preload("res://shore/shore_omens.gd")
+const ShoreMeal := preload("res://shore/shore_meal.gd")
 const OrphanDrive := preload("res://shore/orphan_drive.gd")
 const ShoreGrass := preload("res://shore/shore_grass.gd")
 ## Avec `--haste`, combien de secondes attendre la chasseuse avant d'abréger le jour quand même.
@@ -180,6 +182,8 @@ var _today: Array = []
 ## La Donne s'applique-t-elle à la journée ouverte ? Pas à une nuit commencée sans elle.
 var _dealt := false
 var _omens: Omens
+var _meal: ShoreMeal
+var _watch: ShoreSenses
 ## Données du matin, gardées entre deux étapes du chargement.
 var _morning := {}
 var _load_ratio := 0.0
@@ -222,6 +226,7 @@ func _ready() -> void:
 		)
 	)
 	_cast = ShoreCast.new()
+	_watch = ShoreSenses.new(self, LINE_SECONDS)
 	land = Land.new()
 	land.deferred_build = true
 	add_child(land)
@@ -586,6 +591,9 @@ func _step_day() -> void:
 	_ambience.connect_weather(land.weather.sky)
 	_omens = Omens.new(self)
 	add_child(_omens)
+	# Le repas s'affiche sur le HUD ; il suit ses propres images.
+	_meal = ShoreMeal.new(self)
+	_hud.add_child(_meal)
 
 
 func _step_player() -> void:
@@ -697,6 +705,7 @@ func _begin_day(saved: PackedByteArray) -> bool:
 	now = _sim.state()
 	now["target"] = 0
 	_show_bare()
+	_meal.morning()
 	return sound
 
 
@@ -1177,13 +1186,7 @@ func _show(_delta: float) -> void:
 			}
 		)
 	)
-	var camera: Camera3D = land.walker.camera
-	var gap := player.motor.position.distance_to(den.place)
-	var wanted: bool = now["hour"] > 0.7 and not now["sheltered"] and gap > 3.0
-	if not wanted or _finished:
-		_hud.point(Vector2.INF, "")
-	else:
-		_hud.point(_on_screen(camera, den.position + Vector3.UP * 2.6), "Gîte  %d m" % roundi(gap))
+	_watch.show()
 	var angle := INF
 	var beast := _cast.body_of(_cast.striking())
 	if (now["mood"] in [3, 4] or beast != null) and not _finished:
@@ -1237,6 +1240,7 @@ func _hear(event: Dictionary) -> void:
 		ShoreSim.ATE:
 			_ambience.chew(&"tendre")
 			_show_bare()
+			_meal.heard(int(event["detail"]))
 			shot_wanted.emit("08-manger", 0.1)
 		ShoreSim.DRANK:
 			_ambience.drink()

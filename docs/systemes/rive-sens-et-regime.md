@@ -1,0 +1,27 @@
+# Rive : sens et régime du corps composé
+
+Ce que les choix de la Trame (régime, bouche, yeux) changent sur la rive, et où c'est affiché. La règle est dans `crates/core_sim/src/shore/build.rs` (sens du joueur, repas) et `crates/core_sim/src/shore.rs` (chasse de la Coureuse) ; Godot n'affiche que ce que `ShoreSim` dit.
+
+## Ce que le joueur perçoit (`godot/shore/shore_senses.gd`)
+
+- `drain_sightings()` : à chaque nouvelle rencontre, une phrase (« Tu aperçois une chasseuse à ta gauche », « Tu entends des pas derrière toi »), un cri, et un coup d'œil de la caméra si le chasseur vu est hors cadre (`shore_camera.gd`, `glance` ; jamais en vol, en plongée, ni si la main tient le regard).
+- `sightings()` et `sight(kind)` : un chevron pâle au bord de l'écran, plein si le chasseur est vu, en pointillé s'il est seulement entendu ; il grossit quand il approche (`shore_hud.gd`, `perceive`). Le rouge-orangé reste à l'avertissement et à la charge.
+- `spotting()` : distance d'où l'on juge les choses, 30 m pour un corps ordinaire, plus loin avec des yeux qui se recouvrent. Le repère « Gîte » reste toujours visible en fin de jour ; sa distance n'est dite que dans cette portée, puis toujours à partir du crépuscule. Ventre sous 40 % : la pousse la plus proche est pointée si elle est dans cette portée.
+- Sans corps composé (partie sans Trame), `sightings()` est vide : aucune marque, aucun changement.
+
+## Le repas (`godot/shore/shore_meal.gd`, textes dans `shore_lines.gd`)
+
+- `bite_pace()` et `bites_per_plant()` : anneau ambre à crans au-dessus de l'invite, un cran par bouchée, coche à la fin. Au premier repas après la Trame, une phrase dit l'effet de la bouche et du régime.
+- Refus dits à l'écran, au plus une fois toutes les 8 s par cause : régime (`refused()` : œufs ou charogne pour un brouteur), plante vide (`bare()`), trop loin (`mouth_reach()`), pas sur la terre ferme, carcasse finie (`picked()`).
+- La charogne de l'événement « carcasse échouée » est donnée à la règle par `TramePassage.apply(..., carrion)`.
+
+## Ce que la Coureuse perçoit (règle, décision 87)
+
+Elle entend (4 m immobile, 8 m au pas, 14 m au trot, 25 m en courant, 2 m baissé) et elle voit : 16 m de jour, 7 m de nuit, moitié moins pour un corps baissé. Sorties du joueur : un couvert, l'eau (sous la surface, ou profonde), le gîte, se baisser dans l'herbe haute, ne pas rester là où elle l'a vu. Piste perdue : elle se replie.
+
+## Limites connues
+
+- La vue de la Coureuse n'est dans le jeu qu'après reconstruction de la DLL du pont (`docs/studio/pont.md`).
+- L'anneau compte les bouchées depuis l'événement `Ate` : il repart de zéro après une reprise de sauvegarde. Sa durée est estimée (3 s divisées par l'allure et le nombre de bouchées).
+- Nids toujours vides, tubercules non posés : `dug()` et le refus des œufs ne se rencontrent pas encore. La carcasse n'a pas de dessin vérifié.
+- `field()` n'est pas montré à l'écran.

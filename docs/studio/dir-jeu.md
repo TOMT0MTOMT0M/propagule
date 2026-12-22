@@ -13,7 +13,13 @@ Décisions 66 à 71. Après les lots 1 à 3, ces deux specs passent devant le re
 
 ## État
 
-État au 22/12 à 19 h 05. Aucun agent en cours, aucune fenêtre Godot à moi. Une session qui repart d'ici lit cette section, puis `docs/ESSAIS.md`.
+État au 22/12 en fin de chantier du soir. Aucun agent en cours, aucune fenêtre Godot à moi. Une session qui repart d'ici lit cette section, puis `docs/ESSAIS.md`.
+
+**Chantier du soir (« les choix de la Trame ont un effet sur la rive »)**, page [rive-sens-et-regime.md](../systemes/rive-sens-et-regime.md), décision 87 :
+
+- Fait et vu au parcours (`out/essaim/dir-jeu-soir/tour2/`, `TOUR: PASS`) : la chasseuse s'annonce avant l'avertissement (phrase vue/entendue avec le côté, chevron pâle au bord, cri, coup d'œil de caméra) ; repas lisible (anneau à crans, phrase d'effet de la bouche et du régime) ; refus de manger dits (régime, plante vide, trop loin, pas sur la terre ferme, carcasse finie) ; distance du gîte et pousse pointée selon `spotting()` ; charogne passée à `set_build`. Fichiers : `shore/shore_senses.gd`, `shore/shore_meal.gd`, `shore_hud.gd`, `shore_camera.gd`, `shore_lines.gd`, `game/trame_passage.gd`.
+- Fait en Rust seulement (`d2b1de8`), **pas dans le jeu tant que la DLL n'est pas refaite** : la Coureuse voit (16 m jour, 7 m nuit), sorties : couvert, eau, gîte, baissé dans l'herbe haute ; piste perdue = repli. Les fonctions du pont non appelées sont les sens du joueur, pas ceux de la chasseuse : il n'y avait pas de « vue existante » à brancher. Après la DLL : rejouer le parcours et vérifier à la main qu'elle ne colle pas.
+- Pas fait : `field()` à l'écran, `dug()` (aucun tubercule posé), œufs (nids vides), dessin de la carcasse non vérifié, `experience`, `touch_loss`, `start_solo_with_rivals`, `deal.set_places`. L'anneau du repas repart de zéro après une reprise de sauvegarde. Rien joué à la main.
 
 **Commité et vérifié** (`VERIFY: PASS` sur 10c48f0 ; parcours complet `TOUR: PASS` à 19 h 00, 23 captures, 0 erreur, `out/essaim/dir-jeu-fin/tour2/`) :
 
@@ -28,7 +34,7 @@ Décisions 66 à 71. Après les lots 1 à 3, ces deux specs passent devant le re
 
 **Restes, par ordre d'intérêt pour Tom** :
 
-1. Chasseuse : elle ne repère qu'au bruit (`NOISE` dans `core_sim/src/shore.rs` : 4 m immobile, 8 m au pas, 14 m au trot, 25 m en courant) ; un joueur immobile la voit rôder à 5-12 m sans réaction ; rien à l'écran ne l'annonce avant l'avertissement ; en repli elle piétine parfois. Règle laissée telle quelle le 22/12 (risque d'ennemis collants) : à décider après l'essai de Tom.
+1. Chasseuse : règle de vue écrite (décision 87), à voir en jeu après la DLL ; en repli elle piétine parfois.
 2. Sens et régime visibles sur la rive : 13 fonctions du pont jamais appelées (`bash scripts/bridge-unused.sh`) : `sightings`, `drain_sightings`, `spotting`, `sight`, `bite_pace`, `bites_per_plant`, `picked`, `refused`, `dug`, `deal.set_places`, plus `start_solo_with_rivals`, `experience`, `touch_loss`. « Rien à faire en vol » et « allures invisibles » (retours de Tom) ne sont pas traités.
 3. Carcasses : `shore_omens.carrion_places()` existe ; `game/trame_passage.gd` doit recevoir `carrion := PackedVector2Array()` en cinquième argument et le passer à `set_build` (`"carrion": carrion`) ; `apply` sort tôt sans Trame. Nids toujours vides.
 4. Trame : pic de 9 s à l'ouverture jamais retrouvé ; 4e lignée pas ouverte ; `breath_wanted` non relié ; le mini-jeu d'inspiration est remplacé par « Inspirer » (décision provisoire, mini-jeu gardé dans `ebb.gd`, drapeau `breath_elsewhere`).

@@ -24,6 +24,11 @@ const LOOK_EASE := 1.2
 const TURN_MOST := 2.4
 ## Au-delà, l'ancre ne glisse plus : le corps a été déplacé d'un coup.
 const LEAP := 6.0
+## Coup d'œil vers un chasseur vu hors cadre : écart laissé avec l'axe, écart au-delà duquel
+## on ne tourne pas (un demi-tour désoriente), et vitesse la plus vive.
+const FRAMED := 0.6
+const GLANCE_MOST := 2.0
+const GLANCE_SPEED := 1.3
 
 var yaw := 0.0
 var pitch := PITCH_REST
@@ -35,6 +40,8 @@ var _den: Den
 var _fov := 0.0
 var _span := 0.0
 var _looked := 99.0
+## Ce qu'il reste à tourner, en radians, positif à droite.
+var _glance := 0.0
 ## Ancre lissée et vitesse estimée du corps.
 var _anchor := Vector3.INF
 var _last := Vector3.ZERO
@@ -82,6 +89,13 @@ func zoom(step: float) -> void:
 	reach = clampf(reach * step, NEAREST, FARTHEST)
 
 
+## `angle` : côté du chasseur, 0 devant, positif à droite. La main sur le regard l'emporte.
+func glance(angle: float) -> void:
+	var off := absf(angle)
+	if off > FRAMED + 0.2 and off <= GLANCE_MOST and _looked > LOOK_HOLD:
+		_glance = signf(angle) * (off - FRAMED)
+
+
 func look_mouse(move: Vector2) -> void:
 	_looked = 0.0
 	var turn := MOUSE_SPEED * float(Controls.option("look_mouse_x", 1.0))
@@ -125,6 +139,7 @@ func follow(
 	_blend(delta, player, resting or brooding, fresh)
 	_track(delta, body, fresh)
 	_recentre(delta, player, autopilot)
+	_turn_to_glance(delta, player)
 
 	var hip := player.plan.hip_height
 	var soar := smoothstep(0.0, 1.0, _soar)
@@ -244,6 +259,19 @@ func _recentre(delta: float, player: Creature, autopilot: bool) -> void:
 		pitch = lerpf(pitch, PITCH_REST, _ease(2.0, delta) * idle)
 	if autopilot and wish != Vector2.ZERO:
 		yaw = lerp_angle(yaw, behind, _ease(1.6, delta))
+
+
+## Glisse vers le chasseur aperçu ; jamais en vol ni en plongée.
+func _turn_to_glance(delta: float, player: Creature) -> void:
+	var able := player.motor
+	var grounded := _borne <= 0.0 and able.air != Creature.Motor.Air.FLIGHT
+	if _looked <= LOOK_HOLD or _still > 0.0 or not grounded:
+		_glance = 0.0
+	if _glance == 0.0:
+		return
+	var step := clampf(_glance * _ease(2.5, delta), -GLANCE_SPEED * delta, GLANCE_SPEED * delta)
+	yaw -= step
+	_glance = 0.0 if absf(_glance) < 0.02 else _glance - step
 
 
 ## Talus et houppiers : on se rapproche et on monte vite, on revient doucement.
