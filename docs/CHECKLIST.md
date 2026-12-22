@@ -2,6 +2,8 @@
 
 État au commit `b0e3079`, le 22 décembre 2026 au matin, **plus un travail non commité sur le vol** (`core_sim/src/shore.rs`, `godot_bridge`) lu tel quel. La version précédente (« hier » dans la synthèse) portait sur `529d4ec`.
 
+Lignes relues le 22 décembre après le lot « écarts » (organes joués, ciel de nuit, jauges, noyade, aube) ; les comptes du tableau final ne sont pas recalculés.
+
 Établie en lisant le code. Ni Godot ni cargo n'ont été lancés : ✅ veut dire « le code est là et branché dans le jeu ou dans une scène », pas « rejoué » ; un test cité n'a pas été relancé.
 
 ## Légende
@@ -34,9 +36,9 @@ Nombre de lignes. Un même sujet revient dans plusieurs sources : les totaux com
 2. **Organes de l'an 6200 sur la créature jouée** (demande 32, décision 35) : voiles d'échine, antennes, leurre et branchies existent dans `organs.gd`, seulement sur les trois corps de démonstration.
 3. **Ponte et choix du petit à l'aube** (spec 008 critère 8, décisions 42 et 51) : la lignée ne change plus une fois à terre.
 4. **Le lieu change la rive** (demande 14) : même relief, mêmes plantes, même chasseuse partout.
-5. **Besoins affichés selon la décision 45** : les trois anneaux sont permanents, la décision les voulait sous 40 % seulement (ou la décision est à changer).
+5. ~~Besoins affichés selon la décision 45~~ : fait le 22 décembre (spec 010).
 6. **Étiage court et première inspiration** (décision 52, spec 008) : le passage est une montée sans geste.
-7. **Événements rares et ciel étoilé visibles sur la rive** (décision 39) : tirés, mais le paysage garde son propre ciel.
+7. ~~Événements rares et ciel étoilé visibles sur la rive~~ : fait le 22 décembre (spec 010).
 8. **Ouverture qui suit le site choisi** (décision 29) : lieu d'arrivée fixe.
 9. **Allures, première mort offerte, courbe des vingt premières minutes** (décision 44, boucle §6).
 10. **Écosystème relié au jeu** (spec 002, décision 24) : `eco_sim` n'a aucun utilisateur.
@@ -407,7 +409,7 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 | ✅ | 7 Mousse sur trois axes | `solid.gdshader` |
 | ✅ | 8 Vraie rive | `water.gdshader` `edge` 0,12 |
 | 🟧 | 9 Nuit qui reste la nuit | lune et liseré (`day_light.gd`, `shore_shine.gd`), exposition 2,0 et ambiance 1,5 ; lisibilité choisie avant la noirceur |
-| 🟧 | 10 Un seul ciel | le paysage garde son ciel : aurores et étoiles du ciel météo n'y apparaissent pas |
+| ✅ | 10 Un seul ciel | la nuit, le ciel du paysage porte étoiles, lune, voie lactée et les phénomènes du ciel météo (`landscape/shaders/sky.gdshader`, `shore/night_sky.gd`) |
 | 🟧 | 11 Éclair depuis le nuage | énergie 1,2 ; forme non vérifiée |
 | 🟧 | 12 Trame et empreintes | `print_depth` et `MEDIUM` ; lisibilité non revue |
 | 🟧 | 13 Écailles bombées | `plate_edge` 0,34 à 0,50 au lieu de 0,10 |
@@ -551,12 +553,12 @@ Les 15 organes étranges :
 | 🟧 | 5 Outres de gaz | sac à gaz pris dans le calcul (spec 005) |
 | 🟧 | 6 Voile de vent | voiles dans la recette ; `set_updraft` existe, rien ne l'appelle |
 | ✅ | 7 Membres en surnombre | le chapelet à dix pattes peut être l'héritière (`families::heir`) |
-| 🟧 | 8 Lanternes commandées | perles lumineuses sur les corps de démonstration seulement (`organs.gd`) ; non commandées |
+| 🟧 | 8 Lanternes commandées | bulbes et leurre sur la créature jouée (`organs.gd`), pâlissent avec la faim ; non commandées |
 | ⬜ | 9 Gorge à échos | aucun code |
 | ⬜ | 10 Fil et toile | aucun code |
 | ⬜ | 11 Venin | aucun code |
 | ⬜ | 12 Grande mue | aucun code |
-| 🟧 | 13 Branchies-plumes | branchies dans le calcul ; visibles sur un corps de démonstration seulement |
+| 🟧 | 13 Branchies-plumes | branchies dans le calcul ; visibles sur la créature jouée selon l'héritage, sans lien avec le calcul |
 | ⬜ | 14 Colonie attelée | aucun code |
 | ⬜ | 15 Corps de pression | aucun code |
 
@@ -607,7 +609,7 @@ Les 15 organes étranges :
 | 🟧 | Six chasseurs (Affût, Coureuse, Éventail, Aplomb, Pilleuse, Rivale) | une seule chasseuse (`families::hunter`) |
 | 🟧 | Dangers : faim, soif, froid, chaleur | faim, soif, froid (`shore.rs`) ; pas de trop chaud |
 | 🟧 | Dangers du monde : tempête, froid, visibilité | froid selon le climat, pluie qui mouille ; tempête et visibilité sans règle |
-| 🟧 | Chute, noyade, maladie, zone irradiée, nuit | noyade et nuit (`shore.rs`) ; ni chute, ni maladie, ni zone irradiée |
+| 🟧 | Chute, noyade, maladie, zone irradiée, nuit | noyade avec marge et alerte, nuit (`shore.rs`) ; ni chute, ni maladie, ni zone irradiée |
 | 🟧 | Règle « tout s'annonce », règle des deux | guide et chevrons ; pas de règle |
 | ✅ | Menu principal | `game/main_menu.gd`, écran d'entrée |
 | 🟧 | Nouvelle lignée (globe, allure, nom) | globe ; ni allure ni nom |
@@ -749,20 +751,20 @@ Les 15 organes étranges :
 | 🟧 | 29 | Ouverture courte, vue selon le site | courte oui, site non |
 | ✅ | 30 | Multijoueur mis de côté | respecté |
 | 🟧 | 31 | Os et muscles, compétences, vol et nage | os, muscles, vol et nage en jeu ; creuser et grimper calculés seulement |
-| 🟧 | 32 | Faune étrange de l'an 6200 | voiles, yeux en plus, dix pattes en jeu ; les organes étranges restent sur les corps de démonstration |
+| ✅ | 32 | Faune étrange de l'an 6200 | voiles, yeux en plus, dix pattes, et sur la créature jouée les organes hérités de la cellule : antennes, crête ou voile d'échine, branchies, bulbes, leurre (`creature/scripts/organs.gd` `grow_heritage`) |
 | 🟧 | 33 | Déblocages et complétion | premier lot |
 | ✅ | 34 | Capacités déduites du corps | `Capabilities` règle la créature jouée |
 | 🟧 | 35 | Corps étranges justifiés | document seulement, sauf six pattes |
 | ✅ | 36 | Guide présent tout le jeu, coupable | `guide.gd`, `guide_lines.gd` |
 | 🟧 | 37 | Voix procédurale | voix sur la rive, tirée de la masse et d'un préréglage ; ni régime ni état complet |
 | ✅ | 38 | Polices OFL | `ui/fonts/` |
-| 🟧 | 39 | Météo régionale, conséquences, événements | climat du site sur la rive ; événements rares tirés mais presque invisibles (ciel du paysage) |
+| ✅ | 39 | Météo régionale, conséquences, événements | climat du site sur la rive ; aurore, étoiles filantes et météorite visibles la nuit (`shore/night_sky.gd`, essai `--event=`) |
 | 🟧 | 40 | Cinq âges (provisoire) | deux âges commencés |
 | ⬜ | 41 | Trois souches puis la Disette | aucun code |
 | ⬜ | 42 | Changer de corps par la couvée | aucun code |
 | 🟧 | 43 | Mort d'une créature | la mort ramène le même corps à la rive (décision 55) ; rien n'est perdu |
 | 🟧 | 44 | Dureté, allures | avertissement de 1,8 s ; pas d'allures |
-| 🟧 | 45 | Souffle seul à l'écran | souffle seulement quand il baisse, mais les trois anneaux restent affichés en permanence, contre la décision (`shore_hud.gd` `_draw_needs`) |
+| ✅ | 45 | Souffle seul à l'écran | souffle en permanence, un anneau seulement sous 40 %, le corps le montre avant (`shore_hud.gd`, `shore_stage.gd`) |
 | ⬜ | 46 | Le Legs et les Lamelles | aucun code |
 | ⬜ | 47 | La fin : l'Autre | aucun code |
 | 🟧 | 48 | Sauvegarde automatique | sauvegarde automatique tenue par Godot, une partie, une copie |
@@ -785,7 +787,7 @@ Les numéros renvoient aux décisions.
 | ⬜ | Chasseurs et espèces minimales par site (24) | non fait |
 | 🟧 | Abysses noirs, bioluminescence (25, 19) | lueurs en zones sombres dans le jeu ; noir profond seulement dans `abyss/` |
 | 🟧 | Corps à os et muscles, compétences, vol et nage (31, 34) | vol et nage en jeu ; creuser et grimper absents |
-| 🟧 | Faune étrange de l'an 6200 (32) | quatre plans de corps inédits ; organes de l'an 6200 absents de la créature jouée |
+| ✅ | Faune étrange de l'an 6200 (32) | quatre plans de corps inédits ; organes hérités sur la créature jouée et la chasseuse |
 | 🟧 | Voix des créatures (37) | en jeu sur la rive ; réglée surtout par préréglage |
 | 🟧 | Météo par région avec conséquences (39) | climat du site sur la rive, froid et pluie dans la règle |
 | 🟧 | Détail selon la taille (27) | paysage réglé sur la taille de la créature ; décor de la cellule |

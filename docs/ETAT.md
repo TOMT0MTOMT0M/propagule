@@ -91,13 +91,14 @@ Voir [decisions.md](propositions/decisions.md).
 - **40 à 52** : arc en cinq âges, trois souches, couvée, mort, dureté, écran, Legs, fin, sauvegarde, menu, musique, première nuit, Étiage.
 - **54 à 57** : créature d'environ 19 kg (la [spec 008](specs/008-creature-jouable.md) disait 3 à 6 kg), reprise sur la même rive avec le même corps, jours de plus 15 % plus froids, journée de dix minutes.
 - **Spec 009** (règles de cellule : fenêtre des bouches, contact, surcroît, tempéraments, ébauches, fin, sites) et **spec 010** (assemblage) : toutes les valeurs.
-- **Écart à trancher, 45** : « le souffle seul à l'écran, les jauges sous 40 % » ; la rive affiche ventre, eau et chaleur en permanence.
+- **45** : appliquée telle qu'écrite (souffle seul, anneaux sous 40 %) ; à valider en jouant.
+- **Noyade** (marge de 15 s) : valeurs provisoires dans la spec 010.
 - Les décisions 1 à 39 restent révisables ; la 8 (Godot 4.7.2) est remplacée par l'[ADR 0004](adr/0004-passage-a-godot-4.8.md) (décision 53).
 
 ## Les cinq prochaines choses
 
 1. **Jouer vingt minutes**, clavier puis manette, son allumé, et noter ce qui gêne. Tout le reste se règle là-dessus.
-2. **Dire au joueur qu'il peut voler et plonger** : conseils à l'écran, jauge d'air, caméra qui suit sous l'eau et en vol (reste de la [spec 005](specs/005-corps-et-capacites.md)).
-3. **Donner à la créature jouée les organes de l'an 6200** : voiles d'échine, antennes, leurre et branchies existent, mais seulement dans la scène de démonstration.
+2. **Faire essayer le vol et la plongée** : conseils et bulles d'air sont là, jamais joués à la main.
+3. **Relier les organes visibles aux capacités** : ils suivent l'héritage de la cellule, sans effet propre.
 4. **La ponte et le choix du petit à l'aube** : c'est ce qui manque pour que la lignée continue à terre.
 5. **Que le lieu change la rive** : plantes, eau, danger, et non le seul climat.
