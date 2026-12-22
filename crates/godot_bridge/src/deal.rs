@@ -2,8 +2,8 @@
 //! fait que convertir ; aucune règle ici. Les graines vont sur 64 bits de bout en bout : l'`int`
 //! de Godot en porte les bits tels quels (une graine peut donc s'afficher négative).
 
-use core_sim::deal::{Candidate, Candidates, DayDeal, Deal, DEAL_VERSION};
-use core_sim::shore::Temper;
+use core_sim::deal::{Candidate, Candidates, DayDeal, Deal, Ground, Hunter, Watch, DEAL_VERSION};
+use core_sim::shore::{Kind, Temper};
 use core_sim::sites::site_key;
 use godot::prelude::*;
 
@@ -156,6 +156,40 @@ impl DealSim {
     }
 }
 
+/// Relit un chasseur tel que `describe` le donne. Rien si une clé manque, si un type est faux ou
+/// si un code est inconnu.
+pub(crate) fn hunter_in(dict: &VarDictionary) -> Option<Hunter> {
+    let whole = |key: &str| dict.get(key)?.try_to::<i64>().ok();
+    hunter_of(
+        [whole("kind")?, whole("watch")?, whole("ground")?],
+        whole("body_seed")?,
+        whole("patience")?,
+        whole("enters")?,
+    )
+}
+
+/// `codes` : genre, heures, terrain.
+fn hunter_of(codes: [i64; 3], body_seed: i64, patience: i64, enters: i64) -> Option<Hunter> {
+    let [kind, watch, ground] = codes;
+    Some(Hunter {
+        kind: kind_of(kind)?,
+        body_seed: seed_in(body_seed),
+        watch: *Watch::ALL.get(usize::try_from(watch).ok()?)?,
+        patience: i32::try_from(patience).ok()?,
+        ground: *Ground::ALL.get(usize::try_from(ground).ok()?)?,
+        enters: u32::try_from(enters).ok()?,
+    })
+}
+
+pub(crate) fn kind_of(kind: i64) -> Option<Kind> {
+    match kind {
+        0 => Some(Kind::Runner),
+        1 => Some(Kind::Ambush),
+        2 => Some(Kind::Sky),
+        _ => None,
+    }
+}
+
 /// Les mêmes 64 bits, sans perte.
 fn seed_in(seed: i64) -> u64 {
     seed as u64
@@ -200,6 +234,22 @@ mod tests {
             assert_eq!(draw().seed, seed);
             assert_eq!(draw().fingerprint(), draw().fingerprint());
         }
+    }
+
+    #[test]
+    fn drawn_hunters_read_back_and_unknown_codes_are_refused() {
+        let deal = Deal::draw(7, "low_streets", Temper::Brisk, false).unwrap();
+        for h in &deal.hunters {
+            let codes = [h.kind as i64, h.watch as i64, h.ground as i64];
+            let patience = i64::from(h.patience);
+            let enters = i64::from(h.enters);
+            let read = hunter_of(codes, seed_out(h.body_seed), patience, enters);
+            assert_eq!(read, Some(*h));
+        }
+        for codes in [[3, 0, 0], [0, 4, 0], [0, 0, -1]] {
+            assert_eq!(hunter_of(codes, 1, 100, 1), None);
+        }
+        assert_eq!(hunter_of([0, 0, 0], 1, 100, -1), None);
     }
 
     #[test]

@@ -1,11 +1,16 @@
 //! « La première nuit » pour Godot : `core_sim::shore` à pas fixe. Godot dit où sont les corps
 //! (en mètres), lit l'état et l'affiche ; aucune règle de son côté.
 
+use core_sim::deal::Event;
 use core_sim::shore::{
-    Kind, Phase, Senses, Shore, ShoreConfig, ShoreEvent, Temper, DAWN, DUSK, FULL, NIGHT, STOOP,
+    speed_bounds, Cast, Kind, Phase, Senses, Shore, ShoreConfig, ShoreEvent, Temper, DAWN, DUSK,
+    FULL, NIGHT, STOOP,
 };
 use core_sim::{Vec2, TICK_HZ};
+use godot::builtin::AnyArray;
 use godot::prelude::*;
+
+use crate::deal::{hunter_in, kind_of};
 
 /// Pas joués au plus en un appel : après un gel, le jeu reprend au lieu de rattraper.
 const MAX_STEPS: u32 = 10;
@@ -133,6 +138,33 @@ impl ShoreSim {
         sound
     }
 
+    /// Les chasseurs tirés par la Donne, à redonner après chaque `begin` (reprise comprise : ils
+    /// ne sont pas sauvegardés). Clés, toutes attendues : `hunters` (comme
+    /// `DealSim.describe()["hunters"]`), `drawn_ambush`, `drawn_sky` (l'affichage sait les
+    /// montrer), `ground_bank`, `ground_thicket`, `ground_open`, `ground_height`
+    /// (PackedVector2Array, x et z en mètres ; vide : sans préférence), `gentle` (accueil ou
+    /// Calme), `event` (code de `DealSim.day`, -1 si aucun). Rend faux, sans toucher à la rive,
+    /// s'il n'y a pas de partie ou si le dictionnaire est mal formé.
+    #[func]
+    fn set_cast(&mut self, cast: VarDictionary) -> bool {
+        let Some((shore, cast)) = self.shore.as_mut().zip(cast_in(&cast)) else {
+            return false;
+        };
+        shore.set_cast(cast);
+        true
+    }
+
+    /// Pointes admises pour le corps d'un chasseur (0 Coureuse, 1 Affût, 2 Aplomb) selon celle
+    /// du joueur : (la plus basse, la plus haute), en m/s. Zéro si le genre est inconnu.
+    #[func]
+    fn speed_bounds(kind: i64, player_top: f64) -> Vector2 {
+        let Some(kind) = kind_of(kind) else {
+            return Vector2::ZERO;
+        };
+        let (low, high) = speed_bounds(kind, (player_top * 1_000.0) as i32);
+        Vector2::new(low as f32, high as f32) / 1_000.0
+    }
+
     /// Avance avec les places d'aujourd'hui : `player`, `hunter` (x, z en mètres), `speed` et
     /// `depth` (m), et les drapeaux `running`, `airborne`, `crouching`, `swimming`, `winded`,
     /// `at_water`, `acting`, `raining`, `hunter_winded`, `flying`, et `bank` (x, z : où guetter).
@@ -211,7 +243,8 @@ impl ShoreSim {
     /// `unwashed`, `digging` (0 à 1), `pressing` (menaces à la fois), `fierce` (part de sa pointe que
     /// la Coureuse engage), `mercy`, et `beasts` (Affût, puis Aplomb) : `phase` (0 absent, 1 guette,
     /// 2 avertit, 3 frappe, 4 repart), `at`, `height`, `aim`, `from`, `since` (s), `share` (part de
-    /// l'annonce ou du coup, 0 à 1). `tick` ajoute `target`, `gait` (0 arrêt, 1 pas, 2 trot,
+    /// l'annonce ou du coup, 0 à 1). `awake` (Array[bool] : Coureuse, Affût, Aplomb ; éveillés à
+    /// cette heure), `hunter_eager` (la Coureuse rôde loin : la faire venir au trot). `tick` ajoute `target`, `gait` (0 arrêt, 1 pas, 2 trot,
     /// 3 course), `noise` (m) et `foul` (l'eau d'ici est croupie).
     #[func]
     fn state(&self) -> VarDictionary {
@@ -373,6 +406,10 @@ fn describe(shore: &Shore) -> VarDictionary {
         });
     }
     let cause = shore.outcome().flatten().map_or(-1, |c| c as i64);
+    let awake: Array<bool> = [Kind::Runner, Kind::Ambush, Kind::Sky]
+        .into_iter()
+        .map(|kind| shore.awake(kind))
+        .collect();
     vdict! {
         "hunger" => hunger,
         "thirst" => thirst,
@@ -398,7 +435,41 @@ fn describe(shore: &Shore) -> VarDictionary {
         "fierce" => shore.pressure().fierce as f32 / 100.0,
         "mercy" => shore.mercy(),
         "beasts" => &beasts,
+        "awake" => &awake,
+        "hunter_eager" => shore.hunter_eager(),
     }
+}
+
+/// Le dictionnaire de `set_cast`, converti en entier ou pas du tout.
+fn cast_in(dict: &VarDictionary) -> Option<Cast> {
+    let flag = |key: &str| dict.get(key)?.try_to::<bool>().ok();
+    let spots = |key: &str| -> Option<Vec<Vec2>> {
+        let list = dict.get(key)?.try_to::<PackedVector2Array>().ok()?;
+        Some(list.as_slice().iter().map(|p| millimetres(*p)).collect())
+    };
+    // Tableau typé (`describe`) ou non.
+    let list = dict.get("hunters")?.try_to::<AnyArray>().ok()?;
+    let hunters = list
+        .iter_shared()
+        .map(|h| hunter_in(&h.try_to::<VarDictionary>().ok()?))
+        .collect::<Option<Vec<_>>>()?;
+    let event = match dict.get("event")?.try_to::<i64>().ok()? {
+        -1 => None,
+        code => Some(*Event::ALL.get(usize::try_from(code).ok()?)?),
+    };
+    Some(Cast {
+        hunters,
+        drawn: [flag("drawn_ambush")?, flag("drawn_sky")?],
+        // Dans l'ordre des codes de `Ground`.
+        grounds: [
+            spots("ground_bank")?,
+            spots("ground_thicket")?,
+            spots("ground_open")?,
+            spots("ground_height")?,
+        ],
+        gentle: flag("gentle")?,
+        event,
+    })
 }
 
 fn millimetres(v: Vector2) -> Vec2 {
