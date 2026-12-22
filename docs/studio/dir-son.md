@@ -12,6 +12,15 @@ Ligne de goût (Tom a jugé la première version « slop ») : sobre, peu de cou
 - Trois banques séparées (`sound_bank.gd`, `ambience_bank.gd`, `music_bank.gd`), caches dans `user://`.
 - Attente : feu vert du producteur avant tout agent de code.
 
+## En cours (à relire d'abord si la session a été coupée)
+
+- Feu vert reçu le 22/12. Consigne : enchaîner les lots sans attendre, tableau à jour à chaque lot ; pour 19 h 45 tout commité, aucun agent en cours, fenêtres Godot fermées, note finale au producteur.
+- Lot 1 (musique) : agent lancé, écrit dans `godot/audio/music/**`. Non commité tant que non relu.
+- Lot 3 (sons de la rive) : agent lancé, écrit dans `godot/audio/ambience/**`. Non commité tant que non relu.
+- Lot 2 (banque et mixage) : part quand le lot 1 est commité.
+- Reprise après coupure : `git status godot/audio` montre ce que les agents ont laissé ; relire, exporter les extraits dans `out/studio/son/`, `bash scripts/verify.sh`, commiter.
+- À prévoir : `dir-jeu` ralentit la phase cellule ; réaccorder ensuite les sons de la cellule liés à la vitesse.
+
 ## Maintenant (trois premiers lots, briefs prêts)
 
 ### Lot 1 — La musique présente dès le menu, et sur la mesure
