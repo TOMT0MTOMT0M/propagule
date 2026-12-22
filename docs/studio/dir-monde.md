@@ -2,7 +2,7 @@
 
 Périmètre d'écriture : `godot/landscape/**`, `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, rendu de la cellule. Charte : [README.md](README.md).
 
-Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, avant le feu vert.
+Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, avant le feu vert (retour de Tom sur les textures intégré).
 
 ## État
 
@@ -12,7 +12,18 @@ Images jugées au départ :
 - `out/essaim/vague-10/sites/planche-sites.png` : les dix vues d'arrivée (2ᵉ colonne) sont le même lac, même cadrage, même soleil ; seule la teinte du sol change. Les rives (3ᵉ colonne) se distinguent bien. Abri de glace (Mare de Fonte) : bleu saturé, lisse, fait jouet. Sel du Lagon Blanc : éclats trop nets, posés sur l'herbe.
 - `out/essaim/vague-10/neige/planche-neige.png` : sillons et pas convaincants ; neige projetée en gros carrés blancs ; herbe enneigée d'un blanc uniforme, sans brins qui dépassent ni variation ; fond des mares en taches sombres répétées ; image d'ensemble molle (3D calculée à 67 %).
 
-## Maintenant (trois premiers lots, périmètres disjoints)
+## Maintenant (lot T d'abord, puis M1 à M3 ; trois agents au plus, périmètres disjoints)
+
+### Lot T : textures (critique principale de Tom, en tête)
+Étude : [docs/references/textures.md](../references/textures.md). Classé par gain sur effort. Fichiers : `landscape/shaders/terrain.gdshader`, `solid.gdshader`, `glsl_textures.gd`, `matter.gd`.
+1. **Correctifs** : tourner les normales du second échantillon (`terrain.gdshader:50-51`), relief à 1,0 (`:127`), raccord de la roche sur les pentes (`:101-103`). Effort : 1 h.
+2. **Mélange par hauteur** entre les deux échelles et entre les trois axes des roches ; second échantillon départagé par un bruit au lieu du 30/70 fixe. 2 h.
+3. **Pavage par hexagones** (Mikkelsen, MIT, à noter dans `THIRD_PARTY.md`) dans `sample_flat`. 3 h.
+4. **Variation large** (teinte, clarté, rugosité) sur sol et roches ; **normales de détail** de près pour toutes les tailles. 2 h.
+5. **Matières complètes** (hauteur, occlusion, rugosité) pour sel, glace, neige, mousse, rouille ; matières CC0 pour sable, vase, cendre, boue. 3 h.
+6. **Parallaxe** sur roche et galets sous 6 m, à juger sur image et mesure. 3 h.
+- **Fini quand** : paires avant/après au ras du sol, à hauteur de créature et en vol, où l'on ne retrouve plus la tuile ; `juge` une fois.
+- **Agent** : `render-dev` (Sonnet), seul sur `terrain.gdshader` : M1 n'y touche qu'après les étapes 1 à 3.
 
 ### Lot M1 : un seul moteur de traces, pour tous les sols et tous les corps
 - **But** : la carte de `snow/snow_map.gd` (capsules, pattes, souffles, 1024², fenêtre repliée) devient le moteur unique. Chaque matière la lit à sa façon : neige (creux profond, bourrelet), boue et vase (creux qui garde l'eau, bords luisants), sable (creux net qui s'éboule), mousse (tassée, qui se relève lentement), herbe couchée, cendre (creux clair sur fond sombre, bouffée).
@@ -28,7 +39,8 @@ Images jugées au départ :
 - Traits de pluie épais et blancs → fins, gris translucides, étirés par la vitesse, estompés au loin (`weather/renderer.gd`, `weather/shaders/`).
 - Fond des mares en taches sombres répétées → fond continu (galets, limon, dégradé de profondeur) (`landscape/shaders/water.gdshader` et le fond du terrain sous l'eau).
 - **Références** : `/reference` avant (pluie photographiée, poudreuse projetée, herbe sous la neige, fond de mare).
-- **Fini quand** : quatre paires avant/après, jugées une fois par le `juge`.
+- Traînée blanche très vive sur l'eau (`out/essaim/vague-10/rive/tour2/0day2.png`) : reflet du soleil resté à pleine force sous ciel couvert et pluie → l'atténuer par la couverture nuageuse et la pluie (`water.gdshader`). Même image : arbres pixelisés dans la brume (voir « Netteté »).
+- **Fini quand** : cinq paires avant/après, jugées une fois par le `juge`.
 - **Agent** : `render-dev` (Sonnet). Disjoint de M1 : M2 ne touche ni `snow_map.gd`, ni `snow.gd`, ni `terrain.gdshader`, ni `trail.gd`.
 
 ### Lot M3 : sites — arrivées distinctes, abri de glace, sel
@@ -37,6 +49,22 @@ Images jugées au départ :
 - Cristaux de sel trop nets → croûte irrégulière, bords fondus dans le sol, polygones de dessiccation, éclat discret (`landscape/features.gd`, `matter.gd` côté sel seulement, en accord avec M1 : M1 passe d'abord sur `matter.gd`, sinon M3 n'y touche pas).
 - **Fini quand** : nouvelle planche des dix sites où l'on reconnaît chaque arrivée sans lire le nom.
 - **Agent** : `render-dev` (Sonnet).
+
+## Chaque partie différente : ce que le monde peut tirer de la graine
+
+Pour la spec du tirage par partie (`dir-jeu`). Le directeur (`weather/director.gd:51`, `setup(seed_value, …)`) tire déjà tout d'un seul générateur ; il suffit que la graine vienne de la partie. À porter en Rust à terme (spec 006).
+
+| Tiré de la graine | Déjà là | À ajouter |
+|---|---|---|
+| Suite des temps (table par site et saison, `climate.gd`), direction du vent | oui | — |
+| Foudre : instants, distance, direction | oui | — |
+| Événements rares : aurore, étoile filante, pluie d'étoiles, météorite, halo, arc-en-ciel (`:210-230`) | oui | — |
+| Jour de l'année et heure d'arrivée | paramètres fixes (jour 100, 16 h) | tirés : saison, longueur du jour, lune |
+| « Temps fort » de la partie | non | un événement marquant garanti par partie, tiré parmi : orage sur la première nuit, crue, première neige, brume épaisse, gel de la mare, canicule et étiage, aurore |
+| Position du gîte, des plantes, du lieu caché, congères, niveau de l'eau | fixes par site | petites variantes par graine, le relief restant le même |
+| Chute de météorite, arbre foudroyé, branche tombée | météorite seule | traces durables au sol, visibles le lendemain |
+
+Règle proposée : la graine de la partie donne une graine météo, une graine d'événements et une graine de semis, séparées, pour qu'un changement de l'une ne décale pas les autres.
 
 ## Ensuite
 
@@ -63,6 +91,7 @@ Images jugées au départ :
 | `dir-technique` | Quel niveau de qualité par défaut (échelle 3D de « eleve ») ; accord pour faire moi-même les optimisations rapides de mes fichiers, elle mesure | à envoyer au feu vert |
 | `dir-jeu` | Dans `godot/shore/**` : inscrire chaque corps (joueur, chasseuse, bêtes) au moteur de traces au lieu des listes à la main (`shore_stage.gd:767`, `shore_shine.gd:36`) ; appeler le sillage depuis `_carry` (`shore_stage.gd:677`) | à envoyer au feu vert |
 | `dir-creatures` | Lire une humidité de peau dans `skin.gdshader` (`:43`, `:329`) ; capsules mesurées sur la chair (`flesh.gd:18-22`) pour creuser la neige | à envoyer au feu vert |
+| `dir-jeu` | Spec du tirage par partie : reprendre le tableau « Chaque partie différente » ci-dessus ; me donner la graine de partie à l'entrée de `weather/director.gd` | à envoyer |
 | `dir-son` | Rien pour l'instant (plus tard : un signal « pas dans telle matière » pour les sons de pas) | — |
 
 ## Demandes reçues
@@ -72,6 +101,7 @@ Aucune.
 ## Fait
 
 - 22/12 : lecture de la charte, de l'état, de la spec 006 et des notes d'optimisation ; deux planches jugées ; tableau écrit.
+- 22/12 : étude des textures (`docs/references/textures.md`), lot T en tête, tirage par graine préparé, traînée blanche ajoutée aux défauts. Recherche seule, aucun code.
 
 ## Notes au producteur
 
