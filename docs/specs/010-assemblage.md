@@ -42,12 +42,24 @@ créature, aube ou mort, puis un jour de plus.
 - Essais : `--sky=clear|rain|snow|thunder`, `--hour=N` (1 crépuscule, 2 nuit), `--prowl` (chasseuse
   tout près), `--resume`.
 
+## Vol et plongée sur la rive
+
+Valeurs provisoires, personne n'a encore joué à la main.
+
+- Vue : en vol elle recule (envergure), s'ouvre avec la vitesse (champ + 4 à 18°), gîte un peu en virage (0,22 de l'inclinaison) et se recale derrière le corps après 1,2 s sans toucher au regard. En plongée elle passe sous la surface (`shore/underwater.gd`).
+- Arbres : en vol, les houppiers (72 % de leur largeur) et les troncs se contournent d'eux-mêmes au dernier moment, sinon se heurtent et coûtent jusqu'à 60 % de la vitesse. Le relief ne se traverse pas.
+- Chasseuse (`core_sim::shore`) : elle ne suit pas une proie portée par ses voiles. Elle va la guetter sur la berge la plus proche (7 m en retrait), puis à 8 m de l'entrée du gîte, en changeant toutes les 25 s. Une charge cesse au décollage et compte comme une fuite réussie.
+- On se pose pour manger, boire et dormir (aucune action en l'air). Battre coûte du souffle ; à sec dans l'eau, on se noie.
+- Gros temps : pluie au-delà de 0,3 et vent au-delà de 3 m/s gênent le vol (le battement coûte jusqu'à 2,2 fois plus, planer repose moins, rafales et air qui descend).
+- Guide : une leçon à la fois, avec la touche et le bouton en bas (élan et saut, battre, planer, piquer, souffle court, plonger, remonter).
+- Essai : `--start=creature --autoplay --flight --shots=<dossier>` (envol, bosquet, piqué, plongée, sortie, pose).
+
 ## Reste à faire
 
 - Toutes les valeurs sont provisoires : personne n'a encore joué à la main.
 - Le relief est le même pour tous les lieux ; seuls le climat et le ciel changent.
 - `experience` et `touch_loss` sont lus par le pont mais pas affichés.
 - La lignée ne pond pas encore (spec 008) : une mort ramène la même créature.
-- Le vol reste à part : il faut l'état de vol dans `walker.rs`, le voile dans la peau et la pose
-  d'aile (spec 005, « Pour brancher le reste »).
+- En vol, la chasseuse ne tente rien d'autre que le guet : pas d'attaque au décollage.
+- Voiles sans rayons (planeur à patagium) : dessinées, pas déployées.
 - En ligne : le bilan et la rive ne passent pas par le protocole.

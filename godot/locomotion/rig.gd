@@ -894,7 +894,11 @@ func _pose_wings(motor: Motor, delta: float) -> void:
 		var base := _turned[wing.trunk]
 		var depth := 0
 		for i in wing.spar:
-			_pose_wing_bone(wing, i, base, motor, depth * 0.35, [1.50, 1.25][mini(depth, 1)], 0.5)
+			# Repliée, l'aile se plie en Z : l'avant-bras revient vers l'avant et les rayons
+			# partent d'autant moins loin derrière le corps.
+			var zed := smoothstep(0.65, 1.0, 1.0 - _open)
+			var elbow := 1.42 if depth == 0 else lerpf(1.25, -1.35, zed)
+			_pose_wing_bone(wing, i, base, motor, depth * 0.35, elbow, 0.5)
 			depth += 1
 		for r in wing.rays.size():
 			var last := float(r) / maxi(wing.rays.size() - 1, 1)
@@ -927,7 +931,9 @@ func _pose_wing_bone(
 	raised += motor.flap * size * beat * lerpf(0.65, 1.0, reach)
 	raised *= _open
 	# Au repos, le plan de la voile bascule contre le flanc.
-	raised -= 0.95 * fold * reach
+	# Au sec les voiles se dressent au-dessus du dos, minces vues de derrière : le corps reste
+	# visible. Dans l'eau elles se couchent le long des flancs.
+	raised += fold * reach * lerpf(1.2, -0.45, _wet)
 	var feather := -0.20 * motor.brake + 0.20 * motor.flap * sin(phase)
 	var way := (
 		Basis(Vector3.BACK, wing.side * raised)

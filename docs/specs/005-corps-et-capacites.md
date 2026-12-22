@@ -92,11 +92,9 @@ Coups de pouce de jeu, à régler : poussée des battements × 1,5 (`THRUST_AID`
 
 **Reste**
 
-- Caméra de la rive : elle reste au-dessus de l'eau quand le corps plonge, et ne prend pas de recul en vol. `Creature.travel()` donne de quoi la régler.
-- Conseils à l'écran pour voler et plonger ; jauge d'air.
-- Équilibre : une héritière qui vole échappe à la chasseuse tant qu'elle a du souffle. La dalle et l'éventail courent moins vite que l'ancienne héritière.
-- Vent et thermiques : `set_updraft` existe, rien ne l'appelle encore.
-- Collisions en vol : au-dessus de 8 m, les arbres sont traversés.
+- Caméra, conseils, équilibre et collisions en vol sur la rive : faits, voir la spec 010.
+- La dalle et l'éventail courent moins vite que l'ancienne héritière.
+- Thermiques : la rive n'envoie à `set_updraft` que les rafales du gros temps.
 - Les voiles sans rayons (planeur à patagium) se dessinent, mais ne se déploient pas encore.
 
 **Creuser** : `Capabilities::dig` donne déjà la pression des griffes et la vitesse par sol. Il manque la nature du sol sous le corps, un terrain qui se déforme (la hauteur de la rive est une grille fixe, la collision aussi), un état « creuse » dans `walker.rs` et le geste des pattes avant dans `rig.gd`.

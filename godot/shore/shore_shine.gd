@@ -124,8 +124,13 @@ func _ground_bodies() -> void:
 		var ground: float = _shore.land.ground.height(at.x, at.y)
 		var hip: float = body.plan.hip_height
 		var high: float = body.rig.pose[0].origin.y - ground
-		_shades[i].visible = _shore.land.depth_at(at) < 0.05 and high < hip * 3.0
-		_shades[i].size = Vector3(hip * 1.5, maxf(hip * 0.7, 0.25), hip * 2.8)
+		# En vol, l'ombre s'élargit aux voiles et pâlit avec la hauteur : elle dit où l'on est.
+		var aloft: float = 1.0 if body.motor.flying else 0.0
+		var reach: float = hip * 3.0 + 25.0 * aloft
+		_shades[i].visible = _shore.land.depth_at(at) < 0.05 and high < reach
+		var wide: float = lerpf(hip * 1.5, body.span() * 0.8, aloft)
+		_shades[i].size = Vector3(wide, maxf(hip * 0.9, 0.35), hip * 2.8)
+		_shades[i].albedo_mix = 1.0 - 0.7 * aloft * clampf(high / reach, 0.0, 1.0)
 		_shades[i].global_transform = Transform3D(
 			Basis(Vector3.UP, atan2(body.motor.forward().x, body.motor.forward().y)),
 			Vector3(at.x, ground, at.y)

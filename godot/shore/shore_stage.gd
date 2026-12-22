@@ -25,6 +25,7 @@ const Lines := preload("res://shore/shore_lines.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const Pilot := preload("res://shore/shore_pilot.gd")
 const Underwater := preload("res://shore/underwater.gd")
+const AirFeel := preload("res://shore/air_feel.gd")
 const AMBIENCE := preload("res://audio/ambience/world_ambience.tscn")
 
 ## Noms du climat, dans l'ordre de `sites.gd`.
@@ -116,7 +117,14 @@ var _rush := 0.0
 var _fov := 0.0
 var _looked := 99.0
 var _span := 0.0
+## Ce que le joueur a déjà fait en vol et dans l'eau, et la dernière leçon dite.
+var _flapped := 0.0
+var _glided := 0.0
+var _stooped := false
+var _dived := false
+var _lesson := ""
 var _water: Underwater
+var _feel: AirFeel
 var _bumped := 0.0
 var _time := 0.0
 var _finished := false
@@ -149,6 +157,8 @@ func _ready() -> void:
 	land.settle(leg, leg * 2.1)
 	_water = Underwater.new(self)
 	add_child(_water)
+	_feel = AirFeel.new(self)
+	add_child(_feel)
 	add_child(den)
 	den.build(land)
 	_set_weather()
@@ -349,6 +359,7 @@ func _advance(delta: float) -> void:
 	_light.apply(now["hour"])
 	_move_camera(delta)
 	_water.watch(delta, _light.night)
+	_feel.follow(delta)
 	_show(delta)
 	_advise(delta)
 	_since_save += delta
@@ -499,6 +510,9 @@ func _carry(body: Creature, delta: float) -> void:
 		var force := clampf(body.motor.speed / 5.0, 0.1, 1.0)
 		land.splash(surface, force)
 		_ambience.footstep("eau", body.motor.mass * (1.0 + 3.0 * force))
+	elif not in_water and _wet.get(body, false) and body.motor.air == Creature.Motor.Air.FLIGHT:
+		land.splash(Vector3(at.x, land.water_level(at.y), at.y), 0.45)
+		_ambience.footstep("eau", body.motor.mass * 1.5)
 	_wet[body] = in_water
 
 
@@ -528,6 +542,8 @@ func _meet_trees(body: Creature, delta: float) -> void:
 	if _bumped <= 0.0 and head_on > 0.25:
 		_bumped = BUMP_AGAIN
 		body.body.bump(1.0 - 0.6 * head_on, under)
+		if options.has("autoplay"):
+			print("SHORE: %5.1f s  bump %.2f at %.1f m" % [_time, head_on, able.altitude])
 		if body == player:
 			_shake = maxf(_shake, 0.35 + 0.4 * head_on)
 			_ambience.footstep("herbe", able.mass * (1.0 + 2.0 * head_on))
@@ -645,11 +661,13 @@ func _move_camera(delta: float) -> void:
 		turn = Basis.looking_at(target - eye)
 	else:
 		# Un talus entre l'œil et le corps : on monte au-dessus et on plonge le regard.
-		var lift := 0.0
-		for part: float in [0.2, 0.4, 0.6, 0.8]:
-			var spot := target.lerp(eye, part)
-			var over: float = land.ground.height(spot.x, spot.z) + 0.15 - spot.y
-			lift = maxf(lift, over / part)
+		var lift := _rise_over(target, eye)
+		# Trop haut à monter : on se rapproche plutôt que de regarder le sol d'en haut.
+		for k in 4:
+			if lift <= 0.3 * eye.distance_to(target):
+				break
+			eye = target.lerp(eye, 0.75)
+			lift = _rise_over(target, eye)
 		if lift > 0.02:
 			eye.y += lift
 			turn = Basis.looking_at(target - eye)
@@ -659,12 +677,14 @@ func _move_camera(delta: float) -> void:
 	for k in 6:
 		if land.crown_push(eye, 0.2) == Vector2.ZERO:
 			break
-		eye = eye.lerp(target, 0.2)
+		# Par-dessus d'abord : se coller au corps le ferait sortir du cadre.
+		eye = eye.lerp(target, 0.12) + Vector3.UP * 0.35 * soar
 	if not _eye.is_finite():
 		_eye = eye
 	# La vue suit la distance au corps plutôt que sa place : lancé, il ne sort pas du cadre.
 	var rate := 2.0 if now["resting"] else lerpf(11.0, 5.0, soar)
-	_eye += (body - _trail) * (soar if _trail.is_finite() else 0.0)
+	if _trail.is_finite():
+		_eye += (body - _trail) * soar
 	_trail = body
 	_eye = _eye.lerp(eye, 1.0 - exp(-rate * delta))
 	_cross_surface()
@@ -678,6 +698,16 @@ func _move_camera(delta: float) -> void:
 	basis_now = Basis.looking_at(-basis_now.z) * Basis(Vector3.BACK, _roll)
 	camera.fov = _fov + soar * (4.0 + 14.0 * _rush)
 	camera.global_transform = Transform3D(basis_now, _eye + turn * jolt)
+
+
+## De combien lever l'œil pour voir le corps par-dessus le relief.
+func _rise_over(target: Vector3, eye: Vector3) -> float:
+	var lift := 0.0
+	for part: float in [0.2, 0.4, 0.6, 0.8]:
+		var spot := target.lerp(eye, part)
+		var over: float = land.ground.height(spot.x, spot.z) + 0.15 - spot.y
+		lift = maxf(lift, over / part)
+	return lift
 
 
 ## En vol, la vue se recale derrière le corps tant que le joueur ne regarde pas ailleurs.
@@ -724,7 +754,7 @@ func _cross_surface() -> void:
 
 
 func _show(_delta: float) -> void:
-	_hud.show_state(now, player.motor.breath)
+	_hud.show_state(now, player.motor.breath, player.motor.lungs)
 	var camera: Camera3D = land.walker.camera
 	var gap := player.motor.position.distance_to(den.place)
 	var wanted: bool = now["hour"] > 0.7 and not now["sheltered"] and gap > 3.0
@@ -855,17 +885,60 @@ func _say(id: String) -> void:
 		print("SHORE: %5.1f s  %s" % [_time, words])
 
 
+## Le vol et la plongée, au moment où le geste sert : une ligne, et sa touche en bas.
+func _coach(delta: float) -> String:
+	var able := player.motor
+	var flies := able.flight in ["Flap", "Hover", "Burst"]
+	if able.flying:
+		_flapped += delta * float(able.flap > 0.5)
+		_glided += delta * float(able.flap < 0.2 and able.tuck < 0.3)
+		_stooped = _stooped or able.tuck > 0.5
+	_dived = _dived or able.under
+	if able.under:
+		return "under"
+	if able.swimming:
+		return "" if _dived else "dive"
+	if not flies or now["sheltered"]:
+		return ""
+	if able.flying:
+		if able.breath < 0.25:
+			return "spent"
+		if land.weather.sky.director.state.rain > 0.5:
+			return "foul"
+		if _flapped < 2.5:
+			return "flap"
+		if _glided < 2.5:
+			return "glide"
+		return "stoop" if not _stooped and able.altitude > 5.0 else ""
+	if _flapped > 0.0:
+		return ""
+	if able.air == Creature.Motor.Air.FLIGHT:
+		return "flap"
+	return "wings" if _time > 5.0 else ""
+
+
 ## Un conseil à la fois, quand rien de plus pressé n'est affiché.
 func _advise(delta: float) -> void:
 	var before := _line_age
 	_line_age += delta
 	if before < LINE_SECONDS and _line_age >= LINE_SECONDS:
 		spoke.emit("", false)
-	if _line_age < LINE_SECONDS + 1.5 or _finished:
+		_hud.coach("", _pad)
+	if _finished:
+		_hud.coach("", _pad)
+		return
+	var lesson := _coach(delta)
+	if not lesson.is_empty() and lesson != _lesson and (_line_age > 1.2 or _line_rank < 2):
+		_say(lesson)
+		if _line_age == 0.0:
+			_lesson = lesson
+			_hud.coach(lesson, _pad)
+	if _line_age < LINE_SECONDS + 1.5:
 		return
 	var hour: float = now["hour"]
 	var checks := [
-		["cold", now["heat"] < 0.6],
+		["drown", player.motor.swimming and player.motor.winded],
+		["cold", now["heat"] < 0.6 and not player.motor.swimming],
 		["swim", player.motor.swimming],
 		["current", _depth(player) > 0.2],
 		["rest", now["target"] == 3 and hour >= 1.0 and not now["resting"]],
@@ -877,7 +950,7 @@ func _advise(delta: float) -> void:
 		["eat", now["target"] == 1],
 		["den", hour > 0.7 and not now["sheltered"]],
 		["wet", now["wet"] and hour >= 1.0 and not now["sheltered"]],
-		["run", _time > 20.0 and not now["sheltered"]],
+		["run", _time > 20.0 and not now["sheltered"] and _flapped == 0.0],
 		["crouch", _time > 45.0 and not now["sheltered"]],
 	]
 	for check: Array in checks:

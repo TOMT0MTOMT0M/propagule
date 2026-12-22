@@ -11,7 +11,16 @@ const Fonts := preload("res://ui/fonts.gd")
 const MARGIN := 44.0
 const LOW := 0.4
 const URGENT := 0.15
-const GAUGES := {&"breath": "Souffle"}
+const GAUGES := {&"breath": "Souffle", &"lungs": "Air"}
+## Leçon du guide : touche, bouton, geste.
+const LESSONS := {
+	"wings": ["Maj", "RT", "Courir"],
+	"flap": ["Espace", "A", "Battre des ailes"],
+	"glide": ["Espace", "A", "Relâcher pour planer"],
+	"stoop": ["Ctrl", "LT", "Piquer"],
+	"dive": ["Ctrl", "LT", "Plonger"],
+	"under": ["Espace", "A", "Remonter"],
+}
 const NEEDS: Array = [[&"hunger", "Ventre"], [&"thirst", "Eau"], [&"heat", "Chaleur"]]
 const RING := 27.0
 const PALE := Color(0.93, 0.96, 0.94)
@@ -34,6 +43,8 @@ var _gauges := {}
 var _alerts := Chips.new([&"wound", &"hunger", &"thirst", &"heat"] as Array[StringName])
 var _prompt := Chips.new([&"act"] as Array[StringName], Control.SIZE_SHRINK_CENTER)
 var _caps := Node2D.new()
+var _lesson := ""
+var _shown := ""
 var _font := Fonts.face(&"Value")
 var _goal := Vector2.INF
 var _goal_words := ""
@@ -59,18 +70,34 @@ func _init() -> void:
 	Membrane.ink(_column, ink)
 	for part: Control in [_column, _alerts, _prompt]:
 		add_child(part)
+	add_child(_caps)
+	_label_caps("E", "X")
+
+
+## La leçon dont la touche s'affiche en bas quand aucune action n'est à portée ; vide : aucune.
+func coach(lesson: String, _pad: bool) -> void:
+	_lesson = lesson if LESSONS.has(lesson) else ""
+
+
+func _label_caps(key: String, pad: String) -> void:
+	if _shown == key + pad:
+		return
+	_shown = key + pad
+	for old in _caps.get_children():
+		_caps.remove_child(old)
+		old.queue_free()
 	var left := 0.0
-	for cap: Keycap in [Keycap.new(&"key", "E"), Keycap.new(&"pad", "X")]:
+	for cap: Keycap in [Keycap.new(&"key", key), Keycap.new(&"pad", pad)]:
 		cap.position.x = left
 		left += cap.width + 8.0
 		_caps.add_child(cap)
 	_caps.set_meta(&"wide", left + 4.0)
-	add_child(_caps)
 
 
-func show_state(state: Dictionary, breath: float) -> void:
+func show_state(state: Dictionary, breath: float, lungs := 1.0) -> void:
 	_state = state
 	_gauge(&"breath", breath, breath < 0.98)
+	_gauge(&"lungs", lungs, lungs < 0.97)
 	_alert(&"wound", "Blessée" if state["wounded"] else "", true)
 	_alert(&"hunger", "Affamée" if state["hunger"] <= URGENT else "", state["hunger"] <= 0.0)
 	_alert(&"thirst", "Assoiffée" if state["thirst"] <= URGENT else "", state["thirst"] <= 0.0)
@@ -78,6 +105,12 @@ func show_state(state: Dictionary, breath: float) -> void:
 	var target: int = state.get("target", 0)
 	if target == 3 and state["hour"] < 1.0:
 		target = 0
+	if target == 0 and not _lesson.is_empty():
+		var lesson: Array = LESSONS[_lesson]
+		_label_caps(lesson[0], lesson[1])
+		_prompt.say(&"act", lesson[2])
+		return
+	_label_caps("E", "X")
 	_prompt.say(&"act", ACTIONS[target])
 
 

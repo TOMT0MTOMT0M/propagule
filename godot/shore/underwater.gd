@@ -38,7 +38,7 @@ void fragment() {
 	float waver = 0.55 + 0.45 * sin(TIME * 0.9 + at.x * 2.1 + at.z * 1.7)
 			* sin(TIME * 0.57 + at.z * 3.3);
 	float near_ = smoothstep(0.3, 1.6, length(at - CAMERA_POSITION_WORLD));
-	ALBEDO = vec3(0.35, 0.85, 0.75) * pow(across, 2.2) * down * waver * near_ * 0.085 * power;
+	ALBEDO = vec3(0.35, 0.85, 0.75) * pow(across, 3.0) * down * waver * near_ * 0.05 * power;
 }
 """
 
@@ -77,7 +77,7 @@ func _ready() -> void:
 	_shaft.shader = shaft
 	for i in SHAFTS:
 		var quad := QuadMesh.new()
-		quad.size = Vector2(0.22 + 0.3 * fposmod(i * 0.618, 1.0), 2.6)
+		quad.size = Vector2(0.5 + 0.7 * fposmod(i * 0.618, 1.0), 2.6)
 		quad.center_offset = Vector3(0.0, -1.3, 0.0)
 		quad.material = _shaft
 		var ray := MeshInstance3D.new()
@@ -143,7 +143,7 @@ func watch(_delta: float, night: float) -> void:
 		var spot := spread + cell.round() * 7.0
 		var ray := _shafts[i]
 		ray.global_position = Vector3(spot.x, level - 0.02, spot.y)
-		ray.rotation = Vector3(0.0, yaw, 0.16 * sin(_clock * 0.3 + i))
+		ray.rotation = Vector3(0.0, yaw, 0.42 + 0.08 * sin(_clock * 0.3 + i))
 
 
 func _switch(sunk: bool) -> void:

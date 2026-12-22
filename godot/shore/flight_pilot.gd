@@ -50,15 +50,18 @@ func steer(stage: Node, delta: float) -> void:
 		"woods":
 			# Au milieu des houppiers : ni trop haut pour les éviter, ni au sol.
 			wish = (_grove - at).normalized()
-			flap = able.altitude < 7.0 or able.airspeed < 6.0
+			# Arrivé près du bosquet, on louvoie entre les houppiers.
+			if at.distance_to(_grove) < 30.0:
+				wish = wish.rotated(0.5 * sin(_since * 2.0))
+			flap = able.altitude < 6.0 or able.airspeed < 6.0
 			climb = 0.7 if able.altitude < 5.0 else (-0.5 if able.altitude > 8.0 else 0.0)
-			if at.distance_to(_grove) < 5.0 or _since > 10.0:
+			if at.distance_to(_grove) < 8.0 or _since > 9.0:
 				_next("rise")
 		"rise":
 			flap = true
 			climb = 1.0
 			wish = (_deep - at).normalized()
-			if able.altitude > 18.0 or _since > 5.0:
+			if able.altitude > 13.0 or _since > 3.5 or able.breath < 0.15:
 				_next("stoop")
 		"stoop":
 			var gap := at.distance_to(_deep)
@@ -75,7 +78,7 @@ func steer(stage: Node, delta: float) -> void:
 		"walk_in":
 			wish = (_deep - at).normalized()
 			climb = -1.0 if able.swimming else 0.0
-			if able.under or _since > 10.0:
+			if able.under or _since > 25.0:
 				_next("under")
 		"under":
 			run = false
@@ -91,11 +94,12 @@ func steer(stage: Node, delta: float) -> void:
 			climb = 1.0
 			if _since < 0.1:
 				jump = true
-			if (able.flying and able.altitude > 6.0) or _since > 8.0:
+			if (able.flying and able.altitude > 6.0) or _since > 5.0:
 				_next("home")
 		"home":
-			var bank := Vector2(stage.land.ground.river_x(at.y + 12.0), at.y + 12.0)
-			bank.x += stage.land.ground.river_half(bank.y) + 9.0
+			var ahead := at.y + 4.0 * _turn_side
+			var bank := Vector2(stage.land.ground.river_x(ahead), ahead)
+			bank.x += stage.land.ground.river_half(ahead) + 4.0
 			wish = (bank - at).normalized()
 			flap = able.altitude < 2.5 and able.flying and stage.land.depth_at(at) > 0.02
 			climb = -0.35 if able.altitude > 4.0 else 0.0
@@ -106,6 +110,7 @@ func steer(stage: Node, delta: float) -> void:
 				_next("rest")
 		"rest":
 			run = false
+			flap = false
 			wish = able.forward() if _since < 1.5 else Vector2.ZERO
 			if _since > 4.0:
 				done = true
