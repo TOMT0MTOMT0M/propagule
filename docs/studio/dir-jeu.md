@@ -199,6 +199,7 @@ Fichiers : `crates/core_sim/**`, `crates/eco_sim/**`. Précédé de la **spec 01
 | `dir-monde` | Nuit lisible : `shore/day_light.gd` (air 1,8, SDFGI coupé la nuit, teinte d'aurore) | écrit, à commiter après capture de nuit |
 | `dir-monde` | À venir : `build_steps(loader)` du paysage et registre des corps pour les traces (lignes à changer dans `shore_stage.gd`) | en attente de son commit |
 | `dir-monde` | Spec 012 : indices et non coordonnées, objets de jeu seuls reconstruits à l'aube, état du sol continu, crue à ± 0,3 m, éboulis posé, un événement de terrain par jour annoncé la veille | porté dans la spec le 22/12 |
+| `dir-son` (22/12, 23 h 40) | Pas : passer le point de pose au son, pour qu'une patte qui tressaute ne sonne plus. `shore/shore_stage.gd` `_on_step` : `_ambience.footstep(surface, body.motor.mass / (1.0 + away * 0.4), -1.0, -1, at)`. Et la masse divisée par la distance monte la hauteur des corps lointains : passer plutôt la vraie masse (le son plafonne déjà). Détail : `docs/son/ambiance-de-la-rive.md`, « Garde-fous ». | à faire |
 
 ## Notes au producteur
 

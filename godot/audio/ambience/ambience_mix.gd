@@ -33,12 +33,12 @@ static func loop(owner: Node, stream: AudioStreamWAV, name: StringName) -> Audio
 	return player
 
 
-## Lecture unique ; le lecteur se libère seul.
+## Lecture unique ; le lecteur se libère seul. Rend le lecteur, ou null sans son.
 static func shot(
 	owner: Node, stream: AudioStreamWAV, name: StringName, db: float, pitch := 1.0
-) -> void:
+) -> AudioStreamPlayer:
 	if stream == null:
-		return
+		return null
 	var player := AudioStreamPlayer.new()
 	player.stream = stream
 	player.bus = name
@@ -47,6 +47,7 @@ static func shot(
 	player.finished.connect(player.queue_free)
 	owner.add_child(player)
 	player.play()
+	return player
 
 
 ## Glisse l'amplitude vers `goal` (linéaire) : aucun à-coup, même après un saut dans le temps.

@@ -125,6 +125,30 @@ const EVENT_LOOPS: Array[StringName] = [&"crue", &"brume", &"floraison", &"troup
 const ROCK_VARIANTS := 3
 const FOG_HZ := 1500.0
 const STEP_VARIANTS := 4
+# --- Garde-fous des sons de mouvement (pas, chocs, ailes, neige, frôlements) ---
+## Leur bus : aigus plafonnés et limiteur, puis le bus de l'air.
+const MOVES := &"WorldMoves"
+const MOVE_TOP_HZ := 4500.0
+const MOVE_CEILING_DB := -12.0
+## Lecteurs de mouvement en même temps ; au-delà, le nouveau son est tu.
+const MOVE_VOICES := 8
+## Un pas ne dépasse jamais ce niveau ni cette hauteur, quelle que soit la masse.
+const STEP_MAX_DB := -9.0
+const STEP_MAX_PITCH := 1.2
+## Délai minimal entre deux pas d'une même patte, et entre deux pas dont on ignore la patte.
+const LEG_GAP_MS := 160
+const STEP_GAP_MS := 70
+## Vitesse d'impact (m/s) : rien en dessous de `x`, plein niveau à partir de `y`.
+const STEP_IMPACT := Vector2(0.25, 1.0)
+const STEP_SOFT_DB := -9.0
+## Un pas reposé à moins de tant de mètres d'un pas récent (secondes) n'est pas un pas.
+const STEP_SAME_SPOT := 0.08
+const STEP_SPOT_MEMORY_S := 2.0
+const STEP_SPOTS := 32
+## Au-delà de tant de pas dans la seconde, chaque pas de plus baisse, jusqu'au plancher.
+const STEP_CROWD := 8
+const STEP_CROWD_DB := -1.5
+const STEP_CROWD_FLOOR_DB := -9.0
 const SOUND_SPEED := 343.0
 ## Durée maximale de l'égouttement après une longue pluie (s).
 const DRIP_SPAN := 180.0
@@ -148,6 +172,12 @@ var _next_animal := 6.0
 var _strikes: Array[Array] = []
 var _last_step := -1
 var _dig_at := 0
+var _moves := 0
+var _leg_at := {}
+var _step_at := 0
+## Derniers points de pose : [x, y, z, heure en ms].
+var _step_spots: Array[Vector4] = []
+var _step_times: Array[int] = []
 var _last := {}
 var _snow_wet := 0.0
 var _glide := 0.0
@@ -207,6 +237,13 @@ func _ready() -> void:
 		_call_filters.append(_far_bus(bus))
 		_call_panners.append(_panner(bus))
 	_bed = _far_bus(BED)
+	_far_bus(MOVES).cutoff_hz = MOVE_TOP_HZ
+	var index := AudioServer.get_bus_index(MOVES)
+	if AudioServer.get_bus_effect_count(index) < 2:
+		var limiter := AudioEffectHardLimiter.new()
+		limiter.ceiling_db = MOVE_CEILING_DB
+		limiter.release = 0.1
+		AudioServer.add_bus_effect(index, limiter)
 	_flood = _far_bus(&"WorldFlood")
 	_far_bus(&"WorldSpot")
 	_spot = _panner(&"WorldSpot")
@@ -274,19 +311,62 @@ func thunder(distance: float, loudness: float) -> void:
 	Mix.shot(self, _bank.fetch(name), AIR, db, randf_range(0.85, 1.1))
 
 
-func footstep(surface: String, mass_kg: float) -> void:
+## Un pas. Facultatifs : `impact_speed` (m/s au contact), `leg` (un entier propre à cette patte de
+## ce corps) et `at` (point de pose, en mètres). Avec l'un d'eux, une patte qui tressaute sur place
+## ne s'entend pas.
+func footstep(
+	surface: String, mass_kg: float, impact_speed := -1.0, leg := -1, at := Vector3.INF
+) -> void:
+	var now := Time.get_ticks_msec()
+	if at.is_finite():
+		var fresh := now - int(STEP_SPOT_MEMORY_S * 1000.0)
+		for spot in _step_spots:
+			if spot.w >= fresh and Vector3(spot.x, spot.y, spot.z).distance_to(at) < STEP_SAME_SPOT:
+				return
+		if _step_spots.size() >= STEP_SPOTS:
+			_step_spots.pop_front()
+		_step_spots.append(Vector4(at.x, at.y, at.z, now))
+	var soft := 0.0
+	if impact_speed >= 0.0:
+		if impact_speed < STEP_IMPACT.x:
+			return
+		soft = STEP_SOFT_DB * (1.0 - smoothstep(STEP_IMPACT.x, STEP_IMPACT.y, impact_speed))
+	if leg >= 0:
+		if now - int(_leg_at.get(leg, -LEG_GAP_MS)) < LEG_GAP_MS:
+			return
+		if _leg_at.size() > 256:
+			_leg_at.clear()
+		_leg_at[leg] = now
+	elif now - _step_at < STEP_GAP_MS:
+		return
+	_step_at = now
+	# Trop de pas dans la seconde : les suivants reculent au lieu de s'empiler.
+	while not _step_times.is_empty() and now - _step_times[0] > 1000:
+		_step_times.pop_front()
+	_step_times.append(now)
+	var extra := maxi(_step_times.size() - STEP_CROWD, 0)
+	soft += maxf(STEP_CROWD_DB * extra, STEP_CROWD_FLOOR_DB)
 	if not Voices.SURFACES.has(surface):
 		surface = "herbe"
 	_last_step = (_last_step + 1 + randi() % (STEP_VARIANTS - 1)) % STEP_VARIANTS
 	var mass := maxf(mass_kg, 0.05)
 	# Plus lourd : plus grave et plus fort.
-	var pitch := clampf(pow(mass / 30.0, -0.16), 0.6, 1.7)
-	var db := clampf(-14.0 + 5.0 * log(mass / 30.0) / log(10.0), -28.0, -5.0)
+	var pitch := clampf(pow(mass / 30.0, -0.16), 0.6, STEP_MAX_PITCH)
+	var db := clampf(-14.0 + 5.0 * log(mass / 30.0) / log(10.0), -28.0, STEP_MAX_DB) + soft
 	var family := "neige_mouillee" if surface == "neige" and _snow_wet > 0.5 else surface
-	Mix.shot(self, _bank.fetch("%s_%d" % [family, _last_step]), AIR, db, pitch)
+	_move(_bank.fetch("%s_%d" % [family, _last_step]), MOVES, db, pitch)
 	if mass > 80.0:
 		var weight := clampf(-18.0 + 10.0 * log(mass / 80.0) / log(10.0), -18.0, -4.0)
-		Mix.shot(self, _bank.fetch("thud"), AIR, weight, pitch)
+		_move(_bank.fetch("thud"), MOVES, minf(weight, STEP_MAX_DB) + soft, pitch)
+
+
+## Un son de mouvement : jamais plus de `MOVE_VOICES` à la fois.
+func _move(stream: AudioStreamWAV, bus: StringName, db: float, pitch := 1.0) -> bool:
+	if stream == null or _moves >= MOVE_VOICES:
+		return false
+	_moves += 1
+	Mix.shot(self, stream, bus, db, pitch).finished.connect(func() -> void: _moves -= 1)
+	return true
 
 
 ## Neige sèche (0) qui crisse ou lourde (1) qui s'écrase.
@@ -301,12 +381,12 @@ func snow_dig(force: float) -> void:
 	if now - _dig_at < 160:
 		return
 	_dig_at = now
-	_play("snow_dig", AIR, lerpf(-23.0, -13.0, clampf(force, 0.0, 1.0)))
+	_play("snow_dig", MOVES, lerpf(-23.0, -13.0, clampf(force, 0.0, 1.0)), 1.0, true)
 
 
 ## Neige projetée : la gerbe et sa retombée.
 func snow_throw(force: float) -> void:
-	_play("snow_throw", AIR, lerpf(-22.0, -11.0, clampf(force, 0.0, 1.0)))
+	_play("snow_throw", MOVES, lerpf(-22.0, -11.0, clampf(force, 0.0, 1.0)), 1.0, true)
 
 
 ## Voilure : `&"beat"` (un par battement) ou `&"snap"` (la toile se tend).
@@ -317,7 +397,7 @@ func wing(kind: StringName, force: float) -> void:
 	var hit := clampf(force, 0.0, 1.0)
 	var db := lerpf(-23.0, -12.0, hit) if kind == &"beat" else lerpf(-20.0, -11.0, hit)
 	# Les battements ne se ressemblent jamais : hauteur tirée large.
-	_play("wing_%s" % kind, AIR, db, randf_range(0.88, 1.12))
+	_play("wing_%s" % kind, MOVES, db, randf_range(0.88, 1.12), true)
 
 
 ## Niveau du plané, 0..1 ; reste jusqu'au prochain appel.
@@ -388,14 +468,18 @@ func masking() -> float:
 
 
 ## Une variante différente de la précédente. Faux si le son n'est pas encore prêt.
-func _play(family: String, bus: StringName, db: float, pitch := 1.0) -> bool:
+func _play(family: String, bus: StringName, db: float, pitch := 1.0, move := false) -> bool:
 	var count: int = SHOTS[family]
 	var variant: int = (int(_last.get(family, -1)) + 1 + randi() % (count - 1)) % count
 	var stream := _bank.fetch("%s_%d" % [family, variant])
 	if stream == null:
 		return false
+	if move:
+		if not _move(stream, bus, db, pitch):
+			return false
+	else:
+		Mix.shot(self, stream, bus, db, pitch)
 	_last[family] = variant
-	Mix.shot(self, stream, bus, db, pitch)
 	return true
 
 
@@ -658,13 +742,13 @@ func chew(kind: StringName) -> void:
 ## Le corps se couche : le poids se pose, le souffle se relâche ; la masse (kg) règle la gravité.
 func lie_down(mass_kg: float) -> void:
 	var heft := log(maxf(mass_kg, 0.05) / 30.0) / log(10.0)
-	_play("lie_down", BODY, clampf(-21.0 + 4.0 * heft, -30.0, -15.0), _heft_pitch(mass_kg))
+	_play("lie_down", BODY, clampf(-21.0 + 4.0 * heft, -30.0, -15.0), _heft_pitch(mass_kg), true)
 
 
 ## S'ébrouer en sortant de l'eau.
 func shake(mass_kg: float) -> void:
 	var heft := log(maxf(mass_kg, 0.05) / 30.0) / log(10.0)
-	_play("shake", BODY, clampf(-21.0 + 4.0 * heft, -30.0, -15.0), _heft_pitch(mass_kg))
+	_play("shake", BODY, clampf(-21.0 + 4.0 * heft, -30.0, -15.0), _heft_pitch(mass_kg), true)
 
 
 ## Atterrissage : masse (kg) et vitesse verticale au contact (m/s). Sous 0,3 m/s : rien.
@@ -673,14 +757,14 @@ func land(mass_kg: float, speed: float) -> void:
 		return
 	var heft := log(maxf(mass_kg, 0.05) / 30.0) / log(10.0)
 	var db := lerpf(-22.0, -10.0, clampf(speed / 7.0, 0.0, 1.0)) + 4.0 * heft
-	_play("land", BODY, clampf(db, -30.0, -5.0), _heft_pitch(mass_kg))
+	_play("land", BODY, clampf(db, -30.0, STEP_MAX_DB), _heft_pitch(mass_kg), true)
 
 
 ## Frôlement d'herbe haute ou de feuillage ; peut être appelé à chaque image, il s'espace seul.
 func brush(speed: float) -> void:
 	if speed < 0.2 or _brush_wait > 0.0:
 		return
-	if _play("brush", AIR, lerpf(-36.0, -28.0, clampf(speed / 5.0, 0.0, 1.0))):
+	if _play("brush", MOVES, lerpf(-36.0, -28.0, clampf(speed / 5.0, 0.0, 1.0)), 1.0, true):
 		_brush_wait = randf_range(0.25, 0.45)
 
 
@@ -703,7 +787,7 @@ func set_night(level: float) -> void:
 
 
 func _heft_pitch(mass_kg: float) -> float:
-	return clampf(pow(maxf(mass_kg, 0.05) / 30.0, -0.14), 0.7, 1.45)
+	return clampf(pow(maxf(mass_kg, 0.05) / 30.0, -0.14), 0.7, STEP_MAX_PITCH)
 
 
 func _update_breath(delta: float) -> void:

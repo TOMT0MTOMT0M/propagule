@@ -29,7 +29,7 @@ Mis à jour le 22/12/2026.
 
 | Événement | Appel | État |
 |---|---|---|
-| Un pas | `_ambience.footstep(surface, kg)` | fait (5 surfaces sur 9) |
+| Un pas | `_ambience.footstep(surface, kg, impact_speed, leg, at)` | fait (5 surfaces sur 9) |
 | Atterrissage | `_ambience.land(kg, vitesse)` | fait |
 | Sortir de l'eau, au sec | `_ambience.shake(kg)` | fait |
 | Entrer ou sortir de l'eau | `_ambience.dive(entre, vitesse)` | fait |

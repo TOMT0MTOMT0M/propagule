@@ -31,7 +31,7 @@ ambience.footstep("boue", 45.0)
 | `announce(event, l)` | niveau | annonce d'un événement ; 0 éteint |
 | `thunder(m, force)` | coup | grondement maintenant ; distance en mètres |
 | `strike(m)` | coup | éclair : le grondement suit à 343 m/s |
-| `footstep(surface, kg)` | coup | un pas ; plus lourd, plus grave et plus fort |
+| `footstep(surface, kg, impact_speed, leg, at)` | coup | un pas ; plus lourd, plus grave et plus fort ; les trois derniers sont facultatifs (voir « Garde-fous ») |
 | `snow_dig(force)`, `snow_throw(force)` | coup | neige raclée (six par seconde au plus) ou projetée |
 | `wing(&"beat"` ou `&"snap", force)` | coup | battement, toile qui claque |
 | `dive(entering, m/s)` | coup | entrée ou sortie de l'eau |
@@ -87,3 +87,15 @@ Météo, graine de faune, distance à l'eau, nuit, faune coupée quand la chasse
 
 - Jamais écoutée. Doutes : souffle au repos peut-être inaudible sous le vent, sable et frôlement proches d'un bruit sans forme, stridulant électronique, fond de vent qui couvre les appels.
 - Timbres en cours de correction au 22/12/2026.
+
+## Garde-fous des sons de mouvement
+
+Pas, chocs sourds, ailes, neige et frôlements passent par le bus `WorldMoves` : aigus coupés au-dessus de 4,5 kHz, limiteur à −12 dB. Jamais plus de huit sons de mouvement à la fois. Un pas ne dépasse ni −9 dB ni une hauteur de 1,2 ; deux pas sont séparés d'au moins 70 ms ; au-delà de huit pas dans la seconde, les suivants reculent. Tout se règle par les constantes `MOVE_*` et `STEP_*` en tête de `world_ambience.gd`.
+
+Une patte qui tressaute sur place ne doit pas sonner. Le son ne peut le savoir que si l'appelant le lui dit, par l'un des trois paramètres facultatifs de `footstep` :
+
+- `at` (point de pose, `Vector3`) : un pas reposé à moins de 8 cm d'un pas récent (2 s) est tu. Le plus simple à fournir : le signal `footfall` le donne déjà.
+- `leg` (entier propre à une patte d'un corps) : 160 ms au moins entre deux pas de la même patte.
+- `impact_speed` (m/s au contact) : rien sous 0,25 m/s, niveau plein à 1 m/s.
+
+Preuve chiffrée : `godot --headless --path godot -s res://audio/ambience/steps_proof.gd -- --out=<dossier> [--spots | --keyed]`.
