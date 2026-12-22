@@ -9,12 +9,13 @@ use creature_core::{
     cell, decode, encode, Capabilities, Diet, Recipe, Segment, SegmentKind, Senses, Side,
 };
 use creature_mesh::{
-    brood, build, dress, families, glam, grow, samples, veil, Dressed, Grown, Pattern, Quality,
-    Skeleton,
+    brood, build, dress, families, glam, grow, rig, samples, veil, Dressed, Grown, Pattern,
+    Quality, Skeleton,
 };
 use godot::prelude::*;
 
 use crate::aloft::Order;
+use crate::body_rig;
 use crate::walker::{Limits, Walker};
 
 type Skin = Option<Arc<Dressed>>;
@@ -141,7 +142,7 @@ fn body_of(recipe: &Recipe, pattern: &Pattern) -> Option<Arc<Grown>> {
 
 #[derive(GodotClass)]
 #[class(base = RefCounted, init)]
-struct CreatureBody {
+pub(crate) struct CreatureBody {
     base: Base<RefCounted>,
     recipe: Option<Recipe>,
     skeleton: Option<Skeleton>,
@@ -149,6 +150,29 @@ struct CreatureBody {
     walker: Option<Walker>,
     lift: f32,
     work: Option<JoinHandle<Skin>>,
+    /// Os de chaque œil de la dernière peau prise.
+    eyes: Vec<usize>,
+    /// État rendu par le dernier `advance`, ou corps immobile depuis `place_at` : pour `BodyRig`.
+    motion: rig::Motion,
+}
+
+/// Ce que lit `BodyRig`.
+impl CreatureBody {
+    pub(crate) fn anatomy(&self) -> Option<(&Recipe, &Skeleton, &Capabilities)> {
+        Some((
+            self.recipe.as_ref()?,
+            self.skeleton.as_ref()?,
+            self.capabilities.as_ref()?,
+        ))
+    }
+
+    pub(crate) fn eye_bones(&self) -> &[usize] {
+        &self.eyes
+    }
+
+    pub(crate) fn motion(&self) -> rig::Motion {
+        self.motion
+    }
 }
 
 /// Quitter pendant la croissance : le fil finit avant que la bibliothèque ne soit déchargée.
@@ -269,6 +293,8 @@ impl CreatureBody {
         self.skeleton = Some(skeleton);
         self.capabilities = Some(capabilities);
         self.recipe = Some(recipe);
+        self.eyes.clear();
+        self.motion = body_rig::standing([0.0; 2], 0.0);
         true
     }
 
@@ -404,7 +430,11 @@ impl CreatureBody {
     #[func]
     fn take_skin(&mut self) -> VarDictionary {
         let skin = self.work.take().and_then(|work| work.join().ok().flatten());
-        skin.map_or_else(VarDictionary::new, |skin| self.skin_dictionary(&skin))
+        let Some(skin) = skin else {
+            return VarDictionary::new();
+        };
+        self.eyes = skin.eyes.iter().map(|eye| eye.bone).collect();
+        self.skin_dictionary(&skin)
     }
 
     // --- Mouvement ---
@@ -414,6 +444,7 @@ impl CreatureBody {
         if let Some(w) = &mut self.walker {
             w.position = [position.x, position.y];
             w.heading = heading as f32;
+            self.motion = body_rig::standing(w.position, heading);
         }
     }
 
@@ -523,6 +554,7 @@ impl CreatureBody {
         };
         let delta = (delta as f32).clamp(1e-4, 0.1);
         w.advance([wish.x, wish.y], speed as f32, floor as f32, delta);
+        self.motion = body_rig::motion_of(w, floor);
         let aloft = w.aloft.unwrap_or_default();
         vdict! {
             "position" => Vector2::new(w.position[0], w.position[1]),

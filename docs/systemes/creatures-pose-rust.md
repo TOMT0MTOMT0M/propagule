@@ -1,6 +1,6 @@
 # La pose des créatures en Rust
 
-> **État au 22/12/2026** : porté et rejoué hors ligne. **Pas branché dans le jeu** : Godot affiche toujours la pose de `rig.gd`.
+> **État au 22/12/2026** : porté, rejoué hors ligne, exposé à Godot par `BodyRig` (dernière section). **Pas branché dans le jeu** : Godot affiche toujours la pose de `rig.gd`.
 
 Entrée : [creatures.md](creatures.md). Pourquoi : [creatures-optimisations.md](creatures-optimisations.md) (la pose pèse 70 % du temps d'un corps). Ce que fait la pose : [creatures-pose-et-allures.md](creatures-pose-et-allures.md).
 
@@ -94,3 +94,45 @@ Temps de la pose dans le rejeu, version optimisée : 6 à 12 µs par image, 21 �
 ## Rejeu complémentaire (22/12/2026, 20 h 56)
 
 Les 14 premières traces ne montraient ni les échasses ni le chapelet en mouvement. Trace ajoutée avec `film.tscn -- --cut=others --trace=…` (échasses, chapelet, dalle : pas, course, saut) : `out/essaim/dir-creatures/perf-1/trace-autres/`, rejouée par la direction : `RIG: PASS`, écart maximal 0,12 mm et 0,08° (échasses 0,04 mm, chapelet 0,10 mm, dalle 0,12 mm). **Reste jamais comparé** : la rame des pattes dans l'eau (corps 0, 5 ou 6 à la nage), le regard sans cible, la reprise après une valeur non finie.
+
+## Classe `BodyRig`
+
+`crates/godot_bridge/src/body_rig.rs`. `RefCounted`, une par corps, **fil principal seulement**. Écrite et testée sans le moteur ; **jamais encore appelée depuis Godot**, et aucun script ne s'en sert. Mètres, secondes, radians, repère du monde.
+
+```gdscript
+var rust := BodyRig.new()
+# après body.load(), body.take_skin() et rig.flesh.setup(plan, skin)
+if rust.setup(body, rig.flesh.thick, rig.flesh.taper):   # false : garder rig.gd
+	body.place_at(at, heading)
+	rust.reset(space)
+# à chaque image, après body.advance(...)
+var shown := rust.advance(delta, look, space)
+rust.write(skeleton, position)
+```
+
+| Méthode | Rend |
+|---|---|
+| `setup(body: CreatureBody, thick: PackedFloat32Array, taper: PackedFloat32Array) -> bool` | `false` si le corps est refusé. Capsules : une valeur par os, ou deux tableaux vides (rayons de la recette) |
+| `reset(space: PhysicsDirectSpaceState3D) -> void` | repose le corps là où `place_at` l'a mis |
+| `advance(delta: float, look: Vector3, space: PhysicsDirectSpaceState3D) -> Array[Transform3D]` | pose monde, un repère par os. `look` à `Vector3.INF` : pas de cible |
+| `write(skeleton: Skeleton3D, at: Vector3) -> void` | écrit les `bone_count()` premiers os ; `at` : origine du squelette dans le monde |
+| `tone() -> PackedFloat32Array` | tonus de 0 à 1, par os |
+| `footfalls() -> PackedFloat32Array` | 8 valeurs par pas de la dernière image : point xyz, normale xyz, lacet, rayon |
+| `feet() -> Array[Dictionary]` | par patte : `planted` (bool), `spot` (Vector3), `load` (float), `normal` (Vector3) |
+| `folds() -> Array[Dictionary]` | par aile, dans l'ordre de `wings.folds` : `open`, `rate`, `fan`, `arm` (float), `spar`, `inner`, `outer` (PackedVector3Array), `frame` (Basis). Se recopie par `fold.set(clé, valeur)` |
+| `flesh_from()`, `flesh_axis() -> PackedVector3Array` | capsules par os ; suivies chez un corps ailé seulement, zéro sinon (comme `rig.gd`) |
+| `gait() -> Dictionary` | `name` (String), `cycle`, `stride` (m), `frequency` (Hz), `run` (0 à 1) |
+| `soaring() -> float` | part de vol porté, de 0 à 1 |
+| `bone_count() -> int` | os du plan |
+
+**Mouvement.** Il est lu dans le `CreatureBody` donné à `setup`, qui garde l'état rendu par son dernier `advance` ; `floor_height` est l'argument `floor` de cet appel. Après `place_at`, c'est un corps immobile, comme un `Motor` neuf. `shift_to` et `drift` ne se voient qu'à l'`advance` suivant, comme dans `motor.gd`.
+
+**À savoir avant de brancher :**
+
+- **L'Affût et l'Aplomb restent sur `rig.gd`.** `shore_cast.gd` écrit leur mouvement dans `beast_motor.gd` sans passer par `CreatureBody.advance` : `BodyRig` les verrait immobiles là où `place_at` les a posés. Il faudrait une méthode qui reçoive cet état.
+- `setup` après `take_skin` : c'est la peau qui donne l'os des yeux. Avant, le corps n'a pas de mât.
+- `advance`, `write` et les lectures ne donnent rien avant `reset`.
+- Le signal `footfall` n'existe pas : le script l'émet à partir de `footfalls()`.
+- `wing` et `length` ne sont pas dans `folds()` : ils ne changent pas, `wing_pose.gd` les remplit à son `setup`.
+- Les coups d'œil suivent les mêmes lois et la même graine que `rig.gd`, mais un autre générateur : la tête au calme ne regarde pas aux mêmes instants.
+- Entrée refusée (objet nul, mouvement non fini, squelette trop court) : valeur vide, corps inchangé, un seul avertissement par instance. Un tableau vide rendu par `advance` veut donc dire « image perdue ».

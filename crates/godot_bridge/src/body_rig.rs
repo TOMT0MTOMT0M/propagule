@@ -1,0 +1,632 @@
+//! La pose d'une créature pour Godot : `creature_mesh::rig`, portage de `locomotion/rig.gd`. Le pont
+//! ne fait que convertir ; aucune règle ici. Mètres, secondes, radians, Y vers le haut. Mode
+//! d'emploi : `docs/systemes/creatures-pose-rust.md`, « Classe `BodyRig` ».
+//!
+//! Une entrée refusée rend une valeur vide (ou `false`), ne change rien au corps et prévient une
+//! seule fois par instance.
+//!
+//! **Fil d'exécution : le fil principal seulement**, comme `VeilSolver`.
+
+use std::cell::Cell;
+use std::sync::Arc;
+
+use creature_core::{Capabilities, Recipe};
+use creature_mesh::glam::{Mat3, Vec3};
+use creature_mesh::rig::{
+    self, Ability, BodyPlan, Capsule, Flesh, Fold, Frame, Glance, Motion, Rig,
+};
+use creature_mesh::Skeleton;
+use godot::builtin::{Basis, Quaternion, Transform3D};
+use godot::classes::{PhysicsDirectSpaceState3D, PhysicsRayQueryParameters3D, Skeleton3D};
+use godot::prelude::*;
+
+use crate::creature::CreatureBody;
+use crate::walker::{Air, Walker};
+
+/// Valeurs par pas dans `footfalls()`.
+const FOOTFALL: usize = 8;
+
+/// La pose d'un corps. Une instance par corps.
+#[derive(GodotClass)]
+#[class(base = RefCounted, init)]
+struct BodyRig {
+    base: Base<RefCounted>,
+    body: Option<Gd<CreatureBody>>,
+    puppet: Option<Puppet>,
+    /// Un seul rayon, réutilisé par toutes les pattes. Réglages par défaut, comme `_ray` de `rig.gd` :
+    /// toutes les couches, corps solides seulement, aucune exclusion, pas d'impact de l'intérieur.
+    ray: Option<Gd<PhysicsRayQueryParameters3D>>,
+    warned: Cell<bool>,
+}
+
+#[godot_api]
+impl BodyRig {
+    /// Lit le corps, déjà chargé et dont la peau est déjà prise (`take_skin` donne l'os des yeux,
+    /// d'où le mât). `thick`, `taper` : capsules de `flesh.gd`, une valeur par os ; vides tous les
+    /// deux : rayons de la recette. Faux si le corps est refusé : garder alors `rig.gd`. Appeler
+    /// `reset` ensuite.
+    #[func]
+    fn setup(
+        &mut self,
+        body: Option<Gd<CreatureBody>>,
+        thick: PackedFloat32Array,
+        taper: PackedFloat32Array,
+    ) -> bool {
+        self.puppet = None;
+        self.body = None;
+        let Some(body) = body else {
+            return self.refuse("setup: no body");
+        };
+        let made = {
+            let bound = body.bind();
+            match bound.anatomy() {
+                Some((recipe, skeleton, able)) => Puppet::new(
+                    recipe,
+                    skeleton,
+                    able,
+                    bound.eye_bones(),
+                    [thick.as_slice(), taper.as_slice()],
+                ),
+                None => Err("no recipe loaded".to_owned()),
+            }
+        };
+        match made {
+            Ok(puppet) => {
+                self.puppet = Some(puppet);
+                self.body = Some(body);
+                self.ray = Some(PhysicsRayQueryParameters3D::new_gd());
+                true
+            }
+            Err(why) => self.refuse(&format!("setup: {why}")),
+        }
+    }
+
+    /// Repose le corps, immobile et sans mémoire, là où `CreatureBody.place_at` vient de le mettre
+    /// (`rig.setup`, `move_to`).
+    #[func]
+    fn reset(&mut self, space: Option<Gd<PhysicsDirectSpaceState3D>>) {
+        let done = self.with_world(space, |puppet, motion, ground| {
+            puppet.reset(motion, ground);
+        });
+        if let Err(why) = done {
+            self.refuse(&format!("reset: {why}"));
+        }
+    }
+
+    /// Une image, après `CreatureBody.advance` : pose de chaque os dans le monde (`shown`). `look` :
+    /// point regardé, `Vector3.INF` sans cible. Vide si l'entrée est refusée ou avant `reset`.
+    #[func]
+    fn advance(
+        &mut self,
+        delta: f64,
+        look: Vector3,
+        space: Option<Gd<PhysicsDirectSpaceState3D>>,
+    ) -> Array<Transform3D> {
+        let look = look.is_finite().then_some([look.x, look.y, look.z]);
+        let posed = self.with_world(space, |puppet, motion, ground| {
+            let pose = puppet.advance(motion, delta, look, ground)?;
+            Some(pose.iter().map(transform).collect())
+        });
+        match posed {
+            Ok(Some(pose)) => pose,
+            Ok(None) => {
+                self.refuse("advance: call reset first");
+                Array::new()
+            }
+            Err(why) => {
+                self.refuse(&format!("advance: {why}"));
+                Array::new()
+            }
+        }
+    }
+
+    /// Pose les os du plan, et eux seuls, dans `skeleton`, dont l'origine est en `at` (monde).
+    #[func]
+    fn write(&mut self, skeleton: Option<Gd<Skeleton3D>>, at: Vector3) {
+        let (Some(mut skeleton), Some(puppet)) = (skeleton, self.placed()) else {
+            self.refuse("write: no skeleton, or no pose yet");
+            return;
+        };
+        let locals = local_poses(puppet.rig.plan(), puppet.rig.pose(), at);
+        if (skeleton.get_bone_count() as usize) < locals.len() {
+            self.refuse("write: the skeleton has fewer bones than the body");
+            return;
+        }
+        for (i, (place, turn)) in locals.into_iter().enumerate() {
+            skeleton.set_bone_pose_position(i as i32, place);
+            skeleton.set_bone_pose_rotation(i as i32, turn);
+        }
+    }
+
+    // --- Lectures de la dernière image, vides avant `reset` ---
+
+    /// Tonus de 0 à 1 par os (`drive.tone`).
+    #[func]
+    fn tone(&self) -> PackedFloat32Array {
+        self.placed()
+            .map_or_else(PackedFloat32Array::new, |p| p.rig.tone().into())
+    }
+
+    /// Pieds posés à la dernière image, huit valeurs chacun : point xyz, normale xyz, lacet, rayon
+    /// (le signal `footfall` de `rig.gd`).
+    #[func]
+    fn footfalls(&self) -> PackedFloat32Array {
+        self.placed().map_or_else(PackedFloat32Array::new, |p| {
+            let falls = p.rig.footfalls().iter();
+            falls.flat_map(footfall).collect()
+        })
+    }
+
+    /// Par patte, dans l'ordre du plan : `planted`, `spot`, `load`, `normal`.
+    #[func]
+    fn feet(&self) -> Array<VarDictionary> {
+        let feet = self.placed().into_iter().flat_map(|p| p.rig.feet());
+        feet.map(|foot| {
+            vdict! {
+                "planted" => foot.planted,
+                "spot" => vector(foot.spot),
+                "load" => foot.load,
+                "normal" => vector(foot.normal),
+            }
+        })
+        .collect()
+    }
+
+    /// Par aile, dans l'ordre de `wings.folds` : les variables de `Fold` (`wing_pose.gd`) qui changent
+    /// d'une image à l'autre, mêmes noms et mêmes types. `wing` et `length`, fixes, n'y sont pas.
+    #[func]
+    fn folds(&self) -> Array<VarDictionary> {
+        let folds = self.placed().into_iter().flat_map(|p| &p.rig.wings().folds);
+        folds.map(fold_dictionary).collect()
+    }
+
+    /// Départ de la capsule de chaque os (`flesh.from`). Suivi seulement chez un corps ailé.
+    #[func]
+    fn flesh_from(&self) -> PackedVector3Array {
+        self.placed()
+            .map_or_else(PackedVector3Array::new, |p| packed(&p.rig.flesh().from))
+    }
+
+    /// Axe de la capsule de chaque os (`flesh.axis`). Suivi seulement chez un corps ailé.
+    #[func]
+    fn flesh_axis(&self) -> PackedVector3Array {
+        self.placed()
+            .map_or_else(PackedVector3Array::new, |p| packed(&p.rig.flesh().axis))
+    }
+
+    /// `name`, `cycle`, `stride`, `frequency`, `run`.
+    #[func]
+    fn gait(&self) -> VarDictionary {
+        self.placed().map_or_else(VarDictionary::new, |p| {
+            let gait = p.rig.gait();
+            vdict! {
+                "name" => gait.name(),
+                "cycle" => gait.cycle,
+                "stride" => gait.stride,
+                "frequency" => gait.frequency,
+                "run" => gait.run,
+            }
+        })
+    }
+
+    /// Part de vol porté, de 0 à 1, en fondu.
+    #[func]
+    fn soaring(&self) -> f64 {
+        self.placed().map_or(0.0, |p| p.rig.soaring())
+    }
+
+    /// Os du plan ; 0 avant un `setup` réussi.
+    #[func]
+    fn bone_count(&self) -> i64 {
+        self.puppet
+            .as_ref()
+            .map_or(0, |p| p.rig.plan().bones.len() as i64)
+    }
+
+    /// Le corps, s'il a déjà une pose.
+    fn placed(&self) -> Option<&Puppet> {
+        self.puppet.as_ref().filter(|p| p.placed)
+    }
+
+    /// Prévient une fois par instance ; toujours faux.
+    fn refuse(&self, why: &str) -> bool {
+        if !self.warned.replace(true) {
+            godot_warn!("BodyRig.{why}");
+        }
+        false
+    }
+
+    /// Donne à `act` le corps, son mouvement et le sol de `space`.
+    fn with_world<T>(
+        &mut self,
+        space: Option<Gd<PhysicsDirectSpaceState3D>>,
+        act: impl FnOnce(&mut Puppet, &Motion, &mut rig::Ground) -> T,
+    ) -> Result<T, &'static str> {
+        let (Some(puppet), Some(body), Some(ray)) = (&mut self.puppet, &self.body, &mut self.ray)
+        else {
+            return Err("no body, call setup first");
+        };
+        let mut space = space.ok_or("no physics space")?;
+        let motion = body.bind().motion();
+        if !is_sound(&motion) {
+            return Err("the motion is not finite");
+        }
+        let mut ground = |from: Vec3, to: Vec3| {
+            ray.set_from(vector(from));
+            ray.set_to(vector(to));
+            let hit = space.intersect_ray(&*ray);
+            let read = |key: &str| hit.get(key)?.try_to::<Vector3>().ok();
+            // Une normale nulle est admise : `Rig` la remplace.
+            Some((vec3(read("position")?), vec3(read("normal")?)))
+        };
+        Ok(act(puppet, &motion, &mut ground))
+    }
+}
+
+/// Ce que fait `BodyRig`, sans le moteur.
+struct Puppet {
+    rig: Rig,
+    whims: Whims,
+    placed: bool,
+}
+
+impl Puppet {
+    /// `flesh` : `thick` et `taper`, vides ou une valeur par os.
+    fn new(
+        recipe: &Recipe,
+        skeleton: &Skeleton,
+        able: &Capabilities,
+        eyes: &[usize],
+        flesh: [&[f32]; 2],
+    ) -> Result<Self, String> {
+        let mut plan = BodyPlan::read(recipe, skeleton).map_err(|e| e.to_string())?;
+        plan.find_mast(eyes);
+        let [thick, taper] = flesh;
+        if thick.len() != taper.len() {
+            return Err("thick and taper differ in size".to_owned());
+        }
+        if !thick.iter().chain(taper).all(|x| x.is_finite()) {
+            return Err("thick or taper is not finite".to_owned());
+        }
+        let capsules = if thick.is_empty() {
+            Flesh::bare(&plan)
+        } else {
+            let pairs = thick.iter().zip(taper);
+            pairs
+                .map(|(&thick, &taper)| Capsule { thick, taper })
+                .collect()
+        };
+        let whims = Whims::of(&plan);
+        let rig = Rig::new(Arc::new(plan), Ability::of(able), capsules);
+        Ok(Self {
+            rig: rig.map_err(|e| e.to_string())?,
+            whims,
+            placed: false,
+        })
+    }
+
+    fn reset(&mut self, motion: &Motion, ground: &mut rig::Ground) {
+        self.whims = Whims::of(self.rig.plan());
+        self.rig.reset(motion, ground);
+        self.placed = true;
+    }
+
+    /// `None` avant le premier `reset`.
+    fn advance(
+        &mut self,
+        motion: &Motion,
+        delta: f64,
+        look: Option<[f32; 3]>,
+        ground: &mut rig::Ground,
+    ) -> Option<&[Frame]> {
+        let Self { rig, whims, placed } = self;
+        placed.then(|| rig.advance(motion, delta, look, ground, &mut || whims.glance()))
+    }
+}
+
+/// Les coups d'œil d'un corps : mêmes lois et même ordre de tirage que `_advance_gaze` de `rig.gd`,
+/// mais pas la même suite que le générateur de Godot. `SplitMix64`.
+struct Whims(u64);
+
+impl Whims {
+    fn of(plan: &BodyPlan) -> Self {
+        Self((plan.bones.len() * 7919 + plan.legs.len()) as u64)
+    }
+
+    fn between(&mut self, low: f64, high: f64) -> f64 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^= z >> 31;
+        low + (high - low) * ((z >> 11) as f64 / (1u64 << 53) as f64)
+    }
+
+    fn glance(&mut self) -> Glance {
+        let pause = self.between(0.7, 3.2);
+        let wide = if self.between(0.0, 1.0) < 0.3 {
+            0.55
+        } else {
+            0.22
+        };
+        let to = [self.between(-wide, wide), self.between(-0.16, 0.12)];
+        Glance {
+            pause,
+            to: to.map(|x| x as f32),
+        }
+    }
+}
+
+/// Un corps qu'on vient de poser : ce que vaut `Motor.new()` après `setup`.
+pub(crate) fn standing(position: [f32; 2], heading: f64) -> Motion {
+    Motion {
+        position,
+        heading,
+        breath: 1.0,
+        ..Motion::default()
+    }
+}
+
+/// Le mouvement que la pose lit, avec les mêmes valeurs que le dictionnaire de
+/// `CreatureBody.advance` ; `floor` : le sol donné à cet appel (`motor.floor_height`).
+pub(crate) fn motion_of(w: &Walker, floor: f64) -> Motion {
+    let aloft = w.aloft.unwrap_or_default();
+    Motion {
+        position: w.position,
+        heading: w.heading.into(),
+        speed: w.speed.into(),
+        turn_rate: w.turn_rate.into(),
+        acceleration: w.acceleration.into(),
+        air: match w.air {
+            Air::Ground => rig::Air::Ground,
+            Air::Coil => rig::Air::Coil,
+            Air::Flight => rig::Air::Flight,
+        },
+        height: w.height.into(),
+        rise: w.rise.into(),
+        floor_height: floor,
+        coil: w.coil.into(),
+        breath: w.breath.into(),
+        swimming: w.swimming(),
+        under: w.under,
+        flying: w.aloft.is_some(),
+        bank: aloft.bank.into(),
+        pitch: if w.under { w.tilt } else { aloft.pitch }.into(),
+        flap: aloft.flap.into(),
+        beat: aloft.phase.into(),
+        tuck: aloft.tuck.into(),
+        brake: aloft.brake.into(),
+        load: aloft.load.into(),
+        altitude: w.altitude().into(),
+    }
+}
+
+fn is_sound(m: &Motion) -> bool {
+    let [x, z] = m.position.map(f64::from);
+    let all = [
+        x,
+        z,
+        m.heading,
+        m.speed,
+        m.turn_rate,
+        m.acceleration,
+        m.height,
+        m.rise,
+        m.floor_height,
+        m.coil,
+        m.breath,
+        m.bank,
+        m.pitch,
+        m.flap,
+        m.beat,
+        m.tuck,
+        m.brake,
+        m.load,
+        m.altitude,
+    ];
+    all.iter().all(|v| v.is_finite())
+}
+
+/// Place et rotation de chaque os depuis son parent (`_write_pose` de `creature.gd`).
+fn local_poses(plan: &BodyPlan, pose: &[Frame], at: Vector3) -> Vec<(Vector3, Quaternion)> {
+    let mut inverses: Vec<Transform3D> = Vec::with_capacity(pose.len());
+    let mut out = Vec::with_capacity(pose.len());
+    for (bone, frame) in plan.bones.iter().zip(pose) {
+        let mut whole = transform(frame);
+        whole.origin -= at;
+        inverses.push(whole.affine_inverse());
+        // Un parent précède ses enfants.
+        let parent = bone.parent.and_then(|p| inverses.get(p));
+        let local = parent.map_or(whole, |inverse| *inverse * whole);
+        out.push((local.origin, rotation(&local.basis)));
+    }
+    out
+}
+
+/// `Basis.get_rotation_quaternion()`, sans la panique de gdext sur un repère écrasé.
+fn rotation(basis: &Basis) -> Quaternion {
+    let size = basis.determinant();
+    if size.is_finite() && size.abs() > 1e-4 {
+        basis.get_quaternion()
+    } else {
+        Quaternion::IDENTITY
+    }
+}
+
+fn footfall(fall: &rig::Footfall) -> [f32; FOOTFALL] {
+    let (at, normal) = (fall.at, fall.normal);
+    [
+        at.x,
+        at.y,
+        at.z,
+        normal.x,
+        normal.y,
+        normal.z,
+        fall.yaw as f32,
+        fall.radius as f32,
+    ]
+}
+
+fn fold_dictionary(fold: &Fold) -> VarDictionary {
+    vdict! {
+        "open" => fold.open,
+        "rate" => fold.rate,
+        "spar" => &packed(&fold.spar),
+        "inner" => &packed(&fold.inner),
+        "outer" => &packed(&fold.outer),
+        "fan" => fold.fan,
+        "arm" => fold.arm,
+        "frame" => basis(&fold.frame),
+    }
+}
+
+fn vector(v: Vec3) -> Vector3 {
+    Vector3::new(v.x, v.y, v.z)
+}
+
+fn vec3(v: Vector3) -> Vec3 {
+    Vec3::new(v.x, v.y, v.z)
+}
+
+fn basis(m: &Mat3) -> Basis {
+    Basis::from_cols(vector(m.x_axis), vector(m.y_axis), vector(m.z_axis))
+}
+
+fn transform(frame: &Frame) -> Transform3D {
+    Transform3D::new(basis(&frame.basis), vector(frame.origin))
+}
+
+fn packed(points: &[Vec3]) -> PackedVector3Array {
+    points.iter().copied().map(vector).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::walker::Limits;
+    use creature_mesh::{families, samples};
+
+    const STEP: f32 = 1.0 / 60.0;
+
+    fn puppet(recipe: &Recipe, flesh: [&[f32]; 2]) -> Result<Puppet, String> {
+        let able = Capabilities::of(recipe);
+        Puppet::new(recipe, &Skeleton::of(recipe), &able, &[], flesh)
+    }
+
+    fn flat(from: Vec3, _to: Vec3) -> Option<(Vec3, Vec3)> {
+        Some((Vec3::new(from.x, 0.0, from.z), Vec3::Y))
+    }
+
+    #[test]
+    fn whims_follow_the_script_and_repeat() {
+        let twin = || Whims(7919 * 20 + 4);
+        let (mut a, mut b) = (twin(), twin());
+        let mut far = 0;
+        for _ in 0..4_000 {
+            let glance = a.glance();
+            assert_eq!(glance, b.glance());
+            let [x, y] = glance.to;
+            assert!((0.7..3.2).contains(&glance.pause));
+            assert!(x.abs() <= 0.55 && (-0.16..=0.12).contains(&y));
+            far += usize::from(x.abs() > 0.22);
+        }
+        // Écart large trois fois sur dix, dont 60 % dépassent l'écart étroit.
+        assert!((600..840).contains(&far), "{far}");
+    }
+
+    #[test]
+    fn motion_carries_what_the_walker_did() {
+        let able = Capabilities::of(&families::fan_wing().unwrap());
+        let mut w = Walker::new(Limits::of(&able));
+        for _ in 0..360 {
+            w.advance([0.0, 1.0], 100.0, 0.25, STEP);
+        }
+        let m = motion_of(&w, 0.25);
+        assert!(m.speed > 1.0 && m.air == rig::Air::Ground && !m.flying);
+        assert_eq!((m.floor_height, m.position), (0.25, w.position));
+        assert_eq!(m.altitude, f64::from(w.altitude()));
+
+        assert!(w.jump());
+        w.order.flap = true;
+        w.order.climb = 1.0;
+        for _ in 0..240 {
+            w.advance([0.0, 1.0], 100.0, 0.25, STEP);
+        }
+        let (m, aloft) = (motion_of(&w, 0.25), w.aloft.unwrap());
+        assert!(m.flying && m.air == rig::Air::Flight && is_sound(&m));
+        assert_eq!(m.beat, f64::from(aloft.phase));
+        assert_eq!(m.pitch, f64::from(aloft.pitch));
+
+        // Sous l'eau, l'assiette est celle du marcheur.
+        (w.under, w.tilt) = (true, -0.4);
+        assert_eq!(motion_of(&w, 0.0).pitch, f64::from(-0.4f32));
+        assert!(!is_sound(&motion_of(&w, f64::NAN)));
+    }
+
+    #[test]
+    fn local_poses_rebuild_the_world_pose() {
+        let at = Vector3::new(3.0, 0.5, -2.0);
+        for recipe in samples::all().unwrap() {
+            let able = Capabilities::of(&recipe);
+            let mut w = Walker::new(Limits::of(&able));
+            let mut puppet = puppet(&recipe, [&[], &[]]).unwrap();
+            assert!(puppet
+                .advance(&standing([0.0; 2], 0.0), 0.016, None, &mut flat)
+                .is_none());
+            puppet.reset(&standing([0.0; 2], 0.0), &mut flat);
+            for _ in 0..90 {
+                w.advance([0.6, 1.0], 100.0, 0.0, STEP);
+                let motion = motion_of(&w, 0.0);
+                puppet
+                    .advance(&motion, STEP.into(), Some([1.0, 1.0, 9.0]), &mut flat)
+                    .unwrap();
+            }
+            let (plan, pose) = (puppet.rig.plan(), puppet.rig.pose());
+            let locals = local_poses(plan, pose, at);
+            assert_eq!(locals.len(), plan.bones.len());
+            let mut whole: Vec<Transform3D> = Vec::new();
+            for (i, (place, turn)) in locals.iter().enumerate() {
+                let local = Transform3D::new(Basis::from_quaternion(*turn), *place);
+                whole.push(match plan.bones[i].parent {
+                    Some(p) => whole[p] * local,
+                    None => local,
+                });
+                let back = whole[i].origin + at;
+                assert!((back - vector(pose[i].origin)).length() < 1e-3, "{i}");
+                let along = whole[i].basis.col_b() - vector(pose[i].basis.y_axis);
+                assert!(along.length() < 1e-2, "{i}");
+            }
+        }
+    }
+
+    /// Les colonnes de glam restent les axes x, y, z de Godot.
+    #[test]
+    fn frames_keep_their_axes() {
+        let turned = Mat3::from_rotation_y(0.7) * Mat3::from_rotation_x(0.3);
+        let there = transform(&Frame {
+            origin: Vec3::new(1.0, 2.0, 3.0),
+            basis: turned,
+        });
+        let point = Vec3::new(0.2, -0.4, 0.9);
+        let (ours, theirs) = (turned * point, there.basis * vector(point));
+        assert!((vector(ours) - theirs).length() < 1e-6);
+        assert_eq!(there.basis.col_b(), vector(turned.y_axis));
+        assert_eq!(
+            rotation(&Basis::from_scale(Vector3::ZERO)),
+            Quaternion::IDENTITY
+        );
+    }
+
+    #[test]
+    fn bad_flesh_is_refused() {
+        let recipe = &samples::all().unwrap()[0];
+        let bones = Skeleton::of(recipe).bones.len();
+        let good = vec![0.1; bones];
+        assert!(puppet(recipe, [&good, &good]).is_ok());
+        assert!(puppet(recipe, [&good, &[]]).is_err());
+        assert!(puppet(recipe, [&good[1..], &good[1..]]).is_err());
+        let mut broken = good.clone();
+        broken[2] = f32::NAN;
+        assert!(puppet(recipe, [&broken, &good]).is_err());
+    }
+}

@@ -5,6 +5,7 @@
 //! « Branchement ».
 
 mod aloft;
+mod body_rig;
 mod creature;
 mod deal;
 mod fauna;
