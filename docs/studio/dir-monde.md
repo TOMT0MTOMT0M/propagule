@@ -6,23 +6,28 @@ Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, avant le
 
 ## État
 
-**Feu vert reçu le 22/12 (après l'essai de Tom : « bonne ébauche », la rive manque de réalisme).** Trois agents de code en cours (14 h 50), périmètres disjoints, une seule fenêtre Godot à la fois (verrou `out/essaim/dir-monde/godot.lock`, consignes dans `out/essaim/dir-monde/CONSIGNES.md`) :
+**État au 22/12 au soir — une session neuve repart d'ici.** Décision 85 de Tom : le rendu photoréaliste d'abord, plancher à 30 images/s en 1080p ; son avis : « ça manque de réalisme encore sur le terrain et les textures ». **Terrain et textures sont le chantier n° 1 de demain** (plan : `docs/references/terrain-photorealiste.md`, dix étapes, la première étant de mesurer le coût GPU du sol).
 
-| Lot | Agent | Fichiers | Captures |
-|---|---|---|---|
-| Triangles (compte par famille, baisse vers 8 M en « élevé », clés de profil ; doubles d'ombre des roches) — retour 17 h 15 | `render-dev` Sonnet | `landscape/cover.gd`, `river.gd`, `ground.gd`, `undergrowth.gd`, `litter_forms.gd`, `remains.gd`, `features.gd`, insertions dans `landscape_proof.gd` | `out/essaim/dir-monde/triangles/` |
-| Textures, suite (sol étiré sur les pentes, pavage sur les roches, mousse écrasée, sol nu mou) — retour 15 h 50 | `render-dev` Sonnet | `landscape/shaders/terrain.gdshader`, `solid.gdshader`, `tiling.gdshaderinc` | `out/essaim/dir-monde/textures2/` |
-| Neige, suite (plaques plates aux bords déchiquetés, gerbes en carrés) — retour 15 h 50 | `render-dev` Sonnet | `snow/**` | `out/essaim/dir-monde/neige2/` |
+**Commité et vérifié (`VERIFY: PASS` sur `c57fd51`)**
+- Sol de près (`130d753`) ; étalonnage de l'image et plein jour resserré (`8502ad9`, `ed97f80`) ; moteur de traces unique (`7667fbc`) ; modèles : pierres assises, rochers ronds, dôme de glace, pied des troncs (`3a65747`) ; glace désaturée (`b769710`).
+- Triangles (`3a9653d`) : « élevé » de 17,5 M à 9,6 M (mesure de `dir-technique`), cible de 8 M non atteinte de près ; clés de géométrie par profil, « ultra » garde l'origine.
+- Textures, suite (`3b93de1`) ; neige, suite : névés épais à bord mouillé, gerbes rondes (`e639680`) ; herbe tramée près de l'objectif et absente des abris (`321613e`) ; glacier du fond en langue de vallée (`c57fd51`) ; argument de banc `--off=` (`e9cfcef`).
 
-**État à 14 h 50, commité** : sol de près (`130d753`), étalonnage de l'image W2 (`8502ad9`, plein jour resserré ensuite), moteur de traces M1 (`7667fbc`), modèles (`3a65747`), clé de cendre par lieu, fiches `reduire-les-triangles.md` et `front-glaciaire.md`. **Vérification** : `verify-commit.sh` a échoué à 14 h 28 (le sol de près appelait `Shapes._smooth()` non commitée ; réparé par `1102940`) ; nouvelle vérification en attente de verdict. Règle retenue : avant de commiter un lot, chercher ses appels vers des fichiers encore modifiés chez un autre agent.
+**Commité après, non vérifié** : diagnostic du sol étiré (`8344b23`, documents seuls).
 
-**Reprises demandées par le producteur (après 16 h, dans l'ordre)** : 1) rejouer le point de vue exact du rocher flottant (`out/essaim/dir-jeu-retouches/rive/22-rive-besoins.png`) et celui de la planche jour où le rocher du premier plan a disparu ; 2) glaciers du fond en palissade de pans gris (fiche `docs/references/front-glaciaire.md`) ; 3) masque d'herbe sous abris et pierres, et brins tramés près de l'objectif (demande de `dir-jeu`) ; 4) glace des gîtes moins saturée (`matter.gd`, `ice()`) ; 5) abri de ruines. Aussi : feuilles mortes encore « papier », galets posés plutôt qu'enfoncés, pas faibles sur les galets, lieu de sable et lieu de cendre à montrer, clé de profil `trace_relief`, ligne `print_depth` morte dans `landscape_proof.gd`.
+**En cours à 18 h 45** : un agent sur le relief vrai du sol de près (parallaxe avec occlusion, clé `ground_relief`), `landscape/shaders/terrain.gdshader` et insertions dans `landscape_proof.gd`, captures `out/essaim/dir-monde/relief/`. Rien de lui n'est commité.
 
-Ordre ensuite : **chargement** (découpage de `_ready`, avec le branchement de `VideoSettings` : même fichier), W2, puis M1 (moteur de traces), M2, M3.
+**Défauts ouverts, par ordre**
+1. Sol étiré au premier plan des versants (vu par Tom) : cause prouvée = vue rasante d'une surface plate (`out/essaim/dir-monde/etire/preuve-rasance.png`), pas la projection. Réponse : relief vrai (parallaxe, puis grille déplacée, puis débris en petits maillages).
+2. Temps d'image en « élevé » : 52–54 ms relevés à 18 h 30 sous charge, contre 24,7 ms à 13 h 50 ; charge ou régression non tranché, remesure de `dir-technique` à 20 h. Suspects : parallaxe des traces (`trace_relief`), lectures ajoutées sur pierres et pentes (`3b93de1`), ombres de contact et passe d'image (`8502ad9`).
+3. Rocher moussu du premier plan de `low_streets` disparu depuis le lot modèles : cause non diagnostiquée (les blocs refusés sont désormais assis, mais celui-là manque encore).
+4. Glacier encore facetté, flancs anguleux ; feuilles mortes « papier » ; pas faibles sur les galets ; herbe enneigée uniforme (`grass.gdshader`, ligne `snowy`) ; névés qui ne se creusent pas sous les pas et sans clé de profil ; pied des brins effacés visible près de l'objectif ; gerbes peu lisibles.
+5. Pas commencé : abri de ruines (fiche `docs/references/ruines-abri.md`), lot « Donne » (places candidates, météo par graine, spec 012), lieu de sable et lieu de cendre à montrer, vues d'arrivée des sites, W3 à W6, contrôle de la légende de l'ouverture, relecture de `docs/ESSAIS.md`.
+6. Vu hors périmètre : un long trait noir dans le ciel sur les captures de 18 h (`out/essaim/dir-monde/neige2/paires/gerbe.png`), cause non cherchée.
 
-**Blender** : trouvé à `T:\blander\blender.exe`, version 5.0.1 (l'entrée du registre pointe encore sur une 2.93 désinstallée). Utilisé sans fenêtre, par scripts gardés dans `tools/blender/` ; aucun module ni serveur installé.
+**Attendu d'une autre direction** : `dir-jeu` — inscription des corps dans `shore/shore_stage.gd` (`land.trail.add_body`, `matter_at`), annoncée, non confirmée. `dir-technique` — mesure de 20 h et marge restante sous 33,3 ms.
 
-**Options vidéo** (demande de Tom) : `dir-jeu` fournit `video_shadows`, `video_grass`, `video_clouds`, `video_effects` (0 à 3) et `video_scale` par `Settings.value()` (`res://ui/settings.gd`) et le signal `video_changed(key, value)`. **À faire après le retour de W1** (qui tient `landscape_proof.gd`) : lire ces clés à la place du profil global (ombres : atlas, portée, contact ; herbe : densité, étendue, brins ; effets : occlusion, brouillard, pas de reflet, SDFGI, flou, SSIL, reflet du ciel, hexagones ; nuages : plus tard) et ne plus imposer l'échelle 3D (`:181-183`), que le menu décide. Correspondance envoyée à `dir-jeu` le 22/12.
+**Façon de travailler retenue** : agents sans git, la direction commite après avoir regardé les images ; avant chaque commit, chercher les appels vers des fichiers encore modifiés ailleurs (casse de 14 h 28) ; règle 11 : une note au producteur par lot, huit lignes au plus ; deux agents Sonnet au plus. Images à montrer à Tom : `modeles/planche-modeles.png`, `traces/planche-traces.png`, `image/planche-jour-6.png`, `neige2/paires/plaques-pres.png`, `glaciers/paire-glacier.png`, `herbe/paire-pre.png` (sous `out/essaim/dir-monde/`).
 
 ### Points de raccord (règle 10) : 16 h 00, 18 h 00, intégration 19 h 30
 À chaque point : lot en cours terminé et commité, rien de nouveau lancé avant d'avoir écrit ici et envoyé au producteur quatre listes (livré ; livré mais pas branché par une autre direction ; attendu d'une autre ; oublis possibles, en relisant `docs/ESSAIS.md`). Recherche en ligne (règle 9) : un agent de recherche avant chaque tâche ; étude en cours pour le lot triangles (`docs/references/reduire-les-triangles.md`).
