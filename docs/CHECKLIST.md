@@ -37,9 +37,9 @@ Nombre de lignes, compté après nettoyage : **99 lignes retirées comme doublon
 
 1. **Jouer à la main, clavier puis manette, et régler** (spec 008 critères 10 et 12) : jamais fait ; tout le reste en dépend.
 2. **Ponte et choix du petit à l'aube** (spec 008 critère 8, déc. 42 et 51) : la lignée ne change plus une fois à terre.
-3. **Le lieu change la rive** (déc. 14) : même relief, mêmes plantes, même chasseuse partout.
+3. **Le lieu change la rive** (déc. 14) : relief, eau, végétation, lumière, gîte et nourriture propres à chaque site (`landscape/place.gd`), fait le 22 déc. (à juger en jeu) ; les chasseurs restent les mêmes.
 4. **Étiage court et première inspiration** (déc. 52, spec 008) : le passage est une montée sans geste. — fait le 22 déc. (à essayer en jeu).
-5. **Ouverture qui suit le site choisi** (déc. 29) : lieu d'arrivée fixe.
+5. **Ouverture qui suit le site choisi** (déc. 29) : fait le 22 déc. (région, nuages, teinte du sol et de l'eau, relief) ; à juger en jeu.
 6. **Allures, première mort offerte, courbe des vingt premières minutes** (déc. 44, boucle de jeu).
 7. **Écosystème relié au jeu** (spec 002, déc. 24) : `eco_sim` n'a aucun utilisateur.
 8. **Éditeur (Kyste) relié aux règles** : maquette inaccessible en jeu. — fait le 22 déc. (à essayer en jeu).
@@ -334,7 +334,7 @@ Aucune règle Rust d'objet interactif n'existe. 🟧 = le décor est là, sans i
 | ✅ | 2 Pied de l'herbe | `grass.gdshader` (-0,04, `AO_LIGHT_AFFECT` 0,20) |
 | 🟧 | 3 Arbres à l'échelle | rameaux recomposés (`gpu_bake.gd`) ; non revu à l'image |
 | ✅ | 5 Pluie fine | `rain.gdshader` 2 mm |
-| 🟧 | 6 Neige en relief | bourrelet et éclats (`ground.gdshader`) ; congères non vues |
+| ✅ | 6 Neige en relief | surface déplacée et congères (`godot/snow/`) |
 | ✅ | 7 Mousse sur trois axes | `solid.gdshader` |
 | ✅ | 8 Vraie rive | `water.gdshader` `edge` 0,12 |
 | 🟧 | 9 Nuit qui reste la nuit | lune et liseré (`day_light.gd`, `shore_shine.gd`), exposition 2,0 et ambiance 1,5 ; lisibilité choisie avant la noirceur |
@@ -634,16 +634,16 @@ Les numéros renvoient aux décisions.
 
 | État | Demande | Ce qu'on trouve |
 |---|---|---|
-| 🟧 | Le lieu de naissance change eau, nourriture, dangers (14) (choix 8, déc. 14 ; le relief reste identique) | règles de la cellule et climat de la rive ; ni nourriture ni dangers propres au lieu |
+| 🟧 | Le lieu de naissance change eau, nourriture, dangers (14) (choix 8, déc. 14) | relief, eau, sol, plantes, gîte et forme de la nourriture propres à chaque site (`landscape/place.gd`) ; valeur nutritive et dangers identiques |
 | ✅ | Déblocages et écran de complétion (33) (Strate à cinq couches et carnet ; boucle de jeu, progression) | Strate à cinq couches, silhouettes et pourcentage global (`game/progress/finds.gd`, `ui/strate/`) ; pas de carnet |
-| ⬜ | L'ouverture suit le site choisi (29) (vue de départ fixe, `LONGITUDE` et `LATITUDE`) | lieu fixe |
+| 🟧 | L'ouverture suit le site choisi (29) | arrivée au bon point de la Terre avec nuages, sol, eau et relief du lieu (`place.gd`, `opening_proof.gd`) ; pas jouée de bout en bout à la main |
 | ⬜ | Chasseurs et espèces minimales par site (24) (spec 002 : aucun plancher dans `site.rs` ni `world.rs`) | non fait |
 | 🟧 | Abysses noirs, bioluminescence (25, 19) (lumière du vivant en cellule) | lueurs en zones sombres dans le jeu ; noir profond seulement dans `abyss/` |
 | ✅ | Faune étrange de l'an 6200 (32) (voiles, yeux en plus, dix pattes, antennes, leurre, branchies) | quatre plans de corps inédits ; organes hérités sur la créature jouée et la chasseuse |
 | 🟧 | Voix des créatures (37) (ni régime ni état complet) | en jeu sur la rive ; réglée surtout par préréglage |
 | 🟧 | Météo par région avec conséquences (39) (déc. 39, spec 006 ; aurore, étoiles filantes, météorite visibles la nuit) | climat du site sur la rive, froid et pluie dans la règle |
 | 🟧 | Détail selon la taille (27) (déc. 27) | paysage réglé sur la taille de la créature ; décor de la cellule |
-| 🟧 | Lieu caché (17) (l'Anneau Muet, déc. 17 ; préréglage `eco_sim` seul) | rien en jeu |
+| 🟧 | Lieu caché (17) (l'Anneau Muet) | lueur de nuit au sud-ouest de la baie d'Hudson sur le globe, fiche « Sans nom », rive irradiée (`silent_ring`) ; jamais cliqué à la main, pas de règle d'irradiation ni de mémoire dans la sauvegarde |
 
 ---
 
@@ -666,8 +666,8 @@ Décision de Tom : après l'intégration complète. Hors des comptes « à faire
 
 | État | Élément | Ce qu'on trouve |
 |---|---|---|
-| ⬜ | Neige volumétrique : épaisseur réelle, le corps s'y enfonce | bourrelet et éclats au shader seulement |
-| ⬜ | Neige détruite par la créature : sillon du corps, empreintes profondes, neige poussée et projetée, traces qui se recomblent sous la chute | aucun code |
+| ✅ | Neige volumétrique : épaisseur réelle, le corps s'y enfonce | `snow/snow.gd` : manteau à congères, surface déplacée près de la créature, enfoncement selon la masse ; ralentissement et coût à porter en Rust (`out/essaim/vague-10/besoins-pont.md`) |
+| 🟧 | Neige détruite par la créature : sillon du corps, empreintes profondes, neige poussée et projetée, traces qui se recomblent sous la chute | fait et vu sur captures (`snow/snow_map.gd`, `spray.gd`) ; poudre au battement d'ailes et neige des branches peu visibles, boue et herbe : le corps couche l'herbe seulement |
 | ⬜ | Ailes sans traversée du corps : collisions voiles/corps/sol au repos, au pliage et en vol | les voiles traversent le tronc |
 | ⬜ | Voiles et peaux simulées comme un tissu : tension, plis, flottement au vent et à la vitesse, inertie au battement | voiles rigides |
 | ⬜ | Peau souple : glissement sur les muscles, plis aux articulations, tremblement des chairs à l'impact | peau collée au squelette |
