@@ -7,6 +7,8 @@ signal reduced_chosen(on: bool)
 signal closed
 signal comfort_wanted
 signal keys_wanted
+signal controls_wanted
+signal image_wanted
 
 const VesicleSlider := preload("res://ui/vesicle_slider.gd")
 const VesicleSwitch := preload("res://ui/vesicle_switch.gd")
@@ -58,17 +60,34 @@ func _init() -> void:
 	switch.join(inlay)
 	switch.toggled.connect(func(on: bool) -> void: reduced_chosen.emit(on))
 
-	var comfort := add_button(VesicleButton.new("Confort et lisibilité", &"", 62.0))
-	comfort.pressed.connect(func() -> void: comfort_wanted.emit())
-	var keys := add_button(VesicleButton.new("Touches", &"", 62.0))
-	keys.pressed.connect(func() -> void: keys_wanted.emit())
-	_tail = comfort
+	var first := _pair()
+	_door(first, "Image", image_wanted)
+	_door(first, "Commandes", controls_wanted)
+	var second := _pair()
+	_door(second, "Confort et lisibilité", comfort_wanted)
+	_door(second, "Touches", keys_wanted)
+	_tail = first
 	var back := add_button(VesicleButton.new("Retour", &"back", 62.0))
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	back.custom_minimum_size.x = 220.0
 	back.pressed.connect(func() -> void: closed.emit())
 	_segments[Membrane.quality].button_pressed = true
 	focus_first(_segments[Membrane.quality])
+
+
+func _pair() -> HBoxContainer:
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 30)
+	add_child(line)
+	return line
+
+
+## Une entrée vers un sous-panneau, deux par ligne.
+func _door(line: HBoxContainer, words: String, wanted: Signal) -> void:
+	var door := VesicleButton.new(words, &"", 62.0)
+	door.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	door.pressed.connect(func() -> void: wanted.emit())
+	add_button(door, line)
 
 
 ## Une ligne ajoutée après coup se place juste avant « Retour ».

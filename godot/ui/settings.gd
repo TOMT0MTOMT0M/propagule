@@ -1,12 +1,32 @@
 extends RefCounted
-## Réglages de confort, enregistrés avec les autres options (`user://settings.cfg`) :
-## taille du texte, contraste renforcé, secousses et éclairs réduits.
+## Réglages du joueur, enregistrés avec les autres options (`user://settings.cfg`) :
+## confort (texte, contraste, secousses, éclairs) et commandes. L'image est dans
+## `bake/video.gd` (`VideoSettings`).
 
 const Membrane := preload("res://ui/membrane.gd")
 const THEME := preload("res://ui/membrane_theme.tres")
 const PATH := "user://settings.cfg"
 const SECTION := "comfort"
-const DEFAULTS := {"text": 1.0, "contrast": false, "calm_shake": false, "calm_flash": false}
+const DEFAULTS := {
+	"text": 1.0,
+	"contrast": false,
+	"calm_shake": false,
+	"calm_flash": false,
+	# Sensibilités : multiplicateurs de 0.2 à 3.0.
+	"look_mouse_x": 1.0,
+	"look_mouse_y": 1.0,
+	"look_pad_x": 1.0,
+	"look_pad_y": 1.0,
+	"invert_y_mouse": false,
+	"invert_y_pad": false,
+	"invert_x_pad": false,
+	# En vol, pousser vers l'avant fait piquer.
+	"invert_y_flight": false,
+	# Zones mortes des sticks : 0.05 à 0.5.
+	"dead_move": 0.2,
+	"dead_look": 0.2,
+	"cell_cursor": 1.0,
+}
 
 static var _values := {}
 static var _base_sizes := {}

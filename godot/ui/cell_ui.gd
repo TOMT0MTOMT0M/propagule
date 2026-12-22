@@ -16,6 +16,11 @@ const ComfortMenu := preload("res://ui/comfort_menu.gd")
 const BindingsMenu := preload("res://ui/bindings_menu.gd")
 const Settings := preload("res://ui/settings.gd")
 const Bindings := preload("res://ui/bindings.gd")
+const ControlsMenu := preload("res://ui/controls_menu.gd")
+const ImageMenu := preload("res://ui/image_menu.gd")
+const Video := preload("res://bake/video.gd")
+## Sous-panneaux des options : on en revient aux options.
+const SUB_OPTIONS: Array[StringName] = [&"comfort", &"keys", &"controls", &"image"]
 const THEME := preload("res://ui/membrane_theme.tres")
 const MARGIN := 44.0
 const MENU_LEFT := 120.0
@@ -30,12 +35,16 @@ var _options := OptionsMenu.new()
 var _cyst := CystPanel.new()
 var _comfort := ComfortMenu.new()
 var _keys := BindingsMenu.new()
+var _controls := ControlsMenu.new()
+var _image := ImageMenu.new()
 var _menus := {
 	&"pause": _pause,
 	&"options": _options,
 	&"editor": _cyst,
 	&"comfort": _comfort,
 	&"keys": _keys,
+	&"controls": _controls,
+	&"image": _image,
 }
 ## Écran de jeu de l'âge en cours : `hud` pour la cellule, `shore` pour la créature.
 var _play: StringName = &"hud"
@@ -53,8 +62,9 @@ func _init() -> void:
 	_root.theme = THEME
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
-	for part: Control in [_hud, _pause, _options, _cyst, _comfort, _keys]:
-		_root.add_child(part)
+	_root.add_child(_hud)
+	for menu: Colony in _menus.values():
+		_root.add_child(menu)
 	_hud.hide()
 	_pause.resumed.connect(func() -> void: open(_play))
 	_pause.options_wanted.connect(open.bind(&"options"))
@@ -67,18 +77,28 @@ func _init() -> void:
 	_options.keys_wanted.connect(_open_keys)
 	_comfort.closed.connect(open.bind(&"options"))
 	_keys.closed.connect(open.bind(&"options"))
+	_options.controls_wanted.connect(open.bind(&"controls"))
+	_options.image_wanted.connect(open.bind(&"image"))
+	_controls.closed.connect(open.bind(&"options"))
+	_image.closed.connect(open.bind(&"options"))
 	_cyst.accepted.connect(open.bind(&"hud"))
 	_cyst.cancelled.connect(open.bind(&"hud"))
 
 
 func _ready() -> void:
 	_learn_pad()
+	_apply_saved_video()
 	get_viewport().size_changed.connect(_layout)
 	_layout.call_deferred()
 
 
 func _process(delta: float) -> void:
 	_clock += delta
+	# La rive et le globe remettent la netteté à 100 % : le choix du joueur prime.
+	if Video.has("scale"):
+		var sharp := clampf(float(Video.value("scale")), 0.5, 1.0)
+		if not is_equal_approx(get_viewport().scaling_3d_scale, sharp):
+			Video.apply(get_viewport())
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -111,13 +131,13 @@ func hud_top() -> float:
 	return _hud.position.y
 
 
-## `wanted` : `none`, `hud`, `pause`, `options` ou `editor`.
+## `wanted` : `none`, `hud`, `pause`, `options`, `editor` ou un de `SUB_OPTIONS`.
 func open(wanted: StringName) -> void:
 	if wanted == screen:
 		return
 	if wanted in [&"hud", &"shore"]:
 		_play = wanted
-	if wanted == &"options" and not screen in [&"comfort", &"keys"]:
+	if wanted == &"options" and not screen in SUB_OPTIONS:
 		_from = screen
 	for key: StringName in _menus.keys():
 		var menu: Colony = _menus[key]
@@ -130,7 +150,8 @@ func open(wanted: StringName) -> void:
 	else:
 		_hud.hide()
 	screen = wanted
-	screen_changed.emit(wanted)
+	# Pour la partie, un sous-panneau reste « les options » : le monde reste arrêté.
+	screen_changed.emit(&"options" if wanted in SUB_OPTIONS else wanted)
 
 
 ## `view` : position de la vue, pour que les reflets glissent avec le mouvement.
@@ -146,16 +167,25 @@ func _go_back() -> void:
 			open(&"pause")
 		&"options":
 			open(_from)
-		&"comfort", &"keys":
-			open(&"options")
 		_:
-			open(_play)
+			open(&"options" if screen in SUB_OPTIONS else _play)
 
 
 func _asks_for_cyst(event: InputEvent) -> bool:
 	if screen != &"hud" and screen != &"editor":
 		return false
 	return event.is_action_pressed("cyst") and not event.is_echo()
+
+
+## Au lancement, seulement si le joueur a réglé la fenêtre ou le moteur : sinon les options
+## de lancement (`--max-fps`, `--fullscreen`, captures) gardent la main.
+func _apply_saved_video() -> void:
+	if OS.get_cmdline_user_args().has("--demo"):
+		return
+	for key: String in Video.DEFAULTS:
+		if key != "preset" and Video.has(key):
+			Video.apply(get_viewport())
+			return
 
 
 ## Godot ne lie aucun bouton de manette à « valider » ni à « annuler » par défaut.
@@ -188,8 +218,6 @@ func _layout() -> void:
 	for menu: Colony in _menus.values():
 		menu.reset_size()
 		menu.position.y = roundf((room.y - menu.size.y) * 0.5)
-	_pause.position.x = MENU_LEFT
-	_options.position.x = MENU_LEFT
-	_comfort.position.x = MENU_LEFT
-	_keys.position.x = MENU_LEFT
+	for menu: Colony in _menus.values():
+		menu.position.x = MENU_LEFT
 	_cyst.position.x = room.x - MARGIN - _cyst.size.x
