@@ -8,7 +8,7 @@ extends Node
 ## `--save=<fichier>`, `--resume` (le pilote reprend la partie), `--site=<id>`,
 ## `--shots=<dossier>`, `--seconds=N` (quitte après N secondes), `--ripe=N` (force un palier
 ## après N secondes), `--doom=N` (le pilote cherche la mort après N secondes, une fois), et ceux
-## de `cell_proof.gd` et de `shore_stage.gd`.
+## de `cell_proof.gd` et de `shore_stage.gd` ; `--temper=0|1|2` (allure de la lignée), `--trame=`.
 
 const Lineages := preload("res://editor/lineages.gd")
 const LineagePick := preload("res://game/lineage_pick.gd")
@@ -17,6 +17,7 @@ const Bindings := preload("res://ui/bindings.gd")
 const Loading := preload("res://game/loading.gd")
 const CellReport := preload("res://game/cell_report.gd")
 const Ebb := preload("res://game/ebb.gd")
+const FirstRun := preload("res://game/first_run.gd")
 const Comfort := preload("res://game/comfort.gd")
 const GameUi := preload("res://game/game_ui.gd")
 const Guide := preload("res://game/guide.gd")
@@ -27,6 +28,7 @@ const ResultCard := preload("res://game/result_card.gd")
 const SaveFile := preload("res://game/save_file.gd")
 const Sites := preload("res://globe/sites.gd")
 const SoundDirector := preload("res://audio/sound_director.gd")
+const TramePassage := preload("res://game/trame_passage.gd")
 const Video := preload("res://bake/video.gd")
 const World := preload("res://game/game_world.gd")
 const GLOBE := "res://scenes/globe_proof.tscn"
@@ -71,6 +73,8 @@ var _shore: Node
 var _save: SaveFile
 ## Lignée de la partie ouverte ; vide pour une partie d'avant les trois lignées.
 var _lineage := ""
+## Allure de la lignée ouverte (règle `Temper` : 0 calme, 1 vive, 2 rude), gardée avec la partie.
+var _temper := 1
 ## Organites rangés par le Kyste, et palier où il a servi (un par transmission).
 var _pocket: Array = []
 var _kyste_tier := 0
@@ -141,8 +145,16 @@ func _ready() -> void:
 			_choose_site()
 		"creature":
 			_enter_shore({"seed": _options.get("seed", "7")})
+		"trame":
+			TramePassage.from_the_bank(self)
 		_:
-			_open_home()
+			var slots := [""] + Lineages.ALL.map(func(e: Dictionary) -> String: return e["id"])
+			# Les pilotes et les parties d'essai gardent le menu.
+			var tour := _options.has("autoplay") or _options.has("save")
+			if not tour and FirstRun.is_first(MEMORY, slots.map(_slot_path)):
+				_open_first_run()
+			else:
+				_open_home()
 
 
 func _process(delta: float) -> void:
@@ -198,6 +210,20 @@ func _open_water() -> void:
 	veil.lift()
 
 
+# --- Première ouverture ---
+
+
+## Droit au jeu : première lignée, allure Vive, premier lieu, sans menu.
+func _open_first_run() -> void:
+	var id: String = Lineages.ALL[0]["id"]
+	_open_slot(id)
+	FirstRun.remember(MEMORY, id)
+	_site = StringName(Sites.ALL[0]["id"])
+	print("GAME: first run, straight into the opening")
+	_shoot("00-premiere-ouverture", 6.0)
+	_open_story()
+
+
 # --- Menu principal ---
 
 
@@ -221,6 +247,7 @@ func _open_home() -> void:
 				saved = _save.read()
 				break
 	_ui.home().offer(_describe(saved))
+	_shoot("00-menu", 2.5)
 	_ui.open(&"home")
 	_ui.layout_soon()
 	_link_buttons()
@@ -295,8 +322,9 @@ func _start_new() -> void:
 			_ui.open(&"home")
 	)
 	pick.picked.connect(
-		func(id: String, resume: bool) -> void:
+		func(id: String, resume: bool, temper: int) -> void:
 			pick.queue_free()
+			_temper = temper
 			_on_lineage(id, resume)
 	)
 	_link_buttons()
@@ -304,17 +332,17 @@ func _start_new() -> void:
 		_shoot("00-lignees", 1.5)
 		await get_tree().create_timer(2.5).timeout
 		var wanted: int = int(_options.get("lineage", "0"))
-		pick.picked.emit(Lineages.ALL[wanted % 3]["id"], false)
+		pick.ask_temper(Lineages.ALL[wanted % 3]["id"])
+		_shoot("00-allure", 1.0)
+		await get_tree().create_timer(2.0).timeout
+		pick.picked.emit(Lineages.ALL[wanted % 3]["id"], false, int(_options.get("temper", "1")))
 
 
 func _on_lineage(id: String, resume: bool) -> void:
 	if _changing:
 		return
 	_open_slot(id)
-	var memory := ConfigFile.new()
-	memory.load(MEMORY)
-	memory.set_value("lineage", "last", id)
-	memory.save(MEMORY)
+	FirstRun.remember(MEMORY, id)
 	if resume:
 		_resume()
 		return
@@ -342,6 +370,7 @@ func _resume() -> void:
 		return
 	_changing = true
 	var saved := _save.read()
+	_temper = int(saved.get("temper", 1))
 	await _close_home()
 	_site = StringName(saved.get("site", ""))
 	if saved["age"] == "shore":
@@ -589,7 +618,7 @@ func _reshape(recipe: PackedByteArray, pocket: Array) -> void:
 		_store()
 		_changing = false
 		return
-	_past = _report()
+	_past = CellReport.merged(_world.source().call("report"), _past)
 	await _draw_curtain(1.0, 0.5)
 	_kyste.queue_free()
 	_kyste = null
@@ -638,34 +667,18 @@ func _store() -> void:
 					"site": _site,
 					"recipe": SaveFile.pack(lineage["recipe"]),
 					"tier": lineage["tier"],
-					"report": _report(),
+					"report": CellReport.merged(_world.source().call("report"), _past),
+					"temper": _temper,
 				}
 			)
 		)
 	elif _shore != null:
 		var data: Dictionary = _shore.snapshot()
 		data["lineage"] = _lineage
+		data["temper"] = _temper
+		if _shore.state.has("trame"):
+			data["trame"] = _shore.state["trame"]
 		_save.write(data)
-
-
-## Bilan de toute la phase : cette séance, plus celles d'avant la reprise.
-func _report() -> Dictionary:
-	var now: Dictionary = _world.source().call("report")
-	var all := {}
-	for key: String in now:
-		if key == "food":
-			var sum: Array[int] = [0, 0, 0, 0]
-			var old: Array = _past.get("food", sum)
-			for i in sum.size():
-				sum[i] = now["food"][i] + int(old[i])
-			all["food"] = sum
-		elif key == "organelles":
-			var kept: Array = _past.get("organelles", []).duplicate()
-			kept.append_array(Array(now["organelles"]))
-			all["organelles"] = kept
-		else:
-			all[key] = now[key] + _past.get(key, 0)
-	return all
 
 
 func _watch_finish(delta: float, me: Dictionary) -> void:
@@ -686,7 +699,9 @@ func _show_report() -> void:
 	# Le temps de lire le bilan : la rive et la cuvette de l'Étiage se préparent.
 	_loading.prefetch(SHORE)
 	Ebb.prepare()
-	var card := CellReport.card(_report(), _world.source().call("ranking"))
+	var card := CellReport.card(
+		CellReport.merged(_world.source().call("report"), _past), _world.source().call("ranking")
+	)
 	card.chosen.connect(_on_report_choice)
 	_ui.present(card)
 	_link_buttons()
@@ -714,16 +729,20 @@ func _leave_water() -> void:
 	_store()
 	var lineage: Dictionary = _world.source().call("lineage")
 	var state := {"seed": _world.seed_text(), "cell": SaveFile.pack(lineage["recipe"])}
+	var life: Dictionary = _world.source().call("cell_life")
+	life["cell"] = lineage["recipe"]
 	_ui.close_drafts()
 	_ui.open(&"none")
 	_guide.process_mode = PROCESS_MODE_DISABLED
 	var ebb := Ebb.new(_world, lineage["recipe"], _options.has("autoplay"))
 	ebb.shot_wanted.connect(_shoot)
+	ebb.breath_elsewhere = ClassDB.class_exists("TrameSim")
 	add_child(ebb)
 	_world.process_mode = PROCESS_MODE_DISABLED
 	get_tree().create_timer(EBB_FADE).timeout.connect(_hide_water.bind(_world))
 	_sound.set_danger(0.0)
 	await ebb.done
+	await TramePassage.between(self, state, life, ebb)
 	_progress.count("breath")
 	_enter_shore(state, ebb)
 
@@ -770,6 +789,8 @@ func _enter_shore(state: Dictionary, ebb: Node = null) -> void:
 func _build_shore(state: Dictionary) -> void:
 	_curtain.color = Color(0.0, 0.0, 0.0, 0.0)
 	state["site"] = _site
+	state["temper"] = _temper
+	FirstRun.welcome(MEMORY, _lineage, state, _options)
 	_progress.count("place.%s" % _site)
 	_shore = load(SHORE).new()
 	_shore.state = state
@@ -779,6 +800,7 @@ func _build_shore(state: Dictionary) -> void:
 	_shore.ended.connect(_on_shore_ended)
 	_shore.counted.connect(_progress.count)
 	_shore.spoke.connect(_ui.tell)
+	_shore.loading_progress.connect(_loading.report)
 	add_child(_shore)
 	move_child(_shore, 0)
 	_shore.talks = _guide.enabled
@@ -786,6 +808,7 @@ func _build_shore(state: Dictionary) -> void:
 	_shore.wear(_ui.root())
 	_shore.add_child(Shine.new(_shore))
 	_store()
+	TramePassage.portrait_later(_shore, _options)
 
 
 ## Fin d'une nuit, bonne ou mauvaise. `rows` : ce que la rive a compté.

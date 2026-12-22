@@ -51,6 +51,8 @@ func _draw() -> void:
 			_seed()
 		&"climb":
 			_climb()
+		&"credits":
+			_credits()
 		_:
 			push_error("MEMBRANE: unknown pictogram %s" % kind)
 
@@ -229,3 +231,12 @@ func _back() -> void:
 		_curve(Vector2(0.75, 0.5), Vector2(0.75, -0.3), Vector2(0.1, -0.3), Vector2(-0.7, -0.15))
 	)
 	_stroke(PackedVector2Array([Vector2(-0.25, -0.62), Vector2(-0.75, -0.15), Vector2(-0.2, 0.28)]))
+
+
+## Trois gouttes reliées : ceux sur qui le jeu s'appuie.
+func _credits() -> void:
+	var points := [Vector2(0.0, -0.55), Vector2(-0.58, 0.45), Vector2(0.58, 0.45)]
+	for i in 3:
+		_stroke(PackedVector2Array([points[i], points[(i + 1) % 3]]), 0.08)
+	for point: Vector2 in points:
+		_dot(point, 0.27)

@@ -18,6 +18,7 @@ const Settings := preload("res://ui/settings.gd")
 const Bindings := preload("res://ui/bindings.gd")
 const ControlsMenu := preload("res://ui/controls_menu.gd")
 const ImageMenu := preload("res://ui/image_menu.gd")
+const CreditsMenu := preload("res://ui/credits_menu.gd")
 const Video := preload("res://bake/video.gd")
 ## Sous-panneaux des options : on en revient aux options.
 const SUB_OPTIONS: Array[StringName] = [&"comfort", &"keys", &"controls", &"image"]
@@ -37,6 +38,7 @@ var _comfort := ComfortMenu.new()
 var _keys := BindingsMenu.new()
 var _controls := ControlsMenu.new()
 var _image := ImageMenu.new()
+var _credits := CreditsMenu.new()
 var _menus := {
 	&"pause": _pause,
 	&"options": _options,
@@ -45,6 +47,7 @@ var _menus := {
 	&"keys": _keys,
 	&"controls": _controls,
 	&"image": _image,
+	&"credits": _credits,
 }
 ## Écran de jeu de l'âge en cours : `hud` pour la cellule, `shore` pour la créature.
 var _play: StringName = &"hud"

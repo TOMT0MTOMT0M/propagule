@@ -44,7 +44,10 @@ func _init(
 			tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var number := _label(figure[0], &"Value")
 			number.add_theme_font_size_override("font_size", 46)
-			var what := _label(figure[1], &"Detail")
+			var said: String = figure[1]
+			if figure[0] == "1":
+				said = said.trim_suffix("s")
+			var what := _label(said, &"Detail")
 			for label: Label in [number, what]:
 				label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				tile.add_child(label)
@@ -126,7 +129,7 @@ func _ranking(entries: Array) -> VBoxContainer:
 		title.add_theme_font_size_override("font_size", 22)
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cells.add_child(title)
-		var points := _label(str(entry["points"]), &"Value")
+		var points := _label("%d points" % entry["points"], &"Value")
 		points.add_theme_font_size_override("font_size", 22)
 		cells.add_child(points)
 		list.add_child(line)

@@ -1,0 +1,234 @@
+extends CanvasLayer
+## La Trame dans le parcours (spec 011) : ouvre l'écran entre l'Étiage et la rive, attend le corps
+## composé, et range ce que la rive relira. Aucune règle ici : les chiffres viennent du pont.
+##
+## Essais : `--trame=devant|garder|annuler` fait jouer l'écran tout seul (`--autoplay` seul :
+## « garder ») et, avec `--shots`, photographie la Trame puis le corps sur la rive.
+
+signal finished(choices: Dictionary)
+signal shot_wanted(title: String, wait: float)
+
+const Trame := preload("res://editor/trame.gd")
+const Rules := preload("res://editor/trame_rules.gd")
+
+var _trame: Trame
+var _life := {}
+var _site := ""
+var _answered := false
+
+
+func _init() -> void:
+	# Au-dessus de l'Étiage (90), sous le rideau (100).
+	layer = 95
+
+
+## Depuis `game.gd`, derrière son rideau : ferme la partie de la cellule, ouvre l'écran et range le
+## corps composé dans `state` (`body`, `trame`), qui part vers la rive.
+static func between(game: Node, state: Dictionary, life: Dictionary, ebb: Node) -> void:
+	await game._draw_curtain(1.0, 0.6)
+	if ebb != null:
+		ebb.hide()
+		ebb.process_mode = Node.PROCESS_MODE_DISABLED
+	# Le monde de l'eau s'en va (sinon il repartirait sous la rive), le son reste.
+	if game._world != null:
+		game._progress.leave()
+		game._ui.close_drafts()
+		game._ui.pause_menu().leave.hide()
+		game._world.queue_free()
+		game._world = null
+	var screen: CanvasLayer = load("res://game/trame_passage.gd").new()
+	screen.shot_wanted.connect(game._shoot)
+	game.add_child(screen)
+	if screen.open(life, str(game._site), game._options):
+		game._draw_curtain(0.0, 0.8)
+		var choices: Dictionary = await screen.finished
+		if not choices.is_empty():
+			state["body"] = Marshalls.raw_to_base64(choices["recipe"])
+			state["trame"] = screen.record(choices)
+		await game._draw_curtain(1.0, 0.6)
+	screen.queue_free()
+	if ebb != null:
+		ebb.process_mode = Node.PROCESS_MODE_INHERIT
+		ebb.show()
+	await game._draw_curtain(0.0, 0.5)
+
+
+## `--start=trame` : la sortie de l'eau sans jouer la cellule, avec une partie de départ.
+static func from_the_bank(game: Node) -> void:
+	var bridge: RefCounted = ClassDB.instantiate("PropaguleBridge")
+	bridge.start_game({})
+	var life: Dictionary = bridge.cell_life()
+	life["cell"] = bridge.lineage()["recipe"]
+	if game._site == &"":
+		game._site = StringName(game.Sites.ALL[0]["id"])
+	var seed_text: String = game._options.get("seed", "7")
+	var state := {"seed": seed_text, "cell": Marshalls.raw_to_base64(life["cell"])}
+	game._changing = true
+	await between(game, state, life, null)
+	game._enter_shore(state)
+
+
+## Faux si l'écran ne peut pas s'ouvrir : le joueur garde alors le corps hérité.
+func open(life: Dictionary, site: String, options: Dictionary) -> bool:
+	if not ClassDB.class_exists("TrameSim"):
+		return false
+	_life = life
+	_site = site
+	_trame = Trame.new()
+	add_child(_trame)
+	_trame.composed.connect(_answer)
+	_trame.cancelled.connect(_on_cancelled)
+	_trame.open(life, site)
+	if not _trame.visible:
+		return false
+	if options.has("trame") or options.has("autoplay"):
+		_drive(str(options.get("trame", "garder")))
+	return true
+
+
+## Ce que la partie garde de la composition, sous la clé `trame` : des données seules.
+func record(choices: Dictionary) -> Dictionary:
+	var rules := Rules.new(_life, _site)
+	var life := _life.duplicate()
+	life.erase("cell")
+	return {
+		"bytes": Marshalls.raw_to_base64(choices["bytes"]),
+		"budget": rules.budget(),
+		"price": rules.price(choices),
+		"upkeep": rules.upkeep(choices),
+		"leanings": rules.leanings(),
+		"life": life,
+	}
+
+
+## Échap ou B : le corps hérité, avec le régime que la cellule offre.
+func _on_cancelled() -> void:
+	_answer(_inherited())
+
+
+func _inherited() -> Dictionary:
+	var rules := Rules.new(_life, _site)
+	var choices := {"diet": int(rules.leanings()["diet"])}
+	var bytes: PackedByteArray = ClassDB.class_call_static("TrameSim", "choice_bytes", choices)
+	var made: Dictionary = ClassDB.class_call_static("TrameSim", "compose", _life["cell"], bytes)
+	if made.is_empty():
+		return {}
+	choices.merge({"bytes": bytes, "recipe": made["recipe"]})
+	return choices
+
+
+func _answer(choices: Dictionary) -> void:
+	if _answered:
+		return
+	_answered = true
+	print("GAME: trame composed, %d bytes of body" % choices.get("recipe", []).size())
+	finished.emit(choices)
+
+
+# --- Après la composition : ce que la rive applique ---
+
+
+## À appeler après chaque `ShoreSim.begin`. `fresh` : premier matin d'une partie neuve.
+static func apply(sim: Object, trame: Dictionary, senses: Dictionary, fresh: bool) -> void:
+	if trame.is_empty() or senses.is_empty() or not sim.has_method("set_build"):
+		return
+	# Le JSON de la sauvegarde rend des flottants : le pont veut des entiers.
+	var kept: Dictionary = trame["leanings"]
+	var leanings := {
+		"diet": int(kept["diet"]),
+		"easy_mouth": bool(kept["easy_mouth"]),
+		"night": int(kept["night"]),
+		"gift": int(kept["gift"]),
+	}
+	var build := {
+		"senses": ClassDB.class_call_static("TrameSim", "sharpen", leanings, senses),
+		"upkeep": int(trame["upkeep"]),
+		"nests": PackedVector2Array(),
+		"carrion": PackedVector2Array(),
+	}
+	if not sim.set_build(build):
+		push_error("SHORE: set_build refused")
+	else:
+		print("SHORE: trame build applied, upkeep %d%%, fresh %s" % [build["upkeep"], fresh])
+	if fresh and sim.has_method("stock") and ClassDB.class_has_method("TrameSim", "spare"):
+		var budget := int(trame["budget"])
+		var price := int(trame["price"])
+		sim.stock(ClassDB.class_call_static("TrameSim", "spare", budget, price))
+
+
+# --- Essais ---
+
+
+func _drive(way: String) -> void:
+	await _settled()
+	if way == "devant":
+		_trame.select_gesture(Trame.EYES)
+		await get_tree().create_timer(1.0).timeout
+		_eyes_forward()
+		_trame.try_choices({"eyes_size": 160})
+		await _settled()
+	shot_wanted.emit("06e-trame", 0.0)
+	await get_tree().create_timer(1.5).timeout
+	if way == "annuler":
+		_trame._cancel()
+	elif way == "garder":
+		_trame._finish(_trame._fresh())
+	else:
+		_trame._finish(_trame.choices)
+
+
+func _settled() -> void:
+	await get_tree().create_timer(1.0).timeout
+	var left := 40.0
+	while left > 0.0 and not _trame._stage.is_settled():
+		await get_tree().create_timer(0.5).timeout
+		left -= 0.5
+	await get_tree().create_timer(1.0).timeout
+
+
+## Le cran le plus en avant des lignes d'yeux (elles vont de l'arrière vers l'avant).
+func _eyes_forward() -> void:
+	for line: Dictionary in _trame._lines:
+		if not line["eyes"]:
+			continue
+		for i in range(line["positions"].size() - 1, -1, -1):
+			var place := {
+				"segment": line["segment"][i],
+				"attach": line["attach"][i],
+				"angle": line["angle"][i],
+			}
+			var before: Dictionary = _trame.choices["eyes"]
+			if _trame.try_choices({"eyes": place}) and _trame.choices["eyes"] != before:
+				return
+
+
+## Essai (`--trame` et `--shots`) : une vue de trois quarts face du corps sur la rive.
+static func portrait_later(shore: Node, options: Dictionary) -> void:
+	if not options.has("trame") or not options.has("shots"):
+		return
+	await shore.get_tree().create_timer(9.0).timeout
+	var name := "07-rive-%s.png" % options["trame"]
+	portrait(shore, str(options["shots"]).path_join(name))
+
+
+static func portrait(shore: Node, path: String) -> void:
+	var player: Node = shore.player
+	var at: Vector2 = player.motor.position
+	var tall: float = player.plan.hip_height
+	var ahead := Vector3(sin(player.motor.heading), 0.0, cos(player.motor.heading))
+	var foot := Vector3(at.x, shore.land.ground.height(at.x, at.y), at.y)
+	var aim := foot + Vector3.UP * tall * 1.1
+	var camera := Camera3D.new()
+	camera.fov = 40.0
+	shore.add_child(camera)
+	var side := ahead.cross(Vector3.UP)
+	camera.look_at_from_position(aim + (ahead * 4.0 + side * 1.6 + Vector3.UP) * tall, aim)
+	var before := shore.get_viewport().get_camera_3d()
+	camera.make_current()
+	for i in 3:
+		await RenderingServer.frame_post_draw
+	var code := shore.get_viewport().get_texture().get_image().save_png(path)
+	print("GAME: portrait %s %s" % [path.get_file(), error_string(code)])
+	if before != null:
+		before.make_current()
+	camera.queue_free()

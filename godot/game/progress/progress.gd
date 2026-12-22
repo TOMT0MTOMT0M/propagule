@@ -84,7 +84,7 @@ func attach(ui: GameUi) -> void:
 
 	_entry = VesicleButton.new("Strate", &"garner")
 	_ui.pause_menu().add_button(_entry)
-	_ui.pause_menu().move_child(_entry, _entry.get_index() - 1)
+	_ui.pause_menu().move_child(_entry, _entry.get_index() - 2)
 	_entry.pressed.connect(open_screen)
 
 

@@ -110,7 +110,9 @@ func _point_out(slot: Control, organelles: Array, middle: Vector2) -> void:
 
 ## Les deux façons de choisir : la touche du clavier et la croix de la manette.
 func _keys(slot: Control, index: int, top: float) -> void:
-	var caps: Array[Keycap] = [Keycap.new(&"key", Bindings.key_name("choose_%d" % (index + 1))), _pad_cap(index)]
+	var caps: Array[Keycap] = [
+		Keycap.new(&"key", Bindings.key_name("choose_%d" % (index + 1))), _pad_cap(index)
+	]
 	var left := (CARD.x - caps[0].width - caps[1].width - 14.0) * 0.5
 	for cap in caps:
 		cap.position = Vector2(left, top)

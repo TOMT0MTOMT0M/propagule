@@ -2,7 +2,8 @@ extends Control
 ## « Nouvelle lignée » : les trois lignées de départ, chacune vivante, avec ce que sa forme
 ## donne d'après les règles. Une lignée déjà en cours se reprend ou se recommence.
 
-signal picked(id: String, resume: bool)
+## `temper` : allure d'une nouvelle lignée (0 calme, 1 vive, 2 rude) ; ignorée à la reprise.
+signal picked(id: String, resume: bool, temper: int)
 signal cancelled
 
 const Colony := preload("res://ui/colony.gd")
@@ -15,17 +16,27 @@ const WIDE := 500.0
 const GAP := 70.0
 const CELL_PX := 100.0
 const AGAIN := "Effacer et recommencer ?"
+## Les trois allures de la règle `Temper` : [mot, ce qu'elle change].
+const TEMPERS := [
+	["Calme", "Plus à manger, et le temps de fuir. Pour apprendre."],
+	["Vive", "La rive telle qu'elle est. Chaque jour pousse un peu plus."],
+	["Rude", "Moins à manger, des chasseuses tenaces. Tout se paie."],
+]
 ## Mesures montrées : [mot, clé], tirées de `cell_traits`.
 const SHOWN := [
 	["Vitesse", "speed"],
 	["Digestion", "digestion"],
 	["Réserve", "reserve"],
 	["Effort", "burst"],
-	["Sobriété", "thrift"],
+	["Autonomie", "autonomy"],
 ]
 
 var _cards: Array[Colony] = []
 var _first: Control
+## Le choix de l'allure, quand il est à l'écran ; et la lignée qui l'attend.
+var _paces: Colony
+var _chosen := ""
+var _over: Control
 
 
 ## `held` : identifiant -> « Cellule, palier IV, Saumure » pour les lignées en cours.
@@ -73,7 +84,11 @@ func _init(world: Node, held: Dictionary) -> void:
 		var bars := Traits.new(SHOWN)
 		bars.custom_minimum_size.x = WIDE - 56.0
 		lines.add_child(bars)
-		bars.show_shares(shares(all, id))
+		var parts := shares(all, id)
+		var percents := {}
+		for key: String in parts:
+			percents[key] = "%d %%" % roundi(parts[key] * 100.0)
+		bars.show_shares(parts, {}, percents)
 		_add_choices(card, id, held.get(id, ""))
 		card.show()
 		_cards.append(card)
@@ -102,7 +117,8 @@ static func measures(source: Object, recipe: PackedByteArray, me: Dictionary) ->
 	if found.is_empty():
 		return found
 	found["speed"] = float(found["thrust"]) / float(found["mass"])
-	found["thrift"] = 1.0 / float(found["upkeep"])
+	# Le temps de jeûne : la réserve rapportée à ce que le corps consomme.
+	found["autonomy"] = float(found["reserve"]) / float(found["upkeep"])
 	return found
 
 
@@ -120,7 +136,13 @@ static func shares(all: Dictionary, id: String) -> Dictionary:
 func _add_choices(card: Colony, id: String, held: String) -> void:
 	var words := "Choisir" if held.is_empty() else "Reprendre"
 	var main := card.add_button(VesicleButton.new(words, &"resume" if held else &"seed", 70.0))
-	main.pressed.connect(func() -> void: picked.emit(id, not held.is_empty()))
+	main.pressed.connect(
+		func() -> void:
+			if held.is_empty():
+				ask_temper(id, main)
+			else:
+				picked.emit(id, true, 1)
+	)
 	if _first == null:
 		_first = main
 	if held.is_empty():
@@ -136,11 +158,44 @@ func _add_choices(card: Colony, id: String, held: String) -> void:
 	over.pressed.connect(
 		func() -> void:
 			if over.text == AGAIN:
-				picked.emit(id, false)
+				ask_temper(id, over)
 			else:
 				over.text = AGAIN
 	)
 	over.focus_exited.connect(func() -> void: over.text = "Recommencer")
+
+
+## Second temps d'une nouvelle lignée : à quelle allure ? `from` reprend le focus au retour.
+func ask_temper(id: String, from: Control = null) -> void:
+	_chosen = id
+	_over = from
+	for card: Colony in _cards + [get_node("Back")]:
+		card.hide()
+	_paces = Colony.new(640.0)
+	add_child(_paces)
+	_paces.add_title("Quelle allure ?")
+	var choices: Array[VesicleButton] = []
+	for i in TEMPERS.size():
+		var button := VesicleButton.new(TEMPERS[i][0], &"seed", 96.0)
+		button.add_detail(TEMPERS[i][1])
+		button.pressed.connect(func() -> void: picked.emit(_chosen, false, i))
+		_paces.add_button(button)
+		choices.append(button)
+	var back := _paces.add_button(VesicleButton.new("Retour", &"back", 60.0))
+	back.pressed.connect(_drop_temper)
+	_paces.steady(0.66)
+	_paces.show()
+	_place()
+	choices[1].grab_focus.call_deferred()
+
+
+func _drop_temper() -> void:
+	_paces.queue_free()
+	_paces = null
+	for card: Colony in _cards + [get_node("Back")]:
+		card.show()
+	if _over != null:
+		_over.grab_focus()
 
 
 func _place() -> void:
@@ -152,9 +207,15 @@ func _place() -> void:
 	var back: Control = get_node("Back")
 	back.reset_size()
 	back.position = Vector2((size.x - back.size.x) * 0.5, size.y - back.size.y - 24.0)
+	if _paces != null:
+		_paces.reset_size()
+		_paces.position = ((size - _paces.size) * 0.5).round()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
-		cancelled.emit()
+		if _paces != null:
+			_drop_temper()
+		else:
+			cancelled.emit()

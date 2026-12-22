@@ -15,7 +15,11 @@ const EARTHS: Array[Color] = [
 ## Part de la hauteur de chaque couche, de bas en haut.
 const SHARES: Array[float] = [0.21, 0.17, 0.17, 0.25, 0.20]
 const PARURES := 3
-const PALE := preload("res://ui/membrane.gd").PALE
+## Arrondi de la carotte en haut et en bas.
+const ROUND := 44.0
+const POINTS := 48
+const Membrane := preload("res://ui/membrane.gd")
+const PALE := Membrane.PALE
 const PEARLS := {
 	"stripes": Color(0.78, 0.55, 0.70),
 	"soot": Color(0.16, 0.18, 0.20),
@@ -68,7 +72,10 @@ func _draw() -> void:
 			else:
 				_nodules(top, tall, _finds[layer])
 		if layer == _open:
-			draw_rect(Rect2(4.0, top + 7.0, size.x - 8.0, tall - 12.0), PALE, false, 3.0, true)
+			var picked := Membrane.chip(Color(1.0, 1.0, 1.0, 0.0), 30.0)
+			picked.set_border_width_all(3)
+			picked.border_color = PALE
+			draw_style_box(picked, Rect2(5.0, top + 9.0, size.x - 10.0, tall - 16.0))
 		bottom = top
 	# Galbe de la carotte : sombre sur les flancs, un filet de lumière à gauche.
 	for i in 14:
@@ -79,21 +86,25 @@ func _draw() -> void:
 
 
 func _edge(height: float, x: float, seed_value: int) -> float:
-	if height <= 1.0 or height >= size.y - 1.0:
-		return height
+	var side := clampf(minf(x, size.x - x), 0.0, ROUND)
+	var curve := ROUND - sqrt(maxf(ROUND * ROUND - (ROUND - side) * (ROUND - side), 0.0))
+	if height <= 1.0:
+		return height + curve
+	if height >= size.y - 1.0:
+		return height - curve
 	return height + 7.0 * sin(x * 0.021 + seed_value * 2.1) + 3.0 * sin(x * 0.067 + seed_value)
 
 
 func _band(top: float, bottom: float, earth: Color, layer: int) -> void:
 	var points := PackedVector2Array()
-	for i in 25:
-		var x := size.x * i / 24.0
+	for i in POINTS + 1:
+		var x := size.x * i / POINTS
 		points.append(Vector2(x, _edge(top, x, layer + 1)))
-	for i in range(24, -1, -1):
-		var x := size.x * i / 24.0
+	for i in range(POINTS, -1, -1):
+		var x := size.x * i / POINTS
 		points.append(Vector2(x, _edge(bottom, x, layer)))
 	draw_colored_polygon(points, earth)
-	draw_polyline(points.slice(0, 25), Color(1, 1, 1, 0.22), 2.0, true)
+	draw_polyline(points.slice(0, POINTS + 1), Color(1, 1, 1, 0.22), 2.0, true)
 
 
 func _grit(top: float, bottom: float, layer: int) -> void:

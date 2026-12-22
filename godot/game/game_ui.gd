@@ -56,6 +56,8 @@ func _init() -> void:
 	_root.add_child(_home)
 	_menus[&"home"] = _home
 	_home.options_wanted.connect(open.bind(&"options"))
+	_home.credits_wanted.connect(open.bind(&"credits"))
+	_credits.closed.connect(open.bind(&"home"))
 	_home.quit_wanted.connect(func() -> void: quit_wanted.emit())
 
 
@@ -73,6 +75,19 @@ func _unhandled_input(event: InputEvent) -> void:
 	# en pause.
 	var pad_back: bool = event is InputEventJoypadButton and event.button_index == JOY_BUTTON_B
 	if screen in [&"none", &"home", &"result"] or (screen in [&"hud", &"shore"] and pad_back):
+		return
+	if screen == &"credits":
+		# On n'en sort que vers le menu : ni pause ni jeu derrière.
+		if (
+			event.is_action_pressed("ui_cancel")
+			or (
+				event is InputEventJoypadButton
+				and event.pressed
+				and event.button_index == JOY_BUTTON_START
+			)
+		):
+			get_viewport().set_input_as_handled()
+			open(&"home")
 		return
 	super(event)
 
@@ -242,5 +257,6 @@ func _layout() -> void:
 	super()
 	_status.position = Vector2(MARGIN, MARGIN)
 	_home.position.x = MENU_LEFT
+	_credits.position.x = roundf((_root.size.x - _credits.size.x) * 0.5)
 	if _menus.has(&"result"):
 		_menus[&"result"].position.x = roundf((_root.size.x - _menus[&"result"].size.x) * 0.5)

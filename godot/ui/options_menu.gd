@@ -31,7 +31,7 @@ var _tail: Control
 
 func _init() -> void:
 	super(700.0)
-	add_theme_constant_override("separation", 10)
+	add_theme_constant_override("separation", 14)
 	add_child(_sounds)
 	move_child(_sounds, inlay.get_index() + 1)
 	_sounds.tune({"bevel": 13.0, "bend": 24.0, "milk": 0.30, "shade": 0.08, "merge": 14.0})
@@ -87,6 +87,12 @@ func _init() -> void:
 	back.pressed.connect(func() -> void: closed.emit())
 	_segments[Membrane.quality].button_pressed = true
 	focus_first(_segments[Membrane.quality])
+
+
+func _ready() -> void:
+	super()
+	# Le même verre que ses sous-panneaux.
+	steady(0.72)
 
 
 func steady(density := 0.6) -> void:

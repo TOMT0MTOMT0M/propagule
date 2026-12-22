@@ -2,7 +2,7 @@
 
 État au 22/12/2026. Commits `1aa32e4`, `5f44470`. Règle : [spec 011](../specs/011-la-trame-editeur-de-creature.md), section « Finitions des règles » pour les prix.
 
-**L'écran (`godot/editor/trame*`) est écrit (tranche 1), pas commité, pas encore branché dans le jeu : le joueur n'y a pas accès.** Voir « L'écran ».
+**L'écran (`godot/editor/trame*`) est branché dans le jeu** : il s'ouvre à la sortie de l'eau. Voir « Dans le jeu » et « L'écran ».
 
 ## Ce que ça fait (règles)
 
@@ -31,6 +31,17 @@
 - Charpente (plan, proportions), œil à fleur d'eau, angle mort sous le museau : pas faits.
 - Jamais joué. Valeurs provisoires.
 
+## Dans le jeu
+
+Code : `godot/game/trame_passage.gd`, appelé par `game.gd`.
+
+- **Quand** : à la fin de la nage de l'Étiage, derrière le rideau. La Trame remplace le mini-jeu d'inspiration de l'Étiage (spec 011 : la première inspiration est le maintien de la Trame). Le monde de la cellule est fermé à ce moment, après lecture de `cell_life()`.
+- **Sortie** : « Inspirer » ou « Garder le corps hérité » ; Échap ou B garde aussi le corps hérité (régime offert). Si l'écran ne peut pas s'ouvrir, le passage continue avec le corps hérité.
+- **Sauvegarde de la rive** : `body` (recette en base64) et `trame` : `bytes` (32 octets, base64), `budget`, `price`, `upkeep`, `leanings`, `life` (sans la recette de la cellule). Une reprise ne rouvre pas la Trame.
+- **Rive** : après chaque `ShoreSim.begin`, `set_build` (sens aiguisés, entretien ; `nests` et `carrion` vides) ; `stock` au premier matin seulement, si la DLL a `spare` et `stock`.
+- **Essayer** : `godot --path godot -- --start=trame --save=user://essai-trame.sav` (droit à la Trame). `--trame=devant|garder|annuler` fait jouer l'écran tout seul et, avec `--shots=<dossier>`, photographie la Trame puis le corps sur la rive. Chemin complet : `--start=play --haste --autoplay`. Reprise : `--start=menu --autoplay --resume` avec le même `--save`.
+- **Limites** : jamais joué à la main dans le parcours (essais pilotés) ; pas d'animation de construction ; la rive ne donne ni nids ni charogne à `set_build` ; le mini-jeu d'inspiration (et sa toux) n'est plus joué ; `SHORE: heir` affiche les sens avant `sharpen`.
+
 ## L'écran
 
 Régime, bouche et yeux sur le corps hérité, qui est montré vivant et recomposé à chaque geste.
@@ -45,7 +56,7 @@ Régime, bouche et yeux sur le corps hérité, qui est montré vivant et recompo
 
 `godot --path godot res://editor/trame_proof.tscn` se joue. Après `--` : `--case=open|side|front|mouth|refuse|input|perf`, `--budget=70` (étoffe forcée), `--site=<clé>`, `--pad`. Captures : `bash scripts/shot.sh editor/trame_proof.tscn <png> 7 2500`, avec `SHOT_ARGS="--case=..."`. La peau pousse dans un fil : il faut plus de 1 000 images.
 
-### Ce que `game.gd` doit appeler
+### Ce que le jeu appelle
 
 ```gdscript
 var life: Dictionary = bridge.cell_life()  # avant de fermer la partie de la cellule
@@ -59,7 +70,7 @@ trame.open(life, site_key)  # "" : aucun lieu
 
 - `composed(choices)` : `diet`, `mouth`, `mouth_size`, `eyes`, `eyes_size`, `eye_pairs` (forme de `TrameSim.choices()`), `bytes` (32 octets) et `recipe` (le corps). « Garder le corps hérité » l'émet aussi, avec le régime offert.
 - `cancelled` : Échap ou B. L'appelant libère l'écran dans les deux cas.
-- Pour la rive (pas fait par l'écran) : passer `recipe` comme corps (`state["body"]`, en base64) ; après chaque `ShoreSim.begin`, `set_build` avec les sens aiguisés (`TrameSim.sharpen`), `upkeep`, les nids et la charogne ; `stock(TrameSim.spare(budget, price))` sur une partie neuve.
+- Pour la rive (fait par `trame_passage.gd`) : passer `recipe` comme corps (`state["body"]`, en base64) ; après chaque `ShoreSim.begin`, `set_build` avec les sens aiguisés (`TrameSim.sharpen`), `upkeep`, les nids et la charogne ; `stock(TrameSim.spare(budget, price))` sur une partie neuve.
 
 ### Replis sans pont
 
@@ -73,7 +84,7 @@ A / E : geste ; glisser ou ZQSD : point ; molette ou flèches : taille ; clic dr
 
 - Vérifié par événements simulés (manette, clavier, un clic) ; pas avec une vraie manette, ni le glisser continu, ni la molette, ni le clic droit, ni des touches réassignées.
 - Le corps met environ 3 s à se refaire après un choix (les sens changent tout de suite).
-- Pas d'animation de construction ni de fondu ; pas de charpente. Les choix ne sont pas sauvegardés.
+- Pas d'animation de construction ni de fondu ; pas de charpente. La sauvegarde est faite par le jeu (« Dans le jeu »).
 - Le son de la Trame est branché (`open`, `gesture`, `refuse`, `close`), pas écouté.
 - Coût GPU de l'interface mesuré une fois : environ 0,35 ms (machine partagée avec d'autres fenêtres Godot, à refaire).
 - `verify.sh` et `smoke.sh` pas lancés. Pas essayé hors 1920x1080.

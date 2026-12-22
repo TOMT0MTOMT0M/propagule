@@ -14,7 +14,7 @@ const CoreSample := preload("res://ui/strate/core_sample.gd")
 const Medal := preload("res://ui/strate/medal.gd")
 const Finds := preload("res://game/progress/finds.gd")
 const PARURES := 3
-const SHADE := Color(0.03, 0.07, 0.08, 0.94)
+const SHADE := Color(0.03, 0.07, 0.08, 0.82)
 const PALE := Membrane.PALE
 const TOP := 150.0
 
@@ -64,7 +64,7 @@ func _init(tracker: Tracker) -> void:
 	)
 	add_child(keys)
 	var upcoming := PackedStringArray()
-	for next in Catalog.NEXT.slice(0, 3):
+	for next in Catalog.NEXT.slice(0, 2):
 		upcoming.append("%s : %s" % [next["name"], next["hint"]])
 	_detail = _pale("Bientôt\n" + "\n".join(upcoming), &"Detail", Vector2(610.0, 916.0))
 	add_child(_detail)
@@ -249,7 +249,7 @@ func _refresh() -> void:
 		profile.prefs.get("glow", "")
 	)
 	_title.text = title_of(profile.prefs)
-	_title_button.disabled = _titles().is_empty()
+	_title_button.visible = not _titles().is_empty()
 	_stats.text = _life_stats()
 
 

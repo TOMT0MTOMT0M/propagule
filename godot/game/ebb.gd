@@ -40,6 +40,9 @@ static var _heights := PackedFloat32Array()
 static var _relief: Image
 static var _job := -1
 
+## La première inspiration se prend ailleurs (la Trame) : l'Étiage finit à la berge.
+var breath_elsewhere := false
+
 var _skin := ShaderMaterial.new()
 ## Hauteur du relief, une case pour 4 pixels : le shader et le jeu lisent la même.
 var _ground := PackedFloat32Array()
@@ -355,7 +358,12 @@ func _swim(delta: float) -> void:
 		spoke.emit("L'eau remonte. Recommence.", false)
 		_begin_swim("L'eau revient", "Une autre lignée tente sa chance. Reste devant le retrait.")
 	elif _at.x > BANK - 90.0:
-		_begin_breath()
+		if breath_elsewhere:
+			set_process(false)
+			_sound.stop_all()
+			done.emit()
+		else:
+			_begin_breath()
 
 
 ## Droit vers la berge, en s'écartant des cailloux.

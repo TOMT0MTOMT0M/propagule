@@ -35,7 +35,7 @@ func _draw() -> void:
 		if life <= 0.0 or life >= 1.0:
 			continue
 		var side := (seed_of.x - 0.5) * 2.0
-		var out := signf(side) * (250.0 + 220.0 * absf(side) + 110.0 * sqrt(life))
+		var out := signf(side) * (390.0 + 180.0 * absf(side) + 110.0 * sqrt(life))
 		var at := from + Vector2(out, 120.0)
 		at.y += (
 			240.0 * seed_of.y

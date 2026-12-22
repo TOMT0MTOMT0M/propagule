@@ -8,6 +8,8 @@ const VEIL_SECONDS := 0.8
 
 ## Fondu au noir du jeu : retiré dès que le rideau couvre.
 var _black: ColorRect
+## Le rideau en cours, pour l'avancée de ce que `build` construit.
+var _veil: LoadingVeil
 ## Lectures demandées en avance, pas encore reprises.
 var _ahead := {}
 ## Ressources tenues le temps de construire ce qui en a besoin.
@@ -37,6 +39,7 @@ func prefetch(path: String) -> void:
 ## encore baissé : à l'appelant de le lever.
 func behind(paths: Array, id: StringName, words: String, build: Callable) -> LoadingVeil:
 	var veil := LoadingVeil.new()
+	_veil = veil
 	add_child(veil)
 	veil.set_label(words)
 	var since := Time.get_ticks_msec()
@@ -53,6 +56,14 @@ func behind(paths: Array, id: StringName, words: String, build: Callable) -> Loa
 	loader.queue_free()
 	_held.clear()
 	return veil
+
+
+## Avancée d'une construction qui a son propre chargeur (la rive). La barre ne recule pas.
+func report(ratio: float, words: String) -> void:
+	if not is_instance_valid(_veil):
+		return
+	_veil.set_label(words)
+	_veil.set_ratio(maxf(ratio, _veil._goal))
 
 
 ## Étape du chargeur : attend la lecture, demandée ici si elle ne l'était pas déjà.

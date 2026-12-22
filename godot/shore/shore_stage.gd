@@ -16,6 +16,7 @@ signal shot_wanted(title: String, wait: float)
 ## Chargement de la rive : part faite (0 à 1) et libellé de l'étape en cours, pour le rideau.
 signal loading_progress(ratio: float, label: String)
 
+const TramePassage := preload("res://game/trame_passage.gd")
 const BroodView := preload("res://shore/brood_view.gd")
 const ShoreCamera := preload("res://shore/shore_camera.gd")
 const Climate := preload("res://weather/climate.gd")
@@ -275,6 +276,10 @@ func _step_draw_runner() -> void:
 	prey["organs"] = "hunter"
 	# Sa voix : la même à chaque reprise de la partie, propre à son genre.
 	hunter.species_seed = _deal.body_seed(0, hash("hunter|%s|runner" % state.get("seed", "1")))
+	if _deal.is_drawn() and ClassDB.class_has_method("FaunaSim", "hide"):
+		var hide: Dictionary = ClassDB.class_call_static("FaunaSim", "hide", hunter.species_seed)
+		prey = Looks.dyed(prey, hide)
+		prey["organs"] = "hunter"
 	var top: float = player.body.capabilities()["sprint"]
 	hunter.grow(ShoreCast.recipe(_deal, 0, "hunter", top), prey)
 
@@ -663,6 +668,10 @@ func _begin_day(saved: PackedByteArray) -> bool:
 		_place["pools"] = ShoreDeal.pools(land)
 	var sound: bool = _sim.begin(_place, saved)
 	_give_cast()
+	# Le corps composé par la Trame, à redonner après chaque `begin` ; l'étoffe restante, le premier
+	# matin seulement.
+	var fresh := saved.is_empty() and _day == 1
+	TramePassage.apply(_sim, state.get("trame", {}), able.get("senses", {}), fresh)
 	now = _sim.state()
 	now["target"] = 0
 	_show_bare()

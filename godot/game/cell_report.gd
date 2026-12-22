@@ -47,6 +47,25 @@ static func card(all: Dictionary, ranking: Array) -> ResultCard:
 	)
 
 
+## Bilan de toute la phase : cette séance (`now`), plus celles d'avant la reprise (`past`).
+static func merged(now: Dictionary, past: Dictionary) -> Dictionary:
+	var all := {}
+	for key: String in now:
+		if key == "food":
+			var sum: Array[int] = [0, 0, 0, 0]
+			var old: Array = past.get("food", sum)
+			for i in sum.size():
+				sum[i] = now["food"][i] + int(old[i])
+			all["food"] = sum
+		elif key == "organelles":
+			var kept: Array = past.get("organelles", []).duplicate()
+			kept.append_array(Array(now["organelles"]))
+			all["organelles"] = kept
+		else:
+			all[key] = now[key] + past.get(key, 0)
+	return all
+
+
 static func _lost_words(lost: int) -> String:
 	return "sans rien perdre" if lost == 0 else GameUi.Catalog.many(lost, "palier") + " perdus"
 

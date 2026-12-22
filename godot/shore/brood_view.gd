@@ -23,17 +23,17 @@ const NATURES: Array[String] = [
 	"Fortes griffes",
 	"Corps fin",
 ]
-## Mesures : nom, unité, décimales, ce qu'un gain change en jeu.
+## Mesures : nom, ce qu'un gain change en jeu. Montrées en pour cent seulement.
 const MEASURES: Array = [
-	["Course", "m/s", 1, "Tu sèmes plus vite ce qui te poursuit."],
-	["Souffle", "s", 0, "Tu cours plus longtemps d'une traite."],
-	["Bond", "m", 2, "Tu passes au-dessus d'une morsure."],
-	["Nage", "m/s", 2, "Tu traverses avant que le courant t'emporte."],
-	["Plongée", "m/s", 2, "Sous l'eau, tu files."],
-	["Vol battu", "s", 0, "Tu tiens l'air plus longtemps."],
-	["Vol plané", "", 1, "Tu planes plus loin sans battre."],
-	["Creuser", "m/s", 2, "Tes griffes ouvrent mieux la terre."],
-	["Sobriété", "", 0, "Tu manges et bois moins souvent."],
+	["Course", "Tu sèmes plus vite ce qui te poursuit."],
+	["Souffle", "Tu cours plus longtemps d'une traite."],
+	["Bond", "Tu passes au-dessus d'une morsure."],
+	["Nage", "Tu traverses avant que le courant t'emporte."],
+	["Plongée", "Sous l'eau, tu files."],
+	["Vol battu", "Tu tiens l'air plus longtemps."],
+	["Vol plané", "Tu planes plus loin sans battre."],
+	["Creuser", "Tes griffes ouvrent mieux la terre."],
+	["Sobriété", "Tu manges et bois moins souvent."],
 ]
 const CARD := Vector2(430.0, 424.0)
 const PORTRAIT := Vector2i(400, 176)
@@ -203,11 +203,11 @@ func _fill(slot: Control, young: Dictionary) -> void:
 	_line(slot, NATURES[young["nature"]], &"CardTitle", Rect2(0.0, 196.0, CARD.x, 40.0), 1)
 	_measure(slot, gain, 246.0, true)
 	_measure(slot, cost, 312.0, false)
-	var says: String = MEASURES[gain["measure"]][3]
+	var says: String = MEASURES[gain["measure"]][1]
 	_line(slot, says, &"Detail", Rect2(14.0, 376.0, CARD.x - 28.0, 28.0), 1)
 
 
-## Une mesure : son nom, l'écart en pour cent, la valeur brute en petit, une barre.
+## Une mesure : son nom, l'écart en pour cent, une barre.
 func _measure(slot: Control, change: Dictionary, top: float, better: bool) -> void:
 	var left := (CARD.x - BAR.x) * 0.5
 	var share := absf(change["share"])
@@ -217,27 +217,10 @@ func _measure(slot: Control, change: Dictionary, top: float, better: bool) -> vo
 	var tall := 34 if better else 27
 	var big := _line(slot, share_words, &"CardTitle", Rect2(left, top - 6.0, BAR.x, 38.0), 2)
 	big.add_theme_font_size_override("font_size", tall)
-	# La valeur brute, en second : petite et pâle, à côté du nom.
-	var wide := Fonts.face(&"Value").get_string_size(measure[0], 0, -1, 24).x
-	var raw := _line(
-		slot, _raw(change), &"Small", Rect2(left + 38.0 + wide, top + 2.0, 200.0, 32.0), 0
-	)
-	raw.add_theme_font_size_override("font_size", 16)
-	raw.modulate.a = 0.75
 	var bar := Node2D.new()
 	bar.position = Vector2(left, top)
 	bar.draw.connect(_draw_bar.bind(bar, share, better))
 	slot.add_child(bar)
-
-
-func _raw(change: Dictionary) -> String:
-	var measure: Array = MEASURES[change["measure"]]
-	if String(measure[1]).is_empty():
-		return ""
-	var ends: Array[String] = []
-	for key: String in ["before", "after"]:
-		ends.append(("%.*f" % [measure[2], change[key]]).replace(".", ","))
-	return "" if ends[0] == ends[1] else "%s → %s %s" % [ends[0], ends[1], measure[1]]
 
 
 func _draw_bar(bar: Node2D, share: float, better: bool) -> void:

@@ -7,6 +7,7 @@ signal started
 signal strate_wanted
 signal options_wanted
 signal quit_wanted
+signal credits_wanted
 
 const FRESH := "Nouvelle lignée"
 
@@ -40,6 +41,8 @@ func _init() -> void:
 	strate.pressed.connect(func() -> void: strate_wanted.emit())
 	var options := add_button(VesicleButton.new("Options", &"options"))
 	options.pressed.connect(func() -> void: options_wanted.emit())
+	var credits := add_button(VesicleButton.new("Crédits", &"credits"))
+	credits.pressed.connect(func() -> void: credits_wanted.emit())
 	var quit := add_button(VesicleButton.new("Quitter", &"quit"))
 	quit.pressed.connect(func() -> void: quit_wanted.emit())
 

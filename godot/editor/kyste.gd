@@ -96,7 +96,9 @@ func _init(world: Node, recipe: PackedByteArray, pocket: Array) -> void:
 func _ready() -> void:
 	size = SIZE
 	for part: Colony in [_list, _effects, _tools]:
-		part.steady(0.62)
+		# Assez dense pour ne jamais basculer en verre sombre : les lignes de la liste, refaites
+		# à chaque geste, gardent l'encre sombre.
+		part.steady(Membrane.SOLID)
 	_show_cell()
 	_confirm.grab_focus.call_deferred()
 
@@ -333,7 +335,7 @@ func _show_cell() -> void:
 		shares[key] = after / top
 		marks[key] = before / top
 		var change := roundi(100.0 * (after / maxf(before, 0.001) - 1.0))
-		words[key] = "=" if change == 0 else "%+d %%" % change
+		words[key] = "%+d %%" % change
 	_bars.show_shares(shares, marks, words)
 	_verdict.text = _balance(bytes)
 	_refresh_list()
