@@ -79,17 +79,24 @@ pub(super) enum Deed {
 
 /// Ce que la rive sait et que le chasseur n'a pas à deviner.
 pub(super) struct Scene<'a> {
+    /// Où l'Affût peut se coucher.
     pub pools: &'a [Vec2],
+    /// Ces places sont sous le couvert, à sec : il y attend qui passe, pas qui boit.
+    pub dry: bool,
+    /// Places que l'Aplomb survole. Vide : il tourne autour de sa proie.
+    pub haunts: &'a [Vec2],
     pub pressure: &'a Pressure,
     /// Le répit est fini et le nombre de menaces permet d'en ouvrir une.
     pub open: bool,
-    pub night: bool,
+    /// Il est de la partie, entré et dans ses heures.
+    pub called: bool,
+    /// Au bout de quoi il se lasse, en pour cent. Rien : il ne se lasse pas.
+    pub patience: Option<u32>,
+    /// L'Aplomb ne corrige pas son piqué et se repose deux fois plus.
+    pub gentle: bool,
     pub sheltered: bool,
     /// Déplacement du joueur par pas, lissé.
     pub pace: Vec2,
-    /// La proie a assez volé pour être repérée.
-    pub seen_flying: bool,
-    pub open_sky: bool,
 }
 
 /// L'Affût : portée de la détente, vitesse, gueule.
@@ -101,6 +108,9 @@ const SULK: u32 = 70 * SECOND;
 /// Loin de sa proie aussi longtemps, il change de berge.
 const BORED: u32 = 12 * SECOND;
 const SETTLE: i32 = 14_000;
+/// Il se retire si sa proie, toute proche, ne vient pas à portée en tant de temps. L'Aplomb, de
+/// même, quitte sa ronde. Avec la Donne seulement, à une patience de 100 %.
+const STAKE: u32 = 60 * SECOND;
 
 /// L'Aplomb : rayon et hauteur de sa ronde, hauteur d'où il pique, durée du piqué.
 const ORBIT: i32 = 20_000;
@@ -159,32 +169,56 @@ impl Beast {
 
     fn ambush(&mut self, s: &Senses, scene: &Scene, rng: &mut Rng) -> Option<Deed> {
         let wet = s.at_water || s.depth > 0 || s.swimming;
-        let reachable = wet && !s.airborne && !s.flying && !scene.sheltered;
+        let there = if scene.dry { !s.swimming } else { wet };
+        let reachable = there && !s.airborne && !s.flying && !scene.sheltered;
         match self.phase {
+            Phase::Away if scene.dry => {
+                if !(scene.open && scene.called) {
+                    return None;
+                }
+                // Un des trois couverts les plus proches, hors de vue.
+                let far = scene
+                    .pools
+                    .iter()
+                    .filter(|p| !within(**p, s.player, SETTLE));
+                let mut near: Vec<_> = far.map(|p| (p.dist_sq(s.player), p.x, p.y)).collect();
+                near.sort_unstable();
+                near.truncate(3);
+                let (_, x, y) = *near.get(rng.below(near.len() as u32) as usize)?;
+                (self.at, self.from) = (Vec2 { x, y }, Vec2 { x, y });
+                self.enter(Phase::Lurk);
+                None
+            }
             Phase::Away => {
                 let last = scene.pools.len().checked_sub(1).filter(|_| scene.open)?;
                 let near = (0..=last).min_by_key(|i| scene.pools[*i].dist_sq(s.player))?;
                 // Il s'installe près de la berge la plus proche, jamais sous les yeux du joueur.
                 let pick = near as i32 + rng.range(-3, 3);
                 let at = scene.pools[pick.clamp(0, last as i32) as usize];
-                if scene.pressure.ambush && !within(at, s.player, SETTLE) {
+                if scene.called && !within(at, s.player, SETTLE) {
                     (self.at, self.from) = (at, at);
                     self.enter(Phase::Lurk);
                 }
                 None
             }
             Phase::Lurk => {
-                if within(self.at, s.player, 40_000) {
-                    if scene.open && reachable && within(self.at, s.player, SPRING) {
-                        // Il vise où l'on est maintenant : bouger pendant l'annonce suffit.
-                        self.aim = s.player;
-                        self.from = self.at;
-                        self.enter(Phase::Warn);
-                        return Some(Deed::Warned);
+                let ready = scene.open && scene.called && reachable;
+                if ready && within(self.at, s.player, SPRING) {
+                    // Il vise où l'on est maintenant : bouger pendant l'annonce suffit.
+                    self.aim = s.player;
+                    self.from = self.at;
+                    self.enter(Phase::Warn);
+                    return Some(Deed::Warned);
+                }
+                let patience = scene.patience.unwrap_or(100);
+                if !within(self.at, s.player, 40_000) {
+                    if self.time > BORED * patience / 100 {
+                        self.enter(Phase::Away);
                     }
+                } else if scene.patience.is_none() {
                     self.time = 0;
-                } else if self.time > BORED {
-                    self.enter(Phase::Away);
+                } else if self.time > STAKE * patience / 100 {
+                    self.leave(Vec2::default());
                 }
                 None
             }
@@ -226,21 +260,25 @@ impl Beast {
 
     fn stoop(&mut self, s: &Senses, scene: &Scene) -> Option<Deed> {
         let hidden = s.cover || scene.sheltered || s.under || s.swimming && s.depth > 1_500;
-        let called = scene.pressure.sky || scene.seen_flying;
-        let hunts = scene.open_sky && called && !scene.night;
+        let hunts = scene.called;
+        // Il tient son terrain : loin de là, il ne vient pas.
+        let haunts = scene.haunts.iter();
+        let centre = haunts.min_by_key(|p| (p.dist_sq(s.player), p.x, p.y));
+        let centre = *centre.unwrap_or(&s.player);
         match self.phase {
             Phase::Away => {
                 if hunts && scene.open {
                     // Il arrive de loin et de haut : on a le temps de le voir tourner.
-                    self.at = add(s.player, Vec2 { x: 60_000, y: 0 });
+                    self.at = add(centre, Vec2 { x: 60_000, y: 0 });
                     self.height = s.altitude + CRUISE_HEIGHT + 10_000;
                     self.enter(Phase::Lurk);
                 }
                 None
             }
             Phase::Lurk => {
-                self.circle(s);
-                if !hunts {
+                self.circle(s, centre);
+                let weary = (scene.patience).is_some_and(|p| self.time > STAKE * p / 100);
+                if !hunts || weary {
                     self.dismiss();
                     return None;
                 }
@@ -292,9 +330,11 @@ impl Beast {
                     y: s.player.y + scene.pace.y * left,
                 };
                 let drift = self.aim.to(sure);
-                self.aim = add(self.aim, drift.with_length(STEER.min(drift.length())));
-                self.aim_height +=
-                    (s.altitude - self.aim_height).clamp(-STEER_HEIGHT, STEER_HEIGHT);
+                if !scene.gentle {
+                    self.aim = add(self.aim, drift.with_length(STEER.min(drift.length())));
+                    self.aim_height +=
+                        (s.altitude - self.aim_height).clamp(-STEER_HEIGHT, STEER_HEIGHT);
+                }
                 let whole = i64::from(STOOP * STOOP);
                 // Lent d'abord, puis de plus en plus vite.
                 let fallen = i64::from(self.time.min(STOOP)).pow(2);
@@ -318,7 +358,7 @@ impl Beast {
                 self.at = add(self.at, way.with_length((9_000 / HZ).min(way.length())));
                 let up = (CRUISE_HEIGHT + 6_000) / CLIMB as i32;
                 self.height = (self.height + up).min(self.from_height + CRUISE_HEIGHT + 6_000);
-                if self.time > SOAR {
+                if self.time > SOAR * if scene.gentle { 2 } else { 1 } {
                     self.enter(if hunts { Phase::Lurk } else { Phase::Away });
                 }
                 None
@@ -326,16 +366,16 @@ impl Beast {
         }
     }
 
-    /// Une ronde autour de sa proie, à sa vitesse de vol.
-    fn circle(&mut self, s: &Senses) {
-        let out = s.player.to(self.at);
+    /// Une ronde autour de sa proie ou de son terrain, à sa vitesse de vol.
+    fn circle(&mut self, s: &Senses, centre: Vec2) {
+        let out = centre.to(self.at);
         let ring = if out == Vec2::default() {
             Vec2 { x: ORBIT, y: 0 }
         } else {
             out.with_length(ORBIT)
         };
         // Un douzième de tour en avance sur la ronde : il y entre en spirale.
-        let to = self.at.to(add(s.player, ring.rotated(5_461)));
+        let to = self.at.to(add(centre, ring.rotated(5_461)));
         self.at = add(self.at, to.with_length(CIRCLE_SPEED.min(to.length())));
         let gap = s.altitude + CRUISE_HEIGHT - self.height;
         self.height += gap.clamp(-120, 120);

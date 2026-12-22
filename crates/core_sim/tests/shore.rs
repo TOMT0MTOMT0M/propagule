@@ -1,7 +1,8 @@
 //! La rive : froid, chasseurs justes, première mort offerte, chute, chaleur, maladie, sauvegarde.
 
+use core_sim::deal::{Deal, Event, Ground, Hunter, Watch};
 use core_sim::shore::{
-    Cause, Kind, Mood, Phase, Senses, Shore, ShoreConfig, ShoreEvent, Source, Temper, NIGHT,
+    Cast, Cause, Kind, Mood, Phase, Senses, Shore, ShoreConfig, ShoreEvent, Source, Temper, NIGHT,
     SICK_LIMIT, WARNING,
 };
 use core_sim::{Vec2, TICK_HZ};
@@ -23,6 +24,7 @@ fn config(seed: u64) -> ShoreConfig {
 /// Déplace la chasseuse comme le ferait le mouvement : tout droit, à l'allure de son humeur.
 fn walk_hunter(shore: &Shore, at: Vec2) -> Vec2 {
     let speed = match shore.mood() {
+        Mood::Roam if shore.hunter_eager() => 3_000,
         Mood::Roam => 1_500,
         Mood::Sniff | Mood::Warn => 0,
         Mood::Follow | Mood::Retreat => 3_400,
@@ -425,4 +427,238 @@ fn days_bring_one_new_thing_at_a_time_and_never_a_short_warning() {
             assert!(core_sim::shore::Pressure::of(day, temper).warning >= WARNING);
         }
     }
+}
+
+/// Une journée entière, jouée par un marcheur qui va boire, manger, bondir et voler un peu.
+/// Rend la somme de contrôle de l'état final.
+fn day_print(shore: &mut Shore) -> i64 {
+    let mut s = Senses {
+        hunter: Vec2 { x: 0, y: 60_000 },
+        ..Senses::default()
+    };
+    for tick in 0..600 * TICK_HZ {
+        let turn = tick % 1_800;
+        s.player = Vec2 {
+            x: (turn as i32 - 900).abs() * 40,
+            y: (tick as i32 / 1_800) * 500,
+        };
+        s.speed = 1_200;
+        s.at_water = s.player.x < 3_000;
+        s.acting = turn % 300 < 60;
+        s.flying = turn > 1_600;
+        s.airborne = s.flying;
+        s.altitude = if s.flying { 9_000 } else { 0 };
+        s.hunter = walk_hunter(shore, s.hunter);
+        shore.step(&s);
+        if shore.outcome().is_some() && !shore.retry() {
+            break;
+        }
+    }
+    let bytes = shore.save();
+    i64::from_le_bytes(bytes[bytes.len() - 8..].try_into().unwrap())
+}
+
+/// Témoins pris avant la Donne : sans elle, rien ne doit changer.
+#[test]
+fn without_a_deal_the_days_are_what_they_were() {
+    let mut prints = Vec::new();
+    for (seed, day) in [(1, 1), (2, 2), (3, 3), (4, 5)] {
+        for temper in [Temper::Calm, Temper::Brisk, Temper::Harsh] {
+            let mut shore = Shore::new(ShoreConfig {
+                day,
+                temper,
+                open_sky: true,
+                pools: (-20..20).map(|i| Vec2 { x: 0, y: i * 3_000 }).collect(),
+                ..config(seed)
+            });
+            prints.push(day_print(&mut shore));
+        }
+    }
+    let known = [
+        8709993708748151892,
+        4167295513636692449,
+        9123640123594120331,
+        5867547457074095606,
+        -2208058116098243674,
+        8198981058247613007,
+        8835403125248084374,
+        5979286916245698461,
+        -1245884371347531013,
+        -3690391476690928583,
+        -2919021892541416072,
+        3865798723658841803,
+    ];
+    assert_eq!(prints, known);
+}
+
+/// La rive d'une Donne, les deux chasseurs muets dessinés, chaque terrain garni.
+fn dealt(deal: &Deal, day: u32, event: Option<Event>) -> Shore {
+    let mut shore = Shore::new(ShoreConfig {
+        day,
+        temper: deal.temper,
+        pools: (-20..20).map(|i| Vec2 { x: 0, y: i * 3_000 }).collect(),
+        ..config(deal.seed + u64::from(day))
+    });
+    let row = |x: i32| (0..8).map(|i| Vec2 { x, y: i * 9_000 }).collect();
+    shore.set_cast(Cast {
+        drawn: [true; 2],
+        grounds: [row(0), row(12_000), row(22_000), row(30_000)],
+        ..Cast::of(deal, event)
+    });
+    shore
+}
+
+/// Un marcheur qui va et vient entre l'eau et les hauteurs, en flânant. Rend, pour chaque
+/// morsure ou annonce, le chasseur, l'heure, et le temps passé depuis l'annonce.
+fn stroll(shore: &mut Shore, ticks: u32) -> Vec<(Kind, u32, Option<u32>)> {
+    let mut s = Senses {
+        hunter: Vec2 { x: 0, y: 60_000 },
+        ..Senses::default()
+    };
+    let (mut told, mut warned) = (Vec::new(), [0; 3]);
+    for tick in 0..ticks {
+        let turn = tick as i32 % 3_600;
+        s.player = Vec2 {
+            x: ((turn - 1_800).abs() - 300).max(0) * 20,
+            y: (tick / 1_800 % 6) as i32 * 9_000 + 2_000,
+        };
+        s.speed = 1_200;
+        s.at_water = s.player.x < 3_000;
+        s.hunter = walk_hunter(shore, s.hunter);
+        shore.step(&s);
+        let hunters = shore.beasts().iter().filter(|b| b.pressing()).count()
+            + usize::from(matches!(
+                shore.mood(),
+                Mood::Follow | Mood::Warn | Mood::Charge
+            ));
+        assert!(hunters <= 2, "{hunters} at {tick}");
+        for event in shore.drain_events() {
+            match event {
+                ShoreEvent::Warned { by } => {
+                    warned[by as usize] = tick;
+                    told.push((by, shore.clock(), None));
+                }
+                ShoreEvent::Charged { by } | ShoreEvent::Bitten { by } => {
+                    told.push((by, shore.clock(), Some(tick - warned[by as usize])));
+                }
+                _ => {}
+            }
+        }
+        if shore.outcome().is_some() && !shore.retry() {
+            break;
+        }
+    }
+    told
+}
+
+#[test]
+fn dealt_hunters_keep_their_day_their_hours_and_their_warning() {
+    let mut met = [0; 3];
+    for seed in 0..60 {
+        let temper = [Temper::Calm, Temper::Brisk][seed as usize % 2];
+        let site = ["low_streets", "red_pit", "two_water_lake"][seed as usize % 3];
+        let deal = Deal::draw(seed, site, temper, seed % 7 == 0).unwrap();
+        for day in 1..=4 {
+            for (by, clock, since) in stroll(&mut dealt(&deal, day, None), 600 * TICK_HZ) {
+                if let Some(since) = since {
+                    // 1,5 s, soit 45 pas.
+                    assert!(since >= WARNING, "seed {seed}, day {day}, {by:?}");
+                    continue;
+                }
+                let hunter = deal.hunters.iter().find(|h| h.kind == by).unwrap();
+                assert!(day >= hunter.enters, "seed {seed}, day {day}, {by:?}");
+                // L'horloge avance avant la chasse : un pas d'écart est admis.
+                assert!(hunter.watch.covers(clock), "seed {seed}, {hunter:?}");
+                met[by as usize] += 1;
+            }
+        }
+    }
+    assert!(met.iter().all(|count| *count >= 30), "{met:?}");
+}
+
+#[test]
+fn a_dealt_day_repeats_survives_a_save_and_ignores_its_event() {
+    let deal = Deal::draw(11, "low_streets", Temper::Brisk, false).unwrap();
+    let play = |event| {
+        let mut shore = dealt(&deal, 3, event);
+        let told = stroll(&mut shore, 600 * TICK_HZ);
+        (told, shore.save())
+    };
+    assert_eq!(play(None), play(Some(Event::Flood)));
+
+    let mut whole = dealt(&deal, 3, None);
+    stroll(&mut whole, 200 * TICK_HZ);
+    let config = ShoreConfig {
+        day: 3,
+        temper: deal.temper,
+        pools: (-20..20).map(|i| Vec2 { x: 0, y: i * 3_000 }).collect(),
+        ..config(deal.seed + 3)
+    };
+    let mut back = Shore::load(config, &whole.save()).unwrap();
+    back.set_cast(whole.cast().unwrap().clone());
+    let told = stroll(&mut whole, 300 * TICK_HZ);
+    assert_eq!(told, stroll(&mut back, 300 * TICK_HZ));
+    assert_eq!(whole.save(), back.save());
+}
+
+/// Un seul chasseur, à toute heure du jour, d'une patience donnée.
+fn alone(kind: Kind, patience: i32, drawn: bool) -> Shore {
+    let mut shore = wild(1, 4);
+    shore.set_cast(Cast {
+        hunters: vec![Hunter {
+            kind,
+            body_seed: 0,
+            watch: Watch::Day,
+            patience,
+            ground: Ground::Bank,
+            enters: 1,
+        }],
+        drawn: [drawn; 2],
+        ..Cast::default()
+    });
+    shore
+}
+
+#[test]
+fn a_hunter_gives_up_sooner_when_less_patient_and_sleeps_undrawn() {
+    // À sec, à 20 m de l'eau : ni l'un ni l'autre ne peut frapper, chacun finit par partir.
+    let wait = |kind: Kind, patience: i32| {
+        let mut shore = alone(kind, patience, true);
+        let s = Senses {
+            player: Vec2 { x: 20_000, y: 0 },
+            cover: true,
+            ..Senses::default()
+        };
+        let mut waited = 0;
+        while shore.beasts()[kind as usize - 1].phase != Phase::Spent {
+            shore.step(&s);
+            waited += 1;
+            assert!(waited < 120 * TICK_HZ, "{kind:?} never leaves");
+        }
+        waited
+    };
+    for kind in [Kind::Ambush, Kind::Sky] {
+        let (short, long) = (wait(kind, 70), wait(kind, 130));
+        assert_eq!(long - short, 36 * TICK_HZ, "{kind:?}");
+        let mut asleep = alone(kind, 100, false);
+        stroll(&mut asleep, 300 * TICK_HZ);
+        assert_eq!(asleep.beasts()[kind as usize - 1].phase, Phase::Away);
+    }
+    // La Coureuse, devant une proie qu'elle ne rattrape pas.
+    let chase = |patience: i32| {
+        let mut shore = alone(Kind::Runner, patience, false);
+        let s = Senses {
+            hunter: Vec2 { x: 9_000, y: 0 },
+            running: true,
+            speed: 8_000,
+            ..Senses::default()
+        };
+        let mut charging = 0;
+        while shore.mood() != Mood::Retreat {
+            shore.step(&s);
+            charging += u32::from(shore.mood() == Mood::Charge);
+        }
+        charging
+    };
+    assert!(chase(70) * 3 < chase(130) * 2);
 }

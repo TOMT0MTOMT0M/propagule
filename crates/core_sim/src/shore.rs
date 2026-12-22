@@ -10,14 +10,17 @@
 use crate::{Rng, Vec2, TICK_HZ};
 
 mod beasts;
+mod cast;
 mod curve;
 mod harm;
 mod save;
 
 pub use beasts::{Beast, Kind, Phase, STOOP};
+pub use cast::{speed_bounds, Cast};
 pub use curve::{plenty, Pressure, Temper, WARNING};
 pub use harm::{Source, SICK_LIMIT, STROKE_LIMIT};
 
+use crate::deal::Ground;
 use beasts::{Deed, Scene};
 use harm::Harm;
 
@@ -87,6 +90,9 @@ const LURK_DEN: i32 = 8_000;
 /// Au-delà, l'eau est trop profonde pour elle.
 const HUNTER_DEPTH: i32 = 550;
 const ROAM: i32 = 32_000;
+/// Au-delà, elle vient d'un bon pas au lieu de rôder (avec la Donne).
+const FAR: i32 = 35_000;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mood {
     #[default]
@@ -312,6 +318,10 @@ pub struct Shore {
     trail: [Vec2; STRIDE as usize],
     digging: u32,
     dug: Vec<bool>,
+    /// Chasseurs tirés par la Donne. Non sauvegardé, comme `config`.
+    cast: Option<Cast>,
+    /// La Coureuse rôde trop loin pour se laisser voir. Non sauvegardé : redit à chaque pas.
+    eager: bool,
 }
 
 impl Shore {
@@ -351,6 +361,8 @@ impl Shore {
             trail: [Vec2::default(); STRIDE as usize],
             digging: 0,
             dug: vec![false; config.mounds.len()],
+            cast: None,
+            eager: false,
             config,
         }
     }
@@ -371,6 +383,11 @@ impl Shore {
     /// Où la chasseuse veut aller.
     pub fn hunter_goal(&self) -> Vec2 {
         self.goal
+    }
+
+    /// Elle rôde loin du joueur : l'affichage la fait venir au trot, pas au pas.
+    pub fn hunter_eager(&self) -> bool {
+        self.eager
     }
 
     /// L'Affût, puis l'Aplomb.
@@ -745,6 +762,35 @@ impl Shore {
         // Ce qui la met hors jeu : elle n'entre ni au gîte ni en eau profonde.
         let safe = self.sheltered || s.depth > HUNTER_DEPTH || s.swimming;
         let noise = self.noise(s);
+        self.eager = false;
+        if !self.awake(Kind::Runner) {
+            // Hors de ses heures, elle lâche la piste et dort chez elle ; un assaut annoncé finit.
+            match self.mood {
+                Mood::Roam => {
+                    self.goal = self.config.lair;
+                    return;
+                }
+                Mood::Sniff | Mood::Follow => {
+                    self.flee_from(s.player, s.hunter);
+                    self.enter(Mood::Retreat);
+                    return;
+                }
+                _ => {}
+            }
+        }
+        // Avec la Donne, elle laisse la place dès qu'une menace de trop presse.
+        let crowded = |spare| self.cast.is_some() && self.pressing() + spare > self.pressure.most;
+        let crowded = match self.mood {
+            Mood::Sniff => crowded(1),
+            Mood::Follow => crowded(0),
+            _ => false,
+        };
+        if crowded {
+            self.flee_from(s.player, s.hunter);
+            self.enter(Mood::Retreat);
+            return;
+        }
+        let patience = self.patience(Kind::Runner).unwrap_or(100);
         // Une proie en l'air ne se suit pas : elle va l'attendre là où il faudra se poser.
         if s.flying && self.mood != Mood::Retreat {
             if self.mood == Mood::Charge {
@@ -759,6 +805,7 @@ impl Shore {
         }
         match self.mood {
             Mood::Roam => {
+                self.eager = self.cast.is_some() && gap > FAR;
                 if within(s.hunter, self.goal, 2_500) || self.mood_time > 25 * SECOND {
                     self.mood_time = 0;
                     self.roam(s);
@@ -780,7 +827,7 @@ impl Shore {
                 if gap < noise * 2 {
                     self.goal = s.player;
                 }
-                if safe || self.mood_time > FOLLOW_LIMIT {
+                if safe || self.mood_time > FOLLOW_LIMIT * patience / 100 {
                     self.flee_from(s.player, s.hunter);
                     self.enter(Mood::Retreat);
                 } else if gap < WARN_RANGE && gap < noise.max(6_000) * 2 {
@@ -806,7 +853,10 @@ impl Shore {
                         self.flee_from(s.player, s.hunter);
                         self.enter(Mood::Retreat);
                     }
-                } else if safe || s.hunter_winded || self.mood_time > self.pressure.charge {
+                } else if safe
+                    || s.hunter_winded
+                    || self.mood_time > self.pressure.charge * patience / 100
+                {
                     self.tally.escapes += 1;
                     self.events.push(ShoreEvent::Escaped { by: Kind::Runner });
                     self.flee_from(s.player, s.hunter);
@@ -836,7 +886,24 @@ impl Shore {
     }
 
     /// Un tour au hasard, tiré un peu vers le joueur : elle rôde, elle n'attend pas chez elle.
+    /// Avec la Donne, un tour sur deux passe par son terrain préféré, au plus près du joueur.
     fn roam(&mut self, s: &Senses) {
+        if let Some(cast) = &self.cast {
+            let haunts = cast.haunts(Kind::Runner).iter().copied();
+            let mut spot = haunts.min_by_key(|p| (p.dist_sq(s.player), p.x, p.y));
+            let banks = cast.hunter(Kind::Runner);
+            if spot.is_none() && banks.is_some_and(|h| h.ground == Ground::Bank) {
+                spot = Some(s.bank);
+            }
+            let spot = spot.filter(|p| within(*p, s.player, 2 * ROAM));
+            if let Some(spot) = spot.filter(|_| self.rng.below(2) == 0) {
+                self.goal = Vec2 {
+                    x: spot.x + self.rng.range(-4_000, 4_000),
+                    y: spot.y + self.rng.range(-4_000, 4_000),
+                };
+                return;
+            }
+        }
         let toward = s.hunter.to(s.player);
         let lead = toward.with_length((toward.length() / 2).min(ROAM));
         self.goal = Vec2 {
@@ -853,20 +920,31 @@ impl Shore {
             }
             let first = self.trail[STRIDE as usize - 1];
             let gone = first.to(s.player);
+            let by = self.beasts[i].kind;
+            let cast = self.cast.as_ref();
+            let haunts = cast.map_or(&[][..], |c| c.haunts(by));
+            let ground = cast.and_then(|c| c.hunter(by)).map(|h| h.ground);
+            let dry = !haunts.is_empty() && ground != Some(Ground::Bank);
+            let pools = &self.config.pools[..];
             let scene = Scene {
-                pools: &self.config.pools,
+                pools: if dry || pools.is_empty() {
+                    haunts
+                } else {
+                    pools
+                },
+                dry,
+                haunts,
+                called: self.awake(by),
+                patience: self.patience(by),
+                gentle: cast.is_some_and(|c| c.gentle),
                 pressure: &self.pressure,
                 open: self.since > self.quiet && self.pressing() < self.pressure.most,
-                night: self.clock >= NIGHT,
                 sheltered: self.sheltered,
                 pace: Vec2 {
                     x: gone.x / (STRIDE - 1),
                     y: gone.y / (STRIDE - 1),
                 },
-                seen_flying: self.tally.flew > SPOTTED,
-                open_sky: self.config.open_sky,
             };
-            let by = self.beasts[i].kind;
             match self.beasts[i].step(s, &scene, &mut self.rng) {
                 Some(Deed::Warned) => self.events.push(ShoreEvent::Warned { by }),
                 Some(Deed::Struck) => self.events.push(ShoreEvent::Charged { by }),

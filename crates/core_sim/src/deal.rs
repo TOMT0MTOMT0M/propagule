@@ -1,6 +1,7 @@
 //! La Donne (spec 012) : ce qui change d'une partie à l'autre, tiré de la graine de la partie.
 //!
-//! Module pur, pas encore branché à [`crate::shore::Shore`]. Le pont l'appellera ainsi :
+//! Module pur ; la rive en reçoit les chasseurs par [`crate::shore::Cast`]. Le pont l'appellera
+//! ainsi :
 //! - une fois par partie, [`Deal::draw`] avec la graine (64 bits), la clé du site, l'allure et
 //!   « profil vierge » ; il garde le [`Deal`] tant que dure la partie ;
 //! - à chaque aube, [`Deal::day`] avec le jour (à partir de 1) et les [`Candidates`] du site :
@@ -231,6 +232,16 @@ pub enum Ground {
     Thicket = 1,
     Open = 2,
     Height = 3,
+}
+
+impl Watch {
+    /// Dans l'ordre de leurs codes.
+    pub const ALL: [Self; 4] = [Self::Day, Self::Dusk, Self::Night, Self::Dawn];
+}
+
+impl Ground {
+    /// Dans l'ordre de leurs codes.
+    pub const ALL: [Self; 4] = [Self::Bank, Self::Thicket, Self::Open, Self::Height];
 }
 
 /// Un chasseur de la partie.
