@@ -272,3 +272,8 @@ L'image est portée par `dir-monde` ; ceci est la part des créatures. Chaque d�
 - **Pose Rust prête, éteinte.** `rig.gd` ne passe sur `BodyRig` que sur demande (`--rig=rust`) ; par défaut tout reste en GDScript, même avec une DLL refaite. Commits `c403e3e` (Rust), `dc3ff6a` et `2392696` (pont, dont `lead`), `5f83426` (Godot). Jamais exécutée dans Godot : la DLL en place (19 h 37) n'a pas la classe.
 - **Prouvé** : rejeu des traces marche, vol, autres corps et rame dans l'eau, `RIG: PASS` à 0,4 mm au pire. Film « avant » : `out/essaim/dir-creatures/bascule/avant-flight_film/` (87 images), `--clock` 3,97 ms pour 7 corps.
 - **Reprise** : DLL par `dir-technique`, puis film `--rig=rust` comparé au film « avant », `--clock`, passer le défaut à vrai (`_on_rust` dans `rig.gd`), ligne dans la file de `perf.md`. `verify-commit.sh` pas lancé ce soir. Lot « yeux » (`2c33f29`) en attente du verdict de mesure.
+
+## 22/12, 21 h 50 : ombres de l'herbe (reprise sur l'herbe seulement)
+
+- Outil de comptage `godot/tools/shadow_count.gd` (+ `.tscn`) : triangles et appels de la passe d'ombre par famille. Résultat et changements demandés au propriétaire de `cover.gd` : section « Herbe : ce que les cascades du soleil redessinent » de `docs/studio/perf.md`.
+- Constat : 0,85 M des 2,97 M de triangles d'ombre viennent des doubles des roseaux et des fougères, non triés par tuile. Aucun lot possible de mon côté sans toucher `cover.gd` ; un seul point de vue compté (le second a buté sur le verrou).
