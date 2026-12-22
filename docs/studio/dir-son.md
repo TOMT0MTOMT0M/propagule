@@ -53,7 +53,18 @@ L'impression de jeu fini vient de petites réponses justes, pas de couches en pl
 - **Silence et respiration de la nuit** : la nuit retire des couches au lieu d'en ajouter. Vent plus bas et plus grave, faune rare et lointaine, propre souffle de la créature audible au repos (plus court quand elle a froid ou peur), cœur seulement en danger ; un creux de silence presque total avant l'aube, puis le motif résolu. La musique se tait souvent : elle entre sur un événement, pas en continu.
 - **Petits détails qui situent** : gouttes qui tombent des feuilles après la pluie, glace qui craque près de l'eau par grand froid, insecte qui passe près de l'oreille, galet qui roule sous le pas, écho court sous un vestige ou dans le gîte (réflexion courte, pas de grande réverbération), son qui s'étouffe sous la neige qui tombe. Chaque détail n'existe que dans sa plage de taille et de météo.
 
-Recherche d'idées en cours (agent Haiku, lecture web seule) ; ses pistes retenues seront ajoutées ici.
+Pistes retenues de la recherche (agent Haiku, 22/12 ; liens non vérifiés un à un, peu de sources techniques, donc surtout des principes) :
+
+- Une action = deux ou trois couches très courtes (matière, information, émotion), jamais une seule ni cinq. Une créature ou une matière tient en deux ou trois couches.
+- Un seul générateur de matière à quatre réglages (sec, humide, mou, dur) pour pas, frottements et impacts : cohérence et variation sans banque de plus.
+- Neige : deux paramètres, sèche et froide (crisse, grince) ou humide (sourde), lus de la météo.
+- Aile en toile : un claquement bref au retournement du battement, plus un souffle grave ; pas de battement régulier.
+- Entrée dans l'eau en deux temps : impact, puis bulles piégées (résonateurs amortis, déjà dans nos références). Sous l'eau : passe-bas vers 500 Hz à 1 kHz, fondu à la sortie.
+- Tonnerre en quatre temps : craquement, grondement, queue réverbérée, grave. Aucun modèle n'égale un enregistrement : rester lointain et sobre.
+- Nuit : les sons longs et continus pèsent plus que les brefs ; donc baisser le fond avant de raréfier les événements, garder la bande 300 Hz à 3 kHz libre pour la voix et le danger, viser 20 à 30 dB entre le fond et l'événement le plus fort (ordre de grandeur, à valider à l'oreille).
+- Construction du corps : transitoires sourds de moins de 60 ms, rien d'aigu ni de rebondissant, niveau qui suit l'avancement réel ; le corps se construit « sans faire de bruit ».
+- Interface : pas de clic pour le plaisir du clic ; un son seulement quand il dit ce que l'action a changé.
+- Source écartée : un article arXiv cité pour le claquement de membrane a un identifiant douteux ; ne pas le citer sans le relire.
 
 ## Specs nouvelles
 
