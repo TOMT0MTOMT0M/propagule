@@ -1,1 +1,20 @@
-//! creature_mesh — voir CLAUDE.md pour le rôle de cette crate.
+//! Du génome au maillage : squelette, champ implicite, surface nets et poids de skinning.
+//!
+//! Rust pur, sans Godot, sans état global : un appel se lance tel quel dans une tâche de fond.
+//! Les flottants sont admis ici, deux machines peuvent donc donner des maillages très légèrement
+//! différents ; seules la recette et les statistiques de `creature_core` font foi.
+//!
+//! Unités en mètres, Y vers le haut, Z vers l'avant. Triangles en sens antihoraire vus de
+//! l'extérieur (Godot attend le sens horaire : le pont devra inverser l'ordre).
+
+#![forbid(unsafe_code)]
+
+pub mod field;
+pub mod mesher;
+pub mod skeleton;
+pub mod skin;
+
+pub use fast_surface_nets::glam;
+pub use mesher::{build, CreatureMesh, MeshError, Quality};
+pub use skeleton::{Bone, Skeleton};
+pub use skin::{SkinWeights, INFLUENCES};

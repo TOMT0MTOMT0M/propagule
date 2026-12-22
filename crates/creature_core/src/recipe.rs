@@ -1,0 +1,267 @@
+//! La recette : un arbre de segments en entiers quantifiés.
+
+use crate::layout::Layout;
+use std::fmt;
+
+/// Nombre maximal de segments écrits dans une recette.
+pub const MAX_SEGMENTS: usize = 64;
+/// Nombre maximal d'os une fois les membres symétriques dédoublés.
+pub const MAX_BONES: usize = 80;
+/// Bornes de longueur d'un segment, en mm.
+pub const LENGTH_RANGE: (u16, u16) = (20, 4000);
+/// Bornes de rayon d'un segment, en mm.
+pub const RADIUS_RANGE: (u16, u16) = (8, 1500);
+/// Encombrement maximal de la créature sur chaque axe, en mm.
+pub const MAX_EXTENT: i32 = 20_000;
+/// Composante dominante de toute direction : les directions vivent sur la surface d'un cube.
+pub const DIRECTION_UNIT: i8 = 127;
+
+/// Rôle structurel d'un segment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SegmentKind {
+    /// Corps : tronc, cou, queue. Un axe ne s'attache qu'à un autre axe.
+    Axis,
+    /// Membre : patte, bras, antenne. Son usage est déduit de sa géométrie.
+    Limb,
+}
+
+/// Direction quantifiée, en repère de la créature. La plus grande composante vaut toujours
+/// 127 en valeur absolue : une direction n'a donc qu'une seule écriture (précision ~0,5°).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Direction([i8; 3]);
+
+impl Direction {
+    /// Accepte des composantes déjà quantifiées, si elles sont bien sur le cube.
+    pub fn from_quantized(v: [i8; 3]) -> Option<Self> {
+        let peak = v.iter().map(|c| c.unsigned_abs()).max().unwrap_or(0);
+        (peak == DIRECTION_UNIT.unsigned_abs()).then_some(Self(v))
+    }
+
+    /// Projette un vecteur quelconque sur le cube. `None` pour le vecteur nul.
+    pub fn from_vector(v: [i32; 3]) -> Option<Self> {
+        let peak = v.iter().map(|c| i64::from(*c).abs()).max().unwrap_or(0);
+        if peak == 0 {
+            return None;
+        }
+        let unit = i64::from(DIRECTION_UNIT);
+        Some(Self(v.map(|c| {
+            let scaled = i64::from(c) * unit * 2;
+            // Arrondi au plus proche, symétrique autour de zéro.
+            ((scaled + scaled.signum() * peak) / (2 * peak)) as i8
+        })))
+    }
+
+    pub fn components(self) -> [i8; 3] {
+        self.0
+    }
+}
+
+/// Un nœud de l'arbre.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Segment {
+    /// Indice du parent dans la liste, `None` pour la racine.
+    pub parent: Option<u8>,
+    pub kind: SegmentKind,
+    /// Membre dédoublé de l'autre côté du plan `x = 0`, avec toute sa descendance.
+    /// Réservé aux membres attachés à un axe.
+    pub mirrored: bool,
+    /// Point d'attache le long du parent : 0 = début, 255 = bout. 0 pour la racine.
+    pub attach: u8,
+    pub direction: Direction,
+    /// Longueur en mm.
+    pub length: u16,
+    /// Rayon au début du segment, en mm.
+    pub radius_start: u16,
+    /// Rayon au bout du segment, en mm.
+    pub radius_end: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecipeError {
+    Empty,
+    TooManySegments {
+        count: usize,
+    },
+    TooManyBones {
+        count: usize,
+    },
+    NoRoot,
+    SeveralRoots {
+        segment: usize,
+    },
+    UnknownParent {
+        segment: usize,
+    },
+    /// Le segment ne remonte pas jusqu'à la racine.
+    Cycle {
+        segment: usize,
+    },
+    BadRoot,
+    AxisOnLimb {
+        segment: usize,
+    },
+    BadMirror {
+        segment: usize,
+    },
+    LengthOutOfRange {
+        segment: usize,
+    },
+    RadiusOutOfRange {
+        segment: usize,
+    },
+    ExtentTooLarge {
+        extent_mm: i32,
+    },
+}
+
+impl fmt::Display for RecipeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "invalid recipe: {self:?}")
+    }
+}
+
+impl std::error::Error for RecipeError {}
+
+/// Recette valide et en ordre canonique. Ne se construit que par [`Recipe::new`], donc
+/// toute valeur de ce type respecte les bornes et le budget.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct Recipe {
+    segments: Vec<Segment>,
+}
+
+impl Recipe {
+    /// Valide l'arbre puis le range en ordre canonique : parcours en profondeur, enfants triés
+    /// par le contenu de leur sous-arbre. L'ordre de la liste fournie est donc sans effet.
+    pub fn new(segments: Vec<Segment>) -> Result<Self, RecipeError> {
+        let children = check_tree(&segments)?;
+        for (i, s) in segments.iter().enumerate() {
+            check_fields(i, s, &segments)?;
+        }
+        let recipe = Self {
+            segments: canonical_order(&segments, &children),
+        };
+        let bones = recipe.bone_count();
+        if bones > MAX_BONES {
+            return Err(RecipeError::TooManyBones { count: bones });
+        }
+        let extent_mm = Layout::of(&recipe).max_extent();
+        if extent_mm > MAX_EXTENT {
+            return Err(RecipeError::ExtentTooLarge { extent_mm });
+        }
+        Ok(recipe)
+    }
+
+    /// Segments en ordre canonique : un parent précède toujours ses enfants, la racine est en 0.
+    pub fn segments(&self) -> &[Segment] {
+        &self.segments
+    }
+
+    fn bone_count(&self) -> usize {
+        let mut doubled = vec![false; self.segments.len()];
+        for (i, s) in self.segments.iter().enumerate() {
+            doubled[i] = s.mirrored || s.parent.is_some_and(|p| doubled[usize::from(p)]);
+        }
+        doubled.iter().map(|d| if *d { 2 } else { 1 }).sum()
+    }
+}
+
+/// Vérifie qu'il y a une racine et que tout le reste en descend ; rend les listes d'enfants.
+fn check_tree(segments: &[Segment]) -> Result<Vec<Vec<usize>>, RecipeError> {
+    if segments.is_empty() {
+        return Err(RecipeError::Empty);
+    }
+    if segments.len() > MAX_SEGMENTS {
+        return Err(RecipeError::TooManySegments {
+            count: segments.len(),
+        });
+    }
+    let mut root = None;
+    let mut children = vec![Vec::new(); segments.len()];
+    for (i, s) in segments.iter().enumerate() {
+        match s.parent.map(usize::from) {
+            None if root.is_some() => return Err(RecipeError::SeveralRoots { segment: i }),
+            None => root = Some(i),
+            Some(p) if p >= segments.len() => {
+                return Err(RecipeError::UnknownParent { segment: i })
+            }
+            Some(p) => children[p].push(i),
+        }
+    }
+    let mut seen = vec![false; segments.len()];
+    let mut stack = vec![root.ok_or(RecipeError::NoRoot)?];
+    while let Some(i) = stack.pop() {
+        seen[i] = true;
+        stack.extend(&children[i]);
+    }
+    match seen.iter().position(|s| !s) {
+        Some(segment) => Err(RecipeError::Cycle { segment }),
+        None => Ok(children),
+    }
+}
+
+fn check_fields(i: usize, s: &Segment, all: &[Segment]) -> Result<(), RecipeError> {
+    let in_range = |v: u16, (lo, hi): (u16, u16)| (lo..=hi).contains(&v);
+    if !in_range(s.length, LENGTH_RANGE) {
+        return Err(RecipeError::LengthOutOfRange { segment: i });
+    }
+    if !in_range(s.radius_start, RADIUS_RANGE) || !in_range(s.radius_end, RADIUS_RANGE) {
+        return Err(RecipeError::RadiusOutOfRange { segment: i });
+    }
+    let parent_kind = s.parent.map(|p| all[usize::from(p)].kind);
+    match (s.kind, parent_kind) {
+        (SegmentKind::Limb, None) => return Err(RecipeError::BadRoot),
+        (SegmentKind::Axis, None) if s.attach != 0 || s.mirrored => {
+            return Err(RecipeError::BadRoot)
+        }
+        (SegmentKind::Axis, Some(SegmentKind::Limb)) => {
+            return Err(RecipeError::AxisOnLimb { segment: i })
+        }
+        _ => {}
+    }
+    let may_mirror = s.kind == SegmentKind::Limb && parent_kind == Some(SegmentKind::Axis);
+    if s.mirrored && !may_mirror {
+        return Err(RecipeError::BadMirror { segment: i });
+    }
+    Ok(())
+}
+
+fn canonical_order(segments: &[Segment], children: &[Vec<usize>]) -> Vec<Segment> {
+    /// Clé d'un sous-arbre : (profondeur, gènes) de chaque nœud, en profondeur d'abord.
+    /// Deux sous-arbres de même clé sont identiques, donc interchangeables.
+    type Key = Vec<(u8, [u8; crate::codec::GENE_BYTES])>;
+
+    // La récursion est bornée par MAX_SEGMENTS.
+    fn visit(
+        i: usize,
+        depth: u8,
+        segments: &[Segment],
+        children: &[Vec<usize>],
+    ) -> (Key, Vec<usize>) {
+        let mut subtrees: Vec<_> = children[i]
+            .iter()
+            .map(|c| visit(*c, depth + 1, segments, children))
+            .collect();
+        subtrees.sort();
+        let mut key = vec![(depth, crate::codec::gene_bytes(&segments[i]))];
+        let mut order = vec![i];
+        for (k, o) in subtrees {
+            key.extend(k);
+            order.extend(o);
+        }
+        (key, order)
+    }
+
+    let root = segments.iter().position(|s| s.parent.is_none());
+    let (_, order) = visit(root.unwrap_or(0), 0, segments, children);
+    let mut new_index = vec![0u8; segments.len()];
+    for (new, old) in order.iter().enumerate() {
+        new_index[*old] = new as u8;
+    }
+    order
+        .iter()
+        .map(|old| Segment {
+            parent: segments[*old].parent.map(|p| new_index[usize::from(p)]),
+            ..segments[*old]
+        })
+        .collect()
+}

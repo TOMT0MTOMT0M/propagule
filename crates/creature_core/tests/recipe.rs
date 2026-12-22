@@ -1,0 +1,384 @@
+use creature_core::codec::{FORMAT_VERSION, MAX_ENCODED_BYTES};
+use creature_core::recipe::{MAX_BONES, MAX_SEGMENTS};
+use creature_core::{
+    decode, encode, random_recipe, DecodeError, Direction, Layout, Profile, Recipe, RecipeError,
+    Segment, SegmentKind, Side, SplitMix64, Stats,
+};
+
+fn segment(parent: Option<u8>, kind: SegmentKind, direction: [i32; 3]) -> Segment {
+    Segment {
+        parent,
+        kind,
+        mirrored: false,
+        attach: if parent.is_some() { 255 } else { 0 },
+        direction: Direction::from_vector(direction).unwrap(),
+        length: 400,
+        radius_start: 100,
+        radius_end: 80,
+    }
+}
+
+/// Tronc horizontal et deux paires de pattes droites.
+fn quadruped() -> Vec<Segment> {
+    let leg = |attach| Segment {
+        mirrored: true,
+        attach,
+        length: 600,
+        radius_start: 50,
+        radius_end: 40,
+        ..segment(Some(0), SegmentKind::Limb, [30, -127, 0])
+    };
+    vec![
+        segment(None, SegmentKind::Axis, [0, 0, 1]),
+        leg(20),
+        leg(235),
+    ]
+}
+
+fn corpus() -> impl Iterator<Item = Recipe> {
+    (0..200).map(|seed| {
+        let profile = if seed % 2 == 0 {
+            Profile::Plausible
+        } else {
+            Profile::Extreme
+        };
+        random_recipe(seed, profile)
+    })
+}
+
+#[test]
+fn round_trip_is_exact() {
+    for recipe in corpus() {
+        let bytes = encode(&recipe);
+        assert!(bytes.len() <= MAX_ENCODED_BYTES);
+        assert_eq!(decode(&bytes), Ok(recipe));
+    }
+}
+
+#[test]
+fn encoding_does_not_depend_on_segment_order() {
+    let mut rng = SplitMix64::new(7);
+    for recipe in corpus() {
+        let source = recipe.segments();
+        let mut order: Vec<usize> = (0..source.len()).collect();
+        for i in (1..order.len()).rev() {
+            order.swap(i, rng.range(0, i as i32) as usize);
+        }
+        let position = |old: u8| order.iter().position(|o| *o == usize::from(old)).unwrap() as u8;
+        let shuffled = order
+            .iter()
+            .map(|old| Segment {
+                parent: source[*old].parent.map(position),
+                ..source[*old]
+            })
+            .collect();
+        assert_eq!(encode(&Recipe::new(shuffled).unwrap()), encode(&recipe));
+    }
+}
+
+#[test]
+fn non_canonical_bytes_are_refused() {
+    let bytes = encode(&Recipe::new(quadruped()).unwrap());
+    let mut swapped = bytes.clone();
+    swapped[18..30].copy_from_slice(&bytes[30..42]);
+    swapped[30..42].copy_from_slice(&bytes[18..30]);
+    assert_eq!(decode(&swapped), Err(DecodeError::NotCanonical));
+}
+
+#[test]
+fn golden_bytes_do_not_change() {
+    // Si ce test casse, le format a changé : il faut une nouvelle version et une migration.
+    let recipe = Recipe::new(vec![segment(None, SegmentKind::Axis, [0, 1, 2])]).unwrap();
+    let expected = [
+        b'P', b'P', b'G', b'L', 1, 1, 255, 0, 0, 0, 64, 127, 0x90, 1, 100, 0, 80, 0,
+    ];
+    assert_eq!(encode(&recipe), expected);
+}
+
+#[test]
+fn malformed_bytes_give_typed_errors() {
+    let good = encode(&Recipe::new(quadruped()).unwrap());
+    let patched = |at: usize, value: u8| {
+        let mut b = good.clone();
+        b[at] = value;
+        decode(&b)
+    };
+    assert_eq!(decode(&[]), Err(DecodeError::Truncated));
+    assert_eq!(
+        decode(&vec![0; MAX_ENCODED_BYTES + 1]),
+        Err(DecodeError::TooLarge {
+            len: MAX_ENCODED_BYTES + 1
+        })
+    );
+    assert_eq!(patched(0, b'X'), Err(DecodeError::BadMagic));
+    assert_eq!(
+        patched(4, FORMAT_VERSION + 1),
+        Err(DecodeError::UnsupportedVersion(FORMAT_VERSION + 1))
+    );
+    assert!(matches!(
+        patched(5, 9),
+        Err(DecodeError::LengthMismatch { .. })
+    ));
+    assert!(matches!(
+        decode(&good[..good.len() - 1]),
+        Err(DecodeError::LengthMismatch { .. })
+    ));
+    assert_eq!(
+        decode(b"PPGL\x01\x00"),
+        Err(DecodeError::Invalid(RecipeError::Empty))
+    );
+    // Deuxième segment (octets 18 à 29) : parent, drapeaux, attache, direction, longueur, rayons.
+    assert_eq!(
+        patched(18, 1),
+        Err(DecodeError::ParentAfterChild { segment: 1 })
+    );
+    assert_eq!(
+        patched(18, 2),
+        Err(DecodeError::ParentAfterChild { segment: 1 })
+    );
+    assert_eq!(
+        patched(19, 0x80),
+        Err(DecodeError::UnknownFlags { segment: 1 })
+    );
+    assert_eq!(
+        patched(22, 0),
+        Err(DecodeError::BadDirection { segment: 1 })
+    );
+    assert_eq!(
+        patched(22, 0x80),
+        Err(DecodeError::BadDirection { segment: 1 })
+    );
+    assert_eq!(
+        patched(25, 255),
+        Err(DecodeError::Invalid(RecipeError::LengthOutOfRange {
+            segment: 1
+        }))
+    );
+    assert_eq!(
+        patched(27, 255),
+        Err(DecodeError::Invalid(RecipeError::RadiusOutOfRange {
+            segment: 1
+        }))
+    );
+}
+
+#[test]
+fn invalid_trees_are_refused() {
+    use SegmentKind::{Axis, Limb};
+    let up = [0, 1, 0];
+    let check = |segments: Vec<Segment>| Recipe::new(segments).unwrap_err();
+    let root = segment(None, Axis, up);
+
+    assert_eq!(check(vec![]), RecipeError::Empty);
+    assert_eq!(check(vec![segment(Some(0), Axis, up)]), RecipeError::NoRoot);
+    assert_eq!(
+        check(vec![root, root]),
+        RecipeError::SeveralRoots { segment: 1 }
+    );
+    assert_eq!(
+        check(vec![root, segment(Some(9), Limb, up)]),
+        RecipeError::UnknownParent { segment: 1 }
+    );
+    assert_eq!(
+        check(vec![
+            root,
+            segment(Some(2), Limb, up),
+            segment(Some(1), Limb, up)
+        ]),
+        RecipeError::Cycle { segment: 1 }
+    );
+    assert_eq!(check(vec![segment(None, Limb, up)]), RecipeError::BadRoot);
+    assert_eq!(
+        check(vec![
+            root,
+            segment(Some(0), Limb, up),
+            segment(Some(1), Axis, up)
+        ]),
+        RecipeError::AxisOnLimb { segment: 2 }
+    );
+    let mirrored = |parent, kind| Segment {
+        mirrored: true,
+        ..segment(Some(parent), kind, up)
+    };
+    assert_eq!(
+        check(vec![root, mirrored(0, Axis)]),
+        RecipeError::BadMirror { segment: 1 }
+    );
+    assert_eq!(
+        check(vec![root, mirrored(0, Limb), mirrored(1, Limb)]),
+        RecipeError::BadMirror { segment: 2 }
+    );
+    let count = MAX_SEGMENTS + 1;
+    let many = |n: usize, s: Segment| {
+        let mut v = vec![root];
+        v.resize(n, s);
+        v
+    };
+    assert_eq!(
+        check(many(count, segment(Some(0), Limb, up))),
+        RecipeError::TooManySegments { count }
+    );
+    assert_eq!(
+        check(many(42, mirrored(0, Limb))),
+        RecipeError::TooManyBones { count: 83 }
+    );
+    let tall = (0..10u8).map(|i| Segment {
+        length: 4000,
+        ..segment(i.checked_sub(1), Axis, up)
+    });
+    assert!(matches!(
+        check(tall.collect()),
+        RecipeError::ExtentTooLarge { .. }
+    ));
+}
+
+#[test]
+fn hostile_bytes_never_panic() {
+    let mut rng = SplitMix64::new(0xBAD);
+    let mut accepted = 0;
+    for i in 0..10_000u64 {
+        let bytes: Vec<u8> = if i % 2 == 0 {
+            // Bruit pur, une fois sur deux derrière un en-tête cohérent pour atteindre le corps.
+            let count = rng.range(0, 70);
+            let len = if i % 4 == 0 {
+                rng.range(0, 900)
+            } else {
+                count * 12
+            };
+            let noise = (0..len).map(|_| rng.next_u64() as u8);
+            if i % 4 == 0 {
+                noise.collect()
+            } else {
+                [b'P', b'P', b'G', b'L', 1, count as u8]
+                    .into_iter()
+                    .chain(noise)
+                    .collect()
+            }
+        } else {
+            // Recette valide abîmée en quelques octets.
+            let mut b = encode(&random_recipe(i, Profile::Extreme));
+            for _ in 0..rng.range(1, 3) {
+                let at = rng.range(0, b.len() as i32 - 1) as usize;
+                b[at] = rng.next_u64() as u8;
+            }
+            b
+        };
+        if let Ok(recipe) = decode(&bytes) {
+            accepted += 1;
+            assert_eq!(encode(&recipe), bytes);
+            Stats::of(&recipe);
+        }
+    }
+    assert!(
+        accepted > 0,
+        "the mutated corpus should reach the end of the decoder"
+    );
+}
+
+#[test]
+fn mirrored_limbs_are_exact_reflections() {
+    for recipe in corpus() {
+        let layout = Layout::of(&recipe);
+        let placed = layout.segments();
+        assert!(placed.len() <= MAX_BONES);
+        for (i, s) in placed.iter().enumerate() {
+            assert!(s.parent.is_none_or(|p| p < i));
+            if s.side == Side::Mirror {
+                let original = &placed[i - 1];
+                assert_eq!(s.source, original.source);
+                let delta =
+                    |s: &creature_core::PlacedSegment| [0, 1, 2].map(|a| s.end[a] - s.start[a]);
+                let [x, y, z] = delta(original);
+                assert_eq!(delta(s), [-x, y, z]);
+            }
+        }
+    }
+}
+
+#[test]
+fn stats_are_repeatable() {
+    for recipe in corpus() {
+        let again = decode(&encode(&recipe)).unwrap();
+        assert_eq!(Stats::of(&recipe), Stats::of(&again));
+        assert!(Stats::of(&recipe).mass_g > 0);
+        assert!(Stats::of(&recipe).metabolic_mw > 0);
+    }
+}
+
+#[test]
+fn a_bigger_creature_is_heavier_and_costs_more() {
+    for seed in 0..100 {
+        let small = random_recipe(seed, Profile::Plausible);
+        let scale = |v: u16| v + v / 10;
+        let grown = small.segments().iter().map(|s| Segment {
+            length: scale(s.length),
+            radius_start: scale(s.radius_start),
+            radius_end: scale(s.radius_end),
+            ..*s
+        });
+        let (small, big) = (
+            Stats::of(&small),
+            Stats::of(&Recipe::new(grown.collect()).unwrap()),
+        );
+        assert!(big.mass_g > small.mass_g, "seed {seed}");
+        assert!(big.metabolic_mw > small.metabolic_mw, "seed {seed}");
+    }
+}
+
+#[test]
+fn stats_follow_the_shape() {
+    let stats = |segments: Vec<Segment>| Stats::of(&Recipe::new(segments).unwrap());
+    let base = stats(quadruped());
+    assert_eq!(base.support_count, 4);
+    assert_eq!(base.leg_length_mm, 600);
+
+    // Sphères et tronc de cône : comparaison à la formule en flottants.
+    let pi = std::f64::consts::PI;
+    let frustum = |l: f64, a: f64, b: f64| pi / 3.0 * l * (a * a + a * b + b * b);
+    let cap = |r: f64| 2.0 * pi / 3.0 * r.powi(3);
+    let volume =
+        frustum(400.0, 100.0, 80.0) + cap(100.0) + 4.0 * (frustum(600.0, 50.0, 40.0) + cap(40.0));
+    assert!((base.volume_mm3 as f64 / volume - 1.0).abs() < 1e-5);
+    let kleiber = 3400.0 * (base.mass_g as f64 / 1000.0).powf(0.75);
+    let expected = kleiber + base.skin_mm2 as f64 / 200.0;
+    assert!((base.metabolic_mw as f64 / expected - 1.0).abs() < 1e-3);
+
+    // Des pattes plus longues vont plus vite, des pattes grêles plus lentement.
+    let with_legs = |f: fn(&mut Segment)| {
+        let mut segments = quadruped();
+        segments[1..].iter_mut().for_each(f);
+        stats(segments)
+    };
+    assert!(with_legs(|s| s.length = 900).speed_mm_s > base.speed_mm_s);
+    let thin = with_legs(|s| (s.radius_start, s.radius_end) = (10, 8));
+    assert!(thin.speed_mm_s < base.speed_mm_s);
+
+    // Pattes en l'air : plus d'appui, le corps rampe.
+    let raised = with_legs(|s| s.direction = Direction::from_vector([30, 127, 0]).unwrap());
+    assert_eq!((raised.support_count, raised.leg_length_mm), (0, 0));
+    assert!(raised.speed_mm_s < base.speed_mm_s);
+}
+
+/// Empreinte FNV-1a des recettes et statistiques du corpus. Elle doit être la même sur toutes
+/// les machines ; elle ne change que si le générateur, le format ou une formule change.
+#[test]
+fn corpus_fingerprint_is_pinned() {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for recipe in corpus() {
+        let s = Stats::of(&recipe);
+        let numbers = [
+            s.volume_mm3,
+            s.mass_g,
+            s.skin_mm2,
+            s.support_count.into(),
+            s.leg_length_mm.into(),
+            s.speed_mm_s.into(),
+            s.metabolic_mw,
+        ];
+        let stats = numbers.into_iter().flat_map(u64::to_le_bytes);
+        for byte in encode(&recipe).into_iter().chain(stats) {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    assert_eq!(hash, 0xeb06_74d3_e1ee_1292, "{hash:#018x}");
+}

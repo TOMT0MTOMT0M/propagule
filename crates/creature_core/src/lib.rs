@@ -1,1 +1,22 @@
-//! creature_core — voir CLAUDE.md pour le rôle de cette crate.
+//! Génome d'une créature : recette quantifiée, format binaire canonique, pose de repos et
+//! statistiques tirées de la morphologie.
+//!
+//! Tout est en entiers : la recette, la pose et les statistiques sont identiques sur toutes les
+//! machines. La géométrie visible (flottants) vit dans `creature_mesh`.
+//!
+//! Repère : Y vers le haut, Z vers l'avant, X vers la gauche ; plan de symétrie `x = 0`.
+//! Longueurs en millimètres.
+
+#![forbid(unsafe_code)]
+
+pub mod codec;
+pub mod layout;
+pub mod random;
+pub mod recipe;
+pub mod stats;
+
+pub use codec::{decode, encode, DecodeError};
+pub use layout::{Layout, PlacedSegment, Side};
+pub use random::{random_recipe, Profile, SplitMix64};
+pub use recipe::{Direction, Recipe, RecipeError, Segment, SegmentKind};
+pub use stats::Stats;
