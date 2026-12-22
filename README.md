@@ -1,0 +1,65 @@
+# PROPAGULE
+
+Jeu original d'évolution, de la cellule aux étoiles (Godot 4.7.2, règles en Rust).
+Vers l'an 6200, sur la vraie Terre, on choisit où naître et l'on mène sa lignée.
+Aujourd'hui : la phase cellule se joue en solo contre des bots ; le reste est en démonstration.
+Aucun contenu repris d'un autre jeu. Open source sous [GPL v3](LICENSE), emprunts dans [THIRD_PARTY.md](THIRD_PARTY.md).
+
+## Lancer
+
+Une première fois (et après toute modification du pont Rust), construire et installer la bibliothèque (Git Bash, fenêtres Godot fermées) :
+
+```bash
+export GODOT4_BIN="T:/tools/godot/Godot_v4.7.2-stable_win64_console.exe"
+bash scripts/smoke.sh
+```
+
+Puis, en PowerShell :
+
+```powershell
+& "T:\tools\godot\Godot_v4.7.2-stable_win64_console.exe" --path T:\propagule\godot -- --start=play
+```
+
+`--start=globe` (par défaut) passe par le choix du lieu et l'ouverture ; `--start=opening` commence à l'ouverture.
+
+## Touches en partie
+
+| Action | Clavier et souris | Manette |
+|---|---|---|
+| Nager | ZQSD ou flèches ; clic gauche maintenu pour suivre la souris | stick gauche |
+| Effort | Espace ou clic droit | A ou gâchette droite |
+| Se diviser | F | Y |
+| Choisir une ébauche | 1, 2, 3 | croix gauche, haut, droite |
+| Panneau du Kyste (maquette) | E | X |
+| Pause, retour | Échap | Start, B pour revenir |
+
+Ouverture : Échap, Entrée, Espace ou A pour la passer. Globe : glisser, molette et clic, ou flèches, Entrée et N (nuit) ; à la manette, stick, gâchettes, LB/RB, A et Y.
+
+## Scènes de démonstration
+
+```powershell
+& "T:\tools\godot\Godot_v4.7.2-stable_win64_console.exe" --path T:\propagule\godot res://scenes/locomotion_proof.tscn
+```
+
+| Scène (`godot/scenes/`) | Montre | Touches principales |
+|---|---|---|
+| `locomotion_proof` | Marche procédurale de trois corps | ZQSD, Maj, Espace, souris, 1 à 3 ou Tab, B |
+| `landscape_proof` | Rive et forêt de la phase créature | ZQSD, souris, Maj, 1 à 4 (qualité), + et - (taille) |
+| `weather_proof` | Météo et événements rares | 1 à 9 et 0 (temps), A E P M H R (événements), N, T, C, flèches |
+| `voice_proof` | Voix des créatures | boutons à l'écran |
+| `opening_proof` | Ouverture, de l'orbite à la cellule | Espace pour passer |
+
+Il y a aussi `abyss_proof`, `audio_proof`, `cell_proof`, `creature_proof`, `globe_proof`, `hud_proof` et `kyste_proof`. Les arguments de chacune sont en tête de son script.
+
+## Vérifier
+
+```bash
+bash scripts/verify.sh
+```
+
+Rend `VERIFY: PASS`, `FAIL` ou `UNVERIFIED` (outil manquant). Demande `GODOT4_BIN`. Un code de sortie 0 de Godot ne prouve rien.
+
+## Documentation
+
+- [docs/README.md](docs/README.md) : index de tous les documents.
+- [docs/ROADMAP.md](docs/ROADMAP.md) : où on en est et la suite.

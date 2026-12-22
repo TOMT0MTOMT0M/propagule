@@ -1,5 +1,7 @@
 # PROPAGULE — master prompt
 
+État : dépassé en partie par [CLAUDE.md](CLAUDE.md) (solo d'abord, agents Sonnet par défaut) et par [docs/ROADMAP.md](docs/ROADMAP.md) (jalons).
+
 À donner tel quel à Claude (Opus 5.6) dans une session ouverte sur `T:\propagule`. Établi le 22 décembre 2026 à partir de cinq recherches web ; ce qui n'a pas été vérifié est signalé comme tel.
 
 ---
