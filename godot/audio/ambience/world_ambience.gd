@@ -81,6 +81,8 @@ const TENSE_HZ := 6000.0
 ## Retrait de chaque couche du fond en pleine nuit (dB), et avec le danger.
 const NIGHT_DB := {"wind": -6.0, "leaves": -6.5, "river": -5.5}
 const TENSE_DB := -6.0
+## La pluie recule moins que le vent sous le danger : elle reste présente.
+const TENSE_RAIN_DB := -4.0
 ## Nuit : retraits (dB) entre deux accalmies, et creux d'une accalmie.
 const SWELLS: Array[float] = [0.0, -1.0]
 const LULL_DB := -15.0
@@ -442,6 +444,8 @@ func _process(delta: float) -> void:
 	for layer: String in NIGHT_DB:
 		var held: float = (NIGHT_DB[layer] + _lull) * _night + TENSE_DB * _tension
 		goals[layer] *= db_to_linear(held)
+	for layer: String in ["drizzle", "downpour"]:
+		goals[layer] *= db_to_linear(TENSE_RAIN_DB * _tension)
 	for layer: String in LOOPS:
 		if not _players.has(layer):
 			if goals[layer] <= 0.0:
@@ -676,7 +680,7 @@ func land(mass_kg: float, speed: float) -> void:
 func brush(speed: float) -> void:
 	if speed < 0.2 or _brush_wait > 0.0:
 		return
-	if _play("brush", AIR, lerpf(-29.0, -21.0, clampf(speed / 5.0, 0.0, 1.0))):
+	if _play("brush", AIR, lerpf(-36.0, -28.0, clampf(speed / 5.0, 0.0, 1.0))):
 		_brush_wait = randf_range(0.25, 0.45)
 
 
@@ -687,8 +691,8 @@ func set_breath(rate: float, depth: float, cold: float) -> void:
 	_cold = clampf(cold, 0.0, 1.0)
 
 
-## Danger 0..1 : vent et eau se retirent (-6 dB) et perdent leurs aigus, pour laisser entendre
-## les voix et le cœur. Reste jusqu'au prochain appel.
+## Danger 0..1 : vent et eau se retirent (-6 dB) et perdent leurs aigus, la pluie recule (-4 dB),
+## pour laisser entendre les voix et le cœur. Reste jusqu'au prochain appel.
 func set_tension(level: float) -> void:
 	_tension_goal = clampf(level, 0.0, 1.0)
 

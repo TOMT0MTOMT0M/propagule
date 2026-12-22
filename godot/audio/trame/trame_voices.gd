@@ -14,6 +14,9 @@ const TAKES := 3
 const GESTURES: Array[StringName] = [&"diet", &"mouth", &"eyes", &"frame"]
 ## Trois paliers de prix : ré, puis si et la au-dessous.
 const COST_STEPS: Array[int] = [0, -3, -5]
+## Écart de hauteur tiré d'une prise à l'autre. Avec le jeu de `trame_mix.gd` (±10 cents), une
+## prise reste à moins de 20 cents de la note.
+const PITCH_SPREAD := 0.003
 const LAYERS: Array[StringName] = [&"grain", &"muscles", &"skin"]
 ## Succion : passe-bas résonant qui se referme avec le mouvement.
 const SUCK_CUT_FROM_HZ := 1700.0
@@ -67,11 +70,17 @@ static func _vary(c: Canvas, amount: float) -> float:
 
 ## Second contact de la même matière, propre à chaque prise : un rebond qui ne tombe jamais au
 ## même endroit. La première prise n'en a pas.
-static func _rebound(c: Canvas, take: int, hz: float, decay: float, amp: float, pan := 0.0) -> void:
+static func _rebound(
+	c: Canvas, take: int, hz: float, decay: float, amp: float, pan := 0.0, gap := 1.0
+) -> void:
 	if take == 0:
 		return
-	var at: float = [0.0, 0.0085, 0.019][take] * _vary(c, 0.2)
-	c.ping(at, hz * _vary(c, 0.015), decay * 0.8, amp * c.rng.randf_range(0.5, 0.75), pan)
+	var at: float = [0.0, 0.0085, 0.019][take] * gap * _vary(c, 0.2)
+	# Loin du premier choc, le second repart en phase : sinon les deux creusent la note et
+	# l'oreille en entend une autre.
+	if gap > 1.0:
+		at = roundf(at * hz) / hz
+	c.ping(at, hz * _vary(c, PITCH_SPREAD), decay * 0.8, amp * c.rng.randf_range(0.5, 0.75), pan)
 	var knock := _pluck(0.0003, 0.002, amp * 0.9)
 	c.noise(at, 0.012, hz * c.rng.randf_range(3.0, 7.0), knock, 0.35, true, pan)
 
@@ -88,7 +97,7 @@ static func _contacts(c: Canvas, cutoff: float, level: float, span: float, pan :
 ## Lame de bois mouillée : moins de 60 ms, un fondamental accordé, un partiel faux, un choc mat.
 static func _bone(note: int, pan: float, take: int, random_seed: int) -> AudioStreamWAV:
 	var c := Canvas.new(0.058, RATE, random_seed)
-	var hz := _d(BONE_STEPS[note]) * _vary(c, 0.02)
+	var hz := _d(BONE_STEPS[note]) * _vary(c, PITCH_SPREAD)
 	var decay: float = lerpf(0.012, 0.0075, note / 7.0) * [0.78, 1.25][take] * _vary(c, 0.12)
 	c.ping(0.0, hz, decay, 0.8 * _vary(c, 0.2), pan, 0.0, c.rng.randf_range(0.0004, 0.002))
 	var late := c.rng.randf_range(0.0, 0.004)
@@ -142,26 +151,26 @@ static func _eye(random_seed: int) -> AudioStreamWAV:
 
 ## Un toucher de matière par geste, sur le ré ; plus cher : plus grave et plus plein.
 static func _gesture(kind: StringName, tier: int, take: int, random_seed: int) -> AudioStreamWAV:
-	var c := Canvas.new(0.22, RATE, random_seed)
+	var c := Canvas.new(0.32, RATE, random_seed)
 	var step := float(COST_STEPS[tier])
 	# Les trois prises se partagent la plage au lieu de la tirer au sort : jamais deux jumelles.
-	var long: float = (1.0 + 0.3 * tier) * [0.74, 1.28, 1.0][take] * _vary(c, 0.08)
-	var tune: float = [0.93, 1.06, 1.0][take] * _vary(c, 0.004)
+	var long: float = (1.0 + 0.3 * tier) * [0.5, 1.8, 1.0][take] * _vary(c, 0.08)
+	var tune := _vary(c, PITCH_SPREAD)
 	# Le second mode n'attaque pas tout à fait avec le premier, et son rapport bouge un peu.
 	var late := c.rng.randf_range(0.0, 0.005)
-	var loud: float = [1.3, 0.72, 1.0][take] * _vary(c, 0.1)
+	var loud: float = [1.9, 0.6, 1.1][take] * _vary(c, 0.1)
 	var bright: float = [1.0, 1.3, 0.72][take] * _vary(c, 0.1)
-	# La hauteur glisse autrement à chaque prise : même note, autre geste.
-	var bend: float = [0.0, 0.2, -0.22][take]
+	# Les prises gardent la note : elles diffèrent par la durée, l'éclat et l'instant des contacts.
+	var spread: float = [0.6, 1.9, 1.0][take]
 	var hz := 0.0
 	match kind:
 		&"diet":  # peau
 			hz = _d(step, -1) * tune
-			var sag := -0.03 * _vary(c, 0.8) + bend
+			var sag := -0.03 * _vary(c, 0.2)
 			c.ping(0.0, hz, 0.026 * long, 0.8, 0.0, sag, 0.002 * _vary(c, 0.5))
 			c.ping(
 				late,
-				hz * 1.59 * _vary(c, 0.05),
+				hz * 1.59 * _vary(c, PITCH_SPREAD),
 				0.012 * long,
 				0.25 * _vary(c, 0.5),
 				0.0,
@@ -169,29 +178,29 @@ static func _gesture(kind: StringName, tier: int, take: int, random_seed: int) -
 				0.002
 			)
 			c.noise(0.0, 0.05, 650.0 * bright, _pluck(0.002, 0.009 * long, loud), 0.15)
-			_contacts(c, 900.0, 3.6, 0.04)
+			_contacts(c, 900.0 * bright, 3.6, 0.04 * spread)
 		&"mouth":  # eau
 			hz = _d(step) * tune
-			var rise := 0.09 * _vary(c, 0.6) + bend * 1.3
-			c.ping(0.004 + late, hz, 0.018 * long, 0.8, 0.0, rise, 0.002)
+			var rise := 0.008 * _vary(c, 0.15)
+			c.ping(0.004 + late, hz, 0.026 * long, 0.8, 0.0, rise, 0.002)
 			var sweep := _sweep(0.03, 1500.0 * bright, 600.0 * bright)
 			c.noise(0.0, 0.03, sweep, _arc(0.03, 0.45 * loud), 0.6, true)
-			_contacts(c, 1400.0, 2.4, 0.035)
+			_contacts(c, 1400.0 * bright, 2.4, 0.035 * spread)
 		&"eyes":  # verre mouillé
 			hz = _d(step, 1) * tune
 			c.ping(0.0, hz, 0.028 * long, 0.55, 0.0, 0.0, 0.0025 * _vary(c, 0.5))
-			var glint := hz * 2.32 * _vary(c, 0.03)
+			var glint := hz * 2.32 * _vary(c, PITCH_SPREAD)
 			c.ping(late, glint, 0.009 * long, 0.2 * _vary(c, 0.5), 0.0, 0.0, 0.0015)
 			c.noise(0.0, 0.015, 2200.0 * bright, _pluck(0.0005, 0.003, 0.45 * loud), 0.3, true)
-			_contacts(c, 3200.0, 0.9, 0.04)
+			_contacts(c, 3200.0 * bright, 0.9, 0.04 * spread)
 		_:  # bois
 			hz = _d(step) * tune
-			c.ping(0.0, hz, 0.016 * long, 0.8, 0.0, bend, 0.001 * _vary(c, 0.6))
+			c.ping(0.0, hz, 0.022 * long, 0.8, 0.0, 0.0, 0.001 * _vary(c, 0.6))
 			var knot: float = [2.76, 2.18, 3.4][take] * _vary(c, 0.05)
 			c.ping(late, hz * knot, 0.006 * long, 0.3 * _vary(c, 0.5))
 			c.noise(0.0, 0.02, 1300.0 * bright, _pluck(0.0004, 0.003 * long, 0.7 * loud), 0.25)
-			_contacts(c, 1700.0, 2.8, 0.03)
-	_rebound(c, take, hz, 0.02 * long, 0.75)
+			_contacts(c, 1700.0 * bright, 2.8, 0.03 * spread)
+	_rebound(c, take, hz, 0.02 * long, 1.2, 0.0, 3.8)
 	if tier > 0:
 		c.ping(late, hz * 0.5, 0.022 * long, 0.22 * tier * _vary(c, 0.3), 0.0, 0.0, 0.003)
 	return c.to_stream(false, (0.55 + 0.06 * tier) * _vary(c, 0.08), 1.2, 0.0)

@@ -21,7 +21,7 @@ const TAKES := {
 	"voix": 10.0,
 	"cellule": 20.0,
 	"mix_jour": 20.0,
-	"mix_nuit_danger": 20.0,
+	"mix_nuit_danger": 24.0,
 }
 
 
@@ -134,6 +134,11 @@ func _take(take: String, seconds: float) -> void:
 			world.set_wind_level(0.75)
 		if night:
 			game._shore.now = {"mood": 3, "hour": 2.0, "sheltered": false}
+			# Sans accalmie tirée au sort : le fond ne bouge que par le danger.
+			seed(15)
+			world._lull = 0.0
+			world._lull_due = 1000.0
+			world._lull_left = 1000.0
 	if take == "cellule":
 		director = Director.new()
 		host.add_child(director)
@@ -161,18 +166,31 @@ func _take(take: String, seconds: float) -> void:
 		for i in 4:
 			voice.play()
 			await _wait(2.5)
+	elif night:
+		# 0-9 s : la nuit sous l'averse ; 9 s : le danger ; puis le cri et l'orage.
+		await _wait(4.0)
+		for i in 2:
+			world.footstep("boue", 20.0)
+			await _wait(0.6)
+		await _wait(3.8)
+		_report_bed(world, "before")
+		world.set_tension(1.0)
+		await _wait(6.0)
+		_report_bed(world, "tense")
+		voice.play()
+		await _wait(0.5)
+		_report()
+		await _wait(1.5)
+		world.strike(900.0)
 	elif mixed:
 		await _wait(4.0)
 		for i in 2:
-			world.footstep("boue" if night else "herbe", 20.0)
+			world.footstep("herbe", 20.0)
 			await _wait(0.6)
 		await _wait(3.0)
 		voice.play()
 		await _wait(0.5)
 		_report()
-		if night:
-			await _wait(1.5)
-			world.strike(900.0)
 	elif take == "cellule":
 		for i in 8:
 			director.play_bite(i % 4, i)
@@ -184,6 +202,15 @@ func _take(take: String, seconds: float) -> void:
 	print("MIX: %s -> %s" % [error_string(_recorder.get_recording().save_to_wav(path)), path])
 	host.queue_free()
 	await _wait(1.0)
+
+
+## Volume des couches du fond, pour vérifier le retrait sous le danger.
+func _report_bed(world: Node, moment: String) -> void:
+	var words := "MIX: bed %s" % moment
+	for layer: String in ["wind", "leaves", "downpour", "drizzle"]:
+		if world._players.has(layer):
+			words += " %s %.1f" % [layer, world._players[layer].volume_db]
+	print(words)
 
 
 ## Niveaux des bus qui s'effacent, pour vérifier l'effacement sous un cri.

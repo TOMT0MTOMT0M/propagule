@@ -12,6 +12,11 @@ const TAIL := 0.12
 const MAX_FORMANTS := 14
 ## Part des cris d'un genre qui portent son accident.
 const ACCIDENT_ODDS := 0.45
+## Durée maximale (s) du cri d'un chasseur.
+const HUNT_SPAN := 2.2
+## Saturation d'un train de clics : sa crête isolée le laisserait 8 dB sous les autres voix.
+const CLICK_DRIVE := 5.5
+const CLICK_TOP_HZ := 5500.0
 ## Fondamentale (Hz) sous laquelle une gorge reçoit des harmoniques de présence.
 const LOW_VOICE := 110.0
 
@@ -85,8 +90,11 @@ static func _raw(body: Body, emotion: String, now: RandomNumberGenerator) -> Pac
 	var prelude: float = mark.get("prelude", 0.0)
 	for syllable: Dictionary in syllables:
 		syllable.at += prelude
+	var ring := TAIL + (0.45 if body.sac else 0.0)
+	if not mark.is_empty() and not tuned:
+		_fit(syllables, prelude, HUNT_SPAN - ring)
 	var last: Dictionary = syllables[-1]
-	var seconds: float = last.at + last.length + TAIL + (0.45 if body.sac else 0.0)
+	var seconds: float = last.at + last.length + ring
 	var frames := int(seconds * RATE)
 	var voiced := PackedFloat32Array()
 	voiced.resize(frames)
@@ -149,7 +157,25 @@ static func _raw(body: Body, emotion: String, now: RandomNumberGenerator) -> Pac
 			_knocks(out, body, now)
 	if slip:
 		_accident(out, StringName(body.genre), syllables, body, odd)
+	if source == Body.Source.CLICKS:
+		var top := _peak(out)
+		for n in out.size():
+			out[n] = tanh(CLICK_DRIVE * out[n] / top)
+		# La saturation carre les clics : on rabote leurs fronts.
+		_cut(out, CLICK_TOP_HZ, false)
 	return out
+
+
+## Resserre les syllabes (après le prélude du genre) pour que le cri finisse avant `end` (s).
+static func _fit(syllables: Array, prelude: float, end: float) -> void:
+	var last: Dictionary = syllables[-1]
+	var over: float = last.at + last.length
+	if over <= end:
+		return
+	var keep := (end - prelude) / (over - prelude)
+	for syllable: Dictionary in syllables:
+		syllable.at = prelude + (syllable.at - prelude) * keep
+		syllable.length *= keep
 
 
 ## Corps voisé sous le roulement : un coup de gorge à chaque clic, qui monte avec lui. L'accident

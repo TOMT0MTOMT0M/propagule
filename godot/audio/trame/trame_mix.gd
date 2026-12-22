@@ -5,7 +5,7 @@ extends RefCounted
 const Voices := preload("res://audio/trame/trame_voices.gd")
 
 ## Niveau de chaque couche continue à pleine activité (dB).
-const LAYER_DB := {&"grain": -25.0, &"muscles": -13.0, &"skin": -14.0}
+const LAYER_DB := {&"grain": -25.0, &"muscles": -9.0, &"skin": -8.0}
 ## Vitesse d'avancement (progression par seconde) qui donne le plein niveau.
 const FULL_SPEED := 0.55
 const SPEED_TAU := 0.08
@@ -14,6 +14,9 @@ const RELEASE_TAU := 0.16
 const SKIN_OPEN_HZ := 1900.0
 const SKIN_SHUT_HZ := 170.0
 const BREATH_SILENCE_S := 0.5
+## Écart minimal entre deux os entendus : l'animation en pose jusqu'à 14 en un dixième de seconde.
+## Ceux qui tombent dans l'intervalle sont tus (une file les décalerait de l'image).
+const BONE_GAP_S := 0.045
 ## Longueurs d'os (m) qui donnent la note la plus aiguë et la plus grave.
 const SHORT_BONE := 0.03
 const LONG_BONE := 1.2
@@ -32,6 +35,10 @@ var _seen := 0.0
 var _speed := 0.0
 var _breath_left := -1.0
 var _last_take := {}
+var _clock := 0.0
+var _last_bone := -1.0
+## Vrai entre l'entrée d'une étape et sa première progression.
+var _fresh := false
 
 
 func _init() -> void:
@@ -43,6 +50,7 @@ func stage_started(stage_name: StringName) -> void:
 	_progress = 0.0
 	_seen = 0.0
 	_speed = 0.0
+	_fresh = true
 	_breath_left = BREATH_SILENCE_S if stage_name == &"breath" else -1.0
 
 
@@ -50,6 +58,9 @@ func stage(stage_name: StringName, progress: float) -> void:
 	var value := clampf(progress, 0.0, 1.0)
 	if stage_name != _stage:  # reprise ou recul vers une autre étape : pas de saut de vitesse
 		stage_started(stage_name)
+	# On entre parfois par la fin (recul) : partir de là, sans saut de vitesse.
+	if _fresh:
+		_fresh = false
 		_seen = value
 	_progress = value
 
@@ -60,11 +71,14 @@ func stage_finished(stage_name: StringName) -> void:
 
 
 func bone_set(length_m: float, position: Vector3) -> void:
+	if _last_bone >= 0.0 and _clock - _last_bone < BONE_GAP_S:
+		return
+	_last_bone = _clock
 	var span := log(maxf(length_m, 0.001) / SHORT_BONE) / log(LONG_BONE / SHORT_BONE)
 	var note := roundi((1.0 - clampf(span, 0.0, 1.0)) * (Voices.BONE_STEPS.size() - 1))
 	var pan := roundi((clampf(position.x / PAN_REACH, -1.0, 1.0) + 1.0) * 2.0)
 	var take := _take("bone%d" % note, Voices.BONE_TAKES)
-	_cue("bone_%d_%d_%d" % [note, pan, take], -10.0, 2.0, 0.006)
+	_cue("bone_%d_%d_%d" % [note, pan, take], -13.0, 2.0, 0.006)
 
 
 func part_set(kind: StringName) -> void:
@@ -98,6 +112,7 @@ func close() -> void:
 func update(delta: float) -> bool:
 	if delta <= 0.0:
 		return false
+	_clock += delta
 	var raw := (_progress - _seen) / delta
 	_seen = _progress
 	_speed += (raw - _speed) * (1.0 - exp(-delta / SPEED_TAU))
