@@ -408,6 +408,8 @@ func _settle(bed: Dictionary, node: MultiMeshInstance3D, tile: Vector2i, _half: 
 		dry = most > 0.001
 		rank = clampi(ceili((most + 0.1) * 4.0) - 1, 0, 3)
 	node.multimesh = bed.sets[rank]
+	# Une liste dont rien n'est montré (densité, rang vide) ne vaut pas un appel de dessin.
+	dry = dry and node.multimesh.visible_instance_count != 0
 	node.set_meta("dry", dry)
 	node.visible = dry
 	if not dry:
