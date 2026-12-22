@@ -24,6 +24,12 @@ Ordre voulu par Tom : **finir la passe d'optimisation d'abord** (herbe, plans, e
 - **Collisions sur tous les objets du décor** : trouver une règle procédurale — on passe par-dessus, on monte dessus ou on est arrêté, selon l'espèce et sa taille.
 - **Murs invisibles** rencontrés ; Tom ne sait pas si c'est voulu.
 
+## Pattes et sons de pas (ajout de Tom, 23 h 20)
+
+- **Les pattes tressautent** : à l'arrêt, une patte bouge sans cesse en cherchant à se caler sur le sol. Il faut une règle qui la laisse posée (zone morte, patte verrouillée tant que le corps ne bouge pas ou que l'écart reste petit).
+- **Chaque tressautement joue un son de pas** : la patte « tape » en boucle. Le son ne doit partir que pour un vrai pas.
+- **Sons des mouvements trop aigus et saturés.** Poser des garde-fous : volume et aigus plafonnés, délai minimal entre deux pas d'une même patte, pas de son sous une vitesse d'impact donnée, limite de voix simultanées.
+
 ## Monde
 
 - **Trop vide** : très peu de créatures, peu de choses à faire.
