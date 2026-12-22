@@ -1,0 +1,183 @@
+extends RefCounted
+## Recettes de la Trame : chocs de bois mouillé, succions, frottements de fibres, membrane. Tout est
+## calculé sur la toile commune, une fois au démarrage, dans un fil de travail.
+
+const Canvas := preload("res://audio/sound_canvas.gd")
+
+const RATE := 32000
+const LOOP_RATE := 22050
+## Ré, mi, la, si sur deux octaves (notes du motif), en demi-tons depuis le ré 4.
+const BONE_STEPS: Array[int] = [0, 2, 7, 9, 12, 14, 19, 21]
+const BONE_PANS: Array[float] = [-0.5, -0.25, 0.0, 0.25, 0.5]
+const BONE_TAKES := 2
+const TAKES := 3
+const GESTURES: Array[StringName] = [&"diet", &"mouth", &"eyes", &"frame"]
+## Trois paliers de prix : ré, puis si et la au-dessous.
+const COST_STEPS: Array[int] = [0, -3, -5]
+const LAYERS: Array[StringName] = [&"grain", &"muscles", &"skin"]
+
+
+## Rend toute la banque dans `into` (clé -> AudioStreamWAV).
+static func render_all(into: Dictionary) -> void:
+	for note in BONE_STEPS.size():
+		for pan in BONE_PANS.size():
+			for take in BONE_TAKES:
+				var key := "bone_%d_%d_%d" % [note, pan, take]
+				into[key] = _bone(note, BONE_PANS[pan], hash("bone%d_%d" % [note, take]))
+	for take in TAKES:
+		into["part_mouth_%d" % take] = _suck(hash("mouth%d" % take))
+		into["part_eye_%d" % take] = _eye(hash("eye%d" % take))
+		into["refuse_%d" % take] = _refuse(hash("refuse%d" % take))
+		into["open_%d" % take] = _water(1.1, 900.0, 240.0, 11, hash("open%d" % take))
+		into["close_%d" % take] = _water(0.6, 520.0, 130.0, 4, hash("close%d" % take))
+		for kind in GESTURES:
+			for tier in COST_STEPS.size():
+				var key := "gesture_%s_%d_%d" % [kind, tier, take]
+				into[key] = _gesture(kind, tier, hash(key))
+	into["loop_grain"] = _grain_loop(hash("grain"))
+	into["loop_muscles"] = _muscle_loop(hash("muscles"))
+	into["loop_skin"] = _skin_loop(hash("skin"))
+
+
+static func _d(semitones: float, octave := 0) -> float:
+	return 293.66 * pow(2.0, octave + semitones / 12.0)
+
+
+static func _pluck(attack: float, decay: float, level: float) -> Callable:
+	return func(t: float) -> float: return level * minf(1.0, t / attack) * exp(-t / decay)
+
+
+static func _arc(length: float, level: float) -> Callable:
+	return func(t: float) -> float: return level * pow(sin(PI * clampf(t / length, 0.0, 1.0)), 2.0)
+
+
+static func _sweep(length: float, from: float, to: float) -> Callable:
+	return func(t: float) -> float: return from * pow(to / from, clampf(t / length, 0.0, 1.0))
+
+
+## Lame de bois mouillée : moins de 60 ms, un fondamental accordé, un partiel faux, un choc mat.
+static func _bone(note: int, pan: float, random_seed: int) -> AudioStreamWAV:
+	var c := Canvas.new(0.058, RATE, random_seed)
+	var hz := _d(BONE_STEPS[note])
+	var decay := lerpf(0.012, 0.0075, note / 7.0)
+	c.ping(0.0, hz, decay, 0.8, pan, 0.0, c.rng.randf_range(0.0007, 0.0016))
+	c.ping(0.0, hz * c.rng.randf_range(2.55, 2.85), 0.0035, c.rng.randf_range(0.1, 0.25), pan)
+	var knock := _pluck(0.0004, 0.003, c.rng.randf_range(0.5, 0.9))
+	c.noise(0.0, 0.02, c.rng.randf_range(900.0, 1700.0), knock, 0.25, false, pan)
+	return c.to_stream(false, 0.7, 1.3, 0.0)
+
+
+## Petite succion humide : une bande de bruit qui descend, puis deux bulles.
+static func _suck(random_seed: int) -> AudioStreamWAV:
+	var c := Canvas.new(0.17, RATE, random_seed)
+	var high := c.rng.randf_range(600.0, 850.0)
+	c.noise(0.0, 0.11, _sweep(0.11, high, 220.0), _arc(0.11, 0.9), 0.6, true)
+	for i in 2:
+		var at := c.rng.randf_range(0.075, 0.11) + i * 0.018
+		c.ping(at, c.rng.randf_range(230.0, 430.0), 0.007, 0.5 - i * 0.2, 0.0, 0.6, 0.001)
+	return c.to_stream(false, 0.6, 1.2, 0.0)
+
+
+## Œil : un tout petit clic mouillé.
+static func _eye(random_seed: int) -> AudioStreamWAV:
+	var c := Canvas.new(0.035, RATE, random_seed)
+	c.ping(0.001, c.rng.randf_range(1000.0, 1350.0), 0.0035, 0.7, 0.0, 0.45, 0.0005)
+	c.noise(0.0, 0.01, 2600.0, _pluck(0.0003, 0.0015, 0.4), 0.3, true)
+	return c.to_stream(false, 0.55, 1.1, 0.0)
+
+
+## Un toucher de matière par geste, sur le ré ; plus cher : plus grave et plus plein.
+static func _gesture(kind: StringName, tier: int, random_seed: int) -> AudioStreamWAV:
+	var c := Canvas.new(0.22, RATE, random_seed)
+	var step := float(COST_STEPS[tier])
+	var long := 1.0 + 0.3 * tier
+	var hz := 0.0
+	match kind:
+		&"diet":  # peau
+			hz = _d(step, -1)
+			c.ping(0.0, hz, 0.026 * long, 0.8, 0.0, -0.03, 0.002)
+			c.ping(0.0, hz * 1.59, 0.012, 0.25, 0.0, 0.0, 0.002)
+			c.noise(0.0, 0.05, 650.0, _pluck(0.002, 0.009, 1.0), 0.15)
+		&"mouth":  # eau
+			hz = _d(step)
+			c.ping(0.004, hz, 0.018 * long, 0.8, 0.0, 0.09, 0.002)
+			c.noise(0.0, 0.03, _sweep(0.03, 1500.0, 600.0), _arc(0.03, 0.45), 0.6, true)
+		&"eyes":  # verre mouillé
+			hz = _d(step, 1)
+			c.ping(0.0, hz, 0.028 * long, 0.55, 0.0, 0.0, 0.0025)
+			c.ping(0.0, hz * 2.32, 0.009, 0.14, 0.0, 0.0, 0.0015)
+			c.noise(0.0, 0.015, 2200.0, _pluck(0.0005, 0.003, 0.3), 0.3, true)
+		_:  # bois
+			hz = _d(step)
+			c.ping(0.0, hz, 0.016 * long, 0.8, 0.0, 0.0, 0.001)
+			c.ping(0.0, hz * 2.76, 0.006, 0.22)
+			c.noise(0.0, 0.02, 1300.0, _pluck(0.0004, 0.003, 0.7), 0.25)
+	if tier > 0:
+		c.ping(0.0, hz * 0.5, 0.022 * long, 0.22 * tier, 0.0, 0.0, 0.003)
+	return c.to_stream(false, 0.55 + 0.06 * tier, 1.2, 0.0)
+
+
+## Refus : un coup mou contre une peau, puis son rebond plus faible.
+static func _refuse(random_seed: int) -> AudioStreamWAV:
+	var c := Canvas.new(0.3, RATE, random_seed)
+	for i in 2:
+		var at := i * c.rng.randf_range(0.085, 0.11)
+		var level := 1.0 - i * 0.55
+		c.ping(at, _d(-5.0, -1) * (1.0 - i * 0.04), 0.03, 0.8 * level, 0.0, -0.08, 0.004)
+		c.noise(at, 0.09, 260.0, _pluck(0.004, 0.02, 1.6 * level), 0.2)
+	return c.to_stream(false, 0.6, 1.3, 0.0)
+
+
+## L'eau qui baisse : une nappe qui s'assombrit et quelques bulles espacées au hasard.
+static func _water(
+	length: float, from: float, to: float, bubbles: int, random_seed: int
+) -> AudioStreamWAV:
+	var c := Canvas.new(length, RATE, random_seed)
+	for side: float in [-0.6, 0.6]:
+		var level := _arc(length * c.rng.randf_range(0.85, 1.0), 0.8)
+		c.noise(0.0, length, _sweep(length, from, to), level, 0.3, false, side)
+	for i in bubbles:
+		var at := c.rng.randf_range(0.04, length - 0.12)
+		var amp := 0.05 + 0.2 * pow(c.rng.randf(), 2.0)
+		var pan := c.rng.randf_range(-0.7, 0.7)
+		c.ping(at, c.rng.randf_range(from * 0.5, from * 1.2), 0.009, amp, pan, 0.5, 0.0015)
+	return c.to_stream(false, 0.6, 1.2, 0.0)
+
+
+## Grain sous les os : de très petits contacts mats, irréguliers.
+static func _grain_loop(random_seed: int) -> AudioStreamWAV:
+	var c := Canvas.new(3.5, LOOP_RATE, random_seed)
+	var at := 0.0
+	while at < 3.4:
+		var level := 0.2 + 0.8 * pow(c.rng.randf(), 2.0)
+		var cutoff := c.rng.randf_range(230.0, 700.0)
+		var pan := c.rng.randf_range(-0.5, 0.5)
+		c.noise(at, 0.02, cutoff, _pluck(0.001, 0.003, level), 0.45, true, pan)
+		at += c.rng.randf_range(0.008, 0.07)
+	c.fold_loop(0.5)
+	return c.to_stream(true, 0.6, 1.2, 0.0)
+
+
+## Fibres qui s'enroulent : glisse collante et lente dans des résonances graves.
+static func _muscle_loop(random_seed: int) -> AudioStreamWAV:
+	var c := Canvas.new(5.0, LOOP_RATE, random_seed)
+	var modes := [[128.0, 0.016, 0.8], [247.0, 0.01, 1.0], [455.0, 0.005, 0.55]]
+	for side: float in [-0.4, 0.4]:
+		var speed := c.wander(5.0, 0.22, 6.0, 34.0)
+		c.grind(0.0, 5.0, speed, c.wander(5.0, 0.17, 0.0, 1.0), modes, side, 0.9)
+	c.noise(0.0, 5.0, c.wander(5.0, 0.6, 110.0, 230.0), c.wander(5.0, 0.3, 0.0, 0.45), 0.3)
+	c.fold_loop(0.8)
+	return c.to_stream(true, 0.6, 1.3, 0.0)
+
+
+## Membrane qui se tend : souffle et petites accroches ; le passe-bas du bus la referme.
+static func _skin_loop(random_seed: int) -> AudioStreamWAV:
+	var c := Canvas.new(5.0, LOOP_RATE, random_seed)
+	for side: float in [-0.7, 0.7]:
+		var cutoff := c.wander(5.0, 0.3, 450.0, 1600.0)
+		c.noise(0.0, 5.0, cutoff, c.wander(5.0, 0.18, 0.02, 0.4), 0.25, false, side)
+	var modes := [[390.0, 0.006, 1.0], [870.0, 0.004, 0.6], [1730.0, 0.002, 0.3]]
+	var speed := c.wander(5.0, 0.2, 5.0, 40.0)
+	c.grind(0.0, 5.0, speed, c.wander(5.0, 0.13, 0.0, 1.3), modes, 0.0, 0.9)
+	c.fold_loop(0.8)
+	return c.to_stream(true, 0.6, 1.2, 0.0)
