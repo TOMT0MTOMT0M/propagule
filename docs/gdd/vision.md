@@ -35,7 +35,7 @@ Les joueurs qui aiment créer et voir leurs créations vivre, ceux que la biolog
 
 - Pas un simulateur scientifique exact : la crédibilité prime sur l'exactitude.
 - Pas un monde massif persistant : des sessions de 1 à 12 joueurs.
-- Pas cinq phases à la sortie : une phase excellente d'abord (la phase créature), les autres ensuite.
+- Pas cinq phases à la sortie : une phase excellente d'abord (la phase cellule, décision de Tom du 22/12/2026), les autres ensuite.
 
 ## Questions ouvertes pour Tom
 

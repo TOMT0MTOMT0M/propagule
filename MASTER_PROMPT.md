@@ -135,22 +135,22 @@ Chaque jalon se termine par une démonstration à Tom. Tu ne passes au suivant q
 3. `scripts/verify.sh`, `smoke.sh`, `shot.sh`, `net-test.sh`, et la vérification que chacun échoue bien quand il doit échouer.
 4. Lecture de Thrive par l'`architecte` : liste de ce qui est repris, porté ou laissé. ADR sur l'exception Steamworks.
 5. Quatre preuves, chacune jetable :
-   - une créature (colonne et quatre pattes) générée depuis une recette, maillée et skinnée ;
-   - cette créature marche sur un terrain irrégulier, puis des corps de 2 à 8 pattes ;
-   - une planète avec descente continue de l'orbite au sol, origine flottante, godot_voxel comparé au cube-sphère ;
-   - le solo par canal mémoire et deux clients à 150 ms de latence simulée.
+   - le solo par canal mémoire et deux clients à 150 ms de latence simulée, puis 12 clients robots ;
+   - une cellule générée depuis une recette (membrane et organites), affichée dans Godot ;
+   - cette cellule nage dans un milieu en vue de dessus, mange et grandit, à deux joueurs ;
+   - une créature (colonne et quatre pattes) générée depuis une recette, maillée et skinnée : preuve gardée pour le jalon 5.
 
-   **Porte de décision :** si les corps extrêmes bougent mal, on restreint l'éditeur avant d'investir dans le rendu.
+**Décision de Tom (22/12/2026) : on commence par la phase cellule.** C'est l'ouverture du jeu, celle qui doit produire l'effet « wow » (voir `docs/gdd/ouverture-effet-wow.md`). C'est aussi le premier jalon le moins risqué : ni marche de corps arbitraires, ni planète entière.
 
-**Jalon 1 — Tranche verticale : la phase créature.** Une région d'une planète, l'éditeur de créatures, 5 à 8 espèces, survie et bilan d'énergie, stats tirées de la morphologie, sauvegarde, multijoueur testé à 12 clients robots et joué à plusieurs. C'est le jalon qui prouve l'identité du jeu : il doit être amusant.
+**Jalon 1 — Tranche verticale : la phase cellule.** Un milieu aquatique microscopique en vue de dessus. Éditeur de cellule : forme de la membrane et organites, à noms et formes originaux, chacun avec un coût et un effet physique réel (propulsion, traînée, digestion, défense). Composés et métabolisme : manger, grandir, se diviser. Croissance par paliers avec recul d'échelle : ce qui était une menace devient une proie, et l'on devine en profondeur des êtres bien plus grands. 5 à 8 espèces qui vivent et meurent sans attendre le joueur. Sauvegarde. Multijoueur testé à 12 clients robots et joué à plusieurs, en alliés ou en lignées rivales. Rendu : l'image d'un microscope de documentaire, pas un dessin animé (profondeur de champ, particules en suspension, lumière diffusée dans l'eau, membranes translucides). C'est le jalon qui prouve l'identité du jeu : il doit être amusant.
 
-**Jalon 2 — Écosystème vivant.** Planète entière en populations, évolution des autres espèces, passage L0↔L2, climat et saisons, arbre phylogénétique consultable.
+**Jalon 2 — Écosystème vivant.** Milieu découpé en zones (lumière, température, nutriments), populations par espèce et par zone, évolution des autres espèces par niches, passage L0↔L2, arbre phylogénétique consultable.
 
-**Jalon 3 — Rendu.** Atmosphère, matériaux de biomes, végétation, océan, peau et fourrure, nuages en dernier. Budgets tenus sur les scènes de référence.
+**Jalon 3 — Rendu et finition de la phase cellule.** Budgets tenus sur les scènes de référence, sons, musique originale, prise en main à la manette.
 
-**Jalon 4 — Partage.** Workshop, validation, signalement, peinture et motifs.
+**Jalon 4 — Partage.** Workshop, validation, signalement, peinture et motifs. Accès anticipé possible ici.
 
-**Jalon 5 — Phase microbe**, qui réutilise génome et bilan d'énergie, avec transition jouée vers la phase créature. Accès anticipé possible ici.
+**Jalon 5 — Phase créature**, avec transition jouée depuis la cellule (pluricellulaire, puis sortie de l'eau). Elle demande trois preuves préalables : marche de corps de 2 à 8 pattes sur terrain irrégulier, planète avec descente continue de l'orbite au sol (godot_voxel comparé au cube-sphère), rendu de la peau. **Porte de décision :** si les corps extrêmes bougent mal, on restreint l'éditeur avant d'investir dans le rendu.
 
 **Jalon 6 — Tribu, puis civilisation**, volontairement resserrées.
 
