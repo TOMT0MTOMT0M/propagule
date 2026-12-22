@@ -12,6 +12,8 @@ uniform bool scatter = false; // posé sur le terrain par le shader
 uniform float niche = 0.0; // 0 : sous-bois humide, 1 : tapis bas
 uniform sampler2D glades : hint_default_black, filter_linear, repeat_disable; // clairières (undergrowth.gd)
 uniform vec3 focus = vec3(0.0); // caméra
+uniform vec3 lens = vec3(0.0); // effacement devant l'objectif : début, fin (m), hauteur conservée
+uniform sampler2D footprint : hint_default_black, filter_linear, repeat_disable; // pierres et gîte (cover.gd)
 uniform vec2 reach = vec2(40.0, 55.0); // disparition (début, fin)
 uniform vec2 enter = vec2(-2.0, -1.0); // apparition (début, fin)
 uniform float sway = 1.0;
@@ -22,6 +24,7 @@ uniform float variation = 0.35;
 varying vec3 shade;
 varying float inner;
 varying vec2 seen; // apparu, pas encore disparu
+varying float rise; // hauteur au-dessus du pied (plantes semées)
 
 #include "cloud_light.gdshaderinc"
 
@@ -35,6 +38,7 @@ void vertex() {
 	vec2 zones = tone_zones(o.xz);
 	shade *= mix(vec3(0.72, 0.90, 0.88), vec3(1.30, 1.08, 0.74), clamp(0.5 + zones.y * 1.3 + zones.x * 0.5, 0.0, 1.0));
 	inner = COLOR.r;
+	rise = 1e3;
 	float d = distance(focus.xz, o.xz) * (0.92 + 0.16 * rnd.y);
 	seen = vec2(smoothstep(enter.x, enter.y, d), 1.0 - smoothstep(reach.x, reach.y, d));
 	if (scatter) {
@@ -48,6 +52,7 @@ void vertex() {
 			cover = cover * 0.5 + smoothstep(0.3, 0.6, a.y) * smoothstep(0.35, 0.8, a.x - river_level(o.z)) * (1.0 - a.w) * 0.6;
 		}
 		cover *= 1.0 - texture(glades, uv).r;
+		cover *= 1.0 - textureLod(footprint, uv, 0.0).r;
 		float size = seen.y;
 		seen = vec2(1.0);
 		if (rnd.x > cover || size < 0.02) {
@@ -58,6 +63,7 @@ void vertex() {
 			vec2 push = wind_at(o.xz, rnd.z, TIME) * sway * (1.0 - mark.g) + mark.ba * mark.g * 1.1;
 			local.xz += push * max(local.y, 0.0);
 			local.y *= 1.0 - 0.72 * mark.g;
+			rise = local.y;
 			VERTEX = vec3(o.x + local.x, a.x + local.y + dot(b.xy, local.xz) - 0.01, o.z + local.z);
 			NORMAL = normalize(mix(NORMAL, vec3(-b.x, 1.0, -b.y), 0.4));
 		}
@@ -86,6 +92,10 @@ void fragment() {
 	float edge = scatter ? 1.0 : smoothstep(0.06, 0.24, abs(dot(plane, VIEW)));
 	vec2 px = max(fwidth(UV) * 1024.0, vec2(1.0));
 	ALPHA = seen.y <= dither || 1.0 - seen.x > dither ? 0.0 : clamp(c.a * (1.0 + 0.16 * log2(max(px.x, px.y))), 0.0, 1.0) * edge;
+	if (lens.y > 0.0 && PROJECTION_MATRIX[3][3] < 0.5) {
+		float keep = max(smoothstep(lens.x, lens.y, length(VERTEX)), 1.0 - smoothstep(lens.z, lens.z * 2.0, rise));
+		ALPHA = keep <= dither ? 0.0 : ALPHA;
+	}
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	// L'intérieur de la couronne est plus sombre et plus froid, le bord prend la lumière.
 	float open = mix(0.34, 1.0, smoothstep(0.05, 0.85, inner));

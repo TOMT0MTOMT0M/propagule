@@ -32,6 +32,11 @@ var living: Array[ShaderMaterial] = []
 ## Rayon dégagé devant la caméra : un brin collé à l'objectif cache toute la scène.
 var clear := 0.3
 
+## Masque des emprises (pierres, gîte) : 25 cm par pixel sur la carte proche.
+const FOOT_RES := 1536
+var _footed := false
+var _foot_den: Node3D
+
 # Chargés à l'usage : les globaux `wx_*` doivent exister avant leur compilation.
 var GRASS: Shader = load("res://landscape/shaders/grass.gdshader")
 var FOLIAGE: Shader = load("res://landscape/shaders/foliage.gdshader")
@@ -244,9 +249,16 @@ func _lay(bed: Dictionary) -> void:
 
 
 func follow(eye: Vector3) -> void:
+	var lens := _lens_fade(eye)
 	for material in living:
 		material.set_shader_parameter("focus", eye)
 		material.set_shader_parameter("clear", clear)
+		material.set_shader_parameter("lens", lens)
+	var den: Node3D = get_parent().get("_den")
+	if not _footed or den != _foot_den:
+		_footed = true
+		_foot_den = den
+		_footprints(den)
 	for bed in _beds:
 		if not bed.on:
 			continue
@@ -268,6 +280,99 @@ func follow(eye: Vector3) -> void:
 				_settle(bed, bed.nodes[j * side + i], tile, half)
 		bed.eye = Vector2(INF, INF)
 		_trim(bed, Vector2(eye.x, eye.z))
+
+
+## Effacement tramé devant l'objectif : début et fin (m), puis hauteur au pied qui reste toujours.
+## `clear` suit la taille du joueur ; la borne évite de raser l'herbe au-delà de son corps.
+func _lens_fade(eye: Vector3) -> Vector3:
+	var end := clear * 3.4
+	var walker: Node3D = get_parent().get("walker")
+	if walker != null:
+		end = clampf(eye.distance_to(walker.global_position) * 0.8, clear * 1.8, end)
+	return Vector3(end * 0.72, end, clear * 0.25)
+
+
+## Aucune touffe sous une grosse pierre ni dans le gîte. Ne fait que réduire la couverture : la table
+## `ground.cover_cells` reste un majorant.
+func _footprints(den: Node3D) -> void:
+	var land := get_parent()
+	var remains: Node3D = land.get("_remains")
+	if remains == null:
+		return
+	var mask := PackedByteArray()
+	mask.resize(FOOT_RES * FOOT_RES)
+	var stones: Array = remains.rocks + remains.pebbles + remains.pieces
+	for home: Node3D in [remains, land.get("_features")]:
+		if home == null:
+			continue
+		for child in home.get_children():
+			var node := child as MeshInstance3D
+			if node != null and node.mesh in stones and not node.is_queued_for_deletion():
+				_press_stone(mask, node, node.mesh in remains.pieces)
+	if den != null:
+		_press_den(mask, den)
+	var texture := ImageTexture.create_from_image(Image.create_from_data(FOOT_RES, FOOT_RES, false, Image.FORMAT_L8, mask))
+	for material in living:
+		material.set_shader_parameter("footprint", texture)
+
+
+func _pixel(at: float) -> int:
+	return clampi(floori((at / _ground.NEAR_SIZE + 0.5) * FOOT_RES), 0, FOOT_RES - 1)
+
+
+func _world(pixel: int) -> float:
+	return ((pixel + 0.5) / FOOT_RES - 0.5) * _ground.NEAR_SIZE
+
+
+## Ellipse (pierre) ou rectangle (dalle, mur) de la boîte du maillage, vu dans le repère de l'objet.
+func _press_stone(mask: PackedByteArray, node: MeshInstance3D, slab: bool) -> void:
+	var box := node.mesh.get_aabb()
+	var frame := node.global_transform
+	var scale_ := Vector2(frame.basis.x.length(), frame.basis.z.length())
+	var half := Vector2(box.size.x, box.size.z) * 0.5
+	# Les cailloux laissent l'herbe pousser autour d'eux.
+	if maxf(half.x * scale_.x, half.y * scale_.y) < 0.25:
+		return
+	var reach := half * (0.95 if slab else 0.85) + Vector2(0.1 / scale_.x, 0.1 / scale_.y)
+	var middle := box.get_center()
+	var into := frame.affine_inverse()
+	var around := frame * box
+	for j in range(_pixel(around.position.z - 0.2), _pixel(around.end.z + 0.2) + 1):
+		for i in range(_pixel(around.position.x - 0.2), _pixel(around.end.x + 0.2) + 1):
+			var local := into * Vector3(_world(i), frame.origin.y, _world(j))
+			var u := absf(local.x - middle.x) / reach.x
+			var v := absf(local.z - middle.z) / reach.y
+			if (maxf(u, v) if slab else Vector2(u, v).length()) <= 1.0:
+				mask[j * FOOT_RES + i] = 255
+
+
+## Le creux du gîte, puis tout ce qui, de ses parois et de ses racines, touche le sol à hauteur d'herbe.
+func _press_den(mask: PackedByteArray, den: Node3D) -> void:
+	_press_disc(mask, Vector2(den.position.x, den.position.z), 1.9)
+	var done := {}
+	for child in den.get_children():
+		var node := child as MeshInstance3D
+		if node == null or node.mesh == null:
+			continue
+		var frame := node.global_transform
+		for surface in node.mesh.get_surface_count():
+			var points: PackedVector3Array = node.mesh.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+			for point in points:
+				var at := frame * point
+				var key := _pixel(at.z) * FOOT_RES + _pixel(at.x)
+				if done.has(key):
+					continue
+				var over: float = at.y - _ground.height(at.x, at.z)
+				if over > -0.25 and over < 0.6:
+					done[key] = true
+					_press_disc(mask, Vector2(at.x, at.z), 0.3)
+
+
+func _press_disc(mask: PackedByteArray, at: Vector2, radius: float) -> void:
+	for j in range(_pixel(at.y - radius), _pixel(at.y + radius) + 1):
+		for i in range(_pixel(at.x - radius), _pixel(at.x + radius) + 1):
+			if Vector2(_world(i), _world(j)).distance_to(at) <= radius:
+				mask[j * FOOT_RES + i] = 255
 
 
 ## La grille est carrée, la portée ronde : les coins (et le centre des rangs lointains) sortent du

@@ -10,6 +10,8 @@ uniform vec3 focus = vec3(0.0); // caméra
 uniform vec4 reach = vec4(0.0, 0.0, 18.0, 26.0); // apparition, disparition
 uniform float reed = 0.0;
 uniform float clear = 0.3;
+uniform vec3 lens = vec3(0.0); // effacement devant l'objectif : début, fin (m), hauteur conservée
+uniform sampler2D footprint : hint_default_black, filter_linear, repeat_disable; // pierres et gîte (cover.gd)
 uniform float tall_factor = 1.0;
 uniform float dew = 0.0; // rosée, petites créatures seulement
 uniform vec3 tip_color : source_color = vec3(0.58, 0.55, 0.40);
@@ -21,6 +23,7 @@ varying vec3 world;
 varying float dead;
 varying float snowy;
 varying vec3 soil;
+varying float rise; // hauteur au-dessus du pied
 
 #include "cloud_light.gdshaderinc"
 
@@ -36,6 +39,7 @@ void vertex() {
 		cover = smoothstep(-0.30, -0.05, over) * smoothstep(0.42, 0.12, over) * smoothstep(0.50, 0.62, b.w) * (1.0 - a.w);
 	}
 	cover *= 1.0 - texture(glades, uv).r;
+	cover *= 1.0 - textureLod(footprint, uv, 0.0).r;
 	float d = distance(focus.xz, o.xz) * (0.88 + 0.24 * rnd.y);
 	float size = smoothstep(reach.x, reach.y + 0.001, d) * (1.0 - smoothstep(reach.z, reach.w, d));
 	size *= mix(0.25, 1.0, smoothstep(clear * 0.5, clear * 1.6, distance(focus.xz, o.xz)));
@@ -91,11 +95,19 @@ void vertex() {
 		soil = meadow_tint(a, b, o.xz) * 0.8;
 		snowy = max(snow_cover(o + vec3(local.x, a.x - o.y, local.z), 0.85), frost_at(o + vec3(local.x, 0.0, local.z), 0.86) * 0.8);
 		up_blade = t;
+		rise = local.y;
 		world = VERTEX;
 	}
 }
 
 void fragment() {
+	// Tramage des brins collés à l'objectif ; la passe d'ombre (orthographique) les garde entiers.
+	if (lens.y > 0.0 && PROJECTION_MATRIX[3][3] < 0.5) {
+		float keep = max(smoothstep(lens.x, lens.y, length(VERTEX)), 1.0 - smoothstep(lens.z, lens.z * 2.0, rise));
+		if (keep <= lod_dither(FRAGCOORD.xy, TIME, false)) {
+			discard;
+		}
+	}
 	sun_at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float root = smoothstep(0.0, 0.75, up_blade);
 	// Nervure centrale et stries : invisibles de loin, utiles au ras du sol.
