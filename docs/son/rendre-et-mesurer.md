@@ -111,3 +111,9 @@ Les cinq points que seule une oreille peut trancher, d'après le juge (22/12/202
 5. si la fatigue vient avec les fonds continus après vingt minutes de jeu.
 
 Plus généralement, la mesure ne dit pas si un son est agréable ou crédible, ni comment il rend sur les enceintes ou le casque du joueur, et un extrait n'est pas le jeu : rien ne remplace un essai en jouant.
+
+## Ce que le son coûte par image
+
+`godot --headless --path godot -s res://audio/audio_bench.gd` (deux minutes) fait tourner les vrais nœuds du son à 60 images/s, caches pleins, dans trois situations (rive de jour, rive de nuit sous l'averse et le danger, cellule) et écrit des lignes `BENCH` : moyenne, médiane, p99 et maximum en microsecondes pour chaque `_process` et chaque appel du jeu (pas, cri, gestes), plus `BENCH SPIKE` pour tout appel de plus d'une milliseconde. La ligne `temoin` est un petit calcul sans rapport avec le son : s'il a les mêmes pics, c'est la machine qui est chargée.
+
+Mesure du 22 décembre 2026 : 0,10 à 0,14 ms par image sur la rive, 0,04 à 0,05 ms dans la cellule. Limites : sans fenêtre, le pilote audio est factice, donc le mélange fait par le serveur audio (hors fil principal) n'est pas compté ; le premier lancement à cache vide non plus.

@@ -57,7 +57,7 @@ Les voix des créatures et la Trame n'ont pas de cache sur disque.
 | `trame/trame_sound.gd` | nœud du son de la Trame |
 | `trame/trame_mix.gd` | règles : quel son, à quel niveau |
 | `trame/trame_voices.gd` | recettes de la Trame |
-| `audio_proof.gd`, `mix_proof.gd`, `ambience/ambience_proof.gd`, `voice/voice_proof.gd`, `trame/trame_proof.gd`, `music/render.gd` | exports et essais, pas utilisés en jeu |
+| `audio_proof.gd`, `audio_bench.gd`, `mix_proof.gd`, `ambience/ambience_proof.gd`, `voice/voice_proof.gd`, `trame/trame_proof.gd`, `music/render.gd` | exports et essais, pas utilisés en jeu |
 
 Un autre son existe hors de ce dossier : `godot/game/ebb_sound.gd` (sortie de l'eau), tenu par la direction jeu.
 
