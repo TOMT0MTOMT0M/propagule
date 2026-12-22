@@ -18,12 +18,14 @@ static func ensure() -> void:
 		return
 	var limiter := AudioEffectHardLimiter.new()
 	limiter.ceiling_db = -1.0
+	limiter.pre_gain_db = 3.5
 	_add(GAME, &"Master", [limiter])
 	music_filter = _low_pass(6000.0)
 	ambience_filter = _low_pass(2500.0)
-	_add(MUSIC, GAME, [music_filter, _reverb(0.92, 0.35, 0.34)])
-	_add(AMBIENCE, GAME, [ambience_filter, _reverb(0.8, 0.6, 0.2)])
-	_add(SFX, GAME, [_reverb(0.6, 0.55, 0.14)])
+	# Eau peu profonde : des réflexions courtes et inégales, pas une grande salle lisse.
+	_add(MUSIC, GAME, [music_filter, _echoes(97.0, 233.0, -13.0), _reverb(0.55, 0.7, 0.14)])
+	_add(AMBIENCE, GAME, [ambience_filter, _echoes(41.0, 113.0, -15.0), _reverb(0.4, 0.75, 0.08)])
+	_add(SFX, GAME, [_echoes(29.0, 67.0, -17.0), _reverb(0.3, 0.7, 0.07)])
 	_add(UI, GAME, [])
 
 
@@ -55,3 +57,15 @@ static func _reverb(room: float, damping: float, wet: float) -> AudioEffectRever
 	reverb.dry = 0.85
 	reverb.hipass = 0.12
 	return reverb
+
+
+static func _echoes(first_ms: float, second_ms: float, db: float) -> AudioEffectDelay:
+	var delay := AudioEffectDelay.new()
+	delay.tap1_delay_ms = first_ms
+	delay.tap1_level_db = db
+	delay.tap1_pan = -0.55
+	delay.tap2_delay_ms = second_ms
+	delay.tap2_level_db = db - 5.0
+	delay.tap2_pan = 0.45
+	delay.feedback_active = false
+	return delay

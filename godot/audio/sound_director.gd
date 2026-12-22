@@ -15,7 +15,7 @@ const Voices := preload("res://audio/sound_voices.gd")
 
 ## variantes, bus, volume (dB), écart de hauteur au hasard (demi-tons), accordé à la tonique
 const EVENTS := {
-	"eat": [3, Buses.SFX, -9.0, 0.0, true],
+	"eat": [5, Buses.SFX, -9.0, 0.0, true],
 	"tier_up": [0, Buses.SFX, 0.0, 0.0, true],
 	"hit": [2, Buses.SFX, -4.0, 1.5, false],
 	"death": [0, Buses.SFX, -2.0, 0.0, true],
@@ -61,6 +61,10 @@ var _drone_root := 0.0
 var _tier_steps_taken := 0
 var _chord: Array = CALM_CHORDS[0]
 var _last_mote := 2
+var _drift := {}
+var _next_voice := 6.0
+var _next_creak := 9.0
+var _next_silence := 30.0
 var _eat_chain := 0
 var _last_eat := -10.0
 
@@ -166,14 +170,18 @@ func _process(delta: float) -> void:
 func _start_loops() -> void:
 	_is_ready = true
 	for entry: Array in [
-		["water_loop", Buses.AMBIENCE], ["root_loop", Buses.MUSIC], ["dread_loop", Buses.MUSIC]
+		["water_loop", Buses.AMBIENCE],
+		["swell_loop", Buses.AMBIENCE],
+		["root_loop", Buses.MUSIC],
+		["dread_loop", Buses.MUSIC]
 	]:
 		var player := AudioStreamPlayer.new()
 		player.stream = _bank.fetch(entry[0])
 		player.bus = entry[1]
 		player.volume_db = -80.0
 		add_child(player)
-		player.play()
+		# Départ à un endroit au hasard : deux parties ne commencent pas pareil.
+		player.play(_rng.randf() * player.stream.get_length())
 		_loops[entry[0]] = player
 	_next_chord += _clock
 	_next_mote += _clock
@@ -181,11 +189,14 @@ func _start_loops() -> void:
 	_next_bubble += _clock
 	_next_crackle += _clock
 	_next_far += _clock
+	_next_voice += _clock
+	_next_creak += _clock
+	_next_silence += _clock
 	bank_ready.emit()
 
 
 func _update_mix(delta: float) -> void:
-	var breath := sin(_clock * 0.21) * 0.5 + sin(_clock * 0.083) * 0.5
+	var breath := _wandering("breath", delta)
 	var open := 1.0 - _hush
 	Buses.ambience_filter.cutoff_hz = (
 		lerpf(7000.0, 1300.0, sqrt(_depth)) * (1.0 + 0.2 * breath) * lerpf(0.25, 1.0, open)
@@ -197,13 +208,28 @@ func _update_mix(delta: float) -> void:
 
 	_drone_root = move_toward(_drone_root, _root, delta * 6.0)
 	var drone_pitch := pow(2.0, _drone_root / 12.0)
-	_approach(_loops["water_loop"], -13.0 + 1.5 * breath, delta)
-	_approach(_loops["root_loop"], lerpf(-19.0, -12.0, _size) + 2.0 * _depth, delta)
+	_approach(_loops["water_loop"], -16.0 + 3.0 * breath, delta)
+	_approach(_loops["swell_loop"], -19.0 + 5.0 * _wandering("swell", delta), delta)
+	_loops["water_loop"].pitch_scale = 1.0 + 0.04 * _wandering("speed_a", delta)
+	_loops["swell_loop"].pitch_scale = 1.0 + 0.09 * _wandering("speed_b", delta)
+	_approach(_loops["root_loop"], lerpf(-23.0, -16.0, _size) + 3.0 * _depth, delta)
 	_loops["root_loop"].pitch_scale = drone_pitch
 	_approach(
 		_loops["dread_loop"], -80.0 if _danger < 0.03 else linear_to_db(_danger) - 13.0, delta
 	)
 	_loops["dread_loop"].pitch_scale = drone_pitch * lerpf(1.0, 1.04, _danger)
+
+
+## Marche lente et sans période entre -1 et 1, une par nom.
+func _wandering(key: String, delta: float) -> float:
+	var state: Array = _drift.get(key, [0.0, 0.0, 0.0])
+	state[2] -= delta
+	if state[2] <= 0.0:
+		state[1] = _rng.randf_range(-1.0, 1.0)
+		state[2] = _rng.randf_range(2.0, 7.0)
+	state[0] = lerpf(state[0], state[1], 1.0 - exp(-delta * 0.6))
+	_drift[key] = state
+	return state[0]
 
 
 func _approach(player: AudioStreamPlayer, goal: float, delta: float) -> void:
@@ -219,14 +245,14 @@ func _update_music() -> void:
 		_spread_chord()
 		_next_chord = (
 			_clock
-			+ lerpf(9.0, 12.5, _size) * lerpf(1.0, 0.7, _danger) * _rng.randf_range(0.9, 1.15)
+			+ lerpf(14.0, 20.0, _size) * lerpf(1.0, 0.6, _danger) * _rng.randf_range(0.6, 1.7)
 		)
 	if _clock >= _next_mote:
 		if _hush < 0.3 and _rng.randf() > _danger:
 			_sing_mote()
-		_next_mote = _clock + _rng.randf_range(1.1, 6.0) * (0.45 if _rng.randf() < 0.3 else 1.0)
+		_next_mote = _clock + _gap(6.5, 0.3, 20.0)
 	if _clock >= _next_glow:
-		if _rng.randf() < 0.25 + 0.75 * _depth:
+		if _rng.randf() < 0.1 + 0.5 * _depth:
 			var note: int = _chord[_rng.randi_range(2, _chord.size() - 1)]
 			_play(
 				"glass",
@@ -234,10 +260,10 @@ func _update_music() -> void:
 				_rng.randf_range(-26.0, -19.0),
 				_root + note - 12 * (_rng.randi() % 2)
 			)
-		_next_glow = _clock + _rng.randf_range(1.2, 6.5) * lerpf(1.5, 0.7, _depth)
+		_next_glow = _clock + _gap(7.0, 1.0, 22.0) * lerpf(1.5, 0.7, _depth)
 	if _danger > 0.25 and _clock >= _next_pulse:
 		_play("pulse", Buses.MUSIC, lerpf(-16.0, -7.0, _danger), _rng.randf_range(-0.4, 0.4))
-		_next_pulse = _clock + lerpf(2.3, 0.82, _danger)
+		_next_pulse = _clock + lerpf(2.3, 0.82, _danger) * _rng.randf_range(0.82, 1.22)
 
 
 func _spread_chord() -> void:
@@ -246,12 +272,15 @@ func _spread_chord() -> void:
 	if pick == _chord:
 		pick = pool[(pool.find(pick) + 1) % pool.size()]
 	_chord = pick
+	# Deux ou trois corps seulement : de la place entre eux, pas une nappe.
+	var count := _rng.randi_range(1, 3)
 	# Petit : voix claires et serrées. Grand : l'accord descend et s'étale.
 	var register := 12 if _size < 0.35 else 0
-	for i in _chord.size():
-		var note: int = _chord[i] + (register if i > 0 else 0)
-		var delay := 0.0 if i == 0 else _rng.randf_range(0.3, 4.2)
-		_queue.append({at = _clock + delay, note = note, db = -13.0 - 1.4 * i})
+	for i in count:
+		var index: int = 0 if i == 0 else _rng.randi_range(1, _chord.size() - 1)
+		var note: int = _chord[index] + (register if i > 0 else 0)
+		var delay := 0.0 if i == 0 else _rng.randf_range(0.8, 7.0)
+		_queue.append({at = _clock + delay, note = note, db = -14.0 - 2.0 * i})
 
 
 func _sing_mote() -> void:
@@ -260,7 +289,7 @@ func _sing_mote() -> void:
 	var note: int = _chord[_last_mote % _chord.size()] + 12 * (_last_mote / _chord.size())
 	if _size > 0.6:
 		note -= 12
-	_play("mote", Buses.MUSIC, _rng.randf_range(-22.0, -15.0), _root + note)
+	_play("mote", Buses.MUSIC, _rng.randf_range(-19.0, -12.0), _root + note)
 
 
 func _flush_queue() -> void:
@@ -307,30 +336,55 @@ func _begin_tier() -> void:
 	_release_pads()
 	_begin_hush(0.9, release, 2.5)
 	_chord = CALM_CHORDS[0]
-	_next_chord = _clock + release + 4.5
-	_next_mote = _clock + release + 6.0
+	_next_chord = _clock + release + 3.5
+	_next_mote = _clock + release + 4.5
 
 
 # --- Vie de l'eau ---
 
 
 func _update_life() -> void:
+	# De temps en temps tout se tait : seul le fond reste, et le son suivant porte.
+	if _clock >= _next_silence:
+		var until := _clock + _rng.randf_range(3.0, 7.0)
+		_next_bubble = maxf(_next_bubble, until)
+		_next_crackle = maxf(_next_crackle, until)
+		_next_voice = maxf(_next_voice, until)
+		_next_creak = maxf(_next_creak, until)
+		_next_mote = maxf(_next_mote, until)
+		_next_silence = _clock + _rng.randf_range(22.0, 50.0)
 	if _clock >= _next_bubble:
 		_play(
 			"bubble_%d" % (_rng.randi() % 6),
 			Buses.AMBIENCE,
-			_rng.randf_range(-27.0, -15.0),
+			_rng.randf_range(-27.0, -10.0),
 			_rng.randf_range(-9.0, 4.0)
 		)
-		_next_bubble = _clock + _rng.randf_range(0.8, 5.5)
+		_next_bubble = _clock + _gap(3.0, 0.15, 11.0)
 	if _clock >= _next_crackle:
 		_play(
-			"crackle_%d" % (_rng.randi() % 4),
+			"crackle_%d" % (_rng.randi() % 6),
 			Buses.AMBIENCE,
-			_rng.randf_range(-27.0, -17.0),
+			_rng.randf_range(-28.0, -13.0),
 			_rng.randf_range(-5.0, 3.0)
 		)
-		_next_crackle = _clock + _rng.randf_range(1.5, 7.0) * lerpf(1.0, 1.6, _danger)
+		_next_crackle = _clock + _gap(3.5, 0.2, 13.0) * lerpf(1.0, 1.6, _danger)
+	if _clock >= _next_voice:
+		_play(
+			"voice_%d" % (_rng.randi() % 5),
+			Buses.AMBIENCE,
+			_rng.randf_range(-19.0, -9.0),
+			_rng.randf_range(-6.0, 4.0)
+		)
+		_next_voice = _clock + _gap(11.0, 2.5, 30.0) * lerpf(1.0, 2.0, _danger)
+	if _clock >= _next_creak:
+		_play(
+			"creak_%d" % (_rng.randi() % 4),
+			Buses.AMBIENCE,
+			_rng.randf_range(-24.0, -14.0) + 6.0 * _danger,
+			_rng.randf_range(-7.0, 3.0)
+		)
+		_next_creak = _clock + _gap(14.0, 2.0, 34.0) * lerpf(1.0, 0.35, _danger)
 	if _clock >= _next_far:
 		_play(
 			"far_%d" % (_rng.randi() % 2),
@@ -338,10 +392,16 @@ func _update_life() -> void:
 			lerpf(-24.0, -13.0, maxf(_depth, _danger)),
 			_rng.randf_range(-5.0, 2.0)
 		)
-		_next_far = _clock + _rng.randf_range(16.0, 38.0) * lerpf(1.0, 0.6, _depth)
+		_next_far = _clock + _rng.randf_range(16.0, 42.0) * lerpf(1.0, 0.6, _depth)
 
 
 # --- Outils ---
+
+
+## Attente tirée d'une loi exponentielle : des grappes et de longs vides, aucun rythme.
+func _gap(mean: float, low: float, high: float) -> float:
+	return clampf(-mean * log(maxf(_rng.randf(), 0.0001)), low, high)
+
 
 
 func _eat_step() -> int:
@@ -370,6 +430,9 @@ func _play(sound: String, bus: StringName, db: float, semitones: float) -> int:
 	if stream == null:
 		return AudioStreamPlaybackPolyphonic.INVALID_ID
 	var playback: AudioStreamPlaybackPolyphonic = _voices[bus]
+	# Aucune occurrence n'est identique : hauteur, durée et niveau bougent un peu.
+	semitones += _rng.randf_range(-0.22, 0.22)
+	db += _rng.randf_range(-1.5, 1.0)
 	return playback.play_stream(
 		stream, 0.0, db, pow(2.0, semitones / 12.0), AudioServer.PLAYBACK_TYPE_DEFAULT, bus
 	)

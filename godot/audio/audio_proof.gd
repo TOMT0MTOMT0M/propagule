@@ -80,7 +80,7 @@ func _export_all() -> void:
 	_director.set_player_size(0.5)
 	await _wait(12.0)
 	await _record(
-		"passage_de_palier", 18.0, [[0.8, "eat"], [1.7, "eat"], [2.5, "eat"], [3.6, "tier_up"]]
+		"passage_de_palier", 14.0, [[0.8, "eat"], [1.7, "eat"], [2.5, "eat"], [3.6, "tier_up"]]
 	)
 
 
@@ -97,5 +97,5 @@ func _record(title: String, seconds: float, cues: Array) -> void:
 		ProjectSettings.globalize_path("res://").path_join("../out/essaim/son").simplify_path()
 	)
 	DirAccess.make_dir_recursive_absolute(folder)
-	var path := folder.path_join(title + ".wav")
+	var path := folder.path_join(title + "_v2.wav")
 	print("AUDIO: %s -> %s" % [error_string(_recorder.get_recording().save_to_wav(path)), path])
