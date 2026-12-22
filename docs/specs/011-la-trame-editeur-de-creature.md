@@ -29,7 +29,7 @@ Entre l'Étiage et la première inspiration, le joueur compose le corps qui va s
 | De la cellule | Sur la créature | Modifiable ? |
 |---|---|---|
 | Étoffe amassée (palier, surcroît, réserves au moment de l'Étiage) | Budget d'étoffe : 100 % de base, jusqu'à 130 % | non |
-| Lieu de naissance | Fourchette de masse et milieu de départ | non |
+| Lieu de naissance | Milieu de départ, prix et penchants de certains choix (le lieu ne change pas le corps lui-même) | non |
 | Livrée et pigment | Teinte de base de la peau | oui, gratuit |
 
 ## Ce que la cellule offre : les penchants
@@ -142,10 +142,11 @@ Pendant l'inspiration tenue : le contour de la cellule s'étire, les os se dépo
 
 ## Données et règles
 
-- **Choix** : une petite structure d'entiers, `TrameChoices` (plan, trois proportions, bouche : place et taille, yeux : deux coordonnées, taille, paires, régime), une trentaine d'octets, gardée dans la sauvegarde.
-- **Composition** : fonction pure `compose(cellule, site, choix) -> recette`, en entiers, dans `creature_core`. `heir` devient le cas « aucun choix ».
-- **Sens** : un groupe `senses` de plus dans `Capabilities` : `field_deg`, `overlap_deg`, `blind_rear`, `eye_height_mm`, `night_pm`, `mouth_reach_mm`, `bite_pm`, `head_down` (faut-il baisser la tête pour manger), `diet`.
-- **Prix** : `price(cellule, choix) -> étoffe` et budget, en Rust. Le serveur refuse un corps trop cher : commande `Compose(choix)`, comme toute commande.
+- **Choix** : une petite structure d'entiers, `TrameChoices` (plan, trois proportions, bouche : place et taille, yeux : place, taille, paires, régime), une trentaine d'octets. Une place est la coordonnée de recette (segment, attache, angle) du point choisi sur une ligne de trame, renvoyée telle quelle. Les choix ne sont qu'une entrée de `compose` ; on peut les garder pour rouvrir l'écran, mais aucune règle ne les lit.
+- **Composition** : fonction pure `compose(cellule, choix) -> recette`, en entiers, dans `creature_mesh`, à côté de `families::heir`, qui devient le cas « aucun choix ». Le lieu n'y entre pas : il ne sert qu'aux penchants et aux prix, côté règles.
+- **Recette, format 3** : bouche, yeux et régime sont écrits dans la recette (les formats 1 et 2 se lisent toujours). **La recette seule suffit** à refaire le corps et ses sens : c'est elle qu'on sauvegarde, qu'on transmet aux petits et, plus tard, au réseau.
+- **Sens** : un groupe `senses` de plus dans `Capabilities`, mesuré en entiers sur la pose de repos (capsules de `Layout`), pas sur le maillage : le masquage par le corps est celui des capsules, un peu plus grossier que la peau, mais identique au bit près. Champs : `field_deg`, `overlap_deg`, `blind_rear`, `eye_height_mm`, `night_pm` (portée de vue la nuit, en millièmes de la portée de jour), `mouth_reach_mm`, `bite_pm` (masse d'une bouchée, en millièmes de la masse du corps), `head_down` (faut-il baisser la tête pour manger), `diet`.
+- **Prix** : `price(cellule, site, choix) -> étoffe` et budget, en Rust, dans `core_sim`. Le serveur refuse un corps trop cher : commande `Compose(choix)`, comme toute commande.
 - **Rive** (`core_sim::shore`) : la configuration reçoit `senses`. Changent : rayon de `plant_near` (portée), bouchées par plante, valeur des nourritures selon le régime, nourritures permises, apparition de la marque de danger (champ et portée de vue, jour et nuit, herbe haute), portée de repérage de la nourriture et du gîte, champ réduit tête baissée.
 - La chasseuse et les autres bêtes passent par le même calcul de sens.
 
@@ -154,8 +155,8 @@ Pendant l'inspiration tenue : le contour de la cellule s'étire, les os se dépo
 | Qui | Quoi |
 |---|---|
 | `dir-jeu` | Cette spec ; l'écran (`godot/editor/trame*.gd`) ; penchants, prix, effets des sens et du régime dans `core_sim` ; textes ; guide ; sauvegarde des choix ; marque de danger selon la vue |
-| `dir-creatures` | `TrameChoices`, `compose`, groupe `senses` (`creature_core`) ; bouche et yeux placés sur le maillage ; corps d'aperçu recalculé en direct ; lignes de trame (courbes sur la peau, données à l'écran) ; animation de construction |
-| `dir-technique` | Pont : `CreatureBody.compose(cellule, site, choix)` rendant recette, capacités, sens et prix ; `ShoreSim` configuré par les sens ; commande `Compose` |
+| `dir-creatures` | `TrameChoices` et `compose` (`creature_mesh`), recette au format 3 et groupe `senses` (`creature_core`) ; bouche et yeux placés sur le maillage ; corps d'aperçu recalculé en direct ; lignes de trame : polylignes en mètres dans le repère du corps, chaque point portant sa coordonnée de recette ; animation de construction |
+| `dir-technique` | Pont : `CreatureBody.compose(cellule, choix)` rendant recette, capacités, sens et prix ; `ShoreSim` configuré par les sens ; commande `Compose` |
 
 Contrat entre `dir-jeu` et `dir-creatures` : l'écran n'envoie que des `TrameChoices` et ne lit que des capacités, des sens, un prix et des lignes de trame. Il ne touche jamais au maillage.
 
@@ -171,7 +172,7 @@ Contrat entre `dir-jeu` et `dir-creatures` : l'écran n'envoie que des `TrameCho
 1. Deux corps composés sur la même cellule, yeux de côté et yeux en avant : sur la même graine, la marque de danger n'apparaît pas au même moment, et un test Rust le montre.
 2. Un brouteur et un mêle-tout ne tirent pas la même énergie de la même plante ; le mêle-tout mange ce que le brouteur refuse (test).
 3. Bouche basse : la vue reste entière en mangeant ; bouche en avant : portée plus longue (test).
-4. Même cellule, mêmes choix : même recette, octet pour octet (test de déterminisme).
+4. Même cellule, mêmes choix : même recette et mêmes sens, octet pour octet ; la recette relue redonne les mêmes sens sans les choix (tests de déterminisme).
 5. L'écran se joue entièrement au clavier, à la souris et à la manette ; touches réassignées respectées.
 6. Captures de l'écran à chaque geste, jugées (boucle de qualité) ; rien n'y rappelle un autre jeu.
 7. « Garder le corps hérité » sort de l'eau en moins de dix secondes.

@@ -33,7 +33,7 @@ Cinq tirages, chacun avec sa propre suite de nombres (voir « Graines »).
 
 - Par partie : **deux ou trois chasseurs** parmi ceux que le site permet. Aujourd'hui trois sont écrits (Coureuse, Affût, Aplomb, `shore/beasts.rs`) ; les trois autres (Éventail, Pilleuse, Rivale) entreront dans le tirage quand leur règle existera.
 - Chaque site a ses exclus (pas d'Aplomb sans ciel ouvert, pas d'Affût sans mares ni couvert).
-- Chaque chasseur tiré reçoit un **corps tiré** : masse à ± 20 %, robe, organes, voix. Trois choses ne se tirent pas : sa silhouette de genre (on reconnaît un Affût d'une partie à l'autre), sa marque rouge-orangé, et sa vitesse de pointe par rapport au joueur (la fuite reste possible).
+- Chaque chasseur tiré reçoit un **corps tiré** : masse à ± 20 %, robe, organes, voix. Le nombre de pattes, la tête et la queue se tirent aussi. Trois choses ne se tirent pas : son **trait de genre**, défini comme une propriété testable et non comme un corps fixe (Affût : bas et large ; Coureuse : haute sur pattes ; Aplomb : vient d'en haut, donc porte des voiles), sa marque rouge-orangé, et sa vitesse de pointe, bornée par rapport au corps du joueur (la fuite reste possible). La règle passe ces bornes au tirage : `corps(genre, graine, pointe_min, pointe_max)` en mm/s ; `dir-creatures` retire jusqu'à tenir dedans.
 - Chaque chasseur tiré reçoit un **penchant** : heures d'activité (crépuscule, nuit, aube), patience, terrain préféré. C'est ce qui s'apprend dans une partie et ne vaut pas pour la suivante.
 
 ### 3. Le calendrier
@@ -92,7 +92,7 @@ La phase cellule tire déjà de la graine les tempéraments des lignées rivales
 | Qui | Quoi |
 |---|---|
 | `dir-jeu` | Cette spec ; `core_sim::deal` ; tables par site ; effets des événements dans la règle ; lien avec `eco_sim` ; ligne de bilan |
-| `dir-creatures` | Recette d'un corps couché pour la carcasse ; `corps(genre de chasseur, graine) -> recette` et `corps(génome, graine) -> recette`, bornés (silhouette de genre, vitesse) ; robes et organes tirés |
+| `dir-creatures` | Recette d'un corps couché pour la carcasse ; `corps(genre, graine, pointe_min, pointe_max) -> recette` et `corps(génome, graine) -> recette` ; trait de genre testable par genre ; robes et organes tirés |
 | `dir-monde` | `candidates(site, genre)`, liste stable par site et par genre (nourriture, eau, mares, mottes, gîtes, pieds de pente, ciel ouvert, couvert) ; météo dirigée par la Donne (année, jour) ; mise en scène des événements (crue, brume, floraison, carcasse, éboulis) |
 | `dir-son` | Voix des corps tirés ; annonce sonore de chaque événement |
 | `dir-technique` | Pont : lire la Donne et le jour ; graine sur 64 bits de bout en bout |
