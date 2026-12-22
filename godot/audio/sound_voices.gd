@@ -14,11 +14,54 @@ const TIER_RELEASE := 1.7
 const NAMES: Array[String] = [
 	"ui_hover",
 	"ui_confirm",
-	"eat_0",
-	"eat_1",
-	"eat_2",
-	"eat_3",
-	"eat_4",
+	"eat_crumb_0",
+	"eat_crumb_1",
+	"eat_crumb_2",
+	"eat_crumb_3",
+	"eat_fiber_0",
+	"eat_fiber_1",
+	"eat_fiber_2",
+	"eat_fiber_3",
+	"eat_drop_0",
+	"eat_drop_1",
+	"eat_drop_2",
+	"eat_drop_3",
+	"eat_pearl_0",
+	"eat_pearl_1",
+	"eat_pearl_2",
+	"eat_pearl_3",
+	"eat_prey_0",
+	"eat_prey_1",
+	"eat_prey_2",
+	"grain_0",
+	"grain_1",
+	"grain_2",
+	"grain_3",
+	"grain_4",
+	"grain_5",
+	"chain_0",
+	"chain_1",
+	"chain_2",
+	"chain_3",
+	"chain_4",
+	"chain_5",
+	"divide_0",
+	"divide_1",
+	"graze_0",
+	"graze_1",
+	"graze_2",
+	"effort_0",
+	"effort_1",
+	"effort_2",
+	"pant_0",
+	"pant_1",
+	"pant_2",
+	"pant_3",
+	"draft_hover_0",
+	"draft_hover_1",
+	"draft_hover_2",
+	"draft_pick",
+	"rebirth",
 	"hit_0",
 	"hit_1",
 	"place_organelle",
@@ -321,29 +364,231 @@ func _pulse(_variant: int, random_seed: int) -> AudioStreamWAV:
 # --- Événements ---
 
 
-func _eat(variant: int, random_seed: int) -> AudioStreamWAV:
-	# La membrane aspire, claque mouillée, puis digère en bulles.
-	var c := Canvas.new(0.9, 32000, random_seed)
-	var f := ROOT_HZ * 4.0
-	var gulp := 0.045 + 0.016 * variant
+# Une bouchée par sorte de nourriture : la même gorgée, une matière différente.
+
+
+## La membrane aspire puis claque mouillée. `gulp` : durée de l'aspiration.
+static func _gulp(c: Canvas, at: float, gulp: float, amp: float) -> void:
+	var sweep := c.rng.randf_range(8000.0, 16000.0)
 	c.noise(
-		0.0,
+		at,
 		gulp + 0.02,
-		func(t: float) -> float: return 300.0 + t * c.rng.randf_range(9000.0, 17000.0),
+		func(t: float) -> float: return 280.0 + t * sweep,
 		func(t: float) -> float:
-			return 0.6 * smoothstep(0.0, gulp, t) * (1.0 - smoothstep(gulp, gulp + 0.02, t)),
+			return amp * smoothstep(0.0, gulp, t) * (1.0 - smoothstep(gulp, gulp + 0.02, t)),
 		0.65,
 		true
 	)
-	c.noise(gulp, 0.06, 1500.0, _pluck(0.0005, 0.009, 1.2), 0.2, true)
-	c.ping(gulp, f * 0.5, 0.05, 0.8, 0.0, 0.25, 0.002)
-	c.ping(gulp + 0.004, f, 0.075, 0.6, -0.15, 0.12)
-	c.ping(gulp + 0.004, f * 2.31, 0.022, 0.2, 0.25)
-	var t := gulp + 0.05
-	for i in 2 + variant % 3:
-		_drop(c, t, c.rng.randf_range(420.0, 1100.0), 0.3 / (1.0 + i), c.rng.randf_range(-0.4, 0.4))
-		t += c.rng.randf_range(0.03, 0.11)
+	c.noise(at + gulp, 0.06, 1400.0, _pluck(0.0005, 0.009, amp * 1.8), 0.2, true)
+	c.ping(at + gulp, c.rng.randf_range(120.0, 170.0), 0.035, amp, 0.0, 0.25, 0.002)
+
+
+func _eat_crumb(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Miette : quelques éclats secs qui cèdent, une petite gorgée.
+	var c := Canvas.new(0.45, 32000, random_seed)
+	var t := 0.0
+	for i in c.rng.randi_range(4, 8):
+		var hz := c.rng.randf_range(1400.0, 4200.0)
+		var tick := _pluck(0.0002, c.rng.randf_range(0.002, 0.006), c.rng.randf_range(0.3, 0.9))
+		c.noise(t, 0.03, hz, tick, 0.5, true, c.rng.randf_range(-0.4, 0.4))
+		t += c.rng.randf_range(0.006, 0.026)
+	_gulp(c, 0.05, c.rng.randf_range(0.03, 0.05), 0.55)
+	return c.to_stream(false, 0.75, 1.8)
+
+
+func _eat_fiber(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Fibre : des brins qu'on tire et qui lâchent un à un.
+	var c := Canvas.new(0.65, 32000, random_seed)
+	var length := c.rng.randf_range(0.2, 0.3)
+	var from := c.rng.randf_range(45.0, 75.0)
+	c.grind(
+		0.0,
+		length,
+		func(t: float) -> float: return from + 500.0 * t,
+		_arc(length, 0.9),
+		_membrane(c.rng.randf_range(520.0, 880.0)),
+		c.rng.randf_range(-0.3, 0.3),
+		0.8
+	)
+	c.noise(0.0, length, c.wander(length, 0.04, 700.0, 2400.0), _arc(length, 0.4), 0.6, true)
+	_gulp(c, length, 0.045, 0.7)
+	return c.to_stream(false, 0.8, 1.9)
+
+
+func _eat_drop(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Goutte : un plouf rond, la bulle avalée qui remonte.
+	var c := Canvas.new(0.6, 32000, random_seed)
+	var hz := c.rng.randf_range(260.0, 420.0)
+	_gulp(c, 0.0, c.rng.randf_range(0.06, 0.09), 0.8)
+	_drop(c, 0.08, hz, 1.0, -0.1)
+	_drop(c, c.rng.randf_range(0.12, 0.17), hz * 1.7, 0.5, 0.2)
+	c.noise(0.08, 0.25, 600.0, _pluck(0.004, 0.05, 0.5), 0.3)
+	for i in c.rng.randi_range(2, 5):
+		var at := c.rng.randf_range(0.18, 0.38)
+		_drop(c, at, c.rng.randf_range(700.0, 1600.0), 0.18, c.rng.randf_range(-0.5, 0.5))
+	return c.to_stream(false, 0.8, 1.6)
+
+
+func _eat_pearl(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Perle : une coque dure qu'on brise, puis la nacre qui roule.
+	var c := Canvas.new(0.9, 32000, random_seed)
+	_snap(c, 0.0, 1.0, -0.15)
+	_snap(c, c.rng.randf_range(0.018, 0.035), 0.7, 0.2)
+	var shell := c.rng.randf_range(900.0, 1400.0)
+	for ratio: float in [1.0, 1.63, 2.89]:
+		c.resonate(0.01, 0.5, shell * ratio, 0.025, _pluck(0.001, 0.09, 1.1 / ratio))
+	var t := 0.06
+	for i in 14:
+		_snap(c, t, 0.35 * exp(-i * 0.2), c.rng.randf_range(-0.7, 0.7))
+		t += c.rng.randf_range(0.012, 0.04)
+	_gulp(c, 0.04, 0.05, 0.6)
+	_utter(c, 0.3, c.rng.randf_range(800.0, 1100.0), 1, 0.2, 0.1)
+	return c.to_stream(false, 0.85, 1.8)
+
+
+func _eat_prey(variant: int, random_seed: int) -> AudioStreamWAV:
+	# Une cellule entière : longue aspiration, gorgée lourde, puis digère en bulles.
+	var c := Canvas.new(1.1, 32000, random_seed)
+	var gulp := 0.12 + 0.02 * variant
+	_gulp(c, 0.0, gulp, 0.9)
+	c.ping(gulp, 68.0, 0.08, 1.1, 0.0, -0.2, 0.003)
+	c.grind(gulp + 0.02, 0.25, 70.0, _arc(0.25, 0.5), _membrane(280.0))
+	var t := gulp + 0.12
+	for i in 7:
+		_drop(c, t, c.rng.randf_range(300.0, 900.0), 0.4 / (1.0 + i * 0.4), c.rng.randf() - 0.5)
+		t += c.rng.randf_range(0.03, 0.1)
+	return c.to_stream(false, 0.9, 2.0)
+
+
+func _grain(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Poussière de bouchée, superposée au hasard : deux prises ne sonnent jamais pareil.
+	var c := Canvas.new(0.25, 32000, random_seed)
+	var t := 0.0
+	for i in c.rng.randi_range(2, 6):
+		if c.rng.randf() < 0.5:
+			_snap(c, t, c.rng.randf_range(0.2, 0.8), c.rng.randf_range(-0.6, 0.6))
+		else:
+			_drop(c, t, c.rng.randf_range(900.0, 2800.0), 0.5, c.rng.randf_range(-0.6, 0.6))
+		t += c.rng.randf_range(0.008, 0.035)
+	return c.to_stream(false, 0.6)
+
+
+func _chain(variant: int, random_seed: int) -> AudioStreamWAV:
+	# La série : trois épaisseurs de la même matière (bulles, puis membrane, puis corps plein).
+	var level := variant / 2
+	var length := 0.35 + 0.2 * level
+	var c := Canvas.new(length + 0.35, 32000, random_seed)
+	for i in 6 + 12 * level:
+		var x := c.rng.randf()
+		var f := c.rng.randf_range(600.0, 1900.0) * (1.0 + 0.3 * x)
+		_drop(c, x * length, f, c.rng.randf_range(0.1, 0.45), c.rng.randf_range(-0.8, 0.8))
+	if level >= 1:
+		var skin := _membrane(c.rng.randf_range(430.0, 560.0))
+		c.grind(0.0, length, 45.0 + 30.0 * level, _arc(length, 0.35), skin, -0.3)
+	if level >= 2:
+		for hz: float in [210.0, 487.0]:
+			c.resonate(0.0, length + 0.2, hz, 0.05, _arc(length + 0.2, 0.7), c.rng.randf() - 0.5)
+		for i in 14:
+			_snap(c, c.rng.randf() * length, c.rng.randf_range(0.05, 0.3), c.rng.randf() - 0.5)
+	return c.to_stream(false, 0.75, 1.7)
+
+
+func _divide(variant: int, random_seed: int) -> AudioStreamWAV:
+	# La membrane s'étire, l'étranglement file en petites ruptures, puis les deux se quittent.
+	var c := Canvas.new(2.2, 32000, random_seed)
+	var cut := 0.85
+	c.grind(
+		0.0,
+		cut,
+		func(t: float) -> float: return 18.0 + 150.0 * t * t,
+		func(t: float) -> float: return 0.2 + 0.7 * t,
+		_membrane(230.0 + 40.0 * variant),
+		0.0,
+		0.5
+	)
+	c.noise(
+		0.0,
+		cut,
+		func(t: float) -> float: return 220.0 + 1300.0 * t * t,
+		func(t: float) -> float: return 0.5 * t * t,
+		0.7,
+		true
+	)
+	var t := 0.45
+	while t < cut:
+		_snap(c, t, c.rng.randf_range(0.1, 0.35), c.rng.randf_range(-0.3, 0.3))
+		t += (cut - t) * 0.2 + 0.008
+	_snap(c, cut, 0.9, 0.0)
+	c.ping(cut, 74.0, 0.09, 1.2, 0.0, -0.3, 0.002)
+	c.noise(cut, 0.5, 900.0, _pluck(0.001, 0.09, 1.0), 0.3)
+	for side: float in [-1.0, 1.0]:
+		var hz := 340.0 if side < 0.0 else 470.0
+		_drop(c, cut + 0.05, hz, 0.8, side * 0.7)
+		_utter(c, cut + 0.2 + 0.1 * (side + 1.0), hz * 1.6, 2, 0.35, side * 0.8)
+	return c.to_stream(false, 0.9, 2.0)
+
+
+func _graze(variant: int, random_seed: int) -> AudioStreamWAV:
+	# Une masse file tout près : l'eau enfle d'un côté, passe, fuit de l'autre.
+	var c := Canvas.new(1.0, 32000, random_seed)
+	var way := -1.0 if variant % 2 == 0 else 1.0
+	var top := c.rng.randf_range(1500.0, 2300.0)
+	for p: Array in [[0.0, -0.85, 0.7], [0.12, 0.0, 1.0], [0.26, 0.85, 0.6]]:
+		var at: float = p[0]
+		c.noise(
+			at,
+			0.42,
+			func(t: float) -> float: return 260.0 + top * maxf(sin(PI * (t + at) / 0.68), 0.0),
+			_arc(0.42, p[2]),
+			0.45,
+			true,
+			way * p[1]
+		)
+	c.noise(0.05, 0.6, 130.0, _arc(0.6, 1.2), 0.3)
+	for i in 14:
+		var x := c.rng.randf()
+		var side := way * (2.0 * x - 1.0)
+		_drop(c, 0.25 + 0.6 * x, c.rng.randf_range(600.0, 1800.0), 0.2 * (1.0 - x), side)
+	return c.to_stream(false, 0.85, 1.4)
+
+
+func _effort(variant: int, random_seed: int) -> AudioStreamWAV:
+	# La cellule se contracte d'un bloc : coup sourd, puis l'eau chassée derrière.
+	var c := Canvas.new(1.0, 32000, random_seed)
+	c.grind(0.0, 0.09, 110.0, _arc(0.09, 0.6), _membrane(170.0 + 30.0 * variant))
+	c.ping(0.07, 56.0, 0.07, 1.3, 0.0, -0.35, 0.004)
+	c.noise(0.07, 0.3, 190.0, _pluck(0.006, 0.07, 1.8), 0.4)
+	c.noise(
+		0.09,
+		0.75,
+		func(t: float) -> float: return 180.0 + 1200.0 * exp(-t * 5.0),
+		_pluck(0.02, 0.18, 0.8),
+		0.35,
+		true
+	)
+	for i in 9:
+		var x := c.rng.randf()
+		_drop(c, 0.14 + 0.5 * x, c.rng.randf_range(300.0, 800.0), 0.25 * (1.0 - x), x - 0.5)
 	return c.to_stream(false, 0.85, 2.0)
+
+
+func _pant(variant: int, random_seed: int) -> AudioStreamWAV:
+	# Essoufflement : la poche se gonfle puis se vide, molle, avec deux bulles.
+	var c := Canvas.new(0.6, 32000, random_seed)
+	var f := c.rng.randf_range(330.0, 430.0) + 25.0 * variant
+	c.noise(0.0, 0.18, func(t: float) -> float: return f + 1800.0 * t, _arc(0.18, 0.6), 0.55, true)
+	c.noise(
+		0.2,
+		0.28,
+		func(t: float) -> float: return f * 1.6 - 900.0 * t,
+		_arc(0.28, 0.9),
+		0.5,
+		true
+	)
+	c.grind(0.02, 0.14, 40.0, _arc(0.14, 0.15), _membrane(f * 0.7))
+	for i in 2:
+		_drop(c, c.rng.randf_range(0.22, 0.45), c.rng.randf_range(350.0, 700.0), 0.25, i - 0.5)
+	return c.to_stream(false, 0.7)
 
 
 func _hit(variant: int, random_seed: int) -> AudioStreamWAV:
@@ -414,6 +659,50 @@ func _place_organelle(_variant: int, random_seed: int) -> AudioStreamWAV:
 	c.ping(0.345, f * 1.49, 0.1, 0.4, 0.3, 0.05)
 	_utter(c, 0.45, 640.0, 1, 0.2, 0.2)
 	return c.to_stream(false, 0.85)
+
+
+func _draft_hover(variant: int, random_seed: int) -> AudioStreamWAV:
+	# Le doigt effleure une ébauche : un pli de membrane et une bulle.
+	var c := Canvas.new(0.22, 44100, random_seed)
+	var skin := _membrane(c.rng.randf_range(600.0, 800.0))
+	c.grind(0.0, 0.07, 130.0, _arc(0.07, 0.5), skin, variant * 0.3 - 0.3)
+	_drop(c, 0.05, c.rng.randf_range(850.0, 1300.0), 0.7, 0.0)
+	return c.to_stream(false, 0.65, 1.4)
+
+
+func _draft_pick(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# La forme choisie est absorbée : succion, déclic, le gel qui se referme.
+	var c := Canvas.new(1.3, 44100, random_seed)
+	_gulp(c, 0.0, 0.14, 0.9)
+	_snap(c, 0.16, 0.8, 0.0)
+	c.noise(
+		0.17,
+		0.4,
+		func(t: float) -> float: return 1300.0 * exp(-t * 9.0) + 160.0,
+		_pluck(0.02, 0.09, 0.8),
+		0.5
+	)
+	c.grind(0.2, 0.35, 80.0, _arc(0.35, 0.4), _membrane(360.0))
+	_utter(c, 0.45, 560.0, 2, 0.35, 0.0)
+	return c.to_stream(false, 0.85, 1.8)
+
+
+func _rebirth(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Du calme remontent des bulles, la matière se rassemble, un premier battement.
+	var c := Canvas.new(4.2, 32000, random_seed)
+	for i in 110:
+		var x := pow(c.rng.randf(), 0.6)
+		var f := (220.0 + 1100.0 * x) * c.rng.randf_range(0.8, 1.25)
+		var spread := (1.0 - x) * (c.rng.randf() * 2.0 - 1.0)
+		_drop(c, x * 2.3, f, 0.08 + 0.35 * x, spread)
+	c.noise(0.0, 2.5, c.wander(2.5, 0.3, 250.0, 900.0), _arc(2.5, 0.45), 0.55, true)
+	c.grind(1.2, 1.2, 35.0, _arc(1.2, 0.3), _membrane(300.0))
+	for hit: Array in [[2.4, 1.0], [2.62, 0.6]]:
+		c.ping(hit[0], 66.0, 0.08, hit[1], 0.0, -0.2, 0.004)
+		c.noise(hit[0], 0.25, 240.0, _pluck(0.004, 0.04, hit[1]), 0.4)
+	_snap(c, 2.4, 0.5, 0.0)
+	_utter(c, 2.9, 520.0, 3, 0.5, 0.0)
+	return c.to_stream(false, 0.85, 1.6)
 
 
 func _ui_hover(_variant: int, random_seed: int) -> AudioStreamWAV:

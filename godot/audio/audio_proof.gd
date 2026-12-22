@@ -1,11 +1,24 @@
 extends Control
 ## Démonstration de l'ambiance sonore. Curseurs et boutons pour écouter à la main.
 ## `-- --export` enregistre trois extraits WAV dans `out/essaim/son/`, puis quitte.
+## `-- --render=<famille,...>` écrit les sons bruts dans `out/essaim/son-2/`, sans affichage.
 
 const Director := preload("res://audio/sound_director.gd")
 const Buses := preload("res://audio/sound_buses.gd")
+const Voices := preload("res://audio/sound_voices.gd")
 const LABELS := {
-	"eat": "Manger",
+	"eat_crumb": "Manger une miette",
+	"eat_fiber": "Manger une fibre",
+	"eat_drop": "Manger une goutte",
+	"eat_pearl": "Manger une perle",
+	"eat_prey": "Avaler une proie",
+	"divide": "Se diviser",
+	"graze": "Frôlement",
+	"effort": "Effort",
+	"pant": "Essoufflement",
+	"draft_hover": "Survol d'ébauche",
+	"draft_pick": "Choix d'ébauche",
+	"rebirth": "Renaissance",
 	"tier_up": "Franchir un palier",
 	"hit": "Être touché",
 	"death": "Mourir",
@@ -19,6 +32,11 @@ var _recorder := AudioEffectRecord.new()
 
 
 func _ready() -> void:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--render="):
+			_render(argument.trim_prefix("--render=").split(","))
+			get_tree().quit()
+			return
 	add_child(_director)
 	_build_controls()
 	var began := Time.get_ticks_msec()
@@ -80,7 +98,7 @@ func _export_all() -> void:
 	_director.set_player_size(0.5)
 	await _wait(12.0)
 	await _record(
-		"passage_de_palier", 14.0, [[0.8, "eat"], [1.7, "eat"], [2.5, "eat"], [3.6, "tier_up"]]
+		"passage_de_palier", 14.0, [[0.8, "eat_crumb"], [1.7, "eat_fiber"], [2.5, "eat_drop"], [3.6, "tier_up"]]
 	)
 
 
@@ -99,3 +117,16 @@ func _record(title: String, seconds: float, cues: Array) -> void:
 	DirAccess.make_dir_recursive_absolute(folder)
 	var path := folder.path_join(title + "_v2.wav")
 	print("AUDIO: %s -> %s" % [error_string(_recorder.get_recording().save_to_wav(path)), path])
+
+
+func _render(families: PackedStringArray) -> void:
+	var folder := (
+		ProjectSettings.globalize_path("res://").path_join("../out/essaim/son-2").simplify_path()
+	)
+	DirAccess.make_dir_recursive_absolute(folder)
+	for name: String in Voices.NAMES:
+		var parts := name.rsplit("_", true, 1)
+		var family := parts[0] if parts.size() == 2 and parts[1].is_valid_int() else name
+		if family in families:
+			Voices.render(name).save_to_wav(folder.path_join(name + ".wav"))
+			print("AUDIO: rendered %s" % name)

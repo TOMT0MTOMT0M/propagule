@@ -5,7 +5,7 @@ extends RefCounted
 const Voices := preload("res://audio/sound_voices.gd")
 const CACHE_DIR := "user://audio_cache"
 ## À augmenter quand une recette change (dans un export, les sources ne sont pas lisibles).
-const VERSION := 2
+const VERSION := 3
 const SOURCES: Array[String] = ["res://audio/sound_voices.gd", "res://audio/sound_canvas.gd"]
 
 var _streams := {}
