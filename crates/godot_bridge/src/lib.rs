@@ -279,7 +279,19 @@ impl PropaguleBridge {
         let me = solo.presenter.me();
         let gauge = |v: u16| f32::from(v) / f32::from(FULL);
         let seconds = |ticks: u32| ticks as f32 / TICK_HZ as f32;
+        // Essoufflement de poursuite, lu dans le monde local : 0 à 1.
+        let (winded, chase) = solo
+            .insight()
+            .and_then(|(world, _)| world.cell(player.cell.id))
+            .map_or((0.0, 0.0), |c| {
+                (
+                    c.winded as f32 / rules::WINDED as f32,
+                    c.chase as f32 / rules::CHASE_LIMIT as f32,
+                )
+            });
         vdict! {
+            "winded" => winded.clamp(0.0, 1.0),
+            "chase" => chase.clamp(0.0, 1.0),
             "id" => i64::from(player.cell.id),
             "pos" => vector(player.cell.pos),
             "heading" => player.cell.heading,
@@ -346,7 +358,15 @@ impl PropaguleBridge {
                 .recipes
                 .entry(cell.species)
                 .or_insert_with(|| PackedByteArray::from(bytes));
-            out.push(&cell_dictionary(&cell, &me, recipe, self.window));
+            let mut entry = cell_dictionary(&cell, &me, recipe, self.window);
+            // Pourquoi le joueur ne peut pas avaler cette cellule (`rules::MealRefusal`) :
+            // 0 mangeable ou disparue, 1 trop grosse, 2 trop petite, 3 même lignée, 4 protégée.
+            let refusal = solo
+                .insight()
+                .and_then(|(world, _)| world.meal_refusal(me.id, cell.id))
+                .map_or(0, |r| r as i64);
+            entry.set("refusal", refusal);
+            out.push(&entry);
         }
         out
     }
