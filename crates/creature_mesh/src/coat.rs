@@ -4,7 +4,7 @@
 //! Porté de `godot/creature/tools/bake_skin.py`, sans pose : les attributs restent au repos et le
 //! squelette fait le reste.
 
-use crate::field::smoothstep;
+use crate::field::{smoothstep, WORKERS};
 use crate::mesher::CreatureMesh;
 use crate::refine::Neighbours;
 use crate::skeleton::Bone;
@@ -13,6 +13,8 @@ use creature_core::part::UNDER;
 use creature_core::tuning::{GAZE_TILT_PM, LOW_MOUTH_PM};
 use creature_core::{Part, PartKind, SegmentKind, SplitMix64};
 use fast_surface_nets::glam::Vec3;
+use std::ops::Range;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 /// Réglages de Gray-Scott. `axis` > 1 allonge le motif en travers du corps (rayures).
 #[derive(Clone, Copy, Debug)]
@@ -63,22 +65,52 @@ pub struct Dressed {
     pub nostril: [f32; 4],
 }
 
+/// Un corps et sa peau, sans visage : tout ce qui coûte cher, et qui ne dépend que des segments
+/// de la recette et du motif. Changer la bouche, les yeux ou le régime n'en refait rien : garder
+/// ce corps et rappeler [`Grown::wear`].
+#[derive(Clone, Debug)]
+pub struct Grown {
+    mesh: CreatureMesh,
+    coat: Vec<Coat>,
+}
+
+/// Fait pousser la peau d'un maillage.
+pub fn grow(mesh: CreatureMesh, pattern: &Pattern) -> Grown {
+    let near = Neighbours::of(&mesh.indices, mesh.positions.len());
+    let coat = attributes(&mesh, &near, pattern);
+    Grown { mesh, coat }
+}
+
+impl Grown {
+    /// Pose un visage : `parts`, celles d'une recette aux mêmes segments. Même résultat, au bit
+    /// près, que [`dress`] sur la recette entière.
+    pub fn wear(&self, parts: &[Part]) -> Dressed {
+        self.clone().worn(parts.to_vec())
+    }
+
+    fn worn(self, parts: Vec<Part>) -> Dressed {
+        let Self { mut mesh, coat } = self;
+        mesh.parts = parts;
+        let head = head_bone(&mesh.skeleton.bones);
+        let mut dressed = Dressed {
+            coat,
+            head,
+            eyes: eyes(&mesh, head),
+            mouth: mouth(&mesh, head),
+            nostril: nostril(&mesh, head),
+            mesh,
+        };
+        let eyes = dressed.eyes.clone();
+        eyes.iter().for_each(|eye| socket(&mut dressed, eye));
+        eyes.iter().for_each(|eye| eyelid(&mut dressed, eye));
+        dressed
+    }
+}
+
 /// Habille un maillage : attributs de peau, puis orbites et paupières.
 pub fn dress(mesh: CreatureMesh, pattern: &Pattern) -> Dressed {
-    let near = Neighbours::of(&mesh.indices, mesh.positions.len());
-    let head = head_bone(&mesh.skeleton.bones);
-    let mut dressed = Dressed {
-        coat: attributes(&mesh, &near, pattern),
-        head,
-        eyes: eyes(&mesh, head),
-        mouth: mouth(&mesh, head),
-        nostril: nostril(&mesh, head),
-        mesh,
-    };
-    let eyes = dressed.eyes.clone();
-    eyes.iter().for_each(|eye| socket(&mut dressed, eye));
-    eyes.iter().for_each(|eye| eyelid(&mut dressed, eye));
-    dressed
+    let parts = mesh.parts.clone();
+    grow(mesh, pattern).worn(parts)
 }
 
 /// Même choix que l'anatomie : le bout d'axe le plus en avant.
@@ -146,7 +178,7 @@ fn attributes(mesh: &CreatureMesh, near: &Neighbours, pattern: &Pattern) -> Vec<
         .collect();
     smooth(near, &mut curve, 3);
 
-    let motif = gray_scott(mesh, near, &dorsal, pattern);
+    let motif = gray_scott(mesh, near, &dorsal, pattern, WORKERS);
     let girth = bones
         .iter()
         .filter(|b| b.kind == SegmentKind::Axis)
@@ -190,12 +222,55 @@ fn extent(points: &[Vec3]) -> (Vec3, Vec3) {
     )
 }
 
-/// Réaction-diffusion de Gray-Scott sur le graphe des arêtes : ni UV, ni couture.
+/// Point de rendez-vous des fils, à chaque itération du motif : une attente active, bien plus
+/// courte que le sommeil d'un fil.
+struct Rendezvous {
+    workers: usize,
+    arrived: AtomicUsize,
+    round: AtomicUsize,
+}
+
+impl Rendezvous {
+    fn wait(&self) {
+        let round = self.round.load(Ordering::Acquire);
+        if self.arrived.fetch_add(1, Ordering::AcqRel) + 1 == self.workers {
+            self.arrived.store(0, Ordering::Relaxed);
+            self.round.store(round.wrapping_add(1), Ordering::Release);
+            return;
+        }
+        let mut spins = 0u32;
+        while self.round.load(Ordering::Acquire) == round {
+            if spins < 2_000 {
+                spins += 1;
+                std::hint::spin_loop();
+            } else {
+                // Moins de cœurs libres que de fils.
+                std::thread::yield_now();
+            }
+        }
+    }
+}
+
+/// Les deux réactifs d'un sommet dans un seul mot, que les fils partagent sans verrou.
+fn pack([u, w]: [f32; 2]) -> u64 {
+    (u64::from(u.to_bits()) << 32) | u64::from(w.to_bits())
+}
+
+fn unpack(word: u64) -> [f32; 2] {
+    [
+        f32::from_bits((word >> 32) as u32),
+        f32::from_bits(word as u32),
+    ]
+}
+
+/// Réaction-diffusion de Gray-Scott sur le graphe des arêtes : ni UV, ni couture. Chaque sommet ne
+/// lit que l'itération d'avant : le résultat ne dépend pas du nombre de fils, au bit près.
 fn gray_scott(
     mesh: &CreatureMesh,
     near: &Neighbours,
     dorsal: &[f32],
     pattern: &Pattern,
+    workers: usize,
 ) -> Vec<f32> {
     let count = mesh.positions.len();
     let mut starts = Vec::with_capacity(count + 1);
@@ -218,32 +293,59 @@ fn gray_scott(
     let mut sorted = noise.clone();
     sorted.sort_unstable_by(f32::total_cmp);
     let level = sorted[count * 88 / 100];
-    let mut now: Vec<[f32; 2]> = noise
+    let mut now: Vec<AtomicU64> = noise
         .iter()
         .map(|n| if *n > level { [0.5, 0.3] } else { [1.0, 0.0] })
+        .map(|v| AtomicU64::new(pack(v)))
         .collect();
-    let mut next = now.clone();
+    let mut next: Vec<AtomicU64> = (0..count).map(|_| AtomicU64::new(0)).collect();
     let loss: Vec<f32> = dorsal
         .iter()
         .map(|d| pattern.feed + pattern.kill + 0.0016 * (0.5 - d))
         .collect();
-    for _ in 0..pattern.steps {
-        for (i, out) in next.iter_mut().enumerate() {
+    let step = |from: &[AtomicU64], to: &[AtomicU64], range: Range<usize>| {
+        for i in range {
             let (mut a, mut b) = (0.0, 0.0);
             for (j, k) in &links[starts[i]..starts[i + 1]] {
-                let other = now[*j as usize];
+                let other = unpack(from[*j as usize].load(Ordering::Relaxed));
                 a += other[0] * k;
                 b += other[1] * k;
             }
-            let [u, w] = now[i];
+            let [u, w] = unpack(from[i].load(Ordering::Relaxed));
             let r = u * w * w;
-            *out = [
+            let out = [
                 u + 0.62 * (a - u) - r + pattern.feed * (1.0 - u),
                 w + 0.31 * (b - w) + r - loss[i] * w,
             ];
+            to[i].store(pack(out), Ordering::Relaxed);
         }
+    };
+    let meet = Rendezvous {
+        workers,
+        arrived: AtomicUsize::new(0),
+        round: AtomicUsize::new(0),
+    };
+    std::thread::scope(|scope| {
+        for worker in 0..workers {
+            let (step, meet, now, next) = (&step, &meet, &now, &next);
+            scope.spawn(move || {
+                let mine = count * worker / workers..count * (worker + 1) / workers;
+                for turn in 0..pattern.steps {
+                    let (from, to) = if turn % 2 == 0 {
+                        (now, next)
+                    } else {
+                        (next, now)
+                    };
+                    step(from, to, mine.clone());
+                    meet.wait();
+                }
+            });
+        }
+    });
+    if pattern.steps % 2 == 1 {
         std::mem::swap(&mut now, &mut next);
     }
+    let now: Vec<[f32; 2]> = now.into_iter().map(|v| unpack(v.into_inner())).collect();
     let mut sorted: Vec<f32> = now.iter().map(|v| v[1]).collect();
     sorted.sort_unstable_by(f32::total_cmp);
     let (lo, hi) = (sorted[count * 3 / 100], sorted[count * 97 / 100]);
@@ -515,5 +617,53 @@ fn eyelid(dressed: &mut Dressed, eye: &Eye) {
                 mesh.indices.extend([c, a, d, a, b, d]);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{build, compose, families, Quality, TrameChoices};
+    use creature_core::cell::presets;
+
+    const PATTERN: Pattern = Pattern {
+        feed: 0.037,
+        kill: 0.0605,
+        axis: 1.7,
+        steps: 401,
+        seed: 9,
+    };
+
+    #[test]
+    fn pattern_ignores_the_number_of_workers() {
+        let mesh = build(&families::stilts().unwrap(), Quality::Preview).unwrap();
+        let near = Neighbours::of(&mesh.indices, mesh.positions.len());
+        let dorsal = vec![0.4; mesh.positions.len()];
+        let bits = |workers| -> Vec<u32> {
+            let motif = gray_scott(&mesh, &near, &dorsal, &PATTERN, workers);
+            motif.iter().map(|v| v.to_bits()).collect()
+        };
+        let alone = bits(1);
+        assert!([2, 3, 4, 7].iter().all(|n| bits(*n) == alone));
+    }
+
+    /// Un nouveau visage sur un corps gardé vaut le corps refait en entier.
+    #[test]
+    fn a_kept_body_wears_a_new_face_exactly() {
+        let choices = TrameChoices {
+            eyes_size: 160,
+            eye_pairs: 2,
+            mouth_size: 140,
+            ..TrameChoices::default()
+        };
+        let cell = presets::player();
+        let first = compose(&cell, &TrameChoices::default()).unwrap();
+        let second = compose(&cell, &choices).unwrap();
+        assert_eq!(first.segments(), second.segments());
+        let kept = grow(build(&first, Quality::Preview).unwrap(), &PATTERN);
+        let whole = dress(build(&second, Quality::Preview).unwrap(), &PATTERN);
+        let told = format!("{:?}", kept.wear(second.parts()));
+        assert!(told == format!("{whole:?}"));
+        assert!(told != format!("{:?}", kept.wear(first.parts())));
     }
 }

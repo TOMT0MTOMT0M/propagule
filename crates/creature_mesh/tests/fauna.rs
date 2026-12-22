@@ -41,7 +41,7 @@ fn same_seed_same_bytes() {
     };
     let hash = print();
     assert_eq!(hash, print());
-    assert_eq!(hash, 0xa002_ddbb_addd_fb0b, "{hash:#018x}");
+    assert_eq!(hash, 0xe31c_edfb_2573_bb1e, "{hash:#018x}");
 }
 
 #[test]
@@ -93,12 +93,57 @@ fn drawn_species_are_viable_and_differ() {
     assert!(safe <= 5, "{safe} safe plans");
 }
 
-/// Des bornes impossibles rendent quand même un chasseur du genre, au plus près.
+/// Des bornes hors de portée, d'un côté ou de l'autre, donnent un corps tiré, pas le chasseur fixe.
 #[test]
-fn impossible_bounds_fall_back() {
+fn unreachable_bounds_still_draw_a_body() {
     for kind in HunterKind::ALL {
-        let (body, tries) = hunter_drawn(kind, 1, 90_000, 91_000);
-        assert_eq!(tries, TRIES);
-        assert!(!Capabilities::of(&body).ground.fragile);
+        let (low, high) = kind.pace();
+        for (min, max) in [(90_000, 91_000), (0, 1_000), (low - 500, low), (0, 90_000)] {
+            let mut safe = 0;
+            let mut last = None;
+            for seed in 0..60 {
+                let (body, tries) = hunter_drawn(kind, seed, min, max);
+                let c = Capabilities::of(&body);
+                let told = format!("{kind:?} {seed} {min}..{max}: {:?}", c.ground);
+                assert!((low..=high).contains(&c.ground.sprint_mm_s), "{told}");
+                assert!(!c.ground.fragile && kind.suits(&body), "{told}");
+                assert_ne!(last.as_ref(), Some(&body), "{told}");
+                safe += u32::from(tries == TRIES);
+                last = Some(body);
+            }
+            // De rares graines retombent sur le chasseur fixe, jamais une série.
+            assert!(safe <= 3, "{kind:?} {min}..{max}: {safe} safe plans");
+        }
+    }
+}
+
+/// Sous 1 000, l'allongement du motif est perdu côté Godot.
+#[test]
+fn hides_never_squash_their_pattern() {
+    assert!((0..5_000).all(|seed| hide(seed).axis_pm >= 1_000));
+}
+
+/// Le rouge-orangé (au-delà de 330°, en deçà de 40°) est réservé à la marque des chasseurs.
+#[test]
+fn hides_stay_out_of_the_hunters_red() {
+    let hue = |[r, g, b]: [u8; 3]| {
+        let [r, g, b] = [r, g, b].map(i32::from);
+        let (hi, lo) = (r.max(g).max(b), r.min(g).min(b));
+        let span = (hi - lo).max(1);
+        let turn = if hi == r {
+            60 * (g - b) / span
+        } else if hi == g {
+            120 + 60 * (b - r) / span
+        } else {
+            240 + 60 * (r - g) / span
+        };
+        turn.rem_euclid(360)
+    };
+    for seed in 0..20_000 {
+        let h = hide(seed);
+        for color in [h.base, h.accent] {
+            let told = format!("{seed}: {color:?} {}", hue(color));
+            assert!((40..=330).contains(&hue(color)), "{told}");
+        }
     }
 }

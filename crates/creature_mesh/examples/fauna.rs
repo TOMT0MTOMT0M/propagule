@@ -1,16 +1,21 @@
 //! La faune de huit graines : trois chasseurs et quatre espèces par graine.
 //!
 //! `cargo run --release -p creature_mesh --example fauna -- <graine> [dossier]`
+//! `cargo run --release -p creature_mesh --example fauna -- planche <graine> <dossier>`
 //!
-//! Avec un dossier, chaque corps y est écrit en OBJ, voiles comprises. Sans argument : taux de
+//! Avec un dossier, chaque corps y est écrit en OBJ, voiles et yeux compris (groupe `eyes`).
+//! `planche` : trois chasseurs de chaque genre, six espèces de traits proches, et le corps volant
+//! du joueur. Sans argument : taux de
 //! rejet et couverture des motifs de robe.
 
+use creature_core::cell::presets;
 use creature_core::{Capabilities, Recipe, SplitMix64};
 use creature_mesh::fauna::{
     hide, hunter_drawn, species_drawn, HunterKind, Silhouette, SpeciesTraits, TRIES,
 };
 use creature_mesh::{build, dress, families, veil, Pattern, Quality};
 use std::error::Error;
+use std::f32::consts::{PI, TAU};
 use std::fmt::Write;
 use std::path::Path;
 
@@ -35,6 +40,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     let Some(seed) = args.first() else {
         return survey();
     };
+    if seed == "planche" {
+        let [_, seed, folder] = &args[..] else {
+            return Err("planche <graine> <dossier>".into());
+        };
+        return board(seed.parse()?, Path::new(folder));
+    }
     let seed: u64 = seed.parse()?;
     let folder = args.get(1).map(Path::new);
     for seed in seed..seed + 8 {
@@ -52,6 +63,29 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     Ok(())
+}
+
+fn board(seed: u64, folder: &Path) -> Result<(), Box<dyn Error>> {
+    for (kind, (min, max)) in HunterKind::ALL.into_iter().zip(SPRINTS) {
+        for k in 0..3 {
+            let (recipe, tries) = hunter_drawn(kind, seed + k, min, max);
+            show(&format!("{kind:?}-{k}"), &recipe, tries, Some(folder))?;
+        }
+    }
+    for k in 0..6 {
+        let traits = SpeciesTraits {
+            size: 18 + k,
+            speed: 30 + k,
+            defence: 20,
+            tempo: 14,
+            flesh: 10 + 4 * k,
+            light: 60,
+        };
+        let (recipe, tries) = species_drawn(&traits, seed + u64::from(k));
+        show(&format!("Espece-{k}"), &recipe, tries, Some(folder))?;
+    }
+    let (_, player) = families::heir(&presets::player())?;
+    show("Joueur", &player, 0, Some(folder))
 }
 
 fn show(name: &str, recipe: &Recipe, tries: u32, out: Option<&Path>) -> Result<(), Box<dyn Error>> {
@@ -78,15 +112,48 @@ fn show(name: &str, recipe: &Recipe, tries: u32, out: Option<&Path>) -> Result<(
     std::fs::create_dir_all(folder)?;
     let mesh = build(recipe, Quality::Baked)?;
     let sheet = veil::sheet(recipe, &mesh.skeleton);
-    let mut obj = format!("# PROPAGULE fauna {name}\n");
-    for p in mesh.positions.iter().chain(&sheet.positions) {
-        writeln!(obj, "v {} {} {}", p.x, p.y, p.z)?;
-    }
+    // Sans motif : seules comptent ici les paupières et les yeux.
+    let pattern = Pattern {
+        feed: 0.037,
+        kill: 0.06,
+        axis: 1.0,
+        steps: 0,
+        seed: 1,
+    };
+    let body = dress(mesh, &pattern);
+    let mesh = &body.mesh;
+    let mut points: Vec<_> = (mesh.positions.iter().chain(&sheet.positions).copied()).collect();
     let shift = mesh.positions.len() as u32;
     let veils = sheet.indices.iter().map(|i| i + shift);
-    let all: Vec<u32> = mesh.indices.iter().copied().chain(veils).collect();
-    for t in all.as_chunks::<3>().0 {
-        writeln!(obj, "f {} {} {}", t[0] + 1, t[1] + 1, t[2] + 1)?;
+    let skin: Vec<u32> = mesh.indices.iter().copied().chain(veils).collect();
+    let mut globes = Vec::new();
+    const TURNS: u32 = 16;
+    for eye in &body.eyes {
+        let base = points.len() as u32;
+        for ring in 0..=TURNS {
+            for turn in 0..TURNS {
+                let (high, across) = (ring as f32 / TURNS as f32 * PI).sin_cos();
+                let (sin, cos) = (turn as f32 / TURNS as f32 * TAU).sin_cos();
+                let around = eye.up * sin + eye.forward * cos;
+                points.push(eye.center + (eye.out * across + around * high) * eye.radius);
+                if ring < TURNS {
+                    let at = |r: u32, t: u32| base + r * TURNS + t % TURNS;
+                    let (a, b) = (at(ring, turn), at(ring, turn + 1));
+                    let (c, d) = (at(ring + 1, turn), at(ring + 1, turn + 1));
+                    globes.extend([a, b, c, b, d, c]);
+                }
+            }
+        }
+    }
+    let mut obj = format!("# PROPAGULE fauna {name}\n");
+    for p in &points {
+        writeln!(obj, "v {} {} {}", p.x, p.y, p.z)?;
+    }
+    for (group, indices) in [("skin", skin), ("eyes", globes)] {
+        writeln!(obj, "g {group}")?;
+        for t in indices.as_chunks::<3>().0 {
+            writeln!(obj, "f {} {} {}", t[0] + 1, t[1] + 1, t[2] + 1)?;
+        }
     }
     std::fs::write(folder.join(format!("{name}.obj")), obj)?;
     Ok(())

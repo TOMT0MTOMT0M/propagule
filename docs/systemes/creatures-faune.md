@@ -1,6 +1,6 @@
 # La faune tirée d'une graine
 
-État au 22/12/2026 : Rust écrit et testé (`dbb2725`), pont `FaunaSim` fait. **Pas visible en jeu** : aucun script Godot ne l'appelle, la chasseuse de la rive reste le corps fixe `CreatureBody.hunter()`. Entrée : [creatures.md](creatures.md). Règles du tirage : [la-donne.md](la-donne.md).
+État au 22/12/2026 : Rust écrit et testé (lot R3, non jugé), pont `FaunaSim` fait. `godot/shore/shore_cast.gd` appelle `FaunaSim.hunter_body` quand la donne est tirée ; les corps du lot R3 n'ont pas encore été vus dans Godot (DLL à refaire). Entrée : [creatures.md](creatures.md). Règles du tirage : [la-donne.md](la-donne.md).
 
 ## Ce que ça fait
 
@@ -21,14 +21,47 @@ Une esquisse (`Sketch::draw`) tire chaque trait à part.
 
 | Trait | Choix |
 |---|---|
-| Tronc | goutte, dalle, perles, colonne dressée, arche, joug |
+| Tronc (dû à la graine) | goutte, dalle, perles, colonne dressée, arche, joug |
 | Pattes | paires d'appui, six ports (zigzag, pilier, échasse, arqué, bas, coudé), pied |
 | Autres membres | voile, rame, antenne |
-| Cou et tête | absent, court, long ; devant, au bout d'un mât, retombant, dessous ; quatre crânes |
+| Avant du corps (dû à la graine) | dôme, pédoncules, trompe, bouclier, nu, mât, étoile |
 | Queue | absente, courte, longue, en lame |
-| Reste | yeux, bouche, régime, organes, muscles rapides |
+| Reste | régime, organes, muscles rapides |
 
-Un seul trait est exagéré par espèce : pattes, cou, voile, tête ou nombre.
+Un seul trait est exagéré par espèce : pattes, voile, avant ou nombre.
+
+### Le tour des graines
+
+Le tronc, l'avant et le gréement ne sont pas tirés : ils tournent avec la graine (`turn`). Pour une espèce : 6 troncs, 7 avants, donc 42 graines avant de revoir le même couple. **Donner des graines qui se suivent aux espèces d'une même faune** : `species_body` ne connaît pas ses voisines, c'est la seule garantie d'écart. Des graines éparpillées peuvent retomber sur le même plan. Après 24 essais rejetés (`HELD`), tout se tire au hasard : l'écart n'est alors plus garanti.
+
+### L'avant du corps (`Front`)
+
+Aucun n'a de museau : la bouche est dessous, sauf pour la trompe et l'étoile.
+
+| Avant | Yeux | Bouche |
+|---|---|---|
+| Dôme | un seul grand, ou une grappe de 3, 5 ou 6 | dessous |
+| Pédoncules | au bout de deux pédoncules courts, parfois un médian | dessous |
+| Trompe | sur le tronc (aux flancs d'une colonne) | au bout de la trompe |
+| Bouclier | 5, sur un croissant de chair | dessous |
+| Nu | 3 ou 4 paires en rangée le long du tronc | sous le tronc |
+| Mât | 3, autour d'un mât court | sous le tronc |
+| Étoile | 2 paires en retrait | au milieu de 6 à 10 rayons charnus |
+
+Côté maillage (`anatomy.rs`, `is_stubby`), une tête plus courte que 1,5 fois son rayon n'a ni mâchoire, ni arcades, ni narines. Les corps du joueur ont une tête plus longue : ils ne changent pas.
+
+### Le gréement (`Rig`)
+
+| Gréement | Voiles | Tronc, queue |
+|---|---|---|
+| Cape | une paire ronde au milieu | goutte courte, sans queue |
+| Tandem | deux lames égales, une à chaque bout | perles, sans queue |
+| Traîne | une paire qui file loin derrière | colonne, longue queue |
+| Échelle | trois paires de lames | perles, sans queue |
+| Flèche | une paire tout à l'arrière, long avant | goutte longue, queue courte |
+| Crête | une paire dressée vers l'avant | arche, sans queue |
+
+Aucun ne reprend le corps volant du joueur (grande paire devant, petite derrière, queue en lame).
 
 ## Le rejet
 
@@ -52,30 +85,47 @@ L'Aplomb ne bat pas des ailes à cette masse : il plane.
 
 ## Bornes de vitesse
 
-L'effort des pattes est cherché par dichotomie pour mettre la pointe dans les bornes (`drive`). Hors de portée (moins de 6 m/s ou plus de 16), on obtient le chasseur fixe réglé au plus près : tous les tirages se ressemblent alors. Côté Godot les bornes sont en m/s (`ShoreSim.speed_bounds`).
+L'effort des pattes est cherché par dichotomie pour mettre la pointe dans les bornes (`drive`). Des bornes qui débordent de la plage du genre (`HunterKind::pace`) y sont ramenées, larges d'au moins 1,5 m/s (`LEAST_WINDOW`) : on obtient un corps tiré, dont la pointe n'est donc pas celle demandée.
+
+| Genre | Plage, en m/s |
+|---|---|
+| Coureuse | 6 à 17 |
+| Affût | 4,5 à 11 |
+| Aplomb | 4,5 à 15,5 |
+
+Côté Godot les bornes sont en m/s (`ShoreSim.speed_bounds`).
 
 ## La robe
 
-`hide` tire un fond (ocre, vert, bleu, violet : jamais de rouge-orangé, réservé au danger), un motif qui tranche (taches, bandes, réseau), ses paramètres de réaction-diffusion, un relief et un duvet (35 %). `FaunaSim.hide` rend `base`, `accent`, `motif`, `relief`, `down`, et `pattern` à passer à `CreatureBody.grow_skin`.
+`hide` tire un fond (ocre, vert, bleu, violet : teintes de 40 à 330° seulement, le rouge-orangé est réservé au danger), un motif qui tranche (taches, bandes, réseau), ses paramètres de réaction-diffusion, un relief et un duvet (35 %). `FaunaSim.hide` rend `base`, `accent`, `motif`, `relief`, `down`, et `pattern` à passer à `CreatureBody.grow_skin`.
+
+L'allongement du motif (`axis_pm`) ne descend jamais sous 1 000.
 
 ## Planche de contrôle
 
 ```bash
 cargo run --release -p creature_mesh --example fauna              # taux de rejet, couverture des motifs
 cargo run --release -p creature_mesh --example fauna -- 1 <dossier>   # graines 1 à 8, un OBJ par corps
+cargo run --release -p creature_mesh --example fauna -- planche 1 <dossier>   # 9 chasseurs, 6 espèces, le joueur volant
 python scripts/render_obj.py <obj> <png> <titre>                  # image d'un OBJ
 ```
 
-La planche jugée (28 corps, sans peau) est `out/essaim/dir-creatures/lot-r2/planche.png`. La façon d'assembler les images en une planche n'est pas notée (non vérifié).
+Planche du lot R3 : `out/essaim/dir-creatures/lot-r3/planche.png` (yeux en bleu). Le script qui assemble les images n'est pas dans le dépôt.
 
 ## Réglages
 
-En tête de `fauna.rs` : `TRIES`, `MASS_SWING_PC`, `GIRTH`, `WINGED_GIRTH`, `WINGED_MASS_G`, `LEAST_RUN`, `LEAST_SWIM`, `LEAST_SOAR_PM`, `WIDEST_SKY_MM`, `HUES`. Masses par genre : `HunterKind::mass_g`.
+En tête de `fauna.rs` : `TRIES`, `HELD`, `LEAST_WINDOW`, `SKY_GIRTH`, `MASS_SWING_PC`, `GIRTH`, `WINGED_GIRTH`, `WINGED_MASS_G`, `LEAST_RUN`, `LEAST_SWIM`, `LEAST_SOAR_PM`, `WIDEST_SKY_MM`, `HUES`. Masses par genre : `HunterKind::mass_g`. Voiles : `Rig::pairs`. Têtes : `Face::draw`.
 
 ## Limites et reste à faire
 
-- Les trois Aplombs de la planche sont le même papillon : la voile domine.
-- Rien n'écarte les silhouettes d'une même faune.
+- Une trompe sur une colonne se lit encore un peu comme un nez.
+- Le bouclier, de profil, rappelle des oreilles tombantes ; le tandem vu de dessus, une libellule.
+- Les pattes se ressemblent d'un corps à l'autre (mêmes pieds).
+- Un œil ne se pose pas sur l'arrondi du bout de la tête : les yeux restent sur le dessus et les côtés.
 - Robes jamais vues dans Godot. Marque rouge-orangé des chasseurs à poser côté peau.
-- `families.rs` garde des têtes « reptile » : à varier.
-- Brancher : remplacer le corps fixe sur la rive (direction Jeu).
+- `families.rs` (corps du joueur, chasseurs fixes) garde des têtes « reptile ».
+- `species_body` n’est appelé que par un banc (`build_proof.gd`) : aucune espèce tirée sur la rive.
+
+## Refaire vite un corps de la Trame
+
+Un choix de bouche, d'yeux ou de régime ne change pas les segments, donc ni le maillage ni le motif. `grow(mesh, motif)` rend un corps sans visage (`Grown`), à garder ; `Grown::wear(recette.parts())` pose le visage, au bit près comme `dress`. Clé de cache : `recette.segments()` et le motif. Le motif se calcule sur 4 fils, au bit près comme sur un seul. Mesures : `cargo run --release -p creature_mesh --example preview`. Le pont ne s'en sert pas encore.

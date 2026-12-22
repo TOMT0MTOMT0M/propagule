@@ -104,6 +104,11 @@ fn is_ball(shape: &Shape) -> bool {
         || shape.length < 0.5 * shape.radius_a
 }
 
+/// Une tête aussi courte que large : un dôme, sans museau, mâchoire ni narines.
+fn is_stubby(head: &Shape) -> bool {
+    head.length < 1.5 * head.radius_a.max(head.radius_b)
+}
+
 impl<'a> Anatomy<'a> {
     fn of(bones: &'a [Bone]) -> Self {
         let mut children = vec![Vec::new(); bones.len()];
@@ -457,6 +462,9 @@ impl<'a> Anatomy<'a> {
                         belly: 0.0,
                     },
                 ];
+                if is_stubby(shape) {
+                    return;
+                }
                 // Le museau se creuse derrière le nez.
                 shape.muscles[0] = Muscle {
                     at: 0.62,
@@ -639,7 +647,7 @@ impl<'a> Anatomy<'a> {
 
     /// Mâchoire, arcades et narines.
     fn head_details(&self, head: &Shape) -> Vec<Piece> {
-        if is_ball(head) {
+        if is_ball(head) || is_stubby(head) {
             return Vec::new();
         }
         let up = head.up;
