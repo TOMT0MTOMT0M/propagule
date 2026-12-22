@@ -69,3 +69,9 @@ Prises au nom de Tom, à sa demande d'inventer librement. Toutes : **provisoire,
 | 50 | Quelle musique ? | Un motif de quatre notes qui évolue d'âge en âge ; le danger enlève de la musique au lieu d'en ajouter. | provisoire, à valider par Tom |
 | 51 | Quelle première tranche de créature ? | La première nuit, en dix minutes : trouver un gîte, pondre, choisir son petit à l'aube. Règles planes en Rust, le relief ne sert qu'à l'affichage. | provisoire, à valider par Tom |
 | 52 | Comment passe-t-on de la cellule à la créature d'ici la grappe ? | Un Étiage court au quatrième palier, puis la première inspiration ; la forme de la cellule règle le corps de départ. La grappe s'insérera plus tard. | provisoire, à valider par Tom |
+
+## 53. Passage à Godot 4.8 (demande de Tom, nuit du 22/12/2026)
+
+Tom demande de passer à la dernière version de Godot pour le rendu (ombres de contact, occlusion ambiante à rebonds multiples, chargement progressif des textures). Godot 4.8 stable est sorti le 10/12/2026 (vérifié : l'archive existe sur le dépôt officiel `godotengine/godot`, 70 Mo). Le pont est compilé pour l'API 4.7, qui tourne dans 4.8 sans changement selon la règle de compatibilité de godot-rust.
+
+Méthode : après la vague en cours (les agents utilisent 4.7.2), essai sur une branche à part `essai/godot-4.8`, 4.8 installé à côté de 4.7.2 dans `T:\tools\godot\`. Mêmes captures avant/après, journaux lus. Si tout se lance et que le rendu n'est pas moins bon : on bascule (CLAUDE.md, scripts, essaim.md). Sinon on reste en 4.7.2 et on note pourquoi. Ça ne remplace pas l'assemblage : les deux se font.
