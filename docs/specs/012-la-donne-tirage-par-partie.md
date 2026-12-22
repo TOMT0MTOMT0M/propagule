@@ -1,0 +1,116 @@
+# 012 — La Donne : chaque partie est différente
+
+**Statut :** spec écrite le 22/12/2026, aucun code. Demande de Tom du même jour (décisions 68 et 69). Valeurs provisoires.
+**Sources :** spec 002 (`eco_sim`), spec 006 (météo, six événements rares), spec 008 et 010 (rive), décisions 24, 44 et 63, `docs/optimisation/reutilisation.md` n° 9, 14, 15, 31.
+**Partage :** tirage et règles à `dir-jeu` ; corps tirés à `dir-creatures` ; places candidates, météo et mise en scène des événements à `dir-monde` ; voix à `dir-son` ; pont à `dir-technique`.
+
+## But
+
+Le monde reste le même : la Terre de 6200, ses dix sites, leur relief. Mais deux parties au même endroit ne montrent ni les mêmes bêtes, ni les mêmes chasseurs, ni les mêmes événements, ni la nourriture aux mêmes places. Tout sort de la graine de la partie : la même graine redonne exactement la même partie.
+
+Aujourd'hui, la graine existe (`game_world.gd:194`, tirée à chaque nouvelle lignée) mais ne sert qu'à peu : le lot de petits, le climat du jour, quelques places. La chasseuse est la même, les plantes aussi.
+
+## Ce qui reste fixe
+
+- La Terre, les sites, leur relief, leur eau, leur climat moyen, leurs vestiges, leur son de fond.
+- Les règles : faim, soif, froid, noyade, journée de dix minutes, justice (annonce 1,5 s avant, deux menaces pressantes au plus hors allure Rude).
+- **L'ordre d'apprentissage** (décision 63) : jour 1 un seul chasseur, à pied, qui s'annonce ; jour 2 un danger du corps (maladie) et un chasseur qui attend ; jour 3 un danger du milieu (chaleur, froid) et un chasseur d'un autre genre. La Donne tire QUI tient chaque rôle, pas l'ordre des leçons.
+- La première partie de toutes (profil vierge) : Donne d'accueil, tirée dans une liste réduite et douce.
+- La Strate et ses dépôts ; les textes du guide.
+
+## Ce que la partie tire
+
+Cinq tirages, chacun avec sa propre suite de nombres (voir « Graines »).
+
+### 1. Les espèces du site
+
+- Le milieu du site ouvre un écosystème (`eco_sim::World::at_site(graine, …)`), avancé d'un nombre fixe de générations : selon la graine, ce ne sont pas les mêmes lignées qui ont survécu.
+- La Donne en retient **quatre à six espèces visibles**, avec un plancher par site (décision 24) : au moins deux brouteurs, une petite proie, un charognard ou un fouisseur. Si l'écosystème n'en fournit pas assez, on complète dans la liste propre au site.
+- Chaque espèce reçoit de son génome : taille, vitesse, défense, régime, nombre. `dir-creatures` en tire un corps (plan, proportions, robe, organes) et `dir-son` une voix accordée à ce corps.
+- Ce que cela change en jeu : ce que le mêle-tout peut manger (spec 011), ce qui fuit devant soi, ce qui attire les chasseurs ailleurs que sur soi, et les nombres qui baissent si l'on prélève trop (`harvest`).
+
+### 2. Les chasseurs
+
+- Par partie : **deux ou trois chasseurs** parmi ceux que le site permet. Aujourd'hui trois sont écrits (Coureuse, Affût, Aplomb, `shore/beasts.rs`) ; les trois autres (Éventail, Pilleuse, Rivale) entreront dans le tirage quand leur règle existera.
+- Chaque site a ses exclus (pas d'Aplomb sans ciel ouvert, pas d'Affût sans mares ni couvert).
+- Chaque chasseur tiré reçoit un **corps tiré** : masse à ± 20 %, robe, organes, voix. Trois choses ne se tirent pas : sa silhouette de genre (on reconnaît un Affût d'une partie à l'autre), sa marque rouge-orangé, et sa vitesse de pointe par rapport au joueur (la fuite reste possible).
+- Chaque chasseur tiré reçoit un **penchant** : heures d'activité (crépuscule, nuit, aube), patience, terrain préféré. C'est ce qui s'apprend dans une partie et ne vaut pas pour la suivante.
+
+### 3. Le calendrier
+
+- **L'année** : sèche, humide, froide ou douce, tirée une fois. Elle biaise la météo de chaque jour (le climat du site reste la base) et la pousse des plantes.
+- **Un événement par jour**, pioché sans remise dans un paquet de la partie :
+  - du ciel : les six événements rares de la spec 006 (aurore, étoiles filantes, météorite…), brume épaisse, nuit sans lune, orage sec ;
+  - de l'eau : crue (le gué se ferme, le courant double), étiage (un passage s'ouvre) ;
+  - du vivant : floraison (nourriture abondante un jour), passage d'un troupeau (bruit qui couvre le sien, chasseurs détournés), carcasse échouée (nourriture du mêle-tout, attire un chasseur), éclosion d'insectes ;
+  - du sol : gel précoce, éboulis qui ouvre ou ferme un abri.
+- Chaque événement dit ce qu'il change dans la règle et s'annonce (ciel, son, phrase du guide la première fois).
+- Contraintes : jour 1, un événement doux seulement ; jamais deux événements durs de suite en Calme et en Vive ; un événement n'est proposé que si le site le permet (pas de crue sans rivière).
+- La météo fine de chaque jour sort de la même Donne (aujourd'hui `director._rng.seed = graine + jour`, `shore_stage.gd:497`).
+
+### 4. La nourriture et l'eau
+
+- `dir-monde` fournit pour chaque site un grand nombre de **places candidates** par genre (plantes des trois sortes, mottes à tubercules, mares croupies, nids, points d'eau sûrs). La Donne en retient une partie chaque jour : les plantes repoussent ailleurs.
+- Planchers : de quoi tenir la journée à moins de 40 s de course du départ le jour 1 ; toujours un point d'eau sûr ; la quantité totale suit l'année et la courbe des jours (`shore/curve.rs`).
+
+### 5. Les abris
+
+- Deux ou trois gîtes possibles parmi les candidats du site ; un seul est sûr d'être atteignable sans traverser l'eau profonde (critère 7 de la spec 008 : toujours finissable).
+- Les trouvailles (dépôts de Strate liés à un lieu) changent de place de la même façon.
+
+### Et la cellule
+
+La phase cellule tire déjà de la graine les tempéraments des lignées rivales et les ébauches (spec 009). S'ajoutent, dans un second temps : quelles lignées rivales sont présentes (trois sur un choix plus large), la répartition des amas de nourriture, et un événement d'eau par palier.
+
+## Graines
+
+- **Graine de partie** : 64 bits, tirée à la nouvelle lignée, gardée dans la sauvegarde, affichée au bilan.
+- **Une suite par domaine** : `graine_du_domaine = mélange(graine de partie, nom du domaine, jour)`, avec les domaines `species`, `hunters`, `bodies`, `calendar`, `weather`, `food`, `shelter`, `finds`. Ajouter un tirage dans un domaine ne décale pas les autres.
+- Générateur : le SplitMix64 figé de `core_sim::rng`. Entiers seulement.
+- **Version** : `DEAL_VERSION` dans la sauvegarde. Une partie en cours garde la Donne de sa version ; changer les listes ne change que les nouvelles parties.
+- Godot ne tire rien qui compte pour le jeu : il lit la Donne. Le hasard de pur décor peut rester côté Godot. Les `randf` de jeu existants (dont `shore_pilot.gd`) passent par la Donne.
+
+## Où cela vit
+
+- `core_sim::deal` (nouveau module, Rust pur) : `Deal::draw(graine, site, allure, profil_vierge) -> Deal` pour la partie, `Deal::day(jour) -> DayDeal` pour chaque jour. Rien n'est stocké d'autre que la graine et la version : tout se redéduit.
+- `Deal` contient : espèces (génome, nombre, rôle), chasseurs (genre, graine de corps, penchant, jour d'entrée), année, paquet d'événements. `DayDeal` : événement, météo, places retenues, gîtes.
+- `core_sim` dépend d'`eco_sim` (première utilisation : la spec 002 est enfin reliée). Préalable : un seul nom par lieu (`reutilisation.md` n° 9).
+- La configuration de la rive (`ShoreSim`) est remplie par la Donne, plus par `shore_stage.gd`.
+- Les listes par site (chasseurs permis, événements permis, planchers) sont une table Rust, clé du site.
+
+## Ce que le joueur en voit
+
+- Rien d'expliqué d'avance : on découvre.
+- Au bilan et dans la pause : une ligne par partie, par exemple « Année humide. Une Coureuse pâle, un Affût. Crue au deuxième jour. », et la graine.
+- Plus tard : « rejouer cette graine » dans Nouvelle lignée.
+
+## Partage
+
+| Qui | Quoi |
+|---|---|
+| `dir-jeu` | Cette spec ; `core_sim::deal` ; tables par site ; effets des événements dans la règle ; lien avec `eco_sim` ; ligne de bilan |
+| `dir-creatures` | `corps(genre de chasseur, graine) -> recette` et `corps(génome, graine) -> recette`, bornés (silhouette de genre, vitesse) ; robes et organes tirés |
+| `dir-monde` | Places candidates par site et par genre (nourriture, eau, mares, mottes, gîtes, ciel ouvert, couvert) ; météo dirigée par la Donne (année, jour) ; mise en scène des événements (crue, brume, floraison, carcasse, éboulis) |
+| `dir-son` | Voix des corps tirés ; annonce sonore de chaque événement |
+| `dir-technique` | Pont : lire la Donne et le jour ; graine sur 64 bits de bout en bout |
+
+## Tranches
+
+1. **La Donne existe et place** : module, graines par domaine, nourriture et gîtes tirés parmi les candidats, année et météo. Deux graines donnent déjà deux journées différentes.
+2. **Chasseurs tirés** : genres par partie (Coureuse, Affût, Aplomb), corps et penchants tirés.
+3. **Calendrier d'événements** : d'abord ceux du ciel (déjà dessinés), puis crue, floraison, carcasse, troupeau.
+4. **Espèces par `eco_sim`** : quatre à six espèces visibles, corps tirés du génome, prélèvement.
+5. La cellule.
+
+## Fini quand
+
+1. Même graine, même site : même Donne, empreinte identique (test).
+2. Deux cents graines par site : planchers tenus partout (nourriture, eau sûre, gîte atteignable, jour 1 doux), aucune paire d'événements durs de suite hors Rude (test).
+3. Deux graines voisines diffèrent sur au moins trois des cinq tirages (test).
+4. Ajouter un événement au paquet ne change ni la nourriture ni les chasseurs d'une graine donnée (test d'indépendance des domaines).
+5. Trois parties sur le même site, captures côte à côte : on voit au premier regard que ce ne sont pas les mêmes (bêtes, ciel, places), jugé en boucle de qualité.
+6. Une sauvegarde reprise retrouve sa Donne.
+
+## Hors de cette spec
+
+Relief tiré par partie, sites nouveaux, règles des trois chasseurs manquants, évolution des espèces pendant la partie (spec 002, plus tard), multijoueur.

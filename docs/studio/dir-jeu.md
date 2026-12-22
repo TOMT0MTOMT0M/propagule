@@ -4,6 +4,13 @@ Tenu par la session `dir-jeu`. Périmètre d'écriture : `godot/game/**`, `godot
 
 Sources : `docs/ETAT.md`, `docs/CHECKLIST.md`, specs 008 à 010, décisions 40 à 63, `docs/optimisation/reutilisation.md` (les « R n » ci-dessous renvoient à ses numéros).
 
+## Demandes de Tom du 22 décembre (en tête, sans code avant le feu vert)
+
+1. **Un éditeur de créature à la sortie de l'eau** : spec [011, la Trame](../specs/011-la-trame-editeur-de-creature.md), écrite. Régime, bouche et yeux d'abord (tranche 1). Corps, sens calculés et animation de construction : `dir-creatures`.
+2. **Chaque partie différente** : spec [012, la Donne](../specs/012-la-donne-tirage-par-partie.md), écrite. Espèces, chasseurs, calendrier, nourriture et abris tirés de la graine. Corps tirés : `dir-creatures` ; places candidates, météo et événements : `dir-monde`.
+
+Décisions 64 à 69. Après les lots 1 à 3, ces deux specs passent devant le reste de « Ensuite » : tranche 1 de la Donne (lot 4 bis), tranche 1 de la Trame (lot 5 bis).
+
 ## État
 
 - 22/12/2026 : tableau écrit à la lecture seule, rien lancé. **Aucun agent de code tant que le producteur n'a pas dit « feu vert »** (quatre agents de l'ancienne organisation écrivent encore).
@@ -38,7 +45,7 @@ Fichiers : `godot/ui/**`, `godot/game/main_menu.gd`, `lineage_pick.gd`, `result_
 
 ### Lot 3 — Règles écrites, enfin nourries (agent `sim-dev`, Opus ; Rust seul)
 
-Fichiers : `crates/core_sim/**`, `crates/eco_sim/**`. Précédé de la **spec 011** (voir « Specs à écrire »).
+Fichiers : `crates/core_sim/**`, `crates/eco_sim/**`. Précédé de la **spec 013** (voir « Specs à écrire »).
 
 - Un seul nom par lieu (R9) : `eco_sim` prend les clés de `globe/sites.gd` (`meltwater_pool`, `chimneys`, `iridescent_slick`, `two_water_lake`) ; tests et empreintes revus.
 - La pluie couvre le bruit des pas (R7) : facteur dans `noise()` (`shore.rs:403`), un test.
@@ -52,10 +59,10 @@ Fichiers : `crates/core_sim/**`, `crates/eco_sim/**`. Précédé de la **spec 01
 | Lot | Quoi | Dépend de |
 |---|---|---|
 | 4 | **Affût et Aplomb visibles**, tubercules et mares croupies posés sur la rive (R14, R15, déc. 63) : jour 2 la maladie et l'Affût, jour 3 la chaleur et l'Aplomb | lot 3 ; corps de `dir-creatures` ; places de `dir-monde` ; pont |
-| 5 | **Kyste** : prix des pièces (spec 012), forme appliquée sans rouvrir l'eau (`send_reshape`, attendu par `game.gd:515`) | pont (`dir-technique`) |
-| 6 | **Chasseurs et espèces minimales par site** (déc. 24) et valeur de la nourriture par site (spec 013) | lot 3 (noms de lieux) |
-| 7 | **Équilibre face au vol** (déc. 58) : coût du battement, guet, ascendances (R6) ; spec 014, puis réglage sur parties automatiques (`flight_pilot.gd`) | `dir-creatures` (vol), pont (`set_updraft`) |
-| 8 | **Écosystème relié** (R31, spec 002) : `eco_sim` peuple la rive, trop chasser raréfie ; spec 015, découpée en tranches | lots 6 et 9 ; `dir-creatures` (génome vers recette) |
+| 5 | **Kyste** : prix des pièces (spec 014), forme appliquée sans rouvrir l'eau (`send_reshape`, attendu par `game.gd:515`) | pont (`dir-technique`) |
+| 6 | **Chasseurs et espèces minimales par site** (déc. 24) et valeur de la nourriture par site (spec 012) | lot 3 (noms de lieux) |
+| 7 | **Équilibre face au vol** (déc. 58) : coût du battement, guet, ascendances (R6) ; spec 015, puis réglage sur parties automatiques (`flight_pilot.gd`) | `dir-creatures` (vol), pont (`set_updraft`) |
+| 8 | **Écosystème relié** (R31, spec 002) : `eco_sim` peuple la rive, trop chasser raréfie ; spec 012, tranche 4 | lots 6 et 9 ; `dir-creatures` (génome vers recette) |
 | 9 | **Odeur portée par le vent, pistes** (R16, R17) : spec, puis règle, puis enseignement par le guide | lot 3 |
 | 10 | Caméra unique par état (R23) et `shore_stage.gd` allégé (1 232 lignes) | après que Tom a joué |
 | 11 | Parties automatiques en contrôle (R30) : code de sortie par âge | `dir-technique` (`scripts/verify.sh`) |
@@ -75,11 +82,11 @@ Fichiers : `crates/core_sim/**`, `crates/eco_sim/**`. Précédé de la **spec 01
 
 | N° | Sujet | Pour le lot |
 |---|---|---|
-| 011 | Branchements de la rive : pluie et bruit, temps sur le corps, Affût, Aplomb, tubercules, eau croupie ; clé unique des lieux | 3, 4 |
-| 012 | Kyste : prix, ce qui s'achète, `send_reshape` | 5 |
-| 013 | Espèces, chasseurs et nourriture par site | 6 |
-| 014 | Équilibre d'une créature qui vole | 7 |
-| 015 | `eco_sim` relié à la partie | 8 |
+| 013 | Branchements de la rive : pluie et bruit, temps sur le corps, Affût, Aplomb, tubercules, eau croupie ; clé unique des lieux | 3, 4 |
+| 014 | Kyste : prix, ce qui s'achète, `send_reshape` | 5 |
+| — | Espèces, chasseurs et nourriture par site : couvert par la spec 012 | 6 |
+| 015 | Équilibre d'une créature qui vole | 7 |
+| — | `eco_sim` relié à la partie : couvert par la spec 012, tranche 4 | 8 |
 
 ## Demandes aux autres directions
 
@@ -88,6 +95,8 @@ Fichiers : `crates/core_sim/**`, `crates/eco_sim/**`. Précédé de la **spec 01
 | `dir-technique` | Pont : `send_reshape` (cellule) ; envoi de `pools`, `open_sky`, `mounds`, `dig`, `foul` et lecture de l'état `beasts` (rive) ; plus tard `wind` dans `Senses`. Reconstruire la DLL après le lot 3. | à envoyer après le feu vert, détail dans `pont.md` |
 | `dir-creatures` | Deux corps dessinés pour l'Affût et l'Aplomb (recettes existantes, `creature.rs:83`, `:89`), posés là où la règle le dit ; ascendances de `flight/terrain.gd` nourries par le vrai relief (R6). | à envoyer |
 | `dir-monde` | Places des mares (eau croupie), des mottes à tubercules et du ciel ouvert par site, lisibles depuis `landscape/place.gd` ; signaler tout changement de clé de lieu. | à envoyer |
+| `dir-creatures` | Spec 011 : `TrameChoices`, `compose`, groupe `senses`, lignes de trame, aperçu en direct, animation de construction. Spec 012 : corps tirés d'un genre de chasseur ou d'un génome. | envoyé le 22/12 |
+| `dir-monde` | Spec 012 : places candidates par site et par genre, météo dirigée par la Donne, mise en scène des événements. | envoyé le 22/12 |
 | `dir-son` | Pas sur la pierre (R8) et voix des deux nouveaux chasseurs quand ils seront visibles. | à envoyer avec le lot 4 |
 
 ## Demandes reçues
