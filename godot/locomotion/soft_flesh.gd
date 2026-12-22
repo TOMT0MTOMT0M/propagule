@@ -41,9 +41,9 @@ func setup(plan: Plan) -> void:
 			_angle[i] = plan.bones[bone.parent].direction().angle_to(bone.direction())
 	# Débattement permis, en part du rayon local.
 	for i in plan.trunk:
-		_soft[i] = 0.42 * plan.bones[i].radius_tail
+		_soft[i] = 0.55 * plan.bones[i].radius_tail
 	for i in plan.neck:
-		_soft[i] = 0.40 * plan.bones[i].radius_head
+		_soft[i] = 0.50 * plan.bones[i].radius_head
 	for leg in plan.legs:
 		_soft[leg.upper] = 0.32 * plan.bones[leg.upper].radius_head
 
@@ -69,7 +69,7 @@ func follow(shown: Array[Transform3D], delta: float) -> void:
 		var jolt := ((speed - _went[i]) / maxf(delta, 0.001)).limit_length(60.0)
 		_was[i] = at
 		_went[i] = speed
-		_pace[i] += (-w * w * _mass[i] - 0.42 * w * _pace[i] - jolt * 0.45) * dt
+		_pace[i] += (-w * w * _mass[i] - 0.42 * w * _pace[i] - jolt * 0.6) * dt
 		_mass[i] += _pace[i] * dt
 		# Plus la chair s'étire, plus elle résiste.
 		var out := _mass[i]

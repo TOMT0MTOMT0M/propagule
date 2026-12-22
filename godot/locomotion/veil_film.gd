@@ -49,6 +49,7 @@ var _busy := false
 var _landed := -1.0
 var _leapt := -1.0
 var _worst := {}
+var _crossed := 0
 
 
 func _ready() -> void:
@@ -89,6 +90,11 @@ func _process(delta: float) -> void:
 		for key: String in faults:
 			if faults[key] > _worst.get(key, [0.0, 0.0])[0]:
 				_worst[key] = [faults[key], _time]
+	if not _rolling and Engine.get_process_frames() % 6 == 0:
+		var hits := creature.veil_crossings()
+		if hits > 0:
+			_crossed += 1
+			print("VEIL crossed %d at %.2f open %.2f" % [hits, _time, creature.rig.wings.opened()])
 	if not _folder.is_empty() and not _rolling:
 		_look_for_moment()
 	if _time >= _end:

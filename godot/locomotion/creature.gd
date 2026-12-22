@@ -128,6 +128,11 @@ func veil_faults() -> Dictionary:
 	return _veils.faults()
 
 
+## Tronçons de rayon qui percent une autre aile ; lent, pour les essais.
+func veil_crossings() -> int:
+	return _veils.crossings()
+
+
 ## Repose la créature ailleurs, reposée et immobile. Le squelette de calcul repart de zéro ; ceux
 ## qui écoutaient ses pas les entendent encore.
 func move_to(at: Vector2, heading: float) -> void:

@@ -82,6 +82,7 @@ uniform float tone[80]; // tonus de chaque os ; UV2 = os dominant, gonflement en
 varying vec3 rest;
 varying vec4 baked;
 varying float height;
+varying vec3 limb; // axe de l'os porteur
 varying vec4 knot; // articulation la plus proche, force des fronces
 
 float fold_field(vec3 p, out vec3 grad) {
@@ -108,8 +109,9 @@ void vertex() {
 	vec4 a = joint_near[own], b = joint_far[own];
 	float to_a = distance(rest, a.xyz), to_b = distance(rest, b.xyz);
 	knot = to_a < to_b ? a : b;
+	limb = (b.xyz - a.xyz) / max(distance(a.xyz, b.xyz), 1e-4);
 	float reach = min(joint_reach, 0.55 * distance(a.xyz, b.xyz));
-	knot.w = clamp(knot.w * 1.3, 0.0, 1.0) * (1.0 - smoothstep(0.35, 1.0, min(to_a, to_b) / reach));
+	knot.w = clamp(knot.w * 1.9, 0.0, 1.0) * (1.0 - smoothstep(0.3, 1.0, abs(dot(rest - knot.xyz, limb)) / reach));
 	rest += (rest - knot.xyz) * knot.w * 0.16;
 	VERTEX += NORMAL * (breath * UV.x + tone[int(UV2.x + 0.5)] * UV2.y);
 	if (fold_depth > 0.0) {
@@ -142,13 +144,14 @@ void fragment() {
 	}
 
 	if (knot.w > 0.01) {
-		vec3 from = rest - knot.xyz;
-		float far = max(length(from), 1e-4);
+		// Des plis en travers du membre, serrés contre l'articulation.
+		vec3 axis = normalize(limb);
+		float far = dot(rest - knot.xyz, axis);
 		float ripple = noise_d(rest / (joint_reach * 0.4)).x;
-		float turn = far * 62.0 / (joint_reach * 5.0) * 2.6 + ripple * 3.0;
+		float turn = far * 44.0 / (joint_reach * 5.0) * 2.6 + ripple * 1.8;
 		float seen = 1.0 - smoothstep(0.1, 0.5, px / (joint_reach * 0.2));
-		grad += from / far * cos(turn) * 0.75 * knot.w * seen;
-		crease += pow(0.5 - 0.5 * sin(turn), 3.0) * 0.7 * knot.w * seen;
+		grad += axis * cos(turn) * 0.9 * knot.w * seen;
+		crease += pow(0.5 - 0.5 * sin(turn), 3.0) * 0.9 * knot.w * seen;
 	}
 
 	// 2. Plaques ou écailles.

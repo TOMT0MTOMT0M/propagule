@@ -5,7 +5,8 @@ extends RefCounted
 ## (`flesh.gd`), l'échine et le sol. Les plis fins naissent de l'étoffe en trop, dessinés par
 ## `wing.gdshader`. Tout est relatif à `origin`, un point qui suit le corps.
 ##
-## `solve` ne lit et n'écrit que ses propres tableaux : les ailes se calculent en parallèle.
+## `solve` ne lit que ses propres tableaux et ceux de l'aile du dessous (`below`), résolue avant
+## elle : les deux côtés du corps se calculent en parallèle.
 
 const Plan := preload("body_plan.gd")
 const Flesh := preload("flesh.gd")
@@ -17,6 +18,9 @@ const PLEATS := 6.0
 const PASSES := 2
 ## Écart gardé entre la membrane et la peau, en mètres pour une hanche à un mètre.
 const SKIN := 0.026
+## Relief de l'aile du dessous : mailles le long du dos et en travers, écart gardé au-dessus.
+const RELIEF := Vector2i(26, 14)
+const LAYER := 0.034
 
 var fold: WingPose.Fold
 var panels := 0
@@ -35,6 +39,8 @@ var speed := 0.0
 var floors := PackedFloat32Array()
 var origin := Vector3.ZERO
 var pins := PackedVector3Array()
+## Aile du même côté sur laquelle celle-ci se couche, si elle existe.
+var below: RefCounted
 
 var _plan: Plan
 var _flesh: Flesh
@@ -54,6 +60,10 @@ var _pin_bone := PackedInt32Array()
 var _pin_local := PackedVector3Array()
 var _born := false
 var _near := PackedInt32Array()
+var _relief := PackedFloat32Array()
+var _relief_axes := Basis.IDENTITY
+var _relief_low := Vector2.ZERO
+var _relief_cell := Vector2.ONE
 
 
 func setup(plan: Plan, flesh: Flesh, state: WingPose.Fold, blocks: Array) -> void:
@@ -154,6 +164,7 @@ func aim(shown: Array[Transform3D], center: Vector3, jump: Vector3) -> void:
 func solve(delta: float) -> void:
 	_clock += delta
 	var dt := clampf(delta, 0.002, 0.034)
+	_read_below()
 	_bend_rays(dt)
 	_stretch(dt)
 	_born = true
@@ -198,6 +209,8 @@ func _bend_rays(dt: float) -> void:
 			place = before + (place - before).normalized() * step
 			if shut > 0.2 or i < 4:
 				place = _outside(place, margin, shut)
+			if shut > 0.2:
+				place = _over(place)
 			place.y = maxf(place.y, _low(k, s))
 			_speed[n] = (place - ray[n]) / dt
 			ray[n] = place
@@ -227,6 +240,77 @@ func _beside(place: Vector3, margin: float) -> Vector3:
 	if off < margin * 0.5:
 		place += across * (margin * 0.5 - off)
 	return place
+
+
+# --- Aile du dessous ---
+
+
+## Relief de l'aile du dessous, vu du dehors : la hauteur la plus haute par maille.
+func _read_below() -> void:
+	_relief.clear()
+	if below == null or not below._born:
+		return
+	var high := fold.frame.y.slerp((fold.frame.x * _side + fold.frame.y * 0.6).normalized(), fold.fan)
+	var along := (fold.frame.z - high * high.dot(fold.frame.z)).normalized()
+	_relief_axes = Basis(along, high.cross(along), high).transposed()
+	var spots := PackedVector3Array()
+	var sheet_below: PackedVector3Array = below._at
+	for n in sheet_below.size():
+		spots.append(_relief_axes * sheet_below[n])
+		if n % (ROWS * COLS) >= COLS:
+			spots.append(_relief_axes * ((sheet_below[n] + sheet_below[n - COLS]) * 0.5))
+	var low := Vector2(INF, INF)
+	var top := Vector2(-INF, -INF)
+	for spot in spots:
+		low = low.min(Vector2(spot.x, spot.y))
+		top = top.max(Vector2(spot.x, spot.y))
+	# Un tronçon enjambe ce qui dépasse entre ses deux bouts : le relief déborde d'autant.
+	var reach := Vector2(fold.length[0] / (ROWS - 1), 0.05 * _scale)
+	low -= reach
+	top += reach
+	_relief_low = low
+	_relief_cell = ((top - low) / Vector2(RELIEF - Vector2i.ONE)).max(Vector2.ONE * 0.001)
+	_relief.resize(RELIEF.x * RELIEF.y)
+	_relief.fill(-INF)
+	for spot in spots:
+		var u := (spot.x - low.x) / _relief_cell.x
+		var v := (spot.y - low.y) / _relief_cell.y
+		var n := mini(int(v), RELIEF.y - 2) * RELIEF.x + mini(int(u), RELIEF.x - 2)
+		for corner: int in [n, n + 1, n + RELIEF.x, n + RELIEF.x + 1]:
+			_relief[corner] = maxf(_relief[corner], spot.z)
+	var cells := ceili(reach.x * 0.75 / _relief_cell.x)
+	var sharp := _relief.duplicate()
+	for j in RELIEF.y:
+		for i in RELIEF.x:
+			var most := -INF
+			for k in range(maxi(i - cells, 0), mini(i + cells, RELIEF.x - 1) + 1):
+				most = maxf(most, sharp[j * RELIEF.x + k])
+			_relief[j * RELIEF.x + i] = most
+
+
+## Par-dessus l'aile du dessous.
+func _over(place: Vector3) -> Vector3:
+	if _relief.is_empty():
+		return place
+	var spot := _relief_axes * place
+	var u := (spot.x - _relief_low.x) / _relief_cell.x
+	var v := (spot.y - _relief_low.y) / _relief_cell.y
+	if u < 0.0 or v < 0.0 or u > RELIEF.x - 1 or v > RELIEF.y - 1:
+		return place
+	var i := mini(int(u), RELIEF.x - 2)
+	var j := mini(int(v), RELIEF.y - 2)
+	var sum := 0.0
+	var whole := 0.0
+	for k in 4:
+		var height := _relief[(j + k / 2) * RELIEF.x + i + k % 2]
+		if height > -INF:
+			var share := absf(1 - k % 2 - (u - i)) * absf(1 - k / 2 - (v - j)) + 0.0001
+			sum += height * share
+			whole += share
+	if whole <= 0.0:
+		return place
+	var lack := sum / whole + LAYER * _scale - spot.z
+	return place + _relief_axes.transposed().z * lack if lack > 0.0 else place
 
 
 # --- Membrane ---
@@ -346,6 +430,8 @@ func _stretch(dt: float) -> void:
 					fresh[n] = wanted[n] + off.normalized() * most
 				if touch or flank or r < 3:
 					fresh[n] = _outside(fresh[n], margin, shut)
+				if touch or flank:
+					fresh[n] = _over(fresh[n])
 				if fresh[n].y < low:
 					fresh[n].y = low
 				if _born:

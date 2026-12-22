@@ -40,6 +40,10 @@ func setup(plan: Plan, rig: Rig, blocks: Array) -> void:
 			continue
 		var cloth := Cloth.new()
 		cloth.setup(plan, rig.flesh, state, mine)
+		for other in cloths:
+			# `folds` va de l'avant vers l'arrière : l'aile de devant se couche sur celle-ci.
+			if other.fold.wing.side == state.wing.side and other.fold.wing.pair == state.wing.pair - 1:
+				other.below = cloth
 		cloths.append(cloth)
 
 
@@ -91,12 +95,13 @@ func advance(
 			cloth.floors.fill(bed)
 		else:
 			_feel_ground(cloth, space)
-	if cloths.size() > 1:
-		var step := func(i: int) -> void: cloths[i].solve(delta)
-		var task := WorkerThreadPool.add_group_task(step, cloths.size(), -1, true)
-		WorkerThreadPool.wait_for_group_task_completion(task)
-	else:
-		cloths[0].solve(delta)
+	# Un côté du corps par tâche, de l'arrière vers l'avant : l'aile du dessous d'abord.
+	var step := func(side: int) -> void:
+		for i in range(cloths.size() - 1, -1, -1):
+			if (cloths[i].fold.wing.side > 0) == (side == 1):
+				cloths[i].solve(delta)
+	var task := WorkerThreadPool.add_group_task(step, 2, -1, true)
+	WorkerThreadPool.wait_for_group_task_completion(task)
 
 
 ## Le sol sous le pli et sous le bout de chaque rayon.
@@ -129,6 +134,37 @@ func faults() -> Dictionary:
 		for key: String in own:
 			worst[key] = maxf(worst.get(key, 0.0), own[key])
 	return worst
+
+
+## Croisements entre deux ailes : combien de tronçons de rayon percent l'étoffe d'une autre.
+## Lent, réservé aux essais.
+func crossings() -> int:
+	var found := 0
+	for a in cloths:
+		for b in cloths:
+			if a != b:
+				found += _pierced(a, b)
+	return found
+
+
+func _pierced(a: Cloth, b: Cloth) -> int:
+	var found := 0
+	for k in a.rays:
+		for i in Cloth.ROWS - 1:
+			var from := a.ray[k * Cloth.ROWS + i]
+			var to := a.ray[k * Cloth.ROWS + i + 1]
+			var hit := false
+			for p in b.panels:
+				for r in Cloth.ROWS - 1:
+					for c in Cloth.COLS - 1:
+						var n := (p * Cloth.ROWS + r) * Cloth.COLS + c
+						var q := [b._at[n], b._at[n + 1], b._at[n + Cloth.COLS], b._at[n + Cloth.COLS + 1]]
+						if from.distance_squared_to(q[0]) > 0.16:
+							continue
+						hit = hit or Geometry3D.segment_intersects_triangle(from, to, q[0], q[1], q[2]) != null
+						hit = hit or Geometry3D.segment_intersects_triangle(from, to, q[1], q[3], q[2]) != null
+			found += 1 if hit else 0
+	return found
 
 
 # --- Rayons dans la peau ---
