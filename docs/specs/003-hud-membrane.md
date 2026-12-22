@@ -1,7 +1,7 @@
 # 003 — HUD et menus « Membrane »
 
 **Jalon :** 0 (preuve visuelle, au-dessus de la scène de la spec 001).
-**Statut :** en cours, 22/12/2026. Demande de Tom : une interface en verre, légère, blanche, traversée par la lumière, en temps réel et optimisée ; du verre épais et arrondi, au caractère organique, sans rien de glacé. **Précision de Tom le même jour :** garder les formes, mais une matière moderne, bien plus transparente, sans chrome ni gel laiteux ; un voile seulement où la lecture l’exige ; textes et pictogrammes fins et plats.
+**Statut :** fait côté Godot, 22/12/2026 (`ui/membrane.gd`, `ui/membrane_theme.tres`, branchés dans `ui/cell_ui.gd` et `game/game_ui.gd`). Demande de Tom : une interface en verre, légère, blanche, traversée par la lumière, en temps réel et optimisée ; du verre épais et arrondi, au caractère organique, sans rien de glacé. **Précision de Tom le même jour :** garder les formes, mais une matière moderne, bien plus transparente, sans chrome ni gel laiteux ; un voile seulement où la lecture l’exige ; textes et pictogrammes fins et plats.
 
 ## But
 

@@ -20,7 +20,8 @@ Les consignes des agents sont dans `.claude/` : [essaim.md](../.claude/essaim.md
 | Document | À quoi il sert | État |
 |---|---|---|
 | [ROADMAP.md](ROADMAP.md) | Où on en est, jalons, dette, demandes en attente | à jour |
-| [a-auditer.md](a-auditer.md) | Vérifications remises à plus tard | à jour, deux points du paysage périmés |
+| [a-auditer.md](a-auditer.md) | Vérifications remises à plus tard | à jour ; deux points du paysage réglés le 22/12/2026 |
+| [CHECKLIST.md](CHECKLIST.md) | Checklist des recherches et idées : fait, à moitié, à faire | à jour au 22/12/2026 |
 
 ## `gdd/` : vision et recherche
 
@@ -40,17 +41,20 @@ Les consignes des agents sont dans `.claude/` : [essaim.md](../.claude/essaim.md
 | [monde.md](propositions/monde.md) | La Terre de 6200, sites, vestiges, site caché | proposition ; globe et `eco_sim` faits, pas les règles de jeu |
 | [corps-et-competences.md](propositions/corps-et-competences.md) | Phase créature : corps, capacités, organes étranges | proposition ; calcul fait dans `creature_core` |
 | [ouverture.md](propositions/ouverture.md) | Découpage de la séquence d'ouverture | à jour en gros ; le son et « à décider » à relire |
+| [le-jeu-complet.md](propositions/le-jeu-complet.md) | Vision du jeu complet : but, dangers, sauvegarde, civilisation | proposition ; source du jalon créature |
 
 ## `specs/` : une spec par tâche
 
 | Document | À quoi il sert | État |
 |---|---|---|
-| [001](specs/001-preuve-phase-cellule.md) | Preuve de la phase cellule, interface du pont | construite ; statut « en cours » non mis à jour |
+| [001](specs/001-preuve-phase-cellule.md) | Preuve de la phase cellule, interface du pont | fait, 22/12/2026 |
 | [002](specs/002-ecosysteme-l2.md) | Écosystème L2 et dix sites | construite, non reliée au jeu |
-| [003](specs/003-hud-membrane.md) | Interface « Membrane » | construite ; statut « en cours » non mis à jour |
-| [004](specs/004-recompenses-et-effort.md) | Effort, division, ébauches, événements | construite ; « l'affichage reste à brancher » est périmé |
+| [003](specs/003-hud-membrane.md) | Interface « Membrane » | fait, 22/12/2026 |
+| [004](specs/004-recompenses-et-effort.md) | Effort, division, ébauches, événements | fait (règles, pont, affichage), 22/12/2026 |
 | [005](specs/005-corps-et-capacites.md) | Corps format 2 et capacités | calcul fait, ni pont ni mouvement |
-| [006](specs/006-meteo.md) | Météo et ciel | prototype GDScript, à porter en Rust |
+| [006](specs/006-meteo.md) | Météo et ciel | prototype GDScript, branché au paysage ; à porter en Rust |
+| [007](specs/007-deblocages-premier-lot.md) | Déblocages : premier lot de la Strate | fait côté Godot |
+| [008](specs/008-creature-jouable.md) | Créature jouable : la première nuit | à faire ; choix provisoires à valider par Tom |
 
 ## `adr/` : décisions techniques
 
@@ -73,12 +77,14 @@ Les consignes des agents sont dans `.claude/` : [essaim.md](../.claude/essaim.md
 | [polices.md](references/polices.md) | Polices retenues et écartées | à jour |
 | [son-anti-generique.md](references/son-anti-generique.md) | Règles pour un son qui ne fait pas synthétique | référence |
 | [voix-creatures.md](references/voix-creatures.md) | Voix procédurale : choix et prototype | référence |
+| [vol-et-nage.md](references/vol-et-nage.md) | Sensations et prototype du vol et de la nage (`godot/flight/`) | référence ; prototype fait, pas de photo cherchée |
 
 ## `audits/`
 
 | Document | À quoi il sert | État |
 |---|---|---|
 | [photorealisme-cellule.md](audits/photorealisme-cellule.md) | Écart avec de vraies micrographies, 12 corrections | à jour, corrections non appliquées |
+| [photorealisme-monde.md](audits/photorealisme-monde.md) | Ce qui sépare le monde 3D d'une photo | audit du 22/12/2026 ; causes déduites du code, rien relancé |
 
 ## `perf/` : mesures et budgets
 

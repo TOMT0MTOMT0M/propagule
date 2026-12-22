@@ -1,6 +1,6 @@
 # 004 — Récompenses, effort, division et ébauches
 
-**Statut :** règles, protocole (version 3) et pont faits, 22/12/2026. L'affichage reste à brancher.
+**Statut :** règles, protocole (version 3), pont et affichage faits, 22/12/2026 (`game/chips.gd` et `game/draft_cards.gd`, branchés dans `game/game_ui.gd`).
 **Source :** `docs/propositions/boucle-de-jeu.md` (lignes 1, 2, 4, 6 et 7), décisions 20 à 22.
 Complète l'interface du pont de la spec 001, qui ne change pas.
 

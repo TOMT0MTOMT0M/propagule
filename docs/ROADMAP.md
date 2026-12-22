@@ -11,12 +11,12 @@ Index des documents : [README.md](README.md). Décisions : [propositions/decisio
 | Partie | Jouable | Démonstration ou code isolé | Document seulement |
 |---|---|---|---|
 | **Phase cellule** | Choix du lieu sur le globe, ouverture, nage, quatre nourritures, série, effort, frôlement, division, sœurs, choix d'ébauches, mort et renaissance, trois lignées rivales (bots) | `kyste_proof` (éditeur sur un modèle de nage provisoire ; en jeu, E n'ouvre qu'une maquette), `cell_proof`, `abyss_proof` (milieu sans soleil, faux monde) | Fenêtre des bouches, zones et soir, caractères d'espèces, nouveaux organites, fin de phase |
-| **Phase créature** | Rien | `locomotion_proof` (trois corps écrits en GDScript), `creature_proof` (peau en studio), `landscape_proof` (marcheur simple) ; en Rust : `creature_core` (corps format 2, capacités calculées) et `creature_mesh` (maillage), non reliés à Godot | Vol, nage, fouissage, grimpe jouables ; éditeur de créature ; organes étranges |
+| **Phase créature** | Rien de jouable ; scène de vol `flight_proof` (`godot/flight/`) | `locomotion_proof` (trois corps écrits en GDScript), `creature_proof` (peau en studio), `landscape_proof` (marcheur simple) ; en Rust : `creature_core` (corps format 2, capacités calculées) et `creature_mesh` (maillage), non reliés à Godot | Vol, nage, fouissage, grimpe jouables ; éditeur de créature ; organes étranges |
 | **Monde** | Le site choisi change le son et la phrase d'accueil, pas les règles | `globe_proof` (utilisé par le jeu), `eco_sim` (dix sites, évolution, non relié au serveur), `landscape_proof` (rive, rivière au tracé fixe) | Vie des sites en jeu, plantes comestibles, petite faune, éléments interactifs, site irradié |
-| **Météo** | Rien | `weather_proof` : règles en GDScript, sur un terrain d'essai | Portage en Rust, conséquences de jeu |
+| **Météo** | Branchée au paysage (`godot/landscape/weather_hook.gd`) | `weather_proof` : règles en GDScript, sur un terrain d'essai | Portage en Rust, conséquences de jeu |
 | **Son** | Ambiance et sons procéduraux de la phase cellule | `audio_proof` ; `voice_proof` (voix des créatures) | Musique originale, sons de l'ouverture (à vérifier à l'oreille) |
 | **Interface** | HUD, pause, options, guide, voile de mort, cartes d'ébauches, polices | Panneau du Kyste (maquette sans logique) | Écran de collection, bilan de fin, choix des touches |
-| **Progression** | Ébauches d'une partie (tirées parmi quatre organites) | Aucune | Lignée et Strate : déblocages, profil, complétion |
+| **Progression** | Ébauches d'une partie (tirées parmi quatre organites) | Premier lot de la Strate : six dépôts, profil local, annonce (`godot/game/progress/`, `godot/ui/strate/`, [spec 007](specs/007-deblocages-premier-lot.md)) | Lignée et Strate : déblocages, profil, complétion |
 | **Multijoueur** | Rien (mis de côté) | `server`, `protocol`, `transport` (mémoire et UDP, testés avec des robots) ; `steam.rs` vide | Relais Steam, salons |
 | **Phases suivantes** | Rien | Rien | Tribu, civilisation, espace |
 
@@ -31,7 +31,7 @@ On ne commence un jalon que si le précédent est fini et amusant seul (`CLAUDE.
 | Boucle de base : retours, série, perles, effort, frôlement, division, ébauches, mort | [boucle-de-jeu §8](propositions/boucle-de-jeu.md), [spec 004](specs/004-recompenses-et-effort.md) | `crates/core_sim`, `godot/game` | fait | Chaque événement de la spec 004 se voit et s'entend en partie |
 | Guide en jeu | décision 36 | `godot/game/guide*.gd` | fait | Il commente les événements réels et se coupe dans les options |
 | Jouer à la main, clavier puis manette, et régler vitesses, coûts, densités | [boucle-de-jeu §9](propositions/boucle-de-jeu.md), [a-auditer](a-auditer.md) | `core_sim/src/rules.rs`, `godot/game` | à faire | Tom a joué dix minutes et quatre réponses sur cinq de la §9 sont bonnes |
-| Déblocages, étape 1 : compteurs, profil local, six dépôts, annonce | [progression §7](propositions/progression.md) | `core_sim`, `server`, `protocol`, `godot/ui` | à faire | Un dépôt gagné est encore là après relance du jeu ; test des compteurs et du profil |
+| Déblocages, étape 1 : compteurs, profil local, six dépôts, annonce | [progression §7](propositions/progression.md) | `core_sim`, `server`, `protocol`, `godot/ui` | premier lot fait côté Godot (`godot/game/progress/`, `godot/ui/strate/`, [spec 007](specs/007-deblocages-premier-lot.md), 22/12/2026) ; profil et serveur à faire | Un dépôt gagné est encore là après relance du jeu ; test des compteurs et du profil |
 | Déblocages, étapes 2 à 5 : pistes liées au vécu, écran de la Strate, parures, variantes | [progression §7](propositions/progression.md) | idem, `creature_core/src/cell` | à faire | L'écran affiche un pourcentage et une ébauche dit pourquoi elle est proposée |
 | Éditeur (Kyste) relié aux règles | [phase-cellule §5](propositions/phase-cellule.md), ligne 14 de [boucle-de-jeu](propositions/boucle-de-jeu.md) | `godot/kyste`, `godot/ui/cyst_panel.gd`, `protocol`, `server` | en cours | Une forme modelée en partie est validée par le serveur et change la nage |
 | Règle manquante : fenêtre des bouches (aujourd'hui, seul le seuil haut existe) | décision 6 | `core_sim/src/rules.rs` (`can_eat`) | à faire | Un test prouve qu'une proie trop petite n'est pas avalée |
@@ -44,7 +44,7 @@ On ne commence un jalon que si le précédent est fini et amusant seul (`CLAUDE.
 
 ### J2. Première créature jouable
 
-Ordre de [corps-et-competences §8](propositions/corps-et-competences.md).
+Ordre de [corps-et-competences §8](propositions/corps-et-competences.md). Source du jalon : [le-jeu-complet](propositions/le-jeu-complet.md) et [spec 008](specs/008-creature-jouable.md) (la première nuit).
 
 | Tâche | Source | Code | État | Fini quand… |
 |---|---|---|---|---|
@@ -122,7 +122,7 @@ De [a-auditer.md](a-auditer.md) et de [perf/](perf/).
 | Demande | Ce qui manque | Jalon |
 |---|---|---|
 | Le lieu de naissance change l'eau, la nourriture et les dangers (14) | Les règles ignorent le site | J1 |
-| Déblocages et écran de complétion (33) | Rien dans le code | J1 |
+| Déblocages et écran de complétion (33) | Premier lot en jeu (`godot/game/progress/`, `godot/ui/strate/`, [spec 007](specs/007-deblocages-premier-lot.md)) ; étapes 2 à 5 et écran de complétion à faire | J1 |
 | L'ouverture suit le site choisi (29) | Lieu d'arrivée fixe | J1 |
 | Chasseurs et espèces minimales sur chaque site (24) | `eco_sim` non retouché depuis la décision | J1, J3 |
 | Abysses : noir profond, éclair d'alarme adouci (25) et bioluminescence en zones sombres (19) | Réglage non appliqué à la démonstration (l'adoucissement reste une option) ; rien en partie | J1 |

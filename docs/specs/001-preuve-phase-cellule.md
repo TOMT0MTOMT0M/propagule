@@ -1,7 +1,7 @@
 # 001 — Preuve de la phase cellule
 
 **Jalon :** 0 (preuve technique et de sensation, pas le jalon 1 complet).
-**Statut :** en cours, 22/12/2026. Décision de Tom : on commence par la phase cellule.
+**Statut :** fait, 22/12/2026 (scène `godot/scenes/cell_proof.tscn`, script `godot/scripts/cell_proof.gd`). Décision de Tom : on commence par la phase cellule.
 
 ## But
 
