@@ -2,6 +2,7 @@ extends RefCounted
 ## Du jour finissant à la nuit, puis à l'aube, sur le soleil et le ciel du paysage. Lumière
 ## seulement : l'heure vient de la règle (0 départ, 1 crépuscule, 2 nuit, 3 aube).
 
+const Place := preload("res://landscape/place.gd")
 const DUSK_TURN := 56.0
 const DAWN_TURN := 208.0
 const MOON := Vector2(30.0, -62.0)
@@ -82,7 +83,7 @@ func apply(hour: float, rise := 0.0) -> void:
 	air.ambient_light_sky_contribution = 1.0 - 0.92 * night
 	air.ambient_light_energy = lerpf(air.ambient_light_energy, NIGHT_POWER, night)
 	_set_bounce(air, night)
-	air.adjustment_saturation = 1.0 - 0.35 * night
+	air.adjustment_saturation = Place.get_value("saturation") * (1.0 - 0.35 * night)
 	air.fog_light_energy = _fog_power * lerpf(1.0, 0.05, night)
 	air.volumetric_fog_ambient_inject = 0.12 * (1.0 - night)
 	air.tonemap_exposure = lerpf(0.95, 2.0, night)
