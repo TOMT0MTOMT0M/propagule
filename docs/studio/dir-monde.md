@@ -12,7 +12,18 @@ Images jugées au départ :
 - `out/essaim/vague-10/sites/planche-sites.png` : les dix vues d'arrivée (2ᵉ colonne) sont le même lac, même cadrage, même soleil ; seule la teinte du sol change. Les rives (3ᵉ colonne) se distinguent bien. Abri de glace (Mare de Fonte) : bleu saturé, lisse, fait jouet. Sel du Lagon Blanc : éclats trop nets, posés sur l'herbe.
 - `out/essaim/vague-10/neige/planche-neige.png` : sillons et pas convaincants ; neige projetée en gros carrés blancs ; herbe enneigée d'un blanc uniforme, sans brins qui dépassent ni variation ; fond des mares en taches sombres répétées ; image d'ensemble molle (3D calculée à 67 %).
 
-## Maintenant (lot T d'abord, puis M1 à M3 ; trois agents au plus, périmètres disjoints)
+## Maintenant (lots W et T d'abord, puis M1 à M3 ; trois agents au plus, périmètres disjoints)
+
+### Lot W : l'effet « waouh » (demande de Tom, à côté du lot T)
+Étude : [docs/references/effet-waouh.md](../references/effet-waouh.md). Classé par effet sur effort. Chaque effet coûteux derrière le niveau de qualité (`dir-technique`).
+1. **W1, le ciel de nuit dans l'eau** : lune, étoiles, voie lactée, aurore et nuages dans le reflet (fonction de ciel commune au ciel et à l'eau, `sky.gdshader:19-74` → `water.gdshader:150`) ; **chemin de lune** et étincelles ; même terme pour le soleil, ce qui règle la traînée blanche. 3 h.
+2. **W2, ancrage, lointain et image** : ombres de contact et occlusion de la 4.8, lointain fondu dans le ciel, exposition automatique bornée, étalonnage par heure, grain et vignettage discrets (`landscape_proof.gd`). 2 h.
+3. **W3, la nuit vivante** : lucioles (`fauna.gdshader`), lueur de plancton au passage du nageur (`trail.gd`, `water.gdshader`), phases de la lune. 3 h.
+4. **W4, rafales visibles** dans l'herbe, les feuilles et sur l'eau (`wind.gdshaderinc`) ; **ombres des nuages vraies** (`cloud_light.gdshaderinc`). 3 h.
+5. **W5, nuages qui vivent** : le calcul en volume de `glsl_clouds.gd` relancé par tranches sur une soixantaine d'images, fondu d'une carte à l'autre ; une seule carte pour le ciel, le reflet et les ombres. 1 jour, agent Opus.
+6. **W6** : rayons et brume du matin, graines et insectes, rosée, berge mouillée, caustiques selon le soleil. 4 h.
+- **Fini quand** : une planche nuit (eau qui reflète lune, étoiles, aurore ; chemin de lune ; lucioles ; sillage lumineux) et une planche jour (aube brumeuse, heure dorée, midi venteux, après la pluie), jugées une fois.
+- **Fichiers partagés avec T et M2** : `water.gdshader` (W1, W3 ; M2 n'y passe qu'après W1), `terrain.gdshader` reste au lot T. Ordre de départ au feu vert : T (étapes 1 à 3), W1, W2 en parallèle.
 
 ### Lot T : textures (critique principale de Tom, en tête)
 Étude : [docs/references/textures.md](../references/textures.md). Classé par gain sur effort. Fichiers : `landscape/shaders/terrain.gdshader`, `solid.gdshader`, `glsl_textures.gd`, `matter.gd`.
@@ -104,6 +115,7 @@ Règle proposée : la graine de la partie donne une graine météo, une graine d
 
 - 22/12 : lecture de la charte, de l'état, de la spec 006 et des notes d'optimisation ; deux planches jugées ; tableau écrit.
 - 22/12 : étude des textures (`docs/references/textures.md`), lot T en tête, tirage par graine préparé, traînée blanche ajoutée aux défauts. Recherche seule, aucun code.
+- 22/12 : étude « effet waouh » (`docs/references/effet-waouh.md`), lot W en tête. Recherche seule, aucun code.
 
 ## Notes au producteur
 
