@@ -13,7 +13,7 @@ const EARTHS: Array[Color] = [
 	Color(0.50, 0.50, 0.44),
 ]
 ## Part de la hauteur de chaque couche, de bas en haut.
-const SHARES: Array[float] = [0.17, 0.16, 0.16, 0.36, 0.15]
+const SHARES: Array[float] = [0.21, 0.17, 0.17, 0.25, 0.20]
 const PARURES := 3
 const PALE := Color(0.96, 0.97, 0.93)
 const PEARLS := {
@@ -29,6 +29,9 @@ const PEARLS := {
 }
 
 var _unlocked: Array = []
+## Par couche, les trouvailles (voir `finds.gd`), et la couche feuilletée.
+var _finds: Array = []
+var _open := PARURES
 var _focus := ""
 var _font := Fonts.face(&"Value")
 
@@ -37,8 +40,10 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func show_state(unlocked: Array, focus: String) -> void:
+func show_state(unlocked: Array, focus: String, finds: Array, open: int) -> void:
 	_unlocked = unlocked
+	_finds = finds
+	_open = open
 	_focus = focus
 	queue_redraw()
 
@@ -50,27 +55,20 @@ func _draw() -> void:
 		var top := bottom - tall
 		_band(top, bottom, EARTHS[layer], layer)
 		_grit(top, bottom, layer)
+		var title: String = Catalog.LAYERS[layer]
+		if layer < _finds.size():
+			var won: int = _finds[layer].filter(func(f: Dictionary) -> bool: return f["won"]).size()
+			title = "%s   %d / %d" % [title, won, _finds[layer].size()]
 		draw_string(
-			_font,
-			Vector2(22.0, top + 36.0),
-			Catalog.LAYERS[layer],
-			HORIZONTAL_ALIGNMENT_LEFT,
-			-1,
-			22,
-			PALE
+			_font, Vector2(22.0, top + 34.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, PALE
 		)
-		if layer == PARURES:
-			_deposits(top, tall)
-		else:
-			draw_string(
-				_font,
-				Vector2(22.0, top + 62.0),
-				"pas encore fouillée",
-				HORIZONTAL_ALIGNMENT_LEFT,
-				-1,
-				18,
-				Color(PALE, 0.55)
-			)
+		if layer < _finds.size():
+			if layer == PARURES:
+				_deposits(top, tall)
+			else:
+				_nodules(top, tall, _finds[layer])
+		if layer == _open:
+			draw_rect(Rect2(4.0, top + 7.0, size.x - 8.0, tall - 12.0), PALE, false, 3.0, true)
 		bottom = top
 	# Galbe de la carotte : sombre sur les flancs, un filet de lumière à gauche.
 	for i in 14:
@@ -110,9 +108,9 @@ func _deposits(top: float, tall: float) -> void:
 	for i in Catalog.DEPOSITS.size():
 		var id: String = Catalog.DEPOSITS[i]["id"]
 		var at := Vector2(
-			size.x * (0.22 + 0.28 * (i % 3)), top + tall * (0.30 + 0.25 * (i / 3)) + 8.0 * (i % 2)
+			size.x * (0.14 + 0.18 * (i % 5)), top + 78.0 + 62.0 * (i / 5) + 8.0 * (i % 2)
 		)
-		var radius := 27.0
+		var radius := 22.0
 		if _unlocked.has(id):
 			var tone: Color = PEARLS[id]
 			draw_circle(at + Vector2(3.0, 5.0), radius, Color(0, 0, 0, 0.35), true, -1.0, true)
@@ -126,3 +124,24 @@ func _deposits(top: float, tall: float) -> void:
 				draw_arc(at, radius, from, from + 0.35, 6, Color(PALE, 0.55), 2.0, true)
 		if id == _focus:
 			draw_arc(at, radius + 8.0, 0.0, TAU, 64, PALE, 3.0, true)
+
+
+func _nodules(top: float, tall: float, finds: Array) -> void:
+	var rows := ceili(finds.size() / 5.0)
+	var step := (tall - 58.0) / rows
+	for i in finds.size():
+		var at := Vector2(
+			size.x * (0.14 + 0.18 * (i % 5)), top + 50.0 + step * (0.5 + i / 5) + 5.0 * (i % 2)
+		)
+		var radius := 17.0
+		if finds[i]["won"]:
+			var tone: Color = finds[i]["tone"]
+			draw_circle(at + Vector2(2.0, 4.0), radius, Color(0, 0, 0, 0.35), true, -1.0, true)
+			draw_circle(at, radius, tone, true, -1.0, true)
+			draw_circle(at - Vector2(5.0, 6.0), radius * 0.3, Color(1, 1, 1, 0.55))
+			draw_arc(at, radius, 0.0, TAU, 40, tone.darkened(0.5), 2.0, true)
+		else:
+			draw_circle(at, radius, Color(0, 0, 0, 0.28), true, -1.0, true)
+			for k in 8:
+				var from := TAU * k / 8.0
+				draw_arc(at, radius, from, from + 0.4, 6, Color(PALE, 0.5), 2.0, true)

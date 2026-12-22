@@ -13,6 +13,8 @@ var motif := ""
 var glow := ""
 var voice := false
 var won := false
+## Teinte d'une trouvaille sans parure ; transparente pour les dépôts.
+var tone := Color.TRANSPARENT
 
 var _clock := 0.0
 
@@ -21,7 +23,18 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+func show_find(colour: Color, gained: bool) -> void:
+	tone = colour
+	won = gained
+	sheen = ""
+	motif = ""
+	glow = ""
+	voice = false
+	queue_redraw()
+
+
 func show_deposit(id: String, gained: bool) -> void:
+	tone = Color.TRANSPARENT
 	won = gained
 	var slot: String = Catalog.find(id).get("slot", "")
 	sheen = id if slot == "sheen" else ""
@@ -56,6 +69,13 @@ func _draw() -> void:
 			var from := TAU * i / 16.0
 			draw_arc(middle, radius, from, from + 0.22, 6, Color(EMPTY, 0.55), 2.0, true)
 		draw_circle(middle + Vector2(radius * 0.2, -radius * 0.1), radius * 0.2, Color(EMPTY, 0.22))
+		return
+	if tone.a > 0.0:
+		for i in 4:
+			draw_circle(middle, radius * (1.3 - 0.07 * i), Color(tone, 0.07), true, -1.0, true)
+		draw_circle(middle, radius * 0.86, tone, true, -1.0, true)
+		draw_circle(middle - Vector2.ONE * radius * 0.28, radius * 0.24, Color(1, 1, 1, 0.55))
+		draw_arc(middle, radius * 0.86, 0.0, TAU, 56, tone.darkened(0.5), 2.0, true)
 		return
 	var body := Color(exp(-AMBER_PIGMENT.r), exp(-AMBER_PIGMENT.g), exp(-AMBER_PIGMENT.b))
 	draw_circle(middle, radius, Color(body, 0.80), true, -1.0, true)

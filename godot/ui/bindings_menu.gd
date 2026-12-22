@@ -17,6 +17,8 @@ var _waiting: Array = []
 
 func _init() -> void:
 	super(900.0)
+	# Crée les actions absentes du projet avant d'en écrire les noms.
+	Bindings.actions()
 	add_theme_constant_override("separation", 14)
 	add_title("Touches")
 	var top := HBoxContainer.new()

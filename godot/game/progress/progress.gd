@@ -115,6 +115,7 @@ func begin(world: World, sound: SoundDirector) -> void:
 	_world.happened.connect(_on_event)
 	_adornment.z_index = 1
 	_world.add_overlay(_adornment)
+	_note_organs.call_deferred()
 
 
 ## La partie quitte l'écran : la parure sort du monde avant qu'il disparaisse.
@@ -128,6 +129,19 @@ func leave() -> void:
 	_announce.dismiss()
 	_hint.hide()
 	tracker.profile.save()
+
+
+## Les organites que la lignée a portés, pour la couche des organes de la Strate.
+func _note_organs() -> void:
+	if _world == null:
+		return
+	var lineage: Dictionary = _world.source().call("lineage")
+	if lineage.is_empty():
+		return
+	for item: Dictionary in _world.source().call("cell_organelles", lineage["recipe"]):
+		var counter := "organ.%d" % item["kind"]
+		if tracker.profile.count(counter) == 0:
+			count(counter)
 
 
 ## Un fait de l'âge de la créature.
@@ -195,6 +209,8 @@ func _exit_tree() -> void:
 
 
 func _on_event(event: Dictionary) -> void:
+	if event["type"] == World.TIER_UP or event["type"] == World.DRAFTED:
+		_note_organs()
 	var rival := false
 	if event["type"] == World.DIED:
 		rival = _world.seen_cell(event["id"]).get("owner", 0) != 0

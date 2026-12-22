@@ -12,6 +12,8 @@ const Colony := preload("res://ui/colony.gd")
 const VesicleButton := preload("res://ui/vesicle_button.gd")
 const CoreSample := preload("res://ui/strate/core_sample.gd")
 const Medal := preload("res://ui/strate/medal.gd")
+const Finds := preload("res://game/progress/finds.gd")
+const PARURES := 3
 const SHADE := Color(0.03, 0.07, 0.08, 0.94)
 const PALE := Color(0.95, 0.97, 0.94)
 const TOP := 150.0
@@ -29,6 +31,10 @@ var _title := Label.new()
 var _title_button: VesicleButton
 var _stats := Label.new()
 var _detail: Label
+var _layer := PARURES
+var _tabs: Array[VesicleButton] = []
+var _rows: Array = []
+var _names: Array = []
 var _focus: String = Catalog.DEPOSITS[0]["id"]
 
 
@@ -53,10 +59,12 @@ func _init(tracker: Tracker) -> void:
 	add_child(_side)
 	_side.position = Vector2(1410.0, TOP)
 	_build_side()
+	var keys := _pale("LB et RB, ou Page haut et bas : changer de couche", &"Small", Vector2(90.0, 1030.0))
+	add_child(keys)
 	var upcoming := PackedStringArray()
 	for next in Catalog.NEXT.slice(0, 3):
 		upcoming.append("%s : %s" % [next["name"], next["hint"]])
-	_detail = _pale("Bientôt\n" + "\n".join(upcoming), &"Detail", Vector2(610.0, 900.0))
+	_detail = _pale("Bientôt\n" + "\n".join(upcoming), &"Detail", Vector2(610.0, 916.0))
 	add_child(_detail)
 	hide()
 
@@ -74,9 +82,35 @@ func open() -> void:
 	_side.show()
 	_list.show()
 	_refresh()
-	_buttons[_focus].grab_focus()
+	_buttons[_focus if _layer == PARURES else Catalog.DEPOSITS[0]["id"]].grab_focus()
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, Membrane.seconds(0.25))
+
+
+## Feuillette les couches à la manette et au clavier.
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	var turn := 0
+	if event is InputEventJoypadButton and event.pressed:
+		if event.button_index == JOY_BUTTON_LEFT_SHOULDER:
+			turn = -1
+		elif event.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+			turn = 1
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_PAGEUP:
+			turn = -1
+		elif event.keycode == KEY_PAGEDOWN:
+			turn = 1
+	if turn != 0:
+		_show_layer(posmod(_layer + turn, Catalog.LAYERS.size()))
+		_rows[0].grab_focus()
+		get_viewport().set_input_as_handled()
+
+
+func _show_layer(layer: int) -> void:
+	_layer = layer
+	_refresh()
 
 
 func close() -> void:
@@ -97,9 +131,17 @@ func _pale(words: String, role: StringName, at: Vector2) -> Label:
 
 func _build_list() -> void:
 	_list.add_theme_constant_override("separation", 9)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 10)
+	_list.add_child(tabs)
+	for layer in Catalog.LAYERS.size():
+		var tab := VesicleButton.new(Catalog.LAYERS[layer], &"", 54.0)
+		tab.custom_minimum_size.x = 120.0
+		tab.pressed.connect(_show_layer.bind(layer))
+		_tabs.append(_list.add_button(tab, tabs))
 	for deposit in Catalog.DEPOSITS:
 		var id: String = deposit["id"]
-		var button := VesicleButton.new("", &"", 73.0)
+		var button := VesicleButton.new("", &"", 68.0)
 		_list.add_button(button)
 		var row := HBoxContainer.new()
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -109,7 +151,7 @@ func _build_list() -> void:
 		row.offset_left = 22.0
 		row.offset_right = -26.0
 		var medal := Medal.new()
-		medal.custom_minimum_size = Vector2(68.0, 68.0)
+		medal.custom_minimum_size = Vector2(62.0, 62.0)
 		medal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(medal)
 		var lines := VBoxContainer.new()
@@ -130,6 +172,8 @@ func _build_list() -> void:
 		state.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(state)
 		_buttons[id] = button
+		_rows.append(button)
+		_names.append(title)
 		_states[id] = [how, state]
 		_medals[id] = medal
 		button.focus_entered.connect(_on_focus.bind(id))
@@ -161,14 +205,30 @@ func _build_side() -> void:
 
 func _refresh() -> void:
 	var profile := _tracker.profile
-	var gained := 0
-	for deposit in Catalog.DEPOSITS:
+	var all := []
+	for layer in Catalog.LAYERS.size():
+		all.append(Finds.of(layer, profile))
+	var finds: Array = all[_layer]
+	for i in Catalog.DEPOSITS.size():
+		var deposit: Dictionary = Catalog.DEPOSITS[i]
 		var id: String = deposit["id"]
-		var won: bool = profile.unlocked.has(id)
-		gained += 1 if won else 0
-		_medals[id].show_deposit(id, won)
+		var button: VesicleButton = _rows[i]
+		button.visible = i < finds.size()
+		if not button.visible:
+			continue
+		var medal: Medal = _medals[id]
 		var how: Label = _states[id][0]
 		var state: Label = _states[id][1]
+		var title: Label = _names[i]
+		var won: bool = finds[i]["won"]
+		if _layer != PARURES:
+			medal.show_find(finds[i]["tone"], won)
+			title.text = finds[i]["name"] if won or _layer == 4 else "???"
+			how.text = finds[i]["how"]
+			state.text = "Trouvé" if won else "À deviner"
+			continue
+		title.text = deposit["name"]
+		medal.show_deposit(id, won)
 		if won:
 			how.text = deposit["reward"]
 			state.text = "Portée" if profile.prefs.get(deposit["slot"], "") == id else "Obtenue"
@@ -176,15 +236,11 @@ func _refresh() -> void:
 			how.text = deposit["how"]
 			var need := _tracker.need(deposit)
 			state.text = "%d / %d" % [mini(_tracker.best(deposit), need), need]
-	_percent.text = (
-		"%d %% de complétion   %s sur %d dans cette version"
-		% [
-			roundi(100.0 * gained / Catalog.DEPOSITS.size()),
-			Catalog.many(gained, "dépôt"),
-			Catalog.DEPOSITS.size()
-		]
-	)
-	_core.show_state(profile.unlocked, _focus)
+	for layer in _tabs.size():
+		_tabs[layer].modulate = Color.WHITE if layer == _layer else Color(1, 1, 1, 0.55)
+	_detail.visible = _layer == PARURES
+	_percent.text = "%d %% de la Strate mise au jour" % Finds.percent(profile)
+	_core.show_state(profile.unlocked, _focus if _layer == PARURES else "", all, _layer)
 	_mine.wear(
 		profile.prefs.get("sheen", ""),
 		profile.prefs.get("motif", ""),
@@ -229,13 +285,15 @@ func _life_stats() -> String:
 
 
 func _on_focus(id: String) -> void:
+	if _layer != PARURES:
+		return
 	_focus = id
-	_core.show_state(_tracker.profile.unlocked, _focus)
+	_refresh()
 
 
 func _wear(id: String) -> void:
 	var profile := _tracker.profile
-	if not profile.unlocked.has(id):
+	if _layer != PARURES or not profile.unlocked.has(id):
 		return
 	var slot: String = Catalog.find(id)["slot"]
 	# Une chaîne « none » retient le choix de ne rien porter.

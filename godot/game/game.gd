@@ -510,6 +510,7 @@ func _reshape(recipe: PackedByteArray, pocket: Array) -> void:
 	var lineage: Dictionary = _world.source().call("lineage")
 	_pocket = pocket
 	_kyste_tier = int(lineage["tier"])
+	_progress.count("kyste")
 	_sound.play_event("place_organelle")
 	if _world.source().has_method("send_reshape"):
 		_world.source().call("send_reshape", recipe)
@@ -731,6 +732,7 @@ func _enter_shore(state: Dictionary, ebb: Node = null) -> void:
 	await _clear_age()
 	_curtain.color = Color(0.0, 0.0, 0.0, 0.0)
 	state["site"] = _site
+	_progress.count("place.%s" % _site)
 	_shore = load(SHORE).new()
 	_shore.state = state
 	_shore.options = _options
