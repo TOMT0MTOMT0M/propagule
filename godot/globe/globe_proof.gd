@@ -186,14 +186,14 @@ func _build_interface() -> void:
 	_card.chosen.connect(_confirm)
 	var title := Caption.new()
 	title.position = Vector2(300.0, 40.0)
-	title.add_line(_words("Où naître ?", 44))
-	title.add_line(_words("La Terre, vers l'an 6200", 21))
+	title.add_line(_words("Où naître ?", 44, &"ScreenTitle"))
+	title.add_line(_words("La Terre, vers l'an 6200", 21, &"CardTitle"))
 	layer.add_child(title)
-	title.set_density(0.25)
+	title.set_density(0.42)
 	var help := "Glisser ou stick : tourner     Molette ou gâchettes : approcher"
 	help += "     ◄ ► : site suivant     N ou Y : jour et nuit"
 	var foot := Caption.new()
-	foot.add_line(_words(help, 17))
+	foot.add_line(_words(help, 17, &"Small"))
 	foot.anchor_left = 0.5
 	foot.anchor_right = 0.5
 	foot.anchor_top = 1.0
@@ -201,7 +201,7 @@ func _build_interface() -> void:
 	foot.offset_top = -92.0
 	foot.offset_bottom = -92.0
 	layer.add_child(foot)
-	foot.set_density(0.25)
+	foot.set_density(0.42)
 
 
 ## Ombre très douce dans un coin : le texte reste lisible devant les nuages.
@@ -223,9 +223,10 @@ func _veil(corner: Vector2, reach: Vector2) -> TextureRect:
 
 
 ## Une ligne de légende, que la vésicule (`ui/caption.gd`) centre et encre.
-func _words(words: String, tall: int) -> Label:
+func _words(words: String, tall: int, kind: StringName) -> Label:
 	var made := Label.new()
 	made.text = words
+	made.theme_type_variation = kind
 	made.add_theme_font_size_override("font_size", tall)
 	return made
 
