@@ -338,9 +338,34 @@ void fragment() {
 		float dark = smoothstep(0.48, 0.20, blot);
 		color *= mix(vec3(1.0), vec3(1.13, 1.02, 0.87), dry) * mix(vec3(1.0), vec3(0.76, 0.79, 0.82), dark);
 		rough = clamp(rough + 0.08 * dry - 0.14 * dark, 0.0, 1.0);
+		// Roche nue des versants : coulures d'eau sombres dans le sens de la chute, patine claire
+		// par plaques, mousse dans les creux humides. Bruits seuls, aucune lecture de texture.
+		float bare = crag * part[2] / total;
+		if (bare > 0.05) {
+			// Two fixed fields (fall along z, fall along x), blended as values: blending the
+			// coordinates instead drew contour rings wherever the facing turned.
+			vec2 sway = vec2(tone_noise(world.xz * 0.37), tone_noise(world.zx * 0.37 + 5.0)) * 1.6;
+			vec2 run_z = vec2(world.x + sway.x, world.y);
+			vec2 run_x = vec2(world.z + sway.y, world.y);
+			float streak = mix(
+					tone_noise(run_z * vec2(1.5, 0.26)) * 0.7 + tone_noise(run_z * vec2(4.3, 0.7) + 13.0) * 0.3,
+					tone_noise(run_x * vec2(1.5, 0.26)) * 0.7 + tone_noise(run_x * vec2(4.3, 0.7) + 13.0) * 0.3, facing);
+			float source = mix(tone_noise(run_z * vec2(0.33, 0.11) + 40.0), tone_noise(run_x * vec2(0.33, 0.11) + 40.0), facing);
+			float seep = smoothstep(0.52, 0.70, streak) * smoothstep(0.42, 0.62, source) * bare;
+			float patina = smoothstep(0.30, 0.72, tone_noise(world.xz * 0.5 + world.y * 0.4 + 9.0));
+			color *= mix(vec3(1.0), mix(vec3(0.94, 0.95, 0.98), vec3(1.34, 1.27, 1.14), patina), bare * (1.0 - seep));
+			color *= mix(vec3(1.0), vec3(0.52, 0.55, 0.59), seep);
+			rough = clamp(rough - 0.30 * seep, 0.0, 1.0);
+			float cup = smoothstep(0.42, 0.16, skins[2].h);
+			float damp_patch = smoothstep(0.48, 0.64, draped_noise(at, share, 1.7, 23.0) * 0.6 + draped_noise(at, share, 5.3, 3.0) * 0.4 + seep * 0.25);
+			float tuft = cup * damp_patch * bare * (1.0 - smoothstep(0.95, 1.35, rise));
+			color = mix(color, vec3(0.085, 0.115, 0.040) * site_moss * (0.7 + 0.6 * tone_noise(at.xz * 23.0)), tuft * 0.85);
+			rough = mix(rough, 0.95, tuft * 0.8);
+		}
 		// Normales de détail : un grain fin, tourné contre la matière, fondu avec la distance.
 		if (hex_tiling && dist < 8.0) {
-			float close = smoothstep(8.0, 2.0, dist);
+			// Fades out where the projection flips (steep = 0.5): the flip drew a sharp contour line.
+			float close = smoothstep(8.0, 2.0, dist) * smoothstep(0.0, 0.14, abs(steep - 0.5));
 			int grit = part[2] > total * 0.5 ? 2 : (part[3] > total * 0.4 ? 3 : 4);
 			const mat2 SKEW = mat2(vec2(0.342, 0.940), vec2(-0.940, 0.342));
 			float side = step(0.5, steep);

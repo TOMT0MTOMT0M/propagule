@@ -126,3 +126,19 @@ Limites : pas d'auto-ombre portée vers le soleil (il faudrait toucher `surface_
 ## Glace : bleue seulement en épaisseur (22/12 au soir)
 
 `landscape/shaders/ice.gdshader` (nouveau), `matter.gd` (`ice()` rend un `ShaderMaterial`, bruit 512² fabriqué une fois), `shelter.gd` (uniforme `foot`), `features.gd` (teintes du front par exp(−k·L)). D'après `docs/references/science-du-monde.md` §4.2 : la glace absorbe le rouge (0,28 /m), peu le vert (0,052 /m), presque pas le bleu (0,005 /m). La surface exposée est blanc-gris, mate, salie vers le bas ; le bleu n'apparaît que là où la lumière traverse de l'épaisseur : envers de la voûte, tranches, encoche du pied, creux, fentes. Pas de transparence ni de passe en plus ; environ 6 lectures par pixel de glace, comme avant ; temps d'image non mesuré. Planche : `out/essaim/dir-monde/glace-bleue/paire-glace.png`. **Limites** : encoche du pied un peu turquoise, petits blocs mouchetés, intérieur de la voûte très sombre, front du fond encore facetté et rayé.
+
+## Roche nue des versants : coulures, patine, mousse des creux (22/12, second chantier du soir)
+
+Depuis le lot des 30°, la roche des versants était une grande surface sombre et uniforme. Dans `terrain.gdshader`, juste après les taches d'un à deux mètres, un bloc ne s'applique qu'à la roche nue (`bare` = part de roche × `crag`) :
+
+- **Coulures d'eau** : traînées sombres et un peu lustrées (rugosité − 0,30), fines en travers et longues dans le sens de la chute, qui ne partent que de certaines zones (`source`). Deux champs fixes (chute selon z, chute selon x) mélangés en valeur par `facing` ; mélanger les coordonnées dessinait des anneaux de niveau.
+- **Patine** : plaques claires et chaudes (jusqu'à × 1,34) contre plaques froides (× 0,94).
+- **Mousse des creux** : là où la hauteur de la texture de roche est basse (`skins[2].h`), par plaques humides, jusqu'à ~50° ; aucune matière meuble.
+
+Coût : une quinzaine de bruits calculés par pixel de roche nue, aucune lecture de texture ; non mesuré en temps d'image. Régler : seuils de `seep` (densité des coulures), bornes de `patina`, seuils de `cup` et `damp_patch` (mousse).
+
+Le grain de détail de près s'efface là où la projection bascule du dessus au côté (`steep` = 0,5) : la bascule est un saut net.
+
+**L'arc net en bas à droite de `brine-versant.png` n'est pas une tache** : c'est la silhouette d'une bosse du relief devant le sol qui la suit, en segments droits (arêtes du maillage). Preuve : `out/essaim/dir-monde/sol-soir/tmp/arc4.png`. Il faudrait un maillage de terrain plus fin de près ; non fait.
+
+Paires : `out/essaim/dir-monde/sol-soir/paires/versant-vivant.png`, `travers-vivant.png`. Gain modeste au crépuscule ; à revoir en plein jour.
