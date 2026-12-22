@@ -50,9 +50,15 @@ static func water_y(z: float) -> float:
 	return 0.003 * z
 
 
-func build(bake: RefCounted, layers: Texture2DArray, detail: Texture2DArray) -> void:
+## `pause` (facultatif, coroutine) est appelé trois fois, entre les gros morceaux, pour que
+## l'écran de chargement vive ; sans lui, tout se fait d'un bloc.
+func build(bake: RefCounted, layers: Texture2DArray, detail: Texture2DArray, pause := Callable()) -> void:
 	var far: Array = bake.terrain(FAR_RES, FAR_SIZE, 1400, 0.02, 0.11, PackedByteArray(), 1, 1.0)
+	if pause.is_valid():
+		await pause.call()
 	var near: Array = bake.terrain(NEAR_RES, NEAR_SIZE, 420, 0.00009, 0.0, far[0], FAR_RES, FAR_SIZE)
+	if pause.is_valid():
+		await pause.call()
 	_far = far[0].to_float32_array()
 	_far_extra = far[1].to_float32_array()
 	_near = near[0].to_float32_array()
@@ -70,6 +76,8 @@ func build(bake: RefCounted, layers: Texture2DArray, detail: Texture2DArray) -> 
 	far_material = _material(far_a, far_b, FAR_SIZE, layers, detail)
 	far_material.set_shader_parameter("far_ground", true)
 	far_material.set_shader_parameter("hole_half", NEAR_SIZE * 0.5)
+	if pause.is_valid():
+		await pause.call()
 	var fine := _grid(CHUNK, 128, 0.6)
 	var coarse := _grid(CHUNK, 32, 1.5)
 	var count := int(NEAR_SIZE / CHUNK)

@@ -2,6 +2,8 @@ extends Node3D
 ## Preuve de rendu : un méandre en fin de journée, quelques millénaires après nous.
 ## Arguments après `--` : `--quality=0..3`, `--shots=dossier` (trois captures puis sortie).
 ## Essais de météo : 7 sec, 8 pluie, 9 neige, 0 vent et crue ; ou `--weather=pluie`.
+## Chargement : seule dans l'arbre, la scène se construit d'un bloc. Un parent qui a un écran de
+## chargement pose `deferred_build = true` AVANT `add_child`, puis appelle `build_steps(loader)`.
 ## Touches : 1 à 4 pour la qualité, + et - (ou Page haut et bas) pour la taille, Échap pour libérer la souris.
 
 const GpuBake := preload("gpu_bake.gd")
@@ -30,12 +32,47 @@ const SKY_SHARED := [
 ]
 
 const PROFILES := [
-	{"name": "bas", "contact": false, "scale": 0.5, "sdfgi": false, "ssil": false, "ssao": false, "fog": false, "shadow": 2048, "reach": 110.0, "density": 0.40, "spread": 0.65, "blades": false, "rays": 0, "dof": false},
-	{"name": "moyen", "contact": true, "scale": 0.59, "sdfgi": false, "ssil": false, "ssao": true, "fog": true, "shadow": 2048, "reach": 150.0, "density": 0.65, "spread": 0.8, "blades": false, "rays": 14, "dof": false},
-	{"name": "eleve", "contact": true, "scale": 0.67, "sdfgi": true, "ssil": false, "ssao": true, "fog": true, "shadow": 4096, "reach": 190.0, "density": 0.85, "spread": 1.0, "blades": true, "rays": 22, "dof": true},
-	{"name": "ultra", "contact": true, "scale": 1.0, "sdfgi": true, "ssil": true, "ssao": true, "fog": true, "shadow": 8192, "reach": 240.0, "density": 1.0, "spread": 1.25, "blades": true, "rays": 32, "dof": true},
+	{"name": "bas", "contact": false, "scale": 0.5, "sdfgi": false, "ssil": false, "ssao": false, "fog": false, "shadow": 2048, "reach": 110.0, "density": 0.40, "spread": 0.65, "blades": false, "rays": 0, "dof": false, "hex_tiling": false, "sky_reflection": false},
+	{"name": "moyen", "contact": true, "scale": 0.59, "sdfgi": false, "ssil": false, "ssao": true, "fog": true, "shadow": 2048, "reach": 150.0, "density": 0.65, "spread": 0.8, "blades": false, "rays": 14, "dof": false, "hex_tiling": true, "sky_reflection": true},
+	{"name": "eleve", "contact": true, "scale": 0.67, "sdfgi": true, "ssil": false, "ssao": true, "fog": true, "shadow": 4096, "reach": 190.0, "density": 0.85, "spread": 1.0, "blades": true, "rays": 22, "dof": true, "hex_tiling": true, "sky_reflection": true},
+	{"name": "ultra", "contact": true, "scale": 1.0, "sdfgi": true, "ssil": true, "ssao": true, "fog": true, "shadow": 8192, "reach": 240.0, "density": 1.0, "spread": 1.25, "blades": true, "rays": 32, "dof": true, "hex_tiling": true, "sky_reflection": true},
 ]
 
+## Les clés de `PROFILES` que le joueur peut régler une à une (`VideoSettings.value`), dans
+## l'ordre d'affichage. `type` : bool, int ou float ; bornes `min`/`max`/`step` ou `choices`.
+const OPTIONS := [
+	{"key": "shadow", "label": "Finesse des ombres", "type": "int", "choices": [2048, 4096, 8192]},
+	{"key": "reach", "label": "Portée des ombres", "type": "float", "min": 80.0, "max": 300.0, "step": 10.0},
+	{"key": "contact", "label": "Ombres de contact", "type": "bool"},
+	{"key": "ssao", "label": "Ombrage des creux", "type": "bool"},
+	{"key": "sdfgi", "label": "Lumière rebondie", "type": "bool"},
+	{"key": "ssil", "label": "Lumière indirecte proche", "type": "bool"},
+	{"key": "fog", "label": "Brume en volume", "type": "bool"},
+	{"key": "density", "label": "Densité de l'herbe", "type": "float", "min": 0.25, "max": 1.0, "step": 0.05},
+	{"key": "spread", "label": "Portée de l'herbe", "type": "float", "min": 0.5, "max": 1.35, "step": 0.05},
+	{"key": "blades", "label": "Ombres de l'herbe", "type": "bool"},
+	{"key": "hex_tiling", "label": "Sol sans motifs répétés", "type": "bool"},
+	{"key": "rays", "label": "Reflets du paysage dans l'eau", "type": "int", "min": 0, "max": 32, "step": 2},
+	{"key": "sky_reflection", "label": "Ciel reflété dans l'eau", "type": "bool"},
+	{"key": "dof", "label": "Flou de distance", "type": "bool"},
+]
+
+## Étapes de construction, dans l'ordre : identifiant, libellé, poids (dixièmes de seconde), méthode.
+const STAGES := [
+	[&"shore.matter", "Les matières", 4.0, &"_stage_matter"],
+	[&"shore.ground", "Le relief", 11.0, &"_stage_ground"],
+	[&"shore.rocks", "Les roches et les ruines", 19.0, &"_stage_rocks"],
+	[&"shore.clouds", "Le ciel", 1.0, &"_stage_clouds"],
+	[&"shore.trees", "L'herbe et les arbres", 18.0, &"_stage_cover"],
+	[&"shore.water", "La lumière et l'eau", 2.0, &"_stage_water"],
+	[&"shore.place", "Le lieu", 9.0, &"_stage_features"],
+	[&"shore.river", "La rivière", 3.0, &"_stage_river"],
+	[&"shore.undergrowth", "Le sous-bois", 4.0, &"_stage_undergrowth"],
+	[&"shore.weather", "Le temps qu'il fait", 4.0, &"_stage_weather"],
+]
+
+## Vrai : `_ready` ne construit rien, le parent appellera `build_steps`. À poser avant `add_child`.
+var deferred_build := false
 var ground: Node3D
 var _cover: Node3D
 var _remains: Node3D
@@ -59,14 +96,57 @@ var _splash: Node3D
 var _dome: ShaderMaterial
 var _haze: ShaderMaterial
 var _weather := "sec"
+## Gardés d'une étape de construction à l'autre.
+var _bake: RefCounted
+var _solids: Array = []
+var _plants: Array = []
+var _clouds: ImageTexture
+var _quality := 2
+var _measured := PackedStringArray()
+var _started := 0
+var _start := 0.0
+## Pas de calcul GPU (sans fenêtre) : les étapes suivantes ne font rien.
+var _blind := false
+var _hex := true
+var _den: Node3D
 
 
 func _ready() -> void:
-	var quality := 2
-	var measured := PackedStringArray()
+	if deferred_build:
+		return
+	# D'un bloc : aucune étape n'attend, sauf les imposteurs du couvert (deux images).
+	for stage: Array in STAGES:
+		await _run_stage(null, stage[3])
+
+
+## Construction par étapes pour un écran de chargement (`deferred_build` posé avant `add_child`).
+## `is_built()` / `_profile` ne deviennent vrais qu'à la dernière étape.
+func build_steps(loader: BakeLoader) -> void:
+	if not deferred_build:
+		push_error("LANDSCAPE: build_steps needs deferred_build set before add_child")
+		return
+	for stage: Array in STAGES:
+		loader.add_step(stage[0], stage[1], stage[2], _run_stage.bind(stage[3]))
+
+
+## `step` est nul quand la scène se construit seule.
+func _run_stage(step: BakeStep, method: StringName) -> void:
+	if not _blind:
+		await call(method, step)
+
+
+## Rend la main le temps d'une image, à l'intérieur d'une étape ; sans effet hors chargement.
+func _breathe(step: BakeStep) -> void:
+	if step != null:
+		step.advance()
+		await get_tree().process_frame
+
+
+func _read_arguments() -> void:
+	_quality = -1
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--quality="):
-			quality = clampi(int(argument.trim_prefix("--quality=")), 0, 3)
+			_quality = clampi(int(argument.trim_prefix("--quality=")), 0, 3)
 		elif argument.begins_with("--shots="):
 			_shots = argument.trim_prefix("--shots=")
 		elif argument.begins_with("--scale="):
@@ -76,62 +156,111 @@ func _ready() -> void:
 		elif argument.begins_with("--weather="):
 			_weather = argument.trim_prefix("--weather=")
 		elif argument.begins_with("--bench="):
-			measured = argument.trim_prefix("--bench=").split(",")
-	var started := Time.get_ticks_msec()
+			_measured = argument.trim_prefix("--bench=").split(",")
+	if _quality < 0:
+		_quality = VideoSettings.preset_index()
+
+
+func _elapsed() -> int:
+	return Time.get_ticks_msec() - _started
+
+
+func _stage_matter(step: BakeStep) -> void:
+	_read_arguments()
+	_started = Time.get_ticks_msec()
 	Place.choose(_find_site())
 	print("LANDSCAPE: place %s" % Place.id)
 	# Les globaux de la météo avant tout shader qui les lit.
 	WeatherHook.ensure()
-	var bake := GpuBake.new()
-	if not bake.is_ready():
+	_bake = GpuBake.new()
+	if not _bake.is_ready():
 		print("LANDSCAPE: no compute device (headless?), nothing to draw")
+		_blind = true
 		return
-	var solids: Array = bake.texture_arrays(0, 9, 1024, "mat", [0, 2, 3, 4, 5, 7])
-	var plants: Array = bake.texture_arrays(16, 6, 1024, "leaf", [0, 1, 2, 3, 4, 5])
-	print("LANDSCAPE: textures %d ms" % (Time.get_ticks_msec() - started))
+	if step != null:
+		step.set_total(2)
+	_solids = _bake.texture_arrays(0, 9, 1024, "mat", [0, 2, 3, 4, 5, 7])
+	await _breathe(step)
+	_plants = _bake.texture_arrays(16, 6, 1024, "leaf", [0, 1, 2, 3, 4, 5])
+	print("LANDSCAPE: textures %d ms" % _elapsed())
+
+
+func _stage_ground(step: BakeStep) -> void:
 	ground = Ground.new()
 	add_child(ground)
 	ground.mounds = Remains.mounds()
 	trail = Trail.new()
 	add_child(trail)
-	ground.build(bake, solids[0], solids[1])
-	print("LANDSCAPE: ground %d ms" % (Time.get_ticks_msec() - started))
+	var pause := Callable()
+	if step != null:
+		step.set_total(4)
+		pause = _breathe.bind(step)
+	await ground.build(_bake, _solids[0], _solids[1], pause)
+	print("LANDSCAPE: ground %d ms" % _elapsed())
+
+
+func _stage_rocks(_step: BakeStep) -> void:
 	_remains = Remains.new()
 	add_child(_remains)
-	_remains.setup(ground, solids[0], solids[1])
-	_remains.build(bake, plants[0], plants[1])
-	print("LANDSCAPE: solids %d ms" % (Time.get_ticks_msec() - started))
+	_remains.setup(ground, _solids[0], _solids[1])
+	await _remains.build(_bake, _plants[0], _plants[1])
+	print("LANDSCAPE: solids %d ms" % _elapsed())
+
+
+func _stage_clouds(_step: BakeStep) -> void:
 	var toward := Basis.from_euler(Vector3(deg_to_rad(-SUN_HEIGHT), PI + deg_to_rad(SUN_TURN), 0.0)).z
-	var dome: ImageTexture = bake.clouds(1536, toward)
-	print("LANDSCAPE: clouds %d ms" % (Time.get_ticks_msec() - started))
-	bake.dispose()
+	_clouds = _bake.clouds(1536, toward)
+	print("LANDSCAPE: clouds %d ms" % _elapsed())
+	_bake.dispose()
+	_bake = null
+
+
+func _stage_cover(_step: BakeStep) -> void:
 	_cover = Cover.new()
 	add_child(_cover)
-	await _cover.build(ground, trail, plants[0], plants[1], _remains.material(7, 0.8, 0.45, 0.0, 0.25, 0.8))
-	print("LANDSCAPE: cover %d ms" % (Time.get_ticks_msec() - started))
+	await _cover.build(ground, trail, _plants[0], _plants[1], _remains.material(7, 0.8, 0.45, 0.0, 0.25, 0.8))
+	print("LANDSCAPE: cover %d ms" % _elapsed())
+
+
+func _stage_water(step: BakeStep) -> void:
 	var skin := ShaderMaterial.new()
 	skin.shader = load("res://landscape/shaders/creature.gdshader")
-	skin.set_shader_parameter("layers", solids[0])
-	skin.set_shader_parameter("layer_detail", solids[1])
+	skin.set_shader_parameter("layers", _solids[0])
+	skin.set_shader_parameter("layer_detail", _solids[1])
 	_skin = skin
 	walker = Walker.new()
 	add_child(walker)
 	walker.setup(ground, _remains.blockers, skin)
 	walker.trail = trail
-	_light(dome)
-	_add_water(solids[0], solids[1])
-	var features := Features.new()
+	# Entre deux étapes, la doublure ne bouge pas tant qu'elle n'est pas posée.
+	if step != null:
+		walker.process_mode = Node.PROCESS_MODE_DISABLED
+	_light(_clouds)
+	_add_water(_solids[0], _solids[1])
+
+
+func _stage_features(_step: BakeStep) -> void:
+	var features: Node3D = Features.new()
 	add_child(features)
-	features.build(self)
-	var start: float = ground.river_x(1.0) + ground.river_half(1.0) + 2.4
+	await features.build(self)
+
+
+func _stage_river(_step: BakeStep) -> void:
+	_start = ground.river_x(1.0) + ground.river_half(1.0) + 2.4
 	river = River.new()
 	add_child(river)
-	river.build(ground, _remains.rocks, _remains.material(2, 1.4, 0.3, 0.2, 0.03, 0.9))
+	await river.build(ground, _remains.rocks, _remains.material(2, 1.4, 0.3, 0.2, 0.03, 0.9))
 	_water.set_shader_parameter("flow_map", river.texture)
+
+
+func _stage_undergrowth(_step: BakeStep) -> void:
 	undergrowth = Undergrowth.new()
 	add_child(undergrowth)
-	undergrowth.build(ground, _cover, _remains, Vector2(start, 1.0))
-	print("LANDSCAPE: river and undergrowth %d ms, %d edibles" % [Time.get_ticks_msec() - started, undergrowth.edibles.size()])
+	await undergrowth.build(ground, _cover, _remains, Vector2(_start, 1.0))
+	print("LANDSCAPE: river and undergrowth %d ms, %d edibles" % [_elapsed(), undergrowth.edibles.size()])
+
+
+func _stage_weather(_step: BakeStep) -> void:
 	weather = WeatherHook.new()
 	add_child(weather)
 	weather.changed.connect(_on_weather)
@@ -144,22 +273,30 @@ func _ready() -> void:
 	falling.site = "marais_affaisse"
 	falling.automatic = false
 	add_child(falling)
-	falling.set_ground(ground.height, Vector2(start, 1.0), 96.0)
+	falling.set_ground(ground.height, Vector2(_start, 1.0), 96.0)
 	weather.sky = falling
-	walker.place(start, 1.0, 0.12)
-	set_quality(quality)
+	walker.process_mode = Node.PROCESS_MODE_INHERIT
+	walker.place(_start, 1.0, 0.12)
+	set_quality(_quality)
 	set_creature_scale(layers.scale)
 	weather.apply(_weather)
 	var riffle := Vector3(ground.river_x(1.5), ground.water_y(1.5) - 0.05, 1.5)
 	print("LANDSCAPE: flow_at riffle %s" % flow_at(riffle))
-	print("LANDSCAPE: ready %d ms, quality %s" % [Time.get_ticks_msec() - started, PROFILES[quality].name])
+	print("LANDSCAPE: ready %d ms, quality %s" % [_elapsed(), PROFILES[_quality].name])
 	if not _shots.is_empty():
 		_begin_shots()
-	elif not measured.is_empty():
+	elif not _measured.is_empty():
 		var bench := Bench.new()
 		bench.proof = self
-		bench.profiles = measured
+		bench.profiles = _measured
 		add_child(bench)
+
+
+func _exit_tree() -> void:
+	if _bake != null:
+		_bake.dispose()
+		_bake = null
+	RenderingServer.gi_set_use_half_resolution(ProjectSettings.get_setting("rendering/global_illumination/gi/use_half_resolution", false))
 
 
 ## Le lieu de naissance : donné par la rive qui nous porte, sinon par `--site=<id>`.
@@ -177,15 +314,27 @@ func _find_site() -> StringName:
 ## Le gîte propre au lieu : `den.gd` ne pose alors pas sa dalle.
 func build_shelter(den: Node3D) -> bool:
 	Shelter.build(self, den)
+	_den = den
+	if not _hex:
+		_tile_hex(den)
 	return true
 
 
 func set_quality(index: int) -> void:
-	var profile: Dictionary = PROFILES[index]
-	var view := get_viewport()
-	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2
-	view.scaling_3d_scale = profile.scale
-	view.fsr_sharpness = 0.5
+	# Le préréglage, puis ce que le joueur a réglé lui-même. La netteté de la 3D (`scale`) ne
+	# vient plus d'ici : c'est un réglage à part de `VideoSettings`.
+	var profile: Dictionary = PROFILES[index].duplicate()
+	for option: Dictionary in OPTIONS:
+		var key: String = option.key
+		if VideoSettings.has(key):
+			profile[key] = type_convert(VideoSettings.value(key, profile[key]), typeof(profile[key]))
+	VideoSettings.apply(get_viewport())
+	RenderingServer.gi_set_use_half_resolution(index < 3)
+	if _hex != profile.hex_tiling:
+		_hex = profile.hex_tiling
+		_tile_hex(self)
+		if is_instance_valid(_den):
+			_tile_hex(_den)
 	RenderingServer.directional_shadow_atlas_set_size(profile.shadow, true)
 	_sun.directional_shadow_max_distance = profile.reach
 	_environment.sdfgi_enabled = profile.sdfgi
@@ -195,7 +344,7 @@ func set_quality(index: int) -> void:
 	_lens.dof_blur_far_enabled = profile.dof
 	_lens.dof_blur_near_enabled = profile.dof
 	_water.set_shader_parameter("reflection_steps", profile.rays)
-	_water.set_shader_parameter("sky_reflection", 1.0 if index > 0 else 0.0)
+	_water.set_shader_parameter("sky_reflection", 1.0 if profile.sky_reflection else 0.0)
 	_cover.set_quality(profile.density, profile.spread, profile.blades)
 	_profile = profile
 	# Les ombres de contact du moteur (4.8) remplacent la passe maison quand le réglage de projet est actif.
@@ -206,6 +355,31 @@ func set_quality(index: int) -> void:
 	RenderingServer.environment_set_sdfgi_ray_count(RenderingServer.ENV_SDFGI_RAY_COUNT_8 if index < 3 else RenderingServer.ENV_SDFGI_RAY_COUNT_16)
 	RenderingServer.environment_set_sdfgi_frames_to_update_light(RenderingServer.ENV_SDFGI_UPDATE_LIGHT_IN_8_FRAMES)
 	_reach_changed()
+
+
+## Relit tous les réglages vidéo du joueur (le menu l'appelle après un changement).
+func apply_video() -> void:
+	if not _profile.is_empty():
+		set_quality(VideoSettings.preset_index())
+
+
+## Pose `hex_tiling` sur les matières du sol et des pierres déjà en place sous `root`.
+func _tile_hex(root: Node) -> void:
+	for node in root.find_children("*", "GeometryInstance3D", true, false):
+		var materials: Array = [node.material_override]
+		var mesh: Mesh = null
+		if node is MeshInstance3D:
+			mesh = node.mesh
+		elif node is MultiMeshInstance3D and node.multimesh != null:
+			mesh = node.multimesh.mesh
+		if mesh != null:
+			for surface in mesh.get_surface_count():
+				materials.append(mesh.surface_get_material(surface))
+				if node is MeshInstance3D and node.mesh != null:
+					materials.append(node.get_surface_override_material(surface))
+		for material in materials:
+			if material is ShaderMaterial and material.shader != null and material.shader.resource_path.get_file() in ["terrain.gdshader", "solid.gdshader"]:
+				material.set_shader_parameter("hex_tiling", _hex)
 
 
 ## Taille de la créature, de 0 (6 cm) à 1 (12 m) : allume, éclaircit ou éteint les couches de détail.
@@ -232,7 +406,7 @@ func _reach_changed() -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if _cover != null and event.is_pressed() and not event.is_echo():
+	if not _profile.is_empty() and event.is_pressed() and not event.is_echo():
 		var index: int = event.keycode - KEY_1
 		if index >= 0 and index < PROFILES.size():
 			set_quality(index)
