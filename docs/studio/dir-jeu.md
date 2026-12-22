@@ -1,0 +1,99 @@
+# Tableau de la direction Jeu et interface (`dir-jeu`)
+
+Tenu par la session `dir-jeu`. Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md).
+
+Sources : `docs/ETAT.md`, `docs/CHECKLIST.md`, specs 008 à 010, décisions 40 à 63, `docs/optimisation/reutilisation.md` (les « R n » ci-dessous renvoient à ses numéros).
+
+## État
+
+- 22/12/2026 : tableau écrit à la lecture seule, rien lancé. **Aucun agent de code tant que le producteur n'a pas dit « feu vert »** (quatre agents de l'ancienne organisation écrivent encore).
+- En cours : rien.
+- Fait : rien.
+
+## Cap
+
+Tom va jouer à la main, du menu au deuxième jour. Tout ce qui suit est classé d'après cela : d'abord ce qu'il touchera dans ses vingt premières minutes, ensuite ce qui est écrit et jamais branché, ensuite le neuf. Toute règle nouvelle passe par une spec avant le code.
+
+## Maintenant (dès le feu vert, trois agents, périmètres disjoints)
+
+### Lot 1 — La rive se joue à la main (agent `godot-dev`, Sonnet)
+
+Fichiers : `godot/shore/controls.gd`, `shore_lines.gd`, `shore_stage.gd` (guide seulement : `_say`, `_coach`, `_advise`), `godot/game/guide.gd`, `guide_lines.gd`.
+
+- Touches de la rive réassignables : `controls.gd` passe par `ui/bindings.gd` ; `shore_lines.gd:5` n'écrit plus « E », « Maj », « Espace », « Ctrl » en dur mais lit la touche réelle, clavier et manette.
+- Le guide de la rive dit qu'on peut voler (tenir Bondir) et plonger (Se baisser), seulement si le corps le permet.
+- Un seul guide (R24) : la rive emploie le moteur de `guide.gd` (file, rangs, gestes appris). Si le découpage dépasse le lot, garder au moins les touches réelles et reporter la fusion.
+- Fini quand : réassigner « Courir » dans les options change la touche ET la phrase du guide sur la rive ; capture du guide avec une touche réassignée ; journal sans `SCRIPT ERROR`.
+
+### Lot 2 — Aucun écran à moitié branché, du menu à l'aube (agent `hud-dev`, Sonnet)
+
+Fichiers : `godot/ui/**`, `godot/game/main_menu.gd`, `lineage_pick.gd`, `result_card.gd`, `chips.gd`, `marks.gd`, `spores.gd`, `ebb.gd` (couleurs seulement), `godot/shore/shore_hud.gd`, `brood_view.gd`.
+
+- Parcours de tous les écrans avec une capture chacun (menu, lignées, globe, pause, options, touches, confort, Strate, bilan, Étiage, choix du petit, mort, aube) : chaque bouton mène quelque part ou disparaît ; aucun texte de substitution ; aucune touche fausse.
+- Menu (déc. 49) : Crédits (licences de `THIRD_PARTY.md`), et à la première ouverture on va droit au jeu.
+- Nouvelle lignée : choix de l'allure Calme, Vive, Rude (la règle `Temper` existe, aucun menu) ; le nom attendra.
+- Une couleur par sens (R10) : `DANGER` (rouge-orangé) et `GOAL` (jaune) déclarés dans `ui/membrane.gd`, les trois rouges et trois jaunes y renvoient.
+- Statistiques en pourcentages partout (barres de traits du Kyste, choix du petit, bilan) ; textes relus : courts, tutoiement, pas de jargon.
+- Boucle de qualité : captures 1920×1080 sous `out/essaim/dir-jeu-ecrans/`, le `juge` une fois.
+
+### Lot 3 — Règles écrites, enfin nourries (agent `sim-dev`, Opus ; Rust seul)
+
+Fichiers : `crates/core_sim/**`, `crates/eco_sim/**`. Précédé de la **spec 011** (voir « Specs à écrire »).
+
+- Un seul nom par lieu (R9) : `eco_sim` prend les clés de `globe/sites.gd` (`meltwater_pool`, `chimneys`, `iridescent_slick`, `two_water_lake`) ; tests et empreintes revus.
+- La pluie couvre le bruit des pas (R7) : facteur dans `noise()` (`shore.rs:403`), un test.
+- Le temps agit sur le corps (R18, spec 006) : sol glissant, brouillard, froid, portés en Rust un terme à la fois, en entiers.
+- Affût, Aplomb, tubercules, eau croupie : vérifier que la règle accepte les places fournies par Godot et dire exactement quels champs du pont manquent (`pools`, `open_sky`, `mounds`, `dig`, `foul`).
+- Critères 2, 4 et 7 de la spec 008 : déterminisme sur dix minutes, Coureuse juste et nuit finissable sur 200 graines (un test chacun, pas plus).
+- Sortie : la liste des besoins de pont, à déposer dans `docs/studio/pont.md` pour `dir-technique`.
+
+## Ensuite
+
+| Lot | Quoi | Dépend de |
+|---|---|---|
+| 4 | **Affût et Aplomb visibles**, tubercules et mares croupies posés sur la rive (R14, R15, déc. 63) : jour 2 la maladie et l'Affût, jour 3 la chaleur et l'Aplomb | lot 3 ; corps de `dir-creatures` ; places de `dir-monde` ; pont |
+| 5 | **Kyste** : prix des pièces (spec 012), forme appliquée sans rouvrir l'eau (`send_reshape`, attendu par `game.gd:515`) | pont (`dir-technique`) |
+| 6 | **Chasseurs et espèces minimales par site** (déc. 24) et valeur de la nourriture par site (spec 013) | lot 3 (noms de lieux) |
+| 7 | **Équilibre face au vol** (déc. 58) : coût du battement, guet, ascendances (R6) ; spec 014, puis réglage sur parties automatiques (`flight_pilot.gd`) | `dir-creatures` (vol), pont (`set_updraft`) |
+| 8 | **Écosystème relié** (R31, spec 002) : `eco_sim` peuple la rive, trop chasser raréfie ; spec 015, découpée en tranches | lots 6 et 9 ; `dir-creatures` (génome vers recette) |
+| 9 | **Odeur portée par le vent, pistes** (R16, R17) : spec, puis règle, puis enseignement par le guide | lot 3 |
+| 10 | Caméra unique par état (R23) et `shore_stage.gd` allégé (1 232 lignes) | après que Tom a joué |
+| 11 | Parties automatiques en contrôle (R30) : code de sortie par âge | `dir-technique` (`scripts/verify.sh`) |
+| 12 | Options d'image, vitesse du monde (accessibilité), nom de la lignée, arbre de lignée | lot 2 |
+
+## Plus tard
+
+- Partenaire à la couvée, trois souches, cinq milieux, Disette (déc. 41 et 42).
+- Mort qui coûte ce qui n'a pas été transmis, œuf dormant (déc. 43).
+- Cellule : onze organites sans code (Goûteur, Frange, Nasse…), Cuvette en cinq zones, champs locaux, Souffle du soir, défense par la forme, kyste dormant, grappe.
+- Progression : conditions de déblocage des organites de base, pistes de Lignée, défis par site, carnet, profil tenu par le serveur.
+- Spec 005 (dents, queue, mains, maîtrise), organes reliés aux capacités.
+- Anneau Muet : règle d'irradiation et mémoire dans la sauvegarde. Migrations de sauvegarde.
+- Tempéraments de la cellule chez les bêtes (R32). Âges III à V.
+
+## Specs à écrire (par moi, avant le code du lot)
+
+| N° | Sujet | Pour le lot |
+|---|---|---|
+| 011 | Branchements de la rive : pluie et bruit, temps sur le corps, Affût, Aplomb, tubercules, eau croupie ; clé unique des lieux | 3, 4 |
+| 012 | Kyste : prix, ce qui s'achète, `send_reshape` | 5 |
+| 013 | Espèces, chasseurs et nourriture par site | 6 |
+| 014 | Équilibre d'une créature qui vole | 7 |
+| 015 | `eco_sim` relié à la partie | 8 |
+
+## Demandes aux autres directions
+
+| À | Demande | État |
+|---|---|---|
+| `dir-technique` | Pont : `send_reshape` (cellule) ; envoi de `pools`, `open_sky`, `mounds`, `dig`, `foul` et lecture de l'état `beasts` (rive) ; plus tard `wind` dans `Senses`. Reconstruire la DLL après le lot 3. | à envoyer après le feu vert, détail dans `pont.md` |
+| `dir-creatures` | Deux corps dessinés pour l'Affût et l'Aplomb (recettes existantes, `creature.rs:83`, `:89`), posés là où la règle le dit ; ascendances de `flight/terrain.gd` nourries par le vrai relief (R6). | à envoyer |
+| `dir-monde` | Places des mares (eau croupie), des mottes à tubercules et du ciel ouvert par site, lisibles depuis `landscape/place.gd` ; signaler tout changement de clé de lieu. | à envoyer |
+| `dir-son` | Pas sur la pierre (R8) et voix des deux nouveaux chasseurs quand ils seront visibles. | à envoyer avec le lot 4 |
+
+## Demandes reçues
+
+Aucune.
+
+## Notes au producteur
+
+Aucune pour l'instant (aucun lot fini).
