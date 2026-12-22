@@ -1,0 +1,36 @@
+//! eco_sim — populations, niches et évolution à basse fréquence (niveau L2). Rust pur.
+//!
+//! Le milieu est une grille de zones (colonnes d'ouest en est, rangées de la surface au fond).
+//! Tout ce qui vit est fait de matière, qui circule sans jamais se créer ni se perdre :
+//! nutriments dissous → vivants → restes et matière organique → nutriments. Les seuls échanges
+//! avec l'extérieur sont l'apport, le lessivage et le prélèvement du joueur, tenus dans un bilan
+//! ([`World::matter_balance`]).
+//!
+//! Tout est en entiers ou en virgule fixe Q16 : même graine et mêmes appels, même
+//! [`World::state_hash`] partout.
+//!
+//! ```
+//! use eco_sim::{Params, World};
+//! let mut world = World::new(42, Params::default());
+//! world.advance();
+//! assert_eq!(world.generation(), 1);
+//! assert!(world.living_species().count() >= 3);
+//! ```
+
+#![forbid(unsafe_code)]
+
+mod evolution;
+pub mod fixed;
+pub mod genome;
+mod hash;
+pub mod rng;
+mod step;
+pub mod tree;
+pub mod world;
+
+pub use genome::{Feeding, Genome};
+pub use tree::{SpeciesId, SpeciesRecord};
+pub use world::{Params, World, Zone};
+
+/// À incrémenter dès qu'une règle ou une constante change le déroulement d'une graine.
+pub const MODEL_VERSION: u32 = 1;
