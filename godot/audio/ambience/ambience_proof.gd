@@ -36,10 +36,12 @@ func _run() -> void:
 		return
 	if OS.get_cmdline_user_args().has("lot3"):
 		await _shore_sounds()
+		Bank.shutdown()
 		quit()
 		return
 	if OS.get_cmdline_user_args().has("lot8"):
 		await _body_sounds()
+		Bank.shutdown()
 		quit()
 		return
 	_folder = ProjectSettings.globalize_path("res://").path_join("../out/essaim/son-3")
@@ -287,6 +289,11 @@ func _details_tour(world: Node) -> void:
 	await _wait(6.0)
 	var wind: AudioStreamPlayer = world._players["wind"]
 	print("API: night %.2f, wind pitch %.2f" % [world._night, wind.pitch_scale])
+	world.set_night(0.0)
+	world.set_tension(1.0)
+	await _wait(3.0)
+	print("API: tension %.2f, fond %.0f Hz" % [world._tension, world._bed.cutoff_hz])
+	world.set_tension(0.0)
 
 
 ## `-- lot6` : chaque appel et chaque annonce en WAV, puis 30 s de soir et 30 s de nuit jouées

@@ -229,13 +229,15 @@ func _filtered_noise(
 	var last := mini(first + int(length * rate), frames)
 	var a := _at(amp, 0.0) * gain
 	var damping := 2.0 * (1.0 - clampf(resonance, 0.0, 0.995))
+	# Au-delà de `sqrt(d² + 4) - d`, le filtre diverge près de Nyquist : on reste 10 % dessous.
+	var ceiling := 0.9 * (sqrt(damping * damping + 4.0) - damping)
 	var low := 0.0
 	var mid := 0.0
 	var i := first
 	while i < last:
 		var stop := mini(i + BLOCK, last)
 		var t := float(stop - first) / rate
-		var f := 2.0 * sin(PI * minf(_at(cutoff, t) / rate, 0.16))
+		var f := minf(2.0 * sin(PI * minf(_at(cutoff, t) / rate, 0.16)), ceiling)
 		var a_step := (_at(amp, t) * gain - a) / (stop - i)
 		while i < stop:
 			low += f * mid

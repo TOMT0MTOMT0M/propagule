@@ -12,7 +12,8 @@ extends Node
 ##   lie_down(45.0) ; shake(45.0)      se coucher ; s'ébrouer (masse en kg)
 ##   land(45.0, 4.0) ; brush(2.0)      atterrir (masse, m/s) ; frôler l'herbe haute (m/s)
 ##   set_breath(0.25, 0.15, 0.0)       souffle propre : cycles/s, profondeur, froid
-##   set_night(1.0)                    le fond baisse, la faune s'espace
+##   set_night(1.0)                    le fond baisse et se creuse, la faune s'espace
+##   set_tension(1.0)                  danger : vent et eau se retirent, les voix ressortent
 ##   set_snow_wetness(0.8)             neige lourde au-dessus de 0,5 (lue de la météo si branchée)
 ##   snow_dig(0.6) ; snow_throw(1.0)   neige raclée, neige projetée (force 0..1)
 ##   wing(&"beat", 0.7)                &"beat" au retournement du battement, &"snap" toile tendue
@@ -32,11 +33,13 @@ const Voices := preload("res://audio/ambience/ambience_voices.gd")
 
 const AIR := &"World"
 const RIVER := &"WorldRiver"
+## Le fond d'air : filtré à part pour que la nuit et le danger l'assombrissent sans les voix.
+const BED := &"WorldBed"
 ## Le corps dans l'eau : hors des filtres de l'air, sinon la plongée s'étoufferait elle-même.
 const BODY := &"WorldBody"
 const LOOPS := {
-	"wind": AIR,
-	"leaves": AIR,
+	"wind": BED,
+	"leaves": BED,
 	"river": RIVER,
 	"drizzle": AIR,
 	"downpour": AIR,
@@ -73,6 +76,13 @@ const SHOTS := {
 }
 const NEAR_THUNDER: Array[int] = [0, 1, 4, 5]
 const OPEN_HZ := 16000.0
+const NIGHT_HZ := 3200.0
+const TENSE_HZ := 6000.0
+## Retrait de chaque couche du fond en pleine nuit (dB), et avec le danger.
+const NIGHT_DB := {"wind": -6.0, "leaves": -6.5, "river": -5.5}
+const TENSE_DB := -6.0
+## Accalmies de nuit (dB) : tirées au hasard, elles creusent le fond.
+const LULLS: Array[float] = [0.0, -1.0, -15.0]
 const SUNK_HZ := 650.0
 ## nom : [variantes, volume (dB)]
 const ANIMALS := {
@@ -142,6 +152,11 @@ var _boom := 0.0
 var _breathed := false
 var _night := 0.0
 var _night_goal := 0.0
+var _tension := 0.0
+var _tension_goal := 0.0
+var _lull := 0.0
+var _lull_left := 0.0
+var _bed: AudioEffectLowPassFilter
 var _temperature := 12.0
 var _brush_wait := 0.0
 var _breath_rate := 0.25
@@ -183,6 +198,7 @@ func _ready() -> void:
 		var bus := StringName("WorldFauna%d" % i)
 		_call_filters.append(_far_bus(bus))
 		_call_panners.append(_panner(bus))
+	_bed = _far_bus(BED)
 	_flood = _far_bus(&"WorldFlood")
 	_far_bus(&"WorldSpot")
 	_spot = _panner(&"WorldSpot")
@@ -391,7 +407,9 @@ func _process(delta: float) -> void:
 		_gust_left = randf_range(1.5, 5.0)
 		# Par vent soutenu, les fortes poussées s'entendent passer.
 		if _gust_goal > 1.05 and _wind > 0.45 and randf() < 0.7:
-			_play("gust", AIR, lerpf(-22.0, -13.0, _wind) - 4.0 * _night)
+			var hushed := 9.0 * _night - TENSE_DB * _tension
+			if randf() >= 0.6 * _night:
+				_play("gust", BED, lerpf(-22.0, -13.0, _wind) - hushed)
 	_gust = lerpf(_gust, _gust_goal, 1.0 - exp(-delta * 0.8))
 	var wind := clampf(_wind * _gust, 0.0, 1.2)
 	var near := 0.0 if is_inf(_water) else clampf(1.0 - _water / 60.0, 0.0, 1.0)
@@ -410,11 +428,16 @@ func _process(delta: float) -> void:
 	var fog: float = _event_now.get(&"brume", 0.0)
 	for layer: String in ["wind", "leaves", "river"]:
 		goals[layer] *= 1.0 - 0.6 * fog
-	# La nuit retire au fond : moins fort, plus grave. De jour, rien ne change.
+	# La nuit et le danger retirent au fond. De jour et au calme, rien ne change.
 	_night = lerpf(_night, _night_goal, 1.0 - exp(-delta * 0.4))
-	goals["wind"] *= db_to_linear(-4.5 * _night)
-	goals["leaves"] *= db_to_linear(-5.0 * _night)
-	goals["river"] *= db_to_linear(-3.0 * _night)
+	_tension = lerpf(_tension, _tension_goal, 1.0 - exp(-delta * 2.0))
+	_lull_left -= delta
+	if _lull_left <= 0.0:
+		_lull = LULLS.pick_random()
+		_lull_left = randf_range(2.5, 6.5)
+	for layer: String in NIGHT_DB:
+		var held: float = (NIGHT_DB[layer] + _lull) * _night + TENSE_DB * _tension
+		goals[layer] *= db_to_linear(held)
 	for layer: String in LOOPS:
 		if not _players.has(layer):
 			if goals[layer] <= 0.0:
@@ -434,7 +457,12 @@ func _process(delta: float) -> void:
 	_sunk_hz = lerpf(_sunk_hz, sunk, 1.0 - exp(-delta * 9.0))
 	# La brume fait tomber les aigus, comptés en octaves.
 	_air.cutoff_hz = minf(minf(_snow_hz, _sunk_hz), OPEN_HZ * pow(FOG_HZ / OPEN_HZ, fog))
-	_river.cutoff_hz = minf(lerpf(900.0, 12000.0, near * near), _sunk_hz)
+	var dark := OPEN_HZ * pow(NIGHT_HZ / OPEN_HZ, _night)
+	dark = minf(dark, OPEN_HZ * pow(TENSE_HZ / OPEN_HZ, _tension))
+	_river.cutoff_hz = minf(minf(lerpf(900.0, 12000.0, near * near), _sunk_hz), dark)
+	_bed.cutoff_hz = dark
+	# Grand ouvert, le filtre est coupé : le jour sonne comme avant.
+	AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index(BED), 0, dark < OPEN_HZ - 100.0)
 	_update_animals(delta)
 	_update_events(delta)
 	_update_breath(delta)
@@ -451,7 +479,7 @@ func _update_strikes(delta: float) -> void:
 
 ## Rares, situés, et muets sous la pluie forte, la neige ou le grand vent.
 func _update_animals(delta: float) -> void:
-	var quiet := not animals or _rain > 0.35 or _snow > 0.3 or _wind > 0.75
+	var quiet := not animals or _rain > 0.35 or _snow > 0.3 or _wind > 0.75 or _tension > 0.5
 	for i in range(_calls.size() - 1, -1, -1):
 		_calls[i][0] -= delta
 		if _calls[i][0] > 0.0:
@@ -464,7 +492,7 @@ func _update_animals(delta: float) -> void:
 	if _next_animal > 0.0:
 		return
 	# Irrégulier, et parfois un long silence.
-	_next_animal = randf_range(8.0, 24.0) * (1.0 + 1.2 * _night)
+	_next_animal = randf_range(8.0, 24.0) * (1.0 + 1.8 * _night)
 	if randf() < 0.18:
 		_next_animal += randf_range(25.0, 55.0)
 	# La brume fait taire une bonne part des bêtes.
@@ -497,7 +525,7 @@ func _sound_call(kind: String, variant: int, pan: float, distance: float) -> voi
 		return
 	var spec: Array = CALLERS[kind]
 	var far := clampf(log(distance / spec[1]) / log(spec[2] / spec[1]), 0.0, 1.0)
-	var db: float = spec[0] - 9.0 * far - 3.0 * _night
+	var db: float = spec[0] - 9.0 * far - 1.0 * _night
 	var hz: float = 9000.0 * pow(spec[3] / 9000.0, far)
 	_slot = (_slot + 1) % CALL_SLOTS
 	_call_filters[_slot].cutoff_hz = hz
@@ -643,7 +671,13 @@ func set_breath(rate: float, depth: float, cold: float) -> void:
 	_cold = clampf(cold, 0.0, 1.0)
 
 
-## Nuit 0..1 : le fond baisse et s'assombrit, la faune s'espace et s'éloigne.
+## Danger 0..1 : vent et eau se retirent (-6 dB) et perdent leurs aigus, pour laisser entendre
+## les voix et le cœur. Reste jusqu'au prochain appel.
+func set_tension(level: float) -> void:
+	_tension_goal = clampf(level, 0.0, 1.0)
+
+
+## Nuit 0..1 : le fond baisse, s'assombrit et se creuse, la faune s'espace et s'éloigne.
 func set_night(level: float) -> void:
 	_night_goal = clampf(level, 0.0, 1.0)
 
