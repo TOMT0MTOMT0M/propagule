@@ -123,7 +123,7 @@ Steam Workshop, recettes en données pures. Signalement et blocage en jeu, optio
 
 **Ne pas bâtir dessus** : le fork path tracing de NVIDIA (GPU haut de gamme, à compiler soi-même : bon pour des images de référence), le gaussian splatting (lumière figée, incompatible avec un cycle jour/nuit), les « Nanite » communautaires (plus lents au total dans la seule mesure publiée), HDDAGI tant que la PR n'est pas fusionnée, DLSS en addon (binaires propriétaires, problème avec la GPL). Les radiance cascades sont à réévaluer plus tard pour grottes et intérieurs.
 
-**Budget** (à valider par mesure) : 60 images/s en 1440p avec FSR 2.2 sur un GPU de milieu de gamme, soit 16,6 ms : géométrie 3,5 ; ombres 2,5 ; GI et AO 3 ; atmosphère, nuages et brouillard 2,5 ; eau, transparence et particules 1,5 ; SSR, post-traitement et upscaling 2 ; marge 1,6. Scènes de référence fixes (sol dense, océan, orbite, foule), mesurées effet par effet, seuils bloquants.
+**Budget** (à valider par mesure). Machine de référence : le PC de Tom, RTX 3060 Ti (8 Go de VRAM). Objectif : photoréaliste et jouable, soit 60 images/s en 1080p sur cette carte, et 1440p avec FSR 2.2. Cela fait 16,6 ms par image : géométrie 3,5 ; ombres 2,5 ; GI et AO 3 ; atmosphère, nuages et brouillard 2,5 ; eau, transparence et particules 1,5 ; SSR, post-traitement et upscaling 2 ; marge 1,6. Scènes de référence fixes (sol dense, océan, orbite, foule), mesurées effet par effet, seuils bloquants.
 
 ## 7. Jalons
 

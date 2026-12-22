@@ -16,7 +16,7 @@ Le plan complet, les jalons et les décisions de départ sont dans `MASTER_PROMP
 - `crates/transport` : canal mémoire (solo), Steam (multijoueur), UDP (tests et serveur dédié).
 - `crates/godot_bridge` : pont gdext. Seule crate qui dépend de Godot.
 - `godot/` : rendu, interface, sons, éditeurs, contrôles. Aucune règle de jeu.
-- `docs/gdd/` : design. `docs/specs/` : une spec par tâche. `docs/adr/` : décisions techniques. `docs/perf/` : budgets et mesures.
+- `docs/propositions/` : design de la phase en cours et décisions prises (`decisions.md`). `docs/gdd/` : vision et recherche sur l'ouverture. `docs/specs/` : une spec par tâche. `docs/adr/` : décisions techniques. `docs/perf/` : budgets et mesures.
 - `scripts/` : `verify.sh`, `smoke.sh`, `shot.sh`, `net-test.sh`.
 - `tests/visual/` : images de référence.
 
@@ -29,6 +29,7 @@ Le plan complet, les jalons et les décisions de départ sont dans `MASTER_PROMP
 - On transporte la recette d'une création (génome, 2 à 8 Ko, données pures), jamais son maillage, ni scène, ni script.
 - Les stats d'une créature découlent de sa morphologie (masse, leviers, surface, coût métabolique), pas d'une liste de pièces.
 - Tous les joueurs d'une session sont dans la même phase.
+- Rendu photoréaliste mais jouable. Machine de référence : le PC de Tom, RTX 3060 Ti. Toute scène tient 60 images/s en 1080p sur cette carte, mesure à l'appui ; un effet qui fait passer sous ce seuil est réglé, allégé ou retiré.
 - Version de Godot et de chaque crate figées (ADR 0001). Ne jamais les monter sans l'accord de Tom.
 
 ## Code tiers
