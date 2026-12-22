@@ -1,0 +1,33 @@
+[gd_resource type="Theme" load_steps=4 format=3]
+
+[sub_resource type="StyleBoxEmpty" id="empty"]
+
+[sub_resource type="StyleBoxEmpty" id="roomy"]
+content_margin_left = 28.0
+content_margin_top = 8.0
+content_margin_right = 28.0
+content_margin_bottom = 8.0
+
+[sub_resource type="FontVariation" id="fine"]
+variation_embolden = -0.4
+
+[resource]
+default_font = SubResource("fine")
+default_font_size = 24
+Button/colors/font_color = Color(0.1, 0.12, 0.11, 1)
+Button/colors/font_disabled_color = Color(0.1, 0.12, 0.11, 0.6)
+Button/colors/font_focus_color = Color(0.1, 0.12, 0.11, 1)
+Button/colors/font_hover_color = Color(0.1, 0.12, 0.11, 1)
+Button/colors/font_hover_pressed_color = Color(0.1, 0.12, 0.11, 1)
+Button/colors/font_pressed_color = Color(0.1, 0.12, 0.11, 1)
+Button/font_sizes/font_size = 24
+Button/styles/disabled = SubResource("roomy")
+Button/styles/focus = SubResource("empty")
+Button/styles/hover = SubResource("roomy")
+Button/styles/hover_pressed = SubResource("roomy")
+Button/styles/normal = SubResource("roomy")
+Button/styles/pressed = SubResource("roomy")
+Label/colors/font_color = Color(0.1, 0.12, 0.11, 1)
+Label/font_sizes/font_size = 24
+VBoxContainer/constants/separation = 12
+HBoxContainer/constants/separation = 12

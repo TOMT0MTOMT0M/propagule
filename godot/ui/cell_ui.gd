@@ -1,0 +1,146 @@
+extends CanvasLayer
+## Interface de la phase cellule : HUD, pause, options, Kyste. Une seule couche,
+## donc une seule copie d'écran pour tout le verre.
+
+signal quit_wanted
+signal screen_changed(screen: StringName)
+
+const Membrane := preload("res://ui/membrane.gd")
+const Colony := preload("res://ui/colony.gd")
+const CellHud := preload("res://ui/cell_hud.gd")
+const PauseMenu := preload("res://ui/pause_menu.gd")
+const OptionsMenu := preload("res://ui/options_menu.gd")
+const CystPanel := preload("res://ui/cyst_panel.gd")
+const THEME := preload("res://ui/membrane_theme.tres")
+const MARGIN := 44.0
+const MENU_LEFT := 120.0
+const DESIGN_HEIGHT := 1080.0
+
+var screen: StringName = &"none"
+
+var _root := Control.new()
+var _hud := CellHud.new()
+var _pause := PauseMenu.new()
+var _options := OptionsMenu.new()
+var _cyst := CystPanel.new()
+var _wanted_scale := 1.0
+var _clock := 0.0
+
+
+func _init() -> void:
+	layer = 20
+	_root.theme = THEME
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_root)
+	for part: Control in [_hud, _pause, _options, _cyst]:
+		_root.add_child(part)
+	_hud.hide()
+	_pause.resumed.connect(open.bind(&"hud"))
+	_pause.options_wanted.connect(open.bind(&"options"))
+	_pause.quit_wanted.connect(func() -> void: quit_wanted.emit())
+	_options.closed.connect(open.bind(&"pause"))
+	_options.quality_chosen.connect(Membrane.set_quality)
+	_options.scale_chosen.connect(_on_scale_chosen)
+	_options.reduced_chosen.connect(Membrane.set_reduced)
+	_cyst.accepted.connect(open.bind(&"hud"))
+	_cyst.cancelled.connect(open.bind(&"hud"))
+
+
+func _ready() -> void:
+	_learn_pad()
+	get_viewport().size_changed.connect(_layout)
+	_layout.call_deferred()
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	var handled := true
+	if event.is_action_pressed("ui_cancel"):
+		_go_back()
+	elif (
+		event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START
+	):
+		open(&"hud" if screen == &"pause" else &"pause")
+	elif _asks_for_cyst(event):
+		open(&"hud" if screen == &"editor" else &"editor")
+	else:
+		handled = false
+	if handled:
+		get_viewport().set_input_as_handled()
+
+
+## `wanted` : `none`, `hud`, `pause`, `options` ou `editor`.
+func open(wanted: StringName) -> void:
+	if wanted == screen:
+		return
+	var menus := {&"pause": _pause, &"options": _options, &"editor": _cyst}
+	for key: StringName in menus:
+		var menu: Colony = menus[key]
+		if key == wanted:
+			menu.open()
+		else:
+			menu.close()
+	if wanted == &"hud":
+		_hud.wake()
+	else:
+		_hud.hide()
+	screen = wanted
+	screen_changed.emit(wanted)
+
+
+## `view` : position de la vue, pour que les reflets glissent avec le mouvement.
+func show_state(state: Dictionary, view: Vector2) -> void:
+	Membrane.advance(_clock, view)
+	if screen == &"hud":
+		_hud.show_state(state)
+
+
+func _go_back() -> void:
+	match screen:
+		&"hud":
+			open(&"pause")
+		&"options":
+			open(&"pause")
+		_:
+			open(&"hud")
+
+
+func _asks_for_cyst(event: InputEvent) -> bool:
+	if screen != &"hud" and screen != &"editor":
+		return false
+	if event is InputEventJoypadButton:
+		return event.pressed and event.button_index == JOY_BUTTON_X
+	return event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E
+
+
+## Godot ne lie aucun bouton de manette à « valider » ni à « annuler » par défaut.
+func _learn_pad() -> void:
+	for pair: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		var button := InputEventJoypadButton.new()
+		button.device = -1
+		button.button_index = pair[1]
+		if not InputMap.action_has_event(pair[0], button):
+			InputMap.action_add_event(pair[0], button)
+
+
+func _on_scale_chosen(value: float) -> void:
+	_wanted_scale = value
+	_layout()
+
+
+func _layout() -> void:
+	var window := get_viewport().get_visible_rect().size
+	var zoom := window.y / DESIGN_HEIGHT * _wanted_scale
+	_root.scale = Vector2.ONE * zoom
+	var room := window / zoom
+	_root.size = room
+	_hud.position = Vector2(MARGIN, room.y - MARGIN - _hud.size.y)
+	for menu: Colony in [_pause, _options, _cyst]:
+		menu.reset_size()
+		menu.position.y = roundf((room.y - menu.size.y) * 0.5)
+	_pause.position.x = MENU_LEFT
+	_options.position.x = MENU_LEFT
+	_cyst.position.x = room.x - MARGIN - _cyst.size.x
