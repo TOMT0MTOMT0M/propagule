@@ -1,8 +1,8 @@
 extends "res://locomotion/locomotion_proof.gd"
 ## Film de la créature reliée : pilote et caméra scénarisés par-dessus la scène de preuve.
 ## Lancer avec `--write-movie` et `--fixed-fps 30` ; la scène se ferme seule à la fin.
+## Option `--cut=gaits` : le quadrupède seul, de profil, 4 s au pas, 4 s au trot, 4 s au galop.
 
-const END := 30.0
 const WARMUP := 2.0
 ## début, corps, allure, caméra (angle depuis le cap, hauteur, distance), point visé (0 croupe,
 ## 1 tête), titre. Un saut part `JUMP_AFTER` secondes après le début des plans « saut ».
@@ -21,7 +21,14 @@ const SHOTS := [
 	[25.5, 2, "gallop", 1.60, -0.28, 4.8, 0.45, "Six pattes, vite"],
 	[28.0, 2, "trot", 1.30, -0.16, 5.0, 0.45, "Six pattes, saut"],
 ]
+const GAITS := [
+	[0.0, 0, "walk", 1.57, -0.07, 5.6, 0.45, "Quadrupède, au pas"],
+	[4.0, 0, "trot", 1.57, -0.07, 5.8, 0.45, "Quadrupède, au trot"],
+	[8.0, 0, "gallop", 1.57, -0.07, 6.2, 0.45, "Quadrupède, au galop"],
+]
 
+var _shots := SHOTS
+var _end := 30.0
 var _shot := -1
 var _side := 1.0
 var _angle := 0.0
@@ -31,6 +38,9 @@ var _jumped := -1
 
 func _ready() -> void:
 	_demo = true
+	if OS.get_cmdline_user_args().has("--cut=gaits"):
+		_shots = GAITS
+		_end = 12.0
 	await super._ready()
 	_camera.fov = 40.0
 	_label.position = Vector2(56, 44)
@@ -39,21 +49,21 @@ func _ready() -> void:
 
 func _shot_at(time: float) -> int:
 	var found := 0
-	for i in SHOTS.size():
-		if time >= SHOTS[i][0]:
+	for i in _shots.size():
+		if time >= _shots[i][0]:
 			found = i
 	return found
 
 
 func _process(delta: float) -> void:
-	_current = SHOTS[_shot_at(_time + delta)][1]
+	_current = _shots[_shot_at(_time + delta)][1]
 	super._process(delta)
-	if _time >= END:
+	if _time >= _end:
 		get_tree().quit()
 
 
 func _pilot(creature: Creature, shot: int) -> void:
-	creature.wish_speed = pace_of(creature, SHOTS[shot][2])
+	creature.wish_speed = pace_of(creature, _shots[shot][2])
 	var heading := 0.45 + 0.05 * _time
 	creature.wish = Vector2(sin(heading), cos(heading))
 
@@ -61,8 +71,8 @@ func _pilot(creature: Creature, shot: int) -> void:
 func _drive(creature: Creature, _delta: float) -> void:
 	var shot := _shot_at(_time)
 	_pilot(creature, shot)
-	if SHOTS[shot][7].ends_with("saut") and _jumped != shot:
-		if _time > SHOTS[shot][0] + JUMP_AFTER:
+	if _shots[shot][7].ends_with("saut") and _jumped != shot:
+		if _time > _shots[shot][0] + JUMP_AFTER:
 			_jumped = shot
 			creature.jump()
 
@@ -72,7 +82,7 @@ func _roam(index: int, _delta: float) -> void:
 	var creature := _creatures[index]
 	creature.wish = Vector2.ZERO
 	var soon := _shot_at(_time + WARMUP)
-	if SHOTS[soon][1] == index:
+	if _shots[soon][1] == index:
 		_pilot(creature, soon)
 
 
@@ -87,8 +97,8 @@ func _move_camera(delta: float) -> void:
 	for other in _creatures:
 		other.visible = other == creature
 	var shot := _shot_at(_time)
-	var data: Array = SHOTS[shot]
-	var cut: bool = _shot < 0 or SHOTS[_shot][1] != data[1]
+	var data: Array = _shots[shot]
+	var cut: bool = _shot < 0 or _shots[_shot][1] != data[1]
 	if cut:
 		_side = _sunny_side(creature)
 		creature.cry("call")
@@ -118,5 +128,5 @@ func _update_label() -> void:
 	var able := _creatures[_current].motor
 	_label.text = (
 		"%s\n%.1f m/s, souffle %d %%"
-		% [SHOTS[_shot_at(_time)][7], able.speed, roundi(able.breath * 100.0)]
+		% [_shots[_shot_at(_time)][7], able.speed, roundi(able.breath * 100.0)]
 	)

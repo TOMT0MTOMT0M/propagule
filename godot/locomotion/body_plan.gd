@@ -262,14 +262,16 @@ func _add_leg(chain: PackedInt32Array) -> void:
 		var bent := (bones[leg.upper].length() + bones[leg.lower].length()) * 0.93
 		var side_step := Vector2(ankle.x - hip.x, ankle.z - hip.z).length()
 		var below := ankle.y - leg.contact.y + bones[leg.paw].radius_head
-		girdle.stand = minf(hip.y, sqrt(maxf(bent * bent - side_step * side_step, 0.01)) + below)
+		girdle.stand = minf(
+			hip.y, sqrt(maxf(bent * bent - side_step * side_step, 0.01 * bent * bent)) + below
+		)
 		girdles.append(girdle)
 	leg.girdle = girdles.size() - 1
 	# Un membre attaché trop près de l'axe sort du ventre au lieu du flanc : on l'écarte jusqu'aux
 	# trois quarts de l'épaisseur du tronc, pied compris.
 	var barrel := bones[leg.trunk]
 	var along := clampf(
-		(hip.z - barrel.head.z) / maxf(barrel.tail.z - barrel.head.z, 0.01), 0.0, 1.0
+		(hip.z - barrel.head.z) / maxf(barrel.tail.z - barrel.head.z, 0.0001), 0.0, 1.0
 	)
 	var girth := lerpf(barrel.radius_head, barrel.radius_tail, along)
 	leg.widen = clampf(0.75 * girth - absf(hip.x), 0.0, 0.07 * hip.y)

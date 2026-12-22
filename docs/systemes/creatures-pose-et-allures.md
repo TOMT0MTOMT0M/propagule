@@ -62,21 +62,30 @@ Détails : [bancs](creatures-bancs-et-planches.md).
 | Souplesse musculaire | `joint_drive.gd` (cinématique ; point de remplacement pour un modèle musculaire) |
 | Vitesses, saut, souffle | Rust : `tuning.rs`, `walker.rs` |
 
-## État honnête (lot C, `431a2bc`)
+## État honnête (lot C2, jugé sur `out/essaim/dir-creatures/lot-c2/planche-film-allures.png` et `planche-film-vol.png`)
+
+Mesures de l'agent sur 420 images par corps et par allure ; « saut » = image où la vitesse du genou change de plus de 500 ou 1000 °/s.
 
 | Point | État |
 |---|---|
-| Pattes traînées en vol | vu sur planche |
-| Genoux au pas | bon |
-| Genoux au trot | atténué |
-| Galop | encore saccadé |
-| Éventail et chapelet | nerveux |
-| Nage | à regarder |
-| Fluidité sur film | non jugée |
+| Trot du quadrupède | atténué : pire saut 857 → 734 °/s, pattes dans le tronc 58 → 4 |
+| Galop du quadrupède | très atténué : sauts > 1000 de 86 à 3 ; suspension peu lisible, non mesurée |
+| Éventail, chapelet | atténués ; le chapelet lancé reste le plus nerveux |
+| Bipède | pattes dans le tronc 31 → 1 (course) |
+| Atterrissage | pied porteur à 1 mm du sol, saut du genou à la pose divisé par deux environ |
+| Nage | quadrupède qui rame en alternance (sens corrigé) ; vu une fois |
+| Ressorts sur petits corps | solution exacte : aucune valeur non finie de 1/30 à 1/144 s pour des hanches de 0,14 et 0,05 m ; le ramassé du saut descend à 0,55-0,65 de la hauteur |
+| Régressions | dalle au trot : sauts > 500 de 56 à 144 ; chapelet au pas 0 → 4 |
+| Vol plané d'approche | les ailes font un paquet froissé au-dessus du dos (vu sur la planche du film de vol) : à corriger côté ailes |
+| En jeu sur la rive | non vérifié |
+
+Films : `out/essaim/dir-creatures/lot-c2/film-allures.mp4` (12 s), `film-vol.mp4` (21 s). Commandes : `--write-movie <sortie.avi> --fixed-fps 30 res://locomotion/film.tscn -- --cut=gaits` et `res://locomotion/flight_film.tscn -- --cut=flight`.
+
+Réglages ajoutés : dans `gait.gd`, `low` (hauteur de marche), `goal_duty` (part d'appui), `_flank` (décalage gauche-droite), `tight` (onde des corps à plus de trois paires) ; dans `rig.gd`, `TOE_OFF`, `PEAK_AT`, `STEP_LIMIT` (borne des ressorts par pas de temps).
 
 ## Reste à faire
 
-- Galop, trot (poitrail bas), nage, atterrissage.
-- Corps sans pattes : la reptation est calculée en Rust, aucune pose dédiée trouvée dans `rig.gd` (non vérifié en détail).
-- Creuser et grimper : ni état ni geste.
-- Épaules du quadrupède d'essai et vitesse du choc à exposer par le pont.
+- Suspension du galop, chapelet lancé, dalle au trot (régression), genou du quadrupède encore à 3656 °/s en pointe dans `locomotion_proof`.
+- Très petits corps (0,05 m) qui décollent du sol sur terrain bosselé.
+- `rig.gd` fait 1478 lignes (`gdlint` en admet 1000) : à découper.
+- Coût par patte non mesuré.

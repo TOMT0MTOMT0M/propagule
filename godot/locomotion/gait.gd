@@ -14,6 +14,9 @@ var hip_height := 1.0
 var reach := 1.0
 ## Écart latéral du pied à la hanche : il mange une part de la portée.
 var spread := 0.0
+## Hauteur de marche, en part de la hauteur debout : une patte trop juste oblige à s'accroupir
+## pour garder une foulée normale, comme le font les petits animaux.
+var low := 0.89
 ## Vitesse à partir de laquelle ce corps galope (`Capabilities`) ; `INF` s'il ne galope pas.
 var gallop_from := INF
 
@@ -31,7 +34,8 @@ var run := 0.0
 var gallop := 0.0
 
 var _lag := 0.25
-var _flank := 0.5
+## Retard du flanc droit, train arrière puis train avant.
+var _flank := PackedFloat32Array([0.5, 0.5])
 
 
 func setup(pair_count: int, height: float, leg_reach: float, leg_spread: float) -> void:
@@ -40,6 +44,13 @@ func setup(pair_count: int, height: float, leg_reach: float, leg_spread: float) 
 	reach = leg_reach
 	spread = leg_spread
 	_lag = 0.5 / pairs
+	var room := pow(reach * 0.96, 2.0) - spread * spread - pow(0.55 * hip_height, 2.0)
+	low = clampf(sqrt(maxf(room, 0.0)) / hip_height, 0.78, 0.89)
+
+
+## Pattes écartées sur le côté, genoux plus hauts que le corps.
+func sprawled() -> bool:
+	return spread > 0.5 * hip_height
 
 
 ## Vitesse qui donne un nombre de Froude, donc la même allure à toutes les tailles.
@@ -53,10 +64,15 @@ func advance(speed: float, delta: float) -> void:
 	var goal_duty: float
 	if pairs >= 3:
 		goal_duty = lerpf(1.0 - 0.8 / pairs, 0.54, smoothstep(0.02, 0.6, froude))
+		# Lancé, chaque appui se raccourcit : sans cela les pattes s'affolent.
+		goal_duty = lerpf(goal_duty, 0.38, smoothstep(0.6, 3.0, froude))
 	else:
 		goal_duty = lerpf(0.70, 0.60 if pairs == 1 else 0.56, smoothstep(0.03, 0.4, froude))
 		goal_duty = lerpf(goal_duty, 0.42, smoothstep(0.4, 1.0, froude))
 		goal_duty = lerpf(goal_duty, 0.32, smoothstep(1.0, 3.2, froude))
+	# Galop : les postérieurs presque ensemble, puis les antérieurs, et deux temps de vol (bref
+	# membres tendus, long membres groupés).
+	goal_duty = lerpf(goal_duty, 0.21, gallop)
 	var blend := 1.0 - exp(-5.0 * delta)
 	duty = lerpf(duty, goal_duty, blend)
 	run = lerpf(run, smoothstep(0.4, 1.0, froude) if pairs < 3 else 0.0, blend)
@@ -64,27 +80,41 @@ func advance(speed: float, delta: float) -> void:
 		smoothstep(0.82 * gallop_from, 1.05 * gallop_from, speed) if gallop_from < INF else 0.0
 	)
 	gallop = lerpf(gallop, bound if pairs == 2 else 0.0, blend * 0.6)
-	# Galop : les postérieurs presque ensemble, puis les antérieurs, et deux temps de vol (bref
-	# membres tendus, long membres groupés).
-	goal_duty = lerpf(goal_duty, 0.25, gallop)
-	duty = lerpf(duty, goal_duty, blend * gallop)
-	_lag = lerpf(_lag, lerpf(lerpf(0.5 / pairs, 0.5, quick), 0.45, gallop), blend)
-	_flank = lerpf(0.5, 0.09, gallop)
+	# Au-delà de trois paires, l'onde reste lisible à toute vitesse : jamais une patte sur deux.
+	var tight := 0.5 if pairs <= 3 else 0.32
+	_lag = lerpf(_lag, lerpf(lerpf(0.5 / pairs, tight, quick), 0.45, gallop), blend)
+	# Au galop les postérieurs poussent presque ensemble, les antérieurs se reçoivent l'un puis
+	# l'autre.
+	_flank[0] = lerpf(0.5, 0.09, gallop)
+	_flank[1] = lerpf(0.5, 0.17, gallop)
 	# Longueur de foulée selon le nombre de Froude (Alexander), bornée par ce que la patte atteint.
 	stride = 2.3 * hip_height * pow(maxf(froude, 0.01), 0.3)
 	var travel := (
 		1.65
-		* sqrt(maxf(pow(reach * 0.96, 2.0) - pow(hip_height * 0.89, 2.0) - spread * spread, 0.01))
+		* sqrt(
+			maxf(
+				pow(reach * 0.96, 2.0) - pow(hip_height * low, 2.0) - spread * spread,
+				0.01 * reach * reach
+			)
+		)
 	)
 	travel = minf(travel, 1.25 * reach)
 	stride = minf(stride, travel / duty)
-	frequency = speed / maxf(stride, 0.01)
+	frequency = speed / maxf(stride, 0.0001)
 	cycle = fposmod(cycle + frequency * delta, 1.0)
 
 
 ## 0 quand un pied porte, jusqu'à 1 au milieu d'un temps de vol du galop (ramassé ou étendu).
 func flight() -> float:
-	return gallop * maxf(_bump(0.89, 0.14), 0.55 * _bump(0.40, 0.09))
+	var gathered := _lag + _flank[1] + duty
+	var stretched := _flank[0] + duty
+	return (
+		gallop
+		* maxf(
+			_bump((gathered + 1.0) * 0.5, maxf(1.0 - gathered, 0.02) * 0.75),
+			0.4 * _bump((stretched + _lag) * 0.5, maxf(_lag - stretched, 0.02))
+		)
+	)
 
 
 func _bump(center: float, half: float) -> float:
@@ -94,7 +124,7 @@ func _bump(center: float, half: float) -> float:
 
 ## Phase d'une patte : 0 à la pose, `duty` au lever.
 func phase(pair: int, side: int) -> float:
-	return fposmod(cycle - pair * _lag - (0.0 if side > 0 else _flank), 1.0)
+	return fposmod(cycle - pair * _lag - (0.0 if side > 0 else _flank[mini(pair, 1)]), 1.0)
 
 
 func swing_time() -> float:
