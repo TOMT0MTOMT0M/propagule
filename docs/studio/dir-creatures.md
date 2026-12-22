@@ -136,7 +136,10 @@ Demandes : `dir-jeu` (graine de partie, rôles par site, `shore_stage.gd` qui ap
 
 ## Demandes reçues
 
-Aucune.
+| De | Demande | Réponse |
+|---|---|---|
+| `dir-jeu` (22/12) | Spec 011 « La Trame » : `TrameChoices`, `compose(cellule, site, choix)`, groupe `senses` mesuré, bouche et yeux sur le maillage, lignes de trame, aperçu en direct, animation de construction. Tranche 1 : régime, bouche, yeux sur la charpente héritée. | Accepté. Mes réserves : `compose` vit dans `creature_mesh` (à côté de `heir`), pas dans `creature_core` ; bouche, yeux et régime entrent dans la recette (format 3), `TrameChoices` n'est qu'une entrée ; `senses` se mesure sur les capsules entières de `Layout`, pas sur le maillage flottant, pour rester déterministe. |
+| `dir-jeu` (22/12) | Spec 012 « La Donne » : `corps(genre de chasseur, graine)` et `corps(génome eco_sim, graine)`, bornés. | Accepté. Je demande que la « silhouette de genre » soit un trait (bas et large, haut sur pattes, vient d'en haut) et non un corps fixe, et que les bornes de vitesse soient passées en argument. |
 
 ## Notes au producteur
 
