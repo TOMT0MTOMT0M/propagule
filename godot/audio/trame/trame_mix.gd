@@ -15,10 +15,10 @@ const SKIN_OPEN_HZ := 1900.0
 const SKIN_SHUT_HZ := 170.0
 const BREATH_SILENCE_S := 0.5
 ## Longueurs d'os (m) qui donnent la note la plus aiguë et la plus grave.
-const SHORT_BONE := 0.04
-const LONG_BONE := 0.6
+const SHORT_BONE := 0.03
+const LONG_BONE := 1.2
 ## Écart latéral (m) qui place un os tout à fait sur le côté.
-const PAN_REACH := 0.35
+const PAN_REACH := 1.5
 
 ## Sons brefs à lancer : [clé, dB, hauteur]. Vidé par l'appelant.
 var cues: Array = []
