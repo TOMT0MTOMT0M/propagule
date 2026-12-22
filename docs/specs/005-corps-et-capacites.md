@@ -54,7 +54,7 @@ Une recette suffit : `CreatureBody` (pont, `crates/godot_bridge/src/creature.rs`
 
 | Quoi | Rust | Godot |
 |---|---|---|
-| Recettes d'essai (quadrupède, bipède, six pattes) | `creature_mesh::samples` | touches 1 à 3 |
+| Recettes d'essai | `creature_mesh::samples`, puis `families` | touches 1 à 7 |
 | Squelette | `CreatureBody.bones()` ; mêmes indices d'os partout | `body_plan.gd`, puis `rig.gd` pose les os |
 | Peau | `creature_mesh::dress` : maillage fusionné, 4 poids par sommet, motif, creux, dos ; calculée dans un fil (`grow_skin`, `skin_ready`, `take_skin`) | `living_skin.gd`, `skin.gdshader`, `down.gdshader` |
 | Vitesse, élan, saut, souffle | `walker.rs`, tiré de `Capabilities` | `motor.gd` ne fait que recopier l'état |
@@ -65,11 +65,41 @@ Une recette suffit : `CreatureBody` (pont, `crates/godot_bridge/src/creature.rs`
 - Un premier segment de membre à articulation soudée est un bassin ou une omoplate : il écarte la hanche de la colonne et porte les muscles de la cuisse.
 - `ground_lift()` pose les pieds à y = 0.
 
-Pour brancher le reste :
+## Vol, nage, silhouettes
 
-- **Voler** : un état de vol dans `walker.rs` (`flight.mode`, vitesses, puissances, même jauge de souffle), un maillage pour `veil` (absent de la peau actuelle), une pose d'aile dans `rig.gd`.
-- **Nager** : savoir où est l'eau et à quelle profondeur, un état de nage (`swim`), une ondulation de la colonne et des pattes repliées.
-- **Creuser** : la nature du sol (`speed_mm_s[4]`), un terrain qui se creuse, un geste des pattes avant.
+Une aile est un membre à voile qui se divise en rayons. Rien n'est réglé par créature : surface, muscles et masse décident.
+
+**Fait**
+
+| Quoi | Où |
+|---|---|
+| Vol d'après le corps : surface, envergure, traînée du corps, finesse corps compris, fréquence de battement, masse portée et masse soutenue, durée de vol battu sur le souffle | `Capabilities::wings` |
+| Voiles, nageoires, palmures : une nappe à part, pondérée sur les os, qui se ferme en éventail | `creature_mesh::veil`, `CreatureBody.veils()`, `veil_sheet.gd`, `veil.gdshader` |
+| Vol : décollage par course et saut, battu, plané, virage incliné, piqué, décrochage, cabré automatique avant le sol, trébuchement si l'on tombe trop vite, envol depuis l'eau | `aloft.rs`, `walker.rs` |
+| Nage : flottaison à hauteur du dos, plongée, remontée, apnée (remontée forcée à zéro), bond hors de l'eau, ondulation de la colonne chez qui nage de la queue, pattes qui rament chez les autres | `walker.rs`, `rig.gd` |
+| Quatre plans de corps : éventail (vole), dalle (nage), échasses, chapelet (dix pattes) | `creature_mesh::families` |
+| Sur la rive : l'héritière reçoit un plan selon le trait le plus marqué de la cellule (réserves : dalle ; métabolisme : échasses ; allongement : chapelet ; sinon éventail). La chasseuse est montée sur échasses | `families::heir`, `families::hunter`, `shore_stage.gd` |
+| État pour la caméra et le son : mode, vitesse, altitude, inclinaison, assiette, battement, air | `Creature.travel()` |
+
+Coups de pouce de jeu, à régler : poussée des battements × 1,5 (`THRUST_AID`), vitesse sous l'eau × 1,25 (`WATER_GAME`).
+
+**Essayer**
+
+- `godot/scenes/locomotion_proof.tscn` : touche 4 l'éventail, 5 la dalle, 6 les échasses, 7 le chapelet. Courir (Maj), sauter et **tenir Espace** : voler et monter ; relâcher : planer ; Ctrl : piquer ; X : se cabrer, jusqu'au décrochage. Dans l'eau, Ctrl plonge, Espace remonte. La mare est en x = 40, z = -46.
+- Sur la rive : mêmes gestes avec « bondir » et « se baisser ».
+- Film : `godot/locomotion/flight_film.tscn` avec `--write-movie` et `--fixed-fps 30`.
+- Chiffres : `cargo run --release -p creature_mesh --example families`.
+
+**Reste**
+
+- Caméra de la rive : elle reste au-dessus de l'eau quand le corps plonge, et ne prend pas de recul en vol. `Creature.travel()` donne de quoi la régler.
+- Conseils à l'écran pour voler et plonger ; jauge d'air.
+- Équilibre : une héritière qui vole échappe à la chasseuse tant qu'elle a du souffle. La dalle et l'éventail courent moins vite que l'ancienne héritière.
+- Vent et thermiques : `set_updraft` existe, rien ne l'appelle encore.
+- Collisions en vol : au-dessus de 8 m, les arbres sont traversés.
+- Les voiles sans rayons (planeur à patagium) se dessinent, mais ne se déploient pas encore.
+
+**Creuser** : `Capabilities::dig` donne déjà la pression des griffes et la vitesse par sol. Il manque la nature du sol sous le corps, un terrain qui se déforme (la hauteur de la rive est une grille fixe, la collision aussi), un état « creuse » dans `walker.rs` et le geste des pattes avant dans `rig.gd`.
 
 ## Pas encore fait
 
