@@ -144,6 +144,31 @@ func _floor_under(at: Vector2) -> float:
 	return hit.position.y if hit else motor.floor_height
 
 
+## Ce qu'une caméra ou un son a besoin de savoir du déplacement. `mode` : « ground », « jump »,
+## « fly », « swim » ou « dive » ; vitesses en m/s, `altitude` au-dessus du sol ou de l'eau.
+func travel() -> Dictionary:
+	var mode := "ground"
+	if motor.flying:
+		mode = "fly"
+	elif motor.under:
+		mode = "dive"
+	elif motor.swimming:
+		mode = "swim"
+	elif motor.air == Motor.Air.FLIGHT:
+		mode = "jump"
+	return {
+		"mode": mode,
+		"speed": motor.airspeed if motor.flying else motor.speed,
+		"rise": motor.rise,
+		"altitude": motor.altitude,
+		"bank": motor.bank,
+		"pitch": motor.pitch,
+		"flap": motor.flap,
+		"stall": motor.stall,
+		"lungs": motor.lungs,
+	}
+
+
 func eye_point() -> Vector3:
 	return rig.pose[plan.head].origin
 

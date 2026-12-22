@@ -38,8 +38,12 @@ const CLIMATES := {
 	&"two_water_lake": "lac_deux_eaux",
 }
 ## Tailles des corps, comme `samples.rs` : la peau suit.
-const HEIR_SIZE := 0.34
-const HUNTER_SIZE := 0.48
+## Échelle des motifs de peau, par plan de corps (éventail, dalle, échasses, chapelet), puis de la
+## chasseuse : celles des corps dans `creature_mesh::families`.
+const HEIR_SIZES: Array[float] = [1.0, 0.44, 0.42, 0.62]
+const HUNTER_SIZE := 0.52
+## Au-dessus de cette hauteur (m), un corps en vol passe par-dessus les troncs.
+const CLEAR_HEIGHT := 8.0
 const START_Z := 1.0
 ## L'heure du soleil aux quatre repères de la règle.
 const SUN_HOURS: Array[float] = [15.0, 18.5, 20.0, 30.0]
@@ -112,12 +116,15 @@ func _ready() -> void:
 		_pilot = Pilot.new()
 	# Les peaux poussent dans des fils pendant que le paysage se construit.
 	var cell := Marshalls.base64_to_raw(str(state.get("cell", "")))
-	var coat := _look(0, HEIR_SIZE)
-	coat["skin"].merge(COAT, true)
-	coat["down_root"] = Color(0.20, 0.11, 0.035)
-	coat["down_tip"] = Color(0.72, 0.54, 0.24)
+	var family := CreatureBody.heir_family(cell)
+	var coat := _look(3 + family, HEIR_SIZES[family])
+	if family == 2:
+		# Même plan de corps que la chasseuse : le pelage doré les distingue.
+		coat["skin"].merge(COAT, true)
+		coat["down_root"] = Color(0.20, 0.11, 0.035)
+		coat["down_tip"] = Color(0.72, 0.54, 0.24)
 	player.grow(CreatureBody.heir(cell), coat)
-	hunter.grow(CreatureBody.hunter(), _look(1, HUNTER_SIZE))
+	hunter.grow(CreatureBody.hunter(), _look(5, HUNTER_SIZE))
 	land = Land.new()
 	add_child(land)
 	while not land.is_built():
@@ -387,6 +394,11 @@ func _drive_player(delta: float) -> void:
 		var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 		_yaw -= look.x * look.length() * AIM_SPEED * delta
 		_tilt(-look.y * look.length() * AIM_SPEED * 0.7 * delta)
+		# Tenir « bondir » : ouvrir les voiles, battre, monter ; dans l'eau, remonter. « Se
+		# baisser » pique en vol et plonge dans l'eau. Relâcher tout : planer.
+		player.flap = _held("creature_jump")
+		var sink := able.flying or able.swimming or able.under
+		player.climb = float(player.flap) - float(sink and _held("creature_crouch"))
 	var busy: bool = now["target"] != 0 and _acting() and push.length() < 0.3
 	player.wish = Vector2.ZERO if busy else push.limit_length(1.0)
 	var pace := lerpf(able.walk_speed, able.cruise_speed, 0.5)
@@ -438,7 +450,14 @@ func _carry(body: Creature, delta: float) -> void:
 	body.body.set_water(deep)
 	if deep > 0.02:
 		body.body.drift(land.current_at(at), delta)
+	# L'eau se donne aussi à un corps en vol : il peut s'y poser ou y plonger.
+	var wet := land.depth_at(at) > 0.02
+	body.water_level = land.water_level(at.y) if wet else -INF
+	body.bed_level = land.ground.height(at.x, at.y)
 	var clear := land.clear_of(at, body.plan.hip_height * 0.4)
+	if body.motor.altitude > CLEAR_HEIGHT:
+		var limit: float = land.ground.NEAR_SIZE * 0.5 - 30.0
+		clear = at.clamp(-Vector2.ONE * limit, Vector2.ONE * limit)
 	if clear != at:
 		body.body.shift_to(clear)
 	body.advance(delta)

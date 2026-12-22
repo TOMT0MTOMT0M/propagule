@@ -1,9 +1,29 @@
 //! Ce que savent faire les plans de corps de `families` : `cargo run -p creature_mesh --example families`.
 
+use creature_core::cell::{presets, random_cell};
 use creature_core::{Body, Capabilities};
 use creature_mesh::{families, samples};
 
 fn main() {
+    println!(
+        "hunter {:?}",
+        Capabilities::of(&families::hunter().unwrap()).ground
+    );
+    let mut cells = vec![presets::player()];
+    cells.extend((0..12).map(random_cell));
+    for cell in &cells {
+        let (family, body) = families::heir(cell).unwrap();
+        let c = Capabilities::of(&body);
+        println!(
+            "heir {family}: {} g, sprint {}, jump {}, fly {:?} {:?}, dive {}",
+            c.mass_g,
+            c.ground.sprint_mm_s,
+            c.jump.height_mm,
+            c.flight.mode,
+            c.wings.flap_ms,
+            c.swim.dive_mm_s
+        );
+    }
     let old = samples::all().unwrap().into_iter();
     for (name, recipe) in [
         "quadruped",

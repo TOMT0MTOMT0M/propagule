@@ -892,7 +892,7 @@ func _pose_wings(motor: Motor, delta: float) -> void:
 		var base := _turned[wing.trunk]
 		var depth := 0
 		for i in wing.spar:
-			_pose_wing_bone(wing, i, base, motor, depth * 0.35, [1.45, 0.62][mini(depth, 1)], 0.5)
+			_pose_wing_bone(wing, i, base, motor, depth * 0.35, [1.50, 1.25][mini(depth, 1)], 0.5)
 			depth += 1
 		for r in wing.rays.size():
 			var last := float(r) / maxi(wing.rays.size() - 1, 1)

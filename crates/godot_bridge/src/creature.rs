@@ -56,16 +56,23 @@ impl CreatureBody {
     #[func]
     fn heir(cell: PackedByteArray) -> PackedByteArray {
         let cell = cell::decode(cell.as_slice()).unwrap_or_else(|_| cell::presets::player());
-        samples::heir(&cell).map_or_else(
+        families::heir(&cell).map_or_else(
             |_| PackedByteArray::new(),
-            |r| PackedByteArray::from(encode(&r).as_slice()),
+            |(_, r)| PackedByteArray::from(encode(&r).as_slice()),
         )
+    }
+
+    /// Plan de corps de cette héritière : 0 éventail, 1 dalle, 2 échasses, 3 chapelet.
+    #[func]
+    fn heir_family(cell: PackedByteArray) -> i64 {
+        let cell = cell::decode(cell.as_slice()).unwrap_or_else(|_| cell::presets::player());
+        families::heir(&cell).map_or(0, |(family, _)| family as i64)
     }
 
     /// La chasseuse de la première nuit.
     #[func]
     fn hunter() -> PackedByteArray {
-        samples::hunter().map_or_else(
+        families::hunter().map_or_else(
             |_| PackedByteArray::new(),
             |r| PackedByteArray::from(encode(&r).as_slice()),
         )

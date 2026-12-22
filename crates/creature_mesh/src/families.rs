@@ -8,8 +8,9 @@
 //!
 //! Ce que chacun sait faire n'est écrit nulle part : [`creature_core::Capabilities`] le déduit.
 
-use crate::samples::{muscle, Draft};
-use creature_core::tissue::{Claws, Foot, Joint, Organ, OrganKind, Veil, VeilKind};
+use crate::samples::{muscle, rebuilt, Build, Draft};
+use creature_core::cell::{presets, CellRecipe, CellStats};
+use creature_core::tissue::{Foot, Joint, Organ, OrganKind, Veil, VeilKind};
 use creature_core::{Recipe, RecipeError, SegmentKind};
 
 const LIMB: SegmentKind = SegmentKind::Limb;
@@ -228,7 +229,7 @@ pub fn slab() -> Result<Recipe, RecipeError> {
 
 /// Les échasses. Le corps passe au-dessus des herbes ; la tête pend entre les pattes de devant.
 pub fn stilts() -> Result<Recipe, RecipeError> {
-    let mut d = Draft::new(muscle(200, 40, 170, 200), muscle(60, 60, 128, 60), 170);
+    let mut d = Draft::new(muscle(80, 40, 170, 70), muscle(60, 60, 128, 60), 170);
     let rump = d.axis((0, 0), 520, 240, (150, 205));
     let dome = d.axis((rump, 255), 60, 250, (205, 200));
     let brow = d.axis((dome, 255), -520, 220, (200, 128));
@@ -283,17 +284,66 @@ pub fn beads() -> Result<Recipe, RecipeError> {
     Recipe::new(d.segments)
 }
 
-/// Griffes de fouisseur : larges, droites, aux pattes de devant.
-pub fn shovel() -> Claws {
-    Claws {
-        count: 4,
-        length_mm: 60,
-        width_mm: 9,
-        curve: 15,
-    }
-}
-
 /// Dans l'ordre des touches 4 à 7 de `locomotion_proof`.
 pub fn all() -> Result<[Recipe; 4], RecipeError> {
     Ok([fan_wing()?, slab()?, stilts()?, beads()?])
+}
+
+/// Taille de chaque plan pour une héritière d'une vingtaine de kilos, en millièmes.
+const HEIR_SIZES: [i32; 4] = [1_000, 440, 420, 620];
+/// Écart au modèle, en millièmes, à partir duquel un trait de la cellule change le plan de corps.
+const TURN: i32 = 250;
+const HUNTER_SIZE: u32 = 520;
+
+/// Le plan de corps que la cellule laisse à la créature, et ce corps. Le trait le plus marqué
+/// décide : de grosses réserves donnent la dalle, un métabolisme vif les échasses, une cellule
+/// étirée le chapelet ; une cellule ordinaire ou poussée par ses flagelles, l'éventail qui vole.
+/// Fonction pure : même cellule, même corps.
+pub fn heir(cell: &CellRecipe) -> Result<(usize, Recipe), RecipeError> {
+    let (own, model) = (CellStats::of(cell), CellStats::of(&presets::player()));
+    let lean = |own: i32, model: i32| {
+        let ratio = i64::from(own) * 1_000 / i64::from(model.max(1));
+        (ratio.min(4_000) as i32 - 1_000).max(-1_000)
+    };
+    let thrust = |s: &CellStats| s.beaters.iter().map(|b| b.strength).sum::<i32>();
+    let slim = |s: &CellStats| s.drag_side * 1_000 / s.drag_forward.max(1);
+    let traits = [
+        lean(thrust(&own), thrust(&model)),
+        lean(own.reserve, model.reserve),
+        lean(own.ember, model.ember),
+        lean(slim(&own), slim(&model)),
+    ];
+    let mut family = 0;
+    for (i, strength) in traits.iter().enumerate() {
+        if *strength >= TURN && (*strength > traits[family] || traits[family] < TURN) {
+            family = i;
+        }
+    }
+    let size = |pm: i32| (HEIR_SIZES[family] * (1_000 + pm) / 1_000) as u32;
+    let bend = |value: i32, reach: i32| value.clamp(-1_000, 1_000) * reach / 1_000;
+    let model = &all()?[family];
+    let body = rebuilt(
+        model,
+        &Build {
+            trunk: size(bend(traits[3], 40)),
+            girth: size(bend(traits[1], 40)),
+            legs: size(bend(traits[0], 40)),
+            drive: (1_000 + bend(traits[0], 60)) as u32,
+            fast: (1_000 + bend(traits[2], 80)) as u32,
+        },
+    )?;
+    Ok((family, body))
+}
+
+/// La chasseuse : les échasses, à la taille d'une bête qui court après une vingtaine de kilos.
+pub fn hunter() -> Result<Recipe, RecipeError> {
+    // Tout en endurance : elle court un peu plus vite qu'une héritière, pas deux fois.
+    rebuilt(
+        &stilts()?,
+        &Build {
+            drive: 450,
+            fast: 0,
+            ..Build::uniform(HUNTER_SIZE)
+        },
+    )
 }

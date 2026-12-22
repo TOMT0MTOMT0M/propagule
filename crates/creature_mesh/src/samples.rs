@@ -260,6 +260,10 @@ pub fn rebuilt(model: &Recipe, build: &Build) -> Result<Recipe, RecipeError> {
             claws.length_mm = scale(claws.length_mm.into(), build.legs, 4).min(255) as _;
             claws.width_mm = scale(claws.width_mm.into(), build.legs, 2).min(255) as _;
         }
+        if let Some(veil) = &mut s.tissue.veil {
+            veil.width_start = scale(veil.width_start, long, 0);
+            veil.width_end = scale(veil.width_end, long, 0);
+        }
         s
     });
     Recipe::new(segments.collect())
