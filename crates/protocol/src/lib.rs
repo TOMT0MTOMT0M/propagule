@@ -4,7 +4,9 @@
 //! varints. Tout décodage est borné et rend une `DecodeError` au lieu de
 //! paniquer. Les instantanés sont des deltas contre le dernier que le client a
 //! acquitté, avec une position prédite (`position + vitesse × pas`) : une
-//! créature qui va tout droit ne coûte rien.
+//! cellule qui va tout droit ne coûte rien.
+//!
+//! Une recette d'espèce est un `Event` : livrée une fois, jamais dans les vues.
 
 mod messages;
 mod replica;
@@ -13,14 +15,17 @@ mod wire;
 
 pub use messages::{
     ClientMessage, Command, Event, Refusal, RejectReason, SelfState, ServerMessage, Snapshot,
-    Welcome, MAX_COMMANDS_PER_PACKET, MAX_EVENTS_PER_PACKET,
+    Welcome, MAX_COMMANDS_PER_PACKET, MAX_EVENTS_PER_PACKET, MAX_RECIPE_BYTES,
 };
 pub use replica::{ApplyError, Replica, SnapshotEncoder, HISTORY};
-pub use view::{EntityDelta, EntityKind, EntityState, View, MAX_ENTITIES};
+pub use view::{
+    EntityDelta, EntityKind, EntityState, Identity, View, HEADING_STEPS, MAX_ENTITIES,
+    WIRE_UNITS_PER_UM,
+};
 pub use wire::DecodeError;
 
 /// À incrémenter à chaque changement du format.
-pub const PROTOCOL_VERSION: u8 = 1;
+pub const PROTOCOL_VERSION: u8 = 2;
 /// Taille maximale d'un message client accepté par le serveur.
 pub const MAX_CLIENT_MESSAGE: usize = 512;
 /// Taille maximale d'un message serveur accepté par le client.

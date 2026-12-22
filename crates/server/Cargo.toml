@@ -6,6 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+creature_core.workspace = true
 core_sim = { path = "../core_sim" }
 protocol = { path = "../protocol" }
 transport = { path = "../transport" }

@@ -8,6 +8,7 @@ members = [
     "crates/server",
     "crates/transport",
     "crates/godot_bridge",
+    "crates/eco_sim",
 ]
 
 [workspace.package]

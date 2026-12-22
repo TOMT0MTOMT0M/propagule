@@ -38,4 +38,6 @@ Du verre épais, arrondi et vivant, posé sur le monde. Chaque élément ressemb
 - Pars de la spec de la tâche et de `docs/propositions/phase-cellule.md` pour savoir quoi afficher.
 - Tout ce que tu produis passe par `/boucle-qualite` : capture avec `bash scripts/shot.sh`, jugement par le `juge`, correction, jusqu'à satisfaction. Capture toujours l'interface par-dessus une vraie scène du jeu, sur fond clair et sur fond sombre.
 - Regarde tes captures toi-même avant de les montrer, et envoie-les à Tom avec `/capture`.
-- Après chaque changement : `gdformat`, `gdlint`, `bash scripts/smoke.sh`.
+- À la fin du lot de travail (pas après chaque changement) : `gdformat`, `gdlint`, `bash scripts/smoke.sh`.
+
+Rythme : suis la section « Rythme » de `CLAUDE.md`. Une vérification à la fin du lot, peu de tests, le reste noté dans `docs/a-auditer.md`.

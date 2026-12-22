@@ -34,7 +34,7 @@ Pour chaque itération N, de 1 à 5 :
 ## 3. Quand s'arrêter
 
 - Le juge est **satisfait**.
-- **Cinq itérations** sont faites.
+- **Deux itérations** sont faites (règle « Rythme » de `CLAUDE.md` ; davantage seulement si Tom le demande).
 - **Deux itérations de suite sans progrès** d'après le juge : l'approche est à revoir, pas à répéter. Passe par l'`architecte` ou demande à Tom.
 - Le juge est **bloqué**.
 

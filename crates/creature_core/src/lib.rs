@@ -6,9 +6,13 @@
 //!
 //! Repère : Y vers le haut, Z vers l'avant, X vers la gauche ; plan de symétrie `x = 0`.
 //! Longueurs en millimètres.
+//!
+//! Le module [`cell`] a son propre format et son propre repère : c'est la recette, plus simple,
+//! d'une cellule de la première phase.
 
 #![forbid(unsafe_code)]
 
+pub mod cell;
 pub mod codec;
 pub mod layout;
 pub mod random;

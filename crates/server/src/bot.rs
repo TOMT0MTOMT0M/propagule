@@ -1,23 +1,25 @@
-use core_sim::{Rng, Vec2, EAT_RANGE};
-use protocol::{Command, EntityKind, Event, View};
+use core_sim::rules::can_eat;
+use core_sim::{Rng, Vec2};
+use protocol::{Command, EntityKind, Event, View, WIRE_UNITS_PER_UM};
 use transport::Transport;
 
 use crate::Client;
 
 const DECIDE_PERIOD: u32 = 4;
-/// Pas entre deux tentatives de repas : couvre un aller-retour à 150 ms par sens.
-const EAT_PERIOD: u32 = 15;
-/// En deçà de cette distance le robot ralentit : il voit et agit en retard.
-const SLOW_DISTANCE: i64 = 1500;
+/// Distance de membrane à membrane à laquelle le robot fuit un prédateur.
+const FEAR: i32 = 60 * WIRE_UNITS_PER_UM;
+/// Une proie vaut un détour deux fois plus long qu'une particule.
+const PREY_DETOUR: i64 = 4;
+/// Les angles sont arrondis à ce pas : ne renvoyer une commande que si le cap change vraiment.
+const WISH_STEP: i32 = 8;
 
-/// Joueur scripté : va vers la nourriture visible la plus proche et la mange.
+/// Joueur scripté : fuit plus gros, sinon va vers ce qu'il peut manger de plus proche.
 /// Ne décide qu'à partir des instantanés reçus.
 pub struct Bot<T: Transport> {
     pub client: Client<T>,
     rng: Rng,
     clock: u32,
-    next_eat: u32,
-    heading: (i8, i8),
+    wish: (i8, i8),
     pub meals: u32,
     pub deaths: u32,
 }
@@ -28,8 +30,7 @@ impl<T: Transport> Bot<T> {
             client: Client::new(transport),
             rng: Rng::new(seed),
             clock: 0,
-            next_eat: 0,
-            heading: (0, 0),
+            wish: (0, 0),
             meals: 0,
             deaths: 0,
         }
@@ -41,9 +42,7 @@ impl<T: Transport> Bot<T> {
         for event in self.client.take_events() {
             match event {
                 Event::Ate { .. } => self.meals += 1,
-                Event::Died => self.deaths += 1,
-                // Le serveur a remis l'intention à zéro avec la créature.
-                Event::Spawned { .. } => self.heading = (0, 0),
+                Event::Died { .. } => self.deaths += 1,
                 _ => {}
             }
         }
@@ -58,37 +57,47 @@ impl<T: Transport> Bot<T> {
         let Some(view) = self.client.view() else {
             return;
         };
-        let Some(me) = view.get(self.client.me().creature) else {
+        let Some(me) = view.get(self.client.me().cell) else {
             return;
         };
-        let me = Vec2 { x: me.x, y: me.y };
-        let food = view
-            .entities
-            .iter()
-            .filter(|e| e.kind == EntityKind::Food)
-            .map(|e| (me.dist_sq(Vec2 { x: e.x, y: e.y }), e.id, e.x, e.y))
-            .min();
-
-        let heading = match food {
-            Some((dist_sq, id, x, y)) => {
-                let dist = dist_sq.isqrt();
-                if dist < i64::from(EAT_RANGE) * 3 / 4 && self.clock >= self.next_eat {
-                    self.next_eat = self.clock + EAT_PERIOD;
-                    self.client.command(Command::Eat { food: id });
+        let here = Vec2 { x: me.x, y: me.y };
+        let my_radius = i32::from(me.radius);
+        let (mut threat, mut goal) = (None, None);
+        for e in view.entities.iter().filter(|e| e.id != me.id) {
+            let there = Vec2 { x: e.x, y: e.y };
+            let radius = i32::from(e.radius);
+            let dist_sq = here.dist_sq(there);
+            if e.identity.kind == EntityKind::Cell && can_eat(radius, my_radius) {
+                let gap = here.to(there).length() - radius - my_radius;
+                if gap < FEAR && threat.is_none_or(|(g, _, _)| gap < g) {
+                    threat = Some((gap, e.id, there));
                 }
-                // Cap arrondi par 8 : ne renvoyer une commande que s'il change.
-                let axis = |d: i32| (i64::from(d) * 15 / dist.max(SLOW_DISTANCE) * 8) as i8;
-                (axis(x - me.x), axis(y - me.y))
+                continue;
             }
-            None if self.rng.below(30) == 0 => {
-                let mut axis = || self.rng.range(-15, 15) as i8 * 8;
-                (axis(), axis())
+            let cost = match e.identity.kind {
+                EntityKind::Food => dist_sq,
+                EntityKind::Cell if can_eat(my_radius, radius) => dist_sq / PREY_DETOUR,
+                EntityKind::Cell => continue,
+            };
+            if goal.is_none_or(|(c, _, _)| cost < c) {
+                goal = Some((cost, e.id, there));
             }
-            None => self.heading,
+        }
+        let direction = match (threat, goal) {
+            (Some((_, _, from)), _) => from.to(here),
+            (None, Some((_, _, at))) => here.to(at),
+            (None, None) if self.rng.below(30) == 0 => Vec2 {
+                x: self.rng.range(-127, 127),
+                y: self.rng.range(-127, 127),
+            },
+            (None, None) => return,
         };
-        if heading != self.heading {
-            self.heading = heading;
-            let (dx, dy) = heading;
+        let full = direction.with_length(127);
+        let axis = |v: i32| (v / WISH_STEP * WISH_STEP) as i8;
+        let wish = (axis(full.x), axis(full.y));
+        if wish != self.wish {
+            self.wish = wish;
+            let (dx, dy) = wish;
             self.client.command(Command::Move { dx, dy });
         }
     }

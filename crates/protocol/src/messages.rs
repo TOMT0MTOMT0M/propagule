@@ -4,39 +4,52 @@ use crate::{MAX_CLIENT_MESSAGE, MAX_SERVER_MESSAGE, PROTOCOL_VERSION};
 
 pub const MAX_COMMANDS_PER_PACKET: usize = 32;
 pub const MAX_EVENTS_PER_PACKET: usize = 32;
+/// Taille maximale d'une recette d'espèce. Son contenu est opaque pour le protocole.
+pub const MAX_RECIPE_BYTES: usize = 256;
 
 /// Intention d'un joueur. Jamais un résultat : le serveur tranche.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     /// Direction voulue, chaque axe dans -127..=127.
-    Move {
-        dx: i8,
-        dy: i8,
-    },
-    Eat {
-        food: u32,
-    },
+    Move { dx: i8, dy: i8 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RejectReason {
-    NoCreature,
+    UnknownPlayer,
     OutOfBounds,
-    UnknownTarget,
-    OutOfRange,
-    Cooldown,
     TooFast,
 }
 
 /// Fait ponctuel, livré une fois et dans l'ordre (renvoyé jusqu'à l'acquit).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
-    Spawned { creature: u32 },
-    Ate { food: u32, gained: u32 },
-    Died,
-    PlayerJoined { player: u8 },
-    PlayerLeft { player: u8 },
-    CommandRejected { seq: u32, reason: RejectReason },
+    Spawned {
+        cell: u32,
+    },
+    Ate {
+        target: u32,
+        gained: u32,
+    },
+    /// Mangé par une cellule de l'espèce `by`.
+    Died {
+        by: u8,
+    },
+    /// Recette d'une espèce, envoyée à l'entrée en jeu.
+    Species {
+        species: u8,
+        recipe: Vec<u8>,
+    },
+    PlayerJoined {
+        player: u8,
+    },
+    PlayerLeft {
+        player: u8,
+    },
+    CommandRejected {
+        seq: u32,
+        reason: RejectReason,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,16 +87,17 @@ pub struct Welcome {
     pub tick_hz: u8,
     /// Un instantané tous les `snapshot_every` pas.
     pub snapshot_every: u8,
+    /// Côté du monde, en unités du protocole.
     pub world_size: i32,
-    pub interest_radius: i32,
 }
 
 /// État exact du joueur destinataire.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SelfState {
     /// 0 si le joueur attend sa réapparition.
-    pub creature: u32,
+    pub cell: u32,
     pub energy: u32,
+    pub energy_max: u32,
     /// Dernière commande traitée : base de la future prédiction locale.
     pub last_command: u32,
 }
@@ -160,10 +174,6 @@ impl ClientMessage {
                             w.u8(dx as u8);
                             w.u8(dy as u8);
                         }
-                        Command::Eat { food } => {
-                            w.u8(1);
-                            w.var(food);
-                        }
                     }
                 }
                 w.bytes
@@ -185,7 +195,7 @@ impl ClientMessage {
                 let ack_snapshot = r.var()?;
                 let ack_event = r.var()?;
                 let first_seq = r.var()?;
-                let count = r.count(MAX_COMMANDS_PER_PACKET, 2)?;
+                let count = r.count(MAX_COMMANDS_PER_PACKET, 3)?;
                 if first_seq == 0 || first_seq.checked_add(count as u32).is_none() {
                     return Err(DecodeError::Invalid("command sequence"));
                 }
@@ -196,7 +206,6 @@ impl ClientMessage {
                             dx: r.u8()? as i8,
                             dy: r.u8()? as i8,
                         },
-                        1 => Command::Eat { food: r.var()? },
                         _ => return Err(DecodeError::Invalid("command")),
                     });
                 }
@@ -221,16 +230,19 @@ impl ClientMessage {
 impl Event {
     fn write(&self, w: &mut Writer) {
         match *self {
-            Self::Spawned { creature } => {
+            Self::Spawned { cell } => {
                 w.u8(0);
-                w.var(creature);
+                w.var(cell);
             }
-            Self::Ate { food, gained } => {
+            Self::Ate { target, gained } => {
                 w.u8(1);
-                w.var(food);
+                w.var(target);
                 w.var(gained);
             }
-            Self::Died => w.u8(2),
+            Self::Died { by } => {
+                w.u8(2);
+                w.u8(by);
+            }
             Self::PlayerJoined { player } => {
                 w.u8(3);
                 w.u8(player);
@@ -244,30 +256,41 @@ impl Event {
                 w.var(seq);
                 w.u8(reason as u8);
             }
+            Self::Species {
+                species,
+                ref recipe,
+            } => {
+                debug_assert!(recipe.len() <= MAX_RECIPE_BYTES);
+                w.u8(6);
+                w.u8(species);
+                w.var(recipe.len() as u32);
+                w.bytes.extend_from_slice(recipe);
+            }
         }
     }
 
     fn read(r: &mut Reader) -> Result<Self, DecodeError> {
         Ok(match r.u8()? {
-            0 => Self::Spawned { creature: r.var()? },
+            0 => Self::Spawned { cell: r.var()? },
             1 => Self::Ate {
-                food: r.var()?,
+                target: r.var()?,
                 gained: r.var()?,
             },
-            2 => Self::Died,
+            2 => Self::Died { by: r.u8()? },
             3 => Self::PlayerJoined { player: r.u8()? },
             4 => Self::PlayerLeft { player: r.u8()? },
             5 => Self::CommandRejected {
                 seq: r.var()?,
                 reason: match r.u8()? {
-                    0 => RejectReason::NoCreature,
+                    0 => RejectReason::UnknownPlayer,
                     1 => RejectReason::OutOfBounds,
-                    2 => RejectReason::UnknownTarget,
-                    3 => RejectReason::OutOfRange,
-                    4 => RejectReason::Cooldown,
-                    5 => RejectReason::TooFast,
+                    2 => RejectReason::TooFast,
                     _ => return Err(DecodeError::Invalid("reject reason")),
                 },
+            },
+            6 => Self::Species {
+                species: r.u8()?,
+                recipe: r.bytes(MAX_RECIPE_BYTES)?.to_vec(),
             },
             _ => return Err(DecodeError::Invalid("event")),
         })
@@ -303,8 +326,9 @@ impl Snapshot {
         w.var(self.seq);
         w.var(self.tick);
         w.var(self.baseline.map_or(0, |b| self.seq - b));
-        w.var(self.me.creature);
+        w.var(self.me.cell);
         w.var(self.me.energy);
+        w.var(self.me.energy_max);
         w.var(self.me.last_command);
         w.u32_fixed(self.checksum);
         w.var(self.removed.len() as u32);
@@ -336,8 +360,9 @@ impl Snapshot {
             _ => return Err(DecodeError::Invalid("baseline")),
         };
         let me = SelfState {
-            creature: r.var()?,
+            cell: r.var()?,
             energy: r.var()?,
+            energy_max: r.var()?,
             last_command: r.var()?,
         };
         let checksum = r.u32_fixed()?;
@@ -387,7 +412,6 @@ impl ServerMessage {
                 w.u8(m.tick_hz);
                 w.u8(m.snapshot_every);
                 w.var_signed(m.world_size);
-                w.var_signed(m.interest_radius);
                 w.bytes
             }
             Self::Refused(reason) => {
@@ -414,7 +438,6 @@ impl ServerMessage {
                     tick_hz: r.u8()?,
                     snapshot_every: r.u8()?,
                     world_size: r.var_signed()?,
-                    interest_radius: r.var_signed()?,
                 };
                 if welcome.tick_hz == 0 || welcome.snapshot_every == 0 {
                     return Err(DecodeError::Invalid("rate"));

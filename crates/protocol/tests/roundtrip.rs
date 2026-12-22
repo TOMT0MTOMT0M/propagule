@@ -20,26 +20,27 @@ impl Lcg {
 fn entity(id: u32, rng: &mut Lcg) -> EntityState {
     let food = id.is_multiple_of(3);
     let coord = |rng: &mut Lcg| rng.below(131_072) as i32;
-    let speed = |rng: &mut Lcg| {
-        if food {
-            0
-        } else {
-            rng.below(103) as i32 - 51
-        }
-    };
-    EntityState {
-        id,
-        kind: if food {
-            EntityKind::Food
-        } else {
-            EntityKind::Creature
-        },
-        owner: if id.is_multiple_of(10) && !food { 3 } else { 0 },
+    let speed = |rng: &mut Lcg| rng.below(103) as i32 - 51;
+    let still = EntityState {
         x: coord(rng),
         y: coord(rng),
+        ..EntityState::blank(id, Identity::FOOD)
+    };
+    if food {
+        return still;
+    }
+    EntityState {
+        identity: Identity {
+            kind: EntityKind::Cell,
+            owner: if id.is_multiple_of(10) { 3 } else { 0 },
+            species: rng.below(5) as u8,
+        },
         vx: speed(rng),
         vy: speed(rng),
-        energy: rng.below(16) as u8,
+        heading: rng.below(HEADING_STEPS.into()) as u16,
+        tier: rng.below(16) as u8,
+        radius: rng.below(2_000) as u16,
+        ..still
     }
 }
 
@@ -50,9 +51,10 @@ fn evolve(view: &mut View, next_id: &mut u32, rng: &mut Lcg) {
     for e in &mut view.entities {
         e.x += e.vx * 2;
         e.y += e.vy * 2;
-        if e.kind == EntityKind::Creature && rng.below(8) == 0 {
+        if e.identity.kind == EntityKind::Cell && rng.below(8) == 0 {
             (e.vx, e.vy) = (rng.below(50) as i32, -(rng.below(50) as i32));
-            e.energy = rng.below(16) as u8;
+            e.heading = rng.below(HEADING_STEPS.into()) as u16;
+            e.radius = rng.below(2_000) as u16;
         }
     }
     for _ in 0..rng.below(4) {
@@ -144,12 +146,16 @@ fn samples() -> (Vec<ClientMessage>, Vec<ServerMessage>) {
         entities: (1..40).map(|id| entity(id, &mut rng)).collect(),
     };
     let events = vec![
-        Event::Spawned { creature: 9 },
+        Event::Spawned { cell: 9 },
         Event::Ate {
-            food: 1_000_000,
+            target: 1_000_000,
             gained: 25_000,
         },
-        Event::Died,
+        Event::Died { by: 2 },
+        Event::Species {
+            species: 1,
+            recipe: (0..MAX_RECIPE_BYTES).map(|b| b as u8).collect(),
+        },
         Event::PlayerJoined { player: 2 },
         Event::PlayerLeft { player: 2 },
         Event::CommandRejected {
@@ -158,8 +164,9 @@ fn samples() -> (Vec<ClientMessage>, Vec<ServerMessage>) {
         },
     ];
     let me = SelfState {
-        creature: 9,
+        cell: 9,
         energy: 50_000,
+        energy_max: 80_000,
         last_command: 12,
     };
     let snapshot = SnapshotEncoder::default().encode(view, me, 4, events);
@@ -172,7 +179,7 @@ fn samples() -> (Vec<ClientMessage>, Vec<ServerMessage>) {
             first_seq: 7,
             commands: vec![
                 Command::Move { dx: -127, dy: 127 },
-                Command::Eat { food: u32::MAX },
+                Command::Move { dx: 0, dy: -128 },
             ],
         },
         ClientMessage::Bye { token: 1 },
@@ -184,7 +191,6 @@ fn samples() -> (Vec<ClientMessage>, Vec<ServerMessage>) {
             tick_hz: 30,
             snapshot_every: 2,
             world_size: 131_072,
-            interest_radius: 16_384,
         }),
         ServerMessage::Refused(Refusal::Full),
         ServerMessage::Snapshot(snapshot),
@@ -261,4 +267,51 @@ fn hostile_bytes_never_panic() {
         }
     }
     assert!(accepted > 1_000, "the fuzzer must get past the header");
+}
+
+#[test]
+fn an_oversized_recipe_is_refused() {
+    let event = |len| Event::Species {
+        species: 1,
+        recipe: vec![7; len],
+    };
+    let bytes = |len| {
+        let snapshot = SnapshotEncoder::default().encode(
+            View::default(),
+            SelfState::default(),
+            1,
+            vec![event(len)],
+        );
+        ServerMessage::Snapshot(snapshot).encode()
+    };
+    let mut bytes = bytes(MAX_RECIPE_BYTES);
+    assert!(ServerMessage::decode(&bytes).is_ok());
+    // Longueur annoncée (varint sur deux octets, 256 = 0x80 0x02) portée à 257.
+    let at = bytes.len() - MAX_RECIPE_BYTES - 2;
+    assert_eq!(bytes[at..at + 2], [0x80, 0x02]);
+    bytes[at] = 0x81;
+    bytes.push(7);
+    assert_eq!(ServerMessage::decode(&bytes), Err(DecodeError::TooLarge));
+}
+
+#[test]
+fn headings_wrap_the_short_way() {
+    let cell = |heading| View {
+        tick: 1,
+        entities: vec![EntityState {
+            heading,
+            ..entity(1, &mut Lcg(5))
+        }],
+    };
+    let mut encoder = SnapshotEncoder::default();
+    let mut replica = Replica::default();
+    for (seq, heading) in [1_020, 4, 516, 1_020, 0].into_iter().enumerate() {
+        let snapshot = encoder.encode(cell(heading), SelfState::default(), 0, vec![]);
+        if seq == 1 {
+            assert_eq!(snapshot.changed[0].heading, Some(8));
+        }
+        replica.apply(&snapshot).unwrap();
+        assert_eq!(replica.view(), Some(&cell(heading)));
+        encoder.acknowledge(replica.ack());
+    }
 }

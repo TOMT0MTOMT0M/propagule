@@ -40,7 +40,7 @@ fn connected() -> (
 fn solo_memory_client_sees_the_server_state() {
     let (server, connector) = memory_server(WorldConfig::default());
     let bot = Bot::new(connector.connect(), 1);
-    let mut rig = Rig::new(server, vec![bot], ServerConfig::default().interest_radius);
+    let mut rig = Rig::new(server, vec![bot], ServerConfig::default().interest_radii);
     for _ in 0..3_000 {
         rig.frame();
     }
@@ -120,7 +120,7 @@ fn a_silent_client_times_out() {
     }
     assert_eq!(server.stats().timeouts, 1);
     assert_eq!(server.players().count(), 0);
-    assert!(server.world().creatures().iter().all(|c| c.owner.is_none()));
+    assert!(server.world().cells().iter().all(|c| c.owner.is_none()));
 }
 
 #[test]
@@ -158,16 +158,13 @@ fn commands_are_rate_limited_and_validated() {
     }
     client.take_events();
     client.command(Command::Move { dx: -128, dy: 0 });
-    client.command(Command::Eat { food: u32::MAX });
+    client.command(Command::Move { dx: 5, dy: -5 });
     for _ in 0..8 {
         client.send();
         server.tick();
         client.receive(|_| {});
     }
-    assert_eq!(
-        reasons(&mut client),
-        [RejectReason::OutOfBounds, RejectReason::UnknownTarget]
-    );
+    assert_eq!(reasons(&mut client), [RejectReason::OutOfBounds]);
 }
 
 /// 10 000 paquets de bruit, puis 10 000 paquets valides abîmés et munis du bon
@@ -208,14 +205,9 @@ fn hostile_packets_never_crash_the_server() {
     assert_ne!(welcome.token, token);
     let mut link = insider.into_transport();
     for i in 0..10_000 {
-        let command = |rng: &mut Rng| match rng.below(2) {
-            0 => Command::Move {
-                dx: rng.next_u64() as i8,
-                dy: rng.next_u64() as i8,
-            },
-            _ => Command::Eat {
-                food: rng.next_u64() as u32 >> rng.below(32),
-            },
+        let command = |rng: &mut Rng| Command::Move {
+            dx: rng.next_u64() as i8,
+            dy: rng.next_u64() as i8,
         };
         let message = ClientMessage::Input {
             token: welcome.token,
@@ -247,4 +239,70 @@ fn hostile_packets_never_crash_the_server() {
     assert!(matches!(client.state(), ClientState::Connected(_)));
     assert_eq!(client.invalid_messages(), 0);
     assert!(server.world().tick() - client.view().unwrap().tick <= 2);
+}
+
+/// Bout en bout : le client grandit en mangeant, sa zone d'intérêt s'agrandit, et chaque
+/// espèce visible a sa recette, reçue une seule fois.
+#[test]
+fn the_client_sees_its_player_grow() {
+    let config = WorldConfig {
+        wild: WorldConfig::default().wild[..1].to_vec(),
+        food: 6_000,
+        ..WorldConfig::default()
+    };
+    let (server, connector) = memory_server(config);
+    let bot = Bot::new(connector.connect(), 3);
+    let mut rig = Rig::new(server, vec![bot], ServerConfig::default().interest_radii);
+    let me = |rig: &Rig<MemoryServer, MemoryClient>| {
+        let client = &rig.bots[0].client;
+        client.view()?.get(client.me().cell).copied()
+    };
+    let furthest = |rig: &Rig<MemoryServer, MemoryClient>| {
+        let (view, me) = (rig.bots[0].client.view().unwrap(), me(rig).unwrap());
+        let gaps = view.entities.iter();
+        gaps.map(|e| (e.x - me.x).abs().max((e.y - me.y).abs()))
+            .max()
+    };
+    while me(&rig).is_none() {
+        rig.frame();
+    }
+    let (born, near) = (me(&rig).unwrap(), furthest(&rig));
+    let mut ticks = 0;
+    while me(&rig).unwrap().tier < born.tier + 2 {
+        rig.frame();
+        ticks += 1;
+        assert!(ticks < 6_000, "never grew: {:?}", me(&rig));
+    }
+    (0..90).for_each(|_| rig.frame());
+    let grown = me(&rig).unwrap();
+    println!("tier {} to {} in {ticks} ticks", born.tier, grown.tier);
+    assert_eq!(grown.id, born.id);
+    assert!(grown.radius > born.radius * 3 / 2);
+    assert!(furthest(&rig) > near);
+    rig.assert_clean();
+
+    let client = &rig.bots[0].client;
+    let energy = client.me();
+    assert!(energy.energy > 0 && energy.energy <= energy.energy_max);
+    let species = rig.server.world().species();
+    for (number, s) in (0..).zip(species) {
+        let expected = creature_core::cell::encode(&s.recipe);
+        assert_eq!(client.recipe(number), Some(expected.as_slice()));
+    }
+}
+
+#[test]
+fn each_recipe_is_delivered_once() {
+    let (mut server, _connector, mut client, _) = connected();
+    for _ in 0..300 {
+        client.send();
+        server.tick();
+        client.receive(|_| {});
+    }
+    let events = client.take_events();
+    let recipes = events
+        .iter()
+        .filter(|e| matches!(e, Event::Species { .. }))
+        .count();
+    assert_eq!(recipes, server.world().species().len());
 }

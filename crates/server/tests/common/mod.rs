@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
-use core_sim::{World, WorldConfig, MAX_ENERGY, TICK_HZ};
-use protocol::{EntityKind, EntityState, View};
+use core_sim::{rules, World, WorldConfig, TICK_HZ, UNITS_PER_UM};
+use protocol::{EntityKind, EntityState, Identity, View};
 use server::{Bot, ClientState, Pacer, Server, ServerConfig};
 use transport::udp::{LinkConditions, UdpTransport};
 use transport::Transport;
@@ -19,24 +19,35 @@ const IP_UDP_HEADER: u64 = 28;
 
 /// Zone d'un joueur relue directement dans le monde, sans passer par
 /// `server::observe` : une erreur de filtrage ne peut pas se masquer elle-même.
-pub fn truth(world: &World, player: u8, radius: i32) -> View {
-    let center = world.player(player).expect("player in world").last_pos;
+/// `radii` : `ServerConfig::interest_radii`.
+pub fn truth(world: &World, player: u8, radii: i32) -> View {
+    let me = world.player(player).expect("player in world");
+    let center = me.last_pos;
+    let radius = 40 * UNITS_PER_UM + radii * rules::tier_radius(me.tier);
     let inside = |x: i32, y: i32| {
         let (dx, dy) = (i64::from(x - center.x), i64::from(y - center.y));
         dx * dx + dy * dy <= i64::from(radius).pow(2)
     };
+    // 1 024 unités par micromètre dans la simulation, 16 dans le protocole.
+    let shrink = |v: i32| v >> 6;
+    let round = |v: i32| (v + 32) >> 6;
     let mut all = BTreeMap::new();
-    for c in world.creatures() {
-        if inside(c.pos.x, c.pos.y) {
+    for c in world.cells() {
+        if inside(c.body.pos.x, c.body.pos.y) {
             let state = EntityState {
                 id: c.id,
-                kind: EntityKind::Creature,
-                owner: c.owner.unwrap_or(0),
-                x: c.pos.x,
-                y: c.pos.y,
-                vx: c.vel.x,
-                vy: c.vel.y,
-                energy: (c.energy / (MAX_ENERGY / 15)) as u8,
+                identity: Identity {
+                    kind: EntityKind::Cell,
+                    owner: c.owner.unwrap_or(0),
+                    species: c.species,
+                },
+                x: shrink(c.body.pos.x),
+                y: shrink(c.body.pos.y),
+                vx: round(c.body.vel.x),
+                vy: round(c.body.vel.y),
+                heading: (c.body.heading >> 22) as u16,
+                tier: c.tier,
+                radius: shrink(c.body.radius) as u16,
             };
             all.insert(c.id, state);
         }
@@ -44,14 +55,9 @@ pub fn truth(world: &World, player: u8, radius: i32) -> View {
     for f in world.food() {
         if inside(f.pos.x, f.pos.y) {
             let state = EntityState {
-                id: f.id,
-                kind: EntityKind::Food,
-                owner: 0,
-                x: f.pos.x,
-                y: f.pos.y,
-                vx: 0,
-                vy: 0,
-                energy: 0,
+                x: shrink(f.pos.x),
+                y: shrink(f.pos.y),
+                ..EntityState::blank(f.id, Identity::FOOD)
             };
             all.insert(f.id, state);
         }
@@ -65,7 +71,7 @@ pub fn truth(world: &World, player: u8, radius: i32) -> View {
 pub struct Rig<S: Transport, C: Transport> {
     pub server: Server<S>,
     pub bots: Vec<Bot<C>>,
-    radius: i32,
+    radii: i32,
     /// Empreinte de la zone de chaque joueur à chaque pas.
     history: BTreeMap<(u8, u32), u64>,
     /// Vues comparées, et parmi elles les différentes.
@@ -80,11 +86,11 @@ pub struct Rig<S: Transport, C: Transport> {
 }
 
 impl<S: Transport, C: Transport> Rig<S, C> {
-    pub fn new(server: Server<S>, bots: Vec<Bot<C>>, radius: i32) -> Self {
+    pub fn new(server: Server<S>, bots: Vec<Bot<C>>, radii: i32) -> Self {
         Self {
             server,
             bots,
-            radius,
+            radii,
             history: BTreeMap::new(),
             checked: 0,
             mismatches: 0,
@@ -104,7 +110,7 @@ impl<S: Transport, C: Transport> Rig<S, C> {
         let now = self.server.world().tick();
         let players: Vec<_> = self.server.players().collect();
         for (player, peer) in players {
-            let hash = truth(self.server.world(), player, self.radius).hash();
+            let hash = truth(self.server.world(), player, self.radii).hash();
             self.history.insert((player, now), hash);
             let link = self.server.transport().stats(peer);
             let wire = link.sent_bytes + IP_UDP_HEADER * link.sent_datagrams;
@@ -136,7 +142,7 @@ impl<S: Transport, C: Transport> Rig<S, C> {
             let ClientState::Connected(welcome) = bot.client.state() else {
                 return false;
             };
-            let truth = truth(self.server.world(), welcome.player, self.radius);
+            let truth = truth(self.server.world(), welcome.player, self.radii);
             bot.client.view().map(View::hash) == Some(truth.hash())
         })
     }
@@ -194,11 +200,11 @@ pub fn udp_rig(count: usize, config: WorldConfig, link: Option<LinkConditions>) 
         .map(|n| Bot::new(UdpTransport::client(addr, reseed(n)).expect("bind bot"), n))
         .collect();
     let settings = ServerConfig::default();
-    let radius = settings.interest_radius;
+    let radii = settings.interest_radii;
     Rig::new(
         Server::new(World::new(2026, config), transport, settings),
         bots,
-        radius,
+        radii,
     )
 }
 

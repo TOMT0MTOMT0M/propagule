@@ -1,0 +1,10 @@
+# À auditer plus tard
+
+Vérifications mises de côté pour aller plus vite (règle « Rythme » de `CLAUDE.md`). À grouper dans un audit quand Tom le demande.
+
+- Réseau : débit au dernier palier au-dessus du budget (26,6 Ko/s pour 16 prévus, 111 Ko/s la pire seconde) ; `net-test.sh` le mesure sans échouer.
+- Phase cellule : commandes clavier et manette jamais essayées à la main ; réglages de vitesse, coûts et densités provisoires.
+- Écosystème : plafond de 40 espèces, constantes réglées à la main, références scientifiques à revérifier, pas encore relu.
+- Créatures : plis aux jonctions, sauts de poids, membres fins granuleux.
+- HUD « Membrane » : coût par niveau de qualité, navigation à la manette, accessibilité.
+- Relecture par le `reviewer` des specs 001, 002 et 003.

@@ -13,3 +13,5 @@ Tu écris la simulation de PROPAGULE dans `crates/core_sim`. Aucune dépendance 
 - Un écosystème se valide sans affichage, sur des milliers de générations : pas d'extinction générale, pas d'explosion.
 - L'évolution et l'écosystème sont notre propre modèle (`crates/eco_sim`), fondé sur la littérature scientifique. Ne lis ni ne copie le code de Thrive (ADR 0003).
 - Termine par `cargo test --workspace` et `cargo clippy --workspace --all-targets -- -D warnings`, et rapporte leur sortie réelle.
+
+Rythme : suis la section « Rythme » de `CLAUDE.md`. Une vérification à la fin du lot, peu de tests, le reste noté dans `docs/a-auditer.md`.

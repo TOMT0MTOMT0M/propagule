@@ -1,5 +1,6 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
+use creature_core::cell;
 use protocol::{
     ApplyError, ClientMessage, Command, Event, Refusal, Replica, SelfState, ServerMessage, View,
     Welcome, MAX_COMMANDS_PER_PACKET,
@@ -32,6 +33,8 @@ pub struct Client<T: Transport> {
     first_seq: u32,
     last_event: u32,
     events: Vec<Event>,
+    /// Recettes reçues, validées, par espèce.
+    recipes: BTreeMap<u8, Vec<u8>>,
     invalid: u64,
 }
 
@@ -47,6 +50,7 @@ impl<T: Transport> Client<T> {
             first_seq: 1,
             last_event: 0,
             events: Vec::new(),
+            recipes: BTreeMap::new(),
             invalid: 0,
         }
     }
@@ -71,7 +75,12 @@ impl<T: Transport> Client<T> {
         self.me
     }
 
-    /// Messages illisibles ou deltas inapplicables. Doit rester à 0.
+    /// Recette encodée d'une espèce, si elle est arrivée et valide.
+    pub fn recipe(&self, species: u8) -> Option<&[u8]> {
+        self.recipes.get(&species).map(Vec::as_slice)
+    }
+
+    /// Messages illisibles, recettes invalides ou deltas inapplicables. Doit rester à 0.
     pub fn invalid_messages(&self) -> u64 {
         self.invalid
     }
@@ -121,10 +130,17 @@ impl<T: Transport> Client<T> {
                         self.first_seq += 1;
                     }
                     for (id, event) in (snapshot.first_event..).zip(snapshot.events) {
-                        if id > self.last_event {
-                            self.last_event = id;
-                            self.events.push(event);
+                        if id <= self.last_event {
+                            continue;
                         }
+                        self.last_event = id;
+                        if let Event::Species { species, recipe } = &event {
+                            match cell::decode(recipe) {
+                                Ok(_) => _ = self.recipes.insert(*species, recipe.clone()),
+                                Err(_) => self.invalid += 1,
+                            }
+                        }
+                        self.events.push(event);
                     }
                     if let Some(view) = self.replica.view() {
                         on_view(view);

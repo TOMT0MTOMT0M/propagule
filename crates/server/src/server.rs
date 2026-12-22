@@ -2,14 +2,15 @@ use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, VecDeque};
 use std::hash::{BuildHasher, Hasher};
 
-use core_sim::{Action, PlayerId, SimEvent, World, TICK_HZ, UNITS_PER_METER};
+use core_sim::{Action, PlayerId, SimEvent, World, TICK_HZ, UNITS_PER_UM};
+use creature_core::cell;
 use protocol::{
     ClientMessage, Command, DecodeError, Event, Refusal, RejectReason, SelfState, ServerMessage,
-    SnapshotEncoder, Welcome, MAX_EVENTS_PER_PACKET,
+    SnapshotEncoder, Welcome, MAX_EVENTS_PER_PACKET, WIRE_UNITS_PER_UM,
 };
 use transport::{PeerId, Transport};
 
-use crate::observe;
+use crate::{interest_radius, observe};
 
 /// Messages lus par pas, tous clients confondus.
 const MAX_MESSAGES_PER_TICK: usize = 1024;
@@ -29,8 +30,8 @@ pub struct ServerConfig {
     pub max_clients: u8,
     /// Un instantané par client tous les `snapshot_every` pas (2 = 15 Hz).
     pub snapshot_every: u8,
-    /// Rayon de la zone d'intérêt, en unités.
-    pub interest_radius: i32,
+    /// Rayon de la zone d'intérêt, en rayons de la cellule du joueur à son palier.
+    pub interest_radii: i32,
     /// Plafond d'entités par zone ; borne la taille d'un instantané complet.
     pub max_visible: usize,
 }
@@ -40,7 +41,7 @@ impl Default for ServerConfig {
         Self {
             max_clients: 12,
             snapshot_every: 2,
-            interest_radius: 64 * UNITS_PER_METER,
+            interest_radii: 12,
             max_visible: 2048,
         }
     }
@@ -228,8 +229,7 @@ impl<T: Transport> Server<T> {
             player: session.player,
             tick_hz: TICK_HZ as u8,
             snapshot_every: self.config.snapshot_every,
-            world_size: self.world.size(),
-            interest_radius: self.config.interest_radius,
+            world_size: self.world.size() / (UNITS_PER_UM / WIRE_UNITS_PER_UM),
         };
         self.send(peer, &ServerMessage::Welcome(welcome));
     }
@@ -252,6 +252,11 @@ impl<T: Transport> Server<T> {
         if !session.confirmed {
             session.confirmed = true;
             let player = session.player;
+            // Une fois par session : les vues ne citent ensuite que le numéro d'espèce.
+            for (species, s) in (0..).zip(self.world.species()) {
+                let recipe = cell::encode(&s.recipe);
+                session.push_event(Event::Species { species, recipe });
+            }
             self.world.join(player);
             self.broadcast(peer, Event::PlayerJoined { player });
         }
@@ -279,20 +284,15 @@ impl<T: Transport> Server<T> {
                 continue;
             }
             session.command_budget -= 1;
-            let action = match *command {
-                Command::Move { dx, dy } => Action::Move { dx, dy },
-                Command::Eat { food } => Action::Eat { food },
-            };
+            let Command::Move { dx, dy } = *command;
+            let action = Action::Move { dx, dy };
             match self.world.apply(session.player, action) {
                 Ok(()) => self.stats.accepted_commands += 1,
                 Err(reason) => {
                     self.stats.rejected_commands += 1;
                     let reason = match reason {
-                        core_sim::RejectReason::NoCreature => RejectReason::NoCreature,
+                        core_sim::RejectReason::UnknownPlayer => RejectReason::UnknownPlayer,
                         core_sim::RejectReason::OutOfBounds => RejectReason::OutOfBounds,
-                        core_sim::RejectReason::UnknownTarget => RejectReason::UnknownTarget,
-                        core_sim::RejectReason::OutOfRange => RejectReason::OutOfRange,
-                        core_sim::RejectReason::Cooldown => RejectReason::Cooldown,
                     };
                     session.push_event(Event::CommandRejected { seq, reason });
                 }
@@ -336,7 +336,7 @@ impl<T: Transport> Server<T> {
     fn broadcast(&mut self, except: PeerId, event: Event) {
         for (&peer, session) in &mut self.sessions {
             if peer != except && session.confirmed {
-                session.push_event(event);
+                session.push_event(event.clone());
             }
         }
     }
@@ -344,16 +344,16 @@ impl<T: Transport> Server<T> {
     fn dispatch_events(&mut self) {
         for event in self.world.drain_events() {
             let (player, event) = match event {
-                SimEvent::Spawned { player, creature } => (player, Event::Spawned { creature }),
+                SimEvent::Spawned { player, cell } => (player, Event::Spawned { cell }),
                 SimEvent::Ate {
                     player,
-                    food,
+                    target,
                     gained,
                 } => {
                     let gained = gained.max(0) as u32;
-                    (player, Event::Ate { food, gained })
+                    (player, Event::Ate { target, gained })
                 }
-                SimEvent::Died { player } => (player, Event::Died),
+                SimEvent::Died { player, by } => (player, Event::Died { by }),
             };
             if let Some(s) = self.sessions.values_mut().find(|s| s.player == player) {
                 s.push_event(event);
@@ -372,20 +372,21 @@ impl<T: Transport> Server<T> {
             let view = observe(
                 &self.world,
                 session.player,
-                self.config.interest_radius,
+                interest_radius(&self.world, session.player, self.config.interest_radii),
                 self.config.max_visible,
             );
-            let creature = self
+            let cell = self
                 .world
                 .player(session.player)
-                .and_then(|p| self.world.creature(p.creature));
+                .and_then(|p| self.world.cell(p.cell));
             let me = SelfState {
-                creature: creature.map_or(0, |c| c.id),
-                energy: creature.map_or(0, |c| c.energy.max(0) as u32),
+                cell: cell.map_or(0, |c| c.id),
+                energy: cell.map_or(0, |c| c.energy.max(0) as u32),
+                energy_max: cell.map_or(0, |c| self.world.energy_capacity(c).max(0) as u32),
                 last_command: session.last_command,
             };
             let events = session.events.iter().take(MAX_EVENTS_PER_PACKET);
-            let events = events.copied().collect();
+            let events = events.cloned().collect();
             let snapshot = session
                 .encoder
                 .encode(view, me, session.first_event, events);

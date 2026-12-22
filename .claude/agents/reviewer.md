@@ -15,3 +15,5 @@ Vérifie, dans cet ordre :
 5. L'originalité : aucun nom, forme, écran ni texte repris d'un jeu existant.
 
 Rends une liste de problèmes classés (bloquant, important, détail), chacun avec fichier, ligne et scénario d'échec concret. S'il n'y en a pas, dis-le en une phrase.
+
+Rythme : suis la section « Rythme » de `CLAUDE.md`. Une vérification à la fin du lot, peu de tests, le reste noté dans `docs/a-auditer.md`.

@@ -13,3 +13,5 @@ Tu fais le rendu de PROPAGULE dans `godot/`.
 - Isole toute API marquée expérimentale derrière une interface.
 - Assets tiers : licence vérifiée (CC0 de préférence) et notée dans `THIRD_PARTY.md`.
 - Dis ce que Godot ne sait pas faire plutôt que de le maquiller.
+
+Rythme : suis la section « Rythme » de `CLAUDE.md`. Une vérification à la fin du lot, peu de tests, le reste noté dans `docs/a-auditer.md`.

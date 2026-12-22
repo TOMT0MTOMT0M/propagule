@@ -11,6 +11,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use common::{play_then_settle, udp_rig};
+use core_sim::rules::MAX_TIER;
 use core_sim::WorldConfig;
 use transport::udp::LinkConditions;
 
@@ -28,10 +29,9 @@ fn main() -> ExitCode {
         seed: 5,
     };
     let base = WorldConfig::default;
-    // Même population sur un monde de 128 m de côté : la zone d'un joueur en
-    // couvre l'essentiel, comme si tout le monde était au même endroit.
-    let crowded = WorldConfig {
-        size_m: 128,
+    // Joueurs au dernier palier : la zone de chacun couvre près de la moitié du monde.
+    let giants = WorldConfig {
+        player_tier: MAX_TIER,
         ..base()
     };
     let runs = [
@@ -39,13 +39,13 @@ fn main() -> ExitCode {
         ("2 clients, 150 ms, 2 % loss", 2, base(), Some(link)),
         ("12 clients", 12, base(), None),
         ("12 clients, 150 ms, 2 % loss", 12, base(), Some(link)),
-        ("12 clients, crowded", 12, crowded, Some(link)),
+        ("12 clients at top tier", 12, giants, Some(link)),
     ];
 
     let mut ok = true;
     println!("run | visible max | down avg B/s | down worst 1 s | step p50/p99/max us | settle ms");
     for (name, count, world, link) in runs {
-        let budgeted = world.size_m == base().size_m;
+        let budgeted = world.player_tier == base().player_tier;
         let mut rig = udp_rig(count, world, link);
         let settled = play_then_settle(&mut rig, seconds);
         let (average, worst) = rig.downstream();

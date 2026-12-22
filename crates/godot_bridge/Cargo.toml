@@ -9,7 +9,12 @@ publish.workspace = true
 crate-type = ["cdylib"]
 
 [dependencies]
+creature_core.workspace = true
+core_sim = { path = "../core_sim" }
 godot.workspace = true
+protocol = { path = "../protocol" }
+server = { path = "../server" }
+transport = { path = "../transport" }
 
 [lints]
 workspace = true

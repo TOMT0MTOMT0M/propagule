@@ -16,6 +16,13 @@ Tom a délégué ces choix le 22/12/2026 : « les agents choisissent ce qui est 
 | 10 | Steam et GPL | Aucune crate du jeu ne dépend de Steamworks ; un petit programme séparé parlera à Steam. | ADR 0003 |
 | 11 | Cible de rendu | Photoréaliste et jouable : 60 images/s en 1080p sur une RTX 3060 Ti (décision de Tom lui-même). | Tom |
 | 12 | Où vivent les documents de design ? | Dans `docs/propositions/`. | orchestrateur |
+| 13 | Où se passe le jeu ? | Sur la vraie Terre, après les humains : côtes et reliefs remodelés, retour du froid par endroits. Un monde plausible, fondé sur la science (décision de Tom lui-même). | Tom, `monde.md` |
+| 14 | Le lieu de départ compte-t-il ? | Oui. On choisit où naître sur la Terre, et l'eau, la nourriture et les dangers ne sont pas les mêmes d'un site à l'autre (décision de Tom lui-même). | Tom, `monde.md` |
+| 16 | Qu'est-il arrivé à la Terre ? | En 2200, une énorme explosion nucléaire. La nature a repris le dessus : il reste des vestiges, pas des villes (décision de Tom lui-même). | Tom, `monde.md` |
+| 17 | Y a-t-il un lieu caché ? | Oui : le site de l'explosion, où vit une vie étrange, adaptée aux radiations. Lieu inventé, à découvrir (décision de Tom lui-même). | Tom, `monde.md` |
+| 18 | Quelle vue ? | Phase cellule : vue de dessus, comme sous un microscope. À partir de la phase créature : troisième personne, derrière la créature (décision de Tom lui-même). | Tom |
+| 19 | Que voit-on dans les zones sombres ? | De la bioluminescence, comme dans les abysses réels : organismes qui émettent leur propre lumière, bactéries pigmentées, lueurs colorées. C'est la source de lumière et de couleur des milieux sans soleil (décision de Tom lui-même). | Tom, `monde.md` |
+| 15 | Style de l'interface | « Membrane » : verre épais, arrondi et organique, qui rappelle les cellules. Rien qui évoque la glace (décision de Tom lui-même). | Tom, `hud-dev.md` |
 
 ## Reste à Tom, parce que personne d'autre ne peut le faire
 

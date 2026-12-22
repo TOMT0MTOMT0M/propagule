@@ -1,134 +1,144 @@
-use crate::{
-    Rng, EAT_COOLDOWN, EAT_RANGE, MAX_ENERGY, PLAYER_SPEED, RESPAWN_DELAY, RNG_VERSION,
-    UNITS_PER_METER,
-};
+use creature_core::cell::angle::UNIT;
+use creature_core::cell::{encode, presets, random_cell, CellRecipe, CellStats};
 
-const WILD_SPEED: i32 = 30;
-/// Une créature sauvage corrige son cap tous les `STEER_PERIOD` pas.
-const STEER_PERIOD: u32 = 8;
-const START_ENERGY: i32 = MAX_ENERGY / 2;
-const BIRTH_ENERGY: i32 = 80_000;
-const FOOD_ENERGY: i32 = 25_000;
-const BASE_COST: i32 = 20;
-/// Une unité d'énergie de plus par tranche de `MOVE_COST_DIV` unités de vitesse.
-const MOVE_COST_DIV: i32 = 2;
+use crate::behavior::{think, THINK_PERIOD};
+use crate::grid::Grid;
+use crate::motion::Body;
+use crate::rules::{
+    can_eat, digestion_rate, energy_capacity, growth_needed, gut_capacity, matter_of, swim_cost,
+    tier_radius, upkeep, FOOD_MATTER, FOOD_RADIUS, MAX_TIER, PLAYER_MIN_TIER, PLAYER_START_TIER,
+};
+use crate::{Rng, Vec2, RESPAWN_DELAY, RNG_VERSION, UNITS_PER_UM};
+
+/// Tirages au plus pour trouver une place qui convient.
+const PLACE_TRIES: u32 = 16;
+/// Distance à tout prédateur, membrane à membrane, pour (re)naître.
+const SAFE_GAP: i32 = 120 * UNITS_PER_UM;
+/// Rien n'apparaît à moins de ce nombre de rayons d'un joueur, quand c'est possible.
+const SIGHT_RADII: i32 = 12;
+/// Une cellule atteint sa nouvelle taille progressivement, en une seconde environ.
+const SWELL_DIVISOR: i32 = 10;
 
 pub type PlayerId = u8;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Vec2 {
-    pub x: i32,
-    pub y: i32,
-}
-
-impl Vec2 {
-    pub fn dist_sq(self, other: Vec2) -> i64 {
-        let dx = i64::from(self.x) - i64::from(other.x);
-        let dy = i64::from(self.y) - i64::from(other.y);
-        dx * dx + dy * dy
-    }
-
-    /// Vecteur de même direction et de longueur au plus `length`.
-    fn with_length(self, length: i32) -> Vec2 {
-        let len = Vec2::default().dist_sq(self).isqrt();
-        if len == 0 {
-            return Vec2::default();
-        }
-        let scale = |v: i32| (i64::from(v) * i64::from(length) / len) as i32;
-        Vec2 {
-            x: scale(self.x),
-            y: scale(self.y),
-        }
-    }
+/// Espèce : une recette et ce qu'elle implique. Son numéro est son rang dans la liste ;
+/// l'espèce des joueurs est la 0.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Species {
+    pub recipe: CellRecipe,
+    pub stats: CellStats,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Creature {
+pub struct Cell {
     pub id: u32,
-    /// Joueur propriétaire, `None` pour une créature sauvage.
+    /// Joueur propriétaire, `None` pour une cellule sauvage.
     pub owner: Option<PlayerId>,
-    pub pos: Vec2,
-    pub vel: Vec2,
+    pub species: u8,
+    pub tier: u8,
+    pub body: Body,
     pub energy: i32,
-    /// Nourriture visée par une créature sauvage (0 = aucune).
-    target: u32,
+    /// Matière avalée, pas encore digérée.
+    pub gut: i32,
+    /// Matière digérée depuis le dernier palier.
+    pub growth: i32,
+    /// Direction voulue, longueur 0 à 127.
+    pub wish: Vec2,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Food {
     pub id: u32,
     pub pos: Vec2,
-    pub energy: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Player {
     pub id: PlayerId,
-    /// Créature vivante du joueur, 0 s'il attend sa réapparition.
-    pub creature: u32,
-    /// Dernière position connue : centre de vue tant que le joueur est mort.
+    /// Cellule vivante du joueur, 0 s'il attend sa réapparition.
+    pub cell: u32,
+    /// Dernier palier connu : taille de la zone de vue, y compris pendant l'attente.
+    pub tier: u8,
+    /// Dernière position connue : centre de vue pendant l'attente.
     pub last_pos: Vec2,
     wish: Vec2,
-    eat: u32,
-    next_eat_tick: u32,
     respawn_tick: u32,
 }
 
-/// Intention d'un joueur. Le monde vérifie portée, cadence et existence.
+/// Intention d'un joueur. Il ne commande que la direction : manger se fait au contact.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
-    /// Direction voulue, chaque axe dans -127..=127 ; 127 = pleine vitesse.
-    Move {
-        dx: i8,
-        dy: i8,
-    },
-    Eat {
-        food: u32,
-    },
+    /// Direction voulue, chaque axe dans -127..=127 ; longueur 127 = pleine poussée.
+    Move { dx: i8, dy: i8 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RejectReason {
-    NoCreature,
+    UnknownPlayer,
     OutOfBounds,
-    UnknownTarget,
-    OutOfRange,
-    Cooldown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SimEvent {
     Spawned {
         player: PlayerId,
-        creature: u32,
+        cell: u32,
     },
+    /// `target` : nourriture ou cellule avalée. `gained` : matière gardée.
     Ate {
         player: PlayerId,
-        food: u32,
+        target: u32,
         gained: i32,
     },
+    /// Mangé par une cellule de l'espèce `by`.
     Died {
         player: PlayerId,
+        by: u8,
     },
+}
+
+/// Population sauvage d'une espèce.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SpeciesConfig {
+    pub recipe: CellRecipe,
+    /// Palier à la naissance ; une cellule sauvage peut en gagner un.
+    pub tier: u8,
+    pub count: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorldConfig {
-    /// Côté du monde carré, en mètres (1 à 100 000).
-    pub size_m: i32,
-    pub wild: u32,
+    /// Côté du monde carré, en micromètres (64 à 100 000).
+    pub size_um: i32,
     pub food: u32,
     /// Nourritures ajoutées par pas, au plus, tant que `food` n'est pas atteint.
     pub food_per_tick: u32,
+    pub player_recipe: CellRecipe,
+    pub player_tier: u8,
+    /// Les autres espèces, numérotées à partir de 1.
+    pub wild: Vec<SpeciesConfig>,
 }
 
 impl Default for WorldConfig {
     fn default() -> Self {
+        let species = |recipe, tier, count| SpeciesConfig {
+            recipe,
+            tier,
+            count,
+        };
         Self {
-            size_m: 512,
-            wild: 400,
-            food: 1500,
-            food_per_tick: 1,
+            size_um: 2_048,
+            food: 2_200,
+            food_per_tick: 5,
+            player_recipe: presets::player(),
+            player_tier: PLAYER_START_TIER,
+            wild: vec![
+                species(presets::small(), 1, 360),
+                species(presets::large(), 5, 70),
+                // Deux espèces tirées d'une graine : une rivale et une géante.
+                species(random_cell(11), 3, 60),
+                species(random_cell(23), 7, 6),
+            ],
         }
     }
 }
@@ -136,12 +146,13 @@ impl Default for WorldConfig {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct World {
     config: WorldConfig,
+    species: Vec<Species>,
     size: i32,
     tick: u32,
     rng: Rng,
     next_id: u32,
     // Les trois listes restent triées par identifiant croissant.
-    creatures: Vec<Creature>,
+    cells: Vec<Cell>,
     food: Vec<Food>,
     players: Vec<Player>,
     events: Vec<SimEvent>,
@@ -149,20 +160,32 @@ pub struct World {
 
 impl World {
     pub fn new(seed: u64, config: WorldConfig) -> Self {
-        assert!((1..=100_000).contains(&config.size_m), "world size");
+        assert!((64..=100_000).contains(&config.size_um), "world size");
+        assert!(config.wild.len() < usize::from(u8::MAX), "species count");
+        let recipes = config.wild.iter().map(|s| &s.recipe);
+        let species = std::iter::once(&config.player_recipe)
+            .chain(recipes)
+            .map(|recipe| Species {
+                recipe: recipe.clone(),
+                stats: CellStats::of(recipe),
+            })
+            .collect();
         let mut world = Self {
-            size: config.size_m * UNITS_PER_METER,
+            size: config.size_um * UNITS_PER_UM,
+            species,
             tick: 0,
             rng: Rng::new(seed),
             next_id: 1,
-            creatures: Vec::new(),
+            cells: Vec::new(),
             food: Vec::new(),
             players: Vec::new(),
             events: Vec::new(),
             config,
         };
-        for _ in 0..world.config.wild {
-            world.spawn_wild();
+        for index in 0..world.config.wild.len() {
+            for _ in 0..world.config.wild[index].count {
+                world.spawn_wild(index);
+            }
         }
         for _ in 0..world.config.food {
             world.spawn_food();
@@ -179,8 +202,12 @@ impl World {
         self.size
     }
 
-    pub fn creatures(&self) -> &[Creature] {
-        &self.creatures
+    pub fn species(&self) -> &[Species] {
+        &self.species
+    }
+
+    pub fn cells(&self) -> &[Cell] {
+        &self.cells
     }
 
     pub fn food(&self) -> &[Food] {
@@ -191,8 +218,13 @@ impl World {
         find(&self.players, id, |p| p.id).map(|i| &self.players[i])
     }
 
-    pub fn creature(&self, id: u32) -> Option<&Creature> {
-        find(&self.creatures, id, |c| c.id).map(|i| &self.creatures[i])
+    pub fn cell(&self, id: u32) -> Option<&Cell> {
+        find(&self.cells, id, |c| c.id).map(|i| &self.cells[i])
+    }
+
+    /// Énergie maximale d'une cellule à sa taille actuelle.
+    pub fn energy_capacity(&self, cell: &Cell) -> i32 {
+        energy_capacity(self.stats(cell), cell.body.radius)
     }
 
     /// Événements produits depuis le dernier appel.
@@ -200,59 +232,48 @@ impl World {
         std::mem::take(&mut self.events)
     }
 
-    /// Ajoute un joueur et sa créature. Sans effet s'il est déjà présent.
+    /// Ajoute un joueur et sa cellule. Sans effet s'il est déjà présent.
     pub fn join(&mut self, id: PlayerId) {
         let Err(index) = self.players.binary_search_by_key(&id, |p| p.id) else {
             return;
         };
         let player = Player {
             id,
-            creature: 0,
+            cell: 0,
+            tier: self.config.player_tier.min(MAX_TIER),
             last_pos: Vec2::default(),
             wish: Vec2::default(),
-            eat: 0,
-            next_eat_tick: 0,
             respawn_tick: 0,
         };
         self.players.insert(index, player);
-        self.spawn_player_creature(index);
+        self.spawn_player_cell(index);
     }
 
-    /// Retire un joueur et sa créature.
+    /// Retire un joueur et sa cellule.
     pub fn leave(&mut self, id: PlayerId) {
         if let Some(index) = find(&self.players, id, |p| p.id) {
             let player = self.players.remove(index);
-            self.creatures.retain(|c| c.id != player.creature);
+            self.cells.retain(|c| c.id != player.cell);
         }
     }
 
-    /// Enregistre l'intention d'un joueur ; elle prend effet au prochain `step`.
+    /// Enregistre l'intention d'un joueur, gardée jusqu'à la suivante, même s'il renaît.
     pub fn apply(&mut self, id: PlayerId, action: Action) -> Result<(), RejectReason> {
-        let index = find(&self.players, id, |p| p.id).ok_or(RejectReason::NoCreature)?;
-        let creature = self
-            .creature(self.players[index].creature)
-            .ok_or(RejectReason::NoCreature)?;
-        match action {
-            Action::Move { dx, dy } => {
-                if dx == i8::MIN || dy == i8::MIN {
-                    return Err(RejectReason::OutOfBounds);
-                }
-                self.players[index].wish = Vec2 {
-                    x: i32::from(dx),
-                    y: i32::from(dy),
-                };
-            }
-            Action::Eat { food } => {
-                let target = find(&self.food, food, |f| f.id).ok_or(RejectReason::UnknownTarget)?;
-                if !in_reach(creature.pos, self.food[target].pos) {
-                    return Err(RejectReason::OutOfRange);
-                }
-                if self.tick < self.players[index].next_eat_tick {
-                    return Err(RejectReason::Cooldown);
-                }
-                self.players[index].eat = food;
-            }
+        let index = find(&self.players, id, |p| p.id).ok_or(RejectReason::UnknownPlayer)?;
+        let Action::Move { dx, dy } = action;
+        if dx == i8::MIN || dy == i8::MIN {
+            return Err(RejectReason::OutOfBounds);
         }
+        let wish = Vec2 {
+            x: i32::from(dx),
+            y: i32::from(dy),
+        };
+        // Le coin du carré (longueur 1,41) ne donne pas de poussée en plus.
+        self.players[index].wish = if wish.length() > 127 {
+            wish.with_length(127)
+        } else {
+            wish
+        };
         Ok(())
     }
 
@@ -260,13 +281,18 @@ impl World {
     pub fn step(&mut self) {
         self.tick += 1;
         self.respawn_players();
-        self.steer();
-        self.eat();
-        self.move_and_spend();
-        self.births_and_deaths();
-        for _ in 0..self.config.food_per_tick {
-            if (self.food.len() as u32) < self.config.food {
-                self.spawn_food();
+        self.decide();
+        self.swim_and_spend();
+        let grid = self.cell_grid();
+        self.separate(&grid);
+        self.eat(&grid);
+        self.digest_and_grow();
+        self.starve_wild();
+        self.repopulate();
+        for p in &mut self.players {
+            if let Some(i) = find(&self.cells, p.cell, |c| c.id) {
+                p.last_pos = self.cells[i].body.pos;
+                p.tier = self.cells[i].tier;
             }
         }
     }
@@ -274,205 +300,322 @@ impl World {
     /// Empreinte FNV-1a 64 de tout l'état qui influence la suite.
     pub fn state_hash(&self) -> u64 {
         let mut h = Fnv::new();
-        for v in [RNG_VERSION, self.tick, self.next_id, self.config.wild] {
+        for v in [
+            RNG_VERSION,
+            self.tick,
+            self.next_id,
+            self.config.food,
+            self.config.food_per_tick,
+            u32::from(self.config.player_tier),
+        ] {
             h.write(i64::from(v));
         }
         h.write(i64::from(self.size));
-        h.write(i64::from(self.config.food));
-        h.write(i64::from(self.config.food_per_tick));
         h.write(self.rng.state() as i64);
-        h.write(self.creatures.len() as i64);
-        for c in &self.creatures {
+        for s in &self.species {
+            encode(&s.recipe).iter().for_each(|b| h.byte(*b));
+        }
+        for s in &self.config.wild {
+            h.write(i64::from(s.tier));
+            h.write(i64::from(s.count));
+        }
+        h.write(self.cells.len() as i64);
+        for c in &self.cells {
             h.write(i64::from(c.id));
             h.write(c.owner.map_or(-1, i64::from));
-            h.write_vec(c.pos);
-            h.write_vec(c.vel);
-            h.write(i64::from(c.energy));
-            h.write(i64::from(c.target));
+            for v in [c.species, c.tier] {
+                h.write(i64::from(v));
+            }
+            h.write_vec(c.body.pos);
+            h.write_vec(c.body.vel);
+            h.write(i64::from(c.body.heading));
+            for v in [c.body.spin, c.body.radius, c.energy, c.gut, c.growth] {
+                h.write(i64::from(v));
+            }
+            h.write_vec(c.wish);
         }
         h.write(self.food.len() as i64);
         for f in &self.food {
             h.write(i64::from(f.id));
             h.write_vec(f.pos);
-            h.write(i64::from(f.energy));
         }
         h.write(self.players.len() as i64);
         for p in &self.players {
-            h.write(i64::from(p.id));
-            h.write(i64::from(p.creature));
-            h.write_vec(p.last_pos);
-            h.write_vec(p.wish);
-            for v in [p.eat, p.next_eat_tick, p.respawn_tick] {
+            for v in [u32::from(p.id), p.cell, u32::from(p.tier), p.respawn_tick] {
                 h.write(i64::from(v));
             }
+            h.write_vec(p.last_pos);
+            h.write_vec(p.wish);
         }
         h.0
+    }
+
+    fn stats(&self, cell: &Cell) -> &CellStats {
+        &self.species[usize::from(cell.species)].stats
+    }
+
+    /// Une cellule sauvage repue laisse la nourriture aux autres.
+    fn sated(&self, cell: &Cell) -> bool {
+        cell.owner.is_none() && cell.energy > self.energy_capacity(cell) / 4 * 3
+    }
+
+    fn cell_grid(&self) -> Grid {
+        Grid::new(self.size, self.cells.iter().map(|c| c.body.pos))
     }
 
     fn respawn_players(&mut self) {
         for index in 0..self.players.len() {
             let p = &self.players[index];
-            if p.creature == 0 && self.tick >= p.respawn_tick {
-                self.spawn_player_creature(index);
+            if p.cell == 0 && self.tick >= p.respawn_tick {
+                self.spawn_player_cell(index);
             }
         }
     }
 
-    fn steer(&mut self) {
-        for c in &mut self.creatures {
-            if let Some(owner) = c.owner {
-                if let Some(i) = find(&self.players, owner, |p| p.id) {
-                    let wish = self.players[i].wish;
-                    let len = Vec2::default().dist_sq(wish).isqrt().min(127) as i32;
-                    c.vel = wish.with_length(PLAYER_SPEED * len / 127);
+    fn decide(&mut self) {
+        let cell_grid = self.cell_grid();
+        let food_grid = Grid::new(self.size, self.food.iter().map(|f| f.pos));
+        for i in 0..self.cells.len() {
+            let cell = &self.cells[i];
+            if let Some(owner) = cell.owner {
+                if let Some(p) = find(&self.players, owner, |p| p.id) {
+                    self.cells[i].wish = self.players[p].wish;
                 }
+            } else if self.tick.wrapping_add(cell.id).is_multiple_of(THINK_PERIOD) {
+                let sated = self.sated(cell);
+                self.cells[i].wish = think(
+                    i,
+                    &self.cells,
+                    &cell_grid,
+                    &self.food,
+                    &food_grid,
+                    sated,
+                    self.size,
+                    &mut self.rng,
+                );
+            }
+        }
+    }
+
+    fn swim_and_spend(&mut self) {
+        for c in &mut self.cells {
+            let stats = &self.species[usize::from(c.species)].stats;
+            // À court d'énergie, la cellule nage encore, à demi-force.
+            let vigor = if c.energy > 0 { UNIT } else { UNIT / 2 };
+            let effort = c.body.swim(stats, c.wish, vigor);
+            c.body.advance(self.size);
+            let cost = upkeep(stats, c.body.radius) + swim_cost(stats, c.body.radius, effort);
+            c.energy = (c.energy - cost).max(0);
+        }
+    }
+
+    /// Deux cellules qui ne peuvent pas se manger s'écartent en douceur.
+    fn separate(&mut self, grid: &Grid) {
+        for i in 0..self.cells.len() {
+            let reach = self.cells[i].body.radius + tier_radius(MAX_TIER);
+            for j in grid.near(self.cells[i].body.pos, reach) {
+                // Chaque paire une fois, menée par le plus petit indice.
+                if j <= i {
+                    continue;
+                }
+                let (a, b) = (&self.cells[i].body, &self.cells[j].body);
+                let overlap = self.girth(i) + self.girth(j) - a.pos.to(b.pos).length();
+                if overlap <= 0 || can_eat(a.radius, b.radius) || can_eat(b.radius, a.radius) {
+                    continue;
+                }
+                let mut apart = a.pos.to(b.pos);
+                if apart == Vec2::default() {
+                    apart.x = 1;
+                }
+                let push = apart.with_length(overlap / 8 + 1);
+                for (k, sign) in [(i, -1), (j, 1)] {
+                    let pos = &mut self.cells[k].body.pos;
+                    pos.x = (pos.x + sign * push.x).clamp(0, self.size - 1);
+                    pos.y = (pos.y + sign * push.y).clamp(0, self.size - 1);
+                }
+            }
+        }
+    }
+
+    /// Rayon du disque de même aire que la cellule.
+    fn girth(&self, index: usize) -> i32 {
+        let cell = &self.cells[index];
+        // aire / π, avec π = 3217 / 1024.
+        let square = i64::from(self.stats(cell).area) * 1024 / 3217 * i64::from(UNIT);
+        (i64::from(cell.body.radius) * square.isqrt() / i64::from(UNIT)) as i32
+    }
+
+    /// Manger se fait au contact, dans l'ordre des identifiants.
+    fn eat(&mut self, grid: &Grid) {
+        let food_grid = Grid::new(self.size, self.food.iter().map(|f| f.pos));
+        let mut food_taken = vec![false; self.food.len()];
+        let mut eaten = vec![false; self.cells.len()];
+        for i in 0..self.cells.len() {
+            if eaten[i] {
                 continue;
             }
-            if !(self.tick.wrapping_add(c.id)).is_multiple_of(STEER_PERIOD) {
-                continue;
+            let (pos, radius) = (self.cells[i].body.pos, self.cells[i].body.radius);
+            let girth = self.girth(i);
+            let touch = girth + FOOD_RADIUS;
+            let hungry = !self.sated(&self.cells[i]);
+            for f in food_grid.near(pos, touch) {
+                if hungry
+                    && !food_taken[f]
+                    && pos.dist_sq(self.food[f].pos) <= i64::from(touch).pow(2)
+                {
+                    food_taken[f] = true;
+                    self.swallow(i, self.food[f].id, FOOD_MATTER);
+                }
             }
-            let target = find(&self.food, c.target, |f| f.id).or_else(|| {
-                (0..self.food.len()).min_by_key(|&i| (self.food[i].pos.dist_sq(c.pos), i))
+            // Une proie est prise quand son centre passe sous la membrane. `separate` a pu
+            // déplacer les cellules depuis la construction de la grille, d'où la marge.
+            for j in grid.near(pos, 2 * radius) {
+                let prey = &self.cells[j];
+                if j == i
+                    || eaten[j]
+                    || !can_eat(radius, prey.body.radius)
+                    || pos.dist_sq(prey.body.pos) > i64::from(girth).pow(2)
+                {
+                    continue;
+                }
+                eaten[j] = true;
+                let (id, matter, owner) = (prey.id, matter_of(prey.body.radius), prey.owner);
+                self.swallow(i, id, matter);
+                if let Some(p) = owner.and_then(|owner| find(&self.players, owner, |p| p.id)) {
+                    let by = self.cells[i].species;
+                    let p = &mut self.players[p];
+                    p.cell = 0;
+                    p.tier = prey_tier_after_death(p.tier);
+                    p.respawn_tick = self.tick + RESPAWN_DELAY;
+                    self.events.push(SimEvent::Died { player: p.id, by });
+                }
+            }
+        }
+        retain_unmarked(&mut self.food, &food_taken);
+        retain_unmarked(&mut self.cells, &eaten);
+    }
+
+    fn swallow(&mut self, eater: usize, target: u32, matter: i32) {
+        let cell = &self.cells[eater];
+        let room = gut_capacity(self.stats(cell), cell.body.radius) - cell.gut;
+        let gained = matter.min(room.max(0));
+        let cell = &mut self.cells[eater];
+        cell.gut += gained;
+        if let Some(player) = cell.owner {
+            self.events.push(SimEvent::Ate {
+                player,
+                target,
+                gained,
             });
-            match target.map(|i| &self.food[i]) {
-                Some(food) => {
-                    c.target = food.id;
-                    let to = Vec2 {
-                        x: food.pos.x - c.pos.x,
-                        y: food.pos.y - c.pos.y,
-                    };
-                    c.vel = to.with_length(WILD_SPEED);
-                }
-                None => {
-                    c.target = 0;
-                    c.vel = Vec2::default();
-                }
+        }
+    }
+
+    fn digest_and_grow(&mut self) {
+        for c in &mut self.cells {
+            let stats = &self.species[usize::from(c.species)].stats;
+            let digested = c.gut.min(digestion_rate(stats, c.body.radius));
+            c.gut -= digested;
+            c.growth += digested;
+
+            // Une cellule sauvage ne dépasse sa taille de naissance que d'un palier.
+            let max_tier = match (c.owner, c.species) {
+                (None, s) if s > 0 => self.config.wild[usize::from(s) - 1].tier + 1,
+                _ => MAX_TIER,
+            }
+            .min(MAX_TIER);
+            let needed = growth_needed(c.tier);
+            if c.tier >= max_tier {
+                c.growth = c.growth.min(needed);
+            } else if c.growth >= needed {
+                c.growth -= needed;
+                c.tier += 1;
+            }
+            let gap = tier_radius(c.tier) - c.body.radius;
+            c.body.radius += gap / SWELL_DIVISOR + gap.signum();
+
+            let capacity = energy_capacity(stats, c.body.radius);
+            c.energy = (c.energy + digested).min(capacity);
+        }
+    }
+
+    fn starve_wild(&mut self) {
+        self.cells
+            .retain(|c| c.owner.is_some() || c.energy > 0 || c.gut > 0);
+    }
+
+    /// Remplace ce qui a été mangé, hors de la vue des joueurs quand c'est possible.
+    fn repopulate(&mut self) {
+        for index in 0..self.config.wild.len() {
+            let species = index as u8 + 1;
+            let wild = |c: &&Cell| c.owner.is_none() && c.species == species;
+            let count = self.cells.iter().filter(wild).count() as u32;
+            if count < self.config.wild[index].count {
+                self.spawn_wild(index);
+            }
+        }
+        for _ in 0..self.config.food_per_tick {
+            if (self.food.len() as u32) < self.config.food {
+                self.spawn_food();
             }
         }
     }
 
-    fn eat(&mut self) {
-        // Ordre des identifiants : le plus ancien mange le premier.
-        for c in &mut self.creatures {
-            let owner = c
-                .owner
-                .and_then(|owner| find(&self.players, owner, |p| p.id));
-            let wanted = match owner {
-                Some(i) => std::mem::take(&mut self.players[i].eat),
-                None => c.target,
-            };
-            let Some(f) = find(&self.food, wanted, |f| f.id) else {
-                continue;
-            };
-            if !in_reach(c.pos, self.food[f].pos) {
-                continue;
-            }
-            let food = self.food.remove(f);
-            let before = c.energy;
-            c.energy = (c.energy + food.energy).min(MAX_ENERGY);
-            c.target = 0;
-            if let Some(i) = owner {
-                self.players[i].next_eat_tick = self.tick + EAT_COOLDOWN;
-                self.events.push(SimEvent::Ate {
-                    player: self.players[i].id,
-                    food: food.id,
-                    gained: c.energy - before,
-                });
-            }
-        }
-    }
-
-    fn move_and_spend(&mut self) {
-        let max = self.size - 1;
-        for c in &mut self.creatures {
-            let speed = c.vel.x.abs() + c.vel.y.abs();
-            c.energy -= BASE_COST + speed / MOVE_COST_DIV;
-            for (pos, vel) in [(&mut c.pos.x, &mut c.vel.x), (&mut c.pos.y, &mut c.vel.y)] {
-                let next = *pos + *vel;
-                *pos = next.clamp(0, max);
-                if *pos != next {
-                    *vel = 0;
-                }
-            }
-        }
-        for p in &mut self.players {
-            if let Some(i) = find(&self.creatures, p.creature, |c| c.id) {
-                p.last_pos = self.creatures[i].pos;
-            }
-        }
-    }
-
-    fn births_and_deaths(&mut self) {
-        let (tick, players, events) = (self.tick, &mut self.players, &mut self.events);
-        self.creatures.retain(|c| {
-            if c.energy > 0 {
-                return true;
-            }
-            if let Some(p) = players.iter_mut().find(|p| p.creature == c.id) {
-                p.creature = 0;
-                p.wish = Vec2::default();
-                p.eat = 0;
-                p.respawn_tick = tick + RESPAWN_DELAY;
-                events.push(SimEvent::Died { player: p.id });
-            }
-            false
+    fn spawn_player_cell(&mut self, index: usize) {
+        let tier = self.players[index].tier;
+        let radius = tier_radius(tier);
+        let pos = self.place(|world, pos| {
+            world.cells.iter().all(|c| {
+                let gap = pos.to(c.body.pos).length() - radius - c.body.radius;
+                gap > SAFE_GAP || !can_eat(c.body.radius, radius)
+            })
         });
-
-        let mut wild = self.creatures.iter().filter(|c| c.owner.is_none()).count() as u32;
-        let max = self.config.wild.saturating_mul(2);
-        let mut births = Vec::new();
-        for c in &mut self.creatures {
-            if c.owner.is_none() && c.energy >= BIRTH_ENERGY && wild < max {
-                c.energy /= 2;
-                births.push((c.pos, c.energy));
-                wild += 1;
-            }
-        }
-        for (pos, energy) in births {
-            self.spawn_creature(None, pos, energy);
-        }
-        // Immigration : évite l'extinction dans ce monde minimal.
-        if wild < self.config.wild / 2 {
-            self.spawn_wild();
-        }
-    }
-
-    fn spawn_player_creature(&mut self, index: usize) {
-        let pos = self.random_pos();
         let player = self.players[index].id;
-        let creature = self.spawn_creature(Some(player), pos, START_ENERGY);
-        self.players[index].creature = creature;
+        let cell = self.spawn_cell(Some(player), 0, tier, pos);
+        self.players[index].cell = cell;
         self.players[index].last_pos = pos;
-        self.events.push(SimEvent::Spawned { player, creature });
+        self.events.push(SimEvent::Spawned { player, cell });
     }
 
-    fn spawn_wild(&mut self) {
-        let pos = self.random_pos();
-        let energy = self.rng.range(START_ENERGY / 2, START_ENERGY);
-        self.spawn_creature(None, pos, energy);
-    }
-
-    fn spawn_creature(&mut self, owner: Option<PlayerId>, pos: Vec2, energy: i32) -> u32 {
-        let id = self.take_id();
-        self.creatures.push(Creature {
-            id,
-            owner,
-            pos,
-            vel: Vec2::default(),
-            energy,
-            target: 0,
-        });
-        id
+    fn spawn_wild(&mut self, index: usize) {
+        let tier = self.config.wild[index].tier.min(MAX_TIER);
+        let pos = self.place(Self::out_of_sight);
+        self.spawn_cell(None, index as u8 + 1, tier, pos);
     }
 
     fn spawn_food(&mut self) {
-        let pos = self.random_pos();
+        let pos = self.place(Self::out_of_sight);
         let id = self.take_id();
-        self.food.push(Food {
+        self.food.push(Food { id, pos });
+    }
+
+    fn out_of_sight(&self, pos: Vec2) -> bool {
+        self.players.iter().all(|p| {
+            let sight = i64::from(tier_radius(p.tier) * SIGHT_RADII);
+            pos.dist_sq(p.last_pos) > sight * sight
+        })
+    }
+
+    fn spawn_cell(&mut self, owner: Option<PlayerId>, species: u8, tier: u8, pos: Vec2) -> u32 {
+        let id = self.take_id();
+        let radius = tier_radius(tier);
+        let stats = &self.species[usize::from(species)].stats;
+        self.cells.push(Cell {
             id,
-            pos,
-            energy: FOOD_ENERGY,
+            owner,
+            species,
+            tier,
+            energy: energy_capacity(stats, radius) / 2,
+            gut: 0,
+            growth: 0,
+            wish: Vec2::default(),
+            body: Body {
+                pos,
+                heading: self.rng.next_u64() as u32,
+                radius,
+                ..Body::default()
+            },
         });
+        id
     }
 
     /// Identifiants toujours croissants : un `push` garde les listes triées.
@@ -482,16 +625,30 @@ impl World {
         id
     }
 
-    fn random_pos(&mut self) -> Vec2 {
-        Vec2 {
-            x: self.rng.range(0, self.size - 1),
-            y: self.rng.range(0, self.size - 1),
+    /// Place tirée au hasard qui satisfait `fits`, ou la dernière tirée à défaut.
+    fn place(&mut self, fits: impl Fn(&Self, Vec2) -> bool) -> Vec2 {
+        let mut pos = Vec2::default();
+        for _ in 0..PLACE_TRIES {
+            pos = Vec2 {
+                x: self.rng.range(0, self.size - 1),
+                y: self.rng.range(0, self.size - 1),
+            };
+            if fits(self, pos) {
+                break;
+            }
         }
+        pos
     }
 }
 
-fn in_reach(a: Vec2, b: Vec2) -> bool {
-    a.dist_sq(b) <= i64::from(EAT_RANGE) * i64::from(EAT_RANGE)
+/// Un joueur mangé renaît un palier plus bas.
+fn prey_tier_after_death(tier: u8) -> u8 {
+    tier.saturating_sub(1).max(PLAYER_MIN_TIER.min(tier))
+}
+
+fn retain_unmarked<T>(items: &mut Vec<T>, marked: &[bool]) {
+    let mut marks = marked.iter();
+    items.retain(|_| marks.next() != Some(&true));
 }
 
 fn find<T, K: Ord>(sorted: &[T], key: K, by: impl Fn(&T) -> K) -> Option<usize> {
@@ -505,10 +662,12 @@ impl Fnv {
         Self(0xCBF2_9CE4_8422_2325)
     }
 
+    fn byte(&mut self, byte: u8) {
+        self.0 = (self.0 ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01B3);
+    }
+
     fn write(&mut self, value: i64) {
-        for byte in value.to_le_bytes() {
-            self.0 = (self.0 ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01B3);
-        }
+        value.to_le_bytes().iter().for_each(|b| self.byte(*b));
     }
 
     fn write_vec(&mut self, v: Vec2) {

@@ -10,11 +10,18 @@ mkdir -p out godot/addons/propagule/bin
 
 cargo build -p godot_bridge -q || { echo "SMOKE: FAIL (cargo build)"; exit 1; }
 if [ -f target/debug/godot_bridge.dll ]; then
-  cp target/debug/godot_bridge.dll godot/addons/propagule/bin/
+  LIB=godot_bridge.dll
 elif [ -f target/debug/libgodot_bridge.so ]; then
-  cp target/debug/libgodot_bridge.so godot/addons/propagule/bin/
+  LIB=libgodot_bridge.so
 else
   echo "SMOKE: FAIL (bibliothèque du pont introuvable)"; exit 1
+fi
+# Sous Windows, un Godot encore ouvert verrouille la DLL : la copie échoue et on testerait l'ancien pont.
+if ! cmp -s "target/debug/$LIB" "godot/addons/propagule/bin/$LIB"; then
+  cp "target/debug/$LIB" godot/addons/propagule/bin/ 2>/dev/null
+  if ! cmp -s "target/debug/$LIB" "godot/addons/propagule/bin/$LIB"; then
+    echo "SMOKE: FAIL (copie du pont impossible : ferme les fenêtres Godot ouvertes)"; exit 1
+  fi
 fi
 
 timeout 120 "$GODOT4_BIN" --headless --path godot --import >"out/import.log" 2>&1

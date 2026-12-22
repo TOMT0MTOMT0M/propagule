@@ -12,6 +12,6 @@ mod server;
 
 pub use bot::Bot;
 pub use client::{Client, ClientState};
-pub use interest::observe;
+pub use interest::{interest_radius, observe};
 pub use pacer::Pacer;
 pub use server::{Server, ServerConfig, ServerStats};

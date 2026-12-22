@@ -43,3 +43,5 @@ Défauts, du plus grave au moins grave (3 au plus) :
 - **SATISFAIT** : tous les critères sont atteints et tu les as vérifiés toi-même.
 - **À REPRENDRE** : au moins un critère n'est pas atteint. Trois défauts au plus, les plus graves : l'auteur les corrige, puis tu rejuges.
 - **BLOQUÉ** : un critère ne peut pas être atteint avec l'approche actuelle (limite du moteur, critères contradictoires, décision de design manquante). Dis laquelle et ce qu'il faut demander à Tom.
+
+Rythme : suis la section « Rythme » de `CLAUDE.md`. Une vérification à la fin du lot, peu de tests, le reste noté dans `docs/a-auditer.md`.

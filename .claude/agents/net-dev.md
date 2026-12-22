@@ -14,3 +14,5 @@ Tu écris le réseau de PROPAGULE.
 - Sauvegarde : graine, version du générateur, différences, état des entités. Format versionné avec migrations dès le premier jalon.
 - Seule la crate `transport` initialise Steam.
 - Toute tâche se termine par `bash scripts/net-test.sh` : un serveur et deux clients, 150 ms de latence simulée, logs des deux côtés sans erreur, empreintes d'état identiques.
+
+Rythme : suis la section « Rythme » de `CLAUDE.md`. Une vérification à la fin du lot, peu de tests, le reste noté dans `docs/a-auditer.md`.

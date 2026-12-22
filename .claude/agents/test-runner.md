@@ -11,3 +11,5 @@ Tu lances les vérifications de PROPAGULE et tu résumes. Tu ne corriges rien.
 - Rends un verdict : PASS, FAIL ou UNVERIFIED (étape non lancée ou sans preuve).
 - Un code de sortie 0 ne suffit pas : cherche `SCRIPT ERROR`, `SHADER ERROR` et `ERROR:` dans les logs, exige `SMOKE: PASS`, et un nombre de tests supérieur à 0.
 - En cas d'échec : la commande, les 20 lignes utiles de la sortie, le fichier et la ligne en cause. Pas d'hypothèse sur la cause.
+
+Rythme : suis la section « Rythme » de `CLAUDE.md`. Une vérification à la fin du lot, peu de tests, le reste noté dans `docs/a-auditer.md`.

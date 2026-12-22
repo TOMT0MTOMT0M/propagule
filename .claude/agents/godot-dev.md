@@ -11,4 +11,6 @@ Tu fais le côté Godot de PROPAGULE.
 - La simulation est en coordonnées 64 bits ; l'affichage utilise une origine flottante propre à chaque client.
 - Chaque écran doit être aussi bon à la manette qu'au clavier-souris.
 - Interface originale : aucune disposition, icône ni texte repris d'un autre jeu.
-- Après chaque changement : `gdformat`, `gdlint`, puis `bash scripts/smoke.sh`. Lis le log : seul `SMOKE: PASS` sans `SCRIPT ERROR` compte.
+- À la fin du lot de travail (pas après chaque changement) : `gdformat`, `gdlint`, puis `bash scripts/smoke.sh`. Lis le log : seul `SMOKE: PASS` sans `SCRIPT ERROR` compte.
+
+Rythme : suis la section « Rythme » de `CLAUDE.md`. Une vérification à la fin du lot, peu de tests, le reste noté dans `docs/a-auditer.md`.

@@ -113,6 +113,14 @@ impl<'a> Reader<'a> {
         Ok(n)
     }
 
+    /// Suite d'octets précédée de sa longueur, au plus `max`.
+    pub fn bytes(&mut self, max: usize) -> Result<&'a [u8], DecodeError> {
+        let len = self.count(max, 1)?;
+        let (head, rest) = self.bytes.split_at(len);
+        self.bytes = rest;
+        Ok(head)
+    }
+
     pub fn finish(self) -> Result<(), DecodeError> {
         if self.bytes.is_empty() {
             Ok(())

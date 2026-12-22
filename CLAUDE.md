@@ -77,3 +77,11 @@ Un code de sortie 0 de Godot ne prouve rien : un script ou un shader cassé sort
 ## Langue
 
 Code, identifiants et messages de commit en anglais. Specs, ADR, docs et commentaires de haut niveau en français.
+
+## Rythme (décision de Tom, 22/12/2026)
+
+Aller vite et économiser les tokens : moins de tests, quitte à corriger plus tard ou à lancer un audit.
+- Une vérification par lot de travail (`bash scripts/verify.sh` une fois à la fin), pas après chaque changement.
+- Boucle de qualité : 2 itérations au plus, une série de captures, le juge une seule fois par livraison visible.
+- Pas de tests de sabotage, de mesures par variante ni de relecture systématique : les noter dans `docs/a-auditer.md` et les grouper dans un audit quand Tom le demande.
+- On garde : les tests de déterminisme, `SMOKE: PASS`, et regarder soi-même chaque capture avant de l'envoyer.
