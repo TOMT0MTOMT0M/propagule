@@ -85,6 +85,8 @@ choose_3={
 [rendering]
 
 renderer/rendering_method="forward_plus"
+lights_and_shadows/contact_shadow/enabled=true
+lights_and_shadows/multi_bounce_occlusion/enabled=true
 
 [shader_globals]
 

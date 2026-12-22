@@ -18,6 +18,8 @@ varying float seen;
 varying flat vec3 card_x;
 varying flat vec3 card_z;
 
+#include "cloud_light.gdshaderinc"
+
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	float size = length(MODEL_MATRIX[0].xyz);
@@ -47,6 +49,7 @@ void vertex() {
 }
 
 void fragment() {
+	sun_at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float dither = lod_dither(FRAGCOORD.xy, TIME, PROJECTION_MATRIX[3][3] > 0.5);
 	float frame = dither < frames.z ? frames.y : frames.x;
 	vec2 inside = clamp(UV, vec2(0.004), vec2(0.996));

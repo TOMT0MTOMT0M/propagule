@@ -16,6 +16,8 @@ uniform sampler2D flow_map : filter_linear, repeat_disable; // vitesse x z, écu
 
 varying vec3 world;
 
+#include "cloud_light.gdshaderinc"
+
 void vertex() {
 	VERTEX.y += wx_river;
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -50,6 +52,7 @@ vec3 view_at(vec2 uv, mat4 inv_proj) {
 }
 
 void fragment() {
+	sun_at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float bed = texture(map_a, map_uv(world.xz)).x;
 	float deep = max(world.y - bed, 0.0);
 	vec4 stream = flow_here(world.xz);
@@ -163,3 +166,5 @@ void fragment() {
 	SPECULAR = 0.5 * edge;
 	NORMAL = vn;
 }
+
+#include "surface_light.gdshaderinc"

@@ -21,6 +21,8 @@ varying float dead;
 varying float snowy;
 varying vec3 soil;
 
+#include "cloud_light.gdshaderinc"
+
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	vec4 rnd = INSTANCE_CUSTOM;
@@ -91,6 +93,7 @@ void vertex() {
 }
 
 void fragment() {
+	sun_at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float root = smoothstep(0.0, 0.75, up_blade);
 	// Nervure centrale et stries : invisibles de loin, utiles au ras du sol.
 	float rib = 1.0 - 0.28 * smoothstep(0.16, 0.02, abs(UV.x - 0.5)) + 0.10 * sin(UV.x * 60.0);

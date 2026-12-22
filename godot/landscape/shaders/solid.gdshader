@@ -23,6 +23,8 @@ varying vec3 world;
 varying vec3 world_n;
 varying float seed;
 
+#include "cloud_light.gdshaderinc"
+
 void vertex() {
 	vec3 s = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	seed = fract(dot(MODEL_MATRIX[3].xz, vec2(0.317, 0.771)));
@@ -51,6 +53,7 @@ float steel_gone(vec3 q) {
 }
 
 void fragment() {
+	sun_at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 w = pow(abs(normalize(local_n)), vec3(5.0));
 	w /= w.x + w.y + w.z;
 	vec3 p = local_pos * tiles;
@@ -122,3 +125,5 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.3;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }
+
+#include "surface_light.gdshaderinc"

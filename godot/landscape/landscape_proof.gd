@@ -17,7 +17,6 @@ const River := preload("river.gd")
 const Undergrowth := preload("undergrowth.gd")
 const WeatherHook := preload("weather_hook.gd")
 const Splash := preload("splash.gd")
-const CLOUD_SHADOWS := "res://landscape/shaders/cloud_shadows.gdshader"
 
 const SUN_HEIGHT := 14.0
 const SUN_TURN := 56.0
@@ -122,7 +121,6 @@ func _ready() -> void:
 	weather = WeatherHook.new()
 	add_child(weather)
 	weather.changed.connect(_on_weather)
-	_add_cloud_shadows()
 	_splash = Splash.new()
 	_splash.trail = trail
 	add_child(_splash)
@@ -172,7 +170,8 @@ func set_quality(index: int) -> void:
 	_water.set_shader_parameter("reflection_steps", profile.rays)
 	_cover.set_quality(profile.density, profile.spread, profile.blades)
 	_profile = profile
-	_contact.enabled = profile.contact
+	# Les ombres de contact du moteur (4.8) remplacent la passe maison quand le réglage de projet est actif.
+	_contact.enabled = profile.contact and not ProjectSettings.get_setting("rendering/lights_and_shadows/contact_shadow/enabled", false)
 	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if index >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	_sun.directional_shadow_split_1 = 0.035 if index >= 2 else 0.12
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW if index < 2 else RenderingServer.ENV_SSAO_QUALITY_MEDIUM, true, 0.5, 2, 50.0, 300.0)
@@ -229,22 +228,6 @@ func _process(delta: float) -> void:
 ## Quelque chose entre dans l'eau : `at` sur la surface, `force` de 0 (un pas) à 1 (un plongeon).
 func splash(at: Vector3, force: float) -> void:
 	_splash.burst(at + Vector3.UP * (river.rise if river != null else 0.0), force)
-
-
-func _add_cloud_shadows() -> void:
-	var veil := ShaderMaterial.new()
-	veil.shader = load(CLOUD_SHADOWS)
-	veil.set_shader_parameter("sun_dir", _sun.global_basis.z)
-	veil.render_priority = 100
-	var quad := QuadMesh.new()
-	quad.size = Vector2(2.0, 2.0)
-	var node := MeshInstance3D.new()
-	node.mesh = quad
-	node.material_override = veil
-	node.custom_aabb = AABB(Vector3.ONE * -3000.0, Vector3.ONE * 6000.0)
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	add_child(node)
 
 
 ## Vitesse de l'eau au point donné, pour la créature qui sera emportée.
@@ -413,7 +396,7 @@ func _begin_shots() -> void:
 		["eclaboussure", 0.47, Vector2(_wade(3.0), 3.0), 1.4, [_shore(4.4, -1.7, 0.75), Vector3(_wade(3.0), ground.water_y(3.0) + 0.15, 3.0), 45.0]],
 	]
 	for view in _views.duplicate():
-		if not _only.is_empty() and view[0] != _only:
+		if not _only.is_empty() and not view[0] in _only.split(","):
 			_views.erase(view)
 	while not _views.is_empty():
 		var view: Array = _views.pop_front()

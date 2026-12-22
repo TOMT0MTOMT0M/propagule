@@ -7,16 +7,19 @@ uniform sampler2DArray layer_detail : filter_linear_mipmap_anisotropic, repeat_e
 
 uniform float soaked = 0.0; // hauteur mouillée au-dessus du sol, en mètres
 
-varying vec3 p;
+varying vec3 skin_p;
 varying float above;
 
+#include "cloud_light.gdshaderinc"
+
 void vertex() {
-	p = VERTEX;
+	skin_p = VERTEX;
 	above = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y - MODEL_MATRIX[3].y;
 }
 
 void fragment() {
-	vec2 uv = vec2(p.x + p.z * 0.7, p.y + p.z * 0.2) * 1.3;
+	sun_at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	vec2 uv = vec2(skin_p.x + skin_p.z * 0.7, skin_p.y + skin_p.z * 0.2) * 1.3;
 	float spots = texture(layers, vec3(uv * 0.8, 5.0)).a;
 	vec4 fine = texture(layer_detail, vec3(uv * 2.2, 3.0));
 	ALBEDO = mix(vec3(0.050, 0.038, 0.028), vec3(0.19, 0.135, 0.085), smoothstep(0.45, 0.75, spots));
@@ -28,3 +31,5 @@ void fragment() {
 	NORMAL = normalize(NORMAL + vec3(fine.xy * 2.0 - 1.0, 0.0) * 0.18);
 	RIM = 0.15;
 }
+
+#include "surface_light.gdshaderinc"

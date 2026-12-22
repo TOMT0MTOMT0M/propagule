@@ -15,6 +15,8 @@ uniform float print_depth = 0.012;
 
 varying vec3 world;
 
+#include "cloud_light.gdshaderinc"
+
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec2 uv = map_uv(world.xz);
@@ -49,6 +51,7 @@ Skin sample_flat(int layer, vec2 p, vec2 dx, vec2 dy, float blend) {
 }
 
 void fragment() {
+	sun_at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec2 uv = map_uv(world.xz);
 	vec4 a = texture(map_a, uv);
 	vec4 b = texture(map_b, uv);
@@ -219,3 +222,5 @@ void fragment() {
 	AO_LIGHT_AFFECT = 0.4;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 }
+
+#include "surface_light.gdshaderinc"

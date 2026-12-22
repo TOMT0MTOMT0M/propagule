@@ -19,6 +19,8 @@ uniform bool wood_grain = false; // cassures : UV = (rayon relatif, tour)
 varying vec3 world;
 varying float shade;
 
+#include "cloud_light.gdshaderinc"
+
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	float seed = fract(dot(o.xz, vec2(0.371, 0.713)));
@@ -71,6 +73,7 @@ void vertex() {
 }
 
 void fragment() {
+	sun_at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 n = FRONT_FACING ? NORMAL : -NORMAL;
 	float gloss = COLOR.a;
 	// Grain : un aplat se lit tout de suite comme du plastique.
@@ -102,3 +105,5 @@ void fragment() {
 	BACKLIGHT = color * 0.5 * (1.0 - white);
 	NORMAL = n;
 }
+
+#include "surface_light.gdshaderinc"

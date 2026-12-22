@@ -23,6 +23,8 @@ varying vec3 shade;
 varying float inner;
 varying vec2 seen; // apparu, pas encore disparu
 
+#include "cloud_light.gdshaderinc"
+
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	float seed = fract(dot(o.xz, vec2(0.371, 0.713)));
@@ -74,6 +76,7 @@ void vertex() {
 }
 
 void fragment() {
+	sun_at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// Fondu entre niveaux de détail : tramage, que l'upscaling temporel lisse.
 	float dither = lod_dither(FRAGCOORD.xy, TIME, PROJECTION_MATRIX[3][3] > 0.5);
 	vec4 c = texture(plants, vec3(UV, layer));
