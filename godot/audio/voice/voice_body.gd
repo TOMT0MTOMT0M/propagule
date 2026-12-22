@@ -59,7 +59,7 @@ const SOURCES := {
 ## Signature audible par genre de chasseur, posée sur le corps tiré. Les trois premiers sont
 ## écrits dans `shore/beasts.rs` ; les trois autres sont annoncés par la spec 012.
 ## `score` : le rythme du cri, une ligne par syllabe [début s, durée s, force, hauteur de départ,
-## hauteur d'arrivée, attaque (0 arche, 1 coup sec, 2 montée)].
+## hauteur d'arrivée, attaque (0 arche, 1 coup sec, 2 montée, 3 tenue)].
 ## `formants` : déplacement du conduit ; `band` : [passe-haut, passe-bas] en Hz pour 40 kg
 ## (0 : rien) ; `source` : remplace celle du corps pour le cri seulement, la hauteur restant donnée
 ## par la masse ; `prelude` : silence de voix (s) que remplit la couche du genre.
@@ -126,27 +126,27 @@ const HUNTER_TRAITS := {
 	&"raider":
 	{
 		"name": "hoquet à deux hauteurs",
-		"layer": &"",
+		"layer": &"hoot",
 		"source": Source.STRIDULATION,
 		"band": [260.0, 0.0],
 		"score":
 		[
-			[0.0, 0.07, 1.0, 0.8, 0.8, 1],
-			[0.12, 0.1, 0.9, 1.75, 1.75, 1],
-			[0.62, 0.07, 1.0, 0.8, 0.8, 1],
-			[0.74, 0.1, 0.9, 1.75, 1.75, 1],
-			[1.62, 0.07, 1.0, 0.8, 0.8, 1],
-			[1.74, 0.1, 0.9, 1.75, 1.75, 1],
+			[0.0, 0.15, 1.0, 0.8, 0.8, 3],
+			[0.19, 0.25, 0.9, 1.75, 1.75, 3],
+			[0.62, 0.15, 1.0, 0.8, 0.8, 3],
+			[0.81, 0.25, 0.9, 1.75, 1.75, 3],
+			[1.5, 0.17, 1.0, 0.8, 0.8, 3],
+			[1.71, 0.34, 0.9, 1.75, 1.75, 3],
 		],
 	},
 	&"rival":
 	{
 		"name": "trois coups de gorge",
 		"layer": &"knocks",
-		"prelude": 1.75,
+		"prelude": 1.45,
 		"formants": 0.78,
 		"band": [130.0, 1300.0],
-		"score": [[0.0, 0.42, 0.55, 0.85, 0.62, 0]],
+		"score": [[0.0, 0.64, 0.95, 0.85, 0.62, 0]],
 	},
 }
 const GENRE_ALIASES := {

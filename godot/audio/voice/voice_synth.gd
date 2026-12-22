@@ -155,6 +155,8 @@ static func _raw(body: Body, emotion: String, now: RandomNumberGenerator) -> Pac
 			_whistle(out, body, now, slip)
 		&"knocks":
 			_knocks(out, body, now)
+		&"hoot":
+			_hoot(out, syllables, body)
 	if slip:
 		_accident(out, StringName(body.genre), syllables, body, odd)
 	if source == Body.Source.CLICKS:
@@ -242,7 +244,7 @@ static func _accident(
 			&"raider":
 				if hold <= 0:
 					hold = int(RATE / odd.randf_range(55.0, 160.0))
-					goal = odd.randf_range(-1.0, 1.7)
+					goal = odd.randf_range(-1.0, 0.6)
 				hold -= 1
 				held += 0.08 * (goal - held)
 				factor = 1.0 + w * (held - 0.2)
@@ -323,6 +325,22 @@ static func _presence(out: PackedFloat32Array, now: RandomNumberGenerator) -> vo
 	var gain := 0.9 * _rms(out) / maxf(_rms(rich), 0.0001)
 	for n in out.size():
 		out[n] += rich[n] * gain
+
+
+## Gorge tenue sous la râpe : une note pleine par syllabe, grave puis haute. C'est le corps du
+## hoquet, que les dents seules, brèves et pointues, ne portent pas au loin.
+static func _hoot(out: PackedFloat32Array, syllables: Array, body: Body) -> void:
+	var gain := _peak(out) * 0.36
+	var base := clampf(340.0 * pow(body.mass_kg / 40.0, -0.25) * body.tune, 150.0, 900.0)
+	for syllable: Dictionary in syllables:
+		var first := int(syllable.at * RATE)
+		var count := mini(int(syllable.length * RATE), out.size() - first)
+		var phase := 0.0
+		for k in count:
+			var x := float(k) / count
+			phase += TAU * base * Gestures.sample(syllable.pitch, x) / RATE
+			var v := sin(phase) + 0.5 * sin(2.0 * phase) + 0.3 * sin(3.0 * phase)
+			out[first + k] += v * gain * syllable.level * Gestures.sample(syllable.amp, x)
 
 
 ## Choc résonant amorti, ajouté à l'instant `at`.
@@ -429,22 +447,22 @@ static func _whistle(
 		dark_b += 0.55 * (dark_a - dark_b)
 		var v := note * voiced * 0.6 + dark_b * breath * 0.5
 		# La force monte avec la note puis coupe court.
-		var swell := 0.07 + 0.93 * x * x * x
+		var swell := 0.15 + 0.85 * x * x * sqrt(x)
 		out[n] += v * gain * swell * minf(1.0, x / 0.02) * minf(1.0, (1.0 - x) / 0.07)
 
 
 ## Trois coups sourds et espacés dans la gorge avant la voix.
 static func _knocks(out: PackedFloat32Array, body: Body, now: RandomNumberGenerator) -> void:
-	var gain := _peak(out) * 1.3
+	var gain := _peak(out) * 0.8
 	var throat := PackedFloat32Array()
 	throat.resize(out.size())
 	var hz := clampf(1.4 * Body.SOUND_SPEED / (4.0 * body.tract_length()), 180.0, 520.0)
 	var at := 0.015
 	for i in 3:
 		var low := hz * (1.0 - 0.07 * i)
-		_strike(throat, at, low, 0.022, gain * 0.55, now)
-		_strike(throat, at, low * 2.32, 0.009, gain * 0.3, now)
-		_thump(throat, at, low * 1.5, 0.028, gain * 1.6, now)
+		_strike(throat, at, low, 0.085, gain * 0.75, now)
+		_strike(throat, at, low * 2.32, 0.035, gain * 0.3, now)
+		_thump(throat, at, low * 1.5, 0.075, gain * 1.1, now)
 		at += 0.52 * now.randf_range(0.92, 1.08)
 	# Un coup de gorge est mat : rien ne claque au-dessus de 2,5 kHz.
 	_cut(throat, 2500.0, false)
@@ -598,7 +616,7 @@ static func _stridulate(
 		var i := int(at)
 		for k in mini(12, count - i):
 			excite[i + k] += (
-				hit * now.randf_range(-1.0, 1.0) * exp(-k / 3.0) * now.randf_range(0.5, 1.4)
+				hit * now.randf_range(-1.0, 1.0) * exp(-k / 3.0) * now.randf_range(0.8, 1.1)
 			)
 		var rate := teeth * Gestures.sample(syllable.pitch, x) * (0.6 + 0.6 * bow) * pace[i / 1024]
 		at += RATE / rate * (1.0 + now.randfn(0.0, 0.06 + 0.12 * body.roughness))
@@ -607,7 +625,7 @@ static func _stridulate(
 			at += RATE * now.randf_range(0.012, 0.035)
 	var rough: float = gesture.rough
 	for mode: Array in [
-		[1.0, 0.0045, 1.0], [2.31, 0.002, 0.6], [3.87, 0.0012, 0.45], [0.47, 0.006, 0.4]
+		[1.0, 0.009, 1.0], [2.31, 0.004, 0.6], [3.87, 0.0022, 0.45], [0.47, 0.012, 0.4]
 	]:
 		var hz: float = minf(carrier * mode[0] * (1.0 + 0.12 * rough), RATE * 0.45)
 		var r := exp(-1.0 / (mode[1] * RATE))
@@ -646,7 +664,7 @@ static func _click(
 		var hit: float = (0.35 + 0.65 * Gestures.sample(syllable.amp, x)) * syllable.level
 		hit *= now.randf_range(0.5, 1.0) * 5.0
 		var i := first + int(at)
-		var width := 0.00025 * RATE * now.randf_range(0.6, 1.8)
+		var width := 0.0004 * RATE * now.randf_range(0.6, 1.8)
 		for k in mini(int(width * 6.0), out.size() - i):
 			var shape := exp(-k / width)
 			out[i + k] += hit * shape * ((1.0 if k < 3 else 0.0) + now.randf_range(-0.6, 0.6))

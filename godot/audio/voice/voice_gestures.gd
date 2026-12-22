@@ -7,11 +7,12 @@ const NAMES: Array[String] = [
 	"call", "alert", "fear", "pain", "content", "courtship", "brood", "chosen"
 ]
 
-## Forme d'attaque d'une note de partition : arche, coup sec, montée.
+## Forme d'attaque d'une note de partition : arche, coup sec, montée, tenue.
 const ATTACKS := [
 	[0.0, 0.8, 1.0, 0.85, 0.0],
 	[0.9, 1.0, 0.55, 0.2, 0.0],
 	[0.05, 0.2, 0.45, 0.75, 1.0, 0.9, 0.0],
+	[0.0, 0.95, 1.0, 0.95, 0.9, 0.85, 0.8, 0.0],
 ]
 
 const TABLE := {
