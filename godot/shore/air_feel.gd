@@ -3,8 +3,8 @@ extends Node3D
 ## un fil pâle au bout de chaque voile.
 
 const RATE := 22050
-const TRAIL_POINTS := 26
-const TRAIL_WIDTH := 0.035
+const TRAIL_POINTS := 14
+const TRAIL_WIDTH := 0.008
 
 var _shore: Node
 var _wind := AudioStreamPlayer.new()
@@ -96,9 +96,9 @@ func _ribbon(line: PackedVector3Array, strength: float) -> void:
 		var along := float(i) / (line.size() - 1)
 		# Fin et net au bout de l'aile, il s'élargit en se défaisant.
 		var wide := TRAIL_WIDTH * (1.6 - along)
-		_mesh.surface_set_color(Color(0.92, 0.95, 1.0, 0.5 * along * strength))
+		_mesh.surface_set_color(Color(0.92, 0.95, 1.0, 0.3 * along * along * strength))
 		_mesh.surface_add_vertex(line[i] + side * wide)
-		_mesh.surface_set_color(Color(0.92, 0.95, 1.0, 0.5 * along * strength))
+		_mesh.surface_set_color(Color(0.92, 0.95, 1.0, 0.3 * along * along * strength))
 		_mesh.surface_add_vertex(line[i] - side * wide)
 	_mesh.surface_end()
 
