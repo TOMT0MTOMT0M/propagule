@@ -43,6 +43,7 @@ Ordre voulu par Tom : **finir la passe d'optimisation d'abord** (herbe, plans, e
 
 - **Il manque les effets d'objectif d'un rendu réaliste** : profondeur de champ, flou de mouvement, aberration chromatique, et « un peu de tout ce qu'il y a » de ce genre (à examiner aussi : vignettage, grain, halo des hautes lumières, reflets d'objectif). Joué en « ultra », Tom ne les a pas perçus.
 - À vérifier d'abord : lesquels existent déjà et sont trop discrets (la profondeur de champ figure au classement des coûts), lesquels manquent. Puis les régler pour qu'ils se voient sans gêner le jeu, avec un réglage dans les options vidéo pour chacun (certains joueurs coupent le flou de mouvement et l'aberration).
+- **Consigne de Tom : repartir des recherches déjà faites, et intégrer directement optimisé.** Les comptes rendus existent dans `docs/references/` : `effet-waouh.md`, `passes-de-rendu.md`, `veille-textures-eclairage.md`, `terrain-photorealiste.md`, `textures.md`, `paysage.md`, `sol-de-pres.md`, `ciel-dans-leau.md`. Avant tout lot de rendu : dresser depuis ces fiches la liste de ce qu'un rendu réaliste demande, cocher ce qui est fait, et poser chaque élément manquant avec son coût mesuré dès le premier commit (file de `docs/studio/perf.md`, méthode de `docs/optimisation/methode-grands-studios.md`), pas optimisé après coup.
 
 ## Monde
 
