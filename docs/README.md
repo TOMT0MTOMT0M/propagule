@@ -136,6 +136,16 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [la-donne.md](systemes/la-donne.md) | Tirage par partie : règles et pont | à jour au 22/12/2026 |
 | [la-trame.md](systemes/la-trame.md) | Composition de la créature : règles | à jour au 22/12/2026 |
 | [rive-guide-touches-sons.md](systemes/rive-guide-touches-sons.md) | Guide, touches réassignables et sons de la rive | à jour au 22/12/2026 |
+| [creatures.md](systemes/creatures.md) | Créatures : page d'entrée | à jour au 22/12/2026 |
+| [creatures-recette.md](systemes/creatures-recette.md) | Recette format 3, bouche, yeux, `compose`, lignes de trame | à jour au 22/12/2026 |
+| [creatures-sens.md](systemes/creatures-sens.md) | Vue et bouche mesurées sur le corps | à jour au 22/12/2026 |
+| [creatures-faune.md](systemes/creatures-faune.md) | Corps et robes tirés d'une graine | à jour ; pas branché dans Godot |
+| [creatures-peau.md](systemes/creatures-peau.md) | Peau, œil, mouillé, duvet, chairs | à jour (état commité) |
+| [creatures-ailes.md](systemes/creatures-ailes.md) | Ailes en tissu et repli | chantier en cours |
+| [creatures-pose-et-allures.md](systemes/creatures-pose-et-allures.md) | Marche, trot, galop, vol, repos | chantier en cours |
+| [creatures-optimisations.md](systemes/creatures-optimisations.md) | Ce qui est coupé quand on ne le voit pas | à jour ; gains non mesurés |
+| [creatures-voix.md](systemes/creatures-voix.md) | Voix : branchement côté corps | à jour au 22/12/2026 |
+| [creatures-bancs-et-planches.md](systemes/creatures-bancs-et-planches.md) | Scènes d'essai, arguments, planches | à jour (état commité) |
 
 ## `adr/` : décisions techniques
 
@@ -164,7 +174,7 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [polices.md](references/polices.md) | Polices retenues et écartées | à jour |
 | [son-anti-generique.md](references/son-anti-generique.md) | Règles pour un son qui ne fait pas synthétique | référence |
 | [voix-creatures.md](references/voix-creatures.md) | Voix procédurale : choix et prototype | référence ; prototype dépassé (voir [son/voix-des-creatures.md](son/voix-des-creatures.md)) |
-| [vol-et-nage.md](references/vol-et-nage.md) | Sensations et prototype du vol et de la nage (`godot/flight/`) | référence ; prototype fait, pas de photo cherchée |
+| [vol-et-nage.md](references/vol-et-nage.md) | Sensations et prototype du vol et de la nage (`godot/flight/`) | périmé : prototype remplacé, notes de sensation encore utiles |
 
 ## `audits/`
 

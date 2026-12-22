@@ -212,9 +212,9 @@ Les fichiers **31 à 38** (descendants, mutations, voler, nager, prédateurs, vi
 | ✅ | 1 Tramage temporel | `tone.gdshaderinc` |
 | ✅ | 2 Teintes par touffes et zones | `ground.gdshaderinc`, `grass.gdshader` |
 | ✅ | 3 Occlusion analytique sous la créature | `terrain.gdshader` l. 204 |
-| 🟧 | 4 Vraies matières de créature avec LOD (audit monde n° 4) | `living_skin.gd` sur la créature jouée ; pas de LOD |
+| 🟧 | 4 Vraies matières de créature avec LOD (audit monde n° 4) | `living_skin.gd` sur tout corps ; détails sous le pixel effacés et corps lointains allégés (`d72084e`), non mesuré ; pas de LOD de maillage trouvé |
 | ✅ | 5 Brume structurée | `mist.gdshader` |
-| 🟧 | 7 Transmittance et peau mouillée (P25, peau qui sèche) | `skin.gdshader` ; mouillé fixé par préréglage, non lié à l'eau |
+| 🟧 | 7 Transmittance et peau mouillée (P25, peau qui sèche) | `skin.gdshader`, `creature.gd` : mouillée par la pluie et la nage, sèche du dos au ventre ; fait et vu sur planche, stade à moitié sec peu lisible, non essayé en jeu |
 | 🟧 | 8 Absorption cumulée entre corps | alpha prémultiplié dans `cell.gdshader`, pas d'absorption vraie |
 | ⬜ | 9 Réfraction du fond par les cellules | aucune lecture d'écran dans `cell.gdshader` |
 | 🟧 | 10 Débandage et anisotrope | non trouvés dans `project.godot` ni dans le code |
@@ -226,7 +226,7 @@ Les fichiers **31 à 38** (descendants, mutations, voler, nager, prédateurs, vi
 |---|---|---|
 | 🟧 | 2 Macro-variation à trois échelles | teintes partagées, rugosité non variée partout |
 | ⬜ | 3 Kit de matériaux par biome | 7 à 9 matières chargées, pas de biomes |
-| 🟧 | 4 Mouillé et flaques, un seul include | deux includes (`weather/common`, `landscape/weather`) ; la créature ne lit pas la météo |
+| 🟧 | 4 Mouillé et flaques, un seul include | deux includes (`weather/common`, `landscape/weather`) ; la créature lit la météo de la scène (`creature.gd` `_weather_step`) mais avec son propre shader |
 | 🟧 | 5 Exposition, LUT, brouillard par heure ; nuit désaturée | lumière, brouillard, exposition et nuit désaturée selon l'heure (`shore/day_light.gd`) ; pas de LUT |
 | 🟧 | 6 Contre-jour avec ambiante transmise | `leaf_light.gdshaderinc` |
 | 🟧 | 7 Normales de détail et vernis de la peau | `skin.gdshader` (CLEARCOAT), désormais en jeu ; détail non revu |
@@ -450,9 +450,9 @@ Les six du premier lot, auxquels s'ajoutent trois dépôts de la rive (Anneaux d
 | ✅ | Nage (biomécanique ; glisse, rythme, apnée, bond) | sur la rive (`walker.rs`) |
 | 🟧 | Fouissage (biomécanique ; terre à creuser, monde procédural n° 8) | calcul seul |
 | 🟧 | Grimpe (biomécanique ; grimper à un arbre, monde procédural n° 22) | calcul seul |
-| ⬜ | Phrase « pourquoi » chiffrée dans un éditeur | `FlightLimit` existe, pas d'éditeur |
+| ⬜ | Phrase « pourquoi » chiffrée dans un éditeur | `FlightLimit` existe dans `capabilities.rs` ; l'écran de l'éditeur n'est pas livré |
 | ✅ | Commandes de vol et de nage en jeu | tenir « bondir » pour voler ou remonter, « se baisser » pour piquer ou plonger (`shore_stage.gd`) |
-| 🟧 | Muscles visibles sous la peau (L11 : pas de fourrure au vent) | `creature_mesh/src/anatomy.rs`, sur la créature jouée ; non jugé |
+| 🟧 | Muscles visibles sous la peau (L11 : pas de fourrure au vent) | `creature_mesh/src/anatomy.rs` et tonus (`joint_drive.gd`) ; non jugé en jeu |
 
 Les 15 organes étranges :
 
@@ -463,9 +463,9 @@ Les 15 organes étranges :
 | ⬜ | 3 Cuirasse de métal | cuirasse ordinaire seule |
 | ⬜ | 4 Flancs électriques | aucun code |
 | 🟧 | 5 Outres de gaz | sac à gaz pris dans le calcul (spec 005) |
-| 🟧 | 6 Voile de vent | voiles dans la recette ; `set_updraft` existe, rien ne l'appelle |
+| 🟧 | 6 Voile de vent | voiles dans la recette ; la rive n'envoie à `set_updraft` que les rafales du gros temps |
 | ✅ | 7 Membres en surnombre | le chapelet à dix pattes peut être l'héritière (`families::heir`) |
-| 🟧 | 8 Lanternes commandées | bulbes et leurre sur la créature jouée (`organs.gd`), pâlissent avec la faim ; non commandées |
+| 🟧 | 8 Lanternes commandées | bulbes et leurre sur la créature jouée (`organs.gd`, `organs_heritage.gd`), pâlissent avec la faim ; non commandées |
 | ⬜ | 9 Gorge à échos | aucun code |
 | ⬜ | 11 Venin | aucun code |
 | ⬜ | 12 Grande mue | aucun code |
@@ -639,7 +639,7 @@ Les numéros renvoient aux décisions.
 | 🟧 | L'ouverture suit le site choisi (29) | arrivée au bon point de la Terre avec nuages, sol, eau et relief du lieu (`place.gd`, `opening_proof.gd`) ; pas jouée de bout en bout à la main |
 | ⬜ | Chasseurs et espèces minimales par site (24) (spec 002 : aucun plancher dans `site.rs` ni `world.rs`) | non fait |
 | 🟧 | Abysses noirs, bioluminescence (25, 19) (lumière du vivant en cellule) | lueurs en zones sombres dans le jeu ; noir profond seulement dans `abyss/` |
-| ✅ | Faune étrange de l'an 6200 (32) (voiles, yeux en plus, dix pattes, antennes, leurre, branchies) | quatre plans de corps inédits ; organes hérités sur la créature jouée et la chasseuse |
+| ✅ | Faune étrange de l'an 6200 (32) (voiles, yeux en plus, dix pattes, antennes, leurre, branchies) | quatre plans de corps inédits ; organes hérités sur la créature jouée et la chasseuse ; tirage par graine à part (ligne « Faune tirée ») |
 | 🟧 | Voix des créatures (37) | déduite du corps (masse, cou, tête), état, genre du chasseur, portée (`voice_body.gd` `from_body`) ; régime et bouche pas encore passés ; à écouter |
 | 🟧 | Météo par région avec conséquences (39) (déc. 39, spec 006 ; aurore, étoiles filantes, météorite visibles la nuit) | climat du site sur la rive, froid et pluie dans la règle |
 | 🟧 | Détail selon la taille (27) (déc. 27) | paysage réglé sur la taille de la créature ; décor de la cellule |
@@ -668,9 +668,14 @@ Décision de Tom : après l'intégration complète. Hors des comptes « à faire
 |---|---|---|
 | ✅ | Neige volumétrique : épaisseur réelle, le corps s'y enfonce | `snow/snow.gd` : manteau à congères, surface déplacée près de la créature, enfoncement selon la masse ; ralentissement et coût à porter en Rust (`out/essaim/vague-10/besoins-pont.md`) |
 | 🟧 | Neige détruite par la créature : sillon du corps, empreintes profondes, neige poussée et projetée, traces qui se recomblent sous la chute | fait et vu sur captures (`snow/snow_map.gd`, `spray.gd`) ; poudre au battement d'ailes et neige des branches peu visibles, boue et herbe : le corps couche l'herbe seulement |
-| 🟧 | Ailes sans traversée du corps : collisions voiles/corps/sol au repos, au pliage et en vol | fait et vu sur le banc et la rive (`locomotion/veil_cloth.gd`, `flesh.gd`) ; restent 2,6 cm au pire en course, quelques croisements brefs aile avant/arrière en vol et à la pose |
-| 🟧 | Voiles et peaux simulées comme un tissu : tension, plis, flottement au vent et à la vitesse, inertie au battement | `locomotion/veil_cloth.gd`, `veil_rig.gd`, `creature/shaders/wing.gdshader` : fait et vu ; contre-jour et vent fort sur la rive à juger |
-| 🟧 | Peau souple : glissement sur les muscles, plis aux articulations, tremblement des chairs à l'impact | `locomotion/soft_flesh.gd`, `skin.gdshader` : plis visibles au cou, à la gorge et aux genoux ; ballottement du ventre à juger en mouvement |
+| 🟧 | Ailes sans traversée du corps : collisions voiles/corps/sol au repos, au pliage et en vol | à moitié : aile fermée propre sur planche (`9d467f0`) ; contact à l'atterrissage et piqué faux, 1,5 cm de traversée sous l'eau, rayons qui se croisent ; chantier en cours (`veil_cloth.gd`, `wing_pose.gd`) ; non revu en jeu |
+| 🟧 | Voiles et peaux simulées comme un tissu : tension, plis, flottement au vent et à la vitesse, inertie au battement | ailes : fait et vu sur planche (`veil_cloth.gd`, `veil_rig.gd`, `wing.gdshader`) ; atterrissage et piqué à finir ; nageoires non simulées ; vent fort sur la rive à juger |
+| 🟧 | Peau souple : glissement sur les muscles, plis aux articulations, tremblement des chairs à l'impact | fait et vu sur planche pour les plis (`soft_flesh.gd`, `skin.gdshader`) ; chair à l'impact trop discrète, à juger en film ; non essayé en jeu |
+| 🟧 | Recette format 3 : bouche, yeux, régime, `compose`, sens mesurés | code, tests et pont faits (`099b909`, `dbb2725`) ; aucun écran Godot ne les appelle ([page](systemes/creatures-recette.md)) |
+| 🟧 | Faune tirée par graine : chasseurs, espèces, robes | Rust et pont faits, vue sur planche sans peau ; pas branchée en jeu ([page](systemes/creatures-faune.md)) |
+| 🟧 | Yeux crédibles : paupières, éclat de nuit, une orbite par œil | fait et vu sur planche (`e8f7826`) ; non essayé en jeu ([page](systemes/creatures-peau.md)) |
+| 🟧 | Pattes traînées en vol, genoux sans à-coups | vol et pas vus sur planche (`431a2bc`) ; galop et nage en chantier ([page](systemes/creatures-pose-et-allures.md)) |
+| ⬜ | Animation de construction du corps | à venir : en cours d'écriture (`godot/creature/build/`, non commité) |
 
 ## Annulées
 

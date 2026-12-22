@@ -1,5 +1,7 @@
 # Vol et nage : sensations et prototype
 
+> **Obsolète (22/12/2026).** Le prototype `godot/flight/` est remplacé : le vol et la nage du jeu sont calculés en Rust (`crates/godot_bridge/src/aloft.rs`, `walker.rs`) et posés par `godot/locomotion/`. Le tableau des grandeurs « à ajouter » est dépassé. Les notes de sensation restent utiles. Voir [les créatures](../systemes/creatures.md) et la [spec 005](../specs/005-corps-et-capacites.md).
+
 Formules et faits : `docs/references/biomecanique.md` §4 et §5, `capabilities.rs`. Cette fiche note
 ce qui a été repris pour le prototype `godot/flight/` (scène `scenes/flight_proof.tscn`).
 Observations tirées de ces fiches et de connaissances de manuel : **aucune photo ni vidéo n'a été

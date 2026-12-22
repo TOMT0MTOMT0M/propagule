@@ -13,10 +13,10 @@ Vérification de référence (`bash scripts/verify-commit.sh`, sur l'état commi
 3. Sortie de l'eau jouée : l'eau se retire, première inspiration. La forme de la cellule donne le corps de la créature.
 4. Sur la rive : boire, manger, froid, chaleur, chutes, maladie, noyade, rivière à courant, une chasseuse, un gîte. La première mort de la partie est rattrapée. La créature court, saute, nage, plonge et, selon son corps, vole.
 5. À l'aube : portée de trois petits, chacun avec une différence de corps, un gain et un prix en pourcentages ; on en garde un et l'on vit des jours de plus en plus durs.
-6. Dix sites, dont un caché, avec chacun sa rive, son relief, son abri, sa nourriture et son arrivée. Neige en relief que les corps creusent. Ailes en tissu et peau souple (partiel).
+6. Dix sites, dont un caché, avec chacun sa rive, son relief, son abri, sa nourriture et son arrivée. Neige en relief que les corps creusent. Ailes en tissu et peau souple (partiel : voir [les créatures](systemes/creatures.md)).
 7. Autour : Strate à cinq couches, guide, réglage des touches, options de confort, panneaux Commandes (sensibilité, inversions, zones mortes) et Image (préréglages), musique adaptative sur un motif de quatre notes, sons et voix procéduraux.
 
-Pas encore là : écran de l'éditeur de créature ([spec 011](specs/011-la-trame-editeur-de-creature.md) ; [règles](systemes/la-trame.md) écrites, écran en cours), parties différentes visibles en jeu ([spec 012](specs/012-la-donne-tirage-par-partie.md) ; [règles](systemes/la-donne.md) écrites, branchement en cours), creuser et grimper, pistes de Lignée, crédits, multijoueur (mis de côté), âges suivants. L'Affût et l'Aplomb (deux autres chasseurs) sont écrits dans les règles ; leur dessin sur la rive est en cours.
+Pas encore là : écran de l'éditeur de créature ([spec 011](specs/011-la-trame-editeur-de-creature.md) ; [règles](systemes/la-trame.md) écrites, écran en cours), parties différentes visibles en jeu ([spec 012](specs/012-la-donne-tirage-par-partie.md) ; [règles](systemes/la-donne.md) écrites, branchement en cours), creuser et grimper, pistes de Lignée, crédits, multijoueur (mis de côté), âges suivants. L'Affût et l'Aplomb (deux autres chasseurs) sont écrits dans les règles ; leur dessin sur la rive est en cours. La faune tirée par graine existe en Rust mais n'est pas branchée : la chasseuse de la rive a toujours le même corps ([faune](systemes/creatures-faune.md)).
 
 ## Lancer
 
@@ -70,7 +70,7 @@ Chaque point est porté par une direction du studio ; l'avancement est dans son 
 | Caméra de la créature bizarre, surtout en vol | [dir-jeu](studio/dir-jeu.md) ; pose de vol : [dir-creatures](studio/dir-creatures.md) | [caméra refaite](systemes/camera-de-la-rive.md) (`c36b280`), pilote automatique seulement |
 | Options de sensibilité manquantes | [dir-jeu](studio/dir-jeu.md) | [panneau Commandes](systemes/options-commandes-image.md), réglages lus par le jeu ; non essayé à la main |
 | Options vidéo manquantes (préréglages et réglages séparés) | [dir-jeu](studio/dir-jeu.md), [dir-technique](studio/dir-technique.md), [dir-monde](studio/dir-monde.md) | [panneau Image](systemes/options-commandes-image.md) appliqué à la rive ; non essayé à la main, coût non mesuré |
-| Partie créature : une ébauche, manque de réalisme | [dir-creatures](studio/dir-creatures.md), [dir-monde](studio/dir-monde.md) | en cours |
+| Partie créature : une ébauche, manque de réalisme | [dir-creatures](studio/dir-creatures.md), [dir-monde](studio/dir-monde.md) | [peau et yeux](systemes/creatures-peau.md) refaits, vus sur planche, non essayés en jeu ; [ailes](systemes/creatures-ailes.md) et [allures](systemes/creatures-pose-et-allures.md) en chantier |
 | Les modèles 3D (pierres, etc.) se traversent | [dir-monde](studio/dir-monde.md) | en cours (lot « modèles ») |
 | Textures répétitives et sans relief | [dir-monde](studio/dir-monde.md) | en cours ([étude](references/textures.md)) |
 | Effet « waouh » : reflets du ciel la nuit, nuages volumétriques optimisés, petits détails | [dir-monde](studio/dir-monde.md), avec [dir-son](studio/dir-son.md) | en cours ([étude](references/effet-waouh.md)) |

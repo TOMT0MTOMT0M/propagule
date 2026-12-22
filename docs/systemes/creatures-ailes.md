@@ -1,0 +1,76 @@
+# Les ailes en tissu
+
+> **Chantier en cours** : atterrissage, piqué, croisements de rayons (lot A2). Plusieurs de ces fichiers sont modifiés et non commités. Cette page décrit l'état commité (`9d467f0` et suivants).
+
+Entrée : [creatures.md](creatures.md). Référence animale : [ailes-repliees.md](../references/ailes-repliees.md).
+
+## Ce qui s'affiche
+
+- **Ailes** (membrane sur un membre qui se divise en rayons) : une étoffe simulée à chaque image.
+- **Nageoires et palmures** : une nappe pondérée sur les os, comme Rust la donne (`creature_mesh/src/veil.rs`, shader `veil.gdshader`).
+
+Visuel seulement : le vol lui-même est calculé en Rust (`crates/godot_bridge/src/aloft.rs`) et ne dépend pas de la toile.
+
+## La chaîne
+
+| Fichier | Rôle |
+|---|---|
+| `godot/locomotion/wing_pose.gd` | où **doivent** aller épaule, coude, poignet et rayons (`pose`) |
+| `godot/locomotion/veil_cloth.gd` | où ils vont **vraiment** : `aim` puis `solve` (`_bend_rays`, `_stretch`, `_packed`, `_outside`, `_over`), `faults` |
+| `godot/locomotion/veil_rig.gd` | toutes les ailes d'un corps : air, eau, sol (`advance`), os de rendu (`add_bones`, `write_bones`), `crossings` |
+| `godot/creature/scripts/veil_sheet.gd` | découpe la nappe (`blocks`) et envoie les points au shader par une texture (`drape`) |
+| `godot/creature/shaders/wing.gdshader` | plis, veines, contre-jour, eau |
+
+Ordre par image (`creature.gd`, `_drape`) : le corps se pose, puis les voiles se posent contre lui.
+
+## Comment ça marche
+
+- **Repli** : l'éventail se ferme, puis le bras se plie en Z contre l'épaule. Fermée, l'aile devient une lame plissée contre le haut du flanc. L'aile arrière se range la première et s'ouvre la dernière.
+- **Étoffe** : dynamique par positions ; les liens ne résistent qu'à l'étirement. Les plis fins viennent de l'étoffe en trop.
+- **Rayons** : raides à la racine, souples au bout.
+- **Collisions** : capsules du corps (`flesh.gd`), échine, sol (un rayon physique sous le pli et le bout de chaque rayon), aile du dessous.
+- **Air** : vent moins vitesse ; freiner gonfle la toile ; dans l'eau seul le fond compte.
+- Les deux côtés du corps se résolvent en parallèle (`WorkerThreadPool`).
+
+## Voir et juger
+
+Scène `godot/locomotion/veil_film.tscn` : douze vignettes (repos, dépliage, battement haut et bas, plané, contre-jour, piqué, cabré, contact, repli, sous l'eau). Arguments : [bancs](creatures-bancs-et-planches.md).
+
+Le journal donne deux mesures :
+
+- `VEIL_FAULTS` : pires défauts en mètres (sous la peau, au-delà de l'échine, sous le sol) et leur instant ;
+- `VEIL crossed` : des rayons percent une autre aile.
+
+## Réglages (`veil_cloth.gd` sauf mention)
+
+| Constante | Rôle |
+|---|---|
+| `ROWS` 10, `COLS` 5 | finesse de la nappe simulée |
+| `PLEATS` 6, `PASSES` 2 | nombre de plis, passes de résolution |
+| `SKIN` 0,026 | écart à la peau (pour une hanche à 1 m) |
+| `LAYER` 0,034, `RELIEF` | écart et maillage du relief de l'aile du dessous |
+| `JOINTS` (`veil_rig.gd`) | rangs où un rayon ploie dans la peau |
+| `HINGE` (`wing_pose.gd`) | pli transversal |
+| `ACROSS` 36, `ALONG` 27 (`veil_sheet.gd`) | finesse du maillage affiché |
+
+Raideur et traînée des rayons : dans `_bend_rays`. Apparence : entrée `veil` d'un préréglage de `skin_presets.gd`.
+
+## État honnête (lot A, jugé sur `out/essaim/dir-creatures/lot-a/tour-final/planche.png`)
+
+| Point | État |
+|---|---|
+| Aile fermée lisible, veines, contre-jour | vu sur planche |
+| Contact à l'atterrissage | une aile s'étire en long ruban : faux |
+| Piqué | éventail cassé |
+| Dépliage et cabré | illisibles |
+| Sous l'eau | 1,5 cm de traversée, capture mal cadrée |
+| Croisements de rayons | présents |
+| En jeu sur la rive après ce lot | non vérifié |
+
+## Reste à faire
+
+- Finir les points ci-dessus (lot A2, sorties sous `out/essaim/dir-creatures/lot-a2/`).
+- Ailes fermées et immobiles résolues une image sur deux (pas fait).
+- Voiles sans rayons (planeur) : elles se dessinent mais ne se déploient pas.
+- Ailes mouillées avec le corps.
+- Plus tard : os de rayon et solveur en Rust (P5 et P6 de [pont.md](../studio/pont.md)).
