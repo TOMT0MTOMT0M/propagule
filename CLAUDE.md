@@ -78,6 +78,12 @@ Un code de sortie 0 de Godot ne prouve rien : un script ou un shader cassé sort
 
 Code, identifiants et messages de commit en anglais. Specs, ADR, docs et commentaires de haut niveau en français.
 
+## Priorité : le solo d'abord (décision de Tom, 22/12/2026)
+
+- Le multijoueur est mis de côté. Aucune tâche réseau, aucun test à plusieurs, aucun budget de débit à tenir pour l'instant.
+- Une partie solo se joue contre des bots ; plus tard, de vrais joueurs prendront leur place sans changer le gameplay.
+- On garde ce qui rend cet ajout simple : règles dans le serveur local, déterminisme, les bots passent par les mêmes commandes qu'un joueur.
+
 ## Rythme (décision de Tom, 22/12/2026)
 
 Ne pas poser de questions à Tom : choisir ce qui est le plus logique, le noter dans `docs/propositions/decisions.md`, et continuer. Il corrige après coup en voyant le résultat.
