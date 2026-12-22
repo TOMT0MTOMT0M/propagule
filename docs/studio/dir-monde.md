@@ -10,7 +10,7 @@ Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, avant le
 
 | Lot | Agent | Fichiers | Captures |
 |---|---|---|---|
-| Optimisations A + signaux `dug`/`thrown` de la neige | `render-dev` Sonnet | `snow/snow.gd`, `landscape/cover.gd`, `river.gd`, `trail.gd`, `undergrowth.gd`, `globe/globe_proof.gd` | `out/essaim/dir-monde/optim/` |
+| M1 (moteur de traces unique, registre des corps, `matter_at`) | `render-dev` Opus | `snow/snow_map.gd`, `snow/snow.gd`, shaders de `snow/`, `landscape/trail.gd`, `shaders/terrain.gdshader`, `shaders/grass.gdshader`, `matter.gd`, `weather/tracks.gd`, nouveau `landscape/traces.gd` | `out/essaim/dir-monde/traces/` |
 | Modèles (pose, traversées, formes, essai Blender) | `render-dev` Sonnet | `landscape/remains.gd`, `shelter.gd`, `shapes.gd`, `features.gd`, `glsl_solids.gd`, `landscape/models/`, `tools/blender/` | `out/essaim/dir-monde/modeles/` |
 | Chargement par étapes (`build_steps`) + `VideoSettings` + clés `hex_tiling`, `sky_reflection` | `godot-dev` Sonnet | `landscape/landscape_proof.gd`, `ground.gd`, `impostors.gd`, `gpu_bake.gd` | `out/essaim/dir-monde/chargement/` |
 
@@ -132,6 +132,7 @@ Règle proposée : la graine de la partie donne une graine météo, une graine d
 
 ## Fait
 
+- 22/12 : **optimisations A** (`2ab8392`) : congères en fil à la première neige, tuiles d'herbe masquées à plat, lisières lointaines, rochers par ligne, ondes endormies, niveaux de détail des comestibles, signaux `dug`/`thrown`. Paires identiques à l'œil (`out/essaim/dir-monde/optim/pairs/`). Rien mesuré, non vérifié par `verify.sh`. Non fait : chargement en fil du globe (à faire dans `game/game.gd`, signalé à `dir-jeu` et `dir-technique`).
 - 22/12 : **W1** (`18f534d`). Non vérifié par `verify.sh`. Reste : reflet de lune de près, vue sous l'eau non capturée, nuit trop noire (chez `dir-jeu`).
 - 22/12 : **lot T étapes 1 à 3** (`3a9b9f9`), crédit du pavage par hexagones dans `THIRD_PARTY.md`. Non vérifié par `verify.sh`.
 - 22/12 : lecture de la charte, de l'état, de la spec 006 et des notes d'optimisation ; deux planches jugées ; tableau écrit.
