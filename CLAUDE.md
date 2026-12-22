@@ -14,6 +14,7 @@ Le plan complet, les jalons et les décisions de départ sont dans `MASTER_PROMP
 - `crates/protocol` : `Command`, `Snapshot`, `Event`, versionnés.
 - `crates/server` : boucle autoritaire, zones d'intérêt, sauvegardes.
 - `crates/transport` : canal mémoire (solo), Steam (multijoueur), UDP (tests et serveur dédié).
+- `crates/eco_sim` : populations par zone, prédation, mutations, spéciation (niveau L2). Rust pur.
 - `crates/godot_bridge` : pont gdext. Seule crate qui dépend de Godot.
 - `godot/` : rendu, interface, sons, éditeurs, contrôles. Aucune règle de jeu.
 - `docs/propositions/` : design de la phase en cours et décisions prises (`decisions.md`). `docs/gdd/` : vision et recherche sur l'ouverture. `docs/specs/` : une spec par tâche. `docs/adr/` : décisions techniques. `docs/perf/` : budgets et mesures.
@@ -36,7 +37,7 @@ Le plan complet, les jalons et les décisions de départ sont dans `MASTER_PROMP
 
 Le jeu est open source sous GPL v3. Règle : **copier d'abord, écrire ensuite.** Avant d'écrire un système, cherche-le dans les repos de l'annexe du master prompt et reprends le code existant.
 
-- Code réutilisable tel quel : MIT, BSD, Apache-2.0, MPL-2.0, GPL v3 (dont Thrive). Garde les en-têtes de licence et note chaque emprunt dans `THIRD_PARTY.md` (nom, URL, licence, commit, fichiers repris).
+- Code réutilisable tel quel : MIT, BSD, Apache-2.0, MPL-2.0. Le code GPL d'un tiers, dont Thrive, ne se reprend pas tant que la question Steam n'est pas réglée (ADR 0003) : on peut s'inspirer de l'idée, pas du code. Garde les en-têtes de licence et note chaque emprunt dans `THIRD_PARTY.md` (nom, URL, licence, commit, fichiers repris).
 - Assets : CC0 de préférence ; CC-BY avec crédit. Les assets de Thrive et Megascans ne se reprennent pas tant que leur licence n'a pas été lue et notée.
 - Interdit : dépôt sans licence, licence « recherche » ou non commerciale, et tout ce qui vient d'un jeu propriétaire.
 - Copier du code n'est pas copier un jeu : le nom, les créatures, les pièces, l'interface, les textes, les niveaux et la musique de PROPAGULE restent originaux, y compris vis-à-vis de Thrive.

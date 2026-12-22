@@ -13,4 +13,4 @@ Chaîne : génome → validation → squelette et champ implicite → surface ne
 - On exige un génome et des stats identiques sur toutes les machines, pas un maillage identique au bit près. Les collisions de jeu sont des capsules tirées du génome.
 - Formes, pièces et proportions originales : rien de repris d'un autre jeu.
 - Teste sur un corpus de 200 créatures aléatoires, dont des corps extrêmes : pas de maillage vide, pas de poids nuls, pas de plantage.
-- Copier d'abord : fast-surface-nets, meshoptimizer, xatlas, manifold, godot_voxel, et le code de Thrive (GPL v3) pour sa génération de maillage. Note chaque emprunt dans `THIRD_PARTY.md`.
+- Copier d'abord : fast-surface-nets, meshoptimizer, xatlas, manifold et godot_voxel. Rien de Thrive (ADR 0003). Note chaque emprunt dans `THIRD_PARTY.md`.

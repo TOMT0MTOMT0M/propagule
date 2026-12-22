@@ -11,5 +11,5 @@ Tu écris la simulation de PROPAGULE dans `crates/core_sim`. Aucune dépendance 
 - Les stats d'une créature viennent de sa morphologie et de son bilan d'énergie, jamais d'une table de pièces.
 - Simulation à niveaux de détail : individus près des joueurs, groupes dans la région voisine, populations par espèce et par région ailleurs. Le passage d'un niveau à l'autre conserve les effectifs : c'est testé.
 - Un écosystème se valide sans affichage, sur des milliers de générations : pas d'extinction générale, pas d'explosion.
-- Copier d'abord : l'évolution automatique par niches et le système de composés de Thrive (GPL v3, C#) sont à porter en Rust plutôt qu'à réinventer. Note l'emprunt dans `THIRD_PARTY.md`.
+- L'évolution et l'écosystème sont notre propre modèle (`crates/eco_sim`), fondé sur la littérature scientifique. Ne lis ni ne copie le code de Thrive (ADR 0003).
 - Termine par `cargo test --workspace` et `cargo clippy --workspace --all-targets -- -D warnings`, et rapporte leur sortie réelle.

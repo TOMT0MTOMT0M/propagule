@@ -42,6 +42,7 @@ Tom vise trois choses, dans cet ordre :
 Avant de faire écrire un système, cherche-le dans l'annexe et reprends le code. Le temps gagné va dans ce qui n'existe nulle part : la locomotion de corps arbitraires, le rendu réaliste des créatures, le multijoueur.
 
 - **Reprenable tel quel** : MIT, BSD, Apache-2.0, MPL-2.0, GPL v3. Conserve les en-têtes de licence, note chaque emprunt dans `THIRD_PARTY.md` (nom, URL, licence, commit, fichiers).
+- **Mise à jour du 22/12/2026 (ADR 0002 et 0003) : aucun code de Thrive n'est repris ni porté pour l'instant.** Du code dérivé de Thrive bloquerait une sortie Steam sans l'accord de ses auteurs. Le paragraphe suivant décrit ce qui serait reprenable si cet accord était obtenu.
 - **Thrive (GPL v3, C#, Godot 4.8)** est la plus grosse source : évolution automatique par niches, système de composés, génération de maillage (surface de convolution, dual contouring, dépliage UV en tâche de fond), passes de texture sur GPU. Comme nos règles vivent en Rust, son code C# se **porte** ; ses shaders et ses algorithmes se reprennent directement. Au jalon 0, l'`architecte` lit le dépôt et dresse la liste précise de ce qui est repris, porté ou laissé.
 - **Assets** : CC0 (Poly Haven, ambientCG) de préférence. Les assets de Thrive et Megascans/Fab : licence à lire et à noter avant tout usage.
 - **Interdit** : dépôt sans licence, licence « recherche » ou non commerciale (AI4Animation), tout contenu d'un jeu propriétaire.
