@@ -1,6 +1,7 @@
 //! Conduite des cellules sauvages : fuir plus gros, chasser plus petit, sinon se nourrir.
 
 use crate::grid::Grid;
+use crate::rules::percent;
 use crate::world::{hunts, Cell, Food};
 use crate::{Rng, Vec2, UNITS_PER_UM};
 
@@ -22,6 +23,31 @@ const FORAGE: i32 = 105;
 const HUNT: i32 = 65;
 const HURRY: i32 = 127;
 
+/// Caractère d'une espèce sauvage.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Temperament {
+    #[default]
+    Plain,
+    Shy,
+    Opportunist,
+    Ambusher,
+    Gregarious,
+}
+
+/// Ce qui règle la décision d'une cellule.
+pub struct Mind<'a> {
+    pub temperament: Temperament,
+    pub sated: bool,
+    /// Sous un quart d'énergie.
+    pub starving: bool,
+    /// Perceptions, en pour cent.
+    pub light: i32,
+    /// Fenêtre des bouches active.
+    pub window: bool,
+    /// Cellules en surcroît, qu'on sent de plus loin. Trié.
+    pub glowing: &'a [u32],
+}
+
 /// Nouvelle intention de `cells[index]`. Une cellule repue (`sated`) ne mange ni ne
 /// chasse. Les chasseurs s'écartent d'un joueur qui vient de naître.
 #[allow(clippy::too_many_arguments)]
@@ -31,36 +57,55 @@ pub fn think(
     cell_grid: &Grid,
     food: &[Food],
     food_grid: &Grid,
-    sated: bool,
+    mind: &Mind,
     size: i32,
     rng: &mut Rng,
 ) -> Vec2 {
     let me = &cells[index].body;
-    let sense = SENSE_BASE + SENSE_PER_RADIUS * me.radius;
+    let (sated, kind) = (mind.sated, mind.temperament);
+    let sense = percent(SENSE_BASE + SENSE_PER_RADIUS * me.radius, mind.light);
     // Distance de membrane à membrane ; les plus grandes cellules se sentent de plus loin.
-    let reach = sense + me.radius + crate::rules::tier_radius(u8::MAX);
-    let hunt = HUNT_BASE + HUNT_PER_RADIUS * me.radius;
-    let alarm = ALARM_BASE + me.radius;
+    let far = if mind.glowing.is_empty() {
+        sense
+    } else {
+        sense * 3 / 2
+    };
+    let reach = far + me.radius + crate::rules::tier_radius(u8::MAX);
+    let mut hunt = percent(HUNT_BASE + HUNT_PER_RADIUS * me.radius, mind.light);
+    let mut alarm = percent(ALARM_BASE + me.radius, mind.light);
+    match kind {
+        Temperament::Shy => (alarm, hunt) = (alarm * 3, hunt / 2),
+        Temperament::Opportunist => alarm /= 2,
+        Temperament::Plain | Temperament::Ambusher | Temperament::Gregarious => {}
+    }
+    let mut mate = None;
     let (mut threat, mut prey, mut newborn) = (None, None, None);
     for i in cell_grid.near(me.pos, reach) {
         let other = &cells[i].body;
         let gap = me.pos.to(other.pos).length() - me.radius - other.radius;
-        if i == index || gap > sense {
+        let glows = mind.glowing.binary_search(&cells[i].id).is_ok();
+        if i == index || gap > if glows { sense * 3 / 2 } else { sense } {
             continue;
         }
         let candidate = Some((gap, cells[i].id, other.pos));
-        if hunts(&cells[i], &cells[index]) {
+        if cells[i].species == cells[index].species
+            && cells[i].owner.is_none()
+            && (mate.is_none() || candidate < mate)
+        {
+            mate = candidate;
+        }
+        if hunts(mind.window, &cells[i], &cells[index]) {
             if gap <= alarm && (threat.is_none() || candidate < threat) {
                 threat = candidate;
             }
-        } else if !hunts(&cells[index], &cells[i]) {
+        } else if !hunts(mind.window, &cells[index], &cells[i]) {
             continue;
         } else if cells[i].shield > 0 {
             if newborn.is_none() || candidate < newborn {
                 newborn = candidate;
             }
         } else if !sated
-            && gap <= hunt
+            && gap <= if glows { hunt * 3 / 2 } else { hunt }
             && other.radius * WORTHWHILE >= me.radius
             && (prey.is_none() || candidate < prey)
         {
@@ -70,11 +115,31 @@ pub fn think(
     if let Some((_, _, from)) = threat.or(newborn) {
         return flee(me.pos, from, size);
     }
-    if let Some((_, _, at)) = prey {
-        return me.pos.to(at).with_length(HUNT);
+    if let Some((gap, _, at)) = prey {
+        // L'opportuniste prend ce qui est le plus près.
+        let grain_nearer = kind == Temperament::Opportunist
+            && food_grid
+                .near(me.pos, sense)
+                .any(|i| me.pos.dist_sq(food[i].pos) < i64::from(gap + me.radius).pow(2));
+        if !grain_nearer {
+            let speed = if kind == Temperament::Ambusher {
+                HURRY
+            } else {
+                HUNT
+            };
+            return me.pos.to(at).with_length(speed);
+        }
+    }
+    if kind == Temperament::Ambusher && !mind.starving {
+        return Vec2::default();
     }
     if sated {
         return wander(me.pos, cells[index].wish, size, rng);
+    }
+    if let (Temperament::Gregarious, Some((gap, _, at))) = (kind, mate) {
+        if gap > sense / 3 {
+            return me.pos.to(at).with_length(FORAGE);
+        }
     }
     let close = food_grid
         .near(me.pos, sense)

@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::draft::{self, Draft};
-use crate::rules::{drafts_for, drains_to_sister, graze_reward, GRAZE_MEMORY, SURPLUS_SHARE};
+use crate::rules::{
+    drafts_for, drains_to_sister, graze_reward, GRAZE_MEMORY, PHASE_GOAL_TIER, SURPLUS_SHARE,
+};
 
 /// Rencontre en cours avec un prédateur tout proche.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,9 +21,17 @@ pub(crate) fn kin(a: &Cell, b: &Cell) -> bool {
     family(a).is_some() && family(a) == family(b)
 }
 
-/// `eater` peut manger `prey`, sans tenir compte du répit de naissance.
-pub(crate) fn hunts(eater: &Cell, prey: &Cell) -> bool {
-    can_eat(eater.body.radius, prey.body.radius) && !kin(eater, prey)
+/// `eater` peut manger `prey`, sans tenir compte du répit de naissance. `window` : une proie
+/// trop petite échappe à la bouche.
+pub(crate) fn hunts(window: bool, eater: &Cell, prey: &Cell) -> bool {
+    let (a, b) = (eater.body.radius, prey.body.radius);
+    can_eat(a, b) && !(window && too_small(a, b)) && !kin(eater, prey)
+}
+
+/// Un palier gagné non transmis, et au moins la moitié du suivant.
+pub(super) fn is_surplus(lineage_tier: u8, cell: &Cell) -> bool {
+    cell.tier > lineage_tier
+        && (cell.tier > lineage_tier + 1 || cell.growth >= growth_needed(cell.tier) / SURPLUS_SHARE)
 }
 
 /// Distance de membrane à membrane, négative si elles se recouvrent.
@@ -46,9 +56,7 @@ impl World {
         if !player.drafts.is_empty() || cell.tier <= player.lineage_tier {
             return 0;
         }
-        let surplus = cell.tier > player.lineage_tier + 1
-            || cell.growth >= growth_needed(cell.tier) / SURPLUS_SHARE;
-        drafts_for(surplus)
+        drafts_for(is_surplus(player.lineage_tier, cell))
     }
 
     /// Le palier atteint devient celui de la lignée. Une sœur, au même corps, part avec le
@@ -77,11 +85,19 @@ impl World {
         }
 
         let mut drafts = draft::variants(&self.species[usize::from(species)].recipe);
+        if self.config.complements.lived_drafts {
+            self.keep_lived(p, &mut drafts, count);
+        }
         while drafts.len() > count {
             let out = self.rng.below(drafts.len() as u32) as usize;
             drafts.remove(out);
         }
         self.players[p].lineage_tier = tier;
+        self.players[p].experience = Experience::default();
+        self.players[p].report.divisions += 1;
+        if tier >= PHASE_GOAL_TIER {
+            self.players[p].completed.get_or_insert(self.tick);
+        }
         self.players[p].drafts.clone_from(&drafts);
         self.events.push(SimEvent::Divided {
             player: id,
@@ -104,6 +120,7 @@ impl World {
         let draft = self.players[p].drafts.get(usize::from(index));
         let draft = draft.cloned().ok_or(RejectReason::OutOfBounds)?;
         self.players[p].drafts.clear();
+        self.players[p].report.organelles.push(draft.kind);
         // Plus de numéro libre (255 formes dans une partie) : le corps ne change pas.
         if let Some(species) = self.species_of(&draft.recipe) {
             self.players[p].species = species;
@@ -150,11 +167,12 @@ impl World {
                 self.players[p].brush = None;
                 continue;
             }
+            let window = self.config.complements.mouth_window;
             let Some(brush) = self.players[p].brush else {
                 let reach = radius / 3;
                 let close = grid
                     .near(pos, radius + reach + tier_radius(MAX_TIER))
-                    .filter(|&j| hunts(&self.cells[j], me))
+                    .filter(|&j| hunts(window, &self.cells[j], me))
                     .map(|j| (gap(me, &self.cells[j]), self.cells[j].id))
                     .filter(|(gap, _)| *gap <= reach);
                 self.players[p].brush = close.min().map(|(_, hunter)| Brush {
@@ -164,7 +182,7 @@ impl World {
                 continue;
             };
             let hunter = find(&self.cells, brush.hunter, |c| c.id).map(|h| &self.cells[h]);
-            let Some(hunter) = hunter.filter(|h| hunts(h, me)) else {
+            let Some(hunter) = hunter.filter(|h| hunts(window, h, me)) else {
                 self.players[p].brush = None;
                 continue;
             };
@@ -181,8 +199,16 @@ impl World {
                     by,
                     pos,
                 });
+                self.players[p].experience.touched += 1;
+                self.players[p].report.touched += 1;
+                if self.config.complements.touch_damage {
+                    let loss = touch_cost(self.energy_capacity(&self.cells[c]));
+                    self.cells[c].energy = (self.cells[c].energy - loss).max(0);
+                }
             } else if gap > radius {
                 self.players[p].brush = None;
+                self.players[p].experience.grazed += 1;
+                self.players[p].report.grazed += 1;
                 if self.players[p].grazed.iter().any(|(id, _)| *id == hunter) {
                     continue;
                 }

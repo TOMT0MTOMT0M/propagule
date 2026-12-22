@@ -10,6 +10,7 @@
 //! gratuitement. À réévaluer quand le nombre de composants grandira.
 
 mod behavior;
+mod complements;
 mod draft;
 mod forage;
 mod grid;
@@ -19,6 +20,8 @@ pub mod rules;
 mod vec2;
 mod world;
 
+pub use behavior::Temperament;
+pub use complements::{Complements, Death, Experience, Report, SiteModifiers};
 pub use creature_core::cell::CellRecipe;
 pub use draft::Draft;
 pub use motion::Body;

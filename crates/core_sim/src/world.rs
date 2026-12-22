@@ -1,22 +1,25 @@
 use creature_core::cell::angle::UNIT;
 use creature_core::cell::{encode, presets, random_cell, CellRecipe, CellStats, OrganelleKind};
 
-use crate::behavior::{think, THINK_PERIOD};
+use crate::behavior::{think, Mind, Temperament, THINK_PERIOD};
+use crate::complements::{Complements, Death, Experience, Report, SiteModifiers};
 use crate::forage::{grain_kind, scatter, Forage};
 use crate::grid::Grid;
 use crate::motion::Body;
 use crate::rules::{
     appetite, burst_cost, burst_floor, burst_ticks, can_eat, digestion_rate, energy_capacity,
-    energy_from, food_matter, growth_needed, gut_capacity, matter_of, swim_cost, tier_radius,
-    upkeep, BURST_RECHARGE, BURST_VIGOR, FOOD_RADIUS, MAX_TIER, PLAYER_START_TIER, STREAK_WINDOW,
+    energy_from, food_matter, growth_needed, gut_capacity, matter_of, percent, swim_cost,
+    tier_radius, too_small, touch_cost, upkeep, BURST_RECHARGE, BURST_VIGOR, FOOD_RADIUS, MAX_TIER,
+    PLAYER_START_TIER, STREAK_WINDOW,
 };
 use crate::{Rng, Vec2, BIRTH_SHIELD, RESPAWN_DELAY, RNG_VERSION, RULES_VERSION, UNITS_PER_UM};
 
+mod chronicle;
 mod lineage;
 
 use crate::draft::Draft;
 pub(crate) use lineage::hunts;
-use lineage::Brush;
+use lineage::{is_surplus, Brush};
 
 /// Tirages au plus pour trouver une place qui convient.
 const PLACE_TRIES: u32 = 16;
@@ -102,6 +105,10 @@ pub struct Player {
     grazed: Vec<(u32, u32)>,
     wish: Vec2,
     respawn_tick: u32,
+    experience: Experience,
+    report: Report,
+    joined: u32,
+    completed: Option<u32>,
 }
 
 /// Intention d'un joueur. Manger se fait au contact, sans commande.
@@ -214,6 +221,10 @@ pub struct WorldConfig {
     pub player_tier: u8,
     /// Les autres espèces, numérotées à partir de 1.
     pub wild: Vec<SpeciesConfig>,
+    /// Règles ajoutées par la spec 009, éteintes par défaut.
+    pub complements: Complements,
+    /// Le lieu de naissance, neutre par défaut.
+    pub site: SiteModifiers,
 }
 
 impl Default for WorldConfig {
@@ -236,6 +247,8 @@ impl Default for WorldConfig {
                 species(random_cell(11), 3, 40),
                 species(random_cell(23), 7, 4),
             ],
+            complements: Complements::default(),
+            site: SiteModifiers::default(),
         }
     }
 }
@@ -254,12 +267,21 @@ pub struct World {
     forage: Forage,
     players: Vec<Player>,
     events: Vec<SimEvent>,
+    /// Par numéro d'espèce sauvage, vide sans la règle.
+    temperaments: Vec<Temperament>,
 }
 
 impl World {
     pub fn new(seed: u64, config: WorldConfig) -> Self {
         assert!((64..=100_000).contains(&config.size_um), "world size");
         assert!(config.wild.len() < usize::from(u8::MAX), "species count");
+        let mut config = config;
+        config.site = config.site.clamped();
+        let temperaments = if config.complements.temperaments {
+            chronicle::draw_temperaments(seed, config.wild.len())
+        } else {
+            Vec::new()
+        };
         let recipes = config.wild.iter().map(|s| &s.recipe);
         let species = std::iter::once(&config.player_recipe)
             .chain(recipes)
@@ -281,6 +303,7 @@ impl World {
             food: Vec::new(),
             players: Vec::new(),
             events: Vec::new(),
+            temperaments,
             config,
         };
         for index in 0..world.config.wild.len() {
@@ -288,7 +311,7 @@ impl World {
                 world.spawn_wild(index);
             }
         }
-        for _ in 0..world.config.food {
+        for _ in 0..world.food_target() {
             world.spawn_food();
         }
         world
@@ -359,6 +382,10 @@ impl World {
             grazed: Vec::new(),
             wish: Vec2::default(),
             respawn_tick: 0,
+            experience: Experience::default(),
+            report: Report::default(),
+            joined: self.tick,
+            completed: None,
         };
         self.players.insert(index, player);
         self.spawn_player_cell(index);
@@ -491,6 +518,7 @@ impl World {
                 h.write(i64::from(*until));
             }
         }
+        self.hash_complements(&mut h);
         h.0
     }
 
@@ -525,6 +553,7 @@ impl World {
     fn decide(&mut self) {
         let cell_grid = self.cell_grid();
         let food_grid = Grid::new(self.size, self.food.iter().map(|f| f.pos));
+        let glowing = self.glowing();
         for i in 0..self.cells.len() {
             let cell = &self.cells[i];
             if let Some(owner) = cell.owner {
@@ -532,14 +561,21 @@ impl World {
                     self.cells[i].wish = self.players[p].wish;
                 }
             } else if self.tick.wrapping_add(cell.id).is_multiple_of(THINK_PERIOD) {
-                let sated = self.sated(cell);
+                let mind = Mind {
+                    temperament: self.temperament(cell.species),
+                    sated: self.sated(cell),
+                    starving: cell.energy < self.energy_capacity(cell) / 4,
+                    light: self.config.site.light,
+                    window: self.config.complements.mouth_window,
+                    glowing: &glowing,
+                };
                 self.cells[i].wish = think(
                     i,
                     &self.cells,
                     &cell_grid,
                     &self.food,
                     &food_grid,
-                    sated,
+                    &mind,
                     self.size,
                     &mut self.rng,
                 );
@@ -565,9 +601,16 @@ impl World {
                 (false, true) => UNIT,
                 (false, false) => UNIT / 2,
             };
+            let heavy = self.config.complements.surplus_effects
+                && player.is_some_and(|p| is_surplus(self.players[p].lineage_tier, c));
+            let vigor = if heavy { vigor * 17 / 20 } else { vigor };
             let effort = c.body.swim(stats, c.wish, vigor);
             c.body.advance(self.size);
-            let mut cost = upkeep(stats, c.body.radius) + swim_cost(stats, c.body.radius, effort);
+            let current = self.config.site.current;
+            c.body.pos.x = (c.body.pos.x + current.x).clamp(0, self.size - 1);
+            c.body.pos.y = (c.body.pos.y + current.y).clamp(0, self.size - 1);
+            let upkeep = percent(upkeep(stats, c.body.radius), self.config.site.temperature);
+            let mut cost = upkeep + swim_cost(stats, c.body.radius, effort);
             if c.burst > 0 {
                 cost += burst_cost(capacity);
             }
@@ -600,7 +643,8 @@ impl World {
                 let (a, b) = (&self.cells[i], &self.cells[j]);
                 let mut apart = a.body.pos.to(b.body.pos);
                 let overlap = self.girth(i) + self.girth(j) - apart.length();
-                if overlap <= 0 || hunts(a, b) || hunts(b, a) {
+                let window = self.config.complements.mouth_window;
+                if overlap <= 0 || hunts(window, a, b) || hunts(window, b, a) {
                     continue;
                 }
                 if apart == Vec2::default() {
@@ -654,7 +698,7 @@ impl World {
                 if j == i
                     || eaten[j]
                     || prey.shield > 0
-                    || !hunts(&self.cells[i], prey)
+                    || !hunts(self.config.complements.mouth_window, &self.cells[i], prey)
                     || pos.dist_sq(prey.body.pos) > i64::from(girth).pow(2)
                 {
                     continue;
@@ -669,6 +713,11 @@ impl World {
                     p.tier = p.lineage_tier;
                     p.respawn_tick = self.tick + RESPAWN_DELAY;
                     (p.streak, p.pressing, p.brush) = (0, false, None);
+                    p.report.deaths.push(Death {
+                        tick: self.tick,
+                        by: self.cells[i].species,
+                        lost: tier.saturating_sub(p.lineage_tier),
+                    });
                     self.events.push(SimEvent::Died {
                         player: p.id,
                         hunter: self.cells[i].id,
@@ -694,6 +743,14 @@ impl World {
             let p = &mut self.players[p];
             p.streak += 1;
             p.last_meal = self.tick;
+            p.experience.meals += 1;
+            match food {
+                Some(kind) => p.report.eaten_food[usize::from(kind)] += 1,
+                None => {
+                    p.report.eaten_prey += 1;
+                    p.experience.prey += 1;
+                }
+            }
             self.events.push(SimEvent::Ate {
                 player: p.id,
                 target,
@@ -719,6 +776,7 @@ impl World {
             let player = c.owner.and_then(|id| find(&self.players, id, |p| p.id));
             let streak = player.map_or(0, |p| self.players[p].streak);
             let rate = appetite(digestion_rate(stats, c.body.radius), streak);
+            let rate = percent(rate, self.config.site.temperature);
             let digested = c.gut.min(rate);
             c.gut -= digested;
             c.growth += digested;
@@ -750,6 +808,9 @@ impl World {
 
             let capacity = energy_capacity(stats, c.body.radius);
             c.energy = (c.energy + energy_from(digested, c.owner.is_some())).min(capacity);
+            if let Some(p) = player.filter(|_| c.energy < capacity / 10) {
+                self.players[p].experience.famine += 1;
+            }
         }
     }
 
@@ -768,8 +829,10 @@ impl World {
                 self.spawn_wild(index);
             }
         }
-        for _ in 0..self.config.food_per_tick {
-            if (self.food.len() as u32) < self.config.food {
+        let per_tick = self.config.food_per_tick * self.config.site.richness as u32;
+        // Arrondi au-dessus : un site pauvre repousse quand même.
+        for _ in 0..per_tick.div_ceil(100) {
+            if (self.food.len() as u32) < self.food_target() {
                 self.spawn_food();
             }
         }
@@ -790,7 +853,7 @@ impl World {
                 body.pos
             }
             None => self.place(margin, |world, pos| {
-                !world.cells.iter().any(|c| threatens(c, pos, radius))
+                !world.cells.iter().any(|c| world.threatens(c, pos, radius))
             }),
         };
         let cell = self.spawn_cell(Some(player), self.players[index].species, tier, pos);
@@ -819,7 +882,7 @@ impl World {
         let near: Vec<(u32, u8, u8)> = self
             .cells
             .iter()
-            .filter(|c| c.owner.is_none() && threatens(c, pos, radius))
+            .filter(|c| c.owner.is_none() && self.threatens(c, pos, radius))
             .filter(|c| c.sister_of != Some(player))
             .filter(|c| {
                 let mut others = self.players.iter().enumerate().filter(|p| p.0 != newborn);
@@ -862,7 +925,7 @@ impl World {
         for clump in 0..STARTER_CLUMPS {
             let center = around(2 * clump, radius * 5 / 2);
             for _ in 0..STARTER_GRAINS {
-                if self.food.len() as u32 >= self.config.food {
+                if self.food.len() as u32 >= self.food_target() {
                     let far = |f: &Food| self.out_of_sight(f.pos);
                     let Some(i) = self.food.iter().position(far) else {
                         break;
@@ -876,7 +939,9 @@ impl World {
             }
         }
 
-        let edible = |t: &u8| can_eat(radius, tier_radius(*t));
+        let window = self.config.complements.mouth_window;
+        let fits = |t: &u8| !(window && too_small(radius, tier_radius(*t)));
+        let edible = |t: &u8| can_eat(radius, tier_radius(*t)) && fits(t);
         let Some(largest) = (0..tier).rev().find(edible) else {
             return;
         };
@@ -888,7 +953,9 @@ impl World {
         if prey.tier > tier {
             return;
         }
-        let (species, prey_tier) = (index as u8 + 1, prey.tier.min(largest));
+        let smallest = (0..tier).find(edible).unwrap_or(largest);
+        let prey_tier = prey.tier.clamp(smallest, largest);
+        let species = index as u8 + 1;
         for slot in 0..STARTER_CLUMPS {
             let far = |c: &Cell| {
                 c.owner.is_none() && c.species == species && self.out_of_sight(c.body.pos)
@@ -976,12 +1043,6 @@ impl World {
 fn sees(player: &Player, pos: Vec2) -> bool {
     let sight = i64::from(tier_radius(player.tier) * SIGHT_RADII);
     pos.dist_sq(player.last_pos) <= sight * sight
-}
-
-/// `cell` pourrait manger un joueur de ce rayon né en `pos`, et en est trop proche.
-fn threatens(cell: &Cell, pos: Vec2, radius: i32) -> bool {
-    let gap = pos.to(cell.body.pos).length() - radius - cell.body.radius;
-    gap <= SAFE_GAP && can_eat(cell.body.radius, radius)
 }
 
 fn retain_unmarked<T>(items: &mut Vec<T>, marked: &[bool]) {

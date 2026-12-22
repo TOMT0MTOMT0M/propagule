@@ -96,6 +96,24 @@ pub fn can_eat(eater_radius: i32, prey_radius: i32) -> bool {
     i64::from(eater_radius) * 4 >= i64::from(prey_radius) * 5
 }
 
+/// Palier transmis qui termine la phase : le quatrième.
+pub const PHASE_GOAL_TIER: u8 = 6;
+
+/// Fenêtre des bouches : sous un tiers du rayon du mangeur, une proie est trop petite.
+pub fn too_small(eater_radius: i32, prey_radius: i32) -> bool {
+    i64::from(prey_radius) * 3 < i64::from(eater_radius)
+}
+
+/// Énergie perdue au contact d'un prédateur qui n'avale pas.
+pub fn touch_cost(capacity: i32) -> i32 {
+    capacity / 20 * 3
+}
+
+/// `percent` pour cent de `value`.
+pub fn percent(value: i32, percent: i32) -> i32 {
+    (i64::from(value) * i64::from(percent) / 100) as i32
+}
+
 /// Rayon en unités pour un palier.
 pub fn tier_radius(tier: u8) -> i32 {
     TIER_RADIUS_UM[usize::from(tier.min(MAX_TIER))] * UNITS_PER_UM
