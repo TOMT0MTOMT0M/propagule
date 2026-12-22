@@ -71,3 +71,10 @@ Ne pas régler de bus depuis le jeu : la table est dans `sound_buses.gd` ([mixag
 ## À la fermeture
 
 Appeler `SoundDirector.shutdown()` avant `get_tree().quit()` (déjà fait dans `game.gd`).
+
+## Accès publics ajoutés au lot 13
+
+- `creature_voice.set_genre(genre)` : pose le genre de chasseur. À utiliser à la place de l'écriture dans `_voice.body.genre` (`shore_cast.gd`, `shore_stage.gd`).
+- `sound_director.play(sound, bus, db, semitones)` : joue un son brut de la banque. À utiliser à la place de `_sound._play` (`progress.gd`).
+
+Les anciens accès marchent encore ; les appelants ne sont pas encore passés sur ces méthodes.
