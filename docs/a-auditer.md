@@ -9,3 +9,4 @@ Vérifications mises de côté pour aller plus vite (règle « Rythme » de `CLA
 - HUD « Membrane » : coût par niveau de qualité, navigation à la manette, accessibilité.
 - Relecture par le `reviewer` des specs 001, 002 et 003.
 - Outil 3D « bob » (github.com/Bndrwe/bob, MIT, créé le 18/12/2026) : exécutable Linux seulement, page de téléchargement vide selon un article ; à relire directement sur le dépôt avant toute installation (WSL ou Docker nécessaires sous Windows).
+- Peau des créatures : bruit à dérivées proche de la version d'I. Quilez, hachage PCG3D, relief sans tangentes : licences à vérifier et à noter dans THIRD_PARTY.md ; cuisson des motifs trop lente (5 min pour 3 créatures) ; écailles facettées en gros plan.

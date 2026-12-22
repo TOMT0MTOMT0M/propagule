@@ -1,0 +1,277 @@
+shader_type spatial;
+render_mode sss_mode_skin, cull_back;
+// Peau procédurale d'une créature générée. Tout part de la position de repos (CUSTOM0) et de
+// quatre attributs cuits par sommet (CUSTOM1) : motif de réaction-diffusion, dos-ventre,
+// finesse des tissus, courbure. Longueurs en mètres de créature.
+
+#include "organic.gdshaderinc"
+
+uniform float unit_scale = 1.0; // mètres de créature -> unités de scène
+
+group_uniforms pigment;
+uniform vec3 color_base : source_color = vec3(0.10, 0.08, 0.06);
+uniform vec3 color_mark : source_color = vec3(0.60, 0.42, 0.18);
+uniform vec3 color_edge : source_color = vec3(0.03, 0.02, 0.02);
+uniform vec3 color_belly : source_color = vec3(0.70, 0.58, 0.48);
+uniform float mark_level = 0.5;
+uniform float mark_soft = 0.08;
+uniform float mark_amount = 1.0;
+uniform float edge_amount = 0.6;
+uniform float belly_level = 0.32;
+uniform float belly_soft = 0.16;
+uniform float mottle = 0.35;
+uniform float freckles = 0.0;
+uniform float mosaic = 0.0; // 1 = une couleur par écaille
+
+group_uniforms relief;
+uniform float fold_size = 0.05;
+uniform float fold_depth = 0.0;
+uniform float fold_across = 2.0; // > 1 : plis en travers du corps
+uniform float plate_size = 0.01;
+uniform float plate_depth = 0.1; // fraction de la taille
+uniform float plate_edge = 0.25;
+uniform float plate_tilt = 0.0; // recouvrement des écailles vers la queue
+uniform float plate_jitter = 0.9;
+uniform float micro_ratio = 4.3;
+uniform float micro_depth = 0.08;
+uniform float wart_size = 0.02;
+uniform float wart_depth = 0.0;
+uniform float wart_density = 0.3;
+
+group_uniforms surface;
+uniform float dry_roughness = 0.7;
+uniform float wetness = 0.0;
+uniform float bead_size = 0.0; // gouttes d'eau, 0 = aucune
+uniform float sheen = 0.0; // reflet structurel des écailles
+uniform float scatter = 0.5;
+uniform vec3 blood : source_color = vec3(0.75, 0.22, 0.14);
+uniform float translucency = 0.5;
+uniform vec3 dust_color : source_color = vec3(0.45, 0.36, 0.27);
+uniform float dust = 0.0;
+uniform float mud_height = 0.0; // hauteur de boue séchée, position posée
+
+group_uniforms face;
+uniform vec3 eye_rest = vec3(0.0);
+uniform float eye_radius = 0.0;
+uniform vec4 mouth = vec4(0.0); // z du museau, y de la fente, longueur, pente
+uniform vec4 nostril = vec4(0.0); // position (|x|, y, z), rayon
+
+varying vec3 rest;
+varying vec4 baked;
+varying float height;
+
+float fold_field(vec3 p, out vec3 grad) {
+	vec3 k = vec3(1.0, 1.0, fold_across) / fold_size;
+	vec4 warp = noise_d(p * k * 0.45 + 11.3);
+	vec4 a = noise_d(p * k + warp.x * 1.3);
+	vec4 b = noise_d(p * k * 2.3 + 37.1 + warp.x * 1.8);
+	float ca = exp(-a.x * a.x * 90.0), cb = exp(-b.x * b.x * 60.0);
+	grad = (180.0 * a.x * ca * a.yzw + 120.0 * 0.45 * 2.3 * b.x * cb * b.yzw) * k;
+	return -(ca + 0.45 * cb);
+}
+
+void vertex() {
+	rest = CUSTOM0.xyz;
+	baked = CUSTOM1;
+	height = VERTEX.y;
+	if (fold_depth > 0.0) {
+		vec3 g;
+		VERTEX += NORMAL * fold_field(rest, g) * fold_depth * 0.8;
+	}
+}
+
+void fragment() {
+	vec3 geo_n = normalize(NORMAL);
+	float px = max(length(dFdx(rest)), length(dFdy(rest))); // mètres par pixel
+	float pattern = baked.x, dorsal = baked.y, thin = baked.z, curve = baked.w;
+	vec3 mirrored = vec3(abs(rest.x), rest.yz);
+	vec3 grad = vec3(0.0);
+	float lost = 0.0; // relief trop fin pour le pixel : il devient de la rugosité
+	float crease = 0.0;
+
+	// Domaine légèrement tordu, pour casser toute régularité.
+	vec4 slow = noise_d(rest / (plate_size * 9.0));
+	vec4 broad = noise_d(rest / (plate_size * 38.0) + 5.7);
+	vec4 mid = noise_d(rest / (plate_size * 3.1) + 71.0);
+
+	// 1. Plis.
+	if (fold_depth > 0.0) {
+		vec3 g;
+		float h = fold_field(rest, g);
+		float zone = 0.35 + 0.65 * smoothstep(-0.25, 0.3, broad.x) + 0.8 * thin * (1.0 - dorsal);
+		grad += g * fold_depth * zone;
+		crease += clamp(-h, 0.0, 1.0) * 0.75 * min(zone, 1.0);
+	}
+
+	// 2. Plaques ou écailles.
+	float border; vec3 slope; vec3 to; vec3 rnd;
+	cells((rest + slow.yzw * plate_size * 0.35) / plate_size, plate_jitter, border, slope, to, rnd);
+	float fade = 1.0 - smoothstep(0.22, 0.6, px / plate_size);
+	float t = clamp(border / plate_edge, 0.0, 1.0);
+	float belly_flat = mix(0.55, 1.0, smoothstep(0.2, 0.6, dorsal));
+	float depth = plate_depth * belly_flat * (0.75 + 0.5 * rnd.x);
+	grad += slope * depth * 2.0 * (1.0 - t) / plate_edge * fade;
+	grad += (vec3(0.0, 0.0, -1.0) * plate_tilt + (rnd - 0.5) * plate_tilt * 0.9) * fade * belly_flat;
+	float groove = pow(1.0 - t, 3.0);
+	crease += groove * fade * clamp(plate_depth * 5.0, 0.0, 1.0);
+	lost += depth * (1.0 - fade);
+
+	// 3. Grain fin de l'épiderme.
+	float micro = plate_size / micro_ratio;
+	float micro_fade = 1.0 - smoothstep(0.22, 0.6, px / micro);
+	float micro_tone = 0.0;
+	if (micro_fade > 0.0) {
+		float mb; vec3 ms; vec3 mt; vec3 mr;
+		cells(rest / micro + 19.0, 1.0, mb, ms, mt, mr);
+		float m = clamp(mb / 0.3, 0.0, 1.0);
+		grad += ms * micro_depth * 2.0 * (1.0 - m) / 0.3 * micro_fade * mix(1.0, 0.4, groove);
+		crease += pow(1.0 - m, 3.0) * micro_fade * micro_depth * 1.6;
+		micro_tone = (mr.y - 0.5) * micro_fade;
+	}
+	lost += micro_depth * (1.0 - micro_fade);
+
+	// 4. Verrues ou tubercules : une cellule sur quelques-unes gonfle, avec un pore au sommet.
+	float wart_top = 0.0;
+	if (wart_depth > 0.0) {
+		float wb; vec3 ws; vec3 wt; vec3 wr;
+		cells(rest / wart_size + 3.0, 0.8, wb, ws, wt, wr);
+		float on = step(1.0 - wart_density * smoothstep(0.25, 0.8, dorsal), wr.x);
+		float radius = mix(0.25, 0.46, wr.y);
+		float q = length(wt) / radius;
+		if (q < 1.0 && on > 0.0) {
+			float bell = 1.0 - q * q;
+			grad += -4.0 * wart_depth * bell * wt / (radius * radius);
+			float pore = smoothstep(0.28, 0.05, q) * step(0.6, wr.z);
+			crease += pore * 0.6;
+			wart_top = bell;
+		}
+	}
+
+	// Motif : valeur au centre de l'écaille, retrouvée par les dérivées écran.
+	vec3 rx = dFdx(rest), ry = dFdy(rest);
+	vec2 dp = vec2(dFdx(pattern), dFdy(pattern)), dd = vec2(dFdx(dorsal), dFdy(dorsal));
+	float xx = dot(rx, rx), yy = dot(ry, ry), xy = dot(rx, ry);
+	vec3 off = to * plate_size * mosaic * fade;
+	vec2 rhs = vec2(dot(off, rx), dot(off, ry));
+	vec2 st = vec2(yy * rhs.x - xy * rhs.y, xx * rhs.y - xy * rhs.x) / max(xx * yy - xy * xy, 1e-20);
+	float pat = pattern - clamp(dot(st, dp), -0.35, 0.35) + mid.x * 0.10 + (rnd.y - 0.5) * 0.22 * mosaic * fade;
+	float dor = dorsal - clamp(dot(st, dd), -0.2, 0.2) + slow.x * 0.10;
+
+	float mark = smoothstep(mark_level - mark_soft, mark_level + mark_soft, pat);
+	float rim = exp(-pow((pat - mark_level + mark_soft * 1.6) / (mark_soft * 1.8 + 0.03), 2.0));
+	float belly = 1.0 - smoothstep(belly_level - belly_soft, belly_level + belly_soft, dor);
+	vec3 col = color_base * (1.0 + broad.x * mottle * 1.4 + mid.x * mottle);
+	col = mix(col, color_edge, rim * edge_amount * (1.0 - belly));
+	col = mix(col, color_mark * (1.0 + slow.x * mottle), mark * mark_amount * (1.0 - belly * 0.75));
+	col = mix(col, color_belly * (1.0 + slow.x * mottle * 0.6), belly * mix(1.0, 0.55, mark * mark_amount));
+	float spot = smoothstep(0.30, 0.42, mid.x) * freckles;
+	col = mix(col, color_edge, spot * (0.4 + 0.6 * belly));
+	col *= 1.0 + (rnd.z - 0.5) * 0.30 * fade + micro_tone * 0.22;
+	col *= mix(vec3(1.0), vec3(1.10, 1.02, 0.92), wart_top * 0.8);
+
+	// Sang sous les tissus fins et les zones claires.
+	float flush = thin * thin * 0.28 + belly * 0.12;
+	col = mix(col, col * (0.6 + blood * 1.3), flush * scatter);
+
+	// Bouche, narines, tour des yeux.
+	float shade = 0.0;
+	float lip_wet = 0.0;
+	if (mouth.z > 0.0) {
+		float back = mouth.x - rest.z;
+		float run = clamp(back / mouth.z, 0.0, 1.0);
+		float line = mouth.y + mouth.w * back + mouth.z * (0.06 * sin(run * 4.5) + 0.012 * mid.x);
+		float w = mouth.z * 0.022;
+		float d = (rest.y - line) / w;
+		float open = 1.0 - smoothstep(0.86, 1.0, back / mouth.z);
+		float cut = exp(-d * d) * open;
+		grad.y += 2.0 * d * cut * 1.1;
+		float lip = exp(-pow(abs(d) - 2.6, 2.0) * 0.5) * open;
+		grad.y += -sign(d) * (abs(d) - 2.6) * lip * 0.35;
+		shade = max(shade, cut);
+		lip_wet = max(lip_wet, exp(-d * d * 0.12) * open);
+	}
+	if (nostril.w > 0.0) {
+		vec3 v = (mirrored - nostril.xyz) / nostril.w * vec3(1.0, 1.35, 0.8);
+		float q = length(v);
+		vec3 dir = v / max(q, 1e-4) * vec3(sign(rest.x), 1.0, 1.0);
+		float pit = 1.0 - smoothstep(0.55, 1.0, q);
+		float ring = exp(-pow((q - 1.45) * 2.6, 2.0));
+		grad += dir * (2.2 * pit * q - (q - 1.45) * ring * 1.6);
+		shade = max(shade, pit);
+		lip_wet = max(lip_wet, ring * 0.6);
+	}
+	if (eye_radius > 0.0) {
+		float q = length(mirrored - eye_rest) / eye_radius;
+		float ring = 1.0 - smoothstep(1.02, 1.22, q);
+		float halo = 1.0 - smoothstep(1.1, 2.4, q);
+		// Rides concentriques autour de l'orbite.
+		vec3 dir = normalize(mirrored - eye_rest) * vec3(sign(rest.x), 1.0, 1.0);
+		grad += dir * sin(q * 21.0 + mid.x * 5.0) * 0.30 * halo * smoothstep(1.12, 1.3, q);
+		col = mix(col, color_edge * 1.3, halo * 0.45);
+		shade = max(shade, ring * 0.75);
+		lip_wet = max(lip_wet, ring);
+	}
+
+	crease = clamp(crease, 0.0, 1.0);
+	float hollow = clamp((0.5 - curve) * 1.6, 0.0, 1.0);
+	vec3 deep = col * mix(vec3(0.30), blood * 0.55, 0.25 * scatter);
+	col = mix(col, deep, crease * 0.72);
+	col = mix(col, color_edge * 0.35, shade * 0.92);
+
+	// Poussière dans les creux et sur le dos, boue sèche sur les membres.
+	float dirt = 0.0;
+	if (dust > 0.0) {
+		float up = smoothstep(0.55, 0.95, dorsal);
+		dirt = dust * clamp(up * (0.45 + broad.x * 1.3) + crease * 0.45 + slow.x * 0.35, 0.0, 1.0);
+		float splash = height + mud_height * (broad.x * 0.8 + slow.x * 0.35);
+		float mud = 1.0 - smoothstep(mud_height * 0.62, mud_height, splash);
+		dirt = max(dirt, mud * step(0.001, mud_height) * (0.80 + 0.35 * mid.x) * (1.0 - 0.35 * crease));
+		dirt = clamp(dirt, 0.0, 0.95) * (1.0 - lip_wet);
+		col = mix(col, dust_color * (1.0 + slow.x * 0.5 + micro_tone * 0.3) * (1.0 - crease * 0.35), dirt);
+	}
+
+	// Eau : film continu, plus épais dans les creux, et gouttes.
+	float film = wetness * smoothstep(-0.45, 0.25, broad.x + hollow * 0.4 + 0.15);
+	film = max(film, lip_wet * 0.75);
+	float bead = 0.0;
+	vec3 bead_grad = vec3(0.0);
+	if (bead_size > 0.0) {
+		float bb; vec3 bs; vec3 bt; vec3 br;
+		cells(rest / bead_size + 47.0, 0.9, bb, bs, bt, br);
+		float radius = mix(0.12, 0.44, br.y * br.y);
+		float q = length(bt) / radius;
+		if (q < 1.0 && br.x > 0.45) {
+			bead = smoothstep(1.0, 0.85, q);
+			bead_grad = -bt / radius * 1.1 / sqrt(max(1.0 - q * q * 0.75, 0.1));
+		}
+	}
+	grad *= 1.0 - film * 0.35;
+	vec3 n = bump(VERTEX, geo_n, rest, mix(grad, bead_grad, bead), unit_scale);
+	// Un pixel ne regarde jamais l'envers de la peau.
+	n = normalize(n + VIEW * max(0.0, 0.04 - dot(n, VIEW)));
+
+	float rough = dry_roughness + micro_tone * 0.10 + slow.x * 0.12 + crease * 0.12 - wart_top * 0.05;
+	rough = mix(rough, 0.95, dirt);
+	rough = mix(rough, 0.20 + 0.10 * abs(slow.x), film);
+	rough = mix(rough, 0.05, bead);
+	rough = sqrt(rough * rough + lost * lost * 0.35 * (1.0 - film * 0.5));
+
+	col *= mix(1.0, 0.72, film); // une surface mouillée est plus sombre
+	col *= mix(1.0, 0.85, bead);
+	if (sheen > 0.0) {
+		float facing = clamp(dot(n, VIEW), 0.0, 1.0);
+		vec3 film_tint = 0.5 + 0.5 * cos(6.2832 * (facing * 0.9 + rnd.x * 0.18 + vec3(0.62, 0.36, 0.10)));
+		col = mix(col, col * (0.55 + film_tint * 1.1), sheen * t * (1.0 - belly * 0.6));
+	}
+
+	ALBEDO = clamp(col, vec3(0.004), vec3(0.9));
+	NORMAL = n;
+	ROUGHNESS = clamp(rough, 0.05, 1.0);
+	SPECULAR = mix(0.42, 0.55, film) * (1.0 - crease * 0.6) * (1.0 - shade * 0.7);
+	CLEARCOAT = film * 0.7;
+	CLEARCOAT_ROUGHNESS = 0.12;
+	AO = (1.0 - crease * 0.55) * (1.0 - hollow * 0.45) * (1.0 - shade * 0.7);
+	AO_LIGHT_AFFECT = 0.45;
+	SSS_STRENGTH = scatter * (0.45 + 0.55 * thin) * (1.0 - dirt);
+	BACKLIGHT = blood * (col + 0.06) * translucency * thin * thin * (1.0 - dirt) * 0.7;
+}
