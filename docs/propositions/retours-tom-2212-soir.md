@@ -34,6 +34,11 @@ Ordre voulu par Tom : **finir la passe d'optimisation d'abord** (herbe, plans, e
 
 - **La caméra traverse le décor** : dans les refuges, ou quand on se colle à un mur ou au sol, elle passe dans le sol et on voit à travers les refuges. Il faut une caméra qui ne traverse rien : elle se rapproche du corps quand un obstacle est entre elle et lui, ne descend jamais sous le terrain, et gère l'intérieur des gîtes (cadrage serré ou parois qui s'effacent proprement).
 
+## Séquence de sortie de l'eau (ajout de Tom, 23 h 30)
+
+- **À refaire** : aujourd'hui on voit une énorme bactérie, grande comme un océan, sortir de l'eau, ce qui casse le réalisme.
+- **Voulu** : une toute petite créature qu'on ne distingue pas. Juste un mouvement flou sous la surface et son sillage dans l'eau, qui file vers la berge et la rejoint. On ne voit pas ce que c'est : une part de mystère, à l'échelle juste.
+
 ## Monde
 
 - **Trop vide** : très peu de créatures, peu de choses à faire.
