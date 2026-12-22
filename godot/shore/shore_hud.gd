@@ -123,7 +123,11 @@ func show_state(state: Dictionary, breath: float, lungs := 1.0) -> void:
 	var target: int = state.get("target", 0)
 	if target == 3 and state["hour"] < 1.0:
 		target = 0
-	if target == 0 and not _lesson.is_empty():
+	# La nuit finie, il n'y a plus rien à faire : la lumière a toute la place.
+	var done: bool = state.get("over", false)
+	if done:
+		target = 0
+	if target == 0 and not done and not _lesson.is_empty():
 		var lesson: Array = LESSONS[_lesson]
 		_label_caps(lesson[0], lesson[1])
 		_prompt.say(&"act", lesson[2])
@@ -337,7 +341,9 @@ func _draw_day() -> void:
 		draw_circle(sun, 8.0, Color(0.80, 0.88, 1.0), true, -1.0, true)
 		draw_circle(sun + Vector2(4.0, -3.0), 7.0, Color(0.05, 0.09, 0.12), true, -1.0, true)
 	var moment := "Jour"
-	if hour >= 2.0:
+	if _state.get("over", false) and _state.get("cause", 0) < 0:
+		moment = "Aube"
+	elif hour >= 2.0:
 		moment = "Nuit"
 	elif hour >= 1.0:
 		moment = "Crépuscule"

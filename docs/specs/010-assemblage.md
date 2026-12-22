@@ -99,6 +99,12 @@ grelotte sous 65 % de chaleur, halète sous 60 % d'eau, ses lueurs pâlissent so
 - À l'écran : « Tu te noies. Arrête de nager », bord rouge-orangé, barre de marge, cri et
   éclaboussure toutes les 2 s. Le souffle reste une jauge ambre ; l'air de plongée, des bulles.
 
+## Aube gagnée
+
+Après une nuit réussie, 7 s avant le bilan : le soleil monte de 13 degrés, doré, à travers une brume
+qui passe (`day_light.gd`, `apply(hour, rise)`). Au gîte, la lueur d'appoint du corps est presque
+éteinte : plus de halo orangé sous la dalle.
+
 ## Reste à faire
 
 - Toutes les valeurs sont provisoires : personne n'a encore joué à la main.

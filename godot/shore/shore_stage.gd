@@ -48,6 +48,7 @@ const HEIR_SIZES: Array[float] = [1.0, 0.44, 0.42, 0.62]
 const HUNTER_SIZE := 0.52
 ## Somme des tailles d'organites de la cellule de départ (`presets::player`), en 255es.
 const CHOKE_EVERY := 2.0
+const SUNRISE_SECONDS := 7.0
 const STARTING := {"beater": 152.0, "retort": 94.0, "garner": 72.0, "ember": 54.0}
 ## Ordre des sortes d'organites (`OrganelleKind`).
 const KINDS: Array[String] = ["beater", "retort", "garner", "ember"]
@@ -135,6 +136,8 @@ var _bumped := 0.0
 var _time := 0.0
 ## Prochain cri d'un corps qui se noie.
 var _choke_at := 0.0
+## Montée de l'aube après une nuit réussie, de 0 à 1.
+var _sunrise := 0.0
 var _finished := false
 var _won := false
 
@@ -231,6 +234,7 @@ func snapshot() -> Dictionary:
 func restart() -> void:
 	_finished = false
 	_won = false
+	_sunrise = 0.0
 	if _sim.retry():
 		_put(player, _start, PI * 0.5)
 		_say("again")
@@ -392,7 +396,9 @@ func _advance(delta: float) -> void:
 		for event: Dictionary in _sim.events():
 			_hear(event)
 	_follow_weather()
-	_light.apply(now["hour"])
+	if _finished and _won:
+		_sunrise = minf(_sunrise + delta / SUNRISE_SECONDS, 1.0)
+	_light.apply(now["hour"], _sunrise)
 	_move_camera(delta)
 	_water.watch(delta, _light.night)
 	_feel.follow(delta)
@@ -893,7 +899,8 @@ func _finish(cause: int) -> void:
 		player.cry("pain")
 		_shake = 1.0
 	# La mort se sauvegarde comme un retour à la rive : `restart` a tout de suite sa place.
-	await get_tree().create_timer(2.2, false).timeout
+	# Gagnée, la nuit s'achève sur l'aube qui monte avant le bilan.
+	await get_tree().create_timer(SUNRISE_SECONDS if _won else 2.2, false).timeout
 	var tally: Dictionary = _sim.tally()
 	var rows := [
 		["Jour", str(_day)],

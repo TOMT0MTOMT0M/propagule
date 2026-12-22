@@ -9,6 +9,10 @@ const MOON_TONE := Color(0.60, 0.72, 1.0)
 const MOON_POWER := 1.7
 const NIGHT_AIR := Color(0.30, 0.44, 0.74)
 const LOW_TONE := Color(1.0, 0.42, 0.16)
+## Nuit réussie : le soleil monte encore de tant de degrés, doré, à travers une brume qui passe.
+const DAWN_LIFT := 13.0
+const DAWN_GOLD := Color(1.0, 0.70, 0.40)
+const DAWN_MIST := 0.0038
 ## Le ciel ne se recalcule que tous les tant de degrés.
 const SKY_STEP := 0.6
 
@@ -19,6 +23,8 @@ var _day_power := 4.4
 var _day_tone := Color.WHITE
 var _fog_power := 0.55
 var _seen := INF
+## Densité de la brume volumétrique avant l'aube, ou -1.
+var _mist := -1.0
 
 
 func _init(land: Node3D) -> void:
@@ -41,8 +47,9 @@ func height_at(hour: float) -> float:
 	return lerpf(-9.0, 5.0, smoothstep(2.55, 3.0, hour))
 
 
-func apply(hour: float) -> void:
-	var high := height_at(hour)
+## `rise` : l'aube d'une nuit réussie, de 0 à 1.
+func apply(hour: float, rise := 0.0) -> void:
+	var high := height_at(hour) + DAWN_LIFT * smoothstep(0.0, 1.0, rise)
 	var turn := DUSK_TURN if hour < 2.3 else DAWN_TURN
 	var toward := _way(high, turn)
 	var day := smoothstep(-1.5, 5.0, high)
@@ -58,6 +65,9 @@ func apply(hour: float) -> void:
 		sun.basis = Basis.looking_at(-toward)
 		sun.light_energy = _day_power * day
 		sun.light_color = _day_tone.lerp(LOW_TONE, 0.6 * (1.0 - smoothstep(2.0, 12.0, high)))
+	if rise > 0.0:
+		sun.light_energy = maxf(sun.light_energy, _day_power) * (1.0 + 0.35 * rise)
+		sun.light_color = sun.light_color.lerp(DAWN_GOLD, 0.8 * rise)
 	_land._contact.sun = sun.basis.z
 	var air: Environment = _land._environment
 	air.background_energy_multiplier = lerpf(1.0, 0.075, night)
@@ -68,6 +78,17 @@ func apply(hour: float) -> void:
 	air.fog_light_energy = _fog_power * lerpf(1.0, 0.05, night)
 	air.volumetric_fog_ambient_inject = 0.12 * (1.0 - night)
 	air.tonemap_exposure = lerpf(0.95, 2.0, night)
+	if rise > 0.0:
+		if _mist < 0.0:
+			_mist = air.volumetric_fog_density
+		# La brume prend la lumière, puis se lève.
+		air.volumetric_fog_density = _mist + DAWN_MIST * sin(rise * PI)
+		air.fog_light_color = air.fog_light_color.lerp(DAWN_GOLD, 0.02)
+		air.ambient_light_energy += 0.5 * rise
+		air.tonemap_exposure += 0.3 * rise
+	elif _mist >= 0.0:
+		air.volumetric_fog_density = _mist
+		_mist = -1.0
 	if absf(high - _seen) > SKY_STEP:
 		_seen = high
 		_land._dome.set_shader_parameter("sun_dir", toward)

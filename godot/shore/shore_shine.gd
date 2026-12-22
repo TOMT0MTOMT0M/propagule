@@ -113,7 +113,9 @@ func _light_bodies(camera: Camera3D, night: float) -> void:
 	var at: Vector3 = player.rig.pose[0].origin
 	_glow.global_position = at + Vector3.UP * 0.3 - ahead * 0.25
 	_glow.visible = night > 0.05
-	_glow.light_energy = 0.32 * night * (0.9 + 0.1 * sin(_clock * 1.7))
+	# Au gîte, sous la dalle, l'appoint ne doit pas peindre la pierre en orangé.
+	var nook := 0.15 if _shore.now["sheltered"] else 1.0
+	_glow.light_energy = 0.24 * nook * night * (0.9 + 0.1 * sin(_clock * 1.7))
 
 
 func _ground_bodies() -> void:
