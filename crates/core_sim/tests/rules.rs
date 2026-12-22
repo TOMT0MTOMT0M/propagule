@@ -197,7 +197,7 @@ fn same_seed_same_hash_after_10_000_steps() {
     assert_eq!(a.state_hash(), GOLDEN, "got {:#018x}", a.state_hash());
 }
 
-const GOLDEN: u64 = 0x83C8_EE0E_8695_406F;
+const GOLDEN: u64 = 0x85F9_6F63_4E1D_241D;
 
 #[test]
 fn hash_depends_on_commands() {
@@ -239,7 +239,7 @@ fn ecosystem_neither_dies_out_nor_explodes() {
 fn wild_cells_live_without_a_player() {
     let mut world = World::new(3, WorldConfig::default());
     let before = world.clone();
-    (0..600).for_each(|_| world.step());
+    (0..3_000).for_each(|_| world.step());
     for species in 1..=4 {
         let moved = before.cells().iter().filter(|c| c.species == species);
         let moved = moved.filter_map(|c| Some((c, world.cell(c.id)?)));
@@ -308,6 +308,8 @@ fn swimming_costs_energy_and_an_exhausted_player_survives() {
         2 * start / spent(&resting),
         2 * start / spent(&world)
     );
+    // Le cap de naissance est quelconque : la laisser s'aligner.
+    (0..60).for_each(|_| world.step());
     let cruise = world.cells()[0].body.vel.length();
     while world.cells()[0].energy > 0 {
         world.step();

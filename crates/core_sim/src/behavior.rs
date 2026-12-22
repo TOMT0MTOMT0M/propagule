@@ -7,17 +7,24 @@ use crate::{Rng, Vec2, UNITS_PER_UM};
 
 /// Une cellule sauvage décide tous les `THINK_PERIOD` pas.
 pub const THINK_PERIOD: u32 = 6;
-/// Perception, au-delà de sa propre membrane : une part fixe et une part selon le rayon.
+/// Perceptions, au-delà de sa propre membrane : une part fixe et une part selon le rayon.
+/// La nourriture se sent de loin, une proie de plus près, un danger au dernier moment : on
+/// voit donc venir un chasseur, et une proie se laisse approcher.
 const SENSE_BASE: i32 = 40 * UNITS_PER_UM;
 const SENSE_PER_RADIUS: i32 = 5;
+const HUNT_BASE: i32 = 30 * UNITS_PER_UM;
+const HUNT_PER_RADIUS: i32 = 2;
+const ALARM_BASE: i32 = 20 * UNITS_PER_UM;
 /// En dessous de cette part de son rayon, une proie ne vaut pas la poursuite.
 const WORTHWHILE: i32 = 3;
 const WANDER: i32 = 70;
 const FORAGE: i32 = 105;
+/// Un chasseur ne va pas à pleine poussée : une proie qui réagit peut le distancer.
+const HUNT: i32 = 65;
 const HURRY: i32 = 127;
 
-/// Nouvelle intention de `cells[index]`. Une cellule repue (`sated`) laisse les
-/// particules, mais chasse encore.
+/// Nouvelle intention de `cells[index]`. Une cellule repue (`sated`) ne mange ni ne
+/// chasse. Les chasseurs s'écartent d'un joueur qui vient de naître.
 #[allow(clippy::too_many_arguments)]
 pub fn think(
     index: usize,
@@ -33,7 +40,9 @@ pub fn think(
     let sense = SENSE_BASE + SENSE_PER_RADIUS * me.radius;
     // Distance de membrane à membrane ; les plus grandes cellules se sentent de plus loin.
     let reach = sense + me.radius + crate::rules::tier_radius(u8::MAX);
-    let (mut threat, mut prey) = (None, None);
+    let hunt = HUNT_BASE + HUNT_PER_RADIUS * me.radius;
+    let alarm = ALARM_BASE + me.radius;
+    let (mut threat, mut prey, mut newborn) = (None, None, None);
     for i in cell_grid.near(me.pos, reach) {
         let other = &cells[i].body;
         let gap = me.pos.to(other.pos).length() - me.radius - other.radius;
@@ -42,21 +51,28 @@ pub fn think(
         }
         let candidate = Some((gap, cells[i].id, other.pos));
         if can_eat(other.radius, me.radius) {
-            if threat.is_none() || candidate < threat {
+            if gap <= alarm && (threat.is_none() || candidate < threat) {
                 threat = candidate;
             }
-        } else if can_eat(me.radius, other.radius)
+        } else if !can_eat(me.radius, other.radius) {
+            continue;
+        } else if cells[i].shield > 0 {
+            if newborn.is_none() || candidate < newborn {
+                newborn = candidate;
+            }
+        } else if !sated
+            && gap <= hunt
             && other.radius * WORTHWHILE >= me.radius
             && (prey.is_none() || candidate < prey)
         {
             prey = candidate;
         }
     }
-    if let Some((_, _, from)) = threat {
+    if let Some((_, _, from)) = threat.or(newborn) {
         return flee(me.pos, from, size);
     }
     if let Some((_, _, at)) = prey {
-        return me.pos.to(at).with_length(HURRY);
+        return me.pos.to(at).with_length(HUNT);
     }
     if sated {
         return wander(me.pos, cells[index].wish, size, rng);

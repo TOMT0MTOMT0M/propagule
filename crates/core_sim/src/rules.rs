@@ -35,7 +35,7 @@ fn square_um(radius: i32) -> i64 {
 
 /// Matière à digérer pour quitter ce palier.
 pub fn growth_needed(tier: u8) -> i32 {
-    (square_um(tier_radius(tier)) * 1_500) as i32
+    (square_um(tier_radius(tier)) * 3_600) as i32
 }
 
 /// Matière que rend une cellule mangée.

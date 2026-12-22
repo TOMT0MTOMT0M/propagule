@@ -10,6 +10,7 @@
 //! gratuitement. À réévaluer quand le nombre de composants grandira.
 
 mod behavior;
+mod forage;
 mod grid;
 mod motion;
 mod rng;
@@ -32,3 +33,6 @@ pub const TICK_HZ: u32 = 30;
 pub const UNITS_PER_UM: i32 = 1024;
 /// Pas entre la mort d'un joueur et sa réapparition.
 pub const RESPAWN_DELAY: u32 = 45;
+/// Répit d'un joueur qui (re)naît, en pas : personne ne peut le manger et les prédateurs
+/// s'écartent de lui.
+pub const BIRTH_SHIELD: u32 = 8 * TICK_HZ;

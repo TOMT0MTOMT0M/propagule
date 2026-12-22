@@ -2,20 +2,27 @@ use creature_core::cell::angle::UNIT;
 use creature_core::cell::{encode, presets, random_cell, CellRecipe, CellStats};
 
 use crate::behavior::{think, THINK_PERIOD};
+use crate::forage::{scatter, Forage};
 use crate::grid::Grid;
 use crate::motion::Body;
 use crate::rules::{
     can_eat, digestion_rate, energy_capacity, growth_needed, gut_capacity, matter_of, swim_cost,
     tier_radius, upkeep, FOOD_MATTER, FOOD_RADIUS, MAX_TIER, PLAYER_MIN_TIER, PLAYER_START_TIER,
 };
-use crate::{Rng, Vec2, RESPAWN_DELAY, RNG_VERSION, UNITS_PER_UM};
+use crate::{Rng, Vec2, BIRTH_SHIELD, RESPAWN_DELAY, RNG_VERSION, UNITS_PER_UM};
 
 /// Tirages au plus pour trouver une place qui convient.
 const PLACE_TRIES: u32 = 16;
 /// Distance à tout prédateur, membrane à membrane, pour (re)naître.
-const SAFE_GAP: i32 = 120 * UNITS_PER_UM;
+const SAFE_GAP: i32 = 260 * UNITS_PER_UM;
 /// Rien n'apparaît à moins de ce nombre de rayons d'un joueur, quand c'est possible.
 const SIGHT_RADII: i32 = 12;
+/// Un joueur ne naît pas à moins de ce nombre de rayons d'un bord, si le monde est assez grand.
+const EDGE_RADII: i32 = 8;
+/// Ce qui attend un joueur à sa naissance, dans sa vue (3,7 rayons de part et d'autre) : des
+/// amas de nourriture et des proies, en alternance autour de lui.
+const STARTER_CLUMPS: i32 = 4;
+const STARTER_GRAINS: u32 = 7;
 /// Une cellule atteint sa nouvelle taille progressivement, en une seconde environ.
 const SWELL_DIVISOR: i32 = 10;
 
@@ -44,6 +51,8 @@ pub struct Cell {
     pub growth: i32,
     /// Direction voulue, longueur 0 à 127.
     pub wish: Vec2,
+    /// Pas de répit restants après une naissance de joueur.
+    pub shield: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -128,16 +137,16 @@ impl Default for WorldConfig {
         };
         Self {
             size_um: 2_048,
-            food: 2_200,
+            food: 2_600,
             food_per_tick: 5,
             player_recipe: presets::player(),
             player_tier: PLAYER_START_TIER,
             wild: vec![
                 species(presets::small(), 1, 360),
-                species(presets::large(), 5, 70),
+                species(presets::large(), 5, 28),
                 // Deux espèces tirées d'une graine : une rivale et une géante.
-                species(random_cell(11), 3, 60),
-                species(random_cell(23), 7, 6),
+                species(random_cell(11), 3, 40),
+                species(random_cell(23), 7, 4),
             ],
         }
     }
@@ -154,6 +163,7 @@ pub struct World {
     // Les trois listes restent triées par identifiant croissant.
     cells: Vec<Cell>,
     food: Vec<Food>,
+    forage: Forage,
     players: Vec<Player>,
     events: Vec<SimEvent>,
 }
@@ -170,11 +180,14 @@ impl World {
                 stats: CellStats::of(recipe),
             })
             .collect();
+        let size = config.size_um * UNITS_PER_UM;
+        let mut rng = Rng::new(seed);
         let mut world = Self {
-            size: config.size_um * UNITS_PER_UM,
+            size,
+            forage: Forage::new(size, &mut rng),
             species,
             tick: 0,
-            rng: Rng::new(seed),
+            rng,
             next_id: 1,
             cells: Vec::new(),
             food: Vec::new(),
@@ -333,12 +346,14 @@ impl World {
                 h.write(i64::from(v));
             }
             h.write_vec(c.wish);
+            h.write(i64::from(c.shield));
         }
         h.write(self.food.len() as i64);
         for f in &self.food {
             h.write(i64::from(f.id));
             h.write_vec(f.pos);
         }
+        self.forage.state().for_each(|v| h.write(i64::from(v)));
         h.write(self.players.len() as i64);
         for p in &self.players {
             for v in [u32::from(p.id), p.cell, u32::from(p.tier), p.respawn_tick] {
@@ -399,6 +414,7 @@ impl World {
 
     fn swim_and_spend(&mut self) {
         for c in &mut self.cells {
+            c.shield = c.shield.saturating_sub(1);
             let stats = &self.species[usize::from(c.species)].stats;
             // À court d'énergie, la cellule nage encore, à demi-force.
             let vigor = if c.energy > 0 { UNIT } else { UNIT / 2 };
@@ -473,6 +489,7 @@ impl World {
                 let prey = &self.cells[j];
                 if j == i
                     || eaten[j]
+                    || prey.shield > 0
                     || !can_eat(radius, prey.body.radius)
                     || pos.dist_sq(prey.body.pos) > i64::from(girth).pow(2)
                 {
@@ -563,36 +580,121 @@ impl World {
     fn spawn_player_cell(&mut self, index: usize) {
         let tier = self.players[index].tier;
         let radius = tier_radius(tier);
-        let pos = self.place(|world, pos| {
-            world.cells.iter().all(|c| {
-                let gap = pos.to(c.body.pos).length() - radius - c.body.radius;
-                gap > SAFE_GAP || !can_eat(c.body.radius, radius)
-            })
+        let margin = (radius * EDGE_RADII).min(self.size / 4);
+        let pos = self.place(margin, |world, pos| {
+            !world.cells.iter().any(|c| threatens(c, pos, radius))
         });
         let player = self.players[index].id;
         let cell = self.spawn_cell(Some(player), 0, tier, pos);
         self.players[index].cell = cell;
         self.players[index].last_pos = pos;
         self.events.push(SimEvent::Spawned { player, cell });
+        if let Some(i) = find(&self.cells, cell, |c| c.id) {
+            self.cells[i].shield = BIRTH_SHIELD;
+        }
+        self.clear_threats(index, pos, radius);
+        self.lay_starter_meal(pos, tier);
+    }
+
+    /// Éloigne les prédateurs encore trop proches d'un joueur qui naît, sauf ceux qu'un autre
+    /// joueur a sous les yeux.
+    fn clear_threats(&mut self, newborn: usize, pos: Vec2, radius: i32) {
+        let near: Vec<(u32, u8)> = self
+            .cells
+            .iter()
+            .filter(|c| c.owner.is_none() && threatens(c, pos, radius))
+            .filter(|c| {
+                let mut others = self.players.iter().enumerate().filter(|p| p.0 != newborn);
+                !others.any(|(_, p)| sees(p, c.body.pos))
+            })
+            .map(|c| (c.id, c.species))
+            .collect();
+        for (id, species) in near {
+            self.cells.retain(|c| c.id != id);
+            let species = usize::from(species) - 1;
+            let tier = self.config.wild[species].tier.min(MAX_TIER);
+            let far = SAFE_GAP + radius + tier_radius(tier);
+            let place = self.place(0, |world, at| {
+                pos.to(at).length() > far && world.out_of_sight(at)
+            });
+            self.spawn_cell(None, species as u8 + 1, tier, place);
+        }
+    }
+
+    /// Amène près d'un joueur qui naît de la nourriture et des proies prises hors de vue : le
+    /// compte du monde ne change pas.
+    fn lay_starter_meal(&mut self, pos: Vec2, tier: u8) {
+        let radius = tier_radius(tier);
+        let start = self.rng.next_u64() as u16;
+        // Les amas et les proies alternent sur le cercle.
+        let around = |slot: i32, distance: i32| {
+            let angle = (slot * 65_536 / (2 * STARTER_CLUMPS)) as u16;
+            let arm = Vec2 { x: distance, y: 0 };
+            let offset = arm.rotated(start.wrapping_add(angle));
+            Vec2 {
+                x: pos.x + offset.x,
+                y: pos.y + offset.y,
+            }
+        };
+        for clump in 0..STARTER_CLUMPS {
+            let center = around(2 * clump, radius * 5 / 2);
+            for _ in 0..STARTER_GRAINS {
+                if self.food.len() as u32 >= self.config.food {
+                    let far = |f: &Food| self.out_of_sight(f.pos);
+                    let Some(i) = self.food.iter().position(far) else {
+                        break;
+                    };
+                    self.food.remove(i);
+                }
+                let at = scatter(center, radius * 2 / 3, self.size, &mut self.rng);
+                let id = self.take_id();
+                self.food.push(Food { id, pos: at });
+            }
+        }
+
+        let edible = |t: &u8| can_eat(radius, tier_radius(*t));
+        let Some(largest) = (0..tier).rev().find(edible) else {
+            return;
+        };
+        // La plus petite espèce ; elle naît plus jeune si le joueur est tout petit.
+        let wild = self.config.wild.iter().enumerate();
+        let Some((index, prey)) = wild.min_by_key(|(_, s)| s.tier) else {
+            return;
+        };
+        if prey.tier > tier {
+            return;
+        }
+        let (species, prey_tier) = (index as u8 + 1, prey.tier.min(largest));
+        for slot in 0..STARTER_CLUMPS {
+            let far = |c: &Cell| {
+                c.owner.is_none() && c.species == species && self.out_of_sight(c.body.pos)
+            };
+            let Some(i) = self.cells.iter().position(far) else {
+                break;
+            };
+            self.cells.remove(i);
+            let at = around(2 * slot + 1, radius * 33 / 10);
+            let at = scatter(at, 0, self.size, &mut self.rng);
+            self.spawn_cell(None, species, prey_tier, at);
+        }
     }
 
     fn spawn_wild(&mut self, index: usize) {
         let tier = self.config.wild[index].tier.min(MAX_TIER);
-        let pos = self.place(Self::out_of_sight);
+        let pos = self.place(0, Self::out_of_sight);
         self.spawn_cell(None, index as u8 + 1, tier, pos);
     }
 
     fn spawn_food(&mut self) {
-        let pos = self.place(Self::out_of_sight);
+        let players = &self.players;
+        let hidden = |pos| !players.iter().any(|p| sees(p, pos));
+        let pos = self.forage.next(self.size, &mut self.rng, hidden);
         let id = self.take_id();
         self.food.push(Food { id, pos });
     }
 
     fn out_of_sight(&self, pos: Vec2) -> bool {
-        self.players.iter().all(|p| {
-            let sight = i64::from(tier_radius(p.tier) * SIGHT_RADII);
-            pos.dist_sq(p.last_pos) > sight * sight
-        })
+        !self.players.iter().any(|p| sees(p, pos))
     }
 
     fn spawn_cell(&mut self, owner: Option<PlayerId>, species: u8, tier: u8, pos: Vec2) -> u32 {
@@ -608,6 +710,7 @@ impl World {
             gut: 0,
             growth: 0,
             wish: Vec2::default(),
+            shield: 0,
             body: Body {
                 pos,
                 heading: self.rng.next_u64() as u32,
@@ -625,13 +728,14 @@ impl World {
         id
     }
 
-    /// Place tirée au hasard qui satisfait `fits`, ou la dernière tirée à défaut.
-    fn place(&mut self, fits: impl Fn(&Self, Vec2) -> bool) -> Vec2 {
+    /// Place tirée au hasard, à `margin` ou plus des bords, qui satisfait `fits`, ou la
+    /// dernière tirée à défaut.
+    fn place(&mut self, margin: i32, fits: impl Fn(&Self, Vec2) -> bool) -> Vec2 {
         let mut pos = Vec2::default();
         for _ in 0..PLACE_TRIES {
             pos = Vec2 {
-                x: self.rng.range(0, self.size - 1),
-                y: self.rng.range(0, self.size - 1),
+                x: self.rng.range(margin, self.size - 1 - margin),
+                y: self.rng.range(margin, self.size - 1 - margin),
             };
             if fits(self, pos) {
                 break;
@@ -639,6 +743,18 @@ impl World {
         }
         pos
     }
+}
+
+/// Ce point est dans la vue du joueur, ou tout près.
+fn sees(player: &Player, pos: Vec2) -> bool {
+    let sight = i64::from(tier_radius(player.tier) * SIGHT_RADII);
+    pos.dist_sq(player.last_pos) <= sight * sight
+}
+
+/// `cell` pourrait manger un joueur de ce rayon né en `pos`, et en est trop proche.
+fn threatens(cell: &Cell, pos: Vec2, radius: i32) -> bool {
+    let gap = pos.to(cell.body.pos).length() - radius - cell.body.radius;
+    gap <= SAFE_GAP && can_eat(cell.body.radius, radius)
 }
 
 /// Un joueur mangé renaît un palier plus bas.
