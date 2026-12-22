@@ -90,3 +90,21 @@ Pour porter la pose en Rust sans changer un seul mouvement, les bancs savent enr
 Un fichier `corps-N.rig` par corps. Format décrit en tête de `rig_trace.gd` : recette, capacités, os au repos, capsules des chairs, puis par image le mouvement (`M`), chaque rayon au sol avec sa réponse (`C`), les tirages du regard (`W`) et la pose rendue (`S`). Le portage rejoue les entrées et doit rendre les mêmes os. Traces du 22/12 : `out/essaim/dir-creatures/perf-1/trace-film/` (marche, trot, galop, sauts) et `trace-vol/` (envol, plané, atterrissage, plongée), 2 à 6 Mo par corps, non commitées.
 
 Les crochets dans `rig.gd` (`if trace:`) ne coûtent qu'un test quand l'enregistreur est absent. À retirer avec le chemin GDScript quand le portage aura été éprouvé en jeu.
+
+## Globes des yeux à la finesse que l'écran peut montrer (lot G1, 22/12/2026)
+
+Chaque œil dessinait deux sphères de 48 secteurs sur 32 anneaux (3 000 triangles chacune : le globe et sa paupière), quelle que soit sa taille à l'écran : un corps à dix yeux envoyait 60 000 triangles pour quelques centaines de pixels, dans chaque passe (profondeur, couleur, quatre cascades d'ombre pour les globes).
+
+`living_skin.gd` (`sight`, appelé à chaque image par `creature.gd`) choisit maintenant pour chaque **globe** la sphère la plus grosse, parmi cinq (48×32, 32×20, 24×16, 16×10, 12×8, partagées par tous les corps), dont l'écart à la sphère vraie reste **sous un quart de pixel** à l'écran (`GLOBE_SLIP`) : flèche de la corde × rayon du globe × pixels par mètre à sa distance. Le dessin de l'œil (iris, pupille, reflet, bord de la paupière) se calcule par pixel sur la direction (`normalize(local)` dans `eye.gdshader`) : il ne dépend pas du maillage, seul le contour bouge, de moins d'un quart de pixel. Une marge (`GLOBE_CALM`) évite les allers-retours à la limite. Les paupières gardent la sphère fine : leur relief (bourrelet, arcade, rides) est porté par les sommets.
+
+- Vu par moi, paire au même instant (`--fixed-fps 60`), Six pattes à 1,5 m et à 4 m, agrandie 3 et 4 fois : identique à l'œil (`out/essaim/dir-creatures/yeux-2-1.5-zoom.png`, `yeux-2-4-zoom.png` : avant, après, écart × 8 ; l'écart se réduit à un liseré d'un pixel sur le contour des globes).
+- Compté (pas un temps) : image du banc à 4 m, 2 539 344 → 2 455 200 triangles (− 84 000 pour un corps à dix yeux) ; à 1,5 m, − 8 000. Sur la rive (9,6 millions de triangles), c'est moins de 1 % par corps : gain attendu faible, peut-être sous le bruit de mesure.
+- Comparer : `--fine-eyes` sur `gpu_probe.tscn` garde les globes au plus fin (`LivingSkin.fine_globes`).
+
+## Sonde du coût d'un corps sur la carte graphique (`godot/locomotion/gpu_probe.tscn`)
+
+```bash
+"$PROPAGULE_GODOT" --path godot res://locomotion/gpu_probe.tscn --disable-vsync --resolution 1920x1080 -- --creature=0 --away=4
+```
+
+Le corps attend sur place, caméra fixe ; la sonde mesure l'image entière puis la même en retirant une famille à la fois (yeux, paupières, duvet, organes, voiles, ombres portées, matière de la peau remplacée par une matière unie, corps entier). Une ligne `GPU_PROBE` par coupe : temps de la carte, écart à la référence, triangles, appels de dessin. `--shot=fichier.png` écrit l'image de référence et s'arrête. **Les temps ne valent que si aucune autre fenêtre Godot ne tourne** (règle de `docs/studio/perf.md` : seule `dir-technique` mesure des temps d'image) ; mon seul passage complet a été pris pendant un banc d'une autre direction et ne vaut rien. Les nombres de triangles et d'appels, eux, valent toujours. Outil de mesure seulement : aucune coupe n'est un réglage du jeu.

@@ -346,6 +346,8 @@ func advance(delta: float) -> void:
 		_skin.stir(delta, effort, _breath, Vector3(drift.x, motor.rise, drift.y), nape, wind)
 	Clock.mark(&"skin.stir")
 	if camera:
+		var port := get_viewport()
+		_skin.sight(camera, port.get_visible_rect().size.y * maxf(port.scaling_3d_scale, 1.0))
 		var heard := camera.global_position.distance_to(eye_point())
 		_voice.volume_db = -6.0 - 20.0 * log(maxf(heard / 5.0, 1.0)) / log(10.0)
 	Clock.mark(&"voice")

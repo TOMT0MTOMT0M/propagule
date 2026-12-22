@@ -10,6 +10,23 @@ const Organs := preload("res://creature/scripts/organs_heritage.gd")
 const STRAND_STEPS := 4
 ## Taille du tableau `orbits` du shader de peau.
 const MAX_ORBITS := 8
+## Finesses de la sphère des yeux, de la plus fine à la plus grosse : secteurs, anneaux. Un globe
+## prend la plus grosse dont l'écart à la sphère vraie reste sous `GLOBE_SLIP` pixel à l'écran :
+## le dessin de l'œil se calcule par pixel sur la direction, il ne dépend pas du maillage.
+const GLOBE_CUTS: Array[Vector2i] = [
+	Vector2i(48, 32), Vector2i(32, 20), Vector2i(24, 16), Vector2i(16, 10), Vector2i(12, 8)
+]
+const GLOBE_SLIP := 0.25
+## Pour revenir à un maillage plus fin, l'écart doit dépasser la borne ; pour en prendre un plus
+## gros, rester sous cette part de la borne : pas d'aller-retour à la limite.
+const GLOBE_CALM := 0.8
+
+## Les sphères des yeux, une par finesse, partagées par tous les corps.
+static var _balls: Array[SphereMesh] = []
+## Par finesse : plus grand écart entre la sphère maillée et la vraie, en rayons.
+static var _ball_slip := PackedFloat32Array()
+## Vrai : tous les globes gardent la sphère la plus fine (bancs de comparaison).
+static var fine_globes := false
 
 ## Alerte de 0 à 1 : la voile se dresse, les yeux clignent plus vite ; elle retombe seule.
 var alarm := 0.0
@@ -30,6 +47,9 @@ var _puff_size := 0.08
 var _exhaled := false
 ## Orbites que la peau creuse autour de chaque œil : centre au repos, rayon (8 au plus).
 var _orbits := PackedVector4Array()
+## Les globes (pas les paupières, dont le relief vient des sommets) et la finesse de chacun.
+var _globes: Array[MeshInstance3D] = []
+var _globe_cut := PackedInt32Array()
 
 
 ## `data` : `CreatureBody.take_skin()`. `look` : une entrée de `SkinPresets.WALKERS`.
@@ -211,11 +231,7 @@ func _add_eyes(eyes: Array, head: int, look: Dictionary) -> void:
 	for eye: Dictionary in eyes:
 		var at: Vector3 = eye["center"]
 		_orbits.append(Vector4(at.x, at.y, at.z, eye["radius"]))
-	var ball := SphereMesh.new()
-	ball.radius = 1.0
-	ball.height = 2.0
-	ball.radial_segments = 48
-	ball.rings = 32
+	var ball := _ball(0)
 	var colors: Dictionary = look["eye"].duplicate()
 	if str(look.get("organs", "")) == "hunter":
 		# La chasseuse guette : fente verticale et tapis rouge-orangé.
@@ -253,6 +269,48 @@ func _add_eyes(eyes: Array, head: int, look: Dictionary) -> void:
 			_orbits.append(Vector4(place.x, place.y, place.z, size))
 
 
+## La sphère des yeux à la finesse `cut` (rang dans `GLOBE_CUTS`).
+static func _ball(cut: int) -> SphereMesh:
+	if _balls.is_empty():
+		for size in GLOBE_CUTS:
+			var ball := SphereMesh.new()
+			ball.radius = 1.0
+			ball.height = 2.0
+			ball.radial_segments = size.x
+			ball.rings = size.y
+			_balls.append(ball)
+			# Flèche de la corde, autour de l'axe puis d'un pôle à l'autre.
+			var around := 1.0 - cos(PI / size.x)
+			var along := 1.0 - cos(PI / (2.0 * (size.y + 1)))
+			_ball_slip.append(maxf(around, along))
+	return _balls[cut]
+
+
+## Règle la finesse de chaque globe sur ce que la caméra peut en voir : `pixels` est la hauteur
+## de l'image, en pixels réellement calculés. Le maillage ne change qu'en franchissant une borne.
+func sight(camera: Camera3D, pixels: float) -> void:
+	if fine_globes or _globes.is_empty() or camera.projection != Camera3D.PROJECTION_PERSPECTIVE:
+		return
+	var eye := camera.global_position
+	# Pixels par mètre, à un mètre de la caméra.
+	var scale := pixels / (2.0 * tan(deg_to_rad(camera.fov) * 0.5))
+	for i in _globes.size():
+		var globe := _globes[i]
+		var frame := globe.global_transform
+		var radius := frame.basis.x.length()
+		var away := maxf(eye.distance_to(frame.origin) - radius, 0.05)
+		# Écart à l'écran d'une sphère dont la flèche vaut un rayon.
+		var shown := radius * scale / away
+		var cut := _globe_cut[i]
+		while cut > 0 and _ball_slip[cut] * shown > GLOBE_SLIP:
+			cut -= 1
+		while cut + 1 < _balls.size() and _ball_slip[cut + 1] * shown < GLOBE_SLIP * GLOBE_CALM:
+			cut += 1
+		if cut != _globe_cut[i]:
+			_globe_cut[i] = cut
+			globe.mesh = _balls[cut]
+
+
 ## Pose un globe et ses paupières sur l'os `bone` ; rend la place du globe au repos.
 func _eyeball(
 	ball: Mesh,
@@ -284,6 +342,8 @@ func _eyeball(
 	node.mesh = ball
 	node.material_override = iris
 	_organs.pin(node, bone, place)
+	_globes.append(node)
+	_globe_cut.append(0)
 	var cover := iris.duplicate() as ShaderMaterial
 	cover.set_shader_parameter("shell", 1.0)
 	# La paupière porte la peau : mêmes réglages, mêmes attributs que la joue autour.
