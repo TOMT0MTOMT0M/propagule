@@ -85,3 +85,19 @@ impl Pressure {
         p
     }
 }
+
+/// Nourriture que la rive offre un jour donné, en pour cent du premier jour en allure Vive. Lue
+/// par la Donne (`core_sim::deal`), pas encore par la rive.
+pub fn plenty(day: u32, temper: Temper) -> i32 {
+    let base = match day {
+        0 | 1 => 100,
+        2 => 85,
+        3 => 75,
+        _ => 65,
+    };
+    match temper {
+        Temper::Calm => base * 120 / 100,
+        Temper::Brisk => base,
+        Temper::Harsh => base * 80 / 100,
+    }
+}

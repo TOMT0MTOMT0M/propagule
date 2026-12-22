@@ -11,6 +11,7 @@
 
 mod behavior;
 mod complements;
+pub mod deal;
 mod draft;
 mod forage;
 mod grid;
@@ -18,6 +19,7 @@ mod motion;
 mod rng;
 pub mod rules;
 pub mod shore;
+pub mod sites;
 mod vec2;
 mod world;
 

@@ -24,7 +24,7 @@ macro_rules! site {
         /// le nom du site.
         #[derive(Clone, Debug, PartialEq, Eq)]
         pub struct Site {
-            /// Identifiant stable, en ASCII.
+            /// Clé du lieu, en ASCII : la même que dans `godot/globe/sites.gd` et `core_sim::sites`.
             pub id: String,
             /// Nom de travail affichable.
             pub name: String,
@@ -204,7 +204,7 @@ impl Site {
                 flushing: 15,
                 season_temperature: 6,
                 season_light: 40,
-                ..site("melt_pool", "La Mare de Fonte")
+                ..site("meltwater_pool", "La Mare de Fonte")
             },
             // Mine noyée : pH 2,5, fer et métaux dissous.
             Site {
@@ -234,7 +234,7 @@ impl Site {
                 flushing: 60,
                 season_temperature: 1,
                 season_light: 0,
-                ..site("vents", "Les Cheminées")
+                ..site("chimneys", "Les Cheminées")
             },
             // Saumure sous vingt mètres de glace : ni lumière, ni oxygène.
             Site {
@@ -302,7 +302,7 @@ impl Site {
                 flushing: 15,
                 season_temperature: 10,
                 season_light: 40,
-                ..site("oil_slick", "La Nappe Irisée")
+                ..site("iridescent_slick", "La Nappe Irisée")
             },
             // Eau claire et pauvre posée sur une eau dense, riche et sans oxygène.
             Site {
@@ -317,7 +317,7 @@ impl Site {
                 bottom_warming: 2,
                 season_temperature: 2,
                 season_light: 8,
-                ..site("two_waters", "Le Lac à Deux Eaux")
+                ..site("two_water_lake", "Le Lac à Deux Eaux")
             },
             // Cratère rond : eau claire presque vide, dépôt fissile actif par à-coups.
             Site {

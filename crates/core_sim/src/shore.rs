@@ -15,7 +15,7 @@ mod harm;
 mod save;
 
 pub use beasts::{Beast, Kind, Phase, STOOP};
-pub use curve::{Pressure, Temper, WARNING};
+pub use curve::{plenty, Pressure, Temper, WARNING};
 pub use harm::{Source, SICK_LIMIT, STROKE_LIMIT};
 
 use beasts::{Deed, Scene};
@@ -39,6 +39,8 @@ const FINE: i32 = 100;
 /// Pleine à vide en 8 min (faim) et 6 min (soif).
 const HUNGER_STEP: i32 = FULL * FINE / (480 * SECOND as i32);
 const THIRST_STEP: i32 = FULL * FINE / (360 * SECOND as i32);
+/// Faim d'une journée entière, à allure ordinaire, sans compter la réserve du départ.
+pub(crate) const DAY_HUNGER: i32 = HUNGER_STEP * DAWN as i32 / FINE;
 /// De chaude à morte de froid en 100 s, la nuit, au sec.
 const COLD_STEP: i32 = FULL * FINE / (100 * SECOND as i32);
 /// À bout de souffle dans l'eau, il reste tant de pas avant de se noyer ; provisoire.
@@ -53,9 +55,9 @@ const SOAKED: u32 = 30 * SECOND;
 
 /// Une bouchée demande une seconde d'action.
 const BITE_TIME: u32 = SECOND;
-const BITES_PER_PLANT: u8 = 3;
+pub(crate) const BITES_PER_PLANT: u8 = 3;
 /// Faim et soif rendues par bouchée : baies, pousses, champignons.
-const MEALS: [(i32, i32); 3] = [(900, 500), (600, 250), (1_100, 0)];
+pub(crate) const MEALS: [(i32, i32); 3] = [(900, 500), (600, 250), (1_100, 0)];
 
 pub const REACH: i32 = 1_500;
 pub const DEN_REACH: i32 = 2_600;

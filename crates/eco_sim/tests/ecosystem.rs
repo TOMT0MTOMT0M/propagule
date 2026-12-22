@@ -292,6 +292,23 @@ fn populations_cycle_without_seasons() {
 /// Spec 002, section « Lieux de départ » : la graine ne change pas, le lieu décide.
 #[test]
 fn the_same_seed_gives_another_ecosystem_elsewhere() {
+    // Les clés du jeu (`godot/globe/sites.gd`), dans son ordre, puis le lieu caché.
+    let keys: Vec<String> = Site::presets().into_iter().map(|s| s.id).collect();
+    assert_eq!(
+        keys,
+        [
+            "low_streets",
+            "meltwater_pool",
+            "red_pit",
+            "chimneys",
+            "brine",
+            "sunken_marsh",
+            "white_lagoon",
+            "iridescent_slick",
+            "two_water_lake",
+            "silent_ring",
+        ]
+    );
     let run = |id: &str| {
         let site = Site::presets().into_iter().find(|s| s.id == id);
         let site = site.expect("a known site");
@@ -302,9 +319,9 @@ fn the_same_seed_gives_another_ecosystem_elsewhere() {
         assert_eq!(world.total_matter(), world.matter_balance());
         world
     };
-    let (streets, vents) = (run("low_streets"), run("vents"));
+    let (streets, vents) = (run("low_streets"), run("chimneys"));
     assert_eq!(streets.state_hash(), run("low_streets").state_hash());
-    assert_eq!(vents.state_hash(), run("vents").state_hash());
+    assert_eq!(vents.state_hash(), run("chimneys").state_hash());
     let share = |world: &World, mode: Feeding| {
         let diets = world.biomass_by_feeding();
         diets[mode as usize] * 100 / diets.iter().sum::<i64>().max(1)
