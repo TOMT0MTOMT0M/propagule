@@ -107,6 +107,7 @@ func setup(at: Vector2, heading: float) -> void:
 	motor.draft = plan.hip_height * 1.05
 	motor.setup(body, at, heading)
 	var skin := body.take_skin()
+	_find_mast(skin["eyes"])
 	rig.flesh.setup(plan, skin)
 	rig.setup(plan, motor, get_world_3d().direct_space_state)
 	var veils := body.veils()
@@ -406,7 +407,22 @@ func span() -> float:
 
 
 func eye_point() -> Vector3:
-	return rig.pose[plan.head].origin
+	if plan.mast < 0:
+		return rig.pose[plan.head].origin
+	var mast := rig.pose[plan.mast]
+	return mast.origin + mast.basis.y * plan.bones[plan.mast].length() * 0.82
+
+
+func _find_mast(eyes: Array) -> void:
+	plan.mast = -1
+	if eyes.is_empty():
+		return
+	var bone := int(eyes[0].get("bone", plan.head))
+	for eye: Dictionary in eyes:
+		if int(eye.get("bone", plan.head)) != bone:
+			return
+	if plan.carried.has(bone) and plan.bones[bone].direction().y > 0.7:
+		plan.mast = bone
 
 
 func _build_skeleton() -> void:

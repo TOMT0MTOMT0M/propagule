@@ -76,6 +76,8 @@ var bones: Array[Bone] = []
 var trunk := PackedInt32Array()
 var neck := PackedInt32Array()
 var head := -1
+## Os porté et dressé qui réunit tous les yeux (le mât) : c'est lui qui regarde. -1 : la tête.
+var mast := -1
 var tail := PackedInt32Array()
 var legs: Array[Leg] = []
 var arms: Array[PackedInt32Array] = []

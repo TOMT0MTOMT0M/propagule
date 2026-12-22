@@ -92,3 +92,7 @@ Réglages ajoutés : dans `gait.gd`, `low` (hauteur de marche), `goal_duty` (par
 - Très petits corps (0,05 m) qui décollent du sol sur terrain bosselé.
 - `rig.gd` fait 1478 lignes (`gdlint` en admet 1000) : à découper.
 - Coût par patte non mesuré.
+
+## Le mât regarde (lot S2, 22/12 au soir)
+
+Quand tous les yeux sont réunis sur un os porté et dressé (Échasses, Coureuse), cet os est le **mât** (`Plan.mast`, trouvé par `Creature._find_mast`) : c'est lui qui prend le regard (`_gaze`, lacet et tangage, même ressort), le bout du tronc ne pivote presque plus, et `eye_point()` rend le haut du mât. `organs.gd` (`_plan_face`) lui pose un visage : renflement, trois yeux grandis et écartés ; les poches et les yeux en plus de la robe ne sont plus dessinés sur le mât. Un os dressé qui porte tous les yeux compte comme mât même si la recette le désigne comme tête. Limites : le renflement est lisse et brillant à côté de la peau, le bout du mât dépasse en bouton, à 40 m les yeux ne font pas un point clair net. Planches : `out/essaim/dir-creatures/lot-s2/planche.png`, `lot-s1/planche.png`.

@@ -7,6 +7,7 @@ extends Node3D
 const APPENDAGE := preload("res://creature/shaders/appendage.gdshader")
 const SAC := preload("res://creature/shaders/sac.gdshader")
 const STEPS := 7
+const EYE := preload("res://creature/shaders/eye.gdshader")
 ## Cases de la grille des sommets, en nombre sur la plus grande dimension du corps.
 const GRID := 14.0
 
@@ -26,6 +27,11 @@ var _sails: Array[ShaderMaterial] = []
 var _manes: Array[ShaderMaterial] = []
 var _sacs: Array[Dictionary] = []
 var _eyes: Array[Dictionary] = []
+## Visage du mât : l'os, sa taille, et les yeux de la recette à leur nouvelle place.
+var _mast := -1
+var _unit := 0.0
+var _face_at := Vector3.ZERO
+var _face_eyes: Array[Dictionary] = []
 var _call := 0.0
 ## Lueurs propres aux poches et lampes, à pleine vigueur.
 var _lights: Array[Array] = []
@@ -50,6 +56,7 @@ func setup(data: Dictionary, skeleton: Skeleton3D, binds: Skin) -> void:
 	_binds = binds
 	_random.seed = 29
 	_sort_points()
+	_plan_face(data)
 
 
 func _sort_points() -> void:
@@ -319,8 +326,138 @@ func pin(node: Node3D, bone: int, place: Transform3D) -> void:
 	var holder := BoneAttachment3D.new()
 	_skeleton.add_child(holder)
 	holder.bone_name = _skeleton.get_bone_name(bone)
+	if bone == _mast:
+		place = _on_face(node, place)
 	node.transform = _skeleton.get_bone_global_rest(bone).affine_inverse() * place
 	holder.add_child(node)
+
+
+## Des yeux tous réunis sur un os dressé qui n'est pas la tête : un mât. Il reçoit un visage, et
+## ses trois yeux sont grandis et écartés pour se lire à distance.
+func _plan_face(data: Dictionary) -> void:
+	_mast = -1
+	_face_eyes.clear()
+	var eyes: Array = data.get("eyes", [])
+	if eyes.is_empty():
+		return
+	var bone := int(eyes[0].get("bone", data["head"]))
+	for eye_data: Dictionary in eyes:
+		if int(eye_data.get("bone", data["head"])) != bone:
+			return
+	var rest := _skeleton.get_bone_global_rest(bone)
+	var along := rest.basis.y.normalized()
+	# Dressé : c'est un mât, même quand la recette le désigne comme tête (Coureuse).
+	if along.y < 0.7:
+		return
+	var height := 0.0
+	for eye_data: Dictionary in eyes:
+		height += (eye_data["center"] as Vector3).y / eyes.size()
+	_face_at = rest.origin + along * ((height - rest.origin.y) / along.y)
+	var reach := 0.0
+	for eye_data: Dictionary in eyes:
+		reach = maxf(reach, (eye_data["center"] as Vector3).distance_to(_face_at))
+	_mast = bone
+	_unit = reach * 0.6
+	# En avant du mât, pour que son bout ne coiffe pas le visage.
+	_face_at += Vector3(0.0, 0.3, 1.5) * _unit
+	for eye_data: Dictionary in eyes:
+		var at: Vector3 = eye_data["center"]
+		var side := 0.0 if absf(at.x) < float(eye_data["radius"]) * 0.5 else signf(at.x)
+		var turn := side * 0.66
+		var rise := 0.70 if side == 0.0 else -0.12
+		var out := Vector3(sin(turn) * cos(rise), sin(rise), cos(turn) * cos(rise))
+		var size := _unit * (1.2 if side == 0.0 else 1.6)
+		var spot := _face_at + out / (out / _face_axes()).length() - out * size * 0.35
+		_face_eyes.append(
+			{"from": at, "near": float(eye_data["radius"]), "at": spot, "out": out, "size": size}
+		)
+	_build_face()
+
+
+func _face_axes() -> Vector3:
+	return Vector3(3.7, 3.2, 2.5) * _unit
+
+
+## Le renflement qui porte les yeux : disque clair devant, cerne sombre autour de chaque œil, cuir
+## de la robe derrière.
+func _build_face() -> void:
+	const AROUND := 64
+	const UPWARD := 48
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var axes := _face_axes()
+	for j in UPWARD + 1:
+		var lat := PI * (float(j) / UPWARD - 0.5)
+		for i in AROUND + 1:
+			var lon := TAU * float(i) / AROUND
+			var n := Vector3(sin(lon) * cos(lat), sin(lat), cos(lon) * cos(lat))
+			var p := n * axes
+			var grain := sin(n.x * 23.0 + n.y * 7.0) * sin(n.y * 19.0 - n.z * 11.0)
+			var front := smoothstep(0.22, 0.5, n.z + grain * 0.05)
+			var tone := Color(0.13, 0.11, 0.10).lerp(Color(0.80, 0.70, 0.50), front)
+			# Liseré brun autour du disque : le visage a un bord.
+			var rim := 1.0 - smoothstep(0.03, 0.13, absf(n.z + grain * 0.05 - 0.24))
+			tone = tone.lerp(Color(0.30, 0.09, 0.04), rim)
+			for eye_data: Dictionary in _face_eyes:
+				var k: float = (_face_at + p).distance_to(eye_data["at"]) / float(eye_data["size"])
+				tone = tone.lerp(Color(0.035, 0.022, 0.016), 1.0 - smoothstep(1.12, 1.42, k))
+			tool.set_color(tone * (1.0 + grain * 0.12))
+			tool.set_normal((n / axes).normalized())
+			tool.add_vertex(p)
+	for j in UPWARD:
+		for i in AROUND:
+			var a := j * (AROUND + 1) + i
+			var b := a + AROUND + 1
+			for index: int in [a, b, a + 1, a + 1, b, b + 1]:
+				tool.add_index(index)
+	var skin := StandardMaterial3D.new()
+	skin.vertex_color_use_as_albedo = true
+	skin.vertex_color_is_srgb = true
+	skin.roughness = 0.72
+	var node := MeshInstance3D.new()
+	node.mesh = tool.commit()
+	node.material_override = skin
+	var holder := BoneAttachment3D.new()
+	_skeleton.add_child(holder)
+	holder.bone_name = _skeleton.get_bone_name(_mast)
+	var place := Transform3D(Basis.IDENTITY, _face_at)
+	node.transform = _skeleton.get_bone_global_rest(_mast).affine_inverse() * place
+	holder.add_child(node)
+
+
+## Un globe ou sa paupière posé sur le mât : à sa place sur le visage. Les yeux en plus d'une
+## robe, eux, disparaissent dans le renflement.
+func _on_face(node: Node3D, place: Transform3D) -> Transform3D:
+	var shown := node as MeshInstance3D
+	if shown == null:
+		return place
+	var mat := shown.material_override as ShaderMaterial
+	if mat == null or mat.shader != EYE:
+		return place
+	for eye_data: Dictionary in _face_eyes:
+		if place.origin.distance_to(eye_data["from"]) > float(eye_data["near"]) * 1.2:
+			continue
+		var out: Vector3 = eye_data["out"]
+		var side := Vector3.UP.cross(out).normalized()
+		var turn := Basis(side, out.cross(side), out).scaled(Vector3.ONE * float(eye_data["size"]))
+		var moved := Transform3D(turn, eye_data["at"])
+		mat.set_shader_parameter("gape", 0.7)
+		var shell: Variant = mat.get_shader_parameter("shell")
+		if shell != null and float(shell) > 0.5:
+			mat.set_shader_parameter("rest_place", moved)
+		else:
+			var shine: Variant = mat.get_shader_parameter("shine")
+			var hunter := shine != null and float(shine) >= 0.5
+			var iris := Color(1.0, 0.42, 0.05) if hunter else Color(1.0, 0.72, 0.10)
+			mat.set_shader_parameter("iris_inner", iris)
+			mat.set_shader_parameter("iris_outer", iris.darkened(0.3))
+			mat.set_shader_parameter("iris_size", 0.9)
+			mat.set_shader_parameter("glow", 0.35)
+			if not hunter:
+				mat.set_shader_parameter("pupil", Vector2(0.2, 0.32))
+		return moved
+	shown.visible = false
+	return place
 
 
 ## L'os qui pèse le plus sur un sommet.
@@ -336,6 +473,9 @@ func bone_of(at: int) -> int:
 func sac(
 	at: int, radii: Vector3, sink: float, values: Dictionary, voice: float, beat: float
 ) -> void:
+	# Aucune poche sur le mât : elle couvrirait le visage.
+	if bone_of(at) == _mast:
+		return
 	var ball := SphereMesh.new()
 	ball.radius = 1.0
 	ball.height = 2.0

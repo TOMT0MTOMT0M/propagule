@@ -19,6 +19,7 @@ uniform float lid_side = 0.0; // 1 : la paupière se ferme de côté
 uniform float shine = 0.0; // tapis réfléchissant, pour les yeux de nuit
 uniform vec3 shine_tone : source_color = vec3(0.45, 0.95, 0.55);
 uniform float night = 0.0; // 0 jour, 1 nuit : seul moment où le tapis répond
+uniform float glow = 0.0; // lueur propre de l'iris, pour qu'un œil lointain reste un point clair
 
 // La paupière est un morceau de la peau voisine : mêmes réglages que `skin.gdshader` (copiés
 // par `living_skin.gd`), et mêmes écailles, prises à la position de repos de la tête.
@@ -61,6 +62,8 @@ const float LOW = 0.46;
 
 // Hauteur, en rayons, où les deux paupières se rejoignent.
 const float MEET = -0.13;
+// Paupières plus écartées : 0 pour un œil ordinaire.
+uniform float gape = 0.0;
 
 varying vec3 local;
 varying vec3 rest;
@@ -81,8 +84,8 @@ float arch_at(float x) {
 float outside(vec3 p) {
 	vec2 q = lid_plane(p);
 	float arch = arch_at(q.x);
-	float top = mix(HIGH, MEET, lid) * arch;
-	float low = mix(-LOW, MEET, lid) * arch;
+	float top = mix(HIGH * (1.0 + gape), MEET, lid) * arch;
+	float low = mix(-LOW * (1.0 + gape), MEET, lid) * arch;
 	float d = max(q.y - top, low - q.y);
 	return max(d, abs(q.x) - WIDE);
 }
@@ -249,6 +252,7 @@ void fragment() {
 		float deep = 1.0 - smoothstep(0.0, 1.15, away);
 		deep = 0.25 * (1.0 - smoothstep(0.6, 1.05, away)) + 0.85 * deep * deep;
 		EMISSION = tone * deep * back * night * max(shine, 0.3) * 0.75 * (1.0 - under);
+		EMISSION += ALBEDO * glow;
 	}
 }
 

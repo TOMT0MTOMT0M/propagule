@@ -16,6 +16,10 @@ const WingPose := preload("wing_pose.gd")
 const AIRBORNE_HIPS := 3.0
 const LANDING_S := 0.6
 const HEAD_YAW := 1.25
+## Penché du mât vers ce qu'il fixe, en radians.
+const MAST_LEAN := 0.14
+## Part du regard que garde le bout du tronc d'un corps à mât.
+const MAST_BODY_SHARE := 0.12
 ## Une patte réelle ne se tend jamais tout à fait et ne se replie pas à plat. Entre le début de la
 ## zone et sa borne, la distance hanche-cheville est amortie : le genou n'a ni butée ni claquement.
 const TAUT_FROM := 0.84
@@ -1355,6 +1359,12 @@ func _pose_carried(list: PackedInt32Array, delta: float) -> void:
 		var base := support.basis * plan.bones[bone.parent].rest.basis.transposed()
 		var from := support.origin + base * (bone.head - plan.bones[bone.parent].head)
 		var arm := base * (bone.tail - bone.head)
+		if i == plan.mast:
+			# Le mât prend le regard : il tourne autour de la verticale et se penche vers la cible.
+			var lean := Basis(base.x.normalized(), MAST_LEAN - _gaze.y)
+			var watch := Basis(Vector3.UP, _gaze.x) * lean
+			base = watch * base
+			arm = watch * arm
 		var tip := from + arm
 		var speed := _sway_speed[i]
 		# Première image ou téléportation : aucun élan.
@@ -1471,19 +1481,24 @@ func _pose_head(motor: Motor, delta: float) -> void:
 	var skull := plan.bones[plan.head]
 	var chest := plan.trunk[-1]
 	var root := _carried(chest, plan.bones[chest].tail)
-	_advance_gaze(motor, root, delta)
+	var from := root
+	if plan.mast >= 0:
+		from = _carried(plan.bones[plan.mast].parent, plan.bones[plan.mast].tail)
+	_advance_gaze(motor, from, delta)
+	# Avec un mât, le bout du tronc n'est pas une tête : il ne pivote presque pas.
+	var look := _gaze * (MAST_BODY_SHARE if plan.mast >= 0 else 1.0)
 	# À bout de souffle, le cou tombe et la tête hoche au rythme du halètement.
 	_gasp = lerpf(_gasp, clampf((0.85 - motor.breath) / 0.6, 0.0, 1.0), 1.0 - exp(-3.0 * delta))
 	if not plan.neck.is_empty():
-		_pose_neck(motor, root, chest, skull)
+		_pose_neck(motor, root, chest, skull, look)
 	var at := _carried(skull.parent, skull.head)
 	# La tête garde son assiette dans le monde : ni le tangage ni le roulis du corps n'y arrivent.
 	var steady := (
-		Basis(Vector3.UP, motor.heading + _gaze.x)
+		Basis(Vector3.UP, motor.heading + look.x)
 		* Basis(
 			Vector3.RIGHT,
 			(
-				-_gaze.y
+				-look.y
 				+ _pitch * lerpf(0.15, 0.6, maxf(_wet, _soaring))
 				+ _gasp * (0.16 + 0.09 * sin(_time * 9.0))
 			)
@@ -1491,22 +1506,22 @@ func _pose_head(motor: Motor, delta: float) -> void:
 		# Au calme, la tête se penche de temps en temps, comme pour écouter.
 		* Basis(
 			Vector3.BACK,
-			_roll * 0.25 - _gaze.x * 0.10 + pow(sin(_time * 0.29), 7.0) * 0.30 * (1.0 - _moving)
+			_roll * 0.25 - look.x * 0.10 + pow(sin(_time * 0.29), 7.0) * 0.30 * (1.0 - _moving)
 		)
 	)
 	_turned[plan.head] = steady
 	pose[plan.head] = Transform3D(steady * skull.rest.basis, at)
 
 
-func _pose_neck(motor: Motor, root: Vector3, chest: int, skull: Plan.Bone) -> void:
+func _pose_neck(motor: Motor, root: Vector3, chest: int, skull: Plan.Bone, look: Vector2) -> void:
 	var rest_root := plan.bones[chest].tail
 	var arm := skull.head - rest_root
 	# Position voulue de la nuque : celle du corps sans ses secousses, un peu tournée vers la cible.
 	var calm := Vector3(motor.position.x, _steady_height, motor.position.y)
 	var ahead := rest_root - plan.center
 	calm += Basis(Vector3.UP, motor.heading) * Vector3(0, ahead.y, ahead.z)
-	var swing := Basis(Vector3.UP, motor.heading + _gaze.x * 0.45)
-	var lowered := Basis(Vector3.RIGHT, 0.28 * gait.run - _gaze.y * 0.35 + 0.22 * _gasp)
+	var swing := Basis(Vector3.UP, motor.heading + look.x * 0.45)
+	var lowered := Basis(Vector3.RIGHT, 0.28 * gait.run - look.y * 0.35 + 0.22 * _gasp)
 	var stable := calm + swing * lowered * arm
 	var rigid := root + _turned[chest] * arm
 	# La nuque reste à portée du garrot : au saut, la tête part avec le corps.
