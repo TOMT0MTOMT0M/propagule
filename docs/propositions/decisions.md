@@ -49,3 +49,23 @@ Tom a délégué ces choix le 22/12/2026 : « les agents choisissent ce qui est 
 - Écrire lui-même à l'équipe de Thrive s'il veut un jour reprendre leur code : leur projet refuse les messages rédigés par une IA.
 - Faire relire la question GPL et Steam par un juriste avant toute sortie commerciale.
 - Vérifier que les noms d'organites ne sont pas déjà pris par un autre jeu avant de les figer.
+
+## Le jeu complet et la créature jouable (22/12/2026)
+
+Prises au nom de Tom, à sa demande d'inventer librement. Toutes : **provisoire, à valider par Tom**. Sources : [le-jeu-complet.md](le-jeu-complet.md) et [spec 008](../specs/008-creature-jouable.md).
+
+| # | Question | Décision | Statut |
+|---|---|---|---|
+| 40 | Quel arc pour le jeu entier ? | Cinq âges à nous : la Goutte, le Souffle, l'Écho, l'Empreinte, l'Autre. Ils remplaceraient tribu, civilisation et espace du plan d'origine. Seuls les deux premiers sont à faire maintenant. | provisoire, à valider par Tom |
+| 41 | Quel est le but de l'âge créature ? | Planter trois souches (familles qui vivent sans nous) dans trois milieux différents, puis traverser la Disette, la mauvaise saison du site. | provisoire, à valider par Tom |
+| 42 | Comment change-t-on de corps ? | Par la couvée : trois petits, on devient l'un d'eux. Les premières couvées se font sans partenaire. Voler, nager ou creuser arrive par le corps, jamais par un déblocage. | provisoire, à valider par Tom |
+| 43 | Que coûte la mort d'une créature ? | Ce qui n'a pas été transmis à la dernière couvée ; on reprend un descendant. Sans descendant, un œuf dormant éclôt une saison plus tard : jamais de fin de partie sèche. | provisoire, à valider par Tom |
+| 44 | Quelle dureté ? | Danger annoncé au moins 1,5 s avant ; au plus deux menaces pressantes à la fois en Calme et en Vive, règle affichée ; aucune limite en Rude. | provisoire, à valider par Tom |
+| 45 | Que montre l'écran en permanence ? | Le souffle seul ; faim, soif et chaleur se lisent sur le corps, leur jauge n'apparaît que sous 40 %. | provisoire, à valider par Tom |
+| 46 | Quel lien entre les humains et l'IA ? | Leur propre IA, le Legs, dort gravée dans des plaques de verre, les Lamelles, croisées dès la phase cellule. Gravée avant 2200, elle ignore ce qui s'est passé. | provisoire, à valider par Tom |
+| 47 | Comment finit le jeu ? | L'espèce crée l'Autre : c'est la dernière division, et l'on choisit lequel des deux on devient. L'Autre peut ensuite tenir une lignée rivale, réglée sur notre façon de jouer, sans avantage. | provisoire, à valider par Tom |
+| 48 | Comment sauvegarde-t-on ? | Automatique, trois lignées en cours, écrite par le serveur Rust, deux copies précédentes. Ancienne version : migrer, sinon garder la lignée et régénérer le paysage. | provisoire, à valider par Tom |
+| 49 | Quel menu ? | Reprendre, Nouvelle lignée, La Strate, Options, Crédits, Quitter, sur le dernier gîte en fond ; à la première ouverture, on va droit au jeu. | provisoire, à valider par Tom |
+| 50 | Quelle musique ? | Un motif de quatre notes qui évolue d'âge en âge ; le danger enlève de la musique au lieu d'en ajouter. | provisoire, à valider par Tom |
+| 51 | Quelle première tranche de créature ? | La première nuit, en dix minutes : trouver un gîte, pondre, choisir son petit à l'aube. Règles planes en Rust, le relief ne sert qu'à l'affichage. | provisoire, à valider par Tom |
+| 52 | Comment passe-t-on de la cellule à la créature d'ici la grappe ? | Un Étiage court au quatrième palier, puis la première inspiration ; la forme de la cellule règle le corps de départ. La grappe s'insérera plus tard. | provisoire, à valider par Tom |
