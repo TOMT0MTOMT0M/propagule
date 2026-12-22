@@ -162,6 +162,8 @@ L'image est portée par `dir-monde` ; ceci est la part des créatures. Chaque d�
 
 ## Notes au producteur
 
+- 22/12, après le feu vert : lots A (ailes, Sonnet), B (peau, œil, duvet, Sonnet) et C (pose : pattes en vol, genoux, membres dans le tronc, Opus) lancés ensemble, périmètres disjoints, sans Rust, une fenêtre Godot à la fois par verrou `out/essaim/dir-creatures/godot.lock`. Captures attendues sous `out/essaim/dir-creatures/lot-{a,b,c}/`.
+
 - 22/12 : deux fiches de référence écrites par des agents Haiku, non relues en détail : `docs/references/yeux.md` (lot B : pas de blanc, pupille selon le mode de vie, éclat nocturne selon l'angle, œil enfoncé) et `docs/references/ailes-repliees.md` (lots A et C : repli en éventail puis plis, pattes traînées en arrière ou collées au bord de la voile, atterrissage en 0,5 s ailes en frein). Lacunes notées dans les fiches (durées précises, translucidité, iris).
 
 - 22/12 : plans « éditeur de créature » et « chaque partie différente » écrits ci-dessus, sans code ; remarques sur l'œil, les pattes en vol et les touffes dans le dos rangées dans les lots B et C.
