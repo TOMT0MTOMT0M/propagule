@@ -165,6 +165,9 @@ L'image est portée par `dir-monde` ; ceci est la part des créatures. Chaque d�
 
 ## Notes au producteur
 
+- 22/12, 13 h 20 : **lot O commité (`d72084e`)**, image de près identique (`out/essaim/dir-creatures/lot-o/planche-pres.png`), `dir-technique` prévenue pour mesurer. Non vérifié : reconnaissance du joueur sur la rive (`get_parent().player`), atterrissage après un vrai vol avec les rayons coupés, retour de la chasseuse dans le champ : à contrôler au film de vol du lot C2. Pas fait : ailes fermées une image sur deux (fichier tenu par A), motif de peau sur 4 fils (lot Rust).
+- 22/12, 13 h 20 : **lot B2 lancé** (Sonnet : paupière fermée, mouillé à distance de jeu, crête, éclat de nuit adouci, séquence d'impact, buée au froid `set_cold`, découpe d'`organs.gd`). Captures sous `out/essaim/dir-creatures/lot-b2/`. En cours aussi : A (ailes), R1 (Rust spec 011). **À lancer quand A rend la main** : C2 (Opus : galop, trot, éventail et chapelet nerveux, nage, film de vol avec atterrissage).
+
 - 22/12, 13 h : **lot C commité (`431a2bc`)**, jugé sur `out/essaim/dir-creatures/lot-c/tour-3/corps-vol.png` et `marche-trot.png` ; verify non lancé. Pattes traînées en vol : tenu. Genoux : bon au pas, atténué au trot, galop encore saccadé. **Reste (lot C2)** : galop, trot (poitrail bas), éventail et chapelet nerveux, nage à regarder (`_fly_feet` la pilote aussi), film pour juger la fluidité. **Rust souhaité** (à joindre au lot Rust suivant) : quadrupède de `samples.rs`/`families.rs` : épaules à x ≈ 0,18, antérieurs 10 % plus longs ; `walker.rs` (pont, `dir-technique`) : exposer la vitesse du choc `impact`. `travel()` : liste des clés présentes et manquantes envoyée à `dir-jeu`.
 - 22/12, 13 h : **lot O lancé** (Sonnet : optimisations de `dir-technique` dans `creature.gd`, `rig.gd`, `organs.gd`, `living_skin.gd`, `skin.gdshader` ; pas `veil_rig.gd`, tenu par A). La prévenir au commit.
 
