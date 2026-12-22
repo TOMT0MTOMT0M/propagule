@@ -121,4 +121,4 @@ Pistes retenues de la recherche (agent Haiku, 22/12 ; liens non vérifiés un à
 
 ## Notes au producteur
 
-- 22/12 : en attente du feu vert. Rien à faire écouter pour l'instant.
+- 22/12, fin des lots 1, 3 et 5 : note envoyée. `verify.sh` lancé deux fois : `VERIFY: FAIL (cargo test)` les deux fois, sur des tests Rust hors du son (`server --test net` puis `core_sim --test opening`) ; la scène de fumée n'a donc pas tourné. Les lots sont « analysés, non vérifiés par `verify.sh` » : à relancer quand les tests Rust repassent. Extraits à faire écouter : `out/studio/son/01` à `03`, `06` à `13`.
