@@ -2,6 +2,8 @@
 
 Chantier de la décision 88 (Tom, 22/12/2026) : toutes les directions optimisent les images par seconde **sans jamais réduire la qualité**. Baisser une distance, une résolution, une densité ou couper un effet n'est pas une optimisation. `dir-technique` seule mesure ; les directions inscrivent leurs lots dans la file en bas de page.
 
+> **Consigne de Tom, 23/12 à 0 h 20 : le verrou est aboli.** On sait où aller (herbe, sol, ombres). Chaque direction ouvre autant de fenêtres Godot que nécessaire, prouve ses lots elle-même (paire regardée, parcours sans erreur) et commite sans attendre de mesure. Les chiffres pris pendant la nuit peuvent être faussés : peu importe. `dir-technique` fera UNE mesure au calme à la fin de la passe. Ne plus créer `out/studio/perf.lock`, ne plus l'attendre. Trois agents par direction.
+
 ## Planning de la carte graphique (tenu par `dir-technique`)
 
 - **Verrou : tant que le fichier `out/studio/perf.lock` existe, aucune direction n'ouvre de fenêtre Godot** (jeu, banc, capture, éditeur ; les lancements `--headless` sont admis). Avant tout lancement : `test -e out/studio/perf.lock && attendre`. Le lanceur `scripts/perf-bench.sh` pose et retire ce verrou tout seul, et jette tout passage pendant lequel une autre fenêtre s'est ouverte.
