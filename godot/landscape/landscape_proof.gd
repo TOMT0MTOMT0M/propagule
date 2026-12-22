@@ -175,6 +175,9 @@ func _read_arguments() -> void:
 			_weather = argument.trim_prefix("--weather=")
 		elif argument in ["--grain=0", "--vignette=0", "--tint=0"]:
 			_muted.append(argument.trim_prefix("--").trim_suffix("=0"))
+		elif argument.begins_with("--off="):
+			# Banc : `--off=trace_relief,contact,tint,vignette,grain` coupe ces effets un à un.
+			_muted.append_array(argument.trim_prefix("--off=").split(","))
 		elif argument.begins_with("--bench="):
 			_measured = argument.trim_prefix("--bench=").split(",")
 	if _quality < 0:
@@ -364,7 +367,7 @@ func set_quality(index: int) -> void:
 	_lens.dof_blur_far_enabled = profile.dof
 	_lens.dof_blur_near_enabled = profile.dof
 	# Les ombres de contact du moteur sont actives au projet : la clé les coupe sur le soleil.
-	_sun.shadow_contact_shadows_allow = profile.contact
+	_sun.shadow_contact_shadows_allow = profile.contact and not "contact" in _muted
 	for key: String in ["tint", "vignette", "grain"]:
 		_grade.set(key, profile[key] and not key in _muted)
 	_water.set_shader_parameter("reflection_steps", profile.rays)
@@ -429,7 +432,7 @@ func set_creature_scale(value: float) -> void:
 	ground.show_distant(layers.alive("relief"))
 	trail.active = layers.alive("prints")
 	ground.near_material.set_shader_parameter("fine_grain", layers.weight("grain"))
-	ground.near_material.set_shader_parameter("print_depth", 0.055 * layers.ratio)
+	ground.near_material.set_shader_parameter("trace_relief", not "trace_relief" in _muted)
 	_contact.reach = clampf(0.22 * layers.ratio, 0.04, 0.8)
 	_reach_changed()
 	print("LANDSCAPE: scale %.2f, %.2f m, layers %s" % [layers.scale, layers.length, " ".join(layers.names())])
