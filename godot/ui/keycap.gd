@@ -30,7 +30,7 @@ func _init(kind: StringName, words := "", arm := 0) -> void:
 	_box.border_width_bottom = 4 if kind == &"key" else 2
 	_box.set_corner_radius_all(int(HIGH * 0.5) if kind == &"pad" else 8)
 	_box.anti_aliasing = true
-	if kind == &"key":
+	if kind != &"dpad":
 		width = maxf(HIGH, _text_width() + 20.0)
 
 

@@ -10,6 +10,10 @@ extends Node
 ## après N secondes), `--doom=N` (le pilote cherche la mort après N secondes, une fois), et ceux
 ## de `cell_proof.gd` et de `shore_stage.gd`.
 
+const Lineages := preload("res://editor/lineages.gd")
+const LineagePick := preload("res://game/lineage_pick.gd")
+const Ebb := preload("res://game/ebb.gd")
+const Comfort := preload("res://game/comfort.gd")
 const GameUi := preload("res://game/game_ui.gd")
 const Guide := preload("res://game/guide.gd")
 const Passage := preload("res://game/passage.gd")
@@ -31,6 +35,8 @@ const SHORT_OPENING_AT := 46.0
 ## La goutte a laissé la place à la cellule : inutile d'attendre la fin de la séquence.
 const OPENING_OVER_AT := 57.4
 const TOP_TIER := 7.0
+## Palier de naissance, comme `rules::PLAYER_START_TIER`.
+const BIRTH_TIER := 3
 ## Profondeur du son quand aucun site n'est choisi ; un site pose la sienne.
 const WATER_DEPTH := 0.25
 ## Force du son de chaque bouchée : miette, fibre, goutte, perle, proie.
@@ -51,6 +57,8 @@ var _world: World
 ## Le monde de la créature, `shore_stage.gd`.
 var _shore: Node
 var _save: SaveFile
+## Lignée de la partie ouverte ; vide pour une partie d'avant les trois lignées.
+var _lineage := ""
 ## Chiffres des séances d'avant, pour un bilan qui couvre toute la phase.
 var _past := {}
 var _finish_wait := 0.0
@@ -82,8 +90,9 @@ func _ready() -> void:
 	add_child(_progress)
 	# La musique lit l'état du jeu et ne le modifie pas (audio/music/conductor.gd).
 	add_child(preload("res://audio/music/conductor.gd").new(self))
-	var trial := "user://partie-essai.sav" if _options.has("autoplay") else "user://partie.sav"
-	_save = SaveFile.new(_options.get("save", trial))
+	var memory := ConfigFile.new()
+	memory.load(MEMORY)
+	_open_slot(str(memory.get_value("lineage", "last", "")))
 	_ui.quit_wanted.connect(_quit)
 	_ui.home().resumed.connect(_resume)
 	_ui.home().started.connect(_start_new)
@@ -96,10 +105,13 @@ func _ready() -> void:
 	_ui.guide_toggled.connect(_on_guide_toggled)
 	_ui.set_guide_option(_guide.enabled)
 	_hang_curtain()
+	add_child(Comfort.new(self))
 	_site = StringName(_options.get("site", ""))
 	match _options.get("start", "menu"):
 		"play":
-			World.launch = {"site": _site_number()}
+			if _options.has("lineage"):
+				_open_slot(Lineages.ALL[int(_options["lineage"]) % 3]["id"])
+			World.launch = _birth()
 			_begin(load(WORLD).instantiate())
 		"opening":
 			_open_story()
@@ -148,6 +160,13 @@ func _open_home() -> void:
 	add_child(_stage)
 	move_child(_stage, 0)
 	var saved := _save.read()
+	if saved.is_empty():
+		# La dernière lignée choisie n'a rien écrit : une autre attend peut-être.
+		for entry: Dictionary in Lineages.ALL:
+			if not SaveFile.new(_slot_path(entry["id"])).read().is_empty():
+				_open_slot(entry["id"])
+				saved = _save.read()
+				break
 	_ui.home().offer(_describe(saved))
 	_ui.open(&"home")
 	_ui.layout_soon()
@@ -161,6 +180,18 @@ func _open_home() -> void:
 		_resume()
 	else:
 		_start_new()
+
+
+func _slot_path(id: String) -> String:
+	if _options.has("save"):
+		return _options["save"]
+	var name := "user://partie-essai" if _options.has("autoplay") else "user://partie"
+	return name + ("" if id.is_empty() else "-" + id) + ".sav"
+
+
+func _open_slot(id: String) -> void:
+	_lineage = id
+	_save = SaveFile.new(_slot_path(id))
 
 
 ## « Cellule, palier III, Saumure » : de quoi reconnaître sa partie.
@@ -189,8 +220,46 @@ func _close_home() -> void:
 	await get_tree().process_frame
 
 
+## Trois lignées, une partie chacune : on choisit avant de choisir le lieu.
 func _start_new() -> void:
 	if _changing:
+		return
+	var held := {}
+	for entry: Dictionary in Lineages.ALL:
+		var words := _describe(SaveFile.new(_slot_path(entry["id"])).read())
+		if not words.is_empty() and not _options.has("save"):
+			held[entry["id"]] = words
+	_ui.open(&"none")
+	var pick := LineagePick.new(_stage, held)
+	_ui.root().add_child(pick)
+	pick.cancelled.connect(
+		func() -> void:
+			pick.queue_free()
+			_ui.open(&"home")
+	)
+	pick.picked.connect(
+		func(id: String, resume: bool) -> void:
+			pick.queue_free()
+			_on_lineage(id, resume)
+	)
+	_link_buttons()
+	if _options.has("autoplay"):
+		_shoot("00-lignees", 1.5)
+		await get_tree().create_timer(2.5).timeout
+		var wanted: int = int(_options.get("lineage", "0"))
+		pick.picked.emit(Lineages.ALL[wanted % 3]["id"], false)
+
+
+func _on_lineage(id: String, resume: bool) -> void:
+	if _changing:
+		return
+	_open_slot(id)
+	var memory := ConfigFile.new()
+	memory.load(MEMORY)
+	memory.set_value("lineage", "last", id)
+	memory.save(MEMORY)
+	if resume:
+		_resume()
 		return
 	_changing = true
 	_past = {}
@@ -199,6 +268,15 @@ func _start_new() -> void:
 	_choose_site()
 	_draw_curtain(0.0, 0.6)
 	_changing = false
+
+
+## Forme de départ de la lignée choisie, au palier de naissance des règles.
+func _birth() -> Dictionary:
+	var found := {"site": _site_number()}
+	if not Lineages.find(_lineage).is_empty():
+		found["recipe"] = Lineages.recipe(_lineage)
+		found["tier"] = BIRTH_TIER
+	return found
 
 
 func _resume() -> void:
@@ -309,7 +387,7 @@ func _on_site_chosen(id: StringName) -> void:
 
 func _open_story() -> void:
 	_start_sound()
-	World.launch = {"site": _site_number()}
+	World.launch = _birth()
 	_stage = load(OPENING).instantiate()
 	_stage.cell_scene = WORLD
 	if _knows_opening():
@@ -385,6 +463,7 @@ func _store() -> void:
 			. write(
 				{
 					"age": "cell",
+					"lineage": _lineage,
 					"seed": _world.seed_text(),
 					"site": _site,
 					"recipe": SaveFile.pack(lineage["recipe"]),
@@ -394,7 +473,9 @@ func _store() -> void:
 			)
 		)
 	elif _shore != null:
-		_save.write(_shore.snapshot())
+		var data: Dictionary = _shore.snapshot()
+		data["lineage"] = _lineage
+		_save.write(data)
 
 
 ## Bilan de toute la phase : cette séance, plus celles d'avant la reprise.
@@ -513,7 +594,7 @@ func _on_report_choice(id: StringName) -> void:
 # --- Sortie de l'eau et créature ---
 
 
-## Passage court : on monte du fond vers la surface pendant que la rive se construit.
+## Sortir de l'eau : l'Étiage joué, puis la rive se construit sous le passage.
 func _leave_water() -> void:
 	if _changing or _world == null:
 		return
@@ -521,20 +602,32 @@ func _leave_water() -> void:
 	_store()
 	var lineage: Dictionary = _world.source().call("lineage")
 	var state := {"seed": _world.seed_text(), "cell": SaveFile.pack(lineage["recipe"])}
+	_ui.close_drafts()
 	_ui.open(&"none")
-	_enter_shore(state)
+	_guide.process_mode = PROCESS_MODE_DISABLED
+	var ebb := Ebb.new(_world, lineage["recipe"], _options.has("autoplay"))
+	ebb.shot_wanted.connect(_shoot)
+	add_child(ebb)
+	_world.process_mode = PROCESS_MODE_DISABLED
+	_sound.set_danger(0.0)
+	await ebb.done
+	_progress.count("breath")
+	_enter_shore(state, ebb)
 
 
-func _enter_shore(state: Dictionary) -> void:
+func _enter_shore(state: Dictionary, ebb: Node = null) -> void:
 	_changing = true
 	var resumed: bool = state.get("age", "") == "shore"
 	var words := PackedStringArray(
-		["Des milliers de générations plus tard,", "l'une d'elles touche le bord."]
+		["Des milliers de générations plus tard,", "ses filles marchent sur la rive."]
 	)
 	if resumed:
 		words = PackedStringArray(["Au bord de l'eau"])
 	_shoot("06-passage", 1.0 if resumed else 3.0)
-	await _passage.climb(words, 1.6 if resumed else Passage.RISE_SECONDS)
+	var from := 0.0 if ebb == null else 0.7
+	await _passage.climb(words, 1.6 if resumed else Passage.RISE_SECONDS, from)
+	if ebb != null:
+		ebb.queue_free()
 	await get_tree().create_timer(0.4).timeout
 	await _clear_age()
 	_curtain.color = Color(0.0, 0.0, 0.0, 0.0)

@@ -5,6 +5,8 @@ signal quality_chosen(value: int)
 signal scale_chosen(value: float)
 signal reduced_chosen(on: bool)
 signal closed
+signal comfort_wanted
+signal keys_wanted
 
 const VesicleSlider := preload("res://ui/vesicle_slider.gd")
 const VesicleSwitch := preload("res://ui/vesicle_switch.gd")
@@ -12,10 +14,13 @@ const QUALITIES: Array[String] = ["Minimal", "Allégé", "Complet"]
 const SETTINGS := "user://settings.cfg"
 
 var _segments: Array[VesicleButton] = []
+## Premier bouton après les réglages : les lignes ajoutées passent avant lui.
+var _tail: Control
 
 
 func _init() -> void:
 	super(700.0)
+	add_theme_constant_override("separation", 14)
 	add_title("Options")
 	var glass := _row("Qualité du verre")
 	var group := ButtonGroup.new()
@@ -53,7 +58,12 @@ func _init() -> void:
 	switch.join(inlay)
 	switch.toggled.connect(func(on: bool) -> void: reduced_chosen.emit(on))
 
-	var back := add_button(VesicleButton.new("Retour", &"back"))
+	var comfort := add_button(VesicleButton.new("Confort et lisibilité", &"", 62.0))
+	comfort.pressed.connect(func() -> void: comfort_wanted.emit())
+	var keys := add_button(VesicleButton.new("Touches", &"", 62.0))
+	keys.pressed.connect(func() -> void: keys_wanted.emit())
+	_tail = comfort
+	var back := add_button(VesicleButton.new("Retour", &"back", 62.0))
 	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	back.custom_minimum_size.x = 220.0
 	back.pressed.connect(func() -> void: closed.emit())
@@ -65,7 +75,7 @@ func _init() -> void:
 func add_row(words: String) -> HBoxContainer:
 	var line := _row(words)
 	var pebble := line.get_parent()
-	move_child(pebble, pebble.get_index() - 1)
+	move_child(pebble, _tail.get_index())
 	return line
 
 
@@ -100,7 +110,7 @@ func _set_volume(value: float) -> void:
 
 func _row(words: String) -> HBoxContainer:
 	var pebble := MarginContainer.new()
-	pebble.custom_minimum_size.y = 80.0
+	pebble.custom_minimum_size.y = 74.0
 	pebble.add_theme_constant_override("margin_left", 32)
 	pebble.add_theme_constant_override("margin_right", 24)
 	add_vesicle(pebble)

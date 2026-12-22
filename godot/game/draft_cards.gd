@@ -6,6 +6,7 @@ signal chosen(index: int)
 
 const Membrane := preload("res://ui/membrane.gd")
 const GlassBody := preload("res://ui/glass_body.gd")
+const Bindings := preload("res://ui/bindings.gd")
 const Keycap := preload("res://ui/keycap.gd")
 const CARD := Vector2(336.0, 318.0)
 const CELL_PX := 64.0
@@ -109,12 +110,20 @@ func _point_out(slot: Control, organelles: Array, middle: Vector2) -> void:
 
 ## Les deux façons de choisir : la touche du clavier et la croix de la manette.
 func _keys(slot: Control, index: int, top: float) -> void:
-	var caps: Array[Keycap] = [Keycap.new(&"key", str(index + 1)), Keycap.new(&"dpad", "", index)]
+	var caps: Array[Keycap] = [Keycap.new(&"key", Bindings.key_name("choose_%d" % (index + 1))), _pad_cap(index)]
 	var left := (CARD.x - caps[0].width - caps[1].width - 14.0) * 0.5
 	for cap in caps:
 		cap.position = Vector2(left, top)
 		left += cap.width + 14.0
 		slot.add_child(cap)
+
+
+## La croix dessinée tant qu'on n'a rien changé, sinon le nom du bouton choisi.
+func _pad_cap(index: int) -> Keycap:
+	var words := Bindings.pad_name("choose_%d" % (index + 1))
+	if words == ["Croix gauche", "Croix haut", "Croix droite"][index]:
+		return Keycap.new(&"dpad", "", index)
+	return Keycap.new(&"pad", words)
 
 
 func _traits(world: Node, recipe: PackedByteArray) -> Dictionary:

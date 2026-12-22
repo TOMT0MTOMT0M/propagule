@@ -8,7 +8,7 @@ signal strate_wanted
 signal options_wanted
 signal quit_wanted
 
-const FRESH := "Nouvelle partie"
+const FRESH := "Nouvelle lignée"
 
 var strate: VesicleButton
 
@@ -36,7 +36,6 @@ func _init() -> void:
 	_resume.pressed.connect(func() -> void: resumed.emit())
 	_fresh = add_button(VesicleButton.new(FRESH, &"seed"))
 	_fresh.pressed.connect(_on_fresh)
-	_fresh.focus_exited.connect(func() -> void: _fresh.text = FRESH)
 	strate = add_button(VesicleButton.new("Strate", &"garner"))
 	strate.pressed.connect(func() -> void: strate_wanted.emit())
 	var options := add_button(VesicleButton.new("Options", &"options"))
@@ -55,13 +54,9 @@ func _ready() -> void:
 func offer(where: String) -> void:
 	_where.text = where
 	_resume.visible = not where.is_empty()
-	_fresh.text = FRESH
 	focus_first(_resume if _resume.visible else _fresh)
 
 
-## Une partie existe : la remplacer demande un second appui.
+## Rien n'est effacé ici : on choisit d'abord la lignée.
 func _on_fresh() -> void:
-	if _resume.visible and _fresh.text == FRESH:
-		_fresh.text = "Remplacer la partie ?"
-		return
 	started.emit()

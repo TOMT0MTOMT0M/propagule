@@ -15,6 +15,7 @@ const SOLID := 0.93
 
 static var quality := Quality.FULL
 static var reduced := false
+static var contrast := false
 
 static var _variants := {}
 static var _materials: Array[WeakRef] = []
@@ -39,6 +40,13 @@ static func set_quality(value: Quality) -> void:
 ## Réduit la transparence et les animations d'un même geste.
 static func set_reduced(on: bool) -> void:
 	reduced = on
+	for material in _alive():
+		_apply(material)
+
+
+## Verre dense partout, sans toucher aux animations.
+static func set_contrast(on: bool) -> void:
+	contrast = on
 	for material in _alive():
 		_apply(material)
 
@@ -68,7 +76,7 @@ static func seconds(wanted: float) -> float:
 
 
 static func _apply(material: ShaderMaterial) -> void:
-	material.set_shader_parameter("solidity", SOLID if reduced else 0.0)
+	material.set_shader_parameter("solidity", SOLID if reduced or contrast else 0.0)
 	material.set_shader_parameter("life", 0.0 if reduced else 1.0)
 
 

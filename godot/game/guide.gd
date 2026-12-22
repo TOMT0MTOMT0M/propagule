@@ -9,6 +9,7 @@ extends Node
 
 signal spoke(words: String, danger: bool)
 
+const Bindings := preload("res://ui/bindings.gd")
 const Lines := preload("res://game/guide_lines.gd")
 const World := preload("res://game/game_world.gd")
 const SETTINGS := "user://settings.cfg"
@@ -288,6 +289,9 @@ func _speak(entry: Dictionary) -> void:
 
 func _words() -> String:
 	var values: Dictionary = Lines.KEYS[_pad].duplicate()
+	values["burst"] = Bindings.pad_name("burst") if _pad else Bindings.key_name("burst")
+	var divide := Bindings.pad_name("divide") if _pad else Bindings.key_name("divide")
+	values["divide"] = ("le bouton " if _pad else "la touche ") + divide
 	values.merge(_current["values"])
 	return _current["raw"].format(values)
 

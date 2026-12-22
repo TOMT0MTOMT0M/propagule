@@ -40,10 +40,10 @@ func _process(delta: float) -> void:
 
 
 ## Monte vers la surface en disant `words`, une ligne après l'autre.
-func climb(words: PackedStringArray, seconds := RISE_SECONDS) -> void:
+func climb(words: PackedStringArray, seconds := RISE_SECONDS, from := 0.0) -> void:
 	for old in _lines.get_children():
 		old.queue_free()
-	_skin.set_shader_parameter("rise", 0.0)
+	_skin.set_shader_parameter("rise", from)
 	_skin.set_shader_parameter("opening", 0.0)
 	_lines.modulate.a = 1.0
 	modulate.a = 0.0
@@ -51,7 +51,7 @@ func climb(words: PackedStringArray, seconds := RISE_SECONDS) -> void:
 	var tween := create_tween()
 	tween.tween_property(self, "modulate:a", 1.0, 0.8)
 	var rise := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	rise.tween_method(_set_rise, 0.0, 1.0, seconds)
+	rise.tween_method(_set_rise, from, 1.0, seconds)
 	for i in words.size():
 		var label := _line(words[i])
 		_lines.add_child(label)

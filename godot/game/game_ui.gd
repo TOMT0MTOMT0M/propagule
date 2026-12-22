@@ -40,7 +40,9 @@ func _init() -> void:
 	_scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_scrim.hide()
 	_root.add_child(_scrim)
-	_add_divide_keys()
+	_divide_keys.hide()
+	_divide_keys.set_meta(&"wide", 0.0)
+	_root.add_child(_divide_keys)
 	_notice.steady()
 	_status.steady()
 	# Le voile passe sous les menus : la pause reste lisible pendant une mort.
@@ -73,6 +75,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func open(wanted: StringName) -> void:
 	super(wanted)
+	if wanted == &"hud":
+		_show_divide_keys()
 	for part: Control in [_status, _notice, _prompt]:
 		part.visible = wanted == &"hud"
 	_notice.visible = wanted in [&"hud", &"shore"]
@@ -125,16 +129,21 @@ func set_guide_option(on: bool) -> void:
 	_guide_switch.button_pressed = on
 
 
-## Capuchons « F » et « Y » à gauche de l'invite à se diviser.
-func _add_divide_keys() -> void:
+## Refaits à chaque retour au jeu : les touches ont pu changer.
+func _show_divide_keys() -> void:
+	for old in _divide_keys.get_children():
+		_divide_keys.remove_child(old)
+		old.queue_free()
 	var left := 0.0
-	for cap: Keycap in [Keycap.new(&"key", "F"), Keycap.new(&"pad", "Y")]:
+	var caps: Array[Keycap] = [
+		Keycap.new(&"key", Bindings.key_name("divide")),
+		Keycap.new(&"pad", Bindings.pad_name("divide")),
+	]
+	for cap: Keycap in caps:
 		cap.position.x = left
 		left += cap.width + 8.0
 		_divide_keys.add_child(cap)
 	_divide_keys.set_meta(&"wide", left + 4.0)
-	_divide_keys.hide()
-	_root.add_child(_divide_keys)
 
 
 ## Une ligne de plus dans les options, juste avant « Retour ».

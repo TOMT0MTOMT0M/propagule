@@ -7,6 +7,7 @@ signal happened(event: Dictionary)
 const Autopilot := preload("res://game/autopilot.gd")
 const Lineages := preload("res://game/lineages.gd")
 const Marks := preload("res://game/marks.gd")
+const Settings := preload("res://ui/settings.gd")
 
 ## Types d'événement, comme `PropaguleBridge.EVENT_*`.
 const BORN := 0
@@ -88,7 +89,12 @@ func _process(delta: float) -> void:
 	if _source.has_method("phase_complete"):
 		complete = _source.call("phase_complete")
 		surplus = _source.call("surplus")
+	# Confort : ni secousse ni éclair de palier.
+	if Settings.value("calm_shake"):
+		_shake = 0.0
 	_update_view(delta)
+	if Settings.value("calm_flash"):
+		_lens.material.set_shader_parameter("burst", 1.0)
 	for event: Dictionary in _source.call("events"):
 		_show_event(event)
 		happened.emit(event)

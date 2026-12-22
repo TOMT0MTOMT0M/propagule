@@ -12,6 +12,10 @@ const CellHud := preload("res://ui/cell_hud.gd")
 const PauseMenu := preload("res://ui/pause_menu.gd")
 const OptionsMenu := preload("res://ui/options_menu.gd")
 const CystPanel := preload("res://ui/cyst_panel.gd")
+const ComfortMenu := preload("res://ui/comfort_menu.gd")
+const BindingsMenu := preload("res://ui/bindings_menu.gd")
+const Settings := preload("res://ui/settings.gd")
+const Bindings := preload("res://ui/bindings.gd")
 const THEME := preload("res://ui/membrane_theme.tres")
 const MARGIN := 44.0
 const MENU_LEFT := 120.0
@@ -24,7 +28,15 @@ var _hud := CellHud.new()
 var _pause := PauseMenu.new()
 var _options := OptionsMenu.new()
 var _cyst := CystPanel.new()
-var _menus := {&"pause": _pause, &"options": _options, &"editor": _cyst}
+var _comfort := ComfortMenu.new()
+var _keys := BindingsMenu.new()
+var _menus := {
+	&"pause": _pause,
+	&"options": _options,
+	&"editor": _cyst,
+	&"comfort": _comfort,
+	&"keys": _keys,
+}
 ## Écran de jeu de l'âge en cours : `hud` pour la cellule, `shore` pour la créature.
 var _play: StringName = &"hud"
 ## Écran d'où l'on a ouvert les options.
@@ -36,10 +48,12 @@ var _clock := 0.0
 func _init() -> void:
 	layer = 20
 	Fonts.dress(THEME)
+	Bindings.apply()
+	Settings.apply()
 	_root.theme = THEME
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
-	for part: Control in [_hud, _pause, _options, _cyst]:
+	for part: Control in [_hud, _pause, _options, _cyst, _comfort, _keys]:
 		_root.add_child(part)
 	_hud.hide()
 	_pause.resumed.connect(func() -> void: open(_play))
@@ -49,6 +63,10 @@ func _init() -> void:
 	_options.quality_chosen.connect(Membrane.set_quality)
 	_options.scale_chosen.connect(_on_scale_chosen)
 	_options.reduced_chosen.connect(Membrane.set_reduced)
+	_options.comfort_wanted.connect(open.bind(&"comfort"))
+	_options.keys_wanted.connect(_open_keys)
+	_comfort.closed.connect(open.bind(&"options"))
+	_keys.closed.connect(open.bind(&"options"))
 	_cyst.accepted.connect(open.bind(&"hud"))
 	_cyst.cancelled.connect(open.bind(&"hud"))
 
@@ -99,9 +117,9 @@ func open(wanted: StringName) -> void:
 		return
 	if wanted in [&"hud", &"shore"]:
 		_play = wanted
-	if wanted == &"options":
+	if wanted == &"options" and not screen in [&"comfort", &"keys"]:
 		_from = screen
-	for key: StringName in _menus:
+	for key: StringName in _menus.keys():
 		var menu: Colony = _menus[key]
 		if key == wanted:
 			menu.open()
@@ -128,6 +146,8 @@ func _go_back() -> void:
 			open(&"pause")
 		&"options":
 			open(_from)
+		&"comfort", &"keys":
+			open(&"options")
 		_:
 			open(_play)
 
@@ -135,9 +155,7 @@ func _go_back() -> void:
 func _asks_for_cyst(event: InputEvent) -> bool:
 	if screen != &"hud" and screen != &"editor":
 		return false
-	if event is InputEventJoypadButton:
-		return event.pressed and event.button_index == JOY_BUTTON_X
-	return event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_E
+	return event.is_action_pressed("cyst") and not event.is_echo()
 
 
 ## Godot ne lie aucun bouton de manette à « valider » ni à « annuler » par défaut.
@@ -148,6 +166,11 @@ func _learn_pad() -> void:
 		button.button_index = pair[1]
 		if not InputMap.action_has_event(pair[0], button):
 			InputMap.action_add_event(pair[0], button)
+
+
+func _open_keys() -> void:
+	_keys.show_group("shore" if _play == &"shore" else "water")
+	open(&"keys")
 
 
 func _on_scale_chosen(value: float) -> void:
@@ -167,4 +190,6 @@ func _layout() -> void:
 		menu.position.y = roundf((room.y - menu.size.y) * 0.5)
 	_pause.position.x = MENU_LEFT
 	_options.position.x = MENU_LEFT
+	_comfort.position.x = MENU_LEFT
+	_keys.position.x = MENU_LEFT
 	_cyst.position.x = room.x - MARGIN - _cyst.size.x
