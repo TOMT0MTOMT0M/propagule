@@ -16,6 +16,7 @@ else
   UNVERIFIED="$UNVERIFIED gdtoolkit"
 fi
 
+GODOT4_BIN="${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe}"
 if [ -n "${GODOT4_BIN:-}" ]; then
   step "fumée Godot" bash scripts/smoke.sh
 else

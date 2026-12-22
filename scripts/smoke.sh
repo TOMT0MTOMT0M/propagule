@@ -3,7 +3,8 @@
 # on exige « SMOKE: PASS » dans le log et aucune ligne d'erreur.
 set -u
 cd "$(dirname "$0")/.."
-: "${GODOT4_BIN:?GODOT4_BIN doit pointer vers Godot 4.7.2}"
+# Godot 4.8 (ADR 0004). GODOT4_BIN global sert a un autre projet reste en 4.7.2 : on ne le lit pas ici.
+GODOT4_BIN="${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe}"
 SCENE="${1:-res://scenes/smoke.tscn}"
 LOG="out/smoke.log"
 mkdir -p out godot/addons/propagule/bin

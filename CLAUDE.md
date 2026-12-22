@@ -49,7 +49,7 @@ Le jeu est open source sous GPL v3. Règle : **copier d'abord, écrire ensuite.*
 - Tests Rust : `cargo test --workspace`
 - Lint : `cargo clippy --workspace --all-targets -- -D warnings`
 - Formatage : `cargo fmt --all` ; GDScript : `gdformat godot/` et `gdlint godot/`
-- Scène de fumée : `bash scripts/smoke.sh` (demande `GODOT4_BIN`)
+- Scène de fumée : `bash scripts/smoke.sh` (Godot 4.8, voir ADR 0004 ; variable `PROPAGULE_GODOT`)
 - Rendu de contrôle d'un maillage : `python scripts/render_obj.py <obj> <png> <titre>`
 - Capture de rendu : `bash scripts/shot.sh <scène>` (avec fenêtre : `--headless` ne dessine rien)
 - Test réseau : `bash scripts/net-test.sh` (un serveur, deux clients, empreintes d'état comparées)

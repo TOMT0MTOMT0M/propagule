@@ -24,7 +24,7 @@ Du verre épais, arrondi et vivant, posé sur le monde. Chaque élément ressemb
 
 ## Règles techniques
 
-- Godot 4.7.2, Forward+. Nœuds `Control` et shaders `canvas_item`. Un seul shader de verre paramétrable, partagé par tous les éléments.
+- Godot 4.8, Forward+. Nœuds `Control` et shaders `canvas_item`. Un seul shader de verre paramétrable, partagé par tous les éléments.
 - **Budget : toute l'interface coûte moins de 1 ms par image en 1080p sur une RTX 3060 Ti**, mesurée interface affichée puis masquée. Le flou vient d'une seule copie de l'écran (mipmaps ou flou réduit partagé), jamais d'un flou par élément.
 - Trois niveaux de qualité : complet, allégé (sans dispersion ni reflet animé), minimal (voile uni translucide).
 - Aucune règle de jeu : l'interface lit des valeurs et émet des intentions.

@@ -1,6 +1,6 @@
 # PROPAGULE
 
-Jeu original d'évolution, de la cellule aux étoiles (Godot 4.7.2, règles en Rust).
+Jeu original d'évolution, de la cellule aux étoiles (Godot 4.8, règles en Rust).
 Vers l'an 6200, sur la vraie Terre, on choisit où naître et l'on mène sa lignée.
 Aujourd'hui : la phase cellule se joue en solo contre des bots ; le reste est en démonstration.
 Aucun contenu repris d'un autre jeu. Open source sous [GPL v3](LICENSE), emprunts dans [THIRD_PARTY.md](THIRD_PARTY.md).
@@ -10,14 +10,14 @@ Aucun contenu repris d'un autre jeu. Open source sous [GPL v3](LICENSE), emprunt
 Une première fois (et après toute modification du pont Rust), construire et installer la bibliothèque (Git Bash, fenêtres Godot fermées) :
 
 ```bash
-export GODOT4_BIN="T:/tools/godot/Godot_v4.7.2-stable_win64_console.exe"
+export PROPAGULE_GODOT="T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe"
 bash scripts/smoke.sh
 ```
 
 Puis, en PowerShell :
 
 ```powershell
-& "T:\tools\godot\Godot_v4.7.2-stable_win64_console.exe" --path T:\propagule\godot -- --start=play
+& "T:\tools\godot\4.8\Godot_v4.8-stable_win64_console.exe" --path T:\propagule\godot -- --start=play
 ```
 
 `--start=globe` (par défaut) passe par le choix du lieu et l'ouverture ; `--start=opening` commence à l'ouverture.
@@ -38,7 +38,7 @@ Ouverture : Échap, Entrée, Espace ou A pour la passer. Globe : glisser, molett
 ## Scènes de démonstration
 
 ```powershell
-& "T:\tools\godot\Godot_v4.7.2-stable_win64_console.exe" --path T:\propagule\godot res://scenes/locomotion_proof.tscn
+& "T:\tools\godot\4.8\Godot_v4.8-stable_win64_console.exe" --path T:\propagule\godot res://scenes/locomotion_proof.tscn
 ```
 
 | Scène (`godot/scenes/`) | Montre | Touches principales |
@@ -57,7 +57,7 @@ Il y a aussi `abyss_proof`, `audio_proof`, `cell_proof`, `creature_proof`, `glob
 bash scripts/verify.sh
 ```
 
-Rend `VERIFY: PASS`, `FAIL` ou `UNVERIFIED` (outil manquant). Demande `GODOT4_BIN`. Un code de sortie 0 de Godot ne prouve rien.
+Rend `VERIFY: PASS`, `FAIL` ou `UNVERIFIED` (outil manquant). Utilise Godot 4.8 (`PROPAGULE_GODOT`, ADR 0004). Un code de sortie 0 de Godot ne prouve rien.
 
 ## Documentation
 

@@ -9,7 +9,7 @@ description: Expose un type ou une fonction Rust à Godot par la crate godot_bri
 - Le pont est étroit : il lit des `Snapshot`, envoie des `Command`, remet des maillages. Aucune règle de jeu.
 - Le solo passe par le serveur local et le canal mémoire, jamais par un accès direct à l'état.
 - Les conversions en flottants se font ici, à la sortie. La simulation reste en entiers.
-- Versions figées (ADR 0001) : Godot 4.7.2, `godot = "=0.5.6"` avec `api-4-7`.
+- Versions figées (ADR 0001) : Godot 4.8, `godot = "=0.5.6"` avec `api-4-7`.
 
 ## Marche à suivre
 
