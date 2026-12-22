@@ -9,7 +9,7 @@ extends Node3D
 signal dug(force: float)
 signal thrown(force: float)
 
-const SnowMap := preload("snow_map.gd")
+const Trail := preload("res://landscape/trail.gd")
 const Spray := preload("spray.gd")
 const SURFACE := preload("snow_surface.gdshader")
 const COAT := preload("coat.gdshader")
@@ -26,7 +26,8 @@ const THROW_GAP := 0.25
 
 var _stage: Node
 var _land: Node3D
-var _map := SnowMap.new()
+## La carte des traces du paysage, commune à tous les sols.
+var _map: Node
 var _spray := Spray.new()
 var _material := ShaderMaterial.new()
 var _surface := MeshInstance3D.new()
@@ -47,10 +48,11 @@ var _baked := false
 func _init(stage: Node) -> void:
 	_stage = stage
 	_land = stage.land
+	_map = _land.trail.traces
 
 
 func _ready() -> void:
-	add_child(_map)
+	_land.trail.cover = depth_at
 	add_child(_spray)
 	if _stage.options.has("snow"):
 		var state: RefCounted = _land.weather.sky.director.state
@@ -58,8 +60,7 @@ func _ready() -> void:
 	_snapshot()
 	_material.shader = SURFACE
 	_land.ground.bind(_material)
-	_material.set_shader_parameter("carve", _map.texture)
-	_material.set_shader_parameter("carve_size", SnowMap.SIZE)
+	_land.trail.bind(_material)
 	_surface.mesh = _grid()
 	_surface.material_override = _material
 	_surface.custom_aabb = AABB(Vector3(-HALF, -40.0, -HALF), Vector3(HALF * 2.0, 120.0, HALF * 2.0))
@@ -72,6 +73,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_land.trail.cover = Callable()
 	if _task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
@@ -207,7 +209,9 @@ func _process(delta: float) -> void:
 	_quiet -= delta
 	if state.snow_depth > 0.0 or state.snowfall > 0.0:
 		_need_field(state.snow_depth > 0.002)
-	_bend_grass()
+	# La rive n'inscrit pas encore ses corps elle-même (sans effet s'ils le sont déjà).
+	_land.trail.add_body(_stage.player)
+	_land.trail.add_body(_stage.hunter)
 	_surface.visible = on
 	_spray.visible = on
 	# Ni manteau ni chute : rien ne se calcule, la carte des traces dort.
@@ -223,12 +227,9 @@ func _process(delta: float) -> void:
 	_material.set_shader_parameter("snow_patch", patch)
 	for ground: ShaderMaterial in [_land.ground.near_material, _land.ground.far_material]:
 		ground.set_shader_parameter("snow_patch", patch)
-	for body: Node3D in [_stage.player, _stage.hunter]:
+	for body: Node3D in _land.trail.bodies():
 		_body(body, state, delta)
-	# La neige qui tombe recomble ; un redoux efface plus vite.
-	var fill: float = (state.snowfall * 0.0060 + maxf(state.temperature, 0.0) * 0.0006) * delta
 	if on:
-		_map.advance(at, fill)
 		_spray.advance(delta, state.wind())
 
 
@@ -242,15 +243,7 @@ func _sleep() -> void:
 		for part: MeshInstance3D in held.skins:
 			if is_instance_valid(part):
 				part.material_overlay = null
-	_map.forget()
-
-
-## La même marche couche l'herbe et marque la terre meuble (carte du paysage).
-func _bend_grass() -> void:
-	for body: Node3D in [_stage.player, _stage.hunter]:
-		var able = body.motor
-		if able.speed > 0.2 and able.air != body.Motor.Air.FLIGHT and not able.swimming:
-			_land.trail.body(able.position, able.heading + PI, body.plan.hip_height * 0.55, 0.6)
+	_map.clear()
 
 
 ## Ce qu'on retient d'un corps d'une image à l'autre.
@@ -277,7 +270,7 @@ func _memory(body: Node3D) -> Dictionary:
 		"feet": {},
 		"bones": {},
 	}
-	body.rig.footfall.connect(_on_step.bind(body))
+	Trail.listen(body, _on_step)
 	_bodies[body] = held
 	return held
 
@@ -297,7 +290,7 @@ func _body(body: Node3D, state: RefCounted, delta: float) -> void:
 	held.lift = lerpf(held.lift, lift, 1.0 - exp(-9.0 * delta))
 	body.position.y += held.lift
 	var airborne: bool = able.air == body.Motor.Air.FLIGHT
-	if _stage.player.motor.position.distance_to(at) > SnowMap.SIZE * 0.45:
+	if not _map.covers(at):
 		held.air = airborne
 		return
 	var snowy := depth > 0.025

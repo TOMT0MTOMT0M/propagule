@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
 #include "ground.gdshaderinc"
-#include "trail.gdshaderinc"
+#include "traces.gdshaderinc"
 #include "res://snow/snow_field.gdshaderinc"
 #include "tiling.gdshaderinc"
 
@@ -13,7 +13,7 @@ uniform float hole_half = 0.0;
 uniform float grass_reach = 120.0;
 uniform float fine_grain = 0.0; // grains et micro-relief, petites créatures seulement
 uniform vec4 walker = vec4(0.0, 0.0, 0.0, 0.17); // position et demi-longueur de la créature
-uniform float print_depth = 0.012;
+uniform float site_ash = 0.0; // part de cendre au sol, de 0 à 1 ; aucun lieu n'en montre encore
 
 varying vec3 world;
 
@@ -69,6 +69,7 @@ void fragment() {
 	float rough = 0.95;
 	float ao = mix(0.45, 1.0, b.z);
 	float tracked = 0.0;
+	float seep = 0.0; // eau au fond des empreintes
 	if (far_ground) {
 		// Au loin : teintes de couverture, le détail vient des arbres et de la brume.
 		float grain = texture(layers, vec3(world.xz * 0.013, 2.0)).a;
@@ -100,6 +101,7 @@ void fragment() {
 		float rough_sum = 0.0;
 		float ao_sum = 0.0;
 		float total = 0.0;
+		float part[5] = float[5](0.0, 0.0, 0.0, 0.0, 0.0);
 		// Mélange par hauteur : les galets percent le limon au lieu de s'y fondre.
 		Skin skins[5];
 		vec3 bumps[5];
@@ -169,6 +171,7 @@ void fragment() {
 		for (int i = 0; i < 5; i++) {
 			if (w[i] > 0.02) {
 				float k = max(w[i] - top + 0.16, 0.0);
+				part[i] = k;
 				color_sum += skins[i].color * k;
 				bump_sum += bumps[i] * k;
 				rough_sum += skins[i].rough * k;
@@ -230,27 +233,68 @@ void fragment() {
 		float ragged = tone_noise(world.xz * 1.7) * 0.65 + tone_noise(world.xz * 6.3) * 0.35;
 		float wet = 1.0 - smoothstep(0.02, 0.08 + 0.34 * ragged, over);
 		wet = max(wet, smoothstep(0.75, 1.0, damp) * 0.45);
-		// Empreintes : creux, bourrelet, terre retournée ; l'eau remonte au fond près de la rive.
-		float held = trail_mask(world.xz);
+		float ash = site_ash * smoothstep(1.0, 0.5, length(b.xy)) * smoothstep(0.05, 0.2, over);
+		if (ash > 0.0) {
+			color = mix(color, vec3(0.034, 0.033, 0.034) * (0.8 + 0.4 * tone_noise(world.xz * 11.0)), ash);
+			rough = mix(rough, 1.0, ash);
+		}
+		// Traces : la même carte pour tous les sols, chaque matière en garde sa part.
+		float held = traces_mask(world.xz) * smoothstep(34.0, 22.0, dist);
 		if (held > 0.0) {
-			float px = trail_frame.z / 1024.0;
-			vec2 at = world.xz / trail_frame.z;
-			vec2 e = vec2(1.0 / 1024.0, 0.0);
-			vec4 mark = texture(trail, at);
-			vec2 g = vec2(texture(trail, at + e.xy).r - texture(trail, at - e.xy).r, texture(trail, at + e.yx).r - texture(trail, at - e.yx).r);
-			float soft = clamp(w[4] * 2.2 + wet * 0.8 + (1.0 - grass) * 0.25 + damp * 0.3, 0.30, 1.0) * held;
-			n = normalize(n + vec3(g.x, 0.0, g.y) * soft * print_depth / (2.0 * px));
-			float deep = clamp(mark.r, 0.0, 1.0) * soft;
-			float rim = clamp(-mark.r, 0.0, 1.0) * soft;
-			tracked = deep;
-			color *= 1.0 - 0.45 * deep + 0.55 * rim;
-			rough = mix(rough, 0.55, deep);
-			ao *= 1.0 - 0.3 * deep;
-			float pool = deep * smoothstep(0.34, 0.08, over);
-			wet = max(wet, pool);
-			n = normalize(mix(n, vec3(0.0, 1.0, 0.0), pool * 0.6));
-			// Herbe foulée : le sol s'éclaircit entre les brins couchés.
-			ao = mix(ao, max(ao, 0.8), mark.g * held * 0.4);
+			vec2 at = world.xz;
+			float age = traces_at(at).a;
+			float soaked = max(smoothstep(0.42, 0.10, over), wx_wetness);
+			float moss = part[1] / total;
+			float pebbles = part[3] / total;
+			float sand = part[4] * (1.0 - soaked) / total;
+			float mud = part[4] * soaked / total;
+			vec3 kept = trace_kept(TRACE_SOIL, age) * part[0] / total + trace_kept(TRACE_MOSS, age) * moss
+					+ trace_kept(TRACE_STONE, age) * part[2] / total + trace_kept(TRACE_PEBBLE, age) * pebbles
+					+ trace_kept(TRACE_SAND, age) * sand + trace_kept(TRACE_MUD, age) * mud;
+			kept = mix(kept, trace_kept(TRACE_ASH, age), ash);
+			// Les bords s'éboulent : la matière meuble mord sur le trait.
+			float loose = 0.005 + 0.010 * (sand + ash + pebbles);
+			at += (vec2(tone_noise(at * 47.0), tone_noise(at * 47.0 + 9.0)) - 0.5) * 2.0 * loose;
+			// Le regard descend dans le creux : sa paroi proche cache le fond.
+			if (trace_relief && dist < 9.0 && kept.x > 0.02) {
+				const float FLOOR = 0.07;
+				vec3 look = normalize(world - CAMERA_POSITION_WORLD);
+				vec2 slide = look.xz / max(-look.y, 0.25) * FLOOR / 7.0 * smoothstep(9.0, 6.0, dist);
+				float above = traces_at(at).r * kept.x; // du regard au fond
+				for (int i = 1; i <= 7; i++) {
+					float below = traces_at(at + slide).r * kept.x - FLOOR * float(i) / 7.0;
+					if (below < 0.0) {
+						at += slide * above / (above - below + 1e-5);
+						break;
+					}
+					above = below;
+					at += slide;
+				}
+			}
+			vec4 mark = traces_at(at);
+			float reach = 0.011 + 0.010 * moss;
+			vec2 e = vec2(reach, 0.0);
+			vec2 east = traces_at(at + e.xy).rg;
+			vec2 west = traces_at(at - e.xy).rg;
+			vec2 south = traces_at(at + e.yx).rg;
+			vec2 north = traces_at(at - e.yx).rg;
+			vec2 lift = vec2(-kept.x, kept.y);
+			vec2 slope = vec2(dot(east - west, lift), dot(south - north, lift)) / (2.0 * reach) * held;
+			slope *= min(1.0, mix(1.6, 0.8, moss) / (length(slope) + 1e-4));
+			float deep = mark.r * kept.x * held;
+			float rim = smoothstep(0.001, 0.008, mark.g * kept.y * held);
+			float packed = mark.b * held;
+			float sunk = smoothstep(0.004, 0.030, deep);
+			tracked = sunk;
+			// Fond tassé, plus lisse que le sol autour ; lèvre de matière retournée, plus claire à sec.
+			n = normalize(mix(n, base, packed * (0.7 + 0.2 * mud) * (1.0 - pebbles)) - vec3(slope.x, 0.0, slope.y));
+			color *= mix(1.0, kept.z, packed) * (1.0 + 0.40 * rim * (1.0 - 0.6 * soaked));
+			ao *= 1.0 - 0.4 * sunk;
+			// Boue : parois et lèvres luisantes, et l'eau remonte au fond.
+			float slick = mud * max(sunk, rim);
+			rough = mix(rough, 0.30, slick * 0.8);
+			wet = max(wet, slick * 0.6);
+			seep = mud * smoothstep(0.022, 0.034, deep) * max(smoothstep(0.30, 0.10, over), wx_puddle);
 		}
 		color *= mix(1.0, 0.55, wet);
 		// Film d'eau : presque un miroir juste au-dessus de la ligne, puis de moins en moins.
@@ -264,14 +308,17 @@ void fragment() {
 	rough = mix(rough, 0.35, wx_wetness * 0.65);
 	rough = max(rough, 0.45 * wx_wetness);
 	float splat = 0.0;
-	float standing = 0.0;
+	float standing = seep;
+	color *= mix(1.0, 0.45, seep);
+	rough = mix(rough, 0.06, seep);
+	n = normalize(mix(n, vec3(0.0, 1.0, 0.0), seep));
 	// Impacts sur le sol mouillé, hors des flaques : petits éclats de ronds, au près seulement.
 	if (!far_ground && wx_rain > 0.01 && dist < 14.0) {
 		splat = smoothstep(0.4, 1.0, length(rain_rings(world.xz * 3.3 + 2.0, TIME * 1.3, wx_rain * 0.7))) * smoothstep(14.0, 4.0, dist) * 0.85;
 	}
 	if (!far_ground && wx_puddle > 0.001 && over > 0.0) {
 		float pool = puddle_at(world.xz, b.xy, over, tracked);
-		standing = pool;
+		standing = max(standing, pool);
 		if (pool > 0.0) {
 			vec3 still = vec3(0.0, 1.0, 0.0);
 			if (wx_rain > 0.01 && dist < 14.0) {

@@ -1,16 +1,14 @@
 shader_type spatial;
 render_mode cull_back;
 // La surface de la neige, près de la créature : une grille fine posée sur le terrain, haute de
-// l'épaisseur du manteau, creusée et relevée par la carte de déformation (snow_map.gd).
+// l'épaisseur du manteau, creusée et relevée par la carte des traces (landscape/traces.gd).
 
 #include "res://landscape/shaders/ground.gdshaderinc"
 #include "res://landscape/shaders/cloud_light.gdshaderinc"
 #include "snow_field.gdshaderinc"
+#include "res://landscape/shaders/traces.gdshaderinc"
 
 global uniform float wx_snowfall;
-
-uniform sampler2D carve : filter_linear, repeat_enable; // r creux (m), g bourrelet (m), b tassement
-uniform float carve_size = 20.0;
 
 varying vec3 world;
 varying flat float mesh_half;
@@ -19,13 +17,14 @@ varying float glint;
 
 // Lue en cinq points : la grille (3 cm) ne fait plus de dents de scie sur les parois.
 vec3 marks(vec2 w) {
-	vec2 k = abs(w - snow_patch.xy) / (carve_size * 0.5);
-	float m = smoothstep(0.98, 0.88, max(k.x, k.y));
-	vec2 uv = w / carve_size;
-	vec2 e = vec2(0.022 / carve_size, 0.0);
-	vec3 sum = textureLod(carve, uv, 0.0).rgb * 2.0;
-	sum += textureLod(carve, uv + e.xy, 0.0).rgb + textureLod(carve, uv - e.xy, 0.0).rgb;
-	sum += textureLod(carve, uv + e.yx, 0.0).rgb + textureLod(carve, uv - e.yx, 0.0).rgb;
+	float m = traces_mask(w);
+	if (m <= 0.0) {
+		return vec3(0.0);
+	}
+	const vec2 e = vec2(0.022, 0.0);
+	vec3 sum = traces_at(w).rgb * 2.0;
+	sum += traces_at(w + e.xy).rgb + traces_at(w - e.xy).rgb;
+	sum += traces_at(w + e.yx).rgb + traces_at(w - e.yx).rgb;
 	return sum / 6.0 * m;
 }
 
