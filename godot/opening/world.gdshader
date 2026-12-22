@@ -14,7 +14,8 @@ vec3 stars(vec3 rd, float px) {
 	uint h = cell_hash(ivec3(ivec2(floor(q)), side));
 	vec4 luck = vec4(uvec4(h, h >> 8u, h >> 16u, h >> 24u) & uvec4(255u)) / 255.0;
 	float d = length(fract(q) - 0.2 - 0.6 * luck.xy) / 90.0 / px;
-	float power = pow(luck.z, 9.0) * 1.6 + 0.02;
+	// Exposée pour la Terre éclairée, la nuit n'en montre presque pas.
+	float power = pow(luck.z, 12.0) * 0.22 + 0.001;
 	return mix(vec3(1.0, 0.80, 0.62), vec3(0.72, 0.84, 1.0), luck.w) * power * exp(-d * d * 1.1);
 }
 

@@ -41,7 +41,7 @@ const FLIGHT: Array[Array] = [
 ## Début, fin, texte. Trois lignes, pas une de plus.
 const LINES: Array[Array] = [
 	[4.0, 8.5, "La Terre, longtemps après 2200."],
-	[10.5, 15.5, "Plus aucune lumière. L'eau, elle, est restée."],
+	[9.4, 17.2, "Plus aucune lumière. L'eau, elle, est restée."],
 	[48.6, 53.2, "Dans une seule goutte, quelque chose attend."],
 ]
 ## Secondes, distance au centre de la goutte, en rayons : on y entre à 1.
@@ -203,10 +203,10 @@ func _setup_caption() -> void:
 	_caption.add_theme_font_override("font", _caption_font)
 	_caption.add_theme_color_override("font_color", Color(0.96, 0.97, 0.95))
 	# Une ombre diffuse suffit à la lecture : aucun bandeau derrière le texte.
-	_caption.add_theme_color_override("font_shadow_color", Color(0.0, 0.02, 0.03, 0.14))
+	_caption.add_theme_color_override("font_shadow_color", Color(0.0, 0.02, 0.03, 0.34))
 	_caption.add_theme_constant_override("shadow_offset_x", 0)
 	_caption.add_theme_constant_override("shadow_offset_y", 2)
-	_caption.add_theme_constant_override("shadow_outline_size", 16)
+	_caption.add_theme_constant_override("shadow_outline_size", 20)
 	add_child(_caption)
 
 
@@ -252,7 +252,8 @@ func _apply() -> void:
 	)
 	_drop.visible = time < HAND_OVER_AT + 0.3
 	_game.visible = not _drop.visible
-	if time >= 44.0:
+	# La cellule n'apparaît qu'à 48,2 s : inutile de la dessiner bien avant.
+	if time >= 47.6:
 		_pond.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_show_caption(screen)
 
@@ -262,7 +263,7 @@ func _apply() -> void:
 ## La cible garde sa taille : la réallouer en plein vol ferait un à-coup.
 func _size_world(screen: Vector2) -> void:
 	var part := 1.0
-	if time > 43.5:
+	if time > 41.8:
 		part = 0.5
 	elif time > 23.0:
 		part = 0.67
@@ -281,7 +282,8 @@ func _feed_drop() -> void:
 	var values := {
 		"drop_far": drop_far,
 		"drop_aim": Vector2(0.16, 0.05) * (1.0 - smoothstep(41.0, 45.5, time)),
-		"bokeh": 0.030 * smoothstep(40.5, 44.0, time),
+		# Une fois dans la goutte, le point revient sur le paysage.
+		"bokeh": 0.030 * smoothstep(40.5, 44.0, time) * (1.0 - smoothstep(44.8, 46.0, time)),
 		"micro": smoothstep(46.2, 48.0, time),
 		"zoom": 9.0 * smoothstep(43.0, 53.6, time) + 0.12 * (time - 43.0),
 		"cell_scale": pow(2.0, -3.4 * (1.0 - scale_in)),
@@ -396,6 +398,10 @@ func _free_waves() -> void:
 func _measure() -> void:
 	var spent := 0.0
 	for viewport: Viewport in [get_viewport(), _pond, _far]:
+		# Une cible à l'arrêt garde sa dernière mesure : ne pas la recompter.
+		var target := viewport as SubViewport
+		if target != null and target.render_target_update_mode != SubViewport.UPDATE_ALWAYS:
+			continue
 		spent += RenderingServer.viewport_get_measured_render_time_gpu(viewport.get_viewport_rid())
 	for act: String in ACTS:
 		if time < ACTS[act]:

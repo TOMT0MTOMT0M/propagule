@@ -114,11 +114,14 @@ vec3 blurred(vec2 uv, float radius, vec2 px) {
 		}
 		return smoothed_edges(uv, sum / total);
 	}
+	vec2 cell4 = mod(floor(uv / px), 2.0);
+	float turn = (cell4.x * 2.0 + cell4.y) * 0.6;
 	vec3 sum = vec3(0.0);
 	float total = 0.0;
-	for (int i = 0; i < 90; i++) {
-		float a = float(i) * 2.39996;
-		float r = sqrt((float(i) + 0.5) / 90.0) * radius;
+	for (int i = 0; i < 64; i++) {
+		// Spirale tournée d'un pixel à l'autre : la mosaïque se fond dans le grain.
+		float a = float(i) * 2.39996 + turn;
+		float r = sqrt((float(i) + 0.5) / 64.0) * radius;
 		vec3 c = fetch(uv + vec2(cos(a) * px.x / px.y, sin(a)) * r);
 		// Les points brillants l'emportent, comme dans un vrai objectif.
 		float w = 0.15 + pow(max(c.r, max(c.g, c.b)), 5.0) * 2.5;
@@ -196,7 +199,12 @@ vec3 inside(vec2 at, vec3 seen_through) {
 }
 
 // Une goutte : ce qu'elle réfracte (le paysage renversé) et ce qu'elle reflète.
-vec4 bead(vec3 rd, vec3 mid, float wobble, bool fine, vec2 at) {
+// `around` : le décor derrière la goutte, qu'on voit droit une fois qu'on y entre.
+vec4 bead(vec3 rd, vec3 mid, float wobble, float squash, bool fine, vec2 at, vec3 around) {
+	// Une goutte en vol est un peu aplatie ; de tout près, on la laisse ronde.
+	vec3 flatten = vec3(1.0, 1.0 + squash * smoothstep(1.3, 2.8, length(mid)), 1.0);
+	mid *= flatten;
+	rd = normalize(rd * flatten);
 	float b = dot(rd, mid);
 	float far = length(mid);
 	float disc = 1.0 - dot(mid - rd * b, mid - rd * b);
@@ -227,6 +235,11 @@ vec4 bead(vec3 rd, vec3 mid, float wobble, bool fine, vec2 at) {
 		mirror = normalize(mirror);
 		vec3 sky = air(vec3(0.0, 0.002, 0.0), mirror, 1e6, 4, unused) + sun_disc(mirror) * 0.4;
 		color = develop(sky) * bounce;
+		if (fine) {
+			// L'éclat du soleil : un point vif et son halo, près du bord.
+			float aim = dot(view_basis * reflect(rd, n), sun_dir) - 1.0;
+			color += vec3(1.0, 0.92, 0.76) * (exp(aim * 700.0) * 0.9 + exp(aim * 40.0) * 0.10);
+		}
 	}
 	vec3 rel = p - mid;
 	float go = -dot(rel, dir) + sqrt(max(pow(dot(rel, dir), 2.0) - dot(rel, rel) + 1.0, 0.0));
@@ -238,17 +251,15 @@ vec4 bead(vec3 rd, vec3 mid, float wobble, bool fine, vec2 at) {
 	vec3 seen = vec3(0.5);
 	if (micro < 0.999) {
 		// Tout près, l'image renversée passerait par le foyer de la goutte (une tache sombre
-		// au centre) : elle se fond avant dans la vue droite, celle qu'on a une fois dedans.
-		float upright = fine ? 1.0 - smoothstep(1.9, 2.9, far) : 0.0;
-		seen = vec3(0.0);
+		// au centre) : elle se fond avant dans le décor hors du point, qui n'a aucun contour
+		// à dédoubler, puis le point se refait dessus.
+		float upright = fine ? 1.0 - smoothstep(2.2, 2.9, far) : 0.0;
+		seen = around;
 		if (upright < 1.0) {
-			seen += develop(world(cam, normalize(view_basis * outward), fine ? 0.004 : 0.03, 0.5, false)) * (1.0 - upright);
+			vec3 turned = develop(world(cam, normalize(view_basis * outward), fine ? 0.004 : 0.03, 0.5, false));
+			// L'eau prend un peu de lumière et de couleur.
+			seen = mix(turned * vec3(0.90, 0.88, 0.85) + vec3(0.012, 0.022, 0.026), around, upright);
 		}
-		if (upright > 0.0) {
-			seen += develop(world(cam, normalize(view_basis * rd), 0.004, 0.5, false)) * upright;
-		}
-		// L'eau prend un peu de lumière et de couleur.
-		seen = seen * vec3(0.90, 0.88, 0.85) + vec3(0.012, 0.022, 0.026);
 	}
 	color += (fine ? inside(at, seen) : seen) * (1.0 - bounce);
 	return vec4(color, edge);
@@ -261,6 +272,7 @@ void fragment() {
 	vec3 color;
 	if (micro < 0.999) {
 		color = blurred(UV, bokeh, px);
+		vec3 around = color;
 		vec3 rd = normalize(vec3(at.x * 2.0 * tan_half, -at.y * 2.0 * tan_half, -1.0));
 		if (drop_far < 350.0) {
 			vec3 hero = normalize(vec3(drop_aim, -1.0)) * drop_far;
@@ -274,10 +286,10 @@ void fragment() {
 				if (-mid.z < 2.0 || dot(rd, normalize(mid)) < 0.9) {
 					continue;
 				}
-				vec4 small = bead(rd, mid, 0.05, false, at);
+				vec4 small = bead(rd, mid, 0.03 + 0.11 * abs(luck.y), 0.04 + 0.16 * abs(luck.x), false, at, around);
 				color = mix(color, small.rgb, small.a * (1.0 - smoothstep(120.0, 350.0, drop_far)));
 			}
-			vec4 big = bead(rd, hero, 0.035 * smoothstep(1.0, 3.0, drop_far), true, at);
+			vec4 big = bead(rd, hero, 0.035 * smoothstep(1.0, 3.0, drop_far), 0.045, true, at, around);
 			color = mix(color, big.rgb, big.a);
 		}
 	} else {
@@ -313,7 +325,7 @@ void fragment() {
 		color += ring * vec3(0.16, 0.14, 0.08);
 	}
 	float film = 1.0 - smoothstep(0.4, 1.0, cell_seen);
-	color *= 1.0 - 0.34 * film * smoothstep(0.22, 1.1, dot(at, at));
+	color *= 1.0 - 0.18 * film * smoothstep(0.22, 1.1, dot(at, at));
 	color += (hash_px(FRAGCOORD.xy + fract(clock * 7.13) * 91.0) - 0.5) * 0.022 * film;
 	COLOR = vec4(color * fade, 1.0);
 }

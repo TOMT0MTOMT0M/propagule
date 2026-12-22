@@ -558,6 +558,10 @@ vec3 water_color(vec3 p, vec3 rd, vec3 up, float foot, float bed, vec3 lit, bool
 	float rough = 0.13;
 	float foam = 0.0;
 	vec3 n = up;
+	if (foot >= 0.03) {
+		float open_sea = smoothstep(0.03, 2.0, foot);
+		rough += open_sea * (0.11 + 0.10 * noise3(p / 240.0) + 0.05 * noise3(p / 61.0));
+	}
 	if (foot < 0.03) {
 		float spread = foot * 1000.0 * (1.0 + 0.25 / max(-rd.y, 0.05));
 		float coarse;
@@ -568,7 +572,8 @@ vec3 water_color(vec3 p, vec3 rd, vec3 up, float foot, float bed, vec3 lit, bool
 			float close = 1.0 - smoothstep(0.4, 6.0, spread);
 			float scatter = 0.022;
 			vec3 slope = swell_slope(p.xz * 1000.0, spread * 0.6, scatter);
-			foam = clamp(slope.z * 0.8, 0.0, 1.0) * close;
+			float lace = smoothstep(0.05, 0.45, abs(noise2(p.xz * 1000.0 / 0.11)));
+			foam = clamp(slope.z * 0.8 - 0.2, 0.0, 1.0) * close * lace * 0.7;
 			wind = normalize(mix(wind, normalize(vec3(-slope.x, 1.0, -slope.y)), close));
 			rough = mix(coarse, scatter, close);
 		}
@@ -587,7 +592,10 @@ vec3 water_color(vec3 p, vec3 rd, vec3 up, float foot, float bed, vec3 lit, bool
 		body = mix(body, floor_color * 0.55, exp(-deep * vec3(0.62, 0.26, 0.23)));
 	}
 	vec3 sky = vec3(0.12, 0.18, 0.27) * (0.25 + lit);
-	if (fine) {
+	if (!fine) {
+		vec3 unused;
+		sky = air(vec3(0.0, 0.002, 0.0), bounce, 1e6, 3, unused);
+	} else {
 		vec3 unused;
 		sky = air(vec3(0.0, 0.002, 0.0), bounce, 1e6, 5, unused);
 		vec3 rn;
@@ -655,7 +663,7 @@ vec3 world(vec3 ro, vec3 rd, float foot_angle, float dither, bool fine) {
 		float s = 0.0004;
 		float last_s = s;
 		float limit = min(t, 50.0);
-		int tries = fine ? 130 : 34;
+		int tries = fine ? 130 : 56;
 		for (int i = 0; i < tries; i++) {
 			vec3 q = ro + rd * s;
 			if (s > limit || (q.y > 2.2 && rd.y > 0.0)) {
@@ -747,10 +755,18 @@ vec3 world(vec3 ro, vec3 rd, float foot_angle, float dither, bool fine) {
 		vec3 color_far = vec3(0.0);
 		vec3 n = up;
 		float side = 0.0;
+		float shore = 1.0; // part de terre dans le pixel
 		if (!low) {
 			vec4 photo = earth_at(p, foot);
 			h = land_far(p, foot, photo.a);
-			if (h > 0.0) {
+			// La côte se découpe sur un relief moins fin que celui de l'ombrage : à l'échelle
+			// d'un pixel, ses dentelures dessinaient des marches.
+			float coast_h = land_far(p, foot * 3.5, photo.a);
+			float steep = abs(earth_at(p + toward * e, foot).a - photo.a);
+			steep += abs(earth_at(p + cross(up, toward) * e, foot).a - photo.a);
+			float blend = clamp(steep * 2.2 + foot * 0.006, 0.02, 0.35);
+			shore = smoothstep(-blend, blend, coast_h);
+			if (shore > 0.0) {
 				float ahead = land_far(p + toward * e, foot, photo.a);
 				// En descendant, le soleil rasant creuse le relief.
 				side = dot(up, sun_dir) - (ahead - h) / e * (0.7 + 2.3 * middle(ro.y));
@@ -785,13 +801,22 @@ vec3 world(vec3 ro, vec3 rd, float foot_angle, float dither, bool fine) {
 			float open = kind == 0 ? 1.0 : clamp(0.35 + lift * 190.0, 0.35, 1.0);
 			vec3 sky = vec3(0.42, 0.52, 0.70) * (0.10 + 0.75 * lit.g) * (0.55 + 0.45 * n.y) * open;
 			color = base * (lit * 5.5 * max(dot(n, sun_dir), 0.0) * shade + sky);
+			if (kind == 2) {
+				float crest = smoothstep(0.0015, 0.0085, lift);
+				color *= 0.55 + 0.75 * crest;
+				// La lumière traverse le haut des couronnes.
+				color += base * vec3(1.15, 1.25, 0.6) * (lit * 2.6 + 0.12) * crest * crest;
+			}
 			// Contre-jour : le bord des feuillages et des herbes s'allume.
 			float back = pow(max(dot(rd, sun_dir), 0.0), 4.0) * pow(1.0 - max(-dot(rd, n), 0.0), 2.0);
 			color += base * lit * back * shade * (kind == 2 ? 7.0 : 2.5);
 			float mirror = wet * (0.04 + 0.7 * pow(1.0 - max(-dot(rd, up), 0.0), 5.0));
 			color += (vec3(0.45, 0.42, 0.38) * lit + 0.05) * mirror;
-		} else if (!low && h > 0.0) {
+		} else if (!low && shore > 0.0) {
 			color = color_far * (lit * 5.5 * max(side, 0.0) + vec3(0.30, 0.38, 0.52) * (0.05 + 0.9 * lit.g));
+			if (shore < 1.0) {
+				color = mix(water_color(p, rd, up, foot, min(h, 0.0), lit, false), color, shore);
+			}
 		} else {
 			color = water_color(p, rd, up, foot, h, lit, fine && low);
 		}
