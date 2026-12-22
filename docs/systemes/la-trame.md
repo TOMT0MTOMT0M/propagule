@@ -2,7 +2,7 @@
 
 État au 22/12/2026. Commits `1aa32e4`, `5f44470`. Règle : [spec 011](../specs/011-la-trame-editeur-de-creature.md), section « Finitions des règles » pour les prix.
 
-**L'écran (`godot/editor/trame*`) est en cours, pas commité. Le joueur n'y a pas encore accès.**
+**L'écran (`godot/editor/trame*`) est écrit (tranche 1), pas commité, pas encore branché dans le jeu : le joueur n'y a pas accès.** Voir « L'écran ».
 
 ## Ce que ça fait (règles)
 
@@ -26,8 +26,55 @@
 
 ## Limites et non vérifié
 
-- `pont.md` note P16 et P18 pas encore dans la DLL (à vérifier).
+- DLL du 22/12 à 13 h 48 : P16 répond (`budget`, `leanings`, `price`, `upkeep`, `accept`, `sharpen`, `cell_life`), avec les anciens prix ; `spare` (P18) absente.
 - Le sens offert n'est lu par aucune règle.
 - Charpente (plan, proportions), œil à fleur d'eau, angle mort sous le museau : pas faits.
-- Les prix de repli de `godot/editor/trame_rules.gd` (non commité) étaient à remettre au pas.
 - Jamais joué. Valeurs provisoires.
+
+## L'écran
+
+Régime, bouche et yeux sur le corps hérité, qui est montré vivant et recomposé à chaque geste.
+
+### Fichiers (`godot/editor/`)
+
+- `trame.gd` : l'écran (commandes, cartes, signaux).
+- `trame_rules.gd` : seule porte vers les règles ; `trame_stage.gd` (créature, caméra, champ de vue au sol), `trame_water.gdshader` ; `trame_card.gd`, `trame_readout.gd` (sens), `trame_cloth.gd` (étoffe), `trame_marks.gd` (lignes et point).
+- `trame_proof.tscn` / `.gd` : scène d'essai.
+
+### Lancer la scène d'essai
+
+`godot --path godot res://editor/trame_proof.tscn` se joue. Après `--` : `--case=open|side|front|mouth|refuse|input|perf`, `--budget=70` (étoffe forcée), `--site=<clé>`, `--pad`. Captures : `bash scripts/shot.sh editor/trame_proof.tscn <png> 7 2500`, avec `SHOT_ARGS="--case=..."`. La peau pousse dans un fil : il faut plus de 1 000 images.
+
+### Ce que `game.gd` doit appeler
+
+```gdscript
+var life: Dictionary = bridge.cell_life()  # avant de fermer la partie de la cellule
+life["cell"] = bridge.lineage()["recipe"]
+var trame := preload("res://editor/trame.gd").new()
+add_child(trame)  # dans un CanvasLayer, plein écran
+trame.composed.connect(_on_composed)
+trame.cancelled.connect(_on_cancelled)
+trame.open(life, site_key)  # "" : aucun lieu
+```
+
+- `composed(choices)` : `diet`, `mouth`, `mouth_size`, `eyes`, `eyes_size`, `eye_pairs` (forme de `TrameSim.choices()`), `bytes` (32 octets) et `recipe` (le corps). « Garder le corps hérité » l'émet aussi, avec le régime offert.
+- `cancelled` : Échap ou B. L'appelant libère l'écran dans les deux cas.
+- Pour la rive (pas fait par l'écran) : passer `recipe` comme corps (`state["body"]`, en base64) ; après chaque `ShoreSim.begin`, `set_build` avec les sens aiguisés (`TrameSim.sharpen`), `upkeep`, les nids et la charogne ; `stock(TrameSim.spare(budget, price))` sur une partie neuve.
+
+### Replis sans pont
+
+`trame_rules.gd` appelle `TrameSim` si la méthode existe, sinon applique une copie provisoire des règles (prix 16 / 18 / 18 / 16, `spare` 0 à 15). Avec la DLL actuelle, les prix affichés sont ceux de la DLL (anciens) et `spare` vient du repli. La clé `budget` de `life` force l'étoffe (essais). Retirer les replis quand la DLL est à jour.
+
+### Commandes
+
+A / E : geste ; glisser ou ZQSD : point ; molette ou flèches : taille ; clic droit : tourner ; R : corps hérité ; « agir » ou le bouton « Inspirer » tenu 3 s : sortir. Manette : LB / RB, stick gauche, croix, stick droit, X bref (hérité) ou tenu (inspirer), B (retour).
+
+### Limites et non vérifié
+
+- Vérifié par événements simulés (manette, clavier, un clic) ; pas avec une vraie manette, ni le glisser continu, ni la molette, ni le clic droit, ni des touches réassignées.
+- Le corps met environ 3 s à se refaire après un choix (les sens changent tout de suite).
+- Pas d'animation de construction ni de fondu ; pas de charpente. Les choix ne sont pas sauvegardés.
+- Le son de la Trame est branché (`open`, `gesture`, `refuse`, `close`), pas écouté.
+- Coût GPU de l'interface mesuré une fois : environ 0,35 ms (machine partagée avec d'autres fenêtres Godot, à refaire).
+- `verify.sh` et `smoke.sh` pas lancés. Pas essayé hors 1920x1080.
+

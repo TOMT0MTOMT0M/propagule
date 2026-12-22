@@ -1,0 +1,149 @@
+extends RefCounted
+## Règles de la Trame vues par l'écran. Chaque réponse vient du pont (`TrameSim`) dès que la DLL a
+## la méthode ; sinon d'une VALEUR PROVISOIRE, copie à la main de `core_sim/src/trame.rs`, à retirer
+## quand la DLL du pont P16 est chargée. L'écran ne lit que ce fichier.
+
+## Toutes les clés que le pont attend d'un vécu (`PropaguleBridge.cell_life()`).
+const LIFE := {
+	"tier": 6,
+	"surplus": false,
+	"reserves": 0,
+	"grain_matter": 0,
+	"prey_matter": 0,
+	"retort": false,
+	"ember": false,
+	"fled": 0,
+	"sought": 0,
+	"charged": 0,
+}
+## VALEURS PROVISOIRES (miroir de `core_sim/src/trame.rs`).
+const BASE_BUDGET := 100
+const MOST_BUDGET := 130
+const GOAL_TIER := 6
+const INHERITED := 60
+const MOUTH := {"largest": 160, "cloth": 16, "hunger": 3}
+const EYES := {"largest": 200, "cloth": 18, "hunger": 4}
+const EXTRA_PAIR := 18
+const EXTRA_PAIR_HUNGER := 3
+const AGAINST_DIET := 16
+const MOST_SPARE := 15
+const DIM_SITES: Array[String] = ["chimneys", "brine", "sunken_marsh"]
+const PREY_SHARE := 25
+const EMBER_NIGHT := 115
+
+var _life := LIFE.duplicate()
+var _forced := -1
+var _site := ""
+
+
+## `life` : `PropaguleBridge.cell_life()` ; les clés absentes prennent une valeur neutre, les autres
+## sont ignorées. `budget` force l'étoffe (essais). `site` : clé du lieu, "" : aucun.
+func _init(life: Dictionary, site: String) -> void:
+	for key: String in LIFE:
+		if life.has(key):
+			_life[key] = life[key]
+	_forced = int(life.get("budget", -1))
+	_site = site
+
+
+func budget() -> int:
+	if _forced >= 0:
+		return _forced
+	if _bridge_has("budget"):
+		return ClassDB.class_call_static("TrameSim", "budget", _life)
+	# PROVISOIRE.
+	var tiers := maxi(int(_life["tier"]) - GOAL_TIER, 0)
+	var surplus := 10 if _life["surplus"] else 0
+	var reserves := mini(int(_life["reserves"]), 100) * 10 / 100
+	return mini(BASE_BUDGET + tiers * 10 + surplus + reserves, MOST_BUDGET)
+
+
+## `diet` (1 brouteur, 2 mêle-tout), `easy_mouth`, `night` (%), `gift` (0 aucun, 1 ouïe, 2 flair,
+## 3 yeux en avant).
+func leanings() -> Dictionary:
+	if _bridge_has("leanings"):
+		return ClassDB.class_call_static("TrameSim", "leanings", _life)
+	# PROVISOIRE.
+	var prey := int(_life["prey_matter"])
+	var eaten := prey + int(_life["grain_matter"])
+	var gift := 0
+	var most := 0
+	var deeds := ["fled", "sought", "charged"]
+	for i in deeds.size():
+		if int(_life[deeds[i]]) > most:
+			most = int(_life[deeds[i]])
+			gift = i + 1
+	return {
+		"diet": 2 if eaten > 0 and prey * 100 >= eaten * PREY_SHARE else 1,
+		"easy_mouth": bool(_life["retort"]),
+		"night": EMBER_NIGHT if _life["ember"] else 100,
+		"gift": gift,
+	}
+
+
+## `choices` : la forme de `TrameSim.choices()`, clé absente = hérité.
+func price(choices: Dictionary) -> int:
+	if _bridge_has("price"):
+		return ClassDB.class_call_static("TrameSim", "price", leanings(), _site, choices)
+	# PROVISOIRE.
+	var eyes := _part(choices.get("eyes_size", 100), EYES, "cloth")
+	if _site in DIM_SITES:
+		eyes = (eyes + 1) / 2
+	var diet: int = choices.get("diet", 0)
+	var against := AGAINST_DIET if diet != 0 and diet != leanings()["diet"] else 0
+	var pairs: int = int(choices.get("eye_pairs", 1)) - 1
+	return (
+		INHERITED
+		+ _part(choices.get("mouth_size", 100), MOUTH, "cloth")
+		+ eyes
+		+ pairs * EXTRA_PAIR
+		+ against
+	)
+
+
+## Faim en plus, en pour cent.
+func upkeep(choices: Dictionary) -> int:
+	if _bridge_has("upkeep"):
+		return ClassDB.class_call_static("TrameSim", "upkeep", leanings(), choices)
+	# PROVISOIRE.
+	var mouth := _part(choices.get("mouth_size", 100), MOUTH, "hunger")
+	if leanings()["easy_mouth"]:
+		mouth = 0
+	var pairs: int = int(choices.get("eye_pairs", 1)) - 1
+	return mouth + _part(choices.get("eyes_size", 100), EYES, "hunger") + pairs * EXTRA_PAIR_HUNGER
+
+
+func accepts(asked: int) -> bool:
+	if _bridge_has("accept"):
+		return ClassDB.class_call_static("TrameSim", "accept", budget(), asked)
+	# PROVISOIRE.
+	return asked >= 0 and asked <= budget()
+
+
+## Étoffe non dépensée qui part en réserves au départ, en pour cent (0 à 15).
+func spare(asked: int) -> int:
+	if _bridge_has("spare"):
+		return ClassDB.class_call_static("TrameSim", "spare", budget(), asked)
+	# PROVISOIRE.
+	return clampi(budget() - asked, 0, MOST_SPARE)
+
+
+## Les sens mesurés (`capabilities.senses`) avec ce que la cellule leur ajoute.
+func sharpen(senses: Dictionary) -> Dictionary:
+	if _bridge_has("sharpen"):
+		return ClassDB.class_call_static("TrameSim", "sharpen", leanings(), senses)
+	# PROVISOIRE.
+	var out := senses.duplicate()
+	out["night"] = minf(float(senses["night"]) * leanings()["night"] / 100.0, 1.0)
+	return out
+
+
+static func _bridge_has(method: String) -> bool:
+	return ClassDB.class_exists("TrameSim") and ClassDB.class_has_method("TrameSim", method)
+
+
+## PROVISOIRE : part de `most` due à cette taille, arrondie vers le haut.
+static func _part(size: int, growth: Dictionary, most: String) -> int:
+	var over := maxi(size - 100, 0)
+	var span: int = growth["largest"] - 100
+	return (over * int(growth[most]) + span - 1) / span
