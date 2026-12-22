@@ -9,6 +9,7 @@ signal site_chosen(id: StringName)
 
 const Membrane := preload("res://ui/membrane.gd")
 const Sites := preload("res://globe/sites.gd")
+const Place := preload("res://landscape/place.gd")
 const SiteCard := preload("res://globe/site_card.gd")
 const SiteMarkers := preload("res://globe/site_markers.gd")
 const PLANET := preload("res://globe/planet.gdshader")
@@ -39,6 +40,10 @@ const CRATERS := [
 	Vector3(76.0, 28.0, 0.28),
 ]
 
+## Le dernier lieu confirmé : l'ouverture le lit quand la partie n'a pas de rang à lui donner.
+static var last_chosen: StringName = &""
+
+var _hidden := false
 var _paint := ShaderMaterial.new()
 var _camera := Camera3D.new()
 var _markers := SiteMarkers.new()
@@ -110,7 +115,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				else:
 					_dragging = false
 					if _travel < 6.0:
-						_pick(_markers.under(event.position))
+						var found := _markers.under(event.position)
+						if found < 0 and _glows_under(event.position):
+							_pick_hidden()
+						else:
+							_pick(found)
 	elif event is InputEventMouseMotion:
 		if _dragging:
 			_travel += event.relative.length()
@@ -217,6 +226,10 @@ func _words(layer: CanvasLayer, words: String, tall: int, at: Vector2, alpha: fl
 func _read_options() -> void:
 	if _options.has("night"):
 		_dusk_goal = 1.0
+	if _options.get("site", "") == String(Place.HIDDEN):
+		_dusk_goal = 1.0
+		_dusk = 1.0
+		_pick_hidden()
 	for i in Sites.ALL.size():
 		if String(Sites.ALL[i]["id"]) == _options.get("site", ""):
 			_pick(i)
@@ -305,7 +318,30 @@ func _hover(index: int) -> void:
 		_card.present(false)
 
 
+## Le lac trop rond : rien ne le signale, il ne luit que la nuit, vu de près.
+func _glows_under(point: Vector2) -> bool:
+	if _dusk < 0.6 or _far > 3.0:
+		return false
+	var at := _turned() * Sites.direction(Vector2(CRATERS[0].x, CRATERS[0].y))
+	if at.dot((_camera.position - at).normalized()) < 0.15:
+		return false
+	return _camera.unproject_position(at).distance_to(point) < 24.0
+
+
+func _pick_hidden() -> void:
+	_release()
+	_hidden = true
+	_goal = Vector2(CRATERS[0].x, CRATERS[0].y)
+	_far_goal = minf(_far_goal, CLOSE)
+	_card.fill({
+		"name": "Sans nom", "place": "Eau claire. Rien d'autre à signaler.", "temperature": "—",
+		"salt": 0, "light": 0, "level": "—",
+	})
+	_card.present(true)
+
+
 func _pick(index: int) -> void:
+	_hidden = false
 	if index < 0:
 		_release()
 		return
@@ -319,6 +355,7 @@ func _pick(index: int) -> void:
 
 
 func _release() -> void:
+	_hidden = false
 	_picked = -1
 	_markers.active = -1
 	_goal = Vector2.INF
@@ -352,7 +389,13 @@ func _zoom(factor: float) -> void:
 
 
 func _confirm() -> void:
+	if _hidden:
+		last_chosen = Place.HIDDEN
+		site_chosen.emit(Place.HIDDEN)
+		print("GLOBE: site %s" % Place.HIDDEN)
+		return
 	if _markers.active >= 0:
+		last_chosen = Sites.ALL[_markers.active]["id"]
 		site_chosen.emit(Sites.ALL[_markers.active]["id"])
 		print("GLOBE: site %s" % Sites.ALL[_markers.active]["id"])
 

@@ -17,6 +17,9 @@ const River := preload("river.gd")
 const Undergrowth := preload("undergrowth.gd")
 const WeatherHook := preload("weather_hook.gd")
 const Splash := preload("splash.gd")
+const Place := preload("place.gd")
+const Shelter := preload("shelter.gd")
+const Features := preload("features.gd")
 
 const SUN_HEIGHT := 14.0
 const SUN_TURN := 56.0
@@ -70,6 +73,8 @@ func _ready() -> void:
 		elif argument.begins_with("--bench="):
 			measured = argument.trim_prefix("--bench=").split(",")
 	var started := Time.get_ticks_msec()
+	Place.choose(_find_site())
+	print("LANDSCAPE: place %s" % Place.id)
 	# Les globaux de la météo avant tout shader qui les lit.
 	WeatherHook.ensure()
 	var bake := GpuBake.new()
@@ -110,6 +115,9 @@ func _ready() -> void:
 	walker.trail = trail
 	_light(dome)
 	_add_water(solids[0], solids[1])
+	var features := Features.new()
+	add_child(features)
+	features.build(self)
 	var start: float = ground.river_x(1.0) + ground.river_half(1.0) + 2.4
 	river = River.new()
 	add_child(river)
@@ -147,6 +155,26 @@ func _ready() -> void:
 		bench.proof = self
 		bench.profiles = measured
 		add_child(bench)
+
+
+## Le lieu de naissance : donné par la rive qui nous porte, sinon par `--site=<id>`.
+func _find_site() -> StringName:
+	var parent := get_parent()
+	var given: Variant = parent.get("state") if parent != null else null
+	if given is Dictionary and str(given.get("site", "")) != "":
+		return StringName(given["site"])
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--site="):
+			return StringName(argument.trim_prefix("--site="))
+	return Place.FALLBACK
+
+
+## Le gîte propre au lieu. Faux : la dalle sur ses rochers convient, `den.gd` la pose.
+func build_shelter(den: Node3D) -> bool:
+	if String(Place.get_value("shelter")) == "slab":
+		return false
+	Shelter.build(self, den)
+	return true
 
 
 func set_quality(index: int) -> void:
@@ -238,10 +266,12 @@ func _on_weather(values: Dictionary) -> void:
 	var rain: float = values.wx_rain
 	var snow: float = values.wx_snow
 	river.rise = values.wx_river
-	_sun.light_energy = 4.4 * (1.0 - 0.80 * cloud)
-	_sun.light_color = Color(1.0, 0.70, 0.38).linear_to_srgb().lerp(Color(0.86, 0.90, 1.0), cloud)
-	_environment.fog_density = 0.0003 + 0.0028 * rain + 0.0012 * snow
-	_environment.fog_light_color = Color(0.62, 0.66, 0.72).lerp(Color(0.50, 0.54, 0.60), cloud)
+	_sun.light_energy = 4.4 * float(Place.get_value("power")) * (1.0 - 0.80 * cloud)
+	_sun.light_color = Color(1.0, 0.70, 0.38).linear_to_srgb().lerp(Color(0.86, 0.90, 1.0), cloud) * (Place.get_value("sun") as Color)
+	var haze: float = Place.get_value("haze")
+	var air: Color = Place.get_value("fog")
+	_environment.fog_density = 0.0003 + haze + 0.0028 * rain + 0.0012 * snow
+	_environment.fog_light_color = air.lerp(air * Color(0.82, 0.83, 0.85), cloud)
 	_environment.ambient_light_energy = 1.0 + 0.25 * cloud - 0.2 * snow
 	_contact.power = 0.35 * (1.0 - 0.6 * cloud)
 	# Le ciel d'ambiance est recalculé.
@@ -252,8 +282,8 @@ func _light(clouds: ImageTexture) -> void:
 	_sun = DirectionalLight3D.new()
 	_sun.rotation = Vector3(deg_to_rad(-SUN_HEIGHT), PI + deg_to_rad(SUN_TURN), 0.0)
 	# Teinte et force tirées de la transmission du ciel à cette hauteur (atmosphere.gdshaderinc).
-	_sun.light_color = Color(1.0, 0.70, 0.38).linear_to_srgb()
-	_sun.light_energy = 4.4
+	_sun.light_color = Color(1.0, 0.70, 0.38).linear_to_srgb() * (Place.get_value("sun") as Color)
+	_sun.light_energy = 4.4 * float(Place.get_value("power"))
 	_sun.light_angular_distance = 0.53
 	_sun.light_volumetric_fog_energy = 0.8
 	_sun.shadow_enabled = true
@@ -270,6 +300,7 @@ func _light(clouds: ImageTexture) -> void:
 	var dome := ShaderMaterial.new()
 	dome.shader = load("res://landscape/shaders/sky.gdshader")
 	_dome = dome
+	dome.set_shader_parameter("site_sky", Place.get_value("sky"))
 	dome.set_shader_parameter("sun_dir", toward)
 	dome.set_shader_parameter("dome", clouds)
 	var sky := Sky.new()
@@ -297,13 +328,13 @@ func _light(clouds: ImageTexture) -> void:
 	_environment.glow_hdr_threshold = 1.0
 	_environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	_environment.fog_enabled = true
-	_environment.fog_light_color = Color(0.62, 0.66, 0.72)
+	_environment.fog_light_color = Place.get_value("fog")
 	_environment.fog_light_energy = 0.55
-	_environment.fog_density = 0.0003
+	_environment.fog_density = 0.0003 + float(Place.get_value("haze"))
 	_environment.fog_aerial_perspective = 0.75
 	_environment.fog_sun_scatter = 0.04
 	_environment.fog_sky_affect = 0.0
-	_environment.volumetric_fog_density = 0.0003
+	_environment.volumetric_fog_density = Place.get_value("mist")
 	_environment.volumetric_fog_albedo = Color(0.95, 0.95, 0.97)
 	_environment.volumetric_fog_anisotropy = 0.6
 	_environment.volumetric_fog_length = 140.0
@@ -311,8 +342,8 @@ func _light(clouds: ImageTexture) -> void:
 	_environment.volumetric_fog_ambient_inject = 0.12
 	_environment.volumetric_fog_sky_affect = 0.0
 	_environment.adjustment_enabled = true
-	_environment.adjustment_contrast = 1.08
-	_environment.adjustment_saturation = 1.0
+	_environment.adjustment_contrast = Place.get_value("contrast")
+	_environment.adjustment_saturation = Place.get_value("saturation")
 	var world := WorldEnvironment.new()
 	world.environment = _environment
 	add_child(world)
@@ -346,6 +377,10 @@ func _add_water(layers: Texture2DArray, detail: Texture2DArray) -> void:
 	ground.bind(_water)
 	trail.bind(_water)
 	trail.bind(ground.near_material)
+	_water.set_shader_parameter("meander", Place.get_value("meander"))
+	_water.set_shader_parameter("width", Place.get_value("width"))
+	_water.set_shader_parameter("opening", Vector2(Place.get_value("open_down"), Place.get_value("open_up")))
+	_water.set_shader_parameter("lake", Place.get_value("round"))
 	_water.set_shader_parameter("layers", layers)
 	_water.set_shader_parameter("layer_detail", detail)
 	_water.set_shader_parameter("sun_dir", _sun.global_basis.z)

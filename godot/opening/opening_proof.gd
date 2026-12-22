@@ -14,11 +14,12 @@ const WaveCascade := preload("res://opening/ocean/wave_cascade_parameters.gd")
 const DATA := "res://opening/data/%s.res"
 const CELL_SCENE := "res://scenes/cell_proof.tscn"
 const GAME_FONTS := "res://ui/fonts.gd"
+const WORLD_SCRIPT := "res://game/game_world.gd"
 const Soundtrack := preload("res://audio/ambience/opening_soundtrack.gd")
 
-## Point d'arrivée : le bout sud-ouest de l'Europe. Est = -Z, sud = +X dans le repère local.
-const LONGITUDE := -8.9
-const LATITUDE := 37.1
+## Le point d'arrivée est le site choisi (`place.gd`). Est = -Z, sud = +X dans le repère local.
+const Place := preload("res://landscape/place.gd")
+const Sites := preload("res://globe/sites.gd")
 const DURATION := 60.0
 const WAKE_AT := 54.5
 const HAND_OVER_AT := 57.0
@@ -157,14 +158,32 @@ func _material(shader: Shader) -> ShaderMaterial:
 	return made
 
 
+## Le site : `--site=<id>`, sinon celui que la partie a posé (rang dans `sites.gd`), sinon le lieu
+## caché s'il vient d'être trouvé sur le globe.
+func _site() -> StringName:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--site="):
+			return StringName(argument.trim_prefix("--site="))
+	if ResourceLoader.exists(WORLD_SCRIPT):
+		var number: int = load(WORLD_SCRIPT).launch.get("site", 0)
+		if number > 0 and number <= Sites.ALL.size():
+			return StringName(Sites.ALL[number - 1]["id"])
+	return load("res://globe/globe_proof.gd").last_chosen
+
+
 func _setup_ground() -> void:
-	var lon := deg_to_rad(LONGITUDE)
-	var lat := deg_to_rad(LATITUDE)
+	var there := Place.opening(_site())
+	var at: Vector2 = there.at
+	var lon := deg_to_rad(at.x)
+	var lat := deg_to_rad(at.y)
 	var up := Vector3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat))
 	var east := Vector3(-sin(lon), cos(lon), 0.0)
 	var values := {"to_globe": Basis(-up.cross(east), up, -east)}
 	for title: String in ["earth", "sand", "rock", "moss"]:
 		values[title + "_map"] = load(DATA % title)
+	for key: String in ["ground", "leaf", "sea", "woods", "rocks", "snow", "hills", "lake", "marsh", "shallow", "clouds", "ruins"]:
+		values["site_" + key] = there[key]
+	print("OPENING: site %s, lon %.1f lat %.1f" % [_site(), at.x, at.y])
 	_feed(_world, values)
 	_feed(_drop, values)
 

@@ -251,7 +251,7 @@ static func tree(seed_value: int, spec: Dictionary, rank: int) -> ArrayMesh:
 					if rank == 0:
 						tube(wood, PackedVector3Array([p, p + branch * span * 0.5, end + Vector3.DOWN * span * 0.06]), PackedFloat32Array([thick * 0.28, thick * 0.18, 0.002]), 3)
 					var phase := rng.randf()
-					for k in int(spec.sprigs):
+					for k in 0 if spec.get("bare", false) else int(spec.sprigs):
 						var u := (k + 1.0) / float(spec.sprigs)
 						var center := p + branch * span * u
 						var scatter := Vector3(rng.randfn(), rng.randfn() * 0.7, rng.randfn()) * 0.42
@@ -267,6 +267,11 @@ static func tree(seed_value: int, spec: Dictionary, rank: int) -> ArrayMesh:
 							_sprig(leaves, center, lay, tilt, size, normal, tone, true)
 						elif count % 3 == 0:
 							_sprig(leaves, center - lay * size * 0.2, lay, tilt, size * 1.6, normal, tone, false)
+	if leaves.vertices.is_empty():
+		# Arbre mort : une surface vide n'existe pas, on en laisse une réduite à un point.
+		for k in 3:
+			leaves.point(Vector3.UP * tall * 0.5, Vector3.UP, Vector2.ZERO)
+		leaves.triangle(0, 1, 2)
 	return leaves.commit(wood.commit(ArrayMesh.new()))
 
 

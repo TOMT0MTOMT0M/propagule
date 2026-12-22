@@ -10,6 +10,7 @@ uniform vec3 focus = vec3(0.0); // caméra
 uniform vec4 reach = vec4(0.0, 0.0, 18.0, 26.0); // apparition, disparition
 uniform float reed = 0.0;
 uniform float clear = 0.3;
+uniform float tall_factor = 1.0;
 uniform float dew = 0.0; // rosée, petites créatures seulement
 uniform vec3 tip_color : source_color = vec3(0.58, 0.55, 0.40);
 
@@ -43,7 +44,7 @@ void vertex() {
 	} else {
 		vec3 local = (VERTEX - o) * size;
 		float vigor = 0.42 + 0.75 * a.y + 0.9 * (b.w - 0.4) + 0.35 * rnd.z;
-		local.y *= mix(clamp(vigor, 0.28, 1.4), 1.0, reed);
+		local.y *= mix(clamp(vigor, 0.28, 1.4), 1.0, reed) * tall_factor;
 		float t = UV.y;
 		// Brins morts (un sur huit), dont quelques-uns couchés au sol.
 		float fate = fract(COLOR.r * 13.7 + rnd.w * 3.1);
@@ -84,11 +85,11 @@ void vertex() {
 		vec3 fresh = meadow_tint(a, b, o.xz) * (0.62 + 0.62 * clump) * (0.82 + 0.36 * rnd.w);
 		fresh = mix(fresh, fresh * vec3(0.78, 1.04, 1.10), smoothstep(0.55, 0.85, clump) * (1.0 - dry));
 		float straw = step(0.97 - 0.34 * dry, fract(rnd.w * 7.3 + COLOR.r));
-		tint = mix(fresh, tip_color * (0.45 + 0.35 * rnd.z), max(straw * 0.6, t * t * (0.05 + 0.20 * dry)));
+		tint = mix(fresh, tip_color * site_straw * 6.0 * (0.45 + 0.35 * rnd.z), max(straw * 0.6, t * t * (0.05 + 0.20 * dry)));
 		tint = mix(tint, mix(vec3(0.075, 0.098, 0.030), tip_color * 0.6, t * 0.45), reed);
 		tint = mix(tint, vec3(0.145, 0.108, 0.062) * (0.7 + 0.6 * rnd.z), dead * 0.9);
 		soil = meadow_tint(a, b, o.xz) * 0.8;
-		snowy = snow_cover(o + vec3(local.x, a.x - o.y, local.z), 0.85);
+		snowy = max(snow_cover(o + vec3(local.x, a.x - o.y, local.z), 0.85), frost_at(o + vec3(local.x, 0.0, local.z), 0.86) * 0.8);
 		up_blade = t;
 		world = VERTEX;
 	}

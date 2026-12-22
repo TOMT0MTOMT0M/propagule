@@ -5,6 +5,7 @@ extends Node3D
 const Shapes := preload("shapes.gd")
 const SolidGlsl := preload("glsl_solids.gd")
 const Ground := preload("ground.gd")
+const Place := preload("place.gd")
 const RUIN_Z := -9.0
 
 ## Obstacles pour la doublure de créature : x, z, rayon.
@@ -15,6 +16,8 @@ var SOLID: Shader = load("res://landscape/shaders/solid.gdshader")
 var FOLIAGE: Shader = load("res://landscape/shaders/foliage.gdshader")
 ## Formes de roche, réutilisées dans le lit de la rivière.
 var rocks: Array[ArrayMesh] = []
+## Dalle, socle, mur : pour bâtir d'autres ruines.
+var pieces: Array[ArrayMesh] = []
 
 var _ground: Node3D
 var _layers: Texture2DArray
@@ -50,6 +53,8 @@ func setup(ground: Node3D, layers: Texture2DArray, detail: Texture2DArray) -> vo
 
 ## Pied des vestiges, à remonter en terre avant de cuire le terrain : x, z, rayon, hauteur.
 static func mounds() -> Array[Vector4]:
+	if not Place.get_value("ruins"):
+		return []
 	var o := _origin()
 	return [
 		Vector4(o.x + 2.6, o.y - 2.1, 3.4, 0.42),
@@ -122,6 +127,7 @@ func build(bake: RefCounted, plants: Texture2DArray, plant_detail: Texture2DArra
 	for index in plan.size():
 		meshes.append(_with_lods(_built[index]))
 	_built.clear()
+	pieces.assign(meshes.slice(4, 7))
 	_place_ruins(meshes[4], meshes[5], meshes[6])
 	rocks.assign(meshes.slice(0, 4))
 	_scatter_rocks(rocks)
@@ -143,7 +149,7 @@ func _with_lods(builder: Shapes.Builder) -> ArrayMesh:
 func _scatter_rocks(rocks: Array[ArrayMesh]) -> void:
 	var stone := material(2, 0.5, 0.50, 0.35, 0.10, 0.9)
 	var spots: Array = [[], [], [], []]
-	for i in 2600:
+	for i in int(2600.0 * float(Place.get_value("rocks"))):
 		var z := _rng.randf_range(-180, 180)
 		var side := -1.0 if _rng.randf() < 0.5 else 1.0
 		var e := _rng.randfn(0.6, 3.2) if i % 5 else _rng.randf_range(4.0, 90.0)
@@ -157,6 +163,7 @@ func _scatter_rocks(rocks: Array[ArrayMesh]) -> void:
 		var size := 0.05 + 0.13 * -log(maxf(_rng.randf(), 0.002)) * (1.0 + 1.4 * a.w)
 		if i % 71 == 0:
 			size = _rng.randf_range(0.8, 1.6)
+		size *= float(Place.get_value("rock_size"))
 		if size > 0.22 and Vector2(x, z).distance_to(Vector2(ruin_spot.x, ruin_spot.z)) < 6.0:
 			size *= 0.3
 		var basis := Basis.from_euler(Vector3(_rng.randf_range(-0.35, 0.35), _rng.randf() * TAU, _rng.randf_range(-0.35, 0.35)))
@@ -205,6 +212,8 @@ func _place_ruins(slab: ArrayMesh, footing: ArrayMesh, wall: ArrayMesh) -> void:
 	# Un ancien angle de bâtiment, au bord de l'eau : les pièces gardent un reste d'alignement.
 	var origin := _origin()
 	ruin_spot = Vector3(origin.x, _ground.height(origin.x, origin.y), origin.y)
+	if not Place.get_value("ruins"):
+		return
 	_piece(wall, 2, origin + Vector2(2.6, -2.1), Vector3(-0.10, -0.95, 0.06), 0.62, 1.0, 5200)
 	_piece(slab, 0, origin + Vector2(-1.4, 1.0), Vector3(0.13, 0.35, 0.20), -0.06, 1.0, 1500)
 	_piece(footing, 1, origin + Vector2(0.9, 0.9), Vector3(0.10, 0.55, 0.10), 0.16, 1.0, 150)

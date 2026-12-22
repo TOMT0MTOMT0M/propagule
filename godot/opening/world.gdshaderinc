@@ -22,6 +22,20 @@ uniform sampler2DArray sea_shift : filter_linear, repeat_enable;
 uniform sampler2DArray sea_slope : filter_linear, repeat_enable;
 uniform bool sea_ready = false;
 
+// Le lieu choisi (landscape/place.gd).
+uniform vec3 site_ground = vec3(1.0);
+uniform vec3 site_leaf = vec3(1.0);
+uniform vec3 site_sea = vec3(1.0);
+uniform float site_woods = 0.93;
+uniform float site_rocks = 1.0;
+uniform float site_snow = 0.0;
+uniform float site_hills = 0.0; // relief autour du point d'arrivée, en km
+uniform float site_lake = 0.0; // largeur de l'eau avant la rive d'en face, en km ; 0 : la mer
+uniform float site_marsh = 0.0;
+uniform float site_shallow = 0.0;
+uniform float site_clouds = 0.0;
+uniform float site_ruins = 1.0;
+
 const vec3 TILES = vec3(97.0, 31.0, 9.7);
 const float R = 6371.0;
 const vec3 BETA_R = vec3(0.0058, 0.0135, 0.0331);
@@ -76,13 +90,26 @@ float hash_px(vec2 p) {
 	return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
 }
 
-float octave_height(float wave) {
-	return min(0.15 * pow(wave, 0.4), 0.05 * wave);
-}
-
 // Terre à droite, mer à gauche autour du point d'arrivée.
 float shore_tilt(vec2 p) {
-	return 0.07 * p.x * exp(-dot(p, p) / 500.0);
+	float h = 0.07 * p.x;
+	if (site_lake > 0.0) {
+		// Une rive en face : le sol remonte au-delà de la largeur du lac.
+		float over = -p.x - site_lake - 0.12 * noise2(p / 0.7) - 0.05 * noise2(p / 0.23);
+		h = mix(h, abs(h) * 0.4 + 0.004, smoothstep(0.0, 0.12, over));
+	}
+	if (site_marsh > 0.0) {
+		h -= site_marsh * 0.022 * smoothstep(-0.05, 0.3, noise2(p / 0.19 + 8.0) + 0.5 * noise2(p / 0.07)) * smoothstep(0.03, 0.15, length(p));
+	}
+	if (site_hills > 0.0) {
+		float crest = 1.0 - abs(noise2(p / 1.9 + 31.0) + 0.5 * noise2(p / 0.83));
+		h += site_hills * 0.55 * crest * crest * smoothstep(0.45, 2.6, length(p));
+	}
+	return h * exp(-dot(p, p) / 500.0);
+}
+
+float octave_height(float wave) {
+	return min(0.15 * pow(wave, 0.4), 0.05 * wave);
 }
 
 vec4 earth_at(vec3 p, float foot) {
@@ -170,7 +197,7 @@ float crowns(vec2 m, vec2 q_m, float size, float fill, float tall, int salt, flo
 
 float woodland(vec2 p, float h) {
 	float wood = noise2(p / 0.31) + 0.7 * noise2(p / 0.09 + 4.0) + 0.3 * noise2(p / 0.033);
-	return smoothstep(-0.22, 0.26, wood + min((h - 0.007) * 5.0, 0.12)) * 0.93;
+	return smoothstep(-0.22, 0.26, wood + min((h - 0.007) * 5.0, 0.12) - (1.0 - min(site_woods, 0.93)) * 0.7) * site_woods;
 }
 
 // Ce qui dépasse du sol, en km. `kind` : 0 sol, 1 rocher, 2 feuillage.
@@ -183,6 +210,9 @@ float cover_height(vec2 p, float h, float foot, out int kind, out float luck) {
 	float top = 0.0;
 	if (h > 0.007 && foot < 0.004) {
 		float fill = woodland(p, h);
+		if (site_woods <= 0.0) {
+			fill = -1.0;
+		}
 		float leaves = 1.1 * noise2(m / 1.9) + 0.6 * noise2(m / 0.7);
 		float ragged = noise2(m / 1.15 + 11.0) + 0.6 * noise2(m / 0.43);
 		float a = crowns(m, m, 8.3, fill, 6.4, 11, ragged, luck);
@@ -195,10 +225,10 @@ float cover_height(vec2 p, float h, float foot, out int kind, out float luck) {
 		}
 	}
 	if (h < 0.016 && h > -0.004 && foot < 0.002) {
-		float stony = smoothstep(-0.12, 0.2, noise2(p / 0.17 + 9.0) + 0.3 * noise2(p / 0.05));
+		float stony = smoothstep(-0.12, 0.2, noise2(p / 0.17 + 9.0) + 0.3 * noise2(p / 0.05)) * site_rocks;
 		float a = domes(turned, 11.0, stony * 0.75, 4.2, 21, luck);
 		float b = domes(m, 4.3, stony * 0.75, 1.8, 22, luck);
-		float c = domes(turned.yx, 1.5, stony * 0.8 + 0.04, 0.55, 23, luck);
+		float c = domes(turned.yx, 1.5, stony * 0.8 + 0.04 * site_rocks, 0.55, 23, luck);
 		float rock = max(a, max(b, c));
 		if (rock > 0.0) {
 			rock *= 0.80 + 0.5 * noise2(m / 1.7) + 0.35 * abs(noise2(m / 0.55));
@@ -318,7 +348,7 @@ float cloud_cover(vec3 p, float foot) {
 		size *= 0.62;
 	}
 	float home = exp(-dot(p.xz, p.xz) / 900.0);
-	return f + 0.01 + 0.26 * home;
+	return f + 0.01 + site_clouds * exp(-dot(p.xz, p.xz) / 250000.0) + max(0.26 + site_clouds, 0.02) * home;
 }
 
 float cloud_density(vec3 p, float h, float cover) {
@@ -456,17 +486,18 @@ vec3 near_ground(vec2 p, float h, vec3 n, int kind, float luck, float foot) {
 	float foot_m = foot * 1000.0;
 	float patchy = noise2(p / 0.21) + 0.5 * noise2(p / 0.037);
 	vec3 rock = photo_ground(rock_map, m, 23.0, foot_m);
-	rock = mix(rock, vec3(dot(rock, vec3(0.33))), 0.45);
+	rock = mix(rock, vec3(dot(rock, vec3(0.33))), 0.45) * mix(vec3(1.0), site_ground, 0.8);
+	float white = smoothstep(0.62, 0.30, noise2(p / 0.047) * 0.5 + noise2(p / 0.013) * 0.25 + 0.5 - (site_snow - 0.5)) * step(0.001, site_snow) * step(0.002, h);
 	if (kind == 2) {
 		// Feuillage : une teinte par arbre, plus sombre au creux.
 		vec3 leaf = mix(vec3(0.030, 0.050, 0.014), vec3(0.085, 0.092, 0.024), luck);
 		leaf = mix(leaf, vec3(0.022, 0.042, 0.022), step(0.52, luck));
 		leaf = mix(leaf, vec3(0.105, 0.070, 0.026), smoothstep(0.90, 1.0, luck));
-		return leaf * (1.1 + 1.1 * noise2(m / 0.8) + 0.4 * noise2(m / 0.27));
+		return leaf * site_leaf * (1.1 + 1.1 * noise2(m / 0.8) + 0.4 * noise2(m / 0.27));
 	}
 	if (kind == 1) {
 		vec3 weed = mix(rock * 0.8, vec3(0.030, 0.034, 0.012), 0.75 * smoothstep(0.0026, 0.0004, h));
-		return weed * (0.8 + 0.6 * luck);
+		return mix(weed * (0.8 + 0.6 * luck), vec3(0.62, 0.68, 0.76), white * 0.8);
 	}
 	vec3 sand = photo_ground(sand_map, m, 17.0, foot_m) * vec3(0.62, 0.54, 0.43);
 	vec3 moss = photo_ground(moss_map, m, 13.0, foot_m) * vec3(1.25, 1.25, 0.95);
@@ -474,8 +505,9 @@ vec3 near_ground(vec2 p, float h, vec3 n, int kind, float luck, float foot) {
 	// Sous-bois : même teinte que les cimes, pour que la forêt garde sa couleur de loin.
 	heath = mix(heath, vec3(0.040, 0.050, 0.016), 0.8 * woodland(p, h) * step(0.007, h));
 	float shore = smoothstep(0.0045, 0.0085, h + 0.0035 * patchy);
-	vec3 c = mix(sand, heath, shore);
-	return mix(c, rock, smoothstep(0.92, 0.72, n.y));
+	vec3 c = mix(sand, heath, shore) * site_ground;
+	c = mix(c, rock, smoothstep(0.92, 0.72, n.y));
+	return mix(c, vec3(0.62, 0.68, 0.76), white * smoothstep(0.6, 0.85, n.y));
 }
 
 vec3 far_ground(vec3 p, vec3 photo, float h, float foot) {
@@ -484,6 +516,9 @@ vec3 far_ground(vec3 p, vec3 photo, float h, float foot) {
 	vec3 real = tone(photo) * 0.85;
 	real = mix(real, made, 0.18);
 	vec3 c = mix(made, real, smoothstep(30.0, 160.0, length(p)));
+	float home = exp(-dot(p.xz, p.xz) / 3600.0);
+	c *= mix(vec3(1.0), site_ground, home);
+	c = mix(c, vec3(0.62, 0.68, 0.74), home * site_snow * smoothstep(-0.5, 0.4, noise3(p / 9.0) + noise3(p / 3.1) * 0.5));
 	// La glace est revenue sur les hautes terres du nord.
 	vec3 g = normalize(to_globe * (p + vec3(0.0, R, 0.0)));
 	float cold = abs(g.z) + 0.05 * noise3(p / 260.0) + 0.03 * noise3(p / 70.0);
@@ -585,6 +620,9 @@ vec3 water_color(vec3 p, vec3 rd, vec3 up, float foot, float bed, vec3 lit, bool
 	bounce.y = abs(bounce.y) + 0.004;
 	bounce = normalize(bounce);
 	vec3 body = mix(vec3(0.004, 0.020, 0.036), vec3(0.008, 0.045, 0.055), smoothstep(-0.05, -0.004, bed));
+	float here = exp(-dot(p.xz, p.xz) / 900.0);
+	body *= mix(vec3(1.0), site_sea, here);
+	body = mix(body, vec3(0.03, 0.26, 0.23), site_shallow * here * smoothstep(-0.03, -0.001, bed));
 	if (foot < 0.03) {
 		// Hauts-fonds : le sable se voit à travers l'eau, et le rouge s'éteint le premier.
 		float deep = max(-bed, 0.0) * 1000.0;
@@ -600,7 +638,7 @@ vec3 water_color(vec3 p, vec3 rd, vec3 up, float foot, float bed, vec3 lit, bool
 		sky = air(vec3(0.0, 0.002, 0.0), bounce, 1e6, 5, unused);
 		vec3 rn;
 		vec3 rat;
-		if (ruins(p + vec3(0.0, 0.0002, 0.0), bounce, 3.0, rn, rat) < 3.0) {
+		if (site_ruins > 0.5 && ruins(p + vec3(0.0, 0.0002, 0.0), bounce, 3.0, rn, rat) < 3.0) {
 			sky *= 0.22;
 		} else {
 			// Les collines d'en face se reflètent aussi.
@@ -735,7 +773,7 @@ vec3 world(vec3 ro, vec3 rd, float foot_angle, float dither, bool fine) {
 	vec3 rn;
 	vec3 rat;
 	float nearest = min(t, 6.0);
-	float rt = low ? ruins(ro, rd, nearest, rn, rat) : 1e7;
+	float rt = low && site_ruins > 0.5 ? ruins(ro, rd, nearest, rn, rat) : 1e7;
 	if (low && rt < nearest) {
 		t = rt;
 		p = ro + rd * t;

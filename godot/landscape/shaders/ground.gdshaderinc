@@ -6,6 +6,36 @@ uniform sampler2D map_a : filter_linear, repeat_disable; // hauteur, humidité, 
 uniform sampler2D map_b : filter_linear, repeat_disable; // pente x, pente z, occlusion, taches
 uniform float map_size = 384.0;
 
+// Le lieu (place.gd).
+uniform vec3 site_soil = vec3(1.0);
+uniform vec3 site_stone = vec3(1.0);
+uniform vec3 site_moss = vec3(1.0);
+uniform vec3 site_silt = vec3(1.0);
+uniform vec3 site_lush = vec3(0.036, 0.074, 0.018);
+uniform vec3 site_plain = vec3(0.088, 0.108, 0.032);
+uniform vec3 site_straw = vec3(0.168, 0.142, 0.080);
+uniform vec3 site_burnt = vec3(0.120, 0.070, 0.036);
+uniform vec3 site_woods_a = vec3(0.026, 0.036, 0.013);
+uniform vec3 site_woods_b = vec3(0.060, 0.066, 0.022);
+uniform float site_meadow = 1.0;
+uniform float site_frost = 0.0;
+uniform float site_crust = 0.0;
+uniform vec3 site_absorb = vec3(0.85, 0.72, 1.25);
+uniform vec3 site_body = vec3(0.020, 0.021, 0.011);
+uniform float site_film = 0.0;
+uniform float site_scum = 0.0;
+uniform vec3 site_shine = vec3(0.0);
+uniform vec3 site_sky = vec3(1.0);
+
+// Givre qui ne fond pas : plaques sur les replats, plus larges à mesure que le lieu est froid.
+float frost_at(vec3 world, float up) {
+	if (site_frost <= 0.0) {
+		return 0.0;
+	}
+	float patchy = tone_noise(world.xz * 0.16) * 0.6 + tone_noise(world.xz * 0.7 + 9.0) * 0.28 + tone_noise(world.xz * 3.1) * 0.12;
+	return smoothstep(0.02, 0.10, site_frost * 0.82 - patchy + (up - 0.9) * 0.9);
+}
+
 vec2 map_uv(vec2 w) {
 	return w / map_size + 0.5;
 }
@@ -28,7 +58,7 @@ float meadow(vec4 a, vec4 b, float z) {
 	float over = a.x - river_level(z);
 	float dry_enough = smoothstep(0.30, 0.95, over + (b.w - 0.5) * 0.7);
 	float bare = smoothstep(0.20, 0.38, b.w + a.y * 0.25);
-	return dry_enough * (1.0 - a.w) * mix(0.28, 1.0, bare) * smoothstep(1.05, 0.55, length(b.xy));
+	return dry_enough * (1.0 - a.w) * mix(0.28, 1.0, bare) * smoothstep(1.05, 0.55, length(b.xy)) * min(site_meadow, 1.0);
 }
 
 // 0 : pré gras, 1 : paille. Le relief décide, l'eau reverdit, plaques et zones cassent l'uniformité.
@@ -40,10 +70,7 @@ float meadow_dry(vec4 a, vec4 b, vec2 w) {
 
 vec3 meadow_tint(vec4 a, vec4 b, vec2 w) {
 	float dry = meadow_dry(a, b, w);
-	vec3 lush = vec3(0.036, 0.074, 0.018);
-	vec3 plain = vec3(0.088, 0.108, 0.032);
-	vec3 straw = vec3(0.168, 0.142, 0.080);
-	vec3 color = dry < 0.55 ? mix(lush, plain, dry / 0.55) : mix(plain, straw, (dry - 0.55) / 0.45);
+	vec3 color = dry < 0.55 ? mix(site_lush, site_plain, dry / 0.55) : mix(site_plain, site_straw, (dry - 0.55) / 0.45);
 	// Quelques plaques roussies.
-	return mix(color, vec3(0.120, 0.070, 0.036), smoothstep(0.70, 0.86, tone_noise(w * 0.19 + 53.0)) * 0.55);
+	return mix(color, site_burnt, smoothstep(0.70, 0.86, tone_noise(w * 0.19 + 53.0)) * 0.55);
 }

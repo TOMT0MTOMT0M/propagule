@@ -9,7 +9,6 @@ const HALF_LENGTH := 192.0
 const ROWS := 768  # le long du lit, 50 cm
 const COLUMNS := 32  # en travers
 const SPREAD := 1.5  # la carte couvre ± SPREAD fois la demi-largeur
-const DISCHARGE := 2.4  # m3/s
 
 var texture: ImageTexture
 ## Montée de l'eau (crue), en mètres ; la météo ou le serveur la fixe.
@@ -43,7 +42,8 @@ func build(ground: Node3D, rocks: Array, stone: Material) -> void:
 			depths.append(depth)
 			area += depth * half * 2.0 / COLUMNS
 			deepest = maxf(deepest, depth)
-		var mean := clampf(DISCHARGE / maxf(area, 0.2), 0.12, 1.9)
+		var discharge: float = Ground.Place.get_value("discharge")
+		var mean := clampf(discharge / maxf(area, 0.2), 0.12 * minf(discharge, 1.0), 1.9)
 		var slope := Ground.river_x(z + 0.5) - Ground.river_x(z - 0.5)
 		var along := Vector2(-slope, -1.0).normalized()
 		for i in COLUMNS:
@@ -129,11 +129,11 @@ func _place(rocks: Array, stone: Material) -> void:
 	rng.seed = 4100
 	var spots: Array[Vector3] = []
 	for riffle: float in Ground.RIFFLES:
-		for i in 16:
+		for i in roundi(16.0 * float(Ground.Place.get_value("river_rocks"))):
 			var z := riffle + rng.randf_range(-2.6, 2.6)
 			var x := Ground.river_x(z) + rng.randf_range(-0.9, 0.9) * Ground.river_half(z)
 			spots.append(Vector3(x, z, rng.randf_range(0.14, 0.46)))
-	for i in 130:
+	for i in roundi(130.0 * float(Ground.Place.get_value("river_rocks"))):
 		var z := rng.randf_range(-70.0, 70.0)
 		var x := Ground.river_x(z) + rng.randf_range(-0.95, 0.95) * Ground.river_half(z)
 		spots.append(Vector3(x, z, rng.randf_range(0.08, 0.5)))

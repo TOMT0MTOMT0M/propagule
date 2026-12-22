@@ -5,6 +5,7 @@ extends Node3D
 
 const Shapes := preload("shapes.gd")
 const Impostors := preload("impostors.gd")
+const Place := preload("place.gd")
 
 enum Shade { NONE, CAST, ONLY }
 
@@ -14,13 +15,16 @@ const MODES := [
 	GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY,
 ]
 
-const KINDS := [
+const BASE := [
 	{"habit": "broad", "layer": 1, "tall": 12.5, "trunk": 0.27, "branches": 28, "first": 0.20, "card": 0.56, "sprigs": 7, "count": 170, "gap": 5.0, "tint": Vector3(0.95, 1.0, 0.92)},
 	{"habit": "airy", "layer": 4, "tall": 9.0, "trunk": 0.16, "branches": 24, "first": 0.26, "card": 0.50, "sprigs": 6, "count": 170, "gap": 3.6, "tint": Vector3(1.05, 1.0, 0.86)},
 	{"habit": "pine", "layer": 3, "tall": 15.0, "trunk": 0.21, "branches": 46, "first": 0.24, "card": 0.80, "sprigs": 2, "count": 90, "gap": 3.6, "tint": Vector3(1.0, 1.0, 1.0)},
 	{"habit": "bush", "layer": 1, "tall": 1.9, "trunk": 0.028, "branches": 30, "first": 0.10, "card": 0.34, "sprigs": 3, "count": 460, "gap": 1.3, "tint": Vector3(0.92, 0.98, 0.92)},
 	{"habit": "bush", "layer": 4, "tall": 1.0, "trunk": 0.016, "branches": 24, "first": 0.06, "card": 0.22, "sprigs": 3, "count": 700, "gap": 0.7, "tint": Vector3(1.08, 0.98, 0.80)},
 ]
+
+## Les espèces du lieu (place.gd), dans l'ordre de `BASE`.
+static var KINDS: Array = BASE
 
 ## Matières qui suivent la caméra.
 var living: Array[ShaderMaterial] = []
@@ -53,6 +57,7 @@ func build(ground: Node3D, trail: Node, plants: Texture2DArray, plant_detail: Te
 	_plants = plants
 	_plant_detail = plant_detail
 	_rng.seed = 2200
+	KINDS = Place.kinds(BASE)
 	# Du brin isolé à la touffe d'un seul triangle par brin : chaque rang relaie le précédent.
 	_bed("micro", Shapes.tuft(_rng, 9, 6, 0.30, 0.0050, 0.05), _grass(0.0), 150.0, Vector4(-1, 0, 2.6, 3.8), 2.0, Shade.NONE)
 	_bed("near", Shapes.tuft(_rng, 11, 3, 0.33, 0.0062, 0.07), _grass(0.0), 105.0, Vector4(-1, 0, 7.5, 11.0), 4.0, Shade.NONE)
@@ -190,6 +195,7 @@ func _grass(reed: float) -> ShaderMaterial:
 	_ground.bind(material)
 	_trail.bind(material)
 	material.set_shader_parameter("reed", reed)
+	material.set_shader_parameter("tall_factor", Place.get_value("grass_tall"))
 	living.append(material)
 	return material
 
@@ -216,7 +222,12 @@ func _bed(title: String, mesh: Mesh, material: ShaderMaterial, per_m2: float, fa
 
 
 func add_bed(title: String, mesh: Mesh, material: ShaderMaterial, per_m2: float, fade: Vector4, size: float, shade: int) -> void:
-	var count := int(per_m2 * size * size)
+	var thick := 1.0
+	if title in ["micro", "near", "shade", "mid", "far", "sweep"]:
+		thick = Place.get_value("grass")
+	elif title in ["reeds", "ferns", "carpet"]:
+		thick = Place.get_value(title)
+	var count := maxi(int(per_m2 * thick * size * size), 1)
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_custom_data = true
@@ -294,11 +305,12 @@ func _woods(bark: ShaderMaterial) -> void:
 			var e: Vector4 = _ground.sample_extra(x, z)
 			var over: float = a.x - _ground.water_y(z)
 			# Les bois se groupent : même tache de bruit que le reste du couvert.
-			var wish := smoothstep(0.42, 0.72, e.w) * smoothstep(0.6, 1.6, over) * (1.0 - a.w)
+			var low: float = Place.get_value("tree_floor")
+			var wish := smoothstep(0.42, 0.72, e.w) * smoothstep(low, low + 1.0, over) * (1.0 - a.w)
 			if kind.habit == "pine":
 				wish = smoothstep(0.55, 0.40, e.w) * smoothstep(2.0, 6.0, over)
 			if bushy:
-				wish = smoothstep(0.36, 0.6, e.w + a.y * 0.2) * smoothstep(0.4, 0.9, over) * (1.0 - a.w)
+				wish = smoothstep(0.36, 0.6, e.w + a.y * 0.2) * smoothstep(minf(low, 0.4), 0.9, over) * (1.0 - a.w * 0.7)
 			if _rng.randf() > wish:
 				continue
 			var size := _rng.randf_range(0.22, 0.45) if young else _rng.randf_range(0.6, 1.25)
@@ -336,6 +348,7 @@ func _woods(bark: ShaderMaterial) -> void:
 func _cards(camera: Impostors, rows: int) -> ShaderMaterial:
 	var skin := ShaderMaterial.new()
 	skin.shader = IMPOSTOR
+	skin.set_shader_parameter("tint", Place.get_value("leaf"))
 	skin.set_shader_parameter("shots", camera.shots)
 	skin.set_shader_parameter("shot_normals", camera.normals)
 	skin.set_shader_parameter("grid", Vector2(Impostors.VIEWS, rows))
@@ -344,6 +357,8 @@ func _cards(camera: Impostors, rows: int) -> ShaderMaterial:
 
 
 func _spread(spots: Array, skin: ShaderMaterial, shade: int) -> MultiMeshInstance3D:
+	if spots.is_empty():
+		return null
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
 	var multimesh := MultiMesh.new()
@@ -388,7 +403,7 @@ func _far_density(share: float) -> void:
 
 func _far_woods(skin: ShaderMaterial, spans: PackedFloat32Array) -> void:
 	var cells := {}
-	for _try in 80000:
+	for _try in int(80000.0 * minf(Place.get_value("far_woods"), 1.6)):
 		# Tirage plus serré près du joueur : la densité suit la taille à l'écran.
 		var radius := 190.0 + 2300.0 * pow(_rng.randf(), 1.7)
 		var turn := _rng.randf() * TAU
@@ -402,7 +417,7 @@ func _far_woods(skin: ShaderMaterial, spans: PackedFloat32Array) -> void:
 		var wish := smoothstep(0.36, 0.6, e.w) * smoothstep(1.0, 3.0, over) * smoothstep(1.0, 0.6, Vector2(e.x, e.y).length())
 		if _rng.randf() > wish:
 			continue
-		var pine := _rng.randf() < smoothstep(20.0, 110.0, over) * 0.9 + 0.08
+		var pine := _rng.randf() < smoothstep(20.0, 110.0, over) * 0.9 + 0.08 + float(Place.get_value("far_pine"))
 		var row := (4 if pine else 0) + _rng.randi_range(0, 1 if pine else 3)
 		var key := Vector2i(floori(x / 400.0), floori(z / 400.0))
 		if not cells.has(key):

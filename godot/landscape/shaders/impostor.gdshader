@@ -8,6 +8,7 @@ render_mode cull_disabled, world_vertex_coords;
 uniform sampler2D shots : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D shot_normals : source_color, filter_linear_mipmap, repeat_disable;
 uniform vec2 grid = vec2(8.0, 6.0);
+uniform vec3 tint = vec3(1.0);
 uniform vec3 focus = vec3(0.0);
 uniform vec2 enter = vec2(-2.0, -1.0);
 uniform vec2 reach = vec2(3000.0, 3200.0);
@@ -72,6 +73,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	float white = snow_cover((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, world_n.y + 0.25);
 	ALBEDO = mix(color * mood * (1.0 - 0.25 * wx_wetness), SNOW_TINT, white);
+	ALBEDO *= tint;
 	BACKLIGHT = vec3(1.40, 1.30, 0.50) * 0.75 * (1.0 - white);
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.2;

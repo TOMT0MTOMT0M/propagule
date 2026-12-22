@@ -285,6 +285,13 @@ vec3 surface(vec3 world, vec3 rd, float pixel, vec2 gx, vec2 gy, vec2 uv) {
 		col += vec3(0.020, 0.290, 0.560) * coast * bloom * night * 0.75;
 	}
 	col = mix(col, cloud, cover);
+	// Au fond du lac trop rond, une lueur qui bat. Rien d'autre ne la signale.
+	float deep_far = length(p - craters[0].xyz) / craters[0].w;
+	if (night > 0.0 && deep_far < 2.0) {
+		float beat = 0.30 + 0.70 * pow(0.5 + 0.5 * sin(clock * 0.45), 3.0);
+		float spot = exp(-deep_far * deep_far * 2.6) + 0.12 * exp(-deep_far * deep_far * 0.7);
+		col += vec3(0.020, 0.230, 0.140) * spot * night * beat * (0.75 + 0.5 * noise(p * 900.0 + clock * 0.05));
+	}
 	if (abs(lat) > 45.0) {
 		col += aurora(p) * night;
 	}

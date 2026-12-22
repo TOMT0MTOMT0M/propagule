@@ -17,6 +17,8 @@ func build(land: Node3D) -> void:
 	var level: float = land.ground.height(place.x, place.y)
 	position = Vector3(place.x, level, place.y)
 	land.clear_brush(place + mouth * 1.2, BARE)
+	if land.build_shelter(self):
+		return
 	var stone: Material = land._remains.material(2, 0.5, 0.50, 0.35, 0.10, 0.9)
 	var side := mouth.orthogonal()
 	var walls := [

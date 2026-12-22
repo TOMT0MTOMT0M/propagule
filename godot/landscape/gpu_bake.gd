@@ -35,7 +35,7 @@ func dispose() -> void:
 func terrain(
 	res: int, size: float, iterations: int, erosion: float, uplift: float, macro: PackedByteArray, macro_res: int, macro_size: float
 ) -> Array[PackedByteArray]:
-	var shader := _compile(TerrainGlsl.SOURCE)
+	var shader := _compile(TerrainGlsl.source())
 	var pipeline := _own(_rd.compute_pipeline_create(shader))
 	var bytes := res * res * 16
 	var a := _own(_rd.storage_buffer_create(bytes))

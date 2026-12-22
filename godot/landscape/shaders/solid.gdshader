@@ -15,6 +15,8 @@ uniform int imprint = 0; // 1 et 3 : barres disparues (dalle, mur), 2 : profilé
 uniform float facets = 0.0; // cassures à arêtes vives
 uniform float bury = 0.35;
 uniform float relief = 0.8;
+uniform vec3 tint = vec3(1.0);
+uniform vec3 glow = vec3(0.0); // lueur des cassures (lieu irradié)
 
 varying vec3 local_pos;
 varying vec3 raw;
@@ -81,6 +83,10 @@ void fragment() {
 		rough = mix(rough, 0.95, rust);
 	}
 	color *= mix(0.45, 1.0, cavity);
+	if (layer == 2 || layer == 5) {
+		color *= site_stone;
+	}
+	color *= tint;
 
 	vec4 ma = texture(map_a, map_uv(world.xz));
 	float above = world.y - ma.x;
@@ -94,13 +100,13 @@ void fragment() {
 	float grow = smoothstep(-0.1, 0.75, n.y) * 0.8 + (1.0 - cavity) * 0.7 + foot * 0.45 + (patchy - 0.5) * 1.6;
 	float m = smoothstep(0.62, 0.80, grow * moss * 1.25 + (mc.a - c.a) * 0.35) * step(0.001, moss);
 	m *= max(smoothstep(0.2, 0.7, n.y), max(foot, (1.0 - cavity) * 0.6));
-	color = mix(color, mc.rgb * mix(0.8, 1.25, patchy), m);
+	color = mix(color, mc.rgb * site_moss * mix(0.8, 1.25, patchy), m);
 	rough = mix(rough, md.z, m);
 
 	// Terre remontée au contact du sol : l'objet sort de terre au lieu d'y être posé.
 	vec4 soil = texture(layers, vec3(world.xz * 0.62, 0.0));
 	float earth = smoothstep(bury, 0.0, above + (soil.a - 0.5) * bury * 1.4);
-	color = mix(color, soil.rgb, earth);
+	color = mix(color, soil.rgb * site_soil, earth);
 	float wet = 1.0 - smoothstep(0.03, 0.22, world.y - river_level(world.z) + (c.a - 0.5) * 0.1);
 	color *= mix(1.0, 0.42, wet);
 	rough = mix(rough, 0.28, wet * 0.85);
@@ -115,10 +121,17 @@ void fragment() {
 	n = normalize(n + (MODEL_MATRIX * vec4(bump, 0.0)).xyz / length(MODEL_MATRIX[0].xyz) * relief);
 	color *= mix(1.0, 0.55, wx_wetness * (1.0 - 0.3 * wet));
 	rough = mix(rough, 0.48, wx_wetness * 0.6);
-	float white = snow_cover(world, n.y);
+	float white = max(snow_cover(world, n.y), frost_at(world, n.y - 0.05));
 	color = mix(color, SNOW_TINT, white);
 	rough = mix(rough, 0.7, white);
 	ALBEDO = color;
+	if (glow != vec3(0.0)) {
+		// Veines rares qui battent lentement, dans les creux seulement.
+		vec4 vein = tri(layers, 2.0, local_pos * 1.7 + 3.0, w);
+		float line = smoothstep(0.035, 0.0, abs(vein.a - 0.47)) * smoothstep(0.42, 0.7, tri(layers, 0.0, local_pos * 0.6, w).a);
+		float beat = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(TIME * 0.45 + seed * 6.0), 2.0);
+		EMISSION = glow * line * beat;
+	}
 	ROUGHNESS = rough;
 	SPECULAR = 0.4 * (1.0 - 0.6 * wx_wetness);
 	sun_specular = SPECULAR;

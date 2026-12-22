@@ -12,6 +12,7 @@ uniform sampler2DArray layers : source_color, filter_linear_mipmap_anisotropic, 
 uniform vec3 sun_dir = vec3(0.0, 0.2, -1.0);
 uniform int reflection_steps = 28;
 uniform float sky_gain = 1.0;
+uniform float night_dim = 0.0;
 uniform sampler2D flow_map : filter_linear, repeat_disable; // vitesse x z, écume, profondeur (river.gd)
 
 varying vec3 world;
@@ -23,9 +24,15 @@ void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
+uniform vec3 meander = vec3(110.0, 13.0, 5.0);
+uniform vec2 width = vec2(5.2, 1.6);
+uniform vec2 opening = vec2(0.0);
+uniform vec2 lake = vec2(0.0);
+
 vec4 flow_here(vec2 w) {
-	float mid = 110.0 * sin(w.y * 0.0023) + 13.0 * sin(w.y * 0.023 + 0.6) + 5.0 * sin(w.y * 0.057 + 1.7);
-	float half_ = (5.2 + 1.6 * sin(w.y * 0.041)) * 1.5;
+	float mid = meander.x * sin(w.y * 0.0023) + meander.y * sin(w.y * 0.023 + 0.6) + meander.z * sin(w.y * 0.057 + 1.7);
+	float half_ = width.x + width.y * sin(w.y * 0.041) + opening.x * smoothstep(16.0, 60.0, w.y) + opening.y * (1.0 - smoothstep(-128.0, -84.0, w.y));
+	half_ = max(half_, sqrt(max(lake.x * lake.x - (w.y - lake.y) * (w.y - lake.y), 0.0))) * 1.5;
 	vec2 at = vec2((w.x - mid) / half_ * 0.5 + 0.5, w.y / 384.0 + 0.5);
 	if (at.y < 0.0 || at.y > 1.0) {
 		return vec4(0.0, -0.4, 0.0, 1.0);
@@ -34,7 +41,7 @@ vec4 flow_here(vec2 w) {
 }
 
 float river_slope(float z) {
-	return 0.253 * cos(z * 0.0023) + 0.299 * cos(z * 0.023 + 0.6) + 0.285 * cos(z * 0.057 + 1.7);
+	return meander.x * 0.0023 * cos(z * 0.0023) + meander.y * 0.023 * cos(z * 0.023 + 0.6) + meander.z * 0.057 * cos(z * 0.057 + 1.7);
 }
 
 vec2 ripple(vec2 p) {
@@ -121,7 +128,7 @@ void fragment() {
 			floor_view = view_at(bent, INV_PROJECTION_MATRIX);
 		}
 		float path = clamp(distance(floor_view, VERTEX), 0.0, 30.0);
-		vec3 absorb = exp(-path * vec3(0.85, 0.72, 1.25));
+		vec3 absorb = exp(-path * site_absorb);
 		vec3 through = textureLod(screen, bent, 0.0).rgb * absorb;
 		// Caustiques : deux bruits qui glissent ; leurs lignes de rencontre concentrent le soleil sur le fond.
 		vec3 floor_world = (INV_VIEW_MATRIX * vec4(floor_view, 1.0)).xyz;
@@ -134,13 +141,13 @@ void fragment() {
 			float shallow = smoothstep(0.02, 0.10, sunk) * smoothstep(0.9, 0.25, sunk) * smoothstep(25.0, 8.0, dist);
 			through *= 1.0 + (web * 1.5 - 0.18) * shallow * (1.0 - wx_cloud);
 		}
-		vec3 body = vec3(0.020, 0.021, 0.011) * (1.0 - absorb);
+		vec3 body = site_body * (1.0 - absorb) * (1.0 - 0.85 * night_dim);
 
 		// Reflet : lancer de rayon dans l'image, sinon ciel calculé.
 		vec3 ray = reflect(normalize(VERTEX), vn);
 		vec3 world_ray = (INV_VIEW_MATRIX * vec4(ray, 0.0)).xyz;
 		world_ray.y = abs(world_ray.y);
-		vec3 mirror = sky_light(world_ray, sun_dir, 6) * sky_gain;
+		vec3 mirror = sky_light(world_ray, sun_dir, 6) * sky_gain * site_sky;
 		float stride = 0.10 + dist * 0.02;
 		vec3 pos = VERTEX + ray * stride * fract(52.98 * fract(dot(FRAGCOORD.xy, vec2(0.0671, 0.00584))));
 		for (int i = 0; i < reflection_steps; i++) {
@@ -185,7 +192,38 @@ void fragment() {
 		ROUGHNESS = mix(0.09, 0.5, max(foam, rapid * 0.4));
 		SPECULAR = 0.5 * edge;
 		sun_specular = SPECULAR;
-		NORMAL = vn;
+		if (site_shine != vec3(0.0)) {
+			// Le fond du lac rond bat, très bas, sous l'eau noire.
+			float slow = tone_noise(floor_world.xz * 0.11 + vec2(TIME * 0.03, 0.0));
+			float veins = smoothstep(0.09, 0.0, abs(tone_noise(floor_world.xz * 0.31 + slow * 2.0) - 0.5));
+			float beat = pow(0.5 + 0.5 * sin(TIME * 0.45), 2.0);
+			EMISSION += site_shine * veins * smoothstep(0.45, 0.75, slow) * smoothstep(0.4, 2.0, deep) * (0.25 + 0.75 * beat) * (1.0 - foam);
+		}
+		if (site_film > 0.0) {
+			// Film d'huile : couleurs d'interférence par plaques, portées par le courant.
+			vec2 p = world.xz * 0.55 - vel * TIME * 0.12;
+			vec2 warp = vec2(tone_noise(p * 0.9), tone_noise(p * 0.9 + 31.0)) * 2.6;
+			float thick = tone_noise(p + warp) * 0.72 + tone_noise((p + warp) * 3.1) * 0.28;
+			float slick = smoothstep(0.42, 0.60, tone_noise(p * 0.33 + warp * 0.4 + 5.0)) * site_film * edge;
+			vec3 hue = 0.5 + 0.5 * cos(6.2831853 * (thick * 3.4 + vec3(0.0, 0.33, 0.67)));
+			EMISSION = mix(EMISSION, EMISSION * 0.55 + hue * mirror * 0.75 + hue * 0.022, slick);
+			ROUGHNESS = mix(ROUGHNESS, 0.04, slick);
+		}
+		if (site_scum > 0.0) {
+			// Lentilles d'eau : des radeaux de petites feuilles sur l'eau morte.
+			float raft = tone_noise(world.xz * 0.23 + 3.0) * 0.65 + tone_noise(world.xz * 0.9) * 0.35;
+			float near_bank = smoothstep(1.3, 0.15, deep);
+			float cover = smoothstep(0.66 - 0.2 * site_scum, 0.74 - 0.2 * site_scum, raft + near_bank * 0.22);
+			float leaf = smoothstep(0.62, 0.30, abs(tone_noise(world.xz * 21.0) - 0.62) * 2.0 + tone_noise(world.xz * 47.0) * 0.25);
+			leaf = mix(leaf, 0.62, smoothstep(8.0, 30.0, dist));
+			float green = cover * leaf * edge * step(0.02, deep);
+			ALBEDO = mix(ALBEDO, mix(vec3(0.055, 0.105, 0.006), vec3(0.16, 0.22, 0.012), tone_noise(world.xz * 33.0)), green);
+			EMISSION *= 1.0 - green;
+			ROUGHNESS = mix(ROUGHNESS, 0.65, green);
+			SPECULAR *= 1.0 - 0.7 * green;
+			NORMAL = normalize(mix(NORMAL, normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz), green));
+		}
+		NORMAL = NORMAL;
 	}
 }
 

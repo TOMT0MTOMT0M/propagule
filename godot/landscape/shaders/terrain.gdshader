@@ -67,8 +67,8 @@ void fragment() {
 		// Au loin : teintes de couverture, le détail vient des arbres et de la brume.
 		float grain = texture(layers, vec3(world.xz * 0.013, 2.0)).a;
 		float fine = texture(layers, vec3(world.xz * 0.05, 0.0)).a;
-		vec3 woods = mix(vec3(0.026, 0.036, 0.013), vec3(0.060, 0.066, 0.022), fine);
-		vec3 stone = texture(layers, vec3(world.zy * vec2(0.02, 0.03), 2.0)).rgb;
+		vec3 woods = mix(site_woods_a, site_woods_b, fine);
+		vec3 stone = texture(layers, vec3(world.zy * vec2(0.02, 0.03), 2.0)).rgb * site_stone;
 		float cliff = smoothstep(0.70, 0.98, length(b.xy) + (grain - 0.5) * 0.5);
 		color = mix(mix(meadow_tint(a, b, world.xz), woods, smoothstep(0.35, 0.6, b.w + grain * 0.2)), stone, cliff);
 		n = normalize(base + vec3(grain - 0.5, 0.0, fine - 0.5) * 0.35);
@@ -107,6 +107,11 @@ void fragment() {
 				top = max(top, w[i]);
 			}
 		}
+		skins[0].color *= site_soil;
+		skins[1].color *= site_moss;
+		skins[2].color *= site_stone;
+		skins[3].color *= mix(site_stone, site_silt, 0.5);
+		skins[4].color *= site_silt;
 		for (int i = 0; i < 5; i++) {
 			if (w[i] > 0.02) {
 				float k = max(w[i] - top + 0.16, 0.0);
@@ -138,6 +143,33 @@ void fragment() {
 			vec4 fd = texture(layer_detail, vec3(fine_p, float(fine_layer)));
 			color *= mix(1.0, 0.55 + 0.9 * fc.a, close);
 			n = normalize(n + vec3(fd.x * 2.0 - 1.0, 0.0, fd.y * 2.0 - 1.0) * 0.55 * close);
+		}
+		// Croûte de sel : dalles blanches soulevées en polygones sur les terres basses.
+		if (site_crust > 0.0) {
+			float low = smoothstep(0.03, 0.12, over) * smoothstep(2.6, 0.9, over + (tone_noise(world.xz * 0.21) - 0.5) * 2.0);
+			vec2 cell = world.xz * 1.9 + vec2(tone_noise(world.xz * 1.3), tone_noise(world.xz * 1.3 + 7.0)) * 0.7;
+			vec2 base_cell = floor(cell);
+			float first = 9.0;
+			float second = 9.0;
+			for (int y = -1; y <= 1; y++) {
+				for (int x = -1; x <= 1; x++) {
+					vec2 id = base_cell + vec2(float(x), float(y));
+					float d = distance(cell, id + vec2(tone_hash(id), tone_hash(id + 17.0)));
+					if (d < first) {
+						second = first;
+						first = d;
+					} else {
+						second = min(second, d);
+					}
+				}
+			}
+			float seam = smoothstep(0.10, 0.02, second - first);
+			float salt = low * smoothstep(0.62 - 0.5 * site_crust, 0.80 - 0.5 * site_crust, tone_noise(world.xz * 0.45 + 3.0));
+			vec3 white_salt = mix(vec3(0.52, 0.50, 0.46), vec3(0.74, 0.72, 0.66), seam) * (0.85 + 0.3 * tone_noise(world.xz * 9.0));
+			color = mix(color, white_salt, salt);
+			n = normalize(mix(n, base, salt * 0.7));
+			rough = mix(rough, 0.55, salt);
+			ao = mix(ao, 1.0, salt * (1.0 - seam * 0.2));
 		}
 		// Bande mouillée : plus sombre et plus lisse.
 		// Bande irrégulière de 10 à 40 cm au-dessus de l'eau.
@@ -199,7 +231,7 @@ void fragment() {
 			ao = mix(ao, 1.0, pool);
 		}
 	}
-	float white = snow_cover(world, base.y) * smoothstep(0.0, 0.12, over);
+	float white = max(snow_cover(world, base.y), frost_at(world, base.y)) * smoothstep(0.0, 0.12, over);
 	if (white > 0.0) {
 		// Le fond des empreintes reste tassé, ombré de bleu.
 		vec3 snow = SNOW_TINT * (0.92 + 0.16 * tone_noise(world.xz * 2.3));

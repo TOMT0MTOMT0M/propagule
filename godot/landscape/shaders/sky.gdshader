@@ -10,6 +10,7 @@ global uniform float wx_cloud;
 uniform sampler2D dome : filter_linear, repeat_disable; // nuages calculés au chargement (glsl_clouds.gd)
 global uniform float wx_fog;
 uniform float night = 0.0;
+uniform vec3 site_sky = vec3(1.0); // teinte de l'air du lieu
 uniform float night_gain = 1.0; // compense l'énergie du fond, baissée la nuit
 uniform vec3 moon_dir = vec3(-0.6, 0.5, 0.6);
 
@@ -96,6 +97,8 @@ void sky() {
 		// Sous l'horizon : sol sombre, pour que l'ambiance vienne surtout d'en haut.
 		COLOR = mix(base, vec3(0.05, 0.05, 0.035), smoothstep(0.0, -0.12, EYEDIR.y));
 	
+		COLOR *= site_sky;
+
 		// La cuvette de reflets garde le ciel physique : la lumière ne change pas.
 		if (night > 0.0 && !AT_CUBEMAP_PASS) {
 			vec3 dark = night_sky(EYEDIR);

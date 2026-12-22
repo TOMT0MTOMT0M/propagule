@@ -5,6 +5,7 @@ extends Node3D
 
 const Shapes := preload("shapes.gd")
 const Ground := preload("ground.gd")
+const Place := preload("place.gd")
 const GLADE_RES := 768
 
 ## Position et genre (0 baies, 1 pousses, 2 champignons).
@@ -159,8 +160,9 @@ func _berry_bush() -> ArrayMesh:
 			for k in _rng.randi_range(5, 9):
 				var spread := Vector3(_rng.randfn(), _rng.randfn() * 0.6, _rng.randfn()) * 0.017
 				var bloom := _rng.randf()
-				var color := Color(0.028, 0.020, 0.095, 0.7).lerp(
-					Color(0.16, 0.19, 0.42, 0.45), bloom * bloom
+				var fruit: Color = Place.get_value("berry")
+				var color := Color(fruit, 0.7).lerp(
+					Color(fruit.lightened(0.45), 0.45), bloom * bloom
 				)
 				# Quelques baies pas mûres (rougeâtres) et des tailles inégales.
 				var ripe := _rng.randf()
@@ -195,7 +197,7 @@ func _shoots() -> ArrayMesh:
 			var t := i / 13.0
 			angle += 0.03 + 4.8 * pow(t, 5.0) * 0.45
 			at += (Vector3.UP * cos(angle) + out * sin(angle)) * tall / 10.0 * (1.0 - 0.45 * t)
-		var flesh := Color(0.20, 0.33, 0.055, 0.25).lerp(Color(0.24, 0.20, 0.07, 0.1), age * age)
+		var flesh := Color(Place.get_value("shoot") as Color, 0.25).lerp(Color(0.24, 0.20, 0.07, 0.1), age * age)
 		_stem(b, path, _rng.randf_range(0.007, 0.012), 0.0045, flesh, 7)
 		Shapes.ball(
 			b,
@@ -239,7 +241,7 @@ func _mushrooms() -> ArrayMesh:
 		var tilt := Basis.from_euler(
 			Vector3(_rng.randfn() * 0.2, _rng.randf() * TAU, _rng.randfn() * 0.2)
 		)
-		var cap := Color(0.52, 0.22, 0.035, 0.55).lerp(Color(0.62, 0.40, 0.12, 0.55), _rng.randf())
+		var cap := Color(Place.get_value("cap") as Color, 0.55).lerp(Color(0.62, 0.40, 0.12, 0.55), _rng.randf())
 		Shapes.ball(b, head, tilt.scaled_local(Vector3(size, size * 0.62, size)), cap, 7, 14, true)
 		# Dessous à lames : un cône clair rentrant.
 		var centre := b.point(
@@ -293,10 +295,10 @@ func _free_spot(x: float, z: float) -> bool:
 
 func _grow_edibles(start: Vector2) -> void:
 	var meshes: Array = [[], [], []]
-	for i in 3:
-		meshes[0].append(_berry_bush())
-		meshes[1].append(_shoots())
-		meshes[2].append(_mushrooms())
+	var forms: Array = Place.get_value("food")
+	for kind in 3:
+		for i in 3:
+			meshes[kind].append(_food(forms[kind]))
 	var skins := [_material(-1, 0.25, 0.15), _material(-1, 0.3, 0.45), _material(-1, 0.0, 0.35)]
 	skins[0].set_shader_parameter("bloom", 1.0)
 	# D'abord autour du départ, puis en taches le long de la vallée.
@@ -341,6 +343,74 @@ func _grow_edibles(start: Vector2) -> void:
 				45.0
 			)
 			edibles.append([p, kind])
+
+
+func _food(form: String) -> ArrayMesh:
+	match form:
+		"berry":
+			return _berry_bush()
+		"shoot":
+			return _shoots()
+		"lichen":
+			return _lichen()
+		"mussel":
+			return _mussels()
+		"glasswort":
+			return _glasswort()
+	return _mushrooms()
+
+
+## Coussins de lichen et de camarine : une bosse rase, semée de grains rouges ou orangés.
+func _lichen() -> ArrayMesh:
+	var b := Shapes.Builder.new()
+	var fruit: Color = Place.get_value("berry")
+	for cushion in 7:
+		var at := Vector3(_rng.randfn() * 0.13, 0.0, _rng.randfn() * 0.13)
+		var wide := _rng.randf_range(0.05, 0.13)
+		for k in 70:
+			var turn := _rng.randf() * TAU
+			var far := sqrt(_rng.randf())
+			var spot := at + Vector3(cos(turn), 0.0, sin(turn)) * far * wide
+			spot.y = wide * 0.55 * sqrt(1.0 - far * far)
+			var tone := Color(0.20, 0.25, 0.12, 0.2).lerp(Color(0.45, 0.42, 0.26, 0.2), _rng.randf())
+			Shapes.ball(b, spot, Basis.from_scale(Vector3.ONE * _rng.randf_range(0.006, 0.014)), tone, 3, 5)
+			if k % 6 == 0:
+				Shapes.ball(b, spot + Vector3.UP * 0.012, Basis.from_scale(Vector3.ONE * 0.011), Color(fruit, 0.6), 4, 6)
+	return b.commit(ArrayMesh.new())
+
+
+## Grappe de moules bleu-noir, soudées les unes aux autres.
+func _mussels() -> ArrayMesh:
+	var b := Shapes.Builder.new()
+	var shell: Color = Place.get_value("berry")
+	for k in 34:
+		var at := Vector3(_rng.randfn() * 0.09, absf(_rng.randfn()) * 0.035, _rng.randfn() * 0.09)
+		var long := _rng.randf_range(0.025, 0.055)
+		var basis := Basis.from_euler(Vector3(_rng.randf_range(-1.0, 0.2), _rng.randf() * TAU, _rng.randf_range(-0.5, 0.5)))
+		var tone := Color(shell, 0.85).lerp(Color(0.10, 0.08, 0.07, 0.6), _rng.randf() * 0.5)
+		Shapes.ball(b, at, basis.scaled_local(Vector3(long * 0.42, long * 0.30, long)), tone, 6, 10)
+	return b.commit(ArrayMesh.new())
+
+
+## Salicorne : tiges en chapelet charnu, rougies au bout.
+func _glasswort() -> ArrayMesh:
+	var b := Shapes.Builder.new()
+	var green: Color = Place.get_value("shoot")
+	var red: Color = Place.get_value("berry")
+	for stem in 16:
+		var turn := _rng.randf() * TAU
+		var out := Vector3(cos(turn), 0.0, sin(turn))
+		var at := out * _rng.randf_range(0.0, 0.11)
+		var lean := _rng.randf_range(0.1, 0.55)
+		var joints := _rng.randi_range(5, 11)
+		for k in joints:
+			var t := float(k) / joints
+			var way := (Vector3.UP + out * lean * (1.0 - t)).normalized()
+			at += way * 0.022
+			var girth := 0.0095 * (1.0 - t * 0.45)
+			var tone := Color(green, 0.3).lerp(Color(red, 0.3), t * t)
+			Shapes.ball(b, at, Basis.from_scale(Vector3(girth, 0.014, girth)), tone, 4, 6)
+	return b.commit(ArrayMesh.new())
 
 
 ## Cassure : échardes de bois clair autour d'un cœur sombre.
@@ -619,6 +689,8 @@ func _flying() -> void:
 		material.shader = shader
 		_ground.bind(material)
 		material.set_shader_parameter("midge", midge)
+		if float(Place.get_value("frost")) > 0.4:
+			multimesh.visible_instance_count = 0
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = multimesh
 		node.material_override = material

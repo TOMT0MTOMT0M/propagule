@@ -3,7 +3,25 @@ extends RefCounted
 ## éboulement au-delà d'une pente limite et fluage des versants. Écrit pour PROPAGULE.
 ## `river_x`, `river_half` et `water_y` ont leur double en GDScript dans `ground.gd`.
 
-const SOURCE := """#version 450
+const Place := preload("place.gd")
+
+
+static func source() -> String:
+	var meander: Vector3 = Place.get_value("meander")
+	var width: Vector2 = Place.get_value("width")
+	var lake: Vector2 = Place.get_value("round")
+	var noise: Vector2 = Place.get_value("noise")
+	var lines := "#version 450\n"
+	lines += "const vec3 MEANDER = vec3(%f, %f, %f);\n" % [meander.x, meander.y, meander.z]
+	lines += "const vec2 WIDTH = vec2(%f, %f);\n" % [width.x, width.y]
+	lines += "const vec2 LAKE = vec2(%f, %f);\n" % [lake.x, lake.y]
+	lines += "const vec2 SEED = vec2(%f, %f);\n" % [noise.x, noise.y]
+	for key: String in ["open_down", "open_up", "peaks", "open", "hills", "cut", "beach", "terrace", "pools", "bare", "bed"]:
+		lines += "const float S_%s = %f;\n" % [key.to_upper(), Place.get_value(key)]
+	return lines + SOURCE
+
+
+const SOURCE := """
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0, std430) restrict buffer Src { vec4 a[]; };
 layout(set = 0, binding = 1, std430) restrict buffer Dst { vec4 b[]; };
@@ -29,8 +47,17 @@ float fbm(vec2 x, int n) {
 	for (int i = 0; i < n; i++) { s += w * noise(x); x = mat2(1.6, 1.2, -1.2, 1.6) * x + 17.3; w *= 0.5; }
 	return s;
 }
-float river_x(float z) { return 110.0 * sin(z * 0.0023) + 13.0 * sin(z * 0.023 + 0.6) + 5.0 * sin(z * 0.057 + 1.7); }
-float river_half(float z) { return 5.2 + 1.6 * sin(z * 0.041); }
+float river_x(float z) { return MEANDER.x * sin(z * 0.0023) + MEANDER.y * sin(z * 0.023 + 0.6) + MEANDER.z * sin(z * 0.057 + 1.7); }
+float river_half(float z) {
+	float h = WIDTH.x + WIDTH.y * sin(z * 0.041) + S_OPEN_DOWN * smoothstep(16.0, 60.0, z) + S_OPEN_UP * (1.0 - smoothstep(-128.0, -84.0, z));
+	return max(h, sqrt(max(LAKE.x * LAKE.x - (z - LAKE.y) * (z - LAKE.y), 0.0)));
+}
+// Gradins : des replats et des ressauts, comme une roche qui casse par bancs.
+float terraced(float h) {
+	if (S_TERRACE <= 0.0) return h;
+	float s = h / S_TERRACE;
+	return (floor(s) + smoothstep(0.62, 0.96, fract(s))) * S_TERRACE;
+}
 float water_y(float z) { return 0.003 * z; }
 int id(ivec2 c) { c = clamp(c, ivec2(0), ivec2(p.res - 1)); return c.y * p.res + c.x; }
 vec2 world(ivec2 c) { return (vec2(c) + 0.5) / float(p.res) * p.size - p.size * 0.5; }
@@ -54,10 +81,11 @@ float guide_height(vec2 w) {
 void init_macro(ivec2 c) {
 	vec2 w = world(c);
 	float d = abs(w.x - river_x(w.y)) - 9.0;
-	float warp = fbm(w * 0.0011 + 3.0, 4);
-	float env = smoothstep(30.0, 1500.0, d + warp * 500.0);
-	float ridge = 1.0 - abs(fbm(w * 0.0009 + warp * 0.7, 6)) * 2.2;
-	float h = water_y(w.y) + 2.2 + env * (150.0 * ridge + 130.0 * env) + fbm(w * 0.012, 5) * mix(2.0, 26.0, env);
+	float warp = fbm(w * 0.0011 + SEED + 3.0, 4);
+	float env = smoothstep(30.0, S_OPEN, d + warp * min(500.0, S_OPEN * 0.4));
+	float ridge = 1.0 - abs(fbm(w * 0.0009 + SEED + warp * 0.7, 6)) * 2.2;
+	float h = water_y(w.y) + 2.2 + env * (150.0 * ridge + 130.0 * env) * S_PEAKS + fbm(w * 0.012 + SEED, 5) * mix(2.0, 26.0, env) * S_HILLS;
+	h = water_y(w.y) + terraced(h - water_y(w.y));
 	float fixed_cell = 0.0;
 	if (d < 0.0) { h = water_y(w.y) - 1.6; fixed_cell = 1.0; }
 	b[id(c)] = vec4(h, 0.0, -1.0, fixed_cell > 0.5 ? -1.0 : env * (0.6 + 0.8 * clamp(0.5 + fbm(w * 0.0006 + 9.0, 3), 0.0, 1.0)));
@@ -66,15 +94,21 @@ void init_macro(ivec2 c) {
 void init_near(ivec2 c) {
 	vec2 w = world(c);
 	float side = sign(w.x - river_x(w.y));
-	float e = abs(w.x - river_x(w.y)) - river_half(w.y) + fbm(w * 0.13, 4) * 2.4;
+	vec2 q = w + SEED * 7.0;
+	float e = abs(w.x - river_x(w.y)) - river_half(w.y) + fbm(q * 0.13, 4) * 2.4;
 	// Une rive est rongée (talus raide), l'autre s'étale en grève, et cela alterne.
-	float steep = smoothstep(-0.25, 0.35, side * sin(w.y * 0.023 + 0.6) + fbm(w * 0.03 + 40.0, 3) * 0.7);
-	float bed = -1.35 * smoothstep(0.4, -4.5, e) + fbm(w * 0.35, 4) * 0.35;
-	float beach = 0.11 * e + 0.9 * smoothstep(5.0, 13.0, e);
-	float cut = 2.0 * smoothstep(0.0, 2.6, e) + 0.03 * e;
-	float land = mix(beach, cut, steep) + smoothstep(4.0, 34.0, e) * (fbm(w * 0.022 + 7.0, 5) * 6.5 + 1.0) + smoothstep(1.0, 8.0, e) * fbm(w * 0.14 + 2.0, 4) * 0.9;
+	float steep = smoothstep(-0.25, 0.35, side * sin(w.y * 0.023 + 0.6) + fbm(q * 0.03 + 40.0, 3) * 0.7);
+	float bed = -S_BED * smoothstep(0.4, -4.5, e) + fbm(q * 0.35, 4) * 0.35;
+	float beach = S_BEACH * e + 0.9 * smoothstep(5.0, 13.0, e);
+	float cut = S_CUT * smoothstep(0.0, 2.6, e) + 0.03 * e;
+	float rise = smoothstep(4.0, 34.0, e) * (fbm(q * 0.022 + 7.0, 5) * 6.5 + 1.0) * S_HILLS;
+	rise = mix(rise, terraced(rise), smoothstep(10.0, 18.0, e));
+	float land = mix(beach, cut, steep) + rise + smoothstep(1.0, 8.0, e) * fbm(q * 0.14 + 2.0, 4) * 0.9 * min(S_HILLS + 0.25, 1.0);
+	// Trous d'eau d'un delta : le sol passe sous la nappe par taches.
+	float hollow = smoothstep(0.04, 0.20, fbm(q * 0.052 + 91.0, 4)) * smoothstep(3.0, 9.0, e) * S_POOLS;
+	land = mix(land, -0.42 + fbm(q * 0.4, 3) * 0.2, hollow);
 	float h = water_y(w.y) + (e < 0.0 ? bed : land);
-	h = mix(h, guide_height(w) + fbm(w * 0.05, 5) * 3.0, smoothstep(40.0, 130.0, e));
+	h = mix(h, guide_height(w) + fbm(q * 0.05, 5) * 3.0 * S_HILLS, smoothstep(40.0, 130.0, e));
 	b[id(c)] = vec4(h, 0.0, -1.0, e < -0.5 ? -1.0 : 0.0);
 }
 
@@ -150,6 +184,7 @@ void derive(ivec2 c) {
 	float moist = 0.75 * exp(-max(over, 0.0) / 1.6) + 0.35 * flow + clamp(wide / 8.0, -0.3, 0.5) * 0.9 + fbm(w * 0.045 + 21.0, 4) * 0.7 + 0.12;
 	float slope = length(g);
 	float rock = smoothstep(0.62, 1.05, slope + fbm(w * 0.21, 4) * 0.45);
+	rock = max(rock, S_BARE * smoothstep(-0.05, 0.22, fbm(w * 0.075 + SEED, 4)) * smoothstep(0.1, 0.8, over));
 	b[id(c)] = vec4(s.x, clamp(moist, 0.0, 1.0), flow, rock);
 	extra[id(c)] = vec4(g, ao, clamp(0.5 + fbm(w * 0.06 + 70.0, 4) * 1.5, 0.0, 1.0));
 }

@@ -1,6 +1,7 @@
 extends Node3D
 ## Terrain : une carte lointaine (montagnes) et une carte proche (jouable), affichées par dalles.
 
+const Place := preload("place.gd")
 const NEAR_SIZE := 384.0
 const NEAR_RES := 1024
 const FAR_SIZE := 6144.0
@@ -31,11 +32,18 @@ var _distant: Array[GeometryInstance3D] = []
 
 
 static func river_x(z: float) -> float:
-	return 110.0 * sin(z * 0.0023) + 13.0 * sin(z * 0.023 + 0.6) + 5.0 * sin(z * 0.057 + 1.7)
+	var a: Vector3 = Place.get_value("meander")
+	return a.x * sin(z * 0.0023) + a.y * sin(z * 0.023 + 0.6) + a.z * sin(z * 0.057 + 1.7)
 
 
+## Demi-largeur de l'eau : le lit, ses élargissements loin du passage, et le lac rond s'il y en a un.
 static func river_half(z: float) -> float:
-	return 5.2 + 1.6 * sin(z * 0.041)
+	var width: Vector2 = Place.get_value("width")
+	var half := width.x + width.y * sin(z * 0.041)
+	half += float(Place.get_value("open_down")) * smoothstep(16.0, 60.0, z)
+	half += float(Place.get_value("open_up")) * smoothstep(-84.0, -128.0, z)
+	var lake: Vector2 = Place.get_value("round")
+	return maxf(half, sqrt(maxf(lake.x * lake.x - (z - lake.y) * (z - lake.y), 0.0)))
 
 
 static func water_y(z: float) -> float:
@@ -196,6 +204,7 @@ func height_range(center: Vector2, half: float) -> Vector2:
 
 
 func bind(material: ShaderMaterial) -> void:
+	Place.bind(material)
 	material.set_shader_parameter("map_a", near_a)
 	material.set_shader_parameter("map_b", near_b)
 	material.set_shader_parameter("map_size", NEAR_SIZE)

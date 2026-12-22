@@ -99,7 +99,7 @@ void fragment() {
 	NORMAL = normalize(round_n + vec3(n.xy * 2.0 - 1.0, 0.0) * 0.55);
 	// Une part de la lumière du ciel traverse le limbe.
 	EMISSION = ALBEDO * vec3(0.055, 0.070, 0.095) * n.a * lit * (1.0 - 0.5 * wx_cloud);
-	float white = snow_cover((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y + 0.1);
+	float white = max(frost_at((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y * 0.3 + 0.62), snow_cover((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y + 0.1));
 	ALBEDO = mix(ALBEDO, SNOW_TINT, white);
 	BACKLIGHT *= 1.0 - white;
 	AO = open;
