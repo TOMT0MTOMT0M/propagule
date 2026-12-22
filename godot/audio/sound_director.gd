@@ -63,7 +63,9 @@ const SITES := {
 	&"two_water_lake": [0.25, 0.97, 1.1, 0.9, 1.0],
 }
 
-var _bank := Bank.new()
+## Une seule banque pour toute la durée du jeu : le directeur est détruit à chaque changement
+## d'âge, la banque (environ 19 Mo de sons) n'est lue qu'une fois.
+static var _bank: Bank
 var _is_ready := false
 var _rng := RandomNumberGenerator.new()
 var _loops := {}
@@ -112,7 +114,9 @@ func _ready() -> void:
 		add_child(player)
 		player.play()
 		_voices[bus] = player.get_stream_playback()
-	_bank.start()
+	if _bank == null:
+		_bank = Bank.new()
+		_bank.start()
 
 
 func _exit_tree() -> void:
@@ -120,7 +124,18 @@ func _exit_tree() -> void:
 	for child in get_children():
 		if child is AudioStreamPlayer:
 			child.stop()
-	_bank.cancel()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		shutdown()
+
+
+## À appeler à la fermeture du jeu seulement : abandonne les sons pas encore fabriqués.
+static func shutdown() -> void:
+	if _bank != null:
+		_bank.cancel()
+		_bank = null
 
 
 func set_danger(value: float) -> void:
@@ -213,6 +228,8 @@ func _pick(event: String, count: int) -> int:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	if _bank == null:
+		return
 	if not _is_ready:
 		if not _bank.is_complete():
 			return
@@ -363,7 +380,7 @@ func _update_hush(delta: float) -> void:
 
 
 func _play(sound: String, bus: StringName, db: float, semitones: float) -> int:
-	var stream := _bank.fetch(sound)
+	var stream: AudioStreamWAV = _bank.fetch(sound) if _bank != null else null
 	if stream == null:
 		return AudioStreamPlaybackPolyphonic.INVALID_ID
 	var playback: AudioStreamPlaybackPolyphonic = _voices[bus]

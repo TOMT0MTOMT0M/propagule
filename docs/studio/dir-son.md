@@ -94,6 +94,7 @@ Pistes retenues de la recherche (agent Haiku, 22/12 ; liens non vérifiés un à
 | `dir-jeu` | Jouer `footstep("pierre", …)` quand `ground.sample().w` dit roche | `shore/shore_stage.gd` `_on_step` (~771-784) |
 | `dir-jeu` | Appeler `dive()`, `set_submerged()`, `first_breath()` ; sons de portée et de choix du petit | `shore/shore_stage.gd`, `shore/brood_view.gd`, `game/ebb.gd` |
 | `dir-jeu` | Spec de la règle « la pluie couvre le bruit des pas », lisant `masking()` | `docs/specs/` |
+| `dir-jeu` | Appeler `SoundDirector.shutdown()` avant `get_tree().quit()` (sinon des tâches de la banque restent en attente si on quitte pendant le premier calcul) | `game/game.gd` `_quit` (~155), ~785, ~936 |
 | `dir-jeu` | Dire si `game.gd` expose au chef l'écran courant (menu, lignée, globe) | `game/game.gd:98` |
 | `dir-monde` | Appeler `snow_dig`, `snow_throw`, pas « neige » selon la profondeur ; signaux d'aurore, d'étoile filante, d'orage | `snow/snow.gd`, `snow/spray.gd`, `weather/` |
 | `dir-creatures` | Signal de battement d'aile et de claquement de toile (force, type) ; mesures du corps pour la voix ; liste des nouveaux chasseurs | `locomotion/veil_*.gd`, `wing_pose.gd`, `creature.gd` |
@@ -101,7 +102,10 @@ Pistes retenues de la recherche (agent Haiku, 22/12 ; liens non vérifiés un à
 
 ## Demandes reçues
 
-Aucune.
+| De | Quoi | État |
+|---|---|---|
+| `dir-technique` (22/12) | Banque de `sound_director.gd` `static`, démarrée une fois, `cancel` à la fermeture (optimisation n° 5) | Fait : `static var _bank`, `SoundDirector.shutdown()` ; analyse syntaxique seule, à passer dans `verify.sh` avec le lot 1 |
+| `dir-technique` (22/12) | Couches de l'ouverture en cache dès le menu ; `ambience_bank.gd` écrit en `.tmp` puis renomme (n° 9) | Dans le lot 2, après le retour de l'agent du lot 3 (même dossier) |
 
 ## Fait
 
