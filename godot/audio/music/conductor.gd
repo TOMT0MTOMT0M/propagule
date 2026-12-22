@@ -2,16 +2,19 @@ extends Node
 ## Branche la musique sur le jeu sans que le jeu la connaisse : un seul ajout dans `game.gd`
 ## (`add_child(Conductor.new(self))`). Ce nœud lit l'état affiché (écran, ouverture, cellule, rive)
 ## et ne le modifie pas ; il choisit la scène, l'horloge (`sequencer.gd`) fait le reste.
+## Il déclenche seul les signatures de la portée, du choix du petit et de la première inspiration.
 
 const AmbienceBank := preload("res://audio/ambience/ambience_bank.gd")
 const Bank := preload("res://audio/music/music_bank.gd")
 const Buses := preload("res://audio/sound_buses.gd")
 const CreatureVoice := preload("res://audio/voice/creature_voice.gd")
+const Ebb := preload("res://game/ebb.gd")
 const Opening := preload("res://audio/ambience/opening_soundtrack.gd")
 const Instruments := preload("res://audio/music/instruments.gd")
 const Mix := preload("res://audio/ambience/ambience_mix.gd")
 const Mixing := preload("res://audio/music/mixing.gd")
 const Motif := preload("res://audio/music/motif.gd")
+const Score := preload("res://audio/music/score.gd")
 const Sequencer := preload("res://audio/music/sequencer.gd")
 const WorldAmbience := preload("res://audio/ambience/world_ambience.gd")
 
@@ -34,6 +37,10 @@ const EMERGENCE_HOLD := 5 * Motif.BAR_BEATS * Motif.BEAT
 ## Secondes de l'ouverture où les premières notes tombent dans la goutte.
 const OPENING_CUES := [[47.6, 1], [53.8, 2]]
 const PAUSE_DB := Buses.PAUSE_DB
+## Pluie (0 à 1, celle du son d'ambiance) au-delà de laquelle la musique se raréfie, et en deçà de
+## laquelle elle revient.
+const RAIN_ON := 0.55
+const RAIN_OFF := 0.4
 ## Scènes où la musique se retire d'elle-même.
 const ALARMS: Array[StringName] = [&"danger", &"charge"]
 ## Bus de la rive qui reculent sous la voix.
@@ -65,6 +72,15 @@ var _level := Mixing.FADE_FROM_DB
 var _duck := 0.0
 var _callers: Array[AudioStreamPlayer] = []
 var _warmed := false
+## Secondes pendant lesquelles la partition se tait (signature en cours).
+var _hush := 0.0
+var _ebb: Node
+var _ebb_step := 0
+var _was_brooding := false
+var _was_chosen := false
+var _was_home := true
+## La première inspiration vient de sonner : le passage qui suit ne redit pas le motif.
+var _born := false
 
 
 func _init(game: Node) -> void:
@@ -103,14 +119,18 @@ func _process(delta: float) -> void:
 	_silent = maxf(_silent - delta, 0.0)
 	_mourning = maxf(_mourning - delta, 0.0)
 	_hold = maxf(_hold - delta, 0.0)
+	_hush = maxf(_hush - delta, 0.0)
+	_follow_ebb()
+	_follow_shore()
 	_ask(_scene())
 	if _playing:
 		var step := _sequencer.advance(delta)
 		if step.cut:
 			for voice in _voices:
 				voice.fading = voice.cuttable
-		for note: Dictionary in step.notes:
-			_sing(note)
+		if _hush <= 0.0:
+			for note: Dictionary in step.notes:
+				_sing(note)
 	for i in range(_later.size() - 1, -1, -1):
 		_later[i][0] -= delta
 		if _later[i][0] <= 0.0:
@@ -119,6 +139,58 @@ func _process(delta: float) -> void:
 	_fade(delta)
 	_mix(delta)
 	_warm()
+
+
+## Joue une signature : `brood`, `chosen`, `first_breath` (la partition s'éteint et se tait), ou
+## `organelle`, `division`, `deposit`, `night` (par-dessus la musique).
+func signature(name: StringName) -> void:
+	if name not in Score.SIGNATURES:
+		_sing({"name": "sig_%s" % name})
+		return
+	var written: Dictionary = Score.signature(name)
+	_fade_all()
+	_hush = written.hush
+	_transpose = 0
+	_born = _born or name == &"first_breath"
+	for note: Dictionary in written.notes:
+		note.keep = true
+		_later.append([written.wait + note.beat * Motif.BEAT, note])
+
+
+func _fade_all() -> void:
+	_later.clear()
+	for voice in _voices:
+		voice.fading = true
+
+
+## L'Étiage : la musique se tait pendant qu'on gonfle, puis vient la première inspiration.
+func _follow_ebb() -> void:
+	if not is_instance_valid(_ebb):
+		return
+	var step: int = _ebb.get("_step")
+	if step == Ebb.Step.BREATH:
+		if _ebb_step != step:
+			_fade_all()
+		_hush = maxf(_hush, 0.2)
+	elif step == Ebb.Step.BORN and _ebb_step != step:
+		signature(&"first_breath")
+	_ebb_step = step
+
+
+## La rive : la pluie, la portée et le choix du petit.
+func _follow_shore() -> void:
+	var shore: Node = _game.get("_shore")
+	var brooding: bool = shore != null and shore.get("_brooding") == true
+	if brooding and not _was_brooding:
+		signature(&"brood")
+	_was_brooding = brooding
+	var chosen: bool = brooding and int(shore.get("_heir")) >= 0
+	if chosen and not _was_chosen:
+		signature(&"chosen")
+	_was_chosen = chosen
+	var ambience: Node = shore.get("_ambience") if shore != null else null
+	var rain: float = ambience.get("_rain") if ambience != null else 0.0
+	_sequencer.heavy_rain = rain > (RAIN_OFF if _sequencer.heavy_rain else RAIN_ON)
 
 
 ## Fondu d'entrée, pause, et effacement sous un cri ou en danger.
@@ -157,8 +229,11 @@ func _warm() -> void:
 	AmbienceBank.prepare(names)
 
 
-## Les voix des créatures vont sur leur bus, et la musique les écoute.
+## Les voix des créatures vont sur leur bus, et la musique les écoute. Et l'Étiage, quand il vient.
 func _on_node_added(node: Node) -> void:
+	if node.get_script() == Ebb:
+		_ebb = node
+		_ebb_step = Ebb.Step.SWIM
 	if node.get_script() == CreatureVoice:
 		var voice: AudioStreamPlayer = node
 		voice.bus = Buses.VOICE
@@ -182,15 +257,25 @@ func _scene() -> StringName:
 	var shore: Node = _game.get("_shore")
 	var stage: Node = _game.get("_stage")
 	var passing := passage != null and passage.visible
-	if passing and not _was_passing:
+	if passing and not _was_passing and not _born:
 		_hold = EMERGENCE_HOLD
 		_transpose = 0
+	if _was_passing and not passing:
+		_born = false
 	_was_passing = passing
+	# Retour au titre : une signature en cours ne retient pas la musique du menu.
+	if screen == &"home" and not _was_home:
+		_fade_all()
+		_hush = 0.0
+		_born = false
+	_was_home = screen == &"home"
+	if _hush > 0.0:
+		return &"silence"
 	if _hold > 0.0 and screen != &"home":
 		if shore == null or shore.get("now").get("mood", 0) < 3:
 			return &"emergence"
 	if passing:
-		return &"emergence"
+		return &"silence" if _born else &"emergence"
 	if shore != null:
 		return _shore_scene(shore)
 	_was_dawn = false
@@ -233,6 +318,8 @@ func _cell_scene() -> StringName:
 # gdlint: disable=max-returns
 func _shore_scene(shore: Node) -> StringName:
 	_transpose = 0
+	if shore.get("_brooding"):
+		return &"silence"
 	var now: Dictionary = shore.get("now")
 	var player: Node = shore.get("player")
 	if now.is_empty() or player == null or player.get("motor") == null:
@@ -309,15 +396,14 @@ func _on_unlocked(_deposit: Dictionary) -> void:
 
 ## Une note de la partition, ou une signature (`name`).
 func _sing(note: Dictionary) -> void:
-	var signature: bool = note.has("name")
-	var name: String = (
-		note.name if signature else Instruments.name_of(note.inst, note.midi, note.beats)
-	)
+	var short: bool = note.has("name")
+	var name: String = note.name if short else Instruments.name_of(note.inst, note.midi, note.beats)
 	var stream := _bank.fetch(name)
 	if stream == null or _playback == null:
 		return
-	var db: float = (Mixing.SIGNATURE_DB if signature else note.db) + Mixing.MASTER_DB
-	if not signature:
+	var db: float = (Mixing.SIGNATURE_DB if short else note.db) + Mixing.MASTER_DB
+	var kept: bool = short or note.get("keep", false)
+	if not kept:
 		db += Buses.SCENE_TRIM_DB.get(_sequencer.scene, 0.0)
 	var id := _playback.play_stream(
 		stream, 0.0, db, pow(2.0, _transpose / 12.0), AudioServer.PLAYBACK_TYPE_DEFAULT, BUS
@@ -326,7 +412,7 @@ func _sing(note: Dictionary) -> void:
 		if not _logged:
 			_logged = true
 			print("MUSIC: first note after %.2f s" % (Time.get_ticks_msec() / 1000.0))
-		var cuttable: bool = not signature and note.inst != "skin"
+		var cuttable: bool = not kept and note.inst != "skin"
 		_voices.append(
 			{"id": id, "db": db, "cuttable": cuttable, "fading": false, "left": stream.get_length()}
 		)

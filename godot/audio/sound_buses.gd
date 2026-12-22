@@ -2,6 +2,7 @@ extends RefCounted
 ## Crée les bus par code, sans toucher à `project.godot`, et porte la table des niveaux du mixage.
 ## Music, Ambience, Sfx, Ui, Voice et les bus d’`ambience_mix.gd` vont dans Game, puis Master, qui
 ## porte le limiteur (voix et vent de vol compris).
+## Les options du joueur passent par `set_volume` / `get_volume`, par-dessus la table.
 ## La partition a son bus, `Score` (voir `music/conductor.gd`) ; `Music` reste pour l’ouverture.
 
 const GAME := &"Game"
@@ -49,6 +50,24 @@ const CEILING_DB := -1.0  # crête finale
 ## Coupe l’infra-grave de la cellule (eau, chocs) sans toucher au grave audible.
 const SUB_CUT_HZ := 32.0
 
+# --- Volumes du joueur, par-dessus la table ---
+
+## Bus de chaque groupe. `master` est le volume du bus 0, le même que le curseur des options.
+## Les bus qui se déversent dans ceux-ci (lointains, Trame) suivent d'eux-mêmes.
+const GROUPS := {
+	&"music": [&"Score", &"Music"],
+	&"world":
+	[&"Ambience", &"Sfx", &"World", &"WorldRiver", &"WorldBody", &"OpeningAir", &"OpeningWater"],
+	&"voices": [&"Voice"],
+	&"ui": [&"Ui"],
+}
+## Nom de l'effet ajouté en fin de chaîne : ni la table ni les effacements n'y touchent.
+const USER_VOLUME := "UserVolume"
+const MUTE_DB := -80.0
+
+static var _volumes := {}
+static var _watching := false
+
 ## Effacement de l'ambiance en cours (0 à VOICE_DUCK_DB), posé par le chef d'orchestre.
 static var voice_duck_db := 0.0
 ## Filtre piloté par le directeur.
@@ -57,6 +76,7 @@ static var ambience_filter: AudioEffectLowPassFilter
 
 static func ensure() -> void:
 	if AudioServer.get_bus_index(GAME) != -1:
+		_apply_volumes()
 		return
 	var limiter := AudioEffectHardLimiter.new()
 	limiter.ceiling_db = CEILING_DB
@@ -74,6 +94,50 @@ static func ensure() -> void:
 	_add(SFX, GAME, [_echoes(29.0, 67.0, -17.0), _reverb(0.3, 0.7, 0.07), _sub_cut()])
 	_add(UI, GAME, [])
 	_add(VOICE, GAME, [])
+	_apply_volumes()
+
+
+## `group` : `master`, `music`, `world`, `voices` ou `ui`. `linear` de 0 (muet) à 1 (la table).
+static func set_volume(group: StringName, linear: float) -> void:
+	var value := clampf(linear, 0.0, 1.0)
+	if group == &"master":
+		AudioServer.set_bus_volume_db(0, maxf(linear_to_db(value), MUTE_DB))
+		return
+	if not GROUPS.has(group):
+		push_warning("SoundBuses: unknown volume group '%s'" % group)
+		return
+	_volumes[group] = value
+	# Les bus de la rive naissent plus tard : ils prennent le réglage à leur arrivée.
+	if not _watching:
+		_watching = true
+		AudioServer.bus_layout_changed.connect(_apply_volumes, CONNECT_DEFERRED)
+	ensure()
+
+
+static func get_volume(group: StringName) -> float:
+	if group == &"master":
+		return db_to_linear(AudioServer.get_bus_volume_db(0))
+	return _volumes.get(group, 1.0)
+
+
+static func _apply_volumes() -> void:
+	for group: StringName in _volumes:
+		var db := maxf(linear_to_db(_volumes[group]), MUTE_DB)
+		for bus: StringName in GROUPS[group]:
+			var index := AudioServer.get_bus_index(bus)
+			if index != -1:
+				_amplifier(index).volume_db = db
+
+
+static func _amplifier(index: int) -> AudioEffectAmplify:
+	for i in AudioServer.get_bus_effect_count(index):
+		var effect := AudioServer.get_bus_effect(index, i)
+		if effect.resource_name == USER_VOLUME:
+			return effect
+	var amplifier := AudioEffectAmplify.new()
+	amplifier.resource_name = USER_VOLUME
+	AudioServer.add_bus_effect(index, amplifier)
+	return amplifier
 
 
 static func set_gain(bus: StringName, db: float) -> void:

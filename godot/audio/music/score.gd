@@ -24,9 +24,69 @@ const CYCLES := {
 	&"death": 0,
 }
 
+## Signatures écrites en notes de la partition (les quatre courtes sont dans `instruments.gd`).
+const SIGNATURES: Array[StringName] = [&"brood", &"chosen", &"first_breath"]
+## Sous la forte pluie, ces scènes ne jouent qu'une phrase sur deux, au grave.
+const THINNED: Array[StringName] = [&"day", &"dusk", &"night", &"den"]
+
+const HEAVY_TRIM_DB := 5.0
+
+
+## `wait` : secondes avant la première note. `hush` : secondes pendant lesquelles la partition se
+## tait, comptées depuis l'appel. Temps des `notes` en noires.
+static func signature(name: StringName) -> Dictionary:
+	match name:
+		&"brood":
+			# La portée : ré mi au verre, à l'octave, puis le la dans l'eau. Après son cri.
+			var soft := [
+				Motif.note("glass", 0.0, 12, -13.0),
+				Motif.note("glass", 0.6, 14, -14.0),
+				Motif.note("water", 1.5, 7, -11.0),
+			]
+			return {"wait": 1.4, "hush": 4.4, "notes": soft}
+		&"chosen":
+			# Le motif entier, une fois, à la harpe. Il reste sur le la.
+			return {
+				"wait": 1.2,
+				"hush": 1.2 + 10.0 * Motif.BEAT,
+				"notes": Motif.phrase("harp", 0.0, -8.0)
+			}
+		&"first_breath":
+			# Une mesure de silence pour le souffle, puis le motif terrestre : archet et bois.
+			var notes := Motif.phrase("bow", 0.0, -10.0)
+			notes[3].beats = 6.0
+			notes.append_array(Motif.phrase("wood", 0.0, -14.0))
+			notes.append(Motif.note("bow", 0.0, -12, -18.0, 8.0))
+			notes.append(Motif.note("skin", 0.0, -24, -15.0))
+			var bar := Motif.BAR_BEATS * Motif.BEAT
+			return {"wait": bar, "hush": bar + 10.0 * Motif.BEAT, "notes": notes}
+	return {}
+
+
+## Une phrase réécrite pour percer le moins mal sous l'averse : les timbres fins se taisent, le
+## reste passe à la corde frottée, plus bas, avec un coup de peau. Vide si rien ne reste.
+static func heavy(notes: Array) -> Array:
+	var out := []
+	for note: Dictionary in notes:
+		if note.inst == "glass" or note.inst == "water":
+			continue
+		var low := note.duplicate()
+		if low.inst != "skin":
+			low.inst = "bow"
+			# Une note tenue sonne bien plus fort qu'une note pincée de même niveau.
+			low.db -= HEAVY_TRIM_DB
+			if low.midi >= Motif.TONIC - 2:
+				low.midi -= 12
+		out.append(low)
+	if not out.is_empty():
+		var first: float = out[0].beat
+		out.append(Motif.note("skin", first, -24, -18.0))
+	return out
+
 
 ## `tier` : palier de la cellule, pour le germe. `roam` : le corps explore (couche en plus).
 ## `turn` : numéro du cycle, pour que deux tours ne soient pas identiques.
+# gdlint: disable=max-returns
 static func bar(scene: StringName, index: int, turn: int, tier: int, roam: bool) -> Array:
 	var cycle: int = CYCLES[scene]
 	var at := index if cycle == 0 else index % cycle

@@ -1,12 +1,14 @@
 extends SceneTree
 ## Rend les démos hors ligne, avec la partition, l'horloge et les instruments du jeu :
 ##   godot --headless --path godot --script res://audio/music/render.gd -- --out=<dossier>
-## `--only=motif,vol` n'en rend que certaines ; `--notes` écrit aussi chaque note seule.
+## `--only=motif,vol` n'en rend que certaines (`musique_sig_*`, `musique_pluie`) ; `--notes` écrit
+## aussi chaque note seule.
 
 const Instruments := preload("res://audio/music/instruments.gd")
 const Motif := preload("res://audio/music/motif.gd")
 const Bank := preload("res://audio/music/music_bank.gd")
 const Sequencer := preload("res://audio/music/sequencer.gd")
+const Score := preload("res://audio/music/score.gd")
 const Mixing := preload("res://audio/music/mixing.gd")
 
 const STEP := 1.0 / 60.0
@@ -48,6 +50,11 @@ const DEMOS := {
 	],
 	"nuit": [45.0, [[0.0, "scene", &"dusk"], [17.0, "scene", &"night"]]],
 	"aube": [36.0, [[0.0, "scene", &"dawn"], [0.6, "sig", "sig_night"]]],
+	"musique_sig_brood": [6.5, [[0.0, "signature", &"brood"]]],
+	"musique_sig_chosen": [12.0, [[0.0, "signature", &"chosen"]]],
+	"musique_sig_first_breath":
+	[17.0, [[0.0, "scene", &"germ"], [4.0, "signature", &"first_breath"]]],
+	"musique_pluie": [30.0, [[0.0, "scene", &"day"], [0.0, "roam", true], [12.0, "rain", true]]],
 	"parcours":
 	[
 		122.0,
@@ -98,7 +105,9 @@ func _init() -> void:
 		_write(folder.path_join("motif.wav"), _motif(bank))
 	for demo: String in DEMOS:
 		if only.is_empty() or demo in only:
-			_write(folder.path_join(demo + ".wav"), _play(bank, DEMOS[demo][0], DEMOS[demo][1]))
+			var fade := not demo.begins_with("musique_sig")
+			var samples := _play(bank, DEMOS[demo][0], DEMOS[demo][1], fade)
+			_write(folder.path_join(demo + ".wav"), samples)
 	quit()
 
 
@@ -111,13 +120,14 @@ func _motif(bank: Bank) -> PackedFloat32Array:
 	return out
 
 
-func _play(bank: Bank, seconds: float, cues: Array) -> PackedFloat32Array:
+func _play(bank: Bank, seconds: float, cues: Array, fade: bool) -> PackedFloat32Array:
 	var out := _silence(seconds)
 	var sequencer := Sequencer.new()
 	# [début, fin, son, niveau, coupure] : la coupure arrive après coup.
 	var voices := []
 	var muffles := []
 	var next := 0
+	var hush_until := 0.0
 	var t := 0.0
 	while t < seconds:
 		while next < cues.size() and cues[next][0] <= t:
@@ -134,6 +144,19 @@ func _play(bank: Bank, seconds: float, cues: Array) -> PackedFloat32Array:
 					voices.append([t, bank.fetch(cue[2]), Mixing.SIGNATURE_DB, -1.0, true])
 				"muffle":
 					muffles.append([t, cue[2]])
+				"rain":
+					sequencer.heavy_rain = cue[2]
+				"signature":
+					var written: Dictionary = Score.signature(cue[2])
+					hush_until = t + written.hush
+					sequencer.wanted = &"silence"
+					for voice: Array in voices:
+						if voice[3] < 0.0:
+							voice[3] = t
+					for note: Dictionary in written.notes:
+						var start: float = t + written.wait + note.beat * Motif.BEAT
+						var key := Instruments.name_of(note.inst, note.midi, note.beats)
+						voices.append([start, bank.fetch(key), note.db, -1.0, true])
 		var step: Dictionary = sequencer.advance(STEP)
 		if step.cut:
 			for voice: Array in voices:
@@ -147,7 +170,7 @@ func _play(bank: Bank, seconds: float, cues: Array) -> PackedFloat32Array:
 					% [sequencer.scene, grid, t]
 				)
 			)
-		for note: Dictionary in step.notes:
+		for note: Dictionary in step.notes if t >= hush_until else []:
 			var name := Instruments.name_of(note.inst, note.midi, note.beats)
 			var stream := bank.fetch(name)
 			if stream != null:
@@ -158,7 +181,8 @@ func _play(bank: Bank, seconds: float, cues: Array) -> PackedFloat32Array:
 		var release := [voice[3] - voice[0], Mixing.CUT_DB_PER_S] if voice[3] >= 0.0 else []
 		_add(out, voice[1], voice[0], voice[2], release)
 	_muffle(out, muffles)
-	_fade_in(out)
+	if fade:
+		_fade_in(out)
 	return out
 
 

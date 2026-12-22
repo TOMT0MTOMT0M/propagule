@@ -47,7 +47,12 @@ static func needed() -> Array[String]:
 		for turn in 2:
 			for index in maxi(Score.CYCLES[scene], 12):
 				for tier in [3, 5]:
-					asked.append_array(Score.bar(scene, index, turn, tier, true))
+					var bar := Score.bar(scene, index, turn, tier, true)
+					asked.append_array(bar)
+					if scene in Score.THINNED:
+						asked.append_array(Score.heavy(bar))
+	for signature in Score.SIGNATURES:
+		asked.append_array(Score.signature(signature).notes)
 	var names: Array[String] = []
 	for note: Dictionary in asked:
 		var name := Instruments.name_of(note.inst, note.midi, note.beats)

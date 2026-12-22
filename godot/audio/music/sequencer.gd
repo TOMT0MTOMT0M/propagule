@@ -14,11 +14,15 @@ var scene: StringName = &"silence"
 var wanted: StringName = &"silence"
 var tier := 0
 var roam := false
+## Forte pluie : une phrase sur deux, au grave (`score.heavy`).
+var heavy_rain := false
 
 var _beats := 0.0
 var _bar_start := 0.0
 var _index := -1
 var _turn := 0
+## Phrases rencontrées sous la pluie depuis l'entrée dans la scène.
+var _phrases := 0
 var _pending: Array[Dictionary] = []
 
 
@@ -67,11 +71,19 @@ func _enter(next: StringName, at: float) -> void:
 	_bar_start = at
 	_index = 0
 	_turn = 0
+	_phrases = 0
 	_pending.clear()
 	_queue_bar()
 
 
 func _queue_bar() -> void:
-	for note: Dictionary in Score.bar(scene, _index, _turn, tier, roam):
+	var notes := Score.bar(scene, _index, _turn, tier, roam)
+	if heavy_rain and scene in Score.THINNED:
+		notes = Score.heavy(notes)
+		if not notes.is_empty():
+			_phrases += 1
+			if _phrases % 2 == 0:
+				return
+	for note: Dictionary in notes:
 		note.beat += _bar_start
 		_pending.append(note)
