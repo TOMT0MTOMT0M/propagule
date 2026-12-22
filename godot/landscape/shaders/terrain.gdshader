@@ -4,6 +4,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 #include "ground.gdshaderinc"
 #include "trail.gdshaderinc"
 #include "res://snow/snow_field.gdshaderinc"
+#include "tiling.gdshaderinc"
 
 uniform sampler2DArray layers : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray layer_detail : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -33,22 +34,26 @@ void vertex() {
 	NORMAL = normalize(vec3(-g.x, 1.0, -g.y));
 }
 
-struct Skin {
-	vec3 color;
-	float h;
-	vec2 tilt;
-	float rough;
-	float ao;
-};
-
-Skin sample_flat(int layer, vec2 p, vec2 dx, vec2 dy, float blend) {
-	// Deux échelles tournées l'une par rapport à l'autre : la répétition ne se lit plus.
-	vec2 q = mat2(vec2(0.829, 0.559), vec2(-0.559, 0.829)) * p * 0.37 + 0.31;
-	vec2 qx = mat2(vec2(0.829, 0.559), vec2(-0.559, 0.829)) * dx * 0.37;
-	vec2 qy = mat2(vec2(0.829, 0.559), vec2(-0.559, 0.829)) * dy * 0.37;
-	vec4 c = mix(textureGrad(layers, vec3(p, float(layer)), dx, dy), textureGrad(layers, vec3(q, float(layer)), qx, qy), blend);
-	vec4 d = mix(textureGrad(layer_detail, vec3(p, float(layer)), dx, dy), textureGrad(layer_detail, vec3(q, float(layer)), qx, qy), blend);
-	return Skin(c.rgb, c.a, d.xy * 2.0 - 1.0, d.z, d.w);
+// Une matière vue à plat. Près : pavage par hexagones (`hex` à 1). Au loin ou en profil réduit :
+// deux échelles tournées l'une par rapport à l'autre, départagées par `second` et la hauteur.
+Skin sample_flat(int layer, vec2 p, vec2 dx, vec2 dy, float second, float hex, float spin) {
+	Skin far_skin;
+	Skin near_skin;
+	if (hex < 1.0) {
+		const mat2 TURN = mat2(vec2(0.829, 0.559), vec2(-0.559, 0.829));
+		Skin one = skin_at(layers, layer_detail, float(layer), p, dx, dy, mat2(1.0));
+		Skin two = skin_at(layers, layer_detail, float(layer), TURN * p * 0.37 + 0.31, dx * 0.37, dy * 0.37, TURN);
+		vec3 k = height_mix(vec3(one.h, two.h, 0.0), vec3(1.0 - second, second, 0.0));
+		far_skin = skin_mix(one, two, one, k);
+		if (hex <= 0.0) {
+			return far_skin;
+		}
+	}
+	near_skin = hex_skin(layers, layer_detail, float(layer), p, dx, dy, spin);
+	if (hex >= 1.0) {
+		return near_skin;
+	}
+	return skin_mix(far_skin, near_skin, far_skin, vec3(1.0 - hex, hex, 0.0));
 }
 
 void fragment() {
@@ -74,10 +79,14 @@ void fragment() {
 		color = mix(mix(meadow_tint(a, b, world.xz), woods, smoothstep(0.35, 0.6, b.w + grain * 0.2)), stone, cliff);
 		n = normalize(base + vec3(grain - 0.5, 0.0, fine - 0.5) * 0.35);
 	} else {
+		vec3 wdx = dFdx(world);
+		vec3 wdy = dFdy(world);
 		vec2 p = world.xz * 0.62;
-		vec2 dx = dFdx(p);
-		vec2 dy = dFdy(p);
-		float macro_mix = clamp(0.3 + smoothstep(6.0, 40.0, dist) * 0.45, 0.0, 1.0);
+		vec2 dx = wdx.xz * 0.62;
+		vec2 dy = wdy.xz * 0.62;
+		// Loin : laquelle des deux échelles l'emporte change par plaques de quelques mètres.
+		float second = clamp(smoothstep(0.35, 0.65, tone_noise(world.xz * 0.23)) + smoothstep(6.0, 40.0, dist) * 0.4 - 0.2, 0.0, 1.0);
+		float hex = hex_tiling ? 1.0 - smoothstep(34.0, 48.0, dist) : 0.0;
 		float grass = meadow(a, b, world.z);
 		float damp = a.y;
 		float w[5];
@@ -87,22 +96,66 @@ void fragment() {
 		w[3] = (1.0 - smoothstep(0.35, 1.0, over + (b.w - 0.5) * 1.0)) * smoothstep(0.35, 0.55, b.w + 0.12) * 1.8; // galets
 		w[4] = (1.0 - smoothstep(0.1, 0.65, over)) * 1.0; // limon
 		vec3 color_sum = vec3(0.0);
-		vec2 tilt = vec2(0.0);
+		vec3 bump_sum = vec3(0.0);
 		float rough_sum = 0.0;
 		float ao_sum = 0.0;
 		float total = 0.0;
 		// Mélange par hauteur : les galets percent le limon au lieu de s'y fondre.
 		Skin skins[5];
+		vec3 bumps[5];
 		float top = 0.0;
+		// Les matières discrètes se passent des hexagones : moins de lectures.
+		float lead = max(max(max(w[0], w[1]), max(w[2], w[3])), w[4]);
 		for (int i = 0; i < 5; i++) {
 			if (w[i] > 0.02) {
+				float near_hex = hex * smoothstep(0.15, 0.35, w[i] / lead);
 				if (i == 2) {
-					vec3 s = abs(base);
-					vec2 side = s.x > s.z ? world.zy : world.xy;
-					vec2 rock_p = mix(world.xz, side, step(0.75, length(b.xy))) * 0.33;
-					skins[i] = sample_flat(2, rock_p, dFdx(rock_p), dFdy(rock_p), 0.35);
+					// Roche : vue de dessus fondue avec les deux vues de côté, sans bascule.
+					float steep = smoothstep(0.55, 0.95, length(b.xy));
+					float facing = smoothstep(0.3, 0.7, abs(base.x) / (abs(base.x) + abs(base.z) + 0.0001));
+					vec3 share = vec3(1.0 - steep, steep * facing, steep * (1.0 - facing));
+					Skin flat_rock;
+					Skin side_x;
+					Skin side_z;
+					if (share.x > 0.0) {
+						flat_rock = sample_flat(2, world.xz * 0.33, wdx.xz * 0.33, wdy.xz * 0.33, second, near_hex, 0.2);
+					}
+					if (share.y > 0.0) {
+						side_x = sample_flat(2, world.zy * 0.33, wdx.zy * 0.33, wdy.zy * 0.33, second, near_hex, 0.12);
+					}
+					if (share.z > 0.0) {
+						side_z = sample_flat(2, world.xy * 0.33, wdx.xy * 0.33, wdy.xy * 0.33, second, near_hex, 0.12);
+					}
+					vec3 k = height_mix(vec3(flat_rock.h * step(0.0001, share.x), side_x.h * step(0.0001, share.y), side_z.h * step(0.0001, share.z)), share);
+					// Une vue absente a un poids nul ; ses valeurs ne doivent pas entrer dans la somme.
+					if (share.x <= 0.0) {
+						flat_rock = Skin(vec3(0.0), 0.0, vec2(0.0), 0.0, 0.0);
+						k.x = 0.0;
+					}
+					if (share.y <= 0.0) {
+						side_x = Skin(vec3(0.0), 0.0, vec2(0.0), 0.0, 0.0);
+						k.y = 0.0;
+					}
+					if (share.z <= 0.0) {
+						side_z = Skin(vec3(0.0), 0.0, vec2(0.0), 0.0, 0.0);
+						k.z = 0.0;
+					}
+					k /= k.x + k.y + k.z;
+					skins[i] = skin_mix(flat_rock, side_x, side_z, k);
+					bumps[i] = vec3(flat_rock.tilt.x, 0.0, flat_rock.tilt.y) * k.x
+							+ vec3(0.0, side_x.tilt.y, side_x.tilt.x) * k.y
+							+ vec3(side_z.tilt.x, side_z.tilt.y, 0.0) * k.z;
 				} else {
-					skins[i] = sample_flat(i, p, dx, dy, macro_mix);
+					skins[i] = sample_flat(i, p, dx, dy, second, near_hex, 1.0);
+					float relief = 1.0;
+					if (i == 1) {
+						// La mousse calculée a des grains alignés : ils sont adoucis, puis regroupés
+						// en touffes inégales, et bossellent moins que la pierre.
+						float clump = tone_noise(world.xz * 7.0) * 0.6 + tone_noise(world.xz * 19.0 + 5.0) * 0.4;
+						skins[i].color = mix(skins[i].color, textureLod(layers, vec3(p, 1.0), 9.0).rgb, 0.55) * (0.55 + 0.9 * clump);
+						relief = 0.35;
+					}
+					bumps[i] = vec3(skins[i].tilt.x, 0.0, skins[i].tilt.y) * relief;
 				}
 				w[i] *= 0.25 + skins[i].h;
 				top = max(top, w[i]);
@@ -117,14 +170,14 @@ void fragment() {
 			if (w[i] > 0.02) {
 				float k = max(w[i] - top + 0.16, 0.0);
 				color_sum += skins[i].color * k;
-				tilt += skins[i].tilt * k;
+				bump_sum += bumps[i] * k;
 				rough_sum += skins[i].rough * k;
 				ao_sum += skins[i].ao * k;
 				total += k;
 			}
 		}
 		color = color_sum / total;
-		n = normalize(base + vec3(tilt.x, 0.0, tilt.y) / total * 0.5);
+		n = normalize(base + bump_sum / total);
 		rough = rough_sum / total;
 		ao *= ao_sum / total;
 		// Grande variation de teinte, pour casser l'uniformité.

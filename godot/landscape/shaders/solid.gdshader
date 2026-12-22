@@ -4,6 +4,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 // puis coulures, mousse et terre selon l'orientation et la hauteur au-dessus du sol.
 
 #include "ground.gdshaderinc"
+#include "tiling.gdshaderinc"
 
 uniform sampler2DArray layers : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray layer_detail : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -41,6 +42,24 @@ vec4 tri(sampler2DArray tex, float index, vec3 p, vec3 w) {
 	return texture(tex, vec3(p.zy, index)) * w.x + texture(tex, vec3(p.xz, index)) * w.y + texture(tex, vec3(p.xy, index)) * w.z;
 }
 
+// Trois axes départagés par la hauteur : une face mange l'autre pierre à pierre, sans voile.
+// La pente de la normale revient en repère d'objet, axe par axe.
+void tri_skin(float index, vec3 p, vec3 w, out vec4 c, out vec4 d, out vec3 bump) {
+	vec4 cx = texture(layers, vec3(p.zy, index));
+	vec4 cy = texture(layers, vec3(p.xz, index));
+	vec4 cz = texture(layers, vec3(p.xy, index));
+	vec4 dx = texture(layer_detail, vec3(p.zy, index));
+	vec4 dy = texture(layer_detail, vec3(p.xz, index));
+	vec4 dz = texture(layer_detail, vec3(p.xy, index));
+	vec3 k = height_mix(vec3(cx.a, cy.a, cz.a), w);
+	c = cx * k.x + cy * k.y + cz * k.z;
+	d = dx * k.x + dy * k.y + dz * k.z;
+	vec2 tx = dx.xy * 2.0 - 1.0;
+	vec2 ty = dy.xy * 2.0 - 1.0;
+	vec2 tz = dz.xy * 2.0 - 1.0;
+	bump = vec3(0.0, tx.y, tx.x) * k.x + vec3(ty.x, 0.0, ty.y) * k.y + vec3(tz.x, tz.y, 0.0) * k.z;
+}
+
 // L'acier a disparu : il reste sa forme en creux et la rouille bue par le béton autour.
 float steel_gone(vec3 q) {
 	if (imprint == 2) {
@@ -59,8 +78,10 @@ void fragment() {
 	vec3 w = pow(abs(normalize(local_n)), vec3(5.0));
 	w /= w.x + w.y + w.z;
 	vec3 p = local_pos * tiles;
-	vec4 c = tri(layers, float(layer), p, w);
-	vec4 d = tri(layer_detail, float(layer), p, w);
+	vec4 c;
+	vec4 d;
+	vec3 body_bump;
+	tri_skin(float(layer), p, w, c, d, body_bump);
 	vec4 wide = tri(layers, float(layer), p * 0.23 + 0.4, w);
 	vec3 color = c.rgb * mix(0.72, 1.3, wide.a);
 	float rough = d.z;
@@ -93,8 +114,14 @@ void fragment() {
 	// Mousse : sur les replats, dans les creux et au pied ; projetée sur trois axes, sans étirement.
 	vec3 wm = pow(abs(n), vec3(4.0));
 	wm /= wm.x + wm.y + wm.z;
-	vec4 mc = tri(layers, 1.0, world * 0.9, wm);
-	vec4 md = tri(layer_detail, 1.0, world * 0.9, wm);
+	vec4 mc;
+	vec4 md;
+	vec3 moss_bump;
+	tri_skin(1.0, world * 0.9, wm, mc, md, moss_bump);
+	// Comme au sol : grains adoucis, touffes inégales, peu de bosses.
+	float clump = tone_noise(world.xz * 7.0 + world.y * 5.0) * 0.6 + tone_noise(world.xy * 19.0 + world.z * 13.0) * 0.4;
+	mc.rgb = mix(mc.rgb, textureLod(layers, vec3(world.xz, 1.0), 9.0).rgb, 0.55) * (0.55 + 0.9 * clump);
+	moss_bump *= 0.45;
 	float patchy = texture(layers, vec3(world.xz * 0.11 + world.y * 0.07 + seed, 0.0)).a;
 	float foot = smoothstep(0.45, 0.0, above);
 	float grow = smoothstep(-0.1, 0.75, n.y) * 0.8 + (1.0 - cavity) * 0.7 + foot * 0.45 + (patchy - 0.5) * 1.6;
@@ -111,14 +138,14 @@ void fragment() {
 	color *= mix(1.0, 0.42, wet);
 	rough = mix(rough, 0.28, wet * 0.85);
 
-	vec2 tilt = mix(d.xy, md.xy, m) * 2.0 - 1.0;
-	vec3 bump = tilt.x * (w.x * vec3(0.0, 0.0, 1.0) + (w.y + w.z) * vec3(1.0, 0.0, 0.0)) + tilt.y * (w.y * vec3(0.0, 0.0, 1.0) + (w.x + w.z) * vec3(0.0, 1.0, 0.0));
 	if (facets > 0.0) {
 		vec3 plane = normalize(cross(dFdy(world), dFdx(world)));
 		plane *= sign(dot(plane, n) + 1e-4);
 		n = normalize(mix(n, plane, facets * smoothstep(9.0, 3.0, length(VERTEX))));
 	}
-	n = normalize(n + (MODEL_MATRIX * vec4(bump, 0.0)).xyz / length(MODEL_MATRIX[0].xyz) * relief);
+	// La mousse est plaquée en repère du monde, la matière du corps en repère d'objet.
+	vec3 body_world = (MODEL_MATRIX * vec4(body_bump, 0.0)).xyz / length(MODEL_MATRIX[0].xyz);
+	n = normalize(n + mix(body_world, moss_bump, m) * relief);
 	color *= mix(1.0, 0.55, wx_wetness * (1.0 - 0.3 * wet));
 	rough = mix(rough, 0.48, wx_wetness * 0.6);
 	float white = max(snow_cover(world, n.y), frost_at(world, n.y - 0.05));

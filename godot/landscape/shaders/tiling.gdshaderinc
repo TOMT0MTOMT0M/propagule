@@ -1,0 +1,77 @@
+// Casser la répétition des matières sans les moyenner : mélange par hauteur et pavage par
+// hexagones. Grille et rotations adaptées de mmikk/hextile-demo (MIT, © 2022 Morten S. Mikkelsen,
+// « Practical Real-Time Hex-Tiling », JCGT 2022) : https://github.com/mmikk/hextile-demo
+
+uniform bool hex_tiling = true; // profil de qualité : faux, deux lectures au lieu de trois
+
+const float HEX_GRID = 1.8; // hexagones par tuile : environ un motif tous les 0,55 côté
+
+struct Skin {
+	vec3 color;
+	float h;
+	vec2 tilt; // pente de la normale dans le repère des UV d'entrée
+	float rough;
+	float ao;
+};
+
+// Le plus haut gagne. Un poids nul ne compte jamais : aucune couture au bord d'une prise.
+vec3 height_mix(vec3 h, vec3 w) {
+	vec3 v = h * 0.6 + w;
+	float m = max(max(v.x, v.y), v.z) - 0.16;
+	vec3 k = max(v - m, 0.0) * smoothstep(vec3(0.0), vec3(0.14), w) + w * 0.001;
+	return k / (k.x + k.y + k.z);
+}
+
+Skin skin_mix(Skin a, Skin b, Skin c, vec3 k) {
+	return Skin(
+			a.color * k.x + b.color * k.y + c.color * k.z,
+			a.h * k.x + b.h * k.y + c.h * k.z,
+			a.tilt * k.x + b.tilt * k.y + c.tilt * k.z,
+			a.rough * k.x + b.rough * k.y + c.rough * k.z,
+			a.ao * k.x + b.ao * k.y + c.ao * k.z);
+}
+
+// Une prise tournée par `turn` : les dérivées suivent, la pente de la normale revient en arrière.
+Skin skin_at(sampler2DArray tex, sampler2DArray detail, float layer, vec2 uv, vec2 dx, vec2 dy, mat2 turn) {
+	vec4 c = textureGrad(tex, vec3(uv, layer), turn * dx, turn * dy);
+	vec4 d = textureGrad(detail, vec3(uv, layer), turn * dx, turn * dy);
+	return Skin(c.rgb, c.a, (d.xy * 2.0 - 1.0) * turn, d.z, d.w);
+}
+
+uvec2 hex_hash(ivec2 id) {
+	uvec2 v = uvec2(id) * 1664525u + 1013904223u;
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	v ^= v >> 16u;
+	v.x += v.y * 1664525u;
+	v.y += v.x * 1664525u;
+	return v ^ (v >> 16u);
+}
+
+// La prise d'un hexagone : tournée autour de son centre et décalée au hasard.
+Skin hex_tap(sampler2DArray tex, sampler2DArray detail, float layer, vec2 uv, vec2 dx, vec2 dy, ivec2 id, float spin) {
+	vec2 rnd = vec2(hex_hash(id) >> 8u) / 16777216.0;
+	float angle = (fract(rnd.x * 7.31 + rnd.y * 3.77) - 0.5) * 6.2831853 * spin;
+	mat2 turn = mat2(vec2(cos(angle), sin(angle)), vec2(-sin(angle), cos(angle)));
+	vec2 center = vec2(float(id.x) + 0.5 * float(id.y), float(id.y) * 0.8660254) / HEX_GRID;
+	return skin_at(tex, detail, layer, turn * (uv - center) + center + rnd, dx, dy, turn);
+}
+
+// `spin` : 0 pour une matière à motif orienté, 1 pour toutes les directions.
+Skin hex_skin(sampler2DArray tex, sampler2DArray detail, float layer, vec2 uv, vec2 dx, vec2 dy, float spin) {
+	vec2 st = uv * HEX_GRID;
+	vec2 skewed = vec2(st.x - 0.57735027 * st.y, 1.15470054 * st.y);
+	ivec2 base = ivec2(floor(skewed));
+	vec3 t = vec3(fract(skewed), 0.0);
+	t.z = 1.0 - t.x - t.y;
+	float s = step(0.0, -t.z);
+	float s2 = 2.0 * s - 1.0;
+	vec3 w = vec3(-t.z * s2, s - t.y * s2, s - t.x * s2);
+	int i = int(s);
+	Skin a = hex_tap(tex, detail, layer, uv, dx, dy, base + ivec2(i, i), spin);
+	Skin b = hex_tap(tex, detail, layer, uv, dx, dy, base + ivec2(i, 1 - i), spin);
+	Skin c = hex_tap(tex, detail, layer, uv, dx, dy, base + ivec2(1 - i, i), spin);
+	vec3 sharp = w * w * w;
+	sharp /= sharp.x + sharp.y + sharp.z;
+	return skin_mix(a, b, c, height_mix(vec3(a.h, b.h, c.h), sharp));
+}
