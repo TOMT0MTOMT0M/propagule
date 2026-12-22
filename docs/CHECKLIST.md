@@ -230,7 +230,7 @@ Les fichiers **31 à 38** (descendants, mutations, voler, nager, prédateurs, vi
 | 🟧 | 5 Exposition, LUT, brouillard par heure ; nuit désaturée | lumière, brouillard, exposition et nuit désaturée selon l'heure (`shore/day_light.gd`) ; pas de LUT |
 | 🟧 | 6 Contre-jour avec ambiante transmise | `leaf_light.gdshaderinc` |
 | 🟧 | 7 Normales de détail et vernis de la peau | `skin.gdshader` (CLEARCOAT), désormais en jeu ; détail non revu |
-| ⬜ | 8 Pavage hexagonal près de la caméra | aucun code |
+| ✅ | 8 Pavage hexagonal près de la caméra | `landscape/shaders/tiling.gdshaderinc`, sol seulement (`3a9b9f9`) ; coût non mesuré |
 
 ### 2.6 Kit de matériaux cible (30 matières)
 
