@@ -788,6 +788,10 @@ func _cross_surface() -> void:
 
 func _show(_delta: float) -> void:
 	_hud.show_state(now, player.motor.breath, player.motor.lungs)
+	# Sans anneau à l'écran, le corps le dit déjà : il grelotte, halète, ses lueurs pâlissent.
+	player.shiver = clampf((0.65 - now["heat"]) / 0.5, 0.0, 1.0)
+	player.parched = clampf((0.6 - now["thirst"]) / 0.5, 0.0, 1.0)
+	player.glow(clampf(now["hunger"] / 0.6, 0.2, 1.0))
 	var camera: Camera3D = land.walker.camera
 	var gap := player.motor.position.distance_to(den.place)
 	var wanted: bool = now["hour"] > 0.7 and not now["sheltered"] and gap > 3.0

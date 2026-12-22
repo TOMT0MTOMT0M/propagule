@@ -29,6 +29,9 @@ var brake := false
 ## Surface et fond de l'eau sous le corps, donnés par le décor ; `-INF` : pas d'eau connue.
 var water_level := -INF
 var bed_level := -INF
+## Ce que le corps laisse voir de ses réserves, de 0 à 1 : il grelotte, il halète.
+var shiver := 0.0
+var parched := 0.0
 
 var _look := {}
 var _skeleton := Skeleton3D.new()
@@ -115,7 +118,7 @@ func advance(delta: float) -> void:
 	var effort := clampf(motor.speed / motor.top_speed, 0.0, 1.0)
 	if motor.flying:
 		effort = motor.flap
-	effort = maxf(effort, 1.0 - motor.breath)
+	effort = maxf(effort, maxf(1.0 - motor.breath, parched * 0.85))
 	_breath += delta * lerpf(1.6, 9.0, effort) / sqrt(plan.hip_height)
 	for i in mini(rig.drive.tone.size(), TONES):
 		_tone[i] = rig.drive.tone[i]
@@ -170,6 +173,11 @@ func travel() -> Dictionary:
 	}
 
 
+## La lueur du vivant suit les réserves : 1 rassasié, moins quand le ventre est vide.
+func glow(vigor: float) -> void:
+	_skin.vigor(vigor)
+
+
 ## Envergure, voiles déployées, en mètres ; 0 sans ailes.
 func span() -> float:
 	var out := 0.0
@@ -220,6 +228,12 @@ func _build_voice() -> void:
 func _write_pose() -> void:
 	var at := Vector3(motor.position.x, rig.pose[0].origin.y - 1.0, motor.position.y)
 	position = at
+	if shiver > 0.0:
+		# Le corps tremble par salves : le squelette de calcul n'en sait rien.
+		var clock := Time.get_ticks_msec() * 0.001
+		var burst := 0.35 + 0.65 * maxf(sin(clock * 2.1), 0.0)
+		var jolt := Vector3(sin(clock * 97.0), sin(clock * 113.0) * 0.4, sin(clock * 89.0))
+		position += jolt * shiver * burst * plan.hip_height * 0.012
 	var inverses: Array[Transform3D] = []
 	for i in plan.bones.size():
 		var whole := rig.shown[i]

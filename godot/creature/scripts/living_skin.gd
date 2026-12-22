@@ -70,6 +70,11 @@ func stir(delta: float, effort: float, phase: float, drift: Vector3) -> void:
 	_organs.live(delta, effort, phase, alarm, drift)
 
 
+## Force des lueurs du corps, de 0 à 1.
+func vigor(value: float) -> void:
+	_organs.vigor(value)
+
+
 func call_out() -> void:
 	alarm = 1.0
 	_organs.call_out()

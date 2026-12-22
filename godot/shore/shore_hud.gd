@@ -1,6 +1,7 @@
 extends Control
-## L'état du corps et du jour, discrets : la course du soleil, trois anneaux (ventre, eau,
-## chaleur), le souffle quand il baisse, l'invite d'action, le gîte, le côté de la chasseuse.
+## L'état du corps et du jour, discrets (décision 45) : le souffle seul en permanence ; un anneau
+## (ventre, eau, chaleur) n'apparaît que quand sa réserve passe sous 40 %. Puis la course du
+## soleil, l'invite d'action, le gîte, le côté de la chasseuse.
 
 const Membrane := preload("res://ui/membrane.gd")
 const GlassBody := preload("res://ui/glass_body.gd")
@@ -23,6 +24,11 @@ const LESSONS := {
 }
 const NEEDS: Array = [[&"hunger", "Ventre"], [&"thirst", "Eau"], [&"heat", "Chaleur"]]
 const RING := 27.0
+## Fondu d'un anneau, par seconde, et marge avant qu'il se retire : il ne clignote pas au seuil.
+const FADE := 1.6
+const SLACK := 0.03
+## Part du fondu pendant laquelle le souffle monte : l'anneau ne paraît qu'ensuite.
+const RISEN := 0.4
 const PALE := Color(0.93, 0.96, 0.94)
 const AMBER := Color(0.96, 0.66, 0.22)
 const ACTIONS: Array[String] = ["", "Manger", "Boire", "Dormir"]
@@ -37,6 +43,8 @@ var day := 1
 var reach := 280.0
 
 var _state := {}
+## Présence de chaque anneau, de 0 à 1.
+var _seen := {&"hunger": 0.0, &"thirst": 0.0, &"heat": 0.0}
 var _column := VBoxContainer.new()
 var _body := GlassBody.new()
 var _gauges := {}
@@ -96,7 +104,7 @@ func _label_caps(key: String, pad: String) -> void:
 
 func show_state(state: Dictionary, breath: float, lungs := 1.0) -> void:
 	_state = state
-	_gauge(&"breath", breath, breath < 0.98)
+	_gauge(&"breath", breath, true)
 	_gauge(&"lungs", lungs, lungs < 0.97)
 	_alert(&"wound", "Blessée" if state["wounded"] else "", true)
 	_alert(&"hunger", "Affamée" if state["hunger"] <= URGENT else "", state["hunger"] <= 0.0)
@@ -149,7 +157,15 @@ func _process(delta: float) -> void:
 	_clock += delta
 	_hurt = maxf(_hurt - delta * 0.8, 0.0)
 	_column.reset_size()
-	_column.position = Vector2(MARGIN, size.y - MARGIN - _column.size.y - RING * 2.0 - 46.0)
+	var most := 0.0
+	for key: StringName in _seen:
+		var value: float = _state.get(key, 1.0)
+		var wanted := value < (LOW + SLACK if _seen[key] > 0.0 else LOW)
+		_seen[key] = move_toward(_seen[key], 1.0 if wanted else 0.0, delta * FADE)
+		most = maxf(most, _seen[key])
+	# Sans anneau, le souffle descend à leur place.
+	var lifted := (RING * 2.0 + 46.0) * smoothstep(0.0, RISEN, most)
+	_column.position = Vector2(MARGIN, size.y - MARGIN - _column.size.y - lifted)
 	_alerts.position = Vector2(MARGIN, MARGIN)
 	_prompt.reset_size()
 	_prompt.position = Vector2((size.x - _prompt.size.x) * 0.5, size.y - 150.0)
@@ -184,25 +200,29 @@ func _draw_goal() -> void:
 	draw_string(_font, at, _goal_words, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color.WHITE)
 
 
-## Trois anneaux : pâles tant que tout va bien, ambre quand la réserve baisse, rouge-orangé
-## quand elle menace la vie.
+## Les réserves qui manquent, chacune dans un anneau : ambre quand elle baisse, rouge-orangé
+## quand elle menace la vie. Ceux qui restent se serrent à gauche.
 func _draw_needs() -> void:
-	for i in NEEDS.size():
-		var value: float = clampf(_state[NEEDS[i][0]], 0.0, 1.0)
-		var at := Vector2(MARGIN + RING + i * (RING * 2.0 + 30.0), size.y - MARGIN - RING - 22.0)
-		var ink := PALE
+	var place := 0.0
+	for need: Array in NEEDS:
+		var shown: float = smoothstep(RISEN, 1.0, _seen[need[0]])
+		if shown <= 0.0:
+			continue
+		var value: float = clampf(_state[need[0]], 0.0, 1.0)
+		var at := Vector2(MARGIN + RING + place, size.y - MARGIN - RING - 22.0)
+		place += (RING * 2.0 + 30.0) * shown
+		var ink := AMBER
 		var beat := 0.0
 		if value <= URGENT:
 			ink = DANGER
 			beat = 2.5 * absf(sin(_clock * 3.5))
-		elif value < LOW:
-			ink = AMBER
-		draw_circle(at, RING + 6.0 + beat, SHADE, true, -1.0, true)
-		draw_arc(at, RING, 0.0, TAU, 48, Color(PALE, 0.16), 6.0, true)
+		ink.a = shown
+		draw_circle(at, RING + 6.0 + beat, Color(SHADE, SHADE.a * shown), true, -1.0, true)
+		draw_arc(at, RING, 0.0, TAU, 48, Color(PALE, 0.16 * shown), 6.0, true)
 		if value > 0.005:
 			draw_arc(at, RING, -PI * 0.5, -PI * 0.5 + TAU * value, 48, ink, 6.0, true)
-		_draw_need(at, NEEDS[i][0], ink)
-		_say_at(at + Vector2(0.0, RING + 30.0), NEEDS[i][1], 17, ink)
+		_draw_need(at, need[0], ink)
+		_say_at(at + Vector2(0.0, RING + 30.0), need[1], 17, ink)
 
 
 ## Pictogrammes tracés : une baie, une goutte, une flamme.
@@ -274,7 +294,8 @@ func _draw_day() -> void:
 func _say_at(at: Vector2, words: String, tall: int, ink: Color) -> void:
 	var wide := _font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall).x
 	var from := at - Vector2(wide * 0.5, 0.0)
-	draw_string_outline(_font, from, words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, 6, SHADE)
+	var back := Color(SHADE, SHADE.a * ink.a)
+	draw_string_outline(_font, from, words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, 6, back)
 	draw_string(_font, from, words, HORIZONTAL_ALIGNMENT_LEFT, -1, tall, ink)
 
 

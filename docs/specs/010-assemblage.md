@@ -80,6 +80,13 @@ clair. La météorite est doublée d'un bolide dans le ciel ; son choc s'entend 
 autres phénomènes sont silencieux. La lumière d'ambiance ne change pas. Essai :
 `--hour=2 --sky=clear --event=aurora|shooting_star|meteor_shower|meteorite`.
 
+## Besoins à l'écran (décision 45)
+
+Le souffle est toujours affiché. Un anneau (ventre, eau, chaleur) n'apparaît que sous 40 %, en
+fondu, et se retire au-dessus de 43 % ; rouge-orangé sous 15 %. Avant cela le corps le montre : il
+grelotte sous 65 % de chaleur, halète sous 60 % d'eau, ses lueurs pâlissent sous 60 % de nourriture
+(`shore_stage.gd`, `locomotion/creature.gd`).
+
 ## Reste à faire
 
 - Toutes les valeurs sont provisoires : personne n'a encore joué à la main.

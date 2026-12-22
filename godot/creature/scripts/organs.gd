@@ -22,6 +22,9 @@ var _sails: Array[ShaderMaterial] = []
 var _sacs: Array[Dictionary] = []
 var _eyes: Array[Dictionary] = []
 var _call := 0.0
+## Lueurs propres aux poches et lampes, à pleine vigueur.
+var _lights: Array[Array] = []
+var _vigor := 1.0
 var _clock := 0.0
 
 
@@ -218,6 +221,7 @@ func sac(
 	for key: String in values:
 		skin.set_shader_parameter(key, values[key])
 	skin.set_shader_parameter("phase", _random.randf() * 10.0)
+	_lights.append([skin, float(values.get("glow", 0.0))])
 	var node := MeshInstance3D.new()
 	node.mesh = ball
 	node.material_override = skin
@@ -231,6 +235,18 @@ func sac(
 ## Un œil qui cligne : sa matière est à lui seul.
 func eye(mat: ShaderMaterial) -> void:
 	_eyes.append({"material": mat, "wait": _random.randf_range(1.0, 5.0), "blink": 1.0})
+
+
+## Les bulbes et le leurre pâlissent avec la faim.
+func vigor(value: float) -> void:
+	if absf(value - _vigor) < 0.02:
+		return
+	_vigor = value
+	for light: Array in _lights:
+		if light[0] is ShaderMaterial:
+			(light[0] as ShaderMaterial).set_shader_parameter("glow", light[1] * value)
+		else:
+			(light[0] as Light3D).light_energy = light[1] * value
 
 
 func call_out() -> void:
@@ -480,6 +496,7 @@ func _lure(plan: RefCounted, u: float, force: float) -> void:
 	skin.set_shader_parameter("vein_color", Color(0.05, 0.08, 0.10))
 	skin.set_shader_parameter("glow", 2.6 + force)
 	skin.set_shader_parameter("glow_color", Color(0.22, 0.92, 0.80))
+	_lights.append([skin, 2.6 + force])
 	var node := MeshInstance3D.new()
 	node.mesh = pearl
 	node.material_override = skin
@@ -497,6 +514,7 @@ func _lure(plan: RefCounted, u: float, force: float) -> void:
 	lamp.omni_range = u * 3.0
 	lamp.light_volumetric_fog_energy = 0.2
 	pin(lamp, bone, Transform3D(Basis(), tip))
+	_lights.append([lamp, lamp.light_energy])
 
 
 ## Un filament pendu à un point en l'air, porté par les os du sommet `at`.
