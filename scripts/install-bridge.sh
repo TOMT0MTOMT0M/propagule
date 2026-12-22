@@ -31,6 +31,13 @@ if [ $# -eq 0 ]; then
     echo "BRIDGE: FAIL (no VERIFY: PASS recorded for $sha)"
     exit 1
   fi
+  # Jamais de retour en arrière : une vérification lancée plus tôt sur un commit plus
+  # ancien ne doit pas remplacer une DLL plus récente.
+  had="$(cat "$root/out/verif/installed" 2>/dev/null)"
+  if [ -n "$had" ] && [ "$had" != "$sha" ] && git -C "$root" merge-base --is-ancestor "$sha" "$had" 2>/dev/null; then
+    echo "BRIDGE: FAIL ($sha is older than the installed $had; verify a newer commit)"
+    exit 1
+  fi
   echo "BRIDGE: source built on verified commit $sha"
 fi
 mkdir -p "$bin"
@@ -41,6 +48,7 @@ for old in "$bin"/godot_bridge.old-*.dll; do
 done
 
 if [ -f "$dst" ] && cmp -s "$src" "$dst"; then
+  [ -n "${sha:-}" ] && echo "$sha" > "$root/out/verif/installed"
   echo "BRIDGE: SAME"
   exit 0
 fi
@@ -58,6 +66,7 @@ if ! cp -f "$src" "$dst"; then
   exit 1
 fi
 if cmp -s "$src" "$dst"; then
+  [ -n "${sha:-}" ] && echo "$sha" > "$root/out/verif/installed"
   echo "BRIDGE: INSTALLED ($(date +%H:%M:%S), $(sha256sum "$dst" | cut -c1-12))"
 else
   echo "BRIDGE: FAIL (copy differs from source)"
