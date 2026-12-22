@@ -39,6 +39,11 @@ Ordre voulu par Tom : **finir la passe d'optimisation d'abord** (herbe, plans, e
 - **À refaire** : aujourd'hui on voit une énorme bactérie, grande comme un océan, sortir de l'eau, ce qui casse le réalisme.
 - **Voulu** : une toute petite créature qu'on ne distingue pas. Juste un mouvement flou sous la surface et son sillage dans l'eau, qui file vers la berge et la rejoint. On ne voit pas ce que c'est : une part de mystère, à l'échelle juste.
 
+## Rendu en « ultra » (ajout de Tom, 23 h 35)
+
+- **Il manque les effets d'objectif d'un rendu réaliste** : profondeur de champ, flou de mouvement, aberration chromatique, et « un peu de tout ce qu'il y a » de ce genre (à examiner aussi : vignettage, grain, halo des hautes lumières, reflets d'objectif). Joué en « ultra », Tom ne les a pas perçus.
+- À vérifier d'abord : lesquels existent déjà et sont trop discrets (la profondeur de champ figure au classement des coûts), lesquels manquent. Puis les régler pour qu'ils se voient sans gêner le jeu, avec un réglage dans les options vidéo pour chacun (certains joueurs coupent le flou de mouvement et l'aberration).
+
 ## Monde
 
 - **Trop vide** : très peu de créatures, peu de choses à faire.
