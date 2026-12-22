@@ -9,6 +9,8 @@ const Rig := preload("rig.gd")
 const LivingSkin := preload("res://creature/scripts/living_skin.gd")
 const VeilSheet := preload("res://creature/scripts/veil_sheet.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
+const VeilRig := preload("veil_rig.gd")
+const Weather := preload("res://weather/weather_director.gd")
 const Voice := preload("res://audio/voice/creature_voice.gd")
 const VoiceBody := preload("res://audio/voice/voice_body.gd")
 ## Le tonus de chaque os, borné par la taille du tableau du shader.
@@ -33,7 +35,13 @@ var bed_level := -INF
 var shiver := 0.0
 var parched := 0.0
 
+## Vent dans le monde, en m/s, senti par les voiles. Sans météo dans la scène, à donner soi-même.
+var wind := Vector3.ZERO
+
 var _look := {}
+var _veils := VeilRig.new()
+var _sheet: VeilSheet
+var _weather: Node
 var _skeleton := Skeleton3D.new()
 var _skin: LivingSkin
 var _voice := Voice.new()
@@ -63,19 +71,55 @@ func is_grown() -> bool:
 func setup(at: Vector2, heading: float) -> void:
 	motor.draft = plan.hip_height * 1.05
 	motor.setup(body, at, heading)
+	var skin := body.take_skin()
+	rig.flesh.setup(plan, skin)
 	rig.setup(plan, motor, get_world_3d().direct_space_state)
+	var veils := body.veils()
+	if not rig.wings.folds.is_empty() and not veils.is_empty():
+		_veils.setup(plan, rig, VeilSheet.blocks(veils).filter(_is_wing))
 	_build_skeleton()
+	_veils.add_bones(_skeleton, skin)
 	_tone.resize(TONES)
 	_skin = LivingSkin.new()
 	_skeleton.add_child(_skin)
-	_skin.dress(body.take_skin(), _skeleton, _look, plan)
-	var veils := body.veils()
+	_skin.dress(skin, _skeleton, _look, plan)
 	if not veils.is_empty():
-		var sheet := VeilSheet.new()
-		_skeleton.add_child(sheet)
-		sheet.dress(veils, _skeleton, _look)
+		_sheet = VeilSheet.new()
+		_skeleton.add_child(_sheet)
+		_sheet.dress(veils, _skeleton, _look, _veils.cloths)
+	_find_weather()
 	_build_voice()
 	_write_pose()
+
+
+func _is_wing(block: Dictionary) -> bool:
+	return block["wing"]
+
+
+func _find_weather() -> void:
+	for node in get_tree().root.find_children("*", "Node", true, false):
+		if is_instance_of(node, Weather):
+			_weather = node
+			return
+
+
+## Les voiles après le corps : elles se posent contre lui.
+func _drape(delta: float) -> void:
+	if _sheet == null:
+		return
+	var rain := 0.0
+	if is_instance_valid(_weather) and _weather.director != null:
+		wind = _weather.director.state.wind()
+		rain = clampf(_weather.director.state.rain * 1.5, 0.0, 0.8)
+	_veils.advance(rig, motor, wind, rain, get_world_3d().direct_space_state, delta)
+	var shake := 0.0007 * motor.airspeed * plan.hip_height if motor.flying else 0.0
+	var at := Vector3(motor.position.x, rig.pose[0].origin.y - 1.0, motor.position.y)
+	_sheet.drape(_veils.texels(), _veils.origin - at, shake, _veils.soak)
+
+
+## Pires défauts des voiles à cette image, en mètres (voir `VeilCloth.faults`).
+func veil_faults() -> Dictionary:
+	return _veils.faults()
 
 
 ## Repose la créature ailleurs, reposée et immobile. Le squelette de calcul repart de zéro ; ceux
@@ -84,11 +128,13 @@ func move_to(at: Vector2, heading: float) -> void:
 	var fresh := Rig.new()
 	for link: Dictionary in rig.footfall.get_connections():
 		fresh.footfall.connect(link["callable"])
+	fresh.flesh = rig.flesh
 	rig = fresh
 	motor = Motor.new()
 	motor.draft = plan.hip_height * 1.05
 	motor.setup(body, at, heading)
 	rig.setup(plan, motor, get_world_3d().direct_space_state)
+	_veils.rebind(rig)
 	_write_pose()
 
 
@@ -130,6 +176,7 @@ func advance(delta: float) -> void:
 			_skin.startle(0.5)
 	_watched = rig.look_target
 	var drift := motor.forward() * motor.speed
+	_drape(delta)
 	_skin.stir(delta, effort, _breath, Vector3(drift.x, motor.rise, drift.y))
 	var camera := get_viewport().get_camera_3d()
 	if camera:
@@ -243,3 +290,4 @@ func _write_pose() -> void:
 		var local := whole if parent < 0 else inverses[parent] * whole
 		_skeleton.set_bone_pose_position(i, local.origin)
 		_skeleton.set_bone_pose_rotation(i, local.basis.get_rotation_quaternion())
+	_veils.write_bones(_skeleton, rig, at)

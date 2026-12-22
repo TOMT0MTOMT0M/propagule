@@ -1,0 +1,207 @@
+extends RefCounted
+## Toutes les ailes d'un corps : une nappe par aile (`veil_cloth.gd`), l'air et l'eau qu'elles
+## sentent, et les os de rendu qui font ployer les rayons dans la peau.
+
+const Plan := preload("body_plan.gd")
+const Motor := preload("motor.gd")
+const Rig := preload("rig.gd")
+const Cloth := preload("veil_cloth.gd")
+## Rangs où un rayon peut ployer : quatre os de rendu, dont un joint au pli transversal.
+const JOINTS := [0, 3, 5, 7, 9]
+
+var cloths: Array[Cloth] = []
+## Premier os de rendu de chaque rayon, par aile.
+var first_bone := 0
+var origin := Vector3.ZERO
+## Eau retenue par les voiles, de 0 à 1.
+var soak := 0.0
+var _plan: Plan
+var _travel := Vector3.ZERO
+var _push := Vector3.ZERO
+var _turn := 0
+
+
+func setup(plan: Plan, rig: Rig, blocks: Array) -> void:
+	_plan = plan
+	first_bone = plan.bones.size()
+	for state in rig.wings.folds:
+		var mine: Array = []
+		for r in state.wing.rays.size() - 1:
+			for block: Dictionary in blocks:
+				if (
+					block["start"] in state.wing.rays[r]
+					and block["end_pin"] in state.wing.rays[r + 1]
+				):
+					mine.append(block)
+		for block: Dictionary in blocks:
+			if block["start"] == state.wing.spar[0]:
+				mine.append(block)
+		if mine.size() != state.wing.rays.size():
+			push_error("VeilRig: wing sheet does not match its rays")
+			continue
+		var cloth := Cloth.new()
+		cloth.setup(plan, rig.flesh, state, mine)
+		cloths.append(cloth)
+
+
+## Après un déplacement forcé, le squelette de calcul est neuf : on le relit.
+func rebind(rig: Rig) -> void:
+	for i in cloths.size():
+		cloths[i].fold = rig.wings.folds[i]
+		cloths[i]._flesh = rig.flesh
+		cloths[i]._born = false
+
+
+func panels() -> int:
+	var sum := 0
+	for cloth in cloths:
+		sum += cloth.panels
+	return sum
+
+
+func advance(
+	rig: Rig, motor: Motor, wind: Vector3, rain: float, space: PhysicsDirectSpaceState3D,
+	delta: float
+) -> void:
+	if cloths.is_empty():
+		return
+	var center := rig.shown[_plan.trunk[-1]].origin
+	var jump := center - origin
+	var speed := jump / maxf(delta, 0.001)
+	if jump.length() > 1.5:
+		speed = _travel
+	# Le corps freine ou saute : la toile, elle, continue.
+	_push = _push.lerp(((_travel - speed) / maxf(delta, 0.001)).limit_length(28.0), 0.45)
+	_travel = speed
+	origin = center
+	var afloat := motor.swimming or motor.under
+	soak = move_toward(soak, 1.0 if afloat else rain, delta * (3.0 if afloat else 0.06))
+	var fluid := wind - speed
+	if afloat:
+		fluid = -speed * 2.5
+	_turn += 1
+	for i in cloths.size():
+		var cloth := cloths[i]
+		cloth.air = fluid * lerpf(1.0, 0.35, cloth.fold.fan)
+		cloth.push = _push * 0.6
+		cloth.soak = soak
+		cloth.load = motor.load if motor.flying else 0.0
+		cloth.speed = motor.airspeed if motor.flying else 0.0
+		cloth.aim(rig.shown, center, jump)
+		_feel_ground(cloth, i, space)
+	if cloths.size() > 1:
+		var step := func(i: int) -> void: cloths[i].solve(delta)
+		var task := WorkerThreadPool.add_group_task(step, cloths.size(), -1, true)
+		WorkerThreadPool.wait_for_group_task_completion(task)
+	else:
+		cloths[0].solve(delta)
+
+
+## Le sol sous le bout des rayons, un rayon par aile et par image.
+func _feel_ground(cloth: Cloth, index: int, space: PhysicsDirectSpaceState3D) -> void:
+	var k := (_turn + index) % cloth.rays
+	var tip := cloth._aim[k * Cloth.ROWS + Cloth.ROWS - 1] + cloth.origin
+	var ray := PhysicsRayQueryParameters3D.create(tip + Vector3.UP, tip + Vector3.DOWN * 3.0)
+	var hit := space.intersect_ray(ray)
+	cloth.floors[k] = hit.position.y if hit else -INF
+
+
+func texels() -> PackedVector4Array:
+	var places := PackedVector4Array()
+	var pleats := PackedVector4Array()
+	for cloth in cloths:
+		var half := cloth.sheet.size() / 2
+		places.append_array(cloth.sheet.slice(0, half))
+		pleats.append_array(cloth.sheet.slice(half))
+	places.append_array(pleats)
+	return places
+
+
+func faults() -> Dictionary:
+	var worst := {}
+	for cloth in cloths:
+		var own := cloth.faults()
+		for key: String in own:
+			worst[key] = maxf(worst.get(key, 0.0), own[key])
+	return worst
+
+
+# --- Rayons dans la peau ---
+
+
+## Ajoute quatre os de rendu par rayon et leur confie la peau du rayon.
+func add_bones(skeleton: Skeleton3D, skin: Dictionary) -> void:
+	var chains := {}
+	for w in cloths.size():
+		var wing := cloths[w].fold.wing
+		for r in wing.rays.size():
+			var chain := wing.rays[r]
+			var base := skeleton.get_bone_count()
+			for i in chain:
+				chains[i] = [base, chain, cloths[w].fold.length[r]]
+			for k in JOINTS.size() - 1:
+				skeleton.add_bone("rayon_%d_%d_%d" % [w, r, k])
+				var from := _rest_point(chain, float(JOINTS[k]) / (Cloth.ROWS - 1), cloths[w].fold.length[r])
+				var way := _plan.bones[chain[0 if k < 2 else -1]]
+				skeleton.set_bone_rest(base + k, Transform3D(way.rest.basis, from))
+	if chains.is_empty() or skin.is_empty():
+		return
+	var points: PackedVector3Array = skin["vertices"]
+	var bones: PackedInt32Array = skin["bones"]
+	var weights: PackedFloat32Array = skin["weights"]
+	for v in points.size():
+		for slot in range(v * 4, v * 4 + 4):
+			if weights[slot] <= 0.0 or not chains.has(bones[slot]):
+				continue
+			var data: Array = chains[bones[slot]]
+			var seat := _seat(data[1], points[v], data[2]) * (Cloth.ROWS - 1)
+			var k := 0
+			while k < JOINTS.size() - 2 and seat > JOINTS[k + 1]:
+				k += 1
+			bones[slot] = data[0] + k
+	skin["bones"] = bones
+
+
+func _rest_point(chain: PackedInt32Array, s: float, length: float) -> Vector3:
+	var left := s * length
+	for i in chain:
+		var bone := _plan.bones[i]
+		if left <= bone.length() + 0.0001:
+			return bone.head + bone.direction() * left
+		left -= bone.length()
+	return _plan.bones[chain[-1]].tail
+
+
+func _seat(chain: PackedInt32Array, point: Vector3, length: float) -> float:
+	var best := 0.0
+	var gap := INF
+	var before := 0.0
+	for i in chain:
+		var bone := _plan.bones[i]
+		var t := clampf((point - bone.head).dot(bone.direction()), 0.0, bone.length())
+		var away := point.distance_squared_to(bone.head + bone.direction() * t)
+		if away < gap:
+			gap = away
+			best = before + t
+		before += bone.length()
+	return best / length
+
+
+func write_bones(skeleton: Skeleton3D, rig: Rig, at: Vector3) -> void:
+	var bone := first_bone
+	for cloth in cloths:
+		if not cloth._born:
+			bone += cloth.rays * (JOINTS.size() - 1)
+			continue
+		for r in cloth.rays:
+			var guide := rig.shown[cloth.fold.wing.rays[r][0]].basis
+			for k in JOINTS.size() - 1:
+				var a := cloth.ray[r * Cloth.ROWS + JOINTS[k]]
+				var b := cloth.ray[r * Cloth.ROWS + JOINTS[k + 1]]
+				var way := (b - a).normalized()
+				if guide.y.dot(way) < -0.999:
+					way = (way + guide.x * 0.05).normalized()
+				guide = Basis(Quaternion(guide.y.normalized(), way)) * guide
+				skeleton.set_bone_pose_position(bone, a + cloth.origin - at)
+				skeleton.set_bone_pose_rotation(bone, guide.get_rotation_quaternion())
+				bone += 1

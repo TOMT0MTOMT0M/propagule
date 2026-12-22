@@ -10,6 +10,8 @@ const Plan := preload("body_plan.gd")
 const Gait := preload("gait.gd")
 const Motor := preload("motor.gd")
 const JointDrive := preload("joint_drive.gd")
+const Flesh := preload("flesh.gd")
+const WingPose := preload("wing_pose.gd")
 const HEAD_YAW := 1.25
 
 
@@ -50,6 +52,9 @@ var pose: Array[Transform3D] = []
 var shown: Array[Transform3D] = []
 ## Source du mouvement des articulations, remplaçable (modèle musculaire à venir).
 var drive := JointDrive.new()
+## Volumes du corps, donnés avant `setup` par la créature : les voiles s'y appuient.
+var flesh := Flesh.new()
+var wings := WingPose.new()
 var look_target := Vector3.INF
 var space: PhysicsDirectSpaceState3D
 
@@ -95,8 +100,6 @@ var _flying := false
 var _wet := 0.0
 var _soaring := 0.0
 var _stroke := 0.0
-## Voiles ouvertes, de 0 à 1.
-var _open := 0.0
 ## Part de la colonne dans la nage : faible chez qui rame.
 var _sinuous := 0.3
 var _tail_root := Vector3.ZERO
@@ -134,6 +137,9 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 	_swivel.resize(feet.size())
 	_load.resize(plan.bones.size())
 	drive.setup(plan)
+	if flesh.count == 0:
+		flesh.setup(plan, {})
+	wings.setup(plan)
 	for i in _supports.size():
 		var support := _supports[i]
 		support.ground = _ground_under(i)
@@ -181,9 +187,11 @@ func advance(motor: Motor, delta: float) -> void:
 	_relieve(delta)
 	_pose_legs(delta)
 	_pose_arms()
-	_pose_wings(motor, delta)
 	_pose_tail(motor, delta)
 	_pose_head(motor, delta)
+	if not wings.folds.is_empty():
+		flesh.follow(pose)
+		wings.pose(motor, _turned, pose, flesh, delta)
 	for i in feet.size():
 		for bone in plan.legs[i].bones:
 			_load[bone] = feet[i].load
@@ -590,7 +598,7 @@ func _pose_spine(motor: Motor) -> void:
 	var rock := 0.0 if _flying else -0.13 * gait.gallop * cos(TAU * (gait.cycle - 0.20)) * _moving
 	var soar := 0.0 if _flying else gait.flight() * 0.17 * plan.hip_height * _moving
 	# Le corps monte quand les voiles descendent.
-	soar -= 0.10 * plan.hip_height * _open * motor.flap * cos(TAU * motor.beat)
+	soar -= 0.10 * plan.hip_height * wings.opened() * motor.flap * cos(TAU * motor.beat)
 	for i in plan.trunk:
 		var bone := plan.bones[i]
 		var twist := _twist_at((bone.head.z + bone.tail.z) * 0.5)
@@ -876,72 +884,6 @@ func _pose_arms() -> void:
 			_turned[i] = _turned[bone.parent] * Basis(Vector3.RIGHT, angle)
 			var at := _carried(bone.parent, bone.head)
 			pose[i] = Transform3D(_turned[i] * bone.rest.basis, at)
-
-
-# --- Voiles ---
-
-
-## Chaque os d'aile est orienté depuis le tronc, pas depuis l'os précédent : balayage vers
-## l'arrière pour se fermer comme un éventail, puis roulis autour de l'axe du corps pour battre.
-func _pose_wings(motor: Motor, delta: float) -> void:
-	var goal := 0.0
-	if motor.flying:
-		goal = 1.0 - 0.62 * motor.tuck
-	elif motor.air == Motor.Air.FLIGHT:
-		goal = 0.12
-	_open = lerpf(_open, goal, 1.0 - exp(-(9.0 if goal > _open else 5.0) * delta))
-	for wing in plan.wings:
-		var base := _turned[wing.trunk]
-		var depth := 0
-		for i in wing.spar:
-			# Repliée, l'aile se plie en Z : l'avant-bras revient vers l'avant et les rayons
-			# partent d'autant moins loin derrière le corps.
-			var zed := smoothstep(0.65, 1.0, 1.0 - _open)
-			var elbow := 1.42 if depth == 0 else lerpf(1.25, -1.35, zed)
-			_pose_wing_bone(wing, i, base, motor, depth * 0.35, elbow, 0.5)
-			depth += 1
-		for r in wing.rays.size():
-			var last := float(r) / maxi(wing.rays.size() - 1, 1)
-			for k in wing.rays[r].size():
-				# Le bout suit la racine, l'arrière suit l'avant : une onde court dans la voile.
-				var late := 0.75 + 0.35 * last + 0.45 * k
-				# La seconde phalange du bord d'attaque revient vers l'avant.
-				var shut := lerpf(1.50, 1.66, last) if k == 0 else 1.54 - PI
-				_pose_wing_bone(wing, wing.rays[r][k], base, motor, late, shut, 1.0)
-
-
-func _pose_wing_bone(
-	wing: Plan.Wing,
-	index: int,
-	base: Basis,
-	motor: Motor,
-	late: float,
-	shut: float,
-	reach: float
-) -> void:
-	var bone := plan.bones[index]
-	var phase := TAU * (motor.beat - 0.22 * wing.pair) - late
-	var beat := cos(phase)
-	var fold := 1.0 - _open
-	# La voile se rétracte un peu en remontant.
-	fold = clampf(fold + 0.16 * motor.flap * maxf(sin(phase + PI), 0.0) * _open, 0.0, 1.0)
-	var sweep := (shut - plan.sweep_of(index)) * fold
-	var size := 0.72 if wing.pair == 0 else 0.5
-	var raised := 0.10 + 0.05 * late * clampf(motor.load, 0.0, 2.0) + 0.22 * motor.brake
-	raised += motor.flap * size * beat * lerpf(0.65, 1.0, reach)
-	raised *= _open
-	# Au repos, le plan de la voile bascule contre le flanc.
-	# Au sec les voiles se dressent au-dessus du dos, minces vues de derrière : le corps reste
-	# visible. Dans l'eau elles se couchent le long des flancs.
-	raised += fold * reach * lerpf(1.2, -0.45, _wet)
-	var feather := -0.20 * motor.brake + 0.20 * motor.flap * sin(phase)
-	var way := (
-		Basis(Vector3.BACK, wing.side * raised)
-		* Basis(Vector3.RIGHT, feather * _open)
-		* Basis(Vector3.UP, wing.side * sweep)
-	)
-	_turned[index] = base * way
-	pose[index] = Transform3D(_turned[index] * bone.rest.basis, _carried(bone.parent, bone.head))
 
 
 # --- Queue et tête ---
