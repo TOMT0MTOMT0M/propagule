@@ -4,6 +4,7 @@ extends Node3D
 
 const BeastMotor := preload("res://shore/beast_motor.gd")
 const Creature := preload("res://locomotion/creature.gd")
+const Looks := preload("res://creature/scripts/skin_presets.gd")
 
 const AMBUSH := 1
 const SKY := 2
@@ -65,7 +66,11 @@ func grow(kind: int, deal: RefCounted, look: Callable, top: float) -> void:
 	robe["organs"] = "hunter"
 	var body := Creature.new()
 	body.species_seed = deal.body_seed(kind, kind)
-	_dye(robe["skin"], body.species_seed)
+	if ClassDB.class_has_method("FaunaSim", "hide"):
+		var hide: Dictionary = ClassDB.class_call_static("FaunaSim", "hide", body.species_seed)
+		robe = Looks.dyed(robe, hide)
+	else:
+		_dye(robe["skin"], body.species_seed)
 	if body.grow(recipe(deal, kind, BODIES[kind][0], top), robe):
 		_bodies[kind] = body
 
