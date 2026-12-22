@@ -43,6 +43,7 @@ var _veil := ColorRect.new()
 var _words := Label.new()
 var _frame := Control.new()
 var _cell: LivingCell
+var _halo := Sprite2D.new()
 var _marks := Node2D.new()
 var _title := Label.new()
 var _hint := Label.new()
@@ -81,8 +82,12 @@ func _init(world: Node, recipe: PackedByteArray, autoplay: bool) -> void:
 	_frame.add_child(water)
 	_marks.draw.connect(_draw_marks)
 	_frame.add_child(_marks)
+	_halo.texture = _glow()
+	_halo.material = CanvasItemMaterial.new()
+	_halo.material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_frame.add_child(_halo)
 	_cell = LivingCell.new(world)
-	_cell.radius = 92.0
+	_cell.radius = 104.0
 	_frame.add_child(_cell)
 	_cell.show_recipe(recipe)
 	_film_skin.shader = FILM
@@ -152,6 +157,22 @@ func _raise_ground() -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 
+static func _glow() -> GradientTexture2D:
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
+	ramp.colors = PackedColorArray(
+		[Color(0.42, 0.40, 0.24), Color(0.20, 0.22, 0.12), Color(0, 0, 0)]
+	)
+	var made := GradientTexture2D.new()
+	made.gradient = ramp
+	made.fill = GradientTexture2D.FILL_RADIAL
+	made.fill_from = Vector2(0.5, 0.5)
+	made.fill_to = Vector2(1.0, 0.5)
+	made.width = 256
+	made.height = 256
+	return made
+
+
 func _wet(at: Vector2) -> bool:
 	var column := clampi(int(at.x / 4.0), 0, GRID.x - 1)
 	var row := clampi(int(at.y / 4.0), 0, GRID.y - 1)
@@ -214,6 +235,8 @@ func _process(delta: float) -> void:
 ## La cellule se déforme : étirée dans sa course, ronde et tremblante quand elle gonfle.
 func _dress_cell() -> void:
 	_cell.position = _at
+	_halo.position = _at
+	_halo.scale = Vector2.ONE * _cell.radius / 36.0
 	var swell := maxf(_charge, 0.0) if _step == Step.BREATH else 0.0
 	var speed := clampf(_way.length() / SPEED, 0.0, 1.0)
 	var shake := 0.025 * swell * sin(_clock * 38.0) if not Settings.value("calm_shake") else 0.0
@@ -223,7 +246,7 @@ func _dress_cell() -> void:
 		pulse = 0.07 * sin(_born_time * 4.2) * exp(-_born_time * 0.5)
 		_torn = minf(_born_time / 0.7, 1.0)
 	_cell.stretch = Vector2(1.0 + 0.12 * speed + shake + pulse, 1.0 - 0.07 * speed - shake + pulse)
-	var side := _cell.radius * 4.1
+	var side := _cell.radius * 3.7
 	_film.size = Vector2(side, side)
 	_film.position = _at - _film.size * 0.5
 	var shallow := 0.35 + 0.65 * smoothstep(0.55, 0.9, _drain)
@@ -240,7 +263,7 @@ func _begin_swim(title: String, hint: String) -> void:
 	_dry = 0.0
 	_way = Vector2.ZERO
 	_torn = 0.0
-	_cell.radius = 92.0
+	_cell.radius = 104.0
 	_say(title, hint)
 	_show_caps([])
 
@@ -329,7 +352,7 @@ func _breathe(delta: float) -> void:
 		_choke("Trop tôt. L'air n'entre pas. Tiens plus longtemps.")
 	_sound.inhale(_charge)
 	var swell := maxf(_charge, 0.0)
-	_cell.radius = 92.0 * (1.0 + 0.42 * swell)
+	_cell.radius = 104.0 * (1.0 + 0.42 * swell)
 	_cell.effort = 0.15 + 0.5 * swell
 
 
@@ -371,7 +394,7 @@ func _live(delta: float) -> void:
 	_born_time += delta
 	var calm: bool = Settings.value("calm_flash")
 	_skin.set_shader_parameter("dawn", smoothstep(0.0, 2.2 if calm else 1.0, _born_time))
-	_cell.radius = 92.0 * (1.42 - 0.22 * smoothstep(0.3, 2.2, _born_time))
+	_cell.radius = 104.0 * (1.42 - 0.22 * smoothstep(0.3, 2.2, _born_time))
 	_cell.effort = 0.3
 	_at = _at.lerp(Vector2(BANK + 90.0, 540.0), 1.0 - exp(-0.8 * delta))
 	if _born_time > 4.2:
@@ -406,7 +429,7 @@ func _draw_marks() -> void:
 			# Danger : le corps sèche.
 			_marks.draw_arc(_at, 126.0, -PI * 0.5, -PI * 0.5 + TAU * _dry, 64, DANGER, 9.0, true)
 	elif _step == Step.BREATH:
-		var reach := 196.0
+		var reach := 208.0
 		_marks.draw_arc(_at, reach, 0.0, TAU, 96, Color(0.02, 0.05, 0.05, 0.55), 20.0, true)
 		var top := -PI * 0.5
 		_marks.draw_arc(

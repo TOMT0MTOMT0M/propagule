@@ -69,8 +69,9 @@ vec2 shape(vec2 p) {
 float detail(vec2 p, float dry, float rocky) {
 	vec2 warp = vec2(fbm(p / 130.0), fbm(p / 130.0 + 31.0)) - 0.5;
 	float h = fbm(p / 70.0 + warp) * 22.0 + fbm(p / 17.0) * 5.0;
-	vec3 gravel = cells(p / 23.0 + warp * 2.0);
-	h += step(0.80, gravel.z) * sqrt(max(1.0 - gravel.x * gravel.x * 5.0, 0.0)) * 8.0;
+	vec3 gravel = cells(p / 27.0 + warp * 3.5);
+	float wide = mix(4.0, 26.0, fract(gravel.z * 31.0));
+	h += step(0.88, gravel.z) * sqrt(max(1.0 - gravel.x * gravel.x * wide, 0.0)) * 6.0;
 	if (dry > 0.001) {
 		// Grandes plaques, puis petites : jamais deux fois la même taille.
 		vec3 big = cells(p / 150.0 + warp * 1.6);
@@ -131,9 +132,10 @@ void fragment() {
 	albedo *= 0.80 + 0.40 * noise(at / 3.0);
 	vec3 film = mix(vec3(0.10, 0.17, 0.04), vec3(0.23, 0.26, 0.07), noise(at / 9.0));
 	albedo = mix(albedo, film, smoothstep(0.56, 0.72, fbm(at / 120.0 + 4.0)) * (1.0 - dry) * 0.8);
-	vec3 gravel = cells(at / 23.0 + (vec2(fbm(at / 130.0), fbm(at / 130.0 + 31.0)) - 0.5) * 2.0);
-	float pebble = step(0.80, gravel.z) * (1.0 - smoothstep(0.30, 0.45, gravel.x));
-	albedo = mix(albedo, mix(vec3(0.20, 0.19, 0.17), vec3(0.50, 0.44, 0.34), fract(gravel.z * 17.0)), pebble);
+	vec3 gravel = cells(at / 27.0 + (vec2(fbm(at / 130.0), fbm(at / 130.0 + 31.0)) - 0.5) * 3.5);
+	float wide = mix(4.0, 26.0, fract(gravel.z * 31.0));
+	float pebble = step(0.88, gravel.z) * smoothstep(0.0, 0.5, 1.0 - gravel.x * gravel.x * wide);
+	albedo = mix(albedo, mix(vec3(0.20, 0.19, 0.17), vec3(0.42, 0.36, 0.26), fract(gravel.z * 17.0)), pebble * 0.8);
 	// Pierres et berge.
 	float bank = smoothstep(-26.0, 30.0, at.x - BANK + (fbm(at / 60.0) - 0.5) * 90.0);
 	float stone = max(smoothstep(0.03, 0.22, rocky), bank);
@@ -159,15 +161,19 @@ void fragment() {
 
 	if (wet > 0.0) {
 		float deep = clamp(depth / 0.45, 0.0, 1.0);
-		vec3 under = col * mix(vec3(0.62, 0.92, 0.86), vec3(0.14, 0.40, 0.45), deep);
+		// Le fond se noie dans un voile : la mise au point est sur la cellule.
+		vec3 silt = mix(vec3(0.20, 0.25, 0.17), vec3(0.34, 0.36, 0.24), fbm(at / 90.0 + 2.0)) * (0.7 + 0.6 * fbm(at / 210.0));
+		silt = mix(silt, rock * 1.3, stone);
+		vec3 soft_bed = mix(col, silt, smoothstep(0.02, 0.22, depth) * 0.72);
+		vec3 under = soft_bed * mix(vec3(0.62, 0.92, 0.86), vec3(0.14, 0.40, 0.45), deep);
 		under = mix(under, vec3(0.012, 0.075, 0.085), deep * 0.78);
-		float light = caustic(at / 62.0) * 0.55 + caustic(at / 34.0 + 4.0) * 0.30;
+		float light = caustic(at / 96.0) * 0.55 + caustic(at / 57.0 + 4.0) * 0.20;
 		under += vec3(0.55, 0.80, 0.55) * light * (0.42 - 0.34 * deep) * smoothstep(0.0, 0.05, depth);
 		// Le ciel se mire sur les rides, et le soleil y pétille.
 		vec3 surface = normalize(vec3(-slope * 7.0, 1.0));
 		float sky = smoothstep(0.35, 0.75, fbm(p / 260.0 + surface.xy * 2.0 + vec2(clock * 0.03, 0.0)));
 		under += vec3(0.20, 0.34, 0.42) * sky * (0.10 + 0.16 * deep);
-		under += vec3(1.3, 1.15, 0.80) * pow(max(dot(surface, half_way), 0.0), 220.0) * 0.8;
+		under += vec3(1.3, 1.15, 0.80) * pow(max(dot(surface, half_way), 0.0), 900.0) * 0.45;
 		// Matière en suspension, sur deux profondeurs.
 		for (int k = 0; k < 2; k++) {
 			vec2 q = (p + vec2(clock * (9.0 + 7.0 * float(k)), sin(clock * 0.6) * 8.0)) / (34.0 + 30.0 * float(k));
@@ -178,7 +184,7 @@ void fragment() {
 		col = mix(col, under, wet);
 	}
 	// Ménisque : un filet clair au bord, doublé d'une ombre.
-	col += vec3(0.95, 0.98, 0.86) * exp(-abs(depth - 0.006) * 260.0) * (0.30 + 0.45 * noise(p / 19.0 - clock * 0.7));
+	col += vec3(0.80, 0.90, 0.70) * exp(-abs(depth - 0.007) * 190.0) * (0.05 + 0.50 * smoothstep(0.35, 0.8, noise(p / 43.0 - clock * 0.5)));
 	col *= 1.0 - 0.28 * exp(-abs(depth + 0.014) * 160.0);
 
 	// L'objectif : un soleil jaune sur la berge.
@@ -186,8 +192,8 @@ void fragment() {
 	col += vec3(1.0, 0.72, 0.16) * lip * (0.20 + 0.09 * sin(clock * 3.0 + p.y / 110.0)) * (1.0 - dawn);
 	// Rais rasants et brume d'air au-delà de la berge.
 	float slant = (p.y + p.x * 0.52) / 170.0;
-	float ray = smoothstep(0.35, 0.9, noise(vec2(slant, clock * 0.09)) * noise(vec2(slant * 2.7, 4.0 - clock * 0.06)) * 2.0);
-	col += vec3(0.60, 0.44, 0.20) * ray * smoothstep(500.0, 1900.0, p.x) * 0.45;
+	float ray = smoothstep(0.1, 1.0, noise(vec2(slant * 0.6, clock * 0.09)) * noise(vec2(slant * 1.4 + p.x / 900.0, 4.0 - clock * 0.06)) * 1.6);
+	col += vec3(0.60, 0.44, 0.20) * ray * smoothstep(700.0, 2000.0, p.x) * 0.38;
 	col = mix(col, vec3(1.05, 0.82, 0.52), smoothstep(BANK + 80.0, 2150.0, p.x) * 0.55);
 
 	// Profondeur de champ et vignette ; l'aube les chasse.
