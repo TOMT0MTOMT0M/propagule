@@ -7,11 +7,16 @@ extends Node
 ##   défaut, un peu moins de quatre minutes) ;
 ##   `--ribbon-speed=N` tient N m/s d'un bout à l'autre : le verdict, marqué `geometry`, ne juge
 ##   alors que les trous et l'égalité des hauteurs, ni les images longues ni les retards ;
+##   `--ribbon-passes` écrit aussi `<csv>.passes.jsonl`, le détail de chaque image
+##   (`ribbon_passes.gd`), et `--ribbon-cut=<nom>,…` éteint un suspect, pour une contre-épreuve ;
 ## - `shots` : six vues prises en marche dans `--ribbon-out=<dossier>`, et une paire avant et après
 ##   recentrage, temps arrêté ; `--ribbon-views=N` en prend moins, sans la paire ;
+## - `still` : à `--ribbon-views` endroits, temps arrêté, la même vue avec le sol dans la passe des
+##   objets immobiles (deux témoins) puis dans celle des objets qui bougent ;
 ## - `check` : compare en 10 000 points la carte, le rayon physique et `height_mm` ; avec
 ##   `--ribbon-out=<dossier>`, une image du départ d'abord.
 
+const Passes := preload("res://world/ribbon_passes.gd")
 const WALK := 6.6
 const FAST := 20.0
 ## Mètres à l'allure lente.
@@ -63,6 +68,8 @@ var _heaviest := 0
 var _last_usec := 0
 var _last_moves := 0
 var _waits: Array[Array] = [[], []]
+var _passes: Passes
+var _cuts := PackedStringArray()
 
 
 func _init(world: Node3D, mode: String) -> void:
@@ -80,6 +87,11 @@ func _init(world: Node3D, mode: String) -> void:
 		elif argument.begins_with("--ribbon-speed="):
 			_forced = float(argument.trim_prefix("--ribbon-speed="))
 			_speed = _forced
+		elif argument.begins_with("--ribbon-cut="):
+			_cuts = argument.get_slice("=", 1).split(",")
+		elif argument == "--ribbon-passes":
+			_passes = Passes.new()
+			add_child(_passes)
 
 
 ## Appelé par le monde à chaque image, à la place des commandes du joueur.
@@ -90,8 +102,11 @@ func drive(delta: float) -> void:
 		_started = true
 		_last_usec = Time.get_ticks_usec()
 		_world.land.ground.laid.connect(_on_laid)
+		_cut()
 		if _mode == "shots":
 			_take_shots()
+		elif _mode == "still":
+			_take_stills()
 		elif _mode == "check":
 			_check()
 		print("RUBAN: start %s at %s" % [_mode, _world.place_mm()])
@@ -107,6 +122,27 @@ func drive(delta: float) -> void:
 	motor.position += course * missing * delta
 	body.body.shift_to(motor.position)
 	_gone += _speed * delta
+
+
+## Éteint un suspect (contre-épreuve de mesure, jamais un réglage du jeu).
+func _cut() -> void:
+	var land: Node3D = _world.land
+	for name_cut in _cuts:
+		match name_cut:
+			"sdfgi":
+				land._environment.sdfgi_enabled = false
+			"shadow":
+				land._sun.shadow_enabled = false
+			"body":
+				_world.player.visible = false
+			"relief", "hex", "rich":
+				var key: String = {
+					"relief": "ground_relief", "hex": "hex_tiling", "rich": "rich_ground"
+				}[name_cut]
+				land.ground.near_material.set_shader_parameter(key, false)
+			_:
+				push_error("RUBAN: unknown cut " + name_cut)
+		print("RUBAN: cut " + name_cut)
 
 
 func _on_laid(ring: int, waited: float) -> void:
@@ -148,6 +184,18 @@ func _measure() -> void:
 			]
 		)
 	)
+	if _passes != null:
+		var eye: Vector3 = _world.land.walker.camera.global_position
+		_passes.note(
+			{
+				"t": _clock,
+				"at": _gone,
+				"laying": ground.spent / 1000.0,
+				"x": eye.x,
+				"y": eye.y,
+				"z": eye.z
+			}
+		)
 	if _gone >= _length:
 		_over = true
 		_report()
@@ -185,6 +233,8 @@ func _report() -> void:
 	if not _out.is_empty():
 		var file := FileAccess.open(_out, FileAccess.WRITE)
 		file.store_string("\n".join(_rows))
+		if _passes != null:
+			_passes.write(_out + ".passes.jsonl")
 	var ground: Node3D = _world.land.ground
 	var sorted := _frames.duplicate()
 	sorted.sort()
@@ -252,6 +302,35 @@ func _take_shots() -> void:
 	if _views == VIEWS:
 		await _pair()
 	print("RUBAN: shots done, end %s" % _world.place_mm())
+	get_tree().quit()
+
+
+## Le sol réécrit à chaque image passe dans la passe de mouvement : la vue doit rester la même.
+func _take_stills() -> void:
+	DirAccess.make_dir_recursive_absolute(_out)
+	for i in _views:
+		for k in 180:
+			await get_tree().process_frame
+		_over = true
+		for k in 60:
+			await get_tree().process_frame
+		Engine.time_scale = 0.0
+		_world.is_open = false
+		for k in 60:
+			await get_tree().process_frame
+		await _save("%d-a-temoin" % (i + 1))
+		for k in 30:
+			await get_tree().process_frame
+		await _save("%d-b-immobile" % (i + 1))
+		for k in 30:
+			for tile: RefCounted in _world.land.ground._near_tiles + _world.land.ground._wide_tiles:
+				tile.node.cast_shadow = tile.node.cast_shadow
+			await get_tree().process_frame
+		await _save("%d-c-mouvement" % (i + 1))
+		Engine.time_scale = 1.0
+		_world.is_open = true
+		_over = false
+	print("RUBAN: stills done, end %s" % _world.place_mm())
 	get_tree().quit()
 
 

@@ -537,11 +537,15 @@ func _choose() -> void:
 		_finesse(twin, "mid", 1)
 		tile.node.visible = true
 		twin.node.visible = fine and _proxy
-		tile.node.cast_shadow = (
+		# Une propriété réécrite, même égale, compte pour le moteur comme un déplacement : tout le sol
+		# passait dans la passe des objets qui bougent, et parfois dans les deux à la fois.
+		var casts := (
 			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			if fine and _proxy
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		)
+		if tile.node.cast_shadow != casts:
+			tile.node.cast_shadow = casts
 
 
 ## Maillage d'une grande dalle. Vrai si elle est assez près pour laisser la place aux petites.

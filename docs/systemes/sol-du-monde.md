@@ -28,6 +28,8 @@ Le « ruban » : un sol nu et continu sur lequel on court sans arrêt ([spec 020
 Géométrie (trous, raccords, écart image/collision/calcul, recentrage, couture) : en accéléré, `--ribbon-speed=<m/s>`, quelques secondes, à chaque essai ; le verdict dit `geometry` et ne juge rien d'autre.
 Fluidité et retards : à vitesse réelle seulement (6,6 puis 20 m/s), une course de 4 000 m sur la version finale, seule sur la machine.
 
+De quoi est faite chaque image : ajouter `--ribbon-passes` (fichier `<csv>.passes.jsonl`, une ligne par image). Le détail par passe du moteur exige un débogueur branché : `python scripts/debug-sink.py 6017` puis `--remote-debug tcp://127.0.0.1:6017` avant le `--`. `--ribbon-cut=sdfgi|shadow|body|relief|hex|rich` éteint un suspect. `--ribbon=still` : la même vue à temps figé, sol dans la passe des objets immobiles puis dans celle des objets qui bougent.
+
 Course du pilote, graine 1 : départ (31 373, 9 372) m, cap 325°, quatre kilomètres à sec entre La Fosse Rouge et La Mare de Fonte, le long de la côte puis à 152 m d'altitude (`cargo run --release -p core_sim --example ribbon_line`).
 
 Lignes droites des tests du détail (`DraftRelief`), graine 1, `y` = 16 128 000 mm, toujours à plus de 3 m au-dessus de la mer :
@@ -53,8 +55,40 @@ Machine chargée, en release, un fil, à confirmer au calme :
 - **Vraie carte, course de 4 000 m le long de la côte (23/12, 16 h 30, seule sur la machine, 1080p)** : « élevé » PASS, médiane 15,42 ms, pire 31,95, pose 1,74 ms au pire ; « ultra » FAIL de peu, 7 images sur 12 849 entre 33,4 et 34,5 ms, sans lien avec la pose. Aucun trou, aucun morceau proche en retard, 0,50 mm d'écart au calcul. Un morceau fin attend 0,5 s en médiane, 1 s au pire (0,2 sur l'ancien relief).
 - Marge de vitesse, « élevé », un passage de 15 à 25 s par vitesse : à 30, 45, 60, 90 et 130 m/s, aucun morceau proche en retard. À 200 m/s (« ultra »), 388 images sur 786 avec un retard, toujours aucun trou là où le sol est arrivé.
 - Images juste avant et juste après un recentrage : écart au sol 1,92 (sur 255), contre 1,96 entre deux images sans recentrage.
+- **À-coups trouvés et corrigés (23/12, 17 h, 1080p)** : `_choose` réécrivait `cast_shadow` sur les dalles de près tous les mètres, à valeur égale. Pour le moteur, une propriété réécrite vaut un déplacement : une image sur deux environ, tout le sol passait dans la passe des objets qui bougent, et 2 à 3 % des images le dessinaient **dans les deux passes** (+7 ms en moyenne, jusqu'à 10). Règle : n'écrire une propriété de rendu que si elle change. Ce n'était pas SDFGI.
+- Portion de 600 m à 20 m/s dès 1 000 m : images au-delà de 25 ms de carte, « ultra » 33 → 6, « élevé » 18 → 0 ; 99e centile 27,95 → 24,06 ms et 26,07 → 21,85 ; médiane inchangée (18,9 → 19,1 et 17,3 → 17,2). Même vue figée, « ultra » : écart 0,72, 1,27 et 0,99 sur 255 entre les deux passes, contre 0,73, 0,90 et 1,04 entre deux témoins.
+- **Course de 4 000 m après correction, « ultra » : PASS**, moyenne 17,44 ms, médiane 17,05, 99 % 22,82, pire 32,27 ; 5 images au-dessus de 25 ms (195 avant). **« élevé » : PASS**, moyenne 15,70, médiane 15,29, 99 % 21,08, pire 31,86. Une compilation Rust d'une autre session tournait pendant une partie de ces courses.
+- La pire image des deux courses suit un recentrage : le décor saute de 1 536 m et SDFGI refait tous ses volumes, environ +12 ms, une fois par recentrage.
+
+De quoi est faite une image (portion de 600 m, après correction, temps de carte en ms : médiane / 99e centile / moyenne du 1 % d'images le plus long) :
+
+| Part | « élevé » | « ultra » |
+|---|---|---|
+| Sol, passe de couleur | 8,03 / 10,10 / 9,25 | 8,45 / 10,39 / 9,33 |
+| Sol, prépasse (lecture de SDFGI comprise) | 3,50 / 4,32 / 3,77 | 3,62 / 4,44 / 3,78 |
+| SDFGI, mise à jour | 0,15 / 3,95 / 3,67 | 0,18 / 4,38 / 3,54 |
+| Ombres du soleil et de contact | 0,55 / 0,66 / 0,59 | 1,09 / 1,56 / 1,39 |
+| Corps | 0,51 / 1,63 / 0,59 | 0,53 / 1,70 / 0,57 |
+| Ciel et nuages | 0,20 / 0,24 / 0,19 | 0,20 / 0,24 / 0,19 |
+| Mer (peu visible ici) | 0,02 / 0,08 / 0,02 | 0,02 / 0,09 / 0,02 |
+| Post-traitement et reste | 2,88 / 4,38 / 3,89 | 3,47 / 6,75 / 6,21 |
+| **Carte, total** | 16,71 / 21,30 / 21,95 | 18,59 / 23,57 / 25,02 |
+| Processeur, hors attente de la carte | 2,04 / 3,31 / 2,22 | 2,00 / 3,40 / 2,27 |
+
+Contre-épreuves en « ultra », un passage chacune, médiane de la carte (18,6 ms sans coupe) : sans SDFGI 16,6 (99e centile 24,1 → 20,1 ms) ; sans relief du sol 15,5 ; sans tuiles hexagonales 14,3. Ce sont des réglages visibles : à ne pas éteindre, mais c'est là que le shader du sol coûte.
+
+Ce qu'il reste sous 33,3 ms pour les arbres, l'herbe et la faune (courses de 4 000 m, en ms) :
+
+| | « élevé » médiane | 99e centile | pire | « ultra » médiane | 99e centile | pire |
+|---|---|---|---|---|---|---|
+| Carte graphique | 18,5 | 12,7 | 1,9 | 16,7 | 11,0 | 1,5 |
+| Processeur, hors attente | 31,4 | 29,1 | 26,7 | 31,1 | 29,1 | 27,9 |
+| Image entière | 18,0 | 12,2 | 1,4 | 16,3 | 10,5 | 1,0 |
 
 ## Limites
+
+- Recentrage : SDFGI repart de zéro dans une seule image (+12 ms). Le moteur ne permet ni de le décaler ni de l'étaler ; avec un décor plus lourd, cette image passera au-dessus de 33,3 ms.
+- Par salves d'une demi-seconde, FSR 2 et la profondeur de champ coûtent jusqu'à quatre fois plus (+4 ms), à des endroits différents d'une course à l'autre. Cause non trouvée.
 
 - Aspect vu par le `juge` sur la vraie carte : 4,5/10, relief jugé moins bon que l'actuel (détail dans `docs/studio/dir-technique.md`). Faibles : plaine trop uniforme, vert du sol trop vif, horizon vide (pas d'anneau lointain) ; au massif, vu en images ombrées seulement, ravines « en plume » et plateaux trop lisses.
 - Le squelette du corps se calcule en GDScript : `BodyRig` ne sait pas changer d'origine, il faudrait un `BodyRig.shift`.
