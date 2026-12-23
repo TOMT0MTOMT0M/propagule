@@ -788,7 +788,7 @@ func _rusty_pipe(points: Array, radius: float, material: Material, rest := -1.0)
 
 
 func _pipes() -> void:
-	var rust := _solid(5, 1.1, 0.15, Vector3(0.95, 0.46, 0.25), 0.9)
+	var rust: ShaderMaterial = _land._remains.metal(1.1, 0.35, 0.6)
 	var black := _solid(5, 1.1, 0.0, Vector3(0.20, 0.17, 0.14), 0.5)
 	for line: Array in [[-16.0, 5.0, 1.0, 0.24], [18.0, 8.0, 1.0, 0.16], [-30.0, 3.0, -1.0, 0.3]]:
 		var points := []
@@ -826,7 +826,7 @@ func _pipes() -> void:
 
 ## La mine : voies et ferrailles rouillées, déblais.
 func _mine() -> void:
-	var rust := _solid(5, 1.3, 0.0, Vector3(0.80, 0.30, 0.16), 0.9)
+	var rust: ShaderMaterial = _land._remains.metal(1.3, 0.1, 0.8)
 	for side: float in [-0.35, 0.35]:
 		var points := []
 		for k in 9:

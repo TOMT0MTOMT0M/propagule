@@ -24,6 +24,10 @@ var ruin_spot := Vector3.ZERO
 var props_bake := PropsBake.new()
 
 var SOLID: Shader = load("res://landscape/shaders/solid.gdshader")
+## Béton (couche 5) et tôle rouillée ont leur matière à eux.
+var RUIN: Shader = load("res://landscape/shaders/ruin.gdshader")
+var _dice: ImageTexture3D
+var RUST: Shader = load("res://landscape/shaders/rust.gdshader")
 var FOLIAGE: Shader = load("res://landscape/shaders/foliage.gdshader")
 ## Formes de roche, réutilisées dans le lit de la rivière.
 var rocks: Array[ArrayMesh] = []
@@ -49,18 +53,53 @@ var _waists := {}
 
 
 func material(layer: int, tiles: float, moss: float, stains: float, bury: float, relief: float) -> ShaderMaterial:
-	var out := ShaderMaterial.new()
-	out.shader = SOLID
-	out.render_priority = 1  # après l'herbe, avant le sol (voir `ground.gd`, `_material`)
-	_ground.bind(out)
-	out.set_shader_parameter("layers", _layers)
-	out.set_shader_parameter("layer_detail", _detail)
+	var out := _bound(RUIN if layer == 5 else SOLID)
 	out.set_shader_parameter("layer", layer)
 	out.set_shader_parameter("tiles", tiles)
 	out.set_shader_parameter("moss", moss)
 	out.set_shader_parameter("stains", stains)
 	out.set_shader_parameter("bury", bury)
 	out.set_shader_parameter("relief", relief)
+	return out
+
+
+## Tôle et fer rouillés ; `wear` de 0 (peinture presque entière) à 1 (rouille et métal nu).
+func metal(tiles: float, moss: float, wear: float) -> ShaderMaterial:
+	var out := _bound(RUST)
+	out.set_shader_parameter("tiles", tiles)
+	out.set_shader_parameter("moss", moss)
+	out.set_shader_parameter("wear", wear)
+	return out
+
+
+func _bound(shader: Shader) -> ShaderMaterial:
+	var out := ShaderMaterial.new()
+	out.shader = shader
+	out.render_priority = 1  # après l'herbe, avant le sol (voir `ground.gd`, `_material`)
+	_ground.bind(out)
+	out.set_shader_parameter("layers", _layers)
+	out.set_shader_parameter("layer_detail", _detail)
+	if shader != SOLID:
+		if _dice == null:
+			_dice = _roll()
+		out.set_shader_parameter("dice", _dice)
+	return out
+
+
+## Volume de tirages au hasard, 32 cases de côté : le bruit du béton et de la rouille s'y lit.
+static func _roll() -> ImageTexture3D:
+	const SIDE := 32
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6300
+	var slices: Array[Image] = []
+	for z in SIDE:
+		var data := PackedByteArray()
+		data.resize(SIDE * SIDE * 4)
+		for i in data.size():
+			data[i] = rng.randi() & 255
+		slices.append(Image.create_from_data(SIDE, SIDE, false, Image.FORMAT_RGBA8, data))
+	var out := ImageTexture3D.new()
+	out.create(Image.FORMAT_RGBA8, SIDE, SIDE, SIDE, false, slices)
 	return out
 
 
@@ -109,7 +148,8 @@ func build(bake: RefCounted, plants: Texture2DArray, plant_detail: Texture2DArra
 	for imprint in [1, 2, 3]:
 		var skin := material(5, 0.62, 0.74, 0.8, 0.26, 0.8)
 		skin.set_shader_parameter("imprint", imprint)
-		skin.set_shader_parameter("facets", 0.6)
+		# Le socle a des arêtes obliques en marches de maillage : normales lisses, sans facettes.
+		skin.set_shader_parameter("facets", 0.0 if imprint == 2 else 0.6)
 		_concrete.append(skin)
 	var plan := [
 		[0, 1.0, Vector3i(64, 56, 64), Vector3.ONE * 0.036],
@@ -475,8 +515,12 @@ func _seat_block(block: Array) -> Variant:
 
 ## Débris de béton au pied des pièces : ce qui est tombé en dernier.
 func _scatter_rubble(rocks: Array[ArrayMesh]) -> void:
-	var skin := material(5, 0.9, 0.6, 0.3, 0.05, 0.9)
-	skin.set_shader_parameter("facets", 0.8)
+	var skins: Array[ShaderMaterial] = []
+	for variant in 3:
+		var one := material(5, 0.9, 0.6, 0.3, 0.05, 0.9)
+		one.set_shader_parameter("facets", 0.8)
+		one.set_shader_parameter("variant", variant)
+		skins.append(one)
 	for mound in mounds():
 		for i in 46:
 			var turn := _rng.randf() * TAU
@@ -486,7 +530,8 @@ func _scatter_rubble(rocks: Array[ArrayMesh]) -> void:
 			var size := 0.022 + 0.05 * -log(maxf(_rng.randf(), 0.01)) * 0.6
 			var node := MeshInstance3D.new()
 			node.mesh = rocks[i % rocks.size()]
-			node.material_override = skin
+			# Surtout du béton, de la brique et du mortier mêlés, sans toucher au tirage.
+			node.material_override = skins[[0, 0, 1, 0, 2, 0, 0, 1][i % 8]]
 			node.basis = Basis.from_euler(Vector3(_rng.randf() * TAU, _rng.randf() * TAU, 0.0)).scaled(Vector3(size, size * 0.7, size * 1.1))
 			node.position = Vector3(x, _ground.height(x, z) + size * 0.15, z)
 			node.position.y -= daylight(node.mesh, node.transform, 0.012)

@@ -2,7 +2,14 @@
 
 ## Reprise à neuf (23/12/2026)
 
-**HEAD `8c61324` (fusion de `dir-jeu/integration` et `dir-son/niveaux` + prix du squelette) n'a été vu par aucune ronde ; la version jouable reste `1997890` ; la DLL posée date de `1997890` et ne contient pas le prix du squelette : premier geste de la reprise = `bash scripts/ronde.sh`.** Ronde arrêtée à 9 h 12 sur ordre de Tom : vérification de `8c61324` passée (tests, jeu sans affichage, 20 s de rive), parcours à peine ouvert, donc rien de prouvé sur la nuit, l'aube, le gîte ni l'Étiage.
+**Où on en est : passe « textures » (demande de Tom, 23/12).** Version jouable : dernière ligne « FROZEN » de `out/studio/rondes.log`. Relancer `bash scripts/ronde.sh --suite` après chaque verdict.
+
+**Passe « textures », 23/12**
+- Planche avant/après (`bcd1025`), référence `out/studio/planche/avant-jeu` (lumière du vrai jeu).
+- Fuite à la fermeture : lampe du passage, corrigée par `dir-jeu` (`4bd7579`), **prouvée par la ronde `00d9b83`** (12 h 42). Restent 19 objets.
+- Ronde `9790fbe` (13 h 21) : **vérification passée, parcours échoué**, carte graphique perdue pendant le parcours (erreur 153 du pilote à 13:20:51). Cause probable : trois captures parties ensemble avec ma première réserve (`ba20cf2`). Verrou posé dans `2171fa8` ; pas rejoué volontairement.
+- Béton et rouille des ruines : page [matieres-des-ruines-et-gites.md](../systemes/matieres-des-ruines-et-gites.md). `juge` 6,5, à garder. Rive 20 s : PASS. Reste : épaisseur des cassures (forme, `remains.gd`).
+- Gîtes (glace, sel, terre, bois, tôle) : en cours dans `out/essaim/dir-technique/gites/tree`.
 
 Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](session.md). Historique et leçons de la nuit : [archives/dir-technique-2212.md](archives/dir-technique-2212.md) (rien n'y fait foi).
 
@@ -36,7 +43,7 @@ Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](sess
 2. Quand les chauffes sont branchées : refaire le relevé des pics (`--perf=`), même étape, cache neuf.
 3. Rendre la chasseuse certaine dans le parcours de la ronde (tirage imposé) : absente des rondes `80a3d28`, `657d8f9`, `0ad166c`. Sur 20 parcours, elle manque 4 fois sur 6 quand l'année 1 tire la première chasseuse sur le terrain 1 ou 2, jamais sur le terrain 0 (3 parties), 1 fois sur 11 en année 3. Tout indique le tirage, sans preuve ; attaque revue sur `bbd2269` et `1997890`.
 4. Mesurer seuls : GI en demi-résolution, animation selon la distance, niveaux de l'interface.
-5. Les 20 autres objets non libérés après un parcours complet (le `Node2D` est nommé et confié à `dir-jeu`).
+5. Les 19 autres objets non libérés après un parcours complet.
 
 **Non prouvé, à garder en tête**
 - Le garde-fou de rive contre le lot fautif `503acc6` ; la lecture de chaque clé du profil « preuve » par le paysage.
@@ -46,6 +53,8 @@ Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](sess
 1. Un script partagé ne se modifie jamais sur place : écrire à côté, puis `mv -f`.
 2. La preuve courte joue 20 s de rive, de jour : la nuit et l'aube ne sont prouvées que par la ronde.
 3. N'écrire que des heures et des durées lues dans un journal.
+4. Contrôler la mémoire vidéo puis prendre la place en deux gestes : deux fenêtres parties la même seconde voient toutes les deux la place libre. Un seul verrou pour les deux.
+5. Tirer le bruit d'un shader case par case (huit tirages) : +1,31 ms sur les ruines ; lu dans un volume 32³ : +0,23 ms.
 
 Demandes de pont : [pont.md](pont.md). Demandes et relevés des autres directions : à ajouter sous cette ligne.
 

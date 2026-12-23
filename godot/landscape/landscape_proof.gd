@@ -449,7 +449,7 @@ func _tile_hex(root: Node) -> void:
 				if node is MeshInstance3D and node.mesh != null:
 					materials.append(node.get_surface_override_material(surface))
 		for material in materials:
-			if material is ShaderMaterial and material.shader != null and material.shader.resource_path.get_file() in ["terrain.gdshader", "solid.gdshader"]:
+			if material is ShaderMaterial and material.shader != null and material.shader.resource_path.get_file() in ["terrain.gdshader", "solid.gdshader", "ruin.gdshader", "rust.gdshader"]:
 				material.set_shader_parameter("hex_tiling", _hex)
 
 
