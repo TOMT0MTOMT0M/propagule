@@ -145,3 +145,18 @@ En échange, règle de fin de lot pour tout ce qui se voit : la page du shader, 
 ## Décision 120, 23/12 vers 17 h 40 : planète générée en entier
 
 Tom abandonne la vraie Terre : continents et grandes chaînes sont tirés par la graine, comme le reste. Planète de type terrestre après la disparition de ses bâtisseurs ; pas de graine « vraie Terre ». Premier lot de `dir-monde` à la reprise, avant la suite des retouches : le générateur de continents et de grand relief à l'échelle du jeu (64 × 32 km, plat, bouclé est-ouest), qui remplace la carte réelle écrasée (cause des côtes en escalier, des stries nord-sud et des pentes × 50) ; les dix lieux posés par règle selon le climat ; preuve : trois graines côte à côte, trois planètes qu'on ne confond pas, dix lieux reliés à pied sur dix graines. Tout l'aval se garde (côtes, relief franc, parois, chemins, climats). À mettre à jour ensuite : spec 017 (ce qui est fixe), spec 018 et page du satellite (plus de coordonnées de la vraie Terre), textes du jeu qui disent « la Terre ».
+
+## État final du 23/12, vers 18 h (producteur) : tout est à l'arrêt, quota à 99 %
+
+Rien ne tourne ; tout est commité. Version jouable figée sur `fed91f7` (ronde PASS) : relief franc, escarpements et gorges compris, visibles seulement derrière `--world=open`. Meilleure image du monde ouvert : `out/essaim/dir-technique/vues-parois-fed91f7/parois-planche.jpg`.
+
+Reprise après le retour du quota (24/12, 18 h), un lot par direction :
+| Direction | Premier lot |
+|---|---|
+| `dir-monde` | la planète générée en entier (décision 120), plan dans sa « Reprise à neuf » (`b4949bb`) ; puis les ravines trop raides qui criblent les versants (5,7 % des terres au-dessus de 40° au pas de 3 m, 41 parois sur 273 sans contournement), les rivages variés et falaises littorales, canyons et cirques ; parois de gorge moins lisses, fond de gorge moins « canal », collines moins molles vues du sol |
+| `dir-technique` | le satellite sur la carte générée ; vue de l'escarpement 150 m en retrait ; adapter `slope_places.rs` et `world_ground.rs` aux lieux posés par règle ; aucune optimisation (décision 119) |
+| `dir-jeu` | `sites.rs` et `deal.rs` sur les lieux posés par règle ; règle de pente : ressaut à 43,7° qui ne fait pas glisser, épreuves sur les vraies parois ; puis faune sur la carte générée, cellules tirées |
+| `dir-creatures` | taille et carrure selon le niveau, plans de corps variés, lisibilité à 15 m, glissade du squelette |
+| `dir-son` | arbres sur la carte générée : maquis densifié, silhouettes lointaines ; une page par shader |
+| Écran d'ouverture | le globe montre encore la vraie Terre : à faire lire la carte générée (`dir-jeu` avec `dir-technique`) |
+Sessions : `dir-son` vidée ; `dir-monde`, `dir-jeu` et `dir-technique` vidées puis relancées dans l'après-midi (à vider avant relance) ; `dir-creatures` à vider.
