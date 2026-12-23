@@ -7,11 +7,12 @@
 
 use super::flow::flood;
 use super::grid::{
-    around, blur, curve, disc, layered, limit_slopes, lower_envelope, noise, step_mm, CELLS,
-    CELL_MM, COLUMNS, INNER, ROWS,
+    around, blur, curve, disc, distance_to, layered, lower_envelope, noise, round_envelope,
+    step_mm, CELLS, CELL_MM, COLUMNS, INNER, ROWS,
 };
 use super::places::{birth_cells, cell_of, raise_passages, row_latitude};
 use super::shore::{distance_mm, lay_shore, lowest_mm, outline};
+use super::water::{named_center, NAMED_LAKE};
 use crate::Rng;
 
 /// Relief réel réduit, voir `godot/globe/tools/export_relief.gd`.
@@ -55,9 +56,15 @@ const FLANK: i32 = 13_500;
 
 /// Entaille la plus profonde à la sortie d'une cuvette.
 const DEEPEST_NOTCH_MM: i32 = 14_000;
-const EROSION_STEPS: usize = 12;
+/// Pas d'érosion, et pas au bout desquels la poussée atteint toute la hauteur visée. Le réseau de
+/// vallées se choisit au début, sur un sol presque plat : il se ramifie au lieu de filer tout
+/// droit le long des versants.
+const EROSION_STEPS: usize = 22;
+const GROWTH_STEPS: usize = 14;
 /// Force du courant, en 1 024es, pour une case drainée.
-const STREAM_POWER: i64 = 240;
+const STREAM_POWER: i64 = 14_000;
+/// Racine du débit où naît un cours d'eau : une douzaine de cases drainées. En deçà, un versant.
+const SPRING: i32 = 5;
 
 /// Continents et mers, avant toute hauteur jouable.
 pub struct Continents {
@@ -144,24 +151,36 @@ pub struct Relief {
     pub scree: Vec<i32>,
 }
 
-/// Relief érodé. `runoff` : part de pluie qui ruisselle sur chaque case, de 1 à 100.
-pub fn sculpt(world: &Continents, runoff: &[i32], rng: &mut Rng) -> Relief {
+/// Relief érodé. `runoff` : part de pluie qui ruisselle sur chaque case, de 1 à 100. `hard` :
+/// dureté de la roche, de 0 à 1 024.
+pub fn sculpt(world: &Continents, runoff: &[i32], hard: &[i32], rng: &mut Rng) -> Relief {
     let land = &world.land;
-    let target = wanted_height(world, rng);
-    let talus = rock(&target, rng);
-    let mut height: Vec<i32> = target
+    let Uplift {
+        target,
+        talus,
+        brake,
+    } = wanted_height(world, hard, rng);
+    let mut height = first_ground(world, rng);
+    let warp = Warp::new(rng);
+    let (target, slopes) = (warp.bend(&target), warp.bend(&talus));
+    let (reach, hardness) = (warp.bend(&world.reach), warp.bend(&brake));
+    let bent: Vec<bool> = reach.iter().map(|&far| far > 0).collect();
+    // Blocs et replats qui détournent l'eau : sans eux, elle file tout droit sur un versant uni.
+    let snags: Vec<i32> = slopes
         .iter()
-        .zip(land)
-        .map(|(&target, &dry)| if dry { target / 2 } else { 0 })
+        .map(|&slope| slope / 64 * rng.range(-56, 56))
         .collect();
-    let ground: Vec<u32> = (0..CELLS as u32)
-        .filter(|&cell| land[cell as usize])
-        .collect();
-    for _ in 0..EROSION_STEPS {
-        erode(&mut height, &target, land, runoff);
-        limit_slopes(&mut height, &ground, &talus);
+    for step in 1..=EROSION_STEPS {
+        let part = (step * 1_024 / GROWTH_STEPS).min(1_024) as i64;
+        erode(&mut height, &target, part, &snags, &bent, runoff, &hardness);
+        round_envelope(&mut height, &bent, &slopes);
     }
-    limit_slopes(&mut height, &ground, &talus);
+    widen_valleys(&mut height, &bent, runoff, slopes);
+    let mut height = warp.straighten(&height);
+    for (height, &dry) in height.iter_mut().zip(land) {
+        *height = if dry { (*height).max(1_000) } else { 0 };
+    }
+    round_envelope(&mut height, land, &talus);
     level_places(&mut height, world);
     let scree = settle(&mut height, land, &talus);
     round_off(&mut height, land);
@@ -173,6 +192,86 @@ pub fn sculpt(world: &Continents, runoff: &[i32], rng: &mut Rng) -> Relief {
         }
     }
     Relief { height, scree }
+}
+
+/// Dureté de la roche, de 0 (tendre) à 1 024 : elle raidit les versants et freine les cours d'eau.
+pub fn rock(rng: &mut Rng) -> Vec<i32> {
+    let bars = layered(rng, &[(28, 70), (12, 45), (6, 25)]);
+    bars.iter().map(|&bar| smooth(bar, -900, 1_500)).collect()
+}
+
+/// 0 sous `low`, 1 024 au-dessus de `high`, sans cassure entre les deux.
+fn smooth(value: i32, low: i32, high: i32) -> i32 {
+    let t = (value.clamp(low, high) - low) * 1_024 / (high - low);
+    t * t / 1_024 * (3 * 1_024 - 2 * t) / 1_024
+}
+
+/// Déplacement lent et sinueux de la grille. L'érosion se calcule sur une grille courbée puis le
+/// relief est redressé : les vallées, qui suivent les huit directions de la grille de calcul,
+/// n'en suivent plus aucune dans le monde.
+struct Warp([Vec<i32>; 2]);
+
+impl Warp {
+    fn new(rng: &mut Rng) -> Warp {
+        // En 256es de case : huit cases, puis deux.
+        let mut axis = || {
+            let shifts = layered(rng, &[(28, 85), (12, 45)]);
+            shifts.iter().map(|&s| s * 8 * 256 / 4_096).collect()
+        };
+        Warp([axis(), axis()])
+    }
+
+    /// Le champ du monde vu depuis la grille courbée.
+    fn bend(&self, field: &[i32]) -> Vec<i32> {
+        (0..CELLS)
+            .map(|cell| sample(field, cell, self.0[0][cell], self.0[1][cell]))
+            .collect()
+    }
+
+    /// L'inverse : pour chaque case du monde, la place de la grille courbée qui la regarde.
+    fn straighten(&self, field: &[i32]) -> Vec<i32> {
+        (0..CELLS)
+            .map(|cell| {
+                let (mut x, mut y) = (0, 0);
+                for _ in 0..4 {
+                    let next = (
+                        sample(&self.0[0], cell, x, y),
+                        sample(&self.0[1], cell, x, y),
+                    );
+                    (x, y) = (-next.0, -next.1);
+                }
+                sample(field, cell, x, y)
+            })
+            .collect()
+    }
+}
+
+/// Valeur d'un champ à côté d'une case, à (`x`, `y`) 256es de case : interpolée entre quatre.
+fn sample(field: &[i32], cell: usize, x: i32, y: i32) -> i32 {
+    let row = ((cell / COLUMNS) as i32 * 256 + y).clamp(0, (ROWS as i32 - 1) * 256 - 1);
+    let column = ((cell % COLUMNS) as i32 * 256 + x).rem_euclid(COLUMNS as i32 * 256);
+    let (top, left) = ((row / 256) as usize * COLUMNS, (column / 256) as usize);
+    let right = (left + 1) % COLUMNS;
+    let (fy, fx) = (i64::from(row % 256), i64::from(column % 256));
+    let line = |start: usize| {
+        i64::from(field[start + left]) * (256 - fx) + i64::from(field[start + right]) * fx
+    };
+    ((line(top) * (256 - fy) + line(top + COLUMNS) * fy) >> 16) as i32
+}
+
+/// Le sol d'avant l'érosion : presque plat, bosselé au hasard, à peine penché vers la mer.
+fn first_ground(world: &Continents, rng: &mut Rng) -> Vec<i32> {
+    let bumps = layered(rng, &[(28, 70), (14, 70), (7, 60), (4, 40)]);
+    (0..CELLS)
+        .map(|cell| {
+            if !world.land[cell] {
+                return 0;
+            }
+            let inland = (world.reach[cell] / 100).min(8_000);
+            let grain = rng.range(0, 1_500);
+            500 + inland + grain + (bumps[cell] + 4_096).max(0) * 3
+        })
+        .collect()
 }
 
 /// Adoucit le sol autour des dix lieux. Ceux qui sont au ras de la mer sur la vraie carte le
@@ -190,6 +289,14 @@ fn level_places(height: &mut [i32], world: &Continents) {
                 height[cell] += (middle - height[cell]) * (30 - far) / 32;
             }
         }
+        if center == birth_cells()[NAMED_LAKE.0] {
+            // Le lac du lieu demande un sol égal tout autour : pas de falaise sur sa rive haute.
+            for (cell, far) in disc(named_center(), 10) {
+                if world.land[cell] {
+                    height[cell] += (middle - height[cell]) / 100 * (100 - far);
+                }
+            }
+        }
         // Une butte au centre : on ne naît pas dans le lit d'une rivière.
         for (cell, far) in disc(center, 2) {
             height[cell] += 3_000 - far * 600;
@@ -197,8 +304,19 @@ fn level_places(height: &mut [i32], world: &Continents) {
     }
 }
 
-/// Hauteur vers laquelle le sol est poussé : massifs du globe, collines et rides de la graine.
-fn wanted_height(world: &Continents, rng: &mut Rng) -> Vec<i32> {
+/// Ce qui façonne le relief, case par case.
+struct Uplift {
+    /// Hauteur vers laquelle le sol est poussé.
+    target: Vec<i32>,
+    /// Pente des versants, en millimètres par pas de 48 m.
+    talus: Vec<i32>,
+    /// Ce qui retient l'incision des cours d'eau, de 0 à 1 024.
+    brake: Vec<i32>,
+}
+
+/// Hauteur vers laquelle le sol est poussé (massifs du globe, collines et crêtes de la graine), et
+/// pente des versants, en millimètres par pas de 48 m.
+fn wanted_height(world: &Continents, hard: &[i32], rng: &mut Rng) -> Uplift {
     let mut massif: Vec<i32> = world.real.iter().map(|&m| m.max(0)).collect();
     blur(&mut massif, 2);
     let mut broad: Vec<i32> = massif.iter().map(|&m| curve(HEIGHTS, m) * 1000).collect();
@@ -222,61 +340,100 @@ fn wanted_height(world: &Continents, rng: &mut Rng) -> Vec<i32> {
         *height += (high[cell] - *height) / 1_500 * part;
     }
     blur(&mut broad, 2);
-    let hills = layered(rng, &[(32, 35), (16, 40), (8, 45), (4, 35)]);
-    let ridges = layered(rng, &[(28, 35), (16, 35), (8, 30)]);
+    // Où le bas pays est vallonné, où il est plat.
+    let rolling = layered(rng, &[(56, 75), (28, 50)]);
+    let crests = layered(rng, &[(24, 45), (12, 50), (6, 40)]);
+    let grain = layered(rng, &[(8, 60), (4, 50)]);
     let shore = noise(rng, 24);
-    (0..CELLS)
-        .map(|cell| {
-            if !world.land[cell] {
-                return 0;
-            }
-            let base = broad[cell];
-            // Rides : hautes là où le bruit passe par zéro.
-            let ridge = 4096 - (ridges[cell].abs() * 3).min(8192);
-            let rough = 15_000 + (base * 11 / 20).min(160_000);
-            let shape = base + (rough / 64) * (hills[cell] + ridge) / 64;
-            // Rivage : les rides s'abaissent vers la mer, vite au droit des caps, lentement
-            // derrière les plages.
-            let reach = 250 + 900 * (shore[cell] + 2_048).clamp(0, 4_096) / 4_096;
-            let near = (world.reach[cell] / (CELL_MM / 100)).min(reach);
-            let fade = near * (2 * reach - near) / (reach * reach / 1024);
-            1_500 + (i64::from(shape.max(0)) * i64::from(fade) / 1024) as i32
-        })
-        .collect()
-}
-
-/// Angle de talus : 19 à 33° selon la roche, jusqu'à 48° dans les barres dures des massifs.
-fn rock(target: &[i32], rng: &mut Rng) -> Vec<i32> {
-    let soft = layered(rng, &[(48, 45), (8, 50), (4, 45)]);
-    let hard = layered(rng, &[(28, 70), (12, 30)]);
-    (0..CELLS)
-        .map(|cell| {
-            let plain = 24_500 + soft[cell] * 6;
-            let cliff = (hard[cell] - 900).clamp(0, 1_000) * 26;
-            let high = (target[cell] / 1000 - 60).clamp(0, 120);
-            plain.clamp(17_000, 31_000) + cliff * high / 120
-        })
-        .collect()
+    let mut target = vec![0; CELLS];
+    let mut talus = vec![0; CELLS];
+    let mut brake = vec![0; CELLS];
+    for cell in 0..CELLS {
+        if !world.land[cell] {
+            continue;
+        }
+        let base = broad[cell];
+        let mountain = smooth(base, 32_000, 130_000);
+        let hill = smooth(rolling[cell] + base / 30, 100, 1_700);
+        let blend = |plain: i32, hills: i32, peaks: i32| {
+            let low = plain + (hills - plain) * hill / 1_024;
+            low + (peaks - low) / 64 * mountain / 16
+        };
+        // Ce que les crêtes dépassent des grandes formes ; il varie, d'où sommets et cols.
+        let rough = blend(12_000, 150_000, 380_000);
+        let shape = base + rough / 64 * (4_096 + crests[cell]) / 64;
+        // Rivage : le relief s'abaisse vers la mer, vite au droit des caps, lentement derrière les
+        // plages.
+        let reach = 250 + 900 * (shore[cell] + 2_048).clamp(0, 4_096) / 4_096;
+        let near = (world.reach[cell] / (CELL_MM / 100)).min(reach);
+        let fade = near * (2 * reach - near) / (reach * reach / 1024);
+        target[cell] = 1_500 + (i64::from(shape.max(0)) * i64::from(fade) / 1024) as i32;
+        // Les hauts massifs gardent des fonds de vallée élevés : peu de grands cours d'eau.
+        brake[cell] = 1_024 - (1_250 - hard[cell] * 5 / 8) * (1_024 - mountain * 3 / 4) / 1_250;
+        // Pente des versants, par pas de 48 m : 5° en plaine, 15° en colline, 27° en montagne.
+        let slope = blend(4_000, 22_000, 34_000);
+        let vary = 800 + hard[cell] / 3 + grain[cell] / 18;
+        talus[cell] = (i64::from(slope) * i64::from(vary) / 1_024) as i32;
+    }
+    Uplift {
+        target,
+        talus,
+        brake,
+    }
 }
 
 /// Un pas : poussée vers la hauteur visée, puis incision implicite de l'aval vers l'amont.
-fn erode(height: &mut [i32], target: &[i32], land: &[bool], runoff: &[i32]) {
-    let flow = flood(height, land);
-    let water = flow.gather(|cell| runoff[cell]);
+fn erode(
+    height: &mut [i32],
+    target: &[i32],
+    part: i64,
+    snags: &[i32],
+    land: &[bool],
+    runoff: &[i32],
+    hard: &[i32],
+) {
+    let bumpy: Vec<i32> = height
+        .iter()
+        .zip(snags)
+        .map(|(h, s)| (h + s).max(1))
+        .collect();
+    let flow = flood(&bumpy, land);
+    let water = flow.gather(|cell| runoff[cell] + 6);
     for &cell in &flow.order {
         let cell = cell as usize;
         let below = flow.receiver[cell] as usize;
         let floor = if land[below] { height[below] } else { 0 };
         let diagonal = cell % COLUMNS != below % COLUMNS && cell / COLUMNS != below / COLUMNS;
-        let mut power = STREAM_POWER * i64::from((water[cell] * 2).isqrt()) / 10;
+        let stream = (water[cell].isqrt() - SPRING).max(0);
+        let mut power = STREAM_POWER * i64::from(stream) / 10;
+        power = power * i64::from(1_050 - hard[cell]) / 1_024;
         if diagonal {
             power = power * 181 / 256;
         }
-        let pushed = i64::from(height[cell] + (target[cell] - height[cell]) / 5);
+        let aim = i64::from(target[cell]) * part / 1_024;
+        let here = i64::from(height[cell]);
+        let pushed = here + (aim - here) / 5;
         let cut = (pushed * 1024 + power * i64::from(floor)) / (1024 + power);
         // Une cuvette se comble : l'eau repart toujours vers l'aval.
         height[cell] = (cut as i32).max(floor + 1);
     }
+}
+
+/// Un fond plat le long des grands cours d'eau, large de une à trois cases.
+fn widen_valleys(height: &mut [i32], land: &[bool], runoff: &[i32], mut slope: Vec<i32>) {
+    let flow = flood(height, land);
+    let water = flow.gather(|cell| runoff[cell]);
+    for cell in INNER {
+        if !land[cell] || water[cell] < 400 {
+            continue;
+        }
+        let wide = (water[cell].isqrt() / 25).clamp(1, 3);
+        for (near, far) in disc(cell, wide) {
+            let flat = 2_000 + 3_000 * far / (wide * wide);
+            slope[near] = slope[near].min(flat);
+        }
+    }
+    round_envelope(height, land, &slope);
 }
 
 /// Fait glisser ce qui dépasse l'angle de repos, et garde l'épaisseur déposée.
@@ -311,8 +468,8 @@ fn round_off(height: &mut [i32], land: &[bool]) {
     for cell in INNER {
         let sides = around(cell);
         if land[cell] && sides.iter().all(|&n| land[n]) {
-            let mean =
-                (before[sides[0]] + before[sides[1]] + before[sides[2]] + before[sides[3]]) / 4;
+            let sum = |sides: &[usize]| sides.iter().map(|&n| before[n] / 8).sum::<i32>();
+            let mean = (sum(&sides[..4]) * 2 + sum(&sides[4..])) * 2 / 3;
             height[cell] = (before[cell] + (mean - before[cell]) / 3).max(1_000);
         }
     }
@@ -320,7 +477,8 @@ fn round_off(height: &mut [i32], land: &[bool]) {
 
 /// Entaille la sortie des cuvettes au lieu de les remplir, pour ne pas noyer les cols. Les lacs
 /// sont creusés ensuite, là où il pleut.
-fn breach(height: &mut [i32], land: &[bool]) {
+pub fn breach(height: &mut [i32], land: &[bool]) {
+    let before = height.to_vec();
     let flow = flood(height, land);
     for &cell in flow.order.iter().rev() {
         let cell = cell as usize;
@@ -329,6 +487,13 @@ fn breach(height: &mut [i32], land: &[bool]) {
             height[below] = height[cell].max(height[below] - DEEPEST_NOTCH_MM);
         }
     }
+    // Des rives douces : une entaille large d'une case se verrait comme une tranchée sur la grille.
+    let cut: Vec<bool> = (0..CELLS).map(|c| before[c] - height[c] > 1_200).collect();
+    let slope: Vec<i32> = distance_to(|cell| cut[cell])
+        .iter()
+        .map(|&far| 5_000 + (far - 100).max(0) * 60)
+        .collect();
+    round_envelope(height, land, &slope);
 }
 
 /// Profondeur du large, en millimètres : la profondeur réelle condensée.

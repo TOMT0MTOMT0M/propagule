@@ -26,18 +26,27 @@ use fixed::{cos, length, milli, mul, ramp, sin, ONE, SHIFT};
 use noise::{draw, salt, Directions, Memo, Octave, Wave};
 
 /// Monte à chaque changement du détail : l'empreinte figée des tests change avec elle.
-pub const HEIGHT_VERSION: u32 = 2;
+pub const HEIGHT_VERSION: u32 = 3;
 
 /// Les grandes formes : altitude lisse, en millimètres, à moins d'un mètre près entre deux points
 /// distants de `LATTICE_MM`. Le jeu lit la carte du monde (spec 017) ; [`DraftRelief`], calculé
 /// d'un coup, sert aux tests du détail.
 pub trait Relief: Send + Sync {
     fn altitude_mm(&self, at: Vec2) -> i32;
+
+    /// Distance au chemin garanti le plus proche, en centièmes de case de la carte.
+    fn trail_distance(&self, _at: Vec2) -> i32 {
+        i32::MAX
+    }
 }
 
 impl Relief for WorldMap {
     fn altitude_mm(&self, at: Vec2) -> i32 {
         WorldMap::altitude_mm(self, at)
+    }
+
+    fn trail_distance(&self, at: Vec2) -> i32 {
+        self.trail_distance_at(at)
     }
 }
 
@@ -75,13 +84,17 @@ const INLETS: [((i64, i64), i64, i64); 3] = [
     ((12, 5), 288_000, 4_000),
 ];
 /// Altitude ou profondeur (mm) où cette découpe commence à s'effacer, puis disparaît.
-const INLETS_FADE: (i32, i32) = (4_000, 40_000);
+const INLETS_FADE: (i32, i32) = (3_000, 22_000);
 /// Le détail s'éteint vers le niveau 0 sur cette hauteur (mm) : le rivage reste d'un seul tenant.
 const SHORE_CALM: i64 = 9_000;
 /// Les ravines, plus profondes, s'effacent sur cette hauteur (mm) en arrivant à la plage.
-const GULLY_CALM: i64 = 30_000;
-/// Cases des quatre octaves de ravines, en millimètres.
-const GULLIES: [i64; 4] = [48_000, 24_000, 12_000, 6_000];
+const GULLY_CALM: i64 = 50_000;
+/// Ravines et découpe s'éteignent à l'approche d'un chemin garanti (centièmes de case) : le sol
+/// fini y garde la pente que la carte promet.
+const TRAIL_CALM: (i64, i64) = (40, 300);
+/// Cases des cinq octaves de ravines, en millimètres : la plus large fait les éperons et les combes
+/// que la carte, au pas de 48 m, ne porte pas.
+const GULLIES: [i64; 5] = [96_000, 48_000, 24_000, 12_000, 6_000];
 /// Largeur d'une ravine et profondeur de son axe, en millièmes de la case puis de la largeur.
 const GULLY_WIDTH_PM: i64 = 1_050;
 const GULLY_DEPTH_PM: i64 = 75;
@@ -169,7 +182,7 @@ pub struct Ground<R> {
     swells: [Octave; 3],
     grains: [Octave; 4],
     crags: [Octave; 3],
-    gullies: [Gully; 4],
+    gullies: [Gully; 5],
     /// Écart vers l'est, puis vers le sud.
     inlets: [[Octave; 3]; 2],
     /// Côtes découpées et longues plages.
@@ -262,6 +275,12 @@ impl<R: Relief> Ground<R> {
         }
     }
 
+    /// 0 sur un chemin garanti, 1 loin de lui.
+    fn off_trail(&self, x: i32, y: i32) -> i64 {
+        let far = self.relief.trail_distance(Vec2 { x, y });
+        ramp(TRAIL_CALM.0, TRAIL_CALM.1, far.into())
+    }
+
     /// Altitude des grandes formes, en millimètres, rivage découpé.
     fn wide_mm(&self, memos: &mut [[Memo; 3]; 2], x: i32, y: i32) -> i32 {
         let plain = self.relief.altitude_mm(Vec2 { x, y });
@@ -276,6 +295,7 @@ impl<R: Relief> Ground<R> {
             ONE - ramp(near.into(), far.into(), plain.abs().into()),
             milli(450) + mul(milli(550), ramp(milli(-350), milli(250), rugged.value)),
         );
+        let part = mul(part, self.off_trail(x, y));
         let mut to = [i64::from(x), i64::from(y)];
         for ((shift, octaves), memos) in to.iter_mut().zip(&self.inlets).zip(memos) {
             for ((octave, memo), (_, _, reach)) in octaves.iter().zip(memos).zip(INLETS) {
@@ -313,6 +333,8 @@ struct Probe<'a, R> {
     corner: (i64, i64),
     wide: usize,
     nodes: Vec<i64>,
+    /// Part des ravines à chaque nœud : nulle sur un chemin garanti.
+    open: Vec<i64>,
     memos: Memos,
 }
 
@@ -342,12 +364,14 @@ impl<'a, R: Relief> Probe<'a, R> {
         let wide = (to.0.div_euclid(LATTICE_MM) + 3 - corner.0) as usize;
         let tall = (clamp_y(to.1).div_euclid(LATTICE_MM) + 3 - corner.1) as usize;
         let mut nodes = Vec::with_capacity(wide * tall);
+        let mut open = Vec::with_capacity(wide * tall);
         let mut memos = Default::default();
         for j in 0..tall as i64 {
             let y = clamp_y((corner.1 + j) * LATTICE_MM) as i32;
             for i in 0..wide as i64 {
                 let x = ((corner.0 + i) * LATTICE_MM).rem_euclid(i64::from(WIDTH_MM)) as i32;
                 nodes.push(i64::from(ground.wide_mm(&mut memos, x, y)) << 12);
+                open.push(ground.off_trail(x, y));
             }
         }
         Self {
@@ -355,6 +379,7 @@ impl<'a, R: Relief> Probe<'a, R> {
             corner,
             wide,
             nodes,
+            open,
             memos: Memos::default(),
         }
     }
@@ -387,12 +412,27 @@ impl<'a, R: Relief> Probe<'a, R> {
         (height >> (SHIFT + 12 - FINE), (slope(east), slope(south)))
     }
 
+    /// Part des ravines en un point, entre les quatre nœuds voisins.
+    fn off_trail(&self, x: i64, y: i64) -> i64 {
+        let (u, v) = (
+            x - self.corner.0 * LATTICE_MM,
+            y - self.corner.1 * LATTICE_MM,
+        );
+        let part = |rest: i64| ((rest % LATTICE_MM) << SHIFT) / LATTICE_MM;
+        let (tx, ty) = (part(u), part(v));
+        let first = (v / LATTICE_MM) as usize * self.wide + (u / LATTICE_MM) as usize;
+        let line = |k: usize| self.open[k] + mul(self.open[k + 1] - self.open[k], tx);
+        let (top, bottom) = (line(first), line(first + self.wide));
+        top + mul(bottom - top, ty)
+    }
+
     /// `x` déroulé, dans la zone demandée à `over`.
     fn at(&mut self, x: i64, y: i64) -> Spot {
         let y = clamp_y(y);
         let ground = self.ground;
         let (mut height, mut slope) = self.base(x, y);
         let wide = height;
+        let off_trail = self.off_trail(x, y);
         let x = x.rem_euclid(i64::from(WIDTH_MM));
         let mut lift = |wave: Wave, amplitude: i64, part: i64, slope: &mut (i64, i64)| {
             height += (mul(wave.value, part) * amplitude) >> (SHIFT - FINE);
@@ -424,6 +464,7 @@ impl<'a, R: Relief> Probe<'a, R> {
                 .at(&ground.directions, &mut self.memos.wear, x, y);
             let wear = milli(250) + mul(ramp(milli(-450), milli(350), wear.value), milli(750));
             let wear = mul(wear, ramp(0, GULLY_CALM << FINE, wide.abs()));
+            let wear = mul(wear, off_trail);
             for gully in &ground.gullies {
                 if steep <= milli(100) {
                     break;

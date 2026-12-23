@@ -9,10 +9,10 @@ use super::shore::lowest_mm;
 use crate::Rng;
 
 /// Essais de lacs, et écart entre deux centres en cases.
-const LAKE_TRIES: usize = 1_400;
+const LAKE_TRIES: usize = 6_000;
 const LAKE_SPACING: i32 = 19;
 /// Lac qui donne son nom au Lac à Deux Eaux (rang 8 de `SITE_KEYS`) : décalage depuis le lieu.
-const NAMED_LAKE: (usize, i32, i32) = (8, -7, 2);
+pub const NAMED_LAKE: (usize, i32, i32) = (8, -7, 2);
 /// Un creux plus petit ou moins profond que cela est comblé.
 const LAKE_CELLS: usize = 4;
 const LAKE_DEPTH_MM: i32 = 400;
@@ -35,17 +35,31 @@ pub fn runoff(weather: &Weather) -> Vec<i32> {
     weather.water.iter().map(|water| water / 100 + 1).collect()
 }
 
+pub fn named_center() -> usize {
+    let (rank, dx, dy) = NAMED_LAKE;
+    let place = birth_cells()[rank] as i32;
+    (place + dy * COLUMNS as i32 + dx) as usize
+}
+
+/// Place réservée au lac nommé : aucun chemin garanti n'y passe.
+pub fn named_lake() -> Vec<usize> {
+    disc(named_center(), 6).map(|(cell, _)| cell).collect()
+}
+
 /// Creuse des cuvettes dans les terres humides et peu pentues.
-pub fn dig_lakes(relief: &mut Relief, world: &Continents, weather: &Weather, rng: &mut Rng) {
+pub fn dig_lakes(
+    relief: &mut Relief,
+    world: &Continents,
+    weather: &Weather,
+    trails: &[i32],
+    rng: &mut Rng,
+) {
     let coast = distance_to(|cell| !world.land[cell]);
     let shape = layered(rng, &[(8, 60), (4, 40)]);
     let places = birth_cells();
     let mut centers: Vec<usize> = Vec::new();
-    let (rank, dx, dy) = NAMED_LAKE;
-    let row = (places[rank] / COLUMNS) as i32 + dy;
-    let column = (places[rank] % COLUMNS) as i32 + dx;
-    let named = row as usize * COLUMNS + column as usize;
-    dig(relief, world, &shape, named, 5);
+    let named = named_center();
+    dig(relief, world, trails, &shape, named, 5);
     centers.push(named);
     for _ in 0..LAKE_TRIES {
         let center = rng.below((CELLS - 2 * COLUMNS) as u32) as usize + COLUMNS;
@@ -55,20 +69,19 @@ pub fn dig_lakes(relief: &mut Relief, world: &Continents, weather: &Weather, rng
             let dy = (center / COLUMNS) as i32 - (other / COLUMNS) as i32;
             dx * dx + dy * dy >= least * least
         };
-        let drop = around(center)
-            .iter()
-            .map(|&n| (relief.height[n] - relief.height[center]).abs())
-            .max()
-            .unwrap_or(0);
+        // Des rives à peu près égales : un lac au flanc d'un versant aurait un mur au-dessus.
+        let shores = disc(center, radius + 1).map(|(cell, _)| relief.height[cell]);
+        let (low, high) = shores.fold((i32::MAX, 0), |(low, high), h| (low.min(h), high.max(h)));
         let fits = world.land[center]
             && coast[center] > (radius + 3) * 100
+            && trails[center] > (radius + 4) * 100
             && weather.water[center] > 420
             && weather.temperature[center] > -70
-            && drop < 7_000
+            && high - low < 4_000 + radius * 3_500
             && places.iter().all(|&place| far(place, radius + 6))
             && centers.iter().all(|&other| far(other, LAKE_SPACING));
         if fits {
-            dig(relief, world, &shape, center, radius);
+            dig(relief, world, trails, &shape, center, radius);
             centers.push(center);
         }
     }
@@ -76,13 +89,20 @@ pub fn dig_lakes(relief: &mut Relief, world: &Continents, weather: &Weather, rng
 
 /// Une cuvette sous le point le plus bas de son bord : elle tient l'eau quel que soit le relief.
 /// Le fond reste au-dessus du niveau de la mer : une altitude négative veut toujours dire mer.
-fn dig(relief: &mut Relief, world: &Continents, shape: &[i32], center: usize, radius: i32) {
+fn dig(
+    relief: &mut Relief,
+    world: &Continents,
+    trails: &[i32],
+    shape: &[i32],
+    center: usize,
+    radius: i32,
+) {
     let inside = |cell: usize, far: i32| {
         let reach = (radius * 60 + radius * 75 * shape[cell] / 4_096).max(48);
         far * 4_096 <= reach * reach
     };
     let basin: Vec<(usize, i32)> = disc(center, radius + 3)
-        .filter(|&(cell, far)| inside(cell, far) && world.land[cell])
+        .filter(|&(cell, far)| inside(cell, far) && world.land[cell] && trails[cell] > 150)
         .collect();
     let within = |cell: usize| basin.iter().any(|&(other, _)| other == cell);
     let edge = || {
@@ -97,13 +117,35 @@ fn dig(relief: &mut Relief, world: &Continents, shape: &[i32], center: usize, ra
         let hollow = depth - depth * (far * 3 / 4) / (radius * radius);
         relief.height[cell] = relief.height[cell].min((rim - hollow.max(1_200)).max(bottom));
     }
+    // Le versant descend jusqu'à l'eau, de 5° à la rive à 22° à dix cases : un seuil bas au bord
+    // d'un plateau laisserait sinon un puits aux murs droits.
+    let shore = basin.iter().map(|&(cell, _)| cell);
+    let shore: Vec<_> = shore.map(|cell| (cell / COLUMNS, cell % COLUMNS)).collect();
+    for (cell, _) in disc(center, radius + 11) {
+        if within(cell) || !world.land[cell] {
+            continue;
+        }
+        let (row, column) = ((cell / COLUMNS) as i32, cell % COLUMNS);
+        let gap = |&(r, c): &(usize, usize)| {
+            let (dx, dy) = (super::grid::column_gap(column, c), row - r as i32);
+            dx * dx + dy * dy
+        };
+        let far = shore.iter().map(gap).min().unwrap_or(0);
+        let bank = 2_500 * (far * 10_000).isqrt() / 100 + 900 * far;
+        relief.height[cell] = relief.height[cell].min(rim + bank);
+    }
 }
 
 /// Écoulement final : petits creux comblés, lacs gardés, lits creusés. L'eau descend partout.
-pub fn settle_waters(relief: &mut Relief, world: &Continents, runoff: &[i32]) -> Waters {
+pub fn settle_waters(
+    relief: &mut Relief,
+    world: &Continents,
+    runoff: &[i32],
+    trails: &[i32],
+) -> Waters {
     let land = &world.land;
     let flow = flood(&relief.height, land);
-    let lake = lakes(relief, &flow, land);
+    let lake = lakes(relief, &flow, land, trails);
     // Combler ce qui n'est pas un lac.
     for cell in INNER {
         if land[cell] && lake[cell] == DRY {
@@ -138,8 +180,9 @@ pub fn settle_waters(relief: &mut Relief, world: &Continents, runoff: &[i32]) ->
     }
 }
 
-/// Creux assez grands et profonds : tout le creux prend le niveau de son seuil.
-fn lakes(relief: &Relief, flow: &Flow, land: &[bool]) -> Vec<i32> {
+/// Creux assez grands et profonds : tout le creux prend le niveau de son seuil. Un creux où passe
+/// un chemin garanti se comble : le chemin reste au sec.
+fn lakes(relief: &Relief, flow: &Flow, land: &[bool], trails: &[i32]) -> Vec<i32> {
     let mut lake = vec![DRY; CELLS];
     let mut seen = vec![false; CELLS];
     let sunk = |cell: usize| land[cell] && flow.level[cell] > relief.height[cell] + 60;
@@ -161,7 +204,8 @@ fn lakes(relief: &Relief, flow: &Flow, land: &[bool]) -> Vec<i32> {
         }
         let level = basin.iter().map(|&c| flow.level[c]).min().unwrap_or(0);
         let deepest = basin.iter().map(|&c| relief.height[c]).min().unwrap_or(0);
-        if basin.len() >= LAKE_CELLS && level - deepest >= LAKE_DEPTH_MM {
+        let dry = basin.iter().all(|&c| trails[c] > 0);
+        if dry && basin.len() >= LAKE_CELLS && level - deepest >= LAKE_DEPTH_MM {
             for &cell in &basin {
                 lake[cell] = level;
             }
@@ -185,9 +229,26 @@ pub struct Fields {
     pub sunlight: Vec<i32>,
     /// Épaisseur d'éboulis, en millimètres.
     pub scree_mm: Vec<i32>,
+    /// Dureté de la roche, de 0 à 1 024.
+    pub hardness: Vec<i32>,
+    /// Cours d'eau en forte pente dans la roche dure, loin des chemins : place d'une gorge.
+    pub gorge: Vec<bool>,
+    /// Distance au chemin garanti le plus proche, en centièmes de case.
+    pub trail_distance: Vec<i32>,
 }
 
-pub fn fields(relief: &mut Relief, world: &Continents, waters: &Waters) -> Fields {
+/// Une gorge : pente du lit (mm par case), débit et dureté au moins.
+const GORGE_DROP_MM: i32 = 3_500;
+const GORGE_FLOW: i32 = 60;
+const GORGE_ROCK: i32 = 560;
+
+pub fn fields(
+    relief: &mut Relief,
+    world: &Continents,
+    waters: &Waters,
+    hardness: Vec<i32>,
+    trail_distance: Vec<i32>,
+) -> Fields {
     let (height, land) = (&relief.height, &world.land);
     let drainage = waters.flow.gather(|_| 1);
     let river_distance = distance_to(|cell| {
@@ -218,6 +279,16 @@ pub fn fields(relief: &mut Relief, world: &Continents, waters: &Waters) -> Field
         let hemisphere = if cell / COLUMNS < ROWS / 2 { 1 } else { -1 };
         sunlight[cell] = (50 - hemisphere * south / 560).clamp(0, 100);
     }
+    let gorge = (0..CELLS)
+        .map(|cell| {
+            land[cell]
+                && waters.lake[cell] == DRY
+                && waters.discharge[cell] >= GORGE_FLOW
+                && hardness[cell] >= GORGE_ROCK
+                && trail_distance[cell] > 200
+                && height[cell] - height[waters.flow.receiver[cell] as usize] > GORGE_DROP_MM
+        })
+        .collect();
     Fields {
         drainage,
         river_distance,
@@ -225,6 +296,9 @@ pub fn fields(relief: &mut Relief, world: &Continents, waters: &Waters) -> Field
         wetness,
         sunlight,
         scree_mm: std::mem::take(&mut relief.scree),
+        hardness,
+        gorge,
+        trail_distance,
     }
 }
 

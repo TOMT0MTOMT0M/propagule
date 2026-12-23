@@ -15,7 +15,7 @@ use std::sync::OnceLock;
 const SEED: u64 = 1;
 /// Empreinte de la graine 1, la même en debug et en release. La changer demande de monter
 /// `PLANET_VERSION`.
-const FINGERPRINT: u64 = 0xd9af_e995_1564_c3b0;
+const FINGERPRINT: u64 = 0x6512_0a24_f080_f606;
 
 fn map() -> &'static WorldMap {
     static MAP: OnceLock<WorldMap> = OnceLock::new();
@@ -198,6 +198,27 @@ fn check_links(map: &WorldMap) -> Result<i32, String> {
     let cells = places.map(|place| cell_at(place.1));
     if let Some(rank) = (0..10).find(|&rank| map.waters()[cells[rank]] != Water::Land) {
         return Err(format!("{} is under water", places[rank].0));
+    }
+    // Le tracé que rend la carte : à sec ou à la nage, et jamais plus raide que 20°.
+    if map.trails().len() != 9 {
+        return Err(format!("{} trails", map.trails().len()));
+    }
+    for trail in map.trails() {
+        for &cell in &trail.cells {
+            let cell = cell as usize;
+            let height = |cell: usize| i64::from(map.altitudes_mm()[cell].max(0));
+            let x = height(cell + 1) - height(cell - 1);
+            let y = height(cell + COLUMNS) - height(cell - COLUMNS);
+            let slope = (x * x + y * y).isqrt() * 1_000 / 96_000;
+            let wet = map.waters()[cell];
+            if wet == Water::Lake || (wet != Water::Sea && slope > i64::from(EASY_CLIMB)) {
+                let (from, to) = (places[trail.from].0, places[trail.to].0);
+                let at = center_of(cell);
+                return Err(format!(
+                    "trail {from} - {to}: {wet:?}, slope {slope} at {at:?}"
+                ));
+            }
+        }
     }
     let on_foot = cells.map(|cell| map.walk_from(cell, HARD_CLIMB));
     let mut detour = 100;
@@ -515,4 +536,181 @@ fn planet_shores_are_smooth_walkable_and_dry() {
     assert!((40.0..=120.0).contains(&part(&widths, 5)));
     assert!((2.0..=5.0).contains(&part(&angles, 5)));
     assert_eq!(pools, 0);
+}
+
+/// Répartition des pentes et des plis du terrain par direction, loin de la mer et des glaces.
+struct Compass {
+    /// Part de chacun des huit secteurs vers où descend le sol, en centièmes, le premier centré à
+    /// l'est, puis vers le sud.
+    downhill: [f64; 8],
+    /// Part de l'axe des vallées et des crêtes, par huitième de demi-tour : est-ouest, puis en
+    /// tournant ; le cinquième est nord-sud.
+    folds: [f64; 8],
+}
+
+fn compass(map: &WorldMap) -> Compass {
+    // Adouci deux fois : un pli d'une case de large se lit alors pareil dans toutes les directions.
+    let mut soft: Vec<f64> = map.altitudes_mm().iter().map(|&h| f64::from(h)).collect();
+    for step in [1, COLUMNS, 1, COLUMNS] {
+        let before = soft.clone();
+        for cell in COLUMNS..CELLS - COLUMNS {
+            soft[cell] = (before[cell - step] + 2.0 * before[cell] + before[cell + step]) / 4.0;
+        }
+    }
+    let height = |cell: usize| soft[cell];
+    let (mut downhill, mut folds) = ([0.0; 8], [0.0; 8]);
+    for cell in inland(map) {
+        let row = |k: usize| [height(k - 1), height(k), height(k + 1)];
+        let (n, m, s) = (row(cell - COLUMNS), row(cell), row(cell + COLUMNS));
+        let (east, south) = ((m[2] - m[0]) / 2.0, (s[1] - n[1]) / 2.0);
+        let sector = |angle: f64, turn: f64| ((angle / turn * 8.0).round() as i64).rem_euclid(8);
+        let whole = std::f64::consts::TAU;
+        // Sous 4°, la direction ne se lit pas.
+        if east.hypot(south) > 3_400.0 {
+            downhill[sector((-south).atan2(-east), whole) as usize] += 1.0;
+        }
+        let (xx, yy) = (m[2] + m[0] - 2.0 * m[1], s[1] + n[1] - 2.0 * m[1]);
+        let xy = (s[2] - s[0] - n[2] + n[0]) / 4.0;
+        // Direction de la plus forte courbure ; le pli est en travers.
+        let bend = (xx - yy).hypot(2.0 * xy);
+        if bend > 1_200.0 {
+            let sign = if xx + yy > 0.0 { 1.0 } else { -1.0 };
+            let across = (2.0 * xy * sign).atan2((xx - yy) * sign) / 2.0;
+            let fold = across + whole / 4.0;
+            folds[sector(fold, whole / 2.0) as usize] += 1.0;
+        }
+    }
+    let shares = |counts: [f64; 8]| {
+        let sum: f64 = counts.iter().sum();
+        counts.map(|count| 100.0 * count / sum)
+    };
+    Compass {
+        downhill: shares(downhill),
+        folds: shares(folds),
+    }
+}
+
+/// Terres à six cases au moins de la mer, hors calottes.
+fn inland(map: &WorldMap) -> Vec<usize> {
+    (8 * COLUMNS..CELLS - 8 * COLUMNS)
+        .filter(|&cell| {
+            (8..COLUMNS - 8).contains(&(cell % COLUMNS))
+                && map.biomes()[cell] != Biome::Ice
+                && [0, 6, COLUMNS * 6]
+                    .iter()
+                    .all(|&d| is_land(map, cell + d) && is_land(map, cell - d))
+        })
+        .collect()
+}
+
+/// Dénivelé (m) dans un rayon de 240 m, trié : plaines, collines, montagnes, d'après l'altitude
+/// moyenne à 1 km.
+fn local_relief(map: &WorldMap) -> [Vec<i32>; 3] {
+    let mut kinds: [Vec<i32>; 3] = Default::default();
+    for cell in inland(map).into_iter().step_by(7) {
+        let around = |reach: i32, step: usize| {
+            let (row, column) = ((cell / COLUMNS) as i32, (cell % COLUMNS) as i32);
+            (-reach..=reach).step_by(step).flat_map(move |dy| {
+                (-reach..=reach).step_by(step).filter_map(move |dx| {
+                    let x = (column + dx).rem_euclid(COLUMNS as i32) as usize;
+                    let y = (row + dy).clamp(0, ROWS as i32 - 1) as usize;
+                    (dx * dx + dy * dy <= reach * reach).then_some(y * COLUMNS + x)
+                })
+            })
+        };
+        let height = |cell: usize| map.altitudes_mm()[cell].max(0) / 1_000;
+        let (low, high) = around(5, 1).fold((i32::MAX, 0), |(low, high), cell| {
+            (low.min(height(cell)), high.max(height(cell)))
+        });
+        let (sum, count) = around(20, 4).fold((0, 0), |(s, n), cell| (s + height(cell), n + 1));
+        let kind = match sum / count {
+            0..45 => 0,
+            45..150 => 1,
+            _ => 2,
+        };
+        kinds[kind].push(high - low);
+    }
+    kinds.iter_mut().for_each(|kind| kind.sort_unstable());
+    kinds
+}
+
+#[test]
+#[ignore = "two maps: run in release"]
+fn planet_relief_is_bold_and_ignores_the_grid() {
+    for seed in 1..=2 {
+        let map = WorldMap::generate(seed);
+        let Compass { downhill, folds } = compass(&map);
+        println!("seed {seed}: downhill {downhill:.1?}");
+        println!("seed {seed}: folds {folds:.1?}");
+        // Un bruit sans direction, lu de la même façon, donne de 11 à 13,6 % par secteur.
+        for share in downhill.into_iter().chain(folds) {
+            assert!((10.5..14.0).contains(&share), "seed {seed}: {share:.1} %");
+        }
+        let kinds = local_relief(&map);
+        let middle = |kind: usize| kinds[kind][kinds[kind].len() / 2];
+        assert!(middle(0) < 50 && middle(1) > 80 && middle(2) > 160);
+        for (name, relief) in ["plains", "hills", "mountains"].iter().zip(kinds) {
+            let part = |tenths: usize| relief[(relief.len() - 1) * tenths / 10];
+            let count = relief.len();
+            println!(
+                "  {name}: {count}, relief {} / {} / {} m",
+                part(1),
+                part(5),
+                part(9)
+            );
+        }
+    }
+}
+
+/// Les chemins garantis relus sur le sol fini, détail compris, avec la règle de marche du jeu.
+/// Rend le premier endroit infranchissable, et la part du trajet (%) au-delà de 20° à 12 m près.
+fn walk_trails(seed: u64) -> Result<f64, String> {
+    let ground = Ground::world(seed);
+    let map = ground.map();
+    let height = |x: i64, y: i64| i64::from(ground.height_mm(x, y));
+    let (mut steep, mut count) = (0, 0);
+    for trail in map.trails() {
+        // Les cases à terre qui se suivent ; la nage n'a pas de pente. `x` se déroule à la couture.
+        let mut line: Vec<[i64; 2]> = Vec::new();
+        let mut lines = Vec::new();
+        for &cell in &trail.cells {
+            let at = center_of(cell as usize);
+            if !is_land(map, cell as usize) {
+                lines.push(std::mem::take(&mut line));
+                continue;
+            }
+            let mut x = i64::from(at.x);
+            if let Some(last) = line.last() {
+                let turn = i64::from(WIDTH_MM);
+                x += (last[0] - x + turn / 2).div_euclid(turn) * turn;
+            }
+            line.push([x, i64::from(at.y)]);
+        }
+        lines.push(line);
+        for line in lines.iter().filter(|line| line.len() > 1) {
+            if let Some([x, y]) = core_sim::slope::path::first_block(height, line) {
+                return Err(format!("seed {seed}: blocked at {x}, {y}"));
+            }
+            for &[x, y] in line {
+                let east = height(x + 6_000, y) - height(x - 6_000, y);
+                let south = height(x, y + 6_000) - height(x, y - 6_000);
+                count += 1;
+                steep += usize::from((east * east + south * south).isqrt() * 1_000 > 364 * 12_000);
+            }
+        }
+    }
+    Ok(100.0 * steep as f64 / f64::from(count))
+}
+
+#[test]
+#[ignore = "ten worlds read every few centimetres: run in release"]
+fn planet_trails_hold_on_the_finished_ground() {
+    let found: Vec<Result<f64, String>> = std::thread::scope(|scope| {
+        let hands: Vec<_> = (1..=10)
+            .map(|seed| scope.spawn(move || walk_trails(seed)))
+            .collect();
+        hands.into_iter().map(|hand| hand.join().unwrap()).collect()
+    });
+    println!("over 20° on the finished ground, % of the trails: {found:.1?}");
+    assert!(found.iter().all(Result::is_ok));
 }

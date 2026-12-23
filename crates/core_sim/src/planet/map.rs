@@ -4,8 +4,9 @@ use super::biome::{biomes, Biome};
 use super::climate::{surface_light, weather, Weather};
 use super::grid::{layered, CELLS, CELL_MM, COLUMNS, ROWS};
 use super::places::cell_at;
-use super::relief::{continents, sculpt, Continents, Relief};
-use super::water::{dig_lakes, fields, runoff, settle_waters, Fields, DRY, RIVER_FLOW};
+use super::relief::{breach, continents, rock, sculpt, Continents, Relief};
+use super::trails::{distance_to_trails, open_trails, Trail};
+use super::water::{dig_lakes, fields, named_lake, runoff, settle_waters, Fields, DRY, RIVER_FLOW};
 use super::{DEPTH_MM, PLANET_VERSION, WIDTH_MM};
 use crate::{Rng, Vec2};
 
@@ -60,6 +61,7 @@ pub struct WorldMap {
     discharge: Vec<i32>,
     weather: Weather,
     fields: Fields,
+    trails: Vec<Trail>,
     provinces: [Province; 32],
 }
 
@@ -74,11 +76,16 @@ impl WorldMap {
         let world = continents(&mut stream(seed, 1));
         let weather = weather(&world);
         let runoff = runoff(&weather);
-        let mut relief = sculpt(&world, &runoff, &mut stream(seed, 2));
-        dig_lakes(&mut relief, &world, &weather, &mut stream(seed, 3));
-        let waters = settle_waters(&mut relief, &world, &runoff);
+        let hard = rock(&mut stream(seed, 6));
+        let mut relief = sculpt(&world, &runoff, &hard, &mut stream(seed, 2));
+        let trails = open_trails(&mut relief.height, &world.land, &hard, &named_lake());
+        breach(&mut relief.height, &world.land);
+        let trail_distance = distance_to_trails(&trails, &world.land);
+        let rng = &mut stream(seed, 3);
+        dig_lakes(&mut relief, &world, &weather, &trail_distance, rng);
+        let waters = settle_waters(&mut relief, &world, &runoff, &trail_distance);
         freeze_sea(&mut relief, &world, &weather, &mut stream(seed, 4));
-        let fields = fields(&mut relief, &world, &waters);
+        let fields = fields(&mut relief, &world, &waters, hard, trail_distance);
         let rng = &mut stream(seed, 5);
         let biome = biomes(&world, &weather, &relief.height, &waters, &fields, rng);
         let water: Vec<Water> = (0..CELLS)
@@ -99,6 +106,7 @@ impl WorldMap {
             discharge: waters.discharge,
             weather,
             fields,
+            trails,
             provinces: [Province::EMPTY; 32],
         };
         map.provinces = std::array::from_fn(|index| map.survey(index));
@@ -129,22 +137,15 @@ impl WorldMap {
         ((sum + (1 << 15)) >> 16) as i32
     }
 
+    /// Distance au chemin garanti le plus proche, en centièmes de case, lissée entre les cases.
+    pub fn trail_distance_at(&self, at: Vec2) -> i32 {
+        blend_at(at, &|cell| self.fields.trail_distance[cell].min(10_000))
+    }
+
     /// Climat du point : température, eau et lumière sont lissées entre les cases ; le biome est
     /// celui de la case.
     pub fn climate_at(&self, at: Vec2) -> Climate {
-        let (left, tx) = lattice(at.x.rem_euclid(WIDTH_MM));
-        let (top, ty) = lattice(at.y.clamp(0, DEPTH_MM));
-        let blend = |value: &dyn Fn(usize) -> i32| -> i32 {
-            let mut sum = 0i64;
-            for (j, weight_y) in [(1 << 16) - ty, ty].into_iter().enumerate() {
-                let row = (top + j as i32).clamp(0, ROWS as i32 - 1) as usize * COLUMNS;
-                for (i, weight_x) in [(1 << 16) - tx, tx].into_iter().enumerate() {
-                    let column = (left + i as i32).rem_euclid(COLUMNS as i32) as usize;
-                    sum += ((weight_x * weight_y) >> 16) * i64::from(value(row + column));
-                }
-            }
-            (sum >> 16) as i32
-        };
+        let blend = |value: &dyn Fn(usize) -> i32| blend_at(at, value);
         Climate {
             temperature: warmth(blend(&|cell| self.weather.temperature[cell])),
             water: wet(blend(&|cell| self.weather.water[cell])),
@@ -175,6 +176,11 @@ impl WorldMap {
     /// Champs du relief pour le sol et la végétation.
     pub fn fields(&self) -> &Fields {
         &self.fields
+    }
+
+    /// Les neuf chemins garantis entre lieux voisins, sous 20° de pente (décision 116).
+    pub fn trails(&self) -> &[Trail] {
+        &self.trails
     }
 
     /// Niveau de l'eau d'une case de lac.
@@ -253,6 +259,10 @@ impl WorldMap {
             add(self.fields.river_distance[cell]);
             add(self.fields.ridge_distance[cell]);
             add(self.fields.scree_mm[cell]);
+            add(self.fields.hardness[cell] * 2 + i32::from(self.fields.gorge[cell]));
+        }
+        for &cell in self.trails.iter().flat_map(|trail| &trail.cells) {
+            add(cell as i32);
         }
         hash
     }
@@ -315,6 +325,21 @@ fn wet(thousandths: i32) -> i32 {
 
 fn height_index(millimetres: i32) -> i32 {
     millimetres.clamp(0, HIGHEST_MM) / (HIGHEST_MM / 100)
+}
+
+/// Valeur d'un champ en un point, lissée entre les quatre cases voisines.
+fn blend_at(at: Vec2, value: &dyn Fn(usize) -> i32) -> i32 {
+    let (left, tx) = lattice(at.x.rem_euclid(WIDTH_MM));
+    let (top, ty) = lattice(at.y.clamp(0, DEPTH_MM));
+    let mut sum = 0i64;
+    for (j, weight_y) in [(1 << 16) - ty, ty].into_iter().enumerate() {
+        let row = (top + j as i32).clamp(0, ROWS as i32 - 1) as usize * COLUMNS;
+        for (i, weight_x) in [(1 << 16) - tx, tx].into_iter().enumerate() {
+            let column = (left + i as i32).rem_euclid(COLUMNS as i32) as usize;
+            sum += ((weight_x * weight_y) >> 16) * i64::from(value(row + column));
+        }
+    }
+    (sum >> 16) as i32
 }
 
 #[cfg(test)]

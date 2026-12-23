@@ -152,7 +152,7 @@ fn heights_are_frozen() {
             print = (print ^ u64::from(value.to_bits())).wrapping_mul(0x0000_0100_0000_01B3);
         }
     }
-    assert_eq!((HEIGHT_VERSION, print), (2, 3_028_026_007_405_088_299));
+    assert_eq!((HEIGHT_VERSION, print), (3, 1_261_594_846_454_799_261));
 }
 
 #[test]
@@ -207,6 +207,6 @@ fn the_world_map_carries_the_ground() {
     }
     assert_eq!(
         (crate::planet::PLANET_VERSION, HEIGHT_VERSION, print),
-        (2, 2, 11_474_508_320_774_412_546)
+        (3, 3, 16_021_753_112_153_109_483)
     );
 }

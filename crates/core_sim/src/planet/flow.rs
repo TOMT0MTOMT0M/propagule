@@ -62,9 +62,14 @@ fn receivers(level: &[i32], land: &[bool]) -> Vec<u32> {
         }
         let mut best = 0i64;
         for (side, n) in around(cell).into_iter().enumerate() {
-            // Un léger hasard par case et par côté : sans lui, l'eau des plaines file en lignes
-            // droites le long des huit directions de la grille.
-            let weight = (if side < 4 { 1414 } else { 1000 }) * (96 + waver(cell, side));
+            // Le côté se tire au hasard, à la mesure de la pente (méthode Rho8, Fairfield et
+            // Leymarie, 1991) : l'eau suit en moyenne la vraie pente, pas les huit directions.
+            let luck = waver(cell, side);
+            let weight = if side < 4 {
+                256 - luck
+            } else {
+                128 * 256 / (256 - 2 * luck)
+            };
             let drop = i64::from(level[cell] - level[n]) * weight;
             if drop > best {
                 best = drop;

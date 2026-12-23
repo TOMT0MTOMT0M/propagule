@@ -3,6 +3,7 @@
 
 use super::grid::{around, step_mm, CELLS, INNER};
 use super::map::{Water, WorldMap};
+use super::trails::slope_pm;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
@@ -14,7 +15,27 @@ pub const EASY_CLIMB: i32 = 363;
 pub const HARD_CLIMB: i32 = 577;
 /// Une nage se compte en pas droits (0 à 4) et diagonaux (0 à 2).
 const STRAIGHT: usize = 5;
-const SWIMS: usize = STRAIGHT * 3;
+pub(super) const SWIMS: usize = STRAIGHT * 3;
+
+/// Nage en cours après un pas vers la voisine de rang `side` ; 0 à pied sec, rien si elle devient
+/// trop longue. De centre à centre : la nage comptée est un peu plus longue que la vraie.
+pub(super) fn swim_after(swim: usize, side: usize, here: bool, there: bool) -> Option<usize> {
+    if here && there {
+        return Some(0);
+    }
+    let next = swim + if side < 4 { 1 } else { STRAIGHT };
+    let fits = swim % STRAIGHT + 1 < STRAIGHT || side >= 4;
+    (fits && swim_length(next) <= LONGEST_SWIM_M).then_some(if there { 0 } else { next })
+}
+
+fn swim_length(swim: usize) -> i32 {
+    (swim % STRAIGHT) as i32 * 48 + (swim / STRAIGHT) as i32 * 68
+}
+
+/// Deux nages mises bout à bout tiennent-elles dans la plus longue permise ?
+pub(super) fn swim_fits(a: usize, b: usize) -> bool {
+    swim_length(a) + swim_length(b) <= LONGEST_SWIM_M
+}
 
 /// Distance de marche depuis une case, en mètres ; `None` là où l'on n'arrive pas.
 pub struct Reach {
@@ -37,11 +58,19 @@ impl WorldMap {
         }
     }
 
-    /// Plus courts chemins à pied depuis `start`, sans pas plus raide que `climb`, une tangente
-    /// en millièmes ([`EASY_CLIMB`], [`HARD_CLIMB`]). Dijkstra, la nage en cours fait partie de
-    /// l'état.
+    /// Plus courts chemins à pied depuis `start`, là où la pente du terrain et celle du pas restent
+    /// sous `climb`, une tangente en millièmes ([`EASY_CLIMB`], [`HARD_CLIMB`]) : longer un versant
+    /// raide ne le contourne pas (`docs/systemes/pentes.md`). Dijkstra, la nage en cours fait
+    /// partie de l'état.
     pub fn walk_from(&self, start: usize, climb: i32) -> Reach {
         let height = self.altitudes_mm();
+        let ground: Vec<bool> = (0..CELLS).map(|cell| self.is_ground(cell)).collect();
+        let fits: Vec<bool> = (0..CELLS)
+            .map(|cell| {
+                let steep = |cell| slope_pm(|n| height[n], cell) > i64::from(climb);
+                cell == start || !ground[cell] || !INNER.contains(&cell) || !steep(cell)
+            })
+            .collect();
         let mut best = vec![i32::MAX; CELLS * SWIMS];
         let mut open = BinaryHeap::new();
         best[start * SWIMS] = 0;
@@ -55,30 +84,16 @@ impl WorldMap {
             if !INNER.contains(&cell) {
                 continue;
             }
-            let ground = self.is_ground(cell);
             for (side, n) in around(cell).into_iter().enumerate() {
                 let step = step_mm(side);
-                let next_ground = self.is_ground(n);
                 let rise = i64::from((height[n] - height[cell]).abs());
-                if ground && next_ground && rise * 1000 > i64::from(step) * i64::from(climb) {
+                let steep = rise * 1000 > i64::from(step) * i64::from(climb);
+                if !fits[n] || (ground[cell] && ground[n] && steep) {
                     continue;
                 }
-                let mut next = 0;
-                if !(ground && next_ground) {
-                    // De centre à centre : la nage comptée est un peu plus longue que la vraie.
-                    let (straight, slanted) = (swim % STRAIGHT, swim / STRAIGHT);
-                    let (straight, slanted) = if side < 4 {
-                        (straight + 1, slanted)
-                    } else {
-                        (straight, slanted + 1)
-                    };
-                    if straight as i32 * 48 + slanted as i32 * 68 > LONGEST_SWIM_M {
-                        continue;
-                    }
-                    if !next_ground {
-                        next = slanted * STRAIGHT + straight;
-                    }
-                }
+                let Some(next) = swim_after(swim, side, ground[cell], ground[n]) else {
+                    continue;
+                };
                 let to = n * SWIMS + next;
                 let total = far + (step + 500) / 1000;
                 if total < best[to] {

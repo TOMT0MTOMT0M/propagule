@@ -71,7 +71,7 @@ pub fn disc(center: usize, radius: i32) -> impl Iterator<Item = (usize, i32)> {
             let (y, far) = (row + dy, dx * dx + dy * dy);
             let inside = far <= radius * radius && y > 0 && y < ROWS as i32 - 1;
             let x = (column + dx).rem_euclid(COLUMNS as i32);
-            inside.then_some((y as usize * COLUMNS + x as usize, far))
+            inside.then(|| (y as usize * COLUMNS + x as usize, far))
         })
     })
 }
@@ -157,23 +157,47 @@ pub fn lower_envelope(values: &mut [i32], slope: i32) {
     }
 }
 
-/// Même limite, propre à chaque case (celle de la case haute), sur les seules `cells`, données
-/// par indice croissant. Un aller et un retour.
-pub fn limit_slopes(values: &mut [i32], cells: &[u32], slope: &[i32]) {
-    let relax = |values: &mut [i32], cell: usize, sides: [usize; 4]| {
-        let around = around(cell);
-        let straight = values[around[sides[0]]].min(values[around[sides[1]]]);
-        let slanted = values[around[sides[2]]].min(values[around[sides[3]]]);
-        let limit = (straight + slope[cell]).min(slanted + slope[cell] / 128 * 181);
-        if values[cell] > limit {
-            values[cell] = limit;
+/// Même limite, propre à chaque case de terre (`slope` de la case haute), mais ronde : un cône reste
+/// un cône, sans pans coupés le long de la grille (équation eikonale, quatre balayages).
+pub fn round_envelope(values: &mut [i32], land: &[bool], slope: &[i32]) {
+    let relax = |values: &mut [i32], cell: usize| {
+        if !land[cell] {
+            return;
         }
+        let column = cell % COLUMNS;
+        let west = if column == 0 {
+            cell + COLUMNS - 1
+        } else {
+            cell - 1
+        };
+        let east = if column == COLUMNS - 1 {
+            cell + 1 - COLUMNS
+        } else {
+            cell + 1
+        };
+        let a = values[west].min(values[east]);
+        let b = values[cell - COLUMNS].min(values[cell + COLUMNS]);
+        let (step, gap) = (slope[cell], (a - b).abs());
+        if values[cell] <= a.min(b) {
+            return;
+        }
+        let limit = if gap >= step {
+            a.min(b) + step
+        } else {
+            let square = 2 * i64::from(step).pow(2) - i64::from(gap).pow(2);
+            (a + b + square.isqrt() as i32) / 2
+        };
+        values[cell] = values[cell].min(limit);
     };
-    for &cell in cells {
-        relax(values, cell as usize, [0, 1, 4, 5]);
+    INNER.for_each(|cell| relax(values, cell));
+    INNER.rev().for_each(|cell| relax(values, cell));
+    for y in 1..ROWS - 1 {
+        (0..COLUMNS)
+            .rev()
+            .for_each(|x| relax(values, y * COLUMNS + x));
     }
-    for &cell in cells.iter().rev() {
-        relax(values, cell as usize, [2, 3, 6, 7]);
+    for y in (1..ROWS - 1).rev() {
+        (0..COLUMNS).for_each(|x| relax(values, y * COLUMNS + x));
     }
 }
 
