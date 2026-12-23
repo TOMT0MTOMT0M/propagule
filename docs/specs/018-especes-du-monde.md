@@ -127,6 +127,32 @@ Tout est en entiers, dans `core_sim` ; Godot affiche. Valeurs provisoires. Rien 
 35. **Jour tiré** (spec 012) : l'année vaut pour la planète. L'événement du jour vaut pour la province où l'on s'est réveillé et s'éteint en en sortant ; le ciel appartient à `dir-monde`. Les places de nourriture se tirent par province et par jour. L'ordre des leçons des jours 1 à 3 suit le joueur, pas l'endroit. `DEAL_VERSION` monte.
 36. **Sauvegarde** : graine, version, liste des prélèvements et des fondations par aube, niveau et confiance par espèce, compagnons. On rejoue l'histoire au chargement ; aucun individu ordinaire n'est écrit.
 
+### Le climat façonne l'espèce
+
+37. Le tirage d'une espèce part du climat de ses provinces : température, eau, lumière, altitude. Il **borne** ses traits, il ne les fixe pas ; la graine tire à l'intérieur.
+
+| Climat | Ce qui est borné |
+|---|---|
+| Froid | masse vers le haut de la fourchette de son niveau, graisse et fourrure fortes, extrémités courtes |
+| Chaud | masse vers le bas, peu de graisse, poil ras ou peau nue, extrémités longues qui évacuent la chaleur |
+| Sec | graisse en réserve, rythme lent, plus active au crépuscule et la nuit |
+| Humide | peau nue ou poil court, rythme plus vif |
+| En altitude | pattes courtes et fortes, poil dense, coffre large |
+
+   Le niveau passe avant : une espèce +1 reste plus lourde que le joueur, même au chaud. Les règles donnent, en plus des six traits, trois entiers de 0 à 3 (graisse, fourrure, longueur des extrémités) et le climat du foyer ; `dir-creatures` en tire le corps et la robe.
+38. **Une espèce ne quitte pas son climat.** Elle n'occupe que des provinces qu'elle supporte, et un compagnon s'arrête à la frontière de son aire : il hésite, appelle, puis rentre chez lui. Rien à gérer pour le joueur, aucune bête qui dépérit derrière lui. La confiance reste.
+39. **Le joueur, lui, passe partout.** La chaleur du corps est le besoin qui existe déjà : hors de son climat, elle baisse (ou monte) plus vite, jamais plus de deux fois plus vite, et son corps (masse, graisse, poil) change ce rythme de 30 % au plus. Abri, eau, ombre, course et nuit restent les remèdes. Aucun biome n'est fermé, aucun ne tue sans l'avertissement habituel ; à la couvée, on peut choisir un petit mieux fait pour l'endroit.
+
+### Les espèces de l'eau (lot E9, après la faune terrestre)
+
+40. Trois milieux, lus sur la carte du monde : **eau douce** (rivières et lacs), **côte** (de la laisse de mer à 3 m de fond), **mer proche** (au-delà, jusqu'à 200 m du rivage ; plus loin, rien n'est peuplé). Une espèce d'eau vit dans un ou deux de ces milieux et suit la rivière ou la côte d'une province à l'autre, au lieu d'occuper des provinces entières. Le climat la borne aussi (règle 37), à l'exception du poil.
+41. Elles comptent à part : 12 au plus sur la planète, en plus des 40 de terre, et 2 au plus parmi les 8 chargées. Plancher : une espèce par cours d'eau ou lac permanent, deux par province côtière. L'eau d'une partie n'est jamais vide.
+42. **Trois façons de sortir de l'eau**, tirées avec l'espèce : jamais ; sur la berge, à 5 m de l'eau au plus, lente et vulnérable ; amphibie, à 60 m au plus, et compte alors dans les bêtes de la berge.
+43. Mêmes quatre tempéraments, mêmes niveaux, même confiance, avec d'autres sens : dans l'eau, on est repéré à ses remous (nage calme 6 m, nage vive 20 m, immobile 2 m), pas à l'œil au-delà de 8 m, moins encore en eau trouble.
+44. **Quand le joueur boit**, rien ne l'attaque dans les dix premières secondes au même endroit. Ensuite, une chasseuse d'eau de niveau 0 ou plus peut approcher ; elle s'annonce comme les autres (ride en V, 1,5 s au moins), et reculer de 3 m suffit. Jamais dans la province de naissance les trois premiers jours.
+45. **Quand le joueur nage**, la chasseuse d'eau a l'avantage : une nage de plus de 30 m en eau profonde est un risque annoncé, jamais une surprise. La berge l'arrête, sauf l'amphibie, qui abandonne à 60 m. Une sociable d'eau accompagne la traversée et donne l'alerte.
+46. Les deux menaces pressantes au plus (règle 25) comptent terre et eau ensemble. L'Affût d'aujourd'hui, qui tient les points d'eau, devient une façon de chasser de ces espèces.
+
 ### Ce qui manque à `eco_sim`
 
 Son modèle 2 est une eau : colonnes, chute des restes, sel, acidité. Il faut un modèle 3 sur carte donnée : provinces et voisines fournies par l'appelant, un axe d'eau disponible (sec à humide) à la place du sel, les producteurs lus comme la végétation et jamais montrés comme des bêtes, le régime calculé selon ce qui est mangé (plante ou chair). Les tests de la spec 002 (matière conservée, empreinte, vingt graines sans extinction) restent exigés. Ordre de grandeur relevé le 23/12, machine chargée : 11 eaux × 2 graines × 3 000 générations en 5,5 s sur plusieurs fils. La planète a 32 zones au lieu de 24 : à remesurer, 2 s au plus derrière le rideau de chargement.
@@ -143,7 +169,7 @@ Son modèle 2 est une eau : colonnes, chute des restes, sel, acidité. Il faut u
 | E4 | Une première espèce paisible sur la rive actuelle, 3 individus différents (règle 6) | on la voit vivre en jeu, sans attendre le monde ouvert | `dir-creatures` puis `dir-jeu`, après E3 |
 | E5 | Niveaux −2 à +2 (règles 7 à 9) | planche : même espèce à cinq niveaux, classée dans l'ordre par le `juge` sans légende | `dir-creatures`, après E2 |
 | E6 | Paliers de distance (règles 11 et 14) | 30 corps en vue à 30 images/s au moins | `dir-creatures`, après E1 |
-| E7.0 | Règles seules, `core_sim::fauna` : tirage des espèces d'une carte de provinces (règles 16 à 18, 21, 23, 26), réaction selon tempérament, écart et confiance (règles 24 à 29). Tirage provisoire, sans `eco_sim` : E7d remplacera la source, pas l'interface | un tableau, trois provinces et trois niveaux de joueur : qui vit là, de quel niveau, avec quel caractère | `dir-jeu`, tout de suite |
+| E7.0 | Règles seules, `core_sim::fauna` : tirage des espèces d'une carte de provinces (règles 16 à 18, 21, 23, 26, 37), réaction selon tempérament, écart et confiance (règles 24 à 29). Tirage provisoire, sans `eco_sim` : E7d remplacera la source, pas l'interface | un tableau, trois provinces et trois niveaux de joueur : qui vit là, de quel niveau, avec quel caractère | `dir-jeu`, tout de suite |
 | E7a | Craintive et territoriale sur l'espèce d'E4 (règles 25 et 26) | s'approcher au galop, puis baissé : le groupe part, puis reste ; l'autre espèce menace, charge, s'arrête | `dir-jeu`, après E4 |
 | E7b | Sociable et confiance (règles 27 à 29) | trois jours calmes près du groupe : un individu nous suit et donne l'alerte avant la chasseuse | `dir-jeu`, après E7a |
 | E7c | Niveaux et rencontres (règles 21 à 24) | la même chasseuse nous évite à −1 et nous traque à +1 | `dir-jeu`, après E5 et E7a |
@@ -151,6 +177,7 @@ Son modèle 2 est une eau : colonnes, chute des restes, sel, acidité. Il faut u
 | E7e | Nombres reliés à la partie (règles 19, 20) | chasser une espèce cinq jours : ses groupes se raréfient à l'écran | `dir-jeu`, après E4 et E7d |
 | E7f | Berceaux, rivales, jour tiré, bilan (règles 30 à 35) | croiser une rivale à sa couleur, hors du berceau | `dir-jeu`, après E8 |
 | E8 | Une faune par biome | traverser deux biomes : deux faunes distinctes | tous, après le premier lot du monde |
+| E9 | Espèces de l'eau (règles 40 à 46) | boire à une rivière habitée : une ride en V arrive, on recule, elle renonce ; une espèce sociable suit la nage d'une rive à l'autre | `dir-creatures` puis `dir-jeu`, après E8 et le lot 6 de la spec 017 |
 
 E1 et E2 ne dépendent pas du monde ouvert et peuvent partir tout de suite.
 
@@ -160,7 +187,7 @@ E1 et E2 ne dépendent pas du monde ouvert et peuvent partir tout de suite.
 
 ## 7. Hors périmètre
 
-Dressage, élevage, langage, tribu ; reproduction entre espèces ; faune aquatique et cellulaire ; multijoueur ; génération des biomes.
+Dressage, élevage, langage, tribu ; reproduction entre espèces ; faune de la phase cellule ; haute mer et grands fonds ; multijoueur ; génération des biomes.
 
 ## 8. Choix provisoires, à valider par Tom en jeu
 
