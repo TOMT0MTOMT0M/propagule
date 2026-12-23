@@ -2,6 +2,10 @@ extends RefCounted
 ## Squelette visible de la construction : vertèbres, côtes, crâne, os longs, doigts. Chaque pièce
 ## est un petit maillage propre, posé sur son os (`BoneAttachment3D`), qui pousse quand son
 ## moment vient. Tout est déduit de la géométrie des os de la recette.
+##
+## `shape` calcule tout sans toucher à la scène (il peut tourner dans un fil), `attach` pose les
+## pièces sur le squelette. `glide_from` fait partir les pièces de la forme d'un autre squelette ;
+## `glide` les amène à leur place.
 
 const BONE := preload("res://creature/build/build_bone.gdshader")
 const Plan := preload("res://locomotion/body_plan.gd")
@@ -9,15 +13,42 @@ const Plan := preload("res://locomotion/body_plan.gd")
 
 class Piece:
 	var node: MeshInstance3D
+	var mesh: ArrayMesh
 	var bone := 0
+	## Nom stable d'un squelette à l'autre : « patte arrière gauche, tibia », « troisième côte »…
+	var key := ""
 	## Moment où la pièce commence à pousser et durée, en unités de la pousse (0 à 1).
 	var start := 0.0
 	var dur := 0.1
 	## Côtes : se tracent le long d'elles-mêmes au lieu de grossir.
 	var drawn := false
+	## Place au repos, dans le repère de l'os.
 	var basis := Basis()
 	var origin := Vector3.ZERO
+	## Départ du glissement, dans le même repère ; `born` : absente du squelette d'avant.
+	var from := Transform3D()
+	var born := false
 
+
+## Une pièce du squelette d'avant, qui se résorbe dans le nouveau. Repère du corps.
+class Leaver:
+	var node: MeshInstance3D
+	var from := Transform3D()
+	var to := Transform3D()
+
+
+## Un os qui pousse ou se résorbe garde cette part de sa taille au bout du chemin.
+const STUB := 0.02
+## `Bone.veil` d'une palmure.
+const WEB := 3
+## Rayon le plus fin d'un rayon d'aile, mètres.
+const RAY_LEAST := 0.0022
+## Bout d'un os long : [distance à l'articulation et rayon, en rayons de tête ; part du fût].
+const KNOB: Array[Array] = [
+	[-0.35, 0.40, 0.4], [-0.15, 0.80, 0.6], [0.35, 1.0, 0.9], [1.0, 0.86, 1.0], [1.9, 0.56, 1.06]
+]
+## Le fût entre les deux têtes : [place, rayon].
+const SHAFT: Array[Array] = [[0.0, 1.0], [0.25, 0.94], [0.5, 0.90], [0.75, 0.94], [1.0, 1.08]]
 
 var pieces: Array[Piece] = []
 ## Instant (0 à 1) où chaque os est posé, sa longueur et son milieu au repos.
@@ -28,6 +59,15 @@ var jaws: Array[Piece] = []
 
 var _plan: Plan
 var _skeleton: Skeleton3D
+var _holders := {}
+## Nom de chaque os, et l'inverse.
+var _names := PackedStringArray()
+var _named := {}
+var _leavers: Array[Leaver] = []
+var _stage: Node3D
+## Avancement du glissement ; 1 : chacun à sa place.
+var _slid := 1.0
+var _grown := -1.0
 var _start := PackedFloat32Array()
 var _span := PackedFloat32Array()
 var _eyes: Array = []
@@ -39,13 +79,14 @@ var _uvs := PackedVector2Array()
 var _index := PackedInt32Array()
 
 
-## `eyes` et `mouth` : ceux de `take_skin()`.
-func build(plan: Plan, skeleton: Skeleton3D, eyes: Array, mouth: Vector4) -> void:
+## Calcule les pièces, sans la scène : peut tourner dans un fil. `eyes` et `mouth` : ceux de
+## `take_skin()`, ou ceux de `head_guess.gd`.
+func shape(plan: Plan, eyes: Array, mouth: Vector4) -> void:
 	_plan = plan
-	_skeleton = skeleton
 	_eyes = eyes
 	_mouth = mouth
 	_material.shader = BONE
+	_name_bones()
 	_schedule()
 	var trunk := {}
 	for i in plan.trunk:
@@ -60,10 +101,38 @@ func build(plan: Plan, skeleton: Skeleton3D, eyes: Array, mouth: Vector4) -> voi
 			_blade(i)
 		else:
 			_long_bone(i)
+	var count := {}
+	for piece in pieces:
+		var nth: int = count.get(piece.key, 0)
+		count[piece.key] = nth + 1
+		piece.key += "#%d" % nth
+
+
+## Pose les pièces sur `skeleton`, qui porte les os du plan.
+func attach(skeleton: Skeleton3D) -> void:
+	_skeleton = skeleton
+	for piece in pieces:
+		var node := MeshInstance3D.new()
+		node.mesh = piece.mesh
+		node.material_override = _material
+		node.visible = false
+		node.transform = Transform3D(piece.basis, piece.origin)
+		piece.node = node
+		var holder: BoneAttachment3D = _holders.get(piece.bone)
+		if holder == null:
+			holder = BoneAttachment3D.new()
+			holder.bone_name = skeleton.get_bone_name(piece.bone)
+			_holders[piece.bone] = holder
+		holder.add_child(node)
+	for holder: BoneAttachment3D in _holders.values():
+		skeleton.add_child(holder)
 
 
 ## `t` : avancement de la pousse, 0 à 1.
 func grow(t: float) -> void:
+	if t == _grown:
+		return
+	_grown = t
 	for piece in pieces:
 		var u := clampf((t - piece.start) / piece.dur, 0.0, 1.0)
 		piece.node.visible = u > 0.0
@@ -83,6 +152,185 @@ func grow(t: float) -> void:
 			"fresh",
 			1.0 - smoothstep(piece.start + piece.dur * 0.6, piece.start + piece.dur + 0.12, t)
 		)
+
+
+## Cache tout, une fois la peau close.
+func hide() -> void:
+	if _grown < 0.0:
+		return
+	_grown = -1.0
+	for piece in pieces:
+		piece.node.visible = false
+
+
+# --- D'un squelette à l'autre ---
+
+
+func is_gliding() -> bool:
+	return _slid < 1.0
+
+
+func slid() -> float:
+	return _slid
+
+
+## Part de la forme montrée par `old` (les deux au repos). Les pièces de même nom glissent, les
+## neuves sortent de leur attache, celles qui n'existent plus y rentrent, portées par `stage` (repère
+## du corps). `old` ne sert plus ensuite : son squelette peut partir.
+func glide_from(old: RefCounted, stage: Node3D) -> void:
+	_stage = stage
+	var before: Plan = old._plan
+	var back := _maps(_plan, _names, before, old._named)
+	var ahead := _maps(before, old._names, _plan, _named)
+	var known := {}
+	for piece: Piece in old.pieces:
+		known[piece.key] = piece
+	for piece in pieces:
+		var home := _plan.bones[piece.bone].rest
+		var rest := home * Transform3D(piece.basis, piece.origin)
+		var start := back[piece.bone] * rest
+		var same: Piece = known.get(piece.key)
+		piece.born = same == null
+		if same != null:
+			var seat: Transform3D = (
+				before.bones[same.bone].rest * Transform3D(same.basis, same.origin)
+			)
+			start.origin = seat.origin
+			if old.is_gliding():
+				# Le squelette d'avant glissait encore : on part de ce qu'on voit.
+				var seen: Transform3D = before.bones[same.bone].rest * same.node.transform
+				start = seen * seat.affine_inverse() * start
+			known.erase(piece.key)
+		elif back[piece.bone].basis.determinant() > 0.01:
+			# Une pièce de plus sur un os qui était déjà là sort de sa propre place.
+			start.basis = start.basis * STUB
+		piece.from = home.affine_inverse() * start
+	for piece: Piece in known.values():
+		var leaver := Leaver.new()
+		leaver.node = piece.node
+		leaver.from = before.bones[piece.bone].rest * piece.node.transform
+		leaver.to = ahead[piece.bone] * leaver.from
+		if ahead[piece.bone].basis.determinant() > 0.01:
+			leaver.to.basis = leaver.to.basis * STUB
+		_adopt(leaver)
+	for leaver: Leaver in old._leavers:
+		leaver.from = leaver.node.transform
+		_adopt(leaver)
+	old._leavers.clear()
+	_slid = 0.0
+	glide(0.0)
+
+
+## Finit le glissement d'un coup ; le prochain `grow` repose tout.
+func settle() -> void:
+	if is_gliding():
+		glide(1.0)
+		_grown = -1.0
+
+
+## `u` de 0 (forme d'avant) à 1 (à sa place). À appeler après `grow` et `open_jaw`.
+func glide(u: float) -> void:
+	_slid = clampf(u, 0.0, 1.0)
+	var s := smoothstep(0.0, 1.0, _slid)
+	for piece in pieces:
+		piece.node.transform = _between(
+			piece.from, Transform3D(piece.basis, piece.origin), s
+		)
+		if piece.born:
+			piece.node.set_instance_shader_parameter("fresh", 1.0 - s)
+	for leaver in _leavers:
+		leaver.node.transform = _between(leaver.from, leaver.to, s)
+	if _slid >= 1.0:
+		for leaver in _leavers:
+			leaver.node.queue_free()
+		_leavers.clear()
+
+
+func _adopt(leaver: Leaver) -> void:
+	leaver.node.get_parent().remove_child(leaver.node)
+	_stage.add_child(leaver.node)
+	leaver.node.transform = leaver.from
+	_leavers.append(leaver)
+
+
+## Axe par axe et non par rotation : deux os qui se touchent au départ et à l'arrivée se touchent
+## pendant tout le trajet.
+static func _between(a: Transform3D, b: Transform3D, s: float) -> Transform3D:
+	return Transform3D(
+		a.basis.x.lerp(b.basis.x, s),
+		a.basis.y.lerp(b.basis.y, s),
+		a.basis.z.lerp(b.basis.z, s),
+		a.origin.lerp(b.origin, s)
+	)
+
+
+## Par os de `plan`, ce qui l'amène sur l'os de même nom de `other`. Un os sans pareil se replie
+## sur l'attache de son rameau, qui suit l'os porteur.
+static func _maps(
+	plan: Plan, names: PackedStringArray, other: Plan, named: Dictionary
+) -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	for i in plan.bones.size():
+		var bone := plan.bones[i]
+		if named.has(names[i]):
+			var twin := other.bones[named[names[i]]]
+			var way := bone.direction()
+			var long := twin.length() / maxf(bone.length(), 0.001)
+			var wide := (
+				(twin.radius_head + twin.radius_tail)
+				/ maxf(bone.radius_head + bone.radius_tail, 0.001)
+			)
+			# Étire le long de l'os, puis tourne au plus court.
+			var pull := Basis.from_scale(Vector3.ONE * wide)
+			for k in 3:
+				pull[k] += way * way[k] * (long - wide)
+			var turn := Basis(Quaternion(way, twin.direction()))
+			var basis := turn * pull
+			out.append(Transform3D(basis, twin.head - basis * bone.head))
+		elif bone.parent < 0:
+			out.append(Transform3D(Basis.from_scale(Vector3.ONE * STUB), bone.head * (1.0 - STUB)))
+		elif named.has(names[bone.parent]):
+			var fold := Transform3D(
+				Basis.from_scale(Vector3.ONE * STUB), bone.head * (1.0 - STUB)
+			)
+			out.append(out[bone.parent] * fold)
+		else:
+			out.append(out[bone.parent])
+	return out
+
+
+## Noms des os d'après leur rôle, pour reconnaître « le même » dans un autre squelette. Un os sans
+## rôle est nommé d'après son porteur et son rang.
+func _name_bones() -> void:
+	var count := _plan.bones.size()
+	_names.resize(count)
+	for k in _plan.trunk.size():
+		_names[_plan.trunk[k]] = "trunk%d" % k
+	for k in _plan.neck.size():
+		_names[_plan.neck[k]] = "neck%d" % k
+	for k in _plan.tail.size():
+		if _names[_plan.tail[k]].is_empty():
+			_names[_plan.tail[k]] = "tail%d" % k
+	_names[_plan.head] = "head"
+	for leg in _plan.legs:
+		var whose := "leg%d%+d" % [leg.girdle, leg.side]
+		if leg.root >= 0:
+			_names[leg.root] = whose + "root"
+		_names[leg.upper] = whose + "upper"
+		_names[leg.lower] = whose + "lower"
+		if leg.metapod >= 0:
+			_names[leg.metapod] = whose + "metapod"
+		_names[leg.paw] = whose + "paw"
+	var ranks := {}
+	for i in count:
+		if _names[i].is_empty():
+			var bone := _plan.bones[i]
+			var stem := "%s/%d%+d" % [
+				_names[bone.parent] if bone.parent >= 0 else "", bone.kind, bone.side
+			]
+			ranks[stem] = ranks.get(stem, 0) + 1
+			_names[i] = "%s.%d" % [stem, ranks[stem]]
+		_named[_names[i]] = i
 
 
 ## Ouvre la mâchoire, en radians.
@@ -174,7 +422,7 @@ func _vertebrae(i: int, ribbed: bool) -> void:
 		for flank: float in [-1.0, 1.0]:
 			var out := basis.inverse() * (side * flank * r * 0.33 + up * r * 0.06)
 			_tube([out * 0.2, out], [core * 0.36, core * 0.2], 6)
-		_add(i, at, basis, start, dur)
+		_add(i, at, basis, start, dur, "vertebra")
 		if ribbed and count > 0:
 			_ribs(i, at, r, dir, up, side, start + dur * 0.55, thick)
 
@@ -207,7 +455,7 @@ func _ribs(
 			radii.append(wide * lerpf(1.15, 0.45, s))
 		_begin()
 		_tube(path, radii, 7)
-		var piece := _add(i, at, Basis(), start, _span[i] * 0.42)
+		var piece := _add(i, at, Basis(), start, _span[i] * 0.42, "rib%+d" % flank)
 		piece.drawn = true
 
 
@@ -225,47 +473,47 @@ func _long_bone(i: int) -> void:
 	var head_r := minf(bone.radius_head * 0.46, length * 0.2)
 	var tail_r := minf(bone.radius_tail * 0.46, length * 0.2)
 	if bone.veil > 0:
-		shaft *= 0.6
-		head_r *= 0.6
-		tail_r *= 0.45
+		# Grêle, mais pas au point de se dessiner en pointillé.
+		shaft = maxf(shaft * 0.6, minf(RAY_LEAST, mean * 0.6))
+		head_r = maxf(head_r * 0.6, shaft)
+		tail_r = maxf(tail_r * 0.45, shaft)
 	var basis := Basis(Quaternion(Vector3.UP, bone.direction()))
 	var bow := basis.inverse() * Vector3(0.0, 0.0, -1.0)
 	bow.y = 0.0
 	bow = bow.normalized() * length * 0.045
 	var path: Array = []
 	var radii: Array = []
-	var shape := [
-		[0.0, 0.25],
-		[0.035, 0.82],
-		[0.09, 1.0],
-		[0.16, 0.72],
-		[0.26, -1.0],
-		[0.40, -0.94],
-		[0.55, -0.90],
-		[0.70, -0.96],
-		[0.80, -1.14],
-		[0.87, 0.78],
-		[0.93, 1.0],
-		[0.975, 0.78],
-		[1.0, 0.22]
-	]
-	for key: Array in shape:
-		var s: float = key[0]
-		var end_r := head_r if s < 0.5 else tail_r
-		var radius: float = shaft * -key[1] if key[1] < 0.0 else maxf(end_r * key[1], shaft * 0.5)
-		var p := Vector3(0.0, lerpf(0.012, 0.988, s) * length, 0.0) + bow * sin(s * PI)
-		path.append(p)
-		radii.append(radius)
+	# Les têtes se mesurent en rayons et non en part de l'os : un os long garde un bout rond, qui
+	# dépasse un peu son articulation et touche l'os voisin.
+	var room := minf(1.0, length / maxf(3.2 * (head_r + tail_r), 0.0001))
+	for key: Array in KNOB:
+		path.append(Vector3(0.0, key[0] * head_r * room, 0.0))
+		radii.append(maxf(head_r * key[1], shaft * key[2]))
+	for key: Array in SHAFT:
+		var s := lerpf(3.0 * head_r * room, length - 3.0 * tail_r * room, key[0])
+		path.append(Vector3(0.0, s, 0.0))
+		radii.append(shaft * key[1])
+	for k in range(KNOB.size() - 1, -1, -1):
+		var key: Array = KNOB[k]
+		path.append(Vector3(0.0, length - key[0] * tail_r * room, 0.0))
+		radii.append(maxf(tail_r * key[1], shaft * key[2]))
+	for k in path.size():
+		path[k] += bow * sin(clampf(path[k].y / length, 0.0, 1.0) * PI)
 	_begin()
 	_tube(path, radii, 14, 0.82)
 	# Condyles : deux bosses jumelles au bout distal, une tête ronde au bout proximal.
 	if bone.veil == 0 and not leaf:
 		for flank: float in [-1.0, 1.0]:
-			_ball(Vector3(flank * tail_r * 0.45, length * 0.955, 0.0), tail_r * 0.62)
-		_ball(Vector3(0.0, length * 0.965, tail_r * 0.95), tail_r * 0.34)
-	_add(i, bone.head, basis, _start[i], _span[i])
-	if leaf and bone.veil == 0:
+			_ball(Vector3(flank * tail_r * 0.45, length - tail_r * 0.35, 0.0), tail_r * 0.68)
+		_ball(Vector3(0.0, length - tail_r * 0.3, tail_r * 0.95), tail_r * 0.34)
+	_add(i, bone.head, basis, _start[i], _span[i], "bone")
+	# Un pied palmé a des doigts ; un rayon de palmure en l'air n'en a pas.
+	if leaf and (bone.veil == 0 or (bone.veil == WEB and _on_ground(bone))):
 		_digits(i)
+
+
+static func _on_ground(bone: Plan.Bone) -> bool:
+	return absf(bone.tail.y) < bone.radius_tail * 2.5
 
 
 func _digits(i: int) -> void:
@@ -275,19 +523,21 @@ func _digits(i: int) -> void:
 	flat = flat.normalized() if flat.length() > 0.25 else Vector3(0, 0, 1)
 	var side := Vector3.UP.cross(flat).normalized()
 	var r := bone.radius_tail
+	# Les griffes d'un pied posé touchent le sol (y = 0 du corps).
+	var fall := bone.tail.y - r * 0.03 if _on_ground(bone) else r * 0.42
 	for k in 3:
 		var spread := (k - 1) * 0.55
 		var way := (flat + side * spread).normalized()
-		var reach := r * (1.35 if k == 1 else 1.1)
-		var mid := way * reach * 0.55 + Vector3(0, -r * 0.18, 0)
-		var tip := way * reach + Vector3(0, -r * 0.42, 0)
+		var reach := r * (1.35 if k == 1 else 1.1) * (2.2 if bone.veil == WEB else 1.0)
+		var mid := way * reach * 0.55 + Vector3(0, -fall * 0.42, 0)
+		var tip := way * reach + Vector3(0, -fall, 0)
 		_begin()
 		_tube(
 			[Vector3.ZERO, mid * 0.5, mid, mid.lerp(tip, 0.55), tip],
 			[r * 0.13, r * 0.085, r * 0.12, r * 0.07, r * 0.015],
 			8
 		)
-		_add(i, bone.tail, Basis(), _start[i] + _span[i] * (0.75 + 0.08 * k), _span[i] * 0.4)
+		_add(i, bone.tail, Basis(), _start[i] + _span[i] * (0.75 + 0.08 * k), _span[i] * 0.4, "digit")
 
 
 ## Ceinture soudée (omoplate, bassin) : une lame évasée bordée d'un bourrelet.
@@ -308,7 +558,7 @@ func _blade(i: int) -> void:
 	radii[7] = r * 0.1
 	_begin()
 	_tube(path, radii, 14, 0.34)
-	_add(i, bone.head, basis, _start[i], _span[i])
+	_add(i, bone.head, basis, _start[i], _span[i], "bone")
 
 
 ## Boîte crânienne, museau, cercles orbitaires à la place exacte des yeux et deux mandibules.
@@ -345,7 +595,7 @@ func _skull(i: int) -> void:
 		radii.append(r * key[1])
 	_begin()
 	_tube(path, radii, 20, 0.78, up)
-	_add(i, bone.head, Basis(), _start[i], _span[i] * 0.8)
+	_add(i, bone.head, Basis(), _start[i], _span[i] * 0.8, "skull")
 	# Orbites : un anneau d'os autour de chaque œil porté par la tête, relié au crâne.
 	for eye: Dictionary in _eyes:
 		if int(eye.get("bone", i)) != i:
@@ -366,7 +616,7 @@ func _skull(i: int) -> void:
 		var on_axis := dir * clampf((centre - bone.head).dot(dir), 0.0, front * 0.7)
 		var inward := bone.head + on_axis - centre
 		_tube([-out * rad * 0.2 - tall * rad, inward * 0.6], [rad * 0.2, rad * 0.14], 7)
-		_add(i, centre, Basis(), _start[i] + _span[i] * 0.55, _span[i] * 0.45)
+		_add(i, centre, Basis(), _start[i] + _span[i] * 0.55, _span[i] * 0.45, "orbit")
 	_jaw(i, dir, up, side, front, r0, r1)
 
 
@@ -394,7 +644,7 @@ func _jaw(
 		_tube(path, radii, 9)
 		# La branche montante, qui fait la charnière.
 		_tube([path[1], path[0] + up * r0 * 0.24 - dir * r0 * 0.05], [r0 * 0.11, r0 * 0.055], 8)
-		jaws.append(_add(i, hinge, Basis(), _start[i] + _span[i] * 0.65, _span[i] * 0.45))
+		jaws.append(_add(i, hinge, Basis(), _start[i] + _span[i] * 0.65, _span[i] * 0.45, "jaw"))
 
 
 # --- Maillage ---
@@ -407,7 +657,9 @@ func _begin() -> void:
 	_index = PackedInt32Array()
 
 
-func _add(bone: int, origin: Vector3, basis: Basis, start: float, dur: float) -> Piece:
+func _add(
+	bone: int, origin: Vector3, basis: Basis, start: float, dur: float, kind: String
+) -> Piece:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = _verts
@@ -417,21 +669,14 @@ func _add(bone: int, origin: Vector3, basis: Basis, start: float, dur: float) ->
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var piece := Piece.new()
-	piece.node = MeshInstance3D.new()
-	piece.node.mesh = mesh
-	piece.node.material_override = _material
-	piece.node.visible = false
+	piece.mesh = mesh
 	piece.bone = bone
+	piece.key = "%s:%s" % [_names[bone], kind]
 	piece.start = start
 	piece.dur = maxf(dur, 0.01)
-	var holder := BoneAttachment3D.new()
-	_skeleton.add_child(holder)
-	holder.bone_name = _skeleton.get_bone_name(bone)
-	var inverse := _skeleton.get_bone_global_rest(bone).affine_inverse()
+	var inverse := _plan.bones[bone].rest.affine_inverse()
 	piece.basis = inverse.basis * basis
 	piece.origin = inverse * origin
-	piece.node.transform = Transform3D(piece.basis, piece.origin)
-	holder.add_child(piece.node)
 	pieces.append(piece)
 	return piece
 

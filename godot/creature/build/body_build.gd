@@ -5,9 +5,16 @@ extends Node3D
 ##
 ## Usage : `add_child`, `setup(recette, apparence)` (même apparence que pour `LivingSkin`),
 ## attendre `built`, puis laisser `auto` ou appeler `advance(delta)` / `seek(t)`.
+##
+## Os seuls : `setup_bones(recette, apparence, pièces)`, prêt en quelques images, sans calculer de
+## peau. Rappelé avec une autre recette, il garde les os montrés jusqu'à ce que les suivants soient
+## prêts, puis les os glissent de l'un à l'autre. `t` s'arrête alors à la fin de l'étape des os ;
+## `grow_flesh()` demande la chair et la peau, et la suite se joue dès que `has_flesh()` est vrai.
 
 ## Le corps est prêt à être construit.
 signal built
+## Os seuls : le squelette demandé est à l'écran (il glisse encore depuis le précédent).
+signal bones_shown
 signal stage_started(stage_name: StringName)
 ## À chaque image pendant l'étape ; `progress` peut reculer.
 signal stage(stage_name: StringName, progress: float)
@@ -23,6 +30,8 @@ const VeilSheet := preload("res://creature/scripts/veil_sheet.gd")
 const EYE := preload("res://creature/shaders/eye.gdshader")
 const MUSCLE := preload("res://creature/build/build_muscle.gdshader")
 const BoneView := preload("res://creature/build/bone_view.gd")
+const Job := preload("res://creature/build/body_job.gd")
+const Membrane := preload("res://ui/membrane.gd")
 
 const STAGES: Array[StringName] = [&"bones", &"muscles", &"parts", &"skin", &"breath"]
 ## Bornes des étapes sur `t`.
@@ -37,6 +46,8 @@ var duration := 7.0
 var rate := 1.0
 ## Avance tout seul ; sinon l'appelant appelle `advance(delta)` ou `seek(t)`.
 var auto := true
+## Os seuls : durée du passage d'un squelette au suivant, secondes. Animations réduites : aucune.
+var glide_seconds := 0.25
 ## Point regardé par les yeux (monde) ; `INF` : la caméra.
 var gaze_target := Vector3.INF
 ## Avancement, 0 à 1 (lecture seule : passer par `seek`).
@@ -46,7 +57,21 @@ var body := CreatureBody.new()
 var plan: Plan
 
 var _look := {}
+var _recipe := PackedByteArray()
 var _ready_to_build := false
+## Vrai après `setup_bones` : prêt dès les os.
+var _bones_only := false
+var _fleshed := false
+## La chair est demandée ; `_growing` : sa peau est en calcul dans `body`.
+var _flesh_wanted := false
+var _growing := false
+## Le travail en cours dans un fil (-1 : aucun) et ce qui se monte quand il finit.
+var _task := -1
+var _job: Job
+## Le squelette demandé, qui attend son tour.
+var _next: Job
+## Étapes de montage de la peau, une par image.
+var _steps: Array[Callable] = []
 var _skeleton := Skeleton3D.new()
 var _skin: LivingSkin
 var _paint: ShaderMaterial
@@ -79,11 +104,57 @@ func setup(recipe: PackedByteArray, look: Dictionary) -> bool:
 		push_error("BodyBuild: invalid recipe")
 		return false
 	_look = look
+	_recipe = recipe
 	plan = Plan.read(body)
 	body.grow_skin(look["pattern"])
+	_growing = true
 	return true
 
 
+## Les os seuls de `recipe`, sans calculer de peau. `parts` : `TrameSim.compose()["parts"]`, pour
+## des orbites et une mâchoire à leur place ; sans elles, celles d'office. Rappeler avec une autre
+## recette change de squelette sans rien rejouer : `t` reste où il est, ramené à la fin de l'étape
+## des os. Faux si la recette est invalide ; ce qui est montré ne bouge alors pas.
+func setup_bones(recipe: PackedByteArray, look: Dictionary, parts: Array = []) -> bool:
+	# Ce qui sera à l'écran si on ne fait rien : le squelette qui se prépare, sinon celui qui est là.
+	var coming := _next if _next != null else _job
+	if coming != null and coming.data.is_empty():
+		if coming.recipe == recipe and coming.look == look:
+			return true
+	elif _bones_only and recipe == _recipe and look == _look:
+		return true
+	var job := Job.new()
+	job.body = CreatureBody.new()
+	if not job.body.load(recipe):
+		push_error("BodyBuild: invalid recipe")
+		return false
+	job.recipe = recipe
+	job.look = look
+	job.parts = parts
+	job.plan = Plan.read(job.body)
+	_bones_only = true
+	_flesh_wanted = false
+	_growing = false
+	_next = job
+	_work()
+	return true
+
+
+## Demande la chair et la peau du dernier squelette demandé. Elles se posent sur les os montrés ;
+## `advance` dépasse alors l'étape des os. Sans effet après `setup`.
+func grow_flesh() -> void:
+	if not _bones_only or _fleshed or _flesh_wanted:
+		return
+	_flesh_wanted = true
+	_ask_skin()
+
+
+## La chair et la peau sont montées : `t` peut aller jusqu'à 1.
+func has_flesh() -> bool:
+	return _fleshed
+
+
+## Prêt à être montré : les os après `setup_bones`, le corps entier après `setup`.
 func is_ready() -> bool:
 	return _ready_to_build
 
@@ -98,13 +169,18 @@ func advance(delta: float) -> void:
 	if not _ready_to_build:
 		return
 	_clock += delta
-	_move_to(clampf(t + delta * rate / maxf(duration, 0.01), 0.0, 1.0), true)
+	_move_to(clampf(t + delta * rate / maxf(duration, 0.01), 0.0, _end()), true)
 
 
 ## Saute à `to` (0 à 1) : pas de `bone_set` ni de `part_set` pour ce qui est franchi.
 func seek(to: float) -> void:
 	if _ready_to_build:
-		_move_to(clampf(to, 0.0, 1.0), false)
+		_move_to(clampf(to, 0.0, _end()), false)
+
+
+## Jusqu'où `t` peut aller : la fin des os tant qu'il n'y a pas de chair.
+func _end() -> float:
+	return 1.0 if _fleshed else EDGES[1]
 
 
 ## Repart de zéro, en `seconds` pour la construction entière.
@@ -120,25 +196,114 @@ func current_stage() -> StringName:
 
 
 func _process(delta: float) -> void:
+	_work()
 	if not _ready_to_build:
-		if plan != null and body.skin_ready():
-			_assemble()
 		return
 	if auto:
 		advance(delta)
+	if _bones.is_gliding():
+		_bones.glide(1.0 if _still() else _bones.slid() + delta / glide_seconds)
+
+
+func _still() -> bool:
+	return Membrane.reduced or glide_seconds <= 0.0
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		# Le fil lit encore le corps : on ne le libère pas sous ses pieds.
+		if _task >= 0:
+			WorkerThreadPool.wait_for_task_completion(_task)
+		for node: Node in [_skeleton, _muscle]:
+			if is_instance_valid(node) and node.get_parent() == null:
+				node.free()
 
 
 # --- Montage ---
 
 
-func _assemble() -> void:
-	var data := body.take_skin()
-	if data.is_empty():
+## Fait avancer ce qui se prépare, une étape au plus par appel.
+func _work() -> void:
+	if _task >= 0:
+		if not WorkerThreadPool.is_task_completed(_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+		var done := _job
+		_job = null
+		# Un squelette plus récent est demandé : celui-ci ne sera jamais vu.
+		if _next == null:
+			_mount(done)
+			return
+	if _next != null:
+		_steps.clear()
+		var job := _next
+		_next = null
+		_start(job)
+	elif not _steps.is_empty():
+		(_steps.pop_front() as Callable).call()
+	elif _growing and body.skin_ready():
+		_growing = false
+		_take_skin()
+
+
+func _start(job: Job) -> void:
+	_job = job
+	_task = WorkerThreadPool.add_task(job.run, true, "BodyBuild")
+
+
+func _ask_skin() -> void:
+	if _flesh_wanted and _job == null and _next == null and not _growing:
+		body.grow_skin(_look["pattern"])
+		_growing = true
+
+
+func _take_skin() -> void:
+	var job := Job.new()
+	job.data = body.take_skin()
+	if job.data.is_empty():
 		push_error("BodyBuild: no skin")
-		plan = null
+		_flesh_wanted = false
 		return
-	_growth(data)
-	add_child(_skeleton)
+	job.recipe = _recipe
+	job.look = _look
+	job.body = body
+	job.plan = plan
+	_start(job)
+
+
+## Les os d'abord, puis la peau, une étape par image.
+func _mount(job: Job) -> void:
+	if job.data.is_empty():
+		_ready_to_build = true
+		t = minf(t, EDGES[1])
+	_show_bones(job)
+	if job.data.is_empty():
+		_move_to(t, false)
+		bones_shown.emit()
+		_ask_skin()
+		return
+	_steps = [
+		_dress_skin.bind(job.data),
+		_dress_veils,
+		_dress_flesh.bind(job.data, job.foci),
+	]
+
+
+## Remplace le squelette montré par celui de `job`, dans la même image.
+func _show_bones(job: Job) -> void:
+	var old := _skeleton
+	var old_bones := _bones
+	if old.get_parent() != null:
+		_skeleton = Skeleton3D.new()
+	_strip()
+	body = job.body
+	plan = job.plan
+	_recipe = job.recipe
+	_look = job.look
+	_bounds = job.bounds
+	_core = job.core
+	_size = maxf(_core.size.x, maxf(_core.size.y, _core.size.z))
 	for i in plan.bones.size():
 		var bone := plan.bones[i]
 		_skeleton.add_bone("os_%d" % i)
@@ -148,116 +313,93 @@ func _assemble() -> void:
 			local = plan.bones[bone.parent].rest.affine_inverse() * bone.rest
 		_skeleton.set_bone_rest(i, local)
 		_skeleton.set_bone_pose(i, local)
-	var vertices: PackedVector3Array = data["vertices"]
-	_bounds = AABB(vertices[0], Vector3.ZERO)
-	for v in vertices:
-		_bounds = _bounds.expand(v)
-	_core = _core_of(data)
-	_size = maxf(_core.size.x, maxf(_core.size.y, _core.size.z))
+	_bones = job.view
+	_bones.attach(_skeleton)
+	add_child(_skeleton)
+	_bone_said.resize(plan.bones.size())
+	_bone_due.clear()
+	if _ready_to_build:
+		_announce(false)
+		_pose()
+	if old_bones != null:
+		if _part(t, 0) >= 1.0 and not _still():
+			_bones.glide_from(old_bones, self)
+		else:
+			old_bones.settle()
+		old.visible = false
+		old.queue_free()
+
+
+## La peau montée, s'il y en a une, part avec l'ancien squelette.
+func _strip() -> void:
+	if _muscle.get_parent() != null:
+		_muscle = MeshInstance3D.new()
+	_skin = null
+	_paint = null
+	_fleshed = false
+	_extras.clear()
+	_globes.clear()
+	_lids.clear()
+	_eye_rest.clear()
+	_eye_said.clear()
+
+
+func _dress_skin(data: Dictionary) -> void:
 	_tone.resize(BONES)
 	_skin = LivingSkin.new()
+	_skin.visible = false
+	var first := _skeleton.get_child_count()
 	_skeleton.add_child(_skin)
 	_skin.dress(data, _skeleton, _look, plan)
 	_paint = _skin.material_override
+	_sort_from(first)
+
+
+func _dress_veils() -> void:
 	var veils := body.veils()
 	if not veils.is_empty():
+		var first := _skeleton.get_child_count()
 		var sheet := VeilSheet.new()
 		_skeleton.add_child(sheet)
 		sheet.dress(veils, _skeleton, _look, [])
-	_sort_parts(_skeleton)
+		_sort_from(first)
+
+
+func _dress_flesh(data: Dictionary, foci: PackedVector3Array) -> void:
 	_dress_muscles(data)
-	_foci(data)
-	_bones = BoneView.new()
-	_bones.build(plan, _skeleton, data["eyes"], data["mouth"])
-	_bone_said.resize(plan.bones.size())
+	_paint.set_shader_parameter("build_foci", foci)
+	_paint.set_shader_parameter("build_span", _size)
 	_eye_said.resize(_globes.size())
+	_fleshed = true
 	_ready_to_build = true
 	_pose()
 	built.emit()
 
 
-func _core_of(data: Dictionary) -> AABB:
-	var held: PackedInt32Array = data["bones"]
-	var vertices: PackedVector3Array = data["vertices"]
-	var box := AABB(plan.bones[0].head, Vector3.ZERO)
-	for v in vertices.size():
-		var b := held[v * 4]
-		if b < plan.bones.size() and not _ray_bones().has(b):
-			box = box.expand(vertices[v])
-	return box
-
-
-## Les rayons d'aile : ni chair, ni place dans la taille du corps.
-func _ray_bones() -> Dictionary:
-	var rays := {}
-	for wing in plan.wings:
-		for ray in wing.rays:
-			for b in ray:
-				rays[b] = true
-	return rays
+## Range et cache ce qui vient d'être posé sur le squelette : tant que le montage n'est pas fini, on
+## ne voit que les os.
+func _sort_from(first: int) -> void:
+	for i in range(first, _skeleton.get_child_count()):
+		_sort_part(_skeleton.get_child(i))
+	for parts: Array in [_extras, _globes, _lids]:
+		for node: GeometryInstance3D in parts:
+			node.visible = false
 
 
 ## Yeux d'un côté, tout ce qui n'arrive qu'avec la peau de l'autre (duvet, organes, voiles).
-func _sort_parts(node: Node) -> void:
+func _sort_part(node: Node) -> void:
 	for child in node.get_children():
-		_sort_parts(child)
-		if not child is GeometryInstance3D or child == _skin or child is CPUParticles3D:
-			continue
-		var painted := (child as GeometryInstance3D).material_override as ShaderMaterial
-		if painted == null or painted.shader != EYE:
-			_extras.append(child)
-		elif painted.get_shader_parameter("shell") == 1.0:
-			_lids.append(child)
-		else:
-			_globes.append(child)
-			_eye_rest.append(child.transform)
-
-
-## La place de chaque sommet dans la pousse : distance à la racine le long de l'arbre des os, les
-## gros os en avance. Rangée dans UV.y (le shader de peau ne lit que UV.x).
-func _growth(data: Dictionary) -> void:
-	var count := plan.bones.size()
-	var from := PackedFloat32Array()
-	from.resize(count)
-	var thick := 0.001
-	for i in count:
-		var bone := plan.bones[i]
-		thick = maxf(thick, maxf(bone.radius_head, bone.radius_tail))
-		if bone.parent >= 0:
-			from[i] = from[bone.parent] + bone.head.distance_to(plan.bones[bone.parent].head)
-	var vertices: PackedVector3Array = data["vertices"]
-	var held: PackedInt32Array = data["bones"]
-	var pull: PackedFloat32Array = data["weights"]
-	var far := PackedFloat32Array()
-	var bulk := PackedFloat32Array()
-	far.resize(vertices.size())
-	bulk.resize(vertices.size())
-	var reach := 0.001
-	for v in vertices.size():
-		var total := 0.0
-		for k in 4:
-			var w := pull[v * 4 + k]
-			var b := held[v * 4 + k]
-			if w <= 0.0 or b >= count:
-				continue
-			var bone := plan.bones[b]
-			var dir := bone.direction()
-			var s := clampf((vertices[v] - bone.head).dot(dir), 0.0, bone.length())
-			var out := (vertices[v] - bone.head - dir * s).length()
-			far[v] += w * (from[b] + s + out * 0.35)
-			bulk[v] += w * maxf(bone.radius_head, bone.radius_tail) / thick
-			total += w
-		far[v] /= maxf(total, 0.001)
-		bulk[v] /= maxf(total, 0.001)
-		reach = maxf(reach, far[v])
-	var life: PackedVector2Array = data["life"]
-	var rays := _ray_bones()
-	for v in vertices.size():
-		life[v].y = far[v] / reach * 0.74 + (1.0 - bulk[v]) * 0.26
-		# Négatif : un rayon d'aile, que la peau couvre de la racine vers le bout.
-		if rays.has(held[v * 4]):
-			life[v].y = -(0.25 + 0.75 * far[v] / reach)
-	data["life"] = life
+		_sort_part(child)
+	if not node is GeometryInstance3D or node == _skin or node is CPUParticles3D:
+		return
+	var painted := (node as GeometryInstance3D).material_override as ShaderMaterial
+	if painted == null or painted.shader != EYE:
+		_extras.append(node)
+	elif painted.get_shader_parameter("shell") == 1.0:
+		_lids.append(node)
+	else:
+		_globes.append(node)
+		_eye_rest.append((node as Node3D).transform)
 
 
 func _dress_muscles(data: Dictionary) -> void:
@@ -266,12 +408,13 @@ func _dress_muscles(data: Dictionary) -> void:
 	var tails := PackedVector3Array()
 	var rays := PackedFloat32Array()
 	rays.resize(BONES)
+	var of_ray := Job.ray_bones(plan)
 	heads.resize(BONES)
 	tails.resize(BONES)
 	for i in mini(plan.bones.size(), BONES):
 		heads[i] = plan.bones[i].head
 		tails[i] = plan.bones[i].tail
-		rays[i] = 1.0 if _ray_bones().has(i) else 0.0
+		rays[i] = 1.0 if of_ray.has(i) else 0.0
 	_flesh.set_shader_parameter("bone_ray", rays)
 	_flesh.set_shader_parameter("bone_head", heads)
 	_flesh.set_shader_parameter("bone_tail", tails)
@@ -290,26 +433,6 @@ func _dress_muscles(data: Dictionary) -> void:
 	_muscle.custom_aabb = _skin.custom_aabb
 	_skeleton.add_child(_muscle)
 	_muscle.skeleton = _muscle.get_path_to(_skeleton)
-
-
-## Cinq foyers de pigment, écartés les uns des autres.
-func _foci(data: Dictionary) -> void:
-	var vertices: PackedVector3Array = data["vertices"]
-	var step := maxi(vertices.size() / 1500, 1)
-	var foci := PackedVector3Array([vertices[vertices.size() / 3]])
-	while foci.size() < 5:
-		var best := foci[0]
-		var apart := 0.0
-		for v in range(0, vertices.size(), step):
-			var near := INF
-			for f in foci:
-				near = minf(near, vertices[v].distance_to(f))
-			if near > apart:
-				apart = near
-				best = vertices[v]
-		foci.append(best)
-	_paint.set_shader_parameter("build_foci", foci)
-	_paint.set_shader_parameter("build_span", _size)
 
 
 # --- Avancement ---
@@ -398,18 +521,23 @@ func _pose() -> void:
 	var breath := _part(t, 4)
 
 	# Les os, couverts puis inutiles une fois la peau close.
-	_bones.grow(bones)
 	var covered := skin >= 1.0
+	if bones < 1.0 or parts > 0.0:
+		_bones.settle()
 	if covered:
-		for piece in _bones.pieces:
-			piece.node.visible = false
+		_bones.hide()
+	else:
+		_bones.grow(bones)
+	if not _fleshed:
+		return
 
 	_muscle.visible = muscles > 0.0 and not covered
 	_flesh.set_shader_parameter("muscle_front", lerpf(-0.08, 1.15, _soft(muscles / 0.82)))
 	var open := smoothstep(0.02, 0.35, parts) * (1.0 - 0.8 * smoothstep(0.6, 1.0, parts))
 	open *= 1.0 - smoothstep(0.0, 0.3, skin)
 	_flesh.set_shader_parameter("mouth_open", open)
-	_bones.open_jaw(open * 0.34)
+	if not _bones.is_gliding():
+		_bones.open_jaw(open * 0.34)
 
 	var front := -0.3
 	if skin > 0.0:
