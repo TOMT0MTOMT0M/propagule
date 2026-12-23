@@ -53,7 +53,26 @@ func burst(at: Vector3, force: float) -> void:
 		trail.ripple(Vector2(at.x, at.z), 0.07 + 0.18 * force, -0.5 - 0.6 * force)
 
 
+## Fait compiler gouttes et embruns derrière le rideau du chargement (`ShaderWarmup`), sinon la
+## première entrée dans l'eau fige l'image.
+func warm(warmup: Node) -> int:
+	for mesh: Mesh in [_drop, _spray]:
+		var one := _drops(mesh, 1, 1.0, 0.05, 10.0, 0.5)
+		one.one_shot = false
+		one.emitting = true
+		warmup.add_node(one)
+	return 2
+
+
 func _jet(at: Vector3, mesh: Mesh, amount: int, life: float, radius: float, spread: float, speed: float) -> void:
+	var drops := _drops(mesh, amount, life, radius, spread, speed)
+	add_child(drops)
+	drops.global_position = at
+	drops.finished.connect(drops.queue_free)
+	drops.emitting = true
+
+
+func _drops(mesh: Mesh, amount: int, life: float, radius: float, spread: float, speed: float) -> CPUParticles3D:
 	var drops := CPUParticles3D.new()
 	drops.mesh = mesh
 	drops.one_shot = true
@@ -71,7 +90,4 @@ func _jet(at: Vector3, mesh: Mesh, amount: int, life: float, radius: float, spre
 	drops.scale_amount_min = 0.25
 	drops.scale_amount_max = 1.3
 	drops.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(drops)
-	drops.global_position = at
-	drops.finished.connect(drops.queue_free)
-	drops.emitting = true
+	return drops

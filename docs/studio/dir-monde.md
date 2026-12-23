@@ -8,21 +8,21 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 
 **Fait et prouvé** (`VERIFY: PASS` sur `e1124f4`) : `bad8e79` sol dessiné en dernier (prépasse de 5,89 à 4,45 ms en « élevé ») ; `e1124f4` litière hors de la passe de mouvement (0,5 à 0,7 ms, mesuré en « ultra » seulement).
 
-**Fait le 23/12 au matin** (barreaux 3 et 5, ronde à venir) : `66c5e0d` hexagones du sol, prépasse − 0,54 ms, cinq paires en « élevé » indiscernables (`hexagones/images/planche-*.png`), sans passage du `juge` puisque l'image ne change pas ; `e018438` matière `galets` sous le pas, branchée au son par `shore_stage.gd`, **pas écoutée en jeu** ; `1c0488a` solides du décor (décision 91), preuve de la classe et des lieux `low_streets` et `red_pit`, `shore-check` PASS (les dix lieux avant rebasage) ; `5268f90` erreur de `red_pit` corrigée.
+**Fait le 23/12 au matin** (barreaux 3 et 5, ronde à venir) : `66c5e0d` hexagones du sol, prépasse − 0,54 ms, cinq paires en « élevé » indiscernables (`hexagones/images/planche-*.png`), sans passage du `juge` puisque l'image ne change pas ; `e018438` matière `galets` sous le pas, branchée au son par `shore_stage.gd`, **pas écoutée en jeu** ; `1c0488a` solides du décor (décision 91), preuve de la classe et des lieux `low_streets` et `red_pit`, `shore-check` PASS (les dix lieux avant rebasage) ; `5268f90` erreur de `red_pit` corrigée ; chauffe du premier plouf (`warm_splash`) : 10 compilations au premier contact ramenées à 0.
 
 **Fait, non prouvé** : `6a3c5cd` teintes du sol cuites, **gain non mesuré** ; à retirer s'il ne gagne rien.
 
-**Non branché** : la règle des collisions, demandée à `dir-jeu` (`landscape_stage.clear_of`). À savoir : le gîte de `chimneys` a changé de place (z = -66 à -50) avec les cercles resserrés ; construction de 31 à 35 ms sur deux lieux, cible 30, à remesurer au calme.
+**Non branché** : `land.warm_splash(warmup)`, à appeler par `dir-jeu` dans `_step_warmup` ; la règle des collisions, demandée à `dir-jeu` (`landscape_stage.clear_of`). À savoir : le gîte de `chimneys` a changé de place (z = -66 à -50) avec les cercles resserrés ; construction de 31 à 35 ms sur deux lieux, cible 30, à remesurer au calme.
 
 **En cours**
 
 | Lot | Agent | Dossier |
 |---|---|---|
 | 4. Semer les petits objets de `godot/props/` | `godot-dev` | `out/essaim/dir-monde/props/` (arbre : `obstacles/tree`) |
-| 3. Effets d'objectif : franges à 2 px, paires en « élevé », course, coût, un commit par effet (spec 016) | `render-dev` | `out/essaim/dir-monde/objectif/lot2/` |
+| 3. Effets d'objectif : seconde itération : note du `juge` 7,5/10, flou de course à calmer, erreurs au changement de qualité à corriger (spec 016) | `render-dev` | `out/essaim/dir-monde/objectif/lot2/` |
 
 **Reste à faire, dans l'ordre**
-5. Chauffe du premier plouf (`dir-technique`, 403 ms), dès que les effets d'objectif rendent `landscape_proof.gd` ; pluie sous le toit du gîte ; vent de l'herbe lointaine (`herbe/B-vent-wx-time.patch`, à brancher dans `cover.gd`, qui est maintenant ici ; mode d'emploi dans l'archive, chercher `wx_time`) ; `Shelter.build` étalé ; nuit lisible.
+5. Pluie sous le toit du gîte ; vent de l'herbe lointaine (`herbe/B-vent-wx-time.patch`, à brancher dans `cover.gd`, qui est maintenant ici ; mode d'emploi dans l'archive, chercher `wx_time`) ; `Shelter.build` étalé ; nuit lisible.
 6. Le reste : `reste-a-faire.md`, section `dir-monde`.
 
 ## Demandes reçues, ouvertes
@@ -34,7 +34,6 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 | `dir-jeu` | Murs invisibles : `features.clear` laisse des entrées dans `blockers`, rayons trop larges (ville, ruines, orgues, chevalements) ; traité par le lot 1 |
 | `dir-jeu` | La Donne : places candidates (`candidates(genre) -> PackedInt32Array`, décimètres), météo dirigée, mise en scène des événements (spec 012) |
 | `dir-son` | `godot/props/a_refaire/pelote_rejection.gd` est à toi (`godot/props/` est ton périmètre). Refaite deux fois, plus d'animal mort, mais le `juge` dit encore « refaire » (matière, os, cassure) : défauts et remèdes dans `godot/props/README.md`. Ne pas la semer en l'état ; faible priorité |
-| `dir-technique` | Premier plouf : 403 ms d'arrêt au premier contact avec l'eau. Écrire `warm(warmup)` dans `landscape/splash.gd` (deux `CPUParticles3D` à une particule, mêmes réglages que `_jet`, données à `warmup.add_node`) et `warm_splash(warmup)` dans `landscape_proof.gd` ; `dir-jeu` l'appelle (out/essaim/dir-technique/chauffe-sorties/pics.md, section A) |
 | `dir-technique` | Pour information : `43564aa` garde sur disque le terrain et les niveaux de détail des rochers (`landscape/bake_cache.gd`, appelé par `ground.gd` et `remains.gd`). Un calcul de terrain changé dans `glsl_terrain.gd` refait la carte tout seul ; un changement ailleurs demande d'augmenter `VERSION`. `--cache-check` compare octet à octet |
 
 ## Leçons gardées

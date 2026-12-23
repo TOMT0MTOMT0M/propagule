@@ -496,6 +496,11 @@ func splash(at: Vector3, force: float) -> void:
 	_splash.burst(at + Vector3.UP * (river.rise if river != null else 0.0), force)
 
 
+## À appeler pendant la chauffe des shaders : rend le nombre de matières confiées à `warmup`.
+func warm_splash(warmup: Node) -> int:
+	return _splash.warm(warmup)
+
+
 ## Vitesse de l'eau au point donné, pour la créature qui sera emportée.
 func flow_at(at: Vector3) -> Vector3:
 	return river.flow_at(at) if river != null else Vector3.ZERO
