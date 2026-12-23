@@ -8,6 +8,8 @@ Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather
 
 **Fait et prouvé : carte du monde** (spec 017, lot 1), `71aaa5a`. `cargo test -p core_sim` et dix graines verts. Page : [carte-du-monde.md](../systemes/carte-du-monde.md) ; images : `out/essaim/dir-monde/planete/images/`. Branchée dans le ruban (`--world=open`, `76b7692`). Pas tenu : règles 8 et 12, `red_pit` en forêt tempérée (relevé de la spec 017). `cargo test --workspace` pas relancé.
 
+**De `dir-jeu` (23/12)** : pour vérifier au pas fin que les chemins garantis ne sont coupés par aucune paroi, `core_sim::slope::path::first_block(height: impl Fn(i64, i64) -> i64, line: &[[i64; 2]]) -> Option<[i64; 2]>`. Tout en millimètres ; rend le premier endroit infranchissable, montée ou aplomb de plus de 40° mesuré sur 1,5 m, ou `None`. Limites : [pentes.md](../systemes/pentes.md).
+
 **En cours : retouches du lot 1**, une étape = un commit, avant d'ouvrir le lot 3 (sol par biome). Consigne de l'agent (`sim-dev`, Opus) : `out/essaim/dir-monde/retouches/CONSIGNE.md` ; correctifs `etape-<n>.patch` et images au même endroit.
 
 1. **Fait** : seuils de la décision 116 dans la spec et les tests. Dix graines vertes, 80,5 à 81 % sous 20° (70 exigés), neuf liaisons sous 20°, détour de 7 % au plus. La carte n'a pas changé.

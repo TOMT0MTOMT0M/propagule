@@ -23,6 +23,7 @@ mod rng;
 pub mod rules;
 pub mod shore;
 pub mod sites;
+pub mod slope;
 pub mod trame;
 mod vec2;
 mod world;

@@ -6,6 +6,8 @@ Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `go
 
 **Fait** : règles des espèces du monde (E7.0, `fa9a2e9`, pas branchées ; tableau `out/studio/faune-deux-parties.md`) ; spec 021, la mare tirée (`cce8f8f`).
 
+**Commité, pas branché : règle de pente et élan** (décisions 117 et 118, `core_sim::slope`). Preuve : `cargo test -p core_sim`, 133 tests verts, 2 ignorés dans `planet.rs` ; clippy propre ; relu par moi, sans `reviewer`. Rien d'essayé en jeu. Branchement demandé à `dir-technique` dans `pont.md`, dernière ligne ; page [pentes.md](../systemes/pentes.md). À faire une fois branché : regarder la créature au pied d'une paroi, régler `coast` manette en main, revoir la Coureuse et les repas (l'arrêt est plus long).
+
 **Commité, pas branché** : spec 021, morceau 1, `core_sim::pond` (`Pond::draw`, `Pond::furnish`) et contours variés dans `creature_core`. Preuve : tests de `core_sim`, `creature_core`, `server` et `godot_bridge`, clippy ; relu par moi, sans `reviewer`. Le jeu garde la mare fixe. **L'équilibre n'est pas mesuré** : rien ne dit encore que la phase garde sa durée et ses morts.
 
 **Prochaine étape**, dans l'ordre :
