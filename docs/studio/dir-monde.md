@@ -6,6 +6,21 @@ Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, fin du s
 
 ## État
 
+**Arrêt du 23/12, 2 h 45, avant vidage : aucun agent, aucune fenêtre, rien de non commité dans le périmètre. Une session neuve repart d'ici.** Patchs, mesures et images sont dans `out/essaim/dir-monde/` (hors git, à ne pas effacer) : `sol/`, `herbe/`, `objectif/tree`.
+
+*Commités :*
+- `bad8e79` **sol dessiné en dernier** : prépasse 5,89 → 4,45 ms en « élevé » (quatre points fixes, carte au calme, `sol/mesures/ab3.log`), image identique (`sol/images/lot8-low_streets-rocher.png`).
+- `e1124f4` **litière hors de la passe de mouvement** : − 0,5 à − 0,7 ms de carte en « ultra » (passage bruité : − 0,4), pas de chiffre par passe ni en « élevé ». Image à temps figé au bruit près (`herbe/images/litiere-paire.png`). Dans `litiere-marche.png` le scarabée manque sur la rangée du bas : les deux suites sont filmées à des heures de jeu différentes et il marche ; ce n'est pas un défaut.
+
+*Prêts en patch, dans cet ordre :*
+1. `sol/hexagones-a-normales-des-gagnantes.patch` (`tiling.gdshaderinc`) : − 0,5 ms de prépasse mesuré. **Manque la paire d'images** (sol et roches : `solid.gdshader` lit le même fichier), puis `verify-commit.sh`. Le patch « b » est la solution de rechange ; « a » et « b » ensemble perdent.
+2. `herbe/B-vent-wx-time.patch` : vent par horloge globale pour l'herbe lointaine, environ − 0,6 ms en « ultra » avec `sweep` et `far`. **Sans gain tant que `cover.gd` (`dir-jeu`) ne donne pas `grass_far.gdshader` à ces familles** ; retiré de l'arbre commun en attendant. Code demandé : (a) `var GRASS_FAR: Shader = load("res://landscape/shaders/grass_far.gdshader")` ; (b) rosée : `if material.shader in [GRASS, GRASS_FAR]:` ; (c) dans `_apply`, avant ce même test : `if bed.of == "sweep" or bed.of == "far": material.shader = GRASS_FAR if not bed.lead and fade.x >= 17.0 else GRASS`. `snow/neves.gd` (l. 92) doit aussi accepter `grass_far`. En « élevé », `far` commence vers 14 m : le seuil l'exclut et il ne resterait que 0,1 à 0,2 ms ; filmer une suite en « élevé » avant de l'abaisser. Ne pas brancher `grass_shade` (gain annulé au ras du sol, non expliqué).
+3. `sol/*-NON-MESURE.patch` : pistes jamais compilées.
+
+*À ne pas refaire :* toute l'herbe sur l'horloge globale (les brins proches s'émiettent, `herbe/images/proche-emiette.png`) ; lire les prises d'hexagone une à une (perd 0,37 ms en opaque) ; sauter des lectures dans le relief par parallaxe. *Postes du sol qui restent* (prépasse + opaque, `sol/mesures/ab5.log`) : hexagones 1,7 ms, vues de côté 1,2, parallaxe 1,1, roche nue 0,5.
+
+*Ensuite :* effets d'objectif (ci-dessous) ; `landscape/obstacles.gd` (décision 91) ; pluie sous le toit du gîte (« Demandes reçues ») ; semis de `godot/props/`.
+
 **Effets d'objectif (spec 016) : dosage `tout4` jugé « à corriger », rien de commité.** Tout le code est dans l'arbre `out/essaim/dir-monde/objectif/tree` (hors git, à ne pas effacer) : `landscape/lens.gd`, `landscape/optics.gd`, `landscape_proof.gd`, `grade.gd`, `shaders/grade.gdshader`, `bench.gd`, fiche `docs/references/objectif.md`, pages `docs/monde/`. Paires : `out/essaim/dir-monde/objectif/tout4/paires/`. Demandes du producteur tenues à l'arrêt (flou du fond, reflets, contraste), créature nette. Avant commit :
 1. `FRINGE` de 0,0015 à 0,0009 dans `grade.gd` (écart rouge-bleu de 3,2 px au coin, 2 au plus dans la spec) ; aligner `docs/monde/effets-d-objectif.md`.
 2. Refaire les paires en « élevé » : d'après le `juge`, le journal de `tout4` dit `quality ultra`, contrairement au rapport de l'agent. La carte de mouvement y est plus petite : regarder les franges autour de la créature.
