@@ -32,6 +32,16 @@ Un lot à la fois par agent, fini avant le suivant (définition de « fini » : 
 | `dir-creatures` | 1) Finir manger et boire (pose, instants d'animation pour le son). 2) Rayons du sol partis de plus haut : plus personne sous la montagne. 3) Squelette choisi par le joueur : queue, appuis, jambes. | Zones pour placer yeux et bouche, silhouettes de la faune du monde vivant, ailes contre une pente raide, puis `reste-a-faire.md`. |
 | `dir-son` | Rien de nouveau à composer tant que Tom n'a pas écouté. Accompagner `dir-jeu` pour le branchement des cinq sons (niveaux dans le mélange, mesurés), refaire la pelote, ranger ses scripts de mesure dans le dépôt. | Petits objets supplémentaires pour `dir-monde`, sur demande. |
 
+## Quota : faire compter chaque tour
+
+Au départ (23/12, 4 h 15), le quota de la semaine est utilisé à 78 % et se remet à zéro le 24 décembre à 18 h. La fenêtre de cinq heures repart de zéro jusqu'à 9 h 10. Une coupure peut donc arriver à tout moment. En conséquence, pour cette session :
+
+- **Deux agents de code au plus par direction** (un pour `dir-son`), au lieu de trois.
+- **Sonnet dès que le code n'est pas difficile** (branchements, documents, petits objets, interface courante) ; Opus pour le Rust, les shaders du sol et de l'herbe, les collisions, la caméra, le squelette.
+- **Les lignes courtes d'abord** : c'est là que chaque tour rapporte le plus.
+- **Commit à chaque lot fini, correctif déposé à chaque étape** : une coupure ne doit rien perdre.
+- Une direction ne relit pas ce qu'elle a déjà lu, et n'écrit au producteur que sa ligne par lot.
+
 ## Points d'étape
 
 Toutes les deux heures environ, à l'heure donnée par le producteur. Chaque direction finit son lot, met « Reprise à neuf » à jour, ne lance rien. `dir-technique` donne le verdict de la ronde, la version jouable figée et, au premier point, la mesure au calme. Le producteur met à jour `docs/CHECKLIST.md` et `reste-a-faire.md`, montre à Tom, tranche.
