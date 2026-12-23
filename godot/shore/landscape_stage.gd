@@ -11,6 +11,9 @@ const DENSE := 0.72
 const SPILL := 0.3
 const POST := 2.0
 
+## Le temps de placer la caméra : `clear_of` ignore les solides dont le dessus est plus bas.
+var sight_floor := -INF
+
 ## Emprises rondes du gîte (x, z, rayon), une quinzaine au plus.
 var _blocks: Array[Vector3] = []
 var _trees := PackedVector2Array()
@@ -167,6 +170,8 @@ func clear_of(at: Vector2, radius: float) -> Vector2:
 		solids.sort_custom(func(a: RefCounted, b: RefCounted) -> bool: return a.id < b.id)
 	var rounds := PackedVector3Array()
 	for solid: RefCounted in solids:
+		if solid.top < sight_floor:
+			continue
 		if solid.circles.is_empty() and solid.top - solid.base > POST and solid.hollow <= 0.0:
 			rounds.append(Vector3(solid.at.x, solid.at.y, solid.half.x))
 		else:

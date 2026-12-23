@@ -32,6 +32,8 @@ var _deepest := 0.0
 var _emptiest := 0.0
 var _jolt := 0.0
 var _ticks := 0
+## Les dernières images d'une sortie, imprimées si elle échoue.
+var _trail := PackedStringArray()
 
 
 func _init() -> void:
@@ -51,6 +53,7 @@ func _run() -> void:
 		else:
 			await _trials()
 			await _home()
+			await _leaps()
 	print("WALK: %s" % ("PASS" if _failed == 0 else "FAIL (%d)" % _failed))
 	quit(0 if _failed == 0 else 1)
 
@@ -301,6 +304,45 @@ func _home() -> void:
 	_expect(out > 3.0, "on ne ressort pas du gîte")
 
 
+## Trop haut pour monter en marchant, à portée d'un saut : on y retombe dessus.
+func _leaps() -> void:
+	var player: Node3D = _stage.player
+	var walk: RefCounted = _stage.solids.walk_of(player)
+	var tried := 0
+	var landed := 0
+	for solid: Obstacles.Solid in _stage.land._remains.obstacles.all():
+		if tried >= 6 or solid.flat < 0.5 or solid.hollow > 0.0 or solid.reach < 0.5:
+			continue
+		var line := _approach(solid, 2.5, 0.0)
+		if line.is_empty() or _case(solid, line[1]) != Rule.Case.STOPPED:
+			continue
+		var way: Vector2 = line[1]
+		var rim := Rule.across(solid, way) * 0.5
+		var foot: Vector2 = solid.at - way * rim
+		var high: float = solid.top - _stage.land.ground.height(foot.x, foot.y)
+		if high > (walk.hip + walk.leap * 0.7) * walk.reach:
+			continue
+		tried += 1
+		player.move_to(line[0], atan2(way.x, way.y))
+		_stage.hunter.move_to(_stage._lair, 0.0)
+		_hand.wish = way
+		_hand.run = true
+		var top := 0.0
+		for k in 150:
+			var left: float = (solid.at - player.motor.position).dot(way) - rim
+			_hand.jump = left < 1.5 and left > 0.3
+			await _advance()
+			_watch()
+			top = maxf(top, _stage.solids.lift(player))
+			if left < -rim:
+				_hand.wish = Vector2.ZERO
+		_hand.jump = false
+		_hand.run = false
+		landed += int(top > high * 0.6)
+		print("   saut sur %s haut %.2f : porté à %.2f" % [solid.kind, high, top])
+	print("sauts : %d réussis sur %d" % [landed, tried])
+
+
 ## Lance le corps droit devant, puis le fait repartir en arrière.
 func _charge(solid: Obstacles.Solid, from: Vector2, way: Vector2, fast: bool) -> int:
 	var player: Node3D = _stage.player
@@ -380,16 +422,37 @@ func _charge(solid: Obstacles.Solid, from: Vector2, way: Vector2, fast: bool) ->
 	var stop: Vector2 = player.motor.position
 	_hand.run = false
 	var far := 0.0
+	_trail.clear()
 	for turn: float in [PI, PI * 0.5, -PI * 0.5]:
 		_hand.wish = way.rotated(turn)
 		for k in 200:
 			await _advance()
 			_watch()
 			far = maxf(far, stop.distance_to(player.motor.position))
+			var seen: RefCounted = _stage.solids.walk_of(player)
+			_trail.append(
+				(
+					"%d %s cap %.2f v %.2f sol %.2f tenus %s par %s cible %s obtenu %s vœu %.2f"
+					% [
+						k,
+						player.motor.position,
+						player.motor.heading,
+						player.motor.speed,
+						player.motor.height,
+						seen.held,
+						"-" if seen.by == null else "%d" % seen.by.id,
+						seen.aim,
+						seen.clear,
+						player.wish_speed
+					]
+				)
+			)
 			if far > 0.8:
 				break
 		if far > 0.4:
 			break
+		for line in _trail.slice(-24):
+			print("     " + line)
 		var walk: RefCounted = _stage.solids.walk_of(player)
 		var what := (
 			"rien"
@@ -565,6 +628,7 @@ func _portrait(kind: int) -> void:
 	var way: Vector2 = line[1]
 	player.move_to(line[0], atan2(way.x, way.y))
 	_stage.hunter.move_to(_stage._lair, 0.0)
+	_stage._camera.face(player.motor.heading)
 	_hand.run = false
 	for k in 400:
 		var left: float = (best.at - player.motor.position).dot(way)
@@ -598,11 +662,17 @@ func _portrait(kind: int) -> void:
 		)
 	)
 	for view: Array in [
-		["profil", side], ["biais", (side - Vector3(way.x, 0.0, way.y)).normalized()]
+		["jeu", Vector3.ZERO],
+		["profil", side],
+		["biais", (side - Vector3(way.x, 0.0, way.y)).normalized()]
 	]:
 		var eye: Vector3 = middle + view[1] * hip * 3.6 + Vector3.UP * hip * 1.3
 		eye.y = maxf(eye.y, _stage.land.ground.height(eye.x, eye.z) + 0.25)
 		for k in 25:
+			# La caméra du jeu, telle qu'elle s'est posée.
+			if view[1] == Vector3.ZERO:
+				await process_frame
+				continue
 			camera.global_transform = Transform3D(Basis.IDENTITY, eye).looking_at(
 				middle - Vector3.UP * hip * 0.4
 			)

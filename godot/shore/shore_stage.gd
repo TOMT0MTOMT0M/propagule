@@ -862,7 +862,10 @@ func _advance(delta: float) -> void:
 		_sunrise = minf(_sunrise + delta / SUNRISE_SECONDS, 1.0)
 	_light.apply(now["hour"], _sunrise)
 	den.daylight(_light.night)
+	# Ce que le corps domine n'arrête pas l'œil : monté sur un bloc, la vue reste derrière lui.
+	land.sight_floor = player.motor.height + player.plan.hip_height * ObstacleWalk.Rule.STRIDE
 	_move_camera(delta)
+	land.sight_floor = -INF
 	_water.watch(delta, _light.night)
 	_feel.follow(delta)
 	_show(delta)

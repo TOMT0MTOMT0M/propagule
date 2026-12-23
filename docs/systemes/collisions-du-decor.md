@@ -111,6 +111,7 @@ Le corps se mesure sur son plan (`body_plan.gd`) : hanche, longueur du museau à
 | Cas acquis | un solide entamé garde son cas jusqu'à 1,25 fois sa limite : pas d'hésitation au bord |
 | Chasseurs | ils longent ce qui les arrête, toujours du même côté pendant 2 s ; l'Affût, placé par la règle, est montré à côté de la pierre qu'elle traverse |
 | Petites bêtes | même table à leur taille : promenade choisie libre, fuite déviée le long de l'obstacle |
+| Caméra | `sight_floor` : ce que le corps domine n'arrête plus l'œil, la vue reste derrière un corps monté sur un bloc |
 | Petits | posés à une place dégagée ; ils ne marchent pas |
 
 La hauteur d'un saut est comptée au-dessus du sol connu ; en vol porté, à la nage et sous l'eau, tout solide dont le dessus est sous les pieds est ignoré.

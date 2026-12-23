@@ -575,8 +575,8 @@ func _surface(solid: Obstacles.Solid) -> PackedVector3Array:
 	out.clear()
 	var foot := solid.base - 0.05
 	var side := solid.axis.orthogonal()
-	for ring: float in [0.0, 0.35, 0.6, 0.8, 0.92, 0.985]:
-		var count := 1 if ring == 0.0 else 14
+	for ring: float in [0.0, 0.5, 0.8, 0.985]:
+		var count := 1 if ring == 0.0 else 10
 		for k in count:
 			var way := Vector2.from_angle(TAU * (k + ring) / count) * ring * solid.half
 			var flat := solid.at + solid.axis * way.x + side * way.y
