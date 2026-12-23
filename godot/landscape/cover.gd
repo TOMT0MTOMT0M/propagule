@@ -349,7 +349,7 @@ func _footprints(den: Node3D) -> void:
 			continue
 		for child in home.get_children():
 			var node := child as MeshInstance3D
-			if node != null and node.mesh in stones and not node.is_queued_for_deletion():
+			if node != null and node.mesh is ArrayMesh and node.mesh in stones and not node.is_queued_for_deletion():
 				_press_stone(mask, node, node.mesh in remains.pieces)
 	if den != null:
 		_press_den(mask, den)
