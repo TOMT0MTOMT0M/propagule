@@ -31,17 +31,28 @@ func read() -> Dictionary:
 
 func write(data: Dictionary) -> void:
 	var body := JSON.stringify(data)
+	var head := HEADER + body.sha256_text() + "\n"
+	if _holds(head, body):
+		return
 	var temp := path + ".tmp"
 	var file := FileAccess.open(temp, FileAccess.WRITE)
 	if file == null:
 		push_warning("SAVE: cannot write %s" % temp)
 		return
-	file.store_string(HEADER + body.sha256_text() + "\n" + body)
+	file.store_string(head + body)
 	file.close()
 	if FileAccess.file_exists(path):
 		DirAccess.copy_absolute(path, path + ".bak")
 	DirAccess.rename_absolute(temp, path)
 	print("SAVE: %s, %d bytes" % [data["age"], body.length()])
+
+
+## Le fichier porte-t-il déjà ce contenu ? Récrire la même chose effacerait la copie d'avant.
+func _holds(head: String, body: String) -> bool:
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null or file.get_length() != head.length() + body.to_utf8_buffer().size():
+		return false
+	return file.get_buffer(head.length()).get_string_from_ascii() == head
 
 
 static func pack(bytes: PackedByteArray) -> String:

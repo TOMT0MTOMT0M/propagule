@@ -13,6 +13,7 @@ Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effa
 | Sillage en V, ombre floue, `wake_sound.gd` | `4755f69` | `HEADLESS-CHECK: PASS` | `juge` 6,5/10, à corriger : le V se défait en virage, l'ombre se confond avec les creux noirs |
 | Vue de l'intérieur du gîte (`den_room.gd`) | `974f9a3` | `SHORE-CHECK: PASS` | `juge` 5,5/10, à corriger : créature trop sombre, vue plongeante au marais, dessous du toit plat ; nuit et aube pas prouvées |
 | À-coups 2 et 3 de `dir-technique` (`game/loading.gd`) | `a310b07` | `HEADLESS-CHECK: PASS`, `SHORE-CHECK: PASS` 36 s | gain pas mesuré |
+| Sauvegarde non récrite si rien n'a changé, nœud orphelin de la Strate libéré, `ebb_film.gdshader` retiré | « Save: skip… » | essai à part : copie `.bak` gardée, fichier abîmé ou absent récrit ; plus de `Node2D` orphelin à la fermeture | trois objets `RefCounted` restent, cause inconnue |
 
 Chaque numéro change si la branche est reportée : se fier au titre.
 
@@ -41,8 +42,7 @@ Chaque numéro change si la branche est reportée : se fier au titre.
 4. Seconde passe du sillage et du gîte (verdicts ci-dessus).
 5. Placer yeux et bouche ; attend les zones (`dir-creatures`) et `TrameSim.spots`.
 6. Premier plouf (403 ms) : appeler `warm_splash` dans `_step_warmup` dès que `dir-monde` l'a écrit.
-7. Sauvegarde récrite à l'identique, nœud orphelin de l'écran Strate à la fermeture, `ebb_film.gdshader` à retirer.
-8. Monde vivant, tranche 2, puis `reste-a-faire.md`.
+7. Monde vivant, tranche 2, puis `reste-a-faire.md`.
 
 **À `dir-monde`, vu au gîte** : voûte percée d'éclats de ciel, mousse étirée, souche plate au plafond (essayer dans `shelter.gd` `roots()` : `Vector3.UP * 1.95 - mouth * 0.42`), pluie et ronds sous le toit, glace trop lumineuse. Images : `out/essaim/dir-jeu/etiage/gite/final-*`.
 

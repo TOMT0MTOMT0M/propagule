@@ -81,6 +81,12 @@ func _init(tracker: Tracker) -> void:
 	hide()
 
 
+## La parure n'entre dans la scène qu'avec la cellule vivante : sinon, on la libère avec soi.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and is_instance_valid(_worn) and not _worn.is_inside_tree():
+		_worn.free()
+
+
 func _ready() -> void:
 	# Plein cadre : le fond s'assombrit et arrête les clics.
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
