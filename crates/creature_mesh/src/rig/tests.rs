@@ -436,3 +436,41 @@ fn drawn_bodies_reach_without_losing_a_bone() {
         });
     }
 }
+
+/// Une colline à 65° au-dessus d'un plan d'eau qui passe dessous, montée puis descendue au sprint,
+/// à 60 et à 20 images par seconde : tout pied posé l'est sur la colline, le bassin
+/// reste au-dessus.
+#[test]
+fn feet_never_reach_the_water_under_a_steep_hill() {
+    let hill = |z: f32| (20.0 - (z - 14.0).abs() * 2.14).max(1.0);
+    let ground = &mut |from: Vec3, to: Vec3| {
+        let hit = [hill(from.z), 0.0].into_iter();
+        let mut hit = hit.filter(|y| (to.y..=from.y).contains(y));
+        Some((Vec3::new(from.x, hit.next()?, from.z), Vec3::Y))
+    };
+    let whim = &mut Glance::default;
+    for recipe in samples() {
+        for step in [STEP, 0.05] {
+            let mut rig = rig_of(&recipe).unwrap();
+            let mut motion = Motion {
+                speed: 9.0,
+                breath: 1.0,
+                ..Motion::default()
+            };
+            motion.height = f64::from(hill(0.0));
+            rig.reset(&motion, ground);
+            while motion.position[1] < 28.0 {
+                motion.floor_height = f64::from(hill(motion.position[1]));
+                motion.height = motion.floor_height;
+                motion.position[1] += (motion.speed * step) as f32;
+                rig.advance(&motion, step, None, ground, whim);
+                for foot in rig.feet().iter().filter(|foot| foot.planted) {
+                    let gap = foot.spot.y - hill(foot.spot.z);
+                    assert!(gap.abs() < 0.03, "{gap} m at {}", foot.spot);
+                }
+                let hips = rig.pose()[rig.plan().trunk[0]].origin;
+                assert!(hips.y > hill(hips.z), "hips at {hips}");
+            }
+        }
+    }
+}

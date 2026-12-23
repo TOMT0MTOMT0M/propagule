@@ -129,9 +129,10 @@ func _feel_ground(cloth: Cloth, space: PhysicsDirectSpaceState3D) -> void:
 	for k in cloth.rays * 2:
 		var row := (k / 2) * Cloth.ROWS + (Cloth.HINGE if k % 2 == 0 else Cloth.ROWS - 1)
 		var tip := cloth._aim[row] + cloth.origin
-		# Parti de la hauteur du dos : une branche au-dessus ne compte pas.
-		var from := Vector3(tip.x, maxf(tip.y, origin.y) + 0.1, tip.z)
-		var ray := PhysicsRayQueryParameters3D.create(from, tip + Vector3.DOWN * 2.0)
+		# D'au-dessus du relief (voir `Rig.CAST_REACH`) : le bout visé peut être déjà dessous.
+		var ray := PhysicsRayQueryParameters3D.create(
+			tip + Vector3.UP * Rig.CAST_REACH, tip + Vector3.DOWN * 2.0
+		)
 		var hit := space.intersect_ray(ray)
 		cloth.floors[k] = hit.position.y if hit else -INF
 

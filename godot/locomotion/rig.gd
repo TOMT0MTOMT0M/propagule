@@ -474,6 +474,7 @@ func advance(motor: Motor, delta: float) -> void:
 	_advance_supports(motor, delta)
 	Clock.mark(&"rig.supports")
 	_pose_spine(motor)
+	_clear_ground()
 	_relieve(motor, walking, delta)
 	Clock.mark(&"rig.spine")
 	# La tête avant les pattes : pour porter la bouche à sa cible, le tronc peut encore descendre.
@@ -1051,10 +1052,17 @@ func _shape_foot(foot: Foot, leg: Plan.Leg, phase: float, walking: bool, delta: 
 	foot.load = lerpf(foot.load, load, 1.0 - exp(-14.0 * delta))
 
 
+## Un rayon vers le sol part d'autant au-dessus du corps et finit d'autant au-dessous, en mètres :
+## plus que tout relief. Parti du corps, il commençait sous une pente raide et touchait le plan
+## d'eau ; trop court, il manquait la descente. En l'air, il s'arrête à portée de pattes. Un toit
+## solide sort du masque de ces rayons.
+const CAST_REACH := 100.0
+
+
 func _cast(foot: Foot, at: Vector3) -> void:
 	var top := _mean_height() if not _supports.is_empty() and _supports[0].height != 0.0 else 40.0
-	_ray.from = Vector3(at.x, top + plan.hip_height, at.z)
-	_ray.to = Vector3(at.x, top - 4.0 * plan.hip_height - (80.0 if top == 40.0 else 0.0), at.z)
+	_ray.from = Vector3(at.x, top + CAST_REACH, at.z)
+	_ray.to = Vector3(at.x, top - (4.0 * plan.hip_height if _flying else CAST_REACH), at.z)
 	var hit := space.intersect_ray(_ray)
 	if trace:
 		trace.cast(_ray.from, _ray.to, hit)
@@ -1315,6 +1323,20 @@ func _pose_spine(motor: Motor) -> void:
 	goal += Basis(Vector3.UP, motor.heading) * Vector3(sway, 0, 0)
 	for i in plan.trunk:
 		pose[i].origin += goal - middle
+
+
+## Le bassin ne passe jamais sous le relief : lancé dans une pente raide ou contre une marche, le
+## corps suit ses pieds avec un temps de retard.
+func _clear_ground() -> void:
+	if _flying:
+		return
+	var hips := pose[plan.trunk[0]].origin
+	var under := Foot.new()
+	_cast(under, hips)
+	var lift := under.goal.y + 0.1 * plan.hip_height - hips.y
+	if lift > 0.0:
+		for i in plan.trunk:
+			pose[i].origin.y += lift
 
 
 ## Avant la première image calculée, tout ce que porte la colonne est à sa place de repos : un corps

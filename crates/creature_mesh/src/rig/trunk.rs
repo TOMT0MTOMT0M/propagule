@@ -3,7 +3,7 @@
 use super::gait::GRAVITY;
 use super::legs::{ankle, ball};
 use super::math::*;
-use super::{quickened, Air, BodyPlan, Frame, Leg, Motion, Rig};
+use super::{quickened, Air, BodyPlan, Frame, Ground, Leg, Motion, Rig};
 use fast_surface_nets::glam::{Vec2, Vec3};
 use std::f64::consts::TAU;
 
@@ -254,6 +254,22 @@ impl Rig {
         goal += about_up(motion.heading) * vec3(sway, 0.0, 0.0);
         for &i in &plan.trunk {
             self.pose[i].origin += goal - middle;
+        }
+    }
+
+    /// Le bassin ne passe jamais sous le relief : lancé dans une pente raide ou contre une marche,
+    /// le corps suit ses pieds avec un temps de retard.
+    pub(super) fn clear_ground(&mut self, plan: &BodyPlan, ground: &mut Ground) {
+        if self.flying {
+            return;
+        }
+        let hips = self.pose[plan.trunk[0]].origin;
+        let (under, _) = self.cast(plan, hips, ground);
+        let lift = f64::from(under.y) + 0.1 * plan.hip_height - f64::from(hips.y);
+        if lift > 0.0 {
+            for &i in &plan.trunk {
+                self.pose[i].origin.y += lift as f32;
+            }
         }
     }
 

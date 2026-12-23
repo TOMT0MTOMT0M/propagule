@@ -351,6 +351,7 @@ impl Rig {
         self.advance_feet(plan, motion, walking, delta, ground);
         self.advance_supports(plan, motion, delta);
         self.pose_spine(plan, motion);
+        self.clear_ground(plan, ground);
         self.relieve(plan, motion, walking, delta);
         // La tête avant les pattes : pour porter la bouche à sa cible, le tronc peut encore
         // descendre.

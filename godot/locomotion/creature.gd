@@ -554,13 +554,38 @@ func _on_some_screen(middle: Vector3) -> bool:
 
 ## Le sol que la simulation connaît sous le corps ; elle en a besoin pour finir un saut.
 func _floor_under(at: Vector2) -> float:
-	# En vol, le relief peut monter plus vite que le corps : on le cherche de plus haut.
-	var top := rig.pose[0].origin.y + plan.hip_height + (3.0 if motor.flying else 0.0)
-	var from := Vector3(at.x, top, at.y)
-	_ray.from = from
+	# D'au-dessus du relief (voir `Rig.CAST_REACH`). Sous l'eau, du corps : le plan qui porte les
+	# nageurs est au-dessus de lui, et c'est le fond qui compte.
+	var from := Vector3(at.x, rig.pose[0].origin.y, at.y)
 	_ray.to = from + Vector3.DOWN * 400.0
+	from.y += plan.hip_height if motor.under else Rig.CAST_REACH
+	_ray.from = from
 	var hit := get_world_3d().direct_space_state.intersect_ray(_ray)
-	return hit.position.y if hit else motor.floor_height
+	if not hit:
+		return motor.floor_height
+	var ground: float = hit.position.y
+	if motor.air != Motor.Air.FLIGHT and not (motor.swimming or motor.under):
+		# Plus bas que ce qu'une pente de 65° explique : le corps est dessous.
+		var behind := Vector2(rig.pose[0].origin.x, rig.pose[0].origin.z).distance_to(at)
+		if rig.pose[0].origin.y < ground - plan.hip_height - 2.2 * behind:
+			_surface()
+	return ground
+
+
+## Repose tout de suite sur le relief un corps passé dessous : ses pieds, déjà posés, y resteraient
+## jusqu'à leur prochain pas. Le mouvement continue, il n'y a ni chute ni arrêt.
+func _surface() -> void:
+	var fresh := Rig.new()
+	for link: Dictionary in rig.footfall.get_connections():
+		fresh.footfall.connect(link["callable"])
+	fresh.flesh = rig.flesh
+	fresh.trace = rig.trace
+	fresh.look_target = rig.look_target
+	fresh.drive = rig.drive
+	rig = fresh
+	rig.setup(plan, motor, get_world_3d().direct_space_state)
+	_fit_mouth()
+	_veils.rebind(rig)
 
 
 ## Ce qu'une caméra ou un son a besoin de savoir du déplacement. `mode` : « ground », « jump »,

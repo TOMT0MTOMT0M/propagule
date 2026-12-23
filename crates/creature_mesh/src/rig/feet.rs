@@ -144,6 +144,10 @@ fn rest_window(plan: &BodyPlan) -> f64 {
     rest_step(plan) * (plan.legs.len() + 1) as f64
 }
 
+/// Un rayon vers le sol part d'autant au-dessus du corps et finit d'autant au-dessous, en mètres :
+/// plus que tout relief. En l'air, il s'arrête à portée de pattes. Même valeur dans `rig.gd`.
+const CAST_REACH: f64 = 100.0;
+
 impl Rig {
     /// Où la patte voudrait se poser, `ahead` secondes plus tard, pour un appui de durée
     /// `stance`.
@@ -175,9 +179,13 @@ impl Rig {
     pub(super) fn cast(&self, plan: &BodyPlan, at: Vec3, ground: &mut Ground) -> (Vec3, Vec3) {
         let set = self.supports.first().is_some_and(|s| s.height != 0.0);
         let top = if set { self.mean_height() } else { 40.0 };
-        let deep = if top == 40.0 { 80.0 } else { 0.0 };
-        let from = Vec3::new(at.x, (top + plan.hip_height) as f32, at.z);
-        let to = Vec3::new(at.x, (top - 4.0 * plan.hip_height - deep) as f32, at.z);
+        let from = Vec3::new(at.x, (top + CAST_REACH) as f32, at.z);
+        let deep = if self.flying {
+            4.0 * plan.hip_height
+        } else {
+            CAST_REACH
+        };
+        let to = Vec3::new(at.x, (top - deep) as f32, at.z);
         match ground(from, to) {
             // Un rayon parti de l'intérieur d'un volume rend une normale nulle : on la remplace.
             Some((point, normal)) if normal.length_squared() > 0.5 => (point, normal),
