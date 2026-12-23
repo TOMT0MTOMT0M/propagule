@@ -54,6 +54,12 @@ void vertex() {
 		cover *= 1.0 - texture(glades, uv).r;
 		cover *= 1.0 - textureLod(footprint, uv, 0.0).r;
 		float size = seen.y;
+		if (niche > 0.5) {
+			// Le tapis bas est plus court que la neige : il passe dessous, il ne la porte pas.
+			vec3 foot = vec3(o.x, a.x, o.z);
+			float flat_up = normalize(vec3(-b.x, 1.0, -b.y)).y;
+			size *= 1.0 - smoothstep(0.25, 0.65, max(frost_at(foot, flat_up), snow_cover(foot, flat_up)));
+		}
 		seen = vec2(1.0);
 		if (rnd.x > cover || size < 0.02) {
 			VERTEX = o - vec3(0.0, 500.0, 0.0);
@@ -109,7 +115,13 @@ void fragment() {
 	NORMAL = normalize(round_n + vec3(n.xy * 2.0 - 1.0, 0.0) * 0.55);
 	// Une part de la lumière du ciel traverse le limbe.
 	EMISSION = ALBEDO * vec3(0.055, 0.070, 0.095) * n.a * lit * (1.0 - 0.5 * wx_cloud);
-	float white = max(frost_at((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y * 0.3 + 0.62), snow_cover((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y + 0.1));
+	vec3 world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
+	float white = max(frost_at(world, up * 0.3 + 0.62), snow_cover(world, up + 0.1));
+	if (scatter) {
+		// Sur une petite feuille la neige tient en grains : le vert reste visible, jamais un aplat.
+		white *= 0.75 * smoothstep(0.25, 0.70, wx_grain(world.xz * 90.0) * 0.6 + wx_grain(world.xz * 23.0) * 0.4);
+	}
 	ALBEDO = mix(ALBEDO, SNOW_TINT, white);
 	BACKLIGHT *= 1.0 - white;
 	AO = open;

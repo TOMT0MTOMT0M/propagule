@@ -39,6 +39,10 @@ Plaques en relief bâties par pavés de 24 m autour du joueur (un par image, aff
 
 Le terrain ne peint pas ce givre (son matériau ne reçoit pas les valeurs du lieu) : les anciennes taches dentelées étaient les plantes rases blanchies. `neves.gd` met donc `site_frost` à 0 sur les matériaux `foliage` et `grass` au lancement. Les rochers et les troncs gardent leur givre.
 
+**Tapis bas (23/12)** : dans `foliage.gdshader`, les plantes rases disparaissent sous la neige ou le givre du sol, et les petites feuilles semées ne portent plus que des grains de neige (75 % au plus). Fini les plaques blanches découpées. Vu sur `vue.sh` et la planche, qui n'ont pas les névés ; dans le jeu, `neves.gd` coupe le givre du feuillage, seule la neige tombée y joue.
+
+**À revoir (`dir-monde`)** : depuis `a048997`, le sol reçoit les valeurs du lieu, donc aussi `site_frost`, que `neves.gd` ne remet pas à 0 sur lui : le sol des lieux froids blanchit d'un tenant, mare comprise. La phrase « le terrain ne peint pas ce givre » n'est plus vraie.
+
 | Constante de `neves.gd` | Effet |
 |---|---|
 | seuil `1.05 - frost * 0.8` | abondance des plaques |
