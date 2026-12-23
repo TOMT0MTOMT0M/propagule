@@ -6,6 +6,13 @@ Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, fin du s
 
 ## État
 
+**Nuit du 23/12, 1 h 30 : trois agents `render-dev` (Opus) en cours, une session neuve attend leurs rapports ou reprend d'ici.** Plan : `docs/studio/nuit-2212.md` (preuve d'un lot = `scripts/verify-commit.sh` + capture regardée ; parcours complet à la ronde de `dir-technique`).
+- Agent « herbe » : sortir l'herbe de la passe de mouvement (4,95 ms) sans perdre le vent ni créer de traînées ; n'écrit pas dans `cover.gd`.
+- Agent « sol » : double calcul par pixel de `terrain.gdshader` (prépasse 2,7 ms + couleur 2,5 ms), mesure par variantes puis lots.
+- Agent « objectif » : spec `docs/specs/016-effets-d-objectif.md`, un effet par commit, paires dans `out/essaim/dir-monde/objectif/`.
+- Fait par la direction : lots herbe `a1d5362` et `bbde11d` retirés (`grass.gdshader` revenu à `87ad8fe`, parti dans `e030d06`) ; spec 016 écrite (`d080cf6`).
+- **Reste, part des retours de Tom** : collisions du décor (spec 014, avec `dir-jeu`) — le monde doit fournir pour chaque objet (pierres, restes, reliefs, souches, gîtes) une forme simple et sa hauteur, et la règle « enjamber / monter / être arrêté » selon la taille de l'espèce ; non commencé.
+
 **Reprise du 22/12 à 23 h (après la coupure).** Le lot 5 (`503acc6`, tuiles triées) a été annulé par le producteur (`45d8812` : erreur `meta 'tile'` à chaque image sur la rive) ; `cover.gd` passe à `dir-jeu` pour cette passe. Règle : tout lot qui touche ce que la rive charge passe `bash scripts/tour.sh` (0 erreur) avant commit, hors des mesures de `dir-technique` (attendre `out/studio/perf.lock`, le parcours aussi).
 - `bbde11d` **Lot 6, herbe : zones de teinte cuites** : `landscape/tone_bake.gd` cuit une fois sur la carte graphique `tone_zones`, les plaques roussies du pré et les plaques d'échelle du sol dans une carte 2048² de la zone jouable (r, g, b, a) ; `ground.gd:bind` la donne à toute matière ; `grass.gdshader` y lit une fois au lieu de six bruits par sommet, et saute teinte, neige et givre dans les passes d'ombre (`IN_SHADOW_PASS`, lisible dans `vertex()` en 4.8). Aucun moyen trouvé de reconnaître la passe de profondeur dans un shader.
 - `6a3c5cd` **Lot 7, sol : mêmes zones lues par pixel** (`terrain.gdshader`, sol proche) : six bruits par pixel remplacés par la lecture de la carte, teinte lointaine du pré comprise. Paires identiques au bruit près (`sol-soir/t2-avant` contre `t2-apres2`, planches `optim88/lot7-*.png`).
