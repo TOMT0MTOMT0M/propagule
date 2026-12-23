@@ -101,6 +101,9 @@ func _ready() -> void:
 	for argument in OS.get_cmdline_user_args():
 		var parts := argument.trim_prefix("--").split("=")
 		_options[parts[0]] = parts[1] if parts.size() > 1 else ""
+	if _options.get("world", "") == "open":
+		add_child(load("res://world/open_world.tscn").instantiate())
+		return
 	# Les réglages d'image sont appliqués par l'interface (`cell_ui.gd`).
 	DiskCache.purge_tmp()
 	if _options.has("shots"):

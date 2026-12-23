@@ -1,0 +1,243 @@
+extends Node3D
+## Le monde continu, premier lot : un corps qui court sur un sol nu, sans chargement ni bord
+## (spec 020, ADR 0005). Lancé par `--world=open`, à part du jeu : sa sauvegarde est `SAVE`, et rien
+## de la rive n'est modifié. Le corps, sa caméra et la lumière sont ceux de la rive.
+##
+## Arguments après `--` : `--seed=1`, `--at=<x>,<y>` (place, en mètres dans le monde),
+## `--ribbon=run|shots|check` (pilote de preuve, `ribbon_pilot.gd`), `--quality=0..3`.
+
+const Bindings := preload("res://ui/bindings.gd")
+const Controls := preload("res://shore/controls.gd")
+const Creature := preload("res://locomotion/creature.gd")
+const DayLight := preload("res://shore/day_light.gd")
+const Den := preload("res://shore/den.gd")
+const Looks := preload("res://creature/scripts/skin_presets.gd")
+const OpenLand := preload("res://world/open_land.gd")
+const Rebase := preload("res://world/rebase.gd")
+const RibbonPilot := preload("res://world/ribbon_pilot.gd")
+const ShoreCamera := preload("res://shore/shore_camera.gd")
+
+const SAVE := "user://partie-monde.sav"
+const SAVE_VERSION := 1
+const SAVE_EVERY := 45.0
+const STEP := OpenLand.OpenGround.STEP
+## Au-delà, l'origine se rapproche du joueur. Bien plus d'un demi-pas : pas d'aller-retour.
+const LEASH := 1024.0
+## La plaine d'essai du relief provisoire.
+const HOME := Vector2(32256.0, 16128.0)
+## Le corps de la rive sans voiles : aucun calcul de tissu ne garde de place à part.
+const FAMILY := 1
+const SKIN_SIZE := 0.44
+const NOWHERE := Vector2(1.0e7, 1.0e7)
+
+var land: OpenLand
+var player := Creature.new()
+var options := {}
+## Prêt à courir.
+var is_open := false
+## Recentrages faits, et durée du dernier (µs).
+var moves := 0
+var move_cost := 0
+
+var _camera: ShoreCamera
+var _den := Den.new()
+var _light: DayLight
+var _pilot: RibbonPilot
+var _seed := 1
+var _since_save := 0.0
+var _time := 0.0
+
+
+func _ready() -> void:
+	Controls.ensure()
+	Bindings.apply()
+	for argument in OS.get_cmdline_user_args():
+		var parts := argument.trim_prefix("--").split("=")
+		options[parts[0]] = parts[1] if parts.size() > 1 else ""
+	if options.has("ribbon"):
+		_pilot = RibbonPilot.new(self, options["ribbon"])
+		add_child(_pilot)
+	var saved := _read()
+	_seed = int(options.get("seed", saved.get("seed", 1)))
+	var look := Looks.walker(3 + FAMILY)
+	for key: String in Looks.SIZES:
+		if look["skin"].has(key):
+			look["skin"][key] *= SKIN_SIZE
+	player.grow(CreatureBody.sample(3 + FAMILY), look)
+	land = OpenLand.new()
+	land.world_seed = _seed
+	add_child(land)
+	var loader := BakeLoader.new()
+	loader.timings_path = "user://cache/timings_open.json"
+	add_child(loader)
+	land.build_steps(loader)
+	await loader.run()
+	loader.queue_free()
+	if land.is_blind():
+		print("OPEN WORLD: no compute device or no WorldGround, nothing to draw")
+		return
+	await _wake(saved)
+
+
+## Le corps naît sur un sol déjà là.
+func _wake(saved: Dictionary) -> void:
+	var at := HOME
+	var heading := PI * 0.5
+	if options.has("at"):
+		var parts: PackedStringArray = options["at"].split(",")
+		at = Vector2(float(parts[0]), float(parts[1]))
+	elif saved.has("x_mm"):
+		at = Vector2(float(saved["x_mm"]), float(saved["y_mm"])) / 1000.0
+		heading = float(saved["heading"])
+	if _pilot != null and not options.has("at"):
+		at = _pilot.START
+	var ground := land.ground
+	ground.anchor = Vector2i((at / STEP).round())
+	var local := at - Vector2(ground.anchor) * STEP
+	land.walker.camera.position = Vector3(local.x, 0.0, local.y)
+	var from := Time.get_ticks_msec()
+	while not ground.is_whole():
+		ground.follow(local, Vector2(sin(heading), cos(heading)), 0.0)
+		await get_tree().process_frame
+	print("OPEN WORLD: ground around %s in %d ms" % [at, Time.get_ticks_msec() - from])
+	var leg: float = player.body.capabilities()["leg_length"]
+	land.settle(leg, leg * 2.1)
+	while not player.is_grown():
+		await get_tree().process_frame
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_den.place = NOWHERE
+	_den.position = Vector3(NOWHERE.x, 0.0, NOWHERE.y)
+	_camera = ShoreCamera.new(land, _den)
+	add_child(player)
+	_camera.fit(player)
+	player.setup(local, heading)
+	land.trail.add_body(player)
+	# Le squelette du pont garde ses appuis en Rust et ne sait pas changer d'origine : celui de
+	# GDScript, le même calcul, se laisse décaler (`rebase.gd`).
+	player.rig._hiring = false
+	_camera.face(heading)
+	_light = DayLight.new(land)
+	_light.take_day()
+	is_open = true
+	print("OPEN WORLD: open, top speed %.1f m/s" % player.motor.top_speed)
+
+
+func _exit_tree() -> void:
+	_den.free()
+	if not player.is_inside_tree():
+		player.free()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_write()
+
+
+func _process(delta: float) -> void:
+	if not is_open:
+		return
+	var step := minf(delta, 1.0 / 25.0)
+	_time += step
+	_recentre()
+	_drive(step)
+	player.body.set_water(0.0)
+	player.advance(step)
+	_light.apply(0.0)
+	_camera.follow(step, player, false, false, _pilot != null, _time, 0.0)
+	land.ground.follow(player.motor.position, player.motor.forward() * player.motor.speed, step)
+	_since_save += delta
+	if _since_save > SAVE_EVERY:
+		_since_save = 0.0
+		_write()
+
+
+## Place du corps dans le monde, en millimètres entiers ; x croît sans fin vers l'est.
+func place_mm() -> Vector2i:
+	var at := player.motor.position
+	var anchor: Vector2i = land.ground.anchor
+	return anchor * int(STEP) * 1000 + Vector2i((at * 1000.0).round())
+
+
+## Rapproche l'origine d'un nombre entier de pas, avant tout calcul de cette image.
+func _recentre() -> void:
+	var at := player.motor.position
+	if maxf(absf(at.x), absf(at.y)) < LEASH:
+		return
+	var from := Time.get_ticks_usec()
+	var by := Vector2i((at / STEP).round())
+	shift_origin(by)
+	moves += 1
+	move_cost = Time.get_ticks_usec() - from
+
+
+## Le même décalage pour tout ce qui a une place : le corps, sa caméra, le décor.
+func shift_origin(by: Vector2i) -> void:
+	var shift := Vector3(by.x, 0.0, by.y) * STEP
+	var at := player.motor.position
+	var moved := Rebase.new(shift, Vector3(at.x, 0.0, at.y))
+	moved.apply(player)
+	player.position -= shift
+	player.body.shift_to(player.motor.position)
+	moved.apply(_camera)
+	land.recentre(by, moved)
+
+
+func _drive(delta: float) -> void:
+	if _pilot != null:
+		_pilot.drive(delta)
+		return
+	var stick := Controls.stick("swim_left", "swim_right", "swim_up", "swim_down", "dead_move", 1.2)
+	var ahead := Vector2(-sin(_camera.yaw), -cos(_camera.yaw))
+	var push := Vector2(cos(_camera.yaw), -sin(_camera.yaw)) * stick.x - ahead * stick.y
+	_camera.look_pad(delta)
+	var able := player.motor
+	var pace := lerpf(able.walk_speed, able.cruise_speed, 0.5)
+	if Input.is_action_pressed("creature_run"):
+		pace = able.top_speed
+	player.wish = push.limit_length(1.0)
+	player.wish_speed = pace * push.length()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_open or _pilot != null:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_camera.look_mouse(event.relative)
+	elif event is InputEventMouseButton and event.pressed:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_camera.zoom(0.9)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_camera.zoom(1.1)
+	elif event.is_action_pressed("ui_cancel"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event.is_action_pressed("creature_jump"):
+		player.jump()
+
+
+# --- Sauvegarde ---
+
+
+func _read() -> Dictionary:
+	if _pilot != null or not FileAccess.file_exists(SAVE):
+		return {}
+	var found: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+	if not found is Dictionary or int(found.get("version", 0)) != SAVE_VERSION:
+		return {}
+	return found
+
+
+func _write() -> void:
+	if not is_open or _pilot != null:
+		return
+	var at := place_mm()
+	var file := FileAccess.open(SAVE, FileAccess.WRITE)
+	if file == null:
+		push_error("OPEN WORLD: cannot write " + SAVE)
+		return
+	var kept := {
+		"version": SAVE_VERSION,
+		"seed": _seed,
+		"x_mm": at.x,
+		"y_mm": at.y,
+		"heading": player.motor.heading,
+	}
+	file.store_string(JSON.stringify(kept))

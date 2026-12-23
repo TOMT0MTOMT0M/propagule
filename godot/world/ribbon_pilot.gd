@@ -1,0 +1,302 @@
+extends Node
+## Pilote de preuve du ruban (spec 020) : le corps court droit vers l'est, d'abord à 6,6 m/s puis à
+## 20 m/s, à travers des recentrages et la couture est-ouest du monde.
+##
+## - `run` : écrit chaque image dans `--ribbon-out=<csv>` (durée, retards, trous) et rend une ligne
+##   `RUBAN: PASS …` ou `RUBAN: FAIL …`. `--ribbon-length=N` raccourcit l'essai (4 000 m par
+##   défaut, un peu moins de quatre minutes) ;
+## - `shots` : six vues prises en marche dans `--ribbon-out=<dossier>`, et une paire avant et après
+##   recentrage, temps arrêté ;
+## - `check` : compare en 10 000 points la carte, le rayon physique et `height_mm` ; avec
+##   `--ribbon-out=<dossier>`, une image du départ d'abord.
+
+const WALK := 6.6
+const FAST := 20.0
+## Mètres à l'allure lente.
+const SLOW_FOR := 330.0
+## À un kilomètre de la couture est-ouest, dans la plaine d'essai.
+const START := Vector2(63512.0, 16128.0)
+const EAST := Vector2.RIGHT
+## Les premières secondes ne comptent pas (spec 020).
+const SETTLE := 5.0
+const LONG_FRAME := 33.3
+const HOLE := 0.05
+## Au-delà, le rayon a trouvé une collision qui n'est pas celle du sol vu.
+const APART := 0.02
+const PROBES: Array[float] = [0.0, 10.0, 40.0]
+const POINTS := 10000
+const CLOSE_MM := 5.0
+const COLUMNS := "t_s,frame_ms,metres,laying_us,late_near,late_fine,late_wide,hole,moved"
+
+var _world: Node3D
+var _mode := "run"
+var _out := ""
+var _length := 4000.0
+var _started := false
+var _over := false
+var _clock := 0.0
+var _gone := 0.0
+var _speed := WALK
+var _frames: Array[float] = []
+var _rows := PackedStringArray([COLUMNS])
+var _holes := 0
+var _worst_gap := 0.0
+var _late_near := 0
+var _late_wide := 0
+var _bare_slabs := 0
+var _last_usec := 0
+var _last_moves := 0
+var _waits: Array[Array] = [[], []]
+
+
+func _init(world: Node3D, mode: String) -> void:
+	_world = world
+	_mode = mode
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--ribbon-out="):
+			_out = argument.trim_prefix("--ribbon-out=")
+		elif argument.begins_with("--ribbon-length="):
+			_length = float(argument.trim_prefix("--ribbon-length="))
+		elif argument.begins_with("--ribbon-speed="):
+			_speed = float(argument.trim_prefix("--ribbon-speed="))
+
+
+## Appelé par le monde à chaque image, à la place des commandes du joueur.
+func drive(delta: float) -> void:
+	var body: Node3D = _world.player
+	var motor: RefCounted = body.motor
+	if not _started:
+		_started = true
+		_last_usec = Time.get_ticks_usec()
+		_world.land.ground.laid.connect(_on_laid)
+		if _mode == "shots":
+			_take_shots()
+		elif _mode == "check":
+			_check()
+		print("RUBAN: start %s at %s" % [_mode, _world.place_mm()])
+	if _mode == "check" or _over:
+		body.wish = Vector2.ZERO
+		return
+	if _mode == "run":
+		_measure()
+	# Le corps court à son allure ; ce qui manque pour tenir celle de l'essai lui est ajouté.
+	body.wish = EAST
+	body.wish_speed = minf(_speed, motor.top_speed)
+	var missing: float = _speed - motor.speed * maxf(motor.forward().dot(EAST), 0.0)
+	motor.position += EAST * missing * delta
+	body.body.shift_to(motor.position)
+	_gone += _speed * delta
+
+
+func _on_laid(ring: int, waited: float) -> void:
+	_waits[ring].append(waited)
+
+
+func _measure() -> void:
+	var now := Time.get_ticks_usec()
+	var frame := (now - _last_usec) / 1000.0
+	_last_usec = now
+	_clock += frame / 1000.0
+	_speed = WALK if _gone < SLOW_FOR else FAST
+	var ground: Node3D = _world.land.ground
+	var hole := _probe(ground)
+	var missing: Vector3i = ground.missing()
+	var moved: bool = _world.moves != _last_moves
+	_last_moves = _world.moves
+	if _clock > SETTLE:
+		_frames.append(frame)
+		_late_near += int(missing.x > 0)
+		_late_wide += int(missing.z > 0)
+		_holes += int(hole)
+		_bare_slabs += int(ground.slabs_ready(_world.player.motor.position) < 9)
+	_rows.append(
+		(
+			"%.3f,%.2f,%.1f,%d,%d,%d,%d,%d,%d"
+			% [
+				_clock,
+				frame,
+				_gone,
+				ground.spent,
+				missing.x,
+				missing.y,
+				missing.z,
+				int(hole),
+				int(moved)
+			]
+		)
+	)
+	if _gone >= _length:
+		_over = true
+		_report()
+
+
+## Rayons vers le bas sous le corps et devant lui : un sol, à la hauteur que la carte annonce.
+func _probe(ground: Node3D) -> bool:
+	var space := _world.get_world_3d().direct_space_state
+	var out := false
+	for ahead in PROBES:
+		var at: Vector2 = _world.player.motor.position + EAST * ahead
+		var want: float = ground.height(at.x, at.y)
+		var from := Vector3(at.x, want + 60.0, at.y)
+		var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 200.0)
+		var hit := space.intersect_ray(ray)
+		if hit.is_empty():
+			out = true
+			continue
+		var gap := absf(hit.position.y - want)
+		_worst_gap = maxf(_worst_gap, gap)
+		out = out or gap > HOLE
+	return out
+
+
+func _report() -> void:
+	if not _out.is_empty():
+		var file := FileAccess.open(_out, FileAccess.WRITE)
+		file.store_string("\n".join(_rows))
+	var ground: Node3D = _world.land.ground
+	var sorted := _frames.duplicate()
+	sorted.sort()
+	var count := sorted.size()
+	var long := sorted.filter(func(value: float) -> bool: return value > LONG_FRAME).size()
+	var good := count > 0 and long == 0 and _holes == 0 and _bare_slabs == 0 and _gone >= _length
+	print("RUBAN: laying worst (us) %s, last recentre %d us" % [ground.worst, _world.move_cost])
+	for ring in 2:
+		if not _waits[ring].is_empty():
+			var waits := _waits[ring].duplicate()
+			waits.sort()
+			print(
+				(
+					"RUBAN: ring %d, %d chunks, wait median %.2f s, worst %.2f s"
+					% [ring, waits.size(), waits[waits.size() / 2], waits[-1]]
+				)
+			)
+	print(
+		(
+			(
+				"RUBAN: %s %.0f m, %d frames, median %.2f ms, p99 %.2f ms, worst %.2f ms, over %.1f ms: %d, "
+				+ "holes %d, bare slabs %d, late near %d, late wide %d, ray gap %.4f m, recentres %d, end %s"
+			)
+			% [
+				"PASS" if good else "FAIL",
+				_gone,
+				count,
+				sorted[count / 2] if count > 0 else 0.0,
+				sorted[int(count * 0.99)] if count > 0 else 0.0,
+				sorted[-1] if count > 0 else 0.0,
+				LONG_FRAME,
+				long,
+				_holes,
+				_bare_slabs,
+				_late_near,
+				_late_wide,
+				_worst_gap,
+				_world.moves,
+				_world.place_mm(),
+			]
+		)
+	)
+	get_tree().quit()
+
+
+# --- Images ---
+
+
+func _take_shots() -> void:
+	DirAccess.make_dir_recursive_absolute(_out)
+	for i in 120:
+		await get_tree().process_frame
+	for i in 6:
+		await _save("%d-marche" % (i + 1))
+		for k in 150:
+			await get_tree().process_frame
+	await _pair()
+	print("RUBAN: shots done, end %s" % _world.place_mm())
+	get_tree().quit()
+
+
+## Deux images du même instant, l'origine déplacée entre les deux : temps du jeu arrêté.
+func _pair() -> void:
+	_over = true
+	for i in 60:
+		await get_tree().process_frame
+	Engine.time_scale = 0.0
+	_world.is_open = false
+	for i in 40:
+		await get_tree().process_frame
+	await _save("7-temoin")
+	await _save("8-avant")
+	_world.shift_origin(Vector2i.RIGHT)
+	_world.land.ground.follow(_world.player.motor.position, Vector2.ZERO, 0.0)
+	await _save("9-apres-1")
+	for wait: int in [1, 4, 30]:
+		for k in wait:
+			await get_tree().process_frame
+		await _save("9-apres-%d" % (wait + 1))
+	Engine.time_scale = 1.0
+
+
+func _save(title: String) -> void:
+	await RenderingServer.frame_post_draw
+	var path := _out.path_join(title + ".png")
+	if get_viewport().get_texture().get_image().save_png(path) != OK:
+		push_error("RUBAN: cannot write " + path)
+
+
+# --- Hauteur unique ---
+
+
+func _check() -> void:
+	if not _out.is_empty():
+		DirAccess.make_dir_recursive_absolute(_out)
+		for i in 90:
+			await get_tree().process_frame
+		await _save("0-depart")
+	var ground: Node3D = _world.land.ground
+	var space := _world.get_world_3d().direct_space_state
+	var random := RandomNumberGenerator.new()
+	random.seed = 20
+	var middle: Vector2 = _world.player.motor.position
+	var anchor: Vector2i = ground.anchor
+	var worst := Vector3.ZERO
+	var bare := 0
+	for i in POINTS:
+		# Sur les points de la carte : entre eux, l'image et la collision suivent un triangle.
+		var spot := (
+			(middle + Vector2(random.randf_range(-90.0, 90.0), random.randf_range(-90.0, 90.0)))
+			. snapped(Vector2.ONE * 0.375)
+		)
+		var mm := anchor * int(ground.STEP) * 1000 + Vector2i((spot * 1000.0).round())
+		var truth: float = ground.source.call("height_mm", mm.x, mm.y) / 1000.0
+		var map: float = ground.height(spot.x, spot.y)
+		var from := Vector3(spot.x, map + 50.0, spot.y)
+		var hit := space.intersect_ray(
+			PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 100.0)
+		)
+		worst.x = maxf(worst.x, absf(map - truth))
+		if hit.is_empty():
+			bare += 1
+			continue
+		worst.y = maxf(worst.y, absf(hit.position.y - truth))
+		# Entre les points : le triangle dessiné et celui que la physique touche.
+		var off := spot + Vector2(random.randf(), random.randf()) * 0.375
+		from = Vector3(off.x, map + 50.0, off.y)
+		hit = space.intersect_ray(
+			PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 100.0)
+		)
+		if not hit.is_empty():
+			worst.z = maxf(worst.z, absf(hit.position.y - ground.height(off.x, off.y)))
+	var good := bare == 0 and maxf(worst.x, worst.y) * 1000.0 <= CLOSE_MM
+	print(
+		(
+			"RUBAN: %s check %d points, map %.2f mm, ray %.2f mm, between points %.2f mm, no hit %d"
+			% [
+				"PASS" if good else "FAIL",
+				POINTS,
+				worst.x * 1000.0,
+				worst.y * 1000.0,
+				worst.z * 1000.0,
+				bare
+			]
+		)
+	)
+	get_tree().quit()
