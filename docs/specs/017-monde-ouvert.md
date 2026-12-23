@@ -59,6 +59,12 @@ Le hasard ne dessine pas les continents : le globe déjà dans le jeu (relief r�
 15. Ils deviennent dix régions du monde, à leur vraie place sur le globe. Chacun garde sa palette, son relief, son gîte, sa nourriture dans un rayon de 600 m, puis se fond dans son biome sur 400 m. L'Anneau Muet reste caché.
 16. Les règles du lieu (`SiteModifiers`) s'appliquent dans ce rayon ; ailleurs, elles viennent du climat du point (à écrire par `dir-jeu`).
 
+## Ce qui est fixe, ce qui est tiré à chaque partie
+
+- **Fixe** : les continents et leurs côtes, la place des massifs et celle des dix lieux (la vraie Terre de l'an 6200, décision 13).
+- **Tiré par la graine de la partie** : tout le reste au sol. Vallées, rivières, lacs, crêtes, éboulis, forme des passages entre les terres, limites fines des biomes, arbres, recoins, gîtes, grottes et merveilles.
+- **Preuve** : deux graines ne donnent jamais le même terrain sous les pieds ; la même graine redonne le même monde, au bit près.
+
 ## Hors périmètre
 
 Espèces et tempéraments, son, multijoueur, tribu et civilisation, creuser ou modifier le terrain, vue continue de l'orbite au sol (l'ouverture actuelle reste), saisons.
@@ -97,7 +103,18 @@ impl WorldMap {
     pub fn altitude_mm(&self, at: Vec2) -> i32;
     pub fn climate_at(&self, at: Vec2) -> Climate;
     pub fn provinces(&self) -> &[Province; 32];
+    /// La carte entière, 1 344 × 672 cases de 48 m, d'ouest en est puis du nord au sud.
+    pub fn altitudes_mm(&self) -> &[i32];
+    pub fn biomes(&self) -> &[Biome];
+    pub fn waters(&self) -> &[Water];
 }
+
+/// Millionièmes de degré ; longitude vers l'est, latitude vers le nord.
+pub struct LonLat { pub lon: i32, pub lat: i32 }
+pub fn world_from_globe(at: LonLat) -> Vec2;   // règle 2 : seul passage entre globe et monde
+pub fn globe_from_world(at: Vec2) -> LonLat;
+
+pub enum Water { Land, Sea, Lake, River }
 
 pub struct Climate { pub temperature: i32, pub water: i32, pub light: i32, pub biome: Biome }
 pub struct Province { pub land: i32, pub biome: Biome, pub temperature: i32, pub water: i32, pub light: i32 }
@@ -107,6 +124,7 @@ pub struct Province { pub land: i32, pub biome: Biome, pub temperature: i32, pub
 - `altitude_mm` est lissée entre les cases de 48 m, sans cassure de pente, et identique des deux côtés de la couture est-ouest. Le détail fin s'ajoute par-dessus dans `height.rs`.
 - Températures, eau, lumière et part de terre : entiers de 0 à 100, aux échelles d'`eco_sim::Site` (°C = 0,8 × valeur − 20).
 - Provinces : 8 × 4, de 8 064 m de côté, rangées d'ouest en est puis du nord au sud ; biome dominant et moyennes prises sur les terres. Une province sans terre a `land` à 0.
+- Projection équirectangulaire et linéaire : longitude = x × 360 / 64 512 − 180, latitude = 90 − y × 180 / 32 256 (x et y en mètres).
 - Hasard : `core_sim::rng`, graine dérivée propre au domaine. Un test fige l'empreinte de la carte pour une graine.
 
 ## Ordre de remplissage
@@ -119,7 +137,7 @@ pub struct Province { pub land: i32, pub biome: Biome, pub temperature: i32, pub
 
 | Lot | Contenu | Critère | Qui |
 |---|---|---|---|
-| 1 | Carte du monde en Rust, étape 0 comprise | tests de l'étape 0 verts, puis une image 2D de la planète, rivières et lacs compris : biomes conformes aux règles 6 à 9, dix lieux placés, surface de terres totale et par biome écrite dans cette spec | `sim-dev` |
+| 1 | Carte du monde en Rust, étape 0 comprise | tests de l'étape 0 verts, puis une image 2D de la planète pour deux graines côte à côte (mêmes continents, vallées différentes), rivières et lacs compris : biomes conformes aux règles 6 à 9, dix lieux placés, surface de terres totale et par biome écrite dans cette spec | `sim-dev` |
 | 2 | Relief d'un tenant autour du joueur (après l'ADR), ravines et talus | marcher 2 km en ligne droite sans arrêt, sans trou ni marche | `dir-technique`, `render-dev` |
 | 3 | Sols et couleurs par biome, transitions | une traversée prairie-forêt-montagne sans ligne visible | `render-dev` |
 | 4 | Arbres et plantes selon le tableau | cinq vues, cinq biomes, plus de verger clairsemé | `render-dev` |
@@ -147,6 +165,19 @@ Recherche à lire avant chaque lot, dans [generation-du-monde-ouvert.md](../refe
 RichDEM, fastscapelib et Dendry sont en GPL : à lire seulement, on réécrit la méthode depuis les articles.
 
 L'ancien décor reste jouable jusqu'au lot 8 : le monde continu vit d'abord derrière un argument de lancement.
+
+## Coordonnées de preuve (caméra « satellite »)
+
+Elles remplacent les vues fixes pour le monde ouvert. Position en degrés, hauteur au-dessus du sol, cap depuis le nord vers l'est. Les vues qui dépendent du relief sont fixées quand la carte du lot 1 est commitée, pour une graine de preuve.
+
+| Lot | Latitude, longitude | Hauteur | Cap | Heure |
+|---|---|---|---|---|
+| 1 | 0 ; 0, planète entière | orbite | 0 | midi |
+| 1 | 50 ; 2, région pilote entière | 6 000 m | 0 | midi |
+| 2 | 61,6 ; 8,3 (`meltwater_pool`) | 200 m, puis 2 m | 180 | 10 h |
+| 2, 3 | 37,7 ; −6,6 (`red_pit`) | 200 m, puis 2 m | 0 | 16 h |
+| 3 à 7 bis | à choisir sur la carte : prairie-forêt-montagne, cinq biomes, un sommet, une rivière, une grotte | 2 m et 200 m | | |
+| 8, 9 | les dix lieux, positions de `birthplaces()` | 200 m | 0 | 10 h |
 
 ## Grottes et merveilles (lot 7 bis, demande de Tom)
 
