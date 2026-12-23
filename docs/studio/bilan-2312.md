@@ -5,8 +5,8 @@
 ## Chiffres
 
 - 67 commits sur `feat/001-preuve-phase-cellule` depuis 4 h 13 ; 36 de plus sur `dir-jeu/integration`, 1 sur `dir-son/niveaux` (non intégrés).
-- 13 rondes réussies, 1 faux échec (script de tests, corrigé `2811b3a`). Une ronde complète dure maintenant une douzaine de minutes ; la vérification, moins de six.
-- Version jouable (`out/jouable`, `JOUER.cmd`) : figée à `0ad166c` à 8 h 32 ; une dernière ronde tournait sur `bbd2269` à la clôture (voir `out/studio/rondes.log`).
+- 15 rondes réussies, 1 faux échec (script de tests, corrigé `2811b3a`). Une ronde complète dure maintenant une douzaine de minutes ; la vérification, moins de six.
+- Version jouable (`out/jouable`, `JOUER.cmd`) : figée à `1997890` à 8 h 51, dernière ronde, toutes les étapes vues. Tout le code de la branche de travail est donc passé par une ronde, avec les yeux posés à la place visée (`07cf3a6`) et le calcul de deux ou quatre pattes (`bbd2269`, sans bouton).
 - Mesure au calme (`docs/studio/perf.md`, `f19ca90`) : banc de la rive 1080p, « moyen » 15,05 → 11,13 ms, « élevé » 19,52 → 15,10 ms, « ultra » 29,57 → 22,17 ms. Vrai jeu « élevé » : 17,4 à 18,8 ms de jour, 20,5 à 21,1 ms dans la traversée de la rivière (`0ad166c`, un lieu, un passage). La nuit n'est pas plus chère que le jour.
 
 ## Dans la version jouable
