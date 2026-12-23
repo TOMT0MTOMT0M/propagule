@@ -41,6 +41,7 @@ const Omens := preload("res://shore/shore_omens.gd")
 const ShoreMeal := preload("res://shore/shore_meal.gd")
 const OrphanDrive := preload("res://shore/orphan_drive.gd")
 const ShoreGrass := preload("res://shore/shore_grass.gd")
+const Critters := preload("res://shore/shore_critters.gd")
 ## Avec `--haste`, combien de secondes attendre la chasseuse avant d'abréger le jour quand même.
 const HASTE_PATIENCE := 100.0
 const Snow := preload("res://snow/snow.gd")
@@ -188,6 +189,7 @@ var _dealt := false
 var _omens: Omens
 var _meal: ShoreMeal
 var _watch: ShoreSenses
+var _critters: Critters
 ## Données du matin, gardées entre deux étapes du chargement.
 var _morning := {}
 var _load_ratio := 0.0
@@ -630,6 +632,8 @@ func _step_day() -> void:
 	_ambience.connect_weather(land.weather.sky)
 	_omens = Omens.new(self)
 	add_child(_omens)
+	_critters = Critters.new(self)
+	add_child(_critters)
 	# Le repas s'affiche sur le HUD ; il suit ses propres images.
 	_meal = ShoreMeal.new(self)
 	_hud.add_child(_meal)
@@ -745,6 +749,7 @@ func _begin_day(saved: PackedByteArray) -> bool:
 	now["target"] = 0
 	_show_bare()
 	_meal.morning()
+	_critters.morning()
 	return sound
 
 
