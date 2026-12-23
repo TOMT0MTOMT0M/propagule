@@ -20,7 +20,7 @@ pub use map::{Climate, Province, Water, WorldMap};
 pub use places::{
     birthplaces, cell_at, center_of, globe_from_world, on_passage, world_from_globe, LonLat,
 };
-pub use walk::{Reach, LONGEST_SWIM_M};
+pub use walk::{Reach, EASY_CLIMB, HARD_CLIMB, LONGEST_SWIM_M};
 pub use water::Fields;
 
 /// Monte à chaque changement de la carte.

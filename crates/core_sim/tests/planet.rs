@@ -5,7 +5,8 @@
 
 use core_sim::planet::grid::{CELLS, COLUMNS, ROWS};
 use core_sim::planet::{
-    birthplaces, cell_at, center_of, on_passage, Biome, Water, WorldMap, DEPTH_MM, WIDTH_MM,
+    birthplaces, cell_at, center_of, on_passage, Biome, Reach, Water, WorldMap, DEPTH_MM,
+    EASY_CLIMB, HARD_CLIMB, WIDTH_MM,
 };
 use core_sim::Vec2;
 use std::sync::OnceLock;
@@ -168,18 +169,48 @@ fn check_rivers(map: &WorldMap) -> Result<(), String> {
     Ok(())
 }
 
-fn check_links(map: &WorldMap) -> Result<(), String> {
-    let places = birthplaces();
-    if let Some((key, _)) = places
-        .iter()
-        .find(|p| map.waters()[cell_at(p.1)] != Water::Land)
-    {
-        return Err(format!("{key} is under water"));
+/// Les neuf liaisons entre lieux voisins (rang, rang, mètres sous 30°) : l'arbre couvrant minimal
+/// des distances de marche. Erreur si un lieu est coupé des autres sous 30°.
+fn neighbours(on_foot: &[Reach], cells: &[usize]) -> Result<Vec<(usize, usize, i32)>, String> {
+    let mut joined = vec![0];
+    let mut links = Vec::new();
+    while joined.len() < cells.len() {
+        let next = joined
+            .iter()
+            .flat_map(|&a| (0..cells.len()).map(move |b| (a, b)))
+            .filter(|(_, b)| !joined.contains(b))
+            .filter_map(|(a, b)| Some((on_foot[a].to(cells[b])?, a, b)))
+            .min();
+        let Some((metres, a, b)) = next else {
+            return Err(format!("only {joined:?} joined under 30°"));
+        };
+        joined.push(b);
+        links.push((a, b, metres));
     }
-    let reach = map.walk_from(cell_at(places[0].1));
-    match places.iter().find(|p| reach.to(cell_at(p.1)).is_none()) {
-        Some((key, _)) => Err(format!("{key} is cut off")),
-        None => Ok(()),
+    Ok(links)
+}
+
+/// Tous les lieux reliés sous 30°, et chaque voisin sous 20° (décision 116). Rend le plus grand
+/// détour que demande la marche douce, en centièmes de la marche la plus courte.
+fn check_links(map: &WorldMap) -> Result<i32, String> {
+    let places = birthplaces();
+    let cells = places.map(|place| cell_at(place.1));
+    if let Some(rank) = (0..10).find(|&rank| map.waters()[cells[rank]] != Water::Land) {
+        return Err(format!("{} is under water", places[rank].0));
+    }
+    let on_foot = cells.map(|cell| map.walk_from(cell, HARD_CLIMB));
+    let mut detour = 100;
+    let mut cut = Vec::new();
+    for (a, b, metres) in neighbours(&on_foot, &cells)? {
+        match map.walk_from(cells[a], EASY_CLIMB).to(cells[b]) {
+            Some(easy) => detour = detour.max(easy * 100 / metres),
+            None => cut.push(format!("{} - {}", places[a].0, places[b].0)),
+        }
+    }
+    if cut.is_empty() {
+        Ok(detour)
+    } else {
+        Err(format!("no way under 20°: {}", cut.join(", ")))
     }
 }
 
@@ -223,14 +254,15 @@ fn planet_ten_seeds_keep_every_rule() {
         let top = map.altitudes_mm().iter().max().unwrap() / 1000;
         println!("seed {seed}: {gentle} under 20°, {steep} over 35° (/ 10 000), top {top} m");
         let mut fault = |text: String| faults.push(format!("seed {seed}: {text}"));
-        if gentle < 8_000 || steep > 500 {
+        if gentle < 7_000 || steep > 500 {
             fault(format!("slopes {gentle} {steep}"));
         }
         if let Err(text) = check_rivers(&map) {
             fault(text);
         }
-        if let Err(text) = check_links(&map) {
-            fault(text);
+        match check_links(&map) {
+            Ok(detour) => println!("  neighbours linked under 20°, longest detour {detour} %"),
+            Err(text) => fault(text),
         }
         check_biomes(&map).into_iter().for_each(&mut fault);
     }

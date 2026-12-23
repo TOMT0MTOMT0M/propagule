@@ -1,4 +1,5 @@
-//! Marche à travers le monde : qui rejoint qui, sous 30° et par des nages courtes (règle 4).
+//! Marche à travers le monde : qui rejoint qui, sous une pente donnée et par des nages courtes
+//! (règle 4, décision 116).
 
 use super::grid::{around, step_mm, CELLS, INNER};
 use super::map::{Water, WorldMap};
@@ -7,8 +8,10 @@ use std::collections::BinaryHeap;
 
 /// Nage la plus longue, en mètres, de rive à rive.
 pub const LONGEST_SWIM_M: i32 = 200;
-/// Montée admise à pied : tan 30°, en millièmes.
-const CLIMB: i64 = 577;
+/// Pente admise entre deux lieux voisins : tan 20°, en millièmes.
+pub const EASY_CLIMB: i32 = 363;
+/// Pente qu'aucun passage obligé ne dépasse : tan 30°, en millièmes.
+pub const HARD_CLIMB: i32 = 577;
 /// Une nage se compte en pas droits (0 à 4) et diagonaux (0 à 2).
 const STRAIGHT: usize = 5;
 const SWIMS: usize = STRAIGHT * 3;
@@ -34,9 +37,10 @@ impl WorldMap {
         }
     }
 
-    /// Plus courts chemins à pied depuis `start` (Dijkstra, la nage en cours fait partie de
-    /// l'état).
-    pub fn walk_from(&self, start: usize) -> Reach {
+    /// Plus courts chemins à pied depuis `start`, sans pas plus raide que `climb`, une tangente
+    /// en millièmes ([`EASY_CLIMB`], [`HARD_CLIMB`]). Dijkstra, la nage en cours fait partie de
+    /// l'état.
+    pub fn walk_from(&self, start: usize, climb: i32) -> Reach {
         let height = self.altitudes_mm();
         let mut best = vec![i32::MAX; CELLS * SWIMS];
         let mut open = BinaryHeap::new();
@@ -56,7 +60,7 @@ impl WorldMap {
                 let step = step_mm(side);
                 let next_ground = self.is_ground(n);
                 let rise = i64::from((height[n] - height[cell]).abs());
-                if ground && next_ground && rise * 1000 > i64::from(step) * CLIMB {
+                if ground && next_ground && rise * 1000 > i64::from(step) * i64::from(climb) {
                     continue;
                 }
                 let mut next = 0;

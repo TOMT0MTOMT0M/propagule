@@ -2,18 +2,19 @@
 
 Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, `godot/props/**`, rendu de la cellule. Charte : [README.md](README.md). Historique : [archives/dir-monde-2212.md](archives/dir-monde-2212.md).
 
-## Reprise à neuf (23/12, 14 h 45) : lire ceci d'abord
+## Reprise à neuf (23/12, soir) : lire ceci d'abord
 
 **Fait et commité** : spec [017](../specs/017-monde-ouvert.md) (tailles, étape 0, fixe et tiré par la graine, interface `core_sim::planet`, coordonnées de preuve) ; textures lots 1 à 3 (section suivante) ; bruit du sol lu dans un volume (`d5c63de`, ronde PASS).
 
-**Fait et prouvé : carte du monde** (spec 017, lot 1), `71aaa5a`. `cargo test -p core_sim` et dix graines verts. Page : [carte-du-monde.md](../systemes/carte-du-monde.md) ; images : `out/essaim/dir-monde/planete/images/`. **Pas branchée** : le ruban (`dir-technique`, spec 020) l'appellera. Pas tenu : règles 8 et 12, `red_pit` en forêt tempérée (relevé de la spec 017). `cargo test --workspace` pas relancé.
+**Fait et prouvé : carte du monde** (spec 017, lot 1), `71aaa5a`. `cargo test -p core_sim` et dix graines verts. Page : [carte-du-monde.md](../systemes/carte-du-monde.md) ; images : `out/essaim/dir-monde/planete/images/`. Branchée dans le ruban (`--world=open`, `76b7692`). Pas tenu : règles 8 et 12, `red_pit` en forêt tempérée (relevé de la spec 017). `cargo test --workspace` pas relancé.
 
-**Prochaine étape : retouches du lot 1**, demandées par le producteur le 23/12 (image envoyée à Tom), avant d'ouvrir le lot 3 (sol par biome) :
+**En cours : retouches du lot 1**, une étape = un commit, avant d'ouvrir le lot 3 (sol par biome). Consigne de l'agent (`sim-dev`, Opus) : `out/essaim/dir-monde/retouches/CONSIGNE.md` ; correctifs `etape-<n>.patch` et images au même endroit.
 
-1. Côtes en marches d'escalier et sillons alignés : on lit la grille de 48 m. Il faut un trait de côte et un relief sans grille à l'échelle du joueur.
-2. Relief trop doux de près : pas de crête ni de vallée franche dans 5 km. Seuils de la décision 116 : 70 % des terres sous 20°, un chemin sous 20° entre deux lieux voisins, aucun passage obligé au-dessus de 30°. À reporter d'abord dans la spec 017 et les tests, encore à 80 %.
-3. Deux graines trop semblables : on doit les distinguer au premier coup d'œil au sol (vallées, lacs, crêtes), continents et massifs fixes.
-4. À corriger, pas à accepter : largeur des biomes hors de 2 à 6 km, avec un test ; `red_pit` en maquis (`climate.rs`).
+1. **Fait** : seuils de la décision 116 dans la spec et les tests. Dix graines vertes, 80,5 à 81 % sous 20° (70 exigés), neuf liaisons sous 20°, détour de 7 % au plus. La carte n'a pas changé.
+2. **En cours** : côtes sans marches ni grille, bande de rivage en pente douce.
+3. Relief franc, drainage sans sillon de grille. Puis 3 bis, reliefs raides infranchissables (décision 117, règle 13 bis) : lire d'abord `docs/references/reliefs-raides.md`. **Chemin garanti, à durcir ici** : la pente du terrain lui-même sous 20°, pas celle du trajet, comme dans [pentes.md](../systemes/pentes.md). Aujourd'hui la graine 6 y échoue (`white_lagoon` à `two_water_lake`) : la carte devra adoucir un couloir.
+4. Deux graines qu'on distingue au premier coup d'œil au sol, continents et massifs fixes.
+5. Largeur des biomes, 2 à 6 km, avec un test ; `red_pit` en maquis (`climate.rs`).
 
 Chaque retouche monte `PLANET_VERSION` et change l'empreinte figée. Preuve : la même planche à deux graines, plus une vue de près.
 
@@ -31,7 +32,7 @@ Ce que coûte chaque bloc de `d5c63de` (`dir-technique`) : croûte de sel à `wh
 
 **Repli** (décision du producteur) : `rich_ground`, vrai en « ultra » seulement ; en « élevé », sel fouillé jusqu'à 15 m et plus de matières ajoutées par les plaques et les bancs. Commité, `SHORE-CHECK: PASS`, planche `out/essaim/dir-monde/sel/planche5.jpg`. `white_lagoon` ne perd rien ; `red_pit` perd en « élevé » ses plaques de terre craquelée. **Pas fait** : coût des cinq vues à remesurer, « ultra », `low_streets` et `chimneys` pas regardés. Une seule passe : le sol est refait par biome au lot 3 de la spec 017.
 
-**Accords pris** : `planet/height.rs` à `dir-technique` ; blocs `#ifdef OPEN_WORLD` à lui dans `ground.gdshaderinc` et `tone.gdshaderinc` ; arbres du lot 4 à `dir-son` (`godot/landscape/trees/`).
+**Accords pris** : tout `crates/core_sim/src/planet` à `dir-monde`, `height.rs` compris, depuis le 23/12 au soir ; `godot/world` et le pont à `dir-technique`, qui refait les vues du sol à la demande ; blocs `#ifdef OPEN_WORLD` à lui dans `ground.gdshaderinc` et `tone.gdshaderinc` ; arbres du lot 4 à `dir-son` (`godot/landscape/trees/`).
 
 ## Session « Polish textures » (23/12, midi)
 

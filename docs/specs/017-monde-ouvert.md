@@ -53,6 +53,7 @@ Le hasard ne dessine pas les continents : le globe déjà dans le jeu (relief r�
 11. Règle des 200 m : d'où qu'on soit, un recoin, un abri ou un repère est à 200 m au plus (30 s de course) ; 300 m dans le désert et sur la glace.
 12. Eau douce à 400 m au plus, 1 000 m dans le désert et la savane.
 13. Montagnes : sous la limite des arbres, la forêt du biome monte sur les pentes de moins de 35° ; au-dessus, arbres rabougris, pelouse, éboulis, névés, cascades. Aucune face nue de plus de 60 × 60 m sans vire, faille, végétation, éboulis ou eau. Chaque massif a au moins un col praticable et un recoin par 100 m de dénivelé.
+13 bis. **Reliefs raides qu'on ne franchit pas à pied** (décision 117) : falaises, canyons, gorges, escarpements, parois. Ce sont des barrières et des repères, qu'on contourne. Leur paroi dépasse 40° (seuil provisoire), avec un haut et un bas nets, et un talus d'éboulis de 30 à 38° au pied, sauf au bord de l'eau. Ils sont là où le réel les met : roche dure sur roche tendre, rivière qui incise, vallée de glacier, cap battu par la mer, faille. Aucun ne coupe le chemin garanti entre deux lieux voisins, et aucun n'enferme un lieu de naissance.
 14. Les rivières naissent en hauteur, se rejoignent et finissent en mer ou en lac ; aucune ne remonte.
 
 **Les dix lieux**
@@ -81,8 +82,9 @@ Sur la carte à 48 m (1 344 × 672 cases), en Rust et en entiers, est et ouest v
 6. **Garder les champs** : surface drainée, distance à la rivière et à la crête, humidité du relief, ensoleillement, épaisseur d'éboulis. Le sol (lot 3) et la végétation (lot 4) lisent les mêmes.
 
 Vérifiable par tests, sur dix graines :
-- 80 % des terres sous 20°, et 5 % au plus au-delà de 35° (chiffres choisis, à corriger au premier histogramme) ;
-- tous les lieux de naissance reliés par un chemin sous 30° ;
+- 70 % des terres sous 20°, et 5 % au plus au-delà de 35° (décision 116 ; 80 % avant elle, le relief était trop doux) ;
+- entre deux lieux de naissance voisins, un chemin sous 20° ; tous les lieux reliés sans passage obligé au-dessus de 30° (nages de 200 m au plus). Voisins : les neuf liaisons qui relient les dix lieux par les plus courtes marches ;
+- part des terres au-dessus de 40° relevée par graine, mesurée sur le sol fini (détail compris, au pas de quelques mètres), jamais nulle ; aucune paroi sur un chemin garanti, vérifié au même pas (règle 13 bis) ;
 - chaque rivière atteint la mer ou un lac sans remonter (règle 14) ;
 - même empreinte de la carte en debug et en release.
 

@@ -1,7 +1,7 @@
 //! Relevé chiffré de la carte (`releve.txt`).
 
 use core_sim::planet::grid::{CELLS, COLUMNS, ROWS};
-use core_sim::planet::{birthplaces, cell_at, Biome, Water, WorldMap, PLANET_VERSION};
+use core_sim::planet::{birthplaces, cell_at, Biome, Water, WorldMap, HARD_CLIMB, PLANET_VERSION};
 use core_sim::Vec2;
 use std::fmt::Write as _;
 
@@ -104,7 +104,7 @@ pub fn write(map: &WorldMap, seconds: f64) -> String {
     line("\nÀ pied, sous 30°, nages de 200 m au plus (les trois lieux les plus proches) :".into());
     let mut reached = 0;
     for (key, at) in places {
-        let reach = map.walk_from(cell_at(at));
+        let reach = map.walk_from(cell_at(at), HARD_CLIMB);
         let mut others: Vec<(i32, &str)> = places
             .iter()
             .filter(|place| place.0 != key)
