@@ -3,7 +3,8 @@ extends CanvasLayer
 ## composé, et range ce que la rive relira. Aucune règle ici : les chiffres viennent du pont.
 ##
 ## Essais : `--trame=devant|grand|petit|garder|annuler` fait jouer l'écran tout seul (`--autoplay`
-## seul : « garder ») et, avec `--shots`, photographie la Trame puis le corps sur la rive.
+## seul : « garder »), `--robe=<teinte>.<motif>` choisit la robe et, avec
+## `--shots`, photographie la Trame puis le corps sur la rive.
 
 signal finished(choices: Dictionary)
 signal shot_wanted(title: String, wait: float)
@@ -152,7 +153,7 @@ func open(life: Dictionary, site: String, options: Dictionary) -> bool:
 	if not _trame.visible:
 		return false
 	if options.has("trame") or options.has("autoplay"):
-		_drive(str(options.get("trame", "garder")))
+		_drive(str(options.get("trame", "garder")), str(options.get("robe", "2.3")))
 	return true
 
 
@@ -239,7 +240,7 @@ static func apply(
 # --- Essais ---
 
 
-func _drive(way: String) -> void:
+func _drive(way: String, robe: String) -> void:
 	# Les quatre temps dans l'ordre, comme un joueur.
 	var form: Array = FORMS.get(way, [{}, {}])
 	await _settled()
@@ -258,7 +259,8 @@ func _drive(way: String) -> void:
 	await _shown("06e-trame")
 	_trame.go_to(Steps.COAT)
 	# Une robe qui se voit, jusque sur la rive.
-	_trame._coat.try_robe({"tint": 2, "pattern": 3, "iris": 4})
+	var worn := robe.split_floats(".")
+	_trame._coat.try_robe({"tint": int(worn[0]), "pattern": int(worn[-1]), "iris": 4})
 	await _shown("06e-trame-4-robe")
 	if way == "annuler":
 		_trame._cancel()

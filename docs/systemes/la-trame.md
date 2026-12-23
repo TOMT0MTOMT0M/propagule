@@ -78,6 +78,14 @@ Quatre temps : squelette, chair et peau, yeux et bouche, robe ([ordre et raisons
 - **Comparer d'un coup d'œil** : la prise de vue est réglée une fois par temps, sur le plus grand corps qu'il puisse donner (`trame_frame.gd`), et ne bouge plus d'un choix à l'autre. L'ombre translucide du corps hérité, sans ses rayons d'aile (`trame_shadow.gd`), se tient à la même place dès qu'un choix s'en écarte.
 - **Commandes** : ZQSD, flèches, croix ou stick gauche : lignes et valeurs ; Entrée, A ou clic : choisir ; R ou X bref : l'hérité du temps en cours seulement (la robe au temps 4). Retour garde les choix des temps suivants. Une place d'œil ou de bouche qui n'existe plus sur le nouveau corps revient à « héritée », et la phrase du haut le dit.
 
+### La robe (temps 4)
+
+- `trame_robe.gd` porte les teintes, motifs, duvets et iris ; l'écran et la rive passent par la même fonction `apply`. Aucun effet sur les règles, aucun prix.
+- **Teintes franches** (23/12) : Sable, Roux, Brun, Ardoise, Olive, Givre (remplace Charbon, illisible à l'ombre). La teinte prend tout le corps, tête et pattes comprises : reflets verts, poussière et face nue de la lignée sont ramenés à elle. Les lichens, crêtes et ocelles hérités restent.
+- **Pourquoi si claires** : `skin.gdshader` divise par cinq la clarté d'une peau trempée ; une teinte « juste » au sec devient noire sous la pluie.
+- **Marques et fond toujours loin l'un de l'autre.** Motifs : uni, gros ronds, bandes en travers, filet à mailles claires, petits points ; tous recalculés, sauf l'uni.
+- Planches : `trame_proof.tscn -- --case=coats --out=<dossier>` (une image par teinte puis par motif, même corps, même lumière). Sur la rive : `--start=trame --trame=devant --robe=<teinte>.<motif>`.
+
 ### La construction du corps dans l'écran
 
 Code : `trame_breath.gd` (quand), `trame_stage.gd` (le nœud [`BodyBuild`](creatures-construction.md)).

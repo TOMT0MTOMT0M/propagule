@@ -127,10 +127,6 @@ func _dot(key: String, value: int) -> Control:
 	var color: Color = (
 		Robe.TINTS[value - 1]["base"] if key == "tint" else Robe.IRISES[value - 1]["inner"]
 	)
-	# La lumière de la scène éclaircit la peau : la pastille aussi, sinon les teintes sombres
-	# se confondent.
-	if key == "tint":
-		color = Color(pow(color.r, 0.62), pow(color.g, 0.62), pow(color.b, 0.62))
 	dot.draw.connect(
 		func() -> void:
 			var at := dot.size * 0.5

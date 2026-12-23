@@ -216,17 +216,25 @@ func _measured_or_shown() -> void:
 
 ## Une image par teinte, puis par motif sur le même sable : même corps, même lumière.
 func _coats() -> void:
-	_screen.go_to(Steps.COAT)
-	await _settled()
+	DirAccess.make_dir_recursive_absolute(_out)
+	for step in [Steps.FLESH, Steps.FACE, Steps.COAT]:
+		_screen.go_to(step)
+		while _screen.get("_breath").opening:
+			await get_tree().process_frame
+		await _settled()
 	var panel: Node = _screen.get("_coat")
 	_screen.set("_spun", true)
+	# Le corps seul : les cartes le cacheraient dans une petite fenêtre.
+	for card: String in ["_left", "_right", "_bottom", "_strip", "_caption"]:
+		(_screen.get(card) as CanvasItem).visible = false
 	for row: Array in [["tint", {}], ["pattern", {"tint": 1}]]:
 		for value: int in range(1, panel.Robe.count(row[0]) + 1):
 			var robe: Dictionary = row[1].duplicate()
 			robe[row[0]] = value
 			panel.try_robe(panel.Robe.clean(robe))
 			await _settled()
-			await _seconds(1.2)
+			await _seconds(1.0)
+			print("COAT: %s %d" % [row[0], value])
 			await _snap("%s_%d" % [row[0], value])
 
 
