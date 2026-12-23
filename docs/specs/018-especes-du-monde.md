@@ -114,20 +114,20 @@ La limite n'est donc pas l'animation, mais la naissance d'une peau. D'où :
 
 ## 5. Règles du jeu (`dir-jeu`)
 
-Tout est en entiers, dans `core_sim` ; Godot affiche. Valeurs provisoires. Rien ici n'est codé.
+Tout est en entiers, dans `core_sim` ; Godot affiche. Valeurs provisoires. Codé et testé, pas encore branché (E7.0) : le tirage et les réactions, voir [especes-du-monde.md](../systemes/especes-du-monde.md). Le reste n'est pas codé.
 
 ### Qui vit où
 
 15. **La planète est une seule histoire.** Un seul `eco_sim::World` : 8 × 4 provinces de 8 064 m de côté sur la carte de la spec 017, l'est rejoint l'ouest, une province sans terre est vide. Température, lumière et eau de chaque province sortent de la carte du monde (`provinces()`, moyennes sur les terres seules) ; ce ne sont plus les dix sites qui décident.
 16. À la nouvelle lignée, la graine de la partie fait vivre ce monde un nombre fixe de générations : d'une partie à l'autre, d'autres espèces ont survécu, ailleurs. Même graine, même faune. **Règle de Tom, sans exception (23/12) : rien n'est décidé à l'avance.** Aucune espèce, aucun niveau, aucun tempérament n'est écrit à la main pour un lieu ; une bête fixe ne sert que de preuve, demandée par un argument.
 17. **Plancher par province de terre** (décision 24) : quatre espèces au moins, dont une qui broute, une petite proie, une qui chasse. Deux sur la glace. S'il en manque, une espèce d'une province voisine est étendue ; sinon une espèce neuve est fondée, sous le plafond de 40.
-18. Une espèce occupe une à quatre provinces qui se touchent. Deux provinces voisines partagent une espèce au moins et diffèrent de deux au moins : on sent le voyage sans rupture.
+18. Une espèce occupe une à quatre provinces qui se touchent. Deux provinces voisines partagent une espèce au moins et diffèrent de deux au moins : on sent le voyage sans rupture. Deux exceptions : une île, et deux voisines au climat trop différent (la règle 38 l'emporte), où l'on ne partage rien. Un archipel de plus de dix îles ne peut pas tenir le plancher partout sous 40 espèces : le tirage le signale.
 19. **Pas de marche vide.** De jour, en marchant droit, un groupe vivant passe à portée de vue toutes les 60 s au plus, 120 s dans le désert et sur la glace.
 20. `eco_sim` fait foi sur les nombres, la partie sur les individus. Ce qui est tué ou planté près du joueur est rendu à `eco_sim` à l'aube (`harvest`) ; il avance alors de 10 générations. Une espèce trop chassée se raréfie, puis disparaît de la province. Celle-ci garde son plancher.
 
 ### Niveau, face au joueur
 
-21. Le joueur monte d'un cran toutes les trois couvées. À ce moment, chaque espèce tire son pas : rien (15 %), un cran (70 %), deux crans (15 %). L'écart est ensuite ramené entre −2 et +2. Certaines nous rattrapent, d'autres décrochent ; aucune ne recule parce que le joueur joue mal. Trois espèces de la province de naissance avancent toujours d'un cran, exactement comme nous : une plus faible, une plus forte (+1), une sociable. Le lieu de naissance garde donc toujours les trois.
+21. Le joueur monte d'un cran toutes les trois couvées. À ce moment, chaque espèce tire son pas : rien (15 %), un cran (70 %), deux crans (15 %). L'écart est ensuite ramené entre −2 et +2. Certaines nous rattrapent, d'autres décrochent ; aucune ne recule parce que le joueur joue mal. Trois espèces de la province de naissance avancent toujours d'un cran, exactement comme nous : une plus faible, une plus forte (+1), une sociable. Le lieu de naissance garde donc toujours les trois. La plus forte y est chasseuse ou territoriale, jamais une bête qui fuit : c'est un danger. Une petite proie ne dépasse jamais −1, où qu'elle vive.
 22. Une espèce ne change de corps qu'à l'aube, jamais sous les yeux du joueur, et deux espèces chargées au plus par aube (une peau est longue à pousser, section 4).
 23. Au départ, par province : deux espèces en dessous, une ou deux égales, une au-dessus. **À moins de 1 km du lieu de naissance**, une seule espèce +1 et aucune +2 pendant les trois premiers jours. Le danger grandit donc en s'éloignant.
 24. L'écart décide des rencontres :
@@ -137,7 +137,7 @@ Tout est en entiers, dans `core_sim` ; Godot affiche. Valeurs provisoires. Rien 
 | −2, −1 | ne s'en prend qu'aux petits du joueur | menace, puis cède | proie possible ; à −1 elle se défend |
 | 0 | seulement de nuit, ou si le joueur est blessé | charge une fois, puis s'arrête | combat risqué, chacun peut rompre |
 | +1 | chasse, abandonne à l'abri ou dans l'eau | charge jusqu'à sa limite | presque toujours perdant |
-| +2 | chasse | charge et blesse | perdant |
+| +2 | chasse, l'eau ne l'arrête pas, l'abri si | charge et blesse | perdant |
 
 25. La justice d'aujourd'hui vaut pour toutes : danger annoncé 1,5 s avant au moins, deux menaces pressantes au plus hors allure Rude (décision 44), toutes espèces confondues.
 

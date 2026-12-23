@@ -15,7 +15,7 @@ Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `go
 
 Ronde `9a214a8` : PASS, 26 captures sur 26, avec tous les lots du tableau. `cell_proof.gd` coupé en deux pour le lint (`cell_giants.gd`, même commit).
 
-**Monde ouvert** : part « règles » de la [spec 018](../specs/018-especes-du-monde.md) écrite (`c0b12c5`, décisions 108 à 110). En cours : E7.0 (tirage des espèces et réactions, `core_sim::fauna`, arbre `out/essaim/dir-jeu/especes/tree`). Suite : E7a, après E4 de `dir-creatures` ; modèle 3 d'`eco_sim` (E7d), après la carte du monde. Module `core_sim::planet` ouvert à `dir-monde` et `dir-technique` (accord du 23/12) ; j'y attends `climate_at` et `provinces`. À lever avant la preuve de fin de la spec 017 : à-coups des petits préparés la nuit (240 ms) et du premier plouf (343 ms).
+**Monde ouvert** : part « règles » de la [spec 018](../specs/018-especes-du-monde.md) écrite (`c0b12c5`, décisions 108 à 110). E7.0 commité (`core_sim::fauna`) : tests de `core_sim` et clippy verts, **pas branché** (rien ne l'appelle encore), relu contre la spec par moi seul, sans `reviewer` ; tableau `out/studio/faune-deux-parties.md`, page [especes-du-monde.md](../systemes/especes-du-monde.md). Suite : E7a, après E4 de `dir-creatures` ; modèle 3 d'`eco_sim` (E7d), après la carte du monde. Module `core_sim::planet` ouvert à `dir-monde` et `dir-technique` (accord du 23/12) ; j'y attends `climate_at` et `provinces`. À lever avant la preuve de fin de la spec 017 : à-coups des petits préparés la nuit (240 ms) et du premier plouf (343 ms).
 
 **Bêtes encore imposées** (Tom, 23/12 : tout est tiré à chaque partie, une bête fixe ne sert que de preuve). Relevé dans le code, rien de changé encore :
 

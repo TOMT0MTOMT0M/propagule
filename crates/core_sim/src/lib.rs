@@ -13,6 +13,7 @@ mod behavior;
 mod complements;
 pub mod deal;
 mod draft;
+pub mod fauna;
 mod forage;
 mod grid;
 mod motion;

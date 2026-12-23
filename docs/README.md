@@ -136,6 +136,7 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [ecran-style-membrane.md](systemes/ecran-style-membrane.md) | Comment faire un écran dans le style « Membrane » | à jour au 22/12/2026 |
 | [menu-et-ecrans.md](systemes/menu-et-ecrans.md) | Menu, crédits, première ouverture, choix de l'allure, parcours des écrans | à jour au 22/12/2026 |
 | [la-donne.md](systemes/la-donne.md) | Tirage par partie : règles, pont, rive | à jour au 22/12/2026 |
+| [especes-du-monde.md](systemes/especes-du-monde.md) | Qui vit dans quelle province, de quel niveau, avec quel caractère ; réactions et confiance (pas branché) |
 | [chargement-de-la-rive.md](systemes/chargement-de-la-rive.md) | Étapes du chargement de la rive, mesures | à jour au 22/12/2026 |
 | [la-trame.md](systemes/la-trame.md) | Composition de la créature : règles | à jour au 22/12/2026 |
 | [rive-guide-touches-sons.md](systemes/rive-guide-touches-sons.md) | Guide, touches réassignables et sons de la rive | à jour au 22/12/2026 |
