@@ -49,3 +49,7 @@ Toutes les deux heures environ, à l'heure donnée par le producteur. Chaque dir
 ## Ce que seul Tom peut faire
 
 Écouter les extraits de `out/studio/son/` (31 à 35 d'abord) ; jouer `JOUER.cmd` et dire ce qui cloche ; valider les décisions provisoires 84 à 98. Rien de cela ne bloque la session.
+
+## Bilan
+
+Session close a 8 h 47 le 23/12 : voir `docs/studio/bilan-2312.md`.
