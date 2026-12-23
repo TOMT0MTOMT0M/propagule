@@ -10,16 +10,27 @@ Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather
 
 **De `dir-jeu` (23/12)** : pour vérifier au pas fin que les chemins garantis ne sont coupés par aucune paroi, `core_sim::slope::path::first_block(height: impl Fn(i64, i64) -> i64, line: &[[i64; 2]]) -> Option<[i64; 2]>`. Tout en millimètres ; rend le premier endroit infranchissable, montée ou aplomb de plus de 40° mesuré sur 1,5 m, ou `None`. Limites : [pentes.md](../systemes/pentes.md).
 
+**Premier lot à la reprise : la planète générée en entier** (décision 120 de Tom, `00aea34`). Continents et grandes chaînes sortent de la graine, sans graine « vraie Terre ». À commencer **après** le commit des parois en cours (3 bis A), avant toute autre retouche.
+
+- **À écrire** : un générateur de continents et de grand relief à l'échelle du jeu, 64 × 32 km, plat, bouclé d'est en ouest, en entiers et déterministe. Référence : la science (continents plausibles, chaînes là où des plaques se rencontrent, climat selon la latitude et le relief, rivières vers la mer). Relire `docs/references/generation-du-monde-ouvert.md`, puis chercher en ligne.
+- **À remplacer**, tout ce qui suppose la vraie Terre dans `crates/core_sim/src/planet` : `continents()` et `data/globe_relief.bin` (`relief.rs`) ; `SEAS`, `INNER_SEA`, `PLACES` et les passages écrits à la main (`places.rs`) ; dans `climate.rs`, corrections régionales, volcans, deltas, glace revenue et lieux réchauffés ; dans `shore.rs`, la côte réelle et son bruit fixe. Tests qui exigent les mêmes continents d'une graine à l'autre : à retourner.
+- **Les dix lieux** deviennent des types de lieux, posés par règle selon le climat et le relief (mare de fonte en pays froid, fosse rouge en pays sec), toujours reliés à pied. Aussi concernés, hors de mon périmètre : `core_sim/src/sites.rs` et `deal.rs` (`dir-jeu`), `slope_places.rs` et `world_ground.rs` du pont (`dir-technique`). Le globe de l'écran d'ouverture (`godot/globe`, à moi) montre encore la vraie Terre : il devra lire la carte.
+- **Gardé** : relief franc, côtes lisses, parois, chemins garantis, règle de pente, ruban.
+- **Preuve** : trois graines côte à côte, trois planètes qu'on ne confond pas ; dix graines pour les chemins, les biomes et les rivières.
+- **Ensuite** : spec 017 (but, « fixe et tiré », règles 2, 4 et 15, étape 0, région pilote, coordonnées de preuve).
+- **À vérifier, pas à supposer** : les versants droits nord-sud en montagne viennent peut-être de la carte source ; s'ils restent avec les nouveaux continents, la cause est dans l'écoulement ou la grille.
+
 **En cours : retouches du lot 1**, une étape = un commit, avant d'ouvrir le lot 3 (sol par biome). Consigne de l'agent (`sim-dev`, Opus) : `out/essaim/dir-monde/retouches/CONSIGNE.md` ; correctifs `etape-<n>.patch` et images au même endroit.
 
 1. **Fait** : seuils de la décision 116 dans la spec et les tests. Dix graines vertes, 80,5 à 81 % sous 20° (70 exigés), neuf liaisons sous 20°, détour de 7 % au plus. La carte n'a pas changé.
 2. **Fait** : côtes (`planet/shore.rs`), carte et sol en version 2. Plage de 62 m de large et 3,7° en médiane entre −1 et +3 m (avant : 18 m et 12,5°), aucune flaque sur 13 carrés de la graine 1, plus de créneaux. Image : `retouches/images/etape-2_sol-avant-apres.png`. Barreau 1 PASS. Vu dans le ruban (`out/essaim/dir-technique/vues-cote-0cd84c6/cote-planche.jpg`) : ni marche ni flaque, mais la mousse descend presque à l'eau, il manque le sable et les galets (**à faire au lot 3**, sols), et l'anse encaissée est devenue trop plate (étape 3 ter : rivages variés, voir la consigne). Faible : plages partout, un peu uniformes tant qu'il n'y a pas de falaises ; petits îlots ronds ; bord de la banquise encore en marches de 48 m.
 3. **Fait** : relief franc, carte et sol en version 3. Crêtes continues, vallées ramifiées ; 78 % des terres sous 20°, 2 % au-delà de 35° (graine 1) ; dénivelé médian dans 240 m : collines 114 m (67 avant), montagne 201 m (162). Chemins garantis version sévère (pente du terrain foulé) sur dix graines, 6 à 24 % de détour, relus au pas fin par `slope::path::first_block`. `WorldMap::trails()`, `trail_distance_at()`, champs `hardness` et `gorge` prêts pour la suite. Barreau 1 PASS. **Pas vu dans le jeu, pas jugé.** Images : `retouches/images/etape-3_*.png`. Points de vue, graine 1 (cap depuis l'est vers le sud) : montagne 48 252, 11 548, cap 270 ; collines 35 164, 8 100, cap 210.
    **À reprendre** : en montagne, de grands versants droits nord-sud restent (graine 2 surtout), et de courtes facettes droites sur l'Espagne ; premier plan lisse ; plaines plus hautes que visé (35 m de dénivelé médian). Le test des huit secteurs garde d'une rechute, il ne prouve pas l'absence de grille. Coût connu, à traiter à la fin (décision 119) : `generate` 3,6 s (1,6), morceau de sol fin 455 ms en médiane (260).
-   - **3 bis, à faire ensuite** : reliefs raides infranchissables (décision 117, règle 13 bis), sections 3 bis et 3 ter de la consigne, `docs/references/reliefs-raides.md` § 4 et 5.
+   - **3 bis A, en cours** : outil « paroi », escarpements à bancs, gorges de rivière (décision 117, règle 13 bis). S'il n'est pas commité, le dernier état est dans `retouches/etape-3bisA.patch` et l'arbre `retouches/tree`.
+   - **3 bis B et C**, après la planète générée : falaises littorales avec 3 ter ; puis mesas, canyon à gradins, cirques, auges. Consigne, sections 3 bis et 3 ter ; `docs/references/reliefs-raides.md` § 4 et 5.
    - **3 ter** : rivages variés, de 0 à 80 m de large, caps, criques, écueils, terrain qui remonte derrière la plage, bord de banquise sans marches.
-4. Deux graines qu'on distingue au premier coup d'œil au sol, continents et massifs fixes.
-5. Largeur des biomes, 2 à 6 km, avec un test ; `red_pit` en maquis (`climate.rs`).
+4. Deux graines qu'on distingue au premier coup d'œil : remplacé par la planète générée (décision 120).
+5. Largeur des biomes, 2 à 6 km, avec un test : à faire sur la planète générée, comme le lieu de `red_pit`, posé en pays sec.
 
 Chaque retouche monte `PLANET_VERSION` et change l'empreinte figée. Preuve : la même planche à deux graines, plus une vue de près.
 
