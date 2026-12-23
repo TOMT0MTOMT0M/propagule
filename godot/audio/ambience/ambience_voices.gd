@@ -1109,6 +1109,93 @@ func _fly_by(_variant: int, random_seed: int) -> AudioStreamWAV:
 	return c.to_stream(false, 0.45, 1.2, 0.0)
 
 
+# --- Vie de fond : de petites bêtes cachées, tout près ---
+
+
+func _life_peep(variant: int, random_seed: int) -> AudioStreamWAV:
+	# Une petite bête cachée : un à trois cris brefs, voisés et un peu éraillés.
+	var c := Canvas.new(0.7, 32000, random_seed)
+	var base: float = [540.0, 390.0, 680.0, 460.0][variant % 4]
+	var notes: int = [2, 1, 3, 2][variant % 4]
+	var slide: float = [1.25, 0.72, 1.12, 0.82][variant % 4]
+	var at := 0.01
+	for i in notes:
+		var length := c.rng.randf_range(0.05, 0.09) if notes > 1 else c.rng.randf_range(0.14, 0.18)
+		var from := base * c.rng.randf_range(0.92, 1.08)
+		var pitch := func(t: float) -> float: return from * lerpf(1.0, slide, t / length)
+		var mouth := from * c.rng.randf_range(2.7, 3.3)
+		var modes := [[mouth, 0.0035, 1.0], [mouth * 1.63, 0.002, 0.35], [from * 1.02, 0.004, 0.4]]
+		c.grind(at, length, pitch, _arc(length, 0.5 * pow(0.8, i)), modes, 0.0, 0.05)
+		at += length + c.rng.randf_range(0.06, 0.13)
+	_soften(c, 3400.0)
+	_lift(c, 180.0)
+	return c.to_stream(false, 0.42, 1.0, 0.0)
+
+
+func _life_buzz(variant: int, random_seed: int) -> AudioStreamWAV:
+	# Un insecte posé : les ailes grésillent par à-coups, puis il repart en s'effaçant.
+	var c := Canvas.new(1.3, 22050, random_seed)
+	var wing: float = [150.0, 205.0, 125.0][variant % 3]
+	var bursts: int = [2, 3, 1][variant % 3]
+	var body := [[wing * 3.1, 0.004, 1.0], [wing * 5.7, 0.0025, 0.5], [wing * 8.9, 0.0015, 0.2]]
+	var at := 0.01
+	for i in bursts:
+		var length := c.rng.randf_range(0.07, 0.14)
+		var waver := c.wander(length, 0.03, wing * 0.93, wing * 1.05)
+		c.grind(at, length, waver, _arc(length, 0.4), body, 0.0, 0.08)
+		at += length + c.rng.randf_range(0.08, 0.17)
+	var leave := c.rng.randf_range(0.32, 0.45)
+	var rise := func(t: float) -> float: return wing * (1.0 + 0.3 * t / leave)
+	var fading := func(t: float) -> float:
+		return 0.55 * smoothstep(0.0, 0.06, t) * pow(maxf(1.0 - t / leave, 0.0), 1.6)
+	c.grind(at, leave, rise, fading, body, 0.0, 0.08)
+	_soften(c, 2800.0)
+	_lift(c, 110.0)
+	return c.to_stream(false, 0.4, 1.0, 0.0)
+
+
+func _life_rustle(variant: int, random_seed: int) -> AudioStreamWAV:
+	# Quelque chose de petit dans les feuilles : quelques bonds, chacun sa poignée de brins.
+	var c := Canvas.new(1.3, 32000, random_seed)
+	var hops: int = [3, 2, 5, 4][variant % 4]
+	var tone: float = [900.0, 700.0, 1250.0, 1050.0][variant % 4]
+	var at := 0.01
+	for i in hops:
+		var length := c.rng.randf_range(0.06, 0.13)
+		var weight := c.rng.randf_range(0.5, 1.0)
+		var grain := c.wander(length, 0.012, 0.0, 1.0)
+		var level := func(t: float) -> float:
+			return 0.35 * weight * pow(maxf(sin(PI * t / length), 0.0), 1.2) * grain.call(t)
+		c.noise(at, length, tone * c.rng.randf_range(0.8, 1.25), level, 0.5, true)
+		for k in c.rng.randi_range(5, 12):
+			var when := at + c.rng.randf() * length
+			var hz := c.rng.randf_range(tone * 0.9, tone * 2.4)
+			_tick(c, when, hz, 0.0014, 0.22 * weight * pow(c.rng.randf(), 2.0))
+		at += length + c.rng.randf_range(0.02, 0.11)
+	_soften(c, 3000.0)
+	_lift(c, 180.0)
+	return c.to_stream(false, 0.42, 1.1, 0.0)
+
+
+func _life_plop(variant: int, random_seed: int) -> AudioStreamWAV:
+	# Un « ploc » au bord de l'eau : l'impact mat, la bulle qui remonte, un petit remous.
+	var c := Canvas.new(0.75, 32000, random_seed)
+	var low: float = [330.0, 240.0, 520.0, 410.0][variant % 4]
+	var after: int = [1, 3, 0, 2][variant % 4]
+	c.noise(0.008, 0.09, low * 2.2, _pluck(0.004, 0.018, 0.5), 0.3)
+	Cell._drop(c, 0.02, low * c.rng.randf_range(0.93, 1.07), 0.6, 0.0)
+	for i in after:
+		var when := c.rng.randf_range(0.09, 0.35)
+		var hz := low * c.rng.randf_range(1.5, 2.8)
+		Cell._drop(c, when, hz, c.rng.randf_range(0.08, 0.2), c.rng.randf_range(-0.3, 0.3))
+	var ripple := c.wander(0.5, 0.05, 0.2, 1.0)
+	var wash := func(t: float) -> float: return 0.1 * ripple.call(t) * exp(-t / 0.16)
+	c.noise(0.04, 0.55, c.wander(0.55, 0.07, 450.0, 900.0), wash, 0.5, true)
+	_soften(c, 3200.0)
+	_lift(c, 90.0)
+	return c.to_stream(false, 0.45, 1.1, 0.0)
+
+
 # --- Faune à voix de corps ---
 
 

@@ -73,6 +73,10 @@ const SHOTS := {
 	"drip": 4,
 	"ice_crack": 3,
 	"fly_by": 3,
+	"life_peep": 4,
+	"life_buzz": 3,
+	"life_rustle": 4,
+	"life_plop": 4,
 }
 const NEAR_THUNDER: Array[int] = [0, 1, 4, 5]
 const OPEN_HZ := 16000.0
@@ -153,6 +157,39 @@ const SOUND_SPEED := 343.0
 ## Durée maximale de l'égouttement après une longue pluie (s).
 const DRIP_SPAN := 180.0
 const ICE_BELOW := -6.0
+# --- Vie de fond : de petits sons proches et clairsemés ---
+## Attente (s) avant le premier son, entre deux sons, et long silence tiré de temps en temps.
+const LIFE_FIRST := Vector2(3.0, 8.0)
+const LIFE_WAIT := Vector2(4.0, 14.0)
+const LIFE_LONG_CHANCE := 0.15
+const LIFE_LONG_WAIT := Vector2(16.0, 32.0)
+## Au-dessus, tout se tait ; puis tant de secondes de calme avant le premier retour.
+const LIFE_TENSE := 0.3
+const LIFE_RETURN := Vector2(4.0, 9.0)
+## Vitesse à laquelle un son en cours s'efface, puis se rouvre.
+const LIFE_HUSH_SPEED := 12.0
+## Bornes du jour et de la nuit (`set_night`) ; entre les deux, le crépuscule.
+const LIFE_DUSK := 0.25
+const LIFE_DARK := 0.7
+## La nuit, les attentes s'allongent d'autant.
+const LIFE_DARK_SLOWER := 3.0
+const LIFE_WATER_M := 20.0
+const LIFE_WARM_C := 10.0
+const LIFE_RAIN := 0.35
+const LIFE_WIND := 0.75
+const LIFE_SNOW := 0.3
+## Poids du tirage : [jour, crépuscule, nuit].
+const LIFE_WEIGHTS := {
+	"life_peep": [4.0, 1.0, 0.0],
+	"life_buzz": [3.0, 0.5, 0.0],
+	"life_rustle": [2.0, 4.0, 1.0],
+	"life_plop": [1.5, 4.0, 0.0],
+}
+## Tout près, puis au plus loin : niveau (dB) et coupure (Hz) ; écart panoramique maximal.
+const LIFE_DB := Vector2(-23.0, -32.0)
+const LIFE_HZ := Vector2(9000.0, 2800.0)
+const LIFE_PAN := 0.75
+const LIFE_SLOTS := 2
 
 var animals := true
 
@@ -226,6 +263,12 @@ var _rocks := 0.0
 var _rock_wait := 0.0
 ## Preuve seulement : dit chaque appel situé.
 var _trace := false
+var _next_life := randf_range(LIFE_FIRST.x, LIFE_FIRST.y)
+var _life_open := 1.0
+var _life_count := 0
+var _life_slot := 0
+var _life_filters: Array[AudioEffectLowPassFilter] = []
+var _life_panners: Array[AudioEffectPanner] = []
 
 
 func _ready() -> void:
@@ -236,6 +279,10 @@ func _ready() -> void:
 		var bus := StringName("WorldFauna%d" % i)
 		_call_filters.append(_far_bus(bus))
 		_call_panners.append(_panner(bus))
+	for i in LIFE_SLOTS:
+		var bus := StringName("WorldLife%d" % i)
+		_life_filters.append(_far_bus(bus))
+		_life_panners.append(_panner(bus))
 	_bed = _far_bus(BED)
 	_far_bus(MOVES).cutoff_hz = MOVE_TOP_HZ
 	var index := AudioServer.get_bus_index(MOVES)
@@ -559,6 +606,7 @@ func _process(delta: float) -> void:
 	_update_events(delta)
 	_update_breath(delta)
 	_update_details(delta)
+	_update_life(delta)
 
 
 func _update_lull(delta: float) -> void:
@@ -855,3 +903,66 @@ func _update_details(delta: float) -> void:
 		if _next_fly <= 0.0:
 			_next_fly = randf_range(70.0, 200.0)
 			_play("fly_by", AIR, randf_range(-31.0, -26.0))
+
+
+## Petites bêtes proches et remous : un son de temps à autre, jamais pendant qu'un chasseur charge.
+func _update_life(delta: float) -> void:
+	var tense := maxf(_tension, _tension_goal) > LIFE_TENSE
+	_life_open = lerpf(_life_open, 0.0 if tense else 1.0, 1.0 - exp(-delta * LIFE_HUSH_SPEED))
+	for i in LIFE_SLOTS:
+		var index := AudioServer.get_bus_index(StringName("WorldLife%d" % i))
+		AudioServer.set_bus_volume_db(index, linear_to_db(maxf(_life_open, Mix.SILENT)))
+	if tense:
+		_next_life = randf_range(LIFE_RETURN.x, LIFE_RETURN.y)
+		return
+	_next_life -= delta
+	if _next_life > 0.0:
+		return
+	var phase := 0
+	if _night_goal >= LIFE_DARK:
+		phase = 2
+	elif _night_goal >= LIFE_DUSK:
+		phase = 1
+	_next_life = randf_range(LIFE_WAIT.x, LIFE_WAIT.y)
+	if randf() < LIFE_LONG_CHANCE:
+		_next_life = randf_range(LIFE_LONG_WAIT.x, LIFE_LONG_WAIT.y)
+	if phase == 2:
+		_next_life *= LIFE_DARK_SLOWER
+	var foul := _rain > LIFE_RAIN or _wind > LIFE_WIND or _snow > LIFE_SNOW
+	if animals and not foul and _submerged < 0.5:
+		_sound_life(_draw_life(phase))
+
+
+## La famille tirée pour ce moment du jour, ou une chaîne vide si rien n'a de raison de sonner.
+func _draw_life(phase: int) -> String:
+	var weights := {}
+	var total := 0.0
+	for family: String in LIFE_WEIGHTS:
+		var weight: float = LIFE_WEIGHTS[family][phase]
+		if family == "life_plop" and _water >= LIFE_WATER_M:
+			weight = 0.0
+		if family == "life_buzz" and _temperature <= LIFE_WARM_C:
+			weight = 0.0
+		weights[family] = weight
+		total += weight
+	var drawn := randf() * total
+	for family: String in weights:
+		drawn -= weights[family]
+		if weights[family] > 0.0 and drawn <= 0.0:
+			return family
+	return ""
+
+
+func _sound_life(family: String) -> void:
+	if family == "":
+		return
+	var far := randf()
+	_life_slot = (_life_slot + 1) % LIFE_SLOTS
+	_life_filters[_life_slot].cutoff_hz = lerpf(LIFE_HZ.x, LIFE_HZ.y, far)
+	_life_panners[_life_slot].pan = randf_range(-LIFE_PAN, LIFE_PAN)
+	var bus := StringName("WorldLife%d" % _life_slot)
+	var db := lerpf(LIFE_DB.x, LIFE_DB.y, far)
+	if _play(family, bus, db, randf_range(0.92, 1.1)):
+		_life_count += 1
+		if _trace:
+			print("VIE: %s %.1f dB pan %.2f" % [family, db, _life_panners[_life_slot].pan])

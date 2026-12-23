@@ -1,6 +1,6 @@
 # L'ambiance de la rive
 
-Mis à jour le 22/12/2026.
+Mis à jour le 23/12/2026.
 
 Un seul nœud, `godot/audio/ambience/world_ambience.gd`, fait tout le son du monde de la rive : météo, rivière, faune, pas et gestes du corps. Le jeu lui pousse des valeurs ; il ne connaît aucune règle. Retour à [la vue d'ensemble](README.md).
 
@@ -22,7 +22,7 @@ ambience.footstep("boue", 45.0)
 | `set_water_distance(m)` | niveau | mètres jusqu'à la rivière (`INF` : aucune) |
 | `set_snow_wetness(l)` | niveau | neige lourde au-dessus de 0,5 |
 | `set_night(l)` | niveau | fond plus bas, plus sombre, creusé d'accalmies ; faune rare |
-| `set_tension(l)` | niveau 0..1 | danger : vent, feuilles et rivière reculent de 6 dB et s'assombrissent, la faune se tait, la pluie recule un peu, les voix ressortent |
+| `set_tension(l)` | niveau 0..1 | danger : vent, feuilles et rivière reculent de 6 dB et s'assombrissent, la faune et la vie proche se taisent, la pluie recule un peu, les voix ressortent |
 | `set_glide(l)` | niveau | air sur la voilure ; remettre à 0 |
 | `set_submerged(l)` | niveau | tête sous l'eau : tout s'étouffe |
 | `set_breath(rythme, profondeur, froid)` | niveau | cycles par seconde ; profondeur 0 : muet |
@@ -54,6 +54,7 @@ ambience.footstep("boue", 45.0)
 - **Glace** qui craque : sous -6 °C à moins de 25 m de l'eau.
 - **Insecte** près de l'oreille : temps calme, chaud, de jour.
 - **Faune**.
+- **Vie proche** (ci-dessous).
 
 La température vient de la météo branchée (12 °C sinon).
 
@@ -68,6 +69,17 @@ Des animaux qu'on entend sans les voir, avec la synthèse des [voix](voix-des-cr
 - De jour : les quatre premiers. La nuit (`set_night` ≥ 0,5) : `nocturne` et `stridulant`. Le `troupeau` seulement par `announce`.
 - Appels situés : direction, distance, air (aigus perdus au loin), retard du trajet. Un second individu répond 4 fois sur 10.
 - Toutes les 8 à 24 s, plus espacés la nuit, avec de longs silences. Muets sous forte pluie, neige ou grand vent.
+
+## La vie proche
+
+De petits sons ponctuels, tout près, pour que le monde ne paraisse pas vide : `life_peep` (cri bref d'une petite bête cachée), `life_buzz` (insecte posé puis reparti), `life_rustle` (quelque chose dans les feuilles), `life_plop` (« ploc » à moins de 20 m de l'eau).
+
+- Un son toutes les 4 à 14 s, parfois 16 à 32 s de silence. Direction, distance, niveau (−23 à −32 dB) et air tirés à chaque fois.
+- Jour (`set_night` < 0,25) : surtout pépiements et bourdonnements. Crépuscule : froissements et clapotis. Nuit (≥ 0,7) : de rares froissements seulement.
+- Bourdonnement au-dessus de 10 °C seulement. Rien sous l'eau, sous forte pluie, grand vent, neige, ni avec `animals = false`.
+- `set_tension` au-dessus de 0,3 : tout se tait, le son en cours compris ; retour 4 à 9 s après le calme.
+
+Rien à brancher : le nœud suit les valeurs qu'il reçoit déjà. Preuve : `life_proof.gd`. Réglages : constantes `LIFE_*`.
 
 ## Annonces
 
