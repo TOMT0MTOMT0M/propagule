@@ -14,6 +14,7 @@
 - `godot/ui/bindings.gd` (liste `GROUPS`, enregistrement dans `user://settings.cfg`), `godot/ui/bindings_menu.gd`.
 - `godot/shore/controls.gd` : actions de la créature et valeurs par défaut.
 - `godot/shore/shore_lines.gd` : phrases, avec `{act}`, `{run}`, `{jump}`, `{crouch}` ; `rank` (1 conseil, 2 événement, 3 danger) et `times`.
+- `godot/shore/shore_feeding.gd` : manger et boire, visée de la bouche, petit pas, un son par geste.
 - `godot/shore/shore_stage.gd` : `_say`, `_coach`, `_advise`, `KeyHud` (pastilles), appels `_ambience`.
 
 ## Ajouter
@@ -28,7 +29,9 @@
 ## Limites et non vérifié
 
 - Pilote automatique seulement. Sons jamais écoutés. Manette non essayée.
-- Branchés depuis : point de pose des pas (une patte qui tressaute sur place ne resonne pas ; pas d'indice de patte, `footfall` ne le dit pas), déterrer (`dig`, `unearth`, coup de dents une seconde après), fuite des petites bêtes (`scurry`, placée gauche-droite), choc et raclement contre un obstacle (`bump`, `scrape`, à terre seulement ; de face, rien ne racle).
+- Branchés depuis : point de pose des pas (une patte qui tressaute sur place ne resonne pas ; pas d'indice de patte, `footfall` ne le dit pas), déterrer (`dig`, `unearth`, la bouche va au tubercule une seconde après), fuite des petites bêtes (`scurry`, placée gauche-droite), choc et raclement contre un obstacle (`bump`, `scrape`, à terre seulement ; de face, rien ne racle).
+- **Manger et boire** (23/12) : tant que la touche tient, la créature pivote vers sa nourriture, avance ou recule d'un rien (vitesse négative, sans demi-tour), prend, mâche, avale ; `bite`, `chew`, `lap`, `swallow`, `drip_from_mouth` tombent sur ces instants. La règle compte à son rythme, le geste ne la ralentit pas. Gueule ouverte sans toucher plus de 2,5 s : abandon, sons uniques d'avant. Pont sans `BodyRig.reach` : la tête baisse, sons uniques. `--trace-senses` compte chaque instant (`meal_*`, `meal_delay` : appui à première prise).
+- **Limites du repas** : première prise à 1,9 s de l'appui (le geste seul prend plus de 1,2 s) ; la règle dit « à l'eau » à 1 m de la berge théorique, même quand la rivière basse est à plus de 3 m : alors pas de geste, son unique. Pas de carcasse ni de coquillages essayés.
 - La rive a son propre moteur de guide, distinct de `game/guide.gd`.
 - `gdlint` signale `shore_stage.gd` (plus de 1000 lignes).
 - Captures : `out/essaim/dir-jeu-rive/`.

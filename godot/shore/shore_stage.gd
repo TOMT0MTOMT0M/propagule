@@ -44,6 +44,7 @@ const OrphanDrive := preload("res://shore/orphan_drive.gd")
 const ShoreGrass := preload("res://shore/shore_grass.gd")
 const Critters := preload("res://shore/shore_critters.gd")
 const Mounds := preload("res://shore/shore_mounds.gd")
+const Feeding := preload("res://shore/shore_feeding.gd")
 const Contact := preload("res://shore/shore_contact.gd")
 const ShorePlaces := preload("res://shore/shore_places.gd")
 ## Avec `--haste`, combien de secondes attendre la chasseuse avant d'abréger le jour quand même.
@@ -197,6 +198,7 @@ var _meal: ShoreMeal
 var _watch: ShoreSenses
 var _critters: Critters
 var _mounds: Mounds
+var _table: Feeding
 var _contact := Contact.new()
 ## La journée ouverte a-t-elle des mottes ? Pas une nuit commencée avant elles.
 var _mounded := false
@@ -653,6 +655,7 @@ func _step_day() -> void:
 	# Le repas s'affiche sur le HUD ; il suit ses propres images.
 	_meal = ShoreMeal.new(self)
 	_hud.add_child(_meal)
+	_table = Feeding.new(self)
 
 
 func _step_player() -> void:
@@ -775,6 +778,7 @@ func _begin_day(saved: PackedByteArray) -> bool:
 	_show_bare()
 	_meal.morning()
 	_mounds.morning(mounds)
+	_table.reset()
 	_critters.morning()
 	return sound
 
@@ -928,6 +932,7 @@ func _drive_player(delta: float) -> void:
 	var fast := false
 	if _finished:
 		player.wish = Vector2.ZERO
+		_table.stop()
 		return
 	if _pilot != null:
 		_pilot.steer(self, delta)
@@ -964,6 +969,7 @@ func _drive_player(delta: float) -> void:
 	if busy and now["target"] in [1, 2, 4]:
 		var spot := able.position + able.forward() * 0.6
 		player.rig.look_target = Vector3(spot.x, land.ground.height(spot.x, spot.y), spot.y)
+	_table.drive(delta, _acting(), push)
 
 
 ## Tenir « bondir » : ouvrir les voiles, battre, monter ; dans l'eau, remonter. « Se baisser »
@@ -1341,7 +1347,7 @@ func _show_bare() -> void:
 func _hear(event: Dictionary) -> void:
 	match int(event["type"]):
 		ShoreSim.ATE:
-			_ambience.chew(&"tendre")
+			_table.ate()
 			_show_bare()
 			_meal.heard(int(event["detail"]))
 			shot_wanted.emit("08-manger", 0.1)
@@ -1350,11 +1356,12 @@ func _hear(event: Dictionary) -> void:
 			var later := create_tween()
 			later.tween_interval(CHEW_AFTER_DIG)
 			later.tween_callback(_chew_dug)
+			_mounds.held = _table.has_gesture()
 			_mounds.dug_now()
 			_say("dug")
 			shot_wanted.emit("08-creuser", 0.3)
 		ShoreSim.DRANK:
-			_ambience.drink()
+			_table.drank()
 			land.trail.ripple(player.motor.position, 0.12, -0.4)
 			shot_wanted.emit("07-boire", 1.2)
 		ShoreSim.WARNED:
@@ -1421,7 +1428,7 @@ func _hear(event: Dictionary) -> void:
 
 
 func _chew_dug() -> void:
-	_ambience.chew(&"tendre")
+	_table.take_tuber()
 	_contact.note(&"chew_dug", _time)
 
 

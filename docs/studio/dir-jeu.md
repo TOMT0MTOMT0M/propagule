@@ -14,7 +14,7 @@ Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effa
 | Vue de l'intérieur du gîte (`den_room.gd`) | `974f9a3` | `SHORE-CHECK: PASS` | `juge` 5,5/10, à corriger : créature trop sombre, vue plongeante au marais, dessous du toit plat ; nuit et aube pas prouvées |
 | À-coups 2 et 3 de `dir-technique` (`game/loading.gd`) | `a310b07` | `HEADLESS-CHECK: PASS`, `SHORE-CHECK: PASS` 36 s | gain pas mesuré |
 | Sauvegarde non récrite si rien n'a changé, nœud orphelin de la Strate libéré, `ebb_film.gdshader` retiré | « Save: skip… » | essai à part : copie `.bak` gardée, fichier abîmé ou absent récrit ; plus de `Node2D` orphelin à la fermeture | trois objets `RefCounted` restent, cause inconnue |
-| Prix et faim des choix du squelette (`core_sim::trame`, décision 100) | `2d08943` | `cargo test -p core_sim` 81 sur 81, clippy, `cargo check --workspace` | **pas branché** : correctif du pont prêt pour `dir-technique`, `out/essaim/dir-jeu/squelette/pont-prix-du-squelette.patch` |
+| Prix et faim des choix du squelette (`core_sim::trame`, décision 101) | `2d08943` | `cargo test -p core_sim` 81 sur 81, clippy, `cargo check --workspace` | **pas branché** : correctif du pont prêt pour `dir-technique`, `out/essaim/dir-jeu/squelette/pont-prix-du-squelette.patch` |
 
 Chaque numéro change si la branche est reportée : se fier au titre.
 

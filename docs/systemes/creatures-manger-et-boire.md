@@ -49,7 +49,7 @@ Spec 015, lot 3. Références : `docs/references/manger-et-boire.md`. La pose (b
 - Échasses : pattes avant écartées, genoux au-dessus des épaules, la silhouette tient plus de l'araignée que de la girafe (cou trop court). En chemin la cuisse passe par l'horizontale ; pour une prise à mi-hauteur (chair) elle y reste. La cheville est à 21 % de la hanche : c'est la longueur de son métapode.
 - Dalle : tête basse avant la descente, un rayon au repos peut frôler ou piquer une pente (4 cm) ; ouvert, jamais.
 - Les petits pas ne connaissent que le sol et l'eau : ni obstacle ni autre corps. Bloqué, le corps renonce.
-- **Pas branché sur la rive** : rien n'appelle encore `feed`. Le siphon n'a été vu sur aucun corps.
+- Branché sur la rive par `godot/shore/shore_feeding.gd` (un tubercule déterré est croqué une fois). Le siphon n'a été vu sur aucun corps.
 
 ## Film
 

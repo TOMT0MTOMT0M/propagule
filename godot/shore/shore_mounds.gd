@@ -21,6 +21,8 @@ const FLOWER := Color(0.76, 0.60, 0.82)
 var places := PackedVector2Array()
 ## Mottes creusées aujourd'hui, d'après la règle.
 var done := PackedInt32Array()
+## Le tubercule reste sorti tant que la bouche ne l'a pas pris.
+var held := false
 
 var _shore: Node
 var _heaps: MultiMesh
@@ -67,6 +69,7 @@ func morning(spots: PackedVector2Array) -> void:
 	places = spots
 	_busy = -1
 	_out = 0.0
+	held = false
 	_tuber.hide()
 	_dirt.emitting = false
 	done = _shore._sim.dug()
@@ -81,6 +84,19 @@ func morning(spots: PackedVector2Array) -> void:
 func nearest(at: Vector2) -> Vector2:
 	var rank := _nearest(at, INF)
 	return places[rank] if rank >= 0 else at
+
+
+## Le tubercule sorti ; `INF` : aucun.
+func tuber() -> Vector3:
+	return _tuber.position if _tuber.visible else Vector3.INF
+
+
+## La bouche l'a pris.
+func taken() -> void:
+	held = false
+	_out = 0.0
+	_tuber.hide()
+	_dirt.emitting = false
 
 
 ## L'événement « creusé » : le trou reste, le tubercule sort.
@@ -133,6 +149,8 @@ func _process(delta: float) -> void:
 ## Il se dégage de la terre, couché dans son trou, puis il est mangé.
 func _rise(delta: float) -> void:
 	_out -= delta
+	if held:
+		_out = maxf(_out, TUBER_SECONDS * 0.4)
 	var t := 1.0 - _out / TUBER_SECONDS
 	var up := sin(minf(t * 2.0, 1.0) * PI * 0.5)
 	_tuber.position.y = _base - 0.08 + 0.27 * up
