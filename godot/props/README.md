@@ -30,6 +30,6 @@ Ces objets ne sont pas encore semés dans le monde. `dir-monde` les place (semis
 
 ## État au 23 décembre (vingt objets faits par des agents Haiku, triés par le producteur sur image)
 
-Gardés, reconnaissables à l'image (`out/props/planche-1.png`, `planche-2.png`) : `champignons`, `cone_conifere`, `coquille_spirale`, `coussin_fleuri`, `crosses_fougere`, `fourmiliere`, `galets_stries`, `lichen_buisson`, `nid`, `os_blanchis`, `plume`, `branche_morte`, `souche`, `terrier`, `coquillages`, `bois_flotte`. Tous restent simples : formes lisses, peu de grain. À reprendre par `dir-monde` au moment de les semer (matière, détail, niveaux de détail).
+Gardés, reconnaissables à l'image (`out/props/planche-1.png`, `planche-2.png`) : `champignons`, `cone_conifere`, `coquille_spirale`, `coussin_fleuri`, `crosses_fougere`, `fourmiliere`, `galets_stries`, `lichen_buisson`, `nid`, `os_blanchis`, `plume`, `branche_morte`, `souche`, `terrier`, `coquillages`, `bois_flotte`, `beton_arme`. Tous restent simples : formes lisses, peu de grain. À reprendre par `dir-monde` au moment de les semer (matière, détail, niveaux de détail).
 
-À refaire, dans `a_refaire/` (construisent sans erreur, mais on ne reconnaît pas l'objet) : `glace_echouee` (savon), `beton_arme` (cube mou), `tole_rouillee` (se lit comme des planches), `verre_poli` (galets colorés).
+À refaire, dans `a_refaire/` (construisent sans erreur, mais on ne reconnaît pas l'objet) : `glace_echouee` (savon), `tole_rouillee` (se lit comme des planches), `verre_poli` (galets colorés).
