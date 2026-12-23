@@ -14,12 +14,15 @@ const PUNCH := 1.05
 const VIGNETTE_SUNK := 0.10
 ## Écart du rouge et du bleu au coin de l'image, en hauteurs d'image : 1 pixel chacun en 1080p, 2 en tout.
 const FRINGE := 0.0009
+## Clarté du plus fort des reflets d'objectif.
+const FLARE := 0.16
 
 var tint := true
 var vignette := true
 var grain := true
 var fringe := true
 var motion_blur := true
+var flare := true
 ## L'œil est sous l'eau.
 var sunk := false
 ## Lectures le long d'une traînée.
@@ -49,6 +52,7 @@ func setup(
 	_air = air
 	_camera = camera
 	_optics = optics
+	_paint.set_shader_parameter("sun_seen", _optics.sun)
 	_optics.viewport = camera.get_viewport().get_viewport_rid()
 	_paint.set_shader_parameter("path", _optics.path)
 	layer = -10
@@ -63,6 +67,7 @@ func setup(
 ## À appeler après un changement de réglage.
 func refresh() -> void:
 	_optics.blur = motion_blur
+	_optics.flare = flare
 	_optics.refresh()
 	_paint.set_shader_parameter("taps", taps if motion_blur else 0)
 
@@ -89,13 +94,14 @@ func _process(delta: float) -> void:
 	# Un peu plus de pied le jour ; la nuit garde la courbe par défaut, qui se lit mieux.
 	_air.tonemap_agx_contrast = lerpf(1.25, 1.31, day)
 	# Une scène qui met le paysage de côté (autre caméra) garde son image.
-	visible = (tint or vignette or grain or fringe or motion_blur) and _camera.is_current()
+	visible = (tint or vignette or grain or fringe or motion_blur or flare) and _camera.is_current()
 	if not visible:
 		return
 	_optics.delta = delta
 	_optics.near = _camera.near
 	_optics.far = _camera.far
 	_optics.subject = Vector4(subject.x, subject.y, subject.z, subject.w * 0.62)
+	_aim_at_sun(clear * day)
 	var shadows := Color.WHITE
 	var lights := Color.WHITE
 	var lift := 0.0
@@ -117,3 +123,19 @@ func _process(delta: float) -> void:
 	_paint.set_shader_parameter("fringe", FRINGE if fringe else 0.0)
 	# La nuit, le grain se verrait : moitié.
 	_paint.set_shader_parameter("grain", GRAIN * (0.5 + 0.5 * day) if grain else 0.0)
+
+
+## Place du soleil dans l'image et force de ses reflets ; rien hors du champ, sous l'eau, la nuit.
+func _aim_at_sun(power: float) -> void:
+	# Le disque dessiné par le ciel, pas la lampe : la nuit, elle devient lune.
+	var toward: Vector3 = _dome.get_shader_parameter("sun_dir")
+	var ahead := toward.dot(-_camera.global_basis.z)
+	var strength := FLARE * power * power if flare and not sunk and ahead > 0.05 and toward.y > -0.02 else 0.0
+	if strength > 0.0:
+		var size := _camera.get_viewport().get_visible_rect().size
+		var at := _camera.unproject_position(_camera.global_position + toward * 1000.0) / size
+		_optics.sun_at = at
+		_paint.set_shader_parameter("sun_at", at)
+	else:
+		_optics.sun_at = Vector2(-1.0, -1.0)
+	_paint.set_shader_parameter("flare", strength)

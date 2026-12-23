@@ -48,6 +48,7 @@ Le panneau lui-même est décrit dans [systemes/options-commandes-image.md](../s
 | `dof` | Profondeur de champ | mise au point sur la créature, voir `effets-d-objectif.md` | non | non | oui | oui | oui / non |
 | `motion_blur` | Flou de mouvement | le décor file, la créature reste nette, voir `effets-d-objectif.md` | non | non | oui | oui | oui / non |
 | `glow` | Halo des lumières | halo du soleil et de ses reflets | oui | oui | oui | oui | oui / non |
+| `flare` | Reflets du soleil dans l'objectif | taches pâles, soleil dans le champ seulement | non | non | oui | oui | oui / non |
 | `tint` | Teinte selon l'heure | étalonnage (non commité) | non | oui | oui | oui | oui / non |
 | `vignette` | Bords assombris | vignettage | non | oui | oui | oui | oui / non |
 | `grain` | Grain de l'image | grain léger | non | oui | oui | oui | oui / non |
@@ -87,7 +88,7 @@ Scène d'essai, qui capture puis quitte :
 | `--quality=0..3` | préréglage (sinon celui enregistré) |
 | `--only=nom,nom` | seulement ces vues (noms dans `_begin_shots`) |
 | `--site=<id>`, `--scale=0..1`, `--weather=sec\|pluie\|neige\|crue` | lieu, taille de créature, temps |
-| `--off=dof,glow,motion_blur,fringe,vignette,grain,tint` | coupe ces effets un à un |
+| `--off=dof,glow,flare,motion_blur,fringe,vignette,grain,tint` | coupe ces effets un à un |
 | `--bench=1,2` | mesure les préréglages, une ligne `BENCH` chacun |
 
 Dans la scène lancée sans `--shots` : touches 1 à 4 pour le préréglage, + et - pour la taille, 7 à 0 pour le temps.

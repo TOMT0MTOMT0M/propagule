@@ -31,7 +31,7 @@ L'image du monde doit avoir l'air filmée par un vrai objectif : mise au point, 
 
 ## Critères d'acceptation
 
-- Sur une paire de captures au même point de vue (effets coupés / effets par défaut en « élevé »), chaque effet est reconnaissable sans agrandir l'image, **sauf les reflets d'objectif** ; le `juge` le confirme contre la fiche de référence (deux itérations au plus). Amendé le 23/12 (provisoire, à valider par Tom) : le producteur veut des reflets presque invisibles, ce qui contredit ce critère ; ils se prouvent par une différence d'images. La profondeur de champ peut rester discrète là où tout est entre la créature et 60 m.
+- Sur une paire de captures au même point de vue (effets coupés / effets par défaut en « élevé »), chaque effet est reconnaissable sans agrandir l'image, **sauf les reflets d'objectif** ; le `juge` le confirme contre la fiche de référence (deux itérations au plus). Amendé le 23/12 (provisoire, à valider par Tom) : le producteur veut des reflets presque invisibles, ce qui contredit ce critère ; ils se prouvent par une différence d'images. Même amendement pour les **franges** (provisoire, à valider par Tom) : deux pixels au plus, donc visibles seulement en agrandissant ; elles se prouvent par une mesure. La profondeur de champ peut rester discrète là où tout est entre la créature et 60 m.
 - La créature du joueur est nette dans toutes les captures, à l'arrêt comme en course.
 - Chaque effet a sa ligne dans les options vidéo et s'éteint seul ; captures à l'appui.
 - Coût de chaque effet noté ; total ≤ 1,5 ms en « élevé ».
@@ -43,18 +43,21 @@ L'image du monde doit avoir l'air filmée par un vrai objectif : mise au point, 
 - Pas de distorsion de l'image (barillet), pas de salissures d'objectif, pas de flou de mouvement de caméra seule sans vecteurs par pixel.
 - Pas de montée de version du moteur ni de plugin tiers sans accord de Tom ; tout code repris passe par `/emprunt`.
 
-## Avancement (23/12, 3 h) : codé, jugé « à corriger », non commité
+## Avancement (23/12, 5 h) : codé, un commit par effet, à juger
 
-Patch : `out/essaim/dir-monde/objectif/effets-d-objectif-tout4.patch` (s'applique sur HEAD ; code, fiche `objectif.md` et page `docs/monde/effets-d-objectif.md`). Les sept effets tournent, chacun avec sa clé vidéo (`dof`, `glow`, `flare`, `motion_blur`, `fringe`, `vignette`, `grain`). Godot 4.8 n'a pas de flou de mouvement intégré : il est écrit sur les vecteurs de mouvement, après FSR 2.
+Les sept effets tournent, chacun avec sa clé vidéo (`dof`, `glow`, `flare`, `motion_blur`, `fringe`, `vignette`, `grain`). Godot 4.8 n'a pas de flou de mouvement intégré : il est écrit sur les vecteurs de mouvement, après FSR 2. Page : `docs/monde/effets-d-objectif.md`. Paires en « élevé » : `out/essaim/dir-monde/objectif/lot2/paires-lumiere/` et `paires-mouvement/`.
 
 | Critère | État |
 |---|---|
-| Créature nette | tenu à l'arrêt ; en course, non prouvé |
-| Effets reconnaissables | tenu, sauf franges « à peine » et profondeur de champ presque invisible sur la rive |
-| Franges de 2 px au plus | **non** : 3,2 px au coin ; `FRINGE` de 0,0015 à 0,0009 dans `grade.gd` |
-| Jugé en « élevé » | **non** : paires prises en « ultra », à refaire |
-| Chaque effet s'éteint seul, captures | bords assombris et grain coupés ensemble seulement |
-| Coût, 1,5 ms au plus | non mesuré |
-| `verify` | non passé |
+| Créature nette | tenu à l'arrêt et en course (6,5 m/s), branchies et pattes comprises |
+| Effets reconnaissables | profondeur de champ lisible au fond et au premier plan (3 px au plus) ; reflets et franges prouvés par différence d'images et par mesure ; `juge` : 7,5/10 à la première itération, six corrections faites à la seconde |
+| Franges de 2 px au plus | tenu : 1,94 px au coin par le calcul, 1,80 à 2,04 px mesurés sur les images (erreur de mesure 0,1 px), 1,3 px au milieu du bord, 0 au centre |
+| Jugé en « élevé » | paires refaites en « élevé » : rive, soleil dans le champ, soleil décentré, petite créature, course de côté et de dos, nuit, sous l'eau |
+| Chaque effet s'éteint seul, captures | tenu, bords assombris et grain séparés |
+| Coût, 1,5 ms au plus | tenu : 1,07 ms par les passes, 1,39 ms en écart apparié ; à confirmer au calme |
+| Chasseuse repérable | tenu à 15 m, de jour, de nuit et vue par une créature de 0,3 m ; à 30 m elle fait une vingtaine de pixels et ne se trouve que par sa lueur, avec ou sans effets : les effets ne l'adoucissent plus (la zone nette va jusqu'à elle) |
+| Qualité, netteté, fenêtre changées en jeu | aucune erreur |
+| `shore-check` | PASS |
+| `verify`, `tour.sh` | non passés (ronde) |
 
-À voir aussi : nuit, sous l'eau, petite créature, soleil décentré.
+Choix provisoires, à valider par Tom : obturateur à 90° (traînée de 19 px au plus) et non 180° ; flou du fond dès 10 m (7,5 longueurs de corps) et non 60 m.

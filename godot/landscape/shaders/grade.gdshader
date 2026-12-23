@@ -1,6 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded, blend_disabled;
-// Dernière passe sur l'image 3D : flou de mouvement, franges colorées, teinte selon l'heure, bords assombris, grain. Sous l'interface.
+// Dernière passe sur l'image 3D : flou de mouvement, franges colorées, reflets du soleil, teinte selon l'heure, bords assombris, grain. Sous l'interface.
 
 uniform sampler2D screen : hint_screen_texture, filter_linear, repeat_disable;
 uniform vec3 shadow_tint = vec3(1.0);
@@ -14,6 +14,27 @@ uniform float fringe = 0.0;
 // Chemin de chaque pixel pendant l'ouverture (xy) et part du sujet, qui reste net (z) : optics.gd.
 uniform sampler2D path : hint_default_black, filter_linear, repeat_disable;
 uniform int taps = 0;
+uniform sampler2D sun_seen : hint_default_black, filter_nearest;
+uniform vec2 sun_at = vec2(-1.0);
+uniform float flare = 0.0;
+
+// Un reflet fantôme : tache très pâle, sans bord. Un disque net se lit comme un collage.
+vec3 ghost(vec2 p, vec2 sun, float along, float size, vec3 tone) {
+	float d = length(p - sun * along) / size;
+	return tone * 0.22 * (1.0 - smoothstep(0.35, 1.0, d));
+}
+
+// La file de reflets sur la droite soleil - centre, et le voile autour du soleil.
+vec3 flares(vec2 p, vec2 sun) {
+	vec3 sum = ghost(p, sun, 0.55, 0.030, vec3(0.30, 0.95, 0.90));
+	sum += ghost(p, sun, 0.32, 0.062, vec3(0.20, 0.65, 0.55));
+	sum += ghost(p, sun, -0.18, 0.024, vec3(0.95, 0.75, 0.35));
+	sum += ghost(p, sun, -0.42, 0.095, vec3(0.16, 0.45, 0.50));
+	sum += ghost(p, sun, -0.78, 0.045, vec3(0.45, 0.80, 0.40));
+	sum += ghost(p, sun, -1.05, 0.150, vec3(0.20, 0.22, 0.38));
+	float near_ = length(p - sun);
+	return sum + vec3(1.0, 0.82, 0.60) * 0.8 * exp(-near_ * 9.0);
+}
 
 // Le rouge et le bleu ne se forment pas tout à fait à la même taille : l'écart croît comme le
 // cube de la distance au centre, il est nul sur le sujet.
@@ -48,6 +69,15 @@ void fragment() {
 				sum += vec4(texture(screen, uv - apart).r, texture(screen, uv).g, texture(screen, uv + apart).b, 1.0) * w;
 			}
 			c = sum.rgb / sum.a;
+		}
+	}
+	if (flare > 0.0) {
+		// Le soleil doit être dans le champ : tout s'éteint avant le bord.
+		vec2 rim = min(sun_at, 1.0 - sun_at);
+		float seen = texelFetch(sun_seen, ivec2(0), 0).r * flare * smoothstep(0.0, 0.06, min(rim.x, rim.y));
+		if (seen > 0.002) {
+			vec3 add = flares((SCREEN_UV - 0.5) * ratio, (sun_at - 0.5) * ratio) * seen;
+			c += add * (1.0 - min(c, vec3(1.0)));
 		}
 	}
 	float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
