@@ -16,6 +16,7 @@ Pages de la direction Monde (paysage, ciel, eau, météo, globe). Écrites le 22
 | [moteur-de-traces.md](moteur-de-traces.md) | la carte unique des traces, sa lecture par matière, le registre des corps, `matter_at` |
 | [modeles-et-blender.md](modeles-et-blender.md) | pose et ancrage des pierres, formes des abris, pied des troncs, essai Blender |
 | [triangles-de-la-rive.md](triangles-de-la-rive.md) | comptes de triangles par famille, clés de géométrie par profil, reste à faire |
+| [vegetation-du-monde-ouvert.md](vegetation-du-monde-ouvert.md) | plantes, arbres et bois mort par biome, densités selon pente, altitude et eau, coût attendu, son du monde continu (rien n'est codé) |
 | [passes-et-ordre-de-dessin.md](passes-et-ordre-de-dessin.md) | prépasse, passe de mouvement, priorités du sol et des roches, variantes de la litière, zones de teinte cuites |
 
 Météo, sans page à elle : sous le toit du gîte (disque de 2 m autour de `den.place`, hauteur par gîte dans `Shelter.ROOF`), ni goutte, ni éclat, ni flocon, ni rond au sol, ni goutte sur l'objectif. `landscape_proof.gd` transmet le gîte au module météo (`renderer.set_shelter`) et au terrain (uniform `shelter`).
