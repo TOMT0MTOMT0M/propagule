@@ -34,4 +34,4 @@ Gardés, reconnaissables à l'image (`out/props/planche-1.png`, `planche-2.png`)
 
 Plus aucun objet à refaire.
 
-Nouveaux le 23 décembre (lot de huit) : `carapace_insecte`.
+Nouveaux le 23 décembre (lot de huit) : `carapace_insecte`, `mousse_coussin`.
