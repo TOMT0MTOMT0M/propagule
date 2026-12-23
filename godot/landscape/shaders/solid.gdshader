@@ -190,10 +190,17 @@ void fragment() {
 	// Trois axes au pied seulement : plaquée à plat, la terre filait en traînées sur les flancs.
 	vec4 soil = vec4(0.0, 0.0, 0.0, 0.5);
 	if (above < bury * 1.8) {
-		soil = tri(layers, 0.0, world * 0.62, wm);
+		soil = tri(layers, float(litter_layer), world * litter_scale, wm);
 	}
 	float earth = smoothstep(bury, 0.0, above + (soil.a - 0.5) * bury * 1.4);
-	color = mix(color, soil.rgb * site_soil, earth);
+	color = mix(color, soil.rgb * site_soil * litter_tint, earth);
+	// Lieux salés : une croûte blanche monte au pied des pierres, à hauteur inégale.
+	if (site_crust > 0.0 && layer == 2 && above < 0.45) {
+		float rim = above - 0.22 * site_crust * (tone_noise(world.xz * 3.1) * 0.7 + tone_noise(world.xz * 11.0 + world.y * 9.0) * 0.6);
+		float crust = smoothstep(0.08, -0.03, rim + (body.h - 0.5) * 0.08);
+		color = mix(color, vec3(0.42, 0.40, 0.35) * (0.7 + 0.6 * tone_noise(world.xz * 23.0 + world.y * 17.0)), crust);
+		rough = mix(rough, 0.62, crust);
+	}
 	float wet = 1.0 - smoothstep(0.03, 0.22, world.y - river_level(world.z) + (body.h - 0.5) * 0.1);
 	color *= mix(1.0, 0.42, wet);
 	rough = mix(rough, 0.28, wet * 0.85);

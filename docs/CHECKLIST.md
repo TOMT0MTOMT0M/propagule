@@ -229,8 +229,8 @@ Les fichiers **31 à 38** (descendants, mutations, voler, nager, prédateurs, vi
 
 | État | Ajout | Preuve |
 |---|---|---|
-| 🟧 | 2 Macro-variation à trois échelles | teintes partagées et zones cuites (`tone_bake.gd`) ; rugosité non variée partout |
-| 🟧 | 3 Kit de matériaux par biome | teintes du lieu enfin posées sur le sol des dix lieux ; mêmes 7 à 9 matières partout |
+| 🟧 | 2 Macro-variation à trois échelles | sol : teinte, clarté et rugosité à 2, 20 et 200 m (`terrain.gdshader`, `macro_tint`, `macro_rough`) ; pas encore sur la roche |
+| 🟧 | 3 Kit de matériaux par biome | teintes du lieu sur le sol des dix lieux ; matières propres à quatre lieux (`ground_kit` : gravier, terre craquelée), les six autres partagent encore les mêmes |
 | 🟧 | 4 Mouillé et flaques, un seul include | deux includes (`weather/common`, `landscape/weather`) ; la créature lit la météo de la scène (`creature.gd` `_weather_step`) mais avec son propre shader |
 | 🟧 | 5 Exposition, LUT, brouillard par heure ; nuit désaturée | exposition 1,22 et balance des blancs de jour (`DAY_EXPOSURE`, `DAY_BALANCE`) ; lumière, brouillard, exposition et nuit désaturée selon l'heure (`shore/day_light.gd`) ; pas de LUT |
 | 🟧 | 6 Contre-jour avec ambiante transmise | `leaf_light.gdshaderinc` |

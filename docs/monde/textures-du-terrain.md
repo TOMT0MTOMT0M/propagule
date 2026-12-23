@@ -23,6 +23,8 @@ Chaque pile a deux tableaux : couleur + hauteur (ou découpe), puis normale + ru
 | 6 | rouille | calculée |
 | 7 | écorce | scan |
 | 8 | rides d'eau | calculée |
+| 9 | terre craquelée | calculée, seulement si le lieu la demande |
+| 10 | gravier fin | calculée, seulement si le lieu la demande |
 
 Les six couches `leaf` (0 à 5) sont toutes des scans recomposés. Les couches 1, 3 et 4 sont redécoupées au chargement en bouquets de petits rameaux (`_sprigs`).
 
@@ -48,12 +50,16 @@ Les piles calculées sont écrites dans le dossier `user://` de Godot : `landsca
 ## Le shader du sol
 
 - **Cinq matières** : litière, mousse, roche, galets, limon. Une matière dont le poids est sous 0,02 n'est pas lue.
+- **Matières par lieu** (`ground_kit` de `place.gd`, 23/12) : le lieu choisit la couche, l'échelle et la teinte qui jouent « litière » et « limon ». `red_pit` : gravier et terre craquelée au lieu du tapis de feuilles ; `chimneys` : gravier noir à deux échelles ; `white_lagoon` et `silent_ring` : terre craquelée. Les six autres gardent litière et limon. Le détail fin (moins de 8 m) lit toujours le limon : les fentes de la terre craquelée se dessinaient sur les cailloux. Mémoire vidéo : une couche de plus vaut environ 11 Mo (deux tableaux 1024², mips compris), donc 11 Mo pour `white_lagoon` et `silent_ring`, 21 Mo pour `red_pit` et `chimneys`, rien ailleurs.
+- **Bancs de terre** (`band` de `place.gd`, `bank_at`) : sur `red_pit`, la terre craquelée coupe le gravier par bancs, de quelques mètres à vingt, avec sa propre teinte ; elle reste loin de la couleur de danger (écart de couleur médian 62, minimum courant 35, contre 26 avant). Un vecteur à 1 : aucun banc, aucun coût.
+- **Variation à trois échelles** (23/12) : 200 m et 20 m calculées au sommet (`macro`), un à deux mètres par `blot`. Elles changent la teinte, la clarté **et la rugosité**, et déplacent les limites (terre nue dans la mousse, roche qui affleure). Aucune lecture de texture en plus.
 - **Au loin** (`far_pair`, 23/12) : deux prises de la même matière, tournées et décalées au hasard, dont l'indice suit un bruit lent, départagées par la hauteur (technique publique d'Inigo Quilez). Elles remplacent deux grilles fixes de 1,6 et 4,4 m, qui tissaient un tapis en rangées vu de haut : pic de répétition 0,27 à 0,08 (autocorrélation, `low_streets`, `raccords/crop_grille.png`). Même nombre de lectures ; le motif de 47 m vient maintenant de la carte cuite (une lecture de moins). Rochers au-delà de 30 à 42 m : 4 lectures par axe au lieu de 2.
 - **Hexagones** près de la caméra : pleins jusqu'à 34 m, fondus jusqu'à 48 m. Trois prises tournées et décalées, rangées par poids ; une prise battue au mélange par hauteur ne lit pas sa normale (− 0,54 ms de prépasse en « élevé », image indiscernable). Les matières discrètes (poids faible face à la dominante) s'en passent.
 - **Roche en pente** : vue de dessus fondue avec deux vues de côté, sans bascule.
 - **Grain** sous 3 m pour les petites créatures (`fine_grain`).
 - **Zones de teinte et plaques d'échelle** : lues dans une carte cuite ([passes-et-ordre-de-dessin.md](passes-et-ordre-de-dessin.md)).
-- Par-dessus : croûte de sel, bande mouillée, empreintes, pluie et flaques, neige et givre.
+- **Croûte de sel** (`site_crust`) : bourrelets par grandes plaques, de largeur inégale et en vrai relief (la pente entre dans la normale), bosses de 5 à 25 cm, grain, quelques fentes sombres, par endroits des zones lisses ; tout ce qui est fin s'efface entre 9 et 38 m, sinon la plaine se couvrait de points ; une frange blanche au pied des pierres (`solid.gdshader`).
+- Par-dessus : bande mouillée, empreintes, pluie et flaques, neige et givre.
 - Le sol lointain (`far_ground`) n'utilise que des teintes et quelques lectures de bruit.
 
 `solid.gdshader` utilise le mélange par hauteur entre ses trois axes et, depuis le lot 4-6, le pavage par hexagones (voir ci-dessous).
@@ -105,6 +111,8 @@ Planche avant/après de la direction : `out/essaim/dir-monde/textures/planche-av
 | Réglage | Où | Effet |
 |---|---|---|
 | `hex_tiling` | clé de `PROFILES` / `OPTIONS` ([réglages vidéo](reglages-video-du-paysage.md)), uniform du sol | pavage par hexagones ; coupé en « bas » |
+| `ground_kit` | clé de `place.gd` : `{"litter": [couche, lectures par mètre, teinte], "silt": […]}` | matières propres au lieu |
+| `band` | clé de `place.gd`, vecteur 3 | teinte des bancs de terre ; 1, 1, 1 : aucun |
 | `fine_grain` | uniform du sol, posé selon la taille de la créature | grain au ras du sol |
 | `print_depth` | uniform du sol, posé selon la taille | profondeur des empreintes |
 | `HEX_GRID` (1,8) | constante de `tiling.gdshaderinc` | taille des hexagones |
@@ -112,6 +120,7 @@ Planche avant/après de la direction : `out/essaim/dir-monde/textures/planche-av
 
 ## Limites connues
 
+- Lot du 23/12 : la croûte de sel garde de près un grain de peau d'orange et des traits trop dessinés ; les cailloux du gravier ont presque tous le même calibre ; la mousse de `low_streets` fait encore des ronds.
 - Selon la direction, le sol nu d'herbe rase reste un tapis vert mou, et la mousse garde un grain de tissu.
 - Pas encore fait : matières complètes pour sel, glace, neige ; parallaxe.
 - Non vérifié : que les scans raccordent bien sur leurs bords (supposé dans l'étude).

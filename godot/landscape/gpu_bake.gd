@@ -5,6 +5,7 @@ const TerrainGlsl := preload("glsl_terrain.gd")
 const TextureGlsl := preload("glsl_textures.gd")
 const SolidGlsl := preload("glsl_solids.gd")
 const CloudGlsl := preload("glsl_clouds.gd")
+const Place := preload("place.gd")
 ## Lues comme de simples fichiers (dossier ignoré par l'import) : à inclure dans un futur export.
 const TEXTURES := "res://landscape/textures/"
 
@@ -89,6 +90,11 @@ func terrain(
 ## `scans` : couches lues dans `textures/` (préfixe donné) ; les autres sont calculées.
 ## Le résultat est gardé dans `user://`, avec l'empreinte de ce qui l'a produit.
 func texture_arrays(first_kind: int, count: int, res: int, prefix: String, scans: Array) -> Array[Texture2DArray]:
+	# Les matières calculées propres à un lieu (`ground_kit`) sont ajoutées à la pile des matières
+	# seulement quand il les demande : ailleurs, elles ne coûtent ni mémoire ni temps.
+	if prefix == "mat":
+		for entry: Array in (Place.get_value("ground_kit") as Dictionary).values():
+			count = maxi(count, int(entry[0]) + 1)
 	var mark := TextureGlsl.SOURCE
 	for layer: int in scans:
 		for part: String in ["c", "d"]:

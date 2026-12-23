@@ -1,6 +1,7 @@
 extends RefCounted
 ## Matières répétables calculées. Les couches 0, 2, 3, 4, 5 et 7 viennent maintenant de scans CC0 (`textures/`).
-## 0 litière, 1 mousse, 2 roche, 3 galets, 4 limon, 5 béton, 6 rouille, 7 écorce, 8 rides d'eau.
+## 0 litière, 1 mousse, 2 roche, 3 galets, 4 limon, 5 béton, 6 rouille, 7 écorce, 8 rides d'eau,
+## 9 terre craquelée, 10 gravier fin (ces deux-là seulement si le lieu les demande, `ground_kit`).
 
 const SOURCE := """#version 450
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -80,6 +81,16 @@ float moss(vec2 uv, out float hue) {
 	return clamp(0.10 + 0.52 * dome + 0.30 * t * (0.4 + 0.6 * dome) + 0.14 * fbm(uv, 9, 6, 7), 0.0, 1.0);
 }
 
+// Cailloux anguleux de 2 à 7 cm, à dessus presque plat, semés inégalement : hauteur et tirage.
+void gravel(vec2 uv, out float tone_, out float lay) {
+	vec3 a = cells(warp(uv, 13, 0.020, 91), 23, 92), b = cells(warp(uv, 29, 0.008, 95), 57, 96);
+	float thick = smoothstep(-0.25, 0.25, fbm(uv, 4, 4, 93));
+	float big = fract(a.z * 5.7) > 0.88 - 0.45 * thick ? smoothstep(0.03, 0.30, a.y + 0.20 * fbm(uv, 40, 3, 97)) : 0.0;
+	float mid = fract(b.z * 3.1) > 0.70 - 0.30 * thick ? smoothstep(0.05, 0.35, b.y + 0.25 * fbm(uv, 90, 3, 98)) : 0.0;
+	lay = max(big > 0.0 ? 0.40 + 0.40 * big : 0.0, mid > 0.0 ? 0.36 + 0.28 * mid : 0.0);
+	tone_ = fract((big > 0.3 ? a.z : b.z) * 7.3);
+}
+
 float height(vec2 uv) {
 	if (p.kind == 0) {
 		float q; float l = max(leaf_litter(uv, 14, 3, q), leaf_litter(uv, 26, 33, q) * 0.7);
@@ -118,6 +129,19 @@ float height(vec2 uv) {
 		vec2 w = warp(uv, 6, 0.05, 1); float r = abs(noise(vec2(w.x * 1.0, w.y * 0.25 + 0.0), 16, 3)) * 1.6 + 0.4 * abs(noise(vec2(w.x, w.y * 0.5), 32, 5));
 		return clamp(smoothstep(0.02, 0.55, r) * 0.8 + 0.2 * fbm(uv, 24, 5, 9) + 0.08, 0.0, 1.0);
 	}
+	if (p.kind == 9) {
+		// Terre séchée : polygones à bords relevés, fentes, puis fentes plus fines et miettes.
+		vec3 c = cells(warp(uv, 7, 0.05, 81), 7, 82), f = cells(warp(uv, 17, 0.022, 85), 19, 86);
+		float crack = smoothstep(0.09, 0.015, c.y), hair = smoothstep(0.07, 0.01, f.y) * smoothstep(-0.1, 0.2, fbm(uv, 6, 4, 90));
+		float curl = smoothstep(0.30, 0.10, c.y) * (1.0 - crack);
+		float crumbs = sqrt(max(1.0 - cells(uv, 58, 87).x * 2.2, 0.0));
+		return clamp(0.56 + 0.20 * fbm(uv, 6, 7, 83) + 0.10 * curl + 0.05 * crumbs + 0.05 * (c.z - 0.5) - 0.48 * crack - 0.18 * hair, 0.0, 1.0);
+	}
+	if (p.kind == 10) {
+		float tone_, lay; gravel(uv, tone_, lay);
+		float earth = 0.36 + 0.16 * fbm(uv, 7, 7, 94) + 0.025 * sqrt(max(1.0 - cells(warp(uv, 40, 0.01, 79), 96, 99).x * 2.4, 0.0));
+		return clamp(max(earth, lay), 0.0, 1.0);
+	}
 	return clamp(0.5 + 0.42 * fbm(warp(uv, 4, 0.05, 1), 5, 6, 3) + 0.16 * (1.0 - abs(fbm(uv, 9, 5, 9)) * 3.0), 0.0, 1.0);
 }
 
@@ -150,6 +174,17 @@ void surface(vec2 uv, float h, out vec3 c, out float rough) {
 	} else if (p.kind == 6) {
 		c = mix(vec3(0.050, 0.022, 0.014), vec3(0.25, 0.095, 0.032), smoothstep(0.25, 0.75, h + 0.4 * (f - 0.5)));
 		c = mix(c, vec3(0.33, 0.165, 0.065), 0.7 * smoothstep(0.62, 0.85, m)); c = mix(c, vec3(0.045, 0.035, 0.034), 0.8 * smoothstep(0.42, 0.25, m)); rough = 0.88;
+	} else if (p.kind == 9) {
+		c = mix(vec3(0.070, 0.050, 0.036), vec3(0.165, 0.128, 0.092), clamp(h * 1.3 - 0.25 + 0.5 * (f - 0.5), 0.0, 1.0));
+		c = mix(c, vec3(0.19, 0.165, 0.130), 0.6 * smoothstep(0.52, 0.80, m));
+		c *= mix(0.42, 1.0, smoothstep(0.12, 0.46, h)) * (0.85 + 0.3 * f); rough = 0.93;
+	} else if (p.kind == 10) {
+		float t, lay; gravel(uv, t, lay);
+		vec3 stone = mix(vec3(0.060, 0.056, 0.052), vec3(0.200, 0.172, 0.138), t);
+		stone = mix(stone, vec3(0.140, 0.088, 0.058), step(0.90, t));
+		vec3 earth = mix(vec3(0.068, 0.055, 0.045), vec3(0.132, 0.112, 0.092), clamp(0.5 + 1.4 * fbm(uv, 11, 5, 89) + 0.5 * (f - 0.5), 0.0, 1.0));
+		float on = smoothstep(0.42, 0.52, lay);
+		c = mix(earth, stone, on) * (0.75 + 0.5 * f); rough = mix(0.95, 0.80, on);
 	} else if (p.kind == 7) {
 		c = mix(vec3(0.035, 0.027, 0.021), vec3(0.19, 0.16, 0.13), h) * (0.75 + 0.5 * f); c = mix(c, vec3(0.13, 0.15, 0.09), 0.35 * smoothstep(0.55, 0.8, m)); rough = 0.93;
 	}

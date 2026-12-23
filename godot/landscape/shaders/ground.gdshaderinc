@@ -23,6 +23,14 @@ uniform vec3 site_woods_b = vec3(0.060, 0.066, 0.022);
 uniform float site_meadow = 1.0;
 uniform float site_frost = 0.0;
 uniform float site_crust = 0.0;
+uniform vec3 site_band = vec3(1.0);
+// Matières qui jouent « litière » et « limon » au lieu de la couche 0 et 4 (place.gd, `ground_kit`).
+uniform int litter_layer = 0;
+uniform float litter_scale = 0.62;
+uniform vec3 litter_tint = vec3(1.0);
+uniform int silt_layer = 4;
+uniform float silt_scale = 0.62;
+uniform vec3 silt_tint = vec3(1.0);
 uniform vec3 site_absorb = vec3(0.85, 0.72, 1.25);
 uniform vec3 site_body = vec3(0.020, 0.021, 0.011);
 uniform float site_film = 0.0;

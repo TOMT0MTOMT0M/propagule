@@ -21,11 +21,15 @@ uniform bool ground_relief = true; // profil de qualité : faux, sol plat (paral
 uniform vec4 shelter = vec4(0.0); // toit du gîte : centre x, z, rayon, hauteur
 
 varying vec3 world;
+// Variation à grande échelle, calculée au sommet (aucun coût par pixel, aucune lecture) :
+// x par plaques de 20 m, y sur 200 m.
+varying vec2 macro;
 
 #include "cloud_light.gdshaderinc"
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	macro = vec2(tone_noise(world.xz * 0.05 + 71.0), tone_noise(world.xz * 0.0065 + 13.0));
 	vec2 uv = map_uv(world.xz);
 	world.y = textureLod(map_a, uv, 0.0).x - UV2.x;
 	if (far_ground) {
@@ -96,8 +100,19 @@ float draped_height(float layer, vec3 at, vec3 share, float freq) {
 	return v + (share.z > 0.0 ? texture(layers, vec3(at.xy * freq, layer)).a * share.z : 0.0);
 }
 
-// Profondeur des creux de chaque matière, en mètres : litière, mousse, roche, galets, limon.
-const float RELIEF_DEPTH[5] = float[5](0.032, 0.022, 0.048, 0.048, 0.014);
+// Profondeur des creux de chaque couche, en mètres : litière, mousse, roche, galets, limon, (5 à 8
+// hors du sol), terre craquelée, gravier fin.
+const float RELIEF_DEPTH[11] = float[11](0.032, 0.022, 0.048, 0.048, 0.014, 0.0, 0.0, 0.0, 0.0, 0.026, 0.020);
+
+// Les cinq rôles du sol : 0 litière, 1 mousse, 2 roche, 3 galets, 4 limon. Le lieu choisit la
+// couche des rôles 0 et 4.
+int role_layer(int role) {
+	return role == 0 ? litter_layer : (role == 4 ? silt_layer : role);
+}
+
+float role_scale(int role) {
+	return role == 0 ? litter_scale : (role == 4 ? silt_scale : (role == 2 ? 0.33 : 0.62));
+}
 
 // Les deux matières qui dominent au point, vues par la projection dominante. Poids et hauteurs se
 // départagent comme dans le mélange de la couleur. Rend la profondeur sous la surface (m).
@@ -127,6 +142,21 @@ float relief_depth(Ground g, vec3 at) {
 	vec2 v = g.weight * (0.25 + vec2(h0, h1));
 	vec2 k = max(v - max(v.x, v.y) + 0.16, vec2(0.0));
 	return (d0 * k.x + d1 * k.y) / (k.x + k.y);
+}
+
+// Teinte et clarté des trois échelles, appliquées au sol proche et lointain ; `rough_shift` à part.
+vec3 macro_tint(vec2 m) {
+	vec3 hue = mix(vec3(0.93, 0.98, 1.06), vec3(1.09, 1.0, 0.89), smoothstep(0.30, 0.70, m.y));
+	return hue * (1.0 + (m.x - 0.5) * 0.36 + (m.y - 0.5) * 0.14);
+}
+
+// Bancs d'une autre terre, de quelques mètres à vingt, propres au lieu (`band`) : 0 partout ailleurs.
+float bank_at(vec2 m, float fine) {
+	return site_band == vec3(1.0) ? 0.0 : smoothstep(0.47, 0.60, m.x * 0.62 + fine * 0.38);
+}
+
+float macro_rough(vec2 m) {
+	return (m.x - 0.5) * 0.22 + (m.y - 0.5) * 0.14;
 }
 
 void fragment() {
@@ -159,6 +189,8 @@ void fragment() {
 		float cliff = smoothstep(0.50, 0.85, length(b.xy) + (grain - 0.5) * 0.5);
 		color = mix(mix(meadow_tint(a, b, world.xz), woods, smoothstep(0.35, 0.6, b.w + grain * 0.2)), stone, cliff);
 		n = normalize(base + vec3(grain - 0.5, 0.0, fine - 0.5) * 0.35);
+		color *= macro_tint(macro) * mix(vec3(1.0), site_band, bank_at(macro, grain));
+		rough = clamp(rough + macro_rough(macro), 0.0, 1.0);
 	} else {
 		vec3 wdx = dFdx(world);
 		vec3 wdy = dFdy(world);
@@ -186,6 +218,11 @@ void fragment() {
 		w[2] = a.w * 2.6; // roche
 		w[3] = (1.0 - smoothstep(0.35, 1.0, over + (b.w - 0.5) * 1.0)) * smoothstep(0.35, 0.55, b.w + 0.12) * 1.8; // galets
 		w[4] = (1.0 - smoothstep(0.1, 0.65, over)) * 1.0; // limon
+		if (site_crust > 0.0) {
+			float torn = smoothstep(0.35, 0.65, tone_noise(world.xz * 1.6 + 61.0) * 0.6 + tone_noise(world.xz * 5.0) * 0.4);
+			w[1] *= 1.0 - site_crust * mix(1.0, 0.35, torn);
+			w[3] *= mix(1.0, torn, site_crust);
+		}
 		// Tenue des matières sur la pente (docs/references/science-du-monde.md, 1.1) : le meuble
 		// glisse vers 35°, la roche affleure dès 30° et domine ensuite, la mousse tient jusqu'à 50°.
 		// La limite ondule : un bruit décale la pente lue de quelques degrés.
@@ -197,6 +234,18 @@ void fragment() {
 		w[4] *= loose_hold;
 		w[1] *= 1.0 - smoothstep(0.85, 1.25, rise);
 		w[2] += crag * 2.2;
+		// Les trois échelles déplacent les limites : plaques de terre nue dans la mousse, roche qui
+		// affleure. `blot` (taches d'un à deux mètres) sert aussi à la teinte, plus bas.
+		float blot = draped_noise(world, share, 0.85, 11.0) * 0.7 + draped_noise(world, share, 2.7, 0.0) * 0.3;
+		float scuff = smoothstep(0.54, 0.68, macro.x * 0.55 + blot * 0.45);
+		w[1] *= 1.0 - 0.8 * scuff;
+		w[0] += 0.3 * scuff;
+		// Sur un banc, la terre fine l'emporte sur les cailloux.
+		float bank = bank_at(macro, blot);
+		w[4] += 1.1 * bank;
+		w[0] *= 1.0 - 0.55 * bank;
+		w[2] += 0.8 * smoothstep(0.68, 0.80, tone_noise(world.xz * 0.17 + 5.0) * 0.65 + blot * 0.35)
+				* smoothstep(0.35, 0.65, macro.x) * smoothstep(0.1, 0.4, over);
 		vec3 color_sum = vec3(0.0);
 		vec3 bump_sum = vec3(0.0);
 		float rough_sum = 0.0;
@@ -237,8 +286,9 @@ void fragment() {
 				}
 				g.weight = vec2(w[g.layer.x], w[g.layer.y]);
 				g.weight.y *= step(0.35 * g.weight.x, g.weight.y);
-				g.scale = vec2(g.layer.x == 2 ? 0.33 : 0.62, g.layer.y == 2 ? 0.33 : 0.62);
 				vec2 spin = vec2(g.layer.x == 2 ? 0.2 : 1.0, g.layer.y == 2 ? 0.2 : 1.0);
+				g.scale = vec2(role_scale(g.layer.x), role_scale(g.layer.y));
+				g.layer = ivec2(role_layer(g.layer.x), role_layer(g.layer.y));
 				if (g.view != 0) {
 					spin = vec2(0.12);
 				}
@@ -312,25 +362,33 @@ void fragment() {
 			if (w[i] > 0.02) {
 				float near_hex = hex * smoothstep(0.15, 0.35, w[i] / lead);
 				bool stone = i == 2;
-				skins[i] = sample_slope(i, stone ? 0.33 : 0.62, at, wdx, wdy, share, second, near_hex, stone ? 0.2 : 1.0, bumps[i]);
+				skins[i] = sample_slope(role_layer(i), role_scale(i), at, wdx, wdy, share, second, near_hex, stone ? 0.2 : 1.0, bumps[i]);
 				if (i == 1) {
 					// La mousse calculée a des grains alignés : ils sont à peine adoucis, puis
 					// regroupés en touffes inégales, et bossellent moins que la pierre.
 					float clump = draped_noise(at, share, 7.0, 0.0) * 0.6 + draped_noise(at, share, 19.0, 5.0) * 0.4;
 					skins[i].color = mix(skins[i].color, textureLod(layers, vec3(p, 1.0), 9.0).rgb, 0.2) * (0.55 + 0.9 * clump);
+					// Fonds vert-noir relevés par un gris chaud : plus clairs sans être plus verts.
+					float lum = dot(skins[i].color, vec3(0.2126, 0.7152, 0.0722));
+					skins[i].color += vec3(0.030, 0.025, 0.014) * (1.0 - smoothstep(0.0, 0.10, lum));
+					skins[i].ao = mix(skins[i].ao, 1.0, 0.35);
 					bumps[i] *= 0.55;
 				}
 				w[i] *= 0.25 + skins[i].h;
 				top = max(top, w[i]);
 			}
 		}
-		skins[0].color *= site_soil;
+		// La terre craquelée dessine au loin un filet régulier : elle rejoint sa teinte moyenne.
+		if (litter_layer == 9 && dist > 9.0 && w[0] > 0.02) {
+			skins[0].color = mix(skins[0].color, textureLod(layers, vec3(p, 9.0), 9.0).rgb, 0.85 * smoothstep(9.0, 30.0, dist));
+		}
+		skins[0].color *= site_soil * litter_tint;
 		// Albédo mesuré (22/12) : la mousse rendait 0,06 de lumière, sans bleu ; une végétation
 		// verte en rend 0,10 dans le visible. Éclaircie et un peu désaturée.
 		skins[1].color = mix(vec3(dot(skins[1].color, vec3(0.2126, 0.7152, 0.0722))), skins[1].color, 0.82) * 1.45 * site_moss;
 		skins[2].color *= site_stone;
 		skins[3].color *= mix(site_stone, site_silt, 0.5);
-		skins[4].color *= site_silt;
+		skins[4].color *= site_silt * silt_tint;
 		for (int i = 0; i < 5; i++) {
 			if (w[i] > 0.02) {
 				float k = max(w[i] - top + 0.16, 0.0);
@@ -351,15 +409,19 @@ void fragment() {
 		ao *= mix(1.0, mix(1.0, 0.62, sunk_part), raised);
 		// Grande variation de teinte, pour casser l'uniformité.
 		// Deux bruits de la carte cuite : une texture ici revenait tous les 47 m.
-		color *= 1.03 + (toned.a - 0.5) * 0.34 + (toned.b - 0.5) * 0.28;
 		vec2 zones = toned.rg;
-		color *= mix(vec3(0.80, 0.90, 0.92), vec3(1.22, 1.08, 0.90), clamp(0.5 + zones.x + zones.y * 0.8, 0.0, 1.0));
+		vec3 shade = (1.03 + (toned.a - 0.5) * 0.34 + (toned.b - 0.5) * 0.28)
+				* mix(vec3(0.80, 0.90, 0.92), vec3(1.22, 1.08, 0.90), clamp(0.5 + zones.x + zones.y * 0.8, 0.0, 1.0));
+		// Sur la mousse, ces taches d'un à trois mètres semaient des ronds vert clair au même pas :
+		// elles n'y restent entières que par grandes plaques.
+		float evened = part[1] / total * (1.0 - 0.8 * smoothstep(0.50, 0.70, macro.x));
+		color *= mix(shade, min(shade, vec3(0.98)), evened);
 		// Taches d'un à deux mètres : herbe sèche, terre sombre, plus ou moins lustrées.
-		float blot = draped_noise(world, share, 0.85, 11.0) * 0.7 + draped_noise(world, share, 2.7, 0.0) * 0.3;
 		float dry = smoothstep(0.52, 0.80, blot);
 		float dark = smoothstep(0.48, 0.20, blot);
 		color *= mix(vec3(1.0), vec3(1.13, 1.02, 0.87), dry) * mix(vec3(1.0), vec3(0.76, 0.79, 0.82), dark);
-		rough = clamp(rough + 0.08 * dry - 0.14 * dark, 0.0, 1.0);
+		color *= macro_tint(macro) * mix(vec3(1.0), site_band, bank);
+		rough = clamp(rough + 0.08 * dry - 0.14 * dark + macro_rough(macro), 0.0, 1.0);
 		// Roche nue des versants : coulures d'eau sombres dans le sens de la chute, patine claire
 		// par plaques, mousse dans les creux humides. Bruits seuls, aucune lecture de texture.
 		float bare = crag * part[2] / total;
@@ -388,6 +450,7 @@ void fragment() {
 		if (hex_tiling && dist < 8.0) {
 			// Fades out where the projection flips (steep = 0.5): the flip drew a sharp contour line.
 			float close = smoothstep(8.0, 2.0, dist) * smoothstep(0.0, 0.14, abs(steep - 0.5));
+			// Toujours le limon, jamais la terre craquelée : ses fentes se dessinaient sur les cailloux.
 			int grit = part[2] > total * 0.5 ? 2 : (part[3] > total * 0.4 ? 3 : 4);
 			const mat2 SKEW = mat2(vec2(0.342, 0.940), vec2(-0.940, 0.342));
 			float side = step(0.5, steep);
@@ -412,7 +475,7 @@ void fragment() {
 			float far_dry = meadow_dry_zoned(a, b, world.xz, zones);
 			color = mix(color, (tone_baked ? meadow_tint_burnt(far_dry, toned.b) : meadow_tint_dry(far_dry, world.xz)) * 0.85, far_mix);
 		}
-		ao *= mix(1.0, 0.62, grass * (1.0 - smoothstep(10.0, 60.0, dist)));
+		ao *= mix(1.0, 0.76, grass * (1.0 - smoothstep(10.0, 60.0, dist)));
 		// Grain : une troisième échelle, lisible seulement au ras du sol.
 		if (fine_grain > 0.0 && dist < 3.0) {
 			float close = fine_grain * smoothstep(3.0, 0.6, dist);
@@ -423,36 +486,88 @@ void fragment() {
 			color *= mix(1.0, 0.55 + 0.9 * fc.a, close);
 			n = normalize(n + vec3(fd.x * 2.0 - 1.0, 0.0, fd.y * 2.0 - 1.0) * 0.55 * close);
 		}
-		// Croûte de sel : dalles blanches soulevées en polygones sur les terres basses.
+		// Croûte de sel : dalles blanches en polygones sur les terres basses, en relief.
 		if (site_crust > 0.0) {
 			float low = smoothstep(0.03, 0.12, over) * smoothstep(2.6, 0.9, over + (tone_noise(world.xz * 0.21) - 0.5) * 2.0);
-			vec2 cell = world.xz * 1.9 + vec2(tone_noise(world.xz * 1.3), tone_noise(world.xz * 1.3 + 7.0)) * 0.7
-					+ vec2(tone_noise(world.xz * 0.31 + 2.0), tone_noise(world.xz * 0.31 + 19.0)) * 2.6;
-			vec2 base_cell = floor(cell);
-			float first = 9.0;
-			float second = 9.0;
-			for (int y = -1; y <= 1; y++) {
-				for (int x = -1; x <= 1; x++) {
-					vec2 id = base_cell + vec2(float(x), float(y));
-					float d = distance(cell, id + vec2(tone_hash(id), tone_hash(id + 17.0)));
-					if (d < first) {
-						second = first;
-						first = d;
-					} else {
-						second = min(second, d);
+			float cover = tone_noise(world.xz * 0.45 + 3.0) * 0.55 + tone_noise(world.xz * 1.9 + 8.0) * 0.27
+					+ tone_noise(world.xz * 6.0) * 0.18 - length(b.xy) * 0.25;
+			float salt = low * smoothstep(0.62 - 0.5 * site_crust, 0.72 - 0.5 * site_crust, cover);
+			if (salt > 0.0) {
+				vec2 cell = world.xz * 1.9 + vec2(tone_noise(world.xz * 1.3), tone_noise(world.xz * 1.3 + 7.0)) * 0.7
+						+ vec2(tone_noise(world.xz * 0.31 + 2.0), tone_noise(world.xz * 0.31 + 19.0)) * 2.6
+						+ (vec2(tone_noise(world.xz * 6.0 + 4.0), tone_noise(world.xz * 6.0 + 9.0)) - 0.5) * 0.22;
+				vec2 base_cell = floor(cell);
+				float first = 9.0;
+				float second = 9.0;
+				vec2 to_first = vec2(0.0);
+				vec2 to_second = vec2(0.0);
+				for (int y = -1; y <= 1; y++) {
+					for (int x = -1; x <= 1; x++) {
+						vec2 id = base_cell + vec2(float(x), float(y));
+						vec2 off = cell - id - vec2(tone_hash(id), tone_hash(id + 17.0));
+						float d = length(off);
+						if (d < first) {
+							second = first;
+							to_second = to_first;
+							first = d;
+							to_first = off;
+						} else if (d < second) {
+							second = d;
+							to_second = off;
+						}
 					}
 				}
+				float gap_ = second - first;
+				// Zones lisses de 5 à 10 m, et au loin plus rien de fin : bosses, fentes et grain y semaient.
+				float calm = max(0.75 * smoothstep(0.42, 0.62, tone_noise(world.xz * 0.13 + 77.0)), smoothstep(9.0, 38.0, dist));
+				// Grandes plaques : ici des bourrelets, là une croûte unie ou seulement fendue.
+				float ridged = smoothstep(0.42, 0.62, tone_noise(world.xz * 0.21 + 37.0));
+				float width = mix(0.07, 0.34, tone_noise(world.xz * 0.9 + 21.0) * tone_noise(world.xz * 3.7 + 2.0) * 1.6);
+				float lift = ridged * smoothstep(0.25, 0.75, tone_noise(world.xz * 1.7 + 4.0))
+						* (0.35 + 0.65 * smoothstep(0.25, 0.65, tone_noise(world.xz * 7.0 + 14.0)));
+				float t = clamp(1.0 - gap_ / max(width, 0.02), 0.0, 1.0);
+				float seam = t * t * lift;
+				// Pente du bourrelet (m par m) : hauteur 4 cm, largeur en unités de cellule (1,9 par mètre).
+				vec2 across_seam = normalize(to_second + vec2(1e-5)) - normalize(to_first + vec2(1e-5));
+				vec2 slope = across_seam * (-0.030 * lift * 2.0 * t / max(width, 0.02) * 1.9);
+				// Bosses de 5 à 25 cm et grain de sel : différences finies d'un bruit.
+				float hump = 0.0;
+				const float REACH_ = 0.012;
+				for (int o = 0; o < 2; o++) {
+					float f = o == 0 ? 5.5 : 15.0;
+					float amp = (o == 0 ? 0.040 : 0.006) * (1.0 - 0.8 * calm) * (0.3 + 1.4 * tone_noise(world.xz * 0.8 + 63.0));
+					float here = tone_noise(world.xz * f);
+					slope += vec2(tone_noise((world.xz + vec2(REACH_, 0.0)) * f) - here, tone_noise((world.xz + vec2(0.0, REACH_)) * f) - here) / REACH_ * amp;
+					hump += (here - 0.5) * (o == 0 ? 0.8 : 0.2);
+				}
+				hump *= 1.0 - 0.85 * calm;
+				float grain_ = 0.5;
+				if (dist < 9.0) {
+					float near_ = smoothstep(9.0, 4.0, dist) * (0.6 - 0.35 * min(calm, 1.0));
+					grain_ = tone_noise(world.xz * 80.0);
+					slope += vec2(tone_noise((world.xz + vec2(0.004, 0.0)) * 80.0) - grain_, tone_noise((world.xz + vec2(0.0, 0.004)) * 80.0) - grain_)
+							/ 0.004 * 0.004 * near_;
+					grain_ = mix(0.5, grain_, near_);
+				}
+				// Quelques fentes sombres, là où la croûte n'a pas fait de bourrelet.
+				float crack = smoothstep(0.075, 0.015, gap_) * (1.0 - smoothstep(0.0, 0.35, lift))
+						* smoothstep(0.38, 0.55, tone_noise(world.xz * 0.8 + 51.0)) * (1.0 - 0.9 * calm);
+				// Au loin, fentes et bosses ne feraient qu'un semis et un filet réguliers.
+				float seen = smoothstep(34.0, 12.0, dist);
+				crack *= seen;
+				slope *= mix(0.15, 1.0, seen);
+				float hollow = clamp(0.5 + hump * seen + seam * 0.6, 0.0, 1.0);
+				vec3 white_salt = vec3(0.41, 0.39, 0.355) * mix(0.55, 1.25, hollow) * (0.62 + 0.76 * grain_)
+						* mix(vec3(0.84, 0.77, 0.66), vec3(1.0), smoothstep(0.25, 0.65, tone_noise(world.xz * 0.17 + 30.0)));
+				// De loin, bosses et grain se moyennent en gris : le sel y reprend sa clarté.
+				white_salt *= mix(1.0, 1.35, smoothstep(8.0, 45.0, dist));
+				white_salt = mix(white_salt, vec3(0.13, 0.11, 0.085), crack);
+				color = mix(color, white_salt, salt);
+				slope *= min(1.0, 1.1 / (length(slope) + 1e-4));
+				n = normalize(mix(n, base - vec3(slope.x, 0.0, slope.y), salt));
+				rough = mix(rough, mix(0.92, 0.70, grain_ * hollow), salt);
+				ao = mix(ao, mix(0.35, 1.0, smoothstep(0.1, 0.6, hollow)) * (1.0 - 0.6 * crack), salt);
 			}
-			// Bourrelets inégaux : larges ici, fins là, effacés par plaques.
-			float ridge = mix(0.03, 0.17, tone_noise(world.xz * 0.9 + 21.0));
-			float seam = smoothstep(ridge, ridge * 0.2, second - first) * smoothstep(0.28, 0.58, tone_noise(world.xz * 0.37 + 5.0));
-			float salt = low * smoothstep(0.62 - 0.5 * site_crust, 0.80 - 0.5 * site_crust, tone_noise(world.xz * 0.45 + 3.0) * 0.66 + tone_noise(world.xz * 1.9 + 8.0) * 0.24 + tone_noise(world.xz * 7.0) * 0.10 - length(b.xy) * 0.25);
-			vec3 white_salt = mix(vec3(0.52, 0.50, 0.46), vec3(0.74, 0.72, 0.66), seam) * (0.85 + 0.3 * tone_noise(world.xz * 9.0))
-					* mix(vec3(0.84, 0.77, 0.68), vec3(1.0), smoothstep(0.25, 0.65, tone_noise(world.xz * 0.17 + 30.0)));
-			color = mix(color, white_salt, salt);
-			n = normalize(mix(n, base, salt * 0.7));
-			rough = mix(rough, 0.55, salt);
-			ao = mix(ao, 1.0, salt * (1.0 - seam * 0.2));
 		}
 		// Bande mouillée : plus sombre et plus lisse.
 		// Bande irrégulière de 10 à 40 cm au-dessus de l'eau.
@@ -543,6 +658,7 @@ void fragment() {
 	rough = max(rough, 0.45 * wx_wetness);
 	float splat = 0.0;
 	float standing = seep;
+	float melted = 0.0; // flaque libre : la vieille neige du lieu y a fondu
 	color *= mix(1.0, 0.45, seep);
 	rough = mix(rough, 0.06, seep);
 	n = normalize(mix(n, vec3(0.0, 1.0, 0.0), seep));
@@ -555,6 +671,7 @@ void fragment() {
 	if (!far_ground && wx_puddle > 0.001 && over > 0.0) {
 		float pool = puddle_at(world.xz, b.xy, over, tracked);
 		standing = max(standing, pool);
+		melted = smoothstep(0.02, 0.35, pool);
 		if (pool > 0.0) {
 			vec3 still = vec3(0.0, 1.0, 0.0);
 			if (wx_rain > 0.01 && dist < 14.0) {
@@ -568,7 +685,7 @@ void fragment() {
 			ao = mix(ao, 1.0, pool);
 		}
 	}
-	float white = max(snow_cover(world, base.y), frost_at(world, base.y)) * smoothstep(0.0, 0.12, over);
+	float white = max(snow_cover(world, base.y), frost_at(world, base.y) * (1.0 - melted)) * smoothstep(0.0, 0.12, over);
 	if (white > 0.0) {
 		// Le fond des empreintes reste tassé, ombré de bleu.
 		vec3 snow = SNOW_TINT * (0.92 + 0.16 * tone_noise(world.xz * 2.3));

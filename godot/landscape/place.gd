@@ -21,6 +21,11 @@ const BASE := {
 	"straw": Vector3(0.168, 0.142, 0.080), "burnt": Vector3(0.120, 0.070, 0.036),
 	"woods_a": Vector3(0.026, 0.036, 0.013), "woods_b": Vector3(0.060, 0.066, 0.022),
 	"meadow": 1.0, "frost": 0.0, "crust": 0.0,
+	# Matières du sol qui jouent « litter » et « silt » : [couche, lectures par mètre, teinte]. Vide :
+	# litière (0) et limon (4). Couches 9 (terre craquelée) et 10 (gravier fin) : voir glsl_textures.gd.
+	"ground_kit": {},
+	# Teinte des bancs de terre fine qui coupent le sol, de quelques mètres à vingt. Un : aucun banc.
+	"band": Vector3(1.0, 1.0, 1.0),
 	# Eau : absorption par mètre, teinte du fond, irisation, lentilles, lueur.
 	"absorb": Vector3(0.85, 0.72, 1.25), "body": Vector3(0.020, 0.021, 0.011), "film": 0.0,
 	"scum": 0.0, "shine": Vector3(0.0, 0.0, 0.0),
@@ -71,7 +76,7 @@ const SITES := {
 		"lush": Vector3(0.060, 0.062, 0.024), "plain": Vector3(0.130, 0.085, 0.035),
 		"straw": Vector3(0.235, 0.170, 0.085), "burnt": Vector3(0.130, 0.040, 0.028),
 		"woods_a": Vector3(0.090, 0.070, 0.045), "woods_b": Vector3(0.140, 0.100, 0.055),
-		"meadow": 0.62, "frost": 0.62,
+		"meadow": 0.62, "frost": 0.54,
 		"absorb": Vector3(0.55, 0.20, 0.14), "body": Vector3(0.006, 0.075, 0.105),
 		"count": [0.0, 0.0, 0.0, 0.12, 0.45], "tall": [1.0, 1.0, 1.0, 0.45, 0.35],
 		"leaf": Vector3(1.35, 0.72, 0.55), "grass": 0.7, "grass_tall": 0.45, "reeds": 0.0,
@@ -90,8 +95,10 @@ const SITES := {
 		"round": Vector2(0.0, 0.0), "hills": 1.5, "peaks": 0.75, "open": 420.0, "cut": 3.4,
 		"beach": 0.10, "terrace": 4.5, "bare": 0.42, "noise": Vector2(83.0, 131.0),
 		"discharge": 0.5, "bed": 2.2,
-		"soil": Color(1.45, 1.05, 0.86), "stone": Color(1.55, 0.92, 0.68), "moss": Color(1.35, 0.95, 0.45),
-		"silt": Color(1.50, 1.05, 0.66),
+		"soil": Color(1.22, 1.00, 0.88), "stone": Color(1.36, 0.94, 0.78), "moss": Color(1.35, 0.95, 0.45),
+		"silt": Color(1.24, 0.99, 0.78),
+		"band": Vector3(0.90, 0.94, 1.00),
+		"ground_kit": {"litter": [10, 0.62, Color(0.80, 0.91, 1.10)], "silt": [9, 0.55, Color(0.82, 0.89, 1.05)]},
 		"lush": Vector3(0.075, 0.072, 0.024), "plain": Vector3(0.190, 0.105, 0.036),
 		"straw": Vector3(0.330, 0.200, 0.085), "burnt": Vector3(0.230, 0.060, 0.022),
 		"woods_a": Vector3(0.045, 0.040, 0.016), "woods_b": Vector3(0.110, 0.072, 0.026),
@@ -117,6 +124,8 @@ const SITES := {
 		"noise": Vector2(17.0, 307.0), "bed": 2.4,
 		"soil": Color(0.95, 1.02, 1.15), "stone": Color(0.52, 0.55, 0.62), "moss": Color(0.95, 1.25, 0.55),
 		"silt": Color(0.46, 0.50, 0.58),
+		# Sable et gravier noirs : le même gravier à deux échelles.
+		"ground_kit": {"litter": [10, 0.7, Color(0.62, 0.64, 0.70)], "silt": [10, 1.3, Color(1.0, 1.0, 1.0)]},
 		"lush": Vector3(0.046, 0.095, 0.012), "plain": Vector3(0.100, 0.135, 0.020),
 		"straw": Vector3(0.170, 0.145, 0.050), "burnt": Vector3(0.060, 0.050, 0.030),
 		"woods_a": Vector3(0.030, 0.050, 0.010), "woods_b": Vector3(0.075, 0.095, 0.016),
@@ -185,6 +194,7 @@ const SITES := {
 		"lush": Vector3(0.095, 0.110, 0.040), "plain": Vector3(0.210, 0.170, 0.075),
 		"straw": Vector3(0.400, 0.320, 0.180), "burnt": Vector3(0.230, 0.085, 0.085),
 		"meadow": 0.10, "crust": 0.80,
+		"ground_kit": {"litter": [9, 0.62, Color(0.90, 0.76, 0.64)]},
 		"absorb": Vector3(0.75, 0.10, 0.12), "body": Vector3(0.030, 0.230, 0.200),
 		"count": [0.0, 0.08, 0.0, 0.10, 0.55], "tall": [1.0, 0.45, 1.0, 0.45, 0.55],
 		"leaf": Vector3(1.25, 1.05, 0.80), "dead": [false, true, false, false, false],
@@ -249,6 +259,7 @@ const SITES := {
 		"straw": Vector3(0.130, 0.095, 0.075), "burnt": Vector3(0.070, 0.012, 0.020),
 		"woods_a": Vector3(0.018, 0.012, 0.012), "woods_b": Vector3(0.050, 0.022, 0.022),
 		"meadow": 0.7,
+		"ground_kit": {"litter": [9, 0.62, Color(1.0, 0.95, 0.95)]},
 		"absorb": Vector3(1.6, 0.9, 1.0), "body": Vector3(0.001, 0.006, 0.005),
 		"shine": Vector3(0.010, 0.115, 0.085),
 		"count": [0.55, 0.5, 0.2, 0.5, 0.6], "tall": [0.7, 1.1, 0.7, 1.2, 1.4],
@@ -371,7 +382,14 @@ static func bind(material: ShaderMaterial) -> void:
 		var tint: Color = get_value(key)
 		material.set_shader_parameter("site_" + key, Vector3(tint.r, tint.g, tint.b))
 	for key: String in [
-		"lush", "plain", "straw", "burnt", "woods_a", "woods_b", "meadow", "frost", "crust",
+		"lush", "plain", "straw", "burnt", "woods_a", "woods_b", "meadow", "frost", "crust", "band",
 		"absorb", "body", "film", "scum", "shine", "sky", "ash",
 	]:
 		material.set_shader_parameter("site_" + key, get_value(key))
+	var kit: Dictionary = get_value("ground_kit")
+	for role: Array in [["litter", 0, 0.62], ["silt", 4, 0.62]]:
+		var entry: Array = kit.get(role[0], [role[1], role[2], Color(1, 1, 1)])
+		var tint: Color = entry[2]
+		material.set_shader_parameter(role[0] + "_layer", int(entry[0]))
+		material.set_shader_parameter(role[0] + "_scale", float(entry[1]))
+		material.set_shader_parameter(role[0] + "_tint", Vector3(tint.r, tint.g, tint.b))

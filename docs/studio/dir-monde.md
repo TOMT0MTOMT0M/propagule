@@ -14,8 +14,10 @@ Tout est dans `out/essaim/dir-monde/polish/` (banc : `tools/shot.sh`, `pair.sh`,
 - **Lot 1, le terne : fait.** Cause principale : les teintes de `place.gd` n'arrivaient pas au sol, depuis la création des lieux. Puis exposition, balance des blancs, passe d'image. `juge` 5,5 puis 7/10. Planche : `lot1/planche-v2.jpg`, autres lieux `lot1/planche-autres-lieux.jpg`.
 - **Lot 2, raccords : fait.** `raccords/crop_grille.png`.
 - Soir et nuit regardés : le soir reste doré, la nuit à peine plus lisible (`lot1/soir-nuit.jpg`). `SHORE-CHECK: PASS`.
-- **Pas prouvé** : coût des deux lots (à mesurer au calme) ; aube ; mouvement ; ronde.
-- **Lot 3, variété : suivant.** Consigne `polish/CONSIGNE-lot3.md`. À y prendre, demandé par le `juge` : bourrelets de sel encore trop réguliers, taches rondes et pied des roches de `white_lagoon`, tapis de feuilles de `red_pit` à remplacer par du gravier, bas tons vert-noir de `low_streets`.
+- **Coût** : raccords (`5786bd0`) + 0,02 ms à 20 m et + 0,06 ms à 2 m (« élevé », 1080p, `low_streets`, mesure appariée de `dir-technique`), budget 0,3. Terne (`a048997`) : + 0,13 ms à 2 m.
+- **Pas prouvé** : aube ; mouvement ; ronde.
+- **Lot 3, variété : fait pour cinq lieux, pas pour `low_streets`.** Matières propres au lieu (gravier, terre craquelée) à `red_pit`, `chimneys`, `white_lagoon`, `silent_ring` ; bancs de terre à `red_pit` ; variation à 2, 20 et 200 m, rugosité comprise ; croûte de sel en relief ; eau revenue à `meltwater_pool` (la neige du lieu couvrait les flaques depuis `a048997`). `juge` 5 puis **6/10**, deux itérations faites. `SHORE-CHECK: PASS`. Planche : `variete/planche-lot3.jpg`, mare : `variete/fonte/planche.png`, névés du jeu : `variete/neve/frost-pres.png`.
+- **Non fini, lot 3** : `low_streets` sans gain visible (mousse en ronds, bas tons vert-noir) ; sel de près au grain de peau d'orange, traits encore dessinés ; `red_pit` au loin plus terne qu'avant (saturation de près 29, cible 26), cailloux d'un seul calibre ; six lieux sans matière propre ; roche sans variation à trois échelles. Coût du lot demandé à `dir-technique` ; aube, mouvement et ronde non vus ; `brine` pas regardé.
 
 ## Reprise à neuf (23/12, 6 h)
 
@@ -43,7 +45,7 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 
 | Lot | Agent | Dossier |
 |---|---|---|
-| Aucun lot en cours : tout est commité, aucun agent ne tourne | | |
+| Aucun lot en cours, aucun agent ne tourne. Suivant : spec 017, lot 1 (carte du monde, étape 0) | | |
 
 **Reste à faire, dans l'ordre**
 6. **Sol et traversée de l'eau, le prochain lot d'images par seconde** (chiffres ci-dessous). La nuit n'est pas le problème.

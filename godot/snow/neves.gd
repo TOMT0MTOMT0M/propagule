@@ -42,6 +42,9 @@ func _ready() -> void:
 	_land.ground.bind(_material)
 	_land.trail.bind(_material)
 	_unfrost(_land)
+	# Le sol non plus : il blanchissait d'un tenant sous les névés, mares comprises.
+	_land.ground.near_material.set_shader_parameter("site_frost", 0.0)
+	_land.ground.far_material.set_shader_parameter("site_frost", 0.0)
 	var here := _cell()
 	for offset in _around():
 		if offset.length() <= 1.5:
@@ -113,7 +116,7 @@ func _build(key: Vector2i) -> void:
 			if absf(at.x) > half or absf(at.y) > half:
 				continue
 			var score := _shelter(at) + _banks.get_noise_2d(at.x, at.y) * 1.3 + chance * 0.5
-			if score < 1.05 - _frost * 0.8:
+			if score < 1.05 - _frost * 0.92:
 				continue
 			_patch(
 				at,
