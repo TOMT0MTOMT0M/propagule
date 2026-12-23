@@ -32,6 +32,32 @@ func add(mesh: Mesh, material: Material, flags := {}) -> void:
 	)
 
 
+## Met en file tout ce que `root` et ses descendants sauront dessiner, caché ou hors champ
+## compris : maillages, multi-maillages, particules, autres géométries et matières de toile à
+## shader. Un couple par shader et format de maillage : les réglages d'une matière ne compilent
+## rien. Les nœuds sont lus, jamais déplacés. Rend le nombre de couples ajoutés.
+##
+## Les pipelines dépendent de la vue (MSAA, fond transparent, environnement) : pour une
+## `SubViewport`, mettre le nœud de chauffe dedans.
+func add_tree(root: Node) -> int:
+	if root == null:
+		push_warning("ShaderWarmup.add_tree: null root ignored")
+		return 0
+	var before := _pending.size()
+	var seen := {}
+	for node: Node in [root] + root.find_children("*", "", true, false):
+		if node == self or is_ancestor_of(node):
+			continue
+		if node is GeometryInstance3D:
+			_add_geometry(node, seen)
+		elif node is CanvasItem and node.material is ShaderMaterial:
+			var key := [&"canvas", node.material.shader]
+			if not seen.has(key):
+				seen[key] = true
+				add_canvas(node.material)
+	return _pending.size() - before
+
+
 func add_scene(scene: PackedScene) -> void:
 	if scene == null:
 		push_warning("ShaderWarmup.add_scene: null scene ignored")
@@ -125,6 +151,75 @@ func _notification(what: int) -> void:
 		for item in _pending:
 			if item.kind == &"node" and is_instance_valid(item.node):
 				item.node.free()
+
+
+func _add_geometry(node: GeometryInstance3D, seen: Dictionary) -> void:
+	var mesh: Mesh = null
+	var material := node.material_override
+	var flags := {"shadows": node.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF}
+	if node is MeshInstance3D:
+		mesh = node.mesh
+		if mesh == null:
+			return
+		flags["skinned"] = node.skin != null
+	elif node is MultiMeshInstance3D:
+		if node.multimesh == null or node.multimesh.mesh == null:
+			return
+		mesh = node.multimesh.mesh
+		flags["multimesh"] = true
+		flags["colors"] = node.multimesh.use_colors
+		flags["custom_data"] = node.multimesh.use_custom_data
+	else:
+		# Particules, étiquettes, images en volume : une copie sans enfants, dessinée telle quelle.
+		var key := [node.get_class(), _shader_of(material), _shader_of(node.material_overlay)]
+		if node is GPUParticles3D:
+			key.append(_shader_of(node.process_material))
+			for i in node.draw_passes:
+				var drawn: Mesh = node.get_draw_pass_mesh(i)
+				key.append_array(_surfaces(drawn, null))
+		if not seen.has(key):
+			seen[key] = true
+			var copy: Node3D = node.duplicate(0)
+			for child in copy.get_children():
+				child.free()
+			add_node(copy)
+		return
+	# Sans matière commune à toutes les surfaces, l'exemplaire garde celles du maillage.
+	if material == null and node is MeshInstance3D and mesh.get_surface_count() == 1:
+		material = node.get_active_material(0)
+	var key := [_shader_of(material), flags]
+	key.append_array(_surfaces(mesh, material))
+	if not seen.has(key):
+		seen[key] = true
+		add(mesh, material, flags)
+	if node.material_overlay != null:
+		var overlaid := flags.duplicate()
+		overlaid["overlay"] = true
+		var over := [_shader_of(node.material_overlay), overlaid]
+		over.append_array(_surfaces(mesh, node.material_overlay))
+		if not seen.has(over):
+			seen[over] = true
+			add(mesh, node.material_overlay, overlaid)
+
+
+## Ce qui distingue les surfaces d'un maillage pour le moteur : leur format, et leur shader
+## quand `material` ne les remplace pas.
+func _surfaces(mesh: Mesh, material: Material) -> Array:
+	var found := []
+	if mesh == null:
+		return found
+	for i in mesh.get_surface_count():
+		found.append((mesh as ArrayMesh).surface_get_format(i) if mesh is ArrayMesh else 0)
+		if material == null:
+			found.append(_shader_of(mesh.surface_get_material(i)))
+	return found
+
+
+## La matière elle-même, sauf pour une matière à shader : seul le shader compte.
+func _shader_of(material: Material) -> Variant:
+	if material is ShaderMaterial:
+		return material.shader
+	return material
 
 
 func _setup_camera(stage: Node) -> Camera3D:

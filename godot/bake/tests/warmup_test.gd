@@ -74,6 +74,29 @@ func _ready() -> void:
 	warmup.add(box, standard, {"overlay": true})
 	warmup.add_canvas(canvas_material)
 	var expected := 7
+	# `add_tree` : un doublon ne compte qu'une fois, le caché et la toile comptent.
+	var scenery := Node.new()
+	add_child(scenery)
+	var cylinder := CylinderMesh.new()
+	for i in 2:
+		var twin := MeshInstance3D.new()
+		twin.mesh = cylinder
+		twin.material_override = standard
+		twin.visible = false
+		scenery.add_child(twin)
+	var sparks := GPUParticles3D.new()
+	sparks.process_material = process
+	sparks.draw_pass_1 = QuadMesh.new()
+	scenery.add_child(sparks)
+	var panel := ColorRect.new()
+	panel.material = canvas_material
+	panel.visible = false
+	scenery.add_child(panel)
+	var found := warmup.add_tree(scenery)
+	expected += 3
+	if found != 3 or scenery.get_child_count() != 4:
+		push_error("add_tree: %d pairs, %d children" % [found, scenery.get_child_count()])
+	scenery.queue_free()
 
 	var steps: Array[String] = []
 	warmup.progress.connect(
