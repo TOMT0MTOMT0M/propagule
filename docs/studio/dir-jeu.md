@@ -25,7 +25,7 @@ Ronde `9a214a8` : PASS, 26 captures sur 26, avec tous les lots du tableau. `cell
 | Corps de secours des trois genres quand la partie n'a pas de Donne ; robe de base de chaque genre, puis teinte tirée | `shore_cast.gd` `recipe` et `grow`, `fixed_bodies.gd` ; `safe_hunter` après 32 essais ratés (`creature_mesh/fauna.rs`) | option de preuve seulement ; repli tiré lui aussi (`dir-creatures`) |
 | Graine 7 quand on démarre droit sur la rive (`--start=creature`, `shore-check.sh`) | `game.gd`, ligne 147 | gardé : preuve |
 | Sauteurs et filantes : deux formes fixes, places tirées | `shore_critters.gd` | à reprendre après E8 |
-| Phase cellule : cellules sauvages prises dans des recettes fixes ; lignées rivales aux noms et couleurs pris dans une liste de quatre | `core_sim/world.rs` `presets`, `game/lineages.gd` | hors de la spec 018 ; à trancher par le producteur |
+| Phase cellule : cellules sauvages prises dans des recettes fixes ; lignées rivales aux noms et couleurs pris dans une liste de quatre | `core_sim/world.rs` `presets`, `game/lineages.gd` | [spec 021](../specs/021-mare-tiree.md), en cours (`out/essaim/dir-jeu/especes/tree`) ; la mare fixe reste une preuve |
 
 ## Avant la passe textures (23/12, 8 h 35)
 

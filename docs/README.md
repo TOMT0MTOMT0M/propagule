@@ -124,6 +124,7 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [010](specs/010-assemblage.md) | Assemblage : un seul jeu, lancement, première nuit, portée | fait ; les mentions « jamais joué à la main » datent d'avant l'essai de Tom |
 | [011](specs/011-la-trame-editeur-de-creature.md) | La Trame : éditeur de créature à la sortie de l'eau | règles écrites ; écran en cours |
 | [012](specs/012-la-donne-tirage-par-partie.md) | La Donne : chaque partie différente | règles écrites ; branché sur la rive, pas joué |
+| [021](specs/021-mare-tiree.md) | La mare tirée : cellules sauvages et rivales de chaque partie | écrite, pas codée |
 
 ## `systemes/` : une page par système construit
 
