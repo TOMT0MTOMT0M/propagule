@@ -15,7 +15,10 @@ var edibles: Array = []
 var _ground: Node3D
 var _cover: Node3D
 var _rng := RandomNumberGenerator.new()
+## Trois variantes d'un même corps : immobile, feuille trouée, et ce qui bouge (seul à payer la passe de mouvement).
 var _prop: Shader = load("res://landscape/shaders/prop.gdshader")
+var _prop_leaf: Shader = load("res://landscape/shaders/prop_leaf.gdshader")
+var _prop_live: Shader = load("res://landscape/shaders/prop_live.gdshader")
 var _glades := Image.create_empty(GLADE_RES, GLADE_RES, false, Image.FORMAT_L8)
 var _air: Array[MultiMeshInstance3D] = []
 ## Ombrage des feuillages vu du ciel : la litière et la mousse s'y amassent.
@@ -73,7 +76,7 @@ func follow(eye: Vector3) -> void:
 
 func _material(niche: int, sway: float, variation: float) -> ShaderMaterial:
 	var out := ShaderMaterial.new()
-	out.shader = _prop
+	out.shader = _prop_live if niche == 4 or sway > 0.0 else _prop
 	_ground.bind(out)
 	out.set_shader_parameter("niche", niche)
 	out.set_shader_parameter("sway", sway)
@@ -702,6 +705,8 @@ func _beetle() -> ArrayMesh:
 ## Matière texturée : 1 roche, 2 écorce, 3 feuille, 4 mousse.
 func _textured(niche: int, kind: int, variation: float) -> ShaderMaterial:
 	var out := _material(niche, 0.0, variation)
+	if kind == 3:
+		out.shader = _prop_leaf
 	out.set_shader_parameter("kind", kind)
 	out.set_shader_parameter("layers", _rock.get_shader_parameter("layers"))
 	out.set_shader_parameter("layer_detail", _rock.get_shader_parameter("layer_detail"))
