@@ -429,7 +429,7 @@ Que des fonctions static.
 
 Une **place** est `{segment, attach, angle}` : à renvoyer telle quelle.
 
-Les **choix** : `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `mouth` et `eyes` (place ; vide : d'office), `mouth_size`, `eyes_size` (% de l'hérité), `eye_pairs`. Clé absente : corps hérité.
+Les **choix** : `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `mouth` et `eyes` (place ; vide : d'office), `mouth_size`, `eyes_size` (% de l'hérité), `eye_pairs` ; squelette et chair : `size`, `legs`, `brawn`, `flesh`, `leather` (0 hérité, 1 à 3 du moins au plus). Clé absente : corps hérité. `price` et `upkeep` ignorent encore ces cinq dernières clés (règle à écrire dans `core_sim`, `dir-jeu`).
 
 | Fonction | Rend | En cas de refus |
 |---|---|---|

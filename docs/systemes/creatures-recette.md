@@ -115,7 +115,7 @@ Changer `IMPLIED_*` déplace les yeux des corps existants.
 - `samples.rs` (bancs de locomotion) garde des têtes de reptile.
 - Pas encore de choix de queue, d'appuis ni de forme de jambes (D2 à D4 de [trame-squelette-dabord](trame-squelette-dabord.md)).
 - Le cuir se pèse et ralentit, mais ne se voit pas : le maillage ignore `armor_mm`.
-- Le pont (`TrameSim.choices`, `choice_bytes`) ne porte pas encore `shape` : ces octets se perdent s'ils passent par le dictionnaire.
+- Le pont porte `shape` (clés `size`, `legs`, `brawn`, `flesh`, `leather` de `TrameSim.choices` et `choice_bytes`), mais l'éditeur ne les lit pas encore.
 - L'éventail, grand, à longues pattes ou cuirassé, ne bat plus des ailes : il plane.
 - La forme de la bouche ne change pas avec le régime.
 - Le shader de peau dessine encore la fente jusqu'au museau : une bouche basse n'est pas rendue (noté au tableau, non revérifié dans le shader).

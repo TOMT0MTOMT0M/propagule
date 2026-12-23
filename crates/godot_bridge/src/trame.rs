@@ -13,7 +13,7 @@ use creature_core::part::{worn, Spot};
 use creature_core::{
     cell, encode, trame_lines, Capabilities, Diet, Layout, LineKind, PartKind, Place, Recipe,
 };
-use creature_mesh::{compose, Skeleton, TrameChoices};
+use creature_mesh::{compose, Brawn, Flesh, Leather, Legs, Shape, Size, Skeleton, TrameChoices};
 use godot::prelude::*;
 
 use crate::creature::{capabilities_dictionary, diet_code, senses_dictionary, senses_in};
@@ -34,6 +34,19 @@ struct Fields {
     eyes: Option<[i64; 3]>,
     eyes_size: i64,
     eye_pairs: i64,
+    /// Codes de [`Shape`], dans l'ordre de [`SHAPE_KEYS`] ; 0 : hérité.
+    shape: [i64; 5],
+}
+
+/// Clés des choix du squelette et de la chair ; l'ordre est celui de `Fields::shape`.
+const SHAPE_KEYS: [&str; 5] = ["size", "legs", "brawn", "flesh", "leather"];
+
+/// Le choix de ce code ; `Some(None)` pour 0 (hérité), `None` si le code est inconnu.
+fn choice_of<T>(code: i64, from_code: fn(u8) -> Option<T>) -> Option<Option<T>> {
+    match code {
+        0 => Some(None),
+        code => from_code(u8::try_from(code).ok()?).map(Some),
+    }
 }
 
 impl Fields {
@@ -46,12 +59,24 @@ impl Fields {
             eyes: place(c.eyes),
             eyes_size: c.eyes_size.into(),
             eye_pairs: c.eye_pairs.into(),
+            shape: [
+                c.shape.size.map_or(0, Size::code),
+                c.shape.legs.map_or(0, Legs::code),
+                c.shape.brawn.map_or(0, Brawn::code),
+                c.shape.flesh.map_or(0, Flesh::code),
+                c.shape.leather.map_or(0, Leather::code),
+            ]
+            .map(i64::from),
         }
     }
 
     /// Une clé absente garde le corps hérité ; `None` si une valeur est d'un autre type.
     fn read(choices: &VarDictionary) -> Option<Self> {
         let inherited = Self::of(&TrameChoices::default());
+        let mut shape = inherited.shape;
+        for (code, key) in shape.iter_mut().zip(SHAPE_KEYS) {
+            *code = whole(choices, key, *code)?;
+        }
         Some(Self {
             diet: whole(choices, "diet", inherited.diet)?,
             mouth: read_place(choices, "mouth")?,
@@ -59,6 +84,7 @@ impl Fields {
             eyes: read_place(choices, "eyes")?,
             eyes_size: whole(choices, "eyes_size", inherited.eyes_size)?,
             eye_pairs: whole(choices, "eye_pairs", inherited.eye_pairs)?,
+            shape,
         })
     }
 
@@ -74,6 +100,7 @@ impl Fields {
                 angle: byte(angle)?,
             })),
         };
+        let [size, legs, brawn, flesh, leather] = self.shape;
         let choices = TrameChoices {
             diet: match self.diet {
                 0 => None,
@@ -84,7 +111,13 @@ impl Fields {
             eyes: place(self.eyes)?,
             eyes_size: byte(self.eyes_size)?,
             eye_pairs: byte(self.eye_pairs)?,
-            ..TrameChoices::default()
+            shape: Shape {
+                size: choice_of(size, Size::from_code)?,
+                legs: choice_of(legs, Legs::from_code)?,
+                brawn: choice_of(brawn, Brawn::from_code)?,
+                flesh: choice_of(flesh, Flesh::from_code)?,
+                leather: choice_of(leather, Leather::from_code)?,
+            },
         };
         let bytes = choices.encode();
         TrameChoices::decode(&bytes).map(|_| bytes)
@@ -328,22 +361,27 @@ impl TrameSim {
     }
 
     /// Choix encodés → `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `mouth` et `eyes` (place ;
-    /// vide : d'office), `mouth_size` et `eyes_size` (% de l'hérité), `eye_pairs`. Vide si les
-    /// octets sont refusés.
+    /// vide : d'office), `mouth_size` et `eyes_size` (% de l'hérité), `eye_pairs`, puis le
+    /// squelette et la chair : `size`, `legs`, `brawn`, `flesh`, `leather` (0 hérité, 1 à 3 du
+    /// moins au plus). Vide si les octets sont refusés.
     #[func]
     fn choices(bytes: PackedByteArray) -> VarDictionary {
         let Some(choices) = TrameChoices::decode(bytes.as_slice()) else {
             return VarDictionary::new();
         };
         let f = Fields::of(&choices);
-        vdict! {
+        let mut out = vdict! {
             "diet" => f.diet,
             "mouth" => &place_dictionary(f.mouth),
             "mouth_size" => f.mouth_size,
             "eyes" => &place_dictionary(f.eyes),
             "eyes_size" => f.eyes_size,
             "eye_pairs" => f.eye_pairs,
+        };
+        for (key, code) in SHAPE_KEYS.into_iter().zip(f.shape) {
+            out.set(key, code);
         }
+        out
     }
 
     /// L'inverse de `choices`. Une clé absente garde le corps hérité : `choice_bytes({})` ne change
@@ -445,6 +483,7 @@ mod tests {
             mouth_size: 130,
             eyes_size: 150,
             eye_pairs: 2,
+            shape: [3, 1, 2, 0, 3],
             ..Fields::of(&TrameChoices::default())
         }
     }
@@ -459,6 +498,29 @@ mod tests {
             ..fields
         };
         assert!(out_of_range.encode().is_none());
+    }
+
+    #[test]
+    fn shape_codes_keep_their_order_and_their_bounds() {
+        let shape = |shape| Fields { shape, ..chosen() }.encode();
+        let read = TrameChoices::decode(&shape([1, 2, 3, 0, 2]).unwrap()).unwrap();
+        assert_eq!(
+            read.shape,
+            Shape {
+                size: Some(Size::Small),
+                legs: Some(Legs::Medium),
+                brawn: Some(Brawn::Strong),
+                flesh: None,
+                leather: Some(Leather::Thick),
+            }
+        );
+        for at in 0..SHAPE_KEYS.len() {
+            for bad in [-1, 4, 256] {
+                let mut codes = [0; 5];
+                codes[at] = bad;
+                assert!(shape(codes).is_none(), "{} = {bad}", SHAPE_KEYS[at]);
+            }
+        }
     }
 
     #[test]
