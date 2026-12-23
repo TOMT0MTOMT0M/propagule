@@ -11,7 +11,8 @@
 
 **2. Le satellite** ([page](../technique/satellite.md))
 - Fait : conception. `dir-monde` a répondu aux trois questions (spec 017, `8e8a93e` : `world_from_globe`, `globe_from_world`, tableaux 1 344 × 672).
-- Prochaine étape : la vue lointaine, dès que `planet/map.rs` est commité par `dir-monde`. La vue proche vient avec le ruban.
+- Carte du monde commitée par `dir-monde` (`71aaa5a`) : `WorldMap::generate(seed)`, 1,6 s, à lancer sur un fil. Pièges : la banquise est `Water::Sea` avec une altitude positive ; altitude jusqu'à 785 m.
+- Prochaine étape : le pont `PlanetMap` ([pont.md](pont.md)), puis la vue lointaine. La vue proche vient avec le ruban.
 
 **3. ADR 0006, grottes locales** : rien de commencé. Premier pas : l'essai de la boîte fermée, avant tout code de grotte. ADR 0005 et 0006 attendent l'accord de Tom.
 
