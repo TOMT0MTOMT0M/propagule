@@ -49,6 +49,7 @@ Le panneau lui-même est décrit dans [systemes/options-commandes-image.md](../s
 | `tint` | Teinte selon l'heure | étalonnage (non commité) | non | oui | oui | oui | oui / non |
 | `vignette` | Bords assombris | vignettage (non commité) | non | oui | oui | oui | oui / non |
 | `grain` | Grain de l'image | grain léger (non commité) | non | oui | oui | oui | oui / non |
+| `fringe` | Franges colorées au bord | rouge et bleu écartés de 2 px au coin | non | non | oui | oui | oui / non |
 
 `PROFILES` contient encore `name` et `scale` (0,5 ; 0,59 ; 0,67 ; 1,0). **`scale` n'est plus lu** : la netteté vient de `VideoSettings`.
 
@@ -84,7 +85,7 @@ Scène d'essai, qui capture puis quitte :
 | `--quality=0..3` | préréglage (sinon celui enregistré) |
 | `--only=nom,nom` | seulement ces vues (noms dans `_begin_shots`) |
 | `--site=<id>`, `--scale=0..1`, `--weather=sec\|pluie\|neige\|crue` | lieu, taille de créature, temps |
-| `--grain=0`, `--vignette=0`, `--tint=0` | coupe la passe d'image (non commité) |
+| `--off=fringe,vignette,grain,tint` | coupe ces effets un à un |
 | `--bench=1,2` | mesure les préréglages, une ligne `BENCH` chacun |
 
 Dans la scène lancée sans `--shots` : touches 1 à 4 pour le préréglage, + et - pour la taille, 7 à 0 pour le temps.

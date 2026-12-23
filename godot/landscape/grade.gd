@@ -1,14 +1,17 @@
 extends CanvasLayer
-## Étalonnage selon l'heure, vignettage et grain, sur la 3D seule (la couche est sous l'interface).
+## Étalonnage selon l'heure et défauts de l'objectif, sur la 3D seule (la couche est sous l'interface).
 ## L'heure est lue sur le soleil et le ciel : la règle et `day_light.gd` n'ont rien à dire ici.
 
 ## Forces pleines ; au-delà, l'effet se remarque.
 const VIGNETTE := 0.16
 const GRAIN := 0.022
+## Écart du rouge et du bleu au coin de l'image, en hauteurs d'image : 1 pixel chacun en 1080p, 2 en tout.
+const FRINGE := 0.0009
 
 var tint := true
 var vignette := true
 var grain := true
+var fringe := true
 ## Couverture du ciel, de 0 à 1, dite par la météo.
 var cloud := 0.0
 
@@ -53,7 +56,7 @@ func _process(_delta: float) -> void:
 	# Un peu plus de pied le jour ; la nuit garde la courbe par défaut, qui se lit mieux.
 	_air.tonemap_agx_contrast = lerpf(1.25, 1.31, day)
 	# Une scène qui met le paysage de côté (autre caméra) garde son image.
-	visible = (tint or vignette or grain) and _camera.is_current()
+	visible = (tint or vignette or grain or fringe) and _camera.is_current()
 	if not visible:
 		return
 	var shadows := Color.WHITE
@@ -73,5 +76,6 @@ func _process(_delta: float) -> void:
 	_paint.set_shader_parameter("lift", lift)
 	_paint.set_shader_parameter("richness", richness)
 	_paint.set_shader_parameter("vignette", VIGNETTE if vignette else 0.0)
+	_paint.set_shader_parameter("fringe", FRINGE if fringe else 0.0)
 	# La nuit, le grain se verrait : moitié.
 	_paint.set_shader_parameter("grain", GRAIN * (0.5 + 0.5 * day) if grain else 0.0)

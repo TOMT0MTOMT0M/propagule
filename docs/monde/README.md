@@ -8,6 +8,7 @@ Pages de la direction Monde (paysage, ciel, eau, météo, globe). Écrites le 22
 | [reflets-du-ciel-dans-l-eau.md](reflets-du-ciel-dans-l-eau.md) | ciel, lune, aurore et nuages dans l'eau |
 | [reglages-video-du-paysage.md](reglages-video-du-paysage.md) | préréglages, clés une à une, menu Image |
 | [etalonnage-de-l-image.md](etalonnage-de-l-image.md) | ancrage, lointain, tons, teinte et grain (lot W2) |
+| [effets-d-objectif.md](effets-d-objectif.md) | mise au point, défauts optiques, comment les régler et les capturer |
 | [chargement-du-paysage.md](chargement-du-paysage.md) | construction par étapes |
 | [neige.md](neige.md) | manteau, congères, traces, gerbes (à compléter) |
 | [globe-et-ouverture.md](globe-et-ouverture.md) | choix du lieu et arrivée de l'orbite à la goutte |
