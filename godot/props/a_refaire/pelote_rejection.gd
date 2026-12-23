@@ -1,114 +1,61 @@
 extends RefCounted
-## Owl-type pellet, 3 to 6 cm: an elongated grey brown wad of felted fur with
-## bones sticking out of it: a tiny skull with its toothed jaw, long bones with
-## knobbed ends and a few fine ribs.
+## Owl-type pellet, 3.5 to 5.5 cm: a compact sausage of matt grey brown felt, torn hollow at one
+## end, a few small bones half sunk in it, felt crumbs and a loose bone lying beside it.
 
-const BONE := Color(0.76, 0.70, 0.55)
-const BONE_OLD := Color(0.58, 0.48, 0.32)
-const SOCKET := Color(0.08, 0.06, 0.05)
-const TOOTH := Color(0.74, 0.42, 0.14)
-const FUR := Color(0.34, 0.29, 0.23)
-const FUR_DARK := Color(0.21, 0.17, 0.13)
-const FUR_PALE := Color(0.54, 0.48, 0.38)
+const BONE := Color(0.47, 0.45, 0.39)
+const BONE_STAINED := Color(0.35, 0.32, 0.26)
+const FUR := Color(0.31, 0.28, 0.245)
+const FUR_WARM := Color(0.32, 0.275, 0.225)
+const FUR_HOLLOW := Color(0.19, 0.165, 0.14)
+
+const ALONG := 24  # rings from the torn end to the closed one
+const AROUND := 30
 
 
 static func build(rng_seed: int) -> Node3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = rng_seed
-	var root := Node3D.new()
-	root.name = "PeloteRejection"
-	var l := rng.randf_range(0.036, 0.055)
-	var fat := l * rng.randf_range(0.25, 0.3)
 	var noise := FastNoiseLite.new()
 	noise.seed = rng_seed
-	noise.frequency = 2.6 / l * 0.4
-	var tris: Array = []
+	noise.fractal_type = FastNoiseLite.FRACTAL_NONE
+	noise.frequency = 1.0
+	# Three clearly different builds, so that neighbouring seeds never look alike.
+	var kind := posmod(rng_seed, 3)
+	var l: float = [0.055, 0.039, 0.047][kind] + rng.randf_range(-0.002, 0.002)
+	var shape := {
+		"l": l,
+		"fat": l * [0.22, 0.29, 0.25][kind],
+		"bend": [0.15, 0.9, -0.65][kind] + rng.randf_range(-0.1, 0.1),
+		"waist": rng.randf_range(0.0, 0.4),
+		"pinch": [0.2, 0.04, 0.12][kind],
+	}
+	var tris: Array = []  # [position, colour, normal] per corner
 
-	# The felted body.
-	var rows: Array = []
-	var cols: Array = []
-	var centres: Array = []
-	for i in 19:
-		var u := i / 18.0 * 2.0 - 1.0
-		var row: Array = []
-		var crow: Array = []
-		for j in 25:
-			var p := _surface(noise, l, fat, u, TAU * (j % 24) / 24.0)
-			row.append(p)
-			var n := noise.get_noise_3dv(p * 2.2 + Vector3.ONE)
-			var c := FUR.lerp(FUR_DARK, clampf(n * 3.0, 0.0, 1.0))
-			c = c.lerp(FUR_PALE, clampf(-n * 2.0, 0.0, 1.0))
-			crow.append(c.darkened(rng.randf_range(0.0, 0.2)))
-		rows.append(row)
-		cols.append(crow)
-		centres.append(Vector3(u * l * 0.5, fat * 0.92, 0.0))
-	_grid(tris, rows, cols, centres)
+	var grid := _body(tris, rng, noise, shape)
+	_hollow(tris, rng, grid, l)
+	_fibres(tris, rng, grid, l)
+	_bones_in_felt(tris, rng, grid, l)
+	_jaw(tris, rng, grid, l)
+	_debris(tris, rng, noise, l)
 
-	# Loose hairs lying almost flat on it.
-	for i in 620:
-		var u := rng.randf_range(-0.98, 0.98)
-		var th := rng.randf() * TAU
-		var p := _surface(noise, l, fat, u, th)
-		var out := (p - Vector3(u * l * 0.5, fat * 0.92, 0.0)).normalized()
-		var run := Vector3(1.0, rng.randf_range(-0.9, 0.9), rng.randf_range(-0.9, 0.9))
-		run = (run - out * run.dot(out)).normalized() * l * rng.randf_range(0.06, 0.12)
-		var side := out.cross(run).normalized() * l * 0.006
-		var tip := p + run + out * l * rng.randf_range(-0.005, 0.018)
-		tip.y = maxf(tip.y, 0.0)
-		var c := FUR_PALE if rng.randf() < 0.3 else (FUR_DARK if rng.randf() < 0.4 else FUR)
-		_tri(tris, [p - side, p + side, tip], [c, c, c], out)
-
-	# Skull half sunk in the top of one end, muzzle pointing out and aside.
-	var at := _surface(noise, l, fat, 0.42, 0.25)
-	var face := Basis(Vector3.UP, rng.randf_range(-0.8, -0.4)) * Basis(Vector3.BACK, -0.2)
-	face = face * Basis(Vector3.RIGHT, rng.randf_range(-0.35, 0.1))
-	_skull(tris, at + Vector3(0.0, l * 0.01, l * 0.01), face, l * 0.82)
-
-	# Long bones crossing out of the fur.
-	for i in 3:
-		var u: float = [-0.45, -0.1, -0.75][i] + rng.randf_range(-0.1, 0.1)
-		var th: float = [-0.3, 0.95, 0.15][i] + rng.randf_range(-0.25, 0.25)
-		var p := _surface(noise, l, fat, u, th)
-		var out := Vector3(u * 0.3, cos(th), sin(th)).normalized()
-		# Lying almost flat in the felt, one end buried, the other poking out.
-		var along := Vector3(rng.randf_range(-1.0, -0.6), 0.0, rng.randf_range(-0.7, 0.7))
-		if i == 1:
-			along.x = -along.x
-		along = (along - out * along.dot(out)).normalized()
-		var reach := l * rng.randf_range(0.26, 0.4)
-		var foot := p - along * reach * 0.35 - out * l * 0.04
-		var tip := p + along * reach * 0.65 + out * l * 0.07
-		tip.y = maxf(tip.y, l * 0.04)
-		var w := l * 0.016
-		_tube(tris, [foot, foot.lerp(tip, 0.5), tip], [w * 1.2, w, w * 1.15], BONE)
-		var cross := (tip - foot).cross(out).normalized() * w * 1.1
-		_ball(tris, tip + cross, w * 1.5, BONE)
-		_ball(tris, tip - cross, w * 1.1, BONE_OLD)
-
-	# A few loose ribs caught in the flank, each at its own angle.
-	for i in 4:
-		var u: float = [-0.3, -0.12, 0.08, 0.2][i]
-		var start := rng.randf_range(0.3, 0.9)
-		var drift := rng.randf_range(-0.22, 0.22)
-		var path: Array = []
-		var radii: Array = []
-		for k in 5:
-			var th := start + k * 0.24
-			var p := _surface(noise, l, fat, u + k * drift * 0.5, th)
-			var out := Vector3(0.0, cos(th), sin(th))
-			path.append(p + out * l * (0.015 + 0.05 * sin(PI * k / 4.6)))
-			radii.append(l * 0.009 * (1.0 - 0.14 * k))
-		_tube(tris, path, radii, BONE.lerp(BONE_OLD, rng.randf()))
-
+	# The torn end is on either side: mirror the whole lot for one build in two.
+	var mirror := Vector3(-1.0 if kind == 1 else 1.0, 1.0, 1.0)
+	var order := [0, 2, 1] if kind == 1 else [0, 1, 2]
+	# Rest on y = 0, centred in x and z.
+	var low := Vector3(INF, INF, INF)
+	var high := -low
+	for v in tris:
+		low = low.min(v[0] * mirror)
+		high = high.max(v[0] * mirror)
+	var shift := Vector3((low.x + high.x) * 0.5, low.y, (low.z + high.z) * 0.5)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var lowest := INF
-	for v in tris:
-		lowest = minf(lowest, v[0].y)
-	for v in tris:
-		st.set_color(v[1])
-		st.add_vertex(v[0] - Vector3(0.0, lowest, 0.0))
-	st.generate_normals()
+	for first in range(0, tris.size(), 3):
+		for k: int in order:
+			var v: Array = tris[first + k]
+			st.set_color(v[1])
+			st.set_normal(v[2] * mirror)
+			st.add_vertex(v[0] * mirror - shift)
 	var mi := MeshInstance3D.new()
 	mi.name = "Pellet"
 	mi.mesh = st.commit()
@@ -116,116 +63,350 @@ static func build(rng_seed: int) -> Node3D:
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 0.92
+	mat.roughness = 1.0
+	mat.metallic_specular = 0.0
 	mi.material_override = mat
+	var root := Node3D.new()
+	root.name = "PeloteRejection"
 	root.add_child(mi)
 	return root
 
 
-static func _surface(noise: FastNoiseLite, l: float, fat: float, u: float, th: float) -> Vector3:
-	var wide := fat * pow(maxf(1.0 - u * u, 0.0), 0.42) * (1.0 + 0.1 * u)
-	var dir := Vector3(0.0, cos(th), sin(th))
-	var p := Vector3(u * l * 0.5, fat * 0.92, 0.0) + dir * wide
-	wide *= 1.0 + noise.get_noise_3dv(p) * 0.45
-	p = Vector3(u * l * 0.5, fat * 0.92, 0.0) + dir * wide
-	p.y = maxf(p.y, 0.0)
-	return p
-
-
-static func _skull(tris: Array, at: Vector3, face: Basis, l: float) -> void:
-	var x := face.x
-	var y := face.y
-	var z := face.z
-	# Braincase, then the muzzle narrowing forwards.
-	_blob(tris, at, face, Vector3(0.12, 0.095, 0.11) * l, BONE, 10, 7)
-	var nose := at + x * l * 0.25 - y * l * 0.025
-	_tube(
-		tris, [at + x * l * 0.07, at + x * l * 0.16, nose], [l * 0.07, l * 0.045, l * 0.026], BONE
-	)
-	for s: float in [-1.0, 1.0]:
-		var eye := at + (x * 0.075 + y * 0.022 + z * s * 0.082) * l
-		_blob(tris, eye, face, Vector3(0.036, 0.036, 0.024) * l, SOCKET, 8, 5)
-		var fang := nose + z * s * l * 0.014
-		_tube(tris, [fang, fang + (x * 0.02 - y * 0.045) * l], [l * 0.012, l * 0.002], TOOTH)
-		# Jaw dropped open below, with its teeth.
-		var back := at + (-x * 0.02 - y * 0.075 + z * s * 0.065) * l
-		var bend := at + (x * 0.08 - y * 0.145 + z * s * 0.05) * l
-		var chin := at + (x * 0.23 - y * 0.12 + z * s * 0.015) * l
-		_tube(tris, [back, bend, chin], [l * 0.022, l * 0.017, l * 0.01], BONE_OLD.lerp(BONE, 0.6))
-		_tube(tris, [back, back + (y * 0.06 - x * 0.02) * l], [l * 0.018, l * 0.006], BONE)
-		for k in 4:
-			var foot := bend.lerp(chin, 0.12 + 0.2 * k) + y * l * 0.008
-			_tube(tris, [foot, foot + y * l * 0.035], [l * 0.008, l * 0.001], BONE)
-			var top := (
-				at + x * l * (0.11 + 0.035 * k) + z * s * l * (0.05 - 0.008 * k) - y * l * 0.035
-			)
-			_tube(tris, [top, top - y * l * 0.033], [l * 0.008, l * 0.001], BONE)
-
-
-static func _ball(tris: Array, at: Vector3, radius: float, colour: Color) -> void:
-	_blob(tris, at, Basis.IDENTITY, Vector3.ONE * radius, colour, 6, 4)
-
-
-static func _blob(
-	tris: Array, at: Vector3, turn: Basis, radii: Vector3, colour: Color, segs: int, rings: int
-) -> void:
+## The felted mass. Returns {rows, cols, normals, mids}; rows[i][j] is a surface point.
+static func _body(
+	tris: Array,
+	rng: RandomNumberGenerator,
+	noise: FastNoiseLite,
+	shape: Dictionary
+) -> Dictionary:
+	var l: float = shape.l
+	var fat: float = shape.fat
 	var rows: Array = []
 	var cols: Array = []
-	var centres: Array = []
-	for i in rings + 1:
-		var phi := PI * i / rings
+	var mids: Array = []
+	for i in ALONG + 1:
+		var t := float(i) / ALONG
+		var u := lerpf(-0.8, 1.0, 0.5 * t + 0.5 * sin(t * PI * 0.5))
+		var mid := Vector3(u * l * 0.5, fat * 0.78, shape.bend * fat * (u * u - 0.35))
+		var wide := fat * pow(maxf(1.0 - u * u, 0.0), 0.4) * (1.0 - 0.1 * u)
+		wide *= 1.0 - float(shape.pinch) * exp(-pow((u - float(shape.waist)) / 0.16, 2.0))
 		var row: Array = []
 		var crow: Array = []
-		for j in segs + 1:
-			var th := TAU * (j % segs) / segs
-			var d := Vector3(cos(phi), sin(phi) * cos(th), sin(phi) * sin(th))
-			row.append(at + turn * (d * radii))
-			crow.append(colour)
+		for j in AROUND:
+			var th := TAU * j / AROUND
+			var dir := Vector3(0.0, cos(th) * 0.86, sin(th))
+			var at := (mid + dir * wide) / l
+			# Broad low bumps and a few shallow creases.
+			var lump := noise.get_noise_3dv(at * 2.8)
+			var knot := noise.get_noise_3dv(at * 6.0 + Vector3(7.0, 3.0, 1.0))
+			var fold := absf(noise.get_noise_3dv(at * 4.5 + Vector3(11.0, 5.0, 8.0)))
+			fold = 1.0 - smoothstep(0.0, 0.2, fold)
+			var p := mid + dir * wide * (1.0 + lump * 0.25 + knot * 0.08 - fold * 0.08)
+			if i == 0:
+				p.x += noise.get_noise_3dv(at * 7.0) * l * 0.08
+			p.y = maxf(p.y, 0.0)
+			row.append(p)
+			# Soft mottling; only the hollows get darker.
+			var tone := noise.get_noise_3dv(at * 5.0 + Vector3(3.0, 1.0, 6.0))
+			var c := FUR.lerp(FUR_WARM, clampf(tone * 2.0, 0.0, 1.0))
+			c = c.lightened(clampf(-tone * 0.12, 0.0, 0.07))
+			c = c.darkened(fold * 0.2 + clampf(-lump * 0.3, 0.0, 0.14))
+			crow.append(c.darkened(rng.randf_range(0.0, 0.05)))
+		row.append(row[0])
+		crow.append(crow[0])
 		rows.append(row)
 		cols.append(crow)
-		centres.append(at)
-	_grid(tris, rows, cols, centres)
+		mids.append(mid)
+	var normals := _sheet(tris, rows, cols, mids)
+	return {"rows": rows, "cols": cols, "normals": normals, "mids": mids}
 
 
-static func _tube(tris: Array, path: Array, radii: Array, colour: Color) -> void:
+## Smooth normals of a closed-around grid, then its triangles.
+static func _sheet(tris: Array, rows: Array, cols: Array, mids: Array) -> Array:
+	var around: int = rows[0].size() - 1
+	var last := rows.size() - 1
+	var normals: Array = []
+	for i in rows.size():
+		var line: Array = []
+		for j in around:
+			var du: Vector3 = rows[mini(i + 1, last)][j] - rows[maxi(i - 1, 0)][j]
+			var dv: Vector3 = rows[i][(j + 1) % around] - rows[i][(j + around - 1) % around]
+			var out: Vector3 = (rows[i][j] as Vector3) - (mids[i] as Vector3)
+			var n := du.cross(dv)
+			if n.length_squared() < 1e-18:
+				n = out if out.length_squared() > 1e-12 else mids[last] - mids[0]
+			elif n.dot(out) < 0.0:
+				n = -n
+			line.append(n.normalized())
+		line.append(line[0])
+		normals.append(line)
+	for i in last:
+		for j in around:
+			var quad := [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]]
+			for t in [[0, 1, 2], [0, 2, 3]]:
+				var p: Array = []
+				var c: Array = []
+				var n: Array = []
+				for v: int in t:
+					p.append(rows[quad[v][0]][quad[v][1]])
+					c.append(cols[quad[v][0]][quad[v][1]])
+					n.append(normals[quad[v][0]][quad[v][1]])
+				_tri(tris, p, c, n)
+	return normals
+
+
+## Appends one triangle, wound clockwise (Godot front) as seen from its normals.
+static func _tri(tris: Array, p: Array, c: Array, n: Array) -> void:
+	var cross: Vector3 = (p[2] - p[0]).cross(p[1] - p[0])
+	if cross.length_squared() < 1e-20:
+		return
+	var order := [0, 1, 2]
+	if cross.dot(n[0] + n[1] + n[2]) < 0.0:
+		order = [0, 2, 1]
+	for i: int in order:
+		tris.append([p[i], c[i], n[i]])
+
+
+## Point, outward normal and colour of the felt, at t (0 torn end, 1 closed) and th (0 = top).
+static func _on(grid: Dictionary, t: float, th: float) -> Array:
+	var i := clampf(t, 0.0, 0.999) * ALONG
+	var j := fposmod(th / TAU, 1.0) * AROUND
+	var a := int(i)
+	var b := mini(int(j), AROUND - 1)
+	var out: Array = []
+	for key: String in ["rows", "normals", "cols"]:
+		var g: Array = grid[key]
+		var near: Variant = g[a][b].lerp(g[a][b + 1], j - b)
+		var far: Variant = g[a + 1][b].lerp(g[a + 1][b + 1], j - b)
+		out.append(near.lerp(far, i - a))
+	out[1] = (out[1] as Vector3).normalized()
+	return out
+
+
+## One very fine hair from a to b, shaded like the felt under it.
+static func _hair(
+	tris: Array, a: Vector3, b: Vector3, n: Vector3, half: float, colour: Color
+) -> void:
+	var side := n.cross(b - a).normalized() * half
+	_tri(tris, [a - side, a + side, b], [colour, colour, colour], [n, n, n])
+
+
+## The felting: many short hairs lying flat, close to the colour under them, thicker on the flanks.
+static func _fibres(tris: Array, rng: RandomNumberGenerator, grid: Dictionary, l: float) -> void:
+	for i in 600:
+		var t := rng.randf_range(0.0, 0.97)
+		var th := rng.randf() * TAU
+		var flank := i % 2 == 0
+		if flank:
+			th = (0.5 if rng.randf() < 0.5 else -0.5) * PI + rng.randf_range(-0.45, 0.45)
+		var heading := rng.randf_range(-1.1, 1.1) + (PI if rng.randf() < 0.5 else 0.0)
+		var reach := rng.randf_range(0.6, 1.3)
+		var from := _on(grid, t, th)
+		var to := _on(grid, t + cos(heading) * 0.055 * reach, th + sin(heading) * 0.22 * reach)
+		var n: Vector3 = from[1]
+		var a: Vector3 = from[0] + n * l * 0.0015
+		var lift := 0.018 if flank else 0.005
+		var b: Vector3 = to[0] + (to[1] as Vector3) * l * lift
+		var c: Color = from[2]
+		c = c.lightened(rng.randf_range(0.06, 0.17)) if rng.randf() < 0.6 else c.darkened(0.16)
+		_hair(tris, a, b, n, l * 0.0033, c)
+
+
+## The torn end: an uneven darker cup, with a frayed lip of the same hairs.
+static func _hollow(
+	tris: Array, rng: RandomNumberGenerator, grid: Dictionary, l: float
+) -> void:
+	var rim: Array = grid.rows[0]
+	var mid: Vector3 = grid.mids[0]
+	var rows: Array = [rim]
+	var cols: Array = [grid.cols[0]]
+	var phase := rng.randf() * TAU
+	for k in [1, 2, 3]:
+		var row: Array = []
+		var crow: Array = []
+		for j in AROUND:
+			var th := TAU * j / AROUND
+			var wave := sin(th * 2.0 + phase) * 0.6 + sin(th * 3.0 + phase * 2.7 + k) * 0.4
+			var p: Vector3 = (rim[j] as Vector3).lerp(mid, [0.3, 0.66, 0.97][k - 1])
+			p.x += l * ([0.035, 0.075, 0.085][k - 1] + wave * 0.018)
+			p.y = maxf(p.y, 0.0)
+			row.append(p)
+			var under: Color = grid.cols[0][j]
+			crow.append(under.lerp(FUR_HOLLOW, [0.35, 0.7, 0.85][k - 1]))
+		row.append(row[0])
+		crow.append(crow[0])
+		rows.append(row)
+		cols.append(crow)
+	# Normals face back out of the cup.
+	var normals: Array = []
+	for k in rows.size():
+		var line: Array = []
+		for j in AROUND + 1:
+			var inward: Vector3 = (mid - (rim[j] as Vector3)).normalized()
+			line.append((Vector3.LEFT + inward * [0.0, 0.45, 0.25, 0.0][k]).normalized())
+		normals.append(line)
+	for k in rows.size() - 1:
+		for j in AROUND:
+			var quad := [[k, j], [k, j + 1], [k + 1, j + 1], [k + 1, j]]
+			for t in [[0, 1, 2], [0, 2, 3]]:
+				var p: Array = []
+				var c: Array = []
+				var n: Array = []
+				for v: int in t:
+					p.append(rows[quad[v][0]][quad[v][1]])
+					c.append(cols[quad[v][0]][quad[v][1]])
+					n.append(normals[quad[v][0]][quad[v][1]])
+				_tri(tris, p, c, n)
+	for i in 110:
+		var j := rng.randi_range(0, AROUND - 1)
+		var a: Vector3 = (rim[j] as Vector3).lerp(rim[j + 1], rng.randf())
+		var away := (a - mid).normalized()
+		var tip := a + away * l * rng.randf_range(-0.035, 0.012)
+		tip.x -= l * rng.randf_range(0.015, 0.045)
+		tip.y = maxf(tip.y, 0.0)
+		var n: Vector3 = grid.normals[0][j]
+		var c: Color = grid.cols[0][j]
+		_hair(tris, a, tip, n, l * 0.004, c.lightened(rng.randf_range(0.0, 0.08)))
+
+
+## A round, smooth shaft along `path`, swollen at both ends and closed.
+static func _bone(tris: Array, path: Array, radius: float, colour: Color, sides := 6) -> void:
+	var last := path.size() - 1
+	var pts: Array = [path[0] - (path[1] - path[0]).normalized() * radius]
+	var radii: Array = [0.0]
+	for k in path.size():
+		pts.append(path[k])
+		radii.append(radius * (1.35 if k == 0 else (1.25 if k == last else 0.85)))
+	pts.append(path[last] + (path[last] - path[last - 1]).normalized() * radius)
+	radii.append(0.0)
+	_tube(tris, pts, radii, colour, sides)
+
+
+static func _tube(tris: Array, path: Array, radii: Array, colour: Color, sides: int) -> void:
 	var rows: Array = []
-	var cols: Array = []
+	var normals: Array = []
 	for k in path.size():
 		var t: Vector3 = (path[mini(k + 1, path.size() - 1)] - path[maxi(k - 1, 0)]).normalized()
 		var right := t.cross(Vector3(0.31, 0.9, 0.29)).normalized()
 		var up := right.cross(t)
 		var row: Array = []
-		var crow: Array = []
-		for m in 5:
-			var a := TAU * (m % 4) / 4.0
-			row.append(path[k] + (right * cos(a) + up * sin(a)) * radii[k])
-			crow.append(colour)
+		var line: Array = []
+		for m in sides + 1:
+			var a := TAU * (m % sides) / sides
+			var out := right * cos(a) + up * sin(a)
+			row.append(path[k] + out * radii[k])
+			if radii[k] == 0.0:
+				out = -t if k == 0 else t
+			line.append(out)
 		rows.append(row)
-		cols.append(crow)
-	_grid(tris, rows, cols, path)
-
-
-static func _grid(tris: Array, rows: Array, cols: Array, centres: Array) -> void:
-	for i in rows.size() - 1:
-		var mid: Vector3 = (centres[i] + centres[i + 1]) * 0.5
-		for j in rows[i].size() - 1:
-			var quad := [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]]
+		normals.append(line)
+	var c := [colour, colour, colour]
+	for k in path.size() - 1:
+		for m in sides:
+			var quad := [[k, m], [k, m + 1], [k + 1, m + 1], [k + 1, m]]
 			for t in [[0, 1, 2], [0, 2, 3]]:
 				var p: Array = []
-				var c: Array = []
-				for v in t:
+				var n: Array = []
+				for v: int in t:
 					p.append(rows[quad[v][0]][quad[v][1]])
-					c.append(cols[quad[v][0]][quad[v][1]])
-				_tri(tris, p, c, (p[0] + p[1] + p[2]) / 3.0 - mid)
+					n.append(normals[quad[v][0]][quad[v][1]])
+				_tri(tris, p, c, n)
 
 
-## Appends one triangle, wound clockwise (Godot front) as seen from `want`.
-static func _tri(tris: Array, p: Array, c: Array, want: Vector3) -> void:
-	var cross: Vector3 = (p[2] - p[0]).cross(p[1] - p[0])
-	if cross.length_squared() < 1e-20:
-		return
-	var order := [0, 1, 2]
-	if cross.dot(want) < 0.0:
-		order = [0, 2, 1]
-	for i in order:
-		tris.append([p[i], c[i]])
+## A path lying on the felt, half sunk along its whole length (lift in radii).
+static func _path(
+	grid: Dictionary, from: Vector2, to: Vector2, count: int, lift: float, radius: float
+) -> Array:
+	var path: Array = []
+	for k in count:
+		var q := from.lerp(to, float(k) / (count - 1))
+		var at := _on(grid, q.x, q.y)
+		path.append((at[0] as Vector3) + (at[1] as Vector3) * radius * lift)
+	return path
+
+
+static func _bones_in_felt(
+	tris: Array, rng: RandomNumberGenerator, grid: Dictionary, l: float
+) -> void:
+	# Two thin long bones and two ribs, each in its own direction: [t, th] to [t, th].
+	for plan: Array in [
+		[Vector2(0.18, -0.2), Vector2(0.45, 0.4)], [Vector2(0.56, 1.45), Vector2(0.8, 0.95)]
+	]:
+		var jitter := Vector2(rng.randf_range(-0.06, 0.06), rng.randf_range(-0.4, 0.4))
+		var r := l * rng.randf_range(0.013, 0.016)
+		var path := _path(grid, plan[0] + jitter, plan[1] + jitter, 5, 0.0, r)
+		_bone(tris, path, r, BONE.lerp(BONE_STAINED, rng.randf_range(0.2, 0.9)))
+	for plan: Array in [[0.62, -0.5], [0.1, 0.7]]:
+		var from := Vector2(plan[0] + rng.randf_range(-0.04, 0.04), plan[1])
+		var turn := rng.randf_range(0.6, 0.9) * (1.0 if rng.randf() < 0.5 else -1.0)
+		var to := from + Vector2(rng.randf_range(0.08, 0.16), turn)
+		var r := l * 0.008
+		var path := _path(grid, from, to, 6, 0.0, r)
+		var radii := [0.0, r, r, r, r * 0.85, 0.0]
+		_tube(tris, path, radii, BONE.lerp(BONE_STAINED, rng.randf()), 5)
+
+
+## One jaw fragment with its small teeth, lying on the flank, mostly buried.
+static func _jaw(tris: Array, rng: RandomNumberGenerator, grid: Dictionary, l: float) -> void:
+	var from := Vector2(rng.randf_range(0.34, 0.42), rng.randf_range(0.9, 1.05))
+	var to := from + Vector2(0.26, rng.randf_range(-0.12, 0.08))
+	var r := l * 0.022
+	var path := _path(grid, from, to, 5, -0.25, r)
+	var colour := BONE.lerp(BONE_STAINED, 0.3)
+	_tube(tris, path, [0.0, r, r * 0.85, r * 0.65, 0.0], colour, 6)
+	for k in 4:
+		var q := from.lerp(to, 0.32 + 0.14 * k)
+		var root := _on(grid, q.x, q.y - 0.07)
+		var tip := _on(grid, q.x + 0.008, q.y - 0.17)
+		var a: Vector3 = root[0] + root[1] * l * 0.006
+		var b: Vector3 = tip[0] + tip[1] * l * 0.008
+		_tube(tris, [a, b], [l * 0.007, 0.0], colour, 4)
+
+
+## Felt crumbs off the torn end, same felt and hairs, and one or two loose bones.
+static func _debris(
+	tris: Array, rng: RandomNumberGenerator, noise: FastNoiseLite, l: float
+) -> void:
+	for i in rng.randi_range(3, 4):
+		var size := l * rng.randf_range(0.035, 0.075)
+		var at := Vector3(-l * rng.randf_range(0.52, 0.7), size * 0.55, 0.0)
+		at.z = l * (-0.3 + 0.2 * i + rng.randf_range(-0.05, 0.05))
+		var flat := rng.randf_range(0.55, 0.75)
+		var rows: Array = []
+		var cols: Array = []
+		var mids: Array = []
+		for a in 5:
+			var phi := PI * a / 4.0
+			var row: Array = []
+			var crow: Array = []
+			for b in 8:
+				var th := TAU * b / 8.0
+				var d := Vector3(cos(phi), sin(phi) * cos(th) * flat, sin(phi) * sin(th) * 0.75)
+				var swell := 1.0 + noise.get_noise_3dv(d * 1.6 + at * 300.0) * 0.65
+				var p := at + d * size * swell
+				p.y = maxf(p.y, 0.0)
+				row.append(p)
+				crow.append(FUR.darkened(rng.randf_range(0.0, 0.1)))
+			row.append(row[0])
+			crow.append(crow[0])
+			rows.append(row)
+			cols.append(crow)
+			mids.append(at + Vector3(cos(phi) * size * 0.3, 0.0, 0.0))
+		var normals := _sheet(tris, rows, cols, mids)
+		for k in 14:
+			var a := rng.randi_range(1, 3)
+			var b := rng.randi_range(0, 7)
+			var p: Vector3 = rows[a][b]
+			var n: Vector3 = normals[a][b]
+			var tip := p + (n * 0.35 + n.cross(Vector3.UP).rotated(n, rng.randf() * TAU)) * size * 0.7
+			tip.y = maxf(tip.y, 0.0)
+			_hair(tris, p, tip, n, l * 0.0033, FUR.lightened(rng.randf_range(0.0, 0.1)))
+	for i in rng.randi_range(1, 2):
+		var r := l * 0.012
+		var z := (1.0 if i == 0 else -1.0) * l * rng.randf_range(0.36, 0.46)
+		var at := Vector3(l * rng.randf_range(-0.45, 0.1), r, z)
+		var turn := Vector3.RIGHT.rotated(Vector3.UP, rng.randf_range(-1.2, 1.2))
+		var half := turn * l * rng.randf_range(0.07, 0.1)
+		var bow := turn.cross(Vector3.UP) * l * 0.014
+		var path := [at - half, at - half * 0.4 + bow, at + half * 0.4 + bow, at + half]
+		_bone(tris, path, r, BONE.lerp(BONE_STAINED, rng.randf()))

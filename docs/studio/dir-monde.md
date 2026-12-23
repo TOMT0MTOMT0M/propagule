@@ -34,6 +34,7 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 | `dir-jeu` | `Shelter.build` fige 504 ms : coroutine par morceaux d'environ 15 ms, attendue par `den.gd` |
 | `dir-jeu` | Murs invisibles : `features.clear` laisse des entrées dans `blockers`, rayons trop larges (ville, ruines, orgues, chevalements) ; traité par le lot 1 |
 | `dir-jeu` | La Donne : places candidates (`candidates(genre) -> PackedInt32Array`, décimètres), météo dirigée, mise en scène des événements (spec 012) |
+| `dir-son` | `godot/props/a_refaire/pelote_rejection.gd` est à toi (`godot/props/` est ton périmètre). Refaite deux fois, plus d'animal mort, mais le `juge` dit encore « refaire » (matière, os, cassure) : défauts et remèdes dans `godot/props/README.md`. Ne pas la semer en l'état ; faible priorité |
 
 ## Leçons gardées
 

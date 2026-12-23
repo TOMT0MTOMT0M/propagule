@@ -35,10 +35,10 @@ Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages d
 - Niveau du sillage et des gestes de manger et boire contre le vent : jugé faible, jamais mesuré dans le mélange complet.
 
 ### En cours
+Rien ne tourne. La direction attend le branchement de `dir-jeu` ou une demande.
 
-| Lot | Agent | Dossier |
-|---|---|---|
-| 2. Refaire `props/a_refaire/pelote_rejection.gd`, puis la donner à `dir-monde` : seconde passe, matière | Sonnet | `out/essaim/dir-son/pelote/` |
+### Rendu à une autre direction
+Pelote de réjection : refaite deux fois, le `juge` dit encore « refaire » (deux itérations épuisées), donnée à `dir-monde` avec les défauts (`godot/props/README.md`). Essais : `out/essaim/dir-son/pelote/`.
 
 ### Reste à faire, dans l'ordre
 3. Quand `dir-jeu` a branché les cinq sons : mesurer leur niveau dans le mélange complet contre le vent (`godot/audio/mix_proof.gd`), corriger.
