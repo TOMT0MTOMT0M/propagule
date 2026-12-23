@@ -8,22 +8,21 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 
 **Fait et prouvé** (`VERIFY: PASS` sur `e1124f4`) : `bad8e79` sol dessiné en dernier (prépasse de 5,89 à 4,45 ms en « élevé ») ; `e1124f4` litière hors de la passe de mouvement (0,5 à 0,7 ms, mesuré en « ultra » seulement).
 
-**Fait le 23/12 au matin** (barreaux 3 et 5, ronde à venir) : `66c5e0d` hexagones du sol, prépasse − 0,54 ms, cinq paires en « élevé » indiscernables (`hexagones/images/planche-*.png`), sans passage du `juge` puisque l'image ne change pas ; `e018438` matière `galets` sous le pas, branchée au son par `shore_stage.gd`, **pas écoutée en jeu**.
+**Fait le 23/12 au matin** (barreaux 3 et 5, ronde à venir) : `66c5e0d` hexagones du sol, prépasse − 0,54 ms, cinq paires en « élevé » indiscernables (`hexagones/images/planche-*.png`), sans passage du `juge` puisque l'image ne change pas ; `e018438` matière `galets` sous le pas, branchée au son par `shore_stage.gd`, **pas écoutée en jeu** ; `1c0488a` solides du décor (décision 91), preuve de la classe et des lieux `low_streets` et `red_pit`, `shore-check` PASS (les dix lieux avant rebasage) ; `5268f90` erreur de `red_pit` corrigée.
 
 **Fait, non prouvé** : `6a3c5cd` teintes du sol cuites, **gain non mesuré** ; à retirer s'il ne gagne rien.
 
-**Non branché** : rien pour l'instant.
+**Non branché** : la règle des collisions, demandée à `dir-jeu` (`landscape_stage.clear_of`). À savoir : le gîte de `chimneys` a changé de place (z = -66 à -50) avec les cercles resserrés ; construction de 31 à 35 ms sur deux lieux, cible 30, à remesurer au calme.
 
 **En cours**
 
 | Lot | Agent | Dossier |
 |---|---|---|
-| 1. `landscape/obstacles.gd`, formes et hauteurs (décision 91) | `godot-dev` | `out/essaim/dir-monde/obstacles/` |
+| 4. Semer les petits objets de `godot/props/` | `godot-dev` | `out/essaim/dir-monde/props/` (arbre : `obstacles/tree`) |
 | 3. Effets d'objectif : franges à 2 px, paires en « élevé », course, coût, un commit par effet (spec 016) | `render-dev` | `out/essaim/dir-monde/objectif/lot2/` |
 
 **Reste à faire, dans l'ordre**
-4. Semer les petits objets de `godot/props/`.
-5. Pluie sous le toit du gîte ; vent de l'herbe lointaine (`herbe/B-vent-wx-time.patch`, à brancher dans `cover.gd`, qui est maintenant ici ; mode d'emploi dans l'archive, chercher `wx_time`) ; `Shelter.build` étalé ; nuit lisible.
+5. Chauffe du premier plouf (`dir-technique`, 403 ms), dès que les effets d'objectif rendent `landscape_proof.gd` ; pluie sous le toit du gîte ; vent de l'herbe lointaine (`herbe/B-vent-wx-time.patch`, à brancher dans `cover.gd`, qui est maintenant ici ; mode d'emploi dans l'archive, chercher `wx_time`) ; `Shelter.build` étalé ; nuit lisible.
 6. Le reste : `reste-a-faire.md`, section `dir-monde`.
 
 ## Demandes reçues, ouvertes
