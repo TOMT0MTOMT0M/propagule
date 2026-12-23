@@ -1,12 +1,22 @@
 extends Node3D
-## Les mottes à tubercule, à l'écran : terre soulevée coiffée d'une touffe, la terre qui gicle
-## pendant qu'on creuse, le tubercule qui sort. La règle dit tout (`ShoreSim.dug`, `digging`) :
+## Les mottes à tubercule, à l'écran : terre soulevée coiffée d'une rosette en fleur,
+## la terre qui gicle pendant qu'on creuse, le tubercule qui sort. La règle dit tout
+## (`ShoreSim.dug`, `digging`) :
 ## ici on affiche.
 
 ## Jusqu'où la terre qui gicle se rattache à une motte (m).
+const Shapes := preload("res://landscape/shapes.gd")
+const PlantShader := preload("res://shore/shore_mound_plant.gdshader")
+const SoilShader := preload("res://shore/shore_mound_soil.gdshader")
+
 const REACH := 2.5
 const TUBER_SECONDS := 1.8
 const EARTH := Color(0.17, 0.11, 0.07)
+const SOIL := Color(0.27, 0.23, 0.19)
+const SOIL_DAMP := Color(0.16, 0.13, 0.11)
+const LEAF := Color(0.22, 0.43, 0.15)
+const LEAF_YELLOW := Color(0.58, 0.51, 0.22)
+const FLOWER := Color(0.76, 0.60, 0.82)
 
 var places := PackedVector2Array()
 ## Mottes creusées aujourd'hui, d'après la règle.
@@ -15,6 +25,7 @@ var done := PackedInt32Array()
 var _shore: Node
 var _heaps: MultiMesh
 var _tufts: MultiMesh
+var _craters: MultiMesh
 var _dirt := CPUParticles3D.new()
 var _tuber := MeshInstance3D.new()
 var _busy := -1
@@ -27,6 +38,7 @@ func _init(shore: Node) -> void:
 	_shore = shore
 	_heaps = _many(_heap_mesh())
 	_tufts = _many(_tuft_mesh())
+	_craters = _many(_crater_mesh())
 	var clod := SphereMesh.new()
 	clod.radius = 0.03
 	clod.height = 0.06
@@ -58,7 +70,7 @@ func morning(spots: PackedVector2Array) -> void:
 	_tuber.hide()
 	_dirt.emitting = false
 	done = _shore._sim.dug()
-	for many: MultiMesh in [_heaps, _tufts]:
+	for many: MultiMesh in [_heaps, _tufts, _craters]:
 		many.instance_count = places.size()
 	for i in places.size():
 		_put(i, 0.0)
@@ -120,7 +132,7 @@ func _rise(delta: float) -> void:
 	_out -= delta
 	var t := 1.0 - _out / TUBER_SECONDS
 	var up := sin(minf(t * 2.0, 1.0) * PI * 0.5)
-	_tuber.position.y = _base - 0.08 + 0.15 * up
+	_tuber.position.y = _base - 0.08 + 0.27 * up
 	_tuber.rotation = Vector3(1.25 + 0.12 * sin(t * 26.0) * (1.0 - t), 0.6, 0.0)
 	_tuber.scale = Vector3.ONE * (1.0 - smoothstep(0.75, 1.0, t))
 	if _out <= 0.0:
@@ -138,17 +150,28 @@ func _nearest(at: Vector2, reach: float) -> int:
 	return best
 
 
-## `part` : avancement du trou, de 0 à 1. Une motte creusée reste en cratère bas, sans touffe.
+## `part` : avancement du trou, de 0 à 1. Une motte creusée devient un cratère, sans plante.
 func _put(i: int, part: float) -> void:
 	var empty := done.has(i)
 	var at := _ground(places[i])
-	var turn := Basis(Vector3.UP, i * 2.4)
-	var heap := Vector3(1.25, 0.25, 1.25) if empty else Vector3(1.0, 1.0 - 0.6 * part, 1.0)
+	var up := _slope(places[i])
+	var turn := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, i * 2.4)
+	var heap := Vector3.ZERO if empty else Vector3(1.0, 1.0 - 0.6 * part, 1.0)
 	_heaps.set_instance_transform(i, Transform3D(turn.scaled_local(heap), at))
-	var tuft := 0.0 if empty else 1.0 - 0.35 * part
-	var lean := turn * Basis(Vector3.RIGHT, sin(part * 40.0) * 0.3 * part)
-	var top := at + Vector3.UP * 0.17 * heap.y
+	var hole := Vector3.ONE if empty else Vector3.ZERO
+	_craters.set_instance_transform(i, Transform3D(turn.scaled_local(hole), at))
+	var tuft := 0.0 if empty else (1.0 - 0.35 * part) * (0.92 + 0.04 * (i % 5))
+	var lean := Basis(Vector3.UP, i * 2.4) * Basis(Vector3.RIGHT, sin(part * 40.0) * 0.3 * part)
+	var top := at + up * 0.14 * heap.y
 	_tufts.set_instance_transform(i, Transform3D(lean.scaled_local(Vector3.ONE * tuft), top))
+
+
+## La normale du sol sous la motte, pour qu'elle épouse la pente.
+func _slope(at: Vector2) -> Vector3:
+	var ground: Node3D = _shore.land.ground
+	var dx: float = ground.height(at.x + 0.3, at.y) - ground.height(at.x - 0.3, at.y)
+	var dz: float = ground.height(at.x, at.y + 0.3) - ground.height(at.x, at.y - 0.3)
+	return Vector3(-dx, 0.6, -dz).normalized()
 
 
 func _ground(at: Vector2) -> Vector3:
@@ -172,72 +195,236 @@ static func _matte(tint: Color) -> StandardMaterial3D:
 	return material
 
 
-## Un dôme bosselé d'un demi-mètre, et ses mottes autour.
+## Un dôme de terre grumeleuse d'un demi-mètre, et ses mottes autour.
 static func _heap_mesh() -> ArrayMesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const SIDES := 14
-	const RINGS := 4
-	var point := func(ring: int, side: int) -> Vector3:
-		var out := float(ring) / RINGS
-		var turn := TAU * (side % SIDES) / SIDES
-		var bump := 1.0 + 0.22 * sin(side % SIDES * 2.7 + ring * 1.9)
-		var radius := 0.5 * out * bump
-		var height := 0.19 * (1.0 - out * out) * bump - 0.03 * out
-		return Vector3(cos(turn) * radius, height, sin(turn) * radius)
-	for ring in RINGS:
-		for side in SIDES:
-			var a: Vector3 = point.call(ring, side)
-			var b: Vector3 = point.call(ring + 1, side)
-			var c: Vector3 = point.call(ring + 1, side + 1)
-			var d: Vector3 = point.call(ring, side + 1)
-			for vertex: Vector3 in [a, b, c, a, c, d]:
-				if vertex.is_equal_approx(a) and ring == 0:
-					vertex = Vector3(0.0, 0.19, 0.0)
-				tool.add_vertex(vertex)
-	tool.generate_normals()
-	tool.set_material(_matte(EARTH))
-	return tool.commit()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 41
+	var b := Shapes.Builder.new()
+	var shape := func(t: float, turn: float) -> Vector3:
+		var lumps := sin(turn * 3.0 + t * 5.0) + 0.6 * sin(turn * 7.0 - t * 11.0)
+		var r := t * 0.44 * (1.0 + 0.11 * lumps * t)
+		var y := 0.18 * pow(maxf(cos(t * PI * 0.5), 0.0), 1.3) * (1.0 + 0.10 * lumps) - 0.025 * t
+		return Vector3(cos(turn) * r, y, sin(turn) * r)
+	_surface(b, shape, 7, 26, func(t: float) -> Color: return SOIL.lerp(SOIL_DAMP, t * 0.7))
+	for k in 18:
+		var turn := rng.randf() * TAU
+		var t := rng.randf_range(0.3, 1.05)
+		var size := rng.randf_range(0.022, 0.05) * (1.25 - 0.4 * t)
+		var at: Vector3 = shape.call(minf(t, 1.0), turn)
+		if t > 0.9:
+			at = Vector3(cos(turn), 0.0, sin(turn)) * t * 0.47
+		_clod(b, rng, at + Vector3.UP * size * 0.35, size, SOIL.lerp(SOIL_DAMP, rng.randf()))
+	return _soil(b)
 
 
-## La touffe qui trahit le tubercule : des feuilles arquées et pâles, trois boutons clairs.
+## Le trou : un bourrelet ouvert, le fond noir et humide, la terre rejetée d'un côté.
+static func _crater_mesh() -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 97
+	var b := Shapes.Builder.new()
+	var shape := func(t: float, turn: float) -> Vector3:
+		var lumps := sin(turn * 4.0 + t * 7.0) + 0.6 * sin(turn * 9.0 - t * 4.0)
+		var r := t * 0.56 * (1.0 + 0.08 * lumps * t)
+		var lip := exp(-pow((t - 0.52) / 0.17, 2.0))
+		var side := 1.0 + 0.55 * cos(turn - 0.8)
+		var y := 0.012 + 0.11 * lip * side * (1.0 + 0.22 * lumps) - 0.04 * smoothstep(0.7, 1.0, t)
+		return Vector3(cos(turn) * r, y, sin(turn) * r)
+	var tone := func(t: float) -> Color:
+		return SOIL_DAMP.darkened(0.6).lerp(SOIL, smoothstep(0.15, 0.55, t))
+	_surface(b, shape, 9, 26, tone)
+	for k in 22:
+		var turn := 0.8 + rng.randfn(0.0, 0.55)
+		var far := rng.randf_range(0.26, 0.75)
+		var size := rng.randf_range(0.02, 0.055) * (1.2 - far * 0.6)
+		var floor_y: float = shape.call(minf(far / 0.56, 1.0), turn).y
+		var at := Vector3(cos(turn) * far, maxf(floor_y, 0.0) + size * 0.3, sin(turn) * far)
+		_clod(b, rng, at, size, SOIL.lerp(SOIL_DAMP, rng.randf() * 0.7))
+	return _soil(b)
+
+
+## Une nappe de révolution : `shape(t, angle)`, t de 0 (centre) à 1 (bord, fondu par le shader).
+static func _surface(
+	b: Shapes.Builder, shape: Callable, rings: int, sectors: int, tone: Callable
+) -> void:
+	var first := b.vertices.size()
+	for ring in rings + 1:
+		var t := float(ring) / rings
+		for k in sectors:
+			var turn := TAU * k / sectors
+			var at: Vector3 = shape.call(t, turn)
+			var out: Vector3 = shape.call(minf(t + 0.02, 1.0), turn)
+			out -= shape.call(maxf(t - 0.02, 0.0), turn)
+			var girth: Vector3 = shape.call(maxf(t, 0.05), turn + 0.05)
+			girth -= shape.call(maxf(t, 0.05), turn - 0.05)
+			var normal := girth.cross(out).normalized()
+			b.point(at, normal if normal.y > 0.0 else -normal, Vector2(t, 0.0), tone.call(t))
+	for ring in rings:
+		for k in sectors:
+			var a := first + ring * sectors + k
+			var c := first + ring * sectors + (k + 1) % sectors
+			b.triangle(a, a + sectors, c + sectors)
+			if ring > 0:
+				b.triangle(a, c + sectors, c)
+
+
+## Un grumeau : un octaèdre cabossé à facettes.
+static func _clod(
+	b: Shapes.Builder, rng: RandomNumberGenerator, at: Vector3, size: float, tone: Color
+) -> void:
+	var axle := Vector3(rng.randf() - 0.5, 1.0, rng.randf() - 0.5).normalized()
+	var spin := Basis(axle, rng.randf() * TAU)
+	var tips: Array[Vector3] = []
+	var axes := [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
+	axes.append_array([Vector3.LEFT, Vector3.DOWN, Vector3.FORWARD])
+	for axis: Vector3 in axes:
+		tips.append(at + spin * axis * size * rng.randf_range(0.65, 1.35))
+	for x: int in [0, 3]:
+		for y: int in [1, 4]:
+			for z: int in [2, 5]:
+				var mid := (tips[x] + tips[y] + tips[z]) / 3.0 - at
+				var normal := mid.normalized()
+				var a := b.point(tips[x], normal, Vector2.ZERO, tone)
+				var c := b.point(tips[y], normal, Vector2.ZERO, tone)
+				b.triangle(a, c, b.point(tips[z], normal, Vector2.ZERO, tone))
+
+
+static func _soil(b: Shapes.Builder) -> ArrayMesh:
+	var mesh := b.commit(ArrayMesh.new())
+	var material := ShaderMaterial.new()
+	material.shader = SoilShader
+	mesh.surface_set_material(0, material)
+	return mesh
+
+
+## La plante : une rosette de feuilles arquées, deux hampes fines et leurs ombelles.
 static func _tuft_mesh() -> ArrayMesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var leaf := Color(0.30, 0.46, 0.22)
-	for k in 7:
-		var turn := TAU * k / 7.0
-		var out := Vector3(cos(turn), 0.0, sin(turn))
-		var side := Vector3(-out.z, 0.0, out.x) * 0.045
-		var middle := out * 0.11 + Vector3.UP * (0.22 + 0.04 * (k % 3))
-		var tip := out * 0.30 + Vector3.UP * 0.17
-		for vertex: Vector3 in [
-			Vector3.ZERO, middle - side, middle + side, middle - side, tip, middle + side
-		]:
-			tool.set_color(leaf.lerp(Color(0.60, 0.68, 0.34), vertex.length() * 2.5))
-			tool.set_normal(Vector3.UP)
-			tool.add_vertex(vertex)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 23
+	var b := Shapes.Builder.new()
+	# Grandes feuilles étalées dehors, jeunes feuilles dressées au cœur ; deux vieilles jaunies.
+	for k in 15:
+		var inner := k / 14.0
+		var turn := k * 2.39996 + rng.randf_range(-0.2, 0.2)
+		var length := lerpf(0.56, 0.30, inner) * rng.randf_range(0.85, 1.15)
+		var rise := lerpf(0.90, 1.45, inner) + rng.randf_range(-0.12, 0.12)
+		var tone := LEAF.darkened(rng.randf_range(0.0, 0.22))
+		tone = tone.lerp(Color(0.40, 0.60, 0.21), inner * 0.6)
+		if k == 1 or k == 4:
+			tone = LEAF_YELLOW.darkened(rng.randf_range(0.0, 0.15))
+			rise -= 0.3
+			length *= 0.72
+		_leaf(b, turn, rise, length, length * rng.randf_range(0.13, 0.17), tone)
+	_scape(b, rng, 0.6, 0.76, 0.13)
+	_scape(b, rng, 3.5, 0.60, 0.17)
+	b.sides_.resize(b.vertices.size())
+	var mesh := b.commit(ArrayMesh.new())
+	var material := ShaderMaterial.new()
+	material.shader = PlantShader
+	mesh.surface_set_material(0, material)
+	return mesh
+
+
+## Une feuille pliée sur sa nervure, effilée, qui part à `rise` radians et retombe.
+static func _leaf(
+	b: Shapes.Builder, turn: float, rise: float, length: float, half: float, tone: Color
+) -> void:
+	const PARTS := 9
+	var out := Vector3(cos(turn), 0.0, sin(turn))
+	var side := Vector3(-out.z, 0.0, out.x)
+	var at := out * 0.02
+	var first := b.vertices.size()
+	for s in PARTS + 1:
+		var t := float(s) / PARTS
+		var angle := rise - 1.9 * t * t
+		var forward := out * cos(angle) + Vector3.UP * sin(angle)
+		var up := forward.cross(side).normalized()
+		if up.y < 0.0 and angle > -PI * 0.5:
+			up = -up
+		# Pétiole étroit, limbe large au milieu, pointe effilée ; bord légèrement ondulé.
+		var wide := half * (0.14 + 0.86 * pow(sin(PI * pow(t, 0.85)), 0.8)) * (1.0 - pow(t, 6.0))
+		var wave := 1.0 + 0.09 * sin(t * 17.0 + turn * 5.0)
+		var bend := clampf(t * 1.6, 0.0, 1.0) * t
+		var shade := tone.darkened(0.3 * (1.0 - minf(t * 2.5, 1.0)))
+		shade = shade.lerp(LEAF_YELLOW, 0.5 * pow(t, 6.0))
+		for u: float in [-1.0, 0.0, 1.0]:
+			var lift := up * wide * 0.55 * absf(u)
+			var spot := at + side * u * wide * wave + lift
+			var normal := (up - side * u * 0.55).normalized()
+			b.point(spot, normal, Vector2(u, t), Color(shade, bend))
+		at += forward * length / PARTS
+	for s in PARTS:
+		for u in 2:
+			var a := first + s * 3 + u
+			b.triangle(a, a + 3, a + 4)
+			b.triangle(a, a + 4, a + 1)
+	_flag(b, first, b.vertices.size())
+
+
+## Une hampe fine, des rayons, et au bout de chacun une petite fleur à cinq pétales.
+static func _scape(
+	b: Shapes.Builder, rng: RandomNumberGenerator, turn: float, tall: float, drift: float
+) -> void:
+	var out := Vector3(cos(turn), 0.0, sin(turn))
+	var stem := LEAF.lerp(Color(0.52, 0.56, 0.30), 0.5)
+	var path := func(t: float) -> Vector3: return out * drift * t * t + Vector3.UP * tall * t
+	for s in 5:
+		var t := s / 5.0
+		var next := (s + 1) / 5.0
+		_stalk(b, path.call(t), path.call(next), lerpf(0.0085, 0.0055, t), stem, t * t, next * next)
+	var head: Vector3 = path.call(1.0)
+	for k in 13:
+		var around := k * 2.39996
+		var spread := sqrt((k + 0.5) / 13.0)
+		var way := Vector3(cos(around) * spread, 0.0, sin(around) * spread)
+		var tip := head + way * 0.105 + Vector3.UP * (0.075 - 0.04 * spread * spread)
+		_stalk(b, head, tip, 0.0022, stem, 1.0, 1.0)
+		var tone := FLOWER.lerp(Color(0.90, 0.82, 0.92), rng.randf() * 0.6)
+		var face := (Vector3.UP + way * 0.6).normalized()
+		var across := face.cross(Vector3.RIGHT).normalized()
+		var along := face.cross(across)
+		var eye_tone := Color(0.55, 0.36, 0.56, 1.0)
+		var heart := b.point(tip + face * 0.004, face, Vector2.ONE * 0.5, eye_tone)
+		for p in 5:
+			var angle := TAU * p / 5.0 + around
+			var ring: Array[int] = []
+			for d: float in [-0.5, 0.0, 0.5]:
+				var a := angle + d * 1.0
+				var reach := 0.031 if d == 0.0 else 0.025
+				var spot := tip + (across * cos(a) + along * sin(a)) * reach + face * 0.008
+				ring.append(b.point(spot, face, Vector2.ONE * 0.5, Color(tone, 1.0)))
+			b.triangle(heart, ring[0], ring[1])
+			b.triangle(heart, ring[1], ring[2])
+
+
+## Un tronçon de tige à trois pans.
+static func _stalk(
+	b: Shapes.Builder,
+	from: Vector3,
+	to: Vector3,
+	radius: float,
+	tone: Color,
+	low: float,
+	high: float
+) -> void:
+	var along := (to - from).normalized()
+	var side := along.cross(Vector3.RIGHT if absf(along.x) < 0.9 else Vector3.BACK).normalized()
+	var first := b.vertices.size()
 	for k in 3:
-		var turn := TAU * k / 3.0 + 0.5
-		var head := Vector3(cos(turn) * 0.07, 0.34 + 0.03 * k, sin(turn) * 0.07)
-		var w := 0.04
-		for axis: Vector3 in [Vector3.RIGHT, Vector3.BACK]:
-			for vertex: Vector3 in [
-				head + Vector3.UP * w,
-				head - axis * w,
-				head + axis * w,
-				head - axis * w,
-				head - Vector3.UP * w,
-				head + axis * w
-			]:
-				tool.set_color(Color(0.80, 0.66, 0.86))
-				tool.set_normal(Vector3.UP)
-				tool.add_vertex(vertex)
-	var material := _matte(Color.WHITE)
-	material.vertex_color_use_as_albedo = true
-	material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	tool.set_material(material)
-	return tool.commit()
+		var normal := side.rotated(along, TAU * k / 3.0)
+		b.point(from + normal * radius, normal, Vector2.ONE * 0.5, Color(tone, low))
+		b.point(to + normal * radius * 0.85, normal, Vector2.ONE * 0.5, Color(tone, high))
+	for k in 3:
+		var a := first + k * 2
+		var c := first + (k + 1) % 3 * 2
+		b.triangle(a, a + 1, c + 1)
+		b.triangle(a, c + 1, c)
+
+
+## Marque les sommets de limbe (UV2.x = 1) pour les nervures et le revers.
+static func _flag(b: Shapes.Builder, from: int, to: int) -> void:
+	b.sides_.resize(to)
+	for i in range(from, to):
+		b.sides_[i] = Vector2.RIGHT
 
 
 ## Un tubercule de vingt centimètres : renflé, tordu, crevassé, la terre restée dans les creux et
@@ -247,7 +434,7 @@ static func _tuber_mesh() -> ArrayMesh:
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	const SIDES := 16
 	const RINGS := 14
-	var skin := Color(0.36, 0.23, 0.13)
+	var skin := Color(0.29, 0.21, 0.14)
 	var point := func(ring: int, side: int) -> Array:
 		var t := float(ring) / RINGS
 		var turn := TAU * (side % SIDES) / SIDES
@@ -256,7 +443,9 @@ static func _tuber_mesh() -> ArrayMesh:
 		var radius := 0.048 * pow(sin(PI * pow(t, 0.8)), 0.6) * (1.0 + lump + crease)
 		var bend := Vector3(0.018 * sin(t * PI * 1.4), 0.0, 0.012 * sin(t * PI * 2.2))
 		var spot := bend + Vector3(cos(turn) * radius, (t - 0.5) * 0.2, sin(turn) * radius)
-		return [spot, skin.lerp(EARTH, clampf(0.45 - lump * 2.0 - crease * 5.0, 0.0, 1.0))]
+		var speck := 0.5 + 0.5 * sin(ring * 12.9 + side % SIDES * 78.2)
+		var dirt := clampf(0.35 - lump * 2.0 - crease * 5.0 + 0.4 * speck * speck, 0.0, 1.0)
+		return [spot, skin.lerp(EARTH, dirt)]
 	for ring in RINGS:
 		for side in SIDES:
 			var a: Array = point.call(ring, side)
@@ -278,6 +467,7 @@ static func _tuber_mesh() -> ArrayMesh:
 	tool.generate_normals()
 	var material := _matte(Color.WHITE)
 	material.vertex_color_use_as_albedo = true
+	material.vertex_color_is_srgb = true
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	tool.set_material(material)
 	return tool.commit()
