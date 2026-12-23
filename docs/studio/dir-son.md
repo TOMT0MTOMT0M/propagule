@@ -14,10 +14,11 @@ Périmètre prêté par le producteur : `godot/props/`, `undergrowth.gd`, `cover
 
 ### Fait
 - Lichens, arbrisseau à baies et champignons refaits d'après photos (notes du `juge` : 8, 7,5 et 6,5 sur 10, tous gardés). Images : `out/essaim/dir-son/lot1/`.
+- Les trois sont commités en `688f835`. Plaques blanches du tapis bas sous la neige corrigées (`2685bdb`).
 - Page [vegetation-du-monde-ouvert.md](../monde/vegetation-du-monde-ouvert.md) (`6c02e5a`) : écrite, rien de codé.
 
 ### Non fini
-- **Plante à tubercule** : première version refusée (motte luisante, tiges nues) ; une seconde est à l'essai dans `out/essaim/dir-son/tubercule/`, pas livrée.
+- **Plante à tubercule** : pas livrée, l'ancienne est toujours dans le jeu. Le `juge` a refusé l'essai e3 (5/10 : plante 7, terre 3, tubercule 3, feuilles 6). L'essai e4 (`out/essaim/dir-son/tubercule/lot2.patch`, contre `a048997`, `SHORE-CHECK: PASS`, vu par la direction seule) règle la terre et les feuilles ; son tubercule est raté : beige trop clair à grandes taches, « peau de vache ». Reste une retouche : tubercule brun-gris, taches de terre petites et nombreuses, nervures un peu plus marquées, puis le `juge`. Une retouche de l'agent a été bloquée par le contrôle automatique et n'a pas été contournée. Pas vu : déterrage en cours, motte creusée, pluie, neige, coût.
 - **Terne de l'herbe, de la mousse et des feuilles** : pas commencé. Les textures de feuilles ont déjà des verts francs ; piste non vérifiée : l'éclairage (`leaf_light.gdshaderinc`) et les réglages sombres de `silent_ring` dans `place.gd`.
 - **Variété** : pas commencé. Une seule écorce (`mat_7`) pour tous les arbres ; ni teinte par plant, ni bois mort ou litière propres à chaque lieu.
 - Défauts laissés par le `juge` : baies à facettes et tiges parallèles au pied ; lobes du lichen plats, sans bouts rosés, trou dans la neige ; amas bruns à points rouges de `meltwater_pool` pris pour des cailloux.
