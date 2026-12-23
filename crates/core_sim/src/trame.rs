@@ -39,6 +39,25 @@ const EYES: Growth = Growth {
 const EXTRA_PAIR: i32 = 18;
 const EXTRA_PAIR_HUNGER: i32 = 3;
 const AGAINST_DIET: i32 = 16;
+/// Prix et faim du squelette et de la chair, dans l'ordre de [`Frame::from_codes`] ; pour chacun,
+/// le premier cran, celui du milieu, le dernier.
+///
+/// - Trois choix forts : grand corps, pattes longues, muscles forts. Même réglage que la bouche et
+///   les yeux : le budget de base paie deux choix forts, 120 en paie trois, 130 en paie quatre.
+/// - Course, saut, souffle, nage, creusement et bouchée se mesurent sur le corps : rien ici ne les
+///   compte. La faim, elle, ne lit pas la masse : elle prend environ 1 % ici pour 12 % de dépense
+///   au repos mesurée en plus ou en moins.
+/// - La corpulence va à l'inverse : la graisse mange peu et fait des réserves, un corps sec n'en a
+///   pas.
+/// - Le cuir alourdit et ralentit déjà le corps mesuré, et la rive ne lui fait rien protéger : il
+///   ne coûte rien tant que c'est vrai.
+const FRAME: [Notches; 5] = [
+    Notches::new([0, 0, 18], [-4, 0, 8]),
+    Notches::new([0, 0, 16], [-1, 0, 2]),
+    Notches::new([0, 0, 16], [-1, 0, 3]),
+    Notches::new([0, 0, 6], [3, 0, -3]),
+    Notches::new([0, 0, 0], [0, 0, 0]),
+];
 /// L'étoffe non dépensée devient des réserves de départ, en pour cent d'une réserve pleine : tant
 /// au plus, atteint par le corps hérité au budget de base.
 pub const MOST_SPARE: i32 = 15;
@@ -63,6 +82,17 @@ impl Growth {
     fn part(&self, size: u8, most: i32) -> i32 {
         let over = (i32::from(size) - 100).max(0);
         (over * most + self.largest - 101) / (self.largest - 100)
+    }
+}
+
+struct Notches {
+    cloth: [i32; 3],
+    hunger: [i32; 3],
+}
+
+impl Notches {
+    const fn new(cloth: [i32; 3], hunger: [i32; 3]) -> Self {
+        Self { cloth, hunger }
     }
 }
 
@@ -143,6 +173,23 @@ impl Default for Choices {
     }
 }
 
+/// Les choix du squelette et de la chair. Par défaut : le corps hérité.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Frame([u8; 5]);
+
+impl Frame {
+    /// Codes du corps, des pattes, des muscles, de la corpulence et du cuir, dans l'ordre des octets
+    /// sauvegardés : 0 hérité, puis 1 à 3 du plus modeste au plus fort. `None` : un code inconnu.
+    pub fn from_codes(codes: [u8; 5]) -> Option<Self> {
+        codes.iter().all(|c| *c <= 3).then_some(Self(codes))
+    }
+
+    fn sum(&self, of: impl Fn(&Notches) -> [i32; 3]) -> i32 {
+        let chosen = FRAME.iter().zip(self.0).filter(|(_, code)| *code > 0);
+        chosen.map(|(n, code)| of(n)[usize::from(code) - 1]).sum()
+    }
+}
+
 /// Étoffe amassée par la cellule, de [`BASE_BUDGET`] à [`MOST_BUDGET`].
 pub fn budget(life: &CellLife) -> i32 {
     let tiers = i32::from(life.tier.saturating_sub(PHASE_GOAL_TIER));
@@ -196,6 +243,17 @@ pub fn upkeep(leanings: &Leanings, choices: &Choices) -> i32 {
         MOUTH.part(choices.mouth_size, MOUTH.hunger)
     };
     mouth + EYES.part(choices.eyes_size, EYES.hunger) + extra_pairs(choices) * EXTRA_PAIR_HUNGER
+}
+
+/// [`price`], squelette et chair compris. Un cran modeste ne coûte ni ne rend d'étoffe.
+pub fn framed_price(leanings: &Leanings, site: u8, choices: &Choices, frame: &Frame) -> i32 {
+    price(leanings, site, choices) + frame.sum(|n| n.cloth)
+}
+
+/// [`upkeep`], squelette et chair compris. Un corps modeste allège la faim des autres choix, jamais
+/// celle du corps hérité : le total ne descend pas sous 0.
+pub fn framed_upkeep(leanings: &Leanings, choices: &Choices, frame: &Frame) -> i32 {
+    (upkeep(leanings, choices) + frame.sum(|n| n.hunger)).max(0)
 }
 
 fn extra_pairs(choices: &Choices) -> i32 {
@@ -329,6 +387,102 @@ mod tests {
             assert_eq!(accept(plain, asked), count <= 2, "{told}");
             assert_eq!(accept(good, asked), count <= 3 || site == 5, "{told}");
             assert!(accept(rich, asked), "{told}");
+        }
+    }
+
+    fn every_frame() -> impl Iterator<Item = [u8; 5]> {
+        (0..1_024u32).map(|n| std::array::from_fn(|i| (n >> (2 * i) & 3) as u8))
+    }
+
+    #[test]
+    fn an_inherited_frame_changes_nothing_and_no_frame_is_cheaper() {
+        let kept = Choices::default();
+        let big = Choices {
+            eyes_size: 200,
+            eye_pairs: 2,
+            ..kept
+        };
+        let cell = leanings(&CellLife::default());
+        // 2 : le cran du milieu, le même corps que l'hérité.
+        for codes in [[0; 5], [2; 5]] {
+            let frame = Frame::from_codes(codes).unwrap();
+            for (site, choices) in (0..=10).flat_map(|s| [(s, kept), (s, big)]) {
+                let asked = framed_price(&cell, site, &choices, &frame);
+                assert_eq!(asked, price(&cell, site, &choices));
+                let hunger = framed_upkeep(&cell, &choices, &frame);
+                assert_eq!(hunger, upkeep(&cell, &choices));
+            }
+        }
+        for codes in every_frame() {
+            let frame = Frame::from_codes(codes).unwrap();
+            let asked = framed_price(&cell, 1, &kept, &frame);
+            assert!((INHERITED..=INHERITED + 56).contains(&asked), "{codes:?}");
+            let hunger = framed_upkeep(&cell, &kept, &frame);
+            assert!((0..=16).contains(&hunger), "{codes:?}");
+        }
+        for at in 0..5 {
+            let mut codes = [0; 5];
+            codes[at] = 4;
+            assert_eq!(Frame::from_codes(codes), None);
+        }
+    }
+
+    #[test]
+    fn a_stronger_notch_never_costs_less() {
+        let cell = leanings(&CellLife::default());
+        let eyes = Choices {
+            eyes_size: 200,
+            ..Choices::default()
+        };
+        for codes in every_frame() {
+            for at in (0..5).filter(|at| (1..3).contains(&codes[*at])) {
+                let mut more = codes;
+                more[at] += 1;
+                let [low, high] = [codes, more].map(|c| Frame::from_codes(c).unwrap());
+                let told = format!("{codes:?} {more:?}");
+                let cost = |f| framed_price(&cell, 1, &eyes, &f);
+                assert!(cost(low) <= cost(high), "{told}");
+                let hunger = |f| framed_upkeep(&cell, &eyes, &f);
+                // La corpulence seule va à l'inverse : des réserves.
+                let (less, plus) = if at == 3 { (high, low) } else { (low, high) };
+                assert!(hunger(less) <= hunger(plus), "{told}");
+            }
+        }
+    }
+
+    /// Le réglage commun aux sept choix forts, sur tous les sites et pour les deux penchants.
+    #[test]
+    fn a_plain_cell_pays_two_strong_choices_frame_included() {
+        for (site, prey_matter) in (0..=10).flat_map(|s| [(s, 0), (s, 1)]) {
+            let cell = leanings(&CellLife {
+                prey_matter,
+                ..CellLife::default()
+            });
+            let against = match cell.diet {
+                Diet::Grazer => Diet::Omnivore,
+                Diet::Omnivore => Diet::Grazer,
+            };
+            let dim = SiteModifiers::for_site(site).light <= DIM_LIGHT;
+            for mask in 0u32..128 {
+                let has = |bit: u32| mask & (1 << bit) != 0;
+                let notch = |bit| if has(bit) { 3 } else { 0 };
+                let choices = Choices {
+                    mouth_size: if has(0) { 160 } else { 100 },
+                    eyes_size: if has(1) { 200 } else { 100 },
+                    eye_pairs: if has(2) { 2 } else { 1 },
+                    diet: has(3).then_some(against),
+                    ..Choices::default()
+                };
+                let frame = Frame::from_codes([notch(4), notch(5), notch(6), 0, 0]).unwrap();
+                let asked = framed_price(&cell, site, &choices, &frame);
+                let count = mask.count_ones();
+                let told = format!("site {site}, choices {mask:07b}: {asked}");
+                assert_eq!(accept(BASE_BUDGET, asked), count <= 2, "{told}");
+                // Des yeux à moitié prix, sur un site sombre, laissent passer un choix de plus.
+                let eased = dim && has(1);
+                assert!(accept(120, asked) == (count <= 3) || eased, "{told}");
+                assert_eq!(accept(MOST_BUDGET, asked), count <= 4, "{told}");
+            }
         }
     }
 

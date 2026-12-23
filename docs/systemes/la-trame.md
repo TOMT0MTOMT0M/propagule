@@ -10,12 +10,32 @@
 - **Penchants** : la cellule offre un régime (mêle-tout à partir de 25 % de proies dans la matière mangée), une bouche sans faim en plus (Cornue), une vue de nuit + 15 % (Braise), un sens (ouïe, flair ou yeux en avant).
 - **Prix** : corps hérité 60 ; bouche agrandie jusqu'à 16, yeux jusqu'à 18 (moitié sur un site sombre), seconde paire 18, régime contraire 16. Placer est gratuit. Un corps trop cher est refusé (`accept`).
 - **Entretien** : grossir et ajouter donne faim plus vite.
+- **Squelette et chair** (23/12, valeurs provisoires ; appelée par le pont dès que la DLL la porte, voir « Replis sans pont »), tableau ci-dessous.
 - **Étoffe non dépensée** : jusqu'à 15 % de réserves au départ (`spare`, `Shore::stock`).
 - **Sur la rive** (`set_build`, `look`) : la vue et l'ouïe décident quand un chasseur est signalé ; la bouche, la portée et la vitesse à manger ; le régime, ce qui nourrit (œufs, charogne). Sans `Build`, la rive est inchangée. L'annonce avant une attaque est la même pour tous les corps.
 
+### Prix et faim du squelette et de la chair
+
+Étoffe / faim en plus (%), par cran. Hérité et cran du milieu : 0 / 0. Mesures : une cellule par famille, un choix à la fois.
+
+| Choix | Modeste | Fort | Ce que le corps mesuré compte déjà (cran fort, quatre familles) |
+|---|---|---|---|
+| Corps | petit 0 / − 4 | grand **18** / + 8 | pointe + 15 %, hauteur d'œil et portée + 35 % ; masse x 2,45 |
+| Pattes | courtes 0 / − 1 | longues **16** / + 2 | pointe + 16 à 23 %, saut + 23 à 44 %, creuse + 48 à 63 % ; bouchée − 10 à − 34 % |
+| Muscles | fins 0 / − 1 | forts **16** / + 3 | pointe + 6 à 16 %, saut + 26 à 95 %, creuse + 66 à 103 % ; bouchée − 21 à − 34 % |
+| Corpulence | sèche 0 / + 3 | ronde **6** / − 3 | nage − 5 à + 17 % ; creuse − 33 à − 64 %, bouchée − 29 à − 42 % |
+| Cuir | nu 0 / 0 | épais et plaques 0 / 0 | pointe − 3 à − 12 %, saut − 7 à − 19 % ; aucun avantage |
+
+- **Rien n'est compté deux fois.** Course, saut, souffle, nage, creusement, chute et bouchée viennent de la morphologie (`Capabilities`). La faim de la rive (`Shore::appetite`) ne lit que le régime et l'entretien, jamais la masse : c'est la seule chose ajoutée ici, environ 1 % pour 12 % de dépense au repos mesurée.
+- **La corpulence va à l'inverse** : la graisse mange peu et fait des réserves ; un corps sec creuse, saute et mange mieux, mais n'a pas de réserves.
+- **La faim en plus ne descend pas sous 0** : un corps modeste allège les autres choix, jamais le corps hérité (le pont et la rive refusent une valeur négative).
+- **Un seul réglage pour les sept choix forts** (bouche, yeux, seconde paire, régime contraire, grand corps, pattes longues, muscles forts) : 100 d'étoffe en paie deux, 120 trois, 130 quatre. Les yeux à moitié prix d'un site sombre en laissent passer un de plus à 120. Le corps hérité reste à 60 partout.
+- **Le cuir ne protège de rien sur la rive** : prix nul, choix toujours perdant. À cacher ou à attendre une règle de protection.
+- La Coureuse est tirée entre 85 et 108 % de la pointe du joueur (`speed_bounds`) : courir plus vite aide contre la distance, peu contre elle.
+
 ## Où est le code
 
-- `crates/core_sim/src/trame.rs` : budget, penchants, prix, refus.
+- `crates/core_sim/src/trame.rs` : budget, penchants, prix, refus ; `Frame`, `framed_price`, `framed_upkeep` pour le squelette et la chair (table `FRAME`).
 - `crates/core_sim/src/shore/build.rs` : effets sur la rive.
 - Recette et corps (`dir-creatures`) : `creature_mesh::compose`, `creature_core`.
 - Pont : `TrameSim` (`crates/godot_bridge/src/trame.rs`), `PropaguleBridge.cell_life()` (à lire avant de fermer la cellule), `ShoreSim.set_build`, `look`, `stock` : demandes P14, P16, P18 de [pont.md](../studio/pont.md).
@@ -39,12 +59,36 @@ Code : `godot/game/trame_passage.gd`, appelé par `game.gd`.
 - **Sortie** : « Inspirer » ou « Garder le corps hérité » ; Échap ou B garde aussi le corps hérité (régime offert). Si l'écran ne peut pas s'ouvrir, le passage continue avec le corps hérité.
 - **Sauvegarde de la rive** : `body` (recette en base64) et `trame` : `bytes` (32 octets, base64), `budget`, `price`, `upkeep`, `leanings`, `life` (sans la recette de la cellule). Une reprise ne rouvre pas la Trame.
 - **Rive** : après chaque `ShoreSim.begin`, `set_build` (sens aiguisés, entretien ; `nests` et `carrion` vides) ; `stock` au premier matin seulement, si la DLL a `spare` et `stock`.
-- **Essayer** : `godot --path godot -- --start=trame --save=user://essai-trame.sav` (droit à la Trame). `--trame=devant|garder|annuler` fait jouer l'écran tout seul et, avec `--shots=<dossier>`, photographie la Trame puis le corps sur la rive. Chemin complet : `--start=play --haste --autoplay`. Reprise : `--start=menu --autoplay --resume` avec le même `--save`.
+- **Essayer** : `godot --path godot -- --start=trame --save=user://essai-trame.sav` (droit à la Trame). `--trame=devant|grand|petit|garder|annuler` fait jouer l'écran tout seul (`grand` : grand, pattes longues, rond ; `petit` : petit, pattes courtes, fin et sec) et, avec `--shots=<dossier>`, photographie la Trame puis le corps sur la rive. Chemin complet : `--start=play --haste --autoplay`. Reprise : `--start=menu --autoplay --resume` avec le même `--save`.
 - **Limites** : jamais joué à la main dans le parcours (essais pilotés) ; la rive ne donne ni nids ni charogne à `set_build` ; le mini-jeu d'inspiration (et sa toux) n'est plus joué ; `SHORE: heir` affiche les sens avant `sharpen`.
 
 ## L'écran
 
-Régime, bouche et yeux sur le corps hérité, qui est montré vivant et recomposé à chaque geste.
+Quatre temps : squelette, chair et peau, yeux et bouche, robe ([ordre et raisons](trame-squelette-dabord.md)). Le corps est recomposé à chaque choix.
+
+### Choisir son squelette et sa chair (23/12)
+
+- **Temps 1** : Corps (petit, moyen, grand), Pattes (courtes, moyennes, longues). **Temps 2** : Musculature (fine, moyenne, forte), Corpulence (sèche, moyenne, ronde). Chaque ligne commence sur « Hérité ». Clés de `TrameSim` : `size`, `legs`, `brawn`, `flesh` (0 hérité, 1 à 3).
+- **Le cran du milieu donne le même corps que l'hérité** (règle de `compose`) : le bouton existe et ne change rien.
+- **Le cuir n'est pas montré.** La clé `leather` existe et reste à 0 : sur la rive il ralentit sans protéger de rien, le choix serait un piège. À montrer quand une règle de protection existera.
+- **Avant le clic** : la pastille porte son prix d'étoffe ; la pastille visée écrit dessous le corps qu'elle donnerait, « hérité → choisi », tous les autres choix compris : mêmes nombres que le panneau de droite après le clic. La barre d'étoffe montre en ambre la part qu'il prendrait. Trop cher : le mot reste sombre, « manque N » en orange, et la phrase du haut dit quoi faire si on insiste.
+- **Un seul calcul** : à droite, à gauche et dans la phrase du temps de la chair, tout écart se compte face au corps hérité et s'écrit par `trame_words.gd` (`amount`, `change`, `measure`) ; ce qui se lit pareil n'a pas changé. « Creuse » s'écrit oui ou non, sans barre.
+- **Étoffe en points** : « 46 sur 106 », la barre pleine est ce qui reste et se vide quand on dépense. Les réserves au départ restent en %.
+- **Os tout de suite** (`trame_bones.gd`) : au temps 1 les os viennent du plan du corps, sans peau, et glissent de l'ancienne forme à la nouvelle en 0,22 s. La peau pousse derrière, dans son fil ; elle ne se monte qu'en passant au temps 2.
+- **Chair préparée d'avance** : au temps de la chair, après 0,6 s sans choix, les peaux des corps à un clic se calculent une à une dans un fil (`trame_stage.gd` `foreseen`, 8 gardées). Peau prête : l'ancien corps reste vivant jusqu'à l'échange, sans ébauche. Sinon, comme avant : une ébauche du nouveau, puis le corps vivant.
+- **Temps mesurés** (23/12, 1080p, machine partagée) : os en place 0,12 à 0,2 s après le geste, glissement compris, sans image figée ensuite ; chair : ébauche 0,3 à 0,6 s, corps vivant 1,9 à 2,1 s, avec une image figée de 0,3 à 0,5 s à sa pose (`Creature.setup`). Une machine très chargée a donné jusqu'à 4,3 s et 7 s : la peau est un calcul.
+- **Comparer d'un coup d'œil** : la prise de vue est réglée une fois par temps, sur le plus grand corps qu'il puisse donner et sur l'hérité, tous les os comptés (`trame_frame.gd`), et ne bouge plus d'un choix à l'autre.
+- **Ailes repliées** dans tout l'écran : os seuls, construction et ombre prennent la pose du corps vivant au sol (`trame_bones.gd` `folded`, avec `wing_pose.gd`).
+- **Ombre du corps hérité** (`trame_shadow.gd`) : un contour pâle, sans trou, dessiné seulement là où la scène ne montre rien au-dessus du sol : elle reste derrière l'animal.
+- **Commandes** : ZQSD, flèches, croix ou stick gauche : lignes et valeurs ; Entrée, A ou clic : choisir ; R ou X bref : l'hérité du temps en cours seulement (la robe au temps 4). Retour garde les choix des temps suivants. Une place d'œil ou de bouche qui n'existe plus sur le nouveau corps revient à « héritée », et la phrase du haut le dit.
+
+### La robe (temps 4)
+
+- `trame_robe.gd` porte les teintes, motifs, duvets et iris ; l'écran et la rive passent par la même fonction `apply`. Aucun effet sur les règles, aucun prix.
+- **Teintes franches** (23/12) : Sable, Roux, Brun, Ardoise, Olive, Givre (remplace Charbon, illisible à l'ombre). Le Brun est plus sombre et plus froid que le Roux. Mouchetures : une écaille sur cinq environ prend la couleur des marques (`mosaic`, écailles un peu agrandies) : des points fins et serrés. Sur les ailes, leur shader ne dessine que des bandes : « Uni » les efface, les autres motifs les gardent. La teinte prend tout le corps, tête et pattes comprises : reflets verts, poussière et face nue de la lignée sont ramenés à elle. Les lichens, crêtes et ocelles hérités restent.
+- **Pourquoi si claires** : `skin.gdshader` divise par cinq la clarté d'une peau trempée ; une teinte « juste » au sec devient noire sous la pluie.
+- **Marques et fond toujours loin l'un de l'autre.** Motifs : uni, gros ronds, bandes en travers, filet à mailles claires, petits points ; tous recalculés, sauf l'uni.
+- Planches : `trame_proof.tscn -- --case=coats --out=<dossier>` (une image par teinte puis par motif, même corps, même lumière). Sur la rive : `--start=trame --trame=devant --robe=<teinte>.<motif>`.
 
 ### La construction du corps dans l'écran
 
@@ -59,13 +103,15 @@ Code : `trame_breath.gd` (quand), `trame_stage.gd` (le nœud [`BodyBuild`](creat
 ### Fichiers (`godot/editor/`)
 
 - `trame.gd` : l'écran (commandes, cartes, signaux).
-- `trame_breath.gd` (construction), `trame_hints.gd` (aides du périphérique), `trame_words.gd` (phrase du haut), `trame_chip.gd` (pastille des boutons).
+- `trame_frame_panel.gd` (lignes des temps 1 et 2), `trame_bones.gd`, `trame_frame.gd`, `trame_shadow.gd` / `.gdshader`.
+- `trame_face_panel.gd` (panneau du temps « yeux et bouche ») ; `trame_robe_panel.gd` (robe).
+- `trame_breath.gd` (construction), `trame_hints.gd` (aides du périphérique), `trame_words.gd` (phrase du haut, textes), `trame_chip.gd` (pastille des boutons).
 - `trame_rules.gd` : seule porte vers les règles ; `trame_stage.gd` (créature, caméra, champ de vue au sol), `trame_water.gdshader` ; `trame_card.gd`, `trame_readout.gd` (sens), `trame_cloth.gd` (étoffe), `trame_marks.gd` (lignes et point).
 - `trame_proof.tscn` / `.gd` : scène d'essai.
 
 ### Lancer la scène d'essai
 
-`godot --path godot res://editor/trame_proof.tscn` se joue. Après `--` : `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines|setup|build|hold` (`build` et `hold` écrivent des images dans `--out=<dossier>` ; `--nointro` saute la construction), `--budget=70` (étoffe forcée), `--site=<clé>`, `--pad`. `refuse` demande `--budget=85` pour que le refus ait lieu. Captures : `bash scripts/shot.sh editor/trame_proof.tscn <png> 7 2500`, avec `SHOT_ARGS="--case=..."`. La peau pousse dans un fil : il faut plus de 1 000 images.
+`godot --path godot res://editor/trame_proof.tscn` se joue. Après `--` : `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines|setup|build|hold|frame|choices` (`frame` : chronos et images des os et de la chair ; `choices` : toutes les touches des quatre temps ; `build` et `hold` écrivent des images dans `--out=<dossier>` ; `--nointro` saute la construction), `--budget=70` (étoffe forcée), `--site=<clé>`, `--pad`. `refuse` demande `--budget=85` pour que le refus ait lieu. Captures : `bash scripts/shot.sh editor/trame_proof.tscn <png> 7 2500`, avec `SHOT_ARGS="--case=..."`. La peau pousse dans un fil : il faut plus de 1 000 images.
 
 ### Attente, mémoire des corps et cadrage
 
@@ -102,9 +148,11 @@ trame.open(life, site_key)  # "" : aucun lieu
 
 `trame_rules.gd` appelle `TrameSim` si la méthode existe, sinon applique une copie provisoire des règles (prix 16 / 18 / 18 / 16, `spare` 0 à 15). La DLL de 15 h 01 donne les prix 16 / 18 / 18 / 16 et a `spare`. La clé `budget` de `life` force l'étoffe (essais). Retirer les replis quand la DLL est à jour.
 
+**Prix du squelette et de la chair** : une DLL d'avant le 23/12 compose ces corps mais les compte pour rien. `_counts_frame` demande une fois au pont le prix et la faim d'un grand corps et de l'hérité ; s'ils sont égaux, l'écran ajoute la table `FRAME` (copie de `core_sim/src/trame.rs`), sinon il n'ajoute rien. Jamais compté deux fois. **À recopier si la table Rust change**, à retirer avec la DLL neuve.
+
 ### Commandes
 
-A / E : geste ; glisser ou ZQSD : point ; molette ou flèches : taille ; clic droit : tourner ; R : corps hérité ; « agir » ou le bouton « Inspirer » tenu 3 s : sortir. Manette : LB / RB, stick gauche, croix, stick droit, X bref (hérité) ou tenu (inspirer), B (retour).
+A / E : geste ; glisser ou ZQSD : point ; molette ou flèches : taille ; clic droit : tourner ; R : l'hérité du temps en cours ; « agir » ou le bouton « Inspirer » tenu 3 s : sortir. Manette : LB / RB, stick gauche, croix, stick droit, X bref (hérité) ou tenu (inspirer), B (retour).
 
 La carte de gauche montre en capuchons les commandes du dernier périphérique touché (clavier et souris, ou manette).
 
@@ -123,4 +171,7 @@ La carte de gauche montre en capuchons les commandes du dernier périphérique t
 
 - **Entrée par morceaux** (`6c249ba`) : `TramePassage.open` est une coroutine ; l'écran se monte pièce par pièce sous le rideau noir et les corps sont chauffés avant qu'il se lève. Un corps déjà posé compte comme prêt (`_baked`), `is_grown` redevenant faux une fois la peau prise. À surveiller : la durée du noir.
 - **Sortie de l'eau en sillage** (`669eec4`, `game/ebb.gd`, `ebb.gdshader`) : la créature ne se montre plus. Une petite ombre floue sous la surface, un V d'environ 19 degrés, des cercles qui s'élargissent, un sillon dans la vase à la berge. Aucune règle changée. `ebb_film.gdshader` ne sert plus. Image : `out/essaim/dir-jeu/captures-sillage/06a-etiage.png`.
+- **Le sillage se voit au premier regard** (23/12, `game/ebb.gd`, `ebb.gdshader`, `wake()`) : le relief de l'eau est la somme de trois choses. Les bras du V près de la tête ; le train d'ondes lancé par chaque point du trajet (les ondes longues vont plus vite, d'où les crêtes en échelon et les ondelettes entre les bras, justes aussi en virage, au ralenti et à l'arrêt) ; le bombement au-dessus du corps. Sa pente éclaire un flanc, assombrit l'autre, dévie le fond et les caustiques. Derrière, un nuage de vase ; en tête, une ombre floue d'environ 110 px. Réglages : `PULL` et `SHORTEST` (longueur des vagues), `WAVELETS` (finesse, coût), `TRAIL_STEP` (longueur du sillage). Le calcul reste borné par `wake_box`. Références : sillages vus d'en haut, lac Wakatipu (CC BY 3.0) et gorge de l'Avon (domaine public), sur Wikimedia Commons ; aucune photo d'animal trouvée.
+- **Son du sillage branché** (`audio/ambience/wake_sound.gd`) : départ quand elle prend de la vitesse, `landfall()` au contact, coupure si l'eau la reprend. Calculé d'avance par `Ebb.prepare()`. La Trame met l'Étiage en pause 0,6 s après l'arrivée : le nœud reste actif (`PROCESS_MODE_ALWAYS`) pour que le clapot finisse ; le cœur et l'eau se taisent sous lui. Pas écouté.
+- Limite : dans un virage serré le V se croise avec les vagues d'avant et se lit moins bien qu'en ligne droite. Coût sur la carte graphique pas mesuré.
 - L'ordre des quatre temps : [trame-squelette-dabord.md](trame-squelette-dabord.md).

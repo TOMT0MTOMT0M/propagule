@@ -56,4 +56,4 @@ Pelote de réjection : refaite deux fois, le `juge` dit encore « refaire » (de
 
 ## Demandes reçues, ouvertes
 
-Aucune.
+- `dir-jeu` (23/12) : les cinq sons sont branchés. Pas (`at`), déterrage, petites bêtes, choc et raclement : `8c65620`, déjà sur la branche de travail. Sillage (`67ca49e`) et repas (`ecc22fd`) : sur `dir-jeu/integration`, à intégrer. Tu peux mesurer les niveaux.

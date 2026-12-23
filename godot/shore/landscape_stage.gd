@@ -2,14 +2,20 @@ extends "res://landscape/landscape_proof.gd"
 ## Le paysage, tel quel, sans sa doublure ni ses touches d'essai, avec de quoi y vivre : un sol et
 ## une eau que les rayons de la créature touchent, un niveau d'eau, des obstacles rangés.
 
+const Obstacles := preload("res://landscape/obstacles.gd")
 const HULL := 0.95
 const CASE := 8.0
 ## Part du houppier qui arrête un corps : le feuillage du bord plie.
 const DENSE := 0.72
+## Un cercle déborde un peu de l'ovale qu'il remplace (m) ; au-delà de tant, un pied est un fût.
+const SPILL := 0.3
+const POST := 2.0
 
-var _cases := {}
-## Obstacles du décor rangés dans les cases à `settle`, pour retirer ensuite ceux qu'on a dégagés.
-var _filed: Array[Vector3] = []
+## Le temps de placer la caméra : `clear_of` ignore les solides dont le dessus est plus bas.
+var sight_floor := -INF
+
+## Emprises rondes du gîte (x, z, rayon), une quinzaine au plus.
+var _blocks: Array[Vector3] = []
 var _trees := PackedVector2Array()
 var _surface: StaticBody3D
 ## Masses qu'un corps en vol heurte : {at, wide, tall} (ellipsoïde), rangées par case.
@@ -38,15 +44,10 @@ func settle(leg: float, length: float) -> void:
 	_float_depth = leg * HULL
 	_add_floor()
 	_add_surface()
-	for block: Vector3 in _remains.blockers:
-		_file(block)
-	_filed = _remains.blockers.duplicate()
 	_file_crowns()
 	for lod: Dictionary in _cover._lods:
 		if lod.near > 10.0:
 			for tree: Node3D in lod.fine:
-				var trunk := 0.24 * tree.scale.x
-				_file(Vector3(tree.position.x, tree.position.z, trunk))
 				_trees.append(Vector2(tree.position.x, tree.position.z))
 
 
@@ -134,33 +135,49 @@ func clear_brush(at: Vector2, reach: float) -> void:
 					bush.scale = Vector3.ONE * 0.001
 
 
-## À appeler quand le décor a été dégagé après `settle` (pierres retirées pour le gîte) : leurs
-## cercles d'arrêt quittent les cases, sinon il reste des murs invisibles.
+## À appeler quand le gîte est bâti : finit les mesures en attente. Si sa paroi n'a pas pu être
+## mesurée, ses cercles deviennent des solides ; sinon ils ne serviraient que de murs invisibles.
 func drop_cleared() -> void:
-	var kept := {}
-	for block: Vector3 in _remains.blockers:
-		kept[block] = true
-	for block: Vector3 in _filed:
-		if kept.has(block):
-			continue
-		var reach := Vector2.ONE * (block.z + 1.0)
-		var low := _case_of(Vector2(block.x, block.y) - reach)
-		var high := _case_of(Vector2(block.x, block.y) + reach)
-		for x in range(low.x, high.x + 1):
-			for y in range(low.y, high.y + 1):
-				(_cases.get(Vector2i(x, y), []) as Array).erase(block)
-	_filed = _remains.blockers.duplicate()
+	var solids: RefCounted = _remains.obstacles
+	for solid: RefCounted in solids.all():
+		if solid.kind == &"gite":
+			return
+	for block in _blocks:
+		var level: float = ground.height(block.x, block.y)
+		solids.add(
+			Vector2(block.x, block.y),
+			Vector2.ONE * block.z,
+			0.0,
+			level,
+			level + block.z * 2.4,
+			0.0,
+			&"pierre"
+		)
 
 
+## Une emprise ronde du gîte : pour `clear_of`, donc la caméra et les places.
 func add_block(at: Vector2, radius: float) -> void:
-	_file(Vector3(at.x, at.y, radius))
+	_blocks.append(Vector3(at.x, at.y, radius))
 
 
-## Sort `at` des obstacles et garde le corps dans la vallée.
+## Sort `at` des gros obstacles et le garde dans la vallée. Ne dépend pas du corps : pour choisir
+## une place ou loger la caméra. Un corps qui marche passe par `obstacle_walk.gd`.
 func clear_of(at: Vector2, radius: float) -> Vector2:
 	var limit: float = ground.NEAR_SIZE * 0.5 - 30.0
 	at = at.clamp(-Vector2.ONE * limit, Vector2.ONE * limit)
-	for block: Vector3 in _cases.get(_case_of(at), []):
+	var solids := solids_by(at, radius + SPILL)
+	if solids.size() > 1:
+		solids.sort_custom(func(a: RefCounted, b: RefCounted) -> bool: return a.id < b.id)
+	var rounds := PackedVector3Array()
+	for solid: RefCounted in solids:
+		if solid.top < sight_floor:
+			continue
+		if solid.circles.is_empty() and solid.top - solid.base > POST and solid.hollow <= 0.0:
+			rounds.append(Vector3(solid.at.x, solid.at.y, solid.half.x))
+		else:
+			rounds.append_array(solid.circles)
+	rounds.append_array(PackedVector3Array(_blocks))
+	for block in rounds:
 		var away := at - Vector2(block.x, block.y)
 		var need := block.z + radius
 		if away.length_squared() < need * need and away.length_squared() > 0.0001:
@@ -168,18 +185,41 @@ func clear_of(at: Vector2, radius: float) -> Vector2:
 	return at
 
 
-func _case_of(at: Vector2) -> Vector2i:
-	return Vector2i((at / CASE).floor())
-
-
-## Un obstacle est rangé dans toutes les cases qu'un corps peut occuper en le touchant.
-func _file(block: Vector3) -> void:
-	var reach := Vector2.ONE * (block.z + 1.0)
-	var low := _case_of(Vector2(block.x, block.y) - reach)
-	var high := _case_of(Vector2(block.x, block.y) + reach)
+## Les solides dont le grand cercle touche le disque, sans mesurer leur bord ni écarter les
+## doublons : pour qui en demande souvent (`near` suit la paroi d'un gîte par arcs).
+func solids_by(at: Vector2, reach: float) -> Array:
+	var cases: Dictionary = _remains.obstacles._cases
+	var low := Vector2i(((at - Vector2.ONE * reach) / Obstacles.CASE).floor())
+	var high := Vector2i(((at + Vector2.ONE * reach) / Obstacles.CASE).floor())
+	var out := []
 	for x in range(low.x, high.x + 1):
 		for y in range(low.y, high.y + 1):
-			_cases.get_or_add(Vector2i(x, y), []).append(block)
+			for solid: Obstacles.Solid in cases.get(Vector2i(x, y), []):
+				var room := solid.reach + reach
+				if at.distance_squared_to(solid.at) < room * room:
+					out.append(solid)
+	return out
+
+
+## Rien de solide, même bas, à moins de `radius`.
+func is_free(at: Vector2, radius: float) -> bool:
+	return _remains.obstacles.near(at, radius).is_empty()
+
+
+## La place dégagée la plus proche de `at`, sur la même rive et au sec ; `at` s'il n'y en a pas.
+func free_near(at: Vector2, radius: float) -> Vector2:
+	if is_free(at, radius):
+		return at
+	for ring in range(1, 25):
+		for k in 12:
+			var spot := at + Vector2.from_angle(TAU * k / 12.0) * ring * 0.4
+			if depth_at(spot) <= maxf(depth_at(at), 0.0) and is_free(spot, radius):
+				return spot
+	return at
+
+
+func _case_of(at: Vector2) -> Vector2i:
+	return Vector2i((at / CASE).floor())
 
 
 ## Même grille de hauteurs que `ground.height`. L'échelle du corps doit être uniforme : la

@@ -18,6 +18,8 @@ const LOST := 28.0
 ## Une image ne revoit qu'une bête sur PACKET, sauf celles en fuite.
 const PACKET := 4
 const FLEE_SECONDS := 1.6
+## Hauteur de hanche d'une petite bête, en part de sa taille.
+const LEGGY := 0.45
 const HOP_SECONDS := 0.32
 const FLEE_SPEED: Array[float] = [2.6, 3.4]
 ## Taille entendue de la fuite (0 minuscule, 1 lapin) : le sauteur, puis le fileur.
@@ -161,7 +163,19 @@ func _watch(i: int, passed: float, player: Vector2, hunter: Vector2, reach: floa
 	else:
 		_state[i] = WANDER
 		_left[i] = _rng.randf_range(0.5, 1.4)
-		_way[i] = Vector2.from_angle(_rng.randf() * TAU)
+		# La promenade est courte : on la choisit libre d'un bout à l'autre.
+		for tries in 4:
+			_way[i] = Vector2.from_angle(_rng.randf() * TAU)
+			if _wall(i, _way[i], 0.25) == null and _wall(i, _way[i], 0.5) == null:
+				return
+		_state[i] = IDLE
+
+
+## Ce qui arrêterait cette bête à `far` mètres d'ici : la même règle que pour les grands corps.
+func _wall(i: int, way: Vector2, far: float) -> RefCounted:
+	var spot := _at[i] + way * far
+	var stand: float = _shore.land.ground.height(spot.x, spot.y)
+	return _shore.solids.stopper(spot, _size * 0.3, _size * LEGGY, _size, stand, way)
 
 
 func _wander(i: int, delta: float) -> void:
@@ -201,6 +215,13 @@ func _scurry(i: int) -> void:
 func _flee(i: int, delta: float) -> void:
 	var kind := _kind[i]
 	_left[i] -= delta
+	if (i + _frame) % PACKET == 0:
+		var wall := _wall(i, _way[i], FLEE_SPEED[kind] * delta * PACKET + _size * 0.5)
+		if wall != null:
+			# Elle file le long, du côté où elle allait déjà.
+			var out: Vector2 = (_at[i] - wall.at).normalized()
+			var side := out.orthogonal()
+			_way[i] = (side * (1.0 if side.dot(_way[i]) >= 0.0 else -1.0) + out * 0.3).normalized()
 	var way := _way[i]
 	if kind == DARTER:
 		way = way.rotated(sin(_left[i] * 13.0 + i) * 0.55)
@@ -248,7 +269,7 @@ func _spawn(i: int, player: Vector2, reach: float) -> void:
 			return
 	elif land.shore_gap(at) < 1.2:
 		return
-	if land.depth_at(at) > 0.0:
+	if land.depth_at(at) > 0.0 or not land.is_free(at, _size * 0.5):
 		return
 	_at[i] = at
 	_way[i] = Vector2.from_angle(_rng.randf() * TAU)

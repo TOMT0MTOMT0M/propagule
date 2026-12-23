@@ -44,8 +44,10 @@ const OrphanDrive := preload("res://shore/orphan_drive.gd")
 const ShoreGrass := preload("res://shore/shore_grass.gd")
 const Critters := preload("res://shore/shore_critters.gd")
 const Mounds := preload("res://shore/shore_mounds.gd")
+const Feeding := preload("res://shore/shore_feeding.gd")
 const Contact := preload("res://shore/shore_contact.gd")
 const ShorePlaces := preload("res://shore/shore_places.gd")
+const ObstacleWalk := preload("res://shore/obstacle_walk.gd")
 ## Avec `--haste`, combien de secondes attendre la chasseuse avant d'abréger le jour quand même.
 const HASTE_PATIENCE := 100.0
 const Snow := preload("res://snow/snow.gd")
@@ -118,6 +120,8 @@ var options := {}
 var talks := true
 
 var land: Land
+## Les corps parmi les solides du décor.
+var solids: ObstacleWalk
 var den := Den.new()
 var player := Creature.new()
 var hunter := Creature.new()
@@ -197,6 +201,7 @@ var _meal: ShoreMeal
 var _watch: ShoreSenses
 var _critters: Critters
 var _mounds: Mounds
+var _table: Feeding
 var _contact := Contact.new()
 ## La journée ouverte a-t-elle des mottes ? Pas une nuit commencée avant elles.
 var _mounded := false
@@ -374,7 +379,7 @@ func _step_first_look() -> void:
 func _step_warmup(step: BakeStep) -> void:
 	var warmup := ShaderWarmup.new()
 	add_child(warmup)
-	var total := ShoreWarm.collect(self, warmup)
+	var total := ShoreWarm.collect(self, warmup) + int(land.warm_splash(warmup))
 	step.set_total(total)
 	var done := [0]
 	warmup.progress.connect(
@@ -525,6 +530,7 @@ func _place_young() -> void:
 	var side := den.mouth.orthogonal()
 	var apart := maxf(player.plan.hip_height * YOUNG * 3.6, 1.5)
 	var at := den.place + den.mouth * 4.2 + side * apart * (i - (_young.size() - 1) * 0.5)
+	at = land.free_near(at, player.plan.hip_height * YOUNG * 1.5)
 	var holder := Node3D.new()
 	# Réduit autour du point où il se tient : ses pieds restent au sol.
 	var foot := Vector3(at.x, land.ground.height(at.x, at.y), at.y)
@@ -568,6 +574,7 @@ func _adopt() -> void:
 		player = _young[_heir]
 		player.reparent(self, false)
 		_wet.erase(mother)
+		solids.forget(mother)
 		if _traced():
 			land.trail.remove_body(mother)
 		mother.queue_free()
@@ -634,8 +641,12 @@ func _genes(cell: PackedByteArray) -> Dictionary:
 func _step_day() -> void:
 	var ground: Node3D = land.ground
 	_start = Vector2(ground.river_x(START_Z) + ground.river_half(START_Z) + 1.2, START_Z)
+	_start = land.free_near(_start, 0.6)
 	_lair = Vector2(ground.river_x(48.0) + ground.river_half(48.0) + 22.0, 48.0)
-	_lair = land.clear_of(_lair, 1.0)
+	_lair = land.free_near(land.clear_of(_lair, 1.0), 1.0)
+	solids = ObstacleWalk.new(land)
+	add_child(solids)
+	_cast.solids = solids
 	_camera = ShoreCamera.new(land, den)
 	for node in land.undergrowth.get_children():
 		if node is MeshInstance3D:
@@ -653,6 +664,7 @@ func _step_day() -> void:
 	# Le repas s'affiche sur le HUD ; il suit ses propres images.
 	_meal = ShoreMeal.new(self)
 	_hud.add_child(_meal)
+	_table = Feeding.new(self)
 
 
 func _step_player() -> void:
@@ -674,7 +686,7 @@ func _step_player() -> void:
 	if not saved.is_empty() and sound and _sim.last_place().is_finite():
 		at = _sim.last_place()
 	# On sort de l'eau : dos à la rivière.
-	player.setup(at, PI * 0.5)
+	player.setup(solids.room_for(player, at), PI * 0.5)
 	_morning = {"saved": saved, "sound": sound}
 
 
@@ -775,6 +787,7 @@ func _begin_day(saved: PackedByteArray) -> bool:
 	_show_bare()
 	_meal.morning()
 	_mounds.morning(mounds)
+	_table.reset()
 	_critters.morning()
 	return sound
 
@@ -792,7 +805,7 @@ func _give_cast() -> void:
 
 
 func _put(body: Creature, at: Vector2, heading: float) -> void:
-	body.move_to(at, heading)
+	body.move_to(solids.room_for(body, at), heading)
 
 
 func _set_weather() -> void:
@@ -829,6 +842,7 @@ func _advance(delta: float) -> void:
 	OrphanDrive.ensure(hunter)
 	_carry(hunter, delta)
 	_cast.drive(now.get("beasts", []), player, delta)
+	solids.lay()
 	_voice_wings()
 	if _brooding:
 		for i in _young.size():
@@ -848,7 +862,10 @@ func _advance(delta: float) -> void:
 		_sunrise = minf(_sunrise + delta / SUNRISE_SECONDS, 1.0)
 	_light.apply(now["hour"], _sunrise)
 	den.daylight(_light.night)
+	# Ce que le corps domine n'arrête pas l'œil : monté sur un bloc, la vue reste derrière lui.
+	land.sight_floor = player.motor.height + player.plan.hip_height * ObstacleWalk.Rule.STRIDE
 	_move_camera(delta)
+	land.sight_floor = -INF
 	_water.watch(delta, _light.night)
 	_feel.follow(delta)
 	_show(delta)
@@ -928,6 +945,7 @@ func _drive_player(delta: float) -> void:
 	var fast := false
 	if _finished:
 		player.wish = Vector2.ZERO
+		_table.stop()
 		return
 	if _pilot != null:
 		_pilot.steer(self, delta)
@@ -964,6 +982,7 @@ func _drive_player(delta: float) -> void:
 	if busy and now["target"] in [1, 2, 4]:
 		var spot := able.position + able.forward() * 0.6
 		player.rig.look_target = Vector3(spot.x, land.ground.height(spot.x, spot.y), spot.y)
+	_table.drive(delta, _acting(), push)
 
 
 ## Tenir « bondir » : ouvrir les voiles, battre, monter ; dans l'eau, remonter. « Se baisser »
@@ -1021,23 +1040,27 @@ func _carry(body: Creature, delta: float) -> void:
 	var fall := Vector2(body.motor.speed, body.motor.rise).length()
 	var deep := _depth(body)
 	body.body.set_water(deep)
-	if deep > 0.02:
-		body.body.drift(land.current_at(at), delta)
 	# L'eau se donne aussi à un corps en vol : il peut s'y poser ou y plonger.
 	var wet := land.depth_at(at) > 0.02
 	body.water_level = land.water_level(at.y) if wet else -INF
-	body.bed_level = land.ground.height(at.x, at.y)
-	var airborne := body.motor.air == Creature.Motor.Air.FLIGHT
-	var clear := land.clear_of(at, body.plan.hip_height * 0.4)
-	if airborne and body.motor.altitude > 1.5:
-		var limit: float = land.ground.NEAR_SIZE * 0.5 - 30.0
-		clear = at.clamp(-Vector2.ONE * limit, Vector2.ONE * limit)
-	if clear != at:
-		body.body.shift_to(clear)
+	body.bed_level = land.ground.height(at.x, at.y) + solids.lift(body)
+	var walk: ObstacleWalk.Walk = solids.guide(body, delta, body != player)
+	if deep > 0.02:
+		body.body.drift(land.current_at(at), delta)
 	if body == player:
 		var able := player.motor
 		if able.air == Creature.Motor.Air.GROUND and not able.swimming:
-			_contact.rub(_ambience, at, clear, able.forward(), able.speed, able.mass, delta)
+			var matter := ObstacleWalk.Rule.matter(walk.by) if walk.by != null else &"pierre"
+			_contact.rub(
+				_ambience,
+				walk.aim,
+				walk.touched(),
+				able.forward(),
+				walk.speed,
+				able.mass,
+				delta,
+				matter
+			)
 		else:
 			_contact.lift()
 	if body.motor.flying:
@@ -1117,7 +1140,7 @@ func _voice_wings() -> void:
 func _meet_trees(body: Creature, delta: float) -> void:
 	var able := body.motor
 	var at := able.position
-	var under: float = land.ground.height(at.x, at.y)
+	var under: float = land.ground.height(at.x, at.y) + solids.lift(body)
 	if able.height < under - 0.05:
 		body.body.bump(0.5, under)
 	var here := Vector3(at.x, able.height + body.plan.hip_height * 0.6, at.y)
@@ -1167,7 +1190,7 @@ func _nearest_bank(at: Vector2) -> Vector2:
 func _depth(body: Creature) -> float:
 	if body.motor.air == Creature.Motor.Air.FLIGHT:
 		return 0.0
-	return land.depth_at(body.motor.position)
+	return maxf(land.depth_at(body.motor.position) - solids.lift(body), 0.0)
 
 
 func _on_step(at: Vector3, _normal: Vector3, yaw: float, radius: float, body: Creature) -> void:
@@ -1259,7 +1282,7 @@ func _move_camera(delta: float) -> void:
 	if threat != null and threat.plan != null:
 		var at := threat.motor.position
 		var tall: float = threat.plan.hip_height * 2.0
-		_camera.peek_at(Vector3(at.x, land.ground.height(at.x, at.y) + tall * 0.5, at.y), tall)
+		_camera.peek_at(at, tall, now["mood"] in [3, 4] or beast != null)
 	_camera.follow(delta, player, now["resting"], _brooding, _pilot != null, _time, _shake)
 	_shake = maxf(_shake - delta * 1.8, 0.0)
 
@@ -1341,7 +1364,7 @@ func _show_bare() -> void:
 func _hear(event: Dictionary) -> void:
 	match int(event["type"]):
 		ShoreSim.ATE:
-			_ambience.chew(&"tendre")
+			_table.ate()
 			_show_bare()
 			_meal.heard(int(event["detail"]))
 			shot_wanted.emit("08-manger", 0.1)
@@ -1350,11 +1373,12 @@ func _hear(event: Dictionary) -> void:
 			var later := create_tween()
 			later.tween_interval(CHEW_AFTER_DIG)
 			later.tween_callback(_chew_dug)
+			_mounds.held = _table.has_gesture()
 			_mounds.dug_now()
 			_say("dug")
 			shot_wanted.emit("08-creuser", 0.3)
 		ShoreSim.DRANK:
-			_ambience.drink()
+			_table.drank()
 			land.trail.ripple(player.motor.position, 0.12, -0.4)
 			shot_wanted.emit("07-boire", 1.2)
 		ShoreSim.WARNED:
@@ -1421,7 +1445,7 @@ func _hear(event: Dictionary) -> void:
 
 
 func _chew_dug() -> void:
-	_ambience.chew(&"tendre")
+	_table.take_tuber()
 	_contact.note(&"chew_dug", _time)
 
 

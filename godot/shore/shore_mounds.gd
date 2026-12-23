@@ -7,13 +7,14 @@ extends Node3D
 ## Jusqu'où la terre qui gicle se rattache à une motte (m).
 const Shapes := preload("res://landscape/shapes.gd")
 const PlantShader := preload("res://shore/shore_mound_plant.gdshader")
-const SoilShader := preload("res://shore/shore_mound_soil.gdshader")
 
 const REACH := 2.5
 const TUBER_SECONDS := 1.8
+## Garde-fou : il ne reste pas à la bouche plus longtemps (s).
+const CARRY_MOST := 14.0
 const EARTH := Color(0.17, 0.11, 0.07)
-const SOIL := Color(0.27, 0.23, 0.19)
-const SOIL_DAMP := Color(0.16, 0.13, 0.11)
+const SOIL := Color(0.34, 0.27, 0.20)
+const SOIL_DAMP := Color(0.21, 0.165, 0.12)
 const LEAF := Color(0.22, 0.43, 0.15)
 const LEAF_YELLOW := Color(0.58, 0.51, 0.22)
 const FLOWER := Color(0.76, 0.60, 0.82)
@@ -21,24 +22,29 @@ const FLOWER := Color(0.76, 0.60, 0.82)
 var places := PackedVector2Array()
 ## Mottes creusées aujourd'hui, d'après la règle.
 var done := PackedInt32Array()
+## Le tubercule reste sorti tant que la bouche ne l'a pas pris.
+var held := false
 
 var _shore: Node
 var _heaps: MultiMesh
 var _tufts: MultiMesh
-var _craters: MultiMesh
+## Trous creusés, un maillage par motte, posé sur le relief.
+var _holes := {}
 var _dirt := CPUParticles3D.new()
 var _tuber := MeshInstance3D.new()
 var _busy := -1
 var _out := 0.0
 var _base := 0.0
 var _thud := 0.0
+## Dans la bouche : part qui reste (1 entier) et secondes depuis la prise.
+var _left := 1.0
+var _carried := -1.0
 
 
 func _init(shore: Node) -> void:
 	_shore = shore
 	_heaps = _many(_heap_mesh())
 	_tufts = _many(_tuft_mesh())
-	_craters = _many(_crater_mesh())
 	var clod := SphereMesh.new()
 	clod.radius = 0.03
 	clod.height = 0.06
@@ -67,10 +73,13 @@ func morning(spots: PackedVector2Array) -> void:
 	places = spots
 	_busy = -1
 	_out = 0.0
-	_tuber.hide()
+	gone()
 	_dirt.emitting = false
 	done = _shore._sim.dug()
-	for many: MultiMesh in [_heaps, _tufts, _craters]:
+	for hole: Node in _holes.values():
+		hole.queue_free()
+	_holes.clear()
+	for many: MultiMesh in [_heaps, _tufts]:
 		many.instance_count = places.size()
 	for i in places.size():
 		_put(i, 0.0)
@@ -81,6 +90,32 @@ func morning(spots: PackedVector2Array) -> void:
 func nearest(at: Vector2) -> Vector2:
 	var rank := _nearest(at, INF)
 	return places[rank] if rank >= 0 else at
+
+
+## Le tubercule sorti et encore à terre ; `INF` : aucun.
+func tuber() -> Vector3:
+	return _tuber.position if _tuber.visible and _carried < 0.0 else Vector3.INF
+
+
+## La bouche l'a pris : il la suit.
+func bitten() -> void:
+	held = false
+	_out = 0.0
+	_left = 1.0
+	_carried = 0.0
+	_dirt.emitting = false
+
+
+## Une mastication : il en reste `left`, de 0 à 1.
+func chewed(left: float) -> void:
+	_left = clampf(left, 0.0, 1.0)
+
+
+## Avalé, ou abandonné.
+func gone() -> void:
+	held = false
+	_carried = -1.0
+	_tuber.hide()
 
 
 ## L'événement « creusé » : le trou reste, le tubercule sort.
@@ -102,7 +137,9 @@ func dug_now() -> void:
 
 
 func _process(delta: float) -> void:
-	if _out > 0.0:
+	if _carried >= 0.0:
+		_carry(delta)
+	elif _out > 0.0:
 		_rise(delta)
 	if _shore.now.is_empty() or places.is_empty():
 		return
@@ -130,9 +167,31 @@ func _process(delta: float) -> void:
 		_busy = -1
 
 
+## En travers de la gueule, plus court à chaque mastication.
+func _carry(delta: float) -> void:
+	_carried += delta
+	var player: Node3D = _shore.player
+	if _carried > CARRY_MOST:
+		gone()
+		return
+	var ahead: Vector2 = player.motor.forward()
+	var forward := Vector3(ahead.x, 0.0, ahead.y)
+	var side := Vector3.UP.cross(forward).normalized()
+	var size: float = clampf(player.plan.hip_height / 0.5, 0.65, 1.3)
+	var long := lerpf(0.3, 1.0, _left)
+	var thick := lerpf(0.65, 1.0, _left)
+	var turn := Basis(forward, side, forward.cross(side))
+	_tuber.transform = Transform3D(
+		turn.scaled_local(Vector3(thick, long, thick) * size),
+		player.rig.mouth_at - forward * 0.015 * size
+	)
+
+
 ## Il se dégage de la terre, couché dans son trou, puis il est mangé.
 func _rise(delta: float) -> void:
 	_out -= delta
+	if held:
+		_out = maxf(_out, TUBER_SECONDS * 0.4)
 	var t := 1.0 - _out / TUBER_SECONDS
 	var up := sin(minf(t * 2.0, 1.0) * PI * 0.5)
 	_tuber.position.y = _base - 0.08 + 0.27 * up
@@ -161,8 +220,12 @@ func _put(i: int, part: float) -> void:
 	var turn := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, i * 2.4)
 	var heap := Vector3.ZERO if empty else Vector3(1.0, 1.0 - 0.6 * part, 1.0)
 	_heaps.set_instance_transform(i, Transform3D(turn.scaled_local(heap), at))
-	var hole := Vector3.ONE if empty else Vector3.ZERO
-	_craters.set_instance_transform(i, Transform3D(turn.scaled_local(hole), at))
+	if empty and not _holes.has(i):
+		var hole := MeshInstance3D.new()
+		hole.mesh = _crater_mesh(i)
+		hole.position = at
+		add_child(hole)
+		_holes[i] = hole
 	var tuft := 0.0 if empty else (1.0 - 0.35 * part) * (0.92 + 0.04 * (i % 5))
 	var lean := Basis(Vector3.UP, i * 2.4) * Basis(Vector3.RIGHT, sin(part * 40.0) * 0.3 * part)
 	var top := at + up * 0.14 * heap.y
@@ -209,43 +272,67 @@ static func _heap_mesh() -> ArrayMesh:
 		var y := 0.18 * pow(maxf(cos(t * PI * 0.5), 0.0), 1.3) * (1.0 + 0.10 * lumps) - 0.025 * t
 		return Vector3(cos(turn) * r, y, sin(turn) * r)
 	_surface(b, shape, 7, 26, func(t: float) -> Color: return SOIL.lerp(SOIL_DAMP, t * 0.7))
-	for k in 18:
+	var ball := _ball()
+	for k in 90:
 		var turn := rng.randf() * TAU
-		var t := rng.randf_range(0.3, 1.05)
-		var size := rng.randf_range(0.022, 0.05) * (1.25 - 0.4 * t)
+		var t := rng.randf_range(0.25, 1.05)
+		var size := 0.008 + 0.03 * pow(rng.randf(), 3.0)
 		var at: Vector3 = shape.call(minf(t, 1.0), turn)
 		if t > 0.9:
 			at = Vector3(cos(turn), 0.0, sin(turn)) * t * 0.47
-		_clod(b, rng, at + Vector3.UP * size * 0.35, size, SOIL.lerp(SOIL_DAMP, rng.randf()))
+		_clod(b, ball, rng, at + Vector3.UP * size * 0.3, size, SOIL.lerp(SOIL_DAMP, rng.randf()))
 	return _soil(b)
 
 
-## Le trou : un bourrelet ouvert, le fond noir et humide, la terre rejetée d'un côté.
-static func _crater_mesh() -> ArrayMesh:
+## Le trou : un bourrelet de terre meuble, le fond sombre et humide, les déblais rejetés d'un côté
+## et des mottes de toutes tailles, beaucoup de petites et peu de grosses. Chaque sommet suit le
+## sol sous lui.
+func _crater_mesh(i: int) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 97
-	var b := Shapes.Builder.new()
+	rng.seed = 97 + i * 131
+	var noise := FastNoiseLite.new()
+	noise.seed = rng.seed
+	noise.frequency = 9.0
+	noise.fractal_octaves = 4
+	var ground: Node3D = _shore.land.ground
+	var centre := _ground(places[i])
+	var toward := i * 2.4
+	var lay := func(spot: Vector3) -> Vector3:
+		spot.y += ground.height(centre.x + spot.x, centre.z + spot.z) - centre.y
+		return spot
+	var height := func(x: float, z: float) -> float:
+		var far := Vector2(x, z).length()
+		var side := cos(atan2(z, x) - toward)
+		var lip := 0.055 * exp(-pow((far - 0.27) / 0.11, 2.0)) * (1.0 + 0.4 * side)
+		var spoil := 0.065 * exp(-pow((far - 0.37) / 0.15, 2.0)) * pow(maxf(side, 0.0), 2.0)
+		var rough := noise.get_noise_2d(x, z) * 0.028 * smoothstep(0.62, 0.25, far)
+		return maxf(0.012 + lip + spoil + rough, 0.006) - 0.02 * smoothstep(0.45, 0.62, far)
 	var shape := func(t: float, turn: float) -> Vector3:
-		var lumps := sin(turn * 4.0 + t * 7.0) + 0.6 * sin(turn * 9.0 - t * 4.0)
-		var r := t * 0.56 * (1.0 + 0.08 * lumps * t)
-		var lip := exp(-pow((t - 0.52) / 0.17, 2.0))
-		var side := 1.0 + 0.55 * cos(turn - 0.8)
-		var y := 0.012 + 0.11 * lip * side * (1.0 + 0.22 * lumps) - 0.04 * smoothstep(0.7, 1.0, t)
-		return Vector3(cos(turn) * r, y, sin(turn) * r)
+		var edge := 1.0 + 0.25 * noise.get_noise_2d(cos(turn) * 0.6, sin(turn) * 0.6)
+		var r := t * 0.6 * edge
+		var x := cos(turn) * r
+		var z := sin(turn) * r
+		return lay.call(Vector3(x, height.call(x, z), z))
 	var tone := func(t: float) -> Color:
-		return SOIL_DAMP.darkened(0.6).lerp(SOIL, smoothstep(0.15, 0.55, t))
-	_surface(b, shape, 9, 26, tone)
-	for k in 22:
-		var turn := 0.8 + rng.randfn(0.0, 0.55)
-		var far := rng.randf_range(0.26, 0.75)
-		var size := rng.randf_range(0.02, 0.055) * (1.2 - far * 0.6)
-		var floor_y: float = shape.call(minf(far / 0.56, 1.0), turn).y
-		var at := Vector3(cos(turn) * far, maxf(floor_y, 0.0) + size * 0.3, sin(turn) * far)
-		_clod(b, rng, at, size, SOIL.lerp(SOIL_DAMP, rng.randf() * 0.7))
+		return SOIL_DAMP.darkened(0.55).lerp(SOIL_DAMP.lerp(SOIL, 0.5), smoothstep(0.12, 0.5, t))
+	var b := Shapes.Builder.new()
+	_surface(b, shape, 24, 64, tone)
+	var ball := _ball()
+	for k in 320:
+		var thrown := k % 3 != 0
+		var turn := toward + rng.randfn(0.0, 0.6) if thrown else rng.randf() * TAU
+		var far := absf(rng.randfn(0.36, 0.13)) if thrown else rng.randf_range(0.1, 0.55)
+		var size := 0.006 + 0.028 * pow(rng.randf(), 4.0)
+		var x := cos(turn) * far
+		var z := sin(turn) * far
+		var rest: float = height.call(x, z) if far < 0.6 else 0.0
+		var at: Vector3 = lay.call(Vector3(x, maxf(rest, 0.0) + size * 0.15, z))
+		var shade := SOIL.lerp(SOIL_DAMP, rng.randf())
+		_clod(b, ball, rng, at, size, shade)
 	return _soil(b)
 
 
-## Une nappe de révolution : `shape(t, angle)`, t de 0 (centre) à 1 (bord, fondu par le shader).
+## Une nappe de révolution : `shape(t, angle)`, t de 0 (centre) à 1 (bord, sous le sol).
 static func _surface(
 	b: Shapes.Builder, shape: Callable, rings: int, sectors: int, tone: Callable
 ) -> void:
@@ -270,31 +357,97 @@ static func _surface(
 				b.triangle(a, c + sectors, c)
 
 
-## Un grumeau : un octaèdre cabossé à facettes.
+## Une boule de 42 points (icosaèdre subdivisé une fois) : [points, indices].
+static func _ball() -> Array:
+	var g := (1.0 + sqrt(5.0)) * 0.5
+	var points: Array[Vector3] = []
+	for a: float in [-1.0, 1.0]:
+		for b: float in [-g, g]:
+			points.append(Vector3(a, b, 0.0).normalized())
+			points.append(Vector3(0.0, a, b).normalized())
+			points.append(Vector3(b, 0.0, a).normalized())
+	var edge := 2.0 / sqrt(1.0 + g * g) * 1.1
+	var faces := PackedInt32Array()
+	var halves := {}
+	var half := func(a: int, b: int) -> int:
+		var key := Vector2i(mini(a, b), maxi(a, b))
+		if not halves.has(key):
+			halves[key] = points.size()
+			points.append((points[a] + points[b]).normalized())
+		return halves[key]
+	for i in 12:
+		for j in range(i + 1, 12):
+			for k in range(j + 1, 12):
+				if (
+					points[i].distance_to(points[j]) > edge
+					or points[j].distance_to(points[k]) > edge
+					or points[i].distance_to(points[k]) > edge
+				):
+					continue
+				var ij: int = half.call(i, j)
+				var jk: int = half.call(j, k)
+				var ik: int = half.call(i, k)
+				faces.append_array([i, ij, ik, j, jk, ij, k, ik, jk, ij, jk, ik])
+	return [points, faces]
+
+
+## Une motte : une boule cabossée et un peu aplatie, aux normales lisses.
 static func _clod(
-	b: Shapes.Builder, rng: RandomNumberGenerator, at: Vector3, size: float, tone: Color
+	b: Shapes.Builder,
+	ball: Array,
+	rng: RandomNumberGenerator,
+	at: Vector3,
+	size: float,
+	tone: Color
 ) -> void:
-	var axle := Vector3(rng.randf() - 0.5, 1.0, rng.randf() - 0.5).normalized()
-	var spin := Basis(axle, rng.randf() * TAU)
-	var tips: Array[Vector3] = []
-	var axes := [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
-	axes.append_array([Vector3.LEFT, Vector3.DOWN, Vector3.FORWARD])
-	for axis: Vector3 in axes:
-		tips.append(at + spin * axis * size * rng.randf_range(0.65, 1.35))
-	for x: int in [0, 3]:
-		for y: int in [1, 4]:
-			for z: int in [2, 5]:
-				var mid := (tips[x] + tips[y] + tips[z]) / 3.0 - at
-				var normal := mid.normalized()
-				var a := b.point(tips[x], normal, Vector2.ZERO, tone)
-				var c := b.point(tips[y], normal, Vector2.ZERO, tone)
-				b.triangle(a, c, b.point(tips[z], normal, Vector2.ZERO, tone))
+	var axle := Vector3(rng.randf() - 0.5, rng.randf() - 0.5, rng.randf() - 0.5)
+	var spin := Basis(axle.normalized(), rng.randf() * TAU)
+	var flat := Vector3(rng.randf_range(0.85, 1.3), rng.randf_range(0.55, 0.85), 1.0)
+	var phase := Vector3(rng.randf(), rng.randf(), rng.randf()) * TAU
+	var first := b.vertices.size()
+	for point: Vector3 in ball[0]:
+		var bump := 0.22 * sin(point.x * 2.7 + phase.x) * sin(point.y * 3.1 + phase.y)
+		bump += 0.16 * sin(point.z * 4.3 + phase.z) + rng.randf_range(-0.07, 0.07)
+		var out: Vector3 = spin * point
+		b.point(
+			at + out * size * (1.0 + bump) * flat, (out / flat).normalized(), Vector2.ZERO, tone
+		)
+	var faces: PackedInt32Array = ball[1]
+	for f in range(0, faces.size(), 3):
+		b.triangle(first + faces[f], first + faces[f + 1], first + faces[f + 2])
 
 
 static func _soil(b: Shapes.Builder) -> ArrayMesh:
 	var mesh := b.commit(ArrayMesh.new())
-	var material := ShaderMaterial.new()
-	material.shader = SoilShader
+	var material := _matte(Color.WHITE)
+	material.vertex_color_use_as_albedo = true
+	material.vertex_color_is_srgb = true
+	material.roughness = 1.0
+	material.metallic_specular = 0.15
+	# Le grain : des miettes d'un à deux centimètres, en relief et en teinte.
+	var grain := FastNoiseLite.new()
+	grain.seed = 7
+	grain.frequency = 0.045
+	grain.fractal_octaves = 4
+	var relief := NoiseTexture2D.new()
+	relief.noise = grain
+	relief.seamless = true
+	relief.as_normal_map = true
+	relief.bump_strength = 9.0
+	relief.generate_mipmaps = true
+	var shades := Gradient.new()
+	shades.set_color(0, Color(0.45, 0.43, 0.42))
+	shades.set_color(1, Color(1.3, 1.25, 1.2))
+	var speckle := NoiseTexture2D.new()
+	speckle.noise = grain
+	speckle.seamless = true
+	speckle.color_ramp = shades
+	material.albedo_texture = speckle
+	material.normal_enabled = true
+	material.normal_texture = relief
+	material.uv1_triplanar = true
+	material.uv1_world_triplanar = true
+	material.uv1_scale = Vector3.ONE * 2.6
 	mesh.surface_set_material(0, material)
 	return mesh
 

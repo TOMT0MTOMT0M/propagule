@@ -36,7 +36,7 @@ Aucun son écouté en jeu ; rien joué à la main, au clavier ni à la manette ;
 
 ## Ce que seul Tom peut faire
 
-Répondre pour la fusion des deux branches ; jouer `JOUER.cmd` ; écouter `out/studio/son/36-gestes-dans-le-melange.mp3` (et 31 à 35) ; valider les décisions provisoires 84 à 104, dont : flou de bougé réduit de moitié et fond flou dès 10 m (100), yeux hérités sur le tronc (101), prix du squelette (102), bouche laissée décalée (104).
+Répondre pour la fusion des deux branches ; jouer `JOUER.cmd` ; écouter `out/studio/son/36-gestes-dans-le-melange.mp3` (et 31 à 35) ; valider les décisions provisoires 84 à 105, dont : flou de bougé réduit de moitié et fond flou dès 10 m (100), yeux hérités sur le tronc (101), queue (102), deux ou quatre pattes (103), bouche laissée décalée (104), prix du squelette (105).
 
 ## Ce qui a marché dans la méthode, ce qui n'a pas marché
 

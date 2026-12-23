@@ -67,8 +67,8 @@ static func _glade(land: Node3D, at: Vector2) -> float:
 
 
 ## À chaque image où le corps du joueur est à terre. `at` : où il était ; `clear` : où l'obstacle
-## le remet (égal à `at` sans contact). Un choc au contact, puis le raclement à la vitesse réelle
-## de glissement : un corps bloqué de face ne racle pas.
+## le remet (égal à `at` sans contact) ; `matter` : ce qu'on entend. Un choc au contact, puis le
+## raclement à la vitesse réelle de glissement : un corps bloqué de face ne racle pas.
 func rub(
 	ambience: Node,
 	at: Vector2,
@@ -76,7 +76,8 @@ func rub(
 	forward: Vector2,
 	speed: float,
 	mass: float,
-	delta: float
+	delta: float,
+	matter := &"pierre"
 ) -> void:
 	if clear == at:
 		_apart += 1
@@ -84,13 +85,14 @@ func rub(
 	var normal := (clear - at).normalized()
 	if _apart > LET_GO:
 		var head_on := speed * maxf(-forward.dot(normal), 0.0)
-		ambience.bump(head_on, &"pierre", mass)
+		ambience.bump(head_on, matter, mass)
 		note(&"bump", head_on)
+		note(StringName("bump_%s" % matter))
 		_was = clear
 	var moved := (clear - _was) / maxf(delta * (mini(_apart, LET_GO) + 1), 0.001)
 	# Un saut d'un obstacle à un autre ne va pas plus vite que le corps.
 	var slide := minf((moved - normal * moved.dot(normal)).length(), speed)
-	ambience.scrape(slide, &"pierre", mass)
+	ambience.scrape(slide, matter, mass)
 	note(&"scrape", slide)
 	_was = clear
 	_apart = 0

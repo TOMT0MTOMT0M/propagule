@@ -42,11 +42,18 @@ func _rows(pad: bool, step: int, placing: bool) -> Array:
 		if placing:
 			rows.append([[["pad", "Stick G"]], "placer"])
 			rows.append([[["dpad", "", 0], ["dpad", "", 2]], "taille"])
+		if step <= Steps.FLESH:
+			rows.append([[["dpad", "", 0], ["dpad", "", 2]], "lignes et valeurs"])
+			rows.append([[["pad", "A"]], "choisir"])
 		rows.append([[["pad", "Stick D"]], "tourner"])
+		if step <= Steps.FLESH:
+			rows.append(
+				[[["pad", "X"]], "os hérités" if step == Steps.SKELETON else "chair héritée"]
+			)
 		if face:
-			rows.append([[["pad", "X"]], "corps hérité"])
+			rows.append([[["pad", "X"]], "yeux et bouche hérités"])
 		if last:
-			rows.append([[["pad", "X"]], "tenu : inspirer"])
+			rows.append([[["pad", "X"]], "bref : robe héritée ; tenu : inspirer"])
 		return rows
 	var back := ["key", _letter(KEY_Q)]
 	var on := ["key", _letter(KEY_E)]
@@ -58,9 +65,20 @@ func _rows(pad: bool, step: int, placing: bool) -> Array:
 	if placing:
 		rows.append([[["key", "Glisser"]], "placer"])
 		rows.append([[["key", "Molette"]], "taille"])
+	if step <= Steps.FLESH:
+		var ways: Array = []
+		for code: Key in [KEY_W, KEY_A, KEY_S, KEY_D]:
+			ways.append(["key", _letter(code)])
+		rows.append([ways, "lignes et valeurs"])
+		rows.append([[["key", "Entrée"], ["key", "Clic"]], "choisir"])
 	rows.append([[["key", "Clic droit"]], "tourner"])
+	if step <= Steps.FLESH:
+		var mine := "os hérités" if step == Steps.SKELETON else "chair héritée"
+		rows.append([[["key", "R"]], mine])
+	if last:
+		rows.append([[["key", "R"]], "robe héritée"])
 	if face:
-		rows.append([[["key", "R"]], "corps hérité"])
+		rows.append([[["key", "R"]], "yeux et bouche hérités"])
 	if last:
 		rows.append([[["key", Bindings.key_name("creature_act")]], "tenu : inspirer"])
 	return rows

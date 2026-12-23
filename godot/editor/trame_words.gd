@@ -2,28 +2,100 @@ extends RefCounted
 ## La phrase du haut : la conséquence du geste, sans chiffre inutile, quel que soit le corps hérité
 ## (museau ou non, un, deux ou cinq yeux). Tout vient des sens rendus par le pont.
 
+const Membrane := preload("res://ui/membrane.gd")
+## Le plus petit texte de l'écran : lisible sur une télévision.
+const SMALL_PX := 22
+
 ## Le titre du temps, sur la carte de gauche, et la phrase du haut (le temps des yeux et de la
 ## bouche dit la conséquence du geste, plus bas).
 const TITLES := ["D'abord les os", "Sur les os, la chair", "Ce qu'elle mange et voit", "Sa robe"]
 const CAPTIONS := [
 	"D'abord les os : tout le reste se construit dessus.",
-	"La chair s'enroule sur les os, puis la peau se referme.",
+	# Le temps de la chair dit les effets de ce qui est choisi (`body`).
+	"",
 	"",
 	"La voici entière. Inspire quand tu es prête à sortir.",
 ]
-## Ce que chaque temps dit quand rien ne s'y choisit encore.
-const NOTES := [
-	"Le squelette que ta cellule te lègue. Il ne se choisit pas encore.",
-	"Muscles et cuir viennent de ta lignée. Ils ne se choisissent pas encore.",
-	"",
-	"La robe ne change ni ses sens ni sa faim.",
+## Une remarque sur la carte de gauche, pour les temps qui en ont une.
+const NOTES := ["", "", "", "La robe ne change ni ses sens ni sa faim."]
+## Une place que le nouveau corps n'a plus.
+const LOST := {
+	"eyes": "Ses yeux n'ont plus leur place sur ce corps : ils reprennent celle de ta lignée.",
+	"mouth": "Sa bouche n'a plus sa place sur ce corps : elle reprend celle de ta lignée.",
+}
+
+## Ce qui se compare entre deux corps : [mot, clé des capacités, « en plus », « en moins »].
+const MEASURES := [
+	["Masse", "mass", "plus lourde", "plus légère"],
+	["Course", "sprint", "plus rapide", "plus lente"],
+	["Saut", "jump_height", "saute plus haut", "saute moins haut"],
+	["Nage", "swim", "nage plus vite", "nage moins vite"],
+	["Creuse", "dig_soft", "creuse", "ne creuse plus"],
+	["Faim", "hunger", "plus affamée", "moins affamée"],
 ]
+## La phrase n'en dit que quatre : les rangs de `MEASURES`, du plus parlant au moins parlant.
+const SPOKEN := [0, 2, 4, 5, 1, 3]
+
+
+## Une mesure telle qu'elle s'écrit, sans son unité : ce qui se lit pareil n'a pas changé.
+static func amount(key: String, value: float) -> String:
+	match key:
+		"dig_soft":
+			return "oui" if value > 0.0 else "non"
+		"jump_height":
+			return ("%.2f" % value).replace(".", ",")
+		"sprint", "swim":
+			return ("%.1f" % value).replace(".", ",")
+		"eye_height":
+			return "%.0f" % (value * 100.0)
+	return "%.0f" % value
+
+
+static func unit(key: String) -> String:
+	var units := {"mass": "kg", "sprint": "m/s", "swim": "m/s", "jump_height": "m"}
+	units.merge({"eye_height": "cm", "bite": "%", "hunger": "%"})
+	return units.get(key, "")
+
+
+## « 16 kg », ou « 16 → 45 kg » quand le corps s'écarte de l'hérité.
+static func change(key: String, was: float, now: float) -> String:
+	var old := amount(key, was)
+	var next := amount(key, now)
+	var words := next if old == next else "%s → %s" % [old, next]
+	var after := unit(key)
+	return words if after == "" else "%s %s" % [words, after]
+
+
+## La mesure `key` d'un corps (`capabilities`) ; la faim est 100 plus son surcroît, en %.
+static func measure(body: Dictionary, key: String, upkeep: int) -> float:
+	return 100.0 + upkeep if key == "hunger" else float(body[key])
+
+
+## La phrase du temps de la chair : ce que le corps choisi fait de plus ou de moins que l'hérité,
+## tiré des mêmes nombres que le panneau de droite.
+static func body(now: Dictionary, old: Dictionary, upkeep: int) -> String:
+	var said: Array[String] = []
+	for rank: int in SPOKEN:
+		var row: Array = MEASURES[rank]
+		var was := measure(old, row[1], 0)
+		var value := measure(now, row[1], upkeep)
+		if amount(row[1], was) != amount(row[1], value) and said.size() < 4:
+			said.append(row[2] if value > was else row[3])
+	if said.is_empty():
+		return "La chair de ta lignée : essaie plus ou moins de muscle."
+	var words := ", ".join(said)
+	return words[0].to_upper() + words.substr(1) + "."
 
 
 ## Ce que les os du corps hérité comptent, dit tel quel.
 static func frame(legs: int, wings: int) -> String:
 	var words := "Aucune patte" if legs == 0 else "%d pattes" % legs
 	return words + (", des ailes" if wings > 0 else "")
+
+
+## « + 12 % » ou « − 4 % », jamais coupé en bout de ligne.
+static func signed(points: int) -> String:
+	return "%s\u00a0%d\u00a0%%" % ["+" if points >= 0 else "−", absi(points)]
 
 
 static func diet(choice: int) -> String:
@@ -50,3 +122,15 @@ static func eyes(senses: Dictionary, count: int) -> String:
 	if rad_to_deg(float(senses["overlap"])) >= 90.0:
 		return "Des yeux devant : tu juges bien la distance, mais derrière toi, rien."
 	return "Fais glisser tes yeux : sur les côtés pour veiller, devant pour viser."
+
+
+## Un texte de l'écran, à l'encre des cartes.
+static func label(words: String, kind: StringName) -> Label:
+	var out := Label.new()
+	out.text = words
+	out.theme_type_variation = kind
+	out.add_theme_color_override("font_color", Membrane.INK)
+	if kind == &"Small":
+		out.add_theme_font_size_override("font_size", SMALL_PX)
+	out.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return out

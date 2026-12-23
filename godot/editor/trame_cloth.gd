@@ -1,6 +1,6 @@
 extends Control
-## L'étoffe : un capillaire. L'ambre est dépensé par le corps, le clair reste ; un choix refusé
-## montre en rouge-orangé ce qu'il aurait demandé de plus.
+## L'étoffe : un capillaire. Plein, c'est ce qui reste : il se vide quand le corps dépense. En
+## ambre, la part que prendrait le choix visé ; en rouge-orangé, ce qui manquerait.
 
 const Membrane := preload("res://ui/membrane.gd")
 const Fonts := preload("res://ui/fonts.gd")
@@ -12,6 +12,8 @@ var _budget := 100
 var _price := 60
 var _asked := 0
 var _spare := 0
+## Prix du corps visé (survol, focus) ; -1 : aucun.
+var _aimed := -1
 var _left := 0.0
 var _clock := 0.0
 var _strong := Fonts.face(&"Value")
@@ -28,7 +30,14 @@ func show_cloth(budget: int, price: int, spare: int) -> void:
 	_budget = budget
 	_price = price
 	_asked = 0
+	_aimed = -1
 	_left = 0.0
+	queue_redraw()
+
+
+## Le corps visé coûterait `asked`.
+func aim(asked: int) -> void:
+	_aimed = asked
 	queue_redraw()
 
 
@@ -56,27 +65,43 @@ func _draw() -> void:
 	var shake := 0.0
 	if refused and not Membrane.reduced and _clock < 0.35:
 		shake = sin(_clock * 55.0) * 7.0 * (1.0 - _clock / 0.35)
-	var words := "Étoffe : il reste %d %%" % (_budget - _price)
+	var free := _budget - _price
+	var words := "Étoffe : %d sur %d" % [free, _budget]
+	var aside := "réserves au départ + %d %%" % _spare
+	var asked := _asked if refused else _aimed
+	var cost := asked - _price if asked >= 0 else 0
 	if refused:
-		words = "Pas assez d'étoffe : il manque %d %%" % (_asked - _budget)
+		words = "Pas assez d'étoffe : il manque %d" % (_asked - _budget)
+	elif cost > 0:
+		aside = "ce choix en prend %d" % cost
+	elif cost < 0:
+		aside = "ce choix en rend %d" % -cost
 	draw_string(_strong, Vector2(shake, px), words, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Membrane.INK)
 	draw_string(
 		_plain,
 		Vector2(0.0, px),
-		"sur %d %% · réserves au départ + %d %%" % [_budget, _spare],
+		aside,
 		HORIZONTAL_ALIGNMENT_RIGHT,
 		size.x,
 		px,
-		Color(Membrane.INK, 0.75)
+		Color(Membrane.INK, 0.8)
 	)
-	var most := float(maxi(maxi(_budget, _asked), 1))
+	var most := float(maxi(_budget, 1))
 	var from := Vector2(shake, px + 30.0)
-	_bar(from, size.x * _budget / most, Color(Membrane.INK, 0.14))
-	if refused:
-		_bar(from, size.x * _asked / most, Membrane.DANGER)
-	_bar(from, size.x * _price / most, Color(0.07, 0.40, 0.44))
-	var limit := from + Vector2(size.x * _budget / most, 0.0)
-	draw_line(limit - Vector2(0, 18), limit + Vector2(0, 18), Membrane.INK, 3.0, true)
+	var teal := Color(0.07, 0.40, 0.44)
+	_bar(from, size.x, Color(Membrane.INK, 0.14))
+	if cost > free:
+		# Ce qui manque déborde de ce qui reste.
+		_bar(from, size.x * minf(cost / most, 1.0), Membrane.DANGER)
+	elif cost < 0:
+		_bar(from, size.x * (free - cost) / most, Color(teal, 0.45))
+	if free > 0:
+		_bar(from, size.x * free / most, teal)
+	if cost > 0 and free > 0:
+		var taken := minf(cost, free) / most * size.x
+		var end := from.x + size.x * free / most
+		var box := Rect2(end - taken, from.y - 12.0, taken, 24.0)
+		draw_style_box(Membrane.chip(Membrane.AMBER, 6.0), box)
 
 
 func _bar(from: Vector2, wide: float, color: Color) -> void:

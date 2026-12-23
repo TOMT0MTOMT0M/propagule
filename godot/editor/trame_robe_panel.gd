@@ -44,18 +44,7 @@ func wire(stage: Stage, sound: Sound, below: Array) -> void:
 		var chips: Array = _chips[row[0]]
 		for start in range(0, chips.size(), row[2]):
 			lines.append(chips.slice(start, start + row[2]))
-	for y in lines.size():
-		var line: Array = lines[y]
-		for x in line.size():
-			var chip: Button = line[x]
-			chip.focus_neighbor_left = chip.get_path_to(line[maxi(x - 1, 0)])
-			chip.focus_neighbor_right = chip.get_path_to(line[mini(x + 1, line.size() - 1)])
-			var above: Array = lines[maxi(y - 1, 0)]
-			chip.focus_neighbor_top = chip.get_path_to(above[mini(x, above.size() - 1)])
-			var under: Control = below[-1]
-			if y + 1 < lines.size():
-				under = lines[y + 1][mini(x, lines[y + 1].size() - 1)]
-			chip.focus_neighbor_bottom = chip.get_path_to(under)
+	Chip.weave(lines, below[-1])
 
 
 ## Montre ou cache le panneau avec son temps ; « haut » depuis le bas de l'écran y remonte.
@@ -138,10 +127,6 @@ func _dot(key: String, value: int) -> Control:
 	var color: Color = (
 		Robe.TINTS[value - 1]["base"] if key == "tint" else Robe.IRISES[value - 1]["inner"]
 	)
-	# La lumière de la scène éclaircit la peau : la pastille aussi, sinon les teintes sombres
-	# se confondent.
-	if key == "tint":
-		color = Color(pow(color.r, 0.62), pow(color.g, 0.62), pow(color.b, 0.62))
 	dot.draw.connect(
 		func() -> void:
 			var at := dot.size * 0.5

@@ -2,7 +2,7 @@ extends CanvasLayer
 ## L'Étiage et la première inspiration (décision 52) : la flaque se retire, on gagne la berge,
 ## puis on tient pour inspirer et l'on relâche dans la lumière. Un échec ne coûte rien : on
 ## recommence, et la fenêtre s'élargit. Moment de mise en scène : aucune règle de la partie.
-## La créature reste un mystère : une petite ombre sous la surface, que son sillage trahit.
+## La créature reste un mystère : une ombre floue sous la surface, que son sillage trahit.
 
 signal done
 signal shot_wanted(title: String, wait: float)
@@ -13,6 +13,8 @@ enum Step { SWIM, BREATH, BORN }
 const SHADER := preload("res://game/ebb.gdshader")
 const GRID := Vector2i(480, 270)
 const EbbSound := preload("res://game/ebb_sound.gd")
+const WakeSound := preload("res://audio/ambience/wake_sound.gd")
+const SoundBank := preload("res://audio/ambience/ambience_bank.gd")
 const Bindings := preload("res://ui/bindings.gd")
 const Keycap := preload("res://ui/keycap.gd")
 const Settings := preload("res://ui/settings.gd")
@@ -36,10 +38,16 @@ const ROCKS := [[Vector2(830, 370), 80.0], [Vector2(1100, 730), 100.0], [Vector2
 ## Sillage : mêmes tailles de tableaux que dans `ebb.gdshader`.
 const TRAIL := 24
 const RINGS := 8
-const TRAIL_STEP := 0.07
+const TRAIL_STEP := 0.11
 ## Écartement des bras du V, en part de la vitesse (angle d'environ 19 degrés).
 const SPREAD := 0.34
 const RING_LIFE := 2.2
+## Le V part du museau, en avant du milieu du corps.
+const NOSE := 26.0
+## Vitesse à laquelle s'ouvre le train d'ondes derrière elle, en px/s (borne du calcul).
+const WAVE_REACH := 190.0
+## Silence laissé au clapot de l'arrivée.
+const HUSH_SECONDS := 1.0
 
 ## La cuvette ne change jamais : calculée une fois, gardée d'une ouverture à l'autre.
 static var _heights := PackedFloat32Array()
@@ -61,6 +69,9 @@ var _title := Label.new()
 var _hint := Label.new()
 var _caps := Node2D.new()
 var _sound := EbbSound.new()
+var _wake := WakeSound.new()
+## Le sillage s'entend depuis qu'elle a pris de la vitesse.
+var _wake_heard := false
 var _auto := false
 var _step := Step.SWIM
 var _clock := 0.0
@@ -133,6 +144,9 @@ func _init(_world: Node, _recipe: PackedByteArray, autoplay: bool) -> void:
 	_words.modulate.a = 0.0
 	_frame.add_child(_words)
 	add_child(_sound)
+	# La Trame met l'Étiage en pause derrière son rideau : le clapot d'arrivée finit quand même.
+	_wake.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_wake)
 
 
 static func _level(drain: float) -> float:
@@ -143,6 +157,13 @@ static func _level(drain: float) -> float:
 static func prepare() -> void:
 	if _job == -1 and _relief == null:
 		_job = WorkerThreadPool.add_task(_dig, false, "ebb ground")
+		# Les sons du sillage aussi : l'arrivée resterait muette s'ils n'étaient pas prêts.
+		var sounds: Array[String] = ["wake_loop"]
+		for i in WakeSound.EDDIES:
+			sounds.append("wake_eddy_%d" % i)
+		for i in WakeSound.LANDS:
+			sounds.append("wake_land_%d" % i)
+		SoundBank.prepare(sounds)
 
 
 ## Attend le calcul en cours, s'il y en a un.
@@ -287,10 +308,10 @@ func _ripple(delta: float) -> void:
 		_heading = _heading.slerp(speed_now / speed, 1.0 - exp(-10.0 * delta))
 	var quench := 1.0 - clampf(_landed / 0.6, 0.0, 1.0) if _landed >= 0.0 else 1.0
 	var head := {
-		"at": _at,
+		"at": _at + _heading * NOSE,
 		"side": _heading.orthogonal() * speed * SPREAD,
 		"born": _clock,
-		"force": sqrt(clampf(speed / SPEED, 0.0, 1.0)),
+		"force": clampf(speed / SPEED, 0.0, 1.0),
 	}
 	_trail_wait -= delta
 	if _trail_wait <= 0.0:
@@ -312,6 +333,7 @@ func _ripple(delta: float) -> void:
 			var swell := maxf(_charge, 0.0) if breathing else 0.0
 			_ring(_at, 0.55 + 0.4 * swell)
 			_ring_wait = 0.8 - 0.45 * swell
+	_hear_wake(speed)
 	_pace = _pace.lerp(speed_now, 1.0 - exp(-3.0 * delta))
 	while not _rings.is_empty() and _clock - _rings.back()["born"] > RING_LIFE:
 		_rings.pop_back()
@@ -328,7 +350,7 @@ func _ripple(delta: float) -> void:
 		var age: float = _clock - sample["born"]
 		points.append(Vector4(at.x, at.y, side.x, side.y))
 		lives.append(Vector2(age, sample["force"] * quench))
-		var reach := Vector2.ONE * (side.length() * age + 40.0)
+		var reach := Vector2.ONE * (maxf(side.length(), WAVE_REACH) * age + 90.0)
 		low = low.min(at - reach)
 		high = high.max(at + reach)
 		if points.size() == TRAIL:
@@ -362,6 +384,35 @@ func _ripple(delta: float) -> void:
 	_skin.set_shader_parameter("swell", _swell)
 
 
+## Le son suit la nage : de plus en plus près à mesure que la berge approche.
+func _hear_wake(speed: float) -> void:
+	if _step != Step.SWIM or _landed >= 0.0:
+		return
+	if not _wake_heard:
+		if speed < 40.0:
+			return
+		_wake_heard = true
+		_wake.start()
+	_wake.set_progress(inverse_lerp(START.x, BANK - 90.0, _at.x))
+	_wake.set_speed(speed / SPEED)
+
+
+## Elle touche la terre : le cœur et l'eau se taisent sous le clapot.
+func _land() -> void:
+	_landed = 0.0
+	_ring(_at, 1.0)
+	_wake.landfall()
+	_sound.strain = -1.0
+	if breath_elsewhere:
+		var tween := create_tween().set_parallel()
+		for player in _sound.get_children():
+			if player is AudioStreamPlayer:
+				tween.tween_property(player, "volume_db", -60.0, 0.3)
+		done.emit()
+	else:
+		_begin_breath()
+
+
 func _ring(at: Vector2, force: float) -> void:
 	_rings.push_front({"at": at, "born": _clock, "force": force})
 	if _rings.size() > RINGS:
@@ -375,6 +426,8 @@ func _begin_swim(title: String, hint: String) -> void:
 	_dry = 0.0
 	_way = Vector2.ZERO
 	_landed = -1.0
+	_wake.stop()
+	_wake_heard = false
 	_was = _at
 	_pace = Vector2.ZERO
 	_heading = Vector2.RIGHT
@@ -415,13 +468,7 @@ func _swim(delta: float) -> void:
 		_begin_swim("L'eau revient", "Une autre lignée tente sa chance. Reste devant le retrait.")
 	elif _at.x > BANK - 90.0:
 		# Le sillage meurt au bord ; l'eau continue de vivre, sans plus de règle.
-		_landed = 0.0
-		_ring(_at, 1.0)
-		if breath_elsewhere:
-			_sound.stop_all()
-			done.emit()
-		else:
-			_begin_breath()
+		_land()
 
 
 ## Droit vers la berge, en s'écartant des cailloux.
@@ -441,12 +488,13 @@ func _begin_breath() -> void:
 	_armed = false
 	_pause = 0.6
 	_way = Vector2.ZERO
-	_sound.strain = 0.45
 	_say("Au bord de l'air", "Tiens pour inspirer. Relâche quand l'anneau touche la lumière.")
 	_show_caps(["burst"])
 
 
 func _breathe(delta: float) -> void:
+	if _landed > HUSH_SECONDS:
+		_sound.strain = 0.45
 	_at = _at.lerp(Vector2(BANK - 70.0, 540.0), 1.0 - exp(-3.0 * delta))
 	_drain = move_toward(_drain, 0.86, delta * 0.12)
 	var pressed := (

@@ -83,6 +83,26 @@ static func neighbor(found: Array, here: Vector2, way: Vector2) -> Dictionary:
 	return {} if best < 0 else found[best][1]
 
 
+## Rend à l'hérité les places d'yeux ou de bouche que ce corps n'a plus (`choices` est changé), et
+## dit lesquelles.
+static func forget_lost(choices: Dictionary, compose: Callable) -> Array[String]:
+	var lost: Array[String] = []
+	var tries: Array = [["eyes"], ["mouth"], ["eyes", "mouth"]]
+	if not (compose.call(choices) as Dictionary).is_empty():
+		return lost
+	for keys: Array in tries:
+		var next := choices.duplicate(true)
+		for key: String in keys:
+			next[key] = {}
+		if next != choices and not (compose.call(next) as Dictionary).is_empty():
+			for key: String in keys:
+				if not choices[key].is_empty():
+					lost.append(key)
+			choices.merge(next, true)
+			return lost
+	return lost
+
+
 ## Les touches de déplacement du joueur, flèches exceptées : elles règlent la taille.
 static func move_key_down(action: String) -> bool:
 	for event in InputMap.action_get_events(action):

@@ -76,7 +76,7 @@ func _forage(stage: Node, at: Vector2, delta: float) -> Vector2:
 func _walk(stage: Node, at: Vector2, goal: Vector2) -> void:
 	var way := (goal - at).normalized()
 	var ahead := at + way * 1.2
-	if stage.land.clear_of(ahead, 0.3).distance_to(ahead) > 0.02:
+	if stage.solids.blocks(stage.player, ahead):
 		if _side == 0.0:
 			_side = 1.0 if randf() < 0.5 else -1.0
 		way = way.rotated(_side * 1.1)
