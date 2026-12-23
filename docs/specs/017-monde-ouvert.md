@@ -1,6 +1,6 @@
 # Spec 017 — Monde ouvert
 
-Demande de Tom, 23/12/2026 : un seul monde d'un tenant, tous les biomes reliés, mieux répartis, sans endroits vides ni grosses montagnes nues. Statut : écrite, rien n'est codé. Chargement, coordonnées et sauvegarde : ADR du monde continu (`dir-technique`). Espèces du monde : autre spec (`dir-creatures`, `dir-jeu`).
+Demande de Tom, 23/12/2026 : un seul monde d'un tenant, tous les biomes reliés, mieux répartis, sans endroits vides ni grosses montagnes nues. Statut : taille validée (décision 106), rien n'est codé. Chargement, coordonnées et sauvegarde : ADR du monde continu (`dir-technique`). Espèces du monde : autre spec (`dir-creatures`, `dir-jeu`).
 
 ## But
 
@@ -19,6 +19,8 @@ On naît quelque part sur la planète du globe et on peut marcher jusqu'à n'imp
 | **Terre condensée, 64 × 32 km** | tour du monde en 2 h 40 de course, un biome en 5 à 15 min, deux lieux de naissance voisins à 10 min | **oui** |
 
 Le hasard ne dessine pas les continents : le globe déjà dans le jeu (relief réel, niveau de mer de l'an 6200) est la carte du monde. Ce qu'on voit d'en haut est ce qu'on parcourt.
+
+**Surface.** 2 048 km² en tout, 500 à 600 km² de terres d'après le calcul du producteur ; le chiffre réel, total et par biome, est relevé sur la carte au lot 1 et reporté ici. Le risque est d'avoir trop de terres à remplir, pas trop peu. Tom autorise plus de mer et de lacs : on noie d'abord les plaines intérieures sans intérêt et les terres polaires, jamais un lieu de naissance ni le passage entre deux lieux (règle 4), et les parts de biome (règle 8) restent tenues.
 
 ## Comportement attendu
 
@@ -61,19 +63,26 @@ Le hasard ne dessine pas les continents : le globe déjà dans le jeu (relief r�
 
 Espèces et tempéraments, son, multijoueur, tribu et civilisation, creuser ou modifier le terrain, vue continue de l'orbite au sol (l'ouverture actuelle reste), saisons.
 
+## Ordre de remplissage
+
+1. **Région pilote** : de `meltwater_pool` à `red_pit`, 5 km de long sur 5 de large environ (25 km²), 13 min de course. Toundra, taïga, forêt tempérée, montagne, maquis : presque toutes les difficultés du monde s'y trouvent. La paire la plus proche, `iridescent_slick` et `white_lagoon` (2,9 km), est aride des deux côtés et ne prouverait rien sur les forêts.
+2. Les lots 2 à 7 ne se jugent que dans cette région. Le `juge` note la densité sur image ; les planchers du tableau sont corrigés là, une fois, avant d'aller plus loin.
+3. Ensuite, extension de proche en proche : `chimneys`, puis `iridescent_slick` et `white_lagoon`, `two_water_lake`, enfin les autres continents. Une terre pas encore remplie reste fermée (mer, brume ou banquise), jamais montrée vide.
+
 ## Lots, un critère visible chacun
 
 | Lot | Contenu | Critère | Qui |
 |---|---|---|---|
-| 1 | Carte du monde en Rust | une image 2D de la planète : biomes conformes aux règles 6 à 9, dix lieux placés | `sim-dev` |
+| 1 | Carte du monde en Rust | une image 2D de la planète : biomes conformes aux règles 6 à 9, dix lieux placés, surface de terres totale et par biome écrite dans cette spec | `sim-dev` |
 | 2 | Relief d'un tenant autour du joueur (après l'ADR) | marcher 2 km en ligne droite sans arrêt, sans trou ni marche | `dir-technique`, `render-dev` |
 | 3 | Sols et couleurs par biome, transitions | une traversée prairie-forêt-montagne sans ligne visible | `render-dev` |
 | 4 | Arbres et plantes selon le tableau | cinq vues, cinq biomes, plus de verger clairsemé | `render-dev` |
 | 5 | Montagnes | les mêmes sommets avant et après : plus de face nue | `render-dev` |
 | 6 | Rivières, lacs, côtes | suivre une rivière de sa source à la mer | `sim-dev`, `render-dev` |
 | 7 | Recoins et abris | marche de 5 min dans trois biomes : règle des 200 m tenue | `render-dev`, `dir-jeu` |
-| 8 | Les dix lieux raccordés, naissance depuis le globe | aller à pied de `iridescent_slick` à `white_lagoon` | `dir-monde`, `dir-jeu` |
-| 9 | Retrait de l'ancien décor séparé | la ronde passe dans le monde continu | `dir-technique` |
+| 8 | Les dix lieux raccordés, naissance depuis le globe | aller à pied de `meltwater_pool` à `red_pit` | `dir-monde`, `dir-jeu` |
+| 9 | Extension au reste du monde, dans l'ordre ci-dessus | à chaque région ouverte : relevé des planchers et deux vues jugées | `dir-monde` |
+| 10 | Retrait de l'ancien décor séparé | la ronde passe dans le monde continu | `dir-technique` |
 
 L'ancien décor reste jouable jusqu'au lot 8 : le monde continu vit d'abord derrière un argument de lancement.
 
@@ -84,7 +93,7 @@ Règles et carte : `crates/core_sim` (module neuf `planet`, à créer avec `dir-
 ## Preuves de fin
 
 - Règles 1, 2, 4 à 9, 12, 14 : tests Rust sur dix graines (`cargo test`), barreau 1.
-- Règles 10, 11, 13 et tableau : un relevé automatique sur 200 carrés d'un kilomètre ; 95 % tiennent le plancher, aucun n'est vide.
+- Règles 10, 11, 13 et tableau : un relevé automatique par carrés d'un kilomètre, sur toute la région pilote puis sur chaque région ouverte ; 95 % tiennent le plancher, aucun n'est vide.
 - Images : deux vues par biome, à 20 m et à 200 m, « élevé », jour ; `juge` à 7,5/10 au moins sur « vivant », « réaliste », « sans couture ».
 - Marche de 10 min à travers trois biomes : aucun arrêt de plus de 50 ms, 30 images par seconde au moins sur la machine de Tom, 60 visées ; mémoire vidéo sous 6 Go.
 - Branchement : le bouton « Naître ici » du globe pose le joueur dans le monde continu (lot 8).
@@ -95,6 +104,6 @@ Règles et carte : `crates/core_sim` (module neuf `planet`, à créer avec `dir-
 - **La précision des positions** à 32 km du centre (environ 2 à 4 mm en simple précision) : à trancher par l'ADR.
 - **Le temps de génération** d'un morceau pendant la course : à mesurer au lot 2.
 
-## Choix provisoires, à valider par Tom
+## Choix faits
 
-Taille de 64 × 32 km ; planète entière condensée plutôt qu'une région vraie ; douze biomes ; planchers du tableau (choisis, pas mesurés : la densité d'aujourd'hui est à relever au lot 1) ; même heure partout sur la planète ; les dix lieux gardés comme régions.
+Validés le 23/12 : taille de 64 × 32 km, planète entière condensée. Validés par défaut, à revoir en jouant : douze biomes ; planchers du tableau (choisis, pas mesurés : la densité d'aujourd'hui est à relever au lot 1) ; région pilote ; même heure partout sur la planète ; les dix lieux gardés comme régions.
