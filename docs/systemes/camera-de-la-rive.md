@@ -17,9 +17,11 @@ Une seule caméra cadre tout l'âge de la créature : marche, course, nage, plon
 
 - **Le sol** : dernier calcul de chaque image, l'œil reste à 0,25 m au moins au-dessus du relief ou de la neige (0,15 m sous l'eau).
 - **Les obstacles** : huit points contrôlés le long du bras ; pierres, ruines et troncs comptent pour 1,5 m de haut avec un œil de 0,2 m. Elle se rapproche et monte vite, puis revient doucement.
-- **Le gîte** (`05d6c0a`) : immobile 0,6 s sans toucher au regard, elle prend le cadrage du sommeil, de face, gîte entier ; un pas ou un regard rend la main, du côté que l'image montre. En marche, l'œil reste à une demi-longueur de corps plus 0,3 m, monte sous le toit, puis contourne. Mesuré sur deux lieux, 1 105 images chacun : corps hors champ 0 fois.
+- **Le gîte, vu du dedans** (23/12) : `godot/shore/den_room.gd` lit les vraies parois de l'abri (triangles du gîte triés dans un fil au chargement, puis de simples rayons). En marche, l'œil recule tant que rien ne le sépare du corps, racines comprises, et reste sous le vrai plafond. Immobile 0,6 s sans toucher au regard, ou endormi : l'œil tourne autour du corps et se pose au fond, champ élargi de 20°, avec le corps, les parois et l'entrée dans l'image. La place est choisie parmi 102 essais (vue dégagée vers le corps, rien contre l'objectif, entrée visible), six par image. Si le corps remplit l'abri : sous l'arche, vers l'intérieur. Un pas ou un regard rend la main du côté que l'image montre.
+- **La lumière du gîte** (`den.gd`) : deux appoints sans ombre et presque sans atténuation, le jour qui entre par la bouche et ce que le sol renvoie ; ils baissent et bleuissent la nuit.
+- La masse noire d'avant était le dessous de la souche, qui pend à 1,4 m du sol au milieu de l'abri : l'œil se plaçait à 1,2 m, collé dessous, du côté que rien n'éclairait. Ce n'était ni une face arrière ni un œil dans la coque.
 - Images : `out/essaim/dir-jeu/preuve-images/camera-rocher.png`, `out/essaim/dir-jeu/gite-images/`.
-- Limite : sous la souche des Rues basses, corps adossé au fond, une masse sombre du décor couvre encore plus de la moitié de l'image ; huit lieux non regardés.
+- Limite : dos à la paroi du fond, l'entrée sort souvent du cadre. Au franchissement d'une racine, le rapprochement est vif (0,2 m et 6° en une image au plus). La souche et quelques trous de la voûte restent visibles, et la pluie tombe dans l'abri : c'est le décor. Lieux regardés : Rues basses, flaque de fonte, marais noyé ; six autres non.
 - Limite : les obstacles sont des cylindres sans hauteur connue, donc une pierre basse repousse autant qu'une haute.
 
 ## Où est le code

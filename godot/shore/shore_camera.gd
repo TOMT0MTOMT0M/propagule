@@ -46,18 +46,23 @@ const SNOW_DRIFT := 1.3
 ## Obstacles (pierres, ruines, troncs) : hauteur supposée et rayon de l'œil.
 const SOLID_HIGH := 1.5
 const EYE_GIRTH := 0.2
-## Gîte, en mètres autour de `den.place` : rayon libre pour l'œil, demi-largeur et portée de
-## l'entrée, plafond au-dessus du plancher ; puis où doit être le corps pour qu'on resserre.
-const DEN_ROOM := 1.35
+## Gîte, en mètres autour de `den.place` : demi-largeur de l'entrée, garde entre l'œil et les
+## parois ou le plafond (lus par `den_room.gd`), recul essayé au plus ; puis où doit être le
+## corps pour qu'on resserre.
 const DEN_DOOR := 1.0
-const DEN_FRONT := 3.6
-const DEN_CEIL := 1.2
+const DEN_GIRTH := 0.24
+const DEN_FAR := 3.0
+const DEN_BESIDE := 0.14
+## Vitesse du rapprochement : assez douce pour qu'une racine franchie ne fasse pas un saut.
+const DEN_PULL := 6.0
 const DEN_BODY := 1.9
 const DEN_STEP := 2.6
 ## Marge entre l'œil et le bout du corps au gîte, en mètres.
 const DEN_SKIN := 0.3
 ## Champ gagné au gîte en mouvement, en degrés : l'œil y est près du corps.
 const DEN_WIDER := 10.0
+## Champ gagné quand l'œil est posé au fond du gîte : le corps, les parois et l'entrée ensemble.
+const DEN_INSIDE := 20.0
 ## Immobile au gîte : attente avant le cadrage posé, main sur la caméra trop récente pour le
 ## prendre, puis seuils de départ et de reprise (distincts : pas d'aller-retour).
 const REST_AFTER := 0.6
@@ -224,11 +229,12 @@ func follow(
 	_turn_to_peek(delta, player, fresh)
 	_settle_in(delta, player, body, fresh)
 	# La main commandera depuis le côté que l'image montre : rien ne s'inverse à la reprise.
-	if (resting or _settled) and _looked > REST_LOOK:
-		var side := _den.mouth * 4.4 + _den.mouth.orthogonal() * 1.6 + _den.place
-		side -= Vector2(body.x, body.z)
-		yaw = lerp_angle(yaw, atan2(side.x, side.y), _ease(3.0, delta))
-		pitch = lerpf(pitch, PITCH_REST, _ease(3.0, delta))
+	if (resting or _settled) and _looked > REST_LOOK and _still > 0.0:
+		var side := Vector2(_still_eye.x - body.x, _still_eye.z - body.z)
+		# Sans à-coup : le regard ne tourne qu'à mesure que le cadrage posé s'installe.
+		var pace := 3.0 * smoothstep(0.0, 0.8, _still)
+		yaw = lerp_angle(yaw, atan2(side.x, side.y), _ease(pace, delta))
+		pitch = lerpf(pitch, PITCH_REST, _ease(pace, delta))
 
 	var hip := player.plan.hip_height
 	var soar := smoothstep(0.0, 1.0, _soar)
@@ -270,7 +276,13 @@ func follow(
 
 	_frame_still(delta, player, brooding, resting, fresh)
 	var still := smoothstep(0.0, 1.0, _still)
-	if still > 0.0:
+	if still > 0.0 and not brooding and _nest > 0.0:
+		var bent := _go_round(eye, target, still)
+		var aim := Basis.looking_at(target.lerp(_still_at, still) - bent)
+		var lean := Basis.looking_at(target - eye).inverse() * view
+		view = Basis.looking_at(-(aim * lean.slerp(Basis.IDENTITY, still)).z)
+		eye = bent
+	elif still > 0.0:
 		var fixed := Basis.looking_at(_still_at - _still_eye)
 		view = view.slerp(fixed, still)
 		eye = eye.lerp(_still_eye, still)
@@ -279,10 +291,24 @@ func follow(
 	eye = _cross_surface(eye, able.under)
 	var shake := Vector3(sin(clock * 71.0), sin(clock * 83.0), 0.0) * 0.05 * jolt * jolt
 	camera.fov = _fov + soar * (1.0 - still) * (3.0 + 11.0 * _rush)
-	camera.fov += DEN_WIDER * _nest * (1.0 - still)
+	camera.fov += lerpf(DEN_WIDER * _nest, 0.0 if brooding else DEN_INSIDE * _nest, still)
 	camera.fov = lerpf(camera.fov, _peek_fov, smoothstep(0.0, 1.0, _peek_in))
 	# Plancher final, après tout le reste : rien ne doit déplacer l'œil après lui.
 	camera.global_transform = Transform3D(view, _above_ground(eye + view * shake, sunk))
+
+
+## Vers le cadrage posé en tournant autour du corps, jamais au travers ni dans une paroi.
+func _go_round(eye: Vector3, target: Vector3, still: float) -> Vector3:
+	var from := eye - target
+	var to := _still_eye - target
+	var turn := lerp_angle(atan2(from.x, from.z), atan2(to.x, to.z), still)
+	var far := lerpf(Vector2(from.x, from.z).length(), Vector2(to.x, to.z).length(), still)
+	var arm := Vector3(sin(turn) * far, lerpf(from.y, to.y, still), cos(turn) * far)
+	# Aux deux bouts, la place est déjà connue bonne : la retenue ne joue qu'entre les deux.
+	var length := arm.length()
+	var held := minf(length, maxf(_arm_free(target, arm, length), _need() * 0.7))
+	var between := smoothstep(0.0, 0.3, still) * (1.0 - smoothstep(0.7, 1.0, still))
+	return target + arm * lerpf(1.0, held / maxf(length, 0.001), between)
 
 
 func _ease(rate: float, delta: float) -> float:
@@ -310,7 +336,7 @@ func _blend(delta: float, player: Creature, still: bool, fresh: bool) -> void:
 	_soar = move_toward(_soar, aloft, delta * 1.4)
 	_sunk = move_toward(_sunk, under, delta * 2.2)
 	_borne = move_toward(_borne, borne, delta * 1.5)
-	_still = move_toward(_still, 1.0 if still else 0.0, delta * 1.3)
+	_still = move_toward(_still, 1.0 if still else 0.0, delta * (0.9 if _nest > 0.0 else 1.3))
 	_rush = lerpf(_rush, pace, _ease(1.2, delta))
 	_rise = lerpf(_rise, able.rise, _ease(3.0, delta))
 
@@ -491,32 +517,47 @@ func _rest_at_den(delta: float, player: Creature, fresh: bool) -> void:
 		and able.speed < limit
 	)
 	_idle = minf(_idle + delta, REST_AFTER) if quiet else minf(_idle, 0.0)
-	_settled = quiet and _idle >= REST_AFTER
+	# La place de l'œil se cherche pendant l'attente, quelques-unes par image.
+	var found := quiet and _find_inside()
+	_settled = quiet and _idle >= REST_AFTER and found
 
 
-## Au gîte, l'œil reste sous le toit et ne passe pas les parois ; l'entrée reste ouverte.
+## Cherche le cadrage de l'intérieur ; vrai quand il est trouvé.
+func _find_inside(whole := false) -> bool:
+	var heart := _anchor + Vector3.UP * 0.25 - _den.position
+	return _den.room.seek(heart, _clearance, _fov + DEN_INSIDE, whole)
+
+
+## Au gîte, l'œil ne passe ni les parois ni le toit : il se rapproche du corps.
 func _tuck_in(eye: Vector3, target: Vector3, delta: float, fresh: bool) -> Vector3:
 	if _nest <= 0.0:
 		_tuck = 0.0
 		return eye
 	var held := eye
-	held.y = minf(held.y, _den.position.y + DEN_CEIL)
-	var room := _den_room(target)
-	var near := 1.0
-	for k in range(1, 11):
-		if not _in_den(target.lerp(held, k / 10.0), room, DEN_FRONT):
-			near = (k - 1) / 10.0
-			break
-	var pull := 1.0 - near
-	_tuck = pull if fresh else lerpf(_tuck, pull, _ease(14.0 if pull > _tuck else 1.8, delta))
+	held.y = minf(held.y, target.y + _roof(target))
+	var arm := target.distance_to(held)
+	# Trois rayons : une grosse racine de travers ne doit pas passer entre l'œil et le corps.
+	var beside := (held - target).cross(Vector3.UP).normalized() * DEN_BESIDE
+	var free := arm
+	for off: Vector3 in [Vector3.ZERO, beside, -beside]:
+		free = minf(free, _arm_free(target, held + off - target, arm))
+	var pull := 1.0 - free / maxf(arm, 0.001)
+	_tuck = pull if fresh else lerpf(_tuck, pull, _ease(DEN_PULL if pull > _tuck else 1.8, delta))
 	held = held.lerp(target, _tuck)
 	return eye.lerp(held, smoothstep(0.0, 1.0, _nest))
 
 
-## Un corps adossé à la paroi élargit un peu le disque, sinon le regard n'aurait aucun départ.
-func _den_room(target: Vector3) -> float:
-	var off := Vector2(target.x, target.z).distance_to(_den.place)
-	return clampf(off + 0.05, DEN_ROOM, DEN_BODY)
+## Mètres libres pour l'œil depuis le corps, garde comprise.
+func _arm_free(target: Vector3, way: Vector3, most: float) -> float:
+	if way.length_squared() < 0.0001:
+		return most
+	var far := _den.room.open_along(target - _den.position, way.normalized(), most + DEN_GIRTH)
+	return maxf(far - DEN_GIRTH, 0.0)
+
+
+## Hauteur libre au-dessus du corps.
+func _roof(target: Vector3) -> float:
+	return _arm_free(target, Vector3.UP, DEN_FAR)
 
 
 ## Jamais dans la chair : trop près, l'œil monte sous le toit ; si cela ne suffit pas, il
@@ -529,16 +570,15 @@ func _keep_off(eye: Vector3, target: Vector3, delta: float, fresh: bool) -> Vect
 	var flat := Vector2(eye.x - target.x, eye.z - target.z)
 	var back := Vector2(sin(yaw + _peek), cos(yaw + _peek))
 	var way := flat.normalized() if flat.length() > 0.05 else back
-	var roof := maxf(_den.position.y + DEN_CEIL - target.y, 0.0)
 	var up := eye.y - target.y
 	if flat.length_squared() + up * up < need * need:
-		up = maxf(up, minf(sqrt(maxf(need * need - flat.length_squared(), 0.0)), roof))
+		var most := minf(_roof(target), need * 0.75)
+		up = maxf(up, minf(sqrt(maxf(need * need - flat.length_squared(), 0.0)), most))
 	var wide := sqrt(maxf(need * need - up * up, 0.0))
-	var room := _den_room(target)
 	var goal := 0.0
 	# Revenir droit derrière demande un peu plus de place que d'en partir.
-	if _room_along(target, way, room) < wide * (1.15 if _swing != 0.0 else 1.0):
-		goal = _way_round(target, way, room, wide)
+	if _room_along(target, way, up) < wide * (1.15 if _swing != 0.0 else 1.0):
+		goal = _way_round(target, way, up, wide)
 	if fresh:
 		_swing = goal
 	else:
@@ -551,13 +591,13 @@ func _keep_off(eye: Vector3, target: Vector3, delta: float, fresh: bool) -> Vect
 
 
 ## Le plus petit détour qui laisse `wide` mètres à l'œil, en gardant le côté déjà pris.
-func _way_round(target: Vector3, way: Vector2, room: float, wide: float) -> float:
+func _way_round(target: Vector3, way: Vector2, up: float, wide: float) -> float:
 	var side := 1.0 if _swing >= 0.0 else -1.0
 	var best := 0.0
 	var most := -1.0
 	for k in range(1, 13):
 		for turn: float in [side * k * PI / 12.0, -side * k * PI / 12.0]:
-			var free := _room_along(target, way.rotated(turn), room)
+			var free := _room_along(target, way.rotated(turn), up)
 			if free >= wide:
 				return turn
 			if free > most:
@@ -566,14 +606,11 @@ func _way_round(target: Vector3, way: Vector2, room: float, wide: float) -> floa
 	return best
 
 
-func _room_along(target: Vector3, way: Vector2, room: float) -> float:
-	var out := Vector3(way.x, 0.0, way.y)
-	var free := 0.0
-	for k in range(1, 21):
-		if not _in_den(target + out * (k * 0.1), room, DEN_FRONT):
-			break
-		free = k * 0.1
-	return free
+## Recul à plat possible de ce côté, l'œil finissant `up` mètres plus haut que le corps.
+func _room_along(target: Vector3, way: Vector2, up: float) -> float:
+	var arm := Vector3(way.x * _clearance, up, way.y * _clearance)
+	var free := _arm_free(target, arm, DEN_FAR)
+	return free * _clearance / arm.length()
 
 
 func _need() -> float:
@@ -626,11 +663,10 @@ func _frame_still(
 		# Les cartes tiennent le bas de l'image : la portée se tient au-dessus.
 		at = Vector3(mid.x, floor_y - 0.55, mid.y)
 	else:
-		# Assez près pour voir la créature dormir.
-		var out := _den.place + _den.mouth * 4.4 + _den.mouth.orthogonal() * 1.6
-		var floor_y: float = _land.ground.height(out.x, out.y)
-		eye = Vector3(out.x, maxf(floor_y + 0.5, _den.position.y + 1.0), out.y)
-		at = _anchor + Vector3.UP * 0.25
+		# Du fond de l'abri : le corps devant l'entrée, entre les parois.
+		_find_inside(true)
+		eye = _den.position + _den.room.eye()
+		at = _den.position + _den.room.look()
 	# Entré d'un coup dans le fondu, ou déjà posé : on glisse alors d'un cadrage à l'autre.
 	var rate := 1.0 if fresh or _still < 0.05 else _ease(3.0, delta)
 	_still_eye = _still_eye.lerp(eye, rate)
