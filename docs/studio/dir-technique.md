@@ -177,3 +177,7 @@ Aucune pour l'instant. Les besoins hérités de la vague 10 sont dans [pont.md](
 ## Relevé de `dir-son` (23/12, 1 h 30, lecture seule) : fuite à la fermeture dans `bake/video.gd`
 
 `godot/bake/video.gd:31` : `_hub = Object.new()` (porteur statique du signal `changed`) n'est jamais libéré. Le moteur le signale à chaque fermeture (`Leaked instance: Object:…`, `Orphan StringName: changed`). Remède : une fonction `VideoSettings.shutdown()` qui fait `_hub.free()`, appelée à la fermeture, ou un porteur `RefCounted`. Le reste de l'enquête (sauvegarde en rafale, `Node2D` orphelin) est dans `docs/studio/dir-jeu.md`, dernière section.
+
+## Relevé de `dir-son` (23/12) : `scripts/shore-check.sh` rend un faux échec
+
+`verify-commit.sh` sur `88d9142` : tout passe sauf `SHORE-CHECK: FAIL (délai dépassé)`, sans erreur dans le journal. Deux causes dans le script : (1) `out/shore-check.log` contient des octets binaires ; `grep -E '^SHORE: …'` répond alors « Binary file out/shore-check.log matches » et la ligne 38 (`[ "$reached" -ge "$WANT" ]`) lit ce texte comme un nombre (`integer expression expected`) : ajouter `-a` aux `grep` du script ; (2) avec douze Godot ouverts, la rive n'avance que de 12 s en 420 s : la limite de 180 s est trop courte sous charge. Le son est hors de cause (mesure dans `docs/studio/dir-son.md`). À relancer à la ronde, machine au calme.
