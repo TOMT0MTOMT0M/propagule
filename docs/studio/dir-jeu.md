@@ -2,7 +2,7 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
-## Reprise à neuf (23/12, 5 h 30)
+## Reprise à neuf (23/12, 6 h 15)
 
 Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effacer**).
 
@@ -10,13 +10,17 @@ Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effa
 
 | Lot | Commit | Preuve | Verdict |
 |---|---|---|---|
-| Sillage en V, ombre floue, `wake_sound.gd` | `4755f69` | `HEADLESS-CHECK: PASS` | `juge` 6,5/10, à corriger : le V se défait en virage, l'ombre se confond avec les creux noirs |
-| Vue de l'intérieur du gîte (`den_room.gd`) | `974f9a3` | `SHORE-CHECK: PASS` | `juge` 5,5/10, à corriger : créature trop sombre, vue plongeante au marais, dessous du toit plat ; nuit et aube pas prouvées |
-| À-coups 2 et 3 de `dir-technique` (`game/loading.gd`) | `a310b07` | `HEADLESS-CHECK: PASS`, `SHORE-CHECK: PASS` 36 s | gain pas mesuré |
-| Sauvegarde non récrite si rien n'a changé, nœud orphelin de la Strate libéré, `ebb_film.gdshader` retiré | « Save: skip… » | essai à part : copie `.bak` gardée, fichier abîmé ou absent récrit ; plus de `Node2D` orphelin à la fermeture | trois objets `RefCounted` restent, cause inconnue |
-| Prix et faim des choix du squelette (`core_sim::trame`, décision 101) | `2d08943` | `cargo test -p core_sim` 81 sur 81, clippy, `cargo check --workspace` | **pas branché** : correctif du pont prêt pour `dir-technique`, `out/essaim/dir-jeu/squelette/pont-prix-du-squelette.patch` |
-| Manger et boire en gestes, un son par geste (`shore_feeding.gd`) | `ecc22fd` | `SHORE-CHECK: PASS`, 90 s sans erreur (12 prises, 35 mastications), images `repas/img/` : la bouche touche | première prise 2 à 5 s après l'appui (cible 1,2) ; tubercule qui disparaît à la prise ; lapement, charogne, manette pas vus |
-| Premier plouf chauffé sous le rideau (`warm_splash`) | `dc1f731` | `SHORE-CHECK: PASS`, 48 matières | gain pas mesuré |
+| Sillage en V, ombre floue, `wake_sound.gd` | `666db59` | `HEADLESS-CHECK: PASS` | `juge` 6,5/10, à corriger : le V se défait en virage, l'ombre se confond avec les creux noirs |
+| Vue de l'intérieur du gîte (`den_room.gd`) | `0c0579a` | `SHORE-CHECK: PASS` | `juge` 5,5/10, à corriger : créature trop sombre, vue plongeante au marais, dessous du toit plat ; nuit et aube pas prouvées |
+| À-coups 2 et 3 de `dir-technique` (`game/loading.gd`) | `c0d52b4` | `HEADLESS-CHECK: PASS`, `SHORE-CHECK: PASS` 36 s | gain pas mesuré |
+| Sauvegarde non récrite si rien n'a changé, nœud orphelin de la Strate libéré, `ebb_film.gdshader` retiré | `8d6fdbb` | essai à part : copie `.bak` gardée, fichier abîmé ou absent récrit ; plus de `Node2D` orphelin à la fermeture | trois objets `RefCounted` restent, cause inconnue |
+| Prix et faim des choix du squelette (`core_sim::trame`, décision 101) | `64d2123` | `cargo test -p core_sim` 81 sur 81, clippy, `cargo check --workspace` | **pas branché** : correctif du pont prêt pour `dir-technique`, `out/essaim/dir-jeu/squelette/pont-prix-du-squelette.patch` |
+| Manger et boire en gestes, un son par geste (`shore_feeding.gd`) | `994d152` | `SHORE-CHECK: PASS`, 90 s sans erreur (12 prises, 35 mastications), images `repas/img/` : la bouche touche | première prise 2 à 5 s après l'appui (cible 1,2) ; tubercule qui disparaît à la prise ; lapement, charogne, manette pas vus |
+| Premier plouf chauffé sous le rideau (`warm_splash`) | `2db153f` | `SHORE-CHECK: PASS`, 48 matières | gain pas mesuré |
+| **Éditeur : squelette et chair choisis pour de vrai** (corps, pattes, muscles, corpulence) | `4c1af95`, `65f42f8` | `HEADLESS-CHECK: PASS`, bancs sans erreur, corps retrouvé sur la rive et après reprise | os en place en 0,12 à 0,22 s ; chair : image figée de 0,4 à 1,3 s à la pose. **Petit corps introuvable à l'image sur la rive.** `juge` en cours |
+| Robe : six teintes, cinq motifs, lisibles sur tout le corps | `8ac7d9b` | planches regardées | pattes trempées trop sombres (`skin.gdshader:545`, à `dir-creatures`) |
+
+Toute la branche reportée sur `2811b3a` : `SHORE-CHECK: PASS`, `HEADLESS-CHECK: PASS` à 6 h 12.
 
 Chaque numéro change si la branche est reportée : se fier au titre.
 
@@ -25,7 +29,7 @@ Chaque numéro change si la branche est reportée : se fier au titre.
 | Lot | Dossier | Contenu |
 |---|---|---|
 | Collisions du décor selon la taille | `collisions/` (arbre `branche/tree`) | règle de la décision 91 sur `obstacles.gd`, joueur et faune |
-| Éditeur : choix du squelette et de la chair, robe plus franche | `squelette/` | `godot/editor/**`, clés `size`, `legs`, `brawn`, `flesh` ; cuir caché |
+| Petit corps sur la rive, puis gîte, seconde passe | `camera2/` (arbre `squelette/tree`) | `shore_camera.gd`, `den.gd`, `den_room.gd` |
 
 **Fait et branché**
 
@@ -41,9 +45,10 @@ Chaque numéro change si la branche est reportée : se fier au titre.
 **Reste à faire, dans l'ordre**
 1. Les deux lots en cours.
 2. Cuir : ne protège de rien (`Shore::bite` ne lit pas le corps) et ralentit ; écrire la règle avant de montrer le choix.
-3. Seconde passe du sillage et du gîte (verdicts ci-dessus).
-4. Placer yeux et bouche ; attend les zones (`dir-creatures`) et `TrameSim.spots`.
-5. Monde vivant, tranche 2, puis `reste-a-faire.md`.
+3. Repas : `Creature.feed` fait maintenant ses pas lui-même et signale `miss` (`7f22e87`) ; alléger `shore_feeding.gd` en conséquence, viser avec `feed_spot`.
+4. Sillage, seconde passe (V qui se défait en virage, ombre mêlée aux creux noirs).
+5. Placer yeux et bouche ; attend les zones (`dir-creatures`) et `TrameSim.spots`.
+6. Monde vivant, tranche 2, puis `reste-a-faire.md`.
 
 **À `dir-monde`, vu au gîte** : voûte percée d'éclats de ciel, mousse étirée, souche plate au plafond (essayer dans `shelter.gd` `roots()` : `Vector3.UP * 1.95 - mouth * 0.42`), pluie et ronds sous le toit, glace trop lumineuse. Images : `out/essaim/dir-jeu/etiage/gite/final-*`.
 
