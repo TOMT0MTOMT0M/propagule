@@ -312,3 +312,5 @@ Les sons sont découpés en gestes, prêts à être calés sur les nouvelles ani
 
 Commits de code arrivés sans documentation dans le commit ou sans preuve `out/verif/pass-<commit>.txt` (`bash scripts/releve-commits.sh <révision>`). À régulariser par la direction ; une preuve arrive d'elle-même à la ronde suivante si HEAD passe.
 - 23/12, 2 h 37 : `4c4f186` (pieds posés à l'arrêt) et `077582b` (sprint plafonné), documentés, sans preuve `out/verif/pass-*` à cette heure.
+- **En cours, trois agents (23/12, 3 h)** : lot 3 pose (`rig.gd`, `rig/**`, `body_rig.rs`, Opus) et lot 3 geste, peau et film (`feeding.gd`, `creature.gd`, `film.gd`, `skin.gdshader`, `living_skin.gd`, Sonnet), dans l'arbre partagé, contrat dans la spec 015 ; lot 4, D1 puis D2 (`trame.rs`, Opus) dans son worktree, une branche à reprendre par `cherry-pick`. Rien d'eux n'est commité ici tant que je n'ai pas relu.
+- À faire ensuite, dans mes fichiers : faire partir `_floor_under` (`creature.gd`) et le rayon des pieds (`rig.gd` `_cast`, `feet.rs` `cast`) de plus haut que le relief (demande de `dir-jeu`, 00 h 40) ; attend la fin du lot 3 qui tient ces fichiers.

@@ -42,6 +42,29 @@ Acceptation : tableau avant/après des sept corps de banc et du corps hérité (
 
 Acceptation : planche et film de trois corps différents qui mangent et boivent, jugés par le `juge` (deux itérations au plus) ; la bouche touche la cible sur chaque image de prise.
 
+### Lot 3, découpage et contrat (23/12)
+
+Trois couches, un sens unique : le **geste** décide où va la bouche et quand elle prend ; la **pose** l'y amène ; la **peau** ouvre la gueule et fait descendre la gorgée.
+
+**Pose** (`rig.gd` et `creature_mesh::rig`, mêmes règles des deux côtés ; pont `BodyRig`)
+
+- Entrées de `rig.gd` : `mouth_rest` (point de la bouche au repos, repère du corps), `mouth_bone` (os qui la porte), `mouth_target` (point du monde, `Vector3.INF` = rien), `mouth_weight` (0 à 1).
+- Sorties : `mouth_at` (la bouche dans le monde, à chaque image, même sans cible) et `mouth_gap` (distance à la cible, `INF` sans cible).
+- Dans l'ordre, chacun ne prend que ce que le précédent n'a pas pu : la tête et le cou descendent ; le tronc pique ; la ceinture avant s'abaisse, pattes avant pliées, pieds plantés. Aucun os ne s'allonge, aucun pied ne glisse, le tronc ne touche pas le sol.
+- À poids 0, la pose est exactement celle d'aujourd'hui.
+- Pont : `BodyRig.reach(rest: Vector3, bone: int, target: Vector3, weight: float)` avant `advance`, `mouth() -> PackedFloat32Array` (x, y, z, écart). DLL sans `reach` : le corps garde le geste d'avant (tête baissée par le regard).
+
+**Geste** (`godot/locomotion/feeding.gd`, une machine d'états par corps, aucune règle de jeu)
+
+- `Creature.feed(kind, at)` à chaque image tant que l'action dure, `kind` parmi `&"tendre"`, `&"dur"`, `&"chair"`, `&"eau"`, `at` le point visé dans le monde (surface de l'eau comprise) ; `Creature.stop_feeding()` finit la mastication et relève la tête.
+- Suite : regarder, descendre (en cloche, ralentie avant le contact), toucher, prendre, tirer, relever, mâcher, avaler, surveiller. Boire : laper, aspirer ou puiser selon la bouche. Rythmes tirés de la masse, règles 1 à 15 de `docs/references/manger-et-boire.md`.
+- Une prise n'a lieu que si `mouth_gap` est sous 3 cm (ou 2 % de la hauteur de hanche s'il est plus grand). Sinon le geste attend et `Creature.feed_step()` rend la direction du pas à faire (nulle si la bouche touche).
+- Signal `Creature.fed(step: StringName, at: Vector3)` : `bite`, `chew`, `lap`, `swallow`, `lift`. Un signal par instant visible, jamais sans contact pour `bite` et `lap`.
+
+**Peau** (`skin.gdshader`, `living_skin.gd`) : `jaw` (ouverture et décalage de côté, autour du fond de la fente) et `gulp` (place et force du renflement le long de la gorge), nuls hors repas.
+
+La rive (`shore_stage.gd`, `dir-jeu`) appelle `feed`, suit `feed_step` et relie `fed` au son et aux rides.
+
 ## Ce qu'on ne fait pas
 
 - Les garde-fous des sons de pas (volume, aigus, délai par patte) : `dir-son`.
