@@ -48,7 +48,7 @@ Les piles calculées sont écrites dans le dossier `user://` de Godot : `landsca
 ## Le shader du sol
 
 - **Cinq matières** : litière, mousse, roche, galets, limon. Une matière dont le poids est sous 0,02 n'est pas lue.
-- **Deux échelles** au loin : une tuile d'environ 1,6 m et une autre tournée de 34°, d'environ 4,4 m, départagées par un bruit et par la hauteur.
+- **Au loin** (`far_pair`, 23/12) : deux prises de la même matière, tournées et décalées au hasard, dont l'indice suit un bruit lent, départagées par la hauteur (technique publique d'Inigo Quilez). Elles remplacent deux grilles fixes de 1,6 et 4,4 m, qui tissaient un tapis en rangées vu de haut : pic de répétition 0,27 à 0,08 (autocorrélation, `low_streets`, `raccords/crop_grille.png`). Même nombre de lectures ; le motif de 47 m vient maintenant de la carte cuite (une lecture de moins). Rochers au-delà de 30 à 42 m : 4 lectures par axe au lieu de 2.
 - **Hexagones** près de la caméra : pleins jusqu'à 34 m, fondus jusqu'à 48 m. Trois prises tournées et décalées, rangées par poids ; une prise battue au mélange par hauteur ne lit pas sa normale (− 0,54 ms de prépasse en « élevé », image indiscernable). Les matières discrètes (poids faible face à la dominante) s'en passent.
 - **Roche en pente** : vue de dessus fondue avec deux vues de côté, sans bascule.
 - **Grain** sous 3 m pour les petites créatures (`fine_grain`).
@@ -57,6 +57,14 @@ Les piles calculées sont écrites dans le dossier `user://` de Godot : `landsca
 - Le sol lointain (`far_ground`) n'utilise que des teintes et quelques lectures de bruit.
 
 `solid.gdshader` utilise le mélange par hauteur entre ses trois axes et, depuis le lot 4-6, le pavage par hexagones (voir ci-dessous).
+
+## Teintes du lieu sur le sol (23/12/2026)
+
+`Place.bind` pose sur une matière les teintes de `place.gd` (`soil`, `stone`, `moss`, `silt`, pré, croûte de sel, givre, cendre). Les rochers, l'herbe et l'eau les recevaient, **pas le sol** : de `017dd5e` au 23/12, les dix lieux avaient le même sol brun-olive, des rochers teintés posés dessus sans lien, et ni croûte de sel ni cendre. `ground.gd` (`_material`) les pose maintenant sur le sol proche et lointain.
+
+Palettes jamais vues sur le sol, donc retouchées : `red_pit` (litière trop orange, proche de la couleur du danger), `chimneys` et `silent_ring` (sol sous 0,03 d'albédo, illisible ; basalte réel 0,06 à 0,08), cendre de `chimneys` 0,55 à 0,35.
+
+**Règle** : une matière de sol neuve passe par `ground.bind()` ou `Place.bind()`, sinon elle perd le lieu sans erreur.
 
 ## Pentes, pierres, détail (lot « textures 4 à 6 », 22/12/2026)
 

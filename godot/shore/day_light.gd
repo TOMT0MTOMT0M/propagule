@@ -19,6 +19,12 @@ const VEILED_SHADOW := 0.3
 const VEILED_AIR := 0.12
 ## Éclat des ronds de pluie la nuit : ils renvoient le ciel, qui n'éclaire presque plus.
 const NIGHT_RINGS := 0.15
+## Exposition de jour. À 0,95, un quart à la moitié du sol tombait dans le noir (L* < 20).
+const DAY_EXPOSURE := 1.22
+## Balance des blancs : part de la teinte du soleil rendue au neutre en plein jour, comme un
+## appareil photo. Un soleil orange fond les verts, les bruns et les gris en une seule couleur.
+## Elle s'efface quand il descend : le soir reste doré.
+const DAY_BALANCE := 0.45
 const LOW_TONE := Color(1.0, 0.42, 0.16)
 ## Nuit réussie : le soleil monte encore de tant de degrés, doré, à travers une brume qui passe.
 const DAWN_LIFT := 13.0
@@ -85,7 +91,8 @@ func apply(hour: float, rise := 0.0) -> void:
 	else:
 		sun.basis = Basis.looking_at(-toward)
 		sun.light_energy = _day_power * day
-		sun.light_color = _day_tone.lerp(LOW_TONE, 0.6 * (1.0 - smoothstep(2.0, 12.0, high)))
+		var tone := _balanced(_day_tone, DAY_BALANCE * smoothstep(5.0, 13.0, high))
+		sun.light_color = tone.lerp(LOW_TONE, 0.6 * (1.0 - smoothstep(2.0, 12.0, high)))
 		sun.light_specular = 1.0
 		sun.shadow_opacity = 1.0
 	if rise > 0.0:
@@ -106,7 +113,7 @@ func apply(hour: float, rise := 0.0) -> void:
 	air.adjustment_saturation = Place.get_value("saturation") * (1.0 - 0.35 * night)
 	air.fog_light_energy = _fog_power * lerpf(1.0, 0.05, night)
 	air.volumetric_fog_ambient_inject = 0.12 * (1.0 - night)
-	air.tonemap_exposure = lerpf(0.95, 2.0, night)
+	air.tonemap_exposure = lerpf(DAY_EXPOSURE, 2.0, night)
 	if rise > 0.0:
 		if _mist < 0.0:
 			_mist = air.volumetric_fog_density
@@ -122,6 +129,13 @@ func apply(hour: float, rise := 0.0) -> void:
 		_seen = high
 		_land._dome.set_shader_parameter("sun_dir", toward)
 		_land._water.set_shader_parameter("sun_dir", toward)
+
+
+## La même lumière, sa teinte rapprochée du gris de `part` ; la luminance ne change pas.
+func _balanced(tone: Color, part: float) -> Color:
+	var light := tone.srgb_to_linear()
+	var grey := light.get_luminance()
+	return light.lerp(Color(grey, grey, grey), part).linear_to_srgb()
 
 
 func _way(high: float, turn: float) -> Vector3:

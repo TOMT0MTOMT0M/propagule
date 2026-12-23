@@ -6,10 +6,10 @@ const Optics := preload("optics.gd")
 
 ## Forces pleines ; au-delà, l'effet se remarque.
 ## Bords : un demi-diaphragme de moins au coin. Grain : d'un point au suivant, sur les tons moyens.
-const VIGNETTE := 0.19
+const VIGNETTE := 0.15
 const GRAIN := 0.05
 ## Rend le contraste que les bords assombris et le halo prennent à l'image.
-const PUNCH := 1.05
+const PUNCH := 1.03
 ## Sous l'eau, l'image est déjà sombre aux bords : moitié moins, et pas de contraste en plus.
 const VIGNETTE_SUNK := 0.10
 ## Écart du rouge et du bleu au coin de l'image, en hauteurs d'image : 1 pixel chacun en 1080p, 2 en tout.
@@ -112,7 +112,8 @@ func _process(delta: float) -> void:
 		shadows = shadows.lerp(Color(0.95, 1.00, 1.06), fresh)
 		lights = lights.lerp(Color(1.01, 1.00, 0.98), fresh)
 		shadows = shadows.lerp(Color(0.97, 0.99, 1.03), cloud * day)
-		lift = 0.45 * low + 0.15 * cloud * day
+		# Le jour, le sol se lit jusque dans l'ombre : le noir, lui, reste noir.
+		lift = 0.45 * low + 0.15 * cloud * day + 0.18 * (1.0 - low) * clear * day
 		richness = 1.0 + (0.14 * clear + 0.05 * gold) * day
 	_paint.set_shader_parameter("shadow_tint", Vector3(shadows.r, shadows.g, shadows.b))
 	_paint.set_shader_parameter("light_tint", Vector3(lights.r, lights.g, lights.b))

@@ -330,6 +330,8 @@ func _material(a: Texture2D, b: Texture2D, size: float, layers: Texture2DArray, 
 	# pierres écarte ses pixels cachés avant leur calcul, le plus cher du paysage. Le moteur 4.8 range la
 	# prépasse par priorité d'abord (`sort_key2`) ; la documentation ne le promet pas, à revoir si on monte.
 	material.render_priority = 2
+	# Teintes du lieu : sans elles, le sol des dix lieux garde la couleur brute des photographies.
+	Place.bind(material)
 	material.set_shader_parameter("map_a", a)
 	material.set_shader_parameter("map_b", b)
 	material.set_shader_parameter("map_size", size)

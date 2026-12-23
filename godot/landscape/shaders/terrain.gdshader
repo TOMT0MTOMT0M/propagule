@@ -426,7 +426,8 @@ void fragment() {
 		// Croûte de sel : dalles blanches soulevées en polygones sur les terres basses.
 		if (site_crust > 0.0) {
 			float low = smoothstep(0.03, 0.12, over) * smoothstep(2.6, 0.9, over + (tone_noise(world.xz * 0.21) - 0.5) * 2.0);
-			vec2 cell = world.xz * 1.9 + vec2(tone_noise(world.xz * 1.3), tone_noise(world.xz * 1.3 + 7.0)) * 0.7;
+			vec2 cell = world.xz * 1.9 + vec2(tone_noise(world.xz * 1.3), tone_noise(world.xz * 1.3 + 7.0)) * 0.7
+					+ vec2(tone_noise(world.xz * 0.31 + 2.0), tone_noise(world.xz * 0.31 + 19.0)) * 2.6;
 			vec2 base_cell = floor(cell);
 			float first = 9.0;
 			float second = 9.0;
@@ -442,9 +443,12 @@ void fragment() {
 					}
 				}
 			}
-			float seam = smoothstep(0.10, 0.02, second - first);
-			float salt = low * smoothstep(0.62 - 0.5 * site_crust, 0.80 - 0.5 * site_crust, tone_noise(world.xz * 0.45 + 3.0));
-			vec3 white_salt = mix(vec3(0.52, 0.50, 0.46), vec3(0.74, 0.72, 0.66), seam) * (0.85 + 0.3 * tone_noise(world.xz * 9.0));
+			// Bourrelets inégaux : larges ici, fins là, effacés par plaques.
+			float ridge = mix(0.03, 0.17, tone_noise(world.xz * 0.9 + 21.0));
+			float seam = smoothstep(ridge, ridge * 0.2, second - first) * smoothstep(0.28, 0.58, tone_noise(world.xz * 0.37 + 5.0));
+			float salt = low * smoothstep(0.62 - 0.5 * site_crust, 0.80 - 0.5 * site_crust, tone_noise(world.xz * 0.45 + 3.0) * 0.66 + tone_noise(world.xz * 1.9 + 8.0) * 0.24 + tone_noise(world.xz * 7.0) * 0.10 - length(b.xy) * 0.25);
+			vec3 white_salt = mix(vec3(0.52, 0.50, 0.46), vec3(0.74, 0.72, 0.66), seam) * (0.85 + 0.3 * tone_noise(world.xz * 9.0))
+					* mix(vec3(0.84, 0.77, 0.68), vec3(1.0), smoothstep(0.25, 0.65, tone_noise(world.xz * 0.17 + 30.0)));
 			color = mix(color, white_salt, salt);
 			n = normalize(mix(n, base, salt * 0.7));
 			rough = mix(rough, 0.55, salt);

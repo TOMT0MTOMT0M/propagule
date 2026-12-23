@@ -17,6 +17,8 @@ Ce qui règle l'aspect de la rive de jour, une fois le décor en place : ancrage
 
 **Lointain.** Perspective aérienne 0,92, densité d'air `AIR_DENSITY` (la météo et la brume du lieu s'ajoutent), halo côté soleil de 0,05 à 0,13 selon sa hauteur, nul la nuit et sous ciel couvert. Profondeur de champ : voir `effets-d-objectif.md`.
 
+**Exposition et balance des blancs de jour** (23/12, `shore/day_light.gd`). `DAY_EXPOSURE` 1,22 (0,95 avant) : de 23 à 50 % du sol tombait sous L* 20. `DAY_BALANCE` 0,45 : part de la teinte orange du soleil rendue au neutre, à luminance égale, quand il est au-dessus de 13° ; nulle sous 5°, le soir reste doré. Un soleil orange fondait verts, bruns et gris en une seule couleur. Écartés par mesure : le brouillard et l'occlusion (presque aucun effet sur le sol proche), la courbe « filmic » (elle brûle les nuages). Banc : `out/essaim/dir-monde/polish/tools/shot.sh`.
+
 **Tons et halo.** AgX, contraste 1,31 le jour et 1,25 (défaut) la nuit. Halo, bords et grain : voir `effets-d-objectif.md`.
 
 **Reflet du soleil et de la lune sur l'eau.** `GLINT` (dans `landscape_proof.gd`) pose `glint_gain` sur la matière de l'eau : 0,17 quand le soleil est à 14° ou plus, 0,34 quand il est à 3° ou moins, 0,55 sous la lune. Au-dessus de ces valeurs de jour, la traînée devient une plaque blanche.
@@ -27,6 +29,7 @@ Ce qui règle l'aspect de la rive de jour, une fois le décor en place : ancrage
 
 **Passe d'image.** L'heure est lue sur le soleil (hauteur, côté est ou ouest) et sur le paramètre `night` du ciel, la couverture nuageuse vient de la météo.
 - Soir doré : ombres un peu froides, clairs chauds, ombres moyennes relevées.
+- Plein jour clair : ombres relevées de 0,18 (le noir reste noir), bords 0,15, contraste rendu 1,03.
 - Matin : teinte fraîche.
 - Couvert : légèrement froid, ombres relevées.
 - Nuit : aucune teinte.

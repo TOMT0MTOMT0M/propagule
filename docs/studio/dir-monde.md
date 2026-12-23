@@ -2,6 +2,16 @@
 
 Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, `godot/props/**`, rendu de la cellule. Charte : [README.md](README.md). Historique : [archives/dir-monde-2212.md](archives/dir-monde-2212.md).
 
+## Session « Polish textures » (23/12, midi)
+
+Tout est dans `out/essaim/dir-monde/polish/` (banc : `tools/shot.sh`, `pair.sh`, `stats.py`, `sheet.py` ; un lancement par lieu, toutes les vues, lumière du jeu).
+
+- **Lot 1, le terne : fait.** Cause principale : les teintes de `place.gd` n'arrivaient pas au sol, depuis la création des lieux. Puis exposition, balance des blancs, passe d'image. `juge` 5,5 puis 7/10. Planche : `lot1/planche-v2.jpg`, autres lieux `lot1/planche-autres-lieux.jpg`.
+- **Lot 2, raccords : fait.** `raccords/crop_grille.png`.
+- Soir et nuit regardés : le soir reste doré, la nuit à peine plus lisible (`lot1/soir-nuit.jpg`). `SHORE-CHECK: PASS`.
+- **Pas prouvé** : coût des deux lots (à mesurer au calme) ; aube ; mouvement ; ronde.
+- **Lot 3, variété : suivant.** Consigne `polish/CONSIGNE-lot3.md`. À y prendre, demandé par le `juge` : bourrelets de sel encore trop réguliers, taches rondes et pied des roches de `white_lagoon`, tapis de feuilles de `red_pit` à remplacer par du gravier, bas tons vert-noir de `low_streets`.
+
 ## Reprise à neuf (23/12, 6 h)
 
 Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas effacer**).
