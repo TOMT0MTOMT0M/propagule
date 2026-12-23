@@ -90,11 +90,11 @@ Chaque geste de l'animation appelle son son, à l'instant du contact. La masse e
 | chaque fermeture de mâchoire ensuite | `chew(sorte, kg)` |
 | dernière déglutition du repas | `swallow(kg)` |
 
-`drink()` reste pour qui n'a qu'un appel ; ne pas le cumuler avec `lap`. Ces sons comptent dans la limite de huit sons de mouvement. Preuve : `feed_proof.gd`. **Pas encore branché** dans `godot/shore/`.
+`drink()` reste pour qui n'a qu'un appel ; ne pas le cumuler avec `lap`. Ces sons comptent dans la limite de huit sons de mouvement. Preuve : `feed_proof.gd`. Dans `godot/shore/`, seuls `chew(&"tendre")` et `drink()` sont appelés.
 
 ## Déterrer un tubercule
 
-- `dig(force := 0.5, mass_kg := 20.0)` : à chaque coup de patte dans la terre meuble (griffes, mottes, petits cailloux ; 0,2 à 0,35 s). `force` 0 à 1 règle le niveau (−24 à −16 dB), la masse la hauteur. Un appel à moins de 200 ms du précédent est tu : on peut appeler à chaque coup sans compter.
+- `dig(force := 0.5, mass_kg := 20.0)` : à chaque coup de patte dans la terre meuble (griffes, mottes, petits cailloux ; 0,2 à 0,35 s). `force` 0 à 1 règle le niveau (−16 à −12 dB), la masse la hauteur. Un appel à moins de 200 ms du précédent est tu : on peut appeler à chaque coup sans compter.
 - `unearth(mass_kg := 20.0)` : une fois, quand le tubercule sort (radicelles qui lâchent, « pop » sourd et mouillé, terre qui retombe ; 0,45 à 0,6 s).
 
 Les deux passent par `WorldMoves` : c'est un geste à l'air libre, qui doit rester sous le passe-bas et le limiteur des mouvements et s'étouffer tête sous l'eau (`WorldBody` échappe à ces filtres).
@@ -103,7 +103,7 @@ Les deux passent par `WorldMoves` : c'est un geste à l'air libre, qui doit rest
 
 `scurry(distance_m := 3.0, pan := 0.0, size := 0.5)` : une fois, quand une petite bête dérangée par le joueur file se cacher (6 à 14 contacts de pattes dans la litière ; une variante sur quatre couine).
 
-- `distance_m` : distance au joueur, de 1 m (−18 dB, aigus jusqu'à 7 kHz) à 12 m et au-delà (−26 dB, 1,8 kHz).
+- `distance_m` : distance au joueur, de 1 m (−8 dB, aigus jusqu'à 7 kHz) à 12 m et au-delà (−17 dB, 1,8 kHz).
 - `pan` : −1 à gauche de l'écran, 1 à droite.
 - `size` : 0 minuscule et rapide, 1 taille d'un lapin (plus grave, plus espacé, 2 dB de plus).
 
@@ -111,10 +111,10 @@ Muet sous l'eau (`set_submerged` à 0,5 ou plus). Trois par seconde au plus. Ne 
 
 ## Frottement et choc contre un obstacle
 
-Pour les collisions à venir. `matière` : `&"pierre"` (râpeux, sec, grave), `&"bois"` (sourd, creux, fibreux) ou `&"metal"` (vieille tôle mate) ; une autre valeur sonne comme la pierre.
+`matière` : `&"pierre"` (râpeux, sec, grave), `&"bois"` (sourd, creux, fibreux) ou `&"metal"` (vieille tôle mate) ; une autre valeur sonne comme la pierre.
 
-- `bump(speed, material := &"pierre", mass_kg := 20.0)` : à la première image du contact, avec la vitesse d'approche en m/s. Rien sous 0,5 m/s, plein niveau à 4 m/s, jamais deux en moins de 200 ms. Un seul jeu de variantes, coloré par la hauteur seule (bois 0,8, métal 1,12).
-- `scrape(speed, material := &"pierre", mass_kg := 20.0)` : à chaque image tant que le corps glisse, avec la vitesse de glissement en m/s. Rien sous 0,15 m/s ; niveau de −26 à −17 dB jusqu'à 2,5 m/s ; un grain toutes les 0,18 à 0,12 s. Rien à appeler pour l'arrêter : le dernier grain finit en moins de 0,3 s.
+- `bump(speed, material := &"pierre", mass_kg := 20.0)` : à la première image du contact, avec la vitesse d'approche en m/s. Rien sous 0,5 m/s, niveau de −16 à −11,5 dB, plein à 4 m/s, jamais deux en moins de 200 ms. Un seul jeu de variantes, coloré par la hauteur seule (bois 0,8, métal 1,12).
+- `scrape(speed, material := &"pierre", mass_kg := 20.0)` : à chaque image tant que le corps glisse, avec la vitesse de glissement en m/s. Rien sous 0,15 m/s ; niveau de −22 à −20 dB jusqu'à 2,5 m/s (corps de 30 kg ; 3 dB de plus ou de moins par facteur dix de masse) ; un grain toutes les 0,18 à 0,12 s. Rien à appeler pour l'arrêter : le dernier grain finit en moins de 0,3 s.
 
 Les deux passent par `WorldMoves` et comptent dans les huit voix de mouvement.
 
@@ -135,9 +135,9 @@ Rien à brancher : le nœud suit les valeurs qu'il reçoit déjà. Preuve : `lif
 
 ## Branché dans `godot/shore/` aujourd'hui
 
-Météo, graine de faune, distance à l'eau, nuit, faune coupée quand la chasse commence, pas (`herbe`, `eau`, `neige`, `pierre`, `boue` seulement), neige creusée et projetée (signaux de `snow/snow.gd`), atterrir, s'ébrouer, plongée, première inspiration, ailes, plané, sous l'eau (`underwater.gd`), se coucher, souffle, manger (toujours `&"tendre"`), boire, annonces (le soir pour le lendemain), aurore, étoile filante et tonnerre (`night_sky.gd`).
+Météo, graine de faune, distance à l'eau, nuit, faune coupée quand la chasse commence, pas (sur toutes les matières que donne `land.trail.matter_at`, galets, sable, vase, mousse et cendre compris ; frôlement d'herbe haute `brush`, danger `set_tension`), neige creusée et projetée (signaux de `snow/snow.gd`), atterrir, s'ébrouer, déterrer (`dig`, `unearth`, `shore_mounds.gd`), petites bêtes (`scurry`, `shore_critters.gd`), choc et frottement contre la pierre (`bump`, `scrape`, `shore_contact.gd`), plongée, première inspiration, ailes, plané, sous l'eau (`underwater.gd`), se coucher, souffle, manger (toujours `&"tendre"`), boire, annonces (le soir pour le lendemain), aurore, étoile filante et tonnerre (`night_sky.gd`).
 
-**Pas branché** : `brush` (frôlement d'herbe haute), `set_tension`, `masking`, surfaces `sable`, `mousse`, `cendre`, `vase` (il manque la donnée de matière du sol), `chew(&"dur"` / `&"chair")`. Rien ici n'a été essayé en jouant : contrôlé par recherche des appels.
+**Pas branché** : `masking`, `lap`, `swallow`, `bite`, `drip_from_mouth`, `chew(&"dur"` / `&"chair")`. Rien ici n'a été essayé en jouant : contrôlé par recherche des appels.
 
 ## Essayer et régler
 
