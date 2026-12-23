@@ -11,6 +11,10 @@ enum State {
 }
 
 const TICK := 1.0 / 120.0
+## En buvant, la bouche passe sous la surface (m) ; à chaque coup de langue elle remonte puis
+## revient, en part de la hauteur de hanche : le rythme se lit de loin.
+const SINK := 0.01
+const NOD := 0.05
 ## Contact : sous 3 cm, ou 2 % de la hauteur de hanche si c'est plus grand.
 const TOUCH_MIN := 0.03
 const TOUCH_HIP := 0.02
@@ -58,6 +62,8 @@ var _stuck := 0.0
 var _missed := false
 var _open := 0.0
 var _glance := Vector3.ZERO
+## Chemin de la bouche à la dernière descente (m).
+var _travel := 0.0
 
 var _mouth_at := Vector3.ZERO
 var _gap := INF
@@ -86,7 +92,7 @@ func feed(kind: StringName, at: Vector3) -> void:
 	var restart := state == State.DONE or state == State.RELEASE
 	restart = restart or (kind == &"eau") != (_kind == &"eau")
 	_kind = kind
-	_at = at
+	_at = at - Vector3.UP * SINK if kind == &"eau" else at
 	_stopping = false
 	if restart:
 		_enter(State.LOOK)
@@ -162,14 +168,16 @@ func _enter(next: State) -> void:
 		State.DOWN:
 			_missed = false
 			_wait_from(INF)
-			var travel := _mouth_at.distance_to(_at)
-			_long = clampf(1.0 * sqrt(travel), 0.45, 1.8) * jitter
+			_travel = _mouth_at.distance_to(_at)
+			_long = clampf(1.0 * sqrt(_travel), 0.45, 1.8) * jitter
 		State.GRAB:
 			_long = 0.14 * jitter
 		State.PULL:
 			_long = (0.9 if _kind == &"chair" else 0.32) * jitter
 		State.RISE:
-			_long = clampf(0.75 * sqrt(_mouth_at.distance_to(_center) * 0.5), 0.4, 1.3) * jitter
+			# Le chemin de la descente, un peu plus lent ; un corps lourd ne fouette pas de la tête.
+			var least := 0.31 * pow(_mass, 0.17)
+			_long = maxf(clampf(1.05 * sqrt(_travel), 0.4, 1.8), least) * jitter
 			fed.emit(&"miss" if _missed else &"lift", _at if _missed else _mouth_at)
 		State.CHEW:
 			_cycles = _chew_count()
@@ -328,10 +336,11 @@ func _tick() -> void:
 				else:
 					_enter(State.SWALLOW)
 		State.LAP:
-			mouth_target = _at
+			mouth_target = _at + Vector3.UP * NOD * _hip * 0.5 * (1.0 - cos(TAU * t))
 			mouth_weight = 1.0
 			# La langue touche au début du coup, la gueule se ferme sur la colonne d'eau.
-			jaw.x = 0.4 * sin(PI * t)
+			jaw.x = 0.6 * sin(PI * t)
+			gulp = Vector2(t, sin(PI * t) * 0.8)
 			if done:
 				_cycles -= 1
 				if not _touching() and not _stopping:
@@ -345,7 +354,7 @@ func _tick() -> void:
 		State.SIP:
 			mouth_target = _at
 			mouth_weight = 1.0
-			gulp = Vector2(t, sin(PI * t) * 0.8)
+			gulp = Vector2(t, sin(PI * t))
 			if done:
 				_cycles -= 1
 				if _cycles > 0 and not _stopping:
@@ -423,5 +432,8 @@ func _chew(t: float) -> void:
 	look = _glance if _glance != Vector3.ZERO else Vector3.INF
 	var bell := sin(PI * t)
 	jaw.x = bell * (0.65 if _kind == &"dur" else 0.5)
+	# La tête accompagne la mâchoire.
+	if look != Vector3.INF:
+		look += Vector3.UP * 0.6 * sin(TAU * t)
 	if _diet == DIET_GRAZER and _kind != &"chair":
 		jaw = Vector2(jaw.x * 0.7, sin(TAU * t) * 0.3 * _chew_side + bell * 0.7 * _chew_side)

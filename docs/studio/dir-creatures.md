@@ -18,7 +18,7 @@ Historique : [archives/dir-creatures-2212.md](archives/dir-creatures-2212.md).
 
 | Quoi | Commit | Preuve | Manque |
 |---|---|---|---|
-| Manger et boire (spec 015, lot 3) | `bdde1a0`, `7f22e87` | tests Rust, clippy, `HEADLESS-CHECK: PASS`, `SHORE-CHECK: PASS`, film et planche regardés | **non branché** : demande écrite chez `dir-jeu` ; DLL (P24) ; `juge` en cours ; échasses : cuisse à plat pour la chair, allure d'araignée |
+| Manger et boire (spec 015, lot 3) | `bdde1a0`, `7f22e87` | tests Rust, clippy, `HEADLESS-CHECK: PASS`, `SHORE-CHECK: PASS`, film regardé, `juge` : accepté à la 2e itération (quadrupède 8,5, échasses 7,5, dalle 7) | **non branché** : demande écrite chez `dir-jeu` ; DLL (P24) ; jamais vu de derrière à la caméra de jeu ; détails : tête de la dalle qui ne hoche pas en buvant, mastication peu visible de loin, cuisse des échasses à plat pour la chair |
 | Rayons du sol partis de plus haut | `7b7a5eb` | banc de pentes de 30 à 65°, 8 corps : joueur 1 593 images sur le plan d'eau avant, 0 après | DLL (P24) ; jamais vu sur une vraie pente de la rive ; saut vers le haut d'une pente : chez `dir-technique` (`walker.rs`) ; 1 à 3 images dessous sur une marche brusque pour quatre corps |
 | Choix de squelette et de chair, D1 (décision 96) | `bece3f5`, pont `30fa712` | tests Rust, 1 024 combinaisons valides par famille ; planches regardées | **non branché** : prix et boutons (`dir-jeu`) |
 
@@ -31,7 +31,7 @@ Historique : [archives/dir-creatures-2212.md](archives/dir-creatures-2212.md).
 
 ### Reste à faire, dans l'ordre
 
-1. Lot 3 : verdict du `juge`, puis image dans le jeu une fois branché.
+1. Lot 3 : image dans le jeu, de derrière, une fois branché et la DLL posée.
 2. D2 et D5 (en cours), puis D3 appuis et D4 jambes.
 3. Ailes dressées à la verticale (cause trouvée : couchées le long du dos, elles suivent le corps qui s'incline comme la pente, 73° sur 65°) qui barrent l'écran contre une pente très raide : `out/essaim/dir-jeu/preuve-images/camera-pente.png`, à rejouer par `run.sh` du même dossier (vue « pente »). Le joueur y a été posé par un outil : à confirmer en jeu d'abord.
 4. Squelette d'abord : D3 bipède ou quadrupède, D4 jambes, D6 pose libre des yeux et de la bouche. Pour D2 : façonner, poser yeux et bouche, puis changer la queue (elle est rangée avant la tête, ses os décalent les indices) ; octets 16 et 17 de `TrameChoices`.
@@ -42,7 +42,7 @@ Historique : [archives/dir-creatures-2212.md](archives/dir-creatures-2212.md).
 ### À regarder (bancs, 1152×648 pour les films, pas des images du jeu)
 
 - Pattes au repos : `out/essaim/dir-creatures/lot-015-1/repos.avi`, `planche-repos.jpg`.
-- Manger et boire : `out/essaim/dir-creatures/lot-repas/repas.avi`, `planche.png`, `echasses-boivent.png`, `dalle-prise.png`.
+- Manger et boire : `out/essaim/dir-creatures/lot-repas/iter-2/repas.avi`, `planche-boire.png` ; `lot-repas/planche.png`, `echasses-boivent.png`, `dalle-prise.png`.
 - Tailles, pattes, muscles, corpulence : `out/essaim/dir-creatures/lot-d1d2/planche-d1-*.png` (quatre familles).
 
 ### Leçons de la nuit

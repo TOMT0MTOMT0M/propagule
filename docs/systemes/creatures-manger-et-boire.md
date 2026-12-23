@@ -27,6 +27,8 @@ Spec 015, lot 3. Références : `docs/references/manger-et-boire.md`. La pose (b
 | Contact | 3 cm, ou 2 % de la hauteur de hanche |
 | Lapement | 4,6 × M^-0,18 Hz, borné 1,5 à 5 (M en kg) |
 | Mastication | 1,2 × (M/500)^-0,2 Hz, borné 0,7 à 5 |
+| Hochement en buvant | 5 % de la hanche à chaque coup de langue, bouche visée 1 cm sous la surface, gorgée à chaque coup |
+| Remontée | 1,05 × √trajet de la descente, au moins 0,31 × M^0,17 s |
 | Descente | 1,0 × √distance (m) en s, borné 0,45 à 1,8 |
 | Traction | 0,32 s, 7 % de la hanche ; chair : 0,9 s, 14 %, secousse amortie |
 | Mastications par bouchée | tendre 2 à 4, dur 5 à 8, chair 2 à 3 |

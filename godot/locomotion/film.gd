@@ -244,7 +244,7 @@ func _lay(creature: Creature, kind: StringName, place: String) -> void:
 		_puddle.position = spot + Vector3.UP * 0.012
 		_puddle.scale = Vector3(1.0, 1.0, 1.0) * hip * 0.35
 		_puddle.scale.y = 1.0
-		_meal_spot = spot + Vector3.UP * 0.025
+		_meal_spot = spot + Vector3.UP * 0.022
 	else:
 		_food.mesh = _grow_food(kind, high)
 		_food.position = spot
