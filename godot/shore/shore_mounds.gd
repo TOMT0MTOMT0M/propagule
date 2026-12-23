@@ -93,6 +93,8 @@ func dug_now() -> void:
 			_tuber.position = _ground(places[i])
 			_base = _tuber.position.y
 			_tuber.show()
+			_shore._ambience.unearth(_shore.player.motor.mass)
+			_shore._contact.note(&"unearth", _shore._time)
 			_out = TUBER_SECONDS
 			_dirt.position = _tuber.position
 			_dirt.restart()
@@ -122,7 +124,8 @@ func _process(delta: float) -> void:
 		_thud -= delta
 		if _thud <= 0.0:
 			_thud = 0.35
-			_shore._ambience.footstep("boue", _shore.player.motor.mass)
+			_shore._ambience.dig(0.4 + 0.6 * part, _shore.player.motor.mass)
+			_shore._contact.note(&"dig", 0.4 + 0.6 * part)
 	elif part <= 0.0:
 		_busy = -1
 

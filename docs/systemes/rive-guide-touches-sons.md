@@ -28,7 +28,7 @@
 ## Limites et non vérifié
 
 - Pilote automatique seulement. Sons jamais écoutés. Manette non essayée.
-- Herbe haute et sons de surface : pas tous branchés.
+- Branchés depuis : point de pose des pas (une patte qui tressaute sur place ne resonne pas ; pas d'indice de patte, `footfall` ne le dit pas), déterrer (`dig`, `unearth`, coup de dents une seconde après), fuite des petites bêtes (`scurry`, placée gauche-droite), choc et raclement contre un obstacle (`bump`, `scrape`, à terre seulement ; de face, rien ne racle).
 - La rive a son propre moteur de guide, distinct de `game/guide.gd`.
 - `gdlint` signale `shore_stage.gd` (plus de 1000 lignes).
 - Captures : `out/essaim/dir-jeu-rive/`.

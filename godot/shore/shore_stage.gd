@@ -43,6 +43,7 @@ const OrphanDrive := preload("res://shore/orphan_drive.gd")
 const ShoreGrass := preload("res://shore/shore_grass.gd")
 const Critters := preload("res://shore/shore_critters.gd")
 const Mounds := preload("res://shore/shore_mounds.gd")
+const Contact := preload("res://shore/shore_contact.gd")
 const ShorePlaces := preload("res://shore/shore_places.gd")
 ## Avec `--haste`, combien de secondes attendre la chasseuse avant d'abréger le jour quand même.
 const HASTE_PATIENCE := 100.0
@@ -68,6 +69,8 @@ const HEIR_SIZES: Array[float] = [1.0, 0.44, 0.42, 0.62]
 const HUNTER_SIZE := 0.52
 ## Somme des tailles d'organites de la cellule de départ (`presets::player`), en 255es.
 const CHOKE_EVERY := 2.0
+## Secondes entre le tubercule sorti de terre et le premier coup de dents.
+const CHEW_AFTER_DIG := 1.0
 const SUNRISE_SECONDS := 7.0
 const STARTING := {"beater": 152.0, "retort": 94.0, "garner": 72.0, "ember": 54.0}
 ## Ordre des sortes d'organites (`OrganelleKind`).
@@ -193,6 +196,7 @@ var _meal: ShoreMeal
 var _watch: ShoreSenses
 var _critters: Critters
 var _mounds: Mounds
+var _contact := Contact.new()
 ## La journée ouverte a-t-elle des mottes ? Pas une nuit commencée avant elles.
 var _mounded := false
 ## Données du matin, gardées entre deux étapes du chargement.
@@ -205,6 +209,7 @@ func _ready() -> void:
 	Controls.ensure()
 	Bindings.apply()
 	_day = int(state.get("day", 1))
+	_contact.trace = options.has("trace-senses")
 	if options.has("flight"):
 		_pilot = FlightPilot.new()
 	elif options.has("autoplay"):
@@ -829,7 +834,11 @@ func _advance(delta: float) -> void:
 			_young[i].rig.look_target = land.walker.camera.global_position
 			_young[i].advance(delta)
 	if not _finished:
+		var grass := _grass_around()
+		_sim.look(player.motor.forward(), grass)
 		now = _sim.tick(_senses(), delta)
+		_contact.note(&"grass", grass)
+		_contact.tally(_time, "mood %d" % now["mood"])
 		for event: Dictionary in _sim.events():
 			_hear(event)
 	_nest(delta)
@@ -855,6 +864,14 @@ func _advance(delta: float) -> void:
 			_sim.force_hour(0.8)
 		elif now["sheltered"] and now["hour"] < 0.97:
 			_sim.force_hour(0.97)
+
+
+## L'herbe qui entoure le corps, pour la règle : rien en vol ni dans l'eau.
+func _grass_around() -> float:
+	var able := player.motor
+	if able.air == Creature.Motor.Air.FLIGHT or able.swimming or able.under:
+		return 0.0
+	return Contact.grass_height(land, able.position)
 
 
 func _senses() -> Dictionary:
@@ -1016,6 +1033,12 @@ func _carry(body: Creature, delta: float) -> void:
 		clear = at.clamp(-Vector2.ONE * limit, Vector2.ONE * limit)
 	if clear != at:
 		body.body.shift_to(clear)
+	if body == player:
+		var able := player.motor
+		if able.air == Creature.Motor.Air.GROUND and not able.swimming:
+			_contact.rub(_ambience, at, clear, able.forward(), able.speed, able.mass, delta)
+		else:
+			_contact.lift()
 	if body.motor.flying:
 		_meet_trees(body, delta)
 		_gusts(body)
@@ -1168,7 +1191,9 @@ func _on_step(at: Vector3, _normal: Vector3, yaw: float, radius: float, body: Cr
 			surface = "boue"
 	var away := 0.0 if body == player else flat.distance_to(player.motor.position)
 	if away < 25.0:
-		_ambience.footstep(surface, body.motor.mass / (1.0 + away * 0.4))
+		# Le point de pose : une patte qui tressaute sur place ne resonne pas.
+		_ambience.footstep(surface, body.motor.mass / (1.0 + away * 0.4), -1.0, -1, at)
+		_contact.note(&"step", away)
 
 
 ## Le moteur de traces du paysage est-il là ?
@@ -1320,7 +1345,10 @@ func _hear(event: Dictionary) -> void:
 			_meal.heard(int(event["detail"]))
 			shot_wanted.emit("08-manger", 0.1)
 		ShoreSim.DUG:
-			_ambience.chew(&"tendre")
+			# Le tubercule sort d'abord (`unearth`), on le croque ensuite. Le relais meurt avec la scène.
+			var later := create_tween()
+			later.tween_interval(CHEW_AFTER_DIG)
+			later.tween_callback(_chew_dug)
 			_mounds.dug_now()
 			_say("dug")
 			shot_wanted.emit("08-creuser", 0.3)
@@ -1389,6 +1417,11 @@ func _hear(event: Dictionary) -> void:
 			_finish(-1)
 	if options.has("autoplay"):
 		print("SHORE: %5.1f s  event %d %d" % [_time, event["type"], event["detail"]])
+
+
+func _chew_dug() -> void:
+	_ambience.chew(&"tendre")
+	_contact.note(&"chew_dug", _time)
 
 
 func _cry_of(kind: int, emotion: String) -> void:

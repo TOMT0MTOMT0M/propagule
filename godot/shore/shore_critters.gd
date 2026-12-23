@@ -20,6 +20,8 @@ const PACKET := 4
 const FLEE_SECONDS := 1.6
 const HOP_SECONDS := 0.32
 const FLEE_SPEED: Array[float] = [2.6, 3.4]
+## Taille entendue de la fuite (0 minuscule, 1 lapin) : le sauteur, puis le fileur.
+const SCURRY_SIZE: Array[float] = [0.5, 0.25]
 ## La Coureuse les dérange aussi (m).
 const HUNTER_REACH := 5.0
 
@@ -183,6 +185,17 @@ func _startle(i: int, from: Vector2) -> void:
 	if not _flushed:
 		_flushed = true
 		print("SHORE: critters flushed")
+	_scurry(i)
+
+
+## La fuite s'entend, du côté où elle part vue de la caméra.
+func _scurry(i: int) -> void:
+	var cam: Camera3D = _shore.land.walker.camera
+	var side := cam.to_local(Vector3(_at[i].x, cam.global_position.y, _at[i].y))
+	var far := _at[i].distance_to(_shore.player.motor.position)
+	var pan := side.x / maxf(side.length(), 0.1)
+	_shore._ambience.scurry(far, pan, SCURRY_SIZE[_kind[i]])
+	_shore._contact.note(&"scurry", pan)
 
 
 func _flee(i: int, delta: float) -> void:

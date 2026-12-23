@@ -20,6 +20,17 @@ Ce que les choix de la Trame (régime, bouche, yeux) changent sur la rive, et o�
 
 Elle entend (4 m immobile, 8 m au pas, 14 m au trot, 25 m en courant, 2 m baissé) et elle voit : 16 m de jour, 7 m de nuit, moitié moins pour un corps baissé. Sorties du joueur : un couvert, l'eau (sous la surface, ou profonde), le gîte, se baisser dans l'herbe haute, ne pas rester là où elle l'a vu. Piste perdue : elle se replie.
 
+## L'herbe autour du corps (`godot/shore/shore_contact.gd`)
+
+Avant chaque `tick`, la rive dit `ShoreSim.look(cap, herbe)` : le cap du corps et la hauteur de l'herbe sous lui, en mètres, avec les poids et la vigueur de `grass.gdshader` (grands brins : 0,34 m fois la vigueur du lieu ; roseaux : 0,95 m ; clairières, neige et site compris). Zéro dans l'eau, en vol, sur la roche, sous plus de 6 cm de neige, dans un pré clairsemé. La règle s'en sert deux fois :
+
+- **Se cacher** (`shore.rs`, `hidden`) : baissé dans au moins 0,30 m d'herbe, le corps est invisible à la Coureuse. Ne demande pas de corps composé. Seuil fixe : la taille du corps n'y entre pas.
+- **Voir** (`build.rs`, `sees`) : si l'œil est plus bas que l'herbe, le joueur ne voit pas la Coureuse au-delà de 12 m. N'agit qu'avec un corps composé (`set_build`, posé par `TramePassage.apply` après la Trame).
+
+Autour du départ (graine 7, bas-fonds, carré de 80 m) : 35 % sans herbe, 20 % sous 0,30 m, 43 % de 0,30 à 0,60 m, 2 % au-delà. Corps baissé à 6 m d'une chasseuse, 90 s de règle : avec 0,34 m elle ne l'a jamais repéré ; à découvert elle avertit et charge.
+
+`--trace-senses` écrit dans le journal la hauteur dite et le compte des sons branchés (`SENSES:`), toutes les 10 s.
+
 ## Limites connues
 
 - La vue de la Coureuse n'est dans le jeu qu'après reconstruction de la DLL du pont (`docs/studio/pont.md`).
