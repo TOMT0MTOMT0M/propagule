@@ -10,7 +10,8 @@
 //! Fonctions pures : même graine, mêmes octets. Toutes les constantes sont à régler.
 
 use crate::families;
-use crate::fronts::{sprouts, Front, MAST, MAST_EYES, STALK};
+pub use crate::fronts::Front;
+use crate::fronts::{sprouts, MAST, MAST_EYES, STALK};
 use crate::samples::{muscle, rebuilt, Build, Draft};
 use creature_core::capabilities::Flight;
 use creature_core::tissue::{Claws, Foot, Joint, Organ, OrganKind, Veil, VeilKind};
@@ -43,6 +44,9 @@ const RUNNER_WINDOW: u64 = 900;
 const LEAST_SOAR_PM: u64 = 5_000;
 /// Envergure d'un Aplomb : il doit passer entre les arbres de la rive.
 const WIDEST_SKY_MM: i32 = 5_600;
+
+/// Corne d'une pointe, en mm : elle dit aussi qu'un lobe est une pointe ([`crate::species`]).
+pub(crate) const SPIKE_HORN_MM: u8 = 3;
 
 const AXIS: SegmentKind = SegmentKind::Axis;
 const LIMB: SegmentKind = SegmentKind::Limb;
@@ -181,7 +185,7 @@ impl SpeciesTraits {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Trunk {
+pub enum Trunk {
     /// Goutte, ventre devant ou derrière.
     Drop,
     /// Dalle à lobes.
@@ -205,7 +209,7 @@ enum Accent {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Posture {
+pub enum Posture {
     // Port dressé.
     Zigzag,
     Pillar,
@@ -246,7 +250,7 @@ impl Posture {
         }
     }
 
-    fn upright(self) -> bool {
+    pub fn is_upright(self) -> bool {
         matches!(self, Self::Zigzag | Self::Pillar | Self::Stilt)
     }
 }
@@ -391,7 +395,7 @@ impl Face {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tail {
+pub enum Tail {
     None,
     Short,
     Long,
@@ -509,6 +513,74 @@ impl Rig {
     }
 }
 
+/// Bras armés d'une espèce du monde : ils ne portent pas le corps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arms {
+    /// Une main à trois doigts griffus.
+    Hands,
+    /// Un seul long crochet, replié devant le corps.
+    Hooks,
+}
+
+/// L'organe de plus d'une espèce plus avancée.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Extra {
+    /// Deux longues antennes.
+    Feelers,
+    /// Deux sacs à air gonflés sur le dos.
+    Sacs,
+}
+
+/// Ce qu'une espèce du monde porte et qui se voit de loin ([`crate::species`]). La faune de la
+/// rive n'en a pas.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Gear {
+    pub arms: Option<Arms>,
+    /// Paires de pointes de corne sur le dos, et leur longueur en % du rayon de référence.
+    pub spikes: i32,
+    pub spike_long: i32,
+    pub extra: Option<Extra>,
+}
+
+/// Ce que le milieu change au même plan de corps ([`crate::species`]), en % de l'ordinaire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Fit {
+    /// Rayon du tronc, à membres égaux.
+    pub fat: i32,
+    pub stretch: i32,
+    /// Pattes, cou, trompe, pédoncules, queue, antennes, bras.
+    pub limbs: i32,
+    /// Bornes de la garde au sol, en % du rayon de référence.
+    pub clearance: (i32, i32),
+    /// Largeur des pieds.
+    pub sole: i32,
+    /// Palmure des pieds, en % du rayon de référence. 0 : aucune.
+    pub web: i32,
+    /// Queue en lame, ou nageoires de côté si le corps ne porte pas de queue.
+    pub swims: bool,
+}
+
+impl Default for Fit {
+    fn default() -> Self {
+        Self {
+            fat: 100,
+            stretch: 100,
+            limbs: 100,
+            clearance: (16, 1_000),
+            sole: 100,
+            web: 0,
+            swims: false,
+        }
+    }
+}
+
+impl Fit {
+    /// Une longueur qui ne suit le milieu qu'à moitié.
+    fn half(&self) -> i32 {
+        (100 + self.limbs) / 2
+    }
+}
+
 /// Rôle d'une paire de membres qui ne porte pas le corps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Limbs {
@@ -548,6 +620,8 @@ struct Sketch {
     organs: Vec<OrganKind>,
     organ_size: i32,
     fast: i32,
+    gear: Gear,
+    fit: Fit,
 }
 
 /// Ce que l'on demande au corps.
@@ -557,7 +631,7 @@ enum Role {
     Species(SpeciesTraits),
 }
 
-fn pick<T: Copy>(rng: &mut SplitMix64, from: &[T]) -> T {
+pub(crate) fn pick<T: Copy>(rng: &mut SplitMix64, from: &[T]) -> T {
     from[rng.range(0, from.len() as i32 - 1) as usize]
 }
 
@@ -752,12 +826,14 @@ impl Sketch {
             organs,
             organ_size: rng.range(28, 72),
             fast: 60 + tempo * 5,
+            gear: Gear::default(),
+            fit: Fit::default(),
         }
     }
 
     /// Proportions qu'on a déjà vues dans un musée ou un pré, ou illisibles.
     fn familiar(&self) -> bool {
-        let standing = self.posture.upright();
+        let standing = self.posture.is_upright();
         // Un corps qu'aucun animal ne porte : lui seul garde le droit au petit nombre de pattes.
         let odd = matches!(self.trunk, Trunk::Column | Trunk::Yoke);
         // Au bout d'un lobe, plus de trois pattes font une grappe.
@@ -765,6 +841,10 @@ impl Sketch {
             return true;
         }
         let level = matches!(self.tail, Tail::Blade | Tail::Short) && self.tail_rise < 350;
+        // Deux jambes ou moins et deux bras : trop près de nous.
+        if self.stance < 2 && self.gear.arms.is_some() {
+            return true;
+        }
         match self.stance {
             // Sans patte et dressé : un oiseau de banquise.
             0 => self.trunk == Trunk::Column,
@@ -780,6 +860,20 @@ impl Sketch {
             3 | 4 => self.posture == Posture::Arched && self.trunk == Trunk::Drop,
             _ => false,
         }
+    }
+
+    /// Le corps réglé d'une espèce, s'il tient debout et sert à quelque chose.
+    fn settled(&self, t: &Tuning) -> Option<Recipe> {
+        if self.familiar() {
+            return None;
+        }
+        let recipe = self.body()?.finish(t).ok()?;
+        let (body, c) = (Body::of(&recipe), Capabilities::of(&recipe));
+        // Les pattes dessinées portent toutes, et des voiles servent à quelque chose.
+        let steady = c.ground.legs == 2 * self.stance as u32;
+        let veils = self.others.contains(&Limbs::Veil);
+        let lifts = c.flight.mode != Flight::None;
+        (steady && (lifts || !veils) && viable(&body, &c, t.mass_g)).then_some(recipe)
     }
 
     fn body(&self) -> Option<Model> {
@@ -872,6 +966,7 @@ impl<'a> Builder<'a> {
             }
         }
         self.organs();
+        self.gear();
         self.legs()?;
         let recipe = Recipe::with_parts(self.d.segments, self.parts, Some(self.s.diet)).ok()?;
         // La tête que la peau et les sens choisiraient doit être la nôtre.
@@ -946,7 +1041,9 @@ impl<'a> Builder<'a> {
             ],
         };
         let front = bones.len() - 1;
+        let fat = self.s.fit.fat;
         for (k, (way, length, radii)) in bones.into_iter().enumerate() {
+            let radii = (radii.0 * fat / 100, radii.1 * fat / 100);
             // Le bout avant reste trapu : une tête longue prendrait une mâchoire.
             let length = if k == front {
                 length
@@ -966,13 +1063,23 @@ impl<'a> Builder<'a> {
             Trunk::Slab => {
                 for along in [180, 500, 800] {
                     let reach = 130 - (along - 500i32).abs() / 10;
-                    self.lobe(self.slot(along), [1_000, 40, 0], reach, (70, 34));
+                    self.lobe(
+                        self.slot(along),
+                        [1_000, 40, 0],
+                        reach,
+                        (70 * fat / 100, 34 * fat / 100),
+                    );
                 }
             }
             Trunk::Yoke => {
                 let up = 60 + self.s.rise.max(0);
                 let reach = 190 + self.s.spread / 5;
-                self.lobe = Some(self.lobe(self.slot(500), [1_000, up, 0], reach, (78, 46)));
+                self.lobe = Some(self.lobe(
+                    self.slot(500),
+                    [1_000, up, 0],
+                    reach,
+                    (78 * fat / 100, 46 * fat / 100),
+                ));
             }
             _ => {}
         }
@@ -1038,7 +1145,10 @@ impl<'a> Builder<'a> {
         let girth = (face.radius * 80 / 100).min(70);
         for k in 0..face.neck {
             let way = [0, face.neck_rise * (3 - k) / 3, 1_000];
-            at = (self.axis(at, way, 62, (girth, girth)), 255);
+            at = (
+                self.axis(at, way, 62 * self.s.fit.limbs / 100, (girth, girth)),
+                255,
+            );
         }
         let r = face.radius;
         let way = [0, face.rise, 1_000];
@@ -1060,7 +1170,10 @@ impl<'a> Builder<'a> {
         for k in 0..links {
             let next = (girth * 78 / 100).max(16);
             let way = [0, -drop * (k + 1) / links, 1_000 - 500 * k / links];
-            at = (self.axis(at, way, 52, (girth, next)), 255);
+            at = (
+                self.axis(at, way, 52 * self.s.fit.limbs / 100, (girth, next)),
+                255,
+            );
             girth = next;
         }
         let flare = girth * 150 / 100;
@@ -1070,8 +1183,8 @@ impl<'a> Builder<'a> {
     fn tail(&mut self) {
         let (count, length, thick) = match self.s.tail {
             Tail::None => return,
-            Tail::Short => (2, 55, 44),
-            Tail::Long => (7, 82, 42),
+            Tail::Short => (2, 55 * self.s.fit.limbs / 100, 44),
+            Tail::Long => (7, 82 * self.s.fit.limbs / 100, 42),
             Tail::Blade => (self.s.fin.0, 95, 46),
         };
         let mut at = (
@@ -1189,7 +1302,7 @@ impl<'a> Builder<'a> {
         {
             let k = k as i32;
             let radii = (self.radius(13 - 3 * k), self.radius(10 - 3 * k));
-            let length = self.mm(105);
+            let length = self.mm(105 * self.s.fit.limbs / 100);
             let i = self.d.add(LIMB, at, *way, length, radii);
             let s = &mut self.d.segments[i];
             s.mirrored = k == 0;
@@ -1213,6 +1326,100 @@ impl<'a> Builder<'a> {
                 size: self.s.organ_size as u8,
             });
         }
+    }
+
+    fn gear(&mut self) {
+        let gear = self.s.gear;
+        let column = self.s.trunk == Trunk::Column;
+        // Un tronc gras ne noie ni les pointes ni les sacs.
+        let fat = self.s.fit.fat;
+        for k in 0..gear.spikes {
+            let on = self.slot(140 + 700 * k / (gear.spikes - 1).max(1));
+            // Dressées sur le dos ; sur une colonne, le dos est derrière.
+            let way = if column {
+                [480, 300, -1_000]
+            } else {
+                [420, 1_000, -380]
+            };
+            // Plus longues au milieu.
+            let middle = (2 * k - (gear.spikes - 1)).abs() * 30 / gear.spikes;
+            let i = self.lobe(
+                on,
+                way,
+                92 * fat / 100 + gear.spike_long * (100 - middle) / 100,
+                (24, 3),
+            );
+            self.d.segments[i].tissue.armor_mm = SPIKE_HORN_MM;
+        }
+        if gear.extra == Some(Extra::Sacs) {
+            let on = self.slot(if column { 620 } else { 420 });
+            let way = if column {
+                [800, 250, -1_000]
+            } else {
+                [800, 1_000, -200]
+            };
+            let i = self.lobe(on, way, 105 * fat / 100, (44, 62));
+            self.d.segments[i].tissue.organ = Some(Organ {
+                kind: OrganKind::GasSac,
+                size: 190,
+            });
+        }
+        if let Some(arms) = gear.arms {
+            self.arms(arms);
+        }
+    }
+
+    /// Une paire de bras portés devant le corps, au-dessus du sol.
+    fn arms(&mut self, arms: Arms) {
+        let on = self.slot(if self.s.trunk == Trunk::Arch {
+            760
+        } else {
+            860
+        });
+        let hands: &[([i32; 3], i32, (i32, i32))] = &[
+            ([1_000, 150, 250], 88, (46, 40)),
+            ([760, 420, 1_000], 105, (40, 29)),
+            ([-120, -260, 1_000], 105, (30, 24)),
+            ([-160, 60, 1_000], 44, (27, 30)),
+        ];
+        let hooks: &[([i32; 3], i32, (i32, i32))] = &[
+            ([1_000, 150, 250], 88, (46, 38)),
+            ([700, 900, 700], 110, (38, 28)),
+            ([-60, 250, 1_000], 120, (28, 20)),
+            ([-160, -900, 760], 130, (21, 3)),
+        ];
+        let bones = match arms {
+            Arms::Hands => hands,
+            Arms::Hooks => hooks,
+        };
+        let mut at = on;
+        for (k, (way, length, radii)) in bones.iter().enumerate() {
+            let radii = (self.radius(radii.0), self.radius(radii.1));
+            let part = if k == 0 {
+                self.s.fit.fat
+            } else {
+                self.s.fit.half()
+            };
+            let length = self.mm(*length * part / 100);
+            let i = self.d.add(LIMB, at, *way, length, radii);
+            let s = &mut self.d.segments[i];
+            s.mirrored = k == 0;
+            s.tissue.joint = [Joint::Fused, Joint::Ball, Joint::Hinge, Joint::Hinge][k];
+            s.tissue.push = muscle(70, 90, 150, 60);
+            s.tissue.pull = muscle(60, 90, 150, 60);
+            at = (i, 255);
+        }
+        // Les longueurs du gène sont celles que la peau dessine au bout du bras.
+        let (count, length, width) = match arms {
+            Arms::Hands => (3, 24, 12),
+            Arms::Hooks => (1, 120, 30),
+        };
+        self.d.segments[at.0].tissue.claws = Some(Claws {
+            count,
+            length_mm: (self.s.girth * length / 100).min(255) as u8,
+            width_mm: (self.s.girth * width / 100).max(2) as u8,
+            curve: 130,
+        });
     }
 
     /// Centre de masse approché, en Z : l'axe et les lobes.
@@ -1316,7 +1523,7 @@ impl<'a> Builder<'a> {
             at = (i, 255);
         }
         let bones = self.s.posture.bones(way, flip);
-        let sole = self.radius(thigh * 3 / 10);
+        let sole = self.radius(thigh * 3 * self.s.fit.sole / 1_000);
         let drop = self.point(at)[1] - ground - i32::from(sole);
         // Descente de la patte pour une longueur de 100, en 1/1024.
         let fall: i64 = (bones.iter())
@@ -1346,11 +1553,19 @@ impl<'a> Builder<'a> {
             at = (i, 255);
         }
         let toe = (drop / 8).clamp(self.s.girth * 30 / 100, self.s.girth * 90 / 100);
-        let out = if self.s.posture.upright() { 80 } else { 600 };
+        let out = if self.s.posture.is_upright() { 80 } else { 600 };
         let radii = (self.radius(taper(last) * 11 / 10), sole);
         let foot = self
             .d
             .add(LIMB, at, [out, -60, 1_000], toe.max(20) as u16, radii);
+        if self.s.fit.web > 0 {
+            let wide = self.s.girth * self.s.fit.web / 100;
+            self.d.segments[foot].tissue.veil = Some(Veil {
+                kind: VeilKind::Web,
+                width_start: (wide / 3) as u16,
+                width_end: wide as u16,
+            });
+        }
         let grown = self.s.girth;
         self.d.segments[foot].tissue.claws = Some(Claws {
             count: 2 + (self.s.thigh % 3) as u8,
@@ -1388,8 +1603,18 @@ struct Tuning {
     armor_pm: u32,
 }
 
+impl Tuning {
+    fn of(traits: &SpeciesTraits) -> Self {
+        Self {
+            mass_g: traits.mass_g(),
+            drive: 120 + i32::from(traits.speed.min(63)) * 13,
+            armor_pm: u32::from(traits.defence.min(63)).saturating_sub(16) * 3,
+        }
+    }
+}
+
 /// Plus petite racine cubique entière de `value · 10^9 / by`, soit l'échelle en millièmes.
-fn cube_scale(value: u64, by: u64) -> u32 {
+pub(crate) fn cube_scale(value: u64, by: u64) -> u32 {
     let wanted = u128::from(value) * 1_000_000_000 / u128::from(by.max(1));
     let (mut lo, mut hi) = (1u32, 100_000u32);
     while lo < hi {
@@ -1613,26 +1838,11 @@ pub fn species_body(traits: &SpeciesTraits, seed: u64) -> Recipe {
 /// Comme [`species_body`], avec le nombre d'essais rejetés ; [`TRIES`] : c'est le repli.
 pub fn species_drawn(traits: &SpeciesTraits, seed: u64) -> (Recipe, u32) {
     let mut rng = SplitMix64::new(seed ^ 0x5BEC_1E50);
-    let t = Tuning {
-        mass_g: traits.mass_g(),
-        drive: 120 + i32::from(traits.speed.min(63)) * 13,
-        armor_pm: u32::from(traits.defence.min(63)).saturating_sub(16) * 3,
-    };
+    let t = Tuning::of(traits);
     for failed in 0..TRIES {
         let turn = if failed < HELD { seed } else { rng.next_u64() };
         let sketch = Sketch::draw(&mut rng, Role::Species(*traits), 100, turn);
-        if sketch.familiar() {
-            continue;
-        }
-        let Some(recipe) = sketch.body().and_then(|m| m.finish(&t).ok()) else {
-            continue;
-        };
-        let (body, c) = (Body::of(&recipe), Capabilities::of(&recipe));
-        // Les pattes dessinées portent toutes, et des voiles servent à quelque chose.
-        let steady = c.ground.legs == 2 * sketch.stance as u32;
-        let veils = sketch.others.contains(&Limbs::Veil);
-        let lifts = c.flight.mode != Flight::None;
-        if steady && (lifts || !veils) && viable(&body, &c, t.mass_g) {
+        if let Some(recipe) = sketch.settled(&t) {
             return (recipe, failed);
         }
     }
@@ -1642,12 +1852,145 @@ pub fn species_drawn(traits: &SpeciesTraits, seed: u64) -> (Recipe, u32) {
     (recipe, TRIES)
 }
 
+/// Un corps d'espèce du monde, et le plan dont il sort.
+#[derive(Clone, Debug)]
+pub(crate) struct Drawn {
+    pub recipe: Recipe,
+    pub trunk: Trunk,
+    pub front: Front,
+    pub posture: Posture,
+    pub tail: Tail,
+    /// Paires de voiles.
+    pub veils: u32,
+}
+
+/// Le plan d'une espèce du monde, dû à sa graine seule : le milieu le transforme ensuite.
+#[derive(Clone, Debug)]
+pub(crate) struct Identity(Sketch);
+
+/// Le plan que cette graine essaie en premier, et garde presque toujours : bien moins cher que
+/// [`identity`], pour sauter une graine dont le plan est déjà pris.
+pub(crate) fn first_plan(traits: &SpeciesTraits, seed: u64) -> (Trunk, Front) {
+    let mut rng = SplitMix64::new(seed ^ 0x5BEC_1E50);
+    let sketch = Sketch::draw(&mut rng, Role::Species(*traits), 100, seed);
+    (sketch.trunk, sketch.face.front)
+}
+
+/// Le plan de cette graine ; `mass_g` : masse d'essai. `modest` : peu d'yeux et une petite bouche.
+/// Aucun repli : `None` si aucun essai ne tient.
+pub(crate) fn identity(
+    traits: &SpeciesTraits,
+    mass_g: u64,
+    gear: Gear,
+    modest: bool,
+    seed: u64,
+) -> Option<Identity> {
+    let mut rng = SplitMix64::new(seed ^ 0x5BEC_1E50);
+    let t = Tuning {
+        mass_g,
+        armor_pm: 0,
+        ..Tuning::of(traits)
+    };
+    (0..TRIES).find_map(|failed| {
+        let turn = if failed < HELD { seed } else { rng.next_u64() };
+        let mut sketch = Sketch::draw(&mut rng, Role::Species(*traits), 100, turn);
+        sketch.gear = gear;
+        // Les antennes et les sacs sont la marque d'une espèce plus avancée.
+        sketch.others.retain(|l| *l != Limbs::Feeler);
+        if gear.extra == Some(Extra::Feelers) {
+            sketch.others.push(Limbs::Feeler);
+        }
+        if modest {
+            sketch.face.looks.truncate(2);
+            sketch.organs.truncate(1);
+            sketch.face.mouth.1 = sketch.face.mouth.1 * 3 / 4;
+        }
+        sketch.settled(&t)?;
+        Some(Identity(sketch))
+    })
+}
+
+impl Identity {
+    pub(crate) fn plan(&self) -> (Trunk, Front) {
+        (self.0.trunk, self.0.face.front)
+    }
+
+    pub(crate) fn is_winged(&self) -> bool {
+        !self.0.veils.is_empty()
+    }
+
+    /// Garde au sol dans ce milieu, en % du rayon de référence : jamais hors de sa plage.
+    pub(crate) fn clearance(&self, fit: &Fit, nudge: i32) -> i32 {
+        let (low, high) = fit.clearance;
+        (self.0.clearance * fit.limbs / 100 * nudge / 100).clamp(low, high)
+    }
+
+    /// Le même plan dans son milieu, à cette masse. `nudge` : petit écart de port, en %, d'un essai
+    /// à l'autre. `None` si le corps ne tient pas.
+    pub(crate) fn adapted(
+        &self,
+        traits: &SpeciesTraits,
+        (mass_g, armor_pm): (u64, u32),
+        gear: Gear,
+        fit: Fit,
+        nudge: [i32; 3],
+    ) -> Option<Drawn> {
+        let mut sketch = self.0.clone();
+        (sketch.gear, sketch.fit) = (gear, fit);
+        sketch.clearance = self.clearance(&fit, nudge[0]);
+        sketch.spread = sketch.spread * nudge[1] / 100;
+        // Une patte longue est fine, une patte courte est forte.
+        sketch.thigh = sketch.thigh * (400 - fit.limbs) / 300 * nudge[2] / 100;
+        sketch.stretch = sketch.stretch * fit.stretch / 100;
+        sketch.face.stalk.1 = sketch.face.stalk.1 * fit.half() / 100;
+        if fit.sole >= 150 {
+            sketch.foot = Foot::Plantigrade;
+        }
+        if fit.swims {
+            if sketch.stance == 1 {
+                sketch.reversed = true;
+                sketch.others.retain(|l| *l != Limbs::Oar);
+                sketch.others.push(Limbs::Oar);
+            } else {
+                sketch.tail = Tail::Blade;
+                sketch.fin = (4, sketch.fin.1.max(58));
+                sketch.tail_rise = sketch.tail_rise.clamp(350, 500);
+                sketch.tail_curl = -90;
+            }
+        }
+        let t = Tuning {
+            mass_g,
+            armor_pm,
+            ..Tuning::of(traits)
+        };
+        Some(Drawn {
+            recipe: sketch.settled(&t)?,
+            trunk: sketch.trunk,
+            front: sketch.face.front,
+            posture: sketch.posture,
+            tail: sketch.tail,
+            veils: sketch.veils.len() as u32,
+        })
+    }
+}
+
 /// Dessin de la robe.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Motif {
     Spots,
     Bands,
     Mesh,
+}
+
+impl Motif {
+    /// Bornes de `feed_ppm`, `kill_ppm` et `axis_pm` qui donnent ce dessin.
+    pub(crate) fn ranges(self) -> [(i32, i32); 3] {
+        match self {
+            Self::Spots => [(34_000, 36_500), (62_600, 63_400), (1_000, 1_200)],
+            Self::Bands => [(34_000, 38_000), (60_600, 61_500), (2_000, 2_700)],
+            Self::Mesh => [(30_000, 36_000), (59_000, 60_000), (1_000, 1_200)],
+        }
+    }
 }
 
 /// La peau d'une espèce, en entiers : à traduire en `Pattern` et en préréglage de peau.
@@ -1675,7 +2018,7 @@ pub struct Hide {
 const HUES: [(i32, i32); 5] = [(48, 62), (75, 130), (165, 200), (205, 240), (262, 300)];
 
 /// Teinte en degrés, saturation et valeur en %.
-fn rgb(hue: i32, saturation: i32, value: i32) -> [u8; 3] {
+pub(crate) fn rgb(hue: i32, saturation: i32, value: i32) -> [u8; 3] {
     let channel = |shift: i32| {
         let k = (shift * 60 + hue) % 360;
         let dip = k.min(240 - k).clamp(0, 60);
@@ -1700,11 +2043,7 @@ pub fn hide(seed: u64) -> Hide {
     let far = if value > 42 { value - 30 } else { value + 34 };
     let accent = rgb(rng.range(lo, hi), rng.range(20, 60), far);
     let motif = pick(&mut rng, &[Motif::Spots, Motif::Bands, Motif::Mesh]);
-    let (feed, kill, axis) = match motif {
-        Motif::Spots => ((34_000, 36_500), (62_600, 63_400), (1_000, 1_200)),
-        Motif::Bands => ((34_000, 38_000), (60_600, 61_500), (2_000, 2_700)),
-        Motif::Mesh => ((30_000, 36_000), (59_000, 60_000), (1_000, 1_200)),
-    };
+    let [feed, kill, axis] = motif.ranges();
     let mut within = |(lo, hi): (i32, i32)| rng.range(lo, hi) as u32;
     Hide {
         base,

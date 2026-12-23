@@ -1,0 +1,770 @@
+//! Les espèces du monde (spec 018, sections 3 et 4) : vingt corps qu'on ne confond pas.
+//!
+//! Une espèce part de sa graine : celle du monde et son numéro, mélangés par le PRNG ; deux mondes
+//! voisins n'ont donc aucune graine en commun. Elle en tire ses traits, son corps
+//! ([`crate::fauna`]) et sa robe. Le niveau face au joueur (−1, 0 ou +1) et le milieu
+//! viennent de paquets battus par la graine du monde : le numéro ne fixe rien à lui seul. Trop
+//! proche d'une espèce déjà retenue ([`gap`]), elle retire sur une graine dérivée ; après
+//! [`TRIES`] refus, sur une autre lignée de graines. Jamais une espèce trop proche n'est gardée.
+//!
+//! Le milieu ([`Climate`]) transforme ce plan sans le changer : volume du tronc, longueur de ce qui
+//! dépasse, pieds, matière et robe se tirent dans les plages de [`crate::habitat`].
+//!
+//! Le niveau se lit dans le corps : masse, bras armés, pointes, cuirasse, antennes, sacs à air.
+//! [`menace`] ne lit que la recette et [`Capabilities`] ; elle range les trois niveaux sans
+//! chevauchement. Aucun bonus caché.
+//!
+//! Tout en entiers : même graine, mêmes octets. Toutes les constantes sont à régler.
+
+use crate::fauna::{
+    cube_scale, first_plan, identity, pick, rgb, Arms, Extra, Front, Gear, Hide, Motif, Posture,
+    Silhouette, SpeciesTraits, Tail, Trunk, SPIKE_HORN_MM,
+};
+use crate::habitat::Milieu;
+pub use crate::habitat::{Climate, Habitat};
+use creature_core::capabilities::Flight;
+use creature_core::tissue::Joint;
+use creature_core::{Body, Capabilities, PartKind, Recipe, Segment, SegmentKind, SplitMix64};
+
+/// Corps trop proches d'un autre avant de changer de lignée de graines.
+pub const TRIES: u32 = 32;
+/// Graines essayées pour une espèce, tous refus compris.
+const SEEDS: u32 = 2_000;
+/// Couples d'un tronc et d'un avant que l'on obtient : 42, moins le mât sur quatre des troncs, où il
+/// passerait pour la tête.
+pub const PLANS: usize = 38;
+/// Distance minimale entre deux espèces ([`gap`]).
+pub const LEAST_GAP: u32 = 90;
+/// Sous cette distance, deux robes sont proches : le tronc et les proportions doivent différer.
+pub const CLOSE_HIDES: u32 = 26;
+/// Écart de proportions « net » ([`Species::shape_gap`]).
+pub const LEAST_SHAPE_GAP: u32 = 45;
+
+/// Dans un même milieu : écart de teinte en degrés, ou de clarté sur 255.
+pub const LEAST_TURN: i32 = 40;
+pub const LEAST_LIGHT: i32 = 40;
+/// Écart entre canaux sous lequel une couleur est un gris.
+const LEAST_CHROMA: i32 = 12;
+
+/// Masse d'une espèce en % de celle du joueur, par niveau. Les bornes de la règle 7 sont plus
+/// larges : le réglage de la masse dérive de 2 %.
+const MASS_PC: [(i32, i32); 3] = [(52, 76), (84, 118), (132, 192)];
+/// Menace permise en % de celle du joueur, par niveau. Les trous séparent les niveaux.
+pub const MENACE_PC: [(u64, u64); 3] = [(20, 76), (80, 118), (124, 400)];
+
+/// Matière de la peau.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cover {
+    Leather,
+    Scales,
+    Down,
+    Slick,
+    Plates,
+    Warts,
+}
+
+impl Cover {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Leather => "leather",
+            Self::Scales => "scales",
+            Self::Down => "down",
+            Self::Slick => "slick",
+            Self::Plates => "plates",
+            Self::Warts => "warts",
+        }
+    }
+}
+
+/// Réglages fins de la peau, de 0 à 1 000 : la part de la plage que la matière permet.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Grain {
+    /// Taille d'une écaille, d'un pli, d'une verrue.
+    pub grain_pm: u32,
+    /// Profondeur des plis.
+    pub depth_pm: u32,
+    pub gloss_pm: u32,
+    /// Densité du duvet, des verrues, des écailles.
+    pub density_pm: u32,
+}
+
+/// Ce qui se voit et qui rend l'espèce plus (`sign` = 1) ou moins (−1) dangereuse que le joueur.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fact {
+    pub key: &'static str,
+    pub value: i64,
+    pub sign: i32,
+}
+
+#[derive(Clone, Debug)]
+pub struct Species {
+    /// De 1 à `count` dans une faune ; 0 pour une espèce seule.
+    pub number: u32,
+    /// Avec les traits, le climat, le niveau et la référence, elle suffit à refaire l'espèce
+    /// ([`species_from`]).
+    pub seed: u64,
+    /// Corps écartés avant elle, trop proches d'une autre espèce. Les graines dont le plan est déjà
+    /// pris, ou qui ne tiennent pas ici, ne comptent pas.
+    pub tries: u32,
+    pub level: i32,
+    pub climate: Climate,
+    pub traits: SpeciesTraits,
+    pub recipe: Recipe,
+    pub mass_g: u64,
+    pub size: Silhouette,
+    pub trunk: Trunk,
+    pub front: Front,
+    pub posture: Posture,
+    pub legs: u32,
+    pub tail: Tail,
+    /// Paires de voiles.
+    pub veils: u32,
+    pub cover: Cover,
+    pub hide: Hide,
+    pub grain: Grain,
+    /// Le dessous du corps.
+    pub belly: [u8; 3],
+    pub menace: u64,
+    pub facts: Vec<Fact>,
+}
+
+impl Trunk {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Drop => "drop",
+            Self::Slab => "slab",
+            Self::Beads => "beads",
+            Self::Column => "column",
+            Self::Arch => "arch",
+            Self::Yoke => "yoke",
+        }
+    }
+}
+
+impl Tail {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Short => "short",
+            Self::Long => "long",
+            Self::Blade => "fin",
+        }
+    }
+}
+
+impl Front {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Dome => "dome",
+            Self::Siphon => "siphon",
+            Self::Shield => "shield",
+            Self::Turret => "turret",
+            Self::Stalks => "stalks",
+            Self::Bare => "bare",
+            Self::Star => "star",
+        }
+    }
+}
+
+impl Motif {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Spots => "spots",
+            Self::Bands => "bands",
+            Self::Mesh => "mesh",
+        }
+    }
+}
+
+/// Force d'un muscle, d'un os ou d'une mâchoire : une surface, donc la masse puissance 2/3, × 10.
+fn section(mass_g: u64) -> u64 {
+    u64::from(cube_scale(mass_g.max(1), 1)).pow(2) / 100_000
+}
+
+/// Une pointe : un lobe soudé, cuirassé et effilé, posé sur l'axe.
+fn spikes(recipe: &Recipe) -> impl Iterator<Item = &Segment> {
+    let horn = |s: &&Segment| {
+        s.kind == SegmentKind::Limb
+            && s.tissue.joint == Joint::Fused
+            && s.tissue.armor_mm >= SPIKE_HORN_MM
+            && s.radius_end * 4 <= s.radius_start
+    };
+    recipe.segments().iter().filter(horn)
+}
+
+/// Danger d'un corps au contact, en entier : sa force, sa mâchoire, ses griffes et ses pointes,
+/// puis sa cuirasse et sa pointe de vitesse en facteurs. Rien que de la chair et des capacités.
+pub fn menace(recipe: &Recipe) -> u64 {
+    menace_of(recipe, &Body::of(recipe), &Capabilities::of(recipe))
+}
+
+fn menace_of(recipe: &Recipe, body: &Body, c: &Capabilities) -> u64 {
+    let force = section(c.mass_g);
+    let jaw = section(c.senses.bite_pm * c.mass_g / 1_000) / 2;
+    // Chaque membre est dédoublé. Une griffe et une pointe valent leur surface de profil.
+    let claws = (recipe.segments().iter())
+        .filter_map(|s| s.tissue.claws)
+        .map(|c| 2 * u64::from(c.count) * u64::from(c.length_mm) * u64::from(c.width_mm))
+        .sum::<u64>()
+        / 5;
+    let horns = spikes(recipe)
+        .map(|s| 2 * u64::from(s.length) * u64::from(s.radius_start))
+        .sum::<u64>()
+        / 20;
+    let armour = 1_000 + (body.armor_g * 1_000 / c.mass_g).min(400);
+    // De 0,9 à l'arrêt à 1,1 à partir de 12 m/s.
+    let pace = 900 + c.ground.sprint_mm_s.min(12_000) / 60;
+    (force + jaw + claws + horns) * armour * pace / 1_000_000
+}
+
+/// Le joueur, mesuré une fois : la seule chose de lui que lit le tirage. L'appelant la fige et la
+/// sauvegarde avec l'espèce ; le joueur peut ensuite changer de corps, l'espèce reste la même.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reference {
+    pub mass_g: u64,
+    pub menace: u64,
+    pub sprint_mm_s: u64,
+    pub height_mm: u64,
+    pub mouth_mm: u64,
+    /// Il vole, au moins par à-coups.
+    pub flies: bool,
+}
+
+impl Reference {
+    pub fn of(recipe: &Recipe) -> Self {
+        let c = Capabilities::of(recipe);
+        Self {
+            mass_g: c.mass_g,
+            menace: menace(recipe),
+            sprint_mm_s: c.ground.sprint_mm_s,
+            height_mm: Silhouette::of(recipe).height.max(0) as u64,
+            mouth_mm: mouth(recipe),
+            flies: c.flight.mode >= Flight::Burst,
+        }
+    }
+}
+
+/// Longueur de la bouche, en mm. Sans bouche écrite, celle que la tête impose n'est pas mesurée.
+fn mouth(recipe: &Recipe) -> u64 {
+    let found = recipe.parts().iter().find(|p| p.kind == PartKind::Mouth);
+    found.map_or(1, |p| p.size.into())
+}
+
+/// Longueur, largeur et hauteur en millièmes du côté d'un cube d'eau de la même masse.
+fn proportions(size: &Silhouette, mass_g: u64) -> [u32; 3] {
+    let side = cube_scale(mass_g.max(1), 1) / 100;
+    [size.length, size.width, size.height].map(|v| v.max(0) as u32 * 1_000 / side.max(1))
+}
+
+/// Teinte en degrés, écart entre le canal le plus fort et le plus faible, clarté : de 0 à 255.
+fn tint([r, g, b]: [u8; 3]) -> (i32, i32, i32) {
+    let [r, g, b] = [r, g, b].map(i32::from);
+    let (hi, lo) = (r.max(g).max(b), r.min(g).min(b));
+    let span = (hi - lo).max(1);
+    let turn = if hi == r {
+        60 * (g - b) / span
+    } else if hi == g {
+        120 + 60 * (b - r) / span
+    } else {
+        240 + 60 * (r - g) / span
+    };
+    let light = (299 * r + 587 * g + 114 * b) / 1_000;
+    (turn.rem_euclid(360), hi - lo, light)
+}
+
+/// Rouge orangé vif (danger) ou jaune d'or vif (objectif).
+pub fn is_reserved(color: [u8; 3]) -> bool {
+    let (hue, chroma, _) = tint(color);
+    let bright = color.into_iter().max().unwrap_or(0);
+    let vivid = i32::from(bright) >= 110 && chroma * 2 > i32::from(bright);
+    vivid && !(58..340).contains(&hue)
+}
+
+/// Écart entre deux couleurs de fond, de 0 à 80 : la clarté, puis la teinte à proportion de ce
+/// qu'elles ont de couleur (deux gris n'ont pas de teinte).
+fn tint_gap(a: [u8; 3], b: [u8; 3]) -> u32 {
+    let ((ha, ca, la), (hb, cb, lb)) = (tint(a), tint(b));
+    let turn = (ha - hb).rem_euclid(360);
+    let turn = turn.min(360 - turn).min(90);
+    let light = (la - lb).abs().min(120) / 3;
+    let hue = turn * ca.min(cb).min(45) / 100;
+    let chroma = (ca - cb).abs().min(60) / 3;
+    (light + (hue + chroma).min(40)) as u32
+}
+
+impl Species {
+    /// Somme des écarts de longueur, largeur et hauteur à masse égale, en %.
+    pub fn shape_gap(&self, other: &Self) -> u32 {
+        let own = proportions(&self.size, self.mass_g);
+        let theirs = proportions(&other.size, other.mass_g);
+        let part = |(a, b): (u32, u32)| a.abs_diff(b) * 100 / a.max(b).max(1);
+        own.into_iter().zip(theirs).map(part).sum()
+    }
+
+    /// Volume du tronc, tête et queue comprises, en mm³ : les os d'axe, sans leurs bouts ronds.
+    pub fn trunk_mm3(&self) -> u64 {
+        let axis = self.recipe.segments().iter();
+        axis.filter(|s| s.kind == SegmentKind::Axis)
+            .map(|s| {
+                let (a, b) = (u64::from(s.radius_start), u64::from(s.radius_end));
+                // π / 3, en 355/339.
+                u64::from(s.length) * (a * a + a * b + b * b) * 355 / 339
+            })
+            .sum()
+    }
+
+    /// Longueur d'une patte, en millièmes du côté d'un cube d'eau de la même masse.
+    pub fn reach_pm(&self) -> u64 {
+        let side = u64::from(cube_scale(self.mass_g.max(1), 1)) / 100;
+        Body::of(&self.recipe).leg_length_mm * 1_000 / side.max(1)
+    }
+
+    /// Écart entre deux robes : fond, motif, matière.
+    pub fn hide_gap(&self, other: &Self) -> u32 {
+        tint_gap(self.hide.base, other.hide.base)
+            + 6 * u32::from(self.hide.motif != other.hide.motif)
+            + 6 * u32::from(self.cover != other.cover)
+    }
+
+    /// Même tronc et même avant : deux variantes d'une bête, jamais deux espèces.
+    pub fn same_plan(&self, other: &Self) -> bool {
+        (self.trunk, self.front) == (other.trunk, other.front)
+    }
+
+    /// Teintes de fond à [`LEAST_TURN`] l'une de l'autre, ou clartés nettement différentes. Un gris
+    /// n'a pas de teinte : seule sa clarté compte.
+    pub fn ground_apart(&self, other: &Self) -> bool {
+        let ((ha, ca, la), (hb, cb, lb)) = (tint(self.hide.base), tint(other.hide.base));
+        let turn = (ha - hb).rem_euclid(360);
+        let tinted = ca.min(cb) >= LEAST_CHROMA;
+        (tinted && turn.min(360 - turn) >= LEAST_TURN) || (la - lb).abs() >= LEAST_LIGHT
+    }
+
+    /// On ne prend jamais l'une pour l'autre (règles 3 et 4).
+    pub fn is_apart(&self, other: &Self) -> bool {
+        let robes = if self.climate.habitat == other.climate.habitat {
+            !self.same_plan(other) && self.ground_apart(other)
+        } else {
+            let own_shape = self.trunk != other.trunk && self.shape_gap(other) >= LEAST_SHAPE_GAP;
+            self.hide_gap(other) >= CLOSE_HIDES || own_shape
+        };
+        robes && gap(self, other) >= LEAST_GAP
+    }
+}
+
+/// Distance entre deux espèces (règle 3).
+pub fn gap(a: &Species, b: &Species) -> u32 {
+    let differs = |yes: bool, weight: u32| if yes { weight } else { 0 };
+    differs(a.trunk != b.trunk, 30)
+        + differs(a.front != b.front, 22)
+        + (a.legs.abs_diff(b.legs) * 3).min(18)
+        + differs(a.posture.is_upright() != b.posture.is_upright(), 8)
+        + differs(a.tail != b.tail, 10)
+        + differs((a.veils > 0) != (b.veils > 0), 16)
+        + (a.shape_gap(b) / 3).min(40)
+        + a.hide_gap(b)
+}
+
+/// `count` espèces du monde `world_seed`, face à ce joueur, réparties entre les milieux de terre.
+/// Une espèce qui ne trouve pas sa place en [`SEEDS`] graines manque : jamais deux trop proches.
+pub fn draw(world_seed: u64, count: u32, player: &Reference) -> Vec<Species> {
+    let mut kept: Vec<Species> = Vec::new();
+    for number in 1..=count {
+        let (level, habitat) = (level(world_seed, number), home(world_seed, number));
+        let taken = |turn: u32, plan| {
+            // Passé tous les couples, ou faute de mieux, un tronc et un avant ne reviennent que dans
+            // un autre milieu.
+            let strict = kept.len() < PLANS && turn < SEEDS / 2;
+            let mut same = kept.iter().filter(|k| (k.trunk, k.front) == plan);
+            same.any(|k| strict || k.climate.habitat == habitat)
+        };
+        let mut tries = 0;
+        let found = (0..SEEDS).find_map(|turn| {
+            // Après [`TRIES`] corps trop proches, une autre lignée de graines.
+            let line = tries / TRIES;
+            let seed = derived(mixed(world_seed, line.into(), number), turn);
+            let climate = Climate::draw(habitat, &mut SplitMix64::new(seed ^ 0xC11A_7E00));
+            // Un plan pris ou un corps qui ne tient pas ici n'est pas une espèce : graine suivante.
+            let traits = traits(seed, climate, level, player);
+            let mut made = born(seed, &traits, climate, level, player, |p| taken(turn, p))?;
+            (made.number, made.tries) = (number, tries);
+            if kept.iter().all(|k| made.is_apart(k)) {
+                return Some(made);
+            }
+            tries += 1;
+            None
+        });
+        kept.extend(found);
+    }
+    kept
+}
+
+/// Comme [`species_from`], avec des traits tirés de la graine dans les plages du milieu : pour les
+/// planches. En jeu, les traits viennent des règles.
+pub fn species(seed: u64, climate: Climate, level: i32, player: &Reference) -> Option<Species> {
+    let traits = traits(seed, climate, level, player);
+    species_from(seed, &traits, climate, level, player)
+}
+
+/// Le corps et la robe de l'espèce de cette graine, qui a ces traits et vit dans ce milieu, à ce
+/// niveau (−1, 0 ou +1) face au joueur.
+///
+/// Le tronc, l'avant, le port, le motif et les armes viennent de la graine ; le milieu transforme ce
+/// plan. Une masse hors de la bande du niveau y est ramenée. Du joueur, seule compte la référence, à
+/// figer avec la graine et les traits. `None` si ce plan ne tient pas debout ou ne porte pas son
+/// niveau dans ce milieu : prendre une autre graine.
+pub fn species_from(
+    seed: u64,
+    traits: &SpeciesTraits,
+    climate: Climate,
+    level: i32,
+    player: &Reference,
+) -> Option<Species> {
+    born(seed, traits, climate, level.clamp(-1, 1), player, |_| false)
+}
+
+/// La graine du tirage `turn` d'une espèce, sur 48 bits : exacte dans un nombre JSON.
+fn derived(first: u64, turn: u32) -> u64 {
+    SplitMix64::new(first ^ (u64::from(turn) << 40)).next_u64() >> 16
+}
+
+/// Une graine par monde, par usage et par numéro.
+fn mixed(world_seed: u64, usage: u64, number: u32) -> u64 {
+    let world = SplitMix64::new(world_seed ^ (usage << 48)).next_u64();
+    SplitMix64::new(world ^ u64::from(number)).next_u64()
+}
+
+/// Mélange de Fisher-Yates.
+fn shuffle<T>(rng: &mut SplitMix64, cards: &mut [T]) {
+    for i in (1..cards.len()).rev() {
+        cards.swap(i, rng.range(0, i as i32) as usize);
+    }
+}
+
+/// Le niveau d'une espèce : une carte d'un paquet de vingt, battu par la graine du monde. Six de
+/// chaque niveau ; les deux derniers se tirent.
+fn level(world_seed: u64, number: u32) -> i32 {
+    let (deck, place) = ((number - 1) / 20, (number - 1) % 20);
+    let mut rng = SplitMix64::new(mixed(world_seed, 0x1E7E, deck));
+    let mut cards: [i32; 20] = std::array::from_fn(|i| i as i32 % 3 - 1);
+    let mut spare = [-1, 0, 1];
+    shuffle(&mut rng, &mut spare);
+    cards[18..].copy_from_slice(&spare[..2]);
+    shuffle(&mut rng, &mut cards);
+    cards[place as usize]
+}
+
+/// Le milieu de terre d'une espèce : une carte d'un paquet des douze, battu par la graine du monde.
+fn home(world_seed: u64, number: u32) -> Habitat {
+    let size = Habitat::LAND.len() as u32;
+    let (deck, place) = ((number - 1) / size, (number - 1) % size);
+    let mut cards = Habitat::LAND;
+    shuffle(
+        &mut SplitMix64::new(mixed(world_seed, 0x40E5, deck)),
+        &mut cards,
+    );
+    cards[place as usize]
+}
+
+/// La plus grande taille ([`SpeciesTraits::size`]) dont la masse ne dépasse pas celle-ci de plus de
+/// la moitié d'un pas.
+fn size_of(mass_g: u64) -> u8 {
+    let fits = |size: &u8| {
+        let grown = SpeciesTraits {
+            size: *size,
+            ..SpeciesTraits::default()
+        };
+        grown.mass_g() * 1_000 <= mass_g * 1_090
+    };
+    (0..=40).rev().find(fits).unwrap_or(0)
+}
+
+/// Source **provisoire** des traits, pour les planches : la masse dans la plage du milieu et la bande
+/// du niveau, le reste de la graine seule.
+fn traits(seed: u64, climate: Climate, level: i32, player: &Reference) -> SpeciesTraits {
+    let mut rng = SplitMix64::new(seed ^ 0x7EA1_7500);
+    let mut gene = |low: i32, high: i32| rng.range(low, high) as u8;
+    let traits = SpeciesTraits {
+        size: 0,
+        speed: gene(8, 63),
+        defence: gene(0, 63),
+        tempo: gene(0, 31),
+        flesh: gene(
+            if level > 0 { 16 } else { 0 },
+            if level < 0 { 32 } else { 64 },
+        ),
+        light: gene(0, 100),
+    };
+    let (low, high) = MASS_PC[(level.clamp(-1, 1) + 1) as usize];
+    let (from, to) = climate.habitat.milieu().mass;
+    // En dixièmes de %.
+    let share = low * 10 + (high - low) * rng.range(from, to) / 10;
+    SpeciesTraits {
+        size: size_of(player.mass_g * share as u64 / 1_000),
+        ..traits
+    }
+}
+
+/// Les armes et l'organe de plus : la marque du niveau.
+fn gear(rng: &mut SplitMix64, level: i32) -> Gear {
+    let mut gear = Gear::default();
+    match level {
+        0 if rng.chance(35) => {
+            (gear.spikes, gear.spike_long) = (rng.range(2, 3), rng.range(20, 45));
+        }
+        1 => {
+            gear.extra = Some(pick(rng, &[Extra::Feelers, Extra::Sacs]));
+            let armed = rng.range(0, 99);
+            if armed < 65 {
+                gear.arms = Some(pick(rng, &[Arms::Hands, Arms::Hooks]));
+            }
+            if armed >= 40 {
+                (gear.spikes, gear.spike_long) = (rng.range(3, 5), rng.range(50, 110));
+            }
+        }
+        _ => {}
+    }
+    gear
+}
+
+/// Essais d'un plan dans son milieu, chacun avec un petit écart de port et de masse.
+const FITTINGS: u32 = 12;
+
+fn born(
+    seed: u64,
+    traits: &SpeciesTraits,
+    climate: Climate,
+    level: i32,
+    player: &Reference,
+    taken: impl Fn((Trunk, Front)) -> bool,
+) -> Option<Species> {
+    let rank = (level + 1) as usize;
+    let mut rng = SplitMix64::new(seed ^ 0x5EC1_E500);
+    let mut gear = gear(&mut rng, level);
+    // Le plan ne dépend pas de la masse que le milieu donne.
+    let middle = player.mass_g * u64::from([64u8, 100, 160][rank]) / 100;
+    let plain = SpeciesTraits {
+        size: size_of(middle),
+        ..*traits
+    };
+    if taken(first_plan(&plain, seed)) {
+        return None;
+    }
+    let plan = identity(&plain, middle, gear, level < 0, seed)?;
+    if taken(plan.plan()) {
+        return None;
+    }
+    let motif = pick(&mut rng, &[Motif::Spots, Motif::Bands, Motif::Mesh]);
+
+    let milieu = climate.habitat.milieu();
+    let shelled = milieu.wears(Cover::Plates) || milieu.wears(Cover::Scales);
+    let defence = i32::from(traits.defence.min(63));
+    let mut armor_pm = milieu.shell_pm as i32 + rng.range(0, 12) * i32::from(milieu.shell_pm > 0);
+    if level > 0 && gear.spikes > 0 && shelled {
+        armor_pm += 42 + defence * 3 / 4;
+    } else if level > 0 && gear.arms.is_none() {
+        // Sous un duvet, une cuirasse ne se verrait pas : la bête porte des bras armés.
+        gear.arms = Some(pick(&mut rng, &[Arms::Hands, Arms::Hooks]));
+    } else if level == 0 && shelled {
+        armor_pm += (defence - 40).max(0);
+    }
+    let armor_pm = armor_pm as u32;
+    let fit = climate.fit(plan.is_winged());
+    let (low, high) = MASS_PC[rank];
+    let drawn = (0..FITTINGS).find_map(|k| {
+        // La masse des traits va par pas de 19 % : la graine remplit l'intervalle.
+        let wanted = traits.mass_g() * rng.range(92, 108) as u64 / 100;
+        let bound = |percent: i32| player.mass_g * percent as u64 / 100;
+        let mass_g = wanted.clamp(bound(low), bound(high));
+        let loose = 4 * k as i32;
+        let mut near = || rng.range(100 - loose, 100 + loose);
+        let nudge = [near(), near(), near().max(94)];
+        let drawn = plan.adapted(traits, (mass_g, armor_pm), gear, fit, nudge)?;
+        let (low, high) = MENACE_PC[rank];
+        let share = menace(&drawn.recipe) * 100 / player.menace.max(1);
+        (low..=high).contains(&share).then_some(drawn)
+    });
+    let drawn = drawn?;
+    let recipe = drawn.recipe;
+    let (flesh, c) = (Body::of(&recipe), Capabilities::of(&recipe));
+    let cover = milieu.cover(&mut rng, climate.fur, flesh.armor_g * 100 > c.mass_g * 4);
+    let mut made = Species {
+        number: 0,
+        seed,
+        tries: 0,
+        level,
+        climate,
+        traits: *traits,
+        mass_g: c.mass_g,
+        size: Silhouette::of(&recipe),
+        trunk: drawn.trunk,
+        front: drawn.front,
+        posture: drawn.posture,
+        legs: c.ground.legs,
+        tail: drawn.tail,
+        veils: drawn.veils,
+        cover,
+        hide: crate::fauna::hide(seed),
+        grain: Grain::default(),
+        belly: [0; 3],
+        menace: menace_of(&recipe, &flesh, &c),
+        facts: Vec::new(),
+        recipe,
+    };
+    made.facts = facts(&made, &gear, &c, player);
+    dress(&mut made, &mut rng, milieu, motif);
+    Some(made)
+}
+
+/// Au plus quatre faits, du plus parlant au moins parlant.
+fn facts(s: &Species, gear: &Gear, c: &Capabilities, player: &Reference) -> Vec<Fact> {
+    let mut found: Vec<(i64, Fact)> = Vec::new();
+    let mut tell = |weight: i64, key, value: i64, sign: i32| {
+        found.push((weight, Fact { key, value, sign }));
+    };
+    let share = |own: u64, theirs: u64| (own * 100 / theirs.max(1)) as i64;
+    let side = |percent: i64| if percent >= 100 { 1 } else { -1 };
+    let mass = share(s.mass_g, player.mass_g);
+    tell(1_000, "mass", mass, side(mass));
+    match gear.arms {
+        Some(Arms::Hands) => tell(900, "claws", 6, 1),
+        Some(Arms::Hooks) => tell(900, "hooks", 2, 1),
+        None => {}
+    }
+    if gear.spikes > 0 {
+        let weight = 300 + 5 * i64::from(gear.spike_long);
+        tell(weight, "spikes", i64::from(2 * gear.spikes), 1);
+    }
+    // Sous 16, la défense ne donne aucune cuirasse.
+    let shell = |s: &&Segment| s.kind == SegmentKind::Axis;
+    let segments = s.recipe.segments().iter();
+    let armour = segments.filter(shell).map(|s| s.tissue.armor_mm).max();
+    if let Some(mm) = armour.filter(|mm| *mm > 0) {
+        tell(500 + 10 * i64::from(mm), "armour", mm.into(), 1);
+    }
+    match gear.extra {
+        Some(Extra::Feelers) => tell(450, "feelers", 2, 1),
+        Some(Extra::Sacs) => tell(450, "sacs", 2, 1),
+        None => {}
+    }
+    let height = share(s.size.height.max(0) as u64, player.height_mm);
+    let sprint = share(c.ground.sprint_mm_s, player.sprint_mm_s);
+    let jaw = share(mouth(&s.recipe), player.mouth_mm);
+    for (key, percent, least, weight) in [
+        ("sprint", sprint, 20, 260),
+        ("height", height, 30, 200),
+        ("jaw", jaw, 40, 180),
+    ] {
+        let off = (percent - 100).abs();
+        if off >= least {
+            tell(weight + off.min(200), key, percent, side(percent));
+        }
+    }
+    let flies = c.flight.mode >= Flight::Burst;
+    if flies {
+        tell(600, "flight", 1, 1);
+    } else if player.flies && s.veils == 0 {
+        // Pas de voiles : il suffit de s'envoler.
+        tell(240, "flight", 0, -1);
+    }
+    found.sort_by_key(|(weight, _)| -weight);
+    found.into_iter().take(4).map(|(_, fact)| fact).collect()
+}
+
+/// Une couleur de cette teinte, de cette saturation et de cette clarté (sur 255).
+fn shade(hue: i32, saturation: i32, light: i32) -> [u8; 3] {
+    let near = |value: &i32| (lightness(rgb(hue, saturation, *value)) - light).abs();
+    rgb(hue, saturation, (3..=96).min_by_key(near).unwrap_or(50))
+}
+
+/// La robe du milieu : un fond de sa palette, le motif de la graine au contraste du milieu, et les
+/// réglages fins de la peau.
+fn dress(s: &mut Species, rng: &mut SplitMix64, milieu: &Milieu, motif: Motif) {
+    let mut within = |(low, high): (i32, i32)| rng.range(low, high);
+    let mut ground = || {
+        let (hue, saturation, value) =
+            milieu.grounds[within((0, milieu.grounds.len() as i32 - 1)) as usize];
+        (within(hue), within(saturation), within(value))
+    };
+    let (hue, saturation, value) = ground();
+    let base = rgb(hue, saturation, value);
+    let (other, vivid, _) = ground();
+    let light = lightness(base);
+    let far = within(milieu.contrast);
+    // Vers le sombre si le fond le permet, sinon vers le clair.
+    let target = if light - far >= 12 {
+        light - far
+    } else {
+        light + far
+    };
+    let accent = shade(other, vivid, target);
+    // Dessous clair des bêtes d'eau ; ailleurs, à peine plus clair que le dos.
+    let belly = shade(hue, saturation / 2, (light + milieu.belly).min(225));
+    let [feed, kill, axis] = motif.ranges();
+    let relief = match s.cover {
+        Cover::Slick => (80, 200),
+        Cover::Down => (150, 350),
+        Cover::Leather => (350, 600),
+        Cover::Scales => (500, 750),
+        Cover::Warts | Cover::Plates => (700, 950),
+    };
+    let density = match (s.cover, s.climate.fur) {
+        (Cover::Down, 0 | 1) => (80, 300),
+        (Cover::Down, 2) => (500, 720),
+        (Cover::Down, _) => (800, 1_000),
+        _ => (0, 1_000),
+    };
+    let mut within = |bounds| within(bounds) as u32;
+    s.hide = Hide {
+        base,
+        accent,
+        motif,
+        feed_ppm: within(feed),
+        kill_ppm: within(kill),
+        axis_pm: within(axis),
+        seed: within((1, i32::MAX)),
+        relief_pm: within(relief),
+        down: s.cover == Cover::Down,
+    };
+    s.belly = belly;
+    s.grain = Grain {
+        grain_pm: within((0, 1_000)),
+        depth_pm: within((0, 1_000)),
+        gloss_pm: within((0, 1_000)),
+        density_pm: within(density),
+    };
+}
+
+/// Clarté d'une couleur, de 0 à 255.
+pub fn lightness(color: [u8; 3]) -> i32 {
+    tint(color).2
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::families;
+
+    /// Le petit écart d'un essai à l'autre ne sort pas les pattes de la plage de la banquise.
+    #[test]
+    fn a_nudge_stays_within_the_ice_range() {
+        let player = Reference::of(&families::fan_wing().unwrap());
+        let mut clamped = 0;
+        for seed in 0..200 {
+            let mut rng = SplitMix64::new(seed);
+            let climate = Climate::draw(Habitat::Ice, &mut rng);
+            let (traits, gear) = (traits(seed, climate, 0, &player), gear(&mut rng, 0));
+            let Some(plan) = identity(&traits, player.mass_g, gear, false, seed) else {
+                continue;
+            };
+            let fit = climate.fit(plan.is_winged());
+            let (low, high) = fit.clearance;
+            for nudge in 100 - 4 * FITTINGS as i32..=100 + 4 * FITTINGS as i32 {
+                let own = plan.clearance(&fit, nudge);
+                assert!((low..=high).contains(&own), "{seed}: {own}");
+                clamped += u32::from(own == high);
+            }
+        }
+        assert!(clamped > 0, "the range never binds");
+    }
+}

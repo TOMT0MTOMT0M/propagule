@@ -9,7 +9,7 @@ use creature_core::{Part, PartKind, Place, SegmentKind};
 
 /// L'avant du corps : où vont la bouche et les yeux.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Front {
+pub enum Front {
     /// Un dôme, des yeux en grappe.
     Dome,
     /// Des yeux au bout de pédoncules courts.

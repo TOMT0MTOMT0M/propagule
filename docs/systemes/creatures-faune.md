@@ -142,3 +142,32 @@ Les trois corps fixes (`families::hunter`, `ambusher`, `plunger`) servent quand 
 **Sans DLL** : la DLL posée ne connaît pas ces plans. Godot les lit dans `godot/creature/scripts/fixed_bodies.gd` (recettes encodées en hexadécimal), fichier écrit par `cargo run -p creature_mesh --example fixed_bodies -- godot/creature/scripts/fixed_bodies.gd` puis `gdformat`. À relancer après tout changement de ces plans. Quand la DLL sera refaite, pont et fichier donneront les mêmes octets ; on pourra alors supprimer le fichier et rendre `ShoreCast.recipe` à `CreatureBody`.
 
 Limites : en partie normale les chasseurs sont tirés par la Donne, ces corps ne se voient donc que sans tirage ; jamais vus chasser sur la rive ; la simulation (`ShoreSim`, dans la DLL) garde les chiffres des anciens corps fixes. Planches : `out/essaim/dir-creatures/lot-s1/planche.png`, `planche-aplomb.png` (au sol et en vol).
+
+## Les espèces du monde (spec 018, lot E2, 23/12)
+
+**Pas branché dans le jeu** : aucun pont, aucun écran ne l'appelle. Règles de vie et de comportement : [especes-du-monde.md](especes-du-monde.md).
+
+Code : `crates/creature_mesh/src/species.rs` et `habitat.rs`. En entiers ; mêmes entrées, mêmes octets ; rien n'est écrit à la main, sauf les plages.
+
+| Fonction | Rôle |
+|---|---|
+| `species_from(seed, &traits, climate, level, &reference)` | une espèce : recette, robe, matière, faits visibles. Rend `None` pour 1 à 8 % des graines, selon le milieu : prendre une autre graine |
+| `species(...)` | idem, en tirant aussi les traits (pour les planches) |
+| `draw(world_seed, count, &reference)` | une faune entière, espèces comparées deux à deux |
+| `Climate { habitat, fat, fur, limbs }` | le milieu (0 à 11, ordre de la spec 017 ; 12 : amphibie) et trois entiers de 0 à 3 |
+| `Reference::of(&recipe)` | masse et menace du joueur. **À figer et à sauvegarder avec l'espèce** (graine, traits, climat, niveau, référence) : sinon la faune change dès que le joueur change de corps |
+
+- **Niveau** (−1, 0, +1) : bandes de masse, griffes, crochets, pointes, cuirasse ; une menace calculée sur le corps classe les trois niveaux. Les corps hors de leur bande sont écartés.
+- **Milieu** : la graine donne le plan (tronc, avant, port) ; `habitat.rs` borne volume, extrémités, pieds, duvet, matière et robe. Amphibie : pieds palmés, queue en lame, peau lisse, dos sombre et ventre clair.
+- **Écart** : jamais deux fois le même couple tronc et avant dans une faune de vingt ; dans un même milieu, teintes à 40° ou clartés nettement différentes ; une espèce trop proche n'est jamais gardée.
+- **Peau dans Godot** : `Looks.species(espèce, échelle)` dans `skin_presets.gd`. `cover` choisit la famille de matière, les réglages fins viennent de la graine. Les couleurs de la robe passent telles quelles, sans `dyed`.
+
+**Voir :** `cargo run --release -p creature_mesh --example species -- <graine> <dossier>` écrit les recettes et `species.json` ; puis `godot/locomotion/species_shot.tscn -- --fauna=<dossier> --out=<dossier> [--only=1,2] [--place=studio|shore]` les photographie (jeton des captures).
+
+**Preuves :** `cargo test --release -p creature_mesh --test species` ; en debug, la suite est très lente.
+
+**Limites**
+- Faune de vingt : complète sur 200 graines. **Faune de quarante : il en manque 7 sur 160** ; le tirage n'a que 38 couples tronc et avant (le mât ne tient que sur l'arche et le chapelet), et prend environ 5 s par monde. À régler avant le lot E8 : réparer le mât ou baisser `LEAST_GAP`.
+- D'une graine à l'autre, une espèce sur cinq environ a une proche de même plan.
+- Graisse : un rayon de tronc, pas un tissu. Fourrure : une image, sans effet sur le froid. Largeur des pieds : sans effet sur la neige.
+- Niveaux −2 et +2 : lot E5. Nageuses sans pattes : lot E9.
