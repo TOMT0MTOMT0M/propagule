@@ -64,7 +64,7 @@ CODE=$?
 
 PATTERN="^SCRIPT ERROR|^SHADER ERROR|^ERROR:|Parse Error"
 # Fuites signalées par le moteur à la fermeture : notées, pas bloquantes.
-LEAKS="RID allocations of type|resources still in use at exit|Leaked instance|were leaked at exit"
+LEAKS="RID allocations of type|resources still in use at exit|Leaked instance|were leaked at exit|were never freed"
 ERRORS=$(grep -E "$PATTERN" "$LOG" | grep -Ev "$LEAKS" | wc -l)
 echo "TOUR: $(ls "$OUT" | grep -c '\.png$') captures, $ERRORS lignes d'erreur, code $CODE"
 if [ "$ERRORS" -gt 0 ]; then
