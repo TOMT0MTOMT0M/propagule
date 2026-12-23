@@ -7,8 +7,10 @@ const Buses := preload("res://audio/sound_buses.gd")
 const World := preload("res://audio/ambience/world_ambience.tscn")
 const Voices := preload("res://audio/ambience/ambience_voices.gd")
 
-const FAMILIES: Array[String] = ["dig_earth", "unearth", "scurry"]
-## titre : [[seconde, méthode, arguments]]
+const FAMILIES: Array[String] = [
+	"dig_earth", "unearth", "scurry", "scrape_pierre", "scrape_bois", "scrape_metal", "bump"
+]
+## titre : [[seconde, méthode, arguments]] ; les frottements sont ajoutés par `_rubbing`.
 const SCENES := {
 	"scene_deterrer":
 	[
@@ -57,9 +59,22 @@ func _run() -> void:
 		await process_frame
 	for title: String in SCENES:
 		await _scene(world, SCENES[title], folder, title)
+	await _scene(world, _rubbing(), folder, "scene_frottement")
 	world.queue_free()
 	await process_frame
 	quit()
+
+
+## Contre chaque matière : un choc, puis 2 s de glisse à 1 m/s, appelée à chaque image ou presque.
+func _rubbing() -> Array:
+	var plan := []
+	var at := 0.1
+	for material: StringName in [&"pierre", &"bois", &"metal"]:
+		plan.append([at, "bump", [2.0, material]])
+		for i in 125:
+			plan.append([at + 0.1 + i * 0.016, "scrape", [1.0, material]])
+		at += 2.7
+	return plan
 
 
 func _scene(world: Node, plan: Array, folder: String, title: String) -> void:

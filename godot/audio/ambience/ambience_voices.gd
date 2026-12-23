@@ -70,7 +70,9 @@ const METEOR_AIR := 0.95
 ## Surfaces de pas reconnues.
 ## Familles dont la recette est dans un fichier à côté (chargé au rendu : il hérite de celui-ci).
 const MOTION_RECIPES := "res://audio/ambience/motion_voices.gd"
-const MOTION_FAMILIES: Array[String] = ["dig_earth", "unearth", "scurry"]
+const MOTION_FAMILIES: Array[String] = [
+	"dig_earth", "unearth", "scurry", "scrape_pierre", "scrape_bois", "scrape_metal", "bump"
+]
 const SURFACES: Array[String] = [
 	"herbe", "boue", "neige", "pierre", "eau", "sable", "mousse", "cendre", "vase", "galets"
 ]

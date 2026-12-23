@@ -100,3 +100,79 @@ func _scurry(variant: int, random_seed: int) -> AudioStreamWAV:
 	_soften(c, 3200.0)
 	_lift(c, 180.0)
 	return c.to_stream(false, 0.44, 1.1, 0.0)
+
+
+# --- Frottement et choc du corps contre un obstacle ---
+
+
+## Un grain de frottement : des accroches irrégulières dans les résonances de la matière, sur un
+## fond raboteux, avec quelques aspérités. Fondu aux deux bouts : les grains se chevauchent.
+static func _rub(
+	c: Canvas, length: float, speed: Vector2, modes: Array, body: Vector2, grit: Vector3
+) -> void:
+	var swell := func(t: float) -> float: return pow(maxf(sin(PI * t / length), 0.0), 0.25)
+	var rough := c.wander(length, 0.022, 0.55, 1.0)
+	var press := func(t: float) -> float: return 0.6 * swell.call(t) * rough.call(t)
+	c.grind(0.0, length, c.wander(length, 0.05, speed.x, speed.y), press, modes, 0.0, 0.9)
+	var drag := func(t: float) -> float: return 0.4 * swell.call(t) * rough.call(t)
+	c.noise(0.0, length, c.wander(length, 0.04, body.x, body.y), drag, 0.3)
+	for i in int(grit.z):
+		var at := c.rng.randf_range(0.02, length - 0.04)
+		var level := 0.3 * pow(c.rng.randf(), 2.0)
+		_tick(c, at, c.rng.randf_range(grit.x, grit.y), 0.0016, level, c.rng.randf_range(-0.3, 0.3))
+
+
+func _scrape_pierre(variant: int, random_seed: int) -> AudioStreamWAV:
+	# Râpeux, sec et grave : la peau et le poil accrochent le grain de la roche.
+	var length: float = [0.28, 0.3, 0.26, 0.29][variant % 4]
+	var low: float = [240.0, 190.0, 300.0, 215.0][variant % 4]
+	var c := Canvas.new(length, 32000, random_seed)
+	var modes := [[low, 0.0025, 0.8], [low * 2.7, 0.0016, 0.6], [low * 5.3, 0.001, 0.25]]
+	var grit: int = [7, 11, 5, 9][variant % 4]
+	_rub(c, length, Vector2(220.0, 420.0), modes, Vector2(500.0, 950.0), Vector3(900, 2200, grit))
+	_soften(c, 2900.0)
+	_lift(c, 90.0)
+	return c.to_stream(false, 0.42, 1.2, 0.0)
+
+
+func _scrape_bois(variant: int, random_seed: int) -> AudioStreamWAV:
+	# Plus sourd et creux : le tronc répond, des fibres d'écorce cèdent.
+	var length: float = [0.3, 0.27, 0.29, 0.26][variant % 4]
+	var hollow: float = [150.0, 125.0, 185.0, 165.0][variant % 4]
+	var c := Canvas.new(length, 32000, random_seed)
+	var modes := [[hollow, 0.01, 0.6], [hollow * 2.2, 0.007, 0.5], [hollow * 3.7, 0.004, 0.25]]
+	var fibres: int = [6, 9, 4, 8][variant % 4]
+	_rub(c, length, Vector2(110.0, 230.0), modes, Vector2(250.0, 520.0), Vector3(500, 1200, fibres))
+	_soften(c, 2000.0)
+	_lift(c, 85.0)
+	return c.to_stream(false, 0.42, 1.2, 0.0)
+
+
+func _scrape_metal(variant: int, random_seed: int) -> AudioStreamWAV:
+	# Une vieille tôle mate et rouillée : elle gronde par plaques, sans jamais crisser.
+	var length: float = [0.29, 0.26, 0.3, 0.27][variant % 4]
+	var sheet: float = [230.0, 280.0, 195.0, 255.0][variant % 4]
+	var c := Canvas.new(length, 32000, random_seed)
+	var modes := [[sheet, 0.014, 0.35], [sheet * 2.63, 0.009, 0.3], [sheet * 4.41, 0.006, 0.18]]
+	var rust: int = [4, 7, 3, 6][variant % 4]
+	_rub(c, length, Vector2(90.0, 200.0), modes, Vector2(350.0, 700.0), Vector3(800, 1700, rust))
+	_soften(c, 2300.0)
+	_lift(c, 100.0)
+	return c.to_stream(false, 0.4, 1.1, 0.0)
+
+
+func _bump(variant: int, random_seed: int) -> AudioStreamWAV:
+	# L'épaule bute : un coup mat, le corps amortit, quelques poussières tombent.
+	var length: float = [0.24, 0.28, 0.2, 0.32][variant % 4]
+	var knock: float = [260.0, 210.0, 320.0, 235.0][variant % 4]
+	var c := Canvas.new(length, 32000, random_seed)
+	c.noise(0.003, 0.18, 140.0, _pluck(0.004, 0.035, 1.3), 0.45)
+	var modes := [[knock, 0.009, 0.6], [knock * 2.4, 0.004, 0.25]]
+	c.grind(0.003, 0.07, 320.0, _pluck(0.001, 0.018, 0.6), modes, 0.0, 0.8)
+	c.noise(0.003, 0.05, 900.0, _pluck(0.001, 0.009, 0.45), 0.2)
+	for i in [3, 6, 2, 8][variant % 4]:
+		var at := c.rng.randf_range(0.04, length - 0.04)
+		_tick(c, at, c.rng.randf_range(500.0, 1500.0), 0.0018, 0.12 * c.rng.randf())
+	_soften(c, 2400.0)
+	_lift(c, 75.0)
+	return c.to_stream(false, 0.5, 1.3, 0.0)

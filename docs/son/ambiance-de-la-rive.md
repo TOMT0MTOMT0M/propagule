@@ -45,6 +45,8 @@ ambience.footstep("boue", 45.0)
 | `dig(force, kg)` | coup, répétable | patte dans la terre meuble (cinq par seconde au plus) |
 | `unearth(kg)` | coup | le tubercule sort de terre |
 | `scurry(m, pan, taille)` | coup | petite bête qui file se cacher (trois par seconde au plus) |
+| `scrape(m/s, matière, kg)` | coup, répétable | le corps frotte un obstacle ; s'espace seul |
+| `bump(m/s, matière, kg)` | coup | choc d'entrée en contact ; rien sous 0,5 m/s |
 | `meteor()` | coup | une note de verre lointaine |
 | `masking()` | lecture | part d'un pas couverte par pluie, vent, tonnerre, troupeau |
 | `is_bank_ready()` | lecture | sons de base calculés |
@@ -106,6 +108,15 @@ Les deux passent par `WorldMoves` : c'est un geste à l'air libre, qui doit rest
 - `size` : 0 minuscule et rapide, 1 taille d'un lapin (plus grave, plus espacé, 2 dB de plus).
 
 Muet sous l'eau (`set_submerged` à 0,5 ou plus). Trois par seconde au plus. Ne compte pas dans les huit voix de mouvement du joueur, et ne se tait pas sous le danger (ses bus `WorldScurry*` sont distincts de ceux de la vie de fond).
+
+## Frottement et choc contre un obstacle
+
+Pour les collisions à venir. `matière` : `&"pierre"` (râpeux, sec, grave), `&"bois"` (sourd, creux, fibreux) ou `&"metal"` (vieille tôle mate) ; une autre valeur sonne comme la pierre.
+
+- `bump(speed, material := &"pierre", mass_kg := 20.0)` : à la première image du contact, avec la vitesse d'approche en m/s. Rien sous 0,5 m/s, plein niveau à 4 m/s, jamais deux en moins de 200 ms. Un seul jeu de variantes, coloré par la hauteur seule (bois 0,8, métal 1,12).
+- `scrape(speed, material := &"pierre", mass_kg := 20.0)` : à chaque image tant que le corps glisse, avec la vitesse de glissement en m/s. Rien sous 0,15 m/s ; niveau de −26 à −17 dB jusqu'à 2,5 m/s ; un grain toutes les 0,18 à 0,12 s. Rien à appeler pour l'arrêter : le dernier grain finit en moins de 0,3 s.
+
+Les deux passent par `WorldMoves` et comptent dans les huit voix de mouvement.
 
 ## La vie proche
 

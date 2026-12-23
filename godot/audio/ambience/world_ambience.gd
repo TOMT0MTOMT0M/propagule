@@ -88,6 +88,10 @@ const SHOTS := {
 	"dig_earth": 4,
 	"unearth": 4,
 	"scurry": 4,
+	"scrape_pierre": 4,
+	"scrape_bois": 4,
+	"scrape_metal": 4,
+	"bump": 4,
 }
 const NEAR_THUNDER: Array[int] = [0, 1, 4, 5]
 const OPEN_HZ := 16000.0
@@ -218,6 +222,20 @@ const SCURRY_PITCH := Vector2(1.18, 0.78)
 const SCURRY_HEAVY_DB := 2.0
 const SCURRY_GAP_MS := 334
 const SCURRY_SLOTS := 3
+## Frottement : rien sous `SCRAPE_MIN` m/s, plafond à `SCRAPE_FULL`. Niveau (dB) et attente (s)
+## entre deux grains à ces deux bouts.
+const SCRAPE_MIN := 0.15
+const SCRAPE_FULL := 2.5
+const SCRAPE_DB := Vector2(-26.0, -17.0)
+const SCRAPE_EVERY := Vector2(0.18, 0.12)
+## Un corps léger raccourcit les grains : hauteur bornée pour qu'ils se recouvrent toujours.
+const SCRAPE_MAX_PITCH := 1.08
+## Choc : vitesses (m/s) sous laquelle rien et au plein niveau, niveaux (dB), et couleur donnée
+## par la matière (hauteur).
+const BUMP_SPEED := Vector2(0.5, 4.0)
+const BUMP_DB := Vector2(-23.0, -13.0)
+const BUMP_PITCH := {&"pierre": 1.0, &"bois": 0.8, &"metal": 1.12}
+const BUMP_GAP_MS := 200
 ## Niveau (dB) d'un geste pour un corps de 30 kg.
 const FEED_DB := {"lap": -22.0, "swallow": -22.0, "mouth_drip": -25.0, "bite": -21.0, "chew": -22.0}
 
@@ -265,6 +283,8 @@ var _bed: AudioEffectLowPassFilter
 var _temperature := 12.0
 var _brush_wait := 0.0
 var _earth_at := 0
+var _scrape_at := 0
+var _bump_at := -BUMP_GAP_MS
 var _scurry_at := -SCURRY_GAP_MS
 var _scurry_slot := 0
 var _scurry_filters: Array[AudioEffectLowPassFilter] = []
@@ -918,6 +938,33 @@ func scurry(distance_m := 3.0, pan := 0.0, size := 0.5) -> void:
 	if _play("scurry", StringName("WorldScurry%d" % slot), db, pitch):
 		_scurry_slot = slot
 		_scurry_at = now
+
+
+## Le corps glisse contre un obstacle (`&"pierre"`, `&"bois"` ou `&"metal"`) à `speed` m/s. Peut
+## être appelé à chaque image : il s'espace seul et se tait sous 0,15 m/s.
+func scrape(speed: float, material := &"pierre", mass_kg := 20.0) -> void:
+	var now := Time.get_ticks_msec()
+	if speed < SCRAPE_MIN or now < _scrape_at:
+		return
+	var kind := material if BUMP_PITCH.has(material) else &"pierre"
+	var x := clampf(inverse_lerp(SCRAPE_MIN, SCRAPE_FULL, speed), 0.0, 1.0)
+	var db := lerpf(SCRAPE_DB.x, SCRAPE_DB.y, x)
+	var pitch := minf(_heft_pitch(mass_kg), SCRAPE_MAX_PITCH)
+	if _play("scrape_%s" % kind, MOVES, db, pitch, true):
+		_scrape_at = now + int(1000.0 * lerpf(SCRAPE_EVERY.x, SCRAPE_EVERY.y, x))
+
+
+## Le choc d'entrée en contact, une fois ; rien sous 0,5 m/s.
+func bump(speed: float, material := &"pierre", mass_kg := 20.0) -> void:
+	var now := Time.get_ticks_msec()
+	if speed < BUMP_SPEED.x or now - _bump_at < BUMP_GAP_MS:
+		return
+	var x := clampf(inverse_lerp(BUMP_SPEED.x, BUMP_SPEED.y, speed), 0.0, 1.0)
+	var heft := log(maxf(mass_kg, 0.05) / 30.0) / log(10.0)
+	var db := clampf(lerpf(BUMP_DB.x, BUMP_DB.y, x) + 3.0 * heft, -26.0, STEP_MAX_DB)
+	var colour: float = BUMP_PITCH.get(material, 1.0)
+	if _play("bump", MOVES, db, _heft_pitch(mass_kg) * colour, true):
+		_bump_at = now
 
 
 ## Souffle propre : cycles par seconde, profondeur 0..1 (0 : muet), froid 0..1 ; reste en l'état.
