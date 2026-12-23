@@ -2,6 +2,10 @@ extends RefCounted
 ## La phrase du haut : la conséquence du geste, sans chiffre inutile, quel que soit le corps hérité
 ## (museau ou non, un, deux ou cinq yeux). Tout vient des sens rendus par le pont.
 
+const Membrane := preload("res://ui/membrane.gd")
+## Le plus petit texte de l'écran : lisible sur une télévision.
+const SMALL_PX := 22
+
 ## Le titre du temps, sur la carte de gauche, et la phrase du haut (le temps des yeux et de la
 ## bouche dit la conséquence du geste, plus bas).
 const TITLES := ["D'abord les os", "Sur les os, la chair", "Ce qu'elle mange et voit", "Sa robe"]
@@ -50,3 +54,15 @@ static func eyes(senses: Dictionary, count: int) -> String:
 	if rad_to_deg(float(senses["overlap"])) >= 90.0:
 		return "Des yeux devant : tu juges bien la distance, mais derrière toi, rien."
 	return "Fais glisser tes yeux : sur les côtés pour veiller, devant pour viser."
+
+
+## Un texte de l'écran, à l'encre des cartes.
+static func label(words: String, kind: StringName) -> Label:
+	var out := Label.new()
+	out.text = words
+	out.theme_type_variation = kind
+	out.add_theme_color_override("font_color", Membrane.INK)
+	if kind == &"Small":
+		out.add_theme_font_size_override("font_size", SMALL_PX)
+	out.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return out

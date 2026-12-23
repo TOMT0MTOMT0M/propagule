@@ -79,7 +79,8 @@ Code : `trame_breath.gd` (quand), `trame_stage.gd` (le nœud [`BodyBuild`](creat
 ### Fichiers (`godot/editor/`)
 
 - `trame.gd` : l'écran (commandes, cartes, signaux).
-- `trame_breath.gd` (construction), `trame_hints.gd` (aides du périphérique), `trame_words.gd` (phrase du haut), `trame_chip.gd` (pastille des boutons).
+- `trame_face_panel.gd` (panneau du temps « yeux et bouche ») ; `trame_robe_panel.gd` (robe).
+- `trame_breath.gd` (construction), `trame_hints.gd` (aides du périphérique), `trame_words.gd` (phrase du haut, textes), `trame_chip.gd` (pastille des boutons).
 - `trame_rules.gd` : seule porte vers les règles ; `trame_stage.gd` (créature, caméra, champ de vue au sol), `trame_water.gdshader` ; `trame_card.gd`, `trame_readout.gd` (sens), `trame_cloth.gd` (étoffe), `trame_marks.gd` (lignes et point).
 - `trame_proof.tscn` / `.gd` : scène d'essai.
 
