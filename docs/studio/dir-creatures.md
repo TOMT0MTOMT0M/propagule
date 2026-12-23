@@ -75,10 +75,15 @@ Le corps du joueur et ses quatre familles de départ ne sont pas concernés : c'
 - Manger et boire : `out/essaim/dir-creatures/lot-repas/iter-2/repas.avi`, `planche-boire.png` ; `lot-repas/planche.png`, `echasses-boivent.png`, `dalle-prise.png`.
 - Tailles, pattes, muscles, corpulence : `out/essaim/dir-creatures/lot-d1d2/planche-d1-*.png` (quatre familles).
 
-### Pour reprendre (23/12, 14 h)
+### Pour reprendre (23/12, 14 h 45, quota de la semaine à 96 %)
 
-- D'abord la spec 018 (`docs/specs/018-especes-du-monde.md`) : E1 (coût de 1, 5, 10, 20 corps, au calme avec `dir-technique`), E3, E4 ; E2 peut partir tout de suite. `dir-jeu` attend E4.
-- Ensuite, les lots de squelette ci-dessous et « Non fini » ci-dessus.
+- **En cours : lot E2, spec 018.** Tout est dans `out/essaim/dir-creatures/especes-1/` ; contrat des fichiers : `CONTRAT.md`.
+  - Tirage en Rust (`species.rs`, `habitat.rs`), arbre `peau-1/tree`, correctif `rust.patch`. Première version : 71 tests sur 71, clippy et format propres ; 4 000 espèces, aucun repli. La relecture a trouvé quatre défauts, en correction : faune qui dépend du corps actuel du joueur (il faut une référence figée), teintes trop proches permises dans un même milieu, espèce trop proche gardée après 32 essais, valeurs qui sortent de la plage du milieu.
+  - Banc `species_shot` et `Looks.species`, arbre `peau-ailes/tree`, correctif `godot.patch`. En correction : graine 2313 absente des images, robes trop vives (désert orange, forêt humide magenta), silhouette du joueur qui recouvre la bête.
+  - Premier jet : `planche-adaptation.png` (envoyé à Tom par le producteur : l'adaptation se lit).
+- **Prochaine étape :** relancer `banc-b/tout.sh` (deux faunes, puis l'adaptation), regarder, `juge`, appliquer les deux correctifs, `cargo test --release -p creature_mesh`, `shore-check`, page `docs/systemes/especes-du-monde.md` (partie corps), commit.
+- **Ensuite :** E1 (coût de 1, 5, 10, 20 corps, au calme avec `dir-technique`), E3, E4. Accord avec `dir-jeu` pour E4 : `core_sim::fauna` donne graine, traits, climat ; `creature_mesh::species` prend toute la liste de la planète et rend corps, robe et numéro d'essai ; référence du joueur et essai sauvegardés avec l'espèce ; un corps sauvegardé ne bouge plus.
+- Puis « Non fini » ci-dessus et les lots de squelette ci-dessous.
 - Squelette, premier lot : la course des échasses à deux pattes. Arbre d'essai prêt, avec son cache Godot : `out/essaim/dir-creatures/lot-appuis/tree` (à ramener sur HEAD) ; banc et mesures : `lot-appuis/banc/`, `rapport.md` ; films : `lot-appuis/film/iter-2-livre-*.avi`.
 - Un agent ne copie pas `godot/.godot` (refusé par une règle) : Godot refait le cache de l'arbre par `--headless --import`.
 - `dir-jeu` a quatre branchements de cette direction en attente : manger et boire, squelette affiché, queue, pose libre (après `TrameSim.spots`). Tant qu'ils manquent, rien de tout cela ne se voit en jeu.
