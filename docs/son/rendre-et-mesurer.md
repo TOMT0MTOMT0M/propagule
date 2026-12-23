@@ -19,6 +19,7 @@ Aucune session ne peut écouter. On écrit donc le son dans un fichier, puis on 
 | Musique | `godot --headless --path godot --script res://audio/music/render.gd -- --out=<dossier>` | le dossier (sinon `user://musique`) |
 | Trame | `godot --headless --path godot --script res://audio/trame/trame_proof.gd -- --out=<dossier>` | le dossier (sinon `out/studio/son/wav/`) |
 | Mélange complet | `godot --headless --path godot -s res://audio/mix_proof.gd -- --out=<dossier> [--only=a,b]` | le dossier (sinon `user://mix`) |
+| Pas : toutes les recettes (onze sols, neige mouillée comprise) | `godot --headless --path godot -s res://audio/ambience/steps_export.gd -- --out=<dossier>` | le dossier, un WAV par variante |
 | Pas : garde-fous et six sols | `godot --headless --path godot -s res://audio/ambience/steps_proof.gd -- --out=<dossier> [--spots ou --keyed]` | le dossier |
 | Vie de fond ; manger et boire ; sillage ; déterrer, détaler, frotter | même commande avec `life_proof.gd`, `feed_proof.gd`, `wake_proof.gd` ou `moves_proof.gd` | le dossier |
 
@@ -68,6 +69,15 @@ for f in sorted(glob.glob(sys.argv[1])):
 ```
 
 Attention : en mode boucle (`underwater`, `wing_glide`, `aurora`), un `BORD` ne veut pas dire un clic ; c'est le raccord qu'il faut regarder.
+
+## Mesurer les pas
+
+```bash
+python godot/audio/ambience/steps_measure.py "<dossier>/*.wav"
+```
+
+Une ligne par WAV (numpy requis) : `crete` et `rms` en dBFS, `>4k` et `>8k` la part d'énergie au-dessus de 4 et 8 kHz, `centroide` la fréquence moyenne pondérée par l'énergie (haut : son clair).
+`attaques` compte les fenêtres de 10 ms dont l'énergie dépasse quatre fois la précédente ; `ech>0.85` les échantillons proches de la saturation.
 
 ## Les indicateurs du juge
 

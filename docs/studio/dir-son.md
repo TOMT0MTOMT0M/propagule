@@ -15,7 +15,8 @@ Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages d
 ### Fait et prouvé
 `verify-commit.sh` PASS sur `e1124f4` : le jeu charge et tourne sans erreur, cela ne dit pas que les sons sont bons.
 - Coût du son : 0,10 à 0,14 ms par image sur la rive, 0,04 à 0,05 dans la cellule (`c6aa683`).
-- Garde-fous des pas et gestes (`27f13fd`) ; six sols dont les galets (`5e1fa0e`).
+- Garde-fous des pas et gestes (`27f13fd`) ; six sols dont les galets (`5e1fa0e`), galets branchés par `dir-monde` (`e018438`).
+- Mesure des pas dans le dépôt : `godot/audio/ambience/steps_export.gd` et `steps_measure.py` (24 WAV identiques à l'ancien export, mêmes chiffres).
 - Vie sonore de fond, active en jeu (`eba6197`, niveau `88d9142`).
 
 ### Non branché (chez d'autres)
@@ -28,7 +29,6 @@ Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages d
 | Frottement et choc | `b32a982` | `dir-jeu` (matière : `dir-monde`, `obstacles.gd`) | idem, « suite » |
 | Manger et boire en gestes | `1013d06` | instants d'animation de `dir-creatures`, puis `dir-jeu` | `docs/son/ambiance-de-la-rive.md`, « Manger et boire » |
 | Point de pose passé à `footstep` (`at`) | `27f13fd` | `dir-jeu`, `shore_stage.gd` `_on_step` | `docs/son/ambiance-de-la-rive.md`, « Garde-fous » |
-| Pas sur galets | `5e1fa0e` | `dir-monde`, `landscape/trail.gd` `matter_on` rend `&"galets"` | tableau de `dir-monde` |
 
 ### Fait, non prouvé
 - Reproche de Tom (« très aigus et saturés ») : aigus plafonnés et mesurés, aucune saturation retrouvée dans les pas seuls. Seul son prochain essai le dira.
@@ -38,8 +38,7 @@ Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages d
 
 | Lot | Agent | Dossier |
 |---|---|---|
-| 1. Ranger `steps_measure.py` et `export_sols.gd` dans `godot/audio/ambience/` | Sonnet | `out/essaim/dir-son/pelote/` |
-| 2. Refaire `props/a_refaire/pelote_rejection.gd`, puis la donner à `dir-monde` | le même | idem |
+| 2. Refaire `props/a_refaire/pelote_rejection.gd`, puis la donner à `dir-monde` : seconde passe, matière | Sonnet | `out/essaim/dir-son/pelote/` |
 
 ### Reste à faire, dans l'ordre
 3. Quand `dir-jeu` a branché les cinq sons : mesurer leur niveau dans le mélange complet contre le vent (`godot/audio/mix_proof.gd`), corriger.
