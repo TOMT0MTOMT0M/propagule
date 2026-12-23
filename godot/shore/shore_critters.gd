@@ -23,20 +23,25 @@ const FLEE_SPEED: Array[float] = [2.6, 3.4]
 ## La Coureuse les dérange aussi (m).
 const HUNTER_REACH := 5.0
 
-const SHADER := """
+const Shapes := preload("res://landscape/shapes.gd")
+const HideShader := preload("res://shore/shore_critters.gdshader")
+## L'ombre de contact : un disque doux qui reste au sol pendant le bond.
+const CONTACT := """
 shader_type spatial;
-render_mode cull_disabled;
+render_mode unshaded, depth_draw_never, cull_disabled;
 void vertex() {
-	float moving = INSTANCE_CUSTOM.x;
-	float t = TIME * (2.5 + 17.0 * moving) + INSTANCE_CUSTOM.y;
-	VERTEX.x += sin(t - VERTEX.z * 7.0) * UV.x * (0.03 + 0.14 * moving);
-	VERTEX.y += abs(sin(t * 0.7)) * UV.y * (0.03 + 0.22 * moving);
+	VERTEX.y -= INSTANCE_CUSTOM.z / max(length(MODEL_MATRIX[1].xyz), 0.001);
 }
 void fragment() {
-	ALBEDO = COLOR.rgb;
-	ROUGHNESS = 0.45;
+	ALBEDO = vec3(0.0);
+	ALPHA = 0.5 * (1.0 - smoothstep(0.2, 1.0, length(UV)));
 }
 """
+## Matières (UV2.x), lues par le shader.
+const HIDE := 0.0
+const EYE := 1.0
+const SAIL := 2.0
+const LEG := 3.0
 
 var _shore: Node
 var _meshes: Array[MultiMesh] = []
@@ -55,13 +60,16 @@ var _flushed := false
 
 func _init(shore: Node) -> void:
 	_shore = shore
-	var shader := Shader.new()
-	shader.code = SHADER
 	var material := ShaderMaterial.new()
-	material.shader = shader
+	material.shader = HideShader
+	var contact := Shader.new()
+	contact.code = CONTACT
+	var shade := ShaderMaterial.new()
+	shade.shader = contact
 	for kind in COUNTS.size():
 		var mesh := _hopper() if kind == HOPPER else _darter()
 		mesh.surface_set_material(0, material)
+		mesh.surface_set_material(1, shade)
 		var many := MultiMesh.new()
 		many.transform_format = MultiMesh.TRANSFORM_3D
 		many.use_custom_data = true
@@ -243,90 +251,271 @@ func _place(i: int, moving: float, lift: float, facing := Vector2.ZERO) -> void:
 	var height: float = _shore.land.ground.height(at.x, at.y)
 	var size := _size * _grow[i] * (0.85 + 0.3 * fposmod(i * 0.37, 1.0))
 	var basis := Basis(Vector3.UP, atan2(way.x, way.y)).scaled_local(Vector3.ONE * size)
-	_show(i, Transform3D(basis, Vector3(at.x, height + lift, at.y)), moving)
+	_show(i, Transform3D(basis, Vector3(at.x, height + lift, at.y)), moving, lift)
 
 
-func _show(i: int, where: Transform3D, moving: float) -> void:
+func _show(i: int, where: Transform3D, moving: float, lift := 0.0) -> void:
 	var kind := _kind[i]
 	var rank := i if kind == HOPPER else i - COUNTS[HOPPER]
 	_meshes[kind].set_instance_transform(rank, where)
-	_meshes[kind].set_instance_custom_data(rank, Color(moving, i * 1.7, 0.0, 0.0))
+	_meshes[kind].set_instance_custom_data(rank, Color(moving, i * 1.7, lift, 0.0))
 
 
 # --- Formes : longueur 1, tête vers +Z. UV.x : ondulation ; UV.y : battement. ---
 
 
-## Le sauteur : une goutte ronde sur deux pattes repliées, deux yeux sur tiges, un ressort fourchu.
+## Le sauteur : une seule peau du museau à la croupe, cuisses repliées, ressort fourchu.
 static func _hopper() -> ArrayMesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var back := Color(0.16, 0.20, 0.13)
-	var belly := Color(0.55, 0.46, 0.24)
-	_blob(tool, Vector3(0.0, 0.36, 0.0), Vector3(0.28, 0.24, 0.38), back, Vector2.ZERO)
-	_blob(tool, Vector3(0.0, 0.27, 0.06), Vector3(0.23, 0.17, 0.30), belly, Vector2.ZERO)
-	for side: float in [-1.0, 1.0]:
-		_blob(
-			tool, Vector3(side * 0.27, 0.19, -0.14), Vector3(0.08, 0.19, 0.16), back, Vector2.ZERO
-		)
-		_blob(
-			tool, Vector3(side * 0.30, 0.03, -0.02), Vector3(0.07, 0.04, 0.20), belly, Vector2.ZERO
-		)
-		_blob(
-			tool,
-			Vector3(side * 0.12, 0.62, 0.24),
-			Vector3(0.025, 0.12, 0.025),
-			back,
-			Vector2(0.2, 0)
-		)
-		var eye := Color(0.85, 0.72, 0.20)
-		_blob(tool, Vector3(side * 0.13, 0.74, 0.26), Vector3.ONE * 0.07, eye, Vector2(0.2, 0))
-		var fork := Vector3(side * 0.10, 0.30, -0.52)
-		_blob(tool, fork, Vector3(0.035, 0.035, 0.22), belly, Vector2(0.3, 1.0))
-	return tool.commit()
-
-
-## La filante : un chapelet qui s'effile, une crête de voiles claires.
-static func _darter() -> ArrayMesh:
-	var tool := SurfaceTool.new()
-	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var hide := Color(0.30, 0.13, 0.08)
-	var crest := Color(0.72, 0.50, 0.22)
-	for k in 6:
-		var part := k / 5.0
-		var z := 0.45 - 0.95 * part
-		var thick := lerpf(0.14, 0.04, part)
-		var centre := Vector3(0.0, thick + 0.05, z)
-		var radii := Vector3(thick, thick * 0.8, 0.13)
-		_blob(tool, centre, radii, hide, Vector2(part, 0.0))
-		if k > 0 and k < 5:
-			var sail := centre + Vector3.UP * (thick + 0.06)
-			_blob(tool, sail, Vector3(0.012, 0.09, 0.07), crest, Vector2(part, 0.25))
-	for side: float in [-1.0, 1.0]:
-		var eye := Vector3(side * 0.09, 0.27, 0.53)
-		_blob(tool, eye, Vector3.ONE * 0.045, crest, Vector2.ZERO)
-	return tool.commit()
-
-
-## Un ellipsoïde à facettes douces, ajouté à l'outil.
-static func _blob(
-	tool: SurfaceTool, at: Vector3, radii: Vector3, tint: Color, wave: Vector2
-) -> void:
-	const RINGS := 4
-	const SIDES := 6
-	for ring in RINGS:
+	var b := Shapes.Builder.new()
+	var back := Color(0.36, 0.28, 0.16)
+	var belly := Color(0.74, 0.68, 0.49)
+	var pale := Color(0.55, 0.45, 0.27)
+	# Stations (z, hauteur de l'axe, demi-largeur, demi-hauteur) : dos bombé, tête fondue.
+	var body: Array[Vector4] = [
+		Vector4(-0.41, 0.23, 0.01, 0.01),
+		Vector4(-0.36, 0.24, 0.10, 0.08),
+		Vector4(-0.26, 0.27, 0.18, 0.15),
+		Vector4(-0.14, 0.31, 0.23, 0.20),
+		Vector4(0.00, 0.32, 0.245, 0.22),
+		Vector4(0.12, 0.31, 0.215, 0.19),
+		Vector4(0.21, 0.30, 0.175, 0.145),
+		Vector4(0.31, 0.32, 0.19, 0.15),
+		Vector4(0.40, 0.30, 0.155, 0.11),
+		Vector4(0.47, 0.27, 0.085, 0.06),
+		Vector4(0.50, 0.26, 0.005, 0.005)
+	]
+	const SIDES := 16
+	for k in body.size():
+		var at := body[k]
+		var before := body[maxi(k - 1, 0)]
+		var after := body[mini(k + 1, body.size() - 1)]
 		for side in SIDES:
-			for corner: Vector2i in [
-				Vector2i(0, 0),
-				Vector2i(1, 0),
-				Vector2i(1, 1),
-				Vector2i(0, 0),
-				Vector2i(1, 1),
-				Vector2i(0, 1)
-			]:
-				var lat := -PI * 0.5 + PI * (ring + corner.y) / RINGS
-				var lon := TAU * (side + corner.x) / SIDES
-				var out := Vector3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon))
-				tool.set_color(tint)
-				tool.set_uv(wave)
-				tool.set_normal((out / radii).normalized())
-				tool.add_vertex(at + out * radii)
+			var turn := TAU * side / SIDES
+			var c := cos(turn)
+			var n := sin(turn)
+			# Ventre aplati, échine marquée d'une raie claire.
+			var tall := at.w * (1.0 if n > 0.0 else 0.75)
+			var spot := Vector3(c * at.z, at.y + n * tall, at.x)
+			var slope := (after.w + after.y - before.w - before.y) / maxf(after.x - before.x, 0.01)
+			var normal := Vector3(c / at.z, n / tall, 0.0).normalized()
+			normal = (normal + Vector3(0.0, 0.0, -slope * maxf(n, 0.0))).normalized()
+			var tone := belly.lerp(back, smoothstep(-0.45, 0.15, n))
+			if n > 0.97:
+				tone = back.lightened(0.18)
+			if k >= 7 and side % (SIDES / 2) == 0:
+				tone = back.darkened(0.55)  # la fente de la bouche
+			_vertex(b, spot, normal, tone, Vector2.ZERO, Vector2(HIDE, 0.0))
+	_bridge(b, b.vertices.size() - body.size() * SIDES, body.size(), SIDES)
+	for side: float in [-1.0, 1.0]:
+		var m := Vector3(side, 1.0, 1.0)
+		# Cuisse ramenée vers l'avant, jambe repliée dessous, long pied à deux doigts.
+		var hip := Vector3(0.15, 0.25, -0.20) * m
+		var knee := Vector3(0.31, 0.29, 0.07) * m
+		var ankle := Vector3(0.28, 0.07, -0.25) * m
+		_tube(
+			b,
+			[hip, hip.lerp(knee, 0.45), knee],
+			[0.07, 0.095, 0.035],
+			6,
+			back,
+			LEG,
+			[0.0, 0.1, 0.2]
+		)
+		_tube(
+			b,
+			[knee, knee.lerp(ankle, 0.5), ankle],
+			[0.045, 0.038, 0.022],
+			5,
+			back,
+			LEG,
+			[0.2, 0.5, 0.8]
+		)
+		var sole := Vector3(0.33, 0.025, -0.12) * m
+		for toe: float in [0.27, 0.45]:
+			var end := Vector3(toe, 0.01, 0.06) * m
+			_tube(b, [ankle, sole, end], [0.022, 0.018, 0.006], 4, pale, LEG, [0.8, 0.9, 1.0])
+		# Petites pattes avant.
+		var shoulder := Vector3(0.14, 0.23, 0.22) * m
+		var elbow := Vector3(0.25, 0.14, 0.18) * m
+		var hand := Vector3(0.23, 0.02, 0.30) * m
+		_tube(b, [shoulder, elbow, hand], [0.045, 0.028, 0.016], 5, back, LEG, [0.0, 0.4, 0.8])
+		for toe: float in [0.18, 0.31]:
+			var end := Vector3(toe, 0.008, 0.41) * m
+			_tube(
+				b,
+				[hand, hand.lerp(end, 0.5), end],
+				[0.015, 0.011, 0.004],
+				3,
+				pale,
+				LEG,
+				[0.8, 0.9, 1.0]
+			)
+		# Œil sombre sous une paupière.
+		_ball(b, Vector3(0.135, 0.425, 0.315) * m, Vector3.ONE * 0.068, 5, 8, Color.BLACK, EYE)
+		var brow := [Vector3(0.09, 0.47, 0.25) * m, Vector3(0.155, 0.495, 0.31) * m]
+		brow.append(Vector3(0.15, 0.45, 0.39) * m)
+		_tube(b, brow, [0.012, 0.030, 0.010], 5, back, HIDE, [0.0, 0.0, 0.0])
+		# Le ressort : deux brins fins sous la croupe.
+		var root := Vector3(0.035, 0.18, -0.34) * m
+		var bend := Vector3(0.075, 0.09, -0.50) * m
+		var tip := Vector3(0.13, 0.11, -0.66) * m
+		_tube(b, [root, bend, tip], [0.022, 0.014, 0.003], 4, pale, HIDE, [0.0, 0.0, 0.0], 0.0, 0.6)
+	return _finish(b, Vector2(0.38, 0.52))
+
+
+## La filante : corps bas sous des plaques qui se chevauchent, six paires de pattes, tête à part.
+static func _darter() -> ArrayMesh:
+	var b := Shapes.Builder.new()
+	var shell := Color(0.34, 0.28, 0.10)
+	var under := Color(0.58, 0.50, 0.30)
+	var limb := Color(0.30, 0.20, 0.09)
+	var wave := func(z: float) -> float: return clampf((0.3 - z) / 0.85, 0.0, 1.0)
+	var spine: Array[Vector3] = []
+	var girth: Array[float] = []
+	var sway: Array[float] = []
+	for k in 8:
+		var part := k / 7.0
+		var z := 0.30 - 0.82 * part
+		spine.append(Vector3(0.0, 0.11 - 0.02 * part, z))
+		girth.append(lerpf(0.085, 0.015, part * part))
+		sway.append(wave.call(z))
+	_tube(b, spine, girth, 8, under, HIDE, [], sway, 0.0, 0.7)
+	# Plaques : l'arrière de chacune se soulève au-dessus de la suivante.
+	for k in 6:
+		var front := 0.28 - 0.12 * k
+		var wide := 0.125 - 0.0145 * k
+		var first := b.vertices.size()
+		for row in 3:
+			var z := front - 0.075 * row
+			var grow: float = [0.78, 1.0, 1.16][row]
+			var tone: Color = [shell.darkened(0.45), shell, shell.lightened(0.28)][row]
+			for i in 9:
+				var turn := lerpf(-0.25, PI + 0.25, i / 8.0)
+				var out := Vector3(cos(turn) * wide * grow, sin(turn) * wide * 0.66 * grow, 0.0)
+				var normal := Vector3(cos(turn) * 0.66, sin(turn), 0.25 - 0.2 * row).normalized()
+				var spot := Vector3(0.0, 0.11 - 0.004 * k, z) + out
+				_vertex(b, spot, normal, tone, Vector2(wave.call(z), 0.0), Vector2(HIDE, 0.0))
+		_bridge(b, first, 3, 9, false)
+	# La tête : plus large que le cou, deux yeux, deux antennes.
+	var head: Array[Vector3] = [
+		Vector3(0.0, 0.11, 0.27), Vector3(0.0, 0.12, 0.32), Vector3(0.0, 0.13, 0.40)
+	]
+	head.append_array([Vector3(0.0, 0.11, 0.47), Vector3(0.0, 0.09, 0.51)])
+	var skull := [0.04, 0.095, 0.115, 0.075, 0.004]
+	_tube(b, head, skull, 10, shell.darkened(0.2), HIDE, [], 0.0, 0.0, 0.68)
+	for side: float in [-1.0, 1.0]:
+		var m := Vector3(side, 1.0, 1.0)
+		_ball(b, Vector3(0.086, 0.165, 0.43) * m, Vector3.ONE * 0.042, 4, 8, Color.BLACK, EYE)
+		var feeler := [Vector3(0.04, 0.15, 0.49) * m, Vector3(0.11, 0.23, 0.60) * m]
+		feeler.append(Vector3(0.22, 0.17, 0.72) * m)
+		_tube(b, feeler, [0.010, 0.006, 0.002], 3, limb, HIDE, [])
+		var fang := [Vector3(0.06, 0.07, 0.47) * m, Vector3(0.06, 0.05, 0.54) * m]
+		fang.append(Vector3(0.015, 0.045, 0.56) * m)
+		_tube(b, fang, [0.018, 0.012, 0.002], 3, limb, HIDE, [])
+		var tail := [Vector3(0.015, 0.09, -0.50) * m, Vector3(0.05, 0.10, -0.60) * m]
+		tail.append(Vector3(0.10, 0.07, -0.69) * m)
+		_tube(b, tail, [0.012, 0.008, 0.002], 3, limb, HIDE, [], 1.0)
+		for k in 6:
+			var z := 0.23 - 0.115 * k
+			var lean := 0.07 - 0.028 * k
+			var hip := Vector3(side * 0.07, 0.09, z)
+			var knee := Vector3(side * 0.19, 0.14, z + lean * 0.5)
+			var foot := Vector3(side * 0.25, 0.006, z + lean)
+			var weight: float = wave.call(z)
+			_tube(
+				b, [hip, knee, foot], [0.019, 0.014, 0.004], 3, limb, LEG, [0.0, 0.4, 1.0], weight
+			)
+	# La crête : une voile basse, festonnée, qui laisse passer la lumière.
+	var first := b.vertices.size()
+	const STEPS := 18
+	for i in STEPS + 1:
+		var part := float(i) / STEPS
+		var z := 0.24 - 0.66 * part
+		var base := 0.11 + lerpf(0.125, 0.04, part) * 0.66
+		var high := (
+			0.075 * pow(sin(PI * (0.08 + 0.88 * part)), 0.6) * (0.7 + 0.3 * absf(sin(part * 19.0)))
+		)
+		var uv := Vector2(wave.call(z), 0.0)
+		_vertex(
+			b, Vector3(0.0, base, z), Vector3.RIGHT, shell.lightened(0.2), uv, Vector2(SAIL, 0.0)
+		)
+		uv.y = 0.12
+		var top := Vector3(0.0, base + high, z - 0.025)
+		_vertex(b, top, Vector3.RIGHT, Color(0.80, 0.62, 0.22), uv, Vector2(SAIL, 0.0))
+	_bridge(b, first, STEPS + 1, 2, false)
+	return _finish(b, Vector2(0.27, 0.56))
+
+
+static func _vertex(
+	b: Shapes.Builder, at: Vector3, normal: Vector3, tone: Color, uv: Vector2, kind: Vector2
+) -> void:
+	b.point(at, normal, uv, tone)
+	b.sides_.append(kind)
+
+
+## Coud `rows` anneaux consécutifs de `sides` sommets.
+static func _bridge(b: Shapes.Builder, first: int, rows: int, sides: int, closed := true) -> void:
+	for row in rows - 1:
+		for side in sides if closed else sides - 1:
+			var a := first + row * sides + side
+			var c := first + row * sides + (side + 1) % sides
+			b.triangle(a, a + sides, c + sides)
+			b.triangle(a, c + sides, c)
+
+
+## Un membre ou un corps le long d'une ligne brisée. `reach` : course de patte par station ;
+## `wave`/`beat` : ondulation (un nombre, ou un par station) et battement.
+static func _tube(
+	b: Shapes.Builder,
+	path: Array,
+	radii: Array,
+	sides: int,
+	tone: Color,
+	kind: float,
+	reach: Array,
+	wave: Variant = 0.0,
+	beat := 0.0,
+	flat := 1.0
+) -> void:
+	var first := b.vertices.size()
+	for k in path.size():
+		var along: Vector3 = path[mini(k + 1, path.size() - 1)] - path[maxi(k - 1, 0)]
+		along = along.normalized()
+		var side := along.cross(Vector3.UP if absf(along.y) < 0.9 else Vector3.BACK).normalized()
+		var up := side.cross(along)
+		var bend: float = wave[k] if wave is Array else wave
+		var uv := Vector2(bend, beat * k / (path.size() - 1))
+		var swing: float = reach[k] if not reach.is_empty() else 0.0
+		for i in sides:
+			var turn := TAU * i / sides
+			var out := side * cos(turn) + up * sin(turn) * flat
+			var normal := (side * cos(turn) + up * sin(turn) / flat).normalized()
+			_vertex(b, path[k] + out * radii[k], normal, tone, uv, Vector2(kind, swing))
+	_bridge(b, first, path.size(), sides)
+
+
+static func _ball(
+	b: Shapes.Builder, at: Vector3, radii: Vector3, rings: int, sides: int, tone: Color, kind: float
+) -> void:
+	var first := b.vertices.size()
+	for ring in rings + 1:
+		var lat := -PI * 0.5 + PI * ring / rings
+		for side in sides:
+			var lon := TAU * side / sides
+			var out := Vector3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon))
+			var normal := (out / radii).normalized()
+			_vertex(b, at + out * radii, normal, tone, Vector2.ZERO, Vector2(kind, 0.0))
+	_bridge(b, first, rings + 1, sides)
+
+
+## Le maillage, et en seconde surface l'ombre de contact (`half` : demi-largeur, demi-longueur).
+static func _finish(b: Shapes.Builder, half: Vector2) -> ArrayMesh:
+	var mesh := b.commit(ArrayMesh.new())
+	var shade := Shapes.Builder.new()
+	shade.point(Vector3(0.0, 0.015, 0.0), Vector3.UP, Vector2.ZERO)
+	for i in 12:
+		var way := Vector2.from_angle(TAU * i / 12.0)
+		shade.point(Vector3(way.x * half.x, 0.015, way.y * half.y), Vector3.UP, way)
+	for i in 12:
+		shade.triangle(0, 1 + i, 1 + (i + 1) % 12)
+	return shade.commit(mesh)
