@@ -7,11 +7,13 @@ extends SceneTree
 ##   (défaut `depart`), `--out=<png>` ; plusieurs vues séparées par des virgules : `--dir=<dossier>`
 ##   à la place de `--out`, une image par vue, même lieu chargé une seule fois ; `--size=1280x720`,
 ##   `--site=<lieu>` (lu par le paysage), `--hour=15`, `--weather=clear`, `--quality=2`
-##   (1 moyen, 2 élevé, 3 ultra), `--frames=90` (images attendues avant la prise).
+##   (1 moyen, 2 élevé, 3 ultra), `--light=0` (moment de la journée de jeu : 0 jour, 1 crépuscule,
+##   2 nuit, 3 aube ; `off` : paysage nu, comme avant le 23/12), `--frames=90` (images attendues avant la prise).
 ## D'après le script de prises de vue de `dir-monde` (sol étiré, 22/12/2026).
 
 var _land: Node3D
 var _options := {}
+var _light: RefCounted
 
 
 func _init() -> void:
@@ -115,6 +117,13 @@ func _run() -> void:
 			push_error("viewpoint: unknown view '%s' (known: %s)" % [one, ", ".join(views.keys())])
 			quit(1)
 			return
+	# La lumière du vrai jeu (exposition, balance des blancs, nuit) : `day_light.gd`, que seule la rive pose.
+	if _options.get("light", "0") != "off":
+		for i in 40:
+			await process_frame
+		_light = load("res://shore/day_light.gd").new(_land)
+		_light.take_day()
+		_light.apply(float(_options.get("light", "0")))
 	for one in wanted:
 		var out: String = _options.get("out", "")
 		if _options.has("dir"):

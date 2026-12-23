@@ -8,8 +8,8 @@
 #   --avant : dossier d'une planche précédente ; écrit alors `paire-<vue>.png` (avant à gauche, après à droite).
 #             Référence commune du 23/12 : out/studio/planche/avant.
 # À lancer depuis l'arbre de l'agent : il photographie l'arbre où se trouve le script.
-# Fenêtre de 1280x720 (l'éditeur en 1080p : ses panneaux se chevauchent en plus petit). Les parties se jouent de front, une place de fenêtre lourde chacune : le jeton
-# en laisse passer deux à la fois au plus sur toute la machine.
+# Fenêtre de 1280x720 (l'éditeur en 1080p : ses panneaux se chevauchent en plus petit). Les parties se jouent de front, une place de capture chacune : quatre au plus
+# sur toute la machine, selon la mémoire vidéo libre (scripts/window-token.sh).
 # Rend « PLANCHE: PASS <dossier>/planche.png » ou « PLANCHE: FAIL ». Journaux : <dossier>/*.log.
 set -u
 cd "$(dirname "$0")/.."
@@ -32,8 +32,8 @@ FAILS="$OUT/echecs.txt"; : > "$FAILS"
 shoot() {
   local name="$1" wanted="$2" log="$OUT/$1.log" own f; shift 2
   for f in $wanted; do rm -f "$OUT/$f.png"; done
-  window_token_take "planche $name"
-  own="$MAIN/out/studio/tour-appdata"; [ "$WINDOW_TOKEN_SLOT" = 2 ] && own="$own-2"
+  window_photo_take "planche $name"
+  own="$MAIN/out/studio/tour-appdata-photo$WINDOW_TOKEN_SLOT"
   mkdir -p "$own"
   APPDATA="$(cd "$own" && pwd -W 2>/dev/null || pwd)" timeout 170 "$GODOT" --path godot --windowed \
     --resolution 1280x720 --fixed-fps 60 "$@" >"$log" 2>&1

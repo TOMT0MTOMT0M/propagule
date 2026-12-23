@@ -26,9 +26,9 @@ ARGS=("--scene=$SCENE" "--out=$ABS" "--frames=$FRAMES" "--seed=$SEED" "--demo")
 # shellcheck disable=SC2206
 ARGS+=(${SHOT_ARGS:-})
 
-# Capture en 1080p : une seule fenêtre lourde à la fois (jeton, scripts/window-token.sh).
+# Capture en 1080p : une place de capture (jeton, scripts/window-token.sh).
 . scripts/window-token.sh
-window_token_take "shot $SCENE"
+window_photo_take "shot $SCENE"
 timeout "${SHOT_TIMEOUT:-90}" "$GODOT4_BIN" --path godot --windowed --resolution 1920x1080 \
   --fixed-fps 60 --script res://scripts/shot.gd -- "${ARGS[@]}" >"$LOG" 2>&1
 CODE=$?

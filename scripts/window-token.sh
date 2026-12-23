@@ -10,12 +10,21 @@
 #  - Le porteur rafraîchit sa place toutes les 30 s ; non rafraîchie depuis 5 min (script tué,
 #    machine redémarrée), elle est périmée et reprise.
 #  - L'attente dit qui tient chaque place et depuis combien de temps, une fois par minute.
+#  - `window_photo_take <qui>` : réserve à part pour les CAPTURES (planche, vue.sh, shot.sh, bancs par
+#    métier) : quatre places, tant qu'il reste assez de mémoire vidéo (une rive prend 2,1 Go sur 8).
+#    Une image attend un nombre de trames fixe : la lenteur ne la fausse pas, le manque de mémoire si.
+#  - Les places lourdes restent au parcours, à la ronde et aux mesures de coût. Une mesure au calme
+#    passe devant tout le monde et attend que les captures en cours soient finies.
 # Les fenêtres légères (480x270 du contrôle de rive, sans affichage) ne prennent rien.
 _window_token_dir() {
   local main
   main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
   mkdir -p "$main/out/studio"
-  if [ "$1" = 1 ]; then echo "$main/out/studio/window.lock"; else echo "$main/out/studio/window2.lock"; fi
+  case "$1" in
+    1) echo "$main/out/studio/window.lock" ;;
+    2) echo "$main/out/studio/window2.lock" ;;
+    *) echo "$main/out/studio/window-$1.lock" ;; # photo1 à photo4
+  esac
 }
 # « qui, depuis 4 min 10 s »
 _window_token_who() {
@@ -62,7 +71,8 @@ window_token_release() {
     [ "$(cat "$dir/id" 2>/dev/null)" = "$id" ] && rm -rf "$dir"
   done
   [ -n "${WINDOW_TOKEN_BEATS:-}" ] && kill $WINDOW_TOKEN_BEATS 2>/dev/null
-  WINDOW_TOKENS=""; WINDOW_TOKEN_IDS=""; WINDOW_TOKEN_BEATS=""
+  [ -n "${WINDOW_TOKEN_WANTED:-}" ] && rm -f "$WINDOW_TOKEN_WANTED"
+  WINDOW_TOKEN_WANTED=""; WINDOW_TOKENS=""; WINDOW_TOKEN_IDS=""; WINDOW_TOKEN_BEATS=""
   return 0
 }
 _window_token_wait() {
@@ -71,22 +81,78 @@ _window_token_wait() {
   fi
   sleep 5
 }
+# Une mesure au calme demande les deux places : sans annonce, les prises ordinaires lui passaient
+# toujours devant. Son annonce (rafraîchie à chaque essai) les fait patienter, 4 min au plus.
+_window_token_wanted() { echo "$(dirname "$(_window_token_dir 1)")/window.wanted"; }
+_window_token_announced() {
+  local file since; file="$(_window_token_wanted)"
+  [ -n "$(find "$file" -mmin -1 2>/dev/null)" ] || return 1
+  since="$(cat "$file" 2>/dev/null)"
+  [ -n "$since" ] && [ "$(($(date +%s) - since))" -lt 240 ]
+}
 window_token_take() {
   local one two waited=0
   one="$(_window_token_dir 1)"; two="$(_window_token_dir 2)"
   while true; do
+    if _window_token_announced; then _window_token_wait "$waited"; waited=$((waited + 5)); continue; fi
     if _window_token_try "$one" "${1:-?}" "${2:-180}"; then WINDOW_TOKEN_SLOT=1; return 0; fi
     if _window_token_try "$two" "${1:-?}" "${2:-180}"; then WINDOW_TOKEN_SLOT=2; return 0; fi
     _window_token_wait "$waited"; waited=$((waited + 5))
   done
 }
+WINDOW_PHOTO_NEED="${WINDOW_PHOTO_NEED:-3000}" # Mo de mémoire vidéo libre exigés par capture
+# Reste-t-il la place d'une capture de plus ? Celles parties depuis moins de 30 s n'ont pas encore
+# pris leur mémoire : on la leur compte.
+_window_photo_room() {
+  local free now since k need="$WINDOW_PHOTO_NEED"
+  free="$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -n 1 | tr -dc 0-9)"
+  [ -n "$free" ] || return 0 # sans outil de mesure, le nombre de places suffit
+  now="$(date +%s)"
+  for k in 1 2 photo1 photo2 photo3 photo4; do
+    since="$(cat "$(_window_token_dir $k)/since" 2>/dev/null)"
+    [ -n "$since" ] && [ $((now - since)) -lt 30 ] && need=$((need + 2300))
+  done
+  [ "$free" -ge "$need" ]
+}
+_window_photo_busy() {
+  local k dir
+  for k in 1 2 3 4; do
+    dir="$(_window_token_dir photo$k)"
+    [ -d "$dir" ] && [ -z "$(find "$dir" -maxdepth 0 -mmin +5 2>/dev/null)" ] && return 0
+  done
+  return 1
+}
+# WINDOW_TOKEN_SLOT rend 1 à 4 : une sauvegarde à part par place (`tour-appdata-photo<n>`).
+window_photo_take() {
+  local k waited=0
+  while true; do
+    if ! _window_token_announced && _window_photo_room; then
+      for k in 1 2 3 4; do
+        if _window_token_try "$(_window_token_dir photo$k)" "${1:-?}" "${2:-180}"; then
+          WINDOW_TOKEN_SLOT="$k"; return 0
+        fi
+      done
+    fi
+    if [ $((waited % 60)) -lt 3 ] && [ "$waited" -ge 3 ]; then
+      echo "jeton: capture en attente depuis $waited s (places photo prises, mémoire vidéo pleine ou mesure en cours)" >&2
+    fi
+    sleep 3; waited=$((waited + 3))
+  done
+}
 # Toujours dans le même ordre (1 puis 2) : deux demandeurs ne se bloquent pas l'un l'autre.
 window_token_take_all() {
-  local slot waited=0
+  local slot waited=0 wanted; wanted="$(_window_token_wanted)"
+  _window_token_announced || date +%s > "$wanted"
   for slot in 1 2; do
     until _window_token_try "$(_window_token_dir $slot)" "${1:-?}" "${2:-180}"; do
+      touch -c "$wanted"
       _window_token_wait "$waited"; waited=$((waited + 5))
     done
   done
+  waited=0
+  while _window_photo_busy && [ "$waited" -lt 200 ]; do touch -c "$wanted"; sleep 2; waited=$((waited + 2)); done
+  # L'annonce reste : tant que la mesure tourne, aucune capture ne part (240 s au plus).
+  ( while sleep 20 && kill -0 "$$" 2>/dev/null && [ -d "$(_window_token_dir 1)" ]; do touch -c "$wanted" 2>/dev/null || exit; done ) >/dev/null 2>&1 &
+  WINDOW_TOKEN_BEATS="${WINDOW_TOKEN_BEATS:-} $!"; WINDOW_TOKEN_WANTED="$wanted"
   WINDOW_TOKEN_SLOT=1
 }
