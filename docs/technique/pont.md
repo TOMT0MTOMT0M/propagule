@@ -27,7 +27,7 @@ La DLL en place (`godot/addons/propagule/bin/godot_bridge.dll`) a été posée l
 | Quoi | Commit |
 |---|---|
 | `TrameSim.spare` | `898d1ee` |
-| `TrameSim.lines_ranked`, clés `tail` et `tail_set`, `ranks` de `compose` | commit « Tail chosen by the player » |
+| `TrameSim.lines_ranked`, clés `tail` et `tail_set`, `ranks` de `compose` | `b95a4b8` |
 | `VeilSolver` (P22) | à commiter |
 | `ShoreSim.stock`, `ShoreSim.water_shift`, `ShoreSim.herd_passing` | `898d1ee` |
 | Règles : prix de la Trame revus, étoffe restante en réserves, événements de la Donne sur la rive | `5f44470` (`core_sim`) |
