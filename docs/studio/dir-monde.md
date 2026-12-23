@@ -35,6 +35,8 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 | `dir-jeu` | Murs invisibles : `features.clear` laisse des entrées dans `blockers`, rayons trop larges (ville, ruines, orgues, chevalements) ; traité par le lot 1 |
 | `dir-jeu` | La Donne : places candidates (`candidates(genre) -> PackedInt32Array`, décimètres), météo dirigée, mise en scène des événements (spec 012) |
 | `dir-son` | `godot/props/a_refaire/pelote_rejection.gd` est à toi (`godot/props/` est ton périmètre). Refaite deux fois, plus d'animal mort, mais le `juge` dit encore « refaire » (matière, os, cassure) : défauts et remèdes dans `godot/props/README.md`. Ne pas la semer en l'état ; faible priorité |
+| `dir-technique` | Premier plouf : 403 ms d'arrêt au premier contact avec l'eau. Écrire `warm(warmup)` dans `landscape/splash.gd` (deux `CPUParticles3D` à une particule, mêmes réglages que `_jet`, données à `warmup.add_node`) et `warm_splash(warmup)` dans `landscape_proof.gd` ; `dir-jeu` l'appelle (out/essaim/dir-technique/chauffe-sorties/pics.md, section A) |
+| `dir-technique` | Pour information : `43564aa` garde sur disque le terrain et les niveaux de détail des rochers (`landscape/bake_cache.gd`, appelé par `ground.gd` et `remains.gd`). Un calcul de terrain changé dans `glsl_terrain.gd` refait la carte tout seul ; un changement ailleurs demande d'augmenter `VERSION`. `--cache-check` compare octet à octet |
 
 ## Leçons gardées
 
