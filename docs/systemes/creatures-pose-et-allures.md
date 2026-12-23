@@ -47,6 +47,26 @@ La vitesse est lue en nombre de Froude : même allure à toutes les tailles. Le 
 - **Nage** : les mêmes fonctions ; qui nage en ramant bat des pattes, qui nage de la queue les traîne.
 - **Membres et tronc** : un pied ramené est écarté du tronc (`_out_of_trunk`).
 
+## Pattes au repos (spec 015, lot 1)
+
+Même règle dans `rig.gd` et dans `creature_mesh::rig` (`feet.rs`, `trunk.rs`).
+
+- **Arrêt** : le corps ne marche plus (moins de 0,12 m/s aux pieds). `_watch_rest` compte le temps d'arrêt ; il repart de zéro si le corps marche, quitte le sol ou s'écarte de plus de `REST_TO`.
+- **Replacement** : la patte la plus mal posée d'abord, une seule en l'air, une fois par patte, et seulement si elle y gagne plus de `REST_TO`. La fenêtre (`_rest_window`) laisse à chacune le temps de son pas, l'une après l'autre : 1,3 s pour un quadrupède de 0,4 m de hanche, 3 à 5 s pour les grands corps à beaucoup de pattes. Ensuite tout est verrouillé.
+- **Patte trop tendue à l'arrêt** : le tronc descend vers elle (`REST_SINK`) au lieu de la lever, et ne se balance que de ce que les pattes permettent (`_sway_room`) : presque rien pour une dalle.
+- **`footfall`** : à chaque pas de marche, de pivot sur place et de réception. Pour un replacement à l'arrêt, seulement si le pied a parcouru `STEP_WAY` de la foulée, à plus de `STEP_IMPACT`. L'impact est la vitesse moyenne du pas : le pied arrive toujours à vitesse nulle.
+
+| Réglage | Valeur | Unité |
+|---|---|---|
+| `REST_FROM` (départ) | 0,10 | longueur de patte, écart à la place de repos |
+| `REST_TO` (retour, et corps qui a bougé) | 0,05 | longueur de patte |
+| `_rest_window` | nombre de pattes + 1 | durée d'un replacement (0,42 × racine de la hauteur) |
+| `REST_SINK` | 0,25 | hauteur du tronc |
+| `STEP_WAY` | 0,20 | foulée |
+| `STEP_IMPACT` | 0,07 | racine(g × hauteur) |
+
+Limites : le sol qui monte ou descend sous un corps immobile n'est pas suivi par ses pieds avant qu'il bouge. En pente de 28°, après une course finie en pente (15°) ou un demi-tour rapide arrêté net, un pied tendu à bout peut suivre le tronc de 1 à 11 cm, sans bruit. Les traces de `out/essaim/dir-creatures/perf-1/` datent d'avant cette règle et ne valent plus.
+
 ## Voir et mesurer
 
 - `locomotion_proof.tscn` : touches 1 à 7, B pour voir les appuis.
@@ -96,3 +116,79 @@ Réglages ajoutés : dans `gait.gd`, `low` (hauteur de marche), `goal_duty` (par
 ## Le mât regarde (lot S2, 22/12 au soir)
 
 Quand tous les yeux sont réunis sur un os porté et dressé (Échasses, Coureuse), cet os est le **mât** (`Plan.mast`, trouvé par `Creature._find_mast`) : c'est lui qui prend le regard (`_gaze`, lacet et tangage, même ressort), le bout du tronc ne pivote presque plus, et `eye_point()` rend le haut du mât. `organs.gd` (`_plan_face`) lui pose un visage : renflement, trois yeux grandis et écartés ; les poches et les yeux en plus de la robe ne sont plus dessinés sur le mât. Un os dressé qui porte tous les yeux compte comme mât même si la recette le désigne comme tête. Limites : le renflement est lisse et brillant à côté de la peau, le bout du mât dépasse en bouton, à 40 m les yeux ne font pas un point clair net. Planches : `out/essaim/dir-creatures/lot-s2/planche.png`, `lot-s1/planche.png`.
+
+## Vitesse de pointe (spec 015, lot 2, 23/12)
+
+Code : `creature_core`, `ground()` dans `capabilities.rs`, constantes dans `tuning.rs`. Tout en entiers. Décision 95, provisoire.
+
+### La règle
+
+1. `brut = courbe(masse) × muscle d'appui × levier × posture × (1 − cuirasse)`. La courbe `SPRINT_FROUDE` ne change pas : 40 à 1 kg, 50 à 30 kg, 45 à 100 kg, 15 à 600 kg, 3 à 5 t.
+2. **Nouveau** : `Fr = brut × 18 / (brut + 18)` (`SPRINT_FROUDE_CEILING_PM`). Avant : `Fr = brut`.
+3. `sprint = √(Fr × g × longueur de patte)`.
+
+Chaque gain de muscle ou de levier compte de moins en moins, et aucun corps à pattes ne dépasse un Froude de 18. À masse et muscles égaux, la longueur de patte garde tout son effet (√L). À pattes égales, un corps plus rapide avant l'est encore. Marche, passage à la course, passage au galop, croisière et bond sur place ne changent pas ; les corps sans patte non plus.
+
+### Repères réels
+
+| Animal | Masse (kg) | Pointe | Source |
+|---|---|---|---|
+| Raton laveur | 12 | 24 km/h, 6,7 m/s | Garland 1983 |
+| Blaireau | 11 | 30 km/h, 8,3 m/s | Garland 1983 |
+| Humain | 70 | 40 km/h, 11,1 m/s | Garland 1983 |
+| Chacal doré | 10 | 56 km/h, 15,6 m/s | Garland 1983 |
+| Renard roux | 5 à 6 | 72 km/h, 20 m/s (d'autres relevés : 48) | Garland 1983 ; Hirt 2017 |
+| Lièvre d'Europe | 4 | 70 km/h, 19,4 m/s | Hirt 2017 |
+| Coyote | 16 | 65 km/h, 18,1 m/s | Garland 1983 |
+| Chien, race rapide | 25 | 67 km/h, 18,6 m/s | Garland 1983 |
+| Autruche | environ 100 | 70 km/h, 19,4 m/s | Hirt 2017 |
+| Cheval | environ 500 | 65 à 70 km/h, 18 à 19 m/s | `docs/references/biomecanique.md` |
+
+- Sources : [Garland 1983](https://biologyfiles.ucr.edu/people/faculty/Garland/Garl1983_JZL.pdf), tableau I ; [Hirt et al. 2017, annexe](https://media.springernature.com/original/springer-static/esm/art%3A10.1038%2Fs41559-017-0241-4/MediaObjects/41559_2017_241_MOESM1_ESM.pdf). Les colonnes des tableaux ont été réalignées à la main depuis le texte du PDF : ordres de grandeur, à revérifier avant de les citer ailleurs. Masses de l'autruche, du lièvre et de l'humain : valeurs courantes.
+- **Plafond par la masse** : Hirt ajuste `v = 25,5 × M^0,26 × (1 − e^(−22 × M^−0,6))` km/h pour la course. À 18,4 kg cela donne 53 km/h, 14,8 m/s. La courbe en cloche de `SPRINT_FROUDE` joue ce rôle ici.
+- **Froude** : un cheval à 18 m/s sur des pattes de 1,4 m est vers 24. Notre plafond de 18 est donc sous les vrais bons coureurs.
+
+### Pourquoi 9 à 9,5 m/s et pas 13,8
+
+**La valeur d'avant n'était pas fausse** : 13,8 m/s est à peu près la pointe moyenne d'un animal de 18 kg. On la baisse parce qu'elle se joue mal (retour de Tom, décision 86), pas parce que la biologie le demande. Le corps de 18 kg devient un animal vif mais non spécialiste, entre le blaireau et l'humain ; il est plus lent qu'un coyote de même masse, et c'est voulu. Son sprint reste 2,8 fois sa croisière (3,3 m/s).
+
+Une baisse uniforme de toutes les vitesses aurait mis la dalle héritée à 4,6 m/s, trop près de sa croisière (3,6) : d'où une règle qui serre surtout les plus rapides.
+
+### Avant et après
+
+Vitesses en m/s. Refaire le tableau : `cargo run -p creature_mesh --example speeds`.
+
+| Corps | kg | patte (m) | marche | galop dès | croisière | sprint avant | sprint après | Froude avant → après | sprint tenu (s) | bond (m) | saut avec élan (m) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| quadrupède | 494.0 | 1.53 | 1.9 | 6.1 | 4.3 | 11.5 | **9.4** | 8.8 → 5.9 | 41 → 51 | 0.86 | 5.1 → 4.5 |
+| bipède | 448.7 | 1.86 | 2.1 | - | 4.1 | 11.8 | **9.9** | 7.7 → 5.4 | 37 → 44 | 0.71 | 4.6 → 4.1 |
+| hexapode | 482.5 | 1.47 | 1.9 | - | 4.6 | 8.4 | **7.4** | 4.9 → 3.9 | 55 → 62 | 0.83 | 4.1 → 3.8 |
+| éventail | 15.1 | 0.53 | 1.1 | 3.6 | 3.7 | 8.9 | **6.5** | 15.5 → 8.3 | 35 → 48 | 0.37 | 2.5 → 2.0 |
+| dalle | 230.3 | 1.02 | 1.6 | 5.0 | 4.3 | 8.3 | **7.1** | 6.9 → 5.0 | 66 → 78 | 0.76 | 3.8 → 3.5 |
+| échasses | 269.7 | 2.11 | 2.3 | 7.2 | 4.0 | 16.3 | **12.4** | 12.8 → 7.5 | 27 → 35 | 0.77 | 6.1 → 5.0 |
+| chapelet | 89.0 | 0.99 | 1.6 | - | 4.0 | 14.9 | **9.9** | 22.7 → 10.0 | 35 → 52 | 1.54 | 9.0 → 7.0 |
+| Coureuse fixe | 40.7 | 1.10 | 1.6 | 5.2 | 4.4 | 13.4 | **9.7** | 16.8 → 8.7 | 14 → 20 | 0.37 | 3.3 → 2.6 |
+| Affût fixe | 48.7 | 0.58 | 1.2 | 3.8 | 3.8 | 7.8 | **6.2** | 10.9 → 6.8 | 69 → 87 | 0.76 | 3.7 → 3.3 |
+| Aplomb fixe | 38.7 | 0.71 | 1.3 | 4.2 | 3.9 | 10.5 | **7.6** | 15.7 → 8.4 | 33 → 46 | 0.36 | 2.7 → 2.2 |
+| héritière samples | 19.4 | 0.52 | 1.1 | 3.6 | 3.4 | 11.1 | **7.2** | 24.1 → 10.3 | 26 → 40 | 0.86 | 5.0 → 3.9 |
+| héritière éventail | 15.1 | 0.53 | 1.1 | 3.6 | 3.7 | 8.9 | **6.5** | 15.5 → 8.3 | 35 → 48 | 0.37 | 2.5 → 2.0 |
+| héritière dalle | 20.1 | 0.45 | 1.1 | 3.3 | 3.6 | 7.0 | **5.5** | 10.9 → 6.8 | 55 → 70 | 0.65 | 3.1 → 2.7 |
+| héritière échasses | 19.3 | 0.90 | 1.5 | 4.7 | 3.3 | 14.4 | **9.5** | 23.4 → 10.2 | 21 → 32 | 0.80 | 5.7 → 4.3 |
+
+La colonne « bond » est inchangée. Le corps joué par Tom (18,4 kg, 13,8 m/s) correspond aux échasses héritées, dont la patte mesure 0,9 m et non 0,5.
+
+### Conséquences
+
+- Le sprint dure plus longtemps (échasses héritées : 21 → 32 s) : même souffle, moins de dépense par seconde. La distance couverte ne change presque pas. À régler si c'est trop.
+- L'ordre `marche < course < croisière < sprint` tient pour tous ces corps. Le seuil de galop, lui, est **au-dessus** de la croisière pour les grandes pattes, avant comme après : ces corps trottent en croisière et ne galopent qu'au-delà.
+- Chasseurs tirés, plages atteignables : voir « Effet sur les chasseurs » ci-dessous.
+
+### Effet sur les chasseurs
+
+| Genre | Atteignable avant (m/s) | Après (`HunterKind::pace`) |
+|---|---|---|
+| Coureuse | 6 à 17 | 5 à 13 |
+| Affût | 4,5 à 11 | 4,5 à 8,5 |
+| Aplomb | 4,5 à 15,5 | 4,5 à 10 |
+
+La Coureuse descend jusqu'à 5 m/s, avec une fenêtre plus serrée (`RUNNER_WINDOW`, 0,9 m/s) : face à une dalle héritée (5,5 m/s) la Donne demande 4,7 à 5,9 m/s, et la Coureuse tirée reste sous 108 % de la pointe du joueur. Test `the_runner_never_outruns_its_leash` (joueurs à 5,5, 6,5 et 9,5 m/s, 100 graines chacun) ; un joueur plus lent n'est pas couvert : à 5,1 m/s, une Coureuse à 5,7 m/s le dépasse. L'Affût, lui, sort de ses bornes face aux corps lents : pour 5,5 m/s la Donne demande 1,7 à 4,4 m/s, le corps tiré fait 4,5 à 6. Effet faible : il ne poursuit pas, sa détente est réglée par `beasts.rs`.

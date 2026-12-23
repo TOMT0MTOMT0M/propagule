@@ -127,3 +127,118 @@ fn two_hundred_drawn_bodies_move_without_losing_a_bone() {
     }
     assert!(posed > 150, "{posed} bodies stand on legs");
 }
+
+/// Avance `images` fois sur une pente de tangente `slope` (selon z). `watch` lit chaque image.
+fn go(rig: &mut Rig, motion: &mut Motion, slope: f32, images: usize, mut watch: impl FnMut(&Rig)) {
+    let hill = &mut |from: Vec3, _: Vec3| {
+        let normal = Vec3::new(0.0, 1.0, slope).normalize();
+        Some((Vec3::new(from.x, -slope * from.z, from.z), normal))
+    };
+    let whim = &mut || Glance {
+        pause: 0.4,
+        to: [0.3, -0.1],
+    };
+    for _ in 0..images {
+        motion.heading += motion.turn_rate * STEP;
+        let way = motion.forward() * (motion.speed * STEP) as f32;
+        motion.position[0] += way.x;
+        motion.position[1] += way.y;
+        motion.floor_height = f64::from(-slope * motion.position[1]);
+        motion.height = motion.floor_height;
+        rig.advance(motion, STEP, None, hill, whim);
+        watch(rig);
+    }
+}
+
+/// Debout, après une course, après un demi-tour, à plat et en pente : une seconde pour se
+/// recaler, puis plus un pas entendu et plus un pied qui bouge.
+#[test]
+fn a_still_body_keeps_its_feet_down() {
+    for (body, recipe) in samples().iter().enumerate() {
+        for slope in [0.0, 0.27, 0.53] {
+            for (speed, turn_rate) in [(0.0, 0.0), (5.0, 0.0), (0.0, 2.0)] {
+                let mut rig = rig_of(recipe).unwrap();
+                let mut motion = Motion {
+                    breath: 1.0,
+                    ..Motion::default()
+                };
+                rig.reset(&motion, &mut |from: Vec3, _: Vec3| {
+                    Some((Vec3::new(from.x, -slope * from.z, from.z), Vec3::Y))
+                });
+                (motion.speed, motion.turn_rate) = (speed, turn_rate);
+                go(&mut rig, &mut motion, slope, 90, |_| {});
+                (motion.speed, motion.turn_rate) = (0.0, 0.0);
+                // Le temps que chaque patte se replace, une fois au plus.
+                let mut lifts = vec![0; rig.feet().len()];
+                let mut down = vec![true; lifts.len()];
+                for (was, foot) in down.iter_mut().zip(rig.feet()) {
+                    *was = foot.planted;
+                }
+                go(&mut rig, &mut motion, slope, 420, |rig| {
+                    for (k, foot) in rig.feet().iter().enumerate() {
+                        lifts[k] += usize::from(down[k] && !foot.planted);
+                        down[k] = foot.planted;
+                    }
+                });
+                assert!(lifts.iter().all(|&n| n <= 1), "{lifts:?}");
+                let case = format!("body {body}, slope {slope}, {speed} m/s, {turn_rate} rad/s");
+                let paws = |rig: &Rig| -> Vec<Vec3> {
+                    let legs = rig.plan().legs.iter();
+                    legs.map(|leg| rig.pose()[leg.paw].origin).collect()
+                };
+                let first = paws(&rig);
+                go(&mut rig, &mut motion, slope, 1_200, |rig| {
+                    assert!(rig.footfalls().is_empty(), "{case}");
+                    assert!(rig.feet().iter().all(|foot| foot.planted), "{case}");
+                    // Arrêt net après un demi-tour, course finie en pente, pente forte : une patte
+                    // tendue à bout peut suivre le balancement du tronc de quelques centimètres.
+                    if slope > 0.3 || turn_rate > 0.0 || (slope > 0.0 && speed > 0.0) {
+                        return;
+                    }
+                    for (now, was) in paws(rig).iter().zip(&first) {
+                        let off = now.distance(*was);
+                        assert!(off < 0.002, "{case}: {off} m");
+                    }
+                });
+            }
+        }
+    }
+}
+
+/// Le seuil du vrai pas ne mange aucun pas de marche : un par patte et par cycle.
+#[test]
+fn a_walk_sounds_once_per_leg_and_per_cycle() {
+    // En ligne droite, puis en pivotant sur place : des pas courts, mais de vrais pas.
+    for (speed, turn_rate) in [(0.8, 0.0), (0.0, 2.0)] {
+        steps_are_heard(speed, turn_rate);
+    }
+}
+
+fn steps_are_heard(speed: f64, turn_rate: f64) {
+    for recipe in &samples() {
+        let mut rig = rig_of(recipe).unwrap();
+        let mut motion = Motion {
+            breath: 1.0,
+            speed,
+            turn_rate,
+            ..Motion::default()
+        };
+        let flat = &mut |from: Vec3, _: Vec3| Some((Vec3::new(from.x, 0.0, from.z), Vec3::Y));
+        rig.reset(&motion, flat);
+        go(&mut rig, &mut motion, 0.0, 180, |_| {});
+        let (mut heard, mut landed, mut cycles) = (0, 0, 0.0);
+        let mut down: Vec<bool> = rig.feet().iter().map(|foot| foot.planted).collect();
+        go(&mut rig, &mut motion, 0.0, 1_200, |rig| {
+            heard += rig.footfalls().len();
+            cycles += rig.gait().frequency * STEP;
+            for (was, foot) in down.iter_mut().zip(rig.feet()) {
+                landed += usize::from(!*was && foot.planted);
+                *was = foot.planted;
+            }
+        });
+        assert_eq!(heard, landed);
+        let due = 0.9 * cycles * rig.feet().len() as f64;
+        assert!(turn_rate > 0.0 || heard as f64 > due);
+        assert!(heard > 0);
+    }
+}

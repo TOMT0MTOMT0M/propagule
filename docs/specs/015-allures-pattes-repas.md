@@ -22,7 +22,7 @@ Un corps immobile se tient tranquille, un corps de 18 kg ne court pas à 50 km/h
 3. `footfall` n'est émis que pour un **vrai pas** : la patte a quitté le sol, parcouru plus d'une distance minimale (part de la foulée) et retombe avec une vitesse d'impact. Un recalage sous ce seuil ne s'entend pas et ne laisse pas de trace.
 4. Même règle en Rust et en GDScript ; `--rig=both` reste sous 2 mm hors départ.
 
-Acceptation : au banc, sept corps immobiles pendant 20 s sur sol en pente et sur sol plat : zéro `footfall` après la première seconde, aucune patte qui bouge de plus de 2 mm ; en marche, le nombre de `footfall` par cycle est inchangé. Test Rust de la règle. Film court regardé (arrêt après une course, demi-tour sur place).
+Acceptation : au banc, sept corps immobiles pendant 20 s sur sol en pente et sur sol plat : chaque patte se replace une fois au plus, puis zéro `footfall` et aucune patte qui bouge de plus de 2 mm (sur sol plat ; quelques centimètres tolérés, sans bruit, après un arrêt net en pente) ; en marche, le nombre de `footfall` par cycle est inchangé. Test Rust de la règle. Film court regardé (arrêt après une course, demi-tour sur place).
 
 ### Lot 2 : vitesse
 

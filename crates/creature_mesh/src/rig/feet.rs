@@ -1,5 +1,6 @@
 //! Les pieds au sol : où chacun se pose, quand il part, l'arc de son pas.
 
+use super::gait::GRAVITY;
 use super::math::*;
 use super::{quickened, BodyPlan, Footfall, Ground, Leg, Motion, Rig};
 use fast_surface_nets::glam::{Vec2, Vec3};
@@ -7,6 +8,14 @@ use std::f64::consts::PI;
 
 /// Pli du genou, en radians, sous lequel une patte restée en arrière quitte le sol.
 const TOE_OFF: f64 = 0.60;
+/// Patte au repos, en parts de sa longueur : écart à sa place qui la fait repartir, puis écart à
+/// ce qu'elle peut atteindre sous lequel elle est arrivée ; le corps qui bouge d'autant la libère.
+const REST_FROM: f64 = 0.10;
+const REST_TO: f64 = 0.05;
+/// Vrai pas ([`Footfall`]) : chemin parcouru, en part de la foulée, et vitesse, en part de
+/// racine(g x hauteur). En dessous, c'est un recalage : ni son, ni trace.
+const STEP_WAY: f64 = 0.20;
+const STEP_IMPACT: f64 = 0.07;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Foot {
@@ -34,6 +43,8 @@ pub struct Foot {
     pub(super) level: f64,
     /// Durée imposée du pas de réception ; 0 pour un pas ordinaire.
     pub(super) brief: f64,
+    /// Déjà replacée depuis l'arrêt : elle ne repart plus tant que le corps n'a pas bougé.
+    pub(super) rested: bool,
     /// Sans appui : place du pied depuis la hanche, sa vitesse, inclinaison avec le corps.
     pub(super) loose: bool,
     pub(super) hang: Vec3,
@@ -73,6 +84,7 @@ impl Default for Foot {
             launch: Vec3::ZERO,
             level: 0.0,
             brief: 0.0,
+            rested: false,
             loose: false,
             hang: Vec3::ZERO,
             hang_rate: Vec3::ZERO,
@@ -119,6 +131,17 @@ impl Foot {
 
 pub(super) fn bend_rate(plan: &BodyPlan) -> f64 {
     quickened(34.0, plan)
+}
+
+/// Durée d'un replacement à l'arrêt.
+fn rest_step(plan: &BodyPlan) -> f64 {
+    0.42 * plan.hip_height.sqrt()
+}
+
+/// Secondes après l'arrêt où les pattes finissent de se replacer, une à une : le temps que chacune
+/// fasse son pas, après celle qui était en l'air. Ensuite, plus aucune ne bouge.
+fn rest_window(plan: &BodyPlan) -> f64 {
+    rest_step(plan) * (plan.legs.len() + 1) as f64
 }
 
 impl Rig {
@@ -180,18 +203,24 @@ impl Rig {
         delta: f64,
         ground: &mut Ground,
     ) {
+        self.watch_rest(plan, motion, walking, delta);
         if self.flying {
             self.fly_feet(plan, motion, delta, ground);
             return;
         }
-        let mut airborne = self.feet.iter().filter(|f| !f.planted).count();
         let swing = if walking {
             self.gait.swing_time()
         } else {
-            0.42 * plan.hip_height.sqrt()
+            rest_step(plan)
         };
         let scale = plan.hip_height.min(1.0);
         let duty = self.gait.duty;
+        let all_down = self.feet.iter().all(|foot| foot.planted);
+        let stray = if !walking && all_down {
+            self.most_astray(plan, motion, scale)
+        } else {
+            None
+        };
         for (i, leg) in plan.legs.iter().enumerate() {
             let mut foot = self.feet[i];
             let phase = self.gait.phase(leg.girdle, leg.side);
@@ -213,13 +242,10 @@ impl Rig {
                         || (foot.excess > 0.015 * scale && behind)
                         || late
                         || (behind && taut && phase > duty * 0.55);
-                } else if airborne == 0 {
-                    let off = self.home(plan, leg, motion, 0.0, 0.0) - foot.spot;
-                    lift = flat_length(off) > 0.10 * plan.hip_height || foot.excess > 0.03 * scale;
                 }
-                if lift {
+                if lift || stray == Some(i) {
                     foot.lift(Vec3::ZERO);
-                    airborne += 1;
+                    foot.rested = !walking;
                 }
             } else if foot.loose {
                 // Retour du vol ou de l'eau : le pied file vers son appui avec sa vitesse acquise.
@@ -231,6 +257,63 @@ impl Rig {
             self.shape_foot(plan, leg, &mut foot, phase, walking, delta);
             self.feet[i] = foot;
         }
+    }
+
+    /// Compte le temps d'arrêt ; il repart de zéro, et les pattes sont libérées, dès que le corps
+    /// marche, quitte le sol, ou s'est écarté de l'endroit où il s'était arrêté.
+    fn watch_rest(&mut self, plan: &BodyPlan, motion: &Motion, walking: bool, delta: f64) {
+        let ([x, z], heading) = self.still_at;
+        let away = Vec2::new(motion.position[0] - x, motion.position[1] - z);
+        let reach = plan.legs[0].reach;
+        let turned = wrap(motion.heading - heading, -PI, PI).abs() * reach;
+        let on = walking || self.flying;
+        let settled = f64::from(away.length()) + turned <= REST_TO * reach;
+        if on || !settled {
+            self.still = 0.0;
+            self.still_at = (motion.position, motion.heading);
+            for foot in &mut self.feet {
+                foot.rested = false;
+            }
+        }
+        if !on {
+            self.still += delta;
+        }
+    }
+
+    /// La patte la plus mal posée d'un corps arrêté, si elle a de quoi se replacer.
+    fn most_astray(&mut self, plan: &BodyPlan, motion: &Motion, scale: f64) -> Option<usize> {
+        let (mut found, mut worst) = (None, 0.0);
+        for (i, leg) in plan.legs.iter().enumerate() {
+            let mut foot = self.feet[i];
+            let off = self.home(plan, leg, motion, 0.0, 0.0) - foot.spot;
+            let far = flat_length(off) / leg.reach;
+            if far <= worst || (far <= REST_FROM && foot.excess <= 0.03 * scale) {
+                continue;
+            }
+            if self.may_resettle(plan, leg, &mut foot, motion) {
+                (found, worst) = (Some(i), far);
+            }
+            self.feet[i] = foot;
+        }
+        found
+    }
+
+    /// À l'arrêt, une patte ne se replace qu'une fois, juste après l'arrêt, et seulement si elle
+    /// y gagne : sa place peut être hors de portée (pente, patte étalée), elle s'en approcherait
+    /// sinon sans fin.
+    pub(super) fn may_resettle(
+        &self,
+        plan: &BodyPlan,
+        leg: &Leg,
+        foot: &mut Foot,
+        motion: &Motion,
+    ) -> bool {
+        if foot.rested || self.still + rest_step(plan) > rest_window(plan) {
+            return false;
+        }
+        foot.level = f64::from(foot.spot.y);
+        let gain = self.within_reach(plan, leg, foot, motion, 0.0, 0.0) - foot.spot;
+        flat_length(gain) > REST_TO * leg.reach
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -311,6 +394,11 @@ impl Rig {
         }
         foot.normal = unit(mix(foot.normal, foot.goal_normal, ease(12.0, delta)));
         if t >= 1.0 {
+            let way = distance(foot.from, foot.goal);
+            let brisk = way > STEP_IMPACT * (GRAVITY * plan.hip_height).sqrt() * duration;
+            // Un pas de marche ou une réception s'entend toujours ; un replacement à l'arrêt,
+            // seulement s'il est ample.
+            let real = !foot.rested || (way > STEP_WAY * self.gait.stride && brisk);
             foot.planted = true;
             foot.brief = 0.0;
             foot.launch = Vec3::ZERO;
@@ -321,13 +409,15 @@ impl Rig {
             let fresh = smoothstep(0.0, 0.4, self.since_landing);
             self.supports[leg.girdle].shock +=
                 fresh * 0.12 * plan.hip_height.sqrt() * (0.6 + froude.min(2.0));
-            self.footfalls.push(Footfall {
-                leg: index,
-                at: foot.spot,
-                normal: foot.normal,
-                yaw: foot.yaw,
-                radius: plan.bones[leg.paw].radius_head,
-            });
+            if real {
+                self.footfalls.push(Footfall {
+                    leg: index,
+                    at: foot.spot,
+                    normal: foot.normal,
+                    yaw: foot.yaw,
+                    radius: plan.bones[leg.paw].radius_head,
+                });
+            }
         }
     }
 

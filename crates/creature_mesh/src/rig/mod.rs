@@ -137,6 +137,9 @@ pub struct Rig {
     gasp: f64,
     time: f64,
     moving: f64,
+    /// Secondes depuis l'arrêt, puis place et cap du corps à cet arrêt.
+    still: f64,
+    still_at: ([f32; 2], f64),
     velocity: Vec3,
     ground_roll: f64,
     load: Vec<f32>,
@@ -231,6 +234,8 @@ impl Rig {
             gasp: 0.0,
             time: 0.0,
             moving: 0.0,
+            still: 0.0,
+            still_at: ([f32::INFINITY; 2], 0.0),
             velocity: Vec3::ZERO,
             ground_roll: 0.0,
             load: vec![0.0; bones],
@@ -337,7 +342,7 @@ impl Rig {
         self.advance_feet(plan, motion, walking, delta, ground);
         self.advance_supports(plan, motion, delta);
         self.pose_spine(plan, motion);
-        self.relieve(plan, delta);
+        self.relieve(plan, motion, walking, delta);
         self.pose_legs(plan, delta);
         self.pose_arms(plan);
         self.pose_tail(plan, motion, delta);

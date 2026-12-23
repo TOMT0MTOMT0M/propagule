@@ -21,6 +21,20 @@ fn rest_offset(plan: &BodyPlan, leg: &Leg) -> f64 {
     flat_length(plan.bones[leg.upper].head - leg.contact)
 }
 
+/// À l'arrêt, ce que le tronc descend vers une patte tendue avant qu'elle ne se replace, en part
+/// de la hauteur.
+const REST_SINK: f64 = 0.25;
+
+/// Ce dont la hanche, à `flat` du pied à plat, peut s'écarter à l'arrêt sans tendre la patte à
+/// bout : presque rien pour une patte étalée ou en contrebas, dont le pied serait tiré.
+fn sway_room(leg: &Leg, flat: f64, low: f64) -> f64 {
+    let low = low.max(0.0);
+    let span = (leg.safe_reach * leg.safe_reach - low * low)
+        .max(0.0)
+        .sqrt();
+    (span - flat).max(0.0)
+}
+
 impl Rig {
     pub(super) fn advance_supports(&mut self, plan: &BodyPlan, motion: &Motion, delta: f64) {
         if self.flying {
@@ -52,6 +66,7 @@ impl Rig {
             let (mut carried, mut vault, mut excess) = (0.0, 0.0, 0.0_f64);
             let (mut lean, mut twist) = (0.0, 0.0);
             let mut ceiling = f64::INFINITY;
+            let mut room = f64::INFINITY;
             for k in &girdle.legs {
                 let (foot, leg) = (&self.feet[*k], &plan.legs[*k]);
                 let phase = self.gait.phase(i, leg.side);
@@ -63,6 +78,8 @@ impl Rig {
                 let hip = self.motor_point(motion, plan.bones[leg.upper].head);
                 let way = Vec2::new(hip.x - foot.spot.x, hip.z - foot.spot.z);
                 let out = (f64::from(way.length()) - rest_offset(plan, leg)).max(0.0);
+                let low = support.ground + (1.0 - REST_SINK) * height - f64::from(foot.spot.y);
+                room = room.min(sway_room(leg, f64::from(way.length()), low));
                 if foot.planted {
                     // Hauteur au-delà de laquelle cette patte serait tendue à bout.
                     let limit = leg.safe_reach * leg.safe_reach;
@@ -103,7 +120,10 @@ impl Rig {
             let width = f64::from(plan.legs[girdle.legs[0]].contact.x.abs());
             let share = if i == 0 { 1.0 } else { 0.6 };
             let idle = self.lean * width * 0.30 * (1.0 - self.moving) * share;
-            let sway = lean * width * 0.16 * (1.0 - 0.6 * self.gait.run) + idle;
+            let mut sway = lean * width * 0.16 * (1.0 - 0.6 * self.gait.run) + idle;
+            if self.still > 0.0 {
+                sway = clamp(sway, -room, room);
+            }
             support.sway = lerp(support.sway, sway, blend);
             self.supports[i] = support;
         }
@@ -251,15 +271,22 @@ impl Rig {
     }
 
     /// Une patte portante ne s'étire pas et ne glisse pas : la ceinture descend un peu vers elle.
-    /// Si cela ne suffit pas, le pied se lève tout de suite.
-    pub(super) fn relieve(&mut self, plan: &BodyPlan, delta: f64) {
+    /// Si cela ne suffit pas, le pied se lève tout de suite ; à l'arrêt, seulement s'il a le droit
+    /// de se replacer et qu'aucun autre n'est en l'air.
+    pub(super) fn relieve(&mut self, plan: &BodyPlan, motion: &Motion, walking: bool, delta: f64) {
         self.need.fill(0.0);
         // Lancé, une patte à bout de course décolle : le tronc ne plonge pas pour elle.
         let share = smoothstep(0.3, 1.5, self.gait.froude);
-        let cap = lerp(0.11, 0.03, share) * plan.hip_height;
+        let most_sink = if walking {
+            lerp(0.11, 0.03, share)
+        } else {
+            REST_SINK
+        };
+        let cap = most_sink * plan.hip_height;
+        let mut all_down = self.feet.iter().all(|foot| foot.planted);
         if !self.flying {
             for (i, leg) in plan.legs.iter().enumerate() {
-                let foot = self.feet[i];
+                let mut foot = self.feet[i];
                 if !foot.planted {
                     continue;
                 }
@@ -272,11 +299,17 @@ impl Rig {
                 let flat = flat_length(hip - ankle);
                 let high = (most * most - flat * flat).max(0.0).sqrt();
                 let drop = f64::from(hip.y) - f64::from(ankle.y) - high;
-                if flat >= most || drop > cap {
-                    self.feet[i].lift(Vec3::ZERO);
+                let taut = flat >= most || drop > cap;
+                if taut
+                    && (walking || (all_down && self.may_resettle(plan, leg, &mut foot, motion)))
+                {
+                    foot.lift(Vec3::ZERO);
+                    foot.rested = !walking;
+                    all_down = false;
                 } else {
-                    self.need[leg.girdle] = self.need[leg.girdle].max(drop as f32);
+                    self.need[leg.girdle] = self.need[leg.girdle].max(drop.min(cap) as f32);
                 }
+                self.feet[i] = foot;
             }
         }
         // Descente immédiate (le besoin grandit de lui-même sans à-coup), remontée douce.

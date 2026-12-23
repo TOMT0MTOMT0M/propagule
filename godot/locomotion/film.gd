@@ -3,6 +3,8 @@ extends "res://locomotion/locomotion_proof.gd"
 ## Lancer avec `--write-movie` et `--fixed-fps 30` ; la scène se ferme seule à la fin.
 ## Option `--cut=gaits` : le quadrupède seul, de profil, 4 s au pas, 4 s au trot, 4 s au galop.
 ## Option `--cut=others` : échasses, chapelet et dalle, que le film ne montre pas.
+## Option `--cut=rest` : quadrupède, dalle et échasses qui s'arrêtent, attendent, se retournent ; le
+## titre compte les pas entendus (`footfall`) du corps filmé.
 
 const WARMUP := 2.0
 ## début, corps, allure, caméra (angle depuis le cap, hauteur, distance), point visé (0 croupe,
@@ -38,6 +40,17 @@ const OTHERS := [
 	[18.0, 4, "walk", 1.60, -0.16, 5.2, 0.45, "Dalle, au pas"],
 	[21.0, 4, "gallop", 1.60, -0.16, 5.6, 0.45, "Dalle, vite"],
 ]
+## Arrêts et demi-tours : les pattes se rangent, puis ne bougent plus.
+const REST := [
+	[0.0, 0, "trot", 1.57, -0.07, 5.2, 0.45, "Quadrupède, au trot"],
+	[2.0, 0, "stop", 1.57, -0.07, 4.2, 0.45, "Quadrupède, arrêté"],
+	[7.0, 0, "slow", 1.30, -0.10, 4.6, 0.45, "Quadrupède, demi-tour"],
+	[9.0, 0, "stop", 1.30, -0.10, 4.2, 0.45, "Quadrupède, arrêté"],
+	[13.0, 4, "gallop", 1.57, -0.10, 5.0, 0.45, "Dalle, vite"],
+	[15.0, 4, "stop", 1.57, -0.10, 4.2, 0.45, "Dalle, arrêtée"],
+	[20.0, 5, "gallop", 1.57, -0.10, 6.0, 0.45, "Échasses, à la course"],
+	[22.0, 5, "stop", 1.57, -0.10, 5.6, 0.45, "Échasses, arrêtées"],
+]
 
 var _shots := SHOTS
 var _end := 30.0
@@ -46,6 +59,7 @@ var _side := 1.0
 var _angle := 0.0
 var _along := 0.5
 var _jumped := -1
+var _heard := 0
 
 
 func _ready() -> void:
@@ -56,10 +70,19 @@ func _ready() -> void:
 	elif OS.get_cmdline_user_args().has("--cut=others"):
 		_shots = OTHERS
 		_end = 24.0
+	elif OS.get_cmdline_user_args().has("--cut=rest"):
+		_shots = REST
+		_end = 27.0
 	await super._ready()
+	for creature in _creatures:
+		creature.rig.footfall.connect(_hear.bind(creature))
 	_camera.fov = 40.0
 	_label.position = Vector2(56, 44)
 	_label.add_theme_font_size_override("font_size", 34)
+
+
+func _hear(_at: Vector3, _up: Vector3, _heading: float, _size: float, creature: Creature) -> void:
+	_heard += int(creature == _creatures[_current])
 
 
 func _shot_at(time: float) -> int:
@@ -80,7 +103,11 @@ func _process(delta: float) -> void:
 func _pilot(creature: Creature, shot: int) -> void:
 	creature.wish_speed = pace_of(creature, _shots[shot][2])
 	var heading := 0.45 + 0.05 * _time
+	if _shots == REST:
+		heading = 0.45 + (PI if _shots[shot][7].ends_with("demi-tour") else 0.0)
 	creature.wish = Vector2(sin(heading), cos(heading))
+	if _shots[shot][2] == "stop":
+		creature.wish = Vector2.ZERO
 
 
 func _drive(creature: Creature, _delta: float) -> void:
@@ -145,3 +172,5 @@ func _update_label() -> void:
 		"%s\n%.1f m/s, souffle %d %%"
 		% [_shots[_shot_at(_time)][7], able.speed, roundi(able.breath * 100.0)]
 	)
+	if _shots == REST:
+		_label.text += "\npas entendus : %d" % _heard

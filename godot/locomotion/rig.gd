@@ -33,6 +33,17 @@ const TOE_OFF := 0.60
 const STEP_LIMIT := 1.2
 ## Écart d'un os porté à sa pose rigide, en radians, au plus.
 const CARRIED_SWAY := 0.09
+## Patte au repos, en parts de sa longueur : écart à sa place qui la fait repartir, puis écart à
+## ce qu'elle peut atteindre sous lequel elle est arrivée ; le corps qui bouge d'autant la libère.
+const REST_FROM := 0.10
+const REST_TO := 0.05
+## À l'arrêt, ce que le tronc descend vers une patte tendue avant qu'elle ne se replace, en part
+## de la hauteur.
+const REST_SINK := 0.25
+## Vrai pas (`footfall`) : chemin parcouru, en part de la foulée, et vitesse, en part de
+## racine(g x hauteur). En dessous, à l'arrêt, c'est un recalage : ni son, ni trace.
+const STEP_WAY := 0.20
+const STEP_IMPACT := 0.07
 
 
 class Foot:
@@ -58,6 +69,8 @@ class Foot:
 	var level := 0.0
 	## Durée imposée du pas de réception ; 0 pour un pas ordinaire.
 	var brief := 0.0
+	## Déjà replacée depuis l'arrêt : elle ne repart plus tant que le corps n'a pas bougé.
+	var rested := false
 	## Sans appui : place du pied depuis la hanche, sa vitesse, inclinaison du pied avec le corps.
 	var loose := false
 	var hang := Vector3.ZERO
@@ -143,6 +156,9 @@ var _neck_lift := 0.0
 var _gasp := 0.0
 var _time := 0.0
 var _moving := 0.0
+## Secondes depuis l'arrêt, puis place (x, z) et cap du corps à cet arrêt.
+var _still := 0.0
+var _still_at := Vector3.INF
 var _velocity := Vector3.ZERO
 var _ground_pitch := 0.0
 var _ground_roll := 0.0
@@ -380,7 +396,7 @@ func advance(motor: Motor, delta: float) -> void:
 	_advance_supports(motor, delta)
 	Clock.mark(&"rig.supports")
 	_pose_spine(motor)
-	_relieve(delta)
+	_relieve(motor, walking, delta)
 	Clock.mark(&"rig.spine")
 	_pose_legs(delta)
 	Clock.mark(&"rig.legs")
@@ -589,9 +605,11 @@ func _advance_feet(motor: Motor, walking: bool, delta: float) -> void:
 		airborne += 0 if foot.planted else 1
 	var swing := gait.swing_time()
 	var scale := minf(plan.hip_height, 1.0)
+	_watch_rest(motor, walking, delta)
 	if _flying:
 		_fly_feet(motor, delta)
 		return
+	var stray := _most_astray(motor, scale) if not walking and airborne == 0 else -1
 	for i in feet.size():
 		var foot := feet[i]
 		var leg := plan.legs[i]
@@ -616,21 +634,72 @@ func _advance_feet(motor: Motor, walking: bool, delta: float) -> void:
 						and phase > gait.duty * 0.55
 					)
 				)
-			elif airborne == 0:
-				var off := _home(leg, motor, 0.0, 0.0) - foot.spot
-				lift = (
-					Vector2(off.x, off.z).length() > 0.10 * plan.hip_height
-					or foot.excess > 0.03 * scale
-				)
-			if lift:
+			if lift or i == stray:
 				_lift(foot, Vector3.ZERO)
-				airborne += 1
+				foot.rested = not walking
 		elif foot.loose:
 			# Retour du vol ou de l'eau : le pied file vers son appui avec sa vitesse acquise.
 			_lift(foot, foot.hang_rate + _velocity)
 		if not foot.planted:
-			_swing(foot, leg, motor, swing if walking else 0.42 * sqrt(plan.hip_height), delta)
+			_swing(foot, leg, motor, swing if walking else _rest_step(), delta)
 		_shape_foot(foot, leg, phase, walking, delta)
+
+
+## Durée d'un replacement à l'arrêt.
+func _rest_step() -> float:
+	return 0.42 * sqrt(plan.hip_height)
+
+
+## Secondes après l'arrêt où les pattes finissent de se replacer, une à une : le temps que chacune
+## fasse son pas, après celle qui était en l'air. Ensuite, plus aucune ne bouge.
+func _rest_window() -> float:
+	return _rest_step() * (plan.legs.size() + 1)
+
+
+## Compte le temps d'arrêt ; il repart de zéro, et les pattes sont libérées, dès que le corps
+## marche, quitte le sol, ou s'est écarté de l'endroit où il s'était arrêté.
+func _watch_rest(motor: Motor, walking: bool, delta: float) -> void:
+	if plan.legs.is_empty():
+		return
+	var at := Vector3(motor.position.x, 0.0, motor.position.y)
+	var away := at.distance_to(Vector3(_still_at.x, 0.0, _still_at.z))
+	var reach := plan.legs[0].reach
+	var turned := absf(angle_difference(_still_at.y, motor.heading)) * reach
+	if walking or _flying or not (away + turned <= REST_TO * reach):
+		_still = 0.0
+		_still_at = Vector3(at.x, motor.heading, at.z)
+		for foot in feet:
+			foot.rested = false
+	if not walking and not _flying:
+		_still += delta
+
+
+## La patte la plus mal posée d'un corps arrêté, si elle a de quoi se replacer ; -1 sinon.
+func _most_astray(motor: Motor, scale: float) -> int:
+	var found := -1
+	var worst := 0.0
+	for i in feet.size():
+		var foot := feet[i]
+		var leg := plan.legs[i]
+		var off := _home(leg, motor, 0.0, 0.0) - foot.spot
+		var far := Vector2(off.x, off.z).length() / leg.reach
+		if far <= worst or (far <= REST_FROM and foot.excess <= 0.03 * scale):
+			continue
+		if _may_resettle(foot, leg, motor):
+			found = i
+			worst = far
+	return found
+
+
+## À l'arrêt, une patte ne se replace qu'une fois, juste après l'arrêt, et seulement si elle y
+## gagne : sa place peut être hors de portée (pente, patte étalée), elle s'en approcherait sinon
+## sans fin.
+func _may_resettle(foot: Foot, leg: Plan.Leg, motor: Motor) -> bool:
+	if foot.rested or _still + _rest_step() > _rest_window():
+		return false
+	foot.level = foot.spot.y
+	var gain := _within_reach(foot, leg, motor, 0.0, 0.0) - foot.spot
+	return Vector2(gain.x, gain.z).length() > REST_TO * leg.reach
 
 
 func _lift(foot: Foot, launch: Vector3) -> void:
@@ -695,6 +764,11 @@ func _swing(foot: Foot, leg: Plan.Leg, motor: Motor, duration: float, delta: flo
 		foot.spot.y += gait.flight() * 0.20 * plan.hip_height * pow(sin(PI * t), 2.0)
 	foot.normal = foot.normal.lerp(foot.goal_normal, 1.0 - exp(-12.0 * delta)).normalized()
 	if t >= 1.0:
+		var way := foot.from.distance_to(foot.goal)
+		var brisk := way > STEP_IMPACT * sqrt(Gait.GRAVITY * plan.hip_height) * duration
+		# Un pas de marche ou une réception s'entend toujours ; un replacement à l'arrêt, seulement
+		# s'il est ample.
+		var real := not foot.rested or (way > STEP_WAY * gait.stride and brisk)
 		foot.planted = true
 		foot.brief = 0.0
 		foot.launch = Vector3.ZERO
@@ -706,7 +780,8 @@ func _swing(foot: Foot, leg: Plan.Leg, motor: Motor, duration: float, delta: flo
 		var support := _supports[leg.girdle]
 		var fresh := smoothstep(0.0, 0.4, _since_landing)
 		support.shock += fresh * 0.12 * sqrt(plan.hip_height) * (0.6 + minf(gait.froude, 2.0))
-		footfall.emit(foot.spot, foot.normal, foot.yaw, plan.bones[leg.paw].radius_head)
+		if real:
+			footfall.emit(foot.spot, foot.normal, foot.yaw, plan.bones[leg.paw].radius_head)
 
 
 ## Même point, ramené à ce que la patte pourra toucher en arrivant (descente, virage serré).
@@ -951,6 +1026,7 @@ func _advance_supports(motor: Motor, delta: float) -> void:
 		var twist := 0.0
 		var height := girdle.stand
 		var ceiling := INF
+		var room := INF
 		for k in girdle.legs:
 			var foot := feet[k]
 			var side := plan.legs[k].side
@@ -962,6 +1038,8 @@ func _advance_supports(motor: Motor, delta: float) -> void:
 			# Pendule inversé : au pas, le corps culmine quand la patte est verticale.
 			var hip := motor_point(motor, plan.bones[plan.legs[k].upper].head)
 			var out := Vector2(hip.x - foot.spot.x, hip.z - foot.spot.z).length()
+			var low := support.ground + (1.0 - REST_SINK) * height - foot.spot.y
+			room = minf(room, _sway_room(plan.legs[k], out, low))
 			out = maxf(out - _rest_offset(plan.legs[k]), 0.0)
 			if foot.planted:
 				# Hauteur au-delà de laquelle cette patte serait tendue à bout.
@@ -1008,9 +1086,10 @@ func _advance_supports(motor: Motor, delta: float) -> void:
 		support.roll = lerpf(support.roll, clampf(lean, -1.0, 1.0) * 0.085, blend)
 		# Au repos, le poids passe lentement d'un côté à l'autre.
 		var idle := _lean * width * 0.30 * (1.0 - _moving) * (1.0 if i == 0 else 0.6)
-		support.sway = lerpf(
-			support.sway, lean * width * 0.16 * (1.0 - 0.6 * gait.run) + idle, blend
-		)
+		var sway := lean * width * 0.16 * (1.0 - 0.6 * gait.run) + idle
+		if _still > 0.0:
+			sway = clampf(sway, -room, room)
+		support.sway = lerpf(support.sway, sway, blend)
 	_advance_attitude(motor, delta)
 	_steady_height = lerpf(_steady_height, _mean_height(), 1.0 - exp(-4.0 * delta))
 
@@ -1055,6 +1134,13 @@ func _fly_supports(motor: Motor, delta: float) -> void:
 func _rest_offset(leg: Plan.Leg) -> float:
 	var hip := plan.bones[leg.upper].head
 	return Vector2(hip.x - leg.contact.x, hip.z - leg.contact.z).length()
+
+
+## Ce dont la hanche, à `flat` du pied à plat, peut s'écarter à l'arrêt sans tendre la patte à
+## bout : presque rien pour une patte étalée ou en contrebas, dont le pied serait tiré.
+func _sway_room(leg: Plan.Leg, flat: float, low: float) -> float:
+	low = maxf(low, 0.0)
+	return maxf(sqrt(maxf(leg.safe_reach * leg.safe_reach - low * low, 0.0)) - flat, 0.0)
 
 
 func _advance_attitude(motor: Motor, delta: float) -> void:
@@ -1225,12 +1311,16 @@ func _ball(leg: Plan.Leg, foot: Foot) -> Vector3:
 
 
 ## Une patte portante ne s'étire pas et ne glisse pas : la ceinture descend un peu vers elle. Si
-## cela ne suffit pas, le pied se lève tout de suite.
-func _relieve(delta: float) -> void:
+## cela ne suffit pas, le pied se lève tout de suite ; à l'arrêt, seulement s'il a le droit de se
+## replacer et qu'aucun autre n'est en l'air.
+func _relieve(motor: Motor, walking: bool, delta: float) -> void:
 	var need := PackedFloat32Array()
 	need.resize(_supports.size())
 	# Lancé, une patte à bout de course décolle : le tronc ne plonge pas pour elle.
 	var cap := lerpf(0.11, 0.03, smoothstep(0.3, 1.5, gait.froude)) * plan.hip_height
+	if not walking:
+		cap = REST_SINK * plan.hip_height
+	var all_down := feet.all(func(foot: Foot) -> bool: return foot.planted)
 	if not _flying:
 		for i in feet.size():
 			var foot := feet[i]
@@ -1244,10 +1334,13 @@ func _relieve(delta: float) -> void:
 				continue
 			var flat := Vector2(hip.x - ankle.x, hip.z - ankle.z).length()
 			var drop := hip.y - ankle.y - sqrt(maxf(most * most - flat * flat, 0.0))
-			if flat >= most or drop > cap:
+			var taut := flat >= most or drop > cap
+			if taut and (walking or (all_down and _may_resettle(foot, leg, motor))):
 				_lift(foot, Vector3.ZERO)
+				foot.rested = not walking
+				all_down = false
 			else:
-				need[leg.girdle] = maxf(need[leg.girdle], drop)
+				need[leg.girdle] = maxf(need[leg.girdle], minf(drop, cap))
 	# Descente immédiate (le besoin grandit de lui-même sans à-coup), remontée douce.
 	for g in _sink.size():
 		_sink[g] = maxf(need[g], _sink[g] * exp(-9.0 * delta))
