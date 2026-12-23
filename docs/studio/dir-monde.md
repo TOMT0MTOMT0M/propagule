@@ -8,6 +8,8 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 
 **Fait et prouvé** (`VERIFY: PASS` sur `e1124f4`) : `bad8e79` sol dessiné en dernier (prépasse de 5,89 à 4,45 ms en « élevé ») ; `e1124f4` litière hors de la passe de mouvement (0,5 à 0,7 ms, mesuré en « ultra » seulement).
 
+**Fait le 23/12 au matin** (barreaux 3 et 5, ronde à venir) : `66c5e0d` hexagones du sol, prépasse − 0,54 ms, cinq paires en « élevé » indiscernables (`hexagones/images/planche-*.png`), sans passage du `juge` puisque l'image ne change pas ; `e018438` matière `galets` sous le pas, branchée au son par `shore_stage.gd`, **pas écoutée en jeu**.
+
 **Fait, non prouvé** : `6a3c5cd` teintes du sol cuites, **gain non mesuré** ; à retirer s'il ne gagne rien.
 
 **Non branché** : rien pour l'instant.
@@ -17,10 +19,9 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 | Lot | Agent | Dossier |
 |---|---|---|
 | 1. `landscape/obstacles.gd`, formes et hauteurs (décision 91) | `godot-dev` | `out/essaim/dir-monde/obstacles/` |
-| 2. Hexagones du sol, paire d'images | `render-dev` | `out/essaim/dir-monde/hexagones/` |
+| 3. Effets d'objectif : franges à 2 px, paires en « élevé », course, coût, un commit par effet (spec 016) | `render-dev` | `out/essaim/dir-monde/objectif/lot2/` |
 
 **Reste à faire, dans l'ordre**
-3. Effets d'objectif (spec 016, `objectif/effets-d-objectif-tout4.patch`) : franges à 2 px, paires en « élevé », course, coût, un commit par effet.
 4. Semer les petits objets de `godot/props/`.
 5. Pluie sous le toit du gîte ; vent de l'herbe lointaine (`herbe/B-vent-wx-time.patch`, à brancher dans `cover.gd`, qui est maintenant ici ; mode d'emploi dans l'archive, chercher `wx_time`) ; `Shelter.build` étalé ; nuit lisible.
 6. Le reste : `reste-a-faire.md`, section `dir-monde`.
@@ -33,7 +34,6 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 | `dir-jeu` | `Shelter.build` fige 504 ms : coroutine par morceaux d'environ 15 ms, attendue par `den.gd` |
 | `dir-jeu` | Murs invisibles : `features.clear` laisse des entrées dans `blockers`, rayons trop larges (ville, ruines, orgues, chevalements) ; traité par le lot 1 |
 | `dir-jeu` | La Donne : places candidates (`candidates(genre) -> PackedInt32Array`, décimètres), météo dirigée, mise en scène des événements (spec 012) |
-| `dir-son` | `trail.gd` `matter_on` : rendre `&"galets"` là où la matière 3 domine (`docs/son/ambiance-de-la-rive.md`) |
 
 ## Leçons gardées
 
