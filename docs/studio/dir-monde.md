@@ -14,7 +14,7 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 
 **Nuit sous la pluie** (`docs/monde/etalonnage-de-l-image.md`) : sous ciel couvert la lune directe garde 45 % de sa force, sans reflet, ombre portée à 30 % ; les ronds de pluie s'éteignent avec le jour (`ring_light`). `juge` 7,5/10 à 0,22, seul point bloquant (rive du marais illisible) levé à 0,45 : 41,9 % de pixels noirs dans la zone, repère 45 %, sans nouveau jugement. Images : `nuit-pluie/planche.png`, `rive-marais.png`. Touche `godot/shore/day_light.gd` (lumière seulement). **Pas prouvé** : aube, gîte, autres lieux, passage de clair à couvert en mouvement. **Laissé** : écume et gerbes trop claires la nuit ; l'air ambiant de `day_light.gd` atteint sa force de nuit dès le début du crépuscule.
 
-**Petits objets semés** (`docs/systemes/petits-objets-du-monde.md`) : pieds d'arbre, laisses de rive, gravats, pierres sèches, sur les dix lieux (178 à 397 objets), semis de 45 à 200 ms, plus long bloc 17 ms. `juge` 5,5 puis 7,5/10 ; les deux retraits qu'il demandait pour 8 sont faits (coussins fleuris, racine de `red_pit`), sans nouveau jugement. Images : `props/final-scenes.jpg`, `props/sec-*.jpg`. **Pas prouvé** : le coût par image de l'état final, la nuit, la pluie, la neige, les images de `iridescent_slick` et `two_water_lake`. À refaire avant de les semer : bois flotté, souche, nid, œufs, coussin fleuri ; le lichen fait fil de fer de près.
+**Petits objets semés** (`docs/systemes/petits-objets-du-monde.md`) : pieds d'arbre, laisses de rive, gravats, pierres sèches, sur les dix lieux (178 à 397 objets), semis de 45 à 200 ms, plus long bloc 17 ms. `juge` 5,5 puis 7,5/10 ; les deux retraits qu'il demandait pour 8 sont faits (coussins fleuris, racine de `red_pit`), sans nouveau jugement. Images : `props/final-scenes.jpg`, `props/sec-*.jpg`. Coût : tout le sous-bois, objets compris, vaut 0,13 ms dans le cadre mesuré (`low_streets`, départ). **Pas prouvé** : ce coût ailleurs, la neige, les images de `iridescent_slick` et `two_water_lake`. À refaire avant de les semer : bois flotté, souche, nid, œufs, coussin fleuri ; le lichen fait fil de fer de près.
 
 **Danger net** (chasseuse qui avertit ou charge, bête embusquée qui frappe) : flou de bougé éteint en 0,2 s, bête dans la zone nette. `juge` 8,5/10, `shore-check` PASS. Ronde PASS sur `febe358`, avec une vraie charge : sol, joueur et chasseuse nets (`objectif/lot3/charge/vraie-ronde.jpg`, haut avant, bas après, autre lieu). **Pas prouvé** : la bête embusquée en image. **Pour `dir-jeu`** : la chasseuse est dans le cadre à la charge de cette ronde, mais hors du cadre dans la course scriptée (22 à 30 m) ; la caméra ne la montre donc pas toujours. Ne pas renommer `_cast`, `_finished`, `now` ni `hunter` de `shore_stage.gd` sans adapter `_menace()` dans `landscape_proof.gd` : l'effet se couperait sans erreur.
 
@@ -28,9 +28,10 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 
 | Lot | Agent | Dossier |
 |---|---|---|
-| 6. Coût de la nuit en vrai jeu : mesure par passe au même cadre (`nuit-cout/calme.sh`, attend une carte libre), puis un lot | moi | `out/essaim/dir-monde/nuit-cout/` |
+| Aucun lot en cours : tout est commité, aucun agent ne tourne | | |
 
 **Reste à faire, dans l'ordre**
+6. **Sol et traversée de l'eau, le prochain lot d'images par seconde** (chiffres ci-dessous). La nuit n'est pas le problème.
 7. Vent de l'herbe lointaine (`herbe/B-vent-wx-time.patch`, à brancher dans `cover.gd`, qui est maintenant ici ; mode d'emploi dans l'archive, chercher `wx_time`) ; nuit lisible.
 8. Le reste : `reste-a-faire.md`, section `dir-monde`.
 
@@ -42,6 +43,17 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 | `dir-jeu` | La Donne : places candidates (`candidates(genre) -> PackedInt32Array`, décimètres), météo dirigée, mise en scène des événements (spec 012) |
 | `dir-son` | `godot/props/a_refaire/pelote_rejection.gd` est à toi (`godot/props/` est ton périmètre). Refaite deux fois, plus d'animal mort, mais le `juge` dit encore « refaire » (matière, os, cassure) : défauts et remèdes dans `godot/props/README.md`. Ne pas la semer en l'état ; faible priorité |
 | `dir-technique` | Pour information : `43564aa` garde sur disque le terrain et les niveaux de détail des rochers (`landscape/bake_cache.gd`, appelé par `ground.gd` et `remains.gd`). Un calcul de terrain changé dans `glsl_terrain.gd` refait la carte tout seul ; un changement ailleurs demande d'augmenter `VERSION`. `--cache-check` compare octet à octet |
+
+## Coût du soir et de la nuit en vrai jeu (23/12, 8 h 10 à 8 h 15, au calme, aucune autre fenêtre)
+
+« Élevé », 1080p, `low_streets`, temps de carte, sonde par passe sur le vrai parcours (`nuit-cout/r2.log`) puis au même cadre (`n2.log`). Relire : `python lire_route.py r2.log`, `python lire.py n2.log`. Un seul lieu, un seul passage.
+
+- **La nuit coûte moins que le jour.** Même cadre sous la pluie : jour 19,5 ms, crépuscule 20,3, nuit 18,5 (l'éclairage global est coupé la nuit). Sur le parcours : jour 17,4 à 18,8, nuit au gîte 17,4.
+- **Le plus lent est la traversée de la rivière, le soir** : 20,5 à 21,1 ms. Contre le jour : passe opaque + 2 ms (5,8), eau + 1,1 (1,5), prépasse + 0,6 (4,7).
+- **Ce que rend chaque famille quand on la cache, la nuit au départ** : sol 4,2 ms (5,4 de passe opaque et 1,6 de prépasse, moins ce qu'il découvre) ; ombres 1,75 ; herbe moyenne 1,7, proche 0,95, lointaine 0,55, très lointaine 0,2 ; corps 0,7 ; arbres 0,6 ; sous-bois 0,13 ; vestiges 0.
+- **Cible 60 images/s : 16,7 ms.** Il manque 1 à 2 ms presque partout, 4 dans l'eau. Le sol est donc le premier levier, avant l'herbe ; le vent lointain (point 7) vaut au plus une part de 0,75 ms.
+- **Comment prendre le lot** : 1) couper une à une les parties de `terrain.gdshader` (traces, ronds et flaques de pluie, bruit des teintes, matières voisines, lumière) dans la même fenêtre, comme pour les hexagones ; 2) sous l'eau, vérifier ce que le sol calcule encore pour un fond que l'eau brouille ; 3) paires en « élevé », puis un créneau au calme. Aucune baisse de qualité.
+- **Mesurer** : deux fenêtres 1080p ensemble saturent la mémoire de la carte (600 à 800 ms par image) ; il faut un créneau réservé. La sonde doit attendre le lever du rideau de chargement.
 
 ## Leçons gardées
 
