@@ -2,7 +2,19 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
-## Reprise à neuf (23/12, 14 h)
+## Reprise à neuf (23/12, 15 h, avant l'arrêt du quota)
+
+**Fait** : règles des espèces du monde (E7.0, `fa9a2e9`, pas branchées ; tableau `out/studio/faune-deux-parties.md`) ; spec 021, la mare tirée (`cce8f8f`).
+
+**En cours** : spec 021, morceau 1, `core_sim::pond` et contours dans `creature_core`, par un agent dans `out/essaim/dir-jeu/especes/tree` (base `cce8f8f`). Rien d'intégré. S'il n'est pas commité ici, le lire dans cet arbre, le compiler et le tester avant de le reprendre.
+
+**Prochaine étape**, dans l'ordre :
+1. Relire ce morceau contre la spec 021, `cargo test -p core_sim -p creature_core`, clippy, l'intégrer.
+2. Le pont : `start_game` (`pond: "fixed"`), `pond()`, rivales à leur propre corps ; `out/mare.md`, deux graines ; mesure d'équilibre, mare fixe contre mares tirées, 20 graines. Demande de DLL dans `pont.md`.
+3. Godot : matière et nuance lues dans `pond()` (`cell_proof.gd` `WILD_MATTER`, `HUES`), teinte et nom des rivales (`game/lineages.gd`), `--pond=fixed` ; deux planches, `juge`, `gdlint` et `gdformat` avant le commit.
+4. Puis E7a, quand E4 de `dir-creatures` est là.
+
+### Passe textures et relevés
 
 **Passe textures** (`out/essaim/dir-jeu/polish-*/`, « élevé » 1080p). Page : [cellule-image.md](../systemes/cellule-image.md).
 
