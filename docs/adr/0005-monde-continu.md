@@ -39,6 +39,7 @@
 | Lointain | 3 072 m | 6 m (actuel) | 3 × 3 | 3 072 m |
 
 - Un `Texture2DArray` par anneau, couches réutilisées (`update_layer`). Les shaders choisissent la couche dans `map_uv`, qu'ils appellent déjà.
+- **Passage d'un anneau à l'autre** : le pas change de 4 et non de 2, le relief sauterait. Un anneau grossier évalue donc la même fonction, toutes octaves comprises, sur un sous-ensemble exact des points fins ; le shader glisse d'une hauteur à l'autre sur une bande large ([recherche, § 5.1](../references/generation-du-monde-ouvert.md)).
 - **Ordre** : hauteur, collision, sol, eau, obstacles, arbres, herbe ; le plus proche d'abord, puis l'avant de la marche.
 - **Fils** : calcul en Rust, 4 fils au plus. Godot ne fait que poser, **2 ms par image au plus**, avec des nœuds pris dans une réserve.
 - **Collision** en dalles de 48 m : le carré actuel coûte 90 ms d'un bloc [M, machine chargée, `chargement-rive.md:42`], une dalle environ 1,5 [C].
@@ -51,7 +52,7 @@
 
 **Rust calcule la hauteur jusqu'au pas de 0,375 m, en virgule fixe. Image, collision et règles lisent ce tableau.**
 
-1. **Carte du monde**, une fois par graine : grille de 48 m, érosion et rivières simulées en entiers, gardée sur disque. Départ : l'altitude du globe (5 400 × 2 700, `pack_globe.gd:16`).
+1. **Carte du monde**, une fois par graine : grille de 48 m, érosion et rivières simulées en entiers, gardée sur disque. Le globe (5 400 × 2 700, `pack_globe.gd:16`) ne donne que les continents et la place des massifs : recopier son altitude multiplierait les pentes par 50 environ. Méthode : « Étape 0 » de la spec.
 2. **Détail**, par morceau : bruits et filtre d'érosion calculés **point par point**, donc sans raccord. Chaque maille divise 64 512 m : l'est rejoint l'ouest exactement.
 3. Le morceau porte aussi pente, humidité, ruissellement, roche, occlusion, taches et niveau d'eau.
 
@@ -62,6 +63,8 @@ Filtre à **porter**, sans dépendance : [Advanced Terrain Erosion Filter](https
 À corriger au passage : l'image pose ses sommets entre les points de la carte (`ground.gd:372` contre `:308`), la collision dessus. Le morceau aura 513 points par côté, posés sur les sommets.
 
 Écartés : érosion itérée par morceau (le bord dépend du voisin) ; relecture de la carte graphique (résultat propre à chaque carte) ; formule en double, Rust et GLSL ; hauteur grossière au serveur (les pieds quittent l'image).
+
+**Volumes hors champ de hauteur** (grottes, surplombs) : [ADR 0006](0006-grottes-locales.md).
 
 ### 4. Lieux, règles, sauvegarde
 
@@ -106,7 +109,7 @@ Filtre à **porter**, sans dépendance : [Advanced Terrain Erosion Filter](https
 | `trail.gd`, `traces.gd` | gardés, décalés au recentrage |
 | `ground.gd`, `tone_bake.gd`, `river.gd` | adaptés : cartes et tracé venus de Rust, une couche par morceau |
 | `place.gd` | adapté : aspect en un point |
-| `glsl_terrain.gd`, `terrain()` de `gpu_bake.gd` | jetés au lot 9 ; formes des lieux portées en Rust |
+| `glsl_terrain.gd`, `terrain()` de `gpu_bake.gd` | jetés au lot 10 ; formes des lieux portées en Rust |
 | `cover.gd` | herbe adaptée ; arbres refaits : réserve de nœuds sous 82 m, silhouettes par morceau au-delà |
 | `remains.gd`, `undergrowth.gd`, `features.gd` | formes gardées, semis refait par morceau |
 | `obstacles.gd`, `obstacle_walk.gd` | adaptés : une liste par morceau, sans borne de 384 m |
@@ -134,7 +137,7 @@ Filtre à **porter**, sans dépendance : [Advanced Terrain Erosion Filter](https
 - morceau à plus de 3 s : pas de 0,75 m, avec l'accord de Tom car le relief y perd ;
 - arrêts de plus de 50 ms : régions de 6 km reliées par des passages qui masquent le chargement. Décision de Tom.
 
-**Cohabitation** : sans l'argument, rien ne change. Scène et sauvegarde à part (`user://partie-monde`) ; ancre nulle dans l'ancien décor, prouvée par paires d'images. Bascule au lot 8, retrait au lot 9.
+**Cohabitation** : sans l'argument, rien ne change. Scène et sauvegarde à part (`user://partie-monde`) ; ancre nulle dans l'ancien décor, prouvée par paires d'images. Bascule au lot 8, retrait au lot 10.
 
 ## Conséquences
 
@@ -145,7 +148,7 @@ Filtre à **porter**, sans dépendance : [Advanced Terrain Erosion Filter](https
 
 ## Non vérifié
 
-Effet du recentrage sur FSR 2 et SDFGI ; coût d'`update_layer` ; dalles de 129 points sous Jolt ; vitesse de vol réelle ; durée du filtre en virgule fixe.
+Effet du recentrage sur FSR 2 ; sur SDFGI, un passage visible est probable : la [documentation](https://docs.godotengine.org/en/stable/tutorials/3d/global_illumination/using_sdfgi.html) compte 30 images pour converger et signale les décalages de cascades ; coût d'`update_layer` ; dalles de 129 points sous Jolt (la documentation n'indique aucune limite de taille) ; vitesse de vol réelle ; durée du filtre en virgule fixe.
 
 ## Révision
 
