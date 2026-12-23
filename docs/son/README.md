@@ -16,6 +16,7 @@ Tout le son du jeu (musique, ambiance, voix, gestes, menus) est **calculé par l
 | la musique | [musique.md](musique.md) |
 | les cris des créatures | [voix-des-creatures.md](voix-des-creatures.md) |
 | les sons de la rive | [ambiance-de-la-rive.md](ambiance-de-la-rive.md) |
+| le sillage de la sortie de l'eau | [sortie-de-l-eau.md](sortie-de-l-eau.md) |
 | les sons de la phase cellule et des menus | [cellule.md](cellule.md) |
 | les sons de l'éditeur de créature (la Trame) | [trame.md](trame.md) |
 | produire un extrait et le contrôler | [rendre-et-mesurer.md](rendre-et-mesurer.md) |

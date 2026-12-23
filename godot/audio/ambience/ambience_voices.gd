@@ -1312,6 +1312,58 @@ func _life_plop(variant: int, random_seed: int) -> AudioStreamWAV:
 	return c.to_stream(false, 0.45, 1.1, 0.0)
 
 
+# --- Le sillage qui file vers la berge ---
+
+
+func _wake_loop(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# L'eau fendue sous la surface : un froissement fin qui ondule et de petites bulles, ni vague
+	# ni houle.
+	var c := Canvas.new(7.0, 32000, random_seed)
+	_air(c, 7.0, 0.11, Vector2(650.0, 1500.0), Vector2(0.05, 0.3), 0.45, true)
+	_air(c, 7.0, 0.3, Vector2(260.0, 520.0), Vector2(0.05, 0.16), 0.3, true)
+	for i in 70:
+		var at := c.rng.randf() * 6.85
+		var hz := c.rng.randf_range(600.0, 1900.0)
+		var level := 0.02 + 0.1 * pow(c.rng.randf(), 3.0)
+		Cell._drop(c, at, hz, level, c.rng.randf_range(-0.5, 0.5))
+	_soften(c, 3200.0)
+	_lift(c, 150.0)
+	c.fold_loop(1.0)
+	return c.to_stream(true, 0.45, 1.0, 0.0)
+
+
+func _wake_eddy(variant: int, random_seed: int) -> AudioStreamWAV:
+	# Un remous : l'eau qui s'enroule derrière un corps, deux bulles.
+	var c := Canvas.new(0.45, 32000, random_seed)
+	var from: float = [520.0, 700.0, 430.0, 610.0][variant % 4]
+	var length: float = [0.26, 0.2, 0.34, 0.23][variant % 4]
+	var turn := func(t: float) -> float: return from * (1.0 + 0.7 * sin(PI * t / length))
+	c.noise(0.008, length, turn, _arc(length, 0.35), 0.6, true)
+	for i in 1 + variant % 3:
+		var at := 0.03 + c.rng.randf() * length
+		Cell._drop(c, at, c.rng.randf_range(450.0, 1300.0), c.rng.randf_range(0.08, 0.18), 0.0)
+	_soften(c, 2800.0)
+	_lift(c, 130.0)
+	return c.to_stream(false, 0.45, 1.0, 0.0)
+
+
+func _wake_land(variant: int, random_seed: int) -> AudioStreamWAV:
+	# La terre touchée : un petit clapot sur la vase, puis quelques gouttes qui se font rares.
+	var c := Canvas.new(1.5, 32000, random_seed)
+	c.noise(0.008, 0.16, 420.0, _pluck(0.006, 0.03, 0.8), 0.35)
+	var slap := func(t: float) -> float: return 300.0 + 1500.0 * exp(-t * 18.0)
+	c.noise(0.012, 0.2, slap, _pluck(0.008, 0.04, 0.45), 0.5, true)
+	Cell._drop(c, 0.03, [260.0, 320.0, 215.0][variant % 3], 0.4, 0.0)
+	var at := 0.16
+	for i in [4, 3, 5][variant % 3]:
+		at += c.rng.randf_range(0.07, 0.16) * (1.0 + 0.3 * i)
+		var hz := c.rng.randf_range(700.0, 1700.0)
+		Cell._drop(c, at, hz, 0.25 * pow(0.7, i), c.rng.randf_range(-0.4, 0.4))
+	_soften(c, 3000.0)
+	_lift(c, 80.0)
+	return c.to_stream(false, 0.48, 1.2, 0.0)
+
+
 # --- Faune à voix de corps ---
 
 
