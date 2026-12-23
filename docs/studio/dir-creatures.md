@@ -296,3 +296,12 @@ Les sons sont découpés en gestes, prêts à être calés sur les nouvelles ani
 - **Ensuite** : retours de Tom du 22/12 au soir (lus, pas touchés) : squelette d'abord dans l'éditeur, vitesse excessive (sprint 13,8 m/s pour 18 kg), traversée du relief, repas et boisson.
 - **Commits** : `f00bb44` (lot 1), `c6c61d3` (lots 2 et 3), `7f2fd72` (file de mesure). `verify-commit.sh` sur `a89eff5` : `VERIFY: PASS`, puis contrôle de rive en délai dépassé sans erreur (0 s de rive en 180 s, 8 à 9 fenêtres Godot ouvertes). Mon propre parcours, relancé trois fois sur l'arbre commun, n'est jamais allé au bout : machine saturée, puis une erreur de rendu au chargement du paysage (`Uniforms were never supplied for set (1)`, sans pile GDScript, absente du parcours `tour-t2` de 0 h 43) venue d'un chantier non commité du paysage. **À refaire au calme** : `bash scripts/tour.sh` sur l'état commité.
 
+## 23/12, 2 h 10 : après le redémarrage du PC (une session neuve repart d'ici)
+
+- Spec `docs/specs/015-allures-pattes-repas.md` commitée (`a9e032f`). Trois agents lancés, fichiers distincts, **rien de commité par eux** : à relire, prouver (tests Rust, banc sans fenêtre, film court, `verify-commit.sh`) puis commiter lot par lot.
+  - Lot 1 (Opus, `procgen-dev`) : pattes au repos et `footfall` seulement pour un vrai pas ; `godot/locomotion/rig.gd`, `gait.gd`, `crates/creature_mesh/src/rig/**`. Le côté Rust demande ensuite une ligne dans `pont.md` (DLL).
+  - Lot 2 (Opus, `procgen-dev`) : vitesse de pointe ; `crates/creature_core/**`, page `creatures-pose-et-allures.md`, décision provisoire en fin de `decisions.md`. DLL aussi.
+  - Fiche `docs/references/manger-et-boire.md` (Sonnet) pour le lot 3.
+- Si la session est coupée : `git status` sur ces fichiers dit ce que les agents ont laissé ; ne rien commiter sans tests verts.
+- Restent : lot 3 (manger et boire, après le lot 1 qui tient `rig.gd`), demandes de `dir-jeu` pour l'éditeur « squelette d'abord » (décision 90), naissance d'un corps (pic), demandes au pont listées plus haut.
+
