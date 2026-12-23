@@ -27,7 +27,7 @@ Le hasard ne dessine pas les continents : le globe déjà dans le jeu (relief r�
 **Monde**
 1. Le monde est une carte de 64 × 32 km (exactement 64 512 × 32 256 m, 336 × 168 morceaux de 192 m, [ADR 0005](../adr/0005-monde-continu.md)). L'est rejoint l'ouest sans couture ; au nord et au sud, la banquise puis la mer libre ferment le monde, jamais un mur invisible.
 2. Un point du globe (longitude, latitude) correspond à un point du monde, et l'inverse, par une seule fonction en Rust. Le lieu choisi sur le globe est le lieu où l'on naît.
-3. Hauteurs condensées elles aussi, moins fort que les distances : le plus haut sommet culmine vers 700 m.
+3. Le plus haut sommet culmine vers 700 m. **L'altitude du globe n'est jamais recopiée** : la condensation multiplie les pentes par 50 environ (distances divisées par 620, hauteurs par 12,6), une pente réelle de 1 % deviendrait 26°. La vraie carte ne donne que les continents et la place des massifs ; vallées, cols, crêtes et rivières sont calculés (« Étape 0 »).
 4. Tous les lieux de naissance sont reliés à pied, avec des nages de 200 m au plus. Là où la vraie carte coupe (Béring, détroits d'Indonésie, passage vers l'Antarctique), des hauts-fonds, des îlots ou la banquise font le pont.
 5. La carte du monde (climat, biomes, relief à grande maille, rivières, lieux singuliers) est calculée en Rust, en entiers, depuis une graine : même graine, même monde, au bit près. La hauteur du sol est calculée en Rust jusqu'au pas de 0,375 m : l'image, la collision et les règles lisent ce même tableau. La carte graphique ne garde que le détail plus fin, sans collision.
 
@@ -63,6 +63,25 @@ Le hasard ne dessine pas les continents : le globe déjà dans le jeu (relief r�
 
 Espèces et tempéraments, son, multijoueur, tribu et civilisation, creuser ou modifier le terrain, vue continue de l'orbite au sol (l'ouverture actuelle reste), saisons.
 
+## Étape 0 : du globe au relief jouable (lot 1)
+
+Sur la carte à 48 m (1 344 × 672 cases), en Rust et en entiers, est et ouest voisins, dans cet ordre :
+
+1. **Mettre de côté** l'altitude réelle : elle ne sert plus qu'au climat (règle 6).
+2. **Lisser** le globe pour ne garder que continents et massifs, puis une courbe de hauteur : plaines presque plates, montagnes qui montent surtout en leur centre.
+3. **Limiter la pente** entre cases voisines, en gardant les dix lieux et les passages de la règle 4.
+4. **Écouler l'eau** : cuvettes et bassins par inondation depuis la mer (priority-flood). Cuvette grande et humide : un lac ; sinon on creuse la sortie, pour ne pas noyer les cols.
+5. **Creuser les vallées** : érosion par le courant, schéma implicite, puis adoucir les crêtes et déposer les éboulis. L'écoulement est refait à la fin.
+6. **Garder les champs** : surface drainée, distance à la rivière et à la crête, humidité du relief, ensoleillement, épaisseur d'éboulis. Le sol (lot 3) et la végétation (lot 4) lisent les mêmes.
+
+Vérifiable par tests, sur dix graines :
+- 80 % des terres sous 20°, et 5 % au plus au-delà de 35° (chiffres choisis, à corriger au premier histogramme) ;
+- tous les lieux de naissance reliés par un chemin sous 30° ;
+- chaque rivière atteint la mer ou un lac sans remonter (règle 14) ;
+- même empreinte de la carte en debug et en release.
+
+Temps attendu : de l'ordre de 10 s à la création du monde, puis lecture du cache (estimation, à mesurer). La carte donne les pentes à 48 m : les parois et falaises plus fines viennent du détail par morceau (lots 2 et 5).
+
 ## Ordre de remplissage
 
 1. **Région pilote** : de `meltwater_pool` à `red_pit`, 5 km de long sur 5 de large environ (25 km²), 13 min de course. Toundra, taïga, forêt tempérée, montagne, maquis : presque toutes les difficultés du monde s'y trouvent. La paire la plus proche, `iridescent_slick` et `white_lagoon` (2,9 km), est aride des deux côtés et ne prouverait rien sur les forêts.
@@ -73,16 +92,30 @@ Espèces et tempéraments, son, multijoueur, tribu et civilisation, creuser ou m
 
 | Lot | Contenu | Critère | Qui |
 |---|---|---|---|
-| 1 | Carte du monde en Rust | une image 2D de la planète : biomes conformes aux règles 6 à 9, dix lieux placés, surface de terres totale et par biome écrite dans cette spec | `sim-dev` |
-| 2 | Relief d'un tenant autour du joueur (après l'ADR) | marcher 2 km en ligne droite sans arrêt, sans trou ni marche | `dir-technique`, `render-dev` |
+| 1 | Carte du monde en Rust, étape 0 comprise | tests de l'étape 0 verts, puis une image 2D de la planète, rivières et lacs compris : biomes conformes aux règles 6 à 9, dix lieux placés, surface de terres totale et par biome écrite dans cette spec | `sim-dev` |
+| 2 | Relief d'un tenant autour du joueur (après l'ADR), ravines et talus | marcher 2 km en ligne droite sans arrêt, sans trou ni marche | `dir-technique`, `render-dev` |
 | 3 | Sols et couleurs par biome, transitions | une traversée prairie-forêt-montagne sans ligne visible | `render-dev` |
 | 4 | Arbres et plantes selon le tableau | cinq vues, cinq biomes, plus de verger clairsemé | `render-dev` |
 | 5 | Montagnes | les mêmes sommets avant et après : plus de face nue | `render-dev` |
-| 6 | Rivières, lacs, côtes | suivre une rivière de sa source à la mer | `sim-dev`, `render-dev` |
+| 6 | Rivières, lacs, côtes : lit, eau et rives sur le tracé du lot 1 | suivre une rivière de sa source à la mer | `sim-dev`, `render-dev` |
 | 7 | Recoins et abris | marche de 5 min dans trois biomes : règle des 200 m tenue | `render-dev`, `dir-jeu` |
 | 8 | Les dix lieux raccordés, naissance depuis le globe | aller à pied de `meltwater_pool` à `red_pit` | `dir-monde`, `dir-jeu` |
 | 9 | Extension au reste du monde, dans l'ordre ci-dessus | à chaque région ouverte : relevé des planchers et deux vues jugées | `dir-monde` |
 | 10 | Retrait de l'ancien décor séparé | la ronde passe dans le monde continu | `dir-technique` |
+
+Recherche à lire avant chaque lot, dans [generation-du-monde-ouvert.md](../references/generation-du-monde-ouvert.md) :
+
+| Lot | Sections | À retenir |
+|---|---|---|
+| 1 | 1.1 à 1.3, 1.5, 1.8, 3.1, 3.3, 4.1, 5.3 | étape 0, drainage, champs de climat, déterminisme |
+| 2 | 1.4 à 1.6, 5.1, 5.2 | ravines guidées par le drainage, passage entre anneaux (nos pas ont un rapport de 4, pas de 2) |
+| 3 | 3.1 à 3.3 | des poids, jamais un identifiant de biome ; matières mêlées par leur hauteur, avec bruit de bord |
+| 4 | 3.4 | mêmes champs que le sol ; au mélange, tirer l'espèce au prorata des poids ; plancher appliqué après |
+| 5 | 2.1, 2.2, 2.4 | strates et failles, blocs et surplombs posés, crevasses |
+| 6 | 4.1, 4.2 et la suite du § 4 | méandres et profil du lit posés sur le tracé |
+| 7 | 1.5, 2.2 | éboulis, lieux à volume |
+
+RichDEM, fastscapelib et Dendry sont en GPL : à lire seulement, on réécrit la méthode depuis les articles.
 
 L'ancien décor reste jouable jusqu'au lot 8 : le monde continu vit d'abord derrière un argument de lancement.
 
@@ -101,6 +134,7 @@ Règles et carte : `crates/core_sim` (module neuf `planet`, à créer avec `dir-
 ## Risques
 
 - **Le coût des arbres.** 20 000 par km² ne tient qu'avec les silhouettes lointaines existantes et un tri par morceau ; mesurer sur 1 km² au début du lot 4, en « élevé » et en « ultra », avant de généraliser. Si 30 images par seconde manquent, on optimise d'abord (silhouettes lointaines, tri par morceau, portée des ombres), sans jamais baisser le plancher de densité près du joueur. Ce qui reste impossible remonte au producteur avec le chiffre : Tom choisit entre densité et réglage.
+- **Les pentes.** Trop limitées, les montagnes s'aplatissent ; pas assez, le monde est fait de murs. L'histogramme des pentes se regarde avant tout rendu.
 - **La précision des positions** à 32 km du centre (environ 2 à 4 mm en simple précision) : à trancher par l'ADR.
 - **Le temps de génération** d'un morceau pendant la course : à mesurer au lot 2.
 
