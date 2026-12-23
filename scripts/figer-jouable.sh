@@ -14,9 +14,24 @@ tree="$root/out/verif/tree"
 play="$root/out/jouable"
 dll="$tree/target/release/godot_bridge.dll"
 
-if [ -d "$root/out/verif/lock" ]; then
+# FIGER_DLL=<fichier> FIGER_IMPORTED=<dossier .godot> : DLL et ressources importées mises de
+# côté pour CE commit par scripts/ronde.sh (l'arbre de vérification peut avoir bougé depuis).
+if [ -n "${FIGER_DLL:-}" ]; then
+  sha="$(git -C "$root" rev-parse --short "${1:-HEAD}" 2>/dev/null)"
+  ok=""
+  for f in "$root"/out/verif/pass-*.txt; do
+    [ -e "$f" ] || continue
+    p="$(basename "$f" .txt)"; p="${p#pass-}"
+    git -C "$root" merge-base --is-ancestor "$sha" "$p" 2>/dev/null && { ok=1; break; }
+  done
+  if [ -z "$sha" ] || [ -z "$ok" ] || [ ! -f "$FIGER_DLL" ]; then
+    echo "JOUABLE: FAIL ($sha is not verified, or FIGER_DLL is missing)"; exit 1
+  fi
+  dll="$FIGER_DLL"; built="$sha"; given=1
+elif [ -d "$root/out/verif/lock" ]; then
   echo "JOUABLE: FAIL (a verification is running in out/verif; wait for it)"; exit 1
 fi
+if [ -z "${given:-}" ]; then
 sha="$(git -C "$root" rev-parse --short "${1:-HEAD}" 2>/dev/null)"
 if [ -z "$sha" ]; then echo "JOUABLE: FAIL (unknown revision: ${1:-HEAD})"; exit 1; fi
 built="$(git -C "$tree" rev-parse --short HEAD 2>/dev/null)"
@@ -37,6 +52,7 @@ if [ "$built" != "$sha" ] &&
   ! git -C "$root" diff --quiet "$built" "$sha" -- crates Cargo.toml Cargo.lock; then
   echo "JOUABLE: FAIL (out/verif/tree holds the build of $built, whose Rust differs from $sha; run VERIFY_FORCE=1 scripts/verify-commit.sh $sha)"; exit 1
 fi
+fi
 if wmic process where "name like 'Godot%'" get CommandLine 2>/dev/null | grep -i -q 'out[\\/]jouable'; then
   echo "JOUABLE: FAIL (the frozen game is running; close it first)"; exit 1
 fi
@@ -54,7 +70,7 @@ mkdir -p "$play/godot/addons/propagule/bin"
 cp -f "$dll" "$play/godot/addons/propagule/bin/godot_bridge.dll" || { echo "JOUABLE: FAIL (DLL copy; is the frozen game open?)"; exit 1; }
 # Ressources importées et table des classes : toujours recopiées, elles doivent être celles du
 # commit figé (arbre de vérification, même commit ; à défaut celles de l'arbre de travail).
-src="$tree/godot/.godot"; [ -d "$src" ] || src="$root/godot/.godot"
+src="${FIGER_IMPORTED:-$tree/godot/.godot}"; [ -d "$src" ] || src="$root/godot/.godot"
 rm -rf "$play/godot/.godot" && cp -r "$src" "$play/godot/.godot" || { echo "JOUABLE: FAIL (.godot copy)"; exit 1; }
 # Si l'arbre de vérification est à un autre commit (même Rust), on réimporte ce qui a changé.
 if [ "$built" != "$sha" ]; then

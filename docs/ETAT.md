@@ -20,7 +20,7 @@ Pas encore là : écran de l'éditeur de créature ([spec 011](specs/011-la-tram
 
 ## Lancer
 
-**Version jouable figée (à part du travail en cours) : commit `586ee1f`, figé le 22/12/2026 à 23 h 32** — `VERIFY: PASS`, contrôle de rive passé, parcours automatique du menu à l'aube allé au bout sans ligne d'erreur (`out/studio/bench/tour-586ee1f.log`, 22 captures). Pour jouer, double-clic sur `T:\propagule\JOUER.cmd`, ou :
+**Version jouable figée (à part du travail en cours)** : rafraîchie par la ronde de `dir-technique` (`bash scripts/ronde.sh`, environ toutes les heures la nuit du 22 au 23/12) sur chaque état dont la vérification, le contrôle de rive et le parcours automatique du menu à l'aube passent sans ligne d'erreur. Commit figé et heure : `out\jouable\JOUABLE.txt` ; historique des rondes : `out\studio\rondes.log`. Dernier relevé écrit ici : **`e030d06`, 23/12/2026, 1 h 08** (22 captures dans `out/studio/tour-e030d06/`). Pour jouer, double-clic sur `T:\propagule\JOUER.cmd`, ou :
 
 ```powershell
 T:\propagule\JOUER.cmd
