@@ -7,7 +7,8 @@
 # la DLL du jeu n'est ni lue ni touchée, les fenêtres Godot ouvertes ne gênent pas.
 # Usage : bash scripts/verify-commit.sh [révision, HEAD par défaut]
 # Rend la ligne de scripts/verify.sh (VERIFY: PASS, FAIL ou UNVERIFIED), précédée du commit.
-# Après verify.sh, un contrôle court de la rive (scripts/shore-check.sh) : son échec rend FAIL.
+# Après verify.sh : le jeu sans affichage (scripts/headless-check.sh), puis, si le lot touche
+# ce que la rive exécute ou dessine, la rive en petite fenêtre (scripts/shore-check.sh).
 #
 # Pas de file inutile : un commit déjà passé, ou ancêtre d'un commit passé, est couvert et
 # rend PASS tout de suite ; un commit déjà en échec rend son échec sans rejouer
@@ -67,6 +68,8 @@ settled
 # Une seule vérification à la fois : les suivantes attendent (40 minutes au plus).
 waited=0
 until mkdir "$LOCK" 2>/dev/null; do
+  # Verrou périmé (vérification tuée, machine redémarrée) : plus d'une heure, repris.
+  if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +60 2>/dev/null)" ]; then rmdir "$LOCK" 2>/dev/null; continue; fi
   if [ "$waited" -eq 0 ]; then echo "verify-commit: une autre vérification tourne, j'attends son verdict"; fi
   sleep 10; waited=$((waited + 10))
   settled
@@ -102,18 +105,40 @@ unset CARGO_TARGET_DIR
 # scripts/install-bridge.sh exige avant de poser la DLL dans le jeu.
 bash scripts/verify.sh 2>&1 | tee "$ROOT/out/verif/log-$SHA.txt"
 CODE=${PIPESTATUS[0]}
-# La fumée ne va pas sur la rive : quelques secondes de pilote automatique sur la rive, avec
-# fenêtre, échec à la première ligne d'erreur (scripts/shore-check.sh). VERIFY_SHORE=0 pour s'en
-# passer.
-if [ "$CODE" -eq 0 ] && [ "${VERIFY_SHORE:-1}" = 1 ] && [ -f scripts/shore-check.sh ]; then
-  echo "== rive (pilote automatique)" | tee -a "$ROOT/out/verif/log-$SHA.txt"
-  if ! bash scripts/shore-check.sh 2>&1 | tee -a "$ROOT/out/verif/log-$SHA.txt" | grep -q '^SHORE-CHECK: PASS'; then
-    echo "VERIFY: FAIL (scripts/shore-check.sh)" | tee -a "$ROOT/out/verif/log-$SHA.txt"
-    sed -i 's/^VERIFY: PASS$/verify.sh: PASS (avant la rive)/' "$ROOT/out/verif/log-$SHA.txt"
+# Échelle de preuve (docs/technique/echelle-de-preuve.md), après verify.sh :
+#  - barreau 2, toujours : le jeu sans affichage, du menu à la porte de la rive
+#    (scripts/headless-check.sh, aucune fenêtre) ;
+#  - barreau 3, seulement si les commits entrés depuis le dernier PASS touchent ce que la rive
+#    exécute ou dessine (tout godot/ sauf audio, ui, editor, props ; tout crates/) : 20 s de
+#    rive au pilote dans une fenêtre de 480x270 (scripts/shore-check.sh). La rive ne tourne
+#    pas sans affichage. VERIFY_SHORE=1 la force, VERIFY_SHORE=0 la saute.
+extra() { # nom, commande...
+  local name="$1"; shift
+  echo "== $name" | tee -a "$ROOT/out/verif/log-$SHA.txt"
+  if ! "$@" 2>&1 | tee -a "$ROOT/out/verif/log-$SHA.txt" | grep -q 'CHECK: PASS'; then
+    echo "VERIFY: FAIL ($*)" | tee -a "$ROOT/out/verif/log-$SHA.txt"
+    sed -i 's/^VERIFY: PASS$/verify.sh: PASS (avant les contrôles en jeu)/' "$ROOT/out/verif/log-$SHA.txt"
     CODE=1
   else
-    grep '^SHORE-CHECK' "$ROOT/out/verif/log-$SHA.txt"
+    grep 'CHECK: PASS' "$ROOT/out/verif/log-$SHA.txt" | tail -n 1
   fi
+}
+if [ "$CODE" -eq 0 ] && [ -f scripts/headless-check.sh ]; then
+  extra "jeu sans affichage (menu → porte de la rive)" bash scripts/headless-check.sh
+fi
+if [ "$CODE" -eq 0 ] && [ -f scripts/shore-check.sh ]; then
+  SHORE="${VERIFY_SHORE:-auto}"
+  if [ "$SHORE" = auto ]; then
+    SHORE=1
+    LAST="$(cat "$ROOT/out/verif/last-pass" 2>/dev/null)"
+    if [ -n "$LAST" ] && git merge-base --is-ancestor "$LAST" "$SHA" 2>/dev/null &&
+      ! git diff --name-only "$LAST" "$SHA" | grep -Ev '\.(uid|import|md)$' |
+        grep -E '^crates/|^godot/' | grep -Evq '^godot/(audio|ui|editor|props)/'; then
+      SHORE=0
+      echo "== rive : sautée (rien de ce que la rive exécute ou dessine n'a changé depuis $LAST)" | tee -a "$ROOT/out/verif/log-$SHA.txt"
+    fi
+  fi
+  [ "$SHORE" = 1 ] && extra "rive (pilote automatique, 480x270)" bash scripts/shore-check.sh
 fi
 if [ "$CODE" -eq 0 ] && grep -q '^VERIFY: PASS' "$ROOT/out/verif/log-$SHA.txt" &&
   ! grep -q '^VERIFY: FAIL' "$ROOT/out/verif/log-$SHA.txt"; then
