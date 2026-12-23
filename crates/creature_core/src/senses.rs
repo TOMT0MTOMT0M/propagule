@@ -116,8 +116,8 @@ impl Senses {
                 let night = (bright * NIGHT_SIGHT_PM / 1_000).min(1_000);
                 self.night_pm = self.night_pm.max(night);
                 let skull = on_skull(layout, place);
-                let ahead = if skull { place.attach } else { 0 };
-                let gaze = gaze(layout, place, ahead);
+                let ahead = advance(layout, place);
+                let gaze = gaze(layout, place);
                 let cone = cos_turn(half_angle_deg(ahead), 180);
                 let from = position.map(i64::from);
                 let snout =
@@ -148,10 +148,19 @@ impl Senses {
 }
 
 /// L'os de cette place finit l'axe : la tête, ou un mât qui porte des yeux.
-fn on_skull(layout: &Layout, place: Place) -> bool {
+pub fn on_skull(layout: &Layout, place: Place) -> bool {
     let source = usize::from(place.segment);
     let at = layout.segments().iter().position(|s| s.source == source);
     at.is_some_and(|i| layout.is_axis_tip(i))
+}
+
+/// Avancée de l'œil sur la tête, de 0 (la nuque) à 255 ; nulle ailleurs que sur un crâne.
+pub fn advance(layout: &Layout, place: Place) -> u8 {
+    if on_skull(layout, place) {
+        place.attach
+    } else {
+        0
+    }
 }
 
 /// Avancée sur la tête (de 0, la nuque, à 255) à la puissance sixième, en millièmes.
@@ -196,8 +205,10 @@ fn stalk<'a>(layout: &'a Layout, place: Place, spot: &Spot) -> Option<&'a Placed
     })
 }
 
-/// Direction du regard d'un œil, en [`UNIT`], selon son avancée sur la tête.
-fn gaze(layout: &Layout, place: Place, advance: u8) -> [i64; 3] {
+/// Direction du regard d'un œil, en [`UNIT`], selon son avancée sur la tête. La peau affichée s'y
+/// tient (`creature_mesh::coat`).
+pub fn gaze(layout: &Layout, place: Place) -> [i64; 3] {
+    let advance = advance(layout, place);
     let source = usize::from(place.segment);
     let Some(s) = layout.segments().iter().find(|s| s.source == source) else {
         return [0; 3];

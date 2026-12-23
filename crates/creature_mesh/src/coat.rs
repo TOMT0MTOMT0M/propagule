@@ -4,15 +4,18 @@
 //! Porté de `godot/creature/tools/bake_skin.py`, sans pose : les attributs restent au repos et le
 //! squelette fait le reste.
 
-use crate::field::{smoothstep, WORKERS};
+use crate::field::{smoothstep, Grid, WORKERS};
 use crate::mesher::CreatureMesh;
 use crate::refine::Neighbours;
 use crate::skeleton::Bone;
 use crate::skin::{SkinWeights, INFLUENCES};
+use crate::trame::{skin_spots, SkinSpot};
 use creature_core::part::UNDER;
+use creature_core::senses::{advance, gaze, on_skull};
 use creature_core::tuning::{GAZE_TILT_PM, LOW_MOUTH_PM};
-use creature_core::{Part, PartKind, SegmentKind, SplitMix64};
+use creature_core::{trame_spot, Part, PartKind, Place, SegmentKind, SplitMix64, TrameSpot};
 use fast_surface_nets::glam::Vec3;
+use std::f32::consts::TAU;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
@@ -362,14 +365,30 @@ fn frame(bone: &Bone) -> (Vec3, Vec3, Vec3) {
     (axis, up, up.cross(axis))
 }
 
+/// Jusqu'où chercher la peau d'abord, en rayons de l'os qui porte la pièce.
+const NEAR_SKIN: f32 = 2.5;
+/// Écarts permis entre l'œil posé et sa place sur la peau, en mètres et en radians.
+const EYE_SLIP: f32 = 0.0045;
+const EYE_LEAN: f32 = 0.157;
+/// Écart permis entre l'œil affiché et le regard des sens, en radians. Large sur la tête (65°) :
+/// l'œil y suit la peau, et les corps existants gardent le leur ; étroit ailleurs (15°).
+const SKULL_SLACK: f32 = 1.134;
+const BODY_SLACK: f32 = 0.262;
+/// Écart, en mètres, à partir duquel la moyenne des sommets mêle deux peaux et ne compte plus ; elle
+/// s'efface dès la moitié.
+const TORN: f32 = 0.02;
+
 /// Point de la peau le plus loin dans une direction, près du rayon qui part de `from`.
 fn skin_along(mesh: &CreatureMesh, from: Vec3, way: Vec3, width: f32) -> Option<(Vec3, Vec3)> {
     let mut sum = (Vec3::ZERO, Vec3::ZERO, 0.0);
     for (p, n) in mesh.positions.iter().zip(&mesh.normals) {
         let rel = *p - from;
         let along = rel.dot(way);
+        if along <= 0.0 || along >= width * 12.0 {
+            continue;
+        }
         let off = (rel - way * along).length();
-        if along > 0.0 && along < width * 12.0 && off < width && n.dot(way) > 0.2 {
+        if off < width && n.dot(way) > 0.2 {
             let k = 1.0 - off / width;
             sum = (sum.0 + *p * k, sum.1 + *n * k, sum.2 + k);
         }
@@ -389,8 +408,9 @@ struct Seat {
     /// Ce qui reste de l'os devant la pièce, bout arrondi compris, en part de sa longueur.
     ahead: f32,
     radius: f32,
-    /// Part du bout arrondi déjà parcourue : 0 sur l'os, 1 à la pointe.
-    over: f32,
+    /// Vers la peau, perpendiculaire à l'os ; sur un bout arrondi, la peau se referme en
+    /// demi-sphère.
+    way: Vec3,
 }
 
 fn seat(mesh: &CreatureMesh, part: &Part) -> Option<Seat> {
@@ -401,13 +421,94 @@ fn seat(mesh: &CreatureMesh, part: &Part) -> Option<Seat> {
     let reach = bone.length() + if tip { bone.radius_tail } else { 0.0 };
     let along = reach * f32::from(part.place.attach) / 255.0;
     let t = (along / bone.length()).min(1.0);
+    let over = ((along - bone.length()) / bone.radius_tail).clamp(0.0, 1.0);
+    let (axis, up, side) = frame(bone);
+    let (sin, cos) = (f32::from(part.place.angle) / 256.0 * TAU).sin_cos();
     Some(Seat {
         bone: index,
         from: bone.head.lerp(bone.tail, t),
         ahead: 1.0 - along / reach,
         radius: bone.radius_head + (bone.radius_tail - bone.radius_head) * t,
-        over: ((along - bone.length()) / bone.radius_tail).clamp(0.0, 1.0),
+        way: (side * sin + up * cos) * (1.0 - over * over).sqrt() + axis * over,
     })
+}
+
+/// La peau à une place.
+struct Landing {
+    /// Celle que [`skin_spots`] a montrée au joueur ; `None` si une patte ou un pétale la couvre.
+    offered: Option<SkinSpot>,
+    /// La même, ou la peau de ce qui couvre la place.
+    outer: Option<SkinSpot>,
+}
+
+/// Une peau par place, dans le même ordre ; les places sont des os de ce corps.
+fn landed(mesh: &CreatureMesh, places: &[Place]) -> Vec<Landing> {
+    let spots: Vec<TrameSpot> = (places.iter())
+        .filter_map(|place| trame_spot(&mesh.layout, *place))
+        .collect();
+    if spots.is_empty() {
+        return Vec::new();
+    }
+    let ray = |spot: &TrameSpot| {
+        let [core, end] =
+            [spot.core, spot.position].map(|p| Vec3::from(p.map(|c| c as f32 * 0.001)));
+        (core, end - core)
+    };
+    let (mut lo, mut hi) = (Vec3::MAX, Vec3::MIN);
+    for (core, out) in spots.iter().map(ray) {
+        let far = core + out * NEAR_SKIN + out.normalize_or_zero() * mesh.grid.step;
+        (lo, hi) = (lo.min(core).min(far), hi.max(core).max(far));
+    }
+    // Le champ seul compte ; le chercher près des places suffit presque toujours, et l'index de
+    // tout le corps coûterait autant que le visage.
+    let mut field = CreatureMesh {
+        positions: Vec::new(),
+        normals: Vec::new(),
+        weights: Vec::new(),
+        indices: Vec::new(),
+        skeleton: mesh.skeleton.clone(),
+        layout: mesh.layout.clone(),
+        grid: Grid::covering((lo, hi), mesh.grid.step),
+        parts: Vec::new(),
+    };
+    let near = land(&field, &spots);
+    // La marche ne recule pas : arrivée dans la boîte, elle n'en est pas sortie.
+    let inside = |(spot, landing): (&TrameSpot, &Landing)| {
+        let (core, out) = ray(spot);
+        let skin = landing.outer;
+        skin.is_some_and(|s| s.position.distance(core) < out.length() * NEAR_SKIN)
+    };
+    if spots.iter().zip(&near).all(inside) {
+        return near;
+    }
+    field.grid = mesh.grid;
+    land(&field, &spots)
+}
+
+fn land(field: &CreatureMesh, spots: &[TrameSpot]) -> Vec<Landing> {
+    let offered = skin_spots(field, spots);
+    // Une place cachée se cherche encore, comme si rien n'interdisait de la proposer.
+    let hidden = spots
+        .iter()
+        .zip(&offered)
+        .filter(|(_, skin)| skin.is_none());
+    let open: Vec<TrameSpot> = hidden
+        .map(|(spot, _)| TrameSpot {
+            median: true,
+            ..*spot
+        })
+        .collect();
+    let mut open = if open.is_empty() {
+        Vec::new().into_iter()
+    } else {
+        skin_spots(field, &open).into_iter()
+    };
+    (offered.into_iter())
+        .map(|offered| Landing {
+            offered,
+            outer: offered.or_else(|| open.next().flatten()),
+        })
+        .collect()
 }
 
 /// Un œil et, s'il est `mirrored`, son jumeau de l'autre côté du plan de symétrie.
@@ -436,37 +537,83 @@ fn globe(bone: usize, axis: Vec3, up: Vec3, hit: Vec3, out: Vec3, radius: f32) -
     }
 }
 
-/// L'œil que la recette pose : l'orbite s'ouvre vers l'avant à mesure qu'elle avance sur la tête,
-/// comme dans `creature_core::senses`.
-fn placed_eyes(mesh: &CreatureMesh, part: &Part) -> Vec<Eye> {
+/// Peau et normale sous l'œil : sa place dans le champ, celle que l'écran a montrée. La moyenne des
+/// sommets, qui a toujours posé les yeux des corps existants, la nuance de [`EYE_SLIP`] au plus.
+fn eye_skin(mesh: &CreatureMesh, seat: &Seat, landing: &Landing, radius: f32) -> (Vec3, Vec3) {
+    // Un petit œil ne trouve parfois aucun sommet dans son rayon : on élargit.
+    let mean = [radius * 0.8, seat.radius * 0.5]
+        .into_iter()
+        .find_map(|width| skin_along(mesh, seat.from, seat.way, width));
+    let Some(spot) = landing.offered else {
+        // Une place que l'écran ne propose pas. La moyenne vaut si elle tombe sur la peau.
+        let on_skin = |(p, _): &(Vec3, Vec3)| {
+            let reach = mesh.grid.step.max(radius).powi(2);
+            mesh.positions
+                .iter()
+                .any(|v| v.distance_squared(*p) < reach)
+        };
+        return (mean.filter(on_skin))
+            .or_else(|| landing.outer.map(|s| (s.position, s.normal)))
+            .unwrap_or((seat.from + seat.way * seat.radius, seat.way));
+    };
+    let Some((hit, normal)) = mean else {
+        return (spot.position, spot.normal);
+    };
+    let (slip, lean) = (
+        hit.distance(spot.position),
+        normal.angle_between(spot.normal),
+    );
+    if slip <= EYE_SLIP && lean <= EYE_LEAN {
+        return (hit, normal);
+    }
+    let trust = 1.0 - smoothstep(2.0 * slip / TORN - 1.0);
+    let part = |gap: f32, most: f32| trust * (most / gap.max(1e-6)).min(1.0);
+    (
+        spot.position.lerp(hit, part(slip, EYE_SLIP)),
+        (spot.normal.lerp(normal, part(lean, EYE_LEAN))).normalize_or(spot.normal),
+    )
+}
+
+/// L'œil que la recette pose : l'orbite s'ouvre vers l'avant à mesure qu'elle avance sur la tête, et
+/// sur la tête seulement, comme dans `creature_core::senses`.
+fn placed_eyes(mesh: &CreatureMesh, part: &Part, landing: &Landing) -> Vec<Eye> {
     let Some(seat) = seat(mesh, part) else {
         return Vec::new();
     };
-    let (axis, up, side) = frame(&mesh.skeleton.bones[seat.bone]);
+    let (axis, up, _) = frame(&mesh.skeleton.bones[seat.bone]);
     let radius = f32::from(part.size) * 0.0005;
-    let (sin, cos) = (f32::from(part.place.angle) / 256.0 * std::f32::consts::TAU).sin_cos();
-    // Sur le bout arrondi, la peau se referme en demi-sphère.
-    let way = (side * sin + up * cos) * (1.0 - seat.over * seat.over).sqrt() + axis * seat.over;
-    // Un petit œil ne trouve parfois aucun sommet dans son rayon : on élargit, puis on se
-    // contente de la capsule.
-    let (hit, normal) = [radius * 0.8, seat.radius * 0.5]
-        .into_iter()
-        .find_map(|width| skin_along(mesh, seat.from, way, width))
-        .unwrap_or((seat.from + way * seat.radius, way));
+    let (hit, normal) = eye_skin(mesh, &seat, landing, radius);
     let ahead = Vec3::new(axis.x, 0.0, axis.z).normalize_or(Vec3::Z);
-    let cube = (f32::from(part.place.attach) / 255.0).powi(3);
+    let advance = advance(&mesh.layout, part.place);
+    let cube = (f32::from(advance) / 255.0).powi(3);
     let tilt = (GAZE_TILT_PM.0 as f32
         + GAZE_TILT_PM.1 as f32 * cube
         + GAZE_TILT_PM.2 as f32 * cube * cube)
         * 0.001;
-    let out = (normal + ahead * tilt).normalize_or(way);
+    let out = (normal + ahead * tilt).normalize_or(seat.way);
+    // Là où les sens disent que l'œil regarde, à l'inclinaison de la peau près.
+    let look = Vec3::from(gaze(&mesh.layout, part.place).map(|c| c as f32));
+    let slack = if on_skull(&mesh.layout, part.place) {
+        SKULL_SLACK
+    } else {
+        BODY_SLACK
+    };
+    let out = match look.try_normalize() {
+        Some(look) if look.angle_between(out) > slack => {
+            let off = (out - look * out.dot(look)).normalize_or(look.any_orthonormal_vector());
+            look * slack.cos() + off * slack.sin()
+        }
+        _ => out,
+    };
     globes(globe(seat.bone, axis, up, hit, out, radius), part.mirrored)
 }
 
 fn eyes(mesh: &CreatureMesh, head: usize) -> Vec<Eye> {
-    if parts(mesh, PartKind::Eye).next().is_some() {
-        let placed = parts(mesh, PartKind::Eye).flat_map(|p| placed_eyes(mesh, p));
-        return placed.collect();
+    let written: Vec<&Part> = parts(mesh, PartKind::Eye).collect();
+    if !written.is_empty() {
+        let places: Vec<Place> = written.iter().map(|p| p.place).collect();
+        let placed = written.into_iter().zip(landed(mesh, &places));
+        return placed.flat_map(|(p, l)| placed_eyes(mesh, p, &l)).collect();
     }
     let bone = &mesh.skeleton.bones[head];
     let (axis, up, side) = frame(bone);
@@ -497,6 +644,16 @@ fn mouth(mesh: &CreatureMesh, head: usize) -> [f32; 4] {
         .map(|(p, _)| p.z)
         .fold(f32::MIN, f32::max);
     let slope = -axis.y / axis.z.max(0.3);
+    // Sur le cou et le tronc, aucun corps existant n'a de bouche : la fente passe par sa place.
+    if let Some((part, _)) = placed
+        .as_ref()
+        .filter(|(p, _)| !on_skull(&mesh.layout, p.place))
+    {
+        if let Some(skin) = landed(mesh, &[part.place]).pop().and_then(|l| l.outer) {
+            let long = f32::from(part.size) * 0.001 * axis.z.max(0.3);
+            return [skin.position.z, skin.position.y, long, slope];
+        }
+    }
     let Some((part, seat)) = placed else {
         let lip = bone.tail - up * (0.22 * bone.radius_tail);
         return [
@@ -535,10 +692,17 @@ fn socket(dressed: &mut Dressed, eye: &Eye) {
     let mesh = &mut dressed.mesh;
     let k = eye.radius * 1.5;
     let mut touched = Vec::new();
+    let mut moved = vec![false; mesh.positions.len()];
+    let reach = eye.radius * 1.17 + k * 1.6;
     for i in 0..mesh.positions.len() {
+        // Rejet rapide : ce sommet est loin de l'œil.
+        if (mesh.positions[i] - eye.center).abs().max_element() > reach {
+            continue;
+        }
         let gap = mesh.positions[i].distance(eye.center) - eye.radius * 1.17;
         if gap.abs() < k * 1.6 {
             touched.push(i);
+            moved[i] = true;
             let push = (k - gap.abs()).max(0.0).powi(2) / (4.0 * k);
             mesh.positions[i] += mesh.normals[i] * push;
         }
@@ -546,6 +710,11 @@ fn socket(dressed: &mut Dressed, eye: &Eye) {
     // Normales géométriques autour de l'orbite : le champ n'a pas de bourrelet.
     let mut fresh = vec![Vec3::ZERO; mesh.positions.len()];
     for t in mesh.indices.as_chunks::<3>().0 {
+        // Sans court-circuit : cette boucle passe sur tout le corps, pour chaque œil.
+        let [a, b, c] = t.map(|i| moved[i as usize]);
+        if !(a | b | c) {
+            continue;
+        }
         let [a, b, c] = t.map(|i| mesh.positions[i as usize]);
         let area = (b - a).cross(c - a);
         t.iter().for_each(|i| fresh[*i as usize] += area);
@@ -561,16 +730,15 @@ fn eyelid(dressed: &mut Dressed, eye: &Eye) {
     const RINGS: usize = 12;
     const OPENING: f32 = 0.58;
     const THICK: f32 = 1.17;
-    let nearest = dressed
-        .mesh
-        .positions
-        .iter()
-        .enumerate()
-        .min_by(|a, b| {
-            let d = |p: &Vec3| p.distance_squared(eye.center + eye.out * eye.radius);
-            d(a.1).total_cmp(&d(b.1))
-        })
-        .map_or(0, |(i, _)| i);
+    let pole = eye.center + eye.out * eye.radius;
+    let mut nearest = 0;
+    let mut least = f32::MAX;
+    for (i, p) in dressed.mesh.positions.iter().enumerate() {
+        let gap = p.distance_squared(pole);
+        if gap < least {
+            (nearest, least) = (i, gap);
+        }
+    }
     let coat = Coat {
         breath: 0.0,
         swell: 0.0,
@@ -627,8 +795,10 @@ fn eyelid(dressed: &mut Dressed, eye: &Eye) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{build, compose, families, Quality, TrameChoices};
+    use crate::shape::shaped;
+    use crate::{build, compose, families, Legs, Quality, Shape, Size, TrameChoices};
     use creature_core::cell::presets;
+    use creature_core::trame_spots;
 
     const PATTERN: Pattern = Pattern {
         feed: 0.037,
@@ -669,5 +839,38 @@ mod tests {
         let told = format!("{:?}", kept.wear(second.parts()));
         assert!(told == format!("{whole:?}"));
         assert!(told != format!("{:?}", kept.wear(first.parts())));
+    }
+
+    /// Un œil se pose à la place montrée, à moins de 5 mm et 10°, même derrière une patte.
+    #[test]
+    fn eyes_lie_on_the_skin_they_were_shown() {
+        for family in families::all().unwrap() {
+            let slim = Shape {
+                size: Size::from_code(1),
+                legs: Legs::from_code(3),
+                ..Shape::default()
+            };
+            for body in [shaped(&family, &slim).unwrap(), family] {
+                let spots = trame_spots(&body, PartKind::Eye);
+                let mesh = build(&body, Quality::Preview).unwrap();
+                let shown = skin_spots(&mesh, &spots);
+                let offered = spots.iter().zip(shown).filter_map(|(s, k)| Some((s, k?)));
+                for (k, (spot, skin)) in offered.step_by(7).enumerate() {
+                    let part = Part {
+                        kind: PartKind::Eye,
+                        place: spot.place,
+                        size: [12, 40, 90][k % 3],
+                        mirrored: !spot.median,
+                    };
+                    let landing = landed(&mesh, &[spot.place]).pop().unwrap();
+                    let radius = f32::from(part.size) * 0.0005;
+                    let (hit, normal) =
+                        eye_skin(&mesh, &seat(&mesh, &part).unwrap(), &landing, radius);
+                    let slip = hit.distance(skin.position);
+                    let lean = normal.angle_between(skin.normal).to_degrees();
+                    assert!(slip < 0.005 && lean < 10.0, "{part:?}: {slip} m, {lean}");
+                }
+            }
+        }
     }
 }

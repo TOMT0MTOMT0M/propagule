@@ -42,4 +42,4 @@ pub use recipe::{Direction, Recipe, RecipeError, Segment, SegmentKind};
 pub use senses::Senses;
 pub use stats::Stats;
 pub use tissue::Tissue;
-pub use trame::{trame_lines, trame_spots, Line, LineKind, LinePoint, TrameSpot};
+pub use trame::{trame_lines, trame_spot, trame_spots, Line, LineKind, LinePoint, TrameSpot};

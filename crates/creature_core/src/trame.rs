@@ -202,6 +202,15 @@ pub fn trame_spots(recipe: &Recipe, kind: PartKind) -> Vec<TrameSpot> {
     spots
 }
 
+/// Cette place sur sa capsule, permise ou non : le point de la grille s'il y en a un là. `None` si
+/// le segment n'existe pas.
+pub fn trame_spot(layout: &Layout, place: Place) -> Option<TrameSpot> {
+    let source = usize::from(place.segment);
+    let s = layout.segments().iter().find(|s| s.source == source)?;
+    let spot = Spot::of(layout, place)?;
+    Some(on_skin(s, &Frame::of(s), place, &spot))
+}
+
 /// Angles d'un anneau, à un pas l'un de l'autre sur la peau.
 fn around(kind: PartKind, s: &PlacedSegment, top: &Spot, pitch: i32) -> Vec<u8> {
     if kind != PartKind::Eye {

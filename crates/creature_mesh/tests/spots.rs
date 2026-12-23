@@ -2,6 +2,7 @@
 
 use creature_core::cell::{presets, random_cell, CellRecipe};
 use creature_core::part::worn;
+use creature_core::senses::{gaze, on_skull};
 use creature_core::trame::seat;
 use creature_core::{
     trame_lines, trame_spots, Capabilities, Layout, Part, PartKind, Place, Recipe, RecipeError,
@@ -228,7 +229,6 @@ fn projected_places_lie_on_the_skin() {
         steps: 1,
         seed: 3,
     };
-    let (mut tries, mut missed) = (0, 0);
     for (family, cell) in cells().iter().enumerate() {
         let body = families::heir(cell).unwrap().1;
         let mesh = build(&body, Quality::Baked).unwrap();
@@ -256,23 +256,36 @@ fn projected_places_lie_on_the_skin() {
         let skin = skin_spots(&mesh, &spots);
         let grown = grow(mesh, &plain);
         let shown = spots.iter().zip(skin).filter_map(|(s, k)| Some((s, k?)));
-        for (spot, skin) in shown.step_by(37) {
+        let layout = Layout::of(&body);
+        for (spot, skin) in shown.step_by(17) {
             let eye = Part {
                 kind: PartKind::Eye,
                 place: spot.place,
                 size,
                 mirrored: !spot.median,
             };
-            let miss = (grown.wear(&[eye]).eyes.iter())
-                .map(|e| e.center.distance(skin.position))
-                .fold(f32::MAX, f32::min);
-            tries += 1;
-            // Au plus un diamètre d'œil.
-            missed += usize::from(miss > f32::from(size) * 0.001);
+            let eyes = grown.wear(&[eye]).eyes;
+            // Le globe s'enfonce de 35 % de son rayon sous la peau.
+            let hit = eyes[0].center + eyes[0].out * eyes[0].radius * 0.35;
+            let miss = hit.distance(skin.position);
+            assert!(miss < 0.005, "{family} {:?}: {miss}", spot.place);
+            // L'œil regarde où les sens le disent : à 65° près sur la tête, 15° ailleurs.
+            let look = Vec3::from(gaze(&layout, spot.place).map(|c| c as f32));
+            let off = look.angle_between(eyes[0].out).to_degrees();
+            let slack = if on_skull(&layout, spot.place) {
+                65.2
+            } else {
+                15.2
+            };
+            assert!(off < slack, "{family} {:?}: {off}", spot.place);
+            assert_eq!(eyes.len(), if spot.median { 1 } else { 2 });
+            if let Some(twin) = eyes.get(1) {
+                let mirror = Vec3::new(-1.0, 1.0, 1.0);
+                assert_eq!(twin.center, eyes[0].center * mirror);
+                assert_eq!(twin.out, eyes[0].out * mirror);
+            }
         }
     }
-    // Près d'un pétale ou d'une cuisse, `coat::skin_along` mêle encore les deux peaux.
-    assert!(missed * 100 <= tries * 6, "{missed} of {tries}");
 }
 
 /// Le geste de manger trouve l'os qui porte la bouche, même sous la poitrine.

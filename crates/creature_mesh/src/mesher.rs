@@ -5,7 +5,7 @@ use crate::field::{Field, Grid};
 use crate::refine::{self, Neighbours};
 use crate::skeleton::Skeleton;
 use crate::skin::{skin_weights, SkinWeights};
-use creature_core::{Part, Recipe};
+use creature_core::{Layout, Part, Recipe};
 use fast_surface_nets::glam::{Affine3A, Vec3};
 use fast_surface_nets::ndshape::RuntimeShape;
 use fast_surface_nets::{surface_nets, SurfaceNetsBuffer};
@@ -86,6 +86,8 @@ pub struct CreatureMesh {
     pub weights: Vec<SkinWeights>,
     pub indices: Vec<u32>,
     pub skeleton: Skeleton,
+    /// La pose de repos dont vient le squelette, en entiers.
+    pub layout: Layout,
     pub grid: Grid,
     /// Pièces écrites dans la recette, posées par [`crate::dress`].
     pub parts: Vec<Part>,
@@ -163,6 +165,7 @@ pub fn build(recipe: &Recipe, quality: Quality) -> Result<CreatureMesh, MeshErro
         weights,
         indices,
         skeleton,
+        layout: Layout::of(recipe),
         grid,
         parts: recipe.parts().to_vec(),
     })

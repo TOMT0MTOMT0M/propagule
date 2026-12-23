@@ -137,7 +137,13 @@ Une seule règle, `seat` (`creature_core/src/trame.rs`), dit où une pièce se p
 
 Sens (`senses.rs`) : l'avancée d'un œil se compte sur la tête (ou sur un mât, qui finit l'axe). Sur le cou et le tronc elle vaut zéro : l'œil regarde de côté, et la chair devant lui barre la vue. Les yeux hérités de la Dalle et de l'Affût sont sur le tronc : leur champ a changé avec cette correction (Dalle : 267 à 303°, Affût : 225 à 309° mais vu des deux yeux 81 à 33°). Une bouche derrière l'épaule a une portée nulle devant elle.
 
-Limites : la seconde paire d'yeux reste sur l'os de la première, sans repasser par `seat`. La peau (`coat.rs`) oriente encore un œil de tronc selon son attache, et le pose mal (2 % des places) quand une patte ou un pétale passe devant.
+**La peau suit la place** (`creature_mesh/src/coat.rs`). Un œil se pose sur le point que `skin_spots` a montré, à moins de 5 mm (`EYE_SLIP`) et 10° (`EYE_LEAN`), même quand une patte, un pétale ou un pédoncule passe devant. Dans cette marge, la moyenne des sommets qui a toujours posé les yeux garde sa nuance : un œil hérité déjà juste ne bouge pas. À une place que la grille ne propose pas (un œil hérité au pied d'un pédoncule, une seconde paire sous une patte), la moyenne reste si elle tombe sur la peau ; sinon l'œil se pose sur la chair qui couvre la place. La seconde paire suit la même règle.
+
+L'avancée du regard affiché est celle des sens (`senses::advance`, `senses::gaze`) : nulle hors d'un bout d'axe. L'œil affiché s'écarte du regard des sens de 15° au plus sur le cou et le tronc (`BODY_SLACK`), de 65° au plus sur la tête (`SKULL_SLACK`), où il suit la peau.
+
+**Bouche.** Sur le cou et le tronc, la fente passe par le point de peau montré. Sur la tête, elle reste où l'ancienne règle la met : à 32 mm du point montré en médiane, 124 mm au pire (corps cuit). L'y ramener déplacerait la bouche de tous les corps existants, qui s'écrit pareil : à décider, avec le shader de la fente.
+
+Limites : la seconde paire d'yeux reste sur l'os de la première, sans repasser par `seat`.
 
 ## Lignes de trame
 
@@ -154,6 +160,7 @@ Quatre courbes où glisser une pièce : dorsale, haut du crâne, flanc (yeux), v
 | Constante | Fichier |
 |---|---|
 | `MOUTH_SIZE_PC`, `EYES_SIZE_PC`, `MAX_EYE_PAIRS`, `SECOND_PAIR_PC`, `SECOND_PAIR_ATTACH` | `creature_mesh/src/trame.rs` |
+| `EYE_SLIP`, `EYE_LEAN`, `TORN`, `SKULL_SLACK`, `BODY_SLACK` | `creature_mesh/src/coat.rs` |
 | `MAX_PARTS`, `PART_SIZE_RANGE` | `creature_core/src/part.rs` |
 | `IMPLIED_*`, `CROWN_ANGLE`, `JAW_PM`, `GRAZER_GUT_PM` | `creature_core/src/tuning.rs` |
 
