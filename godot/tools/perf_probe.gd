@@ -20,6 +20,9 @@ var _slices := {}
 var _counts := PackedFloat64Array()
 var _curtains: Array[BakeCurtain] = []
 var _covered := ""
+## Nés depuis la dernière image : ce qui peut avoir demandé une compilation.
+var _born: Array[Node] = []
+var _kinds := PackedInt64Array()
 
 
 class Sentinel:
@@ -59,6 +62,8 @@ func _ready() -> void:
 func _watch(node: Node) -> void:
 	if node is BakeCurtain:
 		_curtains.append(node)
+	if node is VisualInstance3D or node is CanvasItem:
+		_born.append(node)
 
 
 ## Ce qui cache le jeu à l'écran : « veil » (rideau de chargement), « black » (fondu au noir),
@@ -80,6 +85,48 @@ func _cover() -> String:
 	if passage is CanvasItem and passage.visible and passage.modulate.a >= HIDING:
 		return "passage"
 	return ""
+
+
+func _kind_counts() -> PackedInt64Array:
+	return PackedInt64Array(
+		[
+			Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_CANVAS),
+			Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH),
+			Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE),
+			Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW),
+			Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION),
+		]
+	)
+
+
+func _kind_delta() -> String:
+	var now := _kind_counts()
+	var parts := PackedStringArray()
+	for i in now.size():
+		parts.append(str(now[i] - (_kinds[i] if _kinds.size() == now.size() else 0)))
+	return "/".join(parts)
+
+
+## « script:classe×n » des nœuds dessinables nés, les plus nombreux d'abord.
+func _named(nodes: Array[Node]) -> String:
+	var tally := {}
+	for node in nodes:
+		if not is_instance_valid(node):
+			continue
+		var owner_node: Node = node
+		while owner_node != null and owner_node.get_script() == null:
+			owner_node = owner_node.get_parent()
+		var from := "?"
+		if owner_node != null:
+			from = owner_node.get_script().resource_path.get_file()
+		var key := "%s:%s" % [from, node.get_class()]
+		tally[key] = tally.get(key, 0) + 1
+	var keys := tally.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool: return tally[a] > tally[b])
+	var out := PackedStringArray()
+	for key: String in keys.slice(0, 8):
+		out.append("%sx%d" % [key, tally[key]])
+	return ", ".join(out)
 
 
 func _label() -> String:
@@ -187,9 +234,13 @@ func _process(_delta: float) -> void:
 					"visible" if hidden.is_empty() else "hidden (%s)" % hidden,
 				]
 			)
+			if counts[0] > _counts[0]:
+				line += " [c/m/s/d/sp %s] born %s" % [_kind_delta(), _named(_born)]
 			_spikes.append(line)
 			print("PERF spike ", line)
 		_counts = counts
+		_kinds = _kind_counts()
+		_born.clear()
 	_last = now
 	_begin = Time.get_ticks_usec()
 
