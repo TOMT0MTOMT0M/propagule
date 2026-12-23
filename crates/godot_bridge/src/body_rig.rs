@@ -13,7 +13,7 @@ use std::sync::Arc;
 use creature_core::{Capabilities, Recipe};
 use creature_mesh::glam::{Mat3, Vec3};
 use creature_mesh::rig::{
-    self, Ability, BodyPlan, Capsule, Flesh, Fold, Frame, Glance, Motion, Rig,
+    self, Ability, BodyPlan, Capsule, Flesh, Fold, Frame, Glance, Motion, Reach, Rig,
 };
 use creature_mesh::Skeleton;
 use godot::builtin::{Basis, Quaternion, Transform3D};
@@ -138,6 +138,20 @@ impl BodyRig {
         }
     }
 
+    /// Où la bouche doit aller, avant `advance` et jusqu'au prochain appel. `rest` : sa place au
+    /// repos, repère du corps ; `bone` : l'os qui la porte, -1 pour la tête ; `target` : point du
+    /// monde, `Vector3.INF` sans cible ; `weight` : de 0, pose ordinaire, à 1, bouche sur la cible.
+    #[func]
+    fn reach(&mut self, rest: Vector3, bone: i64, target: Vector3, weight: f64) {
+        if !rest.is_finite() {
+            self.refuse("reach: the mouth place is not finite");
+            return;
+        }
+        if let Some(puppet) = &mut self.puppet {
+            puppet.rig.reach(order(rest, bone, target, weight));
+        }
+    }
+
     /// Une image, après `CreatureBody.advance` : pose de chaque os dans le monde (`shown`). `look` :
     /// point regardé, `Vector3.INF` sans cible. Vide si l'entrée est refusée ou avant `reset`.
     #[func]
@@ -190,6 +204,15 @@ impl BodyRig {
     fn tone(&self) -> PackedFloat32Array {
         self.placed()
             .map_or_else(PackedFloat32Array::new, |p| p.rig.tone().into())
+    }
+
+    /// La bouche à la dernière image : point xyz, puis distance à sa cible (infinie sans cible).
+    #[func]
+    fn mouth(&self) -> PackedFloat32Array {
+        self.placed().map_or_else(PackedFloat32Array::new, |p| {
+            let (at, gap) = p.rig.mouth();
+            [at.x, at.y, at.z, gap as f32].as_slice().into()
+        })
     }
 
     /// Pieds posés à la dernière image, huit valeurs chacun : point xyz, normale xyz, lacet, rayon
@@ -399,6 +422,15 @@ impl Whims {
             pause,
             to: to.map(|x| x as f32),
         }
+    }
+}
+
+fn order(rest: Vector3, bone: i64, target: Vector3, weight: f64) -> Reach {
+    Reach {
+        rest: vec3(rest),
+        bone: usize::try_from(bone).ok(),
+        target: target.is_finite().then(|| vec3(target)),
+        weight,
     }
 }
 
@@ -642,6 +674,25 @@ mod tests {
                 assert!(along.length() < 1e-2, "{i}");
             }
         }
+    }
+
+    #[test]
+    fn a_mouth_order_reaches_the_rig() {
+        let mut puppet = puppet(&samples::all().unwrap()[0], [&[], &[]]).unwrap();
+        let still = standing([0.0; 2], 0.0);
+        puppet.reset(&still, &mut flat);
+        let plan = puppet.rig.plan();
+        let rest = vector(plan.bones[plan.head].tail);
+        puppet.rig.reach(order(rest, -1, Vector3::INF, 1.0));
+        puppet.advance(&still, 0.016, None, &mut flat).unwrap();
+        assert_eq!(puppet.rig.mouth().1, f64::INFINITY);
+        // La tête qui descend revient vers le corps.
+        let target = vector(puppet.rig.motor_point(&still, vec3(rest)));
+        let target = Vector3::new(0.0, 0.0, target.z - 0.2);
+        puppet.rig.reach(order(rest, -1, target, 1.0));
+        puppet.advance(&still, 0.016, None, &mut flat).unwrap();
+        let (at, gap) = puppet.rig.mouth();
+        assert!(gap < 0.03 && (vector(at) - target).length() < 0.03, "{gap}");
     }
 
     /// Les colonnes de glam restent les axes x, y, z de Godot.

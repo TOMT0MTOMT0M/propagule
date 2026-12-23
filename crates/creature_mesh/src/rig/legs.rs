@@ -12,6 +12,10 @@ const TAUT_FROM: f64 = 0.84;
 const TAUT: f64 = 0.955;
 const FOLD_FROM: f64 = 0.74;
 const FOLD: f64 = 0.58;
+/// Patte la plus pliée sous un tronc descendu pour la bouche, en part de cuisse + jambe, puis
+/// hauteur de cheville gardée par un métapode couché, en part de sa longueur.
+pub(super) const REACH_FOLD: f64 = 0.42;
+const REACH_LAID: f64 = 0.25;
 /// Instant du pas où le genou est le plus plié.
 const PEAK_AT: f64 = 0.42;
 
@@ -98,6 +102,19 @@ pub(super) fn ankle(plan: &BodyPlan, leg: &Leg, foot: &Foot, hip: Vec3, ball: Ve
         }
     }
     ankle
+}
+
+/// Métapode couché, de l'appui à la cheville : elle s'éloigne de la hanche, du côté où elle est au
+/// repos ; sous elle, à l'opposé du genou.
+pub(super) fn lying(plan: &BodyPlan, leg: &Leg, up: Vec3, base: Mat3) -> Option<Vec3> {
+    let mut out = plan.bones[leg.metapod?].head - plan.bones[leg.upper].head;
+    if flat_length(out) < 0.05 * leg.reach {
+        out = -leg.pole;
+    }
+    let mut away = base * out;
+    away.y = 0.0;
+    let flat = unit(away) * (1.0 - REACH_LAID * REACH_LAID).sqrt() as f32;
+    Some((flat + vec3(0.0, REACH_LAID, 0.0)) * up.length())
 }
 
 /// De combien abaisser la cheville d'une patte sans appui pour que le coude ne sorte pas
@@ -213,6 +230,9 @@ impl Rig {
         };
         let (a, b) = (plan.bones[leg.upper].length, lower.length);
         let mut ankle = ankle(plan, leg, &foot, hip, ball);
+        if self.crouch > 0.0 && foot.planted {
+            ankle = self.crouched(plan, leg, [hip, ankle, ball], base);
+        }
         if stepping && foot.brief == 0.0 {
             let moved = self.planned(plan, leg, &foot, hip, ankle, ball);
             ball += moved - ankle;
@@ -269,6 +289,32 @@ impl Rig {
         }
         let level = arc(Vec3::Y, foot.normal) * yaw;
         self.place(plan, leg.paw, level * about_side(foot.curl), toes);
+    }
+
+    /// Cheville d'une patte pliée à fond sous un tronc descendu : le métapode se couche, juste ce
+    /// qu'il faut. L'appui ne bouge pas.
+    fn crouched(&self, plan: &BodyPlan, leg: &Leg, limb: [Vec3; 3], base: Mat3) -> Vec3 {
+        let [hip, mut ankle, ball] = limb;
+        let whole = plan.bones[leg.upper].length + plan.bones[leg.lower].length;
+        let least = whole * REACH_FOLD * self.crouch;
+        let up = ankle - ball;
+        let Some(low) = lying(plan, leg, up, base) else {
+            return ankle;
+        };
+        if distance(ankle, hip) >= least {
+            return ankle;
+        }
+        let (mut near, mut far) = (0.0, 1.0);
+        for _ in 0..13 {
+            let half = (near + far) * 0.5;
+            ankle = ball + slerp(up, low, half);
+            if distance(ankle, hip) < least {
+                near = half;
+            } else {
+                far = half;
+            }
+        }
+        ankle
     }
 
     /// Cheville d'une patte levée. La direction vient du chemin du pied, la longueur du pli du

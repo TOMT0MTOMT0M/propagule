@@ -44,6 +44,27 @@ const REST_SINK := 0.25
 ## racine(g x hauteur). En dessous, à l'arrêt, c'est un recalage : ni son, ni trace.
 const STEP_WAY := 0.20
 const STEP_IMPACT := 0.07
+## Prise à la bouche, en radians : pli de chaque vertèbre libre devant les pattes avant, puis
+## tangage du tronc.
+const REACH_SPINE := 0.40
+const REACH_PITCH := 0.80
+## Puis descente du tronc entier, en hauteurs de hanche, pour qui a la bouche trop haut perchée.
+const REACH_DROP := 0.60
+## Patte la plus pliée, en part de cuisse + jambe ; vide gardé sous le ventre, en hauteurs de hanche.
+const REACH_FOLD := 0.42
+const REACH_CLEAR := 0.02
+## Métapode couché quand la patte n'a plus rien à plier : hauteur de cheville gardée, en part de sa
+## longueur.
+const REACH_LAID := 0.25
+## Tête : pli par articulation du cou, en radians, et penchant à piquer plus raide que la ligne qui
+## mène à la cible (1 : pas plus).
+const HEAD_BEND := 1.0
+const HEAD_STEEP := 0.3
+## Cou : écart à son port par articulation, en radians ; longueur la plus courte, en part de la
+## sienne ; mou gardé avant d'appeler le tronc.
+const NECK_BEND := 0.50
+const NECK_FOLD := 0.70
+const NECK_SLACK := 0.04
 
 
 class Foot:
@@ -102,6 +123,48 @@ class Support:
 	var sway := 0.0
 
 
+class Reach:
+	## Une prise à la bouche, le temps d'une image (voir `_reach_mouth`).
+	var goal := Vector3.ZERO
+	var side := Vector3.RIGHT
+	var ahead := Vector3.BACK
+	var heading := 0.0
+	## Os qui porte la bouche : la tête, un os du cou, ou -1 si c'est le tronc ; puis le cou qui y mène.
+	var tip := -1
+	var chain := PackedInt32Array()
+	## De la base de cet os à la bouche, au repos ; longueur, pente, et sens où s'ouvre la bouche.
+	var arm := Vector3.ZERO
+	var size := 0.0
+	var slope := 0.0
+	var face := 0.0
+	## Longueurs permises du cou.
+	var long := 0.0
+	var short := 0.0
+	## Tronc avant la prise : pivot, vertèbres libres et leurs charnières, bout d'où part le cou.
+	var pivot := Vector3.ZERO
+	var free := PackedInt32Array()
+	var joints := PackedVector3Array()
+	var chest_pitch := 0.0
+	var port := Vector3.BACK
+	## Part dont les métapodes peuvent se coucher sous un tronc qui descend.
+	var laid := 0.0
+	## Limites : hanche, cheville, place la plus basse de celle-ci, longueurs permises de chaque patte
+	## posée ; bouts des os du tronc et garde au sol de chacun.
+	var legs := PackedInt32Array()
+	var hips := PackedVector3Array()
+	var ankles := PackedVector3Array()
+	var lows := PackedVector3Array()
+	var spans := PackedVector2Array()
+	var ends := PackedVector3Array()
+	var clear := PackedFloat32Array()
+	var floor_at := Vector3.ZERO
+	var floor_up := Vector3.UP
+	## Ce que rend `_fit` : cap depuis celui du corps, tangage, nuque.
+	var yaw := 0.0
+	var pitch := 0.0
+	var nape := Vector3.ZERO
+
+
 static var _asked := false
 static var _on_rust := true
 ## `--rig=both` : les deux calculs à la même image, écart imprimé (`RIGDIFF`).
@@ -119,6 +182,15 @@ var drive := JointDrive.new()
 var flesh := Flesh.new()
 var wings := WingPose.new()
 var look_target := Vector3.INF
+## Bouche (spec 015, lot 3) : sa place au repos, l'os qui la porte (-1 : la tête), le point du monde
+## où elle doit aller et avec quelle force (0 : la pose ordinaire).
+var mouth_rest := Vector3.ZERO
+var mouth_bone := -1
+var mouth_target := Vector3.INF
+var mouth_weight := 0.0
+## Où elle est cette image, et ce qui la sépare de sa cible (`INF` sans cible).
+var mouth_at := Vector3.ZERO
+var mouth_gap := INF
 ## Enregistreur de référence (`rig_trace.gd`), nul hors des bancs lancés avec `--trace`.
 var trace: RefCounted
 ## La même pose calculée en Rust (`BodyRig` du pont), ou nul : alors tout se calcule ici.
@@ -175,6 +247,8 @@ var _stroke := 0.0
 ## Part de la colonne dans la nage : faible chez qui rame.
 var _sinuous := 0.3
 var _tail_root := Vector3.ZERO
+## Part dont les métapodes se couchent sous un tronc descendu pour la bouche (0 : pose ordinaire).
+var _crouch := 0.0
 ## Affaissement de chaque ceinture pour qu'aucune patte portante ne soit tendue à bout.
 var _sink := PackedFloat32Array()
 ## Sortie des pattes avant le sol, de 0 à 1 ; ballant dû aux accélérations du corps.
@@ -222,7 +296,7 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 	plan = body
 	space = world
 	if trace:
-		trace.motion("Z", motor, 0.0, look_target)
+		trace.motion("Z", motor, 0.0, look_target, _mouth_order())
 	_whim.seed = body.bones.size() * 7919 + body.legs.size()
 	var reach := INF
 	var spread := 0.0
@@ -267,6 +341,7 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 		_tail_velocity.append(Vector3.ZERO)
 	_tail_root = pose[plan.trunk[0]].origin
 	shown = pose
+	_feel_mouth()
 	rust = null
 	_hiring = wants_rust()
 
@@ -300,12 +375,14 @@ func _advance_rust(motor: Motor, delta: float) -> bool:
 		# Le mouvement ne vient plus du corps (chasseur placé par la règle) : retour au calcul d'ici.
 		rust = null
 		return false
+	_order_rust()
 	var made: Array[Transform3D] = rust.call("advance", delta, look_target, space)
 	if made.is_empty():
 		push_warning("Rig: BodyRig refused a frame, back to GDScript")
 		rust = null
 		return false
 	_read_rust(made)
+	_feel_mouth()
 	var steps: PackedFloat32Array = rust.call("footfalls")
 	for k in range(0, steps.size(), 8):
 		footfall.emit(
@@ -364,7 +441,7 @@ func motor_point(motor: Motor, rest: Vector3) -> Vector3:
 
 func advance(motor: Motor, delta: float) -> void:
 	if trace:
-		trace.motion("M", motor, delta, look_target)
+		trace.motion("M", motor, delta, look_target, _mouth_order())
 	_time += delta
 	frames += 1
 	# Un corps que la rive peut rapiécer attend sa première image d'ici (voir `_hire`).
@@ -372,6 +449,7 @@ func advance(motor: Motor, delta: float) -> void:
 		_hire(motor)
 	var twin: Array[Transform3D] = []
 	if rust != null and _both:
+		_order_rust()
 		twin = rust.call("advance", delta, look_target, space)
 	elif rust != null and _advance_rust(motor, delta):
 		Clock.mark(&"rig.rust")
@@ -398,13 +476,15 @@ func advance(motor: Motor, delta: float) -> void:
 	_pose_spine(motor)
 	_relieve(motor, walking, delta)
 	Clock.mark(&"rig.spine")
+	# La tête avant les pattes : pour porter la bouche à sa cible, le tronc peut encore descendre.
+	_pose_head(motor, delta)
+	_reach_mouth(motor)
+	Clock.mark(&"rig.head")
 	_pose_legs(delta)
 	Clock.mark(&"rig.legs")
 	_pose_arms()
 	_pose_tail(motor, delta)
 	Clock.mark(&"rig.tail")
-	_pose_head(motor, delta)
-	Clock.mark(&"rig.head")
 	_pose_carried(plan.carried, delta)
 	Clock.mark(&"rig.carried")
 	if not wings.folds.is_empty():
@@ -423,6 +503,7 @@ func advance(motor: Motor, delta: float) -> void:
 		_compare(twin, motor, delta)
 	if not _sound():
 		_recover(motor)
+	_feel_mouth()
 	Clock.mark(&"rig.sound")
 
 
@@ -1382,6 +1463,8 @@ func _pose_legs(delta: float) -> void:
 		var b := lower.length()
 		var most := (a + b) * 0.985
 		var ankle := _ankle(leg, foot, hip, ball)
+		if _crouch > 0.0 and foot.planted and leg.metapod >= 0:
+			ankle = _crouched(leg, hip, ankle, ball, base)
 		if not foot.planted and not foot.loose and foot.brief == 0.0:
 			var moved := _planned(foot, leg, hip, ankle, ball)
 			ball += moved - ankle
@@ -1822,3 +1905,390 @@ func _pose_neck(motor: Motor, root: Vector3, chest: int, skull: Plan.Bone, look:
 		var i := plan.neck[k]
 		var frame := swing * lowered
 		_aim(i, points[k], points[k + 1], frame * Vector3.UP, Vector3.UP)
+
+
+# --- Bouche ---
+
+
+## La cible de la bouche telle que la trace et le pont la reçoivent : place au repos, os, cible, poids.
+func _mouth_order() -> PackedFloat64Array:
+	var to := mouth_target
+	return PackedFloat64Array(
+		[mouth_rest.x, mouth_rest.y, mouth_rest.z, mouth_bone, to.x, to.y, to.z, mouth_weight]
+	)
+
+
+## Une DLL sans `reach` garde le geste d'avant : la tête baissée par le regard.
+func _order_rust() -> void:
+	if rust.has_method("reach"):
+		rust.call("reach", mouth_rest, mouth_bone, mouth_target, mouth_weight)
+
+
+## Où est la bouche dans la pose affichée, et ce qui la sépare de sa cible.
+func _feel_mouth() -> void:
+	if rust != null and not _both and rust.has_method("mouth"):
+		var read: PackedFloat32Array = rust.call("mouth")
+		if read.size() == 4:
+			mouth_at = Vector3(read[0], read[1], read[2])
+			mouth_gap = read[3]
+			return
+	var i := mouth_bone if mouth_bone >= 0 and mouth_bone < shown.size() else plan.head
+	var turned := shown[i].basis * plan.bones[i].rest.basis.transposed()
+	mouth_at = shown[i].origin + turned * (mouth_rest - plan.bones[i].head)
+	mouth_gap = mouth_at.distance_to(mouth_target) if mouth_target.is_finite() else INF
+
+
+## Porte la bouche vers sa cible. Chacun ne prend que ce que le précédent n'a pas pu : tête et cou,
+## vertèbres libres devant les pattes avant, tangage du tronc autour de l'arrière-train (la ceinture
+## avant s'abaisse, ses pattes plient), descente du tronc entier si la bouche reste trop haut
+## perchée. Sans mémoire ni ressort : même cible, même pose ; une cible qui tremble n'est ni lissée
+## ni dépassée. Le poids mêle les angles, os par os, de la pose ordinaire à la prise.
+func _reach_mouth(motor: Motor) -> void:
+	_crouch = 0.0
+	if not (mouth_weight > 0.0) or not mouth_target.is_finite():
+		return
+	var weight := minf(mouth_weight, 1.0)
+	var r := _reach_of(motor)
+	# Ce que donne le tronc : pli des vertèbres libres, tangage, descente (m).
+	var bow := Vector3.ZERO
+	if not r.free.is_empty():
+		bow = _give(r, bow, Vector3(REACH_SPINE, 0, 0))
+	if not _flying:
+		bow = _give(r, bow, Vector3(0, REACH_PITCH, 0))
+		bow = _give(r, bow, Vector3(0, 0, _perched(r, bow)))
+		_crouch = r.laid * minf(weight * 5.0, 1.0)
+	_fit(r, bow)
+	_bow(r, bow, weight)
+
+
+## De combien le tronc peut descendre pour une bouche trop haut perchée ; 0 si un pas en avant y
+## suffirait. Les métapodes ont alors le droit de se coucher.
+func _perched(r: Reach, bow: Vector3) -> float:
+	var high := _root_at(r, bow).y - r.goal.y - 0.9 * (r.size + r.long)
+	high = clampf(high, 0.0, REACH_DROP * plan.hip_height)
+	r.laid = smoothstep(0.0, 0.1 * plan.hip_height, high)
+	for i in r.legs.size():
+		var leg := plan.legs[r.legs[i]]
+		if leg.metapod >= 0 and r.laid > 0.0:
+			var ball := _ball(leg, feet[r.legs[i]])
+			var up := r.ankles[i] - ball
+			r.lows[i] = ball + up.slerp(_lying(leg, up, _turned[leg.trunk]), r.laid)
+	return high
+
+
+## Ajoute à `bow` le moins de `more` qui suffise au cou et à la tête ; à défaut, ce qui approche le
+## plus la bouche sans rien traverser. Une cible trop proche ne le regarde pas : le corps recule.
+func _give(r: Reach, bow: Vector3, more: Vector3) -> Vector3:
+	if _missing(r, bow) <= 0.0 or more == Vector3.ZERO:
+		return bow
+	var most := 1.0
+	if not _may_bow(r, bow + more):
+		var over := 1.0
+		most = 0.0
+		for k in 16:
+			var half := (most + over) * 0.5
+			if _may_bow(r, bow + more * half):
+				most = half
+			else:
+				over = half
+	# L'écart passe par un seul creux le long du chemin.
+	var low := 0.0
+	var high := most
+	for k in 18:
+		var half := (low + high) * 0.5
+		if _nears(r, bow + more * half, more):
+			low = half
+		else:
+			high = half
+	if _missing(r, bow + more * high) <= 0.0:
+		low = 0.0
+		for k in 18:
+			var half := (low + high) * 0.5
+			if _missing(r, bow + more * half) <= 0.0:
+				high = half
+			else:
+				low = half
+	return bow + more * high
+
+
+## Vrai si donner encore un peu de `more` approche la bouche de sa cible.
+func _nears(r: Reach, bow: Vector3, more: Vector3) -> bool:
+	var root := _root_at(r, bow)
+	var arm := (root - _bowed(r, bow, r.pivot, 0)) * more.y
+	for k in r.free.size():
+		arm += (root - _bowed(r, bow, r.joints[k], k)) * more.x
+	var way := r.side.cross(arm) - Vector3(0, more.z, 0)
+	return way.y < 0.0 if r.tip < 0 else way.dot(root - r.goal) < 0.0
+
+
+## Ce qui manque au cou et à la tête tendus vers la cible, pour un tronc donné.
+func _missing(r: Reach, bow: Vector3) -> float:
+	var to := r.goal - _root_at(r, bow)
+	if r.tip < 0:
+		# Portée par le tronc, la bouche descend à la bonne hauteur ; le reste est à la marche.
+		return -to.y
+	return to.length() - r.size - r.long * (1.0 - NECK_SLACK)
+
+
+func _reach_of(motor: Motor) -> Reach:
+	var r := Reach.new()
+	r.goal = mouth_target
+	r.heading = motor.heading
+	r.side = Basis(Vector3.UP, motor.heading).x
+	r.ahead = Basis(Vector3.UP, motor.heading).z
+	r.pivot = _carried(plan.girdles[0].bone, plan.girdles[0].point)
+	# Une bouche sur un os porté suit la tête, le cou ou le tronc d'où il part.
+	var holder := mouth_bone if mouth_bone >= 0 and mouth_bone < plan.bones.size() else plan.head
+	while holder != plan.head and not plan.neck.has(holder) and not plan.trunk.has(holder):
+		holder = plan.bones[holder].parent
+	var chest := plan.trunk[-1]
+	var root := _carried(holder, mouth_rest)
+	if plan.trunk.has(holder):
+		chest = holder
+	else:
+		_read_tip(r, holder, chest)
+		var from := plan.bones[holder].head if r.chain.is_empty() else plan.bones[chest].tail
+		root = _carried(chest, from)
+	var loaded := 0
+	for leg in plan.legs:
+		loaded = maxi(loaded, plan.trunk.find(leg.trunk))
+	r.free = plan.trunk.slice(loaded + 1, maxi(plan.trunk.find(chest), loaded) + 1)
+	for i in r.free:
+		r.joints.append(pose[i].origin)
+	r.joints.append(root)
+	var ahead := _turned[chest].z
+	r.chest_pitch = atan2(-ahead.y, Vector2(ahead.x, ahead.z).length())
+	_read_limits(r)
+	return r
+
+
+## La tête, ou l'os du cou qui porte la bouche, et le cou qui le mène.
+func _read_tip(r: Reach, tip: int, chest: int) -> void:
+	var bone := plan.bones[tip]
+	r.tip = tip
+	r.chain = plan.neck if tip == plan.head else plan.neck.slice(0, plan.neck.find(tip))
+	r.port = _turned[chest] * (bone.head - plan.bones[chest].tail).normalized()
+	for i in r.chain:
+		r.long += plan.bones[i].length()
+	r.short = r.long * (NECK_FOLD if r.chain.size() > 1 else 1.0)
+	r.arm = mouth_rest - bone.head
+	r.size = maxf(Vector2(r.arm.y, r.arm.z).length(), 0.001)
+	r.slope = atan2(-r.arm.y, r.arm.z)
+	# Bouche au bout du museau : elle s'ouvre vers l'avant ; dessous : vers le bas.
+	var axis := bone.tail - bone.head
+	var along := clampf(r.arm.dot(axis) / axis.length_squared(), 0.0, 1.0)
+	var out := r.arm - axis * along
+	r.face = atan2(-out.y, maxf(out.z, 0.0)) if out.length() > 0.02 * r.size else r.slope
+
+
+## Ce que le tronc ne doit pas franchir. Ce qui dépasse déjà sans la prise ne s'aggrave pas.
+func _read_limits(r: Reach) -> void:
+	for i in feet.size():
+		var foot := feet[i]
+		if not foot.planted:
+			continue
+		var leg := plan.legs[i]
+		var hip := _hip(leg, foot)
+		var ankle := _ankle(leg, foot, hip, _ball(leg, foot))
+		var whole := plan.bones[leg.upper].length() + plan.bones[leg.lower].length()
+		var now := hip.distance_to(ankle)
+		r.legs.append(i)
+		r.hips.append(hip)
+		r.ankles.append(ankle)
+		r.lows.append(ankle)
+		r.spans.append(Vector2(minf(whole * REACH_FOLD, now), maxf(whole * 0.965, now)))
+	var front := plan.girdles[-1]
+	var up := Vector3.ZERO
+	for k in front.legs:
+		up += feet[k].normal
+		r.floor_at += feet[k].spot / front.legs.size()
+	r.floor_up = up.normalized()
+	r.floor_at.y = _supports[-1].ground
+	for i in plan.trunk:
+		var bone := plan.bones[i]
+		var end := _carried(i, bone.tail)
+		r.ends.append(end)
+		var girth := bone.radius_tail * 1.05 + REACH_CLEAR * plan.hip_height
+		r.clear.append(minf(girth, (end - r.floor_at).dot(r.floor_up)))
+
+
+## Métapode couché : la cheville s'éloigne de la hanche, du côté où elle est au repos ; sous elle,
+## à l'opposé du genou.
+func _lying(leg: Plan.Leg, up: Vector3, base: Basis) -> Vector3:
+	var out := plan.bones[leg.metapod].head - plan.bones[leg.upper].head
+	if Vector2(out.x, out.z).length() < 0.05 * leg.reach:
+		out = -leg.pole
+	var away := base * out
+	away.y = 0.0
+	var flat := away.normalized() * sqrt(1.0 - REACH_LAID * REACH_LAID)
+	return (flat + Vector3(0, REACH_LAID, 0)) * up.length()
+
+
+## Cheville d'une patte pliée à fond sous un tronc descendu : le métapode se couche, juste ce qu'il
+## faut. L'appui ne bouge pas.
+func _crouched(leg: Plan.Leg, hip: Vector3, ankle: Vector3, ball: Vector3, base: Basis) -> Vector3:
+	var whole := plan.bones[leg.upper].length() + plan.bones[leg.lower].length()
+	var least := whole * REACH_FOLD * _crouch
+	if ankle.distance_to(hip) >= least:
+		return ankle
+	var up := ankle - ball
+	var low := _lying(leg, up, base)
+	var near := 0.0
+	var far := 1.0
+	for k in 13:
+		var half := (near + far) * 0.5
+		ankle = ball + up.slerp(low, half)
+		if ankle.distance_to(hip) < least:
+			near = half
+		else:
+			far = half
+	return ankle
+
+
+## Où va un point du tronc quand il donne `bow` ; `free` : rang de la vertèbre libre qui le porte, à
+## partir de 1 ; 0 pour le reste du tronc.
+func _bowed(r: Reach, bow: Vector3, point: Vector3, free: int) -> Vector3:
+	var from := r.pivot
+	var at := r.pivot - Vector3(0, bow.z, 0)
+	for k in free:
+		at += Basis(r.side, bow.y + bow.x * k) * (r.joints[k] - from)
+		from = r.joints[k]
+	return at + Basis(r.side, bow.y + bow.x * free) * (point - from)
+
+
+func _root_at(r: Reach, bow: Vector3) -> Vector3:
+	return _bowed(r, bow, r.joints[-1], r.free.size())
+
+
+## Pattes ni tendues à bout ni pliées à plat, ventre au-dessus du sol.
+func _may_bow(r: Reach, bow: Vector3) -> bool:
+	const LOOSE := 0.00001
+	for k in r.hips.size():
+		var hip := _bowed(r, bow, r.hips[k], 0)
+		var span := hip.distance_to(r.ankles[k])
+		if span > r.spans[k].y + LOOSE:
+			return false
+		if span < r.spans[k].x - LOOSE and hip.distance_to(r.lows[k]) < r.spans[k].x - LOOSE:
+			return false
+	for k in r.ends.size():
+		var free := maxi(k + 1 - plan.trunk.find(r.free[0]), 0) if not r.free.is_empty() else 0
+		var end := _bowed(r, bow, r.ends[k], mini(free, r.free.size()))
+		if (end - r.floor_at).dot(r.floor_up) < r.clear[k] - LOOSE:
+			return false
+	return true
+
+
+## Angle entre la ligne du garrot à la cible et la tête, vu de la cible, quand le cou mesure `neck`.
+static func _corner(far: float, size: float, neck: float) -> float:
+	return acos(clampf((far * far + size * size - neck * neck) / (2.0 * far * size), -1.0, 1.0))
+
+
+## Tête et cou pour un tronc donné : remplit `yaw`, `pitch` et `nape`.
+func _fit(r: Reach, bow: Vector3) -> void:
+	if r.tip < 0:
+		return
+	var root := _root_at(r, bow)
+	var goal := r.goal
+	# Trop près ou sous le garrot : elle vise devant, à la même hauteur, et n'entre pas dans le sol.
+	# Ce qui reste est au corps, qui recule.
+	var to := goal - root
+	var near := maxf(r.size - r.short * 0.5, 0.0)
+	var beside := Vector2(to.y, to.dot(r.side)).length()
+	near = sqrt(maxf(near * near - beside * beside, 0.0))
+	goal += r.ahead * maxf(near - to.dot(r.ahead), 0.0)
+	to = goal - root
+	r.yaw = clampf(atan2(to.dot(r.side), maxf(to.dot(r.ahead), 0.3 * r.size)), -HEAD_YAW, HEAD_YAW)
+	var flat := to.dot(Basis(Vector3.UP, r.heading + r.yaw).z)
+	var far := maxf(Vector2(flat, to.y).length(), 0.001)
+	var line := atan2(-to.y, flat)
+	# Elle pique plus raide que la ligne du garrot à la cible, d'autant que la bouche est au bout du
+	# museau ; dessous, la tête reste plus à plat. Toujours du même côté : jamais de bascule.
+	var dive := atan2(-to.y, maxf(HEAD_STEEP * flat, 0.1 * r.size)) - r.face + r.slope - line
+	var turn := 1.0 if r.face < 0.8 else -1.0
+	var off := (
+		turn * clampf(turn * dive, _corner(far, r.size, r.short), _corner(far, r.size, r.long))
+	)
+	var bent := bow.x * r.free.size() + bow.y
+	var bend := minf(HEAD_BEND * (r.chain.size() + 1), 2.0)
+	r.pitch = clampf(line + off - r.slope, r.chest_pitch + bent - bend, r.chest_pitch + bent + bend)
+	r.nape = root
+	if not r.chain.is_empty():
+		var way := goal - _tip_frame(r) * r.arm - root
+		var aim := way.normalized()
+		var port := Basis(r.side, bent) * r.port
+		var angle := port.angle_to(aim)
+		var supple := NECK_BEND * (r.chain.size() + 1)
+		if angle > supple:
+			aim = port.slerp(aim, supple / angle)
+		r.nape += aim * clampf(way.length(), r.short, r.long)
+
+
+func _tip_frame(r: Reach) -> Basis:
+	return Basis(Vector3.UP, r.heading + r.yaw) * Basis(Vector3.RIGHT, r.pitch)
+
+
+## Pose le tronc, puis le cou et la tête, à `weight` du chemin vers la prise.
+func _bow(r: Reach, bow: Vector3, weight: float) -> void:
+	var aims := _neck_aims(r, _root_at(r, bow))
+	bow *= weight
+	for i in plan.trunk:
+		var free := r.free.find(i) + 1
+		if free == 0 and not r.free.is_empty() and plan.trunk.find(i) > plan.trunk.find(r.free[-1]):
+			free = r.free.size()
+		var at := _bowed(r, bow, pose[i].origin, free)
+		_turned[i] = Basis(r.side, bow.y + bow.x * free) * _turned[i]
+		pose[i] = Transform3D(_turned[i] * plan.bones[i].rest.basis, at)
+	var carry := Basis(r.side, bow.y + bow.x * r.free.size())
+	for k in r.chain.size():
+		var i := r.chain[k]
+		var before := carry * _turned[i]
+		var along := (before * plan.bones[i].direction()).normalized()
+		_turned[i] = Basis(Quaternion(along, along.slerp(aims[k], weight).normalized())) * before
+		_hang(i)
+	if r.tip >= 0:
+		_turned[r.tip] = _turned[r.tip].orthonormalized().slerp(_tip_frame(r), weight)
+	# Le reste du cou et la tête, au-delà de la bouche, gardent leur assiette.
+	for i in plan.neck:
+		if not r.chain.has(i):
+			_hang(i)
+	_hang(plan.head)
+
+
+## Raccroche un os de l'axe à celui qui le porte, sans changer son assiette.
+func _hang(i: int) -> void:
+	var bone := plan.bones[i]
+	pose[i] = Transform3D(_turned[i] * bone.rest.basis, _carried(bone.parent, bone.head))
+
+
+## Sens de chaque os du cou, du garrot `root` à la nuque : un arc régulier, bombé vers le haut,
+## d'autant plus courbe que la nuque est proche.
+func _neck_aims(r: Reach, root: Vector3) -> PackedVector3Array:
+	var aims := PackedVector3Array()
+	if r.chain.is_empty():
+		return aims
+	var way := r.nape - root
+	var aim := way.normalized()
+	var side := Basis(Vector3.UP, r.heading + r.yaw).x
+	side = (side - aim * side.dot(aim)).normalized()
+	var angles := PackedFloat32Array()
+	angles.resize(r.chain.size())
+	var flat := 0.0
+	var tight := 4.0
+	var chord := Vector2.ZERO
+	for pass_index in 18:
+		var curl := (flat + tight) * 0.5
+		chord = Vector2.ZERO
+		var along := 0.0
+		for k in r.chain.size():
+			var long := plan.bones[r.chain[k]].length()
+			angles[k] = curl * ((along + long * 0.5) / r.long - 0.5)
+			chord += Vector2(cos(angles[k]), sin(angles[k])) * long
+			along += long
+		if chord.length() > way.length():
+			flat = curl
+		else:
+			tight = curl
+	var lean := chord.angle()
+	for angle in angles:
+		aims.append(Basis(side, angle - lean) * aim)
+	return aims

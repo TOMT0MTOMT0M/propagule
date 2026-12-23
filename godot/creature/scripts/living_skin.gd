@@ -20,6 +20,10 @@ const GLOBE_SLIP := 0.25
 ## Pour revenir à un maillage plus fin, l'écart doit dépasser la borne ; pour en prendre un plus
 ## gros, rester sous cette part de la borne : pas d'aller-retour à la limite.
 const GLOBE_CALM := 0.8
+## Ouverture de gueule la plus grande, en radians ; plus petite quand des organes pendent près de
+## la bouche : ils ne suivent pas la mâchoire.
+const GAPE := 0.42
+const GAPE_DRESSED := 0.22
 
 ## Les sphères des yeux, une par finesse, partagées par tous les corps.
 static var _balls: Array[SphereMesh] = []
@@ -39,6 +43,14 @@ var _tone_said := PackedFloat32Array()
 var _coat := PackedFloat32Array()
 var _rest := PackedVector3Array()
 var _mouth := Vector4.ZERO
+var _skeleton: Skeleton3D
+var _jaw_bone := -1
+var _gape := 0.0
+var _jaw_said := Vector2.ZERO
+var _gulp_said := Vector2.ZERO
+## Gorge au repos, de la tête au poitrail, et rayon de l'os à chaque point.
+var _throat := PackedVector3Array()
+var _girth := PackedFloat32Array()
 ## Deux bouffées en alternance : relancer la seule effaçait la précédente, qui doit rester derrière.
 var _puffs: Array[CPUParticles3D] = []
 var _turn := 0
@@ -83,6 +95,13 @@ func dress(
 	# Yeux au bout de pédoncules : l'avant n'est pas un museau, il porte un siphon.
 	var siphon := _siphon(data, plan)
 	_material.set_shader_parameter("siphon", siphon)
+	_skeleton = skeleton
+	if plan != null:
+		var dressed := look.has("organs") or look.has("heritage")
+		# Une fente à la place d'un siphon n'a pas de mâchoire.
+		_gape = 0.0 if siphon.w > 0.0 else (GAPE_DRESSED if dressed else GAPE)
+		_fit_throat(plan)
+		_material.set_shader_parameter("jaw_bone", _jaw_bone)
 	if siphon.w > 0.0:
 		# Le souffle sort de la fente.
 		nostril = Vector4(0.0, siphon.y, siphon.z, nostril.w)
@@ -158,6 +177,102 @@ func wobble(lag: PackedVector4Array, near: PackedVector4Array, far: PackedVector
 	_material.set_shader_parameter("lag", lag)
 	_material.set_shader_parameter("joint_near", near)
 	_material.set_shader_parameter("joint_far", far)
+
+
+## Vrai quand l'avant porte un siphon : il aspire au lieu de laper.
+func sucks() -> bool:
+	return (_material.get_shader_parameter("siphon") as Vector4).w > 0.0
+
+
+## Mâchoire, après la pose : ouverture de 0 à 1, décalage de côté de -1 à 1. Nulle : sans effet.
+func jaw(open: float, side: float) -> void:
+	var said := Vector2(open, side)
+	if _jaw_bone < 0 or (said == Vector2.ZERO and _jaw_said == Vector2.ZERO):
+		return
+	_jaw_said = said
+	var turn := (
+		_skeleton.get_bone_global_pose(_jaw_bone)
+		* _skeleton.get_bone_global_rest(_jaw_bone).affine_inverse()
+	)
+	var back := _mouth.z
+	var hinge := Vector3(0.0, _mouth.y + _mouth.w * back, _mouth.x - back)
+	_material.set_shader_parameter("jaw_hinge", turn * hinge)
+	_material.set_shader_parameter("jaw_axis", (turn.basis * Vector3.RIGHT).normalized())
+	# Décalage : un dixième de la longueur de bouche au plus.
+	_material.set_shader_parameter("jaw", Vector2(open * _gape, side * _mouth.z * 0.1))
+
+
+## Gorgée : place de 0 (sous la tête) à 1 (poitrail), force de 0 à 1.
+func gulp(along: float, force: float) -> void:
+	var said := Vector2(along, force)
+	if _throat.size() < 2 or said == _gulp_said:
+		return
+	_gulp_said = said
+	var lengths := PackedFloat32Array([0.0])
+	for i in _throat.size() - 1:
+		lengths.append(lengths[i] + _throat[i].distance_to(_throat[i + 1]))
+	var at := clampf(along, 0.0, 1.0) * lengths[-1]
+	var k := 0
+	while k < _throat.size() - 2 and lengths[k + 1] < at:
+		k += 1
+	var part := inverse_lerp(lengths[k], lengths[k + 1], at)
+	var girth := lerpf(_girth[k], _girth[k + 1], part)
+	var center := _throat[k].lerp(_throat[k + 1], part)
+	var way := (_throat[k + 1] - _throat[k]).normalized()
+	_material.set_shader_parameter(
+		"gulp", Vector4(center.x, center.y, center.z, force * girth * 0.45)
+	)
+	_material.set_shader_parameter("gulp_axis", Vector4(way.x, way.y, way.z, girth * 0.8))
+	_material.set_shader_parameter("gulp_reach", girth * 1.8)
+
+
+func _fit_throat(plan: RefCounted) -> void:
+	_jaw_bone = mouth_bone_of(plan, _mouth)
+	var skull: RefCounted = plan.bones[plan.head]
+	var chest: RefCounted = plan.bones[plan.trunk[-1]]
+	_throat = PackedVector3Array([skull.head.lerp(skull.tail, 0.45), skull.head])
+	_girth = PackedFloat32Array([skull.radius_tail, skull.radius_head])
+	for k in range(plan.neck.size() - 1, -1, -1):
+		var bone: RefCounted = plan.bones[plan.neck[k]]
+		_throat.append(bone.head)
+		_girth.append(bone.radius_head)
+	_throat.append(chest.head.lerp(chest.tail, 0.5))
+	_girth.append(chest.radius_tail)
+
+
+## Rayons mesurés sur la peau (`flesh.gd`) : plus justes que ceux des os, muscles compris.
+func girth(plan: RefCounted, thick: PackedFloat32Array, taper: PackedFloat32Array) -> void:
+	if _throat.size() < 2:
+		return
+	# Mêmes points que `_fit_throat` : tête, nuque, cou, poitrail.
+	var head: int = plan.head
+	_girth[0] = thick[head] + taper[head]
+	_girth[1] = thick[head]
+	for k in plan.neck.size():
+		_girth[2 + k] = thick[plan.neck[plan.neck.size() - 1 - k]]
+	var chest: int = plan.trunk[-1]
+	_girth[-1] = thick[chest] + taper[chest]
+
+
+## L'os de l'axe le plus proche du museau : le pont ne dit pas quel os porte la bouche.
+static func mouth_bone_of(plan: RefCounted, mouth: Vector4) -> int:
+	var tip := Vector3(0.0, mouth.y, mouth.x)
+	var best: int = plan.head
+	var away := INF
+	for i in plan.bones.size():
+		var bone: RefCounted = plan.bones[i]
+		if bone.kind != 0:
+			continue
+		var d := tip.distance_to(Geometry3D.get_closest_point_to_segment(tip, bone.head, bone.tail))
+		if d < away:
+			away = d
+			best = i
+	return best
+
+
+## La bouche de la recette : z du museau, y de la fente, longueur, pente.
+func mouth_shape() -> Vector4:
+	return _mouth
 
 
 ## Les organes vivent à part : effort de 0 à 1, phase du souffle, vitesse du corps.

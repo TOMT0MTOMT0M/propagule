@@ -11,7 +11,8 @@ extends RefCounted
 ##   B  par os : parent, puis repos (origine, puis base x, y, z), 13 valeurs
 ##   K  chairs : nombre d'os, puis par os `square`, `thick`, `taper`, axe au repos (6 valeurs)
 ##   Z  pose remise à zéro (`setup` ou `move_to`) : même contenu que M, pas de temps nul
-##   M  début d'image : pas de temps, mouvement dans l'ordre de `MOTION`, cible du regard (xyz)
+##   M  début d'image : pas de temps, mouvement dans l'ordre de `MOTION`, cible du regard (xyz),
+##      bouche : place au repos (xyz), os (-1 : la tête), cible (xyz), poids
 ##   C  rayon au sol : départ, arrivée, touché (0 ou 1), point, normale (13 valeurs)
 ##   W  tirage du regard : pause, coup d'œil x, y (3 valeurs)
 ##   S  fin d'image : par os, pose rendue (origine, puis base x, y, z), 12 valeurs
@@ -98,11 +99,14 @@ func head(recipe: PackedByteArray, plan: Plan, motor: Motor, flesh: Flesh) -> vo
 	put("K", soft)
 
 
-func motion(kind: String, motor: Motor, delta: float, look: Vector3) -> void:
+func motion(
+	kind: String, motor: Motor, delta: float, look: Vector3, mouth: PackedFloat64Array
+) -> void:
 	var values := PackedFloat64Array([delta, motor.position.x, motor.position.y])
 	for field in MOTION:
 		values.append(float(motor.get(field)))
 	_add_point(values, look)
+	values.append_array(mouth)
 	put(kind, values)
 
 

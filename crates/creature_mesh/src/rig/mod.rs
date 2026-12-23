@@ -19,6 +19,7 @@ mod flesh;
 mod gait;
 mod legs;
 mod math;
+mod mouth;
 mod plan;
 #[cfg(test)]
 mod tests;
@@ -31,6 +32,7 @@ pub use feet::Foot;
 pub use flesh::{Capsule, Flesh};
 pub use gait::Gait;
 pub use math::Frame;
+pub use mouth::Reach;
 pub use plan::{BodyPlan, Girdle, Leg, PlanBone, Wing};
 pub use wings::{Fold, Wings};
 pub use world::{Ability, Air, Glance, Ground, Motion, Whim};
@@ -151,6 +153,9 @@ pub struct Rig {
     stroke: f64,
     /// Part de la colonne dans la nage : faible chez qui rame.
     sinuous: f64,
+    reach: Reach,
+    /// Part dont les métapodes se couchent sous un tronc descendu pour la bouche.
+    crouch: f64,
     /// Affaissement de chaque ceinture pour qu'aucune patte portante ne soit tendue à bout.
     sink: Vec<f32>,
     need: Vec<f32>,
@@ -244,6 +249,8 @@ impl Rig {
             soaring: 0.0,
             stroke: 0.0,
             sinuous: if able.paddles { 0.3 } else { 1.0 },
+            reach: Reach::default(),
+            crouch: 0.0,
             sink: vec![0.0; girdles],
             need: vec![0.0; girdles],
             swivel: vec![0.0; legs],
@@ -265,10 +272,12 @@ impl Rig {
         }
     }
 
-    /// Repose le corps à cette place, immobile et sans mémoire (`setup`, `move_to`).
+    /// Repose le corps à cette place, immobile et sans mémoire (`setup`, `move_to`). La cible de la
+    /// bouche reste.
     pub fn reset(&mut self, motion: &Motion, ground: &mut Ground) {
-        let flesh = self.flesh.clone();
+        let (flesh, reach) = (self.flesh.clone(), self.reach);
         *self = Self::fresh(Arc::clone(&self.plan), self.able, flesh);
+        self.reach = reach;
         self.stand(motion, ground);
     }
 
@@ -343,10 +352,13 @@ impl Rig {
         self.advance_supports(plan, motion, delta);
         self.pose_spine(plan, motion);
         self.relieve(plan, motion, walking, delta);
+        // La tête avant les pattes : pour porter la bouche à sa cible, le tronc peut encore
+        // descendre.
+        self.pose_head(plan, motion, look.map(Vec3::from), delta, whim);
+        self.reach_mouth(plan, motion);
         self.pose_legs(plan, delta);
         self.pose_arms(plan);
         self.pose_tail(plan, motion, delta);
-        self.pose_head(plan, motion, look.map(Vec3::from), delta, whim);
         self.pose_carried(plan, &plan.carried, delta);
         if !self.wings.folds.is_empty() {
             self.flesh.follow(plan, &self.pose);

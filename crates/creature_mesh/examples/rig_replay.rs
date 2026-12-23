@@ -5,7 +5,9 @@
 
 use creature_core::{decode, Capabilities};
 use creature_mesh::glam::{Mat3, Vec3};
-use creature_mesh::rig::{Ability, Air, BodyPlan, Capsule, Flesh, Frame, Glance, Motion, Rig};
+use creature_mesh::rig::{
+    Ability, Air, BodyPlan, Capsule, Flesh, Frame, Glance, Motion, Reach, Rig,
+};
 use creature_mesh::{build, dress, Pattern, Quality, Skeleton};
 use std::collections::VecDeque;
 use std::error::Error;
@@ -91,6 +93,17 @@ fn motion(v: &[f64]) -> (f64, Motion, Option<[f32; 3]>) {
         under: v[26] != 0.0,
     };
     (v[0], motion, look.is_finite().then(|| look.to_array()))
+}
+
+/// Ce que la bouche doit atteindre, après la cible du regard.
+fn reach(v: &[f64]) -> Reach {
+    let target = point(&v[36..]);
+    Reach {
+        rest: point(&v[32..]),
+        bone: usize::try_from(v[35] as i64).ok(),
+        target: target.is_finite().then_some(target),
+        weight: v[39],
+    }
 }
 
 /// Écart de deux poses : millimètres, degrés.
@@ -241,9 +254,9 @@ fn replay(path: &Path) -> Result<bool, Box<dyn Error>> {
     let mut worst = [(0.0, 0, 0); 2];
     let mut first = None;
     let mut frames = 0;
-    // Images où le corps marche, galope, est en l'air, vole, est dans l'eau : ce que la trace
-    // prouve vraiment.
-    let mut seen = [0; 5];
+    // Images où le corps marche, galope, est en l'air, vole, est dans l'eau, tend la bouche : ce
+    // que la trace prouve vraiment.
+    let mut seen = [0; 6];
     let mut spent = Duration::ZERO;
     for (n, record) in records.iter().enumerate() {
         match record.kind {
@@ -255,6 +268,8 @@ fn replay(path: &Path) -> Result<bool, Box<dyn Error>> {
             'M' => {
                 world.load(&records[n + 1..]);
                 let (delta, motion, look) = motion(&record.values);
+                let reach = reach(&record.values);
+                rig.reach(reach);
                 let world = std::cell::RefCell::new(&mut world);
                 let start = Instant::now();
                 rig.advance(
@@ -274,6 +289,7 @@ fn replay(path: &Path) -> Result<bool, Box<dyn Error>> {
                     motion.air == Air::Flight && !motion.flying,
                     motion.flying,
                     afloat,
+                    reach.target.is_some() && reach.weight > 0.0,
                 ]) {
                     *count += i32::from(on);
                 }
@@ -316,8 +332,10 @@ fn replay(path: &Path) -> Result<bool, Box<dyn Error>> {
         world.unused,
         world.astray * 1000.0
     );
-    let [walk, gallop, jump, fly, swim] = seen;
-    println!("  vu : marche {walk}, galop {gallop}, saut {jump}, vol {fly}, eau {swim}");
+    let [walk, gallop, jump, fly, swim, mouth] = seen;
+    println!(
+        "  vu : marche {walk}, galop {gallop}, saut {jump}, vol {fly}, eau {swim}, bouche {mouth}"
+    );
     if let Some((image, bone)) = first {
         println!("  DÉPASSÉ d'abord à l'image {image}, os {bone}");
     }

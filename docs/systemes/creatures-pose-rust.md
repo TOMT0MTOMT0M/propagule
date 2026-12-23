@@ -14,6 +14,7 @@ Entrée : [creatures.md](creatures.md). Pourquoi : [creatures-optimisations.md](
 | `gait.rs` | `gait.gd` | allure |
 | `feet.rs`, `legs.rs` | `rig.gd` | pas et appuis ; genou, sortie du tronc |
 | `trunk.rs`, `ends.rs`, `carried.rs` | `rig.gd` | ceintures et colonne ; queue, cou, tête ; bras et os portés |
+| `mouth.rs` | `rig.gd`, section « Bouche » | la bouche va à sa cible : cou, tête, tronc |
 | `air.rs` | `rig.gd` | saut, vol porté, nage |
 | `wings.rs`, `flesh.rs` | `wing_pose.gd`, `flesh.gd` | geste des ailes ; capsules du corps |
 | `drive.rs` | `joint_drive.gd` | tonus des muscles |
@@ -33,6 +34,7 @@ let pose = rig.advance(&motion, delta, look, &mut ground, &mut whim);
 
 - `ground(départ, arrivée) -> Option<(point, normale)>` : le rayon au sol. Appelé dans l'ordre du GDScript.
 - `whim.glance()` : pause, puis coup d'œil x, y. `rig.gd` les tire d'un `RandomNumberGenerator` de graine `nombre d'os × 7919 + nombre de pattes`, dans l'ordre pause, écart, x, y.
+- `rig.reach(Reach { rest, bone, target, weight })` avant `advance`, `rig.mouth()` après : voir « Bouche ».
 - `capsules` : `thick` et `taper` mesurés sur la peau par `flesh.gd` ; `Flesh::bare` sans peau.
 - `find_mast` avant `Rig::new` : sans lui, le mât des échasses ne regarde rien.
 
@@ -66,7 +68,7 @@ Tout ce que le jeu lit dans `rig` en dehors de `rig.gd` :
 cargo run -p creature_mesh --release --example rig_replay -- dossier-ou-fichier.rig
 ```
 
-Par corps : écart au repos enregistré, images, temps, écarts maximal et médian de chaque os (mm, degrés), rayons demandés en trop ou jamais demandés, et ce que la trace montre (marche, galop, saut, vol, eau). `RIG: PASS` si aucun os ne dépasse 1 mm ni 0,5°. Enregistrer une trace : [creatures-optimisations.md](creatures-optimisations.md).
+Par corps : écart au repos enregistré, images, temps, écarts maximal et médian de chaque os (mm, degrés), rayons demandés en trop ou jamais demandés, et ce que la trace montre (marche, galop, saut, vol, eau, bouche). `RIG: PASS` si aucun os ne dépasse 1 mm ni 0,5°. Enregistrer une trace : [creatures-optimisations.md](creatures-optimisations.md).
 
 ## Mesures du 22/12/2026
 
@@ -83,6 +85,39 @@ Traces `out/essaim/dir-creatures/perf-1/`. Écart maximal, tous os et toutes ima
 | 6 chapelet | 0,103 mm, 0,083° | 0,103 mm, 0,065° | **rien : toujours immobile** |
 
 Temps de la pose dans le rejeu, version optimisée : 6 à 12 µs par image, 21 à 22 µs pour le corps ailé. C'est le calcul seul : ni rayons de la physique, ni passage par le pont.
+
+## Bouche (spec 015, lot 3 ; 23/12/2026)
+
+`rig.gd`, section « Bouche », et `mouth.rs`. Calculée après la tête et avant les pattes, sans mémoire ni ressort : la prise est résolue pour le poids 1, puis chaque os y va d'une part égale au poids. À poids 0 ou sans cible, la pose est celle d'avant, au bit près.
+
+Chaque étape ne prend que ce que la précédente n'a pas pu :
+
+1. le cou et la tête ;
+2. les vertèbres libres, devant les pattes avant ;
+3. le tangage du tronc autour de la ceinture arrière : la ceinture avant s'abaisse, ses pattes plient ;
+4. la descente du tronc entier, si la bouche reste trop haut perchée pour qu'un pas y suffise (échasses). Les métapodes se couchent alors, appuis immobiles.
+
+Le tronc s'arrête quand une patte posée serait trop pliée ou trop tendue, ou quand le ventre toucherait le plan des pieds avant. En vol et dans l'eau, seuls la colonne libre, le cou et la tête servent.
+
+| Réglage | Valeur | Unité |
+|---|---|---|
+| `REACH_SPINE` | 0,40 | rad par vertèbre libre |
+| `REACH_PITCH` | 0,80 | rad |
+| `REACH_DROP` | 0,60 | hauteur de hanche |
+| `REACH_FOLD` | 0,42 | part de cuisse + jambe, patte la plus pliée |
+| `REACH_LAID` | 0,25 | part du métapode, hauteur de cheville gardée |
+| `REACH_CLEAR` | 0,02 | hauteur de hanche, vide sous le ventre |
+| `HEAD_BEND` | 1,0 | rad par articulation du cou, 2,0 au plus en tout |
+| `HEAD_STEEP` | 0,3 | sans unité ; 1 : la tête suit la ligne vers la cible |
+| `NECK_BEND` | 0,50 | rad par articulation du cou |
+| `NECK_FOLD` | 0,70 | part de la longueur du cou |
+| `NECK_SLACK` | 0,04 | part de la longueur du cou |
+
+**Limite principale** : une bouche qui descend revient vers l'épaule. Au sol plat, un point droit sous la bouche au repos est hors de portée des sept corps du banc (6 à 18 cm d'écart) ; la zone atteinte est 5 à 40 cm plus près du corps. L'écart rendu dit ce que le corps doit avancer, ou reculer si la cible est sous lui.
+
+Pour projeter la bouche au repos dans le monde : `motor_point(motor, mouth_rest)`. L'origine du repère du corps n'est pas la position du moteur, qui est au centre des appuis.
+
+Trace : après la cible du regard, chaque image porte huit valeurs, place de la bouche xyz, os (-1 : la tête), cible xyz, poids. Les traces d'avant ne se relisent plus.
 
 ## Limites
 
@@ -115,6 +150,8 @@ rust.write(skeleton, position)
 | `setup(body: CreatureBody, thick: PackedFloat32Array, taper: PackedFloat32Array) -> bool` | `false` si le corps est refusé. Capsules : une valeur par os, ou deux tableaux vides (rayons de la recette) |
 | `reset(space: PhysicsDirectSpaceState3D) -> void` | repose le corps là où `place_at` l'a mis |
 | `advance(delta: float, look: Vector3, space: PhysicsDirectSpaceState3D) -> Array[Transform3D]` | pose monde, un repère par os. `look` à `Vector3.INF` : pas de cible |
+| `reach(rest: Vector3, bone: int, target: Vector3, weight: float) -> void` | avant `advance`, vaut jusqu'au prochain appel : place de la bouche au repos (repère du corps), os qui la porte (-1 : la tête), cible du monde (`Vector3.INF` : aucune), poids de 0 à 1 |
+| `mouth() -> PackedFloat32Array` | la bouche à la dernière image : point xyz, puis distance à la cible (`INF` sans cible) |
 | `write(skeleton: Skeleton3D, at: Vector3) -> void` | écrit les `bone_count()` premiers os ; `at` : origine du squelette dans le monde |
 | `tone() -> PackedFloat32Array` | tonus de 0 à 1, par os |
 | `footfalls() -> PackedFloat32Array` | 8 valeurs par pas de la dernière image : point xyz, normale xyz, lacet, rayon |

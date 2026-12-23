@@ -3,6 +3,9 @@ extends Node3D
 ## peau pondérée, les capacités et le mouvement ; `rig.gd` calcule la pose ; la matière vient de
 ## `creature/`, la voix de `audio/voice/`. Rien ici ne choisit une vitesse ni une hauteur de saut.
 
+## Instants visibles d'un repas : `bite`, `chew`, `lap`, `swallow`, `lift` (spec 015, lot 3).
+signal fed(step: StringName, at: Vector3)
+
 const Plan := preload("body_plan.gd")
 const Motor := preload("motor.gd")
 const Rig := preload("rig.gd")
@@ -15,6 +18,7 @@ const Clock := preload("clock.gd")
 const RigTrace := preload("rig_trace.gd")
 const Weather := preload("res://weather/weather_director.gd")
 const Voice := preload("res://audio/voice/creature_voice.gd")
+const Feeding := preload("feeding.gd")
 ## Le tonus de chaque os, borné par la taille du tableau du shader.
 const TONES := 80
 ## Un corps qui n'est pas celui du joueur passe en régime allégé au-delà de `FAR_AWAY` mètres de
@@ -87,6 +91,8 @@ var _span := -1.0
 
 var _look := {}
 var _recipe := PackedByteArray()
+## Le geste de manger et de boire ; nul tant que le corps n'a rien pris.
+var _feeding: Feeding
 var _veils := VeilRig.new()
 var _flesh := SoftFlesh.new()
 ## Vitesse du corps à l'image d'avant, à la nuque : ses à-coups font balancer les organes.
@@ -154,6 +160,8 @@ func setup(at: Vector2, heading: float) -> void:
 	Clock.mark(&"setup.skeleton")
 	_skin.dress(skin, _skeleton, _look, plan)
 	Clock.mark(&"setup.dress")
+	_fit_mouth()
+	_skin.girth(plan, rig.flesh.thick, rig.flesh.taper)
 	if not veils.is_empty():
 		_sheet = VeilSheet.new()
 		_skeleton.add_child(_sheet)
@@ -283,8 +291,67 @@ func move_to(at: Vector2, heading: float) -> void:
 	motor.draft = plan.hip_height * 1.05
 	motor.setup(body, at, heading)
 	rig.setup(plan, motor, get_world_3d().direct_space_state)
+	_fit_mouth()
+	_feeding = null
+	_skin.jaw(0.0, 0.0)
+	_skin.gulp(0.0, 0.0)
 	_veils.rebind(rig)
 	_write_pose()
+
+
+## La place de la bouche au repos, pour la pose.
+func _fit_mouth() -> void:
+	var mouth := _skin.mouth_shape()
+	if mouth.z <= 0.0:
+		var skull := plan.bones[plan.head]
+		mouth = Vector4(skull.tail.z, skull.tail.y, 0.0, 0.0)
+	rig.mouth_rest = Vector3(0.0, mouth.y, mouth.x)
+	rig.mouth_bone = LivingSkin.mouth_bone_of(plan, mouth)
+
+
+## À appeler à chaque image tant que le corps mange ou boit : `kind` parmi `&"tendre"`, `&"dur"`,
+## `&"chair"`, `&"eau"` ; `at` : le point visé dans le monde.
+func feed(kind: StringName, at: Vector3) -> void:
+	# Un pont qui calcule la pose sans savoir tendre la bouche : la tête baisse par le regard.
+	if rig.rust != null and not rig.rust.has_method("reach"):
+		rig.look_target = at
+		return
+	if _feeding == null:
+		var neck := 0.0
+		for i in plan.neck:
+			neck += plan.bones[i].length()
+		var senses: Dictionary = body.capabilities().get("senses", {})
+		_feeding = Feeding.new().setup(
+			motor.mass,
+			plan.hip_height,
+			neck,
+			int(senses.get("diet", 0)),
+			_skin.sucks(),
+			species_seed * 31 + individual_seed * 7919 + plan.bones.size()
+		)
+		_feeding.fed.connect(func(step: StringName, spot: Vector3) -> void: fed.emit(step, spot))
+	_feeding.feed(kind, at)
+
+
+## Finit la mastication et relève la tête.
+func stop_feeding() -> void:
+	if _feeding != null:
+		_feeding.stop()
+
+
+## Direction (x, z) du pas à faire pour que la bouche touche ; nulle si elle touche ou sans repas.
+func feed_step() -> Vector2:
+	return _feeding.step_wish() if _feeding != null else Vector2.ZERO
+
+
+## Le geste donne à la pose où mettre la bouche.
+func _feed_pose(delta: float) -> void:
+	var center := Vector3(motor.position.x, rig.pose[0].origin.y, motor.position.y)
+	_feeding.advance(delta, rig.mouth_at, rig.mouth_gap, center, motor.heading)
+	rig.mouth_target = _feeding.mouth_target
+	rig.mouth_weight = _feeding.mouth_weight
+	if _feeding.look != Vector3.INF:
+		rig.look_target = _feeding.look
 
 
 func jump() -> void:
@@ -333,6 +400,9 @@ func advance(delta: float) -> void:
 	_owed += delta
 	var step := _owed
 	Clock.mark(&"view")
+	var feeding := _feeding != null and _feeding.active()
+	if feeding:
+		_feed_pose(delta)
 	if posed:
 		rig.advance(motor, step)
 		_owed = 0.0
@@ -395,6 +465,11 @@ func advance(delta: float) -> void:
 	Clock.mark(&"voice")
 	if posed and not hidden:
 		_write_pose(draped)
+	# Après les os : la charnière suit la tête posée. Un geste fini referme tout, même si le corps
+	# était hors champ à sa dernière image.
+	if _feeding != null and not hidden:
+		_skin.jaw(_feeding.jaw.x, _feeding.jaw.y)
+		_skin.gulp(_feeding.gulp.x, _feeding.gulp.y)
 
 
 ## Le corps du joueur est celui que la scène désigne comme tel : toujours à plein régime.

@@ -1,6 +1,10 @@
 # Spec 015 : pattes au repos, vitesse, manger et boire
 
-Origine : essai de Tom du 22/12 au soir (`docs/propositions/retours-tom-2212-soir.md` : « Pattes et sons de pas », « Déplacement », « Animations »). Direction : `dir-creatures`. Statut : à faire, trois lots dans cet ordre.
+Origine : essai de Tom du 22/12 au soir (`docs/propositions/retours-tom-2212-soir.md` : « Pattes et sons de pas », « Déplacement », « Animations »). Direction : `dir-creatures`. Statut au 23/12, 4 h 30 :
+
+- **Lot 1, pattes au repos : fait** (`4c4f186`), dans la DLL de 3 h 03 et prouvé par la ronde (`414768f`).
+- **Lot 2, vitesse : fait** (`077582b`), même DLL, même preuve. Décision 95 à valider par Tom.
+- **Lot 3, manger et boire : écrit, pas fini.** Pose, geste, peau et film commités ; restent la DLL, le branchement sur la rive (`dir-jeu`), le `juge`, la pose des échasses qui boivent. Limites : `docs/systemes/creatures-manger-et-boire.md`.
 
 ## But
 

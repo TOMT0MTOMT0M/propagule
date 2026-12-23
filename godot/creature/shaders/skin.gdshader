@@ -79,6 +79,16 @@ uniform vec4 nostril = vec4(0.0); // position (|x|, y, z), rayon
 uniform vec4 siphon = vec4(0.0); // bout de l'avant : centre au repos, rayon ; remplace la gueule
 uniform vec3 siphon_color : source_color = vec3(0.66, 0.62, 0.60); // bord clair de la fente
 
+// Repas : nuls hors repas. `jaw` : ouverture (rad) et décalage de côté (m) autour de la charnière,
+// donnée posée ; `gulp` : centre au repos de la gorgée et hauteur du renflement (m).
+uniform vec2 jaw = vec2(0.0);
+uniform int jaw_bone = -1;
+uniform vec3 jaw_hinge = vec3(0.0);
+uniform vec3 jaw_axis = vec3(1.0, 0.0, 0.0);
+uniform vec4 gulp = vec4(0.0);
+uniform vec4 gulp_axis = vec4(0.0, 0.0, 1.0, 0.05); // axe de la gorge, étalement
+uniform float gulp_reach = 0.2;
+
 group_uniforms life;
 uniform float breath = 0.0; // mètres, à la cage thoracique (UV.x)
 uniform float squash = 0.0; // réception d'un saut : la chair s'étale puis rentre, mètres
@@ -102,6 +112,11 @@ varying vec4 knot; // articulation la plus proche, force des fronces
 // Un détail s'efface quand sa cellule passe de deux pixels à un seul.
 float cell_fade(float px, float size) {
 	return 1.0 - smoothstep(0.5, 1.0, px / size);
+}
+
+vec3 turn_about(vec3 v, vec3 axis, float angle) {
+	float c = cos(angle);
+	return v * c + cross(axis, v) * sin(angle) + axis * dot(axis, v) * (1.0 - c);
 }
 
 float fold_field(vec3 p, out vec3 grad) {
@@ -146,6 +161,31 @@ void vertex() {
 	VERTEX.y += jolt.x * soft;
 	// Il s'étale en tombant ; au rebond il rentre à peine, sans se creuser.
 	VERTEX += NORMAL * max(-jolt.x * 0.55, -jolt.x * 0.2) * soft;
+	if (jaw != vec2(0.0) && mouth.z > 0.0) {
+		// La mâchoire du bas : sous la fente, devant la charnière, portée par l'os de la bouche.
+		float carried = CUSTOM3.x * float(held.x == jaw_bone) + CUSTOM3.y * float(held.y == jaw_bone)
+				+ CUSTOM3.z * float(held.z == jaw_bone) + CUSTOM3.w * float(held.w == jaw_bone);
+		vec3 at = CUSTOM0.xyz;
+		float back = mouth.x - at.z;
+		float line = mouth.y + mouth.w * back;
+		float soft = mouth.z * 0.05;
+		float lower = (1.0 - smoothstep(line - soft, line + soft, at.y))
+				* smoothstep(line - mouth.z * 0.9, line - mouth.z * 0.45, at.y)
+				* (1.0 - smoothstep(mouth.z * 0.6, mouth.z * 1.1, back))
+				* smoothstep(0.1, 0.6, carried);
+		VERTEX = jaw_hinge + turn_about(VERTEX - jaw_hinge, jaw_axis, jaw.x * lower);
+		NORMAL = turn_about(NORMAL, jaw_axis, jaw.x * lower);
+		VERTEX += jaw_axis * jaw.y * lower;
+	}
+	if (gulp.w > 0.0) {
+		vec3 off = CUSTOM0.xyz - gulp.xyz;
+		float along = dot(off, gulp_axis.xyz);
+		float across = length(off - gulp_axis.xyz * along);
+		float bulge = exp(-along * along / (gulp_axis.w * gulp_axis.w))
+				* (1.0 - smoothstep(gulp_reach * 0.7, gulp_reach, across))
+				* (1.0 - smoothstep(0.35, 0.65, CUSTOM1.y));
+		VERTEX += NORMAL * gulp.w * bulge;
+	}
 	depth_under = water_y - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
 }
 
@@ -325,6 +365,7 @@ void fragment() {
 	// Bouche, narines, tour des yeux.
 	float shade = 0.0;
 	float lip_wet = 0.0;
+	float gullet = 0.0; // fond de la gueule ouverte
 	if (siphon.w > 0.0) {
 		// Fente verticale aux lèvres plissées, cernée de clair : ni narines ni gueule.
 		vec3 at = (rest - siphon.xyz) / siphon.w;
@@ -365,6 +406,16 @@ void fragment() {
 		grad.y += -sign(d) * (abs(d) - 2.6) * lip * 0.35;
 		shade = max(shade, cut);
 		lip_wet = max(lip_wet, exp(-d * d * 0.12) * open);
+		if (jaw.x > 0.0) {
+			// L'intérieur, là où la gueule s'ouvre : sombre et humide.
+			float gap = (rest.y - line) / (mouth.z * 0.07);
+			// La fente peinte se prolonge devant le museau : l'intérieur, non.
+			float ahead = smoothstep(-0.3, -0.05, back / mouth.z);
+			float inside = exp(-gap * gap) * open * ahead * clamp(jaw.x * 6.0, 0.0, 1.0);
+			shade = max(shade, inside);
+			lip_wet = max(lip_wet, inside);
+			gullet = inside;
+		}
 	}
 	if (nostril.w > 0.0) {
 		vec3 v = (mirrored - nostril.xyz) / nostril.w * vec3(1.0, 1.35, 0.8);
@@ -417,6 +468,7 @@ void fragment() {
 	vec3 deep = col * mix(vec3(0.30), blood * 0.55, 0.25 * scatter);
 	col = mix(col, deep, crease * 0.72);
 	col = mix(col, color_edge * 0.35, shade * 0.92);
+	col = mix(col, blood * 0.07, gullet * 0.85);
 
 	// Poussière dans les creux et sur le dos, boue sèche sur les membres.
 	float dirt = 0.0;

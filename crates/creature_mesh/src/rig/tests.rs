@@ -242,3 +242,197 @@ fn steps_are_heard(speed: f64, turn_rate: f64) {
         assert!(heard > 0);
     }
 }
+
+// --- Bouche ---
+
+/// Une prise au sol à `ahead` de la bouche au repos, posée à plat.
+fn bite(rig: &Rig, motion: &Motion, ahead: f32, weight: f64) -> Reach {
+    let plan = rig.plan();
+    let head = &plan.bones[plan.head];
+    let rest = head.tail + Vec3::new(0.0, -0.2 * head.radius_tail as f32, head.radius_tail as f32);
+    let at = rig.motor_point(motion, rest);
+    Reach {
+        rest,
+        bone: None,
+        target: Some(Vec3::new(at.x, 0.0, at.z + ahead)),
+        weight,
+    }
+}
+
+/// Un corps immobile, déjà recalé sur ses appuis.
+fn settled(recipe: &Recipe) -> (Rig, Motion) {
+    let mut rig = rig_of(recipe).unwrap();
+    let mut motion = Motion {
+        breath: 1.0,
+        ..Motion::default()
+    };
+    rig.reset(&motion, &mut |from: Vec3, _: Vec3| {
+        Some((Vec3::new(from.x, 0.0, from.z), Vec3::Y))
+    });
+    go(&mut rig, &mut motion, 0.0, 400, |_| {});
+    (rig, motion)
+}
+
+fn paws(rig: &Rig) -> Vec<Vec3> {
+    let legs = rig.plan().legs.iter();
+    legs.map(|leg| rig.pose()[leg.paw].origin).collect()
+}
+
+/// Colonne, cou, tête, cuisses et jambes : chaque os part du bout de celui qui le porte.
+fn assert_whole(rig: &Rig, case: &str) {
+    let plan = rig.plan();
+    let axis = plan.trunk.iter().chain(&plan.neck).chain([&plan.head]);
+    let limbs = plan.legs.iter().flat_map(|leg| [&leg.lower, &leg.paw]);
+    for &i in axis.chain(limbs) {
+        let Some(parent) = plan.bones[i].parent else {
+            continue;
+        };
+        let (own, held) = (rig.pose()[i].origin, rig.pose()[parent].origin);
+        let long = math::distance(plan.bones[i].head, plan.bones[parent].head);
+        let off = (math::distance(own, held) - long).abs();
+        assert!(off < 1e-3, "{case}: bone {i} off by {off} m");
+    }
+}
+
+#[test]
+fn a_mouth_without_weight_changes_nothing() {
+    for recipe in samples() {
+        let mut plain = rig_of(&recipe).unwrap();
+        let mut poses = Vec::new();
+        outing(&mut plain, |rig, _| poses.push(rig.pose().to_vec()));
+        for (target, weight) in [
+            (Some(Vec3::new(0.0, 0.0, 1.0)), 0.0),
+            (None, 1.0),
+            (Some(Vec3::ZERO), f64::NAN),
+            (Some(Vec3::NAN), 1.0),
+        ] {
+            let mut rig = rig_of(&recipe).unwrap();
+            rig.reach(Reach {
+                target,
+                weight,
+                ..Reach::default()
+            });
+            let mut image = 0;
+            outing(&mut rig, |rig, _| {
+                assert_eq!(rig.pose(), poses[image]);
+                image += 1;
+            });
+        }
+    }
+}
+
+/// À la bonne distance, la bouche touche le sol et y reste quand la cible tremble ; les pieds ne
+/// bougent pas, aucun os ne s'allonge, aucun pas ne s'entend.
+#[test]
+fn a_mouth_reaches_the_ground_with_planted_feet() {
+    // Distance à la place de la bouche au repos : la tête qui descend revient vers le corps.
+    let ahead = [-0.2, -0.2, -0.2, -0.08, -0.15, -0.35, -0.15];
+    for (body, (recipe, ahead)) in samples().iter().zip(ahead).enumerate() {
+        let case = format!("body {body}");
+        let (mut rig, mut motion) = settled(recipe);
+        let first = paws(&rig);
+        for image in 0..240 {
+            let weight = math::smoothstep(0.0, 45.0, f64::from(image));
+            let mut reach = bite(&rig, &motion, ahead, weight);
+            let shake = (f64::from(image) * 0.5).sin() as f32 * 0.01;
+            if let Some(target) = reach.target.as_mut().filter(|_| image > 90) {
+                target.y += 0.01 + shake;
+            }
+            rig.reach(reach);
+            go(&mut rig, &mut motion, 0.0, 1, |_| {});
+            assert!(rig.footfalls().is_empty(), "{case}");
+            for (now, was) in paws(&rig).iter().zip(&first) {
+                assert!(now.distance(*was) < 0.002, "{case}: a foot slips");
+            }
+            assert_whole(&rig, &case);
+            let (at, gap) = rig.mouth();
+            assert!((math::distance(at, reach.target.unwrap()) - gap).abs() < 1e-9);
+            assert!(image < 45 || gap < 0.03, "{case}, image {image}: {gap} m");
+        }
+    }
+}
+
+/// Hors de portée, devant, derrière, de côté ou en l'air : une pose finie, continue, pieds plantés,
+/// ventre hors du sol, et l'écart dit ce qui manque.
+#[test]
+fn an_unreachable_target_leaves_a_steady_pose() {
+    for (body, recipe) in samples().iter().enumerate() {
+        for off in [
+            Vec3::new(0.0, 0.0, 3.0),
+            Vec3::new(2.0, 0.0, 0.0),
+            Vec3::new(-0.5, 0.0, -1.5),
+            Vec3::new(0.0, 5.0, 0.5),
+        ] {
+            let case = format!("body {body}, target {off}");
+            let (mut rig, mut motion) = settled(recipe);
+            let first = paws(&rig);
+            let mut before: Vec<Frame> = Vec::new();
+            for image in 0..150 {
+                let weight = math::smoothstep(0.0, 60.0, f64::from(image));
+                let mut reach = bite(&rig, &motion, 0.0, weight);
+                reach.target = reach.target.map(|at| at + off);
+                rig.reach(reach);
+                go(&mut rig, &mut motion, 0.0, 1, |_| {});
+                assert!(rig.pose().iter().all(Frame::is_finite), "{case}");
+                assert_whole(&rig, &case);
+                for (now, was) in paws(&rig).iter().zip(&first) {
+                    assert!(now.distance(*was) < 0.002, "{case}: a foot slips");
+                }
+                for (i, was) in before.iter().enumerate() {
+                    if image > 60 && (rig.plan().trunk.contains(&i) || i == rig.plan().head) {
+                        let turn =
+                            math::angle_between(was.basis.y_axis, rig.pose()[i].basis.y_axis);
+                        assert!(turn < 0.05, "{case}, image {image}: bone {i} jumps {turn}");
+                    }
+                }
+                before = rig.pose().to_vec();
+            }
+            let (at, gap) = rig.mouth();
+            let target = rig.reach.target.unwrap();
+            assert!(gap > 0.2 && (math::distance(at, target) - gap).abs() < 1e-9);
+            for &i in &rig.plan().trunk {
+                let bone = &rig.plan().bones[i];
+                let end = rig.on_bone(rig.plan(), i, bone.tail);
+                assert!(
+                    f64::from(end.y) > bone.radius_tail,
+                    "{case}: bone {i} in the ground"
+                );
+            }
+        }
+    }
+}
+
+/// Les corps tirés de la rive : bouche sur n'importe quel os, en marche ou non, jamais un os perdu.
+#[test]
+fn drawn_bodies_reach_without_losing_a_bone() {
+    for seed in 0..60_u64 {
+        let traits = SpeciesTraits {
+            size: (seed % 41) as u8,
+            speed: (seed * 7 % 64) as u8,
+            defence: (seed * 13 % 64) as u8,
+            tempo: (seed * 5 % 32) as u8,
+            flesh: (seed * 11 % 65) as u8,
+            light: (seed * 17 % 101) as u8,
+        };
+        let Ok(mut rig) = rig_of(&species_body(&traits, seed)) else {
+            continue;
+        };
+        let bone = seed as usize % rig.plan().bones.len();
+        rig.reach(Reach {
+            rest: rig.plan().bones[bone].tail,
+            bone: Some(bone),
+            target: Some(Vec3::new(0.3, 0.1, 2.0)),
+            weight: 1.0,
+        });
+        outing(&mut rig, |rig, _| {
+            assert!(rig.pose().iter().all(Frame::is_finite), "seed {seed}");
+            let plan = rig.plan();
+            for leg in &plan.legs {
+                let hip = rig.pose()[leg.upper].origin;
+                let knee = rig.pose()[leg.lower].origin;
+                let long = plan.bones[leg.upper].length;
+                assert!((math::distance(hip, knee) - long).abs() < 2e-3);
+            }
+        });
+    }
+}
