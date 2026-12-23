@@ -30,6 +30,8 @@ _window_token_who() {
 # Essaie la place $1 pour $2, garde $3 s. Reprend une place périmée ou gardée trop longtemps.
 _window_token_try() {
   local dir="$1" until
+  # Un fichier à la place du dossier n'est tenu par personne.
+  if [ -f "$dir" ]; then rm -f "$dir"; fi
   if [ -d "$dir" ]; then
     until="$(cat "$dir/until" 2>/dev/null)"
     if [ -n "$(find "$dir" -maxdepth 0 -mmin +5 2>/dev/null)" ]; then
@@ -45,7 +47,9 @@ _window_token_try() {
   WINDOW_TOKENS="${WINDOW_TOKENS:-} $dir"; WINDOW_TOKEN_IDS="${WINDOW_TOKEN_IDS:-} $id"
   # Sorties fermées : sinon une tâche de fond attendrait ce sous-processus pour finir.
   ( while sleep 30 && kill -0 "$$" 2>/dev/null && [ "$(cat "$dir/id" 2>/dev/null)" = "$id" ]; do
-      touch "$dir" 2>/dev/null || exit
+      # -c : ne jamais créer. Sans lui, un battement tombé juste après la libération laissait un
+      # fichier vide à la place du dossier, et la place était perdue pour tous (23/12/2026).
+      touch -c "$dir" 2>/dev/null || exit
     done ) >/dev/null 2>&1 &
   WINDOW_TOKEN_BEATS="${WINDOW_TOKEN_BEATS:-} $!"
   trap window_token_release EXIT
