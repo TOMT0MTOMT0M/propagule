@@ -17,7 +17,7 @@ Ce qui règle l'aspect de la rive de jour, une fois le décor en place : ancrage
 
 **Lointain.** Perspective aérienne 0,92, densité d'air `AIR_DENSITY` (la météo et la brume du lieu s'ajoutent), halo côté soleil de 0,05 à 0,13 selon sa hauteur, nul la nuit et sous ciel couvert. Flou lointain à partir de 130 m, transition 260 m, force 0,022.
 
-**Tons et halo.** AgX, contraste 1,31 le jour et 1,25 (défaut) la nuit. Halo : intensité 0,3, seuil 1,6, pour le soleil, ses reflets et les lueurs.
+**Tons et halo.** AgX, contraste 1,31 le jour et 1,25 (défaut) la nuit. Halo : intensité 0,3, seuil 1,6, pour le soleil, ses reflets et les lueurs. Bords et grain : voir `effets-d-objectif.md`.
 
 **Reflet du soleil et de la lune sur l'eau.** `GLINT` (dans `landscape_proof.gd`) pose `glint_gain` sur la matière de l'eau : 0,17 quand le soleil est à 14° ou plus, 0,34 quand il est à 3° ou moins, 0,55 sous la lune. Au-dessus de ces valeurs de jour, la traînée devient une plaque blanche.
 
@@ -26,7 +26,6 @@ Ce qui règle l'aspect de la rive de jour, une fois le décor en place : ancrage
 - Matin : teinte fraîche.
 - Couvert : légèrement froid, ombres relevées.
 - Nuit : aucune teinte.
-- Bords assombris : `VIGNETTE` 0,16. Grain : `GRAIN` 0,022, moitié la nuit.
 
 ## Réglages
 

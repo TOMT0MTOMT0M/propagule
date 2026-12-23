@@ -8,6 +8,7 @@ uniform vec3 light_tint = vec3(1.0);
 uniform float lift = 0.0;
 uniform float richness = 1.0;
 uniform float vignette = 0.0;
+uniform float punch = 1.0;
 uniform float grain = 0.0;
 uniform float fringe = 0.0;
 
@@ -37,12 +38,20 @@ void fragment() {
 	// Ne relève que les ombres moyennes : le noir reste noir.
 	c += lift * c * (1.0 - l) * (1.0 - l) * (1.0 - l);
 	c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, richness), vec3(0.0));
+	// Chute continue du centre au coin, sans anneau.
 	vec2 off = (SCREEN_UV - 0.5) * vec2(1.15, 1.0);
-	c *= 1.0 - vignette * smoothstep(0.30, 0.78, length(off));
-	// Un bruit neuf à chaque image, plus faible dans les clairs.
-	vec3 seed = fract(vec3(FRAGCOORD.xy, fract(TIME * 7.13) * 431.0) * vec3(0.1031, 0.1030, 0.0973));
-	seed += dot(seed, seed.yxz + 33.33);
-	float n = fract((seed.x + seed.y) * seed.z) - 0.5;
-	c += n * grain * (1.0 - 0.6 * l);
+	float edge = dot(off, off) / 0.5806;
+	c = max((c - 0.38) * punch + 0.38, vec3(0.0));
+	c *= 1.0 - vignette * edge * (0.35 + 0.65 * edge);
+	// Un bruit neuf à chaque image, surtout dans les tons moyens.
+	uvec3 seed = uvec3(uvec2(FRAGCOORD.xy), uint(fract(TIME * 0.0713) * 100000.0));
+	seed = seed * 1664525u + 1013904223u;
+	seed.x += seed.y * seed.z;
+	seed.y += seed.z * seed.x;
+	seed.z += seed.x * seed.y;
+	seed ^= seed >> 16u;
+	seed.x += seed.y * seed.z;
+	float n = float(seed.x >> 8u) / 16777216.0 - 0.5;
+	c += n * grain * (0.25 + 3.0 * l * (1.0 - l)) * (1.0 - 0.3 * l);
 	COLOR = vec4(c, 1.0);
 }

@@ -472,6 +472,8 @@ func _process(delta: float) -> void:
 	if walker == null or _profile.is_empty():
 		return
 	var at: Vector3 = walker.global_position
+	var eye: Vector3 = walker.camera.global_position
+	_grade.sunk = eye.y < ground.water_y(eye.z) + river.rise
 	_cover.clear = clampf(0.45 * layers.ratio, 0.10, 0.8)
 	_cover.follow(walker.camera.global_position)
 	_haze.set_shader_parameter("eye", walker.camera.global_position)

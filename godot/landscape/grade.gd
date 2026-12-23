@@ -3,8 +3,13 @@ extends CanvasLayer
 ## L'heure est lue sur le soleil et le ciel : la règle et `day_light.gd` n'ont rien à dire ici.
 
 ## Forces pleines ; au-delà, l'effet se remarque.
-const VIGNETTE := 0.16
-const GRAIN := 0.022
+## Bords : un demi-diaphragme de moins au coin. Grain : d'un point au suivant, sur les tons moyens.
+const VIGNETTE := 0.19
+const GRAIN := 0.05
+## Rend le contraste que les bords assombris et le halo prennent à l'image.
+const PUNCH := 1.05
+## Sous l'eau, l'image est déjà sombre aux bords : moitié moins, et pas de contraste en plus.
+const VIGNETTE_SUNK := 0.10
 ## Écart du rouge et du bleu au coin de l'image, en hauteurs d'image : 1 pixel chacun en 1080p, 2 en tout.
 const FRINGE := 0.0009
 
@@ -12,6 +17,8 @@ var tint := true
 var vignette := true
 var grain := true
 var fringe := true
+## L'œil est sous l'eau.
+var sunk := false
 ## Couverture du ciel, de 0 à 1, dite par la météo.
 var cloud := 0.0
 
@@ -75,7 +82,8 @@ func _process(_delta: float) -> void:
 	_paint.set_shader_parameter("light_tint", Vector3(lights.r, lights.g, lights.b))
 	_paint.set_shader_parameter("lift", lift)
 	_paint.set_shader_parameter("richness", richness)
-	_paint.set_shader_parameter("vignette", VIGNETTE if vignette else 0.0)
+	_paint.set_shader_parameter("vignette", (VIGNETTE_SUNK if sunk else VIGNETTE) if vignette else 0.0)
+	_paint.set_shader_parameter("punch", PUNCH if vignette and not sunk else 1.0)
 	_paint.set_shader_parameter("fringe", FRINGE if fringe else 0.0)
 	# La nuit, le grain se verrait : moitié.
 	_paint.set_shader_parameter("grain", GRAIN * (0.5 + 0.5 * day) if grain else 0.0)

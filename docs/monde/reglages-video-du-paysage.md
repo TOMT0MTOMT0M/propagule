@@ -47,8 +47,8 @@ Le panneau lui-même est décrit dans [systemes/options-commandes-image.md](../s
 | `sky_reflection` | Ciel reflété dans l'eau | lune, étoiles, nuages dans l'eau | non | oui | oui | oui | oui / non |
 | `dof` | Flou de distance | flou au loin, et au près pour les petits | non | non | oui | oui | oui / non |
 | `tint` | Teinte selon l'heure | étalonnage (non commité) | non | oui | oui | oui | oui / non |
-| `vignette` | Bords assombris | vignettage (non commité) | non | oui | oui | oui | oui / non |
-| `grain` | Grain de l'image | grain léger (non commité) | non | oui | oui | oui | oui / non |
+| `vignette` | Bords assombris | vignettage | non | oui | oui | oui | oui / non |
+| `grain` | Grain de l'image | grain léger | non | oui | oui | oui | oui / non |
 | `fringe` | Franges colorées au bord | rouge et bleu écartés de 2 px au coin | non | non | oui | oui | oui / non |
 
 `PROFILES` contient encore `name` et `scale` (0,5 ; 0,59 ; 0,67 ; 1,0). **`scale` n'est plus lu** : la netteté vient de `VideoSettings`.
