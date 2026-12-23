@@ -427,7 +427,7 @@ func _settle(bed: Dictionary, first: int, tile: Vector2i) -> void:
 	var heights: Vector2 = _ground.span(corner, size)
 	var level: float = _ground.water_y(corner.y)
 	var wet: bool = heights.y < level + 0.05
-	if bed.name == "reeds":
+	if bed.of == "reeds":
 		wet = heights.x > level + 0.6 or heights.y < level - 0.35
 	var whole: bool = heights.x <= heights.y and not wet
 	var lists: Array = bed.lists
