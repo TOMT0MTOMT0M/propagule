@@ -1,16 +1,16 @@
 extends RefCounted
 ## Rusty corrugated iron: one continuous sheet, about 2 x 0.9 m, with regular
 ## sine corrugations, a warped lie, a folded corner, a ragged rusted end and a
-## few rust holes. Zinc grey eaten by brown and orange patches.
+## few rust holes. Dark brown rust with ochre blotches and a little bare grey zinc.
 
 const PITCH := 0.078
 const PER_WAVE := 6
 const NV := 9
 const DEPTH := 0.016  # half of the crest to trough height
-const ZINC := Color(0.50, 0.53, 0.55)
-const RUST := Color(0.42, 0.22, 0.11)
-const RUST_DARK := Color(0.23, 0.11, 0.07)
-const ORANGE := Color(0.60, 0.33, 0.12)
+const ZINC := Color(0.40, 0.385, 0.36)
+const RUST := Color(0.26, 0.135, 0.07)
+const RUST_DARK := Color(0.19, 0.095, 0.055)
+const OCHRE := Color(0.46, 0.32, 0.12)
 
 
 static func build(rng_seed: int) -> Node3D:
@@ -97,8 +97,8 @@ static func build(rng_seed: int) -> Node3D:
 	mat.vertex_color_use_as_albedo = true
 	mat.vertex_color_is_srgb = true
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.metallic = 0.35
-	mat.roughness = 0.5
+	mat.metallic = 0.15
+	mat.roughness = 0.72
 	mi.material_override = mat
 	root.add_child(mi)
 	return root
@@ -112,13 +112,13 @@ static func _colour(
 	length: float,
 	width: float
 ) -> Color:
-	# Rust gathers at the edges and at the ragged end.
+	# Dark brown rust everywhere, dull ochre blotches, a few patches of zinc left
+	# well away from the edges and the ragged end.
 	var rim := maxf(absf(z / width) * 2.0 - 0.7, 0.0) + maxf(x / length * 2.0 - 0.45, 0.0)
-	var amount := noise.get_noise_2d(x, z) * 1.7 + rim * 0.9 - 0.07
-	var colour := ZINC.darkened(rng.randf_range(0.0, 0.07))
-	if amount > 0.0:
-		var deep := noise.get_noise_2d(x * 3.0 + 7.0, z * 3.0)
-		var rust := RUST.lerp(ORANGE, clampf(deep * 3.0, 0.0, 1.0))
-		rust = rust.lerp(RUST_DARK, clampf(-deep * 3.0, 0.0, 1.0))
-		colour = colour.lerp(rust, clampf(amount * 4.0, 0.0, 1.0))
-	return colour
+	var deep := noise.get_noise_2d(x * 3.0 + 7.0, z * 3.0)
+	var colour := RUST.lerp(RUST_DARK, clampf(0.4 - deep * 3.0, 0.0, 1.0))
+	var ochre := noise.get_noise_2d(x * 1.1 - 3.0, z * 1.8 + 5.0) + deep * 0.35
+	colour = colour.lerp(OCHRE, clampf((ochre - 0.13) * 8.0, 0.0, 1.0))
+	var bare := noise.get_noise_2d(x * 1.3 + 11.0, z * 1.6 - 9.0) - rim * 0.6
+	colour = colour.lerp(ZINC, clampf((bare - 0.24) * 9.0, 0.0, 1.0))
+	return colour.darkened(rng.randf_range(0.0, 0.07))

@@ -7,8 +7,9 @@ const GRID := 9
 const CAST := Color(0.52, 0.51, 0.49)
 const CORE := Color(0.43, 0.39, 0.34)
 const STONES := [Color(0.62, 0.54, 0.43), Color(0.28, 0.27, 0.26), Color(0.70, 0.68, 0.63)]
-const RUST := Color(0.55, 0.24, 0.09)
-const RUST_DARK := Color(0.46, 0.19, 0.07)
+const RUST := Color(0.30, 0.15, 0.08)
+const RUST_DARK := Color(0.23, 0.11, 0.07)
+const RUST_OCHRE := Color(0.42, 0.28, 0.13)
 
 
 static func build(rng_seed: int) -> Node3D:
@@ -150,6 +151,8 @@ static func _rod(tris: Array, path: Array, radius: float) -> void:
 		rings.append(ring)
 	for k in path.size() - 1:
 		var colour := RUST.lerp(RUST_DARK, 0.5 + 0.5 * sin(k * 2.1))
+		if k % 4 == 1:
+			colour = colour.lerp(RUST_OCHRE, 0.55)
 		for m in sides:
 			var m2 := (m + 1) % sides
 			var out: Vector3 = rings[k][m] + rings[k][m2] - path[k] * 2.0
