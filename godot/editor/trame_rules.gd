@@ -147,3 +147,26 @@ static func _part(size: int, growth: Dictionary, most: String) -> int:
 	var over := maxi(size - 100, 0)
 	var span: int = growth["largest"] - 100
 	return (over * int(growth[most]) + span - 1) / span
+
+
+## Les choix à l'ouverture : le corps hérité, avec le régime que la cellule offre.
+func fresh_choices() -> Dictionary:
+	return {
+		"diet": int(leanings()["diet"]),
+		"mouth": {},
+		"mouth_size": 100,
+		"eyes": {},
+		"eyes_size": 100,
+		"eye_pairs": 1,
+	}
+
+
+## Le corps composé par le pont, avec les octets des choix ; vide si refusé.
+static func composed_body(cell: PackedByteArray, wanted: Dictionary) -> Dictionary:
+	var bytes: PackedByteArray = ClassDB.class_call_static("TrameSim", "choice_bytes", wanted)
+	if bytes.is_empty():
+		return {}
+	var made: Dictionary = ClassDB.class_call_static("TrameSim", "compose", cell, bytes)
+	if not made.is_empty():
+		made["bytes"] = bytes
+	return made

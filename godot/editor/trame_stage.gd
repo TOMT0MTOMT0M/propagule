@@ -22,6 +22,8 @@ const KEPT := 8
 ## Corps calculés d'avance jamais montrés, au plus ; et calculs de peau lancés à la fois.
 const SPARES := 4
 const AT_ONCE := 3
+## Un point de chaque étape de la construction (os, chair, bouche et yeux, peau), pour la chauffe.
+const WARM_STEPS: Array[float] = [0.14, 0.45, 0.66, 0.86]
 
 ## `creature.gd` traite à plein régime le corps que son parent désigne ainsi.
 var player: Creature
@@ -162,6 +164,68 @@ func set_cell(cell: PackedByteArray) -> void:
 		_genes[kind] = sums[kind] / STARTING[kind] if sums.has(kind) else 1.0
 
 
+## Derrière le rideau : monte d'avance la construction d'ouverture puis le corps vivant et les
+## dessine quelques images (leurs pipelines se compilent sans être vus). `until` : on n'attend pas
+## plus tard.
+func warm_up(breath: RefCounted, until: int) -> void:
+	while breath.opening and Time.get_ticks_msec() < until:
+		if building != null and building.is_ready():
+			break
+		await get_tree().process_frame
+	if breath.opening and building != null and building.is_ready():
+		# Chaque étape dessinée une fois, sinon sa matière se compilerait en pleine construction.
+		for at in WARM_STEPS:
+			building.seek(at)
+			await get_tree().process_frame
+		building.seek(breath.FROM)
+	# Le sol doit exister pour la physique avant que les pattes le cherchent.
+	for i in 2:
+		await get_tree().physics_frame
+	while not pose_ahead() and Time.get_ticks_msec() < until:
+		await get_tree().process_frame
+	_show_ahead(true)
+	for i in 4:
+		await get_tree().process_frame
+	_show_ahead(false)
+
+
+## La robe que ce corps portera, avant même que l'écran existe.
+func coat_of(cell: PackedByteArray) -> Dictionary:
+	set_cell(cell)
+	return _coat()
+
+
+## Un corps dont la peau pousse déjà, avec la robe de `coat_of`.
+func adopt(recipe: PackedByteArray, body: Creature) -> void:
+	_spares[recipe] = body
+
+
+## Peau prête, ou corps déjà posé d'avance : `is_grown` redevient faux une fois la peau prise.
+static func _baked(body: Creature) -> bool:
+	return body.is_inside_tree() or body.is_grown()
+
+
+## Pose sans le montrer le corps demandé, dès sa peau prête. Faux tant qu'elle pousse.
+func pose_ahead() -> bool:
+	if is_settled():
+		return true
+	var made: Creature = _spares.get(_wanted_recipe)
+	if made == null or not _baked(made):
+		return false
+	if not made.is_inside_tree():
+		made.visible = false
+		made.process_mode = Node.PROCESS_MODE_DISABLED
+		add_child(made)
+		made.setup(Vector2.ZERO, 0.0)
+	return true
+
+
+func _show_ahead(on: bool) -> void:
+	for spare: Creature in _spares.values():
+		if spare.is_inside_tree():
+			spare.visible = on
+
+
 ## Le corps à montrer. La peau pousse dans un fil ; l'ancien corps reste jusque-là.
 func wear(recipe: PackedByteArray) -> void:
 	_wanted_recipe = recipe
@@ -172,7 +236,7 @@ func wear(recipe: PackedByteArray) -> void:
 func prepare(recipe: PackedByteArray) -> void:
 	if _bodies.has(recipe) or _spares.has(recipe) or not is_settled():
 		return
-	if _spares.values().all(func(c: Creature) -> bool: return c.is_grown()):
+	if _spares.values().all(_baked):
 		_start(recipe)
 
 
@@ -291,12 +355,12 @@ func _grow() -> void:
 		return
 	_sketch()
 	if not _spares.has(_wanted_recipe):
-		var busy := _spares.values().filter(func(c: Creature) -> bool: return not c.is_grown())
+		var busy := _spares.values().filter(func(c: Creature) -> bool: return not _baked(c))
 		if busy.size() < AT_ONCE and not _start(_wanted_recipe):
 			_shown_recipe = _wanted_recipe
 		return
 	var made: Creature = _spares[_wanted_recipe]
-	if not made.is_grown() or hold_pose:
+	if not _baked(made) or hold_pose:
 		return
 	# La pose tient une image (0,3 s) : l'écran a d'abord le temps d'afficher le geste.
 	if _ready_recipe != _wanted_recipe:
@@ -304,8 +368,9 @@ func _grow() -> void:
 		return
 	_ready_recipe = PackedByteArray()
 	_spares.erase(_wanted_recipe)
-	add_child(made)
-	made.setup(Vector2.ZERO, 0.0)
+	if not made.is_inside_tree():
+		add_child(made)
+		made.setup(Vector2.ZERO, 0.0)
 	_show(_wanted_recipe, made)
 
 
@@ -327,7 +392,7 @@ func _sketch() -> void:
 		_draft_recipe = _wanted_recipe
 		return
 	var whole: Creature = _spares.get(_wanted_recipe)
-	if hold_pose or not _draft.is_grown() or (whole != null and whole.is_grown()):
+	if hold_pose or not _draft.is_grown() or (whole != null and _baked(whole)):
 		return
 	add_child(_draft)
 	_draft.setup(Vector2.ZERO, 0.0)
@@ -345,7 +410,7 @@ func _start(recipe: PackedByteArray) -> bool:
 		if _spares.size() <= SPARES:
 			break
 		var spare: Creature = _spares[old]
-		if old != _wanted_recipe and old != recipe and spare.is_grown():
+		if old != _wanted_recipe and old != recipe and _baked(spare):
 			_drop(spare)
 			_spares.erase(old)
 	return true
@@ -386,7 +451,9 @@ static func _drop(body: Creature) -> void:
 func _exit_tree() -> void:
 	drop_build()
 	for spare: Creature in _spares.values():
-		_drop(spare)
+		# Un corps posé d'avance est un enfant : il part avec la scène.
+		if spare.get_parent() == null:
+			_drop(spare)
 	_spares.clear()
 	if _draft != null and not _draft.is_inside_tree():
 		_drop(_draft)

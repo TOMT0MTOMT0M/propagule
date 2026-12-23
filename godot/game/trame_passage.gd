@@ -10,11 +10,16 @@ signal shot_wanted(title: String, wait: float)
 
 const Trame := preload("res://editor/trame.gd")
 const Rules := preload("res://editor/trame_rules.gd")
+const Stage := preload("res://editor/trame_stage.gd")
+const Creature := preload("res://locomotion/creature.gd")
 
 var _trame: Trame
 var _life := {}
 var _site := ""
 var _answered := false
+## Le corps hérité dont la peau pousse en avance, et sa recette.
+var _ahead: Creature
+var _ahead_recipe := PackedByteArray()
 
 
 func _init() -> void:
@@ -22,9 +27,56 @@ func _init() -> void:
 	layer = 95
 
 
+static func _screen() -> CanvasLayer:
+	return load("res://game/trame_passage.gd").new()
+
+
+## La cellule qui sort de l'eau : ses chiffres et sa recette (`cell`).
+static func life_of(source: Object, lineage: Dictionary) -> Dictionary:
+	var life: Dictionary = source.call("cell_life")
+	life["cell"] = lineage["recipe"]
+	return life
+
+
+## L'écran pas encore ouvert, dont le corps hérité pousse déjà dans un fil : à demander pendant que
+## l'Étiage joue, puis à donner à `between`.
+static func ahead(life: Dictionary, site: String) -> CanvasLayer:
+	var screen := _screen()
+	screen.foresee(life, site)
+	return screen
+
+
+func foresee(life: Dictionary, site: String) -> void:
+	if not ClassDB.class_exists("TrameSim") or life.get("cell", PackedByteArray()).is_empty():
+		return
+	# Pas dans l'image qui monte déjà l'Étiage.
+	await (Engine.get_main_loop() as SceneTree).process_frame
+	var choices := Rules.new(life, site).fresh_choices()
+	var made := Rules.composed_body(life["cell"], choices)
+	if made.is_empty():
+		return
+	var stage := Stage.new()
+	var coat: Dictionary = stage.coat_of(life["cell"])
+	stage.camera.free()
+	stage.free()
+	_ahead = Creature.new()
+	_ahead_recipe = made["recipe"]
+	if not _ahead.grow(_ahead_recipe, coat):
+		Stage._drop(_ahead)
+		_ahead = null
+
+
+func _notification(what: int) -> void:
+	# Jamais remis à la scène : à libérer à la main.
+	if what == NOTIFICATION_PREDELETE and _ahead != null:
+		Stage._drop(_ahead)
+
+
 ## Depuis `game.gd`, derrière son rideau : ferme la partie de la cellule, ouvre l'écran et range le
 ## corps composé dans `state` (`body`, `trame`), qui part vers la rive.
-static func between(game: Node, state: Dictionary, life: Dictionary, ebb: Node) -> void:
+static func between(
+	game: Node, state: Dictionary, life: Dictionary, ebb: Node, screen: CanvasLayer = null
+) -> void:
 	await game._draw_curtain(1.0, 0.6)
 	if ebb != null:
 		ebb.hide()
@@ -36,10 +88,15 @@ static func between(game: Node, state: Dictionary, life: Dictionary, ebb: Node) 
 		game._ui.pause_menu().leave.hide()
 		game._world.queue_free()
 		game._world = null
-	var screen: CanvasLayer = load("res://game/trame_passage.gd").new()
+		# L'eau s'en va dans son image, l'écran se monte dans les suivantes.
+		await game.get_tree().process_frame
+	if screen == null:
+		screen = _screen()
 	screen.shot_wanted.connect(game._shoot)
 	game.add_child(screen)
-	if screen.open(life, str(game._site), game._options):
+	if await screen.open(life, str(game._site), game._options):
+		# L'écran se monte sous le rideau encore noir : ses images longues ne se voient pas.
+		await screen.ready_to_show()
 		game._draw_curtain(0.0, 0.8)
 		var choices: Dictionary = await screen.finished
 		if not choices.is_empty():
@@ -75,15 +132,25 @@ func open(life: Dictionary, site: String, options: Dictionary) -> bool:
 	_life = life
 	_site = site
 	_trame = Trame.new()
+	_trame.staged = true
 	add_child(_trame)
 	_trame.composed.connect(_answer)
 	_trame.cancelled.connect(_on_cancelled)
+	await _trame.build()
+	if _ahead != null:
+		_trame.adopt(_ahead_recipe, _ahead)
+		_ahead = null
+	_trame.warming = true
 	_trame.open(life, site)
 	if not _trame.visible:
 		return false
 	if options.has("trame") or options.has("autoplay"):
 		_drive(str(options.get("trame", "garder")))
 	return true
+
+
+func ready_to_show() -> void:
+	await _trame.warm_up()
 
 
 ## Ce que la partie garde de la composition, sous la clé `trame` : des données seules.

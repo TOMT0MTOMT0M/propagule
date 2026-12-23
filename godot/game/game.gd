@@ -729,20 +729,20 @@ func _leave_water() -> void:
 	_store()
 	var lineage: Dictionary = _world.source().call("lineage")
 	var state := {"seed": _world.seed_text(), "cell": SaveFile.pack(lineage["recipe"])}
-	var life: Dictionary = _world.source().call("cell_life")
-	life["cell"] = lineage["recipe"]
+	var life := TramePassage.life_of(_world.source(), lineage)
 	_ui.close_drafts()
 	_ui.open(&"none")
 	_guide.process_mode = PROCESS_MODE_DISABLED
 	var ebb := Ebb.new(_world, lineage["recipe"], _options.has("autoplay"))
 	ebb.shot_wanted.connect(_shoot)
+	var trame := TramePassage.ahead(life, str(_site))
 	ebb.breath_elsewhere = ClassDB.class_exists("TrameSim")
 	add_child(ebb)
 	_world.process_mode = PROCESS_MODE_DISABLED
 	get_tree().create_timer(EBB_FADE).timeout.connect(_hide_water.bind(_world))
 	_sound.set_danger(0.0)
 	await ebb.done
-	await TramePassage.between(self, state, life, ebb)
+	await TramePassage.between(self, state, life, ebb, trame)
 	_progress.count("breath")
 	_enter_shore(state, ebb)
 

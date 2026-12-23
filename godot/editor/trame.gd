@@ -42,9 +42,15 @@ const BREATHE := "Inspirer (maintiens)"
 const MARGIN := 40.0
 ## Le plus petit texte de l'écran : lisible sur une télévision.
 const SMALL_PX := 22
+## Au plus ce temps derrière le rideau à attendre les peaux.
+const WARM_MS := 8000
 
 ## Faux : pas de construction à l'ouverture (essais).
 var intro := true
+## Vrai tant que le rideau couvre l'écran : rien ne commence.
+var warming := false
+## Vrai (à poser avant `add_child`) : l'écran se monte par `build`, un morceau par image.
+var staged := false
 var choices := {}
 var gesture := DIET
 
@@ -103,13 +109,35 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	visible = false
+	if staged:
+		return
+	for piece in _pieces():
+		piece.call()
+	if not _asked.is_empty():
+		open(_asked[0], _asked[1])
+
+
+## Monte l'écran caché, un morceau par image ; à attendre avant `open`.
+func build() -> void:
+	for piece in _pieces():
+		await get_tree().process_frame
+		piece.call()
+
+
+## Les morceaux de l'écran, dans l'ordre de leur montage.
+func _pieces() -> Array[Callable]:
+	return [_build_base, _build_left, _build_right, _build_bottom, _build_over]
+
+
+func _build_base() -> void:
 	Bindings.apply()
 	ShoreControls.ensure()
 	_build_stage()
 	add_child(_marks)
-	_build_left()
-	_build_right()
-	_build_bottom()
+
+
+func _build_over() -> void:
 	add_child(_caption)
 	_waiting_words = _label("", &"Lead")
 	_waiting.add_line(_waiting_words)
@@ -117,9 +145,6 @@ func _ready() -> void:
 	add_child(_waiting)
 	add_child(_sound)
 	_breath = Breath.new(_stage, _sound)
-	visible = false
-	if not _asked.is_empty():
-		open(_asked[0], _asked[1])
 
 
 ## `life` : `PropaguleBridge.cell_life()`, plus `cell` (recette de la cellule, sinon celle de
@@ -149,6 +174,17 @@ func open(life: Dictionary, site: String) -> void:
 	_greeted = false
 	if intro:
 		_breath.open(_body["recipe"])
+
+
+## Un corps dont la peau pousse depuis avant l'ouverture.
+func adopt(recipe: PackedByteArray, body: Node3D) -> void:
+	_stage.adopt(recipe, body)
+
+
+## Derrière le rideau : monte d'avance ce qui sera montré, puis laisse l'écran commencer.
+func warm_up() -> void:
+	await _stage.warm_up(_breath, Time.get_ticks_msec() + WARM_MS)
+	warming = false
 
 
 ## Change de geste : 0 régime, 1 bouche, 2 yeux.
@@ -225,45 +261,15 @@ func _flash_refused(wanted: Dictionary) -> void:
 			button = _more[which]
 	if button == null:
 		return
-	# L'encre des cartes ignore `modulate` : le refus se lit sur un bord rouge-orangé.
-	var box: StyleBoxFlat = button.get_theme_stylebox("normal")
-	if box.border_color == Membrane.DANGER:
-		return
-	var hover: StyleBox = button.get_theme_stylebox("hover")
-	var red := box.duplicate() as StyleBoxFlat
-	red.set_border_width_all(4)
-	red.border_color = Membrane.DANGER
-	button.add_theme_stylebox_override("normal", red)
-	button.add_theme_stylebox_override("hover", red)
-	# Attaché au bouton : rien ne reste à rappeler si l'écran se ferme avant.
-	var back := button.create_tween()
-	back.tween_interval(Cloth.SHOWN)
-	back.tween_callback(
-		func() -> void:
-			button.add_theme_stylebox_override("normal", box)
-			button.add_theme_stylebox_override("hover", hover)
-	)
+	Chip.refuse(button, Cloth.SHOWN)
 
 
 func _fresh() -> Dictionary:
-	return {
-		"diet": int(_rules.leanings()["diet"]),
-		"mouth": {},
-		"mouth_size": 100,
-		"eyes": {},
-		"eyes_size": 100,
-		"eye_pairs": 1,
-	}
+	return _rules.fresh_choices()
 
 
 func _compose(wanted: Dictionary) -> Dictionary:
-	var bytes: PackedByteArray = ClassDB.class_call_static("TrameSim", "choice_bytes", wanted)
-	if bytes.is_empty():
-		return {}
-	var made: Dictionary = ClassDB.class_call_static("TrameSim", "compose", _cell, bytes)
-	if not made.is_empty():
-		made["bytes"] = bytes
-	return made
+	return Rules.composed_body(_cell, wanted)
 
 
 func _eyes_of(body: Dictionary) -> int:
@@ -575,8 +581,9 @@ func _say(words: String) -> void:
 func _process(delta: float) -> void:
 	if _done or not visible:
 		return
-	_clock += delta
-	if not _greeted and _sound.is_ready():
+	if not warming:
+		_clock += delta
+	if not warming and not _greeted and _sound.is_ready():
 		_greeted = true
 		_sound.open()
 	Membrane.advance(_clock, Vector2(_stage.yaw, _stage.pitch) * 4.0)
@@ -602,7 +609,8 @@ func _process(delta: float) -> void:
 			_holding = ""
 			_breathe.text = "Inspire…"
 			_finish(choices)
-	_breath.advance(delta, _holding != "", _body["recipe"])
+	if not warming:
+		_breath.advance(delta, _holding != "", _body["recipe"])
 
 
 ## Une goutte discrète pendant que la peau pousse ; l'ancien corps reste, vivant.
@@ -619,6 +627,8 @@ func _show_waiting(delta: float) -> void:
 
 
 func _turn(delta: float) -> void:
+	if warming:
+		return
 	var stick := Vector2(
 		Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
 	)
@@ -838,6 +848,10 @@ func _sized(which: int, way: int) -> int:
 
 func _input(event: InputEvent) -> void:
 	if _done or not visible:
+		return
+	# Sous le rideau : rien ne doit atteindre un bouton qu'on ne voit pas encore.
+	if warming:
+		get_viewport().set_input_as_handled()
 		return
 	var pad := event is InputEventJoypadButton or event is InputEventJoypadMotion
 	if pad != _pad and (pad or event is InputEventKey or event is InputEventMouseButton):
