@@ -11,6 +11,7 @@ signal laid(ring: int, waited: float)
 
 const OpenShader := preload("res://world/open_shader.gd")
 const Place := preload("res://landscape/place.gd")
+const Remains := preload("res://landscape/remains.gd")
 const TERRAIN := "res://landscape/shaders/terrain.gdshader"
 const PATCH := "res://world/shaders/open_ground.gdshaderinc"
 ## Ce que lit un code écrit pour la rive : ici, aucun bord.
@@ -62,6 +63,10 @@ class Tile:
 ## Origine de Godot, en pas de 1 536 m depuis celle du monde. L'est croît sans fin.
 var anchor := Vector2i.ZERO
 var near_material: ShaderMaterial
+## Une seule matière pour les deux anneaux ; la rive en règle deux.
+var far_material: ShaderMaterial:
+	get:
+		return near_material
 var source: Object
 ## Fiches des morceaux présents, par anneau : indice -> {heights, a, b, low, high}.
 var chunks: Array[Dictionary] = [{}, {}]
@@ -108,6 +113,7 @@ func build(world_seed: int, layers: Texture2DArray, detail: Texture2DArray) -> b
 	near_material.render_priority = 2
 	near_material.set_shader_parameter("layers", layers)
 	near_material.set_shader_parameter("layer_detail", detail)
+	near_material.set_shader_parameter("dice", Remains._roll())
 	near_material.set_shader_parameter("open_melt", MELT)
 	bind(near_material)
 	if float(Place.get_value("crust")) > 0.0:

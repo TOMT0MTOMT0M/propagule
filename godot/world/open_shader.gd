@@ -28,6 +28,9 @@ const TUNED := [
 	["", "0.8660254", "0.85714286"],
 	["far_pair", "0.37", "0.375"],
 	["far_pair", "hex_place(", "open_far_place("],
+	# Taches lues dans `dice` : 41 et 129 tours du volume de 32 cases par pas de recentrage.
+	["fragment", "roll(world * 0.85 ", "roll(world * 0.854166667 "],
+	["fragment", "roll(world * 2.7)", "roll(world * 2.6875)"],
 	["fragment", "* 0.62", "* 0.625"],
 	["fragment", "vec2(0.342, 0.940), vec2(-0.940, 0.342)", "OPEN_SKEW_X, OPEN_SKEW_Y"],
 	["fragment", "at.xz * 5.3", "at.xz * 5.302083333"],
