@@ -7,6 +7,7 @@ const Shapes := preload("shapes.gd")
 const Ground := preload("ground.gd")
 const Place := preload("place.gd")
 const Forms := preload("litter_forms.gd")
+const PropsSow := preload("props_sow.gd")
 const GLADE_RES := 768
 
 ## Position et genre (0 baies, 1 pousses, 2 champignons).
@@ -31,6 +32,8 @@ var _moss_skin: ShaderMaterial
 var _canopy_texture: ImageTexture
 ## Comestibles et leur double d'ombre.
 var _shaded: Array[MeshInstance3D] = []
+## Petits objets de `res://props/`, semés en dernier.
+var props: Node3D
 
 
 func build(ground: Node3D, cover: Node3D, remains: Node3D, start: Vector2) -> void:
@@ -45,12 +48,18 @@ func build(ground: Node3D, cover: Node3D, remains: Node3D, start: Vector2) -> vo
 	_file_trunks(remains.obstacles)
 	_litter()
 	_flying()
+	# Avant le masque des clairières : l'herbe s'écarte aussi autour d'eux.
+	props = PropsSow.new()
+	add_child(props)
+	await props.build(self, remains, start)
 	var mask := ImageTexture.create_from_image(_glades)
 	for material: ShaderMaterial in cover.living:
 		material.set_shader_parameter("glades", mask)
 
 
 func set_scale_factor(layers: RefCounted) -> void:
+	if props != null:
+		props.set_scale_factor(layers)
 	for node in _cushions:
 		node.visible = layers.alive("litter")
 	for node in _air:

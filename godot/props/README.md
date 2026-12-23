@@ -26,11 +26,22 @@ Construit trois graines, affiche sommets, triangles et taille, écrit `out/props
 
 ## Intégration
 
-Ces objets ne sont pas encore semés dans le monde. `dir-monde` les place (semis, collisions, distances d'affichage, coût mesuré) après la passe d'optimisation.
+`godot/landscape/props_sow.gd` sème ces objets dans la vallée, à la fin du sous-bois. Page du système : `docs/systemes/petits-objets-du-monde.md`.
+
+Ajouter un objet :
+
+1. le fichier `props/<nom>.gd`, au contrat ci-dessus, vu par `_preview.gd` ;
+2. une ligne dans `THINGS` (`props/_sow_table.gd`) : sa niche, sa matière (`plain` garde la couleur du sommet ; `bark`, `soil`, `concrete` prennent la matière du paysage et ne lisent du sommet que le creux), sa taille, son enfoncement, et `solid` s'il dépasse 3 cm sans plier ;
+3. son nombre de groupes dans chaque lieu de `SITES` où il a un sens, et sa place dans une scène de `SCENES` s'il y ajoute quelque chose ;
+4. `res://props/_sow_proof.gd` sur ces lieux (`SOW: PASS`), puis un gros plan (`--shots=<dossier> --only=<nom>`).
+
+Les matériaux du modèle ne servent qu'à l'aperçu : la conversion ne garde que les triangles et les couleurs. Un objet qui compte sur la transparence deviendra opaque.
 
 ## État au 23 décembre (vingt-sept objets gardés, un à refaire)
 
 Les vingt premiers viennent d'agents Haiku, triés par le producteur sur image ; six ont été refaits ensuite.
+
+« Gardé » veut dire reconnaissable seul, pas semé : la liste des objets retirés du semis, avec la raison, est dans `docs/systemes/petits-objets-du-monde.md` (Limites).
 
 Gardés, reconnaissables à l’image (`out/props/planche-1.png`, `planche-2.png`, `planche-refaits.png`) : `champignons`, `cone_conifere`, `coquille_spirale`, `coussin_fleuri`, `crosses_fougere`, `fourmiliere`, `galets_stries`, `lichen_buisson`, `nid`, `os_blanchis`, `plume`, `branche_morte`, `souche`, `terrier`, `coquillages`, `bois_flotte`, `beton_arme`, `tole_rouillee`, `glace_echouee`, `verre_poli`. Tous restent simples : formes lisses, peu de grain. À reprendre par `dir-monde` au moment de les semer (matière, détail, niveaux de détail).
 

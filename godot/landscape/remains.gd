@@ -8,6 +8,7 @@ const SolidGlsl := preload("glsl_solids.gd")
 const Ground := preload("ground.gd")
 const Place := preload("place.gd")
 const Obstacles := preload("obstacles.gd")
+const PropsBake := preload("res://props/_sow_bake.gd")
 const RUIN_Z := -9.0
 
 ## Rayon à partir duquel une pierre reçoit un double d'ombre.
@@ -19,6 +20,8 @@ var obstacles := Obstacles.new()
 ## Les mêmes en cercles (x, z, rayon), dérivés : le même tableau que `obstacles.circles`.
 var blockers: Array[Vector3] = obstacles.circles
 var ruin_spot := Vector3.ZERO
+## Maillages des petits objets, préparés à part dès maintenant et repris par `props_sow.gd`.
+var props_bake := PropsBake.new()
 
 var SOLID: Shader = load("res://landscape/shaders/solid.gdshader")
 var FOLIAGE: Shader = load("res://landscape/shaders/foliage.gdshader")
@@ -67,6 +70,12 @@ func setup(ground: Node3D, layers: Texture2DArray, detail: Texture2DArray) -> vo
 	_detail = detail
 	_rng.seed = 6200
 	obstacles.setup(ground)
+	props_bake.start(Place.id)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		props_bake.stop()
 
 
 ## Pied des vestiges, à remonter en terre avant de cuire le terrain : x, z, rayon, hauteur.
