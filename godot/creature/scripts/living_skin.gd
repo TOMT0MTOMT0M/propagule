@@ -81,7 +81,7 @@ func dress(
 		_puff_size = plan.hip_height * 0.28
 	_organs = Organs.new()
 	skeleton.add_child(_organs)
-	_organs.setup(data, skeleton, binds)
+	_organs.setup(data, skeleton, binds, look.get("mast_face", true))
 	_coat = data["coat"]
 	_rest = data["vertices"]
 	_mouth = data["mouth"]

@@ -160,7 +160,7 @@ Code : `crates/creature_mesh/src/species.rs` et `habitat.rs`. En entiers ; même
 - **Niveau** (−1, 0, +1) : bandes de masse, griffes, crochets, pointes, cuirasse ; une menace calculée sur le corps classe les trois niveaux. Les corps hors de leur bande sont écartés.
 - **Milieu** : la graine donne le plan (tronc, avant, port) ; `habitat.rs` borne volume, extrémités, pieds, duvet, matière et robe. Amphibie : pieds palmés, queue en lame, peau lisse, dos sombre et ventre clair.
 - **Écart** : jamais deux fois le même couple tronc et avant dans une faune de vingt ; dans un même milieu, teintes à 40° ou clartés nettement différentes ; une espèce trop proche n'est jamais gardée.
-- **Peau dans Godot** : `Looks.species(espèce, échelle)` dans `skin_presets.gd`. `cover` choisit la famille de matière, les réglages fins viennent de la graine. Les couleurs de la robe passent telles quelles, sans `dyed`.
+- **Peau dans Godot** : `Looks.species(espèce, échelle)` dans `skin_presets.gd`. `cover` choisit la famille de matière, les réglages fins viennent de la graine. Les couleurs de la robe passent telles quelles, sans `dyed`. Les yeux portés par un mât restent où la recette les met : le visage fabriqué d'`organs.gd` (boule et trois gros yeux) ne sert plus qu'aux corps fixes et aux chasseurs de la rive.
 
 **Voir :** `cargo run --release -p creature_mesh --example species -- <graine> <dossier>` écrit les recettes et `species.json` ; puis `godot/locomotion/species_shot.tscn -- --fauna=<dossier> --out=<dossier> [--only=1,2] [--place=studio|shore]` les photographie (jeton des captures).
 

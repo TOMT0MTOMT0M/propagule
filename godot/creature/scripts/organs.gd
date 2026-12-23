@@ -47,7 +47,7 @@ var _cell_low := PackedVector3Array()
 var _cell_items: Array[PackedInt32Array] = []
 
 
-func setup(data: Dictionary, skeleton: Skeleton3D, binds: Skin) -> void:
+func setup(data: Dictionary, skeleton: Skeleton3D, binds: Skin, mast_face := true) -> void:
 	_points = data["vertices"]
 	_normals = data["normals"]
 	_bones = data["bones"]
@@ -56,7 +56,11 @@ func setup(data: Dictionary, skeleton: Skeleton3D, binds: Skin) -> void:
 	_binds = binds
 	_random.seed = 29
 	_sort_points()
-	_plan_face(data)
+	_mast = -1
+	_face_eyes.clear()
+	# Une espèce tirée garde ses yeux là où sa recette les met, sans visage ajouté.
+	if mast_face:
+		_plan_face(data)
 
 
 func _sort_points() -> void:
@@ -335,8 +339,6 @@ func pin(node: Node3D, bone: int, place: Transform3D) -> void:
 ## Des yeux tous réunis sur un os dressé qui n'est pas la tête : un mât. Il reçoit un visage, et
 ## ses trois yeux sont grandis et écartés pour se lire à distance.
 func _plan_face(data: Dictionary) -> void:
-	_mast = -1
-	_face_eyes.clear()
 	var eyes: Array = data.get("eyes", [])
 	if eyes.is_empty():
 		return

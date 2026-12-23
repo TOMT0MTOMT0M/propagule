@@ -483,6 +483,120 @@ const FAMILIES: Array[Dictionary] = [
 	},
 ]
 
+## Grain d'une matière d'espèce : longueurs en fraction de la longueur du corps, sauf mention.
+## `down` : brins du duvet. Chaque entrée ne dit que ce qu'elle change des défauts du shader.
+const COVERS := {
+	# Cuir : grands plis profonds en travers, grain fin, peau mate et poussiéreuse.
+	"leather":
+	{
+		"fold_size": 0.085,
+		"fold_depth": 0.0085,
+		"fold_across": 2.8,
+		"plate_size": 0.012,
+		"plate_depth": 0.10,
+		"plate_edge": 0.3,
+		"dry_roughness": 0.74,
+		"micro_depth": 0.08,
+		"scatter": 0.4,
+		"dust": 0.22,
+		"mottle": 0.45,
+		"mark_amount": 0.75,
+		"mark_soft": 0.14,
+		"edge_amount": 0.3,
+	},
+	# Écailles : petites tuiles qui se recouvrent, chacune d'une couleur, un reflet changeant.
+	"scales":
+	{
+		"plate_size": 0.034,
+		"plate_depth": 0.26,
+		"plate_edge": 0.45,
+		"plate_tilt": 0.40,
+		"plate_jitter": 0.35,
+		"mosaic": 1.0,
+		"micro_ratio": 6.0,
+		"micro_depth": 0.04,
+		"dry_roughness": 0.38,
+		"sheen": 0.55,
+		"scatter": 0.2,
+		"translucency": 0.3,
+		"mark_amount": 1.0,
+		"mark_soft": 0.06,
+		"edge_amount": 0.55,
+		"mottle": 0.25,
+	},
+	# Duvet : fourrure courte et dense, mate, aux pointes claires ; le motif s'y fond.
+	"down":
+	{
+		"plate_size": 0.010,
+		"plate_depth": 0.04,
+		"micro_depth": 0.12,
+		"dry_roughness": 0.96,
+		"scatter": 0.6,
+		"translucency": 0.9,
+		"mark_amount": 0.85,
+		"mark_soft": 0.20,
+		"edge_amount": 0.1,
+		"mottle": 0.5,
+	},
+	# Peau nue d'amphibien : lisse, mouillée, perlée de gouttes, mouchetée.
+	"slick":
+	{
+		"plate_size": 0.016,
+		"plate_depth": 0.02,
+		"micro_depth": 0.02,
+		"dry_roughness": 0.24,
+		"wetness": 1.0,
+		"bead_size": 0.015,
+		"scatter": 0.85,
+		"translucency": 0.9,
+		"freckles": 0.85,
+		"mark_soft": 0.03,
+		"edge_amount": 0.9,
+		"mottle": 0.3,
+	},
+	# Plaques : grands boucliers d'un bloc séparés par des sillons sombres.
+	"plates":
+	{
+		"plate_size": 0.13,
+		"plate_depth": 0.17,
+		"plate_edge": 0.17,
+		"plate_jitter": 0.55,
+		"plate_tilt": 0.10,
+		"mosaic": 1.0,
+		"micro_ratio": 16.0,
+		"micro_depth": 0.06,
+		"dry_roughness": 0.52,
+		"scatter": 0.15,
+		"translucency": 0.2,
+		"dust": 0.12,
+		"mark_amount": 0.8,
+		"mark_soft": 0.05,
+		"edge_amount": 0.35,
+		"mottle": 0.3,
+	},
+	# Verrues : gros tubercules serrés sur le dos et les flancs.
+	"warts":
+	{
+		"wart_size": 0.070,
+		"wart_depth": 0.42,
+		"wart_density": 0.85,
+		"plate_size": 0.015,
+		"plate_depth": 0.12,
+		"micro_depth": 0.08,
+		"dry_roughness": 0.58,
+		"wetness": 0.2,
+		"scatter": 0.5,
+		"freckles": 0.45,
+		"mark_amount": 0.8,
+		"mark_soft": 0.10,
+		"mottle": 0.55,
+	},
+}
+## Les clés de `COVERS` qui sont des longueurs relatives au corps.
+const COVER_LENGTHS: Array[String] = [
+	"fold_size", "fold_depth", "plate_size", "wart_size", "bead_size"
+]
+
 
 ## Apparence complète d'un corps qui marche, prête pour `LivingSkin.dress`.
 static func walker(index: int) -> Dictionary:
@@ -517,7 +631,9 @@ static func dyed(look: Dictionary, hide: Dictionary) -> Dictionary:
 	skin["color_edge"] = base.darkened(0.75)
 	skin["color_belly"] = base.lerp(Color(0.74, 0.62, 0.50), 0.6)
 	# Gorge et bas des flancs : l'accent, plus franc.
-	skin["color_flush"] = Color.from_hsv(accent.h, minf(accent.s * 1.25, _ceiling(accent.h)), clampf(accent.v * 1.3, base.v, 0.8))
+	skin["color_flush"] = Color.from_hsv(
+		accent.h, minf(accent.s * 1.25, _ceiling(accent.h)), clampf(accent.v * 1.3, base.v, 0.8)
+	)
 	skin["flush_zone"] = 0.55
 	# La face nue prend la teinte du corps : un os blanc se lisait comme un masque posé.
 	skin["mask_color"] = base.lerp(Color(0.55, 0.38, 0.20), 0.4)
@@ -553,3 +669,139 @@ static func _ceiling(hue: float) -> float:
 		return 0.62
 	# Le bleu franc ne se lit pas comme une peau : il reste ardoise.
 	return 0.52 if hue > 0.53 and hue < 0.75 else 0.68
+
+
+## Apparence d'une espèce (une entrée de `species.json`) : `cover` choisit la famille de matière,
+## les entiers de `hide` (`grain_pm`, `depth_pm`, `gloss_pm`, `density_pm`, 0 à 1000) en règlent le
+## grain, le relief, le luisant et la densité ; la robe et l'iris viennent aussi de `hide`.
+## `size` : longueur du corps en mètres, sur laquelle le grain se règle pour rester lisible.
+static func species(species: Dictionary, size: float) -> Dictionary:
+	var cover := str(species.get("cover", "leather"))
+	var hide: Dictionary = species["hide"]
+	var grain := _part(hide, "grain_pm")
+	var depth := _part(hide, "depth_pm")
+	var gloss := _part(hide, "gloss_pm")
+	var density := _part(hide, "density_pm")
+	if cover == "down" and species.has("fur"):
+		# La fourrure du milieu (0 à 3) prime sur le tirage de la robe.
+		density = clampf(float(species["fur"]) / 3.0, 0.0, 1.0)
+	var look := walker(WALKERS.size())
+	look["title"] = "Espèce %d" % int(species.get("number", 0))
+	look.erase("organs")
+	look.erase("more_eyes")
+	look.erase("down_root")
+	look["down"] = 0
+	look["eye"] = _iris(int(hide["seed"]))
+	look["eye_scale"] = 1.1
+	var skin: Dictionary = COVERS.get(cover, COVERS["leather"]).duplicate()
+	for key: String in COVER_LENGTHS:
+		if skin.has(key):
+			skin[key] *= size * lerpf(0.7, 1.45, grain)
+	var relief := lerpf(0.6, 1.4, depth) * lerpf(0.85, 1.15, _part(hide, "relief_pm"))
+	for key: String in ["fold_depth", "plate_depth", "wart_depth"]:
+		if skin.has(key):
+			skin[key] *= relief
+	skin["dry_roughness"] = clampf(skin["dry_roughness"] + lerpf(0.16, -0.18, gloss), 0.18, 0.98)
+	match cover:
+		"scales":
+			skin["sheen"] *= lerpf(0.2, 1.7, gloss)
+			skin["plate_tilt"] = lerpf(0.22, 0.55, density)
+		"slick":
+			skin["wetness"] = lerpf(0.55, 1.0, gloss)
+			skin["freckles"] = lerpf(0.2, 1.0, density)
+		"warts":
+			skin["wart_density"] = lerpf(0.45, 0.98, density)
+		"plates":
+			skin["plate_jitter"] = lerpf(0.25, 0.85, density)
+		"leather":
+			skin["fold_across"] = lerpf(1.6, 3.6, density)
+	skin["mark_level"] = 0.50
+	skin["belly_level"] = 0.27
+	skin["belly_soft"] = 0.13
+	look["skin"] = skin
+	_wear(look, hide)
+	if cover == "slick" or str(species.get("habitat", "")) == "amphibious":
+		# Peau d'amphibien : la limite entre dos et ventre est haute et franche.
+		skin["belly_level"] = 0.46
+		skin["belly_soft"] = 0.08
+	if cover == "down":
+		var base: Color = skin["color_base"]
+		var accent: Color = skin["color_mark"]
+		look["down"] = int(lerpf(9000.0, 48000.0, density))
+		# `LivingSkin` borne le brin à 65 mm.
+		look["down_length"] = minf(lerpf(0.05, 0.11, density) * size, 0.065)
+		look["down_root"] = base
+		look["down_tip"] = base.lerp(accent, 0.2).lightened(lerpf(0.3, 0.6, density))
+	return look
+
+
+## La robe d'une espèce, telle que la donne `hide` : à peine plus saturée, sans zone vive. `dyed`,
+## qui relève les teintes pour les chasseurs de la rive, n'est pas pour elle.
+static func _wear(look: Dictionary, hide: Dictionary) -> void:
+	var base := _coat(hide["base"], 1.0)
+	var accent := _coat(hide["accent"], 0.55)
+	var belly := (
+		_coat(hide["belly"], 1.0) if hide.has("belly") else base.lerp(Color(0.74, 0.66, 0.52), 0.5)
+	)
+	var skin: Dictionary = look["skin"]
+	skin["color_base"] = base
+	skin["color_mark"] = accent
+	skin["color_edge"] = base.darkened(0.6)
+	skin["color_belly"] = belly
+	skin["flush_zone"] = 0.0
+	# Le sang du shader rougit plis et membres : ramené vers le fond, le sable reste sable.
+	skin["blood"] = base.lerp(Color(0.55, 0.32, 0.28), 0.35)
+	look["pattern"] = {
+		"feed": float(hide["feed_ppm"]) / 1e6,
+		"kill": float(hide["kill_ppm"]) / 1e6,
+		"axis": float(hide["axis_pm"]) / 1e3,
+		"steps": 3000,
+		"seed": int(hide["seed"]),
+	}
+	var veil: Dictionary = look["veil"]
+	veil["root_color"] = base.darkened(0.6)
+	veil["edge_color"] = accent
+	veil["mark_color"] = base.darkened(0.8)
+	veil["blood"] = accent.lerp(Color(0.9, 0.8, 0.6), 0.4)
+	veil["ocelli"] = 0.0
+	# Pas de visage fabriqué au bout d'un mât : il donnait la même tête à toutes.
+	look["mast_face"] = false
+
+
+## Une couleur de `hide` ([r, g, b]) : 15 % de saturation en plus au mieux, `top` au plus.
+static func _coat(rgb: Array, top: float) -> Color:
+	var c := Color8(int(rgb[0]), int(rgb[1]), int(rgb[2]))
+	return Color.from_hsv(c.h, minf(c.s * 1.15, top), c.v)
+
+
+static func _part(hide: Dictionary, key: String) -> float:
+	return clampf(float(hide.get(key, 500)) / 1000.0, 0.0, 1.0)
+
+
+## Iris tiré de la graine de la robe : ni rouge orangé vif (danger) ni jaune d'or (objectif).
+static func _iris(seed_of: int) -> Dictionary:
+	var random := RandomNumberGenerator.new()
+	random.seed = seed_of
+	# Vert olive, vert, sarcelle, bleu, violet, prune, brun, gris pâle : [teinte, saturation, clarté].
+	var tones := [
+		[0.23, 0.65, 0.50],
+		[0.36, 0.70, 0.55],
+		[0.49, 0.75, 0.62],
+		[0.58, 0.70, 0.70],
+		[0.74, 0.55, 0.62],
+		[0.88, 0.50, 0.50],
+		[0.07, 0.70, 0.28],
+		[0.55, 0.08, 0.72],
+	]
+	var tone: Array = tones[random.randi_range(0, tones.size() - 1)]
+	var inner := Color.from_hsv(tone[0] + random.randf_range(-0.02, 0.02), tone[1], tone[2])
+	var pupils := [
+		Vector2(0.34, 0.34), Vector2(0.13, 0.48), Vector2(0.48, 0.15), Vector2(0.20, 0.20)
+	]
+	return {
+		"iris_inner": inner,
+		"iris_outer": inner.darkened(0.7),
+		"sclera": Color(0.04, 0.03, 0.025),
+		"pupil": pupils[random.randi_range(0, pupils.size() - 1)],
+		"iris_size": random.randf_range(0.76, 0.94),
+	}
