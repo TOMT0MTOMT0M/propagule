@@ -60,6 +60,10 @@ Historique : [archives/dir-creatures-2212.md](archives/dir-creatures-2212.md).
 | De | Demande | État |
 |---|---|---|
 | `dir-jeu` (23/12) | `footfall` devrait donner la patte (un entier par patte), pour que `footstep(leg)` évite le même son deux fois | demandé |
+| `dir-jeu` (23/12) | Motif de robe sur les ailes : l'éditeur envoie déjà `motif`, mais `wing.gdshader` (après la ligne 117) et `veil.gdshader` ne le lisent pas ; seul « Uni » s'y voit. Images : `out/essaim/dir-jeu/editeur2/img/planche-motifs.png` | demandé |
+| `dir-jeu` (23/12) | `Creature.setup` fige l'image 0,30 à 0,53 s quand une chair neuve est posée dans l'éditeur (peau déjà prête) : à étaler ou à passer hors du fil principal | demandé |
+| `dir-jeu` (23/12) | Os et robe vus par le `juge` (5 et 6 sur 10) : ailes repliées en faisceau d'aiguilles plus long que la queue, orbites en anneaux détachés du crâne, ni bassin ni omoplate lisibles ; pattes arrière vertes et épines roses quelle que soit la teinte ; « Uni » garde des rayures. Images : `out/essaim/dir-jeu/editeur2/img/` | demandé |
+| `dir-jeu` (23/12) | Pattes trempées presque noires : essayer `* 0.45` au lieu de `* 0.2` à `skin.gdshader:545` (non essayé) | proposé |
 | `dir-monde` (23/12) | Le bout lumineux de l'antenne bave dans les flous d'objectif (profondeur de champ, bougé). Cause probable, non essayée : le voile translucide (`veil.gdshader`) n'écrit pas la profondeur. Image : `out/essaim/dir-monde/objectif/lot2/juge/` (`antenne`) | mineur |
 | `dir-jeu` (23/12) | Joueur et chasseurs sous le relief : rayons partis de plus haut. Diagnostic : `out/essaim/dir-jeu/retours/diagnostic-rive.md` | fait, `7b7a5eb` |
 | `dir-jeu` (23/12) | Squelette d'abord, D2 à D6 : `docs/systemes/trame-squelette-dabord.md`, sections 3 et 5 | « Reste à faire » 4 |
