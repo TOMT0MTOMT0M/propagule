@@ -3,13 +3,19 @@
 //!
 //! Le squelette et la chair ([`crate::shape`]), puis le régime, la bouche et les yeux.
 
+use crate::anatomy;
 use crate::families;
+use crate::field::Field;
+use crate::mesher::CreatureMesh;
 use crate::shape::{shaped, Brawn, Flesh, Leather, Legs, Shape, Size};
 use creature_core::cell::CellRecipe;
 use creature_core::part::{worn, Spot, PART_SIZE_RANGE, UNDER};
 use creature_core::trame::seat;
 use creature_core::tuning::IMPLIED_EYE_ANGLE;
-use creature_core::{Diet, Layout, Part, PartKind, Place, Recipe, RecipeError};
+use creature_core::{
+    Diet, Layout, Part, PartKind, Place, Recipe, RecipeError, SegmentKind, TrameSpot,
+};
+use fast_surface_nets::glam::Vec3;
 
 /// Taille des choix encodés.
 pub const CHOICES_BYTES: usize = 32;
@@ -29,7 +35,7 @@ const SECOND_PAIR_ATTACH: (u8, u8) = (40, 215);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TrameChoices {
     pub diet: Option<Diet>,
-    /// Points d'une ligne de [`creature_core::trame_lines`]. `None` : la place d'office.
+    /// Une place de [`creature_core::trame_spots`]. `None` : la place d'office.
     pub mouth: Option<Place>,
     /// En % de la bouche héritée, dans [`MOUTH_SIZE_PC`].
     pub mouth_size: u8,
@@ -140,10 +146,10 @@ fn chosen<T>(code: u8, from_code: impl Fn(u8) -> Option<T>) -> Option<Option<T>>
     }
 }
 
-/// Le corps de cette cellule, avec ces choix. Une place qui n'est sur aucune ligne de trame faite
-/// pour la pièce est refusée ([`RecipeError::OffTrame`]) ; une taille hors bornes y est ramenée.
+/// Le corps de cette cellule, avec ces choix. Une place hors de la zone faite pour la pièce
+/// ([`seat`]) est refusée ([`RecipeError::OffTrame`]) ; une taille hors bornes y est ramenée.
 ///
-/// Une place se lit sur les lignes du corps façonné ou sur celles du corps hérité : choisie avant
+/// Une place se lit dans les zones du corps façonné ou dans celles du corps hérité : choisie avant
 /// de changer le squelette, elle reste valable après.
 pub fn compose(cell: &CellRecipe, choices: &TrameChoices) -> Result<Recipe, RecipeError> {
     let (_, heir) = families::heir(cell)?;
@@ -211,4 +217,83 @@ fn eyes_at(layout: &Layout, place: Place, size: u16) -> Part {
         size: size.min(room).max(PART_SIZE_RANGE.0),
         mirrored: !place.angle.is_multiple_of(UNDER),
     }
+}
+
+/// Point de la peau et sa normale, vers l'extérieur ; en mètres, repère du maillage.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SkinSpot {
+    pub position: Vec3,
+    pub normal: Vec3,
+}
+
+/// Pas de la marche de l'axe vers la peau, puis de l'ajustement final.
+const MARCH_STEPS: usize = 64;
+const SETTLE_STEPS: usize = 4;
+/// Cosinus à partir duquel un membre pousse dans le sens de la place, comme dans
+/// `creature_core::senses`.
+const STALK_ALIGN: f32 = 0.97;
+/// Où chercher la chair d'après un pli, en pas de grille.
+const FOLD_STEPS: [f32; 3] = [1.0, 1.5, 2.0];
+
+/// Les places de la grille ([`creature_core::trame_spots`]), sorties de leur capsule jusqu'à la
+/// peau de ce corps : le muscle et les raccords la portent plus loin. Le corps doit venir de la
+/// même recette. Même longueur et même ordre que `spots`. `None` : une place à ne pas proposer, la
+/// peau qui la couvre est celle d'une patte ou d'un pétale. Restent permis la ligne médiane et le
+/// bout d'un pédoncule qui prolonge la place : il porte l'œil.
+pub fn skin_spots(mesh: &CreatureMesh, spots: &[TrameSpot]) -> Vec<Option<SkinSpot>> {
+    let step = mesh.grid.step;
+    // Le champ dont la peau est tirée, tel que `mesher` l'a posé.
+    let pieces = anatomy::pieces(&mesh.skeleton, step * 0.35);
+    let field = Field::new(&pieces, 0.0);
+    let index = field.index(&mesh.grid);
+    let probe = step * 0.5;
+    let metres = |p: [i32; 3]| Vec3::from(p.map(|c| c as f32 * 0.001));
+    let land = |spot: &TrameSpot| -> Option<SkinSpot> {
+        let core = metres(spot.core);
+        let way = (metres(spot.position) - core).try_normalize()?;
+        let at = |t: f32| index.value_and_gradient(core + way * t, probe);
+        // De l'axe vers dehors, jusqu'à la première sortie de la chair. Le champ dit à quelle
+        // distance est la peau la plus proche : avancer d'autant ne la traverse pas.
+        let mut t = 0.0;
+        let mut near = None;
+        for _ in 0..MARCH_STEPS {
+            let (v, _) = at(t);
+            if v < -probe {
+                t -= v;
+                continue;
+            }
+            // Un pli plus étroit que la grille n'est pas dans le maillage : on le saute.
+            let fold = FOLD_STEPS.map(|k| t + step * k).into_iter().rev();
+            match fold.into_iter().find(|t| at(*t).0 < -probe) {
+                Some(past) => t = past,
+                None => {
+                    near = (t > 0.0).then_some(t);
+                    break;
+                }
+            }
+        }
+        let mut t = near?;
+        for _ in 0..SETTLE_STEPS {
+            let (v, slope) = at(t);
+            // Une peau rasante ne doit pas lancer le point au loin.
+            t -= (v / slope.dot(way).max(0.25)).clamp(-step, step);
+        }
+        let position = core + way * t;
+        let normal = index
+            .value_and_gradient(position, probe)
+            .1
+            .try_normalize()?;
+        let mut nearest = (f32::MAX, None);
+        index.for_each_shape(position, |shape, sample| {
+            if sample.distance < nearest.0 {
+                let on_end = position.distance(shape.end()) < shape.radius_b * 1.5;
+                let carries = on_end && shape.axis.dot(way) > STALK_ALIGN;
+                nearest = (sample.distance, Some((shape.bone, carries)));
+            }
+        });
+        let (bone, carries) = nearest.1?;
+        let on_axis = mesh.skeleton.bones[bone].kind == SegmentKind::Axis;
+        (spot.median || on_axis || carries).then_some(SkinSpot { position, normal })
+    };
+    spots.iter().map(land).collect()
 }

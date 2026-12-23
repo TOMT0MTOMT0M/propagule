@@ -127,7 +127,7 @@ pub enum RecipeError {
         part: usize,
     },
     SeveralMouths,
-    /// Place choisie qui n'est sur aucune ligne de trame portant ce genre de pièce.
+    /// Place choisie hors de la zone de pose de ce genre de pièce (`seat`).
     OffTrame {
         kind: PartKind,
     },

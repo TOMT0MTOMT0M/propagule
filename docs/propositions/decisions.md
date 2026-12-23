@@ -196,3 +196,9 @@ Les lignes 66 et 70 sont des demandes de Tom ; les autres sont les choix faits p
 | # | Question | Décision | Statut |
 |---|---|---|---|
 | 100 | Quelle force donner aux effets d'objectif ? | Flou de bougé à 90° d'obturateur et 1,8 % de la hauteur d'image au plus, au lieu des 180° de la spec 016 : au-delà, le terrain ne se lit plus en course de côté. Fond flou dès 10 m (au lieu de 60 m). La zone nette s'étend jusqu'à une chasseuse visible à moins de 45 m : l'image ne cache jamais un danger. Franges de 2 px au plus au coin, donc visibles seulement en agrandissant. Chaque effet a sa ligne dans les options vidéo. Détail : `docs/monde/effets-d-objectif.md` | Provisoire, à valider par Tom |
+
+## Pose libre des pièces (23/12/2026, direction créatures)
+
+| # | Question | Décision | Statut |
+|---|---|---|---|
+| 101 | Où le joueur peut-il poser les yeux et la bouche ? | Partout dans une zone, et plus seulement sur des lignes. Yeux : tête, cou et avant du tronc, sauf le ventre ; tout près du dessus, la paire devient un œil unique. Bouche : le milieu du dessous, de l'avant du tronc au bout du museau. Un œil posé sur le cou ou le tronc regarde de côté et la chair devant lui barre la vue : c'est le prix d'une pose loin de la tête. Même règle pour les corps hérités, donc la Dalle passe de 267 à 303° de champ, et l'Affût de 225 à 309° mais de 81 à 33° vus des deux yeux. Détail : `docs/systemes/creatures-recette.md`, « Zones de pose libre ». | provisoire |

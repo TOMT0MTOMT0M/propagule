@@ -18,8 +18,8 @@ Tout est en entiers. On transporte la recette, jamais le maillage.
 | `crates/creature_core/src/recipe.rs` | `Recipe`, `Recipe::new`, `Recipe::with_parts`, `parts()`, `diet()`, `RecipeError`, bornes |
 | `crates/creature_core/src/codec.rs` | `encode`, `decode`, `FORMAT_VERSION`, `MAX_ENCODED_BYTES`, `DecodeError` |
 | `crates/creature_core/src/part.rs` | `Part`, `PartKind`, `Place`, `Diet`, `Spot::of`, `implied`, `worn` |
-| `crates/creature_core/src/trame.rs` | `trame_lines`, `seat`, `LineKind::carries` |
-| `crates/creature_mesh/src/trame.rs` | `TrameChoices` (`encode`, `decode`), `compose` |
+| `crates/creature_core/src/trame.rs` | `trame_lines`, `trame_spots`, `seat`, `LineKind::carries` |
+| `crates/creature_mesh/src/trame.rs` | `TrameChoices` (`encode`, `decode`), `compose`, `skin_spots` |
 | `crates/godot_bridge/src/trame.rs` | classe `TrameSim` |
 
 ## Format binaire
@@ -66,7 +66,7 @@ La bouche porte moins loin devant l'épaule qu'avant (de 25 à 48 % de moins). P
 | `eye_pairs` | 1 ou 2 |
 | `shape` | squelette et chair, ci-dessous |
 
-Les choix tiennent en 32 octets (16 réservés pour la suite). Une place hors des lignes de trame est refusée (`RecipeError::OffTrame`). Une taille hors bornes est ramenée. La taille vaut pour tous les yeux hérités. **Choisir la place des yeux remplace tous les yeux hérités par une seule paire** (pédoncules et mât restent, sans yeux). La seconde paire fait 60 % de la première paire écrite et se place à l'opposé. Des choix par défaut rendent le corps hérité, octet pour octet.
+Les choix tiennent en 32 octets (16 réservés pour la suite). Une place hors des zones de pose est refusée (`RecipeError::OffTrame`). Une taille hors bornes est ramenée. La taille vaut pour tous les yeux hérités. **Choisir la place des yeux remplace tous les yeux hérités par une seule paire** (pédoncules et mât restent, sans yeux). La seconde paire fait 60 % de la première paire écrite et se place à l'opposé. Des choix par défaut rendent le corps hérité, octet pour octet.
 
 ### Façonner le squelette et la chair (`shape`)
 
@@ -88,6 +88,16 @@ Code : `crates/creature_mesh/src/shape.rs` (`Shape`, `shaped`). Valeurs provisoi
 - Ailes, rayons et pédoncules hérités suivent la taille, rien d'autre.
 
 Vérifier : `cargo test -p creature_mesh --test trame`. Voir : `cargo run --release -p creature_mesh --example fauna -- trame <dossier>`.
+
+## Zones de pose libre
+
+Une seule règle, `seat` (`creature_core/src/trame.rs`), dit où une pièce se pose ; `compose` et la grille passent par elle. **Yeux** : tête, cou et avant du tronc (l'os qui porte les premières pattes, à partir de l'attache 96), à tout angle sauf le ventre (au-delà de 96 sur 128). À moins de 14 pas du dessus, une paire se toucherait : la place glisse vers la ligne médiane (œil unique) ou vers 14, au plus près. **Bouche** : le milieu du dessous, des mêmes os, jusqu'au bout du museau. Réglages provisoires : `CHEST_FROM`, `EYE_LOWEST_ANGLE`, `EYE_PAIR_ANGLE`.
+
+`trame_spots(recette, genre)` rend la grille des places à montrer (600 à 1 900 points pour les yeux, 42 à 64 pour la bouche, selon la famille et le squelette, environ 1 ms) : côté gauche et ligne médiane seulement, l'œil droit est l'image par `x = 0`. Elle suit les capsules, à 7 cm de la peau au pire ; `skin_spots(maillage, grille)` (`creature_mesh/src/trame.rs`, 35 à 90 ms, une fois par corps) la pose sur la peau et retire les places couvertes par une patte ou un pétale. À faire hors de l'image, jamais pendant la visée.
+
+Sens (`senses.rs`) : l'avancée d'un œil se compte sur la tête (ou sur un mât, qui finit l'axe). Sur le cou et le tronc elle vaut zéro : l'œil regarde de côté, et la chair devant lui barre la vue. Les yeux hérités de la Dalle et de l'Affût sont sur le tronc : leur champ a changé avec cette correction (Dalle : 267 à 303°, Affût : 225 à 309° mais vu des deux yeux 81 à 33°). Une bouche derrière l'épaule a une portée nulle devant elle.
+
+Limites : la seconde paire d'yeux reste sur l'os de la première, sans repasser par `seat`. La peau (`coat.rs`) oriente encore un œil de tronc selon son attache, et le pose mal (2 % des places) quand une patte ou un pétale passe devant.
 
 ## Lignes de trame
 

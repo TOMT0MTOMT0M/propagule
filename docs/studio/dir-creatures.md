@@ -21,6 +21,7 @@ Historique : [archives/dir-creatures-2212.md](archives/dir-creatures-2212.md).
 | Manger et boire (spec 015, lot 3) | `bdde1a0`, `7f22e87` | tests Rust, clippy, `HEADLESS-CHECK: PASS`, `SHORE-CHECK: PASS`, film regardé, `juge` : accepté à la 2e itération (quadrupède 8,5, échasses 7,5, dalle 7) | **non branché** : demande écrite chez `dir-jeu` ; jamais vu de derrière à la caméra de jeu ; détails : tête de la dalle qui ne hoche pas en buvant, mastication peu visible de loin, cuisse des échasses à plat pour la chair |
 | Personne sous la montagne, course et saut | `7b7a5eb`, `b49b103` (`dir-technique`), puis le garde du bassin en saut | banc de pentes de 30 à 65° et marche, 8 corps, 60 et 20 images/s : 0 image sous le relief, 0 pied sur le plan d'eau (joueur : 1 593 avant) ; films identiques ; `SHORE-CHECK: PASS` | jamais vu sur une vraie pente de la rive ; garde du saut : DLL à la prochaine ronde |
 | Squelette affiché sans la peau, D5 | le commit « Skeleton shown without its skin » | banc `--bones` : PASS, 28 choix, 58 à 64 ms au pire ; `HEADLESS-CHECK: PASS` ; `lot-os/images/planche-os.png` regardée | **non branché** : demande écrite chez `dir-jeu` ; `juge` à passer avec la queue ; montage de la peau : encore 37 à 306 ms d'à-coup (`LivingSkin.dress`) ; temps à confirmer au calme |
+| Pose libre des yeux et de la bouche, D6 (décision 101) | le commit « Eyes and mouth may be placed anywhere in their zone » | tests `creature_core`, `creature_mesh`, `core_sim`, clippy ; grille regardée sur quatre familles (`lot-pose/grille-tout.png`) | **non branché** : `TrameSim.spots` demandé dans `pont.md`, visée chez `dir-jeu` ; environ 2 % des yeux posés de 2 à 24 cm trop loin quand une patte ou un pétale passe devant (`coat.rs`, `skin_along`), un œil de tronc encore tourné selon son attache (`placed_eyes`) : à corriger avant la visée ; quelques points isolés sur les pétales de la Dalle |
 | Choix de squelette et de chair, D1 (décision 96) | `bece3f5`, pont `30fa712` | tests Rust, 1 024 combinaisons valides par famille ; planches regardées | **non branché** : prix et boutons (`dir-jeu`) |
 
 ### En cours (un arbre et un dossier par lot, `out/essaim/dir-creatures/`)
@@ -28,12 +29,11 @@ Historique : [archives/dir-creatures-2212.md](archives/dir-creatures-2212.md).
 | Lot | Dossier | Contenu |
 |---|---|---|
 | D2, queue | `lot-queue/` | aucune, courte, longue ; port bas, droit, dressé |
-| D6, pose libre | `lot-pose/` | zones admises pour les yeux et la bouche, sens justes hors de la tête |
 
 ### Reste à faire, dans l'ordre
 
 1. Lot 3 : image dans le jeu, de derrière, une fois branché (la DLL est posée).
-2. D2 et D6 (en cours), puis D3 appuis et D4 jambes.
+2. D2 (en cours), puis D3 appuis, D4 jambes, et les deux corrections d'yeux de `coat.rs` avant la visée.
 3. Ailes dressées à la verticale (cause trouvée : couchées le long du dos, elles suivent le corps qui s'incline comme la pente, 73° sur 65°) qui barrent l'écran contre une pente très raide : `out/essaim/dir-jeu/preuve-images/camera-pente.png`, à rejouer par `run.sh` du même dossier (vue « pente »). Le joueur y a été posé par un outil : à confirmer en jeu d'abord.
 4. Squelette d'abord : D3 bipède ou quadrupède, D4 jambes. Pour D2 : façonner, poser yeux et bouche, puis changer la queue (elle est rangée avant la tête, ses os décalent les indices) ; octets 16 et 17 de `TrameChoices`.
 5. D1, points à revoir : le cuir pèse mais ne se voit pas ; l'éventail grand ou cuirassé ne fait plus que planer ; dalle petite, courte et cuirassée : sprint à peine au-dessus de la croisière.

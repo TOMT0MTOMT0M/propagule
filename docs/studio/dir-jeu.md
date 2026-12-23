@@ -27,7 +27,7 @@ Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effa
 **Reste à faire, dans l'ordre**
 1. Les deux lots en cours.
 2. Prix et faim des cinq choix du squelette (`core_sim::trame`), puis boutons des temps 1 et 2 ; les clés passent le pont (`30fa712`), DLL à venir. Dans le même lot : robe plus franche. `trame.gd` est à 1000 lignes : le découper.
-3. Placer yeux et bouche ; attend les zones (`dir-creatures`) et `TrameSim.spots`.
+3. Placer yeux et bouche ; les zones sont prêtes (`dir-creatures`, décision 101, `docs/systemes/creatures-recette.md`), attend `TrameSim.spots` (demandé à `dir-technique`).
 4. Collisions du décor : attend `landscape/obstacles.gd` de `dir-monde`.
 5. Sauvegarde récrite à l'identique, `Node2D` orphelin à la fermeture, `ebb_film.gdshader` à retirer.
 6. Monde vivant, tranche 2, puis `reste-a-faire.md`.

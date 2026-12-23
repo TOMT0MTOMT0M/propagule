@@ -13,6 +13,10 @@
 //! l'œil ne barre pas la vue : le regard passe au-dessus. Un œil posé au pied d'un pédoncule est au
 //! bout du pédoncule, comme sur la peau ; et la chair soudée à l'os de l'œil (pédoncules, croissant,
 //! rayons) ne le gêne pas non plus : le globe en dépasse.
+//!
+//! Tout cela ne vaut que sur un crâne, l'os qui finit l'axe. Sur le cou ou le tronc, l'œil n'a pas
+//! avancé d'un pas sur la tête, où qu'il soit sur son os : il regarde de côté, et la chair devant
+//! lui barre la vue.
 
 use crate::fixed::{cos_turn, icbrt, sin_turn, UNIT};
 use crate::layout::{Layout, PlacedSegment};
@@ -111,13 +115,15 @@ impl Senses {
                 let bright = icbrt(u128::from(eye.size).pow(2) * 1_000_000_000);
                 let night = (bright * NIGHT_SIGHT_PM / 1_000).min(1_000);
                 self.night_pm = self.night_pm.max(night);
-                let gaze = gaze(layout, place);
-                let cone = cos_turn(half_angle_deg(place.attach), 180);
+                let skull = on_skull(layout, place);
+                let ahead = if skull { place.attach } else { 0 };
+                let gaze = gaze(layout, place, ahead);
+                let cone = cos_turn(half_angle_deg(ahead), 180);
                 let from = position.map(i64::from);
                 let snout =
                     |b: &&Ball| b.source == usize::from(place.segment) && b.along > spot.along;
                 let own = |b: &&Ball| welded(recipe, b.source, usize::from(place.segment));
-                let body = balls.iter().filter(|b| !snout(b) && !own(b));
+                let body = balls.iter().filter(|b| !skull || (!snout(b) && !own(b)));
                 let body: Vec<&Ball> = body.collect();
                 for (ray, seen) in seen[side].iter_mut().enumerate() {
                     *seen |= sees(from, (gaze, cone), ray, &body);
@@ -141,15 +147,22 @@ impl Senses {
     }
 }
 
-/// Attache à la puissance sixième, en millièmes.
-fn sixth_pm(attach: u8) -> i64 {
-    i64::from(attach).pow(6) * 1_000 / 255i64.pow(6)
+/// L'os de cette place finit l'axe : la tête, ou un mât qui porte des yeux.
+fn on_skull(layout: &Layout, place: Place) -> bool {
+    let source = usize::from(place.segment);
+    let at = layout.segments().iter().position(|s| s.source == source);
+    at.is_some_and(|i| layout.is_axis_tip(i))
+}
+
+/// Avancée sur la tête (de 0, la nuque, à 255) à la puissance sixième, en millièmes.
+fn sixth_pm(ahead: u8) -> i64 {
+    i64::from(ahead).pow(6) * 1_000 / 255i64.pow(6)
 }
 
 /// Demi-ouverture du cône, plus étroite à mesure que l'œil passe à l'avant de la tête.
-fn half_angle_deg(attach: u8) -> i64 {
+fn half_angle_deg(ahead: u8) -> i64 {
     let (side, front) = EYE_HALF_ANGLE_DEG;
-    side - (side - front) * sixth_pm(attach).min(FRONT_EYE_PM) / FRONT_EYE_PM
+    side - (side - front) * sixth_pm(ahead).min(FRONT_EYE_PM) / FRONT_EYE_PM
 }
 
 /// Chair sans articulation portée par ce segment d'axe, directement ou de proche en proche.
@@ -183,8 +196,8 @@ fn stalk<'a>(layout: &'a Layout, place: Place, spot: &Spot) -> Option<&'a Placed
     })
 }
 
-/// Direction du regard d'un œil, en [`UNIT`].
-fn gaze(layout: &Layout, place: Place) -> [i64; 3] {
+/// Direction du regard d'un œil, en [`UNIT`], selon son avancée sur la tête.
+fn gaze(layout: &Layout, place: Place, advance: u8) -> [i64; 3] {
     let source = usize::from(place.segment);
     let Some(s) = layout.segments().iter().find(|s| s.source == source) else {
         return [0; 3];
@@ -197,10 +210,10 @@ fn gaze(layout: &Layout, place: Place) -> [i64; 3] {
     if ahead == [0; 3] {
         ahead = [0, 0, UNIT];
     }
-    let cube = i64::from(place.attach).pow(3);
+    let cube = i64::from(advance).pow(3);
     let tilt = GAZE_TILT_PM.0
         + GAZE_TILT_PM.1 * cube / 255i64.pow(3)
-        + GAZE_TILT_PM.2 * sixth_pm(place.attach) / 1_000;
+        + GAZE_TILT_PM.2 * sixth_pm(advance) / 1_000;
     unit(std::array::from_fn(|k| out[k] + ahead[k] * tilt / 1_000))
 }
 
@@ -266,10 +279,11 @@ fn reach(layout: &Layout, feet: &[Support], mouth: Place, spot: &Spot, ground: i
     let mut last = [0; 3];
     while let Some(i) = at {
         let s = &placed[i];
-        let gap = |limb: &PlacedSegment| (leave - s.length * limb.attach / 255).abs();
+        let gap = |limb: &PlacedSegment| leave - s.length * limb.attach / 255;
         let nearest = hips.iter().filter(|h| h.0 == i);
-        if let Some((_, limb)) = nearest.min_by_key(|h| gap(h.1)) {
-            pivot = Some((neck + gap(limb), limb.start));
+        if let Some((_, limb)) = nearest.min_by_key(|h| gap(h.1).abs()) {
+            // Une bouche derrière l'épaule ne va pas devant elle.
+            pivot = Some(((neck + gap(limb)).max(0), limb.start));
             break;
         }
         neck += leave;
