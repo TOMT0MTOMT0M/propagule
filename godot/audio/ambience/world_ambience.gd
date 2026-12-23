@@ -137,6 +137,8 @@ const EVENT_LOOPS: Array[StringName] = [&"crue", &"brume", &"floraison", &"troup
 const ROCK_VARIANTS := 3
 const FOG_HZ := 1500.0
 const STEP_VARIANTS := 4
+## Autres noms admis pour une surface de pas.
+const STEP_ALIASES := {"roche": "pierre", "rocher": "pierre", "gravier": "galets"}
 # --- Garde-fous des sons de mouvement (pas, chocs, ailes, neige, frôlements) ---
 ## Leur bus : aigus plafonnés et limiteur, puis le bus de l'air.
 const MOVES := &"WorldMoves"
@@ -404,6 +406,7 @@ func footstep(
 	_step_times.append(now)
 	var extra := maxi(_step_times.size() - STEP_CROWD, 0)
 	soft += maxf(STEP_CROWD_DB * extra, STEP_CROWD_FLOOR_DB)
+	surface = STEP_ALIASES.get(surface, surface)
 	if not Voices.SURFACES.has(surface):
 		surface = "herbe"
 	_last_step = (_last_step + 1 + randi() % (STEP_VARIANTS - 1)) % STEP_VARIANTS

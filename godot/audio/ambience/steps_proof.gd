@@ -15,6 +15,12 @@ const TAKES := {
 	"sprint": ["pierre", 18.0, 14.0, 4, 3.0],
 	"petit_corps": ["sable", 0.3, 9.0, 4, 1.0],
 	"meute": ["boue", 40.0, 30.0, 12, 2.0],
+	"sol_herbe": ["herbe", 18.0, 2.5, 4, 1.2],
+	"sol_galets": ["galets", 18.0, 2.5, 4, 1.2],
+	"sol_boue": ["boue", 18.0, 2.5, 4, 1.2],
+	"sol_neige": ["neige", 18.0, 2.5, 4, 1.2],
+	"sol_roche": ["roche", 18.0, 2.5, 4, 1.2],
+	"sol_eau": ["eau", 18.0, 2.5, 4, 1.2],
 }
 const SECONDS := 4.0
 

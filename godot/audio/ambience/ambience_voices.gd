@@ -69,7 +69,7 @@ const FAUNA := {
 const METEOR_AIR := 0.95
 ## Surfaces de pas reconnues.
 const SURFACES: Array[String] = [
-	"herbe", "boue", "neige", "pierre", "eau", "sable", "mousse", "cendre", "vase"
+	"herbe", "boue", "neige", "pierre", "eau", "sable", "mousse", "cendre", "vase", "galets"
 ]
 
 
@@ -479,6 +479,24 @@ func _pierre(_variant: int, random_seed: int) -> AudioStreamWAV:
 		level *= c.rng.randf_range(0.4, 0.6)
 	_soften(c, 6000.0)
 	return c.to_stream(false, 0.55, 1.2, 0.0)
+
+
+func _galets(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Le pied enfonce un lit de galets : cinq à huit cailloux s'entrechoquent, puis un ou deux roulent.
+	var c := Canvas.new(0.42, 32000, random_seed)
+	var at := 0.004
+	var level := 1.0
+	for i in c.rng.randi_range(5, 8):
+		_stone(c, at, level * c.rng.randf_range(0.55, 1.0), c.rng.randf_range(-0.35, 0.35))
+		at += c.rng.randf_range(0.012, 0.045)
+		level *= c.rng.randf_range(0.72, 0.9)
+	# Les derniers roulent : plus espacés, plus faibles.
+	for i in c.rng.randi_range(1, 2):
+		at += c.rng.randf_range(0.05, 0.09)
+		_stone(c, minf(at, 0.36), 0.22 * level, c.rng.randf_range(-0.4, 0.4))
+	_soften(c, 5200.0)
+	_lift(c, 110.0)
+	return c.to_stream(false, 0.5, 1.2, 0.0)
 
 
 func _eau(_variant: int, random_seed: int) -> AudioStreamWAV:

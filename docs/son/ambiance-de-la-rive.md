@@ -47,7 +47,7 @@ ambience.footstep("boue", 45.0)
 | `is_bank_ready()` | lecture | sons de base calculés |
 | `animals = false` | propriété | fait taire la faune |
 
-**Surfaces** de `footstep` : `herbe`, `boue`, `neige`, `pierre`, `eau`, `sable`, `mousse`, `cendre`, `vase`. Une surface inconnue sonne comme `herbe`. Au-dessus de 80 kg, un choc sourd s'ajoute.
+**Surfaces** de `footstep` : `herbe`, `boue`, `neige`, `pierre`, `eau`, `sable`, `mousse`, `cendre`, `vase`, `galets`. Autres noms admis : `roche` et `rocher` (= `pierre`), `gravier` (= `galets`). Une surface inconnue sonne comme `herbe`. Au-dessus de 80 kg, un choc sourd s'ajoute.
 
 ## Ce qui se joue tout seul
 
