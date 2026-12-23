@@ -1282,7 +1282,7 @@ func _move_camera(delta: float) -> void:
 	if threat != null and threat.plan != null:
 		var at := threat.motor.position
 		var tall: float = threat.plan.hip_height * 2.0
-		_camera.peek_at(Vector3(at.x, land.ground.height(at.x, at.y) + tall * 0.5, at.y), tall)
+		_camera.peek_at(at, tall, now["mood"] in [3, 4] or beast != null)
 	_camera.follow(delta, player, now["resting"], _brooding, _pilot != null, _time, _shake)
 	_shake = maxf(_shake - delta * 1.8, 0.0)
 

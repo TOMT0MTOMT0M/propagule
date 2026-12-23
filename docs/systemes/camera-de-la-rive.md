@@ -29,6 +29,26 @@ Le recul de repos vaut 3,7 longueurs de patte (0,9 m pour le petit corps de l'é
 - Images : `out/essaim/dir-jeu/preuve-images/camera-rocher.png`, `out/essaim/dir-jeu/gite-images/`.
 - Limites : dos au fond des Rues basses, l'entrée n'est qu'en partie dans le cadre. Un grand corps qui marche contre la paroi du fond des Rues basses a un instant le dessous de la souche en plein écran. Quelques trous de la voûte restent visibles et la pluie tombe dans l'abri : c'est le décor. Lieux regardés : Rues basses (trois corps), flaque de fonte, marais noyé ; six autres non.
 
+## Une chasseuse avertit ou charge
+
+La vue seule se tourne vers elle ; les commandes gardent `yaw`. Elle reste à l'image de l'avertissement à la fin de la charge : `shore_stage.gd` dit à chaque image, par `peek_at`, si elle chasse encore. Avant, le regard durait 2,2 s et la perdait ensuite.
+
+- **Champ resserré, œil reculé d'autant** : elle fait 70 à 120 pixels de haut en 1080p, et le corps du joueur garde sa part de l'image.
+- **Une crête ou un bloc devant elle** : l'œil monte juste assez pour voir par-dessus, sans dépasser 35° au-dessus du corps (`PEEK_STEEP`, plus bas que `STEEPEST`).
+- **En courant** : elle passe vers le bord et le champ se rouvre à moitié. Le regard se règle en hauteur pour garder sa tête et les pattes du joueur. Si les deux ne tiennent pas (petit corps vu de haut), le champ s'ouvre.
+- **La main** : souris ou stick reprend la vue après 1 s (`PEEK_HOLD`), et ce regard ne revient pas avant l'alerte suivante. Avant, le stick ne l'annulait pas.
+- Confort : ce regard n'est ni une secousse ni un éclair, `comfort.gd` ne le change pas. Au plus 4,3° par image à 60 images/s, comme avant.
+
+| Part du temps où elle se voit | Avant | Après |
+|---|---|---|
+| Rues basses, fuite au pas : alerte / charge | 0 % / 49 % | 78 % / 100 % |
+| Flaque de fonte, fuite au pas : alerte / charge | 77 % / 87 % | 78 % / 100 % |
+| Rues basses, pilote qui dévale la berge : alerte / charge | 87 % / 57 % | 88 % / 90 % |
+| Flaque de fonte, pilote : alerte / charge | 93 % / 96 % | 94 % / 100 % |
+| Rues basses, petit corps au pas : alerte / charge | non mesuré | 79 % / 94 % |
+
+Le reste de l'alerte est le demi-tour de la vue (0,6 s). Limite : quand le joueur fuit droit à l'opposé, le sol à 3 m devant lui n'est presque jamais à l'image ; aucune vue ne montre les deux côtés. Petit corps au pied d'une berge raide : il est au bas de l'image, en partie coupé, et seul le haut d'elle dépasse de la crête.
+
 ## Où est le code
 
 `godot/shore/shore_camera.gd`, appelé par `godot/shore/shore_stage.gd`. Sticks et lecture des réglages : `godot/shore/controls.gd`.
