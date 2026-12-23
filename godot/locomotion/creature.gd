@@ -24,6 +24,19 @@ const FAR_AWAY := 30.0
 const UNSEEN_AWAY := 12.0
 const LONG_STEP := 1.0 / 30.0
 
+## `--unseen=all` : un corps hors de l'écran est calculé comme s'il y était (pour comparer).
+static var skip_unseen := true
+static var _asked := false
+## Champ de chaque caméra, lu une fois par image pour tous les corps : identifiant de la caméra
+## -> [image, faces].
+static var _fields := {}
+## Toutes les caméras de l'arbre (écran, portraits, aperçus), tenues à jour à leur entrée.
+static var _cameras: Array[Camera3D] = []
+static var _listening := false
+## Soleils qui portent une ombre, cherchés de loin en loin.
+static var _suns: Array[DirectionalLight3D] = []
+static var _suns_at := -100000
+
 ## La météo de la scène, cherchée une fois pour tous les corps.
 static var _weather_found: Node
 
@@ -87,8 +100,13 @@ var _breath := 0.0
 var _pooled := false
 var _watched := Vector3.INF
 var _tone := PackedFloat32Array()
+## Le rayon du sol sous le corps, réutilisé d'une image à l'autre.
+var _ray := PhysicsRayQueryParameters3D.new()
 ## Temps pas encore donné à la pose.
 var _owed := 0.0
+## Vrai tant que ni le corps ni son ombre ne peuvent toucher l'écran : rien de ce qui ne sert
+## qu'à l'image n'est alors calculé (chair, os écrits, voiles, peau) ; la pose, elle, continue.
+var _hidden := false
 
 
 ## Lit la recette et lance le calcul de la peau ; `setup` termine le travail.
@@ -110,9 +128,11 @@ func is_grown() -> bool:
 
 ## Pose la créature dans le monde. Attend la peau si elle n'est pas prête.
 func setup(at: Vector2, heading: float) -> void:
+	Clock.start()
 	motor.draft = plan.hip_height * 1.05
 	motor.setup(body, at, heading)
 	var skin := body.take_skin()
+	Clock.mark(&"setup.take_skin")
 	_find_mast(skin["eyes"])
 	rig.flesh.setup(plan, skin)
 	if not trace_path.is_empty():
@@ -121,22 +141,29 @@ func setup(at: Vector2, heading: float) -> void:
 			trace.head(_recipe, plan, motor, rig.flesh)
 			rig.trace = trace
 	rig.setup(plan, motor, get_world_3d().direct_space_state)
+	Clock.mark(&"setup.rig")
 	var veils := body.veils()
 	if not rig.wings.folds.is_empty() and not veils.is_empty():
 		_veils.setup(plan, rig, VeilSheet.blocks(veils).filter(_is_wing))
+	Clock.mark(&"setup.veils")
 	_build_skeleton()
 	_veils.add_bones(_skeleton, skin)
 	_tone.resize(TONES)
 	_skin = LivingSkin.new()
 	_skeleton.add_child(_skin)
+	Clock.mark(&"setup.skeleton")
 	_skin.dress(skin, _skeleton, _look, plan)
+	Clock.mark(&"setup.dress")
 	if not veils.is_empty():
 		_sheet = VeilSheet.new()
 		_skeleton.add_child(_sheet)
 		_sheet.dress(veils, _skeleton, _look, _veils.cloths)
+	Clock.mark(&"setup.sheet")
 	_flesh.setup(plan)
 	_find_weather()
+	Clock.mark(&"setup.weather")
 	_build_voice()
+	Clock.mark(&"setup.voice")
 	_write_pose()
 
 
@@ -287,14 +314,22 @@ func advance(delta: float) -> void:
 	var away := 0.0
 	var seen := true
 	var light := false
+	var hidden := false
+	if not _asked:
+		_asked = true
+		skip_unseen = not OS.get_cmdline_user_args().has("--unseen=all")
 	if camera and not _is_player():
 		var middle := global_position + Vector3.UP
 		away = camera.global_position.distance_to(middle)
+		seen = _in_view(camera, middle)
 		if away > UNSEEN_AWAY:
-			seen = _in_view(camera, middle)
 			light = away > FAR_AWAY or not seen
+		hidden = skip_unseen and not seen and not _on_some_screen(middle)
 	# Régime allégé : on saute cette image si la suivante rattrape sans dépasser `LONG_STEP`.
-	var posed := not light or _owed > 0.0 or delta * 2.0 > LONG_STEP + 0.001
+	# Un corps qui revient à l'écran est posé tout de suite.
+	var back := _hidden and not hidden
+	_hidden = hidden
+	var posed := not light or _owed > 0.0 or delta * 2.0 > LONG_STEP + 0.001 or back
 	_owed += delta
 	var step := _owed
 	Clock.mark(&"view")
@@ -310,7 +345,7 @@ func advance(delta: float) -> void:
 	_breath += delta * lerpf(1.6, 9.0, maxf(effort, _winded * 0.8)) / sqrt(plan.hip_height)
 	for i in mini(rig.drive.tone.size(), TONES):
 		_tone[i] = rig.drive.tone[i]
-	if not light:
+	if not light and not hidden:
 		var deep := lerpf(0.016, 0.034, maxf(effort, _winded) * maxf(effort, _winded))
 		_skin.live(sin(_breath) * deep * plan.hip_height, _tone)
 		# Il rend l'air quand le flanc redescend.
@@ -318,7 +353,12 @@ func advance(delta: float) -> void:
 			_skin.exhale(cos(_breath) < 0.0, _cold(), _winded)
 	Clock.mark(&"skin.live")
 	_land(delta)
-	if posed:
+	if hidden:
+		# Le nœud suit quand même : le son en part, et c'est lui qu'on cherche dans le champ.
+		position = Vector3(motor.position.x, rig.pose[0].origin.y - 1.0, motor.position.y)
+	elif posed:
+		if back:
+			_flesh.skip()
 		_flesh.follow(rig.shown, step)
 		Clock.mark(&"soft.follow")
 		_skin.wobble(_flesh.lag, _flesh.near, _flesh.far)
@@ -333,25 +373,27 @@ func advance(delta: float) -> void:
 	var rain := _weather_step(delta)
 	Clock.mark(&"weather")
 	# Des ailes vues de loin gardent leur drapé : leurs os ne suivraient pas le corps.
-	var draped := not light or (seen and _sheet != null)
+	var draped := not hidden and (not light or (seen and _sheet != null))
 	if draped and posed:
 		_drape(rain, step)
 	var air := wind - Vector3(drift.x, motor.rise, drift.y)
 	var jolt := Vector2(_jolt, _jolt_force)
-	_skin.weather(soak, water_level, _night, _squash, air, jolt)
+	if not hidden:
+		_skin.weather(soak, water_level, _night, _squash, air, jolt)
 	Clock.mark(&"skin.weather")
 	var nape := (eye_point() - _nape) / maxf(delta, 0.001)
 	_nape = eye_point()
-	if not light:
+	if not light and not hidden:
 		_skin.stir(delta, effort, _breath, Vector3(drift.x, motor.rise, drift.y), nape, wind)
 	Clock.mark(&"skin.stir")
 	if camera:
-		var port := get_viewport()
-		_skin.sight(camera, port.get_visible_rect().size.y * maxf(port.scaling_3d_scale, 1.0))
+		if not hidden:
+			var port := get_viewport()
+			_skin.sight(camera, port.get_visible_rect().size.y * maxf(port.scaling_3d_scale, 1.0))
 		var heard := camera.global_position.distance_to(eye_point())
 		_voice.volume_db = -6.0 - 20.0 * log(maxf(heard / 5.0, 1.0)) / log(10.0)
 	Clock.mark(&"voice")
-	if posed:
+	if posed and not hidden:
 		_write_pose(draped)
 
 
@@ -363,10 +405,76 @@ func _is_player() -> bool:
 ## Le corps, pris large, touche le champ de la caméra.
 func _in_view(camera: Camera3D, middle: Vector3) -> bool:
 	var reach := maxf(span() * 0.5, plan.hip_height * 3.0) + 1.0
-	for side: Plane in camera.get_frustum():
+	for side: Plane in _field(camera):
 		if side.distance_to(middle) > reach:
 			return false
 	return true
+
+
+static func _field(camera: Camera3D) -> Array[Plane]:
+	var now := Engine.get_process_frames()
+	var id := camera.get_instance_id()
+	var kept: Array = _fields.get(id, [])
+	if kept.is_empty() or kept[0] != now:
+		kept = [now, camera.get_frustum()]
+		_fields[id] = kept
+	return kept[1]
+
+
+static func _eyes_of(tree: SceneTree) -> Array[Camera3D]:
+	if not _listening:
+		_listening = true
+		for found in tree.root.find_children("*", "Camera3D", true, false):
+			_cameras.append(found)
+		tree.node_added.connect(
+			func(node: Node) -> void:
+				if node is Camera3D and not _cameras.has(node):
+					_cameras.append(node)
+		)
+	return _cameras
+
+
+## Une caméra en service peut montrer ce corps ou son ombre : le corps pris large, puis le même
+## balayé le long de chaque soleil jusqu'au sol, contre les faces du champ de chaque caméra
+## (écran, portraits de la portée, aperçus).
+func _on_some_screen(middle: Vector3) -> bool:
+	var now := Engine.get_process_frames()
+	var stale := now - _suns_at > 600
+	for sun in _suns:
+		stale = stale or not is_instance_valid(sun)
+	if stale:
+		_suns_at = now
+		_suns.clear()
+		for found in get_tree().root.find_children("*", "DirectionalLight3D", true, false):
+			_suns.append(found)
+		_cameras = _cameras.filter(is_instance_valid)
+		_fields.clear()
+	var reach := maxf(span() * 0.5, plan.hip_height * 3.0) + 1.0
+	var high := maxf(middle.y - motor.floor_height, 0.0) + reach
+	# Le corps, puis le bout de chacune de ses ombres.
+	var ends: Array[Vector3] = [middle]
+	for sun in _suns:
+		if not (sun.shadow_enabled and sun.is_visible_in_tree() and sun.light_energy > 0.0):
+			continue
+		var way := -sun.global_basis.z
+		if way.y < -0.001:
+			ends.append(middle + way * minf(high / -way.y, 400.0))
+	var world := get_world_3d()
+	for camera in _eyes_of(get_tree()):
+		if not is_instance_valid(camera) or not camera.is_inside_tree():
+			continue
+		if not camera.current or camera.get_world_3d() != world:
+			continue
+		var faces := _field(camera)
+		for end in ends:
+			var out := false
+			for side: Plane in faces:
+				if side.distance_to(middle) > reach and side.distance_to(end) > reach:
+					out = true
+					break
+			if not out:
+				return true
+	return false
 
 
 ## Le sol que la simulation connaît sous le corps ; elle en a besoin pour finir un saut.
@@ -374,8 +482,9 @@ func _floor_under(at: Vector2) -> float:
 	# En vol, le relief peut monter plus vite que le corps : on le cherche de plus haut.
 	var top := rig.pose[0].origin.y + plan.hip_height + (3.0 if motor.flying else 0.0)
 	var from := Vector3(at.x, top, at.y)
-	var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 400.0)
-	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	_ray.from = from
+	_ray.to = from + Vector3.DOWN * 400.0
+	var hit := get_world_3d().direct_space_state.intersect_ray(_ray)
 	return hit.position.y if hit else motor.floor_height
 
 

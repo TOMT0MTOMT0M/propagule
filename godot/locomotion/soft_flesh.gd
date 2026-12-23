@@ -56,6 +56,11 @@ func impact(speed: float) -> void:
 			_pace[i] += Vector3(0.0, -minf(speed, 7.0) * 1.6, 0.0)
 
 
+## Le corps n'a pas été suivi un moment : la prochaine image n'y lit ni vitesse ni secousse.
+func skip() -> void:
+	_born = false
+
+
 func follow(shown: Array[Transform3D], delta: float) -> void:
 	var dt := clampf(delta, 0.002, 0.034)
 	var w := 20.0 / sqrt(_plan.hip_height / 0.4)

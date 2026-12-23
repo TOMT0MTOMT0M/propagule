@@ -19,6 +19,17 @@ En régime allégé :
 | organes, souffle et buée non animés | les ailes visibles gardent leur drapé |
 | voiles hors champ non résolues | la météo et la mouillure |
 
+## Corps que l'écran ne peut pas montrer (23/12/2026)
+
+Un corps qui n'est pas celui du joueur est **caché** quand ni lui ni son ombre ne peuvent toucher le champ de la caméra, à n'importe quelle distance :
+
+- le corps : sphère large (demi-envergure ou trois hauteurs de hanche, plus 1 m) contre les six faces du champ (`_in_view`) ; le champ est lu une fois par image pour tous les corps (`_field`) ;
+- l'ombre : la même sphère balayée le long de chaque soleil qui porte une ombre, jusqu'au sol (400 m au plus), contre les mêmes faces (`_shade_in_view`). Les soleils sont cherchés dans la scène toutes les 600 images.
+
+Caché, le corps garde tout ce qui compte hors de l'image : mouvement, pose (donc pas, traces, bruits de pas, regard), mouillure, voix et place du nœud. Il ne calcule plus ce qui ne sert qu'à l'image : chair souple, écriture des os, voiles, uniformes de peau, finesse des yeux, souffle. À son retour il est posé dans l'image même, et la chair repart sans secousse (`SoftFlesh.skip`).
+
+`--unseen=all` calcule tout comme si chaque corps était à l'écran : c'est la référence pour comparer. Banc de vol, 7 corps dont un seul suivi par la caméra, sans fenêtre : 1,56 ms par image avec `--unseen=all`, 1,29 ms sans.
+
 ## Autres coupes
 
 | Quoi | Où | Règle |
