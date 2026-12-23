@@ -17,6 +17,7 @@ pub mod fauna;
 mod forage;
 mod grid;
 mod motion;
+pub mod planet;
 mod rng;
 pub mod rules;
 pub mod shore;

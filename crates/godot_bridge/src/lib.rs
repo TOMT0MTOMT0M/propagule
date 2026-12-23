@@ -15,6 +15,7 @@ mod solo;
 mod trame;
 mod veil_cloth;
 mod walker;
+mod world_ground;
 
 use std::collections::BTreeMap;
 
