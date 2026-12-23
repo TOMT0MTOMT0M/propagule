@@ -31,23 +31,28 @@ Le recul de repos vaut 3,7 longueurs de patte (0,9 m pour le petit corps de l'é
 
 ## Une chasseuse avertit ou charge
 
-La vue seule se tourne vers elle ; les commandes gardent `yaw`. Elle reste à l'image de l'avertissement à la fin de la charge : `shore_stage.gd` dit à chaque image, par `peek_at`, si elle chasse encore. Avant, le regard durait 2,2 s et la perdait ensuite.
+La vue seule se tourne vers elle ; les commandes gardent `yaw`. Tant que le joueur est à l'arrêt ou au pas, elle reste à l'image de l'avertissement à la fin de la charge : `shore_stage.gd` dit à chaque image, par `peek_at`, si elle chasse encore. Avant, le regard durait 2,2 s et la perdait ensuite.
 
-- **Champ resserré, œil reculé d'autant** : elle fait 70 à 120 pixels de haut en 1080p, et le corps du joueur garde sa part de l'image.
+- **Champ resserré, œil reculé d'autant**, et tenus : en approchant de 12,6 à 4,4 m elle passe de 77 à 138 pixels de haut en 1080p (121 avant). Le champ ne s'ouvre (35 à 42° au pas) que pour garder les pattes du joueur.
 - **Une crête ou un bloc devant elle** : l'œil monte juste assez pour voir par-dessus, sans dépasser 35° au-dessus du corps (`PEEK_STEEP`, plus bas que `STEEPEST`).
-- **En courant** : elle passe vers le bord et le champ se rouvre à moitié. Le regard se règle en hauteur pour garder sa tête et les pattes du joueur. Si les deux ne tiennent pas (petit corps vu de haut), le champ s'ouvre.
+- **Au sprint, le chemin passe avant elle** : la vue tourne de façon à garder le sol à 3 m devant le joueur (`DASH_AHEAD`, marge de 10 % de l'image). Si elle n'y tient pas, elle sort du cadre et les chevrons la situent. Départ à la moitié de l'allure la plus vive, retour sous 0,4 fois (`DASH_PACE`) ; passage en 0,4 s, un peu plus pour un demi-tour.
+- **Cachée malgré l'œil levé** pendant 0,3 s : la vue revient au chemin, et n'y renonce qu'après 0,8 s de vue dégagée depuis le dessus du corps (`BLIND`).
+- **Le joueur d'abord** : ses pattes restent au-dessus de 85 % de la hauteur d'image, au-dessus de l'invite (`PEEK_FEET`).
 - **La main** : souris ou stick reprend la vue après 1 s (`PEEK_HOLD`), et ce regard ne revient pas avant l'alerte suivante. Avant, le stick ne l'annulait pas.
-- Confort : ce regard n'est ni une secousse ni un éclair, `comfort.gd` ne le change pas. Au plus 4,3° par image à 60 images/s, comme avant.
+- Confort : ce regard n'est ni une secousse ni un éclair, `comfort.gd` ne le change pas. Au plus 4,3° par image à 60 images/s, 5,1° au départ d'un sprint.
 
-| Part du temps où elle se voit | Avant | Après |
-|---|---|---|
-| Rues basses, fuite au pas : alerte / charge | 0 % / 49 % | 78 % / 100 % |
-| Flaque de fonte, fuite au pas : alerte / charge | 77 % / 87 % | 78 % / 100 % |
-| Rues basses, pilote qui dévale la berge : alerte / charge | 87 % / 57 % | 88 % / 90 % |
-| Flaque de fonte, pilote : alerte / charge | 93 % / 96 % | 94 % / 100 % |
-| Rues basses, petit corps au pas : alerte / charge | non mesuré | 79 % / 94 % |
+Pendant la charge, part du temps (avant cette passe, puis après) :
 
-Le reste de l'alerte est le demi-tour de la vue (0,6 s). Limite : quand le joueur fuit droit à l'opposé, le sol à 3 m devant lui n'est presque jamais à l'image ; aucune vue ne montre les deux côtés. Petit corps au pied d'une berge raide : il est au bas de l'image, en partie coupé, et seul le haut d'elle dépasse de la crête.
+| Cas | Elle se voit | Sol à 3 m devant dans le cadre | Pattes sous 85 % |
+|---|---|---|---|
+| Rues basses, au pas puis course brève | 100 % puis 97 % | 18 % puis 18 % | 31 % puis 0 % |
+| Flaque de fonte, au pas puis course brève | 100 % puis 100 % | 22 % puis 22 % | 28 % puis 0 % |
+| Rues basses, pilote | 90 % puis 39 % | 0 % puis 50 % | 81 % puis 0 % |
+| Flaque de fonte, pilote | 100 % puis 45 % | 12 % puis 58 % | 55 % puis 0 % |
+
+Au sprint seul (pilote, au-dessus de 0,6 fois l'allure la plus vive), le sol passe de 0 % à 76 % et 74 %, elle de 85 % et 100 % à 7 % et 11 % : c'est voulu. Le quart restant est le demi-tour de la vue, 0,3 s environ. À l'alerte, elle se voit 78 à 94 % du temps : le reste est aussi ce demi-tour.
+
+Limites : au pas, en fuite droite, le sol devant reste hors du cadre. Le retour au chemin quand une crête la cache n'est pas arrivé dans ces essais : non vu en jeu. Petit et grand corps non repris après cette passe.
 
 ## Où est le code
 

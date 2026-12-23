@@ -40,10 +40,18 @@ const PEEK_SPEED := 4.5
 const PEEK_HOLD := 1.0
 const PEEK_TIGHT := 0.6
 const PEEK_SHARE := 0.16
-## En courant, le chasseur passe vers le bord (part de la demi-largeur) et le champ se rouvre :
-## le corps et le sol où il court restent à l'image. Marge en haut et en bas, part du champ.
-const PEEK_EDGE := 0.72
-const PEEK_MARGIN := 0.09
+## Marge au-dessus de sa tête, et place des pattes du joueur : parts de la demi-hauteur d'image
+## (0,7 : à 85 % de la hauteur, au-dessus de l'invite).
+const PEEK_TOP := 0.82
+const PEEK_FEET := 0.7
+## Au sprint, le chemin passe avant elle : seuils de retour et de départ (parts de l'allure la
+## plus vive), durée du passage, sol montré devant le corps, part de la demi-largeur.
+const DASH_PACE := Vector2(0.4, 0.5)
+const DASH_TIME := 0.4
+const DASH_AHEAD := 3.0
+const DASH_EDGE := 0.8
+## Cachée malgré l'œil levé : secondes avant de revenir au chemin, puis avant de se retourner.
+const BLIND := Vector2(0.3, 0.8)
 ## Au plus haut pour voir par-dessus une crête (hauteur sur recul), et marge sur elle, en mètres.
 const PEEK_STEEP := 0.7
 const PEEK_CREST := 0.15
@@ -123,6 +131,12 @@ var _peek_tall := 1.0
 var _peek_fov := 0.0
 var _peek_side := 0.0
 var _peek_over := 0.0
+## Sprint en cours, menace hors de portée du cadre, menace cachée ; passage de l'une à l'autre vue.
+var _dashing := false
+var _fits := true
+var _blind := false
+var _masked := 0.0
+var _yield := 0.0
 ## La main a repris la vue : ce regard-là ne revient pas avant le prochain `peek`.
 var _peek_dropped := false
 ## Ancre lissée et vitesse estimée du corps.
@@ -318,7 +332,7 @@ func follow(
 	# Champ resserré, œil reculé d'autant : elle grandit, le corps garde sa part de l'image.
 	if watch > 0.0:
 		var narrow := tan(deg_to_rad(_fov) * 0.5) / tan(deg_to_rad(_peek_fov) * 0.5)
-		back *= lerpf(1.0, narrow * 1.1, watch)
+		back *= lerpf(1.0, narrow * 1.1, watch * (1.0 - smoothstep(0.0, 1.0, _yield)))
 	var aside := 0.25 * hip * (1.0 - soar)
 	var eye := target + turn * Vector3(aside, 0.25 * hip + 0.05 * far * soar, back)
 	var free := eye
@@ -379,9 +393,14 @@ func follow(
 	camera.fov += lerpf(DEN_WIDER * _nest, 0.0 if brooding else DEN_INSIDE * _nest, still)
 	if watch > 0.0:
 		# Un petit corps vu de haut est loin sous elle : le champ s'ouvre assez pour les deux.
-		var both := rad_to_deg(_slope_to_head(eye) - _slope(body - eye)) / (1.0 - 2.0 * PEEK_MARGIN)
-		camera.fov = lerpf(camera.fov, clampf(both, _peek_fov, maxf(_fov, _peek_fov)), watch)
-		view = _hold_both(view, eye, body, camera.fov, watch)
+		var given := smoothstep(0.0, 1.0, _yield)
+		var out := Vector3(eye.x - body.x, 0.0, eye.z - body.z).normalized()
+		var low := _slope(body + (out + Vector3.DOWN) * hip - eye)
+		var high := _slope(_peek_at + Vector3.UP * _peek_tall * 0.6 - eye)
+		var both := rad_to_deg(high - low) / ((PEEK_TOP + PEEK_FEET) * 0.48)
+		var held := clampf(both, _peek_fov, maxf(_fov, _peek_fov))
+		camera.fov = lerpf(camera.fov, lerpf(held, _fov, given), watch)
+		view = _hold_both(view, Vector2(high, low), camera.fov, watch, given)
 	# Plancher final, après tout le reste : rien ne doit déplacer l'œil après lui.
 	camera.global_transform = Transform3D(view, _above_ground(eye + view * shake, sunk))
 
@@ -486,16 +505,16 @@ func _turn_to_peek(delta: float, player: Creature, fresh: bool) -> void:
 		_peek_left -= delta
 		_peek_age += delta
 		var gap := angle_difference(yaw, atan2(-way.x, -way.y))
-		var haste := smoothstep(0.3, 0.8, able.speed / maxf(able.top_speed, 0.1))
 		var half := atan(_peek_tall / PEEK_SHARE * 0.5 / way.length())
 		var wide := clampf(rad_to_deg(half * 2.0), _fov * PEEK_TIGHT, _fov)
-		wide = lerpf(wide, _fov, haste * 0.5)
-		_peek_fov = wide if first else lerpf(_peek_fov, wide, _ease(3.0, delta))
-		var edge := atan(tan(deg_to_rad(_peek_fov) * 0.5) * _wide() * PEEK_EDGE)
+		# Le champ pris de loin tient : c'est en approchant qu'elle grandit.
+		_peek_fov = wide if first else minf(_peek_fov, wide)
 		# Le côté pris au départ tient : la vue ne passe pas d'une épaule à l'autre en route.
 		if first:
 			_peek_side = signf(gap) if gap != 0.0 else 1.0
-		goal = gap - _peek_side * lerpf(PEEK_SIDE, edge, haste)
+			_blind = false
+			_yield = 0.0
+		goal = _yield_to_path(delta, able, gap, gap - _peek_side * PEEK_SIDE)
 		_peek_in = minf(_peek_in + delta * 2.5, 1.0)
 	else:
 		_peek_left = 0.0
@@ -508,9 +527,31 @@ func _turn_to_peek(delta: float, player: Creature, fresh: bool) -> void:
 	_peek = wrapf(_peek, -PI, PI)
 
 
-func _wide() -> float:
+## Au sprint, ou si une crête la cache, la vue revient au chemin ; elle reste à l'image si les deux
+## y tiennent. `gap` : elle, `goal` : le regard vers elle, en écarts à `yaw`.
+func _yield_to_path(delta: float, able: Creature.Motor, gap: float, goal: float) -> float:
+	var pace := able.speed / maxf(able.top_speed, 0.1)
+	_dashing = pace > (DASH_PACE.x if _dashing else DASH_PACE.y)
+	var most := _path_most()
+	var along := angle_difference(yaw, able.heading + PI)
+	var room := most + (0.7 if _fits else 0.55)
+	_fits = absf(angle_difference(along, gap)) < room
+	_yield = move_toward(_yield, 1.0 if _dashing or _blind else 0.0, delta / DASH_TIME)
+	var other := goal if _fits and not _blind else 0.0
+	if _dashing or not _blind:
+		other = along + clampf(angle_difference(along, other), -most, most)
+	return lerp_angle(goal, other, smoothstep(0.0, 1.0, _yield))
+
+
+## Écart le plus grand entre la vue et la course qui laisse à l'image le sol où l'on va.
+func _path_most() -> float:
+	var arm := reach * (1.0 - _pull)
 	var size: Vector2 = _land.walker.camera.get_viewport().get_visible_rect().size
-	return size.x / maxf(size.y, 1.0)
+	var side := tan(deg_to_rad(_fov) * 0.5) * size.aspect() * DASH_EDGE
+	var most := 1.45
+	while most > 0.0 and DASH_AHEAD * sin(most) > side * (arm + DASH_AHEAD * cos(most)):
+		most -= 0.05
+	return maxf(most, 0.0)
 
 
 ## Une crête ou un bloc cache la menace : l'œil monte juste assez pour voir par-dessus.
@@ -519,36 +560,45 @@ func _over_crest(eye: Vector3, target: Vector3, delta: float, watch: float, fres
 	if watch > 0.0:
 		var flat := Vector2(eye.x - target.x, eye.z - target.z).length()
 		var most := maxf(target.y + flat * PEEK_STEEP - eye.y, 0.0)
-		var head := _peek_at + Vector3.UP * _peek_tall * 0.2
-		for k in range(1, 23):
-			var part := k / 25.0
-			var spot := eye.lerp(head, part)
-			var top := maxf(_land.ground.height(spot.x, spot.z), _cap(spot)) + PEEK_CREST
-			# Tout près d'elle, monter ne sert plus à rien.
-			need = maxf(need, (top - spot.y) / (1.0 - part))
-		need = minf(need, most)
+		if _blind:
+			# Jugé du dessus du corps, pas de l'œil : la vue rendue ne décide pas de son retour.
+			var clear := _crest(target + Vector3.UP * flat * PEEK_STEEP) <= 0.0
+			_masked = _masked + delta if clear else 0.0
+			_blind = _masked < BLIND.y
+		else:
+			need = _crest(eye)
+			_masked = _masked + delta if need > most + 0.05 and _yield <= 0.0 else 0.0
+			_blind = _masked > BLIND.x
+		need = minf(need, most) * (1.0 - smoothstep(0.0, 1.0, _yield))
 	_peek_over = (
 		need if fresh else lerpf(_peek_over, need, _ease(9.0 if need > _peek_over else 1.5, delta))
 	)
 	return eye + Vector3.UP * _peek_over * watch
 
 
+## Hauteur qui manque à cet œil pour voir la tête de la menace.
+func _crest(eye: Vector3) -> float:
+	var need := 0.0
+	var head := _peek_at + Vector3.UP * _peek_tall * 0.2
+	for k in range(1, 23):
+		var part := k / 25.0
+		var spot := eye.lerp(head, part)
+		var top := maxf(_land.ground.height(spot.x, spot.z), _cap(spot)) + PEEK_CREST
+		need = maxf(need, (top - spot.y) / (1.0 - part))
+	return need
+
+
 func _slope(way: Vector3) -> float:
 	return atan2(way.y, Vector2(way.x, way.z).length())
 
 
-func _slope_to_head(eye: Vector3) -> float:
-	return _slope(_peek_at + Vector3.UP * _peek_tall * 0.6 - eye)
-
-
-## Hausse et baisse le regard pour garder ensemble la tête de la menace et les pattes du corps.
-func _hold_both(view: Basis, eye: Vector3, body: Vector3, fov: float, watch: float) -> Basis:
-	var high := _slope_to_head(eye)
-	var low := _slope(body - eye)
-	var half := deg_to_rad(fov) * (0.5 - PEEK_MARGIN)
+## Hausse et baisse le regard : sa tête à l'image tant que la vue est à elle, et d'abord les
+## pattes du joueur, toujours au-dessus de l'invite.
+func _hold_both(view: Basis, ends: Vector2, fov: float, watch: float, given: float) -> Basis:
+	var tall := tan(deg_to_rad(fov) * 0.5)
 	var now := asin(clampf(-view.z.y, -1.0, 1.0))
-	# Les deux ne tiennent pas : le corps cède un peu, la menace reste.
-	var goal := maxf(minf(now, low + half), high - half)
+	var goal := lerpf(maxf(now, ends.x - atan(tall * PEEK_TOP)), now, given)
+	goal = minf(goal, ends.y + atan(tall * PEEK_FEET))
 	return Basis(view.x, (goal - now) * watch) * view
 
 
