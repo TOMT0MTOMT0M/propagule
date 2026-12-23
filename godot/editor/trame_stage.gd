@@ -21,6 +21,29 @@ const COAT := {
 const KINDS: Array[String] = ["beater", "retort", "garner", "ember"]
 const STARTING := {"beater": 152.0, "retort": 94.0, "garner": 72.0, "ember": 54.0}
 const HAZE := Color(0.045, 0.135, 0.145)
+## L'eau au-dessus du fond : la même fonction que `water` dans `trame_water.gdshader`.
+const SKY := """shader_type sky;
+float hash(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+float noise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+			mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), f.x), f.y);
+}
+void sky() {
+	float up = EYEDIR.y;
+	vec3 col = mix(vec3(0.004, 0.020, 0.028), vec3(0.016, 0.080, 0.095), smoothstep(-0.22, -0.01, up));
+	col = mix(col, vec3(0.060, 0.230, 0.240), smoothstep(-0.02, 0.45, up));
+	float a = atan(EYEDIR.x, EYEDIR.z);
+	float shaft = noise(vec2(a * 9.0 + up * 3.0, 1.0)) * noise(vec2(a * 23.0 - up * 5.0, 3.0));
+	COLOR = col + vec3(0.010, 0.045, 0.040) * smoothstep(0.25, 0.8, shaft) * smoothstep(-0.10, 0.03, up);
+}
+"""
 ## Corps gardés pour revenir sans attendre (cachés, à l'arrêt), celui à l'écran compris.
 const KEPT := 8
 ## Corps calculés d'avance jamais montrés, au plus ; et calculs de peau lancés à la fois.
@@ -171,8 +194,17 @@ func _ready() -> void:
 
 func _air() -> void:
 	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = HAZE
+	var water := Shader.new()
+	water.code = SKY
+	var surface := ShaderMaterial.new()
+	surface.shader = water
+	var sky := Sky.new()
+	sky.sky_material = surface
+	sky.radiance_size = Sky.RADIANCE_SIZE_32
+	environment.background_mode = Environment.BG_SKY
+	environment.sky = sky
+	# Comme avec l'aplat d'avant : le ciel n'éclaire ni ne se reflète.
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	environment.ambient_light_color = Color(0.45, 0.68, 0.70)
 	environment.ambient_light_energy = 0.75
@@ -186,6 +218,7 @@ func _air() -> void:
 	environment.fog_depth_begin = 4.0
 	environment.fog_depth_end = 14.0
 	environment.fog_density = 1.0
+	environment.fog_sky_affect = 0.0
 	_environment = environment
 	var world := WorldEnvironment.new()
 	world.environment = environment
@@ -775,6 +808,9 @@ func _follow(delta: float) -> void:
 	camera.position += camera.basis.x * _shift.x + camera.basis.y * _shift.y
 	_environment.fog_depth_begin = maxf(4.0, _far + 0.8)
 	_environment.fog_depth_end = _environment.fog_depth_begin + 10.0
+	# Le fond porte sa propre brume, plus lointaine : sa matière se lit jusqu'à huit mètres.
+	_soil.set_shader_parameter("fog_begin", _far + 1.0)
+	_soil.set_shader_parameter("fog_end", _far * 3.0 + 9.0)
 
 
 ## [recul, décalage] : le plus petit recul depuis `near` où les points du corps tiennent dans le

@@ -80,31 +80,96 @@ vec2 shape(vec2 p) {
 	return texture(ground, p / FRAME).rg;
 }
 
-// Relief fin, en pixels de haut : bosses de boue, graviers, fentes de la vase sèche.
-float detail(vec2 p, float dry, float rocky) {
-	vec2 warp = vec2(fbm(p / 130.0), fbm(p / 130.0 + 31.0)) - 0.5;
+// Grain posé dans sa case (jamais à cheval : une seule case à lire). xy : écart à son centre,
+// en cases ; zw : hasards.
+vec4 grain(vec2 q) {
+	vec2 c = floor(q);
+	return vec4(q - c - 0.34 - 0.32 * hash2(c), hash2(c + 17.3));
+}
+
+// Caillou : x, son dôme (0 à 1) ; y, son hasard. `often` : part des cases occupées.
+vec2 pebble_at(vec2 q, float often) {
+	vec4 g = grain(q);
+	float radius = 0.16 + 0.17 * g.w * g.w;
+	vec2 d = g.xy / radius * vec2(0.85 + 0.3 * g.w, 1.15);
+	return vec2(step(g.z, often) * max(1.0 - dot(d, d), 0.0), g.z / often);
+}
+
+// Feuille morte : x, sa forme ; y, sa nervure ; z, son hasard.
+vec3 leaf_at(vec2 q, float often) {
+	vec4 g = grain(q);
+	float a = g.w * 6.283;
+	vec2 d = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * g.xy;
+	float half_wide = 0.15 * (1.0 - d.x * d.x / 0.11);
+	float on = step(g.z, often) * smoothstep(0.0, 0.025, half_wide - abs(d.y)) * step(abs(d.x), 0.33);
+	return vec3(on, on * (1.0 - smoothstep(0.004, 0.022, abs(d.y))), g.z / often);
+}
+
+// Relief fin, en pixels de haut : bosses de boue, graviers, fentes de la vase sèche (`split` :
+// la profondeur de la fente, de 0 à 1), pierraille et touffes de la berge.
+float detail(vec2 p, vec2 warp, float dry, float rocky, out float split) {
 	float h = fbm(p / 70.0 + warp) * 22.0 + fbm(p / 17.0) * 5.0;
-	vec3 gravel = cells(p / 27.0 + warp * 3.5);
-	float wide = mix(4.0, 26.0, fract(gravel.z * 31.0));
-	h += step(0.88, gravel.z) * sqrt(max(1.0 - gravel.x * gravel.x * wide, 0.0)) * 6.0;
+	h += sqrt(pebble_at(p / 25.0 + warp * 3.5, 0.13).x) * 4.5;
+	split = 0.0;
 	if (dry > 0.001) {
 		// Grandes plaques, puis petites : jamais deux fois la même taille.
-		vec3 big = cells(p / 150.0 + warp * 1.6);
-		vec3 small = cells(p / 58.0 + warp * 2.6 + 5.0);
-		float split = (1.0 - smoothstep(0.0, 0.028 + 0.075 * dry, big.y)) * 15.0;
-		split += (1.0 - smoothstep(0.0, 0.11 * dry, small.y)) * 6.0 * step(0.35, big.z);
-		h += smoothstep(0.0, 0.4, big.y) * 7.0 * dry - split * dry;
+		vec3 big = cells(p / 135.0 + warp * 2.2);
+		vec3 small = cells(p / 52.0 + warp * 3.2 + 5.0);
+		float wide_gap = 1.0 - smoothstep(0.0, 0.022 + 0.028 * dry, big.y);
+		float thin_gap = (1.0 - smoothstep(0.0, 0.055 * dry, small.y)) * step(0.35, big.z);
+		split = clamp(wide_gap + thin_gap * 0.7, 0.0, 1.0) * smoothstep(0.0, 0.4, dry);
+		// La croûte sèche est plate : des plaques, et des fentes fines entre elles.
+		h = mix(h, 14.0, 0.7 * smoothstep(0.0, 0.5, dry));
+		h -= (wide_gap * 7.0 + thin_gap * 3.0) * dry;
 	}
 	if (rocky > 0.01) {
 		h += (fbm(p / 26.0) * 34.0 + fbm(p / 7.0) * 6.0) * rocky;
 	}
+	if (p.x > BANK - 70.0) {
+		float on = smoothstep(BANK - 70.0, BANK + 10.0, p.x);
+		h += (sqrt(pebble_at(p / 44.0 + warp * 2.0, 0.34).x) * 11.0 + sqrt(pebble_at(p / 16.0 + 7.7, 0.45).x) * 4.0
+				+ noise(p / 9.0) * 4.0) * on;
+	}
 	return h;
 }
 
-float caustic(vec2 p) {
-	vec2 w = vec2(fbm(p * 0.7 + clock * 0.12), fbm(p * 0.7 - clock * 0.10 + 9.0)) * 1.4;
-	vec3 a = cells(p + w + vec2(clock * 0.16, clock * 0.05));
-	return pow(1.0 - smoothstep(0.0, 0.34, a.y), 3.0);
+float caustic(vec2 p, vec2 bend) {
+	vec3 a = cells(p + bend + vec2(clock * 0.16, clock * 0.05));
+	float line = 1.0 - smoothstep(0.0, 0.30, a.y);
+	return line * line * line * (0.30 + 1.35 * smoothstep(0.34, 0.78, a.x));
+}
+
+// Coussins de tailles inégales : x, le bombé ; y, le hasard.
+vec2 clumps(vec2 p) {
+	vec2 q = p + (vec2(noise(p / 12.0), noise(p / 12.0 + 5.0)) - 0.5) * 15.0;
+	vec3 large = cells(q / 19.0);
+	vec3 small = cells(q / 7.5 + 3.0);
+	float a = (1.0 - clamp(large.x * (0.95 + 1.3 * large.z), 0.0, 1.0));
+	float b = (1.0 - clamp(small.x * 1.25, 0.0, 1.0)) * 0.7;
+	return vec2(max(a, b), a > b ? large.z : small.z);
+}
+
+// Le fond des hauts-fonds : sable ridé, vase, brins d'algues, galets, feuilles mortes.
+vec3 bed(vec2 at, vec2 warp, float grit) {
+	float sandy = smoothstep(0.40, 0.56, noise(at / 190.0 + warp * 2.0 + 19.0));
+	vec2 way = vec2(0.93, 0.36);
+	float phase = dot(at, way) / 38.0 + warp.x * 4.5 + noise(at / 58.0) * 1.2;
+	float saw = fract(phase) * 2.0 - 1.0;
+	float crest = saw * saw;
+	vec3 sand = mix(vec3(0.23, 0.23, 0.15), vec3(0.58, 0.53, 0.33), crest) * (1.0 + saw * 0.24);
+	vec3 mud = mix(vec3(0.11, 0.12, 0.075), vec3(0.23, 0.21, 0.12), noise(at / 37.0));
+	vec3 col = mix(mud, sand, sandy) * (0.78 + 0.44 * grit);
+	vec2 along = vec2(dot(at, way) / 36.0, dot(at, vec2(-way.y, way.x)) / 4.5);
+	float weed = smoothstep(0.50, 0.68, noise(at / 100.0 + 3.0)) * smoothstep(0.40, 0.72, noise(along + warp * 11.0));
+	col = mix(col, mix(vec3(0.06, 0.17, 0.05), vec3(0.19, 0.27, 0.07), grit), weed * 0.85);
+	vec2 stone = pebble_at(at / 24.0 + warp * 3.0 + 2.0, 0.22);
+	col *= 1.0 - 0.3 * pebble_at((at + vec2(-4.0, 3.0)) / 24.0 + warp * 3.0 + 2.0, 0.22).x;
+	col = mix(col, mix(vec3(0.19, 0.22, 0.21), vec3(0.56, 0.52, 0.38), stone.y) * (0.6 + 0.6 * stone.x), step(0.01, stone.x) * smoothstep(0.0, 0.3, stone.x));
+	vec3 leaf = leaf_at(at / 62.0 + warp * 1.3, 0.30);
+	col *= 1.0 - 0.28 * leaf_at((at + vec2(-6.0, 4.0)) / 62.0 + warp * 1.3, 0.30).x * (1.0 - leaf.x);
+	vec3 dead = mix(vec3(0.17, 0.12, 0.055), vec3(0.33, 0.28, 0.13), leaf.z) * (0.85 + 0.3 * grit);
+	col = mix(col, dead * (1.0 + 0.5 * leaf.y), leaf.x);
+	return col;
 }
 
 float ripple(vec2 p) {
@@ -230,51 +295,82 @@ void fragment() {
 		slope = vec2(ripple(p + vec2(3.0, 0.0)) - r0, ripple(p + vec2(0.0, 3.0)) - r0) * 3.0;
 	}
 	vec4 waves = wake(p);
-	vec2 at = p + (slope * 130.0 + waves.xy * 26.0) * clamp(depth * 4.0, 0.0, 1.0);
+	vec2 at = p + (slope * 55.0 + waves.xy * 26.0) * clamp(depth * 4.0, 0.0, 1.0);
 	vec2 here = shape(at);
 	float above = max(here.r - level, 0.0);
-	float dry = smoothstep(0.05, 0.34, above) * (1.0 - smoothstep(BANK - 20.0, BANK + 30.0, at.x));
+	float dry = smoothstep(0.04, 0.24, above) * (1.0 - smoothstep(BANK - 20.0, BANK + 30.0, at.x)) * (1.0 - smoothstep(0.02, 0.15, here.g));
 	float rocky = here.g;
 
-	float h0 = detail(at, dry, rocky);
-	float hx = detail(at + vec2(2.0, 0.0), dry, rocky);
-	float hy = detail(at + vec2(0.0, 2.0), dry, rocky);
+	vec2 warp = vec2(fbm(at / 130.0), fbm(at / 130.0 + 31.0)) - 0.5;
+	float split, unused_x, unused_y;
+	float h0 = detail(at, warp, dry, rocky, split);
+	float hx = detail(at + vec2(2.0, 0.0), warp, dry, rocky, unused_x);
+	float hy = detail(at + vec2(0.0, 2.0), warp, dry, rocky, unused_y);
 	float big_x = shape(at + vec2(6.0, 0.0)).g - rocky;
 	float big_y = shape(at + vec2(0.0, 6.0)).g - rocky;
 	vec3 n = normalize(vec3(-(hx - h0) / 2.0 - big_x * 9.0, -(hy - h0) / 2.0 - big_y * 9.0, 1.0));
 	vec3 sun = normalize(SUN);
 	float lit = max(dot(n, sun), 0.0);
 
-	// Matière : vase brune, limon pâle en séchant, veines et grains.
+	// Trois boues : vase luisante, croûte pâle fendue, film d'algues vert à brun.
 	float patch = fbm(at / 230.0);
-	vec3 soaked = mix(vec3(0.085, 0.066, 0.045), vec3(0.16, 0.125, 0.075), patch);
-	vec3 parched = mix(vec3(0.40, 0.31, 0.20), vec3(0.55, 0.46, 0.32), fbm(at / 90.0));
-	vec3 albedo = mix(soaked, parched, smoothstep(0.02, 0.36, above));
-	albedo *= 0.80 + 0.40 * noise(at / 3.0);
-	vec3 film = mix(vec3(0.10, 0.17, 0.04), vec3(0.23, 0.26, 0.07), noise(at / 9.0));
-	albedo = mix(albedo, film, smoothstep(0.56, 0.72, fbm(at / 120.0 + 4.0)) * (1.0 - dry) * 0.8);
-	vec3 gravel = cells(at / 27.0 + (vec2(fbm(at / 130.0), fbm(at / 130.0 + 31.0)) - 0.5) * 3.5);
-	float wide = mix(4.0, 26.0, fract(gravel.z * 31.0));
-	float pebble = step(0.88, gravel.z) * smoothstep(0.0, 0.5, 1.0 - gravel.x * gravel.x * wide);
-	albedo = mix(albedo, mix(vec3(0.20, 0.19, 0.17), vec3(0.42, 0.36, 0.26), fract(gravel.z * 17.0)), pebble * 0.8);
-	// Pierres et berge.
+	float grit = noise(at / 3.0);
+	float ragged = fbm(at / 44.0 + 8.0) - 0.47;
+	float crust = smoothstep(0.10, 0.17, above + ragged * 0.30);
+	vec3 soaked = mix(vec3(0.070, 0.052, 0.036), vec3(0.165, 0.120, 0.068), patch);
+	vec3 parched = mix(vec3(0.37, 0.31, 0.23), vec3(0.60, 0.53, 0.40), fbm(at / 90.0));
+	parched *= 0.86 + 0.28 * noise(at / 14.0);
+	vec3 albedo = mix(soaked, parched, crust);
+	albedo *= 0.80 + 0.40 * grit;
+	albedo *= 1.0 - 0.68 * split;
+	float filmy = smoothstep(0.50, 0.60, fbm(at / 105.0 + 4.0) + ragged * 0.35) * (1.0 - smoothstep(0.10, 0.30, above));
+	float hairs = noise(vec2(at.x / 11.0, at.y / 5.0) + warp * 38.0);
+	vec3 film = mix(vec3(0.075, 0.180, 0.035), vec3(0.27, 0.31, 0.07), hairs);
+	film = mix(film, vec3(0.19, 0.13, 0.055) * (0.7 + 0.6 * hairs), smoothstep(0.02, 0.17, above + ragged * 0.2));
+	albedo = mix(albedo, film, filmy * (1.0 - split) * 0.92);
+	vec2 stone_bit = pebble_at(at / 25.0 + warp * 3.5, 0.13);
+	albedo = mix(albedo, mix(vec3(0.20, 0.19, 0.17), vec3(0.44, 0.40, 0.33), stone_bit.y) * (0.85 + 0.3 * grit), smoothstep(0.0, 0.4, stone_bit.x) * 0.9);
+
+	// Berge : terre, graviers, litière.
 	float bank = smoothstep(-26.0, 30.0, at.x - BANK + (fbm(at / 60.0) - 0.5) * 90.0);
-	float stone = max(smoothstep(0.03, 0.22, rocky), bank);
-	vec3 rock = mix(vec3(0.15, 0.145, 0.13), vec3(0.34, 0.31, 0.25), fbm(at / 41.0));
-	rock += vec3(0.16) * step(0.82, noise(at / 4.0));
-	albedo = mix(albedo, rock, stone);
-	// Mousse : coussins de petites billes, éclairées une à une.
-	float where_moss = smoothstep(0.50, 0.62, fbm(at / 105.0 + 11.0)) * stone;
-	vec3 tuft = cells(at / 9.0);
-	float dome = 1.0 - clamp(tuft.x * 1.3, 0.0, 1.0);
-	vec3 moss = mix(vec3(0.035, 0.085, 0.015), vec3(0.24, 0.36, 0.06), dome * (0.5 + tuft.z * 0.7));
-	albedo = mix(albedo, moss, where_moss);
+	if (bank > 0.0) {
+		vec3 earth = mix(vec3(0.115, 0.080, 0.052), vec3(0.265, 0.200, 0.135), smoothstep(0.3, 0.7, fbm(at / 48.0)));
+		earth *= 0.70 + 0.60 * noise(at / 5.0);
+		vec2 big_stone = pebble_at(at / 44.0 + warp * 2.0, 0.34);
+		vec2 small_stone = pebble_at(at / 16.0 + 7.7, 0.45);
+		earth = mix(earth, mix(vec3(0.17, 0.16, 0.15), vec3(0.42, 0.39, 0.34), small_stone.y), smoothstep(0.0, 0.35, small_stone.x));
+		earth = mix(earth, mix(vec3(0.21, 0.20, 0.19), vec3(0.50, 0.47, 0.41), big_stone.y) * (0.8 + 0.4 * grit), smoothstep(0.0, 0.2, big_stone.x));
+		vec3 litter = leaf_at(at / 34.0 + warp * 2.6 + 4.0, 0.42);
+		earth = mix(earth, mix(vec3(0.13, 0.085, 0.045), vec3(0.34, 0.27, 0.16), litter.z) * (1.0 + 0.4 * litter.y), litter.x * (1.0 - step(0.01, big_stone.x)));
+		albedo = mix(albedo, earth, bank);
+	}
+	// Pierres : lichen clair, lignes laissées par l'eau.
+	float stone = smoothstep(0.03, 0.22, rocky);
+	if (stone > 0.0) {
+		vec3 rock = mix(vec3(0.13, 0.130, 0.120), vec3(0.36, 0.34, 0.29), fbm(at / 41.0));
+		rock += vec3(0.13) * step(0.82, noise(at / 4.0));
+		float lichen = smoothstep(0.49, 0.56, fbm(at / 23.0 + warp * 3.0));
+		rock = mix(rock, vec3(0.56, 0.62, 0.50) * (0.8 + 0.3 * noise(at / 3.5)), lichen * 0.85);
+		float line = above + (noise(at / 13.0) - 0.5) * 0.03;
+		rock *= 1.0 - 0.38 * (1.0 - smoothstep(0.02, 0.09, line));
+		rock = mix(rock, vec3(0.55, 0.53, 0.43), 0.30 * exp(-pow((line - 0.085) * 70.0, 2.0)) + 0.18 * exp(-pow((line - 0.16) * 110.0, 2.0)));
+		albedo = mix(albedo, rock, stone);
+	}
+	stone = max(stone, bank);
+	// Mousse sur la pierre, touffes sur la berge : des coussins inégaux.
+	float where_moss = smoothstep(0.50, 0.62, fbm(at / 105.0 + 11.0) + (noise(at / 16.0) - 0.5) * 0.16) * stone;
+	if (where_moss > 0.0) {
+		vec2 tuft = clumps(at);
+		vec3 moss = mix(vec3(0.028, 0.070, 0.016), mix(vec3(0.17, 0.33, 0.07), vec3(0.24, 0.34, 0.11), tuft.y), tuft.x * (0.55 + tuft.y * 0.75));
+		moss *= 0.8 + 0.4 * grit;
+		albedo = mix(albedo, moss, where_moss * smoothstep(0.0, 0.22, tuft.x + where_moss - 0.55));
+	}
 
 	float cavity = clamp(0.55 + (h0 - 12.0) / 34.0, 0.35, 1.1);
 	vec3 col = albedo * (vec3(0.30, 0.38, 0.46) * cavity + vec3(2.15, 1.72, 1.18) * lit);
 
 	// Boue fraîche : elle brille.
-	float gloss = (1.0 - smoothstep(0.0, 0.17, above)) * (1.0 - stone * 0.6);
+	float gloss = (1.0 - smoothstep(0.0, 0.17, above + ragged * 0.2)) * (1.0 - stone * 0.6) * (1.0 - filmy * 0.6);
 	vec3 half_way = normalize(sun + vec3(0.0, 0.0, 1.0));
 	vec3 glossy_n = normalize(n + vec3(0.0, 0.0, 0.6));
 	col += vec3(1.0, 0.90, 0.68) * pow(max(dot(glossy_n, half_way), 0.0), 90.0) * gloss * 1.5 * (1.0 - wet);
@@ -282,17 +378,37 @@ void fragment() {
 
 	if (wet > 0.0) {
 		float deep = clamp(depth / 0.45, 0.0, 1.0);
-		// Le fond se noie dans un voile : la mise au point est sur la cellule.
-		vec3 silt = mix(vec3(0.20, 0.25, 0.17), vec3(0.34, 0.36, 0.24), fbm(at / 90.0 + 2.0)) * (0.7 + 0.6 * fbm(at / 210.0));
-		silt = mix(silt, rock * 1.3, stone);
-		vec3 soft_bed = mix(col, silt, smoothstep(0.02, 0.22, depth) * 0.72);
-		vec3 under = soft_bed * mix(vec3(0.62, 0.92, 0.86), vec3(0.14, 0.40, 0.45), deep);
-		under = mix(under, vec3(0.012, 0.075, 0.085), deep * 0.78);
-		float light = caustic(at / 96.0) * 0.55 + caustic(at / 57.0 + 4.0) * 0.20;
+		// Le fond : ses matières se lisent sur les hauts-fonds, puis l'eau les prend.
+		vec3 floor_col = bed(at, warp, grit);
+		if (stone > 0.0) {
+			floor_col = mix(floor_col, albedo * 1.25, stone);
+		}
+		vec3 soft_bed = mix(col, floor_col * (0.55 + 0.95 * lit + 0.35 * cavity), smoothstep(0.0, 0.07, depth) * 0.88);
+		// Ambre clair au bord, vert d'eau, bleu profond au large.
+		float shade_in = clamp(deep + (noise(at / 120.0) - 0.5) * 0.18, 0.0, 1.0);
+		vec3 tint = mix(vec3(1.02, 1.04, 0.70), vec3(0.58, 0.96, 0.76), smoothstep(0.10, 0.46, shade_in));
+		tint = mix(tint, vec3(0.20, 0.48, 0.68), smoothstep(0.42, 0.96, shade_in));
+		vec3 under = soft_bed * tint;
+		vec3 body_col = mix(vec3(0.030, 0.165, 0.140), vec3(0.014, 0.140, 0.165), smoothstep(0.35, 0.65, shade_in));
+		body_col = mix(body_col, vec3(0.008, 0.070, 0.135), smoothstep(0.65, 1.0, shade_in));
+		under = mix(under, body_col, smoothstep(0.30, 1.0, shade_in) * 0.74);
+		// Au large, le fond se devine encore : rides, débris, cailloux noyés qui s'effacent.
+		float sunk = 1.0 - 0.75 * smoothstep(0.6, 1.7, depth / 0.45);
+		vec2 boulder = pebble_at(at / 46.0 + warp * 2.5 + 11.0, 0.30);
+		float shape_of = dot(floor_col, vec3(0.3, 0.55, 0.15)) - 0.24 + sqrt(boulder.x) * (0.04 + 0.22 * boulder.y)
+				- 0.14 * pebble_at((at + vec2(-7.0, 5.0)) / 46.0 + warp * 2.5 + 11.0, 0.30).x * (1.0 - step(0.01, boulder.x));
+		under = max(under + vec3(0.14, 0.34, 0.33) * shape_of * sunk * smoothstep(0.30, 0.65, shade_in), vec3(0.0));
+		float light = 0.0;
+		float clear = 1.0 - smoothstep(0.30, 0.85, deep);
+		if (clear > 0.0) {
+			vec2 bend = (vec2(noise(at / 71.0 + clock * 0.12), noise(at / 71.0 - clock * 0.10 + 9.0)) - 0.5) * 1.1;
+			light = caustic(at / 108.0, bend) * 0.52 + caustic(at / 47.0 + 4.0, bend * 2.0) * 0.30;
+			light *= clear * (0.25 + 1.5 * smoothstep(0.25, 0.75, noise(at / 155.0 + clock * 0.05)));
+		}
 		// Une crête rassemble la lumière sur le fond, un creux la disperse ; la vase la mange.
 		float murk = clamp(waves.w * (0.55 + 0.9 * fbm(at / 38.0 + vec2(clock * 0.15, 0.0))), 0.0, 1.0);
 		light *= clamp(1.0 + waves.z * 0.35, 0.2, 2.6) * (1.0 - 0.75 * murk);
-		under += vec3(0.55, 0.80, 0.55) * light * (0.42 - 0.34 * deep) * smoothstep(0.0, 0.05, depth);
+		under += mix(vec3(0.68, 0.90, 0.66), vec3(0.45, 0.82, 0.68), smoothstep(0.05, 0.45, deep)) * light * 0.29 * smoothstep(0.0, 0.04, depth);
 		under = mix(under, vec3(0.115, 0.135, 0.085) * (0.8 + 0.5 * fbm(at / 24.0)), murk * 0.70);
 		// Le ciel se mire sur les rides, et le soleil y pétille.
 		vec3 surface = normalize(vec3(-slope * 7.0 - waves.xy * 0.55, 1.0));
@@ -318,8 +434,11 @@ void fragment() {
 	// Dans la vase, le passage laisse un sillon.
 	col *= 1.0 - 0.35 * waves.w * (1.0 - wet);
 	// Ménisque : un filet clair au bord, doublé d'une ombre.
-	col += vec3(0.80, 0.90, 0.70) * exp(-abs(depth - 0.007) * 190.0) * (0.05 + 0.50 * smoothstep(0.35, 0.8, noise(p / 43.0 - clock * 0.5)));
-	col *= 1.0 - 0.28 * exp(-abs(depth + 0.014) * 160.0);
+	// Autour des flaques de vase, il est faible et interrompu.
+	float pool = (1.0 - smoothstep(BANK - 220.0, BANK - 80.0, p.x)) * (1.0 - smoothstep(0.0, 0.1, g.g));
+	float broken = mix(1.0, smoothstep(0.45, 0.72, noise(p / 29.0 + 3.0)) * 0.6, pool);
+	col += vec3(0.80, 0.90, 0.70) * exp(-abs(depth - 0.007) * 190.0) * (0.05 + 0.50 * smoothstep(0.35, 0.8, noise(p / 43.0 - clock * 0.5))) * broken;
+	col *= 1.0 - mix(0.28, 0.14, pool) * exp(-abs(depth + 0.014) * 160.0);
 
 	// La créature : une ombre, vue à travers les rides. Dans la vase, un dos mouillé à peine.
 	float shade = shadow_shape(p + slope * 90.0 + waves.xy * 5.0);
@@ -335,7 +454,7 @@ void fragment() {
 
 	// L'objectif : un soleil jaune sur la berge.
 	float lip = exp(-pow((p.x - BANK + 6.0 + (fbm(p / 60.0) - 0.5) * 70.0) / 34.0, 2.0));
-	col += vec3(1.0, 0.72, 0.16) * lip * (0.20 + 0.09 * sin(clock * 3.0 + p.y / 110.0) + 0.45 * swell) * (1.0 - dawn);
+	col += vec3(1.0, 0.72, 0.16) * lip * (0.33 + 0.09 * sin(clock * 3.0 + p.y / 110.0) + 0.45 * swell) * (1.0 - dawn);
 	col += vec3(0.50, 0.34, 0.12) * swell * smoothstep(700.0, 1800.0, p.x) * (0.34 + 0.06 * sin(clock * 6.0));
 	// Rais rasants et brume d'air au-delà de la berge.
 	float slant = (p.y + p.x * 0.52) / 170.0;
