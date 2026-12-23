@@ -263,15 +263,15 @@ fn playable(before: &Capabilities, after: &Capabilities) -> bool {
 }
 
 /// Rôle de chaque segment dans la marche et le vol, lu sur l'arbre.
-struct Parts {
+pub(crate) struct Parts {
     /// Fait partie d'un membre à voile (aile), bras compris.
-    wing: Vec<bool>,
+    pub wing: Vec<bool>,
     /// Bout de membre porteur.
-    foot: Vec<bool>,
+    pub foot: Vec<bool>,
 }
 
 impl Parts {
-    fn of(segments: &[Segment]) -> Self {
+    pub fn of(segments: &[Segment]) -> Self {
         let sail = |s: &Segment| {
             let kind = s.tissue.veil.map(|v| v.kind);
             s.kind == SegmentKind::Limb

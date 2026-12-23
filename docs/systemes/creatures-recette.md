@@ -64,8 +64,30 @@ La bouche porte moins loin devant l'épaule qu'avant (de 25 à 48 % de moins). P
 | `mouth_size` | 60 à 160 % de l'hérité |
 | `eyes_size` | 60 à 200 % |
 | `eye_pairs` | 1 ou 2 |
+| `shape` | squelette et chair, ci-dessous |
 
-Les choix tiennent en 32 octets (21 réservés pour la suite). Une place hors des lignes de trame est refusée (`RecipeError::OffTrame`). Une taille hors bornes est ramenée. La taille vaut pour tous les yeux hérités. **Choisir la place des yeux remplace tous les yeux hérités par une seule paire** (pédoncules et mât restent, sans yeux). La seconde paire fait 60 % de la première paire écrite et se place à l'opposé. Des choix par défaut rendent le corps hérité, octet pour octet.
+Les choix tiennent en 32 octets (16 réservés pour la suite). Une place hors des lignes de trame est refusée (`RecipeError::OffTrame`). Une taille hors bornes est ramenée. La taille vaut pour tous les yeux hérités. **Choisir la place des yeux remplace tous les yeux hérités par une seule paire** (pédoncules et mât restent, sans yeux). La seconde paire fait 60 % de la première paire écrite et se place à l'opposé. Des choix par défaut rendent le corps hérité, octet pour octet.
+
+### Façonner le squelette et la chair (`shape`)
+
+Code : `crates/creature_mesh/src/shape.rs` (`Shape`, `shaped`). Valeurs provisoires, en entiers, **relatives au corps hérité** : le cran du milieu le laisse tel quel, `None` aussi.
+
+| Octet | Champ | Codes (0 = hérité) | Valeur en % de l'hérité |
+|---|---|---|---|
+| 11 | `size` | 1 petit, 2 moyen, 3 grand | toutes les longueurs : 70, 100, 135 |
+| 12 | `legs` | 1 courtes, 2 moyennes, 3 longues | hauteur des pattes sous la hanche : 65, 100, 140 ; épaisseur : la moitié de l'écart |
+| 13 | `brawn` | 1 fine, 2 moyenne, 3 forte | muscles qui poussent : 70, 100, 140 ; cuisses et hanches : 70, 100, 145 |
+| 14 | `flesh` | 1 sèche, 2 moyenne, 3 ronde | rayon du tronc : 75, 100, 135 ; la tête garde le sien |
+| 15 | `leather` | 1 nu, 2 épais, 3 plaques | cuirasse de 0, 2 ou 4 mm sur le tronc, la queue et le haut des pattes, multipliée par la taille du corps, arrondie en dessous |
+
+- Un code inconnu est refusé (`decode`). La version reste 1 : une sauvegarde d'avant se lit et donne le même corps.
+- Aucune des 1 024 combinaisons n'est refusée, ni fragile, sur les quatre familles ; même nombre d'appuis, pointe > croisière > marche.
+- Les pieds finissent tous sur le même sol. Un corps bas (dalle, chapelet) raccourcit moins ses pattes : la garde au sol reste d'au moins un sixième de sa hauteur (`CLEARANCE_SHARE`).
+- Au-delà de 1 500 kPa sur les os d'appui (`BONE_LOAD_KPA`), ces os épaississent dans la chair.
+- L'ordre des segments ne change pas : une place d'œil ou de bouche choisie avant ou après reste valable. `compose` l'accepte sur les lignes du corps façonné ou du corps hérité.
+- Ailes, rayons et pédoncules hérités suivent la taille, rien d'autre.
+
+Vérifier : `cargo test -p creature_mesh --test trame`. Voir : `cargo run --release -p creature_mesh --example fauna -- trame <dossier>`.
 
 ## Lignes de trame
 
@@ -91,7 +113,10 @@ Changer `IMPLIED_*` déplace les yeux des corps existants.
 
 - Têtes : le chapelet rappelle encore une fourmi (perles et pattes), les yeux de l'éventail un escargot, et un court moignon reste sous les échasses. Rien n'a été vu dans Godot.
 - `samples.rs` (bancs de locomotion) garde des têtes de reptile.
-- Charpente héritée seulement : pas de choix de plan ni de proportions (tranche 2 de la spec 011).
+- Pas encore de choix de queue, d'appuis ni de forme de jambes (D2 à D4 de [trame-squelette-dabord](trame-squelette-dabord.md)).
+- Le cuir se pèse et ralentit, mais ne se voit pas : le maillage ignore `armor_mm`.
+- Le pont (`TrameSim.choices`, `choice_bytes`) ne porte pas encore `shape` : ces octets se perdent s'ils passent par le dictionnaire.
+- L'éventail, grand, à longues pattes ou cuirassé, ne bat plus des ailes : il plane.
 - La forme de la bouche ne change pas avec le régime.
 - Le shader de peau dessine encore la fente jusqu'au museau : une bouche basse n'est pas rendue (noté au tableau, non revérifié dans le shader).
 - L'écran de l'éditeur est porté par la direction Jeu.

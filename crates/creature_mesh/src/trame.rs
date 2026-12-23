@@ -1,9 +1,10 @@
 //! La Trame (spec 011) : ce que le joueur choisit pour sa première créature, et le corps qui en
 //! sort. Fonction pure : même cellule, mêmes choix, même recette, octet pour octet.
 //!
-//! Tranche 1 : régime, bouche, yeux, sur la charpente héritée.
+//! Le squelette et la chair ([`crate::shape`]), puis le régime, la bouche et les yeux.
 
 use crate::families;
+use crate::shape::{shaped, Brawn, Flesh, Leather, Legs, Shape, Size};
 use creature_core::cell::CellRecipe;
 use creature_core::part::{worn, Spot, PART_SIZE_RANGE, UNDER};
 use creature_core::trame::seat;
@@ -37,6 +38,8 @@ pub struct TrameChoices {
     pub eyes_size: u8,
     /// 1 ou 2.
     pub eye_pairs: u8,
+    /// Proportions du squelette et de la chair.
+    pub shape: Shape,
 }
 
 impl Default for TrameChoices {
@@ -48,6 +51,7 @@ impl Default for TrameChoices {
             eyes: None,
             eyes_size: 100,
             eye_pairs: 1,
+            shape: Shape::default(),
         }
     }
 }
@@ -57,8 +61,10 @@ impl TrameChoices {
     /// version u8 | régime u8 (0 = aucun)
     /// | bouche : segment u8 (255 = d'office), attache u8, angle u8, taille u8
     /// | yeux : segment u8 (255 = d'office), attache u8, angle u8, taille u8, paires u8
-    /// | 21 octets à zéro, pour le plan et les proportions de la tranche 2
+    /// | corps u8 | pattes u8 | muscles u8 | corpulence u8 | cuir u8 (0 = hérité)
+    /// | 16 octets à zéro
     /// ```
+    /// Un choix à 0 laisse les octets d'avant lui tels qu'ils ont toujours été écrits.
     pub fn encode(&self) -> [u8; CHOICES_BYTES] {
         let place =
             |p: Option<Place>| p.map_or([NO_PLACE, 0, 0], |p| [p.segment, p.attach, p.angle]);
@@ -78,6 +84,14 @@ impl TrameChoices {
             self.eyes_size,
             self.eye_pairs,
         ]);
+        let shape = &self.shape;
+        out[11..16].copy_from_slice(&[
+            shape.size.map_or(0, Size::code),
+            shape.legs.map_or(0, Legs::code),
+            shape.brawn.map_or(0, Brawn::code),
+            shape.flesh.map_or(0, Flesh::code),
+            shape.leather.map_or(0, Leather::code),
+        ]);
         out
     }
 
@@ -85,7 +99,8 @@ impl TrameChoices {
     /// places se vérifient dans [`compose`], contre le corps.
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         let bytes: &[u8; CHOICES_BYTES] = bytes.try_into().ok()?;
-        let [_, diet, m0, m1, m2, mouth_size, e0, e1, e2, eyes_size, eye_pairs, ..] = *bytes;
+        let [_, diet, m0, m1, m2, mouth_size, e0, e1, e2, eyes_size, eye_pairs, size, legs, brawn, flesh, leather, ..] =
+            *bytes;
         let place = |[segment, attach, angle]: [u8; 3]| {
             (segment != NO_PLACE).then_some(Place {
                 segment,
@@ -94,15 +109,19 @@ impl TrameChoices {
             })
         };
         let choices = Self {
-            diet: match diet {
-                0 => None,
-                code => Some(Diet::from_code(code)?),
-            },
+            diet: chosen(diet, Diet::from_code)?,
             mouth: place([m0, m1, m2]),
             mouth_size,
             eyes: place([e0, e1, e2]),
             eyes_size,
             eye_pairs,
+            shape: Shape {
+                size: chosen(size, Size::from_code)?,
+                legs: chosen(legs, Legs::from_code)?,
+                brawn: chosen(brawn, Brawn::from_code)?,
+                flesh: chosen(flesh, Flesh::from_code)?,
+                leather: chosen(leather, Leather::from_code)?,
+            },
         };
         let within = |v: u8, (low, high): (u8, u8)| (low..=high).contains(&v);
         let sound = within(mouth_size, MOUTH_SIZE_PC)
@@ -113,12 +132,24 @@ impl TrameChoices {
     }
 }
 
+/// 0 : pas de choix. `None` : un code inconnu.
+fn chosen<T>(code: u8, from_code: impl Fn(u8) -> Option<T>) -> Option<Option<T>> {
+    match code {
+        0 => Some(None),
+        code => from_code(code).map(Some),
+    }
+}
+
 /// Le corps de cette cellule, avec ces choix. Une place qui n'est sur aucune ligne de trame faite
 /// pour la pièce est refusée ([`RecipeError::OffTrame`]) ; une taille hors bornes y est ramenée.
+///
+/// Une place se lit sur les lignes du corps façonné ou sur celles du corps hérité : choisie avant
+/// de changer le squelette, elle reste valable après.
 pub fn compose(cell: &CellRecipe, choices: &TrameChoices) -> Result<Recipe, RecipeError> {
-    let (_, body) = families::heir(cell)?;
+    let (_, heir) = families::heir(cell)?;
+    let body = shaped(&heir, &choices.shape)?;
     let seated = |kind, place: Option<Place>| match place {
-        Some(place) => seat(&body, kind, place)
+        Some(place) => (seat(&body, kind, place).or_else(|| seat(&heir, kind, place)))
             .map(Some)
             .ok_or(RecipeError::OffTrame { kind }),
         None => Ok(None),

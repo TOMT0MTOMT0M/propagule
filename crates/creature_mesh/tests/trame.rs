@@ -1,10 +1,13 @@
 use creature_core::cell::{presets, random_cell, CellRecipe};
 use creature_core::{
-    decode, encode, trame_lines, Capabilities, Diet, Layout, LineKind, PartKind, Place, Recipe,
-    RecipeError, Senses,
+    decode, encode, trame_lines, Body, Capabilities, Diet, Layout, LineKind, PartKind, Place,
+    Recipe, RecipeError, Senses,
 };
 use creature_mesh::trame::CHOICES_BYTES;
-use creature_mesh::{build, compose, dress, families, Pattern, Quality, TrameChoices};
+use creature_mesh::{
+    build, compose, dress, families, Brawn, Flesh, Leather, Legs, Pattern, Quality, Shape, Size,
+    TrameChoices,
+};
 
 fn cells() -> impl Iterator<Item = CellRecipe> {
     std::iter::once(presets::player()).chain((0..12).map(random_cell))
@@ -99,7 +102,19 @@ fn choices_change_the_senses_and_the_recipe_is_enough() {
 fn malformed_choices_are_refused() {
     let good = TrameChoices::default().encode();
     let last = CHOICES_BYTES - 1;
-    for (at, value) in [(0, 2), (1, 9), (3, 1), (5, 10), (10, 3), (last, 1)] {
+    let shape = [
+        (11, 4),
+        (12, 4),
+        (13, 4),
+        (14, 4),
+        (15, 4),
+        (16, 1),
+        (11, 255),
+    ];
+    for (at, value) in [(0, 2), (1, 9), (3, 1), (5, 10), (10, 3), (last, 1)]
+        .into_iter()
+        .chain(shape)
+    {
         let mut bad = good;
         bad[at] = value;
         assert_eq!(TrameChoices::decode(&bad), None, "byte {at}");
@@ -203,5 +218,214 @@ fn starters_have_no_snout() {
         }
         let senses = Capabilities::of(&body).senses;
         assert!(senses.field_deg >= 180 && senses.mouth_reach_mm > 0);
+    }
+}
+
+/// Une cellule étirée, comme le hasard n'en donne presque jamais : elle mène au chapelet.
+fn slender() -> CellRecipe {
+    let half = [
+        255, 250, 236, 215, 190, 165, 144, 130, 126, 130, 144, 165, 190, 215, 236, 250, 255,
+    ];
+    let rim = std::array::from_fn(|i: usize| half[i.min(32 - i)]);
+    CellRecipe::new(rim, presets::player().organelles().to_vec()).unwrap()
+}
+
+/// `count` cellules au plus par famille, dans l'ordre des familles.
+fn cells_by_family(count: usize) -> Vec<CellRecipe> {
+    let mut found = vec![Vec::new(); 4];
+    for cell in cells().chain((12..60).map(random_cell)).chain([slender()]) {
+        let family = families::heir(&cell).unwrap().0;
+        if found[family].len() < count {
+            found[family].push(cell);
+        }
+    }
+    assert!(found.iter().all(|own| !own.is_empty()));
+    found.concat()
+}
+
+fn with(shape: Shape) -> TrameChoices {
+    TrameChoices {
+        shape,
+        ..Default::default()
+    }
+}
+
+/// Hérité, puis chaque cran.
+fn notches<T: Copy>(all: &[T]) -> Vec<Option<T>> {
+    std::iter::once(None)
+        .chain(all.iter().copied().map(Some))
+        .collect()
+}
+
+fn every_shape() -> Vec<Shape> {
+    let mut shapes = Vec::new();
+    for size in notches(Size::ALL) {
+        for legs in notches(Legs::ALL) {
+            for brawn in notches(Brawn::ALL) {
+                for flesh in notches(Flesh::ALL) {
+                    for leather in notches(Leather::ALL) {
+                        shapes.push(Shape {
+                            size,
+                            legs,
+                            brawn,
+                            flesh,
+                            leather,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    shapes
+}
+
+/// Une sauvegarde d'avant les choix de squelette, octet pour octet.
+#[test]
+fn old_saves_keep_their_body() {
+    let mut old = [0; CHOICES_BYTES];
+    old[..11].copy_from_slice(&[1, 2, 255, 0, 0, 120, 255, 0, 0, 100, 1]);
+    let choices = TrameChoices::decode(&old).unwrap();
+    assert_eq!(choices.shape, Shape::default());
+    assert_eq!(choices.encode(), old);
+    for cell in cells_by_family(1) {
+        let heir = families::heir(&cell).unwrap().1;
+        assert_eq!(
+            compose(&cell, &choices).unwrap().segments(),
+            heir.segments()
+        );
+    }
+}
+
+#[test]
+fn shapes_survive_their_encoding() {
+    for shape in every_shape() {
+        let bytes = with(shape).encode();
+        assert_eq!(TrameChoices::decode(&bytes), Some(with(shape)));
+        assert_eq!(bytes[16..], [0; CHOICES_BYTES - 16]);
+    }
+}
+
+#[test]
+fn every_shape_makes_a_body_that_runs() {
+    let shapes = every_shape();
+    for (i, cell) in cells_by_family(3).iter().enumerate() {
+        let heir = families::heir(cell).unwrap().1;
+        let legs = Capabilities::of(&heir).ground.legs;
+        // Toutes les combinaisons sur la première cellule de chaque famille, une partie ensuite.
+        let step = if i % 3 == 0 { 1 } else { 13 };
+        for shape in shapes.iter().step_by(step) {
+            let body = compose(cell, &with(*shape)).unwrap();
+            assert_eq!(body, compose(cell, &with(*shape)).unwrap());
+            let g = Capabilities::of(&body).ground;
+            let told = format!("cell {i} {shape:?} {g:?}");
+            assert!(!g.fragile && g.legs == legs, "{told}");
+            assert!(g.sprint_mm_s > g.cruise_mm_s, "{told}");
+            assert!(g.cruise_mm_s > g.walk_mm_s, "{told}");
+            // Mêmes os dans le même ordre : les places des pièces ne bougent pas.
+            assert_eq!(body.segments().len(), heir.segments().len());
+            for (new, old) in body.segments().iter().zip(heir.segments()) {
+                assert_eq!((new.parent, new.kind), (old.parent, old.kind), "{told}");
+                assert_eq!((new.attach, new.direction), (old.attach, old.direction));
+                assert_eq!(new.tissue.veil.is_some(), old.tissue.veil.is_some());
+            }
+            for (new, old) in body.parts().iter().zip(heir.parts()) {
+                assert_eq!((new.kind, new.place), (old.kind, old.place), "{told}");
+            }
+        }
+    }
+}
+
+#[test]
+fn each_choice_moves_its_own_measure() {
+    let shape = Shape::default();
+    for (i, cell) in cells_by_family(2).iter().enumerate() {
+        let of = |shape| Body::of(&compose(cell, &with(shape)).unwrap());
+        let rises = |name: &str, shapes: [Shape; 3], measure: &dyn Fn(&Body) -> u64| {
+            let [low, middle, high] = shapes.map(|s| measure(&of(s)));
+            let told = format!("cell {i} {name}: {low} {middle} {high}");
+            assert!(low < middle && middle < high, "{told}");
+            assert_eq!(middle, measure(&of(shape)), "{told}");
+        };
+        let sizes = [0, 1, 2].map(|k| Shape {
+            size: Some(Size::ALL[k]),
+            ..shape
+        });
+        rises("mass", sizes, &|b| b.mass_g);
+        rises("leg", sizes, &|b| b.leg_length_mm);
+        let legs = [0, 1, 2].map(|k| Shape {
+            legs: Some(Legs::ALL[k]),
+            ..shape
+        });
+        rises("leg", legs, &|b| b.leg_length_mm);
+        let brawn = [0, 1, 2].map(|k| Shape {
+            brawn: Some(Brawn::ALL[k]),
+            ..shape
+        });
+        rises("stance muscle", brawn, &|b| b.stance.mass_mg);
+        rises("jump", brawn, &|b| {
+            Capabilities::from_body(b).jump.height_mm
+        });
+        let flesh = [0, 1, 2].map(|k| Shape {
+            flesh: Some(Flesh::ALL[k]),
+            ..shape
+        });
+        rises("mass", flesh, &|b| b.mass_g);
+        rises("girth", flesh, &|b| b.girth_mm);
+        let armor = [0, 1, 2].map(|k| {
+            let leather = Some(Leather::ALL[k]);
+            of(Shape { leather, ..shape }).armor_g
+        });
+        assert!(armor[0] == 0 && armor[1] > 0 && armor[1] < armor[2]);
+    }
+}
+
+/// Une place choisie avant ou après le squelette est acceptée, et les sens suivent.
+#[test]
+fn chosen_places_outlive_the_shape() {
+    for cell in cells_by_family(1) {
+        let heir = families::heir(&cell).unwrap().1;
+        for shape in every_shape().into_iter().step_by(37) {
+            let body = compose(&cell, &with(shape)).unwrap();
+            for lines_of in [&heir, &body] {
+                for along_pm in [0, 1_000] {
+                    let choices = TrameChoices {
+                        eyes: Some(on(lines_of, LineKind::Flank, along_pm)),
+                        mouth: Some(on(lines_of, LineKind::Ventral, along_pm)),
+                        ..with(shape)
+                    };
+                    let made = compose(&cell, &choices).unwrap();
+                    let senses = Capabilities::of(&made).senses;
+                    assert!(senses.field_deg > 0 && senses.mouth_reach_mm > 0);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn shaped_bodies_have_a_skin() {
+    let extremes = [
+        Shape {
+            size: Some(Size::Small),
+            legs: Some(Legs::Short),
+            brawn: Some(Brawn::Lean),
+            flesh: Some(Flesh::Dry),
+            leather: Some(Leather::Bare),
+        },
+        Shape {
+            size: Some(Size::Large),
+            legs: Some(Legs::Long),
+            brawn: Some(Brawn::Strong),
+            flesh: Some(Flesh::Round),
+            leather: Some(Leather::Plated),
+        },
+    ];
+    for cell in cells_by_family(1) {
+        for shape in extremes {
+            let body = compose(&cell, &with(shape)).unwrap();
+            let mesh = build(&body, Quality::Preview).unwrap();
+            assert!(mesh.triangle_count() > 0);
+            assert!(mesh.positions.iter().all(|p| p.is_finite()));
+        }
     }
 }

@@ -3,20 +3,24 @@
 //! `cargo run --release -p creature_mesh --example fauna -- <graine> [dossier]`
 //! `cargo run --release -p creature_mesh --example fauna -- planche <graine> <dossier>`
 //! `cargo run --release -p creature_mesh --example fauna -- familles <dossier>`
+//! `cargo run --release -p creature_mesh --example fauna -- trame <dossier>`
 //!
 //! Avec un dossier, chaque corps y est écrit en OBJ, voiles et yeux compris (groupe `eyes`).
 //! `planche` : trois chasseurs de chaque genre, six espèces de traits proches, et le corps volant
 //! du joueur. `familles` : le corps de départ de chaque famille et les trois chasseurs fixes, avec
-//! toutes leurs capacités. Sans argument : taux de
+//! toutes leurs capacités. `trame` : les corps façonnés de l'éditeur, par famille. Sans argument : taux de
 //! rejet et couverture des motifs de robe.
 
-use creature_core::cell::{presets, random_cell};
+use creature_core::cell::{presets, random_cell, CellRecipe};
 use creature_core::{Capabilities, Recipe, SplitMix64};
 use creature_mesh::fauna::{
     hide, hunter_drawn, species_drawn, HunterKind, Silhouette, SpeciesTraits, TRIES,
 };
 use creature_mesh::samples::{rebuilt, Build};
-use creature_mesh::{build, dress, families, veil, Pattern, Quality};
+use creature_mesh::{
+    build, compose, dress, families, veil, Brawn, Flesh, Leather, Legs, Pattern, Quality, Shape,
+    Size, TrameChoices,
+};
 use std::error::Error;
 use std::f32::consts::{PI, TAU};
 use std::fmt::Write;
@@ -48,6 +52,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             return Err("familles <dossier>".into());
         };
         return starters(Path::new(folder));
+    }
+    if seed == "trame" {
+        let [_, folder] = &args[..] else {
+            return Err("trame <dossier>".into());
+        };
+        return trame(Path::new(folder));
     }
     if seed == "planche" {
         let [_, seed, folder] = &args[..] else {
@@ -95,6 +105,119 @@ fn board(seed: u64, folder: &Path) -> Result<(), Box<dyn Error>> {
     }
     let (_, player) = families::heir(&presets::player())?;
     show("Joueur", &player, 0, Some(folder))
+}
+
+/// Une cellule étirée, comme le hasard n'en donne presque jamais : elle mène au chapelet.
+fn slender() -> CellRecipe {
+    let half = [
+        255, 250, 236, 215, 190, 165, 144, 130, 126, 130, 144, 165, 190, 215, 236, 250, 255,
+    ];
+    let rim = std::array::from_fn(|i: usize| half[i.min(32 - i)]);
+    CellRecipe::new(rim, presets::player().organelles().to_vec()).expect("valid cell")
+}
+
+/// Une cellule dont l'héritière est de cette famille.
+fn cell_of(wanted: usize) -> Option<CellRecipe> {
+    let cells = std::iter::once(presets::player()).chain((0..2_000).map(random_cell));
+    let mut cells = cells
+        .chain([slender()])
+        .filter(|c| families::heir(c).is_ok_and(|(f, _)| f == wanted));
+    cells.next()
+}
+
+/// Les corps façonnés de la Trame, pour une planche par famille.
+fn trame(folder: &Path) -> Result<(), Box<dyn Error>> {
+    let shape = Shape::default();
+    let shapes = [
+        ("herite", shape),
+        (
+            "petit",
+            Shape {
+                size: Some(Size::Small),
+                ..shape
+            },
+        ),
+        (
+            "grand",
+            Shape {
+                size: Some(Size::Large),
+                ..shape
+            },
+        ),
+        (
+            "courtes",
+            Shape {
+                legs: Some(Legs::Short),
+                ..shape
+            },
+        ),
+        (
+            "longues",
+            Shape {
+                legs: Some(Legs::Long),
+                ..shape
+            },
+        ),
+        (
+            "sec",
+            Shape {
+                flesh: Some(Flesh::Dry),
+                ..shape
+            },
+        ),
+        (
+            "rond",
+            Shape {
+                flesh: Some(Flesh::Round),
+                ..shape
+            },
+        ),
+        (
+            "fine",
+            Shape {
+                brawn: Some(Brawn::Lean),
+                ..shape
+            },
+        ),
+        (
+            "forte",
+            Shape {
+                brawn: Some(Brawn::Strong),
+                ..shape
+            },
+        ),
+        (
+            "plaques",
+            Shape {
+                leather: Some(Leather::Plated),
+                ..shape
+            },
+        ),
+    ];
+    for (family, name) in ["eventail", "dalle", "echasses", "chapelet"]
+        .iter()
+        .enumerate()
+    {
+        let Some(cell) = cell_of(family) else {
+            println!("{name} : aucune cellule tirée n'y mène");
+            continue;
+        };
+        for (label, shape) in shapes {
+            let choices = TrameChoices {
+                shape,
+                ..Default::default()
+            };
+            let body = compose(&cell, &choices)?;
+            show(&format!("{name}-{label}"), &body, 0, Some(folder))?;
+            let c = Capabilities::of(&body);
+            let g = c.ground;
+            println!(
+                "    patte {} mm, marche {}, croisière {}, pointe {} mm/s",
+                g.leg_length_mm, g.walk_mm_s, g.cruise_mm_s, g.sprint_mm_s
+            );
+        }
+    }
+    Ok(())
 }
 
 fn starters(folder: &Path) -> Result<(), Box<dyn Error>> {

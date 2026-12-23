@@ -84,6 +84,7 @@ impl Fields {
             eyes: place(self.eyes)?,
             eyes_size: byte(self.eyes_size)?,
             eye_pairs: byte(self.eye_pairs)?,
+            ..TrameChoices::default()
         };
         let bytes = choices.encode();
         TrameChoices::decode(&bytes).map(|_| bytes)
