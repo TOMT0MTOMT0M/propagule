@@ -217,3 +217,9 @@ Les lignes 66 et 70 sont des demandes de Tom ; les autres sont les choix faits p
 | # | Question | Décision | Statut |
 |---|---|---|---|
 | 106 | Quelle taille pour le monde d'un tenant ? | Toute la Terre de l'an 6200, celle du globe, condensée à 64 × 32 km : tour du monde en 2 h 40 de course, un biome en 5 à 15 min. L'échelle 1 demanderait 70 jours ; une région vraie n'aurait qu'un ou deux biomes. Les dix lieux deviennent des régions à leur vraie place. Planchers d'arbres, de recoins et d'abris par biome. Détail : [spec 017](../specs/017-monde-ouvert.md). | provisoire, à valider par Tom |
+
+## Espèces du monde (23/12/2026, direction créatures)
+
+| # | Question | Décision | Statut |
+|---|---|---|---|
+| 107 | Combien d'espèces, et comment lit-on leur danger ? | 40 espèces au plus sur la planète, 8 chargées à la fois, tirées du même système que la créature jouée. Cinq niveaux, de −2 à +2 autour du joueur, lisibles dans le corps (taille, armes, organes, posture) et jamais affichés en chiffre. Une espèce dont la peau n'est pas prête n'apparaît pas. Spec 018. | provisoire ; nombres à mesurer (lot E1) |
