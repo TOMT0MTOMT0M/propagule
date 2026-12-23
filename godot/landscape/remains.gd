@@ -42,6 +42,7 @@ var _waists := {}
 func material(layer: int, tiles: float, moss: float, stains: float, bury: float, relief: float) -> ShaderMaterial:
 	var out := ShaderMaterial.new()
 	out.shader = SOLID
+	out.render_priority = 1  # après l'herbe, avant le sol (voir `ground.gd`, `_material`)
 	_ground.bind(out)
 	out.set_shader_parameter("layers", _layers)
 	out.set_shader_parameter("layer_detail", _detail)
