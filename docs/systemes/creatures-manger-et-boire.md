@@ -65,3 +65,5 @@ Spec 015, lot 3. Références : `docs/references/manger-et-boire.md`. La pose (b
 ## Film
 
 `--cut=meal` de `locomotion/film.tscn` : quadrupède, échasses et dalle mangent puis boivent ; puis le quadrupède recule vers une cible sous lui et renonce à une cible trop haute. Lignes `MESURE` du journal : genou, cheville, segments, glissement, pas, organes de la tête.
+- Pousser le stick interrompt le repas. Interrompu à la descente : la bouche bouge de 3 cm par image au plus (5 cm en marchant sans repas). Pas mesuré pendant la mastication.
+- Le tubercule pend sous le menton plus qu'il n'est serré entre les mâchoires.
