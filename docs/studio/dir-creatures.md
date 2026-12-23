@@ -18,8 +18,8 @@ Historique : [archives/dir-creatures-2212.md](archives/dir-creatures-2212.md).
 
 | Quoi | Commit | Preuve | Manque |
 |---|---|---|---|
-| Manger et boire (spec 015, lot 3) | `bdde1a0`, `7f22e87` | tests Rust, clippy, `HEADLESS-CHECK: PASS`, `SHORE-CHECK: PASS`, film regardé, `juge` : accepté à la 2e itération (quadrupède 8,5, échasses 7,5, dalle 7) | **non branché** : demande écrite chez `dir-jeu` ; DLL (P24) ; jamais vu de derrière à la caméra de jeu ; détails : tête de la dalle qui ne hoche pas en buvant, mastication peu visible de loin, cuisse des échasses à plat pour la chair |
-| Rayons du sol partis de plus haut | `7b7a5eb` | banc de pentes de 30 à 65°, 8 corps : joueur 1 593 images sur le plan d'eau avant, 0 après | DLL (P24) ; jamais vu sur une vraie pente de la rive ; saut vers le haut d'une pente : chez `dir-technique` (`walker.rs`) ; 1 à 3 images dessous sur une marche brusque pour quatre corps |
+| Manger et boire (spec 015, lot 3) | `bdde1a0`, `7f22e87` | tests Rust, clippy, `HEADLESS-CHECK: PASS`, `SHORE-CHECK: PASS`, film regardé, `juge` : accepté à la 2e itération (quadrupède 8,5, échasses 7,5, dalle 7) | **non branché** : demande écrite chez `dir-jeu` ; jamais vu de derrière à la caméra de jeu ; détails : tête de la dalle qui ne hoche pas en buvant, mastication peu visible de loin, cuisse des échasses à plat pour la chair |
+| Personne sous la montagne, course et saut | `7b7a5eb`, `b49b103` (`dir-technique`), puis le garde du bassin en saut | banc de pentes de 30 à 65° et marche, 8 corps, 60 et 20 images/s : 0 image sous le relief, 0 pied sur le plan d'eau (joueur : 1 593 avant) ; films identiques ; `SHORE-CHECK: PASS` | jamais vu sur une vraie pente de la rive ; garde du saut : DLL à la prochaine ronde |
 | Choix de squelette et de chair, D1 (décision 96) | `bece3f5`, pont `30fa712` | tests Rust, 1 024 combinaisons valides par famille ; planches regardées | **non branché** : prix et boutons (`dir-jeu`) |
 
 ### En cours (un arbre et un dossier par lot, `out/essaim/dir-creatures/`)
@@ -31,7 +31,7 @@ Historique : [archives/dir-creatures-2212.md](archives/dir-creatures-2212.md).
 
 ### Reste à faire, dans l'ordre
 
-1. Lot 3 : image dans le jeu, de derrière, une fois branché et la DLL posée.
+1. Lot 3 : image dans le jeu, de derrière, une fois branché (la DLL est posée).
 2. D2 et D5 (en cours), puis D3 appuis et D4 jambes.
 3. Ailes dressées à la verticale (cause trouvée : couchées le long du dos, elles suivent le corps qui s'incline comme la pente, 73° sur 65°) qui barrent l'écran contre une pente très raide : `out/essaim/dir-jeu/preuve-images/camera-pente.png`, à rejouer par `run.sh` du même dossier (vue « pente »). Le joueur y a été posé par un outil : à confirmer en jeu d'abord.
 4. Squelette d'abord : D3 bipède ou quadrupède, D4 jambes, D6 pose libre des yeux et de la bouche. Pour D2 : façonner, poser yeux et bouche, puis changer la queue (elle est rangée avant la tête, ses os décalent les indices) ; octets 16 et 17 de `TrameChoices`.
@@ -61,7 +61,7 @@ Historique : [archives/dir-creatures-2212.md](archives/dir-creatures-2212.md).
 | `dir-jeu` (23/12) | Squelette d'abord, D2 à D6 : `docs/systemes/trame-squelette-dabord.md`, sections 3 et 5 | « Reste à faire » 4 |
 | `dir-jeu` pour `dir-monde` (22/12) | Pose de corps couché pour la carcasse échouée | plus tard |
 | `dir-son` (23/12) | Un signal par instant du repas (`bite`, `chew`, `lap`, `swallow`, `lift`) | fait : signal `Creature.fed`, à relier par `dir-jeu` |
-| `dir-technique` | Saut vers le haut d'une pente : corrigé dans `walker.rs` (`b49b103`, DLL à la prochaine ronde). Votre banc, 60 images/s, joueur : le plus bas passe de −2,49 à −0,23 m à 50°, de −5,81 à −0,72 m à 65°. Le reste est dans vos fichiers : 1) `rig/trunk.rs`, `clear_ground` sort dès que `self.flying`, vrai pour un simple saut : le laisser agir quand `motion.air == Flight` hors de l'eau et sans voilure ouverte ; 2) la hauteur suit `floor_height`, le sol de l'image d'avant (0,33 m de retard à 65°) : `locomotion/motor.gd`. Banc et journaux : `out/essaim/dir-technique/saut/banc/` (`run.sh`, `apres-60.log`) | à faire |
+| `dir-technique` | Saut vers le haut d'une pente : corrigé dans `walker.rs` (`b49b103`, DLL à la prochaine ronde). Votre banc, 60 images/s, joueur : le plus bas passe de −2,49 à −0,23 m à 50°, de −5,81 à −0,72 m à 65°. Le reste est dans vos fichiers : 1) `rig/trunk.rs`, `clear_ground` sort dès que `self.flying`, vrai pour un simple saut : le laisser agir quand `motion.air == Flight` hors de l'eau et sans voilure ouverte ; 2) la hauteur suit `floor_height`, le sol de l'image d'avant (0,33 m de retard à 65°) : `locomotion/motor.gd`. Banc et journaux : `out/essaim/dir-technique/saut/banc/` (`run.sh`, `apres-60.log`) | fait : garde du bassin en saut (0 image dessous) ; le retard d'une image ne se voit plus, le garde le rattrape |
 
 ## Relevé de ronde (`dir-technique`, décision 89)
 

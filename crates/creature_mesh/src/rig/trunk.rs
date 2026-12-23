@@ -266,9 +266,10 @@ impl Rig {
     }
 
     /// Le bassin ne passe jamais sous le relief : lancé dans une pente raide ou contre une marche,
-    /// le corps suit ses pieds avec un temps de retard.
-    pub(super) fn clear_ground(&mut self, plan: &BodyPlan, ground: &mut Ground) {
-        if self.flying {
+    /// le corps suit ses pieds avec un temps de retard. Un saut aussi peut rencontrer la pente ; ni la
+    /// nage ni le vol ailé.
+    pub(super) fn clear_ground(&mut self, plan: &BodyPlan, motion: &Motion, ground: &mut Ground) {
+        if motion.afloat() || motion.flying {
             return;
         }
         let hips = self.pose[plan.trunk[0]].origin;

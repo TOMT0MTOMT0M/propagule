@@ -542,7 +542,7 @@ func advance(motor: Motor, delta: float) -> void:
 	_advance_supports(motor, delta)
 	Clock.mark(&"rig.supports")
 	_pose_spine(motor)
-	_clear_ground()
+	_clear_ground(motor)
 	_relieve(motor, walking, delta)
 	Clock.mark(&"rig.spine")
 	# La tête avant les pattes : pour porter la bouche à sa cible, le tronc peut encore descendre.
@@ -1418,9 +1418,10 @@ func _pose_spine(motor: Motor) -> void:
 
 
 ## Le bassin ne passe jamais sous le relief : lancé dans une pente raide ou contre une marche, le
-## corps suit ses pieds avec un temps de retard.
-func _clear_ground() -> void:
-	if _flying:
+## corps suit ses pieds avec un temps de retard. Un saut aussi peut rencontrer la pente ; ni la nage
+## ni le vol ailé.
+func _clear_ground(motor: Motor) -> void:
+	if motor.swimming or motor.under or motor.flying:
 		return
 	var hips := pose[plan.trunk[0]].origin
 	var under := Foot.new()
