@@ -430,7 +430,7 @@ Que des fonctions static.
 
 Une **place** est `{segment, attach, angle}` : à renvoyer telle quelle. Son `segment` se compte sur le corps **d'avant la queue choisie**. 255 : un os de la queue choisie ; `choice_bytes` refuse cette place, elle ne se renvoie pas.
 
-Les **choix** : `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `mouth` et `eyes` (place ; vide : d'office), `mouth_size`, `eyes_size` (% de l'hérité), `eye_pairs` ; squelette et chair : `size`, `legs`, `brawn`, `flesh`, `leather` (0 hérité, 1 à 3 du moins au plus). Clé absente : corps hérité. `price` et `upkeep` ignorent encore ces cinq dernières clés (règle à écrire dans `core_sim`, `dir-jeu`). La queue : `tail` (0 héritée, 1 aucune, 2 courte, 3 longue) et `tail_set`, son port (0 hérité, 1 basse, 2 droite, 3 dressée ; refusé avec « aucune », et « basse » pourrait l'être sur un corps trop bas, cas jamais rencontré dans les tests) ; `price` et `upkeep` les ignorent aussi.
+Les **choix** : `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `mouth` et `eyes` (place ; vide : d'office), `mouth_size`, `eyes_size` (% de l'hérité), `eye_pairs` ; squelette et chair : `size`, `legs`, `brawn`, `flesh`, `leather` (0 hérité, 1 à 3 du moins au plus). Clé absente : corps hérité. `price` et `upkeep` comptent ces cinq dernières clés (décision 105 ; un code inconnu rend -1). La queue : `tail` (0 héritée, 1 aucune, 2 courte, 3 longue) et `tail_set`, son port (0 hérité, 1 basse, 2 droite, 3 dressée ; refusé avec « aucune », et « basse » pourrait l'être sur un corps trop bas, cas jamais rencontré dans les tests) ; `price` et `upkeep` ignorent la queue.
 
 | Fonction | Rend | En cas de refus |
 |---|---|---|

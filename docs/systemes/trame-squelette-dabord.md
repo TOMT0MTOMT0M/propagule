@@ -120,7 +120,7 @@ Sortie : « Inspirer » tenu 3 s. La construction ne rejoue pas : le corps prend
 | Queue, port | chaîne d'os `Draft::tail` (longueur, nombre, `rise`) | transformation d'un corps existant : `dir-creatures` |
 | Appuis | `samples::biped` existe, mais comme plan à part ; `heir` n'en a aucun | transformation et équilibre : `dir-creatures` |
 | Os seuls, vite | `BodyBuild` attend la peau entière (`setup` appelle `grow_skin`) | mode « os seuls » sans peau : `dir-creatures` |
-| Prix des choix neufs | `core_sim::trame::{Frame, framed_price, framed_upkeep}` | les appeler dans le pont : `dir-technique` |
+| Prix des choix neufs | `core_sim::trame::{Frame, framed_price, framed_upkeep}` | rien (appelés par le pont) |
 
 ### Demandes à `dir-creatures`
 

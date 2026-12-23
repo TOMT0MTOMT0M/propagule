@@ -8,7 +8,7 @@
 //! dictionnaire de `PropaguleBridge.cell_life()`, à garder après la fermeture de la cellule.
 
 use core_sim::sites::site_number;
-use core_sim::trame::{self, CellLife, Choices, Gift, Leanings};
+use core_sim::trame::{self, CellLife, Choices, Frame, Gift, Leanings};
 use creature_core::part::{worn, Spot};
 use creature_core::{
     cell, encode, trame_lines, Capabilities, Diet, Layout, LineKind, PartKind, Place, Recipe,
@@ -249,6 +249,12 @@ fn choices_in(dict: &VarDictionary) -> Option<Choices> {
     )
 }
 
+/// Le squelette et la chair du même dictionnaire ; `None` si un code est inconnu.
+fn frame_in(dict: &VarDictionary) -> Option<Frame> {
+    let codes = Fields::read(dict)?.shape;
+    Frame::from_codes(codes.map(|c| u8::try_from(c).unwrap_or(u8::MAX)))
+}
+
 /// Rang du lieu d'après sa clé ; 0 : aucun lieu (clé vide).
 fn site_rank(key: &str) -> Option<u8> {
     if key.is_empty() {
@@ -474,10 +480,11 @@ impl TrameSim {
     #[func]
     fn price(leanings: VarDictionary, site: GString, choices: VarDictionary) -> i64 {
         let read = || {
-            Some(trame::price(
+            Some(trame::framed_price(
                 &leanings_in(&leanings)?,
                 site_rank(&site.to_string())?,
                 &choices_in(&choices)?,
+                &frame_in(&choices)?,
             ))
         };
         read().map_or(-1, i64::from)
@@ -488,9 +495,10 @@ impl TrameSim {
     #[func]
     fn upkeep(leanings: VarDictionary, choices: VarDictionary) -> i64 {
         let read = || {
-            Some(trame::upkeep(
+            Some(trame::framed_upkeep(
                 &leanings_in(&leanings)?,
                 &choices_in(&choices)?,
+                &frame_in(&choices)?,
             ))
         };
         read().map_or(-1, i64::from)

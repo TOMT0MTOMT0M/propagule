@@ -26,7 +26,7 @@ Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](sess
 
 **Non branché**
 - La queue choisie (`tail`, `tail_set`, `lines_ranked`, `b95a4b8`) : dans la DLL, aucun script du jeu ne la lit (`dir-jeu`).
-- Les cinq clés du squelette : l'éditeur ne les lit pas encore, `price` et `upkeep` n'en tiennent pas compte (`dir-jeu`).
+- Prix et faim du squelette (décision 105) : comptés par le pont depuis le 23/12, 9 h ; la queue reste gratuite.
 - Chauffe du premier plouf, de la première image de la rive et de l'Étiage : demandé à `dir-jeu` et `dir-monde` dans leurs tableaux ; relevé dans `out/essaim/dir-technique/chauffe-sorties/pics.md`. `warm_splash` est écrit (`42718e6`), `dir-jeu` ne l'appelle pas encore.
 
 **Reste à faire, dans l'ordre**
