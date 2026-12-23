@@ -31,6 +31,7 @@ Chaque individu a sa nuance dans les bornes de sa matière, un contour à lui (6
 - `godot/shaders/cell.gdshader` : matières dans `field()`, numéro lu dans `v_rank.w` (dernier texel de `deform_tex`). Une seule matière est calculée par cellule.
 - `godot/scripts/cell_proof.gd` : `_matter_of`, `WILD_MATTER` (espèce → matière), `HUES` (bornes de teinte), `PLAYER_PIGMENT`.
 - `godot/game/lineages.gd` : teinte des lignées rivales.
+- `godot/scripts/cell_giants.gd` : silhouettes géantes au loin, sous le plan de jeu.
 
 ## Voir et régler
 

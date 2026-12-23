@@ -17,6 +17,7 @@ const PARTICLE_SHADER := preload("res://shaders/particles.gdshader")
 const FOOD_SHADER := preload("res://shaders/food.gdshader")
 const LENS_SHADER := preload("res://shaders/lens.gdshader")
 const CellDusk := preload("res://scripts/cell_dusk.gd")
+const CellGiants := preload("res://scripts/cell_giants.gd")
 const CellRemains := preload("res://scripts/cell_remains.gd")
 
 ## Hauteur de la vue, en rayons du joueur, juste après un palier.
@@ -61,10 +62,6 @@ const MAX_CONTACTS := 4
 const MAX_MEALS := 3
 const DEFORM_COLUMNS := MAX_CONTACTS + MAX_MEALS + 3
 const DEFORM_ROWS := 256
-const GIANTS := 9
-## Les géants sont trop loin pour garder leur couleur : une ombre bleutée, comme en vrai.
-const GIANT_PIGMENT := Color(0.95, 0.72, 0.58)
-const GIANT_OCTAVES := 1.5
 
 ## Pigments absorbés (et non couleurs) : ambre pour le joueur, puis une teinte par espèce.
 const PLAYER_PIGMENT := Color(0.02, 0.36, 1.45)
@@ -103,8 +100,6 @@ var _zoom_from := 100.0
 var _zoom_to := 100.0
 var _zoom_time := ZOOM_SECONDS
 var _tier := -1
-var _giant_recipes: Array[PackedByteArray] = []
-var _giant_seeds := PackedVector4Array()
 var _contacts := {}
 var _meals: Array[Dictionary] = []
 var _sparks: Array[Dictionary] = []
@@ -125,7 +120,7 @@ var _deform_image := Image.create_empty(DEFORM_COLUMNS, DEFORM_ROWS, false, Imag
 var _deform_texture := ImageTexture.create_from_image(_deform_image)
 
 var _backdrop := ColorRect.new()
-var _giants := MultiMeshInstance2D.new()
+var _giants := CellGiants.new()
 var _far_grains := MultiMeshInstance2D.new()
 var _debris := MultiMeshInstance2D.new()
 var _world := Node2D.new()
@@ -266,8 +261,7 @@ func _build_layers() -> void:
 	_backdrop.material = _material(BACKDROP_SHADER)
 	add_child(_backdrop)
 	_setup_cells(_giants)
-	_giants.material.set_shader_parameter("distant", true)
-	_giants.material.set_shader_parameter("gain", 0.75)
+	_giants.prepare(_atlas)
 	add_child(_giants)
 	_setup_grains(_far_grains, FAR_GRAINS, -1.0)
 	add_child(_far_grains)
@@ -310,12 +304,6 @@ func _build_layers() -> void:
 	_switch_off(str(_options.get("off", "")).split(",", false))
 	if _off.has("dusk"):
 		_dusk.hide()
-
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 20
-	for i in GIANTS:
-		var octave := (float(i) + rng.randf() * 0.6) / GIANTS
-		_giant_seeds.append(Vector4(rng.randf(), rng.randf(), octave, rng.randf() * TAU))
 
 
 func _switch_off(names: PackedStringArray) -> void:
@@ -454,7 +442,7 @@ func _update_view(delta: float, player: Dictionary = {}) -> void:
 	_draw_food()
 	_draw_sparks(delta)
 	_remains.advance(delta, _shown)
-	_draw_giants(cells, screen)
+	_giants.follow(cells, _source, screen, [_view_um, _camera, _clock])
 	_draw_dusk(player)
 	_atlas.flush()
 
@@ -963,48 +951,3 @@ func _put_speck(
 func _paint(mesh: MultiMesh, tint: Color) -> void:
 	for i in mesh.instance_count:
 		mesh.set_instance_color(i, tint)
-
-
-## Silhouettes de l'échelle suivante : floues, lentes, loin sous le plan de jeu.
-## Même principe d'octaves que les particules, donc il y en a toujours une plus grande.
-func _draw_giants(cells: Array, screen: Vector2) -> void:
-	if _giant_recipes.is_empty():
-		var by_size := cells.duplicate()
-		by_size.sort_custom(
-			func(a: Dictionary, b: Dictionary) -> bool: return a["radius"] > b["radius"]
-		)
-		for cell: Dictionary in by_size:
-			if not _giant_recipes.has(cell["recipe"]) and _giant_recipes.size() < 4:
-				_giant_recipes.append(cell["recipe"])
-	if _giant_recipes.is_empty():
-		return
-	var mesh := _giants.multimesh
-	if mesh.instance_count != GIANTS:
-		mesh.instance_count = GIANTS
-		_paint(mesh, Color(GIANT_PIGMENT, 12.0))
-	for i in GIANTS:
-		var seeds := _giant_seeds[i]
-		var level := seeds.z - log(_view_um / 100.0) / log(2.0) / GIANT_OCTAVES
-		var rank := floorf(level)
-		var s := level - rank
-		var zoom := pow(2.0, s * GIANT_OCTAVES)
-		var span := screen * 1.9 * zoom
-		var drift := Vector2(sin(seeds.w), cos(seeds.w)) * _clock * 0.8 - _camera * 0.35
-		var lattice := Vector2(seeds.x + rank * 0.37, seeds.y + rank * 0.61)
-		lattice += drift / _um_per_px() / span
-		# Retiré à chaque tour de grille. Le décalage en hauteur suit le tour en largeur seul,
-		# pour ne changer que hors du cadre.
-		var lap_x := floorf(lattice.x)
-		lattice.y += fposmod(hash(Vector3(i, rank, lap_x)) * 0.000137, 1.0)
-		var roll := hash(Vector4(i, rank, lap_x, floorf(lattice.y)))
-		lattice = lattice.posmod(1.0) - Vector2(0.5, 0.5)
-		var luck := fposmod(roll * 0.000137, 1.0)
-		var heading := fposmod(roll * 0.000911, 1.0) * TAU + 0.03 * _clock
-		var fade := smoothstep(0.0, 0.3, s) * (1.0 - smoothstep(0.7, 1.0, s))
-		if roll % 4 == 0:
-			fade = 0.0
-		var size := screen.y * 0.42 * zoom * (0.65 + 0.35 * luck)
-		_put_cell(mesh, i, screen * 0.5 + lattice * span, heading, size)
-		var row := _atlas.row(_giant_recipes[(roll >> 3) % _giant_recipes.size()], _source)
-		var data := Color(row, fade * 0.5, fmod(_clock * 0.8 + i, TAU), 0.055 + 0.02 * (i % 3))
-		mesh.set_instance_custom_data(i, data)
