@@ -10,12 +10,32 @@
 - **Penchants** : la cellule offre un régime (mêle-tout à partir de 25 % de proies dans la matière mangée), une bouche sans faim en plus (Cornue), une vue de nuit + 15 % (Braise), un sens (ouïe, flair ou yeux en avant).
 - **Prix** : corps hérité 60 ; bouche agrandie jusqu'à 16, yeux jusqu'à 18 (moitié sur un site sombre), seconde paire 18, régime contraire 16. Placer est gratuit. Un corps trop cher est refusé (`accept`).
 - **Entretien** : grossir et ajouter donne faim plus vite.
+- **Squelette et chair** (23/12, valeurs provisoires ; règle écrite, **pas encore appelée par le pont**), tableau ci-dessous.
 - **Étoffe non dépensée** : jusqu'à 15 % de réserves au départ (`spare`, `Shore::stock`).
 - **Sur la rive** (`set_build`, `look`) : la vue et l'ouïe décident quand un chasseur est signalé ; la bouche, la portée et la vitesse à manger ; le régime, ce qui nourrit (œufs, charogne). Sans `Build`, la rive est inchangée. L'annonce avant une attaque est la même pour tous les corps.
 
+### Prix et faim du squelette et de la chair
+
+Étoffe / faim en plus (%), par cran. Hérité et cran du milieu : 0 / 0. Mesures : une cellule par famille, un choix à la fois.
+
+| Choix | Modeste | Fort | Ce que le corps mesuré compte déjà (cran fort, quatre familles) |
+|---|---|---|---|
+| Corps | petit 0 / − 4 | grand **18** / + 8 | pointe + 15 %, hauteur d'œil et portée + 35 % ; masse x 2,45 |
+| Pattes | courtes 0 / − 1 | longues **16** / + 2 | pointe + 16 à 23 %, saut + 23 à 44 %, creuse + 48 à 63 % ; bouchée − 10 à − 34 % |
+| Muscles | fins 0 / − 1 | forts **16** / + 3 | pointe + 6 à 16 %, saut + 26 à 95 %, creuse + 66 à 103 % ; bouchée − 21 à − 34 % |
+| Corpulence | sèche 0 / + 3 | ronde **6** / − 3 | nage − 5 à + 17 % ; creuse − 33 à − 64 %, bouchée − 29 à − 42 % |
+| Cuir | nu 0 / 0 | épais et plaques 0 / 0 | pointe − 3 à − 12 %, saut − 7 à − 19 % ; aucun avantage |
+
+- **Rien n'est compté deux fois.** Course, saut, souffle, nage, creusement, chute et bouchée viennent de la morphologie (`Capabilities`). La faim de la rive (`Shore::appetite`) ne lit que le régime et l'entretien, jamais la masse : c'est la seule chose ajoutée ici, environ 1 % pour 12 % de dépense au repos mesurée.
+- **La corpulence va à l'inverse** : la graisse mange peu et fait des réserves ; un corps sec creuse, saute et mange mieux, mais n'a pas de réserves.
+- **La faim en plus ne descend pas sous 0** : un corps modeste allège les autres choix, jamais le corps hérité (le pont et la rive refusent une valeur négative).
+- **Un seul réglage pour les sept choix forts** (bouche, yeux, seconde paire, régime contraire, grand corps, pattes longues, muscles forts) : 100 d'étoffe en paie deux, 120 trois, 130 quatre. Les yeux à moitié prix d'un site sombre en laissent passer un de plus à 120. Le corps hérité reste à 60 partout.
+- **Le cuir ne protège de rien sur la rive** : prix nul, choix toujours perdant. À cacher ou à attendre une règle de protection.
+- La Coureuse est tirée entre 85 et 108 % de la pointe du joueur (`speed_bounds`) : courir plus vite aide contre la distance, peu contre elle.
+
 ## Où est le code
 
-- `crates/core_sim/src/trame.rs` : budget, penchants, prix, refus.
+- `crates/core_sim/src/trame.rs` : budget, penchants, prix, refus ; `Frame`, `framed_price`, `framed_upkeep` pour le squelette et la chair (table `FRAME`).
 - `crates/core_sim/src/shore/build.rs` : effets sur la rive.
 - Recette et corps (`dir-creatures`) : `creature_mesh::compose`, `creature_core`.
 - Pont : `TrameSim` (`crates/godot_bridge/src/trame.rs`), `PropaguleBridge.cell_life()` (à lire avant de fermer la cellule), `ShoreSim.set_build`, `look`, `stock` : demandes P14, P16, P18 de [pont.md](../studio/pont.md).

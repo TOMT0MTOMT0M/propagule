@@ -202,3 +202,9 @@ Les lignes 66 et 70 sont des demandes de Tom ; les autres sont les choix faits p
 | # | Question | Décision | Statut |
 |---|---|---|---|
 | 101 | Où le joueur peut-il poser les yeux et la bouche ? | Partout dans une zone, et plus seulement sur des lignes. Yeux : tête, cou et avant du tronc, sauf le ventre ; tout près du dessus, la paire devient un œil unique. Bouche : le milieu du dessous, de l'avant du tronc au bout du museau. Un œil posé sur le cou ou le tronc regarde de côté et la chair devant lui barre la vue : c'est le prix d'une pose loin de la tête. Même règle pour les corps hérités, donc la Dalle passe de 267 à 303° de champ, et l'Affût de 225 à 309° mais de 81 à 33° vus des deux yeux. Détail : `docs/systemes/creatures-recette.md`, « Zones de pose libre ». | provisoire |
+
+## Prix du squelette et de la chair (23/12/2026, direction jeu)
+
+| # | Question | Décision | Statut |
+|---|---|---|---|
+| 102 | Que coûtent les choix de squelette et de chair (éditeur) ? | Étoffe : grand corps 18, pattes longues 16, muscles forts 16, corps rond 6, tout le reste 0. Faim : grand + 8 %, long + 2 %, fort + 3 %, sec + 3 % ; petit − 4 %, court − 1 %, fin − 1 %, rond − 3 %, sans jamais passer sous la faim du corps hérité. 100 d'étoffe paie deux choix forts, 130 en paie quatre. Le cuir est gratuit parce qu'il ne protège encore de rien. Détail : [la Trame](../systemes/la-trame.md). | provisoire, à valider par Tom |

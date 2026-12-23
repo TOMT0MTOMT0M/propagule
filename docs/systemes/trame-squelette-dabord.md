@@ -53,9 +53,9 @@ Le joueur voit les os seuls (`bone_view.gd`), posés sur le sol, qui marchent su
 | Appuis | Bipède, Quadrupède, Hérités (si la famille n'est ni l'un ni l'autre : le Chapelet a dix pattes) | hérité | 12 si changé |
 | Queue | Aucune, Courte, Longue | hérité | Longue : 4 |
 | Port de queue (si queue) | Basse, Droite, Dressée | hérité | 0 |
-| Pattes | Courtes, Moyennes, Longues | hérité | Longues : 8 |
+| Pattes | Courtes, Moyennes, Longues | hérité | Longues : 16 (réglé, voir [la-trame](la-trame.md)) |
 | Jambes | À plat (plantigrade), Sur les doigts, Sur la pointe | hérité | 0 |
-| Corps | Petit, Moyen, Grand | hérité | Grand : 10 |
+| Corps | Petit, Moyen, Grand | hérité | Grand : 18 (réglé) |
 
 « Queue ou non et **où** » est lu comme : au bout du bassin, avec un choix de port. Une queue ailleurs n'est pas prévue.
 
@@ -71,7 +71,7 @@ En entrant, les muscles s'enroulent puis la peau se referme sur le squelette cho
 | Corpulence | Sèche, Moyenne, Ronde | hérité |
 | Cuir | Nu, Épais, Plaques | hérité |
 
-Plus un bouton « Revoir la construction ». Effets : course et saut (muscle), masse, faim, nage (corpulence), masse et protection (cuir). L'effet protecteur du cuir sur la rive n'est pas vérifié ; s'il n'existe pas, le choix attend.
+Plus un bouton « Revoir la construction ». Effets : course et saut (muscle), masse, faim, nage (corpulence), masse et protection (cuir). Prix réglés : muscles forts 16, corpulence ronde 6, le reste 0 ([la-trame](la-trame.md)). **Le cuir ne protège de rien sur la rive** (vérifié le 23/12 : `Shore::bite` blesse à la première morsure et tue à la seconde, sans lire le corps ; la chute lit la masse, pas la cuirasse). Il ralentit seulement : le choix attend une règle.
 
 Aide : « Plus de muscle : plus vif, plus affamé. »
 
@@ -120,7 +120,7 @@ Sortie : « Inspirer » tenu 3 s. La construction ne rejoue pas : le corps prend
 | Queue, port | chaîne d'os `Draft::tail` (longueur, nombre, `rise`) | transformation d'un corps existant : `dir-creatures` |
 | Appuis | `samples::biped` existe, mais comme plan à part ; `heir` n'en a aucun | transformation et équilibre : `dir-creatures` |
 | Os seuls, vite | `BodyBuild` attend la peau entière (`setup` appelle `grow_skin`) | mode « os seuls » sans peau : `dir-creatures` |
-| Prix des choix neufs | `core_sim::trame::{Choices, price, upkeep}` | champs et prix : `core_sim` (`dir-jeu`, spec 011) |
+| Prix des choix neufs | `core_sim::trame::{Frame, framed_price, framed_upkeep}` | les appeler dans le pont : `dir-technique` |
 
 ### Demandes à `dir-creatures`
 
