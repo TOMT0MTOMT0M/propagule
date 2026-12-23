@@ -29,6 +29,7 @@ Chaque numéro change si la branche est reportée : se fier au titre.
 
 | Lot | Dossier | Contenu |
 |---|---|---|
+| Chasseuse visible pendant toute la charge | `camera2/` (arbre `squelette/tree`), après le gîte | demande du producteur ; sur sept vraies charges elle se voit sur cinq au moins ; `tour-2811b3a` : dans le cadre, minuscule, cachée par la crête (`camera2/charge-planche.png`) ; à mesurer : le regard dure 2,2 s, la charge jusqu'à 7 s |
 | Éditeur, seconde passe | `editeur2/` (arbre `branche/tree`) | les six défauts du `juge` |
 | Petit corps sur la rive, puis gîte, seconde passe | `camera2/` (arbre `squelette/tree`) | `shore_camera.gd`, `den.gd`, `den_room.gd` |
 
