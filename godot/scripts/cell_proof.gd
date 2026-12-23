@@ -95,6 +95,8 @@ var _contacts := {}
 var _meals: Array[Dictionary] = []
 var _sparks: Array[Dictionary] = []
 var _food_seen := {}
+## Tirage et sorte de chaque grain de `_food_seen`, calculés à son apparition.
+var _food_traits := {}
 var _off := {}
 var _player_id := 0
 ## Réserve montrée par la cellule du joueur : -1 affamée, 0 ordinaire, 1 repue.
@@ -277,6 +279,7 @@ func _build_layers() -> void:
 	_world.add_child(_cells)
 	_glints.multimesh = _multimesh(1.7, true)
 	_glints.multimesh.instance_count = MAX_SPARKS
+	_paint(_glints.multimesh, Color.WHITE)
 	_glints.material = _food.material
 	_world.add_child(_glints)
 	_setup_grains(_near_grains, NEAR_GRAINS, 1.0)
@@ -407,8 +410,10 @@ func _um_per_px() -> float:
 	return _view_um / get_viewport_rect().size.y
 
 
-func _update_view(delta: float) -> void:
-	var player: Dictionary = _source.call("player")
+## `player` : l'état déjà lu pendant cette image, s'il y en a un.
+func _update_view(delta: float, player: Dictionary = {}) -> void:
+	if player.is_empty():
+		player = _source.call("player")
 	var cells: Array = _source.call("cells")
 	_player_id = player["id"] if player["id"] != 0 else _player_id
 	_feel(player, delta)
@@ -564,7 +569,7 @@ func _draw_dusk(player: Dictionary) -> void:
 			var radius: float = state["radius"] * (1.0 + state["pulse"])
 			_dusk.add_cell(id, state["species"], state["pos"], state["heading"], radius)
 	for key: Vector2i in _food_seen:
-		_dusk.add_food(key, _food_seen[key], _food_size(_food_seed(key)) * 2.4)
+		_dusk.add_food(key, _food_seen[key], _food_size(_food_traits[key][0]) * 2.4)
 	_dusk.finish()
 
 
@@ -647,16 +652,24 @@ func _spark(kind: int, cell: int, place: Vector2, push: Vector2, life: float, si
 func _track_meals(points: PackedVector2Array, player_id: int, delta: float) -> void:
 	var half := get_viewport_rect().size * _um_per_px() * 0.5 + Vector2.ONE * FOOD_RADIUS_UM * 3.0
 	var seen := {}
+	var traits := {}
 	for at in points:
 		if absf(at.x - _camera.x) < half.x and absf(at.y - _camera.y) < half.y:
-			seen[Vector2i((at * 8.0).round())] = at
+			var key := Vector2i((at * 8.0).round())
+			seen[key] = at
+			var known: Variant = _food_traits.get(key)
+			if known == null:
+				var luck := _food_seed(key)
+				known = [luck, _food_kind(luck)]
+			traits[key] = known
 	if not _off.has("engulf"):
 		for key: Vector2i in _food_seen:
 			var gap: Vector2 = (_food_seen[key] - _camera).abs() + Vector2.ONE * FOOD_RADIUS_UM
 			# Sortie du cadre n'est pas mangée.
 			if not seen.has(key) and gap.x < half.x and gap.y < half.y:
-				_start_meal(_food_seen[key], _food_seed(key), player_id)
+				_start_meal(_food_seen[key], _food_traits[key][0], player_id)
 	_food_seen = seen
+	_food_traits = traits
 	for meal in _meals:
 		meal["time"] += delta
 		if _shown.has(meal["cell"]):
@@ -837,11 +850,14 @@ func _draw_food() -> void:
 	var count := _food_seen.size() + _meals.size()
 	if mesh.instance_count < count:
 		mesh.instance_count = count + 64
+		_paint(mesh, Color.WHITE)
 	mesh.visible_instance_count = count
 	var i := 0
 	var tempting := _view_um / VIEW_IN_RADII * 2.6
 	for key: Vector2i in _food_seen:
-		var luck := _food_seed(key)
+		var traits: Array = _food_traits[key]
+		var luck: float = traits[0]
+		var kind: int = traits[1]
 		var size := _food_size(luck)
 		var phase := luck * 40.0
 		# Dérive douce autour de la vraie position, sans jamais s'en éloigner.
@@ -851,7 +867,7 @@ func _draw_food() -> void:
 		var shine := 1.0 - smoothstep(tempting * 0.4, tempting, at.distance_to(_camera))
 		var angle := luck * TAU + 0.35 * sin(_clock * 0.4 + phase)
 		# Chaque sorte a son allure : la miette tressaute, la fibre tourne, la perle tangue.
-		match _food_kind(luck):
+		match kind:
 			KIND_ALGAE:
 				at += (
 					Vector2(sin(_clock * 9.0 + phase * 3.0), cos(_clock * 11.0 + phase))
@@ -868,7 +884,7 @@ func _draw_food() -> void:
 				at.y += sin(_clock * 1.7 + phase) * size * 0.18
 				size *= 1.0 + 0.05 * sin(_clock * 2.4 + phase)
 				angle = 0.0
-		_put_speck(mesh, i, at, angle, size, Color(luck, 0.0, _food_kind(luck), shine))
+		_put_speck(mesh, i, at, angle, size, Color(luck, 0.0, kind, shine))
 		i += 1
 	for meal in _meals:
 		var state: Dictionary = _shown[meal["cell"]]
@@ -910,8 +926,13 @@ func _put_speck(
 	mesh: MultiMesh, i: int, at: Vector2, angle: float, size: float, data: Color
 ) -> void:
 	mesh.set_instance_transform_2d(i, Transform2D(angle, Vector2.ONE * size, 0.0, at))
-	mesh.set_instance_color(i, Color.WHITE)
 	mesh.set_instance_custom_data(i, data)
+
+
+## Couleur unique d'une couche : posée une fois par allocation, pas à chaque image.
+func _paint(mesh: MultiMesh, tint: Color) -> void:
+	for i in mesh.instance_count:
+		mesh.set_instance_color(i, tint)
 
 
 ## Silhouettes de l'échelle suivante : floues, lentes, loin sous le plan de jeu.
@@ -930,6 +951,7 @@ func _draw_giants(cells: Array, screen: Vector2) -> void:
 	var mesh := _giants.multimesh
 	if mesh.instance_count != GIANTS:
 		mesh.instance_count = GIANTS
+		_paint(mesh, Color(GIANT_PIGMENT, 12.0))
 	for i in GIANTS:
 		var seeds := _giant_seeds[i]
 		var level := seeds.z - log(_view_um / 100.0) / log(2.0) / GIANT_OCTAVES
@@ -944,7 +966,6 @@ func _draw_giants(cells: Array, screen: Vector2) -> void:
 		var heading := seeds.w + 0.03 * _clock
 		var fade := smoothstep(0.0, 0.3, s) * (1.0 - smoothstep(0.7, 1.0, s))
 		_put_cell(mesh, i, screen * 0.5 + lattice * span, heading, screen.y * 0.42 * zoom)
-		mesh.set_instance_color(i, Color(GIANT_PIGMENT, 12.0))
 		var row := _atlas.row(_giant_recipes[i % _giant_recipes.size()], _source)
 		var data := Color(row, fade * 0.5, fmod(_clock * 0.8 + i, TAU), 0.055 + 0.02 * (i % 3))
 		mesh.set_instance_custom_data(i, data)

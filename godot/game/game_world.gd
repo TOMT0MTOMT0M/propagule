@@ -98,7 +98,7 @@ func _process(delta: float) -> void:
 	# Confort : ni secousse ni éclair de palier.
 	if Settings.value("calm_shake"):
 		_shake = 0.0
-	_update_view(delta)
+	_update_view(delta, me)
 	if Settings.value("calm_flash"):
 		_lens.material.set_shader_parameter("burst", 1.0)
 	for event: Dictionary in _source.call("events"):
@@ -292,7 +292,11 @@ func _track_meals(points: PackedVector2Array, player_id: int, delta: float) -> v
 	for i in points.size():
 		var at := points[i]
 		if absf(at.x - _camera.x) < half.x and absf(at.y - _camera.y) < half.y:
-			fresh[Vector2i((at * 8.0).round())] = kinds[i]
+			var key := Vector2i((at * 8.0).round())
+			# Un autre grain à la même place : son tirage est à refaire.
+			if _kinds.get(key, kinds[i]) != kinds[i]:
+				_food_traits.erase(key)
+			fresh[key] = kinds[i]
 	# Ce qui vient d'être avalé n'est plus que dans l'ancienne liste.
 	_kinds.merge(fresh, true)
 	if _shown.has(player_id):
