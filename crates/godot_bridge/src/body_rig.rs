@@ -516,7 +516,7 @@ pub(crate) fn motion_of(w: &Walker, floor: f64) -> Motion {
     Motion {
         position: w.position,
         heading: w.heading.into(),
-        speed: w.speed.into(),
+        speed: w.true_speed().into(),
         turn_rate: w.turn_rate.into(),
         acceleration: w.acceleration.into(),
         air: match w.air {

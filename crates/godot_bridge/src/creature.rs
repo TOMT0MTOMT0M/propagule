@@ -16,7 +16,8 @@ use godot::prelude::*;
 
 use crate::aloft::Order;
 use crate::body_rig;
-use crate::walker::{Limits, Walker};
+use crate::walker::{Limits, Slope, Walker};
+use crate::world_ground::WorldGround;
 
 type Skin = Option<Arc<Dressed>>;
 
@@ -148,6 +149,8 @@ pub(crate) struct CreatureBody {
     skeleton: Option<Skeleton>,
     capabilities: Option<Capabilities>,
     walker: Option<Walker>,
+    /// Le sol qui impose la règle de pente, et l'origine de Godot en pas de 1 536 m.
+    terrain: Option<(Gd<WorldGround>, Vector2i)>,
     lift: f32,
     work: Option<JoinHandle<Skin>>,
     /// Os de chaque œil de la dernière peau prise.
@@ -442,6 +445,10 @@ impl CreatureBody {
     #[func]
     fn place_at(&mut self, position: Vector2, heading: f64) {
         if let Some(w) = &mut self.walker {
+            if self.terrain.is_some() {
+                // Rien de l'élan ni de l'appui d'avant : ils valaient pour une autre pente.
+                *w = Walker::new(w.limits);
+            }
             w.position = [position.x, position.y];
             w.heading = heading as f32;
             self.motion = body_rig::standing(w.position, heading);
@@ -542,6 +549,39 @@ impl CreatureBody {
         self.walker.as_mut().is_some_and(Walker::jump)
     }
 
+    /// Dès lors, la règle de pente et d'élan mène le corps au sol (`docs/systemes/pentes.md`), sur
+    /// les hauteurs de `ground` ; le `floor` d'`advance` ne sert plus. `anchor` : origine de Godot
+    /// dans le monde, en pas de 1 536 m, à redonner après chaque recentrage. Sans cet appel, ou avec
+    /// `null`, rien ne change.
+    #[func]
+    fn walk_on(&mut self, ground: Option<Gd<WorldGround>>, anchor: Vector2i) {
+        self.terrain = ground.map(|ground| (ground, anchor));
+        if let (None, Some(w)) = (&self.terrain, &mut self.walker) {
+            w.slope = Slope::default();
+        }
+    }
+
+    /// Le corps face à la pente, après `advance` : `sliding`, `wobble` (0 à 1, plein il trébuche),
+    /// `drive` (l'élan, m/s), `kept` (part du pas que la pente a laissée), `effort`, `slide` (vitesse
+    /// de glissade, plan x, z) et `lean` (pente du terrain en tangente, x, z). Vide sans `walk_on`.
+    #[func]
+    fn footing(&self) -> VarDictionary {
+        let (Some(w), Some(_)) = (&self.walker, &self.terrain) else {
+            return VarDictionary::new();
+        };
+        let slope = &w.slope;
+        let [x, z] = slope.footing.slide;
+        vdict! {
+            "sliding" => slope.sliding,
+            "wobble" => slope.wobble,
+            "drive" => w.speed,
+            "kept" => 1.0 - slope.held,
+            "effort" => slope.effort,
+            "slide" => Vector2::new(x, z),
+            "lean" => Vector2::new(slope.lean[0], slope.lean[1]),
+        }
+    }
+
     /// Avance puis rend l'état : `position` (x, z), `heading`, `speed`, `turn_rate`,
     /// `acceleration`, `air` (0 sol, 1 armement, 2 vol), `height`, `rise`, `coil`, `breath`
     /// (0 à 1), `winded`, `swimming`. En vol porté : `flying`, `bank`, `pitch`, `airspeed`, `stall`,
@@ -553,13 +593,22 @@ impl CreatureBody {
             return VarDictionary::new();
         };
         let delta = (delta as f32).clamp(1e-4, 0.1);
-        w.advance([wish.x, wish.y], speed as f32, floor as f32, delta);
+        let (way, speed) = ([wish.x, wish.y], speed as f32);
+        let floor = if let Some((ground, anchor)) = &self.terrain {
+            let ground = ground.bind();
+            let mut seen = ground.seen_from([anchor.x, anchor.y]);
+            w.advance_on(way, speed, delta, |x, z| seen.height(x, z));
+            f64::from(w.floor)
+        } else {
+            w.advance(way, speed, floor as f32, delta);
+            floor
+        };
         self.motion = body_rig::motion_of(w, floor);
         let aloft = w.aloft.unwrap_or_default();
         vdict! {
             "position" => Vector2::new(w.position[0], w.position[1]),
             "heading" => w.heading,
-            "speed" => w.speed,
+            "speed" => w.true_speed(),
             "turn_rate" => w.turn_rate,
             "acceleration" => w.acceleration,
             "air" => w.air as i64,

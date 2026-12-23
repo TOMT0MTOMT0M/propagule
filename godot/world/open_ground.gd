@@ -295,6 +295,7 @@ func _drop_far(ring: int) -> void:
 					_scrap.append_array(list[index].values())
 					if ring == FINE:
 						_stale.append(index)
+						source.call("leave", index.x, index.y)
 				list.erase(index)
 	if ring == WIDE:
 		_stale_window()

@@ -11,6 +11,7 @@ mod deal;
 mod fauna;
 mod presenter;
 mod shore;
+mod slope_places;
 mod solo;
 mod trame;
 mod veil_cloth;

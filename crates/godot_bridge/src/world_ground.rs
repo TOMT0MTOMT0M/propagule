@@ -12,6 +12,8 @@ use core_sim::planet::height::{Ground, Ring, Tile, POINTS};
 use core_sim::planet::{birthplaces, WorldMap};
 use godot::prelude::*;
 
+use crate::slope_places;
+
 const THREADS: usize = 4;
 
 /// Anneau, `cx`, `cy`. L'ordre départage deux rangs égaux.
@@ -177,15 +179,69 @@ impl Shelf {
     }
 }
 
+/// Morceaux fins par pas de 1 536 m de l'origine, et côté d'un morceau fin en mètres.
+const PER_STEP: i64 = 8;
+const FINE_SIDE: f64 = 192.0;
+
+/// Le sol lu autour d'un corps, dans le repère de Godot.
+pub(crate) struct Seen<'a> {
+    ground: &'a WorldGround,
+    /// Premier morceau fin du repère.
+    corner: [i64; 2],
+    last: Option<((i64, i64), &'a [f32])>,
+}
+
+impl Seen<'_> {
+    /// Hauteur en mètres, sur le triangle dessiné et touché. Là où le morceau fin n'est pas arrivé,
+    /// la même hauteur recalculée.
+    pub(crate) fn height(&mut self, x: f32, z: f32) -> f32 {
+        let cell = [x, z].map(|v| f64::from(v) / FINE_SIDE);
+        let first = cell.map(f64::floor);
+        let at = (
+            first[0] as i64 + self.corner[0],
+            first[1] as i64 + self.corner[1],
+        );
+        if self.last.is_none_or(|(kept, _)| kept != at) {
+            self.last = self.ground.laid.get(&at).map(|h| (at, h.as_slice()));
+        }
+        if let Some((_, heights)) = self.last {
+            let [i, j] = [0, 1].map(|k| (cell[k] - first[k]) * (POINTS - 1) as f64);
+            return on_triangle(heights, i, j);
+        }
+        let mm = [0, 1].map(|k| {
+            let metres = cell[k] * FINE_SIDE + self.corner[k] as f64 * FINE_SIDE;
+            (metres * 1_000.0).round() as i64
+        });
+        self.ground.height_mm(mm[0], mm[1]) as f32 / 1_000.0
+    }
+}
+
+/// Même découpe que `open_ground.gd` (`height`), que le maillage et que la collision.
+fn on_triangle(heights: &[f32], i: f64, j: f64) -> f32 {
+    let (x, z) = ((i as usize).min(POINTS - 2), (j as usize).min(POINTS - 2));
+    let (u, v) = ((i - x as f64) as f32, (j - z as f64) as f32);
+    let at = z * POINTS + x;
+    let (right, down) = (heights[at + 1], heights[at + POINTS]);
+    if u + v <= 1.0 {
+        let near = heights[at];
+        near + (right - near) * u + (down - near) * v
+    } else {
+        let far = heights[at + POINTS + 1];
+        far + (down - far) * (1.0 - u) + (right - far) * (1.0 - v)
+    }
+}
+
 /// Le sol nu du monde, demandé par morceaux.
 #[derive(GodotClass)]
 #[class(base = RefCounted, init)]
-struct WorldGround {
+pub(crate) struct WorldGround {
     base: Base<RefCounted>,
     crew: Option<Crew>,
     maps: [Shelf; 2],
     /// Morceaux annoncés par `poll`, et ce que Godot en a déjà pris : hauteurs, carte A, carte B.
     held: BTreeMap<Key, (Tile, [bool; 3])>,
+    /// Hauteurs des morceaux fins posés, les tableaux mêmes que tient Godot, jusqu'à `leave`.
+    laid: BTreeMap<(i64, i64), PackedFloat32Array>,
 }
 
 fn key(ring: i64, cx: i64, cy: i64) -> Option<Key> {
@@ -201,6 +257,15 @@ fn key(ring: i64, cx: i64, cy: i64) -> Option<Key> {
 }
 
 impl WorldGround {
+    /// `anchor` : origine de Godot, en pas de 1 536 m.
+    pub(crate) fn seen_from(&self, anchor: [i32; 2]) -> Seen<'_> {
+        Seen {
+            ground: self,
+            corner: anchor.map(|k| i64::from(k) * PER_STEP),
+            last: None,
+        }
+    }
+
     fn crew(&self) -> Option<&Crew> {
         if self.crew.is_none() {
             godot_error!("WorldGround : appeler configure(seed) d'abord");
@@ -251,6 +316,7 @@ impl WorldGround {
     fn configure(&mut self, seed: i64) {
         self.crew = None;
         self.held.clear();
+        self.laid.clear();
         self.crew = Some(Crew::new(seed as u64));
     }
 
@@ -306,13 +372,23 @@ impl WorldGround {
             .collect()
     }
 
-    /// Hauteurs d'un morceau tenu, en mètres, 513 par rangée.
+    /// Hauteurs d'un morceau tenu, en mètres, 513 par rangée. Un morceau fin sert aussi aux corps
+    /// qui marchent dessus (`CreatureBody.walk_on`), jusqu'à `leave`.
     #[func]
     fn heights(&mut self, ring: i64, cx: i64, cy: i64) -> PackedFloat32Array {
-        self.part((ring, cx, cy), 0, |_, tile| {
+        let heights = self.part((ring, cx, cy), 0, |_, tile| {
             PackedFloat32Array::from(tile.heights.as_slice())
-        })
-        .unwrap_or_default()
+        });
+        if let (0, Some(heights)) = (ring, &heights) {
+            self.laid.insert((cx, cy), heights.clone());
+        }
+        heights.unwrap_or_default()
+    }
+
+    /// Godot quitte un morceau fin posé : plus aucun corps ne marche dessus.
+    #[func]
+    fn leave(&mut self, cx: i64, cy: i64) {
+        self.laid.remove(&(cx, cy));
     }
 
     /// Carte d'un morceau tenu : 0 pour A (RGBAF), 1 pour B (RGBAH). Moins cher si Godot relâche
@@ -377,6 +453,43 @@ impl WorldGround {
         };
         let at = ground.landing(near);
         Vector2i::new(at.x, at.y)
+    }
+
+    /// Pour le pilote de preuve : où essayer la règle de pente à `metres` à la ronde des deux lieux
+    /// de la région pilote (`slope_places.rs` écrit les critères). Bloque quelques secondes. Par nom
+    /// (`wall`, `slide`, `down`, `flat`, absent si rien ne convient) : `at` (m, dans le monde),
+    /// `course` (radians, de l'est vers le sud), `slope` (degrés), `rise` (m) ; puis `steepest`
+    /// (degrés) et `over` (part du sol à plus de 40°).
+    #[func]
+    fn slope_places(&self, metres: f64) -> VarDictionary {
+        let mut out = VarDictionary::new();
+        let Some(ground) = self.crew().and_then(|crew| crew.shared.ground.get()) else {
+            return out;
+        };
+        let found = slope_places::search(ground, metres.clamp(100.0, 4_000.0));
+        let named = [
+            ("wall", &found.wall),
+            ("slide", &found.slide),
+            ("down", &found.down),
+            ("flat", &found.flat),
+        ];
+        for (name, place) in named {
+            if let Some(place) = place {
+                let [x, y] = place.at.map(|mm| (mm / 1_000.0) as f32);
+                out.set(
+                    name,
+                    &vdict! {
+                        "at" => Vector2::new(x, y),
+                        "course" => place.course,
+                        "slope" => place.slope,
+                        "rise" => place.rise,
+                    },
+                );
+            }
+        }
+        out.set("steepest", found.steepest);
+        out.set("over", found.over);
+        out
     }
 
     /// Hauteur du sol en millimètres, la même que celle des cartes. `x_mm` peut dépasser un tour.

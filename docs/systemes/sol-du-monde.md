@@ -11,7 +11,9 @@ Le « ruban » : un sol nu et continu sur lequel on court sans arrêt ([spec 020
 - On naît à La Mare de Fonte, sur la terre ferme et presque plate la plus proche (`home_mm`). Sauvegarde version 2 : une place de l'ancien relief est oubliée.
 - `WorldGround` (`crates/godot_bridge/src/world_ground.rs`) sert les morceaux à Godot : une file à rangs, quatre fils au plus, arrêtés et attendus quand l'objet est libéré. Le contrat est dans la spec 020.
 
-- `godot/world/` l'affiche : `open_ground` (anneaux fin et moyen, trois finesses de maillage, collision en dalles de 48 m), `open_land` (le décor de la rive sans eau ni plantes), `rebase` (origine décalée de 1 536 m), `ribbon_pilot` (preuve).
+- `godot/world/` l'affiche : `open_ground` (anneaux fin et moyen, trois finesses de maillage, collision en dalles de 48 m), `open_land` (le décor de la rive sans eau ni plantes), `rebase` (origine décalée de 1 536 m), `ribbon_pilot` et `ribbon_walk` (preuves).
+- **Marche.** Au sol, la règle de pente et d'élan ([pentes.md](pentes.md)) mène le corps : `open_world` appelle `CreatureBody.walk_on(WorldGround, origine)` à la naissance et après chaque recentrage. Sans cet appel (la rive, la chasseuse, le pilote `run`), rien ne change ; un test compare au bit près avec le code d'avant. À chaque pas, au plus 1/30 s, `Walker::advance_on` lit 25 hauteurs dans les morceaux fins que Godot affiche, à travers leurs bords, sur le même triangle que l'image et la collision ; là où un morceau manque, `height_mm`. `WorldGround.leave` rend un morceau quitté.
+- `CreatureBody.advance` rend alors la vitesse vraie des pattes ; `CreatureBody.footing()` donne le reste (`sliding`, `wobble`, élan, pente). Commande lâchée, le corps court sur son élan ; Ctrl ou la gâchette gauche le freine.
 - Le shader est celui du jeu : `open_shader` le réécrit au chargement pour que chaque motif se répète tous les 1 536 m. Une forme qu'il ne sait pas réécrire est signalée par `OPEN SHADER: …` : **à vérifier après chaque changement de `terrain_body.gdshaderinc`**.
 
 ## Lancer et vérifier
@@ -22,6 +24,7 @@ Le « ruban » : un sol nu et continu sur lequel on court sans arrêt ([spec 020
 | Hauteurs : carte, collision et Rust en 10 000 points | ajouter `--ribbon=check` |
 | Images en marche et autour d'un recentrage | `--ribbon=shots --ribbon-out=<dossier>` |
 | Course droite, durée de chaque image, trous | `--ribbon=run --ribbon-length=<mètres> --ribbon-out=<dossier>` |
+| Règle de pente : plat, descente, versant, glissade (une minute et demie, recherche des lieux comprise) | `--ribbon=walk [--ribbon-trials=wall,…] [--ribbon-pictures] --ribbon-out=<dossier>` |
 | Tests | `cargo test -p core_sim planet` |
 | Images ombrées du relief, sans Godot | `cargo run --release -p core_sim --example ground_view` |
 
@@ -60,6 +63,19 @@ Machine chargée, en release, un fil, à confirmer au calme :
 - **Course de 4 000 m après correction, « ultra » : PASS**, moyenne 17,44 ms, médiane 17,05, 99 % 22,82, pire 32,27 ; 5 images au-dessus de 25 ms (195 avant). **« élevé » : PASS**, moyenne 15,70, médiane 15,29, 99 % 21,08, pire 31,86. Une compilation Rust d'une autre session tournait pendant une partie de ces courses.
 - La pire image des deux courses suit un recentrage : le décor saute de 1 536 m et SDFGI refait tous ses volumes, environ +12 ms, une fois par recentrage.
 
+**Règle de pente en jeu (23/12, carte du commit `0cd84c6`, graine 1, `--ribbon=walk` : PASS).** Corps de 7,1 m/s de pointe ; les lieux sont cherchés à chaque lancement autour des deux naissances (`slope_places.rs`) et changeront avec la carte.
+
+| Épreuve | Seuil | Mesuré |
+|---|---|---|
+| Plat, commande lâchée puis freinée | arrêt lâché en 25 m au plus, freiné en 0,7 fois moins | 7,8 m en 2,0 s ; 4,5 m en 1,3 s |
+| Descente de 11° sur 63 m | 1,08 fois le plat | 8,35 m/s, 1,18 fois |
+| Droit vers un versant de 44°, haut de 11,7 m | arrivée à 3 m/s, puis montée sous 0,3 m/s et un tiers du versant au plus | arrivée à 5,9 m/s, arrêt un peu avant le pied (sol de 37° au pire), puis 0,01 m/s |
+| Posé au plus raide (51°), sans commande | 1,5 m de descente, 0,15 m de remontée | 2,0 m en 2,9 s, 1,1 m/s au plus ; s'arrête sur 39° |
+
+- Coût : la règle et ses 25 lectures dans les morceaux ajoutent 1 à 4 µs par pas. Les mêmes hauteurs recalculées par `height_mm` : 41 µs au calme, 219 machine chargée.
+- Pieds : aucun pied qui porte ne bouge ni ne quitte le sol, dans les quatre épreuves (0,00 m/s, moins d'un millimètre).
+- Sol de la région à plus de 40° : 3,2 % ; le plus raide, 65°.
+
 De quoi est faite une image (portion de 600 m, après correction, temps de carte en ms : médiane / 99e centile / moyenne du 1 % d'images le plus long) :
 
 | Part | « élevé » | « ultra » |
@@ -87,6 +103,9 @@ Ce qu'il reste sous 33,3 ms pour les arbres, l'herbe et la faune (courses de 4 0
 
 ## Limites
 
+- En glissade, le corps descend à petits pas, une patte en l'air à la fois : le squelette ne connaît pas la glissade, rien ne dérape à l'image. `footing()` donne `sliding` et `slide` à qui l'animera.
+- Un versant de 44° bosselé retient un corps posé sur un ressaut (vu une fois à 43,7° sous lui, immobile) : l'appui compte la pente la plus douce des deux côtés. Versants lisses de plus de 45° pas essayés en jeu.
+- Rien n'est essayé manette en main ; ni saut contre une paroi, ni chute en descente raide, ni marche dans l'eau avec la règle.
 - Recentrage : SDFGI repart de zéro dans une seule image (+12 ms). Le moteur ne permet ni de le décaler ni de l'étaler ; avec un décor plus lourd, cette image passera au-dessus de 33,3 ms.
 - Par salves d'une demi-seconde, FSR 2 et la profondeur de champ coûtent jusqu'à quatre fois plus (+4 ms), à des endroits différents d'une course à l'autre. Cause non trouvée.
 

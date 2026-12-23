@@ -2,6 +2,8 @@
 //! viennent de [`Capabilities`]. Tient la place de la simulation du serveur ; flottants admis
 //! pour le mouvement.
 
+use core_sim::slope::pace::{pace, Drive};
+use core_sim::slope::{Footing, Medium, Relief, Step};
 use creature_core::capabilities::Buoyancy;
 use creature_core::Capabilities;
 
@@ -38,6 +40,10 @@ const STUMBLE: f32 = 0.8;
 const EDGE: f32 = 0.55;
 /// Vitesse d'où l'on s'arrache à l'eau en battant, en part de la vitesse de décrochage.
 const LIFT_OFF: f32 = 0.8;
+/// Avec la règle de pente, aucun pas n'est plus long : un mur fin échapperait à la mesure.
+const LONG_STEP: f32 = 1.0 / 30.0;
+/// Écart de cap d'où le virage freine l'élan, en radians.
+const SHARP_TURN: f32 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Air {
@@ -105,6 +111,22 @@ impl Limits {
     }
 }
 
+/// Le corps face à la pente (`core_sim::slope`). Reste à zéro, sans effet, tant que seul
+/// [`Walker::advance`] est appelé.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Slope {
+    pub footing: Footing,
+    /// Instabilité en descente, de 0 à 1.
+    pub wobble: f32,
+    /// Surcroît d'effort de la montée, en parts du coût de course.
+    pub effort: f32,
+    /// Part du pas que la pente a refusée, de 0 à 1.
+    pub held: f32,
+    pub sliding: bool,
+    /// Pente du terrain sous le corps, en tangente, vers l'est et vers le sud.
+    pub lean: [f32; 2],
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Walker {
     pub limits: Limits,
@@ -145,6 +167,7 @@ pub struct Walker {
     pub burden: f32,
     /// Vitesse du dernier choc au sol, vers le bas, en m/s ; remise à zéro par qui la lit.
     pub impact: f32,
+    pub slope: Slope,
 }
 
 impl Walker {
@@ -174,7 +197,13 @@ impl Walker {
             stumble: 0.0,
             burden: 0.0,
             impact: 0.0,
+            slope: Slope::default(),
         }
+    }
+
+    /// Vitesse vraie des pattes, sans la glissade : l'élan, moins ce que la pente en refuse.
+    pub fn true_speed(&self) -> f32 {
+        self.speed * (1.0 - self.slope.held)
     }
 
     /// Choc en vol : une part de l'élan est perdue ; le sol donné n'est jamais traversé.
@@ -239,8 +268,11 @@ impl Walker {
     /// Faux si ce corps ne saute pas, n'est pas au sol ou manque de souffle.
     pub fn jump(&mut self) -> bool {
         let cost = self.jump_effort();
-        let ready =
-            self.air == Air::Ground && !self.winded && !self.swimming() && self.breath >= cost;
+        let ready = self.air == Air::Ground
+            && !self.winded
+            && !self.swimming()
+            && self.breath >= cost
+            && self.slope.footing.can_jump();
         if !ready || self.limits.jump_speed <= 0.0 {
             return false;
         }
@@ -256,6 +288,38 @@ impl Walker {
 
     /// `wish` : direction voulue, nulle pour s'arrêter. `floor` : sol sous le corps.
     pub fn advance(&mut self, wish: [f32; 2], wish_speed: f32, floor: f32, delta: f32) {
+        self.step(wish, wish_speed, floor, delta, None);
+    }
+
+    /// Comme [`Walker::advance`], avec la règle de pente et d'élan (décisions 117 et 118).
+    /// `ground` donne la hauteur du sol en une place du plan.
+    pub fn advance_on(
+        &mut self,
+        wish: [f32; 2],
+        wish_speed: f32,
+        delta: f32,
+        mut ground: impl FnMut(f32, f32) -> f32,
+    ) {
+        let steps = (delta / LONG_STEP - 1e-3).ceil().max(1.0);
+        let delta = delta / steps;
+        for _ in 0..steps as u32 {
+            let [x, z] = self.position;
+            let leg = self.limits.leg;
+            let spacing = self.slope.footing.spacing(leg, self.speed, delta);
+            let relief = Relief::sample(spacing, |dx, dz| ground(x + dx, z + dz));
+            self.slope.lean = [[1.0, 0.0], [0.0, 1.0]].map(|way| relief.grade(way, leg));
+            self.step(wish, wish_speed, relief.center(), delta, Some(&relief));
+        }
+    }
+
+    fn step(
+        &mut self,
+        wish: [f32; 2],
+        wish_speed: f32,
+        floor: f32,
+        delta: f32,
+        relief: Option<&Relief>,
+    ) {
         self.floor = floor;
         self.stumble = (self.stumble - delta).max(0.0);
         if let Some([top, bed]) = self.water {
@@ -263,10 +327,12 @@ impl Walker {
         }
         if self.aloft.is_some() {
             self.soar(wish, delta);
+            self.let_go(relief, delta);
             return;
         }
         if self.dives(delta) {
             self.sink(wish, wish_speed, delta);
+            self.let_go(relief, delta);
             return;
         }
         let splashing = self.runs_on_water();
@@ -281,7 +347,7 @@ impl Walker {
         } else {
             self.limits.sprint
         };
-        let (mut goal, mut turn) = (0.0, 0.0);
+        let (mut goal, mut turn, mut sharp) = (0.0, 0.0, false);
         if wish[0].hypot(wish[1]) > 0.05 {
             let error = wrap(wish[0].atan2(wish[1]) - self.heading);
             // On ralentit pour tourner court au lieu de pivoter à pleine vitesse.
@@ -289,25 +355,40 @@ impl Walker {
             goal *= (1.15 - error.abs() / 1.7).clamp(0.12, 1.0);
             let limit = (1.9 / self.slowness()).min(GRIP / self.speed.max(0.5));
             turn = (error * 2.6).clamp(-limit, limit);
+            sharp = error.abs() > SHARP_TURN;
         }
         if self.air == Air::Flight {
             // Sans appui, ni accélération ni virage.
             (goal, turn) = (self.speed, 0.0);
         }
-        let push = self.limits.power / (self.limits.mass * self.speed.max(1.0));
-        let rate = if goal > self.speed {
-            push.min(GRIP)
-        } else {
-            GRIP
-        };
-        let before = self.speed;
-        self.speed += (goal - self.speed).clamp(-rate * delta, rate * delta);
+        let before = self.true_speed();
+        match relief.filter(|_| self.air != Air::Flight && !self.swimming()) {
+            Some(relief) => self.press_on(relief, goal, top, self.order.brake || sharp, delta),
+            None => {
+                let push = self.limits.power / (self.limits.mass * self.speed.max(1.0));
+                let rate = if goal > self.speed {
+                    push.min(GRIP)
+                } else {
+                    GRIP
+                };
+                self.speed += (goal - self.speed).clamp(-rate * delta, rate * delta);
+                self.slope.effort = 0.0;
+            }
+        }
         let blend = |k: f32| 1.0 - (-k * delta).exp();
-        self.acceleration += ((self.speed - before) / delta - self.acceleration) * blend(8.0);
         self.turn_rate += (turn - self.turn_rate) * blend(5.0);
         self.heading = wrap(self.heading + self.turn_rate * delta);
-        self.position[0] += self.heading.sin() * self.speed * delta;
-        self.position[1] += self.heading.cos() * self.speed * delta;
+        let mut by = [
+            self.heading.sin() * self.speed * delta,
+            self.heading.cos() * self.speed * delta,
+        ];
+        if let Some(relief) = relief {
+            by = self.tread(relief, by, delta);
+        }
+        self.position[0] += by[0];
+        self.position[1] += by[1];
+        self.acceleration +=
+            ((self.true_speed() - before) / delta - self.acceleration) * blend(8.0);
         self.breathe(delta);
         if splashing {
             let wings = self.limits.wings.map_or(0.0, |w| w.peak);
@@ -315,6 +396,82 @@ impl Walker {
         }
         self.fly(delta);
         self.open_wings();
+    }
+
+    /// L'élan au sol selon la pente du trajet. Trop vite dans une descente raide, le corps trébuche.
+    fn press_on(&mut self, relief: &Relief, goal: f32, top: f32, brake: bool, delta: f32) {
+        let l = &self.limits;
+        let got = pace(&Drive {
+            speed: self.speed,
+            wish: goal,
+            brake,
+            top,
+            sprint: l.sprint,
+            power: l.power,
+            mass: l.mass,
+            grade: relief.grade([self.heading.sin(), self.heading.cos()], l.leg),
+            wobble: self.slope.wobble,
+            delta,
+        });
+        self.speed = got.speed;
+        self.slope.effort = got.effort;
+        self.slope.wobble = got.wobble;
+        if got.fall {
+            self.stumble = STUMBLE;
+            self.impact = self.impact.max(got.shock);
+        }
+    }
+
+    /// Ce que la raideur du terrain laisse du pas, glissade comprise.
+    fn tread(&mut self, relief: &Relief, by: [f32; 2], delta: f32) -> [f32; 2] {
+        let medium = if self.swimming() {
+            Medium::Carried
+        } else if self.air == Air::Flight {
+            let fallen = (self.rise - GRAVITY * delta) * delta;
+            Medium::Air {
+                feet: self.height + fallen.min(0.0),
+            }
+        } else {
+            Medium::Ground
+        };
+        let stride = self.slope.footing.tread(
+            relief,
+            &Step {
+                by,
+                speed: self.speed,
+                leg: self.limits.leg,
+                medium,
+                delta,
+            },
+        );
+        self.speed = stride.speed;
+        self.slope.held = 1.0 - stride.kept;
+        self.slope.sliding = stride.sliding;
+        self.impact = self.impact.max(stride.shock);
+        stride.by
+    }
+
+    /// Porté par les ailes ou sous l'eau : la pente ne compte plus, et rien ne reste d'une glissade.
+    fn let_go(&mut self, relief: Option<&Relief>, delta: f32) {
+        let Some(relief) = relief else {
+            return;
+        };
+        let mut footing = self.slope.footing;
+        footing.tread(
+            relief,
+            &Step {
+                by: [0.0; 2],
+                speed: self.speed,
+                leg: self.limits.leg,
+                medium: Medium::Carried,
+                delta,
+            },
+        );
+        self.slope = Slope {
+            footing,
+            lean: self.slope.lean,
+            ..Slope::default()
+        };
     }
 
     /// Courir sur l'eau en battant, pour s'envoler d'un lac.
@@ -519,7 +676,7 @@ impl Walker {
             return;
         }
         let l = &self.limits;
-        let spent = l.run_cost * self.speed;
+        let spent = l.run_cost * self.speed * (1.0 + self.slope.effort);
         let work = if self.speed > l.cruise {
             -spent
         } else {
@@ -584,6 +741,94 @@ mod tests {
     use creature_mesh::{families, samples};
 
     const STEP: f32 = 1.0 / 60.0;
+
+    /// Sans la règle de pente, `advance` rend ce qu'il rendait avant elle, au bit près : l'empreinte
+    /// vient du code d'avant (commit `a263623`), sur virages, bosses, aplombs, sauts, vol et eau.
+    #[test]
+    fn without_the_slope_rule_nothing_changed() {
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        let recipes = samples::all().unwrap().into_iter().chain([
+            families::fan_wing().unwrap(),
+            families::stilts().unwrap(),
+            families::slab().unwrap(),
+        ]);
+        for recipe in recipes {
+            let mut w = Walker::new(Limits::of(&Capabilities::of(&recipe)));
+            for i in 0..60 * 60 {
+                let t = i as f32 * STEP;
+                let wish = if i % 700 < 90 {
+                    [0.0; 2]
+                } else {
+                    [(t * 0.4).sin(), (t * 0.23).cos()]
+                };
+                let floor = w.position[0] * 0.9 + if i % 900 < 450 { 0.0 } else { -3.0 };
+                w.water = (i % 2400 > 1800).then_some([floor + 4.0, floor]);
+                if w.water.is_none() {
+                    w.depth = 0.0;
+                }
+                w.order = Order {
+                    climb: (t * 0.3).sin(),
+                    flap: i % 1200 > 700,
+                    brake: i % 500 > 450,
+                };
+                if i % 240 == 200 {
+                    w.jump();
+                }
+                w.advance(wish, 1.0 + 9.0 * (t * 0.1).sin().abs(), floor, STEP);
+                let now = [
+                    w.position[0],
+                    w.position[1],
+                    w.heading,
+                    w.speed,
+                    w.acceleration,
+                    w.height,
+                    w.breath,
+                    w.stumble,
+                    w.impact,
+                ];
+                for v in now {
+                    hash = (hash ^ u64::from(v.to_bits())).wrapping_mul(0x100_0000_01b3);
+                }
+            }
+        }
+        assert_eq!(hash, 0xddab_4ebd_a5b4_5990, "{hash:#x}");
+    }
+
+    /// La règle de pente sur le vrai corps : 45° arrête, 12° de descente porte, le plat ne change
+    /// ni la pointe ni la hauteur des pieds.
+    #[test]
+    fn with_the_slope_rule_a_wall_stops_and_a_descent_carries() {
+        let limits = Limits::of(&Capabilities::of(&families::slab().unwrap()));
+        let run = |tan: f32, foot: f32, delta: f32| {
+            let mut w = Walker::new(limits);
+            let ground = |_: f32, z: f32| tan * (z - foot).max(0.0);
+            let mut top = 0.0f32;
+            for _ in 0..(12.0 / delta) as usize {
+                w.advance_on([0.0, 1.0], 100.0, delta, ground);
+                top = top.max(w.true_speed());
+            }
+            (w, top)
+        };
+        for delta in [STEP, 0.1] {
+            let (wall, _) = run(1.0, 20.0, delta);
+            assert!(wall.height < 0.7 * limits.leg, "{}", wall.height);
+            assert!(wall.true_speed() < 0.1 && wall.position[1] > 19.0);
+            let (_, flat) = run(0.0, 0.0, delta);
+            let (_, down) = run(-0.21, 0.0, delta);
+            assert!((flat - limits.sprint).abs() < 0.05, "{flat}");
+            assert!(down > 1.1 * flat, "{down} {flat}");
+        }
+        // Posé au milieu du versant : il descend, et rien ne l'en fait sauter.
+        let mut w = Walker::new(limits);
+        w.position = [0.0, 30.0];
+        for _ in 0..60 {
+            w.advance_on([0.0, 1.0], 100.0, STEP, |_, z| 1.2 * z);
+        }
+        assert!(
+            w.slope.sliding && w.position[1] < 29.8 && !w.jump(),
+            "{w:?}"
+        );
+    }
 
     #[test]
     fn deep_water_carries_and_slows() {

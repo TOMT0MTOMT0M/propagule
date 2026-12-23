@@ -4,7 +4,10 @@ extends Node3D
 ## de la rive n'est modifié. Le corps, sa caméra et la lumière sont ceux de la rive.
 ##
 ## Arguments après `--` : `--seed=1`, `--at=<x>,<y>` (place, en mètres dans le monde),
-## `--ribbon=run|shots|check` (pilote de preuve, `ribbon_pilot.gd`), `--quality=0..3`.
+## `--ribbon=run|shots|check|walk` (pilotes de preuve, `ribbon_pilot.gd` et `ribbon_walk.gd`),
+## `--quality=0..3`.
+##
+## Au sol, la règle de pente et d'élan mène le corps (`docs/systemes/pentes.md`) : `_tread`.
 
 const Bindings := preload("res://ui/bindings.gd")
 const Controls := preload("res://shore/controls.gd")
@@ -15,6 +18,7 @@ const Looks := preload("res://creature/scripts/skin_presets.gd")
 const OpenLand := preload("res://world/open_land.gd")
 const Rebase := preload("res://world/rebase.gd")
 const RibbonPilot := preload("res://world/ribbon_pilot.gd")
+const RibbonWalk := preload("res://world/ribbon_walk.gd")
 const OpenCamera := preload("res://world/open_camera.gd")
 const OpenSea := preload("res://world/open_sea.gd")
 
@@ -60,7 +64,8 @@ func _ready() -> void:
 		var parts := argument.trim_prefix("--").split("=")
 		options[parts[0]] = parts[1] if parts.size() > 1 else ""
 	if options.has("ribbon"):
-		_pilot = RibbonPilot.new(self, options["ribbon"])
+		var kind := RibbonWalk if options["ribbon"] == "walk" else RibbonPilot
+		_pilot = kind.new(self, options["ribbon"])
 		add_child(_pilot)
 	var saved := _read()
 	_seed = int(options.get("seed", saved.get("seed", 1)))
@@ -100,17 +105,10 @@ func _wake(saved: Dictionary) -> void:
 	if _pilot != null:
 		heading = atan2(_pilot.course.x, _pilot.course.y)
 		if not options.has("at"):
-			at = _pilot.START
+			at = _pilot.start
 	ground.anchor = Vector2i((at / STEP).round())
 	var local := at - Vector2(ground.anchor) * STEP
-	land.walker.camera.position = Vector3(local.x, 0.0, local.y)
-	var from := Time.get_ticks_msec()
-	ground.budget = LOAD_BUDGET
-	while not ground.is_whole():
-		ground.follow(local, Vector2(sin(heading), cos(heading)), 0.0)
-		await get_tree().process_frame
-	ground.budget = ground.BUDGET
-	print("OPEN WORLD: ground around %s in %d ms" % [at, Time.get_ticks_msec() - from])
+	await _lay_around(local, heading)
 	var leg: float = player.body.capabilities()["leg_length"]
 	land.settle(leg, leg * 2.1)
 	while not player.is_grown():
@@ -126,6 +124,7 @@ func _wake(saved: Dictionary) -> void:
 	add_child(player)
 	_camera.fit(player)
 	player.setup(local, heading)
+	_tread()
 	land.trail.add_body(player)
 	# Le squelette du pont garde ses appuis en Rust et ne sait pas changer d'origine : celui de
 	# GDScript, le même calcul, se laisse décaler (`rebase.gd`).
@@ -137,6 +136,46 @@ func _wake(saved: Dictionary) -> void:
 	Rebase.new(Vector3.ZERO, Vector3.INF).apply(player)
 	is_open = true
 	print("OPEN WORLD: open, top speed %.1f m/s" % player.motor.top_speed)
+
+
+## Pose tout le sol autour d'une place du repère de Godot, sans compter le temps.
+func _lay_around(local: Vector2, heading: float) -> void:
+	var ground := land.ground
+	land.walker.camera.position = Vector3(local.x, 0.0, local.y)
+	var from := Time.get_ticks_msec()
+	ground.budget = LOAD_BUDGET
+	# Deux images au moins : c'est `follow` qui s'aperçoit que le corps est ailleurs.
+	var tries := 0
+	while tries < 2 or not ground.is_whole() or ground.slabs_ready(local) < 9:
+		ground.follow(local, Vector2(sin(heading), cos(heading)), 0.0)
+		tries += 1
+		await get_tree().process_frame
+	ground.budget = ground.BUDGET
+	var at := local + Vector2(ground.anchor) * STEP
+	print("OPEN WORLD: ground around %s in %d ms" % [at, Time.get_ticks_msec() - from])
+
+
+## La règle de pente mène le corps, sur les hauteurs de ce sol. À redire quand l'origine bouge.
+func _tread() -> void:
+	if _pilot == null or _pilot.ruled:
+		player.body.walk_on(land.ground.source, land.ground.anchor)
+
+
+## Repose le corps, immobile et reposé, à une place du monde (m), une fois son sol posé.
+func travel(at: Vector2, heading: float) -> void:
+	is_open = false
+	var by: Vector2i = Vector2i((at / STEP).round()) - land.ground.anchor
+	if by != Vector2i.ZERO:
+		shift_origin(by)
+	var local := at - Vector2(land.ground.anchor) * STEP
+	await _lay_around(local, heading)
+	for i in 2:
+		await get_tree().physics_frame
+	player.move_to(local, heading)
+	player.rig._hiring = false
+	_camera.snap()
+	_camera.face(heading)
+	is_open = true
 
 
 func _exit_tree() -> void:
@@ -206,6 +245,7 @@ func shift_origin(by: Vector2i) -> void:
 	player.body.shift_to(player.motor.position)
 	moved.apply(_camera)
 	land.recentre(by, moved)
+	_tread()
 
 
 func _drive(delta: float) -> void:
@@ -222,6 +262,8 @@ func _drive(delta: float) -> void:
 		pace = able.top_speed
 	player.wish = push.limit_length(1.0)
 	player.wish_speed = pace * push.length()
+	# Lâché, le corps court sur son élan ; se tapir le freine.
+	player.brake = Input.is_action_pressed("creature_crouch")
 
 
 func _unhandled_input(event: InputEvent) -> void:

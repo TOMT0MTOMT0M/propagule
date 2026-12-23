@@ -14,7 +14,8 @@ extends Node
 ## - `still` : à `--ribbon-views` endroits, temps arrêté, la même vue avec le sol dans la passe des
 ##   objets immobiles (deux témoins) puis dans celle des objets qui bougent ;
 ## - `check` : compare en 10 000 points la carte, le rayon physique et `height_mm` ; avec
-##   `--ribbon-out=<dossier>`, une image du départ d'abord.
+##   `--ribbon-out=<dossier>`, une image du départ d'abord ;
+## - `walk` : la règle de pente, seule à mener le corps (`ribbon_walk.gd`).
 
 const Passes := preload("res://world/ribbon_passes.gd")
 const WALK := 6.6
@@ -38,6 +39,9 @@ const CLOSE_MM := 5.0
 const COLUMNS := "t_s,frame_ms,metres,laying_us,late_near,late_fine,late_wide,hole,moved"
 
 var course := Vector2.from_angle(deg_to_rad(HEADING))
+var start := START
+## Vrai si la règle de pente mène le corps ; ici, le pilote le pousse lui-même.
+var ruled := false
 
 var _world: Node3D
 var _mode := "run"
