@@ -41,6 +41,7 @@ Machine chargée, en release, un fil, à confirmer au calme :
 - 10 000 points : 0,50 mm d'écart au plus entre la carte et `height_mm`, 0,51 mm avec le rayon physique.
 - Course de 2 000 m à 6,6 puis 20 m/s (15 h 05, carte graphique à 98 %, d'autres jeux tournaient), un recentrage et le passage est-ouest : aucun trou, aucune dalle de collision manquante, aucun morceau proche en retard ; 91 images avec un morceau de l'anneau moyen en retard. Verdict du pilote : **FAIL** sur les images longues, 378 au-dessus de 33,3 ms sur 7 033, 116,6 au pire. À refaire au calme.
 - Pose au pire : `poll` 4,2 ms, dalle 3,9 ms, affichage 3,8 ms, recentrage 6,7 ms. Le budget de 2 ms par image n'est pas tenu dans ces conditions.
+- **Course de 4 000 m au calme (23/12, 15 h 45, seule sur la machine, 1080p, « ultra ») : PASS.** 14 034 images, médiane 15,96 ms, 99 % sous 23,24 ms, pire 28,26 ms, aucune au-dessus de 33,3 ms. Trois recentrages, couture est-ouest passée, aucun trou, aucune dalle manquante, aucun morceau proche en retard. Pose au pire : `poll` 3,2 ms, carte 1,0, dalle 1,7, affichage 1,4, recentrage 4,0 : les 2 ms par image ne sont pas encore tenues.
 - Images juste avant et juste après un recentrage : écart au sol 1,92 (sur 255), contre 1,96 entre deux images sans recentrage.
 
 ## Limites
@@ -51,4 +52,4 @@ Machine chargée, en release, un fil, à confirmer au calme :
 - Beaucoup de fuites à la fermeture (1 560 objets), pas cherchées.
 - Pas d'eau : sous 0, le fond de la mer est à sec.
 - Humidité, roche, occlusion et taches reprennent les formules de `glsl_terrain.gd` ; leurs valeurs n'ont pas été comparées à celles du jeu actuel.
-- Pas prouvé : course de 4 km avec deux recentrages, images par seconde au calme, absence d'éclair sur un film.
+- Pas prouvé : absence d'éclair sur un film.
