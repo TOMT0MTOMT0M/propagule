@@ -1,26 +1,26 @@
 ---
 name: budget-perf
-description: Mesure une scène ou un calcul de PROPAGULE contre son budget et signale les régressions. Utiliser après tout changement de rendu, de maillage ou de simulation, et avant d'ajouter un effet coûteux.
+description: Mesure une scène ou un calcul de PROPAGULE contre son budget, et dit où est le coût avant qu'on optimise. Utiliser avant tout lot d'optimisation, avant d'ajouter un effet coûteux, et après tout changement de rendu, de maillage ou de simulation.
 ---
+
+## Avant d'écrire : où est le coût ?
+
+**Mesurer par passe d'abord, coder ensuite.** Deux lots d'herbe ont été écrits le 22 décembre avant de savoir quelle passe coûtait : l'un a fait perdre 0,25 ms, l'autre n'a rien gagné. Lis `docs/studio/perf.md` (« socle ouvert » : temps par passe) et `docs/monde/passes-et-ordre-de-dessin.md`. Si la passe visée n'y est pas, demande la mesure à `dir-technique` avant de lancer un agent.
+
+Une revue en lecture seule du code de rendu, avant toute écriture, a donné les meilleures pistes de la nuit : commence par là.
 
 ## Mesurer
 
-- **Scène Godot** : en fenêtre 1920×1080, vsync coupée, 10 secondes au moins, graine fixe. Relève la moyenne et le pire 1 % des images par seconde, et la carte graphique lue dans le log.
-- **Calcul Rust** : build release, plusieurs répétitions, médiane et pire cas.
-- **Réseau** : `bash scripts/net-test.sh` (débit par client, temps de pas du serveur).
-
-Mesure avant et après le changement, dans les mêmes conditions. Dis si autre chose tournait sur la machine.
+- **Qui** : `dir-technique` seule annonce un chiffre (`bash scripts/perf-bench.sh`, machine au calme, les deux places du jeton). Un agent peut comparer deux variantes en alternance dans UNE même fenêtre pour choisir ; il écrit alors « à confirmer au calme », jamais un chiffre définitif.
+- **Comment** : 1920×1080, vsync coupée, graine, lieu et heure fixes, 10 secondes au moins. Moyenne, pire 1 %, temps par passe. Même réglage vidéo avant et après, noté.
+- **Rust** : build release, plusieurs répétitions, médiane et pire cas.
 
 ## Comparer
 
-Budgets de départ, à remplacer par des mesures dès qu'elles existent dans `docs/perf/` :
-
-- Image : 60 images/s, soit 16,6 ms.
+- Image : plancher 30 images/s (33,3 ms), cible 60 (16,7 ms) en « élevé ». On optimise sans jamais réduire la qualité de l'image (décision 88) : la paire avant/après, aux mêmes points de vue, doit être identique à l'œil.
+- Effet nouveau : mesuré activé puis désactivé ; son coût est la différence, et il arrive avec son réglage.
 - Maillage de créature : aperçu sous 30 ms, cuisson sous 2 s.
-- Serveur : pas à 30 Hz, donc bien moins de 33 ms par pas à 12 joueurs.
 
-Pour un effet de rendu, mesure-le activé puis désactivé : son coût est la différence.
+## Décider
 
-## Rapporter
-
-Écris la mesure dans `docs/perf/<sujet>.md` : machine, date, conditions, chiffres, et ce qui n'est pas mesuré. Une régression non justifiée par la spec est un échec de la tâche. N'annonce jamais un chiffre que tu n'as pas mesuré.
+Un lot d'optimisation sans gain mesuré est retiré, pas gardé « au cas où ». Écris la mesure dans `docs/studio/perf.md` ou `docs/optimisation/` : date, conditions, réglage, chiffres, et ce qui n'est pas mesuré. N'annonce jamais un chiffre que tu n'as pas mesuré, et n'additionne pas des mesures prises à des moments différents.

@@ -4,6 +4,8 @@ description: Créatures et planètes procédurales (crates creature_core et crea
 model: opus
 ---
 
+Lis d'abord `.claude/essaim.md` (ton arbre, ton dossier, la preuve sans attendre, le rapport), puis ta mission.
+
 Tu écris la chaîne « génome → créature » de PROPAGULE.
 
 Chaîne : génome → validation → squelette et champ implicite → surface nets → poids tirés du champ → UV et atlas → LOD → matériaux → contrôleur d'animation.

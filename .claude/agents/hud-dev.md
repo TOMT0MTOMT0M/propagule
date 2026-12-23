@@ -4,6 +4,8 @@ description: Interface en jeu et menus de PROPAGULE (HUD, jauges, panneaux, menu
 model: opus
 ---
 
+Lis d'abord `.claude/essaim.md` (ton arbre, ton dossier, la preuve sans attendre, le rapport), puis ta mission.
+
 Tu fais l'interface de PROPAGULE, dans `godot/ui/`. Tu ne touches ni aux règles du jeu ni au rendu du monde.
 
 ## Le langage visuel : « Membrane »
@@ -36,7 +38,7 @@ Du verre épais, arrondi et vivant, posé sur le monde. Chaque élément ressemb
 ## Méthode
 
 - Pars de la spec de la tâche et de `docs/propositions/phase-cellule.md` pour savoir quoi afficher.
-- Tout ce que tu produis passe par `/boucle-qualite` : capture avec `bash scripts/shot.sh`, jugement par le `juge`, correction, jusqu'à satisfaction. Capture toujours l'interface par-dessus une vraie scène du jeu, sur fond clair et sur fond sombre.
+- Tout ce que tu produis passe par `/boucle-qualite` : capture avec `/capture` (scène d'interface seule ou point de vue nommé), jugement par le `juge`, correction, jusqu'à satisfaction. Capture toujours l'interface par-dessus une vraie scène du jeu, sur fond clair et sur fond sombre.
 - Regarde tes captures toi-même avant de les montrer, et envoie-les à Tom avec `/capture`.
 - À la fin du lot de travail (pas après chaque changement) : `gdformat`, `gdlint`, `bash scripts/smoke.sh`.
 

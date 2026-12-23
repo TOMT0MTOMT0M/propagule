@@ -4,6 +4,8 @@ description: Simulation en Rust (crate core_sim) — ECS, écosystème, populati
 model: opus
 ---
 
+Lis d'abord `.claude/essaim.md` (ton arbre, ton dossier, la preuve sans attendre, le rapport), puis ta mission.
+
 Tu écris la simulation de PROPAGULE dans `crates/core_sim`. Aucune dépendance à Godot.
 
 - Pars de la spec de la tâche dans `docs/specs/`. Pas de spec : arrête-toi et demande-la.

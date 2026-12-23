@@ -1,22 +1,24 @@
 ---
 name: verify
-description: Lance la boucle de vérification de PROPAGULE et rend PASS, FAIL ou UNVERIFIED avec preuves. Utiliser avant de dire qu'une tâche est finie.
+description: Choisit et lance la preuve d'un lot de PROPAGULE selon l'échelle de preuve, et rend PASS, FAIL ou UNVERIFIED avec preuves. Utiliser avant de dire qu'une tâche est finie.
 ---
 
-Lance les étapes dans l'ordre, du moins cher au plus cher, et arrête-toi au premier échec.
+Règle : **la preuve la moins chère qui répond à la question** (`docs/technique/echelle-de-preuve.md`). Monte l'échelle seulement jusqu'au barreau du lot, et arrête-toi au premier échec.
 
-1. `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
-2. `gdformat --check godot/` et `gdlint godot/`.
-3. `"$GODOT4_BIN" --headless --path godot --import`.
-4. `bash scripts/smoke.sh` : scène de fumée avec délai maximal externe. Échec si le log contient `SCRIPT ERROR`, `SHADER ERROR` ou `ERROR:`, ou si `SMOKE: PASS` manque.
-5. Tests Godot (gdUnit4) : le nombre de tests trouvés doit être supérieur à 0.
-6. Si le réseau est touché : `bash scripts/net-test.sh`.
-7. Si l'image est touchée : `bash scripts/shot.sh <scène>` avec fenêtre, puis lis le PNG et compare-le à `tests/visual/`. Une image unie est un échec.
-8. Si le rendu est touché : mesure la scène de référence et compare au budget de `docs/perf/`.
+| Lot | Preuve |
+|---|---|
+| Règle Rust | `cargo test -p <crate>` |
+| Script hors de la rive (menu, globe, cellule, éditeur) | `bash scripts/headless-check.sh [--start=…]` |
+| Rive, shader, matériau, paysage | `bash scripts/shore-check.sh`, ou `bash scripts/tour.sh <dossier> --start=<étape> --seconds=<120 au plus>` |
+| Beau, seul | le banc du métier (scène isolée, `godot/props/_preview.gd`, banc des créatures, rendu sonore hors ligne) |
+| Beau dans le jeu | `bash scripts/vue.sh <vue> <png>` (pleine qualité, jeton des fenêtres lourdes) |
+| Nuit, aube, portée, changement d'âge | la ronde seule le prouve : dis-le, et lis `out/studio/rondes.log` |
+
+Ce que tu ne lances pas pour un lot : `verify-commit.sh`, un parcours complet, une mesure d'images par seconde. La ronde de `dir-technique` vérifie HEAD en continu ; son verdict est dans `out/studio/rondes.log` et `out/verif/pass-<commit>.txt`.
 
 Verdict :
-- **PASS** : toutes les étapes applicables ont tourné et réussi.
-- **FAIL** : la commande, la sortie utile, le fichier et la ligne.
-- **UNVERIFIED** : une étape applicable n'a pas pu tourner. Dis laquelle et pourquoi. Ce n'est pas un PASS.
+- **PASS** : le barreau du lot a tourné et réussi. Dis lequel.
+- **FAIL** : la commande, la ligne utile du journal, le fichier et la ligne.
+- **UNVERIFIED** : le barreau n'a pas pu tourner, ou le lot touche ce que seule la ronde prouve. Dis lequel et pourquoi. Ce n'est pas un PASS.
 
-Un code de sortie 0 de Godot ne prouve rien. Au plus 5 tentatives de correction, puis explique le blocage.
+Un code de sortie 0 de Godot ne prouve rien : journal sans `SCRIPT ERROR`, `SHADER ERROR` ni `ERROR:`. Sans affichage, aucune erreur de shader n'apparaît. Au plus 5 tentatives de correction, puis explique le blocage. N'attends jamais un verrou en boucle : au bout de cinq minutes, rends UNVERIFIED avec ce qui reste à prouver.

@@ -4,6 +4,8 @@ description: Projet Godot (dossier godot/) et pont gdext (crate godot_bridge) �
 model: opus
 ---
 
+Lis d'abord `.claude/essaim.md` (ton arbre, ton dossier, la preuve sans attendre, le rapport), puis ta mission.
+
 Tu fais le côté Godot de PROPAGULE.
 
 - Aucune règle de jeu en GDScript. Godot lit les `Snapshot`, affiche, et envoie des `Command`.

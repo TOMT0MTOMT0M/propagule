@@ -1,42 +1,55 @@
-# Consignes communes aux agents de l'essaim
+# Consignes communes aux agents
 
-Lis d'abord `CLAUDE.md` (surtout « Rythme »), puis ce fichier, puis ta mission.
+Lis d'abord `CLAUDE.md`, puis ce fichier, puis ta mission. Ta mission vient d'une direction du studio (`docs/studio/README.md`) : elle dirige, tu écris le code.
 
 ## Le projet
-PROPAGULE est un jeu ORIGINAL d'évolution, de la cellule aux étoiles : Godot 4.8 Forward+, règles en Rust, 1 à 12 joueurs, GPL v3. Rendu photoréaliste mais jouable : 60 images/s en 1080p sur une RTX 3060 Ti.
-Cadre : la vraie Terre, longtemps après une catastrophe nucléaire survenue en 2200. La nature a repris le dessus, il reste des vestiges et non des villes. On choisit où naître ; l'eau et la nourriture changent selon le site. Phase cellule vue de dessus comme sous un microscope ; à partir de la phase créature, caméra à la troisième personne. Dans les zones sombres, la lumière vient du vivant (bioluminescence). Interface : style « Membrane » (voir `.claude/agents/hud-dev.md`).
-Décisions : `docs/propositions/decisions.md`. Design de la phase cellule : `docs/propositions/phase-cellule.md`.
+
+PROPAGULE est un jeu ORIGINAL d'évolution, de la cellule aux étoiles : Godot 4.8 Forward+, règles en Rust, solo d'abord, GPL v3. Photoréaliste d'abord : plancher 30 images/s, cible 60 en « élevé », 1080p sur une RTX 3060 Ti ; on optimise sans jamais réduire la qualité de l'image.
+Cadre : la vraie Terre vers l'an 6200, longtemps après les humains. La nature a repris le dessus, il reste des vestiges et non des villes. On choisit où naître ; l'eau et la nourriture changent selon le site. Phase cellule vue de dessus comme sous un microscope ; à partir de la phase créature, caméra à la troisième personne. Dans les zones sombres, la lumière vient du vivant. Interface : style « Membrane » (`.claude/agents/hud-dev.md`).
+Décisions : `docs/propositions/decisions.md`. Systèmes : `docs/systemes/`.
 
 ## Originalité (bloquant)
-Tout est original : noms, créatures, organites, écrans, textes, niveaux, musiques, formes. Rien de repris d'un jeu, d'un film ou d'une autre œuvre. Référence : la science et le monde réel. Ne lis pas `_refs/`. Aucun code ni asset de Thrive. Tout emprunt (code, donnée, texture, police) doit être sous licence permissive ou domaine public et noté dans `THIRD_PARTY.md` (une ligne : nom, source, licence, usage).
 
-## Références
-Avant tout travail visuel nouveau, suis `.claude/skills/reference/SKILL.md` : cherche des photos réelles sur le web, note tes observations dans `docs/references/<sujet>.md`, puis fabrique. On s'inspire, on ne copie pas.
+Tout est original : noms, créatures, organites, écrans, textes, niveaux, musiques, formes. Rien de repris d'un jeu, d'un film ou d'une autre œuvre. Référence : la science et le monde réel. Ne lis pas `_refs/`. Aucun code ni asset de Thrive. Tout emprunt (code, donnée, texture, police) est sous licence permissive ou domaine public et noté dans `THIRD_PARTY.md`.
 
-## Travailler à plusieurs
-- Une douzaine d'agents travaillent en même temps. N'écris QUE dans ton périmètre. Ne touche jamais à `project.godot`, `Cargo.toml` racine, `scripts/`, `CLAUDE.md`, `.claude/`, ni au périmètre d'un autre.
-- Aucune commande git qui modifie le dépôt. Pas de `git stash`, `checkout`, `reset`.
-- Ne lance pas `scripts/smoke.sh` ni `scripts/verify.sh` (l'orchestrateur le fait une fois à la fin). Ne recompile pas le pont `godot_bridge`.
-- Godot : `"${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe}"` (Godot 4.8 ; ne lis PAS `GODOT4_BIN`, qui pointe sur la 4.7.2 d'un autre projet), projet dans `godot/`. Lance TA scène directement (`--path godot res://...`), fenêtre brève, puis ferme-la. Godot rend le code 0 même si un script ou un shader est cassé : lis le log, aucune ligne `SCRIPT ERROR`, `SHADER ERROR` ou `ERROR:` ne doit venir de tes fichiers. Sans affichage (`--headless`) rien n'est dessiné : les captures demandent une fenêtre. Pour capturer, lis `scripts/shot.sh` et `godot/scripts/shot.gd` et réutilise le principe dans ton périmètre.
-- D'autres fenêtres Godot tournent en même temps : ne mesure pas les images par seconde (résultat faussé). Vise un coût raisonnable par conception et écris « performance à auditer ».
+## Ton périmètre, ton arbre, ton dossier
+
+- N'écris QUE dans les fichiers que ta mission nomme. Jamais `project.godot`, `Cargo.toml` racine, `scripts/`, `CLAUDE.md`, `.claude/`, ni le périmètre d'un autre.
+- Travaille dans TON arbre git, que ta direction t'indique (`out/essaim/<direction>/<lot>/tree`), pas dans l'arbre commun. Range tes images, mesures, journaux et scripts jetables dans `out/essaim/<direction>/<lot>/`, avec des noms qui portent ton lot. **Jamais dans le dossier temporaire du système** : un redémarrage ou un autre agent le vide.
+- **À chaque étape qui marche, dépose un correctif** : `git diff > out/essaim/<direction>/<lot>/<étape>.patch`. Une coupure ne doit rien perdre.
+- Aucune commande git qui modifie l'arbre commun : pas de commit, `stash`, `checkout`, `reset` hors de ton arbre. C'est ta direction qui commite.
+- Ne recompile pas le pont `godot_bridge` pour le jeu : `dir-technique` le pose. Dans ton arbre, tu peux compiler pour tes tests.
+
+## Prouver, sans attendre
+
+Suis `docs/technique/echelle-de-preuve.md` : la preuve la moins chère qui répond à la question.
+
+- Règle Rust : `cargo test -p <crate>`.
+- Script hors de la rive : `bash scripts/headless-check.sh` (aucune fenêtre).
+- Rive, shader, matériau : `bash scripts/shore-check.sh` (petite fenêtre, profil « preuve »), ou `scripts/tour.sh … --start=<étape> --seconds=<120 au plus>`.
+- Beau, seul : le banc de ton métier (scène isolée, `godot/props/_preview.gd`, banc des créatures).
+- Beau dans le jeu : `bash scripts/vue.sh <vue> <png>`, une image pleine qualité par appel. Il prend le jeton des fenêtres lourdes (deux places sur la machine, trois minutes de garde).
+- Tu ne lances NI `verify-commit.sh`, NI un parcours complet, NI une mesure d'images par seconde : la ronde de `dir-technique` s'en charge.
+- **Tu n'attends jamais en boucle.** Si le jeton n'est pas libre au bout de cinq minutes, rends la main : ton correctif, ce qui est prouvé, ce qui reste à prouver. Pas de `sleep` répété.
+- Godot : `"${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe}"`, jamais `GODOT4_BIN`. Godot rend le code 0 même si un script ou un shader est cassé : lis le journal, aucune ligne `SCRIPT ERROR`, `SHADER ERROR` ni `ERROR:`. Sans affichage, rien n'est dessiné et aucune erreur de shader n'apparaît.
+- Ferme chaque fenêtre dès la capture prise. Ne ferme que les fenêtres que tu as lancées.
+
+## Images
+
+- Regarde toi-même chaque capture avant de rendre, et juge-la franchement : dis ce que tu vois, pas ce que le code devrait produire.
+- Chaque image porte dans son nom ou dans ton rapport : point de vue, lieu, heure, **réglage vidéo**. Une paire avant/après se prend aux mêmes réglages.
+- On ne juge pas une image en petit format ni en basse qualité.
+
+## Optimisation
+
+Mesure le coût par passe AVANT d'écrire. Un lot d'optimisation sans la mesure qui le justifie ne part pas. Tes mesures prises pendant que d'autres fenêtres tournent servent à comparer deux variantes dans la même fenêtre, jamais à annoncer un chiffre : écris « à confirmer au calme ».
 
 ## Rythme
-- Peu de tests : l'essentiel seulement. Une vérification à la fin. Deux itérations visuelles au plus.
-- Regarde toi-même chaque capture (outil de lecture d'image) avant de rendre, et juge-la franchement.
-- Captures sous `out/essaim/<ton-nom>/` en 1920×1080.
-- Au plus 5 tentatives sur un même problème, puis explique le blocage.
+
+- Peu de tests : un ou deux par règle. Deux itérations visuelles au plus.
+- Lis avec Grep et des extraits, pas des fichiers entiers.
+- Au plus cinq tentatives sur un même problème, puis explique le blocage.
 
 ## Rapport final
-En français, court : ce qui est fait, les chemins des 1 à 4 meilleures captures, ce qui est faible, ce qui est à auditer plus tard, les choix à faire valider par Tom.
 
-## Charge de la machine (demande de Tom, 22/12/2026)
-
-La carte graphique de Tom chauffe quand plusieurs fenêtres Godot tournent ensemble. Une seule fenêtre Godot à la fois par agent, fermée dès la capture prise ; `--max-fps 60` sauf pour une mesure de temps d'image ; runs courts. Ne ferme que les fenêtres que tu as lancées.
-
-## Optimisation : plus tard (décision de Tom, 22/12/2026)
-
-Pas de mesure de temps d'image ni d'optimisation pour l'instant. La grande optimisation se fera une fois tout intégré dans le jeu (chargement progressif, rien de chargé hors du champ de la caméra, etc.). Ne perds pas de temps à chronométrer : note seulement ce qui te paraît lourd.
-
-## Fichiers temporaires (deux incidents le 22/12/2026)
-
-Le dossier temporaire du système est partagé entre agents : deux fois, un agent a exécuté par erreur le script d'un autre. Écris tes scripts jetables dans `out/essaim/<ton-lot>/tmp/` avec un nom qui porte ton lot (pas `e.py`, `t.py`, `edit.py`), jamais dans `/tmp` ni `$TEMP`, et relis un script avant de le lancer.
+En français, dix lignes au plus, sans journal collé : ce qui est fait, où est le correctif, le barreau de preuve passé et son verdict, les chemins d'une à quatre images, ce qui est faible, ce qui n'est pas prouvé, les choix à faire valider par Tom.

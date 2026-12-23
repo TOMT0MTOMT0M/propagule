@@ -1,16 +1,19 @@
 ---
 name: capture
-description: Prend une capture d'une scène Godot de PROPAGULE, la regarde, la compare à la référence et l'envoie à Tom. Utiliser pour tout changement qui se voit, avant de dire qu'il est fini, et chaque fois que Tom doit valider une image.
-argument-hint: <scène> [graine] [palier]
+description: Prend une image d'un lot de PROPAGULE, la regarde, la compare et l'envoie à Tom. Utiliser pour tout changement qui se voit, avant de dire qu'il est fini, et chaque fois que Tom doit valider une image.
+argument-hint: <vue ou scène> [lieu] [heure] [réglage]
 ---
 
-1. **Capturer** : `bash scripts/shot.sh <scène> out/captures/<nom>.png [graine] [images_à_attendre] [palier]`. La capture se fait avec une fenêtre : `--headless` ne dessine rien. Résolution, graine et instant fixes, pour que deux captures soient comparables.
-2. **Lire le verdict du script.** Il échoue si le log contient `SCRIPT ERROR`, `SHADER ERROR` ou `ERROR:`, si le PNG manque ou si l'image est unie. Un échec n'est pas une capture.
-3. **Regarder l'image toi-même** avec Read. Dis ce que tu vois vraiment, pas ce que le code devrait produire.
-4. **Comparer** à la référence de `tests/visual/` si elle existe, et à la capture précédente de la même scène. Nomme les différences.
-5. **Envoyer à Tom** avec SendUserFile : l'image, une légende d'une ligne qui dit quoi regarder, et l'image précédente quand la comparaison aide. Envoie à chaque étape visible, sans attendre la fin de la tâche ; ne renvoie pas une image qui n'a pas changé.
-6. **Référence** : une image ne devient la référence de `tests/visual/` qu'après validation par Tom.
+1. **Choisir l'outil le moins cher qui montre la chose.**
+   - Dans le jeu : `bash scripts/vue.sh <vue> <sortie.png> [--site= --hour= --weather= --quality=]`. Vues nommées : `godot/tools/viewpoint.gd` (une vue de plus = une ligne). Une image pleine qualité par appel, jeton des fenêtres lourdes.
+   - Un geste ou un moment du jeu : `bash scripts/tour.sh <dossier> --start=<étape> --seconds=<120 au plus> --shots-full`.
+   - Seul, hors du jeu : le banc du métier (`godot/props/_preview.gd`, banc des créatures, scène d'interface).
+2. **Noter d'où vient l'image** : point de vue, lieu, heure, **réglage vidéo**. Dans le nom du fichier ou à côté. Une paire avant/après se prend aux mêmes réglages : une paire en « ultra » ne prouve rien pour « élevé ».
+3. **Lire le verdict du script.** `SCRIPT ERROR`, `SHADER ERROR`, `ERROR:`, PNG manquant ou image unie : ce n'est pas une capture.
+4. **Regarder l'image toi-même** avec Read. Dis ce que tu vois vraiment, pas ce que le code devrait produire. On ne juge pas en petit format ni en basse qualité.
+5. **Comparer** à l'image précédente du même point de vue. Nomme les différences.
+6. **Donner le chemin au producteur** dans la ligne de fin de lot : c'est lui qui envoie à Tom (SendUserFile), avec un avis franc. Le producteur n'envoie pas une image qui n'a pas changé.
 
-Pour un maillage sans scène : `python scripts/render_obj.py <obj> <png> <titre>` donne une planche de trois vues.
+Images rangées sous `out/essaim/<direction>/<lot>/`, jamais dans un dossier temporaire.
 
 Dis toujours ce que l'image ne montre pas : c'est une vue fixe, elle ne prouve ni le mouvement ni la fluidité.
