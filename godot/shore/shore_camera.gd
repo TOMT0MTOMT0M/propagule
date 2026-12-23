@@ -7,11 +7,13 @@ const Controls := preload("res://shore/controls.gd")
 const Creature := preload("res://locomotion/creature.gd")
 const Den := preload("res://shore/den.gd")
 const Land := preload("res://shore/landscape_stage.gd")
+const Contact := preload("res://shore/shore_contact.gd")
 
 ## Distance de repos, en longueurs de patte.
 const REACH := 3.7
-const NEAREST := 1.6
-const FARTHEST := 9.0
+## Bornes de la molette, en parts du recul de repos : elles suivent la taille du corps.
+const NEAREST := 0.75
+const FARTHEST := 3.5
 const AIM_SPEED := 2.6
 const MOUSE_SPEED := 0.0028
 const PITCH_REST := -0.16
@@ -46,6 +48,21 @@ const SNOW_DRIFT := 1.3
 ## Obstacles (pierres, ruines, troncs) : hauteur supposée et rayon de l'œil.
 const SOLID_HIGH := 1.5
 const EYE_GIRTH := 0.2
+## Pente la plus raide de l'œil vers le corps quand un obstacle le lève (hauteur sur recul) :
+## au-delà, l'image devient un plan où l'horizon et la créature se perdent.
+const STEEPEST := 0.75
+## Obstacle collé derrière le corps : l'œil passe à côté. Écarts essayés, puis part du bras libre
+## sous laquelle on préfère tourner que se rapprocher.
+const BESIDE := [0.35, 0.7, 1.05, 1.5]
+const SNUG := 0.6
+## Mottes à creuser et plantes : rayon et hauteur de ce qui bouche la vue, en mètres.
+const HEAP := Vector2(0.5, 0.5)
+const PLANT_LEAST := 0.22
+const PLANT_CASE := 2.0
+## Hanche au-delà de laquelle un corps se voit toujours par-dessus elles.
+const PLANT_HIP := 0.3
+## Marge de l'œil sur les pointes des brins.
+const OVER_GRASS := 0.1
 ## Gîte, en mètres autour de `den.place` : demi-largeur de l'entrée, garde entre l'œil et les
 ## parois ou le plafond (lus par `den_room.gd`), recul essayé au plus ; puis où doit être le
 ## corps pour qu'on resserre.
@@ -106,6 +123,14 @@ var _rise := 0.0
 ## Corrections d'obstacle, lissées.
 var _pull := 0.0
 var _lift := 0.0
+## Détour à côté d'un obstacle collé au corps, en radians, et hauteur gagnée sur l'herbe.
+var _veer := 0.0
+var _tiptoe := 0.0
+## Recul de repos de ce corps, et plantes basses rangées par case : Vector4(x, z, rayon, dessus).
+var _base := 5.0
+var _girth := EYE_GIRTH
+var _low := false
+var _plants := {}
 var _dip := Vector3.ZERO
 ## Part du cadrage de gîte (0 à 1) et rapprochement lissé entre ses parois.
 var _nest := 0.0
@@ -130,6 +155,9 @@ func _init(land: Land, den: Den) -> void:
 ## Règle les distances sur la taille de ce corps.
 func fit(body: Creature) -> void:
 	reach = float(body.body.capabilities()["leg_length"]) * REACH
+	_base = reach
+	_girth = clampf(reach * 0.1, 0.08, EYE_GIRTH)
+	_low = body.plan.hip_height < PLANT_HIP
 	_span = body.span()
 	var half := 0.0
 	for bone in body.plan.bones:
@@ -150,7 +178,7 @@ func face(heading: float) -> void:
 
 
 func zoom(step: float) -> void:
-	reach = clampf(reach * step, NEAREST, FARTHEST)
+	reach = clampf(reach * step, _base * NEAREST, _base * FARTHEST)
 	_idle = -REST_LOOK
 	_settled = false
 
@@ -218,7 +246,7 @@ func follow(
 ) -> void:
 	var camera: Camera3D = _land.walker.camera
 	var able := player.motor
-	var body := Vector3(able.position.x, player.rig.pose[0].origin.y, able.position.y)
+	var body := _stance(player)
 	_land.walker.global_position = Vector3(body.x, _land.ground.height(body.x, body.z), body.z)
 	var fresh := not _anchor.is_finite() or _anchor.distance_to(body) > LEAP
 	_rest_at_den(delta, player, fresh)
@@ -257,6 +285,7 @@ func follow(
 	var aside := 0.25 * hip * (1.0 - soar)
 	var eye := target + turn * Vector3(aside, 0.25 * hip + 0.05 * far * soar, back)
 	var free := eye
+	eye.y += _above_grass(eye, delta, (1.0 - soar) * (1.0 - sunk) * (1.0 - _nest), fresh)
 
 	# Sous la surface : l'œil reste dans le lit, entre le fond et l'eau.
 	var dip := _sunk_eye(eye, target) - eye if _sunk > 0.0 else Vector3.ZERO
@@ -423,37 +452,67 @@ func _turn_to_glance(delta: float, player: Creature) -> void:
 	_glance = 0.0 if absf(_glance) < 0.02 else _glance - step
 
 
-## Obstacles, talus et houppiers : on se rapproche et on monte vite, on revient doucement.
+## Où est le corps. Jamais plus bas que le relief à sec : pris sous le sol, il enverrait l'œil à la
+## verticale, des mètres plus haut.
+func _stance(player: Creature) -> Vector3:
+	var able := player.motor
+	var at := Vector3(able.position.x, player.rig.pose[0].origin.y, able.position.y)
+	if not (able.under or able.swimming):
+		at.y = maxf(at.y, _land.ground.height(at.x, at.z) + player.plan.hip_height * 0.3)
+	return at
+
+
+## De combien monter pour que l'œil passe les pointes de l'herbe où il se trouve ; un grand corps
+## y est déjà.
+func _above_grass(eye: Vector3, delta: float, share: float, fresh: bool) -> float:
+	var goal := 0.0
+	if share > 0.0:
+		var tall := Contact.grass_height(_land, Vector2(eye.x, eye.z))
+		if tall > 0.0:
+			var tips: float = _land.ground.height(eye.x, eye.z) + tall + OVER_GRASS
+			goal = clampf(tips - eye.y, 0.0, _base * 0.3) * share
+	_tiptoe = goal if fresh else lerpf(_tiptoe, goal, _ease(2.0, delta))
+	return _tiptoe
+
+
+## Obstacles, talus et houppiers : on se rapproche, on passe à côté ou un peu au-dessus, vite ; on
+## revient doucement.
 func _clear(
 	eye: Vector3, target: Vector3, delta: float, sunk: float, hip: float, fresh: bool
 ) -> Vector3:
-	var near := 1.0
-	var high := maxf(SOLID_HIGH, hip * 2.0)
 	# Dans le gîte, les parois sont l'affaire de `_tuck_in` : monter par-dessus percerait le toit.
 	var solids := sunk < 1.0 and _nest < 0.5
+	# Jamais plus près que le corps lui-même.
+	var closest := minf(maxf(hip * 1.6, 0.6) / maxf(target.distance_to(eye), 0.001), 1.0)
+	var near := 1.0
+	var veer := 0.0
 	if solids:
-		# Jamais plus près que le corps lui-même.
-		var closest := minf(maxf(hip * 1.6, 0.6) / maxf(target.distance_to(eye), 0.001), 1.0)
-		for k in range(1, 9):
-			if _blocked(target.lerp(eye, k / 8.0), high):
-				near = maxf((k - 1) / 8.0, closest)
-				break
-	var goal := target.lerp(eye, near)
+		near = _open_part(target, eye)
+		if near < SNUG or _veer != 0.0:
+			veer = _way_beside(target, eye, near)
+	_veer = veer if fresh else lerpf(_veer, veer, _ease(5.0 if veer != 0.0 else 2.0, delta))
+	if veer == 0.0 and absf(_veer) < 0.01:
+		_veer = 0.0
+	if _veer != 0.0:
+		eye = target + (eye - target).rotated(Vector3.UP, _veer)
+		near = _open_part(target, eye)
+	near = maxf(near, closest)
 	for k in 6:
 		var spot := target.lerp(eye, near)
 		# Au milieu d'un houppier, ou derrière un talus trop haut pour le survoler.
 		var steep := _rise_over(target, spot) > 0.3 * spot.distance_to(target)
 		if not steep and _land.crown_push(spot, 0.2) == Vector2.ZERO:
 			break
-		near *= 0.82
+		near = maxf(near * 0.82, closest)
 	var pull := (1.0 - near) * (1.0 - sunk)
 	_pull = pull if fresh else lerpf(_pull, pull, _ease(14.0 if pull > _pull else 1.8, delta))
 	eye = eye.lerp(target, _pull)
 	var lift := _rise_over(target, eye)
-	# Obstacle collé au corps : pas la place de passer devant, on regarde par-dessus.
-	if solids and _blocked(goal, high):
-		lift = maxf(lift, _land.ground.height(goal.x, goal.z) + high + 0.15 - goal.y)
-	lift *= 1.0 - sunk
+	if solids:
+		# Encore dedans : par-dessus, si c'est assez bas.
+		lift = maxf(lift, _cap(eye) + _girth - eye.y)
+	var flat := Vector2(eye.x - target.x, eye.z - target.z).length()
+	lift = clampf(lift, 0.0, maxf(target.y + flat * STEEPEST - eye.y, 0.0)) * (1.0 - sunk)
 	_lift = lift if fresh else lerpf(_lift, lift, _ease(10.0 if lift > _lift else 2.0, delta))
 	eye.y += _lift
 	# Planchers fermes : jamais dans le sol, ni sous l'eau hors d'une plongée.
@@ -464,12 +523,87 @@ func _clear(
 	return eye
 
 
-## Le point est-il dans un obstacle du décor ? Les cylindres n'ont pas de hauteur connue.
-func _blocked(spot: Vector3, high: float) -> bool:
-	if spot.y - _land.ground.height(spot.x, spot.z) >= high:
-		return false
+## Part du bras libre depuis le corps, 1 si rien ne le coupe.
+func _open_part(target: Vector3, eye: Vector3) -> float:
+	# Pas tout contre le corps : ce qu'il frôle ne le cache pas.
+	for k in range(2, 9):
+		var spot := target.lerp(eye, k / 8.0)
+		if spot.y < _cap(spot):
+			return (k - 1) / 8.0
+	return 1.0
+
+
+## Le plus petit détour dont le bras est libre, du côté déjà pris d'abord ; 0 : tout droit.
+func _way_beside(target: Vector3, eye: Vector3, ahead: float) -> float:
+	# Revenir tout droit demande plus de place que d'en partir.
+	if ahead >= (1.0 if _veer != 0.0 else SNUG):
+		return 0.0
+	var side := 1.0 if _veer >= 0.0 else -1.0
+	var best := 0.0
+	var most := maxf(ahead, SNUG)
+	for turn: float in BESIDE:
+		for way: float in [side * turn, -side * turn]:
+			var free := _open_part(target, target + (eye - target).rotated(Vector3.UP, way))
+			if free >= 1.0:
+				return way
+			if free > most:
+				most = free
+				best = way
+	return best
+
+
+## Le dessus de ce qui bouche la vue en ce point du plan ; -INF s'il n'y a rien.
+func _cap(spot: Vector3) -> float:
 	var flat := Vector2(spot.x, spot.z)
-	return _land.clear_of(flat, EYE_GIRTH) != flat
+	var top := _cap_soft(flat) if _low else -INF
+	if _land.clear_of(flat, _girth) == flat:
+		return top
+	var known := -INF
+	for solid: RefCounted in _land.solids_by(flat, _girth):
+		known = maxf(known, solid.top)
+	# Une emprise du gîte n'a pas de hauteur connue.
+	if known == -INF:
+		known = _land.ground.height(flat.x, flat.y) + SOLID_HIGH
+	return maxf(top, known)
+
+
+## Mottes et plantes : rien n'y arrête un corps, mais un petit corps disparaît derrière.
+func _cap_soft(flat: Vector2) -> float:
+	var top := -INF
+	var stage := _land.get_parent()
+	var mounds: Variant = stage.get("_mounds") if stage != null else null
+	if mounds is Node3D:
+		var places: PackedVector2Array = mounds.places
+		for i in places.size():
+			if places[i].distance_to(flat) < HEAP.x + 0.05 and not mounds.done.has(i):
+				top = maxf(top, _land.ground.height(flat.x, flat.y) + HEAP.y)
+	if _plants.is_empty():
+		_file_plants()
+	for plant: Vector4 in _plants.get(Vector2i((flat / PLANT_CASE).floor()), []):
+		if Vector2(plant.x, plant.y).distance_to(flat) < plant.z:
+			top = maxf(top, plant.w)
+	return top
+
+
+## Les touffes du sous-bois assez hautes pour cacher un petit corps, rangées une fois.
+func _file_plants() -> void:
+	_plants[Vector2i(1 << 20, 0)] = []
+	for node in _land.undergrowth.get_children():
+		var plant := node as MeshInstance3D
+		if plant == null or not plant.visible or plant.mesh == null:
+			continue
+		var box := plant.transform * plant.mesh.get_aabb()
+		var wide := minf(box.size.x, box.size.z) * 0.3
+		if box.size.y < PLANT_LEAST or wide < 0.06 or wide > 0.6:
+			continue
+		var mid := box.get_center()
+		var kept := Vector4(mid.x, mid.z, wide, box.position.y + box.size.y * 0.7)
+		var reach := Vector2.ONE * wide
+		var low := Vector2i(((Vector2(mid.x, mid.z) - reach) / PLANT_CASE).floor())
+		var high := Vector2i(((Vector2(mid.x, mid.z) + reach) / PLANT_CASE).floor())
+		for x in range(low.x, high.x + 1):
+			for y in range(low.y, high.y + 1):
+				_plants.get_or_add(Vector2i(x, y), []).append(kept)
 
 
 ## Remonte l'œil au-dessus du sol, ou de la neige qui le couvre.
