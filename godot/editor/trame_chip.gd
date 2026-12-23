@@ -33,6 +33,49 @@ static func make(words: String, toggle: bool) -> Button:
 	return button
 
 
+## Le bouton A de la manette appuie sur la pastille qui a le focus, même si l'écran s'ouvre
+## sans être passé par la cellule (elle le règle aussi).
+static func accept_with_pad() -> void:
+	var button := InputEventJoypadButton.new()
+	button.button_index = JOY_BUTTON_A
+	button.device = -1
+	if not InputMap.action_has_event("ui_accept", button):
+		InputMap.action_add_event("ui_accept", button)
+
+
+## Des marges plus fines de chaque côté du mot, pour quatre pastilles de front.
+static func tighten(button: Button, margin: float) -> void:
+	for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		var box: StyleBox = button.get_theme_stylebox(state).duplicate()
+		box.content_margin_left = margin
+		box.content_margin_right = margin
+		button.add_theme_stylebox_override(state, box)
+
+
+## Hors de portée : le mot s'efface à demi, mais la pastille garde le focus, qui dit pourquoi.
+static func grey(button: Button, on: bool) -> void:
+	var ink := Color(Membrane.INK, 0.42) if on else Membrane.INK
+	for state: String in ["font", "font_hover", "font_focus"]:
+		button.add_theme_color_override(state + "_color", ink)
+
+
+## Range des lignes de pastilles pour les flèches et le stick : ils restent dans les lignes, et
+## `under` est à une pression de la dernière.
+static func weave(lines: Array, under: Control) -> void:
+	for y in lines.size():
+		var line: Array = lines[y]
+		for x in line.size():
+			var chip: Button = line[x]
+			chip.focus_neighbor_left = chip.get_path_to(line[maxi(x - 1, 0)])
+			chip.focus_neighbor_right = chip.get_path_to(line[mini(x + 1, line.size() - 1)])
+			var above: Array = lines[maxi(y - 1, 0)]
+			chip.focus_neighbor_top = chip.get_path_to(above[mini(x, above.size() - 1)])
+			var next := under
+			if y + 1 < lines.size():
+				next = lines[y + 1][mini(x, lines[y + 1].size() - 1)]
+			chip.focus_neighbor_bottom = chip.get_path_to(next)
+
+
 ## Un choix refusé : la pastille rougit pendant `shown` secondes.
 static func refuse(button: Button, shown: float) -> void:
 	# L'encre des cartes ignore `modulate` : le refus se lit sur un bord rouge-orangé.

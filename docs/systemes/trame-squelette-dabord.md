@@ -169,7 +169,9 @@ Clés neuves dans `TrameSim.choices` / `choice_bytes` / `price` / `upkeep`, `Tra
 
 Lots 1 à 3 commités et vérifiés (`c2e8c28`) : frise des quatre temps, os seuls puis chair et peau, choix des yeux et de la bouche au temps 3, retour en arrière sans rien perdre. Captures 1080p : `out/essaim/dir-jeu/captures-2312/06e-trame-*.png`. Dans le jeu, le temps 4 montre le corps fini, sans choix.
 
-Lot 4 (robe) codé sur la branche locale `dir-jeu/robe-temps-4` : `editor/trame_robe.gd` (teintes, motifs, duvet, iris) et `trame_robe_panel.gd` (panneau). Vu dans l'éditeur, 0 erreur : `out/essaim/dir-jeu/robe-images2/06e-trame-4-robe.png`. Vu le 23/12 sur la rive (parcours `--start=trame`, puis `--resume`, 1080p « élevé ») : la robe est sur le corps et revient après reprise ; l'iris et la voilure se voient d'un coup d'œil, la teinte et le motif de la peau très peu sous la pluie avec une teinte proche de l'héritée (images `out/essaim/dir-jeu/branche/`). La tête garde ses reflets verts hérités. `trame.gd` est à 999 lignes sur 1000 : le découper avant d'y ajouter quoi que ce soit.
+Lot 4 (robe) codé sur la branche locale `dir-jeu/robe-temps-4` : `editor/trame_robe.gd` (teintes, motifs, duvet, iris) et `trame_robe_panel.gd` (panneau). Vu dans l'éditeur, 0 erreur : `out/essaim/dir-jeu/robe-images2/06e-trame-4-robe.png`. Vu le 23/12 sur la rive (parcours `--start=trame`, puis `--resume`, 1080p « élevé ») : la robe est sur le corps et revient après reprise ; l'iris et la voilure se voient d'un coup d'œil, la teinte et le motif de la peau très peu sous la pluie avec une teinte proche de l'héritée (images `out/essaim/dir-jeu/branche/`). La tête garde ses reflets verts hérités.
+
+**Lots 5 à 7** (23/12) : corps, pattes, musculature et corpulence se choisissent aux temps 1 et 2 ; os seuls sans attendre la peau (D5 faite côté écran). Le cuir n'est pas montré. Détail, mesures et prix de repli : [la-trame.md](la-trame.md), « Choisir son squelette et sa chair ». Il manque la DLL qui compte ces prix elle-même. Queue, appuis et forme des jambes (lots 8 à 10) : pas commencés.
 
 Touches (décision provisoire) : A et E (LB et RB) passent d'un temps à l'autre, Tab (Y) passe de régime à bouche puis yeux, Échap (B) revient, E tenu inspire au temps 4 seulement. Avant, E servait à la fois de « suivant » et d'« agir ».
 
@@ -203,7 +205,7 @@ Les lots 5 et 11 sont du Rust pur et peuvent avancer en même temps que la tranc
 
 ## 6. Risques et points à valider par Tom
 
-- La tranche 1 remet l'ordre et corrige la traversée, mais **ne donne pas encore de choix de squelette** : ils arrivent avec la DLL (lots 5 à 10).
+- La tranche 1 remet l'ordre et corrige la traversée, mais ne donne pas de choix de squelette ; taille, pattes et chair sont venus avec les lots 5 à 7, le reste attend les lots 8 à 10.
 - Bipède à partir de familles à quatre ou dix pattes : équilibre et marche jamais essayés ; c'est le lot le plus risqué.
 - « Queue où » est lu comme un port (basse, droite, dressée) ; les ailes héritées de l'Éventail restent, sans choix.
 - Pattes longues et musculature forte accélèrent le corps, alors que Tom trouve déjà le quadrupède trop rapide : régler la vitesse d'abord, ou plafonner.

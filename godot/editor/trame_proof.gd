@@ -1,7 +1,8 @@
 extends Node
 ## La Trame seule, pour les captures et les essais. Arguments après `--` :
 ## `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines|setup|build|steps`,
-## `heads`, `--family=0..3` (lignée héritée),
+## `heads`, `frame` (os et chair : temps et images), `choices` (touches des deux premiers temps),
+## `coats` (planches de robes), `--family=0..3` (lignée héritée),
 ## `--nointro`, `--out=<dossier>`, `--budget=<n>`, `--site=<clé>`,
 ## `--pad` (indications de manette). Sans `--case`, l'écran se joue.
 
@@ -29,6 +30,9 @@ func _ready() -> void:
 		life["budget"] = int(options["budget"])
 	_screen.intro = not options.has("nointro")
 	_out = options.get("out", "")
+	if _out != "" and get_window().size.x > 1900:
+		get_window().borderless = true
+		get_window().size = Vector2i(1920, 1080)
 	_tag = options.get("family", "")
 	_padded = options.has("pad")
 	if options.has("family"):
@@ -86,7 +90,7 @@ func _play() -> void:
 	if _case == "input":
 		await _commands()
 		return
-	if _case == "perf" or _case == "heads":
+	if _case in ["perf", "heads", "frame", "choices", "coats"]:
 		await _measured_or_shown()
 		return
 	if _case == "time" or _case == "lines":
@@ -199,8 +203,31 @@ func _measured_or_shown() -> void:
 	if _case == "perf":
 		await _perf()
 		return
-	await _heads()
+	if _case == "heads":
+		await _heads()
+	elif _case == "frame":
+		await _frame_choices()
+	elif _case == "coats":
+		await _coats()
+	else:
+		await _frame_keys()
 	get_tree().quit()
+
+
+## Une image par teinte, puis par motif sur le même sable : même corps, même lumière.
+func _coats() -> void:
+	_screen.go_to(Steps.COAT)
+	await _settled()
+	var panel: Node = _screen.get("_coat")
+	_screen.set("_spun", true)
+	for row: Array in [["tint", {}], ["pattern", {"tint": 1}]]:
+		for value: int in range(1, panel.Robe.count(row[0]) + 1):
+			var robe: Dictionary = row[1].duplicate()
+			robe[row[0]] = value
+			panel.try_robe(panel.Robe.clean(robe))
+			await _settled()
+			await _seconds(1.2)
+			await _snap("%s_%d" % [row[0], value])
 
 
 ## Rejoue les commandes comme un joueur et dit ce qu'elles ont changé.
@@ -263,6 +290,131 @@ func _commands() -> void:
 	_key(KEY_E, false)
 	print("INPUT: E tenu sans effet (l'ecran aurait du se fermer)")
 	await _pad_breathes()
+
+
+## Les os et la chair : chaque choix chronométré, puis les paires à comparer en image.
+func _frame_choices() -> void:
+	DirAccess.make_dir_recursive_absolute(_out)
+	await _seconds(2.5)
+	await _snap("os_herite")
+	for wanted: Dictionary in [
+		{"size": 1}, {"legs": 1}, {"size": 3, "legs": 0}, {"legs": 3}, {"size": 0}, {"legs": 0}
+	]:
+		await _timed_bones(wanted)
+	for shape: Array in [["os_petit_court", 1, 1], ["os_grand_long", 3, 3]]:
+		_press("legs", shape[2])
+		_press("size", shape[1])
+		await _seconds(2.5)
+		await _snap(shape[0])
+	_screen.revert()
+	_screen.go_to(Steps.FLESH)
+	while _screen.get("_breath").opening:
+		await get_tree().process_frame
+	await _settled()
+	await _seconds(1.0)
+	await _snap("chair_heritee")
+	for shape: Array in [["chair_fine_seche", 1, 1], ["chair_forte_ronde", 3, 3]]:
+		await _timed(shape[0], {"brawn": shape[1], "flesh": shape[2]})
+		_press("brawn", shape[1])
+		await _seconds(1.0)
+		await _snap(shape[0])
+	_screen.try_choices({"size": 3})
+	var chip: Button = _screen.get("_frames")[1].get("_chips")["brawn"][3]
+	_screen.revert()
+	await _settled()
+	# Grand et longues : il ne reste pas de quoi payer des muscles forts.
+	_screen.go_to(Steps.SKELETON)
+	await _seconds(1.0)
+	_screen.try_choices({"size": 3, "legs": 3})
+	_screen.go_to(Steps.FLESH)
+	while _screen.get("_breath").opening:
+		await get_tree().process_frame
+	await _settled()
+	await _seconds(1.0)
+	chip.grab_focus()
+	print("FRAME: refuse -> accepte %s" % _screen.try_choices({"brawn": 3}))
+	await _seconds(0.5)
+	await _snap("refus")
+	_screen.go_to(Steps.SKELETON)
+	await _seconds(1.5)
+	await _snap("os_retour")
+	print("FRAME: choix %s" % _screen.choices)
+
+
+## Comme un clic : la pastille prend le focus, puis le choix.
+func _press(key: String, code: int) -> void:
+	for panel: Node in _screen.get("_frames"):
+		var chips: Dictionary = panel.get("_chips")
+		if chips.has(key):
+			(chips[key][code] as Button).grab_focus()
+			(chips[key][code] as Button).pressed.emit()
+
+
+## Du geste aux os à l'écran, et la plus longue image de la seconde et demie qui suit.
+func _timed_bones(wanted: Dictionary) -> void:
+	var stage: Node = _screen.get("_stage")
+	var start := Time.get_ticks_usec()
+	_screen.try_choices(wanted)
+	var called := Time.get_ticks_usec() - start
+	while stage.get("_quick") != null and stage.get("_quick").is_sliding():
+		await get_tree().process_frame
+	var there := Time.get_ticks_usec() - start
+	var last := Time.get_ticks_usec()
+	var longest := 0
+	while Time.get_ticks_usec() - start < 2500000:
+		await get_tree().process_frame
+		longest = maxi(longest, Time.get_ticks_usec() - last)
+		last = Time.get_ticks_usec()
+	print(
+		(
+			"FRAME: os %s appel %d ms, en place %d ms, image la plus longue ensuite %d ms"
+			% [wanted, called / 1000, there / 1000, longest / 1000]
+		)
+	)
+
+
+## Les deux premiers temps au clavier et à la manette.
+func _frame_keys() -> void:
+	var said := func(title: String) -> void:
+		var at := get_viewport().gui_get_focus_owner() as Button
+		var word := at.text.replace("\n", " / ") if at != null else "rien"
+		var picked := {}
+		for key: String in ["size", "legs", "brawn", "flesh"]:
+			picked[key] = _screen.choices[key]
+		print("KEYS: %s -> temps %d, focus « %s », %s" % [title, _screen.step + 1, word, picked])
+	said.call("ouverture")
+	for key: Array in [["D", KEY_D], ["S", KEY_S], ["Entree", KEY_ENTER], ["Z", KEY_W]]:
+		await _tap_key(key[1])
+		said.call(key[0])
+	await _tap_pad(JOY_BUTTON_DPAD_RIGHT)
+	await _tap_pad(JOY_BUTTON_DPAD_RIGHT)
+	await _tap_pad(JOY_BUTTON_A)
+	said.call("croix droite x2, A")
+	await _tap_pad(JOY_BUTTON_RIGHT_SHOULDER)
+	await _tap_pad(JOY_BUTTON_DPAD_DOWN)
+	await _tap_pad(JOY_BUTTON_DPAD_RIGHT)
+	await _tap_pad(JOY_BUTTON_A)
+	said.call("RB, bas, droite, A")
+	await _tap_pad(JOY_BUTTON_X)
+	said.call("X bref au temps 2")
+	await _tap_pad(JOY_BUTTON_B)
+	said.call("B")
+	await _tap_key(KEY_R)
+	said.call("R au temps 1")
+	_screen.try_choices({"legs": 3})
+	_screen.go_to(Steps.FACE)
+	_screen.try_choices({"eyes_size": 120})
+	await _tap_key(KEY_R)
+	said.call("R au temps 3 (yeux %d)" % _screen.choices["eyes_size"])
+	# Une place que ce corps n'a pas : elle revient à l'héritée, et l'écran le dit.
+	_screen.choices["eyes"] = {"segment": 60, "attach": 0, "angle": 0}
+	_screen.go_to(Steps.SKELETON)
+	_screen.try_choices({"size": 1})
+	print("KEYS: place perdue -> %s, dit « %s »" % [_screen.choices["eyes"], _screen.get("_said")])
+	_screen.go_to(Steps.COAT)
+	_screen.get("_coat").try_robe({"tint": 2})
+	await _tap_pad(JOY_BUTTON_X)
+	said.call("X bref au temps 4, robe %s" % _screen.get("_coat").robe)
 
 
 ## Une cellule qui mène à cette lignée : un trait poussé, ou une membrane allongée. On essaie des
@@ -511,8 +663,11 @@ func _timed(title: String, wanted: Dictionary) -> void:
 	var last := Time.get_ticks_usec()
 	var longest := 0
 	var frames := 0
+	var sketched := 0
 	while not stage.is_settled():
 		await get_tree().process_frame
+		if sketched == 0 and stage.shows_build() and not _screen.get("_breath").opening:
+			sketched = (Time.get_ticks_usec() - start) / 1000
 		frames += 1
 		var now := Time.get_ticks_usec()
 		longest = maxi(longest, now - last)
@@ -520,8 +675,8 @@ func _timed(title: String, wanted: Dictionary) -> void:
 	var all := (Time.get_ticks_usec() - start) / 1000
 	print(
 		(
-			"TIME: %s %d ms (%d images, appel %d ms, image la plus longue %d ms)"
-			% [title, all, frames, called / 1000, longest / 1000]
+			"TIME: %s ebauche %d ms, vivant %d ms (%d images, appel %d ms, la plus longue %d ms)"
+			% [title, sketched, all, frames, called / 1000, longest / 1000]
 		)
 	)
 	await _frames(20)

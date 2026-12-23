@@ -26,6 +26,7 @@ const Breath := preload("res://editor/trame_breath.gd")
 const Steps := preload("res://editor/trame_steps.gd")
 const Placing := preload("res://editor/trame_placing.gd")
 const RobePanel := preload("res://editor/trame_robe_panel.gd")
+const FramePanel := preload("res://editor/trame_frame_panel.gd")
 const FacePanel := preload("res://editor/trame_face_panel.gd")
 const Sound := preload("res://audio/trame/trame_sound.gd")
 const THEME := preload("res://ui/membrane_theme.tres")
@@ -43,6 +44,10 @@ const TAP := 0.35
 const REPEAT := 0.14
 const BREATHE := "Inspirer (maintiens)"
 const MARGIN := 40.0
+## Force de l'ombre du corps hérité, par temps : sur la chair, elle ne doit pas la voiler.
+const SHADOW: Array[float] = [1.0, 0.5, 0.0, 0.0]
+## Les touches de déplacement, par leur place sur le clavier.
+const WAYS := {KEY_W: SIDE_TOP, KEY_A: SIDE_LEFT, KEY_S: SIDE_BOTTOM, KEY_D: SIDE_RIGHT}
 ## La phrase du haut se pose sous la frise des temps.
 const CAPTION_TOP := 128.0
 ## Degrés par seconde de la rotation lente du dernier temps.
@@ -88,12 +93,15 @@ var _facts: Label
 var _note: Label
 var _face := FacePanel.new()
 var _coat := RobePanel.new()
+## Les choix des os et de la chair, par temps.
+var _frames: Array = [FramePanel.new(["size", "legs"]), FramePanel.new(["brawn", "flesh"])]
+var _right_title: Label
+var _inherited_body := {}
 var _replay: Button
 var _back: Button
 var _next: Button
 ## Le joueur a tourné la créature : la rotation lente s'arrête.
 var _spun := false
-var _state: Label
 var _breathe: Button
 var _keep: Button
 var _fill := Control.new()
@@ -145,6 +153,7 @@ func _pieces() -> Array[Callable]:
 func _build_base() -> void:
 	Bindings.apply()
 	ShoreControls.ensure()
+	Chip.accept_with_pad()
 	_build_stage()
 	add_child(_marks)
 
@@ -182,6 +191,7 @@ func open(life: Dictionary, site: String) -> void:
 		push_error("TRAME: the cell was refused")
 		return
 	_inherited = _senses_of(_body)
+	_inherited_body = _body["capabilities"]
 	_heir_eyes = _eyes_of(_body)
 	_wear()
 	step = Steps.SKELETON
@@ -242,18 +252,28 @@ func select_gesture(index: int) -> void:
 func _show_step() -> void:
 	var face := step == Steps.FACE
 	_stage.view = gesture if face else DIET
+	_stage.framed = step <= Steps.FLESH
+	if _stage.framed:
+		_hold_frame()
 	_stage.yaw = 0.0
 	_stage.pitch = 0.0
 	_strip.show_step(step, _seen)
-	# Aux temps les plus chargés, la carte de gauche ne passe pas sous la frise.
-	_state.visible = step < Steps.FACE
 	_heading.text = Words.TITLES[step]
 	_note.text = Words.NOTES[step]
-	_note.visible = not face
+	_note.visible = _note.text != ""
 	_facts.visible = step == Steps.SKELETON
 	_replay.visible = step == Steps.FLESH
 	_face.visible = face
+	for i in _frames.size():
+		_frames[i].visible = step == i
+	_right_title.text = "Ses sens" if step > Steps.FLESH else "Son corps"
 	_coat.turn(step == Steps.COAT)
+	_next.focus_neighbor_top = NodePath()
+	if step < _frames.size():
+		_frames[step].reach_from([_back, _keep, _next] if step == Steps.SKELETON else [_replay])
+		if step == Steps.FLESH:
+			for button: Button in [_back, _keep, _next]:
+				button.focus_neighbor_top = button.get_path_to(_replay)
 	_face.show_gesture(gesture)
 	_back.visible = step > Steps.SKELETON
 	_back.focus_neighbor_left = _back.get_path_to(_face.tabs[0]) if face else NodePath()
@@ -264,6 +284,16 @@ func _show_step() -> void:
 	_grab_default.call_deferred()
 
 
+## Le plus grand corps que ce temps puisse donner tient dans le cadre : la prise de vue ne bouge pas
+## d'un choix à l'autre.
+func _hold_frame() -> void:
+	var most := choices.duplicate(true)
+	for key: String in _frames[step].inherited():
+		most[key] = 3
+	var made := _compose(most)
+	_stage.frame.hold((_body if made.is_empty() else made)["recipe"])
+
+
 ## Le bouton que la manette et le clavier trouvent en arrivant sur un temps.
 func _grab_default() -> void:
 	if step == Steps.FACE:
@@ -271,7 +301,7 @@ func _grab_default() -> void:
 	elif step == Steps.COAT:
 		_breathe.grab_focus()
 	else:
-		_next.grab_focus()
+		_frames[step].first().grab_focus()
 
 
 ## Vrai quand un point se pose sur la peau.
@@ -289,19 +319,29 @@ func try_choices(wanted: Dictionary) -> bool:
 	if not _rules.accepts(asked) and asked > _rules.price(choices):
 		_cloth.refuse(asked)
 		_face.flash_refused(wanted)
+		for panel in _frames:
+			panel.flash_refused(wanted)
 		_sound.refuse()
 		_say("Ta cellule n'a pas amassé assez d'étoffe pour ça.")
 		_show_controls()
 		return false
+	var lost := Placing.forget_lost(next, _compose)
 	var made := _compose(next)
 	if made.is_empty():
 		return false
 	choices = next
 	_body = made
 	_wear()
+	if step == Steps.SKELETON:
+		_breath.change_bones(_body["recipe"])
+	elif step == Steps.FLESH:
+		_breath.change_flesh(_body["recipe"])
 	_refresh()
+	if not lost.is_empty():
+		_say(Words.LOST[lost[0]])
 	var spent := float(_rules.price(choices) - Rules.INHERITED)
-	_sound.gesture(SOUNDS[gesture], clampf(spent / _rules.budget(), 0.0, 1.0))
+	var kind := SOUNDS[gesture] if step == Steps.FACE else SOUNDS[DIET]
+	_sound.gesture(kind, clampf(spent / _rules.budget(), 0.0, 1.0))
 	return true
 
 
@@ -388,12 +428,14 @@ func _build_left() -> void:
 		return Vector2(MARGIN, roundf((size.y - extent.y) * 0.42))
 	add_child(_left)
 	_left.add(Words.label("La Trame", &"CardTitle"))
-	_state = Words.label("Le corps qui sortira de l'eau.", &"Small")
-	_left.add(_state)
 	_heading = Words.label("", &"Value")
 	_left.add(_heading)
 	_facts = Words.label("", &"Value")
 	_left.add(_facts)
+	for panel in _frames:
+		panel.wanted.connect(try_choices)
+		panel.aimed.connect(prepare)
+		_left.add(panel)
 	_note = Words.label("", &"Small")
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_note.custom_minimum_size.x = 430.0
@@ -415,7 +457,8 @@ func _build_right() -> void:
 	_right.place = func(extent: Vector2) -> Vector2:
 		return Vector2(size.x - extent.x - MARGIN, roundf((size.y - extent.y) * 0.42))
 	add_child(_right)
-	_right.add(Words.label("Ses sens", &"CardTitle"))
+	_right_title = Words.label("Ses sens", &"CardTitle")
+	_right.add(_right_title)
 	_readout.custom_minimum_size.x = 330.0
 	_right.add(_readout)
 
@@ -453,6 +496,9 @@ func _build_bottom() -> void:
 		row.add_child(button)
 	_bottom.add(row)
 	_coat.wire(_stage, _sound, [_back, _keep, _breathe])
+	_frames[Steps.SKELETON].wire(_compose, _next)
+	_frames[Steps.FLESH].wire(_compose, _replay)
+	_replay.focus_neighbor_bottom = _replay.get_path_to(_next)
 
 
 # --- Ce que l'écran dit ---
@@ -463,14 +509,25 @@ func _refresh() -> void:
 	var asked := _rules.price(choices)
 	_cloth.show_cloth(_rules.budget(), asked, _rules.spare(asked))
 	_readout.eyes = _eyes_of(_body)
-	_readout.show_body(senses, _inherited, _rules.upkeep(choices))
+	if step <= Steps.FLESH:
+		_readout.show_frame(_body["capabilities"], _inherited_body, _rules.upkeep(choices))
+	else:
+		_readout.show_body(senses, _inherited, _rules.upkeep(choices))
+	_stage.shadow.wanted = SHADOW[step] if _reshaped() else 0.0
 	_show_controls()
 	_say(_sentence(senses))
 
 
 func _show_controls() -> void:
 	_face.show_choices(_rules, choices, _heir_eyes)
+	if step < _frames.size():
+		_frames[step].show_choices(_rules, choices)
 	_show_hint()
+
+
+## Vrai si les os ou la chair ne sont plus ceux de la lignée.
+func _reshaped() -> bool:
+	return FramePanel.ROWS.keys().any(func(key: String) -> bool: return int(choices[key]) % 2 != 0)
 
 
 func _with(key: String, value: Variant) -> Dictionary:
@@ -545,7 +602,8 @@ func _process(delta: float) -> void:
 
 ## Une goutte discrète pendant que la peau pousse ; l'ancien corps reste, vivant.
 func _show_waiting(delta: float) -> void:
-	_waited = 0.0 if _stage.is_settled() or _breath.opening else _waited + delta
+	var calm := _stage.is_settled() or _breath.opening or step <= Steps.FLESH
+	_waited = 0.0 if calm else _waited + delta
 	_waiting.visible = _waited > 0.12
 	if not _waiting.visible:
 		return
@@ -662,9 +720,20 @@ func _release(source: String) -> void:
 	_fill.queue_redraw()
 
 
-## Retour au corps hérité, sans sortir de l'eau.
+## Rend l'hérité du temps en cours ; les choix des autres temps restent.
 func revert() -> void:
-	try_choices(_fresh())
+	if step == Steps.COAT:
+		_coat.try_robe(RobePanel.Robe.clean(null))
+		return
+	var wanted := {}
+	if step < _frames.size():
+		wanted = _frames[step].inherited()
+	else:
+		wanted = _fresh()
+		for panel in _frames:
+			for key: String in panel.inherited():
+				wanted.erase(key)
+	try_choices(wanted)
 
 
 func _finish(chosen: Dictionary) -> void:
@@ -746,15 +815,27 @@ func _key(event: InputEventKey) -> bool:
 			if taken and not event.echo:
 				select_gesture(gesture + 1)
 		KEY_R:
-			if step == Steps.FACE:
+			if not event.echo:
 				revert()
 		KEY_LEFT, KEY_RIGHT:
 			taken = _placing()
 			if taken:
 				_step_size(-1 if code == KEY_LEFT else 1)
 		_:
-			taken = _placing() and code in [KEY_W, KEY_A, KEY_S, KEY_D]
+			taken = WAYS.has(code)
+			if taken and not _placing():
+				_move_focus(WAYS[code])
 	return taken
+
+
+## ZQSD parcourt les lignes et leurs valeurs, comme les flèches et la croix.
+func _move_focus(side: Side) -> void:
+	var at := get_viewport().gui_get_focus_owner()
+	var next: Control = at.find_valid_focus_neighbor(side) if at != null else null
+	if next != null:
+		next.grab_focus()
+	elif at == null:
+		_grab_default()
 
 
 func _button(event: InputEventJoypadButton) -> bool:
@@ -765,8 +846,11 @@ func _button(event: InputEventJoypadButton) -> bool:
 			if event.pressed:
 				_begin(source)
 			else:
+				var brief := _holding == source and _held < TAP
 				_release(source)
-		elif event.pressed and step == Steps.FACE:
+				if brief:
+					revert()
+		elif event.pressed:
 			revert()
 		return true
 	if not event.pressed:

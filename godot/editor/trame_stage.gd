@@ -7,6 +7,9 @@ const Looks := preload("res://creature/scripts/skin_presets.gd")
 const Membrane := preload("res://ui/membrane.gd")
 const BodyBuild := preload("res://creature/build/body_build.gd")
 const Robe := preload("res://editor/trame_robe.gd")
+const Bones := preload("res://editor/trame_bones.gd")
+const Shadow := preload("res://editor/trame_shadow.gd")
+const Frame := preload("res://editor/trame_frame.gd")
 const WATER := preload("res://editor/trame_water.gdshader")
 ## Mêmes valeurs que `shore_stage.gd` : le corps d'ici est celui de la rive.
 const HEIR_SIZES: Array[float] = [1.0, 0.44, 0.42, 0.62]
@@ -42,6 +45,12 @@ var focus := PackedVector3Array()
 ## La robe choisie (`trame_robe.gd`) ; vide : héritée.
 var robe := {}
 
+## Vrai aux temps du squelette et de la chair : la prise de vue tient `frame`, pas le corps.
+var framed := false
+var frame := Frame.new()
+## L'ombre du corps hérité.
+var shadow := Shadow.new()
+
 ## La construction du corps, préparée (peau en calcul) ou à l'écran à la place du corps vivant.
 var building: BodyBuild
 ## Vrai : le corps vivant n'est pas encore posé (la construction d'ouverture joue).
@@ -51,8 +60,13 @@ var bare := false
 
 ## La construction d'une recette changée, qui pousse à côté de celle qu'on montre.
 var _next: BodyBuild
+## Les os d'un choix neuf, montrés tout de suite pendant que sa construction se prépare.
+var _quick: Bones
+var _skull := {}
 var _next_recipe := PackedByteArray()
 var _building_recipe := PackedByteArray()
+## La même, sans la robe.
+var _building_body := PackedByteArray()
 var _building_rough := false
 ## L'ébauche du premier corps (peau grossière, mêmes os), montrée en attendant la peau complète.
 var _draft: Creature
@@ -135,6 +149,7 @@ func _ready() -> void:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 	_dust()
+	add_child(shadow)
 	camera.fov = 34.0
 	camera.near = 0.05
 	add_child(camera)
@@ -192,7 +207,7 @@ func warm_up(breath: RefCounted, until: int) -> void:
 	# Le sol doit exister pour la physique avant que les pattes le cherchent.
 	for i in 2:
 		await get_tree().physics_frame
-	while not pose_ahead() and Time.get_ticks_msec() < until:
+	while not _pose_ahead() and Time.get_ticks_msec() < until:
 		await get_tree().process_frame
 	_show_ahead(true)
 	for i in 4:
@@ -217,7 +232,7 @@ static func _baked(body: Creature) -> bool:
 
 
 ## Pose sans le montrer le corps demandé, dès sa peau prête. Faux tant qu'elle pousse.
-func pose_ahead() -> bool:
+func _pose_ahead() -> bool:
 	if is_settled():
 		return true
 	var made: Creature = _spares.get(_wanted_recipe)
@@ -275,7 +290,7 @@ func prepare_build(recipe: PackedByteArray, rough := false) -> bool:
 		or (building != null and not building.is_ready() and not building.body.skin_ready())
 	):
 		return false
-	drop_build()
+	_drop_build()
 	var made := BodyBuild.new()
 	made.auto = false
 	made.visible = false
@@ -285,14 +300,17 @@ func prepare_build(recipe: PackedByteArray, rough := false) -> bool:
 		made.queue_free()
 		return false
 	building = made
+	_stand(made)
 	_building_recipe = key
+	_building_body = recipe
 	_building_rough = rough
 	return true
 
 
 ## La construction de `recipe` : celle qui est montrée le reste jusqu'à ce que la peau de la
 ## suivante soit prête, puis l'échange se fait au même instant. Vrai quand `building` est à jour.
-func refresh_build(recipe: PackedByteArray) -> bool:
+## `mount` faux : la peau pousse, mais rien ne se monte encore.
+func refresh_build(recipe: PackedByteArray, mount := true) -> bool:
 	if building == null:
 		if prepare_build(recipe, true):
 			# En marche : sa peau se monte dès qu'elle est prête, sans être vue.
@@ -312,10 +330,13 @@ func refresh_build(recipe: PackedByteArray) -> bool:
 		_next.visible = false
 		add_child(_next)
 		_next_recipe = key
-		if not _next.setup(recipe, _rough_coat()):
+		if _next.setup(recipe, _rough_coat()):
+			_stand(_next)
+		else:
 			_next.queue_free()
 			_next = null
 		return false
+	_next.process_mode = Node.PROCESS_MODE_INHERIT if mount else Node.PROCESS_MODE_DISABLED
 	if not _next.is_ready():
 		return false
 	var at := building.t
@@ -323,6 +344,7 @@ func refresh_build(recipe: PackedByteArray) -> bool:
 	building = _next
 	_next = null
 	_building_recipe = key
+	_building_body = recipe
 	_building_rough = true
 	building.seek(at)
 	_swap()
@@ -334,14 +356,56 @@ func show_build(on: bool) -> void:
 	_showing = on and building != null
 	if building != null:
 		building.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+	if not on:
+		_drop_bones()
 	_swap()
 
 
+## Vrai si ce corps est déjà monté : le montrer ne demande rien.
+func has_body(recipe: PackedByteArray) -> bool:
+	return _bodies.has(_keyed(recipe))
+
+
 func shows_build() -> bool:
-	return building != null and building.visible
+	return _quick != null or (building != null and building.visible)
 
 
-func drop_build() -> void:
+## Vrai si la construction qui est là a les os de cette recette.
+func has_bones_of(recipe: PackedByteArray) -> bool:
+	if building == null or not building.is_ready():
+		return false
+	return Bones.alike(_building_body, recipe)
+
+
+## Les os de cette recette, à l'écran dans l'image : ils glissent depuis ceux qui y sont. Ils y
+## restent jusqu'à ce que la construction du même corps puisse prendre leur place.
+func show_bones(recipe: PackedByteArray) -> void:
+	if _quick != null and _quick.recipe == recipe:
+		return
+	if _skull.is_empty() and building != null and building.is_ready():
+		_skull = Bones.skull_of(building.plan, building.get("_bones"))
+	var made := Bones.new()
+	add_child(made)
+	if not made.setup(recipe, _skull):
+		made.queue_free()
+		return
+	if _quick != null:
+		made.slide_from(_quick.state())
+	elif building != null and building.visible:
+		made.slide_from(Bones.state_of(building.plan))
+	_drop_bones()
+	_quick = made
+	_swap()
+
+
+func _drop_bones() -> void:
+	if _quick != null:
+		_quick.visible = false
+		_quick.queue_free()
+		_quick = null
+
+
+func _drop_build() -> void:
 	if building == null:
 		return
 	_showing = false
@@ -349,7 +413,15 @@ func drop_build() -> void:
 	building = null
 
 
+## Pose la construction là où se tiendra le corps vivant : le milieu de ses appuis au centre. L'un
+## remplace l'autre sans saut, et deux tailles se comparent d'aplomb.
+static func _stand(build: BodyBuild) -> void:
+	build.position.z = -build.plan.center.z
+
+
 static func _free_build(build: BodyBuild) -> void:
+	# Sa peau peut être prête : qu'elle ne se monte pas d'ici la fin de l'image.
+	build.process_mode = Node.PROCESS_MODE_DISABLED
 	# Jamais montée : ses nœuds en attente ne sont dans aucun arbre.
 	if not build.is_ready():
 		for member: String in ["_skeleton", "_muscle"]:
@@ -361,10 +433,17 @@ static func _free_build(build: BodyBuild) -> void:
 
 func _swap() -> void:
 	var seen := _showing and building != null and building.is_ready() and building.t > 0.0
+	if _quick != null:
+		# La construction du même corps, montée jusqu'à ses os, prend la place sans qu'on le voie.
+		seen = seen and not _quick.is_sliding() and building.t >= building.EDGES[1]
+		if seen and _building_recipe == _keyed(_quick.recipe):
+			_drop_bones()
+		else:
+			seen = false
 	if building != null:
 		building.visible = seen
 	if player != null:
-		player.visible = not seen and not bare
+		player.visible = not seen and not bare and _quick == null
 
 
 ## Vrai quand le corps à l'écran est celui demandé.
@@ -373,14 +452,14 @@ func is_settled() -> bool:
 
 
 ## La pose d'un point donné dans le repère du corps au repos (pieds à y = 0), attaché à la tête.
-func on_head(point: Vector3) -> Vector3:
+func _on_head(point: Vector3) -> Vector3:
 	if player == null:
 		return point
 	var head: int = player.plan.head
 	return player.rig.pose[head] * player.plan.bones[head].rest.affine_inverse() * point
 
 
-## Comme `on_head`, mais le point suit l'os le plus proche de lui (la ligne de bouche descend le
+## Comme `_on_head`, mais le point suit l'os le plus proche de lui (la ligne de bouche descend le
 ## long du cou).
 func on_body(point: Vector3) -> Vector3:
 	if player == null:
@@ -442,6 +521,7 @@ func look_toward(point: Vector3) -> void:
 
 func _process(delta: float) -> void:
 	_grow()
+	shadow.take(building)
 	if player != null:
 		player.rig.look_target = _aim
 		player.advance(delta)
@@ -551,7 +631,7 @@ static func _drop(body: Creature) -> void:
 
 
 func _exit_tree() -> void:
-	drop_build()
+	_drop_build()
 	if _next != null:
 		_free_build(_next)
 		_next = null
@@ -613,16 +693,20 @@ func _measure() -> void:
 ## les cartes.
 func _follow(delta: float) -> void:
 	var built := building != null and building.visible
-	if player == null and not built:
+	var held := framed and not frame.points.is_empty()
+	if player == null and not built and not held:
 		return
 	var span := _span
 	var middle := _middle
-	if built:
+	if held:
+		span = frame.span
+		middle = frame.middle
+	elif built:
 		var core := building.bounds(true)
 		span = maxf(core.get_longest_axis_size(), 0.2)
-		middle = core.get_center()
+		middle = core.get_center() + building.position
 	# [recul, tour depuis l'avant, hauteur] en mètres et degrés.
-	var shot := [span * 3.05, 52.0, 17.0]
+	var shot := [span * (1.7 if held else 3.05), 52.0, 17.0]
 	var target := middle
 	var close := view != 0 and not built and not focus.is_empty()
 	var near_points := PackedVector3Array()
@@ -633,7 +717,7 @@ func _follow(delta: float) -> void:
 		for point in near_points:
 			box = box.expand(point)
 		# La tête et le milieu du corps restent entre les cartes : on doit reconnaître la créature.
-		near_points.append(on_head(_head))
+		near_points.append(_on_head(_head))
 		near_points.append(on_body(_middle))
 		# À deux longueurs de corps, le cadre libre en montre au moins la moitié.
 		var reach := maxf(_span * 2.0, box.get_longest_axis_size() * 2.4)
@@ -667,7 +751,7 @@ func _fit(
 	target: Vector3, way: Vector3, near: float, built: bool, held: PackedVector3Array
 ) -> Array:
 	var close := not held.is_empty()
-	var points := _outline(built, close)
+	var points := frame.points.duplicate() if framed and not close else _outline(built, close)
 	var view_size := get_viewport().get_visible_rect().size
 	var focal := view_size.y * 0.5 / tan(deg_to_rad(camera.fov) * 0.5)
 	var half := view_size * 0.5
@@ -729,7 +813,7 @@ func _outline(built: bool, close: bool) -> PackedVector3Array:
 		out.append(skeleton.global_transform * skeleton.get_bone_global_pose(i).origin)
 	# Les organes dressés au-dessus de la tête.
 	if not close:
-		out.append(on_head(_head) + Vector3.UP * _head_size * 2.0)
+		out.append(_on_head(_head) + Vector3.UP * _head_size * 2.0)
 	return out
 
 

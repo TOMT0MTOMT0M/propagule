@@ -13,10 +13,21 @@ const FONT_PX := 22
 const FILL := Color(0.05, 0.33, 0.36)
 const TAIL := 74.0
 
+## Ce qui se dit du corps entier : [mot, clé des capacités, écriture].
+const BODY := [
+	["Masse", "mass", "%.0f kg"],
+	["Course", "sprint", "%.1f m/s"],
+	["Saut", "jump_height", "%.2f m"],
+	["Nage", "swim", "%.1f m/s"],
+	["Creuse", "dig_soft", "%.2f"],
+]
+
 ## Yeux du corps montré.
 var eyes := 2
 
 ## Angles en radians.
+## Le cadran n'accompagne que les sens.
+var _dialled := true
 var _field := 0.0
 var _overlap := 0.0
 var _old_field := 0.0
@@ -43,7 +54,7 @@ func show_body(now_senses: Dictionary, old: Dictionary, upkeep: int) -> void:
 		var danger: bool = row[1] == "night" and now - was <= -15
 		rows.append([row[0], now / 100.0, was / 100.0, "%d %%" % now, _gap(now - was), danger])
 	for row: Array in [
-		["Portée de bouche", "mouth_reach"],
+		["Portée bouche", "mouth_reach"],
 		["Bouchée", "bite"],
 		["Hauteur d’œil", "eye_height"],
 	]:
@@ -57,6 +68,36 @@ func show_body(now_senses: Dictionary, old: Dictionary, upkeep: int) -> void:
 	show_senses(now_senses["field"], now_senses["overlap"], old["field"], first + rest)
 
 
+## Ce que valent les os et la chair, face au corps hérité : l'ordre des lignes ne bouge pas.
+## `now` et `old` : capacités du pont (`senses` compris).
+func show_frame(now: Dictionary, old: Dictionary, upkeep: int) -> void:
+	var rows: Array = []
+	for row: Array in BODY:
+		var said := (row[2] % float(now[row[1]]) as String).replace(".", ",")
+		if row[1] == "dig_soft":
+			said = "oui" if float(now[row[1]]) > 0.0 else "non"
+		rows.append(_against(row[0], float(now[row[1]]), float(old[row[1]]), said))
+	for row: Array in [["Hauteur d’œil", "eye_height"], ["Bouchée", "bite"]]:
+		var value := float(now["senses"][row[1]])
+		var was := float(old["senses"][row[1]])
+		var said := "%.0f cm" % (value * 100.0)
+		if row[1] == "bite":
+			said = "%d %%" % roundi(value / maxf(was, 0.0001) * 100.0)
+		rows.append(_against(row[0], value, was, said))
+	rows.append(
+		["Faim", (100 + upkeep) / 200.0, 0.5, "%d %%" % (100 + upkeep), _gap(upkeep), false]
+	)
+	_dialled = false
+	_lay(rows)
+
+
+## Une ligne de `_rows`, la moitié de la barre pour l'hérité ; perdre une capacité est un danger.
+static func _against(word: String, now: float, was: float, said: String) -> Array:
+	var points := roundi((now / was - 1.0) * 100.0) if was > 0.0 else (100 if now > 0.0 else 0)
+	var share := now / (was * 2.0) if was > 0.0 else (1.0 if now > 0.0 else 0.0)
+	return [word, share, 0.5, said, _gap(points), was > 0.0 and now <= 0.0]
+
+
 static func _gap(points: int) -> String:
 	if points == 0:
 		return "="
@@ -67,11 +108,19 @@ func show_senses(field: float, overlap: float, old_field: float, rows: Array) ->
 	_field = field
 	_overlap = overlap
 	_old_field = old_field
+	_dialled = true
+	_lay(rows)
+
+
+func _lay(rows: Array) -> void:
 	_rows = rows
 	var tall := 0.0
 	for row: Array in rows:
 		tall += STILL if row[4] == "=" else ROW
-	custom_minimum_size.y = DIAL + (tall + FONT_PX) * float(Settings.value("text")) + 16.0
+	var factor := float(Settings.value("text"))
+	custom_minimum_size.y = tall * factor + 8.0
+	if _dialled:
+		custom_minimum_size.y += DIAL + FONT_PX * factor + 8.0
 	queue_redraw()
 
 
@@ -79,8 +128,10 @@ func _draw() -> void:
 	var factor := float(Settings.value("text"))
 	var px := roundi(FONT_PX * factor)
 	var tail := TAIL * factor
-	_dial(Vector2(size.x * 0.5, DIAL * 0.5), DIAL * 0.5 - 8.0, px)
-	var top := DIAL + px + 12.0
+	var top := 4.0
+	if _dialled:
+		_dial(Vector2(size.x * 0.5, DIAL * 0.5), DIAL * 0.5 - 8.0, px)
+		top = DIAL + px + 12.0
 	for row: Array in _rows:
 		var base := Vector2(0.0, top + px)
 		if row[4] == "=":

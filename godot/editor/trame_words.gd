@@ -11,23 +11,28 @@ const SMALL_PX := 22
 const TITLES := ["D'abord les os", "Sur les os, la chair", "Ce qu'elle mange et voit", "Sa robe"]
 const CAPTIONS := [
 	"D'abord les os : tout le reste se construit dessus.",
-	"La chair s'enroule sur les os, puis la peau se referme.",
+	"Plus de muscle : plus vif, plus affamé.",
 	"",
 	"La voici entière. Inspire quand tu es prête à sortir.",
 ]
-## Ce que chaque temps dit quand rien ne s'y choisit encore.
-const NOTES := [
-	"Le squelette que ta cellule te lègue. Il ne se choisit pas encore.",
-	"Muscles et cuir viennent de ta lignée. Ils ne se choisissent pas encore.",
-	"",
-	"La robe ne change ni ses sens ni sa faim.",
-]
+## Une remarque sur la carte de gauche, pour les temps qui en ont une.
+const NOTES := ["", "", "", "La robe ne change ni ses sens ni sa faim."]
+## Une place que le nouveau corps n'a plus.
+const LOST := {
+	"eyes": "Ses yeux n'ont plus leur place sur ce corps : ils reprennent celle de ta lignée.",
+	"mouth": "Sa bouche n'a plus sa place sur ce corps : elle reprend celle de ta lignée.",
+}
 
 
 ## Ce que les os du corps hérité comptent, dit tel quel.
 static func frame(legs: int, wings: int) -> String:
 	var words := "Aucune patte" if legs == 0 else "%d pattes" % legs
 	return words + (", des ailes" if wings > 0 else "")
+
+
+## « + 12 % » ou « − 4 % », jamais coupé en bout de ligne.
+static func signed(points: int) -> String:
+	return "%s\u00a0%d\u00a0%%" % ["+" if points >= 0 else "−", absi(points)]
 
 
 static func diet(choice: int) -> String:

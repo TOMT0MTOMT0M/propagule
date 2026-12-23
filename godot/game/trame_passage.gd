@@ -2,8 +2,8 @@ extends CanvasLayer
 ## La Trame dans le parcours (spec 011) : ouvre l'écran entre l'Étiage et la rive, attend le corps
 ## composé, et range ce que la rive relira. Aucune règle ici : les chiffres viennent du pont.
 ##
-## Essais : `--trame=devant|garder|annuler` fait jouer l'écran tout seul (`--autoplay` seul :
-## « garder ») et, avec `--shots`, photographie la Trame puis le corps sur la rive.
+## Essais : `--trame=devant|grand|petit|garder|annuler` fait jouer l'écran tout seul (`--autoplay`
+## seul : « garder ») et, avec `--shots`, photographie la Trame puis le corps sur la rive.
 
 signal finished(choices: Dictionary)
 signal shot_wanted(title: String, wait: float)
@@ -14,6 +14,11 @@ const Steps := preload("res://editor/trame_steps.gd")
 const Stage := preload("res://editor/trame_stage.gd")
 const Robe := preload("res://editor/trame_robe.gd")
 const Creature := preload("res://locomotion/creature.gd")
+## Essais : des corps qui se reconnaissent de loin, os puis chair.
+const FORMS := {
+	"petit": [{"size": 1, "legs": 1}, {"brawn": 1, "flesh": 1}],
+	"grand": [{"size": 3, "legs": 3}, {"flesh": 3}],
+}
 
 var _trame: Trame
 var _life := {}
@@ -222,6 +227,9 @@ static func apply(
 		push_error("SHORE: set_build refused")
 	else:
 		print("SHORE: trame build applied, upkeep %d%%, fresh %s" % [build["upkeep"], fresh])
+		var kept_bytes := Marshalls.base64_to_raw(str(trame.get("bytes", "")))
+		var said: Dictionary = ClassDB.class_call_static("TrameSim", "choices", kept_bytes)
+		print("SHORE: trame frame %s" % [Rules.frame_of(said)])
 	if fresh and sim.has_method("stock") and ClassDB.class_has_method("TrameSim", "spare"):
 		var budget := int(trame["budget"])
 		var price := int(trame["price"])
@@ -233,8 +241,13 @@ static func apply(
 
 func _drive(way: String) -> void:
 	# Les quatre temps dans l'ordre, comme un joueur.
+	var form: Array = FORMS.get(way, [{}, {}])
+	await _settled()
+	_trame.try_choices(form[0])
 	await _shown("06e-trame-1-os")
 	_trame.go_to(Steps.FLESH)
+	await _settled()
+	_trame.try_choices(form[1])
 	await _shown("06e-trame-2-chair")
 	_trame.go_to(Steps.FACE)
 	if way == "devant":
@@ -252,6 +265,7 @@ func _drive(way: String) -> void:
 	elif way == "garder":
 		_trame._finish(_trame._fresh())
 	else:
+		print("GAME: trame body %s" % [_trame._body["capabilities"]])
 		_trame._finish(_trame.choices)
 
 

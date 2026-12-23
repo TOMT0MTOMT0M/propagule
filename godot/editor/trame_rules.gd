@@ -27,9 +27,20 @@ const EXTRA_PAIR := 18
 const EXTRA_PAIR_HUNGER := 3
 const AGAINST_DIET := 16
 const MOST_SPARE := 15
+## Le squelette et la chair, par cran (1 à 3 ; 0, hérité, ne doit rien) : étoffe, puis faim.
+const FRAME := {
+	"size": [[0, 0, 18], [-4, 0, 8]],
+	"legs": [[0, 0, 16], [-1, 0, 2]],
+	"brawn": [[0, 0, 16], [-1, 0, 3]],
+	"flesh": [[0, 0, 6], [3, 0, -3]],
+	"leather": [[0, 0, 0], [0, 0, 0]],
+}
 const DIM_SITES: Array[String] = ["chimneys", "brine", "sunken_marsh"]
 const PREY_SHARE := 25
 const EMBER_NIGHT := 115
+
+## Méthode -> vrai si le pont compte déjà le squelette et la chair : demandé une fois.
+static var _framed := {}
 
 var _life := LIFE.duplicate()
 var _forced := -1
@@ -84,7 +95,8 @@ func leanings() -> Dictionary:
 ## `choices` : la forme de `TrameSim.choices()`, clé absente = hérité.
 func price(choices: Dictionary) -> int:
 	if _bridge_has("price"):
-		return ClassDB.class_call_static("TrameSim", "price", leanings(), _site, choices)
+		var asked: int = ClassDB.class_call_static("TrameSim", "price", leanings(), _site, choices)
+		return asked + (0 if asked < 0 or _counts_frame("price") else _frame_sum(choices, 0))
 	# PROVISOIRE.
 	var eyes := _part(choices.get("eyes_size", 100), EYES, "cloth")
 	if _site in DIM_SITES:
@@ -98,19 +110,24 @@ func price(choices: Dictionary) -> int:
 		+ eyes
 		+ pairs * EXTRA_PAIR
 		+ against
+		+ _frame_sum(choices, 0)
 	)
 
 
 ## Faim en plus, en pour cent.
 func upkeep(choices: Dictionary) -> int:
 	if _bridge_has("upkeep"):
-		return ClassDB.class_call_static("TrameSim", "upkeep", leanings(), choices)
+		var more: int = ClassDB.class_call_static("TrameSim", "upkeep", leanings(), choices)
+		if more < 0 or _counts_frame("upkeep"):
+			return more
+		return maxi(more + _frame_sum(choices, 1), 0)
 	# PROVISOIRE.
 	var mouth := _part(choices.get("mouth_size", 100), MOUTH, "hunger")
 	if leanings()["easy_mouth"]:
 		mouth = 0
 	var pairs: int = int(choices.get("eye_pairs", 1)) - 1
-	return mouth + _part(choices.get("eyes_size", 100), EYES, "hunger") + pairs * EXTRA_PAIR_HUNGER
+	var eyes := _part(choices.get("eyes_size", 100), EYES, "hunger")
+	return maxi(mouth + eyes + pairs * EXTRA_PAIR_HUNGER + _frame_sum(choices, 1), 0)
 
 
 func accepts(asked: int) -> bool:
@@ -142,6 +159,30 @@ static func _bridge_has(method: String) -> bool:
 	return ClassDB.class_exists("TrameSim") and ClassDB.class_has_method("TrameSim", method)
 
 
+## Vrai si cette méthode du pont compte déjà le squelette et la chair (DLL d'après le 23/12/2026) :
+## un grand corps y coûte plus que l'hérité. Sinon la table `FRAME` d'ici s'ajoute à sa réponse.
+func _counts_frame(method: String) -> bool:
+	if not _framed.has(method):
+		var said: Array = []
+		for choices: Dictionary in [{}, {"size": 3}]:
+			var asked: Array = [leanings(), choices]
+			if method == "price":
+				asked.insert(1, _site)
+			said.append(Callable(ClassDB, "class_call_static").callv(["TrameSim", method] + asked))
+		_framed[method] = said[0] != said[1]
+	return _framed[method]
+
+
+## PROVISOIRE : étoffe (`column` 0) ou faim (1) du squelette et de la chair.
+static func _frame_sum(choices: Dictionary, column: int) -> int:
+	var sum := 0
+	for key: String in FRAME:
+		var code: int = choices.get(key, 0)
+		if code >= 1 and code <= 3:
+			sum += FRAME[key][column][code - 1]
+	return sum
+
+
 ## PROVISOIRE : part de `most` due à cette taille, arrondie vers le haut.
 static func _part(size: int, growth: Dictionary, most: String) -> int:
 	var over := maxi(size - 100, 0)
@@ -158,7 +199,20 @@ func fresh_choices() -> Dictionary:
 		"eyes": {},
 		"eyes_size": 100,
 		"eye_pairs": 1,
+		"size": 0,
+		"legs": 0,
+		"brawn": 0,
+		"flesh": 0,
+		"leather": 0,
 	}
+
+
+## Les choix du squelette et de la chair seuls, parmi `choices`.
+static func frame_of(choices: Dictionary) -> Dictionary:
+	var out := {}
+	for key: String in FRAME:
+		out[key] = int(choices.get(key, 0))
+	return out
 
 
 ## Le corps composé par le pont, avec les octets des choix ; vide si refusé.
