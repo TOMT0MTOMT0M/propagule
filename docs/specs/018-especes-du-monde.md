@@ -73,7 +73,7 @@ Tout est en entiers, dans `core_sim` ; Godot affiche. Valeurs provisoires. Rien 
 
 ### Qui vit où
 
-15. **La planète est une seule histoire.** Un seul `eco_sim::World` : 8 × 4 provinces de 8 km de côté sur la carte de la spec 017, l'est rejoint l'ouest, une province de mer est vide. Température, lumière et eau de chaque province sortent de la carte du monde ; ce ne sont plus les dix sites qui décident.
+15. **La planète est une seule histoire.** Un seul `eco_sim::World` : 8 × 4 provinces de 8 064 m de côté sur la carte de la spec 017, l'est rejoint l'ouest, une province sans terre est vide. Température, lumière et eau de chaque province sortent de la carte du monde (`provinces()`, moyennes sur les terres seules) ; ce ne sont plus les dix sites qui décident.
 16. À la nouvelle lignée, la graine de la partie fait vivre ce monde un nombre fixe de générations : d'une partie à l'autre, d'autres espèces ont survécu, ailleurs. Même graine, même faune.
 17. **Plancher par province de terre** (décision 24) : quatre espèces au moins, dont une qui broute, une petite proie, une qui chasse. Deux sur la glace. S'il en manque, une espèce d'une province voisine est étendue ; sinon une espèce neuve est fondée, sous le plafond de 40.
 18. Une espèce occupe une à quatre provinces qui se touchent. Deux provinces voisines partagent une espèce au moins et diffèrent de deux au moins : on sent le voyage sans rupture.
