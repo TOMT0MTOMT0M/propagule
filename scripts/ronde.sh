@@ -15,7 +15,7 @@ note() { echo "$(date '+%d/%m %H:%M') $*" | tee -a "$JOURNAL"; }
 if [ "${1:-}" = --suite ]; then
   DONE="$(tail -n 1 "$JOURNAL" 2>/dev/null | awk '{print $3}')"
   while [ -n "$DONE" ] && git merge-base --is-ancestor "$DONE" HEAD 2>/dev/null &&
-    ! git diff --name-only "$DONE" HEAD | grep -Evq '^docs/|\.(md|uid)$|^\.claude/'; do
+    ! git diff --name-only "$DONE" HEAD | grep -Evq '^(docs|scripts|\.claude)/|\.(md|uid)$'; do
     sleep 20
   done
 fi
