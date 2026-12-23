@@ -34,4 +34,6 @@ Gardés, reconnaissables à l'image (`out/props/planche-1.png`, `planche-2.png`)
 
 Plus aucun objet à refaire.
 
-Nouveaux le 23 décembre (lot de huit) : `carapace_insecte`, `mousse_coussin`, `oeuf_eclos`, `pelote_rejection`, `racine_affleurante`, `flaque_gelee`, `brique_erodee`, `tas_feuilles_mortes`.
+Nouveaux le 23 décembre (sept gardés sur un lot de huit) : `carapace_insecte`, `mousse_coussin`, `oeuf_eclos`, `racine_affleurante`, `flaque_gelee`, `brique_erodee`, `tas_feuilles_mortes`.
+
+À refaire : `a_refaire/pelote_rejection` (23 décembre). Les os se voient, mais le crâne posé entier sur la boule de poils la fait lire comme un petit animal mort plutôt que comme une pelote : enfouir le crâne et les os dans le feutre, casser la silhouette.
