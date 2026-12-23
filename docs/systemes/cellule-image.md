@@ -39,7 +39,7 @@ Chaque individu a sa nuance dans les bornes de sa matière, un contour à lui (6
 
 ## Limites
 
-- Coût du lot : +0,26 à +0,30 ms en 1080p, mesuré avec d'autres fenêtres ouvertes ; à confirmer au calme.
+- Coût des matières de cellule : + 0,39 ms (mesure appariée de `dir-technique`, `cell_proof --demo --tier=3`, « élevé » 1080p), au-dessus du seuil de 0,3 ms ; l'image entière y prend 5,56 ms. Piste, pas essayée : lire le bruit dans une petite texture au lieu de le calculer.
 - Dans les zones sombres, les teintes s'éteignent : on reconnaît la forme plus que la couleur.
 - Billes vertes, plastes et lignées rivales : vus sur planche, pas encore croisés en partie.
-- Fond : coût sur la carte non mesuré au calme ; le mouvement n'a été jugé que sur six images fixes d'une nage. De près, l'eau reste pauvre par endroits.
+- Fond : + 0,13 ms pour les quatre shaders (même mesure appariée) ; scripts `cell_dusk.gd` et `cell_proof.gd` pas mesurés ; le mouvement n'a été jugé que sur six images fixes d'une nage. De près, l'eau reste pauvre par endroits.

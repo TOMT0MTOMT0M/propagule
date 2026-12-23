@@ -2,11 +2,25 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
-## Reprise à neuf (23/12, 8 h 35)
+## Reprise à neuf (23/12, 14 h)
+
+**Passe textures** (`out/essaim/dir-jeu/polish-*/`, « élevé » 1080p). Page : [cellule-image.md](../systemes/cellule-image.md).
+
+| Lot | Commit | Preuve | Reste |
+|---|---|---|---|
+| Cellules : cinq matières par espèce, couleurs franches, liseré de menace | `9790fbe` | `HEADLESS-CHECK: PASS` 113 s ; `polish-cellules/paire-palier6.png` regardée ; `juge` 6,5/10 avant les dernières corrections, pas repassé | coût + 0,39 ms, au-dessus du seuil de 0,3 (mesure appariée de `dir-technique`), à alléger : bruit lu dans une petite texture ; lignées rivales, billes vertes et plastes jamais croisés en partie |
+| Fond : cinq eaux, débris retirés à chaque tour, ombres sans période | `51d1c13` | `HEADLESS-CHECK: PASS` 117 s (avant les deux dernières retouches de shader, puis captures sans erreur) ; `DUSK_MATCH` 0,0022 ; `juge` : garder (terne 8, coutures 7, variété 7, microscope 6, lisibilité 6), ses défauts 1 et 2 corrigés ensuite ; `polish-fond/img2/apres3b.png`, `apres6.png` | coût des shaders + 0,13 ms (mesure appariée), scripts pas mesurés ; pas encore de ronde ; mouvement jugé sur images fixes ; eau pauvre de près par endroits |
+| Fuite de l'ombre du passage, fiche des couleurs au microscope | `4bd7579` | `HEADLESS-CHECK: PASS` 114 s | rien : plus aucun « never freed » au journal de la ronde `82de524` |
+| Éditeur (sol, eau au loin) et Étiage (eau, vase, berge) | `b088603` | `HEADLESS-CHECK: PASS` ; `juge` : garder les deux, avant retouche (Étiage 8, 7,5, 7, 6, 8 ; éditeur 7, 5, 6, 4, 8) ; retouches regardées par moi seul : `polish-etiage/it7/trame-nu.png`, `it5/ebb/`, `avant-apres-etiage.png` | éditeur : + 0,52 ms, au-dessus du seuil ; galets et coquilles trop semblables, posés dessus ; rides en bandes. Étiage : lueur de la berge floue et droite ; pas de surcoût (5,98 → 4,96 ms), à refaire au calme. Mouvement, scintillement au loin et corps extrêmes pas vus |
+Ronde `82de524` : PASS, 26 captures sur 26 ; elle contient `9790fbe`, pas `51d1c13` ni la suite.
+
+**Monde ouvert** : part « règles » de la [spec 018](../specs/018-especes-du-monde.md) écrite (`c0b12c5`, décisions 108 à 110). Suite : E7a, après E4 de `dir-creatures` ; modèle 3 d'`eco_sim` (E7d), après la carte du monde.
+
+## Avant la passe textures (23/12, 8 h 35)
 
 Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effacer**).
 
-**En attente d'intégration** : branche locale `dir-jeu/integration` (arbre `out/essaim/dir-jeu/etiage/tree`). La session est rattachée à un arbre à part ; Tom doit autoriser le retour dans le dépôt principal. **La ronde ne voit pas encore ces lots.**
+Ces lots sont intégrés à la branche de travail ; les numéros du tableau sont ceux d'avant le report, se fier au titre.
 
 | Lot | Commit | Preuve | Verdict |
 |---|---|---|---|
@@ -30,8 +44,6 @@ Toute la branche, sur `febe358` avec sa DLL : `SHORE-CHECK: PASS`, `HEADLESS-CHE
 
 Chaque numéro change si la branche est reportée : se fier au titre.
 
-**En cours** : rien. Aucun agent ouvert, aucun travail hors commit (23/12, 8 h 35).
-
 **Fait et branché**
 
 | Lot | Commit | Preuve | Manque |
@@ -44,7 +56,7 @@ Chaque numéro change si la branche est reportée : se fier au titre.
 **Vérifié sur le papier** : la Coureuse peut être semée. Jour 1 : 8,0 m/s au plus pendant 7 s, contre 9,1 pour le joueur. Jour 3 : 9,8 m/s, environ 9 m repris par charge. Blessé au jour 1 (7,3 m/s), on est rattrapé. Pas vu en jeu.
 
 **Reste à faire, dans l'ordre**
-1. Intégrer la branche dès que Tom l'autorise, puis ronde ; correctif du prix du squelette et DLL chez `dir-technique`.
+1. Correctif du prix du squelette et DLL chez `dir-technique` (à vérifier : posé ou non).
 2. Cuir : ne protège de rien (`Shore::bite` ne lit pas le corps) et ralentit ; écrire la règle avant de montrer le choix.
 3. Boire : la bouche ne lape jamais au banc (`repas2/water-after.log`) alors que la règle compte la gorgée ; chercher la cause.
 4. Affût : sa règle Rust ignore le décor, il peut frapper à travers un bloc (`core_sim::shore`). Au pont : `CreatureBody.slow_to(speed)` pour freiner un corps à terre.
