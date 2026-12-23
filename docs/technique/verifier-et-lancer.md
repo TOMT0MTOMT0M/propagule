@@ -109,7 +109,7 @@ TOUR_TIMEOUT=1200 bash scripts/tour.sh
 
 Il lance le jeu avec fenêtre, `--max-fps 60`, `--autoplay --haste`, et écrit les captures et `run.log` dans le dossier de sortie. Il utilise la DLL déjà en place (il ne compile rien).
 
-`TOUR: PASS` demande : la ligne `GAME: end of the tour`, aucune ligne d'erreur, pas de dépassement de délai. Les fuites signalées à la fermeture sont notées, pas bloquantes (voir [a-auditer](../a-auditer.md)). Un parcours complet a pris 552 s le 22/12, puis 302 et 317 s dans la nuit du 23/12 (petite fenêtre, un seul à la fois).
+`TOUR: PASS` demande : la ligne `GAME: end of the tour`, aucune ligne d'erreur, pas de dépassement de délai. Le verdict nomme les étapes sans capture (`TOUR: PASS, étapes non vues : 09-chasseuse 09-charge`), et la ligne de la ronde aussi : la partie est tirée au hasard, une rencontre peut manquer une fois ; la même étape absente plusieurs parcours de suite est une régression. Liste attendue : `STEPS` dans `tour.sh`, à compléter quand une étape s'ajoute. Les fuites signalées à la fermeture sont notées, pas bloquantes (voir [a-auditer](../a-auditer.md)). Un parcours complet a pris 552 s le 22/12, puis 302 et 317 s dans la nuit du 23/12 (petite fenêtre, un seul à la fois).
 
 ## `net-test.sh` : le réseau
 

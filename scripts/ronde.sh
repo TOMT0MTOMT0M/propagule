@@ -72,5 +72,6 @@ else
   case "$BRIDGE" in *INSTALLED* | *SAME*) echo "$SHA" > out/verif/installed ;; esac
 fi
 FROZEN="$(FIGER_DLL="$DLL" FIGER_IMPORTED="$TREE/godot/.godot" bash scripts/figer-jouable.sh "$SHA" 2>&1 | head -n 1)"
-note "$SHA VERIFY PASS, TOUR PASS ($(ls "$TOUR" | grep -c '\.png$') captures) ; $BRIDGE ; $FROZEN"
+MISSED="$(sed -n 's/^TOUR: PASS, \(étapes non vues :.*\)/, \1/p' "$ROOT/out/studio/ronde-tour.log" | tail -n 1)"
+note "$SHA VERIFY PASS, TOUR PASS ($(ls "$TOUR" | grep -c '\.png$') captures$MISSED) ; $BRIDGE ; $FROZEN"
 case "$FROZEN" in *FROZEN*) exit 0 ;; *) exit 1 ;; esac

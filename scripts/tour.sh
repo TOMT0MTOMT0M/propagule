@@ -84,4 +84,12 @@ if ! grep -q "GAME: end of the tour" "$LOG"; then
   echo "TOUR: FAIL (le parcours n'est pas allé au bout)"; tail -n 15 "$LOG"; exit 1
 fi
 grep -Eq "$LEAKS" "$LOG" && echo "TOUR: fuites à la fermeture (non bloquant, voir $LOG)"
-echo "TOUR: PASS"
+# Étapes attendues d'un parcours complet (noms des captures). Chaque parcours tire une autre
+# partie : une rencontre peut manquer sans que rien soit cassé, mais le verdict le dit, et
+# plusieurs parcours de suite sans la même étape sont une régression à chercher.
+STEPS="00-menu 00-lignees 00-allure 01-lieu 1-debut 2-manger 3-ebauches palier 05-bilan 06-passage
+06a-etiage 06d-lumiere 06e-trame 06e-trame-1-os 06e-trame-2-chair 06e-trame-4-robe 07-boire 08-manger
+08-creuser 09-chasseuse 09-charge 10-crepuscule 10-nuit 11-gite 12-aube 12-portee"
+MISSED=""
+for s in $STEPS; do [ -f "$OUT/$s.png" ] || MISSED="$MISSED $s"; done
+if [ -n "$MISSED" ]; then echo "TOUR: PASS, étapes non vues :$MISSED"; else echo "TOUR: PASS (toutes les étapes vues)"; fi
