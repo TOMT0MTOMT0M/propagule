@@ -258,6 +258,8 @@ Règle proposée : la graine de la partie donne une graine météo, une graine d
 Commits de code arrivés sans documentation dans le commit ou sans preuve `out/verif/pass-<commit>.txt` (`bash scripts/releve-commits.sh <révision>`). À régulariser par la direction ; une preuve arrive d'elle-même à la ronde suivante si HEAD passe.
 - 23/12, 0 h 54 : `bbde11d` (teinte cuite de l'herbe) : vérifié, sans documentation dans le commit.
 - 23/12, 0 h 54 : `6a3c5cd` (shader du sol, carte de teinte) : sans documentation ni preuve `out/verif/pass-*` à 0 h 54.
+- 23/12, 2 h 37 : `1c12b8b` (cellule, lectures du joueur), vérifié, sans documentation dans le commit.
+- 23/12, 2 h 37 : `e1124f4` (litière hors de la passe de mouvement), documenté, preuve en cours.
 
 ## Demande de `dir-son` (23/12) : rendre `galets` pour le son des pas
 

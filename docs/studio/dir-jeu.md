@@ -236,6 +236,8 @@ Aucune pour l'instant (aucun lot fini).
 Commits de code arrivés sans documentation dans le commit ou sans preuve `out/verif/pass-<commit>.txt` (`bash scripts/releve-commits.sh <révision>`). À régulariser par la direction ; une preuve arrive d'elle-même à la ronde suivante si HEAD passe.
 - 23/12, 0 h 54 : `0b91a07` (tuiles vides cachées) et `610fc5c` (tuiles en quarts) : vérifiés (`pass`), sans documentation dans le commit.
 - 23/12, 0 h 54 : `a811c4e` (petits objets du monde) : sans documentation ni preuve `out/verif/pass-*` à 0 h 54.
+- 23/12, 2 h 37, depuis `e030d06` : tous vérifiés, **sans documentation dans le commit** : objets du monde (17 commits `Rebuild … prop` et `Props: …`, de `90688e7` à `8ec0330`) ; herbe `5344a5e`, `5f71046` ; rive `1dd54a9`, `113ae8b`, `669eec4`, `6c249ba`, `aa60b76`, `b65cdab`, `94680dd`, `6f8ef05`.
+- 23/12, 2 h 37 : `7dcb300` (petit prêt la nuit, aube débloquée), sans documentation ni preuve à cette heure.
 
 ## Enquêtes de `dir-son` en lecture seule (23/12, 1 h 30, à la demande du producteur ; aucun code touché)
 

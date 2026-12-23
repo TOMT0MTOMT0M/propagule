@@ -307,3 +307,8 @@ Les sons sont découpés en gestes, prêts à être calés sur les nouvelles ani
 - **Lot 1 fait (`4c4f186`)** : pattes au repos. Film `out/essaim/dir-creatures/lot-015-1/repos.avi`, planche `planche-repos.jpg` au même endroit : le compteur de pas se fige à l'arrêt. Parité Rust et GDScript : traces fraîches, `RIG: PASS`. Limite : un sol qui bouge sous un corps immobile n'est pas suivi.
 - **Lot 2 fait (`077582b`)** : vitesse de pointe, décision 95 provisoire. Aucune image. Limite pour `dir-jeu` : un joueur à moins de 5,5 m/s peut être dépassé par la Coureuse tirée (5,7 m/s au plus bas selon la graine).
 - Les deux attendent la DLL (dernière ligne de `pont.md`). **En cours : lot 3, manger et boire.**
+
+## Relevé de ronde (`dir-technique`, décision 89)
+
+Commits de code arrivés sans documentation dans le commit ou sans preuve `out/verif/pass-<commit>.txt` (`bash scripts/releve-commits.sh <révision>`). À régulariser par la direction ; une preuve arrive d'elle-même à la ronde suivante si HEAD passe.
+- 23/12, 2 h 37 : `4c4f186` (pieds posés à l'arrêt) et `077582b` (sprint plafonné), documentés, sans preuve `out/verif/pass-*` à cette heure.

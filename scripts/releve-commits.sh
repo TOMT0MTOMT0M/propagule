@@ -6,21 +6,15 @@
 set -u
 cd "$(dirname "$0")/.."
 FROM="${1:?révision de départ}"; TO="${2:-HEAD}"
-covered() {
-  local f p
-  for f in out/verif/pass-*.txt; do
-    [ -e "$f" ] || continue
-    p="$(basename "$f" .txt)"; p="${p#pass-}"
-    git merge-base --is-ancestor "$1" "$p" 2>/dev/null && return 0
-  done
-  return 1
-}
+# Commits sans preuve, en un seul appel git : ni passés, ni ancêtres d'un commit passé.
+TIPS="$(ls out/verif | sed -n 's/^pass-\(.*\)\.txt$/\1/p')"
+UNPROVEN=" $(git rev-list "$FROM..$TO" ${TIPS:+--not $TIPS} | tr '\n' ' ')"
 for sha in $(git rev-list --reverse "$FROM..$TO"); do
   files="$(git show --name-only --format= "$sha")"
   code="$(echo "$files" | grep -E '^(godot|crates|scripts)/' | grep -Ev '\.(uid|import)$')"
   [ -n "$code" ] || continue
   doc=non; echo "$files" | grep -q '^docs/' && doc=oui
-  proof=non; covered "$sha" && proof=oui
+  proof=oui; case "$UNPROVEN" in *" $sha "*) proof=non ;; esac
   [ "$doc" = oui ] && [ "$proof" = oui ] && continue
   who="$(echo "$code" | sed -E \
     -e 's#^godot/landscape/cover\.gd$#dir-jeu#' \

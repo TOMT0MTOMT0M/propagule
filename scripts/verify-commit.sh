@@ -31,9 +31,12 @@ mkdir -p "$ROOT/out/verif"
 
 # Rend le commit passé qui couvre $1 (lui-même ou un descendant), sinon rien.
 covered_by() {
-  local f p
-  for f in "$ROOT"/out/verif/pass-*.txt; do
-    [ -e "$f" ] || continue
+  local f p tips
+  # Un seul appel git pour le cas courant (non couvert) : l'attente passe ici toutes les 10 s.
+  tips="$(ls "$ROOT"/out/verif | sed -n 's/^pass-\(.*\)\.txt$/\1/p')"
+  [ -n "$tips" ] || return 1
+  [ -z "$(git rev-list -1 "$1" --not $tips 2>/dev/null || echo unknown)" ] || return 1
+  for f in $(ls -t "$ROOT"/out/verif/pass-*.txt); do
     p="$(basename "$f" .txt)"; p="${p#pass-}"
     if git merge-base --is-ancestor "$1" "$p" 2>/dev/null; then echo "$p"; return 0; fi
   done
