@@ -43,7 +43,7 @@ En jeu : couleurs franches et peau mouillée plus claire (`skin.gdshader`, `skin
 
 | Lot | Dossier | Contenu |
 |---|---|---|
-| E2, spec 018 : vingt espèces distinctes, deux faunes | `especes-1` | tirage Rust (`species.rs`), banc et planches ; hors du jeu |
+| E2, spec 018 : vingt espèces distinctes, deux faunes | `especes-1` | commité, hors du jeu ; restent les défauts listés dans « Pour reprendre » et le `juge` |
 
 ### Fixé à la main, à retirer (Tom, 23/12 : toute la faune est tirée de la graine de la partie)
 
@@ -55,6 +55,7 @@ En jeu : couleurs franches et peau mouillée plus claire (`skin.gdshader`, `skin
 | Matière de peau, œil, duvet et tailles d'écaille des chasseurs : un préréglage par genre (n° 5, 4, 3), échelle fixe ; seules les couleurs et le motif sont tirés | `skin_presets.gd` `walker`, `shore_cast.gd` `BODIES`, `shore_stage.gd` `_step_draw_runner` | `Looks.species` (lot E2, en cours) |
 | Organes « hunter » posés de la même façon sur les trois genres | `organs_heritage.gd`, clé `organs` | organes de la recette |
 | Timbre de voix par préréglage (`voice`), tiré seulement par individu | `skin_presets.gd` | tiré de l'espèce, avec `dir-son` |
+| Visage des bêtes à mât (boule, trois gros yeux jaunes), encore posé sur les chasseurs de la rive ; retiré des espèces tirées (remarque de Tom, 23/12) | `organs.gd`, `_plan_face` | les yeux de la recette, agrandis dans le tirage si le regard ne se lit pas |
 | Cinq familles de teinte pour toute la faune | `fauna.rs`, `HUES` | palette du lot E2 |
 
 Le corps du joueur et ses quatre familles de départ ne sont pas concernés : c'est lui qui les façonne.
@@ -75,13 +76,19 @@ Le corps du joueur et ses quatre familles de départ ne sont pas concernés : c'
 - Manger et boire : `out/essaim/dir-creatures/lot-repas/iter-2/repas.avi`, `planche-boire.png` ; `lot-repas/planche.png`, `echasses-boivent.png`, `dalle-prise.png`.
 - Tailles, pattes, muscles, corpulence : `out/essaim/dir-creatures/lot-d1d2/planche-d1-*.png` (quatre familles).
 
-### Pour reprendre (23/12, 14 h 45, quota de la semaine à 96 %)
+### Pour reprendre (23/12, 15 h 25, quota de la semaine à 96 %)
 
-- **En cours : lot E2, spec 018.** Tout est dans `out/essaim/dir-creatures/especes-1/` ; contrat des fichiers : `CONTRAT.md`.
-  - Tirage en Rust (`species.rs`, `habitat.rs`), arbre `peau-1/tree`, correctif `rust.patch`. Première version : 71 tests sur 71, clippy et format propres ; 4 000 espèces, aucun repli. La relecture a trouvé quatre défauts, en correction : faune qui dépend du corps actuel du joueur (il faut une référence figée), teintes trop proches permises dans un même milieu, espèce trop proche gardée après 32 essais, valeurs qui sortent de la plage du milieu.
-  - Banc `species_shot` et `Looks.species`, arbre `peau-ailes/tree`, correctif `godot.patch`. En correction : graine 2313 absente des images, robes trop vives (désert orange, forêt humide magenta), silhouette du joueur qui recouvre la bête.
-  - Premier jet : `planche-adaptation.png` (envoyé à Tom par le producteur : l'adaptation se lit).
-- **Prochaine étape :** relancer `banc-b/tout.sh` (deux faunes, puis l'adaptation), regarder, `juge`, appliquer les deux correctifs, `cargo test --release -p creature_mesh`, `shore-check`, page `docs/systemes/especes-du-monde.md` (partie corps), commit.
+- **Lot E2, spec 018 : commité, pas branché dans le jeu, pas passé au `juge`** (plus d'agent lancé, ordre du producteur). Planches et bancs : `out/essaim/dir-creatures/especes-1/` (`planche-2312.png`, `planche-7841.png`, `planche-adaptation.png`), tout refaire : `banc-b/tout.sh`. Page : [creatures-faune.md](../systemes/creatures-faune.md), dernière section.
+  - Tirage Rust : `creature_mesh` 77 tests sur 77 en release, clippy. Banc et peaux : `SHORE-CHECK: PASS`, planches regardées.
+  - Cases vides : une ceinture de pattes portée par la queue tirait le corps vers l'origine du monde. Corrigé dans `aa45e9d` ; en jeu, il faut la prochaine DLL (`pont.md`). Sans doute aussi la cause de l'Affût absent du banc : à vérifier.
+- **Défauts vus sur les planches, à corriger d'abord :**
+  - Faune 7841 : la 5 (marais) et la 12 (prairie) se confondent presque : rayures vertes, queue dressée, même port. La règle de teinte ne vaut que dans un même milieu ; l'étendre aux milieux voisins, ou compter la queue dans l'écart.
+  - Yeux petits, parfois invisibles (graine 2313 : noyés dans la graisse en taïga) : agrandir et sortir les yeux du mât dans le tirage, pas par une pièce ajoutée.
+  - Forêt humide : la graine 2312 est encore pêche, trop claire pour une robe sombre.
+  - Légendes fausses : « deux fois plus haute » sur des bêtes basses (2312 n° 11, 7841 n° 19), « pattes très longues » pour la 2313 du désert, qui a des pattes courtes.
+  - Bêtes souvent plus petites que le joueur à l'œil, même un cran au-dessus : le danger se lit peu par la taille. À 15 m, les petites disparaissent dans l'herbe.
+  - Faune de quarante : 4 % d'espèces manquantes.
+- **Prochaine étape :** ces défauts, puis `juge` sur les trois planches.
 - **Ensuite :** E1 (coût de 1, 5, 10, 20 corps, au calme avec `dir-technique`), E3, E4. Accord avec `dir-jeu` pour E4 : `core_sim::fauna` donne graine, traits, climat ; `creature_mesh::species` prend toute la liste de la planète et rend corps, robe et numéro d'essai ; référence du joueur et essai sauvegardés avec l'espèce ; un corps sauvegardé ne bouge plus.
 - Puis « Non fini » ci-dessus et les lots de squelette ci-dessous.
 - Squelette, premier lot : la course des échasses à deux pattes. Arbre d'essai prêt, avec son cache Godot : `out/essaim/dir-creatures/lot-appuis/tree` (à ramener sur HEAD) ; banc et mesures : `lot-appuis/banc/`, `rapport.md` ; films : `lot-appuis/film/iter-2-livre-*.avi`.
