@@ -1,0 +1,4 @@
+# Plages de commits à ne jamais figer dans out/jouable (lues par scripts/figer-jouable.sh).
+# Une ligne : <commit fautif> <commit correctif> <raison>. Est refusé tout commit qui contient
+# le fautif sans contenir le correctif.
+1dd54a9 7dcb300 portée prête la nuit : le jeu reste bloqué à l'aube

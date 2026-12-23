@@ -53,6 +53,14 @@ if [ "$built" != "$sha" ] &&
   echo "JOUABLE: FAIL (out/verif/tree holds the build of $built, whose Rust differs from $sha; run VERIFY_FORCE=1 scripts/verify-commit.sh $sha)"; exit 1
 fi
 fi
+# Plages connues pour bloquer le jeu alors que la vérification courte passe.
+while read -r bad fix why; do
+  case "$bad" in "" | "#"*) continue ;; esac
+  if git -C "$root" merge-base --is-ancestor "$bad" "$sha" 2>/dev/null &&
+    ! git -C "$root" merge-base --is-ancestor "$fix" "$sha" 2>/dev/null; then
+    echo "JOUABLE: FAIL ($sha contains $bad without its fix $fix: $why)"; exit 1
+  fi
+done < <(tr -d '\r' < "$root/scripts/plages-interdites.txt")
 if wmic process where "name like 'Godot%'" get CommandLine 2>/dev/null | grep -i -q 'out[\\/]jouable'; then
   echo "JOUABLE: FAIL (the frozen game is running; close it first)"; exit 1
 fi
