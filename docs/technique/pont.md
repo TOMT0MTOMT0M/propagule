@@ -270,7 +270,7 @@ Détruire un `CreatureBody` pendant une croissance attend la fin du fil.
 | `set_burden(burden: float)` | gêne du temps en vol, 0 à 1 |
 | `bump(keep: float, floor: float)` | choc en vol : part de vitesse gardée, sol à ne pas traverser |
 | `drift(flow: Vector2, delta: float)` | courant (m/s) ; `delta` ramené à 0,1 s au plus |
-| `jump() -> bool` | faux si le corps ne peut pas sauter |
+| `jump() -> bool` | faux si le corps ne peut pas sauter. Une pente qui monte plus vite que le saut porte le corps ; il se pose en redescendant |
 | `take_fall() -> float` | hauteur de chute du dernier choc (m), une seule fois ; 0 sinon |
 | `advance(wish: Vector2, speed: float, floor: float, delta: float) -> Dictionary` | avance ; `delta` ramené entre 0,0001 et 0,1 s ; vide sans corps |
 

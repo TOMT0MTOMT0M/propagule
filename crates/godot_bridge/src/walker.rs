@@ -557,12 +557,16 @@ impl Walker {
                 self.height += self.rise * delta;
                 let float = self.afloat().filter(|_| self.deep());
                 let low = float.map_or(self.floor, |y| y.max(self.floor));
-                if self.rise < 0.0 && self.height <= low {
-                    if float.is_none() {
-                        self.impact = self.impact.max(-self.rise);
-                    }
-                    self.air = Air::Ground;
+                if self.height <= low {
+                    // Une pente qui monte plus vite que le saut porte le corps ; il ne se pose
+                    // qu'en redescendant.
                     self.height = low;
+                    if self.rise < 0.0 {
+                        if float.is_none() {
+                            self.impact = self.impact.max(-self.rise);
+                        }
+                        self.air = Air::Ground;
+                    }
                 }
             }
         }
@@ -653,6 +657,27 @@ mod tests {
         let fall = w.take_fall();
         assert!((fall - 4.0).abs() < 0.4 && w.air == Air::Ground, "{fall}");
         assert!(w.take_fall() == 0.0 && c.safe_fall_mm() < 5_000);
+    }
+
+    /// Un saut en courant vers le haut d'une pente ne passe jamais dessous, et finit au sol.
+    #[test]
+    fn a_jump_up_a_slope_stays_above_it() {
+        let c = Capabilities::of(&families::slab().unwrap());
+        for slope in [0.6f32, 1.2, 2.1] {
+            let mut w = Walker::new(Limits::of(&c));
+            let (mut flown, mut landed) = (0, false);
+            for i in 0..60 * 6 {
+                if i == 120 {
+                    assert!(w.jump());
+                }
+                let floor = w.position[1] * slope;
+                w.advance([0.0, 1.0], 100.0, floor, STEP);
+                assert!(w.height >= floor, "{slope} {i}: {} < {floor}", w.height);
+                flown += usize::from(w.air == Air::Flight);
+                landed = flown > 0 && w.air == Air::Ground;
+            }
+            assert!(flown > 0 && landed, "{slope}: {flown}");
+        }
     }
 
     #[test]
