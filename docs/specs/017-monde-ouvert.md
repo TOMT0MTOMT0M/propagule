@@ -116,13 +116,14 @@ pub fn globe_from_world(at: Vec2) -> LonLat;
 
 pub enum Water { Land, Sea, Lake, River }
 
-pub struct Climate { pub temperature: i32, pub water: i32, pub light: i32, pub biome: Biome }
-pub struct Province { pub land: i32, pub biome: Biome, pub temperature: i32, pub water: i32, pub light: i32 }
+pub struct Climate { pub temperature: i32, pub water: i32, pub light: i32, pub altitude: i32, pub biome: Biome }
+pub struct Province { pub land: i32, pub biome: Biome, pub temperature: i32, pub water: i32, pub light: i32, pub altitude: i32 }
 ```
 
 - `Vec2` est celui de `core_sim`, en millimètres : `x` croît vers l'est et peut dépasser un tour (ramené par `rem_euclid`), `y` croît vers le sud, de 0 au bord nord à `DEPTH_MM` ; au-delà, la valeur du bord.
 - `altitude_mm` est lissée entre les cases de 48 m, sans cassure de pente, et identique des deux côtés de la couture est-ouest. Le détail fin s'ajoute par-dessus dans `height.rs`.
 - Températures, eau, lumière et part de terre : entiers de 0 à 100, aux échelles d'`eco_sim::Site` (°C = 0,8 × valeur − 20).
+- `altitude` : 0 au niveau de la mer et dessous, 100 à 700 m et au-dessus ; moyenne des terres pour une province.
 - Provinces : 8 × 4, de 8 064 m de côté, rangées d'ouest en est puis du nord au sud ; biome dominant et moyennes prises sur les terres. Une province sans terre a `land` à 0.
 - Projection équirectangulaire et linéaire : longitude = x × 360 / 64 512 − 180, latitude = 90 − y × 180 / 32 256 (x et y en mètres).
 - Hasard : `core_sim::rng`, graine dérivée propre au domaine. Un test fige l'empreinte de la carte pour une graine.
@@ -142,7 +143,7 @@ pub struct Province { pub land: i32, pub biome: Biome, pub temperature: i32, pub
 | 3 | Sols et couleurs par biome, transitions | une traversée prairie-forêt-montagne sans ligne visible | `render-dev` |
 | 4 | Arbres et plantes selon le tableau | cinq vues, cinq biomes, plus de verger clairsemé | `render-dev` |
 | 5 | Montagnes | les mêmes sommets avant et après : plus de face nue | `render-dev` |
-| 6 | Rivières, lacs, côtes : lit, eau et rives sur le tracé du lot 1 | suivre une rivière de sa source à la mer | `sim-dev`, `render-dev` |
+| 6 | Rivières, lacs, côtes : lit, eau et rives sur le tracé du lot 1 ; pour les espèces de l'eau (spec 018, règles 40 à 46), une fonction qui donne en un point le milieu (aucun, eau douce, côte, mer proche) et l'identifiant du cours d'eau ou du lac | suivre une rivière de sa source à la mer | `sim-dev`, `render-dev` |
 | 7 | Recoins et abris | marche de 5 min dans trois biomes : règle des 200 m tenue | `render-dev`, `dir-jeu` |
 | 7 bis | Grottes et merveilles (section plus bas), après un ADR sur les volumes hors champ de hauteur | entrer dans un tube de lave généré et en ressortir ; puis une voûte aux vers luisants vue de nuit | `sim-dev`, `render-dev`, `dir-jeu` pour le gîte |
 | 8 | Les dix lieux raccordés, naissance depuis le globe | aller à pied de `meltwater_pool` à `red_pit` | `dir-monde`, `dir-jeu` |
