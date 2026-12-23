@@ -51,6 +51,7 @@ var _impact_age := -1.0
 var _shaking := false
 var _debris: Array[Node3D] = []
 var _rng := RandomNumberGenerator.new()
+var _shelter := Vector4.ZERO
 
 
 func setup(weather: Node, view: Camera3D) -> void:
@@ -84,6 +85,19 @@ func setup(weather: Node, view: Camera3D) -> void:
 	add_child(_flash_light)
 	director.lightning_struck.connect(_on_lightning)
 	director.rare_event.connect(_on_rare)
+
+
+## Toit du gîte (centre x, z, rayon, hauteur) : ni goutte, ni éclat, ni flocon dessous.
+func set_shelter(cover: Vector4) -> void:
+	_shelter = cover
+	for node: MultiMeshInstance3D in [rain_node, rain_far, splash_node, drift_node] + snow_nodes:
+		(node.material_override as ShaderMaterial).set_shader_parameter("shelter", cover)
+
+
+## Vrai quand la caméra est elle-même au sec : pas de gouttes sur l'objectif.
+func _camera_sheltered() -> bool:
+	var at := camera.global_position
+	return at.y < _shelter.w and Vector2(at.x - _shelter.x, at.z - _shelter.y).length() < _shelter.z
 
 
 func _build_sky() -> void:
@@ -282,7 +296,7 @@ func _light() -> void:
 		volume.position = Vector3(eye.x + sin(Time.get_ticks_msec() * 0.00004 + index * 2.0) * 4.0, _ground_at(eye.x, eye.z) + float(volume.get_meta("base")), eye.z)
 	var lens_material := lens.material as ShaderMaterial
 	var open := camera.global_position.y > -100.0
-	lens.visible = s.rain > 0.15 and open
+	lens.visible = s.rain > 0.15 and open and not _camera_sheltered()
 	lens_material.set_shader_parameter("amount", 0.35 * s.rain * clampf(1.0 + camera.global_basis.z.y * -2.0, 0.3, 1.0))
 	_flash_light.visible = director.flash > 0.01
 	_flash_light.light_energy = director.flash * 1.2

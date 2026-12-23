@@ -354,6 +354,11 @@ func _find_site() -> StringName:
 func build_shelter(den: Node3D) -> bool:
 	Shelter.build(self, den)
 	_den = den
+	# La pluie et la neige s'arrêtent au toit.
+	var roofed := Shelter.cover(den)
+	ground.near_material.set_shader_parameter("shelter", roofed)
+	if weather != null and weather.sky != null:
+		weather.sky.renderer.set_shelter(roofed)
 	if not _hex:
 		_tile_hex(den)
 	return true

@@ -17,6 +17,8 @@ uniform float site_ash = 0.0; // part de cendre au sol, de 0 à 1 ; aucun lieu n
 
 uniform bool ground_relief = true; // profil de qualité : faux, sol plat (parallaxe coupée)
 
+uniform vec4 shelter = vec4(0.0); // toit du gîte : centre x, z, rayon, hauteur
+
 varying vec3 world;
 
 #include "cloud_light.gdshaderinc"
@@ -540,8 +542,10 @@ void fragment() {
 	rough = mix(rough, 0.06, seep);
 	n = normalize(mix(n, vec3(0.0, 1.0, 0.0), seep));
 	// Impacts sur le sol mouillé, hors des flaques : petits éclats de ronds, au près seulement.
+	// Sous le toit du gîte, aucune goutte ne touche le sol.
+	float dry = step(shelter.z, distance(world.xz, shelter.xy));
 	if (!far_ground && wx_rain > 0.01 && dist < 14.0) {
-		splat = smoothstep(0.4, 1.0, length(rain_rings(world.xz * 3.3 + 2.0, TIME * 1.3, wx_rain * 0.7))) * smoothstep(14.0, 4.0, dist) * 0.85;
+		splat = smoothstep(0.4, 1.0, length(rain_rings(world.xz * 3.3 + 2.0, TIME * 1.3, wx_rain * 0.7))) * smoothstep(14.0, 4.0, dist) * 0.85 * dry;
 	}
 	if (!far_ground && wx_puddle > 0.001 && over > 0.0) {
 		float pool = puddle_at(world.xz, b.xy, over, tracked);
@@ -549,7 +553,7 @@ void fragment() {
 		if (pool > 0.0) {
 			vec3 still = vec3(0.0, 1.0, 0.0);
 			if (wx_rain > 0.01 && dist < 14.0) {
-				vec2 ring = rain_rings(world.xz, TIME, wx_rain);
+				vec2 ring = rain_rings(world.xz, TIME, wx_rain) * dry;
 				still = normalize(vec3(ring.x * 0.55, 1.0, ring.y * 0.55));
 				splat = smoothstep(0.15, 0.9, length(ring)) * smoothstep(14.0, 5.0, dist) * pool;
 			}

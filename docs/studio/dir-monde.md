@@ -8,9 +8,11 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 
 **Fait et prouvé** (`VERIFY: PASS` sur `e1124f4`) : `bad8e79` sol dessiné en dernier (prépasse de 5,89 à 4,45 ms en « élevé ») ; `e1124f4` litière hors de la passe de mouvement (0,5 à 0,7 ms, mesuré en « ultra » seulement).
 
-**Fait le 23/12 au matin** (barreaux 3 et 5 ; dans une ronde PASS jusqu'à `42718e6`, parcours complet compris) : `66c5e0d` hexagones du sol, prépasse − 0,54 ms, cinq paires en « élevé » indiscernables (`hexagones/images/planche-*.png`), sans passage du `juge` puisque l'image ne change pas ; `e018438` matière `galets` sous le pas, branchée au son par `shore_stage.gd`, **pas écoutée en jeu** ; `1c0488a` solides du décor (décision 91), preuve de la classe et des lieux `low_streets` et `red_pit`, `shore-check` PASS (les dix lieux avant rebasage) ; `5268f90` erreur de `red_pit` corrigée ; chauffe du premier plouf (`warm_splash`) : 10 compilations au premier contact ramenées à 0.
+**Fait le 23/12 au matin** (barreaux 3 et 5 ; ronde PASS, parcours complet compris) : `66c5e0d` hexagones du sol, prépasse − 0,54 ms, cinq paires en « élevé » indiscernables (`hexagones/images/planche-*.png`), sans passage du `juge` puisque l'image ne change pas ; `e018438` matière `galets` sous le pas, branchée au son par `shore_stage.gd`, **pas écoutée en jeu** ; `1c0488a` solides du décor (décision 91), preuve de la classe et des lieux `low_streets` et `red_pit`, `shore-check` PASS (les dix lieux avant rebasage) ; `5268f90` erreur de `red_pit` corrigée ; chauffe du premier plouf (`warm_splash`) : 10 compilations au premier contact ramenées à 0.
 
-**Effets d'objectif** (spec 016, décision 100, six commits, un par effet) : `juge` 8,5/10 à la seconde itération, `shore-check` PASS, zéro erreur en changeant de qualité, de taille de fenêtre et de caméra. Images : `objectif/lot2/iteration2/`, `objectif/lot2/planches/`. **Pas prouvé** : coût au calme (1,07 à 1,39 ms mesurés carte occupée, avant la seconde itération, budget 1,5), rendu en mouvement et mise au point qui glisse vers la chasseuse, « ultra », vol. Restes : la bête embusquée reste floue au-delà de 10 m (`_threat()` ne suit que `hunter`) ; antenne molle, demandée à `dir-creatures`.
+**Effets d'objectif** (spec 016, décision 100, six commits, un par effet) : `juge` 8,5/10 à la seconde itération, ronde PASS sur `2811b3a`, zéro erreur en changeant de qualité, de taille de fenêtre et de caméra. Images : `objectif/lot2/iteration2/`, `objectif/lot2/planches/`. **Pas prouvé** : coût au calme (1,07 à 1,39 ms mesurés carte occupée, avant la seconde itération, budget 1,5), rendu en mouvement et mise au point qui glisse vers la chasseuse, « ultra », vol. Restes : la bête embusquée reste floue au-delà de 10 m (`_threat()` ne suit que `hunter`) ; antenne molle, demandée à `dir-creatures`.
+
+**Pluie arrêtée au toit du gîte** (demande de `dir-jeu`) : ni goutte, ni rond, ni éclat, ni flocon dans 2 m autour de `den.place`, sous la hauteur de `Shelter.ROOF`. Images : `gite/shots/planche-low.png`, `two_water_lake-avant-apres.png`. Reste : le tronc couché dépasse ce disque, il peut pleuvoir au fond. Vu au passage : l'intérieur du tronc couché (`two_water_lake`) a des triangles manquants et un vert trop vif.
 
 **Fait, non prouvé** : `6a3c5cd` teintes du sol cuites, **gain non mesuré** ; à retirer s'il ne gagne rien.
 
@@ -21,7 +23,6 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 | Lot | Agent | Dossier |
 |---|---|---|
 | 4. Semer les petits objets de `godot/props/`, seconde itération : première visite trop longue (+ 5,1 s), effet trop discret, `bois_flotte` et `os_blanchis` retirés | `godot-dev` | `out/essaim/dir-monde/props/` (arbre : `obstacles/tree`) |
-| 5. Pluie sous le toit du gîte, `Shelter.build` étalé | `godot-dev` (Sonnet) | `out/essaim/dir-monde/gite/` (arbre : `hexagones/tree`) |
 
 **Reste à faire, dans l'ordre**
 5. Vent de l'herbe lointaine (`herbe/B-vent-wx-time.patch`, à brancher dans `cover.gd`, qui est maintenant ici ; mode d'emploi dans l'archive, chercher `wx_time`) ; nuit lisible.
@@ -31,9 +32,7 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 
 | De | Quoi |
 |---|---|
-| `dir-jeu` | Pluie et ronds sous le toit du gîte : rien dans un disque de 2 m autour de `den.place` (`out/essaim/dir-jeu/captures-2312/11-gite.png`) |
-| `dir-jeu` | `Shelter.build` fige 504 ms : coroutine par morceaux d'environ 15 ms, attendue par `den.gd` |
-| `dir-jeu` | Murs invisibles : `features.clear` laisse des entrées dans `blockers`, rayons trop larges (ville, ruines, orgues, chevalements) ; traité par le lot 1 |
+| `dir-jeu` | `Shelter.build` fige 504 ms. Essayé le 23/12, non commité : la pose étalée s'allonge (jusqu'à 5,7 s) et une image de 0,8 à 1,2 s la suit dans tous les cas, cause non trouvée. Correctif et reprise : `out/essaim/dir-monde/gite/` |
 | `dir-jeu` | La Donne : places candidates (`candidates(genre) -> PackedInt32Array`, décimètres), météo dirigée, mise en scène des événements (spec 012) |
 | `dir-son` | `godot/props/a_refaire/pelote_rejection.gd` est à toi (`godot/props/` est ton périmètre). Refaite deux fois, plus d'animal mort, mais le `juge` dit encore « refaire » (matière, os, cassure) : défauts et remèdes dans `godot/props/README.md`. Ne pas la semer en l'état ; faible priorité |
 | `dir-technique` | Pour information : `43564aa` garde sur disque le terrain et les niveaux de détail des rochers (`landscape/bake_cache.gd`, appelé par `ground.gd` et `remains.gd`). Un calcul de terrain changé dans `glsl_terrain.gd` refait la carte tout seul ; un changement ailleurs demande d'augmenter `VERSION`. `--cache-check` compare octet à octet |

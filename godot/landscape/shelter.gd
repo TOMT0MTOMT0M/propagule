@@ -7,6 +7,13 @@ const Shapes := preload("shapes.gd")
 const Place := preload("place.gd")
 const Matter := preload("matter.gd")
 
+## Rayon couvert autour du centre, et hauteur du toit de chaque gîte au-dessus de son plancher.
+const COVER := 2.0
+const ROOF := {
+	"roots": 2.0, "stump": 2.2, "log": 2.4, "ice": 2.1, "salt": 1.8,
+	"adit": 2.25, "columns": 2.2, "wreck": 1.75, "tank": 2.5, "ruin": 1.9,
+}
+
 
 static func build(land: Node3D, den: Node3D) -> void:
 	var kit := Kit.new()
@@ -21,6 +28,12 @@ static func build(land: Node3D, den: Node3D) -> void:
 	_make_room(land, den)
 	kit.call(String(Place.get_value("shelter")))
 	kit.file_walls()
+
+
+## L'abri du gîte pour la météo : centre x, z, rayon, hauteur du toit (repère du monde).
+static func cover(den: Node3D) -> Vector4:
+	var at := den.global_position
+	return Vector4(at.x, at.z, COVER, at.y + float(ROOF[String(Place.get_value("shelter"))]))
 
 
 ## Le décor semé avant que le gîte ait sa place s'efface devant lui et devant son entrée.

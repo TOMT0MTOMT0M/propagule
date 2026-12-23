@@ -32,7 +32,7 @@ void vertex() {
 	// Sous les rafales le trait s'allonge : il s'éclaircit d'autant, sinon le rideau bouche la vue.
 	fade *= clamp(9.5 / length(vel), 0.6, 1.0);
 	float ground = textureLod(wx_height_map, wx_uv(p.xz), 0.0).r;
-	fade *= step(ground, p.y);
+	fade *= step(ground, p.y) * wx_dry(p);
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world, 1.0);
 }
 

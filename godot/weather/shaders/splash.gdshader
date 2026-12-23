@@ -27,7 +27,7 @@ void vertex() {
 	float size = 0.03 + 0.05 * wx_hash(vec2(id, turn + 3.0));
 	vec3 world = p + right * VERTEX.x * size + vec3(0.0, 1.0, 0.0) * (VERTEX.y + 0.5) * size * 0.7;
 	float d = length(world - CAMERA_POSITION_WORLD);
-	show = smoothstep(11.0, 4.0, d) * step(-1000.0, h.r);
+	show = smoothstep(11.0, 4.0, d) * step(-1000.0, h.r) * wx_dry(p);
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world, 1.0);
 }
 

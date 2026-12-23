@@ -44,6 +44,15 @@ float wx_open(vec3 world) {
 	return 1.0 - smoothstep(0.15, 0.4, h.g - world.y) * step(0.3, h.g - h.r);
 }
 
+// Toit du gîte : centre x, z, rayon, hauteur (repère du monde). Rayon nul : aucun.
+uniform vec4 shelter = vec4(0.0);
+
+// 0 sous le toit du gîte : rien n'y tombe ; 1 partout ailleurs, au-dessus compris.
+float wx_dry(vec3 world) {
+	vec2 d = world.xz - shelter.xy;
+	return (dot(d, d) < shelter.z * shelter.z && world.y < shelter.w) ? 0.0 : 1.0;
+}
+
 // Part de neige d'un point : dessus des surfaces, hors abri, en plaques tant qu'elle est mince.
 float wx_snow_mask(vec3 world, vec3 world_normal) {
 	if (wx_snow <= 0.001) {

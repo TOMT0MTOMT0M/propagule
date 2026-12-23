@@ -38,7 +38,7 @@ void vertex() {
 	stretch = (shown + trail) / shown;
 	fade = smoothstep(1.0, 3.5, d) * smoothstep(box.x * 0.75, box.x * 0.3, d) * wx_open(p);
 	fade *= clamp(s * 1.25 / shown, 0.7, 1.0) / sqrt(1.0 + (stretch - 1.0) * 0.45);
-	fade *= step(textureLod(wx_height_map, wx_uv(p.xz), 0.0).r, p.y);
+	fade *= step(textureLod(wx_height_map, wx_uv(p.xz), 0.0).r, p.y) * wx_dry(p);
 	spin = seed.x * 6.28 + TIME * (k - 0.5) * 3.0;
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world, 1.0);
 }

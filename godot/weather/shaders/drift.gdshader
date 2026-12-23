@@ -10,6 +10,7 @@ uniform sampler2D depth_map : hint_depth_texture, filter_nearest;
 
 varying float fade;
 varying flat float seed_x;
+varying vec3 at;
 
 void vertex() {
 	float id = float(INSTANCE_ID);
@@ -30,6 +31,7 @@ void vertex() {
 	float d = length(CAMERA_POSITION_WORLD - p);
 	fade = smoothstep(1.5, 5.0, d) * smoothstep(box.x * 0.6, box.x * 0.25, d) * step(-1000.0, ground);
 	fade *= smoothstep(6.0, 14.0, length(wx_wind)) * max(wx_snow, wx_rain * 0.6);
+	at = world;
 	POSITION = PROJECTION_MATRIX * VIEW_MATRIX * vec4(world, 1.0);
 }
 
@@ -42,5 +44,5 @@ void fragment() {
 	float soft = clamp((VERTEX.z - behind.z / behind.w) / 0.25, 0.0, 1.0);
 	float snowy = step(wx_rain, wx_snow);
 	ALBEDO = mix(vec3(0.5, 0.55, 0.62), vec3(0.93, 0.95, 1.0), snowy) * (light + wx_flash * 2.0);
-	ALPHA = shape * smoothstep(0.35, 0.8, strands) * soft * fade * mix(0.22, 0.36, snowy);
+	ALPHA = shape * smoothstep(0.35, 0.8, strands) * soft * fade * mix(0.22, 0.36, snowy) * wx_dry(at);
 }
