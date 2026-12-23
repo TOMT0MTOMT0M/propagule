@@ -53,3 +53,24 @@ Toutes les deux heures environ, à l'heure donnée par le producteur. Chaque dir
 ## Bilan
 
 Session close a 8 h 47 le 23/12 : voir `docs/studio/bilan-2312.md`.
+
+## Session « Polish textures » (23/12, midi) : toutes les directions sur un seul objectif
+
+Demande de Tom après avoir joué `8983de7` : **tout est trop terne, les textures ne sont pas assez raccordées (on voit la répétition et les coutures), pas assez variées.** Rien d'autre dans cette session : pas de nouvelle règle, pas de nouveau système.
+
+Trois critères, jugés sur image avant/après, même vue, même heure :
+1. **Moins terne** : couleurs franches là où le réel en a (mousse, lichen, roche mouillée, peau), sans sortir du photoréalisme ni toucher aux couleurs à sens (rouge-orangé danger, jaune objectif).
+2. **Sans raccord visible** : ni répétition lisible à 2 m, 20 m et 200 m, ni couture d'UV, ni bord de plaque.
+3. **Plus varié** : plus de matières distinctes par lieu, variation à trois échelles (checklist 2.5 ligne 2, 2.6 : kit de 30 matières, kit par biome).
+
+Partage, un seul écrivain par dossier :
+
+| Direction | Périmètre | Fichiers |
+|---|---|---|
+| `dir-monde` | Sol, roche, eau, ciel, étalonnage de l'image | `godot/landscape/shaders/`, `landscape/textures/`, `grade.gd`, `tone_bake.gd`, `shore/day_light.gd` |
+| `dir-creatures` | Peau, robe, yeux des créatures (jouée et faune) | `crates/creature_mesh`, `godot/locomotion/`, `skin.gdshader` |
+| `dir-jeu` | Phase cellule (fond, organites, membranes), éditeur, Étiage | `godot/game/`, `godot/cell/`, `godot/editor/` |
+| `dir-son` (pas de son cette session) | Végétation et petits objets : herbes, plantes, buissons à baies, lichens du semis, écorces, feuilles, bois mort | `godot/props/`, `landscape/undergrowth.gd`, `cover.gd`, `leaf_*` |
+| `dir-technique` | Ruines, gîte, métal ; planche avant/après commune ; rondes ; garde du coût | `landscape/remains.gd`, `shore/den*.gd`, `scripts/` |
+
+Règles de la session : charte inchangée (rester dans `T:\propagule`, un arbre par agent, une image regardée par lot, `fin-de-lot`). Références : photos du monde réel (skill `reference`). Textures calculées, ou empruntées en CC0 seulement, notées dans `THIRD_PARTY.md` (skill `emprunt`). Aucune perte d'images par seconde au-delà de 0,3 ms par lot en « élevé », mémoire vidéo notée. Quota : deux agents au plus par direction, Sonnet pour les agents ; arrêt de tous sur ordre du producteur.
