@@ -227,3 +227,6 @@ La pose se calcule en Rust dès que la DLL porte `BodyRig` ; sans la classe, ou 
 - **Coût au banc de vol** (`--clock`, 7 corps, tout le calcul des corps par image) : 6,15 ms en GDScript, 2,06 ms en Rust. La pose elle-même : 25 µs par corps, plus 20 µs de relecture (`feet`, `gait`, `tone`, `flesh_*`) et 23 µs de `folds` pour un corps ailé.
 - **Restent en GDScript sur la rive** : l'Affût et l'Aplomb (`beast_motor.gd`) et tout corps rapiécé.
 
+## Ceintures
+
+Chaque paire de pattes forme une ceinture ; le corps est posé par la moyenne des ceintures. Une paire peut tenir à la base de la queue, hors du tronc : sa ceinture suit alors le premier os du tronc au-dessus d'elle (`plan.rs`, `body_plan.gd`). Avant le 23/12, elle lisait un os pas encore placé et le corps partait vers l'origine du monde. Test : `a_body_stands_where_it_is_put`.

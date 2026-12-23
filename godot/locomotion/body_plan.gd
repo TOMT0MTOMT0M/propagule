@@ -304,7 +304,11 @@ func _add_leg(chain: PackedInt32Array) -> void:
 		leg.safe_reach += bones[leg.metapod].length() * 0.93
 	if girdles.is_empty() or legs[girdles[-1].legs[0]].side == leg.side:
 		var girdle := Girdle.new()
+		# Une paire peut tenir à un os hors du tronc (avant, base de queue), que la pose de la colonne
+		# ne place pas encore : la ceinture suit alors le premier ancêtre qui est du tronc.
 		girdle.bone = leg.trunk
+		while not trunk.has(girdle.bone) and bones[girdle.bone].parent >= 0:
+			girdle.bone = bones[girdle.bone].parent
 		girdle.point = Vector3(0, hip.y, hip.z)
 		var bent := (bones[leg.upper].length() + bones[leg.lower].length()) * 0.93
 		var side_step := Vector2(ankle.x - hip.x, ankle.z - hip.z).length()

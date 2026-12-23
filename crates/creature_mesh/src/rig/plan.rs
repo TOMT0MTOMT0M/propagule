@@ -359,8 +359,14 @@ impl BodyPlan {
             let side_step = flat_length(ankle - hip);
             let below = f64::from(ankle.y) - f64::from(contact.y) + bones[paw].radius_head;
             let high = (bent * bent - side_step * side_step).max(0.01 * bent * bent);
+            // Une paire peut tenir à un os hors du tronc (base de queue), que la pose de la colonne
+            // ne place pas encore : la ceinture suit alors le premier ancêtre qui est du tronc.
+            let mut bone = trunk;
+            while let (false, Some(parent)) = (self.trunk.contains(&bone), bones[bone].parent) {
+                bone = parent;
+            }
             self.girdles.push(Girdle {
-                bone: trunk,
+                bone,
                 point: Vec3::new(0.0, hip.y, hip.z),
                 stand: f64::from(hip.y).min(high.sqrt() + below),
                 legs: Vec::new(),

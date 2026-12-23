@@ -1,5 +1,5 @@
 use super::*;
-use crate::fauna::{species_body, SpeciesTraits};
+use crate::fauna::{hunter_body, species_body, HunterKind, SpeciesTraits};
 use crate::{families, samples, Skeleton};
 use creature_core::{random_creature, Capabilities, Recipe};
 
@@ -126,6 +126,46 @@ fn two_hundred_drawn_bodies_move_without_losing_a_bone() {
         });
     }
     assert!(posed > 150, "{posed} bodies stand on legs");
+}
+
+/// Une paire de pattes portée par un os hors du tronc tirait le bassin vers l'origine du monde.
+#[test]
+fn a_body_stands_where_it_is_put() {
+    let flat = &mut |from: Vec3, _: Vec3| Some((Vec3::new(from.x, 0.0, from.z), Vec3::Y));
+    let whim = &mut || Glance {
+        pause: 0.4,
+        to: [0.0, 0.0],
+    };
+    let traits = |seed: u64| SpeciesTraits {
+        size: 16 + (seed % 8) as u8,
+        speed: (seed * 7 % 64) as u8,
+        ..SpeciesTraits::default()
+    };
+    let hunter = |kind, seed| hunter_body(kind, seed, 5_000, 8_000);
+    let drawn = (0..200_u64).map(|seed| species_body(&traits(seed), seed));
+    let hunters = (0..60_u64).map(|seed| hunter(HunterKind::ALL[seed as usize % 3], seed));
+    let mut posed = 0;
+    for (n, recipe) in drawn.chain(hunters).enumerate() {
+        let Ok(mut rig) = rig_of(&recipe) else {
+            continue;
+        };
+        posed += 1;
+        let hips = rig.plan.trunk[0];
+        let mut at = |position: [f32; 2]| {
+            let motion = Motion {
+                position,
+                ..Motion::default()
+            };
+            rig.reset(&motion, flat);
+            for _ in 0..4 {
+                rig.advance(&motion, STEP, None, flat, whim);
+            }
+            rig.pose()[hips].origin - Vec3::new(position[0], 0.0, position[1])
+        };
+        let (near, far) = (at([0.0, 0.0]), at([200.0, -150.0]));
+        assert!(near.distance(far) < 0.01, "body {n}: {near} {far}");
+    }
+    assert!(posed > 200, "{posed} bodies stand on legs");
 }
 
 /// Avance `images` fois sur une pente de tangente `slope` (selon z). `watch` lit chaque image.
