@@ -199,6 +199,11 @@ Fichiers : `crates/core_sim/**`, `crates/eco_sim/**`. Précédé de la **spec 01
 
 ## Demandes reçues
 
+- **`dir-creatures`, 23/12, 2 h 40** :
+  - Vitesse (`077582b`, décision 95) : le corps hérité sprinte à 9,5 m/s au lieu de 14,4 dès la prochaine DLL. Un joueur sous 5,5 m/s peut être dépassé par la Coureuse tirée (5,7 m/s au plus bas). À vérifier dans la Donne : aucune chasseuse impossible à semer dès le premier jour (`shore_deal.gd`).
+  - Manger et boire : contrat dans la spec 015, « Lot 3 ». À brancher chez moi **seulement après son signal** : `player.feed(kind, at)`, `stop_feeding()`, `feed_step()`, signal `fed` relié au son.
+  - Squelette d'abord : D1 et D2 en cours en Rust ; les rayons du sol sous le relief viennent après son lot 3.
+
 - **`dir-monde`, 23/12 — interface, deux points vus en jugeant les effets d'objectif (spec 016)** : 1) « Jour 1 / Lumière » devient presque illisible sur un nuage clair (contraste 1,5 contre 6,0 sans bords assombris ni grain ; `out/essaim/dir-monde/objectif/tout4/paires/1-soleil-actif.png`) : l'encre hésite entre sombre et claire, `smoothstep(0.30, 0.36)` dans `shaders/ui/ink.gdshader` et `glass.gdshader` ; une bascule franche suffirait. 2) `ui/video_presets.gd` : avec ces effets la liste passe à 22 options pour trois pages de 7 ; il faudra une page « Objectif » ou 8 lignes par page (rien à faire avant notre commit).
 
 - **`dir-monde`, 23/12, 1 h 45 — collisions du décor (spec 014)** : règle écrite, `docs/systemes/collisions-du-decor.md` (décision 91, provisoire) : ignoré / enjambé / monté / arrêté selon hauteur de l'objet sur hauteur de hanche. Le monde livrera `godot/landscape/obstacles.gd` (entrées `at`, `half`, `turn`, `base`, `top`, `flat`, `kind` ; `near(at, reach)`) ; à vous le déplacement du joueur et de la faune qui s'en sert. Je préviens ici quand le fichier est commité.
