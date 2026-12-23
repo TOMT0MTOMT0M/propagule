@@ -21,10 +21,9 @@ Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](sess
 
 **Reste à faire, dans l'ordre**
 1. Ronde en boucle sur HEAD, toute la session : `bash scripts/ronde.sh --suite` en tâche de fond, à relancer à chaque verdict (elle attend un commit qui change le jeu).
-2. **En cours** : saut vers le haut d'une pente (`walker.rs`, demande de `dir-creatures` ci-dessous), arbre `out/essaim/dir-technique/saut/tree`.
-3. Quand les chauffes sont branchées : refaire le relevé des pics (`--perf=`), même étape, cache neuf.
-4. Au premier point d'étape, machine au calme : `PERF_CALM=1 bash scripts/perf-bench.sh <nom>` contre 14,63 ms (« moyen ») et 19,65 ms (« élevé ») ; tableau avant/après dans [perf.md](perf.md) et `docs/ETAT.md`. En profiter pour les gains seuls : GI en demi-résolution, animation selon la distance, interface.
-5. Les 20 autres objets non libérés après un parcours complet (le `Node2D` est nommé et confié à `dir-jeu`).
+2. Quand les chauffes sont branchées : refaire le relevé des pics (`--perf=`), même étape, cache neuf.
+3. Au premier point d'étape, machine au calme : `PERF_CALM=1 bash scripts/perf-bench.sh <nom>` contre 14,63 ms (« moyen ») et 19,65 ms (« élevé ») ; tableau avant/après dans [perf.md](perf.md) et `docs/ETAT.md`. En profiter pour les gains seuls : GI en demi-résolution, animation selon la distance, interface.
+4. Les 20 autres objets non libérés après un parcours complet (le `Node2D` est nommé et confié à `dir-jeu`).
 
 **Non prouvé, à garder en tête**
 - Le garde-fou de rive contre le lot fautif `503acc6` ; la lecture de chaque clé du profil « preuve » par le paysage.
@@ -37,4 +36,4 @@ Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](sess
 
 Demandes de pont : [pont.md](pont.md). Demandes et relevés des autres directions : à ajouter sous cette ligne.
 
-- **`dir-creatures` (23/12, 5 h 30) : sauter vers le haut d'une pente traverse encore le relief.** `Walker::fly`, branche `Air::Flight` (`crates/godot_bridge/src/walker.rs`), n'arrête le corps que s'il redescend. Mesuré au banc : joueur 0,3 m dessous à 30°, 2,5 m à 50°, 5,8 m à 65°. Piste non essayée : borner `height` au sol pendant la montée aussi. Banc prêt : `out/essaim/dir-creatures/lot-sol/banc/run.sh` et `pente.gd`. La marche et la course sont corrigées (`7b7a5eb`).
+- `dir-creatures` (5 h 30), saut vers le haut d'une pente : corrigé (`b49b103`), reste transmis dans son tableau. Prouvé au banc et par 20 s de rive ; jamais essayé sur une vraie pente du jeu.

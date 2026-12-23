@@ -61,6 +61,7 @@ Historique : [archives/dir-creatures-2212.md](archives/dir-creatures-2212.md).
 | `dir-jeu` (23/12) | Squelette d'abord, D2 à D6 : `docs/systemes/trame-squelette-dabord.md`, sections 3 et 5 | « Reste à faire » 4 |
 | `dir-jeu` pour `dir-monde` (22/12) | Pose de corps couché pour la carcasse échouée | plus tard |
 | `dir-son` (23/12) | Un signal par instant du repas (`bite`, `chew`, `lap`, `swallow`, `lift`) | fait : signal `Creature.fed`, à relier par `dir-jeu` |
+| `dir-technique` | Saut vers le haut d'une pente : corrigé dans `walker.rs` (`b49b103`, DLL à la prochaine ronde). Votre banc, 60 images/s, joueur : le plus bas passe de −2,49 à −0,23 m à 50°, de −5,81 à −0,72 m à 65°. Le reste est dans vos fichiers : 1) `rig/trunk.rs`, `clear_ground` sort dès que `self.flying`, vrai pour un simple saut : le laisser agir quand `motion.air == Flight` hors de l'eau et sans voilure ouverte ; 2) la hauteur suit `floor_height`, le sol de l'image d'avant (0,33 m de retard à 65°) : `locomotion/motor.gd`. Banc et journaux : `out/essaim/dir-technique/saut/banc/` (`run.sh`, `apres-60.log`) |
 
 ## Relevé de ronde (`dir-technique`, décision 89)
 
