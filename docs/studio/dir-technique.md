@@ -18,18 +18,23 @@ Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](sess
 **Fait et prouvé par la ronde `2811b3a` (6 h 13)**
 - Saut sur une pente (`b49b103`) ; étapes manquantes nommées dans le verdict du parcours (`132611f`) ; faux échec des tests Rust corrigé (`2811b3a`).
 
+**Prouvé par les rondes suivantes, toutes PASS** (`3c53e17` 7 h 01, `9b730b2` 7 h 17, `febe358` 7 h 31, `b95a4b8` 7 h 53, `657d8f9` 8 h 05, `0ad166c` 8 h 32)
+- `out/jouable` est à `0ad166c`. Ronde lancée à 8 h 33 sur `bbd2269` (pattes, D3) : lire son verdict dans `out/studio/rondes.log`.
+
 **Mesuré au calme (6 h 29 à 6 h 47)**
 - Un quart de temps d'image en moins qu'à `9147162` dans les trois profils ; tableau dans [perf.md](perf.md).
 
 **Non branché**
+- La queue choisie (`tail`, `tail_set`, `lines_ranked`, `b95a4b8`) : dans la DLL, aucun script du jeu ne la lit (`dir-jeu`).
 - Les cinq clés du squelette : l'éditeur ne les lit pas encore, `price` et `upkeep` n'en tiennent pas compte (`dir-jeu`).
 - Chauffe du premier plouf, de la première image de la rive et de l'Étiage : demandé à `dir-jeu` et `dir-monde` dans leurs tableaux ; relevé dans `out/essaim/dir-technique/chauffe-sorties/pics.md`. `warm_splash` est écrit (`42718e6`), `dir-jeu` ne l'appelle pas encore.
 
 **Reste à faire, dans l'ordre**
 1. Ronde en boucle sur HEAD, toute la session : `bash scripts/ronde.sh --suite` en tâche de fond, à relancer à chaque verdict (elle attend un commit qui change le jeu).
 2. Quand les chauffes sont branchées : refaire le relevé des pics (`--perf=`), même étape, cache neuf.
-3. Mesurer seuls : GI en demi-résolution, animation selon la distance, niveaux de l'interface.
-4. Les 20 autres objets non libérés après un parcours complet (le `Node2D` est nommé et confié à `dir-jeu`).
+3. Rendre la chasseuse certaine dans le parcours de la ronde (tirage imposé) : absente des rondes `80a3d28`, `657d8f9`, `0ad166c`. Sur 20 parcours, elle manque 4 fois sur 6 quand l'année 1 tire la première chasseuse sur le terrain 1 ou 2, jamais sur le terrain 0 (3 parties), 1 fois sur 11 en année 3. Tout indique le tirage, sans preuve ; attaque vue pour la dernière fois sur `b95a4b8`.
+4. Mesurer seuls : GI en demi-résolution, animation selon la distance, niveaux de l'interface.
+5. Les 20 autres objets non libérés après un parcours complet (le `Node2D` est nommé et confié à `dir-jeu`).
 
 **Non prouvé, à garder en tête**
 - Le garde-fou de rive contre le lot fautif `503acc6` ; la lecture de chaque clé du profil « preuve » par le paysage.
