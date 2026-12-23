@@ -6,6 +6,7 @@ const Creature := preload("res://locomotion/creature.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const Membrane := preload("res://ui/membrane.gd")
 const BodyBuild := preload("res://creature/build/body_build.gd")
+const Robe := preload("res://editor/trame_robe.gd")
 const WATER := preload("res://editor/trame_water.gdshader")
 ## Mêmes valeurs que `shore_stage.gd` : le corps d'ici est celui de la rive.
 const HEIR_SIZES: Array[float] = [1.0, 0.44, 0.42, 0.62]
@@ -38,6 +39,8 @@ var side := 1.0
 ## Ce que le gros plan doit montrer (repère du corps au repos) : les pièces et les lignes du geste.
 ## Les têtes héritées n'ont pas toutes leurs yeux sur l'os de la tête.
 var focus := PackedVector3Array()
+## La robe choisie (`trame_robe.gd`) ; vide : héritée.
+var robe := {}
 
 ## La construction du corps, préparée (peau en calcul) ou à l'écran à la place du corps vivant.
 var building: BodyBuild
@@ -58,11 +61,14 @@ var _showing := false
 var _snap := true
 var _environment: Environment
 var _shift := Vector2.ZERO
+## Les clés ci-dessous (et celles des caches) sont la recette suivie de la robe (`_keyed`).
 var _wanted_recipe := PackedByteArray()
+## La recette demandée, sans la robe.
+var _wanted_body := PackedByteArray()
 var _shown_recipe := PackedByteArray()
-## Recette -> `Creature` : peau en calcul ou prête mais pas encore posée, hors de l'arbre.
+## Clé -> `Creature` : peau en calcul ou prête mais pas encore posée, hors de l'arbre.
 var _spares := {}
-## Recette -> `Creature` posée ; la plus récemment montrée est en dernier.
+## Clé -> `Creature` posée ; la plus récemment montrée est en dernier.
 var _bodies := {}
 var _ready_recipe := PackedByteArray()
 var _family := 0
@@ -202,7 +208,7 @@ func coat_of(cell: PackedByteArray) -> Dictionary:
 
 ## Un corps dont la peau pousse déjà, avec la robe de `coat_of`.
 func adopt(recipe: PackedByteArray, body: Creature) -> void:
-	_spares[recipe] = body
+	_spares[_keyed(recipe)] = body
 
 
 ## Peau prête, ou corps déjà posé d'avance : `is_grown` redevient faux une fois la peau prise.
@@ -233,22 +239,36 @@ func _show_ahead(on: bool) -> void:
 
 ## Le corps à montrer. La peau pousse dans un fil ; l'ancien corps reste jusque-là.
 func wear(recipe: PackedByteArray) -> void:
-	_wanted_recipe = recipe
+	_wanted_body = recipe
+	_wanted_recipe = _keyed(recipe)
+
+
+## Change de robe : le corps à montrer repousse avec elle, l'ancien reste jusque-là.
+func dress(wanted: Dictionary) -> void:
+	robe = Robe.clean(wanted)
+	if not _wanted_body.is_empty():
+		wear(_wanted_body)
+
+
+func _keyed(recipe: PackedByteArray) -> PackedByteArray:
+	return recipe + Robe.tag(robe)
 
 
 ## Calcule d'avance, sans le montrer, un corps que le joueur vise (survol, focus). Un seul calcul
 ## spéculatif à la fois, et jamais pendant qu'il attend le sien.
 func prepare(recipe: PackedByteArray) -> void:
-	if _bodies.has(recipe) or _spares.has(recipe) or not is_settled():
+	var key := _keyed(recipe)
+	if _bodies.has(key) or _spares.has(key) or not is_settled():
 		return
 	if _spares.values().all(_baked):
-		_start(recipe)
+		_start(key, recipe)
 
 
 ## Lance le calcul de la peau d'une construction, sans la monter. Faux si elle n'est pas prête à
 ## être commencée (autre calcul en cours, recette refusée).
 func prepare_build(recipe: PackedByteArray, rough := false) -> bool:
-	if building != null and _building_recipe == recipe and _building_rough == rough:
+	var key := _keyed(recipe)
+	if building != null and _building_recipe == key and _building_rough == rough:
 		return true
 	if (
 		_showing
@@ -265,7 +285,7 @@ func prepare_build(recipe: PackedByteArray, rough := false) -> bool:
 		made.queue_free()
 		return false
 	building = made
-	_building_recipe = recipe
+	_building_recipe = key
 	_building_rough = rough
 	return true
 
@@ -278,9 +298,10 @@ func refresh_build(recipe: PackedByteArray) -> bool:
 			# En marche : sa peau se monte dès qu'elle est prête, sans être vue.
 			building.process_mode = Node.PROCESS_MODE_INHERIT
 		return false
-	if _building_recipe == recipe:
+	var key := _keyed(recipe)
+	if _building_recipe == key:
 		return building.is_ready()
-	if _next == null or _next_recipe != recipe:
+	if _next == null or _next_recipe != key:
 		if _next != null:
 			# Un calcul de peau en cours ne s'arrête pas : on l'attend.
 			if not _next.is_ready() and not _next.body.skin_ready():
@@ -290,7 +311,7 @@ func refresh_build(recipe: PackedByteArray) -> bool:
 		_next.auto = false
 		_next.visible = false
 		add_child(_next)
-		_next_recipe = recipe
+		_next_recipe = key
 		if not _next.setup(recipe, _rough_coat()):
 			_next.queue_free()
 			_next = null
@@ -301,7 +322,7 @@ func refresh_build(recipe: PackedByteArray) -> bool:
 	_free_build(building)
 	building = _next
 	_next = null
-	_building_recipe = recipe
+	_building_recipe = key
 	_building_rough = true
 	building.seek(at)
 	_swap()
@@ -437,7 +458,7 @@ func _grow() -> void:
 	_sketch()
 	if not _spares.has(_wanted_recipe):
 		var busy := _spares.values().filter(func(c: Creature) -> bool: return not _baked(c))
-		if busy.size() < AT_ONCE and not _start(_wanted_recipe):
+		if busy.size() < AT_ONCE and not _start(_wanted_recipe, _wanted_body):
 			_shown_recipe = _wanted_recipe
 		return
 	var made: Creature = _spares[_wanted_recipe]
@@ -466,7 +487,7 @@ func _sketch() -> void:
 		_draft = null
 	if _draft == null:
 		var made := Creature.new()
-		if not made.grow(_wanted_recipe, _rough_coat()):
+		if not made.grow(_wanted_body, _rough_coat()):
 			_drop(made)
 			return
 		_draft = made
@@ -481,17 +502,17 @@ func _sketch() -> void:
 	_measure()
 
 
-func _start(recipe: PackedByteArray) -> bool:
+func _start(key: PackedByteArray, recipe: PackedByteArray) -> bool:
 	var made := Creature.new()
 	if not made.grow(recipe, _coat()):
 		_drop(made)
 		return false
-	_spares[recipe] = made
+	_spares[key] = made
 	for old: PackedByteArray in _spares.keys():
 		if _spares.size() <= SPARES:
 			break
 		var spare: Creature = _spares[old]
-		if old != _wanted_recipe and old != recipe and _baked(spare):
+		if old != _wanted_recipe and old != key and _baked(spare):
 			_drop(spare)
 			_spares.erase(old)
 	return true
@@ -562,7 +583,7 @@ func _coat() -> Dictionary:
 		look["skin"].merge(COAT, true)
 		look["down_root"] = Color(0.20, 0.11, 0.035)
 		look["down_tip"] = Color(0.72, 0.54, 0.24)
-	return look
+	return Robe.apply(look, robe, HEIR_SIZES[_family])
 
 
 ## Les mesures de la prise de vue, sur le corps posé : les voiles repliées ne comptent pas.
