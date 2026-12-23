@@ -38,6 +38,22 @@ const PEEK_SPEED := 4.5
 const PEEK_HOLD := 1.0
 const PEEK_TIGHT := 0.6
 const PEEK_SHARE := 0.16
+## Garde de l'œil au-dessus du sol (ou de la neige), à sec et sous l'eau, en mètres.
+const FLOOR_DRY := 0.25
+const FLOOR_SUNK := 0.15
+## Les congères dépassent l'épaisseur moyenne de neige ; le manteau reste borné à 0,5 m.
+const SNOW_DRIFT := 1.3
+## Obstacles (pierres, ruines, troncs) : hauteur supposée et rayon de l'œil.
+const SOLID_HIGH := 1.5
+const EYE_GIRTH := 0.2
+## Gîte, en mètres autour de `den.place` : rayon libre pour l'œil, demi-largeur et portée de
+## l'entrée, plafond au-dessus du plancher ; puis où doit être le corps pour qu'on resserre.
+const DEN_ROOM := 1.35
+const DEN_DOOR := 1.0
+const DEN_FRONT := 3.6
+const DEN_CEIL := 1.2
+const DEN_BODY := 1.9
+const DEN_STEP := 2.6
 
 var yaw := 0.0
 var pitch := PITCH_REST
@@ -76,6 +92,9 @@ var _rise := 0.0
 var _pull := 0.0
 var _lift := 0.0
 var _dip := Vector3.ZERO
+## Part du cadrage de gîte (0 à 1) et rapprochement lissé entre ses parois.
+var _nest := 0.0
+var _tuck := 0.0
 var _still_eye := Vector3.ZERO
 var _still_at := Vector3.ZERO
 
@@ -178,6 +197,7 @@ func follow(
 	_recentre(delta, player, autopilot)
 	_turn_to_glance(delta, player)
 	_turn_to_peek(delta, player, fresh)
+	_settle_in(delta, player, body, fresh)
 
 	var hip := player.plan.hip_height
 	var soar := smoothstep(0.0, 1.0, _soar)
@@ -196,6 +216,7 @@ func follow(
 	)
 	var back := lerpf(reach, far, soar)
 	back = lerpf(back, maxf(reach * 1.15, _span * 0.6), sunk)
+	back = lerpf(back, minf(back, maxf(hip * 4.0, 2.2)), _nest)
 	var aside := 0.25 * hip * (1.0 - soar)
 	var eye := target + turn * Vector3(aside, 0.25 * hip + 0.05 * far * soar, back)
 	var free := eye
@@ -204,7 +225,8 @@ func follow(
 	var dip := _sunk_eye(eye, target) - eye if _sunk > 0.0 else Vector3.ZERO
 	_dip = dip if fresh or _sunk <= 0.0 else _dip.lerp(dip, _ease(6.0, delta))
 	eye += _dip * sunk
-	eye = _clear(eye, target, delta, sunk, fresh)
+	eye = _clear(eye, target, delta, sunk, hip, fresh)
+	eye = _tuck_in(eye, target, delta, hip, fresh)
 
 	# Ce que les obstacles ont déplacé, le regard le rattrape ; l'horizon reste droit.
 	var meant := (target - free).normalized()
@@ -225,7 +247,8 @@ func follow(
 	var shake := Vector3(sin(clock * 71.0), sin(clock * 83.0), 0.0) * 0.05 * jolt * jolt
 	camera.fov = _fov + soar * (1.0 - still) * (3.0 + 11.0 * _rush)
 	camera.fov = lerpf(camera.fov, _peek_fov, smoothstep(0.0, 1.0, _peek_in))
-	camera.global_transform = Transform3D(view, eye + view * shake)
+	# Plancher final, après tout le reste : rien ne doit déplacer l'œil après lui.
+	camera.global_transform = Transform3D(view, _above_ground(eye + view * shake, sunk))
 
 
 func _ease(rate: float, delta: float) -> float:
@@ -340,28 +363,106 @@ func _turn_to_glance(delta: float, player: Creature) -> void:
 	_glance = 0.0 if absf(_glance) < 0.02 else _glance - step
 
 
-## Talus et houppiers : on se rapproche et on monte vite, on revient doucement.
-func _clear(eye: Vector3, target: Vector3, delta: float, sunk: float, fresh: bool) -> Vector3:
+## Obstacles, talus et houppiers : on se rapproche et on monte vite, on revient doucement.
+func _clear(
+	eye: Vector3, target: Vector3, delta: float, sunk: float, hip: float, fresh: bool
+) -> Vector3:
 	var near := 1.0
+	var high := maxf(SOLID_HIGH, hip * 2.0)
+	# Dans le gîte, les parois sont l'affaire de `_tuck_in` : monter par-dessus percerait le toit.
+	var solids := sunk < 1.0 and _nest < 0.5
+	if solids:
+		# Jamais plus près que le corps lui-même.
+		var closest := minf(maxf(hip * 1.6, 0.6) / maxf(target.distance_to(eye), 0.001), 1.0)
+		for k in range(1, 9):
+			if _blocked(target.lerp(eye, k / 8.0), high):
+				near = maxf((k - 1) / 8.0, closest)
+				break
+	var goal := target.lerp(eye, near)
 	for k in 6:
 		var spot := target.lerp(eye, near)
 		# Au milieu d'un houppier, ou derrière un talus trop haut pour le survoler.
-		var high := _rise_over(target, spot) > 0.3 * spot.distance_to(target)
-		if not high and _land.crown_push(spot, 0.2) == Vector2.ZERO:
+		var steep := _rise_over(target, spot) > 0.3 * spot.distance_to(target)
+		if not steep and _land.crown_push(spot, 0.2) == Vector2.ZERO:
 			break
 		near *= 0.82
 	var pull := (1.0 - near) * (1.0 - sunk)
 	_pull = pull if fresh else lerpf(_pull, pull, _ease(14.0 if pull > _pull else 1.8, delta))
 	eye = eye.lerp(target, _pull)
-	var lift := _rise_over(target, eye) * (1.0 - sunk)
+	var lift := _rise_over(target, eye)
+	# Obstacle collé au corps : pas la place de passer devant, on regarde par-dessus.
+	if solids and _blocked(goal, high):
+		lift = maxf(lift, _land.ground.height(goal.x, goal.z) + high + 0.15 - goal.y)
+	lift *= 1.0 - sunk
 	_lift = lift if fresh else lerpf(_lift, lift, _ease(10.0 if lift > _lift else 2.0, delta))
 	eye.y += _lift
 	# Planchers fermes : jamais dans le sol, ni sous l'eau hors d'une plongée.
-	eye.y = maxf(eye.y, _land.ground.height(eye.x, eye.z) + lerpf(0.25, 0.15, sunk))
+	eye = _above_ground(eye, sunk)
 	var dry: float = _land.water_level(eye.z) + 0.2
 	if sunk <= 0.0:
 		eye.y = maxf(eye.y, dry)
 	return eye
+
+
+## Le point est-il dans un obstacle du décor ? Les cylindres n'ont pas de hauteur connue.
+func _blocked(spot: Vector3, high: float) -> bool:
+	if spot.y - _land.ground.height(spot.x, spot.z) >= high:
+		return false
+	var flat := Vector2(spot.x, spot.z)
+	return _land.clear_of(flat, EYE_GIRTH) != flat
+
+
+## Remonte l'œil au-dessus du sol, ou de la neige qui le couvre.
+func _above_ground(eye: Vector3, sunk: float) -> Vector3:
+	var floor_y: float = _land.ground.height(eye.x, eye.z)
+	if sunk <= 0.0 and _land.weather != null and _land.weather.sky != null:
+		var depth: float = _land.weather.sky.director.state.snow_depth
+		var dry := smoothstep(0.02, 0.2, floor_y - float(_land.water_level(eye.z)))
+		floor_y += minf(depth * SNOW_DRIFT, 0.5) * dry
+	eye.y = maxf(eye.y, floor_y + lerpf(FLOOR_DRY, FLOOR_SUNK, sunk))
+	return eye
+
+
+## Le cadrage serré s'installe quand le corps est entre les parois ou sur le seuil.
+func _settle_in(delta: float, player: Creature, body: Vector3, fresh: bool) -> void:
+	var home := (
+		not player.motor.flying
+		and body.y - _den.position.y < 2.0
+		and _in_den(body, DEN_BODY, DEN_STEP)
+	)
+	var goal := 1.0 if home else 0.0
+	_nest = goal if fresh else move_toward(_nest, goal, delta * 2.5)
+
+
+## Dans le disque intérieur du gîte, ou dans le couloir de son entrée.
+func _in_den(at: Vector3, room: float, front: float) -> bool:
+	var local := Vector2(at.x, at.z) - _den.place
+	if local.length() <= room:
+		return true
+	var along := local.dot(_den.mouth)
+	return along > 0.0 and along <= front and absf(local.dot(_den.mouth.orthogonal())) <= DEN_DOOR
+
+
+## Au gîte, l'œil reste sous le toit et ne passe pas les parois ; l'entrée reste ouverte.
+func _tuck_in(eye: Vector3, target: Vector3, delta: float, hip: float, fresh: bool) -> Vector3:
+	if _nest <= 0.0:
+		_tuck = 0.0
+		return eye
+	var held := eye
+	held.y = minf(held.y, _den.position.y + DEN_CEIL)
+	# Un corps adossé à la paroi élargit un peu le disque, sinon le regard n'aurait aucun départ.
+	var off := Vector2(target.x, target.z).distance_to(_den.place)
+	var room := clampf(off, DEN_ROOM, DEN_ROOM + 0.25)
+	var near := 1.0
+	for k in range(1, 11):
+		if not _in_den(target.lerp(held, k / 10.0), room, DEN_FRONT):
+			near = (k - 1) / 10.0
+			break
+	near = maxf(near, minf(maxf(hip * 1.2, 0.5) / maxf(target.distance_to(held), 0.001), 1.0))
+	var pull := 1.0 - near
+	_tuck = pull if fresh else lerpf(_tuck, pull, _ease(14.0 if pull > _tuck else 1.8, delta))
+	held = held.lerp(target, _tuck)
+	return eye.lerp(held, smoothstep(0.0, 1.0, _nest))
 
 
 ## De combien lever l'œil pour voir le corps par-dessus le relief.
