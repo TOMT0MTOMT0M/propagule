@@ -304,4 +304,6 @@ Les sons sont découpés en gestes, prêts à être calés sur les nouvelles ani
   - Fiche `docs/references/manger-et-boire.md` (Sonnet) pour le lot 3.
 - Si la session est coupée : `git status` sur ces fichiers dit ce que les agents ont laissé ; ne rien commiter sans tests verts.
 - Restent : lot 3 (manger et boire, après le lot 1 qui tient `rig.gd`), demandes de `dir-jeu` pour l'éditeur « squelette d'abord » (décision 90), naissance d'un corps (pic), demandes au pont listées plus haut.
-
+- **Lot 1 fait (`4c4f186`)** : pattes au repos. Film `out/essaim/dir-creatures/lot-015-1/repos.avi`, planche `planche-repos.jpg` au même endroit : le compteur de pas se fige à l'arrêt. Parité Rust et GDScript : traces fraîches, `RIG: PASS`. Limite : un sol qui bouge sous un corps immobile n'est pas suivi.
+- **Lot 2 fait (`077582b`)** : vitesse de pointe, décision 95 provisoire. Aucune image. Limite pour `dir-jeu` : un joueur à moins de 5,5 m/s peut être dépassé par la Coureuse tirée (5,7 m/s au plus bas selon la graine).
+- Les deux attendent la DLL (dernière ligne de `pont.md`). **En cours : lot 3, manger et boire.**
