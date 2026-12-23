@@ -4,6 +4,7 @@ extends RefCounted
 
 const Shapes := preload("shapes.gd")
 const IceShader := preload("shaders/ice.gdshader")
+const DenEarthShader := preload("shaders/den_earth.gdshader")
 
 static var _grain: ImageTexture
 
@@ -50,6 +51,16 @@ static func salt() -> StandardMaterial3D:
 	var out := mineral(Color(0.64, 0.60, 0.54), Color(0.30, 0.24, 0.17), 0.5, 0.55, 1.6)
 	out.backlight_enabled = true
 	out.backlight = Color(0.42, 0.32, 0.24)
+	return out
+
+
+## Parois calculées d'un gîte (shaders/den_*.gdshader) : `at`, son centre au niveau du plancher ;
+## `mouth`, le sens de l'entrée.
+static func den_wall(shader: Shader, at: Vector3, mouth: Vector3) -> ShaderMaterial:
+	var out := ShaderMaterial.new()
+	out.shader = shader
+	out.set_shader_parameter("den_at", at)
+	out.set_shader_parameter("den_mouth", mouth)
 	return out
 
 

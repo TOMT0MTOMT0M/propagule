@@ -77,6 +77,10 @@ class Kit:
 		out.set_shader_parameter("tint", tint)
 		return out
 
+	## Fer et tôle rouillés (voir `remains.gd`, `metal`).
+	func iron(tiles: float, moss: float, wear: float) -> ShaderMaterial:
+		return land._remains.metal(tiles, moss, wear)
+
 	func add(mesh: Mesh, material: Material, at := Vector3.ZERO, basis := Basis.IDENTITY) -> MeshInstance3D:
 		var node := MeshInstance3D.new()
 		node.mesh = mesh
@@ -148,9 +152,21 @@ class Kit:
 		at.y = frame.origin.y - den.position.y + 0.01
 		add(mesh, material, at, frame.basis * Basis(Vector3.UP, rng.randf() * TAU).scaled_local(size))
 
+	## Matière calculée de ce gîte (voir `matter.gd`, `den_wall`).
+	func wall(shader: Shader) -> ShaderMaterial:
+		var out := Matter.den_wall(shader, den.position, mouth)
+		out.set_shader_parameter("dice", land._remains.dice())
+		return out
+
+	## Un ajout qui ne pèse ni sur les collisions ni sur la forme de l'abri.
+	func dress(mesh: Mesh, material: Material, at := Vector3.ZERO, basis := Basis.IDENTITY) -> void:
+		filed[add(mesh, material, at, basis)] = true
+
 	## Coque entre deux surfaces (dehors, dedans), trouée là où `open` le dit. `at` rend le point de
 	## la peau extérieure pour (u, v) entre 0 et 1.
-	func shell(at: Callable, open: Callable, columns: int, rows: int, thick: float) -> ArrayMesh:
+	func shell(
+		at: Callable, open: Callable, columns: int, rows: int, thick: float, calm := 0
+	) -> ArrayMesh:
 		var b := Shapes.Builder.new()
 		var points: Array[Vector3] = []
 		var normals: Array[Vector3] = []
@@ -174,12 +190,33 @@ class Kit:
 			normals[k] = normals[k] * signf(outward)
 			if normals[k].length_squared() < 0.5:
 				normals[k] = Vector3.UP
+		# La peau du dedans s'écarte le long de normales adoucies (`calm` voisins) : suivant chaque
+		# bosse, elle se repliait sur elle-même en facettes.
+		var inward := normals.duplicate()
+		if calm > 0:
+			var across := normals.duplicate()
+			for j in rows + 1:
+				for i in columns + 1:
+					var sum := Vector3.ZERO
+					for di in range(-calm, calm + 1):
+						sum += normals[j * (columns + 1) + clampi(i + di, 0, columns)]
+					across[j * (columns + 1) + i] = sum
+			for j in rows + 1:
+				for i in columns + 1:
+					var sum := Vector3.ZERO
+					for dj in range(-calm, calm + 1):
+						sum += across[clampi(j + dj, 0, rows) * (columns + 1) + i]
+					var k := j * (columns + 1) + i
+					sum = sum.normalized()
+					# Une bosse repliée ne renvoie pas la peau vers le dehors.
+					inward[k] = sum if sum.dot(points[k] - centre) > 0.0 else -sum
 		for layer in 2:
 			var flip := 1.0 if layer == 0 else -1.0
 			for k in points.size():
 				var deep := 0.0 if layer == 0 else thick
 				var tone := 1.0 if layer == 0 else 0.4
-				b.point(points[k] - normals[k] * deep, normals[k] * flip, Vector2.ZERO, Color(tone, tone, tone))
+				var n: Vector3 = normals[k] if layer == 0 else inward[k]
+				b.point(points[k] - n * deep, n * flip, Vector2.ZERO, Color(tone, tone, tone))
 		var count := points.size()
 		var stride := columns + 1
 		var holes := {}
@@ -405,17 +442,27 @@ class Kit:
 		block(-mouth * 3.6, 1.0)
 
 	func roots() -> void:
-		var earth := skin(1, 0.55, 0.5, Vector3(0.80, 0.70, 0.58))
+		var earth := wall(Matter.DenEarthShader)
+		var cobble := skin(2, 1.6, 0.0, Vector3(1.5, 1.3, 1.05))
 		var bark := skin(7, 1.6, 0.6, Vector3(0.95, 0.82, 0.68))
-		var at := func(u: float, v: float) -> Vector3:
+		var at := func(u: float, v: float, calm := false) -> Vector3:
 			var gap := 0.85 * sqrt(maxf(1.0 - pow(v / 0.62, 2.0), 0.0))
 			var turn := lerpf(gap, TAU - gap, u)
 			var lift := maxf(v, 0.0) * 1.45
-			var bump := 1.0 + 0.30 * noise.get_noise_3d(cos(turn) * 2.0, v * 2.0, sin(turn) * 2.0) + 0.13 * noise.get_noise_3d(cos(turn) * 8.0, v * 8.0, sin(turn) * 8.0)
+			var bump := (
+				1.0
+				+ 0.30 * noise.get_noise_3d(cos(turn) * 2.0, v * 2.0, sin(turn) * 2.0)
+				+ 0.13 * noise.get_noise_3d(cos(turn) * 8.0, v * 8.0, sin(turn) * 8.0)
+			)
+			# La peau seule : vers le sommet ses bosses s'aplanissent, resserrées là elles se
+			# repliaient en facettes. Les racines du dos gardent leur place.
+			if calm:
+				bump = lerpf(bump, 1.0, smoothstep(0.6, 0.95, v))
 			var out := way(turn) * 2.35 * bump * cos(minf(lift, 1.5))
 			return out + Vector3.UP * (under(out) * (1.0 - v) - 0.2 + 2.1 * sin(minf(lift, 1.45)) * bump)
 		var never := func(_u: float, _v: float) -> bool: return false
-		add(shell(at, never, 96, 36, 0.35), earth)
+		var lined := func(u: float, v: float) -> Vector3: return at.call(u, v, true)
+		add(shell(lined, never, 96, 36, 0.35, 5), earth)
 		var b := Shapes.Builder.new()
 		# Grosses racines qui enjambent l'entrée.
 		for k in 5:
@@ -449,7 +496,13 @@ class Kit:
 			limb(b, [from, from + Vector3(rng.randfn() * 0.15, -0.3, rng.randfn() * 0.15), from + Vector3(rng.randfn() * 0.22, -rng.randf_range(0.4, 0.9), rng.randfn() * 0.22)], rng.randf_range(0.008, 0.022), 0.002, 6)
 		# La souche dont les racines sont nées, cassée en échardes.
 		var crown := Vector3.UP * 2.75 - mouth * 0.65
-		limb(b, [Vector3.UP * 1.4 - mouth * 0.35, Vector3.UP * 2.15 - mouth * 0.5, crown], 0.82, 0.50, 34)
+		limb(
+			b,
+			[Vector3.UP * 1.78 - mouth * 0.42, Vector3.UP * 2.25 - mouth * 0.52, crown],
+			0.82,
+			0.50,
+			34
+		)
 		for k in 9:
 			var turn := TAU * k / 9.0
 			var rim := crown + Vector3(cos(turn), 0.0, sin(turn)) * 0.36
@@ -463,11 +516,98 @@ class Kit:
 			var gap := 0.85 * sqrt(maxf(1.0 - pow(v / 0.62, 2.0), 0.0))
 			var here: Vector3 = at.call(clampf((turn - gap) / (TAU - 2.0 * gap), 0.02, 0.98), v)
 			var big := rng.randf_range(0.05, 0.17)
-			add(lumps[k % lumps.size()], earth, here, Basis.from_euler(Vector3(rng.randfn(), rng.randf() * TAU, rng.randfn())).scaled_local(Vector3(big, big * 0.7, big)))
+			add(
+				lumps[k % lumps.size()],
+				cobble if k % 4 == 0 else earth,
+				here,
+				(
+					Basis
+					. from_euler(Vector3(rng.randfn(), rng.randf() * TAU, rng.randfn()))
+					. scaled_local(Vector3(big, big * 0.7, big))
+				)
+			)
 		scree(earth, 0.95, 2.45, 46, 0.24)
 		for k in 9:
 			var turn := 1.1 + k * (TAU - 2.2) / 8.0
 			block(way(turn) * 2.05, 0.55)
+		_root_plate(lined, earth, bark)
+
+	## Sous la souche : la motte qu'elle tient, des racines qui en partent sous le plafond et la
+	## couvrent jusqu'au bord, et leur chevelu. Tirages à part : ceux des solides ne bougent pas.
+	func _root_plate(at: Callable, earth: Material, bark: Material) -> void:
+		var deco := RandomNumberGenerator.new()
+		deco.seed = 5177
+		var heart := Vector3.UP * 1.72 - mouth * 0.45
+		dress(
+			Shapes.boulder(61, 0.34, 0, 3, false),
+			earth,
+			heart,
+			Basis.from_scale(Vector3(1.15, 0.36, 1.15))
+		)
+		for k in 26:
+			var turn := TAU * k / 26.0 + deco.randf_range(-0.2, 0.2)
+			var far := deco.randf_range(0.65, 1.05)
+			var spot := (
+				heart + Vector3(cos(turn) * far, deco.randf_range(-0.15, 0.2), sin(turn) * far)
+			)
+			var big := deco.randf_range(0.10, 0.28)
+			var tumble := Basis.from_euler(
+				Vector3(deco.randfn(), deco.randf() * TAU, deco.randfn())
+			)
+			dress(
+				Shapes.boulder(62 + k % 4, 0.3, 3, 2, false),
+				earth,
+				spot,
+				tumble.scaled_local(Vector3(big, big * 0.6, big))
+			)
+		var b := Shapes.Builder.new()
+		# Point de la peau du dedans au cap `turn`, avancé de `out` dans le vide.
+		var lining := func(turn: float, v: float, out: float) -> Vector3:
+			var gap := 0.85 * sqrt(maxf(1.0 - pow(v / 0.62, 2.0), 0.0))
+			var here: Vector3 = at.call(clampf((turn - gap) / (TAU - 2.0 * gap), 0.01, 0.99), v)
+			return here - (here - Vector3.UP * 0.3).normalized() * (0.35 + out)
+		# Elles partent du flanc de la souche et courent contre le plafond puis la paroi ; vers
+		# l'entrée elles restent hautes.
+		for k in 13:
+			var turn := 0.25 + k * (TAU - 0.5) / 12.0 + deco.randf_range(-0.16, 0.16)
+			var thick := deco.randf_range(0.04, 0.12)
+			var side_of := Vector3(way(turn).x, 0.0, way(turn).z)
+			var points := [heart + side_of * 0.45 - Vector3.UP * deco.randf_range(0.2, 0.5)]
+			var low := 0.82 if turn < 1.1 or turn > TAU - 1.1 else deco.randf_range(0.28, 0.5)
+			for step in 4:
+				var v := lerpf(0.93, low, step / 3.0)
+				points.append(lining.call(turn + deco.randf_range(-0.14, 0.14), v, thick * 0.35))
+			limb(b, points, thick, 0.007, 10)
+		# Radicelles en touffes, courbées, qui percent la terre et pendent.
+		for tuft in 46:
+			var turn := deco.randf_range(0.9, TAU - 0.9)
+			var from: Vector3 = lining.call(turn, deco.randf_range(0.3, 0.92), -0.02)
+			for k in deco.randi_range(4, 9):
+				var long := deco.randf_range(0.04, 0.2)
+				var lean := Vector3(deco.randfn(), 0.0, deco.randfn()) * 0.045
+				var path := PackedVector3Array()
+				var radii := PackedFloat32Array()
+				var girth := deco.randf_range(0.0015, 0.0045)
+				for n in 6:
+					var t := n / 5.0
+					var curl := Vector3(
+						noise.get_noise_2d(n * 4.0, tuft * 9.0 + k),
+						0.0,
+						noise.get_noise_2d(n * 4.0, tuft * 9.0 + k + 40.0)
+					)
+					path.append(
+						(
+							from
+							+ lean * sin(t * 2.2)
+							+ curl * long * 0.3 * t
+							+ Vector3.DOWN * long * t * t * 0.9
+							+ Vector3.DOWN * long * 0.1 * t
+						)
+					)
+					radii.append(girth * (1.0 - t * 0.8))
+				Shapes.tube(b, path, radii, 4)
+		b.uvs.resize(b.vertices.size())
+		dress(b.commit(ArrayMesh.new()), bark)
 
 	## Voûte de matière creuse (glace ou sel), bosselée et litée, ouverte vers l'eau. Rend sa peau
 	## extérieure (u, v) pour y accrocher ce qui doit la toucher.
@@ -574,7 +714,7 @@ class Kit:
 	func adit() -> void:
 		var timber := skin(7, 1.8, 0.3, Vector3(1.25, 0.95, 0.68))
 		var rock := skin(2, 0.55, 0.3, Vector3(1.25, 1.1, 1.0))
-		var rust := skin(5, 1.2, 0.0, Vector3(0.45, 0.24, 0.15))
+		var rust := iron(1.2, 0.0, 0.9)
 		var b := Shapes.Builder.new()
 		for frame in 4:
 			var along := 1.8 - frame * 1.15
@@ -761,8 +901,8 @@ class Kit:
 
 	## Une coque de métal retournée : tôles rongées, membrures, proue ouverte vers l'eau.
 	func wreck() -> void:
-		var rust := skin(5, 0.9, 0.45, Vector3(1.15, 0.50, 0.26))
-		var dark := skin(5, 1.4, 0.2, Vector3(0.62, 0.30, 0.18))
+		var rust := iron(0.9, 0.45, 0.65)
+		var dark := iron(1.4, 0.2, 0.9)
 		var half := func(v: float) -> float: return 1.95 * sqrt(clampf(v * 2.2 + 0.08, 0.0, 1.0))
 		var at := func(u: float, v: float) -> Vector3:
 			var turn := (u - 0.5) * PI * 1.06
@@ -813,8 +953,8 @@ class Kit:
 
 	## Une citerne couchée, à moitié bue par la vase, le fond arraché.
 	func tank() -> void:
-		var rust := skin(5, 0.7, 0.1, Vector3(1.0, 0.56, 0.32))
-		var dark := skin(5, 1.4, 0.0, Vector3(0.30, 0.20, 0.14))
+		var rust := iron(0.7, 0.1, 0.45)
+		var dark := iron(1.4, 0.0, 0.9)
 		var at := func(u: float, v: float) -> Vector3:
 			var turn := u * TAU
 			var along := lerpf(-3.4, 1.8, v)
@@ -884,7 +1024,7 @@ class Kit:
 		for k in 18:
 			var from := Vector3.UP * (level - 0.33) + side * rng.randf_range(-1.3, 1.3) + mouth * 1.2
 			limb(b, [from, from + mouth * 0.25 + Vector3.DOWN * 0.1, from + mouth * 0.32 + Vector3(rng.randfn() * 0.1, -rng.randf_range(0.2, 0.55), 0.0)], 0.022, 0.012, 5)
-		wood(b, skin(5, 1.0, 0.0, Vector3(0.6, 0.28, 0.14)))
+		wood(b, iron(1.0, 0.0, 1.0))
 		for k in 10:
 			var turn := 1.0 + k * (TAU - 2.0) / 9.0
 			block(way(turn) * 2.2, 0.55)

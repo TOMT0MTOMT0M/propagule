@@ -80,10 +80,15 @@ func _bound(shader: Shader) -> ShaderMaterial:
 	out.set_shader_parameter("layers", _layers)
 	out.set_shader_parameter("layer_detail", _detail)
 	if shader != SOLID:
-		if _dice == null:
-			_dice = _roll()
-		out.set_shader_parameter("dice", _dice)
+		out.set_shader_parameter("dice", dice())
 	return out
+
+
+## Le volume de tirages, fabriqué à la première demande ; les parois des gîtes le lisent aussi.
+func dice() -> ImageTexture3D:
+	if _dice == null:
+		_dice = _roll()
+	return _dice
 
 
 ## Volume de tirages au hasard, 32 cases de côté : le bruit du béton et de la rouille s'y lit.
