@@ -42,6 +42,8 @@ const ShoreMeal := preload("res://shore/shore_meal.gd")
 const OrphanDrive := preload("res://shore/orphan_drive.gd")
 const ShoreGrass := preload("res://shore/shore_grass.gd")
 const Critters := preload("res://shore/shore_critters.gd")
+const Mounds := preload("res://shore/shore_mounds.gd")
+const ShorePlaces := preload("res://shore/shore_places.gd")
 ## Avec `--haste`, combien de secondes attendre la chasseuse avant d'abréger le jour quand même.
 const HASTE_PATIENCE := 100.0
 const Snow := preload("res://snow/snow.gd")
@@ -190,6 +192,9 @@ var _omens: Omens
 var _meal: ShoreMeal
 var _watch: ShoreSenses
 var _critters: Critters
+var _mounds: Mounds
+## La journée ouverte a-t-elle des mottes ? Pas une nuit commencée avant elles.
+var _mounded := false
 ## Données du matin, gardées entre deux étapes du chargement.
 var _morning := {}
 var _load_ratio := 0.0
@@ -412,6 +417,8 @@ func snapshot() -> Dictionary:
 	}
 	if _dealt:
 		kept["deal"] = _deal.stamp()
+	if _mounded:
+		kept["mounds"] = true
 	return kept
 
 
@@ -634,6 +641,8 @@ func _step_day() -> void:
 	add_child(_omens)
 	_critters = Critters.new(self)
 	add_child(_critters)
+	_mounds = Mounds.new(self)
+	add_child(_mounds)
 	# Le repas s'affiche sur le HUD ; il suit ses propres images.
 	_meal = ShoreMeal.new(self)
 	_hud.add_child(_meal)
@@ -729,6 +738,15 @@ func _begin_day(saved: PackedByteArray) -> bool:
 		"hardy": state.get("hardy", false),
 	}
 	_place.merge({"walk": able["walk"], "cruise": able["cruise"], "safe_fall": able["safe_fall"]})
+	# La règle refuse une sauvegarde au nombre de mottes différent : pas de mottes à une nuit
+	# commencée sans elles.
+	_mounded = saved.is_empty() or state.has("mounds")
+	var mounds := PackedVector2Array()
+	if _mounded:
+		mounds = ShorePlaces.mounds(land, _place["seed"], _start, den.place)
+		_place["mounds"] = mounds
+		# Une terre soulevée est meuble : c'est la vitesse en sol tendre qui compte.
+		_place["dig"] = able["dig_soft"]
 	_sim = ClassDB.instantiate("ShoreSim")
 	# Les cachettes de l'eau n'ont de sens que si l'Affût tiré a un corps à montrer.
 	if _cast.kinds().has(ShoreCast.AMBUSH):
@@ -749,6 +767,7 @@ func _begin_day(saved: PackedByteArray) -> bool:
 	now["target"] = 0
 	_show_bare()
 	_meal.morning()
+	_mounds.morning(mounds)
 	_critters.morning()
 	return sound
 
@@ -922,7 +941,7 @@ func _drive_player(delta: float) -> void:
 		pace = able.walk_speed * 0.55
 	player.wish_speed = pace * push.length() * float(now["pace"])
 	player.rig.look_target = Vector3.INF
-	if busy and now["target"] < 3:
+	if busy and now["target"] in [1, 2, 4]:
 		var spot := able.position + able.forward() * 0.6
 		player.rig.look_target = Vector3(spot.x, land.ground.height(spot.x, spot.y), spot.y)
 
@@ -1298,6 +1317,11 @@ func _hear(event: Dictionary) -> void:
 			_show_bare()
 			_meal.heard(int(event["detail"]))
 			shot_wanted.emit("08-manger", 0.1)
+		ShoreSim.DUG:
+			_ambience.chew(&"tendre")
+			_mounds.dug_now()
+			_say("dug")
+			shot_wanted.emit("08-creuser", 0.3)
 		ShoreSim.DRANK:
 			_ambience.drink()
 			land.trail.ripple(player.motor.position, 0.12, -0.4)
@@ -1512,6 +1536,7 @@ func _advise(delta: float) -> void:
 		["early", now["sheltered"] and hour < 0.9],
 		["thirsty", now["thirst"] < 0.25],
 		["hungry", now["hunger"] < 0.25],
+		["dig", now["target"] == 4],
 		["drink", now["target"] == 2],
 		["eat", now["target"] == 1],
 		["den", hour > 0.7 and not now["sheltered"]],

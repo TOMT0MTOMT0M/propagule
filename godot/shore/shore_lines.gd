@@ -28,6 +28,8 @@ const LINES := {
 	"new_day": {"rank": 2, "text": "Un nouveau jour. Il fera plus froid cette nuit"},
 	"eat": {"rank": 1, "times": 3, "text": "Une plante mûre : maintiens {act} pour manger"},
 	"drink": {"rank": 1, "times": 3, "text": "L'eau est à portée : maintiens {act} pour boire"},
+	"dig": {"rank": 1, "times": 3, "text": "Une motte soulevée : maintiens {act} pour déterrer"},
+	"dug": {"rank": 2, "times": 3, "text": "Un gros tubercule : de quoi manger, et un peu boire"},
 	"rest": {"rank": 1, "times": 3, "text": "Te voilà à l'abri. Maintiens {act} pour dormir"},
 	"early": {"rank": 1, "times": 2, "text": "Le gîte est bon. Mange et bois encore avant la nuit"},
 	"run":

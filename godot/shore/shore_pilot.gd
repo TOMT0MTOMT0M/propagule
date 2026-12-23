@@ -14,6 +14,8 @@ var bait := 0.0
 
 var _drunk := 0.0
 var _side := 0.0
+## Temps passé à chercher une motte : une seule est visée, et pas indéfiniment.
+var _sought := 0.0
 
 
 func steer(stage: Node, delta: float) -> void:
@@ -41,7 +43,7 @@ func steer(stage: Node, delta: float) -> void:
 		_walk(stage, at, Vector2(stage.land.ground.river_x(at.y), at.y))
 		return
 	var late: bool = state["hour"] > 0.8
-	if not late and state["target"] == 1:
+	if not late and state["target"] in [1, 4]:
 		act = true
 		wish = Vector2.ZERO
 		return
@@ -56,7 +58,18 @@ func steer(stage: Node, delta: float) -> void:
 			goal += stage.den.mouth * 5.0
 		_walk(stage, at, goal)
 		return
-	_walk(stage, at, stage.nearest_plant(at))
+	_walk(stage, at, _forage(stage, at, delta))
+
+
+## Une motte d'abord, pour éprouver le creusage ; les plantes ensuite.
+func _forage(stage: Node, at: Vector2, delta: float) -> Vector2:
+	var mounds: Node3D = stage._mounds
+	if _sought < 20.0 and mounds.done.is_empty():
+		var mound: Vector2 = mounds.nearest(at)
+		if mound != at and at.distance_to(mound) < 25.0:
+			_sought += delta
+			return mound
+	return stage.nearest_plant(at)
 
 
 ## Tout droit, en contournant un peu ce qui bloque.

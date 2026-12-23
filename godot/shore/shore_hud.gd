@@ -39,7 +39,7 @@ const RISEN := 0.4
 const PALE := Membrane.PALE
 const AMBER := Membrane.AMBER
 const INK := Membrane.INK
-const ACTIONS: Array[String] = ["", "Manger", "Boire", "Dormir"]
+const ACTIONS: Array[String] = ["", "Manger", "Boire", "Dormir", "Creuser"]
 const GOAL := Membrane.GOAL
 const DANGER := Membrane.DANGER
 ## Cerne des repères posés à même le monde.
