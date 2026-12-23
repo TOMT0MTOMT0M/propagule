@@ -124,7 +124,7 @@ Planche avant/après de la direction : `out/essaim/dir-monde/textures/planche-av
 - Selon la direction, le sol nu d'herbe rase reste un tapis vert mou, et la mousse garde un grain de tissu.
 - Pas encore fait : matières complètes pour sel, glace, neige ; parallaxe.
 - Non vérifié : que les scans raccordent bien sur leurs bords (supposé dans l'étude).
-- **Bruit du sol et du sel** : lu dans le volume de tirages de `remains.gd` (`dice`, fonctions `roll` et `roll_flat` de `terrain.gdshader`), quatre bruits par lecture. La première version (`9f08909`) calculait tout et coûtait +2,75 ms à 2 m sur `white_lagoon`. Au-delà de 34 m, fentes et bosses du sel ne sont plus calculées. Un nouveau motif du sol passe par `roll_flat`, pas par `tone_noise`.
+- **Bruit du sol et du sel** : lu dans le volume de tirages de `remains.gd` (`dice`, fonctions `roll` et `roll_flat` de `terrain.gdshader`), quatre bruits par lecture. La première version (`9f08909`) calculait tout et coûtait +2,75 ms à 2 m sur `white_lagoon`. Au-delà de 34 m en « ultra » et de 15 m ailleurs, fentes et bosses du sel ne sont plus calculées. `rich_ground` (« ultra » seulement) ajoute aussi en matière les plaques nues, les bancs et les affleurements ; ailleurs, seules leurs teintes restent. Un nouveau motif du sol passe par `roll_flat`, pas par `tone_noise`.
 - **Coût non mesuré.** Les chiffres de l'étude sont des estimations.
 - Vérification : `VERIFY: PASS` sur l'état commité `f72e8d6`, d'après le tableau de la direction (`verify-commit.sh`) ; il ne juge ni l'image ni le coût.
 

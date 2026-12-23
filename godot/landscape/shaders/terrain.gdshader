@@ -9,6 +9,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform sampler2DArray layers : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2DArray layer_detail : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler3D dice : filter_linear, repeat_enable; // 32 cases de tirages (`remains.gd`)
+uniform bool rich_ground = false; // « ultra » : plaques et bancs en matière, croûte de sel fouillée jusqu'à 34 m
 uniform bool far_ground = false;
 uniform float hole_half = 0.0;
 uniform float grass_reach = 120.0;
@@ -257,14 +258,17 @@ void fragment() {
 		// affleure. `blot` (taches d'un à deux mètres) sert aussi à la teinte, plus bas.
 		float blot = roll(world * 0.85 + 11.0).x * 0.7 + roll(world * 2.7).x * 0.3;
 		float scuff = smoothstep(0.54, 0.68, macro.x * 0.55 + blot * 0.45);
-		w[1] *= 1.0 - 0.8 * scuff;
-		w[0] += 0.3 * scuff;
 		// Sur un banc, la terre fine l'emporte sur les cailloux.
 		float bank = bank_at(macro, blot);
-		w[4] += 1.1 * bank;
-		w[0] *= 1.0 - 0.55 * bank;
-		w[2] += 0.8 * smoothstep(0.68, 0.80, tone_noise(world.xz * 0.17 + 5.0) * 0.65 + blot * 0.35)
-				* smoothstep(0.35, 0.65, macro.x) * smoothstep(0.1, 0.4, over);
+		// Chaque matière de plus se lit en entier : en « élevé », seules les teintes varient.
+		if (rich_ground) {
+			w[1] *= 1.0 - 0.8 * scuff;
+			w[0] += 0.3 * scuff;
+			w[4] += 1.1 * bank;
+			w[0] *= 1.0 - 0.55 * bank;
+			w[2] += 0.8 * smoothstep(0.68, 0.80, tone_noise(world.xz * 0.17 + 5.0) * 0.65 + blot * 0.35)
+					* smoothstep(0.35, 0.65, macro.x) * smoothstep(0.1, 0.4, over);
+		}
 		vec3 color_sum = vec3(0.0);
 		vec3 bump_sum = vec3(0.0);
 		float rough_sum = 0.0;
@@ -514,7 +518,7 @@ void fragment() {
 			float salt = low * smoothstep(0.62 - 0.5 * site_crust, 0.72 - 0.5 * site_crust, cover);
 			if (salt > 0.0) {
 				// Au loin, fentes et bosses ne feraient qu'un semis et un filet réguliers : rien n'y est calculé.
-				float seen = smoothstep(34.0, 12.0, dist);
+				float seen = rich_ground ? smoothstep(34.0, 12.0, dist) : smoothstep(15.0, 8.0, dist);
 				vec2 slope = vec2(0.0);
 				float hump = 0.0;
 				float seam = 0.0;

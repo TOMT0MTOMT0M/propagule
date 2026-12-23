@@ -22,7 +22,7 @@ Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather
 
 Ce que coûte chaque bloc de `d5c63de` (`dir-technique`) : croûte de sel à `white_lagoon` 20 m, 0,97 ms ; poids de matières ajoutés, 0,30 à `red_pit` 20 m ; grain fin à `red_pit` 2 m, 0,90, antérieur au lot 3. Les taches lues dans le volume sont bien moins chères que calculées : les garder.
 
-**Repli** (décision du producteur) : `rich_ground`, vrai en « ultra » seulement ; en « élevé », sel fouillé jusqu'à 15 m et plus de matières ajoutées par les plaques et les bancs. Écrit dans `out/essaim/dir-monde/sel/tree`, à commiter après images ; les cinq vues sont à remesurer. Une seule passe : le sol est refait par biome au lot 3 de la spec 017.
+**Repli** (décision du producteur) : `rich_ground`, vrai en « ultra » seulement ; en « élevé », sel fouillé jusqu'à 15 m et plus de matières ajoutées par les plaques et les bancs. Commité, `SHORE-CHECK: PASS`, planche `out/essaim/dir-monde/sel/planche5.jpg`. `white_lagoon` ne perd rien ; `red_pit` perd en « élevé » ses plaques de terre craquelée. **Pas fait** : coût des cinq vues à remesurer, « ultra », `low_streets` et `chimneys` pas regardés. Une seule passe : le sol est refait par biome au lot 3 de la spec 017.
 
 **Accords pris** : `planet/height.rs` à `dir-technique` ; blocs `#ifdef OPEN_WORLD` à lui dans `ground.gdshaderinc` et `tone.gdshaderinc` ; arbres du lot 4 à `dir-son` (`godot/landscape/trees/`).
 

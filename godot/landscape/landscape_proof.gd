@@ -476,6 +476,8 @@ func set_creature_scale(value: float) -> void:
 func _apply_ground_relief() -> void:
 	var wanted: bool = _profile.get("ground_relief", true) and not "ground_relief" in _muted
 	ground.near_material.set_shader_parameter("ground_relief", wanted)
+	for material: ShaderMaterial in [ground.near_material, ground.far_material]:
+		material.set_shader_parameter("rich_ground", _profile.name == "ultra")
 
 
 func _reach_changed() -> void:
