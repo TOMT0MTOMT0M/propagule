@@ -41,6 +41,7 @@ Mis à jour le 22/12/2026.
 | Respiration du joueur | `_ambience.set_breath(rythme, profondeur, froid)` | fait |
 | Neige creusée, projetée | `_ambience.snow_dig(f)`, `snow_throw(f)` | fait |
 | Déterrer un tubercule | `_ambience.dig(force, kg)` à chaque coup, `unearth(kg)` à la sortie | **à brancher** |
+| Petite bête qui détale | `_ambience.scurry(distance_m, pan, taille)` à la fuite | **à brancher** |
 | Frôler l'herbe haute | `_ambience.brush(vitesse)` | **pas branché** |
 | La nuit tombe | `_ambience.set_night(niveau)` | fait |
 | Une chasseuse avertit ou charge | `_ambience.set_tension(1.0)`, puis `0.0` | **à brancher** (`shore_stage.gd`, après `_hud.threaten(angle)`) |

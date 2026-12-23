@@ -7,7 +7,7 @@ const Buses := preload("res://audio/sound_buses.gd")
 const World := preload("res://audio/ambience/world_ambience.tscn")
 const Voices := preload("res://audio/ambience/ambience_voices.gd")
 
-const FAMILIES: Array[String] = ["dig_earth", "unearth"]
+const FAMILIES: Array[String] = ["dig_earth", "unearth", "scurry"]
 ## titre : [[seconde, méthode, arguments]]
 const SCENES := {
 	"scene_deterrer":
@@ -19,6 +19,12 @@ const SCENES := {
 		[1.45, "dig", [0.8]],
 		[1.80, "dig", [1.0]],
 		[2.30, "unearth", []],
+	],
+	"scene_fuite":
+	[
+		[0.10, "scurry", [2.0, -0.8, 0.2]],
+		[1.30, "scurry", [5.0, 0.0, 0.5]],
+		[2.50, "scurry", [9.0, 0.8, 0.9]],
 	],
 }
 

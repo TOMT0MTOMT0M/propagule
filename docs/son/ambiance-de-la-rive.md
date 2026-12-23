@@ -44,6 +44,7 @@ ambience.footstep("boue", 45.0)
 | `brush(m/s)` | coup, répétable | frôlement d'herbe ; s'espace seul |
 | `dig(force, kg)` | coup, répétable | patte dans la terre meuble (cinq par seconde au plus) |
 | `unearth(kg)` | coup | le tubercule sort de terre |
+| `scurry(m, pan, taille)` | coup | petite bête qui file se cacher (trois par seconde au plus) |
 | `meteor()` | coup | une note de verre lointaine |
 | `masking()` | lecture | part d'un pas couverte par pluie, vent, tonnerre, troupeau |
 | `is_bank_ready()` | lecture | sons de base calculés |
@@ -95,6 +96,16 @@ Chaque geste de l'animation appelle son son, à l'instant du contact. La masse e
 - `unearth(mass_kg := 20.0)` : une fois, quand le tubercule sort (radicelles qui lâchent, « pop » sourd et mouillé, terre qui retombe ; 0,45 à 0,6 s).
 
 Les deux passent par `WorldMoves` : c'est un geste à l'air libre, qui doit rester sous le passe-bas et le limiteur des mouvements et s'étouffer tête sous l'eau (`WorldBody` échappe à ces filtres).
+
+## Petites bêtes qui détalent
+
+`scurry(distance_m := 3.0, pan := 0.0, size := 0.5)` : une fois, quand une petite bête dérangée par le joueur file se cacher (6 à 14 contacts de pattes dans la litière ; une variante sur quatre couine).
+
+- `distance_m` : distance au joueur, de 1 m (−18 dB, aigus jusqu'à 7 kHz) à 12 m et au-delà (−26 dB, 1,8 kHz).
+- `pan` : −1 à gauche de l'écran, 1 à droite.
+- `size` : 0 minuscule et rapide, 1 taille d'un lapin (plus grave, plus espacé, 2 dB de plus).
+
+Muet sous l'eau (`set_submerged` à 0,5 ou plus). Trois par seconde au plus. Ne compte pas dans les huit voix de mouvement du joueur, et ne se tait pas sous le danger (ses bus `WorldScurry*` sont distincts de ceux de la vie de fond).
 
 ## La vie proche
 

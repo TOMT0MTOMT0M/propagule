@@ -63,3 +63,40 @@ func _unearth(variant: int, random_seed: int) -> AudioStreamWAV:
 	_soften(c, 3000.0)
 	_lift(c, 85.0)
 	return c.to_stream(false, 0.5, 1.2, 0.0)
+
+
+# --- Petites bêtes qui détalent ---
+
+
+func _scurry(variant: int, random_seed: int) -> AudioStreamWAV:
+	# De petites pattes dans la litière : elles s'emballent, puis s'éloignent et s'éteignent.
+	var length: float = [0.6, 0.68, 0.52, 0.74][variant % 4]
+	var feet: int = [9, 12, 6, 14][variant % 4]
+	var tone: float = [1500.0, 1800.0, 1150.0, 1650.0][variant % 4]
+	var leaf: float = [950.0, 1400.0, 800.0, 1150.0][variant % 4]
+	var c := Canvas.new(length, 32000, random_seed)
+	var run := length - 0.07
+	for i in feet:
+		var x := float(i) / (feet - 1)
+		# Serrés au milieu de la course, plus lâches au départ et à la fin.
+		var at := 0.005 + run * (x - 0.11 * sin(TAU * x)) + c.rng.randf_range(0.0, 0.008)
+		var level := minf(0.45 + 3.0 * x, 1.0) * pow(1.0 - 0.85 * x, 1.3)
+		var pan := c.rng.randf_range(-0.15, 0.15)
+		_tick(c, at, tone * c.rng.randf_range(0.75, 1.3), 0.0018, 0.7 * level, pan)
+		c.noise(at, 0.03, 420.0, _pluck(0.001, 0.006, 0.5 * level), 0.4, false, pan)
+		for k in c.rng.randi_range(1, 4):
+			var when := at + c.rng.randf() * 0.04
+			var hz := c.rng.randf_range(leaf, leaf * 2.6)
+			_tick(c, when, hz, 0.0011, 0.3 * level * c.rng.randf(), pan)
+	var grain := c.wander(run, 0.016, 0.0, 1.0)
+	var brush := func(t: float) -> float:
+		var x := t / run
+		return 0.3 * grain.call(t) * minf(x * 5.0, 1.0) * pow(maxf(1.0 - x, 0.0), 1.2)
+	c.noise(0.005, run, c.wander(run, 0.05, leaf * 0.8, leaf * 1.3), brush, 0.45, true)
+	if variant % 4 == 3:
+		# Un couinement soufflé qui glisse : du bruit serré, jamais une note pure.
+		var squeak := func(t: float) -> float: return 1700.0 + 9000.0 * t
+		c.noise(length * 0.22, 0.08, squeak, _arc(0.08, 0.16), 0.97, true)
+	_soften(c, 3200.0)
+	_lift(c, 180.0)
+	return c.to_stream(false, 0.44, 1.1, 0.0)

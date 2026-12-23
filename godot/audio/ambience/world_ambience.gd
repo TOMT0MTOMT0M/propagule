@@ -87,6 +87,7 @@ const SHOTS := {
 	"bite_chair": 4,
 	"dig_earth": 4,
 	"unearth": 4,
+	"scurry": 4,
 }
 const NEAR_THUNDER: Array[int] = [0, 1, 4, 5]
 const OPEN_HZ := 16000.0
@@ -208,6 +209,15 @@ const LIFE_SLOTS := 2
 const DIG_GAP_MS := 200
 const DIG_DB := Vector2(-24.0, -16.0)
 const UNEARTH_DB := -18.0
+## Petites bêtes qui détalent : distances (m) tout près et au plus loin, puis le niveau (dB) et la
+## coupure (Hz) à ces deux bouts ; hauteur d'une bête minuscule (`x`) et d'un lapin (`y`).
+const SCURRY_M := Vector2(1.0, 12.0)
+const SCURRY_DB := Vector2(-18.0, -26.0)
+const SCURRY_HZ := Vector2(7000.0, 1800.0)
+const SCURRY_PITCH := Vector2(1.18, 0.78)
+const SCURRY_HEAVY_DB := 2.0
+const SCURRY_GAP_MS := 334
+const SCURRY_SLOTS := 3
 ## Niveau (dB) d'un geste pour un corps de 30 kg.
 const FEED_DB := {"lap": -22.0, "swallow": -22.0, "mouth_drip": -25.0, "bite": -21.0, "chew": -22.0}
 
@@ -255,6 +265,10 @@ var _bed: AudioEffectLowPassFilter
 var _temperature := 12.0
 var _brush_wait := 0.0
 var _earth_at := 0
+var _scurry_at := -SCURRY_GAP_MS
+var _scurry_slot := 0
+var _scurry_filters: Array[AudioEffectLowPassFilter] = []
+var _scurry_panners: Array[AudioEffectPanner] = []
 var _breath_rate := 0.25
 var _breath_depth := 0.0
 var _cold := 0.0
@@ -304,6 +318,11 @@ func _ready() -> void:
 		var bus := StringName("WorldLife%d" % i)
 		_life_filters.append(_far_bus(bus))
 		_life_panners.append(_panner(bus))
+	# À part des bus de la vie de fond : ceux-là se taisent sous le danger.
+	for i in SCURRY_SLOTS:
+		var bus := StringName("WorldScurry%d" % i)
+		_scurry_filters.append(_far_bus(bus))
+		_scurry_panners.append(_panner(bus))
 	_bed = _far_bus(BED)
 	_far_bus(MOVES).cutoff_hz = MOVE_TOP_HZ
 	var index := AudioServer.get_bus_index(MOVES)
@@ -881,6 +900,24 @@ func unearth(mass_kg := 20.0) -> void:
 	var heft := log(maxf(mass_kg, 0.05) / 30.0) / log(10.0)
 	var db := clampf(UNEARTH_DB + 3.0 * heft, -24.0, -16.0)
 	_play("unearth", MOVES, db, _heft_pitch(mass_kg), true)
+
+
+## Une petite bête dérangée file se cacher : à `distance_m` mètres, à gauche (`pan` -1) ou à droite
+## (1), `size` 0 (minuscule) à 1 (lapin). Trois par seconde au plus ; rien sous l'eau.
+func scurry(distance_m := 3.0, pan := 0.0, size := 0.5) -> void:
+	var now := Time.get_ticks_msec()
+	if _submerged >= 0.5 or now - _scurry_at < SCURRY_GAP_MS:
+		return
+	var far := clampf(inverse_lerp(SCURRY_M.x, SCURRY_M.y, distance_m), 0.0, 1.0)
+	var heavy := clampf(size, 0.0, 1.0)
+	var slot := (_scurry_slot + 1) % SCURRY_SLOTS
+	_scurry_filters[slot].cutoff_hz = lerpf(SCURRY_HZ.x, SCURRY_HZ.y, far)
+	_scurry_panners[slot].pan = clampf(pan, -1.0, 1.0)
+	var db := lerpf(SCURRY_DB.x, SCURRY_DB.y, far) + SCURRY_HEAVY_DB * heavy
+	var pitch := lerpf(SCURRY_PITCH.x, SCURRY_PITCH.y, heavy) * randf_range(0.95, 1.05)
+	if _play("scurry", StringName("WorldScurry%d" % slot), db, pitch):
+		_scurry_slot = slot
+		_scurry_at = now
 
 
 ## Souffle propre : cycles par seconde, profondeur 0..1 (0 : muet), froid 0..1 ; reste en l'état.
