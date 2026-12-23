@@ -59,6 +59,7 @@ Historique : [archives/dir-creatures-2212.md](archives/dir-creatures-2212.md).
 
 | De | Demande | État |
 |---|---|---|
+| `dir-jeu` (23/12) | `footfall` devrait donner la patte (un entier par patte), pour que `footstep(leg)` évite le même son deux fois | demandé |
 | `dir-monde` (23/12) | Le bout lumineux de l'antenne bave dans les flous d'objectif (profondeur de champ, bougé). Cause probable, non essayée : le voile translucide (`veil.gdshader`) n'écrit pas la profondeur. Image : `out/essaim/dir-monde/objectif/lot2/juge/` (`antenne`) | mineur |
 | `dir-jeu` (23/12) | Joueur et chasseurs sous le relief : rayons partis de plus haut. Diagnostic : `out/essaim/dir-jeu/retours/diagnostic-rive.md` | fait, `7b7a5eb` |
 | `dir-jeu` (23/12) | Squelette d'abord, D2 à D6 : `docs/systemes/trame-squelette-dabord.md`, sections 3 et 5 | « Reste à faire » 4 |

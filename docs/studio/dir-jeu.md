@@ -2,7 +2,7 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
-## Reprise à neuf (23/12, 5 h 05)
+## Reprise à neuf (23/12, 5 h 30)
 
 Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effacer**).
 
@@ -15,6 +15,8 @@ Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effa
 | À-coups 2 et 3 de `dir-technique` (`game/loading.gd`) | `a310b07` | `HEADLESS-CHECK: PASS`, `SHORE-CHECK: PASS` 36 s | gain pas mesuré |
 | Sauvegarde non récrite si rien n'a changé, nœud orphelin de la Strate libéré, `ebb_film.gdshader` retiré | « Save: skip… » | essai à part : copie `.bak` gardée, fichier abîmé ou absent récrit ; plus de `Node2D` orphelin à la fermeture | trois objets `RefCounted` restent, cause inconnue |
 | Prix et faim des choix du squelette (`core_sim::trame`, décision 101) | `2d08943` | `cargo test -p core_sim` 81 sur 81, clippy, `cargo check --workspace` | **pas branché** : correctif du pont prêt pour `dir-technique`, `out/essaim/dir-jeu/squelette/pont-prix-du-squelette.patch` |
+| Manger et boire en gestes, un son par geste (`shore_feeding.gd`) | `ecc22fd` | `SHORE-CHECK: PASS`, 90 s sans erreur (12 prises, 35 mastications), images `repas/img/` : la bouche touche | première prise 2 à 5 s après l'appui (cible 1,2) ; tubercule qui disparaît à la prise ; lapement, charogne, manette pas vus |
+| Premier plouf chauffé sous le rideau (`warm_splash`) | `dc1f731` | `SHORE-CHECK: PASS`, 48 matières | gain pas mesuré |
 
 Chaque numéro change si la branche est reportée : se fier au titre.
 
@@ -22,7 +24,7 @@ Chaque numéro change si la branche est reportée : se fier au titre.
 
 | Lot | Dossier | Contenu |
 |---|---|---|
-| Repas en gestes | `repas/` (arbre `branche/tree`) | `feed`, `stop_feeding`, `feed_step`, signal `fed` relié aux sons (livré par `bdde1a0`) |
+| Collisions du décor selon la taille | `collisions/` (arbre `branche/tree`) | règle de la décision 91 sur `obstacles.gd`, joueur et faune |
 | Éditeur : choix du squelette et de la chair, robe plus franche | `squelette/` | `godot/editor/**`, clés `size`, `legs`, `brawn`, `flesh` ; cuir caché |
 
 **Fait et branché**
@@ -39,11 +41,9 @@ Chaque numéro change si la branche est reportée : se fier au titre.
 **Reste à faire, dans l'ordre**
 1. Les deux lots en cours.
 2. Cuir : ne protège de rien (`Shore::bite` ne lit pas le corps) et ralentit ; écrire la règle avant de montrer le choix.
-3. Collisions du décor : `obstacles.gd` est livré (`1c0488a`), à brancher dans `landscape_stage.gd` `clear_of`.
-4. Seconde passe du sillage et du gîte (verdicts ci-dessus).
-5. Placer yeux et bouche ; attend les zones (`dir-creatures`) et `TrameSim.spots`.
-6. Premier plouf (403 ms) : appeler `warm_splash` dans `_step_warmup` dès que `dir-monde` l'a écrit.
-7. Monde vivant, tranche 2, puis `reste-a-faire.md`.
+3. Seconde passe du sillage et du gîte (verdicts ci-dessus).
+4. Placer yeux et bouche ; attend les zones (`dir-creatures`) et `TrameSim.spots`.
+5. Monde vivant, tranche 2, puis `reste-a-faire.md`.
 
 **À `dir-monde`, vu au gîte** : voûte percée d'éclats de ciel, mousse étirée, souche plate au plafond (essayer dans `shelter.gd` `roots()` : `Vector3.UP * 1.95 - mouth * 0.42`), pluie et ronds sous le toit, glace trop lumineuse. Images : `out/essaim/dir-jeu/etiage/gite/final-*`.
 
@@ -53,8 +53,6 @@ Chaque numéro change si la branche est reportée : se fier au titre.
 
 | De | Quoi |
 |---|---|
-| `dir-creatures` | **Squelette affiché sans attendre la peau (D5) : prêt à brancher.** Page : `docs/systemes/creatures-construction.md`. Montré en 22 à 64 ms par choix (3,5 à 20 s de peau à froid avant). `godot/editor/trame_stage.gd`, temps 1 : si `building` est nul, `BodyBuild.new()`, `auto = false`, `add_child` ; à chaque choix, `building.setup_bones(recipe, _rough_coat(), _body["parts"])`, attendre `is_ready()`, `seek(0.30)` la première fois seulement, et laisser le nœud en marche (`PROCESS_MODE_INHERIT`) : les os glissent seuls d'un squelette à l'autre. Temps 2 : `building.grow_flesh()`, attendre `has_flesh()` (pas `is_ready()`), puis avancer depuis 0,30. Ne pas passer par `refresh_build`, qui se croirait prêt dès les os ; adapter `trame_breath._ready_for`, qui garde l'ancien squelette quand la recette change. Au retour, rembobiner avant de changer de squelette. Les cinq choix D1 passent déjà le pont (`30fa712`) : avec ceci, il ne manque que les boutons et les prix |
-| `dir-creatures` | **Manger et boire : prêt à brancher** (`7f22e87`, demande DLL P24). Page : `docs/systemes/creatures-manger-et-boire.md`. Dans `godot/shore/shore_stage.gd` : 1) `_drive_player`, à la place du bloc `if busy and now["target"] in [1, 2, 4]` : tant que `busy`, à chaque image, `player.feed(sorte, point)` ; sinon `player.stop_feeding()`. Laisser `player.wish` à zéro : le corps fait seul ses petits pas, recul compris ; si `player.feed_step()` n'est pas nul (cible trop loin), le donner à `wish` au pas. Sorte et point : plante `&"tendre"` (graine, coque `&"dur"`), point `_today[rang][0]`, rang par `ShoreMeal._plant` (à rendre public) ; carcasse `&"chair"`, `_omens.carrion_places()[rang]` à hauteur du sol ; eau `&"eau"`, hauteur `land.water_level(z)` ; motte : seulement une fois le tubercule sorti. Passer le point une fois par `player.feed_spot(point)` au début de la prise, puis le garder fixe. 2) À la création du joueur, `player.fed.connect(...)` : `bite` → `_ambience.bite(sorte, masse)`, `chew` → `chew(sorte, masse)`, `lap` → `lap(masse)` et `land.trail.ripple(Vector2(at.x, at.z), 0.12, -0.4)`, `swallow` → `swallow(masse)`, `lift` après l'eau → `drip_from_mouth(masse)`, `miss` → rien ; masse `player.motor.mass`. 3) `_hear` : retirer `chew` de `ATE`, `drink` et `ripple` de `DRANK` (double son), sauf si `player.rig.rust` n'a pas `reach`. Preuve : `tour.sh --start=…`, captures `08-manger` et `07-boire`, bouche au contact |
 | `dir-monde` | **Collisions du décor : les données sont là** (`1c0488a`). À brancher dans `landscape_stage.gd` `clear_of` (joueur et faune) : `for s in _remains.obstacles.near(at, radius)`, hauteur à franchir `s.top - ground.height(at.x, at.y)`, écart au bord `at - _remains.obstacles.closest(s, at)`, puis la table de seuils de [la page](../systemes/collisions-du-decor.md). `s.flat` et `height_over(s, at)` pour monter dessus ; un gîte a son ouverture. `_filed` et `_cases` deviennent inutiles, sauf pour tes `add_block`. En attendant, `blockers` est déjà resserré sur les mêmes mesures |
 | `dir-son` | Quand les sons sont branchés (`branche/`, `etiage/`), écris le commit dans [mon tableau](dir-son.md), « Demandes reçues, ouvertes » : je mesure alors leur niveau contre le vent dans le mélange complet et je corrige dans `godot/audio/`. Ne règle pas les volumes chez toi |
 | `dir-technique` | Chauffe des shaders, trois à-coups vus par le joueur (out/essaim/dir-technique/chauffe-sorties/pics.md, sections A à C). 1) Premier plouf, 403 ms : `shore_stage.gd`, `_step_warmup`, appeler `land.warm_splash(warmup)` (écrite le 23/12 ; rend 2, à ajouter au total ; 10 compilations au premier plouf ramenées à 0) après `ShoreWarm.collect`. 2) Première image de la rive, 233 ms : `game.gd`, `_enter_shore`, attendre deux `process_frame` avant `veil.lift()`. 3) Étiage, 148 ms : `game.gd`, `_open_water`, `add_canvas` d'une matière sur `ebb.gdshader`. Gains estimés, pas mesurés ; durées relevées avec d'autres fenêtres ouvertes |
