@@ -1,8 +1,17 @@
 # Effets d'objectif
 
-L'image de la rive passe par un objectif : défauts optiques légers. Spec : `docs/specs/016-effets-d-objectif.md`. Mesures sur photos : `docs/references/objectif.md`. L'interface n'est jamais touchée.
+L'image de la rive passe par un objectif : mise au point sur la créature, défauts optiques légers. Spec : `docs/specs/016-effets-d-objectif.md`. Mesures sur photos : `docs/references/objectif.md`. L'interface n'est jamais touchée.
 
-## Les effets (`landscape/grade.gd`, `shaders/grade.gdshader`)
+## Profondeur de champ (`landscape/lens.gd`, clé `dof`)
+
+- `landscape_proof.gd` donne à chaque image le milieu du corps et sa taille (`_subject()`) : la créature de la scène qui porte le paysage (`player`), sinon la doublure.
+- Le rayon du flou est 80 % (`SHARE`) de celui d'un objectif à f/1,4 (`OPENING`) sur le champ de la caméra, borné à 3 px en 1080p (`WIDEST`) : au-delà, une épave ou une chasseuse sombre se dissout dans le fond.
+- Tout est net du sujet à 7,5 longueurs de corps derrière lui (`KEPT`), soit 10 m pour une créature de 1,1 m : ce qu'elle mange, chasse ou fuit se lit. Au-delà le flou monte peu à peu et il est plein six fois plus loin (`FAR_FULL`), dix fois pour un corps de 0,35 m et moins (`FAR_FULL_SMALL`). À flou réel dès le sujet, l'image paraît voilée.
+- Devant, le flou naît au bout du corps (une demi-longueur) et il est plein à 55 % de cette distance (`NEAR_FULL`) : la terre et les feuilles au ras de l'objectif.
+- En course, jusqu'à 45 % de flou en moins (`RUN_LOSS`) ; la nuit, 85 % (`NIGHT_LOSS`), sinon les étoiles deviennent des pastilles. Si la chasseuse est dans le cadre à moins de 45 m (`THREAT_FAR`), la zone nette s'étend peu à peu jusqu'à elle. Si la créature sort du cadre (regard vers la chasseuse), le flou s'éteint.
+- Le flou est celui du moteur (`CameraAttributesPractical`), calculé après FSR 2.
+
+## Les autres effets (`landscape/grade.gd`, `shaders/grade.gdshader`)
 
 | Clé | Effet | Force |
 |---|---|---|
@@ -14,8 +23,14 @@ La passe d'image ne lit jamais les deux derniers pixels du bord (`RIM`) : l'occl
 
 ## Réglages
 
-Franges actives en « élevé » et « ultra » ; les bords et le grain dès « moyen ». Chaque effet s'éteint seul par sa clé (menu Image) ou, pour un essai, par `--off=fringe` après `--`.
+Actifs en « élevé » et « ultra » ; les bords et le grain dès « moyen ». Chaque effet s'éteint seul par sa clé (menu Image) ou, pour un essai, par `--off=dof` après `--`.
 
 ## Capturer
 
 Outil jetable `out/essaim/dir-monde/objectif/lot2/outils/cap.sh <dossier> <cas,…>` : il joue la rive, la fige (pause, carte des chemins gardée) et coupe un effet à la fois sur la même image, dans une seule fenêtre. Cas : rive, soleil, decentre, petite, course, course-dos, nuit, eau. Le nom de chaque image porte le profil, le journal porte les réglages.
+
+## Limites connues
+
+- Un seul plan de mise au point : au-delà de 10 m, une proie ou une bête embusquée (pas la chasseuse) s'adoucit tant que la caméra reste sur le joueur.
+- Le flou du moteur prend ses échantillons sur l'écran : l'eau transparente et ses reflets se floutent à la distance de ce qui est derrière la surface.
+- Les voiles translucides de la créature (`veil.gdshader`, bout lumineux de l'antenne) n'écrivent pas de profondeur : ils prennent le flou du fond. À corriger dans la matière, pas ici.

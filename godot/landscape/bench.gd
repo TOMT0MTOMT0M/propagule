@@ -89,7 +89,7 @@ func _cases() -> Array:
 		["brume-volumetrique", _flip("_environment", "volumetric_fog_enabled")],
 		["lueur", _flip("_environment", "glow_enabled")],
 		["ciel", _flip("_environment", "background_mode", Environment.BG_COLOR)],
-		["profondeur-de-champ", _flip("_lens", "dof_blur_far_enabled")],
+		["profondeur-de-champ", _flip("_focus", "enabled")],
 	]
 
 

@@ -23,6 +23,7 @@ const Place := preload("place.gd")
 const Shelter := preload("shelter.gd")
 const Features := preload("features.gd")
 const Grade := preload("grade.gd")
+const Lens := preload("lens.gd")
 const SkyBake := preload("sky_bake.gd")
 
 const SUN_HEIGHT := 14.0
@@ -64,7 +65,7 @@ const OPTIONS := [
 	{"key": "ground_relief", "label": "Relief du sol de près", "type": "bool"},
 	{"key": "rays", "label": "Reflets du paysage dans l'eau", "type": "int", "choices": [0, 14, 22, 32], "names": ["Aucun", "Légers", "Fins", "Très fins"]},
 	{"key": "sky_reflection", "label": "Ciel reflété dans l'eau", "type": "bool"},
-	{"key": "dof", "label": "Flou de distance", "type": "bool"},
+	{"key": "dof", "label": "Profondeur de champ", "type": "bool"},
 	{"key": "tint", "label": "Teinte selon l'heure", "type": "bool"},
 	{"key": "vignette", "label": "Bords assombris", "type": "bool"},
 	{"key": "grain", "label": "Grain de l'image", "type": "bool"},
@@ -104,6 +105,8 @@ var _water: ShaderMaterial
 var _environment: Environment
 var _sun: DirectionalLight3D
 var _lens: CameraAttributesPractical
+## Mise au point : règle `_lens` à chaque image.
+var _focus: Lens
 var _grade: Grade
 ## `--grain=0`, `--vignette=0`, `--tint=0` : captures sans la passe d'image.
 var _muted := PackedStringArray()
@@ -368,8 +371,7 @@ func set_quality(index: int) -> void:
 	_environment.ssil_enabled = profile.ssil
 	_environment.ssao_enabled = profile.ssao
 	_environment.volumetric_fog_enabled = profile.fog
-	_lens.dof_blur_far_enabled = profile.dof
-	_lens.dof_blur_near_enabled = profile.dof
+	_focus.enabled = profile.dof and not "dof" in _muted
 	# Les ombres de contact du moteur sont actives au projet : la clé les coupe sur le soleil.
 	_sun.shadow_contact_shadows_allow = profile.contact and not "contact" in _muted
 	for key: String in ["tint", "vignette", "grain", "fringe"]:
@@ -452,9 +454,6 @@ func _apply_ground_relief() -> void:
 func _reach_changed() -> void:
 	ground.near_material.set_shader_parameter("grass_reach", 165.0 * _profile.spread * layers.stretch)
 	_sun.directional_shadow_max_distance = _profile.reach * layers.stretch
-	_lens.dof_blur_near_enabled = _profile.dof and layers.ratio < 2.0
-	_lens.dof_blur_near_distance = 0.75 * layers.ratio
-	_lens.dof_blur_near_transition = 0.5 * layers.ratio
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -472,6 +471,9 @@ func _process(delta: float) -> void:
 	if walker == null or _profile.is_empty():
 		return
 	var at: Vector3 = walker.global_position
+	var subject := _subject()
+	_focus.threat = _threat()
+	_focus.follow(walker.camera, Vector3(subject.x, subject.y, subject.z), subject.w, delta)
 	var eye: Vector3 = walker.camera.global_position
 	_grade.sunk = eye.y < ground.water_y(eye.z) + river.rise
 	_cover.clear = clampf(0.45 * layers.ratio, 0.10, 0.8)
@@ -486,12 +488,35 @@ func _process(delta: float) -> void:
 	if toward != null:
 		_sky_bake.follow(toward)
 	var night: Variant = _dome.get_shader_parameter("night")
+	_focus.night = float(night) if night != null else 0.0
 	var high := rad_to_deg(asin(clampf(_sun.global_basis.z.y, -1.0, 1.0)))
 	var by_day := lerpf(GLINT.y, GLINT.x, smoothstep(3.0, 14.0, high))
 	_water.set_shader_parameter("glint_gain", lerpf(by_day, GLINT.z, float(night) if night != null else 0.0))
 	undergrowth.follow(walker.camera.global_position)
 	trail.advance(Vector2(at.x, at.z), clampf(20.0 * layers.ratio, 5.0, 120.0), delta)
 	ground.near_material.set_shader_parameter("walker", Vector4(at.x, at.y, at.z, 0.24 * layers.ratio))
+
+
+## Milieu du corps du joueur et sa plus grande dimension (w, ailes ouvertes en vol) : la créature de la rive qui nous
+## porte si elle en a une, sinon la doublure.
+func _subject() -> Vector4:
+	var parent := get_parent()
+	var player: Variant = parent.get("player") if parent != null else null
+	if player is Node3D and player.has_method("span") and player.get("rig") != null and not player.rig.pose.is_empty():
+		var at: Vector3 = player.rig.pose[0].origin
+		var wide: float = player.span() if player.motor.flying else 0.0
+		return Vector4(at.x, at.y, at.z, maxf(wide, layers.length))
+	var spot: Vector3 = walker.global_position + Vector3.UP * 0.22 * layers.ratio
+	return Vector4(spot.x, spot.y, spot.z, layers.length)
+
+
+## Milieu du corps de la chasseuse, infini si la scène n'en a pas.
+func _threat() -> Vector3:
+	var parent := get_parent()
+	var hunter: Variant = parent.get("hunter") if parent != null else null
+	if hunter is Node3D and hunter.get("rig") != null and hunter.is_visible_in_tree() and not hunter.rig.pose.is_empty():
+		return hunter.rig.pose[0].origin
+	return Vector3.INF
 
 
 ## Quelque chose entre dans l'eau : `at` sur la surface, `force` de 0 (un pas) à 1 (un plongeon).
@@ -617,12 +642,7 @@ func _light(clouds: ImageTexture) -> void:
 	mist.material = haze
 	add_child(mist)
 	_lens = CameraAttributesPractical.new()
-	# Le lointain s'adoucit à peine : flou plus tôt, le paysage a l'air d'une maquette.
-	_lens.dof_blur_amount = 0.022
-	_lens.dof_blur_far_distance = 130.0
-	_lens.dof_blur_far_transition = 260.0
-	_lens.dof_blur_near_distance = 0.75
-	_lens.dof_blur_near_transition = 0.5
+	_focus = Lens.new(_lens)
 	walker.camera.attributes = _lens
 	_contact = ContactShadows.new()
 	_contact.sun = _sun.global_basis.z

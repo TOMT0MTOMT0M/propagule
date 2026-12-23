@@ -15,7 +15,7 @@ Ce qui règle l'aspect de la rive de jour, une fois le décor en place : ancrage
 
 **Ancrage.** Les ombres de contact du moteur et l'occlusion à rebonds multiples sont actives dans le projet. La clé `contact` les autorise ou non sur le soleil. SSAO : rayon 0,6 m multiplié par la taille du joueur (borné de 0,15 à 1,6), intensité 2,2, puissance 1,6, détail 0,8, effet sur le soleil direct 0,18.
 
-**Lointain.** Perspective aérienne 0,92, densité d'air `AIR_DENSITY` (la météo et la brume du lieu s'ajoutent), halo côté soleil de 0,05 à 0,13 selon sa hauteur, nul la nuit et sous ciel couvert. Flou lointain à partir de 130 m, transition 260 m, force 0,022.
+**Lointain.** Perspective aérienne 0,92, densité d'air `AIR_DENSITY` (la météo et la brume du lieu s'ajoutent), halo côté soleil de 0,05 à 0,13 selon sa hauteur, nul la nuit et sous ciel couvert. Profondeur de champ : voir `effets-d-objectif.md`.
 
 **Tons et halo.** AgX, contraste 1,31 le jour et 1,25 (défaut) la nuit. Halo : intensité 0,3, seuil 1,6, pour le soleil, ses reflets et les lueurs. Bords et grain : voir `effets-d-objectif.md`.
 
