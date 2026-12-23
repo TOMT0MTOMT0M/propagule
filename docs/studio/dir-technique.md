@@ -2,6 +2,8 @@
 
 ## Reprise à neuf (23/12/2026)
 
+**HEAD `8c61324` (fusion de `dir-jeu/integration` et `dir-son/niveaux` + prix du squelette) n'a été vu par aucune ronde ; la version jouable reste `1997890` ; la DLL posée date de `1997890` et ne contient pas le prix du squelette : premier geste de la reprise = `bash scripts/ronde.sh`.** Ronde arrêtée à 9 h 12 sur ordre de Tom : vérification de `8c61324` passée (tests, jeu sans affichage, 20 s de rive), parcours à peine ouvert, donc rien de prouvé sur la nuit, l'aube, le gîte ni l'Étiage.
+
 Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](session.md). Historique et leçons de la nuit : [archives/dir-technique-2212.md](archives/dir-technique-2212.md) (rien n'y fait foi).
 
 **Fait et prouvé**
