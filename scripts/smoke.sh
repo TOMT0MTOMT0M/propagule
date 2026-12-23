@@ -36,9 +36,13 @@ timeout 120 "$GODOT4_BIN" --headless --path godot --import >"out/import.log" 2>&
 timeout 60 "$GODOT4_BIN" --headless --path godot --quit-after 600 "$SCENE" >"$LOG" 2>&1
 CODE=$?
 
-if grep -E "SCRIPT ERROR|SHADER ERROR|^ERROR:|Parse Error" "$LOG" out/import.log >/dev/null; then
+# L'éditeur, en se fermant après l'import, liste parfois ce qu'il n'a pas rendu (ronde 2171fa8, 23/12) :
+# bruit du moteur, pas du jeu. Écarté dans le journal d'import seulement.
+EDITOR_EXIT="^ERROR: (BUG: Unreferenced static string|[0-9]+ RID allocations of type .* were leaked at exit|Pages in use exist at exit)"
+FOUND="$(grep -E "SCRIPT ERROR|SHADER ERROR|^ERROR:|Parse Error" "$LOG"; grep -E "SCRIPT ERROR|SHADER ERROR|^ERROR:|Parse Error" out/import.log | grep -Ev "$EDITOR_EXIT")"
+if [ -n "$FOUND" ]; then
   echo "SMOKE: FAIL (erreur dans le log)"
-  grep -E -m 20 "SCRIPT ERROR|SHADER ERROR|^ERROR:|Parse Error" "$LOG" out/import.log
+  echo "$FOUND" | head -n 20
   exit 1
 fi
 if [ "$CODE" -eq 124 ]; then echo "SMOKE: FAIL (délai dépassé)"; exit 1; fi

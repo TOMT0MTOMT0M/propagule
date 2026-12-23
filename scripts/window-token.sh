@@ -15,6 +15,7 @@
 #    Une image attend un nombre de trames fixe : la lenteur ne la fausse pas, le manque de mémoire si.
 #  - Les places lourdes restent au parcours, à la ronde et aux mesures de coût. Une mesure au calme
 #    passe devant tout le monde et attend que les captures en cours soient finies.
+#  - Pendant le parcours d'une ronde, rien ne démarre : ni capture, ni autre fenêtre lourde, ni mesure.
 # Les fenêtres légères (480x270 du contrôle de rive, sans affichage) ne prennent rien.
 # Une copie dans un arbre d'agent se renvoie à celle de l'arbre principal : une seule version fait foi.
 _window_token_home="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/scripts/window-token.sh"
@@ -77,7 +78,8 @@ window_token_release() {
   done
   [ -n "${WINDOW_TOKEN_BEATS:-}" ] && kill $WINDOW_TOKEN_BEATS 2>/dev/null
   [ -n "${WINDOW_TOKEN_WANTED:-}" ] && rm -f "$WINDOW_TOKEN_WANTED"
-  WINDOW_TOKEN_WANTED=""; WINDOW_TOKENS=""; WINDOW_TOKEN_IDS=""; WINDOW_TOKEN_BEATS=""
+  if [ -n "${WINDOW_TOKEN_ROUND:-}" ] && [ "$(cat "$WINDOW_TOKEN_ROUND" 2>/dev/null)" = "$$" ]; then rm -f "$WINDOW_TOKEN_ROUND"; fi
+  WINDOW_TOKEN_ROUND=""; WINDOW_TOKEN_WANTED=""; WINDOW_TOKENS=""; WINDOW_TOKEN_IDS=""; WINDOW_TOKEN_BEATS=""
   return 0
 }
 _window_token_wait() {
@@ -95,10 +97,25 @@ _window_token_announced() {
   since="$(cat "$file" 2>/dev/null)"
   [ -n "$since" ] && [ "$(($(date +%s) - since))" -lt 240 ]
 }
+# Le parcours d'une ronde passe avant tout (23/12) : tant qu'il attend ou tourne, aucune capture ni autre
+# fenêtre lourde ne démarre. `tour.sh` lancé par la ronde (TOUR_ROUND=1) pose et rafraîchit l'annonce ;
+# elle tombe à la fin du script, ou après deux minutes sans battement.
+_window_round_file() { echo "$(dirname "$(_window_token_dir 1)")/window.round"; }
+_window_round_on() {
+  [ "${TOUR_ROUND:-0}" != 1 ] && [ -n "$(find "$(_window_round_file)" -mmin -2 2>/dev/null)" ]
+}
+_window_round_start() {
+  local file; file="$(_window_round_file)"
+  echo "$$" > "$file"; WINDOW_TOKEN_ROUND="$file"
+  ( while sleep 20 && kill -0 "$$" 2>/dev/null && [ "$(cat "$file" 2>/dev/null)" = "$$" ]; do touch -c "$file" 2>/dev/null || exit; done ) >/dev/null 2>&1 &
+  WINDOW_TOKEN_BEATS="${WINDOW_TOKEN_BEATS:-} $!"
+  trap window_token_release EXIT
+}
 window_token_take() {
   local waited=0
+  [ "${TOUR_ROUND:-0}" = 1 ] && _window_round_start
   while true; do
-    if ! _window_token_announced && _window_gate "${1:-?}" "${2:-180}" "1 2"; then return 0; fi
+    if ! _window_round_on && ! _window_token_announced && _window_gate "${1:-?}" "${2:-180}" "1 2"; then return 0; fi
     _window_token_wait "$waited"; waited=$((waited + 5))
   done
 }
@@ -126,7 +143,20 @@ _window_photo_busy() {
 }
 # Contrôle de la mémoire et prise de la place d'un seul tenant : sans ce verrou, trois captures parties
 # dans la même seconde se croyaient chacune seule, et la carte a lâché le parcours de la ronde (23/12, 13 h 20).
+# Une des places $1 semble-t-elle libre ? Vu avant le verrou : ceux qui attendent ne le gardent pas pour rien.
+_window_maybe_free() {
+  local k dir until now; now="$(date +%s)"
+  for k in $1; do
+    dir="$(_window_token_dir $k)"; until=""
+    [ -d "$dir" ] || return 0
+    read -r until 2>/dev/null < "$dir/until"
+    [ -n "$until" ] && [ "$now" -gt "$until" ] && return 0
+    [ -n "$(find "$dir" -maxdepth 0 -mmin +5 2>/dev/null)" ] && return 0
+  done
+  return 1
+}
 _window_gate() {
+  _window_maybe_free "$3" || return 1
   local gate; gate="$(dirname "$(_window_token_dir 1)")/window.gate"
   [ -n "$(find "$gate" -maxdepth 0 -mmin +1 2>/dev/null)" ] && rmdir "$gate" 2>/dev/null
   mkdir "$gate" 2>/dev/null || return 1
@@ -143,9 +173,9 @@ _window_gate() {
 window_photo_take() {
   local waited=0
   while true; do
-    if ! _window_token_announced && _window_gate "${1:-?}" "${2:-180}" "photo1 photo2 photo3"; then return 0; fi
+    if ! _window_round_on && ! _window_token_announced && _window_gate "${1:-?}" "${2:-180}" "photo1 photo2 photo3"; then return 0; fi
     if [ $((waited % 60)) -lt 3 ] && [ "$waited" -ge 3 ]; then
-      echo "jeton: capture en attente depuis $waited s (places photo prises, mémoire vidéo pleine ou mesure en cours)" >&2
+      echo "jeton: capture en attente depuis $waited s (places photo prises, mémoire vidéo pleine, mesure ou parcours de ronde en cours)" >&2
     fi
     sleep 3; waited=$((waited + 3))
   done
@@ -153,6 +183,8 @@ window_photo_take() {
 # Toujours dans le même ordre (1 puis 2) : deux demandeurs ne se bloquent pas l'un l'autre.
 window_token_take_all() {
   local slot waited=0 wanted; wanted="$(_window_token_wanted)"
+  while _window_round_on; do _window_token_wait "$waited"; waited=$((waited + 5)); done
+  waited=0
   _window_token_announced || date +%s > "$wanted"
   for slot in 1 2; do
     until _window_token_try "$(_window_token_dir $slot)" "${1:-?}" "${2:-180}"; do
