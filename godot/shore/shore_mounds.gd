@@ -45,13 +45,7 @@ func _init(shore: Node) -> void:
 	_dirt.scale_amount_min = 0.5
 	_dirt.scale_amount_max = 1.4
 	add_child(_dirt)
-	var root := SphereMesh.new()
-	root.radius = 0.1
-	root.height = 0.34
-	root.radial_segments = 10
-	root.rings = 6
-	root.material = _matte(Color(0.72, 0.52, 0.30))
-	_tuber.mesh = root
+	_tuber.mesh = _tuber_mesh()
 	_tuber.hide()
 	add_child(_tuber)
 
@@ -121,14 +115,14 @@ func _process(delta: float) -> void:
 		_busy = -1
 
 
-## Il sort, se balance, puis disparaît dans la bouche.
+## Il se dégage de la terre, couché dans son trou, puis il est mangé.
 func _rise(delta: float) -> void:
 	_out -= delta
 	var t := 1.0 - _out / TUBER_SECONDS
 	var up := sin(minf(t * 2.0, 1.0) * PI * 0.5)
-	_tuber.position.y = _base + 0.45 * up
-	_tuber.rotation = Vector3(0.5, t * 4.0, 0.2)
-	_tuber.scale = Vector3.ONE * (1.0 - smoothstep(0.7, 1.0, t))
+	_tuber.position.y = _base - 0.08 + 0.15 * up
+	_tuber.rotation = Vector3(1.25 + 0.12 * sin(t * 26.0) * (1.0 - t), 0.6, 0.0)
+	_tuber.scale = Vector3.ONE * (1.0 - smoothstep(0.75, 1.0, t))
 	if _out <= 0.0:
 		_tuber.hide()
 		_dirt.emitting = false
@@ -239,6 +233,49 @@ static func _tuft_mesh() -> ArrayMesh:
 				tool.set_color(Color(0.80, 0.66, 0.86))
 				tool.set_normal(Vector3.UP)
 				tool.add_vertex(vertex)
+	var material := _matte(Color.WHITE)
+	material.vertex_color_use_as_albedo = true
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	tool.set_material(material)
+	return tool.commit()
+
+
+## Un tubercule de vingt centimètres : renflé, tordu, crevassé, la terre restée dans les creux et
+## trois radicelles au bout.
+static func _tuber_mesh() -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const SIDES := 16
+	const RINGS := 14
+	var skin := Color(0.36, 0.23, 0.13)
+	var point := func(ring: int, side: int) -> Array:
+		var t := float(ring) / RINGS
+		var turn := TAU * (side % SIDES) / SIDES
+		var lump := 0.16 * sin(turn * 2.0 + t * 7.0) + 0.10 * sin(turn * 3.0 - t * 13.0)
+		var crease := 0.07 * sin(t * 38.0 + sin(turn * 2.0))
+		var radius := 0.048 * pow(sin(PI * pow(t, 0.8)), 0.6) * (1.0 + lump + crease)
+		var bend := Vector3(0.018 * sin(t * PI * 1.4), 0.0, 0.012 * sin(t * PI * 2.2))
+		var spot := bend + Vector3(cos(turn) * radius, (t - 0.5) * 0.2, sin(turn) * radius)
+		return [spot, skin.lerp(EARTH, clampf(0.45 - lump * 2.0 - crease * 5.0, 0.0, 1.0))]
+	for ring in RINGS:
+		for side in SIDES:
+			var a: Array = point.call(ring, side)
+			var b: Array = point.call(ring + 1, side)
+			var c: Array = point.call(ring + 1, side + 1)
+			var d: Array = point.call(ring, side + 1)
+			for corner: Array in [a, c, b, a, d, c]:
+				tool.set_color(corner[1])
+				tool.add_vertex(corner[0])
+	for k in 3:
+		var turn := TAU * k / 3.0
+		var out := Vector3(cos(turn), 0.0, sin(turn))
+		var from := Vector3(0.0, 0.094, 0.0)
+		var side := Vector3(-out.z, 0.0, out.x) * 0.003
+		tool.set_color(EARTH)
+		for vertex: Vector3 in [from - side, from + side, from + out * 0.05 + Vector3.UP * 0.05]:
+			tool.add_vertex(vertex)
+	tool.index()
+	tool.generate_normals()
 	var material := _matte(Color.WHITE)
 	material.vertex_color_use_as_albedo = true
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
