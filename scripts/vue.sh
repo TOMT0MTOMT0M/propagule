@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Point de vue nommé (barreau 5) : une image de la rive en 1080p, pleine qualité, par appel.
 # Usage : bash scripts/vue.sh <vue> <sortie.png> [--site=<lieu>] [--hour=15] [--weather=clear] [--quality=2]
-# Vues : depart, pre, rive, bord, versant, travers, rocher (godot/tools/viewpoint.gd).
+# Vues : depart, pre, rive, bord, versant, travers, rocher, m2, m20, m200, ruine, gite, voute (godot/tools/viewpoint.gd).
 # Prend le jeton des fenêtres lourdes ; réglages par défaut et sauvegarde à part.
 # Rend « VUE: PASS <png> » ou « VUE: FAIL ». Journal : out/vue.log.
 set -u

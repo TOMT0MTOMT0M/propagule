@@ -3,7 +3,9 @@ extends SceneTree
 ## et une météo fixés, UNE image en pleine qualité, puis fermeture. Les mêmes points de vue
 ## servent aux paires avant/après et aux images montrées à Tom.
 ## Lancé par `scripts/vue.sh`. Arguments après `--` :
-##   `--view=depart|pre|rive|bord|versant|travers|rocher` (défaut `depart`), `--out=<png>`,
+##   `--view=depart|pre|rive|bord|versant|travers|rocher|m2|m20|m200|ruine|gite|voute`
+##   (défaut `depart`), `--out=<png>` ; plusieurs vues séparées par des virgules : `--dir=<dossier>`
+##   à la place de `--out`, une image par vue, même lieu chargé une seule fois ; `--size=1280x720`,
 ##   `--site=<lieu>` (lu par le paysage), `--hour=15`, `--weather=clear`, `--quality=2`
 ##   (1 moyen, 2 élevé, 3 ultra), `--frames=90` (images attendues avant la prise).
 ## D'après le script de prises de vue de `dir-monde` (sol étiré, 22/12/2026).
@@ -22,7 +24,8 @@ func _init() -> void:
 func _run() -> void:
 	Engine.max_fps = 60
 	root.borderless = true
-	root.size = Vector2i(1920, 1080)
+	var size: PackedStringArray = str(_options.get("size", "1920x1080")).split("x")
+	root.size = Vector2i(int(size[0]), int(size[1]))
 	var site: String = _options.get("site", "brine")
 	_land = load("res://shore/landscape_stage.gd").new()
 	root.add_child(_land)
@@ -45,15 +48,19 @@ func _run() -> void:
 	var side: Vector2 = near.down.orthogonal()
 	# Chaque vue : œil, cible, champ, corps du joueur visible.
 	var views := {
-		"depart": [_eye(start + Vector2(0.6, 0.3), 1.1), _eye(start + Vector2(1.6, -3.5), 0.0), 58.0, false],
-		"pre": [_eye(start + Vector2(3.0, 4.0), 1.6), _eye(start + Vector2(6.0, -12.0), 0.3), 58.0, true],
-		"rive": [
+		"depart":
+		[_eye(start + Vector2(0.6, 0.3), 1.1), _eye(start + Vector2(1.6, -3.5), 0.0), 58.0, false],
+		"pre":
+		[_eye(start + Vector2(3.0, 4.0), 1.6), _eye(start + Vector2(6.0, -12.0), 0.3), 58.0, true],
+		"rive":
+		[
 			_eye(Vector2(ground.river_x(1.0) + ground.river_half(1.0) + 2.2, 1.0), 1.0),
 			_eye(Vector2(ground.river_x(-2.5) + ground.river_half(-2.5) + 0.1, -2.5), 0.0),
 			58.0,
 			false,
 		],
-		"bord": [
+		"bord":
+		[
 			_eye(Vector2(ground.river_x(1.0) + ground.river_half(1.0) + 0.9, 1.0), 0.55),
 			_eye(Vector2(ground.river_x(-0.2) + ground.river_half(-0.2) + 0.2, -0.2), 0.0),
 			58.0,
@@ -61,14 +68,62 @@ func _run() -> void:
 		],
 		"versant": _slope_view(near, 3.0, 1.2),
 		"travers": [_eye(near.at + side * 3.0, 1.0), _eye(near.at - side * 2.0, 0.0), 58.0, false],
-		"rocher": [_eye(start + Vector2(3.5, 5.5), 2.4), _eye(start + Vector2(-4.5, -14.0), 0.2), 62.0, false],
+		"rocher":
+		[
+			_eye(start + Vector2(3.5, 5.5), 2.4),
+			_eye(start + Vector2(-4.5, -14.0), 0.2),
+			62.0,
+			false
+		],
 	}
-	var wanted: String = _options.get("view", "depart")
-	if not views.has(wanted):
-		push_error("viewpoint: unknown view '%s' (known: %s)" % [wanted, ", ".join(views.keys())])
-		quit(1)
-		return
-	var view: Array = views[wanted]
+	# Planche des textures : le regard se pose à 2 m, 20 m et 200 m, toujours au même endroit.
+	views["m2"] = _look_at_distance(start + Vector2(0.4, 0.0), Vector2(0.35, -1.0), 2.0, 1.1, 50.0)
+	views["m20"] = _look_at_distance(
+		start + Vector2(0.4, 0.0), Vector2(0.35, -1.0), 20.0, 1.8, 50.0
+	)
+	views["m200"] = _look_at_distance(
+		start + Vector2(0.4, 0.0), Vector2(0.1, -1.0), 200.0, 7.0, 50.0
+	)
+	var wanted: PackedStringArray = str(_options.get("view", "depart")).split(",", false)
+	if "ruine" in wanted:
+		var ruin: Vector3 = _land._remains.ruin_spot
+		var spot := Vector2(ruin.x, ruin.z)
+		views["ruine"] = [
+			_eye(spot + Vector2(0.2, 3.6), 1.3), _eye(spot + Vector2(1.6, -2.0), 0.7), 58.0, false
+		]
+	if "gite" in wanted or "voute" in wanted:
+		var den: Node3D = load("res://shore/den.gd").new()
+		_land.add_child(den)
+		den.build(_land)
+		den.daylight(0.0)
+		var out_way := Vector3(den.mouth.x, 0.0, den.mouth.y)
+		var at: Vector3 = den.position
+		views["gite"] = [
+			at + out_way * 1.5 + Vector3.UP * 0.8,
+			at - out_way * 1.5 + Vector3.UP * 0.85,
+			75.0,
+			false
+		]
+		views["voute"] = [
+			at + out_way * 0.6 + Vector3.UP * 0.5,
+			at - out_way * 0.9 + Vector3.UP * 1.9,
+			75.0,
+			false
+		]
+	for one in wanted:
+		if not views.has(one):
+			push_error("viewpoint: unknown view '%s' (known: %s)" % [one, ", ".join(views.keys())])
+			quit(1)
+			return
+	for one in wanted:
+		var out: String = _options.get("out", "")
+		if _options.has("dir"):
+			out = "%s/%s-%s.png" % [_options["dir"], site, one]
+		await _take(one, views[one], out)
+	quit()
+
+
+func _take(wanted: String, view: Array, out: String) -> void:
 	_land.walker._body.visible = view[3]
 	var camera: Camera3D = _land.walker.camera
 	camera.global_transform = Transform3D(Basis.IDENTITY, view[0]).looking_at(view[1])
@@ -77,14 +132,29 @@ func _run() -> void:
 	for i in int(_options.get("frames", "90")):
 		await process_frame
 	await RenderingServer.frame_post_draw
-	var out: String = _options.get("out", "")
 	DirAccess.make_dir_recursive_absolute(out.get_base_dir())
 	var code := root.get_texture().get_image().save_png(out)
-	print("VIEW: %s site %s hour %s weather %s quality %s -> %s (%s)" % [
-		wanted, site, _options.get("hour", "15"), _options.get("weather", "clear"),
-		_options.get("quality", "2"), out, "saved" if code == OK else "error %d" % code,
-	])
-	quit()
+	print(
+		(
+			"VIEW: %s site %s hour %s weather %s quality %s -> %s (%s)"
+			% [
+				wanted,
+				_options.get("site", "brine"),
+				_options.get("hour", "15"),
+				_options.get("weather", "clear"),
+				_options.get("quality", "2"),
+				out,
+				"saved" if code == OK else "error %d" % code,
+			]
+		)
+	)
+
+
+## Œil à `up` m du sol, regard posé sur le sol à `reach` m de l'œil (distance vraie, pas au sol).
+func _look_at_distance(from: Vector2, way: Vector2, reach: float, up: float, fov: float) -> Array:
+	var eye := _eye(from, up)
+	var target := _eye(from + way.normalized() * sqrt(maxf(reach * reach - up * up, 0.01)), 0.0)
+	return [eye, target, fov, false]
 
 
 func _steepest(from: Vector2, reach: float, limit: float) -> Dictionary:
