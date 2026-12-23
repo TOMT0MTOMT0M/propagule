@@ -6,7 +6,8 @@
 use super::legs::{ankle, ball, lying, REACH_FOLD};
 use super::math::*;
 use super::{BodyPlan, Motion, Rig};
-use fast_surface_nets::glam::{Vec2, Vec3};
+use fast_surface_nets::glam::{Mat3, Vec2, Vec3};
+use std::sync::Arc;
 
 /// Pli de chaque vertèbre libre devant les pattes avant, puis tangage du tronc, en radians.
 const REACH_SPINE: f64 = 0.40;
@@ -27,6 +28,35 @@ const NECK_FOLD: f64 = 0.70;
 const NECK_SLACK: f64 = 0.04;
 /// Écart toléré à une limite du tronc, en mètres.
 const LOOSE: f64 = 0.000_01;
+/// Pattes avant écartées avant de descendre : distance à plat du pied à l'épaule descendue, en part
+/// de cuisse + jambe, et sens depuis l'avant, en radians.
+const SPREAD_FAR: f64 = 0.55;
+const SPREAD_OUT: f64 = 0.95;
+/// Patte écartée la plus pliée, en part de cuisse + jambe.
+const SPREAD_FOLD: f64 = 0.32;
+/// Un corps écarte ses pattes si, serrées, ses métapodes devaient se coucher de plus que cette part.
+const SPREAD_NEED: f64 = 0.5;
+/// Descente de plus qu'il gagne alors, en part de cou + tête.
+const SPREAD_DEEPER: f64 = 0.25;
+/// Report de côté du tronc entre ses pattes écartées, en hauteurs de hanche, au plus.
+const SPREAD_ASIDE: f64 = 0.08;
+/// Écart de la cible, en hauteurs de hanche, qui fait choisir d'autres appuis.
+const SPREAD_ANEW: f64 = 0.15;
+/// Organes autour de la bouche, ouverts : angle depuis l'axe de la tête, en radians, et part gardée
+/// de leur azimut, compté depuis le dessus (ceux du dessous passent sur les côtés).
+const CROWN_BACK: f64 = 2.25;
+const CROWN_ROUND: f64 = 0.60;
+/// Un organe dont l'os s'écarte de l'axe de la tête de moins que cet angle cache la bouche.
+const CROWN_HIDES: f64 = 1.40;
+/// Retard du dernier organe sur le premier, en part du geste ; durées d'ouverture et de fermeture,
+/// en secondes.
+const CROWN_LAG: f64 = 0.45;
+const CROWN_OPEN: f64 = 0.50;
+const CROWN_CLOSE: f64 = 1.30;
+/// Vide gardé sous un organe ouvert, en hauteurs de hanche : le sol n'est connu que sous les pieds.
+const CROWN_CLEAR: f64 = 0.20;
+/// Relief au plus que la cible fait supposer devant les pieds, en hauteurs de hanche.
+const CROWN_HILL: f64 = 0.35;
 
 /// Où la bouche doit aller.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -39,6 +69,19 @@ pub struct Reach {
     pub target: Option<Vec3>,
     /// De 0, pose ordinaire, à 1, la bouche sur la cible.
     pub weight: f64,
+    /// Prépare la descente : un corps haut perché écarte ses pattes avant, une à la fois.
+    pub brace: bool,
+    /// Pas que le repas impose au corps sans changer son cap, en m/s (x, z du monde).
+    pub step: Vec2,
+}
+
+/// Un organe porté autour de la bouche, qui s'ouvre pour la prise.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Petal {
+    pub bone: usize,
+    /// Sens de l'os ouvert, au repos du corps ; rang dans le geste, de 0 à 1.
+    open: Vec3,
+    rank: f64,
 }
 
 /// Une patte posée : hanche, cheville, place la plus basse de celle-ci, longueurs permises.
@@ -279,8 +322,12 @@ impl Rig {
     /// Donne à la bouche sa cible, jusqu'au prochain appel. À poids nul ou sans cible, la pose est
     /// l'ordinaire.
     pub fn reach(&mut self, reach: Reach) {
+        let bone = reach.bone.filter(|&i| i < self.plan.bones.len());
+        if (self.reach.rest, self.reach.bone) != (reach.rest, bone) {
+            self.crown = crown(&self.plan, bone);
+        }
         self.reach = Reach {
-            bone: reach.bone.filter(|&i| i < self.plan.bones.len()),
+            bone,
             target: reach.target.filter(|to| to.is_finite()),
             // Un poids non fini ne tire pas.
             weight: if reach.weight > 0.0 {
@@ -288,8 +335,58 @@ impl Rig {
             } else {
                 0.0
             },
+            step: if reach.step.is_finite() {
+                reach.step
+            } else {
+                Vec2::ZERO
+            },
             ..reach
         };
+    }
+
+    /// Vrai quand le corps est prêt à descendre la bouche : ses pattes avant sont écartées, ou
+    /// n'ont pas à l'être.
+    pub fn braced(&self) -> bool {
+        self.braced_for.is_some() && !self.spreading()
+    }
+
+    /// Une patte avant doit encore gagner sa place écartée.
+    fn spreading(&self) -> bool {
+        let busy = |f: &super::Foot| f.spread.is_some() && !(f.planted && f.rested);
+        self.feet.iter().any(busy)
+    }
+
+    /// Où irait la bouche pour cette cible, à poids 1, sans que rien ne bouge. Un corps haut perché
+    /// est compté pattes avant écartées.
+    pub fn foresee(&mut self, motion: &Motion, target: Vec3) -> Vec3 {
+        let plan = Arc::clone(&self.plan);
+        let kept = (self.pose.clone(), self.turned.clone());
+        if !self.idle.0.is_empty() {
+            self.pose.clone_from(&self.idle.0);
+            self.turned.clone_from(&self.idle.1);
+        }
+        let (mut grasp, mut bow) = self.solved(&plan, motion, target);
+        let mut shift = Vec3::ZERO;
+        if self.gait.sprawled() || self.straddles(&plan, &grasp) {
+            // Pattes écartées, le corps se porte de côté au-dessus de sa cible ([`Self::aside`]) : autant la
+            // rapprocher de lui.
+            let now: f64 = self.supports.iter().map(|s| s.sway).sum();
+            let aside = self.aside(&plan, motion, target) - now / self.supports.len() as f64;
+            shift = grasp.side * aside as f32;
+            (grasp, bow) = self.solved(&plan, motion, target - shift);
+        }
+        self.bow(&plan, &grasp, bow, 1.0);
+        let at = self.mouth().0 + shift;
+        (self.pose, self.turned) = kept;
+        at
+    }
+
+    /// Vrai si ce corps écarterait ses pattes avant pour cette cible : `foresee` est alors moins sûr,
+    /// la pose écartée n'étant pas encore prise.
+    pub fn would_spread(&mut self, motion: &Motion, target: Vec3) -> bool {
+        let plan = Arc::clone(&self.plan);
+        let grasp = self.solved(&plan, motion, target).0;
+        self.straddles(&plan, &grasp)
     }
 
     /// Où est la bouche dans la dernière pose, et ce qui la sépare de sa cible (infini sans
@@ -307,24 +404,147 @@ impl Rig {
     /// cou, vertèbres libres devant les pattes avant, tangage du tronc autour de l'arrière-train
     /// (la ceinture avant s'abaisse, ses pattes plient), descente du tronc entier si la bouche
     /// reste trop haut perchée.
-    pub(super) fn reach_mouth(&mut self, plan: &BodyPlan, motion: &Motion) {
+    pub(super) fn reach_mouth(&mut self, plan: &BodyPlan, motion: &Motion, delta: f64) {
         self.crouch = 0.0;
+        self.knees_up = 0.0;
+        self.brace(plan, motion, delta);
         let weight = self.reach.weight;
-        let Some(target) = self.reach.target.filter(|_| weight > 0.0) else {
+        let target = self.reach.target.filter(|_| weight > 0.0);
+        self.flare = if target.is_some() {
+            move_toward(self.flare, 1.0, delta / CROWN_OPEN)
+        } else {
+            move_toward(self.flare, 0.0, delta / CROWN_CLOSE)
+        };
+        let Some(target) = target else {
+            self.idle.0.clear();
             return;
         };
+        self.idle.0.clone_from(&self.pose);
+        self.idle.1.clone_from(&self.turned);
         let mut grasp = self.grasp(plan, motion, target);
+        let bow = self.solve(plan, &mut grasp);
+        if !self.flying {
+            self.crouch = grasp.laid * (weight * 5.0).min(1.0);
+            self.knees_up = grasp.laid * weight;
+        }
+        self.bow(plan, &grasp, bow, weight);
+    }
+
+    /// Pattes avant d'un corps haut perché : écartées et avancées une à une avant la descente,
+    /// ramenées après. Le tronc fléchit tant qu'un pied doit gagner sa place.
+    fn brace(&mut self, plan: &BodyPlan, motion: &Motion, delta: f64) {
+        let standing = !self.flying && self.moving == 0.0;
+        let goal = self.reach.target.filter(|_| self.reach.brace && standing);
+        let same = match (goal, self.braced_for) {
+            (Some(now), Some(before)) => {
+                self.reach.weight > 0.0 || distance(now, before) < SPREAD_ANEW * plan.hip_height
+            }
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            self.braced_for = goal;
+            let had = self.feet.iter().any(|foot| foot.spread.is_some());
+            for foot in &mut self.feet {
+                foot.spread = None;
+            }
+            let has = goal.is_some_and(|goal| self.spread(plan, motion, goal));
+            if had || has {
+                // Les pattes sont libérées, comme si le corps avait bougé.
+                self.still_at.0 = [f32::INFINITY; 2];
+                for foot in &mut self.feet {
+                    foot.rested = false;
+                }
+            }
+        }
+        let down = if self.spreading() { 1.0 } else { 0.0 };
+        let pace = 2.2 / plan.hip_height.sqrt();
+        self.squat = move_toward(self.squat, down, delta * pace);
+        for foot in &mut self.feet {
+            let open = if foot.spread.is_some() { 1.0 } else { 0.0 };
+            foot.open = lerp(foot.open, open, ease(6.0, delta));
+        }
+        let wide = self.gait.sprawled() || self.feet.iter().any(|foot| foot.spread.is_some());
+        let over = if self.braced_for.is_some() && wide {
+            1.0
+        } else {
+            0.0
+        };
+        self.over = lerp(self.over, over, ease(6.0, delta));
+    }
+
+    /// Vrai si cette prise demande d'écarter les pattes avant.
+    fn straddles(&self, plan: &BodyPlan, grasp: &Grasp) -> bool {
+        grasp.laid > SPREAD_NEED && plan.girdles.len() > 1 && !self.gait.sprawled()
+    }
+
+    /// Ce que le tronc se porte de côté, entre ses pattes écartées, pour être au-dessus de sa cible.
+    pub(super) fn aside(&self, plan: &BodyPlan, motion: &Motion, target: Vec3) -> f64 {
+        let [x, z] = motion.position;
+        let off = (target - Vec3::new(x, 0.0, z)).dot(about_up(motion.heading).x_axis);
+        let most = SPREAD_ASIDE * plan.hip_height;
+        clamp(f64::from(off), -most, most)
+    }
+
+    /// Choisit où poser les pattes avant sous le tronc qui sera descendu vers `goal`. Faux si le
+    /// corps n'en a pas besoin.
+    fn spread(&mut self, plan: &BodyPlan, motion: &Motion, goal: Vec3) -> bool {
+        let (grasp, bow) = self.solved(plan, motion, goal);
+        if !self.straddles(plan, &grasp) {
+            return false;
+        }
+        let [x, z] = motion.position;
+        let back = about_up(-motion.heading);
+        for &i in &plan.girdles[plan.girdles.len() - 1].legs {
+            let leg = &plan.legs[i];
+            if leg.metapod.is_none() {
+                continue;
+            }
+            let foot = self.feet[i];
+            let hip = grasp.bowed(bow, self.hip(plan, leg, &foot), 0);
+            let whole = plan.bones[leg.upper].length + plan.bones[leg.lower].length;
+            let out = vec3(SPREAD_OUT.sin() * leg.side, 0.0, SPREAD_OUT.cos());
+            let reach = (SPREAD_FAR * whole) as f32;
+            let spot = back * (hip - Vec3::new(x, 0.0, z)) + out * reach;
+            // Depuis l'axe du corps, pas depuis le côté où il se repose.
+            let socket = f64::from(plan.bones[leg.upper].head.x) + leg.widen * leg.side;
+            let wide = socket as f32 + out.x * reach;
+            self.feet[i].spread = Some(Vec2::new(wide, spot.z));
+        }
+        true
+    }
+
+    /// Tronc qui porte la bouche vers `target`. Si le corps est haut perché et ses pattes avant
+    /// encore à leur place, il est résolu comme si elles étaient écartées.
+    fn solved<'a>(
+        &mut self,
+        plan: &'a BodyPlan,
+        motion: &Motion,
+        target: Vec3,
+    ) -> (Grasp<'a>, Bow) {
+        let mut grasp = self.grasp(plan, motion, target);
+        let mut bow = self.solve(plan, &mut grasp);
+        if self.straddles(plan, &grasp) {
+            let front = plan.girdles.len() - 1;
+            let mut free = self.grasp(plan, motion, target);
+            free.stances.retain(|s| plan.legs[s.leg].girdle < front);
+            bow = self.solve(plan, &mut free);
+            grasp = free;
+        }
+        (grasp, bow)
+    }
+
+    fn solve(&self, plan: &BodyPlan, grasp: &mut Grasp) -> Bow {
         let mut bow = Bow([0.0; 3]);
         if !grasp.free.is_empty() {
             bow = grasp.give(bow, [REACH_SPINE, 0.0, 0.0]);
         }
         if !self.flying {
             bow = grasp.give(bow, [0.0, REACH_PITCH, 0.0]);
-            let high = self.perched(plan, &mut grasp, bow);
+            let high = self.perched(plan, grasp, bow);
             bow = grasp.give(bow, [0.0, 0.0, high]);
-            self.crouch = grasp.laid * (weight * 5.0).min(1.0);
         }
-        self.bow(plan, &grasp, bow, weight);
+        bow
     }
 
     /// De combien le tronc peut descendre pour une bouche trop haut perchée ; 0 si un pas en avant
@@ -332,17 +552,24 @@ impl Rig {
     fn perched(&self, plan: &BodyPlan, grasp: &mut Grasp, bow: Bow) -> f64 {
         let reach = grasp.tip.as_ref().map_or(0.0, |tip| tip.size + tip.long);
         let high = f64::from(grasp.root(bow).y) - f64::from(grasp.goal.y) - 0.9 * reach;
-        let high = clamp(high, 0.0, REACH_DROP * plan.hip_height);
+        let mut high = clamp(high, 0.0, REACH_DROP * plan.hip_height);
         grasp.laid = smoothstep(0.0, 0.1 * plan.hip_height, high);
         if grasp.laid > 0.0 {
             for stance in &mut grasp.stances {
                 let leg = &plan.legs[stance.leg];
+                if self.feet[stance.leg].spread.is_some() {
+                    continue;
+                }
                 let ball = ball(plan, leg, &self.feet[stance.leg]);
                 let up = stance.ankle - ball;
                 if let Some(low) = lying(plan, leg, up, self.turned[leg.trunk]) {
                     stance.low = ball + slerp(up, low, grasp.laid);
                 }
             }
+        }
+        if self.straddles(plan, grasp) {
+            // Entre des pattes écartées, il descend assez pour une bouche qui n'est pas à l'aplomb.
+            high += SPREAD_DEEPER * reach * smoothstep(SPREAD_NEED, 1.0, grasp.laid);
         }
         high
     }
@@ -447,21 +674,21 @@ impl Rig {
             let ankle = ankle(plan, leg, &foot, hip, ball(plan, leg, &foot));
             let whole = plan.bones[leg.upper].length + plan.bones[leg.lower].length;
             let now = distance(hip, ankle);
+            // Un genou levé au-dessus de l'épaule laisse la patte se plier davantage.
+            let fold = if foot.spread.is_some() {
+                SPREAD_FOLD
+            } else {
+                REACH_FOLD
+            };
             grasp.stances.push(Stance {
                 leg: i,
                 hip,
                 ankle,
                 low: ankle,
-                span: [(whole * REACH_FOLD).min(now), (whole * 0.965).max(now)],
+                span: [(whole * fold).min(now), (whole * 0.965).max(now)],
             });
         }
-        let front = &plan.girdles[plan.girdles.len() - 1];
-        let mut up = Vec3::ZERO;
-        for &k in &front.legs {
-            up += self.feet[k].normal;
-            grasp.floor_at += self.feet[k].spot / front.legs.len() as f32;
-        }
-        grasp.floor_up = unit(up);
+        (grasp.floor_at, grasp.floor_up) = self.front_floor(plan);
         grasp.floor_at.y = self.supports[self.supports.len() - 1].ground as f32;
         for (k, &i) in plan.trunk.iter().enumerate() {
             let bone = &plan.bones[i];
@@ -505,6 +732,51 @@ impl Rig {
         self.hang(plan, plan.head);
     }
 
+    /// Sens d'un organe porté quand il s'ouvre autour de la bouche : `arm` est l'os rigide et `base`
+    /// tourne du repos au monde. Aucun : l'os n'est pas de ceux qui s'ouvrent, ou reste fermé.
+    pub(super) fn flared(&self, i: usize, base: Mat3, arm: Vec3) -> Option<Vec3> {
+        if self.flare <= 0.0 {
+            return None;
+        }
+        let petal = self.crown.iter().find(|petal| petal.bone == i)?;
+        let along = self.flare * (1.0 + CROWN_LAG) - CROWN_LAG * petal.rank;
+        let turn = smoothstep(0.0, 1.0, along);
+        Some(slerp(unit(arm), unit(base * petal.open), turn))
+    }
+
+    /// `way`, sens d'un os porté parti de `from`, relevé s'il entrait dans le sol des pieds avant.
+    pub(super) fn off_the_floor(&self, plan: &BodyPlan, i: usize, from: Vec3, way: Vec3) -> Vec3 {
+        let bone = &plan.bones[i];
+        let (mut under, up) = self.front_floor(plan);
+        under.y = self.supports[self.supports.len() - 1].ground as f32;
+        let clear = bone.radius_tail + CROWN_CLEAR * plan.hip_height;
+        // Une cible plus haute que ce sol dit qu'il monte devant les pieds.
+        let hill = self.reach.target.map_or(0.0, |to| {
+            f64::from((to - under).dot(up)) - CROWN_CLEAR * plan.hip_height
+        });
+        let hill = clamp(hill, 0.0, CROWN_HILL * plan.hip_height);
+        let high = f64::from((from - under).dot(up)) - hill;
+        let least = clamp((clear - high) / bone.length, -1.0, 0.95);
+        let rise = f64::from(way.dot(up));
+        if rise >= least {
+            return way;
+        }
+        let level = unit(way - up * rise as f32);
+        let raised = level * (1.0 - least * least).sqrt() as f32 + up * least as f32;
+        slerp(way, raised, (self.flare * 6.0).min(1.0))
+    }
+
+    /// Milieu des pieds avant, et normale de leur sol.
+    fn front_floor(&self, plan: &BodyPlan) -> (Vec3, Vec3) {
+        let front = &plan.girdles[plan.girdles.len() - 1];
+        let (mut at, mut up) = (Vec3::ZERO, Vec3::ZERO);
+        for &k in &front.legs {
+            up += self.feet[k].normal;
+            at += self.feet[k].spot / front.legs.len() as f32;
+        }
+        (at, unit(up))
+    }
+
     /// Raccroche un os de l'axe à celui qui le porte, sans changer son assiette.
     fn hang(&mut self, plan: &BodyPlan, i: usize) {
         let bone = &plan.bones[i];
@@ -513,6 +785,32 @@ impl Rig {
             self.place(plan, i, self.turned[i], at);
         }
     }
+}
+
+/// Les organes portés par la tête (ou l'os de la bouche) qui passent devant la bouche, et comment
+/// chacun s'ouvre : relevé, rabattu vers l'arrière, en couronne.
+fn crown(plan: &BodyPlan, mouth: Option<usize>) -> Vec<Petal> {
+    let head = &plan.bones[mouth.unwrap_or(plan.head)];
+    let axis = unit(head.tail - head.head);
+    let above = unit(Vec3::Y - axis * axis.y);
+    let side = above.cross(axis);
+    let hides = |&&i: &&usize| {
+        let bone = &plan.bones[i];
+        let held = bone.parent == Some(plan.head) || bone.parent == mouth;
+        held && plan.mast != Some(i) && angle_between(bone.direction, axis) < CROWN_HIDES
+    };
+    let petals = plan.carried.iter().filter(hides).map(|&i| {
+        let way = plan.bones[i].direction;
+        let round = f64::from(way.dot(side)).atan2(f64::from(way.dot(above)));
+        let turn = round * CROWN_ROUND;
+        let out = above * turn.cos() as f32 + side * turn.sin() as f32;
+        Petal {
+            bone: i,
+            open: axis * CROWN_BACK.cos() as f32 + out * CROWN_BACK.sin() as f32,
+            rank: round.abs() / std::f64::consts::PI,
+        }
+    });
+    petals.collect()
 }
 
 /// Sens de chaque os du cou, du garrot `root` à la nuque : un arc régulier, bombé vers le haut,

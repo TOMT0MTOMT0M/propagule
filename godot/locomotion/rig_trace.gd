@@ -12,7 +12,8 @@ extends RefCounted
 ##   K  chairs : nombre d'os, puis par os `square`, `thick`, `taper`, axe au repos (6 valeurs)
 ##   Z  pose remise à zéro (`setup` ou `move_to`) : même contenu que M, pas de temps nul
 ##   M  début d'image : pas de temps, mouvement dans l'ordre de `MOTION`, cible du regard (xyz),
-##      bouche : place au repos (xyz), os (-1 : la tête), cible (xyz), poids
+##      bouche : place au repos (xyz), os (-1 : la tête), cible (xyz), poids, écarte les pattes
+##      avant (0 ou 1), pas du repas (x, z, m/s)
 ##   C  rayon au sol : départ, arrivée, touché (0 ou 1), point, normale (13 valeurs)
 ##   W  tirage du regard : pause, coup d'œil x, y (3 valeurs)
 ##   S  fin d'image : par os, pose rendue (origine, puis base x, y, z), 12 valeurs

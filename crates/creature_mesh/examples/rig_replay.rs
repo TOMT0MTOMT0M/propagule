@@ -4,7 +4,7 @@
 //! Sort en erreur si un os s'écarte de plus d'un millimètre ou d'un demi-degré.
 
 use creature_core::{decode, Capabilities};
-use creature_mesh::glam::{Mat3, Vec3};
+use creature_mesh::glam::{Mat3, Vec2, Vec3};
 use creature_mesh::rig::{
     Ability, Air, BodyPlan, Capsule, Flesh, Frame, Glance, Motion, Reach, Rig,
 };
@@ -103,6 +103,11 @@ fn reach(v: &[f64]) -> Reach {
         bone: usize::try_from(v[35] as i64).ok(),
         target: target.is_finite().then_some(target),
         weight: v[39],
+        // Absents des traces d'avant l'écartement des pattes.
+        brace: v.get(40).is_some_and(|&on| on != 0.0),
+        step: v
+            .get(41..43)
+            .map_or(Vec2::ZERO, |s| Vec2::new(s[0] as f32, s[1] as f32)),
     }
 }
 

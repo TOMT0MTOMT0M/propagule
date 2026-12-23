@@ -256,6 +256,7 @@ fn bite(rig: &Rig, motion: &Motion, ahead: f32, weight: f64) -> Reach {
         bone: None,
         target: Some(Vec3::new(at.x, 0.0, at.z + ahead)),
         weight,
+        ..Reach::default()
     }
 }
 
@@ -423,6 +424,7 @@ fn drawn_bodies_reach_without_losing_a_bone() {
             bone: Some(bone),
             target: Some(Vec3::new(0.3, 0.1, 2.0)),
             weight: 1.0,
+            ..Reach::default()
         });
         outing(&mut rig, |rig, _| {
             assert!(rig.pose().iter().all(Frame::is_finite), "seed {seed}");
@@ -473,4 +475,95 @@ fn feet_never_reach_the_water_under_a_steep_hill() {
             }
         }
     }
+}
+
+/// Angle au-dessus du sol, en degrés, de l'os qui va de `from` à `to`.
+fn slope(from: Vec3, to: Vec3) -> f64 {
+    let drop = f64::from((from.y - to.y).abs());
+    drop.atan2(math::flat_length(to - from)).to_degrees()
+}
+
+/// Boire au ras du sol, pour un corps haut sur pattes : deux vrais pas avant d'écarter les pattes
+/// avant, puis la descente, pieds immobiles et genoux hauts ; deux pas encore pour les ramener.
+#[test]
+fn a_tall_body_spreads_its_front_legs_before_it_drinks() {
+    let recipe = &samples()[5];
+    let (mut rig, mut motion) = settled(recipe);
+    let hip_height = rig.plan().hip_height;
+    let mut reach = bite(&rig, &motion, 0.0, 0.0);
+    reach.target = Some(Vec3::new(0.0, 0.025, 0.22));
+    let mut heard = [0; 2];
+    for image in 0..720 {
+        let t = f64::from(image) * STEP;
+        let ramp = |from: f64, to: f64| math::smoothstep(from, to, t);
+        reach.brace = t < 9.0;
+        reach.weight = ramp(3.0, 4.4) * (1.0 - ramp(6.5, 7.8));
+        rig.reach(reach);
+        let before = rig.feet().to_vec();
+        go(&mut rig, &mut motion, 0.0, 1, |_| {});
+        heard[usize::from(t > 5.0)] += rig.footfalls().len();
+        for (now, was) in rig.feet().iter().zip(&before) {
+            assert!(!(now.planted && was.planted) || now.spot == was.spot);
+        }
+        assert!(rig.feet().iter().filter(|foot| !foot.planted).count() < 2);
+        if reach.weight == 0.0 {
+            continue;
+        }
+        assert!(rig.braced() && rig.footfalls().is_empty());
+        for leg in rig.plan().legs.iter().filter(|leg| leg.girdle == 1) {
+            let joint = |i: usize| rig.pose()[i].origin;
+            let ankle = joint(leg.metapod.unwrap());
+            let (hip, knee, paw) = (joint(leg.upper), joint(leg.lower), joint(leg.paw));
+            assert!(
+                f64::from(knee.y) > 0.25 * hip_height,
+                "{t}: knee at {}",
+                knee.y
+            );
+            assert!(slope(knee, ankle) > 35.0 && slope(ankle, paw) > 35.0, "{t}");
+            if reach.weight == 1.0 {
+                // En chemin, la cuisse passe forcément par l'horizontale : le genou finit au-dessus
+                // de l'épaule.
+                assert!(knee.y > hip.y && slope(hip, knee) > 35.0, "{t}");
+                assert!(rig.mouth().1 < 0.03, "{t}: {} m", rig.mouth().1);
+            }
+        }
+    }
+    assert_eq!(heard, [2, 2]);
+}
+
+/// Les organes autour de la bouche s'ouvrent pour la prise : aucun entre elle et qui la regarde de
+/// trois quarts avant, aucun sous le sol ; puis ils reviennent à leur place.
+#[test]
+fn the_crown_opens_around_the_mouth() {
+    let (mut rig, mut motion) = settled(&samples()[4]);
+    let petals: Vec<usize> = rig.plan().carried[..10].to_vec();
+    for image in 0..480 {
+        let t = f64::from(image) * STEP;
+        let ramp = |from: f64, to: f64| math::smoothstep(from, to, t);
+        let weight = ramp(0.0, 0.8) * (1.0 - ramp(3.0, 4.0));
+        rig.reach(bite(&rig, &motion, -0.15, weight));
+        go(&mut rig, &mut motion, 0.0, 1, |_| {});
+        let mouth = rig.mouth().0;
+        for &i in &petals {
+            let bone = &rig.plan().bones[i];
+            let from = rig.pose()[i].origin;
+            let arm = rig.pose()[i].basis.y_axis * bone.length as f32;
+            let low = f64::from((from + arm).y) - bone.radius_tail;
+            assert!(weight == 0.0 || low > 0.0, "{t}: ray {i} at {low}");
+            if weight < 1.0 {
+                continue;
+            }
+            for side in [-0.55, 0.55] {
+                let sight = math::about_up(side) * math::about_side(-0.4) * Vec3::Z;
+                for step in 0..400 {
+                    let (seen, along) = (step / 20, 2 + step % 20);
+                    let seen = mouth + sight * (0.03 * seen as f32);
+                    let off = math::distance(seen, from + arm * (along as f32 / 21.0));
+                    assert!(off > 0.08, "{t}: ray {i} hides the mouth, {off} m");
+                }
+            }
+        }
+    }
+    assert_eq!(rig.crown.len(), petals.len());
+    assert_eq!(rig.flare, 0.0);
 }

@@ -16,6 +16,9 @@ const FOLD: f64 = 0.58;
 /// hauteur de cheville gardée par un métapode couché, en part de sa longueur.
 pub(super) const REACH_FOLD: f64 = 0.42;
 const REACH_LAID: f64 = 0.25;
+/// Force qui lève le genou d'une patte écartée sous un tronc descendu ; 1 : autant que sa charnière.
+const KNEE_RAISE: f64 = 2.5;
+const KNEE_DROP: f64 = 0.8;
 /// Instant du pas où le genou est le plus plié.
 const PEAK_AT: f64 = 0.42;
 
@@ -230,7 +233,7 @@ impl Rig {
         };
         let (a, b) = (plan.bones[leg.upper].length, lower.length);
         let mut ankle = ankle(plan, leg, &foot, hip, ball);
-        if self.crouch > 0.0 && foot.planted {
+        if self.crouch > 0.0 && foot.planted && foot.spread.is_none() {
             ankle = self.crouched(plan, leg, [hip, ankle, ball], base);
         }
         if stepping && foot.brief == 0.0 {
@@ -259,7 +262,10 @@ impl Rig {
         self.feet[i] = foot;
         let line = limb.line;
         let across = |way: Vec3| unit(way - line * way.dot(line));
-        let pole = across(base * leg.pole);
+        // Tronc descendu entre des pattes écartées : le genou monte à mesure que la patte se couche.
+        // Debout, il se tient bas et la cuisse reste droite.
+        let up = foot.open * lerp(-KNEE_DROP, KNEE_RAISE, self.knees_up);
+        let pole = across(base * leg.pole + vec3(0.0, up, 0.0));
         let reached = hip + line * limb.span as f32;
         // Le genou ou le coude tourne autour de la ligne hanche-cheville, vers l'extérieur, juste
         // ce qu'il faut pour que le membre reste hors du tronc. Longueurs et appui inchangés.

@@ -88,7 +88,7 @@ Temps de la pose dans le rejeu, version optimisée : 6 à 12 µs par image, 21 �
 
 ## Bouche (spec 015, lot 3 ; 23/12/2026)
 
-`rig.gd`, section « Bouche », et `mouth.rs`. Calculée après la tête et avant les pattes, sans mémoire ni ressort : la prise est résolue pour le poids 1, puis chaque os y va d'une part égale au poids. À poids 0 ou sans cible, la pose est celle d'avant, au bit près.
+`rig.gd`, section « Bouche », et `mouth.rs`. Calculée après la tête et avant les pattes, sans mémoire ni ressort (sauf les appuis et la couronne, plus bas) : la prise est résolue pour le poids 1, puis chaque os y va d'une part égale au poids. À poids 0 ou sans cible, la pose est celle d'avant, au bit près.
 
 Chaque étape ne prend que ce que la précédente n'a pas pu :
 
@@ -115,9 +115,31 @@ Le tronc s'arrête quand une patte posée serait trop pliée ou trop tendue, ou 
 
 **Limite principale** : une bouche qui descend revient vers l'épaule. Au sol plat, un point droit sous la bouche au repos est hors de portée des sept corps du banc (6 à 18 cm d'écart) ; la zone atteinte est 5 à 40 cm plus près du corps. L'écart rendu dit ce que le corps doit avancer, ou reculer si la cible est sous lui.
 
+### Pattes écartées, couronne, pas du repas
+
+- `brace` : le corps se prépare. Si la prise coucherait ses métapodes de plus de moitié (échasses), le tronc fléchit, les pattes avant gagnent une à une leur place écartée, puis `braced()` (`ready()` au pont) devient vrai. Les autres corps sont prêts tout de suite et gardent la pose d'avant. `brace` à faux : elles reviennent, un vrai pas chacune.
+- Entre des pattes écartées, le tronc se porte au-dessus de sa cible au lieu de se balancer, et le genou monte au-dessus de l'épaule. Un corps étalé (dalle, six pattes) se porte aussi de côté.
+- Organes portés par la tête, ou par l'os de la bouche, qui s'écartent de son axe de moins de 80° : ils s'ouvrent en couronne dès que le poids est positif, en décalé, et se referment ensuite. Le mât (yeux) ne bouge pas. Le sol n'est connu que sous les pieds : une garde le relève devant eux.
+- `step` : vitesse des petits pas (m/s, x et z du monde), que le script applique à la position. L'allure et les foulées en tiennent compte, le cap ne change pas.
+- `foresee(target)` : où irait la bouche à poids 1, sans rien bouger. Exact pour un corps en appui ; à 1 ou 4 cm près avant que les pattes s'écartent, davantage au bord avant de la zone (`would_spread` dit quand s'en méfier).
+
+| Réglage | Valeur | Unité |
+|---|---|---|
+| `SPREAD_FAR`, `SPREAD_OUT` | 0,55 ; 0,95 | part de cuisse + jambe ; rad depuis l'avant |
+| `SPREAD_NEED` | 0,5 | part de métapode couché qui fait écarter |
+| `SPREAD_DEEPER` | 0,25 | part de cou + tête, descente de plus |
+| `SPREAD_FOLD` | 0,32 | part de cuisse + jambe, patte écartée la plus pliée |
+| `SPREAD_ASIDE` | 0,08 | hauteur de hanche, report de côté |
+| `SPREAD_ANEW` | 0,15 | hauteur de hanche, écart de cible qui fait reprendre appui |
+| `KNEE_RAISE`, `KNEE_DROP` | 2,5 ; 0,8 | sans unité |
+| `CROWN_BACK`, `CROWN_ROUND` | 2,25 rad ; 0,60 | angle depuis l'axe ; part de l'azimut gardée |
+| `CROWN_LAG` | 0,45 | part du geste, retard du dernier |
+| `CROWN_OPEN`, `CROWN_CLOSE` | 0,5 ; 1,3 | s |
+| `CROWN_CLEAR`, `CROWN_HILL` | 0,20 ; 0,35 | hauteur de hanche |
+
 Pour projeter la bouche au repos dans le monde : `motor_point(motor, mouth_rest)`. L'origine du repère du corps n'est pas la position du moteur, qui est au centre des appuis.
 
-Trace : après la cible du regard, chaque image porte huit valeurs, place de la bouche xyz, os (-1 : la tête), cible xyz, poids. Les traces d'avant ne se relisent plus.
+Trace : après la cible du regard, chaque image porte huit valeurs, place de la bouche xyz, os (-1 : la tête), cible xyz, poids ; puis trois autres, `brace` (0 ou 1) et `step` (x, z). Une trace à huit valeurs se relit comme sans `brace` ni pas.
 
 ## Limites
 
@@ -152,6 +174,10 @@ rust.write(skeleton, position)
 | `advance(delta: float, look: Vector3, space: PhysicsDirectSpaceState3D) -> Array[Transform3D]` | pose monde, un repère par os. `look` à `Vector3.INF` : pas de cible |
 | `reach(rest: Vector3, bone: int, target: Vector3, weight: float) -> void` | avant `advance`, vaut jusqu'au prochain appel : place de la bouche au repos (repère du corps), os qui la porte (-1 : la tête), cible du monde (`Vector3.INF` : aucune), poids de 0 à 1 |
 | `mouth() -> PackedFloat32Array` | la bouche à la dernière image : point xyz, puis distance à la cible (`INF` sans cible) |
+| `stance(brace: bool, step: Vector2) -> void` | après `reach`, vaut jusqu'au prochain appel : voir « Pattes écartées » |
+| `ready() -> bool` | le corps qui se prépare peut descendre la bouche |
+| `foresee(target: Vector3) -> Vector3` | où irait la bouche ; `Vector3.INF` avant `reset` |
+| `would_spread(target: Vector3) -> bool` | il écarterait ses pattes avant pour cette cible |
 | `write(skeleton: Skeleton3D, at: Vector3) -> void` | écrit les `bone_count()` premiers os ; `at` : origine du squelette dans le monde |
 | `tone() -> PackedFloat32Array` | tonus de 0 à 1, par os |
 | `footfalls() -> PackedFloat32Array` | 8 valeurs par pas de la dernière image : point xyz, normale xyz, lacet, rayon |

@@ -6,12 +6,16 @@ Spec 015, lot 3. Références : `docs/references/manger-et-boire.md`. La pose (b
 
 - `creature.feed(kind, at)` à chaque image tant que l'action dure ; `kind` : `&"tendre"`, `&"dur"`, `&"chair"`, `&"eau"` ; `at` : point visé dans le monde.
 - `creature.stop_feeding()` : finit la mastication, relève la tête.
-- `creature.feed_step()` : direction (x, z) du pas à faire, nulle si la bouche touche. L'appelant déplace le corps.
-- `creature.fed(step, at)` : `bite`, `chew`, `lap`, `swallow`, `lift`. `bite` et `lap` seulement au contact.
-- Avec un pont sans `BodyRig.reach`, seule la tête baisse par le regard, sans signal.
+- Le corps fait lui-même ses petits pas : avant, côté, recul, cap gardé, à 45 % de la marche. Il se tourne d'abord si la cible est à plus de 60° et hors de sous son ventre. L'appelant laisse `wish` nul ; un ordre de marche arrête ces pas.
+- `creature.feed_step()` : direction (x, z) où l'appelant doit mener le corps ; nulle quand le corps s'en charge. Non nulle seulement si la place est à plus d'une longueur de corps du début de la prise, derrière une marche (30 % de la hanche) ou dans l'eau profonde (35 %).
+- `creature.feed_spot(near)` : le point le plus proche de `near`, même hauteur, que la bouche atteint sans bouger les pieds de plus d'un quart de hauteur de hanche. `near` si cette hauteur est hors d'atteinte.
+- `creature.fed(step, at)` : `bite`, `chew`, `lap`, `swallow`, `lift`, `miss`. `bite` et `lap` seulement au contact. `miss` : il a renoncé ; il surveille, puis réessaie.
+- Avec un pont sans `BodyRig.reach`, seule la tête baisse par le regard, sans signal. Avec un pont sans `foresee`, il n'y a pas de petits pas.
 
 ## États (`godot/locomotion/feeding.gd`)
 
+- Avant de descendre : regard, mise en place (pas ou demi-tour), appuis (un corps haut perché écarte ses pattes avant, 4 s au plus).
+- Renoncement : si l'écart (ou le chemin restant) ne diminue plus pendant 1,2 s, bouche fermée, tête relevée, `miss`. La bouche ne s'ouvre qu'à moins de 25 % de hanche de sa cible.
 - Manger : regard, descente en cloche, contact (0,16 s), prise, traction, tête relevée, mastications, déglutition, surveillance, puis reprise.
 - Boire : regard, descente, contact, lapement (3 à 12 coups), déglutition, tête relevée, surveillance, puis reprise. Avec un siphon : 2 à 4 gorgées aspirées à la place du lapement.
 - Le temps avance à pas fixe de 1/120 s ; l'irrégularité (±10 %) vient d'un tirage à graine fixe par corps.
@@ -27,7 +31,8 @@ Spec 015, lot 3. Références : `docs/references/manger-et-boire.md`. La pose (b
 | Traction | 0,32 s, 7 % de la hanche ; chair : 0,9 s, 14 %, secousse amortie |
 | Mastications par bouchée | tendre 2 à 4, dur 5 à 8, chair 2 à 3 |
 | Déglutition | longueur du cou / 0,4 m/s, borné 0,4 à 1,2 s |
-| Pas demandé | après 0,35 s sans contact, si l'écart à plat dépasse 80 % du seuil |
+| Place cherchée | tous les 4 % de hanche le long du cap ; au bord de ce qui est atteint en avançant, 16 % plus loin en reculant, au milieu si la zone est étroite ou si les pattes s'écartent |
+| Renoncement | 1,2 s sans gagner 0,4 % de hanche |
 
 ## Peau (`skin.gdshader`, `living_skin.gd`)
 
@@ -39,11 +44,11 @@ Spec 015, lot 3. Références : `docs/references/manger-et-boire.md`. La pose (b
 
 - La peau n'est pas fendue : la gueule ouverte est une surface étirée et sombre, sans dents ni langue.
 - Barbillons et poche à la gorge ne suivent ni la mâchoire ni le renflement.
-- Échasses : pour boire au ras du sol, les pattes avant se couchent presque à plat, contorsion peu crédible à reprendre (avancer davantage, ou écarter les pattes comme une girafe).
-- Dalle : les rayons de la tête cachent la bouche, la prise ne se lit pas de près.
-- La bouche n'atteint le sol que 5 à 40 cm plus près du corps que sa place au repos : l'appelant doit suivre `feed_step()`, reculer compris. Si le corps ne bouge pas, le geste attend gueule ouverte.
-- **Pas branché sur la rive** : rien n'appelle encore `feed`. Le siphon n'a été vu sur aucun corps ; `BodyRig.reach` n'a jamais été appelé depuis Godot (DLL à refaire).
+- Échasses : pattes avant écartées, genoux au-dessus des épaules, la silhouette tient plus de l'araignée que de la girafe (cou trop court). En chemin la cuisse passe par l'horizontale ; pour une prise à mi-hauteur (chair) elle y reste. La cheville est à 21 % de la hanche : c'est la longueur de son métapode.
+- Dalle : tête basse avant la descente, un rayon au repos peut frôler ou piquer une pente (4 cm) ; ouvert, jamais.
+- Les petits pas ne connaissent que le sol et l'eau : ni obstacle ni autre corps. Bloqué, le corps renonce.
+- **Pas branché sur la rive** : rien n'appelle encore `feed`. Le siphon n'a été vu sur aucun corps.
 
 ## Film
 
-`--cut=meal` de `locomotion/film.tscn` : quadrupède, échasses et dalle mangent puis boivent.
+`--cut=meal` de `locomotion/film.tscn` : quadrupède, échasses et dalle mangent puis boivent ; puis le quadrupède recule vers une cible sous lui et renonce à une cible trop haute. Lignes `MESURE` du journal : genou, cheville, segments, glissement, pas, organes de la tête.

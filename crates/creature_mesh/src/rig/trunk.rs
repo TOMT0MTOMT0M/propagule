@@ -48,6 +48,12 @@ impl Rig {
             coil = smoothstep(0.0, 0.7, motion.coil);
         }
         let blend = ease(10.0, delta);
+        // Pattes écartées, pour une prise basse ou de nature, le corps se porte au-dessus de sa cible au lieu de se balancer.
+        let aside = match self.reach.target {
+            Some(target) if self.over > 0.0 => self.aside(plan, motion, target),
+            _ => 0.0,
+        };
+        let squat = smoothstep(0.0, 1.0, self.squat);
         let (hip_height, froude) = (plan.hip_height, self.gait.froude);
         self.shift_weight(delta);
         // Après une réception, les pattes amortissent sans rebond.
@@ -104,6 +110,7 @@ impl Rig {
             let mut goal = support.ground + height * crouch + breath - excess * 1.2;
             goal += lerp(vault, bounce, self.gait.run);
             goal -= (coil * 0.32 + self.bracing(plan)) * height;
+            goal -= squat * if i == 0 { 0.08 } else { 0.16 } * height;
             goal = goal
                 .min(ceiling)
                 .max(support.ground + height * lerp(0.70, 0.52, coil));
@@ -121,6 +128,7 @@ impl Rig {
             let share = if i == 0 { 1.0 } else { 0.6 };
             let idle = self.lean * width * 0.30 * (1.0 - self.moving) * share;
             let mut sway = lean * width * 0.16 * (1.0 - 0.6 * self.gait.run) + idle;
+            sway = lerp(sway, aside, self.over);
             if self.still > 0.0 {
                 sway = clamp(sway, -room, room);
             }

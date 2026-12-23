@@ -55,6 +55,11 @@ impl Rig {
                 base = watch * base;
                 arm = watch * arm;
             }
+            let flared = self.flared(i, base, arm);
+            if let Some(way) = flared {
+                base = arc(unit(arm), way) * base;
+                arm = way * bone.length as f32;
+            }
             let tip = from + arm;
             let mut sway = self.sway[i];
             // Première image ou téléportation : aucun élan.
@@ -69,7 +74,11 @@ impl Rig {
             sway.off = limit(off, CARRIED_SWAY * bone.length);
             sway.rate = rate;
             self.sway[i] = sway;
-            let turned = arc(unit(arm), unit(arm + sway.off)) * base;
+            let mut held = unit(arm + sway.off);
+            if flared.is_some() {
+                held = self.off_the_floor(plan, i, from, held);
+            }
+            let turned = arc(unit(arm), held) * base;
             self.place(plan, i, turned, from);
         }
     }

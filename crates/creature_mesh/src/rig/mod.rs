@@ -156,6 +156,19 @@ pub struct Rig {
     reach: Reach,
     /// Part dont les métapodes se couchent sous un tronc descendu pour la bouche.
     crouch: f64,
+    /// Part dont les genoux se lèvent quand ce tronc passe plus bas qu'eux.
+    knees_up: f64,
+    /// Cible pour laquelle le corps s'est préparé ([`Reach::brace`]), et tronc fléchi, de 0 à 1,
+    /// pendant que ses pattes avant s'écartent.
+    braced_for: Option<Vec3>,
+    squat: f64,
+    /// Part, lissée, dont un corps aux pattes écartées se porte au-dessus de sa cible.
+    over: f64,
+    /// Organes autour de la bouche, et leur ouverture, de 0 à 1.
+    crown: Vec<mouth::Petal>,
+    flare: f64,
+    /// Os et rotations avant la prise ; vides sans prise.
+    idle: (Vec<Frame>, Vec<Mat3>),
     /// Affaissement de chaque ceinture pour qu'aucune patte portante ne soit tendue à bout.
     sink: Vec<f32>,
     need: Vec<f32>,
@@ -251,6 +264,13 @@ impl Rig {
             sinuous: if able.paddles { 0.3 } else { 1.0 },
             reach: Reach::default(),
             crouch: 0.0,
+            knees_up: 0.0,
+            braced_for: None,
+            squat: 0.0,
+            over: 0.0,
+            crown: Vec::new(),
+            flare: 0.0,
+            idle: (Vec::new(), Vec::new()),
             sink: vec![0.0; girdles],
             need: vec![0.0; girdles],
             swivel: vec![0.0; legs],
@@ -276,8 +296,10 @@ impl Rig {
     /// bouche reste.
     pub fn reset(&mut self, motion: &Motion, ground: &mut Ground) {
         let (flesh, reach) = (self.flesh.clone(), self.reach);
+        let crown = std::mem::take(&mut self.crown);
         *self = Self::fresh(Arc::clone(&self.plan), self.able, flesh);
         self.reach = reach;
+        self.crown = crown;
         self.stand(motion, ground);
     }
 
@@ -329,7 +351,7 @@ impl Rig {
         let plan = Arc::clone(&self.plan);
         let plan = &*plan;
         self.time += delta;
-        let flat = motion.forward() * motion.speed as f32;
+        let flat = motion.forward() * motion.speed as f32 + self.reach.step;
         self.velocity = Vec3::new(flat.x, self.velocity.y, flat.y);
         let afloat = motion.afloat();
         let share = |on: bool| if on { 1.0 } else { 0.0 };
@@ -341,7 +363,8 @@ impl Rig {
         // Tourner sur place demande aussi des pas : la vitesse des pieds compte, pas celle du
         // corps.
         let turning = motion.turn_rate.abs() * plan.hip_height * 0.55;
-        let pace = motion.speed.max(turning);
+        let sidling = f64::from(self.reach.step.length());
+        let pace = motion.speed.max(turning).max(sidling);
         let walking = pace > 0.12 && !motion.flying && !afloat;
         self.moving = move_toward(self.moving, share(walking), delta * 4.0);
         if !self.flying {
@@ -356,7 +379,7 @@ impl Rig {
         // La tête avant les pattes : pour porter la bouche à sa cible, le tronc peut encore
         // descendre.
         self.pose_head(plan, motion, look.map(Vec3::from), delta, whim);
-        self.reach_mouth(plan, motion);
+        self.reach_mouth(plan, motion, delta);
         self.pose_legs(plan, delta);
         self.pose_arms(plan);
         self.pose_tail(plan, motion, delta);

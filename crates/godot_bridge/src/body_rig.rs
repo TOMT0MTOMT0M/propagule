@@ -11,7 +11,7 @@ use std::cell::Cell;
 use std::sync::Arc;
 
 use creature_core::{Capabilities, Recipe};
-use creature_mesh::glam::{Mat3, Vec3};
+use creature_mesh::glam::{Mat3, Vec2, Vec3};
 use creature_mesh::rig::{
     self, Ability, BodyPlan, Capsule, Flesh, Fold, Frame, Glance, Motion, Reach, Rig,
 };
@@ -148,8 +148,47 @@ impl BodyRig {
             return;
         }
         if let Some(puppet) = &mut self.puppet {
-            puppet.rig.reach(order(rest, bone, target, weight));
+            puppet.reach(Reach {
+                brace: puppet.order.brace,
+                step: puppet.order.step,
+                ..order(rest, bone, target, weight)
+            });
         }
+    }
+
+    /// Après `reach`, et jusqu'au prochain appel. `brace` : prépare la descente (un corps haut perché
+    /// écarte ses pattes avant ; `ready` dit quand il est prêt). `step` : pas que le repas impose au
+    /// corps sans changer son cap, en m/s (x, z du monde).
+    #[func]
+    fn stance(&mut self, brace: bool, step: Vector2) {
+        if let Some(puppet) = &mut self.puppet {
+            let step = Vec2::new(step.x, step.y);
+            puppet.reach(Reach {
+                brace,
+                step,
+                ..puppet.order
+            });
+        }
+    }
+
+    /// Vrai quand le corps qui se prépare (`stance`) peut descendre la bouche.
+    #[func]
+    fn ready(&self) -> bool {
+        self.placed().is_some_and(|p| p.rig.braced())
+    }
+
+    /// Où irait la bouche pour cette cible, à poids 1, sans que rien ne bouge. `Vector3.INF` avant
+    /// `reset`.
+    #[func]
+    fn foresee(&mut self, target: Vector3) -> Vector3 {
+        self.ponder(target, Rig::foresee)
+            .map_or(Vector3::INF, vector)
+    }
+
+    /// Ce corps écarterait-il ses pattes avant pour cette cible ? Même solution que `foresee`.
+    #[func]
+    fn would_spread(&mut self, target: Vector3) -> bool {
+        self.ponder(target, Rig::would_spread).unwrap_or(false)
     }
 
     /// Une image, après `CreatureBody.advance` : pose de chaque os dans le monde (`shown`). `look` :
@@ -304,6 +343,21 @@ impl BodyRig {
         false
     }
 
+    /// Une question posée au corps, qui ne le bouge pas. Rien avant `reset`.
+    fn ponder<T>(
+        &mut self,
+        target: Vector3,
+        ask: impl FnOnce(&mut Rig, &Motion, Vec3) -> T,
+    ) -> Option<T> {
+        let motion = match (&self.led, &self.body) {
+            (Some(led), _) => *led,
+            (None, body) => body.as_ref()?.bind().motion(),
+        };
+        let puppet = self.puppet.as_mut().filter(|p| p.placed)?;
+        (target.is_finite() && is_sound(&motion))
+            .then(|| ask(&mut puppet.rig, &motion, vec3(target)))
+    }
+
     /// Donne à `act` le corps, son mouvement et le sol de `space`.
     fn with_world<T>(
         &mut self,
@@ -336,6 +390,8 @@ struct Puppet {
     rig: Rig,
     whims: Whims,
     placed: bool,
+    /// Le dernier ordre donné à la bouche.
+    order: Reach,
 }
 
 impl Puppet {
@@ -370,7 +426,13 @@ impl Puppet {
             rig: rig.map_err(|e| e.to_string())?,
             whims,
             placed: false,
+            order: Reach::default(),
         })
+    }
+
+    fn reach(&mut self, order: Reach) {
+        self.order = order;
+        self.rig.reach(order);
     }
 
     fn reset(&mut self, motion: &Motion, ground: &mut rig::Ground) {
@@ -387,7 +449,9 @@ impl Puppet {
         look: Option<[f32; 3]>,
         ground: &mut rig::Ground,
     ) -> Option<&[Frame]> {
-        let Self { rig, whims, placed } = self;
+        let Self {
+            rig, whims, placed, ..
+        } = self;
         placed.then(|| rig.advance(motion, delta, look, ground, &mut || whims.glance()))
     }
 }
@@ -431,6 +495,7 @@ fn order(rest: Vector3, bone: i64, target: Vector3, weight: f64) -> Reach {
         bone: usize::try_from(bone).ok(),
         target: target.is_finite().then(|| vec3(target)),
         weight,
+        ..Reach::default()
     }
 }
 

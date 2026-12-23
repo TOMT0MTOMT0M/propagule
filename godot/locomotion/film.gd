@@ -6,7 +6,10 @@ extends "res://locomotion/locomotion_proof.gd"
 ## Option `--cut=rest` : quadrupède, dalle et échasses qui s'arrêtent, attendent, se retournent ; le
 ## titre compte les pas entendus (`footfall`) du corps filmé.
 ## Option `--cut=meal` : quadrupède, échasses et dalle mangent puis boivent, tête de profil puis
-## corps entier ; le titre donne le dernier signal `fed` et l'écart de la bouche à sa cible.
+## corps entier, puis le quadrupède recule vers une cible sous lui et renonce à une trop haute ;
+## le titre donne le dernier signal `fed` et l'écart de la bouche à sa cible. Le journal (`MESURE`)
+## donne genou, segments et glissement des pattes avant, et ce qui sépare les organes de la tête de
+## la vue sur la bouche.
 
 const WARMUP := 2.0
 ## début, corps, allure, caméra (angle depuis le cap, hauteur, distance), point visé (0 croupe,
@@ -54,20 +57,24 @@ const REST := [
 	[22.0, 5, "stop", 1.57, -0.10, 5.6, 0.45, "Échasses, arrêtées"],
 ]
 
-## début, corps, nourriture, caméra (0 tête de profil, 1 corps entier), titre.
+## début, corps, nourriture, caméra (0 tête de profil, 1 corps entier), titre, place de la cible
+## (devant la bouche, sous le corps, trop haut) ; un repas commence quand le corps, la nourriture ou
+## la place change.
 const MEAL := [
-	[0.0, 0, &"tendre", 0, "Quadrupède, broute"],
-	[4.5, 0, &"tendre", 1, "Quadrupède, broute"],
-	[7.0, 0, &"eau", 0, "Quadrupède, boit"],
-	[10.5, 0, &"eau", 1, "Quadrupède, boit"],
-	[13.0, 5, &"chair", 0, "Échasses, arrachent"],
-	[17.5, 5, &"chair", 1, "Échasses, arrachent"],
-	[20.0, 5, &"eau", 0, "Échasses, boivent"],
-	[23.5, 5, &"eau", 1, "Échasses, boivent"],
-	[26.0, 4, &"dur", 0, "Dalle, mâche dur"],
-	[30.5, 4, &"dur", 1, "Dalle, mâche dur"],
-	[33.0, 4, &"eau", 0, "Dalle, boit"],
-	[36.5, 4, &"eau", 1, "Dalle, boit"],
+	[0.0, 0, &"tendre", 0, "Quadrupède, broute", "ahead"],
+	[4.5, 0, &"tendre", 1, "Quadrupède, broute", "ahead"],
+	[7.0, 0, &"eau", 0, "Quadrupède, boit", "ahead"],
+	[10.5, 0, &"eau", 1, "Quadrupède, boit", "ahead"],
+	[13.0, 5, &"chair", 0, "Échasses, arrachent", "ahead"],
+	[18.5, 5, &"chair", 1, "Échasses, arrachent", "ahead"],
+	[23.0, 5, &"eau", 1, "Échasses, boivent", "ahead"],
+	[28.3, 5, &"eau", 0, "Échasses, boivent", "ahead"],
+	[34.0, 4, &"dur", 0, "Dalle, mâche dur", "ahead"],
+	[38.5, 4, &"dur", 1, "Dalle, mâche dur", "ahead"],
+	[41.0, 4, &"eau", 0, "Dalle, boit", "ahead"],
+	[44.5, 4, &"eau", 1, "Dalle, boit", "ahead"],
+	[47.0, 0, &"tendre", 1, "Quadrupède, cible sous le corps", "under"],
+	[55.0, 0, &"dur", 1, "Quadrupède, cible inaccessible", "high"],
 ]
 ## Gros plan de chaque corps : angle depuis le cap, hauteur de la caméra. La dalle se voit de trois
 ## quarts avant et d'en haut, sinon sa patte cache la bouche.
@@ -83,11 +90,15 @@ var _angle := 0.0
 var _along := 0.5
 var _jumped := -1
 var _heard := 0
-var _meal_body := -1
+var _meal := -1
 var _meal_spot := Vector3.ZERO
 var _last_fed := "-"
+## Mesures du repas en cours.
+var _tally := {}
 var _food := MeshInstance3D.new()
 var _puddle := MeshInstance3D.new()
+## Ce qui porte une cible trop haute.
+var _post := MeshInstance3D.new()
 
 
 func _ready() -> void:
@@ -103,7 +114,7 @@ func _ready() -> void:
 		_end = 27.0
 	elif OS.get_cmdline_user_args().has("--cut=meal"):
 		_shots = MEAL
-		_end = 39.0
+		_end = 63.0
 	await super._ready()
 	for creature in _creatures:
 		creature.rig.footfall.connect(_hear.bind(creature))
@@ -139,6 +150,13 @@ func _build_food() -> void:
 	_puddle.mesh = disc
 	add_child(_puddle)
 	add_child(_food)
+	var post := CylinderMesh.new()
+	post.top_radius = 0.03
+	post.bottom_radius = 0.03
+	post.height = 1.0
+	_post.mesh = post
+	_post.visible = false
+	add_child(_post)
 
 
 ## La touffe (ou le morceau de chair), à l'échelle du corps ; sa cible est aux deux tiers.
@@ -170,48 +188,157 @@ func _grow_food(kind: StringName, high: float) -> Mesh:
 	return tuft.commit()
 
 
-## Le repas du corps filmé : la cible est posée sous la bouche, et le corps fait le pas demandé.
-func _meal(creature: Creature) -> void:
+## Le repas du corps filmé : la cible est posée, et le corps s'y place seul.
+func _serve(creature: Creature) -> void:
 	var shot := _shot_at(_time)
 	var kind: StringName = _shots[shot][2]
-	var drinking := kind == &"eau"
-	var high := creature.plan.hip_height * 0.28
-	if (
-		_meal_body != _shots[shot][1]
-		or (_shots[maxi(shot - 1, 0)][2] != kind and _food.visible == drinking)
-	):
-		_meal_body = _shots[shot][1]
-		var rest := (
-			creature.rig.mouth_rest - Vector3(0, creature.plan.center.y, creature.plan.center.z)
-		)
-		var ahead := Basis(Vector3.UP, creature.motor.heading)
-		var spot := ahead * Vector3(0.0, 0.0, rest.z + creature.plan.hip_height * 0.1)
-		spot += Vector3(creature.motor.position.x, 0.0, creature.motor.position.y)
-		spot.y = _ground.height_at(spot.x, spot.z)
-		_food.visible = not drinking
-		_puddle.visible = drinking
-		if drinking:
-			_puddle.position = spot + Vector3.UP * 0.012
-			_puddle.scale = Vector3(1.0, 1.0, 1.0) * creature.plan.hip_height * 0.35
-			_puddle.scale.y = 1.0
-			_meal_spot = spot + Vector3.UP * 0.025
-		else:
-			_food.mesh = _grow_food(kind, high)
-			_food.position = spot
-			_meal_spot = spot + Vector3.UP * high * 0.7
-		print("MEAL %5.2f %s %s target=%s" % [_time, creature.title, kind, _meal_spot])
-	var over := 13.0 * floorf(_time / 13.0) + (13.0 if fmod(_time, 13.0) >= 7.0 else 7.0)
+	var meal := _first_shot(shot)
+	if meal != _meal:
+		_report()
+		_meal = meal
+		_lay(creature, kind, _shots[shot][5])
+	# La première image est posée en GDScript, avant que la pose Rust ne prenne le relais.
+	if _frames > 2:
+		_measure(creature)
+	var over := _end
+	for i in range(shot, _shots.size()):
+		if _first_shot(i) != meal:
+			over = _shots[i][0]
+			break
 	if _time < over - MEAL_STOP:
 		creature.feed(kind, _meal_spot)
 	else:
 		creature.stop_feeding()
-	# Le pas demandé, en avant seulement : reculer ferait faire demi-tour.
-	var step := creature.feed_step()
-	creature.wish = Vector2.ZERO
-	creature.wish_speed = 0.0
-	if step.dot(Vector2(sin(creature.motor.heading), cos(creature.motor.heading))) > 0.5:
-		creature.wish = step
-		creature.wish_speed = pace_of(creature, "walk") * 0.35
+	creature.wish = creature.feed_step()
+	creature.wish_speed = pace_of(creature, "slow")
+
+
+## Le premier plan du repas dont `shot` fait partie.
+func _first_shot(shot: int) -> int:
+	var same := func(i: int) -> bool:
+		return [1, 2, 5].all(func(k: int) -> bool: return _shots[i][k] == _shots[shot][k])
+	while shot > 0 and same.call(shot - 1):
+		shot -= 1
+	return shot
+
+
+func _lay(creature: Creature, kind: StringName, place: String) -> void:
+	var drinking := kind == &"eau"
+	var hip := creature.plan.hip_height
+	var high := hip * 0.28
+	var rest := creature.rig.mouth_rest - creature.plan.center
+	var off := rest.z + hip * (0.1 if place == "ahead" else 0.25)
+	if place == "under":
+		off = 0.1 * hip
+	var spot := Basis(Vector3.UP, creature.motor.heading) * Vector3(0.0, 0.0, off)
+	spot += Vector3(creature.motor.position.x, 0.0, creature.motor.position.y)
+	spot.y = _ground.height_at(spot.x, spot.z)
+	_food.visible = not drinking
+	_puddle.visible = drinking
+	_post.visible = place == "high"
+	if place == "high":
+		_post.position = spot + Vector3.UP * hip * 1.3
+		_post.scale = Vector3(1.0, hip * 2.6, 1.0)
+		spot.y += hip * 2.6
+	if drinking:
+		_puddle.position = spot + Vector3.UP * 0.012
+		_puddle.scale = Vector3(1.0, 1.0, 1.0) * hip * 0.35
+		_puddle.scale.y = 1.0
+		_meal_spot = spot + Vector3.UP * 0.025
+	else:
+		_food.mesh = _grow_food(kind, high)
+		_food.position = spot
+		_meal_spot = spot + Vector3.UP * high * 0.7
+	_tally = {
+		"title": "%s (%s)" % [creature.title, kind],
+		"from": creature.motor.position,
+		"far": 0.0,
+		"heard": _heard,
+		"knee": INF,
+		"held": INF,
+		"transit": INF,
+		"ankle": INF,
+		"slip": 0.0,
+		"ray": INF,
+		"sight": INF,
+		"spots": {},
+	}
+	print("MEAL %5.2f %s %s %s target=%s" % [_time, creature.title, kind, place, _meal_spot])
+	print("MEAL feed_spot=%s" % creature.feed_spot(_meal_spot))
+
+
+## Ce que montre la pose affichée : pattes avant, pieds, organes de la tête.
+func _measure(creature: Creature) -> void:
+	var plan := creature.plan
+	var shown := creature.rig.shown
+	if shown.is_empty():
+		return
+	_tally.far = maxf(_tally.far, creature.motor.position.distance_to(_tally.from))
+	var weight := creature.rig.mouth_weight
+	for i in plan.legs.size():
+		var leg := plan.legs[i]
+		var paw := shown[leg.paw].origin
+		var old: Vector3 = _tally.spots.get(i, Vector3.INF)
+		var down := _planted(creature, i)
+		if down and old != Vector3.INF:
+			_tally.slip = maxf(_tally.slip, paw.distance_to(old))
+		_tally.spots[i] = paw if down else Vector3.INF
+		if leg.girdle != plan.girdles.size() - 1 or plan.girdles.size() < 2:
+			continue
+		var floor_at := _ground.height_at(paw.x, paw.z)
+		var joints := [shown[leg.upper].origin, shown[leg.lower].origin]
+		if leg.metapod >= 0:
+			joints.append(shown[leg.metapod].origin)
+			_tally.ankle = minf(_tally.ankle, (joints[2].y - floor_at) / plan.hip_height)
+		joints.append(paw)
+		_tally.knee = minf(_tally.knee, (joints[1].y - floor_at) / plan.hip_height)
+		for k in joints.size() - 1:
+			var bone: Vector3 = joints[k] - joints[k + 1]
+			var angle := rad_to_deg(atan2(absf(bone.y), Vector2(bone.x, bone.z).length()))
+			if weight >= 0.99:
+				_tally.held = minf(_tally.held, angle)
+			elif weight > 0.0:
+				_tally.transit = minf(_tally.transit, angle)
+	# Tête basse avant la descente, un organe au repos peut déjà frôler une pente : à part.
+	if weight <= 0.05:
+		return
+	var mouth := creature.rig.mouth_at
+	for i in plan.carried:
+		if plan.bones[i].parent != plan.head or i == plan.mast:
+			continue
+		var bone := plan.bones[i]
+		var from := shown[i].origin
+		var tip := from + shown[i].basis.y.normalized() * bone.length()
+		_tally.ray = minf(_tally.ray, tip.y - bone.radius_tail - _ground.height_at(tip.x, tip.z))
+		if weight >= 0.99:
+			var near := Geometry3D.get_closest_points_between_segments(
+				mouth, _camera.position, from.lerp(tip, 0.1), tip
+			)
+			_tally.sight = minf(_tally.sight, near[0].distance_to(near[1]) - bone.radius_tail)
+
+
+func _planted(creature: Creature, leg: int) -> bool:
+	if creature.rig.rust == null:
+		return creature.rig.feet[leg].planted
+	var feet: Array = creature.rig.rust.call("feet")
+	return feet[leg]["planted"]
+
+
+func _report() -> void:
+	if _tally.is_empty():
+		return
+	print(
+		(
+			"MESURE %s : genou avant %.0f %% et cheville %.0f %% de la hanche, segment avant %.0f° tenu"
+			% [_tally.title, _tally.knee * 100.0, _tally.ankle * 100.0, _tally.held]
+		),
+		(
+			" (%.0f° en chemin), glissement %.1f mm par image,"
+			% [_tally.transit, _tally.slip * 1000.0]
+		),
+		" %d pas, déplacement %.2f m," % [_heard - _tally.heard, _tally.far],
+		" organe au sol %.3f m, organe à la vue %.3f m" % [_tally.ray, _tally.sight]
+	)
 
 
 func _meal_camera(delta: float) -> void:
@@ -257,6 +384,7 @@ func _process(delta: float) -> void:
 	_current = _shots[_shot_at(_time + delta)][1]
 	super._process(delta)
 	if _time >= _end:
+		_report()
 		get_tree().quit()
 
 
@@ -272,7 +400,7 @@ func _pilot(creature: Creature, shot: int) -> void:
 
 func _drive(creature: Creature, _delta: float) -> void:
 	if _shots == MEAL:
-		_meal(creature)
+		_serve(creature)
 		return
 	var shot := _shot_at(_time)
 	_pilot(creature, shot)

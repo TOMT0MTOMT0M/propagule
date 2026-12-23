@@ -6,14 +6,22 @@ extends RefCounted
 
 signal fed(step: StringName, at: Vector3)
 
-enum State { LOOK, DOWN, TOUCH, GRAB, PULL, RISE, CHEW, LAP, SIP, SWALLOW, WATCH, RELEASE, DONE }
+enum State {
+	LOOK, PLACE, BRACE, DOWN, TOUCH, GRAB, PULL, RISE, CHEW, LAP, SIP, SWALLOW, WATCH, RELEASE, DONE
+}
 
 const TICK := 1.0 / 120.0
 ## Contact : sous 3 cm, ou 2 % de la hauteur de hanche si c'est plus grand.
 const TOUCH_MIN := 0.03
 const TOUCH_HIP := 0.02
-## Secondes sans contact avant de demander un pas.
-const STEP_AFTER := 0.35
+## Secondes sans que l'écart diminue (de plus de `NEARER` hauteurs de hanche) avant de renoncer.
+const GIVE_UP := 1.2
+const NEARER := 0.004
+## Secondes laissées aux pattes avant pour s'écarter.
+const BRACE_MOST := 4.0
+## La bouche s'ouvre quand sa cible est entre ces deux distances, en hauteurs de hanche.
+const OPEN_FROM := 0.25
+const OPEN_FULL := 0.10
 const DIET_GRAZER := 1
 
 ## Sorties, lues après `advance`.
@@ -25,6 +33,8 @@ var jaw := Vector2.ZERO
 ## x : place le long de la gorge, de 0 (sous la tête) à 1 (poitrail) ; y : force de 0 à 1.
 var gulp := Vector2.ZERO
 var state := State.DONE
+## Le corps se prépare à descendre : `rig.mouth_brace`.
+var brace := false
 
 var _mass := 1.0
 var _hip := 1.0
@@ -42,15 +52,19 @@ var _long := 1.0
 var _from_weight := 0.0
 var _cycles := 0
 var _chew_side := 1.0
-var _missed := 0.0
-var _stepping := false
-var _step := Vector2.ZERO
+## Plus petit écart de l'attente en cours, secondes depuis qu'il ne diminue plus, prise renoncée.
+var _best := INF
+var _stuck := 0.0
+var _missed := false
+var _open := 0.0
 var _glance := Vector3.ZERO
 
 var _mouth_at := Vector3.ZERO
 var _gap := INF
 var _center := Vector3.ZERO
 var _heading := 0.0
+var _ready := false
+var _away := 0.0
 
 
 ## `mass` en kg, `hip` et `neck` en mètres ; `diet` de `capabilities()["senses"]` ; `siphon` :
@@ -83,7 +97,7 @@ func stop() -> void:
 	if state == State.DONE or _stopping:
 		return
 	_stopping = true
-	if state in [State.LOOK, State.DOWN, State.TOUCH, State.WATCH]:
+	if state in [State.LOOK, State.PLACE, State.BRACE, State.DOWN, State.TOUCH, State.WATCH]:
 		_enter(State.RELEASE)
 
 
@@ -91,23 +105,37 @@ func active() -> bool:
 	return state != State.DONE
 
 
-## Direction (x, z du monde) du pas à faire pour toucher ; nulle quand la bouche y est.
-func step_wish() -> Vector2:
-	return _step
+## Le corps peut bouger ses pieds : il cherche sa place, la bouche haute.
+func placing() -> bool:
+	return state == State.PLACE and not _stopping
 
 
 func contact_range() -> float:
-	return maxf(TOUCH_MIN, TOUCH_HIP * _hip)
+	return contact_of(_hip)
 
 
-## `mouth_at` et `mouth_gap` viennent de la pose ; `center` et `heading` situent le corps.
+static func contact_of(hip: float) -> float:
+	return maxf(TOUCH_MIN, TOUCH_HIP * hip)
+
+
+## `mouth_at` et `mouth_gap` viennent de la pose, `ready` dit que le corps est prêt à descendre ;
+## `center` et `heading` le situent ; `away` : ce qu'il lui reste à parcourir ou à tourner (m) avant
+## d'être en place, 0 s'il y est.
 func advance(
-	delta: float, mouth_at: Vector3, mouth_gap: float, center: Vector3, heading: float
+	delta: float,
+	mouth_at: Vector3,
+	mouth_gap: float,
+	ready: bool,
+	center: Vector3,
+	heading: float,
+	away: float
 ) -> void:
 	_mouth_at = mouth_at
 	_gap = mouth_gap
+	_ready = ready
 	_center = center
 	_heading = heading
+	_away = away
 	_owed += delta
 	while _owed >= TICK and state != State.DONE:
 		_owed -= TICK
@@ -124,7 +152,16 @@ func _enter(next: State) -> void:
 			# Le grand cou hésite, surtout devant l'eau.
 			var wait := 0.3 + 0.3 * sqrt(_neck)
 			_long = wait * jitter * (1.6 if _kind == &"eau" else 1.0)
+		State.PLACE:
+			# Pas encore cherchée : elle l'est à l'image suivante.
+			_away = INF
+			_wait_from(INF)
+		State.BRACE:
+			brace = true
+			_long = 0.05
 		State.DOWN:
+			_missed = false
+			_wait_from(INF)
 			var travel := _mouth_at.distance_to(_at)
 			_long = clampf(1.0 * sqrt(travel), 0.45, 1.8) * jitter
 		State.GRAB:
@@ -133,7 +170,7 @@ func _enter(next: State) -> void:
 			_long = (0.9 if _kind == &"chair" else 0.32) * jitter
 		State.RISE:
 			_long = clampf(0.75 * sqrt(_mouth_at.distance_to(_center) * 0.5), 0.4, 1.3) * jitter
-			fed.emit(&"lift", _mouth_at)
+			fed.emit(&"miss" if _missed else &"lift", _at if _missed else _mouth_at)
 		State.CHEW:
 			_cycles = _chew_count()
 			if _random.randf() < 0.5:
@@ -142,6 +179,7 @@ func _enter(next: State) -> void:
 		State.LAP:
 			_cycles = _random.randi_range(3, 12)
 			_long = _lap_time()
+			_wait_from(INF)
 			fed.emit(&"lap", _at)
 		State.SIP:
 			_cycles = _random.randi_range(2, 4)
@@ -157,14 +195,35 @@ func _enter(next: State) -> void:
 			var far := Vector3(sin(yaw), _random.randf_range(-0.1, 0.15), cos(yaw)) * 6.0
 			_glance = _center + Vector3.UP * _hip * 0.5 + far
 		State.RELEASE:
+			brace = false
 			_long = 0.55
 		State.DONE:
+			brace = false
+			_open = 0.0
 			mouth_target = Vector3.INF
 			mouth_weight = 0.0
 			look = Vector3.INF
 			jaw = Vector2.ZERO
 			gulp = Vector2.ZERO
-			_step = Vector2.ZERO
+
+
+## Une attente commence : elle dure tant que l'écart diminue.
+func _wait_from(gap: float) -> void:
+	_best = gap
+	_stuck = 0.0
+
+
+## Vrai quand `gap` ne diminue plus depuis `GIVE_UP` secondes.
+func _hopeless(gap: float) -> bool:
+	_stuck += TICK
+	if gap < _best - NEARER * _hip:
+		_wait_from(gap)
+	return _stuck >= GIVE_UP
+
+
+## Ouverture de la bouche à l'approche : elle reste fermée loin de sa cible.
+func _opening() -> float:
+	return 1.0 - smoothstep(OPEN_FULL, OPEN_FROM, _gap / _hip)
 
 
 func _chew_count() -> int:
@@ -200,13 +259,29 @@ func _tick() -> void:
 	var drinking := _kind == &"eau"
 	jaw = Vector2.ZERO
 	gulp = Vector2.ZERO
-	_step = Vector2.ZERO
 	match state:
 		State.LOOK:
 			mouth_target = _at
 			mouth_weight = move_toward(mouth_weight, 0.0, TICK * 3.0)
 			look = _at
 			if done:
+				_enter(State.PLACE)
+		State.PLACE:
+			# Le corps gagne la place d'où sa bouche atteint la cible.
+			mouth_target = _at
+			mouth_weight = 0.0
+			look = _at
+			if _away <= 0.0:
+				_enter(State.BRACE)
+			elif _hopeless(_away):
+				_missed = true
+				fed.emit(&"miss", _at)
+				_enter(State.WATCH)
+		State.BRACE:
+			mouth_target = _at
+			mouth_weight = 0.0
+			look = _at
+			if done and (_ready or _time > BRACE_MOST):
 				_enter(State.DOWN)
 		State.DOWN:
 			mouth_target = _at
@@ -214,10 +289,9 @@ func _tick() -> void:
 			mouth_weight = lerpf(_from_weight, 1.0, t * t * t * (t * (6.0 * t - 15.0) + 10.0))
 			look = _at
 			if not drinking:
-				jaw.x = smoothstep(0.6, 1.0, t)
+				_open = minf(smoothstep(0.6, 1.0, t), _opening())
+				jaw.x = _open
 			if done:
-				_missed = 0.0
-				_stepping = false
 				_enter(State.TOUCH)
 		State.TOUCH:
 			_wait_contact(drinking)
@@ -225,6 +299,8 @@ func _tick() -> void:
 			jaw.x = 1.0 - t * t
 			if done:
 				if _touching():
+					_wait_from(INF)
+					_open = 0.0
 					fed.emit(&"bite", _at)
 					_enter(State.PULL)
 				else:
@@ -236,8 +312,11 @@ func _tick() -> void:
 		State.RISE:
 			mouth_weight = lerpf(_from_weight, 0.0, smoothstep(0.0, 1.0, t))
 			look = _at.lerp(_glance if _glance != Vector3.ZERO else _at, t)
+			_open = move_toward(_open, 0.0, TICK * 3.0)
+			if _missed:
+				jaw.x = _open
 			if done:
-				_enter(State.WATCH if drinking else State.CHEW)
+				_enter(State.WATCH if drinking or _missed else State.CHEW)
 		State.CHEW:
 			_chew(t)
 			if done:
@@ -286,27 +365,28 @@ func _tick() -> void:
 			mouth_weight = 0.0
 			look = _glance
 			# Après avoir bu, la mâchoire claque deux fois.
-			if drinking and _time < 0.36:
+			if drinking and not _missed and _time < 0.36:
 				jaw.x = 0.35 * absf(sin(PI * _time / 0.18))
 			if done:
 				_enter(State.RELEASE if _stopping else State.LOOK)
 		State.RELEASE:
 			mouth_weight = lerpf(_from_weight, 0.0, smoothstep(0.0, 1.0, t))
 			look = _at
+			_open = move_toward(_open, 0.0, TICK * 3.0)
+			jaw.x = _open
 			if done:
 				_enter(State.DONE)
 
 
-## La bouche est descendue : elle prend dès qu'elle touche, sinon elle attend et demande un pas.
+## La bouche est descendue : elle prend dès qu'elle touche, et renonce si l'écart ne diminue plus.
 func _wait_contact(drinking: bool) -> void:
 	mouth_target = _at
 	mouth_weight = 1.0
 	look = _at
 	if not drinking:
-		jaw.x = 1.0
+		_open = move_toward(_open, _opening(), TICK * 5.0)
+		jaw.x = _open
 	if _touching():
-		_missed = 0.0
-		_stepping = false
 		# Contact léger, micro-arrêt, puis prise.
 		if _time < 0.16:
 			return
@@ -316,13 +396,9 @@ func _wait_contact(drinking: bool) -> void:
 			_enter(State.SIP if _siphon else State.LAP)
 		return
 	_time = 0.0
-	_missed += TICK
-	_stepping = _stepping or _missed >= STEP_AFTER
-	if _stepping and is_finite(_gap):
-		var away := Vector2(_at.x - _mouth_at.x, _at.z - _mouth_at.z)
-		# Un pas ne corrige pas plus fin : au-dessus de la cible, on attend la pose.
-		if away.length() > contact_range() * 0.8:
-			_step = away.normalized()
+	if _hopeless(_gap):
+		_missed = true
+		_enter(State.RISE)
 
 
 ## Un à-coup vers soi et vers le haut ; la chair résiste, se tire plus loin et se secoue.

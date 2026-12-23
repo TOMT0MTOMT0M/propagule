@@ -60,6 +60,10 @@ pub struct Foot {
     pub(super) aside: Vec3,
     /// Sol à dégager sous le pied levé.
     pub(super) clear: f64,
+    /// Place écartée pour une prise basse (x, z depuis le corps) ; aucune : la place ordinaire.
+    pub(super) spread: Option<Vec2>,
+    /// Part, lissée, dont cette patte est tenue écartée.
+    pub(super) open: f64,
 }
 
 impl Default for Foot {
@@ -96,6 +100,8 @@ impl Default for Foot {
             duration: 0.3,
             aside: Vec3::ZERO,
             clear: 0.0,
+            spread: None,
+            open: 0.0,
         }
     }
 }
@@ -171,8 +177,26 @@ impl Rig {
         let yaw = motion.heading + motion.turn_rate * time;
         let middle = motion.heading + motion.turn_rate * time * 0.5;
         let travel = vec3(middle.sin(), 0.0, middle.cos()) * motion.speed as f32 * time as f32;
+        let step = self.reach.step * time as f32;
+        let travel = travel + Vec3::new(step.x, 0.0, step.y);
         let [x, z] = motion.position;
         Vec3::new(x, 0.0, z) + travel + about_up(yaw) * Vec3::new(local.x, 0.0, local.z)
+    }
+
+    /// [`Self::home`], ou la place écartée qu'une prise basse donne à ce pied.
+    fn place_for(
+        &self,
+        plan: &BodyPlan,
+        leg: &Leg,
+        foot: &Foot,
+        motion: &Motion,
+        times: [f64; 2],
+    ) -> Vec3 {
+        let Some(spread) = foot.spread else {
+            return self.home(plan, leg, motion, times[0], times[1]);
+        };
+        let [x, z] = motion.position;
+        Vec3::new(x, 0.0, z) + about_up(motion.heading) * Vec3::new(spread.x, 0.0, spread.y)
     }
 
     /// Sol sous `at` : point et normale.
@@ -293,10 +317,18 @@ impl Rig {
         let (mut found, mut worst) = (None, 0.0);
         for (i, leg) in plan.legs.iter().enumerate() {
             let mut foot = self.feet[i];
-            let off = self.home(plan, leg, motion, 0.0, 0.0) - foot.spot;
-            let far = flat_length(off) / leg.reach;
+            let home = self.place_for(plan, leg, &foot, motion, [0.0; 2]);
+            let far = flat_length(home - foot.spot) / leg.reach;
             if far <= worst || (far <= REST_FROM && foot.excess <= 0.03 * scale) {
                 continue;
+            }
+            if foot.spread.is_some() && self.squat < 1.0 {
+                // Le tronc fléchit d'abord : sinon la patte n'irait pas jusqu'à sa place écartée.
+                foot.level = f64::from(foot.spot.y);
+                let short = self.within_reach(plan, leg, &foot, motion, 0.0, 0.0) - home;
+                if flat_length(short) > REST_TO * leg.reach {
+                    continue;
+                }
             }
             if self.may_resettle(plan, leg, &mut foot, motion) {
                 (found, worst) = (Some(i), far);
@@ -348,7 +380,7 @@ impl Rig {
         if t < 0.62 || foot.clearance == f64::NEG_INFINITY {
             // Au-delà, l'appui est choisi : le pied n'en change plus à la dernière image.
             let left = (1.0 - t) * duration;
-            let stance = if motion.speed > 0.1 {
+            let stance = if motion.speed > 0.1 || self.reach.step != Vec2::ZERO {
                 self.gait.stance_time()
             } else {
                 0.0
@@ -439,7 +471,7 @@ impl Rig {
         ahead: f64,
         stance: f64,
     ) -> Vec3 {
-        let at = self.home(plan, leg, motion, ahead, stance);
+        let at = self.place_for(plan, leg, foot, motion, [ahead, stance]);
         let now = self.pose[leg.upper].origin;
         let hip = now + self.velocity * ahead as f32;
         let drop = f64::from(now.y) - foot.level;

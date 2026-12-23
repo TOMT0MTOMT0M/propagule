@@ -52,6 +52,8 @@ const REACH_PITCH := 0.80
 const REACH_DROP := 0.60
 ## Patte la plus pliée, en part de cuisse + jambe ; vide gardé sous le ventre, en hauteurs de hanche.
 const REACH_FOLD := 0.42
+## La même, pour une patte écartée : le genou levé au-dessus de l'épaule la laisse se plier plus.
+const SPREAD_FOLD := 0.32
 const REACH_CLEAR := 0.02
 ## Métapode couché quand la patte n'a plus rien à plier : hauteur de cheville gardée, en part de sa
 ## longueur.
@@ -65,6 +67,35 @@ const HEAD_STEEP := 0.3
 const NECK_BEND := 0.50
 const NECK_FOLD := 0.70
 const NECK_SLACK := 0.04
+## Pattes avant écartées avant de descendre : distance à plat du pied à l'épaule descendue, en part
+## de cuisse + jambe, et sens depuis l'avant, en radians ; report de côté du tronc entre elles, puis
+## écart de la cible qui fait choisir d'autres appuis, en hauteurs de hanche.
+const SPREAD_FAR := 0.55
+const SPREAD_OUT := 0.95
+const SPREAD_ASIDE := 0.08
+const SPREAD_ANEW := 0.15
+## Un corps écarte ses pattes si, serrées, ses métapodes devaient se coucher de plus que cette part.
+const SPREAD_NEED := 0.5
+## Descente de plus qu'il gagne alors, en part de cou + tête.
+const SPREAD_DEEPER := 0.25
+## Force qui lève le genou d'une patte écartée sous un tronc descendu, et qui l'abaisse debout ; 1 :
+## autant que sa charnière.
+const KNEE_RAISE := 2.5
+const KNEE_DROP := 0.8
+## Organes autour de la bouche, ouverts : angle depuis l'axe de la tête, en radians, et part gardée
+## de leur azimut, compté depuis le dessus (ceux du dessous passent sur les côtés).
+const CROWN_BACK := 2.25
+const CROWN_ROUND := 0.60
+## Un organe dont l'os s'écarte de l'axe de la tête de moins que cet angle cache la bouche.
+const CROWN_HIDES := 1.40
+## Retard du dernier organe sur le premier, en part du geste ; durées d'ouverture, de fermeture (s).
+const CROWN_LAG := 0.45
+const CROWN_OPEN := 0.50
+const CROWN_CLOSE := 1.30
+## Vide gardé sous un organe ouvert, en hauteurs de hanche : le sol n'est connu que sous les pieds.
+const CROWN_CLEAR := 0.20
+## Relief au plus que la cible fait supposer devant les pieds, en hauteurs de hanche.
+const CROWN_HILL := 0.35
 
 
 class Foot:
@@ -108,6 +139,13 @@ class Foot:
 	var aside := Vector3.ZERO
 	## Sol à dégager sous le pied levé.
 	var clear := 0.0
+	## Place écartée pour une prise basse (x, z depuis le corps), `INF` : la place ordinaire ; puis
+	## part, lissée, dont cette patte est tenue écartée.
+	var spread := Vector2.INF
+	var open := 0.0
+
+	func is_spread() -> bool:
+		return spread != Vector2.INF
 
 
 class Support:
@@ -121,6 +159,13 @@ class Support:
 	var yaw := 0.0
 	var roll := 0.0
 	var sway := 0.0
+
+
+class Petal:
+	## Un organe porté autour de la bouche : sens de l'os ouvert, au repos du corps, et rang dans le
+	## geste, de 0 à 1.
+	var open := Vector3.UP
+	var rank := 0.0
 
 
 class Reach:
@@ -188,6 +233,12 @@ var mouth_rest := Vector3.ZERO
 var mouth_bone := -1
 var mouth_target := Vector3.INF
 var mouth_weight := 0.0
+## Prépare la descente : un corps haut perché écarte ses pattes avant, une à la fois ; `mouth_ready`
+## dit quand il est prêt.
+var mouth_brace := false
+var mouth_ready := false
+## Pas que le repas impose au corps sans changer son cap, en m/s (x, z du monde).
+var mouth_step := Vector2.ZERO
 ## Où elle est cette image, et ce qui la sépare de sa cible (`INF` sans cible).
 var mouth_at := Vector3.ZERO
 var mouth_gap := INF
@@ -249,6 +300,22 @@ var _sinuous := 0.3
 var _tail_root := Vector3.ZERO
 ## Part dont les métapodes se couchent sous un tronc descendu pour la bouche (0 : pose ordinaire).
 var _crouch := 0.0
+## Part dont les genoux se lèvent quand ce tronc passe plus bas qu'eux.
+var _knees_up := 0.0
+## Cible pour laquelle le corps s'est préparé (`INF` : aucune), et tronc fléchi, de 0 à 1, pendant
+## que ses pattes avant s'écartent.
+var _braced_for := Vector3.INF
+var _squat := 0.0
+## Part, lissée, dont un corps aux pattes écartées se porte au-dessus de sa cible.
+var _over := 0.0
+## Organes autour de la bouche (os -> `Petal`), os de la bouche pour lequel ils ont été lus, et leur
+## ouverture, de 0 à 1.
+var _crown := {}
+var _crown_of := -2
+var _flare := 0.0
+## Os et rotations avant la prise ; vides sans prise.
+var _idle_pose: Array[Transform3D] = []
+var _idle_turned: Array[Basis] = []
 ## Affaissement de chaque ceinture pour qu'aucune patte portante ne soit tendue à bout.
 var _sink := PackedFloat32Array()
 ## Sortie des pattes avant le sol, de 0 à 1 ; ballant dû aux accélérations du corps.
@@ -454,7 +521,7 @@ func advance(motor: Motor, delta: float) -> void:
 	elif rust != null and _advance_rust(motor, delta):
 		Clock.mark(&"rig.rust")
 		return
-	var flat := motor.forward() * motor.speed
+	var flat := motor.forward() * motor.speed + mouth_step
 	_velocity = Vector3(flat.x, _velocity.y, flat.y)
 	var afloat := motor.swimming or motor.under
 	_flying = motor.air == Motor.Air.FLIGHT or afloat
@@ -463,6 +530,7 @@ func advance(motor: Motor, delta: float) -> void:
 	_stroke += delta * (0.35 + 1.5 * motor.speed / motor.dive_speed) / pow(plan.hip_height, 0.4)
 	# Tourner sur place demande aussi des pas : la vitesse des pieds compte, pas celle du corps.
 	var pace := maxf(motor.speed, absf(motor.turn_rate) * plan.hip_height * 0.55)
+	pace = maxf(pace, mouth_step.length())
 	var walking := pace > 0.12 and not motor.flying and not afloat
 	_moving = move_toward(_moving, 1.0 if walking else 0.0, delta * 4.0)
 	if not _flying:
@@ -479,7 +547,7 @@ func advance(motor: Motor, delta: float) -> void:
 	Clock.mark(&"rig.spine")
 	# La tête avant les pattes : pour porter la bouche à sa cible, le tronc peut encore descendre.
 	_pose_head(motor, delta)
-	_reach_mouth(motor)
+	_reach_mouth(motor, delta)
 	Clock.mark(&"rig.head")
 	_pose_legs(delta)
 	Clock.mark(&"rig.legs")
@@ -677,8 +745,17 @@ func _home(leg: Plan.Leg, motor: Motor, ahead: float, stance: float) -> Vector3:
 	var yaw := motor.heading + motor.turn_rate * time
 	var middle := motor.heading + motor.turn_rate * time * 0.5
 	var travel := Vector3(sin(middle), 0, cos(middle)) * motor.speed * time
+	travel += Vector3(mouth_step.x, 0, mouth_step.y) * time
 	var base := Vector3(motor.position.x, 0.0, motor.position.y)
 	return base + travel + Basis(Vector3.UP, yaw) * Vector3(local.x, 0, local.z)
+
+
+## `_home`, ou la place écartée qu'une prise basse donne à ce pied.
+func _place_for(foot: Foot, leg: Plan.Leg, motor: Motor, ahead: float, stance: float) -> Vector3:
+	if not foot.is_spread():
+		return _home(leg, motor, ahead, stance)
+	var base := Vector3(motor.position.x, 0.0, motor.position.y)
+	return base + Basis(Vector3.UP, motor.heading) * Vector3(foot.spread.x, 0, foot.spread.y)
 
 
 func _advance_feet(motor: Motor, walking: bool, delta: float) -> void:
@@ -763,10 +840,17 @@ func _most_astray(motor: Motor, scale: float) -> int:
 	for i in feet.size():
 		var foot := feet[i]
 		var leg := plan.legs[i]
-		var off := _home(leg, motor, 0.0, 0.0) - foot.spot
+		var home := _place_for(foot, leg, motor, 0.0, 0.0)
+		var off := home - foot.spot
 		var far := Vector2(off.x, off.z).length() / leg.reach
 		if far <= worst or (far <= REST_FROM and foot.excess <= 0.03 * scale):
 			continue
+		if foot.is_spread() and _squat < 1.0:
+			# Le tronc fléchit d'abord : sinon la patte n'irait pas jusqu'à sa place écartée.
+			foot.level = foot.spot.y
+			var short := _within_reach(foot, leg, motor, 0.0, 0.0) - home
+			if Vector2(short.x, short.z).length() > REST_TO * leg.reach:
+				continue
 		if _may_resettle(foot, leg, motor):
 			found = i
 			worst = far
@@ -807,7 +891,8 @@ func _swing(foot: Foot, leg: Plan.Leg, motor: Motor, duration: float, delta: flo
 	if t < 0.62 or foot.clearance == -INF:
 		# Au-delà, l'appui est choisi : le pied n'en change plus à la dernière image.
 		var left := (1.0 - t) * duration
-		var stance := gait.stance_time() if motor.speed > 0.1 else 0.0
+		var moves := motor.speed > 0.1 or mouth_step != Vector2.ZERO
+		var stance := gait.stance_time() if moves else 0.0
 		_cast(foot, _within_reach(foot, leg, motor, left, minf(stance, 2.0)))
 		foot.yaw = lerp_angle(
 			foot.yaw, motor.heading + motor.turn_rate * left, 1.0 - exp(-13.0 * delta)
@@ -868,7 +953,7 @@ func _swing(foot: Foot, leg: Plan.Leg, motor: Motor, duration: float, delta: flo
 
 ## Même point, ramené à ce que la patte pourra toucher en arrivant (descente, virage serré).
 func _within_reach(foot: Foot, leg: Plan.Leg, motor: Motor, ahead: float, stance: float) -> Vector3:
-	var at := _home(leg, motor, ahead, stance)
+	var at := _place_for(foot, leg, motor, ahead, stance)
 	var hip := pose[leg.upper].origin + _velocity * ahead
 	var drop := pose[leg.upper].origin.y - foot.level
 	var span := Vector2(at.x - hip.x, at.z - hip.z)
@@ -1100,6 +1185,11 @@ func _advance_supports(motor: Motor, delta: float) -> void:
 		return
 	var coil := smoothstep(0.0, 0.7, motor.coil) if motor.air == Motor.Air.COIL else 0.0
 	_shift_weight(delta)
+	# Pattes écartées, pour une prise basse ou de nature, le corps se porte au-dessus de sa cible au lieu de se balancer.
+	var aside := 0.0
+	if _over > 0.0 and mouth_target.is_finite():
+		aside = _aside(motor, mouth_target)
+	var squat := smoothstep(0.0, 1.0, _squat)
 	for i in _supports.size():
 		var support := _supports[i]
 		var girdle := plan.girdles[i]
@@ -1158,6 +1248,7 @@ func _advance_supports(motor: Motor, delta: float) -> void:
 		var goal := support.ground + height * crouch + breath - excess * 1.2
 		goal += lerpf(vault, bounce, gait.run)
 		goal -= (coil * 0.32 + _bracing()) * height
+		goal -= squat * (0.08 if i == 0 else 0.16) * height
 		goal = maxf(minf(goal, ceiling), support.ground + height * lerpf(0.70, 0.52, coil))
 		# Après une réception, les pattes amortissent sans rebond.
 		var damping := lerpf(1.0, 0.62, smoothstep(0.35, 0.8, _since_landing))
@@ -1176,6 +1267,7 @@ func _advance_supports(motor: Motor, delta: float) -> void:
 		# Au repos, le poids passe lentement d'un côté à l'autre.
 		var idle := _lean * width * 0.30 * (1.0 - _moving) * (1.0 if i == 0 else 0.6)
 		var sway := lean * width * 0.16 * (1.0 - 0.6 * gait.run) + idle
+		sway = lerpf(sway, aside, _over)
 		if _still > 0.0:
 			sway = clampf(sway, -room, room)
 		support.sway = lerpf(support.sway, sway, blend)
@@ -1485,7 +1577,7 @@ func _pose_legs(delta: float) -> void:
 		var b := lower.length()
 		var most := (a + b) * 0.985
 		var ankle := _ankle(leg, foot, hip, ball)
-		if _crouch > 0.0 and foot.planted and leg.metapod >= 0:
+		if _crouch > 0.0 and foot.planted and not foot.is_spread() and leg.metapod >= 0:
 			ankle = _crouched(leg, hip, ankle, ball, base)
 		if not foot.planted and not foot.loose and foot.brief == 0.0:
 			var moved := _planned(foot, leg, hip, ankle, ball)
@@ -1506,7 +1598,10 @@ func _pose_legs(delta: float) -> void:
 		var line := span.normalized()
 		var least := absf(a - b) + 0.01 * (a + b)
 		var d := clampf(span.length(), least, most)
-		var pole := base * leg.pole
+		# Tronc descendu entre des pattes écartées : le genou monte à mesure que la patte se couche.
+		# Debout, il se tient bas et la cuisse reste droite.
+		var up := foot.open * lerpf(-KNEE_DROP, KNEE_RAISE, _knees_up)
+		var pole := base * leg.pole + Vector3(0, up, 0)
 		pole = (pole - line * pole.dot(line)).normalized()
 		var flex := acos(clampf((d * d - a * a - b * b) / (2.0 * a * b), -1.0, 1.0))
 		foot.flex_rate = (flex - foot.flex) / delta
@@ -1741,6 +1836,10 @@ func _pose_carried(list: PackedInt32Array, delta: float) -> void:
 			var watch := Basis(Vector3.UP, _gaze.x) * lean
 			base = watch * base
 			arm = watch * arm
+		var flared := _flared(i, base, arm)
+		if flared != Vector3.ZERO:
+			base = Basis(Quaternion(arm.normalized(), flared)) * base
+			arm = flared * bone.length()
 		var tip := from + arm
 		var speed := _sway_speed[i]
 		# Première image ou téléportation : aucun élan.
@@ -1753,7 +1852,10 @@ func _pose_carried(list: PackedInt32Array, delta: float) -> void:
 		var eased := _spring(_sway_off[i], _sway_rate[i], w, 0.45, delta)
 		_sway_off[i] = (eased[0] as Vector3).limit_length(CARRIED_SWAY * bone.length())
 		_sway_rate[i] = eased[1]
-		_turned[i] = Basis(Quaternion(arm.normalized(), (arm + _sway_off[i]).normalized())) * base
+		var held := (arm + _sway_off[i]).normalized()
+		if flared != Vector3.ZERO:
+			held = _off_the_floor(i, from, held)
+		_turned[i] = Basis(Quaternion(arm.normalized(), held)) * base
 		pose[i] = Transform3D(_turned[i] * bone.rest.basis, from)
 
 
@@ -1932,18 +2034,71 @@ func _pose_neck(motor: Motor, root: Vector3, chest: int, skull: Plan.Bone, look:
 # --- Bouche ---
 
 
-## La cible de la bouche telle que la trace et le pont la reçoivent : place au repos, os, cible, poids.
+## La cible de la bouche telle que la trace et le pont la reçoivent : place au repos, os, cible,
+## poids, pattes à écarter, pas du repas.
 func _mouth_order() -> PackedFloat64Array:
 	var to := mouth_target
-	return PackedFloat64Array(
+	var order := PackedFloat64Array(
 		[mouth_rest.x, mouth_rest.y, mouth_rest.z, mouth_bone, to.x, to.y, to.z, mouth_weight]
 	)
+	order.append_array([1.0 if mouth_brace else 0.0, mouth_step.x, mouth_step.y])
+	return order
 
 
 ## Une DLL sans `reach` garde le geste d'avant : la tête baissée par le regard.
 func _order_rust() -> void:
 	if rust.has_method("reach"):
 		rust.call("reach", mouth_rest, mouth_bone, mouth_target, mouth_weight)
+	if rust.has_method("ready"):
+		rust.call("stance", mouth_brace, mouth_step)
+
+
+## Où irait la bouche pour cette cible, à poids 1, sans que rien ne bouge. Un corps haut perché est
+## compté pattes avant écartées. `INF` avec un pont qui ne sait pas le dire.
+func foresee(motor: Motor, target: Vector3) -> Vector3:
+	if rust != null and not _both:
+		if not rust.has_method("foresee"):
+			return Vector3.INF
+		_order_rust()
+		return rust.call("foresee", target)
+	var kept_pose := pose.duplicate()
+	var kept_turned := _turned.duplicate()
+	if not _idle_pose.is_empty():
+		pose.assign(_idle_pose)
+		_turned.assign(_idle_turned)
+	var r := _reach_of(motor, target)
+	var bow := _solved(r)
+	var shift := Vector3.ZERO
+	if gait.sprawled() or _straddles(r):
+		# Pattes écartées, le corps se porte de côté au-dessus de sa cible (`_aside`) : autant la rapprocher.
+		var now := 0.0
+		for support in _supports:
+			now += support.sway / _supports.size()
+		shift = r.side * (_aside(motor, target) - now)
+		r = _reach_of(motor, target - shift)
+		bow = _solved(r)
+	_fit(r, bow)
+	_bow(r, bow, 1.0)
+	var at := _mouth_of(pose) + shift
+	pose = kept_pose
+	_turned = kept_turned
+	return at
+
+
+## Ce corps écarterait-il ses pattes avant pour cette cible ? `foresee` est alors moins sûr, la pose
+## écartée n'étant pas encore prise.
+func would_spread(motor: Motor, target: Vector3) -> bool:
+	if rust != null and not _both:
+		return rust.has_method("would_spread") and rust.call("would_spread", target)
+	var r := _reach_of(motor, target)
+	_solved(r)
+	return _straddles(r)
+
+
+func _mouth_of(frames_of: Array[Transform3D]) -> Vector3:
+	var i := mouth_bone if mouth_bone >= 0 and mouth_bone < frames_of.size() else plan.head
+	var turned := frames_of[i].basis * plan.bones[i].rest.basis.transposed()
+	return frames_of[i].origin + turned * (mouth_rest - plan.bones[i].head)
 
 
 ## Où est la bouche dans la pose affichée, et ce qui la sépare de sa cible.
@@ -1953,10 +2108,11 @@ func _feel_mouth() -> void:
 		if read.size() == 4:
 			mouth_at = Vector3(read[0], read[1], read[2])
 			mouth_gap = read[3]
+			# Un pont qui ne sait pas écarter les pattes est toujours prêt.
+			mouth_ready = rust.call("ready") if rust.has_method("ready") else mouth_brace
 			return
-	var i := mouth_bone if mouth_bone >= 0 and mouth_bone < shown.size() else plan.head
-	var turned := shown[i].basis * plan.bones[i].rest.basis.transposed()
-	mouth_at = shown[i].origin + turned * (mouth_rest - plan.bones[i].head)
+	mouth_ready = _braced_for != Vector3.INF and not _spreading()
+	mouth_at = _mouth_of(shown)
 	mouth_gap = mouth_at.distance_to(mouth_target) if mouth_target.is_finite() else INF
 
 
@@ -1965,22 +2121,190 @@ func _feel_mouth() -> void:
 ## avant s'abaisse, ses pattes plient), descente du tronc entier si la bouche reste trop haut
 ## perchée. Sans mémoire ni ressort : même cible, même pose ; une cible qui tremble n'est ni lissée
 ## ni dépassée. Le poids mêle les angles, os par os, de la pose ordinaire à la prise.
-func _reach_mouth(motor: Motor) -> void:
+func _reach_mouth(motor: Motor, delta: float) -> void:
 	_crouch = 0.0
-	if not (mouth_weight > 0.0) or not mouth_target.is_finite():
+	_knees_up = 0.0
+	if _crown_of != mouth_bone:
+		_read_crown()
+	_brace_front(motor, delta)
+	var taking := mouth_weight > 0.0 and mouth_target.is_finite()
+	_flare = move_toward(
+		_flare, 1.0 if taking else 0.0, delta / (CROWN_OPEN if taking else CROWN_CLOSE)
+	)
+	if not taking:
+		_idle_pose.clear()
 		return
+	_idle_pose.assign(pose)
+	_idle_turned.assign(_turned)
 	var weight := minf(mouth_weight, 1.0)
-	var r := _reach_of(motor)
-	# Ce que donne le tronc : pli des vertèbres libres, tangage, descente (m).
+	var r := _reach_of(motor, mouth_target)
+	var bow := _solve(r)
+	if not _flying:
+		_crouch = r.laid * minf(weight * 5.0, 1.0)
+		_knees_up = r.laid * weight
+	_fit(r, bow)
+	_bow(r, bow, weight)
+
+
+## Ce que donne le tronc : pli des vertèbres libres, tangage, descente (m).
+func _solve(r: Reach) -> Vector3:
 	var bow := Vector3.ZERO
 	if not r.free.is_empty():
 		bow = _give(r, bow, Vector3(REACH_SPINE, 0, 0))
 	if not _flying:
 		bow = _give(r, bow, Vector3(0, REACH_PITCH, 0))
 		bow = _give(r, bow, Vector3(0, 0, _perched(r, bow)))
-		_crouch = r.laid * minf(weight * 5.0, 1.0)
-	_fit(r, bow)
-	_bow(r, bow, weight)
+	return bow
+
+
+## Le même, mais un corps haut perché, pattes avant encore à leur place, est résolu comme si elles
+## étaient écartées.
+func _solved(r: Reach) -> Vector3:
+	var bow := _solve(r)
+	if not _straddles(r):
+		return bow
+	for k in range(r.legs.size() - 1, -1, -1):
+		if plan.legs[r.legs[k]].girdle == plan.girdles.size() - 1:
+			for list: Variant in [r.legs, r.hips, r.ankles, r.lows, r.spans]:
+				list.remove_at(k)
+	for k in r.lows.size():
+		r.lows[k] = r.ankles[k]
+	return _solve(r)
+
+
+## Vrai si cette prise demande d'écarter les pattes avant.
+func _straddles(r: Reach) -> bool:
+	return r.laid > SPREAD_NEED and plan.girdles.size() > 1 and not gait.sprawled()
+
+
+## Ce que le tronc se porte de côté, entre ses pattes écartées, pour être au-dessus de sa cible.
+func _aside(motor: Motor, target: Vector3) -> float:
+	var off := target - Vector3(motor.position.x, 0.0, motor.position.y)
+	var most := SPREAD_ASIDE * plan.hip_height
+	return clampf(off.dot(Basis(Vector3.UP, motor.heading).x), -most, most)
+
+
+## Une patte avant doit encore gagner sa place écartée.
+func _spreading() -> bool:
+	for foot in feet:
+		if foot.is_spread() and not (foot.planted and foot.rested):
+			return true
+	return false
+
+
+## Pattes avant d'un corps haut perché : écartées et avancées une à une avant la descente, ramenées
+## après. Le tronc fléchit tant qu'un pied doit gagner sa place.
+func _brace_front(motor: Motor, delta: float) -> void:
+	var goal := Vector3.INF
+	if mouth_brace and not _flying and _moving == 0.0 and mouth_target.is_finite():
+		goal = mouth_target
+	var same := goal == _braced_for
+	if goal != Vector3.INF and _braced_for != Vector3.INF:
+		same = mouth_weight > 0.0
+		same = same or goal.distance_to(_braced_for) < SPREAD_ANEW * plan.hip_height
+	if not same:
+		_braced_for = goal
+		var freed := false
+		for foot in feet:
+			freed = freed or foot.is_spread()
+			foot.spread = Vector2.INF
+		if goal != Vector3.INF and _spread(motor, goal):
+			freed = true
+		if freed:
+			# Les pattes sont libérées, comme si le corps avait bougé.
+			_still_at = Vector3.INF
+			for foot in feet:
+				foot.rested = false
+	_squat = move_toward(_squat, 1.0 if _spreading() else 0.0, delta * 2.2 / sqrt(plan.hip_height))
+	var wide := gait.sprawled()
+	for foot in feet:
+		foot.open = lerpf(foot.open, 1.0 if foot.is_spread() else 0.0, 1.0 - exp(-6.0 * delta))
+		wide = wide or foot.is_spread()
+	var over := 1.0 if _braced_for != Vector3.INF and wide else 0.0
+	_over = lerpf(_over, over, 1.0 - exp(-6.0 * delta))
+
+
+## Choisit où poser les pattes avant sous le tronc qui sera descendu vers `goal`. Faux si le corps
+## n'en a pas besoin.
+func _spread(motor: Motor, goal: Vector3) -> bool:
+	var r := _reach_of(motor, goal)
+	var bow := _solved(r)
+	if not _straddles(r):
+		return false
+	var back := Basis(Vector3.UP, -motor.heading)
+	for i in plan.girdles[-1].legs:
+		var leg := plan.legs[i]
+		if leg.metapod < 0:
+			continue
+		var hip := _bowed(r, bow, _hip(leg, feet[i]), 0)
+		var whole := plan.bones[leg.upper].length() + plan.bones[leg.lower].length()
+		var far := SPREAD_FAR * whole
+		var under := back * (hip - Vector3(motor.position.x, 0.0, motor.position.y))
+		# Depuis l'axe du corps, pas depuis le côté où il se repose.
+		var socket := plan.bones[leg.upper].head.x + leg.widen * leg.side
+		feet[i].spread = Vector2(
+			socket + sin(SPREAD_OUT) * leg.side * far, under.z + cos(SPREAD_OUT) * far
+		)
+	return true
+
+
+## Les organes portés par la tête (ou l'os de la bouche) qui passent devant la bouche, et comment
+## chacun s'ouvre : relevé, rabattu vers l'arrière, en couronne.
+func _read_crown() -> void:
+	_crown_of = mouth_bone
+	_crown.clear()
+	var mouth := mouth_bone if mouth_bone >= 0 and mouth_bone < plan.bones.size() else plan.head
+	var axis := plan.bones[mouth].direction()
+	var above := (Vector3.UP - axis * axis.y).normalized()
+	var side := above.cross(axis)
+	for i in plan.carried:
+		var bone := plan.bones[i]
+		var way := bone.direction()
+		if bone.parent != plan.head and bone.parent != mouth:
+			continue
+		if i == plan.mast or way.angle_to(axis) >= CROWN_HIDES:
+			continue
+		var turned := atan2(way.dot(side), way.dot(above))
+		var out := above * cos(turned * CROWN_ROUND) + side * sin(turned * CROWN_ROUND)
+		var petal := Petal.new()
+		petal.open = axis * cos(CROWN_BACK) + out * sin(CROWN_BACK)
+		petal.rank = absf(turned) / PI
+		_crown[i] = petal
+
+
+## Sens d'un organe porté quand il s'ouvre autour de la bouche ; nul si l'os n'est pas de ceux qui
+## s'ouvrent, ou reste fermé. `arm` est l'os rigide, `base` tourne du repos au monde.
+func _flared(i: int, base: Basis, arm: Vector3) -> Vector3:
+	if _flare <= 0.0 or not _crown.has(i):
+		return Vector3.ZERO
+	var petal: Petal = _crown[i]
+	var turn := smoothstep(0.0, 1.0, _flare * (1.0 + CROWN_LAG) - CROWN_LAG * petal.rank)
+	return arm.normalized().slerp((base * petal.open).normalized(), turn)
+
+
+## `way`, sens d'un os porté parti de `from`, relevé s'il entrait dans le sol des pieds avant.
+func _off_the_floor(i: int, from: Vector3, way: Vector3) -> Vector3:
+	var bone := plan.bones[i]
+	var front := plan.girdles[-1]
+	var under := Vector3.ZERO
+	var up := Vector3.ZERO
+	for k in front.legs:
+		up += feet[k].normal
+		under += feet[k].spot / front.legs.size()
+	up = up.normalized()
+	under.y = _supports[-1].ground
+	var clear := bone.radius_tail + CROWN_CLEAR * plan.hip_height
+	# Une cible plus haute que ce sol dit qu'il monte devant les pieds.
+	var hill := 0.0
+	if mouth_target.is_finite():
+		hill = (mouth_target - under).dot(up) - CROWN_CLEAR * plan.hip_height
+		hill = clampf(hill, 0.0, CROWN_HILL * plan.hip_height)
+	var least := clampf((clear + hill - (from - under).dot(up)) / bone.length(), -1.0, 0.95)
+	var rise := way.dot(up)
+	if rise >= least:
+		return way
+	var raised := (way - up * rise).normalized() * sqrt(1.0 - least * least) + up * least
+	return way.slerp(raised, minf(_flare * 6.0, 1.0))
 
 
 ## De combien le tronc peut descendre pour une bouche trop haut perchée ; 0 si un pas en avant y
@@ -1991,10 +2315,13 @@ func _perched(r: Reach, bow: Vector3) -> float:
 	r.laid = smoothstep(0.0, 0.1 * plan.hip_height, high)
 	for i in r.legs.size():
 		var leg := plan.legs[r.legs[i]]
-		if leg.metapod >= 0 and r.laid > 0.0:
+		if leg.metapod >= 0 and r.laid > 0.0 and not feet[r.legs[i]].is_spread():
 			var ball := _ball(leg, feet[r.legs[i]])
 			var up := r.ankles[i] - ball
 			r.lows[i] = ball + up.slerp(_lying(leg, up, _turned[leg.trunk]), r.laid)
+	if _straddles(r):
+		# Entre des pattes écartées, il descend assez pour une bouche qui n'est pas à l'aplomb.
+		high += SPREAD_DEEPER * (r.size + r.long) * smoothstep(SPREAD_NEED, 1.0, r.laid)
 	return high
 
 
@@ -2052,9 +2379,9 @@ func _missing(r: Reach, bow: Vector3) -> float:
 	return to.length() - r.size - r.long * (1.0 - NECK_SLACK)
 
 
-func _reach_of(motor: Motor) -> Reach:
+func _reach_of(motor: Motor, goal: Vector3) -> Reach:
 	var r := Reach.new()
-	r.goal = mouth_target
+	r.goal = goal
 	r.heading = motor.heading
 	r.side = Basis(Vector3.UP, motor.heading).x
 	r.ahead = Basis(Vector3.UP, motor.heading).z
@@ -2118,7 +2445,8 @@ func _read_limits(r: Reach) -> void:
 		r.hips.append(hip)
 		r.ankles.append(ankle)
 		r.lows.append(ankle)
-		r.spans.append(Vector2(minf(whole * REACH_FOLD, now), maxf(whole * 0.965, now)))
+		var fold := SPREAD_FOLD if feet[i].is_spread() else REACH_FOLD
+		r.spans.append(Vector2(minf(whole * fold, now), maxf(whole * 0.965, now)))
 	var front := plan.girdles[-1]
 	var up := Vector3.ZERO
 	for k in front.legs:

@@ -3,7 +3,8 @@ extends Node3D
 ## peau pondérée, les capacités et le mouvement ; `rig.gd` calcule la pose ; la matière vient de
 ## `creature/`, la voix de `audio/voice/`. Rien ici ne choisit une vitesse ni une hauteur de saut.
 
-## Instants visibles d'un repas : `bite`, `chew`, `lap`, `swallow`, `lift` (spec 015, lot 3).
+## Instants visibles d'un repas : `bite`, `chew`, `lap`, `swallow`, `lift`, et `miss` quand il
+## renonce à une cible hors d'atteinte (spec 015, lot 3).
 signal fed(step: StringName, at: Vector3)
 
 const Plan := preload("body_plan.gd")
@@ -27,6 +28,14 @@ const TONES := 80
 const FAR_AWAY := 30.0
 const UNSEEN_AWAY := 12.0
 const LONG_STEP := 1.0 / 30.0
+## Repas : petit pas qu'une prise admet et profondeur d'eau où le corps s'avance seul, en hauteurs
+## de hanche ; angle au-delà duquel il se tourne d'abord ; allure de ses pas, en part de la marche.
+const FEED_SMALL := 0.25
+const FEED_WADE := 0.35
+const FEED_FRONT := PI / 3.0
+const FEED_PACE := 0.45
+## Pas de la recherche d'un endroit que la bouche atteint, en hauteurs de hanche.
+const FEED_SEEK := 0.04
 
 ## `--unseen=all` : un corps hors de l'écran est calculé comme s'il y était (pour comparer).
 static var skip_unseen := true
@@ -93,6 +102,17 @@ var _look := {}
 var _recipe := PackedByteArray()
 ## Le geste de manger et de boire ; nul tant que le corps n'a rien pris.
 var _feeding: Feeding
+## Place où le corps se porte pour que sa bouche atteigne la cible (x, z), `INF` : aucune ; cible
+## pour laquelle elle a été cherchée ; départ de la prise, dont il ne s'éloigne pas de plus d'une
+## longueur de corps ; vitesse de ces pas, en m/s ; pas laissé à l'appelant, nul sinon.
+var _feed_place := Vector2.INF
+var _feed_at := Vector3.INF
+var _feed_for := Vector3.INF
+var _feed_from := Vector2.INF
+var _feed_flow := Vector2.ZERO
+var _feed_left := Vector2.ZERO
+var _feed_turning := false
+var _was_turning := false
 var _veils := VeilRig.new()
 var _flesh := SoftFlesh.new()
 ## Vitesse du corps à l'image d'avant, à la nuque : ses à-coups font balancer les organes.
@@ -293,6 +313,7 @@ func move_to(at: Vector2, heading: float) -> void:
 	rig.setup(plan, motor, get_world_3d().direct_space_state)
 	_fit_mouth()
 	_feeding = null
+	_feed_flow = Vector2.ZERO
 	_skin.jaw(0.0, 0.0)
 	_skin.gulp(0.0, 0.0)
 	_veils.rebind(rig)
@@ -329,8 +350,20 @@ func feed(kind: StringName, at: Vector3) -> void:
 			_skin.sucks(),
 			species_seed * 31 + individual_seed * 7919 + plan.bones.size()
 		)
-		_feeding.fed.connect(func(step: StringName, spot: Vector3) -> void: fed.emit(step, spot))
+		_feeding.fed.connect(_on_fed)
+	if not _feeding.active():
+		_feed_from = motor.position
+		_feed_for = Vector3.INF
 	_feeding.feed(kind, at)
+	_feed_at = at
+
+
+func _on_fed(step: StringName, at: Vector3) -> void:
+	if step == &"miss":
+		_feed_for = Vector3.INF
+	if step == &"bite" or step == &"lap":
+		_feed_from = motor.position
+	fed.emit(step, at)
 
 
 ## Finit la mastication et relève la tête.
@@ -339,17 +372,150 @@ func stop_feeding() -> void:
 		_feeding.stop()
 
 
-## Direction (x, z) du pas à faire pour que la bouche touche ; nulle si elle touche ou sans repas.
+## Direction (x, z) où l'appelant doit mener le corps pour que la bouche touche ; nulle quand le
+## corps s'en charge (petits pas, demi-tour), quand il y est, et sans repas.
 func feed_step() -> Vector2:
-	return _feeding.step_wish() if _feeding != null else Vector2.ZERO
+	return _feed_left if _feeding != null and _feeding.placing() else Vector2.ZERO
+
+
+## Le point le plus proche de `near`, à la même hauteur, que la bouche atteint sans bouger les pieds
+## de plus d'un petit pas. `near` si ce corps n'atteint cette hauteur nulle part.
+func feed_spot(near: Vector3) -> Vector3:
+	var shift := _feed_shift(near)
+	var small := FEED_SMALL * plan.hip_height
+	if not shift.is_finite() or shift.length() <= small:
+		return near
+	var short := shift - shift.normalized() * small
+	return near - Vector3(short.x, 0.0, short.y)
+
+
+## Déplacement du corps (x, z du monde), cap gardé, pour que sa bouche atteigne `at` ; `INF` : de
+## nulle part. On cherche, dans le repère du corps, l'endroit atteint le plus proche de `at`, le long
+## du cap puis dans l'axe, et on s'écarte du bord de ce qui est atteint.
+func _feed_shift(at: Vector3) -> Vector2:
+	var hip := plan.hip_height
+	var spot := at - Vector3(motor.position.x, 0.0, motor.position.y)
+	spot = spot * Basis(Vector3.UP, motor.heading)
+	var front := rig.mouth_rest.z - plan.center.z + 0.6 * hip
+	var step := FEED_SEEK * hip
+	var from := clampf(spot.z, 0.0, front)
+	for x: float in [clampf(spot.x, -0.3 * hip, 0.3 * hip), 0.0]:
+		var there := func(z: float) -> bool: return _feed_reaches(Vector3(x, spot.y, z))
+		for k in 2 * ceili(front / step) + 1:
+			var way := 1.0 if k % 2 == 0 else -1.0
+			var z := from + way * step * ceilf(k / 2.0)
+			if z < 0.0 or z > front or not there.call(z):
+				continue
+			if k == 0:
+				# Déjà atteint : un pas de moins ou de plus seulement si c'est au ras du bord.
+				var less: bool = there.call(z - step)
+				var more: bool = there.call(z + step)
+				z += step * (float(more) - float(less))
+			else:
+				var deep := 0
+				while deep < 4 and there.call(z + way * step * (deep + 1)):
+					deep += 1
+				# Venu de l'arrière, il s'arrête au bord et tend le cou ; s'il recule, il se dégage.
+				# Une place étroite, ou un corps qui doit écarter les pattes : au milieu.
+				var inside := deep / 2.0
+				if deep == 4 and not rig.would_spread(motor, at):
+					inside = 0.5 if way < 0.0 else 4.0
+				z += way * step * inside
+			var off := Vector2(spot.x - x, spot.z - z).rotated(-motor.heading)
+			return off
+	return Vector2.INF
+
+
+## La bouche atteint-elle `spot`, dans le repère du corps ? Un peu plus près que le contact.
+func _feed_reaches(spot: Vector3) -> bool:
+	var at := Basis(Vector3.UP, motor.heading) * spot
+	at += Vector3(motor.position.x, 0.0, motor.position.y)
+	return rig.foresee(motor, at).distance_to(at) < 0.6 * Feeding.contact_of(plan.hip_height)
+
+
+## Longueur du corps, de la croupe au bout de la tête.
+func _length() -> float:
+	return plan.bones[plan.head].tail.z - plan.bones[plan.trunk[0]].head.z
+
+
+## Cherche où placer le corps pour cette prise, et qui l'y mène. Rend ce qui reste à parcourir (m).
+func _feed_seek() -> float:
+	var to := Vector2(_feed_at.x, _feed_at.z) - motor.position
+	var error := absf(angle_difference(motor.heading, atan2(to.x, to.y)))
+	# Une cible sur le côté ou derrière : il se tourne d'abord. Sous le ventre, il recule.
+	_feed_turning = to.length() > _length() * 0.6
+	_feed_turning = _feed_turning and error > (0.3 if _was_turning else FEED_FRONT)
+	_was_turning = _feed_turning
+	_feed_left = Vector2.ZERO
+	if _feed_turning:
+		_feed_for = Vector3.INF
+		return error * plan.hip_height
+	if _feed_for.distance_to(_feed_at) > 0.02 * plan.hip_height:
+		_feed_for = _feed_at
+		var shift := _feed_shift(_feed_at)
+		# Hors d'atteinte d'où qu'il soit : il se tend quand même vers elle, puis renonce.
+		_feed_place = motor.position + (shift if shift.is_finite() else Vector2.ZERO)
+	var left := _feed_place - motor.position
+	if left.length() < 0.004 * plan.hip_height:
+		return 0.0
+	if not _feed_ground(_feed_place):
+		_feed_left = left.normalized()
+		# L'appelant mène le corps : la place se cherche de nouveau à mesure.
+		_feed_for = Vector3.INF
+	return left.length()
+
+
+## Le corps va seul jusqu'à `to` : moins d'une longueur de corps depuis le début de la prise, sur un
+## sol sans marche, hors de l'eau profonde.
+func _feed_ground(to: Vector2) -> bool:
+	var hip := plan.hip_height
+	if to.distance_to(_feed_from) > _length() or motor.flying or motor.swimming or motor.under:
+		return false
+	for part: float in [0.5, 1.0]:
+		var floor_at := _floor_under(motor.position.lerp(to, part))
+		if absf(floor_at - motor.floor_height) > 0.3 * hip * part + 0.05 * hip:
+			return false
+		if water_level - floor_at > FEED_WADE * hip:
+			return false
+	return true
+
+
+## Les petits pas du repas : le corps glisse vers sa place, cap gardé, et ses pieds suivent.
+func _feed_walk(delta: float) -> void:
+	var goal := Vector2.ZERO
+	var own := _feeding != null and _feeding.placing()
+	own = own and _feed_for.distance_to(_feed_at) <= 0.02 * plan.hip_height
+	if own and wish == Vector2.ZERO and not _feed_turning and _feed_left == Vector2.ZERO:
+		var left := _feed_place - motor.position
+		var pace := FEED_PACE * motor.walk_speed
+		goal = left.limit_length(1.0) * 4.0
+		goal = goal.limit_length(pace)
+		if left.length() < 0.004 * plan.hip_height:
+			goal = Vector2.ZERO
+		elif goal.length() < 0.15:
+			# Plus lent, les pieds ne suivraient plus.
+			goal = goal.normalized() * minf(0.15, left.length() / delta)
+	_feed_flow = _feed_flow.move_toward(goal, delta * 2.5 * sqrt(plan.hip_height))
+	if goal == Vector2.ZERO and _feed_flow.length() < 0.15:
+		_feed_flow = Vector2.ZERO
+	rig.mouth_step = _feed_flow
+	if _feed_flow != Vector2.ZERO:
+		motor.position += _feed_flow * delta
+		body.shift_to(motor.position)
 
 
 ## Le geste donne à la pose où mettre la bouche.
 func _feed_pose(delta: float) -> void:
 	var center := Vector3(motor.position.x, rig.pose[0].origin.y, motor.position.y)
-	_feeding.advance(delta, rig.mouth_at, rig.mouth_gap, center, motor.heading)
+	var away := _feed_seek() if _feeding.placing() else 0.0
+	if _feed_flow != Vector2.ZERO:
+		away = maxf(away, 0.001)
+	_feeding.advance(
+		delta, rig.mouth_at, rig.mouth_gap, rig.mouth_ready, center, motor.heading, away
+	)
 	rig.mouth_target = _feeding.mouth_target
 	rig.mouth_weight = _feeding.mouth_weight
+	rig.mouth_brace = _feeding.brace
 	if _feeding.look != Vector3.INF:
 		rig.look_target = _feeding.look
 
@@ -367,6 +533,7 @@ func cry(emotion: String) -> void:
 
 func advance(delta: float) -> void:
 	Clock.start()
+	_feed_walk(delta)
 	motor.floor_height = _floor_under(motor.position)
 	if water_level > -INF:
 		body.set_pool(water_level, bed_level)
@@ -375,7 +542,10 @@ func advance(delta: float) -> void:
 		body.set_pool(-INF, -INF)
 		_pooled = false
 	body.steer(climb, flap, brake)
-	motor.advance(wish, wish_speed, delta)
+	if _feeding != null and _feeding.placing() and _feed_turning and wish == Vector2.ZERO:
+		motor.advance(Vector2(_feed_at.x, _feed_at.z) - motor.position, 0.0, delta)
+	else:
+		motor.advance(wish, wish_speed, delta)
 	Clock.mark(&"motor")
 	var camera := get_viewport().get_camera_3d()
 	var away := 0.0
