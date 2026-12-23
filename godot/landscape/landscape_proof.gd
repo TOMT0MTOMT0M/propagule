@@ -33,6 +33,9 @@ const AIR_DENSITY := 0.00036
 ## Force du reflet direct de l'astre sur l'eau : soleil de jour, soleil rasant, lune. Au-delà,
 ## le jour, la traînée devient une plaque blanche qui efface vaguelettes et reflets.
 const GLINT := Vector3(0.17, 0.34, 0.55)
+## Halo des hautes lumières : force, et part de chaque étage de flou, du plus fin au plus large.
+const GLOW := 0.38
+const GLOW_LEVELS := [0.0, 0.6, 1.0, 0.8, 0.5, 0.35, 0.2]
 ## Ce que la nuit dit au ciel et que l'eau doit aussi savoir pour le refléter.
 const SKY_SHARED := [
 	"night", "night_gain", "moon_dir", "aurora", "shower", "radiant", "star_from", "star_to",
@@ -40,10 +43,10 @@ const SKY_SHARED := [
 ]
 
 const PROFILES := [
-	{"name": "bas", "lod_px": 2.0, "blade_lod": true, "litter_lod": true, "plant_shade": 10.0, "grass_shade": 11.0, "prop_shade": 10.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": false, "scale": 0.5, "sdfgi": false, "ssil": false, "ssao": false, "fog": false, "shadow": 2048, "reach": 110.0, "density": 0.40, "spread": 0.65, "blades": false, "rays": 0, "dof": false, "ground_relief": false, "hex_tiling": false, "sky_reflection": false, "tint": false, "vignette": false, "grain": false, "fringe": false},
-	{"name": "moyen", "lod_px": 1.5, "blade_lod": true, "litter_lod": true, "plant_shade": 12.0, "grass_shade": 12.0, "prop_shade": 12.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": true, "scale": 0.59, "sdfgi": false, "ssil": false, "ssao": true, "fog": true, "shadow": 2048, "reach": 150.0, "density": 0.65, "spread": 0.8, "blades": false, "rays": 14, "dof": false, "ground_relief": false, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true, "fringe": false},
-	{"name": "eleve", "lod_px": 1.5, "blade_lod": true, "litter_lod": true, "plant_shade": 16.0, "grass_shade": 11.5, "prop_shade": 14.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": true, "scale": 0.67, "sdfgi": true, "ssil": false, "ssao": true, "fog": true, "shadow": 4096, "reach": 190.0, "density": 0.85, "spread": 1.0, "blades": true, "rays": 22, "dof": true, "ground_relief": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true, "fringe": true},
-	{"name": "ultra", "lod_px": 1.0, "blade_lod": false, "litter_lod": false, "plant_shade": 0.0, "grass_shade": 17.0, "prop_shade": 45.0, "far_cells": 128, "ground_proxy": false, "river_lod": false, "shadow_proxy": false, "caster_min": 0.12, "contact": true, "scale": 1.0, "sdfgi": true, "ssil": true, "ssao": true, "fog": true, "shadow": 8192, "reach": 240.0, "density": 1.0, "spread": 1.25, "blades": true, "rays": 32, "dof": true, "ground_relief": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true, "fringe": true},
+	{"name": "bas", "lod_px": 2.0, "blade_lod": true, "litter_lod": true, "plant_shade": 10.0, "grass_shade": 11.0, "prop_shade": 10.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": false, "scale": 0.5, "sdfgi": false, "ssil": false, "ssao": false, "fog": false, "shadow": 2048, "reach": 110.0, "density": 0.40, "spread": 0.65, "blades": false, "rays": 0, "dof": false, "glow": true, "ground_relief": false, "hex_tiling": false, "sky_reflection": false, "tint": false, "vignette": false, "grain": false, "fringe": false},
+	{"name": "moyen", "lod_px": 1.5, "blade_lod": true, "litter_lod": true, "plant_shade": 12.0, "grass_shade": 12.0, "prop_shade": 12.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": true, "scale": 0.59, "sdfgi": false, "ssil": false, "ssao": true, "fog": true, "shadow": 2048, "reach": 150.0, "density": 0.65, "spread": 0.8, "blades": false, "rays": 14, "dof": false, "glow": true, "ground_relief": false, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true, "fringe": false},
+	{"name": "eleve", "lod_px": 1.5, "blade_lod": true, "litter_lod": true, "plant_shade": 16.0, "grass_shade": 11.5, "prop_shade": 14.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": true, "scale": 0.67, "sdfgi": true, "ssil": false, "ssao": true, "fog": true, "shadow": 4096, "reach": 190.0, "density": 0.85, "spread": 1.0, "blades": true, "rays": 22, "dof": true, "glow": true, "ground_relief": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true, "fringe": true},
+	{"name": "ultra", "lod_px": 1.0, "blade_lod": false, "litter_lod": false, "plant_shade": 0.0, "grass_shade": 17.0, "prop_shade": 45.0, "far_cells": 128, "ground_proxy": false, "river_lod": false, "shadow_proxy": false, "caster_min": 0.12, "contact": true, "scale": 1.0, "sdfgi": true, "ssil": true, "ssao": true, "fog": true, "shadow": 8192, "reach": 240.0, "density": 1.0, "spread": 1.25, "blades": true, "rays": 32, "dof": true, "glow": true, "ground_relief": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true, "fringe": true},
 ]
 
 ## Les clés de `PROFILES` que le joueur peut régler une à une (`VideoSettings.value`), dans
@@ -66,6 +69,7 @@ const OPTIONS := [
 	{"key": "rays", "label": "Reflets du paysage dans l'eau", "type": "int", "choices": [0, 14, 22, 32], "names": ["Aucun", "Légers", "Fins", "Très fins"]},
 	{"key": "sky_reflection", "label": "Ciel reflété dans l'eau", "type": "bool"},
 	{"key": "dof", "label": "Profondeur de champ", "type": "bool"},
+	{"key": "glow", "label": "Halo des lumières", "type": "bool"},
 	{"key": "tint", "label": "Teinte selon l'heure", "type": "bool"},
 	{"key": "vignette", "label": "Bords assombris", "type": "bool"},
 	{"key": "grain", "label": "Grain de l'image", "type": "bool"},
@@ -371,6 +375,7 @@ func set_quality(index: int) -> void:
 	_environment.ssil_enabled = profile.ssil
 	_environment.ssao_enabled = profile.ssao
 	_environment.volumetric_fog_enabled = profile.fog
+	_environment.glow_enabled = profile.glow and not "glow" in _muted
 	_focus.enabled = profile.dof and not "dof" in _muted
 	# Les ombres de contact du moteur sont actives au projet : la clé les coupe sur le soleil.
 	_sun.shadow_contact_shadows_allow = profile.contact and not "contact" in _muted
@@ -606,10 +611,16 @@ func _light(clouds: ImageTexture) -> void:
 	_environment.ssao_light_affect = 0.18
 	_environment.ssil_radius = 3.0
 	_environment.glow_enabled = true
-	_environment.glow_intensity = 0.3
+	_environment.glow_intensity = GLOW
+	# Un cœur serré et une aura large et pâle, comme autour d'un soleil photographié.
+	for level in GLOW_LEVELS.size():
+		_environment.set_glow_level(level, GLOW_LEVELS[level])
+	_environment.glow_normalized = true
 	_environment.glow_bloom = 0.0
 	# Le halo revient au soleil, à ses reflets et aux lueurs ; les nuages blancs restent nets.
-	_environment.glow_hdr_threshold = 1.6
+	_environment.glow_hdr_threshold = 3.0
+	# Le disque du soleil dépasse de loin les nuages : sans ce plafond relevé, son halo est le leur.
+	_environment.glow_hdr_luminance_cap = 60.0
 	_environment.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
 	_environment.fog_enabled = true
 	_environment.fog_light_color = Place.get_value("fog")

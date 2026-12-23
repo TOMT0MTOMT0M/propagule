@@ -15,6 +15,7 @@ L'image de la rive passe par un objectif : mise au point sur la créature, défa
 
 | Clé | Effet | Force |
 |---|---|---|
+| `glow` | halo du moteur, sur ce qui dépasse nettement le blanc | `GLOW` 0,38, seuil 3,0 |
 | `fringe` | rouge et bleu écartés de 2 px l'un de l'autre au coin en 1080p, 1,3 px au milieu du bord, rien au centre | `FRINGE` 0,0009 |
 | `vignette` | bords assombris de 19 % au coin, avec un contraste rendu (`PUNCH` 1,05) ; sous l'eau, 10 % et contraste neutre | `VIGNETTE` 0,19, `VIGNETTE_SUNK` 0,10 |
 | `grain` | bruit neuf à chaque image, tons moyens, moitié la nuit | `GRAIN` 0,05 |
@@ -23,7 +24,7 @@ La passe d'image ne lit jamais les deux derniers pixels du bord (`RIM`) : l'occl
 
 ## Réglages
 
-Actifs en « élevé » et « ultra » ; les bords et le grain dès « moyen ». Chaque effet s'éteint seul par sa clé (menu Image) ou, pour un essai, par `--off=dof` après `--`.
+Actifs en « élevé » et « ultra » ; le halo l'est partout, les bords et le grain dès « moyen ». Chaque effet s'éteint seul par sa clé (menu Image) ou, pour un essai, par `--off=dof` après `--`.
 
 ## Capturer
 
