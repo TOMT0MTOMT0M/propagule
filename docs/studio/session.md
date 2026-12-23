@@ -74,3 +74,23 @@ Partage, un seul écrivain par dossier :
 | `dir-technique` | Ruines, gîte, métal ; planche avant/après commune ; rondes ; garde du coût | `landscape/remains.gd`, `shore/den*.gd`, `scripts/` |
 
 Règles de la session : charte inchangée (rester dans `T:\propagule`, un arbre par agent, une image regardée par lot, `fin-de-lot`). Références : photos du monde réel (skill `reference`). Textures calculées, ou empruntées en CC0 seulement, notées dans `THIRD_PARTY.md` (skill `emprunt`). Aucune perte d'images par seconde au-delà de 0,3 ms par lot en « élevé », mémoire vidéo notée. Quota : deux agents au plus par direction, Sonnet pour les agents ; arrêt de tous sur ordre du producteur.
+
+**Quota (ordre de Tom, 23/12, 12 h 50)** : on ne s'arrête plus à 95 % de la semaine, seulement à 100 %.
+
+## Session suivante, après la passe textures : « Monde ouvert » (demande de Tom, 23/12)
+
+Ce que Tom veut, dans ses mots résumés :
+1. **Un seul monde, d'un tenant.** La planète du globe, avec tous ses biomes, est le terrain de jeu : on naît à un endroit et on peut marcher jusqu'à un autre. Les biomes sont reliés.
+2. **Refaire la génération du monde** pour bien répartir les biomes. Constat de Tom en jouant : des endroits très vides, de grosses montagnes sans rien. Il veut plus d'arbres, plus de niches et de recoins habités, un monde plus vivant et plus réaliste.
+3. **Une planète peuplée de beaucoup d'espèces** au même stade que le joueur, qui évoluent à peu près comme lui : certaines un peu plus avancées, donc plus dangereuses, d'autres un peu moins ; variées de formes et de couleurs ; certaines amicales.
+4. **Ordre** : d'abord le monde (génération, continuité), ensuite les espèces.
+5. **Méthode** : toutes les directions sur le même lot, par petits morceaux, en local.
+
+Point de départ dans le dépôt : `docs/monde/monde-procedural.md`, `science-du-monde.md`, `terrain-photorealiste.md`, `globe-et-ouverture.md` ; spec 002 (écosystème) ; crate `eco_sim` testée mais reliée à rien (checklist ligne 552) ; dix lieux séparés aujourd'hui (`place.gd`, `SiteModifiers`), trois lignées rivales au bilan seulement (ligne 405) ; plancher d'espèces par site absent (ligne 657).
+
+Premier lot, avant toute ligne de code (règle du dépôt : une spec, et un ADR pour toute décision durable) :
+- `dir-monde` : spec « Monde ouvert » (`/spec`) : taille, biomes et transitions, ce qui remplace les dix lieux, critères jugés sur image (plus de zone vide, densité d'arbres et de recoins).
+- `dir-technique` avec l'`architecte` : ADR du monde continu (chargement par morceaux autour du joueur, coordonnées, sauvegarde, budget de 30 images par seconde au moins, effet sur le serveur autoritaire).
+- `dir-creatures` et `dir-jeu` : spec « Espèces du monde » : combien, comment elles sont tirées du même système que la créature jouée, niveaux d'évolution, tempéraments (hostile, craintive, amicale), lien avec `eco_sim`.
+- `dir-son` : inventaire de ce que le monde continu change pour le son (ambiances par biome, fondus).
+Ensuite, lots courts, un critère visible chacun, une ronde entre deux.
