@@ -21,9 +21,10 @@ Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](sess
 
 **Reste à faire, dans l'ordre**
 1. Ronde en boucle sur HEAD, toute la session : `bash scripts/ronde.sh --suite` en tâche de fond, à relancer à chaque verdict (elle attend un commit qui change le jeu).
-2. Quand les chauffes sont branchées : refaire le relevé des pics (`--perf=`), même étape, cache neuf.
-3. Au premier point d'étape, machine au calme : `PERF_CALM=1 bash scripts/perf-bench.sh <nom>` contre 14,63 ms (« moyen ») et 19,65 ms (« élevé ») ; tableau avant/après dans [perf.md](perf.md) et `docs/ETAT.md`. En profiter pour les gains seuls : GI en demi-résolution, animation selon la distance, interface.
-4. Les 20 autres objets non libérés après un parcours complet (le `Node2D` est nommé et confié à `dir-jeu`).
+2. **En cours** : saut vers le haut d'une pente (`walker.rs`, demande de `dir-creatures` ci-dessous), arbre `out/essaim/dir-technique/saut/tree`.
+3. Quand les chauffes sont branchées : refaire le relevé des pics (`--perf=`), même étape, cache neuf.
+4. Au premier point d'étape, machine au calme : `PERF_CALM=1 bash scripts/perf-bench.sh <nom>` contre 14,63 ms (« moyen ») et 19,65 ms (« élevé ») ; tableau avant/après dans [perf.md](perf.md) et `docs/ETAT.md`. En profiter pour les gains seuls : GI en demi-résolution, animation selon la distance, interface.
+5. Les 20 autres objets non libérés après un parcours complet (le `Node2D` est nommé et confié à `dir-jeu`).
 
 **Non prouvé, à garder en tête**
 - Le garde-fou de rive contre le lot fautif `503acc6` ; la lecture de chaque clé du profil « preuve » par le paysage.
