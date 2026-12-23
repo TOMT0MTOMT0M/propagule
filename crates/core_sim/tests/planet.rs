@@ -4,10 +4,10 @@
 //! `cargo test --release -p core_sim -- --ignored planet`.
 
 use core_sim::planet::grid::{CELLS, COLUMNS, ROWS};
-use core_sim::planet::height::Ground;
+use core_sim::planet::height::{Ground, Relief};
 use core_sim::planet::{
-    birthplaces, cell_at, center_of, on_passage, Biome, Reach, Water, WorldMap, DEPTH_MM,
-    EASY_CLIMB, HARD_CLIMB, WIDTH_MM,
+    birthplaces, cell_at, center_of, on_passage, Biome, Post, Reach, WallKind, Water, WorldMap,
+    DEPTH_MM, EASY_CLIMB, HARD_CLIMB, WIDTH_MM,
 };
 use core_sim::Vec2;
 use std::sync::OnceLock;
@@ -15,7 +15,7 @@ use std::sync::OnceLock;
 const SEED: u64 = 1;
 /// Empreinte de la graine 1, la même en debug et en release. La changer demande de monter
 /// `PLANET_VERSION`.
-const FINGERPRINT: u64 = 0x6512_0a24_f080_f606;
+const FINGERPRINT: u64 = 0x920e_2851_fe3c_ec5d;
 
 fn map() -> &'static WorldMap {
     static MAP: OnceLock<WorldMap> = OnceLock::new();
@@ -713,4 +713,316 @@ fn planet_trails_hold_on_the_finished_ground() {
     });
     println!("over 20° on the finished ground, % of the trails: {found:.1?}");
     assert!(found.iter().all(Result::is_ok));
+}
+
+/// Pente du sol fini en un point, au pas de 3 m, en millièmes ; rien sous la mer.
+fn ground_slope<R: Relief>(ground: &Ground<R>, x: i64, y: i64) -> Option<i64> {
+    const REACH: i64 = 1_500;
+    let height = |x: i64, y: i64| i64::from(ground.height_mm(x, y));
+    let west = height(x - REACH, y);
+    if west < 0 {
+        return None;
+    }
+    let east = height(x + REACH, y) - west;
+    let south = height(x, y + REACH) - height(x, y - REACH);
+    Some((east * east + south * south).isqrt() * 1_000 / (2 * REACH))
+}
+
+/// Le sol fini relu au mètre dans un carré de 480 m.
+struct Patch {
+    corner: [i64; 2],
+    heights: Vec<i32>,
+}
+
+impl Patch {
+    const WIDE: i64 = 481;
+    const STEP: i64 = 1_000;
+    /// Pas du marcheur, et cases par côté.
+    const PACE: i64 = 3;
+    const PACES: i64 = Self::WIDE / Self::PACE;
+
+    fn read<R: Relief>(ground: &Ground<R>, center: [i64; 2]) -> Patch {
+        let corner = center.map(|v| v - 240_000);
+        let heights = (0..Self::WIDE * Self::WIDE).map(|k| {
+            let (i, j) = (k % Self::WIDE, k / Self::WIDE);
+            ground.height_mm(corner[0] + i * Self::STEP, corner[1] + j * Self::STEP)
+        });
+        Patch {
+            corner,
+            heights: heights.collect(),
+        }
+    }
+
+    /// Entre les mètres, linéaire sur chaque axe ; le bord se prolonge à plat.
+    fn height(&self, x: i64, y: i64) -> i64 {
+        let [(i, u), (j, v)] = [x - self.corner[0], y - self.corner[1]].map(|p| {
+            let p = p.clamp(0, (Self::WIDE - 1) * Self::STEP);
+            let i = (p / Self::STEP).min(Self::WIDE - 2);
+            (i, p - i * Self::STEP)
+        });
+        let at = |i: i64, j: i64| i64::from(self.heights[(j * Self::WIDE + i) as usize]);
+        let row = |j: i64| at(i, j) * (Self::STEP - u) + at(i + 1, j) * u;
+        (row(j) * (Self::STEP - v) + row(j + 1) * v) / (Self::STEP * Self::STEP)
+    }
+
+    /// Longueur du trajet à pied d'un point à l'autre, en mètres, sans sortir du carré. Chaque pas
+    /// de 3 m est jugé par la règle de marche du jeu ; on ne passe pas sous la mer.
+    fn walk(&self, from: [i64; 2], to: [i64; 2]) -> Option<i64> {
+        let height = |x: i64, y: i64| self.height(x, y);
+        let pace = Self::PACE * Self::STEP;
+        let node = |at: [i64; 2]| {
+            [0, 1].map(|k| ((at[k] - self.corner[k] + pace / 2) / pace).clamp(0, Self::PACES - 1))
+        };
+        let place = |n: [i64; 2]| [0, 1].map(|k| self.corner[k] + n[k] * pace);
+        let rank = |n: [i64; 2]| (n[1] * Self::PACES + n[0]) as usize;
+        let (start, goal) = (node(from), node(to));
+        let guess = |n: [i64; 2]| {
+            let gap = [0, 1].map(|k| (n[k] - goal[k]) * pace);
+            (gap[0] * gap[0] + gap[1] * gap[1]).isqrt()
+        };
+        let mut best = vec![i64::MAX; (Self::PACES * Self::PACES) as usize];
+        best[rank(start)] = 0;
+        let mut open =
+            std::collections::BinaryHeap::from([std::cmp::Reverse((guess(start), 0, start))]);
+        while let Some(std::cmp::Reverse((_, gone, at))) = open.pop() {
+            if at == goal {
+                return Some(gone / 1_000);
+            }
+            if gone > best[rank(at)] {
+                continue;
+            }
+            for way in (0..9).filter(|&way| way != 4) {
+                let next = [at[0] + way % 3 - 1, at[1] + way / 3 - 1];
+                if next.iter().any(|v| !(0..Self::PACES).contains(v)) {
+                    continue;
+                }
+                let line = [place(at), place(next)];
+                let long = if way % 2 == 0 {
+                    pace * 1_414 / 1_000
+                } else {
+                    pace
+                };
+                let total = gone + long;
+                if total < best[rank(next)]
+                    && self.height(line[1][0], line[1][1]) >= 0
+                    && core_sim::slope::path::first_block(height, &line).is_none()
+                {
+                    best[rank(next)] = total;
+                    open.push(std::cmp::Reverse((total + guess(next), total, next)));
+                }
+            }
+        }
+        None
+    }
+
+    /// Profondeur de la plus grande mare sur le fil d'une gorge : l'eau part de l'aval et remonte
+    /// (inondation par priorité), et l'on lit le fond de chaque coupe en travers.
+    fn ponding(&self, posts: &[Post]) -> i32 {
+        let rank = |at: [i64; 2]| {
+            let [i, j] = [0, 1].map(|k| (at[k] - self.corner[k]).div_euclid(Self::STEP));
+            let inside = [i, j].iter().all(|v| (1..Self::WIDE - 1).contains(v));
+            inside.then_some((j * Self::WIDE + i) as usize)
+        };
+        let beds: Vec<usize> = (4..posts.len() - 4)
+            .filter_map(|k| {
+                let (a, b) = (posts[k - 2].at, posts[k + 2].at);
+                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                let long = (dx * dx + dy * dy).isqrt();
+                let [x, y] = posts[k].at;
+                let cut = (-20..=20).map(|far| far * 1_000);
+                let cut = cut.map(|far| rank([x - dy * far / long, y + dx * far / long]));
+                cut.collect::<Option<Vec<usize>>>()?
+                    .into_iter()
+                    .min_by_key(|&at| self.heights[at])
+            })
+            .collect();
+        let Some(&last) = beds.last() else {
+            return 0;
+        };
+        let mut level = vec![i32::MAX; self.heights.len()];
+        level[last] = self.heights[last];
+        let mut open = std::collections::BinaryHeap::from([std::cmp::Reverse((level[last], last))]);
+        while let Some(std::cmp::Reverse((high, at))) = open.pop() {
+            let (i, j) = (at as i64 % Self::WIDE, at as i64 / Self::WIDE);
+            for (x, y) in [(i - 1, j), (i + 1, j), (i, j - 1), (i, j + 1)] {
+                if [x, y].iter().all(|v| (0..Self::WIDE).contains(v)) {
+                    let next = (y * Self::WIDE + x) as usize;
+                    if level[next] == i32::MAX {
+                        level[next] = high.max(self.heights[next]);
+                        open.push(std::cmp::Reverse((level[next], next)));
+                    }
+                }
+            }
+        }
+        let depth = |&at: &usize| level[at] - self.heights[at];
+        beds.iter().map(depth).max().unwrap_or(0)
+    }
+}
+
+/// Le sol sans ses parois : ce qu'une paroi change se lit par comparaison.
+struct Bare<'a>(&'a WorldMap);
+
+impl Relief for Bare<'_> {
+    fn altitude_mm(&self, at: Vec2) -> i32 {
+        self.0.altitude_mm(at)
+    }
+
+    fn trail_distance(&self, at: Vec2) -> i32 {
+        self.0.trail_distance_at(at)
+    }
+}
+
+#[derive(Default, Debug)]
+struct WallReport {
+    scarps: usize,
+    gorges: usize,
+    /// Longueur dressée (raise de 4 m au moins), en mètres.
+    long: i64,
+    /// Part des terres (cent-millièmes) au-delà de 35°, 40°, et entre 38 et 45°.
+    steep: [usize; 3],
+    /// Traversées droites essayées, bloquées ; détours essayés, trouvés.
+    straight: (usize, usize),
+    detour: (usize, usize),
+    /// Détours manqués alors que le même trajet passe sur le sol sans paroi ; plus long détour (m).
+    closed: usize,
+    longest: i64,
+    /// Profondeur (mm) de la plus grande mare que l'eau devrait remplir pour suivre une gorge.
+    climb: i32,
+    /// Lieux d'où l'on sort à pied.
+    places: usize,
+    /// Plus petite distance d'une paroi à un chemin (centièmes de case) et à un lieu (mètres).
+    trail: i32,
+    place: i64,
+}
+
+fn read_walls(seed: u64) -> WallReport {
+    let ground = Ground::world(seed);
+    let map = ground.map();
+    let bare = Ground::new(seed, Bare(map));
+    let mut report = WallReport {
+        trail: i32::MAX,
+        place: i64::MAX,
+        ..WallReport::default()
+    };
+    let mut land = 0;
+    for cell in (COLUMNS..CELLS - COLUMNS)
+        .step_by(3)
+        .filter(|&cell| is_land(map, cell))
+    {
+        // Un point toutes les trois cases, déplacé d'une case à l'autre : jamais la même place dans la maille.
+        let at = center_of(cell);
+        let shift = |k: usize| (cell * k % 48) as i64 * 1_000 - 24_000;
+        let place = (i64::from(at.x) + shift(29), i64::from(at.y) + shift(37));
+        let Some(slope) = ground_slope(&ground, place.0, place.1) else {
+            continue;
+        };
+        land += 1;
+        report.steep[0] += usize::from(slope > 700);
+        report.steep[1] += usize::from(slope > 839);
+        report.steep[2] += usize::from((781..1_000).contains(&slope));
+    }
+    report.steep = report.steep.map(|count| count * 100_000 / land);
+    let height = |x: i64, y: i64| i64::from(ground.height_mm(x, y));
+    let places = birthplaces().map(|place| [i64::from(place.1.x), i64::from(place.1.y)]);
+    for (rank, wall) in map.walls().iter().enumerate() {
+        let gorge = wall.kind == WallKind::Gorge;
+        report.scarps += usize::from(!gorge);
+        report.gorges += usize::from(gorge);
+        let raise = |post: &Post| post.shape.raise[0].min(post.shape.raise[1]);
+        for pair in wall.posts.windows(2) {
+            let [a, b] = [pair[0].at, pair[1].at];
+            if raise(&pair[0]) < 4_000 {
+                continue;
+            }
+            report.long += ((a[0] - b[0]).pow(2) + (a[1] - b[1]).pow(2)).isqrt() / 1_000;
+            let here = Vec2 {
+                x: a[0].rem_euclid(i64::from(WIDTH_MM)) as i32,
+                y: a[1] as i32,
+            };
+            report.trail = report.trail.min(map.trail_distance_at(here));
+            for place in places {
+                let gap = (place[0] - a[0]).pow(2) + (place[1] - a[1]).pow(2);
+                report.place = report.place.min(gap.isqrt() / 1_000);
+            }
+        }
+        if rank % 10 != 0 {
+            continue;
+        }
+        let tall = (3..wall.posts.len() - 3)
+            .max_by_key(|&k| (raise(&wall.posts[k]), k))
+            .unwrap();
+        if raise(&wall.posts[tall]) < 6_000 {
+            continue;
+        }
+        let (a, b) = (wall.posts[tall - 3].at, wall.posts[tall + 3].at);
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let long = (dx * dx + dy * dy).isqrt();
+        let at = wall.posts[tall].at;
+        let side = |far: i64| [at[0] - dy * far / long, at[1] + dx * far / long];
+        let ends = if gorge {
+            [-64_000, 64_000]
+        } else {
+            [-48_000, 48_000]
+        }
+        .map(side);
+        report.straight.0 += 1;
+        let blocked = core_sim::slope::path::first_block(height, &ends).is_some();
+        report.straight.1 += usize::from(blocked);
+        report.detour.0 += 1;
+        let patch = Patch::read(&ground, at);
+        if gorge {
+            report.climb = report.climb.max(patch.ponding(&wall.posts));
+        }
+        match patch.walk(ends[0], ends[1]) {
+            Some(metres) => {
+                report.detour.1 += 1;
+                report.longest = report.longest.max(metres);
+            }
+            None => {
+                let open = Patch::read(&bare, at).walk(ends[0], ends[1]).is_some();
+                report.closed += usize::from(open);
+            }
+        }
+    }
+    for at in places {
+        let far = 230_000;
+        let patch = Patch::read(&ground, at);
+        let out = [[far, 0], [-far, 0], [0, far], [0, -far]];
+        let free = |d: &[i64; 2]| patch.walk(at, [at[0] + d[0], at[1] + d[1]]).is_some();
+        report.places += usize::from(out.iter().any(free));
+    }
+    report
+}
+
+#[test]
+#[ignore = "ten worlds read at three metres: run in release"]
+fn planet_walls_stop_a_walker_and_can_be_bypassed() {
+    let found: Vec<WallReport> = std::thread::scope(|scope| {
+        let hands: Vec<_> = (1..=10)
+            .map(|seed| scope.spawn(move || read_walls(seed)))
+            .collect();
+        hands.into_iter().map(|hand| hand.join().unwrap()).collect()
+    });
+    for (k, report) in found.iter().enumerate() {
+        println!("seed {}: {report:?}", k + 1);
+    }
+    for (k, report) in found.iter().enumerate() {
+        let seed = k + 1;
+        assert!(report.steep[1] > 0, "seed {seed}: no wall");
+        assert!(report.scarps > 100 && report.gorges > 30, "seed {seed}");
+        // 30 m d'un chemin garanti au moins, tracé dévié compris ; rien près d'un lieu.
+        assert!(report.trail > 100 && report.place > 300, "seed {seed}");
+        assert!(
+            report.climb < 500,
+            "seed {seed}: a gorge holds its water back"
+        );
+        let (tried, stopped) = report.straight;
+        assert_eq!(tried, stopped, "seed {seed}: a wall lets a walker through");
+        // Le reste manque aussi sans paroi : un versant raviné, ou un détour hors du carré relu.
+        assert!(
+            report.detour.1 * 3 > report.detour.0 * 2 && report.closed <= 2,
+            "seed {seed}"
+        );
+        assert_eq!(report.places, 10, "seed {seed}: a birthplace is shut in");
+    }
 }

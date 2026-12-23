@@ -231,7 +231,7 @@ pub struct Fields {
     pub scree_mm: Vec<i32>,
     /// Dureté de la roche, de 0 à 1 024.
     pub hardness: Vec<i32>,
-    /// Cours d'eau en forte pente dans la roche dure, loin des chemins : place d'une gorge.
+    /// Cours d'eau en forte pente dans la roche dure, loin des chemins : `walls.rs` y met une gorge.
     pub gorge: Vec<bool>,
     /// Distance au chemin garanti le plus proche, en centièmes de case.
     pub trail_distance: Vec<i32>,

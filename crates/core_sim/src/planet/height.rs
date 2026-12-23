@@ -16,17 +16,19 @@ mod noise;
 #[cfg(test)]
 mod tests;
 mod tile;
+mod wall;
 
 pub use draft::DraftRelief;
 pub use tile::{Ring, Tile, POINTS};
 
+use super::walls::Walls;
 use super::{WorldMap, DEPTH_MM, WIDTH_MM};
 use crate::Vec2;
 use fixed::{cos, length, milli, mul, ramp, sin, ONE, SHIFT};
 use noise::{draw, salt, Directions, Memo, Octave, Wave};
 
 /// Monte à chaque changement du détail : l'empreinte figée des tests change avec elle.
-pub const HEIGHT_VERSION: u32 = 3;
+pub const HEIGHT_VERSION: u32 = 4;
 
 /// Les grandes formes : altitude lisse, en millimètres, à moins d'un mètre près entre deux points
 /// distants de `LATTICE_MM`. Le jeu lit la carte du monde (spec 017) ; [`DraftRelief`], calculé
@@ -38,6 +40,11 @@ pub trait Relief: Send + Sync {
     fn trail_distance(&self, _at: Vec2) -> i32 {
         i32::MAX
     }
+
+    /// Les parois que la carte a placées.
+    fn walls(&self) -> Option<&Walls> {
+        None
+    }
 }
 
 impl Relief for WorldMap {
@@ -47,6 +54,10 @@ impl Relief for WorldMap {
 
     fn trail_distance(&self, at: Vec2) -> i32 {
         self.trail_distance_at(at)
+    }
+
+    fn walls(&self) -> Option<&Walls> {
+        Some(self.wall_lines())
     }
 }
 
@@ -187,6 +198,7 @@ pub struct Ground<R> {
     inlets: [[Octave; 3]; 2],
     /// Côtes découpées et longues plages.
     rugged: Octave,
+    cutter: wall::Cutter,
     tones: tile::Tones,
 }
 
@@ -271,6 +283,7 @@ impl<R: Relief> Ground<R> {
                     Octave::new(salt, turn, cell, amplitude)
                 })
             }),
+            cutter: wall::Cutter::new(seed),
             tones: tile::Tones::new(seed),
         }
     }
@@ -504,6 +517,12 @@ impl<'a, R: Relief> Probe<'a, R> {
         let shore = ramp(0, SHORE_CALM << FINE, wide.abs());
         if shore < ONE {
             height = wide + mul(height - wide, shore);
+        }
+        if let Some(walls) = ground.relief.walls() {
+            let detail = height - wide;
+            height = ground
+                .cutter
+                .cut(&ground.directions, walls, (x, y), wide, detail);
         }
         Spot { height, gully: bed }
     }

@@ -6,6 +6,7 @@ use super::grid::{layered, CELLS, CELL_MM, COLUMNS, ROWS};
 use super::places::cell_at;
 use super::relief::{breach, continents, rock, sculpt, Continents, Relief};
 use super::trails::{distance_to_trails, open_trails, Trail};
+use super::walls::{Wall, Walls};
 use super::water::{dig_lakes, fields, named_lake, runoff, settle_waters, Fields, DRY, RIVER_FLOW};
 use super::{DEPTH_MM, PLANET_VERSION, WIDTH_MM};
 use crate::{Rng, Vec2};
@@ -62,6 +63,7 @@ pub struct WorldMap {
     weather: Weather,
     fields: Fields,
     trails: Vec<Trail>,
+    walls: Walls,
     provinces: [Province; 32],
 }
 
@@ -107,8 +109,10 @@ impl WorldMap {
             weather,
             fields,
             trails,
+            walls: Walls::default(),
             provinces: [Province::EMPTY; 32],
         };
+        map.walls = Walls::place(&map, &mut stream(seed, 7));
         map.provinces = std::array::from_fn(|index| map.survey(index));
         map
     }
@@ -181,6 +185,16 @@ impl WorldMap {
     /// Les neuf chemins garantis entre lieux voisins, sous 20° de pente (décision 116).
     pub fn trails(&self) -> &[Trail] {
         &self.trails
+    }
+
+    /// Les parois infranchissables : escarpements et gorges (règle 13 bis). `altitude_mm` ne les
+    /// porte pas ; le sol de `height.rs`, si.
+    pub fn walls(&self) -> &[Wall] {
+        self.walls.all()
+    }
+
+    pub(super) fn wall_lines(&self) -> &Walls {
+        &self.walls
     }
 
     /// Niveau de l'eau d'une case de lac.
@@ -263,6 +277,15 @@ impl WorldMap {
         }
         for &cell in self.trails.iter().flat_map(|trail| &trail.cells) {
             add(cell as i32);
+        }
+        for post in self.walls.all().iter().flat_map(|wall| &wall.posts) {
+            let shape = &post.shape;
+            for value in post.at.iter().chain(&shape.raise).chain([&shape.lean]) {
+                add(*value as i32);
+            }
+            add(shape.bed as i32);
+            add((shape.half * 1_024 + shape.firm) as i32);
+            add(shape.hold as i32);
         }
         hash
     }

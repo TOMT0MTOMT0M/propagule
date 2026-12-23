@@ -82,7 +82,7 @@ Sur la carte à 48 m (1 344 × 672 cases), en Rust et en entiers, est et ouest v
 6. **Garder les champs** : surface drainée, distance à la rivière et à la crête, humidité du relief, ensoleillement, épaisseur d'éboulis. Le sol (lot 3) et la végétation (lot 4) lisent les mêmes.
 
 Vérifiable par tests, sur dix graines :
-- 70 % des terres sous 20°, et 5 % au plus au-delà de 35° (décision 116 ; 80 % avant elle, le relief était trop doux) ;
+- 70 % des terres sous 20°, et 5 % au plus au-delà de 35° (décision 116 ; 80 % avant elle, le relief était trop doux), entre cases de 48 m. Sur le sol fini, au pas de 3 m, 10 % dépassent 35° à cause des ravines : pas tenu, à corriger ;
 - entre deux lieux de naissance voisins, un chemin sous 20° ; tous les lieux reliés sans passage obligé au-dessus de 30° (nages de 200 m au plus). Voisins : les neuf liaisons qui relient les dix lieux par les plus courtes marches ;
 - part des terres au-dessus de 40° relevée par graine, mesurée sur le sol fini (détail compris, au pas de quelques mètres), jamais nulle ; aucune paroi sur un chemin garanti, vérifié au même pas (règle 13 bis) ;
 - chaque rivière atteint la mer ou un lac sans remonter (règle 14) ;
