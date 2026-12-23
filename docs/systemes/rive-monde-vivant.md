@@ -43,7 +43,7 @@ Horloge de la règle : crépuscule 6 min 30, nuit 7 min 30, aube 10 min ; au gî
 
 | Pièce | État |
 |---|---|
-| Tubercules à creuser (`mounds`, `dig`, `dug()`, événement `DUG`) | règle et pont prêts ; `shore_stage._begin_day` ne passe ni `mounds` ni `dig` |
+| Tubercules à creuser (`mounds`, `dig`, `dug()`, événement `DUG`) | **branchés** (`94680dd`) : `shore_mounds.gd`, `shore_places.gd`, force en sol meuble (décision 93) |
 | Nids d'œufs (`set_build`, `picked()["nests"]`, refus du brouteur) | prêt ; `trame_passage.apply` envoie `nests` vide |
 | Charogne | branchée, mais sans aucune image, et posée seulement le jour de l'événement |
 | Mottes et nids de la Donne (`day()["mounds"]`, `["nests"]`) | tirés ; `shore_deal.pick_day` ne donne aucune place candidate |

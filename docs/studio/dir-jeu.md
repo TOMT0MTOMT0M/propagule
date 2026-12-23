@@ -13,6 +13,14 @@ Décisions 66 à 71. Après les lots 1 à 3, ces deux specs passent devant le re
 
 ## État
 
+- **23/12, 02 h 20 : tout ce qui était écrit est commité, un lot par commit** (nouvelle règle de preuve : `docs/technique/echelle-de-preuve.md`). Lignes de mesure dans `perf.md`.
+  - Herbe : `5344a5e` (doubles des roseaux), `5f71046` (touffes jamais visibles écartées par un fil).
+  - Images par seconde : `1dd54a9` (gîte et portée la nuit), `1c12b8b` (cellule), `6c249ba` (entrée de la Trame par morceaux).
+  - Retours de Tom : `113ae8b` (caméra), `aa60b76` (murs fantômes, chute sous le relief sans blessure), `669eec4` (sillage à la sortie de l'eau), `b65cdab` (petites bêtes), `94680dd` (mottes à creuser).
+  - **Pas encore prouvé au moment d'écrire** : contrôle sans fenêtre de chaque script seulement ; `verify-commit.sh 94680dd` (il couvre tous les commits ci-dessus) et la série de captures 1080p attendent leur tour. Verdict : `out/essaim/dir-jeu/verif/94680dd.txt` ; images : `out/essaim/dir-jeu/captures-2312/`.
+  - Éditeur en quatre temps, lots 1 à 3 de `trame-squelette-dabord.md` : écrits dans `out/essaim/dir-jeu/work` (cette copie = la branche + l'éditeur), à commiter après lecture des captures. Ensuite le lot 4, la robe.
+  - La copie `out/essaim/dir-jeu/tree` est vieille (`fe37455`) : ne plus s'en servir, prendre `work`.
+
 - **23/12, 01 h 00 : nuit en autonomie (plan `docs/studio/nuit-2212.md`), état pour reprise mémoire vide.**
   - **Méthode de preuve** : l'arbre commun contient le travail non commité d'autres directions et plusieurs parcours y tournaient en même temps (deux de mes parcours ont dépassé le délai sans erreur). Mes parcours se jouent désormais dans **mon arbre à part `out/essaim/dir-jeu/tree`** (worktree détaché, DLL et `.godot` copiés ; le remettre à HEAD par `git -C out/essaim/dir-jeu/tree checkout --detach --force <commit>` puis y copier les fichiers du lot), lancés par `bash out/essaim/dir-jeu/tour1.sh <dossier absolu>` ou à la main avec `TOUR_TIMEOUT=1500 bash out/essaim/dir-jeu/tree/scripts/tour.sh <dossier absolu>`, seulement quand aucune autre fenêtre Godot ne tourne (`tasklist | grep -i godot`), hors minutes 00-10 et 30-40, sans `out/studio/perf.lock`. Le commit se fait dans l'arbre commun avec un chemin (`git commit -m … -- <fichiers>`).
   - **Herbe (`cover.gd`)** : lot a `0b91a07` (tuiles vides cachées) et lot b `610fc5c` (quarts ; triangles envoyés −20 % sur trois vues, preuve de données `out/essaim/dir-jeu/herbe/lists_check.gd`) commités, en file de `perf.md`. Lot c (`bed.of == "reeds"` dans `_settle`) : dans l'arbre commun, non commité, deux parcours sans erreur jusqu'à la nuit mais délai dépassé. Lot d (tri des tuiles par fil de travail, toutes familles couvertes, sans `meta`) : écrit, analysé sans fenêtre, version dans `out/essaim/dir-jeu/herbe/cover_d.gd`, parcours en attente ; comptes `tri_count` à prendre.
