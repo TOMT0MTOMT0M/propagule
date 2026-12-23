@@ -11,7 +11,7 @@ Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather
 **Prochaine étape : retouches du lot 1**, demandées par le producteur le 23/12 (image envoyée à Tom), avant d'ouvrir le lot 3 (sol par biome) :
 
 1. Côtes en marches d'escalier et sillons alignés : on lit la grille de 48 m. Il faut un trait de côte et un relief sans grille à l'échelle du joueur.
-2. Relief trop doux de près : pas de crête ni de vallée franche dans 5 km. À concilier avec les 80 % de terres sous 20°, déjà au ras du seuil.
+2. Relief trop doux de près : pas de crête ni de vallée franche dans 5 km. Seuils de la décision 116 : 70 % des terres sous 20°, un chemin sous 20° entre deux lieux voisins, aucun passage obligé au-dessus de 30°. À reporter d'abord dans la spec 017 et les tests, encore à 80 %.
 3. Deux graines trop semblables : on doit les distinguer au premier coup d'œil au sol (vallées, lacs, crêtes), continents et massifs fixes.
 4. À corriger, pas à accepter : largeur des biomes hors de 2 à 6 km, avec un test ; `red_pit` en maquis (`climate.rs`).
 
