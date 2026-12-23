@@ -3,6 +3,8 @@ extends Node3D
 
 const Place := preload("place.gd")
 const ToneBake := preload("tone_bake.gd")
+const BakeCache := preload("bake_cache.gd")
+const TerrainGlsl := preload("glsl_terrain.gd")
 const NEAR_SIZE := 384.0
 const NEAR_RES := 1024
 const FAR_SIZE := 6144.0
@@ -62,10 +64,10 @@ static func water_y(z: float) -> float:
 ## `pause` (facultatif, coroutine) est appelé trois fois, entre les gros morceaux, pour que
 ## l'écran de chargement vive ; sans lui, tout se fait d'un bloc.
 func build(bake: RefCounted, layers: Texture2DArray, detail: Texture2DArray, pause := Callable()) -> void:
-	var far: Array = bake.terrain(FAR_RES, FAR_SIZE, 1400, 0.02, 0.11, PackedByteArray(), 1, 1.0)
+	var far := _terrain(bake, "far", [FAR_RES, FAR_SIZE, 1400, 0.02, 0.11, PackedByteArray(), 1, 1.0])
 	if pause.is_valid():
 		await pause.call()
-	var near: Array = bake.terrain(NEAR_RES, NEAR_SIZE, 420, 0.00009, 0.0, far[0], FAR_RES, FAR_SIZE)
+	var near := _terrain(bake, "near", [NEAR_RES, NEAR_SIZE, 420, 0.00009, 0.0, far[0], FAR_RES, FAR_SIZE])
 	if pause.is_valid():
 		await pause.call()
 	_far = far[0].to_float32_array()
@@ -110,6 +112,19 @@ func build(bake: RefCounted, layers: Texture2DArray, detail: Texture2DArray, pau
 	for z in 8:
 		for x in 8:
 			_wide.append(_tile(_wide_meshes[0], Vector2(x, z) * far_chunk - Vector2.ONE * FAR_SIZE * 0.5, far_chunk, far_material, 0.0, 0.0))
+
+
+## Les deux cartes de `bake.terrain(...args)`, relues du disque au retour sur un lieu. La clé porte le
+## code du calcul (qui contient le lieu), tous les arguments, la carte guide et la carte graphique.
+func _terrain(bake: RefCounted, name: String, args: Array) -> Array:
+	var parts := args.duplicate()
+	parts[5] = BakeCache.digest(args[5])
+	parts.append_array([TerrainGlsl.source().sha1_text(), bake.device_mark()])
+	var maps: Array = BakeCache.value(
+		"terrain_" + name, parts, str(Place.id), "terrain_" + name, bake.terrain.bindv(args)
+	)
+	DiskCache.keep_sites()
+	return maps
 
 
 ## Géométrie selon le profil : finesse des dalles lointaines, ombre du sol proche portée par un double

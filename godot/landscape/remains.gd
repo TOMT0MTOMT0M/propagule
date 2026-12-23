@@ -2,6 +2,7 @@ extends Node3D
 ## Rochers et vestiges : formes sorties de champs de distance, enfoncées dans le sol et envahies.
 ## À la date du jeu l'acier exposé a disparu : il n'en reste que des vides et de la rouille dans le béton.
 
+const BakeCache := preload("bake_cache.gd")
 const Shapes := preload("shapes.gd")
 const SolidGlsl := preload("glsl_solids.gd")
 const Ground := preload("ground.gd")
@@ -269,10 +270,23 @@ func settle_piece(node: MeshInstance3D, share := 0.7) -> void:
 
 func _with_lods(builder: Shapes.Builder) -> ArrayMesh:
 	var raw := builder.commit(ArrayMesh.new())
+	var arrays := raw.surface_get_arrays(0)
+	var parts := [BakeCache.digest(var_to_bytes(arrays)), 60.0, 0.0]
+	var kept: Array = BakeCache.value("rock_lods", parts, "", "rock_lods", _simplify.bind(arrays))
 	var importer := ImporterMesh.new()
-	importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, raw.surface_get_arrays(0))
-	importer.generate_lods(60.0, 0.0, [])
+	importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, kept[0], [], kept[1])
 	return importer.get_mesh()
+
+
+## Sommets et niveaux de détail d'une surface, en données pures.
+func _simplify(arrays: Array) -> Array:
+	var importer := ImporterMesh.new()
+	importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	importer.generate_lods(60.0, 0.0, [])
+	var lods := {}
+	for i in importer.get_surface_lod_count(0):
+		lods[importer.get_surface_lod_size(0, i)] = importer.get_surface_lod_indices(0, i)
+	return [importer.get_surface_arrays(0), lods]
 
 
 ## Géométrie selon le profil : les blocs et les pièces de béton confient leur ombre à un double

@@ -20,6 +20,11 @@ func is_ready() -> bool:
 	return _rd != null
 
 
+## Ce qui, côté matériel, peut changer le résultat d'un calcul : carte et version du pilote.
+func device_mark() -> String:
+	return _rd.get_device_name() + " " + _rd.get_device_pipeline_cache_uuid()
+
+
 func dispose() -> void:
 	if _rd == null:
 		return

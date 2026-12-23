@@ -158,3 +158,17 @@ Lire le log : un code 0 ne suffit pas. Les tests du cache travaillent dans `user
 
 - Sans calcul GPU (sans fenêtre), le paysage ne finit jamais de se construire, et la rive non plus.
 - La durée de chargement de la rive après découpage n'a pas été mesurée (voir [mesures.md](../optimisation/mesures.md)).
+
+## Terrain et niveaux de détail des rochers sur disque (23/12/2026)
+
+`godot/landscape/bake_cache.gd` garde dans `user://cache/` (`DiskCache`) deux produits recalculés jusque-là à chaque entrée sur la rive :
+
+| Sujet | Contenu | Clé | Relu / calculé |
+|---|---|---|---|
+| `terrain_far`, `terrain_near` | cartes de hauteur et dérivées (`ground.gd`) | code du calcul (qui contient le lieu), tous les arguments, empreinte de la carte guide, carte graphique et pilote, version du moteur ; rangé par lieu, trois lieux gardés | 85 / 309 ms |
+| `rock_lods` | sommets et niveaux de détail simplifiés des 10 formes de rochers et de pièces (`remains.gd`) | empreinte des sommets d'entrée, réglages de simplification, version du moteur | 50 / 814 ms |
+
+- **Identité** : `-- --cache-check` recalcule, compare octet à octet et écrit `CACHE: SAME` ou `CACHE: DIFF`. Relevé : 12 `SAME`, 0 `DIFF`, sur un seul lieu (`low_streets`). Sinon le journal dit `CACHE: HIT` ou `CACHE: MISS` avec la durée.
+- **Gain** : environ 1 s sur une entrée ordinaire de 9 s (relu et calculé dans le même lancement ; un total d'entrée varie de 0,5 s d'un lancement à l'autre).
+- **Une entrée ordinaire dure 9 s, le tout premier lancement 21 à 26 s** : les matières (5,8 s) et les formes des rochers (4 s) sont cuites une fois, puis gardées dans `user://landscape_*.bin`. Tout essai qui vide `user://` mesure ce premier lancement. Étapes les plus longues ensuite : arbres 1,1 à 1,5 s, gîte 0,9 s, lieu 0,7 s, corps du joueur 0,5 à 0,7 s.
+- Vider : le bouton du cache des options, ou effacer `user://cache/`. Si le calcul change sans que la clé le voie, augmenter `BakeCache.VERSION`.
