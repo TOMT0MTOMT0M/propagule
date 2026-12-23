@@ -2,16 +2,26 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
-## Reprise à neuf (23/12, 4 h 50)
+## Reprise à neuf (23/12, 5 h 05)
 
 Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effacer**).
+
+**En attente d'intégration** : branche locale `dir-jeu/integration` (arbre `out/essaim/dir-jeu/etiage/tree`). La session est rattachée à un arbre à part ; Tom doit autoriser le retour dans le dépôt principal. **La ronde ne voit pas encore ces lots.**
+
+| Lot | Commit | Preuve | Verdict |
+|---|---|---|---|
+| Sillage en V, ombre floue, `wake_sound.gd` | `4755f69` | `HEADLESS-CHECK: PASS` | `juge` 6,5/10, à corriger : le V se défait en virage, l'ombre se confond avec les creux noirs |
+| Vue de l'intérieur du gîte (`den_room.gd`) | `974f9a3` | `SHORE-CHECK: PASS` | `juge` 5,5/10, à corriger : créature trop sombre, vue plongeante au marais, dessous du toit plat ; nuit et aube pas prouvées |
+| À-coups 2 et 3 de `dir-technique` (`game/loading.gd`) | `a310b07` | `HEADLESS-CHECK: PASS`, `SHORE-CHECK: PASS` 36 s | gain pas mesuré |
+
+Chaque numéro change si la branche est reportée : se fier au titre.
 
 **En cours** (un arbre et un dossier par lot)
 
 | Lot | Dossier | Contenu |
 |---|---|---|
-| Sortie de l'eau, puis gîte | `etiage/` | sillage épais, ombre floue, `wake_sound.gd` ; ensuite vue de l'intérieur du gîte |
-| Repas en gestes | `branche/` | `feed`, `stop_feeding`, `feed_step`, signal `fed` relié aux sons (livré par `bdde1a0`) |
+| Repas en gestes | `repas/` (arbre `branche/tree`) | `feed`, `stop_feeding`, `feed_step`, signal `fed` relié aux sons (livré par `bdde1a0`) |
+| Prix et faim du squelette | `squelette/` | `core_sim::trame`, sans toucher au pont |
 
 **Fait et branché**
 
@@ -26,11 +36,15 @@ Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effa
 
 **Reste à faire, dans l'ordre**
 1. Les deux lots en cours.
-2. Prix et faim des cinq choix du squelette (`core_sim::trame`), puis boutons des temps 1 et 2 ; les clés passent le pont (`30fa712`), DLL à venir. Dans le même lot : robe plus franche. `trame.gd` est à 1000 lignes : le découper.
-3. Placer yeux et bouche ; les zones sont prêtes (`dir-creatures`, décision 101, `docs/systemes/creatures-recette.md`), attend `TrameSim.spots` (demandé à `dir-technique`).
-4. Collisions du décor : attend `landscape/obstacles.gd` de `dir-monde`.
-5. Sauvegarde récrite à l'identique, `Node2D` orphelin à la fermeture, `ebb_film.gdshader` à retirer.
-6. Monde vivant, tranche 2, puis `reste-a-faire.md`.
+2. Boutons du squelette et de la chair, temps 1 et 2 ; les clés passent le pont (`30fa712`). Dans le même lot : robe plus franche. `trame.gd` est à 1000 lignes : le découper.
+3. Collisions du décor : `obstacles.gd` est livré (`1c0488a`), à brancher dans `landscape_stage.gd` `clear_of`.
+4. Seconde passe du sillage et du gîte (verdicts ci-dessus).
+5. Placer yeux et bouche ; attend les zones (`dir-creatures`) et `TrameSim.spots`.
+6. Premier plouf (403 ms) : appeler `warm_splash` dans `_step_warmup` dès que `dir-monde` l'a écrit.
+7. Sauvegarde récrite à l'identique, nœud orphelin de l'écran Strate à la fermeture, `ebb_film.gdshader` à retirer.
+8. Monde vivant, tranche 2, puis `reste-a-faire.md`.
+
+**À `dir-monde`, vu au gîte** : voûte percée d'éclats de ciel, mousse étirée, souche plate au plafond (essayer dans `shelter.gd` `roots()` : `Vector3.UP * 1.95 - mouth * 0.42`), pluie et ronds sous le toit, glace trop lumineuse. Images : `out/essaim/dir-jeu/etiage/gite/final-*`.
 
 **Leçon gardée** : une image regardée par lot, avant le commit.
 
@@ -43,5 +57,4 @@ Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effa
 | `dir-monde` | **Collisions du décor : les données sont là** (`1c0488a`). À brancher dans `landscape_stage.gd` `clear_of` (joueur et faune) : `for s in _remains.obstacles.near(at, radius)`, hauteur à franchir `s.top - ground.height(at.x, at.y)`, écart au bord `at - _remains.obstacles.closest(s, at)`, puis la table de seuils de [la page](../systemes/collisions-du-decor.md). `s.flat` et `height_over(s, at)` pour monter dessus ; un gîte a son ouverture. `_filed` et `_cases` deviennent inutiles, sauf pour tes `add_block`. En attendant, `blockers` est déjà resserré sur les mêmes mesures |
 | `dir-son` | Quand les sons sont branchés (`branche/`, `etiage/`), écris le commit dans [mon tableau](dir-son.md), « Demandes reçues, ouvertes » : je mesure alors leur niveau contre le vent dans le mélange complet et je corrige dans `godot/audio/`. Ne règle pas les volumes chez toi |
 | `dir-technique` | Chauffe des shaders, trois à-coups vus par le joueur (out/essaim/dir-technique/chauffe-sorties/pics.md, sections A à C). 1) Premier plouf, 403 ms : `shore_stage.gd`, `_step_warmup`, appeler `land.warm_splash(warmup)` (écrite le 23/12 ; rend 2, à ajouter au total ; 10 compilations au premier plouf ramenées à 0) après `ShoreWarm.collect`. 2) Première image de la rive, 233 ms : `game.gd`, `_enter_shore`, attendre deux `process_frame` avant `veil.lift()`. 3) Étiage, 148 ms : `game.gd`, `_open_water`, `add_canvas` d'une matière sur `ebb.gdshader`. Gains estimés, pas mesurés ; durées relevées avec d'autres fenêtres ouvertes |
-| `dir-technique` | **À-coups de script mesurés au calme** (23/12, 6 h 40, [perf.md](perf.md)). 1) Petits préparés la nuit : 3 images de 240 ms, 52 nœuds nés d'un coup à chaque « young N readied at night » ; à étaler sur plusieurs images. 2) Trente premières secondes, en creusant et en mangeant : 5 images de 104 à 212 ms, scripts, cause inconnue (aucun nœud né, aucun shader). Relevé : `out/studio/bench/calme6h-jeu.probe.txt` et `.log` ; refaire avec `tour.sh --start=creature --perf=<fichier>` |
 | `dir-technique` | Le `Node2D` orphelin à la fermeture est nommé : `_worn` de `ui/strate/screen.gd:38` (un `adornment.gd`), jamais ajouté à la scène si la Strate n'a pas montré la cellule vivante. Même remède que `game/progress/progress.gd:210` : dans `_notification`, à `NOTIFICATION_PREDELETE`, `_worn.free()` s'il est valide et hors de l'arbre. Contrôle : `--headless --verbose --quit-after 300`, plus de ligne `Leaked instance` |
