@@ -13,6 +13,7 @@ uniform sampler2DArray layers : source_color, filter_linear_mipmap_anisotropic, 
 uniform vec3 sun_dir = vec3(0.0, 0.2, -1.0);
 uniform int reflection_steps = 28;
 uniform float sky_gain = 1.0;
+uniform float ring_light = 1.0; // éclat des ronds de pluie : 1 de jour, posé par shore/day_light.gd
 uniform float night_dim = 0.0;
 uniform sampler2D flow_map : filter_linear, repeat_disable; // vitesse x z, écume, profondeur (river.gd)
 
@@ -166,7 +167,7 @@ void fragment() {
 		vec3 mirrored = vec3(0.010, 0.040, 0.042) * (1.0 + 2.5 * glint) * clamp(sky_gain, 0.1, 1.0);
 		float rim = smoothstep(0.58, 0.66, facing) * (1.0 - smoothstep(0.66, 0.76, facing));
 		ALBEDO = vec3(0.0);
-		EMISSION = mix(mirrored, above + glint * 0.10, window) + vec3(0.06, 0.16, 0.16) * rim + vec3(0.2) * splat;
+		EMISSION = mix(mirrored, above + glint * 0.10, window) + vec3(0.06, 0.16, 0.16) * rim + vec3(0.2) * splat * ring_light;
 		ROUGHNESS = 1.0;
 		SPECULAR = 0.0;
 		sun_specular = 0.0;
@@ -269,7 +270,7 @@ void fragment() {
 		float ragged = 0.5 + tone_noise(world.xz * 3.1 + vec2(TIME * 0.3, 0.0));
 		float edge = smoothstep(0.0, 0.12 * ragged, path);
 		ALBEDO = vec3(0.82, 0.86, 0.92) * foam;
-		EMISSION = mix(textureLod(screen, SCREEN_UV, 0.0).rgb, mix(through + body, mirror * (1.0 - 0.45 * wx_cloud * (1.0 - sky_reflection)), fresnel) * (1.0 - foam) + vec3(0.09, 0.12, 0.16) * foam + vec3(0.10, 0.12, 0.14) * splat * (1.0 - foam), edge);
+		EMISSION = mix(textureLod(screen, SCREEN_UV, 0.0).rgb, mix(through + body, mirror * (1.0 - 0.45 * wx_cloud * (1.0 - sky_reflection)), fresnel) * (1.0 - foam) + vec3(0.09, 0.12, 0.16) * foam + vec3(0.10, 0.12, 0.14) * splat * ring_light * (1.0 - foam), edge);
 		ROUGHNESS = mix(0.09, 0.5, max(foam, rapid * 0.4));
 		SPECULAR = 0.5 * edge;
 		sun_specular = edge * (1.0 - foam) * clamp(sky_part * 1.3, 0.0, 1.0); // chemin de lumière (light)

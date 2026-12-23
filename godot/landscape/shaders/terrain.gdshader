@@ -13,6 +13,7 @@ uniform float hole_half = 0.0;
 uniform float grass_reach = 120.0;
 uniform float fine_grain = 0.0; // grains et micro-relief, petites créatures seulement
 uniform vec4 walker = vec4(0.0, 0.0, 0.0, 0.17); // position et demi-longueur de la créature
+uniform float ring_light = 1.0; // éclat des ronds de pluie : 1 de jour, posé par shore/day_light.gd
 uniform float site_ash = 0.0; // part de cendre au sol, de 0 à 1 ; aucun lieu n'en montre encore
 
 uniform bool ground_relief = true; // profil de qualité : faux, sol plat (parallaxe coupée)
@@ -579,7 +580,7 @@ void fragment() {
 	float gap = dot(away, away) / (walker.w * walker.w);
 	ao *= 1.0 - 0.62 / (1.0 + gap * gap * 0.55) * step(gap, 30.0);
 	ALBEDO = color;
-	EMISSION = vec3(0.13, 0.155, 0.18) * splat * (1.0 - white);
+	EMISSION = vec3(0.13, 0.155, 0.18) * splat * ring_light * (1.0 - white);
 	ROUGHNESS = rough;
 	// Un film mince éteint le reflet ; une flaque, elle, est un vrai plan d'eau.
 	SPECULAR = mix(0.35 * (1.0 - 0.65 * wx_wetness), 0.6, standing * (1.0 - white));

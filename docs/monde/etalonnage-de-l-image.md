@@ -21,6 +21,10 @@ Ce qui règle l'aspect de la rive de jour, une fois le décor en place : ancrage
 
 **Reflet du soleil et de la lune sur l'eau.** `GLINT` (dans `landscape_proof.gd`) pose `glint_gain` sur la matière de l'eau : 0,17 quand le soleil est à 14° ou plus, 0,34 quand il est à 3° ou moins, 0,55 sous la lune. Au-dessus de ces valeurs de jour, la traînée devient une plaque blanche.
 
+**Nuit couverte et pluie de nuit** (`shore/day_light.gd`). Le voile va de 0 (couverture nuageuse de 0,3 ou moins) à 1 (0,95 ou plus). Au voile complet, la lune directe garde 45 % de sa force (`MOON_VEILED` ; à 22 %, la limite entre l'eau et la rive se perdait dans le noir), sans reflet et avec une ombre portée à 30 % (`VEILED_SHADOW`) : avec la lune directe, le sol et les feuilles mouillés se couvraient de plaques blanches. L'air de nuit gagne 12 % (`VEILED_AIR`) pour garder le relief lisible. Nuit claire, jour et crépuscule : rien ne change.
+
+**Ronds de pluie** (`ring_light`, sur le sol proche et l'eau). Leur éclat est une lumière propre du shader, réglée pour le jour. `day_light.gd` la descend de 1 le jour à 0,15 la nuit (`NIGHT_RINGS`) ; sans cela, l'exposition de nuit (2,0) les faisait briller en blanc.
+
 **Passe d'image.** L'heure est lue sur le soleil (hauteur, côté est ou ouest) et sur le paramètre `night` du ciel, la couverture nuageuse vient de la météo.
 - Soir doré : ombres un peu froides, clairs chauds, ombres moyennes relevées.
 - Matin : teinte fraîche.
@@ -44,6 +48,8 @@ Ce qui règle l'aspect de la rive de jour, une fois le décor en place : ancrage
 - Les ombres des nuages dérivent avec le temps : deux captures de la même vue diffèrent selon qu'un nuage passe ou non, surtout sur l'eau. Juger le reflet sur plusieurs instants (`image_shot.gd`, `--phases`).
 
 - `day_light.gd` écrase la saturation du lieu (`Place.saturation` est perdue en jeu), l'exposition, l'énergie du brouillard et la lumière ambiante : ces valeurs ne se règlent pas ici.
+- Encore des lumières propres fixes, trop claires la nuit : l'écume de l'eau (`water.gdshader`), les gerbes et la brume des éclaboussures du corps (`splash.gd`). Pas corrigées : elles changeraient aussi la nuit claire.
+- La lumière ambiante de `day_light.gd` se mélange à sa propre valeur à chaque image : elle atteint celle de la nuit dès le début du crépuscule, et n'en redescend qu'au changement de temps suivant.
 - Pas d'exposition automatique : elle se battrait avec `day_light.gd` et risquait d'éclaircir la nuit.
 - Sous l'eau, les bords assombris, le contraste et le halo de brume s'appliquent aussi. Pas vérifié en image.
 - Les vues « midi » et « couvert » de l'outil forcent un soleil que la journée de jeu n'atteint pas (elle démarre à 14°).

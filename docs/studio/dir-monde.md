@@ -12,6 +12,8 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 
 **Effets d'objectif** (spec 016, décision 100, six commits, un par effet) : `juge` 8,5/10 à la seconde itération, ronde PASS sur `2811b3a`, zéro erreur en changeant de qualité, de taille de fenêtre et de caméra. Images : `objectif/lot2/iteration2/`, `objectif/lot2/planches/`. **Pas prouvé** : coût au calme (1,07 à 1,39 ms mesurés carte occupée, avant la seconde itération, budget 1,5), rendu en mouvement et mise au point qui glisse vers la chasseuse, « ultra », vol. Restes : la bête embusquée reste floue au-delà de 10 m (`_threat()` ne suit que `hunter`) ; antenne molle, demandée à `dir-creatures`.
 
+**Nuit sous la pluie** (`docs/monde/etalonnage-de-l-image.md`) : sous ciel couvert la lune directe garde 45 % de sa force, sans reflet, ombre portée à 30 % ; les ronds de pluie s'éteignent avec le jour (`ring_light`). `juge` 7,5/10 à 0,22, seul point bloquant (rive du marais illisible) levé à 0,45 : 41,9 % de pixels noirs dans la zone, repère 45 %, sans nouveau jugement. Images : `nuit-pluie/planche.png`, `rive-marais.png`. Touche `godot/shore/day_light.gd` (lumière seulement). **Pas prouvé** : aube, gîte, autres lieux, passage de clair à couvert en mouvement. **Laissé** : écume et gerbes trop claires la nuit ; l'air ambiant de `day_light.gd` atteint sa force de nuit dès le début du crépuscule.
+
 **Petits objets semés** (`docs/systemes/petits-objets-du-monde.md`) : pieds d'arbre, laisses de rive, gravats, pierres sèches, sur les dix lieux (178 à 397 objets), semis de 45 à 200 ms, plus long bloc 17 ms. `juge` 5,5 puis 7,5/10 ; les deux retraits qu'il demandait pour 8 sont faits (coussins fleuris, racine de `red_pit`), sans nouveau jugement. Images : `props/final-scenes.jpg`, `props/sec-*.jpg`. **Pas prouvé** : le coût par image de l'état final, la nuit, la pluie, la neige, les images de `iridescent_slick` et `two_water_lake`. À refaire avant de les semer : bois flotté, souche, nid, œufs, coussin fleuri ; le lichen fait fil de fer de près.
 
 **Danger net** (chasseuse qui avertit ou charge, bête embusquée qui frappe) : flou de bougé éteint en 0,2 s, bête dans la zone nette. `juge` 8,5/10, `shore-check` PASS. Ronde PASS sur `febe358`, avec une vraie charge : sol, joueur et chasseuse nets (`objectif/lot3/charge/vraie-ronde.jpg`, haut avant, bas après, autre lieu). **Pas prouvé** : la bête embusquée en image. **Pour `dir-jeu`** : la chasseuse est dans le cadre à la charge de cette ronde, mais hors du cadre dans la course scriptée (22 à 30 m) ; la caméra ne la montre donc pas toujours. Ne pas renommer `_cast`, `_finished`, `now` ni `hunter` de `shore_stage.gd` sans adapter `_menace()` dans `landscape_proof.gd` : l'effet se couperait sans erreur.
@@ -26,7 +28,6 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 
 | Lot | Agent | Dossier |
 |---|---|---|
-| 5. Nuit sous la pluie : ronds d'impact qui brillent, taches blanches sur le mouillé | `render-dev` | `out/essaim/dir-monde/nuit-pluie/` (arbre : `objectif/tree2`) |
 | 6. Coût de la nuit en vrai jeu : mesure par passe au même cadre (`nuit-cout/calme.sh`, attend une carte libre), puis un lot | moi | `out/essaim/dir-monde/nuit-cout/` |
 
 **Reste à faire, dans l'ordre**

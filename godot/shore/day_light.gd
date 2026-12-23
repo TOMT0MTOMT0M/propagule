@@ -12,6 +12,13 @@ const NIGHT_AIR := Color(0.30, 0.44, 0.74)
 const AURORA_AIR := Color(0.30, 0.80, 0.60)
 ## Air de la nuit : assez clair pour lire les pentes et les falaises.
 const NIGHT_POWER := 1.8
+## Lune sous un ciel couvert : part qui reste, éparpillée (ni reflet, ni ombre nette) ; et ce que
+## l'air de nuit gagne pour garder le relief lisible.
+const MOON_VEILED := 0.45
+const VEILED_SHADOW := 0.3
+const VEILED_AIR := 0.12
+## Éclat des ronds de pluie la nuit : ils renvoient le ciel, qui n'éclaire presque plus.
+const NIGHT_RINGS := 0.15
 const LOW_TONE := Color(1.0, 0.42, 0.16)
 ## Nuit réussie : le soleil monte encore de tant de degrés, doré, à travers une brume qui passe.
 const DAWN_LIFT := 13.0
@@ -27,8 +34,11 @@ var aurora := 0.0
 var _land: Node3D
 var _day_power := 4.4
 var _day_tone := Color.WHITE
+## Voile des nuages sur la lune, de 0 (nuit claire) à 1 (couvert).
+var _veil := 0.0
 var _fog_power := 0.55
 var _seen := INF
+var _rings := 1.0
 ## Densité de la brume volumétrique avant l'aube, ou -1.
 var _mist := -1.0
 ## L'éclairage global du profil étouffe l'air de nuit : on le coupe quand il fait déjà sombre.
@@ -44,6 +54,7 @@ func _init(land: Node3D) -> void:
 func take_day() -> void:
 	_day_power = _land._sun.light_energy
 	_day_tone = _land._sun.light_color
+	_veil = smoothstep(0.3, 0.95, _land._grade.cloud)
 	_seen = INF
 
 
@@ -67,21 +78,30 @@ func apply(hour: float, rise := 0.0) -> void:
 	var cover: float = _day_power / 4.4
 	if moon > 0.0:
 		sun.basis = Basis.looking_at(-_way(MOON.x, MOON.y))
-		sun.light_energy = MOON_POWER * moon * (0.7 + 0.3 * cover)
+		sun.light_energy = MOON_POWER * moon * (0.7 + 0.3 * cover) * lerpf(1.0, MOON_VEILED, _veil)
 		sun.light_color = MOON_TONE
+		sun.light_specular = 1.0 - _veil
+		sun.shadow_opacity = lerpf(1.0, VEILED_SHADOW, _veil)
 	else:
 		sun.basis = Basis.looking_at(-toward)
 		sun.light_energy = _day_power * day
 		sun.light_color = _day_tone.lerp(LOW_TONE, 0.6 * (1.0 - smoothstep(2.0, 12.0, high)))
+		sun.light_specular = 1.0
+		sun.shadow_opacity = 1.0
 	if rise > 0.0:
 		sun.light_energy = maxf(sun.light_energy, _day_power) * (1.0 + 0.35 * rise)
 		sun.light_color = sun.light_color.lerp(DAWN_GOLD, 0.8 * rise)
 	_land._contact.sun = sun.basis.z
 	var air: Environment = _land._environment
 	air.background_energy_multiplier = lerpf(1.0, 0.075, night)
+	var rings := lerpf(1.0, NIGHT_RINGS, night)
+	if rings != _rings:
+		_rings = rings
+		_land.ground.near_material.set_shader_parameter("ring_light", rings)
+		_land._water.set_shader_parameter("ring_light", rings)
 	air.ambient_light_color = NIGHT_AIR.lerp(AURORA_AIR, 0.2 * aurora * night)
 	air.ambient_light_sky_contribution = 1.0 - 0.92 * night
-	air.ambient_light_energy = lerpf(air.ambient_light_energy, NIGHT_POWER, night)
+	air.ambient_light_energy = lerpf(air.ambient_light_energy, NIGHT_POWER * (1.0 + VEILED_AIR * _veil * moon), night)
 	_set_bounce(air, night)
 	air.adjustment_saturation = Place.get_value("saturation") * (1.0 - 0.35 * night)
 	air.fog_light_energy = _fog_power * lerpf(1.0, 0.05, night)
