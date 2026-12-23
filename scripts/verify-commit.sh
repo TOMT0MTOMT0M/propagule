@@ -147,7 +147,7 @@ fi
 unset CARGO_TARGET_DIR
 # Le journal reste dans out/verif/ ; un PASS laisse pass-<commit>.txt, que
 # scripts/install-bridge.sh exige avant de poser la DLL dans le jeu.
-bash scripts/verify.sh 2>&1 | tee "$ROOT/out/verif/log-$SHA.txt"
+VERIFY_HEADLESS=1 bash scripts/verify.sh 2>&1 | tee "$ROOT/out/verif/log-$SHA.txt"
 CODE=${PIPESTATUS[0]}
 # Échelle de preuve (docs/technique/echelle-de-preuve.md), après verify.sh :
 #  - barreau 2, toujours : le jeu sans affichage, du menu à la porte de la rive
@@ -167,7 +167,9 @@ extra() { # nom, commande...
     grep 'CHECK: PASS' "$ROOT/out/verif/log-$SHA.txt" | tail -n 1
   fi
 }
-if [ "$CODE" -eq 0 ] && [ -f scripts/headless-check.sh ]; then
+# Déjà joué par verify.sh, de front avec les tests ; un commit d'avant le 23/12 le joue ici.
+if [ "$CODE" -eq 0 ] && [ -f scripts/headless-check.sh ] &&
+  ! grep -q '^HEADLESS-CHECK: PASS' "$ROOT/out/verif/log-$SHA.txt"; then
   extra "jeu sans affichage (menu → porte de la rive)" bash scripts/headless-check.sh
 fi
 if [ "$CODE" -eq 0 ] && [ -f scripts/shore-check.sh ]; then

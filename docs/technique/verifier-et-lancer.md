@@ -75,7 +75,7 @@ Depuis le 22/12/2026 au soir, `verify-commit.sh` ajoute après `verify.sh` un **
 bash scripts/verify.sh
 ```
 
-Étapes, arrêt au premier échec : `cargo fmt --check`, `cargo clippy` (sans avertissement), puis de front `rust-tests.sh` et `smoke.sh` (dossiers de compilation distincts), `gdformat` et `gdlint` sur `godot/scripts` seulement. Chaque étape affiche sa durée.
+Étapes, arrêt au premier échec : `cargo fmt --check`, `cargo clippy` (sans avertissement), puis de front `rust-tests.sh` et `smoke.sh` (dossiers de compilation distincts), `gdformat` et `gdlint` sur `godot/scripts` seulement. Chaque étape affiche sa durée. Avec `VERIFY_HEADLESS=1` (posé par `verify-commit.sh`), `headless-check.sh` suit la fumée dans la même file, pendant les tests Rust.
 
 `rust-tests.sh` compile une fois, lance quatre programmes de test de front (quatre fils chacun), puis ceux du réseau seuls, et exige que cinq tests nommés aient tourné (déterminisme, solo par canal mémoire, UDP). `net-test.sh` n'est plus dans la boucle : il rejouait les tests de quatre crates déjà passés, puis une charge à 12 clients non bloquante. À lancer à la main après un changement de `protocol`, `server` ou `transport`. Sans gdtoolkit installé, le résultat est `UNVERIFIED`.
 

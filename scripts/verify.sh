@@ -20,7 +20,14 @@ step "lint Rust"     cargo clippy --workspace --all-targets -q -- -D warnings
 SMOKE=""
 if [ -n "${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe}" ]; then
   SMOKE="$(mktemp)"
-  CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-8}" bash scripts/smoke.sh >"$SMOKE" 2>&1 &
+  # VERIFY_HEADLESS=1 (verify-commit.sh) : le jeu sans affichage suit la fumée dans cette file,
+  # pendant les tests Rust, au lieu d'attendre leur fin.
+  in_game() {
+    CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-8}" bash scripts/smoke.sh || return 1
+    [ "${VERIFY_HEADLESS:-0}" = 1 ] || return 0
+    bash scripts/headless-check.sh
+  }
+  in_game >"$SMOKE" 2>&1 &
   SMOKE_PID=$!
   # Un échec des tests sort tout de suite, mais jamais en laissant la fumée derrière lui.
   trap 'wait "$SMOKE_PID" 2>/dev/null; rm -f "$SMOKE"' EXIT
@@ -39,7 +46,7 @@ fi
 
 if [ -n "$SMOKE" ]; then
   smoke_verdict() { wait "$SMOKE_PID"; local code=$?; cat "$SMOKE"; return "$code"; }
-  step "fumée Godot (attente restante)" smoke_verdict
+  step "fumée Godot et jeu sans affichage (attente restante)" smoke_verdict
 fi
 
 if [ -n "$UNVERIFIED" ]; then echo "VERIFY: UNVERIFIED (non lancé :$UNVERIFIED)"; exit 2; fi
