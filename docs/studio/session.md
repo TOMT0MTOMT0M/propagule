@@ -94,3 +94,5 @@ Premier lot, avant toute ligne de code (règle du dépôt : une spec, et un ADR 
 - `dir-creatures` et `dir-jeu` : spec « Espèces du monde » : combien, comment elles sont tirées du même système que la créature jouée, niveaux d'évolution, tempéraments (hostile, craintive, amicale), lien avec `eco_sim`.
 - `dir-son` : inventaire de ce que le monde continu change pour le son (ambiances par biome, fondus).
 Ensuite, lots courts, un critère visible chacun, une ronde entre deux.
+
+**Confirmé par Tom (23/12, 14 h) :** on écrit notre propre système de génération procédurale du terrain, on y rebranche tout ce qui est déjà fait (textures, herbe, détails, eau, météo, gîtes, petits objets), et on refait toute la carte. Rien d'acquis n'est jeté sans raison écrite ; le tableau « gardé, adapté, jeté » de l'ADR 0005 fait foi.
