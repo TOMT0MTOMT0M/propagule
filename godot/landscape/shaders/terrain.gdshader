@@ -40,16 +40,12 @@ void vertex() {
 }
 
 // Une matière vue à plat. Près : pavage par hexagones (`hex` à 1). Au loin ou en profil réduit :
-// deux échelles tournées l'une par rapport à l'autre, départagées par `second` et la hauteur.
+// deux prises au hasard à deux échelles (`far_pair`), réparties par `second` et la hauteur.
 Skin sample_flat(int layer, vec2 p, vec2 dx, vec2 dy, float second, float hex, float spin) {
 	Skin far_skin;
 	Skin near_skin;
 	if (hex < 1.0) {
-		const mat2 TURN = mat2(vec2(0.829, 0.559), vec2(-0.559, 0.829));
-		Skin one = skin_at(layers, layer_detail, float(layer), p, dx, dy, mat2(1.0));
-		Skin two = skin_at(layers, layer_detail, float(layer), TURN * p * 0.37 + 0.31, dx * 0.37, dy * 0.37, TURN);
-		vec3 k = height_mix(vec3(one.h, two.h, 0.0), vec3(1.0 - second, second, 0.0));
-		far_skin = skin_mix(one, two, one, k);
+		far_skin = far_pair(layers, layer_detail, float(layer), p, dx, dy, spin, second);
 		if (hex <= 0.0) {
 			return far_skin;
 		}
@@ -152,11 +148,14 @@ void fragment() {
 		float steep = smoothstep(0.55, 1.05, length(b.xy));
 		float facing = smoothstep(0.3, 0.7, abs(base.x) / (abs(base.x) + abs(base.z) + 0.0001));
 		vec3 share = vec3(1.0 - steep, steep * facing, steep * (1.0 - facing));
-		float grain = draped_height(2.0, world, share, 0.013);
-		float fine = draped_height(0.0, world, share, 0.05);
+		// Bruits et non des hauteurs de matière : lues à 77 et 20 m de côté, elles revenaient en grille.
+		float grain = draped_noise(world, share, 0.075, 3.0) * 0.65 + draped_noise(world, share, 0.29, 19.0) * 0.35;
+		float fine = draped_noise(world, share, 0.21, 41.0) * 0.6 + draped_noise(world, share, 0.83, 7.0) * 0.4;
 		vec3 woods = mix(site_woods_a, site_woods_b, fine);
-		vec3 stone = mix(texture(layers, vec3(world.xy * vec2(0.02, 0.03), 2.0)).rgb,
-				texture(layers, vec3(world.zy * vec2(0.02, 0.03), 2.0)).rgb, facing) * site_stone;
+		// La roche garde ses deux lectures ; un bruit la tord, et son motif ne revient plus au même pas.
+		vec2 bent = vec2(tone_noise(world.xz * 0.012), tone_noise(world.zx * 0.012 + 9.0)) * 0.7;
+		vec3 stone = mix(texture(layers, vec3(world.xy * vec2(0.02, 0.03) + bent, 2.0)).rgb,
+				texture(layers, vec3(world.zy * vec2(0.02, 0.03) + bent.yx, 2.0)).rgb, facing) * site_stone;
 		float cliff = smoothstep(0.50, 0.85, length(b.xy) + (grain - 0.5) * 0.5);
 		color = mix(mix(meadow_tint(a, b, world.xz), woods, smoothstep(0.35, 0.6, b.w + grain * 0.2)), stone, cliff);
 		n = normalize(base + vec3(grain - 0.5, 0.0, fine - 0.5) * 0.35);
@@ -167,7 +166,7 @@ void fragment() {
 		vec2 dx = wdx.xz * 0.62;
 		vec2 dy = wdy.xz * 0.62;
 		// Zones de teinte et plaques d'échelle : une lecture de la carte cuite (tone_bake.gd), pas six bruits.
-		vec4 toned = tone_baked ? textureLod(tone_map, uv, 0.0) : vec4(tone_zones(world.xz), 0.0, tone_noise(world.xz * 0.23));
+		vec4 toned = tone_baked ? textureLod(tone_map, uv, 0.0) : vec4(tone_zones(world.xz), tone_noise(world.xz * 0.19 + 53.0), tone_noise(world.xz * 0.23));
 		// Loin : laquelle des deux échelles l'emporte change par plaques de quelques mètres.
 		float second = clamp(smoothstep(0.35, 0.65, toned.a) + smoothstep(6.0, 40.0, dist) * 0.4 - 0.2, 0.0, 1.0);
 		float hex = hex_tiling ? 1.0 - smoothstep(34.0, 48.0, dist) : 0.0;
@@ -351,7 +350,8 @@ void fragment() {
 		color *= mix(1.0, mix(1.12, 0.80, sunk_part), raised);
 		ao *= mix(1.0, mix(1.0, 0.62, sunk_part), raised);
 		// Grande variation de teinte, pour casser l'uniformité.
-		color *= 0.78 + 0.5 * texture(layers, vec3(world.xz * 0.021, 0.0)).a;
+		// Deux bruits de la carte cuite : une texture ici revenait tous les 47 m.
+		color *= 1.03 + (toned.a - 0.5) * 0.34 + (toned.b - 0.5) * 0.28;
 		vec2 zones = toned.rg;
 		color *= mix(vec3(0.80, 0.90, 0.92), vec3(1.22, 1.08, 0.90), clamp(0.5 + zones.x + zones.y * 0.8, 0.0, 1.0));
 		// Taches d'un à deux mètres : herbe sèche, terre sombre, plus ou moins lustrées.

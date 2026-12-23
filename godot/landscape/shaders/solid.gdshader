@@ -42,35 +42,46 @@ vec4 tri(sampler2DArray tex, float index, vec3 p, vec3 w) {
 	return texture(tex, vec3(p.zy, index)) * w.x + texture(tex, vec3(p.xz, index)) * w.y + texture(tex, vec3(p.xy, index)) * w.z;
 }
 
-// Une face vue à plat : pavage par hexagones près (`hex` à 1), lecture simple au-delà.
-Skin face_skin(float index, vec2 uv, vec2 dx, vec2 dy, float hex, float spin) {
+// Fixe et quelconque : les grandes variations ne suivent pas la grille de la matière.
+const mat2 ASKEW = mat2(vec2(0.829, 0.559), vec2(-0.559, 0.829));
+
+// Au-delà des hexagones : deux prises au hasard (`pair`), ou une seule (écorce, mousse, profil bas).
+Skin beyond(float index, vec2 uv, vec2 dx, vec2 dy, float spin, bool pair) {
+	if (pair) {
+		return far_pair(layers, layer_detail, index, uv, dx, dy, spin, 0.45);
+	}
+	return skin_at(layers, layer_detail, index, uv, dx, dy, mat2(1.0));
+}
+
+// Une face vue à plat : pavage par hexagones près (`hex` à 1), `beyond` au-delà.
+Skin face_skin(float index, vec2 uv, vec2 dx, vec2 dy, float hex, float spin, bool pair) {
 	if (hex <= 0.0) {
-		return skin_at(layers, layer_detail, index, uv, dx, dy, mat2(1.0));
+		return beyond(index, uv, dx, dy, spin, pair);
 	}
 	Skin near_skin = hex_skin(layers, layer_detail, index, uv, dx, dy, spin);
 	if (hex >= 1.0) {
 		return near_skin;
 	}
-	Skin far_skin = skin_at(layers, layer_detail, index, uv, dx, dy, mat2(1.0));
+	Skin far_skin = beyond(index, uv, dx, dy, spin, pair);
 	return skin_mix(far_skin, near_skin, far_skin, vec3(1.0 - hex, hex, 0.0));
 }
 
 // Trois axes départagés par la hauteur : une face mange l'autre pierre à pierre, sans voile.
 // La pente de la normale revient en repère d'objet, axe par axe. Un axe presque nul n'est pas lu.
-Skin tri_skin(float index, vec3 p, vec3 px, vec3 py, vec3 w, float hex, out vec3 bump) {
+Skin tri_skin(float index, vec3 p, vec3 px, vec3 py, vec3 w, float hex, bool pair, out vec3 bump) {
 	Skin none = Skin(vec3(0.0), 0.0, vec2(0.0), 0.0, 0.0);
 	Skin sx = none;
 	Skin sy = none;
 	Skin sz = none;
 	w *= step(vec3(0.03), w);
 	if (w.x > 0.0) {
-		sx = face_skin(index, p.zy, px.zy, py.zy, hex, 0.12);
+		sx = face_skin(index, p.zy, px.zy, py.zy, hex, 0.12, pair);
 	}
 	if (w.y > 0.0) {
-		sy = face_skin(index, p.xz, px.xz, py.xz, hex, 1.0);
+		sy = face_skin(index, p.xz, px.xz, py.xz, hex, 1.0, pair);
 	}
 	if (w.z > 0.0) {
-		sz = face_skin(index, p.xy, px.xy, py.xy, hex, 0.12);
+		sz = face_skin(index, p.xy, px.xy, py.xy, hex, 0.12, pair);
 	}
 	vec3 k = height_mix(vec3(sx.h, sy.h, sz.h), w) * step(vec3(0.00001), w);
 	k /= k.x + k.y + k.z;
@@ -100,9 +111,20 @@ void fragment() {
 	// L'écorce a un fil : la paver le casserait.
 	float hex = hex_tiling && layer != 7 ? 1.0 - smoothstep(30.0, 42.0, dist) : 0.0;
 	vec3 body_bump;
-	Skin body = tri_skin(float(layer), p, dFdx(p), dFdy(p), w, hex, body_bump);
-	vec4 wide = tri(layers, float(layer), p * 0.23 + 0.4, w);
-	vec3 color = body.color * mix(0.72, 1.3, wide.a);
+	Skin body = tri_skin(float(layer), p, dFdx(p), dFdy(p), w, hex, hex_tiling && layer != 7, body_bump);
+	// La grande variation : tournée hors de la grille de la matière et tordue par un bruit. L'écorce
+	// garde son fil.
+	vec3 q = p * 0.23 + 0.4;
+	float wide;
+	if (layer == 7) {
+		wide = tri(layers, float(layer), q, w).a;
+	} else {
+		q += (vec3(tone_noise(p.yz * 0.17), tone_noise(p.zx * 0.17 + 7.0), tone_noise(p.xy * 0.17 + 13.0)) - 0.5) * 0.7;
+		wide = texture(layers, vec3(ASKEW * q.zy, float(layer))).a * w.x
+				+ texture(layers, vec3(ASKEW * q.xz + 0.37, float(layer))).a * w.y
+				+ texture(layers, vec3(ASKEW * q.xy + 0.71, float(layer))).a * w.z;
+	}
+	vec3 color = body.color * mix(0.72, 1.3, wide);
 	// Grandes plaques de teinte, en repère du monde : deux blocs voisins ne sont pas jumeaux.
 	float blot = tone_noise(world.xz * 0.55 + world.y * vec2(0.41, -0.37) + 3.0);
 	color *= mix(vec3(0.78, 0.82, 0.88), vec3(1.20, 1.10, 0.94), smoothstep(0.25, 0.75, blot));
@@ -144,7 +166,7 @@ void fragment() {
 	vec3 moss_dy = dFdy(moss_at);
 	Skin moss_skin = Skin(vec3(0.0), 0.0, vec2(0.0), 0.0, 0.0);
 	moss_bump = vec3(0.0);
-	float patchy = texture(layers, vec3(world.xz * 0.11 + world.y * 0.07 + seed, 0.0)).a;
+	float patchy = texture(layers, vec3(ASKEW * (world.xz * 0.11 + world.y * 0.07) + seed, 0.0)).a;
 	float foot = smoothstep(0.45, 0.0, above);
 	float grow = smoothstep(-0.1, 0.75, n.y) * 0.8 + (1.0 - cavity) * 0.7 + foot * 0.45 + (patchy - 0.5) * 1.6;
 	float hold = max(smoothstep(0.2, 0.7, n.y), max(foot, (1.0 - cavity) * 0.6));
@@ -154,7 +176,7 @@ void fragment() {
 	vec3 moss_color = vec3(0.0);
 	float m = 0.0;
 	if (mossy) {
-		moss_skin = tri_skin(1.0, moss_at, moss_dx, moss_dy, wm, hex_tiling ? 1.0 - smoothstep(10.0, 16.0, dist) : 0.0, moss_bump);
+		moss_skin = tri_skin(1.0, moss_at, moss_dx, moss_dy, wm, hex_tiling ? 1.0 - smoothstep(10.0, 16.0, dist) : 0.0, false, moss_bump);
 		// Comme au sol : grains à peine adoucis, touffes inégales.
 		float clump = tone_noise(world.xz * 7.0 + world.y * 5.0) * 0.6 + tone_noise(world.xy * 19.0 + world.z * 13.0) * 0.4;
 		moss_color = mix(moss_skin.color, textureLod(layers, vec3(world.xz, 1.0), 9.0).rgb, 0.2) * (0.55 + 0.9 * clump);

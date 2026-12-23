@@ -58,6 +58,27 @@ vec2 hex_place(vec2 uv, ivec2 id, float spin, out mat2 turn) {
 	return turn * (uv - center) + center + rnd;
 }
 
+// Loin, sans hexagones : deux prises tournées et décalées au hasard, dont le numéro vient d'un bruit
+// basse fréquence (Inigo Quilez, « texture repetition », 3e méthode) : aucun motif ne revient au pas
+// de la tuile. Les numéros pairs sont à l'échelle 1, les impairs à 0,37 ; `second` (0 à 1) donne la
+// main à la grande, qui garde du dessin quand le mip de la petite n'est plus qu'un aplat.
+// Dérivées du point non décalé : aucune couture.
+Skin far_pair(sampler2DArray tex, sampler2DArray detail, float layer, vec2 uv, vec2 dx, vec2 dy, float spin, float second) {
+	float k = tone_noise(uv * 0.37 + 5.0) * 8.0;
+	int low = int(k);
+	bool odd = (low & 1) == 1;
+	float share = odd ? 1.0 - fract(k) : fract(k);
+	share = pow(smoothstep(0.1, 0.9, share), mix(1.8, 0.45, second));
+	mat2 turn_a;
+	mat2 turn_b;
+	vec2 at_a = hex_place(uv, ivec2(odd ? low + 1 : low, 57), spin, turn_a);
+	vec2 at_b = hex_place(uv * 0.37, ivec2(odd ? low : low + 1, 91), spin, turn_b);
+	Skin one = skin_at(tex, detail, layer, at_a, dx, dy, turn_a);
+	Skin two = skin_at(tex, detail, layer, at_b, dx * 0.37, dy * 0.37, turn_b);
+	vec3 mixed = height_mix(vec3(one.h, two.h, 0.0), vec3(1.0 - share, share, 0.0));
+	return skin_mix(one, two, one, mixed);
+}
+
 // Prises rangées par poids décroissant : la plus lourde, lue d'abord, élimine souvent les autres.
 void hex_order(inout ivec2 a, inout ivec2 b, inout ivec2 c, inout vec3 w) {
 	if (w.y > w.x) {
