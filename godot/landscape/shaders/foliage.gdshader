@@ -113,6 +113,11 @@ void fragment() {
 	// Les normales restent celles de la couronne sur les deux faces : le moteur les retourne, on annule.
 	vec3 round_n = FRONT_FACING ? NORMAL : -NORMAL;
 	NORMAL = normalize(round_n + vec3(n.xy * 2.0 - 1.0, 0.0) * 0.55);
+	// Une couronne vue de l'intérieur a ses normales tournées à l'opposé de l'oeil : le reflet rasant du ciel
+	// y devenait total et blanchissait le feuillage. On les ramène face à l'oeil, et le lustre baisse.
+	float facing = dot(NORMAL, VIEW);
+	NORMAL = normalize(NORMAL + VIEW * max(0.30 - facing, 0.0));
+	SPECULAR *= smoothstep(-0.15, 0.45, facing);
 	// Une part de la lumière du ciel traverse le limbe.
 	EMISSION = ALBEDO * vec3(0.055, 0.070, 0.095) * n.a * lit * (1.0 - 0.5 * wx_cloud);
 	vec3 world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;

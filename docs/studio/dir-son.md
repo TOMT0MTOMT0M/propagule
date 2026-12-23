@@ -21,11 +21,11 @@ Spec : [019-arbres.md](../specs/019-arbres.md) ; photos : [arbres.md](../referen
 - Relais à 82 m : dernière mesure juste, silhouettes 6,9 % trop claires (cible 5 %) et 6,9 % de surface en moins ; gain réglé ensuite à 0,91, **pas revérifié**.
 - Aiguilles des pins en grosses touffes découpées ; sol du banc lisse, sans sous-bois.
 - Coût, première mesure en taïga : 2,3 ms pour la forêt entière en « élevé », machine partagée (tableau dans la spec 019). « Ultra », 1 km² et les deux autres biomes : jamais mesurés.
-- Forêt tempérée et maquis : aucune image. Les dernières formes d'arbres sont vérifiées sans fenêtre seulement.
-- Vu à l'image (taïga) : rameaux proches gris-blanc à contre-jour, épicéas lointains en bâtonnets bleutés répétés, couture au sol du banc à x = 0.
+- Planche des trois biomes à 5, 50 et 500 m : `out/essaim/dir-son/arbres/planche/planche-3-biomes.jpg`, banc PASS sans erreur sur `8d6f17a`. Vue par la direction seule. Taïga et tempérée couvrent le versant ; le **maquis paraît vide** au plancher de la spec (8 arbres et 60 arbustes à l'hectare) : le relever, ou un tapis d'arbustes bas.
+- Autres défauts vus : épicéas trop larges et arrondis au sommet, silhouettes trop claires à 50 m, taches de lichen trop nettes sur le hêtre, couture au sol du banc à x = 0.
 
 ### Prochaine étape
-1. Planche des trois biomes à 5, 50 et 500 m, corriger ce qui fait jouet, puis le `juge`.
+1. Corriger ces défauts, revérifier le relais (le shader du feuillage a changé depuis la mesure), puis le `juge`.
 2. Coût d'un hectare et de 1 km² en « élevé » et « ultra » : `--cost --case=forest|parts|km2 --quality=2|3`, avec les deux places de fenêtre (`window_token_take_all`), puis la même chose par `dir-technique` au calme.
 3. Deux graines côte à côte, puis une ligne à `dir-monde` pour le branchement.
 
@@ -40,7 +40,7 @@ Périmètre prêté par le producteur : `godot/props/`, `undergrowth.gd`, `cover
 
 ### Non fini
 - **Plante à tubercule** : pas livrée, l'ancienne est toujours dans le jeu. Le `juge` a refusé l'essai e3 (5/10 : plante 7, terre 3, tubercule 3, feuilles 6). L'essai e4 (`out/essaim/dir-son/tubercule/lot2.patch`, contre `a048997`, `SHORE-CHECK: PASS`, vu par la direction seule) règle la terre et les feuilles ; son tubercule est raté : beige trop clair à grandes taches, « peau de vache ». Reste une retouche : tubercule brun-gris, taches de terre petites et nombreuses, nervures un peu plus marquées, puis le `juge`. Une retouche de l'agent a été bloquée par le contrôle automatique et n'a pas été contournée. Pas vu : déterrage en cours, motte creusée, pluie, neige, coût.
-- **Terne de l'herbe, de la mousse et des feuilles** : pas commencé. Les textures de feuilles ont déjà des verts francs ; piste non vérifiée : l'éclairage (`leaf_light.gdshaderinc`) et les réglages sombres de `silent_ring` dans `place.gd`.
+- **Terne** : une cause trouvée et corrigée pour les feuillages. Les normales de couronne tournées à l'opposé de l'œil reflétaient le ciel à plein et blanchissaient les arbres (`foliage.gdshader`). Images : `out/essaim/dir-son/arbres/feuilles/jeu/paires.jpg` (le sol y change aussi, travail de `dir-monde` en cours). Vu de jour à `low_streets` seulement, pas jugé. Herbe et mousse : pas commencé ; chercher la même cause dans `grass.gdshader`.
 - **Variété** : pas commencé. Une seule écorce (`mat_7`) pour tous les arbres ; ni teinte par plant, ni bois mort ou litière propres à chaque lieu.
 - Défauts laissés par le `juge` : baies à facettes et tiges parallèles au pied ; lobes du lichen plats, sans bouts rosés, trou dans la neige ; amas bruns à points rouges de `meltwater_pool` pris pour des cailloux.
 - Jamais mesuré : coût en images par seconde (budget 0,3 ms). Pas vérifié : pluie, neige et givre sur les nouvelles plantes, tenue de loin.
