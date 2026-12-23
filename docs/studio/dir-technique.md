@@ -12,7 +12,7 @@ Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](sess
 - Cache du chargement de la rive (`43564aa`).
 - `verify.sh` allégé (`924a664`) ; jeton des fenêtres réparé (`6db786e`).
 
-**Fait, à prouver par la prochaine ronde**
+**Fait et prouvé par la ronde `fa45e2d` (5 h 04)**
 - Chauffe `add_tree` et sonde des pics (`c171f9b`, `c65cf04`) ; jeu sans affichage joué pendant les tests Rust (`fa45e2d`).
 
 **Non branché**
@@ -20,7 +20,7 @@ Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](sess
 - Chauffe du premier plouf, de la première image de la rive et de l'Étiage : demandé à `dir-jeu` et `dir-monde` dans leurs tableaux ; relevé dans `out/essaim/dir-technique/chauffe-sorties/pics.md`.
 
 **Reste à faire, dans l'ordre**
-1. Ronde en boucle sur HEAD, toute la session.
+1. Ronde en boucle sur HEAD, toute la session : `bash scripts/ronde.sh --suite` en tâche de fond, à relancer à chaque verdict (elle attend un commit qui change le jeu).
 2. Quand les chauffes sont branchées : refaire le relevé des pics (`--perf=`), même étape, cache neuf.
 3. Au premier point d'étape, machine au calme : `PERF_CALM=1 bash scripts/perf-bench.sh <nom>` contre 14,63 ms (« moyen ») et 19,65 ms (« élevé ») ; tableau avant/après dans [perf.md](perf.md) et `docs/ETAT.md`. En profiter pour les gains seuls : GI en demi-résolution, animation selon la distance, interface.
 4. Les 20 autres objets non libérés après un parcours complet (le `Node2D` est nommé et confié à `dir-jeu`).

@@ -2,13 +2,23 @@
 # Ronde de dir-technique : vérifie HEAD (état commité, contrôle de rive compris), joue le
 # parcours complet dans un arbre à part (out/ronde/tree), et seulement si tout passe : pose la DLL dans
 # le jeu et fige ce commit dans out/jouable. Une ligne par ronde dans out/studio/rondes.log.
-# Usage : bash scripts/ronde.sh
+# Usage : bash scripts/ronde.sh [--suite]
+# --suite : attend d'abord qu'un commit depuis la dernière ronde (réussie ou non) change autre chose que des
+# documents ou des scripts (une ronde sur des documents rejoue le même jeu et tient une fenêtre pour rien).
 set -u
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 JOURNAL="$ROOT/out/studio/rondes.log"
 mkdir -p "$ROOT/out/studio"
 note() { echo "$(date '+%d/%m %H:%M') $*" | tee -a "$JOURNAL"; }
+
+if [ "${1:-}" = --suite ]; then
+  DONE="$(tail -n 1 "$JOURNAL" 2>/dev/null | awk '{print $3}')"
+  while [ -n "$DONE" ] && git merge-base --is-ancestor "$DONE" HEAD 2>/dev/null &&
+    ! git diff --name-only "$DONE" HEAD | grep -Evq '^docs/|\.(md|uid)$|^\.claude/'; do
+    sleep 20
+  done
+fi
 
 SHA="$(git rev-parse --short HEAD)"
 VERIFY_ALONE=1 bash scripts/verify-commit.sh "$SHA" > "$ROOT/out/studio/ronde-verif.log" 2>&1
