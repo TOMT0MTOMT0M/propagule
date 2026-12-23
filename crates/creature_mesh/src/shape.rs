@@ -31,6 +31,7 @@ macro_rules! choice_enum {
         }
     };
 }
+pub(crate) use choice_enum;
 
 choice_enum!(
     /// Taille du corps entier.
@@ -117,19 +118,46 @@ pub fn shaped(body: &Recipe, shape: &Shape) -> Result<Recipe, RecipeError> {
         };
         plan.cover(&mut segments, (mm * size / 1_000) as u8);
     }
-    let with = |segments| Recipe::with_parts(segments, sized.parts().to_vec(), sized.diet());
-    let made = with(segments.clone())?;
-    // Une bête lourde a des os plus gros : ceux qui portent suivent la charge.
-    let load = Body::of(&made).bone_stress_kpa;
-    if *shape == Shape::default() || load <= BONE_LOAD_KPA {
+    let made = Recipe::with_parts(segments, sized.parts().to_vec(), sized.diet())?;
+    if *shape == Shape::default() {
         return Ok(made);
     }
+    braced(made)
+}
+
+/// Une bête lourde a des os plus gros : ceux qui portent suivent la charge.
+pub(crate) fn braced(body: Recipe) -> Result<Recipe, RecipeError> {
+    let load = Body::of(&body).bone_stress_kpa;
+    if load <= BONE_LOAD_KPA {
+        return Ok(body);
+    }
     let more = (load * 1_000_000 / BONE_LOAD_KPA).isqrt() as u32;
+    let mut segments = body.segments().to_vec();
+    let plan = Plan::of(&body);
     for i in plan.legs.iter().flat_map(|l| l.hip.iter().chain(&l.bones)) {
         let bone = &mut segments[*i].tissue.bone;
         *bone = (u32::from(*bone) * more / 1_000).min(255) as u8;
     }
-    with(segments)
+    Recipe::with_parts(segments, body.parts().to_vec(), body.diet())
+}
+
+/// Les os d'axe qui comptent : de la racine à la tête, tête comprise, puis la queue, du bassin
+/// vers le bout.
+pub(crate) fn axis_of(body: &Recipe) -> (Vec<usize>, Vec<usize>) {
+    let segments = body.segments();
+    let parent = |i: usize| segments[i].parent.map(usize::from);
+    let layout = Layout::of(body);
+    let head = layout.segments()[layout.head()].source;
+    let mut spine: Vec<usize> = std::iter::successors(Some(head), |i| parent(*i)).collect();
+    spine.reverse();
+    let next = |of: usize| {
+        let own = |i: &usize| {
+            parent(*i) == Some(of) && segments[*i].kind == SegmentKind::Axis && !spine.contains(i)
+        };
+        (0..segments.len()).find(own)
+    };
+    let tail = std::iter::successors(next(spine[0]), |i| next(*i)).collect();
+    (spine, tail)
 }
 
 fn by(v: u16, pm: u32) -> u16 {
@@ -175,13 +203,7 @@ impl Plan {
         let axis = |i: usize| segments[i].kind == SegmentKind::Axis;
         let layout = Layout::of(body);
         let head = layout.segments()[layout.head()].source;
-        let mut spine: Vec<usize> = std::iter::successors(Some(head), |i| parent(*i)).collect();
-        spine.reverse();
-        let next = |of: usize| {
-            let own = |i: &usize| parent(*i) == Some(of) && axis(*i) && !spine.contains(i);
-            (0..segments.len()).find(own)
-        };
-        let tail = std::iter::successors(next(spine[0]), |i| next(*i)).collect();
+        let (spine, tail) = axis_of(body);
 
         let parts = Parts::of(segments);
         let height = |i: usize, end: bool| {

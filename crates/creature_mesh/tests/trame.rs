@@ -3,10 +3,12 @@ use creature_core::{
     decode, encode, trame_lines, Body, Capabilities, Diet, Layout, LineKind, PartKind, Place,
     Recipe, RecipeError, Senses,
 };
+use creature_mesh::rig::BodyPlan;
+use creature_mesh::tail::retailed;
 use creature_mesh::trame::CHOICES_BYTES;
 use creature_mesh::{
-    build, compose, dress, families, Brawn, Flesh, Leather, Legs, Pattern, Quality, Shape, Size,
-    TrameChoices,
+    build, compose, compose_kept, dress, families, Brawn, Carriage, Flesh, Leather, Legs, Pattern,
+    Quality, Shape, Size, Tail, TrameChoices,
 };
 
 fn cells() -> impl Iterator<Item = CellRecipe> {
@@ -108,7 +110,9 @@ fn malformed_choices_are_refused() {
         (13, 4),
         (14, 4),
         (15, 4),
-        (16, 1),
+        (16, 4),
+        (17, 4),
+        (18, 1),
         (11, 255),
     ];
     for (at, value) in [(0, 2), (1, 9), (3, 1), (5, 10), (10, 3), (last, 1)]
@@ -303,6 +307,12 @@ fn shapes_survive_their_encoding() {
         assert_eq!(TrameChoices::decode(&bytes), Some(with(shape)));
         assert_eq!(bytes[16..], [0; CHOICES_BYTES - 16]);
     }
+    for choices in every_tail() {
+        let bytes = choices.encode();
+        assert_eq!(TrameChoices::decode(&bytes), Some(choices));
+        assert_eq!(bytes[..16], TrameChoices::default().encode()[..16]);
+        assert_eq!(bytes[18..], [0; CHOICES_BYTES - 18]);
+    }
 }
 
 #[test]
@@ -426,6 +436,212 @@ fn shaped_bodies_have_a_skin() {
             let mesh = build(&body, Quality::Preview).unwrap();
             assert!(mesh.triangle_count() > 0);
             assert!(mesh.positions.iter().all(|p| p.is_finite()));
+        }
+    }
+}
+
+/// Queue et port ; un port sans queue n'existe pas.
+fn every_tail() -> Vec<TrameChoices> {
+    let mut choices = Vec::new();
+    for tail in notches(Tail::ALL) {
+        for carriage in notches(Carriage::ALL) {
+            if tail != Some(Tail::Absent) || carriage.is_none() {
+                choices.push(TrameChoices {
+                    tail,
+                    carriage,
+                    ..Default::default()
+                });
+            }
+        }
+    }
+    choices
+}
+
+/// Os de queue, du bassin vers le bout.
+fn tail_of(body: &Recipe) -> Vec<creature_core::Segment> {
+    let ranks = tail_ranks(body);
+    ranks.into_iter().map(|i| body.segments()[i]).collect()
+}
+
+fn tail_ranks(body: &Recipe) -> Vec<usize> {
+    let head = Layout::of(body);
+    let head = head.segments()[head.head()].source;
+    let of = |i: usize| body.segments()[i].parent.map(usize::from);
+    let spine: Vec<usize> = std::iter::successors(Some(head), |i| of(*i)).collect();
+    let next = |at: usize| {
+        let axis = |i: &usize| body.segments()[*i].kind == creature_core::SegmentKind::Axis;
+        (0..body.segments().len()).find(|i| of(*i) == Some(at) && axis(i) && !spine.contains(i))
+    };
+    std::iter::successors(next(0), |i| next(*i)).collect()
+}
+
+#[test]
+fn every_tail_makes_a_body_that_stands() {
+    let shapes = every_shape();
+    for (i, cell) in cells_by_family(2).iter().enumerate() {
+        let step = if i % 2 == 0 { 31 } else { 101 };
+        for shape in shapes.iter().step_by(step) {
+            let before = compose(cell, &with(*shape)).unwrap();
+            let bones = before.segments().len() - tail_of(&before).len();
+            for tailed in every_tail() {
+                let choices = TrameChoices {
+                    shape: *shape,
+                    ..tailed
+                };
+                let told = format!("cell {i} {choices:?}");
+                let (body, kept) = compose_kept(cell, &choices).expect(&told);
+                assert_eq!(encode(&body), encode(&compose(cell, &choices).unwrap()));
+                let measured = Body::of(&body);
+                let g = Capabilities::from_body(&measured).ground;
+                let (rear, front) = measured.stance_z_mm;
+                let z = measured.center_of_mass_mm[2];
+                assert!(!g.fragile && (rear..=front).contains(&z), "{told}");
+                assert_eq!(g.legs, Capabilities::of(&before).ground.legs, "{told}");
+                assert!(g.sprint_mm_s > g.cruise_mm_s && g.cruise_mm_s > g.walk_mm_s);
+
+                // Tout ce qui n'est pas la queue est le même os, au même endroit.
+                let chosen = tailed.tail.is_some() || tailed.carriage.is_some();
+                let own = if chosen { bones } else { kept.len() };
+                assert_eq!(kept.iter().flatten().count(), own, "{told}");
+                let old = |segment: u8| kept[usize::from(segment)];
+                for (s, rank) in body.segments().iter().zip(&kept) {
+                    let Some(rank) = rank else { continue };
+                    let was = before.segments()[usize::from(*rank)];
+                    assert_eq!(s.parent.map(old), was.parent.map(Some), "{told}");
+                    assert_eq!((s.kind, s.length), (was.kind, was.length), "{told}");
+                    assert_eq!((s.attach, s.direction), (was.attach, was.direction));
+                    let veils = (s.tissue.veil, was.tissue.veil);
+                    assert_eq!((veils.0, s.tissue.organ), (veils.1, was.tissue.organ));
+                }
+                // Une pièce garde son os, sa place et sa taille.
+                let mut parts: Vec<_> = body.parts().to_vec();
+                for part in &mut parts {
+                    part.place.segment = old(part.place.segment).expect(&told);
+                }
+                assert_eq!(parts.len(), before.parts().len(), "{told}");
+                assert!(parts.iter().all(|p| before.parts().contains(p)), "{told}");
+            }
+        }
+    }
+}
+
+#[test]
+fn each_tail_shows_its_length_and_its_carriage() {
+    for cell in cells_by_family(1) {
+        let of = |tail, carriage| {
+            let choices = TrameChoices {
+                tail,
+                carriage,
+                ..Default::default()
+            };
+            compose(&cell, &choices).unwrap()
+        };
+        let long =
+            |body: &Recipe| -> u32 { tail_of(body).iter().map(|s| u32::from(s.length)).sum() };
+        let lengths = [Tail::Absent, Tail::Short, Tail::Long].map(|t| long(&of(Some(t), None)));
+        let trunk: u32 = {
+            let body = of(Some(Tail::Absent), None);
+            let axis = body.segments().iter();
+            let axis = axis.filter(|s| s.kind == creature_core::SegmentKind::Axis);
+            axis.map(|s| u32::from(s.length)).sum()
+        };
+        // La courte se voit, et reste nettement plus courte que la longue.
+        assert_eq!(lengths[0], 0);
+        assert!(lengths[1] * 5 > trunk, "{lengths:?} {trunk}");
+        assert!(lengths[1] * 3 < lengths[2] * 2, "{lengths:?}");
+        assert!(lengths[2] > long(&of(None, None)));
+        // Le bout de « basse » est sous celui de « droite », lui-même sous celui de « dressée ».
+        for tail in [None, Some(Tail::Short), Some(Tail::Long)] {
+            let tips = [Carriage::Low, Carriage::Level, Carriage::Raised]
+                .map(|carriage| tip_drop(&of(tail, Some(carriage))));
+            assert!(
+                tips[0] > 0 && tips[1] == 0 && tips[2] < 0,
+                "{tail:?} {tips:?}"
+            );
+            let body = of(tail, Some(Carriage::Low));
+            let most = (rump_height(&body) * 15 / 100).min(long(&body) as i32 * 2 / 5);
+            assert!(tips[0] >= most, "{tail:?} {tips:?} {most}");
+        }
+    }
+}
+
+/// De combien le bout de la queue est sous sa base, en mm.
+fn tip_drop(body: &Recipe) -> i32 {
+    let layout = Layout::of(body);
+    let ends = tail_ranks(body);
+    let placed = |i: usize| layout.segments().iter().find(|s| s.source == i).unwrap();
+    placed(ends[0]).start[1] - placed(ends[ends.len() - 1]).end[1]
+}
+
+/// Hauteur du bassin au-dessus du point le plus bas des membres, en mm.
+fn rump_height(body: &Recipe) -> i32 {
+    let layout = Layout::of(body);
+    let limbs = layout.segments().iter();
+    let limbs =
+        limbs.filter(|s| body.segments()[s.source].kind == creature_core::SegmentKind::Limb);
+    let sole = limbs.map(|s| s.end[1] - s.radius_end).min().unwrap();
+    layout
+        .segments()
+        .iter()
+        .find(|s| s.source == 0)
+        .unwrap()
+        .start[1]
+        - sole
+}
+
+/// Une queue impossible est refusée ; une queue neuve part du bassin et prolonge le tronc.
+#[test]
+fn a_tailless_body_can_grow_one() {
+    for cell in cells_by_family(1) {
+        let bare = compose(
+            &cell,
+            &TrameChoices {
+                tail: Some(Tail::Absent),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let none = TrameChoices {
+            tail: Some(Tail::Absent),
+            carriage: Some(Carriage::Low),
+            ..Default::default()
+        };
+        assert_eq!(TrameChoices::decode(&none.encode()), None);
+        assert_eq!(compose(&cell, &none), Err(RecipeError::BadTail));
+        let low = Some(Carriage::Low);
+        assert_eq!(retailed(&bare, None, low), Err(RecipeError::BadTail));
+        for tail in [Tail::Short, Tail::Long] {
+            for carriage in notches(Carriage::ALL) {
+                let body = retailed(&bare, Some(tail), carriage).unwrap();
+                let (root, own) = (body.segments()[0], tail_of(&body));
+                assert_eq!((own[0].parent, own[0].attach), (Some(0), 0));
+                let thick = u32::from(own[0].radius_start) * 100 / u32::from(root.radius_start);
+                assert!((80..=100).contains(&thick), "{thick} %");
+                assert!(own.windows(2).all(|w| w[0].radius_end == w[1].radius_start));
+            }
+        }
+    }
+}
+
+/// La peau et la pose lisent aussi bien aucune queue qu'une longue.
+#[test]
+fn tails_have_a_skin_and_a_pose() {
+    for cell in cells_by_family(1) {
+        for (tail, carriage) in [
+            (Tail::Absent, None),
+            (Tail::Long, Some(Carriage::Raised)),
+            (Tail::Long, Some(Carriage::Low)),
+        ] {
+            let choices = TrameChoices {
+                tail: Some(tail),
+                carriage,
+                ..Default::default()
+            };
+            let body = compose(&cell, &choices).unwrap();
+            let mesh = build(&body, Quality::Preview).unwrap();
+            assert!(mesh.positions.iter().all(|p| p.is_finite()));
+            let plan = BodyPlan::read(&body, &mesh.skeleton).unwrap();
+            assert_eq!(plan.tail.len(), tail_of(&body).len());
         }
     }
 }

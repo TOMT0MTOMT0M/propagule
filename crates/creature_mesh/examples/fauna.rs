@@ -4,22 +4,24 @@
 //! `cargo run --release -p creature_mesh --example fauna -- planche <graine> <dossier>`
 //! `cargo run --release -p creature_mesh --example fauna -- familles <dossier>`
 //! `cargo run --release -p creature_mesh --example fauna -- trame <dossier>`
+//! `cargo run --release -p creature_mesh --example fauna -- queue <dossier>`
 //!
 //! Avec un dossier, chaque corps y est écrit en OBJ, voiles et yeux compris (groupe `eyes`).
 //! `planche` : trois chasseurs de chaque genre, six espèces de traits proches, et le corps volant
 //! du joueur. `familles` : le corps de départ de chaque famille et les trois chasseurs fixes, avec
-//! toutes leurs capacités. `trame` : les corps façonnés de l'éditeur, par famille. Sans argument : taux de
+//! toutes leurs capacités. `trame` : les corps façonnés de l'éditeur, par famille ; `queue` : ses queues et leurs
+//! ports, avec les octets de chaque recette (`.recipe`, pour `CreatureBody.load`). Sans argument : taux de
 //! rejet et couverture des motifs de robe.
 
 use creature_core::cell::{presets, random_cell, CellRecipe};
-use creature_core::{Capabilities, Recipe, SplitMix64};
+use creature_core::{encode, Body, Capabilities, Recipe, SplitMix64};
 use creature_mesh::fauna::{
     hide, hunter_drawn, species_drawn, HunterKind, Silhouette, SpeciesTraits, TRIES,
 };
 use creature_mesh::samples::{rebuilt, Build};
 use creature_mesh::{
-    build, compose, dress, families, veil, Brawn, Flesh, Leather, Legs, Pattern, Quality, Shape,
-    Size, TrameChoices,
+    build, compose, dress, families, veil, Brawn, Carriage, Flesh, Leather, Legs, Pattern, Quality,
+    Shape, Size, Tail, TrameChoices,
 };
 use std::error::Error;
 use std::f32::consts::{PI, TAU};
@@ -58,6 +60,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             return Err("trame <dossier>".into());
         };
         return trame(Path::new(folder));
+    }
+    if seed == "queue" {
+        let [_, folder] = &args[..] else {
+            return Err("queue <dossier>".into());
+        };
+        return tails(Path::new(folder));
     }
     if seed == "planche" {
         let [_, seed, folder] = &args[..] else {
@@ -215,6 +223,62 @@ fn trame(folder: &Path) -> Result<(), Box<dyn Error>> {
                 "    patte {} mm, marche {}, croisière {}, pointe {} mm/s",
                 g.leg_length_mm, g.walk_mm_s, g.cruise_mm_s, g.sprint_mm_s
             );
+        }
+    }
+    Ok(())
+}
+
+/// Les queues de la Trame et leurs ports, par famille.
+fn tails(folder: &Path) -> Result<(), Box<dyn Error>> {
+    let lengths = [
+        ("herite", None),
+        ("aucune", Some(Tail::Absent)),
+        ("courte", Some(Tail::Short)),
+        ("longue", Some(Tail::Long)),
+    ];
+    let carriages = [
+        ("", None),
+        ("-basse", Some(Carriage::Low)),
+        ("-droite", Some(Carriage::Level)),
+        ("-dressee", Some(Carriage::Raised)),
+    ];
+    for (family, name) in ["eventail", "dalle", "echasses", "chapelet"]
+        .iter()
+        .enumerate()
+    {
+        let cell = cell_of(family).ok_or("no cell leads to this family")?;
+        for (length, tail) in lengths {
+            for (way, carriage) in carriages {
+                if tail == Some(Tail::Absent) && carriage.is_some() {
+                    continue;
+                }
+                let choices = TrameChoices {
+                    tail,
+                    carriage,
+                    ..Default::default()
+                };
+                let label = format!("{name}-{length}{way}");
+                let Ok(recipe) = compose(&cell, &choices) else {
+                    println!("{label} : refusé");
+                    continue;
+                };
+                show(&label, &recipe, 0, Some(folder))?;
+                std::fs::write(folder.join(format!("{label}.recipe")), encode(&recipe))?;
+                let body = Body::of(&recipe);
+                let c = Capabilities::from_body(&body);
+                println!(
+                    "    {} g, os {} kPa, masse à {} dans {:?}, croisière {}, pointe {}, saut {}, nage {:?} {} mm/s",
+                    body.mass_g,
+                    body.bone_stress_kpa,
+                    body.center_of_mass_mm[2],
+                    body.stance_z_mm,
+                    c.ground.cruise_mm_s,
+                    c.ground.sprint_mm_s,
+                    c.jump.height_mm,
+                    c.swim.mode,
+                    c.swim.surface_mm_s
+                );
+            }
         }
     }
     Ok(())

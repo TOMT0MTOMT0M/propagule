@@ -77,7 +77,13 @@ pub fn sheet(recipe: &Recipe, skeleton: &Skeleton) -> Sheet {
         // Nageoire, palmure, ou voile d'un membre sans rayons : une bande le long de l'os.
         let in_fan = bone.kind == SegmentKind::Limb && fanned(bones, i);
         if let Some(v) = veil(i).filter(|_| !in_fan) {
-            strip(&mut sheet, bones, i, v);
+            // Une nageoire continue d'une vertèbre à l'autre : elles partagent le bord au joint.
+            let finned = |k: usize| veil(k).is_some() && bones[k].kind == SegmentKind::Axis;
+            let near = [
+                bone.parent.filter(|p| finned(*p)),
+                (0..bones.len()).find(|c| bones[*c].parent == Some(i) && finned(*c)),
+            ];
+            strip(&mut sheet, bones, i, v, near);
         }
     }
     finish(&mut sheet);
@@ -235,10 +241,11 @@ fn shared(a: usize, b: usize, t: f32, count: usize) -> SkinWeights {
 }
 
 /// Bande le long d'un os : dressée pour une nageoire d'axe, à plat pour une palmure, vers
-/// l'arrière pour une voile de membre.
-fn strip(sheet: &mut Sheet, bones: &[Bone], i: usize, veil: Veil) {
+/// l'arrière pour une voile de membre. `near` : les vertèbres à nageoire d'avant et d'après.
+fn strip(sheet: &mut Sheet, bones: &[Bone], i: usize, veil: Veil, near: [Option<usize>; 2]) {
     let bone = &bones[i];
-    let axis = (bone.tail - bone.head).normalize_or(Vec3::Z);
+    let axis_of = |b: &Bone| (b.tail - b.head).normalize_or(Vec3::Z);
+    let axis = axis_of(bone);
     let half = |w: u16| f32::from(w) * 0.0005;
     let (start, end) = (half(veil.width_start), half(veil.width_end));
     let flat = |v: Vec3| (v - axis * v.dot(axis)).normalize_or(Vec3::X);
@@ -261,9 +268,18 @@ fn strip(sheet: &mut Sheet, bones: &[Bone], i: usize, veil: Veil) {
     } else {
         1.0
     };
+    // Même direction pour les deux vertèbres d'un joint, sinon la nageoire s'y fend.
+    let joined = |way: Vec3, near: Option<usize>| match (bone.kind, near) {
+        (SegmentKind::Axis, Some(k)) => {
+            let across = (axis + axis_of(&bones[k])).normalize_or(axis);
+            (way - across * way.dot(across)).normalize_or(way)
+        }
+        _ => way,
+    };
     for way in [up, down] {
         if way != Vec3::ZERO && start.max(end) > 0.0 {
-            let rim = [bone.head + way * start, bone.tail + way * end + lobe];
+            let (from, to) = (joined(way, near[0]), joined(way, near[1]));
+            let rim = [bone.head + from * start, bone.tail + to * end + lobe];
             let bulge = if last { -0.1 } else { 0.0 };
             panel(sheet, bones, &spine, &rim.map(pin).to_vec(), bulge, kind);
         }

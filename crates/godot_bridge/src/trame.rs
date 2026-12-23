@@ -13,15 +13,23 @@ use creature_core::part::{worn, Spot};
 use creature_core::{
     cell, encode, trame_lines, Capabilities, Diet, Layout, LineKind, PartKind, Place, Recipe,
 };
-use creature_mesh::{compose, Brawn, Flesh, Leather, Legs, Shape, Size, Skeleton, TrameChoices};
+use creature_mesh::{
+    compose_kept, Brawn, Carriage, Flesh, Leather, Legs, Shape, Size, Skeleton, Tail, TrameChoices,
+};
 use godot::prelude::*;
 
 use crate::creature::{capabilities_dictionary, diet_code, senses_dictionary, senses_in};
 
+/// Rang d'un os neuf (de la queue choisie), qu'aucune place ne peut désigner.
+const NO_RANK: u8 = u8::MAX;
+
+/// Le corps, et pour chacun de ses os le rang à écrire dans une place ([`NO_RANK`] : aucun).
 /// `None` si la cellule, les choix ou le corps qui en sort sont invalides.
-fn composed(cell: &[u8], choices: &[u8]) -> Option<Recipe> {
+fn composed(cell: &[u8], choices: &[u8]) -> Option<(Recipe, Vec<u8>)> {
     let cell = cell::decode(cell).ok()?;
-    compose(&cell, &TrameChoices::decode(choices)?).ok()
+    let (body, ranks) = compose_kept(&cell, &TrameChoices::decode(choices)?).ok()?;
+    let ranks = ranks.into_iter().map(|rank| rank.unwrap_or(NO_RANK));
+    Some((body, ranks.collect()))
 }
 
 /// Les choix en entiers de GDScript, avant vérification.
@@ -36,10 +44,13 @@ struct Fields {
     eye_pairs: i64,
     /// Codes de [`Shape`], dans l'ordre de [`SHAPE_KEYS`] ; 0 : hérité.
     shape: [i64; 5],
+    /// Codes de [`Tail`] et de [`Carriage`], dans l'ordre de [`TAIL_KEYS`] ; 0 : hérité.
+    tail: [i64; 2],
 }
 
 /// Clés des choix du squelette et de la chair ; l'ordre est celui de `Fields::shape`.
 const SHAPE_KEYS: [&str; 5] = ["size", "legs", "brawn", "flesh", "leather"];
+const TAIL_KEYS: [&str; 2] = ["tail", "tail_set"];
 
 /// Le choix de ce code ; `Some(None)` pour 0 (hérité), `None` si le code est inconnu.
 fn choice_of<T>(code: i64, from_code: fn(u8) -> Option<T>) -> Option<Option<T>> {
@@ -67,6 +78,11 @@ impl Fields {
                 c.shape.leather.map_or(0, Leather::code),
             ]
             .map(i64::from),
+            tail: [
+                c.tail.map_or(0, Tail::code),
+                c.carriage.map_or(0, Carriage::code),
+            ]
+            .map(i64::from),
         }
     }
 
@@ -77,7 +93,12 @@ impl Fields {
         for (code, key) in shape.iter_mut().zip(SHAPE_KEYS) {
             *code = whole(choices, key, *code)?;
         }
+        let mut tail = inherited.tail;
+        for (code, key) in tail.iter_mut().zip(TAIL_KEYS) {
+            *code = whole(choices, key, *code)?;
+        }
         Some(Self {
+            tail,
             diet: whole(choices, "diet", inherited.diet)?,
             mouth: read_place(choices, "mouth")?,
             mouth_size: whole(choices, "mouth_size", inherited.mouth_size)?,
@@ -118,6 +139,8 @@ impl Fields {
                 flesh: choice_of(flesh, Flesh::from_code)?,
                 leather: choice_of(leather, Leather::from_code)?,
             },
+            tail: choice_of(self.tail[0], Tail::from_code)?,
+            carriage: choice_of(self.tail[1], Carriage::from_code)?,
         };
         let bytes = choices.encode();
         TrameChoices::decode(&bytes).map(|_| bytes)
@@ -264,8 +287,45 @@ fn metres(position: [i32; 3], lift: f32) -> Vector3 {
     Vector3::new(x, y + lift, z)
 }
 
+/// Le segment à écrire dans une place pour cet os du corps rendu.
+fn rank_of(ranks: &[u8], segment: u8) -> u8 {
+    ranks.get(usize::from(segment)).copied().unwrap_or(NO_RANK)
+}
+
+/// Les lignes de trame d'une recette ; `rank` dit le segment à écrire pour chacun de ses os.
+fn lines_of(recipe: &[u8], rank: impl Fn(u8) -> u8) -> Array<VarDictionary> {
+    let mut out = Array::new();
+    let Ok(recipe) = creature_core::decode(recipe) else {
+        return out;
+    };
+    let lift = Skeleton::of(&recipe).ground_lift();
+    for line in trame_lines(&recipe) {
+        let points = || line.points.iter();
+        let positions: PackedVector3Array = points().map(|p| metres(p.position, lift)).collect();
+        let segment: PackedByteArray = points().map(|p| rank(p.place.segment)).collect();
+        let attach: PackedByteArray = points().map(|p| p.place.attach).collect();
+        let angle: PackedByteArray = points().map(|p| p.place.angle).collect();
+        let kind: i64 = match line.kind {
+            LineKind::Dorsal => 0,
+            LineKind::Crown => 1,
+            LineKind::Flank => 2,
+            LineKind::Ventral => 3,
+        };
+        out.push(&vdict! {
+            "kind" => kind,
+            "mouth" => line.kind.carries(PartKind::Mouth),
+            "eyes" => line.kind.carries(PartKind::Eye),
+            "positions" => &positions,
+            "segment" => &segment,
+            "attach" => &attach,
+            "angle" => &angle,
+        });
+    }
+    out
+}
+
 /// Les pièces que le corps porte, écrites ou d'office.
-fn parts_of(recipe: &Recipe) -> Array<VarDictionary> {
+fn parts_of(recipe: &Recipe, ranks: &[u8]) -> Array<VarDictionary> {
     let layout = Layout::of(recipe);
     let lift = Skeleton::of(recipe).ground_lift();
     let mut out = Array::new();
@@ -283,7 +343,8 @@ fn parts_of(recipe: &Recipe) -> Array<VarDictionary> {
             .map(|spot| metres(spot.position, lift))
             .collect();
         let place = part.place;
-        let place = [place.segment, place.attach, place.angle].map(i64::from);
+        let rank = rank_of(ranks, place.segment);
+        let place = [rank, place.attach, place.angle].map(i64::from);
         out.push(&vdict! {
             "kind" => i64::from(part.kind.code()),
             "place" => &place_dictionary(Some(place)),
@@ -309,10 +370,15 @@ impl TrameSim {
     /// `senses` compris), `diet` (0 aucun, 1 brouteur, 2 mêle-tout) et `parts`. Par pièce, portée
     /// par le corps : `kind` (1 bouche, 2 yeux, 3 narines, 4 oreilles), `place`, `size` (m),
     /// `mirrored`, `written` (faux : place d'office, pas dans la recette), `positions` (une, ou
-    /// deux si elle est symétrique). Vide si la cellule ou les choix sont refusés.
+    /// deux si elle est symétrique).
+    ///
+    /// Une place se compte sur le corps d'avant la queue choisie : le `segment` rendu dans `parts`
+    /// se renvoie tel quel à `choice_bytes`, et `ranks` le donne pour chaque os (à passer à
+    /// `lines_ranked`). Une pièce sur un os neuf rend 255, que `choice_bytes` refuse : cette place
+    /// ne se renvoie pas. Vide si la cellule ou les choix sont refusés.
     #[func]
     fn compose(cell: PackedByteArray, choices: PackedByteArray) -> VarDictionary {
-        let Some(recipe) = composed(cell.as_slice(), choices.as_slice()) else {
+        let Some((recipe, ranks)) = composed(cell.as_slice(), choices.as_slice()) else {
             return VarDictionary::new();
         };
         let bytes = PackedByteArray::from(encode(&recipe).as_slice());
@@ -320,7 +386,8 @@ impl TrameSim {
             "recipe" => &bytes,
             "capabilities" => &capabilities_dictionary(&Capabilities::of(&recipe)),
             "diet" => diet_code(recipe.diet()),
-            "parts" => &parts_of(&recipe),
+            "parts" => &parts_of(&recipe, &ranks),
+            "ranks" => &PackedByteArray::from(ranks.as_slice()),
         }
     }
 
@@ -329,41 +396,23 @@ impl TrameSim {
     /// vers l'avant : `positions`, `segment`, `attach`, `angle`. Vide si la recette est invalide.
     #[func]
     fn lines(recipe: PackedByteArray) -> Array<VarDictionary> {
-        let mut out = Array::new();
-        let Ok(recipe) = creature_core::decode(recipe.as_slice()) else {
-            return out;
-        };
-        let lift = Skeleton::of(&recipe).ground_lift();
-        for line in trame_lines(&recipe) {
-            let points = || line.points.iter();
-            let positions: PackedVector3Array =
-                points().map(|p| metres(p.position, lift)).collect();
-            let segment: PackedByteArray = points().map(|p| p.place.segment).collect();
-            let attach: PackedByteArray = points().map(|p| p.place.attach).collect();
-            let angle: PackedByteArray = points().map(|p| p.place.angle).collect();
-            let kind: i64 = match line.kind {
-                LineKind::Dorsal => 0,
-                LineKind::Crown => 1,
-                LineKind::Flank => 2,
-                LineKind::Ventral => 3,
-            };
-            out.push(&vdict! {
-                "kind" => kind,
-                "mouth" => line.kind.carries(PartKind::Mouth),
-                "eyes" => line.kind.carries(PartKind::Eye),
-                "positions" => &positions,
-                "segment" => &segment,
-                "attach" => &attach,
-                "angle" => &angle,
-            });
-        }
-        out
+        lines_of(recipe.as_slice(), |segment| segment)
+    }
+
+    /// `lines`, les segments comptés comme dans les choix. `ranks` : celui que `compose` rend avec
+    /// cette recette. Un os de la queue choisie, ou absent de `ranks`, rend 255.
+    #[func]
+    fn lines_ranked(recipe: PackedByteArray, ranks: PackedByteArray) -> Array<VarDictionary> {
+        lines_of(recipe.as_slice(), |segment| {
+            rank_of(ranks.as_slice(), segment)
+        })
     }
 
     /// Choix encodés → `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `mouth` et `eyes` (place ;
     /// vide : d'office), `mouth_size` et `eyes_size` (% de l'hérité), `eye_pairs`, puis le
     /// squelette et la chair : `size`, `legs`, `brawn`, `flesh`, `leather` (0 hérité, 1 à 3 du
-    /// moins au plus). Vide si les octets sont refusés.
+    /// moins au plus) ; la queue : `tail` (0 héritée, 1 aucune, 2 courte, 3 longue) et `tail_set`
+    /// (0 hérité, 1 basse, 2 droite, 3 dressée ; refusé sans queue). Vide si les octets sont refusés.
     #[func]
     fn choices(bytes: PackedByteArray) -> VarDictionary {
         let Some(choices) = TrameChoices::decode(bytes.as_slice()) else {
@@ -379,6 +428,9 @@ impl TrameSim {
             "eye_pairs" => f.eye_pairs,
         };
         for (key, code) in SHAPE_KEYS.into_iter().zip(f.shape) {
+            out.set(key, code);
+        }
+        for (key, code) in TAIL_KEYS.into_iter().zip(f.tail) {
             out.set(key, code);
         }
         out
@@ -484,6 +536,7 @@ mod tests {
             eyes_size: 150,
             eye_pairs: 2,
             shape: [3, 1, 2, 0, 3],
+            tail: [3, 1],
             ..Fields::of(&TrameChoices::default())
         }
     }
@@ -524,6 +577,45 @@ mod tests {
     }
 
     #[test]
+    fn tail_codes_keep_their_order_and_their_bounds() {
+        let tail = |tail| Fields { tail, ..chosen() }.encode();
+        let read = |codes| {
+            let choices = TrameChoices::decode(&tail(codes).unwrap()).unwrap();
+            assert_eq!(Fields::of(&choices).tail, codes);
+            (choices.tail, choices.carriage)
+        };
+        assert_eq!(read([0, 1]), (None, Some(Carriage::Low)));
+        assert_eq!(read([1, 0]), (Some(Tail::Absent), None));
+        assert_eq!(read([2, 2]), (Some(Tail::Short), Some(Carriage::Level)));
+        assert_eq!(read([3, 3]), (Some(Tail::Long), Some(Carriage::Raised)));
+        for at in 0..TAIL_KEYS.len() {
+            for bad in [-1, 4, 256] {
+                let mut codes = [0; 2];
+                codes[at] = bad;
+                assert!(tail(codes).is_none(), "{} = {bad}", TAIL_KEYS[at]);
+            }
+        }
+        // Un port sans queue.
+        assert!(tail([1, 2]).is_none());
+    }
+
+    #[test]
+    fn ranks_only_move_with_a_chosen_tail() {
+        let cell = cell::encode(&cell::presets::player());
+        let ranks = |tail| {
+            let choices = Fields { tail, ..chosen() }.encode().unwrap();
+            composed(&cell, &choices).unwrap().1
+        };
+        let same = ranks([0, 0]);
+        assert!(same.iter().enumerate().all(|(i, r)| i == usize::from(*r)));
+        assert_eq!(ranks([3, 0]).iter().filter(|r| **r == NO_RANK).count(), 8);
+        assert_eq!(rank_of(&same, 200), NO_RANK);
+        // La place d'une pièce posée sur un os neuf ne se renvoie pas.
+        let mouth = Some([i64::from(NO_RANK), 0, 0]);
+        assert!(Fields { mouth, ..chosen() }.encode().is_none());
+    }
+
+    #[test]
     fn rule_inputs_are_converted_or_refused() {
         let choices = ruled(&chosen(), None, Some(true)).unwrap();
         assert_eq!(choices.diet, Some(Diet::Grazer));
@@ -551,7 +643,7 @@ mod tests {
     fn composing_twice_gives_the_same_bytes() {
         let cell = cell::encode(&cell::presets::player());
         let choices = chosen().encode().unwrap();
-        let body = || encode(&composed(&cell, &choices).unwrap());
+        let body = || encode(&composed(&cell, &choices).unwrap().0);
         assert_eq!(body(), body());
         assert!(composed(&cell, &[]).is_none());
     }

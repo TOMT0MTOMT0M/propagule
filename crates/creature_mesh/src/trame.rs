@@ -1,13 +1,15 @@
 //! La Trame (spec 011) : ce que le joueur choisit pour sa première créature, et le corps qui en
 //! sort. Fonction pure : même cellule, mêmes choix, même recette, octet pour octet.
 //!
-//! Le squelette et la chair ([`crate::shape`]), puis le régime, la bouche et les yeux.
+//! Le squelette et la chair ([`crate::shape`]), le régime, la bouche et les yeux, puis la queue
+//! ([`crate::tail`]).
 
 use crate::anatomy;
 use crate::families;
 use crate::field::Field;
 use crate::mesher::CreatureMesh;
 use crate::shape::{shaped, Brawn, Flesh, Leather, Legs, Shape, Size};
+use crate::tail::{kept, retailed, Carriage, Tail};
 use creature_core::cell::CellRecipe;
 use creature_core::part::{worn, Spot, PART_SIZE_RANGE, UNDER};
 use creature_core::trame::seat;
@@ -46,6 +48,9 @@ pub struct TrameChoices {
     pub eye_pairs: u8,
     /// Proportions du squelette et de la chair.
     pub shape: Shape,
+    pub tail: Option<Tail>,
+    /// Sans objet sur un corps sans queue : [`compose`] le refuse.
+    pub carriage: Option<Carriage>,
 }
 
 impl Default for TrameChoices {
@@ -58,6 +63,8 @@ impl Default for TrameChoices {
             eyes_size: 100,
             eye_pairs: 1,
             shape: Shape::default(),
+            tail: None,
+            carriage: None,
         }
     }
 }
@@ -68,7 +75,8 @@ impl TrameChoices {
     /// | bouche : segment u8 (255 = d'office), attache u8, angle u8, taille u8
     /// | yeux : segment u8 (255 = d'office), attache u8, angle u8, taille u8, paires u8
     /// | corps u8 | pattes u8 | muscles u8 | corpulence u8 | cuir u8 (0 = hérité)
-    /// | 16 octets à zéro
+    /// | queue u8 | port u8 (0 = hérité)
+    /// | 14 octets à zéro
     /// ```
     /// Un choix à 0 laisse les octets d'avant lui tels qu'ils ont toujours été écrits.
     pub fn encode(&self) -> [u8; CHOICES_BYTES] {
@@ -91,12 +99,14 @@ impl TrameChoices {
             self.eye_pairs,
         ]);
         let shape = &self.shape;
-        out[11..16].copy_from_slice(&[
+        out[11..18].copy_from_slice(&[
             shape.size.map_or(0, Size::code),
             shape.legs.map_or(0, Legs::code),
             shape.brawn.map_or(0, Brawn::code),
             shape.flesh.map_or(0, Flesh::code),
             shape.leather.map_or(0, Leather::code),
+            self.tail.map_or(0, Tail::code),
+            self.carriage.map_or(0, Carriage::code),
         ]);
         out
     }
@@ -105,7 +115,7 @@ impl TrameChoices {
     /// places se vérifient dans [`compose`], contre le corps.
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         let bytes: &[u8; CHOICES_BYTES] = bytes.try_into().ok()?;
-        let [_, diet, m0, m1, m2, mouth_size, e0, e1, e2, eyes_size, eye_pairs, size, legs, brawn, flesh, leather, ..] =
+        let [_, diet, m0, m1, m2, mouth_size, e0, e1, e2, eyes_size, eye_pairs, size, legs, brawn, flesh, leather, tail, carriage, ..] =
             *bytes;
         let place = |[segment, attach, angle]: [u8; 3]| {
             (segment != NO_PLACE).then_some(Place {
@@ -128,9 +138,13 @@ impl TrameChoices {
                 flesh: chosen(flesh, Flesh::from_code)?,
                 leather: chosen(leather, Leather::from_code)?,
             },
+            tail: chosen(tail, Tail::from_code)?,
+            carriage: chosen(carriage, Carriage::from_code)?,
         };
         let within = |v: u8, (low, high): (u8, u8)| (low..=high).contains(&v);
-        let sound = within(mouth_size, MOUTH_SIZE_PC)
+        let tailless = choices.tail == Some(Tail::Absent) && choices.carriage.is_some();
+        let sound = !tailless
+            && within(mouth_size, MOUTH_SIZE_PC)
             && within(eyes_size, EYES_SIZE_PC)
             && within(eye_pairs, (1, MAX_EYE_PAIRS));
         // Version, octets réservés et place absente mais remplie : une seule écriture valide.
@@ -150,8 +164,31 @@ fn chosen<T>(code: u8, from_code: impl Fn(u8) -> Option<T>) -> Option<Option<T>>
 /// ([`seat`]) est refusée ([`RecipeError::OffTrame`]) ; une taille hors bornes y est ramenée.
 ///
 /// Une place se lit dans les zones du corps façonné ou dans celles du corps hérité : choisie avant
-/// de changer le squelette, elle reste valable après.
+/// de changer le squelette, elle reste valable après. Son segment se compte **avant** la queue
+/// choisie, qui décale les rangs : [`compose_kept`] fait le lien avec le corps rendu.
+///
+/// Une queue impossible sur ce corps est refusée ([`RecipeError::BadTail`]).
 pub fn compose(cell: &CellRecipe, choices: &TrameChoices) -> Result<Recipe, RecipeError> {
+    retailed(&faced(cell, choices)?, choices.tail, choices.carriage)
+}
+
+/// [`compose`], et pour chaque segment du corps rendu le rang à écrire dans une place de
+/// [`TrameChoices`] (`None` : un os de la queue choisie). Sans choix de queue, chacun garde le sien.
+pub fn compose_kept(
+    cell: &CellRecipe,
+    choices: &TrameChoices,
+) -> Result<(Recipe, Vec<Option<u8>>), RecipeError> {
+    let before = faced(cell, choices)?;
+    let body = retailed(&before, choices.tail, choices.carriage)?;
+    let ranks = match (choices.tail, choices.carriage) {
+        (None, None) => (0..body.segments().len()).map(|i| Some(i as u8)).collect(),
+        _ => kept(&before, &body),
+    };
+    Ok((body, ranks))
+}
+
+/// Le corps façonné, avec sa bouche, ses yeux et son régime, et la queue héritée.
+fn faced(cell: &CellRecipe, choices: &TrameChoices) -> Result<Recipe, RecipeError> {
     let (_, heir) = families::heir(cell)?;
     let body = shaped(&heir, &choices.shape)?;
     let seated = |kind, place: Option<Place>| match place {

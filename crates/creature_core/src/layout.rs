@@ -93,6 +93,24 @@ impl Layout {
         (lo, hi)
     }
 
+    /// Hauteur du corps, en mm, sans ce que sa queue ajoute au-dessus : c'est un balancier, elle ne
+    /// dit pas à quelle hauteur il se tient.
+    pub(crate) fn standing_height(&self) -> i32 {
+        let axis = |i: usize| self.segments[i].kind == SegmentKind::Axis;
+        let up = |i: &usize| self.segments[*i].parent;
+        let spine: Vec<usize> = std::iter::successors(Some(self.head()), up).collect();
+        let mut tail = vec![false; self.segments.len()];
+        for (i, s) in self.segments.iter().enumerate() {
+            // La queue part de la racine, à l'opposé de la tête.
+            let from_rump = s.parent == Some(spine[spine.len() - 1]) && s.end[2] < s.start[2];
+            let on_tail = s.parent.is_some_and(|p| tail[p]);
+            tail[i] = axis(i) && !spine.contains(&i) && (from_rump || on_tail);
+        }
+        let own = self.segments.iter().zip(&tail).filter(|(_, tail)| !**tail);
+        let top = |s: &PlacedSegment| (s.start[1] + s.radius_start).max(s.end[1] + s.radius_end);
+        own.map(|(s, _)| top(s)).max().unwrap_or(0) - self.bounds().0[1]
+    }
+
     pub fn max_extent(&self) -> i32 {
         let (lo, hi) = self.bounds();
         (0..3).map(|a| hi[a] - lo[a]).max().unwrap_or(0)

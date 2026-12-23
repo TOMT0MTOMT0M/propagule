@@ -131,6 +131,8 @@ pub enum RecipeError {
     OffTrame {
         kind: PartKind,
     },
+    /// Queue impossible sur ce corps, ou port choisi sans queue.
+    BadTail,
 }
 
 impl fmt::Display for RecipeError {

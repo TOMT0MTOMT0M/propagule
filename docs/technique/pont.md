@@ -27,6 +27,7 @@ La DLL en place (`godot/addons/propagule/bin/godot_bridge.dll`) a été posée l
 | Quoi | Commit |
 |---|---|
 | `TrameSim.spare` | `898d1ee` |
+| `TrameSim.lines_ranked`, clés `tail` et `tail_set`, `ranks` de `compose` | commit « Tail chosen by the player » |
 | `VeilSolver` (P22) | à commiter |
 | `ShoreSim.stock`, `ShoreSim.water_shift`, `ShoreSim.herd_passing` | `898d1ee` |
 | Règles : prix de la Trame revus, étoffe restante en réserves, événements de la Donne sur la rive | `5f44470` (`core_sim`) |
@@ -427,18 +428,21 @@ Codes d'événement : 0 aurore, 1 étoile filante, 2 pluie d'étoiles, 3 météo
 
 Que des fonctions static.
 
-Une **place** est `{segment, attach, angle}` : à renvoyer telle quelle.
+Une **place** est `{segment, attach, angle}` : à renvoyer telle quelle. Son `segment` se compte sur le corps **d'avant la queue choisie**. 255 : un os de la queue choisie ; `choice_bytes` refuse cette place, elle ne se renvoie pas.
 
-Les **choix** : `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `mouth` et `eyes` (place ; vide : d'office), `mouth_size`, `eyes_size` (% de l'hérité), `eye_pairs` ; squelette et chair : `size`, `legs`, `brawn`, `flesh`, `leather` (0 hérité, 1 à 3 du moins au plus). Clé absente : corps hérité. `price` et `upkeep` ignorent encore ces cinq dernières clés (règle à écrire dans `core_sim`, `dir-jeu`).
+Les **choix** : `diet` (0 aucun, 1 brouteur, 2 mêle-tout), `mouth` et `eyes` (place ; vide : d'office), `mouth_size`, `eyes_size` (% de l'hérité), `eye_pairs` ; squelette et chair : `size`, `legs`, `brawn`, `flesh`, `leather` (0 hérité, 1 à 3 du moins au plus). Clé absente : corps hérité. `price` et `upkeep` ignorent encore ces cinq dernières clés (règle à écrire dans `core_sim`, `dir-jeu`). La queue : `tail` (0 héritée, 1 aucune, 2 courte, 3 longue) et `tail_set`, son port (0 hérité, 1 basse, 2 droite, 3 dressée ; refusé avec « aucune », et « basse » pourrait l'être sur un corps trop bas, cas jamais rencontré dans les tests) ; `price` et `upkeep` les ignorent aussi.
 
 | Fonction | Rend | En cas de refus |
 |---|---|---|
 | `choice_bytes(choices) -> PackedByteArray` | 32 octets ; `choice_bytes({})` ne change rien | type faux ou hors bornes : vide |
 | `choices(bytes) -> Dictionary` | l'inverse | vide |
-| `compose(cell, choices: PackedByteArray) -> Dictionary` | `recipe`, `capabilities`, `diet`, `parts` | vide |
-| `lines(recipe) -> Array` | lignes où glissent bouche et yeux | vide |
+| `compose(cell, choices: PackedByteArray) -> Dictionary` | `recipe`, `capabilities`, `diet`, `parts`, `ranks` | vide |
+| `lines(recipe) -> Array` | lignes où glissent bouche et yeux ; `segment` compté sur cette recette | vide |
+| `lines_ranked(recipe, ranks: PackedByteArray) -> Array` | les mêmes, `segment` compté comme dans une place : à préférer dès qu'une queue est choisie. **Pas encore dans la DLL** | vide |
 
 `parts`, par pièce : `kind` (1 bouche, 2 yeux, 3 narines, 4 oreilles), `place`, `size` (m), `mirrored`, `written` (faux : place d'office), `positions` (une ou deux).
+
+`ranks` : un octet par os de `recipe`, le `segment` à écrire dans une place (255 : aucun). Sans choix de queue, chaque os rend son propre rang, et `lines_ranked` rend la même chose que `lines`.
 
 `lines`, par ligne : `kind` (0 dorsale, 1 haut du crâne, 2 flanc, 3 ventrale), `mouth`, `eyes` (bool : ce qu'elle porte), `positions`, `segment`, `attach`, `angle` (de l'arrière vers l'avant).
 

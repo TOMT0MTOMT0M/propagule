@@ -65,8 +65,9 @@ La bouche porte moins loin devant l'épaule qu'avant (de 25 à 48 % de moins). P
 | `eyes_size` | 60 à 200 % |
 | `eye_pairs` | 1 ou 2 |
 | `shape` | squelette et chair, ci-dessous |
+| `tail`, `carriage` | queue et port, ci-dessous |
 
-Les choix tiennent en 32 octets (16 réservés pour la suite). Une place hors des zones de pose est refusée (`RecipeError::OffTrame`). Une taille hors bornes est ramenée. La taille vaut pour tous les yeux hérités. **Choisir la place des yeux remplace tous les yeux hérités par une seule paire** (pédoncules et mât restent, sans yeux). La seconde paire fait 60 % de la première paire écrite et se place à l'opposé. Des choix par défaut rendent le corps hérité, octet pour octet.
+Les choix tiennent en 32 octets (14 réservés pour la suite). Une place hors des zones de pose est refusée (`RecipeError::OffTrame`). Une taille hors bornes est ramenée. La taille vaut pour tous les yeux hérités. **Choisir la place des yeux remplace tous les yeux hérités par une seule paire** (pédoncules et mât restent, sans yeux). La seconde paire fait 60 % de la première paire écrite et se place à l'opposé. Des choix par défaut rendent le corps hérité, octet pour octet.
 
 ### Façonner le squelette et la chair (`shape`)
 
@@ -86,6 +87,27 @@ Code : `crates/creature_mesh/src/shape.rs` (`Shape`, `shaped`). Valeurs provisoi
 - Au-delà de 1 500 kPa sur les os d'appui (`BONE_LOAD_KPA`), ces os épaississent dans la chair.
 - L'ordre des segments ne change pas : une place d'œil ou de bouche choisie avant ou après reste valable. `compose` l'accepte sur les lignes du corps façonné ou du corps hérité.
 - Ailes, rayons et pédoncules hérités suivent la taille, rien d'autre.
+
+### Choisir la queue (`tail`, `carriage`)
+
+Code : `crates/creature_mesh/src/tail.rs` (`Tail`, `Carriage`, `retailed`). Valeurs provisoires, en entiers. `compose` façonne le corps, pose la bouche et les yeux, puis change la queue.
+
+| Octet | Champ | Codes (0 = hérité) | Effet |
+|---|---|---|---|
+| 16 | `tail` | 1 aucune, 2 courte, 3 longue | courte : 2 os, 30 % du tronc hors du bassin, ou le bout arrière des ailes et 10 % du tronc de plus ; longue : 8 os, 110 % du tronc ou 135 % de l'héritée, la plus grande |
+| 17 | `carriage` | 1 basse, 2 droite, 3 dressée | basse : part à 35° sous l'horizontale au plus (50° avec 8 os) et se redresse de 5° par os, sans jamais remonter ; droite : à l'horizontale ; dressée : part à 30° et se relève de 5° par os |
+
+- La queue garde le profil, la chair, le cuir et les nageoires de l'héritée, étirés ou tassés. Étirée, elle s'épaissit d'autant, dans la limite de 130 % de l'héritée et de 85 % du bassin. Sur un corps sans queue, elle prolonge le bassin (85 % de son rayon) et s'affine.
+- La courte peut dépasser l'héritée (échasses, chapelet : la leur n'est qu'un moignon).
+- « Basse » : son bout descend sous sa base, donc sous celui de « droite », de 15 à 35 % de la hauteur du bassin (`LOW_DROP_PM`, `LOW_MOST_PM`), ou de 40 % de sa longueur si elle est trop courte pour cela. Si la garde au sol manque, elle raccourcit à 80, 70 puis 60 %, sa nageoire deux fois plus (`LOW_CUTS_PM`) ; sinon ce port est refusé à ce corps.
+- La garde demandée (`hangs_clear`) compte ce que la croupe et le bout plongent quand la marche démarre : davantage sur un corps haut aux appuis rapprochés. Elle est calée sur 150 queues mesurées au pas. Sur sol plat, il reste au moins 4 cm sous une queue basse. Une fois sur huit environ, la dalle s'écrase 6 cm de plus au départ (cause dans la pose, non trouvée) : sa longue queue n'y garde que 3 mm. Sur une pente de 20°, le pire est le chapelet : 6 mm au départ.
+- Refusé (`RecipeError::BadTail`) : un port sans queue, une queue qui touche le sol, rend les os fragiles, sort la masse des appuis ou change le nombre de pattes. Les os d'appui épaississent d'abord, comme pour `shape`. Sur les 2 197 choix de queue du test (quatre familles, corps façonnés compris), seule « aucune » avec un port est refusée ; « basse » pourrait l'être sur un corps hors de cet échantillon.
+- Aucun bonus : masse, équilibre et nage viennent du corps. Sans queue, l'éventail et la dalle perdent leur nageoire et pagaient.
+- **Les rangs des os changent.** Une place de `mouth` ou `eyes` se compte toujours sur le corps d'avant la queue. `compose_kept` rend, pour chaque os du corps fini, le rang à écrire dans une place : l'écran doit passer par lui dès que la queue change.
+- Un appui se reconnaît à sa hauteur, rapportée à celle du corps **sans sa queue** (`Layout::standing_height`) : sinon une queue dressée ferait passer les rayons de la dalle pour des pattes.
+- Une nageoire partage son bord d'une vertèbre à l'autre (`veil.rs`) : elle ne se fend plus sur une queue courbe.
+
+Voir : `cargo run --release -p creature_mesh --example fauna -- queue <dossier>` (OBJ et octets `.recipe`).
 
 Vérifier : `cargo test -p creature_mesh --test trame`. Voir : `cargo run --release -p creature_mesh --example fauna -- trame <dossier>`.
 

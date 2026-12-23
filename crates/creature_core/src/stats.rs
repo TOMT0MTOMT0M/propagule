@@ -131,8 +131,7 @@ pub(crate) struct Support {
 
 pub(crate) fn supports(layout: &Layout, is_leaf: &[bool]) -> Vec<Support> {
     let segments = layout.segments();
-    let (lo, hi) = layout.bounds();
-    let ground = lo[1] + (hi[1] - lo[1]) / 8;
+    let ground = layout.bounds().0[1] + layout.standing_height() / 8;
     let mut found = Vec::new();
     for (i, tip) in segments.iter().enumerate() {
         if tip.kind != SegmentKind::Limb || !is_leaf[i] || tip.end[1] - tip.radius_end > ground {
