@@ -19,6 +19,8 @@ var spread := 0.0
 var low := 0.89
 ## Vitesse à partir de laquelle ce corps galope (`Capabilities`) ; `INF` s'il ne galope pas.
 var gallop_from := INF
+## Nom d'allure donné par le pont quand la pose se calcule en Rust ; vide : déduit ici.
+var called := ""
 
 ## Position dans le cycle, de 0 à 1.
 var cycle := 0.0
@@ -137,6 +139,8 @@ func stance_time() -> float:
 
 
 func name() -> String:
+	if not called.is_empty():
+		return called
 	if pairs == 1:
 		return "course" if run > 0.5 else "marche"
 	if pairs == 2:

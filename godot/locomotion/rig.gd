@@ -90,7 +90,9 @@ class Support:
 
 
 static var _asked := false
-static var _on_rust := false
+static var _on_rust := true
+## `--rig=both` : les deux calculs à la même image, écart imprimé (`RIGDIFF`).
+static var _both := false
 
 var plan: Plan
 var gait := Gait.new()
@@ -183,9 +185,9 @@ var _whim := RandomNumberGenerator.new()
 var _ray := PhysicsRayQueryParameters3D.new()
 
 
-## Vrai si la pose doit se calculer en Rust : seulement sur demande (`--rig=rust`) tant que la
-## bascule n'est pas vue à l'image, et si le pont porte `BodyRig` ;
-## `--rig=gdscript` garde le calcul d'ici, `--rig=rust` le redemande.
+## Vrai si la pose se calcule en Rust : par défaut dès que le pont porte `BodyRig`, sinon tout se
+## calcule ici. `--rig=gdscript` garde le calcul d'ici, `--rig=both` fait les deux et imprime
+## l'écart (`RIGDIFF`).
 static func wants_rust() -> bool:
 	if not _asked:
 		_asked = true
@@ -194,6 +196,9 @@ static func wants_rust() -> bool:
 				_on_rust = true
 			elif argument == "--rig=gdscript":
 				_on_rust = false
+			elif argument == "--rig=both":
+				_on_rust = true
+				_both = true
 	return _on_rust and ClassDB.class_exists("BodyRig")
 
 
@@ -257,15 +262,20 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 ## que le pont refuse.
 func _hire(motor: Motor) -> void:
 	_hiring = false
+	var why := ""
 	if trace != null or motor.get_script() != Motor or motor.body() == null:
-		return
-	if drive.has_meta(&"orphans") and not drive.get(&"_twins").is_empty():
-		return
-	var made: RefCounted = ClassDB.instantiate("BodyRig")
-	if not made.call("setup", motor.body(), flesh.thick, flesh.taper):
-		return
-	made.call("reset", space)
-	rust = made
+		why = "mouvement hors du corps"
+	elif drive.has_meta(&"orphans") and not drive.get(&"_twins").is_empty():
+		why = "os rapiécés"
+	else:
+		var made: RefCounted = ClassDB.instantiate("BodyRig")
+		if made.call("setup", motor.body(), flesh.thick, flesh.taper):
+			made.call("reset", space)
+			rust = made
+		else:
+			why = "refus du pont"
+	if _both:
+		print("RIGHIRE bones=%d %s" % [plan.bones.size(), "rust" if why.is_empty() else why])
 
 
 ## Une image calculée par le pont : la pose, et ce que le reste du jeu lit dans ce squelette.
@@ -303,6 +313,7 @@ func _read_rust(made: Array[Transform3D]) -> void:
 	gait.stride = stride["stride"]
 	gait.frequency = stride["frequency"]
 	gait.run = stride["run"]
+	gait.called = stride["name"]
 	var state: Array = rust.call("feet")
 	for i in mini(state.size(), feet.size()):
 		var foot := feet[i]
@@ -340,9 +351,13 @@ func advance(motor: Motor, delta: float) -> void:
 		trace.motion("M", motor, delta, look_target)
 	_time += delta
 	frames += 1
-	if _hiring and frames > 1:
+	# Un corps que la rive peut rapiécer attend sa première image d'ici (voir `_hire`).
+	if _hiring and (frames > 1 or not drive.has_meta(&"orphans")):
 		_hire(motor)
-	if rust != null and _advance_rust(motor, delta):
+	var twin: Array[Transform3D] = []
+	if rust != null and _both:
+		twin = rust.call("advance", delta, look_target, space)
+	elif rust != null and _advance_rust(motor, delta):
 		Clock.mark(&"rig.rust")
 		return
 	var flat := motor.forward() * motor.speed
@@ -388,9 +403,49 @@ func advance(motor: Motor, delta: float) -> void:
 	Clock.mark(&"rig.drive")
 	if trace:
 		trace.shown(shown)
+	if not twin.is_empty():
+		_compare(twin, motor, delta)
 	if not _sound():
 		_recover(motor)
 	Clock.mark(&"rig.sound")
+
+
+## Écart entre la pose d'ici et celle du pont, à la même image (`--rig=both`).
+func _compare(twin: Array[Transform3D], motor: Motor, delta: float) -> void:
+	var worst := 0.0
+	var where := 0
+	# Cou, tête, mât et ce qu'ils portent : les coups d'œil sont tirés par deux générateurs.
+	var gazing := {}
+	for i in plan.bones.size():
+		var parent := plan.bones[i].parent
+		if i == plan.head or i == plan.mast or i in plan.neck or gazing.has(parent):
+			gazing[i] = true
+	for i in mini(twin.size(), shown.size()):
+		if gazing.has(i):
+			continue
+		var off := twin[i].origin.distance_to(shown[i].origin)
+		if off > worst:
+			worst = off
+			where = i
+	if worst > 0.002:
+		var theirs: Dictionary = rust.call("gait")
+		print(
+			(
+				"RIGDIFF bones=%d image=%d dt=%.4f os=%d ecart=%.1f mm ici=%s/%.3f pont=%s/%.3f"
+				% [
+					shown.size(),
+					frames,
+					delta,
+					where,
+					worst * 1000.0,
+					gait.name(),
+					gait.cycle,
+					theirs["name"],
+					theirs["cycle"]
+				]
+			),
+			" v=%.2f air=%d vol=%s eau=%s" % [motor.speed, motor.air, motor.flying, motor.swimming]
+		)
 
 
 ## Aucune valeur non finie dans ce qui passe d'une image à l'autre.

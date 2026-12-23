@@ -153,3 +153,14 @@ rust.write(skeleton, position)
 ## `BodyRig.lead` : mouvement donné par le script (22/12/2026, 21 h 30)
 
 `lead(values: PackedFloat64Array) -> bool` : x et z du sol, puis les champs `MOTION` de `rig_trace.gd` (26 valeurs lues, jusqu'à `under`). Après cet appel, `reset` et `advance` lisent ce mouvement au lieu de celui du `CreatureBody`. Prévu pour l'Affût et l'Aplomb (`beast_motor.gd`). **Pas encore branché dans `rig.gd`** : `shore_cast.gd` change aussi `motor.draft`, que la pose Rust tire des capacités de la recette ; à comparer sur une trace de la rive avant de basculer ces deux corps.
+
+## Bascule par défaut (23/12/2026)
+
+La pose se calcule en Rust dès que la DLL porte `BodyRig` ; sans la classe, ou si le pont refuse un corps, `rig.gd` calcule comme avant. `--rig=gdscript` garde le calcul GDScript.
+
+- **Comparaison en direct, `--rig=both`** : les deux calculs à la même image, avec le même mouvement ; l'écart du pire os est imprimé (`RIGDIFF`, au-dessus de 2 mm, cou, tête et mât exclus puisque les coups d'œil ne sont pas tirés par le même générateur) ; `RIGHIRE` dit quel corps passe en Rust, ou pourquoi il reste ici. Marche sans fenêtre sur les bancs (`--headless`).
+- **Corrigé à cette occasion** : la pose Rust partait une image en retard (elle n'était prise qu'à la deuxième image), d'où une phase d'allure décalée d'une image pendant tout le trajet : invisible au rejeu des traces, visible sur un film au galop. Elle est prise dès la première image, sauf pour un corps que la rive peut rapiécer (`orphan_drive.gd`), qui attend toujours la deuxième. Le nom d'allure du pont est recopié (`gait.called`).
+- **Ce que la comparaison donne** : banc de vol (7 corps, 43 s : marche, trot, galop, envol, vol battu, plané, atterrissage, nage, plongée) : 21 images au-dessus de 2 mm sur environ 9 000, toutes dans les 0,7 première seconde d'un corps déjà en mouvement à sa pose (11 mm au pire, qui s'éteint). Films de marche : seul le quadrupède de 500 kg dépasse, 4 à 24 mm pendant ses premières secondes. Rive (joueur et un petit) : écart de départ des rayons d'aile repliés (jusqu'à 0,2 m pendant une demi-seconde, puis moins de 2 mm pendant des milliers d'images), et un pied posé à 29 mm de l'autre calcul après un seuil franchi d'un côté et pas de l'autre. Deux départs différents du même mouvement, pas une faute.
+- **Coût au banc de vol** (`--clock`, 7 corps, tout le calcul des corps par image) : 6,15 ms en GDScript, 2,06 ms en Rust. La pose elle-même : 25 µs par corps, plus 20 µs de relecture (`feet`, `gait`, `tone`, `flesh_*`) et 23 µs de `folds` pour un corps ailé.
+- **Restent en GDScript sur la rive** : l'Affût et l'Aplomb (`beast_motor.gd`) et tout corps rapiécé.
+
