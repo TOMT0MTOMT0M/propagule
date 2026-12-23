@@ -21,6 +21,11 @@ uniform float swell = 0.0;      // inspiration en cours : la lumière monte
 const vec2 FRAME = vec2(1920.0, 1080.0);
 const vec3 SUN = vec3(0.78, -0.42, 0.46);
 const float BANK = 1560.0;
+// Ondes du sillage : pesanteur à l'échelle de l'image (px/s²), nombre d'onde le plus court
+// (rad/px), ondelettes lancées entre deux points du trajet.
+const float PULL = 5500.0;
+const float SHORTEST = 0.17;
+const int WAVELETS = 4;
 
 float hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -106,46 +111,78 @@ float ripple(vec2 p) {
 	return fbm(p / 115.0 + vec2(clock * 0.20, clock * 0.11)) + 0.5 * fbm(p / 47.0 - vec2(clock * 0.27, -clock * 0.16));
 }
 
-// Garde la crête la plus forte : xy, sa pente ; z, sa hauteur.
-void crest(vec2 away, float off, float width, float amp, inout vec3 best) {
-	float k = amp * exp(-off * off / (width * width));
-	if (k > best.z) {
-		best = vec3(away / max(length(away), 0.001) * (off / width) * k * 1.6, k);
-	}
+// Une crête et ses deux creux, en travers : x, sa hauteur ; y, sa pente.
+vec2 fold(float off, float width) {
+	float u = off / width;
+	float bell = exp(-u * u);
+	return vec2((1.0 - 1.4 * u * u) * bell, u * (1.4 * u * u - 2.4) * 2.0 * bell / width);
 }
 
-void arm(vec2 p, vec2 a, vec2 b, float amp_a, float amp_b, float width, inout vec3 best) {
+// Force qui reste à une vague, `life` : âge et force de départ.
+float fading(vec2 life) {
+	float late = clamp((life.x - 1.5) / 0.9, 0.0, 1.0);
+	return life.y * exp(-life.x * 0.65) * (1.0 - late * late);
+}
+
+// Bras du V au plus près de la tête : une vague large, qui s'étale en s'effaçant.
+void arm(vec2 p, vec2 a, vec2 b, vec2 la, vec2 lb, inout vec4 best) {
 	vec2 ab = b - a;
 	float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 0.001), 0.0, 1.0);
 	vec2 away = p - a - ab * t;
-	crest(away, length(away), width, mix(amp_a, amp_b, t), best);
+	float off = length(away);
+	float age = mix(la.x, lb.x, t);
+	float width = 15.0 + age * 17.0;
+	float amp = mix(la.y, lb.y, t) * 9.0 * smoothstep(0.08, 0.42, age) * exp(-age * 1.3) * (1.0 - smoothstep(1.3, 2.3, age));
+	float reach = amp * exp(-off * off / (width * width));
+	if (reach > best.w) {
+		vec2 f = fold(off, width);
+		best = vec4(away / max(off, 0.001) * f.y * amp, f.x * amp, reach);
+	}
 }
 
-float fading(vec2 life) {
-	return life.y * exp(-life.x * 1.4) * (1.0 - smoothstep(1.1, 1.6, life.x));
-}
-
-// Le V derrière elle, puis les cercles.
-vec3 wake(vec2 p) {
-	vec3 best = vec3(0.0);
+// Relief de l'eau dérangée : xy, sa pente ; z, sa hauteur en pixels ; w, l'eau trouble derrière.
+// Trois choses s'ajoutent : les bras du V, le train d'ondes que chaque point du trajet a lancé
+// (ondes longues plus rapides que les courtes : ce sont elles qui font les crêtes en échelon et
+// les ondelettes entre les bras), et le bombement au-dessus du corps.
+vec4 wake(vec2 p) {
+	vec4 sum = vec4(0.0);
 	if (all(greaterThan(p, wake_box.xy)) && all(lessThan(p, wake_box.zw))) {
+		vec4 best = vec4(0.0);
 		for (int i = 0; i < 23; i++) {
 			if (i + 1 >= trail_count) {
 				break;
 			}
 			vec2 la = trail_life[i];
 			vec2 lb = trail_life[i + 1];
-			float fa = fading(la);
-			float fb = fading(lb);
-			if (fa + fb < 0.01) {
+			if (la.y + lb.y < 0.02 || la.x > 2.4) {
 				continue;
 			}
 			vec4 a = trail[i];
 			vec4 b = trail[i + 1];
-			float width = 2.2 + la.x * 4.5;
-			arm(p, a.xy + a.zw * la.x, b.xy + b.zw * lb.x, fa, fb, width, best);
-			arm(p, a.xy - a.zw * la.x, b.xy - b.zw * lb.x, fa, fb, width, best);
+			arm(p, a.xy + a.zw * la.x, b.xy + b.zw * lb.x, la, lb, best);
+			arm(p, a.xy - a.zw * la.x, b.xy - b.zw * lb.x, la, lb, best);
+			// Nuage de vase le long du trajet.
+			vec2 ab = b.xy - a.xy;
+			float t = clamp(dot(p - a.xy, ab) / max(dot(ab, ab), 0.001), 0.0, 1.0);
+			vec2 l = mix(la, lb, t);
+			vec2 away = p - a.xy - ab * t;
+			float wide = 15.0 + l.x * 24.0;
+			sum.w = max(sum.w, l.y * exp(-dot(away, away) / (wide * wide)) * exp(-l.x * 0.7) * smoothstep(0.0, 0.25, l.x) * (1.0 - smoothstep(1.3, 2.4, l.x)));
+			float share = (lb.x - la.x) / float(WAVELETS);
+			for (int k = 0; k < WAVELETS; k++) {
+				float f = (float(k) + 0.5) / float(WAVELETS);
+				vec2 life = mix(la, lb, f);
+				vec2 d = p - mix(a.xy, b.xy, f);
+				float r = sqrt(dot(d, d) + 400.0);
+				float wave = PULL * life.x * life.x / (4.0 * r * r);
+				float band = wave / SHORTEST;
+				float amp = fading(life) * share * wave * wave * wave * exp(-band * band) * 23000.0;
+				float turn = wave * r;
+				sum.z += amp * cos(turn);
+				sum.xy += amp * sin(turn) * wave / r * d;
+			}
 		}
+		sum.xyz += best.xyz;
 	}
 	for (int i = 0; i < 8; i++) {
 		vec4 ring = rings[i];
@@ -153,22 +190,30 @@ vec3 wake(vec2 p) {
 			continue;
 		}
 		vec2 away = p - ring.xy;
-		float off = length(away) - (9.0 + ring.z * 58.0);
-		float amp = ring.w * exp(-ring.z * 1.5) * (1.0 - smoothstep(1.6, 2.2, ring.z));
-		crest(away, off, 2.5 + ring.z * 3.5, amp, best);
+		float r = length(away);
+		vec2 f = fold(r - (12.0 + ring.z * 62.0), 9.0 + ring.z * 9.0);
+		float amp = ring.w * 2.6 * exp(-ring.z * 1.3) * (1.0 - smoothstep(1.4, 2.2, ring.z));
+		sum.xyz += vec3(away / max(r, 0.001) * f.y, f.x) * amp;
 	}
-	return best;
+	// L'eau poussée par le dos : un dôme allongé, plus haut quand elle force.
+	vec2 q = (p - body.xy) * mat2(vec2(body.z, body.w), vec2(-body.w, body.z));
+	vec2 size = vec2(74.0, 44.0);
+	float dome = 9.0 * trail_life[0].y * presence * exp(-dot(q / size, q / size));
+	vec2 fall = -2.0 * dome * q / (size * size);
+	sum.xyz += vec3(body.zw * fall.x + vec2(-body.w, body.z) * fall.y, dome);
+	return sum;
 }
 
-// L'ombre sous la surface : floue, sans détail, qui ondule.
+// L'ombre sous la surface : un fuseau flou qui ondule, sans contour ni détail.
 float shadow_shape(vec2 p) {
 	vec2 q = p - body.xy;
 	vec2 heading = body.zw;
 	vec2 local = vec2(dot(q, heading), dot(q, vec2(-heading.y, heading.x)));
-	local.y += sin(local.x * 0.22 - clock * 9.0) * 2.5 * (1.0 - smoothstep(-16.0, 4.0, local.x));
-	float trunk = 1.0 - smoothstep(0.25, 1.5, length(local / vec2(12.0, 7.0)));
-	float tail = 1.0 - smoothstep(0.2, 1.5, length((local + vec2(14.0, 0.0)) / vec2(14.0, 3.5)));
-	return max(trunk, tail * 0.6) * presence;
+	float back = smoothstep(25.0, -70.0, local.x);
+	local.y += sin(local.x * 0.045 + clock * 7.0) * 9.0 * back * (0.35 + 0.65 * trail_life[0].y);
+	vec2 trunk = (local - vec2(8.0, 0.0)) / vec2(45.0, 27.0);
+	vec2 tail = (local + vec2(38.0, 0.0)) / vec2(36.0, 12.0);
+	return (1.0 - (1.0 - exp(-dot(trunk, trunk))) * (1.0 - 0.65 * exp(-dot(tail, tail)))) * presence;
 }
 
 void fragment() {
@@ -184,8 +229,8 @@ void fragment() {
 		float r0 = ripple(p);
 		slope = vec2(ripple(p + vec2(3.0, 0.0)) - r0, ripple(p + vec2(0.0, 3.0)) - r0) * 3.0;
 	}
-	vec3 waves = wake(p);
-	vec2 at = p + (slope * 130.0 + waves.xy * 8.0) * clamp(depth * 4.0, 0.0, 1.0);
+	vec4 waves = wake(p);
+	vec2 at = p + (slope * 130.0 + waves.xy * 26.0) * clamp(depth * 4.0, 0.0, 1.0);
 	vec2 here = shape(at);
 	float above = max(here.r - level, 0.0);
 	float dry = smoothstep(0.05, 0.34, above) * (1.0 - smoothstep(BANK - 20.0, BANK + 30.0, at.x));
@@ -244,9 +289,13 @@ void fragment() {
 		vec3 under = soft_bed * mix(vec3(0.62, 0.92, 0.86), vec3(0.14, 0.40, 0.45), deep);
 		under = mix(under, vec3(0.012, 0.075, 0.085), deep * 0.78);
 		float light = caustic(at / 96.0) * 0.55 + caustic(at / 57.0 + 4.0) * 0.20;
+		// Une crête rassemble la lumière sur le fond, un creux la disperse ; la vase la mange.
+		float murk = clamp(waves.w * (0.55 + 0.9 * fbm(at / 38.0 + vec2(clock * 0.15, 0.0))), 0.0, 1.0);
+		light *= clamp(1.0 + waves.z * 0.35, 0.2, 2.6) * (1.0 - 0.75 * murk);
 		under += vec3(0.55, 0.80, 0.55) * light * (0.42 - 0.34 * deep) * smoothstep(0.0, 0.05, depth);
+		under = mix(under, vec3(0.115, 0.135, 0.085) * (0.8 + 0.5 * fbm(at / 24.0)), murk * 0.70);
 		// Le ciel se mire sur les rides, et le soleil y pétille.
-		vec3 surface = normalize(vec3(-slope * 7.0, 1.0));
+		vec3 surface = normalize(vec3(-slope * 7.0 - waves.xy * 0.55, 1.0));
 		float sky = smoothstep(0.35, 0.75, fbm(p / 260.0 + surface.xy * 2.0 + vec2(clock * 0.03, 0.0)));
 		under += vec3(0.20, 0.34, 0.42) * sky * (0.10 + 0.16 * deep);
 		under += vec3(1.3, 1.15, 0.80) * pow(max(dot(surface, half_way), 0.0), 900.0) * 0.45;
@@ -257,23 +306,25 @@ void fragment() {
 			float mote = smoothstep(0.09, 0.0, length(fract(q) - 0.2 - 0.6 * hash2(c))) * step(0.82, hash(c + 9.0));
 			under += vec3(0.45, 0.62, 0.45) * mote * 0.35;
 		}
-		// Sillage : clair face au soleil, sombre au revers.
-		float facing = dot(waves.xy, normalize(sun.xy));
-		under *= 1.0 - 0.45 * clamp(-facing, 0.0, 1.0);
-		under += vec3(0.50, 0.66, 0.64) * (waves.z * 0.17 + max(facing, 0.0) * 0.40);
+		// Le flanc tourné vers le jour prend le ciel, l'autre laisse voir le noir de l'eau. Les
+		// rides du vent hachent la crête : jamais un trait continu.
+		float facing = -dot(waves.xy, normalize(sun.xy));
+		float chop = 0.55 + 0.9 * noise(p / 13.0 + slope * 30.0 + clock * 0.4);
+		float edge = smoothstep(0.0, 0.05, depth);
+		under *= 1.0 - edge * (0.72 * clamp(-facing * 1.1, 0.0, 1.0) + 0.25 * clamp(-waves.z * 0.12, 0.0, 1.0));
+		under += vec3(0.32, 0.45, 0.44) * chop * edge * (0.85 * pow(clamp(facing, 0.0, 1.2), 1.2) + 0.50 * clamp(waves.z * 0.11, 0.0, 1.0));
 		col = mix(col, under, wet);
 	}
 	// Dans la vase, le passage laisse un sillon.
-	col *= 1.0 - 0.30 * waves.z * (1.0 - wet);
+	col *= 1.0 - 0.35 * waves.w * (1.0 - wet);
 	// Ménisque : un filet clair au bord, doublé d'une ombre.
 	col += vec3(0.80, 0.90, 0.70) * exp(-abs(depth - 0.007) * 190.0) * (0.05 + 0.50 * smoothstep(0.35, 0.8, noise(p / 43.0 - clock * 0.5)));
 	col *= 1.0 - 0.28 * exp(-abs(depth + 0.014) * 160.0);
 
-	// La créature : une petite ombre, vue à travers les rides.
-	float shade = shadow_shape(mix(p, at, 0.8));
-	col = mix(col, vec3(0.006, 0.016, 0.014), shade * 0.88);
-	// Hors de l'eau, elle reste humide : un point qui accroche la lumière.
-	col += vec3(0.70, 0.62, 0.42) * exp(-dot(p - body.xy - vec2(3.0, -3.0), p - body.xy - vec2(3.0, -3.0)) / 6.0) * (1.0 - wet) * presence;
+	// La créature : une ombre, vue à travers les rides. Dans la vase, un dos mouillé à peine.
+	float shade = shadow_shape(p + slope * 90.0 + waves.xy * 5.0);
+	col = mix(col, vec3(0.004, 0.014, 0.015), shade * mix(0.62, 0.90, wet));
+	col += vec3(0.70, 0.62, 0.42) * shade * smoothstep(0.80, 0.96, noise(p / 4.0 + clock * 0.6)) * 0.25 * (1.0 - wet);
 	// Trace mouillée sur la grève.
 	if (shore.z > 0.0) {
 		float reach = length(p - shore.xy) + (noise(p / 7.0) - 0.5) * 18.0;
