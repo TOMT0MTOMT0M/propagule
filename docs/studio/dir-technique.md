@@ -18,8 +18,8 @@ Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](sess
 **Fait et prouvé par la ronde `2811b3a` (6 h 13)**
 - Saut sur une pente (`b49b103`) ; étapes manquantes nommées dans le verdict du parcours (`132611f`) ; faux échec des tests Rust corrigé (`2811b3a`).
 
-**Prouvé par les rondes suivantes, toutes PASS** (`3c53e17` 7 h 01, `9b730b2` 7 h 17, `febe358` 7 h 31, `b95a4b8` 7 h 53, `657d8f9` 8 h 05, `0ad166c` 8 h 32)
-- `out/jouable` est à `0ad166c`. Ronde lancée à 8 h 33 sur `bbd2269` (pattes, D3) : lire son verdict dans `out/studio/rondes.log`.
+**Prouvé par les rondes suivantes, toutes PASS** (`3c53e17` 7 h 01, `9b730b2` 7 h 17, `febe358` 7 h 31, `b95a4b8` 7 h 53, `657d8f9` 8 h 05, `0ad166c` 8 h 32, `bbd2269` 8 h 43, `1997890` 8 h 51)
+- `out/jouable` et la DLL sont à `1997890` ; aucune ronde en cours, relancer `bash scripts/ronde.sh --suite` à la reprise.
 
 **Mesuré au calme (6 h 29 à 6 h 47)**
 - Un quart de temps d'image en moins qu'à `9147162` dans les trois profils ; tableau dans [perf.md](perf.md).
@@ -32,7 +32,7 @@ Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](sess
 **Reste à faire, dans l'ordre**
 1. Ronde en boucle sur HEAD, toute la session : `bash scripts/ronde.sh --suite` en tâche de fond, à relancer à chaque verdict (elle attend un commit qui change le jeu).
 2. Quand les chauffes sont branchées : refaire le relevé des pics (`--perf=`), même étape, cache neuf.
-3. Rendre la chasseuse certaine dans le parcours de la ronde (tirage imposé) : absente des rondes `80a3d28`, `657d8f9`, `0ad166c`. Sur 20 parcours, elle manque 4 fois sur 6 quand l'année 1 tire la première chasseuse sur le terrain 1 ou 2, jamais sur le terrain 0 (3 parties), 1 fois sur 11 en année 3. Tout indique le tirage, sans preuve ; attaque vue pour la dernière fois sur `b95a4b8`.
+3. Rendre la chasseuse certaine dans le parcours de la ronde (tirage imposé) : absente des rondes `80a3d28`, `657d8f9`, `0ad166c`. Sur 20 parcours, elle manque 4 fois sur 6 quand l'année 1 tire la première chasseuse sur le terrain 1 ou 2, jamais sur le terrain 0 (3 parties), 1 fois sur 11 en année 3. Tout indique le tirage, sans preuve ; attaque revue sur `bbd2269` et `1997890`.
 4. Mesurer seuls : GI en demi-résolution, animation selon la distance, niveaux de l'interface.
 5. Les 20 autres objets non libérés après un parcours complet (le `Node2D` est nommé et confié à `dir-jeu`).
 
