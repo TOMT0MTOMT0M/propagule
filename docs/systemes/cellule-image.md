@@ -19,6 +19,13 @@ Chaque individu a sa nuance dans les bornes de sa matière, un contour à lui (6
 
 **Couleurs à sens, réservées** : ambre et jaune (joueur, repas, objectif), rouge-orangé (liseré d'une menace, coup). Le rose s'arrête au magenta, jamais au cramoisi. Le vert de la nourriture n'est pas celui de l'espèce la plus nombreuse.
 
+## Le fond
+
+- **Cinq eaux** (lavande, outremer, vert d'eau, mauve, perle) : une seule fonction, `water_phase`, dit laquelle on traverse. Elle est écrite deux fois, dans `backdrop.gdshader` et `particles.gdshader` : les garder identiques. Une eau couvre environ 2 400 µm.
+- **Débris** (`particles.gdshader`) : chaque eau a son mélange. Six sortes de restes en plus des flocons, fibres et éclats : roue, chaîne, filament, colonie, cristaux, spicule. Tout est retiré à chaque tour de grille, hors du cadre : on ne recroise pas le même amas. Un grand débris pâlit et se floute, pour ne pas passer pour un objet du jeu.
+- **Zones sombres** (`dusk.gdshader`) : sans période, bleu nuit, violet ou vert profond, avec des nappes dans l'ombre. Elles comptent pour le jeu : la même formule est dans `cell_dusk.gd` (`dark_at`). Toute retouche se fait dans les deux ; écart relevé le 23/12 sur 4 096 points : 0,0022 au plus, part d'ombre moyenne 0,232 (0,24 visée).
+- **Objectif** (`lens.gdshader`) : saturation 1,20, hautes lumières neutres.
+
 ## Où est le code
 
 - `godot/shaders/cell.gdshader` : matières dans `field()`, numéro lu dans `v_rank.w` (dernier texel de `deform_tex`). Une seule matière est calculée par cellule.
@@ -35,3 +42,4 @@ Chaque individu a sa nuance dans les bornes de sa matière, un contour à lui (6
 - Coût du lot : +0,26 à +0,30 ms en 1080p, mesuré avec d'autres fenêtres ouvertes ; à confirmer au calme.
 - Dans les zones sombres, les teintes s'éteignent : on reconnaît la forme plus que la couleur.
 - Billes vertes, plastes et lignées rivales : vus sur planche, pas encore croisés en partie.
+- Fond : coût sur la carte non mesuré au calme ; le mouvement n'a été jugé que sur six images fixes d'une nage. De près, l'eau reste pauvre par endroits.

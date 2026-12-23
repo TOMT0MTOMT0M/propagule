@@ -78,10 +78,11 @@ void fragment() {
 	}
 	// Contraste doux, puis chute de lumière vers les bords.
 	color = mix(color, color * color * (3.0 - 2.0 * color), 0.35);
-	// Harmonie : couleurs un peu plus franches, ombres tirées vers le bleu-vert.
+	// Harmonie : couleurs un peu plus franches, ombres tirées vers le bleu-violet,
+	// les clairs laissés neutres pour que la teinte de l'eau passe.
 	float grey = dot(color, vec3(0.2126, 0.7152, 0.0722));
-	color = mix(vec3(grey), color, 1.18);
-	color *= mix(vec3(0.93, 1.0, 1.05), vec3(1.02, 1.0, 0.98), smoothstep(0.1, 0.7, grey));
+	color = mix(vec3(grey), color, 1.20);
+	color *= mix(vec3(0.95, 0.98, 1.06), vec3(1.0), smoothstep(0.1, 0.7, grey));
 	color += vec3(1.0, 0.86, 0.58) * flash;
 	color *= 1.0 - 0.25 * smoothstep(0.18, 1.15, r2);
 	color *= 1.0 - dust(SCREEN_UV / px * unit);

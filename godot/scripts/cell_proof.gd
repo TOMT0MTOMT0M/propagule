@@ -43,7 +43,7 @@ const KIND_RING := 5
 const KIND_SPILL := 6
 const KIND_WAKE := 9
 ## Bulles, diatomées et pollens en décor.
-const RELICS := 21
+const RELICS := 36
 const SWARMS := 7
 const RODS_PER_SWARM := 20
 const VESTIGES := 4
@@ -459,6 +459,8 @@ func _update_view(delta: float, player: Dictionary = {}) -> void:
 	_atlas.flush()
 
 	_backdrop.material.set_shader_parameter("drift", _camera / _view_um)
+	_backdrop.material.set_shader_parameter("camera_um", _camera)
+	_backdrop.material.set_shader_parameter("view_um", _view_um)
 	var blink := sin(PI * clampf(_zoom_time / ZOOM_SECONDS, 0.0, 1.0))
 	_loss = move_toward(_loss, 1.0 if player["id"] == 0 else 0.0, delta * 1.6)
 	_lens.material.set_shader_parameter("defocus", maxf(blink * blink * 0.12, _loss * 0.09))
@@ -990,10 +992,19 @@ func _draw_giants(cells: Array, screen: Vector2) -> void:
 		var drift := Vector2(sin(seeds.w), cos(seeds.w)) * _clock * 0.8 - _camera * 0.35
 		var lattice := Vector2(seeds.x + rank * 0.37, seeds.y + rank * 0.61)
 		lattice += drift / _um_per_px() / span
+		# Retiré à chaque tour de grille. Le décalage en hauteur suit le tour en largeur seul,
+		# pour ne changer que hors du cadre.
+		var lap_x := floorf(lattice.x)
+		lattice.y += fposmod(hash(Vector3(i, rank, lap_x)) * 0.000137, 1.0)
+		var roll := hash(Vector4(i, rank, lap_x, floorf(lattice.y)))
 		lattice = lattice.posmod(1.0) - Vector2(0.5, 0.5)
-		var heading := seeds.w + 0.03 * _clock
+		var luck := fposmod(roll * 0.000137, 1.0)
+		var heading := fposmod(roll * 0.000911, 1.0) * TAU + 0.03 * _clock
 		var fade := smoothstep(0.0, 0.3, s) * (1.0 - smoothstep(0.7, 1.0, s))
-		_put_cell(mesh, i, screen * 0.5 + lattice * span, heading, screen.y * 0.42 * zoom)
-		var row := _atlas.row(_giant_recipes[i % _giant_recipes.size()], _source)
+		if roll % 4 == 0:
+			fade = 0.0
+		var size := screen.y * 0.42 * zoom * (0.65 + 0.35 * luck)
+		_put_cell(mesh, i, screen * 0.5 + lattice * span, heading, size)
+		var row := _atlas.row(_giant_recipes[(roll >> 3) % _giant_recipes.size()], _source)
 		var data := Color(row, fade * 0.5, fmod(_clock * 0.8 + i, TAU), 0.055 + 0.02 * (i % 3))
 		mesh.set_instance_custom_data(i, data)

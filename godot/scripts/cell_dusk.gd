@@ -54,10 +54,35 @@ func fit(world: Node2D, screen: Vector2, um_per_px: float) -> void:
 
 ## Zones sombres du monde, comme dans `dusk.gdshader`.
 func dark_at(at: Vector2) -> float:
-	var p := at * TAU / period_um
-	var a := sin(p.x + 1.3 * sin(p.y * 0.7) + 2.0)
-	var b := sin(p.y * 0.83 + 1.7 * sin(p.x * 0.6) + 4.0)
-	return maxf(smoothstep(0.05, 0.75, a * b), floor_dark)
+	var p := at / (period_um * 0.42)
+	var bend := 0.34 * Vector2(sin(p.y * 2.3 + 1.0), sin(p.x * 1.9 + 4.0))
+	p += bend + 0.13 * Vector2(sin(p.y * 5.3 + 2.0), sin(p.x * 6.1))
+	var turned := Vector2(0.8 * p.x - 0.6 * p.y, 0.6 * p.x + 0.8 * p.y)
+	var other := Vector2(0.28 * p.x - 0.96 * p.y, 0.96 * p.x + 0.28 * p.y)
+	var v := 0.50 * _noise(turned) + 0.32 * _noise(other * 1.7 + Vector2(19.0, 7.0))
+	v += 0.18 * _noise(p * 3.9 + Vector2(5.0, 43.0))
+	return maxf(smoothstep(0.500, 0.716, v), floor_dark)
+
+
+## Même bruit que le shader : hasard en entiers, sur 32 bits.
+static func _hash(x: int, y: int) -> float:
+	var vx := (x * 1664525 + 1013904223) & 0xFFFFFFFF
+	var vy := (y * 1664525 + 1013904223) & 0xFFFFFFFF
+	for turn in 2:
+		vx = (vx + vy * 1664525) & 0xFFFFFFFF
+		vy = (vy + vx * 1664525) & 0xFFFFFFFF
+		vx ^= vx >> 16
+		vy ^= vy >> 16
+	return vx / 4294967295.0
+
+
+static func _noise(p: Vector2) -> float:
+	var x := floori(p.x)
+	var y := floori(p.y)
+	var f := p - Vector2(x, y)
+	f = f * f * f * (f * (f * 6.0 - Vector2(15.0, 15.0)) + Vector2(10.0, 10.0))
+	var top := lerpf(_hash(x, y), _hash(x + 1, y), f.x)
+	return lerpf(top, lerpf(_hash(x, y + 1), _hash(x + 1, y + 1), f.x), f.y)
 
 
 ## Début d'une image : place le voile, vide les lueurs.
