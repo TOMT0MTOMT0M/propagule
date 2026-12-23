@@ -71,6 +71,17 @@ const QUARTERS := SPLIT * SPLIT
 ## préfixe de densité se compte dans la liste entière du rang, pas dans le quart.
 const BASES := [0.25, 0.5, 0.75, 1.0]
 
+## Tri des tuiles (voir `_sift_job`) : marge sur la couverture, tuiles gardées par famille, temps
+## donné par image à la pose des listes prêtes (microsecondes).
+const SIFT_MARGIN := 0.06
+const SIFT_KEEP := 400
+const SIFT_BUDGET := 400
+var _sift_lock := Mutex.new()
+var _sift_done: Array = []
+var _sift_tasks: Array[int] = []
+var _sift_stop := false
+var _meadow := 1.0
+
 
 func build(ground: Node3D, trail: Node, plants: Texture2DArray, plant_detail: Texture2DArray, bark: ShaderMaterial) -> void:
 	_ground = ground
@@ -79,7 +90,8 @@ func build(ground: Node3D, trail: Node, plants: Texture2DArray, plant_detail: Te
 	_plant_detail = plant_detail
 	_rng.seed = 2200
 	KINDS = Place.kinds(BASE)
-	_cells = _ground.cover_cells(minf(Place.get_value("meadow"), 1.0))
+	_meadow = minf(Place.get_value("meadow"), 1.0)
+	_cells = _ground.cover_cells(_meadow)
 	# Du brin isolé à la touffe d'un seul triangle par brin : chaque rang relaie le précédent.
 	var state := _rng.state
 	_bed("micro", Shapes.tuft(_rng, 9, 6, 0.30, 0.0050, 0.05), _grass(0.0), 150.0, Vector4(-1, 0, 2.6, 3.8), 2.0, Shade.NONE)
@@ -130,6 +142,9 @@ func set_geometry(light_blades: bool, light_litter: bool, plant_shade: float, gr
 			var light: bool = light_litter if bed.litter else light_blades
 			for multimesh: MultiMesh in bed.sets:
 				multimesh.mesh = bed.meshes[1 if light else 0]
+			for parts: Array in bed.sifted.values():
+				for list: Dictionary in parts:
+					list.mm.mesh = bed.meshes[1 if light else 0]
 	_apply()
 
 
@@ -166,14 +181,14 @@ func _shadow_double(mesh: Mesh) -> void:
 			var copy := (list.mm as MultiMesh).duplicate() as MultiMesh
 			copy.mesh = mesh
 			sets.append(copy)
-			copies.append({"mm": copy, "picks": list.picks, "base": list.base})
+			copies.append({"mm": copy, "picks": list.picks, "base": list.base, "rows": list.rows})
 		lists.append(copies)
 	var material := owner.material.duplicate() as ShaderMaterial
 	living.append(material)
 	owner.doubled = true
 	var none: Array[MultiMeshInstance3D] = []
 	var bed: Dictionary = owner.duplicate()
-	bed.merge({"name": owner.name + " ombre", "of": owner.name, "multimesh": sets[-1], "sets": sets, "lists": lists, "lows": PackedVector2Array(), "dry": PackedByteArray(), "meshes": [mesh], "nodes": none, "shade": Shade.ONLY, "material": material, "doubled": false}, true)
+	bed.merge({"name": owner.name + " ombre", "of": owner.name, "multimesh": sets[-1], "sets": sets, "lists": lists, "lows": PackedVector2Array(), "dry": PackedByteArray(), "index": _beds.size(), "tiles": [], "sifted": {}, "sifting": {}, "meshes": [mesh], "nodes": none, "shade": Shade.ONLY, "material": material, "doubled": false}, true)
 	_beds.append(bed)
 
 
@@ -206,7 +221,7 @@ func _apply() -> void:
 			fade.x = -1.0
 			fade.y = 0.0
 		# Préfixe de densité : celui de la liste de base, retrouvé dans chaque quart par le rang d'origine.
-		for rank: Array in bed.lists:
+		for rank: Array in bed.lists + bed.sifted.values():
 			for list: Dictionary in rank:
 				list.mm.visible_instance_count = (list.picks as PackedInt32Array).bsearch(int(list.base * _density * bed.live))
 		bed.on = bed.live > 0.0 and (_shadows or bed.shade != Shade.ONLY) and (not double or _plant_shade > 0.0)
@@ -266,6 +281,10 @@ func _lay(bed: Dictionary) -> void:
 	var dry := PackedByteArray()
 	dry.resize(nodes.size())
 	bed.dry = dry
+	var tiles: Array = []
+	tiles.resize(side * side)
+	tiles.fill(Vector2i(1 << 20, 0))
+	bed.tiles = tiles
 	bed.at = Vector2i(1 << 20, 0)
 	bed.eye = Vector2(INF, INF)
 
@@ -281,6 +300,7 @@ func follow(eye: Vector3) -> void:
 		_footed = true
 		_foot_den = den
 		_footprints(den)
+	_sift_collect()
 	for bed in _beds:
 		if not bed.on:
 			continue
@@ -440,12 +460,20 @@ func _settle(bed: Dictionary, first: int, tile: Vector2i) -> void:
 		rank = clampi(ceili((most + 0.1) * 4.0) - 1, 0, 3)
 	var part: float = size / SPLIT
 	var margin: float = bed.margin
+	bed.tiles[first / QUARTERS] = tile
+	var source: Array = lists[rank]
+	if whole and ranked:
+		if bed.sifted.has(tile):
+			source = bed.sifted[tile]
+		elif not bed.sifting.has(tile):
+			bed.sifting[tile] = true
+			_sift_tasks.append(WorkerThreadPool.add_task(_sift_job.bind(bed.index, tile, corner, COVERED[bed.of], source)))
 	for quarter in QUARTERS:
 		var node: MultiMeshInstance3D = bed.nodes[first + quarter]
 		var low := corner + Vector2(quarter % SPLIT, quarter / SPLIT) * part
 		# Un quart où rien ne peut pousser n'est pas dessiné.
 		var dry: bool = whole and (not ranked or _most(_cells[COVERED[bed.of]], low, part) > 0.001)
-		var multimesh: MultiMesh = lists[rank][quarter].mm
+		var multimesh: MultiMesh = source[quarter].mm
 		# Une liste dont rien n'est montré (densité, rang vide) ne vaut pas un appel de dessin.
 		dry = dry and multimesh.visible_instance_count != 0
 		bed.dry[first + quarter] = 1 if dry else 0
@@ -462,6 +490,102 @@ func _settle(bed: Dictionary, first: int, tile: Vector2i) -> void:
 			Vector3(low.x - corner.x - margin, span.x - 0.3, low.y - corner.y - margin),
 			Vector3(part + margin * 2.0, span.y - span.x + 1.6, part + margin * 2.0)
 		)
+
+
+## Tri d'une tuile. Le shader écarte toute touffe dont le tirage dépasse la couverture du terrain à
+## sa place : plus de la moitié des touffes envoyées (comptage du 22/12). Un fil de calcul dresse,
+## pour cette tuile du monde, la liste des seules touffes qui peuvent pousser ; la tuile garde la
+## liste de son rang tant que la sienne n'est pas prête. Le shader fait toujours le test final, et
+## la liste triée est une sous-liste de celle du rang (même préfixe de densité) : même image.
+## Dans un fil : ne lit que des tableaux figés (touffes du rang, cartes du sol).
+func _sift_job(bed_index: int, tile: Vector2i, corner: Vector2, kind: int, source: Array) -> void:
+	var out: Array = []
+	for list: Dictionary in source:
+		var rows: PackedFloat32Array = list.rows
+		var from: PackedInt32Array = list.picks
+		var kept := PackedFloat32Array()
+		var picks := PackedInt32Array()
+		for i in from.size():
+			if _sift_stop:
+				return
+			if rows[i * 16 + 12] <= _cover_most(kind, corner.x + rows[i * 16 + 3], corner.y + rows[i * 16 + 11]) + SIFT_MARGIN:
+				kept.append_array(rows.slice(i * 16, i * 16 + 16))
+				picks.append(from[i])
+		out.append({"rows": kept, "picks": picks, "base": list.base})
+	_sift_lock.lock()
+	_sift_done.append([bed_index, tile, out])
+	_sift_lock.unlock()
+
+
+## Ce que la couverture d'une famille peut valoir au plus en un point, comme les shaders la
+## calculent (`meadow` de ground.gdshaderinc ; grass et foliage pour roseaux et fougères), l'eau
+## pouvant monter de 60 cm ou baisser de 30 (mêmes bornes que `ground.cover_cells`). Hors de la
+## carte proche, le shader lit le bord de la carte : rien n'est écarté.
+func _cover_most(kind: int, x: float, z: float) -> float:
+	if absf(x) >= _ground.NEAR_SIZE * 0.5 - 1.0 or absf(z) >= _ground.NEAR_SIZE * 0.5 - 1.0:
+		return 1.0
+	var a: Vector4 = _ground.sample(x, z)
+	var b: Vector4 = _ground.sample_extra(x, z)
+	var over: float = a.x - _ground.water_y(z)
+	if kind == 1:
+		return smoothstep(-0.60, -0.35, over) * smoothstep(1.02, 0.72, over) * smoothstep(0.50, 0.62, b.w) * (1.0 - a.w)
+	var cover: float = smoothstep(0.30, 0.95, over + 0.3 + (b.w - 0.5) * 0.7) * (1.0 - a.w)
+	cover *= lerpf(0.28, 1.0, smoothstep(0.20, 0.38, b.w + a.y * 0.25)) * smoothstep(1.05, 0.55, Vector2(b.x, b.y).length()) * _meadow
+	if kind == 2:
+		cover *= smoothstep(0.42, 0.72, a.y + (b.w - 0.5) * 0.55)
+	return cover
+
+
+## Sur le fil principal : pose les listes prêtes, dans la limite de `SIFT_BUDGET` par image.
+func _sift_collect() -> void:
+	if _sift_tasks.is_empty() and _sift_done.is_empty():
+		return
+	for index in range(_sift_tasks.size() - 1, -1, -1):
+		if WorkerThreadPool.is_task_completed(_sift_tasks[index]):
+			WorkerThreadPool.wait_for_task_completion(_sift_tasks[index])
+			_sift_tasks.remove_at(index)
+	var clock := Time.get_ticks_usec()
+	while Time.get_ticks_usec() - clock < SIFT_BUDGET:
+		_sift_lock.lock()
+		var item: Array = _sift_done.pop_back() if not _sift_done.is_empty() else []
+		_sift_lock.unlock()
+		if item.is_empty():
+			break
+		var bed: Dictionary = _beds[item[0]]
+		var tile: Vector2i = item[1]
+		var parts: Array = item[2]
+		for list: Dictionary in parts:
+			var multimesh := MultiMesh.new()
+			multimesh.transform_format = MultiMesh.TRANSFORM_3D
+			multimesh.use_custom_data = true
+			multimesh.mesh = bed.sets[0].mesh
+			multimesh.instance_count = (list.picks as PackedInt32Array).size()
+			if multimesh.instance_count > 0:
+				multimesh.buffer = list.rows
+			multimesh.visible_instance_count = (list.picks as PackedInt32Array).bsearch(int(list.base * _density * bed.live))
+			list.mm = multimesh
+			list.erase("rows")
+		bed.sifting.erase(tile)
+		var tiles: Array = bed.tiles
+		if bed.sifted.size() >= SIFT_KEEP:
+			var live := {}
+			for shown: Vector2i in tiles:
+				live[shown] = true
+			for old: Vector2i in bed.sifted.keys():
+				if not live.has(old):
+					bed.sifted.erase(old)
+		bed.sifted[tile] = parts
+		var slot := tiles.find(tile)
+		if slot >= 0:
+			_settle(bed, slot * QUARTERS, tile)
+			bed.eye = Vector2(INF, INF)
+
+
+func _exit_tree() -> void:
+	_sift_stop = true
+	for task in _sift_tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_sift_tasks.clear()
 
 
 func _grass(reed: float) -> ShaderMaterial:
@@ -527,6 +651,7 @@ func add_bed(title: String, mesh: Mesh, material: ShaderMaterial, per_m2: float,
 	_beds.append({
 		"name": title, "multimesh": sets[-1], "nodes": nodes, "size": size, "shade": shade, "material": material,
 		"sets": sets, "lists": lists, "lows": PackedVector2Array(), "dry": PackedByteArray(), "margin": margin,
+		"index": _beds.size(), "tiles": [], "sifted": {}, "sifting": {},
 		"meshes": [mesh], "of": title, "doubled": false, "litter": false,
 		"fade": fade, "at": Vector2i(1 << 20, 0), "eye": Vector2(INF, INF), "ring": Vector2.ZERO, "side": 0, "span": 0.0, "on": false, "live": 1.0, "stretch": 1.0, "lead": false,
 	})
@@ -573,7 +698,7 @@ func _lists(data: PackedFloat32Array, size: float, mesh: Mesh, limits: Array) ->
 			multimesh.instance_count = picks[rank * QUARTERS + quarter].size()
 			if multimesh.instance_count > 0:
 				multimesh.buffer = rows[rank * QUARTERS + quarter]
-			parts.append({"mm": multimesh, "picks": picks[rank * QUARTERS + quarter], "base": totals[bases[rank]]})
+			parts.append({"mm": multimesh, "picks": picks[rank * QUARTERS + quarter], "base": totals[bases[rank]], "rows": rows[rank * QUARTERS + quarter]})
 		out.append(parts)
 	return out
 
