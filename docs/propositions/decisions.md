@@ -223,3 +223,11 @@ Les lignes 66 et 70 sont des demandes de Tom ; les autres sont les choix faits p
 | # | Question | Décision | Statut |
 |---|---|---|---|
 | 107 | Combien d'espèces, et comment lit-on leur danger ? | 40 espèces au plus sur la planète, 8 chargées à la fois, tirées du même système que la créature jouée. Cinq niveaux, de −2 à +2 autour du joueur, lisibles dans le corps (taille, armes, organes, posture) et jamais affichés en chiffre. Une espèce dont la peau n'est pas prête n'apparaît pas. Spec 018. | provisoire ; nombres à mesurer (lot E1) |
+
+## Espèces du monde, les règles (23/12/2026, direction jeu)
+
+| # | Question | Décision | Statut |
+|---|---|---|---|
+| 108 | Comment les espèces vivent-elles et évoluent-elles autour du joueur ? | Une seule histoire `eco_sim` pour la planète, 8 × 4 provinces, quatre espèces au moins par province de terre. Un cran toutes les trois couvées du joueur ; chaque espèce suit à son pas, à deux crans d'écart au plus ; le danger grandit en s'éloignant du lieu de naissance. Spec 018, section 5. | provisoire, à valider par Tom |
+| 109 | Que fait-on avec une espèce amicale ? | On gagne sa confiance par des actes (calme, nourriture laissée, protection), sans dialogue ni dressage. Elle montre l'eau et les plantes, puis accompagne et donne l'alerte, puis prête son gîte. | provisoire, à valider par Tom |
+| 110 | Que deviennent lieu de départ, rivales, jour tiré et bilan dans un monde d'un tenant ? | Le globe choisit où naître, puis montre ce qu'on a parcouru. Les trois rivales deviennent des espèces. L'événement du jour vaut pour la province du réveil. Le bilan n'arrête plus la partie après la cellule : une page courte à chaque couvée. | provisoire, à valider par Tom |

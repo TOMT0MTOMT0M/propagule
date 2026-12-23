@@ -1,7 +1,7 @@
 # 018 — Espèces du monde
 
 **Demande :** Tom, 23/12/2026 (`docs/studio/session.md`, « Monde ouvert », point 3).
-**Statut :** partie « corps » écrite par `dir-creatures` ; partie « règles » à écrire par `dir-jeu` (section 5). Aucune ligne de code avant que les deux soient là. Le monde lui-même (biomes, génération) est la spec de `dir-monde` ; le chargement par morceaux est l'ADR de `dir-technique`.
+**Statut :** partie « corps » écrite par `dir-creatures` ; partie « règles » par `dir-jeu` (section 5). Rien n'est codé. Le monde lui-même (biomes, génération) est la spec de `dir-monde` ; le chargement par morceaux est l'ADR de `dir-technique`.
 
 ## 1. But
 
@@ -67,9 +67,68 @@ La limite n'est donc pas l'animation, mais la naissance d'une peau. D'où :
 13. Budget des corps de faune : 3 ms de processeur et 3 ms de carte par image. Aucune naissance ne fige l'image plus de 8 ms.
 14. Un changement de palier ne se voit pas à la caméra de jeu.
 
-## 5. Règles du jeu (à écrire par `dir-jeu`)
+## 5. Règles du jeu (`dir-jeu`)
 
-À trancher ici, sans toucher aux sections 3 et 4 : tempéraments (hostile, craintive, amicale) et ce qui les fait changer ; ce que l'amitié apporte ; rencontres et combats selon l'écart de niveau ; comment les espèces évoluent pendant la partie, au rythme du joueur ; qui fait foi entre `eco_sim` et la partie (populations, extinctions, prélèvement) ; plancher d'espèces par biome (checklist, ligne 657) ; ce que deviennent les trois lignées rivales.
+Tout est en entiers, dans `core_sim` ; Godot affiche. Valeurs provisoires. Rien ici n'est codé.
+
+### Qui vit où
+
+15. **La planète est une seule histoire.** Un seul `eco_sim::World` : 8 × 4 provinces de 8 km de côté sur la carte de la spec 017, l'est rejoint l'ouest, une province de mer est vide. Température, lumière et eau de chaque province sortent de la carte du monde ; ce ne sont plus les dix sites qui décident.
+16. À la nouvelle lignée, la graine de la partie fait vivre ce monde un nombre fixe de générations : d'une partie à l'autre, d'autres espèces ont survécu, ailleurs. Même graine, même faune.
+17. **Plancher par province de terre** (décision 24) : quatre espèces au moins, dont une qui broute, une petite proie, une qui chasse. Deux sur la glace. S'il en manque, une espèce d'une province voisine est étendue ; sinon une espèce neuve est fondée, sous le plafond de 40.
+18. Une espèce occupe une à quatre provinces qui se touchent. Deux provinces voisines partagent une espèce au moins et diffèrent de deux au moins : on sent le voyage sans rupture.
+19. **Pas de marche vide.** De jour, en marchant droit, un groupe vivant passe à portée de vue toutes les 60 s au plus, 120 s dans le désert et sur la glace.
+20. `eco_sim` fait foi sur les nombres, la partie sur les individus. Ce qui est tué ou planté près du joueur est rendu à `eco_sim` à l'aube (`harvest`) ; il avance alors de 10 générations. Une espèce trop chassée se raréfie, puis disparaît de la province. Celle-ci garde son plancher.
+
+### Niveau, face au joueur
+
+21. Le joueur monte d'un cran toutes les trois couvées. À ce moment, chaque espèce tire son pas : rien (20 %), un cran (70 %), deux crans (10 %). L'écart est ensuite ramené entre −2 et +2. Certaines nous rattrapent, d'autres décrochent ; aucune ne recule parce que le joueur joue mal.
+22. Une espèce ne change de corps qu'à l'aube, jamais sous les yeux du joueur, et deux espèces chargées au plus par aube (une peau est longue à pousser, section 4).
+23. Au départ, par province : deux espèces en dessous, une ou deux égales, une au-dessus. **À moins de 1 km du lieu de naissance**, une seule espèce +1 et aucune +2 pendant les trois premiers jours. Le danger grandit donc en s'éloignant.
+24. L'écart décide des rencontres :
+
+| Écart | Chasseuse | Territoriale | Si le joueur attaque |
+|---|---|---|---|
+| −2, −1 | ne s'en prend qu'aux petits du joueur | menace, puis cède | proie possible ; à −1 elle se défend |
+| 0 | seulement de nuit, ou si le joueur est blessé | charge une fois, puis s'arrête | combat risqué, chacun peut rompre |
+| +1 | chasse, abandonne à l'abri ou dans l'eau | charge jusqu'à sa limite | presque toujours perdant |
+| +2 | chasse | charge et blesse | perdant |
+
+25. La justice d'aujourd'hui vaut pour toutes : danger annoncé 1,5 s avant au moins, deux menaces pressantes au plus hors allure Rude (décision 44), toutes espèces confondues.
+
+### Tempéraments
+
+26. Quatre, tirés avec l'espèce et cohérents avec son régime :
+   - **craintive** : fuit dès qu'elle entend (le rayon de bruit existe : 2 à 25 m) ;
+   - **territoriale** : ignore de loin, menace à 15 m, charge à 6 m, ne poursuit pas au-delà de 40 m ;
+   - **chasseuse** : la Coureuse, l'Affût et l'Aplomb deviennent trois façons de chasser, portées par les espèces de la province ;
+   - **sociable** : curieuse, approche si l'on reste calme. Une espèce sur six environ, et toujours une à moins de 2 km du lieu de naissance.
+27. **La confiance**, de −100 à 100, est tenue par espèce et sauvegardée. Elle ne monte que par des actes sur place, sans dialogue ni mini-jeu :
+
+| Acte | Effet |
+|---|---|
+| Rester calme à moins de 12 m, une minute | + 4, une fois par jour et par groupe |
+| Laisser à manger près d'eux (tubercule sorti, carcasse) | + 8 |
+| Détourner ou faire fuir ce qui les chasse | + 15 |
+| Courir dans le groupe | − 5 |
+| En blesser un, en tuer un | − 20, − 40 |
+
+28. Paliers. À 30, ils ne fuient plus et montrent sans le vouloir leurs points d'eau et leurs plantes. À 60, un à trois individus accompagnent le joueur jusqu'au crépuscule, guettent et s'alarment à deux fois sa portée. À 90, on dort chez eux : leur gîte compte comme un abri. Sous −30, une craintive fuit de plus loin et une territoriale charge plus tôt ; les voisines ne changent pas d'avis.
+29. Un tempérament ne change pas, la confiance si. Une chasseuse peut finir par tolérer (plafond 30), jamais accompagner. Un compagnon n'obéit pas, ne se soigne pas par menu, peut mourir ou repartir.
+
+### Ce que devient l'existant
+
+30. **Choix du lieu sur le globe** : gardé (décision 14). On choisit où naître dans le monde unique ; les dix lieux sont dix berceaux. En cours de partie, le globe montre les provinces déjà parcourues. L'Anneau Muet se trouve à pied.
+31. **Règles du lieu** (`SiteModifiers`) : dans les 600 m d'un berceau, celles du lieu ; ailleurs, celles du climat du point ; entre les deux, un mélange sur 400 m (spec 017, règles 15 et 16).
+32. **Lignées rivales** : les trois de la cellule sortent de l'eau elles aussi. Chacune devient une espèce de niveau 0 au départ, à sa couleur, dans la province du berceau ou une voisine. Elles comptent dans les 40 et ne disparaissent pas avant le dixième jour.
+33. **Notre espèce** est dans la même table, mais ne mute jamais seule : seuls la couvée et l'éditeur la changent. Les trois souches (décision 41) se plantent dans trois biomes différents, atteints à pied ; `eco_sim` les fait vivre ou décliner.
+34. **Bilan** : l'écran de fin de cellule reste, avec le classement des trois rivales (décision 23). Ensuite, plus d'écran qui arrête la partie : à chaque couvée, une page courte dit où vivent notre espèce et les rivales, en part des provinces.
+35. **Jour tiré** (spec 012) : l'année vaut pour la planète. L'événement du jour vaut pour la province où l'on s'est réveillé et s'éteint en en sortant ; le ciel appartient à `dir-monde`. Les places de nourriture se tirent par province et par jour. L'ordre des leçons des jours 1 à 3 suit le joueur, pas l'endroit. `DEAL_VERSION` monte.
+36. **Sauvegarde** : graine, version, liste des prélèvements et des fondations par aube, niveau et confiance par espèce, compagnons. On rejoue l'histoire au chargement ; aucun individu ordinaire n'est écrit.
+
+### Ce qui manque à `eco_sim`
+
+Son modèle 2 est une eau : colonnes, chute des restes, sel, acidité. Il faut un modèle 3 sur carte donnée : provinces et voisines fournies par l'appelant, un axe d'eau disponible (sec à humide) à la place du sel, les producteurs lus comme la végétation et jamais montrés comme des bêtes, le régime calculé selon ce qui est mangé (plante ou chair). Les tests de la spec 002 (matière conservée, empreinte, vingt graines sans extinction) restent exigés. Ordre de grandeur relevé le 23/12, machine chargée : 11 eaux × 2 graines × 3 000 générations en 5,5 s sur plusieurs fils. La planète a 32 zones au lieu de 24 : à remesurer, 2 s au plus derrière le rideau de chargement.
 
 **Ce que le corps attend des règles :** pour chaque espèce, `SpeciesTraits`, un niveau de −2 à +2, un tempérament et un biome. **Ce qu'il rend :** la recette, la robe, les capacités, la distance entre deux espèces.
 
@@ -83,14 +142,19 @@ La limite n'est donc pas l'animation, mais la naissance d'une peau. D'où :
 | E4 | Une première espèce paisible sur la rive actuelle, 3 individus différents (règle 6) | on la voit vivre en jeu, sans attendre le monde ouvert | `dir-creatures` puis `dir-jeu`, après E3 |
 | E5 | Niveaux −2 à +2 (règles 7 à 9) | planche : même espèce à cinq niveaux, classée dans l'ordre par le `juge` sans légende | `dir-creatures`, après E2 |
 | E6 | Paliers de distance (règles 11 et 14) | 30 corps en vue à 30 images/s au moins | `dir-creatures`, après E1 |
-| E7 | Tempéraments, rencontres, lien avec `eco_sim` | selon la section 5 | `dir-jeu`, après E4 |
+| E7a | Craintive et territoriale sur l'espèce d'E4 (règles 25 et 26) | s'approcher au galop, puis baissé : le groupe part, puis reste ; l'autre espèce menace, charge, s'arrête | `dir-jeu`, après E4 |
+| E7b | Sociable et confiance (règles 27 à 29) | trois jours calmes près du groupe : un individu nous suit et donne l'alerte avant la chasseuse | `dir-jeu`, après E7a |
+| E7c | Niveaux et rencontres (règles 21 à 24) | la même chasseuse nous évite à −1 et nous traque à +1 | `dir-jeu`, après E5 et E7a |
+| E7d | `eco_sim` modèle 3 et table des espèces (règles 15 à 18, 36) | une carte 2D de la planète : qui vit où, deux graines, deux faunes | `dir-jeu`, après le lot 1 de la spec 017 |
+| E7e | Nombres reliés à la partie (règles 19, 20) | chasser une espèce cinq jours : ses groupes se raréfient à l'écran | `dir-jeu`, après E4 et E7d |
+| E7f | Berceaux, rivales, jour tiré, bilan (règles 30 à 35) | croiser une rivale à sa couleur, hors du berceau | `dir-jeu`, après E8 |
 | E8 | Une faune par biome | traverser deux biomes : deux faunes distinctes | tous, après le premier lot du monde |
 
 E1 et E2 ne dépendent pas du monde ouvert et peuvent partir tout de suite.
 
 **Touché :** `crates/creature_mesh` (`fauna.rs`), `crates/creature_core`, `godot/creature/`, `godot/locomotion/` (`dir-creatures`) ; `crates/core_sim`, `crates/eco_sim`, `godot/shore/` (`dir-jeu`) ; pont `FaunaSim` (`dir-technique`).
 
-**Preuves :** barreau 0 pour les règles 1 à 5 et 7 (200 graines, aucune paire trop proche, même graine même faune) ; 4 pour les planches ; 5 sur la rive, 15 h et crépuscule, « élevé » ; 7 pour E1 et E6.
+**Preuves :** barreau 0 pour les règles 1 à 5 et 7 (200 graines, aucune paire trop proche, même graine même faune), et pour les règles 15 à 18, 20 à 29 et 36 (`cargo test`, vingt graines ; reprise d'une sauvegarde : même empreinte) ; règle 19 par un marcheur automatique, 10 min dans trois biomes ; 4 pour les planches ; 5 sur la rive, 15 h et crépuscule, « élevé » ; 7 pour E1 et E6.
 
 ## 7. Hors périmètre
 
@@ -102,3 +166,7 @@ Dressage, élevage, langage, tribu ; reproduction entre espèces ; faune aquatiq
 - Le niveau des espèces se mesure par rapport au joueur, et une espèce +2 pèse au plus quatre fois son poids.
 - Le danger se lit dans le corps, sans niveau affiché au-dessus de la bête.
 - Une espèce dont la peau n'est pas prête n'apparaît pas, plutôt que d'apparaître à moitié.
+- Quatre tempéraments ; la confiance se gagne par des actes et se perd vite. Pas de dressage.
+- Un cran d'évolution toutes les trois couvées ; les espèces suivent à leur pas, jamais à plus de deux crans.
+- Le danger grandit en s'éloignant du lieu de naissance.
+- Les rivales de la cellule deviennent des espèces ; le bilan n'arrête plus la partie après la cellule.
