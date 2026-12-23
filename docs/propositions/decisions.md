@@ -211,3 +211,9 @@ Les lignes 66 et 70 sont des demandes de Tom ; les autres sont les choix faits p
 | # | Question | Décision | Statut |
 |---|---|---|---|
 | 105 | Que coûtent les choix de squelette et de chair (éditeur) ? | Étoffe : grand corps 18, pattes longues 16, muscles forts 16, corps rond 6, tout le reste 0. Faim : grand + 8 %, long + 2 %, fort + 3 %, sec + 3 % ; petit − 4 %, court − 1 %, fin − 1 %, rond − 3 %, sans jamais passer sous la faim du corps hérité. 100 d'étoffe paie deux choix forts, 130 en paie quatre. Le cuir est gratuit parce qu'il ne protège encore de rien. Détail : [la Trame](../systemes/la-trame.md). | provisoire, à valider par Tom |
+
+## Monde ouvert (23/12/2026, direction monde)
+
+| # | Question | Décision | Statut |
+|---|---|---|---|
+| 106 | Quelle taille pour le monde d'un tenant ? | Toute la Terre de l'an 6200, celle du globe, condensée à 64 × 32 km : tour du monde en 2 h 40 de course, un biome en 5 à 15 min. L'échelle 1 demanderait 70 jours ; une région vraie n'aurait qu'un ou deux biomes. Les dix lieux deviennent des régions à leur vraie place. Planchers d'arbres, de recoins et d'abris par biome. Détail : [spec 017](../specs/017-monde-ouvert.md). | provisoire, à valider par Tom |

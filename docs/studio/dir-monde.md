@@ -2,6 +2,11 @@
 
 Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, `godot/props/**`, rendu de la cellule. Charte : [README.md](README.md). Historique : [archives/dir-monde-2212.md](archives/dir-monde-2212.md).
 
+## Session « Monde ouvert » (23/12, après 14 h 30)
+
+- Spec commitée : [017](../specs/017-monde-ouvert.md), décision 106. Rien n'est codé.
+- Attend : l'ADR du monde continu (`dir-technique`) avant le lot 2. Le lot 1 (carte du monde en Rust, image 2D) n'en dépend pas.
+
 ## Session « Polish textures » (23/12, midi)
 
 Tout est dans `out/essaim/dir-monde/polish/` (banc : `tools/shot.sh`, `pair.sh`, `stats.py`, `sheet.py` ; un lancement par lieu, toutes les vues, lumière du jeu).

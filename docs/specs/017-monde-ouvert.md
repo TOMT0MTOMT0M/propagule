@@ -1,0 +1,100 @@
+# Spec 017 — Monde ouvert
+
+Demande de Tom, 23/12/2026 : un seul monde d'un tenant, tous les biomes reliés, mieux répartis, sans endroits vides ni grosses montagnes nues. Statut : écrite, rien n'est codé. Chargement, coordonnées et sauvegarde : ADR du monde continu (`dir-technique`). Espèces du monde : autre spec (`dir-creatures`, `dir-jeu`).
+
+## But
+
+On naît quelque part sur la planète du globe et on peut marcher jusqu'à n'importe quel autre endroit, sans écran de chargement. Partout, il y a quelque chose à voir, où se cacher et où vivre à moins d'une minute.
+
+**Jalon** : phase créature (jalon 5), avancée par décision de Tom.
+
+## La taille : toute la planète, condensée
+
+**Recommandation : la Terre de l'an 6200 en entier, ramenée à 64 km d'est en ouest sur 32 km du nord au sud.** Une créature moyenne court à 6,6 m/s (fiche de la Trame).
+
+| Choix | Ce que ça donne | Verdict |
+|---|---|---|
+| Terre à l'échelle 1 (40 000 km) | 70 jours de course pour en faire le tour ; vide par force | non |
+| Une région vraie de 30 km | dense, mais un ou deux biomes : pas « la planète du globe » | non |
+| **Terre condensée, 64 × 32 km** | tour du monde en 2 h 40 de course, un biome en 5 à 15 min, deux lieux de naissance voisins à 10 min | **oui** |
+
+Le hasard ne dessine pas les continents : le globe déjà dans le jeu (relief réel, niveau de mer de l'an 6200) est la carte du monde. Ce qu'on voit d'en haut est ce qu'on parcourt.
+
+## Comportement attendu
+
+**Monde**
+1. Le monde est une carte de 64 × 32 km. L'est rejoint l'ouest sans couture ; au nord et au sud, la banquise puis la mer libre ferment le monde, jamais un mur invisible.
+2. Un point du globe (longitude, latitude) correspond à un point du monde, et l'inverse, par une seule fonction en Rust. Le lieu choisi sur le globe est le lieu où l'on naît.
+3. Hauteurs condensées elles aussi, moins fort que les distances : le plus haut sommet culmine vers 700 m.
+4. Tous les lieux de naissance sont reliés à pied, avec des nages de 200 m au plus. Là où la vraie carte coupe (Béring, détroits d'Indonésie, passage vers l'Antarctique), des hauts-fonds, des îlots ou la banquise font le pont.
+5. La carte du monde (climat, biomes, relief à grande maille, rivières, lieux singuliers) est calculée en Rust, en entiers, depuis une graine : même graine, même monde, au bit près. Le détail fin reste à la carte graphique, comme aujourd'hui.
+
+**Biomes**
+6. Le biome vient de la température et de l'eau, pas d'un tirage. Température : latitude, puis − 6,5 °C par 1 000 m d'altitude réelle (avant condensation). Eau : distance à la mer, vents, versant, rivière.
+7. Douze biomes : banquise et glacier, toundra, taïga, forêt tempérée, forêt humide, prairie et steppe, maquis, savane, désert, marais et mangrove, littoral, terre volcanique. Les ruines et les zones irradiées se posent par-dessus.
+8. Un biome se traverse en 2 à 6 km. Aucun ne dépasse 25 % des terres ; chacun en couvre au moins 3 %, sauf la terre volcanique (1 %).
+9. Pas de ligne entre deux biomes : 150 à 400 m où sols, herbes et arbres se mêlent par plaques. Voisins impossibles (désert contre taïga) interdits : un biome intermédiaire s'intercale.
+
+**Plus de vide** (par kilomètre carré de terre ; plancher, pas moyenne)
+
+| Biome | Arbres | Arbustes et grandes plantes | Recoins habités | Abris où passer la nuit |
+|---|---|---|---|---|
+| Forêt humide, taïga, forêt tempérée | 20 000 | 15 000 | 60 | 16 |
+| Marais et mangrove | 5 000 | 20 000 | 60 | 16 |
+| Savane, maquis | 800 | 6 000 | 40 | 12 |
+| Prairie, steppe | 150, en bosquets | 3 000 | 40 | 12 |
+| Toundra, littoral, terre volcanique | 0 à 50 | 2 000 | 30 | 12 |
+| Désert | 20, plus les oasis | 300 | 20 | 8 |
+| Banquise, glacier | 0 | 0 | 10 | 8 |
+
+10. Recoin habité : souche creuse, terrier, éboulis à passages, surplomb, grotte, mare, nid, ruine envahie. Il porte des traces de vie et une raison d'y aller (nourriture, abri, point de vue).
+11. Règle des 200 m : d'où qu'on soit, un recoin, un abri ou un repère est à 200 m au plus (30 s de course) ; 300 m dans le désert et sur la glace.
+12. Eau douce à 400 m au plus, 1 000 m dans le désert et la savane.
+13. Montagnes : sous la limite des arbres, la forêt du biome monte sur les pentes de moins de 35° ; au-dessus, arbres rabougris, pelouse, éboulis, névés, cascades. Aucune face nue de plus de 60 × 60 m sans vire, faille, végétation, éboulis ou eau. Chaque massif a au moins un col praticable et un recoin par 100 m de dénivelé.
+14. Les rivières naissent en hauteur, se rejoignent et finissent en mer ou en lac ; aucune ne remonte.
+
+**Les dix lieux**
+15. Ils deviennent dix régions du monde, à leur vraie place sur le globe. Chacun garde sa palette, son relief, son gîte, sa nourriture dans un rayon de 600 m, puis se fond dans son biome sur 400 m. L'Anneau Muet reste caché.
+16. Les règles du lieu (`SiteModifiers`) s'appliquent dans ce rayon ; ailleurs, elles viennent du climat du point (à écrire par `dir-jeu`).
+
+## Hors périmètre
+
+Espèces et tempéraments, son, multijoueur, tribu et civilisation, creuser ou modifier le terrain, vue continue de l'orbite au sol (l'ouverture actuelle reste), saisons.
+
+## Lots, un critère visible chacun
+
+| Lot | Contenu | Critère | Qui |
+|---|---|---|---|
+| 1 | Carte du monde en Rust | une image 2D de la planète : biomes conformes aux règles 6 à 9, dix lieux placés | `sim-dev` |
+| 2 | Relief d'un tenant autour du joueur (après l'ADR) | marcher 2 km en ligne droite sans arrêt, sans trou ni marche | `dir-technique`, `render-dev` |
+| 3 | Sols et couleurs par biome, transitions | une traversée prairie-forêt-montagne sans ligne visible | `render-dev` |
+| 4 | Arbres et plantes selon le tableau | cinq vues, cinq biomes, plus de verger clairsemé | `render-dev` |
+| 5 | Montagnes | les mêmes sommets avant et après : plus de face nue | `render-dev` |
+| 6 | Rivières, lacs, côtes | suivre une rivière de sa source à la mer | `sim-dev`, `render-dev` |
+| 7 | Recoins et abris | marche de 5 min dans trois biomes : règle des 200 m tenue | `render-dev`, `dir-jeu` |
+| 8 | Les dix lieux raccordés, naissance depuis le globe | aller à pied de `iridescent_slick` à `white_lagoon` | `dir-monde`, `dir-jeu` |
+| 9 | Retrait de l'ancien décor séparé | la ronde passe dans le monde continu | `dir-technique` |
+
+L'ancien décor reste jouable jusqu'au lot 8 : le monde continu vit d'abord derrière un argument de lancement.
+
+## Dossiers touchés
+
+Règles et carte : `crates/core_sim` (module neuf `planet`, à créer avec `dir-jeu`). Pont : `crates/godot_bridge`. Rendu : `godot/landscape/`. Correspondance avec le globe : `godot/globe/sites.gd`.
+
+## Preuves de fin
+
+- Règles 1, 2, 4 à 9, 12, 14 : tests Rust sur dix graines (`cargo test`), barreau 1.
+- Règles 10, 11, 13 et tableau : un relevé automatique sur 200 carrés d'un kilomètre ; 95 % tiennent le plancher, aucun n'est vide.
+- Images : deux vues par biome, à 20 m et à 200 m, « élevé », jour ; `juge` à 7,5/10 au moins sur « vivant », « réaliste », « sans couture ».
+- Marche de 10 min à travers trois biomes : aucun arrêt de plus de 50 ms, 30 images par seconde au moins sur la machine de Tom, 60 visées ; mémoire vidéo sous 6 Go.
+- Branchement : le bouton « Naître ici » du globe pose le joueur dans le monde continu (lot 8).
+
+## Risques
+
+- **Le coût des arbres.** 20 000 par km² ne tient qu'avec les silhouettes lointaines existantes et un tri par morceau ; mesurer au lot 4 avant de généraliser. Si le budget casse, on réduit la portée, pas le plancher proche du joueur.
+- **La précision des positions** à 32 km du centre (environ 2 à 4 mm en simple précision) : à trancher par l'ADR.
+- **Le temps de génération** d'un morceau pendant la course : à mesurer au lot 2.
+
+## Choix provisoires, à valider par Tom
+
+Taille de 64 × 32 km ; planète entière condensée plutôt qu'une région vraie ; douze biomes ; planchers du tableau (choisis, pas mesurés : la densité d'aujourd'hui est à relever au lot 1) ; même heure partout sur la planète ; les dix lieux gardés comme régions.
