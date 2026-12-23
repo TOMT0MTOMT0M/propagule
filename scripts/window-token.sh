@@ -11,11 +11,16 @@
 #    machine redémarrée), elle est périmée et reprise.
 #  - L'attente dit qui tient chaque place et depuis combien de temps, une fois par minute.
 #  - `window_photo_take <qui>` : réserve à part pour les CAPTURES (planche, vue.sh, shot.sh, bancs par
-#    métier) : quatre places, tant qu'il reste assez de mémoire vidéo (une rive prend 2,1 Go sur 8).
+#    métier) : trois places, tant qu'il reste assez de mémoire vidéo (une rive prend 2,1 Go sur 8).
 #    Une image attend un nombre de trames fixe : la lenteur ne la fausse pas, le manque de mémoire si.
 #  - Les places lourdes restent au parcours, à la ronde et aux mesures de coût. Une mesure au calme
 #    passe devant tout le monde et attend que les captures en cours soient finies.
 # Les fenêtres légères (480x270 du contrôle de rive, sans affichage) ne prennent rien.
+# Une copie dans un arbre d'agent se renvoie à celle de l'arbre principal : une seule version fait foi.
+_window_token_home="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/scripts/window-token.sh"
+if [ -f "$_window_token_home" ] && ! [ "${BASH_SOURCE[0]}" -ef "$_window_token_home" ]; then
+  . "$_window_token_home"; return 0
+fi
 _window_token_dir() {
   local main
   main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
@@ -23,7 +28,7 @@ _window_token_dir() {
   case "$1" in
     1) echo "$main/out/studio/window.lock" ;;
     2) echo "$main/out/studio/window2.lock" ;;
-    *) echo "$main/out/studio/window-$1.lock" ;; # photo1 à photo4
+    *) echo "$main/out/studio/window-$1.lock" ;; # photo1 à photo3 (photo4 : ancienne)
   esac
 }
 # « qui, depuis 4 min 10 s »
@@ -91,12 +96,9 @@ _window_token_announced() {
   [ -n "$since" ] && [ "$(($(date +%s) - since))" -lt 240 ]
 }
 window_token_take() {
-  local one two waited=0
-  one="$(_window_token_dir 1)"; two="$(_window_token_dir 2)"
+  local waited=0
   while true; do
-    if _window_token_announced; then _window_token_wait "$waited"; waited=$((waited + 5)); continue; fi
-    if _window_token_try "$one" "${1:-?}" "${2:-180}"; then WINDOW_TOKEN_SLOT=1; return 0; fi
-    if _window_token_try "$two" "${1:-?}" "${2:-180}"; then WINDOW_TOKEN_SLOT=2; return 0; fi
+    if ! _window_token_announced && _window_gate "${1:-?}" "${2:-180}" "1 2"; then return 0; fi
     _window_token_wait "$waited"; waited=$((waited + 5))
   done
 }
@@ -122,17 +124,26 @@ _window_photo_busy() {
   done
   return 1
 }
-# WINDOW_TOKEN_SLOT rend 1 à 4 : une sauvegarde à part par place (`tour-appdata-photo<n>`).
+# Contrôle de la mémoire et prise de la place d'un seul tenant : sans ce verrou, trois captures parties
+# dans la même seconde se croyaient chacune seule, et la carte a lâché le parcours de la ronde (23/12, 13 h 20).
+_window_gate() {
+  local gate; gate="$(dirname "$(_window_token_dir 1)")/window.gate"
+  [ -n "$(find "$gate" -maxdepth 0 -mmin +1 2>/dev/null)" ] && rmdir "$gate" 2>/dev/null
+  mkdir "$gate" 2>/dev/null || return 1
+  local got=1 k
+  if _window_photo_room; then
+    for k in $3; do
+      if _window_token_try "$(_window_token_dir $k)" "$1" "$2"; then WINDOW_TOKEN_SLOT="${k#photo}"; got=0; break; fi
+    done
+  fi
+  rmdir "$gate" 2>/dev/null
+  return $got
+}
+# WINDOW_TOKEN_SLOT rend 1 à 3 : une sauvegarde à part par place (`tour-appdata-photo<n>`).
 window_photo_take() {
-  local k waited=0
+  local waited=0
   while true; do
-    if ! _window_token_announced && _window_photo_room; then
-      for k in 1 2 3 4; do
-        if _window_token_try "$(_window_token_dir photo$k)" "${1:-?}" "${2:-180}"; then
-          WINDOW_TOKEN_SLOT="$k"; return 0
-        fi
-      done
-    fi
+    if ! _window_token_announced && _window_gate "${1:-?}" "${2:-180}" "photo1 photo2 photo3"; then return 0; fi
     if [ $((waited % 60)) -lt 3 ] && [ "$waited" -ge 3 ]; then
       echo "jeton: capture en attente depuis $waited s (places photo prises, mémoire vidéo pleine ou mesure en cours)" >&2
     fi

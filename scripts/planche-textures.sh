@@ -8,7 +8,7 @@
 #   --avant : dossier d'une planche précédente ; écrit alors `paire-<vue>.png` (avant à gauche, après à droite).
 #             Référence commune du 23/12 : out/studio/planche/avant.
 # À lancer depuis l'arbre de l'agent : il photographie l'arbre où se trouve le script.
-# Fenêtre de 1280x720 (l'éditeur en 1080p : ses panneaux se chevauchent en plus petit). Les parties se jouent de front, une place de capture chacune : quatre au plus
+# Fenêtre de 1280x720 (l'éditeur en 1080p : ses panneaux se chevauchent en plus petit). Les parties se jouent de front, une place de capture chacune : trois au plus
 # sur toute la machine, selon la mémoire vidéo libre (scripts/window-token.sh).
 # Rend « PLANCHE: PASS <dossier>/planche.png » ou « PLANCHE: FAIL ». Journaux : <dossier>/*.log.
 set -u
