@@ -200,7 +200,7 @@ func _walk(way: Vector2, speed: float, push: Vector2) -> void:
 		var at: Vector2 = player.motor.position
 		var there := at + way * (0.2 if speed > 0.0 else -0.2)
 		var deeper: bool = land.depth_at(there) > maxf(WADE, land.depth_at(at))
-		if deeper or land.clear_of(there, 0.3).distance_to(there) > 0.02:
+		if deeper or _shore.solids.blocks(player, there):
 			return
 	player.wish = way
 	player.wish_speed = speed

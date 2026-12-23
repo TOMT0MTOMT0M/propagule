@@ -1,6 +1,6 @@
 # Collisions du décor : enjamber, monter, être arrêté
 
-Origine : essai de Tom du 22/12 au soir (« collisions sur tous les objets du décor : une règle procédurale selon l'espèce et sa taille »). Décision 91 (provisoire). Le monde (`dir-monde`) fournit les formes et les hauteurs ; le déplacement (`dir-jeu`, spec 014) s'en sert. Statut : les données du monde sont faites (`godot/landscape/obstacles.gd`, 23/12) ; la règle reste à appliquer au déplacement par `dir-jeu`. En attendant, le jeu lit toujours des cercles (`blockers`), désormais tirés des mêmes mesures.
+Origine : essai de Tom du 22/12 au soir (« collisions sur tous les objets du décor : une règle procédurale selon l'espèce et sa taille »). Décision 91 (provisoire). Le monde (`dir-monde`) fournit les formes et les hauteurs ; le déplacement (`dir-jeu`, spec 014) s'en sert. Statut : les données du monde sont faites (`godot/landscape/obstacles.gd`, 23/12) et le déplacement de la rive applique la règle (`godot/shore/obstacle_rule.gd` et `obstacle_walk.gd`, 23/12). Les cercles (`blockers`) ne servent plus qu'à choisir des places et à loger la caméra (`clear_of`).
 
 ## Principe
 
@@ -40,7 +40,7 @@ for solid in solids.near(at, reach):                      # Array[Solid], chacun
 
 `turn` est un cap dans le plan (x, z) : `half.x` suit `Vector2.from_angle(turn)` (l'opposé d'une rotation Godot autour de y). Un solide part avec son objet : `remains.clear`, `remains.claim` et `features.clear` appellent `drop(node)`. `clear(at, reach)` ne regarde que les solides, pas les objets : à réserver à qui retire lui-même le décor.
 
-`blockers` (x, z, rayon) est le même tableau que `obstacles.circles` : un cercle de même aire pour un ovale presque rond, une file de cercles pour un ovale long. Il ne contient que ce qui arrêtait déjà (gros blocs, ruines, orgues, troncs noyés, souches, pieds de chevalement) : avec la règle actuelle, tout y est un mur.
+`blockers` (x, z, rayon) est le même tableau que `obstacles.circles` : un cercle de même aire pour un ovale presque rond, une file de cercles pour un ovale long. Il ne contient que ce qui arrêtait déjà (gros blocs, ruines, orgues, troncs noyés, souches, pieds de chevalement) ; seuls `clear_of` et la caméra le lisent encore.
 
 ### Comment chaque famille est mesurée
 
@@ -94,9 +94,32 @@ Les seuils (0,15 ; 0,6 ; 1,5 ; 3) sont des réglages de plaisir de jeu (décisio
 
 La règle est une règle de jeu : sa version qui fait foi sera en Rust (`core_sim`, déplacement tranché par le serveur), avec les entrées envoyées une fois à la génération du lieu. Tant que le déplacement de la rive est côté Godot (`shore/`), `dir-jeu` l'applique là, avec la même table, pour l'essai de Tom.
 
+## Le déplacement de la rive
+
+- `obstacle_rule.gd` : fonctions pures. `case_of(high, across, flat, hip, length, leap, reach)` rend `IGNORED`, `STEPPED`, `CLIMBED` ou `STOPPED` ; `edge` rend la direction et la distance signée au bord d'un solide, gîte creux compris ; `matter` dit ce qu'on entend.
+- `obstacle_walk.gd` (nœud `solids` de `shore_stage.gd`) : `guide(body, delta, seeks)` juste avant `body.advance`. Le pas est prévu, corrigé, puis le départ du corps est décalé pour que l'arrivée soit libre : la pose ne se voit jamais dans la pierre.
+
+Le corps se mesure sur son plan (`body_plan.gd`) : hanche, longueur du museau à la croupe, demi-largeur. Trois disques l'arrêtent : le milieu, la croupe, et le museau si le solide monte jusqu'à lui, sinon le poitrail. Au gîte, les deux bouts se resserrent pour qu'un corps long puisse s'y tourner.
+
+| Point | Ce qui se passe |
+|---|---|
+| Arrêté | petits pas d'une demi-largeur (rien ne se traverse au sprint), repoussés du contact le plus profond ; la vitesse retombe à ce qui longe la paroi ; de front ou au fond d'un coin, le corps s'arrête |
+| Pris dedans | il ressort à 2,5 m/s ; au bout de 0,8 s, il est posé à la place libre la plus proche |
+| Monté | allure × 0,5 tant que le poitrail touche et que le milieu n'est pas dessus |
+| Dessus | les solides qu'un corps proche peut fouler reçoivent un corps statique (40 au plus, 1 neuf par image), que le rayon du sol et ceux des pattes touchent ; forme : les points de mesure du maillage (`obstacles._shapes`), sinon le dôme de `height_over` |
+| Enjambé | mêmes surfaces : les pattes se posent sur le tronc et le corps se soulève avec elles |
+| Cas acquis | un solide entamé garde son cas jusqu'à 1,25 fois sa limite : pas d'hésitation au bord |
+| Chasseurs | ils longent ce qui les arrête, toujours du même côté pendant 2 s ; l'Affût, placé par la règle, est montré à côté de la pierre qu'elle traverse |
+| Petites bêtes | même table à leur taille : promenade choisie libre, fuite déviée le long de l'obstacle |
+| Petits | posés à une place dégagée ; ils ne marchent pas |
+
+La hauteur d'un saut est comptée au-dessus du sol connu ; en vol porté, à la nage et sous l'eau, tout solide dont le dessus est sous les pieds est ignoré.
+
+Contrôle : `godot --headless --path godot --script res://shore/obstacle_walk_proof.gd` (la table et les bords) ; avec une petite fenêtre et `-- --shore [--site=] [--each=]`, le joueur est lancé contre les solides de la vraie rive ; `--shots=<dossier>` prend les images.
+
 ## Murs fantômes du gîte (`aa60b76`, 23/12)
 
-Le paysage range ses pierres comme obstacles **avant** que le gîte ne dégage sa place : les pierres retirées de l'image arrêtaient encore le joueur. `landscape_stage.drop_cleared()`, appelé juste après `den.furnish`, retire des cases tout bloc qui n'est plus au décor.
+Le paysage rangeait ses pierres comme obstacles **avant** que le gîte ne dégage sa place : les pierres retirées de l'image arrêtaient encore le joueur. Un solide part désormais avec son objet, et le déplacement ne lit plus aucune copie : ni case ni cercle à part. Les cercles que chaque gîte pose encore par `add_block` faisaient double emploi avec sa paroi mesurée, et arrêtaient à côté d'elle : ils ne servent plus qu'à `clear_of` (caméra, places), sauf si la paroi n'a pas pu être mesurée ; `drop_cleared()` en fait alors des solides.
 
 Même commit : une chute comptée alors que le corps est passé sous le relief ne blesse plus (décision 94, provisoire). C'est un garde-fou ; la cause, un rayon du sol qui part trop bas, est demandée à `dir-creatures`.
 

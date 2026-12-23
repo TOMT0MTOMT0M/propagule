@@ -37,7 +37,7 @@ static func mounds(
 static func _fits(land: Node3D, at: Vector2, den: Vector2, taken: PackedVector2Array) -> bool:
 	if land.shore_gap(at) < DRY or land.tree_gap(at) < 2.0 or at.distance_to(den) < 6.0:
 		return false
-	if land.clear_of(at, 0.8).distance_to(at) > 0.01:
+	if land.clear_of(at, 0.8).distance_to(at) > 0.01 or not land.is_free(at, 0.5):
 		return false
 	for other in taken:
 		if at.distance_to(other) < 4.0:

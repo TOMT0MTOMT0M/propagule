@@ -24,6 +24,8 @@ const FADE_SECONDS := 0.8
 const CLIMB_SPEED := 30.0
 
 var land: Node3D
+## Le déplacement parmi les solides (`obstacle_walk.gd`).
+var solids: Node3D
 
 var _bodies := {}
 var _ready_bodies := {}
@@ -157,6 +159,9 @@ func _steer(kind: int, body: Creature, state: Dictionary, player: Creature, delt
 	var motor := body.motor
 	var phase: int = state["phase"]
 	var at := motor.position.lerp(state["at"], 1.0 - exp(-18.0 * delta))
+	if kind == AMBUSH and solids != null:
+		# La règle ne connaît pas le décor : le corps montré contourne ce qu'elle traverse.
+		at = solids.slip(body, motor.position, at, delta)
 	var way := at - motor.position
 	var speed := way.length() / maxf(delta, 0.001)
 	var toward: Vector2 = player.motor.position - at
