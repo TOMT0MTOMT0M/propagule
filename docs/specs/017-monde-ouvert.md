@@ -25,11 +25,11 @@ Le hasard ne dessine pas les continents : le globe déjà dans le jeu (relief r�
 ## Comportement attendu
 
 **Monde**
-1. Le monde est une carte de 64 × 32 km. L'est rejoint l'ouest sans couture ; au nord et au sud, la banquise puis la mer libre ferment le monde, jamais un mur invisible.
+1. Le monde est une carte de 64 × 32 km (exactement 64 512 × 32 256 m, 336 × 168 morceaux de 192 m, [ADR 0005](../adr/0005-monde-continu.md)). L'est rejoint l'ouest sans couture ; au nord et au sud, la banquise puis la mer libre ferment le monde, jamais un mur invisible.
 2. Un point du globe (longitude, latitude) correspond à un point du monde, et l'inverse, par une seule fonction en Rust. Le lieu choisi sur le globe est le lieu où l'on naît.
 3. Hauteurs condensées elles aussi, moins fort que les distances : le plus haut sommet culmine vers 700 m.
 4. Tous les lieux de naissance sont reliés à pied, avec des nages de 200 m au plus. Là où la vraie carte coupe (Béring, détroits d'Indonésie, passage vers l'Antarctique), des hauts-fonds, des îlots ou la banquise font le pont.
-5. La carte du monde (climat, biomes, relief à grande maille, rivières, lieux singuliers) est calculée en Rust, en entiers, depuis une graine : même graine, même monde, au bit près. Le détail fin reste à la carte graphique, comme aujourd'hui.
+5. La carte du monde (climat, biomes, relief à grande maille, rivières, lieux singuliers) est calculée en Rust, en entiers, depuis une graine : même graine, même monde, au bit près. La hauteur du sol est calculée en Rust jusqu'au pas de 0,375 m : l'image, la collision et les règles lisent ce même tableau. La carte graphique ne garde que le détail plus fin, sans collision.
 
 **Biomes**
 6. Le biome vient de la température et de l'eau, pas d'un tirage. Température : latitude, puis − 6,5 °C par 1 000 m d'altitude réelle (avant condensation). Eau : distance à la mer, vents, versant, rivière.
@@ -95,7 +95,7 @@ Règles et carte : `crates/core_sim` (module neuf `planet`, à créer avec `dir-
 - Règles 1, 2, 4 à 9, 12, 14 : tests Rust sur dix graines (`cargo test`), barreau 1.
 - Règles 10, 11, 13 et tableau : un relevé automatique par carrés d'un kilomètre, sur toute la région pilote puis sur chaque région ouverte ; 95 % tiennent le plancher, aucun n'est vide.
 - Images : deux vues par biome, à 20 m et à 200 m, « élevé », jour ; `juge` à 7,5/10 au moins sur « vivant », « réaliste », « sans couture ».
-- Marche de 10 min à travers trois biomes : aucun arrêt de plus de 50 ms, 30 images par seconde au moins sur la machine de Tom, 60 visées ; mémoire vidéo sous 6 Go.
+- Marche de 10 min à travers trois biomes : aucun arrêt de plus de 50 ms, 30 images par seconde au moins partout en « élevé », 60 visées hors forêt dense (provisoire : à trancher par la mesure sur 1 km² de forêt au début du lot 4 ; en « ultra », le réglage de Tom, 30 est sans doute manqué en forêt d'après le calcul de l'ADR 0005) ; mémoire vidéo sous 6 Go. Les arrêts d'aujourd'hui qui ne viennent pas du monde (petits 240 ms, premier plouf 343 ms) sont à lever par `dir-jeu` avant cette preuve.
 - Branchement : le bouton « Naître ici » du globe pose le joueur dans le monde continu (lot 8).
 
 ## Risques
