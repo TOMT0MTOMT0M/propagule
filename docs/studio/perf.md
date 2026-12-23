@@ -21,7 +21,7 @@ Chantier de la décision 88 (Tom, 22/12/2026) : toutes les directions optimisent
 - Avant/après d'un lot : deux passages du banc sur le commit d'avant et deux sur le commit du lot, à la suite, mêmes conditions ; on garde la médiane la plus basse de chaque paire. Gain retenu seulement s'il dépasse le bruit entre deux passages identiques (noté à chaque vague) et si le 99e centile et l'image la plus longue ne montent pas. Une capture avant/après au même point de vue accompagne chaque lot : toute perte visible annule le gain.
 - Plancher : 33,3 ms (30 images/s, décision 85). But : 16,7 ms (60 images/s) en « élevé ».
 
-## Référence (22/12/2026, 20 h 26, au calme)
+## Référence d'avant la passe (22/12/2026, 20 h 26, au calme)
 
 Banc de la rive, arbre de travail au commit `9147162` (contient déjà le lot « sol » `1b18ef6` de `dir-monde`), DLL de `d81e817`. Passage `ref-a`, verrou posé, aucune autre fenêtre pendant la mesure.
 
@@ -33,6 +33,39 @@ Banc de la rive, arbre de travail au commit `9147162` (contient déjà le lot «
 - **Confirmé : la carte graphique prend presque tout** (19,6 ms sur 20,0 en « élevé », 14,6 sur 15,0 en « moyen »). Sur ce banc le processeur ne limite rien : 1,4 ms de préparation du rendu, physique négligeable. Le processeur ne compte que pour les pics et les chargements (et pour le vrai jeu avec sa faune : voir la sonde).
 - Pour tenir 60 images/s en « élevé » il faut rendre 3,3 ms à la carte (19,97 → 16,7 ms) ; « moyen » les tient déjà en moyenne, mais son 99e centile (26 ms) a des images longues à nommer.
 - Deux passages pris avec une fenêtre d'une autre direction ouverte donnaient 31 ms en « moyen » et 46 à 48 ms en « élevé » : faux du simple au double. D'où le verrou.
+
+## Après la passe de nuit (23/12/2026, 6 h 29 à 6 h 47, au calme)
+
+Banc de la rive, paysage seul, 1080p, A-B-A-B dans `out/perf/tree`, DLL de `2811b3a` pour les deux états. Tous les passages « PERF: CLEAN », sans ligne d'erreur. Chaque case donne la moyenne des passages (2 par état ; 4 pour `2811b3a` en « moyen » et « élevé »).
+
+| Profil | État | Moyenne | Médiane | 99e centile | Triangles | Appels | Mémoire vidéo |
+|---|---|---|---|---|---|---|---|
+| moyen | avant, `9147162` | 15,05 ms (66 images/s) | 14,57 | 27,6 | 5,39 M | 962 | 845 Mo |
+| moyen | **après, `2811b3a`** | **11,13 ms (90 images/s)** | 10,78 | 15,5 | 3,93 M | 1 494 | 952 Mo |
+| élevé | avant | 19,52 ms (51 images/s) | 19,26 | 22,2 | 9,57 M | 1 378 | 1 257 Mo |
+| élevé | **après** | **15,10 ms (66 images/s)** | 14,60 | 18,2 | 6,39 M | 2 239 | 1 393 Mo |
+| ultra (réglage de Tom) | avant | 29,57 ms (34 images/s) | 29,34 | 32,9 | 24,8 M | 1 871 | 1 429 Mo |
+| ultra (réglage de Tom) | **après** | **22,17 ms (45 images/s)** | 21,52 | 33,9 | 14,9 M | 3 322 | 1 596 Mo |
+
+- Gain : **26 % en « moyen », 23 % en « élevé », 25 % en « ultra »**. Le but de 16,7 ms en « élevé » est tenu sur ce banc.
+- « moyen » et « élevé » : aucune image au-dessus de 33,3 ms. **« ultra » : 5 images sur 453 dépassent 33,3 ms** (la plus longue : 35,6 ms) et le 99e centile monte de 1 ms : la moyenne gagne, les images les plus lourdes non.
+- Prix payé : 55 à 80 % d'appels de dessin en plus (herbe coupée en quarts) et 110 à 170 Mo de mémoire vidéo.
+- Effets d'objectif (`42718e6` contre `2811b3a`) : « élevé » 14,82 → 15,10 ms, soit ≈ 0,3 ms ; « moyen », rien de visible. `dir-monde` avait compté 1,07 à 1,39 ms carte occupée. Pas vérifié que tous les effets tournent dans ce banc : c'est un plancher.
+- Ce banc ne juge pas l'image : aucune paire avant/après n'a été regardée pour cette mesure.
+
+**Passes du moteur, « élevé »** (`calme6h-passes`) : prépasse de profondeur et SDFGI 3,72 ms ; opaque 3,47 ; passe de mouvement 3,10 (5,2 à 0 h 15) ; FSR 2 1,09 ; ombres 0,77 ; profondeur de champ 0,41 ; interface 0,29 ; ombres de contact 0,23 ; étalonnage 0,21 ; transparents 0,19 ; lueur 0,18.
+
+**Une famille retirée, « élevé »** (`calme6h-coupes`, un seul passage, référence 15,71 ms) : herbe −3,6 ms ; sol −2,9 ; ombres du soleil −2,2 ; SDFGI −0,4 ; reliefs −0,4 ; le reste dans le bruit. L'herbe reste le premier poste.
+
+**Vrai jeu, « élevé », parcours automatique sur la rive** (`calme6h-jeu`, un seul passage, plafond 60 images/s, caches vides) : ≈ 18 ms de jour (55 images/s), 20 à 22,7 ms au crépuscule et la nuit (44 à 50 images/s). Le jeu avec sa faune n'est donc **pas** à 60. À-coups vus par le joueur, chargement exclu :
+
+| Quand | Durée | Ce qu'on sait | À qui |
+|---|---|---|---|
+| Petits préparés la nuit | 3 × 240 ms, presque tout en scripts | 52 nœuds nés d'un coup par petit (« young N readied at night ») | `dir-jeu` |
+| Premier plouf | 343 ms | 10 shaders compilés, `splash.gd` ; `warm_splash` existe, pas encore appelé | `dir-jeu` |
+| Trente premières secondes, en creusant et en mangeant | 5 images de 104 à 212 ms, scripts | cause inconnue ; aucun nœud né, aucun shader compilé | `dir-jeu`, avec la sonde |
+
+Pas mesurés seuls : GI en demi-résolution, animation selon la distance, niveaux de l'interface, cellule, globe.
 
 ## Classement des coûts (22/12/2026, 20 h 44 et 20 h 55, au calme)
 
@@ -172,4 +205,4 @@ Une ligne par lot **commité**. La direction remplit les quatre premières colon
 
 | Sol dessiné en dernier dans la prépasse (`dir-monde`) | `474fd23` → « Ground drawn last » | `ground.gd` : `render_priority = 2` sur les deux matières du sol ; `remains.gd` : 1 sur les roches et les ruines. Le moteur 4.8 trie les objets opaques par priorité avant tout (`sort_key2`, prépasse comprise) : le sol passait en premier, son shader entier (relief, hexagones) était calculé puis recouvert par l'herbe. Il passe maintenant en dernier et la profondeur déjà posée écarte ses pixels cachés. Mêmes surfaces, même profondeur, aucun shader touché : image identique par construction. Captures à temps figé, dix vues, deux lieux : écart moyen 0,09 à 0,31 niveau sur 255, du même ordre que deux passages identiques (`out/essaim/dir-monde/sol-soir/s1-avant` contre `s1-apres`, bruit `s1-avant2` ; planches avant / après / écart ×10 : `optim88/lot8-low_streets-rocher.png`, `lot8-brine-pre.png`). Mesure de la direction, sol seul (pas les roches), carte au calme, quatre points fixes de la rive, variantes alternées dans un même lancement : prépasse 5,89 → 4,45 ms, passes opaque et mouvement inchangées | « élevé », banc de la rive ; passe `prépasse` | | | | |
 | Objets du sol immobiles hors de la passe de mouvement (`dir-monde`) | `5344a5e` → « Ground litter leaves the motion pass » | `prop.gdshader` coupé en trois variantes d'un même corps (`prop_body.gdshaderinc`), choisies dans `undergrowth.gd` : immobile (aucun `TIME` au sommet, aucun `discard`), feuilles mortes (découpe par `ALPHA_SCISSOR` au lieu de `discard`), insectes et plantes qui balancent (inchangés). Règle du moteur (`scene_shader_forward_clustered.cpp`, `is_animated()`) : `TIME` au sommet, ou `discard` avec `TIME` au pixel ou dans `light()`, range l'objet parmi ceux qui bougent et calcule son sommet deux fois. Mêmes pixels : shaders échangés à temps arrêté, écart égal au bruit entre deux images du même shader (1,42 contre 1,43 niveau en vue du sol ; 1,87 contre 1,90 au ras du sol) ; insecte à la même place. Suite en mouvement regardée, FSR 2 actif : aucune traînée. Preuves : `out/essaim/dir-monde/optim88/herbe-mouvement/` (`litiere-paire.png`, `litiere-marche.png`, `insecte-paire.png`) | « élevé » ou au-dessus, toute vue avec de l'herbe rase ou de la litière ; passes « mouvement » et « opaque » | | | | Relevé de `dir-monde`, carte calme, variantes alternées dans la même fenêtre (5 tours) : 24,0 → 23,5 ms en marche, 24,7 → 24,0 ms au ras du sol. À confirmer au banc |
-| Effets d'objectif (`dir-monde`, spec 016) | `42718e6` → « Lens reflections when the sun is in frame » | six commits, un par effet ; clés `dof`, `glow`, `motion_blur`, `flare`, `fringe`, `vignette`, `grain`. **Lot qui coûte** : 1,07 ms (passes) à 1,39 ms (écart apparié, 10 tours) en « élevé » avant la seconde itération, carte occupée par d'autres ; budget 1,5 ms. À remesurer au calme, chaque clé éteinte seule | rive, « élevé », 1080p | | | |
+| Effets d'objectif (`dir-monde`, spec 016) | `42718e6` → « Lens reflections when the sun is in frame » | six commits, un par effet ; clés `dof`, `glow`, `motion_blur`, `flare`, `fringe`, `vignette`, `grain`. **Lot qui coûte** : 1,07 ms (passes) à 1,39 ms (écart apparié, 10 tours) en « élevé » avant la seconde itération, carte occupée par d'autres ; budget 1,5 ms. À remesurer au calme, chaque clé éteinte seule | rive, « élevé », 1080p | 14,82 ms | 15,10 ms | 99e centile 17,9 → 18,2 | gardé : ≈ 0,3 ms au calme, sous le budget ; clés pas mesurées une à une |

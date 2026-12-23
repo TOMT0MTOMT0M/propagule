@@ -15,6 +15,12 @@ Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](sess
 **Fait et prouvé par la ronde `fa45e2d` (5 h 04)**
 - Chauffe `add_tree` et sonde des pics (`c171f9b`, `c65cf04`) ; jeu sans affichage joué pendant les tests Rust (`fa45e2d`).
 
+**Fait et prouvé par la ronde `2811b3a` (6 h 13)**
+- Saut sur une pente (`b49b103`) ; étapes manquantes nommées dans le verdict du parcours (`132611f`) ; faux échec des tests Rust corrigé (`2811b3a`).
+
+**Mesuré au calme (6 h 29 à 6 h 47)**
+- Un quart de temps d'image en moins qu'à `9147162` dans les trois profils ; tableau dans [perf.md](perf.md).
+
 **Non branché**
 - Les cinq clés du squelette : l'éditeur ne les lit pas encore, `price` et `upkeep` n'en tiennent pas compte (`dir-jeu`).
 - Chauffe du premier plouf, de la première image de la rive et de l'Étiage : demandé à `dir-jeu` et `dir-monde` dans leurs tableaux ; relevé dans `out/essaim/dir-technique/chauffe-sorties/pics.md`. `warm_splash` est écrit (`42718e6`), `dir-jeu` ne l'appelle pas encore.
@@ -22,7 +28,7 @@ Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](sess
 **Reste à faire, dans l'ordre**
 1. Ronde en boucle sur HEAD, toute la session : `bash scripts/ronde.sh --suite` en tâche de fond, à relancer à chaque verdict (elle attend un commit qui change le jeu).
 2. Quand les chauffes sont branchées : refaire le relevé des pics (`--perf=`), même étape, cache neuf.
-3. Au premier point d'étape, machine au calme : `PERF_CALM=1 bash scripts/perf-bench.sh <nom>` contre 14,63 ms (« moyen ») et 19,65 ms (« élevé ») ; tableau avant/après dans [perf.md](perf.md) et `docs/ETAT.md`. En profiter pour les gains seuls : GI en demi-résolution, animation selon la distance, interface.
+3. Mesurer seuls : GI en demi-résolution, animation selon la distance, niveaux de l'interface.
 4. Les 20 autres objets non libérés après un parcours complet (le `Node2D` est nommé et confié à `dir-jeu`).
 
 **Non prouvé, à garder en tête**

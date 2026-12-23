@@ -20,7 +20,7 @@ Pas encore là : écran de l'éditeur de créature ([spec 011](specs/011-la-tram
 
 ## Lancer
 
-**Version jouable figée (à part du travail en cours)** : rafraîchie par la ronde de `dir-technique` (`bash scripts/ronde.sh`, environ toutes les heures la nuit du 22 au 23/12) sur chaque état dont la vérification, le contrôle de rive et le parcours automatique du menu à l'aube passent sans ligne d'erreur. Commit figé et heure : `out\jouable\JOUABLE.txt` ; historique des rondes : `out\studio\rondes.log`. Dernier relevé écrit ici : **`a1937e0`, 23/12/2026, 4 h 35** (26 captures dans `out/studio/tour-a1937e0/`). Pour jouer, double-clic sur `T:\propagule\JOUER.cmd`, ou :
+**Version jouable figée (à part du travail en cours)** : rafraîchie par la ronde de `dir-technique` (`bash scripts/ronde.sh`, environ toutes les heures la nuit du 22 au 23/12) sur chaque état dont la vérification, le contrôle de rive et le parcours automatique du menu à l'aube passent sans ligne d'erreur. Commit figé et heure : `out\jouable\JOUABLE.txt` ; historique des rondes : `out\studio\rondes.log`. Dernier relevé écrit ici : **`2811b3a`, 23/12/2026, 6 h 13** (27 captures dans `out/studio/tour-2811b3a/`). Pour jouer, double-clic sur `T:\propagule\JOUER.cmd`, ou :
 
 ```powershell
 T:\propagule\JOUER.cmd
@@ -91,7 +91,7 @@ Chaque point est porté par une direction du studio ; l'avancement est dans son 
 ## Jamais vérifié
 
 - **Le son à l'oreille** : aucune session ne peut écouter ; les sons sont seulement analysés. Extraits dans `out/studio/son/`. Fonctionnement, branchements et limites du son : [son/](son/README.md). Pas encore relié au jeu : le son de la Trame, le frôlement d'herbe haute, le retrait du fond en danger sur la rive.
-- **La performance** : plancher à 30 images/s (33,3 ms) en 1080p depuis la décision 85. Rive mesurée au calme à 19 h 07 sur l'état `10c48f0` ([mesures.md](optimisation/mesures.md)) : profil « moyen » 14,7 ms (68 images/s), profil « élevé » 21,0 ms (48 images/s, pics à 39,5 ms au 99e centile). Non mesuré : cellule, ouverture, globe, chargement de la rive.
+- **La performance dans le vrai jeu** : le banc de la rive est mesuré au calme (23/12, 6 h 29, `2811b3a`) : « moyen » 11,1 ms (90 images/s), « élevé » 15,1 ms (66), « ultra » 22,2 ms (45), soit un quart de moins que la veille ; le vrai jeu en « élevé » tourne à 55 images/s de jour et 44 à 50 la nuit, sur un seul passage, avec des à-coups de 100 à 340 ms ([perf.md](studio/perf.md)). Non mesurés : cellule, ouverture, globe.
 - **La manette**, dans aucun écran.
 - Ce que Tom n'a pas signalé n'est pas pour autant essayé : on ne sait pas jusqu'où son essai est allé (vol, plongée, nuit entière, portée).
 - **La durée réelle** d'une phase cellule et d'une journée, et la difficulté : toutes les valeurs de jeu sont provisoires.

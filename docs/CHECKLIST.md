@@ -675,7 +675,7 @@ Décision de Tom : après l'intégration complète. Hors des comptes « à faire
 | ⬜ | 2.5 | 1 BC7 et couverture alpha dans les mips | `gpu_bake.gd` : `generate_mipmaps` sans `compress` |
 | 🟧 | 4.4 | Niveaux d'animation selon la distance | corps lointains allégés et corps hors champ sautés (`d72084e`, `c6c61d3`) ; non mesuré en jeu |
 | 🟧 | spec 003 | Coût sous 1 ms à chaque niveau | niveaux allégé et minimal non mesurés |
-| 🟧 | déc. 11, déc. 85 | Photoréaliste à 30 images/s au moins (33,3 ms ; 60 n'est plus un critère de refus) | mesurée le 22/12 à 19 h 07 (`10c48f0`) : « moyen » 14,7 ms, « élevé » 21,0 ms ; 28 ms au parcours en « ultra », réglage de Tom ; pas de mesure au calme depuis la nuit (`optimisation/mesures.md`) |
+| 🟧 | déc. 11, déc. 85 | Photoréaliste à 30 images/s au moins (33,3 ms ; 60 n'est plus un critère de refus) | mesurée le 22/12 à 19 h 07 (`10c48f0`) : « moyen » 14,7 ms, « élevé » 21,0 ms ; 28 ms au parcours en « ultra », réglage de Tom ; au calme le 23/12 à 6 h 29 (`2811b3a`), banc de la rive : 11,1, 15,1 et 22,2 ms en « ultra » (5 images sur 453 au-dessus de 33,3) ; vrai jeu en « élevé » : 18 à 23 ms, à-coups de 100 à 340 ms (`studio/perf.md`) |
 
 ---
 
@@ -726,7 +726,7 @@ Source : `docs/propositions/retours-tom-2212-soir.md`. Une ligne par retour.
 | ✅ | Écrire la console dans un fichier | `JOUER.cmd` écrit `out/console/` (`9faee4c`) |
 | ⬜ | Sauvegarde de la rive écrite très souvent | cause trouvée (`game/save_file.gd` récrit un contenu identique) ; rien de corrigé |
 | 🟧 | Objets non libérés à la fermeture | `bake/video.gd` corrigé ; un `Node2D` orphelin reste à nommer |
-| 🟧 | D'abord finir la passe d'optimisation | lots de nuit commités ou retirés ; mesure finale au calme pas faite |
+| 🟧 | D'abord finir la passe d'optimisation | lots de nuit commités ou retirés ; mesure finale au calme faite le 23/12 à 6 h 29 : un quart de temps d'image en moins (`studio/perf.md`) ; restent les à-coups de script et de shader |
 
 ---
 
