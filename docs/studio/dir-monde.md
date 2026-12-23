@@ -6,6 +6,13 @@ Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, fin du s
 
 ## État
 
+**Reprise après le redémarrage du PC de 1 h 55 (écrit à 2 h 10) : les trois agents `render-dev` sont relancés sur leurs transcripts.** Rien de perdu : les fichiers non commités de l'arbre commun sont entiers (shaders refaits en corps partagé + variantes, pas tronqués).
+- Lot en attente de preuve, agent « sol » : ordre de dessin du sol (`ground.gd` `render_priority = 2`, `remains.gd` `= 1`).
+- Lots en attente de preuve, agent « herbe » : A) litière hors de la passe de mouvement (`prop.gdshader` → `prop_body.gdshaderinc` + `prop_leaf`, `prop_live`, `undergrowth.gd`) ; B) vent par paramètre global `wx_time` (`grass_body.gdshaderinc`, `grass_far`, `grass_shade`, `weather/globals.gd`) — l'attribution des variantes aux familles se fait dans `cover.gd` (`dir-jeu`) : à demander avec le code exact une fois le rapport rendu.
+- Agent « objectif » : rien dans l'arbre commun ; essais dans `out/essaim/dir-monde/objectif/` (`tout3` jugé trop dosé par le producteur) ; `tout4` attendu, à faire juger par le `juge` AVANT commit.
+- Collisions : règle et décision 91 commitées (`7a998ce`) ; `godot/landscape/obstacles.gd` non commencé. Ensuite : semis des petits objets de `godot/props/`.
+- Règle machine : une seule fenêtre 1080p à la fois (`mkdir out/studio/window.lock`), preuve = `verify-commit.sh` + paire regardée.
+
 **Nuit du 23/12, 1 h 30 : trois agents `render-dev` (Opus) en cours, une session neuve attend leurs rapports ou reprend d'ici.** Plan : `docs/studio/nuit-2212.md` (preuve d'un lot = `scripts/verify-commit.sh` + capture regardée ; parcours complet à la ronde de `dir-technique`).
 - Agent « herbe » : sortir l'herbe de la passe de mouvement (4,95 ms) sans perdre le vent ni créer de traînées ; n'écrit pas dans `cover.gd`.
 - Agent « sol » : double calcul par pixel de `terrain.gdshader` (prépasse 2,7 ms + couleur 2,5 ms), mesure par variantes puis lots.
