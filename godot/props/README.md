@@ -28,12 +28,14 @@ Construit trois graines, affiche sommets, triangles et taille, écrit `out/props
 
 Ces objets ne sont pas encore semés dans le monde. `dir-monde` les place (semis, collisions, distances d'affichage, coût mesuré) après la passe d'optimisation.
 
-## État au 23 décembre (vingt objets faits par des agents Haiku, triés par le producteur sur image)
+## État au 23 décembre (vingt-sept objets gardés, un à refaire)
 
-Gardés, reconnaissables à l'image (`out/props/planche-1.png`, `planche-2.png`) : `champignons`, `cone_conifere`, `coquille_spirale`, `coussin_fleuri`, `crosses_fougere`, `fourmiliere`, `galets_stries`, `lichen_buisson`, `nid`, `os_blanchis`, `plume`, `branche_morte`, `souche`, `terrier`, `coquillages`, `bois_flotte`, `beton_arme`, `tole_rouillee`, `glace_echouee`, `verre_poli`. Tous restent simples : formes lisses, peu de grain. À reprendre par `dir-monde` au moment de les semer (matière, détail, niveaux de détail).
+Les vingt premiers viennent d'agents Haiku, triés par le producteur sur image ; six ont été refaits ensuite.
+
+Gardés, reconnaissables à l’image (`out/props/planche-1.png`, `planche-2.png`, `planche-refaits.png`) : `champignons`, `cone_conifere`, `coquille_spirale`, `coussin_fleuri`, `crosses_fougere`, `fourmiliere`, `galets_stries`, `lichen_buisson`, `nid`, `os_blanchis`, `plume`, `branche_morte`, `souche`, `terrier`, `coquillages`, `bois_flotte`, `beton_arme`, `tole_rouillee`, `glace_echouee`, `verre_poli`. Tous restent simples : formes lisses, peu de grain. À reprendre par `dir-monde` au moment de les semer (matière, détail, niveaux de détail).
 
 Des vingt premiers, plus aucun n'est à refaire.
 
-Nouveaux le 23 décembre (sept gardés sur un lot de huit) : `carapace_insecte`, `mousse_coussin`, `oeuf_eclos`, `racine_affleurante`, `flaque_gelee`, `brique_erodee`, `tas_feuilles_mortes`.
+Nouveaux le 23 décembre (sept gardés sur un lot de huit) : `carapace_insecte`, `mousse_coussin`, `oeuf_eclos`, `racine_affleurante`, `flaque_gelee`, `brique_erodee`, `tas_feuilles_mortes` (image : `out/props/planche-file3.png`, avec les couleurs corrigées de la tôle et du béton).
 
 À refaire : `a_refaire/pelote_rejection` (23 décembre). Les os se voient, mais le crâne posé entier sur la boule de poils la fait lire comme un petit animal mort plutôt que comme une pelote : enfouir le crâne et les os dans le feutre, casser la silhouette.

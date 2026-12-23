@@ -1,6 +1,6 @@
 # Le son de PROPAGULE : vue d'ensemble
 
-Mis à jour le 22/12/2026.
+Mis à jour le 23/12/2026.
 
 Tout le son du jeu (musique, ambiance, voix, gestes, menus) est **calculé par le code** : aucun enregistrement, aucun échantillon. Tout vit dans `godot/audio/`.
 
@@ -41,6 +41,8 @@ Les voix des créatures et la Trame n'ont pas de cache sur disque.
 | `sound_bank.gd` | banque de la cellule |
 | `ambience/world_ambience.gd` et `.tscn` | nœud de la rive : vent, pluie, rivière, pas, faune, gestes |
 | `ambience/ambience_voices.gd` | recettes de la rive et de l'ouverture |
+| `ambience/motion_voices.gd` | recettes du déterrage, des petites bêtes et du frottement |
+| `ambience/wake_sound.gd` | nœud du sillage de la sortie de l'eau |
 | `ambience/ambience_bank.gd` | banque d'ambiance |
 | `ambience/ambience_mix.gd` | petits outils communs (bus, boucle, coup unique, fondu) |
 | `ambience/opening_soundtrack.gd` | bande son de l'ouverture, calée sur son horloge |
@@ -58,7 +60,7 @@ Les voix des créatures et la Trame n'ont pas de cache sur disque.
 | `trame/trame_sound.gd` | nœud du son de la Trame |
 | `trame/trame_mix.gd` | règles : quel son, à quel niveau |
 | `trame/trame_voices.gd` | recettes de la Trame |
-| `audio_proof.gd`, `audio_bench.gd`, `mix_proof.gd`, `ambience/ambience_proof.gd`, `voice/voice_proof.gd`, `trame/trame_proof.gd`, `music/render.gd` | exports et essais, pas utilisés en jeu |
+| `audio_proof.gd`, `audio_bench.gd`, `mix_proof.gd`, `ambience/ambience_proof.gd`, `ambience/steps_proof.gd`, `ambience/life_proof.gd`, `ambience/feed_proof.gd`, `ambience/wake_proof.gd`, `ambience/moves_proof.gd`, `voice/voice_proof.gd`, `trame/trame_proof.gd`, `music/render.gd` | exports et essais, pas utilisés en jeu |
 
 Un autre son existe hors de ce dossier : `godot/game/ebb_sound.gd` (sortie de l'eau), tenu par la direction jeu.
 
@@ -66,4 +68,4 @@ Un autre son existe hors de ce dossier : `godot/game/ebb_sound.gd` (sortie de l'
 
 Sobre, peu de couches, du silence, des matières plutôt que des nappes. Aucune mélodie ni échantillon d'une œuvre existante.
 
-Le 22/12/2026, des **corrections de timbre sont en cours** (lots 12A et 12B du [tableau son](../studio/dir-son.md)) : ces pages décrivent le code de travail non commité à ce moment. Les noms et signatures publics ne changent pas ; les timbres, les mesures et les extraits peuvent avoir changé. Une analyse du signal avait rendu un verdict « à reprendre » (détail dans le tableau).
+État du code, des preuves et de ce qui reste à brancher : [tableau son](../studio/dir-son.md), section « Reprise à neuf ».

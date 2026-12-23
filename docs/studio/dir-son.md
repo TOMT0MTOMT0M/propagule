@@ -6,6 +6,44 @@ Périmètre d'écriture : `godot/audio/**` et ce fichier. Tenu à jour à chaque
 
 Ligne de goût (Tom a jugé la première version « slop ») : sobre, peu de couches, du silence, des matières plutôt que des nappes, rien de démonstratif. Références : `docs/references/musique.md`, `son-anti-generique.md`, `voix-creatures.md`. Jeu original : aucune mélodie ni échantillon d'une œuvre existante, tout est synthétisé dans le projet.
 
+## Reprise à neuf (23/12/2026, 3 h) : lire ceci d'abord, le reste est l'historique
+
+**Rien ne tourne, rien de non commité côté son. Aucun son n'a jamais été écouté : tout est mesuré.**
+
+### Fait et prouvé
+`verify-commit.sh` PASS sur `e1124f4` (2 h 43), qui couvre tous les lots ci-dessous. Cela prouve que le jeu charge et tourne sans erreur, pas que les sons sont bons.
+- Coût du son : 0,10 à 0,14 ms par image sur la rive, 0,04 à 0,05 dans la cellule ; rien à optimiser (`c6aa683`, banc `godot/audio/audio_bench.gd`).
+- Garde-fous des pas et gestes (`27f13fd`) ; six sols dont les galets (`5e1fa0e`).
+- Vie sonore de fond (`eba6197`, niveau `88d9142`) : active en jeu, sans rien à brancher.
+- Objets 3D : treize nouveaux ou refaits, gardés après examen de l'image, plus les couleurs de la tôle et du béton (`38b813e`) ; liste dans `godot/props/README.md`.
+
+### Fait, prouvé sans erreur, mais PAS ENTENDU EN JEU (à brancher par d'autres)
+- Manger et boire en gestes (`1013d06`) : attend les instants d'animation de `dir-creatures`.
+- Sillage de la sortie de l'eau (`42f0d3b`), déterrage (`9c77966`), petites bêtes (`8dd11ad`), frottement et choc (`b32a982`) : points de branchement dans `docs/studio/dir-jeu.md`, sections « Sons prêts à brancher ».
+- Pas sur galets : attend que `landscape/trail.gd` `matter_on` rende `&"galets"` (tableau de `dir-monde`).
+- Point de pose passé à `footstep` (`at`), qui rend muette une patte qui tressaute : pas encore passé par `shore_stage.gd` `_on_step`. Moins pressant depuis `4c4f186` (`dir-creatures` : un son seulement pour un vrai pas).
+
+### Fait, non prouvé
+- Le reproche de Tom (« très aigus et saturés ») : aigus plafonnés et mesurés, mais aucune saturation n'avait été retrouvée dans les pas seuls. Seul son prochain essai dira si c'est réglé.
+- Marge de niveau contre le vent pour le sillage et les gestes de manger et boire : jugée faible, jamais mesurée dans le mélange complet.
+
+### Reste à faire
+1. Faire écouter Tom, puis corriger. Doutes : déterrage et frottement trop sourds, pierre et métal presque pareils, couinement d'une petite bête sur quatre.
+2. Refaire `godot/props/a_refaire/pelote_rejection.gd` (se lit comme un animal mort).
+3. Refaire les extraits 14 et 30, dépassés.
+4. Nommer le `Node2D` orphelin à la fermeture (méthode dans `docs/studio/dir-jeu.md`).
+
+### Extraits et images
+- À écouter, dans `out/studio/son/` : `31-manger-boire.mp3`, `32-sillage.mp3`, `33-deterrer.mp3`, `34-petites-betes.mp3`, `35-frottement.mp3` ; plus anciens : liste dans `docs/son/rendre-et-mesurer.md`.
+- Images : `out/props/planche-refaits.png` (six objets refaits, avant correction des couleurs de la tôle et du béton), `out/props/planche-file3.png` (couleurs corrigées et huit objets, dont la pelote écartée).
+
+### Leçons de la nuit
+1. Perdu du temps : preuves lancées pendant que douze Godot tournaient (deux parcours, trois vérifications sans verdict utile). Une file unique de preuves, machine au calme, vaut mieux que chacun la sienne.
+2. Perdu du temps : sons livrés sans personne pour les brancher ; cinq lots restent muets. Règle proposée : ne commander un son qu'avec son branchement dans le même lot, par la direction qui tient l'appelant.
+3. Bien marché : un seul agent avec un brief complet (cibles chiffrées, fichiers permis, rapport court), puis contrôle par la direction ; la planche-contact montre dix objets en une image.
+4. À changer dans les scripts : `steps_measure.py` et `export_sols.gd` vivent dans `out/`, hors du dépôt ; les ranger dans `scripts/` et `godot/audio/`, et mesurer toujours les recettes hors ligne.
+5. À changer dans les règles : rien ne remplace l'oreille de Tom. Prévoir cinq minutes d'écoute avant de commander d'autres sons ; et l'attribution des commits doit suivre le modèle qui a travaillé, la charte impose un nom fixe.
+
 ## État au 22 décembre 2026 (lecture du code, rien lancé)
 
 - `sound_director.gd` (cellule), `ambience/world_ambience.gd` (rive : vent, rivière, pluie, tonnerre, faune, pas), `voice/` (voix source-filtre), `music/` (motif ré mi si la, `conductor.gd` ajouté par `game/game.gd:98`).

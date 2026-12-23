@@ -19,6 +19,10 @@ Aucune session ne peut écouter. On écrit donc le son dans un fichier, puis on 
 | Musique | `godot --headless --path godot --script res://audio/music/render.gd -- --out=<dossier>` | le dossier (sinon `user://musique`) |
 | Trame | `godot --headless --path godot --script res://audio/trame/trame_proof.gd -- --out=<dossier>` | le dossier (sinon `out/studio/son/wav/`) |
 | Mélange complet | `godot --headless --path godot -s res://audio/mix_proof.gd -- --out=<dossier> [--only=a,b]` | le dossier (sinon `user://mix`) |
+| Pas : garde-fous et six sols | `godot --headless --path godot -s res://audio/ambience/steps_proof.gd -- --out=<dossier> [--spots ou --keyed]` | le dossier |
+| Vie de fond ; manger et boire ; sillage ; déterrer, détaler, frotter | même commande avec `life_proof.gd`, `feed_proof.gd`, `wake_proof.gd` ou `moves_proof.gd` | le dossier |
+
+Ces preuves font deux choses : elles exportent des recettes hors ligne et enregistrent des scènes en temps réel. **Seules les recettes exportées servent de mesure** : une scène enregistrée pendant que la machine est chargée décroche et ajoute de faux aigus (constaté le 23/12, 5 à 12 % d'énergie au-dessus de 8 kHz absente des recettes). `steps_proof.gd` n'enregistre que des scènes.
 
 `audio_proof.gd` dit que, pour des scènes calées au son près, il faut ajouter `--write-movie <tmp.avi> --fixed-fps 60` avant le `--`. Les commandes `--headless` des scènes `.tscn` n'ont pas été relancées pour cette page.
 
@@ -97,8 +101,11 @@ Ce sont des valeurs qui ont été **rejetées**, pas des seuils officiels : aucu
 | 21, 22, 23 | faune : appels ; soir puis nuit au niveau du jeu (très bas, -30 LUFS) ; annonces |
 | 24, 25, 26 | cellule : détails ; calme et énergie ; poursuite |
 | 27, 28 | musique : signatures ; sous la pluie |
+| 29 | Trame : construction sur la vraie animation |
+| 30, 31, 32 | vie sonore de fond ; manger et boire ; sillage (gain d'écoute de +16 à +18 dB) |
+| 33, 34, 35 | déterrer ; petites bêtes ; frottement et chocs (gain 0) |
 
-Les corrections en cours au 22/12/2026 peuvent rendre certains extraits dépassés : regarder leur date.
+Dépassés : 14 (pas d'avant les garde-fous et sans les galets) et 30 (niveau remonté de 8 dB depuis). Pour les autres, regarder leur date.
 
 ## Ce que la mesure ne peut pas dire
 
