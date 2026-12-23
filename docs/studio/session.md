@@ -96,3 +96,21 @@ Premier lot, avant toute ligne de code (règle du dépôt : une spec, et un ADR 
 Ensuite, lots courts, un critère visible chacun, une ronde entre deux.
 
 **Confirmé par Tom (23/12, 14 h) :** on écrit notre propre système de génération procédurale du terrain, on y rebranche tout ce qui est déjà fait (textures, herbe, détails, eau, météo, gîtes, petits objets), et on refait toute la carte. Rien d'acquis n'est jeté sans raison écrite ; le tableau « gardé, adapté, jeté » de l'ADR 0005 fait foi.
+
+## Arrêt pour quota, 23/12 vers 15 h 30 (producteur)
+
+Quota de la semaine à 97 % ; retour à zéro le 24/12 à 18 h. Tout est commité, chaque direction a sa section « Reprise à neuf ». Version jouable : `a1b0ad8` (ronde 15 h 27, 27 captures), ruban compris derrière `--world=open` ; la ronde ne joue pas cette option. Une dernière ronde sur `b1938f7` tournait à l'arrêt : vérifier à la reprise qu'elle n'a laissé ni fenêtre ni verrou. `dir-son` est vidée ; les quatre autres sont à vider avant d'être relancées.
+
+Règles de Tom ajoutées ce jour : créatures entièrement tirées par la graine, rien d'écrit à l'avance, phase cellule comprise (décision 115, spec 021) ; le corps s'adapte au biome (décision 112) ; les espèces de l'eau entrent dans le projet (décision 113) ; continents fixes, relief de détail tiré (spec 017) ; pentes : décision 116.
+
+Reprise, un lot par direction, dans cet ordre :
+
+| Direction | Première étape | Avis du producteur à tenir |
+|---|---|---|
+| `dir-monde` | seuils de la décision 116, puis les quatre retouches de la carte | côtes en marches d'escalier, relief trop doux, deux graines trop proches, largeur des biomes et `red_pit` en maquis ; lot 3 fermé d'ici là |
+| `dir-technique` | course de 4 km au calme, alléger la pose des morceaux (plus de 2 ms), puis satellite sur `PlanetMap` ; coût du sol `2abc0b0` sur cinq vues | brancher la vraie carte dans le ruban dès les retouches faites |
+| `dir-jeu` | faune tirée sur la vraie carte, dix graines, tableau pour Tom ; puis cellules tirées (spec 021) | le tableau `out/studio/faune-deux-parties.md` repose sur une carte inventée : ne pas le montrer |
+| `dir-creatures` | la taille et la carrure suivent le niveau (une bête plus forte domine à l'image), plans de corps plus variés, lisibilité à 15 m ; puis yeux, bêtes 5 et 12, légendes, `juge` | planches `out/essaim/dir-creatures/especes-1/` |
+| `dir-son` | relever le plancher du maquis avec `dir-monde`, silhouettes lointaines (épicéas en bâtonnets, relais à 82 m), `juge`, coût « ultra » et 1 km² | versants trop uniformes : la densité doit venir de la carte |
+
+Restes de la passe textures : coût du sol après repli non mesuré ; `low_streets` et « ultra » non regardés ; feuillage corrigé vu de jour sur un seul lieu.
