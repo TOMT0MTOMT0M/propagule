@@ -6,8 +6,8 @@
 
 **1. Le ruban** ([spec 020](../specs/020-ruban.md), feu vert donné)
 - Fait : Rust et pont, dans l'arbre principal (`654402a`), 8 tests `planet` verts. Page : [sol-du-monde.md](../systemes/sol-du-monde.md).
-- En cours : scène Godot écrite, **jamais affichée**, commit `29fd6d5` (WIP) dans `out/essaim/dir-technique/ruines/tree`, pas dans l'arbre principal. `headless-check` PASS. État et commandes : `out/essaim/dir-technique/ruban-rendu/ETAT.md`.
-- Prochaine étape : la scène avec la vraie DLL, une image regardée, puis collision, recentrage et pilote de 4 km. Je mesure au calme à la fin ; le `juge` voit le relief avec le vrai shader.
+- Fait : scène Godot dans l'arbre principal, derrière `--world=open`. Course de 2 km sans trou, passage est-ouest et un recentrage compris ; hauteurs à 0,51 mm. **Verdict du pilote : FAIL sur la fluidité** (378 images de plus de 33,3 ms sur 7 033), carte graphique à 98 %, d'autres jeux ouverts. Images : `out/essaim/dir-technique/ruban-rendu/c2-serie.jpg`.
+- Prochaine étape : pilote de 4 km au calme, deux recentrages (`--ribbon=run`), puis la pose des morceaux, au-dessus de 2 ms par image (`poll` 4,2, dalle 3,9, affichage 3,8, recentrage 6,7 ms au pire). Ensuite `juge` sur le relief : plaine trop uniforme, vert trop vif. Puis `BodyRig.shift` dans le pont, et la carte `71aaa5a` à la place de `DraftRelief`.
 
 **2. Le satellite** ([page](../technique/satellite.md))
 - Fait : conception. `dir-monde` a répondu aux trois questions (spec 017, `8e8a93e` : `world_from_globe`, `globe_from_world`, tableaux 1 344 × 672).
@@ -16,7 +16,7 @@
 
 **3. ADR 0006, grottes locales** : rien de commencé. Premier pas : l'essai de la boîte fermée, avant tout code de grotte. ADR 0005 et 0006 attendent l'accord de Tom.
 
-**4. Coût du sol** : version de repli commitée (`59994ee`, uniforme `rich_ground`, faux en « élevé »), pas mesurée. Risque : c'est encore un `if` sur un uniforme, red_pit peut continuer à payer la croûte. Mesure finale à faire sur cinq vues (white_lagoon et red_pit à 2 et 20 m, low_streets à 2 m) contre le parent de `9f08909`. Contrôle : un shader contre lui-même donne −0,02 ms, l'outil est juste. **Trouvé : le bloc de la croûte de sel coûte +0,77 ms à red_pit, qui n'a pas de sel**, et +0,97 à white_lagoon (20 m). Un `if` sur un uniforme ne suffit pas : à sortir par `#ifdef`, variante pour les deux lieux salés seulement. Lecture des taches dans `dice` : à garder (0,6 ms de gain). Grain fin de près (red_pit, 2 m) : 0,90 ms, marge possible.
+**4. Coût du sol** : version finale commitée (`2abc0b0`, croûte compilée pour les deux lieux salés seulement), pas mesurée. Échanger `terrain_salt.gdshader` à white_lagoon, `terrain.gdshader` à red_pit et low_streets ; le corps est dans `terrain_body.gdshaderinc`. Mesure finale à faire sur cinq vues (white_lagoon et red_pit à 2 et 20 m, low_streets à 2 m) contre le parent de `9f08909`. Contrôle : un shader contre lui-même donne −0,02 ms, l'outil est juste. **Trouvé : le bloc de la croûte de sel coûte +0,77 ms à red_pit, qui n'a pas de sel**, et +0,97 à white_lagoon (20 m). Un `if` sur un uniforme ne suffit pas : à sortir par `#ifdef`, variante pour les deux lieux salés seulement. Lecture des taches dans `dice` : à garder (0,6 ms de gain). Grain fin de près (red_pit, 2 m) : 0,90 ms, marge possible.
 
 **Passe « textures » (demande de Tom, 23/12) : lots posés, reste ci-dessous.**
 
@@ -29,7 +29,7 @@
 - Peaux et ailes (`9cd8460`) : +0,04 ms, un corps à 3 m. Neige sur les plantes basses (`2685bdb`) : +0,25 ms (low_streets, 2 m). Pas mesurés : baies et lichens (`688f835`, la forme a changé), eau de l'éditeur (`b088603`).
 - **Lot 3 du sol : allégé (`d5c63de`), encore au-dessus de 0,3 ms.** Contre le sol d'avant le lot 3 : white_lagoon +0,16 ms à 2 m (dispersé, +0,10 à +0,39) et +0,64 à 20 m ; red_pit +0,71 et +0,70 ; low_streets +0,43 à 2 m. À red_pit 20 m, `d5c63de` contre `9f08909` : non tranché, quatre passages donnent +0,15, +0,54, +0,55 et +0,13 ms, trois sur quatre dispersés. `dir-monde` prépare des variantes, un bloc retiré dans chacune ; je les mesure à red_pit et white_lagoon, 20 m, puis cinq vues sur la version finale.
 - Ronde `a502417` (13 h 58) : vérification échouée, `cell_proof.gd` trop long (`51d1c13`), corrigé par `dir-jeu` (`9a214a8`) ; **ronde `9a214a8` (14 h 11) : tout passe, 26 captures sur 26**, version jouable figée là. Première ronde à voir ruines, gîtes, peaux, lot 3 du sol et sol de l'éditeur.
-- **Ronde `d5c63de` (14 h 27) : tout passe, 27 captures**, version jouable figée là.
+- **Rondes `d5c63de` (14 h 27), `bf3906d` (14 h 51), `8d6f17a` (15 h 02), `393c400` (15 h 15) : tout passe.**
 - Béton et rouille des ruines : page [matieres-des-ruines-et-gites.md](../systemes/matieres-des-ruines-et-gites.md). `juge` 6,5, à garder. Rive 20 s : PASS. Reste : épaisseur des cassures (forme, `remains.gd`).
 - Gîtes : terre (`juge` 6) et tôle rouillée posées. **Non fini : glace (4,5) et sel (4)**, détail dans la même page.
 - ADR 0005 (monde continu) et 0006 (grottes locales) : proposés (`78656c7`, `0efb5cb`).

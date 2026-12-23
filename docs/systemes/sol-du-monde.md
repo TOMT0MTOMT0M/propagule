@@ -1,6 +1,6 @@
 # Le sol du monde ouvert
 
-Moitié Rust du « ruban » ([spec 020](../specs/020-ruban.md), [ADR 0005](../adr/0005-monde-continu.md)). **Rien ne l'appelle encore dans le jeu** : la scène Godot est en cours.
+Le « ruban » : un sol nu et continu sur lequel on court sans arrêt ([spec 020](../specs/020-ruban.md), [ADR 0005](../adr/0005-monde-continu.md)). Lancé par `--world=open`. Sans l'argument, le jeu actuel ne change pas.
 
 ## Ce qu'il fait
 
@@ -9,10 +9,17 @@ Moitié Rust du « ruban » ([spec 020](../specs/020-ruban.md), [ADR 0005](../ad
 - Le relief large est provisoire (`DraftRelief`) : il change avec la graine et sera remplacé par la carte de la [spec 017](../specs/017-monde-ouvert.md).
 - `WorldGround` (`crates/godot_bridge/src/world_ground.rs`) sert les morceaux à Godot : une file à rangs, quatre fils au plus, arrêtés et attendus quand l'objet est libéré. Le contrat est dans la spec 020.
 
+- `godot/world/` l'affiche : `open_ground` (anneaux fin et moyen, trois finesses de maillage, collision en dalles de 48 m), `open_land` (le décor de la rive sans eau ni plantes), `rebase` (origine décalée de 1 536 m), `ribbon_pilot` (preuve).
+- Le shader est celui du jeu : `open_shader` le réécrit au chargement pour que chaque motif se répète tous les 1 536 m. Une forme qu'il ne sait pas réécrire est signalée par `OPEN SHADER: …` : **à vérifier après chaque changement de `terrain_body.gdshaderinc`**.
+
 ## Lancer et vérifier
 
 | Besoin | Commande |
 |---|---|
+| Se promener | `godot --path godot -- --world=open` |
+| Hauteurs : carte, collision et Rust en 10 000 points | ajouter `--ribbon=check` |
+| Images en marche et autour d'un recentrage | `--ribbon=shots --ribbon-out=<dossier>` |
+| Course droite, durée de chaque image, trous | `--ribbon=run --ribbon-length=<mètres> --ribbon-out=<dossier>` |
 | Tests | `cargo test -p core_sim planet` |
 | Images ombrées du relief, sans Godot | `cargo run --release -p core_sim --example ground_view` |
 
@@ -31,11 +38,17 @@ Brancher la vraie carte : `Ground::draft`, et le type `Ground<DraftRelief>` dans
 Machine chargée, en release, un fil, à confirmer au calme :
 - morceau fin : 0,15 s en médiane, 0,48 s au pire en montagne (seuil 1 s) ; morceau moyen : 0,27 s ;
 - `poll(1)` : 0,9 ms si Godot relâche `map_a` et `map_b` dès la pose, 1,9 ms sinon ; pointes de 3 à 70 ms vues sous forte charge ;
-- 10 000 points, carte contre `height_mm` : 0,5 mm d'écart au plus.
+- 10 000 points : 0,50 mm d'écart au plus entre la carte et `height_mm`, 0,51 mm avec le rayon physique.
+- Course de 2 000 m à 6,6 puis 20 m/s (15 h 05, carte graphique à 98 %, d'autres jeux tournaient), un recentrage et le passage est-ouest : aucun trou, aucune dalle de collision manquante, aucun morceau proche en retard ; 91 images avec un morceau de l'anneau moyen en retard. Verdict du pilote : **FAIL** sur les images longues, 378 au-dessus de 33,3 ms sur 7 033, 116,6 au pire. À refaire au calme.
+- Pose au pire : `poll` 4,2 ms, dalle 3,9 ms, affichage 3,8 ms, recentrage 6,7 ms. Le budget de 2 ms par image n'est pas tenu dans ces conditions.
+- Images juste avant et juste après un recentrage : écart au sol 1,92 (sur 255), contre 1,96 entre deux images sans recentrage.
 
 ## Limites
 
-- Aspect jugé sur images ombrées seulement, jamais avec le vrai shader ni par le `juge`. Faibles : plaine trop sage, ravines « en plume », plateaux du massif trop lisses.
+- Aspect pas encore vu par le `juge`. Faibles : plaine trop uniforme, vert du sol trop vif, horizon vide (pas d'anneau lointain) ; au massif, vu en images ombrées seulement, ravines « en plume » et plateaux trop lisses.
+- Le squelette du corps se calcule en GDScript : `BodyRig` ne sait pas changer d'origine, il faudrait un `BodyRig.shift`.
+- Lieu fixé à `low_streets` ; ronds de pluie et croûte de sel ne sont pas périodiques.
+- Beaucoup de fuites à la fermeture (1 560 objets), pas cherchées.
 - Pas d'eau : sous 0, le fond de la mer est à sec.
 - Humidité, roche, occlusion et taches reprennent les formules de `glsl_terrain.gd` ; leurs valeurs n'ont pas été comparées à celles du jeu actuel.
-- Pas prouvé : rayon physique, recentrage, pilote de 4 km.
+- Pas prouvé : course de 4 km avec deux recentrages, images par seconde au calme, absence d'éclair sur un film.
