@@ -6,7 +6,7 @@
 
 **1. Le ruban** ([spec 020](../specs/020-ruban.md), feu vert donné)
 - Fait : Rust et pont, dans l'arbre principal (`654402a`), 8 tests `planet` verts. Page : [sol-du-monde.md](../systemes/sol-du-monde.md).
-- En cours : scène Godot (`--world=open`, `godot/world/`), dans `out/essaim/dir-technique/ruines/tree`. État dans `ruban-rendu/ETAT.md` s'il existe, sinon `git status` de cet arbre.
+- En cours : scène Godot écrite, **jamais affichée**, commit `29fd6d5` (WIP) dans `out/essaim/dir-technique/ruines/tree`, pas dans l'arbre principal. `headless-check` PASS. État et commandes : `out/essaim/dir-technique/ruban-rendu/ETAT.md`.
 - Prochaine étape : la scène avec la vraie DLL, une image regardée, puis collision, recentrage et pilote de 4 km. Je mesure au calme à la fin ; le `juge` voit le relief avec le vrai shader.
 
 **2. Le satellite** ([page](../technique/satellite.md))
@@ -26,7 +26,7 @@
 - **Ronde `82de524` (13 h 42) : tout passe, 26 captures sur 26**, chasseuse et charge comprises, plus aucune ligne « never freed ». Version jouable figée là.
 - Coûts en « élevé », mesure appariée : `5786bd0` +0,02 ms (20 m) et +0,06 (2 m) ; `a048997` +0,13 (2 m) ; `51d1c13` +0,13 (shaders seuls) ; **`9790fbe` +0,39, au-dessus du seuil**, noté chez `dir-jeu`.
 - Peaux et ailes (`9cd8460`) : +0,04 ms, un corps à 3 m. Neige sur les plantes basses (`2685bdb`) : +0,25 ms (low_streets, 2 m). Pas mesurés : baies et lichens (`688f835`, la forme a changé), eau de l'éditeur (`b088603`).
-- **Lot 3 du sol : allégé (`d5c63de`), encore au-dessus de 0,3 ms.** Contre le sol d'avant le lot 3 : white_lagoon +0,16 ms à 2 m (dispersé, +0,10 à +0,39) et +0,64 à 20 m ; red_pit +0,71 et +0,70 ; low_streets +0,43 à 2 m. À red_pit 20 m, `d5c63de` coûte environ 0,5 ms de plus que `9f08909` (comparaison directe). `dir-monde` prépare des variantes, un bloc retiré dans chacune ; je les mesure à red_pit et white_lagoon, 20 m, puis cinq vues sur la version finale.
+- **Lot 3 du sol : allégé (`d5c63de`), encore au-dessus de 0,3 ms.** Contre le sol d'avant le lot 3 : white_lagoon +0,16 ms à 2 m (dispersé, +0,10 à +0,39) et +0,64 à 20 m ; red_pit +0,71 et +0,70 ; low_streets +0,43 à 2 m. À red_pit 20 m, `d5c63de` contre `9f08909` : non tranché, quatre passages donnent +0,15, +0,54, +0,55 et +0,13 ms, trois sur quatre dispersés. `dir-monde` prépare des variantes, un bloc retiré dans chacune ; je les mesure à red_pit et white_lagoon, 20 m, puis cinq vues sur la version finale.
 - Ronde `a502417` (13 h 58) : vérification échouée, `cell_proof.gd` trop long (`51d1c13`), corrigé par `dir-jeu` (`9a214a8`) ; **ronde `9a214a8` (14 h 11) : tout passe, 26 captures sur 26**, version jouable figée là. Première ronde à voir ruines, gîtes, peaux, lot 3 du sol et sol de l'éditeur.
 - **Ronde `d5c63de` (14 h 27) : tout passe, 27 captures**, version jouable figée là.
 - Béton et rouille des ruines : page [matieres-des-ruines-et-gites.md](../systemes/matieres-des-ruines-et-gites.md). `juge` 6,5, à garder. Rive 20 s : PASS. Reste : épaisseur des cassures (forme, `remains.gd`).
