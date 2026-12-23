@@ -8,7 +8,14 @@ Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather
 
 **Fait et prouvé : carte du monde** (spec 017, lot 1), `71aaa5a`. `cargo test -p core_sim` et dix graines verts. Page : [carte-du-monde.md](../systemes/carte-du-monde.md) ; images : `out/essaim/dir-monde/planete/images/`. **Pas branchée** : le ruban (`dir-technique`, spec 020) l'appellera. Pas tenu : règles 8 et 12, `red_pit` en forêt tempérée (relevé de la spec 017). `cargo test --workspace` pas relancé.
 
-**Prochaine étape** : l'avis de Tom sur l'image, puis les largeurs de biomes et `red_pit` à corriger dans `climate.rs`, puis le lot 3 (sol par biome) quand le ruban tient.
+**Prochaine étape : retouches du lot 1**, demandées par le producteur le 23/12 (image envoyée à Tom), avant d'ouvrir le lot 3 (sol par biome) :
+
+1. Côtes en marches d'escalier et sillons alignés : on lit la grille de 48 m. Il faut un trait de côte et un relief sans grille à l'échelle du joueur.
+2. Relief trop doux de près : pas de crête ni de vallée franche dans 5 km. À concilier avec les 80 % de terres sous 20°, déjà au ras du seuil.
+3. Deux graines trop semblables : on doit les distinguer au premier coup d'œil au sol (vallées, lacs, crêtes), continents et massifs fixes.
+4. À corriger, pas à accepter : largeur des biomes hors de 2 à 6 km, avec un test ; `red_pit` en maquis (`climate.rs`).
+
+Chaque retouche monte `PLANET_VERSION` et change l'empreinte figée. Preuve : la même planche à deux graines, plus une vue de près.
 
 **En cours, 2 : coût du sol, budget 0,3 ms non tenu** (« élevé » 1080p, `dir-technique`, contre le sol d'avant le lot 3) :
 
@@ -20,7 +27,7 @@ Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather
 | `red_pit` 20 m | +0,13 (dispersé) | +0,70 |
 | `low_streets` 2 m | non mesuré | +0,43 |
 
-Ce que coûte chaque bloc de `d5c63de` (`dir-technique`) : croûte de sel à `white_lagoon` 20 m, 0,97 ms ; poids de matières ajoutés, 0,30 à `red_pit` 20 m ; grain fin à `red_pit` 2 m, 0,90, antérieur au lot 3. Les taches lues dans le volume sont bien moins chères que calculées : les garder.
+Ce que coûte chaque bloc de `d5c63de` (`dir-technique`) : croûte de sel à `white_lagoon` 20 m, 0,97 ms ; poids de matières ajoutés, 0,30 à `red_pit` 20 m ; grain fin à `red_pit` 2 m, 0,90, antérieur au lot 3. Le bloc du sel coûtait aussi 0,77 ms à `red_pit`, qui n'a pas de sel : un gros bloc derrière un `if` se paie quand même. Il est maintenant retiré à la compilation (`terrain_salt.gdshader` pour les deux lieux salés). Les taches lues dans le volume sont bien moins chères que calculées : les garder.
 
 **Repli** (décision du producteur) : `rich_ground`, vrai en « ultra » seulement ; en « élevé », sel fouillé jusqu'à 15 m et plus de matières ajoutées par les plaques et les bancs. Commité, `SHORE-CHECK: PASS`, planche `out/essaim/dir-monde/sel/planche5.jpg`. `white_lagoon` ne perd rien ; `red_pit` perd en « élevé » ses plaques de terre craquelée. **Pas fait** : coût des cinq vues à remesurer, « ultra », `low_streets` et `chimneys` pas regardés. Une seule passe : le sol est refait par biome au lot 3 de la spec 017.
 

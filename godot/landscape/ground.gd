@@ -325,7 +325,8 @@ func _texture(bytes: PackedByteArray, res: int) -> ImageTexture:
 
 func _material(a: Texture2D, b: Texture2D, size: float, layers: Texture2DArray, detail: Texture2DArray) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
-	material.shader = load("res://landscape/shaders/terrain.gdshader")
+	var salted: bool = Place.get_value("crust") > 0.0
+	material.shader = load("res://landscape/shaders/terrain_salt.gdshader" if salted else "res://landscape/shaders/terrain.gdshader")
 	# Le sol se dessine après tout objet opaque : la profondeur déjà posée par l'herbe, les troncs et les
 	# pierres écarte ses pixels cachés avant leur calcul, le plus cher du paysage. Le moteur 4.8 range la
 	# prépasse par priorité d'abord (`sort_key2`) ; la documentation ne le promet pas, à revoir si on monte.
