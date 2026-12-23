@@ -34,4 +34,4 @@ Gardés, reconnaissables à l'image (`out/props/planche-1.png`, `planche-2.png`)
 
 Plus aucun objet à refaire.
 
-Nouveaux le 23 décembre (lot de huit) : `carapace_insecte`, `mousse_coussin`, `oeuf_eclos`, `pelote_rejection`, `racine_affleurante`, `flaque_gelee`, `brique_erodee`.
+Nouveaux le 23 décembre (lot de huit) : `carapace_insecte`, `mousse_coussin`, `oeuf_eclos`, `pelote_rejection`, `racine_affleurante`, `flaque_gelee`, `brique_erodee`, `tas_feuilles_mortes`.
