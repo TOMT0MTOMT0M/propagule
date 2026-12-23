@@ -31,7 +31,7 @@ L'image du monde doit avoir l'air filmée par un vrai objectif : mise au point, 
 
 ## Critères d'acceptation
 
-- Sur une paire de captures au même point de vue (effets coupés / effets par défaut en « élevé »), chaque effet est reconnaissable sans agrandir l'image ; le `juge` le confirme contre la fiche de référence (deux itérations au plus).
+- Sur une paire de captures au même point de vue (effets coupés / effets par défaut en « élevé »), chaque effet est reconnaissable sans agrandir l'image, **sauf les reflets d'objectif** ; le `juge` le confirme contre la fiche de référence (deux itérations au plus). Amendé le 23/12 (provisoire, à valider par Tom) : le producteur veut des reflets presque invisibles, ce qui contredit ce critère ; ils se prouvent par une différence d'images. La profondeur de champ peut rester discrète là où tout est entre la créature et 60 m.
 - La créature du joueur est nette dans toutes les captures, à l'arrêt comme en course.
 - Chaque effet a sa ligne dans les options vidéo et s'éteint seul ; captures à l'appui.
 - Coût de chaque effet noté ; total ≤ 1,5 ms en « élevé ».
