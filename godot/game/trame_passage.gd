@@ -10,6 +10,7 @@ signal shot_wanted(title: String, wait: float)
 
 const Trame := preload("res://editor/trame.gd")
 const Rules := preload("res://editor/trame_rules.gd")
+const Steps := preload("res://editor/trame_steps.gd")
 const Stage := preload("res://editor/trame_stage.gd")
 const Creature := preload("res://locomotion/creature.gd")
 
@@ -168,7 +169,7 @@ func record(choices: Dictionary) -> Dictionary:
 	}
 
 
-## Échap ou B : le corps hérité, avec le régime que la cellule offre.
+## Écran refermé sans composer : le corps hérité, avec le régime que la cellule offre.
 func _on_cancelled() -> void:
 	_answer(_inherited())
 
@@ -229,15 +230,19 @@ static func apply(
 
 
 func _drive(way: String) -> void:
-	await _settled()
+	# Les quatre temps dans l'ordre, comme un joueur.
+	await _shown("06e-trame-1-os")
+	_trame.go_to(Steps.FLESH)
+	await _shown("06e-trame-2-chair")
+	_trame.go_to(Steps.FACE)
 	if way == "devant":
 		_trame.select_gesture(Trame.EYES)
 		await get_tree().create_timer(1.0).timeout
 		_eyes_forward()
 		_trame.try_choices({"eyes_size": 160})
-		await _settled()
-	shot_wanted.emit("06e-trame", 0.0)
-	await get_tree().create_timer(1.5).timeout
+	await _shown("06e-trame")
+	_trame.go_to(Steps.COAT)
+	await _shown("06e-trame-4-robe")
 	if way == "annuler":
 		_trame._cancel()
 	elif way == "garder":
@@ -246,10 +251,17 @@ func _drive(way: String) -> void:
 		_trame._finish(_trame.choices)
 
 
+## Attend que le temps à l'écran soit posé, le photographie, puis laisse l'image se prendre.
+func _shown(title: String) -> void:
+	await _settled()
+	shot_wanted.emit(title, 0.0)
+	await get_tree().create_timer(1.5).timeout
+
+
 func _settled() -> void:
 	await get_tree().create_timer(1.0).timeout
 	var left := 40.0
-	while left > 0.0 and not _trame._stage.is_settled():
+	while left > 0.0 and (_trame._breath.opening or not _trame._stage.is_settled()):
 		await get_tree().create_timer(0.5).timeout
 		left -= 0.5
 	await get_tree().create_timer(1.0).timeout

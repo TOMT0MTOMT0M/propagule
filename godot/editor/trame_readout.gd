@@ -30,6 +30,39 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+## Les sens du corps montré face à ceux du corps hérité ; `upkeep` : faim en plus, en %.
+func show_body(now_senses: Dictionary, old: Dictionary, upkeep: int) -> void:
+	var rows: Array = []
+	for row: Array in [
+		["Champ de vue", "field", TAU],
+		["Vu des deux yeux", "overlap", TAU],
+		["Vue de nuit", "night", 1.0],
+	]:
+		var now := roundi(float(now_senses[row[1]]) / row[2] * 100.0)
+		var was := roundi(float(old[row[1]]) / row[2] * 100.0)
+		var danger: bool = row[1] == "night" and now - was <= -15
+		rows.append([row[0], now / 100.0, was / 100.0, "%d %%" % now, _gap(now - was), danger])
+	for row: Array in [
+		["Portée de bouche", "mouth_reach"],
+		["Bouchée", "bite"],
+		["Hauteur d’œil", "eye_height"],
+	]:
+		var now := roundi(float(now_senses[row[1]]) / maxf(float(old[row[1]]), 0.001) * 100.0)
+		rows.append([row[0], now / 200.0, 0.5, "%d %%" % now, _gap(now - 100), false])
+	var hunger := 100 + upkeep
+	rows.append(["Faim", hunger / 200.0, 0.5, "%d %%" % hunger, _gap(upkeep), false])
+	# Ce qui change d'abord ; le reste attend en gris, en dessous.
+	var first := rows.filter(func(row: Array) -> bool: return row[4] != "=")
+	var rest := rows.filter(func(row: Array) -> bool: return row[4] == "=")
+	show_senses(now_senses["field"], now_senses["overlap"], old["field"], first + rest)
+
+
+static func _gap(points: int) -> String:
+	if points == 0:
+		return "="
+	return "%s %d" % ["+" if points > 0 else "−", absi(points)]
+
+
 func show_senses(field: float, overlap: float, old_field: float, rows: Array) -> void:
 	_field = field
 	_overlap = overlap

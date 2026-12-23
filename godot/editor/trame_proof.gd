@@ -1,12 +1,13 @@
 extends Node
 ## La Trame seule, pour les captures et les essais. Arguments après `--` :
-## `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines|setup|build|hold`,
+## `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines|setup|build|steps`,
 ## `heads`, `--family=0..3` (lignée héritée),
 ## `--nointro`, `--out=<dossier>`, `--budget=<n>`, `--site=<clé>`,
 ## `--pad` (indications de manette). Sans `--case`, l'écran se joue.
 
 const Trame := preload("res://editor/trame.gd")
 const CellRecipe := preload("res://editor/recipe.gd")
+const Steps := preload("res://editor/trame_steps.gd")
 
 var _screen := Trame.new()
 var _case := ""
@@ -37,7 +38,7 @@ func _ready() -> void:
 	_screen.cancelled.connect(get_tree().quit)
 	var opened := Time.get_ticks_msec()
 	_screen.open(life, options.get("site", ""))
-	if _case == "build" or _case == "hold":
+	if _case == "build" or _case == "steps":
 		if options.has("pad"):
 			_screen.set("_pad", true)
 		await _film(opened)
@@ -140,8 +141,8 @@ func _play() -> void:
 		_screen.try_choices({"eye_pairs": 2})
 
 
-## `build` : la construction d'ouverture ; `hold` : abrégée par un appui, puis « Inspirer » tenu,
-## relâché, repris. Images dans `--out=<dossier>`.
+## `build` : les os à l'ouverture ; `steps` : les quatre temps, le retour, puis « Inspirer » tenu.
+## Images dans `--out=<dossier>`.
 func _film(opened: int) -> void:
 	var stage: Node = _screen.get("_stage")
 	DirAccess.make_dir_recursive_absolute(_out)
@@ -151,45 +152,38 @@ func _film(opened: int) -> void:
 	if _case == "build":
 		var begun := Time.get_ticks_msec()
 		for i in 5:
-			await _seconds(i * 0.55 - (Time.get_ticks_msec() - begun) / 1000.0)
+			await _seconds(i * 0.35 - (Time.get_ticks_msec() - begun) / 1000.0)
 			print("FILM: image %d, t %.2f" % [i, stage.building.t])
-			await _snap("ouverture_%d" % i)
-		await _settled()
-		print("FILM: settled after %d ms" % (Time.get_ticks_msec() - opened))
-		await _seconds(1.0)
-		await _snap("ouverture_5")
+			await _snap("os_%d" % i)
 		return
-	await _seconds(0.4)
-	var start := Time.get_ticks_msec()
-	_key(KEY_R, true)
-	_key(KEY_R, false)
-	await _settled()
-	print("FILM: abridged by a key, settled %d ms later" % (Time.get_ticks_msec() - start))
-	_screen.select_gesture(Trame.EYES)
-	_screen.try_choices({"eyes_size": 140})
-	await _settled()
-	await _seconds(2.5)
-	_screen.call("_begin", "button")
-	await _seconds(1.4)
-	await _snap("tenu_relache")
-	_screen.call("_release", "button")
-	await _seconds(0.5)
-	print("FILM: released, resume from %.2f" % _screen.get("_breath").reached())
-	await _snap("relache")
+	for step: int in [Steps.SKELETON, Steps.FLESH, Steps.FACE, Steps.COAT, Steps.FACE]:
+		await _shoot_step(step)
+	for step: int in [Steps.FLESH, Steps.SKELETON]:
+		_screen.go_to(step)
+		await _seconds(0.3)
+		await _snap("retour_%d_en_cours" % (step + 1))
+		await _shoot_step(step)
+	_screen.go_to(Steps.COAT)
+	await _seconds(1.0)
 	_screen.composed.disconnect(_on_composed)
 	var done := [false]
 	_screen.composed.connect(func(_c: Dictionary) -> void: done[0] = true)
 	_screen.call("_begin", "button")
-	start = Time.get_ticks_msec()
-	for at: float in [0.7, 1.4, 2.1, 2.8]:
-		await _seconds(at - (Time.get_ticks_msec() - start) / 1000.0)
-		var build: Node = stage.building
-		print("FILM: held %.1f s, t %.2f, shown %s" % [at, build.t, build.visible])
-		await _snap("tenu_%d" % roundi(at * 10))
+	var start := Time.get_ticks_msec()
+	await _seconds(1.5)
+	await _snap("tenu")
 	while not done[0]:
 		await get_tree().process_frame
-	print("FILM: composed after %d ms, t %.2f" % [Time.get_ticks_msec() - start, stage.building.t])
-	await _snap("tenu_fin")
+	print("FILM: composed after %d ms" % (Time.get_ticks_msec() - start))
+
+
+func _shoot_step(step: int) -> void:
+	_screen.go_to(step)
+	while _screen.get("_breath").opening:
+		await get_tree().process_frame
+	await _settled()
+	await _seconds(1.0)
+	await _snap("temps_%d" % (step + 1))
 
 
 func _seconds(time: float) -> void:
@@ -211,8 +205,11 @@ func _measured_or_shown() -> void:
 
 ## Rejoue les commandes comme un joueur et dit ce qu'elles ont changé.
 func _commands() -> void:
-	await _tap_pad(JOY_BUTTON_RIGHT_SHOULDER)
-	print("INPUT: RB -> geste %d" % _screen.gesture)
+	for i in 2:
+		await _tap_pad(JOY_BUTTON_RIGHT_SHOULDER)
+		print("INPUT: RB -> temps %d" % _screen.step)
+	await _tap_pad(JOY_BUTTON_Y)
+	print("INPUT: Y -> geste %d" % _screen.gesture)
 	await _tap_pad(JOY_BUTTON_DPAD_RIGHT)
 	print("INPUT: croix droite -> bouche %d" % _screen.choices["mouth_size"])
 	await _aids("aide_manette")
@@ -220,9 +217,13 @@ func _commands() -> void:
 	print("INPUT: fleche gauche -> bouche %d" % _screen.choices["mouth_size"])
 	await _aids("aide_clavier")
 	await _tap_key(KEY_E)
-	print("INPUT: E bref -> geste %d" % _screen.gesture)
+	print("INPUT: E -> temps %d" % _screen.step)
 	await _tap_key(KEY_Q)
-	print("INPUT: A (azerty) -> geste %d" % _screen.gesture)
+	print("INPUT: A (azerty) -> temps %d" % _screen.step)
+	await _tap_key(KEY_ESCAPE)
+	print("INPUT: Echap -> temps %d" % _screen.step)
+	await _tap_pad(JOY_BUTTON_RIGHT_SHOULDER)
+	_screen.select_gesture(Trame.MOUTH)
 	await _frames(90)
 	var before: Dictionary = _screen.choices["mouth"]
 	await _tap_key(KEY_S)
@@ -243,7 +244,9 @@ func _commands() -> void:
 	await _pad_places()
 	await _tap_pad(JOY_BUTTON_X)
 	print("INPUT: X bref -> %s" % _screen.choices)
+	_screen.go_to(Steps.COAT)
 	var breathe: Button = _screen.get("_breathe")
+	await _frames(2)
 	breathe.grab_focus()
 	await _frames(2)
 	_key(KEY_ENTER, true)
@@ -300,6 +303,8 @@ func _heads() -> void:
 	await _seconds(2.0)
 	print("HEADS: eyes %d, said %s" % [_screen.get("_heir_eyes"), _screen.get("_said")])
 	print("HEADS: senses %s" % [_screen.get("_inherited")])
+	_screen.select_gesture(Trame.DIET)
+	await _seconds(1.0)
 	await _snap("tete%s_repos" % _tag)
 	_screen.select_gesture(Trame.MOUTH)
 	await _seconds(1.5)
@@ -353,6 +358,7 @@ func _stick(axis: int, value: float) -> void:
 
 ## « X » tenu jusqu'au bout : l'écran doit rendre le corps.
 func _pad_breathes() -> void:
+	_screen.go_to(Steps.COAT)
 	var done := [false]
 	_screen.composed.disconnect(_on_composed)
 	_screen.composed.connect(func(_c: Dictionary) -> void: done[0] = true)

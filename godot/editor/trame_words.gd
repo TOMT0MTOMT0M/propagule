@@ -2,6 +2,29 @@ extends RefCounted
 ## La phrase du haut : la conséquence du geste, sans chiffre inutile, quel que soit le corps hérité
 ## (museau ou non, un, deux ou cinq yeux). Tout vient des sens rendus par le pont.
 
+## Le titre du temps, sur la carte de gauche, et la phrase du haut (le temps des yeux et de la
+## bouche dit la conséquence du geste, plus bas).
+const TITLES := ["D'abord les os", "Sur les os, la chair", "Ce qu'elle mange et voit", "Sa robe"]
+const CAPTIONS := [
+	"D'abord les os : tout le reste se construit dessus.",
+	"La chair s'enroule sur les os, puis la peau se referme.",
+	"",
+	"La voici entière. Inspire quand tu es prête à sortir.",
+]
+## Ce que chaque temps dit quand rien ne s'y choisit encore.
+const NOTES := [
+	"Le squelette que ta cellule te lègue. Il ne se choisit pas encore.",
+	"Muscles et cuir viennent de ta lignée. Ils ne se choisissent pas encore.",
+	"",
+	"La robe est celle de ta lignée. Elle ne se choisit pas encore.",
+]
+
+
+## Ce que les os du corps hérité comptent, dit tel quel.
+static func frame(legs: int, wings: int) -> String:
+	var words := "Aucune patte" if legs == 0 else "%d pattes" % legs
+	return words + (", des ailes" if wings > 0 else "")
+
 
 static func diet(choice: int) -> String:
 	if choice == 1:

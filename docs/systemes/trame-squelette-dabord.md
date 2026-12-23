@@ -165,6 +165,12 @@ Clés neuves dans `TrameSim.choices` / `choice_bytes` / `price` / `upkeep`, `Tra
 
 **Jamais à travers le corps.** Aucun repère dont la normale tourne le dos à la caméra ; aucun `tuck` ; plus de lignes en surimpression. Limite (supposée) : la grille suit les capsules ; si la peau s'en écarte trop (lobes de la Dalle, rayons), demander à `dir-creatures` des positions projetées sur la peau.
 
+### État (23/12, 2 h 25)
+
+Lots 1 à 3 commités : frise des quatre temps, os seuls puis chair et peau, choix des yeux et de la bouche au temps 3, retour en arrière sans rien perdre. Captures 1080p : `out/essaim/dir-jeu/captures-2312/06e-trame-*.png`. Le temps 4 montre le corps fini ; ses choix de robe (lot 4) sont en cours.
+
+Touches (décision provisoire) : A et E (LB et RB) passent d'un temps à l'autre, Tab (Y) passe de régime à bouche puis yeux, Échap (B) revient, E tenu inspire au temps 4 seulement. Avant, E servait à la fois de « suivant » et d'« agir ».
+
 ## 5. Lots, dans l'ordre (un commit chacun)
 
 **Le pilote automatique, à ne pas casser** (`trame_passage.gd` `_drive` et `_eyes_forward`, lancé par `--autoplay` ou `--trame=`) : `select_gesture(Trame.EYES)`, `try_choices`, `_compose`, `_with`, `_lines` (`eyes`, `segment`, `attach`, `angle`, `positions`), `choices`, `_fresh`, `_finish`, `_cancel`, `_stage.is_settled()`, signaux `composed` et `cancelled`. Règles : `select_gesture(EYES)` ouvre le temps 3 outil Yeux ; `_finish` et `_cancel` marchent depuis tout temps ; `_cancel` garde son sens même si Échap ne l'appelle plus. `trame_proof.gd` appelle les mêmes : le mettre à jour dans le même commit.

@@ -43,7 +43,12 @@ var focus := PackedVector3Array()
 var building: BodyBuild
 ## Vrai : le corps vivant n'est pas encore posé (la construction d'ouverture joue).
 var hold_pose := false
+## Vrai : les os se montrent seuls, le corps vivant reste caché même s'ils se font attendre.
+var bare := false
 
+## La construction d'une recette changée, qui pousse à côté de celle qu'on montre.
+var _next: BodyBuild
+var _next_recipe := PackedByteArray()
 var _building_recipe := PackedByteArray()
 var _building_rough := false
 ## L'ébauche du premier corps (peau grossière, mêmes os), montrée en attendant la peau complète.
@@ -265,6 +270,44 @@ func prepare_build(recipe: PackedByteArray, rough := false) -> bool:
 	return true
 
 
+## La construction de `recipe` : celle qui est montrée le reste jusqu'à ce que la peau de la
+## suivante soit prête, puis l'échange se fait au même instant. Vrai quand `building` est à jour.
+func refresh_build(recipe: PackedByteArray) -> bool:
+	if building == null:
+		if prepare_build(recipe, true):
+			# En marche : sa peau se monte dès qu'elle est prête, sans être vue.
+			building.process_mode = Node.PROCESS_MODE_INHERIT
+		return false
+	if _building_recipe == recipe:
+		return building.is_ready()
+	if _next == null or _next_recipe != recipe:
+		if _next != null:
+			# Un calcul de peau en cours ne s'arrête pas : on l'attend.
+			if not _next.is_ready() and not _next.body.skin_ready():
+				return false
+			_free_build(_next)
+		_next = BodyBuild.new()
+		_next.auto = false
+		_next.visible = false
+		add_child(_next)
+		_next_recipe = recipe
+		if not _next.setup(recipe, _rough_coat()):
+			_next.queue_free()
+			_next = null
+		return false
+	if not _next.is_ready():
+		return false
+	var at := building.t
+	_free_build(building)
+	building = _next
+	_next = null
+	_building_recipe = recipe
+	_building_rough = true
+	building.seek(at)
+	_swap()
+	return true
+
+
 ## Montre la construction (dès qu'elle a commencé) à la place du corps vivant, ou l'inverse.
 func show_build(on: bool) -> void:
 	_showing = on and building != null
@@ -281,22 +324,26 @@ func drop_build() -> void:
 	if building == null:
 		return
 	_showing = false
-	# Jamais montée : ses nœuds en attente ne sont dans aucun arbre.
-	if not building.is_ready():
-		for member: String in ["_skeleton", "_muscle"]:
-			var node: Variant = building.get(member)
-			if is_instance_valid(node) and not node.is_inside_tree():
-				node.free()
-	building.queue_free()
+	_free_build(building)
 	building = null
 
 
+static func _free_build(build: BodyBuild) -> void:
+	# Jamais montée : ses nœuds en attente ne sont dans aucun arbre.
+	if not build.is_ready():
+		for member: String in ["_skeleton", "_muscle"]:
+			var node: Variant = build.get(member)
+			if is_instance_valid(node) and not node.is_inside_tree():
+				node.free()
+	build.queue_free()
+
+
 func _swap() -> void:
-	var seen := _showing and building.is_ready() and building.t > 0.0
+	var seen := _showing and building != null and building.is_ready() and building.t > 0.0
 	if building != null:
 		building.visible = seen
 	if player != null:
-		player.visible = not seen
+		player.visible = not seen and not bare
 
 
 ## Vrai quand le corps à l'écran est celui demandé.
@@ -313,12 +360,43 @@ func on_head(point: Vector3) -> Vector3:
 
 
 ## Comme `on_head`, mais le point suit l'os le plus proche de lui (la ligne de bouche descend le
-## long du cou) ; `tuck` le rentre un peu vers cet os, pour qu'il reste sur la peau.
-func on_body(point: Vector3, tuck: float) -> Vector3:
+## long du cou).
+func on_body(point: Vector3) -> Vector3:
 	if player == null:
 		return point
+	return _moved(_bone_near(point)) * point
+
+
+## Vrai si ce point du corps au repos est du côté qu'on voit : sa face regarde l'appareil et rien
+## du corps (ses os épaissis de leur rayon) ne passe devant.
+func sees(point: Vector3) -> bool:
+	if player == null:
+		return false
+	var own := _bone_near(point)
+	var axis := Geometry3D.get_closest_point_to_segment(point, _bone_heads[own], _bone_tails[own])
+	var at := _moved(own) * point
+	var eye := camera.position
+	var out := at - _moved(own) * axis
+	# De profil (le dessous de la tête vu de côté), le point reste sur le contour.
+	if out.normalized().dot((eye - at).normalized()) < -0.3:
+		return false
+	for i in mini(_bone_heads.size(), player.plan.bones.size()):
+		if _veiled[i] != 0:
+			continue
+		var bone := player.plan.bones[i]
+		var thick := maxf(bone.radius_head, bone.radius_tail)
+		var moved := _moved(i)
+		var near := Geometry3D.get_closest_points_between_segments(
+			eye, at, moved * _bone_heads[i], moved * _bone_tails[i]
+		)
+		# Près du point, c'est sa propre peau : elle ne le cache pas.
+		if near[0].distance_to(near[1]) < thick * 0.85 and near[0].distance_to(at) > thick * 0.6:
+			return false
+	return true
+
+
+func _bone_near(point: Vector3) -> int:
 	var best := player.plan.head
-	var axis := point
 	var closest := INF
 	for i in _bone_heads.size():
 		if _veiled[i] != 0:
@@ -328,9 +406,12 @@ func on_body(point: Vector3, tuck: float) -> Vector3:
 		if gap < closest:
 			closest = gap
 			best = i
-			axis = on
-	var rest: Transform3D = player.plan.bones[best].rest
-	return player.rig.pose[best] * rest.affine_inverse() * point.lerp(axis, tuck)
+	return best
+
+
+## Du repos à la pose du moment, pour cet os.
+func _moved(bone: int) -> Transform3D:
+	return player.rig.pose[bone] * player.plan.bones[bone].rest.affine_inverse()
 
 
 ## Ce que la tête regarde ; `Vector3.INF` : rien.
@@ -450,6 +531,9 @@ static func _drop(body: Creature) -> void:
 
 func _exit_tree() -> void:
 	drop_build()
+	if _next != null:
+		_free_build(_next)
+		_next = null
 	for spare: Creature in _spares.values():
 		# Un corps posé d'avance est un enfant : il part avec la scène.
 		if spare.get_parent() == null:
@@ -523,20 +607,22 @@ func _follow(delta: float) -> void:
 	var near_points := PackedVector3Array()
 	if close:
 		for point in focus:
-			near_points.append(on_body(point, 0.0))
+			near_points.append(on_body(point))
 		var box := AABB(near_points[0], Vector3.ZERO)
 		for point in near_points:
 			box = box.expand(point)
 		# La tête et le milieu du corps restent entre les cartes : on doit reconnaître la créature.
 		near_points.append(on_head(_head))
-		near_points.append(on_body(_middle, 0.0))
+		near_points.append(on_body(_middle))
 		# À deux longueurs de corps, le cadre libre en montre au moins la moitié.
 		var reach := maxf(_span * 2.0, box.get_longest_axis_size() * 2.4)
-		shot = [reach, 62.0, 8.0] if view == 1 else [reach, 44.0, 24.0]
+		shot = [reach, 62.0, 2.0] if view == 1 else [reach, 44.0, 24.0]
 		target = box.get_center().lerp(near_points[-1], 0.4)
 	var blend := 1.0 if Membrane.reduced or _snap else 1.0 - exp(-delta * 7.0)
 	_snap = false
-	_around = lerpf(_around, shot[1] * side + yaw, blend)
+	# Par le plus court : la rotation lente de la robe fait des tours entiers.
+	var around := deg_to_rad(shot[1] * side + yaw)
+	_around = rad_to_deg(lerp_angle(deg_to_rad(_around), around, blend))
 	_above = lerpf(_above, clampf(shot[2] + pitch, -5.0, 80.0), blend)
 	var way := Vector3(0.0, 0.0, 1.0)
 	way = way.rotated(Vector3.RIGHT, -deg_to_rad(_above)).rotated(Vector3.UP, deg_to_rad(_around))
@@ -566,7 +652,7 @@ func _fit(
 	var half := view_size * 0.5
 	# Bords libres en pixels depuis le centre, y vers le haut : les deux cartes, la phrase, l'étoffe.
 	var low := Vector2(560.0 - half.x, 225.0 - half.y)
-	var high := Vector2(half.x - 500.0, half.y - 125.0)
+	var high := Vector2(half.x - 500.0, half.y - 200.0)
 	var right := Vector3.UP.cross(way).normalized()
 	var up := way.cross(right)
 	var far := near

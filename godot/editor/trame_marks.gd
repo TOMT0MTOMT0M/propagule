@@ -1,5 +1,6 @@
 extends Control
-## Par-dessus le corps : les lignes de trame du geste en cours et le point qu'on y fait glisser.
+## Par-dessus le corps : les lignes de trame du geste en cours (leur côté visible seulement) et le
+## point qu'on y fait glisser.
 
 const Membrane := preload("res://ui/membrane.gd")
 

@@ -1,10 +1,11 @@
 extends VBoxContainer
-## Les commandes du geste en cours, pour le dernier périphérique utilisé seulement : capuchons
+## Les commandes du temps en cours, pour le dernier périphérique utilisé seulement : capuchons
 ## Membrane puis ce qu'ils font.
 
 const Keycap := preload("res://ui/keycap.gd")
 const Membrane := preload("res://ui/membrane.gd")
 const Bindings := preload("res://ui/bindings.gd")
+const Steps := preload("res://editor/trame_steps.gd")
 
 var _shown := ""
 
@@ -14,35 +15,54 @@ func _init() -> void:
 	add_theme_constant_override("separation", 6)
 
 
-func show_for(pad: bool, placing: bool) -> void:
-	var key := "%s %s" % [pad, placing]
+func show_for(pad: bool, step: int, placing: bool) -> void:
+	var key := "%s %d %s" % [pad, step, placing]
 	if key == _shown:
 		return
 	_shown = key
 	for row in get_children():
 		row.free()
-	for row: Array in _rows(pad, placing):
+	for row: Array in _rows(pad, step, placing):
 		_add(row[0], row[1])
 
 
 ## [[[sorte, mot, bras], ...], ce que cela fait].
-func _rows(pad: bool, placing: bool) -> Array:
+func _rows(pad: bool, step: int, placing: bool) -> Array:
 	var rows: Array = []
+	var face := step == Steps.FACE
+	var last := step == Steps.COAT
 	if pad:
-		rows.append([[["pad", "LB"], ["pad", "RB"]], "changer de geste"])
+		var turns := "temps précédent" if last else "temps précédent, suivant"
+		var shoulders := [["pad", "LB"]] if last else [["pad", "LB"], ["pad", "RB"]]
+		rows.append([shoulders, turns])
+		if step != Steps.SKELETON:
+			rows.append([[["pad", "B"]], "retour"])
+		if face:
+			rows.append([[["pad", "Y"]], "régime, bouche, yeux"])
 		if placing:
 			rows.append([[["pad", "Stick G"]], "placer"])
 			rows.append([[["dpad", "", 0], ["dpad", "", 2]], "taille"])
 		rows.append([[["pad", "Stick D"]], "tourner"])
-		rows.append([[["pad", "X"]], "bref : hérité · tenu : inspirer"])
+		if face:
+			rows.append([[["pad", "X"]], "corps hérité"])
+		if last:
+			rows.append([[["pad", "X"]], "tenu : inspirer"])
 		return rows
-	rows.append([[["key", _letter(KEY_Q)], ["key", _letter(KEY_E)]], "changer de geste"])
+	var back := ["key", _letter(KEY_Q)]
+	var on := ["key", _letter(KEY_E)]
+	rows.append([[back] if last else [back, on], "temps précédent" + ("" if last else ", suivant")])
+	if step != Steps.SKELETON:
+		rows.append([[["key", "Échap"]], "retour"])
+	if face:
+		rows.append([[["key", "Tab"]], "régime, bouche, yeux"])
 	if placing:
 		rows.append([[["key", "Glisser"]], "placer"])
 		rows.append([[["key", "Molette"]], "taille"])
 	rows.append([[["key", "Clic droit"]], "tourner"])
-	rows.append([[["key", "R"]], "corps hérité"])
-	rows.append([[["key", Bindings.key_name("creature_act")]], "tenu : inspirer"])
+	if face:
+		rows.append([[["key", "R"]], "corps hérité"])
+	if last:
+		rows.append([[["key", Bindings.key_name("creature_act")]], "tenu : inspirer"])
 	return rows
 
 
