@@ -2,7 +2,7 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
-## Reprise à neuf (23/12, 6 h 30)
+## Reprise à neuf (23/12, 8 h 35)
 
 Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effacer**).
 
@@ -21,19 +21,16 @@ Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effa
 | Éditeur, seconde passe : « 16 → 45 kg », ailes repliées, étoffe en points, refus lisible ; répare l'écran des os cassé depuis `48aed7f` | « Trame second pass… » | bancs sans erreur, images `editeur2/avant-apres.png` regardées | **`juge` : squelette 5, chair 5, robe 6, interface 6 sur 10, à reprendre** (seconde itération, arrêtée là ; liste au point 7) ; image figée de 0,30 à 0,53 s à la pose d'une chair (`Creature.setup`) ; motif pas dessiné sur les ailes (`wing.gdshader`, `veil.gdshader` : `motif` à lire, à `dir-creatures`) |
 | Petit corps visible sur la rive : l'œil contourne l'obstacle au lieu de monter au-dessus | « Shore camera: small bodies… » | `SHORE-CHECK: PASS` après intégration (7 h 57), images `camera2/c1-sheet.png` regardées : cadré, horizon visible | un seul lieu regardé par moi ; `juge` pas passé |
 | Gîte, seconde passe : corps et entrée dans le cadre, visage éclairé, œil bas | « Den camera: frame body… » | même contrôle ; images `camera2/gite-planche.png`, `h3-marsh.png` | **`juge` : 6/10, à reprendre** (seconde itération, arrêtée là). À la caméra : grand corps au fond, vue bouchée par la souche ; sortie perdue quand on est au fond (hérité, petit) ; nuit trop noire à `low_streets`. Grand corps à la sortie et de nuit : pas vu. Le reste tient au modèle (ci-dessous) |
-| **Chasseuse visible de l'alerte à la fin de la charge** : regard tenu tant qu'elle chasse, œil levé au-dessus d'une crête (35° au plus) ; le stick reprend la vue comme la souris | « Shore camera: keep the hunter… » | part de la charge où elle se voit : 49 → 100 % et 87 → 100 % au pas, 57 → 90 % et 96 → 100 % au pilote ; `SHORE-CHECK: PASS` et 90 s sans erreur dans l'arbre de l'agent ; images `camera2/n2w-sheet.png` regardées | en fuite droite, le sol à 3 m devant le joueur sort presque toujours du cadre : à essayer par Tom ; charge de plus de 2,9 s, grand corps, embuscade et ciel, souris et stick : pas vus. **`juge` : 5/10** : en sprint le chemin doit passer avant elle, joueur parfois coupé, champ qui annule son approche ; seconde passe en cours |
+| **Chasse, cadrage** : à l'alerte et au pas la vue suit la chasseuse ; en sprint le chemin passe avant, les chevrons la situent ; le stick reprend la vue comme la souris | « Shore camera: keep the hunter… », « Shore camera: the path comes… » | au pas, visible 97 et 100 % de la charge (49 et 87 à l'origine) ; en sprint, sol à 3 m devant dans le cadre 76 et 74 % du temps (0 avant), elle 7 et 11 % ; joueur entier ; `SHORE-CHECK: PASS`, `HEADLESS-CHECK: PASS` après intégration (8 h 33) ; images `camera2/n2w-sheet.png`, `qi-sheet.png`, `qj-sheet.png` regardées | `juge` 5/10 à la première passe, pas repassé sur la seconde ; au pas en fuite droite, le sol devant sort du cadre 4 fois sur 5 ; retour au chemin quand une crête la cache : écrit, jamais déclenché ; pas vus : vitesse qui oscille, charge de 7 s, petit et grand corps, embuscade et ciel, souris et stick. `shore_camera.gd` est à 1000 lignes : le découper avant d'y toucher |
 | Repas, seconde passe : pas et ratés rendus à `Creature.feed`, tubercule tenu puis réduit à la bouche, motte de terre fouie | « Shore meal: aim… » | `SHORE-CHECK: PASS` après intégration (8 h 26) ; images `repas2/planche.png` regardées | première prise : médiane 1,27 s (avant 1,86), pire 2,23 s, à portée ; 2,37 s quand il faut des pas, inchangé ; cible 1,2 s : raccourcir `State.LOOK` (0,38 s) dans `feeding.gd` (`dir-creatures`). **Boire : aucun lapement sur quatre approches du banc, avant comme après, cause inconnue** ; la règle compte la bouchée même si le geste rate ; tubercule qui pend sous le menton ; interruption pendant la mastication pas prouvée ; `juge` pas passé |
 | Robe : six teintes, cinq motifs, lisibles sur tout le corps | `8ac7d9b` | planches regardées | pattes trempées trop sombres (`skin.gdshader:545`, à `dir-creatures`) |
 | **Collisions du décor selon la taille** (`obstacle_rule.gd`, `obstacle_walk.gd`, décision 91) | « Shore: step over… », « Shore: keep the camera… » | joueur, trois lieux, 166 essais : 0 traversée, 0 blocage, 0 arrêt sans objet visible ; `SHORE-CHECK: PASS` ; images `collisions/images4/` regardées | série refaite après intégration (66 essais, `WALK: PASS`, 0 traversée, 0 blocage, 6 sauts sur 6 ; un trajet de retour arrêté sans objet nommé, sans suite) ; parcours à refaire ; 83 à 146 µs par image en moyenne, pointes de 2 à 5,5 ms, pas mesuré au calme ; chasseuse, Affût, très petit et très grand corps jamais vus contre un bloc ; racines et pierres du lit se traversent |
 
-Toute la branche sauf le repas et ce qui suit, reportée sur `febe358` (`07aa259`, DLL `febe358`, 23/12, 8 h 20) : `SHORE-CHECK: PASS`, `HEADLESS-CHECK: PASS`, `TOUR: PARTIAL` 90 s depuis `creature` sans erreur (aucune chasse pendant ce parcours).
+Toute la branche, sur `febe358` avec sa DLL : `SHORE-CHECK: PASS`, `HEADLESS-CHECK: PASS` (23/12, 8 h 33). Parcours de 90 s depuis `creature` sans erreur à 8 h 24, avant le repas et la seconde passe de la chasse ; aucune chasse pendant ce parcours. Jamais passée par la ronde ; rien joué à la main, rien écouté.
 
 Chaque numéro change si la branche est reportée : se fier au titre.
 
-**En cours** (un arbre et un dossier par lot)
-
-| Lot | Dossier | Contenu |
-|---|---|---|
+**En cours** : rien. Aucun agent ouvert, aucun travail hors commit (23/12, 8 h 35).
 
 **Fait et branché**
 
@@ -47,7 +44,7 @@ Chaque numéro change si la branche est reportée : se fier au titre.
 **Vérifié sur le papier** : la Coureuse peut être semée. Jour 1 : 8,0 m/s au plus pendant 7 s, contre 9,1 pour le joueur. Jour 3 : 9,8 m/s, environ 9 m repris par charge. Blessé au jour 1 (7,3 m/s), on est rattrapé. Pas vu en jeu.
 
 **Reste à faire, dans l'ordre**
-1. Les deux lots en cours.
+1. Intégrer la branche dès que Tom l'autorise, puis ronde ; correctif du prix du squelette et DLL chez `dir-technique`.
 2. Cuir : ne protège de rien (`Shore::bite` ne lit pas le corps) et ralentit ; écrire la règle avant de montrer le choix.
 3. Boire : la bouche ne lape jamais au banc (`repas2/water-after.log`) alors que la règle compte la gorgée ; chercher la cause.
 4. Affût : sa règle Rust ignore le décor, il peut frapper à travers un bloc (`core_sim::shore`). Au pont : `CreatureBody.slow_to(speed)` pour freiner un corps à terre.
@@ -55,6 +52,8 @@ Chaque numéro change si la branche est reportée : se fier au titre.
 6. Placer yeux et bouche ; les zones sont prêtes (`dir-creatures`, décision 101, `docs/systemes/creatures-recette.md`), attend `TrameSim.spots` (demandé à `dir-technique`).
 7. Éditeur, défauts restants du `juge` : au refus, la gauche montre le choix refusé (62 kg) et la droite le corps actuel (45 kg) sans le dire ; « Bouchée » (155 % pour le corps fin, 50 % pour le fort) ni expliquée ni résumée, règle à vérifier ; ombre héritée en chair sur un écran d'os, à remplacer par un trait d'os ; textes pâles et « manque 4 » à remonter à 4,5:1 ; chiffres répétés à gauche ; tête collée au panneau gauche au temps 2.
 8. Monde vivant, tranche 2, puis `reste-a-faire.md`.
+
+**À `dir-monde`, vu à la chasse** : gerbe d'eau du sprint en grains blancs opaques, comme du riz (`camera2/qj-sheet.png`, en bas à droite, 960x540).
 
 **À `dir-monde`, vu au gîte** (deux passes du `juge`) : bloc prismatique de la souche sous le toit, à remplacer par des racines ou une motte (piste : `shelter.gd` `roots()`, `Vector3.UP * 1.95 - mouth * 0.42`) ; voûte percée d'éclats de ciel ; parois en facettes, mousse étirée ; marais sans toit ; glace trop claire, même de nuit ; aucun coin sec où dormir. Pluie et ronds sous le toit : corrigés par `9b730b2`, pas revus dans mes images, prises avant. Images : `out/essaim/dir-jeu/camera2/img/h3-*`.
 
