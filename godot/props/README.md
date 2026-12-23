@@ -33,3 +33,5 @@ Ces objets ne sont pas encore semés dans le monde. `dir-monde` les place (semis
 Gardés, reconnaissables à l'image (`out/props/planche-1.png`, `planche-2.png`) : `champignons`, `cone_conifere`, `coquille_spirale`, `coussin_fleuri`, `crosses_fougere`, `fourmiliere`, `galets_stries`, `lichen_buisson`, `nid`, `os_blanchis`, `plume`, `branche_morte`, `souche`, `terrier`, `coquillages`, `bois_flotte`, `beton_arme`, `tole_rouillee`, `glace_echouee`, `verre_poli`. Tous restent simples : formes lisses, peu de grain. À reprendre par `dir-monde` au moment de les semer (matière, détail, niveaux de détail).
 
 Plus aucun objet à refaire.
+
+Nouveaux le 23 décembre (lot de huit) : `carapace_insecte`.
