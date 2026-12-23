@@ -10,11 +10,14 @@
 - Ronde `9790fbe` (13 h 21) : parcours échoué, carte graphique perdue (erreur 153 du pilote à 13:20:51). Cause probable : trois captures parties ensemble (`ba20cf2`), pas rejouée. Corrigé : contrôle et prise d'un seul tenant (`2171fa8`), rien ne démarre pendant le parcours (`82de524`), captures servies dans l'ordre d'arrivée (`32e8a57`).
 - **Ronde `82de524` (13 h 42) : tout passe, 26 captures sur 26**, chasseuse et charge comprises, plus aucune ligne « never freed ». Version jouable figée là.
 - Coûts en « élevé », mesure appariée : `5786bd0` +0,02 ms (20 m) et +0,06 (2 m) ; `a048997` +0,13 (2 m) ; `51d1c13` +0,13 (shaders seuls) ; **`9790fbe` +0,39, au-dessus du seuil**, noté chez `dir-jeu`.
-- **Lot 3 du sol (`9f08909`) trop cher** : white_lagoon +2,75 ms à 2 m et +1,73 à 20 m, red_pit +0,92 à 2 m et +0,13 à 20 m. À alléger par `dir-monde`, puis à remesurer.
+- Peaux et ailes (`9cd8460`) : +0,04 ms, un corps à 3 m. Neige sur les plantes basses (`2685bdb`) : +0,25 ms (low_streets, 2 m). Pas mesurés : baies et lichens (`688f835`, la forme a changé), eau de l'éditeur (`b088603`).
+- **Lot 3 du sol : allégé (`d5c63de`), encore au-dessus de 0,3 ms.** Contre le sol d'avant le lot 3 : white_lagoon +0,16 ms à 2 m (dispersé, +0,10 à +0,39) et +0,64 à 20 m ; red_pit +0,71 et +0,70 ; low_streets +0,43 à 2 m. À red_pit 20 m, `d5c63de` coûte environ 0,5 ms de plus que `9f08909` (comparaison directe). `dir-monde` prépare des variantes, un bloc retiré dans chacune ; je les mesure à red_pit et white_lagoon, 20 m, puis cinq vues sur la version finale.
 - Ronde `a502417` (13 h 58) : vérification échouée, `cell_proof.gd` trop long (`51d1c13`), corrigé par `dir-jeu` (`9a214a8`) ; **ronde `9a214a8` (14 h 11) : tout passe, 26 captures sur 26**, version jouable figée là. Première ronde à voir ruines, gîtes, peaux, lot 3 du sol et sol de l'éditeur.
+- **Ronde `d5c63de` (14 h 27) : tout passe, 27 captures**, version jouable figée là.
 - Béton et rouille des ruines : page [matieres-des-ruines-et-gites.md](../systemes/matieres-des-ruines-et-gites.md). `juge` 6,5, à garder. Rive 20 s : PASS. Reste : épaisseur des cassures (forme, `remains.gd`).
 - Gîtes : terre (`juge` 6) et tôle rouillée posées. **Non fini : glace (4,5) et sel (4)**, détail dans la même page.
-- ADR 0005 (monde continu) et 0006 (grottes locales) : proposés (`78656c7`, `0efb5cb`), accord de Tom attendu. Premier lot de code : le ruban, 4 km de sol nu derrière `--world=open`. Rien n'est commencé.
+- ADR 0005 (monde continu) et 0006 (grottes locales) : proposés (`78656c7`, `0efb5cb`).
+- **Le ruban, en cours** (feu vert du producteur, [spec 020](../specs/020-ruban.md)) : Rust et pont dans `out/essaim/dir-technique/gites/tree` (sorties `ruban-rust/`), scène Godot dans `ruines/tree` (sorties `ruban-rendu/`). Je reporte dans l'arbre principal et je mesure au calme.
 - « Le satellite » (demande de Tom, 23/12) : conçu, page [satellite.md](../technique/satellite.md). Vue lointaine au commit de la carte par `dir-monde`, vue proche avec le ruban.
 
 Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](session.md). Historique et leçons de la nuit : [archives/dir-technique-2212.md](archives/dir-technique-2212.md) (rien n'y fait foi).
