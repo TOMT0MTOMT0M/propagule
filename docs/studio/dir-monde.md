@@ -2,10 +2,25 @@
 
 Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, `godot/props/**`, rendu de la cellule. Charte : [README.md](README.md). Historique : [archives/dir-monde-2212.md](archives/dir-monde-2212.md).
 
-## Session « Monde ouvert » (23/12, après 14 h 30)
+## Reprise à neuf (23/12, 14 h 45) : lire ceci d'abord
 
-- Spec commitée : [017](../specs/017-monde-ouvert.md), décision 106. Rien n'est codé.
-- Attend : l'ADR du monde continu (`dir-technique`) avant le lot 2. Le lot 1 (carte du monde en Rust, image 2D) n'en dépend pas.
+**Fait et commité** : spec [017](../specs/017-monde-ouvert.md) (tailles, étape 0, fixe et tiré par la graine, interface `core_sim::planet`, coordonnées de preuve) ; textures lots 1 à 3 (section suivante) ; bruit du sol lu dans un volume (`d5c63de`, ronde PASS).
+
+**En cours, 1 : carte du monde** (spec 017, lot 1). Code dans `out/essaim/dir-monde/planete/tree`, consigne `planete/CONSIGNE.md`, état `planete/ETAT.md`, correctifs `planete/etape-*.patch`. Suite : appliquer le dernier correctif, `cargo test -p core_sim`, les dix graines (`-- --ignored planet`), l'image à deux graines côte à côte à envoyer pour Tom, les surfaces à reporter dans la spec. Ensuite seulement, le lot 3. `dir-technique` attend cette carte (ruban, satellite), `dir-jeu` aussi (`Climate`, `Province`, champ `altitude`).
+
+**En cours, 2 : coût du sol, budget 0,3 ms non tenu** (« élevé » 1080p, `dir-technique`, contre le sol d'avant le lot 3) :
+
+| Vue | lot 3 `9f08909` | allégé `d5c63de` |
+|---|---|---|
+| `white_lagoon` 2 m | +2,75 | +0,16 |
+| `white_lagoon` 20 m | +1,73 | +0,64 |
+| `red_pit` 2 m | +0,92 | +0,71 |
+| `red_pit` 20 m | +0,13 (dispersé) | +0,70 |
+| `low_streets` 2 m | non mesuré | +0,43 |
+
+Cause probable à `red_pit` : les taches (`blot`) lues dans le volume. Cinq variantes à mesurer dans `out/essaim/dir-monde/sel/variantes/` (`LISEZMOI.md`). Repli décidé par le producteur : partie chère en « ultra » seulement. Une seule passe : le sol est refait par biome au lot 3 de la spec 017.
+
+**Accords pris** : `planet/height.rs` et `planet/mod.rs` minimal à `dir-technique` (à fusionner) ; blocs `#ifdef OPEN_WORLD` à lui dans `ground.gdshaderinc` et `tone.gdshaderinc` ; arbres du lot 4 à `dir-son` (`godot/landscape/trees/`).
 
 ## Session « Polish textures » (23/12, midi)
 
@@ -19,7 +34,7 @@ Tout est dans `out/essaim/dir-monde/polish/` (banc : `tools/shot.sh`, `pair.sh`,
 - **Lot 3, variété : fait pour cinq lieux, pas pour `low_streets`.** Matières propres au lieu (gravier, terre craquelée) à `red_pit`, `chimneys`, `white_lagoon`, `silent_ring` ; bancs de terre à `red_pit` ; variation à 2, 20 et 200 m, rugosité comprise ; croûte de sel en relief ; eau revenue à `meltwater_pool` (la neige du lieu couvrait les flaques depuis `a048997`). `juge` 5 puis **6/10**, deux itérations faites. `SHORE-CHECK: PASS`. Planche : `variete/planche-lot3.jpg`, mare : `variete/fonte/planche.png`, névés du jeu : `variete/neve/frost-pres.png`.
 - **Reste à faire, lot 3** (à reprendre quand le sol sera généré par biome, décision du producteur) : `low_streets` sans gain visible (mousse en ronds, bas tons vert-noir) ; sel de près au grain de peau d'orange, traits encore dessinés ; `red_pit` au loin plus terne qu'avant (saturation de près 29, cible 26), cailloux d'un seul calibre ; six lieux sans matière propre ; roche sans variation à trois échelles. Coût mesuré par `dir-technique` : +2,75 ms à 2 m sur `white_lagoon` (budget 0,3) ; bruit passé dans un volume de tirages, à remesurer ; aube, mouvement et ronde non vus ; `brine` pas regardé.
 
-## Reprise à neuf (23/12, 6 h)
+## Avant la session « Polish textures » (23/12, 6 h)
 
 Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas effacer**).
 
