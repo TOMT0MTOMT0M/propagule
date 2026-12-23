@@ -36,7 +36,9 @@ ambience.footstep("boue", 45.0)
 | `wing(&"beat"` ou `&"snap", force)` | coup | battement, toile qui claque |
 | `dive(entering, m/s)` | coup | entrée ou sortie de l'eau |
 | `first_breath()` | une fois par nœud | première inspiration ; l'appelant retient si elle a eu lieu |
-| `drink()`, `chew(&"tendre"`, `&"dur"`, `&"chair")` | coup | gorgée, mâchoire |
+| `drink()` | coup | gorgée d'un seul tenant (ancien geste, gardé) |
+| `lap(kg)`, `swallow(kg)`, `drip_from_mouth(kg)` | coup | boire geste par geste (voir « Manger et boire ») |
+| `bite(&"tendre"`, `&"dur"` ou `&"chair", kg)`, `chew(sorte, kg)` | coup | la prise, puis chaque coup de mâchoire |
 | `lie_down(kg)`, `shake(kg)` | coup | se coucher, s'ébrouer |
 | `land(kg, m/s)` | coup | atterrissage ; rien sous 0,3 m/s |
 | `brush(m/s)` | coup, répétable | frôlement d'herbe ; s'espace seul |
@@ -69,6 +71,21 @@ Des animaux qu'on entend sans les voir, avec la synthèse des [voix](voix-des-cr
 - De jour : les quatre premiers. La nuit (`set_night` ≥ 0,5) : `nocturne` et `stridulant`. Le `troupeau` seulement par `announce`.
 - Appels situés : direction, distance, air (aigus perdus au loin), retard du trajet. Un second individu répond 4 fois sur 10.
 - Toutes les 8 à 24 s, plus espacés la nuit, avec de longs silences. Muets sous forte pluie, neige ou grand vent.
+
+## Manger et boire : déclencheurs
+
+Chaque geste de l'animation appelle son son, à l'instant du contact. La masse est facultative (20 kg par défaut) : plus lourd, plus grave (hauteur plafonnée à 1,2) et plus fort.
+
+| Instant de l'animation | Appel |
+|---|---|
+| la langue touche l'eau et la remonte (environ 3 fois par seconde) | `lap(kg)` |
+| la tête se relève, la gorge descend | `swallow(kg)` |
+| le museau sort de l'eau, une fois ; les deux ou trois gouttes sont dans le son | `drip_from_mouth(kg)` |
+| les mâchoires se ferment sur la bouchée et la tirent | `bite(&"tendre"`/`&"dur"`/`&"chair", kg)` |
+| chaque fermeture de mâchoire ensuite | `chew(sorte, kg)` |
+| dernière déglutition du repas | `swallow(kg)` |
+
+`drink()` reste pour qui n'a qu'un appel ; ne pas le cumuler avec `lap`. Ces sons comptent dans la limite de huit sons de mouvement. Preuve : `feed_proof.gd`. **Pas encore branché** dans `godot/shore/`.
 
 ## La vie proche
 

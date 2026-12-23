@@ -1,4 +1,4 @@
-# gdlint: disable=max-public-methods
+# gdlint: disable=max-public-methods,max-file-lines
 extends Node
 ## Ambiance d'un monde 3D. Ajouter `world_ambience.tscn` à la scène, puis :
 ##   connect_weather(weather)          pluie, vent, neige et tonnerre de `weather_director.tscn`
@@ -9,6 +9,8 @@ extends Node
 ##   strike(800.0)                     éclair à 800 m : le grondement suit à 343 m/s
 ##   footstep("boue", 45.0)            voir `Voices.SURFACES` (inconnue : herbe) ; kg
 ##   drink() ; chew(&"dur")            gorgée ; mâchoire : &"tendre", &"dur" ou &"chair"
+##   lap() ; swallow() ; drip_from_mouth()   boire geste par geste (masse en kg facultative)
+##   bite(&"dur")                      la prise de la bouchée, avant les `chew`
 ##   lie_down(45.0) ; shake(45.0)      se coucher ; s'ébrouer (masse en kg)
 ##   land(45.0, 4.0) ; brush(2.0)      atterrir (masse, m/s) ; frôler l'herbe haute (m/s)
 ##   set_breath(0.25, 0.15, 0.0)       souffle propre : cycles/s, profondeur, froid
@@ -77,6 +79,12 @@ const SHOTS := {
 	"life_buzz": 3,
 	"life_rustle": 4,
 	"life_plop": 4,
+	"lap": 4,
+	"swallow": 4,
+	"mouth_drip": 4,
+	"bite_tendre": 4,
+	"bite_dur": 4,
+	"bite_chair": 4,
 }
 const NEAR_THUNDER: Array[int] = [0, 1, 4, 5]
 const OPEN_HZ := 16000.0
@@ -190,6 +198,9 @@ const LIFE_DB := Vector2(-23.0, -32.0)
 const LIFE_HZ := Vector2(9000.0, 2800.0)
 const LIFE_PAN := 0.75
 const LIFE_SLOTS := 2
+# --- Manger et boire ---
+## Niveau (dB) d'un geste pour un corps de 30 kg.
+const FEED_DB := {"lap": -22.0, "swallow": -22.0, "mouth_drip": -25.0, "bite": -21.0, "chew": -22.0}
 
 var animals := true
 
@@ -782,9 +793,37 @@ func drink() -> void:
 
 
 ## Un coup de mâchoire : `&"tendre"` (plante), `&"dur"` (graine, coque) ou `&"chair"`.
-func chew(kind: StringName) -> void:
+func chew(kind: StringName, mass_kg := 20.0) -> void:
 	var family := "chew_%s" % kind
-	_play(family if SHOTS.has(family) else "chew_tendre", BODY, -23.0)
+	_feed(family if SHOTS.has(family) else "chew_tendre", "chew", mass_kg)
+
+
+## Un coup de langue dans l'eau.
+func lap(mass_kg := 20.0) -> void:
+	_feed("lap", "lap", mass_kg)
+
+
+## Une déglutition, après avoir bu comme à la fin d'un repas.
+func swallow(mass_kg := 20.0) -> void:
+	_feed("swallow", "swallow", mass_kg)
+
+
+## Les gouttes qui retombent du museau dans l'eau ; un seul appel les joue toutes.
+func drip_from_mouth(mass_kg := 20.0) -> void:
+	_feed("mouth_drip", "mouth_drip", mass_kg)
+
+
+## La prise de la bouchée : `&"tendre"` arrache, `&"dur"` craque, `&"chair"` déchire.
+func bite(kind: StringName, mass_kg := 20.0) -> void:
+	var family := "bite_%s" % kind
+	_feed(family if SHOTS.has(family) else "bite_tendre", "bite", mass_kg)
+
+
+## Plus lourd : plus grave et plus fort.
+func _feed(family: String, gesture: String, mass_kg: float) -> void:
+	var heft := log(maxf(mass_kg, 0.05) / 30.0) / log(10.0)
+	var db := clampf(FEED_DB[gesture] + 4.0 * heft, -34.0, -17.0)
+	_play(family, BODY, db, _heft_pitch(mass_kg), true)
 
 
 ## Le corps se couche : le poids se pose, le souffle se relâche ; la masse (kg) règle la gravité.
