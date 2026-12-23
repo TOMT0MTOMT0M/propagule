@@ -43,7 +43,21 @@ En jeu : couleurs franches et peau mouillée plus claire (`skin.gdshader`, `skin
 
 | Lot | Dossier | Contenu |
 |---|---|---|
-| (rien) | | |
+| E2, spec 018 : vingt espèces distinctes, deux faunes | `especes-1` | tirage Rust (`species.rs`), banc et planches ; hors du jeu |
+
+### Fixé à la main, à retirer (Tom, 23/12 : toute la faune est tirée de la graine de la partie)
+
+| Élément | Où | Par quoi le remplacer |
+|---|---|---|
+| Trois essences de chasseur (Coureuse, Affût, Aplomb) : masse centrale fixe (37,7, 51,4 et 37 kg), règles de forme et de vitesse | `fauna.rs`, `HunterKind` | une façon de chasser portée par une espèce tirée ; règles chez `dir-jeu` (spec 018, règle 26) |
+| Corps de chasseur entièrement fixes, servis si la partie n'est pas tirée ou si le pont manque | `godot/creature/scripts/fixed_bodies.gd`, `shore_cast.gd` `recipe` | l'espèce tirée, toujours |
+| Corps de repli quand aucun essai ne tient | `fauna.rs`, `safe_hunter` et fin de `species_drawn` (le chapelet) | retirer une autre graine |
+| Matière de peau, œil, duvet et tailles d'écaille des chasseurs : un préréglage par genre (n° 5, 4, 3), échelle fixe ; seules les couleurs et le motif sont tirés | `skin_presets.gd` `walker`, `shore_cast.gd` `BODIES`, `shore_stage.gd` `_step_draw_runner` | `Looks.species` (lot E2, en cours) |
+| Organes « hunter » posés de la même façon sur les trois genres | `organs_heritage.gd`, clé `organs` | organes de la recette |
+| Timbre de voix par préréglage (`voice`), tiré seulement par individu | `skin_presets.gd` | tiré de l'espèce, avec `dir-son` |
+| Cinq familles de teinte pour toute la faune | `fauna.rs`, `HUES` | palette du lot E2 |
+
+Le corps du joueur et ses quatre familles de départ ne sont pas concernés : c'est lui qui les façonne.
 
 ### Reste à faire, dans l'ordre
 

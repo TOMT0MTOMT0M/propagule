@@ -25,6 +25,7 @@ La planète est peuplée d'espèces au même stade que le joueur, bâties comme 
 
 **Tirage**
 1. Une espèce est une donnée pure : `(graine du monde, numéro d'espèce, traits, niveau)`. Recette et robe s'en déduisent en Rust, à l'identique à chaque fois. On sauvegarde ces entiers, jamais un maillage.
+   **Sans exception** (Tom, 23/12) : aucune espèce écrite à la main, aucun catalogue, aucun préréglage qui revient d'une partie à l'autre, chasseurs de la rive compris. Dans une partie la faune est stable ; d'une partie à l'autre elle change. Ce qui est encore fixe est listé dans `docs/studio/dir-creatures.md`, « Fixé à la main, à retirer ».
 2. Même système que le joueur : mêmes os, chairs, organes, capacités et statistiques déduites du corps. Aucun corps fait à la main, aucun bonus caché.
 
 **Écart entre espèces**
@@ -74,7 +75,7 @@ Tout est en entiers, dans `core_sim` ; Godot affiche. Valeurs provisoires. Rien 
 ### Qui vit où
 
 15. **La planète est une seule histoire.** Un seul `eco_sim::World` : 8 × 4 provinces de 8 064 m de côté sur la carte de la spec 017, l'est rejoint l'ouest, une province sans terre est vide. Température, lumière et eau de chaque province sortent de la carte du monde (`provinces()`, moyennes sur les terres seules) ; ce ne sont plus les dix sites qui décident.
-16. À la nouvelle lignée, la graine de la partie fait vivre ce monde un nombre fixe de générations : d'une partie à l'autre, d'autres espèces ont survécu, ailleurs. Même graine, même faune.
+16. À la nouvelle lignée, la graine de la partie fait vivre ce monde un nombre fixe de générations : d'une partie à l'autre, d'autres espèces ont survécu, ailleurs. Même graine, même faune. **Règle de Tom, sans exception (23/12) : rien n'est décidé à l'avance.** Aucune espèce, aucun niveau, aucun tempérament n'est écrit à la main pour un lieu ; une bête fixe ne sert que de preuve, demandée par un argument.
 17. **Plancher par province de terre** (décision 24) : quatre espèces au moins, dont une qui broute, une petite proie, une qui chasse. Deux sur la glace. S'il en manque, une espèce d'une province voisine est étendue ; sinon une espèce neuve est fondée, sous le plafond de 40.
 18. Une espèce occupe une à quatre provinces qui se touchent. Deux provinces voisines partagent une espèce au moins et diffèrent de deux au moins : on sent le voyage sans rupture.
 19. **Pas de marche vide.** De jour, en marchant droit, un groupe vivant passe à portée de vue toutes les 60 s au plus, 120 s dans le désert et sur la glace.
