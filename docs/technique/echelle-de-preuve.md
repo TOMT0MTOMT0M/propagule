@@ -58,3 +58,15 @@ Il ne coupe **aucun système** : l'herbe, les ombres, la faune, l'eau, la mété
 5. Une ligne par barreau dans `docs/technique/verifier-et-lancer.md`, avec la durée mesurée une fois.
 
 Les bancs du barreau 4 existent en partie (`landscape_proof.tscn`, banc des créatures, `_preview.gd`, rendus sonores hors ligne) : chaque direction complète le sien si un de ses lots n'a pas de banc.
+
+## État de la construction (`dir-technique`, 23/12, 2 h 15)
+
+| Barreau | État | Commande | Durée mesurée |
+|---|---|---|---|
+| 2, sans affichage | **Fait, avec une limite.** Le jeu tourne sans affichage du menu jusqu'à la porte de la rive (menu, globe, ouverture, cellule, Trame). **La rive ne tourne pas sans affichage** : son terrain est cuit sur la carte graphique (`LANDSCAPE: no compute device`), le chargement s'arrête là. Seule erreur propre à ce mode, ignorée : « Not supported by this display server » (nom des touches du clavier). | `bash scripts/headless-check.sh` ; intégré à `verify-commit.sh`, toujours | 84 s de jeu, 1 min 56 en tout, machine occupée |
+| 3, petite fenêtre | **Fenêtre de 480×270 faite** (`shore-check.sh`, `tour.sh`), réglages par défaut et sauvegarde à part. Dans `verify-commit.sh`, la rive en petite fenêtre n'est jouée que si les commits depuis le dernier PASS touchent ce que la rive exécute ou dessine (tout `godot/` sauf `audio`, `ui`, `editor`, `props` ; tout `crates/`). **Profil « preuve » (quantités minimales) : pas encore fait** ; il demande une entrée dans `PROFILES` de `landscape_proof.gd` (`dir-monde`) ou une surcharge par `VideoSettings` : à construire. | `bash scripts/shore-check.sh` | 54 à 76 s au calme en 1080p ; gain du petit format non mesuré (machine saturée à l'essai) |
+| 5, points de vue nommés | **Pas encore fait.** | — | — |
+| Jeton des fenêtres lourdes | **Fait** : `scripts/window-token.sh` (dossier `out/studio/window.lock`, rafraîchi toutes les 30 s par son porteur, périmé après 5 min), pris par `tour.sh`, `shot.sh`, `perf-bench.sh`. Un script maison qui ouvre une fenêtre 1080p l'inclut : `. scripts/window-token.sh; window_token_take <qui>`. | | |
+| 6, parcours complet | `bash scripts/ronde.sh` (`dir-technique` seule) : vérification, parcours dans `out/ronde/tree`, pose de la DLL, gel de `out/jouable`. | | 9 à 10 min au calme |
+
+Correction de la page : le barreau 2 ne couvre pas la rive. Pour un lot de script qui ne vit que sur la rive (`godot/shore/`, déplacement, faune), le premier barreau valable est le 3.
