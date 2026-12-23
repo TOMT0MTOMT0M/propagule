@@ -161,3 +161,9 @@ Les lignes 66 et 70 sont des demandes de Tom ; les autres sont les choix faits p
 | # | Question | Décision | Statut |
 |---|---|---|---|
 | 90 | Comment refaire la Trame après le retour de Tom du 22 au soir ? | Un seul écran en quatre temps guidés : Squelette, Chair et peau, Yeux et bouche, Robe. Des choix en boutons, pas de curseurs ; Échap et B reviennent d'un temps au lieu de quitter. La queue se choisit par sa longueur et son port. Bouche et yeux se visent sur la peau, dans des zones données par la règle. D'abord ce qui ne demande ni Rust ni DLL (les quatre temps, rien à travers le corps, la robe), puis le squelette, puis la pose libre. Remplace les « quatre gestes dans l'ordre qu'on veut » de la spec 011. Plan : [trame-squelette-dabord](../systemes/trame-squelette-dabord.md). | provisoire, à valider par Tom |
+
+## Collisions du décor (23/12/2026, direction monde)
+
+| # | Question | Décision | Statut |
+|---|---|---|---|
+| 91 | Comment le décor arrête-t-il, ou non, une créature ? | Une seule règle procédurale, sans liste d'objets : chaque solide a une emprise ovale et une hauteur ; selon le rapport entre cette hauteur et la hauteur de hanche, il est ignoré (< 0,15), enjambé (< 0,6), monté (< 1,5, dessus assez plat) ou il arrête et l'on glisse le long (au-delà). Saut et capacités (grimpe, vol, nage) déplacent les seuils ; la faune suit la même règle. Détail : `docs/systemes/collisions-du-decor.md` | provisoire, à valider par Tom |

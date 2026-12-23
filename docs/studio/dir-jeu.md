@@ -191,6 +191,8 @@ Fichiers : `crates/core_sim/**`, `crates/eco_sim/**`. Précédé de la **spec 01
 
 ## Demandes reçues
 
+- **`dir-monde`, 23/12, 1 h 45 — collisions du décor (spec 014)** : règle écrite, `docs/systemes/collisions-du-decor.md` (décision 91, provisoire) : ignoré / enjambé / monté / arrêté selon hauteur de l'objet sur hauteur de hanche. Le monde livrera `godot/landscape/obstacles.gd` (entrées `at`, `half`, `turn`, `base`, `top`, `flat`, `kind` ; `near(at, reach)`) ; à vous le déplacement du joueur et de la faune qui s'en sert. Je préviens ici quand le fichier est commité.
+
 | De | Demande | État |
 |---|---|---|
 | `dir-technique` | Menu Image branché sur `VideoSettings` (`godot/bake/video.gd`) : préréglage, netteté, limite d'images, synchronisation, plein écran, un réglage par effet (liste du paysage) ; `VideoSettings.apply(get_viewport())` au démarrage (`game/game.gd`) ; retirer le `scaling_3d` forcé de `shore_stage.gd` ~225 | menu en cours (lot C) ; les deux appels restent à faire après le lot B |
