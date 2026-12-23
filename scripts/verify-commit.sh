@@ -16,6 +16,10 @@
 # autre vérification a couvert ce commit. Sans révision donnée, on vérifie le HEAD du
 # moment où le verrou est obtenu, pas celui du lancement.
 set -u
+# Tout le script est dans main() : bash le lit donc en entier avant d'exécuter la première
+# ligne. Sans cela, le modifier pendant qu'une vérification tourne la fait dérailler (23/12/2026,
+# 2 h 07 : un PASS perdu, un FAIL faux, un verrou orphelin).
+main() {
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
 REV="${1:-HEAD}"
@@ -68,8 +72,13 @@ settled
 # Une seule vérification à la fois : les suivantes attendent (40 minutes au plus).
 waited=0
 until mkdir "$LOCK" 2>/dev/null; do
-  # Verrou périmé (vérification tuée, machine redémarrée) : plus d'une heure, repris.
-  if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +60 2>/dev/null)" ]; then rmdir "$LOCK" 2>/dev/null; continue; fi
+  # Verrou orphelin : son porteur (pid noté dans lock/pid) n'existe plus, ou il a plus d'une heure.
+  owner="$(cat "$LOCK/pid" 2>/dev/null)"
+  if { [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; } ||
+    [ -n "$(find "$LOCK" -maxdepth 0 -mmin +60 2>/dev/null)" ]; then
+    echo "verify-commit: verrou orphelin (porteur ${owner:-inconnu}), repris"
+    rm -rf "$LOCK"; continue
+  fi
   if [ "$waited" -eq 0 ]; then echo "verify-commit: une autre vérification tourne, j'attends son verdict"; fi
   sleep 10; waited=$((waited + 10))
   settled
@@ -78,7 +87,8 @@ until mkdir "$LOCK" 2>/dev/null; do
     exit 2
   fi
 done
-trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+echo $$ > "$LOCK/pid"
+trap 'rm -rf "$LOCK"' EXIT
 if [ $# -eq 0 ]; then SHA="$(git rev-parse --short HEAD)"; fi
 settled
 
@@ -149,3 +159,5 @@ elif [ "$CODE" -eq 1 ]; then
 fi
 echo "verify-commit: commit $SHA, code $CODE"
 exit $CODE
+}
+main "$@"
