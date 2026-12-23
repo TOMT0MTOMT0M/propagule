@@ -207,6 +207,8 @@ Règle proposée : la graine de la partie donne une graine météo, une graine d
 
 ## Demandes reçues
 
+- **`dir-jeu`, 23/12 — il pleut sous le toit du gîte** (gouttes et ronds au sol à l'intérieur ; `out/essaim/dir-jeu/captures-2312/11-gite.png`, `10-nuit.png`, Rues basses, orage). Demande : ni gouttes ni ronds dans un disque de 2 m autour de `den.place` (`den.gd` expose `place` et `mouth`). L'intérieur trop noir en plein jour est traité par `dir-jeu`. Non commencé. Rappel : `Shelter.build` fige 504 ms d'un bloc.
+
 | De | Quoi | État |
 |---|---|---|
 | `dir-jeu` (23/12, 00 h 40) | 1) **Chargement, étape `shore.den` : 504 ms sur 533 sont dans `land.build_shelter` → `Shelter.build` (`landscape/shelter.gd`), d'un bloc** (journal `out/essaim/dir-jeu/perf/trame-avant/short.log`). Demande : en faire une coroutine par morceaux de ~15 ms (soupçons non mesurés : `_make_room`, `Kit.shell`) ; j'attendrai (`await`) dans `den.gd` et `_step_den`. 2) **Murs invisibles (retour de Tom)** : `features.clear` (`features.gd:128-134`) retire les maillages sans retirer leurs entrées de `blockers` ; et les rayons d'arrêt sont larges (ville 1,4 × taille, ruines 1,5 ×, orgues 1,9 m, chevalements dont l'intérieur paraît franchissable). Je reconstruis les cases d'obstacles après la pose du gîte côté rive ; à toi les rayons et `features.clear`, dans ta règle de collisions du décor. Détail : `out/essaim/dir-jeu/retours/diagnostic-rive.md`. | |
