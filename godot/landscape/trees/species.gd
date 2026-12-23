@@ -1,0 +1,265 @@
+extends RefCounted
+## Tree and shrub species of the first three biomes (spec 019): table, meshes, materials.
+##
+## Contract used by the forest:
+##   of_biome(biome) -> [{id, share, shrub, tall: Vector2, gap, trunk, ports: Array[String]}]
+##       biome: "taiga", "temperate", "maquis". `share` sums to 1 among the trees of a biome, and to 1
+##       among its shrubs (trees and shrubs have their own densities).
+##       tall: height range of the adult trees (m); gap: least distance to a neighbour (m);
+##       trunk: radius at 1 m high (m), for the obstacle. `ports[variant]`: "forest" (bare trunk,
+##       high crown), "edge" (low branches: edge of the wood or alone), "young", "dead" (standing).
+##   variants(id), skins(id) -> [wood, leaves].
+##   mesh(id, variant, rank, rng_seed := 0): the game seed changes the shape of every variant, never
+##       its species, its port or the number of variants. Same seed = same mesh; ranks 0 and 1 of one
+##       (id, variant, seed) are the same tree. Rank 0 under 20 m, rank 1 from 20 to 82 m.
+## Meshes are at real size, in metres, foot on y = 0 (roots go below): scale an instance by 0.85 to
+## 1.15 only. The young variant is already small.
+## Surface 0 wood, surface 1 leaves (reduced to one point-sized triangle on dead trees).
+##
+## Textures: the leaf cards use `foliage.gdshader` with the landscape's `plants` and `plant_detail`
+## arrays, completed by four computed layers (6 spruce, 7 birch, 8 small oval evergreen leaf, 9 pine, made
+## by `tools/tree_textures.py`). `plants(base, detail)` returns both completed arrays and dresses every
+## leaf material with them. Without a call, `skins` bakes the landscape's own arrays itself (main
+## thread only). The materials still need the ground maps: `ground.bind(material)` on each.
+
+const Forms := preload("tree_forms.gd")
+const DIR := "res://landscape/trees/"
+const BARKS := ["spruce", "scots_low", "scots_high", "birch", "birch_dark", "beech", "oak", "holm", "aleppo", "dead"]
+const NEW_LEAVES := ["spruce", "birch", "holm", "pine"] # layers 6, 7, 8, 9
+const BIG := ["forest", "forest", "edge", "young", "dead"]
+const SHRUB_PORTS := ["forest", "edge", "young"]
+
+## Order inside a biome: trees, then shrubs.
+const BIOMES := {
+	"taiga": {"spruce": 0.55, "scots": 0.30, "birch": 0.15, "juniper": 0.35, "bilberry": 0.65},
+	"temperate": {"beech": 0.62, "oak": 0.38, "hazel": 0.70, "holly": 0.30},
+	"maquis": {"holm_oak": 0.55, "aleppo": 0.45, "lentisk": 0.55, "cistus": 0.45},
+}
+
+## Recipe of each species. A key named after a port overrides the others for that port.
+## spread: crown radius; first: crown base (share of the height); rise: limb angle, bottom then top
+## (radians); card: sprig size (m). bark: layers (main, second). leaf: layer, tint, variation, light
+## through the blade.
+const SPECIES := {
+	"spruce": {
+		"tall": 23.0, "range": Vector2(19, 28), "gap": 2.6, "trunk": 0.24, "ports": BIG,
+		"shape": "cone", "style": "spray", "spread": 2.7, "first": 0.45, "rise": Vector2(-0.45, 0.55), "rise_power": 1.5,
+		"curl": -0.1, "tip_curl": 0.14, "zig": 0.05, "limbs": 72, "whorl": 5, "card": 1.55, "narrow": 0.82, "stubs": 26, "leader": 9,
+		"limb": 0.30, "sweep": 0.004, "crook": 0.0015, "lean": 0.008, "bare_limb": 0.08,
+		"edge": {"tall": 19.0, "first": 0.04, "spread": 3.6, "limbs": 95, "stubs": 0},
+		"young": {"tall": 6.0, "first": 0.05, "spread": 1.5, "limbs": 42, "card": 0.85, "trunk": 0.08, "stubs": 0},
+		"dead": {"tall": 20.0, "stubs": 45},
+		"bark": ["spruce", "spruce"], "moss": 0.7,
+		"leaf": [6, Vector3(0.82, 0.9, 0.98), 0.22, 0.55],
+	},
+	"scots": {
+		"tall": 21.0, "range": Vector2(17, 25), "gap": 2.8, "trunk": 0.23, "ports": BIG,
+		"shape": "pine", "style": "tuft", "spread": 3.0, "first": 0.64, "rise": Vector2(-0.05, 0.7), "rise_power": 1.6,
+		"curl": 0.04, "tip_curl": 0.22, "zig": 0.17, "limbs": 24, "card": 1.05, "puff": 0.55, "per_puff": 13, "twigs": 4, "flat": 0.4, "up": 0.35,
+		"stubs": 11, "sweep": 0.018, "crook": 0.004, "lift": 0.45, "bare_limb": 0.3, "limb": 0.45,
+		"edge": {"tall": 16.0, "first": 0.28, "spread": 4.6, "limbs": 24, "zig": 0.26, "crook": 0.012, "sweep": 0.06, "lean": 0.06, "stubs": 5},
+		"young": {"tall": 6.5, "first": 0.3, "spread": 1.6, "limbs": 18, "card": 0.75, "puff": 0.35, "per_puff": 8, "trunk": 0.08, "stubs": 3},
+		"dead": {"tall": 18.0, "limbs": 42, "first": 0.4, "rise": Vector2(-0.3, 0.8), "zig": 0.3},
+		"bark": ["scots_low", "scots_high"], "upper": Vector2(0.34, 0.58), "moss": 0.45,
+		"leaf": [9, Vector3(0.95, 1.02, 1.05), 0.2, 0.5],
+	},
+	"birch": {
+		"tall": 18.0, "range": Vector2(14, 22), "gap": 2.0, "trunk": 0.15, "ports": BIG,
+		"shape": "birch", "style": "hang", "spread": 2.4, "first": 0.52, "rise": Vector2(0.55, 1.15),
+		"curl": 0.02, "tip_curl": -0.2, "zig": 0.1, "limbs": 30, "card": 0.8, "narrow": 0.7, "per_puff": 2,
+		"sweep": 0.035, "crook": 0.005, "lean": 0.04, "limb": 0.38, "flare": 0.35, "roots": 4, "root_reach": 3.0, "stubs": 3, "bare_limb": 0.3,
+		"edge": {"tall": 14.0, "first": 0.22, "spread": 3.2, "limbs": 36, "sweep": 0.06},
+		"young": {"tall": 6.0, "first": 0.25, "spread": 1.3, "limbs": 20, "card": 0.42, "trunk": 0.05},
+		"dead": {"tall": 13.0, "limbs": 24},
+		"bark": ["birch", "birch_dark"], "dark_foot": 1.7, "moss": 0.3,
+		"leaf": [7, Vector3(1.08, 1.05, 0.85), 0.3, 1.15],
+	},
+	"beech": {
+		"tall": 24.0, "range": Vector2(20, 29), "gap": 3.6, "trunk": 0.31, "ports": BIG,
+		"shape": "dome", "style": "layer", "spread": 5.0, "first": 0.46, "rise": Vector2(0.3, 1.2),
+		"curl": -0.03, "tip_curl": -0.1, "zig": 0.1, "limbs": 30, "card": 1.45, "per_puff": 4, "limb": 0.48, "flare": 0.7,
+		"roots": 7, "root_reach": 3.4, "sweep": 0.01, "crook": 0.003, "flute": 0.05, "forked": true, "bare_limb": 0.3,
+		"edge": {"tall": 19.0, "first": 0.14, "spread": 7.2, "limbs": 36, "trunk": 0.45, "rise": Vector2(0.05, 1.15)},
+		"young": {"tall": 7.0, "first": 0.18, "spread": 2.2, "limbs": 20, "card": 0.7, "per_puff": 2, "trunk": 0.07, "forked": false},
+		"dead": {"tall": 20.0},
+		"bark": ["beech", "beech"], "moss": 0.55,
+		"leaf": [1, Vector3(1.05, 1.1, 0.8), 0.25, 1.2],
+	},
+	"oak": {
+		"tall": 21.0, "range": Vector2(17, 26), "gap": 4.0, "trunk": 0.36, "ports": BIG,
+		"shape": "dome", "style": "clump", "spread": 5.2, "first": 0.42, "rise": Vector2(0.2, 1.15),
+		"curl": 0.02, "tip_curl": 0.12, "zig": 0.42, "limbs": 21, "card": 1.35, "puff": 0.9, "per_puff": 11, "twigs": 5, "flat": 0.6,
+		"limb": 0.55, "flare": 0.75, "roots": 6, "root_reach": 3.2, "sweep": 0.012, "crook": 0.007, "forked": true, "bare_limb": 0.3, "stubs": 3,
+		"edge": {"tall": 16.0, "first": 0.18, "spread": 7.5, "limbs": 24, "trunk": 0.55, "rise": Vector2(-0.05, 1.1)},
+		"young": {"tall": 6.5, "first": 0.25, "spread": 2.1, "limbs": 14, "card": 0.65, "puff": 0.5, "per_puff": 5, "trunk": 0.07, "forked": false},
+		"dead": {"tall": 17.0, "limbs": 33},
+		"bark": ["oak", "oak"], "moss": 0.8,
+		"leaf": [4, Vector3(1.0, 1.05, 0.9), 0.4, 1.0],
+	},
+	"holm_oak": {
+		"tall": 8.0, "range": Vector2(6, 10), "gap": 4.5, "trunk": 0.24, "ports": BIG,
+		"shape": "ball", "style": "clump", "spread": 4.2, "first": 0.3, "rise": Vector2(0.0, 1.25),
+		"curl": 0.03, "tip_curl": 0.06, "zig": 0.3, "limbs": 32, "card": 1.1, "puff": 0.6, "per_puff": 9, "twigs": 5, "flat": 0.6, "up": 0.2,
+		"limb": 0.45, "sweep": 0.05, "crook": 0.012, "lean": 0.09, "forked": true, "bare_limb": 0.45, "lift": 0.25, "roots": 4,
+		"edge": {"tall": 7.0, "first": 0.2, "spread": 4.8, "stems": 3, "limbs": 36},
+		"young": {"tall": 3.2, "first": 0.22, "spread": 1.5, "limbs": 16, "card": 0.5, "puff": 0.3, "per_puff": 6, "trunk": 0.06},
+		"dead": {"tall": 7.0},
+		"bark": ["holm", "holm"], "moss": 0.15,
+		"leaf": [8, Vector3(0.92, 0.95, 0.98), 0.2, 0.5],
+	},
+	"aleppo": {
+		"tall": 12.0, "range": Vector2(9, 15), "gap": 5.0, "trunk": 0.22, "ports": BIG,
+		"shape": "cloud", "style": "cloud", "spread": 3.9, "first": 0.55, "rise": Vector2(0.1, 0.95),
+		"curl": 0.05, "tip_curl": 0.2, "zig": 0.24, "limbs": 15, "card": 1.1, "puff": 0.65, "per_puff": 18, "twigs": 3, "flat": 0.45, "up": 0.4,
+		"limb": 0.45, "sweep": 0.11, "crook": 0.012, "lean": 0.14, "stubs": 5, "lift": 0.5, "bare_limb": 0.45, "forked": true,
+		"edge": {"tall": 9.0, "first": 0.16, "spread": 4.4, "limbs": 20, "lean": 0.2, "stubs": 2},
+		"young": {"tall": 4.0, "first": 0.2, "spread": 1.4, "limbs": 13, "card": 0.55, "puff": 0.35, "per_puff": 9, "trunk": 0.06, "sweep": 0.04},
+		"dead": {"tall": 10.0, "limbs": 24},
+		"bark": ["aleppo", "aleppo"], "moss": 0.05,
+		"leaf": [9, Vector3(1.45, 1.35, 0.8), 0.18, 0.9],
+	},
+	"juniper": {
+		"shrub": true, "tall": 1.7, "range": Vector2(1.0, 2.6), "gap": 1.2, "trunk": 0.05, "ports": SHRUB_PORTS,
+		"spread": 0.55, "stems": 9, "per_stem": 30, "card": 0.42, "narrow": 0.7, "up": 1.1,
+		"edge": {"tall": 2.1, "spread": 0.8}, "young": {"tall": 0.8, "spread": 0.3, "per_stem": 14, "card": 0.3},
+		"bark": ["holm", "holm"], "moss": 0.2, "leaf": [6, Vector3(0.9, 1.08, 1.25), 0.2, 0.4],
+	},
+	"bilberry": {
+		"shrub": true, "tall": 0.45, "range": Vector2(0.3, 0.6), "gap": 0.7, "trunk": 0.012, "ports": SHRUB_PORTS,
+		"spread": 0.6, "stems": 18, "per_stem": 16, "card": 0.19, "up": 0.6,
+		"edge": {"spread": 0.85}, "young": {"tall": 0.28, "spread": 0.35, "stems": 10},
+		"bark": ["holm", "holm"], "moss": 0.2, "leaf": [7, Vector3(0.85, 1.05, 0.7), 0.4, 0.9],
+	},
+	"hazel": {
+		"shrub": true, "tall": 3.4, "range": Vector2(2.2, 4.5), "gap": 1.8, "trunk": 0.045, "ports": SHRUB_PORTS,
+		"spread": 1.9, "stems": 9, "per_stem": 30, "card": 0.68, "up": 0.15,
+		"edge": {"spread": 2.3}, "young": {"tall": 1.4, "spread": 0.8, "per_stem": 12, "card": 0.45},
+		"bark": ["beech", "beech"], "moss": 0.5, "leaf": [1, Vector3(1.0, 1.08, 0.8), 0.3, 1.2],
+	},
+	"holly": {
+		"shrub": true, "tall": 2.6, "range": Vector2(1.6, 4.0), "gap": 1.6, "trunk": 0.05, "ports": SHRUB_PORTS,
+		"spread": 1.0, "stems": 11, "per_stem": 28, "card": 0.55, "up": 0.7,
+		"edge": {"spread": 1.3}, "young": {"tall": 1.1, "spread": 0.5, "per_stem": 12, "card": 0.36},
+		"bark": ["beech", "beech"], "moss": 0.4, "leaf": [8, Vector3(0.55, 0.85, 0.6), 0.2, 0.3],
+	},
+	"lentisk": {
+		"shrub": true, "tall": 1.6, "range": Vector2(1.0, 2.5), "gap": 1.6, "trunk": 0.045, "ports": SHRUB_PORTS,
+		"spread": 1.25, "stems": 14, "per_stem": 22, "card": 0.46, "up": 0.35,
+		"edge": {"spread": 1.6}, "young": {"tall": 0.7, "spread": 0.55, "per_stem": 10, "card": 0.3},
+		"bark": ["holm", "holm"], "moss": 0.1, "leaf": [8, Vector3(0.75, 1.0, 0.62), 0.25, 0.6],
+	},
+	"cistus": {
+		"shrub": true, "tall": 0.9, "range": Vector2(0.6, 1.4), "gap": 1.1, "trunk": 0.02, "ports": SHRUB_PORTS,
+		"spread": 0.75, "stems": 14, "per_stem": 20, "card": 0.28, "up": 0.5,
+		"edge": {"spread": 0.95}, "young": {"tall": 0.45, "spread": 0.35, "per_stem": 9},
+		"bark": ["holm", "holm"], "moss": 0.0, "leaf": [8, Vector3(1.35, 1.3, 1.12), 0.3, 0.6],
+	},
+}
+
+static var _bark: Array = []
+static var _plants: Array[Texture2DArray] = []
+static var _skins := {}
+
+
+static func of_biome(biome: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var list: Dictionary = BIOMES.get(biome, {})
+	for id: String in list:
+		var s: Dictionary = SPECIES[id]
+		out.append({"id": id, "share": list[id], "shrub": s.get("shrub", false), "tall": s.range,
+				"gap": s.gap, "trunk": s.trunk, "ports": s.ports.duplicate()})
+	return out
+
+
+static func variants(id: String) -> int:
+	return SPECIES[id].ports.size()
+
+
+## Rank 0 under 20 m, rank 1 from 20 to 82 m and for shadows.
+static func mesh(id: String, variant: int, rank: int, rng_seed := 0) -> ArrayMesh:
+	var s: Dictionary = SPECIES[id]
+	var v := posmod(variant, s.ports.size())
+	return Forms.grow(s, s.ports[v], id.hash() % 100000 + 101 * v + 1000003 * rng_seed, clampi(rank, 0, 1))
+
+
+static func skins(id: String) -> Array[ShaderMaterial]:
+	if not _skins.has(id):
+		if _plants.is_empty():
+			plants()
+		if _bark.is_empty():
+			_bark = [_array("bark", BARKS, "c"), _array("bark", BARKS, "n")]
+		var s: Dictionary = SPECIES[id]
+		var shrub: bool = s.get("shrub", false)
+		var sway := 0.8 if shrub else 0.3
+		var wood := ShaderMaterial.new()
+		wood.shader = load(DIR + "bark.gdshader")
+		wood.set_shader_parameter("bark_color", _bark[0])
+		wood.set_shader_parameter("bark_normal", _bark[1])
+		wood.set_shader_parameter("layer_main", float(BARKS.find(s.bark[0])))
+		wood.set_shader_parameter("layer_second", float(BARKS.find(s.bark[1])))
+		wood.set_shader_parameter("layer_dead", float(BARKS.find("dead")))
+		wood.set_shader_parameter("moss", s.moss)
+		wood.set_shader_parameter("sway", sway)
+		var leaf := ShaderMaterial.new()
+		leaf.shader = load("res://landscape/shaders/foliage.gdshader")
+		leaf.set_shader_parameter("layer", float(s.leaf[0]))
+		leaf.set_shader_parameter("tint", s.leaf[1])
+		leaf.set_shader_parameter("variation", s.leaf[2])
+		leaf.set_shader_parameter("translucency", s.leaf[3])
+		leaf.set_shader_parameter("sway", sway)
+		leaf.set_shader_parameter("reach", Vector2(1e5, 2e5))
+		leaf.set_shader_parameter("plants", _plants[0])
+		leaf.set_shader_parameter("plant_detail", _plants[1])
+		var pair: Array[ShaderMaterial] = [wood, leaf]
+		_skins[id] = pair
+	return _skins[id]
+
+
+## Completes the landscape's leaf arrays with the computed sprigs (main thread).
+static func plants(base: Texture2DArray = null, detail: Texture2DArray = null) -> Array[Texture2DArray]:
+	if base == null or detail == null:
+		var bake: RefCounted = load("res://landscape/gpu_bake.gd").new()
+		var own: Array[Texture2DArray] = bake.texture_arrays(16, 6, 1024, "leaf", [0, 1, 2, 3, 4, 5])
+		base = own[0]
+		detail = own[1]
+	_plants = [_extend(base, "c"), _extend(detail, "d")]
+	for pair: Array in _skins.values():
+		pair[1].set_shader_parameter("plants", _plants[0])
+		pair[1].set_shader_parameter("plant_detail", _plants[1])
+	return _plants
+
+
+static func _extend(source: Texture2DArray, part: String) -> Texture2DArray:
+	var images: Array[Image] = []
+	for i in mini(source.get_layers(), 6):
+		images.append(source.get_layer_data(i))
+	for title: String in NEW_LEAVES:
+		var image := _image("leaf_%s_%s" % [title, part], images[0].get_width())
+		image.generate_mipmaps()
+		images.append(image)
+	var out := Texture2DArray.new()
+	out.create_from_images(images)
+	return out
+
+
+static func _array(prefix: String, names: Array, part: String) -> Texture2DArray:
+	var images: Array[Image] = []
+	for title: String in names:
+		var image := _image("%s_%s_%s" % [prefix, title, part], 0)
+		image.generate_mipmaps()
+		images.append(image)
+	var out := Texture2DArray.new()
+	out.create_from_images(images)
+	return out
+
+
+static func _image(title: String, size: int) -> Image:
+	var image := Image.new()
+	var path := DIR + "textures/%s.webp" % title
+	if image.load_webp_from_buffer(FileAccess.get_file_as_bytes(path)) != OK:
+		push_error("trees: cannot read " + path)
+		image = Image.create_empty(maxi(size, 4), maxi(size, 4), false, Image.FORMAT_RGBA8)
+	image.convert(Image.FORMAT_RGBA8)
+	if size > 0 and image.get_width() != size:
+		image.resize(size, size, Image.INTERPOLATE_LANCZOS)
+	return image

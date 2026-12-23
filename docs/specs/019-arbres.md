@@ -57,6 +57,20 @@ Le branchement dans le jeu (lot 4 de la spec 017), le sol des biomes, la collisi
 - Deux graines côte à côte : deux forêts différentes, même densité.
 - Avis du `juge`, deux itérations au plus.
 
+## Premières mesures (23/12, à refaire au calme)
+
+Banc seul, taïga à 207 arbres et 151 arbustes à l'hectare, « élevé », 1080p, temps de carte, 144 images par état, avec et sans la forêt dans le même processus. D'autres fenêtres tournaient. Le banc n'a ni herbe, ni rivière, ni faune : ce n'est pas le coût du jeu complet.
+
+| Cas | Coût ajouté | Fiabilité |
+|---|---|---|
+| Forêt entière, caméra dans le bois | 2,3 ms | polluée (interquartile de 15 %) ; écart stable d'un cycle à l'autre, 2,27 à 2,35 |
+| Forêt entière, face au versant | 0,5 ms | à confirmer |
+| Un hectare proche, seul | 1,9 ms | serrée |
+| Silhouettes seules | 0,55 à 0,8 ms | à confirmer |
+| Ombres des arbres | 0,7 ms | serrée |
+
+Mémoire vidéo : + 350 Mo. Dans le bois : 1,17 M de triangles et 781 appels, contre 0,32 M et 183 sans la forêt. **Jamais mesurés** : « ultra », 1 km², forêt tempérée et maquis.
+
 ## Risques
 
 - **Le coût** : 420 arbres sous 82 m contre 65 aujourd'hui. Si la cible de 30 images par seconde casse, on optimise dans cet ordre : géométrie du rang 1, ombres, tri par morceau, relais plus proche en forêt fermée. Jamais la densité.

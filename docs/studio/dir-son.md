@@ -8,6 +8,27 @@ Ligne de goût (Tom a jugé la première version « slop ») : sobre, peu de cou
 
 Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages du système : [docs/son](../son/README.md).
 
+## Arbres du monde ouvert (23/12/2026, lot en cours) : Reprise à neuf
+
+Spec : [019-arbres.md](../specs/019-arbres.md) ; photos : [arbres.md](../references/arbres.md). Code dans `godot/landscape/trees/`, **pas branché dans le jeu** (lot 4 de la spec 017, chez `dir-monde`). `cover.gd` n'a pas changé.
+
+### Fait
+- Sept essences et six arbustes, écorces et rameaux calculés, triangles vérifiés sans fenêtre (`tools/check_budgets.gd` : 9 000 de près, 900 à distance au plus).
+- Forêt dense semée par la graine, relais vers les silhouettes à 82 m, banc `forest_bench.tscn` (arguments en tête de `forest_bench.gd`).
+
+### En cours, non prouvé
+- Rien n'est passé au `juge`.
+- Relais à 82 m : dernière mesure juste, silhouettes 6,9 % trop claires (cible 5 %) et 6,9 % de surface en moins ; gain réglé ensuite à 0,91, **pas revérifié**.
+- Aiguilles des pins en grosses touffes découpées ; sol du banc lisse, sans sous-bois.
+- Coût, première mesure en taïga : 2,3 ms pour la forêt entière en « élevé », machine partagée (tableau dans la spec 019). « Ultra », 1 km² et les deux autres biomes : jamais mesurés.
+- Forêt tempérée et maquis : aucune image. Les dernières formes d'arbres sont vérifiées sans fenêtre seulement.
+- Vu à l'image (taïga) : rameaux proches gris-blanc à contre-jour, épicéas lointains en bâtonnets bleutés répétés, couture au sol du banc à x = 0.
+
+### Prochaine étape
+1. Planche des trois biomes à 5, 50 et 500 m, corriger ce qui fait jouet, puis le `juge`.
+2. Coût d'un hectare et de 1 km² en « élevé » et « ultra » : `--cost --case=forest|parts|km2 --quality=2|3`, avec les deux places de fenêtre (`window_token_take_all`), puis la même chose par `dir-technique` au calme.
+3. Deux graines côte à côte, puis une ligne à `dir-monde` pour le branchement.
+
 ## Végétation et petits objets (23/12/2026, session « Polish textures »)
 
 Périmètre prêté par le producteur : `godot/props/`, `undergrowth.gd`, `cover.gd`, `props_sow.gd`, shaders d'herbe et de feuillage. Pas de son.
