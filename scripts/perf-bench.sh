@@ -20,9 +20,9 @@ OUT=out/studio/bench; mkdir -p "$OUT"
 # sans lui, le passage part tout de suite et un passage pollué est rendu avec la mention POLLUTED.
 CALM="${PERF_CALM:-0}"
 windows() { wmic process where "name='Godot_v4.8-stable_win64.exe'" get CommandLine 2>/dev/null | grep -i godot | grep -v -e '--headless' | wc -l; }
-# Banc en 1080p : une seule fenêtre lourde à la fois (jeton, scripts/window-token.sh).
+# Banc en 1080p : une place de fenêtre lourde, les deux si PERF_CALM=1 (scripts/window-token.sh).
 . scripts/window-token.sh
-window_token_take "bench $NAME"
+if [ "$CALM" = 1 ]; then window_token_take_all "bench $NAME (au calme)" 1800; else window_token_take "bench $NAME" 900; fi
 for try in 1 2 3 4 5; do
   calm=0; waited=0
   while [ "$CALM" = 1 ] && [ $calm -lt 4 ] && [ $waited -lt 600 ]; do

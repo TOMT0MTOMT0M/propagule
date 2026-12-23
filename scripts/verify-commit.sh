@@ -69,6 +69,32 @@ settled() {
 }
 
 settled
+# File : chaque vérification s'y inscrit (out/verif/queue/<pid> = commit). Si une vérification
+# d'un commit PLUS RÉCENT, qui contient celui-ci, tourne ou attend déjà, celle-ci sort : le
+# verdict de l'autre vaudra pour les deux. Ce n'est PAS un PASS : « VERIFY: PENDING », code 3.
+# La ronde (VERIFY_ALONE=1) ne s'efface jamais.
+QUEUE="$ROOT/out/verif/queue"; mkdir -p "$QUEUE"
+echo "$SHA" > "$QUEUE/$$"
+trap 'rm -f "$QUEUE/$$"' EXIT
+merged() {
+  local f pid other
+  [ "${VERIFY_ALONE:-0}" = 1 ] && return 0
+  for f in "$QUEUE"/*; do
+    [ -e "$f" ] || continue
+    pid="$(basename "$f")"; [ "$pid" = "$$" ] && continue
+    if ! kill -0 "$pid" 2>/dev/null; then rm -f "$f"; continue; fi
+    other="$(cat "$f" 2>/dev/null)"; [ -n "$other" ] || continue
+    # Même commit demandé deux fois : la plus ancienne inscription le garde.
+    if [ "$other" = "$SHA" ] && [ ! "$f" -ot "$QUEUE/$$" ]; then continue; fi
+    if git merge-base --is-ancestor "$SHA" "$other" 2>/dev/null; then
+      echo "verify-commit: $SHA couvert par $other, déjà en file ou en cours. Verdict : relancer plus tard scripts/verify-commit.sh $SHA (réponse immédiate dès qu'un PASS le couvre)"
+      echo "VERIFY: PENDING (couvert par $other)"
+      exit 3
+    fi
+  done
+  return 0
+}
+merged
 # Une seule vérification à la fois : les suivantes attendent (40 minutes au plus).
 waited=0
 until mkdir "$LOCK" 2>/dev/null; do
@@ -79,17 +105,22 @@ until mkdir "$LOCK" 2>/dev/null; do
     echo "verify-commit: verrou orphelin (porteur ${owner:-inconnu}), repris"
     rm -rf "$LOCK"; continue
   fi
-  if [ "$waited" -eq 0 ]; then echo "verify-commit: une autre vérification tourne, j'attends son verdict"; fi
+  if [ $((waited % 60)) -eq 0 ]; then
+    since="$(stat -c %Y "$LOCK" 2>/dev/null || date +%s)"; [ -s "$LOCK/since" ] && since="$(cat "$LOCK/since")"
+    echo "verify-commit: j'attends depuis $waited s ; vérification en cours : $(cat "$LOCK/owner" 2>/dev/null || echo inconnue), depuis $((($(date +%s) - since) / 60)) min"
+  fi
   sleep 10; waited=$((waited + 10))
   settled
+  merged
   if [ "$waited" -ge 2400 ]; then
     echo "VERIFY: UNVERIFIED (verrou out/verif/lock tenu depuis 40 minutes : le supprimer si aucune vérification ne tourne)"
     exit 2
   fi
 done
 echo $$ > "$LOCK/pid"
-trap 'rm -rf "$LOCK"' EXIT
-if [ $# -eq 0 ]; then SHA="$(git rev-parse --short HEAD)"; fi
+trap 'rm -rf "$LOCK"; rm -f "$QUEUE/$$"' EXIT
+if [ $# -eq 0 ]; then SHA="$(git rev-parse --short HEAD)"; echo "$SHA" > "$QUEUE/$$"; fi
+echo "$SHA" > "$LOCK/owner"; date +%s > "$LOCK/since"
 settled
 
 if [ ! -e "$TREE/.git" ]; then

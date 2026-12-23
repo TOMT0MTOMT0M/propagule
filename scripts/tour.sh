@@ -2,7 +2,11 @@
 # Parcours automatique du jeu, du menu à l'aube, avec fenêtre (sans fenêtre rien n'est dessiné).
 # La fumée (`smoke.sh`) ne va pas sur la rive : ce script est le contrôle d'intégration.
 # Rend « TOUR: PASS » seulement si le parcours va au bout sans ligne d'erreur dans le log.
-# Usage : bash scripts/tour.sh [dossier de sortie] [--shots-full] [arguments du jeu en plus, ex. --start=creature]
+# Le parcours COMPLET est réservé à la ronde de dir-technique (scripts/ronde.sh, TOUR_ROUND=1) :
+# il garde une place dix minutes. Tout autre appel est un parcours COURT : `--start=<étape>` et
+# `--seconds=<120 au plus>` obligatoires ; il s'arrête à cette durée et rend « TOUR: PARTIAL »
+# (aucune erreur pendant N s, ce n'est pas un parcours complet) ou « TOUR: FAIL ».
+# Usage : bash scripts/tour.sh <dossier> --start=creature --seconds=90 [--shots-full] [arguments du jeu]
 set -u
 cd "$(dirname "$0")/.."
 GODOT="${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe}"
@@ -12,19 +16,36 @@ mkdir -p "$OUT"
 ABS="$(cd "$OUT" && pwd -W 2>/dev/null || pwd)"
 LOG="$OUT/run.log"
 
-# File d'attente : un seul parcours complet à la fois sur la machine (trois en parallèle
-# s'étouffent : 1 s de jeu par minute, délai dépassé sans erreur). Verrou commun à tous les
-# arbres (arbre de travail, out/verif/tree, out/jouable...), dans l'arbre principal : le
-# jeton commun aux fenêtres lourdes (scripts/window-token.sh) ; jeton périmé repris.
+ROUND="${TOUR_ROUND:-0}"
+SECONDS_ASKED=""; START=""
+for a in "$@"; do
+  case "$a" in --seconds=*) SECONDS_ASKED="${a#--seconds=}" ;; --start=*) START="${a#--start=}" ;; esac
+done
+if [ "$ROUND" != 1 ]; then
+  case "$SECONDS_ASKED" in "" | *[!0-9]*) SECONDS_ASKED=999 ;; esac
+  if [ -z "$START" ] || [ "$SECONDS_ASKED" -gt 120 ]; then
+    echo "TOUR: REFUSED (parcours court seulement : --start=<étape> et --seconds=<120 au plus> ; le parcours complet est à la ronde de dir-technique. Preuve d'un lot : scripts/verify-commit.sh ; image : scripts/vue.sh)"
+    exit 2
+  fi
+  LIMIT=$((SECONDS_ASKED + 50)) # chargement compris ; garde de la place : 180 s au plus
+  [ "$LIMIT" -gt 170 ] && LIMIT=170
+  HOLD=180
+else
+  LIMIT="${TOUR_TIMEOUT:-900}"
+  HOLD=$((LIMIT + 60))
+fi
+# Place de fenêtre lourde (scripts/window-token.sh), commune à tous les arbres.
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
 . scripts/window-token.sh
-window_token_take "tour $OUT"
+window_token_take "tour $OUT" "$HOLD"
 # Sauvegarde et réglages à part : les parcours ne touchent ni la partie ni les réglages de Tom
 # (sous Windows, user:// suit APPDATA). Dossier gardé d'un parcours à l'autre (cache de
 # shaders chaud) ; TOUR_OWN_SAVE=0 pour jouer avec le user:// commun.
 if [ "${TOUR_OWN_SAVE:-1}" = 1 ]; then
-  mkdir -p "$MAIN/out/studio/tour-appdata"
-  APPDATA="$(cd "$MAIN/out/studio/tour-appdata" && pwd -W 2>/dev/null || pwd)"
+  # Une sauvegarde par place : deux parcours de front ne s'écrivent pas dessus.
+  OWN="$MAIN/out/studio/tour-appdata"; [ "$WINDOW_TOKEN_SLOT" = 2 ] && OWN="$OWN-2"
+  mkdir -p "$OWN"
+  APPDATA="$(cd "$OWN" && pwd -W 2>/dev/null || pwd)"
   export APPDATA
 fi
 
@@ -37,7 +58,7 @@ for a in "$@"; do
   if [ "$a" = "--shots-full" ]; then SIZE=1920x1080; else ARGS+=("$a"); fi
 done
 case " ${ARGS[*]:-} " in *" --perf="*) SIZE=1920x1080 ;; esac
-timeout "${TOUR_TIMEOUT:-900}" "$GODOT" --path godot --max-fps 60 --windowed --resolution "$SIZE" --position 0,0 -- \
+timeout "$LIMIT" "$GODOT" --path godot --max-fps 60 --windowed --resolution "$SIZE" --position 0,0 -- \
   --autoplay --haste "--shots=$ABS" ${ARGS[@]+"${ARGS[@]}"} >"$LOG" 2>&1
 CODE=$?
 
@@ -50,6 +71,13 @@ if [ "$ERRORS" -gt 0 ]; then
   echo "TOUR: FAIL (erreurs dans $LOG)"
   grep -E -A1 "$PATTERN" "$LOG" | grep -Ev "$LEAKS" | grep -v "^--" | paste - - | sort | uniq -c | sort -rn | head -n 20
   exit 1
+fi
+if [ "$ROUND" != 1 ]; then
+  # Parcours court : l'étape demandée doit avoir été atteinte et jouée sans erreur.
+  if [ "$CODE" -ne 124 ] && [ "$CODE" -ne 0 ]; then echo "TOUR: FAIL (le jeu s'est fermé, code $CODE)"; tail -n 10 "$LOG"; exit 1; fi
+  if [ "$START" = creature ] && ! grep -Eq '^SHORE: +[0-9]+\.[0-9] s' "$LOG"; then echo "TOUR: FAIL (rive jamais atteinte en $LIMIT s)"; exit 1; fi
+  echo "TOUR: PARTIAL (étape $START, $LIMIT s au plus, aucune erreur ; pas un parcours complet)"
+  exit 0
 fi
 if [ "$CODE" -eq 124 ]; then echo "TOUR: FAIL (délai dépassé)"; exit 1; fi
 if ! grep -q "GAME: end of the tour" "$LOG"; then
