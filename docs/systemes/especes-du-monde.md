@@ -36,4 +36,6 @@ Tout changement de tirage ou de table augmente `FAUNA_VERSION` et refait l'empre
 - Deux voisines au climat trop différent ne partagent aucune espèce.
 - Masse tenue entre 0,6 et 614 kg : au-delà, le niveau ne se lit plus dans la masse.
 - La blessure de la charge à +2, la limite « une fois par jour » de la confiance et le gîte partagé sont à l'appelant (E7a, E7b).
-- « Coffre large » en altitude n'a pas encore de trait.
+- « Coffre large » en altitude n'a pas de trait : laissé de côté avec `dir-creatures`.
+- `traits(gap, player_g)` attend l'écart et la masse du joueur figés au dernier changement de corps de l'espèce (règle 22). Leur sauvegarde n'est pas écrite (E4 et E7a).
+- Rien ne vérifie encore que deux espèces d'un même biome ont des corps bien distincts : à régler avec `dir-creatures` au lot E4, sur la faune entière.
