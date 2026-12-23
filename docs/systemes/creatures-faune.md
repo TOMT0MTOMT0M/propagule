@@ -87,13 +87,13 @@ L'Aplomb ne bat pas des ailes à cette masse : il plane.
 
 ## Bornes de vitesse
 
-L'effort des pattes est cherché par dichotomie pour mettre la pointe dans les bornes (`drive`). Des bornes qui débordent de la plage du genre (`HunterKind::pace`) y sont ramenées, larges d'au moins 1,5 m/s (`LEAST_WINDOW`) : on obtient un corps tiré, dont la pointe n'est donc pas celle demandée.
+L'effort des pattes est cherché par dichotomie pour mettre la pointe dans les bornes (`drive`). Des bornes qui débordent de la plage du genre (`HunterKind::pace`) y sont ramenées, larges d'au moins 1,5 m/s (`LEAST_WINDOW` ; 0,9 pour la Coureuse, `RUNNER_WINDOW`, qui ne doit pas dépasser 108 % de la pointe du joueur) : on obtient un corps tiré, dont la pointe n'est donc pas celle demandée.
 
 | Genre | Plage, en m/s |
 |---|---|
-| Coureuse | 6 à 17 |
-| Affût | 4,5 à 11 |
-| Aplomb | 4,5 à 15,5 |
+| Coureuse | 5 à 13 |
+| Affût | 4,5 à 8,5 |
+| Aplomb | 4,5 à 10 |
 
 Côté Godot les bornes sont en m/s (`ShoreSim.speed_bounds`).
 
@@ -116,7 +116,7 @@ Planche du lot R3 : `out/essaim/dir-creatures/lot-r3/planche.png` (yeux en bleu)
 
 ## Réglages
 
-En tête de `fauna.rs` : `TRIES`, `HELD`, `LEAST_WINDOW`, `SKY_GIRTH`, `MASS_SWING_PC`, `GIRTH`, `WINGED_GIRTH`, `WINGED_MASS_G`, `LEAST_RUN`, `LEAST_SWIM`, `LEAST_SOAR_PM`, `WIDEST_SKY_MM`, `HUES`. Masses par genre : `HunterKind::mass_g`. Voiles : `Rig::pairs`. Têtes : `Face::draw`.
+En tête de `fauna.rs` : `TRIES`, `HELD`, `LEAST_WINDOW`, `RUNNER_WINDOW`, `SKY_GIRTH`, `MASS_SWING_PC`, `GIRTH`, `WINGED_GIRTH`, `WINGED_MASS_G`, `LEAST_RUN`, `LEAST_SWIM`, `LEAST_SOAR_PM`, `WIDEST_SKY_MM`, `HUES`. Masses par genre : `HunterKind::mass_g`. Voiles : `Rig::pairs`. Têtes : `Face::draw`.
 
 ## Limites et reste à faire
 

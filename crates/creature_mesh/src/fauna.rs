@@ -37,6 +37,8 @@ const LEAST_RUN: u64 = 500;
 const LEAST_SWIM: u64 = 400;
 /// Largeur des bornes de pointe ramenées dans la plage atteignable, en mm/s.
 const LEAST_WINDOW: u64 = 1_500;
+/// La même pour la Coureuse, plus serrée : elle ne doit pas passer la pointe que la règle lui accorde.
+const RUNNER_WINDOW: u64 = 900;
 /// Finesse d'un Aplomb, corps compris, en millièmes.
 const LEAST_SOAR_PM: u64 = 5_000;
 /// Envergure d'un Aplomb : il doit passer entre les arbres de la rive.
@@ -75,14 +77,14 @@ impl HunterKind {
     /// Pointes qu'un corps tiré de ce genre atteint, en mm/s.
     pub fn pace(self) -> (u64, u64) {
         match self {
-            Self::Runner => (6_000, 17_000),
-            Self::Ambush => (4_500, 11_000),
-            Self::Sky => (4_500, 15_500),
+            Self::Runner => (5_000, 13_000),
+            Self::Ambush => (4_500, 8_500),
+            Self::Sky => (4_500, 10_000),
         }
     }
 
     /// Des bornes qui débordent de [`Self::pace`] y sont ramenées, larges d'au moins
-    /// [`LEAST_WINDOW`] ; les autres ne bougent pas.
+    /// [`LEAST_WINDOW`] ([`RUNNER_WINDOW`] pour la Coureuse) ; les autres ne bougent pas.
     fn within_reach(self, min: u64, max: u64) -> (u64, u64) {
         let (low, high) = self.pace();
         let max = max.max(min);
@@ -90,9 +92,13 @@ impl HunterKind {
             return (min, max);
         }
         let (min, max) = (min.clamp(low, high), max.clamp(low, high));
-        let missing = LEAST_WINDOW.saturating_sub(max - min);
+        let window = match self {
+            Self::Runner => RUNNER_WINDOW,
+            Self::Ambush | Self::Sky => LEAST_WINDOW,
+        };
+        let missing = window.saturating_sub(max - min);
         let min = min.saturating_sub(missing).max(low);
-        (min, max.max(min + LEAST_WINDOW))
+        (min, max.max(min + window))
     }
 
     /// Le trait de genre : une propriété du corps, pas un corps.
@@ -1564,7 +1570,7 @@ fn safe_hunter(kind: HunterKind, (min, max): (u64, u64)) -> Recipe {
         min.saturating_sub(v) + v.saturating_sub(max)
     };
     let mut best = plan.clone();
-    for legs in [1_000, 850, 720, 610, 520, 1_150, 1_300] {
+    for legs in [1_000, 850, 720, 610, 520, 440, 370, 1_150, 1_300] {
         let shape = Build {
             legs,
             ..Build::uniform(1_000)
@@ -1574,7 +1580,9 @@ fn safe_hunter(kind: HunterKind, (min, max): (u64, u64)) -> Recipe {
         };
         let model = Model::of(shaped);
         if let Ok((recipe, _)) = drive(&model, kind.mass_g(), (min, max)) {
-            return recipe;
+            if kind.suits(&recipe) {
+                return recipe;
+            }
         }
         for drive in [0, 1_000] {
             let t = Tuning {
@@ -1583,7 +1591,7 @@ fn safe_hunter(kind: HunterKind, (min, max): (u64, u64)) -> Recipe {
                 armor_pm: 0,
             };
             if let Ok(recipe) = model.finish(&t) {
-                if gap(&recipe) < gap(&best) {
+                if gap(&recipe) < gap(&best) && kind.suits(&recipe) {
                     best = recipe;
                 }
             }

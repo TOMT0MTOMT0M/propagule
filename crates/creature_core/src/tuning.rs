@@ -53,6 +53,11 @@ pub const SPRINT_FROUDE: [(u64, u64); 6] = [
     (600_000, 15_000),
     (5_000_000, 3_000),
 ];
+/// Plafond du Froude au sprint : `Fr = brut · plafond / (brut + plafond)`, où `brut` est la courbe
+/// ci-dessus fois muscle, levier, posture et cuirasse. Les corps lents changent peu, les rapides
+/// beaucoup, l'ordre reste à pattes égales. Choix de jeu (décision 95), sous les vrais coureurs de même masse :
+/// `docs/systemes/creatures-pose-et-allures.md`, « Vitesse de pointe ».
+pub const SPRINT_FROUDE_CEILING_PM: u64 = 18_000;
 /// Froude de la marche confortable, du passage au trot ou à la course, du galop (B §1.2).
 pub const WALK_FROUDE_PM: u64 = 250;
 pub const TROT_FROUDE_PM: u64 = 500;

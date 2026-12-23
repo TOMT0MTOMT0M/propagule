@@ -36,11 +36,12 @@ fn fingerprint_is_pinned() {
             senses = (senses ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
         }
     }
-    assert_eq!(hash, 0x88ca_c41a_bdb4_e008, "{hash:#018x}");
+    assert_eq!(hash, 0x1d44_2c34_2e64_5d48, "{hash:#018x}");
     assert_eq!(senses, 0x33dd_cdcf_f08a_728c, "{senses:#018x}");
 }
 
-/// Les trois créatures chiffrées de la proposition, à la tolérance près.
+/// Les trois créatures chiffrées de la proposition, à la tolérance près ; le sprint suit la
+/// décision 95 (plafond du Froude), pas la proposition.
 #[test]
 fn reference_creatures_match_the_proposal() {
     let near = |what: &str, value: u64, target: u64, percent: u64| {
@@ -53,14 +54,14 @@ fn reference_creatures_match_the_proposal() {
         of(Plan::LARGE_ARMORED),
     );
     for (what, k, mass, walk, cruise, sprint, jump) in [
-        ("A", &a, 300, 443, 2_600, 4_000, 550),
-        ("B", &b, 25_000, 1_100, 3_600, 14_000, 1_150),
-        ("C", &c, 600_000, 1_790, 4_500, 11_000, 700),
+        ("A", &a, 300, 443, 2_600, 3_000, 550),
+        ("B", &b, 25_000, 1_100, 3_600, 7_900, 1_150),
+        ("C", &c, 600_000, 1_790, 4_500, 8_000, 700),
     ] {
         near(&format!("{what} mass"), k.mass_g, mass, 10);
         near(&format!("{what} walk"), k.ground.walk_mm_s, walk, 5);
         near(&format!("{what} cruise"), k.ground.cruise_mm_s, cruise, 5);
-        near(&format!("{what} sprint"), k.ground.sprint_mm_s, sprint, 35);
+        near(&format!("{what} sprint"), k.ground.sprint_mm_s, sprint, 5);
         near(&format!("{what} jump"), k.jump.height_mm, jump, 10);
     }
     let f = a.flight;

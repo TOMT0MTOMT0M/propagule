@@ -41,7 +41,7 @@ fn same_seed_same_bytes() {
     };
     let hash = print();
     assert_eq!(hash, print());
-    assert_eq!(hash, 0xe31c_edfb_2573_bb1e, "{hash:#018x}");
+    assert_eq!(hash, 0xb84e_7828_f59b_5d6a, "{hash:#018x}");
 }
 
 #[test]
@@ -113,6 +113,23 @@ fn unreachable_bounds_still_draw_a_body() {
             }
             // De rares graines retombent sur le chasseur fixe, jamais une série.
             assert!(safe <= 3, "{kind:?} {min}..{max}: {safe} safe plans");
+        }
+    }
+}
+
+/// La Coureuse ne dépasse jamais la part de la pointe du joueur que la règle lui accorde (85 à
+/// 108 %, `core_sim::shore::cast`), du corps hérité le plus lent, cuirassé, au plus rapide.
+#[test]
+fn the_runner_never_outruns_its_leash() {
+    for player in [5_500, 6_500, 9_500] {
+        let (min, max) = (player * 85 / 100, player * 108 / 100);
+        for seed in 0..100 {
+            let (body, tries) = hunter_drawn(HunterKind::Runner, seed, min, max);
+            let sprint = Capabilities::of(&body).ground.sprint_mm_s;
+            assert!(
+                sprint <= max,
+                "{player} {seed}: {sprint} > {max}, {tries} tries"
+            );
         }
     }
 }

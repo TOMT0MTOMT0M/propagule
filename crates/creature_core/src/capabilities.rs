@@ -386,9 +386,10 @@ fn ground(body: &Body, endurance: &Endurance) -> Ground {
             body.upright_pm.max(SPRAWLED_PM),
             1_000 - (body.armor_g * 1_000 / body.mass_g).min(600),
         ];
-        let mut froude = factors
+        let raw = factors
             .iter()
             .fold(sprint_froude(body.mass_g), |fr, f| fr * f / 1_000);
+        let mut froude = raw * SPRINT_FROUDE_CEILING_PM / (raw + SPRINT_FROUDE_CEILING_PM);
         if fragile {
             froude = froude.min(GALLOP_FROUDE_PM);
         }
