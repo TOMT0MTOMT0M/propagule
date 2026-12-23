@@ -67,12 +67,26 @@ const GIANT_PIGMENT := Color(0.95, 0.72, 0.58)
 const GIANT_OCTAVES := 1.5
 
 ## Pigments absorbés (et non couleurs) : ambre pour le joueur, puis une teinte par espèce.
-const PLAYER_PIGMENT := Color(0.03, 0.31, 1.05)
+const PLAYER_PIGMENT := Color(0.02, 0.36, 1.45)
 const PIGMENTS: Array[Color] = [
-	Color(0.10, 0.42, 0.62),
-	Color(0.85, 0.42, 0.32),
-	Color(0.36, 0.95, 0.55),
-	Color(0.62, 0.20, 0.55),
+	Color(0.90, 0.14, 0.95),  # vert
+	Color(1.25, 0.20, 0.32),  # bleu-vert
+	Color(0.14, 1.05, 0.16),  # rose-violet
+	Color(0.82, 0.84, 1.40),  # brun olive
+	Color(0.30, 0.13, 0.08),  # presque incolore
+]
+## Matière du cytoplasme (voir `cell.gdshader`) de chaque espèce sauvage, à partir de l'espèce 1.
+## La teinte d'une matière `m` est `PIGMENTS[m - 1]`.
+const WILD_MATTER: Array[int] = [3, 1, 2, 4, 5]
+## Bornes de la teinte d'un individu, par matière : d'un bout à l'autre en passant par le milieu.
+## Rose magenta (jamais cramoisi : le rouge dit une menace), lilas, mauve bleuté ; olive à vert
+## franc ; bleu-vert à bleu canard. Ni rouge ni ambre.
+const HUES: Array = [
+	[Color(0.80, 0.30, 1.00), Color(0.95, 0.20, 0.92), Color(1.10, 0.10, 0.80)],
+	[Color(1.15, 0.14, 0.48), Color(1.22, 0.25, 0.32), Color(1.30, 0.45, 0.14)],
+	[Color(0.10, 1.10, 0.27), Color(0.18, 1.04, 0.14), Color(0.48, 0.85, 0.04)],
+	[Color(0.74, 0.86, 1.46), Color(0.84, 0.82, 1.38), Color(0.94, 0.80, 1.26)],
+	[Color(0.34, 0.12, 0.08), Color(0.28, 0.14, 0.08), Color(0.20, 0.18, 0.08)],
 ]
 
 ## Seul interrupteur entre le faux monde et le pont : rien d'autre ne change.
@@ -778,6 +792,8 @@ func _write_deform(i: int, state: Dictionary, is_player: bool, rank: float) -> v
 		_deform[last] = 1.0 if state.get("threat", false) else 0.0
 		_deform[last + 1] = 1.0
 		_deform[last + 2] = rank
+		# Matière : celle de l'espèce sauvage ; 0 pour le joueur, ses sœurs et les lignées.
+		_deform[last + 3] = _matter_of(state)
 
 
 func _write_meals(row_of: Dictionary) -> void:
@@ -816,11 +832,15 @@ func _draw_cells(player_id: int) -> void:
 		var pigment := PLAYER_PIGMENT if ids[i] == player_id else _pigment_of(state)
 		var blur := 0.0
 		if ids[i] != player_id:
-			# Chaque individu a sa nuance, à quinze pour cent près.
+			# Chaque individu a sa nuance, dans les bornes de sa matière.
 			var s: float = state["seed"]
-			pigment.r *= 1.0 + 0.15 * sin(s * 1.3)
-			pigment.g *= 1.0 + 0.15 * sin(s * 2.7)
-			pigment.b *= 1.0 + 0.15 * sin(s * 4.1)
+			var matter := _matter_of(state)
+			if matter == 0:
+				pigment *= 1.0 + 0.10 * sin(s * 2.7)
+			else:
+				var tone := fposmod(ids[i] * 0.618034, 1.0) * 2.0
+				var low: Color = HUES[matter - 1][int(tone)]
+				pigment = low.lerp(HUES[matter - 1][int(tone) + 1], fposmod(tone, 1.0))
 			# Un corps bien plus gros que la profondeur de champ n'est jamais tout à fait net.
 			blur = clampf((state["radius"] / (_view_um / VIEW_IN_RADII) - 1.6) * 0.003, 0.0, 0.006)
 		var radius: float = state["radius"] * (1.0 + state["pulse"])
@@ -838,7 +858,15 @@ func _draw_cells(player_id: int) -> void:
 
 ## Teinte des autres cellules, par espèce. La partie la remplace pour les lignées rivales.
 func _pigment_of(state: Dictionary) -> Color:
-	return PIGMENTS[posmod(state["species"], PIGMENTS.size())]
+	return PIGMENTS[maxi(_matter_of(state), 1) - 1]
+
+
+## Matière du cytoplasme : 0, celle du joueur, pour tout ce qui descend d'une lignée (ses sœurs,
+## les rivales) ; sinon celle de l'espèce sauvage. On sait ainsi d'un coup d'œil qui est qui.
+func _matter_of(state: Dictionary) -> int:
+	if state["species"] == 0 or state.get("owner", 0) != 0:
+		return 0
+	return WILD_MATTER[(state["species"] - 1) % WILD_MATTER.size()]
 
 
 func _put_cell(mesh: MultiMesh, i: int, at: Vector2, heading: float, radius: float) -> void:

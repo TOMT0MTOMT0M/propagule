@@ -3,10 +3,10 @@ extends RefCounted
 
 ## Pigments absorbés, comme `PIGMENTS` dans `cell_proof.gd`.
 const PIGMENTS: Array[Color] = [
-	Color(0.12, 1.00, 0.22),
-	Color(0.90, 0.72, 0.06),
-	Color(1.05, 0.22, 0.10),
-	Color(0.70, 0.12, 0.85),
+	Color(0.10, 1.20, 0.28),
+	Color(1.10, 0.85, 0.02),
+	Color(1.30, 0.18, 0.06),
+	Color(0.75, 0.08, 1.10),
 ]
 const NAMES: Array[String] = ["Garance", "Indigo", "Lagune", "Mousse"]
 ## Le joueur est le numéro 1 : la première rivale prend la première teinte.

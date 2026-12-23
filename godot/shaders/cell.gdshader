@@ -34,7 +34,8 @@ varying flat vec4 v_wave; // onde de palier (0 : aucune), son origine, angle du 
 // (de -1, affamée, à 1, repue ; 0 pour les autres cellules)
 varying flat vec4 v_contact[4];
 varying flat vec4 v_meal[3];
-varying flat vec4 v_rank; // menace, variété (0 : joueur), rapport de taille au joueur
+// Menace, variété (0 : joueur), rapport de taille au joueur, matière du cytoplasme (0 : joueur).
+varying flat vec4 v_rank;
 
 // Hasard en entiers : exact, donc aucune couture entre deux cases du bruit.
 vec2 hash22(vec2 p) {
@@ -142,6 +143,8 @@ float membrane(vec2 p, int row, float seed, out float depth) {
 	float c3 = 0.5 * (r3 - r0) + 1.5 * (r1 - r2);
 	float radius = ((c3 * f + c2) * f + c1) * f + r1;
 	float slope = ((3.0 * c3 * f + 2.0 * c2) * f + c1) * float(ANGLES) / TAU;
+	// Bosses propres à l'individu (2 % au plus), en tours entiers : aucune couture.
+	radius *= 1.0 + v_rank.y * (0.012 * sin(2.0 * a + seed * 9.7) + 0.008 * sin(3.0 * a + seed * 4.3));
 	// La membrane ondule lentement, et se plisse par endroits.
 	radius *= 1.0 + 0.010 * sin(3.0 * a + clock * 1.1 + seed);
 	radius *= 1.0 + 0.055 * crest(a) - 0.13 * wound(a);
@@ -172,6 +175,12 @@ float membrane(vec2 p, int row, float seed, out float depth) {
 	// Au centre, tous les rayons se croisent : la profondeur y tend vers une constante.
 	depth = mix(0.75, max(-sd, 0.0), smoothstep(0.05, 0.6, r / radius));
 	return sd;
+}
+
+// Teinte de la matière, ramenée à une force égale pour toutes : les gris prennent sa couleur.
+vec3 hue() {
+	vec3 t = v_tint.rgb;
+	return mix(vec3(1.0), t / max(dot(t, vec3(0.333)), 0.05), 0.75);
 }
 
 // Ajoute un organite : épaisseur optique, pigment absorbé, couverture hors membrane.
@@ -248,8 +257,10 @@ void organelle(vec2 p, vec4 place, vec3 info, float soft_unit, float beat, float
 		float folds = 0.5 + 0.5 * sin(along * 13.0 + 1.3 * sin(length(v) * 9.0 + clock * 0.4 + info.y));
 		folds *= (1.0 - smoothstep(-0.20, -0.10, d)) * (1.0 - smoothstep(0.08, 0.3, s));
 		thick += body * 0.09 + wall * 0.07 + folds * 0.015;
-		pigment += body * vec3(0.10, 0.21, 0.28) + wall * vec3(0.14, 0.23, 0.27)
-				+ folds * vec3(0.03, 0.06, 0.07);
+		// Celle du joueur est rousse ; chez les autres elle prend la couleur de la maison.
+		// Rousse chez le joueur, brun-olive chez les autres.
+		vec3 gut = v_rank.y < 0.5 ? vec3(0.30, 0.52, 0.55) : vec3(0.34, 0.40, 0.72);
+		pigment += body * gut * 0.75 + wall * gut + folds * gut * 0.3;
 	} else if (shape == 2) {
 		// Réserve : grappe de gouttelettes très réfringentes.
 		for (int k = 0; k < 8; k++) {
@@ -262,7 +273,8 @@ void organelle(vec2 p, vec4 place, vec3 info, float soft_unit, float beat, float
 			float edge = s / rad;
 			float ball = sqrt(max(1.0 - d * d, 0.0)) * (1.0 - smoothstep(1.0 - edge, 1.0, d) * 0.5);
 			thick += ball * 0.30 * rad * 2.0;
-			pigment += (1.0 - smoothstep(1.0 - edge, 1.0 + edge, d)) * vec3(0.04, 0.08, 0.22);
+			vec3 oil = v_rank.y < 0.5 ? vec3(-0.02, 0.16, 0.75) : vec3(0.07, 0.08, 0.12);
+			pigment += (1.0 - smoothstep(1.0 - edge, 1.0 + edge, d)) * oil;
 			pigment -= exp(-d * d * 9.0) * vec3(0.10);
 		}
 	} else if (shape == 3) {
@@ -274,8 +286,19 @@ void organelle(vec2 p, vec4 place, vec3 info, float soft_unit, float beat, float
 		float clumps = noise(q * 4.5 + info.y * 20.0) * (1.0 - smoothstep(0.1, 0.4, s));
 		float core = 1.0 - smoothstep(0.24 - s, 0.27 + s, length(q - vec2(0.24, -0.18)));
 		thick += body * (0.13 + 0.10 * clumps) + wall * 0.03 + core * 0.11;
-		pigment += body * (vec3(0.14, 0.17, 0.11) + clumps * vec3(0.23, 0.27, 0.18))
-				+ wall * vec3(0.15, 0.18, 0.09) + core * vec3(0.30, 0.36, 0.24);
+		if (v_rank.y < 0.5) {
+			// Joueur : noyau violacé, chromatine en mottes franches.
+			float knots = smoothstep(0.48, 0.66, clumps) * body;
+			thick += knots * 0.05;
+			pigment += body * vec3(0.42, 0.72, -0.30) + knots * vec3(0.45, 0.60, 0.12)
+					+ wall * vec3(0.30, 0.48, -0.05) + core * vec3(0.40, 0.55, 0.15);
+		} else {
+			// Gris-violet, chromatine en mottes.
+			float knots = smoothstep(0.48, 0.66, clumps) * body;
+			thick += knots * 0.04;
+			pigment += body * vec3(0.30, 0.40, 0.20) + knots * vec3(0.30, 0.38, 0.22)
+					+ wall * vec3(0.22, 0.28, 0.14) + core * vec3(0.30, 0.38, 0.20);
+		}
 	} else {
 		float d = length(q);
 		float body = 1.0 - smoothstep(0.9 - s, 0.9 + s, d);
@@ -319,6 +342,151 @@ void reshape(vec2 p, inout float sd, inout float depth) {
 	}
 }
 
+// Billes serrées : une par case, ronde et pleine. `x` couverture, `y` bombé, `z` hasard.
+vec3 pearls(vec2 p, float density, float small, float big, float soft) {
+	vec2 i = floor(p);
+	vec2 pick = hash22(i + 5.0);
+	if (pick.x > density) {
+		return vec3(0.0);
+	}
+	float rad = mix(small, big, pick.y);
+	vec2 at = rad + (1.0 - 2.0 * rad) * hash22(i + 23.0);
+	float d = length(p - i - at) / rad;
+	float edge = soft / rad;
+	float body = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, d);
+	return vec3(body, sqrt(max(1.0 - d * d, 0.0)) * body, fract(pick.y * 7.7));
+}
+
+// Un plaste : petit ovale d'orientation libre, un au plus par case. `x` couverture, `y` bombé,
+// `z` hasard.
+vec3 plastid(vec2 p, float soft) {
+	vec2 i = floor(p);
+	vec2 pick = hash22(i + 61.0);
+	vec2 v = turn(pick.y * PI) * (p - i - 0.5 - 0.10 * (hash22(i + 71.0) - 0.5));
+	float rad = 0.38 + 0.11 * pick.x;
+	float d = length(v * vec2(1.0, 1.35)) / rad;
+	float edge = 0.10 + soft / rad;
+	float body = 1.0 - smoothstep(1.0 - edge, 1.0 + edge, d);
+	return vec3(body, sqrt(max(1.0 - d * d, 0.0)), fract(pick.x * 9.7));
+}
+
+// Ce que la cellule contient, et qui lui donne sa couleur. Une matière par espèce.
+void matter(int kind, vec2 p, float a, float depth, float seed, float aa, float room, float rim,
+		inout float thick, inout vec3 pigment) {
+	// Un quart de saturation en moins : de la matière vivante, pas un autocollant.
+	vec3 dye = mix(v_tint.rgb, vec3(dot(v_tint.rgb, vec3(0.333))), 0.24) * 0.92;
+	// Le bord est toujours clair : rien ne touche la paroi.
+	float held = room;
+	float skin = smoothstep(0.025, 0.065, depth) * rim;
+	if (kind == 0) {
+		// Joueur : réserve de gouttelettes dorées, plus nombreuses quand il est repu.
+		vec3 oil = pearls(turn(0.5) * p * 6.5 + 11.0, 0.13 + 0.16 * max(v_wave.w, 0.0), 0.16, 0.34, aa * 6.5);
+		float ring = 1.0 - smoothstep(0.0, 0.5, aa * 6.5);
+		thick += held * ring * oil.y * 0.20;
+		pigment += held * ring * (oil.x * vec3(-0.05, 0.22, 1.0) - pow(oil.y, 6.0) * vec3(0.15, 0.22, 0.35)
+				+ oil.x * (1.0 - oil.y) * vec3(0.35, 0.50, 0.55));
+	} else if (kind == 1) {
+		// Billes vertes serrées contre la paroi ; le cytoplasme reste incolore entre elles.
+		float zone = skin * (1.0 - 0.90 * smoothstep(0.22, 0.42, depth + 0.16 * (noise(p * 3.0 + seed) - 0.5)));
+		if (held > 0.01) {
+			float grid = 7.6 + 1.2 * sin(seed * 2.9);
+			// Ondulation lente : le semis se tord sans étirer les billes.
+			vec2 g = p * grid + 0.8 * vec2(noise(p * 1.7 + seed), noise(p * 1.7 - seed));
+			vec3 one = pearls(turn(0.4 + seed) * g, 0.80, 0.20, 0.50, aa * grid);
+			vec3 two = pearls(turn(1.9 + seed) * g * 1.37 + 37.0, 0.70, 0.18, 0.46, aa * grid * 1.37);
+			vec3 ball = one.x > two.x ? one : two;
+			// Trop petites à l'écran, elles se fondent en leur moyenne au lieu de scintiller.
+			float near = 1.0 - smoothstep(0.40, 0.90, aa * grid);
+			float cover = mix(0.38, ball.x, near);
+			// Quelques-unes se sont détachées vers le centre.
+			float stray = held * (1.0 - zone) * step(0.84, one.z) * one.x * near;
+			thick += (zone * near * ball.y + stray * one.y) * 0.12;
+			pigment += (zone * cover + stray) * dye * (0.80 + 0.50 * ball.z * near)
+					+ zone * near * ball.x * (1.0 - ball.y) * vec3(0.30, 0.14, 0.30);
+		}
+	} else if (kind == 2) {
+		// Bandes fines de granules, inégales, qui se rejoignent aux deux pôles.
+		float waist = sqrt(max(1.0 - p.x * p.x * 0.83, 0.06));
+		float lane = p.y / waist * (8.0 + 0.8 * sin(seed * 2.1)) + 0.9 * (noise(p * 2.1 + seed) - 0.5)
+				+ 0.35 * (noise(p * 6.0 - seed) - 0.5) + fract(seed * 0.73);
+		float row = floor(lane + 0.5);
+		float side = (lane - row) * 2.0;
+		vec2 luck = hash22(vec2(row + 40.0, floor(seed)));
+		float wide = mix(0.28, 0.85, luck.y);
+		float along = p.x * 17.0 + 1.5 * noise(p * 5.0 + row) + luck.x * 9.0;
+		float d = length(vec2((fract(along) - 0.5) * 1.6, side / wide));
+		float near = 1.0 - smoothstep(0.35, 0.8, aa * 17.0);
+		float grain = 1.0 - smoothstep(0.55, 0.90 + aa * 20.0, d);
+		float band = 1.0 - smoothstep(wide * 0.55, wide + aa * 9.0, abs(side));
+		// Trop serrées à l'écran ou aux pôles : un voile, jamais de moiré.
+		float far = 1.0 - smoothstep(0.35, 0.9, aa * 9.0 / waist);
+		// Interrompues par endroits.
+		float broken = smoothstep(0.30, 0.50, noise(vec2(p.x * 3.2 + row * 7.0, row * 3.1 + seed)));
+		float where = held * skin;
+		thick += where * grain * near * broken * far * 0.075;
+		pigment += where * dye * broken * mix(0.24, band * 0.35 + grain * near * 0.75, far);
+	} else if (kind == 3) {
+		// Granules rose-violet rangés sous la membrane, coeur clair.
+		float zone = skin * (1.0 - smoothstep(0.14, 0.32, depth + 0.12 * (noise(p * 3.5 - seed) - 0.5)));
+		vec2 g = p * 11.0 + 0.5 * vec2(noise(p * 4.0 + seed), noise(p * 4.0 - seed));
+		vec3 one = pearls(turn(0.7 + seed) * g, 0.82, 0.20, 0.46, aa * 11.0);
+		vec3 two = pearls(turn(2.3 + seed) * g * 1.3 + 19.0, 0.60, 0.18, 0.40, aa * 14.3);
+		vec3 ball = one.x > two.x ? one : two;
+		float near = 1.0 - smoothstep(0.40, 0.90, aa * 11.0);
+		thick += zone * near * ball.y * 0.11;
+		pigment += zone * dye * (mix(0.34, ball.x, near) * (0.85 + 0.7 * ball.z * near));
+		// Quelques-uns égarés dans le coeur.
+		float heart = smoothstep(0.18, 0.40, depth);
+		pigment += held * heart * dye * one.x * step(0.84, one.z) * near * 0.6;
+	} else if (kind == 4) {
+		// Petits plastes brun olive, serrés en couronne, en files lâches vers un coeur clair,
+		// sous une coque de verre striée et percée.
+		vec2 g = p + 0.035 * vec2(noise(p * 4.0 + seed), noise(p * 4.0 - seed));
+		vec3 one = plastid(turn(seed * 2.3) * g * 12.0, aa * 12.0);
+		vec3 two = plastid(turn(seed * 2.3 + 1.0) * g * 13.7 + 17.0, aa * 13.7);
+		vec3 leaf = one.x > two.x ? one : two;
+		float near = 1.0 - smoothstep(0.40, 0.90, aa * 12.0);
+		float cover = mix(0.55, leaf.x, near);
+		float crown = smoothstep(0.065, 0.095, depth) * (1.0 - smoothstep(0.20, 0.34, depth));
+		// Les files : un nombre entier par tour, effacées bien avant le centre.
+		float strand = smoothstep(-0.1, 0.6, cos(a * 15.0 + 3.0 * noise(p * 3.0 + seed)));
+		float files = strand * smoothstep(0.26, 0.44, length(p)) * smoothstep(0.20, 0.34, depth) * 0.85;
+		// Une ceinture claire en travers.
+		float across = p.x - 0.18 * sin(seed * 4.1);
+		float girdle = exp(-pow(across / 0.055, 2.0));
+		float zone = (crown + files) * (1.0 - 0.75 * girdle);
+		float plate = zone * cover;
+		thick += held * zone * near * leaf.x * leaf.y * 0.09;
+		pigment += held * plate * dye * (0.95 + 0.55 * leaf.z * near + 0.25 * (1.0 - leaf.y) * near);
+		pigment += held * dye * 0.10 * exp(-pow((abs(across) - 0.075) / 0.014, 2.0))
+				* smoothstep(0.07, 0.10, depth);
+		// Liseré de verre : stries et pores, en tours entiers, donc aucune couture.
+		float fine = 1.0 - smoothstep(0.012, 0.035, aa);
+		float line = smoothstep(0.1, 0.9, 0.5 + 0.5 * cos(a * 72.0));
+		float glass = rim * smoothstep(0.010, 0.022, depth) * (1.0 - smoothstep(0.055, 0.075, depth));
+		float pore = line * exp(-pow((depth - 0.045) / 0.012, 2.0));
+		thick += glass * fine * (line * 0.06 + pore * 0.05);
+		pigment += glass * fine * (line * vec3(0.10, 0.09, 0.08) + pore * vec3(0.20, 0.18, 0.14));
+	} else {
+		// Presque incolore : cristaux anguleux, vacuoles rondes à bord brillant.
+		vec2 g = turn(seed * 1.7) * p * 6.0 + 3.0;
+		vec2 i = floor(g);
+		vec2 luck = hash22(i + 41.0);
+		vec2 v = turn(luck.y * TAU) * (g - i - 0.5);
+		float d = abs(v.x) * (1.4 + 2.0 * fract(luck.y * 5.3)) + abs(v.y) - (0.14 + 0.62 * fract(luck.x * 7.9));
+		float soft = aa * 9.0;
+		float on = step(luck.x, 0.42) * held * skin * (1.0 - smoothstep(0.3, 0.8, soft));
+		float body = on * (1.0 - smoothstep(-soft, soft, d));
+		float edge = on * (1.0 - smoothstep(0.02, 0.07 + soft, abs(d)));
+		thick += body * (0.17 + 0.10 * sign(v.x));
+		pigment += edge * vec3(0.55, 0.34, 0.20) + body * vec3(0.04, 0.0, -0.03);
+		vec3 sac = pearls(turn(1.1 - seed) * p * 3.3 + 13.0, 0.55, 0.20, 0.44, aa * 3.3);
+		float wall = sac.x * (1.0 - smoothstep(0.25, 0.65, sac.y));
+		thick -= held * skin * sac.y * 0.14;
+		pigment += held * skin * (wall * vec3(0.30, 0.18, 0.12) - (sac.x - wall) * dye * 0.3);
+	}
+}
+
 // Gouttes claires du cytoplasme ; la première se remplit puis se vide d'un coup.
 void vacuoles(vec2 p, float seed, float soft, float room, inout float thick, inout vec3 pigment) {
 	for (int k = 0; k < 6; k++) {
@@ -339,7 +507,8 @@ void vacuoles(vec2 p, float seed, float soft, float room, inout float thick, ino
 		float wall = room * (1.0 - smoothstep(0.004, 0.012 + soft, abs(d)));
 		thick -= body * 0.09 * sqrt(clamp(-d / rad, 0.0, 1.0));
 		pigment *= 1.0 - 0.75 * body;
-		pigment += wall * vec3(0.17, 0.19, 0.18);
+		pigment += wall * mix(vec3(1.0), hue(), 0.3) * 0.20
+				- body * v_tint.rgb * (v_rank.y < 0.5 ? 0.22 : 0.04);
 	}
 }
 
@@ -354,8 +523,8 @@ void field(vec2 p, int row, float aa, out float thick, out vec3 pigment, out flo
 	float depth;
 	vec2 raw = p;
 	p *= 1.0 - v_self.y;
-	// Aucun individu n'a tout à fait la même allure.
-	float stretch = 1.0 + 0.11 * v_rank.y * sin(seed * 5.3);
+	// Aucun individu n'a tout à fait la même allure : 6 % au plus, les contacts lisent l'atlas.
+	float stretch = 1.0 + 0.04 * v_rank.y * sin(seed * 5.3);
 	p *= vec2(1.0 / stretch, stretch);
 	sd = membrane(p, row, seed, depth);
 	if (!distant) {
@@ -367,9 +536,18 @@ void field(vec2 p, int row, float aa, out float thick, out vec3 pigment, out flo
 		thick += inside * 0.36 * (1.0 - exp(-depth * 6.0 / (1.0 + blur * 9.0)));
 		float fine = exp(-blur * 26.0);
 		if (fine > 0.02) {
-			float grain = clamp(v_tint.w / 12.0, 0.55, 2.4);
+			float grain = clamp(v_tint.w / 12.0, 0.55, 2.4) * (1.0 + 0.14 * v_rank.y * sin(seed * 8.9));
 			vec2 stream = 0.05 * vec2(sin(p.y * 3.0 + clock * 0.23), cos(p.x * 3.0 - clock * 0.19));
 			vec2 g = (p + stream) * grain;
+			// Les cases des grains se tordent : aucun grillage, même de très près.
+			g += 0.022 * vec2(noise(p * 9.0 + seed), noise(p * 9.0 - seed)) - 0.011;
+			g = turn(seed) * g;
+			int kind = int(v_rank.w + 0.5);
+			// Cytoplasme clair quand la couleur est ailleurs.
+			// Chez les autres, le grain se voit au relief et reste sans couleur.
+			float grainy = kind == 0 ? 1.0 : 0.22;
+			vec3 grain_tone = kind == 0 ? hue() : mix(vec3(1.0), hue(), 0.25);
+			grainy *= 1.0 + 0.3 * v_rank.y * sin(seed * 3.7);
 			float mottled = noise(g * 5.0 + seed) * 0.65 + noise(g * 13.0 - seed) * 0.35;
 			// Bord clair, coeur chargé : la limite entre les deux est irrégulière.
 			float lobe = noise(p * 2.2 + seed * 1.7) - 0.5;
@@ -399,12 +577,16 @@ void field(vec2 p, int row, float aa, out float thick, out vec3 pigment, out flo
 				float dark = granules(g * 18.0 + seed * 3.0, 0.8, aa * grain * 14.0 + 0.10);
 				float pale = granules(g * 14.0 - seed * 5.0 + 7.0, 0.55, aa * grain * 11.0 + 0.10);
 				thick += heap * (0.055 * dark + 0.065 * pale);
-				pigment += heap * (dark * vec3(0.21, 0.21, 0.23) - pale * vec3(0.13));
+				pigment += heap * (dark * vec3(0.21, 0.21, 0.23) - pale * vec3(0.13))
+						* (kind == 0 ? 1.0 : 0.45);
 			}
 			thick += room * (0.13 * mottled + 0.04 * dust + 0.085 * beads + 0.035 * rods);
-			pigment += room * (vec3(0.55) * (mottled - 0.36) + dust * vec3(0.16, 0.17, 0.19)
-					+ rods * vec3(0.10, 0.11, 0.10)
-					+ beads * vec3(0.26, 0.31, 0.35)) * (1.0 + 0.5 * v_wave.w);
+			pigment += room * grainy * grain_tone * (0.55 * (mottled - 0.36) + dust * 0.17 + rods * 0.10
+					+ beads * 0.30) * (1.0 + 0.5 * v_wave.w);
+			if (!distant) {
+				matter(kind, p, atan(p.y, p.x), depth, seed, aa, inside * fine,
+						inside * smoothstep(0.0, 0.02, depth), thick, pigment);
+			}
 			// Proies en cours de digestion : de zéro à quatre, selon l'individu.
 			for (int k = 0; k < int(v_rank.y * fract(seed * 0.618) * 4.99) && !distant; k++) {
 				vec2 luck = hash22(vec2(float(k) + 31.5, floor(seed * 11.0) + 0.5));
@@ -571,17 +753,28 @@ void fragment() {
 
 	float hungry = max(-v_wave.w, 0.0);
 	float full = max(v_wave.w, 0.0);
-	vec3 tint = mix(v_tint.rgb, vec3(dot(v_tint.rgb, vec3(0.33))), 0.55 * hungry) * (1.0 + 0.25 * full);
-	vec3 absorb = max(pigment, vec3(0.0)) * (distant ? 0.5 : 1.0);
+	// Affamée, elle pâlit sans perdre sa couleur.
+	vec3 tint = mix(v_tint.rgb, vec3(dot(v_tint.rgb, vec3(0.33))), 0.18 * hungry) * (1.0 + 0.25 * full);
+	vec3 absorb = pigment * (distant ? 0.5 : 1.0);
 	absorb *= 1.0 - 0.45 * hungry;
-	absorb += inside * tint * (0.17 + 0.32 * thick) * (1.0 - 0.5 * hungry + 0.35 * full);
-	absorb += (leaflet + pleat * 0.42) * (tint * 0.30 + vec3(0.48)) * (1.0 - 0.4 * small);
+	// La teinte à plat ne reste forte que chez le joueur : ailleurs la couleur est dans le contenu.
+	int kind = int(v_rank.w + 0.5);
+	float wash = kind == 0 ? 1.0 : (kind == 5 ? 0.35 : 0.07);
+	absorb += inside * tint * (0.17 + 0.32 * thick) * wash * (1.0 - 0.5 * hungry + 0.35 * full);
+	// Corps bombé : une ombre neutre suit l'épaisseur.
+	if (kind > 0) {
+		absorb += inside * max(thick - 0.12, 0.0) * vec3(0.20, 0.17, 0.17);
+	}
+	// Une poche claire peut effacer la teinte du corps, jamais plus.
+	absorb = max(absorb, vec3(0.0));
+	absorb += (leaflet + pleat * 0.42) * (tint * 0.40 + vec3(0.34)) * (1.0 - 0.4 * small);
 	absorb += leaflet * menace * vec3(0.0, 0.55, 0.75);
 	if (distant) {
 		absorb += inside * vec3(0.55, 0.45, 0.40) * smoothstep(0.35, 0.75, noise(p * 2.6 + v_custom.x * 9.0));
 	}
 	vec3 through = exp(-absorb * gain);
-	float light = relief + inner_rim * (0.10 + 0.22 * full) + halo * 0.34 / (1.0 + blur * 6.0);
+	float bright = v_rank.w > 4.5 ? 0.20 : 0.0;
+	float light = relief + inner_rim * (0.10 + 0.22 * full + bright) + halo * 0.34 / (1.0 + blur * 6.0);
 	// Franges : côté sombre bleuté, côté clair ambré.
 	through *= max(1.0 + min(light, 0.0) * vec3(1.14, 1.0, 0.84), vec3(0.0));
 	float least = min(through.r, min(through.g, through.b));
@@ -590,11 +783,16 @@ void fragment() {
 	// Léger voile laiteux : le cytoplasme diffuse la lumière.
 	float alpha = 1.0 - least;
 	// Liseré rougeâtre d'une menace : de la lumière retirée autour, pas une lueur ajoutée.
-	float warn = menace * 0.7 * exp(-pow((sd - 0.022) / 0.020, 2.0));
-	color = color * (1.0 - warn) + vec3(0.62, 0.17, 0.07) * warn;
+	float warn = menace * 0.88 * exp(-pow((sd - 0.026) / 0.028, 2.0));
+	color = color * (1.0 - warn) + vec3(0.84, 0.21, 0.05) * warn;
 	alpha += warn * (1.0 - alpha);
-	float veil = inside * (0.04 + 0.16 * hungry);
-	color = color * (1.0 - veil) + BACKDROP * 1.15 * veil;
+	// Bord clair et fin contre la paroi, avec un reflet d'interférence : vert d'eau et mauve.
+	float glint = distant ? 0.0 : exp(-pow((sd + w * 0.15) / (w * 0.55), 2.0)) / (1.0 + blur * 30.0);
+	vec3 film = mix(vec3(0.55, 1.0, 0.95), vec3(0.85, 0.70, 1.0),
+			0.5 + 0.5 * sin(2.0 * atan(p.y, p.x) + v_self.x * 2.0 + sd * 40.0));
+	color += film * glint * 0.16 * (1.0 - 0.6 * menace);
+	float veil = inside * (0.02 + 0.14 * hungry);
+	color = color * (1.0 - veil) + BACKDROP * vec3(1.18, 1.14, 1.04) * veil;
 	alpha = alpha + veil * (1.0 - alpha);
 	// Récompense et danger, en lumière ajoutée : éclat doré du repas, crête du palier, coup.
 	if (v_self.z + v_self.w + v_wave.x > 0.004) {
