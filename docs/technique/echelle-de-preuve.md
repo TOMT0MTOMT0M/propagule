@@ -83,6 +83,7 @@ Lues dans les journaux (`out/verif/log-*.txt`, `out/studio/tour-*/run.log`), mac
 | dont barreau 2 | 100 à 110 s | |
 | dont barreau 3 | 38 à 45 s ; 124 s une fois | |
 | dont le reste (`verify.sh`) | environ 6 à 8 min, par différence | les tests de `core_sim`, `protocol`, `transport` et `server` y passent **deux fois** : `cargo test --workspace`, puis `net-test.sh` |
+| `verify.sh` allégé, seul, le 23/12 (machine partagée avec une ronde) | 4 min 35 s, dont 2 min de première compilation | tests : 149 s au lieu de 509 s bout à bout (somme des 22 programmes) ; `net-test.sh` n'y est plus |
 | Parcours complet seul | 5 min 02, 5 min 17 | |
 | Une ronde entière, attente comprise | 32 min (`77e2deb`, 2 h 10 à 2 h 42) | 10 min de vérification, 5 min de parcours, **le reste en attente** |
 

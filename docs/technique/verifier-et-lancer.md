@@ -19,7 +19,8 @@ Sans fenêtre (`--headless`), Godot ne dessine rien : ni captures, ni shaders co
 | `verify.sh` | l'arbre de travail en cours | non | oui, **et remplace la DLL du jeu** | idem |
 | `smoke.sh` | compilation du pont et scène de fumée | non | oui | `SMOKE: PASS` ou `FAIL` |
 | `tour.sh` | tout le jeu, du menu à l'aube | oui | non | `TOUR: PASS` ou `FAIL` |
-| `net-test.sh` | réseau | non | non | `NET: PASS` ou `FAIL` |
+| `rust-tests.sh` | tous les tests Rust, une fois chacun, de front | non | non | `RUST-TESTS: PASS` ou `FAIL` |
+| `net-test.sh` | réseau, **à la main** (hors de `verify.sh` depuis le 23/12) | non | non | `NET: PASS` ou `FAIL` |
 | `shot.sh` | une capture d'une scène | oui | non | `SHOT: PASS` ou `FAIL` |
 | `install-bridge.sh` | pose dans le jeu la DLL du dernier état vérifié | non | non | `BRIDGE: INSTALLED`, `SAME` ou `FAIL` |
 
@@ -30,6 +31,7 @@ Sans fenêtre (`--headless`), Godot ne dessine rien : ni captures, ni shaders co
 | `PROPAGULE_GODOT` | le Godot utilisé par les scripts | `T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe` |
 | `PROPAGULE_BRIDGE_PROFILE` | `smoke.sh` : `debug` pour compiler le pont en debug | `release` |
 | `TOUR_TIMEOUT` | `tour.sh` : délai en secondes | 900 |
+| `RUST_TESTS_JOBS`, `RUST_TEST_THREADS` | `rust-tests.sh` : programmes de test de front, fils par programme | 4, 4 |
 | `NET_SECONDS` | `net-test.sh` : durée de chaque mesure de charge | 3 |
 | `NET_STRICT` | `net-test.sh` : `1` rend la charge à 12 clients bloquante | 0 |
 | `SHOT_ARGS`, `SHOT_TIMEOUT` | `shot.sh` : arguments en plus, délai en secondes | vide, 90 |
@@ -73,7 +75,9 @@ Depuis le 22/12/2026 au soir, `verify-commit.sh` ajoute après `verify.sh` un **
 bash scripts/verify.sh
 ```
 
-Étapes, dans l'ordre, arrêt au premier échec : `cargo fmt --check`, `cargo clippy` (sans avertissement), `cargo test --workspace`, `gdformat` et `gdlint` sur `godot/scripts` seulement, `smoke.sh`, `net-test.sh`. Sans gdtoolkit installé, le résultat est `UNVERIFIED`.
+Étapes, arrêt au premier échec : `cargo fmt --check`, `cargo clippy` (sans avertissement), puis de front `rust-tests.sh` et `smoke.sh` (dossiers de compilation distincts), `gdformat` et `gdlint` sur `godot/scripts` seulement. Chaque étape affiche sa durée.
+
+`rust-tests.sh` compile une fois, lance quatre programmes de test de front (quatre fils chacun), puis ceux du réseau seuls, et exige que cinq tests nommés aient tourné (déterminisme, solo par canal mémoire, UDP). `net-test.sh` n'est plus dans la boucle : il rejouait les tests de quatre crates déjà passés, puis une charge à 12 clients non bloquante. À lancer à la main après un changement de `protocol`, `server` ou `transport`. Sans gdtoolkit installé, le résultat est `UNVERIFIED`.
 
 Il peut échouer sans que votre travail soit en cause :
 
