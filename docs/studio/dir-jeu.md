@@ -14,6 +14,7 @@ Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effa
 | Vue de l'intérieur du gîte (`den_room.gd`) | `974f9a3` | `SHORE-CHECK: PASS` | `juge` 5,5/10, à corriger : créature trop sombre, vue plongeante au marais, dessous du toit plat ; nuit et aube pas prouvées |
 | À-coups 2 et 3 de `dir-technique` (`game/loading.gd`) | `a310b07` | `HEADLESS-CHECK: PASS`, `SHORE-CHECK: PASS` 36 s | gain pas mesuré |
 | Sauvegarde non récrite si rien n'a changé, nœud orphelin de la Strate libéré, `ebb_film.gdshader` retiré | « Save: skip… » | essai à part : copie `.bak` gardée, fichier abîmé ou absent récrit ; plus de `Node2D` orphelin à la fermeture | trois objets `RefCounted` restent, cause inconnue |
+| Prix et faim des choix du squelette (`core_sim::trame`, décision 100) | `2d08943` | `cargo test -p core_sim` 81 sur 81, clippy, `cargo check --workspace` | **pas branché** : correctif du pont prêt pour `dir-technique`, `out/essaim/dir-jeu/squelette/pont-prix-du-squelette.patch` |
 
 Chaque numéro change si la branche est reportée : se fier au titre.
 
@@ -22,7 +23,7 @@ Chaque numéro change si la branche est reportée : se fier au titre.
 | Lot | Dossier | Contenu |
 |---|---|---|
 | Repas en gestes | `repas/` (arbre `branche/tree`) | `feed`, `stop_feeding`, `feed_step`, signal `fed` relié aux sons (livré par `bdde1a0`) |
-| Prix et faim du squelette | `squelette/` | `core_sim::trame`, sans toucher au pont |
+| Éditeur : choix du squelette et de la chair, robe plus franche | `squelette/` | `godot/editor/**`, clés `size`, `legs`, `brawn`, `flesh` ; cuir caché |
 
 **Fait et branché**
 
@@ -37,7 +38,7 @@ Chaque numéro change si la branche est reportée : se fier au titre.
 
 **Reste à faire, dans l'ordre**
 1. Les deux lots en cours.
-2. Boutons du squelette et de la chair, temps 1 et 2 ; les clés passent le pont (`30fa712`). Dans le même lot : robe plus franche. `trame.gd` est à 1000 lignes : le découper.
+2. Cuir : ne protège de rien (`Shore::bite` ne lit pas le corps) et ralentit ; écrire la règle avant de montrer le choix.
 3. Collisions du décor : `obstacles.gd` est livré (`1c0488a`), à brancher dans `landscape_stage.gd` `clear_of`.
 4. Seconde passe du sillage et du gîte (verdicts ci-dessus).
 5. Placer yeux et bouche ; attend les zones (`dir-creatures`) et `TrameSim.spots`.
