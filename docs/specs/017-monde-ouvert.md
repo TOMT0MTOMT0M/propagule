@@ -95,12 +95,12 @@ Règles et carte : `crates/core_sim` (module neuf `planet`, à créer avec `dir-
 - Règles 1, 2, 4 à 9, 12, 14 : tests Rust sur dix graines (`cargo test`), barreau 1.
 - Règles 10, 11, 13 et tableau : un relevé automatique par carrés d'un kilomètre, sur toute la région pilote puis sur chaque région ouverte ; 95 % tiennent le plancher, aucun n'est vide.
 - Images : deux vues par biome, à 20 m et à 200 m, « élevé », jour ; `juge` à 7,5/10 au moins sur « vivant », « réaliste », « sans couture ».
-- Marche de 10 min à travers trois biomes : aucun arrêt de plus de 50 ms, 30 images par seconde au moins partout en « élevé », 60 visées hors forêt dense (provisoire : à trancher par la mesure sur 1 km² de forêt au début du lot 4 ; en « ultra », le réglage de Tom, 30 est sans doute manqué en forêt d'après le calcul de l'ADR 0005) ; mémoire vidéo sous 6 Go. Les arrêts d'aujourd'hui qui ne viennent pas du monde (petits 240 ms, premier plouf 343 ms) sont à lever par `dir-jeu` avant cette preuve.
+- Marche de 10 min à travers trois biomes : aucun arrêt de plus de 50 ms, 30 images par seconde au moins partout en « élevé », forêt dense comprise ; 60 visées hors forêt dense, sans en faire un critère ; en « ultra », le réglage de Tom, 30 visées aussi (sans doute manquées en forêt d'après le calcul de l'[ADR 0005](../adr/0005-monde-continu.md)) ; mémoire vidéo sous 6 Go. Les arrêts d'aujourd'hui qui ne viennent pas du monde (petits 240 ms, premier plouf 343 ms) sont à lever par `dir-jeu` avant cette preuve.
 - Branchement : le bouton « Naître ici » du globe pose le joueur dans le monde continu (lot 8).
 
 ## Risques
 
-- **Le coût des arbres.** 20 000 par km² ne tient qu'avec les silhouettes lointaines existantes et un tri par morceau ; mesurer au lot 4 avant de généraliser. Si le budget casse, on réduit la portée, pas le plancher proche du joueur.
+- **Le coût des arbres.** 20 000 par km² ne tient qu'avec les silhouettes lointaines existantes et un tri par morceau ; mesurer sur 1 km² au début du lot 4, en « élevé » et en « ultra », avant de généraliser. Si 30 images par seconde manquent, on optimise d'abord (silhouettes lointaines, tri par morceau, portée des ombres), sans jamais baisser le plancher de densité près du joueur. Ce qui reste impossible remonte au producteur avec le chiffre : Tom choisit entre densité et réglage.
 - **La précision des positions** à 32 km du centre (environ 2 à 4 mm en simple précision) : à trancher par l'ADR.
 - **Le temps de génération** d'un morceau pendant la course : à mesurer au lot 2.
 
