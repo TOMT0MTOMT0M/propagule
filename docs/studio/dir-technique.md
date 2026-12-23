@@ -3,13 +3,12 @@
 ## Reprise à neuf (23/12/2026, 3 h 05)
 
 **Fait et prouvé**
-- `out/jouable` figé sur `77e2deb` (2 h 42 : vérification et parcours complet PASS, 22 captures). `JOUER.cmd` le lance.
+- `out/jouable` figé sur `414768f` (3 h 08 : vérification et parcours complet PASS, 26 captures, correctif de l'aube `7dcb300` compris). `JOUER.cmd` le lance.
 - DLL du jeu : `414768f`, posée à 3 h 03, `VERIFY: PASS` ; contient `4c4f186` et `077582b` de `dir-creatures`. La DLL mise de côté à chaque PASS a fonctionné en vrai.
 - Cache du chargement : `d49d4e4` (arbre `out/essaim/dir-technique/cache`), `VERIFY: PASS`, cartes identiques à l'octet, environ 1 s de moins par entrée. **Pas intégré.**
 - Durées de la nuit : [echelle-de-preuve.md](../technique/echelle-de-preuve.md).
 
 **Non prouvé**
-- Le parcours de la ronde sur `414768f` était en cours à 3 h 05 : lire la dernière ligne de `out/studio/rondes.log`. Tant qu'elle n'est pas PASS, le correctif de l'aube `7dcb300` n'a pas de preuve jusqu'à l'aube.
 - Tout ce qui suit `414768f` ; le garde-fou de rive contre le lot fautif `503acc6` ; la lecture de chaque clé du profil « preuve » par le paysage.
 - Le gain total d'images par seconde de la nuit : aucune mesure finale au calme.
 

@@ -20,7 +20,7 @@ Pas encore là : écran de l'éditeur de créature ([spec 011](specs/011-la-tram
 
 ## Lancer
 
-**Version jouable figée (à part du travail en cours)** : rafraîchie par la ronde de `dir-technique` (`bash scripts/ronde.sh`, environ toutes les heures la nuit du 22 au 23/12) sur chaque état dont la vérification, le contrôle de rive et le parcours automatique du menu à l'aube passent sans ligne d'erreur. Commit figé et heure : `out\jouable\JOUABLE.txt` ; historique des rondes : `out\studio\rondes.log`. Dernier relevé écrit ici : **`77e2deb`, 23/12/2026, 2 h 42** (22 captures dans `out/studio/tour-77e2deb/`). Pour jouer, double-clic sur `T:\propagule\JOUER.cmd`, ou :
+**Version jouable figée (à part du travail en cours)** : rafraîchie par la ronde de `dir-technique` (`bash scripts/ronde.sh`, environ toutes les heures la nuit du 22 au 23/12) sur chaque état dont la vérification, le contrôle de rive et le parcours automatique du menu à l'aube passent sans ligne d'erreur. Commit figé et heure : `out\jouable\JOUABLE.txt` ; historique des rondes : `out\studio\rondes.log`. Dernier relevé écrit ici : **`414768f`, 23/12/2026, 3 h 08** (26 captures dans `out/studio/tour-414768f/`). Pour jouer, double-clic sur `T:\propagule\JOUER.cmd`, ou :
 
 ```powershell
 T:\propagule\JOUER.cmd
