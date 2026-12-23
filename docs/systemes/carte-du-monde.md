@@ -1,0 +1,25 @@
+# Carte du monde
+
+`crates/core_sim/src/planet/` (spec [017](../specs/017-monde-ouvert.md), lot 1). La Terre de l'an 6200, condensée en 64 512 × 32 256 m, praticable à pied. Tout est en entiers : même graine, même carte, au bit près.
+
+## Ce qu'elle fait
+
+- **Fixe** : continents, côtes, massifs, dix lieux, grandes lignes du climat (relief réel ETOPO1 réduit à 1 344 × 672 cases de 48 m, `data/globe_relief.bin`, fabriqué par `godot/globe/tools/export_relief.gd`).
+- **Tiré par la graine** : vallées, rivières, lacs, crêtes, éboulis, forme des passages entre les terres, limites fines des biomes.
+- Elle rend l'altitude et le climat en un point, 32 provinces, et la carte entière en tableaux. Noms et unités : spec 017, « Interface de la carte ».
+- `height.rs` (`dir-technique`) ajoutera le détail fin par-dessus.
+
+## La lancer
+
+- Tests : `cargo test -p core_sim planet`. Dix graines : `cargo test --release -p core_sim --test planet -- --ignored`.
+- Images et relevé : `cargo run --release -p core_sim --example planet_image -- <graine> <dossier>` (fichiers PPM, à convertir).
+
+## La régler
+
+Tout changement de la carte monte `PLANET_VERSION` et change l'empreinte figée des tests. Climat : 21 corrections régionales écrites à la main dans `climate.rs` (moussons, courants froids), et deux lieux réchauffés (`meltwater_pool`, `chimneys`).
+
+## Limites
+
+- Rien ne l'appelle encore dans le jeu : le ruban (spec 020) la branchera.
+- Antarctique noyé au sud de 80° S ; Caspienne traitée en mer ; la banquise est `Water::Sea` avec une altitude positive.
+- Quelques sillons du relief suivent la grille de 48 m. Seuils non tenus : relevé de la spec 017.

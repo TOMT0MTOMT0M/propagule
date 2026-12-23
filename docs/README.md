@@ -124,7 +124,7 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [010](specs/010-assemblage.md) | Assemblage : un seul jeu, lancement, première nuit, portée | fait ; les mentions « jamais joué à la main » datent d'avant l'essai de Tom |
 | [011](specs/011-la-trame-editeur-de-creature.md) | La Trame : éditeur de créature à la sortie de l'eau | règles écrites ; écran en cours |
 | [012](specs/012-la-donne-tirage-par-partie.md) | La Donne : chaque partie différente | règles écrites ; branché sur la rive, pas joué |
-| [021](specs/021-mare-tiree.md) | La mare tirée : cellules sauvages et rivales de chaque partie | écrite, pas codée |
+| [021](specs/021-mare-tiree.md) | La mare tirée : cellules sauvages et rivales de chaque partie | tirage codé et testé ; pas branché |
 
 ## `systemes/` : une page par système construit
 
@@ -137,6 +137,7 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [ecran-style-membrane.md](systemes/ecran-style-membrane.md) | Comment faire un écran dans le style « Membrane » | à jour au 22/12/2026 |
 | [menu-et-ecrans.md](systemes/menu-et-ecrans.md) | Menu, crédits, première ouverture, choix de l'allure, parcours des écrans | à jour au 22/12/2026 |
 | [la-donne.md](systemes/la-donne.md) | Tirage par partie : règles, pont, rive | à jour au 22/12/2026 |
+| [carte-du-monde.md](systemes/carte-du-monde.md) | Terre condensée de 64 × 32 km : relief, rivières, climat, douze biomes, dix lieux reliés à pied | règles testées ; pas branché |
 | [especes-du-monde.md](systemes/especes-du-monde.md) | Qui vit dans quelle province, de quel niveau, avec quel caractère ; réactions et confiance | règles testées ; pas branché |
 | [chargement-de-la-rive.md](systemes/chargement-de-la-rive.md) | Étapes du chargement de la rive, mesures | à jour au 22/12/2026 |
 | [la-trame.md](systemes/la-trame.md) | Composition de la créature : règles | à jour au 22/12/2026 |

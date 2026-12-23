@@ -1,0 +1,338 @@
+//! La carte du monde, calculée une fois par graine et lue partout.
+
+use super::biome::{biomes, Biome};
+use super::climate::{surface_light, weather, Weather};
+use super::grid::{layered, CELLS, CELL_MM, COLUMNS, ROWS};
+use super::places::cell_at;
+use super::relief::{continents, sculpt, Continents, Relief};
+use super::water::{dig_lakes, fields, runoff, settle_waters, Fields, DRY, RIVER_FLOW};
+use super::{DEPTH_MM, PLANET_VERSION, WIDTH_MM};
+use crate::{Rng, Vec2};
+
+/// Ce qu'on trouve à la surface d'une case.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Water {
+    Land,
+    /// Mer. Une altitude positive y veut dire banquise : on marche sur la glace.
+    Sea,
+    Lake,
+    River,
+}
+
+/// Climat d'un point ; tout est de 0 à 100.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Climate {
+    /// °C = 0,8 × valeur − 20.
+    pub temperature: i32,
+    pub water: i32,
+    pub light: i32,
+    /// Altitude du monde condensé : 0 au niveau de la mer et dessous, 100 à 700 m.
+    pub altitude: i32,
+    pub biome: Biome,
+}
+
+/// Un carré de 8 064 m de côté. Les moyennes ne portent que sur les terres.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Province {
+    /// Part de terre, de 0 à 100 ; 0 seulement s'il n'y en a pas du tout.
+    pub land: i32,
+    pub biome: Biome,
+    pub temperature: i32,
+    pub water: i32,
+    pub light: i32,
+    pub altitude: i32,
+}
+
+const PROVINCE_COLUMNS: usize = 8;
+const PROVINCE_CELLS: usize = COLUMNS / PROVINCE_COLUMNS;
+/// Altitude qui vaut 100 dans [`Climate::altitude`].
+const HIGHEST_MM: i32 = 700_000;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WorldMap {
+    seed: u64,
+    altitude: Vec<i32>,
+    biome: Vec<Biome>,
+    water: Vec<Water>,
+    lake: Vec<i32>,
+    receiver: Vec<u32>,
+    discharge: Vec<i32>,
+    weather: Weather,
+    fields: Fields,
+    provinces: [Province; 32],
+}
+
+/// Chaque étape a son tirage : en changer une ne décale pas les autres.
+fn stream(seed: u64, stage: u64) -> Rng {
+    let mixed = Rng::new(seed ^ 0x504C_414E_4554_0000).next_u64();
+    Rng::new(mixed ^ stage.wrapping_mul(0x9E37_79B9_7F4A_7C15))
+}
+
+impl WorldMap {
+    pub fn generate(seed: u64) -> WorldMap {
+        let world = continents(&mut stream(seed, 1));
+        let weather = weather(&world);
+        let runoff = runoff(&weather);
+        let mut relief = sculpt(&world, &runoff, &mut stream(seed, 2));
+        dig_lakes(&mut relief, &world, &weather, &mut stream(seed, 3));
+        let waters = settle_waters(&mut relief, &world, &runoff);
+        freeze_sea(&mut relief, &world, &weather, &mut stream(seed, 4));
+        let fields = fields(&mut relief, &world, &waters);
+        let rng = &mut stream(seed, 5);
+        let biome = biomes(&world, &weather, &relief.height, &waters, &fields, rng);
+        let water: Vec<Water> = (0..CELLS)
+            .map(|cell| match cell {
+                _ if !world.land[cell] => Water::Sea,
+                _ if waters.lake[cell] != DRY => Water::Lake,
+                _ if waters.discharge[cell] >= RIVER_FLOW => Water::River,
+                _ => Water::Land,
+            })
+            .collect();
+        let mut map = WorldMap {
+            seed,
+            altitude: relief.height,
+            biome,
+            water,
+            lake: waters.lake,
+            receiver: waters.flow.receiver,
+            discharge: waters.discharge,
+            weather,
+            fields,
+            provinces: [Province::EMPTY; 32],
+        };
+        map.provinces = std::array::from_fn(|index| map.survey(index));
+        map
+    }
+
+    pub fn seed(&self) -> u64 {
+        self.seed
+    }
+
+    /// Altitude en millimètres, 0 au niveau de la mer, négative dessous. Surface cubique de
+    /// Catmull-Rom : elle passe par le centre des cases, sans cassure de pente. Sous un lac,
+    /// c'est le fond ; le niveau de l'eau est dans [`WorldMap::lake_level_mm`].
+    pub fn altitude_mm(&self, at: Vec2) -> i32 {
+        let (left, tx) = lattice(at.x.rem_euclid(WIDTH_MM));
+        let (top, ty) = lattice(at.y.clamp(0, DEPTH_MM));
+        let (wx, wy) = (spline(tx), spline(ty));
+        let mut sum = 0i64;
+        for (j, weight_y) in wy.into_iter().enumerate() {
+            let row = (top + j as i32 - 1).clamp(0, ROWS as i32 - 1) as usize * COLUMNS;
+            let mut line = 0i64;
+            for (i, weight_x) in wx.into_iter().enumerate() {
+                let column = (left + i as i32 - 1).rem_euclid(COLUMNS as i32) as usize;
+                line += weight_x * i64::from(self.altitude[row + column]);
+            }
+            sum += weight_y * ((line + (1 << 15)) >> 16);
+        }
+        ((sum + (1 << 15)) >> 16) as i32
+    }
+
+    /// Climat du point : température, eau et lumière sont lissées entre les cases ; le biome est
+    /// celui de la case.
+    pub fn climate_at(&self, at: Vec2) -> Climate {
+        let (left, tx) = lattice(at.x.rem_euclid(WIDTH_MM));
+        let (top, ty) = lattice(at.y.clamp(0, DEPTH_MM));
+        let blend = |value: &dyn Fn(usize) -> i32| -> i32 {
+            let mut sum = 0i64;
+            for (j, weight_y) in [(1 << 16) - ty, ty].into_iter().enumerate() {
+                let row = (top + j as i32).clamp(0, ROWS as i32 - 1) as usize * COLUMNS;
+                for (i, weight_x) in [(1 << 16) - tx, tx].into_iter().enumerate() {
+                    let column = (left + i as i32).rem_euclid(COLUMNS as i32) as usize;
+                    sum += ((weight_x * weight_y) >> 16) * i64::from(value(row + column));
+                }
+            }
+            (sum >> 16) as i32
+        };
+        Climate {
+            temperature: warmth(blend(&|cell| self.weather.temperature[cell])),
+            water: wet(blend(&|cell| self.weather.water[cell])),
+            light: blend(&|cell| self.light(cell) * 16) / 16,
+            altitude: height_index(self.altitude_mm(at)),
+            biome: self.biome[cell_at(at)],
+        }
+    }
+
+    /// Rangées d'ouest en est, puis du nord au sud.
+    pub fn provinces(&self) -> &[Province; 32] {
+        &self.provinces
+    }
+
+    /// La carte entière, une valeur par case, d'ouest en est puis du nord au sud.
+    pub fn altitudes_mm(&self) -> &[i32] {
+        &self.altitude
+    }
+
+    pub fn biomes(&self) -> &[Biome] {
+        &self.biome
+    }
+
+    pub fn waters(&self) -> &[Water] {
+        &self.water
+    }
+
+    /// Champs du relief pour le sol et la végétation.
+    pub fn fields(&self) -> &Fields {
+        &self.fields
+    }
+
+    /// Niveau de l'eau d'une case de lac.
+    pub fn lake_level_mm(&self, cell: usize) -> Option<i32> {
+        (self.lake[cell] != DRY).then_some(self.lake[cell])
+    }
+
+    /// Case où va l'eau de cette case ; elle-même en mer.
+    pub fn downstream(&self, cell: usize) -> usize {
+        self.receiver[cell] as usize
+    }
+
+    /// Eau qui passe par la case, pondérée par le climat.
+    pub fn discharge(&self, cell: usize) -> i32 {
+        self.discharge[cell]
+    }
+
+    fn light(&self, cell: usize) -> i32 {
+        surface_light(cell / COLUMNS, self.weather.water[cell])
+    }
+
+    fn survey(&self, index: usize) -> Province {
+        let (left, top) = (index % PROVINCE_COLUMNS, index / PROVINCE_COLUMNS);
+        let (mut votes, mut sums, mut land) = ([0i32; 12], [0i64; 4], 0i64);
+        for y in top * PROVINCE_CELLS..(top + 1) * PROVINCE_CELLS {
+            for x in left * PROVINCE_CELLS..(left + 1) * PROVINCE_CELLS {
+                let cell = y * COLUMNS + x;
+                if self.water[cell] == Water::Sea {
+                    continue;
+                }
+                land += 1;
+                votes[self.biome[cell] as usize] += 1;
+                // Bornée à l'échelle, comme dans `climate_at`.
+                sums[0] += i64::from(self.weather.temperature[cell].clamp(-200, 600));
+                sums[1] += i64::from(self.weather.water[cell]);
+                sums[2] += i64::from(self.light(cell));
+                sums[3] += i64::from(self.altitude[cell].clamp(0, HIGHEST_MM));
+            }
+        }
+        if land == 0 {
+            return Province::EMPTY;
+        }
+        let mut best = 0;
+        for (kind, &count) in votes.iter().enumerate() {
+            if count > votes[best] {
+                best = kind;
+            }
+        }
+        let mean = sums.map(|sum| sum.div_euclid(land) as i32);
+        let whole = (PROVINCE_CELLS * PROVINCE_CELLS) as i64;
+        Province {
+            land: ((land * 100 + whole - 1) / whole) as i32,
+            biome: Biome::ALL[best],
+            temperature: warmth(mean[0]),
+            water: wet(mean[1]),
+            light: mean[2],
+            altitude: height_index(mean[3]),
+        }
+    }
+
+    /// Empreinte FNV-1a de toute la carte : même graine, même valeur, sur toute machine.
+    pub fn fingerprint(&self) -> u64 {
+        let mut hash = 0xCBF2_9CE4_8422_2325u64;
+        let mut add = |value: i32| {
+            hash = (hash ^ u64::from(value as u32)).wrapping_mul(0x0000_0100_0000_01B3);
+        };
+        add(PLANET_VERSION as i32);
+        for cell in 0..CELLS {
+            add(self.altitude[cell]);
+            add(self.biome[cell] as i32 * 8 + self.water[cell] as i32);
+            add(self.lake[cell]);
+            add(self.receiver[cell] as i32);
+            add(self.discharge[cell]);
+            add(self.weather.temperature[cell] * 2_048 + self.weather.water[cell]);
+            add(self.fields.wetness[cell] * 128 + self.fields.sunlight[cell]);
+            add(self.fields.river_distance[cell]);
+            add(self.fields.ridge_distance[cell]);
+            add(self.fields.scree_mm[cell]);
+        }
+        hash
+    }
+}
+
+impl Province {
+    /// Province sans terre.
+    const EMPTY: Province = Province {
+        land: 0,
+        biome: Biome::Coast,
+        temperature: 0,
+        water: 0,
+        light: 0,
+        altitude: 0,
+    };
+}
+
+/// Banquise : la mer la plus froide porte une croûte où l'on marche, trouée, qui s'arrête avant
+/// les bords du monde. Au-delà, la mer libre ferme le monde (règle 1).
+fn freeze_sea(relief: &mut Relief, world: &Continents, weather: &Weather, rng: &mut Rng) {
+    let floes = layered(rng, &[(96, 40), (32, 40), (12, 25), (4, 15)]);
+    for cell in 0..CELLS {
+        let row = cell / COLUMNS;
+        let to_edge = row.min(ROWS - 1 - row) as i32;
+        let open = to_edge < 14 + floes[cell] / 250;
+        let cold = weather.temperature[cell] + floes[cell] * 70 / 4_096;
+        if !world.land[cell] && !open && cold < -172 {
+            relief.height[cell] = 700 + (floes[cell] + 4_096).max(0) / 10;
+        }
+    }
+}
+
+/// Case à gauche (ou au-dessus) du point et position entre les deux centres, en 65 536es.
+fn lattice(millimetres: i32) -> (i32, i64) {
+    let from_center = millimetres - CELL_MM / 2;
+    let rest = i64::from(from_center.rem_euclid(CELL_MM));
+    (
+        from_center.div_euclid(CELL_MM),
+        (rest << 16) / i64::from(CELL_MM),
+    )
+}
+
+/// Poids de Catmull-Rom des quatre centres, en 65 536es. Leur somme est exacte.
+fn spline(t: i64) -> [i64; 4] {
+    let t2 = (t * t) >> 16;
+    let t3 = (t2 * t) >> 16;
+    let before = (-t3 + 2 * t2 - t) / 2;
+    let after = (3 * t2 - 3 * t3 + t + t2) / 2;
+    let last = (t3 - t2) / 2;
+    [before, (1 << 16) - before - after - last, after, last]
+}
+
+fn warmth(tenths: i32) -> i32 {
+    ((tenths + 200) / 8).clamp(0, 100)
+}
+
+fn wet(thousandths: i32) -> i32 {
+    (thousandths / 10).clamp(0, 100)
+}
+
+fn height_index(millimetres: i32) -> i32 {
+    millimetres.clamp(0, HIGHEST_MM) / (HIGHEST_MM / 100)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spline_passes_through_centers() {
+        assert_eq!(spline(0), [0, 1 << 16, 0, 0]);
+        for t in (0..1 << 16).step_by(997) {
+            assert_eq!(spline(t).iter().sum::<i64>(), 1 << 16);
+        }
+        // Une droite reste une droite.
+        let line: i64 = spline(1 << 15)
+            .iter()
+            .zip([0, 1_000, 2_000, 3_000])
+            .map(|(w, v)| w * v)
+            .sum();
+        assert!(((line >> 16) - 1_500).abs() <= 1);
+    }
+}

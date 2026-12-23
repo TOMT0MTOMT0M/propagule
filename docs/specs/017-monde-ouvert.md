@@ -128,6 +128,21 @@ pub struct Province { pub land: i32, pub biome: Biome, pub temperature: i32, pub
 - Projection équirectangulaire et linéaire : longitude = x × 360 / 64 512 − 180, latitude = 90 − y × 180 / 32 256 (x et y en mètres).
 - Hasard : `core_sim::rng`, graine dérivée propre au domaine. Un test fige l'empreinte de la carte pour une graine.
 
+### Relevé du lot 1 (graine 1, `PLANET_VERSION` 1)
+
+592 km² de terres sur 2 081, sommet à 687 m (785 m au plus sur dix graines), 80,5 % des terres sous 20° et 0,6 % au-delà de 35° entre cases de 48 m (78,9 % sous 20° au pas de 12 m), calcul en 1,6 s. Les dix lieux sont reliés à pied ; `meltwater_pool` → `red_pit` : 6,2 km.
+
+| Biome | Part | km² | Biome | Part | km² |
+|---|---|---|---|---|---|
+| banquise et glacier | 23,1 % | 136,6 | savane | 7,4 % | 44,0 |
+| toundra | 13,8 % | 81,7 | désert | 10,2 % | 60,3 |
+| taïga | 6,7 % | 39,4 | marais et mangrove | 4,0 % | 23,6 |
+| forêt tempérée | 8,1 % | 47,9 | littoral | 4,8 % | 28,6 |
+| forêt humide | 4,8 % | 28,6 | terre volcanique | 1,5 % | 8,9 |
+| prairie et steppe | 11,5 % | 67,8 | maquis | 4,1 % | 24,3 |
+
+**Pas tenu** : règle 8 (traversée d'un biome en 2 à 6 km) pour la glace (20 km), les forêts tempérée et humide (1,0), le maquis (0,9), la terre volcanique (0,7), le marais (0,3) et le littoral (0,2), sans test qui le vérifie. Règle 12 : 84 % des terres ont de l'eau douce à 400 m, des mares sont à ajouter au lot 6. `red_pit` tombe en forêt tempérée et non en maquis.
+
 ## Ordre de remplissage
 
 1. **Région pilote** : de `meltwater_pool` à `red_pit`, 5 km de long sur 5 de large environ (25 km²), 13 min de course. Toundra, taïga, forêt tempérée, montagne, maquis : presque toutes les difficultés du monde s'y trouvent. La paire la plus proche, `iridescent_slick` et `white_lagoon` (2,9 km), est aride des deux côtés et ne prouverait rien sur les forêts.

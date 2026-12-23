@@ -1,0 +1,255 @@
+//! La grille du monde (1 344 × 672 cases de 48 m) et ses outils : voisines, bruit, distances.
+//!
+//! L'est rejoint l'ouest. Les rangées du bord nord et du bord sud sont toujours en mer : les
+//! passes de voisinage ne parcourent que les rangées intérieures, où les huit voisines existent.
+
+use super::{DEPTH_MM, WIDTH_MM};
+use crate::Rng;
+use creature_core::cell::angle::{cos, sin};
+
+pub const COLUMNS: usize = 1344;
+pub const ROWS: usize = 672;
+pub const CELLS: usize = COLUMNS * ROWS;
+/// Côté d'une case, en millimètres.
+pub const CELL_MM: i32 = 48_000;
+/// Pas en diagonale : 48 m × √2.
+pub const DIAGONAL_MM: i32 = 67_882;
+
+const _: () = assert!(COLUMNS as i32 * CELL_MM == WIDTH_MM && ROWS as i32 * CELL_MM == DEPTH_MM);
+
+/// Première et dernière case des rangées intérieures.
+pub const INNER: std::ops::Range<usize> = COLUMNS..CELLS - COLUMNS;
+
+/// Les huit voisines d'une case intérieure : quatre côtés, puis quatre diagonales.
+#[inline]
+pub fn around(cell: usize) -> [usize; 8] {
+    let column = cell % COLUMNS;
+    let west = if column == 0 {
+        cell + COLUMNS - 1
+    } else {
+        cell - 1
+    };
+    let east = if column == COLUMNS - 1 {
+        cell + 1 - COLUMNS
+    } else {
+        cell + 1
+    };
+    [
+        cell - COLUMNS,
+        west,
+        east,
+        cell + COLUMNS,
+        west - COLUMNS,
+        east - COLUMNS,
+        west + COLUMNS,
+        east + COLUMNS,
+    ]
+}
+
+/// Longueur du pas vers la voisine de rang `side` dans [`around`].
+#[inline]
+pub fn step_mm(side: usize) -> i32 {
+    if side < 4 {
+        CELL_MM
+    } else {
+        DIAGONAL_MM
+    }
+}
+
+/// Écart est-ouest le plus court entre deux colonnes, signé.
+pub fn column_gap(from: usize, to: usize) -> i32 {
+    let half = COLUMNS as i32 / 2;
+    (to as i32 - from as i32 + half).rem_euclid(COLUMNS as i32) - half
+}
+
+/// Cases à `radius` au plus d'un centre, dans l'ordre des indices de rangée, avec leur
+/// distance au carré. Les rangées du bord sont exclues.
+pub fn disc(center: usize, radius: i32) -> impl Iterator<Item = (usize, i32)> {
+    let (row, column) = ((center / COLUMNS) as i32, (center % COLUMNS) as i32);
+    (-radius..=radius).flat_map(move |dy| {
+        (-radius..=radius).filter_map(move |dx| {
+            let (y, far) = (row + dy, dx * dx + dy * dy);
+            let inside = far <= radius * radius && y > 0 && y < ROWS as i32 - 1;
+            let x = (column + dx).rem_euclid(COLUMNS as i32);
+            inside.then_some((y as usize * COLUMNS + x as usize, far))
+        })
+    })
+}
+
+/// Fonction en segments : `points` triés par abscisse, bornée aux deux bouts.
+pub fn curve(points: &[(i32, i32)], at: i32) -> i32 {
+    let Some(next) = points.iter().position(|p| p.0 > at) else {
+        return points[points.len() - 1].1;
+    };
+    if next == 0 {
+        return points[0].1;
+    }
+    let ((x0, y0), (x1, y1)) = (points[next - 1], points[next]);
+    y0 + (i64::from(at - x0) * i64::from(y1 - y0) / i64::from(x1 - x0)) as i32
+}
+
+/// Moyenne glissante carrée, répétée deux fois (noyau en tente), circulaire d'est en ouest.
+pub fn blur(values: &mut [i32], radius: usize) {
+    let span = 2 * radius as i64 + 1;
+    let mut line = vec![0i32; COLUMNS.max(ROWS)];
+    for _ in 0..2 {
+        for row in values.as_chunks_mut::<COLUMNS>().0 {
+            line[..COLUMNS].copy_from_slice(row);
+            let mut sum: i64 = 0;
+            for offset in 0..=2 * radius {
+                sum += i64::from(line[(offset + COLUMNS - radius) % COLUMNS]);
+            }
+            for (x, value) in row.iter_mut().enumerate() {
+                *value = sum.div_euclid(span) as i32;
+                sum += i64::from(line[(x + radius + 1) % COLUMNS]);
+                sum -= i64::from(line[(x + COLUMNS - radius) % COLUMNS]);
+            }
+        }
+        for x in 0..COLUMNS {
+            for y in 0..ROWS {
+                line[y] = values[y * COLUMNS + x];
+            }
+            let mut sum: i64 = i64::from(line[0]) * radius as i64;
+            for &value in &line[..=radius] {
+                sum += i64::from(value);
+            }
+            for y in 0..ROWS {
+                values[y * COLUMNS + x] = sum.div_euclid(span) as i32;
+                sum += i64::from(line[(y + radius + 1).min(ROWS - 1)]);
+                sum -= i64::from(line[y.saturating_sub(radius)]);
+            }
+        }
+    }
+}
+
+/// Plus grand champ sous `values` dont l'écart entre voisines ne dépasse pas `slope` par pas de
+/// 48 m. Quatre balayages, est-ouest circulaire.
+pub fn lower_envelope(values: &mut [i32], slope: i32) {
+    let diagonal = (i64::from(slope) * 181 / 128) as i32;
+    // `back` : décalage vers la rangée déjà vue ; `ahead` et `behind` : colonnes voisines.
+    let relax =
+        |values: &mut [i32], row: usize, back: usize, x: usize, behind: usize, ahead: usize| {
+            let straight = values[row + behind].min(values[back + x]);
+            let slanted = values[back + behind].min(values[back + ahead]);
+            let limit = (straight + slope).min(slanted + diagonal);
+            if values[row + x] > limit {
+                values[row + x] = limit;
+            }
+        };
+    let last = COLUMNS - 1;
+    for _ in 0..2 {
+        for y in 1..ROWS - 1 {
+            let row = y * COLUMNS;
+            relax(values, row, row - COLUMNS, 0, last, 1);
+            for x in 1..last {
+                relax(values, row, row - COLUMNS, x, x - 1, x + 1);
+            }
+            relax(values, row, row - COLUMNS, last, last - 1, 0);
+        }
+        for y in (1..ROWS - 1).rev() {
+            let row = y * COLUMNS;
+            relax(values, row, row + COLUMNS, last, 0, last - 1);
+            for x in (1..last).rev() {
+                relax(values, row, row + COLUMNS, x, x + 1, x - 1);
+            }
+            relax(values, row, row + COLUMNS, 0, 1, last);
+        }
+    }
+}
+
+/// Même limite, propre à chaque case (celle de la case haute), sur les seules `cells`, données
+/// par indice croissant. Un aller et un retour.
+pub fn limit_slopes(values: &mut [i32], cells: &[u32], slope: &[i32]) {
+    let relax = |values: &mut [i32], cell: usize, sides: [usize; 4]| {
+        let around = around(cell);
+        let straight = values[around[sides[0]]].min(values[around[sides[1]]]);
+        let slanted = values[around[sides[2]]].min(values[around[sides[3]]]);
+        let limit = (straight + slope[cell]).min(slanted + slope[cell] / 128 * 181);
+        if values[cell] > limit {
+            values[cell] = limit;
+        }
+    };
+    for &cell in cells {
+        relax(values, cell as usize, [0, 1, 4, 5]);
+    }
+    for &cell in cells.iter().rev() {
+        relax(values, cell as usize, [2, 3, 6, 7]);
+    }
+}
+
+/// Distance à la case semée la plus proche, en centièmes de case (99 999 s'il n'y en a pas).
+pub fn distance_to(seeds: impl Fn(usize) -> bool) -> Vec<i32> {
+    let mut far: Vec<i32> = (0..CELLS)
+        .map(|cell| if seeds(cell) { 0 } else { 99_999 })
+        .collect();
+    lower_envelope(&mut far, 100);
+    far
+}
+
+/// Bruit de gradient, de −4 096 à 4 096 environ, dont la maille `period` divise 1 344 : l'est
+/// rejoint l'ouest exactement.
+pub fn noise(rng: &mut Rng, period: usize) -> Vec<i32> {
+    assert!(COLUMNS.is_multiple_of(period));
+    let (wide, tall) = (COLUMNS / period, ROWS / period + 2);
+    let gradients: Vec<(i32, i32)> = (0..wide * tall)
+        .map(|_| {
+            let angle = (rng.next_u64() >> 48) as u16;
+            (cos(angle), sin(angle))
+        })
+        .collect();
+    let span = period as i32;
+    // Position dans la maille, au centre des cases, et poids adouci, en 4 096es.
+    let place: Vec<(i32, i32)> = (0..span)
+        .map(|i| {
+            let t = (2 * i + 1) * 2048 / span;
+            let smooth = i64::from(t) * i64::from(t) * i64::from(3 * 4096 - 2 * t);
+            (t, (smooth >> 24) as i32)
+        })
+        .collect();
+    let mut out = Vec::with_capacity(CELLS);
+    for y in 0..ROWS {
+        let (row, (ty, sy)) = (y / period * wide, place[y % period]);
+        for x in 0..COLUMNS {
+            let (left, (tx, sx)) = (x / period, place[x % period]);
+            let right = if left + 1 == wide { 0 } else { left + 1 };
+            let (a, b) = (gradients[row + left], gradients[row + right]);
+            let (c, d) = (gradients[row + wide + left], gradients[row + wide + right]);
+            let (ux, uy) = (tx - 4096, ty - 4096);
+            let a = (a.0 * tx + a.1 * ty) >> 12;
+            let b = (b.0 * ux + b.1 * ty) >> 12;
+            let c = (c.0 * tx + c.1 * uy) >> 12;
+            let d = (d.0 * ux + d.1 * uy) >> 12;
+            let top = a + (((b - a) * sx) >> 12);
+            let bottom = c + (((d - c) * sx) >> 12);
+            out.push((top + (((bottom - top) * sy) >> 12)) * 3 / 2);
+        }
+    }
+    out
+}
+
+/// Somme de bruits : (maille en cases, poids en centièmes).
+pub fn layered(rng: &mut Rng, layers: &[(usize, i32)]) -> Vec<i32> {
+    let mut sum = vec![0i32; CELLS];
+    for &(period, weight) in layers {
+        for (total, value) in sum.iter_mut().zip(noise(rng, period)) {
+            *total += value * weight / 100;
+        }
+    }
+    sum
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn distances_and_noise_cross_the_seam() {
+        let seed = 100 * COLUMNS;
+        let far = distance_to(|cell| cell == seed);
+        assert_eq!(far[seed + 3], far[seed + COLUMNS - 3]);
+        assert_eq!(column_gap(1340, 4), 8);
+        let field = noise(&mut Rng::new(3), 64);
+        let jump = |a: usize, b: usize| (field[a] - field[b]).abs();
+        assert!((100..500).all(|y| jump(y * COLUMNS, (y + 1) * COLUMNS - 1) < 400));
+    }
+}
