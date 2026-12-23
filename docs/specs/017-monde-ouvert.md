@@ -99,6 +99,7 @@ Temps attendu : de l'ordre de 10 s à la création du monde, puis lecture du cac
 | 5 | Montagnes | les mêmes sommets avant et après : plus de face nue | `render-dev` |
 | 6 | Rivières, lacs, côtes : lit, eau et rives sur le tracé du lot 1 | suivre une rivière de sa source à la mer | `sim-dev`, `render-dev` |
 | 7 | Recoins et abris | marche de 5 min dans trois biomes : règle des 200 m tenue | `render-dev`, `dir-jeu` |
+| 7 bis | Grottes et merveilles (section plus bas), après un ADR sur les volumes hors champ de hauteur | entrer dans un tube de lave généré et en ressortir ; puis une voûte aux vers luisants vue de nuit | `sim-dev`, `render-dev`, `dir-jeu` pour le gîte |
 | 8 | Les dix lieux raccordés, naissance depuis le globe | aller à pied de `meltwater_pool` à `red_pit` | `dir-monde`, `dir-jeu` |
 | 9 | Extension au reste du monde, dans l'ordre ci-dessus | à chaque région ouverte : relevé des planchers et deux vues jugées | `dir-monde` |
 | 10 | Retrait de l'ancien décor séparé | la ronde passe dans le monde continu | `dir-technique` |
@@ -114,10 +115,36 @@ Recherche à lire avant chaque lot, dans [generation-du-monde-ouvert.md](../refe
 | 5 | 2.1, 2.2, 2.4 | strates et failles, blocs et surplombs posés, crevasses |
 | 6 | 4.1, 4.2 et la suite du § 4 | méandres et profil du lit posés sur le tracé |
 | 7 | 1.5, 2.2 | éboulis, lieux à volume |
+| 7 bis | [grottes-et-merveilles.md](../references/grottes-et-merveilles.md), synthèse, puis § 2 à 4 | un outil unique, éclairage précalculé, gabarit de mise en scène |
 
 RichDEM, fastscapelib et Dendry sont en GPL : à lire seulement, on réécrit la méthode depuis les articles.
 
 L'ancien décor reste jouable jusqu'au lot 8 : le monde continu vit d'abord derrière un argument de lancement.
+
+## Grottes et merveilles (lot 7 bis, demande de Tom)
+
+Des lieux souterrains à effet « waouh », en plus des recoins ordinaires (règle 10). Aucun n'est repris d'un jeu : le modèle est le réel.
+
+| Rang | Lieu | Où | Ce qu'on voit |
+|---|---|---|---|
+| 1 | Voûte aux vers luisants | forêt humide, forêt tempérée | un faux ciel étoilé bleu-vert, doublé par une eau noire |
+| 2 | Puits de lumière | forêt humide, maquis, forêt tempérée | un rayon oblique dans le noir, une forêt au fond |
+| 3 | Faille étroite | montagne, désert, toundra, glacier | parois hautes, ruban de ciel, puis un grand paysage |
+| 4 | Tube de lave à lucarnes | terre volcanique, littoral volcanique | couloir rond, stalactites noires, taches de jour ; **aussi un gîte** |
+| 5 | Galerie de glace bleue et son moulin | glacier, toundra | plafond qui luit en bleu, eau qui tombe |
+| 6 | Plage et grotte à plancton | littoral, mangrove | chaque pas et chaque vague s'allument en bleu |
+| 7 | Cristaux géants, **un seul lieu au monde** | désert ou terre volcanique | poutres translucides de 10 m, la créature minuscule dessus |
+| 8 | Sous-bois qui luit | forêt humide, marais, forêt tempérée | champignons verts la nuit, mousse dorée dans les creux |
+| 9 | Salle aux gours et draperies | maquis, forêt tempérée | vasques en escalier, rideaux de pierre ambrés |
+| 10 | Cénote | forêt humide, savane | trou rond dans la jungle, eau turquoise |
+
+17. Une merveille par région, annoncée de loin (vapeur, courant d'air, cercle d'arbres plus verts, lueur au crépuscule) et cachée de près : un goulet coudé empêche de voir la salle trop tôt.
+18. Chaque grotte a une seconde sortie et une raison d'y revenir (nourriture rare, gîte, raccourci).
+19. Une grotte est un objet local, tiré de la graine du monde, généré d'un bloc avant l'arrivée du joueur. Les règles (dedans, plafond, eau, pente) la lisent en entiers dans `core_sim` ; le maillage ne sert qu'à l'image et à la collision.
+20. **Un seul outil « grotte locale »** pour tous ces lieux, prouvé d'abord sur le tube de lave, hors du monde, derrière un argument de lancement : la région pilote n'a pas de terre volcanique. Le tube est ensuite posé à `chimneys`, première région de l'extension ; la région pilote reçoit la voûte aux vers luisants.
+21. Éclairage précalculé à la génération (ciel visible et lueur reçue, par sommet), pas de SDFGI. Sous terre, au moins autant d'images par seconde que dehors. Un minimum reste lisible autour de la créature.
+
+Preuves : tube traversé de bout en bout sans couture ni chute, le soleil ne traverse pas la roche ; captures bouche, coude et salle ; `juge` à 7,5/10 au moins sur la voûte de nuit ; test Rust : une seule salle de cristaux par monde, une merveille par région, entrée et seconde sortie reliées. Les rangs 2, 3 et 5 à 10 viennent avec les régions de l'extension (lot 9).
 
 ## Dossiers touchés
 
