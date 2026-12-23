@@ -160,6 +160,7 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [0002](adr/0002-reprise-thrive.md) | Étude de reprise de Thrive | à lire avec 0003 : rien n'est repris |
 | [0003](adr/0003-gpl-et-steamworks.md) | GPL et Steam | à jour, revue juridique à faire |
 | [0004](adr/0004-passage-a-godot-4.8.md) | Passage à Godot 4.8 | à jour |
+| [0005](adr/0005-monde-continu.md) | Monde continu : coordonnées, morceaux, hauteur unique | proposé |
 
 ## `references/` : études avant de construire
 
