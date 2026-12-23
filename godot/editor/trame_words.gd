@@ -16,7 +16,7 @@ const NOTES := [
 	"Le squelette que ta cellule te lègue. Il ne se choisit pas encore.",
 	"Muscles et cuir viennent de ta lignée. Ils ne se choisissent pas encore.",
 	"",
-	"La robe est celle de ta lignée. Elle ne se choisit pas encore.",
+	"La robe ne change ni ses sens ni sa faim.",
 ]
 
 

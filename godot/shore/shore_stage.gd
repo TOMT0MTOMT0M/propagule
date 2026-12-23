@@ -17,6 +17,7 @@ signal shot_wanted(title: String, wait: float)
 signal loading_progress(ratio: float, label: String)
 
 const TramePassage := preload("res://game/trame_passage.gd")
+const Robe := preload("res://editor/trame_robe.gd")
 const BroodView := preload("res://shore/brood_view.gd")
 const ShoreCamera := preload("res://shore/shore_camera.gd")
 const ShoreSenses := preload("res://shore/shore_senses.gd")
@@ -593,7 +594,7 @@ func _coat() -> Dictionary:
 		coat["skin"].merge(COAT, true)
 		coat["down_root"] = Color(0.20, 0.11, 0.035)
 		coat["down_tip"] = Color(0.72, 0.54, 0.24)
-	return coat
+	return Robe.apply(coat, Robe.of(state), HEIR_SIZES[_family])
 
 
 func _look(index: int, size: float) -> Dictionary:

@@ -25,6 +25,7 @@ const Chip := preload("res://editor/trame_chip.gd")
 const Breath := preload("res://editor/trame_breath.gd")
 const Steps := preload("res://editor/trame_steps.gd")
 const Placing := preload("res://editor/trame_placing.gd")
+const RobePanel := preload("res://editor/trame_robe_panel.gd")
 const Sound := preload("res://audio/trame/trame_sound.gd")
 const THEME := preload("res://ui/membrane_theme.tres")
 const GESTURES := ["Régime", "Bouche", "Yeux"]
@@ -97,6 +98,7 @@ var _heading: Label
 var _facts: Label
 var _note: Label
 var _face: VBoxContainer
+var _coat := RobePanel.new()
 var _replay: Button
 var _back: Button
 var _next: Button
@@ -254,14 +256,15 @@ func _show_step() -> void:
 	_stage.yaw = 0.0
 	_stage.pitch = 0.0
 	_strip.show_step(step, _seen)
-	# Au temps le plus chargé, la carte de gauche ne passe pas sous la frise.
-	_state.visible = not face
+	# Aux temps les plus chargés, la carte de gauche ne passe pas sous la frise.
+	_state.visible = step < Steps.FACE
 	_heading.text = Words.TITLES[step]
 	_note.text = Words.NOTES[step]
 	_note.visible = not face
 	_facts.visible = step == Steps.SKELETON
 	_replay.visible = step == Steps.FLESH
 	_face.visible = face
+	_coat.turn(step == Steps.COAT)
 	for i in GESTURES.size():
 		_tabs[i].set_pressed_no_signal(i == gesture)
 		_pages[i].visible = i == gesture
@@ -466,6 +469,7 @@ func _build_left() -> void:
 	for page in _pages:
 		_face.add_child(page)
 	_left.add(_face)
+	_left.add(_coat)
 	_left.add(_hints)
 
 
@@ -546,6 +550,7 @@ func _build_bottom() -> void:
 	for button: Button in [_back, _keep, _next, _breathe]:
 		row.add_child(button)
 	_bottom.add(row)
+	_coat.wire(_stage, _sound, [_back, _keep, _breathe])
 
 
 func _label(words: String, kind: StringName) -> Label:
@@ -822,6 +827,7 @@ func _finish(chosen: Dictionary) -> void:
 	var out := chosen.duplicate(true)
 	out["bytes"] = made["bytes"]
 	out["recipe"] = made["recipe"]
+	out["robe"] = _coat.robe.duplicate()
 	composed.emit(out)
 
 

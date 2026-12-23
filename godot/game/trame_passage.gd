@@ -12,6 +12,7 @@ const Trame := preload("res://editor/trame.gd")
 const Rules := preload("res://editor/trame_rules.gd")
 const Steps := preload("res://editor/trame_steps.gd")
 const Stage := preload("res://editor/trame_stage.gd")
+const Robe := preload("res://editor/trame_robe.gd")
 const Creature := preload("res://locomotion/creature.gd")
 
 var _trame: Trame
@@ -166,6 +167,7 @@ func record(choices: Dictionary) -> Dictionary:
 		"upkeep": rules.upkeep(choices),
 		"leanings": rules.leanings(),
 		"life": life,
+		"robe": Robe.clean(choices.get("robe")),
 	}
 
 
@@ -242,6 +244,8 @@ func _drive(way: String) -> void:
 		_trame.try_choices({"eyes_size": 160})
 	await _shown("06e-trame")
 	_trame.go_to(Steps.COAT)
+	# Une robe qui se voit, jusque sur la rive.
+	_trame._coat.try_robe({"tint": 2, "pattern": 3, "iris": 4})
 	await _shown("06e-trame-4-robe")
 	if way == "annuler":
 		_trame._cancel()
