@@ -82,7 +82,7 @@ Tout est en entiers, dans `core_sim` ; Godot affiche. Valeurs provisoires. Rien 
 
 ### Niveau, face au joueur
 
-21. Le joueur monte d'un cran toutes les trois couvées. À ce moment, chaque espèce tire son pas : rien (20 %), un cran (70 %), deux crans (10 %). L'écart est ensuite ramené entre −2 et +2. Certaines nous rattrapent, d'autres décrochent ; aucune ne recule parce que le joueur joue mal.
+21. Le joueur monte d'un cran toutes les trois couvées. À ce moment, chaque espèce tire son pas : rien (15 %), un cran (70 %), deux crans (15 %). L'écart est ensuite ramené entre −2 et +2. Certaines nous rattrapent, d'autres décrochent ; aucune ne recule parce que le joueur joue mal. Trois espèces de la province de naissance avancent toujours d'un cran, exactement comme nous : une plus faible, une plus forte (+1), une sociable. Le lieu de naissance garde donc toujours les trois.
 22. Une espèce ne change de corps qu'à l'aube, jamais sous les yeux du joueur, et deux espèces chargées au plus par aube (une peau est longue à pousser, section 4).
 23. Au départ, par province : deux espèces en dessous, une ou deux égales, une au-dessus. **À moins de 1 km du lieu de naissance**, une seule espèce +1 et aucune +2 pendant les trois premiers jours. Le danger grandit donc en s'éloignant.
 24. L'écart décide des rencontres :
@@ -142,6 +142,7 @@ Son modèle 2 est une eau : colonnes, chute des restes, sel, acidité. Il faut u
 | E4 | Une première espèce paisible sur la rive actuelle, 3 individus différents (règle 6) | on la voit vivre en jeu, sans attendre le monde ouvert | `dir-creatures` puis `dir-jeu`, après E3 |
 | E5 | Niveaux −2 à +2 (règles 7 à 9) | planche : même espèce à cinq niveaux, classée dans l'ordre par le `juge` sans légende | `dir-creatures`, après E2 |
 | E6 | Paliers de distance (règles 11 et 14) | 30 corps en vue à 30 images/s au moins | `dir-creatures`, après E1 |
+| E7.0 | Règles seules, `core_sim::fauna` : tirage des espèces d'une carte de provinces (règles 16 à 18, 21, 23, 26), réaction selon tempérament, écart et confiance (règles 24 à 29). Tirage provisoire, sans `eco_sim` : E7d remplacera la source, pas l'interface | un tableau, trois provinces et trois niveaux de joueur : qui vit là, de quel niveau, avec quel caractère | `dir-jeu`, tout de suite |
 | E7a | Craintive et territoriale sur l'espèce d'E4 (règles 25 et 26) | s'approcher au galop, puis baissé : le groupe part, puis reste ; l'autre espèce menace, charge, s'arrête | `dir-jeu`, après E4 |
 | E7b | Sociable et confiance (règles 27 à 29) | trois jours calmes près du groupe : un individu nous suit et donne l'alerte avant la chasseuse | `dir-jeu`, après E7a |
 | E7c | Niveaux et rencontres (règles 21 à 24) | la même chasseuse nous évite à −1 et nous traque à +1 | `dir-jeu`, après E5 et E7a |
