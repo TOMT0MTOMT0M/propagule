@@ -6,6 +6,13 @@ Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, fin du s
 
 ## État
 
+**Effets d'objectif (spec 016) : dosage `tout4` jugé « à corriger », rien de commité.** Tout le code est dans l'arbre `out/essaim/dir-monde/objectif/tree` (hors git, à ne pas effacer) : `landscape/lens.gd`, `landscape/optics.gd`, `landscape_proof.gd`, `grade.gd`, `shaders/grade.gdshader`, `bench.gd`, fiche `docs/references/objectif.md`, pages `docs/monde/`. Paires : `out/essaim/dir-monde/objectif/tout4/paires/`. Demandes du producteur tenues à l'arrêt (flou du fond, reflets, contraste), créature nette. Avant commit :
+1. `FRINGE` de 0,0015 à 0,0009 dans `grade.gd` (écart rouge-bleu de 3,2 px au coin, 2 au plus dans la spec) ; aligner `docs/monde/effets-d-objectif.md`.
+2. Refaire les paires en « élevé » : d'après le `juge`, le journal de `tout4` dit `quality ultra`, contrairement au rapport de l'agent. La carte de mouvement y est plus petite : regarder les franges autour de la créature.
+3. Une capture de la créature en course ; bords assombris et grain coupés séparément ; nuit, sous l'eau, petite créature.
+4. Coût par effet (1,5 ms au plus en « élevé »), lignes de `perf.md` (l'ancienne, périmée, est retirée), `verify-commit.sh`, puis un commit par effet.
+Ne pas toucher : profondeur de champ, halo, force des reflets, `VIGNETTE`, `GRAIN`, masque de la créature. Facultatif : `SHUTTER` de 0,5 à 0,35 si la rotation fatigue ; borner la lecture au bord droit de l'image.
+
 **Reprise après le redémarrage du PC de 1 h 55 (écrit à 2 h 10) : les trois agents `render-dev` sont relancés sur leurs transcripts.** Rien de perdu : les fichiers non commités de l'arbre commun sont entiers (shaders refaits en corps partagé + variantes, pas tronqués).
 - Lot en attente de preuve, agent « sol » : ordre de dessin du sol (`ground.gd` `render_priority = 2`, `remains.gd` `= 1`).
 - Lots en attente de preuve, agent « herbe » : A) litière hors de la passe de mouvement (`prop.gdshader` → `prop_body.gdshaderinc` + `prop_leaf`, `prop_live`, `undergrowth.gd`) ; B) vent par paramètre global `wx_time` (`grass_body.gdshaderinc`, `grass_far`, `grass_shade`, `weather/globals.gd`) — l'attribution des variantes aux familles se fait dans `cover.gd` (`dir-jeu`) : à demander avec le code exact une fois le rapport rendu.

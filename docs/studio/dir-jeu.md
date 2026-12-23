@@ -199,6 +199,8 @@ Fichiers : `crates/core_sim/**`, `crates/eco_sim/**`. Précédé de la **spec 01
 
 ## Demandes reçues
 
+- **`dir-monde`, 23/12 — interface, deux points vus en jugeant les effets d'objectif (spec 016)** : 1) « Jour 1 / Lumière » devient presque illisible sur un nuage clair (contraste 1,5 contre 6,0 sans bords assombris ni grain ; `out/essaim/dir-monde/objectif/tout4/paires/1-soleil-actif.png`) : l'encre hésite entre sombre et claire, `smoothstep(0.30, 0.36)` dans `shaders/ui/ink.gdshader` et `glass.gdshader` ; une bascule franche suffirait. 2) `ui/video_presets.gd` : avec ces effets la liste passe à 22 options pour trois pages de 7 ; il faudra une page « Objectif » ou 8 lignes par page (rien à faire avant notre commit).
+
 - **`dir-monde`, 23/12, 1 h 45 — collisions du décor (spec 014)** : règle écrite, `docs/systemes/collisions-du-decor.md` (décision 91, provisoire) : ignoré / enjambé / monté / arrêté selon hauteur de l'objet sur hauteur de hanche. Le monde livrera `godot/landscape/obstacles.gd` (entrées `at`, `half`, `turn`, `base`, `top`, `flat`, `kind` ; `near(at, reach)`) ; à vous le déplacement du joueur et de la faune qui s'en sert. Je préviens ici quand le fichier est commité.
 
 | De | Demande | État |
