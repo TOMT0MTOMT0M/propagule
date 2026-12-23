@@ -4,11 +4,12 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use core_sim::planet::height::{DraftRelief, Ground, Ring, Tile, POINTS};
+use core_sim::planet::height::{Ground, Ring, Tile, POINTS};
+use core_sim::planet::{birthplaces, WorldMap};
 use godot::prelude::*;
 
 const THREADS: usize = 4;
@@ -32,7 +33,9 @@ struct Desk {
 }
 
 struct Shared {
-    ground: Ground<DraftRelief>,
+    seed: u64,
+    /// Calculé par le premier fil prêt (1,6 s) ; les autres l'attendent, le fil principal jamais.
+    ground: OnceLock<Ground<WorldMap>>,
     desk: Mutex<Desk>,
     bell: Condvar,
     stop: AtomicBool,
@@ -44,9 +47,10 @@ impl Shared {
     }
 
     fn work(&self) {
+        let ground = self.ground.get_or_init(|| Ground::world(self.seed));
         while let Some(key) = self.next() {
             let start = Instant::now();
-            let tile = self.ground.tile(key.0, key.1, key.2, &self.stop);
+            let tile = ground.tile(key.0, key.1, key.2, &self.stop);
             let micros = start.elapsed().as_micros() as i64;
             let mut desk = self.desk();
             desk.running.remove(&key);
@@ -88,7 +92,7 @@ impl Shared {
 }
 
 /// Les fils d'un monde. À la libération, chacun s'arrête à la ligne de points en cours (quelques
-/// millisecondes au plus) et est attendu : aucun ne survit à l'objet, ni à la bibliothèque.
+/// millisecondes, ou la fin de la carte si elle se calcule encore) et est attendu : aucun ne survit à l'objet, ni à la bibliothèque.
 struct Crew {
     shared: Arc<Shared>,
     hands: Vec<JoinHandle<()>>,
@@ -97,7 +101,8 @@ struct Crew {
 impl Crew {
     fn new(seed: u64) -> Self {
         let shared = Arc::new(Shared {
-            ground: Ground::draft(seed),
+            seed,
+            ground: OnceLock::new(),
             desk: Mutex::default(),
             bell: Condvar::new(),
             stop: AtomicBool::new(false),
@@ -351,11 +356,35 @@ impl WorldGround {
         out
     }
 
+    /// La carte du monde est calculée : `height_mm` et `home_mm` répondent. Les morceaux peuvent
+    /// être demandés avant.
+    #[func]
+    fn is_ready(&self) -> bool {
+        self.crew()
+            .is_some_and(|crew| crew.shared.ground.get().is_some())
+    }
+
+    /// Où naître près d'un des dix lieux (`low_streets`…) : la terre ferme et presque plate la plus
+    /// proche, en millimètres. Zéro si le lieu est inconnu ou la carte pas prête.
+    #[func]
+    fn home_mm(&self, site: GString) -> Vector2i {
+        let ground = self.crew().and_then(|crew| crew.shared.ground.get());
+        let site = site.to_string();
+        let place = birthplaces().into_iter().find(|(key, _)| *key == site);
+        let (Some(ground), Some((_, near))) = (ground, place) else {
+            godot_error!("WorldGround : lieu {site} inconnu, ou carte pas prête");
+            return Vector2i::ZERO;
+        };
+        let at = ground.landing(near);
+        Vector2i::new(at.x, at.y)
+    }
+
     /// Hauteur du sol en millimètres, la même que celle des cartes. `x_mm` peut dépasser un tour.
+    /// Zéro tant que la carte n'est pas prête.
     #[func]
     fn height_mm(&self, x_mm: i64, y_mm: i64) -> i64 {
-        self.crew().map_or(0, |crew| {
-            i64::from(crew.shared.ground.height_mm(x_mm, y_mm))
-        })
+        self.crew()
+            .and_then(|crew| crew.shared.ground.get())
+            .map_or(0, |ground| i64::from(ground.height_mm(x_mm, y_mm)))
     }
 }

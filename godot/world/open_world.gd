@@ -16,17 +16,19 @@ const OpenLand := preload("res://world/open_land.gd")
 const Rebase := preload("res://world/rebase.gd")
 const RibbonPilot := preload("res://world/ribbon_pilot.gd")
 const OpenCamera := preload("res://world/open_camera.gd")
+const OpenSea := preload("res://world/open_sea.gd")
 
 const SAVE := "user://partie-monde.sav"
-const SAVE_VERSION := 1
+## 2 : la carte du monde a remplacé le relief d'essai.
+const SAVE_VERSION := 2
 const SAVE_EVERY := 45.0
 ## Pose du sol par image pendant le chargement, personne ne court encore (µs).
 const LOAD_BUDGET := 10000
 const STEP := OpenLand.OpenGround.STEP
 ## Au-delà, l'origine se rapproche du joueur. Bien plus d'un demi-pas : pas d'aller-retour.
 const LEASH := 1024.0
-## La plaine d'essai du relief provisoire.
-const HOME := Vector2(32256.0, 16128.0)
+## La Mare de Fonte, premier lieu de la région pilote.
+const HOME := "meltwater_pool"
 ## Le corps de la rive sans voiles : aucun calcul de tissu ne garde de place à part.
 const FAMILY := 1
 const SKIN_SIZE := 0.44
@@ -42,6 +44,7 @@ var moves := 0
 var move_cost := 0
 
 var _camera: OpenCamera
+var _sea := OpenSea.new()
 var _den := Den.new()
 var _light: DayLight
 var _pilot: RibbonPilot
@@ -83,7 +86,10 @@ func _ready() -> void:
 
 ## Le corps naît sur un sol déjà là.
 func _wake(saved: Dictionary) -> void:
-	var at := HOME
+	var ground := land.ground
+	while not ground.source.call("is_ready"):
+		await get_tree().process_frame
+	var at: Vector2 = Vector2(ground.source.call("home_mm", HOME)) / 1000.0
 	var heading := PI * 0.5
 	if options.has("at"):
 		var parts: PackedStringArray = options["at"].split(",")
@@ -91,9 +97,10 @@ func _wake(saved: Dictionary) -> void:
 	elif saved.has("x_mm"):
 		at = Vector2(float(saved["x_mm"]), float(saved["y_mm"])) / 1000.0
 		heading = float(saved["heading"])
-	if _pilot != null and not options.has("at"):
-		at = _pilot.START
-	var ground := land.ground
+	if _pilot != null:
+		heading = atan2(_pilot.course.x, _pilot.course.y)
+		if not options.has("at"):
+			at = _pilot.START
 	ground.anchor = Vector2i((at / STEP).round())
 	var local := at - Vector2(ground.anchor) * STEP
 	land.walker.camera.position = Vector3(local.x, 0.0, local.y)
@@ -113,6 +120,9 @@ func _wake(saved: Dictionary) -> void:
 	_den.place = NOWHERE
 	_den.position = Vector3(NOWHERE.x, 0.0, NOWHERE.y)
 	_camera = OpenCamera.new(land, _den)
+	_sea.wear(land._water)
+	land.add_child(_sea)
+	_sea.follow(local)
 	add_child(player)
 	_camera.fit(player)
 	player.setup(local, heading)
@@ -131,6 +141,8 @@ func _wake(saved: Dictionary) -> void:
 
 func _exit_tree() -> void:
 	_den.free()
+	if not _sea.is_inside_tree():
+		_sea.free()
 	if not player.is_inside_tree():
 		player.free()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -144,15 +156,25 @@ func _process(delta: float) -> void:
 	_time += step
 	_recentre()
 	_drive(step)
-	player.body.set_water(0.0)
+	_wade()
 	player.advance(step)
 	_light.apply(0.0)
 	_camera.follow(step, player, false, false, _pilot != null, _time, 0.0)
+	_sea.follow(player.motor.position)
 	land.ground.follow(player.motor.position, player.motor.forward() * player.motor.speed, step)
 	_since_save += delta
 	if _since_save > SAVE_EVERY:
 		_since_save = 0.0
 		_write()
+
+
+## L'eau sous le corps : il patauge, puis nage, comme sur la rive.
+func _wade() -> void:
+	var at := player.motor.position
+	var deep: float = land.depth_at(at)
+	player.body.set_water(0.0 if player.motor.air == Creature.Motor.Air.FLIGHT else deep)
+	player.water_level = land.water_level(at.y) if deep > 0.02 else -INF
+	player.bed_level = land.ground.height(at.x, at.y)
 
 
 ## Place du corps dans le monde, en millimètres entiers ; x croît sans fin vers l'est.

@@ -10,7 +10,7 @@ use core_sim::planet::height::{Ground, Ring};
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let number = |k: usize| args.get(k).and_then(|a| a.parse::<i64>().ok());
-    let ground = Ground::draft(number(0).unwrap_or(1) as u64);
+    let ground = Ground::world(number(0).unwrap_or(1) as u64);
     if let (Some(x), Some(y), Some(side), Some(path)) =
         (number(1), number(2), number(3), args.get(4))
     {

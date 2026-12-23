@@ -115,9 +115,11 @@ func _light(clouds: ImageTexture) -> void:
 			child.queue_free()
 
 
-## `day_light.gd` et la météo écrivent dans cette matière ; rien ne la montre.
+## `day_light.gd` et la météo écrivent dans cette matière ; la mer la porte (`open_sea.gd`).
 func _add_water(_layers: Texture2DArray, _detail: Texture2DArray) -> void:
 	_water = ShaderMaterial.new()
+	if _sky_bake != null:
+		_sky_bake.bind(_water)
 
 
 func _stage_weather(_step: BakeStep) -> void:

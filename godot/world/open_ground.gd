@@ -16,8 +16,8 @@ const TERRAIN := "res://landscape/shaders/terrain.gdshader"
 const PATCH := "res://world/shaders/open_ground.gdshaderinc"
 ## Ce que lit un code écrit pour la rive : ici, aucun bord.
 const NEAR_SIZE := 1.0e7
-## Sous le plus bas des reliefs : rien n'est mouillé.
-const DRY := -1.0e4
+## Niveau de la mer, seule eau de ce monde pour l'instant.
+const SEA := 0.0
 
 const STEP := 1536.0
 const POINTS := 513
@@ -586,7 +586,7 @@ func _slab() -> StaticBody3D:
 	body.add_child(holder)
 	# Échelle uniforme, comme sur la rive : les hauteurs sont divisées d'autant.
 	body.scale = Vector3.ONE * PITCH[FINE]
-	body.position.y = DRY * 2.0
+	body.position.y = -2.0e4
 	add_child(body)
 	return body
 
@@ -639,6 +639,13 @@ func _set_slab(index: Vector2i) -> void:
 	body.position = Vector3(at.x, 0.0, at.y)
 	body.force_update_transform()
 	_slab_of[place] = index
+
+
+## Le sol fin et sa collision sont là, sous ce point.
+func bears(at: Vector2) -> bool:
+	var slab := Vector2i((at / TILE).floor()) + anchor * PER_STEP[FINE] * SPLIT
+	var parent := Vector2i((Vector2(slab) / SPLIT).floor())
+	return chunks[FINE].has(parent) and _slab_of[_slab_place(slab)] == slab
 
 
 ## Dalles posées autour d'un point, sur les neuf qui le touchent.
@@ -734,9 +741,9 @@ func height_range(center: Vector2, half: float) -> Vector2:
 	return out
 
 
-## Ni eau ni rivière dans le ruban.
+## La mer, partout au même niveau ; aucune rivière.
 func water_y(_z: float) -> float:
-	return DRY
+	return SEA
 
 
 func river_x(_z: float) -> float:

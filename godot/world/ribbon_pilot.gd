@@ -1,12 +1,14 @@
 extends Node
-## Pilote de preuve du ruban (spec 020) : le corps court droit vers l'est, d'abord à 6,6 m/s puis à
-## 20 m/s, à travers des recentrages et la couture est-ouest du monde.
+## Pilote de preuve du ruban (spec 020) : le corps court tout droit, à 6,6 m/s puis à 20 m/s, à
+## travers des recentrages. `--ribbon-heading=` change le cap, en degrés depuis l'est vers le sud.
 ##
 ## - `run` : écrit chaque image dans `--ribbon-out=<csv>` (durée, retards, trous) et rend une ligne
 ##   `RUBAN: PASS …` ou `RUBAN: FAIL …`. `--ribbon-length=N` raccourcit l'essai (4 000 m par
 ##   défaut, un peu moins de quatre minutes) ;
+##   `--ribbon-speed=N` tient N m/s d'un bout à l'autre : le verdict, marqué `geometry`, ne juge
+##   alors que les trous et l'égalité des hauteurs, ni les images longues ni les retards ;
 ## - `shots` : six vues prises en marche dans `--ribbon-out=<dossier>`, et une paire avant et après
-##   recentrage, temps arrêté ;
+##   recentrage, temps arrêté ; `--ribbon-views=N` en prend moins, sans la paire ;
 ## - `check` : compare en 10 000 points la carte, le rayon physique et `height_mm` ; avec
 ##   `--ribbon-out=<dossier>`, une image du départ d'abord.
 
@@ -14,9 +16,10 @@ const WALK := 6.6
 const FAST := 20.0
 ## Mètres à l'allure lente.
 const SLOW_FOR := 330.0
-## À un kilomètre de la couture est-ouest, dans la plaine d'essai.
-const START := Vector2(63512.0, 16128.0)
-const EAST := Vector2.RIGHT
+## Entre La Fosse Rouge et La Mare de Fonte, graine 1 : quatre kilomètres à sec, le long de la côte
+## puis au pied des reliefs (`cargo run --example ribbon_line`).
+const START := Vector2(31373.28, 9372.16)
+const HEADING := 325.0
 ## Les premières secondes ne comptent pas (spec 020).
 const SETTLE := 5.0
 const LONG_FRAME := 33.3
@@ -25,18 +28,28 @@ const HOLE := 0.05
 const APART := 0.02
 const PROBES: Array[float] = [0.0, 10.0, 40.0]
 const POINTS := 10000
+const VIEWS := 6
 const CLOSE_MM := 5.0
 const COLUMNS := "t_s,frame_ms,metres,laying_us,late_near,late_fine,late_wide,hole,moved"
+
+var course := Vector2.from_angle(deg_to_rad(HEADING))
 
 var _world: Node3D
 var _mode := "run"
 var _out := ""
 var _length := 4000.0
+var _views := VIEWS
 var _started := false
 var _over := false
 var _clock := 0.0
 var _gone := 0.0
 var _speed := WALK
+## Allure imposée ; 0 : les deux allures réelles.
+var _forced := 0.0
+## Points lus avant que leur sol ou leur dalle arrive : un retard, pas un trou.
+var _early := 0
+## Écart au calcul de Rust (m).
+var _off := 0.0
 var _frames: Array[float] = []
 var _rows := PackedStringArray([COLUMNS])
 var _holes := 0
@@ -60,8 +73,13 @@ func _init(world: Node3D, mode: String) -> void:
 			_out = argument.trim_prefix("--ribbon-out=")
 		elif argument.begins_with("--ribbon-length="):
 			_length = float(argument.trim_prefix("--ribbon-length="))
+		elif argument.begins_with("--ribbon-heading="):
+			course = Vector2.from_angle(deg_to_rad(float(argument.get_slice("=", 1))))
+		elif argument.begins_with("--ribbon-views="):
+			_views = int(argument.get_slice("=", 1))
 		elif argument.begins_with("--ribbon-speed="):
-			_speed = float(argument.trim_prefix("--ribbon-speed="))
+			_forced = float(argument.trim_prefix("--ribbon-speed="))
+			_speed = _forced
 
 
 ## Appelé par le monde à chaque image, à la place des commandes du joueur.
@@ -83,10 +101,10 @@ func drive(delta: float) -> void:
 	if _mode == "run":
 		_measure()
 	# Le corps court à son allure ; ce qui manque pour tenir celle de l'essai lui est ajouté.
-	body.wish = EAST
+	body.wish = course
 	body.wish_speed = minf(_speed, motor.top_speed)
-	var missing: float = _speed - motor.speed * maxf(motor.forward().dot(EAST), 0.0)
-	motor.position += EAST * missing * delta
+	var missing: float = _speed - motor.speed * maxf(motor.forward().dot(course), 0.0)
+	motor.position += course * missing * delta
 	body.body.shift_to(motor.position)
 	_gone += _speed * delta
 
@@ -100,7 +118,7 @@ func _measure() -> void:
 	var frame := (now - _last_usec) / 1000.0
 	_last_usec = now
 	_clock += frame / 1000.0
-	_speed = WALK if _gone < SLOW_FOR else FAST
+	_speed = _forced if _forced > 0.0 else (WALK if _gone < SLOW_FOR else FAST)
 	var ground: Node3D = _world.land.ground
 	var hole := _probe(ground)
 	var missing: Vector3i = ground.missing()
@@ -140,8 +158,17 @@ func _probe(ground: Node3D) -> bool:
 	var space := _world.get_world_3d().direct_space_state
 	var out := false
 	for ahead in PROBES:
-		var at: Vector2 = _world.player.motor.position + EAST * ahead
+		var at: Vector2 = _world.player.motor.position + course * ahead
+		if not ground.bears(at):
+			_early += int(_clock > SETTLE)
+			continue
+		# Sur un point de la carte : le calcul de Rust doit y tomber juste.
+		at = at.snapped(Vector2.ONE * 0.375)
+		if not ground.bears(at):
+			continue
 		var want: float = ground.height(at.x, at.y)
+		var mm: Vector2i = ground.anchor * int(ground.STEP) * 1000 + Vector2i((at * 1000.0).round())
+		_off = maxf(_off, absf(want - ground.source.call("height_mm", mm.x, mm.y) / 1000.0))
 		var from := Vector3(at.x, want + 60.0, at.y)
 		var ray := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 200.0)
 		var hit := space.intersect_ray(ray)
@@ -163,7 +190,9 @@ func _report() -> void:
 	sorted.sort()
 	var count := sorted.size()
 	var long := sorted.filter(func(value: float) -> bool: return value > LONG_FRAME).size()
-	var good := count > 0 and long == 0 and _holes == 0 and _bare_slabs == 0 and _gone >= _length
+	var good := count > 0 and _holes == 0 and _off * 1000.0 <= CLOSE_MM and _gone >= _length
+	if _forced == 0.0:
+		good = good and long == 0 and _bare_slabs == 0 and _early == 0
 	print("RUBAN: laying worst (us) %s, worst recentre %d us" % [ground.worst, _world.move_cost])
 	for ring in 2:
 		if not _waits[ring].is_empty():
@@ -178,12 +207,13 @@ func _report() -> void:
 	print(
 		(
 			(
-				"RUBAN: %s %.0f m, %d frames, median %.2f ms, p99 %.2f ms, worst %.2f ms, over %.1f ms: %d, "
-				+ "holes %d, bare slabs %d, late near %d, late wide %d, "
+				"RUBAN: %s%s %.0f m, %d frames, median %.2f ms, p99 %.2f ms, worst %.2f ms, over %.1f ms: %d, "
+				+ "holes %d, off by %.2f mm, bare slabs %d, early points %d, late near %d, late wide %d, "
 				+ "laying over budget %d (worst %d us), ray gap %.4f m, recentres %d, end %s"
 			)
 			% [
 				"PASS" if good else "FAIL",
+				" geometry only at %.0f m/s," % _forced if _forced > 0.0 else "",
 				_gone,
 				count,
 				sorted[count / 2] if count > 0 else 0.0,
@@ -192,7 +222,9 @@ func _report() -> void:
 				LONG_FRAME,
 				long,
 				_holes,
+				_off * 1000.0,
 				_bare_slabs,
+				_early,
 				_late_near,
 				_late_wide,
 				_heavy,
@@ -213,11 +245,12 @@ func _take_shots() -> void:
 	DirAccess.make_dir_recursive_absolute(_out)
 	for i in 120:
 		await get_tree().process_frame
-	for i in 6:
+	for i in _views:
 		await _save("%d-marche" % (i + 1))
 		for k in 150:
 			await get_tree().process_frame
-	await _pair()
+	if _views == VIEWS:
+		await _pair()
 	print("RUBAN: shots done, end %s" % _world.place_mm())
 	get_tree().quit()
 

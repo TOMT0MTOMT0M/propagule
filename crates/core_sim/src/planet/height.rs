@@ -20,7 +20,7 @@ mod tile;
 pub use draft::DraftRelief;
 pub use tile::{Ring, Tile, POINTS};
 
-use super::{DEPTH_MM, WIDTH_MM};
+use super::{WorldMap, DEPTH_MM, WIDTH_MM};
 use crate::Vec2;
 use fixed::{cos, length, milli, mul, ramp, sin, ONE, SHIFT};
 use noise::{draw, salt, Directions, Memo, Octave, Wave};
@@ -29,9 +29,16 @@ use noise::{draw, salt, Directions, Memo, Octave, Wave};
 pub const HEIGHT_VERSION: u32 = 1;
 
 /// Les grandes formes : altitude lisse, en millimètres, à moins d'un mètre près entre deux points
-/// distants de `LATTICE_MM`. La carte du monde (spec 017) prendra la place de [`DraftRelief`].
+/// distants de `LATTICE_MM`. Le jeu lit la carte du monde (spec 017) ; [`DraftRelief`], calculé
+/// d'un coup, sert aux tests du détail.
 pub trait Relief: Send + Sync {
     fn altitude_mm(&self, at: Vec2) -> i32;
+}
+
+impl Relief for WorldMap {
+    fn altitude_mm(&self, at: Vec2) -> i32 {
+        WorldMap::altitude_mm(self, at)
+    }
 }
 
 /// Le relief n'est lu qu'aux nœuds de cette grille ; une spline cubique le lisse entre eux, ce qui
@@ -167,7 +174,53 @@ impl Ground<DraftRelief> {
     }
 }
 
+impl Ground<WorldMap> {
+    /// Le sol du monde : compter 1,6 s, le temps de calculer la carte.
+    pub fn world(seed: u64) -> Self {
+        Self::new(seed, WorldMap::generate(seed))
+    }
+
+    pub fn map(&self) -> &WorldMap {
+        &self.relief
+    }
+}
+
+/// Où l'on peut naître : au sec, et presque à plat sur quelques pas.
+const LANDING_MM: i32 = 2_000;
+const LANDING_REACH: i64 = 6_000;
+const LANDING_RISE: i32 = 900;
+
 impl<R: Relief> Ground<R> {
+    /// La place la plus proche de `near`, par anneaux de 24 m jusqu'à 6 km, où l'on tient debout au
+    /// sec. `near` lui-même si aucune n'existe.
+    pub fn landing(&self, near: Vec2) -> Vec2 {
+        const STEP: i64 = 24_000;
+        let (x, y) = (i64::from(near.x), i64::from(near.y));
+        let good = |x: i64, y: i64| {
+            let middle = self.height_mm(x, y);
+            middle > LANDING_MM
+                && [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().all(|(i, j)| {
+                    let side = self.height_mm(x + i * LANDING_REACH, y + j * LANDING_REACH);
+                    side > LANDING_MM && (side - middle).abs() < LANDING_RISE
+                })
+        };
+        for ring in 0..250_i64 {
+            let edge = (-ring..=ring).flat_map(|k| [(k, -ring), (k, ring), (-ring, k), (ring, k)]);
+            let found = edge
+                .map(|(i, j)| (i * i + j * j, x + i * STEP, y + j * STEP))
+                .filter(|(_, _, y)| (0..i64::from(DEPTH_MM)).contains(y))
+                .filter(|(_, x, y)| good(*x, *y))
+                .min();
+            if let Some((_, x, y)) = found {
+                return Vec2 {
+                    x: x.rem_euclid(i64::from(WIDTH_MM)) as i32,
+                    y: y as i32,
+                };
+            }
+        }
+        near
+    }
+
     pub fn new(seed: u64, relief: R) -> Self {
         let octaves = |domain: u64, k: usize, (turn, cell, amplitude): ((i64, i64), i64, i64)| {
             Octave::new(salt(seed, domain + k as u64), turn, cell, amplitude)

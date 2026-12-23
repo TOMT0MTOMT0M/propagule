@@ -12,7 +12,7 @@ const SIDE: usize = 65;
 const SPAN: i64 = 24_000;
 
 /// Un petit carré au pas fin ou moyen, calculé comme un morceau entier.
-fn square(ground: &Ground<DraftRelief>, x: i64, y: i64, step: i64) -> Tile {
+fn square<R: Relief>(ground: &Ground<R>, x: i64, y: i64, step: i64) -> Tile {
     let points = (SPAN / step) as usize + 1;
     ground
         .square(x, y, step, points, &AtomicBool::new(false))
@@ -173,4 +173,40 @@ fn a_whole_tile_is_complete_and_can_be_stopped() {
         .heights
         .iter()
         .all(|h| (tile.low..=tile.high).contains(h)));
+}
+
+/// La carte du monde sous le même détail : raccords, tour du monde, naissances au sec, et la même
+/// hauteur demain. Un seul test : la carte se calcule en une à deux secondes.
+#[test]
+fn the_world_map_carries_the_ground() {
+    let ground = Ground::world(SEED);
+    let turn = i64::from(WIDTH_MM);
+    // La côte et le relief de la région pilote, puis la couture est-ouest.
+    for (x, y) in [
+        (31_373_280, 9_372_160),
+        (33_743_360, 5_089_280),
+        (turn - SPAN, 4_608_000),
+    ] {
+        let here = square(&ground, x, y, 375);
+        let east = square(&ground, x + SPAN, y, 375);
+        let round = square(&ground, x + SPAN - turn, y, 375);
+        for k in 0..SIDE {
+            assert_eq!(point(&here, SIDE - 1, k, SIDE), point(&east, 0, k, SIDE));
+        }
+        assert!(east.map_a == round.map_a && east.map_b == round.map_b);
+    }
+    for (key, place) in crate::planet::birthplaces() {
+        let at = ground.landing(place);
+        let high = ground.height_mm(at.x.into(), at.y.into());
+        assert!(high > 2_000, "{key} naît à {high} mm");
+    }
+    let mut print = 0xCBF2_9CE4_8422_2325_u64;
+    for k in 0..1_500_i64 {
+        let (x, y) = (k * 43_019_377 % turn, k * 21_504_113 % 32_256_000);
+        print = (print ^ ground.height_mm(x, y) as u64).wrapping_mul(0x0000_0100_0000_01B3);
+    }
+    assert_eq!(
+        (crate::planet::PLANET_VERSION, HEIGHT_VERSION, print),
+        (1, 1, 18_113_508_803_520_677_350)
+    );
 }
