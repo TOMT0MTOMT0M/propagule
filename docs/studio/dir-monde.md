@@ -6,7 +6,9 @@ Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather
 
 **Fait et commité** : spec [017](../specs/017-monde-ouvert.md) (tailles, étape 0, fixe et tiré par la graine, interface `core_sim::planet`, coordonnées de preuve) ; textures lots 1 à 3 (section suivante) ; bruit du sol lu dans un volume (`d5c63de`, ronde PASS).
 
-**En cours, 1 : carte du monde** (spec 017, lot 1). Code dans `out/essaim/dir-monde/planete/tree`, consigne `planete/CONSIGNE.md`, état `planete/ETAT.md`, correctifs `planete/etape-*.patch`. Suite : appliquer le dernier correctif, `cargo test -p core_sim`, les dix graines (`-- --ignored planet`), l'image à deux graines côte à côte à envoyer pour Tom, les surfaces à reporter dans la spec. Ensuite seulement, le lot 3. `dir-technique` attend cette carte (ruban, satellite), `dir-jeu` aussi (`Climate`, `Province`, champ `altitude`).
+**Fait et prouvé : carte du monde** (spec 017, lot 1), `71aaa5a`. `cargo test -p core_sim` et dix graines verts. Page : [carte-du-monde.md](../systemes/carte-du-monde.md) ; images : `out/essaim/dir-monde/planete/images/`. **Pas branchée** : le ruban (`dir-technique`, spec 020) l'appellera. Pas tenu : règles 8 et 12, `red_pit` en forêt tempérée (relevé de la spec 017). `cargo test --workspace` pas relancé.
+
+**Prochaine étape** : l'avis de Tom sur l'image, puis les largeurs de biomes et `red_pit` à corriger dans `climate.rs`, puis le lot 3 (sol par biome) quand le ruban tient.
 
 **En cours, 2 : coût du sol, budget 0,3 ms non tenu** (« élevé » 1080p, `dir-technique`, contre le sol d'avant le lot 3) :
 
@@ -18,9 +20,11 @@ Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather
 | `red_pit` 20 m | +0,13 (dispersé) | +0,70 |
 | `low_streets` 2 m | non mesuré | +0,43 |
 
-Cause probable à `red_pit` : les taches (`blot`) lues dans le volume. Cinq variantes à mesurer dans `out/essaim/dir-monde/sel/variantes/` (`LISEZMOI.md`). Repli décidé par le producteur : partie chère en « ultra » seulement. Une seule passe : le sol est refait par biome au lot 3 de la spec 017.
+Ce que coûte chaque bloc de `d5c63de` (`dir-technique`) : croûte de sel à `white_lagoon` 20 m, 0,97 ms ; poids de matières ajoutés, 0,30 à `red_pit` 20 m ; grain fin à `red_pit` 2 m, 0,90, antérieur au lot 3. Les taches lues dans le volume sont bien moins chères que calculées : les garder.
 
-**Accords pris** : `planet/height.rs` et `planet/mod.rs` minimal à `dir-technique` (à fusionner) ; blocs `#ifdef OPEN_WORLD` à lui dans `ground.gdshaderinc` et `tone.gdshaderinc` ; arbres du lot 4 à `dir-son` (`godot/landscape/trees/`).
+**Repli** (décision du producteur) : `rich_ground`, vrai en « ultra » seulement ; en « élevé », sel fouillé jusqu'à 15 m et plus de matières ajoutées par les plaques et les bancs. Écrit dans `out/essaim/dir-monde/sel/tree`, à commiter après images ; les cinq vues sont à remesurer. Une seule passe : le sol est refait par biome au lot 3 de la spec 017.
+
+**Accords pris** : `planet/height.rs` à `dir-technique` ; blocs `#ifdef OPEN_WORLD` à lui dans `ground.gdshaderinc` et `tone.gdshaderinc` ; arbres du lot 4 à `dir-son` (`godot/landscape/trees/`).
 
 ## Session « Polish textures » (23/12, midi)
 
@@ -60,7 +64,7 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 
 | Lot | Agent | Dossier |
 |---|---|---|
-| Spec 017, lot 1 : carte du monde en Rust, étape 0. Seul lot ouvert ; le lot 3 attend que Tom ait vu l'image | `sim-dev` (Opus) | `planete/` (consigne : `CONSIGNE.md`) |
+| Aucun agent ne tourne. Lot 1 de la spec 017 livré ; le lot 3 attend l'avis de Tom sur l'image | | |
 
 **Reste à faire, dans l'ordre**
 6. **Sol et traversée de l'eau, le prochain lot d'images par seconde** (chiffres ci-dessous). La nuit n'est pas le problème.
