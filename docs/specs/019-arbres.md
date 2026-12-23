@@ -15,7 +15,7 @@ Une forêt dense et vraie, dont on connaît le prix, prête à être branchée d
 5. Une écorce par essence, reconnaissable à 5 m : orange du pin, blanc du bouleau, gris lisse du hêtre, crevasses du chêne.
 6. **Passage à 82 m** : en avançant à 6,6 m/s, on ne voit pas quel arbre change. Même hauteur, même teinte moyenne (écart de luminance moyenne sous 5 %), même silhouette.
 7. À 500 m sur une pente, la forêt cache le sol et sa cime est dentelée.
-8. Tout est calculé (formes, écorces, feuillages) ou CC0. Même graine, même forêt.
+8. Tout est calculé (formes, écorces, feuillages) ou CC0. La graine de la partie tire la place et la forme de chaque arbre (spec 017) : même graine, même forêt ; autre graine, autre forêt.
 9. Rien de cela n'est une règle de jeu. L'obstacle du tronc est fourni comme donnée (position, rayon), pas branché.
 
 ## Fichiers
@@ -38,9 +38,12 @@ static func of_biome(biome: String) -> Array[Dictionary]
 static func variants(id: String) -> int
 # rang 0 : moins de 20 m ; rang 1 : 20 à 82 m, et ombres. Surface 0 bois, surface 1 feuillage.
 # Couleurs de sommet comme Shapes.tree : r profondeur dans la couronne, g souplesse, b tirage par rameau, a phase.
-static func mesh(id: String, variant: int, rank: int) -> ArrayMesh
+# `rng_seed` : graine de la partie ; elle change la forme, jamais l'essence, le port ni le nombre de variantes.
+static func mesh(id: String, variant: int, rank: int, rng_seed := 0) -> ArrayMesh
 static func skins(id: String) -> Array[ShaderMaterial]   # [bois, feuillage]
 ```
+
+**Morceaux** : 192 m, ceux de l'anneau fin du sol. Au-delà de 384 m, les silhouettes se regroupent par 4 × 4 (768 m, l'anneau moyen).
 
 ## Hors périmètre
 
@@ -50,7 +53,8 @@ Le branchement dans le jeu (lot 4 de la spec 017), le sol des biomes, la collisi
 
 - Une planche : trois biomes × 5 m, 50 m et 500 m, « élevé », 15 h, 1080p.
 - Un passage de 82 m filmé en images, et l'écart de luminance chiffré.
-- Le coût, mesuré avec et sans la forêt dans le même processus, en « élevé » et en « ultra » : forêt entière autour de la caméra, un hectare proche seul, silhouettes seules ; triangles, appels, mémoire vidéo.
+- Le coût, mesuré avec et sans la forêt dans le même processus, en « élevé » et en « ultra » : forêt entière autour de la caméra, un hectare proche seul, silhouettes seules ; triangles, appels, mémoire vidéo. Sur 1 km² (20 000 arbres), à refaire avec `dir-technique` machine au calme.
+- Deux graines côte à côte : deux forêts différentes, même densité.
 - Avis du `juge`, deux itérations au plus.
 
 ## Risques
