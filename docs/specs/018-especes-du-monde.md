@@ -31,7 +31,7 @@ La planète est peuplée d'espèces au même stade que le joueur, bâties comme 
 **Écart entre espèces**
 3. Une distance entre deux espèces, en entiers, additionne : tronc, avant, nombre d'appuis, gréement, queue, silhouette (longueur, largeur, hauteur rapportées à la masse), teinte de fond, motif.
 4. Dans un même biome, deux espèces ne partagent jamais à la fois le tronc et l'avant, et leurs teintes de fond sont à 40° au moins l'une de l'autre, ou de clarté nettement différente. Trop proche : on retire, 32 essais au plus, puis on change de numéro d'espèce.
-5. La robe dépend du biome (camouflage chez les proies et les chasseurs à l'affût) et du tempérament (couleurs franches chez les espèces toxiques ou en parade). Le rouge-orangé vif reste la marque du danger, le jaune d'or celle des objectifs.
+5. La robe dépend du biome (règle 48 ; camouflage chez les proies et les chasseurs à l'affût) et du tempérament (couleurs franches chez les espèces toxiques ou en parade). Le rouge-orangé vif reste la marque du danger, le jaune d'or celle des objectifs.
 6. Deux individus d'une espèce diffèrent un peu : échelle ± 8 %, clarté et saturation ± 10 %, décalage du motif, cicatrices. Rien qui oblige à refaire une peau.
 
 **Niveau d'évolution**, de −2 à +2 autour de celui du joueur
@@ -47,6 +47,50 @@ La planète est peuplée d'espèces au même stade que le joueur, bâties comme 
 
 8. Le niveau se devine à 15 m par la taille, les armes et la posture, sans texte.
 9. Une espèce amicale se reconnaît aussi au corps : tête basse, armes absentes ou repliées, pas de couleur d'alerte. Le comportement est à `dir-jeu` (section 5).
+
+**Adaptation au milieu** (Tom, 23/12 ; le côté règles est en 37 à 39)
+47. **Le hasard choisit dans la plage que le milieu autorise, jamais en dehors.** L'identité (tronc, avant, port, motif) vient de la graine ; le milieu borne volume, longueurs, peau et robe. La même graine dans deux milieux donne deux parentes, pas deux copies. Le niveau garde ses bandes de masse (règle 7) : le climat joue à l'intérieur.
+48. Les plages par biome, face à un corps de forêt tempérée :
+
+| Biome | Corps | Extrémités (pattes, cou, queue, pédoncules) | Peau | Robe | Appuis |
+|---|---|---|---|---|---|
+| Banquise, glacier | massif, trapu, graisse épaisse | très courtes | duvet très dense, ou lisse sur graisse au bord de l'eau | ivoire, gris pâle, peu de motif | très larges |
+| Toundra | massif | courtes | duvet dense | pâle, taches brunes | larges |
+| Taïga | massif | courtes | duvet dense | gris et brun froids | larges |
+| Forêt tempérée | moyen | moyennes | duvet moyen ou cuir | brun, vert sourd, taches | moyens |
+| Forêt humide | petit à moyen | moyennes, griffues | nue, lisse ou écailles | sombre, motif contrasté | moyens |
+| Prairie, steppe | moyen, élancé | longues | duvet ras | paille, brun, bandes | petits et durs |
+| Maquis | petit à moyen | moyennes | cuir ou écailles | ocre gris, réseau | petits |
+| Savane | élancé, ou très massif et nu | longues | nue ou duvet ras | sable, brun, bandes ou réseau | moyens |
+| Désert | léger, sec | très longues et fines | nue ou écailles, jamais de duvet dense | sable, ocre pâle, peu de motif | larges et plats |
+| Marais, mangrove | moyen, bas | moyennes | lisse, verrues | sombre, olive, marbrée | très larges ou palmés |
+| Littoral | moyen, bas | courtes | lisse ou plaques | gris, ardoise, dessous clair | moyens, griffus |
+| Terre volcanique | trapu | courtes | plaques, écailles | charbon, peu de motif | durs |
+
+49. **Ce que dit la biologie, et ce qu'on en fait.** Plus grand au froid (Bergmann), extrémités plus courtes (Allen), plus sombre en milieu humide (Gloger) : la première tendance est faible mais réelle, surtout à l'intérieur d'une espèce ; la deuxième est discutée d'une espèce à l'autre ; les exceptions sont nombreuses ([revue de 2023](https://ecoevorxiv.org/repository/object/5119/download/10128), [Bergmann](https://en.wikipedia.org/wiki/Bergmann%27s_rule), [Allen](https://en.wikipedia.org/wiki/Allen%27s_rule) ; Gloger : pas de revue lue). Nous les forçons exprès, pour que le climat se lise sur le corps (décision 86).
+50. Ce qui existe, ce qui manque :
+
+| Besoin | Aujourd'hui | Manque |
+|---|---|---|
+| Masse, longueur des pattes | `SpeciesTraits.size` et `speed` | la borne du climat ; cou, queue et pédoncules aussi |
+| Graisse | le rayon des segments ; l'éditeur a déjà une corpulence | un réglage dans le tirage ; la graisse n'est pas un tissu : elle pèse comme les viscères, et ne fait ni réserve ni flotteur |
+| Fourrure | un oui ou non dans la robe (`Hide.down`), dessinée sur le dos et la nuque | densité, longueur, couverture du corps ; **aucun effet sur le froid** : c'est une image, pas une statistique (il en faut une pour la règle 39) |
+| Appuis larges | type de pied, palmure (`VeilKind::Web`) | une largeur de pied : sur neige et sol mou, rien ne s'enfonce aujourd'hui |
+| Robe | `fauna::hide`, cinq teintes, sans milieu | une palette par biome |
+| Climat | `SpeciesTraits` ne connaît que la lumière | les trois entiers de la règle 37 et le biome, lus par `WorldMap::climate_at` (spec 017) |
+
+**Corps de l'eau** (lot E9 ; le côté règles est en 40 à 46)
+51. Ce que le corps doit savoir faire :
+
+| Genre | Corps | Propulsion | Souffle |
+|---|---|---|---|
+| Nageuse de pleine eau | fuselée, trois à cinq fois plus longue que large, le plus gros vers le tiers avant | queue en lame, nageoires raides qui stabilisent | branchies |
+| Nageuse de fond ou d'herbier | longue et souple, ou plate | nage ondulée, plus lente | branchies |
+| Plongeuse | fuselée, graisse épaisse en eau froide | rames ou ailes sous l'eau | remonte respirer |
+| Amphibie | tronc bas et fuselé, pattes courtes | pieds palmés, queue en lame | retient son souffle |
+
+   Dessus sombre, dessous clair ; brun et vert en eau trouble, reflets froids en eau claire. Repères : [modes de nage](https://en.wikipedia.org/wiki/Fish_locomotion), [forme et propulsion](https://www.geol.umd.edu/~jmerck/geol431/lectures/d07swim.html). Les corps de la phase cellule n'y servent pas.
+52. **Existe :** `Capabilities.swim` choisit le meilleur mode (rame, ondulation, queue en lame, ailes sous l'eau, jet) et rend vitesses, flottabilité et souffle ; les tissus ont palmures, nageoires et branchies ; la pose en Rust rame et ondule dans l'eau. **Manque :** un tirage de corps fuselé sans pattes (aujourd'hui, une espèce sans patte n'est qu'une exception à rames), la pose d'une nageuse permanente (virer, monter, rester sur place, en banc), le passage de la berge à l'eau, un palier d'affichage sous l'eau.
 
 ## 4. Combien en afficher, à 30 images/s au moins
 
@@ -164,7 +208,7 @@ Son modèle 2 est une eau : colonnes, chute des restes, sel, acidité. Il faut u
 | Lot | Contenu | Critère | Qui, après quoi |
 |---|---|---|---|
 | E1 | Mesurer 1, 5, 10 et 20 corps d'espèces différentes sur la rive : processeur, carte, mémoire vidéo | tableau de mesures ; chiffres de la section 4 confirmés ou corrigés | `dir-creatures`, au calme avec `dir-technique` |
-| E2 | Distance entre espèces et tirage d'une faune de 8 (règles 1 à 5) | planche de 8 espèces à 15 m : le `juge` les nomme toutes différentes | `dir-creatures` |
+| E2 | Vingt espèces par faune : distance entre espèces, niveaux −1 à +1, adaptation au milieu (règles 1 à 8, 37, 47 et 48) | deux planches de vingt espèces, deux graines : le `juge` n'en confond aucune ; une planche des mêmes graines dans quatre milieux, dont le bord de l'eau | `dir-creatures`, en cours, hors du jeu |
 | E3 | Peau partagée et gardée sur le disque, naissance étalée (règles 10 et 13) | deuxième lancement : 8 espèces prêtes en moins de 5 s, aucune image au-delà de 33 ms | `dir-creatures`, après E1 |
 | E4 | Une première espèce paisible sur la rive actuelle, 3 individus différents (règle 6) | on la voit vivre en jeu, sans attendre le monde ouvert | `dir-creatures` puis `dir-jeu`, après E3 |
 | E5 | Niveaux −2 à +2 (règles 7 à 9) | planche : même espèce à cinq niveaux, classée dans l'ordre par le `juge` sans légende | `dir-creatures`, après E2 |
@@ -177,7 +221,7 @@ Son modèle 2 est une eau : colonnes, chute des restes, sel, acidité. Il faut u
 | E7e | Nombres reliés à la partie (règles 19, 20) | chasser une espèce cinq jours : ses groupes se raréfient à l'écran | `dir-jeu`, après E4 et E7d |
 | E7f | Berceaux, rivales, jour tiré, bilan (règles 30 à 35) | croiser une rivale à sa couleur, hors du berceau | `dir-jeu`, après E8 |
 | E8 | Une faune par biome | traverser deux biomes : deux faunes distinctes | tous, après le premier lot du monde |
-| E9 | Espèces de l'eau (règles 40 à 46) | boire à une rivière habitée : une ride en V arrive, on recule, elle renonce ; une espèce sociable suit la nage d'une rive à l'autre | `dir-creatures` puis `dir-jeu`, après E8 et le lot 6 de la spec 017 |
+| E9 | Espèces de l'eau (règles 40 à 46, corps en 51 et 52) | d'abord une planche : trois nageuses et une amphibie, en nage ; puis en jeu : boire à une rivière habitée : une ride en V arrive, on recule, elle renonce ; une espèce sociable suit la nage d'une rive à l'autre | `dir-creatures` puis `dir-jeu`, après E8 et le lot 6 de la spec 017 |
 
 E1 et E2 ne dépendent pas du monde ouvert et peuvent partir tout de suite.
 
@@ -191,6 +235,7 @@ Dressage, élevage, langage, tribu ; reproduction entre espèces ; faune de la p
 
 ## 8. Choix provisoires, à valider par Tom en jeu
 
+- Les effets du climat sur le corps sont exagérés exprès : on doit deviner le biome à la bête.
 - 40 espèces sur la planète, 8 chargées à la fois, 10 corps complets autour du joueur.
 - Le niveau des espèces se mesure par rapport au joueur, et une espèce +2 pèse au plus quatre fois son poids.
 - Le danger se lit dans le corps, sans niveau affiché au-dessus de la bête.
