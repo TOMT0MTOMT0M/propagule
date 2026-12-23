@@ -44,6 +44,9 @@ enum Role {
     Feeler,
 }
 
+/// Cassure du poignet au bout d'un bras, en radians.
+const WRIST_BEND: f32 = 0.7;
+
 struct Anatomy<'a> {
     bones: &'a [Bone],
     children: Vec<Vec<usize>>,
@@ -597,11 +600,16 @@ impl<'a> Anatomy<'a> {
         } else {
             (0.5, 2.4, 0.4)
         };
+        // Au bout d'un bras à épaule, la main casse vers le bas.
+        let up = |p: usize| self.bones[p].parent;
+        let shoulder = bone.parent.and_then(up);
+        let arm = !foot && shoulder.is_some_and(|p| self.roles[p] == Role::Girdle);
+        let bent = if arm { WRIST_BEND } else { 0.0 };
         let mut details = Vec::new();
         for finger in [-1.0f32, 0.0, 1.0] {
             // Une rotation autour du « haut » s'inverse par symétrie.
             let turn = Quat::from_axis_angle(shape.up, finger * spread * outward);
-            let direction = turn * shape.axis;
+            let direction = turn * (shape.axis * bent.cos() - shape.up * bent.sin());
             let thick = r * thickness;
             let sole = if foot { 0.72 * r - thick } else { 0.0 };
             let root = shape.end() + lateral * (finger * 0.6 * r) - shape.up * sole;

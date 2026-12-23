@@ -567,3 +567,81 @@ fn the_crown_opens_around_the_mouth() {
     assert_eq!(rig.crown.len(), petals.len());
     assert_eq!(rig.flare, 0.0);
 }
+
+// --- Appuis choisis ---
+
+/// Deux ou quatre pattes choisies, courtes ou longues, avec et sans queue : la bouche touche le sol,
+/// le ventre ne le touche pas, et aucun pied posé ne glisse.
+#[test]
+fn chosen_supports_eat_and_walk() {
+    use crate::{compose, Legs, Shape, Supports, Tail, TrameChoices};
+    use creature_core::cell::{presets, random_cell, CellRecipe};
+    // Une cellule étirée : le hasard ne donne presque jamais le chapelet.
+    let half = [
+        255, 250, 236, 215, 190, 165, 144, 130, 126, 130, 144, 165, 190, 215, 236, 250, 255,
+    ];
+    let rim = std::array::from_fn(|i: usize| half[i.min(32 - i)]);
+    let organelles = presets::player().organelles().to_vec();
+    let slender = CellRecipe::new(rim, organelles).ok();
+    let cells = || {
+        let drawn = std::iter::once(presets::player()).chain((0..60).map(random_cell));
+        drawn.chain(slender.clone())
+    };
+    let mut seen = 0;
+    for family in 0..4 {
+        let Some(cell) = cells().find(|c| families::heir(c).unwrap().0 == family) else {
+            continue;
+        };
+        seen += 1;
+        for supports in Supports::ALL {
+            for (tail, legs) in [(None, None), (Some(Tail::Absent), Some(Legs::Long))] {
+                let case = format!("family {family} {supports:?} {tail:?} {legs:?}");
+                let shape = Shape {
+                    legs,
+                    ..Shape::default()
+                };
+                let choices = TrameChoices {
+                    supports: Some(*supports),
+                    tail,
+                    shape,
+                    ..TrameChoices::default()
+                };
+                let body = compose(&cell, &choices).unwrap();
+                let nearest = (0..10).map(|k| {
+                    let (mut rig, mut motion) = settled(&body);
+                    for image in 0..90 {
+                        let weight = math::smoothstep(0.0, 45.0, f64::from(image));
+                        let reach = bite(&rig, &motion, 0.02 - 0.03 * k as f32, weight);
+                        rig.reach(reach);
+                        go(&mut rig, &mut motion, 0.0, 1, |_| {});
+                    }
+                    assert_whole(&rig, &case);
+                    rig.mouth().1
+                });
+                let gap = nearest.fold(f64::MAX, f64::min);
+                assert!(gap < 0.03, "{case}: the mouth stops {gap} m short");
+
+                let (mut rig, mut motion) = settled(&body);
+                motion.speed = 2.0;
+                motion.turn_rate = 0.8;
+                let mut spots: Vec<Option<Vec3>> = vec![None; rig.plan().legs.len()];
+                go(&mut rig, &mut motion, 0.0, 180, |rig| {
+                    let plan = rig.plan();
+                    for i in plan.trunk.iter().chain(&plan.neck) {
+                        let (at, bone) = (rig.pose()[*i].origin, &plan.bones[*i]);
+                        assert!(f64::from(at.y) > bone.radius_head, "{case}: bone {i} drags");
+                    }
+                    for (k, leg) in plan.legs.iter().enumerate() {
+                        let paw = rig.pose()[leg.paw].origin;
+                        let down = rig.feet[k].planted;
+                        if let (true, Some(was)) = (down, spots[k]) {
+                            assert!(paw.distance(was) < 0.002, "{case}: foot {k} slips");
+                        }
+                        spots[k] = down.then_some(paw);
+                    }
+                });
+            }
+        }
+    }
+    assert_eq!(seen, 4);
+}

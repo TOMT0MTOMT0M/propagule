@@ -20,6 +20,7 @@ Tout est en entiers. On transporte la recette, jamais le maillage.
 | `crates/creature_core/src/part.rs` | `Part`, `PartKind`, `Place`, `Diet`, `Spot::of`, `implied`, `worn` |
 | `crates/creature_core/src/trame.rs` | `trame_lines`, `trame_spots`, `seat`, `LineKind::carries` |
 | `crates/creature_mesh/src/trame.rs` | `TrameChoices` (`encode`, `decode`), `compose`, `skin_spots` |
+| `crates/creature_mesh/src/supports.rs` | `Supports`, recherche des hanches, bras |
 | `crates/godot_bridge/src/trame.rs` | classe `TrameSim` |
 
 ## Format binaire
@@ -66,8 +67,9 @@ La bouche porte moins loin devant l'épaule qu'avant (de 25 à 48 % de moins). P
 | `eye_pairs` | 1 ou 2 |
 | `shape` | squelette et chair, ci-dessous |
 | `tail`, `carriage` | queue et port, ci-dessous |
+| `supports` | deux ou quatre pattes, ci-dessous |
 
-Les choix tiennent en 32 octets (14 réservés pour la suite). Une place hors des zones de pose est refusée (`RecipeError::OffTrame`). Une taille hors bornes est ramenée. La taille vaut pour tous les yeux hérités. **Choisir la place des yeux remplace tous les yeux hérités par une seule paire** (pédoncules et mât restent, sans yeux). La seconde paire fait 60 % de la première paire écrite et se place à l'opposé. Des choix par défaut rendent le corps hérité, octet pour octet.
+Les choix tiennent en 32 octets (13 réservés pour la suite). Une place hors des zones de pose est refusée (`RecipeError::OffTrame`). Une taille hors bornes est ramenée. La taille vaut pour tous les yeux hérités. **Choisir la place des yeux remplace tous les yeux hérités par une seule paire** (pédoncules et mât restent, sans yeux). La seconde paire fait 60 % de la première paire écrite et se place à l'opposé. Des choix par défaut rendent le corps hérité, octet pour octet.
 
 ### Façonner le squelette et la chair (`shape`)
 
@@ -109,6 +111,22 @@ Code : `crates/creature_mesh/src/tail.rs` (`Tail`, `Carriage`, `retailed`). Vale
 
 Voir : `cargo run --release -p creature_mesh --example fauna -- queue <dossier>` (OBJ et octets `.recipe`).
 
+### Choisir les appuis (`supports`)
+
+Code : `crates/creature_mesh/src/supports.rs` (`Supports`, `balanced`). Octet 18 : 0 hérité, 1 bipède, 2 quadrupède. Valeurs provisoires, en entiers. Ordre de `compose` : façon, appuis, bouche et yeux, queue.
+
+- Un corps qui a déjà ce nombre de pattes ne change pas, octet pour octet : « quadrupède » ne change que le chapelet, qui garde ses 2e et 4e paires, épaissies.
+- **Bipède** : la paire juste derrière le centre de masse reste et avance sous le poids ; `balanced` essaie 41 places de hanche au plus et garde le corps fini le mieux équilibré. Le tronc se relève un peu, sauf s'il a des ailes. La paire de devant devient deux petits bras (trois os, jamais au sol), l'épaule juste devant le genou, l'avant-bras vers le bas et la main cassée au poignet (`WRIST_BEND`, `anatomy.rs`, pour ces bras seulement) ; un corps ailé n'en a pas. Les autres paires partent.
+- Une patte à métapode (échasses) est plus pliée que les autres et son métapode penche vers l'avant : c'est ce qui lui permet à la fois de poser le pied devant le poids et de descendre la bouche au sol. Changer un seul des trois angles casse l'un ou l'autre (`LONG_THIGH`, `LONG_SHANK`, `METAPOD`).
+- Un corps large sur des pattes courtes (dalle) les allonge, sinon son ventre les cache en course (`SQUAT_PM`). Sans queue, les lobes du flanc restés derrière les hanches passent au-dessus d'elles : on y lisait un moignon.
+- Un corps court perché trop haut ne mangerait plus : au-delà de 1,5 fois ce qu'il avance devant la hanche, ses pattes ne gagnent plus que la moitié (`TALL_PM`, `TALL_SHARE_PM`). Les échasses à deux pattes sont donc plus basses qu'à quatre.
+- Refusé (`RecipeError::BadSupports`) : un corps sans deux paires de pattes, ou qu'aucune place de hanche ne porte. Une queue **basse** peut aussi être refusée au bipède (`BadTail`) : 6 cas sur 66 dans les tests, surtout avec des pattes courtes. L'écran doit le dire au joueur.
+- Aucun bonus : vitesse, masse et équilibre viennent du corps.
+- **Les rangs des os changent**, comme pour la queue : une place de `mouth` ou `eyes` se compte sur le corps hérité, et `compose_kept` rend les rangs à écrire.
+- Coût mesuré (release, PC de Tom) : 7 à 23 ms pour un bipède, jusqu'à 133 ms avec une queue basse. Hérité : 0,3 ms. À appeler hors du fil d'affichage.
+
+Voir : `cargo run --release -p creature_mesh --example fauna -- appuis <dossier>`.
+
 Vérifier : `cargo test -p creature_mesh --test trame`. Voir : `cargo run --release -p creature_mesh --example fauna -- trame <dossier>`.
 
 ## Zones de pose libre
@@ -145,7 +163,8 @@ Changer `IMPLIED_*` déplace les yeux des corps existants.
 
 - Têtes : le chapelet rappelle encore une fourmi (perles et pattes), les yeux de l'éventail un escargot, et un court moignon reste sous les échasses. Rien n'a été vu dans Godot.
 - `samples.rs` (bancs de locomotion) garde des têtes de reptile.
-- Pas encore de choix de queue, d'appuis ni de forme de jambes (D2 à D4 de [trame-squelette-dabord](trame-squelette-dabord.md)).
+- Appuis : le pont ne porte pas encore la clé `supports`, donc l'éditeur ne peut pas les choisir. Avis du `juge` (23/12) : refusé, à reprendre avant de le brancher ; la course des échasses à deux pattes paraît « à genoux » et la croupe de la dalle sans queue se lit comme un tronc coupé. En course sur un relief, le pied levé des échasses à deux pattes passe parfois sous le sol (43 mm au plus, quelques images). En pose, le pont et `rig.gd` diffèrent de plus de 2 mm sur l'éventail (`RIGDIFF`), hérité comme bipède ; cause non cherchée.
+- Pas encore de choix de forme de jambes (D4 de [trame-squelette-dabord](trame-squelette-dabord.md)).
 - Le cuir se pèse et ralentit, mais ne se voit pas : le maillage ignore `armor_mm`.
 - Le pont porte `shape` (clés `size`, `legs`, `brawn`, `flesh`, `leather` de `TrameSim.choices` et `choice_bytes`), mais l'éditeur ne les lit pas encore.
 - L'éventail, grand, à longues pattes ou cuirassé, ne bat plus des ailes : il plane.

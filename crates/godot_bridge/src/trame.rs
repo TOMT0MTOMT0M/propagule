@@ -141,6 +141,8 @@ impl Fields {
             },
             tail: choice_of(self.tail[0], Tail::from_code)?,
             carriage: choice_of(self.tail[1], Carriage::from_code)?,
+            // Pas encore de clé : à ajouter avec les boutons et le prix.
+            supports: None,
         };
         let bytes = choices.encode();
         TrameChoices::decode(&bytes).map(|_| bytes)

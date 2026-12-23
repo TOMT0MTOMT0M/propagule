@@ -133,6 +133,9 @@ pub enum RecipeError {
     },
     /// Queue impossible sur ce corps, ou port choisi sans queue.
     BadTail,
+    /// Appuis impossibles sur ce corps : moins de deux paires de pattes, ou aucune place où elles le
+    /// portent.
+    BadSupports,
 }
 
 impl fmt::Display for RecipeError {

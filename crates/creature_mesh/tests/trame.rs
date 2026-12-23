@@ -3,12 +3,14 @@ use creature_core::{
     decode, encode, trame_lines, Body, Capabilities, Diet, Layout, LineKind, PartKind, Place,
     Recipe, RecipeError, Senses,
 };
+use creature_mesh::brood::{litter, Habits};
 use creature_mesh::rig::BodyPlan;
+use creature_mesh::supports::off_balance;
 use creature_mesh::tail::retailed;
 use creature_mesh::trame::CHOICES_BYTES;
 use creature_mesh::{
     build, compose, compose_kept, dress, families, Brawn, Carriage, Flesh, Leather, Legs, Pattern,
-    Quality, Shape, Size, Tail, TrameChoices,
+    Quality, Shape, Size, Supports, Tail, TrameChoices,
 };
 
 fn cells() -> impl Iterator<Item = CellRecipe> {
@@ -112,7 +114,8 @@ fn malformed_choices_are_refused() {
         (15, 4),
         (16, 4),
         (17, 4),
-        (18, 1),
+        (18, 3),
+        (19, 1),
         (11, 255),
     ];
     for (at, value) in [(0, 2), (1, 9), (3, 1), (5, 10), (10, 3), (last, 1)]
@@ -642,6 +645,166 @@ fn tails_have_a_skin_and_a_pose() {
             assert!(mesh.positions.iter().all(|p| p.is_finite()));
             let plan = BodyPlan::read(&body, &mesh.skeleton).unwrap();
             assert_eq!(plan.tail.len(), tail_of(&body).len());
+        }
+    }
+}
+
+fn on_two_and_four(tail: TrameChoices, shape: Shape) -> [TrameChoices; 2] {
+    [Supports::Biped, Supports::Quadruped].map(|supports| TrameChoices {
+        supports: Some(supports),
+        shape,
+        ..tail
+    })
+}
+
+/// Ce que la pose lit : pattes, puis bras.
+fn limbs_of(plan: &BodyPlan) -> (usize, usize) {
+    (plan.legs.len(), plan.arms.len())
+}
+
+#[test]
+fn supports_survive_their_encoding() {
+    for (choices, code) in on_two_and_four(TrameChoices::default(), Shape::default())
+        .iter()
+        .zip([1, 2])
+    {
+        let bytes = choices.encode();
+        assert_eq!(bytes[18], code);
+        assert_eq!(bytes[..18], TrameChoices::default().encode()[..18]);
+        assert_eq!(TrameChoices::decode(&bytes), Some(*choices));
+    }
+}
+
+/// Règle 1 : quatre pattes sur un corps qui en a quatre, c'est le corps hérité, octet pour octet.
+#[test]
+fn four_legs_on_four_legs_change_nothing() {
+    for cell in cells_by_family(2) {
+        let heir = families::heir(&cell).unwrap().1;
+        let [_, four] = on_two_and_four(TrameChoices::default(), Shape::default());
+        let same = encode(&compose(&cell, &four).unwrap()) == encode(&heir);
+        assert_eq!(same, Capabilities::of(&heir).ground.legs == 4);
+    }
+}
+
+/// Règles 2, 3, 5, 6 et 7 : sur les quatre familles, toute queue et un échantillon de façons.
+#[test]
+fn every_support_carries_its_body() {
+    let shapes = every_shape();
+    let (mut low, mut refused) = (0, 0);
+    for (i, cell) in cells_by_family(2).iter().enumerate() {
+        let heir = families::heir(cell).unwrap().1;
+        let step = if i % 2 == 0 { 311 } else { 613 };
+        for shape in shapes.iter().step_by(step) {
+            for choices in every_tail()
+                .into_iter()
+                .flat_map(|tail| on_two_and_four(tail, *shape))
+            {
+                let told = format!("cell {i} {choices:?}");
+                let made = compose_kept(cell, &choices);
+                // Seul refus connu : deux pattes et une queue basse, qui traînerait.
+                let dragging = choices.supports == Some(Supports::Biped)
+                    && choices.carriage == Some(Carriage::Low);
+                low += u32::from(dragging);
+                if dragging && made == Err(RecipeError::BadTail) {
+                    refused += 1;
+                    continue;
+                }
+                let (body, ranks) = made.expect(&told);
+                if choices.tail.is_none() {
+                    assert_eq!(encode(&body), encode(&compose(cell, &choices).unwrap()));
+                }
+                let supports = choices.supports.unwrap();
+                let g = Capabilities::of(&body).ground;
+                assert_eq!(g.legs, supports.legs(), "{told}");
+                assert!(!g.fragile && g.sprint_mm_s > g.walk_mm_s, "{told} {g:?}");
+                let off = off_balance(&body, supports).expect(&told);
+                assert!(
+                    supports == Supports::Quadruped || off < 25,
+                    "{told}: {off} mm"
+                );
+
+                // Les pattes de la règle sont celles de la pose, et les bras n'en sont pas.
+                let plan = BodyPlan::read(&body, &creature_mesh::Skeleton::of(&body)).unwrap();
+                let (legs, arms) = limbs_of(&plan);
+                assert_eq!(legs as u32, supports.legs(), "{told}");
+                let armed = supports == Supports::Biped && plan.wings.is_empty();
+                assert_eq!(arms, if armed { 2 } else { 0 }, "{told}");
+
+                // Chaque os gardé est le même genre d'os, et les pièces sont sur le leur.
+                for (s, rank) in body.segments().iter().zip(&ranks) {
+                    let Some(rank) = rank else { continue };
+                    let was = heir.segments()[usize::from(*rank)];
+                    assert_eq!(s.kind, was.kind, "{told}");
+                }
+                let own = |r: &Recipe, ranks: &dyn Fn(u8) -> u8| {
+                    let mut places: Vec<_> = (r.parts().iter())
+                        .map(|p| (ranks(p.place.segment), p.place.attach, p.place.angle))
+                        .collect();
+                    places.sort_unstable();
+                    places
+                };
+                let back = |segment: u8| ranks[usize::from(segment)].expect(&told);
+                assert_eq!(own(&body, &back), own(&heir, &|s| s), "{told}");
+            }
+        }
+    }
+    println!("queue basse refusée au bipède : {refused} sur {low}");
+    assert!(refused * 3 < low, "{refused} of {low}");
+}
+
+/// Règle 7 : une place choisie sur le corps hérité, ou sur le corps rendu, garde son os.
+#[test]
+fn chosen_places_outlive_the_supports() {
+    for cell in cells_by_family(1) {
+        let heir = families::heir(&cell).unwrap().1;
+        for choices in on_two_and_four(TrameChoices::default(), Shape::default()) {
+            let (body, ranks) = compose_kept(&cell, &choices).unwrap();
+            let seen = creature_core::trame_spots(&body, PartKind::Eye);
+            let shown = seen.iter().step_by(97).map(|spot| {
+                let segment = ranks[usize::from(spot.place.segment)].unwrap();
+                Place {
+                    segment,
+                    ..spot.place
+                }
+            });
+            let before = creature_core::trame_spots(&heir, PartKind::Eye);
+            for place in shown.chain(before.iter().step_by(97).map(|s| s.place)) {
+                let placed = TrameChoices {
+                    eyes: Some(place),
+                    ..choices
+                };
+                let (body, ranks) = compose_kept(&cell, &placed).unwrap();
+                let mut eyes = body.parts().iter().filter(|p| p.kind == PartKind::Eye);
+                let eye = eyes.next().unwrap().place;
+                assert_eq!(ranks[usize::from(eye.segment)], Some(place.segment));
+            }
+        }
+    }
+}
+
+/// Vingt générations plus loin, un bras reste un bras.
+#[test]
+fn arms_never_reach_the_ground_over_generations() {
+    let runs = Habits {
+        run: 9,
+        ..Default::default()
+    };
+    for (i, cell) in cells_by_family(1).iter().enumerate() {
+        let [two, _] = on_two_and_four(TrameChoices::default(), Shape::default());
+        for lineage in 0..3 {
+            let mut body = compose(cell, &two).unwrap();
+            for age in 0..20u64 {
+                let young = litter(&body, runs, age * 31 + lineage);
+                let told = format!("family {i}, lineage {lineage}, age {age}");
+                for one in &young {
+                    let legs = Capabilities::of(&one.recipe).ground.legs;
+                    assert_eq!(legs, 2, "{told} {:?}", one.nature);
+                }
+                let Some(next) = young.get(lineage as usize % young.len().max(1)) else {
+                    break;
+                };
+                body = next.recipe.clone();
+            }
         }
     }
 }

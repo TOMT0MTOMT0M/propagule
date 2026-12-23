@@ -5,12 +5,13 @@
 //! `cargo run --release -p creature_mesh --example fauna -- familles <dossier>`
 //! `cargo run --release -p creature_mesh --example fauna -- trame <dossier>`
 //! `cargo run --release -p creature_mesh --example fauna -- queue <dossier>`
+//! `cargo run --release -p creature_mesh --example fauna -- appuis <dossier>`
 //!
 //! Avec un dossier, chaque corps y est écrit en OBJ, voiles et yeux compris (groupe `eyes`).
 //! `planche` : trois chasseurs de chaque genre, six espèces de traits proches, et le corps volant
 //! du joueur. `familles` : le corps de départ de chaque famille et les trois chasseurs fixes, avec
 //! toutes leurs capacités. `trame` : les corps façonnés de l'éditeur, par famille ; `queue` : ses queues et leurs
-//! ports, avec les octets de chaque recette (`.recipe`, pour `CreatureBody.load`). Sans argument : taux de
+//! ports, avec les octets de chaque recette (`.recipe`, pour `CreatureBody.load`) ; `appuis` : deux ou quatre pattes, avec et sans queue. Sans argument : taux de
 //! rejet et couverture des motifs de robe.
 
 use creature_core::cell::{presets, random_cell, CellRecipe};
@@ -21,7 +22,7 @@ use creature_mesh::fauna::{
 use creature_mesh::samples::{rebuilt, Build};
 use creature_mesh::{
     build, compose, dress, families, veil, Brawn, Carriage, Flesh, Leather, Legs, Pattern, Quality,
-    Shape, Size, Tail, TrameChoices,
+    Shape, Size, Supports, Tail, TrameChoices,
 };
 use std::error::Error;
 use std::f32::consts::{PI, TAU};
@@ -66,6 +67,12 @@ fn main() -> Result<(), Box<dyn Error>> {
             return Err("queue <dossier>".into());
         };
         return tails(Path::new(folder));
+    }
+    if seed == "appuis" {
+        let [_, folder] = &args[..] else {
+            return Err("appuis <dossier>".into());
+        };
+        return standing(Path::new(folder));
     }
     if seed == "planche" {
         let [_, seed, folder] = &args[..] else {
@@ -277,6 +284,59 @@ fn tails(folder: &Path) -> Result<(), Box<dyn Error>> {
                     c.jump.height_mm,
                     c.swim.mode,
                     c.swim.surface_mm_s
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Les appuis de la Trame, par famille, avec trois queues.
+fn standing(folder: &Path) -> Result<(), Box<dyn Error>> {
+    let supports = [
+        ("herite", None),
+        ("bipede", Some(Supports::Biped)),
+        ("quadrupede", Some(Supports::Quadruped)),
+    ];
+    let tails = [
+        ("", None),
+        ("-sans-queue", Some(Tail::Absent)),
+        ("-longue-queue", Some(Tail::Long)),
+    ];
+    for (family, name) in ["eventail", "dalle", "echasses", "chapelet"]
+        .iter()
+        .enumerate()
+    {
+        let cell = cell_of(family).ok_or("no cell leads to this family")?;
+        for (stand, supports) in supports {
+            for (end, tail) in tails {
+                let choices = TrameChoices {
+                    supports,
+                    tail,
+                    ..Default::default()
+                };
+                let label = format!("{name}-{stand}{end}");
+                let recipe = match compose(&cell, &choices) {
+                    Ok(recipe) => recipe,
+                    Err(error) => {
+                        println!("{label} : {error}");
+                        continue;
+                    }
+                };
+                show(&label, &recipe, 0, Some(folder))?;
+                std::fs::write(folder.join(format!("{label}.recipe")), encode(&recipe))?;
+                let body = Body::of(&recipe);
+                let c = Capabilities::from_body(&body);
+                println!(
+                    "    os {} kPa, masse à {} dans {:?}, patte {}, marche {}, croisière {}, pointe {}, saut {}",
+                    body.bone_stress_kpa,
+                    body.center_of_mass_mm[2],
+                    body.stance_z_mm,
+                    c.ground.leg_length_mm,
+                    c.ground.walk_mm_s,
+                    c.ground.cruise_mm_s,
+                    c.ground.sprint_mm_s,
+                    c.jump.height_mm
                 );
             }
         }
