@@ -131,7 +131,7 @@ func _suits(kind: String, from: Vector2, way: Vector2) -> bool:
 			if kind == "neige":
 				wanted = ["herbe"]
 			elif kind == "galets":
-				wanted = ["pierre"]
+				wanted = ["galets"]
 			elif kind == "passage":
 				wanted = ["boue", "vase"] if part < 0.4 else (["herbe", "mousse"] if part > 0.8 else [])
 			if land.clear_of(at, 0.5) != at or absf(land.ground.sample_extra(at.x, at.y).x) > 0.35:

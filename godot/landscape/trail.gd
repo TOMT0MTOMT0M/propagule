@@ -307,7 +307,7 @@ func matter_at(position: Vector3) -> StringName:
 
 
 ## La matière qui domine en un point sans neige, d'après les mêmes poids que `terrain.gdshader` :
-## `herbe`, `eau`, `boue`, `vase`, `pierre`, `sable` ou `mousse` (les noms des sons de pas).
+## `herbe`, `eau`, `boue`, `vase`, `pierre`, `galets`, `sable` ou `mousse` (les noms des sons de pas).
 ## La litière et la terre nue rendent `herbe`. `rise` : crue ; `wet` : sol mouillé, de 0 à 1.
 static func matter_on(ground: Node3D, at: Vector2, rise := 0.0, wet := 0.0) -> StringName:
 	var a: Vector4 = ground.sample(at.x, at.y)
@@ -327,7 +327,8 @@ static func matter_on(ground: Node3D, at: Vector2, rise := 0.0, wet := 0.0) -> S
 	var shares := {
 		&"herbe": maxf(0.5, grass),
 		&"mousse": smoothstep(0.35, 0.75, a.y) * smoothstep(0.1, 0.7, over) * (0.4 + b.w),
-		&"pierre": maxf(a.w * 2.6, pebbles),
+		&"pierre": a.w * 2.6,
+		&"galets": pebbles,
 		silt: 1.0 - smoothstep(0.1, 0.65, over),
 	}
 	var best := &"herbe"
