@@ -6,6 +6,7 @@ render_mode cull_disabled, diffuse_lambert_wrap;
 // UV = (d'un rayon à l'autre, de l'attache au bord libre), UV2 = (largeur du panneau, son rang).
 
 #include "organic.gdshaderinc"
+#include "wing_coat.gdshaderinc"
 
 const int ROWS = 10;
 const int COLS = 5;
@@ -80,10 +81,11 @@ void vertex() {
 	folded = texelFetch(cloth, ivec2(0, row), 0).w;
 	// Plis inégaux, à peine décalés d'un panneau à l'autre.
 	float phase = UV.x * PLEATS;
-	float high = pleat.w * (0.75 + 0.25 * sin(UV2.y * 5.0 + floor(phase) * 2.4));
+	// Repliée, les plis s'aplatissent : à toute profondeur, ils faisaient un faisceau d'aiguilles.
+	float high = pleat.w * (0.75 + 0.25 * sin(UV2.y * 5.0 + floor(phase) * 2.4)) * (1.0 - 0.6 * folded);
 	float wave = 0.5 - 0.5 * cos(6.2832 * phase);
 	p += pleat.xyz * high * wave;
-	pu += pleat.xyz * high * 3.14159 * PLEATS * sin(6.2832 * phase);
+	pu += pleat.xyz * high * 3.14159 * PLEATS * sin(6.2832 * phase) * (1.0 - 0.5 * folded);
 	valley = (1.0 - wave) * smoothstep(0.002, 0.010, pleat.w);
 	// Frémissement fin du bord libre.
 	float bow = 4.0 * UV.x * (1.0 - UV.x);
@@ -109,43 +111,70 @@ void fragment() {
 	vec4 wide = noise_d(vec3(at.x * 9.0, at.y * 3.0, 1.7));
 	vec4 fine = noise_d(vec3(at.x * 26.0, at.y * 11.0, 4.1));
 	float vein = smoothstep(0.07, 0.0, abs(wide.x)) * 0.75 + smoothstep(0.09, 0.0, abs(fine.x)) * 0.35;
-	float fibre = 0.5 + 0.5 * sin(UV.x * 88.0 + wide.x * 5.0);
-	float rib = smoothstep(0.07, 0.0, ray);
-	float rim = smoothstep(0.93, 1.0, UV.y);
+	// Nervures, fibres et plis plus fins que le pixel : leur moyenne, pas un grésillement.
+	float grain = fwidth(UV.x);
+	float fibre = 0.5 + 0.5 * sin(UV.x * 88.0 + wide.x * 5.0) * (1.0 - smoothstep(0.012, 0.03, grain));
+	float near = (1.0 - smoothstep(0.15, 0.4, grain * PLEATS)) * (1.0 - 0.6 * folded);
+	float wide_rib = max(0.07, 1.5 * grain);
+	float rib = smoothstep(wide_rib, 0.0, ray) * (0.07 / wide_rib);
+	float margin = coat_margin(UV.y, wide.x, fine.x);
 	vec3 col = mix(root_color, edge_color, smoothstep(0.02, 0.9, UV.y + 0.22 * wide.x));
-	float band = smoothstep(0.16, 0.30, noise_d(vec3(at.x * 3.4, at.y * 5.5, 9.0)).x);
-	col = mix(col, mark_color, 0.72 * band * smoothstep(0.1, 0.5, UV.y));
-	col = mix(col, mark_color, 0.55 * max(rib, rim));
-	col *= 1.0 - 0.30 * vein;
+	col = coat_ground(col, UV.y, wide.x, fine.x);
+	// En travers, une coordonnée qui passe d'un panneau au suivant ; ouverte, chaque rayon la décale
+	// un peu et la coupe, les veines aussi.
+	float mark = 0.0, band = 0.0;
+	vec3 coat = vec3(0.0);
+	if (motif == 0) {
+		band = smoothstep(0.16, 0.30, noise_d(vec3(at.x * 3.4, at.y * 5.5, 9.0)).x);
+		col = mix(col, mark_color, 0.72 * band * smoothstep(0.1, 0.5, UV.y));
+	} else {
+		float shift = (hash3(ivec3(int(rank + 0.5), 3, 5)).x - 0.5) * 0.09 * (1.0 - folded);
+		vec2 p = vec2((rank + UV.x) * 0.42 * mix(1.0, 0.3, folded), UV.y * 1.6 * mix(1.0, 0.6, folded) + shift);
+		coat = coat_mark(p, UV.y, wide.x, fine.x, folded);
+		float cut = mix(0.25, 1.0, smoothstep(0.015, 0.11, ray)) * (1.0 - 0.5 * min(vein, 1.0));
+		coat *= mix(cut, 1.0, folded);
+		mark = max(coat.y, 0.5 * coat.x);
+	}
+	col = coat_paint(col, mark_color, coat);
+	col = mix(col, mark_color, 0.75 * margin * (1.0 - 0.6 * folded));
+	col = mix(col, mark_color, mix(0.45, 0.15, folded) * rib);
+	col *= 1.0 - 0.42 * vein * (1.0 - 0.5 * folded);
 	col *= mix(1.0, 0.82 + 0.18 * fibre, 0.7 * (1.0 - folded));
+	// À l'attache, la peau voisine, qui passe à la toile par une lisière irrégulière.
+	float web = smoothstep(0.04, 0.42, UV.y + 0.30 * wide.x + 0.16 * fine.x);
+	col = mix(mix(hide_color * mix(1.0, 0.8, hide_pull), mark_color, 0.9 * mark), col, web);
 	// Repliée, chaque panneau est un pli : clair sur sa bosse, sombre contre les rayons.
-	col *= mix(1.0, 0.36 + 0.62 * sqrt(max(sin(3.14159 * UV.x), 0.0)), folded);
+	col *= mix(1.0, 0.78 + 0.22 * sqrt(max(sin(3.14159 * UV.x), 0.0)), folded);
 	// Les plis ne se ressemblent pas : un sur deux en retrait, l'épaule plus dense que le bout.
-	col *= mix(1.0, (1.0 - 0.22 * mod(rank, 2.0)) * mix(0.68, 1.12, smoothstep(0.1, 0.9, UV.y)), folded);
-	// Un ocelle par panneau, près du bord libre.
-	float eye = length(vec2((UV.x - 0.5) * 1.0, (UV.y - 0.70) * 1.5));
-	float ring = (smoothstep(0.03, 0.0, abs(eye - 0.15)) + smoothstep(0.07, 0.03, eye)) * ocelli * (1.0 - folded);
-	col = mix(col, glow_color * 0.5, ring);
+	col *= mix(1.0, (1.0 - 0.08 * mod(rank, 2.0)) * mix(0.86, 1.05, smoothstep(0.1, 0.9, UV.y)), folded);
+	// Un ocelle sur quelques panneaux seulement (un ou deux par aile), de tailles inégales.
+	int panel = int(rank + 0.5);
+	vec3 draw = hash3(ivec3(panel, 11, 2));
+	float size = mix(0.45, 0.85, draw.y);
+	vec2 off = vec2((UV.x - 0.5) * 1.0, (UV.y - 0.66 - 0.12 * draw.x) * 1.5) + vec2(fine.x, wide.x) * 0.03;
+	float chosen = panel % 5 == 2 ? 1.0 : 0.0;
+	float ring = coat_eye(col, length(off) / size, chosen * ocelli * (1.0 - folded), mark_color, glow_color);
 	// Fond des plis dans l'ombre, étoffe mouillée plus sombre et luisante.
-	float shade = valley * (0.35 + 0.35 * folded);
-	col *= (1.0 - 0.6 * shade) * mix(1.0, 0.80, folded);
-	// Mouillée : plus sombre et plus saturée ; l'épaule sèche d'abord, le bord en dernier.
+	float shade = mix(0.3, valley, near) * mix(0.35, 0.40, folded);
+	col *= (1.0 - 0.6 * shade) * mix(1.0, 0.90, folded);
+	// Mouillée : plus sombre, sans rien saturer (un roux virait à l'orangé du danger), la brillance fait
+	// le reste ; l'épaule sèche d'abord, le bord en dernier.
 	float damp = smoothstep(-0.05, 0.12, wet - (1.0 - UV.y) * 1.0) * smoothstep(0.02, 0.12, wet);
-	float grey = dot(col, vec3(0.25, 0.65, 0.10));
-	col = mix(col, max(mix(vec3(grey), col, 1.5), vec3(0.0)) * 0.40, damp);
+	col = mix(col, vivid(col, 0.9) * 0.45, damp);
 	ALBEDO = col;
 	NORMAL = n;
-	ROUGHNESS = mix(mix(0.62, 0.85, folded), 0.42, damp);
-	SPECULAR = mix(0.20 * (1.0 - 0.7 * folded), 0.06, damp);
+	ROUGHNESS = mix(mix(0.62, 0.80, folded), 0.34, damp);
+	SPECULAR = mix(0.12 * (1.0 - 0.7 * folded), 0.18, damp);
 	AO = 1.0 - shade;
 	AO_LIGHT_AFFECT = 0.5;
 	// Le jour passe au travers, sauf dans les nervures et les veines ; pliée, presque plus.
-	float clear = (1.0 - 0.85 * rib) * (1.0 - 0.65 * vein) * (1.0 - 0.45 * band);
+	float clear = (1.0 - 0.85 * rib) * (1.0 - 0.65 * vein) * (1.0 - 0.45 * band) * (1.0 - 0.75 * mark);
 	// Plus dense le long des rayons et à l'épaule : le jour n'y passe qu'à peine.
-	clear *= mix(0.3, 1.0, smoothstep(0.02, 0.24, ray)) * mix(0.3, 1.0, smoothstep(0.05, 0.62, UV.y));
-	through = mix(blood, edge_color, 0.1) * clear * mix(1.0, 0.04, folded) * mix(1.0, 0.3, damp);
+	clear *= (1.0 - 0.6 * margin) * mix(0.3, 1.0, smoothstep(0.02, 0.24, ray)) * mix(0.3, 1.0, smoothstep(0.05, 0.62, UV.y));
+	// Le jour traversant prend la couleur franche de la toile, réchauffée par le sang.
+	through = vivid(mix(blood, mix(edge_color, hide_color, 0.5 * hide_pull), 0.75), 1.3) * clear * web * mix(1.0, 0.04, folded) * mix(1.0, 0.3, damp);
 	gloss = damp;
-	EMISSION = glow_color * glow * ring;
+	EMISSION = glow_color * glow * ring * 0.3;
 }
 
 // La transmission ignore l'ombre portée : sinon la membrane, qui se fait de l'ombre à elle-même,
@@ -160,5 +189,5 @@ void light() {
 	vec3 h = normalize(LIGHT + VIEW);
 	// Trempée, le reflet se resserre, même repliée : un trait brillant, jamais un voile.
 	SPECULAR_LIGHT += pow(max(dot(NORMAL, h), 0.0), mix(24.0, 120.0, gloss))
-			* mix(0.06 * (1.0 - folded), 0.012, gloss) * max(facing, 0.0) * ATTENUATION * LIGHT_COLOR;
+			* mix(0.035 * (1.0 - folded), 0.022, gloss) * max(facing, 0.0) * ATTENUATION * LIGHT_COLOR;
 }

@@ -234,7 +234,7 @@ Les fichiers **31 à 38** (descendants, mutations, voler, nager, prédateurs, vi
 | 🟧 | 4 Mouillé et flaques, un seul include | deux includes (`weather/common`, `landscape/weather`) ; la créature lit la météo de la scène (`creature.gd` `_weather_step`) mais avec son propre shader |
 | 🟧 | 5 Exposition, LUT, brouillard par heure ; nuit désaturée | exposition 1,22 et balance des blancs de jour (`DAY_EXPOSURE`, `DAY_BALANCE`) ; lumière, brouillard, exposition et nuit désaturée selon l'heure (`shore/day_light.gd`) ; pas de LUT |
 | 🟧 | 6 Contre-jour avec ambiante transmise | `leaf_light.gdshaderinc` |
-| 🟧 | 7 Normales de détail et vernis de la peau | `skin.gdshader` (CLEARCOAT), désormais en jeu ; détail non revu |
+| 🟧 | 7 Normales de détail et vernis de la peau | `skin.gdshader` (CLEARCOAT), en jeu ; couleurs et mouillé repris le 23/12, brillance encore faible ; raccords aux articulations non examinés |
 | ✅ | 8 Pavage hexagonal près de la caméra | `landscape/shaders/tiling.gdshaderinc`, sol et roche (`3a9b9f9`) ; au loin, deux prises au hasard (`far_pair`) ; coût non mesuré |
 
 ### 2.6 Kit de matériaux cible (30 matières)

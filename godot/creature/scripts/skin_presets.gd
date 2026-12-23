@@ -195,9 +195,9 @@ const WALKERS: Array[Dictionary] = [
 		"organs": "lichen",
 		"skin":
 		{
-			"color_base": Color(0.150, 0.140, 0.122),
-			"color_mark": Color(0.050, 0.052, 0.040),
-			"color_belly": Color(0.44, 0.34, 0.29),
+			"color_base": Color(0.29, 0.26, 0.17),
+			"color_mark": Color(0.14, 0.17, 0.08),
+			"color_belly": Color(0.62, 0.46, 0.34),
 			"mark_level": 0.56,
 			"mark_soft": 0.16,
 			"mark_amount": 0.85,
@@ -238,10 +238,10 @@ const WALKERS: Array[Dictionary] = [
 		"organs": "veil",
 		"skin":
 		{
-			"color_base": Color(0.040, 0.042, 0.062),
-			"color_mark": Color(0.125, 0.085, 0.130),
+			"color_base": Color(0.15, 0.17, 0.30),
+			"color_mark": Color(0.34, 0.14, 0.34),
 			"color_edge": Color(0.012, 0.010, 0.020),
-			"color_belly": Color(0.46, 0.30, 0.31),
+			"color_belly": Color(0.64, 0.38, 0.40),
 			"mark_level": 0.60,
 			"edge_amount": 0.35,
 			"fold_depth": 0.0032,
@@ -258,8 +258,8 @@ const WALKERS: Array[Dictionary] = [
 		},
 		"eye":
 		{
-			"iris_inner": Color(0.34, 0.42, 0.44),
-			"iris_outer": Color(0.12, 0.17, 0.22),
+			"iris_inner": Color(0.30, 0.55, 0.60),
+			"iris_outer": Color(0.07, 0.20, 0.32),
 			"sclera": Color(0.06, 0.04, 0.05),
 			"pupil": Vector2(0.09, 0.09),
 			"iris_size": 0.93,
@@ -341,10 +341,13 @@ const FAMILIES: Array[Dictionary] = [
 		"scale": 1.0,
 		"skin":
 		{
-			"color_base": Color(0.055, 0.050, 0.072),
-			"color_mark": Color(0.30, 0.13, 0.07),
-			"color_edge": Color(0.02, 0.015, 0.02),
-			"color_belly": Color(0.58, 0.36, 0.24),
+			"color_base": Color(0.28, 0.14, 0.25),
+			"color_flush": Color(0.66, 0.38, 0.12),
+			"flush_zone": 0.9,
+			"flush_for": Color(0.28, 0.14, 0.25),
+			"color_mark": Color(0.47, 0.27, 0.15),
+			"color_edge": Color(0.09, 0.04, 0.11),
+			"color_belly": Color(0.80, 0.54, 0.28),
 			"mark_level": 0.62,
 			"edge_amount": 0.3,
 			"dust": 0.05,
@@ -353,8 +356,8 @@ const FAMILIES: Array[Dictionary] = [
 		},
 		"eye":
 		{
-			"iris_inner": Color(0.62, 0.36, 0.07),
-			"iris_outer": Color(0.22, 0.08, 0.02),
+			"iris_inner": Color(0.82, 0.50, 0.04),
+			"iris_outer": Color(0.42, 0.14, 0.02),
 			"sclera": Color(0.03, 0.02, 0.02),
 			"pupil": Vector2(0.11, 0.50),
 			"iris_size": 0.94,
@@ -364,10 +367,10 @@ const FAMILIES: Array[Dictionary] = [
 		"more_eyes": [[1.9, 1.0, 0.45]],
 		"veil":
 		{
-			"root_color": Color(0.10, 0.055, 0.060),
-			"edge_color": Color(0.66, 0.31, 0.12),
+			"root_color": Color(0.27, 0.15, 0.13),
+			"edge_color": Color(0.52, 0.32, 0.17),
 			"mark_color": Color(0.050, 0.030, 0.045),
-			"blood": Color(0.95, 0.30, 0.08),
+			"blood": Color(0.56, 0.28, 0.12),
 			"glow_color": Color(0.72, 0.92, 0.78),
 			"ocelli": 0.85,
 			"glow": 0.12,
@@ -375,8 +378,8 @@ const FAMILIES: Array[Dictionary] = [
 		"pattern": {"feed": 0.037, "kill": 0.0600, "axis": 2.0, "steps": 3000, "seed": 4},
 		"down": 5200,
 		"down_length": 0.060,
-		"down_root": Color(0.05, 0.04, 0.06),
-		"down_tip": Color(0.50, 0.30, 0.18),
+		"down_root": Color(0.14, 0.08, 0.18),
+		"down_tip": Color(0.66, 0.36, 0.18),
 		"voice": {"mouth": 0.6, "roughness": 0.3, "diet": 0.5, "individual": 14},
 	},
 	{
@@ -386,10 +389,13 @@ const FAMILIES: Array[Dictionary] = [
 		"scale": 3.4,
 		"skin":
 		{
-			"color_base": Color(0.085, 0.115, 0.095),
-			"color_mark": Color(0.36, 0.34, 0.16),
-			"color_edge": Color(0.02, 0.03, 0.03),
-			"color_belly": Color(0.62, 0.55, 0.42),
+			"color_base": Color(0.17, 0.34, 0.22),
+			"color_flush": Color(0.82, 0.56, 0.06),
+			"flush_zone": 0.9,
+			"flush_for": Color(0.17, 0.34, 0.22),
+			"color_mark": Color(0.55, 0.47, 0.08),
+			"color_edge": Color(0.04, 0.10, 0.08),
+			"color_belly": Color(0.82, 0.70, 0.34),
 			"mark_level": 0.60,
 			"wetness": 0.75,
 			"scatter": 0.35,
@@ -415,9 +421,12 @@ const FAMILIES: Array[Dictionary] = [
 		"scale": 0.55,
 		"skin":
 		{
-			"color_base": Color(0.165, 0.180, 0.205),
-			"color_mark": Color(0.045, 0.045, 0.055),
-			"color_belly": Color(0.40, 0.36, 0.36),
+			"color_base": Color(0.22, 0.35, 0.50),
+			"color_flush": Color(0.06, 0.50, 0.82),
+			"flush_zone": 0.9,
+			"flush_for": Color(0.22, 0.35, 0.50),
+			"color_mark": Color(0.08, 0.07, 0.11),
+			"color_belly": Color(0.68, 0.58, 0.44),
 			"mark_level": 0.50,
 			"mark_amount": 0.9,
 			"fold_depth": 0.0050,
@@ -443,7 +452,7 @@ const FAMILIES: Array[Dictionary] = [
 		"scale": 2.0,
 		"eye":
 		{
-			"iris_inner": Color(0.50, 0.12, 0.03),
+			"iris_inner": Color(0.72, 0.18, 0.02),
 			"iris_outer": Color(0.10, 0.02, 0.015),
 			"sclera": Color(0.02, 0.012, 0.01),
 			"pupil": Vector2(0.24, 0.24),
@@ -452,10 +461,13 @@ const FAMILIES: Array[Dictionary] = [
 		},
 		"skin":
 		{
-			"color_base": Color(0.150, 0.040, 0.035),
-			"color_mark": Color(0.030, 0.022, 0.030),
-			"color_edge": Color(0.30, 0.14, 0.08),
-			"color_belly": Color(0.62, 0.42, 0.28),
+			"color_base": Color(0.44, 0.06, 0.04),
+			"color_flush": Color(0.90, 0.24, 0.04),
+			"flush_zone": 0.9,
+			"flush_for": Color(0.44, 0.06, 0.04),
+			"color_mark": Color(0.10, 0.04, 0.11),
+			"color_edge": Color(0.52, 0.22, 0.06),
+			"color_belly": Color(0.82, 0.54, 0.26),
 			"mark_level": 0.58,
 			"edge_amount": 0.4,
 			"dust": 0.06,
@@ -494,14 +506,22 @@ static func walker(index: int) -> Dictionary:
 ## Teint une apparence avec la robe tirée par `FaunaSim.hide(seed)` : peau, duvet, voiles et motif.
 ## Les voiles perdent leurs ocelles : ceux-ci restent la marque de la créature du joueur.
 static func dyed(look: Dictionary, hide: Dictionary) -> Dictionary:
-	var base: Color = hide["base"]
-	var accent: Color = hide["accent"]
+	var base := _vivid(hide["base"])
+	var accent := _vivid(hide["accent"])
+	# Les marques plus sourdes que le fond : un bleu clair sur les pattes ne se lit pas en peau.
+	accent.v = minf(accent.v, 0.6)
 	look.erase("heritage")
 	var skin: Dictionary = look["skin"]
 	skin["color_base"] = base
 	skin["color_mark"] = accent
 	skin["color_edge"] = base.darkened(0.75)
-	skin["color_belly"] = base.lerp(Color(0.62, 0.58, 0.52), 0.6)
+	skin["color_belly"] = base.lerp(Color(0.74, 0.62, 0.50), 0.6)
+	# Gorge et bas des flancs : l'accent, plus franc.
+	skin["color_flush"] = Color.from_hsv(accent.h, minf(accent.s * 1.25, _ceiling(accent.h)), clampf(accent.v * 1.3, base.v, 0.8))
+	skin["flush_zone"] = 0.55
+	# La face nue prend la teinte du corps : un os blanc se lisait comme un masque posé.
+	skin["mask_color"] = base.lerp(Color(0.55, 0.38, 0.20), 0.4)
+	skin["flush_for"] = base
 	look["pattern"] = hide["pattern"]
 	if look.has("down_root"):
 		look["down_root"] = base.darkened(0.55)
@@ -514,3 +534,22 @@ static func dyed(look: Dictionary, hide: Dictionary) -> Dictionary:
 		veil["blood"] = accent.lerp(Color(0.9, 0.8, 0.6), 0.4)
 		veil["ocelli"] = 0.0
 	return look
+
+
+## La robe tirée, moins terne : saturation et clarté relevées, rouge et orangé vifs exclus (ils
+## restent à la marque des chasseurs et au danger), le jaune à l'objectif.
+static func _vivid(color: Color) -> Color:
+	var top := _ceiling(color.h)
+	# Bleus et violets s'éteignent quand on les sature : on les éclaire plutôt.
+	var cold := color.h > 0.53 and color.h < 0.88
+	var rich := minf(color.s * (1.5 if cold else 2.8), top) if color.s > 0.05 else color.s
+	var bright := clampf(color.v * (1.5 if cold else 1.2), 0.22, 0.74 if cold else 0.68)
+	return Color.from_hsv(color.h, maxf(rich, minf(color.s, top)), bright, color.a)
+
+
+## Saturation la plus forte permise à cette teinte : les chaudes restent des bruns et des ocres.
+static func _ceiling(hue: float) -> float:
+	if hue < 0.18 or hue > 0.92:
+		return 0.62
+	# Le bleu franc ne se lit pas comme une peau : il reste ardoise.
+	return 0.52 if hue > 0.53 and hue < 0.75 else 0.68

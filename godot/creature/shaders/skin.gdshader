@@ -22,6 +22,9 @@ uniform float belly_soft = 0.16;
 uniform float mottle = 0.35;
 uniform float freckles = 0.0;
 uniform float mosaic = 0.0; // 1 = une couleur par écaille
+// Zones vives des animaux réels (gorge, bas des flancs) : nulles, la peau d'origine.
+uniform vec3 color_flush : source_color = vec3(0.0);
+uniform float flush_zone = 0.0;
 
 group_uniforms relief;
 uniform float fold_size = 0.05;
@@ -101,6 +104,7 @@ uniform vec4 joint_near[80]; // articulations de chaque os : place au repos, fle
 uniform vec4 joint_far[80];
 uniform float joint_reach = 0.08; // étendue des fronces autour d'une articulation
 uniform float tone[80]; // tonus de chaque os ; UV2 = os dominant, gonflement en mètres
+uniform vec4 ray_at[80]; // os d'un rayon d'aile : racine du rayon au repos, longueur ; 0 sinon
 
 varying vec3 rest;
 varying vec4 baked;
@@ -108,6 +112,7 @@ varying float height;
 varying vec3 limb; // axe de l'os porteur
 varying float depth_under; // mètres sous la surface
 varying vec4 knot; // articulation la plus proche, force des fronces
+varying vec2 ray; // part de rayon d'aile (0 ou 1), place de la racine (0) au bout (1)
 
 // Un détail s'efface quand sa cellule passe de deux pixels à un seul.
 float cell_fade(float px, float size) {
@@ -187,6 +192,8 @@ void vertex() {
 		VERTEX += NORMAL * gulp.w * bulge;
 	}
 	depth_under = water_y - (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+	vec4 spoke = ray_at[own];
+	ray = spoke.w > 0.0 ? vec2(1.0, clamp(distance(CUSTOM0.xyz, spoke.xyz) / spoke.w, 0.0, 1.0)) : vec2(0.0);
 }
 
 void fragment() {
@@ -299,6 +306,22 @@ void fragment() {
 	col = mix(col, color_belly * (1.0 + slow.x * mottle * 0.6), belly * mix(1.0, 0.55, mark * mark_amount));
 	float spot = smoothstep(0.30, 0.42, mid.x) * freckles;
 	col = mix(col, color_edge, spot * (0.4 + 0.6 * belly));
+	if (flush_zone > 0.0) {
+		// Gorge et bande au bas des flancs, au bord bruité ; dos plus dense, bouts sombres.
+		float level = dor + broad.x * 0.12 + mid.x * 0.07;
+		float flank = exp(-pow((level - belly_level - 0.13) / 0.15, 2.0)) * smoothstep(-0.35, 0.25, broad.x + mid.x);
+		float throat = 0.0;
+		if (mouth.z > 0.0) {
+			throat = smoothstep(mouth.x - mouth.z * 3.2, mouth.x - mouth.z * 1.7, rest.z + mid.x * mouth.z * 0.4)
+					* (1.0 - smoothstep(0.32, 0.62, level));
+		}
+		float vivid = clamp(max(flank * 0.85, throat), 0.0, 1.0) * flush_zone;
+		col = mix(col, color_flush * (1.0 + slow.x * 0.35), vivid * (1.0 - mark * mark_amount * 0.45));
+		float back = smoothstep(0.62, 0.92, level) * flush_zone;
+		col *= mix(vec3(1.0), col / max(max(col.r, max(col.g, col.b)), 1e-4) * 0.45 + 0.55, back * 0.6);
+		float tips = smoothstep(0.55, 0.9, thin + mid.x * 0.15) * (1.0 - throat) * flush_zone;
+		col = mix(col, color_edge, tips * 0.45);
+	}
 	col *= 1.0 + (rnd.z - 0.5) * 0.30 * fade + micro_tone * 0.22;
 	col *= mix(vec3(1.0), vec3(1.10, 1.02, 0.92), wart_top * 0.8);
 
@@ -465,8 +488,8 @@ void fragment() {
 	}
 	crease = clamp(crease, 0.0, 1.0);
 	float hollow = clamp((0.5 - curve) * 1.6, 0.0, 1.0);
-	vec3 deep = col * mix(vec3(0.30), blood * 0.55, 0.25 * scatter);
-	col = mix(col, deep, crease * 0.72);
+	vec3 deep = col * mix(vec3(0.38), blood * 0.55, 0.25 * scatter);
+	col = mix(col, deep, crease * 0.66);
 	col = mix(col, color_edge * 0.35, shade * 0.92);
 	col = mix(col, blood * 0.07, gullet * 0.85);
 
@@ -480,6 +503,15 @@ void fragment() {
 		dirt = max(dirt, mud * step(0.001, mud_height) * (0.80 + 0.35 * mid.x) * (1.0 - 0.35 * crease));
 		dirt = clamp(dirt, 0.0, 0.95) * (1.0 - lip_wet);
 		col = mix(col, dust_color * (1.0 + slow.x * 0.5 + micro_tone * 0.3) * (1.0 - crease * 0.35), dirt);
+	}
+
+	// Un rayon d'aile est un tube très fin : le motif du corps s'y répéterait en pointillé. Il
+	// s'efface sur le premier tiers, puis le rayon reste uni, à peine plus clair vers le bout.
+	float plain = ray.x * smoothstep(0.02, 0.33, ray.y / max(ray.x, 1e-3));
+	if (plain > 0.0) {
+		col = mix(col, color_base * mix(0.62, 0.85, ray.y / max(ray.x, 1e-3)), plain);
+		grad *= 1.0 - 0.85 * plain;
+		lamp *= 1.0 - plain;
 	}
 
 	// Eau : film continu, plus épais dans les creux, et gouttes.
@@ -542,8 +574,8 @@ void fragment() {
 	col *= mix(1.0, 0.8, bead);
 	// Trempée, la peau fonce franchement et sa couleur se sature.
 	float grey = dot(col, vec3(0.25, 0.65, 0.10));
-	col = mix(col, max(mix(vec3(grey), col, 1.6), vec3(0.0)) * 0.2, soaked);
-	rough = mix(rough, mix(0.34, 0.20, pool) + 0.04 * abs(mid.x), soaked * (1.0 - crust));
+	col = mix(col, max(mix(vec3(grey), col, 1.35), vec3(0.0)) * 0.36, soaked);
+	rough = mix(rough, mix(0.30, 0.15, pool) + 0.04 * abs(mid.x), soaked * (1.0 - crust));
 	rough = mix(rough, 0.08, run);
 	// Sous l'eau, l'absorption écrase tout : on relève la peau sans la faire luire.
 	col = mix(col, col * 1.35 + vec3(0.003, 0.006, 0.006), under);
@@ -566,6 +598,13 @@ void fragment() {
 		float crown = pow(clamp(wn.y, 0.0, 1.0), 6.0) * pool * soaked * 0.025;
 		mirror = vec3(0.50, 0.60, 0.74) * (sky * fresnel * 0.55 + crown) * water_on * (1.0 - 0.95 * night);
 	}
+	if (water_on > 0.0) {
+		// Le mouillé brille : une lueur douce là où l'eau renvoie le haut du ciel, jamais une plaque.
+		vec3 gn = normalize(mat3(INV_VIEW_MATRIX) * n);
+		float up = reflect(-normalize(mat3(INV_VIEW_MATRIX) * VIEW), gn).y;
+		mirror += vec3(0.80, 0.88, 1.0) * smoothstep(0.62, 1.0, up) * mix(0.55, 1.0, pool)
+				* water_on * 0.09 * (1.0 - 0.95 * night);
+	}
 	float rim = pow(1.0 - clamp(dot(n, VIEW), 0.0, 1.0), 3.0);
 	EMISSION = glow_color * lamp + vec3(0.55, 0.85, 0.30) * spore + mirror
 			+ (col * 0.22 + vec3(0.025, 0.085, 0.085) * rim) * under * (1.0 - 0.85 * night);
@@ -573,9 +612,9 @@ void fragment() {
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
 	SPECULAR = mix(0.42, 0.55 - 0.15 * soaked + 0.2 * soaked * pool, film) * (1.0 - crease * 0.6) * (1.0 - shade * 0.7);
 	// Le vernis suit la forme lisse du corps : trempé, il donne le grand reflet du soleil.
-	CLEARCOAT = film * mix(0.7, 0.06 + 0.3 * pool, soaked);
-	CLEARCOAT_ROUGHNESS = mix(0.12, 0.26, soaked);
-	AO = (1.0 - crease * 0.55) * (1.0 - hollow * 0.45) * (1.0 - shade * 0.7);
+	CLEARCOAT = film * mix(0.7, 0.15 + 0.55 * pool, soaked);
+	CLEARCOAT_ROUGHNESS = mix(0.12, 0.18, soaked);
+	AO = (1.0 - crease * 0.45) * (1.0 - hollow * 0.35) * (1.0 - shade * 0.7);
 	AO_LIGHT_AFFECT = 0.45;
 	SSS_STRENGTH = scatter * (0.45 + 0.55 * thin) * (1.0 - dirt);
 	BACKLIGHT = blood * (col + 0.06) * translucency * thin * thin * (1.0 - dirt) * 0.7;

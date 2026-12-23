@@ -103,7 +103,14 @@ func _color(paint: ShaderMaterial, look: Dictionary) -> void:
 	paint.set_shader_parameter("root_color", coat.get("color_base", Color(0.1, 0.09, 0.08)))
 	paint.set_shader_parameter("edge_color", coat.get("color_belly", Color(0.5, 0.35, 0.3)))
 	paint.set_shader_parameter("mark_color", coat.get("color_mark", Color(0.05, 0.04, 0.05)))
+	# La peau voisine de l'attache : la voile en part.
+	paint.set_shader_parameter("hide_color", coat.get("color_base", Color(0.1, 0.08, 0.06)))
 	var own: Dictionary = look.get("veil", {})
+	# La toile suit la peau (robe choisie, ou voile sans couleurs à soi) : le shader l'y ramène.
+	# Une lignée aux couleurs propres les garde.
+	var base: Color = coat.get("color_base", Color(0.1, 0.08, 0.06))
+	var root: Color = own.get("root_color", base.darkened(0.2))
+	paint.set_shader_parameter("hide_pull", 1.0 if root.is_equal_approx(base.darkened(0.2)) else 0.0)
 	for key: String in own:
 		paint.set_shader_parameter(key, own[key])
 

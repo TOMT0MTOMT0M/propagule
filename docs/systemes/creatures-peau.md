@@ -42,11 +42,44 @@ La géométrie de la peau, le motif et les creux sont calculés en Rust (`creatu
 Aucun script commité n'appelle ces deux fonctions : la rive passe par sa météo, que le corps trouve seul.
 
 - `soak` monte vite dans l'eau, lentement sous la pluie, redescend ensuite. Le dos et ce qui regarde le ciel sèchent d'abord, le ventre, les plis et les creux en dernier.
-- Peau trempée (`skin.gdshader`) : couleur × 0,2 et saturée à 1,6, rugosité 0,20 à 0,34, grain noyé, filets qui ruissellent sur les flancs, reflet du ciel et vernis sur le dessus.
-- Duvet, crins et appendices : collés en mèches (`CUSTOM1` / `CUSTOM0`), raccourcis de 20 % environ, couchés, sombres. Paupières : couleur × 0,3.
-- Ailes (`wing.gdshader`) : couleur × 0,40 et saturée à 1,5, de l'attache (sèche d'abord) au bord libre ; `ROUGHNESS` 0,42, `SPECULAR` 0,06, lumière traversante × 0,3 ; reflet du soleil resserré (exposant 120, force 0,012). Un reflet large blanchissait la toile.
+- Peau trempée (`skin.gdshader`) : couleur × 0,36 et saturée à 1,35, vernis 0,15 à 0,70 par nappes, grain noyé, filets qui ruissellent sur les flancs ; ce qui regarde le ciel prend une lueur douce, éteinte la nuit.
+- Duvet, crins et appendices : collés en mèches (`CUSTOM1` / `CUSTOM0`), raccourcis de 20 % environ, couchés, sombres. Paupières : couleur × 0,45 ; duvet : × 0,55.
+- Ailes (`wing.gdshader`) : couleur × 0,45, saturation 0,9, de l'attache (sèche d'abord) au bord libre ; `ROUGHNESS` 0,34, `SPECULAR` 0,18, reflet du soleil resserré. Un reflet large blanchissait la toile.
 - La buée part en une bouffée par expiration (deux émetteurs en alternance, 12 particules, 1,3 s), restée dans l'air derrière le corps ; taille `hip_height` × 0,28, opacité 0,5 à 0,65, à moins de 15 m, hors de l'eau.
 - La nuit est lue sur la luminosité du ciel.
+
+## Couleurs
+
+- Zones vives (`color_flush`, `flush_zone`, nuls par défaut) : gorge et bas des flancs prennent `color_flush`, le dos se densifie, les tissus fins foncent. Bords bruités.
+- `flush_for` (préréglage) : le fond auquel la zone vive est liée. Une robe d'éditeur qui change le fond l'éteint (`living_skin.gd`).
+- Faune (`Looks.dyed`) : saturation et clarté du tirage relevées (`_vivid`), saturation plafonnée à 0,62 sur les teintes chaudes et 0,52 sur les bleus (ni rouge orangé de danger, ni jaune d'objectif) ; les teintes froides sont éclairées plutôt que saturées, car la saturation seule les noircit.
+- Iris plafonné à 0,62.
+- Rayons et longerons d'aile (`ray_at`, rempli dans `LivingSkin.dress`) : le motif du corps s'efface sur le premier tiers depuis la racine, puis le tube reste uni (il faisait un pointillé).
+
+## La voilure
+
+`wing.gdshader` (ailes en étoffe), `veil.gdshader` (nageoires, palmures), motifs et couleur partagés dans `wing_coat.gdshaderinc`.
+
+- **Motif** (`motif`, envoyé par `trame_robe.gd`) : 0 hérité (bandes), 1 uni, 2 ronds (maille 34 cm), 3 bandes en travers des rayons (28 cm), 4 filet sombre (maille 19 cm), 5 points (6,5 cm). Trois tons (demi-ton, marque, liseré) aux bords déchirés par le bruit des veines ; serré près du corps, plus ouvert vers le bout ; les rayons et les veines le coupent et le décalent. Sous quelques pixels, il devient sa teinte moyenne.
+- **Raccord et fond** (`hide_pull`, robe choisie ou voile sans couleurs à soi) : le fond est ramené à 80 % vers la couleur de la peau, sa luminance linéaire bornée aux trois quarts de celle de la peau (0,30 en Sable), racine assombrie, bord externe sombre et déchiré (5 à 12 % de l'aile). La toile part de la peau sur une lisière bruitée.
+- **Matière** : veines marquées et densité inégale ; la lumière traversante est saturée et arrêtée par les marques et le bord.
+- **Ocelles** : un ou deux par aile (rang du panneau), de tailles inégales, halo dans le ton de la toile ; moitié moins forts sous un motif choisi.
+- **Repliée** : plis à 0,4 de leur profondeur ; motif agrandi (bandes larges, ronds rares) et ni coupé ni décalé par les rayons.
+
+## Bancs de la peau et des ailes
+
+Fenêtre 1080p, avec le jeton des fenêtres.
+
+- `godot/locomotion/skin_shot.tscn -- --out=<dossier> [--site= --hour= --weather= --quality= --only=heir,robe,runner,plunger]` : joueur hérité, joueur « Roux + Taches », Coureuse, Aplomb posé ; 3 m, 15 m, 3 m trempé, et les paires avec et sans corps qui donnent le masque de mesure. L'Affût n'y est pas : sa pose part à 8 m du point posé (cause non établie).
+- `godot/locomotion/wing_shot.tscn` (`--fixed-fps 60 -- --shots=<dossier> [--tint=1..6] [--cost]`).
+
+## Limites de la peau et des ailes
+
+- À 15 m, aile repliée, on ne distingue pas les motifs ; les mouchetures n'y sont qu'une teinte.
+- Ailes ambre en plein soleil, rayons raides ; dos encore ternes (joueur hérité, Roux) ; brillance mouillée faible ; l'Aplomb fait un peu céramique peinte.
+- Peau sans coutures d'UV (tout est calculé sur la pose de repos) ; un saut possible du grain d'un os au suivant aux articulations n'a pas été examiné.
+- Coût : peau 14,4 à 14,6 ms par image avant comme après ; ailes non mesurées. À confirmer au calme.
+- Non regardés dans l'état final : contre-jour, ailes mouillées en Roux, vue de l'éditeur, le jeu lui-même.
 
 ## Crête, duvet, chairs
 

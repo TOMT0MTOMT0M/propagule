@@ -194,7 +194,7 @@ void fragment() {
 		float open_ring = (1.0 - smoothstep(0.05, 0.3, d_lid)) * (1.0 - lid);
 		col *= 1.0 - 0.4 * open_ring;
 		float wet = smoothstep(-0.02, 0.12, soak - coat_here.y * 0.9) * smoothstep(0.02, 0.12, soak);
-		col *= mix(1.0, 0.3, wet);
+		col *= mix(1.0, 0.45, wet);
 		ALBEDO = mix(clamp(col, vec3(0.004), vec3(0.9)), vec3(0.008, 0.005, 0.004), edge);
 		NORMAL = bump(VERTEX, normalize(NORMAL), rest, grad, unit_scale);
 		float rough = dry_roughness + micro_tone * 0.10 + slow.x * 0.12 + crease * 0.12;
@@ -230,7 +230,7 @@ void fragment() {
 		col = mix(col, iris_inner * 1.35, exp(-pow((d - 0.42 - fibre * 0.12) * 9.0, 2.0)) * 0.7);
 		col *= 1.0 - 0.7 * smoothstep(0.16, 0.34, speck) * smoothstep(0.25, 0.5, d);
 		col = mix(col, iris_inner * 1.4, exp(-pow((e - 1.2) * 5.0, 2.0)) * 0.45);
-		col = min(col, vec3(0.45));
+		col = min(col, vec3(0.62));
 		col = mix(col, min(sclera, vec3(0.05)) * (1.0 + speck), smoothstep(0.93, 1.03, d));
 		col *= 1.0 - 0.8 * exp(-pow((d - 0.98) * 8.0, 2.0));
 		float hole = smoothstep(0.88, 1.04, e);

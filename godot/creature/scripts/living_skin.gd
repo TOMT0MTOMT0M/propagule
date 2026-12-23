@@ -77,6 +77,7 @@ func dress(
 	_bind(self, binds, skeleton)
 	if plan != null:
 		_material.set_shader_parameter("joint_reach", plan.hip_height * 0.19)
+		_material.set_shader_parameter("ray_at", _ray_bones(plan))
 		_puff_size = plan.hip_height * 0.28
 	_organs = Organs.new()
 	skeleton.add_child(_organs)
@@ -88,6 +89,10 @@ func dress(
 	for key: String in look["skin"]:
 		_material.set_shader_parameter(key, look["skin"][key])
 	_material.set_shader_parameter("mouth", data["mouth"])
+	# La zone vive va avec le fond du préréglage : une robe d'éditeur qui le change l'éteint.
+	var hue: Dictionary = look["skin"]
+	if hue.has("flush_for") and not (hue["color_base"] as Color).is_equal_approx(hue["flush_for"]):
+		_material.set_shader_parameter("flush_zone", 0.0)
 	# Pas de narines sauf si l'apparence les demande.
 	var nostril: Vector4 = data["nostril"]
 	var painted := nostril if look.get("nostrils", false) else Vector4.ZERO
@@ -252,6 +257,24 @@ func girth(plan: RefCounted, thick: PackedFloat32Array, taper: PackedFloat32Arra
 		_girth[2 + k] = thick[plan.neck[plan.neck.size() - 1 - k]]
 	var chest: int = plan.trunk[-1]
 	_girth[-1] = thick[chest] + taper[chest]
+
+
+## Pour chaque os d'un longeron ou d'un rayon d'aile : la racine de sa chaîne et sa longueur.
+static func _ray_bones(plan: RefCounted) -> PackedVector4Array:
+	var out := PackedVector4Array()
+	out.resize(80)
+	for wing: RefCounted in plan.wings:
+		for chain: PackedInt32Array in [wing.spar] + wing.rays:
+			if chain.is_empty():
+				continue
+			var root: Vector3 = plan.bones[chain[0]].head
+			var length := 0.0
+			for b in chain:
+				length += plan.bones[b].length()
+			for b in chain:
+				if b < 80:
+					out[b] = Vector4(root.x, root.y, root.z, maxf(length, 0.001))
+	return out
 
 
 ## L'os de l'axe le plus proche du museau : le pont ne dit pas quel os porte la bouche.

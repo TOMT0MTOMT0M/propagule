@@ -27,6 +27,18 @@ Historique : [archives/dir-creatures-2212.md](archives/dir-creatures-2212.md).
 | Pose libre des yeux et de la bouche, D6 (décision 101) | `bec0e20` | tests `creature_core`, `creature_mesh`, `core_sim`, `godot_bridge`, clippy ; `HEADLESS-CHECK: PASS` avec une DLL d'essai ; grille regardée sur quatre familles (`lot-pose/grille-tout.png`) | **non branché** : `TrameSim.spots` demandé dans `pont.md`, visée chez `dir-jeu` ; environ 2 % des yeux posés de 2 à 24 cm trop loin quand une patte ou un pétale passe devant (`coat.rs`, `skin_along`), un œil de tronc encore tourné selon son attache (`placed_eyes`) : à corriger avant la visée ; quelques points isolés sur les pétales de la Dalle |
 | Choix de squelette et de chair, D1 (décision 96) | `bece3f5`, pont `30fa712` | tests Rust, 1 024 combinaisons valides par famille ; planches regardées | **non branché** : prix et boutons (`dir-jeu`) |
 
+### Textures de peau et d'ailes (23/12, passe close à 14 h)
+
+En jeu : couleurs franches et peau mouillée plus claire (`skin.gdshader`, `skin_presets.gd`), motifs d'aile irréguliers et accordés à la peau (`wing_coat.gdshaderinc`). Preuve : `SHORE-CHECK: PASS` sur l'état livré ; `juge`, 2e itération : peau acceptée avec réserve (6 partout), ailes acceptées avec réserve (ouverte 8, repliée 5, naturel 6, raccord 6, couleur 6). Les dernières teintes (faune froide, pattes du joueur hérité) ont été retouchées après le `juge` et regardées par la direction seule. Images : `out/essaim/dir-creatures/peau-1/planche-terne.png`, `coureuse.png`, `herite.png`, `peau-ailes/planche-ensemble.png`. Page : `docs/systemes/creatures-peau.md`.
+
+**Non fini :**
+
+- Terne : gain modeste. Saturation mesurée avant les dernières retouches : joueur hérité +8 %, « Roux » 0 %, Aplomb +20 %, pour +30 % visés. Le dos du joueur hérité et du « Roux » reste sombre, la brillance mouillée faible, l'Aplomb fait un peu céramique peinte.
+- Ailes : motif peu lisible repliée et à 15 m ; ambre en plein soleil, rayons raides ; ouverte à 15 m à l'ombre, celle du joueur hérité ressort moins qu'avant.
+- Raccords (lot 2) : rien de fait. Piste non vérifiée sur image : dans `skin.gdshader`, `knot` et `limb` changent d'un coup d'un os au suivant (`UV2.x`).
+- Variété dans une même espèce (lot 3) : rien de fait ; repris par la spec 018, lot E4.
+- Pas regardé dans l'état livré : contre-jour, ailes mouillées en « Roux », vue de l'éditeur, le jeu lui-même. Affût absent du banc. Coût : peau 14,4 à 14,6 ms par image avant comme après, ailes non mesurées ; à confirmer au calme.
+
 ### En cours (un arbre et un dossier par lot, `out/essaim/dir-creatures/`)
 
 | Lot | Dossier | Contenu |
@@ -49,9 +61,11 @@ Historique : [archives/dir-creatures-2212.md](archives/dir-creatures-2212.md).
 - Manger et boire : `out/essaim/dir-creatures/lot-repas/iter-2/repas.avi`, `planche-boire.png` ; `lot-repas/planche.png`, `echasses-boivent.png`, `dalle-prise.png`.
 - Tailles, pattes, muscles, corpulence : `out/essaim/dir-creatures/lot-d1d2/planche-d1-*.png` (quatre familles).
 
-### Pour reprendre (23/12, 8 h 35)
+### Pour reprendre (23/12, 14 h)
 
-- Rien en cours, aucun agent, rien de non commité. Premier lot : la course des échasses à deux pattes. Arbre d'essai prêt, avec son cache Godot : `out/essaim/dir-creatures/lot-appuis/tree` (à ramener sur HEAD) ; banc et mesures : `lot-appuis/banc/`, `rapport.md` ; films : `lot-appuis/film/iter-2-livre-*.avi`.
+- D'abord la spec 018 (`docs/specs/018-especes-du-monde.md`) : E1 (coût de 1, 5, 10, 20 corps, au calme avec `dir-technique`), E3, E4 ; E2 peut partir tout de suite. `dir-jeu` attend E4.
+- Ensuite, les lots de squelette ci-dessous et « Non fini » ci-dessus.
+- Squelette, premier lot : la course des échasses à deux pattes. Arbre d'essai prêt, avec son cache Godot : `out/essaim/dir-creatures/lot-appuis/tree` (à ramener sur HEAD) ; banc et mesures : `lot-appuis/banc/`, `rapport.md` ; films : `lot-appuis/film/iter-2-livre-*.avi`.
 - Un agent ne copie pas `godot/.godot` (refusé par une règle) : Godot refait le cache de l'arbre par `--headless --import`.
 - `dir-jeu` a quatre branchements de cette direction en attente : manger et boire, squelette affiché, queue, pose libre (après `TrameSim.spots`). Tant qu'ils manquent, rien de tout cela ne se voit en jeu.
 
@@ -68,10 +82,10 @@ Historique : [archives/dir-creatures-2212.md](archives/dir-creatures-2212.md).
 | De | Demande | État |
 |---|---|---|
 | `dir-jeu` (23/12) | `footfall` devrait donner la patte (un entier par patte), pour que `footstep(leg)` évite le même son deux fois | demandé |
-| `dir-jeu` (23/12) | Motif de robe sur les ailes : l'éditeur envoie déjà `motif`, mais `wing.gdshader` (après la ligne 117) et `veil.gdshader` ne le lisent pas ; seul « Uni » s'y voit. Images : `out/essaim/dir-jeu/editeur2/img/planche-motifs.png` | demandé |
+| `dir-jeu` (23/12) | Motif de robe sur les ailes : l'éditeur envoie déjà `motif`, mais `wing.gdshader` (après la ligne 117) et `veil.gdshader` ne le lisent pas ; seul « Uni » s'y voit. Images : `out/essaim/dir-jeu/editeur2/img/planche-motifs.png` | fait : les cinq motifs se lisent aile ouverte, peu repliée ; à revoir dans l'éditeur |
 | `dir-jeu` (23/12) | `Creature.setup` fige l'image 0,30 à 0,53 s quand une chair neuve est posée dans l'éditeur (peau déjà prête) : à étaler ou à passer hors du fil principal | demandé |
 | `dir-jeu` (23/12) | Os et robe vus par le `juge` (5 et 6 sur 10) : ailes repliées en faisceau d'aiguilles plus long que la queue, orbites en anneaux détachés du crâne, ni bassin ni omoplate lisibles ; pattes arrière vertes et épines roses quelle que soit la teinte ; « Uni » garde des rayures. Images : `out/essaim/dir-jeu/editeur2/img/` | demandé |
-| `dir-jeu` (23/12) | Pattes trempées presque noires : essayer `* 0.45` au lieu de `* 0.2` à `skin.gdshader:545` (non essayé) | proposé |
+| `dir-jeu` (23/12) | Pattes trempées presque noires : essayer `* 0.45` au lieu de `* 0.2` à `skin.gdshader:545` (non essayé) | fait : `* 0.36`, saturation 1,35 |
 | `dir-jeu` (23/12) | Première prise à 1,27 s de médiane, cible 1,2 : dans `feeding.gd`, `State.LOOK`, essayer `var wait := 0.15 + 0.3 * sqrt(_neck)` au lieu de `0.3 + …` (gain estimé 0,15 s, non essayé) | proposé |
 | `dir-jeu` (23/12) | Boire : la bouche ne lape jamais, quatre approches sur quatre rendent `miss` (corps hérité, bord à 0,55 à 0,95 m). Cause non cherchée, peut-être dans la visée de la rive. Relevé : `out/essaim/dir-jeu/repas2/water-after.log`, banc `water.gd` | à chercher par `dir-jeu` d'abord |
 | `dir-monde` (23/12) | Le bout lumineux de l'antenne bave dans les flous d'objectif (profondeur de champ, bougé). Cause probable, non essayée : le voile translucide (`veil.gdshader`) n'écrit pas la profondeur. Image : `out/essaim/dir-monde/objectif/lot2/juge/` (`antenne`) | mineur |

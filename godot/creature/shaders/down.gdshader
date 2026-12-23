@@ -54,7 +54,7 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = mix(root_color, tip_color, smoothstep(0.1, 0.9, up)) * (0.7 + 0.6 * shade)
-			* (1.0 - 0.7 * damp_here);
+			* (1.0 - 0.45 * damp_here);
 	ROUGHNESS = mix(0.72, 0.4, damp_here);
 	SPECULAR = 0.15 + 0.1 * damp_here;
 	BACKLIGHT = tip_color * 0.35 * (1.0 - 0.75 * damp_here);

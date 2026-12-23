@@ -25,3 +25,10 @@ But : régler le mouillé des créatures pour qu'il se lise à 6 m. Photos regar
 - Stylisé exprès : assombrissement plus fort que dans la réalité, pour la lecture à 6 m.
 
 Cuir nu (éléphant, hippopotame) : la recherche sur Commons n'a rien donné d'utilisable ; non observé sur photo.
+
+## Couleurs franches (23/12/2026, photos regardées sur Commons, aucune copiée)
+
+- [Agama mâle](https://commons.wikimedia.org/w/index.php?search=agama+male+orange+head+blue&title=Special:MediaSearch&type=image) : tête et gorge orange vif contre un corps bleu, patte arrière et queue franches ; deux teintes pleines, pas un fond gris.
+- [Lézard ocellé](https://commons.wikimedia.org/w/index.php?search=Timon+lepidus+male&title=Special:MediaSearch&type=image) et [Timon lepidus](https://en.wikipedia.org/wiki/Timon_lepidus) : gorge et ventre jaune-vert, taches bleues au bas des flancs, dos plus dense, bords bruités.
+- [Martin-pêcheur](https://commons.wikimedia.org/wiki/Category:Alcedo_atthis) (description) : dessus bleu, dessous orange.
+- Pour le jeu : la couleur vive va à la gorge et au bas des flancs, le dos se densifie, les bouts foncent. Une peau mouillée réelle garde environ la moitié de sa clarté ; la brillance fait le reste (le × 0,2 « stylisé exprès » est abandonné).
