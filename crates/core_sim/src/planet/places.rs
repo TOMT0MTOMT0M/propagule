@@ -1,6 +1,7 @@
 //! Correspondance entre le globe et le monde, dix lieux et passages entre les terres.
 
-use super::grid::{disc, CELL_MM, COLUMNS, DIAGONAL_MM, ROWS};
+use super::grid::{CELL_MM, COLUMNS, DIAGONAL_MM, ROWS};
+use super::shore::{fill_small_seas, islet, islet_edges};
 use super::{DEPTH_MM, WIDTH_MM};
 use crate::sites::SITE_KEYS;
 use crate::{Rng, Vec2};
@@ -182,38 +183,35 @@ pub fn on_passage(cell: usize) -> bool {
 
 /// Nage la plus longue entre deux îlots, de centre à centre : sous les 200 m de la règle 4.
 const GAP_MM: i32 = 190_000;
-/// Ce qu'un îlot de rayon 1, 2 ou 3 couvre à coup sûr devant son centre, même en diagonale.
-const FRONT_MM: [i32; 3] = [0, 0, DIAGONAL_MM];
 
-/// Relève des îlots le long des passages. Ne touche que des cases de mer.
-pub fn raise_passages(land: &mut [bool], rng: &mut Rng) {
+/// Relève des îlots le long des passages. `field` est le champ de la côte, positif à terre ; il ne
+/// peut que monter, à six cases du tracé au plus.
+pub fn raise_passages(field: &mut [i32], rng: &mut Rng) {
+    let rough = islet_edges(rng);
     for passage in PASSAGES {
         for leg in passage.windows(2) {
-            raise_leg(land, cell_of(leg[0].0, leg[0].1), leg[1], rng);
+            let from = cell_of(leg[0].0, leg[0].1);
+            raise_leg(field, &rough, from, leg[1], rng);
         }
     }
+    fill_small_seas(field, on_passage);
 }
 
-fn raise_leg(land: &mut [bool], from: usize, to: (i32, i32), rng: &mut Rng) {
+fn raise_leg(field: &mut [i32], rough: &[i32], from: usize, to: (i32, i32), rng: &mut Rng) {
     let target = cell_of(to.0, to.1);
-    let mut cell = from;
-    // Rayon de l'îlot suivant et longueur de nage depuis la dernière terre.
-    let (mut radius, mut swim) = (rng.range(1, 3), 0);
+    // Case du tracé et longueur de nage depuis la dernière terre.
+    let (mut cell, mut swim) = (from, 0);
     loop {
         let next = toward(cell, target);
         let diagonal = next % COLUMNS != cell % COLUMNS && next / COLUMNS != cell / COLUMNS;
         let step = if diagonal { DIAGONAL_MM } else { CELL_MM };
-        if land[cell] {
-            swim = 0;
-        } else if swim + step > GAP_MM + FRONT_MM[radius as usize - 1] || cell == target {
-            stamp(land, cell, radius, rng);
-            radius = rng.range(1, 3);
-            swim = 0;
+        if field[cell] <= 0 && (swim + step > GAP_MM || cell == target) {
+            islet(field, rough, cell, rng);
         }
         if cell == target {
             return;
         }
-        swim += step;
+        swim = if field[cell] > 0 { step } else { swim + step };
         cell = next;
     }
 }
@@ -238,24 +236,6 @@ fn toward(cell: usize, target: usize) -> usize {
     let column = (cell as i32 % COLUMNS as i32 + step_x).rem_euclid(COLUMNS as i32);
     let row = (cell / COLUMNS) as i32 + step_y;
     row as usize * COLUMNS + column as usize
-}
-
-/// Îlot allongé au hasard, au bord irrégulier. Le cœur, de rayon `radius − 1`, est toujours plein.
-fn stamp(land: &mut [bool], center: usize, radius: i32, rng: &mut Rng) {
-    let core = (radius - 1) * (radius - 1);
-    // Deux lobes décalés plutôt qu'un disque.
-    let lobes = [(); 2].map(|()| {
-        let (dx, dy) = (rng.range(-radius, radius), rng.range(-radius, radius));
-        (dx, dy, rng.range(1, radius))
-    });
-    for (cell, far) in disc(center, 2 * radius) {
-        let x = super::grid::column_gap(center % COLUMNS, cell % COLUMNS);
-        let y = (cell / COLUMNS) as i32 - (center / COLUMNS) as i32;
-        let in_lobe = lobes.iter().any(|&(dx, dy, reach)| {
-            (x - dx) * (x - dx) + (y - dy) * (y - dy) < reach * reach && rng.below(6) > 0
-        });
-        land[cell] |= far <= core || in_lobe;
-    }
 }
 
 /// Case d'un lieu, d'après son rang dans [`SITE_KEYS`].

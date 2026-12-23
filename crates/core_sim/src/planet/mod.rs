@@ -12,6 +12,7 @@ pub mod height;
 mod map;
 mod places;
 mod relief;
+mod shore;
 mod walk;
 mod water;
 
@@ -24,7 +25,7 @@ pub use walk::{Reach, EASY_CLIMB, HARD_CLIMB, LONGEST_SWIM_M};
 pub use water::Fields;
 
 /// Monte à chaque changement de la carte.
-pub const PLANET_VERSION: u32 = 1;
+pub const PLANET_VERSION: u32 = 2;
 /// Largeur est-ouest, en millimètres : l'est rejoint l'ouest.
 pub const WIDTH_MM: i32 = 64_512_000;
 /// Profondeur nord-sud, en millimètres : bornée.

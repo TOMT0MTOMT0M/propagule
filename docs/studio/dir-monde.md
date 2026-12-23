@@ -13,8 +13,8 @@ Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather
 **En cours : retouches du lot 1**, une étape = un commit, avant d'ouvrir le lot 3 (sol par biome). Consigne de l'agent (`sim-dev`, Opus) : `out/essaim/dir-monde/retouches/CONSIGNE.md` ; correctifs `etape-<n>.patch` et images au même endroit.
 
 1. **Fait** : seuils de la décision 116 dans la spec et les tests. Dix graines vertes, 80,5 à 81 % sous 20° (70 exigés), neuf liaisons sous 20°, détour de 7 % au plus. La carte n'a pas changé.
-2. **En cours** : côtes sans marches ni grille, bande de rivage en pente douce.
-3. Relief franc, drainage sans sillon de grille. Puis 3 bis, reliefs raides infranchissables (décision 117, règle 13 bis) : lire d'abord `docs/references/reliefs-raides.md`. **Chemin garanti, à durcir ici** : la pente du terrain lui-même sous 20°, pas celle du trajet, comme dans [pentes.md](../systemes/pentes.md). Aujourd'hui la graine 6 y échoue (`white_lagoon` à `two_water_lake`) : la carte devra adoucir un couloir.
+2. **Fait** : côtes (`planet/shore.rs`), carte et sol en version 2. Plage de 62 m de large et 3,7° en médiane entre −1 et +3 m (avant : 18 m et 12,5°), aucune flaque sur 13 carrés de la graine 1, plus de créneaux. Image : `retouches/images/etape-2_sol-avant-apres.png`. Barreau 1 PASS. **Pas vu dans le jeu.** Faible : plages partout, un peu uniformes tant qu'il n'y a pas de falaises ; petits îlots ronds ; bord de la banquise encore en marches de 48 m.
+3. **En cours** : relief franc, drainage sans sillon de grille. Puis 3 bis, reliefs raides infranchissables (décision 117, règle 13 bis) : lire d'abord `docs/references/reliefs-raides.md`. **Chemin garanti, à durcir ici** : la pente du terrain lui-même sous 20°, pas celle du trajet, comme dans [pentes.md](../systemes/pentes.md). Aujourd'hui la graine 6 y échoue (`white_lagoon` à `two_water_lake`) : la carte devra adoucir un couloir.
 4. Deux graines qu'on distingue au premier coup d'œil au sol, continents et massifs fixes.
 5. Largeur des biomes, 2 à 6 km, avec un test ; `red_pit` en maquis (`climate.rs`).
 

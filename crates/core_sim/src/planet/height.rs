@@ -26,7 +26,7 @@ use fixed::{cos, length, milli, mul, ramp, sin, ONE, SHIFT};
 use noise::{draw, salt, Directions, Memo, Octave, Wave};
 
 /// Monte à chaque changement du détail : l'empreinte figée des tests change avec elle.
-pub const HEIGHT_VERSION: u32 = 1;
+pub const HEIGHT_VERSION: u32 = 2;
 
 /// Les grandes formes : altitude lisse, en millimètres, à moins d'un mètre près entre deux points
 /// distants de `LATTICE_MM`. Le jeu lit la carte du monde (spec 017) ; [`DraftRelief`], calculé
@@ -67,6 +67,19 @@ const CRAGS: [((i64, i64), i64, i64); 3] = [
     ((5, 12), 56_000, 800),
     ((8, 15), 28_000, 260),
 ];
+/// Découpe fine du rivage : la carte y est lue un peu à côté, donc la côte ondule sans qu'aucune
+/// flaque ni aucun îlot n'apparaisse. Même forme que `SWELLS`. La même pour toutes les graines.
+const INLETS: [((i64, i64), i64, i64); 3] = [
+    ((3, 4), 672_000, 40_000),
+    ((8, 15), 768_000, 11_000),
+    ((12, 5), 288_000, 4_000),
+];
+/// Altitude ou profondeur (mm) où cette découpe commence à s'effacer, puis disparaît.
+const INLETS_FADE: (i32, i32) = (4_000, 40_000);
+/// Le détail s'éteint vers le niveau 0 sur cette hauteur (mm) : le rivage reste d'un seul tenant.
+const SHORE_CALM: i64 = 9_000;
+/// Les ravines, plus profondes, s'effacent sur cette hauteur (mm) en arrivant à la plage.
+const GULLY_CALM: i64 = 30_000;
 /// Cases des quatre octaves de ravines, en millimètres.
 const GULLIES: [i64; 4] = [48_000, 24_000, 12_000, 6_000];
 /// Largeur d'une ravine et profondeur de son axe, en millièmes de la case puis de la largeur.
@@ -157,6 +170,10 @@ pub struct Ground<R> {
     grains: [Octave; 4],
     crags: [Octave; 3],
     gullies: [Gully; 4],
+    /// Écart vers l'est, puis vers le sud.
+    inlets: [[Octave; 3]; 2],
+    /// Côtes découpées et longues plages.
+    rugged: Octave,
     tones: tile::Tones,
 }
 
@@ -233,8 +250,43 @@ impl<R: Relief> Ground<R> {
             grains: std::array::from_fn(|k| octaves(120, k, GRAINS[k])),
             crags: std::array::from_fn(|k| octaves(130, k, CRAGS[k])),
             gullies: std::array::from_fn(|k| Gully::new(salt(seed, 140 + k as u64), GULLIES[k])),
+            rugged: Octave::new(salt(0, 160), (4, 3), 4_032_000, 1),
+            inlets: std::array::from_fn(|axis| {
+                std::array::from_fn(|k| {
+                    let (turn, cell, amplitude) = INLETS[k];
+                    let salt = salt(0, 150 + (axis * 3 + k) as u64);
+                    Octave::new(salt, turn, cell, amplitude)
+                })
+            }),
             tones: tile::Tones::new(seed),
         }
+    }
+
+    /// Altitude des grandes formes, en millimètres, rivage découpé.
+    fn wide_mm(&self, memos: &mut [[Memo; 3]; 2], x: i32, y: i32) -> i32 {
+        let plain = self.relief.altitude_mm(Vec2 { x, y });
+        let (near, far) = INLETS_FADE;
+        if plain.abs() >= far {
+            return plain;
+        }
+        let rugged = self
+            .rugged
+            .at(&self.directions, &mut Memo::default(), x.into(), y.into());
+        let part = mul(
+            ONE - ramp(near.into(), far.into(), plain.abs().into()),
+            milli(450) + mul(milli(550), ramp(milli(-350), milli(250), rugged.value)),
+        );
+        let mut to = [i64::from(x), i64::from(y)];
+        for ((shift, octaves), memos) in to.iter_mut().zip(&self.inlets).zip(memos) {
+            for ((octave, memo), (_, _, reach)) in octaves.iter().zip(memos).zip(INLETS) {
+                let wave = octave.at(&self.directions, memo, x.into(), y.into());
+                *shift += (mul(wave.value, part) * reach) >> SHIFT;
+            }
+        }
+        self.relief.altitude_mm(Vec2 {
+            x: to[0].rem_euclid(i64::from(WIDTH_MM)) as i32,
+            y: clamp_y(to[1]) as i32,
+        })
     }
 
     /// Hauteur du sol en millimètres, 0 au niveau de la mer. `x` peut dépasser un tour ; au-delà
@@ -290,11 +342,12 @@ impl<'a, R: Relief> Probe<'a, R> {
         let wide = (to.0.div_euclid(LATTICE_MM) + 3 - corner.0) as usize;
         let tall = (clamp_y(to.1).div_euclid(LATTICE_MM) + 3 - corner.1) as usize;
         let mut nodes = Vec::with_capacity(wide * tall);
+        let mut memos = Default::default();
         for j in 0..tall as i64 {
             let y = clamp_y((corner.1 + j) * LATTICE_MM) as i32;
             for i in 0..wide as i64 {
                 let x = ((corner.0 + i) * LATTICE_MM).rem_euclid(i64::from(WIDTH_MM)) as i32;
-                nodes.push(i64::from(ground.relief.altitude_mm(Vec2 { x, y })) << 12);
+                nodes.push(i64::from(ground.wide_mm(&mut memos, x, y)) << 12);
             }
         }
         Self {
@@ -339,6 +392,7 @@ impl<'a, R: Relief> Probe<'a, R> {
         let y = clamp_y(y);
         let ground = self.ground;
         let (mut height, mut slope) = self.base(x, y);
+        let wide = height;
         let x = x.rem_euclid(i64::from(WIDTH_MM));
         let mut lift = |wave: Wave, amplitude: i64, part: i64, slope: &mut (i64, i64)| {
             height += (mul(wave.value, part) * amplitude) >> (SHIFT - FINE);
@@ -369,6 +423,7 @@ impl<'a, R: Relief> Probe<'a, R> {
                 .wear
                 .at(&ground.directions, &mut self.memos.wear, x, y);
             let wear = milli(250) + mul(ramp(milli(-450), milli(350), wear.value), milli(750));
+            let wear = mul(wear, ramp(0, GULLY_CALM << FINE, wide.abs()));
             for gully in &ground.gullies {
                 if steep <= milli(100) {
                     break;
@@ -404,6 +459,10 @@ impl<'a, R: Relief> Probe<'a, R> {
                 let fold = length(wave.value, milli(120)) - milli(380);
                 height += (mul(fold, bare) * CRAGS[k].2) >> (SHIFT - FINE);
             }
+        }
+        let shore = ramp(0, SHORE_CALM << FINE, wide.abs());
+        if shore < ONE {
+            height = wide + mul(height - wide, shore);
         }
         Spot { height, gully: bed }
     }

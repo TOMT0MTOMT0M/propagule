@@ -5,6 +5,7 @@ use super::flow::{flood, Flow};
 use super::grid::{around, disc, distance_to, layered, CELLS, COLUMNS, INNER, ROWS};
 use super::places::birth_cells;
 use super::relief::{Continents, Relief};
+use super::shore::lowest_mm;
 use crate::Rng;
 
 /// Essais de lacs, et écart entre deux centres en cases.
@@ -84,18 +85,17 @@ fn dig(relief: &mut Relief, world: &Continents, shape: &[i32], center: usize, ra
         .filter(|&(cell, far)| inside(cell, far) && world.land[cell])
         .collect();
     let within = |cell: usize| basin.iter().any(|&(other, _)| other == cell);
-    let rim = basin
-        .iter()
-        .flat_map(|&(cell, _)| around(cell))
-        .filter(|&n| !within(n))
-        .map(|n| relief.height[n])
-        .min()
-        .unwrap_or(0)
-        .max(2_000);
+    let edge = || {
+        let sides = basin.iter().flat_map(|&(cell, _)| around(cell));
+        sides.filter(|&n| !within(n)).map(|n| relief.height[n])
+    };
+    let rim = edge().min().unwrap_or(0).max(2_000);
+    // Au pied d'une rive haute, la surface lissée passe sous les cases du fond.
+    let bottom = 500 + edge().max().unwrap_or(0) / 8;
     let depth = 3_000 + radius * 2_200;
     for &(cell, far) in &basin {
         let hollow = depth - depth * (far * 3 / 4) / (radius * radius);
-        relief.height[cell] = relief.height[cell].min((rim - hollow.max(1_200)).max(500));
+        relief.height[cell] = relief.height[cell].min((rim - hollow.max(1_200)).max(bottom));
     }
 }
 
@@ -128,7 +128,8 @@ pub fn settle_waters(relief: &mut Relief, world: &Continents, runoff: &[i32]) ->
         }
         let floor = surface(&relief.height, flow.receiver[cell] as usize) + 1;
         let bed = 600 + (discharge[cell].isqrt() * 22).min(5_000);
-        relief.height[cell] = (relief.height[cell] - bed).max(floor);
+        let least = floor.max(lowest_mm(world.reach[cell]).min(relief.height[cell]));
+        relief.height[cell] = (relief.height[cell] - bed).max(least);
     }
     Waters {
         flow,

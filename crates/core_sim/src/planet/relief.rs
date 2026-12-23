@@ -7,10 +7,11 @@
 
 use super::flow::flood;
 use super::grid::{
-    around, blur, curve, disc, distance_to, layered, limit_slopes, lower_envelope, noise, step_mm,
-    CELLS, CELL_MM, COLUMNS, INNER, ROWS,
+    around, blur, curve, disc, layered, limit_slopes, lower_envelope, noise, step_mm, CELLS,
+    CELL_MM, COLUMNS, INNER, ROWS,
 };
 use super::places::{birth_cells, cell_of, raise_passages, row_latitude};
+use super::shore::{distance_mm, lay_shore, lowest_mm, outline};
 use crate::Rng;
 
 /// Relief réel réduit, voir `godot/globe/tools/export_relief.gd`.
@@ -61,6 +62,8 @@ const STREAM_POWER: i64 = 240;
 /// Continents et mers, avant toute hauteur jouable.
 pub struct Continents {
     pub land: Vec<bool>,
+    /// Distance à la côte en millimètres, positive à terre, négative en mer.
+    pub reach: Vec<i32>,
     /// Altitude réelle en mètres au-dessus de la mer nouvelle.
     pub real: Vec<i32>,
 }
@@ -92,14 +95,12 @@ pub fn continents(rng: &mut Rng) -> Continents {
     }
     let ((lon, lat), shore) = INNER_SEA;
     drown(&mut land, cell_of(lon, lat), |cell| real[cell] < shore);
-    for center in birth_cells() {
-        for (cell, _) in disc(center, 4) {
-            land[cell] = true;
-        }
-    }
-    raise_passages(&mut land, rng);
+    let mut field = outline(&real, &land);
+    raise_passages(&mut field, rng);
+    let land: Vec<bool> = field.iter().map(|&value| value > 0).collect();
     debug_assert!(super::flow::borders_are_sea(&land));
-    Continents { land, real }
+    let reach = distance_mm(&field);
+    Continents { land, reach, real }
 }
 
 /// Met en mer toutes les cases basses reliées à `seed`.
@@ -146,8 +147,7 @@ pub struct Relief {
 /// Relief érodé. `runoff` : part de pluie qui ruisselle sur chaque case, de 1 à 100.
 pub fn sculpt(world: &Continents, runoff: &[i32], rng: &mut Rng) -> Relief {
     let land = &world.land;
-    let coast = distance_to(|cell| !land[cell]);
-    let target = wanted_height(world, &coast, rng);
+    let target = wanted_height(world, rng);
     let talus = rock(&target, rng);
     let mut height: Vec<i32> = target
         .iter()
@@ -165,8 +165,13 @@ pub fn sculpt(world: &Continents, runoff: &[i32], rng: &mut Rng) -> Relief {
     level_places(&mut height, world);
     let scree = settle(&mut height, land, &talus);
     round_off(&mut height, land);
+    lay_shore(&mut height, &world.reach, &open_sea(world));
     breach(&mut height, land);
-    sink_sea_floor(&mut height, world);
+    for (height, &reach) in height.iter_mut().zip(&world.reach) {
+        if reach > 0 {
+            *height = (*height).max(lowest_mm(reach)).max(20);
+        }
+    }
     Relief { height, scree }
 }
 
@@ -193,7 +198,7 @@ fn level_places(height: &mut [i32], world: &Continents) {
 }
 
 /// Hauteur vers laquelle le sol est poussé : massifs du globe, collines et rides de la graine.
-fn wanted_height(world: &Continents, coast: &[i32], rng: &mut Rng) -> Vec<i32> {
+fn wanted_height(world: &Continents, rng: &mut Rng) -> Vec<i32> {
     let mut massif: Vec<i32> = world.real.iter().map(|&m| m.max(0)).collect();
     blur(&mut massif, 2);
     let mut broad: Vec<i32> = massif.iter().map(|&m| curve(HEIGHTS, m) * 1000).collect();
@@ -233,7 +238,7 @@ fn wanted_height(world: &Continents, coast: &[i32], rng: &mut Rng) -> Vec<i32> {
             // Rivage : les rides s'abaissent vers la mer, vite au droit des caps, lentement
             // derrière les plages.
             let reach = 250 + 900 * (shore[cell] + 2_048).clamp(0, 4_096) / 4_096;
-            let near = coast[cell].min(reach);
+            let near = (world.reach[cell] / (CELL_MM / 100)).min(reach);
             let fade = near * (2 * reach - near) / (reach * reach / 1024);
             1_500 + (i64::from(shape.max(0)) * i64::from(fade) / 1024) as i32
         })
@@ -326,21 +331,15 @@ fn breach(height: &mut [i32], land: &[bool]) {
     }
 }
 
-/// Fond marin : pente douce depuis la côte, puis la profondeur réelle condensée.
-fn sink_sea_floor(height: &mut [i32], world: &Continents) {
-    let shore = distance_to(|cell| world.land[cell]);
+/// Profondeur du large, en millimètres : la profondeur réelle condensée.
+fn open_sea(world: &Continents) -> Vec<i32> {
     let mut deep: Vec<i32> = world
         .real
         .iter()
         .map(|&m| curve(DEPTHS, (-m).max(0)) * 1000)
         .collect();
     blur(&mut deep, 2);
-    for cell in 0..CELLS {
-        if !world.land[cell] {
-            let slope = 1_000 + shore[cell] * 45;
-            height[cell] = -deep[cell].min(slope).max(1_500);
-        }
-    }
+    deep
 }
 
 #[cfg(test)]
