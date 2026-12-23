@@ -8,7 +8,7 @@ Ce que le joueur voit entre les touffes d'herbe : galets, brindilles, feuilles m
 |---|---|
 | `undergrowth.gd` | Le semis : familles, densités, portées, carte des feuillages, bois mort, mousse au pied des souches, plantes comestibles |
 | `litter_forms.gd` | Les maillages : galets, brindilles, feuilles, coussins de mousse |
-| `shaders/prop.gdshader` | Leur matériau, et la règle qui décide où chaque exemplaire paraît |
+| `shaders/prop_body.gdshaderinc` | Leur matériau, et la règle qui décide où chaque exemplaire paraît ; trois variantes : `prop` (immobile), `prop_leaf` (feuilles trouées), `prop_live` (insectes, plantes qui balancent). Pourquoi : [passes-et-ordre-de-dessin.md](passes-et-ordre-de-dessin.md) |
 | `glsl_textures.gd` | La texture calculée de mousse (couche 1 de `mat`, lue aussi par le sol et les roches) |
 
 ## Familles

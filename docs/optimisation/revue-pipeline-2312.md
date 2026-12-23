@@ -131,6 +131,8 @@ Un lot par ligne, avec paire d'images regardée et `scripts/tour.sh` sans erreur
 | 7 | Névés, distance aux arbres, uniformes répétés (point 7) | `dir-jeu` ; `dir-monde` pour `landscape_proof.gd` et `neves.gd` | petit | 0,2 à 0,4 ms de scripts |
 | 8 | Tri exact des touffes sur la carte graphique, seulement si 1 à 6 ne suffisent pas (point 2, étape B) | `dir-jeu` | gros | à estimer après le lot 2 |
 
+**État au 23/12, 3 h (`dir-monde`).** 1 : fait, `bad8e79`, prépasse − 1,4 ms. 3 : le remède du point 3 (lire une prise, puis décider de la suivante) perd 0,37 ms en opaque ; remplacé par « normales des seules matières gagnantes », − 0,5 ms de prépasse, en patch (`out/essaim/dir-monde/sol/hexagones-a-…`), image à vérifier. 4 : fait, `e1124f4`. 5 et 6 : shaders en patch (`out/essaim/dir-monde/herbe/B-…`), à brancher dans `cover.gd` ; de près, l'horloge globale émiette les brins. 2, 7 et 8 : non traités par `dir-monde`.
+
 `dir-creatures` : aucune action nouvelle ; finir le déport de la pose en Rust.
 
 Pour la mesure, relever les lots 1 et 3 avec `--passes` : le lot 1 doit baisser la seule prépasse, le lot 3 la prépasse et la passe opaque. Si la prépasse ne bouge pas au lot 1, le sol passait déjà après l'herbe et le lot peut être retiré.

@@ -2,15 +2,47 @@
 
 Périmètre d'écriture : `godot/landscape/**`, `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, rendu de la cellule. Charte : [README.md](README.md).
 
-Tenu à jour à chaque fin de lot. Dernière mise à jour : 22/12/2026, fin du second chantier du soir.
+Tenu à jour à chaque fin de lot. Dernière mise à jour : 23/12/2026, 3 h, clôture de la session de nuit.
+
+## Reprise à neuf (23/12, 3 h)
+
+Aucun agent, aucune fenêtre, rien de non commité dans le périmètre. Patchs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas effacer**).
+
+**Fait et prouvé** (`VERIFY: PASS` sur `e1124f4`, rive comprise, et images à temps figé identiques)
+- `bad8e79` sol dessiné en dernier : prépasse de 5,89 à 4,45 ms en « élevé ».
+- `e1124f4` litière hors de la passe de mouvement : 0,5 à 0,7 ms de moins, mesuré en « ultra » seulement.
+- Lots d'herbe `a1d5362` (perte) et `bbde11d` (aucun gain) retirés.
+
+**Fait, non prouvé**
+- `6a3c5cd` sol, zones de teinte cuites : image et parcours bons, **gain non mesuré**. À retirer s'il ne gagne rien.
+- `sol/hexagones-a-normales-des-gagnantes.patch` : 0,5 ms de prépasse mesuré, aucune paire d'images.
+- `herbe/B-vent-wx-time.patch` : sans effet tant que `cover.gd` (`dir-jeu`) ne le branche pas.
+- `objectif/effets-d-objectif-tout4.patch` : jugé « à corriger » (tableau d'avancement en bas de la spec 016).
+- Règle des collisions écrite, décision 91 provisoire, aucun code.
+
+**Reste à faire, dans l'ordre**
+1. Hexagones « a » : paire sur le sol et sur les roches, vérification, commit.
+2. Effets d'objectif : franges, paires en « élevé », course, coût, puis un commit par effet.
+3. Pluie sous le toit du gîte (« Demandes reçues »).
+4. `landscape/obstacles.gd` : formes et hauteurs du décor (`docs/systemes/collisions-du-decor.md`), attendu par `dir-jeu`.
+5. Vent de l'herbe lointaine, avec `dir-jeu` (code exact plus bas).
+6. Semis des petits objets de `godot/props/` ; `Shelter.build`, 504 ms d'un bloc.
+
+**Images à regarder** (sous `out/essaim/dir-monde/`)
+- `objectif/tout4/paires/` : `1-soleil-actif.png` et `-sans`, `2-rive-…`, `3-mouvement-…`.
+- `sol/images/lot8-low_streets-rocher.png`, `lot8-brine-pre.png` : sol, avant et après.
+- `herbe/images/litiere-paire.png` : litière ; `proche-emiette.png` : le défaut qui a fait refuser l'herbe proche.
+
+**Leçons de la nuit**
+1. Temps perdu : attentes de verrou en boucle (mesure, fenêtre 1080p, vérification), parcours de dix minutes par lot, et moi à surveiller au lieu d'écrire.
+2. Temps perdu : deux lots d'herbe codés avant de savoir quelle passe coûtait. Mesurer par passe d'abord, toujours.
+3. Bien marché : la revue en lecture seule, puis des variantes alternées dans une même fenêtre ; un `juge` séparé, qui a vu que les paires étaient en « ultra ».
+4. À changer dans les scripts : inscrire profil et réglages sur chaque capture ; rendre `verify-commit.sh` bloquant avec délai, pas « à relancer ».
+5. À changer dans les règles : un arbre et un dossier `out/` par agent dès le départ, patch posé à chaque étape, trois consignes au plus par nuit.
 
 ## État
 
-**Arrêt du 23/12, 2 h 45, avant vidage : aucun agent, aucune fenêtre, rien de non commité dans le périmètre. Une session neuve repart d'ici.** Patchs, mesures et images sont dans `out/essaim/dir-monde/` (hors git, à ne pas effacer) : `sol/`, `herbe/`, `objectif/tree`.
-
-*Commités :*
-- `bad8e79` **sol dessiné en dernier** : prépasse 5,89 → 4,45 ms en « élevé » (quatre points fixes, carte au calme, `sol/mesures/ab3.log`), image identique (`sol/images/lot8-low_streets-rocher.png`).
-- `e1124f4` **litière hors de la passe de mouvement** : − 0,5 à − 0,7 ms de carte en « ultra » (passage bruité : − 0,4), pas de chiffre par passe ni en « élevé ». Image à temps figé au bruit près (`herbe/images/litiere-paire.png`). Dans `litiere-marche.png` le scarabée manque sur la rangée du bas : les deux suites sont filmées à des heures de jeu différentes et il marche ; ce n'est pas un défaut.
+**Détail des patchs de la nuit** (résumé et ordre : « Reprise à neuf », en tête ; dossiers sous `out/essaim/dir-monde/`)
 
 *Prêts en patch, dans cet ordre :*
 1. `sol/hexagones-a-normales-des-gagnantes.patch` (`tiling.gdshaderinc`) : − 0,5 ms de prépasse mesuré. **Manque la paire d'images** (sol et roches : `solid.gdshader` lit le même fichier), puis `verify-commit.sh`. Le patch « b » est la solution de rechange ; « a » et « b » ensemble perdent.

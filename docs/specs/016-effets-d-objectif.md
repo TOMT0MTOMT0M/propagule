@@ -42,3 +42,19 @@ L'image du monde doit avoir l'air filmée par un vrai objectif : mise au point, 
 - Pas d'effet sur l'interface, les menus, la Trame ni la phase cellule (autre rendu).
 - Pas de distorsion de l'image (barillet), pas de salissures d'objectif, pas de flou de mouvement de caméra seule sans vecteurs par pixel.
 - Pas de montée de version du moteur ni de plugin tiers sans accord de Tom ; tout code repris passe par `/emprunt`.
+
+## Avancement (23/12, 3 h) : codé, jugé « à corriger », non commité
+
+Patch : `out/essaim/dir-monde/objectif/effets-d-objectif-tout4.patch` (s'applique sur HEAD ; code, fiche `objectif.md` et page `docs/monde/effets-d-objectif.md`). Les sept effets tournent, chacun avec sa clé vidéo (`dof`, `glow`, `flare`, `motion_blur`, `fringe`, `vignette`, `grain`). Godot 4.8 n'a pas de flou de mouvement intégré : il est écrit sur les vecteurs de mouvement, après FSR 2.
+
+| Critère | État |
+|---|---|
+| Créature nette | tenu à l'arrêt ; en course, non prouvé |
+| Effets reconnaissables | tenu, sauf franges « à peine » et profondeur de champ presque invisible sur la rive |
+| Franges de 2 px au plus | **non** : 3,2 px au coin ; `FRINGE` de 0,0015 à 0,0009 dans `grade.gd` |
+| Jugé en « élevé » | **non** : paires prises en « ultra », à refaire |
+| Chaque effet s'éteint seul, captures | bords assombris et grain coupés ensemble seulement |
+| Coût, 1,5 ms au plus | non mesuré |
+| `verify` | non passé |
+
+À voir aussi : nuit, sous l'eau, petite créature, soleil décentré.

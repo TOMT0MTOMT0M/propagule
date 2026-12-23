@@ -15,6 +15,7 @@ Pages de la direction Monde (paysage, ciel, eau, météo, globe). Écrites le 22
 | [moteur-de-traces.md](moteur-de-traces.md) | la carte unique des traces, sa lecture par matière, le registre des corps, `matter_at` |
 | [modeles-et-blender.md](modeles-et-blender.md) | pose et ancrage des pierres, formes des abris, pied des troncs, essai Blender |
 | [triangles-de-la-rive.md](triangles-de-la-rive.md) | comptes de triangles par famille, clés de géométrie par profil, reste à faire |
+| [passes-et-ordre-de-dessin.md](passes-et-ordre-de-dessin.md) | prépasse, passe de mouvement, priorités du sol et des roches, variantes de la litière, zones de teinte cuites |
 
 ## Pages encore à écrire, par les lots en cours
 

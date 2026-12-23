@@ -52,6 +52,7 @@ Les piles calculées sont écrites dans le dossier `user://` de Godot : `landsca
 - **Hexagones** près de la caméra : pleins jusqu'à 34 m, fondus jusqu'à 48 m. Trois prises tournées et décalées. Les matières discrètes (poids faible face à la dominante) s'en passent.
 - **Roche en pente** : vue de dessus fondue avec deux vues de côté, sans bascule.
 - **Grain** sous 3 m pour les petites créatures (`fine_grain`).
+- **Zones de teinte et plaques d'échelle** : lues dans une carte cuite ([passes-et-ordre-de-dessin.md](passes-et-ordre-de-dessin.md)).
 - Par-dessus : croûte de sel, bande mouillée, empreintes, pluie et flaques, neige et givre.
 - Le sol lointain (`far_ground`) n'utilise que des teintes et quelques lectures de bruit.
 
