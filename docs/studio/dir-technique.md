@@ -11,7 +11,7 @@
 - **Ronde `82de524` (13 h 42) : tout passe, 26 captures sur 26**, chasseuse et charge comprises, plus aucune ligne « never freed ». Version jouable figée là.
 - Coûts en « élevé », mesure appariée : `5786bd0` +0,02 ms (20 m) et +0,06 (2 m) ; `a048997` +0,13 (2 m) ; `51d1c13` +0,13 (shaders seuls) ; **`9790fbe` +0,39, au-dessus du seuil**, noté chez `dir-jeu`.
 - **Lot 3 du sol (`9f08909`) trop cher** : white_lagoon +2,75 ms à 2 m et +1,73 à 20 m, red_pit +0,92 à 2 m et +0,13 à 20 m. À alléger par `dir-monde`, puis à remesurer.
-- Ronde `a502417` (13 h 58) : vérification échouée, `cell_proof.gd` trop long (`51d1c13`), corrigé par `dir-jeu` (`9a214a8`) ; ronde relancée à 14 h 03.
+- Ronde `a502417` (13 h 58) : vérification échouée, `cell_proof.gd` trop long (`51d1c13`), corrigé par `dir-jeu` (`9a214a8`) ; **ronde `9a214a8` (14 h 11) : tout passe, 26 captures sur 26**, version jouable figée là. Première ronde à voir ruines, gîtes, peaux, lot 3 du sol et sol de l'éditeur.
 - Béton et rouille des ruines : page [matieres-des-ruines-et-gites.md](../systemes/matieres-des-ruines-et-gites.md). `juge` 6,5, à garder. Rive 20 s : PASS. Reste : épaisseur des cassures (forme, `remains.gd`).
 - Gîtes : terre (`juge` 6) et tôle rouillée posées. **Non fini : glace (4,5) et sel (4)**, détail dans la même page.
 - ADR 0005 (monde continu) et 0006 (grottes locales) : proposés (`78656c7`, `0efb5cb`), accord de Tom attendu. Premier lot de code : le ruban, 4 km de sol nu derrière `--world=open`. Rien n'est commencé.
