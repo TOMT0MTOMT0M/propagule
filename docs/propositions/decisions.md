@@ -161,6 +161,7 @@ Les lignes 66 et 70 sont des demandes de Tom ; les autres sont les choix faits p
 | # | Question | Décision | Statut |
 |---|---|---|---|
 | 90 | Comment refaire la Trame après le retour de Tom du 22 au soir ? | Un seul écran en quatre temps guidés : Squelette, Chair et peau, Yeux et bouche, Robe. Des choix en boutons, pas de curseurs ; Échap et B reviennent d'un temps au lieu de quitter. La queue se choisit par sa longueur et son port. Bouche et yeux se visent sur la peau, dans des zones données par la règle. D'abord ce qui ne demande ni Rust ni DLL (les quatre temps, rien à travers le corps, la robe), puis le squelette, puis la pose libre. Remplace les « quatre gestes dans l'ordre qu'on veut » de la spec 011. Plan : [trame-squelette-dabord](../systemes/trame-squelette-dabord.md). | provisoire, à valider par Tom |
+| 98 | Que fait la robe choisie au temps 4 ? | Elle ne change ni les sens, ni la faim, ni le prix. Elle suit la lignée, même si le joueur prend « Garder le corps hérité ». Pas de duvet sur les familles Dalle et Chapelet. Codé sur la branche locale `dir-jeu/robe-temps-4`, pas encore dans le jeu. | Provisoire, à valider par Tom |
 
 ## Collisions du décor (23/12/2026, direction monde)
 
@@ -175,6 +176,7 @@ Les lignes 66 et 70 sont des demandes de Tom ; les autres sont les choix faits p
 | 92 | Comment répondre à « monde trop vide, peu de choses à faire » sur la rive ? | En deux tranches. D'abord sans règle Rust ni DLL : petites bêtes qui fuient au rayon de bruit du joueur (les allures se voient), tubercules à creuser, carcasse visible chaque jour avec ses charognards, nids, troupeau visible, ciel et eau habités. Ce décor n'est jamais une règle et ne crée aucun corps à squelette. Ensuite des règles, par une spec : proies à chasser, happer en vol, découvertes, rivaux, congénère. Plan : [rive-monde-vivant](../systemes/rive-monde-vivant.md). | provisoire, à valider par Tom |
 | 93 | Avec quelle force creuse-t-on une motte de tubercule ? | Avec la force en sol meuble (`dig_soft`, calculée par la règle Rust, environ 3 à 4 s par motte pour le corps de départ) et non la force en sol normal (`dig`), qui vaut 0 pour le corps de départ de 15 kg et pour ses petits : personne n'aurait pu creuser. Une motte est de la terre soulevée, donc meuble. Aucune règle Rust changée. | Provisoire, à valider par Tom |
 | 94 | Une chute comptée alors que le corps est passé sous le relief blesse-t-elle ? | Non : c'est un défaut du sol (rayon du sol parti sous la colline), pas un saut. Garde-fou dans `shore_stage._senses` en attendant la correction de la cause chez `dir-creatures`. | Provisoire, à valider par Tom |
+| 98 | Où se met la caméra quand la créature s'arrête au gîte ? | Après 0,6 s d'immobilité sans toucher au regard, elle prend le cadrage du sommeil : de face, depuis l'entrée, gîte entier. Un pas ou un regard rend la main au joueur. En marche, l'œil ne passe jamais à moins d'une demi-longueur de corps plus 0,3 m. | Provisoire, à valider par Tom |
 
 ## Vitesse des corps (23/12/2026, direction créatures)
 

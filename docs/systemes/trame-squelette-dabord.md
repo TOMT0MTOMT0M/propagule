@@ -165,9 +165,11 @@ Clés neuves dans `TrameSim.choices` / `choice_bytes` / `price` / `upkeep`, `Tra
 
 **Jamais à travers le corps.** Aucun repère dont la normale tourne le dos à la caméra ; aucun `tuck` ; plus de lignes en surimpression. Limite (supposée) : la grille suit les capsules ; si la peau s'en écarte trop (lobes de la Dalle, rayons), demander à `dir-creatures` des positions projetées sur la peau.
 
-### État (23/12, 2 h 25)
+### État (23/12, 3 h)
 
-Lots 1 à 3 commités : frise des quatre temps, os seuls puis chair et peau, choix des yeux et de la bouche au temps 3, retour en arrière sans rien perdre. Captures 1080p : `out/essaim/dir-jeu/captures-2312/06e-trame-*.png`. Le temps 4 montre le corps fini ; ses choix de robe (lot 4) sont en cours.
+Lots 1 à 3 commités et vérifiés (`c2e8c28`) : frise des quatre temps, os seuls puis chair et peau, choix des yeux et de la bouche au temps 3, retour en arrière sans rien perdre. Captures 1080p : `out/essaim/dir-jeu/captures-2312/06e-trame-*.png`. Dans le jeu, le temps 4 montre le corps fini, sans choix.
+
+Lot 4 (robe) codé sur la branche locale `dir-jeu/robe-temps-4` : `editor/trame_robe.gd` (teintes, motifs, duvet, iris) et `trame_robe_panel.gd` (panneau). Vu dans l'éditeur, 0 erreur : `out/essaim/dir-jeu/robe-images2/06e-trame-4-robe.png`. **Pas encore vu** : la même robe sur la rive et après une reprise. `trame.gd` est à 999 lignes sur 1000 : le découper avant d'y ajouter quoi que ce soit.
 
 Touches (décision provisoire) : A et E (LB et RB) passent d'un temps à l'autre, Tab (Y) passe de régime à bouche puis yeux, Échap (B) revient, E tenu inspire au temps 4 seulement. Avant, E servait à la fois de « suivant » et d'« agir ».
 

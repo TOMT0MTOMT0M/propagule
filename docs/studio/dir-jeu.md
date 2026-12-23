@@ -4,6 +4,46 @@ Tenu par la session `dir-jeu`. Périmètre d'écriture : `godot/game/**`, `godot
 
 Sources : `docs/ETAT.md`, `docs/CHECKLIST.md`, specs 008 à 010, décisions 40 à 63, `docs/optimisation/reutilisation.md` (les « R n » ci-dessous renvoient à ses numéros).
 
+## Reprise à neuf (23/12, 3 h)
+
+Aucun agent, aucune fenêtre, rien de non commité dans mon périmètre. Images, patchs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effacer**).
+
+**Fait et prouvé** (`VERIFY: PASS` sur `c2e8c28`, qui couvre tout ce qui le précède)
+- Herbe `5344a5e`, `5f71046` ; gîte en deux temps `1dd54a9` ; cellule `1c12b8b` ; entrée de la Trame `6c249ba`.
+- Caméra `113ae8b`, sillage à la sortie de l'eau `669eec4`, murs fantômes et chute `aa60b76`, petites bêtes `b65cdab`, mottes `94680dd`.
+- Éditeur en quatre temps, temps 1 à 3 : `c2e8c28`.
+
+`VERIFY: PASS` aussi sur `15f946c`, qui couvre : aube débloquée `7dcb300` (nuit rejouée jusqu'au petit choisi), mottes refaites `57e2bad`, caméra et lumière au gîte `05d6c0a`, petites bêtes refaites `15f946c`.
+
+**Fait, non prouvé**
+- Robe (temps 4) : branche locale `dir-jeu/robe-temps-4`, vue dans l'éditeur, jamais sur la rive ni après une reprise.
+- Aucun gain d'images par seconde mesuré sur mes lots : file de `perf.md`, à `dir-technique`. L'herbe envoie 12 à 19 % de triangles en moins (compté).
+- Rien joué à la main ni à la manette.
+
+**En cours** : rien.
+
+**Reste à faire, dans l'ordre**
+1. Robe : la remettre sur HEAD, la voir sur la rive et après une reprise, puis la fusionner.
+2. Caméra au gîte des Rues basses, corps adossé au fond : une masse sombre couvre plus de la moitié de l'image (piste : `DEN_CEIL`). Huit lieux jamais regardés.
+3. Chasseuse impossible à semer dès le premier jour ? À vérifier dans `shore_deal.gd` après la décision 95.
+4. Sons prêts à brancher (deux sections de `dir-son` en bas) : sillage, creuser, petites bêtes, obstacles.
+5. Repas en gestes, **après le signal** de `dir-creatures` ; obstacles, après `landscape/obstacles.gd` de `dir-monde`.
+6. Squelette choisi pour de vrai (lots 5 à 10 de `trame-squelette-dabord.md`), puis pose libre.
+7. Sauvegardes répétées et fuites à la fermeture (enquêtes de `dir-son` plus bas) ; `ebb_film.gdshader` à retirer.
+
+**Images à regarder** (dans `out/essaim/dir-jeu/`)
+- Caméra : `preuve-images/camera-rocher.png`, `gite-images/low-2-arret.png`, `gite-images/ice-2-arret.png` ; défaut restant : `gite-images/low-4-dos-au-fond.png`.
+- Éditeur : `captures-2312/06e-trame-1-os.png`, `06e-trame-2-chair.png`, `06e-trame.png` ; robe : `robe-images2/06e-trame-4-robe.png`.
+- Sortie de l'eau : `captures-sillage/06a-etiage.png`. Mottes : `mottes-images/finales/`. Petites bêtes : `betes-images/planche.png`.
+- Signalé à `dir-creatures` : ailes dressées sur une pente raide, `preuve-images/camera-pente.png`.
+
+**Leçons de la nuit**
+1. Temps perdu : dix lots commités avant une seule image. Une fois regardés, les mottes, les bêtes et le gîte étaient à refaire. Une image par lot, avant le commit.
+2. La vérification courte joue 20 s de rive : elle n'a pas vu l'aube bloquée par `1dd54a9`. Il lui faut une nuit accélérée.
+3. Ce qui marche : un arbre git par agent, un outil de capture qui place le joueur et cadre le sujet, `verify-commit.sh` sur le dernier commit.
+4. À changer dans les scripts : `verify-commit.sh` peut rester `PENDING` longtemps, et un verrou orphelin a bloqué tout le monde ; il faudrait un verrou qui expire seul.
+5. À changer dans les règles : fournir l'outil de capture (`preuve/godot/shore/tools/shore_lots_shot.gd`) à tous dans `scripts/`, au lieu de le refaire par lot.
+
 ## Demandes de Tom du 22 décembre (en tête, sans code avant le feu vert)
 
 1. **Un éditeur de créature à la sortie de l'eau** : spec [011, la Trame](../specs/011-la-trame-editeur-de-creature.md), écrite. Régime, bouche et yeux d'abord (tranche 1). Corps, sens calculés et animation de construction : `dir-creatures`.
@@ -11,18 +51,7 @@ Sources : `docs/ETAT.md`, `docs/CHECKLIST.md`, specs 008 à 010, décisions 40 �
 
 Décisions 66 à 71. Après les lots 1 à 3, ces deux specs passent devant le reste de « Ensuite » : tranche 1 de la Donne (lot 4 bis), tranche 1 de la Trame (lot 5 bis).
 
-## État
-
-- **23/12, 02 h 20 : tout ce qui était écrit est commité, un lot par commit** (nouvelle règle de preuve : `docs/technique/echelle-de-preuve.md`). Lignes de mesure dans `perf.md`.
-  - Herbe : `5344a5e` (doubles des roseaux), `5f71046` (touffes jamais visibles écartées par un fil).
-  - Images par seconde : `1dd54a9` (gîte et portée la nuit), `1c12b8b` (cellule), `6c249ba` (entrée de la Trame par morceaux).
-  - Retours de Tom : `113ae8b` (caméra), `aa60b76` (murs fantômes, chute sous le relief sans blessure), `669eec4` (sillage à la sortie de l'eau), `b65cdab` (petites bêtes), `94680dd` (mottes à creuser).
-  - **Preuve** : `verify-commit.sh` PASS sur `c2e8c28`, qui couvre ces dix lots et l'éditeur en quatre temps (temps 1 à 3). Images regardées, chemins dans les pages `docs/systemes/`.
-  - **Défaut grave trouvé en regardant, corrigé** : `1dd54a9` bloquait le jeu à l'aube (`7dcb300`). Nuit rejouée jusqu'au petit choisi, 0 erreur.
-  - Repris après regard : mottes (`57e2bad`), caméra et lumière au gîte (`05d6c0a`). Petites bêtes : elles vivent et fuient, leur aspect est à refaire (en cours).
-  - **Caméra** : `out/essaim/dir-jeu/preuve-images/camera-rocher.png`, `out/essaim/dir-jeu/gite-images/low-2-arret.png`. **Éditeur** : `out/essaim/dir-jeu/captures-2312/06e-trame-1-os.png`, `-2-chair`, `06e-trame.png`, `-4-robe`.
-  - Robe (lot 4 de l'éditeur) : codée, rangée dans `out/essaim/dir-jeu/robe` (commit privé `0a0f36c`), jamais vue à l'écran ; à reprendre après la régularisation.
-  - La copie `out/essaim/dir-jeu/tree` est vieille (`fe37455`) : ne plus s'en servir, prendre `work`.
+## État (historique, avant la clôture)
 
 - **23/12, 01 h 00 : nuit en autonomie (plan `docs/studio/nuit-2212.md`), état pour reprise mémoire vide.**
   - **Méthode de preuve** : l'arbre commun contient le travail non commité d'autres directions et plusieurs parcours y tournaient en même temps (deux de mes parcours ont dépassé le délai sans erreur). Mes parcours se jouent désormais dans **mon arbre à part `out/essaim/dir-jeu/tree`** (worktree détaché, DLL et `.godot` copiés ; le remettre à HEAD par `git -C out/essaim/dir-jeu/tree checkout --detach --force <commit>` puis y copier les fichiers du lot), lancés par `bash out/essaim/dir-jeu/tour1.sh <dossier absolu>` ou à la main avec `TOUR_TIMEOUT=1500 bash out/essaim/dir-jeu/tree/scripts/tour.sh <dossier absolu>`, seulement quand aucune autre fenêtre Godot ne tourne (`tasklist | grep -i godot`), hors minutes 00-10 et 30-40, sans `out/studio/perf.lock`. Le commit se fait dans l'arbre commun avec un chemin (`git commit -m … -- <fichiers>`).
