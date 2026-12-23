@@ -484,7 +484,8 @@ func _brood() -> void:
 	if _litter.is_empty():
 		return
 	for small in _young:
-		while not small.is_grown():
+		# Posé pendant la nuit, il a déjà pris sa peau et `is_grown` est redevenu faux.
+		while not (small.is_inside_tree() or small.is_grown()):
 			await get_tree().process_frame
 	land.clear_brush(den.place + den.mouth * 4.2, 3.4)
 	# Ceux que la nuit n'a pas eu le temps de préparer.
