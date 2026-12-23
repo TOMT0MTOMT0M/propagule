@@ -184,3 +184,10 @@ Les lignes 66 et 70 sont des demandes de Tom ; les autres sont les choix faits p
 |---|---|---|---|
 | 95 | À quelle vitesse sprinte un corps de 18 kg ? | Entre 9 et 9,5 m/s (33 km/h) au lieu de 13,8, soit 2,8 fois sa croisière. Le nombre de Froude au sprint est plafonné en douceur à 18 : les corps rapides ralentissent beaucoup, les lents peu, à longueur de patte égale l'ordre entre les corps reste. Marche, croisière et bond sur place inchangés. La biologie admettait 13,8 m/s (moyenne d'un animal de cette masse : environ 14,8) : c'est un choix de plaisir de jeu, au titre de la décision 86. La Coureuse tirée descend jusqu'à 5 m/s pour ne pas dépasser 108 % de la pointe du joueur (vérifié pour un joueur d'au moins 5,5 m/s). Détail : [Vitesse de pointe](../systemes/creatures-pose-et-allures.md). | provisoire, à valider par Tom |
 | 96 | De combien les choix de squelette et de chair changent-ils le corps hérité (éditeur, D1) ? | En proportion de l'hérité, le cran du milieu ne change rien : taille 70 / 135 %, hauteur des pattes 65 / 140 %, muscles 70 / 140 %, tronc 75 / 135 %, cuir 0 / 2 / 4 mm. Des pattes courtes gardent une garde au sol d'un sixième de la hauteur. Détail : [recette](../systemes/creatures-recette.md). | provisoire, à valider par Tom |
+
+## Remise à plat du studio (23/12/2026, producteur, demande de Tom)
+
+| # | Question | Décision | Statut |
+|---|---|---|---|
+| 99 | Comment repartir après la nuit du 22 au 23 ? | Toutes les sessions vidées, règles réécrites d'un bloc (`CLAUDE.md`, charte `docs/studio/README.md`, `.claude/essaim.md`, skills), leçons dans `docs/studio/lecons-2312.md`, check-list remise à jour et plan dans `docs/studio/session.md`. Directions en Opus 5.6 à l'effort élevé, producteur en Fable 5.2 à l'effort élevé ; une direction dirige et ne code pas. « Fini » veut dire branché dans le jeu. Une seule ronde continue vérifie HEAD ; les lots se prouvent par le barreau le moins cher. `cover.gd` revient à `dir-monde`, `godot/props/` aussi, `godot/tools/` à `dir-technique`. | Décidé par Tom pour le principe ; détail du producteur, réversible |
+

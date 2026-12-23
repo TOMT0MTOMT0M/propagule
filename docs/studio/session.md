@@ -1,0 +1,41 @@
+# Plan de la grande session du 23 décembre
+
+Demande de Tom (23/12, 2 h 42) : documenter, vider toutes les sessions, relire et améliorer les règles avec ce que la nuit a appris, puis repartir sur des bases fraîches et **finir tout ce qui est prévu dans la check-list**, comme au début.
+
+Ce plan est écrit une fois. Il fait foi jusqu'au prochain point d'étape. Règles : `CLAUDE.md` et la charte (`docs/studio/README.md`) ; leurs raisons : `docs/studio/lecons-2312.md`.
+
+## Où on en est au départ
+
+- Version jouable de Tom : `out/jouable`, figée sur `414768f` (3 h 08), parcours complet réussi jusqu'à l'aube. Elle ne contient pas les derniers lots de la nuit (mottes refaites, gîte, petites bêtes refaites, choix du squelette).
+- Check-list remise à jour sur HEAD : `docs/CHECKLIST.md`. Ce qui reste, par direction : **`docs/studio/reste-a-faire.md`** (257 lignes ouvertes, dont 86 courtes : à brancher, à mesurer ou à essayer).
+- Chaque tableau `docs/studio/<direction>.md` s'ouvre sur « Reprise à neuf ».
+
+## L'ordre, pour tout le monde
+
+On sert d'abord ce que Tom verra en jouant. Dans chaque direction, dans cet ordre :
+
+1. **Brancher et prouver ce qui est déjà écrit** (les lignes « court » de `reste-a-faire.md`). C'est le travail le plus rentable : la pièce existe, elle manque au jeu.
+2. **Les retours de l'essai de Tom** qui restent à écrire (lignes « Retours »).
+3. **Le reste de la check-list**, valeur 1, puis 2, puis 3.
+
+Un lot à la fois par agent, fini avant le suivant (définition de « fini » : `CLAUDE.md`). On ne commence pas un lot long tant qu'il reste une ligne courte de valeur 1 dans sa direction.
+
+« À essayer à la main » : seul Tom joue à la main. Une direction prouve par un parcours court au pilote automatique depuis l'étape (`tour.sh --start=… --seconds=…`), regarde les images, fait juger, puis inscrit le geste à essayer dans `docs/ESSAIS.md` pour Tom. La ligne passe alors à « prouvé au pilote, à essayer par Tom ».
+
+## Premier lot de chaque direction
+
+| Direction | D'abord | Ensuite |
+|---|---|---|
+| `dir-technique` | 1) Ronde sur HEAD tout de suite, puis **ronde en boucle** toute la session (charte, règle 5). 2) Alléger `verify.sh` (tests des crates en sommeil passés deux fois : 6 à 8 minutes à gagner). 3) Pont : exposer les choix du squelette (`TrameChoices.shape`), poser la DLL. | Cache de chargement (`d49d4e4`), chauffe des shaders (`7100a5a`), mesure au calme et tableau avant/après au premier point d'étape, nom du nœud orphelin à la fermeture. |
+| `dir-jeu` | Brancher : les cinq sons prêts (sillage, déterrage, petites bêtes, frottement, manger et boire) ; `ShoreSim.look` (se cacher dans l'herbe haute) ; le point de pose des pas ; la robe sur la rive. Corriger : sillage de la sortie de l'eau trop discret ; vue de l'intérieur du gîte ; chasseuse à semer avec les nouvelles vitesses. | Éditeur : choisir vraiment son squelette (avec `dir-creatures` et le pont), placer yeux et bouche. Collisions du décor côté déplacement (après `dir-monde`). Monde vivant, tranche 2. Puis `reste-a-faire.md`. |
+| `dir-monde` | 1) `landscape/obstacles.gd` : formes et hauteurs du décor (décision 91), attendu par `dir-jeu`. 2) Hexagones du sol (correctif mesuré, paire à prendre). 3) Effets d'objectif corrigés, un effet par commit, en « élevé ». 4) Semer les petits objets de `godot/props/` dans le monde. | Pluie sous le toit du gîte, vent de l'herbe lointaine, `Shelter.build` étalé, nuit lisible, puis `reste-a-faire.md`. |
+| `dir-creatures` | 1) Finir manger et boire (pose, instants d'animation pour le son). 2) Rayons du sol partis de plus haut : plus personne sous la montagne. 3) Squelette choisi par le joueur : queue, appuis, jambes. | Zones pour placer yeux et bouche, silhouettes de la faune du monde vivant, ailes contre une pente raide, puis `reste-a-faire.md`. |
+| `dir-son` | Rien de nouveau à composer tant que Tom n'a pas écouté. Accompagner `dir-jeu` pour le branchement des cinq sons (niveaux dans le mélange, mesurés), refaire la pelote, ranger ses scripts de mesure dans le dépôt. | Petits objets supplémentaires pour `dir-monde`, sur demande. |
+
+## Points d'étape
+
+Toutes les deux heures environ, à l'heure donnée par le producteur. Chaque direction finit son lot, met « Reprise à neuf » à jour, ne lance rien. `dir-technique` donne le verdict de la ronde, la version jouable figée et, au premier point, la mesure au calme. Le producteur met à jour `docs/CHECKLIST.md` et `reste-a-faire.md`, montre à Tom, tranche.
+
+## Ce que seul Tom peut faire
+
+Écouter les extraits de `out/studio/son/` (31 à 35 d'abord) ; jouer `JOUER.cmd` et dire ce qui cloche ; valider les décisions provisoires 84 à 98. Rien de cela ne bloque la session.
