@@ -47,6 +47,7 @@ for name in \
   udp_two_clients_converge_with_150ms_and_2_percent_loss \
   udp_twelve_bots_stay_in_sync_within_budget \
   hostile_packets_never_crash_the_server; do
-  cat "$DIR"/*.log | grep -q "^test .*$name \.\.\. ok" || { echo "RUST-TESTS: FAIL ($name n'a pas tourné)"; exit 1; }
+  # Pas de « cat | grep -q » : grep ferme le tuyau dès qu'il a trouvé, et pipefail en fait un échec.
+  grep -hq "^test .*$name \.\.\. ok" "$DIR"/*.log || { echo "RUST-TESTS: FAIL ($name n'a pas tourné)"; exit 1; }
 done
 echo "RUST-TESTS: PASS ($(cat "$DIR"/*.log | grep -c '^test .* \.\.\. ok') tests, $ran programmes, $((SECONDS - begin)) s dont $built de compilation)"
