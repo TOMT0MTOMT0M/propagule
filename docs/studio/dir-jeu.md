@@ -2,7 +2,7 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
-## Reprise à neuf (23/12, 6 h 15)
+## Reprise à neuf (23/12, 6 h 30)
 
 Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effacer**).
 
@@ -19,8 +19,9 @@ Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effa
 | Premier plouf chauffé sous le rideau (`warm_splash`) | `2db153f` | `SHORE-CHECK: PASS`, 48 matières | gain pas mesuré |
 | **Éditeur : squelette et chair choisis pour de vrai** (corps, pattes, muscles, corpulence) | `4c1af95`, `65f42f8` | `HEADLESS-CHECK: PASS`, bancs sans erreur, corps retrouvé sur la rive et après reprise | os en place en 0,12 à 0,22 s ; chair : image figée de 0,4 à 1,3 s à la pose. **Petit corps introuvable à l'image sur la rive.** `juge` : 6/10, à corriger |
 | Robe : six teintes, cinq motifs, lisibles sur tout le corps | `8ac7d9b` | planches regardées | pattes trempées trop sombres (`skin.gdshader:545`, à `dir-creatures`) |
+| **Collisions du décor selon la taille** (`obstacle_rule.gd`, `obstacle_walk.gd`, décision 91) | « Shore: step over… », « Shore: keep the camera… » | joueur, trois lieux, 166 essais : 0 traversée, 0 blocage, 0 arrêt sans objet visible ; `SHORE-CHECK: PASS` ; images `collisions/images4/` regardées | série et parcours à refaire sur le dernier commit ; 83 à 146 µs par image en moyenne, pointes de 2 à 5,5 ms, pas mesuré au calme ; chasseuse, Affût, très petit et très grand corps jamais vus contre un bloc ; racines et pierres du lit se traversent |
 
-Toute la branche reportée sur `2811b3a` : `SHORE-CHECK: PASS`, `HEADLESS-CHECK: PASS` à 6 h 12.
+Toute la branche, avant les collisions, reportée sur `2811b3a` : `SHORE-CHECK: PASS`, `HEADLESS-CHECK: PASS` à 6 h 12.
 
 Chaque numéro change si la branche est reportée : se fier au titre.
 
@@ -28,7 +29,7 @@ Chaque numéro change si la branche est reportée : se fier au titre.
 
 | Lot | Dossier | Contenu |
 |---|---|---|
-| Collisions du décor selon la taille | `collisions/` (arbre `branche/tree`) | règle de la décision 91 sur `obstacles.gd`, joueur et faune |
+| Éditeur, seconde passe | `editeur2/` (arbre `branche/tree`) | les six défauts du `juge` |
 | Petit corps sur la rive, puis gîte, seconde passe | `camera2/` (arbre `squelette/tree`) | `shore_camera.gd`, `den.gd`, `den_room.gd` |
 
 **Fait et branché**
@@ -46,7 +47,7 @@ Chaque numéro change si la branche est reportée : se fier au titre.
 1. Les deux lots en cours.
 2. Cuir : ne protège de rien (`Shore::bite` ne lit pas le corps) et ralentit ; écrire la règle avant de montrer le choix.
 3. Repas : `Creature.feed` fait maintenant ses pas lui-même et signale `miss` (`7f22e87`) ; alléger `shore_feeding.gd` en conséquence, viser avec `feed_spot`.
-4. **Éditeur, seconde passe** (`juge` : squelette 6, chair 6, robe 6,5 sur 10), dans l'ordre : chiffres en clair (« 16 → 45 kg », « par rapport au corps hérité », une seule base, oui/non sans pastille) ; ailes repliées et comptées dans le cadre ; ombre héritée en contour, derrière l'animal ; barre d'étoffe qui se vide, en points ; phrases tirées des vrais effets, refus lisible ; brun plus froid, mouchetures plus fines, motif sur les ailes ; image figée à la pose de la chair (`48aed7f` montre les os sans la peau, à reprendre).
+4. Affût : sa règle Rust ignore le décor, il peut frapper à travers un bloc (`core_sim::shore`). Au pont : `CreatureBody.slow_to(speed)` pour freiner un corps à terre.
 5. Sillage, seconde passe (V qui se défait en virage, ombre mêlée aux creux noirs).
 6. Placer yeux et bouche ; attend les zones (`dir-creatures`) et `TrameSim.spots`.
 7. Monde vivant, tranche 2, puis `reste-a-faire.md`.
