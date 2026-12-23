@@ -114,3 +114,24 @@ Reprise, un lot par direction, dans cet ordre :
 | `dir-son` | relever le plancher du maquis avec `dir-monde`, silhouettes lointaines (épicéas en bâtonnets, relais à 82 m), `juge`, coût « ultra » et 1 km² | versants trop uniformes : la densité doit venir de la carte |
 
 Restes de la passe textures : coût du sol après repli non mesuré ; `low_streets` et « ultra » non regardés ; feuillage corrigé vu de jour sur un seul lieu.
+
+## Mise à jour, 23/12 vers 17 h 10 (producteur) : quota à 99 %
+
+Depuis l'arrêt de 15 h 30, sur ordre de Tom : le ruban, puis les étapes 1 et 2 du monde, puis les reliefs raides. Ce qui suit remplace le tableau de reprise ci-dessus pour `dir-monde`, `dir-technique` et `dir-jeu`.
+
+Fait et commité :
+- Ruban sur la vraie carte, mer au niveau 0 (`76b7692`) ; pose des morceaux allégée (`70c951b`) ; fluidité en « ultra » (`a263623`, cause : un réglage d'ombre réécrit à chaque mètre) ; règle de pente branchée dans le ruban (`cecc19f`) ; course de 4 km en « ultra » PASS, pire image 32,85 ms (`3439c72`). Version jouable figée sur `cecc19f`. Tom ne veut pas de lanceur du ruban pour l'instant.
+- Règle de pente et d'élan en Rust (`13ef197`, `core_sim::slope`), décisions 117 et 118, `docs/systemes/pentes.md`. Pas branchée sur la rive.
+- Carte : seuils de la décision 116 (`4052c7a`), côtes sans marches et bande de rivage (`0cd84c6`). Recherche `docs/references/reliefs-raides.md` (`9786771`).
+
+En cours à la coupure : `dir-monde`, étape 3 (relief franc), puis 3 bis (parois, canyons, gorges, test de chemin au pas fin avec `core_sim::slope::path::first_block`), puis 3 ter (rivages variés : largeur de 0 à 80 m, côte rocheuse, caps et criques, terrain qui remonte derrière la plage, bord de banquise), puis graines qui se distinguent, largeur des biomes, `red_pit` en maquis.
+
+Avis du producteur et du `juge` à tenir : relief vu du sol noté 4,5/10 (bon à 100 m, mou de près, sans structure à 1 km) ; plage de 60 m partout, trop uniforme, et sans sable (la mousse descend à l'eau : lot 3 des sols) ; l'anse encaissée est devenue une plaine plate.
+
+À reprendre :
+| Direction | Étape |
+|---|---|
+| `dir-technique` | recentrer le monde moins souvent et à un moment calme (une image de +12 ms à chaque recentrage, sans marge avec le décor) ; pose des morceaux à remesurer machine vide (2,76 ms au pire) ; vues du sol du nouveau relief pour `dir-monde` ; satellite |
+| `dir-jeu` | répondre à `dir-technique` : un corps posé sur un ressaut à 43,7° ne glisse pas ; preuves manquantes de la règle (élan dans un versant, saut contre une paroi, chute en descente raide, eau) ; puis la suite prévue (faune sur la vraie carte, cellules tirées) |
+| `dir-creatures` | en plus de sa liste : la glissade (le squelette l'ignore, la bête recule à petits pas) |
+| Tous | piste non décidée : grimper comme capacité gagnée par l'évolution |
