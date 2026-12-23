@@ -187,6 +187,12 @@ fi
 if [ "$CODE" -eq 0 ] && grep -q '^VERIFY: PASS' "$ROOT/out/verif/log-$SHA.txt" &&
   ! grep -q '^VERIFY: FAIL' "$ROOT/out/verif/log-$SHA.txt"; then
   cp "$ROOT/out/verif/log-$SHA.txt" "$ROOT/out/verif/pass-$SHA.txt"
+  # La DLL de ce commit est mise de côté tant que le verrou est tenu : la vérification suivante
+  # recompilera dans le même dossier. scripts/install-bridge.sh et ronde.sh la prennent là.
+  if cp -f "$TREE/target/release/godot_bridge.dll" "$ROOT/out/verif/dll-$SHA.dll.tmp" 2>/dev/null; then
+    mv -f "$ROOT/out/verif/dll-$SHA.dll.tmp" "$ROOT/out/verif/dll-$SHA.dll"
+    ls -t "$ROOT"/out/verif/dll-*.dll | tail -n +6 | while read -r old; do rm -f "$old"; done
+  fi
   echo "$SHA" > "$ROOT/out/verif/last-pass"
 elif [ "$CODE" -eq 1 ]; then
   cd "$ROOT" && blame "$SHA"

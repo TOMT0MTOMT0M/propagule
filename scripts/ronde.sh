@@ -22,12 +22,21 @@ fi
 # est le même.
 RONDE="$ROOT/out/ronde"; TREE="$RONDE/tree"; DLL="$RONDE/dll-$SHA.dll"
 mkdir -p "$RONDE"
-BUILT="$(git -C out/verif/tree rev-parse --short HEAD)"
-if [ -d out/verif/lock ] || { [ "$BUILT" != "$SHA" ] && ! git diff --quiet "$BUILT" "$SHA" -- crates Cargo.toml Cargo.lock; }; then
-  note "$SHA VERIFY PASS, parcours non joué (out/verif/tree repris par une autre vérification, Rust différent)"
-  exit 2
+# D'abord la DLL mise de côté par le PASS d'un commit au même Rust ; sinon l'arbre de vérification.
+FROM=""
+for f in $(ls -t out/verif/dll-*.dll 2>/dev/null); do
+  p="$(basename "$f" .dll)"; p="${p#dll-}"
+  if git diff --quiet "$p" "$SHA" -- crates Cargo.toml Cargo.lock 2>/dev/null; then FROM="$f"; break; fi
+done
+if [ -z "$FROM" ]; then
+  BUILT="$(git -C out/verif/tree rev-parse --short HEAD)"
+  if [ -d out/verif/lock ] || ! git diff --quiet "$BUILT" "$SHA" -- crates Cargo.toml Cargo.lock; then
+    note "$SHA VERIFY PASS, parcours non joué (aucune DLL vérifiée au même Rust)"
+    exit 2
+  fi
+  FROM=out/verif/tree/target/release/godot_bridge.dll
 fi
-cp -f out/verif/tree/target/release/godot_bridge.dll "$DLL" || { note "$SHA copie de la DLL impossible"; exit 2; }
+cp -f "$FROM" "$DLL" || { note "$SHA copie de la DLL impossible"; exit 2; }
 if [ ! -e "$TREE/.git" ]; then
   git worktree prune
   git worktree add --detach "$TREE" "$SHA" >/dev/null 2>&1 || { note "$SHA arbre de ronde impossible"; exit 2; }
@@ -45,7 +54,13 @@ if ! grep -q '^TOUR: PASS' "$ROOT/out/studio/ronde-tour.log"; then
   note "$SHA VERIFY PASS, TOUR FAIL : $(grep -E '^TOUR:' "$ROOT/out/studio/ronde-tour.log" | tr '\n' ' ') (journal $TOUR/run.log)"
   exit 1
 fi
-BRIDGE="$(bash scripts/install-bridge.sh "$DLL" 2>&1 | tail -n 1)"
+HAD="$(cat out/verif/installed 2>/dev/null)"
+if [ -n "$HAD" ] && [ "$HAD" != "$SHA" ] && git merge-base --is-ancestor "$SHA" "$HAD" 2>/dev/null; then
+  BRIDGE="BRIDGE: KEPT ($HAD est plus récent)"
+else
+  BRIDGE="$(bash scripts/install-bridge.sh "$DLL" 2>&1 | tail -n 1)"
+  case "$BRIDGE" in *INSTALLED* | *SAME*) echo "$SHA" > out/verif/installed ;; esac
+fi
 FROZEN="$(FIGER_DLL="$DLL" FIGER_IMPORTED="$TREE/godot/.godot" bash scripts/figer-jouable.sh "$SHA" 2>&1 | head -n 1)"
 note "$SHA VERIFY PASS, TOUR PASS ($(ls "$TOUR" | grep -c '\.png$') captures) ; $BRIDGE ; $FROZEN"
 case "$FROZEN" in *FROZEN*) exit 0 ;; *) exit 1 ;; esac

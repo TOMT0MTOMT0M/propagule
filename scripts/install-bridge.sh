@@ -15,6 +15,14 @@ src="${1:-$root/out/verif/tree/target/release/godot_bridge.dll}"
 bin="$root/godot/addons/propagule/bin"
 dst="$bin/godot_bridge.dll"
 
+# Sans chemin donné : la DLL mise de côté par le dernier PASS (out/verif/dll-<commit>.dll). Elle
+# ne bouge plus, une vérification peut tourner pendant la pose.
+kept="$(cat "$root/out/verif/last-pass" 2>/dev/null)"
+if [ $# -eq 0 ] && [ -n "$kept" ] && [ -f "$root/out/verif/dll-$kept.dll" ]; then
+  src="$root/out/verif/dll-$kept.dll"
+else
+  kept=""
+fi
 if [ ! -f "$src" ]; then
   echo "BRIDGE: FAIL (no built DLL at $src; run scripts/verify-commit.sh first)"
   exit 1
@@ -22,11 +30,11 @@ fi
 # Sans chemin donné : n'accepter que la DLL d'un état dont la vérification est
 # passée (fichier pass-<commit>.txt) et qu'aucune vérification ne reconstruit.
 if [ $# -eq 0 ]; then
-  if [ -d "$root/out/verif/lock" ]; then
+  if [ -z "$kept" ] && [ -d "$root/out/verif/lock" ]; then
     echo "BRIDGE: FAIL (a verification is running in out/verif; wait for it)"
     exit 1
   fi
-  sha="$(git -C "$root/out/verif/tree" rev-parse --short HEAD 2>/dev/null)"
+  sha="${kept:-$(git -C "$root/out/verif/tree" rev-parse --short HEAD 2>/dev/null)}"
   if [ ! -f "$root/out/verif/pass-$sha.txt" ]; then
     echo "BRIDGE: FAIL (no VERIFY: PASS recorded for $sha)"
     exit 1
@@ -39,6 +47,19 @@ if [ $# -eq 0 ]; then
     exit 1
   fi
   echo "BRIDGE: source built on verified commit $sha"
+fi
+# Chemin donné du type dll-<commit>.dll (ronde) : même règle, jamais de retour en arrière.
+if [ $# -gt 0 ]; then
+  named="$(basename "$src" .dll)"
+  case "$named" in dll-*)
+    sha="$(git -C "$root" rev-parse --short "${named#dll-}" 2>/dev/null)"
+    had="$(cat "$root/out/verif/installed" 2>/dev/null)"
+    if [ -n "$sha" ] && [ -n "$had" ] && [ "$had" != "$sha" ] &&
+      git -C "$root" merge-base --is-ancestor "$sha" "$had" 2>/dev/null; then
+      echo "BRIDGE: KEPT ($had, already installed, is newer than $sha)"
+      exit 0
+    fi ;;
+  esac
 fi
 mkdir -p "$bin"
 
