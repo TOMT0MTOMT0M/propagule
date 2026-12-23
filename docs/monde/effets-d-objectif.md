@@ -11,16 +11,21 @@ L'image de la rive passe par un objectif : mise au point sur la créature, défa
 - En course, jusqu'à 45 % de flou en moins (`RUN_LOSS`) ; la nuit, 85 % (`NIGHT_LOSS`), sinon les étoiles deviennent des pastilles. Si la chasseuse est dans le cadre à moins de 45 m (`THREAT_FAR`), la zone nette s'étend peu à peu jusqu'à elle. Si la créature sort du cadre (regard vers la chasseuse), le flou s'éteint.
 - Le flou est celui du moteur (`CameraAttributesPractical`), calculé après FSR 2.
 
-## Les autres effets (`landscape/grade.gd`, `shaders/grade.gdshader`)
+## Les autres effets (`landscape/grade.gd`, `shaders/grade.gdshader`, `landscape/optics.gd`)
 
 | Clé | Effet | Force |
 |---|---|---|
 | `glow` | halo du moteur, sur ce qui dépasse nettement le blanc | `GLOW` 0,38, seuil 3,0 |
+| `motion_blur` | flou le long du chemin de chaque pixel, obturateur à 90° (à 180°, le terrain ne se lit plus dans une course en travers), 19 px au plus ; nul à l'arrêt et sur une coupe ; la créature reste nette, l'herbe autour d'elle file | `SHUTTER` 0,25, `LONGEST` 0,018 |
 | `fringe` | rouge et bleu écartés de 2 px l'un de l'autre au coin en 1080p, 1,3 px au milieu du bord, rien au centre | `FRINGE` 0,0009 |
 | `vignette` | bords assombris de 19 % au coin, avec un contraste rendu (`PUNCH` 1,05) ; sous l'eau, 10 % et contraste neutre | `VIGNETTE` 0,19, `VIGNETTE_SUNK` 0,10 |
 | `grain` | bruit neuf à chaque image, tons moyens, moitié la nuit | `GRAIN` 0,05 |
 
+`optics.gd` est un `CompositorEffect` (interface expérimentale du moteur, isolée dans ce fichier) : il écrit le chemin des pixels, il ne touche pas à l'image. Le flou de mouvement se fait après FSR 2, dans la passe d'image.
+
 La passe d'image ne lit jamais les deux derniers pixels du bord (`RIM`) : l'occlusion ambiante du moteur (SSAO) noircit la dernière colonne, à toute netteté.
+
+Quand la netteté ou la fenêtre change, la carte des chemins change de taille : `grade.gd` prend la neuve, le dit (`taken`), et `optics.gd` rend l'ancienne ensuite. Rendue plus tôt, elle cassait le matériau dès que la passe était cachée (autre caméra).
 
 ## Réglages
 
@@ -35,3 +40,4 @@ Outil jetable `out/essaim/dir-monde/objectif/lot2/outils/cap.sh <dossier> <cas,�
 - Un seul plan de mise au point : au-delà de 10 m, une proie ou une bête embusquée (pas la chasseuse) s'adoucit tant que la caméra reste sur le joueur.
 - Le flou du moteur prend ses échantillons sur l'écran : l'eau transparente et ses reflets se floutent à la distance de ce qui est derrière la surface.
 - Les voiles translucides de la créature (`veil.gdshader`, bout lumineux de l'antenne) n'écrivent pas de profondeur : ils prennent le flou du fond. À corriger dans la matière, pas ici.
+- Le flou de mouvement ne connaît la créature que par son mouvement : une plante qui touche le corps en course garde un liseré net.

@@ -24,6 +24,7 @@ const Shelter := preload("shelter.gd")
 const Features := preload("features.gd")
 const Grade := preload("grade.gd")
 const Lens := preload("lens.gd")
+const Optics := preload("optics.gd")
 const SkyBake := preload("sky_bake.gd")
 
 const SUN_HEIGHT := 14.0
@@ -43,10 +44,10 @@ const SKY_SHARED := [
 ]
 
 const PROFILES := [
-	{"name": "bas", "lod_px": 2.0, "blade_lod": true, "litter_lod": true, "plant_shade": 10.0, "grass_shade": 11.0, "prop_shade": 10.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": false, "scale": 0.5, "sdfgi": false, "ssil": false, "ssao": false, "fog": false, "shadow": 2048, "reach": 110.0, "density": 0.40, "spread": 0.65, "blades": false, "rays": 0, "dof": false, "glow": true, "ground_relief": false, "hex_tiling": false, "sky_reflection": false, "tint": false, "vignette": false, "grain": false, "fringe": false},
-	{"name": "moyen", "lod_px": 1.5, "blade_lod": true, "litter_lod": true, "plant_shade": 12.0, "grass_shade": 12.0, "prop_shade": 12.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": true, "scale": 0.59, "sdfgi": false, "ssil": false, "ssao": true, "fog": true, "shadow": 2048, "reach": 150.0, "density": 0.65, "spread": 0.8, "blades": false, "rays": 14, "dof": false, "glow": true, "ground_relief": false, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true, "fringe": false},
-	{"name": "eleve", "lod_px": 1.5, "blade_lod": true, "litter_lod": true, "plant_shade": 16.0, "grass_shade": 11.5, "prop_shade": 14.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": true, "scale": 0.67, "sdfgi": true, "ssil": false, "ssao": true, "fog": true, "shadow": 4096, "reach": 190.0, "density": 0.85, "spread": 1.0, "blades": true, "rays": 22, "dof": true, "glow": true, "ground_relief": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true, "fringe": true},
-	{"name": "ultra", "lod_px": 1.0, "blade_lod": false, "litter_lod": false, "plant_shade": 0.0, "grass_shade": 17.0, "prop_shade": 45.0, "far_cells": 128, "ground_proxy": false, "river_lod": false, "shadow_proxy": false, "caster_min": 0.12, "contact": true, "scale": 1.0, "sdfgi": true, "ssil": true, "ssao": true, "fog": true, "shadow": 8192, "reach": 240.0, "density": 1.0, "spread": 1.25, "blades": true, "rays": 32, "dof": true, "glow": true, "ground_relief": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true, "fringe": true},
+	{"name": "bas", "lod_px": 2.0, "blade_lod": true, "litter_lod": true, "plant_shade": 10.0, "grass_shade": 11.0, "prop_shade": 10.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": false, "scale": 0.5, "sdfgi": false, "ssil": false, "ssao": false, "fog": false, "shadow": 2048, "reach": 110.0, "density": 0.40, "spread": 0.65, "blades": false, "rays": 0, "dof": false, "motion_blur": false, "glow": true, "ground_relief": false, "hex_tiling": false, "sky_reflection": false, "tint": false, "vignette": false, "grain": false, "fringe": false},
+	{"name": "moyen", "lod_px": 1.5, "blade_lod": true, "litter_lod": true, "plant_shade": 12.0, "grass_shade": 12.0, "prop_shade": 12.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": true, "scale": 0.59, "sdfgi": false, "ssil": false, "ssao": true, "fog": true, "shadow": 2048, "reach": 150.0, "density": 0.65, "spread": 0.8, "blades": false, "rays": 14, "dof": false, "motion_blur": false, "glow": true, "ground_relief": false, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true, "fringe": false},
+	{"name": "eleve", "lod_px": 1.5, "blade_lod": true, "litter_lod": true, "plant_shade": 16.0, "grass_shade": 11.5, "prop_shade": 14.0, "far_cells": 64, "ground_proxy": true, "river_lod": true, "shadow_proxy": true, "caster_min": 0.18, "contact": true, "scale": 0.67, "sdfgi": true, "ssil": false, "ssao": true, "fog": true, "shadow": 4096, "reach": 190.0, "density": 0.85, "spread": 1.0, "blades": true, "rays": 22, "dof": true, "motion_blur": true, "glow": true, "ground_relief": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true, "fringe": true},
+	{"name": "ultra", "lod_px": 1.0, "blade_lod": false, "litter_lod": false, "plant_shade": 0.0, "grass_shade": 17.0, "prop_shade": 45.0, "far_cells": 128, "ground_proxy": false, "river_lod": false, "shadow_proxy": false, "caster_min": 0.12, "contact": true, "scale": 1.0, "sdfgi": true, "ssil": true, "ssao": true, "fog": true, "shadow": 8192, "reach": 240.0, "density": 1.0, "spread": 1.25, "blades": true, "rays": 32, "dof": true, "motion_blur": true, "glow": true, "ground_relief": true, "hex_tiling": true, "sky_reflection": true, "tint": true, "vignette": true, "grain": true, "fringe": true},
 ]
 
 ## Les clés de `PROFILES` que le joueur peut régler une à une (`VideoSettings.value`), dans
@@ -69,6 +70,7 @@ const OPTIONS := [
 	{"key": "rays", "label": "Reflets du paysage dans l'eau", "type": "int", "choices": [0, 14, 22, 32], "names": ["Aucun", "Légers", "Fins", "Très fins"]},
 	{"key": "sky_reflection", "label": "Ciel reflété dans l'eau", "type": "bool"},
 	{"key": "dof", "label": "Profondeur de champ", "type": "bool"},
+	{"key": "motion_blur", "label": "Flou de mouvement", "type": "bool"},
 	{"key": "glow", "label": "Halo des lumières", "type": "bool"},
 	{"key": "tint", "label": "Teinte selon l'heure", "type": "bool"},
 	{"key": "vignette", "label": "Bords assombris", "type": "bool"},
@@ -111,6 +113,8 @@ var _sun: DirectionalLight3D
 var _lens: CameraAttributesPractical
 ## Mise au point : règle `_lens` à chaque image.
 var _focus: Lens
+## Chemins des pixels et soleil visible, pour la passe d'image.
+var _optics: Optics
 var _grade: Grade
 ## `--grain=0`, `--vignette=0`, `--tint=0` : captures sans la passe d'image.
 var _muted := PackedStringArray()
@@ -379,8 +383,10 @@ func set_quality(index: int) -> void:
 	_focus.enabled = profile.dof and not "dof" in _muted
 	# Les ombres de contact du moteur sont actives au projet : la clé les coupe sur le soleil.
 	_sun.shadow_contact_shadows_allow = profile.contact and not "contact" in _muted
-	for key: String in ["tint", "vignette", "grain", "fringe"]:
+	for key: String in ["tint", "vignette", "grain", "fringe", "motion_blur"]:
 		_grade.set(key, profile[key] and not key in _muted)
+	_grade.taps = 14 if index >= 3 else 9
+	_grade.refresh()
 	_water.set_shader_parameter("reflection_steps", profile.rays)
 	_water.set_shader_parameter("sky_reflection", 1.0 if profile.sky_reflection else 0.0)
 	_cover.set_quality(profile.density, profile.spread, profile.blades)
@@ -479,6 +485,7 @@ func _process(delta: float) -> void:
 	var subject := _subject()
 	_focus.threat = _threat()
 	_focus.follow(walker.camera, Vector3(subject.x, subject.y, subject.z), subject.w, delta)
+	_grade.subject = subject
 	var eye: Vector3 = walker.camera.global_position
 	_grade.sunk = eye.y < ground.water_y(eye.z) + river.rise
 	_cover.clear = clampf(0.45 * layers.ratio, 0.10, 0.8)
@@ -658,11 +665,12 @@ func _light(clouds: ImageTexture) -> void:
 	_contact = ContactShadows.new()
 	_contact.sun = _sun.global_basis.z
 	var chain := Compositor.new()
-	chain.compositor_effects = [_contact]
+	_optics = Optics.new()
+	chain.compositor_effects = [_contact, _optics]
 	world.compositor = chain
 	_grade = Grade.new()
 	add_child(_grade)
-	_grade.setup(_sun, _dome, _environment, walker.camera)
+	_grade.setup(_sun, _dome, _environment, walker.camera, _optics)
 
 
 func _add_water(layers: Texture2DArray, detail: Texture2DArray) -> void:

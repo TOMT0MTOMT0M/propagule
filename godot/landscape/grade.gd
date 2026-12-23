@@ -2,6 +2,8 @@ extends CanvasLayer
 ## Étalonnage selon l'heure et défauts de l'objectif, sur la 3D seule (la couche est sous l'interface).
 ## L'heure est lue sur le soleil et le ciel : la règle et `day_light.gd` n'ont rien à dire ici.
 
+const Optics := preload("optics.gd")
+
 ## Forces pleines ; au-delà, l'effet se remarque.
 ## Bords : un demi-diaphragme de moins au coin. Grain : d'un point au suivant, sur les tons moyens.
 const VIGNETTE := 0.19
@@ -17,8 +19,13 @@ var tint := true
 var vignette := true
 var grain := true
 var fringe := true
+var motion_blur := true
 ## L'œil est sous l'eau.
 var sunk := false
+## Lectures le long d'une traînée.
+var taps := 9
+## Milieu du corps du joueur (xyz) et sa taille (w) : il reste net.
+var subject := Vector4.ZERO
 ## Couverture du ciel, de 0 à 1, dite par la météo.
 var cloud := 0.0
 
@@ -26,16 +33,24 @@ var _sun: DirectionalLight3D
 var _dome: ShaderMaterial
 var _air: Environment
 var _camera: Camera3D
+var _optics: Optics
 var _paint := ShaderMaterial.new()
 
 
 func setup(
-	sun: DirectionalLight3D, dome: ShaderMaterial, air: Environment, camera: Camera3D
+	sun: DirectionalLight3D,
+	dome: ShaderMaterial,
+	air: Environment,
+	camera: Camera3D,
+	optics: Optics
 ) -> void:
 	_sun = sun
 	_dome = dome
 	_air = air
 	_camera = camera
+	_optics = optics
+	_optics.viewport = camera.get_viewport().get_viewport_rid()
+	_paint.set_shader_parameter("path", _optics.path)
 	layer = -10
 	_paint.shader = load("res://landscape/shaders/grade.gdshader")
 	var sheet := ColorRect.new()
@@ -45,9 +60,20 @@ func setup(
 	add_child(sheet)
 
 
-func _process(_delta: float) -> void:
+## À appeler après un changement de réglage.
+func refresh() -> void:
+	_optics.blur = motion_blur
+	_optics.refresh()
+	_paint.set_shader_parameter("taps", taps if motion_blur else 0)
+
+
+func _process(delta: float) -> void:
 	if _sun == null:
 		return
+	# Même cachée, la passe suit la carte des chemins : l'ancienne va être rendue à la carte graphique.
+	if _optics.taken != _optics.version:
+		_paint.set_shader_parameter("path", _optics.path)
+		_optics.taken = _optics.version
 	var toward := _sun.global_basis.z
 	var night_value: Variant = _dome.get_shader_parameter("night")
 	var day := 1.0 - (float(night_value) if night_value != null else 0.0)
@@ -63,9 +89,13 @@ func _process(_delta: float) -> void:
 	# Un peu plus de pied le jour ; la nuit garde la courbe par défaut, qui se lit mieux.
 	_air.tonemap_agx_contrast = lerpf(1.25, 1.31, day)
 	# Une scène qui met le paysage de côté (autre caméra) garde son image.
-	visible = (tint or vignette or grain or fringe) and _camera.is_current()
+	visible = (tint or vignette or grain or fringe or motion_blur) and _camera.is_current()
 	if not visible:
 		return
+	_optics.delta = delta
+	_optics.near = _camera.near
+	_optics.far = _camera.far
+	_optics.subject = Vector4(subject.x, subject.y, subject.z, subject.w * 0.62)
 	var shadows := Color.WHITE
 	var lights := Color.WHITE
 	var lift := 0.0

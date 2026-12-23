@@ -1,6 +1,6 @@
 shader_type canvas_item;
 render_mode unshaded, blend_disabled;
-// Dernière passe sur l'image 3D : franges colorées, teinte selon l'heure, bords assombris, grain. Sous l'interface.
+// Dernière passe sur l'image 3D : flou de mouvement, franges colorées, teinte selon l'heure, bords assombris, grain. Sous l'interface.
 
 uniform sampler2D screen : hint_screen_texture, filter_linear, repeat_disable;
 uniform vec3 shadow_tint = vec3(1.0);
@@ -11,6 +11,9 @@ uniform float vignette = 0.0;
 uniform float punch = 1.0;
 uniform float grain = 0.0;
 uniform float fringe = 0.0;
+// Chemin de chaque pixel pendant l'ouverture (xy) et part du sujet, qui reste net (z) : optics.gd.
+uniform sampler2D path : hint_default_black, filter_linear, repeat_disable;
+uniform int taps = 0;
 
 // Le rouge et le bleu ne se forment pas tout à fait à la même taille : l'écart croît comme le
 // cube de la distance au centre, il est nul sur le sujet.
@@ -32,6 +35,20 @@ void fragment() {
 	if (length(apart / SCREEN_PIXEL_SIZE) > 0.1) {
 		c.r = texture(screen, here - apart).r;
 		c.b = texture(screen, clamp(here + apart, low, 1.0 - low)).b;
+	}
+	if (taps > 0) {
+		vec2 way = texture(path, SCREEN_UV).xy;
+		if (length(way / SCREEN_PIXEL_SIZE) > 1.0) {
+			float start = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+			vec4 sum = vec4(c, 1.0) * 0.5;
+			for (int i = 0; i < taps; i++) {
+				vec2 uv = clamp(SCREEN_UV + way * ((float(i) + start) / float(taps) - 0.5), low, 1.0 - low);
+				// Le sujet ne déteint pas sur le fond qui file derrière lui.
+				float w = 1.0 - texture(path, uv).z;
+				sum += vec4(texture(screen, uv - apart).r, texture(screen, uv).g, texture(screen, uv + apart).b, 1.0) * w;
+			}
+			c = sum.rgb / sum.a;
+		}
 	}
 	float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
 	c *= mix(shadow_tint, light_tint, smoothstep(0.08, 0.7, l));
