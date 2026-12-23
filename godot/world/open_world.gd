@@ -15,7 +15,7 @@ const Looks := preload("res://creature/scripts/skin_presets.gd")
 const OpenLand := preload("res://world/open_land.gd")
 const Rebase := preload("res://world/rebase.gd")
 const RibbonPilot := preload("res://world/ribbon_pilot.gd")
-const ShoreCamera := preload("res://shore/shore_camera.gd")
+const OpenCamera := preload("res://world/open_camera.gd")
 
 const SAVE := "user://partie-monde.sav"
 const SAVE_VERSION := 1
@@ -39,7 +39,7 @@ var is_open := false
 var moves := 0
 var move_cost := 0
 
-var _camera: ShoreCamera
+var _camera: OpenCamera
 var _den := Den.new()
 var _light: DayLight
 var _pilot: RibbonPilot
@@ -108,7 +108,7 @@ func _wake(saved: Dictionary) -> void:
 	await get_tree().physics_frame
 	_den.place = NOWHERE
 	_den.position = Vector3(NOWHERE.x, 0.0, NOWHERE.y)
-	_camera = ShoreCamera.new(land, _den)
+	_camera = OpenCamera.new(land, _den)
 	add_child(player)
 	_camera.fit(player)
 	player.setup(local, heading)
