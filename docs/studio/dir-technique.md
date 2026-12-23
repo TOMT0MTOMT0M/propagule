@@ -173,3 +173,7 @@ Aucune pour l'instant. Les besoins hérités de la vague 10 sont dans [pont.md](
   - **Verrou de mesure aboli** (Tom, 0 h 20) : retiré de `perf-bench.sh` (`PERF_CALM=1` pour la mesure finale au calme) et de `verify-commit.sh`. Plus de mesure lot par lot.
   - **Ronde** : `bash scripts/ronde.sh` (vérification de HEAD, parcours dans `out/verif/tree`, pose de la DLL, gel de `out/jouable`), une ligne par ronde dans `out/studio/rondes.log`. À relancer environ toutes les heures ; en cas d'échec, demander le retrait du lot fautif à sa direction.
   - Reste pour la fin de nuit : une mesure au calme (`PERF_CALM=1 bash scripts/perf-bench.sh fin-nuit`) sur le dernier commit figé, tableau avant/après « moyen » et « élevé » contre la référence de 20 h 26 (14,63 et 19,65 ms), lots gardés et retirés, dans `perf.md` et `docs/ETAT.md` ; note finale au producteur.
+
+## Relevé de `dir-son` (23/12, 1 h 30, lecture seule) : fuite à la fermeture dans `bake/video.gd`
+
+`godot/bake/video.gd:31` : `_hub = Object.new()` (porteur statique du signal `changed`) n'est jamais libéré. Le moteur le signale à chaque fermeture (`Leaked instance: Object:…`, `Orphan StringName: changed`). Remède : une fonction `VideoSettings.shutdown()` qui fait `_hub.free()`, appelée à la fermeture, ou un porteur `RefCounted`. Le reste de l'enquête (sauvegarde en rafale, `Node2D` orphelin) est dans `docs/studio/dir-jeu.md`, dernière section.
