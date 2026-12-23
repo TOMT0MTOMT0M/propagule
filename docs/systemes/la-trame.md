@@ -119,3 +119,8 @@ La carte de gauche montre en capuchons les commandes du dernier périphérique t
 - Coût GPU de l'interface mesuré une fois : environ 0,35 ms (machine partagée avec d'autres fenêtres Godot, à refaire).
 - `verify.sh` et `smoke.sh` pas lancés. Pas essayé hors 1920x1080.
 
+## Entrée et sortie de l'eau (23/12)
+
+- **Entrée par morceaux** (`6c249ba`) : `TramePassage.open` est une coroutine ; l'écran se monte pièce par pièce sous le rideau noir et les corps sont chauffés avant qu'il se lève. Un corps déjà posé compte comme prêt (`_baked`), `is_grown` redevenant faux une fois la peau prise. À surveiller : la durée du noir.
+- **Sortie de l'eau en sillage** (`669eec4`, `game/ebb.gd`, `ebb.gdshader`) : la créature ne se montre plus. Une petite ombre floue sous la surface, un V d'environ 19 degrés, des cercles qui s'élargissent, un sillon dans la vase à la berge. Aucune règle changée. `ebb_film.gdshader` ne sert plus. Image : `out/essaim/dir-jeu/captures-sillage/06a-etiage.png`.
+- L'ordre des quatre temps : [trame-squelette-dabord.md](trame-squelette-dabord.md).

@@ -17,8 +17,11 @@ Décisions 66 à 71. Après les lots 1 à 3, ces deux specs passent devant le re
   - Herbe : `5344a5e` (doubles des roseaux), `5f71046` (touffes jamais visibles écartées par un fil).
   - Images par seconde : `1dd54a9` (gîte et portée la nuit), `1c12b8b` (cellule), `6c249ba` (entrée de la Trame par morceaux).
   - Retours de Tom : `113ae8b` (caméra), `aa60b76` (murs fantômes, chute sous le relief sans blessure), `669eec4` (sillage à la sortie de l'eau), `b65cdab` (petites bêtes), `94680dd` (mottes à creuser).
-  - **Pas encore prouvé au moment d'écrire** : contrôle sans fenêtre de chaque script seulement ; `verify-commit.sh 94680dd` (il couvre tous les commits ci-dessus) et la série de captures 1080p attendent leur tour. Verdict : `out/essaim/dir-jeu/verif/94680dd.txt` ; images : `out/essaim/dir-jeu/captures-2312/`.
-  - Éditeur en quatre temps, lots 1 à 3 de `trame-squelette-dabord.md` : écrits dans `out/essaim/dir-jeu/work` (cette copie = la branche + l'éditeur), à commiter après lecture des captures. Ensuite le lot 4, la robe.
+  - **Preuve** : `verify-commit.sh` PASS sur `c2e8c28`, qui couvre ces dix lots et l'éditeur en quatre temps (temps 1 à 3). Images regardées, chemins dans les pages `docs/systemes/`.
+  - **Défaut grave trouvé en regardant, corrigé** : `1dd54a9` bloquait le jeu à l'aube (`7dcb300`). Nuit rejouée jusqu'au petit choisi, 0 erreur.
+  - Repris après regard : mottes (`57e2bad`), caméra et lumière au gîte (`05d6c0a`). Petites bêtes : elles vivent et fuient, leur aspect est à refaire (en cours).
+  - **Caméra** : `out/essaim/dir-jeu/preuve-images/camera-rocher.png`, `out/essaim/dir-jeu/gite-images/low-2-arret.png`. **Éditeur** : `out/essaim/dir-jeu/captures-2312/06e-trame-1-os.png`, `-2-chair`, `06e-trame.png`, `-4-robe`.
+  - Robe (lot 4 de l'éditeur) : codée, rangée dans `out/essaim/dir-jeu/robe` (commit privé `0a0f36c`), jamais vue à l'écran ; à reprendre après la régularisation.
   - La copie `out/essaim/dir-jeu/tree` est vieille (`fe37455`) : ne plus s'en servir, prendre `work`.
 
 - **23/12, 01 h 00 : nuit en autonomie (plan `docs/studio/nuit-2212.md`), état pour reprise mémoire vide.**

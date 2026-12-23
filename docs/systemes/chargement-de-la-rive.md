@@ -16,6 +16,13 @@
 | `shore.night`, `shore.first_look` | ciel de nuit et neige ; vingt images |
 | `shore.warmup` | `ShaderWarmup` sur les couples maillage et matière de la rive (`shore/shore_warm.gd`, 38 couples à la graine 23) |
 
+## Gîte et portée étalés (`1dd54a9`, 23/12)
+
+- `den.build` est coupé en `settle` (place) et `furnish` (parois, lit), qui rendent la main entre deux images.
+- La portée est préparée pendant la nuit, un petit à la fois, et seulement posée à l'aube (journal : `SHORE: young N readied at night`).
+- **Piège** : `Creature.is_grown()` redevient faux une fois la peau prise. Attendre `is_grown()` sur un petit déjà posé bloquait l'aube pour toujours (corrigé par `7dcb300`) : tester aussi `is_inside_tree()`. La vérification courte ne joue que 20 s de rive et ne voit pas la nuit.
+- Reste : `Shelter.build` d'un bloc (504 ms mesurés), demandé à `dir-monde`.
+
 ## Brancher le rideau
 
 La rive émet `loading_progress(ratio, label)`. **Rien ne l'écoute encore** : le rideau du jeu reste sur « La rive se dessine… » (il reste animé entre les étapes). Il faut, dans `game/`, relier ce signal à `set_label` et `set_ratio` du rideau.

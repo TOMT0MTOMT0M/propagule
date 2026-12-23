@@ -38,3 +38,7 @@ Un message reste 2,4 s. La même raison ne revient pas avant 5 s, la même cellu
 - Coût des pastilles (budget de 1 ms) : non mesuré.
 - Le `juge` n'a pas été lancé sur ce lot.
 - Captures : `out/essaim/dir-jeu-hud-cellule/`.
+
+## Coût de l'affichage (`1c12b8b`, 23/12)
+
+`game/game_world.gd` lit le joueur une seule fois par image, garde les traits de nourriture au lieu de les redemander, et n'envoie les couleurs constantes qu'une fois. Image et règles inchangées. Non fait exprès : regrouper les instances dans `multimesh.buffer`.

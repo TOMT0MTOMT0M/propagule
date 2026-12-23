@@ -43,6 +43,12 @@ Les seuils (0,15 ; 0,6 ; 1,5 ; 3) sont des réglages de plaisir de jeu (décisio
 
 La règle est une règle de jeu : sa version qui fait foi sera en Rust (`core_sim`, déplacement tranché par le serveur), avec les entrées envoyées une fois à la génération du lieu. Tant que le déplacement de la rive est côté Godot (`shore/`), `dir-jeu` l'applique là, avec la même table, pour l'essai de Tom.
 
+## Murs fantômes du gîte (`aa60b76`, 23/12)
+
+Le paysage range ses pierres comme obstacles **avant** que le gîte ne dégage sa place : les pierres retirées de l'image arrêtaient encore le joueur. `landscape_stage.drop_cleared()`, appelé juste après `den.furnish`, retire des cases tout bloc qui n'est plus au décor.
+
+Même commit : une chute comptée alors que le corps est passé sous le relief ne blesse plus (décision 94, provisoire). C'est un garde-fou ; la cause, un rayon du sol qui part trop bas, est demandée à `dir-creatures`.
+
 ## Ce qu'on ne fait pas
 
 - Pas de maillage de collision par objet (trop cher, et inutile à cette échelle) ; pas de moteur physique pour le décor.

@@ -77,6 +77,11 @@ Tout le neuf va dans `godot/shore/life/` (`shore_stage.gd` fait 1359 lignes : n'
 - Budget de toute la tranche (supposé, à mesurer une fois à la fin) : 1 ms de carte, 0,5 ms de scripts, 10 appels de dessin, moins de 300 bêtes simulées par le processeur en tout.
 - Créatures, formes et noms originaux.
 
+### Fait au 23/12 (T1.1 et tubercules)
+
+- **Petites bêtes** (`b65cdab`, `shore/shore_critters.gd`) : 18 sauteurs sur la berge, 22 filantes dans l'herbe, entre 3 et 22 m du joueur. Elles lisent le rayon de bruit du joueur, détalent quand elles l'entendent et reviennent au calme ; la chasseuse les dérange aussi. Décor seul, rien de sauvegardé, couche absente si le corps est trop petit ou trop grand pour les voir.
+- **Mottes à creuser** (`94680dd`, aspect refait en `57e2bad`, `shore/shore_mounds.gd`, `shore_places.gd`) : huit places, tirées de la graine et du relief, dont trois près de la sortie de l'eau ; tenir « agir » creuse, un tubercule sort. Règle en Rust, force en sol meuble (décision 93). Une nuit commencée avant les mottes se reprend sans elles. Image : `out/essaim/dir-jeu/mottes-images/finales/`.
+
 ### T1.1 Les petites bêtes qui fuient (les allures deviennent visibles)
 
 - Voit et fait : des **sauteurs** sur la berge (ils plongent, avec un rond dans l'eau) et des **filantes** dans l'herbe (les tiges bougent). Elles détalent quand le joueur entre dans son rayon de bruit `now["noise"]`, et restent quand il se baisse. On ne les attrape pas encore.
