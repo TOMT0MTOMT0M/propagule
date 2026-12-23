@@ -86,6 +86,12 @@ const REST_AFTER := 0.6
 const REST_LOOK := 2.0
 const REST_STILL := 0.2
 const REST_LEAVE := 0.45
+## Au gîte : vitesse à laquelle l'œil rejoint sa place (par seconde), tour du corps au plus
+## (radians par seconde), prise du cadrage posé et retour derrière le corps.
+const DEN_GLIDE := 8.0
+const DEN_TURN := 2.4
+const DEN_SETTLE := 0.32
+const DEN_LEAVE := 0.7
 
 var yaw := 0.0
 var pitch := PITCH_REST
@@ -137,6 +143,11 @@ var _nest := 0.0
 var _tuck := 0.0
 ## Détour de l'œil autour du corps quand la paroi est trop proche derrière lui, en radians.
 var _swing := 0.0
+## Place de l'œil au gîte autour du corps, dans le repère du regard, lissée.
+var _cradle := Vector3.INF
+## D'où l'œil est parti vers le cadrage posé, autour du corps, et la vue qu'il avait.
+var _left := Vector3.INF
+var _left_view := Basis.IDENTITY
 ## Plus petite distance entre l'œil et la cible au gîte, tirée de la longueur du corps.
 var _clearance := 0.6
 ## Durée d'immobilité au gîte, et cadrage posé pris.
@@ -294,11 +305,18 @@ func follow(
 	eye = _clear(eye, target, delta, sunk, hip, fresh)
 	eye = _tuck_in(eye, target, delta, fresh)
 	eye = _keep_off(eye, target, delta, fresh)
+	eye = _glide(eye, target, delta, fresh)
 
 	# Ce que les obstacles ont déplacé, le regard le rattrape ; l'horizon reste droit.
 	var meant := (target - free).normalized()
 	var got := (target - eye).normalized()
 	var view := turn
+	if _nest > 0.0:
+		# Le tour du corps d'abord, à plat : passé un demi-tour, l'axe le plus court bascule.
+		var around := angle_difference(atan2(meant.x, meant.z), atan2(got.x, got.z))
+		view = Basis(Vector3.UP, around) * view
+		meant = meant.rotated(Vector3.UP, around)
+		turn = view
 	if meant.dot(got) < 0.9999:
 		view = Basis(Quaternion(meant, got)) * turn
 	view = Basis.looking_at(-view.z)
@@ -306,6 +324,15 @@ func follow(
 	_frame_still(delta, player, brooding, resting, fresh)
 	var still := smoothstep(0.0, 1.0, _still)
 	if still > 0.0 and not brooding and _nest > 0.0:
+		# Le départ est figé : le regard qui tourne en même temps doublerait la vitesse.
+		if not _settled and not resting:
+			_left = Vector3.INF
+		elif not _left.is_finite():
+			_left = eye - target
+			_left_view = view
+		if _left.is_finite():
+			eye = target + _left
+			view = _left_view
 		var bent := _go_round(eye, target, still)
 		var aim := Basis.looking_at(target.lerp(_still_at, still) - bent)
 		var lean := Basis.looking_at(target - eye).inverse() * view
@@ -316,6 +343,8 @@ func follow(
 		view = view.slerp(fixed, still)
 		eye = eye.lerp(_still_eye, still)
 		eye = _spare_body(eye, target)
+	else:
+		_left = Vector3.INF
 
 	eye = _cross_surface(eye, able.under)
 	var shake := Vector3(sin(clock * 71.0), sin(clock * 83.0), 0.0) * 0.05 * jolt * jolt
@@ -365,7 +394,8 @@ func _blend(delta: float, player: Creature, still: bool, fresh: bool) -> void:
 	_soar = move_toward(_soar, aloft, delta * 1.4)
 	_sunk = move_toward(_sunk, under, delta * 2.2)
 	_borne = move_toward(_borne, borne, delta * 1.5)
-	_still = move_toward(_still, 1.0 if still else 0.0, delta * (0.9 if _nest > 0.0 else 1.3))
+	var pull := 1.3 if _nest <= 0.0 else (DEN_SETTLE if still else DEN_LEAVE)
+	_still = move_toward(_still, 1.0 if still else 0.0, delta * pull)
 	_rush = lerpf(_rush, pace, _ease(1.2, delta))
 	_rise = lerpf(_rise, able.rise, _ease(3.0, delta))
 
@@ -706,7 +736,7 @@ func _keep_off(eye: Vector3, target: Vector3, delta: float, fresh: bool) -> Vect
 	var way := flat.normalized() if flat.length() > 0.05 else back
 	var up := eye.y - target.y
 	if flat.length_squared() + up * up < need * need:
-		var most := minf(_roof(target), need * 0.75)
+		var most := minf(_roof(target), need * 0.5)
 		up = maxf(up, minf(sqrt(maxf(need * need - flat.length_squared(), 0.0)), most))
 	var wide := sqrt(maxf(need * need - up * up, 0.0))
 	var goal := 0.0
@@ -722,6 +752,26 @@ func _keep_off(eye: Vector3, target: Vector3, delta: float, fresh: bool) -> Vect
 	way = way.rotated(_swing)
 	var far := maxf(flat.length(), wide)
 	return target + Vector3(way.x * far, up, way.y * far)
+
+
+## Entre les racines, la place de l'œil change d'un coup ; l'image, elle, y glisse. La main sur le
+## regard n'est pas freinée : on lisse dans le repère qu'elle tourne.
+func _glide(eye: Vector3, target: Vector3, delta: float, fresh: bool) -> Vector3:
+	if _nest <= 0.0:
+		_cradle = Vector3.INF
+		return eye
+	var turn := Basis(Vector3.UP, yaw + _peek)
+	var goal := turn.inverse() * (eye - target)
+	if fresh or not _cradle.is_finite():
+		_cradle = goal
+	var from := atan2(_cradle.x, _cradle.z)
+	var far := Vector2(_cradle.x, _cradle.z).length()
+	var rate := _ease(DEN_GLIDE, delta)
+	var step := angle_difference(from, atan2(goal.x, goal.z)) * rate
+	from += clampf(step, -DEN_TURN * delta, DEN_TURN * delta)
+	far = lerpf(far, Vector2(goal.x, goal.z).length(), rate)
+	_cradle = Vector3(sin(from) * far, lerpf(_cradle.y, goal.y, rate), cos(from) * far)
+	return target + turn * _cradle
 
 
 ## Le plus petit détour qui laisse `wide` mètres à l'œil, en gardant le côté déjà pris.

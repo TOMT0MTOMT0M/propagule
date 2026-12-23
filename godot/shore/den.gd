@@ -26,6 +26,41 @@ const FLOOR_LIGHT := {
 	"along": 0.3,
 	"high": 0.12,
 }
+## Un froid à peine visible sur la paroi du fond, sinon noire.
+const BACK_LIGHT := {
+	"day": Color(0.62, 0.76, 1.0),
+	"force": 0.55,
+	"dark": Color(0.42, 0.58, 1.0),
+	"glimmer": 0.10,
+	"range": 3.0,
+	"along": -0.9,
+	"high": 0.9,
+}
+## Pour les corps seuls (`BODIES`) : le visage et les pattes, vus du fond, puis un liseré venu de
+## l'entrée. Le décor ne les reçoit pas, donc rien ne trahit une lampe.
+const FACE_LIGHT := {
+	"day": Color(0.70, 0.82, 1.0),
+	"force": 0.9,
+	"dark": Color(0.45, 0.60, 1.0),
+	"glimmer": 0.22,
+	"range": 4.0,
+	"along": -1.5,
+	"high": 0.7,
+	"bodies": true,
+}
+const RIM_LIGHT := {
+	"day": Color(0.92, 0.97, 1.0),
+	"force": 1.8,
+	"dark": Color(0.55, 0.70, 1.0),
+	"glimmer": 0.5,
+	"range": 4.5,
+	"along": 1.9,
+	"high": 1.7,
+	"bodies": true,
+}
+const LIGHTS := [DOOR_LIGHT, FLOOR_LIGHT, BACK_LIGHT, FACE_LIGHT, RIM_LIGHT]
+## Calque que portent les corps (voir `shore_stage.gd`).
+const BODIES := 1 << 10
 const Room := preload("res://shore/den_room.gd")
 
 var place := Vector2.ZERO
@@ -55,7 +90,7 @@ func settle(land: Node3D) -> void:
 ## Dégage le sol et pose le gîte ; après `settle`.
 func furnish(land: Node3D) -> void:
 	land.clear_brush(place + mouth * 1.2, BARE)
-	for kind: Dictionary in [DOOR_LIGHT, FLOOR_LIGHT]:
+	for kind: Dictionary in LIGHTS:
 		_light(kind)
 	if not land.build_shelter(self):
 		_pile(land)
@@ -92,7 +127,7 @@ func _pile(land: Node3D) -> void:
 ## Nuit de 0 à 1 : l'appoint baisse et bleuit avec le jour.
 func daylight(night: float) -> void:
 	for i in _lights.size():
-		var kind: Dictionary = [DOOR_LIGHT, FLOOR_LIGHT][i]
+		var kind: Dictionary = LIGHTS[i]
 		_lights[i].light_energy = lerpf(kind["force"], kind["glimmer"], night)
 		_lights[i].light_color = (kind["day"] as Color).lerp(kind["dark"], night)
 
@@ -110,6 +145,8 @@ func _light(kind: Dictionary) -> void:
 	light.distance_fade_enabled = true
 	light.distance_fade_begin = 14.0
 	light.distance_fade_length = 6.0
+	if kind.has("bodies"):
+		light.light_cull_mask = BODIES
 	light.position = Vector3(mouth.x * kind["along"], kind["high"], mouth.y * kind["along"])
 	add_child(light)
 	_lights.append(light)

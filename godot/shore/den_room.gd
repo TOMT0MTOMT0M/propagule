@@ -12,15 +12,24 @@ const SPAN := 4.5
 const GIRTH := 0.22
 ## Places essayées : recul depuis le centre, cap (0 vers l'entrée), hauteur sur le sol. Le fond
 ## d'abord, puis l'embrasure quand le corps remplit l'abri.
-const BACK := [1.75, 1.5, 1.25, 1.0]
-const BACK_TURNS := [PI - 0.35, PI + 0.35, PI - 0.75, PI + 0.75, PI, PI - 1.15, PI + 1.15]
+const BACK := [1.75, 1.5, 1.25, 1.0, 0.75]
+const BACK_TURNS := [
+	PI - 0.35, PI + 0.35, PI - 0.75, PI + 0.75, PI, PI - 1.15, PI + 1.15, PI - 1.5, PI + 1.5
+]
 const FRONT := [2.0, 2.4]
 const FRONT_TURNS := [-0.35, 0.35, 0.0]
-const HEIGHTS := [0.95, 0.65, 1.25]
+const HEIGHTS := [0.75, 0.5, 1.0]
 ## Ce que l'entrée montre : un point dehors, à hauteur de regard.
 const OUTSIDE := 3.4
-## Part du regard qui glisse du corps vers l'entrée.
-const TOWARD := 0.3
+## Le corps reste à cette part du demi-champ au plus quand le regard se partage avec l'entrée ;
+## au-delà de tant de demi-champs entre les deux, on n'essaie plus que de pencher vers elle.
+const SHARED := 0.46
+const APART := 1.3
+const LEAN := 0.35
+## Largeur de l'image sur sa hauteur.
+const WIDE := 1.78
+## Œil plus haut que le corps de tant : au-delà, la vue plonge et l'abri disparaît.
+const ABOVE := 0.4
 const PER_STEP := 6
 
 var _walls := TriangleMesh.new()
@@ -36,6 +45,8 @@ var _eye := Vector3.INF
 var _look := Vector3.ZERO
 var _body := Vector3.INF
 var _need := 0.6
+## Demi-champ de l'image à plat, en radians.
+var _half := 0.9
 
 
 ## `floor_at` rend la hauteur du sol sous un point local. Le tri des triangles part dans un fil.
@@ -98,6 +109,7 @@ func seek(body: Vector3, need: float, wide: float, whole := false) -> bool:
 		return false
 	if _spots.is_empty():
 		_lay_out()
+	_half = atan(tan(deg_to_rad(wide) * 0.5) * WIDE)
 	if not _body.is_finite() or _body.distance_to(body) > 0.35 or absf(need - _need) > 0.1:
 		_body = body
 		_need = need
@@ -144,12 +156,26 @@ func _lay_out() -> void:
 					_spots.append(at)
 
 
-## Vers le corps, un peu tiré du côté de l'entrée si l'œil lui fait face.
+## Entre le corps et l'entrée, pour montrer les deux ; vers le corps si elle est trop de côté.
 func _aim(from: Vector3) -> Vector3:
-	var door := _mouth * OUTSIDE + Vector3.UP * 0.8
-	if (door - from).normalized().dot((_body - from).normalized()) < 0.3:
-		return _body
-	return _body.lerp(from + (door - from).normalized() * from.distance_to(_body), TOWARD)
+	var way := _body - from
+	var door := _mouth * OUTSIDE - from
+	var gap := angle_difference(atan2(way.x, way.z), atan2(door.x, door.z))
+	var turn := minf(absf(gap) * 0.5, _half * SHARED)
+	if absf(gap) > _half * APART:
+		turn = _half * LEAN * (1.0 - smoothstep(1.9, 2.6, absf(gap)))
+	return from + way.rotated(Vector3.UP, signf(gap) * turn)
+
+
+## Part du corps que des racines cachent, de 0 à 1.
+func _barred(from: Vector3) -> float:
+	var side := (_body - from).cross(Vector3.UP).normalized() * maxf(_need - 0.3, 0.2)
+	var shut := 0.0
+	for off: Vector3 in [side * 0.8, side * 0.4, -side * 0.4, -side * 0.8, Vector3.UP * 0.15]:
+		var way := _body + off - from
+		var far := way.length()
+		shut += float(open_along(from, way / far, far) < far - 0.05) / 5.0
+	return shut
 
 
 func _judge(from: Vector3, wide: float) -> float:
@@ -177,13 +203,18 @@ func _judge(from: Vector3, wide: float) -> float:
 	var half := tan(deg_to_rad(wide) * 0.5) * 0.85
 	var open := 0.0
 	var shut := 0.0
+	var loom := 0.0
 	for x: float in [-1.5, -0.75, 0.0, 0.75, 1.5]:
 		for y: float in [-0.4, 0.3, 1.0]:
 			var far := open_along(from, frame * Vector3(x * half, y * half, -1.0).normalized(), 4.0)
 			open += minf(far, 2.5) / 2.5
 			shut += 1.0 - smoothstep(0.35, 0.8, far)
-	var worth := open / 15.0 - shut / 5.0
-	worth -= absf(gap - (_need + 0.7)) * 0.35
+			# Le dessous de la souche, au-dessus du regard : une masse plate qui mange l'image.
+			if y > 0.0:
+				loom += 1.0 - smoothstep(0.7, 1.7, far)
+	var worth := open / 15.0 - shut / 5.0 - loom / 6.0 - _barred(from) * 1.3
+	worth -= absf(gap - _need * (1.1 + 0.4 * _need)) * 0.45
+	worth -= maxf(from.y - _body.y - ABOVE, 0.0) * 1.5
 	# L'entrée dans l'image, sans que le corps la bouche.
 	var door := _mouth * OUTSIDE + Vector3.UP * 0.8
 	var seen := frame.inverse() * (door - from)
