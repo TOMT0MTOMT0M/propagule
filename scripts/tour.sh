@@ -2,7 +2,7 @@
 # Parcours automatique du jeu, du menu à l'aube, avec fenêtre (sans fenêtre rien n'est dessiné).
 # La fumée (`smoke.sh`) ne va pas sur la rive : ce script est le contrôle d'intégration.
 # Rend « TOUR: PASS » seulement si le parcours va au bout sans ligne d'erreur dans le log.
-# Usage : bash scripts/tour.sh [dossier de sortie] [arguments du jeu en plus, ex. --start=creature]
+# Usage : bash scripts/tour.sh [dossier de sortie] [--shots-full] [arguments du jeu en plus, ex. --start=creature]
 set -u
 cd "$(dirname "$0")/.."
 GODOT="${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe}"
@@ -40,8 +40,17 @@ if [ "${TOUR_OWN_SAVE:-1}" = 1 ]; then
   export APPDATA
 fi
 
-timeout "${TOUR_TIMEOUT:-900}" "$GODOT" --path godot --max-fps 60 -- \
-  --autoplay --haste "--shots=$ABS" "$@" >"$LOG" 2>&1
+# Taille de la fenêtre : minuscule par défaut (preuve fonctionnelle, on ne lit que le verdict ;
+# les captures sont alors en 480x270). `--shots-full` (ou TOUR_SIZE=1920x1080) : 1080p, pour
+# des images à regarder ou à montrer. Une mesure de performance ne se prend jamais en petit.
+SIZE="${TOUR_SIZE:-480x270}"
+ARGS=()
+for a in "$@"; do
+  if [ "$a" = "--shots-full" ]; then SIZE=1920x1080; else ARGS+=("$a"); fi
+done
+case " ${ARGS[*]:-} " in *" --perf="*) SIZE=1920x1080 ;; esac
+timeout "${TOUR_TIMEOUT:-900}" "$GODOT" --path godot --max-fps 60 --windowed --resolution "$SIZE" --position 0,0 -- \
+  --autoplay --haste "--shots=$ABS" ${ARGS[@]+"${ARGS[@]}"} >"$LOG" 2>&1
 CODE=$?
 
 PATTERN="^SCRIPT ERROR|^SHADER ERROR|^ERROR:|Parse Error"

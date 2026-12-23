@@ -175,3 +175,15 @@ La liste complète est en tête de `godot/game/game.gd` et dans la [spec 010](..
 - `JOUER.cmd` (racine du dépôt) : lance `out/jouable` et écrit la console du jeu dans `out/console/jeu-<date>.log` ; `JOUER.cmd travail` lance l'arbre de travail.
 - `scripts/tour.sh` fait la queue : **un seul parcours complet à la fois** (verrou `out/studio/window.lock` de l'arbre principal, commun à tous les arbres ; un parcours lancé pendant un autre attend, un verrou de plus de 20 min est repris). Captures courtes et bancs ne sont pas concernés. Chaque parcours joue avec **une sauvegarde et des réglages à part** (`out/studio/tour-appdata`, par la variable `APPDATA`) : la partie et les réglages de Tom ne sont ni lus ni touchés ; `TOUR_OWN_SAVE=0` pour l'ancien comportement.
 - **Un lot se prouve dans un arbre à part, pas dans l'arbre commun** plein de travail non commité des autres directions : `git worktree add --detach out/essaim/<direction>/arbre <commit>`, copie de `godot/addons/propagule/bin/godot_bridge.dll` et de `godot/.godot` depuis l'arbre principal (recette de `scripts/perf-ab.sh`, fonction `put`), puis `bash scripts/tour.sh` ou `bash scripts/shore-check.sh` depuis cet arbre. Ou, plus simple : commiter, puis `bash scripts/verify-commit.sh` (contrôle de rive compris).
+
+## Taille des fenêtres selon l'usage (idée de Tom, 23/12/2026)
+
+| Usage | Taille | Comment |
+|---|---|---|
+| Preuve fonctionnelle : contrôle de rive de `verify-commit.sh` (`shore-check.sh`), `tour.sh` quand on ne lit que le verdict | **480×270, par défaut** | rien à faire ; `SHORE_CHECK_SIZE=1920x1080` ou `TOUR_SIZE=…` pour changer |
+| Captures à regarder ou à montrer à Tom | 1080p | `bash scripts/tour.sh <dossier> --shots-full` |
+| Mesure de performance | 1080p, seule, jamais en petit | `perf-bench.sh` (inchangé) ; `tour.sh … --perf=<fichier>` repasse tout seul en 1080p |
+
+- Les deux scripts jouent avec les réglages par défaut et une sauvegarde à part (`out/studio/tour-appdata`) : avec les réglages de Tom (« ultra », plein écran) le jeu repasse en plein écran en route, constaté sur un parcours lancé en 480×270 avec le `user://` commun.
+- Essai du 23/12 à 1 h 40 : fenêtre vérifiée à 480×270 (zone cliente lue sur le processus), mêmes étapes, même verdict, 0 ligne d'erreur. **Gain en durée non mesuré** : neuf fenêtres Godot ouvertes, carte à 100 % et mémoire vidéo à 7,5 Go sur 8 ; les deux formats ont mis près de 4 min pour 12 s de rive. À chronométrer au calme (mesure de fin de nuit). Le petit format ne réduit que le travail par pixel et la mémoire vidéo de la fenêtre ; sommets de l'herbe et scripts coûtent pareil.
+- `shore-check.sh` ne confond plus lenteur et erreur : délai porté à 420 s, et si la rive a été jouée au moins 3 s sans ligne d'erreur quand le délai tombe, le contrôle est réussi avec la mention « machine chargée ».
