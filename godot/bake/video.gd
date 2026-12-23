@@ -21,14 +21,14 @@ const DEFAULTS := {
 
 static var _values := {}
 static var _loaded := false
-static var _hub: Object
+static var _hub: RefCounted
 
 
 ## Signal `changed(key: String)` émis après chaque réglage modifié (clé vide : préréglage
 ## changé, tout relire). Une scène s'y branche : `VideoSettings.changed().connect(_on_video)`.
 static func changed() -> Signal:
 	if _hub == null:
-		_hub = Object.new()
+		_hub = RefCounted.new()
 		_hub.add_user_signal("changed", [{"name": "key", "type": TYPE_STRING}])
 	return Signal(_hub, "changed")
 
