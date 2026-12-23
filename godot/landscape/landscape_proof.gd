@@ -250,6 +250,8 @@ func _stage_rocks(_step: BakeStep) -> void:
 	_remains = Remains.new()
 	add_child(_remains)
 	_remains.setup(ground, _solids[0], _solids[1])
+	for material: ShaderMaterial in [ground.near_material, ground.far_material]:
+		material.set_shader_parameter("dice", _remains.dice())
 	await _remains.build(_bake, _plants[0], _plants[1])
 	print("LANDSCAPE: solids %d ms" % _elapsed())
 
