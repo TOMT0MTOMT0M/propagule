@@ -42,3 +42,12 @@ Répondre pour la fusion des deux branches ; jouer `JOUER.cmd` ; écouter `out/s
 
 - A marché : la ronde continue (plus personne n'attend une vérification) ; une ligne par lot avec « branché : oui/non » ; le `juge` avant le commit ; les créneaux au calme pour mesurer ; les directions qui se parlent entre elles.
 - N'a pas marché : « un arbre par agent » mal compris (deux directions cantonnées, 37 commits hors des rondes) ; `vue.sh --hour` rend en plein jour ; un parcours peut passer sans la chasse.
+
+## Après la clôture (9 h 00 → 9 h 15), sur demande de Tom
+
+- **Branches fusionnées** dans `feat/001-preuve-phase-cellule` : `dir-jeu/integration` (`4c53c34`) et `dir-son/niveaux` (`3d1ee7f`). Trois conflits de documents, résolus en gardant les deux côtés ; le prix du squelette devient la décision 105. Plus aucune branche en attente. La section « Fini mais hors du jeu » ci-dessus est donc périmée, sauf sa dernière phrase.
+- **Prix du squelette branché au pont** (`8c61324`, tests de `godot_bridge` et `core_sim` réussis).
+- **Ronde arrêtée à 9 h 12 sur ordre de Tom, avant son verdict.** HEAD n'a été vu par aucune ronde ; la version jouable reste `1997890` ; la DLL posée dans l'arbre principal date de `1997890` et ne contient pas le prix du squelette. **Premier geste de la reprise : `bash scripts/ronde.sh`.**
+- **Les cinq sessions sont vidées.** Rien ne tourne : ni ronde, ni fenêtre, ni compilation, ni verrou, ni tâche programmée.
+- **À la reprise** : les sessions `dir-jeu` et `dir-son` étaient cantonnées à un arbre de travail (`out/essaim/dir-jeu/etiage/tree`, `out/essaim/dir-son/niveaux/tree`). Si elles le sont encore, leur dire de commiter sur leur branche et prévoir la fusion par le producteur, ou ouvrir deux sessions neuves dans `T:\\propagule`.
+- **Arbres d'agents** sous `out/essaim/` : une quinzaine gardent des fichiers modifiés non commités. Les directions ont déclaré leurs lots reportés dans l'arbre principal ; ces restes n'ont pas été relus. Ne pas les effacer sans les avoir comparés.
