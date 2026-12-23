@@ -85,6 +85,8 @@ const SHOTS := {
 	"bite_tendre": 4,
 	"bite_dur": 4,
 	"bite_chair": 4,
+	"dig_earth": 4,
+	"unearth": 4,
 }
 const NEAR_THUNDER: Array[int] = [0, 1, 4, 5]
 const OPEN_HZ := 16000.0
@@ -201,6 +203,11 @@ const LIFE_HZ := Vector2(9000.0, 2800.0)
 const LIFE_PAN := 0.75
 const LIFE_SLOTS := 2
 # --- Manger et boire ---
+## Déterrer : délai minimal entre deux coups de patte, niveaux (dB) à force 0 et 1, puis
+## niveau de la sortie du tubercule pour un corps de 30 kg.
+const DIG_GAP_MS := 200
+const DIG_DB := Vector2(-24.0, -16.0)
+const UNEARTH_DB := -18.0
 ## Niveau (dB) d'un geste pour un corps de 30 kg.
 const FEED_DB := {"lap": -22.0, "swallow": -22.0, "mouth_drip": -25.0, "bite": -21.0, "chew": -22.0}
 
@@ -247,6 +254,7 @@ var _lull_due := randf_range(4.0, 12.0)
 var _bed: AudioEffectLowPassFilter
 var _temperature := 12.0
 var _brush_wait := 0.0
+var _earth_at := 0
 var _breath_rate := 0.25
 var _breath_depth := 0.0
 var _cold := 0.0
@@ -856,6 +864,23 @@ func brush(speed: float) -> void:
 		return
 	if _play("brush", MOVES, lerpf(-36.0, -28.0, clampf(speed / 5.0, 0.0, 1.0)), 1.0, true):
 		_brush_wait = randf_range(0.25, 0.45)
+
+
+## Un coup de patte dans la terre meuble, `force` 0..1. Peut être appelé souvent : cinq par seconde.
+func dig(force := 0.5, mass_kg := 20.0) -> void:
+	var now := Time.get_ticks_msec()
+	if now - _earth_at < DIG_GAP_MS:
+		return
+	var db := lerpf(DIG_DB.x, DIG_DB.y, clampf(force, 0.0, 1.0))
+	if _play("dig_earth", MOVES, db, _heft_pitch(mass_kg), true):
+		_earth_at = now
+
+
+## Le tubercule sort de terre : radicelles arrachées, « pop » mouillé, terre qui retombe.
+func unearth(mass_kg := 20.0) -> void:
+	var heft := log(maxf(mass_kg, 0.05) / 30.0) / log(10.0)
+	var db := clampf(UNEARTH_DB + 3.0 * heft, -24.0, -16.0)
+	_play("unearth", MOVES, db, _heft_pitch(mass_kg), true)
 
 
 ## Souffle propre : cycles par seconde, profondeur 0..1 (0 : muet), froid 0..1 ; reste en l'état.

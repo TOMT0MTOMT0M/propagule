@@ -11,6 +11,7 @@ const VERSION := 1
 ## Fichiers dont dépendent les sons : les appels de faune passent par la voix des créatures.
 const SOURCES: Array[String] = [
 	"res://audio/ambience/ambience_voices.gd",
+	"res://audio/ambience/motion_voices.gd",
 	"res://audio/voice/voice_synth.gd",
 	"res://audio/voice/voice_body.gd",
 	"res://audio/voice/voice_gestures.gd",

@@ -42,6 +42,8 @@ ambience.footstep("boue", 45.0)
 | `lie_down(kg)`, `shake(kg)` | coup | se coucher, s'ébrouer |
 | `land(kg, m/s)` | coup | atterrissage ; rien sous 0,3 m/s |
 | `brush(m/s)` | coup, répétable | frôlement d'herbe ; s'espace seul |
+| `dig(force, kg)` | coup, répétable | patte dans la terre meuble (cinq par seconde au plus) |
+| `unearth(kg)` | coup | le tubercule sort de terre |
 | `meteor()` | coup | une note de verre lointaine |
 | `masking()` | lecture | part d'un pas couverte par pluie, vent, tonnerre, troupeau |
 | `is_bank_ready()` | lecture | sons de base calculés |
@@ -86,6 +88,13 @@ Chaque geste de l'animation appelle son son, à l'instant du contact. La masse e
 | dernière déglutition du repas | `swallow(kg)` |
 
 `drink()` reste pour qui n'a qu'un appel ; ne pas le cumuler avec `lap`. Ces sons comptent dans la limite de huit sons de mouvement. Preuve : `feed_proof.gd`. **Pas encore branché** dans `godot/shore/`.
+
+## Déterrer un tubercule
+
+- `dig(force := 0.5, mass_kg := 20.0)` : à chaque coup de patte dans la terre meuble (griffes, mottes, petits cailloux ; 0,2 à 0,35 s). `force` 0 à 1 règle le niveau (−24 à −16 dB), la masse la hauteur. Un appel à moins de 200 ms du précédent est tu : on peut appeler à chaque coup sans compter.
+- `unearth(mass_kg := 20.0)` : une fois, quand le tubercule sort (radicelles qui lâchent, « pop » sourd et mouillé, terre qui retombe ; 0,45 à 0,6 s).
+
+Les deux passent par `WorldMoves` : c'est un geste à l'air libre, qui doit rester sous le passe-bas et le limiteur des mouvements et s'étouffer tête sous l'eau (`WorldBody` échappe à ces filtres).
 
 ## La vie proche
 

@@ -1,0 +1,70 @@
+extends SceneTree
+## Déterrer, petites bêtes, frottements : chaque variante en WAV calculée hors ligne (mesure de
+## référence), puis une courte scène par son enregistrée sur le maître. Sans affichage :
+##   godot --headless --path godot -s res://audio/ambience/moves_proof.gd -- --out=<dossier>
+
+const Buses := preload("res://audio/sound_buses.gd")
+const World := preload("res://audio/ambience/world_ambience.tscn")
+const Voices := preload("res://audio/ambience/ambience_voices.gd")
+
+const FAMILIES: Array[String] = ["dig_earth", "unearth"]
+## titre : [[seconde, méthode, arguments]]
+const SCENES := {
+	"scene_deterrer":
+	[
+		[0.10, "dig", [0.4]],
+		[0.45, "dig", [0.5]],
+		[0.78, "dig", [0.6]],
+		[1.12, "dig", [0.7]],
+		[1.45, "dig", [0.8]],
+		[1.80, "dig", [1.0]],
+		[2.30, "unearth", []],
+	],
+}
+
+var _recorder := AudioEffectRecord.new()
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var folder := "user://moves"
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--out="):
+			folder = argument.trim_prefix("--out=")
+	DirAccess.make_dir_recursive_absolute(folder.path_join("variantes"))
+	Buses.ensure()
+	AudioServer.add_bus_effect(0, _recorder)
+	var world: Node = World.instantiate()
+	root.add_child(world)
+	world.set_process(false)
+	for family in FAMILIES:
+		for i in world.SHOTS[family]:
+			var name := "%s_%d" % [family, i]
+			var error := Voices.render(name).save_to_wav(
+				folder.path_join("variantes/%s.wav" % name)
+			)
+			print("MOVES: %s -> %s" % [name, error_string(error)])
+	while not world.is_bank_ready():
+		await process_frame
+	for title: String in SCENES:
+		await _scene(world, SCENES[title], folder, title)
+	world.queue_free()
+	await process_frame
+	quit()
+
+
+func _scene(world: Node, plan: Array, folder: String, title: String) -> void:
+	seed(7)
+	_recorder.set_recording_active(true)
+	var began := Time.get_ticks_msec()
+	for step: Array in plan:
+		while Time.get_ticks_msec() - began < step[0] * 1000.0:
+			await process_frame
+		world.callv(step[1], step[2])
+	await create_timer(1.2).timeout
+	_recorder.set_recording_active(false)
+	var saved := _recorder.get_recording().save_to_wav(folder.path_join(title + ".wav"))
+	print("MOVES: %s, %d gestes -> %s" % [title, plan.size(), error_string(saved)])

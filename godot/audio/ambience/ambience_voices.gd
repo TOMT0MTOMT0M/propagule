@@ -68,6 +68,9 @@ const FAUNA := {
 ## Niveau du souffle des étoiles filantes, face à leur note.
 const METEOR_AIR := 0.95
 ## Surfaces de pas reconnues.
+## Familles dont la recette est dans un fichier à côté (chargé au rendu : il hérite de celui-ci).
+const MOTION_RECIPES := "res://audio/ambience/motion_voices.gd"
+const MOTION_FAMILIES: Array[String] = ["dig_earth", "unearth"]
 const SURFACES: Array[String] = [
 	"herbe", "boue", "neige", "pierre", "eau", "sable", "mousse", "cendre", "vase", "galets"
 ]
@@ -82,7 +85,8 @@ static func render(name: String) -> AudioStreamWAV:
 	if parts.size() == 2 and parts[1].is_valid_int():
 		family = parts[0]
 		variant = parts[1].to_int()
-	return new().call("_" + family, variant, hash(name))
+	var recipes: Object = load(MOTION_RECIPES).new() if family in MOTION_FAMILIES else new()
+	return recipes.call("_" + family, variant, hash(name))
 
 
 static func _arc(length: float, level: float) -> Callable:
