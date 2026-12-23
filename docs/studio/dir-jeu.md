@@ -11,7 +11,8 @@ Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `go
 **Prochaine étape**, dans l'ordre :
 1. Le pont : `start_game` (`pond: "fixed"`), `pond()`, rivales à leur propre corps ; `out/mare.md`, deux graines ; mesure d'équilibre, mare fixe contre mares tirées, 20 graines. Demande de DLL dans `pont.md`.
 2. Godot : matière et nuance lues dans `pond()` (`cell_proof.gd` `WILD_MATTER`, `HUES`), teinte et nom des rivales (`game/lineages.gd`), `--pond=fixed` ; deux planches, `juge`, `gdlint` et `gdformat` avant le commit.
-3. Puis E7a, quand E4 de `dir-creatures` est là.
+3. Espèces du monde sur la vraie carte (`71aaa5a`, `planet::WorldMap::provinces`, altitude comprise) : l'exemple `fauna` la lit au lieu de la carte inventée ; compter les tirages `strained` et les voisines sans espèce commune sur dix graines, régler les seuils de climat si besoin, refaire le tableau de Tom.
+4. Puis E7a, quand E4 de `dir-creatures` est là.
 
 À savoir : deux rivales peuvent avoir des contours proches (rien ne l'interdit) ; le tirage ignore la température du lieu quand il vérifie qu'un corps se nourrit ; `world.rs` dépasse 1 000 lignes. `out/essaim/dir-jeu/especes/e80-pond-wip.patch` est périmé.
 
