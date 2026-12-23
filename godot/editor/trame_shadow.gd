@@ -1,9 +1,10 @@
 extends MeshInstance3D
-## Le corps hérité en ombre, à sa taille et au repos, autour du corps choisi : le repère qui dit
-## d'un coup d'œil « plus grand », « plus rond ».
+## Le corps hérité en ombre, à sa taille, ailes repliées, derrière le corps choisi : le repère qui
+## dit d'un coup d'œil « plus grand », « plus rond ».
 
 const BodyBuild := preload("res://creature/build/body_build.gd")
 const Membrane := preload("res://ui/membrane.gd")
+const Bones := preload("res://editor/trame_bones.gd")
 const VEIL := preload("res://editor/trame_shadow.gdshader")
 const SPEED := 4.0
 
@@ -25,29 +26,66 @@ func _init() -> void:
 ## première de l'écran est toujours celle du corps hérité.
 func take(build: BodyBuild) -> void:
 	if mesh == null and build != null and build.is_ready():
-		mesh = _trunk_of((build.get("_skin") as MeshInstance3D).mesh, build.plan)
+		mesh = _folded((build.get("_skin") as MeshInstance3D).mesh, build.plan)
 		position = build.position
 
 
-## Cette peau sans ses rayons d'aile, qui traverseraient tout l'écran.
-static func _trunk_of(skin: Mesh, plan: RefCounted) -> ArrayMesh:
+## La peau, ailes repliées comme les os, sans les rayons d'aile : des tubes à part, qui ne
+## laissent aucun trou et brouilleraient le contour.
+static func _folded(skin: Mesh, plan: RefCounted) -> ArrayMesh:
 	var from := skin.surface_get_arrays(0)
+	var places: PackedVector3Array = from[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = from[Mesh.ARRAY_NORMAL]
 	var held: PackedInt32Array = from[Mesh.ARRAY_BONES]
-	var indices: PackedInt32Array = from[Mesh.ARRAY_INDEX]
-	var each := held.size() / (from[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
-	var kept := PackedInt32Array()
-	for i in range(0, indices.size(), 3):
-		var bone := held[indices[i] * each]
-		if bone < plan.bones.size() and plan.bones[bone].veil == 0:
-			kept.append_array(indices.slice(i, i + 3))
+	var weights: PackedFloat32Array = from[Mesh.ARRAY_WEIGHTS]
+	var each := held.size() / places.size()
+	var placed := Bones.folded(plan)
+	var moved: Array[Transform3D] = []
+	var still := PackedByteArray()
+	for i in plan.bones.size():
+		moved.append(placed[i] * plan.bones[i].rest.affine_inverse())
+		still.append(int(moved[i].is_equal_approx(Transform3D.IDENTITY)))
+	for v in places.size():
+		var point := Vector3.ZERO
+		var normal := Vector3.ZERO
+		var changed := false
+		for k in range(v * each, (v + 1) * each):
+			var bone := held[k]
+			if bone >= moved.size() or weights[k] <= 0.0:
+				continue
+			changed = changed or still[bone] == 0
+			point += moved[bone] * places[v] * weights[k]
+			normal += moved[bone].basis * normals[v] * weights[k]
+		if changed:
+			places[v] = point
+			normals[v] = normal.normalized()
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = from[Mesh.ARRAY_VERTEX]
-	arrays[Mesh.ARRAY_NORMAL] = from[Mesh.ARRAY_NORMAL]
-	arrays[Mesh.ARRAY_INDEX] = kept
+	arrays[Mesh.ARRAY_VERTEX] = places
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = _without_rays(from[Mesh.ARRAY_INDEX], held, each, plan)
 	var out := ArrayMesh.new()
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return out
+
+
+## Les triangles dont les trois sommets tiennent à un rayon d'aile sont laissés de côté.
+static func _without_rays(
+	indices: PackedInt32Array, held: PackedInt32Array, each: int, plan: RefCounted
+) -> PackedInt32Array:
+	var rays := {}
+	for wing: RefCounted in plan.wings:
+		for ray: Variant in wing.rays:
+			for bone: int in ray:
+				rays[bone] = true
+	var kept := PackedInt32Array()
+	for i in range(0, indices.size(), 3):
+		var ray := true
+		for k in 3:
+			ray = ray and rays.has(held[indices[i + k] * each])
+		if not ray:
+			kept.append_array(indices.slice(i, i + 3))
+	return kept
 
 
 func _process(delta: float) -> void:

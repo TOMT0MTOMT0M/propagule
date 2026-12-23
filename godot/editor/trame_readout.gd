@@ -1,25 +1,27 @@
 extends Control
-## Les sens du corps : un cadran vu de dessus (ce qui est vu, ce qui ne l'est pas), puis une barre
-## par sens, avec le corps hérité en repère et l'écart en bout de ligne.
+## Les sens du corps : un cadran vu de dessus (ce qui est vu, ce qui ne l'est pas), puis une ligne
+## par mesure, « hérité → choisi », et une barre avec le corps hérité en repère.
 
 const Membrane := preload("res://ui/membrane.gd")
 const Fonts := preload("res://ui/fonts.gd")
 const Settings := preload("res://ui/settings.gd")
+const Words := preload("res://editor/trame_words.gd")
 const DIAL := 150.0
 const ROW := 52.0
 ## Un sens inchangé tient sur une ligne grise, sans barre.
 const STILL := 34.0
 const FONT_PX := 22
 const FILL := Color(0.05, 0.33, 0.36)
-const TAIL := 74.0
+## Encre d'une valeur dont la pastille est orange (coût, danger).
+const MARK_PAD := 8.0
 
-## Ce qui se dit du corps entier : [mot, clé des capacités, écriture].
+## Ce qui se dit du corps entier : [mot, clé], dans cet ordre.
 const BODY := [
-	["Masse", "mass", "%.0f kg"],
-	["Course", "sprint", "%.1f m/s"],
-	["Saut", "jump_height", "%.2f m"],
-	["Nage", "swim", "%.1f m/s"],
-	["Creuse", "dig_soft", "%.2f"],
+	["Masse", "mass"],
+	["Course", "sprint"],
+	["Saut", "jump_height"],
+	["Nage", "swim"],
+	["Creuse", "dig_soft"],
 ]
 
 ## Yeux du corps montré.
@@ -31,7 +33,8 @@ var _dialled := true
 var _field := 0.0
 var _overlap := 0.0
 var _old_field := 0.0
-## [mot, part de 0 à 1, part héritée, valeur écrite, écart écrit, danger].
+## [mot, part de 0 à 1 (< 0 : sans barre), part héritée, écrit, a changé, ton : 0 rien, 1 coût,
+## 2 perte].
 var _rows: Array = []
 var _strong := Fonts.face(&"Value")
 var _plain := Fonts.face(&"Small")
@@ -51,20 +54,16 @@ func show_body(now_senses: Dictionary, old: Dictionary, upkeep: int) -> void:
 	]:
 		var now := roundi(float(now_senses[row[1]]) / row[2] * 100.0)
 		var was := roundi(float(old[row[1]]) / row[2] * 100.0)
-		var danger: bool = row[1] == "night" and now - was <= -15
-		rows.append([row[0], now / 100.0, was / 100.0, "%d %%" % now, _gap(now - was), danger])
-	for row: Array in [
-		["Portée bouche", "mouth_reach"],
-		["Bouchée", "bite"],
-		["Hauteur d’œil", "eye_height"],
-	]:
-		var now := roundi(float(now_senses[row[1]]) / maxf(float(old[row[1]]), 0.001) * 100.0)
-		rows.append([row[0], now / 200.0, 0.5, "%d %%" % now, _gap(now - 100), false])
-	var hunger := 100 + upkeep
-	rows.append(["Faim", hunger / 200.0, 0.5, "%d %%" % hunger, _gap(upkeep), false])
+		var tone := 2 if row[1] == "night" and now - was <= -15 else 0
+		rows.append(_row(row[0], "bite", was, now, now / 100.0, was / 100.0, tone))
+	for row: Array in [["Portée bouche", "mouth_reach"], ["Bouchée", "bite"]]:
+		var now := float(now_senses[row[1]]) / maxf(float(old[row[1]]), 0.001) * 100.0
+		rows.append(_row(row[0], "bite", 100.0, now, now / 200.0, 0.5, 0))
+	rows.append(_against("Hauteur d’œil", "eye_height", now_senses, old))
+	rows.append(_hunger(upkeep))
 	# Ce qui change d'abord ; le reste attend en gris, en dessous.
-	var first := rows.filter(func(row: Array) -> bool: return row[4] != "=")
-	var rest := rows.filter(func(row: Array) -> bool: return row[4] == "=")
+	var first := rows.filter(func(row: Array) -> bool: return row[4])
+	var rest := rows.filter(func(row: Array) -> bool: return not row[4])
 	show_senses(now_senses["field"], now_senses["overlap"], old["field"], first + rest)
 
 
@@ -73,35 +72,36 @@ func show_body(now_senses: Dictionary, old: Dictionary, upkeep: int) -> void:
 func show_frame(now: Dictionary, old: Dictionary, upkeep: int) -> void:
 	var rows: Array = []
 	for row: Array in BODY:
-		var said := (row[2] % float(now[row[1]]) as String).replace(".", ",")
-		if row[1] == "dig_soft":
-			said = "oui" if float(now[row[1]]) > 0.0 else "non"
-		rows.append(_against(row[0], float(now[row[1]]), float(old[row[1]]), said))
-	for row: Array in [["Hauteur d’œil", "eye_height"], ["Bouchée", "bite"]]:
-		var value := float(now["senses"][row[1]])
-		var was := float(old["senses"][row[1]])
-		var said := "%.0f cm" % (value * 100.0)
-		if row[1] == "bite":
-			said = "%d %%" % roundi(value / maxf(was, 0.0001) * 100.0)
-		rows.append(_against(row[0], value, was, said))
-	rows.append(
-		["Faim", (100 + upkeep) / 200.0, 0.5, "%d %%" % (100 + upkeep), _gap(upkeep), false]
-	)
+		rows.append(_against(row[0], row[1], now, old))
+	rows.append(_against("Hauteur d’œil", "eye_height", now["senses"], old["senses"]))
+	var was := float(old["senses"]["bite"])
+	var bite := float(now["senses"]["bite"]) / maxf(was, 0.0001) * 100.0
+	rows.append(_row("Bouchée", "bite", 100.0, bite, bite / 200.0, 0.5, 0))
+	rows.append(_hunger(upkeep))
 	_dialled = false
 	_lay(rows)
 
 
-## Une ligne de `_rows`, la moitié de la barre pour l'hérité ; perdre une capacité est un danger.
-static func _against(word: String, now: float, was: float, said: String) -> Array:
-	var points := roundi((now / was - 1.0) * 100.0) if was > 0.0 else (100 if now > 0.0 else 0)
-	var share := now / (was * 2.0) if was > 0.0 else (1.0 if now > 0.0 else 0.0)
-	return [word, share, 0.5, said, _gap(points), was > 0.0 and now <= 0.0]
+static func _row(
+	word: String, key: String, was: float, now: float, share: float, mark: float, tone: int
+) -> Array:
+	var changed := Words.amount(key, was) != Words.amount(key, now)
+	return [word, share, mark, Words.change(key, was, now), changed, tone if changed else 0]
 
 
-static func _gap(points: int) -> String:
-	if points == 0:
-		return "="
-	return "%s %d" % ["+" if points > 0 else "−", absi(points)]
+static func _hunger(upkeep: int) -> Array:
+	var tone := 1 if upkeep > 0 else 0
+	return _row("Faim", "hunger", 100.0, 100.0 + upkeep, (100 + upkeep) / 200.0, 0.5, tone)
+
+
+## La moitié de la barre pour l'hérité ; perdre une capacité est un danger. Oui ou non : sans barre.
+static func _against(word: String, key: String, now: Dictionary, old: Dictionary) -> Array:
+	var value := float(now[key])
+	var was := float(old[key])
+	var share := value / (was * 2.0) if was > 0.0 else (1.0 if value > 0.0 else 0.0)
+	if key == "dig_soft":
+		share = -1.0
+	return _row(word, key, was, value, share, 0.5, 2 if was > 0.0 and value <= 0.0 else 0)
 
 
 func show_senses(field: float, overlap: float, old_field: float, rows: Array) -> void:
@@ -116,7 +116,7 @@ func _lay(rows: Array) -> void:
 	_rows = rows
 	var tall := 0.0
 	for row: Array in rows:
-		tall += STILL if row[4] == "=" else ROW
+		tall += _height(row)
 	var factor := float(Settings.value("text"))
 	custom_minimum_size.y = tall * factor + 8.0
 	if _dialled:
@@ -124,61 +124,47 @@ func _lay(rows: Array) -> void:
 	queue_redraw()
 
 
+static func _height(row: Array) -> float:
+	return ROW if row[4] and row[1] >= 0.0 else STILL
+
+
 func _draw() -> void:
 	var factor := float(Settings.value("text"))
 	var px := roundi(FONT_PX * factor)
-	var tail := TAIL * factor
 	var top := 4.0
 	if _dialled:
 		_dial(Vector2(size.x * 0.5, DIAL * 0.5), DIAL * 0.5 - 8.0, px)
 		top = DIAL + px + 12.0
 	for row: Array in _rows:
 		var base := Vector2(0.0, top + px)
-		if row[4] == "=":
+		if not row[4]:
 			var grey := Color(Membrane.INK, 0.74)
 			draw_string(_plain, base, row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, px - 2, grey)
 			draw_string(
-				_plain, base, row[3], HORIZONTAL_ALIGNMENT_RIGHT, size.x - tail - 8.0, px - 2, grey
+				_plain, base, row[3], HORIZONTAL_ALIGNMENT_RIGHT, size.x - MARK_PAD, px - 2, grey
 			)
-			draw_string(
-				_plain,
-				Vector2(size.x - tail, base.y),
-				"=",
-				HORIZONTAL_ALIGNMENT_CENTER,
-				tail,
-				px - 2,
-				grey
-			)
-			top += STILL * factor
+			top += _height(row) * factor
 			continue
 		draw_string(_strong, base, row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, px, Membrane.INK)
+		# Ambre : un coût (la faim qui monte) ; rouge-orangé : une perte. Sinon le corps change.
+		if row[5] > 0:
+			var wide := _strong.get_string_size(row[3], HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+			var color := Membrane.DANGER if row[5] == 2 else Membrane.AMBER
+			var box := Rect2(size.x - wide - MARK_PAD * 2.0, top + px * 0.04, wide, px * 1.22)
+			draw_style_box(Membrane.chip(color, 11.0), box.grow_individual(0, 0, MARK_PAD * 2.0, 0))
 		draw_string(
-			_strong, base, row[3], HORIZONTAL_ALIGNMENT_RIGHT, size.x - tail - 8.0, px, Membrane.INK
+			_strong, base, row[3], HORIZONTAL_ALIGNMENT_RIGHT, size.x - MARK_PAD, px, Membrane.INK
 		)
-		# Ambre : un coût (la faim qui monte) ; rouge-orangé : un danger ; sinon le corps change.
-		var cost: bool = row[0] == "Faim" and row[4].begins_with("+")
-		var color := Membrane.DANGER if row[5] else Color(0.08, 0.30, 0.33)
-		if cost:
-			color = Membrane.AMBER
-		var chip := Membrane.chip(color, 11.0)
-		draw_style_box(chip, Rect2(size.x - tail, top + px * 0.04, tail, px * 1.22))
-		draw_string(
-			_strong,
-			Vector2(size.x - tail, base.y),
-			row[4],
-			HORIZONTAL_ALIGNMENT_CENTER,
-			tail,
-			px,
-			Membrane.INK if row[5] or cost else Membrane.PALE
-		)
-		var from := Vector2(4.0, top + px + 11.0)
-		var wide := size.x - 8.0
-		draw_line(from, from + Vector2(wide, 0.0), Color(Membrane.INK, 0.16), 7.0, true)
-		var fill := Membrane.DANGER if row[5] else FILL
-		draw_line(from, from + Vector2(wide * clampf(row[1], 0.02, 1.0), 0.0), fill, 7.0, true)
-		var mark := from + Vector2(wide * clampf(row[2], 0.0, 1.0), 0.0)
-		draw_line(mark - Vector2(0, 7), mark + Vector2(0, 7), Membrane.INK, 2.5, true)
-		top += ROW * factor
+		if row[1] >= 0.0:
+			var from := Vector2(4.0, top + px + 11.0)
+			var wide := size.x - 8.0
+			draw_line(from, from + Vector2(wide, 0.0), Color(Membrane.INK, 0.16), 7.0, true)
+			var fill := Membrane.DANGER if row[5] == 2 else FILL
+			var full := from + Vector2(wide * clampf(row[1], 0.02, 1.0), 0.0)
+			draw_line(from, full, fill, 7.0, true)
+			var mark := from + Vector2(wide * clampf(row[2], 0.0, 1.0), 0.0)
+			draw_line(mark - Vector2(0, 7), mark + Vector2(0, 7), Membrane.INK, 2.5, true)
+		top += _height(row) * factor
 
 
 ## Vu de dessus, l'avant en haut. Les deux traits clairs : le champ du corps hérité.

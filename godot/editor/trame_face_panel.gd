@@ -105,20 +105,20 @@ func show_choices(rules: Rules, choices: Dictionary, heir_eyes: int) -> void:
 	var names := ["Brouteur", "Mêle-tout"]
 	for i in 2:
 		var cost := rules.price(_with("diet", i + 1)) - rules.price(_with("diet", leaning))
-		var note := "offert par ta cellule" if i + 1 == leaning else "+ %d %% d'étoffe" % cost
+		var note := "offert par ta cellule" if i + 1 == leaning else "étoffe %d" % cost
 		_diets[i].text = "%s\n%s" % [names[i], note]
 		_diets[i].set_pressed_no_signal(int(choices["diet"]) == i + 1)
 	var extra := rules.price(_with("eye_pairs", 2)) - rules.price(_with("eye_pairs", 1))
 	var kept: bool = choices["eyes"].is_empty() and heir_eyes != 2
 	_pairs[0].text = "Yeux hérités : %d" % heir_eyes if kept else "Une paire d'yeux"
-	_pairs[1].text = "Deux paires · + %d %% d'étoffe" % extra
+	_pairs[1].text = "Deux paires · étoffe %d" % extra
 	for i in 2:
 		_pairs[i].set_pressed_no_signal(int(choices["eye_pairs"]) == i + 1)
 	for which: int in SIZES:
 		var key: String = SIZES[which][0]
 		var cost := rules.price(choices) - rules.price(_with(key, 100))
 		var words := "Taille %d %%" % choices[key]
-		_size_words[which].text = words + (" · + %d %%" % cost if cost > 0 else "")
+		_size_words[which].text = words + (" · étoffe %d" % cost if cost > 0 else "")
 	_place_words[MOUTH].text = (
 		"Place : héritée" if choices["mouth"].is_empty() else "Place : choisie"
 	)

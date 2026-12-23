@@ -24,7 +24,9 @@ const HAZE := Color(0.045, 0.135, 0.145)
 ## Corps gardés pour revenir sans attendre (cachés, à l'arrêt), celui à l'écran compris.
 const KEPT := 8
 ## Corps calculés d'avance jamais montrés, au plus ; et calculs de peau lancés à la fois.
-const SPARES := 4
+const SPARES := 8
+## Repos du joueur avant de calculer les peaux des choix voisins, en secondes.
+const IDLE := 0.6
 const AT_ONCE := 3
 ## Un point de chaque étape de la construction (os, chair, bouche et yeux, peau), pour la chauffe.
 const WARM_STEPS: Array[float] = [0.14, 0.45, 0.66, 0.86]
@@ -44,6 +46,14 @@ var side := 1.0
 var focus := PackedVector3Array()
 ## La robe choisie (`trame_robe.gd`) ; vide : héritée.
 var robe := {}
+## Faux (essais) : aucun choix voisin n'est préparé d'avance.
+var ahead := true
+## Les corps à un clic de celui-ci : leur peau se calcule au calme, une à la fois.
+var foreseen: Array[PackedByteArray] = []:
+	set(value):
+		if ahead:
+			foreseen = value
+		_idle = IDLE
 
 ## Vrai aux temps du squelette et de la chair : la prise de vue tient `frame`, pas le corps.
 var framed := false
@@ -63,6 +73,8 @@ var _next: BodyBuild
 ## Les os d'un choix neuf, montrés tout de suite pendant que sa construction se prépare.
 var _quick: Bones
 var _skull := {}
+var _folded: Array[Transform3D] = []
+var _folded_for: BodyBuild
 var _next_recipe := PackedByteArray()
 var _building_recipe := PackedByteArray()
 ## La même, sans la robe.
@@ -85,6 +97,8 @@ var _spares := {}
 ## Clé -> `Creature` posée ; la plus récemment montrée est en dernier.
 var _bodies := {}
 var _ready_recipe := PackedByteArray()
+## Le temps qui reste avant de préparer les corps voisins.
+var _idle := 0.0
 var _family := 0
 var _genes := {}
 var _soil := ShaderMaterial.new()
@@ -279,6 +293,14 @@ func prepare(recipe: PackedByteArray) -> void:
 		_start(key, recipe)
 
 
+func _prepare_foreseen(delta: float) -> void:
+	_idle -= delta
+	if _idle > 0.0 or foreseen.is_empty() or not is_settled():
+		return
+	if _spares.values().all(_baked):
+		prepare(foreseen.pop_front())
+
+
 ## Lance le calcul de la peau d'une construction, sans la monter. Faux si elle n'est pas prête à
 ## être commencée (autre calcul en cours, recette refusée).
 func prepare_build(recipe: PackedByteArray, rough := false) -> bool:
@@ -361,9 +383,11 @@ func show_build(on: bool) -> void:
 	_swap()
 
 
-## Vrai si ce corps est déjà monté : le montrer ne demande rien.
+## Vrai si ce corps est déjà monté ou sa peau prête : le montrer ne demande qu'à le poser.
 func has_body(recipe: PackedByteArray) -> bool:
-	return _bodies.has(_keyed(recipe))
+	var key := _keyed(recipe)
+	var spare: Creature = _spares.get(key)
+	return _bodies.has(key) or (spare != null and _baked(spare))
 
 
 func shows_build() -> bool:
@@ -413,6 +437,19 @@ func _drop_build() -> void:
 	building = null
 
 
+## La construction porte ses ailes repliées, comme les os seuls et le corps vivant.
+func _fold_wings() -> void:
+	if building == null or not building.is_ready() or building.plan.wings.is_empty():
+		return
+	if _folded_for != building:
+		_folded_for = building
+		_folded = Bones.locals(building.plan)
+	var skeleton: Skeleton3D = building.get("_skeleton")
+	for i in mini(_folded.size(), skeleton.get_bone_count()):
+		if building.plan.bones[i].veil != 0:
+			skeleton.set_bone_pose(i, _folded[i])
+
+
 ## Pose la construction là où se tiendra le corps vivant : le milieu de ses appuis au centre. L'un
 ## remplace l'autre sans saut, et deux tailles se comparent d'aplomb.
 static func _stand(build: BodyBuild) -> void:
@@ -422,12 +459,6 @@ static func _stand(build: BodyBuild) -> void:
 static func _free_build(build: BodyBuild) -> void:
 	# Sa peau peut être prête : qu'elle ne se monte pas d'ici la fin de l'image.
 	build.process_mode = Node.PROCESS_MODE_DISABLED
-	# Jamais montée : ses nœuds en attente ne sont dans aucun arbre.
-	if not build.is_ready():
-		for member: String in ["_skeleton", "_muscle"]:
-			var node: Variant = build.get(member)
-			if is_instance_valid(node) and not node.is_inside_tree():
-				node.free()
 	build.queue_free()
 
 
@@ -521,6 +552,8 @@ func look_toward(point: Vector3) -> void:
 
 func _process(delta: float) -> void:
 	_grow()
+	_prepare_foreseen(delta)
+	_fold_wings()
 	shadow.take(building)
 	if player != null:
 		player.rig.look_target = _aim

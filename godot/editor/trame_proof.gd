@@ -2,7 +2,8 @@ extends Node
 ## La Trame seule, pour les captures et les essais. Arguments après `--` :
 ## `--case=open|side|front|one|mouth|refuse|wait|input|perf|time|lines|setup|build|steps`,
 ## `heads`, `frame` (os et chair : temps et images), `choices` (touches des deux premiers temps),
-## `coats` (planches de robes), `--family=0..3` (lignée héritée),
+## `coats` (planches de robes), `flesh` (délai d'une chair neuve ; `--noahead` : sans préparation),
+## `--family=0..3` (lignée héritée),
 ## `--nointro`, `--out=<dossier>`, `--budget=<n>`, `--site=<clé>`,
 ## `--pad` (indications de manette). Sans `--case`, l'écran se joue.
 
@@ -15,6 +16,7 @@ var _case := ""
 var _out := ""
 var _tag := ""
 var _padded := false
+var _ahead := true
 
 
 func _ready() -> void:
@@ -29,6 +31,7 @@ func _ready() -> void:
 	if options.has("budget"):
 		life["budget"] = int(options["budget"])
 	_screen.intro = not options.has("nointro")
+	_ahead = not options.has("noahead")
 	_out = options.get("out", "")
 	if _out != "" and get_window().size.x > 1900:
 		get_window().borderless = true
@@ -41,6 +44,7 @@ func _ready() -> void:
 	_screen.composed.connect(_on_composed)
 	_screen.cancelled.connect(get_tree().quit)
 	var opened := Time.get_ticks_msec()
+	_screen.get("_stage").ahead = _ahead
 	_screen.open(life, options.get("site", ""))
 	if _case == "build" or _case == "steps":
 		if options.has("pad"):
@@ -90,7 +94,7 @@ func _play() -> void:
 	if _case == "input":
 		await _commands()
 		return
-	if _case in ["perf", "heads", "frame", "choices", "coats"]:
+	if _case in ["perf", "heads", "frame", "choices", "coats", "flesh"]:
 		await _measured_or_shown()
 		return
 	if _case == "time" or _case == "lines":
@@ -209,6 +213,8 @@ func _measured_or_shown() -> void:
 		await _frame_choices()
 	elif _case == "coats":
 		await _coats()
+	elif _case == "flesh":
+		await _new_flesh()
 	else:
 		await _frame_keys()
 	get_tree().quit()
@@ -236,6 +242,18 @@ func _coats() -> void:
 			await _seconds(1.0)
 			print("COAT: %s %d" % [row[0], value])
 			await _snap("%s_%d" % [row[0], value])
+
+
+## Une chair neuve à la pose, comme un joueur qui lit avant de cliquer : le délai jusqu'au corps
+## vivant et la plus longue image.
+func _new_flesh() -> void:
+	_screen.go_to(Steps.FLESH)
+	while _screen.get("_breath").opening:
+		await get_tree().process_frame
+	await _settled()
+	for wanted: Dictionary in [{"brawn": 1}, {"flesh": 1}, {"brawn": 3}]:
+		await _seconds(14.0)
+		await _timed("chair %s" % wanted, wanted)
 
 
 ## Rejoue les commandes comme un joueur et dit ce qu'elles ont changé.

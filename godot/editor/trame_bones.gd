@@ -5,6 +5,9 @@ extends Node3D
 
 const BoneView := preload("res://creature/build/bone_view.gd")
 const Plan := preload("res://locomotion/body_plan.gd")
+const WingPose := preload("res://locomotion/wing_pose.gd")
+const Motor := preload("res://locomotion/motor.gd")
+const Flesh := preload("res://locomotion/flesh.gd")
 const Membrane := preload("res://ui/membrane.gd")
 ## Durée du passage d'une taille à l'autre, en secondes.
 const SLIDE := 0.22
@@ -14,6 +17,8 @@ var plan: Plan
 
 var _skeleton := Skeleton3D.new()
 var _view := BoneView.new()
+## La place locale de chaque os, ailes repliées.
+var _rest: Array[Transform3D] = []
 ## Où chaque os commence le passage : place locale, longueur en part de la nouvelle.
 var _from: Array[Transform3D] = []
 var _ratio := PackedFloat32Array()
@@ -31,15 +36,16 @@ func setup(wanted: PackedByteArray, skull: Dictionary) -> bool:
 	# Comme la construction et le corps vivant : le milieu des appuis au centre.
 	position.z = -plan.center.z
 	add_child(_skeleton)
+	_rest = locals(plan)
 	for i in plan.bones.size():
 		_skeleton.add_bone("os_%d" % i)
 		if plan.bones[i].parent >= 0:
 			_skeleton.set_bone_parent(i, plan.bones[i].parent)
-		var local := _local(plan, i)
-		_skeleton.set_bone_rest(i, local)
-		_skeleton.set_bone_pose(i, local)
+		_skeleton.set_bone_rest(i, _local(plan, i))
+		_skeleton.set_bone_pose(i, _rest[i])
 	var face := _face_on(plan.bones[plan.head], skull)
-	_view.build(plan, _skeleton, face["eyes"], face["mouth"])
+	_view.shape(plan, face["eyes"], face["mouth"])
+	_view.attach(_skeleton)
 	_view.grow(1.0)
 	return true
 
@@ -89,12 +95,51 @@ func state() -> Dictionary:
 
 
 static func state_of(built: Plan) -> Dictionary:
-	var locals: Array[Transform3D] = []
 	var lengths := PackedFloat32Array()
 	for i in built.bones.size():
-		locals.append(_local(built, i))
 		lengths.append(built.bones[i].length())
-	return {"locals": locals, "lengths": lengths, "center": built.center.z}
+	return {"locals": locals(built), "lengths": lengths, "center": built.center.z}
+
+
+## La place de chaque os dans le repère du corps au repos, ailes repliées comme le corps vivant
+## les porte au sol (`wing_pose.gd`) : elles ne sortent ni du cadre ni derrière les cartes.
+static func folded(built: Plan) -> Array[Transform3D]:
+	var placed: Array[Transform3D] = []
+	var turned: Array[Basis] = []
+	for bone in built.bones:
+		placed.append(bone.rest)
+		turned.append(Basis.IDENTITY)
+	var wings := WingPose.new()
+	wings.setup(built)
+	if wings.folds.is_empty():
+		return placed
+	var flesh := Flesh.new()
+	flesh.setup(built, {})
+	flesh.follow(placed)
+	wings.pose(Motor.new(), turned, placed, flesh, 1.0 / 60.0)
+	var posed := {}
+	for wing in built.wings:
+		for i in wing.spar:
+			posed[i] = true
+		for ray: Variant in wing.rays:
+			for i: int in ray:
+				posed[i] = true
+	# Ce qu'un os d'aile porte le suit.
+	for i in built.bones.size():
+		var parent := built.bones[i].parent
+		if parent >= 0 and not posed.has(i):
+			placed[i] = placed[parent] * _local(built, i)
+	return placed
+
+
+## Les places de `folded`, chacune dans le repère de son os porteur.
+static func locals(built: Plan) -> Array[Transform3D]:
+	var placed := folded(built)
+	var out: Array[Transform3D] = []
+	for i in built.bones.size():
+		var parent := built.bones[i].parent
+		out.append(placed[i] if parent < 0 else placed[parent].affine_inverse() * placed[i])
+	return out
 
 
 func _process(delta: float) -> void:
@@ -106,7 +151,7 @@ func _process(delta: float) -> void:
 func _pose() -> void:
 	var share := _eased()
 	for i in plan.bones.size():
-		_skeleton.set_bone_pose(i, _from[i].interpolate_with(_local(plan, i), share))
+		_skeleton.set_bone_pose(i, _from[i].interpolate_with(_rest[i], share))
 	for piece in _view.pieces:
 		var wide := lerpf(_ratio[piece.bone], 1.0, share)
 		piece.node.transform = Transform3D(

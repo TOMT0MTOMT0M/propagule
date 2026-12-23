@@ -73,7 +73,7 @@ En entrant, les muscles s'enroulent puis la peau se referme sur le squelette cho
 
 Plus un bouton « Revoir la construction ». Effets : course et saut (muscle), masse, faim, nage (corpulence), masse et protection (cuir). Prix réglés : muscles forts 16, corpulence ronde 6, le reste 0 ([la-trame](la-trame.md)). **Le cuir ne protège de rien sur la rive** (vérifié le 23/12 : `Shore::bite` blesse à la première morsure et tue à la seconde, sans lire le corps ; la chute lit la masse, pas la cuirasse). Il ralentit seulement : le choix attend une règle.
 
-Aide : « Plus de muscle : plus vif, plus affamé. »
+Aide : la phrase dit les effets du corps choisi face à l'hérité (« Plus lourde, saute plus haut, plus affamée. »), jamais une règle générale.
 
 ### Temps 3 : Yeux et bouche
 

@@ -80,10 +80,13 @@ func to_flesh(recipe: PackedByteArray) -> void:
 	_aim(recipe, WHOLE, BONES, FLESH_SECONDS)
 
 
-## Une autre chair, au temps de la chair : l'ancien corps reste jusqu'à ce que l'ébauche du nouveau
-## soit là, d'un coup, et elle tient la place jusqu'au corps vivant.
+## Une autre chair, au temps de la chair : l'ancien corps reste, vivant, jusqu'au nouveau. Si sa
+## peau est déjà prête, on l'échange tout de suite ; sinon une ébauche tient la place.
 func change_flesh(recipe: PackedByteArray) -> void:
 	if _stage.has_body(recipe):
+		# Rien à construire : le corps vivant neuf prendra la place de l'ancien.
+		if _goal < 0.0:
+			_goal = WHOLE
 		to_living()
 		return
 	_handing_over = false

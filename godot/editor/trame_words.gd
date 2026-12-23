@@ -11,7 +11,8 @@ const SMALL_PX := 22
 const TITLES := ["D'abord les os", "Sur les os, la chair", "Ce qu'elle mange et voit", "Sa robe"]
 const CAPTIONS := [
 	"D'abord les os : tout le reste se construit dessus.",
-	"Plus de muscle : plus vif, plus affamé.",
+	# Le temps de la chair dit les effets de ce qui est choisi (`body`).
+	"",
 	"",
 	"La voici entière. Inspire quand tu es prête à sortir.",
 ]
@@ -22,6 +23,68 @@ const LOST := {
 	"eyes": "Ses yeux n'ont plus leur place sur ce corps : ils reprennent celle de ta lignée.",
 	"mouth": "Sa bouche n'a plus sa place sur ce corps : elle reprend celle de ta lignée.",
 }
+
+## Ce qui se compare entre deux corps : [mot, clé des capacités, « en plus », « en moins »].
+const MEASURES := [
+	["Masse", "mass", "plus lourde", "plus légère"],
+	["Course", "sprint", "plus rapide", "plus lente"],
+	["Saut", "jump_height", "saute plus haut", "saute moins haut"],
+	["Nage", "swim", "nage plus vite", "nage moins vite"],
+	["Creuse", "dig_soft", "creuse", "ne creuse plus"],
+	["Faim", "hunger", "plus affamée", "moins affamée"],
+]
+## La phrase n'en dit que quatre : les rangs de `MEASURES`, du plus parlant au moins parlant.
+const SPOKEN := [0, 2, 4, 5, 1, 3]
+
+
+## Une mesure telle qu'elle s'écrit, sans son unité : ce qui se lit pareil n'a pas changé.
+static func amount(key: String, value: float) -> String:
+	match key:
+		"dig_soft":
+			return "oui" if value > 0.0 else "non"
+		"jump_height":
+			return ("%.2f" % value).replace(".", ",")
+		"sprint", "swim":
+			return ("%.1f" % value).replace(".", ",")
+		"eye_height":
+			return "%.0f" % (value * 100.0)
+	return "%.0f" % value
+
+
+static func unit(key: String) -> String:
+	var units := {"mass": "kg", "sprint": "m/s", "swim": "m/s", "jump_height": "m"}
+	units.merge({"eye_height": "cm", "bite": "%", "hunger": "%"})
+	return units.get(key, "")
+
+
+## « 16 kg », ou « 16 → 45 kg » quand le corps s'écarte de l'hérité.
+static func change(key: String, was: float, now: float) -> String:
+	var old := amount(key, was)
+	var next := amount(key, now)
+	var words := next if old == next else "%s → %s" % [old, next]
+	var after := unit(key)
+	return words if after == "" else "%s %s" % [words, after]
+
+
+## La mesure `key` d'un corps (`capabilities`) ; la faim est 100 plus son surcroît, en %.
+static func measure(body: Dictionary, key: String, upkeep: int) -> float:
+	return 100.0 + upkeep if key == "hunger" else float(body[key])
+
+
+## La phrase du temps de la chair : ce que le corps choisi fait de plus ou de moins que l'hérité,
+## tiré des mêmes nombres que le panneau de droite.
+static func body(now: Dictionary, old: Dictionary, upkeep: int) -> String:
+	var said: Array[String] = []
+	for rank: int in SPOKEN:
+		var row: Array = MEASURES[rank]
+		var was := measure(old, row[1], 0)
+		var value := measure(now, row[1], upkeep)
+		if amount(row[1], was) != amount(row[1], value) and said.size() < 4:
+			said.append(row[2] if value > was else row[3])
+	if said.is_empty():
+		return "La chair de ta lignée : essaie plus ou moins de muscle."
+	var words := ", ".join(said)
+	return words[0].to_upper() + words.substr(1) + "."
 
 
 ## Ce que les os du corps hérité comptent, dit tel quel.

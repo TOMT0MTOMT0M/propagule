@@ -323,7 +323,8 @@ func try_choices(wanted: Dictionary) -> bool:
 		for panel in _frames:
 			panel.flash_refused(wanted)
 		_sound.refuse()
-		_say("Ta cellule n'a pas amassé assez d'étoffe pour ça.")
+		var short := asked - _rules.budget()
+		_say("Trop cher : il manque %d d'étoffe. Rends un autre choix." % short)
 		_show_controls()
 		return false
 	var lost := Placing.forget_lost(next, _compose)
@@ -350,7 +351,10 @@ func try_choices(wanted: Dictionary) -> bool:
 func prepare(wanted: Dictionary) -> void:
 	var next := choices.duplicate(true)
 	next.merge(wanted, true)
-	if _done or next == choices or not _rules.accepts(_rules.price(next)):
+	if _done:
+		return
+	_cloth.aim(_rules.price(next))
+	if next == choices or not _rules.accepts(_rules.price(next)):
 		return
 	var made := _compose(next)
 	if not made.is_empty():
@@ -460,6 +464,7 @@ func _build_right() -> void:
 	add_child(_right)
 	_right_title = Words.label("Ses sens", &"CardTitle")
 	_right.add(_right_title)
+	_right.add(Words.label("par rapport au corps hérité", &"Small"))
 	_readout.custom_minimum_size.x = 330.0
 	_right.add(_readout)
 
@@ -517,6 +522,23 @@ func _refresh() -> void:
 	_stage.shadow.wanted = SHADOW[step] if _reshaped() else 0.0
 	_show_controls()
 	_say(_sentence(senses))
+	_foresee()
+
+
+## Les corps à un clic de celui-ci au temps de la chair : leur peau se calcule au calme.
+func _foresee() -> void:
+	var out: Array[PackedByteArray] = []
+	if step == Steps.FLESH:
+		for key: String in _frames[step].inherited():
+			for code in 4:
+				var next := choices.duplicate(true)
+				next[key] = code
+				if next == choices or not _rules.accepts(_rules.price(next)):
+					continue
+				var made := _compose(next)
+				if not made.is_empty():
+					out.append(made["recipe"])
+	_stage.foreseen = out
 
 
 func _show_controls() -> void:
@@ -543,6 +565,8 @@ func _show_hint() -> void:
 
 
 func _sentence(senses: Dictionary) -> String:
+	if step == Steps.FLESH:
+		return Words.body(_body["capabilities"], _inherited_body, _rules.upkeep(choices))
 	if step != Steps.FACE:
 		return Words.CAPTIONS[step]
 	if gesture == DIET:
