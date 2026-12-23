@@ -4,7 +4,7 @@
 # le jeu et fige ce commit dans out/jouable. Une ligne par ronde dans out/studio/rondes.log.
 # Usage : bash scripts/ronde.sh [--suite]
 # --suite : attend d'abord qu'un commit depuis la dernière ronde (réussie ou non) change autre chose que des
-# documents ou des scripts (une ronde sur des documents rejoue le même jeu et tient une fenêtre pour rien).
+# documents, des scripts ou des outils (une ronde sur des documents rejoue le même jeu et tient une fenêtre pour rien).
 set -u
 cd "$(dirname "$0")/.."
 ROOT="$(pwd)"
@@ -15,7 +15,7 @@ note() { echo "$(date '+%d/%m %H:%M') $*" | tee -a "$JOURNAL"; }
 if [ "${1:-}" = --suite ]; then
   DONE="$(tail -n 1 "$JOURNAL" 2>/dev/null | awk '{print $3}')"
   while [ -n "$DONE" ] && git merge-base --is-ancestor "$DONE" HEAD 2>/dev/null &&
-    ! git diff --name-only "$DONE" HEAD | grep -Evq '^(docs|scripts|\.claude)/|\.(md|uid)$'; do
+    ! git diff --name-only "$DONE" HEAD | grep -Evq '^(docs/|scripts/|\.claude/|godot/tools/viewpoint|godot/scripts/shot)|\.(md|uid)$'; do
     sleep 20
   done
 fi
