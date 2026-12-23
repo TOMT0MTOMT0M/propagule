@@ -15,7 +15,7 @@ Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `go
 
 Ronde `82de524` : PASS, 26 captures sur 26 ; elle contient `9790fbe`, pas `51d1c13` ni la suite.
 
-**Monde ouvert** : part « règles » de la [spec 018](../specs/018-especes-du-monde.md) écrite (`c0b12c5`, décisions 108 à 110). Suite : E7a, après E4 de `dir-creatures` ; modèle 3 d'`eco_sim` (E7d), après la carte du monde.
+**Monde ouvert** : part « règles » de la [spec 018](../specs/018-especes-du-monde.md) écrite (`c0b12c5`, décisions 108 à 110). Suite : E7a, après E4 de `dir-creatures` ; modèle 3 d'`eco_sim` (E7d), après la carte du monde. Module `core_sim::planet` ouvert à `dir-monde` et `dir-technique` (accord du 23/12) ; j'y attends `climate_at` et `provinces`. À lever avant la preuve de fin de la spec 017 : à-coups des petits préparés la nuit (240 ms) et du premier plouf (343 ms).
 
 ## Avant la passe textures (23/12, 8 h 35)
 
