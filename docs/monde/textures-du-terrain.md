@@ -49,7 +49,7 @@ Les piles calculées sont écrites dans le dossier `user://` de Godot : `landsca
 
 - **Cinq matières** : litière, mousse, roche, galets, limon. Une matière dont le poids est sous 0,02 n'est pas lue.
 - **Deux échelles** au loin : une tuile d'environ 1,6 m et une autre tournée de 34°, d'environ 4,4 m, départagées par un bruit et par la hauteur.
-- **Hexagones** près de la caméra : pleins jusqu'à 34 m, fondus jusqu'à 48 m. Trois prises tournées et décalées. Les matières discrètes (poids faible face à la dominante) s'en passent.
+- **Hexagones** près de la caméra : pleins jusqu'à 34 m, fondus jusqu'à 48 m. Trois prises tournées et décalées, rangées par poids ; une prise battue au mélange par hauteur ne lit pas sa normale (− 0,54 ms de prépasse en « élevé », image indiscernable). Les matières discrètes (poids faible face à la dominante) s'en passent.
 - **Roche en pente** : vue de dessus fondue avec deux vues de côté, sans bascule.
 - **Grain** sous 3 m pour les petites créatures (`fine_grain`).
 - **Zones de teinte et plaques d'échelle** : lues dans une carte cuite ([passes-et-ordre-de-dessin.md](passes-et-ordre-de-dessin.md)).

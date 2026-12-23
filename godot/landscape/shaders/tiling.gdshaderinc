@@ -48,13 +48,36 @@ uvec2 hex_hash(ivec2 id) {
 	return v ^ (v >> 16u);
 }
 
-// La prise d'un hexagone : tournée autour de son centre et décalée au hasard.
-Skin hex_tap(sampler2DArray tex, sampler2DArray detail, float layer, vec2 uv, vec2 dx, vec2 dy, ivec2 id, float spin) {
+// La prise d'un hexagone : tournée autour de son centre et décalée au hasard. Rend sa place dans la
+// matière, `turn` sa rotation.
+vec2 hex_place(vec2 uv, ivec2 id, float spin, out mat2 turn) {
 	vec2 rnd = vec2(hex_hash(id) >> 8u) / 16777216.0;
 	float angle = (fract(rnd.x * 7.31 + rnd.y * 3.77) - 0.5) * 6.2831853 * spin;
-	mat2 turn = mat2(vec2(cos(angle), sin(angle)), vec2(-sin(angle), cos(angle)));
+	turn = mat2(vec2(cos(angle), sin(angle)), vec2(-sin(angle), cos(angle)));
 	vec2 center = vec2(float(id.x) + 0.5 * float(id.y), float(id.y) * 0.8660254) / HEX_GRID;
-	return skin_at(tex, detail, layer, turn * (uv - center) + center + rnd, dx, dy, turn);
+	return turn * (uv - center) + center + rnd;
+}
+
+// Prises rangées par poids décroissant : la plus lourde, lue d'abord, élimine souvent les autres.
+void hex_order(inout ivec2 a, inout ivec2 b, inout ivec2 c, inout vec3 w) {
+	if (w.y > w.x) {
+		ivec2 id = a;
+		a = b;
+		b = id;
+		w.xy = w.yx;
+	}
+	if (w.z > w.x) {
+		ivec2 id = a;
+		a = c;
+		c = id;
+		w.xz = w.zx;
+	}
+	if (w.z > w.y) {
+		ivec2 id = b;
+		b = c;
+		c = id;
+		w.yz = w.zy;
+	}
 }
 
 // `spin` : 0 pour une matière à motif orienté, 1 pour toutes les directions.
@@ -71,12 +94,57 @@ Skin hex_skin(sampler2DArray tex, sampler2DArray detail, float layer, vec2 uv, v
 	float s2 = 2.0 * s - 1.0;
 	vec3 w = vec3(-t.z * s2, s - t.y * s2, s - t.x * s2);
 	int i = int(s);
-	Skin a = hex_tap(tex, detail, layer, uv, dx, dy, base + ivec2(i, i), spin);
-	Skin b = hex_tap(tex, detail, layer, uv, dx, dy, base + ivec2(i, 1 - i), spin);
-	Skin c = hex_tap(tex, detail, layer, uv, dx, dy, base + ivec2(1 - i, i), spin);
 	vec3 sharp = w * w * w;
 	sharp /= sharp.x + sharp.y + sharp.z;
-	return skin_mix(a, b, c, height_mix(vec3(a.h, b.h, c.h), sharp));
+	ivec2 id_a = base + ivec2(i, i);
+	ivec2 id_b = base + ivec2(i, 1 - i);
+	ivec2 id_c = base + ivec2(1 - i, i);
+	hex_order(id_a, id_b, id_c, sharp);
+	// `height_mix` ne garde que ce qui passe à moins de 0,16 du plus haut. Une prise qui n'y serait
+	// pas même à la hauteur 1 n'est pas lue ; une prise lue et perdante ne paie pas sa normale. Leur
+	// part, moins de 0,3 %, est rendue aux autres.
+	mat2 turn_a;
+	mat2 turn_b;
+	mat2 turn_c;
+	vec3 at_a = vec3(hex_place(uv, id_a, spin, turn_a), layer);
+	vec3 at_b;
+	vec3 at_c;
+	vec4 col_a = textureGrad(tex, at_a, turn_a * dx, turn_a * dy);
+	vec4 col_b = vec4(0.0);
+	vec4 col_c = vec4(0.0);
+	vec3 high = vec3(col_a.a * 0.6 + sharp.x, -1.0, -1.0);
+	{
+		at_b = vec3(hex_place(uv, id_b, spin, turn_b), layer);
+		col_b = textureGrad(tex, at_b, turn_b * dx, turn_b * dy);
+		high.y = col_b.a * 0.6 + sharp.y;
+	}
+	{
+		at_c = vec3(hex_place(uv, id_c, spin, turn_c), layer);
+		col_c = textureGrad(tex, at_c, turn_c * dx, turn_c * dy);
+		high.z = col_c.a * 0.6 + sharp.z;
+	}
+	vec3 won = step(vec3(max(max(high.x, high.y), high.z) - 0.16), high);
+	vec3 k = height_mix(vec3(col_a.a, col_b.a, col_c.a), sharp) * won;
+	k /= k.x + k.y + k.z;
+	vec4 color = col_a * k.x + col_b * k.y + col_c * k.z;
+	vec2 tilt = vec2(0.0);
+	vec2 matte = vec2(0.0);
+	if (k.x > 0.0) {
+		vec4 d = textureGrad(detail, at_a, turn_a * dx, turn_a * dy);
+		tilt += (d.xy * 2.0 - 1.0) * turn_a * k.x;
+		matte += d.zw * k.x;
+	}
+	if (k.y > 0.0) {
+		vec4 d = textureGrad(detail, at_b, turn_b * dx, turn_b * dy);
+		tilt += (d.xy * 2.0 - 1.0) * turn_b * k.y;
+		matte += d.zw * k.y;
+	}
+	if (k.z > 0.0) {
+		vec4 d = textureGrad(detail, at_c, turn_c * dx, turn_c * dy);
+		tilt += (d.xy * 2.0 - 1.0) * turn_c * k.z;
+		matte += d.zw * k.z;
+	}
+	return Skin(color.rgb, color.a, tilt, matte.x, matte.y);
 }
 
 // Relief vrai : la hauteur seule, dans les mêmes hexagones que la matière. Les trois prises sont
