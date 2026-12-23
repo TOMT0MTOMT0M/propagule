@@ -82,6 +82,33 @@ Vérifiable par tests, sur dix graines :
 
 Temps attendu : de l'ordre de 10 s à la création du monde, puis lecture du cache (estimation, à mesurer). La carte donne les pentes à 48 m : les parois et falaises plus fines viennent du détail par morceau (lots 2 et 5).
 
+### Interface de la carte (`core_sim::planet`)
+
+`map.rs` (`dir-monde`) produit la carte ; `height.rs` (`dir-technique`) la lit et ne la modifie jamais ; le reste de `core_sim` reste à `dir-jeu`.
+
+```rust
+pub const PLANET_VERSION: u32 = 1;      // monte à chaque changement de la carte
+pub const WIDTH_MM: i32 = 64_512_000;   // est-ouest, boucle
+pub const DEPTH_MM: i32 = 32_256_000;   // nord-sud, borné
+
+impl WorldMap {
+    pub fn generate(seed: u64) -> WorldMap;
+    /// Altitude en millimètres, 0 au niveau de la mer, négative dessous.
+    pub fn altitude_mm(&self, at: Vec2) -> i32;
+    pub fn climate_at(&self, at: Vec2) -> Climate;
+    pub fn provinces(&self) -> &[Province; 32];
+}
+
+pub struct Climate { pub temperature: i32, pub water: i32, pub light: i32, pub biome: Biome }
+pub struct Province { pub land: i32, pub biome: Biome, pub temperature: i32, pub water: i32, pub light: i32 }
+```
+
+- `Vec2` est celui de `core_sim`, en millimètres : `x` croît vers l'est et peut dépasser un tour (ramené par `rem_euclid`), `y` croît vers le sud, de 0 au bord nord à `DEPTH_MM` ; au-delà, la valeur du bord.
+- `altitude_mm` est lissée entre les cases de 48 m, sans cassure de pente, et identique des deux côtés de la couture est-ouest. Le détail fin s'ajoute par-dessus dans `height.rs`.
+- Températures, eau, lumière et part de terre : entiers de 0 à 100, aux échelles d'`eco_sim::Site` (°C = 0,8 × valeur − 20).
+- Provinces : 8 × 4, de 8 064 m de côté, rangées d'ouest en est puis du nord au sud ; biome dominant et moyennes prises sur les terres. Une province sans terre a `land` à 0.
+- Hasard : `core_sim::rng`, graine dérivée propre au domaine. Un test fige l'empreinte de la carte pour une graine.
+
 ## Ordre de remplissage
 
 1. **Région pilote** : de `meltwater_pool` à `red_pit`, 5 km de long sur 5 de large environ (25 km²), 13 min de course. Toundra, taïga, forêt tempérée, montagne, maquis : presque toutes les difficultés du monde s'y trouvent. La paire la plus proche, `iridescent_slick` et `white_lagoon` (2,9 km), est aride des deux côtés et ne prouverait rien sur les forêts.
