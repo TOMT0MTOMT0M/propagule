@@ -837,6 +837,7 @@ func _advance(delta: float) -> void:
 	if _finished and _won:
 		_sunrise = minf(_sunrise + delta / SUNRISE_SECONDS, 1.0)
 	_light.apply(now["hour"], _sunrise)
+	den.daylight(_light.night)
 	_move_camera(delta)
 	_water.watch(delta, _light.night)
 	_feel.follow(delta)
