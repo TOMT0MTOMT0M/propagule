@@ -169,11 +169,26 @@ _window_gate() {
   rmdir "$gate" 2>/dev/null
   return $got
 }
+# Ordre d'arrivée des captures : un ticket par demandeur, rafraîchi à chaque essai. Sans lui, une série de
+# captures doublait sans fin une demande seule (dix minutes d'attente, 23/12). Un ticket sans battement
+# depuis plus d'une minute ne compte plus.
+_window_my_turn() {
+  local queue="$(dirname "$(_window_token_dir 1)")/window.queue" first
+  mkdir -p "$queue"
+  [ -n "${WINDOW_TICKET:-}" ] || WINDOW_TICKET="$queue/$(date +%s)-$$-$RANDOM"
+  : > "$WINDOW_TICKET"
+  first="$(find "$queue" -type f -mmin -2 2>/dev/null | sort | head -n 1)"
+  find "$queue" -type f -mmin +5 -delete 2>/dev/null
+  [ "$first" = "$WINDOW_TICKET" ]
+}
 # WINDOW_TOKEN_SLOT rend 1 à 3 : une sauvegarde à part par place (`tour-appdata-photo<n>`).
 window_photo_take() {
   local waited=0
+  WINDOW_TICKET=""
   while true; do
-    if ! _window_round_on && ! _window_token_announced && _window_gate "${1:-?}" "${2:-180}" "photo1 photo2 photo3"; then return 0; fi
+    if _window_my_turn && ! _window_round_on && ! _window_token_announced && _window_gate "${1:-?}" "${2:-180}" "photo1 photo2 photo3"; then
+      rm -f "$WINDOW_TICKET"; WINDOW_TICKET=""; return 0
+    fi
     if [ $((waited % 60)) -lt 3 ] && [ "$waited" -ge 3 ]; then
       echo "jeton: capture en attente depuis $waited s (places photo prises, mémoire vidéo pleine, mesure ou parcours de ronde en cours)" >&2
     fi
