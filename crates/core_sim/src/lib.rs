@@ -18,6 +18,7 @@ mod forage;
 mod grid;
 mod motion;
 pub mod planet;
+pub mod pond;
 mod rng;
 pub mod rules;
 pub mod shore;
@@ -26,7 +27,7 @@ pub mod trame;
 mod vec2;
 mod world;
 
-pub use behavior::Temperament;
+pub use behavior::{Manner, Temperament};
 pub use complements::{Complements, Death, Experience, Report, SiteModifiers};
 pub use creature_core::cell::CellRecipe;
 pub use draft::Draft;

@@ -1,6 +1,7 @@
 use creature_core::cell::{
-    codec, decode, encode, presets, random_cell, CellDecodeError, CellError, CellRecipe, CellStats,
-    Organelle, OrganelleKind, MAX_ENCODED_BYTES, MAX_RADIUS_STEP, RIM_KNOTS,
+    codec, decode, encode, presets, random_cell, rim_distance, varied_cell, CellDecodeError,
+    CellError, CellRecipe, CellStats, Organelle, OrganelleKind, MAX_ENCODED_BYTES, MAX_RADIUS_STEP,
+    RIM_KNOTS,
 };
 use creature_core::SplitMix64;
 
@@ -240,4 +241,37 @@ fn the_membrane_has_no_corner() {
             assert!(bend.abs() < 0.25, "{bend} at {i}");
         }
     }
+}
+
+/// Le générateur de la mare va plus loin que `random_cell`, dans les deux sens.
+#[test]
+fn varied_cells_are_symmetric_and_wider_ranging() {
+    let slimness = |recipe: &CellRecipe| u32::from(recipe.rim()[RIM_KNOTS / 4]);
+    let spread = |cells: &[CellRecipe]| {
+        let widths = || cells.iter().map(slimness);
+        widths().max().unwrap() - widths().min().unwrap()
+    };
+    let varied: Vec<_> = (0..500).map(varied_cell).collect();
+    let plain: Vec<_> = (0..500).map(random_cell).collect();
+    assert!(spread(&varied) > spread(&plain) * 5 / 4);
+    let mean = |cells: &[CellRecipe]| -> u32 {
+        cells
+            .windows(2)
+            .map(|w| rim_distance(&w[0], &w[1]))
+            .sum::<u32>()
+            / 499
+    };
+    println!(
+        "mean rim distance: {} against {}",
+        mean(&varied),
+        mean(&plain)
+    );
+    assert!(mean(&varied) > mean(&plain) * 5 / 4);
+    for recipe in &varied {
+        let rim = recipe.rim();
+        assert!((1..RIM_KNOTS).all(|i| rim[i] == rim[RIM_KNOTS - i]));
+        assert_eq!(decode(&encode(recipe)).as_ref(), Ok(recipe));
+        assert_eq!(rim_distance(recipe, recipe), 0);
+    }
+    assert_eq!(varied[7], varied_cell(7));
 }

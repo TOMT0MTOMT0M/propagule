@@ -1,7 +1,7 @@
 use creature_core::cell::angle::UNIT;
 use creature_core::cell::{encode, presets, random_cell, CellRecipe, CellStats, OrganelleKind};
 
-use crate::behavior::{give_up, pursued, think, Mind, Temperament, THINK_PERIOD};
+use crate::behavior::{give_up, pursued, think, Manner, Mind, Temperament, THINK_PERIOD};
 use crate::complements::{Complements, Death, Experience, Report, SiteModifiers};
 use crate::forage::{grain_kind, scatter, Forage};
 use crate::grid::Grid;
@@ -226,6 +226,12 @@ pub struct WorldConfig {
     pub player_tier: u8,
     /// Les autres espèces, numérotées à partir de 1.
     pub wild: Vec<SpeciesConfig>,
+    /// Conduite de chaque espèce de `wild`, dans l'ordre, si `complements.temperaments` est
+    /// allumé. Vide : les caractères sont tirés de la graine, à l'allure ordinaire.
+    pub manners: Vec<Manner>,
+    /// Corps des lignées rivales : le premier joueur entré garde `player_recipe`, les suivants
+    /// les prennent dans l'ordre. Au-delà, ou si la liste est vide, `player_recipe`.
+    pub rivals: Vec<CellRecipe>,
     /// Règles ajoutées par la spec 009, éteintes par défaut.
     pub complements: Complements,
     /// Le lieu de naissance, neutre par défaut.
@@ -252,6 +258,8 @@ impl Default for WorldConfig {
                 species(random_cell(11), 3, 40),
                 species(random_cell(23), 7, 4),
             ],
+            manners: Vec::new(),
+            rivals: Vec::new(),
             complements: Complements::default(),
             site: SiteModifiers::default(),
         }
@@ -272,24 +280,31 @@ pub struct World {
     forage: Forage,
     players: Vec<Player>,
     events: Vec<SimEvent>,
-    /// Par numéro d'espèce sauvage, vide sans la règle.
-    temperaments: Vec<Temperament>,
+    /// Par numéro d'espèce, 0 compris ; vide sans la règle.
+    manners: Vec<Manner>,
+    /// Joueurs entrés depuis le début, partis compris.
+    arrivals: usize,
 }
 
 impl World {
     pub fn new(seed: u64, config: WorldConfig) -> Self {
         assert!((64..=100_000).contains(&config.size_um), "world size");
-        assert!(config.wild.len() < usize::from(u8::MAX), "species count");
+        let shapes = config.wild.len() + config.rivals.len();
+        assert!(shapes < usize::from(u8::MAX), "species count");
         let mut config = config;
         config.site = config.site.clamped();
-        let temperaments = if config.complements.temperaments {
+        let manners = if !config.complements.temperaments {
+            Vec::new()
+        } else if config.manners.is_empty() {
             chronicle::draw_temperaments(seed, config.wild.len())
         } else {
-            Vec::new()
+            let own = config.manners.iter().copied();
+            std::iter::once(Manner::default()).chain(own).collect()
         };
         let recipes = config.wild.iter().map(|s| &s.recipe);
         let species = std::iter::once(&config.player_recipe)
             .chain(recipes)
+            .chain(&config.rivals)
             .map(|recipe| Species {
                 recipe: recipe.clone(),
                 stats: CellStats::of(recipe),
@@ -308,7 +323,8 @@ impl World {
             food: Vec::new(),
             players: Vec::new(),
             events: Vec::new(),
-            temperaments,
+            manners,
+            arrivals: 0,
             config,
         };
         for index in 0..world.config.wild.len() {
@@ -372,12 +388,19 @@ impl World {
             return;
         };
         let tier = self.config.player_tier.min(MAX_TIER);
+        let rival = (1..=self.config.rivals.len()).contains(&self.arrivals);
+        let species = if rival {
+            (self.config.wild.len() + self.arrivals) as u8
+        } else {
+            0
+        };
+        self.arrivals += 1;
         let player = Player {
             id,
             cell: 0,
             tier,
             last_pos: Vec2::default(),
-            species: 0,
+            species,
             lineage_tier: tier,
             streak: 0,
             drafts: Vec::new(),
@@ -523,6 +546,9 @@ impl World {
                 h.write(i64::from(*until));
             }
         }
+        if !self.config.rivals.is_empty() {
+            h.write(self.arrivals as i64);
+        }
         self.hash_complements(&mut h);
         h.0
     }
@@ -572,8 +598,9 @@ impl World {
                     self.pursue(i, quarry);
                 }
             } else if thinks {
+                let manner = self.manner(cell.species);
                 let mind = Mind {
-                    temperament: self.temperament(cell.species),
+                    manner,
                     sated: self.sated(cell),
                     starving: cell.energy < self.energy_capacity(cell) / 4,
                     light: self.config.site.light,
@@ -591,7 +618,7 @@ impl World {
                     self.size,
                     &mut self.rng,
                 );
-                self.cells[i].wish = wish;
+                self.cells[i].wish = manner.paced(wish);
                 self.pursue(i, quarry);
             }
         }

@@ -1,6 +1,6 @@
 # 021 — La mare tirée : cellules sauvages et lignées rivales de chaque partie
 
-**Statut :** écrite le 23/12/2026 (`dir-jeu`), pas codée. Chiffres provisoires, à régler en jouant.
+**Statut :** écrite le 23/12/2026 (`dir-jeu`). Tirage codé et testé (`core_sim::pond`) ; **pas branché** : ni pont, ni affichage, ni mesure d'équilibre. Chiffres provisoires, à régler en jouant.
 **Source :** Tom, 23/12 : tout est procédural et tiré à chaque partie, rien n'est décidé à l'avance ; le producteur l'étend à la phase cellule. Règles de base : [spec 001](001-preuve-phase-cellule.md), [spec 009](009-regles-cellule-complements.md). Image : [cellule-image.md](../systemes/cellule-image.md).
 
 ## But
@@ -12,18 +12,18 @@ Deux parties ne donnent pas la même mare : ni les mêmes corps, ni les mêmes c
 Le tirage est en Rust, en entiers (`core_sim::pond`, `POND_VERSION`), à part de celui du monde. Godot affiche.
 
 **Espèces sauvages**
-1. Quatre ou cinq espèces par mare. Leurs paliers de naissance sont tirés, sous condition : une espèce au palier 1 (l'essaim, toujours prenable du début à la fin), une au palier 7 (la géante), et deux ou trois entre 2 et 6.
+1. Quatre ou cinq espèces par mare. Leurs paliers de naissance sont tirés, sous condition : une espèce au palier 1 (l'essaim, toujours prenable du début à la fin), une au palier 7 (la géante), et deux ou trois entre 2 et 6. À quatre espèces, seuls les paliers 1, 3, 5 et 7 tiennent la règle 2 : le tirage en prend donc cinq dans 70 % des cas.
 2. **Rôles garantis à chaque palier du joueur, de 3 à 6 :** au moins une proie qu'il peut avaler, une menace qui peut l'avaler, une concurrente de son palier (à la naissance, ou un palier gagné). Seuls les porteurs changent. Proie et menace se jugent avec la fenêtre des bouches.
 3. L'effectif dépend du palier, à 20 % près selon la graine. La matière totale des cellules sauvages reste à 20 % près celle de la mare d'aujourd'hui.
 4. **Corps :** contour et organites tirés, toujours symétriques, viables, capables de se retourner. Le contour varie plus largement que `random_cell` d'aujourd'hui : allongé, rond, lobé, en goutte, dans les bornes du format. Dans une mare, deux espèces ont des contours nettement différents, écart mesuré et borné par un test.
 5. **Matière :** une des cinq de la passe textures, jamais deux fois dans la même mare ; l'essaim n'est jamais en billes vertes (il se confondrait avec la nourriture). Chaque espèce a aussi sa nuance, tirée dans les bornes de sa matière : ses individus varient autour d'elle, plus sur toute la plage.
-6. **Caractère :** un des quatre de la spec 009, plus trois réglages tirés autour de l'ordinaire : vigilance, portée de chasse, allure (85 à 115 %). Une proie poursuivie reste rattrapable, un chasseur reste distançable.
+6. **Caractère :** un des quatre de la spec 009, plus trois réglages tirés autour de l'ordinaire : vigilance, portée de chasse, allure (85 à 115 %). Une proie poursuivie reste rattrapable (75 % de la vitesse du joueur au départ, au plus), un chasseur reste distançable (90 % au plus).
 7. **Ce que le lieu autorise :** très lumineux (130 et plus), pas d'embusquée ; très sombre (60 et moins), pas de grégaire ; pauvre (richesse 60 et moins), pas de grégaire. Au moins deux caractères différents par mare. Le fond n'est qu'une image : les « zones » de la règle sont les réglages du lieu (`SiteModifiers`).
 
 **Lignées rivales**
 8. Chaque rivale a son corps, tiré, et non plus celui du joueur. Vitesse, digestion et réserve restent à 15 % près de celles du joueur au départ : une rivale n'est ni une victime ni un mur.
 9. **Couleur :** une teinte tirée, hors des couleurs à sens (ambre et jaune, rouge et orangé, vert de la nourriture). Deux rivales d'une partie sont écartées d'autant que leur nombre le permet, 40° au moins à trois.
-10. **Nom :** composé de syllabes par une règle, 4 à 8 lettres, facile à lire en français, jamais pris dans une liste. Deux rivales d'une partie n'ont pas la même initiale. Une courte liste d'exclusion écarte les mots grossiers ou gênants.
+10. **Nom :** composé de syllabes par une règle, 5 à 8 lettres (plus court, on retombe sur des prénoms), facile à lire en français, jamais pris dans une liste. Deux rivales d'une partie n'ont pas la même initiale. Une courte liste d'exclusion écarte les mots grossiers ou gênants.
 
 **Ce qui ne bouge pas**
 11. Liseré de menace, ambre du joueur, couleur de ses sœurs, vert de la nourriture, anneau pointillé et nom au-dessus d'une rivale.

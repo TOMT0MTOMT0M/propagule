@@ -9,24 +9,28 @@ const TEMPERAMENT_SALT: u64 = 0x5445_4D50_4552_414D;
 const ZONES: i32 = 4;
 
 /// Un caractère par numéro d'espèce ; le 0, forme des joueurs, reste ordinaire.
-pub(super) fn draw_temperaments(seed: u64, wild: usize) -> Vec<Temperament> {
+pub(super) fn draw_temperaments(seed: u64, wild: usize) -> Vec<Manner> {
     use Temperament::{Ambusher, Gregarious, Opportunist, Shy};
     let mut rng = Rng::new(seed ^ TEMPERAMENT_SALT);
-    let (mut drawn, mut bag) = (vec![Temperament::Plain], Vec::new());
+    let (mut drawn, mut bag) = (vec![Manner::default()], Vec::new());
     for _ in 0..wild {
         if bag.is_empty() {
             bag = vec![Shy, Opportunist, Ambusher, Gregarious];
         }
         let out = rng.below(bag.len() as u32) as usize;
-        drawn.push(bag.remove(out));
+        drawn.push(bag.remove(out).into());
     }
     drawn
 }
 
 impl World {
     pub fn temperament(&self, species: u8) -> Temperament {
-        let drawn = self.temperaments.get(usize::from(species));
-        drawn.copied().unwrap_or_default()
+        self.manner(species).temperament
+    }
+
+    pub(super) fn manner(&self, species: u8) -> Manner {
+        let known = self.manners.get(usize::from(species));
+        known.copied().unwrap_or_default()
     }
 
     /// Le joueur porte un surcroît.
@@ -158,7 +162,16 @@ impl World {
             h.write(i64::from(v));
         }
         h.write_vec(site.current);
-        self.temperaments.iter().for_each(|t| h.byte(*t as u8));
+        for m in &self.manners {
+            h.byte(m.temperament as u8);
+        }
+        if !self.config.manners.is_empty() {
+            for m in &self.manners {
+                for v in [m.vigilance, m.reach, m.pace] {
+                    h.write(i64::from(v));
+                }
+            }
+        }
         for p in &self.players {
             let e = p.experience;
             for v in [e.meals, e.prey, e.grazed, e.touched, e.famine] {

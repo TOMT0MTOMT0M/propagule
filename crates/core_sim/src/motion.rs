@@ -5,7 +5,7 @@
 use creature_core::cell::angle::{cos, sin, UNIT};
 use creature_core::cell::CellStats;
 
-use crate::{Vec2, UNITS_PER_UM};
+use crate::{Vec2, TICK_HZ, UNITS_PER_UM};
 
 /// Un tour complet du cap (`u32`) en radians : unités de cap par radian.
 const HEADING_PER_RADIAN: i64 = 683_565_276;
@@ -33,6 +33,8 @@ const MAX_SPIN: i64 = 1 << 28;
 /// En dessous de ces vitesses, une cellule au repos s'arrête net.
 const REST_SPEED: i32 = 32;
 const REST_SPIN: i32 = 1 << 18;
+/// Pas au bout desquels l'allure ne change plus.
+const SETTLING: u32 = 120;
 
 /// Part du virage que la cellule sait commander, de 0 à 1 : il lui faut des battants de chaque
 /// côté. Sans contrepoids, virer ne ferait que l'emballer : elle bat alors quand elle pointe
@@ -44,6 +46,32 @@ fn steering_authority(stats: &CellStats) -> i64 {
     };
     let (left, right) = (side(1), side(-1));
     left.min(right) * i64::from(UNIT) / left.max(right).max(1)
+}
+
+/// Allure de croisière droit devant, en unités par pas, pour une intention de cette longueur.
+pub(crate) fn cruise(stats: &CellStats, radius: i32, wish: i32) -> i32 {
+    let mut body = Body {
+        radius,
+        ..Body::default()
+    };
+    (0..SETTLING).for_each(|_| _ = body.swim(stats, Vec2 { x: wish, y: 0 }, UNIT));
+    body.vel.length()
+}
+
+/// La cellule fait demi-tour en moins de trois secondes et tient ensuite son nouveau cap.
+pub(crate) fn turns_around(stats: &CellStats, radius: i32) -> bool {
+    let mut body = Body {
+        radius,
+        ..Body::default()
+    };
+    let behind = Vec2 { x: -127, y: 0 };
+    let mut off = || {
+        _ = body.swim(stats, behind, UNIT);
+        // Un degré = 182 ; l'arrière est à un demi-tour.
+        body.angle().wrapping_add(1 << 15) as i16
+    };
+    (0..3 * TICK_HZ).for_each(|_| _ = off());
+    (0..SETTLING).all(|_| off().unsigned_abs() < 15 * 182)
 }
 
 /// Position et mouvement d'une cellule.

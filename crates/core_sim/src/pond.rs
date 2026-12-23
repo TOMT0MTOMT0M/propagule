@@ -1,0 +1,446 @@
+//! La mare d'une partie (spec 021) : ses cellules sauvages et ses lignées rivales, tirées de la
+//! graine et du lieu. Tout est en entiers : même graine, même lieu, même joueur, même mare.
+//!
+//! [`Pond::draw`] tire, [`Pond::furnish`] pose le résultat dans un [`WorldConfig`]. Les bornes
+//! sont provisoires, à régler en jouant : on corrige le tirage, pas les règles de la phase.
+
+mod names;
+
+use creature_core::cell::{
+    encode, resized, rim_distance, varied_cell, CellRecipe, CellStats, OrganelleKind,
+};
+
+use crate::deal::{seed_for, Domain};
+use crate::motion::{cruise, turns_around};
+use crate::rules::{
+    digestion_rate, energy_capacity, energy_from, matter_of, size_refusal, swim_cost, tier_radius,
+    upkeep, MAX_TIER, PHASE_GOAL_TIER, PLAYER_START_TIER,
+};
+use crate::world::{SpeciesConfig, WorldConfig};
+use crate::{Manner, Rng, SiteModifiers, Temperament};
+
+/// À incrémenter dès qu'un tirage ou une borne change : une partie en cours garde sa version.
+pub const POND_VERSION: u32 = 1;
+
+/// Matières de cellule, numérotées à partir de 1 ; la première est en billes vertes.
+pub const MATTERS: u8 = 5;
+pub const GREEN_BEADS: u8 = 1;
+/// Écart entre deux contours d'une même mare, au moins ([`rim_distance`]).
+pub const LEAST_APART: u32 = 80;
+/// Écart d'une rivale au joueur, au plus : vitesse, digestion et réserve, en pour cent.
+pub const RIVAL_GAP_PC: i32 = 15;
+/// Teintes permises, en degrés : du bleu-vert au magenta. Hors de là, l'ambre, le jaune, le
+/// rouge, l'orangé et le vert de la nourriture ont déjà un sens.
+pub const HUES: (i32, i32) = (165, 325);
+
+const SWARM_TIER: u8 = 1;
+const GIANT_TIER: u8 = MAX_TIER;
+/// Effectif ordinaire par palier de naissance, tiré à 20 % près.
+const HEADCOUNT: [i32; MAX_TIER as usize + 1] = [0, 360, 60, 40, 20, 28, 6, 4];
+const SPREAD_PC: i32 = 20;
+/// Chances d'avoir cinq espèces plutôt que quatre, en pour cent. À quatre, seuls les paliers 3
+/// et 5 tiennent les rôles : cinq varie plus.
+const FIVE_PC: u32 = 70;
+/// Vigilance, portée de chasse et allure, en pour cent de l'ordinaire.
+const SETTING_PC: (i32, i32) = (85, 115);
+/// Part de l'allure du joueur, en pour cent : en fuite, en chasse, et à pleine poussée au moins.
+const FLIGHT_PC: i32 = 75;
+const HUNT_PC: i32 = 90;
+const LEAST_PC: i32 = 45;
+/// Lieu très lumineux, très sombre, pauvre (règle 7).
+const BRIGHT: i32 = 130;
+const DARK: i32 = 60;
+const POOR: i32 = 60;
+/// Corps essayés avant de garder le moins mauvais. Seul un joueur hors normes mène jusque-là.
+const BODY_TRIES: u32 = 300;
+/// Défaut d'un corps qui ne sait pas se retourner ou se nourrir : pire que tout écart.
+const UNFIT: i32 = 1_000_000;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WildSpecies {
+    pub recipe: CellRecipe,
+    /// Palier à la naissance.
+    pub tier: u8,
+    pub count: u32,
+    /// De 1 à [`MATTERS`].
+    pub matter: u8,
+    /// Place dans les bornes de la matière, de 0 à 1000.
+    pub shade: u16,
+    pub manner: Manner,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Rival {
+    pub recipe: CellRecipe,
+    /// Teinte en degrés, dans [`HUES`], et profondeur de 0 à 1000.
+    pub hue: u16,
+    pub depth: u16,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pond {
+    pub version: u32,
+    pub seed: u64,
+    /// Par palier croissant : l'essaim d'abord, la géante en dernier.
+    pub species: Vec<WildSpecies>,
+    /// Dans l'ordre où elles entrent en jeu.
+    pub rivals: Vec<Rival>,
+}
+
+/// Ce qui se tire, chacun avec sa suite.
+#[derive(Clone, Copy)]
+enum Topic {
+    Roles = 1,
+    Matters = 2,
+    Manners = 3,
+    Bodies = 4,
+    RivalBodies = 5,
+    Hues = 6,
+    Names = 7,
+}
+
+fn dice(seed: u64, topic: Topic, number: usize) -> Rng {
+    let key = ((topic as u32) << 16) | number as u32;
+    Rng::new(seed_for(seed, Domain::Pond, key))
+}
+
+impl Pond {
+    /// `player` : le corps du joueur au départ, repère des allures et des rivales.
+    pub fn draw(seed: u64, site: SiteModifiers, player: &CellRecipe, rivals: u8) -> Self {
+        let measures = Measures::of(player);
+        let herds = herds(&mut dice(seed, Topic::Roles, 0));
+        let mut rng = dice(seed, Topic::Matters, 0);
+        let matters = matters(&mut rng);
+        let manners = manners(&mut dice(seed, Topic::Manners, 0), site, herds.len());
+        let mut species: Vec<WildSpecies> = Vec::new();
+        for (number, (tier, count)) in herds.into_iter().enumerate() {
+            let mut bodies = dice(seed, Topic::Bodies, number);
+            let manner = manners[number];
+            let recipe = least_bad(|| {
+                let recipe = varied_cell(bodies.next_u64());
+                let fault = wild_fault(&recipe, tier, &manner, measures.speed)
+                    + crowding(&recipe, &species);
+                (fault, recipe)
+            });
+            species.push(WildSpecies {
+                recipe,
+                tier,
+                count,
+                matter: matters[number],
+                shade: rng.range(0, 1_000) as u16,
+                manner,
+            });
+        }
+
+        let count = usize::from(rivals);
+        let mut rng = dice(seed, Topic::Hues, 0);
+        let hues = hues(&mut rng, count);
+        let names = names::draw(&mut dice(seed, Topic::Names, 0), count);
+        let rivals = hues.into_iter().zip(names).enumerate();
+        let rivals = rivals.map(|(number, (hue, name))| Rival {
+            recipe: rival_body(&mut dice(seed, Topic::RivalBodies, number), &measures),
+            hue,
+            depth: rng.range(0, 1_000) as u16,
+            name,
+        });
+        Self {
+            version: POND_VERSION,
+            seed,
+            species,
+            rivals: rivals.collect(),
+        }
+    }
+
+    /// Remplace la mare fixe d'une configuration.
+    pub fn furnish(&self, config: &mut WorldConfig) {
+        let wild = self.species.iter().map(|s| SpeciesConfig {
+            recipe: s.recipe.clone(),
+            tier: s.tier,
+            count: s.count,
+        });
+        config.wild = wild.collect();
+        config.manners = self.species.iter().map(|s| s.manner).collect();
+        config.rivals = self.rivals.iter().map(|r| r.recipe.clone()).collect();
+    }
+
+    pub fn fingerprint(&self) -> u64 {
+        let mut print = Rng::new(self.seed ^ u64::from(self.version)).next_u64();
+        let mut add = |value: u64| print = Rng::new(print ^ value).next_u64();
+        for s in &self.species {
+            encode(&s.recipe).iter().for_each(|b| add(u64::from(*b)));
+            let m = s.manner;
+            add(u64::from(s.count));
+            for v in [s.tier, s.matter, m.temperament as u8] {
+                add(u64::from(v));
+            }
+            for v in [i32::from(s.shade), m.vigilance, m.reach, m.pace] {
+                add(v as u64);
+            }
+        }
+        for r in &self.rivals {
+            encode(&r.recipe).iter().for_each(|b| add(u64::from(*b)));
+            r.name.bytes().for_each(|b| add(u64::from(b)));
+            add(u64::from(r.hue));
+            add(u64::from(r.depth));
+        }
+        print
+    }
+}
+
+/// Vrai si, à chaque palier du joueur, une espèce peut être avalée, une autre peut l'avaler, et
+/// une troisième est de son palier, à la naissance ou un palier gagné (règle 2).
+pub fn holds_roles(tiers: &[u8]) -> bool {
+    let takes =
+        |eater: u8, prey: u8| size_refusal(true, tier_radius(eater), tier_radius(prey)).is_none();
+    (PLAYER_START_TIER..=PHASE_GOAL_TIER).all(|me| {
+        tiers.iter().any(|t| takes(me, *t))
+            && tiers.iter().any(|t| takes(*t, me))
+            && tiers.iter().any(|t| *t == me || *t + 1 == me)
+    })
+}
+
+/// Matière de cellules sauvages à la naissance (palier, effectif).
+fn matter_total(herds: impl Iterator<Item = (u8, u32)>) -> i64 {
+    herds
+        .map(|(tier, count)| i64::from(matter_of(tier_radius(tier))) * i64::from(count))
+        .sum()
+}
+
+/// Paliers croissants et effectifs. La matière totale reste à 20 % près celle de la mare fixe.
+fn herds(rng: &mut Rng) -> Vec<(u8, u32)> {
+    let fixed = WorldConfig::default().wild;
+    let usual = matter_total(fixed.iter().map(|s| (s.tier, s.count)));
+    let middle = 2 + usize::from(rng.below(100) < FIVE_PC);
+    // Des paliers du milieu tous différents : une taille, une espèce.
+    let tiers = loop {
+        let mut pool: Vec<u8> = (SWARM_TIER + 1..GIANT_TIER).collect();
+        while pool.len() > middle {
+            pool.remove(rng.below(pool.len() as u32) as usize);
+        }
+        let tiers = [&[SWARM_TIER][..], &pool, &[GIANT_TIER]].concat();
+        if holds_roles(&tiers) {
+            break tiers;
+        }
+    };
+    loop {
+        let counts = tiers.iter().map(|tier| {
+            let usual = HEADCOUNT[usize::from(*tier)];
+            let spread = usual * SPREAD_PC / 100;
+            (*tier, rng.range(usual - spread, usual + spread) as u32)
+        });
+        let herds: Vec<_> = counts.collect();
+        let total = matter_total(herds.iter().copied());
+        if (total - usual).abs() * 100 <= usual * i64::from(SPREAD_PC) {
+            return herds;
+        }
+    }
+}
+
+/// Une matière par espèce, sans répétition ; l'essaim, en tête, n'est jamais en billes vertes.
+fn matters(rng: &mut Rng) -> Vec<u8> {
+    let mut left: Vec<u8> = (1..=MATTERS).collect();
+    let mut drawn = Vec::new();
+    while !left.is_empty() {
+        let pick = rng.below(left.len() as u32) as usize;
+        if !(drawn.is_empty() && left[pick] == GREEN_BEADS) {
+            drawn.push(left.remove(pick));
+        }
+    }
+    drawn
+}
+
+/// Caractères que le lieu autorise (règle 7).
+fn allowed(site: SiteModifiers) -> Vec<Temperament> {
+    use Temperament::{Ambusher, Gregarious, Opportunist, Shy};
+    let mut allowed = vec![Shy, Opportunist];
+    if site.light < BRIGHT {
+        allowed.push(Ambusher);
+    }
+    if site.light > DARK && site.richness > POOR {
+        allowed.push(Gregarious);
+    }
+    allowed
+}
+
+/// Une conduite par espèce, deux caractères différents au moins.
+fn manners(rng: &mut Rng, site: SiteModifiers, count: usize) -> Vec<Manner> {
+    let allowed = allowed(site);
+    loop {
+        let mut setting = || rng.range(SETTING_PC.0, SETTING_PC.1);
+        let mut manners: Vec<Manner> = (0..count)
+            .map(|_| Manner {
+                vigilance: setting(),
+                reach: setting(),
+                pace: setting(),
+                ..Manner::default()
+            })
+            .collect();
+        for m in &mut manners {
+            m.temperament = allowed[rng.below(allowed.len() as u32) as usize];
+        }
+        if manners
+            .iter()
+            .any(|m| m.temperament != manners[0].temperament)
+        {
+            return manners;
+        }
+    }
+}
+
+/// Premier corps sans défaut, ou le moins mauvais de [`BODY_TRIES`].
+fn least_bad(mut draw: impl FnMut() -> (i32, CellRecipe)) -> CellRecipe {
+    let mut best = draw();
+    for _ in 1..BODY_TRIES {
+        if best.0 == 0 {
+            break;
+        }
+        let other = draw();
+        if other.0 < best.0 {
+            best = other;
+        }
+    }
+    best.1
+}
+
+/// Ressemblance de contour avec les espèces déjà tirées.
+fn crowding(recipe: &CellRecipe, others: &[WildSpecies]) -> i32 {
+    let short = |s: &WildSpecies| LEAST_APART.saturating_sub(rim_distance(recipe, &s.recipe));
+    others.iter().map(short).sum::<u32>() as i32
+}
+
+/// Ce qu'un corps coûte à nager sans arrêt est couvert par sa digestion, un tiers seulement
+/// pour un joueur.
+fn feeds_itself(stats: &CellStats, radius: i32, player: bool) -> bool {
+    let effort = stats.beaters.iter().map(|b| i64::from(b.strength)).sum();
+    energy_from(digestion_rate(stats, radius), player)
+        > upkeep(stats, radius) + swim_cost(stats, radius, effort)
+}
+
+/// 0 pour un corps qui convient : il vit, se retourne, se laisse rattraper en fuite et
+/// distancer en chasse par un joueur de cette allure (règles 4 et 6). Sinon, l'écart.
+fn wild_fault(recipe: &CellRecipe, tier: u8, manner: &Manner, player_speed: i32) -> i32 {
+    let stats = CellStats::of(recipe);
+    // La plus grande taille qu'elle atteint : la plus rapide, et la plus lente à tourner.
+    let radius = tier_radius(tier + 1);
+    if !turns_around(&stats, radius) || !feeds_itself(&stats, radius, false) {
+        return UNFIT;
+    }
+    let share = |wish| cruise(&stats, radius, wish) * 100 / player_speed.max(1);
+    let (flight, hunt) = manner.flight_and_hunt();
+    (share(flight) - FLIGHT_PC).max(0)
+        + (share(hunt) - HUNT_PC).max(0)
+        + (LEAST_PC - share(127)).max(0)
+}
+
+/// Ce qu'une rivale partage avec le joueur, à taille égale.
+struct Measures {
+    speed: i32,
+    digestion: i32,
+    reserve: i32,
+}
+
+/// Taille où l'on compare le joueur et ses rivales.
+fn start_radius() -> i32 {
+    tier_radius(PLAYER_START_TIER)
+}
+
+impl Measures {
+    fn of(recipe: &CellRecipe) -> Self {
+        let (stats, radius) = (CellStats::of(recipe), start_radius());
+        Self {
+            speed: cruise(&stats, radius, 127),
+            digestion: digestion_rate(&stats, radius),
+            reserve: energy_capacity(&stats, radius),
+        }
+    }
+
+    fn list(&self) -> [i32; 3] {
+        [self.speed, self.digestion, self.reserve]
+    }
+
+    /// En pour cent de celles du joueur.
+    fn share_of(&self, player: &Self) -> [i32; 3] {
+        let (own, player) = (self.list(), player.list());
+        std::array::from_fn(|i| own[i] * 100 / player[i].max(1))
+    }
+}
+
+/// Vitesse, digestion et réserve d'une recette, au palier de départ, en pour cent de celles
+/// d'une autre (règle 8).
+pub fn compared(recipe: &CellRecipe, player: &CellRecipe) -> [i32; 3] {
+    Measures::of(recipe).share_of(&Measures::of(player))
+}
+
+/// Un corps tiré, puis ses organites ajustés pour valoir à peu près celui du joueur.
+fn rival_body(rng: &mut Rng, player: &Measures) -> CellRecipe {
+    let near = RIVAL_GAP_PC - 3;
+    // Chaque rivale a ses points forts et ses points faibles, les mêmes pour tous ses essais.
+    let goals = player
+        .list()
+        .map(|v| (v * rng.range(100 - near, 100 + near) / 100).max(1));
+    least_bad(|| {
+        let recipe = varied_cell(rng.next_u64());
+        let recipe = fitted(&recipe, goals).unwrap_or(recipe);
+        let share = Measures::of(&recipe).share_of(player);
+        let gaps = share.map(|pc| ((pc - 100).abs() - RIVAL_GAP_PC).max(0));
+        let mut fault = gaps.iter().sum();
+        let stats = CellStats::of(&recipe);
+        if !turns_around(&stats, start_radius()) || !feeds_itself(&stats, start_radius(), true) {
+            fault = UNFIT;
+        }
+        (fault, recipe)
+    })
+}
+
+/// Met cornues, greniers puis battants à l'échelle des buts : vitesse, digestion, réserve.
+fn fitted(recipe: &CellRecipe, [speed, digestion, reserve]: [i32; 3]) -> Option<CellRecipe> {
+    let radius = start_radius();
+    // Une mesure vaut une part fixe (le corps) plus une part en carré des tailles.
+    let scale = |bare: i32, now: i32, goal: i32| {
+        let wanted = i64::from((goal - bare).max(0)) * 1_000_000;
+        (wanted / i64::from((now - bare).max(1))).isqrt().min(3_000) as i32
+    };
+    let mut recipe = recipe.clone();
+    let stats = CellStats::of(&recipe);
+    let mut bare = stats.clone();
+    (bare.digestion, bare.reserve) = (0, 0);
+    let retorts = scale(
+        digestion_rate(&bare, radius),
+        digestion_rate(&stats, radius),
+        digestion,
+    );
+    recipe = resized(&recipe, OrganelleKind::Retort, retorts)?;
+    if stats.reserve > 0 {
+        let garners = scale(
+            energy_capacity(&bare, radius),
+            energy_capacity(&stats, radius),
+            reserve,
+        );
+        recipe = resized(&recipe, OrganelleKind::Garner, garners)?;
+    }
+    for _ in 0..3 {
+        let now = cruise(&CellStats::of(&recipe), radius, 127);
+        recipe = resized(&recipe, OrganelleKind::Beater, speed * 1_000 / now.max(1))?;
+    }
+    Some(recipe)
+}
+
+/// Des teintes écartées autant que leur nombre le permet, dans un ordre tiré.
+fn hues(rng: &mut Rng, count: usize) -> Vec<u16> {
+    let many = count.max(1) as i32;
+    let room = HUES.1 - HUES.0;
+    let apart = room * 3 / (4 * many);
+    let slack = room - apart * (many - 1);
+    let mut offsets: Vec<i32> = (0..many).map(|_| rng.range(0, slack)).collect();
+    offsets.sort_unstable();
+    let mut hues: Vec<u16> = (0..many)
+        .zip(offsets)
+        .map(|(rank, offset)| (HUES.0 + rank * apart + offset) as u16)
+        .collect();
+    for last in (1..hues.len()).rev() {
+        hues.swap(last, rng.below(last as u32 + 1) as usize);
+    }
+    hues.truncate(count);
+    hues
+}

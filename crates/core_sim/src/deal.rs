@@ -31,6 +31,7 @@ pub enum Domain {
     Food,
     Shelter,
     Finds,
+    Pond,
 }
 
 impl Domain {
@@ -44,6 +45,7 @@ impl Domain {
             Self::Food => "food",
             Self::Shelter => "shelter",
             Self::Finds => "finds",
+            Self::Pond => "pond",
         }
     }
 }

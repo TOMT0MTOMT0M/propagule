@@ -36,9 +36,58 @@ pub enum Temperament {
     Gregarious,
 }
 
+/// Conduite d'une espèce sauvage : son caractère, et trois réglages en pour cent de l'ordinaire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Manner {
+    pub temperament: Temperament,
+    /// Distance où elle remarque un danger.
+    pub vigilance: i32,
+    /// Distance où elle part en chasse.
+    pub reach: i32,
+    /// Allure, en toute occasion.
+    pub pace: i32,
+}
+
+impl Default for Manner {
+    fn default() -> Self {
+        Temperament::Plain.into()
+    }
+}
+
+impl From<Temperament> for Manner {
+    fn from(temperament: Temperament) -> Self {
+        Self {
+            temperament,
+            vigilance: 100,
+            reach: 100,
+            pace: 100,
+        }
+    }
+}
+
+impl Manner {
+    /// Une intention, à l'allure de l'espèce.
+    pub fn paced(&self, wish: Vec2) -> Vec2 {
+        if self.pace == 100 {
+            return wish;
+        }
+        wish.with_length(percent(wish.length(), self.pace).min(HURRY))
+    }
+
+    /// Longueurs de l'intention en fuite et en chasse.
+    pub fn flight_and_hunt(&self) -> (i32, i32) {
+        let hunt = match self.temperament {
+            Temperament::Ambusher => HURRY,
+            _ => HUNT,
+        };
+        let paced = |wish| percent(wish, self.pace).min(HURRY);
+        (paced(FLEE), paced(hunt))
+    }
+}
+
 /// Ce qui règle la décision d'une cellule.
 pub struct Mind<'a> {
-    pub temperament: Temperament,
+    pub manner: Manner,
     pub sated: bool,
     /// Sous un quart d'énergie.
     pub starving: bool,
@@ -67,7 +116,7 @@ pub fn think(
     rng: &mut Rng,
 ) -> (Vec2, u32) {
     let me = &cells[index].body;
-    let (sated, kind) = (mind.sated, mind.temperament);
+    let (sated, kind) = (mind.sated, mind.manner.temperament);
     let sense = percent(SENSE_BASE + SENSE_PER_RADIUS * me.radius, mind.light);
     // Distance de membrane à membrane ; les plus grandes cellules se sentent de plus loin.
     let far = if mind.glowing.is_empty() {
@@ -83,6 +132,8 @@ pub fn think(
         Temperament::Opportunist => alarm /= 2,
         Temperament::Plain | Temperament::Ambusher | Temperament::Gregarious => {}
     }
+    alarm = percent(alarm, mind.manner.vigilance);
+    hunt = percent(hunt, mind.manner.reach);
     let mut mate = None;
     let (mut threat, mut prey, mut newborn) = (None, None, None);
     for i in cell_grid.near(me.pos, reach) {

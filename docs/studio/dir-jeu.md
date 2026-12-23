@@ -6,13 +6,14 @@ Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `go
 
 **Fait** : règles des espèces du monde (E7.0, `fa9a2e9`, pas branchées ; tableau `out/studio/faune-deux-parties.md`) ; spec 021, la mare tirée (`cce8f8f`).
 
-**En cours** : spec 021, morceau 1, `core_sim::pond` et contours dans `creature_core`, par un agent dans `out/essaim/dir-jeu/especes/tree` (base `cce8f8f`). Rien d'intégré. S'il n'est pas commité ici, le lire dans cet arbre, le compiler et le tester avant de le reprendre.
+**Commité, pas branché** : spec 021, morceau 1, `core_sim::pond` (`Pond::draw`, `Pond::furnish`) et contours variés dans `creature_core`. Preuve : tests de `core_sim`, `creature_core`, `server` et `godot_bridge`, clippy ; relu par moi, sans `reviewer`. Le jeu garde la mare fixe. **L'équilibre n'est pas mesuré** : rien ne dit encore que la phase garde sa durée et ses morts.
 
 **Prochaine étape**, dans l'ordre :
-1. Relire ce morceau contre la spec 021, `cargo test -p core_sim -p creature_core`, clippy, l'intégrer.
-2. Le pont : `start_game` (`pond: "fixed"`), `pond()`, rivales à leur propre corps ; `out/mare.md`, deux graines ; mesure d'équilibre, mare fixe contre mares tirées, 20 graines. Demande de DLL dans `pont.md`.
-3. Godot : matière et nuance lues dans `pond()` (`cell_proof.gd` `WILD_MATTER`, `HUES`), teinte et nom des rivales (`game/lineages.gd`), `--pond=fixed` ; deux planches, `juge`, `gdlint` et `gdformat` avant le commit.
-4. Puis E7a, quand E4 de `dir-creatures` est là.
+1. Le pont : `start_game` (`pond: "fixed"`), `pond()`, rivales à leur propre corps ; `out/mare.md`, deux graines ; mesure d'équilibre, mare fixe contre mares tirées, 20 graines. Demande de DLL dans `pont.md`.
+2. Godot : matière et nuance lues dans `pond()` (`cell_proof.gd` `WILD_MATTER`, `HUES`), teinte et nom des rivales (`game/lineages.gd`), `--pond=fixed` ; deux planches, `juge`, `gdlint` et `gdformat` avant le commit.
+3. Puis E7a, quand E4 de `dir-creatures` est là.
+
+À savoir : deux rivales peuvent avoir des contours proches (rien ne l'interdit) ; le tirage ignore la température du lieu quand il vérifie qu'un corps se nourrit ; `world.rs` dépasse 1 000 lignes. `out/essaim/dir-jeu/especes/e80-pond-wip.patch` est périmé.
 
 ### Passe textures et relevés
 
