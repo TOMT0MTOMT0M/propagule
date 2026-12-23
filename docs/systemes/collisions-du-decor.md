@@ -1,6 +1,6 @@
 # Collisions du décor : enjamber, monter, être arrêté
 
-Origine : essai de Tom du 22/12 au soir (« collisions sur tous les objets du décor : une règle procédurale selon l'espèce et sa taille »). Décision 91 (provisoire). Le monde (`dir-monde`) fournit les formes et les hauteurs ; le déplacement (`dir-jeu`, spec 014) s'en sert. Statut : règle écrite, code à faire.
+Origine : essai de Tom du 22/12 au soir (« collisions sur tous les objets du décor : une règle procédurale selon l'espèce et sa taille »). Décision 91 (provisoire). Le monde (`dir-monde`) fournit les formes et les hauteurs ; le déplacement (`dir-jeu`, spec 014) s'en sert. Statut : les données du monde sont faites (`godot/landscape/obstacles.gd`, 23/12) ; la règle reste à appliquer au déplacement par `dir-jeu`. En attendant, le jeu lit toujours des cercles (`blockers`), désormais tirés des mêmes mesures.
 
 ## Principe
 
@@ -14,9 +14,60 @@ Pour chaque solide, une entrée :
 - `half` : demi-axes de l'emprise au sol (ovale, tourné de `turn`) — un cercle pour une pierre, un ovale long pour un tronc couché ou un pan de mur ;
 - `base` et `top` : altitude du pied et du sommet ;
 - `flat` : part du dessus sur laquelle on peut se tenir (0 : pointe ou arête, 1 : dalle) ;
-- `kind` : pierre, bois, ruine, gîte, relief (pour le son du pas et la trace, pas pour la règle).
+- `kind` : `&"pierre"`, `&"bois"`, `&"ruine"`, `&"gite"`, `&"relief"` (pour le son du pas et la trace, pas pour la règle).
 
 Les entrées sont rangées par cases de 4 m ; `near(at, reach)` rend celles qui touchent un disque. Les brins, fougères, litière, galets de moins de 3 cm et tout ce qui plie ne sont pas des solides.
+
+### L'appel
+
+```gdscript
+var solids: RefCounted = land._remains.obstacles
+for solid in solids.near(at, reach):                      # Array[Solid], chacun une fois
+	var h: float = solid.top - ground.height(at.x, at.y)  # hauteur à franchir
+	var away: Vector2 = at - solids.closest(solid, at)    # écart au bord ; nul : on est dessus
+```
+
+| Membre | Rend |
+|---|---|
+| `near(at, reach)` | les solides dont l'emprise touche le disque (ovale tourné exact ; pour un gîte, la paroi seule) |
+| `closest(solid, at)` | le point de l'emprise le plus proche ; `at` s'il est dedans. `at - closest` donne l'écart et la direction du glissement |
+| `height_over(solid, at)` | altitude du dessus au-dessus de `at` : `top` sur la part plate, puis un dôme jusqu'à `base` au bord. Sert à poser un corps monté dessus ; au bord elle vaut `base`, donc la hauteur à franchir se lit sur `solid.top` |
+| `Solid` | `id, at, half, turn, axis, base, top, flat, kind`, `reach` (plus grand demi-axe), `source` (identifiant du nœud) ; gîte : `hollow` (part vide au milieu), `open_at`, `open_half` |
+| `revision` | compteur, monte à chaque ajout ou retrait |
+| `add(at, half, turn, base, top, flat, kind, node, stops)` | un identifiant ; `node` lie le solide à son objet, `stops` ajoute aussi les cercles |
+| `remove(id)`, `drop(node)`, `clear(at, reach)` | un solide, tous ceux d'un objet, tous ceux d'un disque |
+| `find(id)`, `all()` | un solide ou `null`, tous |
+
+`turn` est un cap dans le plan (x, z) : `half.x` suit `Vector2.from_angle(turn)` (l'opposé d'une rotation Godot autour de y). Un solide part avec son objet : `remains.clear`, `remains.claim` et `features.clear` appellent `drop(node)`. `clear(at, reach)` ne regarde que les solides, pas les objets : à réserver à qui retire lui-même le décor.
+
+`blockers` (x, z, rayon) est le même tableau que `obstacles.circles` : un cercle de même aire pour un ovale presque rond, une file de cercles pour un ovale long. Il ne contient que ce qui arrêtait déjà (gros blocs, ruines, orgues, troncs noyés, souches, pieds de chevalement) : avec la règle actuelle, tout y est un mur.
+
+### Comment chaque famille est mesurée
+
+Les demandes s'empilent pendant la construction ; `flush()` les mesure ensemble sur tous les cœurs.
+
+| Famille | Mesure |
+|---|---|
+| Pierres, glace, sel, roche vitrifiée | la boule aplatie de mêmes moments que le maillage, coupée par le sol en pente ; au-dessus de 0,35 m hors de terre, et pour les cristaux, les vrais sommets hors de terre |
+| Dalles, pans de mur, socles | colonnes de 0,36 m sur le maillage posé ; seules comptent celles dont le dessous est à moins de 0,5 m du sol ; un ovale par mètre environ, qui recouvre son voisin |
+| Orgues | un solide par colonne, à sa hauteur |
+| Arbres, troncs noyés | le fût à 0,2 m du sol, d'après son rayon de construction ; jamais le houppier |
+| Troncs et branches couchés, tuyaux, rails, traverses | une file d'ovales d'un mètre environ le long du tracé |
+| Souches, genoux, mâts, chevalements | un pied rond ; un chevalement a quatre pieds et rien entre eux |
+| Gîtes | un ovale creux ajusté sur la paroi à moins de 0,5 m du sol, ouvert là où il n'y a presque rien devant l'entrée ; pierres, fûts du dehors et éboulis à part |
+
+### Contrôle
+
+- `godot --headless --path godot --script res://landscape/obstacles_proof.gd` : la classe seule (recherche contre balayage exhaustif, retraits, gîte).
+- `godot --path godot --resolution 480x270 --script res://landscape/obstacles_proof.gd -- --site=brine` : un lieu construit (chaque solide a son objet, hauteurs, écart aux vrais sommets, temps). `--shots=<dossier>` dessine les ovales sur les objets.
+
+### Limites
+
+- Pas dans la liste : pierres du lit (`river.gd`), radeaux de glace, liserés de sel, buissons, grosses racines hors de la paroi du gîte.
+- Un dessous à plus de 0,5 m du sol laisse passer quelle que soit la taille de la bête : une très grande créature traverse une dalle en surplomb ou le haut d'un chevalement.
+- Un gîte est un ovale : les coins d'une citerne ou d'un tronc couché dépassent de quelques décimètres, et le pied du remblai de la galerie aussi.
+- Une pierre presque enfouie (moins de 10 cm dehors) peut avoir une emprise trop petite d'un cinquième ou plus.
+- `den.gd` cherche la place du gîte avec les cercles : les resserrer l'a déplacé dans un lieu sur dix (`chimneys`, de z = -66 à z = -50), où 3 cm de pierre départageaient deux places. Le banc de neige sous le vent des obstacles (`snow.gd`) suit aussi les nouveaux cercles.
 
 ## La règle
 

@@ -42,6 +42,7 @@ func build(ground: Node3D, cover: Node3D, remains: Node3D, start: Vector2) -> vo
 	_shade_map()
 	_grow_edibles(start)
 	_fallen_wood(remains, start)
+	_file_trunks(remains.obstacles)
 	_litter()
 	_flying()
 	var mask := ImageTexture.create_from_image(_glades)
@@ -542,6 +543,15 @@ func _break(b: Shapes.Builder, centre: Vector3, out: Vector3, radius: float) -> 
 		b.triangle(heart, ring + 23 + k, ring + 24 + k)
 
 
+## Les arbres debout arrêtent par leur fût, jamais par leur houppier ; les buissons plient.
+func _file_trunks(obstacles: RefCounted) -> void:
+	for lod: Dictionary in _cover._lods:
+		if lod.near > 10.0:
+			var kind: Dictionary = _cover.KINDS[_cover._lods.find(lod)]
+			for tree: MeshInstance3D in lod.fine:
+				obstacles.tree(tree.transform, kind.trunk, kind.tall, tree)
+
+
 func _fallen_wood(remains: Node3D, start: Vector2) -> void:
 	var bark: ShaderMaterial = remains.material(7, 1.6, 0.75, 0.0, 0.06, 0.8)
 	var raw := _material(-1, 0.0, 0.1)
@@ -573,6 +583,9 @@ func _fallen_wood(remains: Node3D, start: Vector2) -> void:
 		var origin := Vector3(home.x, _ground.height(home.x, home.y), home.y)
 		var turn := _rng.randf() * TAU
 		var way := Vector2(cos(turn), sin(turn))
+		# Ce qui arrête un corps : le fût couché, ou le haut de la souche.
+		var lying := PackedVector3Array()
+		var girth := PackedFloat32Array()
 		if index == 0:
 			way = Vector2(0.75, -0.66)
 		if kind == 1:
@@ -598,7 +611,8 @@ func _fallen_wood(remains: Node3D, start: Vector2) -> void:
 					PackedFloat32Array([radius * 0.4, radius * 0.25, 0.01]),
 					6
 				)
-			remains.blockers.append(Vector3(home.x, home.y, radius * 1.4))
+			girth = PackedFloat32Array([radius * 1.1])
+			lying = PackedVector3Array([Vector3.UP * tall])
 		else:
 			var trunk := kind == 0
 			var radius := _rng.randf_range(0.11, 0.21) if trunk else _rng.randf_range(0.018, 0.045)
@@ -617,6 +631,8 @@ func _fallen_wood(remains: Node3D, start: Vector2) -> void:
 				)
 				radii.append(radius * (1.15 - 0.4 * t) * _rng.randf_range(0.92, 1.08))
 				_glade(at, radius + 0.35, 0.8)
+			lying = Transform3D(Basis.IDENTITY, origin) * path
+			girth = radii
 			Shapes.tube(wood, path, radii, 10 if trunk else 6)
 			_break(ends, path[0], (path[0] - path[1]).normalized(), radii[0])
 			_break(ends, path[8], (path[8] - path[7]).normalized(), radii[8])
@@ -639,6 +655,12 @@ func _fallen_wood(remains: Node3D, start: Vector2) -> void:
 		var node := _place(
 			wood.commit(ArrayMesh.new()), bark, origin, 0.0, 1.0, 110.0 if kind < 2 else 35.0
 		)
+		if kind == 1:
+			remains.obstacles.add(
+				home, Vector2.ONE * girth[0], 0.0, origin.y, origin.y + lying[0].y, 0.7, &"bois", node, true
+			)
+		else:
+			remains.obstacles.along(lying, girth, &"bois", node)
 		var cut := MeshInstance3D.new()
 		cut.mesh = ends.commit(ArrayMesh.new())
 		cut.material_override = raw

@@ -7,14 +7,17 @@ const Shapes := preload("shapes.gd")
 const SolidGlsl := preload("glsl_solids.gd")
 const Ground := preload("ground.gd")
 const Place := preload("place.gd")
+const Obstacles := preload("obstacles.gd")
 const RUIN_Z := -9.0
 
-## Obstacles pour la doublure de créature : x, z, rayon.
 ## Rayon à partir duquel une pierre reçoit un double d'ombre.
 const BIG_STONE := 0.3
 
 var _stones: Array[MeshInstance3D] = []
-var blockers: Array[Vector3] = []
+## Les solides du décor : ovales et hauteurs (`obstacles.gd`).
+var obstacles := Obstacles.new()
+## Les mêmes en cercles (x, z, rayon), dérivés : le même tableau que `obstacles.circles`.
+var blockers: Array[Vector3] = obstacles.circles
 var ruin_spot := Vector3.ZERO
 
 var SOLID: Shader = load("res://landscape/shaders/solid.gdshader")
@@ -36,6 +39,8 @@ var _fields: Array = []
 var _built: Array = []
 ## Emprises au sol, par case de 4 m : [Vector3(x, z, rayon), pierre à retirer ou null].
 var _taken := {}
+## Place que chaque gros bloc tient pour les suivants (x, z, rayon) : sert à la pose, pas aux arrêts.
+var _berths: Array[Vector3] = []
 ## Par maillage : le plus grand contour de sa moitié basse, secteur par secteur.
 var _waists := {}
 
@@ -61,6 +66,7 @@ func setup(ground: Node3D, layers: Texture2DArray, detail: Texture2DArray) -> vo
 	_layers = layers
 	_detail = detail
 	_rng.seed = 6200
+	obstacles.setup(ground)
 
 
 ## Pied des vestiges, à remonter en terre avant de cuire le terrain : x, z, rayon, hauteur.
@@ -148,6 +154,7 @@ func build(bake: RefCounted, plants: Texture2DArray, plant_detail: Texture2DArra
 	_place_ruins(meshes[4], meshes[5], meshes[6])
 	_scatter_rocks(rocks)
 	_scatter_rubble(pebbles)
+	obstacles.flush()
 
 
 func _extract(index: int) -> void:
@@ -180,7 +187,7 @@ func _drop(entry: Array) -> void:
 	var spot: Vector3 = entry[0]
 	(_taken[_case(Vector2(spot.x, spot.y))] as Array).erase(entry)
 	var node: Node3D = entry[1]
-	blockers.erase(Vector3(spot.x, spot.y, node.basis.x.length() * 0.9))
+	obstacles.drop(node)
 	node.queue_free()
 
 
@@ -221,6 +228,7 @@ func _waist(mesh: Mesh) -> PackedVector3Array:
 	if _waists.has(mesh):
 		return _waists[mesh]
 	var points: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	obstacles.learn(mesh, points)
 	var middle := mesh.get_aabb().get_center()
 	var best := {}
 	for p in points:
@@ -275,7 +283,9 @@ func _with_lods(builder: Shapes.Builder) -> ArrayMesh:
 	var kept: Array = BakeCache.value("rock_lods", parts, "", "rock_lods", _simplify.bind(arrays))
 	var importer := ImporterMesh.new()
 	importer.add_surface(Mesh.PRIMITIVE_TRIANGLES, kept[0], [], kept[1])
-	return importer.get_mesh()
+	var out := importer.get_mesh()
+	obstacles.learn(out, builder.vertices)
+	return out
 
 
 ## Sommets et niveaux de détail d'une surface, en données pures.
@@ -346,7 +356,8 @@ func _scatter_rocks(rocks: Array[ArrayMesh]) -> void:
 		node.mesh = mesh
 		spots.append([node, spot])
 		_mark(at, size * 0.9, node)
-		blockers.append(Vector3(at.x, at.y, basis.x.length() * 0.9))
+		obstacles.stone(mesh, spot, node, true)
+		_berths.append(Vector3(at.x, at.y, basis.x.length() * 0.9))
 	for i in int(2600.0 * float(Place.get_value("rocks"))):
 		var z := _rng.randf_range(-180, 180)
 		var side := -1.0 if _rng.randf() < 0.5 else 1.0
@@ -398,8 +409,9 @@ func _scatter_rocks(rocks: Array[ArrayMesh]) -> void:
 		node.mesh = mesh
 		spots.append([node, spot])
 		_mark(at, footprint, node)
+		obstacles.stone(mesh, spot, node, size > 0.3)
 		if size > 0.3:
-			blockers.append(Vector3(x, z, basis.x.length() * 0.9))
+			_berths.append(Vector3(x, z, basis.x.length() * 0.9))
 	for block: Array in fallen:
 		var spot: Variant = _seat_block(block)
 		if spot == null:
@@ -410,7 +422,8 @@ func _scatter_rocks(rocks: Array[ArrayMesh]) -> void:
 		var at := Vector2((spot as Transform3D).origin.x, (spot as Transform3D).origin.z)
 		var size: float = block[1]
 		_mark(at, size * 0.9, node)
-		blockers.append(Vector3(at.x, at.y, (spot as Transform3D).basis.x.length() * 0.9))
+		obstacles.stone(node.mesh, spot, node, true)
+		_berths.append(Vector3(at.x, at.y, (spot as Transform3D).basis.x.length() * 0.9))
 	# Un nœud par pierre : chacune garde son niveau de détail et disparaît quand elle devient minuscule.
 	for entry: Array in spots:
 		var node: MeshInstance3D = entry[0]
@@ -439,7 +452,7 @@ func _seat_block(block: Array) -> Variant:
 		var spot := Transform3D(basis, frame.origin + Vector3.UP * float(block[3]))
 		var drop := daylight(block[5], spot, 0.02 + 0.05 * size)
 		if normal.y >= 0.72 and drop <= size * tall * 0.75:
-			for other in blockers:
+			for other in _berths:
 				if Vector2(other.x, other.y).distance_to(at) < (other.z + size) * 0.7:
 					return null
 			spot.origin.y -= drop
@@ -472,6 +485,7 @@ func _scatter_rubble(rocks: Array[ArrayMesh]) -> void:
 			node.visibility_range_end = 26.0
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(node)
+			obstacles.stone(node.mesh, node.transform, node)
 
 
 func _place_ruins(slab: ArrayMesh, footing: ArrayMesh, wall: ArrayMesh) -> void:
@@ -498,7 +512,8 @@ func _piece(mesh: ArrayMesh, skin: int, at: Vector2, tilt: Vector3, lift: float,
 	node.position = Vector3(at.x, _ground.height(at.x, at.y) + lift, at.y)
 	add_child(node)
 	settle_piece(node, 0.92)
-	blockers.append(Vector3(at.x, at.y, (0.75 if skin == 1 else 1.5) * size))
+	obstacles.piece(mesh, node.transform, node, true)
+	_berths.append(Vector3(at.x, at.y, (0.75 if skin == 1 else 1.5) * size))
 	_mark(at, (1.0 if skin == 1 else 1.8) * size)
 	_creepers(node, mesh, leaves)
 

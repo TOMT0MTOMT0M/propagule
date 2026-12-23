@@ -81,6 +81,7 @@ func build(land: Node3D) -> void:
 	_rng.seed = 8800
 	for name: String in Place.get_value("features"):
 		call("_" + name)
+	land._remains.obstacles.flush()
 
 
 ## Les grosses pièces (ville, glace, basalte) confient leur ombre à un double allégé.
@@ -113,6 +114,11 @@ func _add(mesh: Mesh, material: Material, at: Vector3, basis := Basis.IDENTITY, 
 	return node
 
 
+## Range un objet posé parmi les solides du décor ; `rough` réduit sa part plate.
+func _solid_stone(node: MeshInstance3D, rough := 1.0) -> void:
+	_land._remains.obstacles.stone(node.mesh, node.transform, node, false, rough)
+
+
 func _solid(layer: int, tiles: float, moss: float, tint: Vector3, stains := 0.3) -> ShaderMaterial:
 	var out: ShaderMaterial = _land._remains.material(layer, tiles, moss, stains, 0.15, 0.9)
 	out.set_shader_parameter("tint", tint)
@@ -131,6 +137,7 @@ func clear(at: Vector2, radius: float) -> void:
 			continue
 		var size: float = node.basis.x.length()
 		if size < 4.0 and Vector2(node.position.x, node.position.z).distance_to(at) < radius + size * 0.8:
+			_land._remains.obstacles.drop(node)
 			node.queue_free()
 
 
@@ -168,9 +175,8 @@ func _ice() -> void:
 		var frame: Transform3D = _land._remains.seat(at, size)
 		var spot := Transform3D(frame.basis * basis, frame.origin + Vector3.UP * basis.y.length() * 0.2)
 		spot.origin.y -= _land._remains.daylight(blocks[i % 5], spot, 0.03 + 0.04 * size)
-		_add(blocks[i % 5], ice if i % 3 else snow, spot.origin, spot.basis)
-		if size > 0.5:
-			_land._remains.blockers.append(Vector3(at.x, at.y, size * 0.8))
+		var node := _add(blocks[i % 5], ice if i % 3 else snow, spot.origin, spot.basis)
+		_land._remains.obstacles.stone(node.mesh, spot, node, size > 0.5)
 	# Radeaux sur l'eau.
 	var floes: Array[ArrayMesh] = []
 	for k in 6:
@@ -503,7 +509,9 @@ func _slab(sides: int, radius: float, tall: float, tip := 0.0) -> ArrayMesh:
 		b.point(p + Vector3.UP * tall, Vector3.UP, Vector2.ZERO)
 		b.point(q + Vector3.UP * tall, Vector3.UP, Vector2.ZERO)
 		b.triangle(top, top + 1, top + 2)
-	return b.commit(ArrayMesh.new())
+	var out := b.commit(ArrayMesh.new())
+	_land._remains.obstacles.learn(out, b.vertices)
+	return out
 
 
 func _salt() -> void:
@@ -517,6 +525,11 @@ func _salt() -> void:
 	var mounds: Array[ArrayMesh] = []
 	for k in 4:
 		mounds.append(Shapes.boulder(660 + k, 0.2, 7, 3))
+	# Relire un maillage coûte des millisecondes : une esquisse suffit à ces formes rondes.
+	for mesh in clusters:
+		_land._remains.obstacles.sketch(mesh, 0.8)
+	for mesh: ArrayMesh in pads + mounds:
+		_land._remains.obstacles.sketch(mesh, 0.95)
 	# Bouquets sur les berges, enfoncés dans leur croûte.
 	for i in 170:
 		var at := _spot(-0.8, 5.0)
@@ -526,14 +539,14 @@ func _salt() -> void:
 			continue
 		var big := _rng.randf_range(0.12, 0.4) * (2.4 if i % 19 == 3 else 1.0)
 		var basis := _turned(0.1).scaled_local(Vector3(big, big * _rng.randf_range(0.5, 1.0), big))
-		_add(clusters[i % 6], salt, _on_ground(at, -big * 0.06), basis, 120.0)
+		_solid_stone(_add(clusters[i % 6], salt, _on_ground(at, -big * 0.06), basis, 120.0), 0.4)
 		var wide := minf(big * _rng.randf_range(1.6, 3.2), 0.8)
 		if _ground.normal(at.x, at.y).y > 0.9:
-			_add(pads[i % 8], salt, _land._remains.seat(at, wide, 1.0).origin + Vector3.UP * 0.01, _lie(at) * Basis(Vector3.UP, _rng.randf() * TAU).scaled_local(Vector3(wide, 0.6, wide * 0.7)), 90.0)
+			_solid_stone(_add(pads[i % 8], salt, _land._remains.seat(at, wide, 1.0).origin + Vector3.UP * 0.01, _lie(at) * Basis(Vector3.UP, _rng.randf() * TAU).scaled_local(Vector3(wide, 0.6, wide * 0.7)), 90.0))
 		if i % 9 == 0:
 			var tall := _rng.randf_range(0.3, 0.9)
 			var side := at + Vector2(_rng.randfn(), _rng.randfn()) * 0.6
-			_add(mounds[i % 4], salt, _on_ground(side, tall * 0.2), _turned(0.3).scaled_local(Vector3(tall * 0.7, tall, tall * 0.6)))
+			_solid_stone(_add(mounds[i % 4], salt, _on_ground(side, tall * 0.2), _turned(0.3).scaled_local(Vector3(tall * 0.7, tall, tall * 0.6))))
 	# Liseré pris au ras de l'eau : des croûtes qui se chevauchent, de toutes tailles.
 	for i in 1100:
 		var z := _rng.randfn(0.0, 30.0)
@@ -571,8 +584,8 @@ func _vents() -> void:
 					continue
 				var at := home + cell
 				var high := tall * snappedf(fall, 0.16) + 0.25
-				_add(columns[(i + j + 8) % 4], basalt, _on_ground(at, -0.4), Basis.from_scale(Vector3(1.0, high + 0.4, 1.0)))
-		_land._remains.blockers.append(Vector3(home.x, home.y, 1.9))
+				var shaft := _add(columns[(i + j + 8) % 4], basalt, _on_ground(at, -0.4), Basis.from_scale(Vector3(1.0, high + 0.4, 1.0)))
+				_land._remains.obstacles.shaft(shaft.mesh, shaft.transform, shaft, true)
 	var puff := _steam_material()
 	for spot: Vector2 in [
 		_bank(-9.0, 0.6, 1.0), _bank(13.0, -0.8, 1.0), _bank(-22.0, 1.5, -1.0), _bank(4.0, -1.2, -1.0),
@@ -586,7 +599,7 @@ func _vents() -> void:
 			var at := spot + Vector2(_rng.randfn(), _rng.randfn()) * 0.5
 			var crust := _solid(5, 1.6, 0.0, Vector3(2.2, 1.7, 1.0) if k % 3 else Vector3(2.6, 2.5, 2.2), 0.0)
 			var size := _rng.randf_range(0.1, 0.35)
-			_add(_land._remains.rocks[k % 4], crust, _on_ground(at), _turned(0.3).scaled(Vector3(size, size * 0.3, size)), 60.0)
+			_solid_stone(_add(_land._remains.rocks[k % 4], crust, _on_ground(at), _turned(0.3).scaled(Vector3(size, size * 0.3, size)), 60.0))
 
 
 func _steam_material() -> StandardMaterial3D:
@@ -665,16 +678,16 @@ func _drowned() -> void:
 		made += 1
 		var size := _rng.randf_range(0.35, 1.0)
 		var base := _on_ground(at)
-		_add(trunks[made % 4], bark, base, _turned(0.07).scaled(Vector3.ONE * size))
-		if size > 0.5:
-			_land._remains.blockers.append(Vector3(at.x, at.y, 0.35 * size))
+		var trunk := _add(trunks[made % 4], bark, base, _turned(0.07).scaled(Vector3.ONE * size))
+		_land._remains.obstacles.tree(trunk.transform, 0.30, 7.0, trunk, size > 0.5)
 		# Barbes pendantes.
 		if made % 2 == 0:
 			_hang(base + Vector3.UP * 4.6 * size, moss, 14, 1.3 * size, 1.4 * size)
 		for k in _rng.randi_range(2, 6):
 			var knee := at + Vector2(_rng.randfn(), _rng.randfn()) * 0.7
 			var tall := _rng.randf_range(0.2, 0.55)
-			_add(_slab(8, 0.07, 0.02, tall), bark, _on_ground(knee, -0.02), _turned(0.1), 60.0)
+			var stub := _add(_slab(8, 0.07, 0.02, tall), bark, _on_ground(knee, -0.02), _turned(0.1), 60.0)
+			_land._remains.obstacles.post(stub.position, stub.position + stub.basis.y * tall, 0.07, &"bois", stub)
 
 
 func _hanging_material(color: Color) -> StandardMaterial3D:
@@ -741,13 +754,13 @@ func _city() -> void:
 			var node := _add(mesh, skin, base, basis.scaled(Vector3.ONE * size))
 			if base.y > _ground.water_y(z) - 0.5:
 				_land._remains.settle_piece(node, 0.9)
-			_land._remains.blockers.append(Vector3(at.x, at.y, 1.4 * size))
+			_land._remains.obstacles.piece(mesh, node.transform, node, true)
 			if _rng.randf() < 0.45:
 				_land._remains._creepers(node, mesh, 420)
 
 
 ## `rest` positif : le tuyau est couché sur le sol, son axe à cette hauteur.
-func _rusty_pipe(points: Array, radius: float, material: Material, rest := -1.0) -> void:
+func _rusty_pipe(points: Array, radius: float, material: Material, rest := -1.0) -> MeshInstance3D:
 	var path := PackedVector3Array()
 	for k in points.size() - 1:
 		for s in 8:
@@ -768,7 +781,10 @@ func _rusty_pipe(points: Array, radius: float, material: Material, rest := -1.0)
 		var flange := PackedFloat32Array([radius * 1.45, radius * 1.45])
 		Shapes.tube(b, PackedVector3Array([path[k], path[k].move_toward(path[k + 1], radius * 0.7)]), flange, 10)
 	b.uvs.resize(b.vertices.size())
-	_add(b.commit(ArrayMesh.new()), material, Vector3.ZERO)
+	var node := _add(b.commit(ArrayMesh.new()), material, Vector3.ZERO)
+	if rest >= 0.0:
+		_land._remains.obstacles.along(path, radii, &"ruine", node)
+	return node
 
 
 func _pipes() -> void:
@@ -792,19 +808,20 @@ func _pipes() -> void:
 			var foot: Vector3 = base + corners[c] * wide
 			foot.y = _ground.height(foot.x, foot.z) - 0.3
 			var head: Vector3 = base + corners[c] * wide * 0.3 + Vector3.UP * tall + lean
-			_rusty_pipe([foot, head], 0.09, rust)
+			var leg := _rusty_pipe([foot, head], 0.09, rust)
+			# Quatre pieds, rien entre eux : on passe dessous.
+			_land._remains.obstacles.post(foot, head, 0.11, &"ruine", leg, true)
 			for level in 3:
 				var a := foot.lerp(head, (level + 0.3) / 3.3)
 				var next: Vector3 = base + corners[(c + 1) % 4] * wide + Vector3.DOWN * 0.3
 				var up: Vector3 = base + corners[(c + 1) % 4] * wide * 0.3 + Vector3.UP * tall + lean
 				_rusty_pipe([a, next.lerp(up, (level + 0.9) / 3.3)], 0.045, rust)
-		_land._remains.blockers.append(Vector3(spot.x, spot.y, wide * 1.2))
 	# Nappes noires figées au bord.
 	for i in 50:
 		var z := _rng.randf_range(-40.0, 40.0)
 		var at := _bank(z, _rng.randf_range(-0.3, 2.5), 1.0 if i % 2 else -1.0)
 		var size := _rng.randf_range(0.15, 0.7)
-		_add(_land._remains.pebbles[i % 3], black, _land._remains.seat(at, size, 1.0).origin, _lie(at) * _turned(0.0).scaled_local(Vector3(size, size * 0.2, size * 0.8)), 60.0)
+		_solid_stone(_add(_land._remains.pebbles[i % 3], black, _land._remains.seat(at, size, 1.0).origin, _lie(at) * _turned(0.0).scaled_local(Vector3(size, size * 0.2, size * 0.8)), 60.0))
 
 
 ## La mine : voies et ferrailles rouillées, déblais.
@@ -823,12 +840,15 @@ func _mine() -> void:
 		var tie := BoxMesh.new()
 		tie.size = Vector3(1.1, 0.08, 0.2)
 		var rest := Vector3(at.x, _ground.height(at.x, at.y) + 0.01, at.y)
-		_add(tie, rust, rest, _lie(at) * Basis(Vector3.UP, _rng.randfn() * 0.12), 80.0)
+		var beam := _add(tie, rust, rest, _lie(at) * Basis(Vector3.UP, _rng.randfn() * 0.12), 80.0)
+		var run := beam.basis.x * 0.5
+		_land._remains.obstacles.along(PackedVector3Array([rest - run, rest + run]), PackedFloat32Array([0.05, 0.05]), &"bois", beam)
 	for i in 5:
 		var at := _bank(-30.0 + i * 15.0, 10.0 + (i % 2) * 8.0, -1.0 if i % 2 else 1.0)
 		var base := _on_ground(at)
 		var lean := Vector3(_rng.randfn(), 0.0, _rng.randfn())
-		_rusty_pipe([base + Vector3.DOWN * 0.3, base + Vector3.UP * 3.4 + lean], 0.13, rust)
+		var mast := _rusty_pipe([base + Vector3.DOWN * 0.3, base + Vector3.UP * 3.4 + lean], 0.13, rust)
+		_land._remains.obstacles.post(base + Vector3.DOWN * 0.3, base + Vector3.UP * 3.4 + lean, 0.15, &"ruine", mast)
 		_rusty_pipe([base + Vector3.UP * 3.0 + lean * 0.9, base + Vector3.UP * 0.4 + Vector3(2.0, 0.0, 1.0)], 0.07, rust)
 
 
@@ -849,9 +869,8 @@ func _glow() -> void:
 		var frame: Transform3D = _land._remains.seat(at, size, 0.4)
 		var spot := Transform3D(frame.basis * turned, frame.origin + Vector3.UP * tall * 0.2)
 		spot.origin.y -= _land._remains.daylight(rocks[i % 4], spot, 0.03 + 0.04 * size)
-		_add(rocks[i % 4], glass, spot.origin, spot.basis)
-		if size > 0.45:
-			_land._remains.blockers.append(Vector3(at.x, at.y, size * 0.8))
+		var node := _add(rocks[i % 4], glass, spot.origin, spot.basis)
+		_land._remains.obstacles.stone(node.mesh, spot, node, size > 0.45)
 	var cap := StandardMaterial3D.new()
 	cap.albedo_color = Color(0.10, 0.16, 0.13)
 	cap.roughness = 0.35

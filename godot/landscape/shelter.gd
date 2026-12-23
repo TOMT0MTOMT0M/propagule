@@ -20,6 +20,7 @@ static func build(land: Node3D, den: Node3D) -> void:
 	kit.noise.fractal_octaves = 3
 	_make_room(land, den)
 	kit.call(String(Place.get_value("shelter")))
+	kit.file_walls()
 
 
 ## Le décor semé avant que le gîte ait sa place s'efface devant lui et devant son entrée.
@@ -42,6 +43,8 @@ class Kit:
 	var noise := FastNoiseLite.new()
 	## Emprises des pierres déjà posées contre le gîte : x, z, rayon.
 	var laid: Array[Vector3] = []
+	## Pierres déjà rangées parmi les solides du décor.
+	var filed := {}
 
 	## Hauteur du sol sous un point local, rapportée au plancher du gîte.
 	func under(at: Vector3) -> float:
@@ -84,7 +87,39 @@ class Kit:
 		# Posé sur rien, jamais : le contour bas entre en terre.
 		var world := Transform3D(spot.basis, den.position + at)
 		spot.origin.y -= land._remains.daylight(mesh, world, 0.02 + 0.04 * wide)
-		return add(mesh, material, spot.origin, spot.basis)
+		world.origin.y = den.position.y + spot.origin.y
+		var node := add(mesh, material, spot.origin, spot.basis)
+		land._remains.obstacles.stone(mesh, world, node)
+		filed[node] = true
+		return node
+
+	## La paroi, lue sur ce qui vient d'être bâti : un solide creux, ouvert à l'entrée.
+	func file_walls() -> void:
+		var points := PackedVector3Array()
+		for child in den.get_children():
+			var node := child as MeshInstance3D
+			if node == null or filed.has(node):
+				continue
+			var frame: Transform3D = den.transform * node.transform
+			var box := node.mesh.get_aabb()
+			# Ni les menus morceaux, ni les plaques à plat : elles n'arrêtent personne.
+			if box.size.length() * frame.basis.x.length() < 0.6 or (frame * box).size.y < 0.2:
+				continue
+			var raw: PackedVector3Array = node.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			var some := PackedVector3Array()
+			if raw.size() < 200:
+				# Fût ou planche : des sommets aux deux bouts seulement, on suit ses arêtes.
+				for i in 8:
+					for bit: int in [1, 2, 4]:
+						if i & bit == 0:
+							for k in 6:
+								some.append(box.get_endpoint(i).lerp(box.get_endpoint(i | bit), k / 5.0))
+			else:
+				for i in range(0, raw.size(), maxi(raw.size() / 1200, 1)):
+					some.append(raw[i])
+			points.append_array(frame * some)
+		land._remains.obstacles.flush()
+		land._remains.obstacles.den(den.place, den.mouth, points, den)
 
 	## Galets et petits blocs au pied d'une paroi, pour qu'elle sorte d'une base et non d'un trait.
 	func scree(material: Material, from: float, far: float, count: int, big: float) -> void:
@@ -683,7 +718,11 @@ class Kit:
 				made += 1
 				var at := mouth * along + side * across
 				var tall := high + 0.4
-				add(shafts[made % 4], basalt, at + Vector3.UP * (tall * 0.5 + under(at) - 0.4), Basis(Vector3.UP, rng.randf() * 0.1).scaled_local(Vector3(0.30, tall, 0.30)))
+				var node := add(shafts[made % 4], basalt, at + Vector3.UP * (tall * 0.5 + under(at) - 0.4), Basis(Vector3.UP, rng.randf() * 0.1).scaled_local(Vector3(0.30, tall, 0.30)))
+				# Les fûts du dehors, plus loin que la paroi du gîte.
+				if far > 2.9:
+					var foot: Vector3 = den.position + at + Vector3.UP * under(at)
+					land._remains.obstacles.post(foot, foot + Vector3.UP * (tall - 0.4), 0.29, &"relief", node)
 		for k in 7:
 			var along := -2.1 + k * 0.55
 			var lie := Basis(Quaternion(Vector3.UP, side.rotated(Vector3.UP, rng.randfn() * 0.05)))
@@ -696,7 +735,12 @@ class Kit:
 			var frame: Transform3D = land._remains.seat(den.place + Vector2(at.x, at.z), long * 0.5, 1.0)
 			var lie := frame.basis * Basis(Quaternion(Vector3.UP, way(turn + PI * 0.5 + rng.randfn() * 0.15)))
 			at.y = frame.origin.y - den.position.y + 0.14
-			add(shafts[k % 4], basalt, at, lie.scaled_local(Vector3(0.26, long, 0.26)))
+			var node := add(shafts[k % 4], basalt, at, lie.scaled_local(Vector3(0.26, long, 0.26)))
+			var run := lie.y * long * 0.5
+			land._remains.obstacles.along(
+				PackedVector3Array([den.position + at - run, den.position + at + run]),
+				PackedFloat32Array([0.25, 0.25]), &"relief", node
+			)
 		for k in 10:
 			var turn := 1.0 + k * (TAU - 2.0) / 9.0
 			block(way(turn) * 2.3, 0.6)
