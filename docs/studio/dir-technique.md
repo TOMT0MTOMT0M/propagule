@@ -2,7 +2,22 @@
 
 ## Reprise à neuf (23/12/2026)
 
-**Où on en est : passe « textures » (demande de Tom, 23/12).** Version jouable : dernière ligne « FROZEN » de `out/studio/rondes.log`. Relancer `bash scripts/ronde.sh --suite` après chaque verdict.
+**Arrêt du 23/12, 15 h environ : quota de la semaine épuisé, retour le 24/12 à 18 h.** Version jouable : dernière ligne « FROZEN » de `out/studio/rondes.log`. Au retour, relancer `bash scripts/ronde.sh --suite`.
+
+**1. Le ruban** ([spec 020](../specs/020-ruban.md), feu vert donné)
+- Fait : Rust et pont, dans l'arbre principal (`654402a`), 8 tests `planet` verts. Page : [sol-du-monde.md](../systemes/sol-du-monde.md).
+- En cours : scène Godot (`--world=open`, `godot/world/`), dans `out/essaim/dir-technique/ruines/tree`. État dans `ruban-rendu/ETAT.md` s'il existe, sinon `git status` de cet arbre.
+- Prochaine étape : la scène avec la vraie DLL, une image regardée, puis collision, recentrage et pilote de 4 km. Je mesure au calme à la fin ; le `juge` voit le relief avec le vrai shader.
+
+**2. Le satellite** ([page](../technique/satellite.md))
+- Fait : conception. `dir-monde` a répondu aux trois questions (spec 017, `8e8a93e` : `world_from_globe`, `globe_from_world`, tableaux 1 344 × 672).
+- Prochaine étape : la vue lointaine, dès que `planet/map.rs` est commité par `dir-monde`. La vue proche vient avec le ruban.
+
+**3. ADR 0006, grottes locales** : rien de commencé. Premier pas : l'essai de la boîte fermée, avant tout code de grotte. ADR 0005 et 0006 attendent l'accord de Tom.
+
+**4. Coût du sol** : `dir-monde` allège encore `terrain.gdshader` ; mesure finale à faire sur cinq vues (white_lagoon et red_pit à 2 et 20 m, low_streets à 2 m) contre le parent de `9f08909`. Contrôle : un shader contre lui-même donne −0,02 ms, l'outil est juste.
+
+**Passe « textures » (demande de Tom, 23/12) : lots posés, reste ci-dessous.**
 
 **Passe « textures », 23/12**
 - Planche avant/après (`bcd1025`), référence `out/studio/planche/avant-jeu` (lumière du vrai jeu).
@@ -17,7 +32,7 @@
 - Béton et rouille des ruines : page [matieres-des-ruines-et-gites.md](../systemes/matieres-des-ruines-et-gites.md). `juge` 6,5, à garder. Rive 20 s : PASS. Reste : épaisseur des cassures (forme, `remains.gd`).
 - Gîtes : terre (`juge` 6) et tôle rouillée posées. **Non fini : glace (4,5) et sel (4)**, détail dans la même page.
 - ADR 0005 (monde continu) et 0006 (grottes locales) : proposés (`78656c7`, `0efb5cb`).
-- **Le ruban, en cours** (feu vert du producteur, [spec 020](../specs/020-ruban.md)) : Rust et pont dans `out/essaim/dir-technique/gites/tree` (sorties `ruban-rust/`), scène Godot dans `ruines/tree` (sorties `ruban-rendu/`). Je reporte dans l'arbre principal et je mesure au calme.
+
 - « Le satellite » (demande de Tom, 23/12) : conçu, page [satellite.md](../technique/satellite.md). Vue lointaine au commit de la carte par `dir-monde`, vue proche avec le ruban.
 
 Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](session.md). Historique et leçons de la nuit : [archives/dir-technique-2212.md](archives/dir-technique-2212.md) (rien n'y fait foi).
