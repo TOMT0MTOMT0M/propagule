@@ -15,7 +15,7 @@
 
 **3. ADR 0006, grottes locales** : rien de commencé. Premier pas : l'essai de la boîte fermée, avant tout code de grotte. ADR 0005 et 0006 attendent l'accord de Tom.
 
-**4. Coût du sol** : `dir-monde` allège encore `terrain.gdshader` ; mesure finale à faire sur cinq vues (white_lagoon et red_pit à 2 et 20 m, low_streets à 2 m) contre le parent de `9f08909`. Contrôle : un shader contre lui-même donne −0,02 ms, l'outil est juste.
+**4. Coût du sol** : `dir-monde` allège encore `terrain.gdshader` ; mesure finale à faire sur cinq vues (white_lagoon et red_pit à 2 et 20 m, low_streets à 2 m) contre le parent de `9f08909`. Contrôle : un shader contre lui-même donne −0,02 ms, l'outil est juste. **Trouvé : le bloc de la croûte de sel coûte +0,77 ms à red_pit, qui n'a pas de sel**, et +0,97 à white_lagoon (20 m). Un `if` sur un uniforme ne suffit pas : à sortir par `#ifdef`, variante pour les deux lieux salés seulement. Lecture des taches dans `dice` : à garder (0,6 ms de gain). Grain fin de près (red_pit, 2 m) : 0,90 ms, marge possible.
 
 **Passe « textures » (demande de Tom, 23/12) : lots posés, reste ci-dessous.**
 
@@ -32,7 +32,6 @@
 - Béton et rouille des ruines : page [matieres-des-ruines-et-gites.md](../systemes/matieres-des-ruines-et-gites.md). `juge` 6,5, à garder. Rive 20 s : PASS. Reste : épaisseur des cassures (forme, `remains.gd`).
 - Gîtes : terre (`juge` 6) et tôle rouillée posées. **Non fini : glace (4,5) et sel (4)**, détail dans la même page.
 - ADR 0005 (monde continu) et 0006 (grottes locales) : proposés (`78656c7`, `0efb5cb`).
-
 - « Le satellite » (demande de Tom, 23/12) : conçu, page [satellite.md](../technique/satellite.md). Vue lointaine au commit de la carte par `dir-monde`, vue proche avec le ruban.
 
 Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](session.md). Historique et leçons de la nuit : [archives/dir-technique-2212.md](archives/dir-technique-2212.md) (rien n'y fait foi).
