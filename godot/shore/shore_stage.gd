@@ -100,6 +100,9 @@ const CAUSES := [
 ## Taille des petits à côté de leur mère, et calque des corps de `shore_shine.gd`.
 const YOUNG := 0.5
 const BODIES := 1 << 10
+## Repos avant de poser le premier petit, puis entre deux, en secondes.
+const NEST_FIRST := 2.0
+const NEST_GAP := 1.5
 
 ## Partie à ouvrir ou à reprendre, et arguments du jeu : posés avant l'entrée dans l'arbre.
 var state := {}
@@ -159,6 +162,7 @@ var _litter: Array = []
 var _young: Array[Creature] = []
 var _holders: Array[Node3D] = []
 var _heir := -1
+var _nest_wait := NEST_FIRST
 var _brooding := false
 var _family := 0
 var _genome := {}
@@ -310,12 +314,17 @@ func _step_settle() -> void:
 
 
 func _step_den() -> void:
+	# Une image entre deux morceaux, pour le rideau.
 	_water = Underwater.new(self)
 	add_child(_water)
+	await get_tree().process_frame
 	_feel = AirFeel.new(self)
 	add_child(_feel)
+	await get_tree().process_frame
 	add_child(den)
-	den.build(land)
+	den.settle(land)
+	await get_tree().process_frame
+	den.furnish(land)
 
 
 func _step_sky() -> void:
@@ -466,24 +475,10 @@ func _brood() -> void:
 	for small in _young:
 		while not small.is_grown():
 			await get_tree().process_frame
-	var side := den.mouth.orthogonal()
 	land.clear_brush(den.place + den.mouth * 4.2, 3.4)
-	var apart := maxf(player.plan.hip_height * YOUNG * 3.6, 1.5)
-	for i in _young.size():
-		var at := den.place + den.mouth * 4.2 + side * apart * (i - (_young.size() - 1) * 0.5)
-		var holder := Node3D.new()
-		# Réduit autour du point où il se tient : ses pieds restent au sol.
-		var foot := Vector3(at.x, land.ground.height(at.x, at.y), at.y)
-		holder.position = foot * (1.0 - YOUNG)
-		holder.scale = Vector3.ONE * YOUNG
-		# Cachés le temps de les poser, un par image (un `setup` fige l'image 0,2 s) ; ils
-		# apparaissent ensuite ensemble, comme avant.
-		holder.hide()
-		add_child(holder)
-		holder.add_child(_young[i])
-		_young[i].setup(at, atan2(den.mouth.x, den.mouth.y) + 0.5)
-		_lit(_young[i])
-		_holders.append(holder)
+	# Ceux que la nuit n'a pas eu le temps de préparer.
+	while _holders.size() < _young.size():
+		_place_young()
 		await get_tree().process_frame
 	for i in _young.size():
 		_holders[i].show()
@@ -504,6 +499,41 @@ func _brood() -> void:
 	print("SHORE: hatchling %d kept, nature %d" % [_heir, _litter[_heir]["nature"]])
 	view.queue_free()
 	await get_tree().create_timer(0.8, false).timeout
+
+
+## Pose le petit suivant sous son support, caché : `_brood` les montre ensemble à l'aube.
+func _place_young() -> void:
+	var i := _holders.size()
+	var side := den.mouth.orthogonal()
+	var apart := maxf(player.plan.hip_height * YOUNG * 3.6, 1.5)
+	var at := den.place + den.mouth * 4.2 + side * apart * (i - (_young.size() - 1) * 0.5)
+	var holder := Node3D.new()
+	# Réduit autour du point où il se tient : ses pieds restent au sol.
+	var foot := Vector3(at.x, land.ground.height(at.x, at.y), at.y)
+	holder.position = foot * (1.0 - YOUNG)
+	holder.scale = Vector3.ONE * YOUNG
+	# Un `setup` fige l'image 0,2 s : jamais plus d'un par image.
+	holder.hide()
+	add_child(holder)
+	holder.add_child(_young[i])
+	_young[i].setup(at, atan2(den.mouth.x, den.mouth.y) + 0.5)
+	_lit(_young[i])
+	_holders.append(holder)
+
+
+## La nuit, tant que la mère dort au gîte, les corps de la portée se posent un à un, espacés.
+## Nuit sautée ou trop courte : `_brood` fait le reste à l'aube.
+func _nest(delta: float) -> void:
+	if _finished or not now["resting"] or now["hour"] < 2.0:
+		return
+	if _laying or _holders.size() >= _young.size() or not _young[_holders.size()].is_grown():
+		return
+	_nest_wait -= delta
+	if _nest_wait > 0.0:
+		return
+	_nest_wait = NEST_GAP
+	_place_young()
+	print("SHORE: young %d readied at night" % _holders.size())
 
 
 func _lit(body: Creature) -> void:
@@ -533,6 +563,7 @@ func _adopt() -> void:
 	for holder in _holders:
 		holder.queue_free()
 	_holders.clear()
+	_nest_wait = NEST_FIRST
 	_young.clear()
 	_litter.clear()
 	_heir = -1
@@ -774,6 +805,7 @@ func _advance(delta: float) -> void:
 		now = _sim.tick(_senses(), delta)
 		for event: Dictionary in _sim.events():
 			_hear(event)
+	_nest(delta)
 	_follow_weather()
 	if _finished and _won:
 		_sunrise = minf(_sunrise + delta / SUNRISE_SECONDS, 1.0)

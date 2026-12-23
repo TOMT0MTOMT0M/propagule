@@ -10,12 +10,23 @@ var place := Vector2.ZERO
 var mouth := Vector2.RIGHT
 
 
-## Cherche un replat sec sur la rive d'en face, loin en aval.
 func build(land: Node3D) -> void:
+	settle(land)
+	furnish(land)
+
+
+## Cherche un replat sec sur la rive d'en face, loin en aval. Séparé de `furnish` pour que la rive
+## puisse rendre une image entre les deux au chargement.
+func settle(land: Node3D) -> void:
 	place = _find(land)
 	mouth = Vector2(signf(land.ground.river_x(place.y) - place.x), 0.0)
 	var level: float = land.ground.height(place.x, place.y)
 	position = Vector3(place.x, level, place.y)
+
+
+## Dégage le sol et pose le gîte ; après `settle`.
+func furnish(land: Node3D) -> void:
+	var level := position.y
 	land.clear_brush(place + mouth * 1.2, BARE)
 	if land.build_shelter(self):
 		return
