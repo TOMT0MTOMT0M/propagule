@@ -1,10 +1,11 @@
 extends RefCounted
-## Manger et boire sur la rive : quel point la bouche vise, le petit pas pour l'atteindre, et un son
-## par geste. Aucune règle : la nourriture et l'eau sont comptées par la simulation à son rythme.
-## Le geste est celui de la créature (`docs/systemes/creatures-manger-et-boire.md`).
+## Manger et boire sur la rive : quel point la bouche vise et un son par geste. Aucune règle : la
+## nourriture et l'eau sont comptées par la simulation à son rythme. Le geste, les petits pas et le
+## renoncement sont ceux de la créature (`docs/systemes/creatures-manger-et-boire.md`).
 
 const Motor := preload("res://locomotion/motor.gd")
 const Place := preload("res://landscape/place.gd")
+const Gesture := preload("res://locomotion/feeding.gd")
 
 const EAT := 1
 const DRINK := 2
@@ -12,14 +13,14 @@ const DRINK := 2
 const OMNIVORE := 2
 ## Poussée du stick au-delà de laquelle le joueur reprend son corps.
 const CALM := 0.3
-## Angle (rad) au-delà duquel le corps pivote sur place avant de baisser la tête.
-const FACE := 0.6
-## Gueule ouverte sans toucher (s) avant d'abandonner.
-const PATIENCE := 2.5
-## Pas d'approche et de recul, en part de la marche.
+## Allure quand la créature demande à être menée (`feed_step`), en part de la marche.
 const STEP_PACE := 0.35
-## Écart à la place de la bouche au-delà duquel on avance dès la descente (m).
-const NEAR := 0.1
+## Prises renoncées d'affilée avant d'attendre que le joueur relâche.
+const MISSES := 2
+## Points de la nourriture essayés par la bouche à chaque prise.
+const TRIES := 96
+## Écart maximal entre le point donné par `feed_spot` et la surface de la plante (m).
+const ON_PLANT := 0.08
 ## Jusqu'où chercher l'eau devant soi (dixièmes de mètre) : la règle compte la rive à 1 m près.
 const FAR_WATER := 30
 ## Hauteur maximale de la bouchée sur la plante (m).
@@ -36,9 +37,13 @@ var _at := Vector3.ZERO
 var _spot := -1
 var _tuber := false
 var _gave_up := false
-var _waited := 0.0
-var _turned := 0.0
+var _misses := 0
+## Point d'où la créature vient de renoncer : on en vise un autre.
+var _refused := Vector3.INF
 var _open := false
+## Le tubercule est dans la bouche ; nombre de mastications de la bouchée.
+var _holding := false
+var _chews := 0
 ## Heure de l'appui (ou du tubercule sorti), pour le délai de la première prise.
 var _pressed := -1.0
 var _sounded := false
@@ -62,7 +67,10 @@ func has_gesture() -> bool:
 func reset() -> void:
 	_owed = &""
 	_gave_up = false
+	_misses = 0
+	_refused = Vector3.INF
 	_tuber = false
+	_holding = false
 	_release()
 
 
@@ -85,6 +93,9 @@ func take_tuber() -> void:
 	_release()
 	_pressed = _shore._time
 	_tuber = true
+	_misses = 0
+	_gave_up = false
+	_at = Vector3.INF
 	_shore._mounds.held = true
 	_owed = &"chew"
 
@@ -96,10 +107,12 @@ func stop() -> void:
 
 
 ## Après la poussée du joueur, avant que le corps avance.
-func drive(delta: float, acting: bool, push: Vector2) -> void:
+func drive(_delta: float, acting: bool, push: Vector2) -> void:
 	var able: RefCounted = _shore.player.motor
 	if not acting:
 		_gave_up = false
+		_misses = 0
+		_refused = Vector3.INF
 		if not _tuber:
 			_pressed = -1.0
 	elif _pressed < 0.0:
@@ -112,8 +125,11 @@ func drive(delta: float, acting: bool, push: Vector2) -> void:
 		and _shore.now.get("mood", 0) != 4
 	)
 	if _tuber:
-		if free and _shore._mounds.tuber() != Vector3.INF:
-			_feed(delta, &"tendre", _shore._mounds.tuber(), push)
+		# Le point visé suit le tubercule qui sort, puis se fige.
+		if not _holding and _shore._mounds.tuber() != Vector3.INF:
+			_at = _shore._mounds.tuber()
+		if free and not _gave_up and (_holding or _shore._mounds.tuber() != Vector3.INF):
+			_feed(&"tendre", _at, push)
 		else:
 			stop()
 		return
@@ -124,11 +140,11 @@ func drive(delta: float, acting: bool, push: Vector2) -> void:
 	if target == DRINK:
 		if _kind != &"eau":
 			_spot = -1
-			_at = _water()
+			_at = _reachable_water(_water())
 		if _at == Vector3.INF:
 			_release()
 		else:
-			_feed(delta, &"eau", _at, push)
+			_feed(&"eau", _at, push)
 		return
 	var food := _food()
 	if food.is_empty():
@@ -138,72 +154,51 @@ func drive(delta: float, acting: bool, push: Vector2) -> void:
 	if food[0] != _spot or _kind == &"" or _kind == &"eau":
 		_spot = food[0]
 		_at = _aim(food[2], food[3])
-	_feed(delta, food[1], _at, push)
+	_feed(food[1], _at, push)
 
 
-func _feed(delta: float, kind: StringName, at: Vector3, push: Vector2) -> void:
+func _feed(kind: StringName, at: Vector3, push: Vector2) -> void:
 	var player: Node3D = _shore.player
 	var able: RefCounted = player.motor
 	if not _open:
 		_open = true
-		_waited = 0.0
-		_turned = 0.0
 		_sounded = false
 		_first = false
 		_note(&"meal_start", _shore._time)
-	var to: Vector2 = Vector2(at.x, at.z) - able.position
-	var off: float = absf(angle_difference(able.heading, atan2(to.x, to.y)))
-	if not has_gesture():
-		_kind = kind
-		player.feed(kind, at)
-		return
-	# De côté ou derrière : pivoter d'abord, tête haute.
-	if off > FACE and to.length() > 0.2 and _turned < PATIENCE and not _sounded:
-		_turned += delta
-		_walk(to.normalized(), 0.0, push)
-		return
 	_kind = kind
+	# Mains libres : un ordre de marche, même d'un stick qui dérive, arrête les pas du corps.
+	player.wish = Vector2.ZERO
 	player.feed(kind, at)
-	# Se placer pendant que la tête descend, sans attendre d'être gueule ouverte.
-	if not _sounded and to.length() > _reach_at() + NEAR:
-		_walk(to.normalized(), able.walk_speed * STEP_PACE, push)
+	# Trop loin pour ses petits pas (marche, eau profonde) : le corps demande à être mené.
 	var step: Vector2 = player.feed_step()
-	if step != Vector2.ZERO:
-		var ahead := step.dot(able.forward())
-		if ahead > 0.5:
-			_walk(step, able.walk_speed * STEP_PACE, push)
-			_note(&"meal_step", ahead)
-		elif ahead < -0.3:
-			# Reculer sans faire demi-tour : même cap, vitesse négative.
-			_walk(able.forward(), -able.walk_speed * STEP_PACE, push)
-			_note(&"meal_back", ahead)
-		else:
-			_walk(step, 0.0, push)
-	var rig: RefCounted = player.rig
-	if rig.mouth_weight > 0.99 and rig.mouth_gap > player._feeding.contact_range():
-		_waited += delta
-		if _waited > PATIENCE:
-			_note(&"meal_give_up", rig.mouth_gap)
-			_gave_up = true
-			stop()
-	else:
-		_waited = 0.0
-
-
-## Un pas par les commandes du corps, jamais dans un obstacle ni en eau profonde.
-func _walk(way: Vector2, speed: float, push: Vector2) -> void:
-	var player: Node3D = _shore.player
-	if push.length() > 0.1:
+	if step == Vector2.ZERO or push.length() > 0.1:
 		return
-	if speed != 0.0:
-		var land: Node3D = _shore.land
-		var at: Vector2 = player.motor.position
-		var there := at + way * (0.2 if speed > 0.0 else -0.2)
-		var deeper: bool = land.depth_at(there) > maxf(WADE, land.depth_at(at))
-		if deeper or _shore.solids.blocks(player, there):
-			return
+	var ahead: float = step.dot(able.forward())
+	# Reculer sans faire demi-tour : même cap, vitesse négative.
+	var way: Vector2 = step if ahead > -0.3 else able.forward()
+	var speed: float = able.walk_speed * STEP_PACE * (1.0 if ahead > -0.3 else -1.0)
+	var land: Node3D = _shore.land
+	var there: Vector2 = able.position + way * (0.2 if speed > 0.0 else -0.2)
+	var deeper: bool = land.depth_at(there) > maxf(WADE, land.depth_at(able.position))
+	if deeper or _shore.solids.blocks(player, there):
+		return
 	player.wish = way
 	player.wish_speed = speed
+
+
+## La créature a renoncé : la bouchée est ratée. On le dit, on vise ailleurs, et après `MISSES`
+## essais la tête se relève jusqu'à ce que le joueur relâche.
+func _missed(at: Vector3) -> void:
+	_note(&"meal_miss", _shore._time)
+	_shore._say("meal_far")
+	_refused = at
+	_spot = -1
+	if _kind == &"eau":
+		_kind = &""
+	_misses += 1
+	if _misses >= MISSES:
+		_gave_up = true
+		stop()
 
 
 func _release() -> void:
@@ -244,6 +239,9 @@ func _on_fed(step: StringName, at: Vector3) -> void:
 	var mass: float = _shore.player.motor.mass
 	var feeding: RefCounted = _shore.player._feeding
 	var kind: StringName = feeding._kind
+	if step == &"miss":
+		_missed(at)
+		return
 	_note(StringName("meal_" + step), _shore._time)
 	if (
 		not _first
@@ -255,10 +253,17 @@ func _on_fed(step: StringName, at: Vector3) -> void:
 		&"bite":
 			sound.bite(kind, mass)
 			_sounded = true
+			_misses = 0
 			if _tuber:
-				_shore._mounds.taken()
+				_holding = true
+				_chews = 0
+				_shore._mounds.bitten()
 		&"chew":
 			sound.chew(kind, mass)
+			if _holding:
+				# Compté à la première mastication ; `_cycles` compte celle qui finit.
+				_chews = maxi(_chews, feeding._cycles)
+				_shore._mounds.chewed(float(feeding._cycles - 1) / _chews)
 		&"lap":
 			sound.lap(mass)
 			_sounded = true
@@ -266,7 +271,9 @@ func _on_fed(step: StringName, at: Vector3) -> void:
 		&"swallow":
 			sound.swallow(mass)
 			_sounded = true
-			if _tuber:
+			if _holding:
+				_holding = false
+				_shore._mounds.gone()
 				stop()
 		&"lift":
 			if kind == &"eau":
@@ -320,24 +327,41 @@ func _reach_at() -> float:
 
 
 ## Le point de la nourriture que la bouche peut prendre : sur la plante, le sommet de son maillage,
-## sous `BITE_HIGH`, le plus proche de la place naturelle de la bouche. Sans maillage : le centre.
+## sous `BITE_HIGH`, que la bouche approche le plus sans bouger les pieds. S'il reste hors
+## d'atteinte, `feed_spot` désigne un point voisin ; la créature fait ensuite ses pas.
 func _aim(centre: Vector3, node: MeshInstance3D) -> Vector3:
+	var player: Node3D = _shore.player
 	if node == null:
-		return centre + Vector3.UP * 0.1
-	var wanted := _ideal()
+		return player.feed_spot(centre + Vector3.UP * 0.1)
 	var top: float = minf(node.mesh.get_aabb().end.y * node.basis.get_scale().y, BITE_HIGH)
-	var best := centre + Vector3.UP * top * 0.5
-	var gap := INF
+	var points: Array[Vector3] = []
 	for vertex: Vector3 in node.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 		var at: Vector3 = node.transform * vertex
 		var high := at.y - centre.y
-		if high < top * 0.35 or high > top:
-			continue
-		var far := Vector2(at.x, at.z).distance_squared_to(wanted)
+		if high >= top * 0.35 and high <= top and at.distance_to(_refused) > ON_PLANT:
+			points.append(at)
+	var best := centre + Vector3.UP * top * 0.5
+	var gap := INF
+	for i in range(0, points.size(), maxi(points.size() / TRIES, 1)):
+		var far: float = player.rig.foresee(player.motor, points[i]).distance_to(points[i])
 		if far < gap:
 			gap = far
-			best = at
+			best = points[i]
+	if gap < 0.6 * Gesture.contact_of(player.plan.hip_height):
+		return best
+	var spot: Vector3 = player.feed_spot(best)
+	for point in points:
+		if point.distance_to(spot) < ON_PLANT:
+			return point
 	return best
+
+
+## Le point d'eau que la bouche atteint, s'il est encore dans l'eau.
+func _reachable_water(at: Vector3) -> Vector3:
+	if at == Vector3.INF:
+		return at
+	var spot: Vector3 = _shore.player.feed_spot(at)
+	return spot if _shore.land.depth_at(Vector2(spot.x, spot.z)) > 0.02 else at
 
 
 ## La surface de l'eau au bord, sous la bouche ou en allant vers la rivière ; `INF` : trop loin.

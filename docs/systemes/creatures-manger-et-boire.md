@@ -49,7 +49,18 @@ Spec 015, lot 3. Références : `docs/references/manger-et-boire.md`. La pose (b
 - Échasses : pattes avant écartées, genoux au-dessus des épaules, la silhouette tient plus de l'araignée que de la girafe (cou trop court). En chemin la cuisse passe par l'horizontale ; pour une prise à mi-hauteur (chair) elle y reste. La cheville est à 21 % de la hanche : c'est la longueur de son métapode.
 - Dalle : tête basse avant la descente, un rayon au repos peut frôler ou piquer une pente (4 cm) ; ouvert, jamais.
 - Les petits pas ne connaissent que le sol et l'eau : ni obstacle ni autre corps. Bloqué, le corps renonce.
-- Branché sur la rive par `godot/shore/shore_feeding.gd` (un tubercule déterré est croqué une fois). Le siphon n'a été vu sur aucun corps.
+- Le siphon n'a été vu sur aucun corps.
+
+## Sur la rive (`godot/shore/shore_feeding.gd`)
+
+- La rive choisit le point visé et fait les sons ; l'approche, les pas et le renoncement sont ceux de la créature. Elle ne mène le corps que si `feed_step()` le demande.
+- Plante : parmi 96 sommets du maillage sous 50 cm, celui que la bouche approche le plus sans bouger les pieds (`rig.foresee`), sinon celui que désigne `feed_spot`.
+- `miss` : « Trop loin : approche ta bouche », le point est écarté et la créature réessaie ; après deux ratés la tête se relève jusqu'à ce qu'on relâche. La règle compte à son rythme, geste abouti ou non : ce qu'elle a compté s'entend toujours.
+- Tubercule : à la prise il reste en travers de la gueule (`shore_mounds.gd`), raccourcit à chaque mastication, disparaît à la déglutition (14 s au plus).
+- Motte creusée : un maillage par trou, posé sommet par sommet sur le sol ; cuvette, bourrelet, déblais d'un côté, mottes de 6 à 34 mm de rayon.
+- Première prise, hip 36 cm, plante à portée de bouche (temps de jeu, 480×270) : médiane 1,27 s, pire 2,23 s sur 9 prises, un dixième repas raté. Avant : 8 prises sur 10, médiane 1,86 s, pire 2,31 s. Quand il faut des pas (corps 0 à 40 cm plus loin) : 2,37 s de médiane, 2,87 s au pire (avant 2,33 et 3,02).
+- Sous 1,2 s il faudrait raccourcir le regard de la première prise (`feeding.gd`, `State.LOOK`, 0,38 s).
+- Boire : sur quatre approches du banc, la gueule n'a lapé aucune fois, avant comme après ce changement. Cause non cherchée.
 
 ## Film
 
