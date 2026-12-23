@@ -284,14 +284,15 @@ func _show_step() -> void:
 	_grab_default.call_deferred()
 
 
-## Le plus grand corps que ce temps puisse donner tient dans le cadre : la prise de vue ne bouge pas
-## d'un choix à l'autre.
+## Le plus grand corps que ce temps puisse donner et l'hérité tiennent dans le cadre : la prise de
+## vue ne bouge pas d'un choix à l'autre.
 func _hold_frame() -> void:
 	var most := choices.duplicate(true)
 	for key: String in _frames[step].inherited():
 		most[key] = 3
 	var made := _compose(most)
-	_stage.frame.hold((_body if made.is_empty() else made)["recipe"])
+	var largest: PackedByteArray = (_body if made.is_empty() else made)["recipe"]
+	_stage.frame.hold([largest, _compose(_rules.fresh_choices())["recipe"]])
 
 
 ## Le bouton que la manette et le clavier trouvent en arrivant sur un temps.

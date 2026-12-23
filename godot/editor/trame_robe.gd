@@ -29,7 +29,7 @@ const TINTS: Array[Dictionary] = [
 	},
 	{
 		"name": "Ardoise",
-		"base": Color(0.36, 0.46, 0.58),
+		"base": Color(0.40, 0.51, 0.65),
 		"mark": Color(0.09, 0.12, 0.18),
 		"belly": Color(0.86, 0.89, 0.90),
 	},

@@ -12,21 +12,25 @@ var middle := Vector3.ZERO
 var span := 1.0
 
 
-func hold(recipe: PackedByteArray) -> void:
-	var body := CreatureBody.new()
-	if not body.load(recipe):
-		return
-	var bones: Dictionary = body.bones()
-	var center := (Plan.read(body) as Plan).center.z
+## Tient tous ces corps à la fois : le plus grand à venir et l'ombre du corps hérité.
+func hold(recipes: Array[PackedByteArray]) -> void:
 	var box := AABB()
 	points.clear()
-	for i in bones["head"].size():
-		if bones["veil"][i] != 0:
+	for recipe in recipes:
+		var body := CreatureBody.new()
+		if not body.load(recipe):
 			continue
-		for end: Vector3 in [bones["head"][i], bones["tail"][i]]:
-			var point := end - Vector3(0.0, 0.0, center)
-			box = AABB(point, Vector3.ZERO) if points.is_empty() else box.expand(point)
-			points.append(point)
+		var bones: Dictionary = body.bones()
+		var center := (Plan.read(body) as Plan).center.z
+		for i in bones["head"].size():
+			if bones["veil"][i] != 0:
+				continue
+			for end: Vector3 in [bones["head"][i], bones["tail"][i]]:
+				var point := end - Vector3(0.0, 0.0, center)
+				box = AABB(point, Vector3.ZERO) if points.is_empty() else box.expand(point)
+				points.append(point)
+	if points.is_empty():
+		return
 	middle = box.get_center()
 	span = maxf(box.get_longest_axis_size(), 0.2)
 	# Les yeux et les organes dressés dépassent des os de la tête.
