@@ -8,7 +8,8 @@
 - Fait : Rust et pont, dans l'arbre principal (`654402a`), 8 tests `planet` verts. Page : [sol-du-monde.md](../systemes/sol-du-monde.md).
 - Fait : scène Godot dans l'arbre principal, derrière `--world=open`. Course de 2 km sans trou, passage est-ouest et un recentrage compris ; hauteurs à 0,51 mm. **Verdict du pilote : FAIL sur la fluidité** (378 images de plus de 33,3 ms sur 7 033), carte graphique à 98 %, d'autres jeux ouverts. Images : `out/essaim/dir-technique/ruban-rendu/c2-serie.jpg`.
 - **Course de 4 km au calme (23/12, 15 h 45) : PASS** en « ultra », 14 034 images, pire 28,26 ms, trois recentrages ; journal `out/essaim/dir-technique/ruban-calme/avant.log`, relance par `run.sh` du même dossier.
-- En cours : pose des morceaux sous 2 ms par image (`poll` 3,2 ms et recentrage 4,0 au pire), arbre `out/essaim/dir-technique/ruban-calme/tree`. Puis la carte `WorldMap` à la place de `DraftRelief` et l'eau au niveau 0 ; puis un lanceur à la racine. Ensuite `juge` sur le relief et `BodyRig.shift`.
+- **Pose sous 2 ms par image : fait** (1,70 au pire sur 1 600 m, au calme). Pont et scripts vont ensemble : `poll` ne rend plus les tableaux. À refaire sur 4 km avec la carte.
+- En cours : la carte `WorldMap` à la place de `DraftRelief`, l'eau au niveau 0, arbre `out/essaim/dir-technique/ruban-calme/tree`. Puis un lanceur à la racine. Ensuite `juge` sur le relief et `BodyRig.shift`.
 
 **2. Le satellite** ([page](../technique/satellite.md))
 - Fait : conception. `dir-monde` a répondu aux trois questions (spec 017, `8e8a93e` : `world_from_globe`, `globe_from_world`, tableaux 1 344 × 672).

@@ -44,6 +44,9 @@ var _worst_gap := 0.0
 var _late_near := 0
 var _late_wide := 0
 var _bare_slabs := 0
+## Images dont la pose dépasse le budget du sol, et la pire (µs).
+var _heavy := 0
+var _heaviest := 0
 var _last_usec := 0
 var _last_moves := 0
 var _waits: Array[Array] = [[], []]
@@ -108,6 +111,8 @@ func _measure() -> void:
 		_late_near += int(missing.x > 0)
 		_late_wide += int(missing.z > 0)
 		_holes += int(hole)
+		_heavy += int(ground.spent > ground.BUDGET)
+		_heaviest = maxi(_heaviest, ground.spent)
 		_bare_slabs += int(ground.slabs_ready(_world.player.motor.position) < 9)
 	_rows.append(
 		(
@@ -159,7 +164,7 @@ func _report() -> void:
 	var count := sorted.size()
 	var long := sorted.filter(func(value: float) -> bool: return value > LONG_FRAME).size()
 	var good := count > 0 and long == 0 and _holes == 0 and _bare_slabs == 0 and _gone >= _length
-	print("RUBAN: laying worst (us) %s, last recentre %d us" % [ground.worst, _world.move_cost])
+	print("RUBAN: laying worst (us) %s, worst recentre %d us" % [ground.worst, _world.move_cost])
 	for ring in 2:
 		if not _waits[ring].is_empty():
 			var waits := _waits[ring].duplicate()
@@ -174,7 +179,8 @@ func _report() -> void:
 		(
 			(
 				"RUBAN: %s %.0f m, %d frames, median %.2f ms, p99 %.2f ms, worst %.2f ms, over %.1f ms: %d, "
-				+ "holes %d, bare slabs %d, late near %d, late wide %d, ray gap %.4f m, recentres %d, end %s"
+				+ "holes %d, bare slabs %d, late near %d, late wide %d, "
+				+ "laying over budget %d (worst %d us), ray gap %.4f m, recentres %d, end %s"
 			)
 			% [
 				"PASS" if good else "FAIL",
@@ -189,6 +195,8 @@ func _report() -> void:
 				_bare_slabs,
 				_late_near,
 				_late_wide,
+				_heavy,
+				_heaviest,
 				_worst_gap,
 				_world.moves,
 				_world.place_mm(),

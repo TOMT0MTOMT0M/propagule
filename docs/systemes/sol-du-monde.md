@@ -37,11 +37,12 @@ Brancher la vraie carte : `Ground::draft`, et le type `Ground<DraftRelief>` dans
 
 Machine chargée, en release, un fil, à confirmer au calme :
 - morceau fin : 0,15 s en médiane, 0,48 s au pire en montagne (seuil 1 s) ; morceau moyen : 0,27 s ;
-- `poll(1)` : 0,9 ms si Godot relâche `map_a` et `map_b` dès la pose, 1,9 ms sinon ; pointes de 3 à 70 ms vues sous forte charge ;
+- `poll(1)` : 0,05 ms au pire, il ne recopie plus rien ; une copie de carte : 1,1 ms au pire ;
 - 10 000 points : 0,50 mm d'écart au plus entre la carte et `height_mm`, 0,51 mm avec le rayon physique.
 - Course de 2 000 m à 6,6 puis 20 m/s (15 h 05, carte graphique à 98 %, d'autres jeux tournaient), un recentrage et le passage est-ouest : aucun trou, aucune dalle de collision manquante, aucun morceau proche en retard ; 91 images avec un morceau de l'anneau moyen en retard. Verdict du pilote : **FAIL** sur les images longues, 378 au-dessus de 33,3 ms sur 7 033, 116,6 au pire. À refaire au calme.
 - Pose au pire : `poll` 4,2 ms, dalle 3,9 ms, affichage 3,8 ms, recentrage 6,7 ms. Le budget de 2 ms par image n'est pas tenu dans ces conditions.
-- **Course de 4 000 m au calme (23/12, 15 h 45, seule sur la machine, 1080p, « ultra ») : PASS.** 14 034 images, médiane 15,96 ms, 99 % sous 23,24 ms, pire 28,26 ms, aucune au-dessus de 33,3 ms. Trois recentrages, couture est-ouest passée, aucun trou, aucune dalle manquante, aucun morceau proche en retard. Pose au pire : `poll` 3,2 ms, carte 1,0, dalle 1,7, affichage 1,4, recentrage 4,0 : les 2 ms par image ne sont pas encore tenues.
+- **Course de 4 000 m au calme (23/12, 15 h 45, seule sur la machine, 1080p, « ultra ») : PASS.** 14 034 images, médiane 15,96 ms, 99 % sous 23,24 ms, pire 28,26 ms, aucune au-dessus de 33,3 ms. Trois recentrages, couture est-ouest passée, aucun trou, aucune dalle manquante, aucun morceau proche en retard. Pose au pire : `poll` 3,2 ms, carte 1,0, dalle 1,7, affichage 1,4, recentrage 4,0 (avant l'allègement ci-dessous).
+- **Pose allégée (23/12, au calme, « ultra »)** : le pont tient le morceau fini et rend un tableau à la fois (`heights`, `map`), chacun posé à son image ; la mémoire des morceaux quittés part tableau par tableau. Course de 1 600 m : aucune image au-dessus de 2 ms de pose, 1,70 au pire (avant : 110 sur 14 034, 5,51 au pire) ; recentrage 1,9 ms, seul dans son image. Course de 4 000 m juste avant le dernier correctif (mémoire des morceaux quittés) : PASS, une image de pose à 5,33 ms, cause corrigée depuis.
 - Images juste avant et juste après un recentrage : écart au sol 1,92 (sur 255), contre 1,96 entre deux images sans recentrage.
 
 ## Limites

@@ -8,6 +8,24 @@ extends RefCounted
 ## son parent.
 
 const NEAR := 60.0
+## Types déclarés qui ne portent jamais de place : inutile de les lire.
+const PLAIN: Array[int] = [
+	TYPE_BOOL,
+	TYPE_INT,
+	TYPE_FLOAT,
+	TYPE_STRING,
+	TYPE_STRING_NAME,
+	TYPE_NODE_PATH,
+	TYPE_COLOR,
+	TYPE_CALLABLE,
+	TYPE_PACKED_BYTE_ARRAY,
+	TYPE_PACKED_INT32_ARRAY,
+	TYPE_PACKED_FLOAT32_ARRAY,
+	TYPE_PACKED_STRING_ARRAY,
+]
+
+## Script -> noms des propriétés à lire. Les demander au moteur coûte plus que les lire.
+static var _names := {}
 
 var _shift := Vector3.ZERO
 var _around := Vector3.ZERO
@@ -24,10 +42,8 @@ func apply(root: Object) -> void:
 	if root == null or _seen.has(root.get_instance_id()):
 		return
 	_seen[root.get_instance_id()] = true
-	for property: Dictionary in root.get_property_list():
-		if not int(property.usage) & PROPERTY_USAGE_SCRIPT_VARIABLE:
-			continue
-		var old: Variant = root.get(property.name)
+	for title: StringName in _names_of(root):
+		var old: Variant = root.get(title)
 		var kind := typeof(old)
 		if kind == TYPE_OBJECT:
 			if _is_open(old):
@@ -37,7 +53,18 @@ func apply(root: Object) -> void:
 		elif kind >= TYPE_VECTOR2:
 			var new: Variant = _moved(old)
 			if new != old:
-				root.set(property.name, new)
+				root.set(title, new)
+
+
+func _names_of(root: Object) -> Array:
+	var script: Variant = root.get_script()
+	if not _names.has(script):
+		var found := []
+		for property: Dictionary in root.get_property_list():
+			if int(property.usage) & PROPERTY_USAGE_SCRIPT_VARIABLE and not property.type in PLAIN:
+				found.append(StringName(property.name))
+		_names[script] = found
+	return _names[script]
 
 
 ## Un objet de données à nous : ni nœud, ni ressource du moteur.

@@ -8,7 +8,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
-use core_sim::planet::height::{DraftRelief, Ground, Ring, Tile};
+use core_sim::planet::height::{DraftRelief, Ground, Ring, Tile, POINTS};
 use godot::prelude::*;
 
 const THREADS: usize = 4;
@@ -179,6 +179,8 @@ struct WorldGround {
     base: Base<RefCounted>,
     crew: Option<Crew>,
     maps: [Shelf; 2],
+    /// Morceaux annoncés par `poll`, et ce que Godot en a déjà pris : hauteurs, carte A, carte B.
+    held: BTreeMap<Key, (Tile, [bool; 3])>,
 }
 
 fn key(ring: i64, cx: i64, cy: i64) -> Option<Key> {
@@ -200,7 +202,42 @@ impl WorldGround {
         }
         self.crew.as_ref()
     }
+
+    /// Une part d'un morceau tenu, par `read`. Les trois prises, le morceau part au rebut.
+    fn part<T>(
+        &mut self,
+        at: (i64, i64, i64),
+        part: usize,
+        read: impl FnOnce(&mut [Shelf; 2], &Tile) -> T,
+    ) -> Option<T> {
+        let key = key(at.0, at.1, at.2)?;
+        let Some((tile, taken)) = self.held.get_mut(&key) else {
+            godot_error!(
+                "WorldGround : morceau {at:?} pas tenu (poll d'abord, une prise par part)"
+            );
+            return None;
+        };
+        let out = read(&mut self.maps, tile);
+        taken[part] = true;
+        if *taken == [true; 3] {
+            self.scrap(key);
+        }
+        Some(out)
+    }
+
+    /// Rend la mémoire d'un morceau tenu, sur un fil.
+    fn scrap(&mut self, key: Key) {
+        let (Some((tile, _)), Some(crew)) = (self.held.remove(&key), &self.crew) else {
+            return;
+        };
+        crew.shared.desk().scrap.push(tile);
+        crew.shared.bell.notify_one();
+    }
 }
+
+/// Points par côté d'une dalle de collision, et inverse du pas fin (m).
+const SLAB: usize = 129;
+const PER_METRE: f32 = 1.0 / 0.375;
 
 #[godot_api]
 impl WorldGround {
@@ -208,6 +245,7 @@ impl WorldGround {
     #[func]
     fn configure(&mut self, seed: i64) {
         self.crew = None;
+        self.held.clear();
         self.crew = Some(Crew::new(seed as u64));
     }
 
@@ -235,46 +273,82 @@ impl WorldGround {
         }
     }
 
-    /// Les morceaux finis, `most` au plus, dans l'ordre où ils ont fini : `ring`, `cx`, `cy`,
-    /// `map_a` (RGBAF), `map_b` (RGBAH), `heights`, `low`, `high` (mètres), `micros` (calcul).
-    /// Compter 1 ms par morceau si `map_a` et `map_b` sont relâchés dès la pose, 2 ms sinon.
+    /// Les morceaux finis, `most` au plus, dans l'ordre où ils ont fini : `ring`, `cx`, `cy`, `low`,
+    /// `high` (mètres), `micros` (calcul). Rien n'est recopié ici : le morceau reste tenu jusqu'à
+    /// ce que `heights` et les deux `map` soient pris, ou jusqu'à `release`.
     #[func]
     fn poll(&mut self, most: i64) -> Array<VarDictionary> {
-        let Some(shared) = self.crew().map(|crew| Arc::clone(&crew.shared)) else {
+        let Some(crew) = self.crew() else {
             return Array::new();
         };
-        // La copie se fait hors du verrou : les fils ne l'attendent pas.
         let done: Vec<Done> = {
-            let mut desk = shared.desk();
+            let mut desk = crew.shared.desk();
             let count = desk.done.len().min(most.max(0) as usize);
             desk.done.drain(..count).collect()
         };
-        let mut scrap = Vec::with_capacity(done.len());
-        let tiles = done
-            .into_iter()
+        done.into_iter()
             .map(|Done { key, tile, micros }| {
                 let mut out = VarDictionary::new();
                 out.set("ring", key.0 as i64);
                 out.set("cx", key.1);
                 out.set("cy", key.2);
-                out.set("map_a", &self.maps[0].fill(&tile.map_a));
-                out.set("map_b", &self.maps[1].fill(&tile.map_b));
-                out.set(
-                    "heights",
-                    &PackedFloat32Array::from(tile.heights.as_slice()),
-                );
                 out.set("low", tile.low);
                 out.set("high", tile.high);
                 out.set("micros", micros);
-                scrap.push(tile);
+                self.held.insert(key, (tile, [false; 3]));
                 out
             })
-            .collect();
-        if !scrap.is_empty() {
-            shared.desk().scrap.append(&mut scrap);
-            shared.bell.notify_one();
+            .collect()
+    }
+
+    /// Hauteurs d'un morceau tenu, en mètres, 513 par rangée.
+    #[func]
+    fn heights(&mut self, ring: i64, cx: i64, cy: i64) -> PackedFloat32Array {
+        self.part((ring, cx, cy), 0, |_, tile| {
+            PackedFloat32Array::from(tile.heights.as_slice())
+        })
+        .unwrap_or_default()
+    }
+
+    /// Carte d'un morceau tenu : 0 pour A (RGBAF), 1 pour B (RGBAH). Moins cher si Godot relâche
+    /// ces octets dès la pose.
+    #[func]
+    fn map(&mut self, ring: i64, cx: i64, cy: i64, which: i64) -> PackedByteArray {
+        let which = usize::from(which != 0);
+        self.part((ring, cx, cy), 1 + which, |shelves, tile| {
+            shelves[which].fill(if which == 0 { &tile.map_a } else { &tile.map_b })
+        })
+        .unwrap_or_default()
+    }
+
+    /// Abandonne un morceau tenu. Sans effet s'il ne l'est pas.
+    #[func]
+    fn release(&mut self, ring: i64, cx: i64, cy: i64) {
+        if let Some(key) = key(ring, cx, cy) {
+            self.scrap(key);
         }
-        tiles
+    }
+
+    /// Une dalle de collision (129 points par côté) découpée dans les hauteurs d'un morceau fin, à
+    /// partir du point `i`, `j`, en pas de 0,375 m comme le veut l'échelle du corps.
+    #[func]
+    fn slab(heights: PackedFloat32Array, i: i64, j: i64) -> PackedFloat32Array {
+        let (i, j) = (i.max(0) as usize, j.max(0) as usize);
+        let all = heights.as_slice();
+        if i + SLAB > POINTS || j + SLAB > POINTS || all.len() != POINTS * POINTS {
+            godot_error!("WorldGround : dalle hors du morceau ({i}, {j})");
+            return PackedFloat32Array::new();
+        }
+        let mut out = PackedFloat32Array::new();
+        out.resize(SLAB * SLAB);
+        let lines = out.as_mut_slice().as_chunks_mut::<SLAB>().0;
+        for (row, line) in lines.iter_mut().enumerate() {
+            let from = (j + row) * POINTS + i;
+            for (to, height) in line.iter_mut().zip(&all[from..from + SLAB]) {
+                *to = height * PER_METRE;
+            }
+        }
+        out
     }
 
     /// Hauteur du sol en millimètres, la même que celle des cartes. `x_mm` peut dépasser un tour.

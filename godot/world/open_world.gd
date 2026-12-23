@@ -20,6 +20,8 @@ const OpenCamera := preload("res://world/open_camera.gd")
 const SAVE := "user://partie-monde.sav"
 const SAVE_VERSION := 1
 const SAVE_EVERY := 45.0
+## Pose du sol par image pendant le chargement, personne ne court encore (µs).
+const LOAD_BUDGET := 10000
 const STEP := OpenLand.OpenGround.STEP
 ## Au-delà, l'origine se rapproche du joueur. Bien plus d'un demi-pas : pas d'aller-retour.
 const LEASH := 1024.0
@@ -35,7 +37,7 @@ var player := Creature.new()
 var options := {}
 ## Prêt à courir.
 var is_open := false
-## Recentrages faits, et durée du dernier (µs).
+## Recentrages faits, et durée du plus long (µs).
 var moves := 0
 var move_cost := 0
 
@@ -96,9 +98,11 @@ func _wake(saved: Dictionary) -> void:
 	var local := at - Vector2(ground.anchor) * STEP
 	land.walker.camera.position = Vector3(local.x, 0.0, local.y)
 	var from := Time.get_ticks_msec()
+	ground.budget = LOAD_BUDGET
 	while not ground.is_whole():
 		ground.follow(local, Vector2(sin(heading), cos(heading)), 0.0)
 		await get_tree().process_frame
+	ground.budget = ground.BUDGET
 	print("OPEN WORLD: ground around %s in %d ms" % [at, Time.get_ticks_msec() - from])
 	var leg: float = player.body.capabilities()["leg_length"]
 	land.settle(leg, leg * 2.1)
@@ -119,6 +123,8 @@ func _wake(saved: Dictionary) -> void:
 	_camera.face(heading)
 	_light = DayLight.new(land)
 	_light.take_day()
+	# Un tour à blanc : le premier recentrage n'aura pas à découvrir les propriétés.
+	Rebase.new(Vector3.ZERO, Vector3.INF).apply(player)
 	is_open = true
 	print("OPEN WORLD: open, top speed %.1f m/s" % player.motor.top_speed)
 
@@ -165,7 +171,7 @@ func _recentre() -> void:
 	var by := Vector2i((at / STEP).round())
 	shift_origin(by)
 	moves += 1
-	move_cost = Time.get_ticks_usec() - from
+	move_cost = maxi(move_cost, Time.get_ticks_usec() - from)
 
 
 ## Le même décalage pour tout ce qui a une place : le corps, sa caméra, le décor.

@@ -42,6 +42,12 @@ const SLABS := 5
 const SLAB_POINTS := 129
 ## Temps de pose par image, en microsecondes.
 const BUDGET := 2000
+## Part du budget que l'on prévoit de remplir : une durée attendue peut être dépassée.
+const MARGIN := 0.85
+## Images qu'un travail peut attendre faute de place avant de passer quand même.
+const PATIENCE := 8
+## Ce qu'il faut poser d'un morceau, une chose à la fois, dans cet ordre.
+const PARTS: Array[StringName] = [&"heights", &"take_a", &"map_a", &"take_b", &"map_b", &"show"]
 
 ## Couche d'une dalle qu'aucune carte ne porte.
 const BARE := -2
@@ -73,9 +79,25 @@ var chunks: Array[Dictionary] = [{}, {}]
 ## Mesures : pose la plus chère (µs) par travail, et temps de pose de la dernière image.
 var worst := {}
 var spent := 0
+## Temps de pose permis par image (µs) : plus large pendant un chargement.
+var budget := BUDGET
 
 var _maps: Array[Texture2DArray] = []
 var _wanted: Array[Dictionary] = [{}, {}]
+## Morceaux calculés, que le pont tient encore en tout ou en partie : indice -> octets pris.
+var _coming: Array[Dictionary] = [{}, {}]
+## Tableaux des morceaux quittés, 7 Mo par morceau : les lâcher d'un coup coûtait jusqu'à 5 ms.
+var _scrap: Array = []
+## Durée attendue par travail (µs) : monte d'un coup, redescend peu à peu.
+var _usual := {}
+var _patience := 0
+## Grandes dalles à rhabiller, et fenêtres à redire au shader, avant toute nouvelle carte : une
+## couche ne se réécrit que si plus rien ne la montre.
+var _stale: Array[Vector2i] = []
+var _corners_stale := false
+var _choice_stale := false
+## Le recentrage vient de prendre son temps à cette image.
+var _moved_now := false
 var _middle: Array[Vector2i] = [Vector2i.MAX, Vector2i.MAX]
 var _jobs: Array[Dictionary] = []
 var _wide_tiles: Array[Tile] = []
@@ -147,17 +169,30 @@ func build(world_seed: int, layers: Texture2DArray, detail: Texture2DArray) -> b
 	return true
 
 
-## Une image. `eye` : le joueur vu de dessus ; `ahead` : sa vitesse au sol.
+## Une image. `eye` : le joueur vu de dessus ; `ahead` : sa vitesse au sol. Une seule de ces trois
+## choses par image : changer de fenêtre, demander des dalles, choisir les maillages ; puis la pose,
+## dans ce qui reste.
 func follow(eye: Vector2, ahead: Vector2, delta: float) -> void:
 	var from := Time.get_ticks_usec()
 	_clock += delta
 	near_material.set_shader_parameter("open_eye", eye)
-	_ask(eye, ahead)
-	_want_slabs(eye)
-	_lay(from)
-	if _eye.distance_squared_to(eye) > 1.0:
+	if _moved_now:
+		_moved_now = false
+		spent = Time.get_ticks_usec() - from
+		return
+	if _ask(eye, ahead):
+		# Le travail le plus long : la pose reprend à l'image suivante.
+		_note(&"ask", from)
+		spent = Time.get_ticks_usec() - from
+		return
+	_scrap.pop_back()
+	if _want_slabs(eye):
+		_note(&"want", from)
+	elif _choice_stale or _eye.distance_squared_to(eye) > 1.0:
 		_eye = eye
 		_choose()
+		_note(&"choose", from)
+	_lay(from)
 	spent = Time.get_ticks_usec() - from
 
 
@@ -175,11 +210,14 @@ func recentre(by: Vector2i) -> void:
 		body.force_update_transform()
 	near_material.set_shader_parameter("open_eye", _eye)
 	_tell_corners()
+	_moved_now = true
 
 
 ## Tous les morceaux à portée sont là et posés.
 func is_whole() -> bool:
-	if _middle[FINE] == Vector2i.MAX or not _jobs.is_empty():
+	if _middle[FINE] == Vector2i.MAX or not (_jobs.is_empty() and _stale.is_empty()):
+		return false
+	if _corners_stale or _choice_stale:
 		return false
 	return _wanted[FINE].is_empty() and _wanted[WIDE].is_empty()
 
@@ -205,7 +243,8 @@ func longest_wait() -> float:
 # --- Demandes ---
 
 
-func _ask(eye: Vector2, ahead: Vector2) -> void:
+## Vrai si la fenêtre ou la marche a changé.
+func _ask(eye: Vector2, ahead: Vector2) -> bool:
 	var turned := ahead.length() > 0.5 and _ahead.dot(ahead.normalized()) < 0.7
 	if turned:
 		_ahead = ahead.normalized()
@@ -217,19 +256,19 @@ func _ask(eye: Vector2, ahead: Vector2) -> void:
 			_drop_far(ring)
 			moved = true
 	if not (moved or turned):
-		return
+		return false
 	for ring in 2:
 		var half := KEPT[ring] >> 1
 		for y in range(-half, half + 1):
 			for x in range(-half, half + 1):
 				var index := _middle[ring] + Vector2i(x, y)
-				if chunks[ring].has(index):
+				if _shown(ring, index) or _coming[ring].has(index):
 					continue
 				if not _wanted[ring].has(index):
 					_wanted[ring][index] = _clock
 				source.call("request", ring, index.x, index.y, _rank(ring, index, eye))
-	_tell_corners()
-	_place_wide()
+	_corners_stale = true
+	return true
 
 
 ## Le plus proche d'abord, puis ce qui est devant. Un morceau moyen couvre seize fins : à distance
@@ -244,91 +283,130 @@ func _rank(ring: int, index: Vector2i, eye: Vector2) -> int:
 
 func _drop_far(ring: int) -> void:
 	var half := KEPT[ring] >> 1
-	for list: Dictionary in [chunks[ring], _wanted[ring]]:
+	for list: Dictionary in [chunks[ring], _wanted[ring], _coming[ring]]:
 		for index: Vector2i in list.keys():
 			var away := (index - _middle[ring]).abs()
 			if maxi(away.x, away.y) > half:
 				if list == _wanted[ring]:
 					source.call("forget", ring, index.x, index.y)
+				elif list == _coming[ring]:
+					source.call("release", ring, index.x, index.y)
+				else:
+					_scrap.append_array(list[index].values())
+					if ring == FINE:
+						_stale.append(index)
 				list.erase(index)
+	if ring == WIDE:
+		_stale_window()
+	# Un morceau en cours de pose est attendu jusqu'à ce qu'il soit montré.
 	_jobs = _jobs.filter(
 		func(job: Dictionary) -> bool:
-			return job.ring != ring or job.kind == &"slab" or chunks[ring].has(job.index)
+			return job.ring != ring or job.kind == &"slab" or _wanted[ring].has(job.index)
 	)
 
 
 # --- Pose ---
 
 
-## Travaux de cette image : toujours un, puis tant que le suivant tient dans le budget.
+func _note(kind: StringName, start: int) -> void:
+	var took := Time.get_ticks_usec() - start
+	worst[kind] = maxi(int(worst.get(kind, 0)), took)
+	_usual[kind] = maxf(took, lerpf(_usual.get(kind, 0.0), took, 0.1))
+
+
+## Travaux de cette image, tant que le suivant tient dans le budget. S'il n'y tient jamais, il passe
+## seul au bout de quelques images. Un sol sous les pieds n'attend pas.
 func _lay(from: int) -> void:
-	if _jobs.size() < 6:
-		_take(from)
-	var done := 0
+	if _corners_stale:
+		_corners_stale = false
+		var start := Time.get_ticks_usec()
+		_tell_corners()
+		_note(&"corners", start)
+	if not _stale.is_empty():
+		var start := Time.get_ticks_usec()
+		while not _stale.is_empty() and Time.get_ticks_usec() - from < budget * 3 / 4:
+			_dress_wide(_stale.pop_back())
+		_note(&"dress", start)
+		if not _stale.is_empty():
+			return
+	if _jobs.size() < PARTS.size():
+		_take()
 	while not _jobs.is_empty():
 		var job: Dictionary = _jobs[0]
 		var used := Time.get_ticks_usec() - from
-		# Un sol sous les pieds n'attend pas.
-		if (
-			done > 0
-			and not job.get("urgent", false)
-			and used + int(worst.get(job.kind, 500)) > BUDGET
-		):
+		var fits: bool = used + float(_usual.get(job.kind, 500.0)) <= budget * MARGIN
+		if not (fits or job.get("urgent", false) or _patience >= PATIENCE):
+			_patience += 1
 			return
+		_patience = 0
 		_jobs.pop_front()
 		var start := Time.get_ticks_usec()
-		match job.kind:
-			&"slab":
-				_set_slab(job.index)
-			&"map_a", &"map_b":
-				_upload(job)
-			&"show":
-				_show_chunk(job.ring, job.index)
-		worst[job.kind] = maxi(int(worst.get(job.kind, 0)), Time.get_ticks_usec() - start)
-		done += 1
+		_do(job)
+		_note(job.kind, start)
 
 
-func _take(from: int) -> void:
+func _do(job: Dictionary) -> void:
+	var ring: int = job.ring
+	var index: Vector2i = job.index
+	match job.kind:
+		&"slab":
+			_set_slab(index)
+		&"heights":
+			var chunk: Dictionary = job.chunk
+			chunk["heights"] = source.call("heights", ring, index.x, index.y)
+			chunks[ring][index] = chunk
+			if ring == FINE:
+				_slab_middle = Vector2i.MAX
+		&"take_a":
+			_coming[ring][index] = source.call("map", ring, index.x, index.y, 0)
+		&"take_b":
+			_coming[ring][index] = source.call("map", ring, index.x, index.y, 1)
+		&"map_a", &"map_b":
+			_upload(ring, index, job.kind == &"map_a")
+		&"show":
+			_show_chunk(ring, index)
+
+
+func _take() -> void:
+	var start := Time.get_ticks_usec()
 	var made: Array = source.call("poll", 1)
-	worst[&"poll"] = maxi(int(worst.get(&"poll", 0)), Time.get_ticks_usec() - from)
-	for chunk: Dictionary in made:
-		var ring: int = chunk.ring
-		var index := Vector2i(chunk.cx, chunk.cy)
+	if made.is_empty():
+		return
+	for tile: Dictionary in made:
+		var ring: int = tile.ring
+		var index := Vector2i(tile.cx, tile.cy)
 		if not _wanted[ring].has(index):
+			source.call("release", ring, index.x, index.y)
 			continue
-		chunks[ring][index] = {
-			"heights": chunk.heights,
-			"a": chunk.map_a,
-			"b": chunk.map_b,
-			"low": chunk.low,
-			"high": chunk.high,
-			"shown": false,
-		}
-		for kind: StringName in [&"map_a", &"map_b", &"show"]:
-			_jobs.append({"kind": kind, "ring": ring, "index": index})
-		if ring == FINE:
-			_slab_middle = Vector2i.MAX
+		_coming[ring][index] = PackedByteArray()
+		var chunk := {"low": tile.low, "high": tile.high, "shown": false}
+		for kind in PARTS:
+			_jobs.append({"kind": kind, "ring": ring, "index": index, "chunk": chunk})
+	_note(&"poll", start)
 
 
-func _upload(job: Dictionary) -> void:
-	var first: bool = job.kind == &"map_a"
-	var chunk: Dictionary = chunks[job.ring][job.index]
+func _upload(ring: int, index: Vector2i, first: bool) -> void:
+	var bytes: PackedByteArray = _coming[ring][index]
+	_coming[ring][index] = PackedByteArray()
 	var format := Image.FORMAT_RGBAF if first else Image.FORMAT_RGBAH
-	var image := Image.create_from_data(
-		POINTS, POINTS, false, format, chunk["a"] if first else chunk["b"]
-	)
-	_maps[job.ring * 2 + (0 if first else 1)].update_layer(image, _layer(job.ring, job.index))
+	var image := Image.create_from_data(POINTS, POINTS, false, format, bytes)
+	_maps[ring * 2 + (0 if first else 1)].update_layer(image, _layer(ring, index))
 	# Rendre ces octets au pont lui évite d'en réserver d'autres ; les pas ne lisent que l'anneau fin.
-	if job.ring == WIDE:
-		chunk.erase("a" if first else "b")
+	if ring == FINE:
+		chunks[ring][index]["a" if first else "b"] = bytes
 
 
 func _show_chunk(ring: int, index: Vector2i) -> void:
 	chunks[ring][index]["shown"] = true
 	laid.emit(ring, _clock - float(_wanted[ring][index]))
 	_wanted[ring].erase(index)
-	_tell_corners()
-	_place_wide()
+	_coming[ring].erase(index)
+	_corners_stale = true
+	if ring == FINE:
+		_stale.append(index)
+		return
+	for i in SPLIT * SPLIT:
+		_stale.append(index * SPLIT + Vector2i(i % SPLIT, i / SPLIT))
 
 
 ## Couche d'un morceau : la même place revient tous les `KEPT` morceaux.
@@ -365,15 +443,27 @@ func _tell_corners() -> void:
 # --- Dalles dessinées ---
 
 
-## Une grande dalle par morceau fin de la fenêtre moyenne ; sa place dans la liste revient tous les
-## douze morceaux, donc une dalle ne bouge que lorsqu'elle sort de la fenêtre.
-func _place_wide() -> void:
+## Toute la fenêtre moyenne est à revoir : une grande dalle par morceau fin.
+func _stale_window() -> void:
+	_stale.clear()
 	var first := (_middle[WIDE] - Vector2i.ONE) * SPLIT
 	for y in BLOCKS:
 		for x in BLOCKS:
-			var index := first + Vector2i(x, y)
-			_dress(_wide_tiles[posmod(index.x, BLOCKS) + posmod(index.y, BLOCKS) * BLOCKS], index)
-	_choose()
+			_stale.append(first + Vector2i(x, y))
+
+
+## Rhabille la grande dalle d'un morceau fin. Sa place dans la liste revient tous les douze
+## morceaux, donc une dalle ne bouge que lorsqu'elle sort de la fenêtre.
+func _dress_wide(index: Vector2i) -> void:
+	var local := index - (_middle[WIDE] - Vector2i.ONE) * SPLIT
+	if mini(local.x, local.y) < 0 or maxi(local.x, local.y) >= BLOCKS:
+		return
+	var tile := _wide_tiles[posmod(index.x, BLOCKS) + posmod(index.y, BLOCKS) * BLOCKS]
+	_dress(tile, index)
+	if tile.layer != BARE and _eye.is_finite() and _suit(tile):
+		_choice_stale = true
+	elif not _eye.is_finite():
+		_choice_stale = true
 
 
 ## Pose une dalle : place, cartes lues, boîte. Sans carte qui la porte, elle reste nue. Ne fait rien
@@ -420,18 +510,11 @@ func _finesse(tile: Tile, mesh: String, level: int) -> void:
 func _choose() -> void:
 	if not _eye.is_finite():
 		return
+	_choice_stale = false
 	var close: Array[Vector2i] = []
 	for tile in _wide_tiles:
-		if tile.layer == BARE:
-			continue
-		var gap := _gap(tile.node.position, SIDE[FINE])
-		tile.node.visible = gap >= REACH.x
-		if gap < REACH.x:
+		if tile.layer != BARE and _suit(tile):
 			close.append(tile.index)
-		elif gap < REACH.y:
-			_finesse(tile, "mid_wide", 1)
-		else:
-			_finesse(tile, "far", 2)
 	for group in NEAR_BLOCKS:
 		if _split[group] != Vector2i.MAX and not _split[group] in close:
 			_split[group] = Vector2i.MAX
@@ -459,6 +542,19 @@ func _choose() -> void:
 			if fine and _proxy
 			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		)
+
+
+## Maillage d'une grande dalle. Vrai si elle est assez près pour laisser la place aux petites.
+func _suit(tile: Tile) -> bool:
+	var gap := _gap(tile.node.position, SIDE[FINE])
+	tile.node.visible = gap >= REACH.x
+	if gap < REACH.x:
+		return true
+	if gap < REACH.y:
+		_finesse(tile, "mid_wide", 1)
+	else:
+		_finesse(tile, "far", 2)
+	return false
 
 
 ## Du joueur au bord de la dalle, vu de dessus.
@@ -495,11 +591,11 @@ func _slab() -> StaticBody3D:
 	return body
 
 
-## Demande les dalles qui manquent autour du joueur, la plus proche d'abord.
-func _want_slabs(eye: Vector2) -> void:
+## Demande les dalles qui manquent autour du joueur, la plus proche d'abord. Vrai s'il a fallu voir.
+func _want_slabs(eye: Vector2) -> bool:
 	var middle := Vector2i((eye / TILE).floor()) + anchor * PER_STEP[FINE] * SPLIT
 	if middle == _slab_middle:
-		return
+		return false
 	_slab_middle = middle
 	_jobs = _jobs.filter(func(job: Dictionary) -> bool: return job.kind != &"slab")
 	var found: Array[Dictionary] = []
@@ -522,6 +618,7 @@ func _want_slabs(eye: Vector2) -> void:
 				)
 	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.away < b.away)
 	_jobs = found + _jobs
+	return true
 
 
 func _slab_place(index: Vector2i) -> int:
@@ -533,15 +630,11 @@ func _set_slab(index: Vector2i) -> void:
 	var chunk: Dictionary = chunks[FINE].get(parent, {})
 	if chunk.is_empty():
 		return
-	if not chunk.has("image"):
-		var bytes: PackedByteArray = (chunk["heights"] as PackedFloat32Array).to_byte_array()
-		chunk["image"] = Image.create_from_data(POINTS, POINTS, false, Image.FORMAT_RF, bytes)
 	var first := (index - parent * SPLIT) * (SLAB_POINTS - 1)
-	var part: Image = chunk["image"].get_region(Rect2i(first.x, first.y, SLAB_POINTS, SLAB_POINTS))
 	var place := _slab_place(index)
 	var body := _slabs[place]
 	var field: HeightMapShape3D = (body.get_child(0) as CollisionShape3D).shape
-	field.update_map_data_from_image(part, 0.0, 1.0 / PITCH[FINE])
+	field.map_data = source.call("slab", chunk["heights"], first.x, first.y)
 	var at := (Vector2(index - anchor * PER_STEP[FINE] * SPLIT) + Vector2.ONE * 0.5) * TILE
 	body.position = Vector3(at.x, 0.0, at.y)
 	body.force_update_transform()
