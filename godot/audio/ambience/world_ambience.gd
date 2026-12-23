@@ -211,29 +211,29 @@ const LIFE_SLOTS := 2
 ## Déterrer : délai minimal entre deux coups de patte, niveaux (dB) à force 0 et 1, puis
 ## niveau de la sortie du tubercule pour un corps de 30 kg.
 const DIG_GAP_MS := 200
-const DIG_DB := Vector2(-24.0, -16.0)
-const UNEARTH_DB := -18.0
+const DIG_DB := Vector2(-16.0, -12.0)
+const UNEARTH_DB := -15.5
 ## Petites bêtes qui détalent : distances (m) tout près et au plus loin, puis le niveau (dB) et la
 ## coupure (Hz) à ces deux bouts ; hauteur d'une bête minuscule (`x`) et d'un lapin (`y`).
 const SCURRY_M := Vector2(1.0, 12.0)
-const SCURRY_DB := Vector2(-18.0, -26.0)
+const SCURRY_DB := Vector2(-8.0, -17.0)
 const SCURRY_HZ := Vector2(7000.0, 1800.0)
 const SCURRY_PITCH := Vector2(1.18, 0.78)
 const SCURRY_HEAVY_DB := 2.0
 const SCURRY_GAP_MS := 334
 const SCURRY_SLOTS := 3
-## Frottement : rien sous `SCRAPE_MIN` m/s, plafond à `SCRAPE_FULL`. Niveau (dB) et attente (s)
-## entre deux grains à ces deux bouts.
+## Frottement : rien sous `SCRAPE_MIN` m/s, plafond à `SCRAPE_FULL`. Niveau (dB, corps de 30 kg) et
+## attente (s) entre deux grains à ces deux bouts.
 const SCRAPE_MIN := 0.15
 const SCRAPE_FULL := 2.5
-const SCRAPE_DB := Vector2(-26.0, -17.0)
+const SCRAPE_DB := Vector2(-22.0, -20.0)
 const SCRAPE_EVERY := Vector2(0.18, 0.12)
 ## Un corps léger raccourcit les grains : hauteur bornée pour qu'ils se recouvrent toujours.
 const SCRAPE_MAX_PITCH := 1.08
 ## Choc : vitesses (m/s) sous laquelle rien et au plein niveau, niveaux (dB), et couleur donnée
 ## par la matière (hauteur).
 const BUMP_SPEED := Vector2(0.5, 4.0)
-const BUMP_DB := Vector2(-23.0, -13.0)
+const BUMP_DB := Vector2(-16.0, -11.5)
 const BUMP_PITCH := {&"pierre": 1.0, &"bois": 0.8, &"metal": 1.12}
 const BUMP_GAP_MS := 200
 ## Niveau (dB) d'un geste pour un corps de 30 kg.
@@ -948,7 +948,9 @@ func scrape(speed: float, material := &"pierre", mass_kg := 20.0) -> void:
 		return
 	var kind := material if BUMP_PITCH.has(material) else &"pierre"
 	var x := clampf(inverse_lerp(SCRAPE_MIN, SCRAPE_FULL, speed), 0.0, 1.0)
-	var db := lerpf(SCRAPE_DB.x, SCRAPE_DB.y, x)
+	# Comme le choc : le frottement continu reste au niveau du pas de la même masse.
+	var heft := log(maxf(mass_kg, 0.05) / 30.0) / log(10.0)
+	var db := clampf(lerpf(SCRAPE_DB.x, SCRAPE_DB.y, x) + 3.0 * heft, -28.0, STEP_MAX_DB)
 	var pitch := minf(_heft_pitch(mass_kg), SCRAPE_MAX_PITCH)
 	if _play("scrape_%s" % kind, MOVES, db, pitch, true):
 		_scrape_at = now + int(1000.0 * lerpf(SCRAPE_EVERY.x, SCRAPE_EVERY.y, x))

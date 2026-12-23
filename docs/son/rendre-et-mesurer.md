@@ -1,6 +1,6 @@
 # Rendre et mesurer un son
 
-Mis à jour le 22/12/2026.
+Mis à jour le 23/12/2026.
 
 Aucune session ne peut écouter. On écrit donc le son dans un fichier, puis on le mesure et on regarde son spectrogramme (une image des fréquences au fil du temps). Retour à [la vue d'ensemble](README.md).
 
@@ -21,6 +21,7 @@ Aucune session ne peut écouter. On écrit donc le son dans un fichier, puis on 
 | Mélange complet | `godot --headless --path godot -s res://audio/mix_proof.gd -- --out=<dossier> [--only=a,b]` | le dossier (sinon `user://mix`) |
 | Pas : toutes les recettes (onze sols, neige mouillée comprise) | `godot --headless --path godot -s res://audio/ambience/steps_export.gd -- --out=<dossier>` | le dossier, un WAV par variante |
 | Pas : garde-fous et six sols | `godot --headless --path godot -s res://audio/ambience/steps_proof.gd -- --out=<dossier> [--spots ou --keyed]` | le dossier |
+| Gestes de la rive dans le mélange (émergences) et extrait 36 | `moves_mix_proof.gd` (mode film, `--mode=measure` ou `extract`) puis `moves_mix_measure.py` : voir [mixage-et-bus.md](mixage-et-bus.md) | le film et les repères |
 | Vie de fond ; manger et boire ; sillage ; déterrer, détaler, frotter | même commande avec `life_proof.gd`, `feed_proof.gd`, `wake_proof.gd` ou `moves_proof.gd` | le dossier |
 
 Ces preuves font deux choses : elles exportent des recettes hors ligne et enregistrent des scènes en temps réel. **Seules les recettes exportées servent de mesure** : une scène enregistrée pendant que la machine est chargée décroche et ajoute de faux aigus (constaté le 23/12, 5 à 12 % d'énergie au-dessus de 8 kHz absente des recettes). `steps_proof.gd` n'enregistre que des scènes.
@@ -113,7 +114,8 @@ Ce sont des valeurs qui ont été **rejetées**, pas des seuils officiels : aucu
 | 27, 28 | musique : signatures ; sous la pluie |
 | 29 | Trame : construction sur la vraie animation |
 | 30, 31, 32 | vie sonore de fond ; manger et boire ; sillage (gain d'écoute de +16 à +18 dB) |
-| 33, 34, 35 | déterrer ; petites bêtes ; frottement et chocs (gain 0) |
+| 33, 34, 35 | déterrer ; petites bêtes ; frottement et chocs (gain 0 ; niveaux d'avant le 36) |
+| 36 | les gestes dans le mélange complet de jour, au niveau du jeu (28 s, -24,8 LUFS, crête -5,4 dBFS) |
 
 Dépassés : 14 (pas d'avant les garde-fous et sans les galets) et 30 (niveau remonté de 8 dB depuis). Pour les autres, regarder leur date.
 

@@ -19,19 +19,18 @@ Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages d
 - Mesure des pas dans le dépôt : `godot/audio/ambience/steps_export.gd` et `steps_measure.py` (24 WAV identiques à l'ancien export, mêmes chiffres).
 - Vie sonore de fond, active en jeu (`eba6197`, niveau `88d9142`).
 
+- Déterrage, petites bêtes, choc et raclement, point de pose des pas : branchés par `dir-jeu` (`8c65620`), puis niveaux mesurés et corrigés dans le mélange complet (tableau dans [mixage-et-bus.md](../son/mixage-et-bus.md)). Preuve : deux passes en mode film (0,5 dB près en niveau), `SHORE-CHECK: PASS`.
+
 ### Non branché (chez d'autres)
 
 | Son | Commit | Attend | Point de branchement |
 |---|---|---|---|
 | Sillage de la sortie de l'eau | `42f0d3b` | `dir-jeu` | `dir-jeu.md`, « Sons prêts à brancher » |
-| Déterrage | `9c77966` | `dir-jeu` | idem, « suite » |
-| Petites bêtes qui détalent | `8dd11ad` | `dir-jeu` | idem, « suite » |
-| Frottement et choc | `b32a982` | `dir-jeu` (matière : `dir-monde`, `obstacles.gd`) | idem, « suite » |
 | Manger et boire en gestes | `1013d06` | instants d'animation de `dir-creatures`, puis `dir-jeu` | `docs/son/ambiance-de-la-rive.md`, « Manger et boire » |
-| Point de pose passé à `footstep` (`at`) | `27f13fd` | `dir-jeu`, `shore_stage.gd` `_on_step` | `docs/son/ambiance-de-la-rive.md`, « Garde-fous » |
 
 ### Fait, non prouvé
 - Reproche de Tom (« très aigus et saturés ») : aigus plafonnés et mesurés, aucune saturation retrouvée dans les pas seuls. Seul son prochain essai le dira.
+- Pas sur pierre et galets : 4 à 5 dB d'émergence au calme, noyés par le vent fort. Pas corrigé : choix à faire après l'écoute (remonter les pas permettrait de remonter chocs et raclement, bridés par eux).
 - Niveau du sillage et des gestes de manger et boire contre le vent : jugé faible, jamais mesuré dans le mélange complet.
 
 ### En cours
@@ -41,13 +40,13 @@ Rien ne tourne. La direction attend le branchement de `dir-jeu` ou une demande.
 Pelote de réjection : refaite deux fois, le `juge` dit encore « refaire » (deux itérations épuisées), donnée à `dir-monde` avec les défauts (`godot/props/README.md`). Essais : `out/essaim/dir-son/pelote/`.
 
 ### Reste à faire, dans l'ordre
-3. Quand `dir-jeu` a branché les cinq sons : mesurer leur niveau dans le mélange complet contre le vent (`godot/audio/mix_proof.gd`), corriger.
-4. Après l'écoute de Tom : corriger. Doutes : déterrage et frottement trop sourds, pierre et métal presque pareils, couinement d'une petite bête sur quatre.
+3. Quand le sillage, puis manger et boire sont branchés : même mesure (`godot/audio/ambience/moves_mix_proof.gd`), corriger.
+4. Après l'écoute de Tom : corriger. Doutes : déterrage et frottement trop sourds, pierre et métal presque pareils, couinement d'une petite bête sur quatre ; petite bête à 2 m plus forte que le pas du joueur ; gestes très présents la nuit (14 à 18 dB).
 5. Refaire les extraits 14 et 30, dépassés.
 6. Les trois lignes `dir-son` de [reste-a-faire.md](reste-a-faire.md) : musique, voix (régime et bouche), silence qui trahit. Toutes attendent l'écoute.
 
 ### À écouter par Tom
-`out/studio/son/` : `31-manger-boire.mp3`, `32-sillage.mp3`, `33-deterrer.mp3`, `34-petites-betes.mp3`, `35-frottement.mp3` ; les plus anciens : liste dans [rendre-et-mesurer.md](../son/rendre-et-mesurer.md).
+`out/studio/son/` : **`36-gestes-dans-le-melange.mp3` d'abord** (28 s, niveau réel du jeu), puis `31-manger-boire.mp3`, `32-sillage.mp3`, `33-deterrer.mp3`, `34-petites-betes.mp3`, `35-frottement.mp3` ; les plus anciens : liste dans [rendre-et-mesurer.md](../son/rendre-et-mesurer.md).
 
 ### Leçons
 1. Un son se commande avec son branchement, par la direction qui tient l'appelant.
