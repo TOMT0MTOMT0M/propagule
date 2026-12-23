@@ -37,6 +37,12 @@ const GLINT := Vector3(0.17, 0.34, 0.55)
 ## Halo des hautes lumières : force, et part de chaque étage de flou, du plus fin au plus large.
 const GLOW := 0.38
 const GLOW_LEVELS := [0.0, 0.6, 1.0, 0.8, 0.5, 0.35, 0.2]
+## Humeurs de la chasseuse qui valent danger (`core_sim::shore::Mood`), et secondes que l'image met
+## à s'éclaircir, puis à reprendre son flou de bougé.
+const WARNS := 3
+const CHARGES := 4
+const ALARM_RISE := 0.2
+const ALARM_FALL := 1.5
 ## Ce que la nuit dit au ciel et que l'eau doit aussi savoir pour le refléter.
 const SKY_SHARED := [
 	"night", "night_gain", "moon_dir", "aurora", "shower", "radiant", "star_from", "star_to",
@@ -114,6 +120,8 @@ var _sun: DirectionalLight3D
 var _lens: CameraAttributesPractical
 ## Mise au point : règle `_lens` à chaque image.
 var _focus: Lens
+## De 0 à 1 : un danger est déclaré ; le flou de bougé s'efface, la bête reste nette.
+var _alarm := 0.0
 ## Chemins des pixels et soleil visible, pour la passe d'image.
 var _optics: Optics
 var _grade: Grade
@@ -489,7 +497,11 @@ func _process(delta: float) -> void:
 		return
 	var at: Vector3 = walker.global_position
 	var subject := _subject()
-	_focus.threat = _threat()
+	var menace := _menace()
+	_alarm = move_toward(_alarm, 0.0 if menace == null else 1.0, delta / (ALARM_FALL if menace == null else ALARM_RISE))
+	_optics.steady = _alarm
+	_focus.alarm = _alarm
+	_focus.threat = _middle(menace if menace != null else _of_shore("hunter"))
 	_focus.follow(walker.camera, Vector3(subject.x, subject.y, subject.z), subject.w, delta)
 	_grade.subject = subject
 	var eye: Vector3 = walker.camera.global_position
@@ -528,12 +540,30 @@ func _subject() -> Vector4:
 	return Vector4(spot.x, spot.y, spot.z, layers.length)
 
 
-## Milieu du corps de la chasseuse, infini si la scène n'en a pas.
-func _threat() -> Vector3:
+## Le corps qui menace en ce moment : la bête embusquée qui annonce ou frappe, sinon la chasseuse
+## qui avertit ou charge ; aucun hors danger. Même lecture que la flèche du HUD (`shore_stage.gd`).
+func _menace() -> Node3D:
+	if _of_shore("_finished") == true:
+		return null
+	var cast: Variant = _of_shore("_cast")
+	if cast is Node and cast.has_method("striking"):
+		var beast: Node3D = cast.body_of(cast.striking())
+		if beast != null:
+			return beast
+	var now: Variant = _of_shore("now")
+	return _of_shore("hunter") if now is Dictionary and now.get("mood", 0) in [WARNS, CHARGES] else null
+
+
+## Ce que la scène qui porte le paysage sait, null si elle ne le sait pas.
+func _of_shore(what: String) -> Variant:
 	var parent := get_parent()
-	var hunter: Variant = parent.get("hunter") if parent != null else null
-	if hunter is Node3D and hunter.get("rig") != null and hunter.is_visible_in_tree() and not hunter.rig.pose.is_empty():
-		return hunter.rig.pose[0].origin
+	return parent.get(what) if parent != null else null
+
+
+## Milieu d'un corps visible, infini sinon.
+func _middle(body: Variant) -> Vector3:
+	if body is Node3D and body.get("rig") != null and body.is_visible_in_tree() and not body.rig.pose.is_empty():
+		return body.rig.pose[0].origin
 	return Vector3.INF
 
 

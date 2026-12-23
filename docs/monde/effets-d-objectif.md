@@ -8,7 +8,7 @@ L'image de la rive passe par un objectif : mise au point sur la créature, défa
 - Le rayon du flou est 80 % (`SHARE`) de celui d'un objectif à f/1,4 (`OPENING`) sur le champ de la caméra, borné à 3 px en 1080p (`WIDEST`) : au-delà, une épave ou une chasseuse sombre se dissout dans le fond.
 - Tout est net du sujet à 7,5 longueurs de corps derrière lui (`KEPT`), soit 10 m pour une créature de 1,1 m : ce qu'elle mange, chasse ou fuit se lit. Au-delà le flou monte peu à peu et il est plein six fois plus loin (`FAR_FULL`), dix fois pour un corps de 0,35 m et moins (`FAR_FULL_SMALL`). À flou réel dès le sujet, l'image paraît voilée.
 - Devant, le flou naît au bout du corps (une demi-longueur) et il est plein à 55 % de cette distance (`NEAR_FULL`) : la terre et les feuilles au ras de l'objectif.
-- En course, jusqu'à 45 % de flou en moins (`RUN_LOSS`) ; la nuit, 85 % (`NIGHT_LOSS`), sinon les étoiles deviennent des pastilles. Si la chasseuse est dans le cadre à moins de 45 m (`THREAT_FAR`), la zone nette s'étend peu à peu jusqu'à elle. Si la créature sort du cadre (regard vers la chasseuse), le flou s'éteint.
+- En course, jusqu'à 45 % de flou en moins (`RUN_LOSS`) ; la nuit, 85 % (`NIGHT_LOSS`), sinon les étoiles deviennent des pastilles. Si la chasseuse est dans le cadre à moins de 45 m (`THREAT_FAR`), la zone nette s'étend peu à peu jusqu'à elle. En danger, elle ou la bête embusquée est nette à toute distance, même entre le joueur et l'objectif. Si la créature sort du cadre (regard vers la chasseuse), le flou s'éteint.
 - Le flou est celui du moteur (`CameraAttributesPractical`), calculé après FSR 2.
 
 ## Les autres effets (`landscape/grade.gd`, `shaders/grade.gdshader`, `landscape/optics.gd`)
@@ -23,6 +23,8 @@ L'image de la rive passe par un objectif : mise au point sur la créature, défa
 | `grain` | bruit neuf à chaque image, tons moyens, moitié la nuit | `GRAIN` 0,05 |
 
 `optics.gd` est un `CompositorEffect` (interface expérimentale du moteur, isolée dans ce fichier) : il écrit le chemin des pixels et la part visible du soleil, il ne touche pas à l'image. Le flou de mouvement se fait après FSR 2, dans la passe d'image.
+
+**En danger** (chasseuse qui avertit ou charge, bête embusquée qui annonce ou frappe : `_menace()` dans `landscape_proof.gd`), le flou de mouvement s'éteint en 0,2 s (`ALARM_RISE`) et revient en 1,5 s une fois le danger passé (`ALARM_FALL`).
 
 La passe d'image ne lit jamais les deux derniers pixels du bord (`RIM`) : l'occlusion ambiante du moteur (SSAO) noircit la dernière colonne, à toute netteté.
 
@@ -52,7 +54,7 @@ Budget : 1,5 ms. Bruit de la mesure (deux fois la même image) : 0,1 à 0,2 ms.
 
 ## Limites connues
 
-- Un seul plan de mise au point : au-delà de 10 m, une proie ou une bête embusquée (pas la chasseuse) s'adoucit tant que la caméra reste sur le joueur.
+- Un seul plan de mise au point : au-delà de 10 m, une proie s'adoucit tant que la caméra reste sur le joueur.
 - Le flou du moteur prend ses échantillons sur l'écran : l'eau transparente et ses reflets se floutent à la distance de ce qui est derrière la surface.
 - Les voiles translucides de la créature (`veil.gdshader`, bout lumineux de l'antenne) n'écrivent pas de profondeur : ils prennent le flou du fond. À corriger dans la matière, pas ici.
 - Le flou de mouvement ne connaît la créature que par son mouvement : une plante qui touche le corps en course garde un liseré net.

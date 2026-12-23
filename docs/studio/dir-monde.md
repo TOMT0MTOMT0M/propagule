@@ -12,6 +12,8 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 
 **Effets d'objectif** (spec 016, décision 100, six commits, un par effet) : `juge` 8,5/10 à la seconde itération, ronde PASS sur `2811b3a`, zéro erreur en changeant de qualité, de taille de fenêtre et de caméra. Images : `objectif/lot2/iteration2/`, `objectif/lot2/planches/`. **Pas prouvé** : coût au calme (1,07 à 1,39 ms mesurés carte occupée, avant la seconde itération, budget 1,5), rendu en mouvement et mise au point qui glisse vers la chasseuse, « ultra », vol. Restes : la bête embusquée reste floue au-delà de 10 m (`_threat()` ne suit que `hunter`) ; antenne molle, demandée à `dir-creatures`.
 
+**Danger net** (chasseuse qui avertit ou charge, bête embusquée qui frappe) : flou de bougé éteint en 0,2 s, bête dans la zone nette. `juge` 8,5/10, `shore-check` PASS. Image : `objectif/lot3/charge/planche.png` (course scriptée). **Pas prouvé** : une charge rencontrée en vraie partie (deux parcours courts sans charge), la bête embusquée en image. **Pour `dir-jeu`** : pendant la charge, la chasseuse est hors du cadre sur les 22 relevés (22 à 30 m) ; c'est à la caméra de la montrer. Ne pas renommer `_cast`, `_finished`, `now` ni `hunter` de `shore_stage.gd` sans adapter `_menace()` dans `landscape_proof.gd` : l'effet se couperait sans erreur.
+
 **Pluie arrêtée au toit du gîte** (demande de `dir-jeu`) : ni goutte, ni rond, ni éclat, ni flocon dans 2 m autour de `den.place`, sous la hauteur de `Shelter.ROOF`. Images : `gite/shots/planche-low.png`, `two_water_lake-avant-apres.png`. Reste : le tronc couché dépasse ce disque, il peut pleuvoir au fond. Vu au passage : l'intérieur du tronc couché (`two_water_lake`) a des triangles manquants et un vert trop vif.
 
 **Fait, non prouvé** : `6a3c5cd` teintes du sol cuites, **gain non mesuré** ; à retirer s'il ne gagne rien.
@@ -22,11 +24,13 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 
 | Lot | Agent | Dossier |
 |---|---|---|
-| 4. Semer les petits objets de `godot/props/`, seconde itération : première visite trop longue (+ 5,1 s), effet trop discret, `bois_flotte` et `os_blanchis` retirés | `godot-dev` | `out/essaim/dir-monde/props/` (arbre : `obstacles/tree`) |
+| 4. Semer les petits objets de `godot/props/`, troisième itération (`juge` 5,5/10) : bois flotté, terrier, crosses, nid et œufs retirés du semis, briques en tas, laisses de rive resserrées | `godot-dev` | `out/essaim/dir-monde/props/` (arbre : `obstacles/tree`) |
+| 5. Nuit sous la pluie : ronds d'impact qui brillent, taches blanches sur le mouillé | `render-dev` | `out/essaim/dir-monde/nuit-pluie/` (arbre : `objectif/tree2`) |
+| 6. Coût de la nuit en vrai jeu : mesure par passe au même cadre (`nuit-cout/calme.sh`, attend une carte libre), puis un lot | moi | `out/essaim/dir-monde/nuit-cout/` |
 
 **Reste à faire, dans l'ordre**
-5. Vent de l'herbe lointaine (`herbe/B-vent-wx-time.patch`, à brancher dans `cover.gd`, qui est maintenant ici ; mode d'emploi dans l'archive, chercher `wx_time`) ; nuit lisible.
-6. Le reste : `reste-a-faire.md`, section `dir-monde`.
+7. Vent de l'herbe lointaine (`herbe/B-vent-wx-time.patch`, à brancher dans `cover.gd`, qui est maintenant ici ; mode d'emploi dans l'archive, chercher `wx_time`) ; nuit lisible.
+8. Le reste : `reste-a-faire.md`, section `dir-monde`.
 
 ## Demandes reçues, ouvertes
 

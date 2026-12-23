@@ -113,6 +113,8 @@ var sun_at := Vector2(-1.0, -1.0)
 var near := 0.05
 var far := 6000.0
 var delta := 1.0 / 60.0
+## De 0 à 1 : un danger est déclaré, l'image ne file plus.
+var steady := 0.0
 ## Vue suivie : les autres vues du même monde ne passent pas ici.
 var viewport := RID()
 
@@ -247,7 +249,7 @@ func _trace(buffers: RenderSceneBuffersRD, size: Vector2i, eye: Transform3D, len
 	# Une carte qui n'a pas encore la bonne taille ne dit rien de juste.
 	var cut := size != _path_size or not _known or back.origin.length() > CUT_STEP or turned > CUT_ANGLE
 	# Une image longue (chargement, à-coup) ne doit pas étirer la traînée.
-	var shutter := 0.0 if cut else SHUTTER * minf(1.0, (1.0 / 30.0) / maxf(delta, 0.001))
+	var shutter := 0.0 if cut else SHUTTER * (1.0 - steady) * minf(1.0, (1.0 / 30.0) / maxf(delta, 0.001))
 	var body := eye.affine_inverse() * Vector3(subject.x, subject.y, subject.z)
 	var b := back.basis
 	var values := PackedFloat32Array([

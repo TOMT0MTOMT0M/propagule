@@ -40,6 +40,8 @@ var enabled := true
 var night := 0.0
 ## Milieu du corps qui chasse le joueur ; infini s'il n'y en a pas.
 var threat := Vector3.INF
+## De 0 à 1 : `threat` annonce ou frappe. Elle est nette à toute distance, devant le joueur aussi.
+var alarm := 0.0
 
 var _lens: CameraAttributesPractical
 var _last := Vector3.INF
@@ -67,7 +69,7 @@ func follow(camera: Camera3D, subject: Vector3, size: float, delta: float) -> vo
 	if enabled and framed:
 		wanted = 1.0 - RUN_LOSS * smoothstep(RUN_FROM, RUN_FULL, _pace)
 		wanted *= 1.0 - NIGHT_LOSS * night
-	_power = wanted if fresh or not enabled else lerpf(_power, wanted, 1.0 - exp(-4.0 * delta))
+	_power = wanted if fresh or not enabled else lerpf(_power, wanted, 1.0 - exp(-lerpf(4.0, 15.0, alarm) * delta))
 	var on := _power > 0.02
 	_lens.dof_blur_far_enabled = on
 	_lens.dof_blur_near_enabled = on
@@ -83,19 +85,22 @@ func follow(camera: Camera3D, subject: Vector3, size: float, delta: float) -> vo
 	_lens.dof_blur_amount = radius / ENGINE_UNIT
 	var begin := away + size * KEPT
 	var blurred := begin * lerpf(FAR_FULL_SMALL, FAR_FULL, smoothstep(SMALL, TALL, size))
-	_pull = lerpf(_pull, _pulled(camera, begin), 1.0 if fresh else 1.0 - exp(-2.5 * delta))
+	_pull = lerpf(_pull, _pulled(camera, begin), 1.0 if fresh else 1.0 - exp(-lerpf(2.5, 15.0, alarm) * delta))
 	begin += _pull
 	_lens.dof_blur_far_distance = begin
 	_lens.dof_blur_far_transition = maxf(blurred - begin, begin)
 	# Devant : dès le bout du corps, et toujours à moins de la moitié du chemin pour un grand corps.
 	var near := maxf(maxf(away - size * 0.5, away * 0.45), camera.near * 2.0)
+	if alarm > 0.0 and threat.is_finite():
+		var closest := (threat - eye).dot(-camera.global_basis.z) - THREAT_ROOM
+		near = lerpf(near, clampf(closest, camera.near * 2.0, near), alarm)
 	_lens.dof_blur_near_distance = near
 	_lens.dof_blur_near_transition = near * (1.0 - NEAR_FULL)
 
 
 ## Ce qu'il faut ajouter à la zone nette, qui finit à `begin`, pour y prendre la menace.
 func _pulled(camera: Camera3D, begin: float) -> float:
-	if not threat.is_finite() or not camera.is_position_in_frustum(threat):
+	if not threat.is_finite() or (alarm <= 0.0 and not camera.is_position_in_frustum(threat)):
 		return 0.0
 	var away := (threat - camera.global_position).dot(-camera.global_basis.z)
-	return maxf(away + THREAT_ROOM - begin, 0.0) if away < THREAT_FAR else 0.0
+	return maxf(away + THREAT_ROOM - begin, 0.0) if away < THREAT_FAR or alarm > 0.0 else 0.0

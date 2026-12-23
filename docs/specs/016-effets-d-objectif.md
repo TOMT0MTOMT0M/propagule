@@ -22,7 +22,7 @@ L'image du monde doit avoir l'air filmée par un vrai objectif : mise au point, 
 
 1. **Recherche d'abord** (`/reference`) : une fiche `docs/references/objectif.md` avec des photos et des images de film réelles pour chaque effet (ce qu'un 35 mm ouvert fait au premier plan et au fond, l'ampleur réelle d'une frange colorée, d'un halo, d'un flou de filé), et les valeurs physiques qui en découlent. Aucun réglage « au jugé ».
 2. **Profondeur de champ** : mise au point sur la créature du joueur ; flou du fond et du premier plan lisible en « élevé » et « ultra » ; jamais de flou sur la créature ni sur ce avec quoi elle agit (plante mangée, proie, gîte). Plus marquée quand la créature est petite (échelle macro), plus faible en course.
-3. **Flou de mouvement** : par pixel, sur les vecteurs de mouvement, obturateur à 180° au plus ; coupé à l'arrêt ; la créature du joueur reste nette. Vérifier qu'il ne dégrade pas FSR 2.
+3. **Flou de mouvement** : par pixel, sur les vecteurs de mouvement, obturateur à 180° au plus ; coupé à l'arrêt ; la créature du joueur reste nette. En danger déclaré (avertissement, charge, frappe), il s'éteint en 0,2 s, revient en 1 à 2 s, et la bête qui menace est nette, flou de profondeur compris. Vérifier qu'il ne dégrade pas FSR 2.
 4. **Aberration chromatique** : frange aux bords seulement, nulle au centre, d'un à deux pixels au plus en 1080p ; dans la passe d'image existante (`grade.gdshader`), pas de passe en plus.
 5. **Halo et reflets** : halo réglé sur les fiches (soleil, reflets de l'eau, neige) ; reflets d'objectif seulement quand le soleil est dans le champ, discrets, masqués par le décor.
 6. **Vignettage et grain** : revoir leur force sur la fiche ; ils existent.
