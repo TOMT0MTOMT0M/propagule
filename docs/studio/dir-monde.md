@@ -17,7 +17,7 @@ Tout est dans `out/essaim/dir-monde/polish/` (banc : `tools/shot.sh`, `pair.sh`,
 - **Coût** : raccords (`5786bd0`) + 0,02 ms à 20 m et + 0,06 ms à 2 m (« élevé », 1080p, `low_streets`, mesure appariée de `dir-technique`), budget 0,3. Terne (`a048997`) : + 0,13 ms à 2 m.
 - **Pas prouvé** : aube ; mouvement ; ronde.
 - **Lot 3, variété : fait pour cinq lieux, pas pour `low_streets`.** Matières propres au lieu (gravier, terre craquelée) à `red_pit`, `chimneys`, `white_lagoon`, `silent_ring` ; bancs de terre à `red_pit` ; variation à 2, 20 et 200 m, rugosité comprise ; croûte de sel en relief ; eau revenue à `meltwater_pool` (la neige du lieu couvrait les flaques depuis `a048997`). `juge` 5 puis **6/10**, deux itérations faites. `SHORE-CHECK: PASS`. Planche : `variete/planche-lot3.jpg`, mare : `variete/fonte/planche.png`, névés du jeu : `variete/neve/frost-pres.png`.
-- **Non fini, lot 3** : `low_streets` sans gain visible (mousse en ronds, bas tons vert-noir) ; sel de près au grain de peau d'orange, traits encore dessinés ; `red_pit` au loin plus terne qu'avant (saturation de près 29, cible 26), cailloux d'un seul calibre ; six lieux sans matière propre ; roche sans variation à trois échelles. Coût du lot demandé à `dir-technique` ; aube, mouvement et ronde non vus ; `brine` pas regardé.
+- **Reste à faire, lot 3** (à reprendre quand le sol sera généré par biome, décision du producteur) : `low_streets` sans gain visible (mousse en ronds, bas tons vert-noir) ; sel de près au grain de peau d'orange, traits encore dessinés ; `red_pit` au loin plus terne qu'avant (saturation de près 29, cible 26), cailloux d'un seul calibre ; six lieux sans matière propre ; roche sans variation à trois échelles. Coût du lot demandé à `dir-technique` ; aube, mouvement et ronde non vus ; `brine` pas regardé.
 
 ## Reprise à neuf (23/12, 6 h)
 
@@ -45,7 +45,7 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 
 | Lot | Agent | Dossier |
 |---|---|---|
-| Aucun lot en cours, aucun agent ne tourne. Suivant : spec 017, lot 1 (carte du monde, étape 0) | | |
+| Spec 017, lot 1 : carte du monde en Rust, étape 0. Seul lot ouvert ; le lot 3 attend que Tom ait vu l'image | `sim-dev` (Opus) | `planete/` (consigne : `CONSIGNE.md`) |
 
 **Reste à faire, dans l'ordre**
 6. **Sol et traversée de l'eau, le prochain lot d'images par seconde** (chiffres ci-dessous). La nuit n'est pas le problème.
