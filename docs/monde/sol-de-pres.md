@@ -40,6 +40,14 @@ Sous les grands arbres, `_shade_map` éclaircit aussi l'herbe (masque `glades`),
 
 0 couleur de sommet (plantes, champignons, cassures), 1 roche (couches 2 et 5 de `mat`, triplanaire), 2 écorce (couche 7), 3 feuille (nervures, taches, trous calculés), 4 mousse (couche 1). Au bord de l'eau, les kinds 1 à 4 sont assombris et luisants.
 
+## Plantes à manger
+
+Les places, les quantités et la règle restent dans `undergrowth.gd` (`_food`, `_mushrooms`) ; les formes sont dans `godot/props/`, d'après la fiche [plantes-et-lichens.md](../references/plantes-et-lichens.md).
+
+- **Arbrisseau à baies** : `plant_berry.gd` et `plant.gdshader`. Trois ports (étalé, dressé, penché), environ 400 feuilles et 42 baies, 5 000 à 5 200 triangles. Pruine, couronne sombre et contre-jour dans le shader.
+- **Champignons** : `toadstools.gd` et `toadstool.gdshader`. Sept par touffe, trois âges, chapeaux ondulés, lamelles. La teinte vient de `cap` dans `place.gd`.
+- **Lichen** : `lichen_buisson.gd`, le même modèle que celui du semis des petits objets.
+
 ## Réglages
 
 - Aucune clé de profil nouvelle. `density` règle le nombre d'exemplaires et `spread` les portées (elles passent par `cover.gd`).
@@ -57,5 +65,5 @@ Scène seule : `godot --path godot res://scenes/landscape_proof.tscn -- --shots=
 - Feuilles encore un peu anguleuses à moins de 1 m, et plates vues de loin.
 - Les objets suivent la hauteur et la pente lues dans les cartes, pas le maillage du terrain : un gros galet peut flotter de quelques centimètres sur une bosse.
 - Le dessus des souches reste lisse ; leur écorce et leurs racines moussues viennent de `solid.gdshader`, hors de ce lot.
-- Les feuilles des arbrisseaux à baies sont toujours des aplats.
+- Arbrisseaux à baies et champignons (refaits le 23/12, voir ci-dessous) : baies à facettes de tout près, tiges trop parallèles au pied, chapeaux qui se coupent parfois dans une touffe. Le coût en images par seconde n'est pas mesuré.
 - Vu sur le seul lieu `low_streets`, de jour, qualité « élevé ».

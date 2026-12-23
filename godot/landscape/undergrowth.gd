@@ -8,6 +8,9 @@ const Ground := preload("ground.gd")
 const Place := preload("place.gd")
 const Forms := preload("litter_forms.gd")
 const PropsSow := preload("props_sow.gd")
+const Berry := preload("res://props/plant_berry.gd")
+const Lichen := preload("res://props/lichen_buisson.gd")
+const Toadstools := preload("res://props/toadstools.gd")
 const GLADE_RES := 768
 
 ## Position et genre (0 baies, 1 pousses, 2 champignons).
@@ -179,58 +182,6 @@ func _stem(
 		b.colors[i] = color
 
 
-## Arbrisseau bas chargé de grappes bleu nuit, pruinées : rien d'autre n'a cette couleur dans le pré.
-func _berry_bush() -> ArrayMesh:
-	var b := Shapes.Builder.new()
-	for stem in 6:
-		var turn := stem * 2.4 + _rng.randf()
-		var out := Vector3(cos(turn), 0.0, sin(turn))
-		var tall := _rng.randf_range(0.26, 0.46)
-		var path := PackedVector3Array()
-		for i in 6:
-			var t := i / 5.0
-			path.append(out * (0.03 + 0.20 * t * t) + Vector3.UP * (tall * sin(t * 1.8)))
-		_stem(b, path, 0.009, 0.003, Color(0.10, 0.055, 0.035, 0.1))
-		for i in range(1, 6):
-			for k in 3:
-				var way := (
-					(
-						out.rotated(Vector3.UP, _rng.randf_range(-2.2, 2.2))
-						+ Vector3.UP * _rng.randf_range(-0.2, 0.7)
-					)
-					. normalized()
-				)
-				_leaf(
-					b,
-					path[i],
-					way,
-					_rng.randf_range(0.05, 0.085),
-					0.036,
-					Color(0.035, 0.11, 0.035, 0.45).lerp(
-						Color(0.12, 0.17, 0.03, 0.45), _rng.randf() * 0.5
-					)
-				)
-		for cluster in 2:
-			var heart: Vector3 = path[3 + cluster] + out * 0.02 + Vector3.UP * 0.015
-			for k in _rng.randi_range(5, 9):
-				var spread := Vector3(_rng.randfn(), _rng.randfn() * 0.6, _rng.randfn()) * 0.017
-				var bloom := _rng.randf()
-				var fruit: Color = Place.get_value("berry")
-				var color := Color(fruit, 0.7).lerp(
-					Color(fruit.lightened(0.45), 0.45), bloom * bloom
-				)
-				# Quelques baies pas mûres (rougeâtres) et des tailles inégales.
-				var ripe := _rng.randf()
-				if ripe < 0.14:
-					color = Color(0.17, 0.035, 0.045, 0.6).lerp(
-						Color(0.13, 0.17, 0.05, 0.5), ripe * 7.0
-					)
-				var girth := _rng.randf_range(0.0065, 0.0165)
-				var shape := Vector3(1.0, _rng.randf_range(0.85, 1.12), _rng.randf_range(0.9, 1.08))
-				Shapes.ball(b, heart + spread, Basis.from_scale(shape * girth), color, 6, 8)
-	return b.commit(ArrayMesh.new())
-
-
 ## Jeunes pousses en crosse, vert tendre à pointe pourpre : la chair fraîche d'un pré sec.
 func _shoots() -> ArrayMesh:
 	var b := Shapes.Builder.new()
@@ -272,60 +223,24 @@ func _shoots() -> ArrayMesh:
 
 
 ## Champignons à chapeau ambre pâle, verrues crème.
+## Les champignons ont leur propre hasard. Le tirage que leur ancien maillage prenait au hasard commun
+## est consommé ici, pour que rien d'autre ne change de place ; il sert aussi de graine.
 func _mushrooms() -> ArrayMesh:
-	var b := Shapes.Builder.new()
+	var draws := PackedFloat32Array()
 	for index in 7:
-		var at := Vector3(_rng.randfn() * 0.09, -0.01, _rng.randfn() * 0.09)
-		var size := _rng.randf_range(0.028, 0.075) * (1.0 if index > 1 else 1.35)
-		var tall := size * _rng.randf_range(1.3, 2.0)
-		var lean := Vector3(_rng.randfn(), 0.0, _rng.randfn()) * size * 0.25
-		_stem(
-			b,
-			PackedVector3Array(
-				[at, at + Vector3.UP * tall * 0.5 + lean * 0.4, at + Vector3.UP * tall + lean]
-			),
-			size * 0.30,
-			size * 0.20,
-			Color(0.55, 0.48, 0.34, 0.3),
-			8
-		)
-		var head := at + Vector3.UP * tall + lean
-		var tilt := Basis.from_euler(
-			Vector3(_rng.randfn() * 0.2, _rng.randf() * TAU, _rng.randfn() * 0.2)
-		)
-		var cap := Color(Place.get_value("cap") as Color, 0.55).lerp(
-			Color(0.62, 0.40, 0.12, 0.55), _rng.randf()
-		)
-		Shapes.ball(b, head, tilt.scaled_local(Vector3(size, size * 0.62, size)), cap, 7, 14, true)
-		# Dessous à lames : un cône clair rentrant.
-		var centre := b.point(
-			head + tilt.y * size * 0.12, -tilt.y, Vector2.ZERO, Color(0.62, 0.52, 0.34, 0.1)
-		)
-		for k in 15:
-			var a := TAU * k / 14.0
-			b.point(
-				head + (tilt.x * cos(a) + tilt.z * sin(a)) * size * 0.98 - tilt.y * size * 0.085,
-				-tilt.y,
-				Vector2.ZERO,
-				Color(0.40, 0.30, 0.17, 0.1) if k % 2 else Color(0.66, 0.56, 0.38, 0.1)
-			)
-		for k in 14:
-			b.triangle(centre, centre + 1 + k, centre + 2 + k)
+		draws.append(_rng.randfn())
+		draws.append(_rng.randfn())
+		draws.append(_rng.randf_range(0.028, 0.075) * (1.0 if index > 1 else 1.35))
+		draws.append(_rng.randf_range(1.3, 2.0))
+		for n in 3:
+			draws.append(_rng.randfn())
+		draws.append(_rng.randf())
+		draws.append(_rng.randfn())
+		draws.append(_rng.randf())
 		for wart in 9:
-			var u := _rng.randf() * TAU
-			var v := _rng.randf_range(0.15, 1.2)
-			var spot := (
-				head + tilt * (Vector3(sin(v) * cos(u), cos(v) * 0.62, sin(v) * sin(u)) * size)
-			)
-			Shapes.ball(
-				b,
-				spot,
-				tilt.scaled_local(Vector3(0.10, 0.045, 0.10) * size),
-				Color(0.74, 0.68, 0.48, 0.2),
-				3,
-				6
-			)
-	return b.commit(ArrayMesh.new())
+			_rng.randf()
+			_rng.randf_range(0.15, 1.2)
+	return Toadstools.build(draws, Place.get_value("cap"))
 
 
 func _place(
@@ -352,8 +267,17 @@ func _grow_edibles(start: Vector2) -> void:
 	var forms: Array = Place.get_value("food")
 	for kind in 3:
 		for i in 3:
-			meshes[kind].append(_with_lods(_food(forms[kind])))
+			meshes[kind].append(_with_lods(_food(forms[kind], i)))
 	var skins := [_material(-1, 0.25, 0.15), _material(-1, 0.3, 0.45), _material(-1, 0.0, 0.35)]
+	# Le lichen et les chapeaux ont aussi la leur.
+	for kind in 3:
+		if forms[kind] == "lichen":
+			Lichen.dress(skins[kind])
+		elif forms[kind] == "cap":
+			skins[kind].shader = load("res://props/toadstool.gdshader")
+	# L'arbrisseau a sa propre matière : nervures, revers, contre-jour, pruine.
+	if forms[0] == "berry":
+		skins[0].shader = load("res://props/plant.gdshader")
 	skins[0].set_shader_parameter("bloom", 1.0)
 	# D'abord autour du départ, puis en taches le long de la vallée.
 	var spots: Array = [
@@ -415,14 +339,15 @@ func _with_lods(raw: ArrayMesh) -> ArrayMesh:
 	return importer.get_mesh()
 
 
-func _food(form: String) -> ArrayMesh:
+func _food(form: String, variant: int) -> ArrayMesh:
+	_keep_draws(form)
 	match form:
 		"berry":
-			return _berry_bush()
+			return Berry.build(variant, Place.get_value("berry"))
 		"shoot":
 			return _shoots()
 		"lichen":
-			return _lichen()
+			return _lichen(variant)
 		"mussel":
 			return _mussels()
 		"glasswort":
@@ -430,33 +355,51 @@ func _food(form: String) -> ArrayMesh:
 	return _mushrooms()
 
 
-## Coussins de lichen et de camarine : une bosse rase, semée de grains rouges ou orangés.
-func _lichen() -> ArrayMesh:
+## L'arbrisseau et le lichen ont leur propre hasard. Le tirage que leurs anciens maillages prenaient au
+## hasard commun est consommé ici, pour que rien d'autre ne change de place.
+func _keep_draws(form: String) -> void:
+	if form == "berry":
+		for stem in 6:
+			for i in 2 + 15 * 4:
+				_rng.randf()
+			for cluster in 2:
+				for k in _rng.randi_range(5, 9):
+					for n in 3:
+						_rng.randfn()
+					for n in 5:
+						_rng.randf()
+	elif form == "lichen":
+		for cushion in 7:
+			_rng.randfn()
+			_rng.randfn()
+			for i in 1 + 70 * 4:
+				_rng.randf()
+
+
+## Coussins de lichen (le même modèle que ceux du semis), piqués des petits fruits de la camarine.
+func _lichen(variant: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6100 + variant * 41
 	var b := Shapes.Builder.new()
 	var fruit: Color = Place.get_value("berry")
-	for cushion in 7:
-		var at := Vector3(_rng.randfn() * 0.13, 0.0, _rng.randfn() * 0.13)
-		var wide := _rng.randf_range(0.05, 0.13)
-		for k in 70:
-			var turn := _rng.randf() * TAU
-			var far := sqrt(_rng.randf())
-			var spot := at + Vector3(cos(turn), 0.0, sin(turn)) * far * wide
-			spot.y = wide * 0.55 * sqrt(1.0 - far * far)
-			var tone := Color(0.20, 0.25, 0.12, 0.2).lerp(
-				Color(0.45, 0.42, 0.26, 0.2), _rng.randf()
-			)
-			Shapes.ball(
-				b, spot, Basis.from_scale(Vector3.ONE * _rng.randf_range(0.006, 0.014)), tone, 3, 5
-			)
-			if k % 6 == 0:
-				Shapes.ball(
-					b,
-					spot + Vector3.UP * 0.012,
-					Basis.from_scale(Vector3.ONE * 0.011),
-					Color(fruit, 0.6),
-					4,
-					6
-				)
+	var lobes: Array = Lichen.lobes(rng, 6, 0.17, 0.09)
+	var soup: Array = Lichen.cushion(rng, lobes, 1100)
+	for i in (soup[0] as PackedVector3Array).size():
+		var tone := (soup[2][i] as Color).srgb_to_linear()
+		b.point(soup[0][i], soup[1][i], soup[3][i], Color(tone, 0.05))
+	for i in range(0, b.vertices.size(), 3):
+		b.indices.append_array([i, i + 1, i + 2])
+	# Quelques fruits, petits, à demi pris dans les rameaux d'un coussin sur deux.
+	for index in range(0, lobes.size(), 2):
+		var lobe: Array = lobes[index]
+		for k in 3:
+			var way := Vector3(rng.randfn(), absf(rng.randfn()) + 0.7, rng.randfn()).normalized()
+			var at: Vector3 = lobe[0] + way * (lobe[1] as Vector3) * 1.16
+			at += Vector3(rng.randfn(), 0.0, rng.randfn()) * 0.008 * float(k > 0)
+			var first := b.vertices.size()
+			Shapes.ball(b, at, Basis.from_scale(Vector3(0.0062, 0.0057, 0.0062)), Color(fruit, 0.6), 4, 6)
+			for v in range(first, b.vertices.size()):
+				b.uvs[v] = Vector2(-1.0, 0.0)
 	return b.commit(ArrayMesh.new())
 
 
@@ -680,7 +623,9 @@ func _fallen_wood(remains: Node3D, start: Vector2) -> void:
 			var at := home + way * 0.5 + Vector2(-way.y, way.x) * 0.25
 			var p := Vector3(at.x, _ground.height(at.x, at.y), at.y)
 			_glade(at, 0.5, 0.9)
-			_place(_mushrooms(), _material(-1, 0.0, 0.15), p, _rng.randf() * TAU, 0.8, 40.0)
+			var caps := _material(-1, 0.0, 0.15)
+			caps.shader = load("res://props/toadstool.gdshader")
+			_place(_mushrooms(), caps, p, _rng.randf() * TAU, 0.8, 40.0)
 			edibles.append([p, 2])
 
 

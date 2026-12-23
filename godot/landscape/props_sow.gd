@@ -4,6 +4,7 @@ extends Node3D
 ## Décor seulement. `--props=0` : rien, pour comparer.
 ## Page : `docs/systemes/petits-objets-du-monde.md`.
 
+const Lichen := preload("res://props/lichen_buisson.gd")
 const Ground := preload("ground.gd")
 const Place := preload("place.gd")
 const Forms := preload("litter_forms.gd")
@@ -152,6 +153,9 @@ func _skin(title: String) -> Material:
 			out = _under._textured(-1, 1, 0.12)
 		"moss":
 			out = _under._textured(-1, 4, 0.2)
+		"lichen":
+			out = _under._material(-1, 0.0, 0.12)
+			Lichen.dress(out)
 		"cut":
 			out = _under._material(-1, 0.0, 0.1)
 			out.set_shader_parameter("wood_grain", true)

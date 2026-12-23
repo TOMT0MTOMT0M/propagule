@@ -12,7 +12,7 @@ static func build(rng_seed: int) -> Node3D
 - Tout vient de la graine : même graine, même objet. Pas de hasard système, pas d'horloge.
 - Unités : mètres, taille réelle. L'objet repose sur le sol en `y = 0`, centré en `x`, `z`.
 - Faces avant dans le sens horaire (convention de Godot). Normales générées.
-- Couleurs par sommet (`vertex_color_use_as_albedo` et `vertex_color_is_srgb`) ou `albedo_color` ; pas de texture externe, pas de fichier ajouté.
+- Couleurs par sommet (`vertex_color_use_as_albedo` et `vertex_color_is_srgb`) ou `albedo_color` ; pas de texture externe, pas de fichier ajouté. Exception admise : une texture **calculée par un script du dépôt** (`props/tools/`), rangée dans `props/textures/` (ignoré par l'import de Godot, donc lue en octets), quand la couleur par sommet ne suffit pas (`lichen_buisson`).
 - Budget : 3 000 triangles au plus par objet.
 - Rien de repris d'un autre jeu, aucune marque, aucun texte.
 
@@ -35,7 +35,9 @@ Ajouter un objet :
 3. son nombre de groupes dans chaque lieu de `SITES` où il a un sens, et sa place dans une scène de `SCENES` s'il y ajoute quelque chose ;
 4. `res://props/_sow_proof.gd` sur ces lieux (`SOW: PASS`), puis un gros plan (`--shots=<dossier> --only=<nom>`).
 
-Les matériaux du modèle ne servent qu'à l'aperçu : la conversion ne garde que les triangles et les couleurs. Un objet qui compte sur la transparence deviendra opaque.
+Les matériaux du modèle ne servent qu'à l'aperçu : la conversion ne garde que les triangles et les couleurs. Un objet qui compte sur la transparence deviendra opaque, sauf avec la matière `lichen`, qui garde les UV et la découpe.
+
+`plant_berry.gd` et `toadstools.gd` ne suivent pas ce contrat : ce sont les plantes à manger du sous-bois, construites par `landscape/undergrowth.gd` (page `docs/monde/sol-de-pres.md`).
 
 ## État au 23 décembre (vingt-sept objets gardés, un à refaire)
 

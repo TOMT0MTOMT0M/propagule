@@ -39,13 +39,13 @@ const THINGS := {
 	"lichen_buisson":
 	{
 		"niche": "rock",
-		"skin": "plain",
-		"size": Vector2(1.1, 2.0),
+		"skin": "lichen",
+		"size": Vector2(0.8, 1.8),
 		"sink": 0.10,
 		"glade": 0.75,
-		"many": Vector2i(2, 5),
-		"spread": 0.35,
-		"tone": Vector3(0.72, 0.72, 0.70),
+		"many": Vector2i(3, 6),
+		"spread": 0.22,
+		"tone": Vector3(0.98, 0.98, 0.95),
 		"gloss": 0.0,
 	},
 	"galets_stries":

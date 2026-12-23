@@ -8,6 +8,21 @@ Ligne de goût (Tom a jugé la première version « slop ») : sobre, peu de cou
 
 Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages du système : [docs/son](../son/README.md).
 
+## Végétation et petits objets (23/12/2026, session « Polish textures »)
+
+Périmètre prêté par le producteur : `godot/props/`, `undergrowth.gd`, `cover.gd`, `props_sow.gd`, shaders d'herbe et de feuillage. Pas de son.
+
+### Fait
+- Lichens, arbrisseau à baies et champignons refaits d'après photos (notes du `juge` : 8, 7,5 et 6,5 sur 10, tous gardés). Images : `out/essaim/dir-son/lot1/`.
+- Page [vegetation-du-monde-ouvert.md](../monde/vegetation-du-monde-ouvert.md) (`6c02e5a`) : écrite, rien de codé.
+
+### Non fini
+- **Plante à tubercule** : première version refusée (motte luisante, tiges nues) ; une seconde est à l'essai dans `out/essaim/dir-son/tubercule/`, pas livrée.
+- **Terne de l'herbe, de la mousse et des feuilles** : pas commencé. Les textures de feuilles ont déjà des verts francs ; piste non vérifiée : l'éclairage (`leaf_light.gdshaderinc`) et les réglages sombres de `silent_ring` dans `place.gd`.
+- **Variété** : pas commencé. Une seule écorce (`mat_7`) pour tous les arbres ; ni teinte par plant, ni bois mort ou litière propres à chaque lieu.
+- Défauts laissés par le `juge` : baies à facettes et tiges parallèles au pied ; lobes du lichen plats, sans bouts rosés, trou dans la neige ; amas bruns à points rouges de `meltwater_pool` pris pour des cailloux.
+- Jamais mesuré : coût en images par seconde (budget 0,3 ms). Pas vérifié : pluie, neige et givre sur les nouvelles plantes, tenue de loin.
+
 ## Reprise à neuf (23/12/2026, matin)
 
 **Aucun son n'a jamais été écouté.** Rien de nouveau à composer tant que Tom n'a pas écouté.

@@ -30,7 +30,7 @@ Deux couches. D'abord de **petites scènes composées**, lisibles à hauteur de 
 - Tout vient de la graine du lieu, par un générateur à part : le reste du décor ne bouge pas. Seule l'herbe s'écarte autour des objets posés (carte des clairières).
 - Pose sur le triangle de terrain dessiné, penché comme lui, descendu jusqu'à ce que tous ses points d'appui touchent, puis enfoncé d'une part de sa hauteur. Pente trop forte, sol trop bossu, eau, place prise : on essaie ailleurs, sept fois au plus.
 - Rien à moins de 1,7 m du départ. Le gîte, posé après, efface ce qui le gêne par `remains.clear` (l'objet part avec son solide). Aucun solide qui arrête dans la bande où `den.gd` cherche sa place, pour ne pas la déplacer.
-- Matières du paysage : `prop.gdshader` (couleur du sommet, grain, mousse, pierre) ou `solid.gdshader` (écorce, terre, béton). Mouillé, neige, givre et terre au pied viennent avec. Aucun shader ajouté.
+- Matières du paysage : `prop.gdshader` (couleur du sommet, grain, mousse, pierre) ou `solid.gdshader` (écorce, terre, béton). Mouillé, neige, givre et terre au pied viennent avec. Une exception, `lichen` : `lichen.gdshader`, avec une texture et une découpe calculées (`props/tools/lichen_textures.py`) ; c'est la seule matière dont la conversion garde les UV du modèle.
 - L'acier exposé a disparu à la date du jeu : les barres de `beton_arme` sont retirées à la conversion. `tole_rouillee` n'est semée qu'à `iridescent_slick`, où des ferrailles existent déjà.
 - Portée d'affichage : 150 fois la largeur, de 9 à 110 m. Ombre coupée sous 12 cm de haut. Les objets de moins de 40 cm s'éteignent avec la litière quand la créature devient géante.
 
@@ -60,6 +60,7 @@ Nombre et triangles par objet, durées, puis eau, gîte, entrée, départ et jou
 
 ## Limites
 
+- `lichen_buisson` (refait le 23/12) : le juge lui donne 8/10 ; lobes encore un peu plats, bouts rosés du vrai lichen absents, neige creusée au pied. Coût en images par seconde jamais mesuré.
 - Dans le pré haut, ce qui fait moins de 30 cm ne se voit que de près ou dans une clairière : le gain se lit surtout sur la grève, au pied des arbres et près des ruines.
 - Tailles : plumes, coquilles et lichens sont agrandis jusqu'à deux ou trois fois le modèle (grands animaux, grandes espèces) ; à leur taille d'origine, l'herbe et le relief du sol les cachent.
 - Retirés du semis, le modèle reste dans `props/` (les sept premières lignes sur avis du juge, les autres à nos propres images) :

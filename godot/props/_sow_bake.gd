@@ -8,7 +8,7 @@ const BakeCache := preload("res://landscape/bake_cache.gd")
 const Table := preload("_sow_table.gd")
 
 ## À augmenter quand la conversion d'un maillage change (cache disque).
-const CONVERSION := 9
+const CONVERSION := 10
 const VARIANTS := 2
 const THREADS := 4
 
@@ -165,7 +165,9 @@ static func suited(raw: Array, thing: Dictionary) -> Array:
 				if skin == "brick":
 					dye = _mossed(dye, at, (frame.basis * normals[v]).normalized().y)
 				tool.set_color(dye)
-				tool.set_uv(_service_uv(skin, at, box))
+				# Le lichen garde les UV du modèle : `lichen.gdshader` y lit sa texture et sa découpe.
+				var keep: bool = skin == "lichen"
+				tool.set_uv(from[Mesh.ARRAY_TEX_UV][v] if keep else _service_uv(skin, at, box))
 				tool.set_normal((frame.basis * normals[v]).normalized())
 				tool.add_vertex(at)
 	var surfaces := []
