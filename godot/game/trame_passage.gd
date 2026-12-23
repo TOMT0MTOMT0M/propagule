@@ -66,6 +66,7 @@ func foresee(life: Dictionary, site: String) -> void:
 	var stage := Stage.new()
 	var coat: Dictionary = stage.coat_of(life["cell"])
 	stage.camera.free()
+	stage.shadow.free()
 	stage.free()
 	_ahead = Creature.new()
 	_ahead_recipe = made["recipe"]
