@@ -8,6 +8,8 @@ const CASE := 8.0
 const DENSE := 0.72
 
 var _cases := {}
+## Obstacles du décor rangés dans les cases à `settle`, pour retirer ensuite ceux qu'on a dégagés.
+var _filed: Array[Vector3] = []
 var _trees := PackedVector2Array()
 var _surface: StaticBody3D
 ## Masses qu'un corps en vol heurte : {at, wide, tall} (ellipsoïde), rangées par case.
@@ -38,6 +40,7 @@ func settle(leg: float, length: float) -> void:
 	_add_surface()
 	for block: Vector3 in _remains.blockers:
 		_file(block)
+	_filed = _remains.blockers.duplicate()
 	_file_crowns()
 	for lod: Dictionary in _cover._lods:
 		if lod.near > 10.0:
@@ -129,6 +132,24 @@ func clear_brush(at: Vector2, reach: float) -> void:
 			for bush: Node3D in lod[list]:
 				if Vector2(bush.position.x, bush.position.z).distance_to(at) < reach:
 					bush.scale = Vector3.ONE * 0.001
+
+
+## À appeler quand le décor a été dégagé après `settle` (pierres retirées pour le gîte) : leurs
+## cercles d'arrêt quittent les cases, sinon il reste des murs invisibles.
+func drop_cleared() -> void:
+	var kept := {}
+	for block: Vector3 in _remains.blockers:
+		kept[block] = true
+	for block: Vector3 in _filed:
+		if kept.has(block):
+			continue
+		var reach := Vector2.ONE * (block.z + 1.0)
+		var low := _case_of(Vector2(block.x, block.y) - reach)
+		var high := _case_of(Vector2(block.x, block.y) + reach)
+		for x in range(low.x, high.x + 1):
+			for y in range(low.y, high.y + 1):
+				(_cases.get(Vector2i(x, y), []) as Array).erase(block)
+	_filed = _remains.blockers.duplicate()
 
 
 func add_block(at: Vector2, radius: float) -> void:

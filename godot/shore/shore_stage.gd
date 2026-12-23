@@ -325,6 +325,8 @@ func _step_den() -> void:
 	den.settle(land)
 	await get_tree().process_frame
 	den.furnish(land)
+	# Les pierres retirées pour le gîte ne doivent plus arrêter personne.
+	land.drop_cleared()
 
 
 func _step_sky() -> void:
@@ -835,6 +837,11 @@ func _senses() -> Dictionary:
 	var leapt := up and not _was_up
 	_was_up = up
 	var fall: float = player.body.take_fall()
+	# Garde-fou (retour de Tom, 22/12) : une chute comptée alors que le corps est passé sous le
+	# relief est un défaut du sol, pas un saut. Elle ne blesse pas.
+	if fall > 0.0 and able.height < land.ground.height(able.position.x, able.position.y) - 0.3:
+		print("SHORE: fall under the relief ignored (%.1f)" % fall)
+		fall = 0.0
 	var sky: RefCounted = land.weather.sky.director.state
 	return {
 		# L'eau amortit ; la terre, non.
