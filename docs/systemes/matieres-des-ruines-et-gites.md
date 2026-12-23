@@ -29,7 +29,7 @@ Béton, brique, mortier, tôle et fer rouillés du paysage. Décor seulement : a
 
 - Image : `bash scripts/vue.sh ruine <sortie.png> --site=low_streets` (autres lieux à ruines : `iridescent_slick`, `silent_ring`).
 - Avant et après : `bash scripts/planche-textures.sh <dossier> --seul=low_streets --vues=ruine --avant=<dossier>`.
-- Coût : `bash scripts/paire-shader.sh`. Béton contre l'ancien `solid.gdshader`, « élevé », vue `ruine` de `low_streets`, 23/12/2026 : **+0,23 ms** (de +0,16 à +0,30). Terre du gîte contre `solid.gdshader` (réglages par défaut), vue `gite` : −0,64 ms (de −0,66 à −0,61). Rouille : voir le tableau de `dir-technique`.
+- Coût : `bash scripts/paire-shader.sh`. Béton contre l'ancien `solid.gdshader`, « élevé », vue `ruine` de `low_streets`, 23/12/2026 : **+0,23 ms** (de +0,16 à +0,30). Terre du gîte contre `solid.gdshader` (réglages par défaut), vue `gite` : −0,64 ms (de −0,66 à −0,61). Rouille contre `solid.gdshader` (réglages par défaut), dans la citerne de `iridescent_slick` : −0,34 ms (de −0,39 à −0,30).
 
 ## Limites
 
