@@ -167,3 +167,9 @@ Les lignes 66 et 70 sont des demandes de Tom ; les autres sont les choix faits p
 | # | Question | Décision | Statut |
 |---|---|---|---|
 | 91 | Comment le décor arrête-t-il, ou non, une créature ? | Une seule règle procédurale, sans liste d'objets : chaque solide a une emprise ovale et une hauteur ; selon le rapport entre cette hauteur et la hauteur de hanche, il est ignoré (< 0,15), enjambé (< 0,6), monté (< 1,5, dessus assez plat) ou il arrête et l'on glisse le long (au-delà). Saut et capacités (grimpe, vol, nage) déplacent les seuils ; la faune suit la même règle. Détail : `docs/systemes/collisions-du-decor.md` | provisoire, à valider par Tom |
+
+## Rive vivante (23/12/2026, direction jeu)
+
+| # | Question | Décision | Statut |
+|---|---|---|---|
+| 92 | Comment répondre à « monde trop vide, peu de choses à faire » sur la rive ? | En deux tranches. D'abord sans règle Rust ni DLL : petites bêtes qui fuient au rayon de bruit du joueur (les allures se voient), tubercules à creuser, carcasse visible chaque jour avec ses charognards, nids, troupeau visible, ciel et eau habités. Ce décor n'est jamais une règle et ne crée aucun corps à squelette. Ensuite des règles, par une spec : proies à chasser, happer en vol, découvertes, rivaux, congénère. Plan : [rive-monde-vivant](../systemes/rive-monde-vivant.md). | provisoire, à valider par Tom |
