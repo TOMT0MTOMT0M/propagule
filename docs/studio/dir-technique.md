@@ -7,10 +7,13 @@ Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](sess
 **Fait et prouvé**
 - `out/jouable` : voir la dernière ligne « FROZEN » de `out/studio/rondes.log` (elle dit aussi quelle DLL est posée).
 
-**Fait, à prouver par la prochaine ronde**
+**Fait et prouvé par la ronde `6db786e` (4 h 52)**
 - Pont : `TrameSim.choices` et `choice_bytes` portent `size`, `legs`, `brawn`, `flesh`, `leather` (`30fa712`).
-- Cache du chargement de la rive (`43564aa`) ; chauffe `add_tree` et sonde des pics (`c171f9b`, `c65cf04`).
+- Cache du chargement de la rive (`43564aa`).
 - `verify.sh` allégé (`924a664`) ; jeton des fenêtres réparé (`6db786e`).
+
+**Fait, à prouver par la prochaine ronde**
+- Chauffe `add_tree` et sonde des pics (`c171f9b`, `c65cf04`) ; jeu sans affichage joué pendant les tests Rust (`fa45e2d`).
 
 **Non branché**
 - Les cinq clés du squelette : l'éditeur ne les lit pas encore, `price` et `upkeep` n'en tiennent pas compte (`dir-jeu`).
@@ -20,7 +23,7 @@ Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](sess
 1. Ronde en boucle sur HEAD, toute la session.
 2. Quand les chauffes sont branchées : refaire le relevé des pics (`--perf=`), même étape, cache neuf.
 3. Au premier point d'étape, machine au calme : `PERF_CALM=1 bash scripts/perf-bench.sh <nom>` contre 14,63 ms (« moyen ») et 19,65 ms (« élevé ») ; tableau avant/après dans [perf.md](perf.md) et `docs/ETAT.md`. En profiter pour les gains seuls : GI en demi-résolution, animation selon la distance, interface.
-4. Nom du nœud orphelin à la fermeture.
+4. Les 20 autres objets non libérés après un parcours complet (le `Node2D` est nommé et confié à `dir-jeu`).
 
 **Non prouvé, à garder en tête**
 - Le garde-fou de rive contre le lot fautif `503acc6` ; la lecture de chaque clé du profil « preuve » par le paysage.
