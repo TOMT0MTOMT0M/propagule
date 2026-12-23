@@ -19,8 +19,45 @@ mkdir -p out
 # grand), sauvegarde et réglages à part (ni la partie ni le plein écran « ultra » de Tom).
 SIZE="${SHORE_CHECK_SIZE:-480x270}"
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
-mkdir -p "$MAIN/out/studio/tour-appdata"
-APPDATA="$(cd "$MAIN/out/studio/tour-appdata" && pwd -W 2>/dev/null || pwd)"
+# Profil « preuve » (barreau 3) : TOUS les systèmes actifs (ombres, herbe et ses ombres, lumière
+# rebondie, brume, reflets, flou, relief du sol : leurs chemins de code et leurs shaders
+# tournent), quantités au plus bas que les réglages admettent. Jamais pour juger une image ni
+# pour mesurer. Il vit dans un dossier de réglages à part, réécrit à chaque contrôle ;
+# SHORE_CHECK_PROFILE=jeu pour les réglages par défaut du jeu.
+if [ "${SHORE_CHECK_PROFILE:-preuve}" = preuve ]; then
+  OWN="$MAIN/out/studio/preuve-appdata"
+  mkdir -p "$OWN/Godot/app_userdata/PROPAGULE"
+  cat > "$OWN/Godot/app_userdata/PROPAGULE/settings.cfg" <<'CFG'
+[video]
+
+preset="eleve"
+scale=0.59
+fullscreen=false
+vsync=false
+shadow=2048
+reach=80.0
+contact=true
+ssao=true
+sdfgi=true
+ssil=true
+fog=true
+density=0.25
+spread=0.5
+blades=true
+hex_tiling=true
+ground_relief=true
+rays=14
+sky_reflection=true
+dof=true
+tint=true
+vignette=true
+grain=true
+CFG
+else
+  OWN="$MAIN/out/studio/tour-appdata"
+  mkdir -p "$OWN"
+fi
+APPDATA="$(cd "$OWN" && pwd -W 2>/dev/null || pwd)"
 export APPDATA
 "$GODOT" --path godot --max-fps 60 --windowed --resolution "$SIZE" --position 0,0 -- \
   --start=creature --autoplay --haste >"$LOG" 2>&1 &
