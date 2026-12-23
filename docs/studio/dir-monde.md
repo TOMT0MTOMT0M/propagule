@@ -2,13 +2,15 @@
 
 Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, `godot/props/**`, rendu de la cellule. Charte : [README.md](README.md). Historique : [archives/dir-monde-2212.md](archives/dir-monde-2212.md).
 
-## Reprise à neuf (23/12, 4 h 30)
+## Reprise à neuf (23/12, 6 h)
 
 Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas effacer**).
 
 **Fait et prouvé** (`VERIFY: PASS` sur `e1124f4`) : `bad8e79` sol dessiné en dernier (prépasse de 5,89 à 4,45 ms en « élevé ») ; `e1124f4` litière hors de la passe de mouvement (0,5 à 0,7 ms, mesuré en « ultra » seulement).
 
-**Fait le 23/12 au matin** (barreaux 3 et 5, ronde à venir) : `66c5e0d` hexagones du sol, prépasse − 0,54 ms, cinq paires en « élevé » indiscernables (`hexagones/images/planche-*.png`), sans passage du `juge` puisque l'image ne change pas ; `e018438` matière `galets` sous le pas, branchée au son par `shore_stage.gd`, **pas écoutée en jeu** ; `1c0488a` solides du décor (décision 91), preuve de la classe et des lieux `low_streets` et `red_pit`, `shore-check` PASS (les dix lieux avant rebasage) ; `5268f90` erreur de `red_pit` corrigée ; chauffe du premier plouf (`warm_splash`) : 10 compilations au premier contact ramenées à 0.
+**Fait le 23/12 au matin** (barreaux 3 et 5 ; dans une ronde PASS jusqu'à `42718e6`, parcours complet compris) : `66c5e0d` hexagones du sol, prépasse − 0,54 ms, cinq paires en « élevé » indiscernables (`hexagones/images/planche-*.png`), sans passage du `juge` puisque l'image ne change pas ; `e018438` matière `galets` sous le pas, branchée au son par `shore_stage.gd`, **pas écoutée en jeu** ; `1c0488a` solides du décor (décision 91), preuve de la classe et des lieux `low_streets` et `red_pit`, `shore-check` PASS (les dix lieux avant rebasage) ; `5268f90` erreur de `red_pit` corrigée ; chauffe du premier plouf (`warm_splash`) : 10 compilations au premier contact ramenées à 0.
+
+**Effets d'objectif** (spec 016, décision 100, six commits, un par effet) : `juge` 8,5/10 à la seconde itération, `shore-check` PASS, zéro erreur en changeant de qualité, de taille de fenêtre et de caméra. Images : `objectif/lot2/iteration2/`, `objectif/lot2/planches/`. **Pas prouvé** : coût au calme (1,07 à 1,39 ms mesurés carte occupée, avant la seconde itération, budget 1,5), rendu en mouvement et mise au point qui glisse vers la chasseuse, « ultra », vol. Restes : la bête embusquée reste floue au-delà de 10 m (`_threat()` ne suit que `hunter`) ; antenne molle, demandée à `dir-creatures`.
 
 **Fait, non prouvé** : `6a3c5cd` teintes du sol cuites, **gain non mesuré** ; à retirer s'il ne gagne rien.
 
@@ -18,11 +20,11 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 
 | Lot | Agent | Dossier |
 |---|---|---|
-| 4. Semer les petits objets de `godot/props/` | `godot-dev` | `out/essaim/dir-monde/props/` (arbre : `obstacles/tree`) |
-| 3. Effets d'objectif : seconde itération : note du `juge` 7,5/10, flou de course à calmer, erreurs au changement de qualité à corriger (spec 016) | `render-dev` | `out/essaim/dir-monde/objectif/lot2/` |
+| 4. Semer les petits objets de `godot/props/`, seconde itération : première visite trop longue (+ 5,1 s), effet trop discret, `bois_flotte` et `os_blanchis` retirés | `godot-dev` | `out/essaim/dir-monde/props/` (arbre : `obstacles/tree`) |
+| 5. Pluie sous le toit du gîte, `Shelter.build` étalé | `godot-dev` (Sonnet) | `out/essaim/dir-monde/gite/` (arbre : `hexagones/tree`) |
 
 **Reste à faire, dans l'ordre**
-5. Pluie sous le toit du gîte ; vent de l'herbe lointaine (`herbe/B-vent-wx-time.patch`, à brancher dans `cover.gd`, qui est maintenant ici ; mode d'emploi dans l'archive, chercher `wx_time`) ; `Shelter.build` étalé ; nuit lisible.
+5. Vent de l'herbe lointaine (`herbe/B-vent-wx-time.patch`, à brancher dans `cover.gd`, qui est maintenant ici ; mode d'emploi dans l'archive, chercher `wx_time`) ; nuit lisible.
 6. Le reste : `reste-a-faire.md`, section `dir-monde`.
 
 ## Demandes reçues, ouvertes
