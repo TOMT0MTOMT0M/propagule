@@ -1,7 +1,8 @@
 extends CanvasLayer
 ## L'Étiage et la première inspiration (décision 52) : la flaque se retire, on gagne la berge,
-## puis on tient pour gonfler et l'on relâche dans la lumière. Un échec ne coûte rien : on
+## puis on tient pour inspirer et l'on relâche dans la lumière. Un échec ne coûte rien : on
 ## recommence, et la fenêtre s'élargit. Moment de mise en scène : aucune règle de la partie.
+## La créature reste un mystère : une petite ombre sous la surface, que son sillage trahit.
 
 signal done
 signal shot_wanted(title: String, wait: float)
@@ -10,10 +11,8 @@ signal spoke(words: String, danger: bool)
 enum Step { SWIM, BREATH, BORN }
 
 const SHADER := preload("res://game/ebb.gdshader")
-const FILM := preload("res://game/ebb_film.gdshader")
 const GRID := Vector2i(480, 270)
 const EbbSound := preload("res://game/ebb_sound.gd")
-const LivingCell := preload("res://editor/living_cell.gd")
 const Bindings := preload("res://ui/bindings.gd")
 const Keycap := preload("res://ui/keycap.gd")
 const Settings := preload("res://ui/settings.gd")
@@ -34,6 +33,13 @@ const DANGER := Membrane.DANGER
 const PALE := Membrane.PALE
 ## Cailloux à contourner : centre et rayon.
 const ROCKS := [[Vector2(830, 370), 80.0], [Vector2(1100, 730), 100.0], [Vector2(1310, 390), 62.0]]
+## Sillage : mêmes tailles de tableaux que dans `ebb.gdshader`.
+const TRAIL := 24
+const RINGS := 8
+const TRAIL_STEP := 0.07
+## Écartement des bras du V, en part de la vitesse (angle d'environ 19 degrés).
+const SPREAD := 0.34
+const RING_LIFE := 2.2
 
 ## La cuvette ne change jamais : calculée une fois, gardée d'une ouverture à l'autre.
 static var _heights := PackedFloat32Array()
@@ -46,14 +52,9 @@ var breath_elsewhere := false
 var _skin := ShaderMaterial.new()
 ## Hauteur du relief, une case pour 4 pixels : le shader et le jeu lisent la même.
 var _ground := PackedFloat32Array()
-var _film := ColorRect.new()
-var _film_skin := ShaderMaterial.new()
-var _torn := 0.0
 var _veil := TextureRect.new()
 var _words := Label.new()
 var _frame := Control.new()
-var _cell: LivingCell
-var _halo := Sprite2D.new()
 var _marks := Node2D.new()
 var _caption := Caption.new()
 var _title := Label.new()
@@ -67,6 +68,17 @@ var _drain := 0.0
 var _dry := 0.0
 var _at := START
 var _way := Vector2.ZERO
+## Points passés, du plus récent au plus ancien, et cercles qui s'élargissent.
+var _trail: Array[Dictionary] = []
+var _rings: Array[Dictionary] = []
+var _was := START
+var _pace := Vector2.ZERO
+var _heading := Vector2.RIGHT
+var _trail_wait := 0.0
+var _ring_wait := 0.0
+var _swell := 0.0
+## Temps passé depuis l'arrivée à la berge ; négatif tant qu'on nage.
+var _landed := -1.0
 var _charge := -1.0
 var _held := false
 ## Il faut relâcher avant de recommencer à tirer.
@@ -78,7 +90,7 @@ var _pause := 0.0
 var _droplets: Array[Dictionary] = []
 
 
-func _init(world: Node, recipe: PackedByteArray, autoplay: bool) -> void:
+func _init(_world: Node, _recipe: PackedByteArray, autoplay: bool) -> void:
 	# Au-dessus de l'interface : le voile de la fin couvre la construction de la rive.
 	layer = 90
 	_auto = autoplay
@@ -94,18 +106,6 @@ func _init(world: Node, recipe: PackedByteArray, autoplay: bool) -> void:
 	_frame.add_child(water)
 	_marks.draw.connect(_draw_marks)
 	_frame.add_child(_marks)
-	_halo.texture = _glow()
-	_halo.material = CanvasItemMaterial.new()
-	_halo.material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-	_frame.add_child(_halo)
-	_cell = LivingCell.new(world)
-	_cell.radius = 104.0
-	_frame.add_child(_cell)
-	_cell.show_recipe(recipe)
-	_film_skin.shader = FILM
-	_film.material = _film_skin
-	_film.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_frame.add_child(_film)
 	# Le verre lit l'écran tel qu'il est sous lui : l'eau, et non une copie plus ancienne.
 	var copy := BackBufferCopy.new()
 	copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
@@ -194,22 +194,6 @@ static func _dig() -> void:
 	_relief = image
 
 
-static func _glow() -> GradientTexture2D:
-	var ramp := Gradient.new()
-	ramp.offsets = PackedFloat32Array([0.0, 0.45, 1.0])
-	ramp.colors = PackedColorArray(
-		[Color(0.42, 0.40, 0.24), Color(0.20, 0.22, 0.12), Color(0, 0, 0)]
-	)
-	var made := GradientTexture2D.new()
-	made.gradient = ramp
-	made.fill = GradientTexture2D.FILL_RADIAL
-	made.fill_from = Vector2(0.5, 0.5)
-	made.fill_to = Vector2(1.0, 0.5)
-	made.width = 256
-	made.height = 256
-	return made
-
-
 ## Le matin : une source chaude à droite, qui se fond vers un vert d'eau.
 static func _morning() -> GradientTexture2D:
 	var ramp := Gradient.new()
@@ -280,39 +264,108 @@ func _process(delta: float) -> void:
 	_pause -= delta
 	match _step:
 		Step.SWIM:
-			_swim(delta)
+			if _landed < 0.0:
+				_swim(delta)
 		Step.BREATH:
 			_breathe(delta)
 		Step.BORN:
 			_live(delta)
+	if _landed >= 0.0:
+		_landed += delta
+	_ripple(delta)
 	_skin.set_shader_parameter("level", _level(_drain))
 	_skin.set_shader_parameter("clock", _clock)
-	_dress_cell()
 	_marks.queue_redraw()
 
 
-## La cellule se déforme : étirée dans sa course, ronde et tremblante quand elle gonfle.
-func _dress_cell() -> void:
-	_cell.position = _at
-	_halo.position = _at
-	_halo.scale = Vector2.ONE * _cell.radius / 36.0
-	var swell := maxf(_charge, 0.0) if _step == Step.BREATH else 0.0
-	var speed := clampf(_way.length() / SPEED, 0.0, 1.0)
-	var shake := 0.025 * swell * sin(_clock * 38.0) if not Settings.value("calm_shake") else 0.0
-	var pulse := 0.0
-	if _step == Step.BORN:
-		# Le premier souffle : la poitrine qu'elle n'a pas encore retombe et remonte.
-		pulse = 0.07 * sin(_born_time * 4.2) * exp(-_born_time * 0.5)
-		_torn = minf(_born_time / 0.7, 1.0)
-	_cell.stretch = Vector2(1.0 + 0.12 * speed + shake + pulse, 1.0 - 0.07 * speed - shake + pulse)
-	var side := _cell.radius * 3.7
-	_film.size = Vector2(side, side)
-	_film.position = _at - _film.size * 0.5
-	var shallow := 0.35 + 0.65 * smoothstep(0.55, 0.9, _drain)
-	_film_skin.set_shader_parameter("swell", swell)
-	_film_skin.set_shader_parameter("torn", _torn)
-	_film_skin.set_shader_parameter("clock", _clock)
-	_film_skin.set_shader_parameter("wet", shallow if _step == Step.SWIM else 1.0)
+## Ce que l'eau raconte : l'ombre sous la surface, les bras du sillage et les cercles.
+func _ripple(delta: float) -> void:
+	var speed_now := (_at - _was) / maxf(delta, 0.001)
+	_was = _at
+	var speed := speed_now.length()
+	if speed > 20.0:
+		_heading = _heading.slerp(speed_now / speed, 1.0 - exp(-10.0 * delta))
+	var quench := 1.0 - clampf(_landed / 0.6, 0.0, 1.0) if _landed >= 0.0 else 1.0
+	var head := {
+		"at": _at,
+		"side": _heading.orthogonal() * speed * SPREAD,
+		"born": _clock,
+		"force": sqrt(clampf(speed / SPEED, 0.0, 1.0)),
+	}
+	_trail_wait -= delta
+	if _trail_wait <= 0.0:
+		_trail_wait = TRAIL_STEP
+		_trail.push_front(head)
+		if _trail.size() >= TRAIL:
+			_trail.resize(TRAIL - 1)
+
+	# Un cercle quand l'allure change, un frémissement quand elle s'arrête.
+	_ring_wait -= delta
+	var breathing := _step == Step.BREATH
+	var gone := breath_elsewhere and _landed > 0.8
+	if _ring_wait <= 0.0 and not gone:
+		if (speed_now - _pace).length() > 140.0:
+			_ring(_at, 0.8)
+			_ring_wait = 0.35
+			_pace = speed_now
+		elif speed < 40.0:
+			var swell := maxf(_charge, 0.0) if breathing else 0.0
+			_ring(_at, 0.55 + 0.4 * swell)
+			_ring_wait = 0.8 - 0.45 * swell
+	_pace = _pace.lerp(speed_now, 1.0 - exp(-3.0 * delta))
+	while not _rings.is_empty() and _clock - _rings.back()["born"] > RING_LIFE:
+		_rings.pop_back()
+
+	var points := PackedVector4Array()
+	var lives := PackedVector2Array()
+	var low := _at
+	var high := _at
+	var samples: Array[Dictionary] = [head]
+	samples.append_array(_trail)
+	for sample in samples:
+		var at: Vector2 = sample["at"]
+		var side: Vector2 = sample["side"]
+		var age: float = _clock - sample["born"]
+		points.append(Vector4(at.x, at.y, side.x, side.y))
+		lives.append(Vector2(age, sample["force"] * quench))
+		var reach := Vector2.ONE * (side.length() * age + 40.0)
+		low = low.min(at - reach)
+		high = high.max(at + reach)
+		if points.size() == TRAIL:
+			break
+	var count := points.size()
+	points.resize(TRAIL)
+	lives.resize(TRAIL)
+	var circles := PackedVector4Array()
+	for ring in _rings:
+		var at: Vector2 = ring["at"]
+		circles.append(Vector4(at.x, at.y, _clock - ring["born"], ring["force"]))
+	circles.resize(RINGS)
+
+	_swell = move_toward(_swell, maxf(_charge, 0.0) if breathing else 0.0, delta * 2.5)
+	var quiver := 0.0
+	if breathing and not Settings.value("calm_shake"):
+		quiver = 1.6 * _swell * sin(_clock * 38.0)
+	# Là où l'on n'inspire pas ici, l'ombre quitte l'eau : il ne reste que la trace mouillée.
+	var presence := 1.0
+	if breath_elsewhere and _landed >= 0.0:
+		presence = 1.0 - smoothstep(0.0, 0.8, _landed)
+	var damp := smoothstep(0.0, 0.6, _landed) if _landed >= 0.0 else 0.0
+	_skin.set_shader_parameter("trail", points)
+	_skin.set_shader_parameter("trail_life", lives)
+	_skin.set_shader_parameter("trail_count", count)
+	_skin.set_shader_parameter("wake_box", Vector4(low.x, low.y, high.x, high.y))
+	_skin.set_shader_parameter("rings", circles)
+	_skin.set_shader_parameter("body", Vector4(_at.x + quiver, _at.y, _heading.x, _heading.y))
+	_skin.set_shader_parameter("presence", presence)
+	_skin.set_shader_parameter("shore", Vector3(_at.x, _at.y, damp))
+	_skin.set_shader_parameter("swell", _swell)
+
+
+func _ring(at: Vector2, force: float) -> void:
+	_rings.push_front({"at": at, "born": _clock, "force": force})
+	if _rings.size() > RINGS:
+		_rings.resize(RINGS)
 
 
 func _begin_swim(title: String, hint: String) -> void:
@@ -321,8 +374,12 @@ func _begin_swim(title: String, hint: String) -> void:
 	_drain = 0.0
 	_dry = 0.0
 	_way = Vector2.ZERO
-	_torn = 0.0
-	_cell.radius = 104.0
+	_landed = -1.0
+	_was = _at
+	_pace = Vector2.ZERO
+	_heading = Vector2.RIGHT
+	_trail.clear()
+	_rings.clear()
 	_say(title, hint)
 	_show_caps([])
 
@@ -345,7 +402,6 @@ func _swim(delta: float) -> void:
 			_at = rock[0] + gap.normalized() * room
 	var high := lerpf(560.0, 250.0, _drain)
 	_at = _at.clamp(Vector2(70.0, 540.0 - high), Vector2(BANK - 30.0, 540.0 + high))
-	_cell.effort = 0.25 + 0.7 * wish.length()
 	_dry = clampf(_dry + (-delta if wet else delta) / DRY_SECONDS, 0.0, 1.0)
 	_sound.strain = maxf(_drain * 0.7, _dry)
 	if _clock > 4.0:
@@ -358,8 +414,10 @@ func _swim(delta: float) -> void:
 		spoke.emit("L'eau remonte. Recommence.", false)
 		_begin_swim("L'eau revient", "Une autre lignée tente sa chance. Reste devant le retrait.")
 	elif _at.x > BANK - 90.0:
+		# Le sillage meurt au bord ; l'eau continue de vivre, sans plus de règle.
+		_landed = 0.0
+		_ring(_at, 1.0)
 		if breath_elsewhere:
-			set_process(false)
 			_sound.stop_all()
 			done.emit()
 		else:
@@ -384,7 +442,7 @@ func _begin_breath() -> void:
 	_pause = 0.6
 	_way = Vector2.ZERO
 	_sound.strain = 0.45
-	_say("Au bord de l'air", "Tiens pour gonfler. Relâche quand l'anneau touche la lumière.")
+	_say("Au bord de l'air", "Tiens pour inspirer. Relâche quand l'anneau touche la lumière.")
 	_show_caps(["burst"])
 
 
@@ -415,9 +473,6 @@ func _breathe(delta: float) -> void:
 			return
 		_choke("Trop tôt. L'air n'entre pas. Tiens plus longtemps.")
 	_sound.inhale(_charge)
-	var swell := maxf(_charge, 0.0)
-	_cell.radius = 104.0 * (1.0 + 0.42 * swell)
-	_cell.effort = 0.15 + 0.5 * swell
 
 
 func _choke(words: String) -> void:
@@ -435,6 +490,7 @@ func _be_born() -> void:
 	_step = Step.BORN
 	_born_time = 0.0
 	_sound.born()
+	_ring(_at, 1.0)
 	_say("Première inspiration", "L'air entre. Plus rien ne sera pareil.")
 	_show_caps([])
 	shot_wanted.emit("06c-rupture", 0.28)
@@ -459,8 +515,6 @@ func _live(delta: float) -> void:
 	_born_time += delta
 	var calm: bool = Settings.value("calm_flash")
 	_skin.set_shader_parameter("dawn", smoothstep(0.0, 2.2 if calm else 1.0, _born_time))
-	_cell.radius = 104.0 * (1.42 - 0.22 * smoothstep(0.3, 2.2, _born_time))
-	_cell.effort = 0.3
 	_at = _at.lerp(Vector2(BANK + 90.0, 540.0), 1.0 - exp(-0.8 * delta))
 	if _born_time > 4.2:
 		set_process(false)
@@ -490,30 +544,30 @@ func _show_caps(actions: Array) -> void:
 
 func _draw_marks() -> void:
 	if _step == Step.SWIM:
-		if _dry > 0.02:
+		if _dry > 0.02 and _landed < 0.0:
 			# Danger : le corps sèche.
-			_marks.draw_arc(_at, 126.0, -PI * 0.5, -PI * 0.5 + TAU * _dry, 64, DANGER, 9.0, true)
+			_marks.draw_arc(_at, 52.0, -PI * 0.5, -PI * 0.5 + TAU * _dry, 48, DANGER, 7.0, true)
 	elif _step == Step.BREATH:
-		var reach := 208.0
-		_marks.draw_arc(_at, reach, 0.0, TAU, 96, Color(0.02, 0.05, 0.05, 0.55), 20.0, true)
+		var reach := 132.0
+		_marks.draw_arc(_at, reach, 0.0, TAU, 96, Color(0.02, 0.05, 0.05, 0.55), 16.0, true)
 		var top := -PI * 0.5
 		_marks.draw_arc(
-			_at, reach, top + TAU * _window.x, top + TAU * _window.y, 64, GOLD, 20.0, true
+			_at, reach, top + TAU * _window.x, top + TAU * _window.y, 64, GOLD, 16.0, true
 		)
 		if _charge > 0.0:
 			var tip := top + TAU * _charge
-			_marks.draw_arc(_at, reach, top, tip, 96, PALE, 9.0, true)
-			_marks.draw_circle(_at + Vector2.from_angle(tip) * reach, 14.0, PALE, true, -1.0, true)
+			_marks.draw_arc(_at, reach, top, tip, 96, PALE, 8.0, true)
+			_marks.draw_circle(_at + Vector2.from_angle(tip) * reach, 11.0, PALE, true, -1.0, true)
 	else:
-		var rim := _cell.radius * 3.7 * 0.37
+		# Quelques gouttes, à l'échelle d'une si petite bête.
 		var spread := 1.0 - exp(-_born_time * 2.6)
 		var fade := clampf(1.0 - _born_time / 2.4, 0.0, 1.0)
 		for drop in _droplets:
 			var way: Vector2 = drop["way"]
-			var flown: float = rim + drop["speed"] * spread
-			var tail: float = drop["speed"] * 0.22 * exp(-_born_time * 2.6)
+			var flown: float = 8.0 + drop["speed"] * 0.35 * spread
+			var tail: float = drop["speed"] * 0.07 * exp(-_born_time * 2.6)
 			var at: Vector2 = _at + way * flown
-			var width: float = drop["size"] * fade
+			var width: float = drop["size"] * 0.3 * fade
 			if tail > 2.0:
 				var back := at - way * tail
 				_marks.draw_line(back, at, Color(0.85, 0.95, 0.90, 0.28 * fade), width * 0.55, true)
