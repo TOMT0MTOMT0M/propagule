@@ -1,5 +1,36 @@
 # Tableau de `dir-technique`
 
+## Reprise à neuf (23/12/2026, 3 h 05)
+
+**Fait et prouvé**
+- `out/jouable` figé sur `77e2deb` (2 h 42 : vérification et parcours complet PASS, 22 captures). `JOUER.cmd` le lance.
+- DLL du jeu : `414768f`, posée à 3 h 03, `VERIFY: PASS` ; contient `4c4f186` et `077582b` de `dir-creatures`. La DLL mise de côté à chaque PASS a fonctionné en vrai.
+- Cache du chargement : `d49d4e4` (arbre `out/essaim/dir-technique/cache`), `VERIFY: PASS`, cartes identiques à l'octet, environ 1 s de moins par entrée. **Pas intégré.**
+- Durées de la nuit : [echelle-de-preuve.md](../technique/echelle-de-preuve.md).
+
+**Non prouvé**
+- Le parcours de la ronde sur `414768f` était en cours à 3 h 05 : lire la dernière ligne de `out/studio/rondes.log`. Tant qu'elle n'est pas PASS, le correctif de l'aube `7dcb300` n'a pas de preuve jusqu'à l'aube.
+- Tout ce qui suit `414768f` ; le garde-fou de rive contre le lot fautif `503acc6` ; la lecture de chaque clé du profil « preuve » par le paysage.
+- Le gain total d'images par seconde de la nuit : aucune mesure finale au calme.
+
+**Reste à faire, dans l'ordre**
+1. Ronde finale demandée par le producteur, quand les quatre directions sont closes : `bash scripts/ronde.sh` sur HEAD. PASS : mettre le commit dans `docs/ETAT.md`. FAIL : nommer le commit fautif.
+2. Pont : exposer `TrameChoices.shape` (`bece3f5`), dernière ligne de [pont.md](pont.md), puis refaire la DLL.
+3. `git cherry-pick d49d4e4`, si `ground.gd`, `remains.gd` et `gpu_bake.gd` ne sont pas en cours de modification.
+4. Mesure au calme : `PERF_CALM=1 bash scripts/perf-bench.sh fin-nuit` sur le commit figé, contre 14,63 ms (« moyen ») et 19,65 ms (« élevé ») ; tableau avant/après dans `perf.md` et `docs/ETAT.md`.
+5. Chauffe des shaders : `7100a5a` (arbre `out/essaim/dir-technique/chauffe`), personne n'appelle encore `add_tree` ; lister les pics visibles, puis proposer les branchements à `dir-jeu`.
+
+## Leçons de la nuit
+
+1. Ne jamais modifier un script partagé sur place : écrire à côté, puis `mv -f`. Ma faute de 2 h 07 a bloqué tout le monde huit minutes.
+2. Un verrou porte le pid de son porteur ; un porteur mort se reprend tout seul.
+3. La preuve courte joue 20 s de rive, de jour : elle ne voit ni la nuit ni l'aube. Seule la ronde les prouve.
+4. La ronde de `77e2deb` a pris 32 min, dont environ la moitié d'attente : la file coûte autant que la preuve.
+5. Trois parcours en même temps dépassent le délai sans aucune erreur ; seul, un parcours prend 5 min.
+6. Script à changer d'abord : `net-test.sh` rejoue des tests que `verify.sh` vient de passer ; les retirer de la vérification.
+7. Le test de charge à 12 clients échoue à chaque fois sans bloquer : le sortir de `verify.sh` tant que le solo passe d'abord.
+8. N'écrire que des heures et des durées lues dans un journal.
+
 Tenu par la direction technique. Périmètre : `crates/godot_bridge/**`, `crates/protocol`, `server`, `transport`, `scripts/**`, `godot/project.godot`, `godot/bake/**`, `godot/addons/**`, `docs/optimisation/**`, `docs/adr/**`, plus la configuration de compilation (`Cargo.toml` racine, section `[profile]` seulement). Demandes de pont : [pont.md](pont.md).
 
 **État au 22/12/2026, après-midi :** feu vert reçu ; lots 0, 1 et 2 en cours (voir « Journal » en bas pour ce qui est fait et commité). Aucune mesure faite encore. Rendez-vous d'intégration : vers 19 h 30, pont release + `verify.sh` + parcours complet, résultat au producteur pour 19 h 45. Tout ce qui suit vient de la lecture de `docs/optimisation/` et du code ; les numéros de ligne sont à revérifier au moment d'agir (quatre agents de l'ancienne organisation écrivaient encore).

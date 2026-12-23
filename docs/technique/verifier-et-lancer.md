@@ -47,11 +47,11 @@ Il vérifie **ce qui est commité**. Un fichier à moitié écrit par quelqu'un 
 
 - Il travaille dans `out/verif/tree`, un second dossier de travail git, remis sur la révision à chaque passage. Ce dossier a sa compilation (`target/`) et sa copie du pont. La DLL du jeu n'est ni lue ni touchée : on peut garder des fenêtres Godot ouvertes.
 - Il y lance `scripts/verify.sh` (la version commitée).
-- Une seule vérification à la fois : le verrou est le dossier `out/verif/lock`. Les suivantes attendent, 40 minutes au plus. Si le script a été tué brutalement, le verrou reste : le supprimer (`rmdir out/verif/lock`) seulement si aucune vérification ne tourne.
+- Une seule vérification à la fois : le verrou est le dossier `out/verif/lock`. Les suivantes attendent, 40 minutes au plus. Si le script a été tué brutalement, le suivant voit que le porteur est mort (`out/verif/lock/pid`) et reprend le verrou : rien à supprimer à la main.
 - Pas de file inutile : un commit déjà passé, ou ancêtre d'un commit passé, rend `VERIFY: PASS` tout de suite (« couvert par le PASS du commit X »). Un commit déjà en échec rend son échec sans rejouer (`VERIFY_FORCE=1` pour rejouer). Pendant l'attente du verrou, le script sort dès qu'un autre passage a couvert le commit. Sans révision donnée, il vérifie le HEAD du moment où il obtient le verrou.
 - Journaux : `out/verif/log-<commit>.txt` pour chaque passage, `out/verif/pass-<commit>.txt` pour chaque réussite, `out/verif/last-pass` pour le dernier commit passé.
 - Après un `FAIL`, il affiche les premières erreurs et les commits entrés depuis le dernier `PASS` : prévenir la direction du commit fautif et `dir-technique`, ne pas relancer avant la correction. Cause la plus fréquente : un fichier dont dépend un fichier commité est resté non commité.
-- Premier passage : import complet du projet Godot (délai de 15 minutes), et tout se compile. Durée habituelle d'un passage : **à vérifier** (non relevée).
+- Premier passage : import complet du projet Godot (délai de 15 minutes), et tout se compile. Durée d'un passage, sans l'attente : **7 à 10 min** (cinq relevés dans la nuit du 22 au 23/12, machine partagée ; détail dans [echelle-de-preuve.md](echelle-de-preuve.md)).
 
 Il rend le commit vérifié, la ligne de `verify.sh`, puis `verify-commit: commit <sha>, code <n>`.
 
@@ -59,7 +59,7 @@ Depuis le 22/12/2026 au soir, `verify-commit.sh` ajoute après `verify.sh` un **
 
 ## `figer-jouable.sh` : la version jouable à part
 
-`bash scripts/figer-jouable.sh [révision, HEAD par défaut]` pose **le commit demandé** dans `out/jouable` avec la DLL de `out/verif/tree`. Il refuse (`JOUABLE: FAIL`) si ce commit n'est couvert par aucun `pass-*.txt`, ou si la DLL de `out/verif/tree` vient d'un commit dont le Rust diffère. Il ne fige jamais un autre commit que celui demandé (défaut corrigé le 22/12 : il prenait celui de `out/verif/tree`). `out/jouable/JOUABLE.txt` donne le commit, l'heure et le commit de la DLL.
+`bash scripts/figer-jouable.sh [révision, HEAD par défaut]` pose **le commit demandé** dans `out/jouable` avec la DLL de `out/verif/tree`. Il refuse les plages de `scripts/plages-interdites.txt`. Il refuse aussi (`JOUABLE: FAIL`) si ce commit n'est couvert par aucun `pass-*.txt`, ou si la DLL de `out/verif/tree` vient d'un commit dont le Rust diffère. Il ne fige jamais un autre commit que celui demandé (défaut corrigé le 22/12 : il prenait celui de `out/verif/tree`). `out/jouable/JOUABLE.txt` donne le commit, l'heure et le commit de la DLL.
 
 | Code | Sens |
 |---|---|
@@ -105,7 +105,7 @@ TOUR_TIMEOUT=1200 bash scripts/tour.sh
 
 Il lance le jeu avec fenêtre, `--max-fps 60`, `--autoplay --haste`, et écrit les captures et `run.log` dans le dossier de sortie. Il utilise la DLL déjà en place (il ne compile rien).
 
-`TOUR: PASS` demande : la ligne `GAME: end of the tour`, aucune ligne d'erreur, pas de dépassement de délai. Les fuites signalées à la fermeture sont notées, pas bloquantes (voir [a-auditer](../a-auditer.md)). Un parcours complet a pris 552 s le 22/12.
+`TOUR: PASS` demande : la ligne `GAME: end of the tour`, aucune ligne d'erreur, pas de dépassement de délai. Les fuites signalées à la fermeture sont notées, pas bloquantes (voir [a-auditer](../a-auditer.md)). Un parcours complet a pris 552 s le 22/12, puis 302 et 317 s dans la nuit du 23/12 (petite fenêtre, un seul à la fois).
 
 ## `net-test.sh` : le réseau
 
@@ -169,7 +169,7 @@ La liste complète est en tête de `godot/game/game.gd` et dans la [spec 010](..
 
 ## Ronde de nuit et relevé (23/12/2026)
 
-- `bash scripts/ronde.sh` : vérifie HEAD (`verify-commit.sh`, contrôle de rive compris), joue le parcours complet dans `out/verif/tree`, puis seulement si tout passe pose la DLL (`install-bridge.sh`) et fige ce commit dans `out/jouable` (`figer-jouable.sh <commit>`). Une ligne par ronde dans `out/studio/rondes.log` ; captures du parcours dans `out/studio/tour-<commit>/`.
+- `bash scripts/ronde.sh` : vérifie HEAD (`verify-commit.sh`, contrôle de rive compris), joue le parcours complet dans `out/ronde/tree`, puis seulement si tout passe pose la DLL (`install-bridge.sh`) et fige ce commit dans `out/jouable` (`figer-jouable.sh <commit>`). Une ligne par ronde dans `out/studio/rondes.log` ; captures du parcours dans `out/studio/tour-<commit>/`.
 - `bash scripts/releve-commits.sh <révision>` : commits de code arrivés depuis cette révision sans documentation dans le même commit ou sans preuve `out/verif/pass-<commit>.txt` (décision 89). `dir-technique` reporte chaque ligne dans le tableau de la direction concernée.
 - `bash scripts/perf-bench.sh <nom> [--bench=1,2] [--cuts] [--passes]` : le verrou `out/studio/perf.lock` n'existe plus (consigne de Tom, 0 h 20). `PERF_CALM=1` attend une carte libre et rejette un passage pollué (mesure finale) ; sans lui, le passage part tout de suite. `--passes` donne le temps de carte de chaque passe du moteur (lignes `PASS`) : les repères du moteur n'existent qu'avec un débogueur branché, `scripts/debug-sink.py` en tient lieu.
 - `JOUER.cmd` (racine du dépôt) : lance `out/jouable` et écrit la console du jeu dans `out/console/jeu-<date>.log` ; `JOUER.cmd travail` lance l'arbre de travail.
@@ -186,5 +186,5 @@ La liste complète est en tête de `godot/game/game.gd` et dans la [spec 010](..
 | Mesure de performance | 1080p, seule, jamais en petit | `perf-bench.sh` (inchangé) ; `tour.sh … --perf=<fichier>` repasse tout seul en 1080p |
 
 - Les deux scripts jouent avec les réglages par défaut et une sauvegarde à part (`out/studio/tour-appdata`) : avec les réglages de Tom (« ultra », plein écran) le jeu repasse en plein écran en route, constaté sur un parcours lancé en 480×270 avec le `user://` commun.
-- Essai du 23/12 à 1 h 40 : fenêtre vérifiée à 480×270 (zone cliente lue sur le processus), mêmes étapes, même verdict, 0 ligne d'erreur. **Gain en durée non mesuré** : neuf fenêtres Godot ouvertes, carte à 100 % et mémoire vidéo à 7,5 Go sur 8 ; les deux formats ont mis près de 4 min pour 12 s de rive. À chronométrer au calme (mesure de fin de nuit). Le petit format ne réduit que le travail par pixel et la mémoire vidéo de la fenêtre ; sommets de l'herbe et scripts coûtent pareil.
+- Essai du 23/12 à 1 h 40 : fenêtre vérifiée à 480×270 (zone cliente lue sur le processus), mêmes étapes, même verdict, 0 ligne d'erreur. **Gain en durée non mesuré** : neuf fenêtres Godot ouvertes, carte à 100 % et mémoire vidéo à 7,5 Go sur 8 ; les deux formats ont mis près de 4 min pour 12 s de rive. Relevés suivants : 38 à 45 s pour 20 s de rive ; pas de comparaison des deux tailles au calme. Le petit format ne réduit que le travail par pixel et la mémoire vidéo de la fenêtre ; sommets de l'herbe et scripts coûtent pareil.
 - `shore-check.sh` ne confond plus lenteur et erreur : délai porté à 420 s, et si la rive a été jouée au moins 3 s sans ligne d'erreur quand le délai tombe, le contrôle est réussi avec la mention « machine chargée ».
