@@ -135,3 +135,9 @@ Avis du producteur et du `juge` à tenir : relief vu du sol noté 4,5/10 (bon à
 | `dir-jeu` | répondre à `dir-technique` : un corps posé sur un ressaut à 43,7° ne glisse pas ; preuves manquantes de la règle (élan dans un versant, saut contre une paroi, chute en descente raide, eau) ; puis la suite prévue (faune sur la vraie carte, cellules tirées) |
 | `dir-creatures` | en plus de sa liste : la glissade (le squelette l'ignore, la bête recule à petits pas) |
 | Tous | piste non décidée : grimper comme capacité gagnée par l'évolution |
+
+## Ordre de Tom, 23/12 vers 17 h 20 : plus d'optimisation avant la toute fin (décision 119)
+
+Retirer des reprises ci-dessus : le recentrage moins fréquent, la pose des morceaux à remesurer, le coût du sol sur cinq vues, les coûts « ultra » et 1 km² des arbres, les budgets de 0,3 ms par lot. On ne mesure plus, on n'optimise plus ; on ne s'arrête que si ça casse. Ce qu'on sait déjà des coûts reste écrit, sans y revenir.
+
+En échange, règle de fin de lot pour tout ce qui se voit : la page du shader, de la matière ou du réglage d'image est à jour avant le commit (ce qu'il fait, paramètres, fichiers, images de référence, coût connu s'il a déjà été mesuré). Un lot graphique sans sa page n'est pas fini.

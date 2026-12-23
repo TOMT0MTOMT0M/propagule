@@ -56,3 +56,7 @@ Fichiers partagés : `docs/CHECKLIST.md` (chacun ses lignes), `docs/propositions
 ## Points d'étape
 
 À l'heure annoncée par le producteur : chaque direction finit le lot en cours, met son tableau à jour, ne lance rien. `dir-technique` mesure au calme et fige la version jouable. Le producteur relie, montre à Tom, tranche les priorités.
+
+## Pas d'optimisation avant la toute fin (décision 119, 23/12)
+
+Ordre de Tom : aucun lot d'optimisation ni de mesure de coût d'ici la fin du projet ; on ne s'arrête que si ça casse. En échange, tout lot qui se voit documente son shader, sa matière ou son réglage d'image avant le commit : ce qu'il fait, ses paramètres, ses fichiers, ses images de référence, et le coût s'il est déjà connu.
