@@ -2,8 +2,8 @@ extends SceneTree
 ## Coût d'un shader face à un autre, dans la même image : la rive à un point de vue fixe, on alterne
 ## les deux par blocs de 20 images et on compare les temps de carte. Les autres fenêtres de la machine
 ## gênent les deux côtés pareil, contrairement à deux lancements séparés.
-## Arguments après `--` : `--swap=neuf.gdshader:ancien.gdshader,...` (noms dans landscape/shaders),
-##   `--view=ruine|gite|m2|m20` (défaut `ruine`), `--site=<lieu>`, `--quality=2`, `--rounds=40`.
+## Arguments après `--` : `--swap=neuf.gdshader:ancien.gdshader,...` (noms dans landscape/shaders ou shaders),
+##   `--view=ruine|gite|m2|m20|cellule` (défaut `ruine`), `--site=<lieu>`, `--quality=2`, `--rounds=40`.
 ## Rend une ligne `PAIR: view …, new … ms, old … ms, diff … ms (interquartile …)`.
 
 const BLOCK := 20
@@ -25,6 +25,14 @@ func _run() -> void:
 	Engine.max_fps = 0
 	root.borderless = true
 	root.size = Vector2i(1920, 1080)
+	if _options.get("view", "") == "cellule":
+		# La scène de preuve de la cellule lit elle-même `--demo` et `--tier=3`.
+		var cells: Node = load("res://scenes/cell_proof.tscn").instantiate()
+		root.add_child(cells)
+		for i in 150:
+			await process_frame
+		await _measure(cells, "cellule")
+		return
 	var land: Node3D = load("res://shore/landscape_stage.gd").new()
 	root.add_child(land)
 	while not land.is_built():
@@ -60,12 +68,16 @@ func _run() -> void:
 	camera.global_transform = Transform3D(Basis.IDENTITY, eye).looking_at(target)
 	camera.fov = 58.0
 	camera.make_current()
+	await _measure(land, view)
+
+
+func _measure(stage: Node, view: String) -> void:
 	var pairs := {}
 	for pair in str(_options.get("swap", "")).split(",", false):
 		var names := pair.split(":")
-		pairs[names[0]] = [load(FOLDER + names[0]), load(FOLDER + names[1])]
+		pairs[names[0]] = [_shader(names[0]), _shader(names[1])]
 	var found: Array = []
-	_collect(land, pairs, found)
+	_collect(stage, pairs, found)
 	if found.is_empty():
 		push_error("PAIR: no material uses %s here" % [pairs.keys()])
 		quit(1)
@@ -113,13 +125,19 @@ func _run() -> void:
 	quit()
 
 
+func _shader(file: String) -> Shader:
+	return load((FOLDER if ResourceLoader.exists(FOLDER + file) else "res://shaders/") + file)
+
+
 func _over(ground: Node3D, at: Vector2, up: float) -> Vector3:
 	return Vector3(at.x, ground.height(at.x, at.y) + up, at.y)
 
 
 func _collect(node: Node, pairs: Dictionary, found: Array) -> void:
-	if node is GeometryInstance3D:
-		var materials: Array = [node.material_override]
+	if node is GeometryInstance3D or node is CanvasItem:
+		var materials: Array = [
+			node.material_override if node is GeometryInstance3D else node.material
+		]
 		var mesh: Mesh = null
 		if node is MeshInstance3D:
 			mesh = node.mesh

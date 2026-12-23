@@ -2,8 +2,8 @@
 # Coût d'un shader neuf face à l'ancien, en « élevé » 1080p, dans le même processus (mesure appariée).
 # Prend les deux places de fenêtre, moins d'une minute : réservé à dir-technique. L'écart ne vaut que si
 # l'interquartile est serré ; sinon une autre fenêtre tournait, recommencer.
-# Usage : bash scripts/paire-shader.sh <neuf>:<ancien>[,<neuf>:<ancien>] [--view=ruine|gite|m2|m20] [--site=<lieu>]
-#   Noms de fichiers dans godot/landscape/shaders ; l'ancien peut être une copie posée à côté le temps de
+# Usage : bash scripts/paire-shader.sh <neuf>:<ancien>[,<neuf>:<ancien>] [--view=ruine|gite|m2|m20|cellule] [--site=<lieu>]
+#   Vue cellule : ajouter `--demo --tier=3 --seed=7`. Noms de fichiers dans godot/landscape/shaders ou godot/shaders ; l'ancien peut être une copie posée à côté le temps de
 #   la mesure (ne pas la commiter). Rend « PAIR: … diff +0.12 ms (…) » ou « PAIR: FAIL ».
 set -u
 cd "$(dirname "$0")/.."
