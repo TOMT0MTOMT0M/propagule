@@ -194,7 +194,7 @@ const LIFE_WEIGHTS := {
 	"life_plop": [1.5, 4.0, 0.0],
 }
 ## Tout près, puis au plus loin : niveau (dB) et coupure (Hz) ; écart panoramique maximal.
-const LIFE_DB := Vector2(-23.0, -32.0)
+const LIFE_DB := Vector2(-15.0, -24.0)
 const LIFE_HZ := Vector2(9000.0, 2800.0)
 const LIFE_PAN := 0.75
 const LIFE_SLOTS := 2

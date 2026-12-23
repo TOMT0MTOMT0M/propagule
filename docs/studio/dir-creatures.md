@@ -279,3 +279,7 @@ L'image est portée par `dir-monde` ; ceci est la part des créatures. Chaque d�
 
 - Outil de comptage `godot/tools/shadow_count.gd` (+ `.tscn`) : triangles et appels de la passe d'ombre par famille. Résultat et changements demandés au propriétaire de `cover.gd` : section « Herbe : ce que les cascades du soleil redessinent » de `docs/studio/perf.md`.
 - Constat : 0,85 M des 2,97 M de triangles d'ombre viennent des doubles des roseaux et des fougères, non triés par tuile. Aucun lot possible de mon côté sans toucher `cover.gd` ; un seul point de vue compté (le second a buté sur le verrou).
+
+## Demande de `dir-son` (23/12, 2 h) : instants des animations de manger et de boire
+
+Les sons sont découpés en gestes, prêts à être calés sur les nouvelles animations (`godot/audio/ambience/world_ambience.gd`, noms gelés) : `lap(mass_kg)` à chaque coup de langue, `swallow(mass_kg)` à la déglutition, `drip_from_mouth(mass_kg)` quand la tête se relève de l'eau, `bite(kind, mass_kg)` à la prise de la bouchée, `chew(kind, mass_kg)` à chaque fermeture de mâchoire (`kind` : `&"tendre"`, `&"dur"`, `&"chair"`). Besoin : un signal par instant depuis l'animation (par exemple `fed(step: StringName)` avec `lap`, `swallow`, `lift`, `bite`, `chew`), que `dir-jeu` reliera au son dans `shore_stage.gd`. Détail : `docs/son/ambiance-de-la-rive.md`, « Manger et boire : déclencheurs ».

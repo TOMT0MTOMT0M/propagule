@@ -91,7 +91,7 @@ Chaque geste de l'animation appelle son son, à l'instant du contact. La masse e
 
 De petits sons ponctuels, tout près, pour que le monde ne paraisse pas vide : `life_peep` (cri bref d'une petite bête cachée), `life_buzz` (insecte posé puis reparti), `life_rustle` (quelque chose dans les feuilles), `life_plop` (« ploc » à moins de 20 m de l'eau).
 
-- Un son toutes les 4 à 14 s, parfois 16 à 32 s de silence. Direction, distance, niveau (−23 à −32 dB) et air tirés à chaque fois.
+- Un son toutes les 4 à 14 s, parfois 16 à 32 s de silence. Direction, distance, niveau (−15 à −24 dB) et air tirés à chaque fois.
 - Jour (`set_night` < 0,25) : surtout pépiements et bourdonnements. Crépuscule : froissements et clapotis. Nuit (≥ 0,7) : de rares froissements seulement.
 - Bourdonnement au-dessus de 10 °C seulement. Rien sous l'eau, sous forte pluie, grand vent, neige, ni avec `animals = false`.
 - `set_tension` au-dessus de 0,3 : tout se tait, le son en cours compris ; retour 4 à 9 s après le calme.
