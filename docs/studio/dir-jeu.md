@@ -17,6 +17,16 @@ Ronde `9a214a8` : PASS, 26 captures sur 26, avec tous les lots du tableau. `cell
 
 **Monde ouvert** : part « règles » de la [spec 018](../specs/018-especes-du-monde.md) écrite (`c0b12c5`, décisions 108 à 110). En cours : E7.0 (tirage des espèces et réactions, `core_sim::fauna`, arbre `out/essaim/dir-jeu/especes/tree`). Suite : E7a, après E4 de `dir-creatures` ; modèle 3 d'`eco_sim` (E7d), après la carte du monde. Module `core_sim::planet` ouvert à `dir-monde` et `dir-technique` (accord du 23/12) ; j'y attends `climate_at` et `provinces`. À lever avant la preuve de fin de la spec 017 : à-coups des petits préparés la nuit (240 ms) et du premier plouf (343 ms).
 
+**Bêtes encore imposées** (Tom, 23/12 : tout est tiré à chaque partie, une bête fixe ne sert que de preuve). Relevé dans le code, rien de changé encore :
+
+| Ce qui est fixe | Où | Devient |
+|---|---|---|
+| La Coureuse est de toutes les parties, dès le jour 1 ; l'Affût au jour 2, l'Aplomb au jour 3 ou 4 (corps, heures et terrain, eux, sont tirés) | `deal.rs` `hunters`, `shore/cast.rs` `ROUNDS` | une façon de chasser portée par une espèce tirée (E7c) |
+| Corps de secours des trois genres quand la partie n'a pas de Donne ; robe de base de chaque genre, puis teinte tirée | `shore_cast.gd` `recipe` et `grow`, `fixed_bodies.gd` ; `safe_hunter` après 32 essais ratés (`creature_mesh/fauna.rs`) | option de preuve seulement ; repli tiré lui aussi (`dir-creatures`) |
+| Graine 7 quand on démarre droit sur la rive (`--start=creature`, `shore-check.sh`) | `game.gd`, ligne 147 | gardé : preuve |
+| Sauteurs et filantes : deux formes fixes, places tirées | `shore_critters.gd` | à reprendre après E8 |
+| Phase cellule : cellules sauvages prises dans des recettes fixes ; lignées rivales aux noms et couleurs pris dans une liste de quatre | `core_sim/world.rs` `presets`, `game/lineages.gd` | hors de la spec 018 ; à trancher par le producteur |
+
 ## Avant la passe textures (23/12, 8 h 35)
 
 Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effacer**).
