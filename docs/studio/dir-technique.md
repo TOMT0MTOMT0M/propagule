@@ -16,7 +16,7 @@
 
 **3. ADR 0006, grottes locales** : rien de commencé. Premier pas : l'essai de la boîte fermée, avant tout code de grotte. ADR 0005 et 0006 attendent l'accord de Tom.
 
-**4. Coût du sol** : `dir-monde` allège encore `terrain.gdshader` ; mesure finale à faire sur cinq vues (white_lagoon et red_pit à 2 et 20 m, low_streets à 2 m) contre le parent de `9f08909`. Contrôle : un shader contre lui-même donne −0,02 ms, l'outil est juste. **Trouvé : le bloc de la croûte de sel coûte +0,77 ms à red_pit, qui n'a pas de sel**, et +0,97 à white_lagoon (20 m). Un `if` sur un uniforme ne suffit pas : à sortir par `#ifdef`, variante pour les deux lieux salés seulement. Lecture des taches dans `dice` : à garder (0,6 ms de gain). Grain fin de près (red_pit, 2 m) : 0,90 ms, marge possible.
+**4. Coût du sol** : version de repli commitée (`59994ee`, uniforme `rich_ground`, faux en « élevé »), pas mesurée. Risque : c'est encore un `if` sur un uniforme, red_pit peut continuer à payer la croûte. Mesure finale à faire sur cinq vues (white_lagoon et red_pit à 2 et 20 m, low_streets à 2 m) contre le parent de `9f08909`. Contrôle : un shader contre lui-même donne −0,02 ms, l'outil est juste. **Trouvé : le bloc de la croûte de sel coûte +0,77 ms à red_pit, qui n'a pas de sel**, et +0,97 à white_lagoon (20 m). Un `if` sur un uniforme ne suffit pas : à sortir par `#ifdef`, variante pour les deux lieux salés seulement. Lecture des taches dans `dice` : à garder (0,6 ms de gain). Grain fin de près (red_pit, 2 m) : 0,90 ms, marge possible.
 
 **Passe « textures » (demande de Tom, 23/12) : lots posés, reste ci-dessous.**
 
