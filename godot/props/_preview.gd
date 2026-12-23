@@ -20,7 +20,7 @@ func _run() -> void:
 		print("PROP: FAIL cannot load res://props/%s.gd" % prop_name)
 		quit(1)
 		return
-	get_root().size = Vector2i(1280, 720)
+	get_root().size = Vector2i(1920, 1080)
 	var world := Node3D.new()
 	get_root().add_child(world)
 	var env := Environment.new()
@@ -75,7 +75,7 @@ func _run() -> void:
 		return
 	var span: float = max(total.size.x, max(total.size.y, total.size.z))
 	span = max(span, 0.02)
-	var gap := span * 1.5
+	var gap := span * 1.15
 	for i in holders.size():
 		holders[i].position = Vector3((i - (holders.size() - 1) * 0.5) * gap, 0.0, 0.0)
 		holders[i].rotation.y = i * 1.1
@@ -84,7 +84,7 @@ func _run() -> void:
 	cam.near = span * 0.02
 	cam.far = span * 200.0
 	world.add_child(cam)
-	var dist := (gap * holders.size() * 0.5 + span) / tan(deg_to_rad(17.5)) * 0.42
+	var dist := (gap * (holders.size() - 1) * 0.5 + span * 0.6) / tan(deg_to_rad(29.0))
 	cam.position = Vector3(0.0, span * 0.9 + dist * 0.28, dist)
 	cam.look_at(Vector3(0.0, total.size.y * 0.4, 0.0))
 	cam.current = true
