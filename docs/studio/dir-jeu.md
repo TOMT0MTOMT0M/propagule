@@ -2,7 +2,7 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
-## Reprise à neuf (23/12, 4 h 20)
+## Reprise à neuf (23/12, 4 h 50)
 
 Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effacer**).
 
@@ -10,21 +10,27 @@ Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effa
 
 | Lot | Dossier | Contenu |
 |---|---|---|
-| Branchements de la rive | `branche/` | sons (déterrer, petites bêtes, frottement), point de pose des pas, `ShoreSim.look`, puis la robe |
 | Sortie de l'eau, puis gîte | `etiage/` | sillage épais, ombre floue, `wake_sound.gd` ; ensuite vue de l'intérieur du gîte |
+| Repas en gestes | `branche/` | `feed`, `stop_feeding`, `feed_step`, signal `fed` relié aux sons (livré par `bdde1a0`) |
 
-**Fait et prouvé** : tout jusqu'à `15f946c` (`VERIFY: PASS`), rien joué à la main.
+**Fait et branché**
 
-**Fait, non branché** : robe (temps 4 de l'éditeur), branche locale `dir-jeu/robe-temps-4`, jamais vue sur la rive ni après une reprise.
+| Lot | Commit | Preuve | Manque |
+|---|---|---|---|
+| Sons : pas avec point de pose, déterrer, petites bêtes, choc et raclement | `8c65620` | `SHORE-CHECK: PASS`, parcours de 90 s sans erreur (754 pas, 130 fuites, 16 coups de patte) | pas écouté ; `leg` attend que `footfall` donne la patte (`dir-creatures`) ; matière toujours `pierre` |
+| Herbe haute : `ShoreSim.look` à chaque pas | `8c65620` | règle seule : corps baissé à 6 m, 90 s, jamais repéré dans 0,34 m d'herbe, chargé à découvert | seuil de 0,30 m égal pour tous les corps ; à essayer par Tom |
+| Robe (temps 4) sur la rive et après reprise | `efdd96c` | images `branche/robe-*` | trop timide : peau à peine changée en rousse, presque noire en ardoise, motif illisible ; `juge` pas passé |
+| Tout ce qui précède | `15f946c` | `VERIFY: PASS` | rien joué à la main |
+
+**Vérifié sur le papier** : la Coureuse peut être semée. Jour 1 : 8,0 m/s au plus pendant 7 s, contre 9,1 pour le joueur. Jour 3 : 9,8 m/s, environ 9 m repris par charge. Blessé au jour 1 (7,3 m/s), on est rattrapé. Pas vu en jeu.
 
 **Reste à faire, dans l'ordre**
-1. Les deux lots ci-dessus.
-2. Chasseuse impossible à semer dès le premier jour ? À vérifier dans `shore_deal.gd` avec les vitesses de la décision 95.
-3. Éditeur : squelette choisi pour de vrai (lots 5 à 10 de `trame-squelette-dabord.md`) ; attend au pont `TrameChoices.shape`. Puis placer yeux et bouche.
-4. Manger et boire en gestes, sons compris : attend le signal de `dir-creatures`.
-5. Collisions du décor : attend `landscape/obstacles.gd` de `dir-monde`.
-6. Sauvegarde récrite à l'identique, `Node2D` orphelin à la fermeture, `ebb_film.gdshader` à retirer.
-7. Monde vivant, tranche 2, puis `reste-a-faire.md`.
+1. Les deux lots en cours.
+2. Prix et faim des cinq choix du squelette (`core_sim::trame`), puis boutons des temps 1 et 2 ; les clés passent le pont (`30fa712`), DLL à venir. Dans le même lot : robe plus franche. `trame.gd` est à 1000 lignes : le découper.
+3. Placer yeux et bouche ; attend les zones (`dir-creatures`) et `TrameSim.spots`.
+4. Collisions du décor : attend `landscape/obstacles.gd` de `dir-monde`.
+5. Sauvegarde récrite à l'identique, `Node2D` orphelin à la fermeture, `ebb_film.gdshader` à retirer.
+6. Monde vivant, tranche 2, puis `reste-a-faire.md`.
 
 **Leçon gardée** : une image regardée par lot, avant le commit.
 
