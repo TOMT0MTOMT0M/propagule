@@ -56,7 +56,7 @@ Machine chargée, en release, un fil, à confirmer au calme :
 
 ## Limites
 
-- Aspect pas encore vu par le `juge`. Faibles : plaine trop uniforme, vert du sol trop vif, horizon vide (pas d'anneau lointain) ; au massif, vu en images ombrées seulement, ravines « en plume » et plateaux trop lisses.
+- Aspect vu par le `juge` sur la vraie carte : 4,5/10, relief jugé moins bon que l'actuel (détail dans `docs/studio/dir-technique.md`). Faibles : plaine trop uniforme, vert du sol trop vif, horizon vide (pas d'anneau lointain) ; au massif, vu en images ombrées seulement, ravines « en plume » et plateaux trop lisses.
 - Le squelette du corps se calcule en GDScript : `BodyRig` ne sait pas changer d'origine, il faudrait un `BodyRig.shift`.
 - Lieu fixé à `low_streets` ; ronds de pluie et croûte de sel ne sont pas périodiques.
 - Beaucoup de fuites à la fermeture (1 560 objets), pas cherchées.
