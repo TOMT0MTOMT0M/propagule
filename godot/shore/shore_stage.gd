@@ -376,7 +376,7 @@ func _step_first_look() -> void:
 func _step_warmup(step: BakeStep) -> void:
 	var warmup := ShaderWarmup.new()
 	add_child(warmup)
-	var total := ShoreWarm.collect(self, warmup)
+	var total := ShoreWarm.collect(self, warmup) + int(land.warm_splash(warmup))
 	step.set_total(total)
 	var done := [0]
 	warmup.progress.connect(
