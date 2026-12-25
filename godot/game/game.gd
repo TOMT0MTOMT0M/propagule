@@ -32,13 +32,6 @@ const TramePassage := preload("res://game/trame_passage.gd")
 const Video := preload("res://bake/video.gd")
 const World := preload("res://game/game_world.gd")
 const GLOBE := "res://scenes/globe_proof.tscn"
-## Les cartes de la planète, lues pendant le voile plutôt qu'à l'ouverture du globe.
-const GLOBE_DATA: Array[String] = [
-	"res://globe/data/clouds.res",
-	"res://globe/data/color.res",
-	"res://globe/data/height.res",
-	"res://globe/data/masks.res",
-]
 const OPENING := "res://scenes/opening_proof.tscn"
 const WORLD := "res://scenes/game_world.tscn"
 const SHORE := "res://shore/shore_stage.gd"
@@ -451,7 +444,7 @@ func _make_guide() -> void:
 func _choose_site() -> void:
 	_seed = _options.get("seed", str(randi() % 1_000_000))
 	var veil := await _loading.behind(
-		[GLOBE] + GLOBE_DATA,
+		[GLOBE],
 		&"globe",
 		"La planète tourne jusqu’à toi…",
 		func() -> void:

@@ -41,5 +41,5 @@
 
 - La graine d'une partie neuve est tirée **avant** le globe (`_choose_site`, `game/game.gd`), puis sert à la planète que l'on fait tourner, à la mare et à toute la suite. `--seed=` l'impose.
 - Le jeu pose `world_seed` sur la scène du globe et garde le voile jusqu'à `planet_ready`. Sans ces noms, l'ancien globe s'ouvre comme avant.
-- **En attente (25/12)** : le globe montre encore la vraie Terre ; `dir-technique` y met la planète générée, avec les nouveaux textes des lieux.
-- Preuve : la graine jouée est celle tirée avant le globe, avec et sans `--seed=` ; l'attente de la planète, elle, n'est pas encore essayée.
+- Le globe montre la planète générée (`9fdb0f5`, `dir-technique`), avec les textes de la décision 126. **Reste** : l'ouverture qui suit vise encore les coordonnées de la vraie Terre (`lon`, `lat` de `sites.gd`), et son texte dit « La Terre ».
+- Preuve : la graine jouée est celle tirée avant le globe, avec et sans `--seed=`. Du menu à la naissance avec affichage (25/12, `tour.sh --start=menu`, PARTIAL sans erreur) : planète prête en 10,4 s derrière le voile. Pas essayé : l'échec du calcul ou plus de 90 s.
