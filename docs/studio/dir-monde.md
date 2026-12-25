@@ -2,7 +2,7 @@
 
 Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, `godot/props/**`, rendu de la cellule. Charte : [README.md](README.md). Historique : [archives/dir-monde-2212.md](archives/dir-monde-2212.md).
 
-## Reprise à neuf (23/12, soir) : lire ceci d'abord
+## Reprise à neuf (25/12) : lire ceci d'abord
 
 **Fait et commité** : spec [017](../specs/017-monde-ouvert.md) (tailles, étape 0, fixe et tiré par la graine, interface `core_sim::planet`, coordonnées de preuve) ; textures lots 1 à 3 (section suivante) ; bruit du sol lu dans un volume (`d5c63de`, ronde PASS).
 
@@ -10,7 +10,9 @@ Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather
 
 **De `dir-jeu` (23/12)** : pour vérifier au pas fin que les chemins garantis ne sont coupés par aucune paroi, `core_sim::slope::path::first_block(height: impl Fn(i64, i64) -> i64, line: &[[i64; 2]]) -> Option<[i64; 2]>`. Tout en millimètres ; rend le premier endroit infranchissable, montée ou aplomb de plus de 40° mesuré sur 1,5 m, ou `None`. Limites : [pentes.md](../systemes/pentes.md).
 
-**Premier lot à la reprise : la planète générée en entier** (décision 120 de Tom, `00aea34`). Continents et grandes chaînes sortent de la graine, sans graine « vraie Terre ». Les parois (3 bis A) sont commitées : c'est le prochain lot, avant toute autre retouche. Pas commencé.
+**En cours, 25/12** : étape 1 de la planète générée (continents, grand relief, climat), agent `sim-dev` Opus. Consigne des trois étapes : `out/essaim/dir-monde/planete-generee/CONSIGNE.md` ; correctifs `etape-<n>.patch` et images au même endroit ; arbre `out/essaim/dir-monde/retouches/tree`. Spec 017 déjà réécrite. Interface des lieux, fixée et dite à `dir-jeu` et `dir-technique` : `WorldMap::birthplaces(&self)`, mêmes clés, mêmes rangs, places tirées par la graine ; `planet::birthplaces()` et `on_passage` disparaissent.
+
+**Premier lot à la reprise : la planète générée en entier** (décision 120 de Tom, `00aea34`). Continents et grandes chaînes sortent de la graine, sans graine « vraie Terre ». Les parois (3 bis A) sont commitées : c'est le prochain lot, avant toute autre retouche.
 
 - **À écrire** : un générateur de continents et de grand relief à l'échelle du jeu, 64 × 32 km, plat, bouclé d'est en ouest, en entiers et déterministe. Référence : la science (continents plausibles, chaînes là où des plaques se rencontrent, climat selon la latitude et le relief, rivières vers la mer). Relire `docs/references/generation-du-monde-ouvert.md`, puis chercher en ligne.
 - **À remplacer**, tout ce qui suppose la vraie Terre dans `crates/core_sim/src/planet` : `continents()` et `data/globe_relief.bin` (`relief.rs`) ; `SEAS`, `INNER_SEA`, `PLACES` et les passages écrits à la main (`places.rs`) ; dans `climate.rs`, corrections régionales, volcans, deltas, glace revenue et lieux réchauffés ; dans `shore.rs`, la côte réelle et son bruit fixe. Tests qui exigent les mêmes continents d'une graine à l'autre : à retourner.

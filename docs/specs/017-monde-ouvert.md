@@ -1,34 +1,34 @@
 # Spec 017 — Monde ouvert
 
-Demande de Tom, 23/12/2026 : un seul monde d'un tenant, tous les biomes reliés, mieux répartis, sans endroits vides ni grosses montagnes nues. Statut : taille validée (décision 106), rien n'est codé. Chargement, coordonnées et sauvegarde : ADR du monde continu (`dir-technique`). Espèces du monde : autre spec (`dir-creatures`, `dir-jeu`).
+Demande de Tom, 23/12/2026 : un seul monde d'un tenant, tous les biomes reliés, mieux répartis, sans endroits vides ni grosses montagnes nues. Statut : taille validée (décision 106) ; carte, relief et parois codés ; **la planète est générée en entier depuis la décision 120**, la vraie Terre est abandonnée. Chargement, coordonnées et sauvegarde : ADR du monde continu (`dir-technique`). Espèces du monde : autre spec (`dir-creatures`, `dir-jeu`).
 
 ## But
 
-On naît quelque part sur la planète du globe et on peut marcher jusqu'à n'importe quel autre endroit, sans écran de chargement. Partout, il y a quelque chose à voir, où se cacher et où vivre à moins d'une minute.
+On naît quelque part sur une planète tirée pour cette partie, de type terrestre, après la disparition de ceux qui l'ont bâtie, et on peut marcher jusqu'à n'importe quel autre endroit, sans écran de chargement. Partout, il y a quelque chose à voir, où se cacher et où vivre à moins d'une minute.
 
 **Jalon** : phase créature (jalon 5), avancée par décision de Tom.
 
-## La taille : toute la planète, condensée
+## La taille : toute une planète, condensée
 
-**Recommandation : la Terre de l'an 6200 en entier, ramenée à 64 km d'est en ouest sur 32 km du nord au sud.** Une créature moyenne court à 6,6 m/s (fiche de la Trame).
+**Une planète entière, ramenée à 64 km d'est en ouest sur 32 km du nord au sud.** Une créature moyenne court à 6,6 m/s (fiche de la Trame).
 
 | Choix | Ce que ça donne | Verdict |
 |---|---|---|
-| Terre à l'échelle 1 (40 000 km) | 70 jours de course pour en faire le tour ; vide par force | non |
+| Planète à l'échelle 1 (40 000 km) | 70 jours de course pour en faire le tour ; vide par force | non |
 | Une région vraie de 30 km | dense, mais un ou deux biomes : pas « la planète du globe » | non |
-| **Terre condensée, 64 × 32 km** | tour du monde en 2 h 40 de course, un biome en 5 à 15 min, deux lieux de naissance voisins à 10 min | **oui** |
+| **Planète condensée, 64 × 32 km** | tour du monde en 2 h 40 de course, un biome en 5 à 15 min, deux lieux de naissance voisins à 10 min | **oui** |
 
-Le hasard ne dessine pas les continents : le globe déjà dans le jeu (relief réel, niveau de mer de l'an 6200) est la carte du monde. Ce qu'on voit d'en haut est ce qu'on parcourt.
+La graine dessine les continents, d'après la science : plaques, marges, chaînes, climat, rivières (décision 120). Ce qu'on voit d'en haut est ce qu'on parcourt.
 
-**Surface.** 2 048 km² en tout, 500 à 600 km² de terres d'après le calcul du producteur ; le chiffre réel, total et par biome, est relevé sur la carte au lot 1 et reporté ici. Le risque est d'avoir trop de terres à remplir, pas trop peu. Tom autorise plus de mer et de lacs : on noie d'abord les plaines intérieures sans intérêt et les terres polaires, jamais un lieu de naissance ni le passage entre deux lieux (règle 4), et les parts de biome (règle 8) restent tenues.
+**Surface.** 2 081 km² en tout, 26 à 34 % de terres selon la graine (540 à 710 km²), relevées sur chaque carte.
 
 ## Comportement attendu
 
 **Monde**
 1. Le monde est une carte de 64 × 32 km (exactement 64 512 × 32 256 m, 336 × 168 morceaux de 192 m, [ADR 0005](../adr/0005-monde-continu.md)). L'est rejoint l'ouest sans couture ; au nord et au sud, la banquise puis la mer libre ferment le monde, jamais un mur invisible.
-2. Un point du globe (longitude, latitude) correspond à un point du monde, et l'inverse, par une seule fonction en Rust. Le lieu choisi sur le globe est le lieu où l'on naît.
-3. Le plus haut sommet culmine vers 700 m. **L'altitude du globe n'est jamais recopiée** : la condensation multiplie les pentes par 50 environ (distances divisées par 620, hauteurs par 12,6), une pente réelle de 1 % deviendrait 26°. La vraie carte ne donne que les continents et la place des massifs ; vallées, cols, crêtes et rivières sont calculés (« Étape 0 »).
-4. Tous les lieux de naissance sont reliés à pied, avec des nages de 200 m au plus. Là où la vraie carte coupe (Béring, détroits d'Indonésie, passage vers l'Antarctique), des hauts-fonds, des îlots ou la banquise font le pont.
+2. Le globe montre la planète de la partie. Un point du globe (longitude, latitude) correspond à un point du monde, et l'inverse, par une seule fonction en Rust. Le lieu choisi sur le globe est le lieu où l'on naît.
+3. Le plus haut sommet culmine vers 700 m. Le générateur donne les continents, les massifs et une altitude naturelle qui sert au climat ; elle n'est jamais recopiée au sol, la condensation multiplierait les pentes par 50. Vallées, cols, crêtes et rivières sont calculés (« Étape 0 »).
+4. Tous les lieux de naissance sont reliés à pied, avec des nages de 200 m au plus. Là où la mer coupe, un arc d'îles, des hauts-fonds ou la banquise font le pont, au plus étroit et au moins profond. Tout continent de plus de 10 km² est joint de même.
 5. La carte du monde (climat, biomes, relief à grande maille, rivières, lieux singuliers) est calculée en Rust, en entiers, depuis une graine : même graine, même monde, au bit près. La hauteur du sol est calculée en Rust jusqu'au pas de 0,375 m : l'image, la collision et les règles lisent ce même tableau. La carte graphique ne garde que le détail plus fin, sans collision.
 
 **Biomes**
@@ -57,25 +57,41 @@ Le hasard ne dessine pas les continents : le globe déjà dans le jeu (relief r�
 14. Les rivières naissent en hauteur, se rejoignent et finissent en mer ou en lac ; aucune ne remonte.
 
 **Les dix lieux**
-15. Ils deviennent dix régions du monde, à leur vraie place sur le globe. Chacun garde sa palette, son relief, son gîte, sa nourriture dans un rayon de 600 m, puis se fond dans son biome sur 400 m. L'Anneau Muet reste caché.
+15. Ils deviennent dix types de lieux, posés par règle selon le climat et le relief (table plus bas), à plus de 3 km les uns des autres et sur deux continents au moins. Chacun garde sa palette, son relief, son gîte, sa nourriture dans un rayon de 600 m, puis se fond dans son biome sur 400 m. L'Anneau Muet reste caché.
 16. Les règles du lieu (`SiteModifiers`) s'appliquent dans ce rayon ; ailleurs, elles viennent du climat du point (à écrire par `dir-jeu`).
+
+| Lieu | Où il est posé |
+|---|---|
+| `low_streets` | côte basse et abritée, douce et humide, près d'une grande embouchure |
+| `meltwater_pool` | bord d'un glacier ou d'une calotte, là où la glace fond |
+| `red_pit` | collines sèches (maquis, steppe chaude), roche dure, loin de la mer |
+| `chimneys` | côte volcanique froide, au bord d'une eau profonde |
+| `brine` | terre polaire sèche et glacée, en creux, près de la côte |
+| `sunken_marsh` | delta affaissé, chaud et humide |
+| `white_lagoon` | côte désertique et chaude, eau peu profonde |
+| `iridescent_slick` | rive basse et aride d'une mer intérieure ou d'un golfe fermé |
+| `two_water_lake` | grand lac profond d'un fossé, chaud et humide, près d'un volcan |
+| `silent_ring` | intérieur isolé et froid, loin des autres et de la côte |
+
+Aucune chaleur ni pluie n'est ajoutée pour faire tenir un lieu : si le climat manque, c'est la planète qui est retirée.
 
 ## Ce qui est fixe, ce qui est tiré à chaque partie
 
-- **Fixe** : les continents et leurs côtes, la place des massifs et celle des dix lieux (la vraie Terre de l'an 6200, décision 13).
-- **Tiré par la graine de la partie** : tout le reste au sol. Vallées, rivières, lacs, crêtes, éboulis, forme des passages entre les terres, limites fines des biomes, arbres, recoins, gîtes, grottes et merveilles.
-- **Preuve** : deux graines ne donnent jamais le même terrain sous les pieds ; la même graine redonne le même monde, au bit près.
+- **Fixe** : la taille du monde, les lois (plaques, climat par latitude, écoulement, pentes) et les dix types de lieux.
+- **Tiré par la graine de la partie** : tout le reste. Continents, chaînes, îles, volcans, climats, vallées, rivières, lacs, limites des biomes, place des dix lieux, arbres, recoins, gîtes, grottes et merveilles (décision 120 ; il n'y a pas de graine « vraie Terre »).
+- **Preuve** : trois graines côte à côte donnent trois planètes qu'on ne confond pas ; la même graine redonne le même monde, au bit près.
 
 ## Hors périmètre
 
 Espèces et tempéraments, son, multijoueur, tribu et civilisation, creuser ou modifier le terrain, vue continue de l'orbite au sol (l'ouverture actuelle reste), saisons.
 
-## Étape 0 : du globe au relief jouable (lot 1)
+## Étape 0 : des plaques au relief jouable (lot 1)
 
 Sur la carte à 48 m (1 344 × 672 cases), en Rust et en entiers, est et ouest voisins, dans cet ordre :
 
-1. **Mettre de côté** l'altitude réelle : elle ne sert plus qu'au climat (règle 6).
-2. **Lisser** le globe pour ne garder que continents et massifs, puis une courbe de hauteur : plaines presque plates, montagnes qui montent surtout en leur centre.
+0. **Générer** plaques, continents, chaînes, fonds marins et volcans ; un tirage sans tous les climats est retiré avec une sous-graine.
+1. **Mettre de côté** l'altitude naturelle : elle ne sert plus qu'au climat (règle 6).
+2. **Lisser** pour ne garder que continents et massifs, puis une courbe de hauteur : plaines presque plates, montagnes qui montent surtout en leur centre.
 3. **Limiter la pente** entre cases voisines, en gardant les dix lieux et les passages de la règle 4.
 4. **Écouler l'eau** : cuvettes et bassins par inondation depuis la mer (priority-flood). Cuvette grande et humide : un lac ; sinon on creuse la sortie, pour ne pas noyer les cols.
 5. **Creuser les vallées** : érosion par le courant, schéma implicite, puis adoucir les crêtes et déposer les éboulis. L'écoulement est refait à la fin.
@@ -130,7 +146,7 @@ pub struct Province { pub land: i32, pub biome: Biome, pub temperature: i32, pub
 - Projection équirectangulaire et linéaire : longitude = x × 360 / 64 512 − 180, latitude = 90 − y × 180 / 32 256 (x et y en mètres).
 - Hasard : `core_sim::rng`, graine dérivée propre au domaine. Un test fige l'empreinte de la carte pour une graine.
 
-### Relevé du lot 1 (graine 1, `PLANET_VERSION` 1)
+### Relevé du lot 1 (graine 1, `PLANET_VERSION` 1, vraie Terre : périmé depuis la décision 120, à refaire)
 
 592 km² de terres sur 2 081, sommet à 687 m (785 m au plus sur dix graines), 80,5 % des terres sous 20° et 0,6 % au-delà de 35° entre cases de 48 m (78,9 % sous 20° au pas de 12 m), calcul en 1,6 s. Les dix lieux sont reliés à pied ; `meltwater_pool` → `red_pit` : 6,2 km.
 
@@ -147,15 +163,15 @@ pub struct Province { pub land: i32, pub biome: Biome, pub temperature: i32, pub
 
 ## Ordre de remplissage
 
-1. **Région pilote** : de `meltwater_pool` à `red_pit`, 5 km de long sur 5 de large environ (25 km²), 13 min de course. Toundra, taïga, forêt tempérée, montagne, maquis : presque toutes les difficultés du monde s'y trouvent. La paire la plus proche, `iridescent_slick` et `white_lagoon` (2,9 km), est aride des deux côtés et ne prouverait rien sur les forêts.
+1. **Région pilote** : un carré de 5 km de la graine 1, choisi sur la carte générée parce qu'il réunit au moins quatre biomes, une montagne, une côte et un lieu de naissance. Ses coordonnées sont écrites ici dès que la carte est commitée.
 2. Les lots 2 à 7 ne se jugent que dans cette région. Le `juge` note la densité sur image ; les planchers du tableau sont corrigés là, une fois, avant d'aller plus loin.
-3. Ensuite, extension de proche en proche : `chimneys`, puis `iridescent_slick` et `white_lagoon`, `two_water_lake`, enfin les autres continents. Une terre pas encore remplie reste fermée (mer, brume ou banquise), jamais montrée vide.
+3. Ensuite, extension de proche en proche autour de la région pilote, puis les autres continents. Une terre pas encore remplie reste fermée (mer, brume ou banquise), jamais montrée vide.
 
 ## Lots, un critère visible chacun
 
 | Lot | Contenu | Critère | Qui |
 |---|---|---|---|
-| 1 | Carte du monde en Rust, étape 0 comprise | tests de l'étape 0 verts, puis une image 2D de la planète pour deux graines côte à côte (mêmes continents, vallées différentes), rivières et lacs compris : biomes conformes aux règles 6 à 9, dix lieux placés, surface de terres totale et par biome écrite dans cette spec | `sim-dev` |
+| 1 | Carte du monde en Rust, étape 0 comprise | tests de l'étape 0 verts, puis une image 2D de la planète pour trois graines côte à côte (trois planètes qu'on ne confond pas), rivières et lacs compris : biomes conformes aux règles 6 à 9, dix lieux placés, surface de terres totale et par biome écrite dans cette spec | `sim-dev` |
 | 2 | Relief d'un tenant autour du joueur (après l'ADR), ravines et talus | marcher 2 km en ligne droite sans arrêt, sans trou ni marche | `dir-technique`, `render-dev` |
 | 3 | Sols et couleurs par biome, transitions | une traversée prairie-forêt-montagne sans ligne visible | `render-dev` |
 | 4 | Arbres et plantes selon le tableau | cinq vues, cinq biomes, plus de verger clairsemé | `render-dev` |
@@ -163,7 +179,7 @@ pub struct Province { pub land: i32, pub biome: Biome, pub temperature: i32, pub
 | 6 | Rivières, lacs, côtes : lit, eau et rives sur le tracé du lot 1 ; pour les espèces de l'eau (spec 018, règles 40 à 46), une fonction qui donne en un point le milieu (aucun, eau douce, côte, mer proche) et l'identifiant du cours d'eau ou du lac | suivre une rivière de sa source à la mer | `sim-dev`, `render-dev` |
 | 7 | Recoins et abris | marche de 5 min dans trois biomes : règle des 200 m tenue | `render-dev`, `dir-jeu` |
 | 7 bis | Grottes et merveilles (section plus bas), après un ADR sur les volumes hors champ de hauteur | entrer dans un tube de lave généré et en ressortir ; puis une voûte aux vers luisants vue de nuit | `sim-dev`, `render-dev`, `dir-jeu` pour le gîte |
-| 8 | Les dix lieux raccordés, naissance depuis le globe | aller à pied de `meltwater_pool` à `red_pit` | `dir-monde`, `dir-jeu` |
+| 8 | Les dix lieux raccordés, naissance depuis le globe | aller à pied d'un lieu de naissance à son voisin | `dir-monde`, `dir-jeu` |
 | 9 | Extension au reste du monde, dans l'ordre ci-dessus | à chaque région ouverte : relevé des planchers et deux vues jugées | `dir-monde` |
 | 10 | Retrait de l'ancien décor séparé | la ronde passe dans le monde continu | `dir-technique` |
 
@@ -188,14 +204,7 @@ L'ancien décor reste jouable jusqu'au lot 8 : le monde continu vit d'abord derr
 
 Elles remplacent les vues fixes pour le monde ouvert. Position en degrés, hauteur au-dessus du sol, cap depuis le nord vers l'est. Les vues qui dépendent du relief sont fixées quand la carte du lot 1 est commitée, pour une graine de preuve.
 
-| Lot | Latitude, longitude | Hauteur | Cap | Heure |
-|---|---|---|---|---|
-| 1 | 0 ; 0, planète entière | orbite | 0 | midi |
-| 1 | 50 ; 2, région pilote entière | 6 000 m | 0 | midi |
-| 2 | 61,6 ; 8,3 (`meltwater_pool`) | 200 m, puis 2 m | 180 | 10 h |
-| 2, 3 | 37,7 ; −6,6 (`red_pit`) | 200 m, puis 2 m | 0 | 16 h |
-| 3 à 7 bis | à choisir sur la carte : prairie-forêt-montagne, cinq biomes, un sommet, une rivière, une grotte | 2 m et 200 m | | |
-| 8, 9 | les dix lieux, positions de `birthplaces()` | 200 m | 0 | 10 h |
+Périmées depuis la décision 120 : la planète change avec la graine. Pour la graine de preuve (1), les points sont relevés sur la carte générée et écrits dans `docs/systemes/carte-du-monde.md` ; les dix lieux se lisent par `WorldMap::birthplaces()`.
 
 ## Grottes et merveilles (lot 7 bis, demande de Tom)
 
@@ -224,7 +233,7 @@ Preuves : tube traversé de bout en bout sans couture ni chute, le soleil ne tra
 
 ## Dossiers touchés
 
-Règles et carte : `crates/core_sim` (module neuf `planet`, à créer avec `dir-jeu`). Pont : `crates/godot_bridge`. Rendu : `godot/landscape/`. Correspondance avec le globe : `godot/globe/sites.gd`.
+Règles et carte : `crates/core_sim` (module neuf `planet`, à créer avec `dir-jeu`). Pont : `crates/godot_bridge`. Rendu : `godot/landscape/`. Globe : `godot/globe/`, qui lira la carte générée.
 
 ## Preuves de fin
 
