@@ -14,10 +14,12 @@
 
 **La carrure** (bloc `PLACE`) : étirement par arbre, même formule que [tree_far](tree_far.md).
 
-**Textures** (`tools/tree_textures.py`). Couches 6 à 12 : épicéa, bouleau, feuille ovale, pins, hêtre, chêne, chêne vert.
+**Textures** (`tools/tree_textures.py`). Couches 6 à 13 : épicéa, bouleau, feuille ovale, pins, hêtre, chêne, chêne vert, genévrier.
 
-- Les couches 9 à 12 ont **quatre cases de 512** (`CELLS` dans `species.gd`) : deux rameaux de près en haut, deux branches entières en bas pour le maillage simple (20 à 94 m). Les feuilles y sont à leur taille réelle dans les deux cas (hêtre 7 cm, chêne 10 cm, chêne vert 5 cm, aiguille de pin 5 cm). Avant, le maillage simple agrandissait la carte et ses feuilles avec elle.
+- Les couches 9 à 13 ont **quatre cases de 512** (`CELLS` dans `species.gd`) : deux rameaux de près en haut, deux branches entières en bas pour le maillage simple (20 à 94 m). Les feuilles y sont à leur taille réelle dans les deux cas (hêtre 7 cm, chêne 10 cm, chêne vert 5 cm, aiguille de pin 5 cm). Avant, le maillage simple agrandissait la carte et ses feuilles avec elle.
 - **Bords** : réduction pondérée par la découpe, couleur des feuilles voisines étalée dessous. L'ancienne division par la découpe éclaircissait le bord de 1,5 fois et cernait chaque touffe d'un liseré vif.
+
+**Un arbuste qu'on voit seul** (genévrier) : la forme `shrub` à tiges (`_shrub` sans `form`) pose ses cartes le long de quelques tiges écartées ; avec de grandes cartes et un sol ras, on lit un cactus : tiges nues, palettes à bord net. La forme `ball` des buissons du maquis, avec une texture à silhouette déchiquetée (pousses en tous sens, sans tige visible), donne une masse. Ne pas prêter à un arbuste la feuille d'un arbre (le genévrier portait la branche plate de l'épicéa).
 
 **Une touffe est une masse** (`tree_forms.gd`, `Plant.heap`) : normales et ombre partent du centre de la touffe, claires dessus et dehors, sombres dessous et vers la branche. Teinte tirée par touffe, à 0,05 près par carte.
 

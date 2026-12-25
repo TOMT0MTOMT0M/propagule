@@ -12,12 +12,12 @@ Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages d
 
 Spec : [024](../specs/024-son-du-monde-ouvert.md). Lot 1 : ambiances par milieu, vent dans les arbres, mer et rivières, pas et glissade. Lot 2, quand `dir-jeu` aura posé la faune : ses voix.
 
-- **Écoute de la carte : commitée** (`bddeea3`, [page](../systemes/ecoute-du-monde.md)), carte en version 6, tests verts. Le pont `WorldGround.heard` attend `dir-technique` : `out/essaim/dir-son/ecoute/pont-706facf.patch`. Places de la graine 1 : `ecoute/lieux-graine1-carte6.txt` ; DLL : `out/essaim/dir-son/dll/godot_bridge-heard-carte6.dll`. Copie `ecoute/tree` à retirer quand le pont est commité. `dir-monde` refige l'empreinte `HEARD` quand sa carte change encore ; le jour où les rivières ont une ligne lissée, `river()` devra la lire.
-- Agents en cours : sons et nœud (`out/essaim/dir-son/milieux/`), genévrier (`out/essaim/dir-son/genevrier/`).
+- **Écoute de la carte : commitée** (`bddeea3`, [page](../systemes/ecoute-du-monde.md)), carte en version 6, tests verts. Le pont `WorldGround.heard` est commité (`00c4d6a`). Places de la graine 1 : `ecoute/lieux-graine1-carte6.txt` ; DLL : `out/essaim/dir-son/dll/godot_bridge-heard-carte6.dll`. `dir-monde` refige l'empreinte `HEARD` quand sa carte change encore ; le jour où les rivières ont une ligne lissée, `river()` devra la lire.
+- Agent en cours : sons et nœud (`out/essaim/dir-son/milieux/`).
 - Le son du PC de Tom est coupé : ne pas le rétablir. Tout se rend hors ligne (mode film ou recettes exportées).
 
 **Passation des arbres.** Il leur reste : le passage arbre détaillé / silhouette, visible en marchant ; les touffes beige au soleil ; les hêtres de lisière en colonnes ; la taïga clairsemée et le sol pâle en lisière.
-**Défaut en cours de correction** (signalé par `dir-technique`) : le genévrier (`juniper` dans `species.gd`), presque seul sur les côtes froides et la toundra, ressemble à un cactus entre 5 et 15 m : neuf tiges nues portant de grandes cartes plates, vert trop sombre. Viser une masse basse et dense, à rameaux courts, comme le vrai. Images : `out/essaim/dir-son/genevrier/avant.jpg`, vue entière `out/essaim/dir-technique/vues-planete/boise-cote/1-marche.png` (34585,5867, cap 0).
+**Genévrier : refait** ([page](../monde/arbres/essences/juniper.md)). Masse basse et dense au lieu d'un cactus. Faible à 2 m (cartes et folioles visibles, piquant peu lisible) ; pas de port rampant, de baies ni de bois mort ; aucune photo n'a pu être regardée, pas vu par le `juge`. Planche : `out/essaim/dir-son/genevrier/planche.jpg`.
 **Manque le plus visible du monde ouvert** : ni herbe ni sous-bois, le sol est une texture nue.
 
 ## Arbres : reprise du 25/12/2026 (passation)
