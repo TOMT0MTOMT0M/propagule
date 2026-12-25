@@ -9,7 +9,7 @@ L'étage bas des forêts, à hauteur d'animal : fougères, jeunes arbres, troncs
 | Forêt (essences à moins de 15 m) | Ce qui pousse et ce qui gît |
 |---|---|
 | Feuillue (hêtre, chêne, noisetier, houx) | nappes de fougères hautes, jeunes hêtres et chênes dans les trouées, bois mort moussu, champignons en consoles |
-| Froide (épicéa, pin sylvestre, bouleau) | petites colonies de fougères basses, brindilles sèches par plaques, jeunes bouleaux dans les trouées, plus de bois mort |
+| Froide (épicéa, pin sylvestre, bouleau) | petites colonies de fougères basses, brindilles sèches par plaques, jeunes épicéas et bouleaux dans les trouées, plus de bois mort |
 | Sèche (chêne vert, pin d'Alep) | presque rien : de jeunes chênes verts bas, de rares branches grises, sans mousse |
 
 Rien sur le sable, la vase, les galets, la roche, la neige, la laisse de mer, au-delà de 40° de pente, ni dans un tronc.
@@ -71,6 +71,20 @@ Dans `open_understory.gd` :
 
 `understory.obstacles(at, radius)` rend les troncs, souches et galettes en cercles (x, z, rayon), comme les troncs de `open_woods.gd`. Rien ne l'appelle encore : **on traverse le bois mort**.
 
+## L'âge et le vert des fougères
+
+Sous les feuillus, `_fern` (`understory_sow.gd`) tire un âge et une sorte pour chaque pied :
+
+| Forme | Où | Aspect |
+|---|---|---|
+| `fern_young` | au bord des nappes surtout | 6 frondes courtes, jaune-vert, trois crosses |
+| `fern_c` | une nappe sur deux environ | fougère femelle, vert clair, une crosse |
+| `fern_b`, `fern_a` | cœur des nappes | vert moyen, deux frondes rousses |
+| `fern_deep` | de plus en plus sous un couvert dense | vert profond |
+| `fern_old` | cœur et ombre | grande, étalée, cinq frondes rousses |
+
+`FERN_GREEN` (`open_understory.gd`) donne la teinte de chaque forme : une matière de `foliage.gdshader` par teinte, sans changement du shader. La taille varie de 0,62 à 1,28 fois autour de celle de la nappe. Les crosses n'existent qu'à moins de 17 m.
+
 ## Avec l'herbe
 
 L'herbe du monde ouvert (`godot/world/`) s'éclaircit sous un couvert dense. Le sous-bois ne la lit pas et ne la règle pas : les fougères dépendent des arbres seuls, l'herbe pousse entre elles.
@@ -81,11 +95,11 @@ L'herbe du monde ouvert (`godot/world/`) s'éclaircit sous un couvert dense. Le 
 
 ## Limites
 
-- **Retirés du semis, codés** : les galettes de racines (forme de rocher en carton, taux à 0 dans `PER_HA`) et les jeunes épicéas (noirs à l'ombre, `CHILD` vide pour l'épicéa et le pin).
+- **Retirées du semis, codées** : les galettes de racines (forme de rocher en carton, taux à 0 dans `PER_HA`).
 - Vu en taïga et en forêt tempérée ; le même semis dans deux ordres de chargement n'est pas prouvé.
 - Aucune collision avec le gros bois.
 - Le coût en images par seconde n'est pas mesuré (décision 119). Les durées de pose et de semis sont dans la ligne `UNDERSTORY:`.
-- Cinq formes de fougères et de litière, sept de gros bois : la répétition se voit si l'on compare deux souches voisines.
+- Huit formes de fougères et de litière, sept de gros bois : la répétition se voit si l'on compare deux souches voisines.
 - Les fougères ne plient pas au passage d'un animal.
-- Pas de saison : ni frondes rousses d'automne, ni jeunes arbres nus.
+- Pas de saison : les frondes rousses sont celles de l'an passé, toute l'année ; pas d'automne, ni jeunes arbres nus.
 - Le gros bois disparaît entre 98 et 120 m, sans relais lointain.

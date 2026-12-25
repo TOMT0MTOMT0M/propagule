@@ -40,18 +40,19 @@ const BIOMES := {
 ## Recipe of each species. A key named after a port overrides the others for that port.
 ## spread: crown radius; first: crown base (share of the height); rise: limb angle, bottom then top
 ## (radians); card: sprig size (m). bark: layers (main, second). leaf: layer, tint, variation, light
-## through the blade.
+## through the blade. sky: the least its cards face the sky; heart: the least light at the core (both for
+## a crown that hides its own foot, which else turns black in the shade).
 const SPECIES := {
 	"spruce": {
 		"tall": 23.0, "range": Vector2(19, 28), "gap": 2.6, "trunk": 0.24, "ports": BIG,
 		"shape": "cone", "style": "spray", "spread": 2.3, "first": 0.42, "rise": Vector2(-0.35, 0.6), "rise_power": 1.4,
 		"curl": -0.13, "tip_curl": 0.2, "zig": 0.05, "limbs": 95, "whorl": 5, "card": 0.95, "narrow": 0.95, "stubs": 26,
-		"limb": 0.30, "wood_shade": 0.26, "sweep": 0.004, "crook": 0.0015, "lean": 0.008, "bare_limb": 0.08,
+		"limb": 0.30, "wood_shade": 0.26, "sky": 0.45, "heart": 0.48, "sweep": 0.004, "crook": 0.0015, "lean": 0.008, "bare_limb": 0.08,
 		"edge": {"tall": 20.0, "first": 0.04, "spread": 3.2, "limbs": 98, "stubs": 0},
 		"young": {"tall": 6.0, "first": 0.05, "spread": 1.35, "limbs": 55, "card": 0.6, "trunk": 0.08, "stubs": 0},
 		"dead": {"tall": 20.0, "stubs": 45},
 		"bark": ["spruce", "spruce"], "moss": 0.7,
-		"leaf": [6, Vector3(1.16, 1.24, 1.0), 0.22, 0.5],
+		"leaf": [6, Vector3(1.50, 1.62, 1.36), 0.22, 0.5],
 	},
 	"scots": {
 		"tall": 21.0, "range": Vector2(17, 25), "gap": 2.8, "trunk": 0.23, "ports": BIG,

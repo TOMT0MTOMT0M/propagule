@@ -477,6 +477,10 @@ static func _card(p: Plant, base: Vector3, way: Vector3, up: Vector3, size: floa
 		var day: Vector3 = r.day
 		depth *= lerpf(day.z, 1.0, smoothstep(day.x, day.y, center.y)) * dim
 	var normal := (out.normalized() * 0.75 + Vector3.UP * 0.4).normalized()
+	if r.has("sky"):
+		# A crown down to the ground: its low boughs still lie open to the sky, not to the earth.
+		normal = Vector3(normal.x, maxf(normal.y, 0.0) + r.sky, normal.z).normalized()
+	depth = maxf(depth, r.get("heart", 0.0))
 	var card := [base, way, up, size, narrow if narrow > 0.0 else float(r.get("narrow", 1.0)), normal, Color(depth, 1.0, rng.randf() if p.mood < 0.0 else clampf(p.mood + rng.randf_range(-0.05, 0.05), 0.0, 1.0), rng.randf()), 0.6 if r.has("day") and p.heap.is_empty() else 1.0, p.heap]
 	if into != null:
 		into.append(card)

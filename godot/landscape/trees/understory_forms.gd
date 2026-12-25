@@ -212,29 +212,88 @@ static func _grain(seed_value: int, pace: float) -> FastNoiseLite:
 
 
 ## A crown of fronds that rise together, then arch out (shield fern, ostrich fern). `rank` 1: fewer
-## fronds, flat, for the middle distance.
-static func fern(seed_value: int, rank: int, strip: int, fronds: int, long: float) -> ArrayMesh:
+## fronds, flat, for the middle distance. `rust`: brown fronds of last year on the ground, the
+## last one still half standing if there are three. `curls`: young fronds still rolled up. `open`:
+## how far the fronds lie out, for an old crown.
+static func fern(
+	seed_value: int,
+	rank: int,
+	strip: int,
+	fronds: int,
+	long: float,
+	rust := 2,
+	curls := 0,
+	open := 0.0
+) -> ArrayMesh:
 	var rng := _dice(seed_value)
 	var b := Shapes.Builder.new()
-	var withered := 2 if strip == SHIELD else 1
-	for index in fronds + withered:
+	for index in fronds + rust:
 		var dead := index >= fronds
 		var turn := index * 2.399 + rng.randf_range(-0.3, 0.3)
 		var length := long * rng.randf_range(0.72, 1.12)
 		var inner := float(index) / fronds
 		# The youngest stand upright in the middle, the oldest hang outside.
-		var lift := lerpf(0.62, 0.14, inner) + rng.randf_range(-0.08, 0.08)
+		var lift := lerpf(0.62, 0.14, inner) + rng.randf_range(-0.08, 0.08) + open
 		var arch := lerpf(1.35, 0.95, inner) + rng.randf_range(-0.15, 0.2)
 		var root := Vector3(cos(turn), 0.0, sin(turn)) * 0.05
 		if dead:
 			lift = 1.15
 			arch = 0.75
 			length *= 0.8
+			if index - fronds == 2:
+				lift = 0.75
+				arch = 1.5
 		elif rank == 1 and index % 3 == 2:
 			continue
 		var tone := Color(1.0, 1.0, rng.randf(), rng.randf())
 		_frond(b, rng, root, turn, length, lift, arch, WITHERED if dead else strip, rank, tone)
+	for index in curls if rank == 0 else 0:
+		var turn := index * 2.6 + rng.randf()
+		_crosier(b, rng, turn, long * rng.randf_range(0.45, 0.85))
 	return b.commit(ArrayMesh.new())
+
+
+## A frond still rolled up: a stalk and its curl, painted with the bare stalk of the oak fern.
+static func _crosier(
+	b: Shapes.Builder, rng: RandomNumberGenerator, turn: float, high: float
+) -> void:
+	const SIDES := 5
+	const STEPS := 20
+	var out := Vector3(cos(turn), 0.0, sin(turn))
+	var side := Vector3(-out.z, 0.0, out.x)
+	var at := out * 0.04 - Vector3.UP * 0.02
+	var curl := high * rng.randf_range(0.10, 0.13)
+	var tint := rng.randf_range(0.7, 1.0)
+	var angle := rng.randf_range(0.0, 0.2)
+	var previous := -1
+	for s in STEPS + 1:
+		var t := float(s) / STEPS
+		var roll := maxf((t - 0.4) / 0.6, 0.0)
+		var forward := out * sin(angle) + Vector3.UP * cos(angle)
+		var across := out * cos(angle) - Vector3.UP * sin(angle)
+		# Thickest in the curl, where the folded blade is.
+		var thick := (
+			high * lerpf(0.017, 0.030, smoothstep(0.35, 0.6, t)) * (1.0 - 0.6 * roll * roll)
+		)
+		var first := b.vertices.size()
+		for k in SIDES + 1:
+			var around := TAU * k / SIDES
+			var normal := side * cos(around) + across * sin(around)
+			var uv := Vector2(0.625 + 0.004 * cos(around), 0.985 - 0.09 * t)
+			var lit := (normal * 0.8 + Vector3.UP * 0.35).normalized()
+			b.point(at + normal * thick, lit, uv, Color(lerpf(0.5, 1.0, t), 0.3 * t, tint, tint))
+		if previous >= 0:
+			for k in SIDES:
+				b.triangle(previous + k, previous + k + 1, first + k)
+				b.triangle(previous + k + 1, first + k + 1, first + k)
+		previous = first
+		if roll <= 0.0:
+			at += forward * high * 0.82 / (STEPS * 0.4)
+		else:
+			# One turn and a half, tighter and tighter.
+			var step := TAU * 1.5 / (STEPS * 0.6)
+			at += forward * curl * lerpf(1.0, 0.25, roll) * step
+			angle += step
 
 
 ## One frond along an arc; two leaning halves near, one flat strip further on.

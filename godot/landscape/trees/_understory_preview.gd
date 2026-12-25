@@ -48,9 +48,16 @@ func _run() -> void:
 		for size in 2:
 			young.append(StringName("%s_%d" % [id, size]))
 	var out: String = args[0]
-	await _shot(low, [&"fern_a", &"fern_b", &"fern_c", &"colony"], 1.9, 2.6, 0, out + "/leaves.png")
 	await _shot(
-		low, [&"fern_a", &"fern_b", &"fern_c", &"colony"], 1.9, 2.6, 1, out + "/leaves_far.png"
+		low, [&"fern_young", &"fern_b", &"fern_deep", &"fern_old"], 1.9, 4.4, 0, out + "/leaves.png"
+	)
+	await _shot(
+		low,
+		[&"fern_young", &"fern_b", &"fern_deep", &"fern_old"],
+		1.9,
+		2.6,
+		1,
+		out + "/leaves_far.png"
 	)
 	await _shot(low, young, 1.7, 6.5, 0, out + "/young.png")
 	await _shot(low, young, 1.7, 6.5, 1, out + "/young_far.png")

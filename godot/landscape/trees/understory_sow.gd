@@ -38,13 +38,12 @@ const FAMILY := {
 	"holm_oak": DRY,
 	"aleppo": DRY,
 }
-## Young tree found near a grown one. Not under spruce and pine yet: little spruces come out
-## black in the shade.
+## Young tree found near a grown one.
 const CHILD := {
 	"beech": "beech",
 	"oak": "oak",
-	"spruce": "",
-	"scots": "",
+	"spruce": "spruce",
+	"scots": "spruce",
 	"birch": "birch",
 	"holm_oak": "holm_oak",
 	"aleppo": "holm_oak",
@@ -581,16 +580,11 @@ func _sow_ferns(block: Block, s: Shelter) -> void:
 			continue
 		var cover := s.read(s.cover, x, z)
 		# The heart of a patch is taller than its rim; half light makes them tall and pale.
-		var size := (
-			lerpf(0.62, 1.05, full) * lerpf(1.22, 0.95, cover) * lerpf(0.78, 1.2, _draw(cell, 66))
-		)
+		var size := lerpf(0.62, 1.05, full) * lerpf(1.22, 0.95, cover)
 		var title := &"colony"
 		if family == BROAD:
-			# One kind leads in each patch.
-			var pick := _noise(block, x, z, 16.0, 67) + (_draw(cell, 68) - 0.5) * 0.25
-			title = (
-				&"fern_c" if pick < 0.42 else (&"fern_b" if _draw(cell, 69) < 0.45 else &"fern_a")
-			)
+			title = _fern(block, cell, x, z, full, cover)
+		size *= lerpf(0.62, 1.28, pow(_draw(cell, 66), 1.2))
 		var up := Vector3(-slope.x, 2.5, -slope.y).normalized()
 		var turn := Basis(Vector3.UP, _draw(cell, 70) * TAU)
 		var basis := Basis(Quaternion(Vector3.UP, up)) * turn
@@ -600,3 +594,21 @@ func _sow_ferns(block: Block, s: Shelter) -> void:
 		var tone := Color(lerpf(1.0, 0.84, cover), 1.0, lerpf(1.0, 0.7, cover), 1.0)
 		_add(block, title, place, tone)
 		block.counts[4 if family == BROAD else 6] += 1
+
+
+## Age and kind of one fern: the young on the rim and in the light, the old in the heart and the
+## shade; one kind leads in each patch, and its green deepens with the shade.
+func _fern(
+	block: Block, cell: Vector2i, x: float, z: float, full: float, cover: float
+) -> StringName:
+	var age := _draw(cell, 69)
+	if age < lerpf(0.42, 0.16, full):
+		return &"fern_young"
+	if age > 1.0 - lerpf(0.06, 0.26, cover) * full:
+		return &"fern_old"
+	if _noise(block, x, z, 16.0, 67) + (_draw(cell, 68) - 0.5) * 0.25 < 0.42:
+		return &"fern_c"
+	var dark := _draw(cell, 67)
+	if dark < smoothstep(0.35, 1.0, cover) * 0.6:
+		return &"fern_deep"
+	return &"fern_a" if dark < 0.7 else &"fern_b"

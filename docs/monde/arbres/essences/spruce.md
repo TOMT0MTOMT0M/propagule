@@ -8,3 +8,22 @@ Chaque branche porte un toit de deux rameaux penchés et un rideau ; à partir d
 **Images** : `out/essaim/dir-son/couronnes/img/final/taiga-{5m,50m,500m}-eleve.png`.
 
 **Défauts connus** : étages encore un peu réguliers sur les plus hauts ; de très près, le rameau est une carte plate .
+
+## L'épicéa à l'ombre
+
+Le bas des épicéas, jeunes et grands, sortait noir à l'ombre. Un essai au banc (ciel clair, sol sombre, sans soleil, une piste à la fois) a donné la cause :
+
+- **la normale des cartes** part du milieu de la couronne : sur un cône qui descend au sol, tout le bas regardait la terre et ne recevait rien du ciel ;
+- **le cœur** (`COLOR.r`, lu comme une occlusion par `foliage.gdshader`) couvrait presque toute une couronne étroite ;
+- **la teinte** de la photo, la plus sombre de toutes, aggravait le reste ;
+- la transmission n'y change rien sans soleil.
+
+Corrigé dans la recette (`species.gd`), lue par `tree_forms.gd` ; une essence sans ces clés ne change pas. `foliage.gdshader` n'est pas modifié.
+
+| Clé | Valeur | Effet |
+|---|---|---|
+| `sky` | 0,45 | part minimale de ciel dans la normale : plus haut, bas plus clair |
+| `heart` | 0,48 | lumière minimale au cœur (0 : noir, 1 : aucun creux) |
+| `leaf`, teinte | 1,50 / 1,62 / 1,36 | 1,3 fois l'ancienne ; les jeunes pousses du sous-bois encore 1,3 fois plus claires |
+
+Les photographies lointaines se calculent au chargement depuis ces mêmes maillages et matières. Pas encore regardé en jeu : le relais de près à loin, et l'allure au soleil.

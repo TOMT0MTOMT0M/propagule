@@ -43,6 +43,16 @@ const LATE := 14.0
 ## Where the simple mesh takes over from the full one, and where shadows stop.
 const CLOSE := Vector2(13.0, 17.0)
 const SHADE := 52.0
+## Green of each fern: yellow-green in the light, deep in the shade.
+const FERN_GREEN := {
+	&"fern_young": Vector3(1.34, 1.12, 0.50),
+	&"fern_c": Vector3(1.20, 1.04, 0.58),
+	&"fern_b": Vector3(1.04, 0.97, 0.66),
+	&"fern_a": Vector3(0.92, 0.90, 0.62),
+	&"fern_deep": Vector3(0.68, 0.76, 0.56),
+	&"fern_old": Vector3(0.74, 0.76, 0.50),
+	&"colony": Vector3(1.04, 0.97, 0.66),
+}
 ## Room taken by the big shapes: half length and radius (m).
 const ROOM := {
 	&"trunk_a": Vector2(4.5, 0.24),
@@ -116,8 +126,11 @@ func grow() -> void:
 func grow_shapes() -> void:
 	var work: Array[Array] = [
 		[&"fern_a", PLANTS, Forms.fern.bind(Forms.SHIELD, 15, 0.98), 501],
-		[&"fern_b", PLANTS, Forms.fern.bind(Forms.SHIELD, 12, 0.80), 502],
-		[&"fern_c", PLANTS, Forms.fern.bind(Forms.LADY, 13, 0.72), 503],
+		[&"fern_b", PLANTS, Forms.fern.bind(Forms.SHIELD, 12, 0.80, 2, 1), 502],
+		[&"fern_c", PLANTS, Forms.fern.bind(Forms.LADY, 13, 0.72, 1, 1), 503],
+		[&"fern_deep", PLANTS, Forms.fern.bind(Forms.SHIELD, 14, 0.92, 2, 0, 0.08), 506],
+		[&"fern_old", PLANTS, Forms.fern.bind(Forms.SHIELD, 19, 1.22, 5, 0, 0.18), 507],
+		[&"fern_young", PLANTS, Forms.fern.bind(Forms.LADY, 6, 0.42, 0, 3), 508],
 		[&"colony", PLANTS, Forms.colony.bind(15, 0.55), 504],
 		[&"litter", PLANTS, Forms.litter.bind(9, 0.75), 505],
 		[&"trunk_a", TIMBER, Forms.trunk.bind(9.0, 0.24, 9, 4), 511],
@@ -177,13 +190,18 @@ func _dress() -> void:
 	for title: String in ["plants", "plant_detail", "reach"]:
 		fern.set_shader_parameter(title, model.get_shader_parameter(title))
 	fern.set_shader_parameter("layer", 6.0 + Species.NEW_LEAVES.find("fern"))
-	fern.set_shader_parameter("tint", Vector3(1.04, 0.97, 0.66))
-	fern.set_shader_parameter("variation", 0.45)
+	fern.set_shader_parameter("variation", 0.6)
 	fern.set_shader_parameter("translucency", 1.0)
 	fern.set_shader_parameter("sway", 1.4)
 	fern.set_shader_parameter("tone_span", Vector2(0.88, 1.12))
 	fern.set_shader_parameter("mip_gain", 0.12)
 	fern.set_shader_parameter("edge_fade", Vector2(0.01, 0.06))
+	var greens := {}
+	for title: StringName in FERN_GREEN:
+		greens[title] = fern.duplicate()
+		greens[title].set_shader_parameter("tint", FERN_GREEN[title])
+	var young: ShaderMaterial = Species.skins("spruce")[1].duplicate()
+	young.set_shader_parameter("tint", young.get_shader_parameter("tint") * 1.3)
 	var dead := ShaderMaterial.new()
 	dead.shader = load("res://landscape/trees/deadwood.gdshader")
 	var bark: ShaderMaterial = Species.skins("beech")[0]
@@ -193,9 +211,12 @@ func _dress() -> void:
 	for title: StringName in forms:
 		var form: Form = forms[title]
 		var kind := _kind(title)
-		var list: Array = [dead] if form.wooden else [fern]
+		var list: Array = [dead] if form.wooden else [greens.get(title)]
 		if Forms.SAPLINGS.has(kind):
 			list = Species.skins(kind)
+			if kind == "spruce":
+				# Young needles are paler than those of the old trees above.
+				list = [list[0], young]
 		for rank in form.meshes.size():
 			for surface in list.size():
 				var key := [list[surface], form.layer, rank, form.meshes.size()]
