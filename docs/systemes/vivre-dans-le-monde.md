@@ -1,6 +1,6 @@
 # Vivre dans le monde ouvert : besoins, danger, mort, gîte
 
-État au 25/12/2026 : règles écrites et testées en Rust. **Rien n'est encore branché en jeu** : ni pont, ni scène, ni jauge. Règle : [spec 026](../specs/026-vivre-dans-le-monde-ouvert.md), lots V1 et V2 ; décisions 133 et 136. Code : `crates/core_sim/src/vitals.rs` (le corps), `wild.rs` et `wild/save.rs` (la vie dans le monde).
+État au 25/12/2026 : règles écrites et testées en Rust. **Rien n'est encore branché en jeu** : ni pont, ni scène, ni jauge. Règle : [spec 026](../specs/026-vivre-dans-le-monde-ouvert.md), lots V1 à V3 ; décisions 133 et 136. Code : `crates/core_sim/src/vitals.rs` (le corps), `wild.rs` et `wild/save.rs` (la vie dans le monde), `wild/forage.rs` (ce qui pousse), `wild/water.rs` (l'eau de la carte).
 
 ## Ce que ça fait
 
@@ -8,6 +8,9 @@
 - **Le jour tourne en rond.** Crépuscule à 6 min 30, nuit à 7 min 30, aube à 10 min, puis le jour d'après, sans écran. Dormir au gîte dès le crépuscule fait passer la nuit en vingt-cinq secondes environ.
 - **Une bête touche.** Le premier coup blesse (60 s), un second avant que la plaie se ferme tue. Après un coup qui blesse, aucun autre ne porte pendant 2 s. À +2, la première blessure fait aussi boiter 20 s (30 points d'allure en moins). Aucun coup ne porte au gîte, dans le répit, en l'air, ni dans l'eau (nage, ou plus de 0,55 m) si la bête est à +1 ou moins. Là, les bêtes elles-mêmes renoncent : une territoriale menace, sans charger ni poursuivre, même attaquée (`fauna::react`).
 - **Manger et boire.** L'appelant dit le repas et l'eau à portée ; le corps décide s'il digère, à quel rythme, et ce qu'il en tire. L'eau douce désaltère ; croupie, elle rend malade dès le deuxième jour. La mer ne désaltère pas et double la soif pendant une minute après la dernière gorgée ; l'événement `Salted` ne vient qu'une fois par partie.
+- **Ce qui pousse** (`forage`). Le monde est découpé en carrés de 32 m. Chacun porte une plante, parfois deux ; au désert et sur la glace, un carré sur deux, en damier. Baies, pousses, champignons, racines : le biome dit les parts, l'humidité la quantité. Jamais dans l'eau, à moins de 16 m du tracé d'une rivière, sur plus de 35° ni dans un tronc. Sur la banquise, seulement les algues et mousses des trous de fonte (sorte « pousses »). La carte n'a pas de saison : le semis non plus.
+- **Vider une plante.** Trois bouchées pour une bouche ordinaire, comme sur la rive. Vidée, elle le reste ce jour et le suivant, et repousse à l'aube d'après. Une plante seulement entamée se refait à l'aube, ou au rechargement.
+- **L'eau de la carte** (`water`). Lac et rivière sont doux, la mer salée. Un lac d'où ne sort aucune rivière est croupi : de zéro à quatre petits lacs par planète. Même prudence que l'affichage : le plus haut lac parmi la case de 48 m et ses huit voisines.
 - **Au gîte.** Le jour, manger et boire ce qui est à portée passent d'abord ; dès le crépuscule, dormir. On est à l'abri dans les deux cas.
 - **Mourir.** La cause est toujours dite, avec le numéro de l'espèce si une bête a tué. On se relève au dernier gîte où l'on dormait quand l'aube est venue ; y passer ne suffit pas. Réserves à moitié au moins, l'heure ramenée une minute et demie avant le crépuscule si elle était plus tardive, le jour gardé, 30 s de répit. La première mort est rattrapée sur place, une fois.
 - **Dehors la nuit.** Tapi, au sec et sous un couvert, le froid du lieu est plafonné à 100 % : qui a chaud au crépuscule finit la nuit avec 10 % de chaleur, partout. Debout ou mouillé, on meurt de froid avant l'aube, même au froid ordinaire ; tapi au sec mais à découvert, on ne survit qu'à moins de 110 %.
@@ -27,10 +30,20 @@ for beast in herds.step(delta, &[wild.prey(&senses, radius_mm)], &mut terrain) {
         wild.strike(Blow { species: beast.species, gap: gap_of(beast.species) });
     }
 }
+// Au chargement (3 ms). `Fresh::Lakes` tant que les rivières ne sont pas dessinées.
+let springs = Springs::read(ground.map(), Fresh::Lakes);
+// Quand le corps change de carré ; peut se faire sur un autre fil. À garder par carré.
+let plants: Vec<Plant> = forage::squares_around(at, 60_000).into_iter()
+    .flat_map(|square| forage::sow(&ground, square)).collect();
+// À dessiner : `kind`, `at` (mm du monde), et `wild.bites_left(plant.id)` (0 : vide).
+
 // Trente fois par seconde (TICK_HZ) :
+senses.meal = forage::at_hand(&plants, &wild, at);
+senses.water = springs.at_hand(&ground, at, wild.vitals().body().mouth_reach());
 wild.step(&senses);      // place, allure, eau, chute, air ; repas, eau et gîte à portée
 for event in wild.drain_events() {
-    // Dawn { day } : herds.set_day(day). Died { cause, by } : la phrase, avec le nom de l'espèce `by`.
+    // Emptied { plant } : la montrer vide. Dawn { day } : herds.set_day(day), et relire `bites_left`,
+    // des plantes ont repoussé. Died { cause, by } : la phrase, avec le nom de l'espèce `by`.
 }
 // Après la mort, au choix du joueur :
 if let Some(den) = wild.retry() { /* poser le corps à `den` */ herds.arrive(); }
@@ -40,9 +53,11 @@ if let Some(den) = wild.retry() { /* poser le corps à `den` */ herds.arrive(); 
 - `senses.fall` ne vaut qu'un pas : le garder jusqu'au prochain, comme `ShoreSim`.
 - « À portée » : `wild.vitals().body().mouth_reach()` pour la bouche, 2,6 m pour un gîte. Le gîte de naissance et le dernier où l'on a dormi sont connus de la règle ; `senses.den` ne sert que pour les autres.
 - Un repas refusé par le régime : `body().digests(kind)` est faux. Le geste passe alors à l'eau, s'il y en a.
-- L'événement `Ate` dit une bouchée ; vider la plante est à l'appelant (`bites_per_plant()`), en attendant le lot V3.
+- `Meal::plant` porte le numéro de la plante semée : `Wild` compte ses bouchées. `None` pour ce que l'appelant gère lui-même (une charogne).
+- Une racine (sorte 5) se mange comme le reste ; le geste de creuser est à montrer par l'appelant.
+- `springs.nearest(map, at, limite)` : l'eau douce la plus proche à vol d'oiseau, lue sur la carte seule. Sert au guide et aux mesures.
 - À lire : `vitals()` (réserves, plaie, maladie, noyade, chaleur), `pace()`, `clock()`, `day()`, `den()`, `limping()`, `salted()`, `death()`, `target(&senses)`.
-- **Sauvegarde.** `save()` écrit des paires (numéro de champ, valeur) et une somme. Un champ absent garde sa valeur de départ, un numéro inconnu est ignoré, une version plus récente ou des octets abîmés sont refusés (`None`). La mort est sauvegardée : relancer le jeu ne la rattrape pas. Le lot V3 ajoutera ses plantes vidées par de nouveaux numéros.
+- **Sauvegarde.** `save()` écrit des paires (numéro de champ, valeur) et une somme. Un champ absent garde sa valeur de départ, un numéro inconnu est ignoré, une version plus récente ou des octets abîmés sont refusés (`None`). La mort est sauvegardée : relancer le jeu ne la rattrape pas. Les plantes vidées depuis moins de deux jours ont le numéro 40 ; une sauvegarde sans elles se lit encore.
 
 ## Où régler
 
@@ -50,6 +65,9 @@ if let Some(den) = wild.retry() { /* poser le corps à `den` */ herds.arrive(); 
 |---|---|
 | Faim, soif, froid, noyade, plaie, chute, chaleur, maladie, heures du jour, répit | `vitals.rs`, en tête (change aussi la rive : refaire les empreintes de `shore_prints.rs`) |
 | Écart entre deux coups, boiterie, eau de mer, froid quand on est tapi, eau qui arrête une bête | `wild.rs`, en tête |
+| Ce qui pousse par biome, chance d'une seconde plante, marges à l'eau et aux rivières | `wild/forage.rs`, `fare` et en tête (monter `FORAGE_VERSION`, refaire l'empreinte) |
+| Durée avant repousse | `wild.rs`, `REGROWTH` |
+| Largeur où l'on boit à une rivière (4 m de part et d'autre du tracé) | `wild/water.rs`, `RIVER_MM` |
 | Dangers par jour (chaleur au troisième, maladie au deuxième), bruit selon l'allure de jeu | `shore/curve.rs` |
 
 ## Preuves
@@ -59,17 +77,66 @@ if let Some(den) = wild.retry() { /* poser le corps à `den` */ herds.arrive(); 
 | La rive n'a pas bougé : 130 vies tirées au hasard, sauvegarde, état et événements relevés chaque seconde sur le code d'avant l'extraction ; l'épreuve exige que chaque cause de mort et chaque événement y passe | `cargo test --release -p core_sim --test shore_prints` |
 | Règles 1, 2, 8 à 15 et 17 (la 16 est de l'écran) ; un vrai `Herds` (une territoriale, une chasseuse) contre `Wild` sur sol plat : blessure, mort, reprise, répit, danger qui revient, gîte | `cargo test -p core_sim --test wild` |
 | Réactions au gîte et dans l'eau | `cargo test -p core_sim --test fauna reactions` |
+| Semis : empreinte, sol, troncs, couture, repousse, sauvegarde ; eau : sorte, distance, lac croupi ; rester immobile tue de faim | `cargo test --release -p core_sim --test forage` |
+| Les mesures ci-dessous (5 min) | la même, avec `-- --ignored --nocapture` |
+
+## Mesures (graines 1 à 10)
+
+**Nourriture, règle 4.** Marches droites d'un kilomètre au pas (1,13 m/s), arrêtées à l'eau et aux pentes de 40° : 8 par naissance, 240 points tirés par planète. Plus long temps sans plante à 25 m, sur les traversées d'un biome longues d'au moins 300 m :
+
+| Biome | Limite | Médiane | 90 % | Pire | Au-delà |
+|---|---|---|---|---|---|
+| Forêt humide | 45 s | 0 / 0 s | 5 / 9 s | 22 / 26 s | 0 sur 101 / 0 sur 186 |
+| Forêt tempérée | 45 s | 1 / 0 s | 7 / 7 s | 20 / 18 s | 0 sur 81 / 0 sur 151 |
+| Taïga | 45 s | 0 / 1 s | 7 / 8 s | 15 / 21 s | 0 sur 16 / 0 sur 99 |
+| Marais | 45 s | 3 / 3 s | 13 / 18 s | 68 / 87 s | 1 sur 100 / 2 sur 227 |
+| Maquis | 45 s | 1 / 3 s | 9 / 12 s | 47 / 31 s | 2 sur 59 / 0 sur 93 |
+| Prairie | 45 s | 4 / 2 s | 12 / 10 s | 18 / 60 s | 0 sur 76 / 1 sur 108 |
+| Savane | 45 s | 4 / 4 s | 12 / 14 s | 20 / 63 s | 0 sur 34 / 1 sur 234 |
+| Côte | 45 s | 8 / 6 s | 21 / 56 s | 62 / 102 s | 1 sur 5 / 3 sur 17 |
+| Toundra | 45 s | 4 / 4 s | 12 / 16 s | 30 / 43 s | 0 sur 56 / 0 sur 161 |
+| Volcanique | 45 s | 3 / 4 s | 6 / 12 s | 12 / 24 s | 0 sur 33 / 0 sur 20 |
+| Désert | 120 s | 26 / 29 s | 46 / 55 s | 135 / 102 s | 1 sur 100 / 0 sur 335 |
+| Glace | 120 s | 27 / 30 s | 50 / 59 s | 60 / 304 s | 0 sur 57 / 3 sur 151 |
+
+Dans chaque case : depuis les naissances / depuis les points tirés.
+
+**La règle dit « au plus » : 15 traversées sur 2 500 y échappent** : côte 4, marais 3, glace 3, maquis 2, prairie, savane et désert 1 chacun, causes non relevées. L'épreuve en admet une sur cent, seuil choisi après la mesure. Avec le damier partout, il y en avait 257.
+
+**Proies à −1 ou −2, règle 4.** Tous les corps d'aujourd'hui mangent des plantes. Pour un corps qui n'en mangerait pas, la règle n'est pas tenue : à 25 m, 2 497 traversées sur 2 500 dépassent la limite (médiane de 5 à 10 min) ; à 90 m, 2 163 sur 2 500 (médiane de 1 min 30 à 5 min). Rien n'a été semé pour lui.
+
+**Eau douce, règle 7**, à vol d'oiseau, recherche bornée à 8 km :
+
+| | Limite | Médiane | 90 % | Pire | Au-delà |
+|---|---|---|---|---|---|
+| Lacs seuls, naissances | 700 m | 2 040 m | 6 377 m | 8 km ou plus | 81 sur 100 |
+| Lacs seuls, points tirés | 400 m | 2 272 m | 6 346 m | 8 km ou plus | 6 617 sur 7 342 |
+| Lacs seuls, désert et savane | 1 000 m | 2 305 m | 4 773 m | 8 km ou plus | 2 219 sur 2 658 |
+| Avec les rivières, naissances | 700 m | 118 m | 339 m | 1 666 m | 2 sur 100 |
+| Avec les rivières, points tirés | 400 m | 156 m | 405 m | 8 km ou plus | 758 sur 7 342 |
+| Avec les rivières, désert et savane | 1 000 m | 196 m | 517 m | 6 095 m | 31 sur 2 658 |
+
+**Tant que les rivières ne sont pas dessinées, l'eau manque presque partout.** Avec elles, manquent aux naissances : `chimneys` graines 7 (1 593 m) et 10 (1 666 m), au-delà de 700 m ; `chimneys` 6 (601 m) et 8 (547 m), `red_pit` 6 (455 m), au-delà de 400 m.
+Les points tirés qui manquent d'eau ne sont pas listés un par un.
+
+**Trois jours d'un robot simple**, graine 3, rivières comprises, douze gîtes en forêt tempérée, taïga, savane et désert, à 142 à 558 m de l'eau : aucun mort, 28 à 41 bouchées, 3 à 6 fois à l'eau. Au désert à plus de 500 m de l'eau, la marge est mince : la soif descend à 4 % et, avec trois conduites moins prudentes (rentrer sans finir de boire, ne pas manger en route, trotter lentement), il est mort dans deux des trois gîtes du désert. Le robot a été corrigé, pas les règles. Immobile contre une plante, l'eau à la bouche, on meurt de faim au quatrième jour au plus tard.
+
+**Coût** : semer un carré prend 35 µs en médiane, 82 µs à 90 % ; pire relevé 51 ms, machine chargée (2,9 ms dans une autre passe). Lire les eaux : 3 ms au chargement. Eau à portée : 2 à 3 µs, 94 au pire.
 
 ## Limites
+
+- Le semis laisse 16 m de part et d'autre du tracé d'une rivière, et l'on boit à 4 m : à remplacer par le vrai lit quand il sera dessiné.
+- Un bras de lac au-delà des huit cases voisines n'est pas évité, comme pour les arbres. Les lacs ne gèlent pas.
+- Le semis évite toute place où un tronc pourrait pousser (`woods::is_open`), même s'il n'y pousse pas.
 
 - Le plafond du froid suppose un corps qui a chaud et sec au crépuscule : mouillé ou déjà transi, on peut mourir quand même.
 - Il faut tenir l'action jusqu'à l'aube pour qu'un gîte devienne le sien.
 - Une territoriale attirée jusqu'au gîte y menace sans se lasser, puis charge à la sortie : `herds/mind.rs` doit la faire rentrer (lot des espèces fortes, en cours).
 - Un couvert arrête la pluie ici ; sur la rive, elle mouille même dessous.
 - La chaleur n'accable qu'à partir du troisième jour et l'eau croupie qu'au deuxième, même pour qui naît au désert : ce sont les jours de la rive.
-- Hors de ces lots : nourriture semée et lacs (V3), pont et scène (V4), étoffe non dépensée de la Trame (`Shore::stock`), abris du monde, météo.
+- Hors de ces lots : pont et scène (V4), forme des plantes, flaques (la carte n'en a pas), étoffe non dépensée de la Trame (`Shore::stock`), abris du monde, météo.
 
 ## Pas prouvé
 
-- Rien n'a été joué : durées, boiterie et prix de la mer sont à régler en jeu.
+- Rien n'a été joué : densité des plantes, durées, boiterie et prix de la mer sont à régler en jeu.
 - `Wild` et `Herds` n'ont tourné ensemble que sur sol plat, avec des corps d'essai qui tournent sur place.

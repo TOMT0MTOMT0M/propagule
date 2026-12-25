@@ -4,6 +4,7 @@
 //! Un champ absent garde sa valeur de départ et un numéro inconnu est ignoré : on ajoute un champ
 //! sans changer de version. Un numéro ne se réutilise jamais.
 
+use super::forage::PLANTS;
 use super::*;
 use crate::shore::checksum;
 use crate::vitals::{CURE, FINE, FULL, HUSH, WOUND};
@@ -51,6 +52,8 @@ mod key {
     pub const RESTED: i64 = 37;
     pub const HUSH: i64 = 38;
     pub const MERCY: i64 = 39;
+    /// Une plante vidée : son numéro, et le jour au-dessus de 32 bits. Autant de paires que de plantes.
+    pub const EMPTIED: i64 = 40;
 }
 
 impl Wild {
@@ -98,6 +101,10 @@ impl Wild {
             pairs.push([key::CAUSE, cause as i64]);
             pairs.extend(by.map(|species| [key::KILLER, species.into()]));
         }
+        pairs.extend(self.emptied.iter().map(|(plant, day)| {
+            let day = i64::from(*day) << 32;
+            [key::EMPTIED, day | i64::from(*plant)]
+        }));
         let mut values = vec![HEADER | WILD_VERSION];
         values.extend(pairs.into_iter().flatten());
         values.push(checksum(&values));
@@ -164,11 +171,23 @@ impl Wild {
                 key::RESTED => v.rested = up_to(MOST)?,
                 key::HUSH => v.hush = up_to(HUSH)?,
                 key::MERCY => v.mercy = flag,
+                key::EMPTIED => {
+                    let day = u32::try_from(*value >> 32).ok()?;
+                    let plant = (*value & 0xFFFF_FFFF) as u32;
+                    if plant >= PLANTS {
+                        return None;
+                    }
+                    wild.emptied.insert(plant, day);
+                }
                 _ => {}
             }
         }
         wild.place = x.zip(y).map(|(x, y)| Vec2 { x, y });
         wild.wake_up();
+        // Un jour à venir n'a rien vidé ; ce qui a repoussé s'oublie.
+        let today = wild.day;
+        wild.emptied.retain(|_, day| *day <= today);
+        wild.regrow();
         Some(wild)
     }
 }

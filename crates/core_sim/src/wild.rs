@@ -2,14 +2,17 @@
 //! blessent, la mort et le gîte où l'on se relève. Les besoins du corps sont ceux de la rive
 //! ([`crate::vitals`]).
 //!
-//! La règle ne connaît ni carte ni nourriture semée : l'appelant dit à chaque pas ce qui est à portée
-//! ([`Senses`]) et signale chaque coup reçu ([`Wild::strike`]). Tout est en entiers et à pas fixe
-//! ([`crate::TICK_HZ`]), sans tirage : mêmes observations, même état. Page :
+//! [`Wild`] ne lit pas la carte : l'appelant dit à chaque pas ce qui est à portée ([`Senses`]) et
+//! signale chaque coup reçu ([`Wild::strike`]). Ce qui pousse et l'eau de la carte sont à côté, en
+//! fonctions pures ([`forage`], [`water`]). Tout est en entiers et à pas fixe ([`crate::TICK_HZ`]),
+//! sans tirage : mêmes observations, même état. Page :
 //! `docs/systemes/vivre-dans-le-monde.md`.
 //!
 //! Toutes les valeurs sont provisoires, à régler en jouant.
 
+pub mod forage;
 mod save;
+pub mod water;
 
 pub use save::WILD_VERSION;
 
@@ -20,6 +23,7 @@ use crate::vitals::{
     RETRY_CLOCK, SECOND, WETTING,
 };
 use crate::Vec2;
+use std::collections::BTreeMap;
 
 /// Après un coup qui blesse, aucun autre ne porte pendant tant de pas : le temps de partir.
 pub const STAGGER: u32 = 2 * SECOND;
@@ -39,6 +43,8 @@ const BRINE_THIRST: i32 = 200;
 const HUDDLED_COLD: i32 = 100;
 /// Ce que coûte la nage, en pour cent d'une allure ordinaire : comme sur la rive.
 const SWIM_TOLL: i32 = 200;
+/// Une plante vidée repousse à l'aube du jour qui vient tant de jours après.
+const REGROWTH: u32 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Water {
@@ -58,6 +64,9 @@ pub struct Meal {
     /// Faim et soif rendues par tiers de repas, avant ce que le régime en tire.
     pub food: i32,
     pub water: i32,
+    /// La plante semée d'où il vient ([`forage::Plant::id`]) : [`Wild`] compte ses bouchées, et elle
+    /// ne donne rien une fois vide. `None` : l'appelant s'en charge.
+    pub plant: Option<u32>,
 }
 
 /// Le contact d'une bête : `Beast::strikes`.
@@ -121,12 +130,16 @@ pub enum WildEvent {
     Ate {
         kind: u8,
     },
+    /// La dernière bouchée de cette plante semée : elle est vide jusqu'à ce qu'elle repousse.
+    Emptied {
+        plant: u32,
+    },
     Drank,
     /// Première gorgée d'eau de mer de la partie : le corps le montre, une fois.
     Salted,
     Dusk,
     Night,
-    /// Un jour nouveau commence ; rien ne s'arrête.
+    /// Un jour nouveau commence ; rien ne s'arrête. Des plantes ont pu repousser.
     Dawn {
         day: u32,
     },
@@ -178,6 +191,10 @@ pub struct Wild {
     knows_salt: bool,
     /// L'espèce qui a tué.
     killer: Option<u32>,
+    /// Plantes vidées, et le jour où elles l'ont été : moins de deux jours, le reste est oublié.
+    emptied: BTreeMap<u32, u32>,
+    /// Bouchées prises aujourd'hui à des plantes encore bonnes. Non sauvegardé.
+    bitten: BTreeMap<u32, u8>,
     /// Coups reçus depuis le dernier pas.
     blows: Vec<Blow>,
     events: Vec<WildEvent>,
@@ -199,6 +216,8 @@ impl Wild {
             brine: 0,
             knows_salt: false,
             killer: None,
+            emptied: BTreeMap::new(),
+            bitten: BTreeMap::new(),
             blows: Vec::new(),
             events: Vec::new(),
             config,
@@ -268,6 +287,34 @@ impl Wild {
     pub fn death(&self) -> Option<(Cause, Option<u32>)> {
         let cause = self.vitals.over.flatten()?;
         Some((cause, self.killer))
+    }
+
+    /// Bouchées qui restent à cette plante semée : `bites_per_plant()` si elle est intacte, 0 si elle
+    /// est vide. Change à une bouchée, et à l'aube.
+    pub fn bites_left(&self, plant: u32) -> u8 {
+        if self.emptied.contains_key(&plant) {
+            return 0;
+        }
+        let taken = self.bitten.get(&plant).copied().unwrap_or(0);
+        self.vitals.body.bites_per_plant().saturating_sub(taken)
+    }
+
+    /// Une bouchée de moins.
+    fn deplete(&mut self, plant: u32) {
+        if self.bites_left(plant) > 1 {
+            *self.bitten.entry(plant).or_default() += 1;
+        } else {
+            self.bitten.remove(&plant);
+            self.emptied.insert(plant, self.day);
+            self.events.push(WildEvent::Emptied { plant });
+        }
+    }
+
+    /// Une entamée s'est refaite pour l'aube, une vidée au bout de deux jours.
+    fn regrow(&mut self) {
+        self.bitten.clear();
+        let day = self.day;
+        self.emptied.retain(|_, eaten| day < *eaten + REGROWTH);
     }
 
     /// Vitesse permise, en pour cent.
@@ -384,9 +431,11 @@ impl Wild {
         }
     }
 
-    /// Le repas à portée, si ce corps le digère.
+    /// Le repas à portée, si ce corps le digère et si la plante n'est pas vide.
     fn meal_near(&self, s: &Senses) -> Option<Meal> {
-        s.meal.filter(|m| self.vitals.body.digests(m.kind))
+        let full = |m: &Meal| m.plant.is_none_or(|plant| self.bites_left(plant) > 0);
+        let digests = |m: &Meal| self.vitals.body.digests(m.kind);
+        s.meal.filter(|m| digests(m) && full(m))
     }
 
     fn act(&mut self, s: &Senses) {
@@ -408,13 +457,16 @@ impl Wild {
                 self.events.push(WildEvent::Salted);
             }
         }
-        if self.vitals.chew(s.acting && target == Target::Eat) {
-            if let Some(meal) = self.meal_near(s) {
-                let value = (meal.food, meal.water);
-                self.vitals.swallow(meal.kind, value, 100);
-            }
+        let bite = self.vitals.chew(s.acting && target == Target::Eat);
+        let meal = self.meal_near(s).filter(|_| bite);
+        if let Some(meal) = meal {
+            let value = (meal.food, meal.water);
+            self.vitals.swallow(meal.kind, value, 100);
         }
         self.relay(None);
+        if let Some(plant) = meal.and_then(|meal| meal.plant) {
+            self.deplete(plant);
+        }
     }
 
     fn around(&self, s: &Senses) -> Around {
@@ -457,6 +509,7 @@ impl Wild {
         self.clock -= DAWN;
         self.day += 1;
         self.wake_up();
+        self.regrow();
         self.events.push(WildEvent::Dawn { day: self.day });
         // Le gîte où l'on dormait quand l'aube est venue.
         let slept = self.den_near(s).filter(|_| self.resting);

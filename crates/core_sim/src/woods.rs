@@ -48,6 +48,43 @@ const ROOM_MM: i64 = 36_000;
 /// Un arbuste ne pousse pas plus près d'un tronc que cela (mm).
 const FOOT_MM: i64 = 1_200;
 
+/// Les deux grilles : côté d'une case (mm) et premier domaine de tirage, arbres puis arbustes.
+const TREES: (i64, u64) = (3_000, 800);
+const SHRUBS: (i64, u64) = (1_500, 810);
+/// Plus gros tronc de chaque strate, à la plus grande taille, et ce qu'on laisse autour (mm).
+const ROOM_AROUND: [i64; 2] = [420 + 350, 60 + 100];
+
+/// Où tombe la graine d'une case, le long d'un axe (mm).
+fn placed(cell: i64, k: i64, bits: u64) -> i64 {
+    k * cell + (((bits & 0xFFFF) as i64 * cell) >> 16)
+}
+
+/// Aucun tronc ne peut toucher ce point du monde, arbre ou arbuste : aucune case voisine n'y a sa
+/// graine. Prudent, car une graine sur deux ou plus ne prend pas ; mais cela ne lit ni la carte ni le
+/// sol, et vaut pour tout ce que [`Woods::sow`] peut faire pousser.
+pub fn is_open(seed: u64, at: Vec2) -> bool {
+    let (x, y) = (
+        i64::from(at.x).rem_euclid(i64::from(WIDTH_MM)),
+        i64::from(at.y),
+    );
+    [TREES, SHRUBS]
+        .into_iter()
+        .zip(ROOM_AROUND)
+        .all(|((cell, domain), room)| {
+            let salt = salt(seed, domain);
+            let around = i64::from(WIDTH_MM) / cell;
+            let (i, j) = (x / cell, y.div_euclid(cell));
+            (-1..=1).all(|dj| {
+                (-1..=1).all(|di| {
+                    let spot = draw(salt, (i + di).rem_euclid(around), j + dj);
+                    let dx = placed(cell, i + di, spot) - x;
+                    let dy = placed(cell, j + dj, spot >> 16) - y;
+                    dx * dx + dy * dy >= room * room
+                })
+            })
+        })
+}
+
 /// Une plante. Longueurs en mètres, `x` et `z` depuis le coin nord-ouest du morceau, `y` absolu ;
 /// `yaw` en radians ; `kind` = essence × 16 + port × 4 + tirage (0 à 3).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -230,7 +267,7 @@ impl Woods {
         if site.drowned(DRY_MM) {
             return Default::default();
         }
-        let grid = |cell, margin, domain, shrub| Stratum {
+        let grid = |(cell, domain): (i64, u64), margin, shrub| Stratum {
             cell,
             margin,
             salts: std::array::from_fn(|k| salt(self.seed, domain + k as u64)),
@@ -248,9 +285,9 @@ impl Woods {
             }),
         };
         // Un arbuste regarde les troncs jusqu'à une case hors du morceau : une marge de plus.
-        let trees = grid(3_000, 8, 800, false);
+        let trees = grid(TREES, 8, false);
         let kept = self.settle(&site, &trees);
-        let shrubs = grid(1_500, 7, 810, true);
+        let shrubs = grid(SHRUBS, 7, true);
         let low = self.settle(&site, &shrubs);
         let grown = trees
             .inside(&kept)
@@ -282,10 +319,7 @@ impl Woods {
             for i in range.clone() {
                 let (column, row) = ((first + i).rem_euclid(around), top + j);
                 let spot = draw(grid.salts[0], column, row);
-                let place = |k: i64, bits: u64| {
-                    k * grid.cell + (((bits & 0xFFFF) as i64 * grid.cell) >> 16)
-                };
-                let (x, y) = (place(i, spot), place(j, spot >> 16));
+                let (x, y) = (placed(grid.cell, i, spot), placed(grid.cell, j, spot >> 16));
                 let sprout = || {
                     let chance = (spot >> 32 & 0xFFFF) as i64;
                     if chance >= most {
