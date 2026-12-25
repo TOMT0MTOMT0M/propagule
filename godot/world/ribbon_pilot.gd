@@ -40,6 +40,8 @@ var course := Vector2.RIGHT
 var start := Vector2.ZERO
 ## Vrai si la règle de pente mène le corps ; ici, le pilote le pousse lui-même.
 var ruled := false
+## Vrai si les troncs arrêtent le corps : sinon l'essai mesure le terrain seul.
+var solid := false
 
 var _world: Node3D
 var _mode := "run"

@@ -4,8 +4,8 @@ extends Node3D
 ## de la rive n'est modifié. Le corps, sa caméra et la lumière sont ceux de la rive.
 ##
 ## Arguments après `--` : `--seed=1`, `--at=<x>,<y>` (place, en mètres dans le monde),
-## `--ribbon=run|shots|check|walk|lake` (pilotes de preuve : `ribbon_pilot.gd`, `ribbon_walk.gd`,
-## `ribbon_lake.gd`),
+## `--ribbon=run|shots|check|walk|lake|trunk` (pilotes de preuve : `ribbon_pilot.gd`,
+## `ribbon_walk.gd`, `ribbon_lake.gd`, `ribbon_trunk.gd`),
 ## `--quality=0..3`, `--no-woods` (sans arbres, pour comparer), `--no-herds` (sans bêtes).
 ##
 ## Au sol, la règle de pente et d'élan mène le corps (`docs/systemes/pentes.md`) : `_tread`.
@@ -27,6 +27,8 @@ const OpenSound := preload("res://audio/ambience/open_world_sound.gd")
 const Soil := preload("res://world/soil.gd")
 const OpenLakes := preload("res://world/open_lakes.gd")
 const RibbonLake := preload("res://world/ribbon_lake.gd")
+const OpenTrunks := preload("res://world/open_trunks.gd")
+const RibbonTrunk := preload("res://world/ribbon_trunk.gd")
 
 const SAVE := "user://partie-monde.sav"
 ## 3 : la planète est générée en entier, les places d'avant ne veulent plus rien dire.
@@ -57,6 +59,8 @@ var _camera: OpenCamera
 var _herds := OpenHerds.new()
 var _sea := OpenSea.new()
 var _lakes: OpenLakes
+## Ce qui arrête le corps et l'œil ; nul devant un pilote qui veut un terrain nu.
+var _trunks: OpenTrunks
 var _den := Den.new()
 var _light: DayLight
 ## Ce qu'on entend (`docs/son/monde-ouvert.md`), et l'attente avant de redemander où l'on est (s).
@@ -75,7 +79,7 @@ func _ready() -> void:
 		var parts := argument.trim_prefix("--").split("=")
 		options[parts[0]] = parts[1] if parts.size() > 1 else ""
 	if options.has("ribbon"):
-		var kind: GDScript = {"walk": RibbonWalk, "lake": RibbonLake}.get(
+		var kind: GDScript = {"walk": RibbonWalk, "lake": RibbonLake, "trunk": RibbonTrunk}.get(
 			options["ribbon"], RibbonPilot
 		)
 		_pilot = kind.new(self, options["ribbon"])
@@ -142,6 +146,10 @@ func _wake(saved: Dictionary) -> void:
 	_sea.follow(local)
 	add_child(player)
 	_camera.fit(player)
+	if land.woods != null and (_pilot == null or _pilot.solid):
+		_trunks = OpenTrunks.new(land)
+		add_child(_trunks)
+		local = _trunks.free_place(player, local)
 	player.setup(local, heading)
 	_tread()
 	land.trail.add_body(player)
@@ -215,6 +223,8 @@ func travel(at: Vector2, heading: float) -> void:
 	await _lay_around(local, heading)
 	for i in 2:
 		await get_tree().physics_frame
+	if _trunks != null:
+		local = _trunks.free_place(player, local)
 	player.move_to(local, heading)
 	player.rig._hiring = false
 	_camera.snap()
@@ -243,6 +253,8 @@ func _process(delta: float) -> void:
 	_recentre()
 	_drive(step)
 	_wade()
+	if _trunks != null:
+		_trunks.follow(player, step)
 	player.advance(step)
 	_light.apply(0.0)
 	_camera.follow(step, player, false, false, _pilot != null, _time, 0.0)
@@ -350,6 +362,8 @@ func shift_origin(by: Vector2i) -> void:
 	land.recentre(by, moved)
 	_herds.recentre(by)
 	_lakes.place(player.motor.position)
+	if _trunks != null:
+		_trunks.recentre()
 	_tread()
 
 

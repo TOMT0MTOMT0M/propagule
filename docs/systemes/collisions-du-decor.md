@@ -118,6 +118,18 @@ La hauteur d'un saut est comptée au-dessus du sol connu ; en vol porté, à la 
 
 Contrôle : `godot --headless --path godot --script res://shore/obstacle_walk_proof.gd` (la table et les bords) ; avec une petite fenêtre et `-- --shore [--site=] [--each=]`, le joueur est lancé contre les solides de la vraie rive ; `--shots=<dossier>` prend les images.
 
+## Les troncs du monde ouvert
+
+`godot/world/open_trunks.gd` hérite d'`obstacle_walk.gd` : même table, même glissement. Les bois tiennent des milliers d'arbres ; seuls les troncs à moins de 24 m du corps (`OpenWoods.obstacles`) sont rangés dans les solides du paysage, relus tous les 4 m ou chaque seconde, et vidés à chaque recentrage. La caméra lit la même liste (`clear_of`).
+
+- **Emprise** : 1,35 fois le rayon à 1 m du sol, pour le pied évasé. Hauteur : 50 rayons, une estimation, car `obstacles` ne donne pas la vraie. Les arbustes n'arrêtent rien.
+- **Freinage** : `CreatureBody.hold_back(allure)` retient l'élan et ne touche ni au souffle, ni à la place, ni au cap. Le freinage de la rive passe par `place_at`, qui remet le corps à neuf sous la règle de pente.
+- **Naissance et voyage** : `free_place` cherche la place libre la plus proche, jusqu'à 10 m.
+- **Pilotes** : les troncs n'arrêtent le corps que si le pilote le demande (`solid`) ; `run`, `walk` et `lake` mesurent le terrain seul.
+- **Limites** : le feuillage n'arrête pas la caméra ; les troupeaux (`open_herds.gd`) traversent encore les troncs ; pierres et bois couchés n'existent pas encore dans le monde ouvert.
+
+Contrôle : `--world=open --seed=1 --ribbon=trunk [--at=<x>,<y>] [--ribbon-out=<dossier>]`, au lac des deux eaux : naissance libre, choc de front au sprint, choc de biais, œil jamais dans un tronc.
+
 ## Murs fantômes du gîte (`aa60b76`, 23/12)
 
 Le paysage rangeait ses pierres comme obstacles **avant** que le gîte ne dégage sa place : les pierres retirées de l'image arrêtaient encore le joueur. Un solide part désormais avec son objet, et le déplacement ne lit plus aucune copie : ni case ni cercle à part. Les cercles que chaque gîte pose encore par `add_block` faisaient double emploi avec sa paroi mesurée, et arrêtaient à côté d'elle : ils ne servent plus qu'à `clear_of` (caméra, places), sauf si la paroi n'a pas pu être mesurée ; `drop_cleared()` en fait alors des solides.

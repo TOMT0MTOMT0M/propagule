@@ -485,6 +485,16 @@ impl CreatureBody {
         }
     }
 
+    /// Un obstacle retient le corps au sol : ses pattes ne vont pas plus vite que `most`, en m/s.
+    /// Rend leur allure. Souffle, place et cap ne changent pas, au contraire de `place_at`.
+    #[func]
+    fn hold_back(&mut self, most: f64) -> f64 {
+        self.walker.as_mut().map_or(0.0, |w| {
+            w.hold_back(most as f32);
+            f64::from(w.true_speed())
+        })
+    }
+
     /// Ordres de vol et de plongée, gardés jusqu'au prochain appel. `climb` : 1 monter, -1 piquer.
     /// `flap` ouvre les voiles en l'air, puis bat ; relâché, le corps plane.
     #[func]

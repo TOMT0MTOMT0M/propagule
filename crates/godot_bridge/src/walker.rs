@@ -219,6 +219,15 @@ impl Walker {
         }
     }
 
+    /// Un obstacle retient le corps au sol : ses pattes ne vont pas plus vite que `most`. Le reste,
+    /// souffle et appui compris, ne change pas.
+    pub fn hold_back(&mut self, most: f32) {
+        let pace = self.true_speed();
+        if self.air == Air::Ground && !self.under && !self.swimming() && pace > most.max(0.0) {
+            self.speed *= most.max(0.0) / pace;
+        }
+    }
+
     /// Hauteur dont le dernier choc vaut la chute, en mètres. Une seule lecture par choc.
     pub fn take_fall(&mut self) -> f32 {
         let hit = std::mem::take(&mut self.impact);
@@ -828,6 +837,36 @@ mod tests {
             w.slope.sliding && w.position[1] < 29.8 && !w.jump(),
             "{w:?}"
         );
+    }
+
+    /// Contre un tronc, le corps perd son allure et rien d'autre : ni souffle rendu, ni place, ni cap.
+    #[test]
+    fn a_held_back_body_only_loses_its_pace() {
+        let mut w = Walker::new(Limits::of(&Capabilities::of(&families::slab().unwrap())));
+        for _ in 0..60 * 8 {
+            w.advance_on([0.3, 1.0], 100.0, STEP, |_, _| 0.0);
+        }
+        let (pace, before) = (w.true_speed(), w);
+        assert!(pace > 2.0 && before.breath < 0.99, "{before:?}");
+        w.hold_back(pace + 1.0);
+        assert_eq!(w.true_speed(), pace);
+        w.hold_back(1.0);
+        assert!((w.true_speed() - 1.0).abs() < 1e-4);
+        w.hold_back(-1.0);
+        assert_eq!(w.true_speed(), 0.0);
+        assert_eq!(
+            (w.breath, w.position, w.heading, w.height),
+            (
+                before.breath,
+                before.position,
+                before.heading,
+                before.height
+            )
+        );
+        w.air = Air::Flight;
+        w.speed = 5.0;
+        w.hold_back(0.0);
+        assert_eq!(w.speed, 5.0);
     }
 
     /// À la nage, avec la règle de pente : un quai vertical de 3 m arrête, une plage laisse sortir.
