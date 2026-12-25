@@ -4,18 +4,19 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
 use core_sim::planet::height::{Ground, Ring, Tile, POINTS};
+use core_sim::planet::lakes::Lakes;
 use core_sim::planet::{heard, WorldMap, DEPTH_MM, WIDTH_MM};
 use core_sim::woods::Woods;
 use core_sim::Vec2;
 use godot::prelude::*;
 
-use crate::lakes::{Lakes, Sheet, PITCH_M};
+use crate::lakes::{sheet, Sheet, PITCH_M};
 use crate::one_world::{slot, Slot};
 use crate::slope_places;
 
@@ -53,8 +54,8 @@ struct Shared {
     /// Calculé par le premier fil prêt, ici ou dans `PlanetMap` ; les autres l'attendent, le fil
     /// principal jamais.
     ground: Arc<Slot>,
-    /// Les lacs de la carte, comptés une fois, par le fil des nappes.
-    lakes: OnceLock<Lakes>,
+    /// Les lacs de la carte, communs aux nappes, aux bois et aux bêtes.
+    lakes: OnceLock<Arc<Lakes>>,
     desk: Mutex<Desk>,
     bell: Condvar,
     stop: AtomicBool,
@@ -81,15 +82,39 @@ impl Shared {
         }
     }
 
+    fn lakes(&self, ground: &Ground<WorldMap>) -> &Arc<Lakes> {
+        self.lakes.get_or_init(|| Lakes::shared(ground.map()))
+    }
+
     /// Le fil des nappes : une à la fois, dans l'ordre des demandes, jusqu'à ce que la file ferme.
+    /// Entre deux demandes, il prépare les autres lacs : les bêtes se sèment sur le fil principal et
+    /// ne doivent pas attendre une nappe.
     fn pour(&self, asked: &Receiver<usize>, made: &Sender<(usize, Sheet)>) {
         let ground = self.ground.get_or_init(|| Ground::world(self.seed));
-        let lakes = self.lakes.get_or_init(|| Lakes::find(ground.map()));
-        for number in asked {
+        let lakes = self.lakes(ground);
+        let mut ahead = 0..lakes.all.len();
+        loop {
+            let number = match asked.try_recv() {
+                Ok(number) => number,
+                Err(TryRecvError::Disconnected) => return,
+                Err(TryRecvError::Empty) => {
+                    if self.stop.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    if let Some(number) = ahead.next() {
+                        lakes.sheet(ground, number);
+                        continue;
+                    }
+                    let Ok(number) = asked.recv() else {
+                        return;
+                    };
+                    number
+                }
+            };
             if self.stop.load(Ordering::Relaxed) {
                 return;
             }
-            if let Some(sheet) = lakes.sheet(ground, number, &self.stop) {
+            if let Some(sheet) = sheet(lakes, ground, number) {
                 if made.send((number, sheet)).is_err() {
                     return;
                 }
@@ -104,10 +129,16 @@ impl Shared {
             Ring::Fine => None,
         };
         let plants = woods.map(|woods| {
+            let lakes = self.lakes(ground);
             woods
-                .sow(ground.map(), cx, cy, &tile.heights, |x, y| {
-                    ground.height_mm(x, y)
-                })
+                .sow(
+                    ground.map(),
+                    cx,
+                    cy,
+                    &tile.heights,
+                    |x, y| ground.height_mm(x, y),
+                    |x, y| lakes.level_mm(ground, x, y),
+                )
                 .iter()
                 .flat_map(|p| [p.x, p.y, p.z, p.yaw, p.scale, f32::from(p.kind)])
                 .collect()

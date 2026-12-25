@@ -11,6 +11,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use core_sim::planet::height::{Ground, Ring, POINTS};
+use core_sim::planet::lakes::Lakes;
 use core_sim::planet::{cell_at, Biome, WallKind, Water, WorldMap, DEPTH_MM, WIDTH_MM};
 use core_sim::woods::{Port, Species, Woods};
 use core_sim::Vec2;
@@ -82,6 +83,7 @@ fn square(
     file: &Path,
 ) {
     let map = ground.map();
+    let lakes = Lakes::shared(map);
     let mut sheet = Sheet {
         side: side * fine,
         pixels: vec![[0.0; 3]; (side * side * fine * fine) as usize],
@@ -95,7 +97,14 @@ fn square(
                 .tile(Ring::Middle, cx, cy, &stop)
                 .expect("personne n'arrête ce calcul");
             let start = Instant::now();
-            let sown = woods.sow(map, cx, cy, &tile.heights, |x, y| ground.height_mm(x, y));
+            let sown = woods.sow(
+                map,
+                cx,
+                cy,
+                &tile.heights,
+                |x, y| ground.height_mm(x, y),
+                |x, y| lakes.level_mm(ground, x, y),
+            );
             slowest = slowest.max(start.elapsed().as_millis());
             let (dx, dy) = (cx * TILE - left, cy * TILE - top);
             for j in 0..TILE * fine {

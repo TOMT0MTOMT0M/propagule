@@ -26,7 +26,7 @@ use kinds::{flora_of, Flora, Layer, FLORAS, LOW_FROM};
 use site::{Site, SIDE_MM};
 
 /// Monte à chaque changement du semis.
-pub const WOODS_VERSION: u32 = 1;
+pub const WOODS_VERSION: u32 = 2;
 
 /// Rien plus bas que cela au-dessus de la mer (mm).
 const DRY_MM: i64 = 1_200;
@@ -230,8 +230,8 @@ impl Woods {
     /// Les plantes dont le pied est dans le morceau moyen (`cx`, `cy`) ; `cx` croît sans fin vers
     /// l'est. `heights` : ses 513 × 513 hauteurs en mètres, au pas de 1,5 m, ligne par ligne vers le
     /// sud. `beyond` : la hauteur (mm) d'un point du monde (mm, `x` peut sortir du tour), la même que
-    /// celle des morceaux ; elle n'est lue que près des parois, jusqu'à 15 m hors du morceau. Les
-    /// arbres d'abord.
+    /// celle des morceaux ; elle n'est lue que près des parois, jusqu'à 15 m hors du morceau. `lake` :
+    /// le niveau de l'eau d'un lac en un point du monde (`Lakes::level_mm`). Les arbres d'abord.
     pub fn sow(
         &self,
         map: &WorldMap,
@@ -239,9 +239,10 @@ impl Woods {
         cy: i64,
         heights: &[f32],
         beyond: impl Fn(i64, i64) -> i32,
+        lake: impl Fn(i64, i64) -> Option<i32>,
     ) -> Vec<Plant> {
         let corner = (cx * SIDE_MM, cy * SIDE_MM);
-        let [mut trees, shrubs] = self.strata(map, corner, heights, &beyond);
+        let [mut trees, shrubs] = self.strata(map, corner, heights, &beyond, &lake);
         trees.extend(shrubs);
         trees
     }
@@ -253,6 +254,7 @@ impl Woods {
         (left, top): (i64, i64),
         heights: &[f32],
         beyond: &dyn Fn(i64, i64) -> i32,
+        lake: &dyn Fn(i64, i64) -> Option<i32>,
     ) -> [Vec<Plant>; 2] {
         assert_eq!(
             heights.len(),
@@ -263,7 +265,7 @@ impl Woods {
         if !(0..i64::from(DEPTH_MM)).contains(&top) {
             return Default::default();
         }
-        let site = Site::read(map, left, top, heights, beyond);
+        let site = Site::read(map, left, top, heights, beyond, lake);
         if site.drowned(DRY_MM) {
             return Default::default();
         }

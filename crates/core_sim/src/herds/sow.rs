@@ -2,16 +2,19 @@
 //! découpé en carrés de [`SIDE_MM`] ; chacun porte un groupe au plus, posé vers son milieu, dont
 //! l'espèce est tirée parmi celles de la province qui supportent le climat du point.
 
+use std::sync::{Arc, OnceLock};
+
 use crate::fauna::{
     province_at, Diet, Fauna, Species, Temperament, BEARS_HEAT, BEARS_HEIGHT, BEARS_WATER,
 };
 use crate::planet::height::Ground;
+use crate::planet::lakes::Lakes;
 use crate::planet::{cell_at, Biome, Climate, Water, WorldMap, DEPTH_MM, WIDTH_MM};
 use crate::slope::path::FREE_PM;
 use crate::{Rng, Vec2};
 
 /// À incrémenter dès que le semis change : l'empreinte figée des tests change avec lui.
-pub const HERDS_VERSION: u32 = 1;
+pub const HERDS_VERSION: u32 = 2;
 
 /// Côté d'un carré. Il divise les deux côtés du monde, un nombre pair de fois. Justifié par la
 /// mesure de la règle 19 (`docs/systemes/troupeaux.md`).
@@ -31,6 +34,8 @@ const TRIES: u32 = 36;
 const SLOTS: u32 = 20;
 /// Hauteur au-dessus de la mer, au moins : la même marge que les arbres.
 const DRY_MM: i32 = 1_200;
+/// Hauteur au-dessus de l'eau d'un lac, au moins.
+const SHORE_MM: i32 = 300;
 /// Portée de la mesure de pente (la patte de 1 m de `slope`), puis pente la plus forte, 27°.
 const REACH_MM: i64 = 750;
 const LEAN_PM: i64 = 510;
@@ -104,6 +109,8 @@ pub struct Sowing {
     birth: Option<Vec2>,
     /// Carrés près de la naissance où la compagne forte reste ([`Group::stays`]).
     strong: Vec<u32>,
+    /// Les lacs du monde semé, pris au premier semis.
+    lakes: OnceLock<Arc<Lakes>>,
 }
 
 /// Même endroit, dans le tour `0..WIDTH_MM`.
@@ -120,6 +127,7 @@ impl Sowing {
             fauna: fauna.clone(),
             birth: None,
             strong: Vec::new(),
+            lakes: OnceLock::new(),
         }
     }
 
@@ -158,6 +166,7 @@ impl Sowing {
             return None;
         }
         let map = ground.map();
+        let lakes = self.lakes.get_or_init(|| Lakes::shared(map));
         let corner = [column * SIDE_MM, row * SIDE_MM];
         let middle = Vec2 {
             x: corner[0] + SIDE_MM / 2,
@@ -182,7 +191,7 @@ impl Sowing {
             if self
                 .birth
                 .is_some_and(|b| super::apart(b, at).length() < BIRTH_MM)
-                || !firm(ground, at)
+                || !firm(ground, lakes, at)
             {
                 return None;
             }
@@ -201,7 +210,7 @@ impl Sowing {
                 let (least, most) = numbers(species.diet);
                 let count = Rng::new(crowd).range(least as i32, most as i32) as usize;
                 while places.len() < count {
-                    let Some(at) = slots.find(|at| firm(ground, *at)) else {
+                    let Some(at) = slots.find(|at| firm(ground, lakes, *at)) else {
                         break;
                     };
                     places.push(at);
@@ -366,9 +375,9 @@ pub fn squares_around(at: Vec2, radius: i32) -> Vec<(i32, u32)> {
     squares
 }
 
-/// La terre ferme, hors de l'eau de la mer, des lacs et des rivières de la carte, sur une pente où
+/// La terre ferme, hors de l'eau de la mer et des lacs, et des cases de rivière de la carte, sur une pente où
 /// l'on se tient.
-fn firm(ground: &Ground<WorldMap>, at: Vec2) -> bool {
+fn firm(ground: &Ground<WorldMap>, lakes: &Lakes, at: Vec2) -> bool {
     let map = ground.map();
     if matches!(map.waters()[cell_at(at)], Water::Lake | Water::River) {
         return false;
@@ -382,6 +391,12 @@ fn firm(ground: &Ground<WorldMap>, at: Vec2) -> bool {
         rise * 1_000 / REACH_MM
     };
     if here < DRY_MM {
+        return false;
+    }
+    if lakes
+        .level_mm(ground, x, y)
+        .is_some_and(|level| here < level + SHORE_MM)
+    {
         return false;
     }
     let east = gentle(height(-1, 0), height(1, 0));

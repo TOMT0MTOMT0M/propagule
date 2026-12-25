@@ -4,6 +4,7 @@ use core_sim::fauna::{births, gap_at, provinces, Fauna};
 use core_sim::herds::{self, apart, Group, Sowing};
 use core_sim::planet::grid::{around, CELLS, CELL_MM};
 use core_sim::planet::height::{Ground, Ring};
+use core_sim::planet::lakes::Lakes;
 use core_sim::planet::{cell_at, center_of, Biome, Water as Cover, WorldMap, DEPTH_MM, WIDTH_MM};
 use core_sim::vitals::{Body, Cause, DUSK, FULL};
 use core_sim::wild::forage::{
@@ -229,7 +230,9 @@ fn no_plant_grows_inside_a_trunk() {
         let (cx, cy) = (i64::from(at.x) / side, i64::from(at.y) / side);
         let tile = (ground.tile(Ring::Middle, cx, cy, &AtomicBool::new(false))).unwrap();
         let beyond = |x: i64, y: i64| ground.height_mm(x, y);
-        let trees = woods.sow(map, cx, cy, &tile.heights, beyond);
+        let lakes = Lakes::shared(map);
+        let lake = |x: i64, y: i64| lakes.level_mm(ground, x, y);
+        let trees = woods.sow(map, cx, cy, &tile.heights, beyond, lake);
         let mut stems: BTreeMap<(i64, i64), Vec<Stem>> = BTreeMap::new();
         for tree in &trees {
             let mm = |v: f32| (f64::from(v) * 1_000.0) as i64;

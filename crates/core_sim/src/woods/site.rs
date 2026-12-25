@@ -24,6 +24,8 @@ const WALL_REACH: i64 = 70_000;
 const SHEER_PM: i64 = 1_350;
 /// Hauteur au-dessus du lit d'une gorge (mm) où commence la rive.
 const BANK_MM: i64 = 2_300;
+/// Aucun pied plus bas que cela au-dessus de l'eau d'un lac (mm).
+const SHORE_MM: i64 = 500;
 const _: () = assert!(ONE == FOOT_ONE);
 
 /// Ce que la carte dit d'une case.
@@ -40,8 +42,6 @@ pub struct Cell {
     /// Humidité du relief, de 0 à 100, puis température de 0 à 100, toutes deux × 16.
     pub wet: i64,
     pub warmth: i64,
-    /// Niveau du lac, ici ou dans une case voisine.
-    lake: Option<i64>,
 }
 
 /// Un bout de tracé de paroi, dans le repère du morceau.
@@ -69,6 +69,8 @@ pub struct Site<'a> {
     heights: Vec<i32>,
     /// Hauteur en millimètres d'un point du monde hors du morceau ; `x` peut sortir du tour.
     beyond: &'a dyn Fn(i64, i64) -> i32,
+    /// Niveau de l'eau d'un lac (mm) en un point du monde (`planet::lakes`).
+    lake: &'a dyn Fn(i64, i64) -> Option<i32>,
     /// Ce que `beyond` a déjà rendu, par point du pas moyen.
     outside: RefCell<BTreeMap<(i64, i64), i32>>,
     links: Vec<Link>,
@@ -90,6 +92,7 @@ impl<'a> Site<'a> {
         top: i64,
         heights: &[f32],
         beyond: &'a dyn Fn(i64, i64) -> i32,
+        lake: &'a dyn Fn(i64, i64) -> Option<i32>,
     ) -> Site<'a> {
         let (first_column, first_row) = (left / CELL - APRON, top / CELL - APRON);
         let mut cells = Vec::with_capacity((WIDE * WIDE) as usize);
@@ -123,6 +126,7 @@ impl<'a> Site<'a> {
                 .map(|h| (h * 1_000.0).round() as i32)
                 .collect(),
             beyond,
+            lake,
             outside: RefCell::default(),
             links: Vec::new(),
             near: Vec::new(),
@@ -252,10 +256,11 @@ impl<'a> Site<'a> {
             let far = self.point(i + 1, j + 1);
             far + ((down - far) * (STEP_MM - u) + (right - far) * (STEP_MM - v)) / STEP_MM
         };
-        let lake = self.cell_at(x, y).lake;
-        // La rive d'un lac déborde un peu de ses cases ; le vallon sous son seuil reste au sec.
-        let flooded = |level: i64| (level - 3_000..level + 500).contains(&height);
-        if height < dry_mm || lake.is_some_and(flooded) {
+        if height < dry_mm {
+            return None;
+        }
+        let (wx, wy) = self.world(x, y);
+        if (self.lake)(wx, wy).is_some_and(|level| height < i64::from(level) + SHORE_MM) {
             return None;
         }
         let near = self.near_walls(x, y);
@@ -334,9 +339,6 @@ fn read_cell(map: &WorldMap, cell: usize) -> Cell {
             cold += i64::from(matches!(biomes[near], Biome::Tundra | Biome::Ice));
         }
     }
-    let lake = disc(cell, 1)
-        .filter_map(|(near, _)| map.lake_level_mm(near))
-        .max();
     Cell {
         biome: biomes[cell],
         water: ONE * i64::from(matches!(waters[cell], Water::Lake | Water::River)),
@@ -345,6 +347,5 @@ fn read_cell(map: &WorldMap, cell: usize) -> Cell {
         trail: i64::from(fields.trail_distance[cell].min(10_000)),
         wet: i64::from(fields.wetness[cell]) * 16,
         warmth: i64::from(map.climate_at(center_of(cell)).temperature) * 16,
-        lake: lake.map(i64::from),
     }
 }
