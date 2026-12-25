@@ -264,6 +264,7 @@ func _track_cells(cells: Array, delta: float) -> void:
 	for cell: Dictionary in cells:
 		var state: Dictionary = _shown[cell["id"]]
 		state["owner"] = cell["owner"]
+		state["kin"] = cell.get("kin", 0)
 		state["threat"] = cell["threat"] and not _sisters.has(cell["id"])
 		var off: Vector2 = (cell["pos"] - _camera).abs()
 		state["in_view"] = off.x < half.x and off.y < half.y
@@ -289,6 +290,8 @@ func _pigment_of(state: Dictionary) -> Color:
 		return Lineages.pigment(state["owner"])
 	if _sisters.has(state["id"]):
 		return PLAYER_PIGMENT.lerp(Color(0.3, 0.3, 0.4), 0.7)
+	if state.get("kin", 0) >= Lineages.FIRST:
+		return Lineages.faded(state["kin"])
 	if _matter_of(state) == 0:
 		return Lineages.STRAY
 	return super(state)

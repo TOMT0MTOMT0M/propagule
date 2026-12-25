@@ -431,6 +431,12 @@ impl PropaguleBridge {
                 .and_then(|(world, _)| world.meal_refusal(me.id, cell.id))
                 .map_or(0, |r| r as i64);
             entry.set("refusal", refusal);
+            // Sœur d'une lignée : le joueur qui l'a laissée en se divisant, 0 pour les autres.
+            let kin = solo
+                .insight()
+                .and_then(|(world, _)| world.cell(cell.id)?.sister_of)
+                .unwrap_or(0);
+            entry.set("kin", i64::from(kin));
             out.push(&entry);
         }
         out

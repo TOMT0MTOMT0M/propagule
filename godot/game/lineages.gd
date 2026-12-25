@@ -11,8 +11,10 @@ const PIGMENTS: Array[Color] = [
 	Color(0.75, 0.08, 1.10),
 ]
 const NAMES: Array[String] = ["Garance", "Indigo", "Lagune", "Mousse"]
-## Sœur d'une rivale : le pont ne dit pas de laquelle. Un gris ardoise, qui n'est à personne.
+## Lignée inconnue (ancien pont) : un gris ardoise, qui n'est à personne.
 const STRAY := Color(0.42, 0.36, 0.30)
+## Une sœur porte la couleur de sa lignée, ternie d'autant.
+const SISTER_FADE := 0.4
 ## Le joueur est le numéro 1 : la première rivale prend la première teinte.
 const FIRST := 2
 ## Ce qui reste de la lumière après un pigment `p` : `exp(-p * INK_DEPTH)`.
@@ -34,6 +36,11 @@ static func pigment(owner: int) -> Color:
 	if _drawn.has(owner):
 		return _drawn[owner]["pigment"]
 	return PIGMENTS[posmod(owner - FIRST, PIGMENTS.size())]
+
+
+## Pigment d'une sœur de cette rivale : la même teinte, éteinte.
+static func faded(owner: int) -> Color:
+	return pigment(owner).lerp(STRAY, SISTER_FADE)
 
 
 static func title(owner: int) -> String:

@@ -10,6 +10,8 @@ const SHIELD := Color(1.0, 0.99, 0.92)
 ## Une menace est signalée à moins de tant de rayons du joueur, membrane à membrane.
 const ALERT := 1.2
 const TAG_PX := 25
+## L'anneau d'une lignée est éclairci d'autant : une teinte sombre se perdrait dans l'ombre.
+const GLOW := 0.25
 
 var _me := {}
 var _shown := {}
@@ -33,6 +35,8 @@ func _draw() -> void:
 	for state: Dictionary in _shown.values():
 		if state.get("owner", 0) != 0 and state["id"] != _me["id"]:
 			_draw_rival(state)
+		elif state.get("kin", 0) >= Lineages.FIRST:
+			_draw_kin(state)
 	if not _shown.has(_me.get("id", 0)):
 		return
 	var mine: Dictionary = _shown[_me["id"]]
@@ -76,7 +80,16 @@ func _draw_rival(state: Dictionary) -> void:
 	var reach: float = state["radius"] * 1.22 + _px(6.0)
 	for i in 12:
 		var from := TAU * i / 12.0 + _clock * 0.08
-		draw_arc(state["pos"], reach, from, from + 0.30, 8, Color(ink, 0.85), _px(3.0), true)
+		draw_arc(
+			state["pos"],
+			reach,
+			from,
+			from + 0.30,
+			8,
+			Color(ink.lightened(GLOW), 0.9),
+			_px(3.0),
+			true
+		)
 	var words := Lineages.title(state["owner"])
 	var wide := _font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_PX).x
 	var at: Vector2 = state["pos"] - Vector2(0.0, reach + _px(12.0))
@@ -88,6 +101,15 @@ func _draw_rival(state: Dictionary) -> void:
 	# Presque blanc, à peine teinté : lisible sur l'eau claire comme dans l'ombre.
 	draw_string(_font, corner, words, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_PX, ink.lightened(0.8))
 	draw_set_transform(Vector2.ZERO)
+
+
+## Sœur d'une rivale : le même anneau, réduit à des points, dans sa couleur et sans nom.
+func _draw_kin(state: Dictionary) -> void:
+	var ink := Lineages.ink(state["kin"])
+	var reach: float = state["radius"] * 1.22 + _px(6.0)
+	for i in 12:
+		var way := Vector2.from_angle(TAU * i / 12.0 + _clock * 0.08)
+		draw_circle(state["pos"] + way * reach, _px(4.0), Color(ink.lightened(GLOW), 0.9))
 
 
 func _px(count: float) -> float:

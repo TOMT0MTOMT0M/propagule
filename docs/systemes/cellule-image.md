@@ -8,7 +8,7 @@ La couleur d'une cellule vient de ce qu'elle contient, pas d'une teinte à plat.
 
 | Numéro | Matière | Portée par |
 |---|---|---|
-| 0 | corps plein, grain fin, gouttelettes, noyau violet | le joueur (ambre), ses sœurs (beige éteint), les lignées rivales (chacune sa couleur), leurs sœurs (gris ardoise) |
+| 0 | corps plein, grain fin, gouttelettes, noyau violet | le joueur (ambre), ses sœurs (beige éteint), les lignées rivales (chacune sa couleur), leurs sœurs (la couleur de leur lignée, ternie) |
 | 1 | billes vertes contre la paroi, cœur incolore | espèce sauvage 2 (la grande) |
 | 2 | bandes fines bleu-vert, d'un pôle à l'autre | espèce 3 |
 | 3 | granules rose magenta à mauve sous la membrane | espèce 1 (la petite, la plus nombreuse) |

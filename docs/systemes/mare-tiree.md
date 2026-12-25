@@ -14,7 +14,7 @@ Règles : [spec 021](../specs/021-mare-tiree.md), décisions 115 et 122. Image d
 - **Rivales** : nom et teinte de `pond()`. La teinte vue (`ink`) est `hsv(hue, 0,72 à 0,90, 0,98 à 0,84)` selon `depth` ; le pigment absorbé est son inverse, `-ln(couleur) / 1,9`.
 - **Nom d'une rivale** : presque blanc, à peine teinté, contour sombre (`game/marks.gd`, `TAG_PX`).
 - **Sœurs du joueur** : beige éteint, pour ne pas le confondre avec elles (`_pigment_of`, `game_world.gd`).
-- **Sœur d'une rivale** (`owner` 0, espèce absente de la mare) : lignée (matière 0), gris ardoise, sans nom ni anneau. Le pont ne dit pas de quelle rivale elle vient.
+- **Sœur d'une rivale** : la couleur de sa lignée, ternie (`Lineages.faded`, `SISTER_FADE`), et le même anneau réduit à douze points, sans nom (`marks.gd`, `_draw_kin`). `cells()` donne la lignée dans `kin` (numéro du joueur qui l'a laissée en se divisant, 0 sinon). Une couleur garde donc un seul sens : une lignée. Le gris ardoise ne sert plus qu'avec un ancien pont.
 - **Reprise et kyste** : `start_game` reçoit `born`, le corps de naissance de la lignée. La partie neuve le donne aussi.
 
 ## Où c'est
@@ -50,7 +50,6 @@ Graines les plus lentes : 17 (2,8 min en moyenne), 1, 11 et 3.
 ## Limites
 
 - Une partie commencée avant l'affichage (25/12) reprend avec une autre mare.
-- Rien ne dit au joueur qu'une cellule gris ardoise est la sœur d'une rivale.
 - Pas encore vus de près : la géante, les rivales bleues et bleu-vert, les autres lieux.
 - Un robot finit en deux minutes et meurt rarement : le danger pour un humain n'est pas mesuré.
 - Une partie par graine et par lieu : le classement des graines est approximatif.

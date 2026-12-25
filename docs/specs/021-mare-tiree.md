@@ -33,7 +33,7 @@ Le tirage est en Rust, en entiers (`core_sim::pond`, `POND_VERSION`), à part de
 
 - `start_game(options)` : clé facultative `pond` ; `"fixed"` rend la mare fixe. Clé facultative `born`, à donner quand on reprend une lignée : la recette de son corps de naissance (vide : le corps commun). Elle seule sert de repère au tirage, et la mare reprise est la même qu'au premier jour.
 - `pond() -> Dictionary` : `version` ; `species`, un par espèce sauvage : `species` (numéro lu dans `cells()`), `matter` (1 à 5), `shade` (0 à 1000 dans les bornes de la matière), `tier` ; `rivals`, une par rivale : `owner`, `name`, `hue` (degrés), `depth` (0 à 1000). Mare fixe : `version` 0, les matières d'avant, `rivals` vide.
-- Une cellule sœur d'une rivale a `owner` 0 et un numéro d'espèce absent de `species` : c'est une lignée, pas une sauvage.
+- Une cellule sœur d'une rivale a `owner` 0 et un numéro d'espèce absent de `species` : c'est une lignée, pas une sauvage. `cells()` dit laquelle dans `kin` ; elle en porte la couleur, ternie, et l'anneau en points, sans nom.
 
 ## Hors périmètre
 
