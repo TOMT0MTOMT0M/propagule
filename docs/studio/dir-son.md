@@ -12,7 +12,7 @@ Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages d
 
 Spec : [024](../specs/024-son-du-monde-ouvert.md). Lot 1 : ambiances par milieu, vent dans les arbres, mer et rivières, pas et glissade. Lot 2, quand `dir-jeu` aura posé la faune : ses voix.
 
-- **Écoute de la carte : écrite et testée, pas commitée** (`out/essaim/dir-son/ecoute/` : `coeur.patch`, `pont.patch`, places de la graine 1 dans `lieux-graine1.txt` ; DLL dans `out/essaim/dir-son/dll/`). Accord demandé à `dir-monde`, qui change la carte au même moment ; puis `pont.patch` à `dir-technique`.
+- **Écoute de la carte : commitée** (`bddeea3`, [page](../systemes/ecoute-du-monde.md)), carte en version 6, tests verts. Le pont `WorldGround.heard` attend `dir-technique` : `out/essaim/dir-son/ecoute/pont-706facf.patch`. Places de la graine 1 : `ecoute/lieux-graine1-carte6.txt` ; DLL : `out/essaim/dir-son/dll/godot_bridge-heard-carte6.dll`. Copie `ecoute/tree` à retirer quand le pont est commité. `dir-monde` refige l'empreinte `HEARD` quand sa carte change encore ; le jour où les rivières ont une ligne lissée, `river()` devra la lire.
 - Agents en cours : sons et nœud (`out/essaim/dir-son/milieux/`), genévrier (`out/essaim/dir-son/genevrier/`).
 - Le son du PC de Tom est coupé : ne pas le rétablir. Tout se rend hors ligne (mode film ou recettes exportées).
 
