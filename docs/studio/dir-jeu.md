@@ -5,16 +5,15 @@ Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `go
 ## Reprise à neuf (25/12, après le retour du quota)
 
 **Fait et prouvé**
-- Règle de pente finie (décision 123) : un ressaut ne retient plus un corps sur un versant raide, on ne grimpe presque plus de bosse en bosse ; les quatre épreuves manquantes sont écrites. Preuve : tous les tests de `core_sim`, parois et chemins garantis compris, et clippy ; relu par moi, sans `reviewer`. Tableau : [pentes.md](../systemes/pentes.md), « Les épreuves ». **Pas essayé en jeu.** Branchée dans le ruban seulement, ni sur la rive ni pour la faune.
+- Règle de pente finie (décision 123) : un ressaut ne retient plus un corps sur un versant raide, on ne grimpe presque plus de bosse en bosse ; les quatre épreuves manquantes sont écrites. Preuve : tous les tests de `core_sim`, parois et chemins garantis compris, et clippy ; relu par moi, sans `reviewer`. Tableau : [pentes.md](../systemes/pentes.md), « Les épreuves ». Essayée dans le ruban, quatre épreuves PASS (`02b0b5d`) ; pas encore manette en main. Branchée dans le ruban seulement, ni sur la rive ni pour la faune.
 - Cellules tirées, étape 1 (`cf22d99`, décision 122) : le jeu ouvre sur la mare tirée, `pond()` la décrit, une partie reprise retrouve la sienne. Équilibre mesuré avec des robots : du même ordre que la mare fixe. Page : [mare-tiree.md](../systemes/mare-tiree.md).
 
-**En cours** : cellules tirées, étape 2, l'affichage (`out/essaim/dir-jeu/mare-image/`) : matières, nuances, teintes et noms lus dans `pond()`, clé `born` à la reprise, `--pond=fixed`, deux planches (graines 1 et 27).
+- Cellules tirées, étape 2, l'affichage : matières, nuances, teintes et noms lus dans `pond()`, même mare à la reprise (12 cas), `--pond=fixed`. Preuve : `HEADLESS-CHECK: PASS`, 46 tests du pont, clippy ; `juge` : retoucher (mares 7, espèces 8, rivale 6, sœurs 5, menace 9, beauté 8), puis noms agrandis et sœurs éteintes, regardés par moi, `juge` pas repassé. Planche : `out/essaim/dir-jeu/mare-image/planche-deux-graines.png`. **Ronde à attendre.** Reste : rien ne signale la sœur d'une rivale (gris ardoise) ; vues de près, deux mares diffèrent surtout par la couleur du fond.
 
-**Demandé à d'autres**
-- `dir-technique` : une ligne dans `Walker::tread` pour les berges raides (`Medium::Afloat`, dernière ligne de `pont.md`), puis la DLL.
+**Demandé à d'autres** : rien. `dir-technique` a branché la nage le long des berges raides (`02b0b5d`) et rejouera le ressaut à 43,7° sur la planète générée.
 
 **Reste à faire, dans l'ordre**
-1. Juger les deux planches, commiter, ronde.
+1. Lire le verdict de la ronde sur la mare tirée.
 2. Lieux posés par règle : `WorldMap::birthplaces()` remplace `planet::birthplaces()` ; clés et ordre de `sites.rs` inchangés (message de `dir-monde` du 25/12, code pas encore commité). Textes affichés qui nomment la vraie Terre : `place` dans `godot/globe/sites.gd`, titre de `globe_proof.gd:190` et `ui/glass_dark_proof.gd:25`, `docs/propositions/monde.md` § 4 ; à changer en même temps que l'image du globe.
 3. Faune tirée sur la carte générée : l'exemple `fauna` lit `WorldMap::provinces()` ; dix graines, garanties, tirages `strained` et voisines sans espèce commune comptés ; tableau « qui vit où » pour Tom, deux graines.
 4. Avec `dir-technique`, le globe d'ouverture sur la planète générée.

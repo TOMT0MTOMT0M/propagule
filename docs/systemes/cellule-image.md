@@ -4,18 +4,18 @@
 
 ## Qui a quelle matière
 
-La couleur d'une cellule vient de ce qu'elle contient, pas d'une teinte à plat. Une espèce garde toujours la même matière : le joueur apprend à la reconnaître.
+La couleur d'une cellule vient de ce qu'elle contient, pas d'une teinte à plat. Une espèce garde sa matière pendant toute la partie : le joueur apprend à la reconnaître. D'une partie à l'autre, la [mare tirée](mare-tiree.md) redistribue les matières (jamais deux fois la même dans une mare) ; la colonne « Portée par » est celle de la mare fixe.
 
 | Numéro | Matière | Portée par |
 |---|---|---|
-| 0 | corps plein, grain fin, gouttelettes, noyau violet | le joueur (ambre), ses sœurs (ambre pâle), les lignées rivales (chacune sa couleur) |
+| 0 | corps plein, grain fin, gouttelettes, noyau violet | le joueur (ambre), ses sœurs (beige éteint), les lignées rivales (chacune sa couleur), leurs sœurs (gris ardoise) |
 | 1 | billes vertes contre la paroi, cœur incolore | espèce sauvage 2 (la grande) |
 | 2 | bandes fines bleu-vert, d'un pôle à l'autre | espèce 3 |
 | 3 | granules rose magenta à mauve sous la membrane | espèce 1 (la petite, la plus nombreuse) |
 | 4 | petits plastes brun olive en couronne, liseré de verre | espèce 4 |
 | 5 | presque incolore, cristaux et vacuoles | libre : aucune espèce sauvage pour l'instant |
 
-Chaque individu a sa nuance dans les bornes de sa matière, un contour à lui (6 % au plus, car `contacts.gd` lit le contour de l'atlas) et ses organites à une autre place.
+Chaque individu a sa nuance, près de celle de son espèce, un contour à lui (6 % au plus, car `contacts.gd` lit le contour de l'atlas) et ses organites à une autre place.
 
 **Couleurs à sens, réservées** : ambre et jaune (joueur, repas, objectif), rouge-orangé (liseré d'une menace, coup). Le rose s'arrête au magenta, jamais au cramoisi. Le vert de la nourriture n'est pas celui de l'espèce la plus nombreuse.
 
@@ -29,7 +29,7 @@ Chaque individu a sa nuance dans les bornes de sa matière, un contour à lui (6
 ## Où est le code
 
 - `godot/shaders/cell.gdshader` : matières dans `field()`, numéro lu dans `v_rank.w` (dernier texel de `deform_tex`). Une seule matière est calculée par cellule.
-- `godot/scripts/cell_proof.gd` : `_matter_of`, `WILD_MATTER` (espèce → matière), `HUES` (bornes de teinte), `PLAYER_PIGMENT`.
+- `godot/scripts/cell_proof.gd` : `_matter_of` et `_tone_of` (mare tirée), `WILD_MATTER` (repli), `HUES` (bornes de teinte), `PLAYER_PIGMENT`.
 - `godot/game/lineages.gd` : teinte des lignées rivales.
 - `godot/scripts/cell_giants.gd` : silhouettes géantes au loin, sous le plan de jeu.
 

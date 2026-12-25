@@ -364,8 +364,17 @@ func _birth() -> Dictionary:
 	var found := {"site": _site_number()}
 	if not Lineages.find(_lineage).is_empty():
 		found["recipe"] = Lineages.recipe(_lineage)
+		found["born"] = found["recipe"]
 		found["tier"] = BIRTH_TIER
 	return found
+
+
+## Corps de naissance de la lignée : le repère qui rend la même mare à une partie reprise.
+## Vide sans lignée : le corps commun.
+func _born() -> PackedByteArray:
+	if Lineages.find(_lineage).is_empty():
+		return PackedByteArray()
+	return Lineages.recipe(_lineage)
 
 
 func _resume() -> void:
@@ -374,6 +383,7 @@ func _resume() -> void:
 	_changing = true
 	var saved := _save.read()
 	_temper = int(saved.get("temper", 1))
+	_lineage = str(saved.get("lineage", _lineage))
 	await _close_home()
 	_site = StringName(saved.get("site", ""))
 	if saved["age"] == "shore":
@@ -388,6 +398,7 @@ func _resume() -> void:
 		"site": _site_number(),
 		"recipe": SaveFile.unpack(saved, "recipe"),
 		"tier": int(saved.get("tier", 1)),
+		"born": _born(),
 	}
 	await _open_water()
 	_changing = false
@@ -630,6 +641,7 @@ func _reshape(recipe: PackedByteArray, pocket: Array) -> void:
 		"site": _site_number(),
 		"recipe": recipe,
 		"tier": _kyste_tier,
+		"born": _born(),
 	}
 	await _clear_age()
 	_begin(load(WORLD).instantiate())

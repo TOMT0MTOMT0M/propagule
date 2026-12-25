@@ -1,6 +1,6 @@
 # 021 — La mare tirée : cellules sauvages et lignées rivales de chaque partie
 
-**Statut :** écrite le 23/12/2026 (`dir-jeu`). Tirage et pont codés, testés, équilibre mesuré avec des robots (25/12) ; affichage Godot à faire. Chiffres provisoires, à régler en jouant. Page : [mare-tiree.md](../systemes/mare-tiree.md).
+**Statut :** écrite le 23/12/2026 (`dir-jeu`). Tirage et pont codés, testés, équilibre mesuré avec des robots, affichage fait (25/12) ; ronde à passer. Chiffres provisoires, à régler en jouant. Page : [mare-tiree.md](../systemes/mare-tiree.md).
 **Source :** Tom, 23/12 : tout est procédural et tiré à chaque partie, rien n'est décidé à l'avance ; le producteur l'étend à la phase cellule. Règles de base : [spec 001](001-preuve-phase-cellule.md), [spec 009](009-regles-cellule-complements.md). Image : [cellule-image.md](../systemes/cellule-image.md).
 
 ## But

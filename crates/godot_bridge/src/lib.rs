@@ -116,8 +116,9 @@ impl PropaguleBridge {
         let recipe = recipe.try_to::<PackedByteArray>().ok();
         let recipe = recipe.and_then(|r| decode(&r));
         let tier = number("tier", 0).clamp(0, 5) as u8;
-        let born = options.get("born").unwrap_or_default();
-        let born = born.try_to::<PackedByteArray>().ok();
+        // Une clé absente (nil) se convertirait en tableau vide, donc en corps commun.
+        let born = options.get("born").filter(|b| !b.is_nil());
+        let born = born.and_then(|b| b.try_to::<PackedByteArray>().ok());
         let born = born.map(|b| decode(&b).unwrap_or_else(|| WorldConfig::default().player_recipe));
         let pond = options.get("pond").unwrap_or_default();
         let fixed_pond = pond.to_string() == "fixed";

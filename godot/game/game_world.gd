@@ -77,10 +77,23 @@ func _open_source() -> void:
 			add_child(_source)
 		var start := launch.duplicate()
 		start["seed"] = int(_options["seed"])
+		# La mare fixe ne s'ouvre que sur demande, pour les preuves.
+		if _options.get("pond", "") == "fixed":
+			start["pond"] = "fixed"
 		_source.call("start_game", start)
 		if _options.has("tier") and not launch.has("demo"):
 			_source.call("force_tier", int(_options["tier"]))
+	_read_pond()
 	me = _source.call("player")
+
+
+## La mare de la partie, lue une fois : elle ne change pas jusqu'à la fin.
+func _read_pond() -> void:
+	var pond: Dictionary = _source.call("pond") if _source.has_method("pond") else {}
+	_wild = {}
+	for entry: Dictionary in pond.get("species", []):
+		_wild[entry["species"]] = entry
+	Lineages.adopt(pond.get("rivals", []))
 
 
 func _process(delta: float) -> void:
@@ -275,7 +288,9 @@ func _pigment_of(state: Dictionary) -> Color:
 	if state["owner"] != 0:
 		return Lineages.pigment(state["owner"])
 	if _sisters.has(state["id"]):
-		return PLAYER_PIGMENT.lerp(Color(0.3, 0.3, 0.4), 0.45)
+		return PLAYER_PIGMENT.lerp(Color(0.3, 0.3, 0.4), 0.7)
+	if _matter_of(state) == 0:
+		return Lineages.STRAY
 	return super(state)
 
 

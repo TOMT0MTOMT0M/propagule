@@ -75,7 +75,7 @@ Les chemins suivent la règle du replat, un peu plus prudents que le corps. Sur 
 
 ## Limites connues
 
-- La règle du replat n'est pas encore essayée en jeu ; les tests utilisent un corps d'essai qui imite `Walker`, pas `Walker` lui-même.
+- Essayée dans le ruban par `dir-technique` (`--ribbon=walk`, `02b0b5d`, quatre épreuves PASS) : arrêt au pied d'un versant de 52°, glissade de 6,3 m en 3 s sur 54°, plat inchangé ; 13 µs par pas au lieu de 10. Le ressaut à 43,7° qui a donné la règle du replat n'y a pas été rejoué : seuls les tests, avec un corps d'essai qui imite `Walker`, le couvrent.
 - L'arrêt lâché en descente est long : `coast` et `coast_loss` sont à régler manette en main.
 - Collé à une paroi, on n'a plus d'élan : sauter sur un rebord demande une course.
 - Sur un versant à peine trop raide (43°), de grosses bosses se gagnent encore en sautant, jusqu'à 7 pattes de haut : ce sont presque des terrasses.

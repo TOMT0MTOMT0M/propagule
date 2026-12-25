@@ -72,8 +72,9 @@ const PIGMENTS: Array[Color] = [
 	Color(0.82, 0.84, 1.40),  # brun olive
 	Color(0.30, 0.13, 0.08),  # presque incolore
 ]
-## Matière du cytoplasme (voir `cell.gdshader`) de chaque espèce sauvage, à partir de l'espèce 1.
-## La teinte d'une matière `m` est `PIGMENTS[m - 1]`.
+## Matière du cytoplasme (voir `cell.gdshader`) de chaque espèce sauvage, à partir de l'espèce 1 :
+## repli du faux monde et d'un pont sans `pond()`. La teinte d'une matière `m`
+## est `PIGMENTS[m - 1]`.
 const WILD_MATTER: Array[int] = [3, 1, 2, 4, 5]
 ## Bornes de la teinte d'un individu, par matière : d'un bout à l'autre en passant par le milieu.
 ## Rose magenta (jamais cramoisi : le rouge dit une menace), lilas, mauve bleuté ; olive à vert
@@ -86,10 +87,15 @@ const HUES: Array = [
 	[Color(0.34, 0.12, 0.08), Color(0.28, 0.14, 0.08), Color(0.20, 0.18, 0.08)],
 ]
 
+## Part de l'échelle de `HUES` (0 à 2) où les individus d'une espèce varient autour de sa nuance.
+const TONE_SPREAD := 0.3
+
 ## Seul interrupteur entre le faux monde et le pont : rien d'autre ne change.
 var use_mock := false
 
 var _source: Object
+## Mare tirée (spec 021) : numéro d'espèce sauvage -> son entrée de `pond()`. Vide sans mare.
+var _wild := {}
 var _atlas := RecipeAtlas.new()
 var _options := {}
 var _clock := 0.0
@@ -828,9 +834,10 @@ func _draw_cells(player_id: int) -> void:
 			if matter == 0:
 				pigment *= 1.0 + 0.10 * sin(s * 2.7)
 			else:
-				var tone := fposmod(ids[i] * 0.618034, 1.0) * 2.0
-				var low: Color = HUES[matter - 1][int(tone)]
-				pigment = low.lerp(HUES[matter - 1][int(tone) + 1], fposmod(tone, 1.0))
+				var tone := _tone_of(state["species"], fposmod(ids[i] * 0.618034, 1.0))
+				var step := mini(int(tone), 1)
+				var low: Color = HUES[matter - 1][step]
+				pigment = low.lerp(HUES[matter - 1][step + 1], tone - step)
 			# Un corps bien plus gros que la profondeur de champ n'est jamais tout à fait net.
 			blur = clampf((state["radius"] / (_view_um / VIEW_IN_RADII) - 1.6) * 0.003, 0.0, 0.006)
 		var radius: float = state["radius"] * (1.0 + state["pulse"])
@@ -856,7 +863,19 @@ func _pigment_of(state: Dictionary) -> Color:
 func _matter_of(state: Dictionary) -> int:
 	if state["species"] == 0 or state.get("owner", 0) != 0:
 		return 0
-	return WILD_MATTER[(state["species"] - 1) % WILD_MATTER.size()]
+	if _wild.is_empty():
+		return WILD_MATTER[(state["species"] - 1) % WILD_MATTER.size()]
+	# Une espèce absente de la mare est une lignée (la sœur d'une rivale).
+	return _wild[state["species"]]["matter"] if _wild.has(state["species"]) else 0
+
+
+## Place d'un individu dans `HUES`, de 0 à 2 : autour de la nuance de son espèce, ou sur toute
+## l'échelle sans mare. `luck` (0 à 1) lui est propre.
+func _tone_of(species: int, luck: float) -> float:
+	if not _wild.has(species):
+		return luck * 2.0
+	var middle: float = _wild[species]["shade"] / 1000.0 * 2.0
+	return clampf(middle + (luck - 0.5) * TONE_SPREAD, 0.0, 2.0)
 
 
 func _put_cell(mesh: MultiMesh, i: int, at: Vector2, heading: float, radius: float) -> void:

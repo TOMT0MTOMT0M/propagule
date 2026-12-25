@@ -9,7 +9,7 @@ const DANGER := Membrane.DANGER
 const SHIELD := Color(1.0, 0.99, 0.92)
 ## Une menace est signalée à moins de tant de rayons du joueur, membrane à membrane.
 const ALERT := 1.2
-const TAG_PX := 19
+const TAG_PX := 25
 
 var _me := {}
 var _shown := {}
@@ -83,9 +83,10 @@ func _draw_rival(state: Dictionary) -> void:
 	draw_set_transform(at, 0.0, Vector2.ONE * _um_per_px)
 	var corner := Vector2(-wide * 0.5, 0.0)
 	draw_string_outline(
-		_font, corner, words, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_PX, 5, Color(1.0, 1.0, 1.0, 0.55)
+		_font, corner, words, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_PX, 7, ink.darkened(0.82)
 	)
-	draw_string(_font, corner, words, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_PX, ink.darkened(0.45))
+	# Presque blanc, à peine teinté : lisible sur l'eau claire comme dans l'ombre.
+	draw_string(_font, corner, words, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_PX, ink.lightened(0.8))
 	draw_set_transform(Vector2.ZERO)
 
 
