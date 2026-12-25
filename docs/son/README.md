@@ -15,6 +15,7 @@ Tout le son du jeu (musique, ambiance, voix, gestes, menus) est **calculé par l
 | régler les volumes | [mixage-et-bus.md](mixage-et-bus.md) |
 | la musique | [musique.md](musique.md) |
 | les cris des créatures | [voix-des-creatures.md](voix-des-creatures.md) |
+| les voix des troupeaux | [voix-des-troupeaux.md](voix-des-troupeaux.md) |
 | les sons de la rive | [ambiance-de-la-rive.md](ambiance-de-la-rive.md) |
 | le son du monde ouvert | [monde-ouvert.md](monde-ouvert.md) |
 | le sillage de la sortie de l'eau | [sortie-de-l-eau.md](sortie-de-l-eau.md) |
@@ -59,10 +60,11 @@ Les voix des créatures et la Trame n'ont pas de cache sur disque.
 | `voice/voice_gestures.gd` | les émotions (contours d'un cri) |
 | `voice/voice_synth.gd` | synthèse d'un cri |
 | `voice/creature_voice.gd` | lecteur d'un individu |
+| `voice/herd_voices.gd` | voix des troupeaux du monde ouvert |
 | `trame/trame_sound.gd` | nœud du son de la Trame |
 | `trame/trame_mix.gd` | règles : quel son, à quel niveau |
 | `trame/trame_voices.gd` | recettes de la Trame |
-| `audio_proof.gd`, `audio_bench.gd`, `mix_proof.gd`, `ambience/ambience_proof.gd`, `ambience/steps_proof.gd`, `ambience/life_proof.gd`, `ambience/feed_proof.gd`, `ambience/wake_proof.gd`, `ambience/moves_proof.gd`, `ambience/open_world_proof.gd`, `voice/voice_proof.gd`, `trame/trame_proof.gd`, `music/render.gd` | exports et essais, pas utilisés en jeu |
+| `audio_proof.gd`, `audio_bench.gd`, `mix_proof.gd`, `ambience/ambience_proof.gd`, `ambience/steps_proof.gd`, `ambience/life_proof.gd`, `ambience/feed_proof.gd`, `ambience/wake_proof.gd`, `ambience/moves_proof.gd`, `ambience/open_world_proof.gd`, `voice/voice_proof.gd`, `voice/herd_proof.gd`, `trame/trame_proof.gd`, `music/render.gd` | exports et essais, pas utilisés en jeu |
 
 Un autre son existe hors de ce dossier : `godot/game/ebb_sound.gd` (sortie de l'eau), tenu par la direction jeu.
 

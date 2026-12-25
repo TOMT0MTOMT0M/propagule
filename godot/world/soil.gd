@@ -121,8 +121,14 @@ func roles(at: Vector2, a: Vector4, b: Vector4, over: float) -> Array:
 	var slope := Vector2(b.x, b.y).length()
 	var bare := smoothstep(0.20, 0.38, b.w + a.y * 0.25)
 	var grass := smoothstep(0.30, 0.95, over + (b.w - 0.5) * 0.7) * (1.0 - a.w)
-	grass *= lerpf(0.28, 1.0, bare) * (1.0 - smoothstep(0.55, 1.05, slope))
-	grass *= minf(Place.get_value("meadow"), 1.0)
+	var open := "soil_maps" in _ground
+	var maps: Array[Vector4] = []
+	if open:
+		maps = _ground.soil_maps.read(_ground.world_at(at))
+		grass *= lerpf(0.45, 1.0, bare) * (1.0 - smoothstep(0.42, 0.72, slope)) * _lawn(at, maps[2])
+	else:
+		grass *= lerpf(0.28, 1.0, bare) * (1.0 - smoothstep(0.55, 1.05, slope))
+		grass *= minf(Place.get_value("meadow"), 1.0)
 	var w := PackedFloat32Array([0.5, 0.0, a.w * 2.6, 0.0, 0.0])
 	w[1] = smoothstep(0.35, 0.75, a.y) * smoothstep(0.1, 0.7, over) * (0.4 + b.w) + grass * 0.5
 	w[3] = (
@@ -137,14 +143,23 @@ func roles(at: Vector2, a: Vector4, b: Vector4, over: float) -> Array:
 	w[4] *= hold
 	w[1] *= 1.0 - smoothstep(0.85, 1.25, rise)
 	w[2] += crag * 2.2
-	if not "soil_maps" in _ground:
+	if not open:
 		return [w, Vector4.ZERO, grass]
-	var coast: Vector4 = _ground.soil_maps.read(_ground.world_at(at))[0]
+	var coast := maps[0]
 	var grain := Vector3(_noise(at, 0.0335, 83.0), _noise(at, 0.25, 29.0), _noise(at, 2.0, 61.0))
 	grain -= Vector3.ONE * 0.5
 	var soil := beach(over, coast, grain)
 	grass = _weigh(w, grass, soil, coast, grain)
 	return [w, soil, grass]
+
+
+## Double d'`open_share` : la part d'herbe selon le pays, le couvert des arbres et les plaques.
+func _lawn(at: Vector2, lawn: Vector4) -> float:
+	var near := 1.0 - smoothstep(66.0, 86.0, at.distance_to(_ground.shade.eye))
+	var share := lerpf(2.1, 0.30, _ground.shade.canopy_at(at))
+	share = minf(lawn.x * lerpf(1.0, share, clampf(lawn.w, 0.0, 1.0) * near), 1.0)
+	var spots := _noise(at, 0.14, 5.0) * 0.62 + _noise(at, 0.62, 41.0) * 0.38 - 0.5
+	return clampf(share + spots * 4.4 * minf(share, 1.0 - share), 0.0, 1.0)
 
 
 ## Double d'`open_beach`.

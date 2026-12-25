@@ -1,10 +1,11 @@
 extends "res://shore/landscape_stage.gd"
 ## Le paysage du monde continu : la lumière, le ciel, la météo et la passe d'image de la rive, tels
-## quels, sur le sol qui défile, et les bois (`landscape/trees/open_woods.gd`). Ni eau, ni herbe, ni
+## quels, sur le sol qui défile, l'herbe (`open_cover.gd`) et les bois (`landscape/trees/open_woods.gd`). Ni eau, ni
 ## pierres : leurs places sont tenues par `Nothing`, qui répond aux mêmes appels sans rien faire. Les lots suivants de la spec 017 les
 ## remplaceront un à un.
 
 const OpenGround := preload("res://world/open_ground.gd")
+const OpenCover := preload("res://world/open_cover.gd")
 const Rebase := preload("res://world/rebase.gd")
 const OpenWoods := preload("res://landscape/trees/open_woods.gd")
 const TreeSpecies := preload("res://landscape/trees/species.gd")
@@ -136,6 +137,10 @@ func _stage_ground(_step: BakeStep) -> void:
 	trail.bind(ground.near_material)
 	_remains = _nothing
 	_cover = _nothing
+	if not "--no-grass" in OS.get_cmdline_user_args():
+		_cover = OpenCover.new()
+		add_child(_cover)
+		_cover.build(ground, trail, _plants[0], _plants[1], null)
 	_features = _nothing
 	river = _nothing
 	undergrowth = _nothing

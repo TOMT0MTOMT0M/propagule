@@ -7,7 +7,7 @@ const Voices := preload("res://audio/ambience/ambience_voices.gd")
 ## Dossier à part : le cache de la phase cellule efface ce qu'il ne reconnaît pas.
 const CACHE_DIR := "user://audio_cache_ambience"
 ## À augmenter quand une recette change.
-const VERSION := 1
+const VERSION := 2
 ## Fichiers dont dépendent les sons : les appels de faune passent par la voix des créatures.
 const SOURCES: Array[String] = [
 	"res://audio/ambience/ambience_voices.gd",

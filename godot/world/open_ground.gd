@@ -8,12 +8,15 @@ extends Node3D
 
 ## Un morceau vient d'être posé : anneau, attente depuis la demande (s).
 signal laid(ring: int, waited: float)
+## L'origine vient de changer (`anchor`), dans cette image.
+signal moved
 
 const OpenShader := preload("res://world/open_shader.gd")
 const Place := preload("res://landscape/place.gd")
 const Remains := preload("res://landscape/remains.gd")
 const Soil := preload("res://world/soil.gd")
 const SoilMaps := preload("res://world/soil_maps.gd")
+const OpenShade := preload("res://world/open_shade.gd")
 const TERRAIN := "res://landscape/shaders/terrain.gdshader"
 const PATCH := "res://world/shaders/open_ground.gdshaderinc"
 ## Ce que lit un code écrit pour la rive : ici, aucun bord.
@@ -83,6 +86,8 @@ var source: Object
 ## Les sols : cartes des côtes, et le type de sol sous un point (`soil.kind_at`).
 var soil_maps := SoilMaps.new()
 var soil := Soil.new(self)
+## Le couvert des arbres et leurs pieds, autour du joueur.
+var shade := OpenShade.new()
 ## Les bois (`landscape/trees/open_woods.gd`), `null` sans arbres. Voir `plant`.
 var woods: Node3D
 ## Fiches des morceaux présents, par anneau : indice -> {heights, a, b, low, high}.
@@ -94,6 +99,9 @@ var spent := 0
 var budget := BUDGET
 
 var _maps: Array[Texture2DArray] = []
+## Matières qui lisent ces cartes, et ce qui leur a été dit : voir `share`.
+var _skins: Array[ShaderMaterial] = []
+var _told := {}
 var _wanted: Array[Dictionary] = [{}, {}]
 ## Morceaux calculés, que le pont tient encore en tout ou en partie : indice -> octets pris.
 var _coming: Array[Dictionary] = [{}, {}]
@@ -150,6 +158,9 @@ func build(world_seed: int, layers: Texture2DArray, detail: Texture2DArray) -> b
 	near_material.set_shader_parameter("dice", Remains._roll())
 	near_material.set_shader_parameter("open_melt", MELT)
 	bind(near_material)
+	share(near_material)
+	_tell("canopy_map", shade.canopy)
+	_tell("trunk_map", shade.trunks)
 	if float(Place.get_value("crust")) > 0.0:
 		push_warning(
 			"OPEN WORLD: the salt crust is not periodic, it will jump when the origin moves"
@@ -194,10 +205,12 @@ func plant(with: Node3D, home: Vector2i) -> void:
 func follow(eye: Vector2, ahead: Vector2, delta: float) -> void:
 	var from := Time.get_ticks_usec()
 	_clock += delta
-	near_material.set_shader_parameter("open_eye", eye)
+	_tell("open_eye", eye)
+	shade.follow(eye, anchor, woods)
 	if soil_maps.is_waiting() and soil_maps.poll():
-		near_material.set_shader_parameter("coast_map", soil_maps.coast)
-		near_material.set_shader_parameter("sand_map", soil_maps.sand)
+		_tell("coast_map", soil_maps.coast)
+		_tell("sand_map", soil_maps.sand)
+		_tell("lawn_map", soil_maps.lawn)
 	if _moved_now:
 		_moved_now = false
 		spent = Time.get_ticks_usec() - from
@@ -230,9 +243,11 @@ func recentre(by: Vector2i) -> void:
 		body.position -= shift
 		# La collision doit suivre avant le premier rayon de cette image.
 		body.force_update_transform()
-	near_material.set_shader_parameter("open_eye", _eye)
+	_tell("open_eye", _eye)
+	shade.eye = _eye
 	_tell_corners()
 	_moved_now = true
+	moved.emit()
 
 
 ## Tous les morceaux à portée sont là et posés.
@@ -456,16 +471,14 @@ func _tell_corners() -> void:
 			for x in KEPT[ring]:
 				var index := first + Vector2i(x, y)
 				table.append(_layer(ring, index) if _shown(ring, index) else -1)
-		near_material.set_shader_parameter(
-			"open_fine_at" if ring == FINE else "open_wide_at", table
-		)
+		_tell("open_fine_at" if ring == FINE else "open_wide_at", table)
 		var at := Vector2(first - anchor * PER_STEP[ring]) * SIDE[ring]
 		if ring == FINE:
 			corner = Vector4(at.x, at.y, corner.z, corner.w)
 		else:
 			corner = Vector4(corner.x, corner.y, at.x, at.y)
-	near_material.set_shader_parameter("open_corner", corner)
-	near_material.set_shader_parameter("open_home", world_at(Vector2.ZERO))
+	_tell("open_corner", corner)
+	_tell("open_home", world_at(Vector2.ZERO))
 
 
 # --- Dalles dessinées ---
@@ -800,6 +813,19 @@ func bind(material: ShaderMaterial) -> void:
 	var names := ["open_a_fine", "open_b_fine", "open_a_wide", "open_b_wide"]
 	for i in names.size():
 		material.set_shader_parameter(names[i], _maps[i])
+
+
+## Une matière de plus lit les cartes du sol ouvert (l'herbe) : elle reçoit tout ce qui les situe.
+func share(material: ShaderMaterial) -> void:
+	_skins.append(material)
+	for title: String in _told:
+		material.set_shader_parameter(title, _told[title])
+
+
+func _tell(title: String, value: Variant) -> void:
+	_told[title] = value
+	for skin in _skins:
+		skin.set_shader_parameter(title, value)
 
 
 func set_geometry(_far_cells: int, coarse_shadow: bool) -> void:

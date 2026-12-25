@@ -1,6 +1,6 @@
 # Les troupeaux : qui broute où, et ce que font les bêtes
 
-État au 25/12/2026 : règles écrites et testées en Rust. **Rien n'est encore branché en jeu** : ni pont, ni corps, ni image. Règle : [spec 018](../specs/018-especes-du-monde.md), règles 19 et 24 à 27, lot E4r. Qui vit dans quelle province : [especes-du-monde.md](especes-du-monde.md). Code : `crates/core_sim/src/herds.rs` et `herds/` (`sow.rs` le semis, `mind.rs` la conduite, `way.rs` le regard au sol).
+État au 25/12/2026 : règles, pont et affichage branchés dans le ruban (`--world=open`). **Seules les espèces paisibles y vivent** (craintives et sociables) : les autres attendent leur lot ; `--strong` les pose déjà, pour essai. Règle : [spec 018](../specs/018-especes-du-monde.md), règles 19 et 24 à 27, lot E4r. Qui vit dans quelle province : [especes-du-monde.md](especes-du-monde.md). Pont : `HerdSim` (`crates/godot_bridge/src/herds.rs`) ; affichage : `godot/world/open_herds.gd`. Règles : `crates/core_sim/src/herds.rs` et `herds/` (`sow.rs` le semis, `mind.rs` la conduite, `way.rs` le regard au sol).
 
 ## Ce que ça fait
 
@@ -9,10 +9,21 @@
 - **Effectifs.** Brouteuses et petites proies par 3 à 8, omnivores et charognardes par 2 à 4, chasseuses par 1 à 3.
 - **Chargement.** Les groupes les plus proches, 24 bêtes et 8 espèces au plus. Un groupe s'éveille à 130 m et s'endort à 170 m, mesurés à sa bête la plus proche. **Rien ne s'éveille à moins de 90 m**, sauf à l'arrivée (création de la partie, voyage) : un groupe manqué attend qu'on s'éloigne. Le semis et les corps se demandent à 300 m. Un groupe se réveille là où il s'était endormi ; quand son carré est oublié (vers 560 m), il retrouve sa place de semis. Un corps large écarte les places du semis à l'éveil. Le rayon de sortie est borné à 500 m (au-delà de 600 m, le recentrage casse les corps).
 - **Au calme.** Brouter, quelques petits pas, une tête levée au moins ; toutes les 35 à 80 s, le groupe change de coin (12 à 24 m) ; à plus de 35 m de sa place, il y revient.
-- **Face au joueur.** `fauna::react` décide, telle quelle : une craintive fuit dès qu'elle l'entend. Avant ce rayon, une bête paisible lève la tête (3,5 rayons de bruit), puis s'écarte au pas en gardant sa distance (2 rayons). Fuite : un seul cap pour le groupe, choisi parmi seize, là où le sol reste libre le plus longtemps et loin du joueur. Ensuite le groupe guette, se calme, broute là où il est, puis rentre par étapes, en quelques minutes.
+- **Face au joueur.** `fauna::react` décide, telle quelle : une craintive fuit dès qu'elle l'entend. Avant ce rayon, une bête paisible lève la tête (3,5 rayons de bruit), puis s'écarte au pas en gardant sa distance (2 rayons). Fuite : un seul cap pour le groupe, choisi parmi seize, là où le sol reste libre le plus longtemps et loin du joueur. Une sociable vient voir à 25 m et s'arrête à 13 m (7 m d'un joueur tapi) : 5 m au-delà du bruit de notre premier pas. Dès que nous avançons vers elle, elle attend, puis s'écarte au pas à 14 m. Ensuite le groupe guette, se calme, broute là où il est, puis rentre par étapes, en quelques minutes.
 - **Danger.** Menacer, charger, chasser : 1,6 s d'annonce sur place, affichée sans interruption jusqu'au départ ; une menace passée ne compte plus. Celle qui menace déjà depuis 1,6 s part, elle, dès qu'on franchit sa limite. Deux bêtes au plus à la fois (`may_press`). Une charge s'arrête au contact, après 4 s ou à 40 m de son départ ; une chasse après 13 s, puis 30 s de repos. Au contact, `strikes` est vrai un seul pas, même si la bête n'avait pas à courir. À égalité, une territoriale n'a qu'une charge, interrompue ou non.
 - **Solide que `Terrain` ne montre pas** (arbre, rocher, mur). Une bête qui n'avance plus (1,5 s en fuite, 3 s au pas) évite un moment les caps voisins et contourne ; si un tiers du groupe (deux bêtes au moins) s'y heurte, le groupe entier change de cap.
 - **Terrain.** Aucune bête ne va vers une eau plus profonde que 0,35 patte (elle nagerait à 0,75) ni vers une pente de plus de 35° (la barrière est à 40°). Poussée là quand même, elle regagne le sol sûr le plus proche.
+
+## À l'écran
+
+`godot/world/open_herds.gd` bâtit un corps à la fois, mène chaque bête par son `Walker` et rend sa place aux règles. Aucune conduite n'y est décidée.
+
+- **Voir** : `"$PROPAGULE_GODOT" --path godot -- --world=open --seed=2` ; `--no-herds` retire les bêtes (à mettre pour comparer une mesure du ruban).
+- **Apparition.** Un groupe s'éveille à 130 m, dans le champ s'il le faut : une bête de 0,55 m y fait 4 pixels de haut. Plus près de 80 m (à l'arrivée), elle attend d'être hors du champ. Son duvet pousse à part, une à deux secondes : elle n'est dessinée qu'après.
+- **Sol.** La collision du ruban s'arrête entre 96 et 120 m du joueur. Au-delà, `open_herds.gd` pose ses propres dalles, mêmes hauteurs, sous les bêtes seulement.
+- **Brouter** : `Creature.feed(&"tendre")` sur une touffe devant la bouche, deux bouchées, puis une autre. Le regard va à hauteur des yeux du joueur.
+- **Bruit du joueur** : le ruban n'a pas de `Shore::noise`. Le pont le tire de sa vitesse par `Gait::at(…).noise(…)`, la même règle que la rive. Nuit, jeune âge, blessure et abri n'y sont pas encore.
+- **Fiches.** `HerdSim.step` rend `id`, `group`, `species`, `seed`, `at`, `heading`, `pace`, `posture`, `strikes`, `gaze` ; `HerdSim.body` rend les clés de `FaunaSim.species` et `diet` (0 broute, 1 petite proie, 2 chasse, 3 charogne, 4 de tout).
 
 ## Pour le pont
 
@@ -82,6 +93,20 @@ La règle dit « au plus » : elle est donc **tenue dans 94 % des marches, pas p
 
 **Coût.** 24 bêtes, sol d'essai peu coûteux à lire, `--release` : 35 à 45 µs par pas en moyenne, 0,1 à 0,2 ms au pire. Semis d'un carré : 0,2 à 0,3 ms.
 
+**Dans le ruban** (« élevé », 1080p, RTX 3060 Ti, machine partagée) :
+
+| | Mesure |
+|---|---|
+| Pas de règle, 5 bêtes (graine 2) | 0,06 ms en médiane, 0,07 au 95e centile, 2,1 au pire |
+| Pas de règle, 6 bêtes (graine 1) | 0,12 ms en médiane, 0,18 au 95e centile, 2,4 au pire |
+| Une image avec 5 bêtes, puis sans | 13,2 ms, 12,9 ms |
+| Naissance d'une bête, duvet compris | 30 à 40 ms, une bête par image au plus |
+| Première bête d'une espèce (corps sur un fil) | 2 à 80 ms sur le fil du jeu, une image à 140 ms pendant que son duvet pousse |
+| Recentrage | 15 à 36 ms, os et places inchangés à 1 mm près |
+| Pied posé qui glisse | 0,15 m/s au pire, au galop |
+
+Une naissance coûte donc encore une à trois images à 60 i/s, à 130 m du joueur : c'est le prochain point à alléger.
+
 **Fuite lue sur `Ground::height_mm` brut** (5 à 11 µs la lecture ici, selon la charge de la machine), quatre bêtes, trois secondes :
 
 | | Lectures par pas, moyenne | Au pire | Temps par pas, moyenne | Au pire |
@@ -109,6 +134,8 @@ Le choix du cap commun coûte maintenant 90 lectures au plus par pas (compté da
 - La carte connaît des lacs et des rivières que le ruban ne dessine pas : le semis les évite, la conduite les traverse tant que `depth_mm` ne les donne pas.
 - Une craintive marche devant un joueur qui la suit sans jamais se lasser. Aucune fatigue ici : le souffle est dans `Walker`.
 - Une bête contourne ce qu'elle voit devant elle ; elle ne cherche pas de chemin (`slope::path`). Au fond d'un relief compliqué, le groupe peut renoncer à rentrer et adopter son nouveau coin.
+- **Au ruban, une petite bête est presque invisible au réveil** : 4 pixels à 130 m, 8 pixels à 86 m. Personne ne la voit apparaître, mais personne ne la voit de loin non plus.
+- Après un voyage, le groupe d'où l'on part est rendu et celui de l'arrivée se pose en une à deux secondes ; à moins de 80 m il attend d'être hors du champ.
 - Les arbres et les solides ne sont pas vus : la bête s'y heurte d'abord, puis contourne. Devant un mur de 28 m, un groupe en fuite perd quelques secondes.
 - Le cap commun lit un point tous les 2 m : un ruisseau plus étroit peut lui échapper, chaque bête le voit ensuite de près.
 - Un corps bâti trop tard (le joueur est déjà à moins de 90 m) laisse le groupe absent jusqu'à ce qu'on s'éloigne.
@@ -118,6 +145,6 @@ Le choix du cap commun coûte maintenant 90 lectures au plus par pas (compté da
 
 ## Pas prouvé
 
-- Rien n'a été vu : ni pas, ni posture, ni regard. Les distances et les durées sont à régler en jeu.
+- Vus au ruban, sur deux graines : broute, tête levée, écart au pas (craintive), galop, recentrage, voyage. **Pas vus** : une sociable qui vient voir (essais Rust seulement), menace, charge, chasse, coup reçu, confiance, la nuit. Les distances et les durées restent à régler à la main, manette en main.
 - Les corps des tests imitent `Walker` (virage, élan, barrière de pente), presque toujours d'une seule taille : patte 0,6 m, 8 m/s. La très grande (patte 1,6 m, 4 m de long) n'est essayée qu'au calme, la très petite jamais.
 - La portée de vue de 90 m, sans arbre, est une hypothèse.

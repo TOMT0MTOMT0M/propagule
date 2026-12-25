@@ -96,6 +96,10 @@ Les piles calculées sont écrites dans le dossier `user://` de Godot : `landsca
 
 **Repères réels** (vignettes regardées sur Wikimedia Commons, recherches « sand and shingle beach » et « black sand beach iceland », aucune copiée) : le sable est en bas, les galets en haut et en langues ; des pierres isolées en avant de la crête ; le sable mouillé deux fois plus sombre que le sec et presque miroir au ras de l'eau ; une plage de basalte est gris-brun à sec, noire mouillée ; la limite avec l'herbe est en plaques.
 
+### Herbe (étape 1 bis)
+
+`lawn_map` : part couverte, taille (1 : le pré de la rive), sécheresse, bois (positif) ou roseaux (négatif). Se règle dans `LAWN`, `soil_maps.gd`, une ligne par biome. `meadow()` (`open_ground.gdshaderinc`) donne la part d'herbe au sol, à l'herbe et à `soil.gd` (`_lawn`) : `soil_proof.gd` compare le shader et `soil.gd`. Le reste est dans [herbe-tuiles.md](../systemes/herbe-tuiles.md).
+
 ### Type de sol sous un point
 
 `world/soil.gd`, posé sur le sol du monde ouvert (`ground.soil`), ou `Soil.new(ground)` sur la rive.

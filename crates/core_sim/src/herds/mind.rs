@@ -17,9 +17,22 @@ mod tuning {
     pub const NOTICE_WITHIN: (f32, f32) = (10.0, 45.0);
     pub const EASE: f32 = 2.0;
     pub const EASE_WITHIN: (f32, f32) = (4.0, 30.0);
-    /// Une sociable laisse venir de plus près ; curieuse, elle s'arrête à tant de rayons.
+    /// Une sociable laisse venir de plus près, mais à tant de mètres au moins de l'endroit où nous
+    /// l'effrayons : là où elle nous entend, et à `STARTLE` au plus (`STARTLE_MM` de `react.rs`).
     pub const EASE_SOCIABLE: f32 = 1.2;
-    pub const CURIOUS_STOP: f32 = 1.6;
+    pub const EASE_MARGIN: f32 = 3.0;
+    pub const STARTLE: f32 = 12.0;
+    /// Quand c'est nous qui avançons : de quoi se retourner et prendre son pas.
+    pub const EASE_COMING: f32 = 6.0;
+    /// Curieuse, elle s'arrête à tant de mètres du bruit que ferait notre premier pas : à l'arrêt, on
+    /// n'est entendu que de 4 m, mais de 8 m dès qu'on marche. Tapi, on la laisse venir plus près.
+    pub const CURIOUS_MARGIN: f32 = 5.0;
+    pub const WALKED: f32 = 8.0;
+    pub const CROUCHED: f32 = 2.0;
+    /// Le joueur vient vers elles, en m/s : elles l'attendent au lieu d'avancer.
+    pub const COMING: f32 = 0.4;
+    /// Une espèce qui nous accompagne s'arrête à tant de rayons.
+    pub const FOLLOW_STOP: f32 = 1.6;
     /// Elle regarde ainsi un moment, puis s'en désintéresse.
     pub const CURIOUS_FOR: f32 = 25.0;
     pub const CURIOUS_REST: f32 = 60.0;
@@ -717,7 +730,13 @@ impl Herd {
             Mood::Flight => ((0.05, 0.25), 25.0),
             _ => ((0.2, 0.9), 9.0),
         };
+        let curious = self.mood == Mood::Curious;
         for mind in &mut self.minds {
+            if curious {
+                // Serrées pour nous voir, elles se gênent et croient à un mur : le chemin par où
+                // elles sont venues reste ouvert.
+                mind.shunned.clear();
+            }
             let up = mind.posture != Posture::Graze;
             let lag = between(&mut mind.rng, slow) + length(sub(mind.at, first)) / spread;
             mind.reflex = if up { 0.3 * lag } else { lag };
@@ -766,7 +785,17 @@ impl Herd {
                 Temperament::Hunting => kind.gap < 0,
                 Temperament::Territorial => false,
             };
-        let ease = self.noise * if sociable { EASE_SOCIABLE } else { EASE };
+        let ease = if sociable {
+            let startle = self.noise.min(STARTLE);
+            let margin = if self.closing > COMING {
+                EASE_COMING
+            } else {
+                EASE_MARGIN
+            };
+            (EASE_SOCIABLE * self.noise).max(startle + margin)
+        } else {
+            EASE * self.noise
+        };
         let ease = ease.clamp(EASE_WITHIN.0, EASE_WITHIN.1);
         // Une fois en route, on s'écarte un peu plus loin que le seuil.
         let ease = ease * if self.mood == Mood::Ease { 1.3 } else { 1.0 };
@@ -938,8 +967,17 @@ impl Herd {
                 m.go(wish, speed, on.around, on.eyes, on.delta);
             }
             Mood::Curious if !late => {
-                let stop = (CURIOUS_STOP * self.noise).max(4.0 + build.radius);
-                if m.far > stop + if m.pace > 0.0 { 0.0 } else { 2.0 } {
+                let friend = follows(kind);
+                let stop = if friend {
+                    FOLLOW_STOP * self.noise
+                } else if self.noise <= CROUCHED {
+                    self.noise + CURIOUS_MARGIN
+                } else {
+                    self.noise.max(WALKED) + CURIOUS_MARGIN
+                };
+                let stop = stop.max(4.0 + build.radius);
+                let waits = !friend && self.closing > COMING;
+                if !waits && m.far > stop + if m.pace > 0.0 { 0.0 } else { 2.0 } {
                     m.posture = Posture::Walk;
                     m.gaze = Some(m.foe);
                     m.go(

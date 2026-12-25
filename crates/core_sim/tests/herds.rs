@@ -583,7 +583,36 @@ fn an_even_territorial_one_charges_once_and_a_sociable_one_comes_to_see() {
     s.play(20.0, None, STILL);
     assert_eq!(from, s.player.at);
     println!("curieuses à {:.1} m", s.nearest());
-    assert!((4.0..11.0).contains(&s.nearest()), "{}", s.nearest());
+    assert!((11.0..16.0).contains(&s.nearest()), "{}", s.nearest());
+}
+
+/// La curiosité ne mène pas dans le rayon où nous l'effrayons : elle s'arrête avant, et s'écarte au
+/// pas quand c'est nous qui avançons.
+#[test]
+fn a_curious_herd_never_walks_into_its_own_fright() {
+    for (start, speed, still) in [(22.0, 1.4, 20.0_f32), (22.0, 0.9, 20.0), (60.0, 1.4, 0.0)] {
+        for count in [3, 7] {
+            let mut s = scene(Temperament::Sociable, 0, count, meadow, [start, 0.0]);
+            s.play(still.max(1.0), None, STILL);
+            let waited = s.nearest();
+            let (mut least, mut fled, mut left) = (f32::MAX, 0, 0);
+            for _ in 0..(60.0 / DT) as u32 {
+                let to = s.middle();
+                s.play(DT * 1.5, Some((to, speed)), WALK);
+                least = least.min(s.nearest());
+                fled += s.count(Posture::Flee);
+                let pace = s.bodies.values().any(|b| b.speed > 0.5);
+                left += u32::from(pace && s.count(Posture::Walk) * 2 > count);
+            }
+            println!("{start} m, {speed} m/s, {count} : attend à {waited:.1} m, au plus près {least:.1} m");
+            assert_eq!(fled, 0, "au pas, elle ne détale pas");
+            assert!(waited > 11.0 && least > 8.0, "{waited} {least}");
+            assert!(left > 0, "elle s'écarte");
+            let to = s.middle();
+            s.play(4.0, Some((to, 7.0)), RUN);
+            assert!(s.count(Posture::Flee) > 0, "à la course, si");
+        }
+    }
 }
 
 #[test]

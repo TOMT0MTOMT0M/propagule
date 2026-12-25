@@ -5,7 +5,7 @@ extends Node3D
 ##
 ## Arguments après `--` : `--seed=1`, `--at=<x>,<y>` (place, en mètres dans le monde),
 ## `--ribbon=run|shots|check|walk` (pilotes de preuve, `ribbon_pilot.gd` et `ribbon_walk.gd`),
-## `--quality=0..3`, `--no-woods` (sans arbres, pour comparer).
+## `--quality=0..3`, `--no-woods` (sans arbres, pour comparer), `--no-herds` (sans bêtes).
 ##
 ## Au sol, la règle de pente et d'élan mène le corps (`docs/systemes/pentes.md`) : `_tread`.
 
@@ -15,6 +15,7 @@ const Creature := preload("res://locomotion/creature.gd")
 const DayLight := preload("res://shore/day_light.gd")
 const Den := preload("res://shore/den.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
+const OpenHerds := preload("res://world/open_herds.gd")
 const OpenLand := preload("res://world/open_land.gd")
 const Rebase := preload("res://world/rebase.gd")
 const RibbonPilot := preload("res://world/ribbon_pilot.gd")
@@ -50,6 +51,7 @@ var moves := 0
 var move_cost := 0
 
 var _camera: OpenCamera
+var _herds := OpenHerds.new()
 var _sea := OpenSea.new()
 var _den := Den.new()
 var _light: DayLight
@@ -146,6 +148,8 @@ func _wake(saved: Dictionary) -> void:
 	add_child(_sound)
 	_sound.setup(land.weather.sky, _seed)
 	player.rig.footfall.connect(_on_step)
+	add_child(_herds)
+	_herds.open(land, player, _seed, HOME, CreatureBody.sample(3 + FAMILY))
 	is_open = true
 	print("OPEN WORLD: open, top speed %.1f m/s" % player.motor.top_speed)
 
@@ -213,6 +217,8 @@ func _exit_tree() -> void:
 		_sea.free()
 	if not player.is_inside_tree():
 		player.free()
+	if _herds.get_parent() == null:
+		_herds.free()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -230,6 +236,7 @@ func _process(delta: float) -> void:
 	_sea.follow(player.motor.position)
 	if land.woods != null:
 		land.woods.follow(land.walker.camera.global_position)
+	_herds.follow(step)
 	land.ground.follow(player.motor.position, player.motor.forward() * player.motor.speed, step)
 	_listen(step)
 	_since_save += delta
@@ -326,6 +333,7 @@ func shift_origin(by: Vector2i) -> void:
 	moved.apply(_camera)
 	_sound.moved(shift)
 	land.recentre(by, moved)
+	_herds.recentre(by)
 	_tread()
 
 

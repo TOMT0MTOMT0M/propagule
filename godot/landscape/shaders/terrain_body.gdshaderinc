@@ -425,6 +425,7 @@ void fragment() {
 		skins[3].color *= mix(site_stone, site_silt, 0.5);
 		skins[4].color *= site_silt * silt_tint;
 #ifdef OPEN_WORLD
+		skins[1].color = open_turf(skins[1].color, grass);
 		skins[0].color = open_dye(0, skins[0].color, open_soil, open_fourth);
 		skins[3].color = open_dye(3, skins[3].color, open_soil, open_fourth);
 		skins[4].color = open_dye(4, skins[4].color, open_soil, open_fourth);

@@ -27,6 +27,7 @@ pub mod sites;
 pub mod slope;
 pub mod trame;
 mod vec2;
+pub mod vitals;
 pub mod woods;
 mod world;
 

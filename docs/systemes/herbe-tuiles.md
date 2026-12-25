@@ -19,6 +19,21 @@
 - Les listes prêtes sont posées sur le fil principal, 0,4 ms par image au plus (`SIFT_BUDGET`), 400 tuiles gardées (`SIFT_KEEP`).
 - Aucune métadonnée de nœud : c'était le défaut du lot retiré `503acc6`.
 
+## Dans le monde ouvert (25/12/2026)
+
+`godot/world/open_cover.gd` étend `cover.gd` : mêmes touffes, mêmes tuiles, même shader. `cover.gd` a seulement mis ses lits d'herbe à part (`_blades`), dans le même ordre de tirage : la rive ne change pas. Ni fougères ni tapis bas ici.
+
+- **Shader** : `open_shader.gd::build_grass` fabrique la variante de `grass.gdshader` au chargement, avec les fonctions communes d'`open_ground.gdshaderinc` et celles d'`open_grass.gdshaderinc`. Les trois blocs `#ifdef OPEN_WORLD` de `grass.gdshader` ne servent qu'à elle.
+- **Où elle pousse** : `meadow()`, la même fonction pour le sol et pour l'herbe. Elle lit la carte de l'herbe (`soil_maps.gd`, `LAWN` : une ligne par biome, part couverte, taille, sécheresse, bois ou roseaux, fondues sur quelques cases de 48 m), le couvert des arbres et un bruit de plaques. Rien sur la roche, les pentes de plus de 35° environ, sous 30 cm au-dessus de la mer.
+- **Vers la plage** : l'herbe jaunit et rapetisse (`open_parched`), puis ses touffes se raréfient avec le bord ondulé du sable.
+- **Arbres** : `open_shade.gd` tient, sur 256 m autour du joueur, le couvert (cases de 4 m : dru dans les clairières, clairsemé dessous) et l'emprise des pieds (20 cm : aucune touffe dans un tronc).
+- **Recentrage** : les tuiles sont rangées dans le repère du monde et le nœud se décale d'un pas entier. Tuiles de 2, 4, 6, 8, 16 et 32 m selon la famille : toutes divisent 1 536 m, le semis retombe donc juste. Dans l'image du recentrage, le calcul des vecteurs de mouvement pose la touffe 1 536 m plus loin : le shader ramène son pied dans la fenêtre des cartes (`open_fold`), sinon le pré bave cinq images.
+- **Sous-bois** : fougères, jeunes pousses, bois mort et champignons reviennent à `landscape/trees/open_understory.gd`, pas à ce nœud.
+- **Traces** : l'herbe se couche au passage, par la même carte que sur la rive (`trail.gd`).
+- `--no-grass` la coupe.
+
+Limites : pas de tri touffe par touffe (`_sift_job` lit des cartes figées, celles-ci défilent), donc plus de triangles envoyés que sur la rive ; coût non mesuré. Au-delà de 86 m, le couvert des arbres devient une moyenne. Roseaux dans les marais, hors de l'eau.
+
 ## Preuves
 
 - Mêmes touffes à toute densité : `out/essaim/dir-jeu/herbe/lists_check.gd`, 96 cas, 0 écart.

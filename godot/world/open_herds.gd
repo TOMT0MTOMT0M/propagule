@@ -1,0 +1,467 @@
+extends Node3D
+## Les bêtes du monde ouvert, à l'écran. Les règles (`HerdSim`, en Rust) disent lesquelles vivent
+## autour du joueur et ce que chacune veut : un cap, une allure de 0 à 1, une posture, un regard.
+## Ici, le corps suit cette intention par son `Walker`, sur le sol vu, et rend sa place réelle.
+## Aucune conduite ici (`docs/systemes/troupeaux.md`).
+##
+## Trois appels du monde : `open`, puis `follow` à chaque image, et `recentre` avec l'origine.
+## Une bête n'apparaît que prête, et hors de la vue du joueur ou loin de lui. `--no-herds` : aucune.
+## `--strong` : pose aussi les espèces qui attaquent, encore à régler.
+
+const Creature := preload("res://locomotion/creature.gd")
+const LivingSkin := preload("res://creature/scripts/living_skin.gd")
+const Looks := preload("res://creature/scripts/skin_presets.gd")
+const OpenGround := preload("res://world/open_ground.gd")
+const OpenLand := preload("res://world/open_land.gd")
+const Rebase := preload("res://world/rebase.gd")
+
+## Taille du corps du joueur à laquelle le grain des peaux se règle (`species_shot.gd`).
+const PLAYER_SIZE := 0.85
+## Un corps prêt peut apparaître sous les yeux du joueur au-delà de cette distance (m).
+const UNNOTICED := 80.0
+## `rebase.gd` prend une place à moins de 60 m de l'origine pour une direction : pas plus loin.
+const FARTHEST := 600.0
+## Saut du joueur entre deux images qui ne peut être qu'un voyage (m).
+const LEAP := 30.0
+## Secondes entre deux demandes d'espèces.
+const ASK_EVERY := 1.0
+const STEP_MM := int(OpenGround.STEP) * 1000
+## Posture que rend `HerdSim.step`.
+const GRAZE := 0
+## Une prise d'herbe, puis la suivante un peu plus loin : bouchées avant de changer de touffe.
+const MOUTHFULS := 2
+## Le sol qui porte s'arrête à une centaine de mètres du joueur : au-delà, on pose une dalle de plus
+## sous chaque bête, avec cette marge autour d'elle (m).
+const MARGIN := 3.0
+const TILE := OpenGround.TILE
+const PER_ANCHOR: int = OpenGround.PER_STEP[OpenGround.FINE] * OpenGround.SPLIT
+## Profondeur où l'on tient le joueur pour dans l'eau (m).
+const WET := 0.02
+
+
+## Une espèce : de quoi en faire naître une bête, et le premier corps, qui calcule la peau.
+class Kind:
+	var entry := {}
+	var look := {}
+	var first: Creature
+	var ready := false
+
+
+class Beast:
+	var body: Creature
+	## Posée dans le monde ; faux tant qu'elle attend sa peau ou une place hors de vue.
+	var placed := false
+	## Sans sol sous ses pieds, ou le temps que son duvet pousse, elle marche sans être dessinée.
+	var unseen := false
+	var downy := false
+	## La touffe visée ; `INF` : elle ne broute pas. Bouchées prises là.
+	var tuft := Vector3.INF
+	var eaten := 0
+
+	func swallow(step: StringName, _at: Vector3) -> void:
+		eaten += int(step == &"swallow" or step == &"miss")
+
+
+## Mesure : durée du dernier pas des règles, et du plus long (µs).
+var spent := 0
+var worst := 0
+
+var _land: OpenLand
+var _hero: Creature
+var _sim: RefCounted
+## Numéro d'espèce -> `Kind`, et numéro de bête -> `Beast`.
+var _kinds := {}
+var _beasts := {}
+## Dalles de collision posées ici : numéro de dalle dans le monde -> corps ; et celles à reprendre.
+var _slabs := {}
+var _spare: Array[StaticBody3D] = []
+var _since_ask := ASK_EVERY
+var _hero_was := Vector2.INF
+
+
+## `recipe` : celle du joueur au départ, dont dépend la taille des espèces.
+func open(
+	land: OpenLand, hero: Creature, world_seed: int, site: String, recipe: PackedByteArray
+) -> void:
+	_land = land
+	_hero = hero
+	if "--no-herds" in OS.get_cmdline_user_args():
+		return
+	if not ClassDB.class_exists("HerdSim"):
+		push_warning("HERDS: HerdSim is missing from the bridge, no beast")
+		return
+	_sim = ClassDB.instantiate("HerdSim")
+	var strong := "--strong" in OS.get_cmdline_user_args()
+	if not _sim.call("open", land.ground.source, world_seed, site, recipe, strong):
+		push_warning("HERDS: no fauna for this world")
+		_sim = null
+		return
+	# Le ruban n'a pas encore de jour : toujours le premier.
+	_sim.call("set_day", 1)
+
+
+## Une image, après le joueur et la caméra.
+func follow(delta: float) -> void:
+	if _sim == null:
+		return
+	var at := _hero.motor.position
+	if _hero_was.is_finite() and at.distance_to(_hero_was) > LEAP:
+		clear()
+	_hero_was = at
+	_since_ask += delta
+	if _since_ask >= ASK_EVERY:
+		_since_ask = 0.0
+		_give_back(at)
+		_ask(at)
+	for species: int in _kinds:
+		var kind: Kind = _kinds[species]
+		if not kind.ready and kind.first != null and kind.first.is_grown():
+			kind.ready = true
+			_sim.call("embody", species)
+			print("HERDS: species %d ready" % species)
+	for id: int in _beasts:
+		var beast: Beast = _beasts[id]
+		if beast.placed:
+			var motor := beast.body.motor
+			_sim.call("moved", id, _to_world(motor.position), motor.heading, motor.speed)
+	var crouching := Input.is_action_pressed("creature_crouch")
+	var wet := _land.depth_at(at) > WET
+	var from := Time.get_ticks_usec()
+	var orders: Array[Dictionary] = _sim.call(
+		"step", delta, _to_world(at), _hero.motor.speed, crouching, wet
+	)
+	spent = Time.get_ticks_usec() - from
+	worst = maxi(worst, spent)
+	_obey(orders, delta)
+
+
+## Décale chaque bête avec l'origine, une fois le sol et le joueur décalés. Un voyage déplace
+## l'origine sans rapprocher le joueur d'elle : il n'y a alors rien à garder.
+func recentre(by: Vector2i) -> void:
+	var shift := Vector3(by.x, 0.0, by.y) * OpenGround.STEP
+	var hero := _hero.motor.position
+	if maxf(absf(hero.x), absf(hero.y)) > OpenGround.STEP * 0.5 + 1.0:
+		clear()
+		return
+	_hero_was -= Vector2(shift.x, shift.z)
+	for slab: StaticBody3D in _slabs.values():
+		slab.position -= shift
+		# La collision doit suivre avant le premier rayon de cette image.
+		slab.force_update_transform()
+	for id: int in _beasts.keys():
+		var beast: Beast = _beasts[id]
+		if not beast.placed:
+			continue
+		var body := beast.body
+		var at := body.motor.position
+		if at.distance_to(hero + Vector2(shift.x, shift.z)) > FARTHEST:
+			_drop(id)
+			continue
+		# Centré sur elle : le décalage ne touche que ce qui est à moins de 60 m de son centre.
+		Rebase.new(shift, Vector3(at.x, 0.0, at.y)).apply(body)
+		body.position -= shift
+		body.body.shift_to(body.motor.position)
+		body.body.walk_on(_land.ground.source, _land.ground.anchor)
+		if beast.tuft.is_finite():
+			beast.tuft -= shift
+
+
+## Le joueur est ailleurs : retire toutes les bêtes, et laisse les groupes de l'arrivée s'éveiller.
+func clear() -> void:
+	_hero_was = Vector2.INF
+	_since_ask = ASK_EVERY
+	if _sim != null:
+		_sim.call("arrive")
+	_lay_slabs([])
+	for id: int in _beasts.keys():
+		_drop(id)
+
+
+func _exit_tree() -> void:
+	for id: int in _beasts.keys():
+		_drop(id)
+	for kind: Kind in _kinds.values():
+		if kind.first != null:
+			kind.first.free()
+
+
+func _drop(id: int) -> void:
+	var body: Creature = _beasts[id].body
+	if body.is_inside_tree():
+		body.queue_free()
+	else:
+		body.free()
+	_beasts.erase(id)
+
+
+# --- Le sol sous les bêtes lointaines ---
+
+
+## Pose les dalles qui manquent sous ces places, une par image, et reprend celles qui ne portent
+## plus personne. Les hauteurs sont celles du sol déjà là, donc celles des règles.
+func _lay_slabs(places: Array[Vector2]) -> void:
+	var needed := {}
+	for at in places:
+		for index in _tiles_of(at):
+			if not _land.ground.bears(_middle_of(index)):
+				needed[index] = true
+	for index: Vector2i in _slabs.keys():
+		if not needed.has(index):
+			_spare.append(_slabs[index])
+			_slabs[index].position.y = -2.0e4
+			_slabs.erase(index)
+	for index: Vector2i in needed:
+		if not _slabs.has(index) and _lay_slab(index):
+			return
+
+
+func _lay_slab(index: Vector2i) -> bool:
+	var parent := Vector2i((Vector2(index) / OpenGround.SPLIT).floor())
+	var chunk: Dictionary = _land.ground.chunks[OpenGround.FINE].get(parent, {})
+	if not chunk.has("heights"):
+		return false
+	var slab: StaticBody3D = _spare.pop_back() if not _spare.is_empty() else _new_slab()
+	var first := (index - parent * OpenGround.SPLIT) * (OpenGround.SLAB_POINTS - 1)
+	var field: HeightMapShape3D = (slab.get_child(0) as CollisionShape3D).shape
+	field.map_data = _land.ground.source.call("slab", chunk["heights"], first.x, first.y)
+	var middle := _middle_of(index)
+	slab.position = Vector3(middle.x, 0.0, middle.y)
+	slab.force_update_transform()
+	_slabs[index] = slab
+	return true
+
+
+## Comme celles de `open_ground.gd`.
+func _new_slab() -> StaticBody3D:
+	var slab := StaticBody3D.new()
+	var holder := CollisionShape3D.new()
+	var field := HeightMapShape3D.new()
+	field.map_width = OpenGround.SLAB_POINTS
+	field.map_depth = OpenGround.SLAB_POINTS
+	holder.shape = field
+	slab.add_child(holder)
+	slab.scale = Vector3.ONE * OpenGround.PITCH[OpenGround.FINE]
+	add_child(slab)
+	return slab
+
+
+## Dalles que touche une bête à cette place.
+func _tiles_of(at: Vector2) -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	for side: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var index: Vector2i = (
+			Vector2i(((at + side * MARGIN) / TILE).floor()) + _land.ground.anchor * PER_ANCHOR
+		)
+		if not index in found:
+			found.append(index)
+	return found
+
+
+func _middle_of(index: Vector2i) -> Vector2:
+	return (Vector2(index - _land.ground.anchor * PER_ANCHOR) + Vector2.ONE * 0.5) * TILE
+
+
+func _bears(at: Vector2) -> bool:
+	for index in _tiles_of(at):
+		if not _slabs.has(index) and not _land.ground.bears(_middle_of(index)):
+			return false
+	return true
+
+
+# --- Naître ---
+
+
+## Rend les corps des espèces trop lointaines, avec leur peau.
+func _give_back(at: Vector2) -> void:
+	var near: PackedInt32Array = _sim.call("in_reach", _to_world(at))
+	for species: int in _kinds.keys():
+		var kind: Kind = _kinds[species]
+		# Une peau en train de pousser finit d'abord.
+		if species in near or (kind.first != null and not kind.ready):
+			continue
+		_sim.call("disembody", species)
+		if kind.first != null:
+			kind.first.free()
+		_kinds.erase(species)
+		print("HERDS: species %d given back" % species)
+
+
+## Un corps à la fois : chaque peau occupe un fil plusieurs secondes.
+func _ask(at: Vector2) -> void:
+	for kind: Kind in _kinds.values():
+		if not kind.ready and kind.first != null:
+			return
+	for species: int in _sim.call("wanted", _to_world(at)):
+		if not _kinds.has(species):
+			_grow_kind(species)
+			return
+
+
+func _grow_kind(species: int) -> void:
+	var from := Time.get_ticks_usec()
+	var kind := Kind.new()
+	_kinds[species] = kind
+	kind.entry = _sim.call("body", species)
+	if kind.entry.is_empty():
+		push_warning("HERDS: species %d has no body" % species)
+		return
+	var share := float(kind.entry["mass_g"]) / 1000.0 / _hero.motor.mass
+	kind.look = Looks.species(kind.entry, PLAYER_SIZE * pow(share, 1.0 / 3.0))
+	kind.first = _grow(kind)
+	print(
+		(
+			"HERDS: species %d, seed %d, %s, %s, %d legs, %.0f kg, %s, in %.1f ms"
+			% [
+				species,
+				kind.entry["seed"],
+				kind.entry["habitat"],
+				kind.entry["stature"],
+				kind.entry["legs"],
+				kind.entry["mass_g"] / 1000.0,
+				kind.entry["cover"],
+				(Time.get_ticks_usec() - from) / 1000.0
+			]
+		)
+	)
+
+
+func _grow(kind: Kind) -> Creature:
+	var body := Creature.new()
+	body.species_seed = kind.entry["seed"]
+	body.grow(kind.entry["recipe"], kind.look)
+	return body
+
+
+## Une bête de plus : le premier corps de l'espèce s'il est libre, sinon un autre sur la même peau.
+func _raise(id: int, kind: Kind, own_seed: int) -> void:
+	var beast := Beast.new()
+	beast.body = kind.first if kind.first != null else _grow(kind)
+	kind.first = null
+	beast.body.individual_seed = own_seed
+	_beasts[id] = beast
+
+
+func _place(body: Creature, at: Vector2, heading: float) -> void:
+	add_child(body)
+	body.setup(at, heading)
+	# Comme le joueur : le squelette du pont ne sait pas changer d'origine.
+	body.rig._hiring = false
+	body.body.walk_on(_land.ground.source, _land.ground.anchor)
+	_land.trail.add_body(body)
+
+
+## Rien n'apparaît sous les yeux du joueur, ni là où le sol ne porte pas encore.
+func _may_appear(body: Creature, at: Vector2) -> bool:
+	if not _bears(at):
+		return false
+	var eye := get_viewport().get_camera_3d()
+	var middle := Vector3(at.x, _land.ground.height(at.x, at.y) + body.plan.hip_height, at.y)
+	if eye.global_position.distance_to(middle) > UNNOTICED:
+		return true
+	var reach := 3.0 * body.plan.hip_height + 1.0
+	return eye.get_frustum().any(func(side: Plane) -> bool: return side.distance_to(middle) > reach)
+
+
+# --- Suivre l'intention ---
+
+
+## Une fiche par bête éveillée ; celles qui n'y sont plus se sont endormies.
+func _obey(orders: Array[Dictionary], delta: float) -> void:
+	var asleep := _beasts.duplicate()
+	var busy := false
+	var places: Array[Vector2] = []
+	for order in orders:
+		var id: int = order["id"]
+		asleep.erase(id)
+		if not _beasts.has(id):
+			_raise(id, _kinds[order["species"]], order["seed"])
+		var beast: Beast = _beasts[id]
+		if beast.placed:
+			_drive(beast, order, delta)
+			places.append(beast.body.motor.position)
+			continue
+		var at := _to_local(order["at"])
+		places.append(at)
+		# Une naissance par image au plus : habiller un corps prend du temps.
+		if busy or not beast.body.is_grown() or not _may_appear(beast.body, at):
+			continue
+		busy = true
+		beast.placed = true
+		var from := Time.get_ticks_usec()
+		_place(beast.body, at, order["heading"])
+		beast.body.fed.connect(beast.swallow)
+		beast.downy = _kinds[order["species"]].entry["cover"] == "down"
+		var took := (Time.get_ticks_usec() - from) / 1000.0
+		print("HERDS: beast %d placed at %s in %.1f ms" % [id, order["at"], took])
+	for id: int in asleep:
+		_drop(id)
+	_lay_slabs(places)
+
+
+func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
+	var body := beast.body
+	var heading: float = order["heading"]
+	var pace: float = order["pace"]
+	body.wish = Vector2(sin(heading), cos(heading))
+	body.wish_speed = pace * body.motor.top_speed
+	var at := body.motor.position
+	beast.downy = beast.downy and not LivingSkin.down_ready()
+	if beast.downy or not _bears(at):
+		# Le mouvement seul, et rien à l'écran.
+		beast.unseen = true
+		body.visible = false
+		body.motor.advance(body.wish, body.wish_speed, delta)
+		return
+	if beast.unseen:
+		if not _may_appear(body, at):
+			return
+		beast.unseen = false
+		body.visible = true
+		body.move_to(at, body.motor.heading)
+		body.rig._hiring = false
+	var gaze: Variant = order.get("gaze")
+	body.rig.look_target = _face_of(gaze) if gaze != null else Vector3.INF
+	_graze(beast, order["posture"] == GRAZE and pace == 0.0)
+	var deep: float = _land.depth_at(at)
+	body.body.set_water(deep)
+	body.water_level = _land.water_level(at.y) if deep > WET else -INF
+	body.bed_level = _land.ground.height(at.x, at.y)
+	body.advance(delta)
+
+
+## À hauteur des yeux du joueur, seul être qu'une bête regarde pour l'instant.
+func _face_of(gaze: Vector2i) -> Vector3:
+	var at := _to_local(gaze)
+	return Vector3(at.x, _hero.eye_point().y, at.y)
+
+
+## Le geste du corps (`Creature.feed`) sur une touffe devant lui, que sa bouche atteint.
+func _graze(beast: Beast, hungry: bool) -> void:
+	var body := beast.body
+	if not hungry:
+		if beast.tuft.is_finite():
+			beast.tuft = Vector3.INF
+			body.stop_feeding()
+		return
+	if not beast.tuft.is_finite() or beast.eaten >= MOUTHFULS:
+		beast.eaten = 0
+		var reach: float = body.rig.mouth_rest.z - body.plan.center.z
+		var side := randf_range(-0.25, 0.25) * body.plan.hip_height
+		var ahead := body.motor.forward()
+		var spot := body.motor.position + ahead * reach + ahead.orthogonal() * side
+		var near := Vector3(spot.x, _land.ground.height(spot.x, spot.y), spot.y)
+		beast.tuft = body.feed_spot(near)
+	# Le corps fait seul les petits pas de la prise : aucun ordre de marche pendant ce temps.
+	body.wish = Vector2.ZERO
+	body.feed(&"tendre", beast.tuft)
+
+
+# --- Places : le monde en millimètres entiers, l'écran en mètres depuis l'origine ---
+
+
+func _to_world(at: Vector2) -> Vector2i:
+	return _land.ground.anchor * STEP_MM + Vector2i((at * 1000.0).round())
+
+
+func _to_local(at: Vector2i) -> Vector2:
+	return Vector2(at - _land.ground.anchor * STEP_MM) / 1000.0

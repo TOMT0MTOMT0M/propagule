@@ -86,7 +86,7 @@ Dans `out/studio/son/ouvert/` (MP3 et spectrogramme). Les lieux des extraits par
 - `quiet()` rend les couches d'ici, pas le fond de météo de la rive (vent, pluie) : il reste audible pendant un voyage (-26 à -36 dB efficaces dans les essais).
 - Prairie et désert sont les deux milieux les plus proches (1,5 dB) : le désert se distingue surtout par son silence.
 - Rivières : muettes en jeu ; leurs extraits sont rendus avec l'interrupteur ouvert.
-- Pas sur le sable : la surface la plus aiguë (27 % d'énergie au-dessus de 4 kHz), à écouter en premier.
+- Pas sur le sable : adoucis le 25/12/2026 (de 69 % à 1,9 % d'énergie au-dessus de 4 kHz sur la recette seule), à écouter quand même.
 - La neige au sol ne vient que de la météo ou de la glace : la toundra enneigée par le biome sonne en terre ou en litière.
 - Atterrissage, plongée, eau sous le corps, souffle : non branchés dans le monde ouvert.
 - Au premier lancement, les sons se calculent en fond ; les couches entrent à mesure qu'ils sont prêts.

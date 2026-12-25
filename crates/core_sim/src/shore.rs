@@ -7,78 +7,43 @@
 //!
 //! Toutes les valeurs sont provisoires, à régler en jouant.
 
-use crate::{Rng, Vec2, TICK_HZ};
+use crate::{Rng, Vec2};
 
 mod beasts;
 mod build;
 mod cast;
 mod curve;
-mod harm;
 mod omens;
 mod save;
 
+pub use crate::vitals::{
+    Cause, Gait, Source, CARRION, DAWN, DROWN_LIMIT, DUSK, EGGS, FULL, NIGHT, REACH, SICK_LIMIT,
+    STROKE_LIMIT, WOUND,
+};
+pub(crate) use crate::vitals::{BITES_PER_PLANT, DAY_HUNGER};
 pub use beasts::{Beast, Kind, Phase, STOOP};
-pub use build::{Build, Notice, Sighting, CARRION, EGGS};
+pub use build::{Build, Notice, Sighting};
 pub use cast::{speed_bounds, Cast};
 pub use curve::{plenty, Pressure, Temper, WARNING};
-pub use harm::{Source, SICK_LIMIT, STROKE_LIMIT};
 
 use crate::deal::Ground;
+use crate::vitals::{
+    frost, Around, Body, Event, Vitals, FINE, RESPITE, REST_PACE, RETRY_CLOCK, SECOND, START,
+};
 use beasts::{Deed, Scene};
 use build::Wits;
-use harm::Harm;
 
 /// 2 : chasseurs de plus, allures, chaleur, maladie. La version 1 se lit encore.
 pub const SHORE_VERSION: i64 = 2;
-/// Une réserve pleine.
-pub const FULL: i32 = 10_000;
-const SECOND: u32 = TICK_HZ;
-
-/// Horloge : crépuscule, nuit, aube.
-pub const DUSK: u32 = 390 * SECOND;
-pub const NIGHT: u32 = 450 * SECOND;
-pub const DAWN: u32 = 600 * SECOND;
-/// Au gîte, le repos fait passer la nuit en vingt secondes environ.
-const REST_PACE: u32 = 8;
-
-/// Les réserves sont comptées en centièmes, pour qu'un pas ne s'arrondisse pas à zéro.
-const FINE: i32 = 100;
-/// Faim et soif du premier matin.
-const START: [i32; 2] = [6_000 * FINE, 5_000 * FINE];
-/// Pleine à vide en 8 min (faim) et 6 min (soif).
-const HUNGER_STEP: i32 = FULL * FINE / (480 * SECOND as i32);
-const THIRST_STEP: i32 = FULL * FINE / (360 * SECOND as i32);
-/// Faim d'une journée entière, à allure ordinaire, sans compter la réserve du départ.
-pub(crate) const DAY_HUNGER: i32 = HUNGER_STEP * DAWN as i32 / FINE;
-/// De chaude à morte de froid en 100 s, la nuit, au sec.
-const COLD_STEP: i32 = FULL * FINE / (100 * SECOND as i32);
-/// À bout de souffle dans l'eau, il reste tant de pas avant de se noyer ; provisoire.
-pub const DROWN_LIMIT: u32 = 15 * SECOND;
-/// Le souffle revenu, la marge se refait tant de fois plus vite qu'elle ne s'use.
-const DROWN_RELIEF: u32 = 3;
-const WARM_STEP: i32 = COLD_STEP;
-const DRINK_STEP: i32 = 2_000 * FINE / SECOND as i32;
-const STARVE_LIMIT: u32 = 90 * SECOND;
-/// Mouillée pendant tant de pas après l'eau ou la pluie.
-const SOAKED: u32 = 30 * SECOND;
-
-/// Une bouchée demande une seconde d'action.
-const BITE_TIME: u32 = SECOND;
-pub(crate) const BITES_PER_PLANT: u8 = 3;
 /// Faim et soif rendues par bouchée : baies, pousses, champignons.
 pub(crate) const MEALS: [(i32, i32); 3] = [(900, 500), (600, 250), (1_100, 0)];
 
-pub const REACH: i32 = 1_500;
 pub const DEN_REACH: i32 = 2_600;
 
 /// Une motte creusée : faim et soif rendues, profondeur des tubercules.
 const TUBER: (i32, i32) = (1_800, 700);
 const TUBER_DEPTH: i32 = 420;
 
-/// Aucune chasse tout de suite après une reprise.
-const RETRY_GRACE: u32 = 30 * SECOND;
-/// Après une mort rattrapée, le corps ne demande rien pendant tant de pas.
-const HUSH: u32 = 5 * SECOND;
 /// Assez de vol pour que l'Aplomb vienne voir, quel que soit le jour.
 const SPOTTED: u32 = 35 * SECOND;
 /// Le déplacement du joueur se lit sur tant de pas.
@@ -92,7 +57,6 @@ const BITE_RANGE: i32 = 1_300;
 const HUNTER_SIGHT: [i32; 2] = [16_000, 7_000];
 /// Herbe assez haute pour cacher un corps baissé, en mm.
 const HIDING_GRASS: i32 = 300;
-pub const WOUND: u32 = 60 * SECOND;
 /// Elle change de guet (point d'eau, gîte) à ce rythme, tant que sa proie est en l'air.
 const LURK: u32 = 25 * SECOND;
 /// Le guet du gîte se tient à cette distance de l'entrée.
@@ -113,61 +77,6 @@ pub enum Mood {
     Charge = 4,
     Retreat = 5,
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Cause {
-    Hunter = 0,
-    Hunger = 1,
-    Thirst = 2,
-    Cold = 3,
-    Drowned = 4,
-    Ambush = 5,
-    Sky = 6,
-    Fall = 7,
-    Heat = 8,
-    Sick = 9,
-}
-
-/// Allure au sol. Chacune a son coût, son bruit et ce qu'elle rend de souffle.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Gait {
-    #[default]
-    Still = 0,
-    Walk = 1,
-    Trot = 2,
-    Run = 3,
-}
-
-impl Gait {
-    /// L'allure à cette vitesse, pour un corps qui marche et trotte à celles-ci (mm/s ; nulle :
-    /// inconnue). `running` : il court, quelle que soit sa vitesse.
-    pub fn at(speed: i32, walk: i32, cruise: i32, running: bool) -> Self {
-        if running || cruise > 0 && speed > cruise * 105 / 100 {
-            Self::Run
-        } else if speed <= 300 {
-            Self::Still
-        } else if walk > 0 && speed > walk * 130 / 100 {
-            Self::Trot
-        } else {
-            Self::Walk
-        }
-    }
-
-    /// D'où l'on entend un corps à cette allure, en mm, avant ce que le lieu et le jour y changent.
-    /// On ne court pas tapi.
-    pub fn noise(self, crouching: bool) -> i32 {
-        if crouching && self < Self::Run {
-            CROUCHED
-        } else {
-            NOISE[self as usize]
-        }
-    }
-}
-
-/// Ce que coûte chaque allure en faim et en soif, en pour cent, et d'où elle s'entend, en mm.
-const TOLL: [i32; 4] = [70, 85, 110, 220];
-const NOISE: [i32; 4] = [4_000, 8_000, 14_000, 25_000];
-const CROUCHED: i32 = 2_000;
 
 /// Ce que l'action contextuelle ferait maintenant.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -322,34 +231,20 @@ pub struct Shore {
     clock: u32,
     /// Pas joués depuis le début ou la dernière reprise.
     since: u32,
-    hunger: i32,
-    thirst: i32,
-    heat: i32,
-    starving: u32,
-    soaked: u32,
-    /// Pas passés à se noyer. Non sauvegardé : une reprise rend la marge entière.
-    drowning: u32,
-    wound: u32,
+    vitals: Vitals,
     eaten: Vec<u8>,
-    chewing: u32,
-    drinking: bool,
     sheltered: bool,
     resting: bool,
     mood: Mood,
     mood_time: u32,
     goal: Vec2,
     last: Option<Vec2>,
-    over: Option<Option<Cause>>,
     tally: Tally,
     events: Vec<ShoreEvent>,
     pressure: Pressure,
-    harm: Harm,
     beasts: [Beast; 2],
     /// Répit en cours, compté sur `since`.
     quiet: u32,
-    /// La première mort n'a pas encore servi.
-    mercy: bool,
-    hush: u32,
     /// Places récentes du joueur, pour savoir où il va.
     trail: [Vec2; STRIDE as usize],
     digging: u32,
@@ -368,35 +263,32 @@ impl Shore {
         let mut config = config;
         config.cold = config.cold.clamp(25, 300);
         let pressure = Pressure::of(config.day, config.temper);
+        let body = Body {
+            walk: config.walk,
+            cruise: config.cruise,
+            safe_fall: config.safe_fall,
+            hardy: config.hardy,
+            ..Body::default()
+        };
+        let mut vitals = Vitals::new(body, config.mercy);
+        (vitals.heats, vitals.sickens) = (pressure.heat, pressure.sickness);
         Self {
             rng: Rng::new(config.seed),
             clock: 0,
             since: 0,
-            hunger: START[0],
-            thirst: START[1],
-            heat: FULL * FINE,
-            starving: 0,
-            soaked: 0,
-            drowning: 0,
-            wound: 0,
+            vitals,
             eaten: vec![0; config.plants.len()],
-            chewing: 0,
-            drinking: false,
             sheltered: false,
             resting: false,
             mood: Mood::Roam,
             mood_time: 0,
             goal: config.lair,
             last: None,
-            over: None,
             tally: Tally::default(),
             events: Vec::new(),
             quiet: pressure.grace,
             pressure,
-            harm: Harm::default(),
             beasts: [Beast::new(Kind::Ambush), Beast::new(Kind::Sky)],
-            mercy: config.mercy,
-            hush: 0,
             trail: [Vec2::default(); STRIDE as usize],
             digging: 0,
             dug: vec![false; config.mounds.len()],
@@ -416,8 +308,8 @@ impl Shore {
             return;
         }
         let more = FULL * FINE / 100 * spare.clamp(0, crate::trame::MOST_SPARE);
-        self.hunger = self.hunger.max(START[0] + more);
-        self.thirst = self.thirst.max(START[1] + more);
+        self.vitals.hunger = self.vitals.hunger.max(START[0] + more);
+        self.vitals.thirst = self.vitals.thirst.max(START[1] + more);
     }
 
     pub fn clock(&self) -> u32 {
@@ -426,7 +318,7 @@ impl Shore {
 
     /// Faim, soif, chaleur, de 0 à [`FULL`].
     pub fn reserves(&self) -> [i32; 3] {
-        [self.hunger / FINE, self.thirst / FINE, self.heat / FINE]
+        self.vitals.reserves()
     }
 
     pub fn mood(&self) -> Mood {
@@ -454,13 +346,12 @@ impl Shore {
 
     /// Vrai tant que la première mort de la partie reste offerte.
     pub fn mercy(&self) -> bool {
-        self.mercy
+        self.vitals.mercy()
     }
 
     /// Allure au sol, d'après ce que ce corps appelle marcher et trotter.
     pub fn gait(&self, s: &Senses) -> Gait {
-        let c = &self.config;
-        Gait::at(s.speed, c.walk, c.cruise, s.running)
+        self.vitals.body.gait(s.speed, s.running)
     }
 
     /// D'où l'on s'entend, en mm.
@@ -504,13 +395,7 @@ impl Shore {
     pub fn pressing(&self) -> u32 {
         let runner = matches!(self.mood, Mood::Follow | Mood::Warn | Mood::Charge);
         let beasts = self.beasts.iter().filter(|b| b.pressing()).count() as u32;
-        let cold = self.heat < 3_000 * FINE;
-        let stew = self.harm.stew >= harm::SCORCHED;
-        beasts
-            + u32::from(runner)
-            + u32::from(cold)
-            + u32::from(stew)
-            + u32::from(self.drowning > 0)
+        beasts + u32::from(runner) + self.vitals.pressing()
     }
 
     pub fn tally(&self) -> Tally {
@@ -526,39 +411,50 @@ impl Shore {
     }
 
     pub fn soaked(&self) -> bool {
-        self.soaked > 0
+        self.vitals.soaked()
     }
 
     /// Part de la marge de noyade entamée, en pour mille.
     pub fn drowning(&self) -> u32 {
-        self.drowning.min(DROWN_LIMIT) * 1_000 / DROWN_LIMIT
+        self.vitals.drowning()
     }
 
     pub fn wounded(&self) -> bool {
-        self.wound > 0
+        self.vitals.wounded()
+    }
+
+    pub fn unwashed(&self) -> bool {
+        self.vitals.unwashed()
+    }
+
+    /// Part de la réserve de fraîcheur entamée, en pour mille.
+    pub fn stew(&self) -> i32 {
+        self.vitals.stew()
+    }
+
+    pub fn sick(&self) -> bool {
+        self.vitals.sick()
+    }
+
+    /// Part de la maladie déjà courue, en pour mille.
+    pub fn illness(&self) -> u32 {
+        self.vitals.illness()
+    }
+
+    /// L'eau à portée est-elle croupie ?
+    pub fn foul_at(&self, s: &Senses) -> bool {
+        let mut pools = self.config.foul.iter();
+        !self.rinsed() && pools.any(|(at, reach)| within(s.player, *at, *reach))
     }
 
     /// Vitesse permise, en pour cent : blessure et privation ralentissent.
     pub fn pace(&self) -> i32 {
-        let mut pace = 100;
-        if self.wound > 0 {
-            pace -= 20;
-        }
-        if self.starving > 0 {
-            pace -= 20;
-        }
-        if self.harm.sick > 0 {
-            pace -= 15;
-        }
-        if self.harm.stew >= harm::SCORCHED {
-            pace -= 15;
-        }
-        pace.max(50)
+        self.vitals.pace()
     }
 
     /// `None` tant qu'on joue, `Some(None)` à l'aube, `Some(Some(cause))` à la mort.
     pub fn outcome(&self) -> Option<Option<Cause>> {
-        self.over
+        self.vitals.over
     }
 
     /// Dernière place connue du joueur : on y revient après une lecture.
@@ -608,7 +504,7 @@ impl Shore {
 
     /// Un pas. Sans effet une fois la partie finie.
     pub fn step(&mut self, s: &Senses) {
-        if self.over.is_some() {
+        if self.vitals.over.is_some() {
             return;
         }
         self.since += 1;
@@ -623,12 +519,16 @@ impl Shore {
         self.live(s, moved_far);
         self.act(s);
         self.dig(s);
-        self.tire(s);
+        let around = self.around(s);
+        self.vitals.tire(&around);
+        self.relay();
         self.advance_clock();
-        self.chill(s);
-        if self.over.is_none() {
-            self.hurt_by_the_land(s);
+        let (falls, cold) = self.frost();
+        self.vitals.chill(&around, frost(self.clock, falls, cold));
+        if self.vitals.over.is_none() {
+            self.vitals.hurt(&around);
         }
+        self.relay();
         self.hunt(s);
         self.stalk(s);
         self.watch(s);
@@ -636,7 +536,6 @@ impl Shore {
 
     /// Ce que cette vie demande au corps : le premier petit y répondra.
     fn live(&mut self, s: &Senses, jumped_away: bool) {
-        self.hush = self.hush.saturating_sub(1);
         if jumped_away {
             self.trail = [s.player; STRIDE as usize];
         }
@@ -661,65 +560,92 @@ impl Shore {
         self.sheltered = inside;
         // On ne se repose qu'à la tombée du jour : avant, il n'y a rien à laisser passer.
         self.resting = inside && s.acting && self.clock >= DUSK;
-        if !(s.acting && target == Target::Eat) {
-            self.chewing = 0;
-        }
         let drinks = s.acting && target == Target::Drink && s.speed < 1_500;
-        if drinks {
-            self.thirst = (self.thirst + DRINK_STEP).min(FULL * FINE);
-            if !self.drinking {
-                self.tally.drinks += 1;
-                self.events.push(ShoreEvent::Drank);
+        self.vitals.sip(drinks);
+        if self.vitals.chew(s.acting && target == Target::Eat) {
+            if let Some(meal) = self.meal_near(s.player) {
+                self.swallow(meal);
             }
         }
-        self.drinking = drinks;
-        self.wits.eating = s.acting && target == Target::Eat;
-        if !self.wits.eating {
+        self.relay();
+    }
+
+    /// Creuser : tenir l'action sur une motte. Le temps vient des griffes et du corps.
+    fn dig(&mut self, s: &Senses) {
+        let near = self.mound_near(s.player);
+        let digs = s.acting && self.target(s) == Target::Dig;
+        let Some(mound) = near.filter(|_| digs) else {
+            // La terre remuée le reste un moment.
+            self.digging = self.digging.saturating_sub(2);
+            return;
+        };
+        self.digging += 1;
+        if self.digging < self.dig_time() {
             return;
         }
-        self.chewing += 1;
-        if self.chewing < self.bite_time() {
-            return;
-        }
-        self.chewing = 0;
-        if let Some(meal) = self.meal_near(s.player) {
-            self.swallow(meal);
+        self.digging = 0;
+        self.dug[mound] = true;
+        self.tally.dug += 1;
+        self.vitals.feed(TUBER);
+        self.events.push(ShoreEvent::Dug);
+    }
+
+    fn around(&self, s: &Senses) -> Around {
+        Around {
+            gait: self.gait(s),
+            flying: s.flying,
+            swimming: s.swimming,
+            winded: s.winded,
+            crouching: s.crouching,
+            depth: s.depth,
+            raining: s.raining,
+            cover: s.cover,
+            sheltered: self.sheltered,
+            resting: self.resting,
+            at_water: s.at_water,
+            foul: self.foul_at(s),
+            fall: s.fall,
+            warmth: s.warmth,
+            sun: s.sun,
+            swim_toll: self.swim_toll(),
         }
     }
 
-    fn tire(&mut self, s: &Senses) {
-        let effort = if self.resting || self.hush > 0 {
-            // Le repos allonge le temps, pas la faim.
-            0
-        } else if s.swimming {
-            self.swim_toll()
-        } else if s.flying {
-            200
-        } else {
-            TOLL[self.gait(s) as usize]
-        };
-        let ill = if self.harm.sick > 0 { 150 } else { 100 };
-        let parched = if self.harm.stew >= harm::SCORCHED {
-            200
-        } else {
-            100
-        };
-        self.hunger =
-            (self.hunger - HUNGER_STEP * effort * ill / 100 * self.appetite() / 10_000).max(0);
-        self.thirst = (self.thirst - THIRST_STEP * effort / 100 * ill / 100 * parched / 100).max(0);
-        self.wound = self.wound.saturating_sub(1);
-        let (hungry, thirsty) = (self.hunger == 0, self.thirst == 0);
-        if hungry || thirsty {
-            self.starving += 1;
-            if self.starving > STARVE_LIMIT {
-                self.die(if thirsty {
-                    Cause::Thirst
-                } else {
-                    Cause::Hunger
-                });
-            }
-        } else {
-            self.starving = 0;
+    /// Ce qui vient d'arriver au corps, à sa place parmi les événements de la rive. À appeler après
+    /// chaque morceau du pas : l'ordre des événements en dépend.
+    fn relay(&mut self) {
+        for event in self.vitals.drain() {
+            let event = match event {
+                Event::Ate { kind } => {
+                    self.tally.bites += 1;
+                    ShoreEvent::Ate { kind }
+                }
+                Event::Drank => {
+                    self.tally.drinks += 1;
+                    ShoreEvent::Drank
+                }
+                Event::Died { cause } => {
+                    self.tally.deaths += 1;
+                    ShoreEvent::Died { cause }
+                }
+                Event::Spared { cause } => {
+                    self.scatter();
+                    ShoreEvent::Spared { cause }
+                }
+                Event::Fell => {
+                    self.tally.falls += 1;
+                    ShoreEvent::Fell
+                }
+                Event::Scorched => ShoreEvent::Scorched,
+                Event::Foul => ShoreEvent::Foul,
+                Event::Sickened { from } => ShoreEvent::Sickened { from },
+                Event::Cured => {
+                    self.tally.cures += 1;
+                    ShoreEvent::Cured
+                }
+                Event::Washed => ShoreEvent::Washed,
+            };
+            self.events.push(event);
         }
     }
 
@@ -734,44 +660,9 @@ impl Shore {
         if night {
             self.events.push(ShoreEvent::Night);
         }
-        if dawn && self.over.is_none() {
-            self.over = Some(None);
+        if dawn && self.vitals.over.is_none() {
+            self.vitals.over = Some(None);
             self.events.push(ShoreEvent::Dawn);
-        }
-    }
-
-    /// Le froid monte pendant le crépuscule et tient toute la nuit.
-    fn chill(&mut self, s: &Senses) {
-        self.soaked = if s.depth > 150 || s.raining && !self.sheltered {
-            SOAKED
-        } else {
-            self.soaked.saturating_sub(1)
-        };
-        if s.swimming && s.winded {
-            self.drowning += 1;
-            if self.drowning >= DROWN_LIMIT {
-                self.die(Cause::Drowned);
-                return;
-            }
-        } else {
-            self.drowning = self.drowning.saturating_sub(DROWN_RELIEF);
-        }
-        let (falls, cold) = self.frost();
-        let dark = (self.clock.min(NIGHT).saturating_sub(falls)) as i32;
-        if self.sheltered || dark == 0 {
-            self.heat = (self.heat + WARM_STEP).min(FULL * FINE);
-            return;
-        }
-        let mut loss = COLD_STEP * dark / (NIGHT - falls) as i32 * cold / 100;
-        if self.soaked > 0 {
-            loss *= 2;
-        }
-        if s.crouching {
-            loss /= 2;
-        }
-        self.heat -= loss;
-        if self.heat <= 0 {
-            self.die(Cause::Cold);
         }
     }
 
@@ -819,7 +710,7 @@ impl Shore {
     }
 
     fn hunt(&mut self, s: &Senses) {
-        if self.over.is_some() {
+        if self.vitals.over.is_some() {
             return;
         }
         self.mood_time += 1;
@@ -923,7 +814,7 @@ impl Shore {
                 self.goal = s.player;
                 if gap < BITE_RANGE && !s.airborne && !safe {
                     self.bite(Kind::Runner);
-                    if self.over.is_none() && self.mood == Mood::Charge {
+                    if self.vitals.over.is_none() && self.mood == Mood::Charge {
                         self.flee_from(s.player, s.hunter);
                         self.enter(Mood::Retreat);
                     }
@@ -991,7 +882,7 @@ impl Shore {
     /// Les deux autres chasseurs, qui se meuvent ici.
     fn stalk(&mut self, s: &Senses) {
         for i in 0..self.beasts.len() {
-            if self.over.is_some() {
+            if self.vitals.over.is_some() {
                 return;
             }
             let first = self.trail[STRIDE as usize - 1];
@@ -1037,53 +928,22 @@ impl Shore {
 
     /// Une première morsure blesse ; une seconde, avant que la plaie se ferme, tue.
     fn bite(&mut self, by: Kind) {
-        if self.wound > 0 {
-            self.die(match by {
-                Kind::Runner => Cause::Hunter,
-                Kind::Ambush => Cause::Ambush,
-                Kind::Sky => Cause::Sky,
-            });
-            return;
+        let cause = match by {
+            Kind::Runner => Cause::Hunter,
+            Kind::Ambush => Cause::Ambush,
+            Kind::Sky => Cause::Sky,
+        };
+        if self.vitals.bite(cause) {
+            self.tally.wounds += 1;
+            self.events.push(ShoreEvent::Bitten { by });
         }
-        self.wound = WOUND;
-        self.harm.dirty = true;
-        self.tally.wounds += 1;
-        self.events.push(ShoreEvent::Bitten { by });
+        self.relay();
     }
 
-    fn die(&mut self, cause: Cause) {
-        if self.over.is_some() {
-            return;
-        }
-        if self.mercy {
-            self.spare(cause);
-            return;
-        }
-        self.over = Some(Some(cause));
-        self.tally.deaths += 1;
-        self.events.push(ShoreEvent::Died { cause });
-    }
-
-    /// La première mort de la partie est rattrapée, une fois : le corps repart sur place avec la
-    /// moitié de ses réserves, et tout ce qui chassait s'éloigne.
-    fn spare(&mut self, cause: Cause) {
-        self.mercy = false;
-        let half = FULL * FINE / 2;
-        self.hunger = self.hunger.max(half);
-        self.thirst = self.thirst.max(half);
-        self.recover();
-        self.hush = HUSH;
-        self.events.push(ShoreEvent::Spared { cause });
-    }
-
-    /// Un corps remis d'aplomb, et le répit qui va avec.
-    fn recover(&mut self) {
+    /// Le répit d'un corps remis d'aplomb : tout ce qui chassait s'éloigne.
+    fn scatter(&mut self) {
         self.since = 0;
-        self.quiet = RETRY_GRACE;
-        self.heat = FULL * FINE;
-        (self.starving, self.soaked, self.wound, self.chewing) = (0, 0, 0, 0);
-        self.drowning = 0;
-        self.harm = Harm::default();
+        self.quiet = RESPITE;
         self.forget();
         self.goal = self.config.lair;
         self.enter(Mood::Retreat);
@@ -1095,16 +955,14 @@ impl Shore {
     /// Reprise à la rive de départ après une mort : réserves refaites, horloge ramenée avant le
     /// crépuscule. Rend faux s'il n'y a pas de mort à reprendre.
     pub fn retry(&mut self) -> bool {
-        if !matches!(self.over, Some(Some(_))) {
+        if !matches!(self.vitals.over, Some(Some(_))) {
             return false;
         }
-        self.over = None;
         self.last = None;
-        self.clock = self.clock.min(DUSK - 90 * SECOND);
-        self.hunger = self.hunger.max(5_000 * FINE);
-        self.thirst = self.thirst.max(5_000 * FINE);
-        self.recover();
-        (self.sheltered, self.resting, self.drinking) = (false, false, false);
+        self.clock = self.clock.min(RETRY_CLOCK);
+        self.vitals.revive();
+        self.scatter();
+        (self.sheltered, self.resting) = (false, false);
         self.enter(Mood::Roam);
         true
     }
