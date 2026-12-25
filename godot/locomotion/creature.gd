@@ -172,6 +172,7 @@ func setup(at: Vector2, heading: float) -> void:
 	rig.setup(plan, motor, get_world_3d().direct_space_state)
 	Clock.mark(&"setup.rig")
 	var veils := body.veils()
+	_sole_webs(veils)
 	if not rig.wings.folds.is_empty() and not veils.is_empty():
 		_veils.setup(plan, rig, VeilSheet.blocks(veils).filter(_is_wing))
 	Clock.mark(&"setup.veils")
@@ -831,6 +832,21 @@ func _find_mast(eyes: Array) -> void:
 			return
 	if plan.carried.has(bone) and plan.bones[bone].direction().y > 0.7:
 		plan.mast = bone
+
+
+## Les palmures des pieds touchent le sol comme la plante : elles s'ajoutent au maillage que lisent
+## les empreintes (seules celles que porte l'os d'un pied y comptent).
+func _sole_webs(veils: Dictionary) -> void:
+	if veils.is_empty():
+		return
+	var first: int = feet_mesh["vertices"].size()
+	feet_mesh["web_from"] = first
+	for key: String in ["vertices", "bones", "weights"]:
+		feet_mesh[key] = feet_mesh[key] + veils[key]
+	var shifted: PackedInt32Array = veils["indices"].duplicate()
+	for i in shifted.size():
+		shifted[i] += first
+	feet_mesh["indices"] = feet_mesh["indices"] + shifted
 
 
 func _build_skeleton() -> void:

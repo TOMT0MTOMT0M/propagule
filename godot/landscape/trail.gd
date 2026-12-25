@@ -198,7 +198,7 @@ func _touch_down(body: Node3D) -> void:
 		var hit: Dictionary = press_of(body, i, soil)
 		if hit.is_empty() or hit["depth"] <= 0.0:
 			continue
-		traces.print_at(flat, yaw_of(body, i), hit["sole"], hit["depth"], hit["packed"] + 2.0)
+		traces.print_at(flat, yaw_of(body, i), hit["sole"], hit["depth"], hit["packed"] + 2.0 + 4.0 * float(soil == &"galets"))
 		if soil != &"pierre":
 			traces.splash(flat, float(hit["sole"]["half"]) * 0.6, hit["depth"] * 0.7)
 
@@ -305,7 +305,7 @@ func _on_footfall(at: Vector3, _normal: Vector3, yaw: float, _radius: float, bod
 		return
 	var step_: Dictionary = press_of(body, leg, soil)
 	if not step_.is_empty() and step_["depth"] > 0.0:
-		traces.print_at(flat, yaw, step_["sole"], step_["depth"], step_["packed"])
+		traces.print_at(flat, yaw, step_["sole"], step_["depth"], step_["packed"] + 4.0 * float(soil == &"galets"))
 
 
 ## Cap du dernier pas de cette patte ; à défaut, celui du corps.

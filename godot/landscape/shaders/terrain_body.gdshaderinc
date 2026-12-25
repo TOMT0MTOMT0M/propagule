@@ -641,7 +641,7 @@ void fragment() {
 			rough = mix(rough, 1.0, ash);
 		}
 		// Traces : la même carte pour tous les sols, chaque matière en garde sa part.
-		float held = traces_mask(world.xz) * smoothstep(34.0, 22.0, dist);
+		float held = traces_mask(world.xz) * smoothstep(46.0, 36.0, dist);
 		if (held > 0.0) {
 			vec2 at = world.xz;
 			float age = traces_at(at).a;
@@ -717,10 +717,23 @@ void fragment() {
 			float bruised = smoothstep(0.1, 0.6, packed) * (1.0 - ash) * mix(0.35, 1.0, smoothstep(0.3, 0.7,
 					tone_noise(world.xz * 53.0) * 0.6 + tone_noise(vec2(world.z, -world.x) * 131.0 + 5.0) * 0.4));
 			float soft_veg = (part[0] + part[1]) / total * bruised;
-			// Les galets sont retournés : leur dessous, humide, paraît, et le lit du pied s'aplanit.
-			float turned_over = pebbles * smoothstep(0.1, 0.6, packed);
-			color *= mix(vec3(1.0), vec3(0.62, 0.55, 0.42), soft_veg) * (1.0 - turned_over * (0.3 + 0.25 * bruised));
-			n = normalize(mix(n, base, soft_veg * 0.3 + turned_over * 0.45));
+			color *= mix(vec3(1.0), vec3(0.62, 0.55, 0.42), soft_veg);
+			n = normalize(mix(n, base, soft_veg * 0.3));
+			// Galets : on ne creuse pas, on déplace. Les pierres du lit sont enfoncées et retournées, une
+			// à une (cellules de 4 cm), leur dessous sombre et humide paraît ; des graviers chassés font
+			// un cordon clair autour.
+			float bed = pebbles * smoothstep(0.1, 0.6, packed);
+			if (pebbles * (packed + rim) > 0.001) {
+				vec2 turned = vec2(world.x * 0.8 - world.z * 0.6, world.x * 0.6 + world.z * 0.8);
+				float stones = tone_noise(turned * 24.0) * 0.6 + tone_noise(world.xz * 41.0) * 0.4;
+				float wetted = bed * mix(0.7, 1.0, smoothstep(0.35, 0.6, stones));
+				// Le dessous n'a ni lichen ni poussière : plus sombre, plus brun, à peine luisant.
+				color *= mix(vec3(1.0), vec3(0.34, 0.30, 0.26), wetted);
+				rough = mix(rough, 0.65, wetted);
+				float gravel = pebbles * rim * smoothstep(0.35, 0.6, tone_noise(turned * 90.0));
+				color = mix(color, color * 1.7 + 0.05, gravel);
+				n = normalize(n - vec3(slope.x, 0.0, slope.y) * pebbles * 0.8);
+			}
 			// Roche : ni creux ni bourrelet, la matière est abîmée. Le lichen part par plaques
 			// irrégulières et laisse la pierre plus claire, le reste est meurtri ; bord rongé, poussière
 			// et éclats. Tout part de la couleur en place : aucune teinte posée par-dessus.

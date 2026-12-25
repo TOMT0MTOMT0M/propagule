@@ -70,18 +70,22 @@ class OpenTrail:
 	extends "res://landscape/trail.gd"
 
 	const Soil := preload("res://world/soil.gd")
-	## Fenêtre des traces la plus large (m) : 6,5 mm par point. Au-delà, doigts et parois se perdent.
-	const WIDEST := 13.0
+	## Fenêtre des traces (m) et côté de la carte (points) : 11,7 mm par point, et une piste qu'on suit
+	## à 20 m derrière soi.
+	const WIDEST := 48.0
+	const MAP := 4096
 	## Ligne de `Footprints.SOILS` pour chaque identifiant de `soil.gd`, dans l'ordre.
 	const ROWS: Array[StringName] = [
 		&"eau", &"sable", &"boue", &"vase", &"galets", &"galets", &"pierre", &"mousse",
 		&"herbe", &"herbe", &"herbe", &"terre_seche", &"cendre", &"neige", &"pierre", &"mousse",
 	]
 
-	func advance(at: Vector2, window: float, delta: float) -> void:
+	func _init() -> void:
+		traces.res = MAP
+
+	func advance(at: Vector2, _window: float, delta: float) -> void:
 		var step := OpenGround.STEP
-		var traced := minf(window * TRACES_SHARE, WIDEST)
-		super(at, step / roundf(step / traced) / TRACES_SHARE, delta)
+		super(at, step / roundf(step / WIDEST) / TRACES_SHARE, delta)
 
 	## La matière d'une empreinte vient du type de sol, pas des sons de pas ; la terre nue d'un temps
 	## sec est ferme.
