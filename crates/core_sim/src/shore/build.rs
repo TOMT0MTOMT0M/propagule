@@ -10,33 +10,19 @@
 //! Toutes les valeurs sont provisoires, à régler en jouant.
 
 use creature_core::cell::angle::{cos, UNIT};
-use creature_core::{Diet, Senses as BodySenses};
+use creature_core::Senses as BodySenses;
 
-use super::harm::{Source, TAINT_LIMIT};
 use super::{
-    within, Kind, Mood, Phase, Senses, Shore, ShoreEvent, BITES_PER_PLANT, BITE_TIME, DUSK, FINE,
-    FULL, MEALS, NIGHT, REACH, SECOND, STRIDE,
+    within, Kind, Mood, Phase, Senses, Shore, CARRION, DUSK, EGGS, MEALS, NIGHT, SECOND, STRIDE,
 };
+use crate::vitals::along;
 use crate::Vec2;
 
-/// Sortes de nourriture après celles des plantes, dans [`ShoreEvent::Ate`].
-pub const EGGS: u8 = 3;
-pub const CARRION: u8 = 4;
 /// Faim et soif rendues par tiers de nid, et par tiers de part de charogne.
 const EGG_MEAL: (i32, i32) = (1_300, 400);
 const CARRION_MEAL: (i32, i32) = (1_300, 0);
 /// Une carcasse nourrit comme tant de nids.
 const CARRION_SHARES: u8 = 4;
-/// Manger de la charogne tant de pas rend malade ; trois fois plus pour une lignée endurcie.
-const ROT_LIMIT: u32 = 2 * TAINT_LIMIT;
-
-/// De la place du corps (son centre, sur le sol) à l'épaule, d'où se mesure la portée de la
-/// bouche. La rive ne connaît qu'un point : l'épaule vaut une distance fixe, dans toutes les
-/// directions, choisie pour que le corps hérité ordinaire (351 mm) garde la portée d'avant.
-const SHOULDER: i32 = REACH - 351;
-
-/// Bouchée, en millièmes de la masse du corps, et vitesse à manger, en pour cent.
-const BITE_PACE: [(i32, i32); 3] = [(6, 70), (24, 100), (72, 140)];
 /// Recouvrement des deux yeux, en degrés, et portée de repérage, en pour cent.
 const OVERLAP_SPOT: [(i32, i32); 3] = [(10, 75), (45, 100), (100, 140)];
 
@@ -102,15 +88,11 @@ pub(super) struct Wits {
     told: bool,
     /// Hauteur de l'herbe autour du corps, en mm.
     pub(super) grass: i32,
-    /// Mange, d'une bouchée à l'autre. Non sauvegardé : redit à chaque pas.
-    pub eating: bool,
     sights: [Option<Sighting>; 3],
     fresh: Vec<Sighting>,
     /// Bouchées prises sur chaque nid et chaque charogne.
     nests: Vec<u8>,
     carrion: Vec<u8>,
-    /// Pas passés à manger de la charogne, vite oubliés.
-    rot: u32,
 }
 
 impl Default for Wits {
@@ -119,12 +101,10 @@ impl Default for Wits {
             heading: Vec2 { x: 0, y: ARROW },
             told: false,
             grass: 0,
-            eating: false,
             sights: [None; 3],
             fresh: Vec::new(),
             nests: Vec::new(),
             carrion: Vec::new(),
-            rot: 0,
         }
     }
 }
@@ -137,25 +117,13 @@ pub(super) enum Meal {
     Carrion(usize),
 }
 
-/// Valeur lue sur une ligne brisée de points croissants ; plate au-delà des bouts.
-fn along(curve: &[(i32, i32)], at: u64) -> i32 {
-    let at = i32::try_from(at).unwrap_or(i32::MAX);
-    let next = curve.iter().position(|(x, _)| at < *x);
-    match next {
-        Some(0) => curve[0].1,
-        Some(i) => {
-            let ((x0, y0), (x1, y1)) = (curve[i - 1], curve[i]);
-            y0 + (at - x0) * (y1 - y0) / (x1 - x0)
-        }
-        None => curve[curve.len() - 1].1,
-    }
-}
-
 impl Shore {
     /// Donne à la rive le corps composé. À appeler juste après `new` ou `load`.
     pub fn set_build(&mut self, build: Build) {
         self.wits.nests.resize(build.nests.len(), 0);
         self.wits.carrion.resize(build.carrion.len(), 0);
+        self.vitals.body.senses = Some(build.senses);
+        self.vitals.body.upkeep = build.upkeep;
         self.build = Some(build);
     }
 
@@ -176,48 +144,19 @@ impl Shore {
         self.build.as_ref().map(|b| &b.senses)
     }
 
-    fn diet(&self) -> Option<Diet> {
-        self.body()?.diet
-    }
-
     /// Portée de la bouche autour du corps, en mm.
     pub fn mouth_reach(&self) -> i32 {
-        self.body().map_or(REACH, |b| {
-            SHOULDER
-                + i32::try_from(b.mouth_reach_mm)
-                    .unwrap_or(i32::MAX)
-                    .min(5_000)
-        })
+        self.vitals.body.mouth_reach()
     }
 
     /// Vitesse à vider une plante et à ouvrir un tubercule, en pour cent.
     pub fn bite_pace(&self) -> i32 {
-        self.body().map_or(100, |b| along(&BITE_PACE, b.bite_pm))
+        self.vitals.body.bite_pace()
     }
 
     /// Bouchées pour vider une plante : 2 pour une grande bouche, 4 pour une petite.
     pub fn bites_per_plant(&self) -> u8 {
-        let pace = self.bite_pace();
-        ((i32::from(BITES_PER_PLANT) * 100 + pace / 2) / pace) as u8
-    }
-
-    /// Durée d'une bouchée, en pas.
-    pub(super) fn bite_time(&self) -> u32 {
-        let whole = BITE_TIME * u32::from(BITES_PER_PLANT) * 100 / self.bite_pace() as u32;
-        whole / u32::from(self.bites_per_plant())
-    }
-
-    /// Faim, en pour cent de celle d'un corps sans régime ni entretien.
-    pub(super) fn appetite(&self) -> i32 {
-        let Some(build) = &self.build else {
-            return 100;
-        };
-        let guts = if build.senses.diet == Some(Diet::Grazer) {
-            90
-        } else {
-            100
-        };
-        guts * (100 + build.upkeep.clamp(0, 100)) / 100
+        self.vitals.body.bites_per_plant()
     }
 
     /// Distance d'où se repèrent nourriture et gîte, en pour cent de celle de l'affichage.
@@ -240,7 +179,7 @@ impl Shore {
     }
 
     fn head_is_down(&self) -> bool {
-        self.body().is_some_and(|b| b.head_down) && (self.wits.eating || self.drinking)
+        self.body().is_some_and(|b| b.head_down) && (self.vitals.eating || self.vitals.drinking)
     }
 
     /// D'où ce chasseur se voit à cette heure, en mm : de jour, puis selon les yeux la nuit.
@@ -296,13 +235,13 @@ impl Shore {
     pub(super) fn meal_near(&self, at: Vec2) -> Option<Meal> {
         let plant = self.plant_near(at).map(|(gap, i)| (gap, Meal::Plant(i)));
         let flesh = self.flesh_near(at);
-        let flesh = flesh.filter(|_| self.diet() == Some(Diet::Omnivore));
+        let flesh = flesh.filter(|_| self.vitals.body.digests(CARRION));
         plant.into_iter().chain(flesh).min().map(|(_, meal)| meal)
     }
 
     /// Nourriture à portée que ce régime refuse : [`EGGS`] ou [`CARRION`].
     pub fn refused(&self, s: &Senses) -> Option<u8> {
-        if self.diet() == Some(Diet::Omnivore) {
+        if self.vitals.body.digests(CARRION) {
             return None;
         }
         self.flesh_near(s.player).map(|(_, meal)| match meal {
@@ -311,63 +250,33 @@ impl Shore {
         })
     }
 
-    /// Une bouchée : la même nourriture en tout, quel que soit le nombre de bouchées.
+    /// Prend une bouchée de ce repas.
     pub(super) fn swallow(&mut self, meal: Meal) {
-        let (kind, (food, water), share) = match meal {
+        let (kind, value) = match meal {
             Meal::Plant(i) => {
                 let kind = self.config.plants[i].1.min(2);
                 self.eaten[i] += 1;
-                let share = match self.diet() {
-                    Some(Diet::Grazer) => 130,
-                    Some(Diet::Omnivore) => 80,
-                    None => 100,
-                };
-                let share = share * self.harvest(self.diet()) / 100;
-                (kind, MEALS[usize::from(kind)], share)
+                (kind, MEALS[usize::from(kind)])
             }
             Meal::Nest(i) => {
                 self.wits.nests[i] += 1;
-                (EGGS, EGG_MEAL, 100)
+                (EGGS, EGG_MEAL)
             }
             Meal::Carrion(i) => {
                 self.wits.carrion[i] += 1;
-                (CARRION, CARRION_MEAL, 100)
+                (CARRION, CARRION_MEAL)
             }
         };
-        let bites = i32::from(self.bites_per_plant());
-        let part = |value: i32| value * FINE * i32::from(BITES_PER_PLANT) / bites;
-        self.hunger = (self.hunger + part(food) / 100 * share).min(FULL * FINE);
-        self.thirst = (self.thirst + part(water)).min(FULL * FINE);
-        self.tally.bites += 1;
-        match kind {
-            CARRION => self.risk_rot(),
-            EGGS => {}
-            _ => self.taste(kind),
-        }
-        self.events.push(ShoreEvent::Ate { kind });
-    }
-
-    /// La charogne a mauvais goût dès la première bouchée, et rend malade si l'on insiste.
-    fn risk_rot(&mut self) {
-        let before = self.wits.rot;
-        if before == 0 {
-            self.events.push(ShoreEvent::Foul);
-        }
-        self.wits.rot += self.bite_time();
-        let limit = ROT_LIMIT * if self.config.hardy { 3 } else { 1 };
-        if before < limit && self.wits.rot >= limit && self.pressure.sickness {
-            self.fall_ill(Source::Carrion);
-        }
+        let harvest = self.harvest(self.vitals.body.diet());
+        self.vitals.swallow(kind, value, harvest);
     }
 
     /// Qui est vu, entendu ou annoncé, une fois tous les corps en place.
     pub(super) fn watch(&mut self, s: &Senses) {
-        if self.build.is_none() || self.over.is_some() {
+        if self.build.is_none() || self.vitals.over.is_some() {
             return;
         }
-        if !self.wits.eating {
-            self.wits.rot = self.wits.rot.saturating_sub(1);
-        }
+        self.vitals.digest();
         if !self.wits.told {
             let gone = self.trail[STRIDE as usize - 1].to(s.player);
             if gone.length() >= 50 {
@@ -453,7 +362,6 @@ impl Shore {
     /// Un corps remis d'aplomb ne sait plus rien de ce qui le guettait.
     pub(super) fn forget(&mut self) {
         self.wits.sights = [None; 3];
-        self.wits.rot = 0;
     }
 
     /// Ce qui suit les plantes dans une sauvegarde, quand le corps est composé.
@@ -462,7 +370,7 @@ impl Shore {
         let mut values = vec![w.nests.len() as i64, w.carrion.len() as i64];
         values.extend(w.nests.iter().chain(&w.carrion).map(|b| i64::from(*b)));
         values.extend([w.heading.x, w.heading.y].map(i64::from));
-        values.push(w.rot.into());
+        values.push(self.vitals.rot.into());
         for sight in &w.sights {
             values.extend(sight.map_or([0; 5], |s| {
                 [
@@ -499,9 +407,9 @@ impl Shore {
             heading: place(*x, *y)?,
             nests: bites(nests)?,
             carrion: bites(carrion)?,
-            rot: u32::try_from(*rot).ok()?,
             ..Wits::default()
         };
+        self.vitals.rot = u32::try_from(*rot).ok()?;
         for (by, [how, x, y, gap, lost]) in [Kind::Runner, Kind::Ambush, Kind::Sky]
             .into_iter()
             .zip(sights)

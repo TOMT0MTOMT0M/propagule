@@ -12,7 +12,7 @@ const BUILT_VERSION: i64 = 3;
 impl Shore {
     /// État complet, sauf le décor (`ShoreConfig`), que l'appelant redonne à la lecture.
     pub fn save(&self) -> Vec<u8> {
-        let t = &self.tally;
+        let (t, b) = (&self.tally, &self.vitals);
         let mut values = vec![
             if self.build.is_some() {
                 BUILT_VERSION
@@ -22,12 +22,12 @@ impl Shore {
             self.rng.state() as i64,
             self.clock.into(),
             self.since.into(),
-            self.hunger.into(),
-            self.thirst.into(),
-            self.heat.into(),
-            self.starving.into(),
-            self.soaked.into(),
-            self.wound.into(),
+            b.hunger.into(),
+            b.thirst.into(),
+            b.heat.into(),
+            b.starving.into(),
+            b.soaked.into(),
+            b.wound.into(),
             self.mood as i64,
             self.mood_time.into(),
             self.goal.x.into(),
@@ -38,23 +38,22 @@ impl Shore {
             t.escapes.into(),
             t.deaths.into(),
             t.distance,
-            self.chewing.into(),
+            b.chewing.into(),
             i64::from(self.last.is_some()),
             self.last.unwrap_or_default().x.into(),
             self.last.unwrap_or_default().y.into(),
         ];
-        let h = &self.harm;
         values.extend([
-            i64::from(h.stew),
-            h.stroke.into(),
-            h.taint.into(),
-            h.sick.into(),
-            h.cure.into(),
-            h.rested.into(),
-            h.dirty.into(),
+            i64::from(b.stew),
+            b.stroke.into(),
+            b.taint.into(),
+            b.sick.into(),
+            b.cure.into(),
+            b.rested.into(),
+            b.dirty.into(),
             self.quiet.into(),
-            self.mercy.into(),
-            self.hush.into(),
+            b.mercy.into(),
+            b.hush.into(),
             self.digging.into(),
             t.falls.into(),
             t.cures.into(),
@@ -106,12 +105,12 @@ impl Shore {
         shore.rng = Rng::new(values[1] as u64);
         shore.clock = count(2)?.min(DAWN - 1);
         shore.since = count(3)?;
-        shore.hunger = whole(4)?.clamp(0, FULL * FINE);
-        shore.thirst = whole(5)?.clamp(0, FULL * FINE);
-        shore.heat = whole(6)?.clamp(1, FULL * FINE);
-        shore.starving = count(7)?;
-        shore.soaked = count(8)?;
-        shore.wound = count(9)?;
+        shore.vitals.hunger = whole(4)?.clamp(0, FULL * FINE);
+        shore.vitals.thirst = whole(5)?.clamp(0, FULL * FINE);
+        shore.vitals.heat = whole(6)?.clamp(1, FULL * FINE);
+        shore.vitals.starving = count(7)?;
+        shore.vitals.soaked = count(8)?;
+        shore.vitals.wound = count(9)?;
         shore.mood = match values[10] {
             0 => Mood::Roam,
             1 => Mood::Sniff,
@@ -135,7 +134,7 @@ impl Shore {
             distance: values[19],
             ..Tally::default()
         };
-        shore.chewing = count(20)?;
+        shore.vitals.chewing = count(20)?;
         if values[21] != 0 {
             shore.last = Some(Vec2 {
                 x: whole(22)?,
@@ -145,18 +144,13 @@ impl Shore {
         if more > 0 {
             let v = |i: usize| values[SAVED + i];
             let count = |i: usize| u32::try_from(v(i)).ok();
-            shore.harm = Harm {
-                stew: i32::try_from(v(0)).ok()?.clamp(0, FULL * FINE),
-                stroke: count(1)?,
-                taint: count(2)?,
-                sick: count(3)?,
-                cure: u8::try_from(v(4)).ok()?,
-                rested: count(5)?,
-                dirty: v(6) != 0,
-            };
+            let b = &mut shore.vitals;
+            b.stew = i32::try_from(v(0)).ok()?.clamp(0, FULL * FINE);
+            (b.stroke, b.taint, b.sick) = (count(1)?, count(2)?, count(3)?);
+            b.cure = u8::try_from(v(4)).ok()?;
+            (b.rested, b.dirty) = (count(5)?, v(6) != 0);
+            (b.mercy, b.hush) = (v(8) != 0, count(9)?);
             shore.quiet = count(7)?;
-            shore.mercy = v(8) != 0;
-            shore.hush = count(9)?;
             shore.digging = count(10)?;
             shore.tally.falls = count(11)?;
             shore.tally.cures = count(12)?;
