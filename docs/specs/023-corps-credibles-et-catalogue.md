@@ -47,6 +47,7 @@ Une créature se lit d'abord comme un animal, puis comme un animal inconnu. Le j
 | C1b | La faune sur les mêmes bases : plus de tronc en perles, coudes vers l'arrière, bassin oblique, angles avant et arrière distincts | `fauna.rs` |
 | C2 | Pieds et mains : quatre formes au moins, avant et arrière ; le gène `Claws` (nombre, longueur, largeur, courbure) compte déjà dans les stats mais n'est pas dessiné | `anatomy.rs`, `shape.rs` (choix D4 de la Trame) |
 | C3 | Têtes : crânes et mâchoires par régime, yeux dans leur orbite | `fronts.rs`, `anatomy.rs` |
+| C3b | **Diversité (25/12, passe avant C5)** : plans de corps ni mammifère ni oiseau (six et huit pattes, segments, carapace, sans cou, rampant) ; cinq familles de museaux. Sur chaque planche de vingt, six silhouettes uniques au premier coup d'œil et trois plans de corps nouveaux au moins | `fauna/breeds.rs`, `heads.rs` |
 | C4 | Format de recette des pièces (**ADR avant**) ; cornes, bois, défenses, oreilles, crêtes | `creature_core/src/part.rs`, `codec.rs`, `creature_mesh` |
 | C5 | Pelages et peaux : matières franchement différentes, longueur et sens du poil | `godot/creature/**` |
 | C6 | Corps fuselé d'abord, puis nageoires réglables (aujourd'hui toujours dressées, symétriques, d'une seule forme), puis la peau | `fauna.rs`, `veil.rs`, lot E9 de la spec 018 |
