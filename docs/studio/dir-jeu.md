@@ -20,9 +20,9 @@ Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `go
 **Attendu des autres** : de `dir-monde`, une ligne quand la carte change encore : relancer `real_maps_ten_seeds` (deux minutes).
 
 **Reste à faire, dans l'ordre**
-1. **En cours** : une espèce paisible tirée de la graine vit dans le ruban (`out/essaim/dir-jeu/troupeaux/`). Règles : `core_sim::herds` ; pont : `HerdSim` et `FaunaSim.species` ; affichage : `godot/world/open_herds.gd`. `open_world.gd` est à `dir-technique` : lui donner un correctif.
-   Ensuite : une espèce plus forte que le joueur ; les besoins du joueur (manger, boire, danger, mort et retour au gîte, repris de la rive) ; le départ à l'un des dix lieux de la planète.
-2. Lire la ronde qui suit `9eda93b`.
+1. **En cours** : une espèce paisible tirée de la graine vit dans le ruban. Règles commitées (`f9637ea`, page `docs/systemes/troupeaux.md`) ; vraies frontières de mer dans la faune (`d24da46`, 56 espèces, aucun manquement sur 300 tirages). Pont et affichage : agent dans `troupeaux/tree`, rend `troupeaux/pont/pont.patch` (à commiter ici) et `open_world.patch` (à donner à `dir-technique`). Images : `troupeaux/pont/v4-g1/p-graze.png`, `v5-g1/p-ecart.png`.
+   Ensuite : la règle 23 (agent dans `mare-image/tree`, rend `troupeaux/regle23.patch`), une espèce plus forte que le joueur, puis la [spec 026](../specs/026-vivre-dans-le-monde-ouvert.md) (manger, boire, danger, mort, gîte ; lots V1 à V4), puis le départ à l'un des dix lieux de la planète.
+2. Rondes lues jusqu'à `00c4d6a` : tout passe, cellule et globe compris.
 3. Textes qui nomment encore la vraie Terre (décision 120) : `docs/propositions/monde.md` § 4. L'ouverture est à `dir-technique` (décision 131).
 4. Puis E7a, quand E4 de `dir-creatures` est là. À prévoir (son message du 25/12) : `species_from` peut rendre `None`, il faut alors l'essai de graine suivant (règle 22) ; `Reference` gagne `bulk_cm2`, à sauvegarder ; taille 48 acceptée par `creature_mesh` ; sur 12 mondes de 48 espèces, 6 corps introuvables, deux au plus par monde ; ne figer aucune espèce dans une sauvegarde de test avant son étape 3, les traits du corps changent encore.
 
