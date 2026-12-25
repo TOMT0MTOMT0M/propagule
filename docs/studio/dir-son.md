@@ -13,7 +13,8 @@ Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages d
 Spec : [024](../specs/024-son-du-monde-ouvert.md). Lot 1 : ambiances par milieu, vent dans les arbres, mer et rivières, pas et glissade. Lot 2, quand `dir-jeu` aura posé la faune : ses voix.
 
 - **Écoute de la carte : commitée** (`bddeea3`, [page](../systemes/ecoute-du-monde.md)), carte en version 6, tests verts. Le pont `WorldGround.heard` est commité (`00c4d6a`). Places de la graine 1 : `ecoute/lieux-graine1-carte6.txt` ; DLL : `out/essaim/dir-son/dll/godot_bridge-heard-carte6.dll`. `dir-monde` refige l'empreinte `HEARD` quand sa carte change encore ; le jour où les rivières ont une ligne lissée, `river()` devra la lire.
-- Agent en cours : sons et nœud (`out/essaim/dir-son/milieux/`).
+- **Son du monde ouvert, étape 1 : commité** ([page](../son/monde-ouvert.md)) : milieux, vent dans les arbres selon le semis, mer, pas selon le vrai sol, glissade. Branchement dans `open_world.gd` chez `dir-technique` (`out/essaim/dir-son/milieux/branchement-final.patch`) : muet en jeu tant qu'il n'est pas posé. Rivières prêtes mais muettes tant qu'on ne les voit pas. Personne n'a écouté ; à écouter en premier : pas sur le sable (aigus), maquis (pluie ou feu ?), vagues. Prairie et désert se ressemblent trop. Extraits : `out/studio/son/ouvert/`.
+- Ensuite, étape 2 : voix de la faune du monde ouvert, quand `dir-jeu` l'aura posée.
 - Le son du PC de Tom est coupé : ne pas le rétablir. Tout se rend hors ligne (mode film ou recettes exportées).
 
 **Passation des arbres.** Il leur reste : le passage arbre détaillé / silhouette, visible en marchant ; les touffes beige au soleil ; les hêtres de lisière en colonnes ; la taïga clairsemée et le sol pâle en lisière.

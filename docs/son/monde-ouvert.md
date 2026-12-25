@@ -1,0 +1,92 @@
+# Le son du monde ouvert
+
+Mis à jour le 25/12/2026. Spec : [024](../specs/024-son-du-monde-ouvert.md). Retour à [la vue d'ensemble](README.md).
+
+`godot/audio/ambience/open_world_sound.gd` fait le son du monde continu (`--world=open`). Il possède le nœud de la rive (`world_ambience`) pour le vent de fond, la pluie, le tonnerre, la faune, la vie proche et les pas, et ajoute les couches d'ici. Il ne connaît aucune règle. **Personne ne l'a écouté** : tout ce qui suit est mesuré.
+
+## API
+
+```gdscript
+var sound := preload("res://audio/ambience/open_world_sound.gd").new()
+add_child(sound)
+sound.setup(land.weather.sky, world_seed)
+```
+
+| Appel | Quand | Effet |
+|---|---|---|
+| `hear(around)` | deux fois par seconde au plus | le résultat de `WorldGround.heard` ; vide : on garde l'état |
+| `trees(aiguilles, larges, dures)` | au même rythme | densités 0..1 à 40 m, données par `open_woods.densities` |
+| `follow(delta, yaw, corps)` | à chaque image | `speed`, `sliding`, `slide_speed`, `matter`, `mass`, `night` ; `yaw` place les eaux à gauche ou à droite |
+| `step(matière, masse, impact, patte, place)` | chaque patte posée | relayé à `footstep`, matière précisée par le lieu |
+| `moved(by)` | au recentrage | les points de pose retenus suivent |
+| `quiet()` | au voyage | les couches s'effacent et restent muettes jusqu'au prochain `follow` |
+| `ambience()` | | le nœud de la rive (atterrir, plonger, manger : rien n'est branché ici) |
+
+Sans `heard` dans le pont, le monde sonne comme une prairie : vent, arbres réels, pas, glissade. Ni mer ni bêtes du lieu.
+
+## Couches
+
+| Couche | Ce qui la commande |
+|---|---|
+| vent de fond (boucle de la rive) | vent ; plus faible sous les arbres, au désert et sur la glace, plus fort sur une crête haute |
+| `aiguilles`, `feuilles`, `dures` | densité des arbres posés (épicéa, pins, genévrier ; les autres ; chêne vert et maquis) et vent |
+| `herbe`, `roche` | vent à découvert, selon le biome, l'altitude et la crête |
+| `sable` | désert : des voiles de sable au vent, avec de longs blancs |
+| `vague` (6), `ressac` (4) | à moins de 700 m : une vague toutes les 6 à 12 s ; sous 55 m le retrait se détaille, en fondu ; sous 12 m la mer entoure au lieu de venir d'un côté (`sea_way` se retourne au trait de côte) |
+| `houle` | grondement, de 700 m à 60 m |
+| `filet`, `ruisseau`, `riviere` | volume tiré de la force `√débit × (1 − d/300)² / (d + 12)` (continue, à la différence de la distance et du débit) ; le genre suit le débit en fondu (filet sous 200, rivière au-delà de 1 100 environ) |
+
+Hors le vent et le corps, trois couches tenues au plus, deux quand les vagues jouent : les plus faibles se taisent. Un changement de milieu se fond en 5 s environ (`BLEND_S`). Un lecteur éteint est rendu.
+
+**Rivières** : `RIVERS_SHOWN = false`. Prêtes et mesurées, muettes en jeu tant que le ruban ne les dessine pas.
+
+**Glissade** : boucle tenue selon la matière (terre ; herbe et mousse ; pierre et galets ; neige), retombée en 0,3 s, pierres qui roulent sur la terre et la pierre.
+
+**Pas** : le sol qui domine sous la patte (`world/soil.gd`, `step_sound`) : sable, galets, vase, pierre, mousse ; l'eau, la neige, la cendre et la boue de pluie passent devant (`trail.matter_at`). La litière et la terre nue y rendent `herbe`, que `surface_of` précise par le lieu : neige sur la glace, `litiere` sous les arbres, `cailloutis` au maquis, en haute montagne et sur le volcan, `sable` au désert.
+
+## La vie par biome
+
+`open_biomes.gd` : pour chacun des douze biomes, les corps qui appellent (de jour, de nuit), la fréquence des appels, les familles de la vie proche et leur fréquence, l'insecte. Glace, désert et volcan sont presque muets ; au-dessus de 1 400 m tout se raréfie, plus rien à 2 300 m. Les corps sont ceux de la rive : les voix de la vraie faune viennent au lot 2.
+
+## Ouvertures ajoutées au nœud de la rive
+
+`bed_scale`, `day_callers`, `night_callers`, `call_spacing`, `life_spacing`, `life_scale`, `fly_rate`, `extra_steps`, et `wind_now`, `bed_hold`, `move_sound`, `shift_steps`, `forget_places`. Par défaut, la rive ne change pas.
+
+## Preuves
+
+```bash
+godot --headless --path godot -s res://audio/ambience/open_world_proof.gd -- --mode=export --out=<dossier>
+python godot/audio/ambience/open_world_measure.py wav <dossier>
+godot --path godot --resolution 160x90 --write-movie <x.avi> --fixed-fps 60 \
+  -s res://audio/ambience/open_world_proof.gd -- --mode=tour --marks=<x.json>
+python godot/audio/ambience/open_world_measure.py film <x.avi> <x.json> <dossier des extraits>
+```
+
+`--mode=long --minutes=5 --seed=<n>` (à `--fixed-fps 30` ; quatre passes font vingt minutes) tire au sort milieux, météo, nuit, pas, glissades, recentrages et voyages. `--places=<x.json>` remplace les dictionnaires écrits dans la preuve par de vraies places.
+
+## Extraits et mesures
+
+Dans `out/studio/son/ouvert/` (MP3 et spectrogramme). Les lieux des extraits par milieu viennent de la graine 1, carte d'avant la version 6 (`ecoute/lieux-graine1.txt` du dossier de `dir-son`) ; chaque milieu y est pur, les valeurs restent représentatives. Vent moyen, de jour, 25 s.
+
+| Milieu | LUFS | crête (dBFS) | énergie > 8 kHz |
+|---|---|---|---|
+| forêt tempérée | -29,8 | -12,2 | 0,12 % |
+| taïga | -26,7 | -11,0 | 0,02 % |
+| maquis | -30,9 | -9,2 | 0,03 % |
+| prairie | -28,7 | -14,8 | 0,08 % |
+| désert | -35,1 | -19,0 | 0,12 % |
+| côte | -25,9 | -13,3 | 0,03 % |
+| montagne | -28,6 | -13,2 | 0,03 % |
+
+Écart de couleur entre milieux (tiers d'octave, volume retiré) : de 1,5 dB (prairie et désert, les plus proches) à 10,5 dB. Vingt minutes simulées (quatre passes de cinq) : aucun clic, aucun échantillon à -1 dBFS ou plus, 14 lecteurs au plus, aucune couche d'ici retenue après `quiet()`.
+
+## Limites
+
+- Jamais écouté. Doutes : le crépitement du maquis peut sonner comme de la pluie ou du feu ; les vagues sont du bruit sculpté.
+- `quiet()` rend les couches d'ici, pas le fond de météo de la rive (vent, pluie) : il reste audible pendant un voyage (-26 à -36 dB efficaces dans les essais).
+- Prairie et désert sont les deux milieux les plus proches (1,5 dB) : le désert se distingue surtout par son silence.
+- Rivières : muettes en jeu ; leurs extraits sont rendus avec l'interrupteur ouvert.
+- Pas sur le sable : la surface la plus aiguë (27 % d'énergie au-dessus de 4 kHz), à écouter en premier.
+- La neige au sol ne vient que de la météo ou de la glace : la toundra enneigée par le biome sonne en terre ou en litière.
+- Atterrissage, plongée, eau sous le corps, souffle : non branchés dans le monde ouvert.
+- Au premier lancement, les sons se calculent en fond ; les couches entrent à mesure qu'ils sont prêts.

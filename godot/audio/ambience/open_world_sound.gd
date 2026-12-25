@@ -1,0 +1,497 @@
+extends Node
+## Le son du monde ouvert (spec 024). Il possède le nœud de la rive (`world_ambience`) pour
+## le vent, la pluie, le tonnerre, la faune, la vie proche et les pas, et y ajoute ceux d'ici : le
+## vent dans ce qui pousse, la mer, l'eau douce, la glissade. Aucune règle : on lui dit où l'on est.
+##   setup(weather, world_seed)        une fois, après `add_child`
+##   hear(around)                      `WorldGround.heard`, deux fois par seconde au plus
+##   trees(aiguilles, larges, dures)   densités 0..1 des arbres autour du joueur
+##   follow(delta, yaw, corps)         à chaque image : `speed`, `sliding`, `slide_speed`, `matter`,
+##                                     `mass`, `night`
+##   step(matière, masse, impact, patte, place)   un pas
+##   moved(by) au recentrage ; quiet() au voyage (le silence tient jusqu'au prochain `follow`)
+
+const World := preload("res://audio/ambience/world_ambience.tscn")
+const Mix := preload("res://audio/ambience/ambience_mix.gd")
+const Bank := preload("res://audio/ambience/ambience_bank.gd")
+const Biomes := preload("res://audio/ambience/open_biomes.gd")
+
+## Les rivières sonnent quand on les verra : le ruban ne les dessine pas encore.
+const RIVERS_SHOWN := false
+## Gain (linéaire) de chaque couche à son plein.
+const GAIN := {
+	"aiguilles": 0.45,
+	"feuilles": 0.75,
+	"dures": 1.2,
+	"herbe": 0.45,
+	"roche": 0.55,
+	"houle": 0.18,
+	"sable": 0.3,
+	"filet": 0.3,
+	"ruisseau": 0.32,
+	"riviere": 0.32,
+	"glisse_terre": 0.21,
+	"glisse_herbe": 0.16,
+	"glisse_pierre": 0.22,
+	"glisse_neige": 0.18,
+}
+const PLANTS: Array[String] = ["aiguilles", "feuilles", "dures", "herbe", "roche", "sable"]
+const RIVERS: Array[String] = ["filet", "ruisseau", "riviere"]
+const GLIDES: Array[String] = ["glisse_terre", "glisse_herbe", "glisse_pierre", "glisse_neige"]
+## Couches tenues hors le vent et le corps : trois au plus, deux quand les vagues jouent.
+const LAYERS := 3
+## Fondu d'un milieu à l'autre (constante de temps : 95 % en trois fois autant).
+const BLEND_S := 1.8
+const SEA := &"WorldSea"
+const STREAM := &"WorldStream"
+## Distance tenue pour « pas de mer », « pas de rivière » (m).
+const NONE_M := 2000.0
+## La mer : on l'entend jusqu'à `x` m, les vagues se détaillent sous `y` m.
+const SEA_REACH := 700.0
+const SURF_NEAR := 55.0
+const WAVE_EVERY := Vector2(6.0, 12.0)
+const WAVES := 6
+const SURFS := 4
+const PEBBLES := 4
+## La force d'une eau douce (`ecoute-du-monde.md`) qui sonne à plein, et la courbe qui y mène.
+const RIVER_FULL := 2.0
+const RIVER_CURVE := 0.6
+## Sous `x` m le ressac et la mer entourent ; au-delà de `y` m ils viennent d'un côté.
+const SEA_PLACED := Vector2(12.0, 40.0)
+## Glissade : montée et retombée (1/s). La retombée perd 40 dB en 0,3 s.
+const GLIDE_IN := 10.0
+const GLIDE_OUT := 16.0
+const EXTRA_STEPS := {"litiere": "ouvert-litiere", "cailloutis": "ouvert-cailloutis"}
+
+var rivers_shown := RIVERS_SHOWN
+
+var _ambience: Node
+var _bank := Bank.new()
+var _players := {}
+var _heard := false
+var _counted := false
+## La carte, lissée, et ce qu'elle vise.
+var _shares := PackedFloat32Array()
+var _shares_goal := PackedFloat32Array()
+var _sea := NONE_M
+var _sea_goal := NONE_M
+var _sea_way := Vector2.ZERO
+var _sea_way_goal := Vector2.ZERO
+var _river := NONE_M
+var _river_goal := NONE_M
+var _river_way := Vector2.ZERO
+var _river_way_goal := Vector2.ZERO
+var _flow := 0.0
+var _flow_goal := 0.0
+var _force := 0.0
+var _force_goal := 0.0
+var _altitude := 0.0
+var _altitude_goal := 0.0
+var _ridge := 0.0
+var _ridge_goal := 0.0
+## Aiguilles, feuilles larges, feuilles dures.
+var _plants := Vector3.ZERO
+var _plants_goal := Vector3.ZERO
+var _body := {}
+var _yaw := 0.0
+var _held := false
+var _settle := 0.0
+var _next_wave := 2.0
+var _wave := -1
+## Ressacs en route : [attente (s), nom, gain (dB)].
+var _pending: Array[Array] = []
+var _shots: Array[AudioStreamPlayer] = []
+var _next_pebble := 0.3
+var _sea_filter: AudioEffectLowPassFilter
+var _sea_pan: AudioEffectPanner
+var _stream_filter: AudioEffectLowPassFilter
+var _stream_pan: AudioEffectPanner
+
+
+func _init() -> void:
+	_shares.resize(Biomes.NAMES.size())
+	_shares[5] = 1.0
+	_shares_goal = _shares.duplicate()
+
+
+func setup(weather: Node, world_seed: int) -> void:
+	_ambience = World.instantiate()
+	add_child(_ambience)
+	_ambience.set_fauna_seed(world_seed)
+	if weather != null:
+		_ambience.connect_weather(weather)
+	_ambience.extra_steps = EXTRA_STEPS
+	_ambience.bed_scale = {"leaves": 0.0, "river": 0.0, "wind": 0.6}
+	_sea_filter = _far_bus(SEA)
+	_sea_pan = _panner(SEA)
+	_stream_filter = _far_bus(STREAM)
+	_stream_pan = _panner(STREAM)
+	var names: Array[String] = []
+	for layer: String in PLANTS + ["houle"] + RIVERS + GLIDES:
+		names.append(_sound(layer))
+	for i in WAVES:
+		names.append("ouvert-vague_%d" % i)
+	for i in SURFS:
+		names.append("ouvert-ressac_%d" % i)
+	for i in PEBBLES:
+		names.append("ouvert-caillou_%d" % i)
+	for prefix: String in EXTRA_STEPS.values():
+		for i in _ambience.STEP_VARIANTS:
+			names.append("%s_%d" % [prefix, i])
+	_bank.start(names)
+	_apply_life()
+
+
+## Personne d'autre ne ferme la banque dans le monde ouvert (la rive s'en remet à sa musique) : sans
+## cela, les sons restent en mémoire à la fermeture. Un retour les relit sur le disque.
+func _exit_tree() -> void:
+	_bank.cancel()
+	Bank.shutdown()
+
+
+func is_ready() -> bool:
+	return _bank.is_complete() and _ambience.is_bank_ready()
+
+
+## Le nœud de la rive, pour ce qu'il sait déjà faire (atterrir, plonger, manger…).
+func ambience() -> Node:
+	return _ambience
+
+
+## Le résultat de `WorldGround.heard`. Vide : on garde ce qu'on savait.
+func hear(around: Dictionary) -> void:
+	if around.is_empty():
+		return
+	var shares: PackedFloat32Array = around.get("biomes", PackedFloat32Array())
+	if shares.size() == _shares.size():
+		_shares_goal = shares
+	_sea_goal = minf(float(around.get("sea", INF)), NONE_M)
+	_sea_way_goal = around.get("sea_way", Vector2.ZERO)
+	_river_goal = minf(float(around.get("river", INF)), NONE_M)
+	# Distance et débit sautent ensemble quand une autre rivière l'emporte, à force égale : seule
+	# la force se suit sans marche.
+	_force_goal = river_force(float(around.get("river", INF)), float(around.get("river_flow", 0.0)))
+	if _force_goal > 0.0:
+		_river_way_goal = around.get("river_way", Vector2.ZERO)
+		_flow_goal = float(around.get("river_flow", 0.0))
+	_altitude_goal = float(around.get("altitude", 0.0))
+	_ridge_goal = float(around.get("ridge", 0.0))
+	if not _heard:
+		_heard = true
+		_blend(1.0)
+
+
+func trees(needles: float, broad: float, dry: float) -> void:
+	_plants_goal = Vector3(needles, broad, dry).clamp(Vector3.ZERO, Vector3.ONE)
+	if not _counted:
+		_counted = true
+		_plants = _plants_goal
+
+
+func follow(_delta: float, yaw: float, body: Dictionary) -> void:
+	_yaw = yaw
+	_body = body
+	_held = false
+	_ambience.set_night(float(body.get("night", 0.0)))
+
+
+func step(matter: StringName, mass_kg: float, impact := -1.0, leg := -1, at := Vector3.INF) -> void:
+	_ambience.footstep(surface_of(matter), mass_kg, impact, leg, at)
+
+
+## La matière du sol, précisée par le lieu : ce sol rend « herbe » pour toute terre sans pierre.
+func surface_of(matter: StringName) -> String:
+	if matter != &"herbe":
+		return String(matter)
+	var found := "herbe"
+	if _shares[Biomes.ICE] > 0.5:
+		found = "neige"
+	elif _plants.x + _plants.y > 0.3:
+		found = "litiere"
+	elif _altitude > 1700.0 or _shares[Biomes.VOLCANIC] > 0.5:
+		found = "cailloutis"
+	elif _shares[Biomes.DESERT] > 0.5:
+		found = "sable"
+	elif _shares[Biomes.MAQUIS] > 0.45 or _plants.z > 0.3:
+		found = "cailloutis"
+	return found
+
+
+## L'origine de Godot s'est rapprochée de `by` : ce qui a une place suit, rien ne sonne.
+func moved(by: Vector3) -> void:
+	_ambience.shift_steps(by)
+
+
+## Voyage : les couches s'effacent sans clic et le restent jusqu'au prochain `follow`.
+func quiet() -> void:
+	_held = true
+	_heard = false
+	_counted = false
+	_body = {}
+	_pending.clear()
+	_plants_goal = Vector3.ZERO
+	_sea_goal = NONE_M
+	_river_goal = NONE_M
+	_force_goal = 0.0
+	_ambience.forget_places()
+
+
+## Ce qui fait qu'une eau douce s'entend plus qu'une autre : `√débit × (1 − d/300)² / (d + 12)`.
+static func river_force(metres: float, flow: float) -> float:
+	if not is_finite(metres) or metres >= 300.0 or flow <= 0.0:
+		return 0.0
+	return sqrt(flow) * pow(1.0 - metres / 300.0, 2.0) / (maxf(metres, 0.0) + 12.0)
+
+
+## Niveaux visés de chaque couche tenue, pour les preuves.
+func goals() -> Dictionary:
+	var out := {}
+	var cover := clampf(_plants.x + _plants.y + _plants.z, 0.0, 1.0)
+	var wind: float = _ambience.wind_now()
+	var snow := float(_ambience.get("_snow"))
+	var hold: float = _ambience.bed_hold()
+	var breeze := 0.07 + 0.93 * pow(wind, 1.3)
+	var names := ["aiguilles", "feuilles", "dures"]
+	for k in 3:
+		out[names[k]] = pow(_plants[k], 0.6) * breeze * (1.0 - 0.5 * snow) * hold
+	var open := (1.0 - cover) * (1.0 - snow)
+	# La pierre nue prend le dessus sur l'herbe : en montant, et sur les crêtes hautes.
+	var high := smoothstep(300.0, 1400.0, _altitude)
+	high += 0.6 * smoothstep(0.75, 0.95, _ridge) * smoothstep(150.0, 500.0, _altitude)
+	var rock := clampf(Biomes.mix(_shares, Biomes.BARE) + high, 0.0, 1.0)
+	out["herbe"] = Biomes.mix(_shares, Biomes.GRASS) * open * (1.0 - 0.7 * rock)
+	out["herbe"] *= (0.03 + 0.97 * pow(wind, 1.4)) * hold
+	rock *= (1.0 - 0.7 * cover) * (0.65 + 0.6 * _ridge)
+	out["roche"] = rock * (0.08 + 0.92 * pow(wind, 1.6)) * hold
+	out["sable"] = Biomes.mix(_shares, Biomes.SAND) * open * smoothstep(0.1, 0.8, wind) * hold
+	out["houle"] = 1.0 - smoothstep(60.0, SEA_REACH, _sea)
+	# Débits de la carte : 220 au moins, 677 au milieu, 22 800 au plus.
+	var thread := 1.0 - smoothstep(150.0, 260.0, _flow)
+	var river := smoothstep(log(500.0), log(2500.0), log(maxf(_flow, 1.0)))
+	var weights := [thread, (1.0 - thread) * (1.0 - river), river]
+	var loud := pow(clampf(_force / RIVER_FULL, 0.0, 1.0), RIVER_CURVE) if rivers_shown else 0.0
+	for k in RIVERS.size():
+		out[RIVERS[k]] = float(weights[k]) * loud
+	for layer: String in out:
+		out[layer] = float(out[layer]) * float(GAIN[layer])
+	_cap(out)
+	var glide := ""
+	var speed := float(_body.get("slide_speed", 0.0))
+	if bool(_body.get("sliding", false)) and speed > 0.1:
+		glide = _glide_of(surface_of(_body.get("matter", &"herbe")))
+	for layer: String in GLIDES:
+		var pace := pow(smoothstep(0.1, 5.0, speed), 0.6)
+		out[layer] = float(GAIN[layer]) * pace if layer == glide else 0.0
+	if _held:
+		for layer: String in out:
+			out[layer] = 0.0
+	return out
+
+
+## Ne garde que les couches les plus fortes. Les trois eaux douces comptent pour une.
+func _cap(out: Dictionary) -> void:
+	var ranked: Array = []
+	var water := 0.0
+	for layer: String in RIVERS:
+		water = maxf(water, out[layer])
+	for layer: String in PLANTS + ["houle"]:
+		# Une couche déjà là garde l'avantage : pas de va-et-vient entre deux voisines.
+		var bonus := 1.25 if _players.has(layer) else 1.0
+		ranked.append([float(out[layer]) * bonus, [layer]])
+	var flowing := RIVERS.any(func(layer: String) -> bool: return _players.has(layer))
+	ranked.append([water * (1.25 if flowing else 1.0), RIVERS])
+	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var room := LAYERS - (1 if _sea < SEA_REACH else 0)
+	for i in range(room, ranked.size()):
+		for layer: String in ranked[i][1]:
+			out[layer] = 0.0
+
+
+func _process(delta: float) -> void:
+	if _ambience == null:
+		return
+	_blend(1.0 - exp(-delta / BLEND_S))
+	_settle -= delta
+	if _settle <= 0.0:
+		_settle = 0.5
+		_apply_life()
+	var wanted := goals()
+	for layer: String in wanted:
+		_hold(layer, wanted[layer], delta)
+	_place(delta)
+	_update_waves(delta)
+	_update_pebbles(delta)
+
+
+func _blend(t: float) -> void:
+	for i in _shares.size():
+		_shares[i] = lerpf(_shares[i], _shares_goal[i], t)
+	_sea = lerpf(_sea, _sea_goal, t)
+	_sea_way = _sea_way.lerp(_sea_way_goal, t)
+	_river = lerpf(_river, _river_goal, t)
+	_river_way = _river_way.lerp(_river_way_goal, t)
+	_flow = lerpf(_flow, _flow_goal, t)
+	_force = lerpf(_force, _force_goal, t)
+	_altitude = lerpf(_altitude, _altitude_goal, t)
+	_ridge = lerpf(_ridge, _ridge_goal, t)
+	_plants = _plants.lerp(_plants_goal, t)
+
+
+## Les bêtes et les petits sons de l'endroit, et le fond de vent sous les arbres ou à nu.
+func _apply_life() -> void:
+	var thin := 1.0 - smoothstep(Biomes.THIN_AIR.x, Biomes.THIN_AIR.y, _altitude)
+	var calls := Biomes.mix(_shares, Biomes.CALL_RATE) * thin
+	var day := Biomes.callers(_shares, Biomes.DAY, Biomes.DAY_KINDS)
+	var night := Biomes.callers(_shares, Biomes.NIGHT, Biomes.NIGHT_KINDS)
+	var nobody: Array[String] = []
+	_ambience.day_callers = day if calls > 0.05 else nobody
+	_ambience.night_callers = night if calls > 0.05 else nobody
+	_ambience.call_spacing = 1.0 / clampf(calls, 0.12, 1.6)
+	var life := Biomes.mix(_shares, Biomes.LIFE_RATE) * thin
+	var scale := Biomes.life_weights(_shares)
+	if life <= 0.05:
+		for family: String in scale:
+			scale[family] = 0.0
+	_ambience.life_scale = scale
+	_ambience.life_spacing = 1.0 / clampf(life, 0.12, 1.6)
+	_ambience.fly_rate = Biomes.mix(_shares, Biomes.FLY) * thin
+	var cover := clampf(_plants.x + _plants.y + _plants.z, 0.0, 1.0)
+	var still: float = _shares[Biomes.DESERT] + _shares[Biomes.ICE]
+	var wind := lerpf(0.55, 0.25, cover) * (1.0 - 0.5 * clampf(still, 0.0, 1.0))
+	wind *= 1.0 + 0.6 * _ridge * smoothstep(500.0, 1500.0, _altitude)
+	_ambience.bed_scale["wind"] = wind
+	# Les clapotis de la vie proche veulent de l'eau à deux pas : la mer, ou le marais.
+	var water := _sea
+	if _shares[Biomes.MARSH] > 0.5:
+		water = minf(water, 10.0)
+	_ambience.set_water_distance(water)
+
+
+static func _sound(layer: String) -> String:
+	return "ouvert-" + layer.replace("_", "-")
+
+
+static func _glide_of(surface: String) -> String:
+	match surface:
+		"herbe", "mousse":
+			return "glisse_herbe"
+		"pierre", "galets", "cailloutis":
+			return "glisse_pierre"
+		"neige":
+			return "glisse_neige"
+		"eau":
+			return ""
+	return "glisse_terre"
+
+
+## Mène une boucle à son niveau ; éteinte, son lecteur est rendu.
+func _hold(layer: String, goal: float, delta: float) -> void:
+	var player: AudioStreamPlayer = _players.get(layer)
+	if player == null:
+		if goal < 0.002:
+			return
+		var stream := _bank.fetch(_sound(layer))
+		if stream == null:
+			return
+		var bus: StringName = _ambience.BED
+		if layer == "houle":
+			bus = SEA
+		elif RIVERS.has(layer):
+			bus = STREAM
+		elif GLIDES.has(layer):
+			bus = _ambience.MOVES
+		player = Mix.loop(self, stream, bus)
+		_players[layer] = player
+	var speed := 3.0 if _held else 1.6
+	if GLIDES.has(layer):
+		speed = GLIDE_IN if goal > db_to_linear(player.volume_db) else GLIDE_OUT
+	Mix.glide(player, goal, delta, speed)
+	if goal < 0.002 and db_to_linear(player.volume_db) < 0.001:
+		player.stop()
+		player.queue_free()
+		_players.erase(layer)
+
+
+## Chaque eau vient de son côté, et perd ses aigus avec la distance.
+func _place(delta: float) -> void:
+	var right := Vector2(cos(_yaw), -sin(_yaw))
+	var t := 1.0 - exp(-delta * 4.0)
+	var far := clampf(inverse_lerp(10.0, 600.0, _sea), 0.0, 1.0)
+	# Le sens se retourne au trait de côte : tout près, la mer entoure au lieu d'être placée.
+	var placed := smoothstep(SEA_PLACED.x, SEA_PLACED.y, _sea)
+	var side := clampf(_sea_way.dot(right), -1.0, 1.0)
+	_sea_pan.pan = lerpf(_sea_pan.pan, side * lerpf(0.3, 0.75, far) * placed, t)
+	_sea_filter.cutoff_hz = 6500.0 * pow(900.0 / 6500.0, far)
+	side = clampf(_river_way.dot(right), -1.0, 1.0)
+	_stream_pan.pan = lerpf(_stream_pan.pan, side * clampf(_river / 20.0, 0.1, 0.75), t)
+	var near := clampf(_force / RIVER_FULL, 0.0, 1.0)
+	_stream_filter.cutoff_hz = lerpf(1000.0, 7000.0, near)
+
+
+func _update_waves(delta: float) -> void:
+	for i in range(_shots.size() - 1, -1, -1):
+		var player := _shots[i]
+		if not is_instance_valid(player):
+			_shots.remove_at(i)
+		elif _held:
+			player.volume_db -= 60.0 * delta
+			if player.volume_db < -70.0:
+				player.queue_free()
+				_shots.remove_at(i)
+	if _held:
+		return
+	for i in range(_pending.size() - 1, -1, -1):
+		_pending[i][0] -= delta
+		if _pending[i][0] <= 0.0:
+			_shot(_pending[i][1], _pending[i][2])
+			_pending.remove_at(i)
+	_next_wave -= delta
+	if _next_wave > 0.0 or _sea >= SEA_REACH:
+		return
+	_next_wave = randf_range(WAVE_EVERY.x, WAVE_EVERY.y)
+	_wave = (_wave + 1 + randi() % (WAVES - 1)) % WAVES
+	var far := clampf(inverse_lerp(10.0, SEA_REACH, _sea), 0.0, 1.0)
+	var db := lerpf(-12.0, -27.0, pow(far, 0.7)) + randf_range(-3.0, 0.0)
+	_shot("ouvert-vague_%d" % _wave, db)
+	# La distance n'est juste qu'à quelques mètres : le ressac entre en fondu, sans seuil net.
+	var close := 1.0 - smoothstep(10.0, SURF_NEAR, _sea)
+	if close > 0.05:
+		var name := "ouvert-ressac_%d" % (randi() % SURFS)
+		_pending.append([randf_range(3.0, 4.5), name, lerpf(-36.0, -15.0, sqrt(close))])
+
+
+func _shot(name: String, db: float) -> void:
+	var player := Mix.shot(self, _bank.fetch(name), SEA, db)
+	if player != null:
+		_shots.append(player)
+
+
+## Des pierres qui partent sous le corps qui glisse.
+func _update_pebbles(delta: float) -> void:
+	var speed := float(_body.get("slide_speed", 0.0))
+	if _held or not bool(_body.get("sliding", false)) or speed < 0.6:
+		return
+	var glide := _glide_of(surface_of(_body.get("matter", &"herbe")))
+	if glide != "glisse_pierre" and glide != "glisse_terre":
+		return
+	_next_pebble -= delta
+	if _next_pebble > 0.0:
+		return
+	_next_pebble = randf_range(0.35, 1.1) / clampf(speed / 3.0, 0.4, 1.5)
+	var db := lerpf(-23.0, -15.0, clampf(speed / 6.0, 0.0, 1.0))
+	var stream := _bank.fetch("ouvert-caillou_%d" % (randi() % PEBBLES))
+	_ambience.move_sound(stream, db, randf_range(0.85, 1.15))
+
+
+static func _far_bus(bus: StringName) -> AudioEffectLowPassFilter:
+	var filter := Mix.bus(bus)
+	var index := AudioServer.get_bus_index(bus)
+	AudioServer.set_bus_volume_db(index, 0.0)
+	AudioServer.set_bus_send(index, &"World")
+	return filter
+
+
+static func _panner(bus: StringName) -> AudioEffectPanner:
+	var index := AudioServer.get_bus_index(bus)
+	if AudioServer.get_bus_effect_count(index) < 2:
+		AudioServer.add_bus_effect(index, AudioEffectPanner.new())
+	return AudioServer.get_bus_effect(index, 1)

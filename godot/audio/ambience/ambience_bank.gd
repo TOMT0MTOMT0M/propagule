@@ -12,6 +12,7 @@ const VERSION := 1
 const SOURCES: Array[String] = [
 	"res://audio/ambience/ambience_voices.gd",
 	"res://audio/ambience/motion_voices.gd",
+	"res://audio/ambience/open_voices.gd",
 	"res://audio/voice/voice_synth.gd",
 	"res://audio/voice/voice_body.gd",
 	"res://audio/voice/voice_gestures.gd",
