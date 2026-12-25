@@ -18,7 +18,6 @@ La planète est celle du satellite ([technique/satellite.md](../technique/satell
 | `globe/sites.gd` | les neuf sites (nom, lieu, position, fiche) |
 | `globe/site_card.gd`, `globe/site_markers.gd` | fiche et repères |
 | `satellite/planet_view.gd` | la planète, commune avec le satellite |
-| `globe/planet.gdshader`, `globe/data/*.res`, `globe/tools/` | la Terre d'avant ; plus lus par le globe |
 | `ui/caption.gd` | légendes en vésicule de verre (titre et aide) |
 | `scenes/globe_proof.tscn` | la scène |
 
@@ -121,8 +120,7 @@ Tout est en constantes dans `opening_proof.gd` : `FLIGHT` (trajectoire), `LINES`
 
 | Source | Licence | Usage |
 |---|---|---|
-| ETOPO1 (NOAA NCEI) | domaine public aux États-Unis | cartes de la Terre d'avant (`globe/data`) |
-| Blue Marble (NASA) | images NASA, crédit demandé | carte de l'ouverture, et couleur de la Terre d'avant |
+| Blue Marble (NASA) | images NASA, crédit demandé | carte de l'ouverture (`opening/data/earth.res`), jusqu'à la spec 025 |
 | Poly Haven (trois textures) | CC0 | sable, roche, mousse de l'ouverture |
 | [GodotOceanWaves](https://github.com/2Retr0/GodotOceanWaves) (commit a171446) | MIT | `opening/ocean/` |
 

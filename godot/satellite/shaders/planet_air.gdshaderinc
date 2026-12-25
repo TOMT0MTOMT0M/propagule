@@ -1,5 +1,5 @@
 // L'air, le soleil, les étoiles, les nuages et la réponse de la pellicule, communs au sol et au ciel.
-// Repris de `globe/planet.gdshader` (étoiles, reflet, épaisseur d'air), refait pour une planète
+// Étoiles, reflet et épaisseur d'air du premier globe, refaits pour une planète
 // qui se déroule : l'épaisseur optique à la verticale ne change jamais, seule la hauteur
 // d'échelle `air_scale` change avec l'altitude de l'œil. Vu d'en haut, le sol garde donc sa teinte.
 

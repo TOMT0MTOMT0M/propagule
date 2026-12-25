@@ -2,7 +2,7 @@ extends RefCounted
 ## Le temps qu'il fait sur la planète d'une graine : une carte des nuages, calculée une fois pour l'écran
 ## « Où naître ? ». Un bruit est transporté par des vents, des dépressions et quelques cyclones : d'où
 ## les spirales, les longs fronts et les grands ciels vides. Le ciel se dégage au-dessus des lieux de
-## naissance et des calottes. Même recette que `tools/bake_globe.py`, tirée ici de la graine.
+## naissance et des calottes.
 
 const SIZE := Vector2i(4096, 2048)
 const CELLS := Vector2i(1344, 672)

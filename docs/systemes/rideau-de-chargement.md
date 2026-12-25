@@ -12,7 +12,7 @@ Utilisé pour l'eau, le menu, le globe, l'ouverture et la rive. Il reste au moin
 
 - `godot/ui/loading_veil.gd` : le dessin et la liste `TIPS` des conseils ; fond `godot/ui/loading_water.gdshader`. Il étend `godot/bake/curtain.gd`.
 - `godot/game/loading.gd` : `prefetch(path)` (lecture en fil) et `behind(paths, id, mots, build)`.
-- `godot/game/game.gd` : les appels. Les cartes du globe (`GLOBE_DATA`) sont lues avec lui.
+- `godot/game/game.gd` : les appels. Le voile du globe attend `planet_ready`, la fin du calcul de la planète.
 
 ## S'en servir
 
