@@ -35,7 +35,7 @@ Réglages communs : `--cap= --inclinaison= --heure=11 --seed=1 --nuages=0 --couv
 ## Où régler
 
 - Couleur d'un biome : `SOIL`, `LEAF`, `GROWTH` dans `tints.gd`.
-- Roche, neige, plage, largeur du fondu des limites : `land_at` dans `planet_color.gdshaderinc`. 
+- Roche, neige, plage, largeur du fondu des limites : `land_at` dans `planet_color.gdshaderinc`. La neige a un bord fondu de loin et franc de près (sous 2,4 m par pixel) ; une rivière gèle par le froid seul, la neige ne la coupe pas. 
 - Rivières : largeur selon le débit, `_stream_width` dans `planet_data.gd` ; méandres (`meander`), bancs de galets (`bend`), végétation des berges (`beside`) et profondeur (`stream_depth`) dans `land_at` ; arrondi des confluents (`round_off`) dans `stream_at`.
 - Bord de l'eau : `sandy` dans `land_at` décide où il y a une plage (bruit large, pente, forêt, dureté), `beach` donne sa teinte (galets au froid, sable au chaud, noir près d'un volcan).
 - Gorges : `cliff` (roche des parois) dans `land_at`, `bounce` (lumière renvoyée par la paroi d'en face) dans `ground.gdshader`.

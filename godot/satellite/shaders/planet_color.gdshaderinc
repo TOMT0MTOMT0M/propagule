@@ -280,17 +280,23 @@ Land land_at(vec2 d, float h, float shore, bool lake, float pix, float broad_slo
 	// Neige : par le froid, qui compte déjà l'altitude ; elle ne tient pas sur les parois.
 	float cold = celsius + (n1.a - 0.5) * 3.0 + (n2.r - 0.5) * 4.0 + (n3.g - 0.5) * 3.0 + (n4.r - 0.5) * 1.5;
 	o.snow = max(smoothstep(-5.0, -10.5, cold), ice) * (1.0 - 0.80 * smoothstep(0.65, 1.15, steep + (n4.b - 0.5) * 0.3));
+	// De près, une plaque de neige a un bord franc et découpé, plus de fondu.
+	float torn = o.snow + (n4.g - 0.5) * 0.45 + (n5.a - 0.5) * 0.55 + (n6.b - 0.5) * 0.45;
+	o.snow = mix(o.snow, smoothstep(0.42, 0.58, torn) * smoothstep(0.0, 0.12, o.snow), smoothstep(2.4, 0.6, pix));
+	// Une rivière gèle d'un bloc, par le froid seul : la neige ne la coupe pas en morceaux.
+	float part = clamp(0.5 - gap / max(pix, 0.3), 0.0, 1.0) * min(1.0, wide / pix);
+	float frozen = max(smoothstep(-7.5, -10.0, celsius), ice);
+	o.snow *= 1.0 - part * (1.0 - frozen);
 	vec3 white = mix(vec3(0.70, 0.76, 0.83), vec3(0.82, 0.84, 0.86), n2.a * 0.6 + n3.a * 0.4);
 	o.color = mix(o.color, white * mix(vec3(1.0), fine, 0.12), o.snow);
 	o.trees = max(growth.y * grove, beside * 0.75 * veg) * (1.0 - bare) * (1.0 - sand) * (1.0 - o.snow);
 
 	// Lit et bancs, puis l'eau. Plus fine qu'un pixel, la rivière compte pour sa part.
-	float part = clamp(0.5 - gap / max(pix, 0.3), 0.0, 1.0) * min(1.0, wide / pix);
 	float bar = smoothstep(0.62 * wide * bend + 0.6, 0.12 * wide * bend, gap) * bend * min(1.0, 0.8 * wide / pix);
 	float wash = arid * clamp(0.5 - (gap - wide * 0.5) / max(pix, 1.0 + wide * 0.15), 0.0, 1.0) * min(1.0, wide * 2.0 / pix);
 	vec3 gravel = mix(vec3(0.180, 0.166, 0.138), soil * 1.1, 0.40) * tone * fine;
 	o.color = mix(o.color, gravel, max(bar * 0.9, wash * 0.65) * (1.0 - o.snow));
-	o.stream = stream.wide > 0.0 ? part * (1.0 - 0.9 * o.snow) * (1.0 - 0.80 * arid) : 0.0;
+	o.stream = stream.wide > 0.0 ? part * (1.0 - 0.9 * frozen) * (1.0 - 0.80 * arid) : 0.0;
 	// Le lit se creuse vers le milieu, et du côté extérieur des courbes.
 	float middle = mix(smoothstep(0.0, 0.42, -gap / wide), 0.62, smoothstep(0.15, 0.6, pix / wide));
 	o.stream_depth = 0.12 + (1.3 + wide * 0.15) * middle * (1.0 - 0.5 * bend);
