@@ -4,7 +4,8 @@ use creature_core::{Recipe, SegmentKind, SplitMix64};
 use creature_mesh::fauna::{hunter_body, species_body, HunterKind, SpeciesTraits};
 use creature_mesh::glam::Vec3;
 use creature_mesh::skeleton::Skeleton;
-use creature_mesh::{build, Quality};
+use creature_mesh::species::{draw, Reference};
+use creature_mesh::{build, families, Quality};
 use std::collections::HashMap;
 
 fn species(seed: u64) -> Recipe {
@@ -117,9 +118,9 @@ fn look(recipe: &Recipe, quality: Quality) -> Found {
     found
 }
 
-/// Ce qui échappe encore à la règle : trois triangles, en aperçu seulement, sur des os qui se frôlent
-/// sans se traverser.
-const KNOWN: &str = "species 30 Preview: 3 bridges, 0 torn, 0 bare";
+/// Ce qui échappe encore à la règle : dix triangles, en aperçu seulement, sous le ventre d'un sauteur
+/// ramassé. Ses pattes ne se traversent pas.
+const KNOWN: &str = "world 1/5 springer Preview: 10 bridges, 0 torn, 0 bare";
 
 #[test]
 fn no_skin_between_two_legs() {
@@ -131,7 +132,10 @@ fn no_skin_between_two_legs() {
         })
     });
     let herds = (0..36).map(|seed| (format!("species {seed}"), species(seed)));
-    let all: Vec<(String, Recipe)> = hunters.chain(herds).collect();
+    let player = Reference::of(&families::fan_wing().unwrap());
+    let world = (0..3).flat_map(|w| draw(w, 20, &player).into_iter().map(move |s| (w, s)));
+    let world = world.map(|(w, s)| (format!("world {w}/{} {}", s.number, s.breed), s.recipe));
+    let all: Vec<(String, Recipe)> = hunters.chain(herds).chain(world).collect();
     // Par corps : ce qui est faux, et s'il a des pattes qui s'entrecroisent.
     let check = |(name, body): &(String, Recipe)| {
         let both = [Quality::Preview, Quality::Baked].map(|quality| (quality, look(body, quality)));
@@ -155,11 +159,7 @@ fn no_skin_between_two_legs() {
         .filter(|told| *told != KNOWN)
         .collect();
     assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
-    // Le tirage de la faune fait encore se traverser des pattes voisines : à faire baisser là-bas.
+    // Le tirage écarte les pattes : aucune n'en traverse une autre.
     let crossed: Vec<&String> = done.iter().filter_map(|(_, name)| name.as_ref()).collect();
-    assert!(
-        crossed.len() <= 12,
-        "{} crossed: {crossed:?}",
-        crossed.len()
-    );
+    assert!(crossed.is_empty(), "{} crossed: {crossed:?}", crossed.len());
 }
