@@ -13,7 +13,7 @@ use super::grid::{
 };
 use super::passages::{join_lands, sink_specks, Links};
 use super::shore::{distance_mm, groups, lay_shore, lowest_mm, outline};
-use super::tectonics::crust;
+use super::tectonics::{crust, Margin};
 use super::water::around_line;
 use crate::Rng;
 
@@ -67,10 +67,16 @@ pub struct Continents {
     pub volcanoes: Vec<(usize, i32)>,
     /// Fossés à terre, une ligne de cases chacun.
     pub rifts: Vec<Vec<usize>>,
+    /// Frontières des plaques, et intérieurs calmes : là où un volcan ou un fossé peut naître.
+    pub margin: Vec<Margin>,
+    pub calm: Vec<bool>,
+    /// Fond de la mer (mm, négatif) : il ne doit rien au relief, on le connaît d'avance.
+    pub bed: Vec<i32>,
 }
 
-/// `draws` : un tirage pour la croûte, un pour la côte, un pour les liaisons.
-pub fn continents(draws: &mut [Rng; 3]) -> Continents {
+/// `draws` : un tirage pour la croûte, un pour la côte, un pour les liaisons. `beach` : celui que
+/// recevra [`finish`].
+pub fn continents(draws: &mut [Rng; 3], beach: &mut Rng) -> Continents {
     let [rock, coast, links] = draws;
     let crust = crust(rock);
     let mut land: Vec<bool> = crust.real.iter().map(|&metres| metres > 0).collect();
@@ -79,8 +85,12 @@ pub fn continents(draws: &mut [Rng; 3]) -> Continents {
     let Links { main, seas } = join_lands(&mut field, &crust.real, links);
     let land: Vec<bool> = field.iter().map(|&value| value > 0).collect();
     debug_assert!(super::flow::borders_are_sea(&land));
+    let reach = distance_mm(&field);
+    let mut bed = vec![0; CELLS];
+    lay_shore(&mut bed, &reach, &open_sea(&crust.real), beach);
     Continents {
-        reach: distance_mm(&field),
+        bed,
+        reach,
         piece: pieces(&land),
         land,
         real: crust.real,
@@ -88,6 +98,8 @@ pub fn continents(draws: &mut [Rng; 3]) -> Continents {
         seas,
         volcanoes: crust.volcanoes,
         rifts: crust.rifts,
+        margin: crust.margin,
+        calm: crust.calm,
     }
 }
 
@@ -158,7 +170,7 @@ pub fn finish(world: &Continents, births: Option<&Births>, rough: &Rough, rng: &
     }
     let scree = settle(&mut height, land, talus);
     round_off(&mut height, land);
-    lay_shore(&mut height, &world.reach, &open_sea(world), rng);
+    lay_shore(&mut height, &world.reach, &open_sea(&world.real), rng);
     breach(&mut height, land);
     for (height, &reach) in height.iter_mut().zip(&world.reach) {
         if reach > 0 {
@@ -476,9 +488,8 @@ pub fn breach(height: &mut [i32], land: &[bool]) {
 }
 
 /// Profondeur du large, en millimètres : la profondeur naturelle condensée.
-fn open_sea(world: &Continents) -> Vec<i32> {
-    let mut deep: Vec<i32> = world
-        .real
+fn open_sea(real: &[i32]) -> Vec<i32> {
+    let mut deep: Vec<i32> = real
         .iter()
         .map(|&m| curve(DEPTHS, (-m).max(0)) * 1000)
         .collect();

@@ -48,6 +48,8 @@ pub struct Crust {
     pub volcanoes: Vec<(usize, i32)>,
     /// Fond des fossés à terre, une ligne de cases par fossé.
     pub rifts: Vec<Vec<usize>>,
+    /// Intérieur calme d'un continent, loin de toute frontière : un fossé peut s'y ouvrir.
+    pub calm: Vec<bool>,
 }
 
 /// Un noyau de continent : centre, demi-axes en cases, direction du grand axe.
@@ -532,7 +534,8 @@ pub fn crust(rng: &mut Rng) -> Crust {
     };
     let mut real = build.platform(rng);
     build.raise_chains(&mut real, rng);
-    let rifts = build.open_rifts(&mut real, rng);
+    let calm: Vec<bool> = (0..CELLS).map(|at| build.calm(at)).collect();
+    let rifts = build.open_rifts(&mut real, &calm, rng);
     build.light_hotspots(&mut real, rng);
     build.roughen(&mut real, rng);
     build.set_sea(&mut real, rng);
@@ -551,6 +554,80 @@ pub fn crust(rng: &mut Rng) -> Crust {
         margin,
         volcanoes,
         rifts,
+        calm,
+    }
+}
+
+/// La case est-elle à plus de `least` cases de tout volcan ?
+pub fn apart(volcanoes: &[(usize, i32)], at: usize, least: i32) -> bool {
+    volcanoes.iter().all(|&(other, _)| {
+        let dx = column_gap(at % COLUMNS, other % COLUMNS);
+        let dy = place(at).1 - place(other).1;
+        dx * dx + dy * dy > least * least
+    })
+}
+
+/// La ligne d'un fossé à partir de `start`, tant que la croûte est calme ; rien si elle est courte.
+pub fn tear(start: usize, calm: &dyn Fn(usize) -> bool, rng: &mut Rng) -> Option<Vec<usize>> {
+    let mut angle = (rng.next_u64() >> 48) as u16;
+    let (mut x, mut y) = (place(start).0 * 256, place(start).1 * 256);
+    let mut line = Vec::new();
+    for _ in 0..rng.range(80, 190) {
+        angle = angle.wrapping_add(rng.range(-750, 750) as i16 as u16);
+        x += cos(angle) / 16;
+        y += sin(angle) / 16;
+        let at = cell(x / 256, y / 256);
+        if !calm(at) {
+            break;
+        }
+        line.push(at);
+    }
+    (line.len() >= 70).then_some(line)
+}
+
+/// Volcans d'un fossé, sur son épaule.
+pub fn light_rift(line: &[usize], volcanoes: &mut Vec<(usize, i32)>, rng: &mut Rng) {
+    for &at in line.iter().step_by(28).skip(1) {
+        if apart(volcanoes, at, 26) {
+            volcanoes.push((
+                cell(place(at).0 + 7, place(at).1 + rng.range(-4, 4)),
+                rng.range(5, 8),
+            ));
+        }
+    }
+}
+
+/// Creuse les fossés et lève leurs épaules, là où `ground` est de la terre.
+pub fn carve(
+    real: &mut [i32],
+    rifts: &[Vec<usize>],
+    ground: &dyn Fn(usize) -> bool,
+    rng: &mut Rng,
+) {
+    let mut deep = vec![false; CELLS];
+    rifts.iter().flatten().for_each(|&at| deep[at] = true);
+    let mut far = distance_to(|at| deep[at]);
+    // Le fossé s'ouvre au milieu et se perd à ses deux bouts.
+    let mut open = vec![0; CELLS];
+    for line in rifts {
+        for (k, &at) in line.iter().enumerate() {
+            let end = k.min(line.len() - k) as i32;
+            for (near, away) in disc(at, 40) {
+                open[near] = open[near].max(ease(end, 0, 34) - away * 16);
+            }
+        }
+    }
+    blur(&mut open, 4);
+    let ragged = layered(rng, &[(42, 50), (21, 40), (12, 30)]);
+    for at in 0..CELLS {
+        if far[at] < 4_000 && ground(at) {
+            let hold = open[at].clamp(0, 1_024);
+            far[at] = (far[at] + ragged[at] * 260 / 4_096).max(0);
+            let floor = curve(&[(250, 1_024), (600, 0)], far[at]) * hold / 1_024;
+            let rise = curve(&[(250, 0), (650, 800), (1_100, 560), (4_000, 0)], far[at]);
+            real[at] += (90 - real[at]).min(0) * floor / 1_024;
+            real[at] += rise * hold / 1_024 * (3_600 + ragged[at]) / 4_096;
+        }
     }
 }
 
@@ -700,22 +777,18 @@ impl Build {
         for _ in 0..60_000 {
             let at = rng.below(CELLS as u32) as usize;
             let back = (1_000..1_900).contains(&over[at]) && under[at] > over[at];
-            if back && force[at] > 420 && self.apart(at, 44) {
+            if back && force[at] > 420 && apart(&self.volcanoes, at, 44) {
                 self.volcanoes.push((at, rng.range(4, 8)));
             }
         }
     }
 
-    fn apart(&self, at: usize, least: i32) -> bool {
-        self.volcanoes.iter().all(|&(other, _)| {
-            let dx = column_gap(at % COLUMNS, other % COLUMNS);
-            let dy = place(at).1 - place(other).1;
-            dx * dx + dy * dy > least * least
-        })
+    fn calm(&self, at: usize) -> bool {
+        self.now.core[at] > 110 && self.now.crush[at] < -100 && self.force[at] == 0
     }
 
     /// Fossés au cœur des continents : une vallée entre deux épaules relevées.
-    fn open_rifts(&mut self, real: &mut [i32], rng: &mut Rng) -> Vec<Vec<usize>> {
+    fn open_rifts(&mut self, real: &mut [i32], calm: &[bool], rng: &mut Rng) -> Vec<Vec<usize>> {
         let mut rifts = Vec::new();
         let wanted = rng.range(1, 2) as usize;
         for time in 0..4_000 {
@@ -729,66 +802,16 @@ impl Build {
             if rifts.is_empty() && time < 3_000 && far.abs() > TROPIC {
                 continue;
             }
-            let quiet = |at: usize| {
-                self.now.core[at] > 110 && self.now.crush[at] < -100 && self.force[at] == 0
+            if !calm[start] {
+                continue;
+            }
+            let Some(line) = tear(start, &|at| calm[at], rng) else {
+                continue;
             };
-            if !quiet(start) {
-                continue;
-            }
-            let mut angle = (rng.next_u64() >> 48) as u16;
-            let (mut x, mut y) = (place(start).0 * 256, place(start).1 * 256);
-            let mut line = Vec::new();
-            for _ in 0..rng.range(80, 190) {
-                angle = angle.wrapping_add(rng.range(-750, 750) as i16 as u16);
-                x += cos(angle) / 16;
-                y += sin(angle) / 16;
-                let at = cell(x / 256, y / 256);
-                if !quiet(at) {
-                    break;
-                }
-                line.push(at);
-            }
-            if line.len() < 70 {
-                continue;
-            }
-            for &at in line.iter().step_by(28).skip(1) {
-                if self.apart(at, 26) {
-                    self.volcanoes.push((
-                        cell(place(at).0 + 7, place(at).1 + rng.range(-4, 4)),
-                        rng.range(5, 8),
-                    ));
-                }
-            }
+            light_rift(&line, &mut self.volcanoes, rng);
             rifts.push(line);
         }
-        let mut deep = vec![false; CELLS];
-        rifts
-            .iter()
-            .flatten()
-            .for_each(|&at: &usize| deep[at] = true);
-        let mut far = distance_to(|at| deep[at]);
-        // Le fossé s'ouvre au milieu et se perd à ses deux bouts.
-        let mut open = vec![0; CELLS];
-        for line in &rifts {
-            for (k, &at) in line.iter().enumerate() {
-                let end = k.min(line.len() - k) as i32;
-                for (near, away) in disc(at, 40) {
-                    open[near] = open[near].max(ease(end, 0, 34) - away * 16);
-                }
-            }
-        }
-        blur(&mut open, 4);
-        let ragged = layered(rng, &[(42, 50), (21, 40), (12, 30)]);
-        for at in 0..CELLS {
-            if far[at] < 4_000 && self.now.core[at] > 0 {
-                let hold = open[at].clamp(0, 1_024);
-                far[at] = (far[at] + ragged[at] * 260 / 4_096).max(0);
-                let floor = curve(&[(250, 1_024), (600, 0)], far[at]) * hold / 1_024;
-                let rise = curve(&[(250, 0), (650, 800), (1_100, 560), (4_000, 0)], far[at]);
-                real[at] += (90 - real[at]).min(0) * floor / 1_024;
-                real[at] += rise * hold / 1_024 * (3_600 + ragged[at]) / 4_096;
-            }
-        }
+        carve(real, &rifts, &|at| self.now.core[at] > 0, rng);
         rifts
     }
 
@@ -822,7 +845,7 @@ impl Build {
                     let part = (1_000 - away * 10 / (wide * 2)).max(0);
                     real[near] += high * part / 1_000 * part / 1_000;
                 }
-                if k < 3 && self.apart(here, 14) {
+                if k < 3 && apart(&self.volcanoes, here, 14) {
                     self.volcanoes.push((here, wide.min(8)));
                 }
                 let step = rng.range(11, 19);

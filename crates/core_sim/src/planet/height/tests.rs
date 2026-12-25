@@ -207,6 +207,6 @@ fn the_world_map_carries_the_ground() {
     }
     assert_eq!(
         (crate::planet::PLANET_VERSION, HEIGHT_VERSION, print),
-        (6, 4, 8_685_363_822_948_439_782)
+        (7, 4, 8_685_363_822_948_439_782)
     );
 }

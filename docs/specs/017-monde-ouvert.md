@@ -146,13 +146,13 @@ pub struct Province { pub land: i32, pub biome: Biome, pub temperature: i32, pub
 - Projection équirectangulaire et linéaire : longitude = x × 360 / 64 512 − 180, latitude = 90 − y × 180 / 32 256 (x et y en mètres).
 - Hasard : `core_sim::rng`, graine dérivée propre au domaine. Un test fige l'empreinte de la carte pour une graine.
 
-### Relevé de la planète générée (dix graines, `PLANET_VERSION` 6)
+### Relevé de la planète générée (dix graines, `PLANET_VERSION` 7)
 
-Sommets de 460 à 619 m ; 78,2 à 89,2 % des terres sous 20° et 2,2 % au plus au-delà de 35° entre cases de 48 m. Chaque biome tient de 3 à 25 % des terres, 1 % au moins pour le volcan : une planète qui ne le fait pas est refusée. Les deux planètes les plus proches diffèrent sur 27,5 % des cases.
+Sommets de 434 à 752 m ; 73,4 à 87,8 % des terres sous 20° et 2,6 % au plus au-delà de 35° entre cases de 48 m. Chaque biome tient de 3 à 25 % des terres, 1 % au moins pour le volcan : une planète qui ne le fait pas est refusée. Les deux planètes les plus proches diffèrent sur 24 % des cases.
 
-Les dix lieux tiennent leur règle sur les dix graines (un test par lieu, sur la carte finie), à 4,9 km au moins les uns des autres, sur 3 à 7 terres séparées par la mer, tous reliés à pied. Pour rester sous 20°, le détour est de 23 % au plus, sauf sur la graine 10, où une liaison double.
+Les dix lieux tiennent leur règle sur les dix graines (un test par lieu, sur la carte finie), à 4 km au moins les uns des autres, sur 2 à 7 terres séparées par la mer, tous reliés à pied. Pour rester sous 20°, le détour est de 31 % au plus, sauf sur une graine, où une liaison double.
 
-Tirages : un à six sur les graines 1 à 10, deux à quinze sur les graines 11 à 20. Au-delà de seize, les lieux sont posés sans leurs exigences (2 % des graines environ, estimation) : **à corriger**.
+Quand le fossé du Lac à Deux Eaux ou les volcans des Cheminées manquent, le générateur les pose là où la géologie l'admet (`planet/mend.rs`). Tirages, graines 1 à 40 : six au plus pour 39 d'entre elles, neuf pour la dernière, aucune carte de secours. Si les seize tirages échouent, seul le lieu qui manque perd l'exigence qui manque.
 
 **Pas tenu ou pas relevé** : règle 8 (traversée d'un biome en 2 à 6 km), sans test ; règle 9 (biomes mêlés sur 150 à 400 m), les bords sont nets ; règle 12 (eau douce à 400 m), à relever sur les nouvelles cartes ; règle 14 sur le sol fini, le détail fin fait remonter le lit des rivières.
 

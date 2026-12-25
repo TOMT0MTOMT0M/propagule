@@ -12,6 +12,7 @@ Une ligne = qui demande, ce qu'il faut (entrées, sorties), pourquoi, et l'état
 | 22/12/2026 | `dir-jeu` : rééquilibrage de la cellule (`core_sim`, `RULES_VERSION` 3, commit 54162d2), `cargo test --workspace` vert ; avec P11 et P12 si possible | release | compilée à 12 h 53 avec P8, P11, P12 ; copie annoncée pour 13 h 05 |
 | 25/12/2026 | `dir-monde` : planète générée par la graine (`311308f`), carte en version 5 ; aucun accès nouveau, seul l'appel à `birthplaces` change dans `slope_places.rs` et `world_ground.rs` | release | par la ronde |
 | 25/12/2026 | `dir-monde` : les dix lieux posés par règle, carte en version 6 ; aucun accès nouveau, mais les places de `birthplaces` bougent | release | par la ronde |
+| 25/12/2026 | `dir-monde` : fossé et volcans posés par règle, carte en version 7 ; aucun accès nouveau, la planète change pour beaucoup de graines, pas pour la graine 1 | release | par la ronde |
 
 À noter : la DLL en place le 22/12 à 11:52 est une version debug, copiée par `scripts/smoke.sh`.
 

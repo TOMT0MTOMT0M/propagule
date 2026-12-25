@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 const SEED: u64 = 1;
 /// Empreinte de la graine 1, la même en debug et en release. La changer demande de monter
 /// `PLANET_VERSION`.
-const FINGERPRINT: u64 = 0xa584_2bfc_1293_bb85;
+const FINGERPRINT: u64 = 0xe73c_80d4_49e2_5d44;
 /// De même pour ce que `heard::around` rend sur la carte de la graine 1.
 const HEARD: u64 = 0xb391_d2cb_9a3d_d576;
 

@@ -10,13 +10,15 @@
   - une vieille soudure : chaîne usée, coupée par les mers neuves. S'ajoutent un ou deux fossés à lacs allongés et 4 à 7 points chauds.
   - Le niveau de la mer donne la part de terre voulue, d'où les mers peu profondes sur les plateaux. Si plus d'un huitième des terres dépasse 1 000 m (altitude naturelle), les massifs sont rabotés, sauf leurs sommets.
 - **Climat** (`climate.rs`), par des causes : latitude (ceintures ondulées), altitude, quatre vents qui portent l'humidité, façade ouest sèche et fraîche sous les tropiques, façade est à mousson, cœur sec et froid, forêt équatoriale qui garde sa pluie, pôle plus froid s'il est entouré de terres.
-- **Tirage** (`map.rs`, `Planet::draw`) : une planète qui ne tient pas ses bornes (26 à 34 % de terres, une place pour chaque climat, liaisons courtes) est retirée avec une sous-graine, seize fois au plus, puis la moins mauvaise est gardée. `WorldMap::draws()` dit combien de tirages il a fallu. Avant de refuser, on essaie une planète un peu plus chaude, froide, humide ou sèche (`WARMER`, `WETTER`).
+- **Tirage** (`map.rs`, `Planet::draw`) : une planète qui ne tient pas ses bornes (26 à 34 % de terres, une place pour chaque climat, liaisons courtes) est retirée avec une sous-graine, seize fois au plus, puis vient la carte de secours. `WorldMap::draws()` dit combien de tirages il a fallu, `generate_told` pourquoi les autres ont été refusés. Avant de refuser, on essaie une planète un peu plus chaude, froide, humide ou sèche (`WARMER`, `WETTER`).
 - **Liaisons** (`passages.rs`) : les terres de plus de 10 km² se rejoignent là où la mer est la plus étroite et la moins profonde. De chaque rive, un cap bruité qui s'amincit couvre 30 à 43 % du trajet ; le milieu est un haut-fond semé d'îles, puis un îlot partout où la nage dépasserait 190 m. Un détroit reste ouvert là où deux grandes terres se toucheraient (`keep_straits`).
 - **Lieux** (`births.rs`) : `WorldMap::birthplaces()`. Une table, `RULES`, un lieu par ligne : température, eau, distance à la côte, biomes admis, exigences (glacier à 300 m, embouchure, delta, baie, pays bas, fond marin, collines, roche dure, creux, fossé…), puis le climat préféré.
   - On relève les cases qui tiennent **toutes** les exigences, on garde 40 places espacées par lieu, et on cherche dix places qui vont ensemble : 3 km au moins entre deux lieux, 5 km autour de `silent_ring`, trois lieux au plus dans un rayon de 6 km, deux terres séparées par la mer au moins.
   - La carte finie est relue avec les mêmes exigences. Un lieu trahi par le relief fini change de place, six fois au plus ; ensuite, ou s'il n'a aucune place, la planète est refusée. Elle l'est aussi si un biome manque à sa part des terres (3 à 25 %, 1 % au moins pour le volcan). Rien n'est ajouté au climat.
+  - **Ce qui manque est posé** (`mend.rs`), sur une planète dont les terres, les liaisons et le climat tiennent déjà, là où la géologie l'admet. Aux Cheminées sans volcan : trois volcans d'arc au plus, à 8 à 40 cases d'une fosse, sur une côte froide au bord d'une eau de 40 m. Au lac nommé sans place : un fossé et ses volcans, au cœur calme d'un continent chaud et humide ; le climat est refait ensuite, car ses épaules sont plus fraîches. Moins de 1 % de pays volcanique : des volcans derrière les fosses, jusqu'à 1,4 %.
+  - Le fond de la mer ne dépend pas du relief : il est connu avant (`Continents::bed`), et une planète sans eau profonde ou sans haut-fond au bon endroit est refusée tout de suite.
   - Le lac de `two_water_lake` est creusé dans un fossé, en arc, à côté du lieu ; il doit tenir l'eau sur neuf dixièmes de sa longueur, avec 8 m de fond au moins ; le pays autour est relevé à 17 m (`LAKE_SHOULDER`) pour cela. Le premier fossé d'une planète s'ouvre de préférence à moins de 15° de l'équateur.
-  - Si les seize tirages sont refusés, la moins mauvaise planète est gardée, lieux posés au climat le plus proche, sans exigence ; `draws()` vaut alors 16.
+  - **Carte de secours** (`WorldMap::rescue`), si les seize tirages sont refusés : la planète où il manque le moins de lieux. Seul le lieu sans place perd une exigence, la première dont l'abandon lui donne une place (`Lands::loosen`) ; les autres gardent leur règle. Les bornes de terre, de liaisons, de climat et de biomes n'y sont pas exigées ; `draws()` vaut alors 16.
 - **Volcans et deltas** : volcans derrière les fosses, le long des fossés et sur les points chauds ; deltas aux embouchures des plus grands cours d'eau, en pays bas.
 - Elle rend l'altitude et le climat en un point, 32 provinces, et la carte entière en tableaux. `Province::by_land` dit si l'on passe à pied chez la voisine de l'est, puis du sud : 30° au plus, nages de 200 m au plus, sans sortir des deux provinces, entre leurs plus grands morceaux de terre (l'est de la dernière colonne est la première ; au sud de la dernière rangée, faux). Noms et unités : spec 017, « Interface de la carte ».
 - `height.rs` ajoute le détail fin par-dessus.
@@ -39,6 +41,7 @@
 - Tests : `cargo test -p core_sim planet`. Dix graines : `cargo test --release -p core_sim --test planet -- --ignored`.
 - Images et relevé : `cargo run --release -p core_sim --example planet_image -- <graine> <dossier>` (fichiers PPM, à convertir).
 - Plaques et croûte dont une planète est née : `cargo run --release -p core_sim --example crust_view -- <dossier> <graine>…` (altitudes naturelles, plaques, marges).
+- Ce qui a fait refuser des planètes, tirage par tirage : `cargo run --release -p core_sim --example planet_draws -- <graine>…`.
 
 ## La régler
 
@@ -63,8 +66,9 @@ Côte : `BAYS` (baies et caps), `BEACHES` (pente selon l'avancée en mer), `BACK
 - La glace de mer est surtout au sud : au nord, des plaques éparses.
 - Les biomes se touchent en taches à bord net, sans mélange de l'un à l'autre ; la ceinture équatoriale se lit encore comme une bande.
 - Les déserts prennent 10 à 21 % des terres selon la graine, 17 à 19 % souvent.
-- `generate` : 11 à 56 s, machine partagée, contre 5 s environ avant (décision 119) : une planète refusée après son relief coûte plusieurs secondes.
-- Tirages : un à six sur les graines 1 à 10 ; deux à quinze sur les graines 11 à 20, dont quatre à huit ou plus. Un tirage sur cinq environ est accepté : à ce compte, 2 % des graines finiraient sur la carte de secours, où les lieux ne tiennent pas leurs exigences. Les Cheminées et le Lac à Deux Eaux sont les plus durs à placer.
+- `generate` : 11 à 71 s, machine partagée, contre 5 s environ avant (décision 119) : une planète refusée après son relief coûte plusieurs secondes.
+- Tirages, graines 1 à 40 : un à six, sauf neuf pour la graine 31 ; aucune carte de secours. Avant que les volcans et les fossés manquants soient posés : un à quinze, six graines au-dessus de sept. Près d'un tirage sur deux est accepté ; ce qui refuse encore tient surtout aux liaisons trop longues et au climat, pas aux lieux.
+- Un volcan posé par `mend.rs` n'a pas de cône à lui : il s'appuie sur le relief d'arc de la fosse.
 - Le globe du menu (`godot/globe`) montre encore la vraie Terre : il ne lit pas cette carte.
 - Sur le sol fini, au pas de 3 m, 3,0 à 7,5 % des terres dépassent 40° et 2,5 à 5,9 % sont entre 38 et 45° (le plus sur la graine 2, la plus montagneuse). Presque tout vient des ravines des versants raides, déjà là avant les parois. La bande de 38 à 45° n'est évidée que sur les parois.
 - Détour d'une paroi, cherché dans un carré de 480 m : trouvé 87 fois sur 100 ; dans 1 cas sur 100, la paroi seule le ferme dans ce carré. Le reste manque aussi sans paroi, à cause des ravines.

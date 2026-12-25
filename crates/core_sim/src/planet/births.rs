@@ -1,8 +1,9 @@
 //! Les dix lieux de naissance, posés par règle (spec 017, règle 15).
 //!
 //! Chaque lieu a ses exigences, dures, et ses préférences. On relève d'abord toutes les cases qui
-//! tiennent les exigences d'un lieu, puis on cherche dix cases bien réparties. Rien n'est ajouté au
-//! climat : si un lieu n'a aucune place, c'est la planète qui est refusée (`map.rs`).
+//! tiennent les exigences d'un lieu, puis on cherche dix cases bien réparties. Si un lieu n'a aucune
+//! place, `mend.rs` tente de lui donner son volcan ou son fossé ; sinon la planète est refusée
+//! (`map.rs`). La carte de secours seule relâche une exigence, celle qui manque : [`Lands::loosen`].
 
 use super::biome::{from_climate, Biome};
 use super::climate::Weather;
@@ -13,6 +14,8 @@ use super::shore::groups;
 use super::water::{deltas, NAMED_RADIUS};
 use creature_core::cell::angle::{cos, sin, UNIT};
 
+/// Rang des Cheminées.
+pub const VENTS_RANK: usize = 3;
 /// Rang du Lac à Deux Eaux dans [`crate::sites::SITE_KEYS`].
 pub const LAKE_RANK: usize = 8;
 /// Rang de l'Anneau Muet.
@@ -125,7 +128,16 @@ pub struct Lands<'a> {
     rift: Vec<i32>,
     /// Mers sans issue vers l'océan.
     inland: Vec<bool>,
+    /// Exigences relâchées de chaque lieu, un bit chacune : [`WARMTH`] et suivants.
+    loose: [u16; 10],
 }
+
+/// Bits d'une exigence relâchée ; celles de [`Rule::needs`] suivent, dans leur ordre.
+const WARMTH: u16 = 1;
+const WATER: u16 = 2;
+const COAST: u16 = 4;
+const BIOMES: u16 = 8;
+const FIRST_NEED: u32 = 4;
 
 /// Le relief et les eaux, bruts ou finis.
 pub struct Terrain<'a> {
@@ -178,6 +190,10 @@ fn out((low, high): (i32, i32), value: i32) -> i32 {
 }
 
 impl<'a> Lands<'a> {
+    /// Ce que [`Lands::loosen`] relâche aux Cheminées quand seul le volcan manque.
+    #[cfg(test)]
+    pub const VOLCANO_ONLY: u16 = 1 << FIRST_NEED | BIOMES;
+
     pub fn read(world: &'a Continents, weather: &'a Weather) -> Lands<'a> {
         let mut seeds = [vec![false; CELLS], vec![false; CELLS], vec![false; CELLS]];
         world.volcanoes.iter().for_each(|v| seeds[0][v.0] = true);
@@ -205,28 +221,95 @@ impl<'a> Lands<'a> {
             fire: distance_to(|cell| fire[cell]),
             rift: distance_to(|cell| rift[cell]),
             inland,
+            loose: [0; 10],
         }
     }
 
     /// Lieux sans aucune place, relief non compté.
-    pub fn missing(&self) -> i32 {
-        let none = |rule: &&Rule| !(0..CELLS).any(|cell| self.fits(rule, None, cell));
-        RULES.iter().filter(none).count() as i32
+    pub fn missing(&self) -> Vec<usize> {
+        let none = |&rank: &usize| !(0..CELLS).any(|cell| self.fits(rank, None, cell));
+        (0..10).filter(none).collect()
     }
 
     /// La case tient-elle toutes les exigences du lieu ? Sans relief, celles qui en dépendent
     /// passent.
-    fn fits(&self, rule: &Rule, ground: Option<&Terrain>, cell: usize) -> bool {
+    pub fn fits(&self, rank: usize, ground: Option<&Terrain>, cell: usize) -> bool {
+        let rule = &RULES[rank];
+        let loose = |bit: u16| self.loose[rank] & bit != 0;
+        let far = self.world.reach[cell] / CELL_MM;
+        self.world.main[cell]
+            && (40..ROWS - 40).contains(&(cell / COLUMNS))
+            && far >= 3
+            && (loose(COAST) || out(rule.coast, far) == 0)
+            && (loose(WARMTH) || out(rule.warmth, self.weather.temperature[cell]) == 0)
+            && (loose(WATER) || out(rule.water, self.weather.water[cell]) == 0)
+            && (loose(BIOMES) || self.expects(rule, cell))
+            && self.needs(rank).all(|need| self.holds(need, ground, cell))
+            && (rank != LAKE_RANK || self.lake_of(cell).is_some())
+    }
+
+    /// Une place pour les Cheminées, s'il y avait un volcan.
+    pub fn could_vent(&self, cell: usize) -> bool {
+        let rule = &RULES[VENTS_RANK];
         self.world.main[cell]
             && (40..ROWS - 40).contains(&(cell / COLUMNS))
             && out(rule.coast, self.world.reach[cell] / CELL_MM) == 0
             && out(rule.warmth, self.weather.temperature[cell]) == 0
-            && out(rule.water, self.weather.water[cell]) == 0
-            && self.expects(rule, cell)
-            && rule
-                .needs
-                .iter()
-                .all(|&need| self.holds(need, ground, cell))
+            && self
+                .needs(VENTS_RANK)
+                .all(|need| matches!(need, Need::OnVolcano) || self.holds(need, None, cell))
+    }
+
+    /// Les exigences d'un lieu, sans celles qu'on a relâchées.
+    fn needs(&self, rank: usize) -> impl Iterator<Item = Need> + '_ {
+        let kept =
+            move |&(k, _): &(usize, &Need)| self.loose[rank] >> (FIRST_NEED + k as u32) & 1 == 0;
+        let needs = RULES[rank].needs.iter().enumerate();
+        needs.filter(kept).map(|(_, &need)| need)
+    }
+
+    /// Relâche une seule exigence de plus d'un lieu sans place : la première qui lui en donne une,
+    /// ou, si aucune ne suffit, toutes l'une après l'autre. Rend faux s'il n'y a rien à relâcher.
+    pub fn loosen(
+        &mut self,
+        rank: usize,
+        ground: Option<&Terrain>,
+        banned: &[(usize, usize)],
+    ) -> bool {
+        let needs = RULES[rank].needs.iter().enumerate().map(|(k, need)| {
+            // Le biome de ces lieux vient de l'exigence elle-même.
+            let own = matches!(need, Need::OnVolcano | Need::Delta);
+            1 << (FIRST_NEED + k as u32) | if own { BIOMES } else { 0 }
+        });
+        let before = self.loose[rank];
+        let bits: Vec<u16> = needs
+            .chain([WATER | BIOMES, WARMTH | BIOMES, COAST])
+            .filter(|bit| before & bit != *bit)
+            .collect();
+        let mut all = before;
+        for bit in &bits {
+            self.loose[rank] = before | bit;
+            if self.has_place(rank, ground, banned) {
+                return true;
+            }
+        }
+        for bit in &bits {
+            all |= bit;
+            self.loose[rank] = all;
+            if self.has_place(rank, ground, banned) {
+                return true;
+            }
+        }
+        !bits.is_empty()
+    }
+
+    /// Les exigences relâchées de chaque lieu ; zéro quand sa règle tient.
+    pub fn loosened(&self) -> [u16; 10] {
+        self.loose
+    }
+
+    fn has_place(&self, rank: usize, ground: Option<&Terrain>, banned: &[(usize, usize)]) -> bool {
+        (0..CELLS).any(|cell| self.fits(rank, ground, cell) && !tried(banned, rank, cell))
     }
 
     /// Le climat donne-t-il un biome du lieu ? Le marais, le littoral et le volcan viennent du
@@ -241,6 +324,7 @@ impl<'a> Lands<'a> {
         let world = self.world;
         let sea = |far: i32| disc(cell, far).filter(|&(near, _)| !world.land[near]);
         let raw = |test: &dyn Fn(&Terrain) -> bool| ground.is_none_or(test);
+        let bed = |near: usize| ground.map_or(world.bed[near], |ground| ground.height[near]);
         match need {
             Need::IceWithin(most) => self.ice[cell] <= most * 100,
             Need::Volcano(least, most) => (least * 100..=most * 100).contains(&self.fire[cell]),
@@ -248,9 +332,7 @@ impl<'a> Lands<'a> {
                 .volcanoes
                 .iter()
                 .any(|&(center, wide)| gap(cell, center) * 10 <= wide * 6),
-            Need::RiftLake => {
-                (700..=1_100).contains(&self.rift[cell]) && self.lake_beside(cell).is_some()
-            }
+            Need::RiftLake => (700..=1_100).contains(&self.rift[cell]),
             Need::Closed(least) => self.closure(cell) >= least,
             Need::Bay(least) => {
                 let (mut dry, mut all) = (0, 0);
@@ -269,15 +351,14 @@ impl<'a> Lands<'a> {
                 low * 4 >= all * 3
             }),
             Need::Shield(least) => {
+                // Le pays d'un volcan déborde jusqu'à 1,75 fois son rayon : il reste à 30 cases.
+                let off = |&(at, wide): &(usize, i32)| gap(cell, at) * 4 > 120 + wide * 7;
                 self.fire[cell] >= least * 100
+                    && world.volcanoes.iter().all(off)
                     && disc(cell, 14).all(|(near, _)| world.real[near] < 1_000)
             }
-            Need::DeepSea(least, far) => {
-                raw(&|ground| sea(far).any(|(near, _)| ground.height[near] <= -least * 1_000))
-            }
-            Need::ShoalSea(most) => {
-                raw(&|ground| sea(9).all(|(near, _)| ground.height[near] >= -most * 1_000))
-            }
+            Need::DeepSea(least, far) => sea(far).any(|(near, _)| bed(near) <= -least * 1_000),
+            Need::ShoalSea(most) => sea(9).all(|(near, _)| bed(near) >= -most * 1_000),
             Need::Mouth(flow, most) => raw(&|ground| {
                 let flow = if ground.draft { flow * 3 / 2 } else { flow };
                 let near = |&(mouth, much): &(usize, i32)| much >= flow && gap(cell, mouth) <= most;
@@ -346,6 +427,30 @@ impl<'a> Lands<'a> {
         (0..RAYS).filter(blocked).count() as i32 * 100 / RAYS
     }
 
+    /// L'axe du lac nommé à côté d'un lieu : un tronçon de fossé, ou, si l'exigence est relâchée,
+    /// un simple bassin.
+    fn lake_of(&self, cell: usize) -> Option<Vec<usize>> {
+        if self
+            .needs(LAKE_RANK)
+            .any(|need| matches!(need, Need::RiftLake))
+        {
+            return self.lake_beside(cell);
+        }
+        let first = cell + NAMED_RADIUS as usize + 4 - 12 * COLUMNS;
+        let line: Vec<usize> = (0..24).map(|k| first + k * COLUMNS).collect();
+        let bent = bend(&line, cell);
+        bent.iter()
+            .all(|at| self.clear_of(cell, *at))
+            .then_some(bent)
+    }
+
+    /// Une case du lac nommé : à terre, loin de la mer et du lieu.
+    fn clear_of(&self, cell: usize, at: usize) -> bool {
+        self.world.land[at]
+            && self.world.reach[at] > (NAMED_RADIUS + 5) * CELL_MM
+            && gap(cell, at) > NAMED_RADIUS + 2
+    }
+
     /// Le tronçon de fossé qui portera le lac nommé, à côté d'un lieu.
     fn lake_beside(&self, cell: usize) -> Option<Vec<usize>> {
         const HALF: usize = 12;
@@ -357,20 +462,17 @@ impl<'a> Lands<'a> {
             .min_by_key(|&(far, k, _)| (far, k))?;
         let (_, k, line) = nearest;
         let part = &line[k.saturating_sub(HALF)..(k + HALF).min(line.len())];
-        let clear = |&at: &usize| {
-            world.land[at]
-                && world.reach[at] > (NAMED_RADIUS + 5) * CELL_MM
-                && gap(cell, at) > NAMED_RADIUS + 2
-        };
         if part.len() < 18 {
             return None;
         }
         let bent = bend(part, cell);
-        bent.iter().all(clear).then_some(bent)
+        bent.iter()
+            .all(|at| self.clear_of(cell, *at))
+            .then_some(bent)
     }
 
     /// Écart aux préférences : plus bas, mieux c'est.
-    fn taste(&self, rank: usize, cell: usize) -> i32 {
+    pub fn taste(&self, rank: usize, cell: usize) -> i32 {
         let rule = &RULES[rank];
         let warmth = (self.weather.temperature[cell] - rule.ideal.0).abs();
         let water = (self.weather.water[cell] - rule.ideal.1).abs();
@@ -389,12 +491,8 @@ impl<'a> Lands<'a> {
         ground: &Terrain,
         banned: &[(usize, usize)],
     ) -> Vec<(i32, usize)> {
-        let tried = |cell: usize| {
-            let same = |&&(other, at): &&(usize, usize)| other == rank && gap(cell, at) < SPACED;
-            banned.iter().find(same).is_some()
-        };
         let mut all: Vec<(i32, usize)> = (0..CELLS)
-            .filter(|&cell| self.fits(&RULES[rank], Some(ground), cell) && !tried(cell))
+            .filter(|&cell| self.fits(rank, Some(ground), cell) && !tried(banned, rank, cell))
             .map(|cell| (self.taste(rank, cell), cell))
             .collect();
         all.sort_unstable();
@@ -431,7 +529,7 @@ impl<'a> Lands<'a> {
         }
         let mut cells = [0; 10];
         chosen.iter().for_each(|&(rank, cell)| cells[rank] = cell);
-        let lake = self.lake_beside(cells[LAKE_RANK]).unwrap_or_default();
+        let lake = self.lake_of(cells[LAKE_RANK]).unwrap_or_default();
         Ok(Births { cells, lake })
     }
 
@@ -470,7 +568,13 @@ impl<'a> Lands<'a> {
         false
     }
 
-    /// Faute de mieux, quand aucune planète ne tient : le climat le plus proche, sans exigence.
+    /// Le lieu qui a le moins de places : on le relâche quand dix places ne vont pas ensemble.
+    pub fn rarest(&self, ground: &Terrain, banned: &[(usize, usize)]) -> usize {
+        let count = |&rank: &usize| self.places(rank, ground, banned).len();
+        (0..10).min_by_key(count).unwrap_or(LAKE_RANK)
+    }
+
+    /// Dernier recours, quand même la carte de secours échoue : le climat le plus proche.
     pub fn choose_anyway(&self) -> Births {
         let mut chosen: Vec<(usize, usize)> = Vec::new();
         for (rank, rule) in RULES.iter().enumerate() {
@@ -497,22 +601,27 @@ impl<'a> Lands<'a> {
         (0..10)
             .filter(|&rank| {
                 let (rule, cell) = (&RULES[rank], births.cells[rank]);
-                let needs = rule.needs.iter();
                 // La glace du climat et celle de la carte diffèrent au bord.
                 let ice = |far| {
                     let found = |(near, _)| biome[near] == Biome::Ice && self.world.land[near];
                     disc(cell, far).any(found)
                 };
-                let melts = rule.needs.iter().all(|need| match need {
-                    Need::IceWithin(far) => ice(*far),
+                let melts = self.needs(rank).all(|need| match need {
+                    Need::IceWithin(far) => ice(far),
                     _ => true,
                 });
                 !melts
-                    || !rule.biomes.contains(&biome[cell])
-                    || !needs.clone().all(|&n| self.holds(n, Some(ground), cell))
+                    || self.loose[rank] & BIOMES == 0 && !rule.biomes.contains(&biome[cell])
+                    || !self.needs(rank).all(|n| self.holds(n, Some(ground), cell))
             })
             .collect()
     }
+}
+
+/// Une place du lieu a-t-elle déjà été essayée par là ?
+fn tried(banned: &[(usize, usize)], rank: usize, cell: usize) -> bool {
+    let same = |&(other, at): &(usize, usize)| other == rank && gap(cell, at) < SPACED;
+    banned.iter().any(same)
 }
 
 /// Un tronçon droit devient un arc, bombé à l'opposé d'une case : un fossé n'a pas de rives droites.
