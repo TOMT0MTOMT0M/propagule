@@ -283,6 +283,17 @@ impl CreatureBody {
         out
     }
 
+    /// La même recette à une autre taille : toutes les longueurs et tous les rayons à `permille`
+    /// pour mille (250 à 4000), la masse et les capacités en découlent. Vide si la recette est
+    /// invalide ou si le corps n'est pas possible à cette taille. Pour le monde ouvert de debug.
+    #[func]
+    fn resized(recipe: PackedByteArray, permille: i64) -> PackedByteArray {
+        let size = permille.clamp(250, 4_000) as u32;
+        let made = (decode(recipe.as_slice()).ok())
+            .and_then(|r| samples::rebuilt(&r, &samples::Build::uniform(size)).ok());
+        packed(made)
+    }
+
     /// Faux si la recette est invalide ; l'ancien corps est alors gardé.
     #[func]
     fn load(&mut self, recipe: PackedByteArray) -> bool {

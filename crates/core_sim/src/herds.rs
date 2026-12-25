@@ -12,7 +12,7 @@ mod mind;
 mod sow;
 mod way;
 
-pub use sow::{squares_around, Group, Sowing, HERDS_VERSION, SIDE_MM};
+pub use sow::{squares_around, Group, Sowing, HERDS_VERSION, MOST, SIDE_MM};
 
 use crate::fauna::{gap_at, may_press, Diet, Fauna, Temperament};
 use crate::planet::WIDTH_MM;
@@ -242,6 +242,14 @@ impl Herds {
     /// Pose ce que [`Sowing::sow`] a rendu pour ce carré.
     pub fn lay(&mut self, square: u32, group: Option<Group>) {
         self.laid.insert(square, group);
+    }
+
+    /// Debug : pose ce groupe à la place de ce que son carré portait, et le laisse s'éveiller en vue.
+    pub fn summon(&mut self, group: Group) {
+        self.awake.remove(&group.id);
+        self.left.remove(&group.id);
+        self.laid.insert(group.id, Some(group));
+        self.arrive();
     }
 
     /// Les espèces dont il faut bâtir le corps, la plus proche d'abord. Tant qu'il manque, l'espèce

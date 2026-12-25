@@ -6,7 +6,8 @@ extends Node3D
 ## Arguments après `--` : `--seed=1`, `--at=<x>,<y>` (place, en mètres dans le monde),
 ## `--ribbon=run|shots|check|walk|lake|trunk` (pilotes de preuve : `ribbon_pilot.gd`,
 ## `ribbon_walk.gd`, `ribbon_lake.gd`, `ribbon_trunk.gd`),
-## `--quality=0..3`, `--no-woods` (sans arbres, pour comparer), `--no-herds` (sans bêtes).
+## `--quality=0..3`, `--no-woods` (sans arbres, pour comparer), `--no-herds` (sans bêtes),
+## `--debug` (menu F1, `docs/systemes/debug-monde-ouvert.md` ; sa sauvegarde est à part).
 ##
 ## Au sol, la règle de pente et d'élan mène le corps (`docs/systemes/pentes.md`) : `_tread`.
 
@@ -76,6 +77,9 @@ var _seed := 1
 var _site := HOME
 var _since_save := 0.0
 var _time := 0.0
+## Le menu de debug ; nul sans `--debug`, et rien n'en est alors chargé.
+var _debug: CanvasLayer
+var _save := SAVE
 
 
 func _ready() -> void:
@@ -92,11 +96,13 @@ func _ready() -> void:
 		)
 		_pilot = kind.new(self, options["ribbon"])
 		add_child(_pilot)
+	if options.has("debug"):
+		_save = load("res://world/debug/debug_menu.gd").SAVE
 	var saved := {}
-	if options.has("fresh"):
+	if options.has("fresh") and not options.has("debug"):
 		_set_aside()
 	elif _pilot == null:
-		saved = kept()
+		saved = kept(_save)
 	_seed = int(options.get("seed", saved.get("seed", 1)))
 	_site = str(options.get("site", saved.get("site", HOME)))
 	var look := Looks.walker(3 + FAMILY)
@@ -182,6 +188,9 @@ func _wake(saved: Dictionary) -> void:
 	_herds.open(land, player, _seed, _site, CreatureBody.sample(3 + FAMILY))
 	is_open = true
 	print("OPEN WORLD: open, top speed %.1f m/s" % player.motor.top_speed)
+	if options.has("debug") and _pilot == null:
+		_debug = load("res://world/debug/debug_menu.gd").new(self)
+		add_child(_debug)
 
 
 ## Pose tout le sol autour d'une place du repère de Godot, sans compter le temps.
@@ -243,6 +252,28 @@ func travel(at: Vector2, heading: float) -> void:
 	_camera.snap()
 	_camera.face(heading)
 	is_open = true
+
+
+## Debug : met à la place du joueur un corps déjà bâti (`is_grown`).
+func swap_body(fresh: Creature) -> void:
+	var at := player.motor.position
+	var heading := player.motor.heading
+	var old := player
+	land.trail.remove_body(old)
+	remove_child(old)
+	old.queue_free()
+	player = fresh
+	add_child(player)
+	player.setup(at, heading)
+	player.rig._hiring = false
+	_tread()
+	var leg: float = player.body.capabilities()["leg_length"]
+	land.settle(leg, leg * 2.1)
+	_camera.fit(player)
+	_camera.snap()
+	land.trail.add_body(player)
+	player.rig.footfall.connect(_on_step)
+	_herds._hero = player
 
 
 func _exit_tree() -> void:
@@ -396,10 +427,17 @@ func _drive(delta: float) -> void:
 	player.wish_speed = pace * push.length()
 	# Lâché, le corps court sur son élan ; se tapir le freine.
 	player.brake = Input.is_action_pressed("creature_crouch")
+	if _debug != null:
+		# Vol et plongée, pour les corps incarnés par le menu de debug.
+		var held := Input.is_action_pressed("creature_jump")
+		var wet := player.motor.swimming or player.motor.under
+		var airborne := player.motor.flying or player.motor.air == Creature.Motor.Air.FLIGHT
+		player.flap = held and player.motor.flight != "None"
+		player.climb = float(held) - float(player.brake and (wet or airborne))
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not is_open or _pilot != null:
+	if not is_open or _pilot != null or (_debug != null and _debug.is_menu_open()):
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_camera.look_mouse(event.relative)
@@ -421,10 +459,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## La vie gardée ; vide s'il n'y en a pas, ou si elle vient d'une version qu'on ne lit plus.
-static func kept() -> Dictionary:
-	if not FileAccess.file_exists(SAVE):
+static func kept(path := SAVE) -> Dictionary:
+	if not FileAccess.file_exists(path):
 		return {}
-	var found: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+	var found: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not found is Dictionary or int(found.get("version", 0)) != SAVE_VERSION:
 		return {}
 	return found
@@ -451,8 +489,8 @@ func _write() -> void:
 		"heading": player.motor.heading,
 	}
 	# Ouvrir vide le fichier : seulement une fois tout lu.
-	var file := FileAccess.open(SAVE, FileAccess.WRITE)
+	var file := FileAccess.open(_save, FileAccess.WRITE)
 	if file == null:
-		push_error("OPEN WORLD: cannot write " + SAVE)
+		push_error("OPEN WORLD: cannot write " + _save)
 		return
 	file.store_string(JSON.stringify(kept))
