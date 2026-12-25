@@ -78,7 +78,7 @@ Le corps du joueur et ses quatre familles de départ ne sont pas concernés : c'
 
 ### Pour reprendre (25/12)
 
-**Priorité depuis le retour de Tom du 25/12 : [spec 023](../specs/023-corps-credibles-et-catalogue.md)** (créatures trop irréelles, pas assez diverses ; bien plus de pièces, communes à la faune et à l'éditeur). Tom autorise trois éclaireurs. En cours : fiches `anatomie-mammiferes.md`, `anatomie-aquatique.md`, `catalogue-pieces.md` dans `out/essaim/dir-creatures/eclaireur/`, à verser dans `docs/references/`. Puis lot C1, la chair (`anatomy.rs`). Le `juge` du point 5 passe après C1.
+**Priorité depuis le retour de Tom du 25/12 : [spec 023](../specs/023-corps-credibles-et-catalogue.md)** (créatures trop irréelles, pas assez diverses ; bien plus de pièces, communes à la faune et à l'éditeur). Tom autorise trois éclaireurs. Fiches versées dans `docs/references/` (`anatomie-mammiferes`, `anatomie-aquatique`, `pieces-de-surface`). **En cours : lot C1, la chair**, contrat `out/essaim/dir-creatures/chair-1/CONTRAT.md`, agent dans `chair-1/tree` ; puis C1b dans `fauna.rs`, une fois l'étape 3 rendue. Le `juge` du point 5 passe après C1.
 Contrat des lots d'espèces, cibles chiffrées : `out/essaim/dir-creatures/especes-2/CONTRAT.md`. Ordre du producteur :
 
 1. **Taille et carrure selon le niveau : commité, pas branché dans le jeu.** Décision 125. Six suites `creature_mesh` et clippy verts, relancés sur l'état commité. Silhouettes : `especes-2/silhouettes-1-2312.png`, `silhouettes-1-7841.png` (tirées avant la dernière retouche des palettes et du niveau 0). Pas passé au `juge`.
