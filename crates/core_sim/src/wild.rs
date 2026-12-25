@@ -586,7 +586,16 @@ impl Wild {
         Some(self.den)
     }
 
-    /// Avance l'heure sans jouer. Pour les captures et les preuves, jamais pour une partie.
+    /// Remet les besoins à plein et soigne tout. Pour le monde ouvert de debug, jamais pour une partie.
+    /// Rien une fois mort : voir [`Wild::retry`].
+    pub fn refill(&mut self) {
+        if !self.dead() {
+            self.vitals.refill();
+            (self.limp, self.brine) = (0, 0);
+        }
+    }
+
+    /// Avance l'heure sans jouer. Pour les captures, les preuves et le debug, jamais pour une partie.
     pub fn force_clock(&mut self, clock: u32) {
         self.clock = clock.min(DAWN - 1);
     }

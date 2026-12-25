@@ -951,3 +951,22 @@ fn broken_bytes_are_refused_and_wild_values_never_panic() {
     }
     assert!(read > 50, "{read}");
 }
+
+#[test]
+fn debug_refill_heals_everything_but_death() {
+    let (mut wild, s) = (Wild::new(config()), at(AWAY));
+    play(&mut wild, &s, 60 * TICK_HZ);
+    hit(&mut wild, &s, 2);
+    assert!(wild.vitals().wounded() && wild.limping());
+    wild.refill();
+    assert_eq!(wild.vitals().reserves(), [FULL; 3]);
+    assert!(!wild.vitals().wounded() && !wild.limping());
+    let mut frail = Wild::new(WildConfig {
+        mercy: false,
+        ..config()
+    });
+    kill(&mut frail, &s, 0);
+    assert!(frail.death().is_some());
+    frail.refill();
+    assert!(frail.death().is_some());
+}

@@ -43,13 +43,16 @@ Les espèces de la faune de la partie et les corps du jeu, avec masse, milieu et
 
 ## Onglet Monde
 
-- Heure du jour 0 à 24 h et vitesse (arrêtée, ×1, ×10, ×60 ; ×1 = une minute de jeu par seconde). **Éclairage seulement** : le monde ouvert n'a pas d'horloge, rien d'autre ne change (faune, survie). La formule du soleil est une approximation du debug, pas une règle du jeu. « Garder la lumière de départ » revient à l'éclairage normal.
+- Heure du jour, de 0 (le matin) à 3 (l'aube suivante) : 1 est le crépuscule, 2 la nuit. Le curseur règle la vraie horloge de la vie (`WildSim.force_hour`) : lumière, froid, sommeil et bêtes suivent.
+- Vitesse : arrêtée, ×1 (un jour en dix minutes, comme en jeu), ×10, ×60. Accélérer n'avance que l'heure : la faim et la soif gardent leur rythme.
 - Graine : charger une graine saisie ou au hasard (la scène se recharge, environ 30 s).
 - Lieux : revenir au lieu de naissance, retenir une place et y revenir, copier `--seed=… --at=x,y` pour signaler un défaut.
 
 ## Onglet Joueur
 
-- **Grisé « à brancher »** : invulnérable/sans besoins, et remise des besoins à plein. La survie n'est pas branchée dans le monde ouvert (les coups des bêtes ne coûtent rien).
+- « Invulnérable et sans besoins » : faim, soif et chaleur restent pleines ; ni coup, ni chute, ni maladie. Se perd au rechargement.
+- « Remettre les besoins à plein » : soigne tout, une fois. Sans effet sur un mort : E pour se relever.
+- Changer de corps garde la même vie ; allures, chute supportée et bouche sont celles du nouveau corps.
 - Vitesse ×1 à ×10 : du chemin ajouté après le pas du corps ; elle ne change pas les règles de déplacement (animation inchangée, les obstacles peuvent être traversés à forte vitesse).
 - Vol libre (case ou F3).
 
@@ -70,4 +73,4 @@ La liste des raccourcis.
 
 La DLL n'est pas suivie par git : après fusion, refaire `cargo build --release -p godot_bridge` et copier la DLL dans `godot/addons/propagule/bin/` (ou faire la ronde qui fige la version jouable).
 
-Preuve automatique : `-- --world=open --debug --debug-shots=<dossier>` (ajouter `--debug-flight` pour l'essai de vol, `--debug-seed` pour le changement de graine).
+Preuve automatique : `-- --world=open --debug --debug-shots=<dossier>` (ajouter `--debug-keys` pour les vraies touches et la souris, `DEBUG KEYS: PASS` ; `--debug-flight` pour l'essai de vol, `--debug-seed` pour le changement de graine).

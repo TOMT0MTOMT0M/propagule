@@ -13,13 +13,36 @@ const CELL := 48.0
 const TURN := 64512.0
 const DEPTH := 32256.0
 const BIOMES: Array[String] = [
-	"glace", "toundra", "taïga", "forêt tempérée", "forêt humide", "prairie", "maquis", "savane",
-	"désert", "marais", "littoral", "volcan",
+	"glace",
+	"toundra",
+	"taïga",
+	"forêt tempérée",
+	"forêt humide",
+	"prairie",
+	"maquis",
+	"savane",
+	"désert",
+	"marais",
+	"littoral",
+	"volcan",
 ]
 ## Dans l'ordre de `soil.gd`.
 const SOILS: Array[String] = [
-	"sous l'eau", "sable sec", "sable mouillé", "boue", "galets", "gravier", "roche", "mousse",
-	"litière", "terre nue", "herbe", "terre craquelée", "cendre", "neige", "glace (sol)",
+	"sous l'eau",
+	"sable sec",
+	"sable mouillé",
+	"boue",
+	"galets",
+	"gravier",
+	"roche",
+	"mousse",
+	"litière",
+	"terre nue",
+	"herbe",
+	"terre craquelée",
+	"cendre",
+	"neige",
+	"glace (sol)",
 	"laisse de mer",
 ]
 ## Ces sols ont un numéro mais le monde ne les dessine pas encore (`soil.gd`).
@@ -203,9 +226,15 @@ func latlon(at: Vector2) -> String:
 	if not _ready_map:
 		return ""
 	var spot: Vector2 = _map.call("lonlat", roundi(at.x * 1000.0), roundi(at.y * 1000.0))
-	return "%.3f° %s  %.3f° %s" % [
-		absf(spot.y), "N" if spot.y >= 0.0 else "S", absf(spot.x), "E" if spot.x >= 0.0 else "O",
-	]
+	return (
+		"%.3f° %s  %.3f° %s"
+		% [
+			absf(spot.y),
+			"N" if spot.y >= 0.0 else "S",
+			absf(spot.x),
+			"E" if spot.x >= 0.0 else "O",
+		]
+	)
 
 
 ## Place du joueur sur la carte (m), dans un tour.
@@ -281,16 +310,22 @@ func _draw_marks() -> void:
 		_marks.draw_circle(spot, 6.0, Color(1.0, 0.85, 0.2))
 		_marks.draw_circle(spot, 6.0, Color.BLACK, false, 1.5)
 		var text := "%d. %s" % [k + 1, _sites[k]["name"]]
-		_marks.draw_string_outline(font, spot + Vector2(9, 5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color.BLACK)
+		_marks.draw_string_outline(
+			font, spot + Vector2(9, 5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color.BLACK
+		)
 		_marks.draw_string(font, spot + Vector2(9, 5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
 	var me := _on_screen(_me())
 	var heading: float = _menu.world.player.motor.heading
 	var ahead := Vector2(sin(heading), cos(heading))
 	var side := ahead.orthogonal()
-	var arrow := PackedVector2Array([me + ahead * 14.0, me - ahead * 8.0 + side * 8.0, me - ahead * 8.0 - side * 8.0])
+	var arrow := PackedVector2Array(
+		[me + ahead * 14.0, me - ahead * 8.0 + side * 8.0, me - ahead * 8.0 - side * 8.0]
+	)
 	_marks.draw_colored_polygon(arrow, Color(1.0, 0.2, 0.15))
 	_marks.draw_polyline(arrow + PackedVector2Array([arrow[0]]), Color.WHITE, 1.5)
-	_marks.draw_string_outline(font, me + Vector2(12, -10), "moi", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color.BLACK)
+	_marks.draw_string_outline(
+		font, me + Vector2(12, -10), "moi", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color.BLACK
+	)
 	_marks.draw_string(font, me + Vector2(12, -10), "moi", HORIZONTAL_ALIGNMENT_LEFT, -1, 15)
 
 
@@ -304,9 +339,17 @@ func _told(point: Vector2) -> String:
 	gap.x = wrapf(gap.x, -TURN * 0.5, TURN * 0.5)
 	if gap.length() < 400.0 and _menu.world.is_open:
 		soil = SOILS[_menu.world.land.ground.soil.kind_at(_menu.world.player.motor.position + gap)]
-	return "x %.0f  y %.0f   %s   biome : %s   sol : %s   altitude : %.1f m" % [
-		at.x, at.y, latlon(at), biome_at(at), soil, high,
-	]
+	return (
+		"x %.0f  y %.0f   %s   biome : %s   sol : %s   altitude : %.1f m"
+		% [
+			at.x,
+			at.y,
+			latlon(at),
+			biome_at(at),
+			soil,
+			high,
+		]
+	)
 
 
 # --- Chercher ----------------------------------------------------------------------------------
@@ -333,7 +376,11 @@ func go_to_soil(kind: int) -> void:
 		_menu.say("Attendre la fin du chargement.")
 		return
 	if kind == Soil.NONE:
-		var wet := _cells(func(cell: int) -> bool: return _ground[cell * 4] == 2 or _ground[cell * 4] == 1, 1, false)
+		var wet := _cells(
+			func(cell: int) -> bool: return _ground[cell * 4] == 2 or _ground[cell * 4] == 1,
+			1,
+			false
+		)
 		if wet.is_empty():
 			_menu.say("Aucune eau sur cette planète.")
 			return
@@ -344,11 +391,19 @@ func go_to_soil(kind: int) -> void:
 		return
 	var places := _cells(func(cell: int) -> bool: return _likely(cell, kind), TRIES, false)
 	for k in places.size():
-		if not await _menu.go(_middle(places[k]), "lieu probable %d de %d pour « %s »" % [k + 1, places.size(), SOILS[kind]]):
+		if not await _menu.go(
+			_middle(places[k]),
+			"lieu probable %d de %d pour « %s »" % [k + 1, places.size(), SOILS[kind]]
+		):
 			return
 		if await _walk_to(kind):
 			return
-	_menu.say("Rien trouvé : « %s », après %d lieux probables (rayon %d m)." % [SOILS[kind], places.size(), NEAR])
+	_menu.say(
+		(
+			"Rien trouvé : « %s », après %d lieux probables (rayon %d m)."
+			% [SOILS[kind], places.size(), NEAR]
+		)
+	)
 
 
 ## Le point le plus proche de ce sol dans le rayon chargé ; y va s'il existe.
@@ -424,7 +479,9 @@ func _cells(fits: Callable, most: int, deep: bool) -> Array[int]:
 			if edge.is_empty():
 				edge.append(cell)
 			continue
-		if found.all(func(other: int) -> bool: return _middle(other).distance_to(_middle(cell)) > APART):
+		if found.all(
+			func(other: int) -> bool: return _middle(other).distance_to(_middle(cell)) > APART
+		):
 			found.append(cell)
 			if found.size() >= most:
 				break
@@ -435,6 +492,10 @@ func _surrounded(cell: int, fits: Callable) -> bool:
 	for dy: int in [-1, 0, 1]:
 		for dx: int in [-1, 0, 1]:
 			var row := cell / CELLS.x + dy
-			if row < 0 or row >= CELLS.y or not fits.call(row * CELLS.x + posmod(cell % CELLS.x + dx, CELLS.x)):
+			if (
+				row < 0
+				or row >= CELLS.y
+				or not fits.call(row * CELLS.x + posmod(cell % CELLS.x + dx, CELLS.x))
+			):
 				return false
 	return true

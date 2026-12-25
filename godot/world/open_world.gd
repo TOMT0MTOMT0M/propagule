@@ -265,6 +265,7 @@ func travel(at: Vector2, heading: float) -> void:
 	player.rig._hiring = false
 	_camera.snap()
 	_camera.face(heading)
+	_life.settle()
 	is_open = true
 
 
@@ -288,6 +289,7 @@ func swap_body(fresh: Creature) -> void:
 	land.trail.add_body(player)
 	player.rig.footfall.connect(_on_step)
 	_herds._hero = player
+	_life.wear(player)
 
 
 func _exit_tree() -> void:

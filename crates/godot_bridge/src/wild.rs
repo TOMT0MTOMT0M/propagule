@@ -65,6 +65,10 @@ struct WildSim {
     backlog: f64,
     /// Chute vue entre deux pas de la règle : elle compte une fois, au pas suivant.
     fall: i32,
+    /// Debug : ni besoins ni coups.
+    untouchable: bool,
+    /// Debug : part de pas que `hasten` n'a pas encore rendue.
+    ahead: f64,
 }
 
 #[godot_api]
@@ -239,6 +243,10 @@ impl WildSim {
                 break;
             }
             self.backlog -= 1.0;
+            if self.untouchable {
+                life.wild.refill();
+                s.fall = 0;
+            }
             life.wild.step(&s);
             (s.fall, self.fall) = (0, 0);
             // Une bouchée a pu vider la plante.
@@ -257,6 +265,9 @@ impl WildSim {
     /// Une bête vient de toucher le joueur : son espèce et son écart (`HerdSim.body`, `gap`).
     #[func]
     fn strike(&mut self, species: i64, gap: i64) {
+        if self.untouchable {
+            return;
+        }
         if let (Some(life), Ok(species)) = (&mut self.life, u32::try_from(species)) {
             let gap = gap.clamp(-2, 2) as i32;
             life.wild.strike(Blow { species, gap });
@@ -392,6 +403,32 @@ impl WildSim {
     #[func]
     fn retry(&mut self) -> bool {
         (self.life.as_mut()).is_some_and(|life| life.wild.retry().is_some())
+    }
+
+    /// Debug : les besoins à plein et le corps soigné. Rien une fois mort.
+    #[func]
+    fn refill(&mut self) {
+        if let Some(life) = &mut self.life {
+            life.wild.refill();
+        }
+    }
+
+    /// Debug : plus aucun besoin ne baisse, aucun coup ni aucune chute ne compte, jusqu'au prochain
+    /// appel.
+    #[func]
+    fn set_untouchable(&mut self, on: bool) {
+        self.untouchable = on;
+    }
+
+    /// Debug : avance l'heure de tant de secondes de jeu. L'aube vient au pas suivant.
+    #[func]
+    fn hasten(&mut self, seconds: f64) {
+        if let Some(life) = &mut self.life {
+            self.ahead += seconds.clamp(0.0, 600.0) * f64::from(TICK_HZ);
+            let more = self.ahead as u32;
+            self.ahead -= f64::from(more);
+            life.wild.force_clock(life.wild.clock() + more);
+        }
     }
 
     #[func]

@@ -28,6 +28,8 @@ Lancer : `godot --path godot -- --world=open --seed=1`. Code : `godot/world/open
 - **Mort** : voile, cause, puis l'action pour se relever au gîte. Une bête est dite par ses pattes et son poids : les espèces n'ont pas de nom.
 - **Coups** : signal `struck` de `open_herds.gd`, s'il existe.
 - **Sauvegarde** : clé `life` (base64) de `partie-monde.sav`. Une sauvegarde sans elle se lit encore ; une vie illisible est copiée dans `partie-monde.sav.abimee` avant d'en commencer une neuve.
+- **Reposé ailleurs** (retour au gîte, carte du debug) : pendant 1,5 s, le contact avec le sol n'est pas une chute.
+- **Debug** : [debug-monde-ouvert.md](debug-monde-ouvert.md), par `WildSim.refill`, `set_untouchable`, `hasten` et `force_hour`.
 - **Preuve** : `--life=<dossier>` joue seul manger, boire, la nuit, la sauvegarde, la mort et la reprise, dépose des images et écrit `LIFE: PASS`.
 
 Manque en jeu : les parois du gîte n'arrêtent pas le corps, creuser une racine n'a pas de geste, boiterie sans animation propre, ciel de nuit, météo (toujours clair), menu de pause.

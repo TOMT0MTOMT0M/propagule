@@ -6,9 +6,11 @@ const Creature := preload("res://locomotion/creature.gd")
 const OpenHerds := preload("res://world/open_herds.gd")
 const Soil := preload("res://world/soil.gd")
 
-## Minutes de jeu par seconde réelle.
+## Vitesse de l'horloge du jour (`WildSim`).
 const PACES: Array[float] = [0.0, 1.0, 10.0, 60.0]
 const PACE_NAMES: Array[String] = ["arrêtée", "×1", "×10", "×60"]
+const NATURAL := 1
+const PHASES: Array[String] = ["jour", "crépuscule", "nuit"]
 const QUALITIES := {1: "1 - moyen", 2: "2 - élevé", 3: "3 - ultra"}
 const HELP := """F1  ouvrir ou fermer ce menu (la souris est libérée, le jeu continue)
 Échap  fermer le menu
@@ -22,18 +24,16 @@ Molette  éloigner ou rapprocher la caméra
 Espace  sauter ; maintenu en l'air : battre des ailes ; dans l'eau : monter
 Ctrl  se tapir ; en l'air : piquer ; dans l'eau : plonger"""
 
-## Vrai quand l'éclairage suit l'heure du debug et non la lumière de départ.
-var lit := false
-var hour := 10.0
-var pace := 0
+var pace := NATURAL
 var speed := 1.0
 
 var _menu: CanvasLayer
 var _world: Node3D
 var _hour_slider := HSlider.new()
 var _pace_list := OptionButton.new()
-var _start_light := CheckBox.new()
-var _pace_before := 0
+var _pace_before := NATURAL
+## L'heure tenue quand l'horloge est arrêtée.
+var _held_hour := 0.0
 var _fly := false
 var _fly_box := CheckBox.new()
 ## Place de l'œil en vol libre : x et z dans le monde, y en hauteur (m).
@@ -92,34 +92,20 @@ func _check(into: Control, text: String, on: bool, what: Callable) -> CheckBox:
 	return box
 
 
-func _missing(into: Control, text: String) -> void:
-	var box := _check(into, text + "  (à brancher)", false, func(_on: bool) -> void: pass)
-	box.disabled = true
-
-
 # --- Monde -------------------------------------------------------------------------------------
 
 
 func _build_world(page: VBoxContainer) -> void:
-	_label(page, "Heure du jour (éclairage seulement : le monde ouvert n'a pas encore d'horloge)")
-	_start_light = _check(page, "Garder la lumière de départ", true, func(on: bool) -> void:
-		lit = not on
-		if on:
-			pace = 0
-			_pace_list.select(0)
-	)
+	_label(page, "Heure du jour : 0 le matin, 1 le crépuscule, 2 la nuit, 3 l'aube suivante")
 	_hour_slider.min_value = 0.0
-	_hour_slider.max_value = 24.0
-	_hour_slider.step = 0.25
-	_hour_slider.value = hour
-	_hour_slider.value_changed.connect(func(value: float) -> void:
-		hour = value
-		_use_clock()
-	)
+	_hour_slider.max_value = 2.95
+	_hour_slider.step = 0.05
+	_hour_slider.value_changed.connect(_set_hour)
 	page.add_child(_hour_slider)
-	_label(page, "Vitesse du temps (×1 : une minute de jeu par seconde)")
+	_label(page, "Vitesse du temps (×1 : un jour en dix minutes, comme en jeu)")
 	for name_pace in PACE_NAMES:
 		_pace_list.add_item(name_pace)
+	_pace_list.select(NATURAL)
 	_pace_list.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_pace_list.item_selected.connect(func(row: int) -> void: set_pace(row))
 	page.add_child(_pace_list)
@@ -133,25 +119,39 @@ func _build_world(page: VBoxContainer) -> void:
 	_button(row, "Charger cette graine", func() -> void: _new_planet(int(_seed_box.value)))
 	_button(row, "Graine au hasard", func() -> void: _new_planet(randi_range(1, 999999)))
 	_label(page, "Lieux")
-	_button(page, "Revenir au lieu de naissance", func() -> void:
-		var home: Vector2i = _world.land.ground.source.call("home_mm", _world._site)
-		_go(Vector2(home) / 1000.0, "lieu de naissance")
+	_button(
+		page,
+		"Revenir au lieu de naissance",
+		func() -> void:
+			var home: Vector2i = _world.land.ground.source.call("home_mm", _world._site)
+			_go(Vector2(home) / 1000.0, "lieu de naissance")
 	)
-	_button(page, "Retenir cette place", func() -> void:
-		_mark = Vector2(_world.place_mm()) / 1000.0
-		_menu.say("Place retenue : %.0f, %.0f." % [_mark.x, _mark.y])
+	_button(
+		page,
+		"Retenir cette place",
+		func() -> void:
+			_mark = Vector2(_world.place_mm()) / 1000.0
+			_menu.say("Place retenue : %.0f, %.0f." % [_mark.x, _mark.y])
 	)
-	_button(page, "Revenir à la place retenue", func() -> void:
-		if _mark.is_finite():
-			_go(_mark, "place retenue")
-		else:
-			_menu.say("Aucune place retenue.")
+	_button(
+		page,
+		"Revenir à la place retenue",
+		func() -> void:
+			if _mark.is_finite():
+				_go(_mark, "place retenue")
+			else:
+				_menu.say("Aucune place retenue.")
 	)
-	_button(page, "Copier la position (graine et --at)", func() -> void:
-		var here: Vector2i = _world.place_mm()
-		var told := "--seed=%d --at=%.1f,%.1f" % [_world._seed, here.x / 1000.0, here.y / 1000.0]
-		DisplayServer.clipboard_set(told)
-		_menu.say("Copié : " + told)
+	_button(
+		page,
+		"Copier la position (graine et --at)",
+		func() -> void:
+			var here: Vector2i = _world.place_mm()
+			var told := (
+				"--seed=%d --at=%.1f,%.1f" % [_world._seed, here.x / 1000.0, here.y / 1000.0]
+			)
+			DisplayServer.clipboard_set(told)
+			_menu.say("Copié : " + told)
 	)
 
 
@@ -160,22 +160,30 @@ func _go(at: Vector2, what: String) -> void:
 	_menu.go(at, what)
 
 
-func _use_clock() -> void:
-	lit = true
-	_start_light.set_pressed_no_signal(false)
+## La vie de la partie ; nulle si le pont ne l'a pas (`open_life.gd`).
+func _life() -> RefCounted:
+	return _world._life._sim
+
+
+func _set_hour(value: float) -> void:
+	_held_hour = value
+	if _life() != null:
+		_life().call("force_hour", value)
 
 
 func set_pace(row: int) -> void:
 	pace = row
+	_held_hour = _world._life.hour()
 	_pace_list.select(row)
-	if row > 0:
-		_use_clock()
 
 
 func hour_text() -> String:
-	if not lit:
-		return "lumière de départ"
-	return "%02d h %02d (%s)" % [int(hour), int(fposmod(hour, 1.0) * 60.0), PACE_NAMES[pace]]
+	if _life() == null:
+		return "pas d'horloge (WildSim manque)"
+	var hour: float = _world._life.hour()
+	var part := roundi(fposmod(hour, 1.0) * 100.0)
+	var told := [_life().call("day"), PHASES[clampi(int(hour), 0, 2)], part, PACE_NAMES[pace]]
+	return "jour %d, %s à %d %% (%s)" % told
 
 
 func _new_planet(world_seed: int) -> void:
@@ -191,20 +199,38 @@ func _new_planet(world_seed: int) -> void:
 
 
 func _build_player(page: VBoxContainer) -> void:
-	_label(page, "La survie n'est pas branchée dans le monde ouvert : aucun coup ne coûte rien.")
-	_missing(page, "Invulnérable et sans besoins")
-	_missing(page, "Remettre les besoins à plein")
+	var spare := _check(
+		page,
+		"Invulnérable et sans besoins",
+		false,
+		func(on: bool) -> void:
+			_life().call("set_untouchable", on)
+			_menu.say("Invulnérable, sans besoins." if on else "De nouveau mortelle.")
+	)
+	spare.disabled = _life() == null
+	_button(page, "Remettre les besoins à plein", refill).disabled = _life() == null
 	var label := _label(page, "Vitesse au sol, en vol et à la nage : ×1")
 	var slider := HSlider.new()
 	slider.min_value = 1.0
 	slider.max_value = 10.0
 	slider.step = 0.5
-	slider.value_changed.connect(func(value: float) -> void:
-		speed = value
-		label.text = "Vitesse au sol, en vol et à la nage : ×%s" % str(value)
+	slider.value_changed.connect(
+		func(value: float) -> void:
+			speed = value
+			label.text = "Vitesse au sol, en vol et à la nage : ×%s" % str(value)
 	)
 	page.add_child(slider)
-	_fly_box = _check(page, "Vol libre sans collision (F3)", false, func(on: bool) -> void: set_fly(on))
+	_fly_box = _check(
+		page, "Vol libre sans collision (F3)", false, func(on: bool) -> void: set_fly(on)
+	)
+
+
+func refill() -> void:
+	if _world._life.now.get("over", false):
+		_menu.say("Morte : ferme le menu et tiens E pour te relever.")
+		return
+	_life().call("refill")
+	_menu.say("Besoins à plein, plaies fermées.")
 
 
 ## Après le pas du corps : le chemin en plus.
@@ -244,7 +270,10 @@ func set_fly(on: bool) -> void:
 func fly(delta: float) -> void:
 	var view := Basis.from_euler(Vector3(_turn.y, _turn.x, 0.0))
 	var stick := Input.get_vector("swim_left", "swim_right", "swim_up", "swim_down")
-	var rise := float(Input.is_action_pressed("creature_jump")) - float(Input.is_action_pressed("creature_crouch"))
+	var rise := (
+		float(Input.is_action_pressed("creature_jump"))
+		- float(Input.is_action_pressed("creature_crouch"))
+	)
 	var pace_fly := (120.0 if Input.is_action_pressed("creature_run") else 25.0) * speed
 	var move := (view.x * stick.x + view.z * stick.y + Vector3.UP * rise) * pace_fly
 	if not _menu.is_menu_open():
@@ -285,14 +314,16 @@ func _build_fauna(page: VBoxContainer) -> void:
 	_count.value = 3
 	row.add_child(_count)
 	_button(row, "Faire apparaître", summon)
-	_check(page, "Retirer toutes les bêtes (décocher : elles reviennent)", false, func(on: bool) -> void:
-		_herds().off = on
-		if on:
-			_herds().clear()
+	_check(
+		page,
+		"Retirer toutes les bêtes (décocher : elles reviennent)",
+		false,
+		func(on: bool) -> void:
+			_herds().off = on
+			if on:
+				_herds().clear()
 	)
-	_check(page, "Figer les bêtes", false, func(on: bool) -> void:
-		_herds().frozen = on
-	)
+	_check(page, "Figer les bêtes", false, func(on: bool) -> void: _herds().frozen = on)
 
 
 func summon() -> void:
@@ -308,7 +339,9 @@ func summon() -> void:
 	var mm: Vector2i = _herds()._to_world(local)
 	if _herds()._sim.call("summon", number, mm, int(_count.value)):
 		_herds().at_once = 40.0
-		_menu.say("Groupe de l'espèce %d posé devant ; il apparaît quand son corps est prêt." % number)
+		_menu.say(
+			"Groupe de l'espèce %d posé devant ; il apparaît quand son corps est prêt." % number
+		)
 	else:
 		_menu.say("Cette espèce n'a pas pu être posée.")
 
@@ -323,7 +356,13 @@ func _list_kinds() -> void:
 	for row: Dictionary in rows:
 		var number := int(row["number"])
 		if number >= 0 and _kind_list.get_item_index(number) < 0:
-			_kind_list.add_item("%s, %s, %s" % [row["name"], _menu.mass_text(row["able"].get("mass", 0.0)), row["habitat"]], number)
+			_kind_list.add_item(
+				(
+					"%s, %s, %s"
+					% [row["name"], _menu.mass_text(row["able"].get("mass", 0.0)), row["habitat"]]
+				),
+				number
+			)
 
 
 # --- Affichage ---------------------------------------------------------------------------------
@@ -332,16 +371,23 @@ func _list_kinds() -> void:
 func _build_view(page: VBoxContainer) -> void:
 	var land: Node3D = _world.land
 	_check(page, "Herbe", true, func(on: bool) -> void: land._cover.visible = on)
-	_check(page, "Arbres (leurs troncs arrêtent toujours le corps)", true, func(on: bool) -> void:
-		_show_trees(on)
+	_check(
+		page,
+		"Arbres (leurs troncs arrêtent toujours le corps)",
+		true,
+		func(on: bool) -> void: _show_trees(on)
 	)
-	var under := _check(page, "Sous-bois", true, func(on: bool) -> void:
-		land.woods.understory.visible = on
+	var under := _check(
+		page, "Sous-bois", true, func(on: bool) -> void: land.woods.understory.visible = on
 	)
 	under.disabled = land.woods == null or land.woods.understory == null
-	_check(page, "Eau (le corps y nage toujours)", true, func(on: bool) -> void:
-		_world._sea.visible = on
-		_world._lakes.visible = on
+	_check(
+		page,
+		"Eau (le corps y nage toujours)",
+		true,
+		func(on: bool) -> void:
+			_world._sea.visible = on
+			_world._lakes.visible = on
 	)
 	_check(page, "Empreintes", true, func(on: bool) -> void: land.trail.active = on)
 	_label(page, "Qualité")
@@ -372,9 +418,13 @@ func _show_trees(on: bool) -> void:
 func capture() -> void:
 	var folder := str(_world.options.get("captures", ""))
 	if folder.is_empty():
-		folder = ProjectSettings.globalize_path("res://").path_join("../out/captures").simplify_path()
+		folder = (
+			ProjectSettings.globalize_path("res://").path_join("../out/captures").simplify_path()
+		)
 	DirAccess.make_dir_recursive_absolute(folder)
-	var stamp := Time.get_datetime_string_from_system().replace(":", "").replace("-", "").replace("T", "-")
+	var stamp := Time.get_datetime_string_from_system().replace(":", "").replace("-", "").replace(
+		"T", "-"
+	)
 	var path := "%s/capture-%s.png" % [folder, stamp]
 	await RenderingServer.frame_post_draw
 	if get_viewport().get_texture().get_image().save_png(path) == OK:
@@ -387,7 +437,12 @@ func capture() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _fly and not _menu.is_menu_open() and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if (
+		_fly
+		and not _menu.is_menu_open()
+		and event is InputEventMouseMotion
+		and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	):
 		_turn.x -= event.relative.x * 0.0025
 		_turn.y = clampf(_turn.y - event.relative.y * 0.0025, -1.5, 1.5)
 	if not (event is InputEventKey and event.pressed and not event.echo):
@@ -413,10 +468,10 @@ func _process(delta: float) -> void:
 	_list_kinds()
 	if _trees_hidden:
 		_show_trees(false)
-	if not lit or not _world.is_open:
+	if _life() == null or not _world.is_open or _world._life.now.is_empty():
 		return
-	if pace > 0:
-		hour = fposmod(hour + PACES[pace] * delta / 60.0, 24.0)
-		_hour_slider.set_value_no_signal(hour)
-	var high := -40.0 * cos(hour / 24.0 * TAU)
-	_world._light.apply_at(high, fposmod(208.0 - (hour - 6.0) * 12.67, 360.0))
+	if pace == 0:
+		_life().call("force_hour", _held_hour)
+	elif pace > NATURAL:
+		_life().call("hasten", (PACES[pace] - 1.0) * delta)
+	_hour_slider.set_value_no_signal(_world._life.hour())

@@ -7,13 +7,27 @@ const Looks := preload("res://creature/scripts/skin_presets.gd")
 
 ## Corps du jeu : nom, et indice de `CreatureBody.sample` et de `Looks.walker`.
 const BODIES := [
-	["Quadrupède", 0], ["Bipède", 1], ["Six pattes", 2], ["Éventail", 3], ["Dalle (départ)", 4],
-	["Échasses", 5], ["Chapelet", 6],
+	["Quadrupède", 0],
+	["Bipède", 1],
+	["Six pattes", 2],
+	["Éventail", 3],
+	["Dalle (départ)", 4],
+	["Échasses", 5],
+	["Chapelet", 6],
 ]
 const HABITATS := {
-	"ice": "glace", "tundra": "toundra", "taiga": "taïga", "temperate_forest": "forêt tempérée",
-	"rainforest": "forêt humide", "grassland": "prairie", "maquis": "maquis", "savanna": "savane",
-	"desert": "désert", "marsh": "marais", "littoral": "littoral", "volcanic": "volcan",
+	"ice": "glace",
+	"tundra": "toundra",
+	"taiga": "taïga",
+	"temperate_forest": "forêt tempérée",
+	"rainforest": "forêt humide",
+	"grassland": "prairie",
+	"maquis": "maquis",
+	"savanna": "savane",
+	"desert": "désert",
+	"marsh": "marais",
+	"littoral": "littoral",
+	"volcanic": "volcan",
 	"amphibious": "bord de l'eau",
 }
 const FILTERS: Array[String] = ["toutes", "terrestres", "aquatiques", "volantes"]
@@ -56,22 +70,31 @@ func _ready() -> void:
 	var right := VBoxContainer.new()
 	right.custom_minimum_size.x = 380
 	add_child(right)
-	_button(right, "Incarner (ou double clic)", func() -> void:
-		var picked := _list.get_selected_items()
-		if not picked.is_empty():
-			wear(_rows[_shown[picked[0]]])
+	_button(
+		right,
+		"Incarner (ou double clic)",
+		func() -> void:
+			var picked := _list.get_selected_items()
+			if not picked.is_empty():
+				wear(_rows[_shown[picked[0]]])
 	)
-	_button(right, "Créature au hasard", func() -> void:
-		if not _shown.is_empty():
-			var row := randi() % _shown.size()
-			_list.select(row)
-			_list.ensure_current_is_visible()
-			wear(_rows[_shown[row]])
+	_button(
+		right,
+		"Créature au hasard",
+		func() -> void:
+			if not _shown.is_empty():
+				var row := randi() % _shown.size()
+				_list.select(row)
+				_list.ensure_current_is_visible()
+				wear(_rows[_shown[row]])
 	)
-	_button(right, "Reprendre ma créature de départ", func() -> void:
-		_size.set_value_no_signal(0.0)
-		_show_size()
-		wear(_rows[START])
+	_button(
+		right,
+		"Reprendre ma créature de départ",
+		func() -> void:
+			_size.set_value_no_signal(0.0)
+			_show_size()
+			wear(_rows[START])
 	)
 	right.add_child(_size_label)
 	# En puissances de deux : -2 donne ×0,25 et 2 donne ×4.
@@ -79,9 +102,10 @@ func _ready() -> void:
 	_size.max_value = 2.0
 	_size.step = 0.25
 	_size.value_changed.connect(func(_v: float) -> void: _show_size())
-	_size.drag_ended.connect(func(changed: bool) -> void:
-		if changed:
-			wear(_current)
+	_size.drag_ended.connect(
+		func(changed: bool) -> void:
+			if changed:
+				wear(_current)
 	)
 	right.add_child(_size)
 	_button(right, "Appliquer la taille", func() -> void: wear(_current))
@@ -91,7 +115,16 @@ func _ready() -> void:
 	_start_mass = _menu.world.player.motor.mass
 	for one: Array in BODIES:
 		var recipe := CreatureBody.sample(one[1])
-		_rows.append({"name": one[0], "number": -1, "sample": one[1], "recipe": recipe, "able": _able(recipe), "entry": {}})
+		_rows.append(
+			{
+				"name": one[0],
+				"number": -1,
+				"sample": one[1],
+				"recipe": recipe,
+				"able": _able(recipe),
+				"entry": {}
+			}
+		)
 	_current = _rows[START]
 	_fill()
 
@@ -128,11 +161,20 @@ func _process(_delta: float) -> void:
 	var entry: Dictionary = sim.call("body", _next_species)
 	if not entry.is_empty():
 		var habitat := str(entry["habitat"])
-		_rows.append({
-			"name": "Espèce %d" % _next_species, "number": _next_species, "sample": -1,
-			"recipe": entry["recipe"], "able": _able(entry["recipe"]), "entry": entry,
-			"habitat": HABITATS.get(habitat, habitat),
-		})
+		(
+			_rows
+			. append(
+				{
+					"name": "Espèce %d" % _next_species,
+					"number": _next_species,
+					"sample": -1,
+					"recipe": entry["recipe"],
+					"able": _able(entry["recipe"]),
+					"entry": entry,
+					"habitat": HABITATS.get(habitat, habitat),
+				}
+			)
+		)
 	_next_species += 1
 	_fill()
 	if _next_species >= int(sim.call("species_count")):
@@ -154,7 +196,10 @@ func _moves(row: Dictionary) -> String:
 func _fits(row: Dictionary) -> bool:
 	var able: Dictionary = row["able"]
 	var flies: bool = able.get("can_fly", false)
-	var wet: bool = row.get("habitat", "") == HABITATS["amphibious"] or float(able.get("swim", 0.0)) > float(able.get("walk", 0.0))
+	var wet: bool = (
+		row.get("habitat", "") == HABITATS["amphibious"]
+		or float(able.get("swim", 0.0)) > float(able.get("walk", 0.0))
+	)
 	match _filter.selected:
 		1:
 			return not flies and int(able.get("legs", 0)) > 0
@@ -177,7 +222,9 @@ func _partial(row: Dictionary) -> String:
 
 func _label(row: Dictionary) -> String:
 	var mass: float = row["able"].get("mass", 0.0)
-	var text := "%s   %s   %s" % [row["name"], _menu.mass_text(mass), row.get("habitat", "corps du jeu")]
+	var text := (
+		"%s   %s   %s" % [row["name"], _menu.mass_text(mass), row.get("habitat", "corps du jeu")]
+	)
 	text += "   " + _moves(row)
 	var partial := _partial(row)
 	return text if partial.is_empty() else text + "   [%s]" % partial
@@ -198,15 +245,23 @@ func _fill() -> void:
 
 func _tell(row: Dictionary) -> void:
 	var able: Dictionary = row["able"]
-	var lines := PackedStringArray([
-		"%s, %s" % [row["name"], _menu.mass_text(able.get("mass", 0.0))],
-		_moves(row),
-		"marche %.1f m/s, pointe %.1f m/s, saut %.1f m" % [able.get("walk", 0.0), able.get("sprint", 0.0), able.get("jump_height", 0.0)],
-		"nage %s %.1f m/s, plongée %.1f m/s" % [able.get("swim_mode", "?"), able.get("swim", 0.0), able.get("dive", 0.0)],
-		"vol : %s (limite : %s)" % [able.get("flight", "?"), able.get("flight_limit", "?")],
-		"(tailles à ×1)",
-		"En l'air : Espace bat des ailes, Ctrl pique. Dans l'eau : Espace monte, Ctrl plonge.",
-	])
+	var lines := PackedStringArray(
+		[
+			"%s, %s" % [row["name"], _menu.mass_text(able.get("mass", 0.0))],
+			_moves(row),
+			(
+				"marche %.1f m/s, pointe %.1f m/s, saut %.1f m"
+				% [able.get("walk", 0.0), able.get("sprint", 0.0), able.get("jump_height", 0.0)]
+			),
+			(
+				"nage %s %.1f m/s, plongée %.1f m/s"
+				% [able.get("swim_mode", "?"), able.get("swim", 0.0), able.get("dive", 0.0)]
+			),
+			"vol : %s (limite : %s)" % [able.get("flight", "?"), able.get("flight_limit", "?")],
+			"(tailles à ×1)",
+			"En l'air : Espace bat des ailes, Ctrl pique. Dans l'eau : Espace monte, Ctrl plonge.",
+		]
+	)
 	_detail.text = "\n".join(lines)
 
 
@@ -247,7 +302,12 @@ func wear(row: Dictionary) -> void:
 	if size != 1.0:
 		recipe = CreatureBody.resized(recipe, roundi(size * 1000.0))
 		if recipe.is_empty():
-			_menu.say("%s : corps impossible à la taille ×%.2f (bornes de la recette)." % [row["name"], size])
+			_menu.say(
+				(
+					"%s : corps impossible à la taille ×%.2f (bornes de la recette)."
+					% [row["name"], size]
+				)
+			)
 			return
 	_species = _rows.find(row)
 	_growing = Creature.new()
@@ -267,7 +327,16 @@ func wear(row: Dictionary) -> void:
 	_current_size = size
 	_tell(row)
 	var note := _partial(row)
-	_menu.say("Incarné : %s, %s%s." % [current_name(), _menu.mass_text(_menu.world.player.motor.mass), "" if note.is_empty() else " (%s)" % note])
+	_menu.say(
+		(
+			"Incarné : %s, %s%s."
+			% [
+				current_name(),
+				_menu.mass_text(_menu.world.player.motor.mass),
+				"" if note.is_empty() else " (%s)" % note
+			]
+		)
+	)
 
 
 func _exit_tree() -> void:

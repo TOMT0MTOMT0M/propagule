@@ -162,20 +162,31 @@ func overlay_text() -> String:
 	var y := place.y / 1000.0
 	var kind: int = ground.soil.kind_at(at)
 	var ahead := Vector2(1.0, 0.0)
-	var rise := Vector2(
-		ground.height(at.x + 0.75, at.y) - ground.height(at.x - 0.75, at.y),
-		ground.height(at.x, at.y + 0.75) - ground.height(at.x, at.y - 0.75)
-	) / 1.5
+	var rise := (
+		Vector2(
+			ground.height(at.x + 0.75, at.y) - ground.height(at.x - 0.75, at.y),
+			ground.height(at.x, at.y + 0.75) - ground.height(at.x, at.y - 0.75)
+		)
+		/ 1.5
+	)
 	ahead = rise
-	return "\n".join([
-		"x %.0f m   y %.0f m   %s" % [x, y, map.latlon(Vector2(x, y))],
-		"biome : %s" % map.biome_at(Vector2(x, y)),
-		"sol : %s" % DebugMap.SOILS[kind],
-		"pente : %d°   altitude : %.1f m" % [roundi(rad_to_deg(atan(ahead.length()))), ground.height(at.x, at.y)],
-		"heure : %s" % hour_text(),
-		"%d images/s" % Engine.get_frames_per_second(),
-		"%s   %s" % [creatures.current_name(), mass_text(player.motor.mass)],
-	])
+	return (
+		"\n"
+		. join(
+			[
+				"x %.0f m   y %.0f m   %s" % [x, y, map.latlon(Vector2(x, y))],
+				"biome : %s" % map.biome_at(Vector2(x, y)),
+				"sol : %s" % DebugMap.SOILS[kind],
+				(
+					"pente : %d°   altitude : %.1f m"
+					% [roundi(rad_to_deg(atan(ahead.length()))), ground.height(at.x, at.y)]
+				),
+				"heure : %s" % hour_text(),
+				"%d images/s" % Engine.get_frames_per_second(),
+				"%s   %s" % [creatures.current_name(), mass_text(player.motor.mass)],
+			]
+		)
+	)
 
 
 func hour_text() -> String:
@@ -183,7 +194,9 @@ func hour_text() -> String:
 
 
 static func mass_text(kg: float) -> String:
-	return "%.0f g" % (kg * 1000.0) if kg < 1.0 else ("%.1f kg" % kg if kg < 100.0 else "%.0f kg" % kg)
+	return (
+		"%.0f g" % (kg * 1000.0) if kg < 1.0 else ("%.1f kg" % kg if kg < 100.0 else "%.0f kg" % kg)
+	)
 
 
 func _dark() -> Theme:

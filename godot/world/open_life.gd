@@ -43,6 +43,8 @@ const LEAST := 2.0
 ## Allure tapie, en part de la marche ; attente avant de pouvoir se relever (s).
 const LOW_PACE := 0.6
 const FALLEN := 1.6
+## Un corps reposé ailleurs touche le sol : pendant ce temps, ce choc n'est pas une chute (s).
+const SETTLING := 1.5
 const CAUSES := [
 	"Une chasseuse t'a rattrapée.",
 	"La faim t'a emportée. Des plantes poussent partout où le sol est vivant.",
@@ -151,6 +153,7 @@ var _water := Vector2i.ZERO
 var _water_gap := INF
 var _dead_since := -1.0
 var _rising := false
+var _settled_at := SETTLING
 
 
 ## `home` : le lieu de naissance (mm) ; `kept` : la vie sauvée, en base64, ou vide.
@@ -164,22 +167,15 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 	var source: RefCounted = world.land.ground.source
 	var sim: RefCounted = ClassDB.instantiate("WildSim")
 	_site = sim.call("den_site", source, home)
-	var able: Dictionary = player.body.capabilities()
-	_place = {
-		"home": _site["at"],
-		"walk": able.get("walk", player.motor.walk_speed),
-		"cruise": able.get("cruise", player.motor.cruise_speed),
-		"safe_fall": able.get("safe_fall", 0.0),
-		"senses": able.get("senses", {}),
-	}
+	_place = _body_told()
 	var bytes := Marshalls.base64_to_raw(kept) if not kept.is_empty() else PackedByteArray()
 	var sound: bool = sim.call("open", source, _place, bytes)
 	if not sim.call("is_open"):
 		push_warning("OPEN LIFE: the life did not open, nothing to survive")
 		return
 	if not kept.is_empty() and (not sound or bytes.is_empty()):
-		var aside: String = world.SAVE + SPOILED
-		DirAccess.copy_absolute(world.SAVE, aside)
+		var aside: String = world._save + SPOILED
+		DirAccess.copy_absolute(world._save, aside)
 		push_warning("OPEN LIFE: unreadable life, kept in %s, a new one begins" % aside)
 	_sim = sim
 	land = Scene.new(world.land, world._lakes)
@@ -200,6 +196,39 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 	if options.has("life"):
 		add_child(Proof.new(self, options["life"]))
 	print("OPEN LIFE: open, day %d, den at %s" % [_sim.call("day"), _site["at"]])
+
+
+## Ce que la règle doit savoir du corps et de son gîte.
+func _body_told() -> Dictionary:
+	var able: Dictionary = player.body.capabilities()
+	return {
+		"home": _site["at"],
+		"walk": able.get("walk", player.motor.walk_speed),
+		"cruise": able.get("cruise", player.motor.cruise_speed),
+		"safe_fall": able.get("safe_fall", 0.0),
+		"senses": able.get("senses", {}),
+	}
+
+
+## Le corps vient d'être reposé ailleurs.
+func settle() -> void:
+	_settled_at = _time + SETTLING
+
+
+## Menu de debug : la même vie dans un autre corps, avec ses allures et sa bouche.
+func wear(fresh: Creature) -> void:
+	if _sim == null:
+		return
+	_table.stop()
+	player = fresh
+	_place = _body_told()
+	_sim.call("open", _world.land.ground.source, _place, _sim.call("save"))
+	_table = OpenTable.new(self)
+	settle()
+	# La règle relue ne connaît plus les plantes déjà dessinées.
+	for square: int in _squares:
+		_sim.call("plants", square)
+	_refresh_plants()
 
 
 ## L'heure de la règle, de 0 à 3 ; 0 sans partie.
@@ -296,7 +325,7 @@ func _senses() -> Dictionary:
 		"raining": air != null and air.rain > 0.25,
 		"cover": shade,
 		# L'eau amortit ; la terre, non.
-		"fall": fall if deep < 0.3 else 0.0,
+		"fall": fall if deep < 0.3 and _time >= _settled_at else 0.0,
 		"sun": (1.0 - clampf(cloud, 0.0, 1.0)) * (1.0 - _world._light.night),
 	}
 

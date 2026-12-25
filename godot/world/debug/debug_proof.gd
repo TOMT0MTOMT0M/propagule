@@ -1,6 +1,9 @@
 extends Node
 ## Preuve du menu de debug, avec `--debug-shots=<dossier>` : ouvre les onglets, se pose à plusieurs
 ## endroits, change de corps, écrit une image à chaque étape, puis quitte. Rend `DEBUG SHOTS: DONE`.
+## Avec `--debug-keys` : les touches et la souris, comme un joueur ; rend `DEBUG KEYS: PASS`.
+
+const Creature := preload("res://locomotion/creature.gd")
 
 var _menu: CanvasLayer
 var _out := ""
@@ -26,6 +29,9 @@ func _run() -> void:
 		print("DEBUG SHOTS: DONE, seed %d" % world._seed)
 		get_tree().quit()
 		return
+	if world.options.has("debug-keys"):
+		await _keys()
+		return
 	if world.options.has("debug-flight"):
 		await _flight()
 		return
@@ -50,7 +56,13 @@ func _run() -> void:
 		print("DEBUG SHOTS: soil wanted %d, under %d" % [kind, under])
 		await _shot("05-sol-%02d" % kind)
 	_menu.open_menu(1)
-	await _until(func() -> bool: return creatures._sim() == null or creatures._next_species >= int(creatures._sim().call("species_count")))
+	await _until(
+		func() -> bool:
+			return (
+				creatures._sim() == null
+				or creatures._next_species >= int(creatures._sim().call("species_count"))
+			)
+	)
 	await _shot("06-creature")
 	for filter in 4:
 		creatures._filter.selected = filter
@@ -65,7 +77,12 @@ func _run() -> void:
 	world.player.jump()
 	Input.action_press("creature_jump")
 	await _wait(4.0)
-	print("DEBUG SHOTS: flying %s, altitude %.1f" % [world.player.motor.flying, world.player.motor.altitude])
+	print(
+		(
+			"DEBUG SHOTS: flying %s, altitude %.1f"
+			% [world.player.motor.flying, world.player.motor.altitude]
+		)
+	)
 	await _shot("08-vol")
 	Input.action_release("creature_jump")
 	await _menu.go(map._me(), "retour au sol")
@@ -80,6 +97,142 @@ func _run() -> void:
 	await extra()
 	print("DEBUG SHOTS: DONE")
 	get_tree().quit()
+
+
+var _bad: Array[String] = []
+
+
+## Tout passe par `Input.parse_input_event` : le même chemin que le clavier et la souris.
+func _keys() -> void:
+	var world: Node3D = _menu.world
+	var map: Control = _menu.map
+	await _wait(2.0)
+	await _press(KEY_F1)
+	_check("F1 opens", _menu.is_menu_open())
+	await _press(KEY_F1)
+	_check("F1 closes", not _menu.is_menu_open())
+	await _press(KEY_F5)
+	_check("F5 opens the map", _menu.is_menu_open() and _menu._tabs.current_tab == 0)
+	await _until(func() -> bool: return map._ready_map)
+	map.focus(12.0)
+	await _wait(0.5)
+	# À terre : dans l'eau, aucun coup ne porterait et l'essai suivant ne prouverait rien.
+	var goal: Vector2 = map._me()
+	for k in 64:
+		goal = map._me() + Vector2.from_angle(k * 0.6) * (2000.0 + 60.0 * k)
+		if not map.biome_at(goal).contains("mer"):
+			break
+	var spot: Vector2 = map._view.get_global_rect().position + map._on_screen(goal)
+	await _click(spot)
+	await _wait(0.5)
+	_check("a click on the map leaves", _menu.busy)
+	await _until(func() -> bool: return not _menu.busy)
+	var gap: float = map._me().distance_to(goal)
+	_check("and lands there (%.0f m off)" % gap, gap < 60.0)
+	await _wait(2.5)
+	_check("landing is not a fall", not world._life.now["wounded"])
+	_check("on dry land", world.land.depth_at(world.player.motor.position) < 0.1)
+	await _shot("30-carte-clic")
+	await _press(KEY_ESCAPE)
+	_check("Escape closes", not _menu.is_menu_open())
+	await _needs(world)
+	await _hours(world)
+	var before: Creature = world.player
+	await _press(KEY_F6)
+	await _until(func() -> bool: return world.player != before and _menu.creatures._growing == null)
+	await _wait(2.0)
+	_check("F6 changes the body", world.player != before and world._life.player == world.player)
+	await _shot("33-autre-corps")
+	await _press(KEY_F3)
+	_check("F3 flies", _menu.tools.flying())
+	Input.parse_input_event(_key(KEY_SPACE, true))
+	await _wait(2.0)
+	Input.parse_input_event(_key(KEY_SPACE, false))
+	await _shot("34-vol")
+	await _press(KEY_F3)
+	await _until(func() -> bool: return not _menu.busy and world.is_open)
+	await _wait(2.5)
+	_check("F3 lands", not _menu.tools.flying() and world.player.visible)
+	_check("alive after it all", not world._life.now["over"])
+	await _shot("35-pose")
+	print("DEBUG KEYS: %s" % ("PASS" if _bad.is_empty() else "FAIL " + ", ".join(_bad)))
+	get_tree().quit()
+
+
+func _needs(world: Node3D) -> void:
+	_menu.open_menu(3)
+	await _wait(0.5)
+	var page: Control = _menu._tabs.get_node("Joueur")
+	var full: Button = page.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text.begins_with("Remettre"))[0]
+	await _click(full.get_global_rect().get_center())
+	var now: Dictionary = world._life.now
+	_check("needs are full", now["hunger"] > 0.99 and now["thirst"] > 0.99)
+	var spare: CheckBox = page.find_children("*", "CheckBox", true, false)[0]
+	await _click(spare.get_global_rect().position + Vector2(12.0, 12.0))
+	_check("the box is ticked", spare.button_pressed)
+	for i in 4:
+		world._life._on_struck(0, 0)
+		await _wait(2.5)
+	now = world._life.now
+	_check("four blows do nothing", not now["wounded"] and not now["over"])
+	await _shot("31-joueur")
+	await _click(spare.get_global_rect().position + Vector2(12.0, 12.0))
+	world._life._on_struck(0, 0)
+	await _wait(0.5)
+	_check("mortal again", world._life.now["wounded"])
+	await _click(full.get_global_rect().get_center())
+	_check("healed", not world._life.now["wounded"])
+	_menu.close_menu()
+
+
+func _hours(world: Node3D) -> void:
+	_menu.tools._hour_slider.value = 2.3
+	await _wait(2.0)
+	_check("the slider brings the night", world._life.now["night"] and world._light.night > 0.9)
+	await _shot("32-nuit")
+	var day: int = world._life._sim.call("day")
+	_menu.tools.set_pace(3)
+	await _wait(5.0)
+	_check("dawn at x60", world._life._sim.call("day") > day)
+	_menu.tools._hour_slider.value = 0.3
+	_menu.tools.set_pace(0)
+	var held: float = world._life.hour()
+	await _wait(3.0)
+	_check("a stopped clock", absf(world._life.hour() - held) < 0.01)
+	_menu.tools.set_pace(1)
+
+
+func _check(what: String, good: bool) -> void:
+	print("DEBUG KEYS: %s: %s" % [what, "yes" if good else "NO"])
+	if not good:
+		_bad.append(what)
+
+
+func _key(code: Key, down: bool) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.physical_keycode = code
+	event.pressed = down
+	return event
+
+
+func _press(code: Key) -> void:
+	Input.parse_input_event(_key(code, true))
+	await _wait(0.1)
+	Input.parse_input_event(_key(code, false))
+	await _wait(0.4)
+
+
+func _click(at: Vector2) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		event.position = get_viewport().get_final_transform() * at
+		event.global_position = event.position
+		Input.parse_input_event(event)
+		await _wait(0.1)
+	await _wait(0.3)
 
 
 ## Le vol : l'éventail court, saute, puis bat des ailes tant qu'Espace est tenu ; puis le groupe.
@@ -97,7 +250,12 @@ func _flight() -> void:
 		await _wait(0.1)
 		highest = maxf(highest, world.player.motor.altitude)
 		flew = flew or world.player.motor.flying
-	print("DEBUG SHOTS: jumped %s, flew %s, altitude max %.1f m, mode %s" % [jumped, flew, highest, world.player.motor.flight])
+	print(
+		(
+			"DEBUG SHOTS: jumped %s, flew %s, altitude max %.1f m, mode %s"
+			% [jumped, flew, highest, world.player.motor.flight]
+		)
+	)
 	await _shot("19-vol")
 	Input.action_release("creature_jump")
 	Input.action_release("swim_up")
@@ -125,17 +283,18 @@ func extra() -> void:
 		placed += int(beast.placed)
 	print("DEBUG SHOTS: beasts placed %d" % placed)
 	await _shot("13-groupe")
-	tools.set_pace(0)
-	for hour: float in [0.0, 12.0, 18.0]:
+	for hour: float in [0.0, 0.5, 1.5, 2.4]:
 		tools._hour_slider.value = hour
-		await _shot("14-heure-%02d" % int(hour))
-	tools._start_light.button_pressed = true
+		await _shot("14-heure-%02d" % int(hour * 10.0))
+	tools._hour_slider.value = 0.2
 	tools.speed = 10.0
 	var from: Vector2i = world.place_mm()
 	Input.action_press("swim_up")
 	await _wait(5.0)
 	Input.action_release("swim_up")
-	print("DEBUG SHOTS: fast run %.0f m in 5 s" % (Vector2(world.place_mm() - from).length() / 1000.0))
+	print(
+		"DEBUG SHOTS: fast run %.0f m in 5 s" % (Vector2(world.place_mm() - from).length() / 1000.0)
+	)
 	tools.speed = 1.0
 	tools.set_fly(true)
 	Input.action_press("creature_jump")
@@ -152,11 +311,20 @@ func extra() -> void:
 	print("DEBUG SHOTS: landed at %s" % world.place_mm())
 	await _shot("16-pose")
 	await tools.capture()
-	for box: CheckBox in _menu._tabs.get_node("Affichage").find_children("*", "CheckBox", true, false):
+	for box: CheckBox in _menu._tabs.get_node("Affichage").find_children(
+		"*", "CheckBox", true, false
+	):
 		box.button_pressed = false
 	for box: CheckBox in _menu._tabs.get_node("Faune").find_children("*", "CheckBox", true, false):
 		box.button_pressed = true
-	_menu._tabs.get_node("Affichage").find_children("*", "OptionButton", true, false)[0].item_selected.emit(0)
+	(
+		_menu
+		. _tabs
+		. get_node("Affichage")
+		. find_children("*", "OptionButton", true, false)[0]
+		. item_selected
+		. emit(0)
+	)
 	await _shot("17-tout-eteint")
 	if world.options.has("debug-seed"):
 		print("DEBUG SHOTS: new planet")

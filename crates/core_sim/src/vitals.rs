@@ -758,6 +758,12 @@ impl Vitals {
         self.drinking = false;
     }
 
+    /// Un corps comme au mieux : aucune plaie, aucun mal, réserves pleines.
+    pub(crate) fn refill(&mut self) {
+        self.recover();
+        (self.hunger, self.thirst) = (FULL * FINE, FULL * FINE);
+    }
+
     /// Un corps remis d'aplomb, la moitié de ses réserves au moins.
     fn recover(&mut self) {
         let half = FULL * FINE / 2;
