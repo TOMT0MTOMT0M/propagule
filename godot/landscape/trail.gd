@@ -150,7 +150,7 @@ func _follow_bodies() -> void:
 func _memory_of(body: Node3D) -> Dictionary:
 	var held: Dictionary = _walked.get(body.get_instance_id(), {})
 	if held.is_empty():
-		held = {"air": false, "fall": 0.0, "since": INF, "yaw": {}, "feet": {}}
+		held = {"air": false, "fall": 0.0, "since": INF, "touch": 0, "yaw": {}, "feet": {}}
 		_walked[body.get_instance_id()] = held
 	return held
 
@@ -166,7 +166,12 @@ func _follow_marks(body: Node3D) -> void:
 		held.fall = maxf(held.fall if held.air else 0.0, -able.rise)
 	elif held.air and not able.swimming:
 		held.since = 0.0
+		held.touch = 2 # les pieds sont posés à l'image suivante
 	held.air = air
+	if held.touch > 0 and not air:
+		held.touch -= 1
+		if held.touch == 0:
+			_touch_down(body)
 	var slid := Vector2.ZERO
 	var walker: Object = body.get("body")
 	var footing: Dictionary = walker.footing() if walker != null and walker.has_method("footing") else {}
@@ -179,6 +184,23 @@ func _follow_marks(body: Node3D) -> void:
 		held.feet.clear()
 		return
 	_slide(body, held, slid)
+
+
+## Réception d'un saut : toutes les pattes frappent, le bourrelet déborde et la matière gicle.
+func _touch_down(body: Node3D) -> void:
+	var soles := footprints.feet_of(body)
+	for i in soles.size():
+		var spot: Vector3 = body.rig.feet[i].spot
+		var flat := Vector2(spot.x, spot.z)
+		var soil := soil_at(spot)
+		if soil == &"eau" or _snow_at(flat) >= SNOWY:
+			continue
+		var hit: Dictionary = press_of(body, i, soil)
+		if hit.is_empty() or hit["depth"] <= 0.0:
+			continue
+		traces.print_at(flat, yaw_of(body, i), hit["sole"], hit["depth"], hit["packed"] + 2.0)
+		if soil != &"pierre":
+			traces.splash(flat, float(hit["sole"]["half"]) * 0.6, hit["depth"] * 0.7)
 
 
 ## Les quatre pattes traînent : rainures (ou rayures) et matière poussée devant, selon le sol.
@@ -362,8 +384,16 @@ func _advance_traces(delta: float) -> void:
 	else:
 		traces.clear()
 	var frame := Vector4(center.x, center.y, size * TRACES_SHARE, 1.0 if traces.awake else 0.0)
+	var toward := _sun()
 	for material in _soils:
 		material.set_shader_parameter("trail_frame", frame)
+		material.set_shader_parameter("trace_sun", toward)
+
+
+## Vers le soleil, pour le relief des empreintes ; sous l'horizon sans météo.
+func _sun() -> Vector3:
+	var hook: Variant = get_parent().get("weather")
+	return hook.sky.director.sun_direction() if hook != null and hook.sky != null else Vector3.DOWN
 
 
 ## L'état du temps qu'il fait, tenu par le paysage qui nous porte ; nul sans météo.

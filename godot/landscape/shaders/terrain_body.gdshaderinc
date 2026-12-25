@@ -636,7 +636,7 @@ void fragment() {
 					+ trace_kept(TRACE_SAND, age) * sand + trace_kept(TRACE_MUD, age) * mud;
 			kept = mix(kept, trace_kept(TRACE_ASH, age), ash);
 			// Les bords s'éboulent : la matière meuble mord sur le trait.
-			float loose = 0.0015 + 0.003 * (sand + ash + pebbles);
+			float loose = 0.0008 + 0.0015 * (sand + ash + pebbles);
 			at += (vec2(tone_noise(at * 47.0), tone_noise(at * 47.0 + 9.0)) - 0.5) * 2.0 * loose;
 			// Le regard descend dans le creux : sa paroi proche cache le fond.
 			if (trace_relief && dist < 9.0 && kept.x > 0.02) {
@@ -664,7 +664,7 @@ void fragment() {
 			vec2 north = traces_at(at - e.yx).rg;
 			vec2 lift = vec2(-kept.x, kept.y);
 			vec2 slope = vec2(dot(east - west, lift), dot(south - north, lift)) / (2.0 * reach) * held;
-			slope *= min(1.0, mix(1.6, 0.8, moss) / (length(slope) + 1e-4));
+			slope *= min(1.0, mix(1.4, 0.8, moss) / (length(slope) + 1e-4));
 			float deep = mark.r * kept.x * held;
 			float rim = smoothstep(0.0001, 0.0014, mark.g * kept.y * held);
 			float packed = mark.b * held;
@@ -676,28 +676,40 @@ void fragment() {
 			// Fond tassé : plus sombre et plus lisse en sol humide, à peine marqué en sol sec ; les
 			// mottes du bourrelet et du fond gardent le grain.
 			float crumb = tone_noise(world.xz * 85.0);
-			float shade = mix(1.0, kept.z, packed * mix(0.75, 1.0, max(soaked, ash)));
-			color *= shade * (1.0 + mix(1.1, 0.5, soaked) * rim * (1.0 - 0.6 * soaked) * (0.4 + 1.2 * crumb));
-			color *= 1.0 - 0.22 * sunk * (1.0 - ash);
-			// La paroi voit moins de ciel : le contour se lit aussi à l'ombre, pour un petit pied.
-			color *= 1.0 - 0.42 * smoothstep(0.25, 1.1, length(slope)) * (1.0 - ash);
+			// Le fond n'est qu'un peu plus sombre (la cendre, elle, découvre un fond clair) : le creux
+			// se lit par son relief, pas par sa teinte. Le bourrelet de matière retournée est clair.
+			float shade = mix(1.0, kept.z, packed * mix(mix(0.22, 0.32, soaked), 1.0, ash));
+			color *= shade * (1.0 + mix(0.9, 0.6, soaked) * rim * (0.5 + crumb));
+			// Plus le creux est profond, plus il découvre de matière humide.
+			color *= 1.0 - 0.28 * smoothstep(0.012, 0.048, deep) * (1.0 - ash);
+			// Relief : la paroi tournée vers le soleil s'éclaire, l'autre s'assombrit, et le bord qui
+			// domine porte son ombre sur le fond. Sans soleil il reste la pente dans la normale.
+			float lit = smoothstep(0.02, 0.2, trace_sun.y) * held;
+			float facing = clamp(dot(-slope, trace_sun.xz / max(length(trace_sun.xz), 0.01)), -1.0, 1.0);
+			// L'ombre d'une motte tombe à côté d'elle : on regarde aussi un peu vers le soleil.
+			float near_heap = traces_at(at + trace_sun.xz * 0.04).g;
+			float hidden = sunk + rim + near_heap > 0.0 ? trace_shade(at, kept.xy) * lit : 0.0;
+			color *= (1.0 + 0.26 * facing * lit) * (1.0 - 0.22 * hidden);
+			color *= 1.0 - 0.10 * smoothstep(0.3, 1.2, length(slope)) * (1.0 - ash);
 			rough = mix(rough, 0.55, packed * soaked * (1.0 - ash) * 0.7);
-			ao *= 1.0 - 0.45 * sunk;
+			ao *= (1.0 - 0.10 * sunk) * (1.0 - 0.25 * hidden);
 			// Roche : ni creux ni bourrelet. Le lichen écrasé et la poussière chassée laissent une
 			// marque claire et mate, mouchetée d'éclats.
-			float scuff = smoothstep(0.1, 0.6, mark.b) * stone * held * exp(-age / 200.0);
-			if (scuff > 0.001) {
-				float chips = smoothstep(0.60, 0.76, tone_noise(world.xz * 160.0));
-				float patchy = 0.45 + 0.55 * smoothstep(0.25, 0.65, tone_noise(world.xz * 38.0));
-				color = mix(color, vec3(0.27, 0.25, 0.215) * (0.7 + 0.6 * crumb), scuff * 0.7 * patchy);
-				color += vec3(0.16, 0.15, 0.13) * chips * scuff;
-				rough = mix(rough, 0.95, scuff);
+			float scuff = smoothstep(0.2, 0.45, mark.b) * stone * held * exp(-age / 200.0);
+			float dust = smoothstep(0.00003, 0.0004, mark.g) * stone * held * exp(-age / 200.0) * (1.0 - scuff);
+			if (scuff + dust > 0.001) {
+				float chips = smoothstep(0.68, 0.80, tone_noise(world.xz * 170.0));
+				float patchy = 0.65 + 0.35 * smoothstep(0.30, 0.62, tone_noise(world.xz * 38.0) * 0.6 + tone_noise(world.xz * 95.0) * 0.4);
+				// Lichen écrasé et pâli à la forme du pied ; autour, poussière et petits éclats.
+				color = mix(color, vec3(0.36, 0.35, 0.27) * (0.6 + 0.8 * crumb), scuff * 0.9 * patchy);
+				color += vec3(0.18, 0.17, 0.14) * chips * (scuff * 0.5 + dust * 0.6);
+				rough = mix(rough, 0.95, max(scuff, dust));
 			}
 			// Boue : parois et lèvres luisantes, et l'eau remonte au fond.
 			float slick = mud * max(sunk, rim);
 			rough = mix(rough, 0.30, slick * 0.8);
-			wet = max(wet, slick * 0.6);
-			seep = mud * smoothstep(0.035, 0.075, deep) * 0.8 * max(smoothstep(0.30, 0.10, over), wx_puddle);
+			wet = max(wet, slick * 0.25);
+			seep = mud * smoothstep(0.035, 0.075, deep) * 0.45 * max(smoothstep(0.30, 0.10, over), wx_puddle);
 		}
 		// Mouillé : une matière poreuse (limon, litière) fonce bien plus qu'une roche, et sa teinte
 		// se sature (Lagarde, surfaces mouillées).

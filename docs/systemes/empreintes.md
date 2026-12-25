@@ -45,13 +45,27 @@ La matière est celle de `trail.matter_at` ; la terre est « sèche » quand le 
 
 La roche ne se creuse pas : le shader du terrain montre le tassement en marque claire et mate, mouchetée d'éclats (lichen écrasé, poussière chassée).
 
+## La réception d'un saut
+
+`trail.gd` : à l'image qui suit le retour au sol, toutes les pattes frappent (profondeur de réception), avec un bourrelet plus large et plus haut et une couronne d'éjectas (`traces.splash`, rien sur la roche).
+
 ## La glissade
 
 `trail.gd` : corps au sol qui glisse (`CreatureBody.footing()`, monde ouvert seulement) ou qui freine à plus de 0,3 g. Sur chaque patte : sillon (ou trois rayures) et croissant de matière poussée devant. La neige y passe aussi (profondeur bornée à 85 % du manteau).
 
 ## Le shader
 
-`traces.gd`, sortes : `CAPSULE`, `PAW` (tuile ; -1 : patte inventée pour les corps sans maillage), `BLAST`, `LAY`, `GROOVE`, `PILE`. Bord cassé par deux bruits (quelques millimètres), bourrelet à 20 % du creux en mottes, tassement dans le canal bleu. Au rendu : fond plus sombre et plus lisse en sol humide, à peine en sol sec. Les marques s'usent comme avant.
+`traces.gd`, sortes : `CAPSULE`, `PAW` (tuile ; -1 : patte inventée ; `packed + 2` : réception), `BLAST`, `LAY`, `GROOVE`, `PILE`, `SPLASH`. Bord cassé par deux bruits (2 à 3 mm), paroi inclinée large de 0,3 x le creux (11 mm au plus, pour garder les doigts), bourrelet en mottes.
+
+Le creux se lit par son relief, pas par sa teinte (`terrain_body.gdshaderinc`, bloc des traces) :
+- normale déduite de la hauteur de la trace ;
+- paroi tournée vers le soleil éclaircie, paroi opposée assombrie ;
+- ombre portée du bord et des mottes, marchée dans la carte vers le soleil (`trace_shade`, 10 lectures, 12 cm), car la carte d'ombres du moteur ne voit pas ces creux. `trace_sun` est donné par `trail.gd` ; sans météo ou la nuit, il reste la normale ;
+- fond un peu plus sombre (tassement), davantage quand il est profond (matière humide découverte), bourrelet clair.
+
+Neige (`snow_surface.gdshader`) : la carte est aussi lue sans flou par pixel, avec la même ombre portée et un fond bleuté : la silhouette et les doigts se lisent, la géométrie restant à 3 cm.
+
+Roche : ni creux ni bourrelet. Lichen écrasé et pâli à la forme du pied, poussière et éclats autour. Les marques s'usent comme avant.
 
 ## Limites
 
@@ -61,8 +75,9 @@ La roche ne se creuse pas : le shader du terrain montre le tassement en marque c
 - La silhouette vient de la pose de repos : doigts repliés ou écartés au contact non suivis.
 - Pas de poussière volante sur la roche.
 - Un petit pied (2 cm de large, corps de 15 kg) marque juste dans la carte mais se voit à peine à l'écran : quelques ombres sur le sable ou la boue, rien sur la mousse et l'herbe.
-- Sur la mousse et sous l'herbe, les empreintes se lisent mal, même lourdes. Sur la roche, la marque est discrète.
-- La réception se lit dans la profondeur de la carte ; à l'écran, l'écart avec la course reste peu visible.
+- Sur la mousse et sous l'herbe, les empreintes se lisent mal, même lourdes.
+- La différence marche / course / réception se voit en lumière rasante ; à midi elle est faible.
+- L'ombre portée et l'éclairage des parois sont une approximation propre aux traces : elles ne suivent pas l'ombre des arbres (un creux à l'ombre garde un léger contraste).
 - Non vérifié : une partie jouée avec la ronde, le monde ouvert, le coût en temps d'image (décision 119).
 
 ## Monde ouvert
