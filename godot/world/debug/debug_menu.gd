@@ -5,6 +5,7 @@ extends CanvasLayer
 
 const DebugMap := preload("res://world/debug/debug_map.gd")
 const DebugCreatures := preload("res://world/debug/debug_creatures.gd")
+const DebugTools := preload("res://world/debug/debug_tools.gd")
 const Creature := preload("res://locomotion/creature.gd")
 const OpenGround := preload("res://world/open_ground.gd")
 const Soil := preload("res://world/soil.gd")
@@ -14,6 +15,7 @@ const SAVE := "user://partie-monde-debug.sav"
 var world: Node3D
 var map: DebugMap
 var creatures: DebugCreatures
+var tools: DebugTools
 ## Un voyage en cours : un seul à la fois.
 var busy := false
 
@@ -52,7 +54,7 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	_panel.add_child(column)
 	var head := Label.new()
-	head.text = "Debug du monde ouvert   -   F1 fermer, F2 surimpression, F5 carte, F6 espèce suivante"
+	head.text = "Debug du monde ouvert   -   F1 fermer, F3 vol libre, F5 carte, F12 capture (tout : onglet Aide)"
 	column.add_child(head)
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(_tabs)
@@ -62,6 +64,8 @@ func _ready() -> void:
 	add_tab("Carte", map)
 	creatures = DebugCreatures.new(self)
 	add_tab("Créature", creatures)
+	tools = DebugTools.new(self)
+	add_child(tools)
 	say("Prêt. Clic sur la carte : y aller.")
 	var shots := str(world.options.get("debug-shots", ""))
 	if not shots.is_empty():
@@ -175,7 +179,7 @@ func overlay_text() -> String:
 
 
 func hour_text() -> String:
-	return "lumière de départ"
+	return tools.hour_text()
 
 
 static func mass_text(kg: float) -> String:

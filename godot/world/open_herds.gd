@@ -75,6 +75,14 @@ var spent := 0
 var worst := 0
 ## La nuit (0 à 1), donnée par le monde : les contacts s'espacent.
 var night := 0.0
+## Menu de debug : aucune bête ; bêtes arrêtées ; secondes pendant lesquelles elles peuvent
+## apparaître sous les yeux du joueur (groupe posé à la demande).
+var off := false
+var frozen := false:
+	set(on):
+		frozen = on
+		_hero_was = Vector2.INF
+var at_once := 0.0
 
 var _land: OpenLand
 var _hero: Creature
@@ -116,8 +124,9 @@ func open(
 
 ## Une image, après le joueur et la caméra.
 func follow(delta: float) -> void:
-	if _sim == null:
+	if _sim == null or off or frozen:
 		return
+	at_once = maxf(at_once - delta, 0.0)
 	var at := _hero.motor.position
 	if _hero_was.is_finite() and at.distance_to(_hero_was) > LEAP:
 		clear()
@@ -386,6 +395,8 @@ func _place(body: Creature, at: Vector2, heading: float) -> void:
 func _may_appear(body: Creature, at: Vector2) -> bool:
 	if not _bears(at):
 		return false
+	if at_once > 0.0:
+		return true
 	var eye := get_viewport().get_camera_3d()
 	var middle := Vector3(at.x, _land.ground.height(at.x, at.y) + body.plan.hip_height, at.y)
 	if eye.global_position.distance_to(middle) > UNNOTICED:
