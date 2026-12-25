@@ -21,6 +21,8 @@ const RibbonPilot := preload("res://world/ribbon_pilot.gd")
 const RibbonWalk := preload("res://world/ribbon_walk.gd")
 const OpenCamera := preload("res://world/open_camera.gd")
 const OpenSea := preload("res://world/open_sea.gd")
+const OpenSound := preload("res://audio/ambience/open_world_sound.gd")
+const Soil := preload("res://world/soil.gd")
 
 const SAVE := "user://partie-monde.sav"
 ## 3 : la planète est générée en entier, les places d'avant ne veulent plus rien dire.
@@ -51,6 +53,9 @@ var _camera: OpenCamera
 var _sea := OpenSea.new()
 var _den := Den.new()
 var _light: DayLight
+## Ce qu'on entend (`docs/son/monde-ouvert.md`), et l'attente avant de redemander où l'on est (s).
+var _sound: OpenSound
+var _hear_left := 0.0
 var _pilot: RibbonPilot
 var _seed := 1
 var _since_save := 0.0
@@ -137,6 +142,10 @@ func _wake(saved: Dictionary) -> void:
 	_light.take_day()
 	# Un tour à blanc : le premier recentrage n'aura pas à découvrir les propriétés.
 	Rebase.new(Vector3.ZERO, Vector3.INF).apply(player)
+	_sound = OpenSound.new()
+	add_child(_sound)
+	_sound.setup(land.weather.sky, _seed)
+	player.rig.footfall.connect(_on_step)
 	is_open = true
 	print("OPEN WORLD: open, top speed %.1f m/s" % player.motor.top_speed)
 
@@ -181,6 +190,7 @@ func _tread() -> void:
 ## Repose le corps, immobile et reposé, à une place du monde (m), une fois son sol posé.
 func travel(at: Vector2, heading: float) -> void:
 	is_open = false
+	_sound.quiet()
 	var by: Vector2i = Vector2i((at / STEP).round()) - land.ground.anchor
 	if by != Vector2i.ZERO:
 		shift_origin(by)
@@ -220,10 +230,60 @@ func _process(delta: float) -> void:
 	if land.woods != null:
 		land.woods.follow(land.walker.camera.global_position)
 	land.ground.follow(player.motor.position, player.motor.forward() * player.motor.speed, step)
+	_listen(step)
 	_since_save += delta
 	if _since_save > SAVE_EVERY:
 		_since_save = 0.0
 		_write()
+
+
+## Le son : où l'on est deux fois par seconde, le corps à chaque image. Sans `heard` dans le pont,
+## les arbres, le vent et les pas sonnent quand même.
+func _listen(delta: float) -> void:
+	_hear_left -= delta
+	if _hear_left <= 0.0:
+		_hear_left = 0.5
+		var source: Object = land.ground.source
+		if source.has_method("heard") and source.call("is_ready"):
+			var place := place_mm()
+			_sound.hear(source.call("heard", place.x, place.y))
+		if land.woods != null:
+			var leaves: Vector3 = land.woods.densities(player.motor.position)
+			_sound.trees(leaves.x, leaves.y, leaves.z)
+	var foot: Dictionary = player.body.footing()
+	var sliding: bool = foot.get("sliding", false)
+	var at := player.motor.position
+	var under := Vector3(at.x, 0.0, at.y)
+	(
+		_sound
+		. follow(
+			delta,
+			_camera.yaw,
+			{
+				"speed": player.motor.speed,
+				"sliding": sliding,
+				"slide_speed": (foot.get("slide", Vector2.ZERO) as Vector2).length(),
+				"matter": _matter(under) if sliding else &"herbe",
+				"mass": player.motor.mass,
+				"night": _light.night,
+			}
+		)
+	)
+
+
+## Ce qu'on foule : l'eau, la neige, la cendre et la boue de pluie d'abord, puis le sol qui domine.
+func _matter(at: Vector3) -> StringName:
+	var found: StringName = land.trail.matter_at(at)
+	if found in [&"eau", &"neige", &"cendre"]:
+		return found
+	var under := Soil.step_sound(land.ground.soil.kind_at(Vector2(at.x, at.z)))
+	return &"boue" if found == &"boue" and under == &"herbe" else under
+
+
+## Chaque patte qui se pose.
+func _on_step(at: Vector3, _normal: Vector3, _yaw: float, _radius: float) -> void:
+	if is_open:
+		_sound.step(_matter(at), player.motor.mass, -1.0, -1, at)
 
 
 ## L'eau sous le corps : il patauge, puis nage, comme sur la rive.
@@ -263,6 +323,7 @@ func shift_origin(by: Vector2i) -> void:
 	player.position -= shift
 	player.body.shift_to(player.motor.position)
 	moved.apply(_camera)
+	_sound.moved(shift)
 	land.recentre(by, moved)
 	_tread()
 

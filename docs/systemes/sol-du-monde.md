@@ -7,6 +7,7 @@ Le « ruban » : un sol nu et continu sur lequel on court sans arrêt ([spec 020
 - `core_sim::planet::height` donne la hauteur du sol en un point, en millimètres, à partir de la graine et de la position. Tout est en entiers, point par point : deux morceaux voisins ont le même bord, et l'est rejoint l'ouest, au bit près.
 - La hauteur additionne un relief large (`Relief::altitude_mm`), un bruit amorti par la pente, des ravines qui suivent la pente, et la roche.
 - Le relief large est la carte du monde de la [spec 017](../specs/017-monde-ouvert.md) (`WorldMap`, 1,6 s, calculée sur un des fils). `DraftRelief` ne sert plus qu'aux tests du détail.
+- **Son** : `open_world._listen` demande la place deux fois par seconde (`WorldGround.heard`), suit le corps à chaque image et sonne chaque patte selon le sol ([monde-ouvert.md](../son/monde-ouvert.md)).
 - La mer (`open_sea`) est un simple plan au niveau 0 qui suit le joueur ; le corps y patauge et y nage comme sur la rive. Ni lacs ni rivières.
 - On naît à La Mare de Fonte, là où la carte de la graine la place, sur la terre ferme et presque plate la plus proche (`home_mm`). Sauvegarde version 3 : une place d'une carte plus ancienne est oubliée.
 - `WorldGround` (`crates/godot_bridge/src/world_ground.rs`) sert les morceaux à Godot : une file à rangs, quatre fils au plus, arrêtés et attendus quand l'objet est libéré. Le contrat est dans la spec 020.
