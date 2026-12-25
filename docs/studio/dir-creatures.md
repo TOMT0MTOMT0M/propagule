@@ -86,9 +86,10 @@ Contrat des lots d'espèces, cibles chiffrées : `out/essaim/dir-creatures/espec
 4. **Glissade : commité, pas branché.** Demande à `dir-technique` dans `pont.md` : `out/essaim/dir-creatures/glissade/monde.patch`, avec la prochaine DLL. Images : `glissade/ruban-avant-apres.jpg`, `seq-b.jpg`, `banc-3.jpg`. À revoir : corps un peu figé pendant la glisse, à juger en mouvement ; bipède face à l'aval encore haut ; ni poussière ni éboulis ; `rig.gd` ne l'a pas, donc ni l'Affût ni l'Aplomb ; le trébuchement (`wobble`) ne se voit toujours pas.
 5. **Puis le `juge`** sur deux planches de vingt, graines 2312 et 7841.
 
-- Banc des planches : `especes-1/banc-b/tout.sh`, à copier dans `especes-2`.
+- Banc des planches : `especes-1/banc-b/tout.sh`, à copier dans `especes-2` ; son `banc.sh` pointe encore sur l'ancienne copie `peau-ailes/tree`, à remplacer par `especes-2/tree`.
+- Ménage du 25/12 : dix copies de travail retirées. Banc de voilure jamais commité gardé dans `peau-1/banc-voilure` et `peau-ailes/banc-voilure`.
 - Ensuite : E3, E4. Accord avec `dir-jeu` pour E4 : `core_sim::fauna` donne graine, traits, climat ; `creature_mesh::species` rend corps, robe et numéro d'essai ; la référence du joueur est sauvegardée avec l'espèce.
-- Squelette, premier lot après la faune : la course des échasses à deux pattes. Arbre : `lot-appuis/tree` (à ramener sur HEAD) ; banc et mesures : `lot-appuis/banc/`, `rapport.md`.
+- Squelette, premier lot après la faune : la course des échasses à deux pattes. Banc et mesures : `lot-appuis/banc/`, `rapport.md`.
 - Un agent ne copie pas `godot/.godot` (refusé par une règle) : Godot refait le cache de l'arbre par `--headless --import`.
 - `dir-jeu` a quatre branchements de cette direction en attente : manger et boire, squelette affiché, queue, pose libre (après `TrameSim.spots`).
 
