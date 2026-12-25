@@ -1,0 +1,465 @@
+extends Node3D
+## The low storey of the woods of the open world (spec 027): ferns, young trees, fallen trunks,
+## stumps,
+## root plates and branches, under the trees that `open_woods.gd` holds. See
+## docs/monde/arbres/sous-bois.md. `--no-understory` leaves the woods without it, to compare.
+##
+## The world is cut in blocks of 48 m. A block near the eye goes through four steps:
+##   1. its trees and its fine ground are there, with those around it: only then, so that the
+## order in
+##      which the chunks came never shows;
+##   2. the main thread reads the kinds of soil, a few points per frame: `soil.gd` looks into
+## tables that
+##      the ground rewrites, it is not safe elsewhere;
+##   3. a worker thread sows: everything comes from the plants, the heights, the soils and draws
+## tied to
+##      a cell of the world (`understory_sow.gd`);
+##   4. the main thread builds its nodes, one block per frame, and frees them out of reach.
+## Places are written from the corner of the block: a recentre moves nodes, never a plant.
+## Layers, by how far they are seen.
+enum { TIMBER, SAPLINGS, PLANTS }
+
+const Forms := preload("understory_forms.gd")
+const Sower := preload("understory_sow.gd")
+const Skins := preload("forest_skins.gd")
+const Species := preload("species.gd")
+const Soil := preload("res://world/soil.gd")
+const STEP := Sower.STEP
+const SIDE := Sower.SIDE
+const BLOCKS := Sower.BLOCKS
+const FINE := Sower.FINE
+const AROUND := Sower.AROUND
+const SOIL := Sower.SOIL
+const SOILS := Sower.SOILS
+## Squares of plants (`tree_pool.gd`), and how many plots of `open_woods.gd` hold them.
+const SQUARE := 32.0
+const SQUARES := 24
+## Reach of each layer: fading starts at x, nothing is left at y (m). Blocks come at y + `EARLY`,
+## go at
+## y + `LATE`.
+const REACH: Array[Vector2] = [Vector2(98, 120), Vector2(58, 74), Vector2(34, 46)]
+const EARLY := 6.0
+const LATE := 14.0
+## Where the simple mesh takes over from the full one, and where shadows stop.
+const CLOSE := Vector2(13.0, 17.0)
+const SHADE := 52.0
+## Room taken by the big shapes: half length and radius (m).
+const ROOM := {
+	&"trunk_a": Vector2(4.5, 0.24),
+	&"trunk_b": Vector2(2.6, 0.31),
+	&"trunk_c": Vector2(3.5, 0.14),
+	&"plate": Vector2(4.25, 0.25),
+	&"stump_a": Vector2(0.0, 0.35),
+	&"stump_b": Vector2(0.0, 0.30),
+}
+## A sown block is forgotten beyond this gap.
+const FORGET := 170.0
+## Reading of the soils per frame (µs).
+const BUDGET := 500
+
+## Soils that bear nothing.
+const BARREN_KINDS: Array[int] = [
+	Soil.NONE,
+	Soil.DRY_SAND,
+	Soil.WET_SAND,
+	Soil.MUD,
+	Soil.PEBBLES,
+	Soil.GRAVEL,
+	Soil.ROCK,
+	Soil.CRACKED_EARTH,
+	Soil.ASH,
+	Soil.SNOW,
+	Soil.ICE,
+	Soil.WRACK,
+]
+
+
+class Form:
+	var layer := TIMBER
+	var meshes: Array[Mesh] = []
+	## Dead wood: bark, moss, wear. Leaves: a colour that darkens and tints.
+	var wooden := true
+
+
+var forms := {}  # name -> Form
+## Blocks sown, longest reading of soils and longest placement (µs), longest sowing (ms).
+var stats := {"blocks": 0, "read": 0, "place": 0, "thread": 0}
+var counted := PackedInt32Array()
+var prints := {}  # block -> fingerprint of what was sown
+
+var _woods: Node3D
+var _ground: Node3D
+var _seed := 1
+var _anchor := Vector2i.ZERO
+var _blocks := {}
+var _cooking: Array[Sower.Block] = []
+var _eye := Vector2.INF
+var _sower := Sower.new()
+
+
+func setup(woods: Node3D, ground: Node3D, world_seed: int) -> void:
+	_woods = woods
+	_ground = ground
+	_seed = world_seed
+	counted.resize(Sower.KINDS)
+
+
+## Once, after the species.
+func grow() -> void:
+	_sower.sizes = ROOM
+	_sower.world_seed = _seed
+	_sower.read_rows(_woods.stock)
+	await grow_shapes()
+
+
+## Shapes on the worker threads, then materials.
+func grow_shapes() -> void:
+	var work: Array[Array] = [
+		[&"fern_a", PLANTS, Forms.fern.bind(Forms.SHIELD, 15, 0.98), 501],
+		[&"fern_b", PLANTS, Forms.fern.bind(Forms.SHIELD, 12, 0.80), 502],
+		[&"fern_c", PLANTS, Forms.fern.bind(Forms.LADY, 13, 0.72), 503],
+		[&"colony", PLANTS, Forms.colony.bind(15, 0.55), 504],
+		[&"litter", PLANTS, Forms.litter.bind(9, 0.75), 505],
+		[&"trunk_a", TIMBER, Forms.trunk.bind(9.0, 0.24, 9, 4), 511],
+		[&"trunk_b", TIMBER, Forms.trunk.bind(5.2, 0.31, 4, 8), 512],
+		[&"trunk_c", TIMBER, Forms.trunk.bind(7.0, 0.14, 14, 0), 513],
+		[&"stump_a", TIMBER, Forms.stump.bind(0.62, 0.27, 3), 521],
+		[&"stump_b", TIMBER, Forms.stump.bind(1.25, 0.23, 6), 522],
+		[&"plate", TIMBER, Forms.uprooted.bind(8.5, 0.25), 531],
+		[&"branch_a", SAPLINGS, Forms.branch.bind(2.1, 0.032, 7), 541],
+		[&"branch_b", SAPLINGS, Forms.branch.bind(1.4, 0.022, 6), 542],
+		[&"branch_c", SAPLINGS, Forms.branch.bind(2.9, 0.045, 9), 543],
+	]
+	for id: String in Forms.SAPLINGS:
+		for size in 2:
+			var make := func(made: int, rank: int) -> ArrayMesh:
+				return Forms.sapling(id, size, rank, made)
+			work.append([StringName("%s_%d" % [id, size]), SAPLINGS, make, 551 + size])
+	var ranks := func(entry: Array) -> int:
+		return (
+			2
+			if entry[1] == PLANTS and entry[0] != &"litter" or Forms.SAPLINGS.has(_kind(entry[0]))
+			else 1
+		)
+	var done: Array = []
+	done.resize(work.size())
+	var shape := func(n: int) -> void:
+		var entry: Array = work[n]
+		var made: int = entry[3] + 1009 * _seed
+		var out: Array[Mesh] = []
+		for rank: int in ranks.call(entry):
+			var two: bool = ranks.call(entry) == 2
+			out.append(entry[2].call(made, rank) if two else entry[2].call(made))
+		done[n] = out
+	var group := WorkerThreadPool.add_group_task(shape, work.size())
+	while not WorkerThreadPool.is_group_task_completed(group):
+		await get_tree().process_frame
+	WorkerThreadPool.wait_for_group_task_completion(group)
+	for n in work.size():
+		var form := Form.new()
+		form.layer = work[n][1]
+		form.meshes = done[n]
+		form.wooden = form.meshes.size() == 1
+		forms[work[n][0]] = form
+	_dress()
+
+
+static func _kind(title: StringName) -> String:
+	return String(title).rsplit("_", true, 1)[0]
+
+
+## Materials: those of the trees, with the bands of each layer.
+func _dress() -> void:
+	var skins := {}
+	var fern := ShaderMaterial.new()
+	fern.shader = load("res://landscape/shaders/foliage.gdshader")
+	var model: ShaderMaterial = Species.skins("beech")[1]
+	for title: String in ["plants", "plant_detail", "reach"]:
+		fern.set_shader_parameter(title, model.get_shader_parameter(title))
+	fern.set_shader_parameter("layer", 6.0 + Species.NEW_LEAVES.find("fern"))
+	fern.set_shader_parameter("tint", Vector3(1.04, 0.97, 0.66))
+	fern.set_shader_parameter("variation", 0.45)
+	fern.set_shader_parameter("translucency", 1.0)
+	fern.set_shader_parameter("sway", 1.4)
+	fern.set_shader_parameter("tone_span", Vector2(0.88, 1.12))
+	fern.set_shader_parameter("mip_gain", 0.12)
+	fern.set_shader_parameter("edge_fade", Vector2(0.01, 0.06))
+	var dead := ShaderMaterial.new()
+	dead.shader = load("res://landscape/trees/deadwood.gdshader")
+	var bark: ShaderMaterial = Species.skins("beech")[0]
+	for title: String in ["bark_color", "bark_normal"]:
+		dead.set_shader_parameter(title, bark.get_shader_parameter(title))
+	dead.set_shader_parameter("layer_dead", float(Species.BARKS.find("dead")))
+	for title: StringName in forms:
+		var form: Form = forms[title]
+		var kind := _kind(title)
+		var list: Array = [dead] if form.wooden else [fern]
+		if Forms.SAPLINGS.has(kind):
+			list = Species.skins(kind)
+		for rank in form.meshes.size():
+			for surface in list.size():
+				var key := [list[surface], form.layer, rank, form.meshes.size()]
+				if not skins.has(key):
+					skins[key] = _band(list[surface], form, rank)
+				form.meshes[rank].surface_set_material(surface, skins[key])
+
+
+func _band(source: ShaderMaterial, form: Form, rank: int) -> ShaderMaterial:
+	var skin := Skins.faded(source)
+	var two := form.meshes.size() == 2
+	skin.set_shader_parameter("forest_in", CLOSE if rank == 1 else Vector2(-2.0, -1.0))
+	skin.set_shader_parameter("forest_out", CLOSE if two and rank == 0 else REACH[form.layer])
+	_ground.bind(skin)
+	return skin
+
+
+# --- Every frame ---------------------------------------------------------------------------------
+
+
+## `eye` in the frame of Godot, seen from above. `whole`: finish at once, while loading.
+func follow(eye: Vector2, whole: bool) -> void:
+	_eye = eye
+	for block: Sower.Block in _cooking.duplicate():
+		if WorkerThreadPool.is_task_completed(block.task):
+			_finish(block)
+	_look(whole)
+	while _place_one() and whole:
+		pass
+
+
+## Everything within reach that can be sown is sown and shown.
+func is_settled() -> bool:
+	if not _cooking.is_empty():
+		return false
+	for index: Vector2i in _blocks:
+		if not _blocks[index].ready and _gap(index) < REACH[TIMBER].y and _known(index):
+			return false
+	return _eye.is_finite()
+
+
+func recentre(by: Vector2i) -> void:
+	_anchor += by
+	var shift := Vector3(by.x, 0.0, by.y) * STEP
+	_eye -= Vector2(by) * STEP
+	for index: Vector2i in _blocks:
+		for pair: Array in _blocks[index].nodes.values():
+			for node: Variant in pair:
+				if node != null:
+					node.position -= shift
+
+
+## Fallen trunks, stumps and root plates within `radius` of a point of the frame of Godot, as
+## circles
+## (x, z, radius) one metre apart: same form as the trunks of `open_woods.gd`.
+func obstacles(at: Vector2, radius: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for index: Vector2i in _blocks:
+		var corner := _corner(index)
+		if at.distance_to(at.clamp(corner, corner + Vector2.ONE * SIDE)) > radius + 8.0:
+			continue
+		for spot in _blocks[index].big:
+			var p := corner + Vector2(spot.x, spot.y)
+			if p.distance_to(at) < radius:
+				out.append(Vector3(p.x, p.y, spot.z))
+	return out
+
+
+func _exit_tree() -> void:
+	for block in _cooking:
+		WorkerThreadPool.wait_for_task_completion(block.task)
+	var area: float = maxf(stats.blocks, 1.0) * SIDE * SIDE / 1.0e4
+	var rates := PackedStringArray()
+	for n in counted.size():
+		rates.append("%.1f" % (counted[n] / area))
+	print(
+		(
+			"UNDERSTORY: %s, per ha (trunks, stumps, plates, branches, ferns, young, colonies) %s"
+			% [stats, rates]
+		)
+	)
+	if "--understory-prints" in OS.get_cmdline_user_args():
+		for index: Vector2i in prints:
+			print("UNDERSTORY PRINT: %d,%d %d" % [index.x, index.y, prints[index]])
+
+
+func _corner(index: Vector2i) -> Vector2:
+	return Vector2(index - _anchor * BLOCKS) * SIDE
+
+
+func _gap(index: Vector2i) -> float:
+	var low := _corner(index)
+	return _eye.distance_to(_eye.clamp(low, low + Vector2.ONE * SIDE))
+
+
+# --- Main thread ---------------------------------------------------------------------------------
+
+
+## Which blocks are wanted; reads the soils of the nearest one that waits for them.
+func _look(whole: bool) -> void:
+	var began := Time.get_ticks_usec()
+	for index: Vector2i in _blocks.keys():
+		if _gap(index) > FORGET and not _blocks[index] in _cooking:
+			_free(_blocks[index])
+			_blocks.erase(index)
+	var reach := REACH[TIMBER].y + EARLY
+	var mid := Vector2i((_eye / SIDE).floor()) + _anchor * BLOCKS
+	var near: Array[Vector2i] = []
+	var far := ceili(reach / SIDE)
+	for z in range(-far, far + 1):
+		for x in range(-far, far + 1):
+			var index := mid + Vector2i(x, z)
+			var block: Sower.Block = _blocks.get(index)
+			if (block == null or block.task < 0 and not block.ready) and _gap(index) < reach:
+				near.append(index)
+	near.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _gap(a) < _gap(b))
+	for index in near:
+		if not _known(index):
+			continue
+		if not _blocks.has(index):
+			_blocks[index] = Sower.Block.new()
+			_blocks[index].index = index
+			_gather(_blocks[index])
+		var block: Sower.Block = _blocks[index]
+		if block.ready:
+			continue
+		while block.soils.size() < SOILS * SOILS:
+			var n := block.soils.size()
+			var shares: PackedFloat32Array = _ground.soil.weights_at(
+				_corner(index) + Vector2(n % SOILS, n / SOILS) * SOIL
+			)
+			var bad := 0.0
+			for kind in BARREN_KINDS:
+				bad += shares[kind]
+			# Grass follows the eye and pushes the moss: neither may weigh here, or the place of the
+			# player would change what grows.
+			var rest := 1.0 - shares[Soil.GRASS] - shares[Soil.MOSS]
+			block.soils.append(bad / maxf(rest, 1e-4))
+			if not whole and Time.get_ticks_usec() - began > BUDGET:
+				stats.read = maxi(stats.read, Time.get_ticks_usec() - began)
+				return
+		_cooking.append(block)
+		block.task = WorkerThreadPool.add_task(_sower.sow.bind(block), false, "understory block")
+		if not whole:
+			return
+
+
+## Its trees, those around it and its fine ground are all there.
+func _known(index: Vector2i) -> bool:
+	var low := Vector2(index) * SIDE - Vector2.ONE * AROUND
+	var high := low + Vector2.ONE * (SIDE + 2.0 * AROUND)
+	var side := SQUARE * SQUARES
+	for z in range(floori(low.y / side), floori(high.y / side) + 1):
+		for x in range(floori(low.x / side), floori(high.x / side) + 1):
+			var plot: Variant = _woods.plot(Vector2i(x, z))
+			if plot == null or not plot.laid:
+				return false
+	for cell in _chunks(index):
+		var chunk: Dictionary = _ground.chunks[0].get(cell, {})
+		if not chunk.get("shown", false):
+			return false
+	return true
+
+
+## Fine chunks under a block, and under the ends of the trunks that cross its border.
+static func _chunks(index: Vector2i) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var low := Vector2(index) * SIDE - Vector2.ONE * AROUND
+	var high := low + Vector2.ONE * (SIDE + 2.0 * AROUND)
+	for z in range(floori(low.y / FINE), floori(high.y / FINE) + 1):
+		for x in range(floori(low.x / FINE), floori(high.x / FINE) + 1):
+			out.append(Vector2i(x, z))
+	return out
+
+
+## References only: the ground and the pool never write again in these arrays.
+func _gather(block: Sower.Block) -> void:
+	var from := Vector2(block.index) * SIDE
+	var low := ((from - Vector2.ONE * AROUND) / SQUARE).floor()
+	var high := ((from + Vector2.ONE * (SIDE + AROUND)) / SQUARE).floor()
+	for z in range(int(low.y), int(high.y) + 1):
+		for x in range(int(low.x), int(high.x) + 1):
+			var data: Variant = _woods.pool.buckets.get(Vector2i(x, z))
+			if data != null:
+				block.plants.append([Vector2(x, z) * SQUARE - from, data])
+	for cell in _chunks(block.index):
+		block.heights[cell - Vector2i((from / FINE).floor())] = _ground.chunks[0][cell].heights
+	if block.plants.is_empty():
+		# No tree, no low storey.
+		block.ready = true
+		stats.blocks += 1
+
+
+func _finish(block: Sower.Block) -> void:
+	WorkerThreadPool.wait_for_task_completion(block.task)
+	_cooking.erase(block)
+	block.ready = true
+	block.plants = []
+	block.heights = {}
+	stats.blocks += 1
+	stats.thread = maxi(stats.thread, block.took)
+	for n in counted.size():
+		counted[n] += block.counts[n]
+	prints[block.index] = hash([block.buffers, block.big])
+
+
+## Builds or frees the nodes of one block. False if there was nothing to do.
+func _place_one() -> bool:
+	for index: Vector2i in _blocks:
+		var block: Sower.Block = _blocks[index]
+		if not block.ready:
+			continue
+		var gap := _gap(index)
+		var began := Time.get_ticks_usec()
+		var built := false
+		for title: StringName in block.buffers:
+			var form: Form = forms[title]
+			var pair: Array = block.nodes.get_or_add(title, [null, null])
+			var reach := REACH[form.layer].y
+			for rank in form.meshes.size():
+				var limit := CLOSE.y if form.meshes.size() == 2 and rank == 0 else reach
+				if pair[rank] == null and gap < limit + EARLY:
+					pair[rank] = _node(block, form, title, rank)
+					built = true
+				elif pair[rank] != null and gap > limit + LATE:
+					pair[rank].queue_free()
+					pair[rank] = null
+				elif pair[rank] != null and form.meshes.size() == 1 and form.layer == TIMBER:
+					var casts: bool = gap < (SHADE + 8.0 if pair[rank].cast_shadow else SHADE)
+					if bool(pair[rank].cast_shadow) != casts:
+						pair[rank].cast_shadow = int(casts)
+		if built:
+			stats.place = maxi(stats.place, Time.get_ticks_usec() - began)
+			return true
+	return false
+
+
+func _node(block: Sower.Block, form: Form, title: StringName, rank: int) -> MultiMeshInstance3D:
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.use_colors = not form.wooden
+	multimesh.use_custom_data = form.wooden
+	multimesh.mesh = form.meshes[rank]
+	var box := AABB(Vector3(0, block.low - 1, 0), Vector3(SIDE, block.high - block.low + 5, SIDE))
+	box = box.grow(6.0 if form.layer == TIMBER else 1.5)
+	multimesh.custom_aabb = box
+	multimesh.instance_count = block.buffers[title].size() / 16
+	multimesh.buffer = block.buffers[title]
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = multimesh
+	node.custom_aabb = box
+	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	# Leaves cast a shadow at their full rank only, timber up to `SHADE`.
+	var casts := _gap(block.index) < SHADE if form.meshes.size() == 1 else rank == 0
+	node.cast_shadow = int(casts)
+	var at := _corner(block.index)
+	node.position = Vector3(at.x, 0.0, at.y)
+	add_child(node)
+	return node
+
+
+func _free(block: Sower.Block) -> void:
+	for pair: Array in block.nodes.values():
+		for node: Variant in pair:
+			if node != null:
+				node.queue_free()
+	block.nodes.clear()

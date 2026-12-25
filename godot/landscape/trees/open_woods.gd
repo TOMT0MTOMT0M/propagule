@@ -12,6 +12,7 @@ const Species := preload("species.gd")
 const Skins := preload("forest_skins.gd")
 const Stock := preload("tree_stock.gd")
 const Pool := preload("tree_pool.gd")
+const Understory := preload("open_understory.gd")
 
 ## Frozen order of `core_sim::woods::Species` and of its ports.
 const KINDS: Array[String] = [
@@ -77,6 +78,8 @@ class Plot:
 
 var stock := Stock.new()
 var pool := Pool.new()
+## The low storey (spec 027); `null` with `--no-understory`.
+var understory: Understory
 ## Finish everything at once: while loading.
 var whole := false
 ## Longest single placement and longest call to `follow` (µs), longest work on a thread (ms), plants laid,
@@ -115,6 +118,10 @@ func setup(ground: Node3D, world_seed: int) -> void:
 	pool.from_corner = true
 	pool.foot = _stand
 	add_child(pool)
+	if not "--no-understory" in OS.get_cmdline_user_args():
+		understory = Understory.new()
+		understory.setup(self, ground, world_seed)
+		add_child(understory)
 
 
 ## Meshes, materials and photographs, once. `total` and `done` tell how far it is.
@@ -151,6 +158,8 @@ func grow(total := Callable(), done := Callable()) -> void:
 			for skin: ShaderMaterial in pair:
 				_ground.bind(skin)
 	_tables()
+	if understory != null:
+		await understory.grow()
 
 
 func _tables() -> void:
@@ -224,6 +233,8 @@ func follow(eye: Vector3) -> void:
 	# One heavy thing per frame: a block, or the trees around the eye.
 	if not busy or whole:
 		pool.update(flat - Vector2(pool.position.x, pool.position.z), whole)
+		if understory != null:
+			understory.follow(flat, whole)
 	if not whole:
 		stats.follow = maxi(stats.follow, Time.get_ticks_usec() - from)
 
@@ -238,6 +249,8 @@ func recentre(by: Vector2i) -> void:
 		for node: Variant in [plot.whole, plot.distant] + plot.fine + plot.near:
 			if node != null:
 				node.position -= shift
+	if understory != null:
+		understory.recentre(by)
 	_eye -= shift
 	Skins.settle(Vector2(_anchor) * STEP)
 	Skins.look(_eye)
@@ -245,7 +258,12 @@ func recentre(by: Vector2i) -> void:
 
 ## Everything laid is in place around the last eye.
 func is_settled() -> bool:
-	return _cooking.is_empty() and pool.is_settled()
+	return _cooking.is_empty() and pool.is_settled() and (understory == null or understory.is_settled())
+
+
+## The chunk at `index`, `null` if it is not here.
+func plot(index: Vector2i) -> Plot:
+	return _plots.get(index)
 
 
 ## Chunks laid but not yet drawn.

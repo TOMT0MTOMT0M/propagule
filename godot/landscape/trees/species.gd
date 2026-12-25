@@ -18,14 +18,14 @@ extends RefCounted
 ##
 ## Textures: the leaf cards use `foliage.gdshader` with the landscape's `plants` and `plant_detail`
 ## arrays, completed by computed layers (6 spruce, 7 birch, 8 small oval evergreen leaf, 9 pine, made
-## by `tools/tree_textures.py`, then 10 beech, 11 oak, 12 evergreen oak, 13 juniper). `plants(base, detail)` returns both completed arrays and dresses every
+## by `tools/tree_textures.py`, then 10 beech, 11 oak, 12 evergreen oak, 13 juniper, 14 fern). `plants(base, detail)` returns both completed arrays and dresses every
 ## leaf material with them. Without a call, `skins` bakes the landscape's own arrays itself (main
 ## thread only). The materials still need the ground maps: `ground.bind(material)` on each.
 
 const Forms := preload("tree_forms.gd")
 const DIR := "res://landscape/trees/"
 const BARKS := ["spruce", "scots_low", "scots_high", "birch", "birch_dark", "beech", "oak", "holm", "aleppo", "dead"]
-const NEW_LEAVES := ["spruce", "birch", "holm", "pine", "beech", "oak", "ilex", "juniper"] # layers 6 to 13
+const NEW_LEAVES := ["spruce", "birch", "holm", "pine", "beech", "oak", "ilex", "juniper", "fern"] # layers 6 to 14
 const CELLS := [9, 10, 11, 12, 13] # two sprigs and two whole boughs in one layer (tree_forms.gd, `_leaf`)
 const BIG := ["forest", "forest", "edge", "young", "dead"]
 const SHRUB_PORTS := ["forest", "edge", "young"]
