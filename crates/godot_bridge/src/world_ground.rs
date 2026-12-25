@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
@@ -14,6 +14,7 @@ use core_sim::woods::Woods;
 use core_sim::Vec2;
 use godot::prelude::*;
 
+use crate::one_world::{slot, Slot};
 use crate::slope_places;
 
 const THREADS: usize = 4;
@@ -47,8 +48,9 @@ struct Desk {
 
 struct Shared {
     seed: u64,
-    /// Calculé par le premier fil prêt (1,6 s) ; les autres l'attendent, le fil principal jamais.
-    ground: OnceLock<Ground<WorldMap>>,
+    /// Calculé par le premier fil prêt, ici ou dans `PlanetMap` ; les autres l'attendent, le fil
+    /// principal jamais.
+    ground: Arc<Slot>,
     desk: Mutex<Desk>,
     bell: Condvar,
     stop: AtomicBool,
@@ -135,7 +137,7 @@ impl Crew {
     fn new(seed: u64) -> Self {
         let shared = Arc::new(Shared {
             seed,
-            ground: OnceLock::new(),
+            ground: slot(seed),
             desk: Mutex::default(),
             bell: Condvar::new(),
             stop: AtomicBool::new(false),

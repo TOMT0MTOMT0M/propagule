@@ -9,6 +9,7 @@ mod body_rig;
 mod creature;
 mod deal;
 mod fauna;
+mod one_world;
 mod planet_map;
 mod presenter;
 mod shore;

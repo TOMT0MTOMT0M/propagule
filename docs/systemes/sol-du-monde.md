@@ -117,7 +117,7 @@ Ce qu'il reste sous 33,3 ms pour les arbres, l'herbe et la faune (courses de 4 0
 - Le squelette du corps se calcule en GDScript : `BodyRig` ne sait pas changer d'origine, il faudrait un `BodyRig.shift`.
 - Lieu fixé à `low_streets` ; ronds de pluie et croûte de sel ne sont pas périodiques.
 - Beaucoup de fuites à la fermeture (1 560 objets), pas cherchées.
-- Sols : seules les côtes ont le leur ; l'intérieur attend l'étape 2. La carte du monde est calculée deux fois au chargement (sur des fils, environ 1,6 s chacune) : le pont pourrait rendre ses champs par `WorldGround`.
+- Sols : seules les côtes ont le leur ; l'intérieur attend l'étape 2. La carte du monde, elle, ne se calcule qu'une fois par graine : `WorldGround` et `PlanetMap` tiennent la même (`one_world.rs`), rendue à la mémoire quand plus aucun des deux ne la tient.
 - Mer sans vagues, limitée au sol dessiné (1 536 m) ; elle ne reflète ni nuages ni rives.
 - Humidité, roche, occlusion et taches reprennent les formules de `glsl_terrain.gd` ; leurs valeurs n'ont pas été comparées à celles du jeu actuel.
 - Arbres : rien au-delà de l'anneau moyen ; pas de collision ; sol sans racines ni herbe sous le couvert. Détail : [sur-le-ruban.md](../monde/arbres/sur-le-ruban.md). Les tableaux de coût ci-dessus datent d'avant les arbres.

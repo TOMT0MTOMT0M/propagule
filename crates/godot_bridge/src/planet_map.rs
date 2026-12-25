@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
 use core_sim::planet::grid::{CELLS, COLUMNS, ROWS};
@@ -15,6 +15,8 @@ use core_sim::planet::{
 };
 use core_sim::Vec2;
 use godot::prelude::*;
+
+use crate::one_world::{slot, Slot};
 
 const THREADS: usize = 4;
 /// Bornes d'une demande : au-delà, c'est une erreur d'appel.
@@ -97,8 +99,9 @@ impl Desk {
 
 struct Shared {
     seed: u64,
-    /// Calculé par le premier fil prêt ; les autres l'attendent, le fil principal jamais.
-    ground: OnceLock<Ground<WorldMap>>,
+    /// Calculé par le premier fil prêt, ici ou dans `WorldGround` ; les autres l'attendent, le fil
+    /// principal jamais.
+    ground: Arc<Slot>,
     desk: Mutex<Desk>,
     bell: Condvar,
     stop: AtomicBool,
@@ -162,7 +165,7 @@ impl Crew {
     fn new(seed: u64) -> Self {
         let shared = Arc::new(Shared {
             seed,
-            ground: OnceLock::new(),
+            ground: slot(seed),
             desk: Mutex::default(),
             bell: Condvar::new(),
             stop: AtomicBool::new(false),
@@ -445,6 +448,8 @@ impl PlanetMap {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::OnceLock;
+
     use super::*;
     use std::time::Instant;
 
