@@ -192,3 +192,57 @@ Selon `dir-creatures` : Tom trouve les créatures irréelles et pas assez divers
 - **Commités ce matin** : dix lieux par règle et planètes moins refusées (carte v7), plages, herbe (juge : à reprendre, étapes 2a/2b), lacs (juge 6,5), film d'ouverture sur la planète générée (décision 131), troupeaux paisibles (décision 132), naissance protégée (135), besoins du corps communs, son et voix du monde ouvert, chair, pieds et têtes des créatures, sauvegarde du monde ouvert corrigée.
 - **Provisoires à faire valider** : 121, 122, 123, 127 puis plafond à 56 espèces, 128, 132, 135, quatre règles de vie du monde ouvert (dir-jeu).
 - **Veille** : toutes les heures par message programmé, jusqu'à 16 h au moins. Limite de 5 heures proche de 100 % vers 10 h 40, remise à zéro à 10 h 50.
+
+## 25/12, 13 h : passage de relais du producteur
+
+L'ancienne session du producteur avait été ouverte par erreur dans `T:\stick` (le dossier d'un autre projet de Tom, à ne jamais toucher). Tom la ferme ; un nouveau producteur repart dans `T:\propagule`. Ce passage dit tout ce qu'il doit savoir.
+
+### Où on en est
+
+- **Version jouable figée** : `c970499`, 12 h 54, par le chemin court (rive non rejouée). Dernière version entièrement vérifiée par la ronde : `6233fb3`, 12 h 41.
+- **Trois lanceurs à la racine** : `JOUER.cmd` (menu, puis « Monde ouvert »), `MONDE-OUVERT.cmd` (droit dans le monde, reprend la vie), `MONDE-OUVERT-DEBUG.cmd` (menu de debug, F1 ; doc `docs/systemes/debug-monde-ouvert.md`).
+- **Tom va jouer et donner ses retours.** Ils passent devant tout le reste. Personne d'autre que lui n'a joué à la main ni écouté le son (le son du PC est coupé, c'est lui qui le rallume).
+- **Les cinq directions sont à l'arrêt, sans agent ni tâche de fond.** Elles attendent les retours de Tom.
+
+### Décisions de Tom du 25/12 (registre `docs/propositions/decisions.md`)
+
+- **137** : on n'accélère pas la création de la planète ; on précharge pendant qu'elle calcule (lot de `dir-technique`, écrit, pas essayé à l'écran).
+- **139** : mode production. Lots d'une heure commités même imparfaits ; image et décor = une capture regardée puis commit ; juge seulement sur les gros lots visibles ; tests longs une fois par demi-journée ; ronde seulement pour figer une version jouable ; trois agents producteurs par direction si les fichiers ne se recoupent pas ; les règles, les sauvegardes et le générateur restent prouvés sérieusement.
+- **140** : à terme il n'y aura que le monde ouvert, la rive pré-créée sera supprimée. Aucun nouveau lot sur la rive.
+- Pas de dépôt GitHub ni de tests dans le cloud pour l'instant (jugé superflu par Tom).
+
+### Premier lot de la prochaine session, après les retours de Tom
+
+Débrancher la rive, en deux temps (avis du producteur, accueilli par Tom sans ordre ferme : lui redemander avant de lancer) :
+1. « Nouvelle lignée » mène au globe, à la cellule, puis au monde ouvert ; le corps de la lignée devient le corps du monde ouvert ; la ronde joue le monde ouvert ; la rive n'est plus au menu mais son code reste. `dir-jeu` dresse d'abord la liste de ce qui n'existe que sur la rive (chasseuse, guide, météo, neige…).
+2. Plus tard : déménager ce que le monde ouvert emprunte à la rive (lumière du jour, règle des troncs, contrôles), puis supprimer son code.
+
+### Restés hors de la branche, patchs gardés dans `out/essaim`
+
+| Lot | Direction | Ce qui manque |
+|---|---|---|
+| Planète 3a (volcans en cône, cap de départ, biomes) | `dir-monde` | un test des parois rouge sur la graine 6 |
+| Glissade, pose du joueur en Rust | `dir-technique` | l'épreuve du déplacement d'origine |
+| Reflets des lacs | `dir-technique` | une vue de rive boisée à regarder |
+| Préchargement pendant la planète | `dir-technique` | tout essai à l'écran |
+| Pied des gros troncs | `dir-son` | bande noire sous les arbres en pente |
+| Plans de corps (six et huit pattes, carapace, segmenté) | `dir-creatures` | compile, aucun corps vérifié (`diversite/d1-en-cours.patch`) |
+| Museaux, cornes, oreilles | `dir-creatures` | rien de fait |
+
+### Défauts connus de la version jouable
+
+Rivières invisibles (« Boire » sur sol sec) ; on traverse le gîte, le bois mort et une bête immobile ; caméra serrée dans le gîte ; pas de menu de pause ; la marche gèle par moments (jusqu'à 0,7 s, machine chargée) ; 22 à 29 images/s lues dans la toundra (deux lectures, pas une mesure) ; naissance d'une bête ailée = 0,24 s de gel ; rives de lac sans sable ; herbe de prairie qui penche d'un bloc, touffes en rangs dans la savane ; fougères qui cachent la créature qui mange ; liseré jaune du feuillage proche ; lampe qui brûle le corps en blanc la nuit sur la rive ; espèces sans nom dans le menu de debug ; 7 lignes d'erreur de fermeture au lanceur de debug (fuites du moteur à la sortie).
+
+### Empreintes (mission directe de Tom)
+
+Quatre commits (`49d2abd`, `b3a3cb5`, `7da8db9`, `b56f286`), doc `docs/systemes/empreintes.md`. Forme du pied de chaque bête, profondeur selon le poids et le choc, sillons de glissade, seize sols. Faible : galets, roche à 300 kg peu lisible de loin. Pas vu : nuit, neige et cendre du monde ouvert, traces des troupeaux. `dir-monde` a ajouté deux sols à la table.
+
+### Décisions provisoires qui attendent Tom
+
+121, 122, 123, 127 et le plafond de 56 espèces, 128, 132, 135, 136, 138, 141.
+
+### Le studio
+
+Cinq sessions de direction, Opus 5.6, effort élevé, dossier `T:\propagule` : `dir-jeu` (`local_5c167bfe-2f46-4b7b-8a22-308045ec0525`), `dir-monde` (`local_f9cc84f1-1a1c-4950-8387-8cafe494f80e`), `dir-creatures` (`local_30d42fbb-305c-4a3a-98f1-cda99ed94340`), `dir-son` (`local_e2330d24-175b-4d31-a1a5-84ea2f67ebd7`), `dir-technique` (`local_6373e53c-530c-4c45-a659-ecee1f2829f7`). Elles ont été lancées par l'ancien producteur : leurs comptes rendus automatiques allaient chez lui. Le nouveau producteur leur écrit par leur identifiant et leur demande de lui répondre par message.
+
+Règles de travail du producteur : répondre à Tom en français, court, le résultat d'abord ; dire à chaque état que PROPAGULE est un jeu original ; lui envoyer chaque image visible avec un avis franc ; ne rien pousser en ligne ; ne jamais toucher `T:\stick` ; arrêt seulement à 100 % du quota de la semaine. Tom part pour les fêtes le 27/12.
