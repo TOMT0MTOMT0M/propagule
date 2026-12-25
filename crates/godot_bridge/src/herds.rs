@@ -6,7 +6,9 @@
 use std::collections::BTreeMap;
 
 use core_sim::fauna::{births, gap_at, province_at, provinces, Fauna, Temperament};
-use core_sim::herds::{Beast, Build, Group, Herds, Load, Player, Sowing, Terrain, SIDE_MM};
+use core_sim::herds::{
+    squares_around, Beast, Build, Group, Herds, Load, Player, Sowing, Terrain, MOST, SIDE_MM,
+};
 use core_sim::planet::grid::CELL_MM;
 use core_sim::planet::height::Ground;
 use core_sim::planet::{cell_at, WorldMap, DEPTH_MM, WIDTH_MM};
@@ -331,6 +333,48 @@ impl HerdSim {
             wounded,
             night,
         };
+    }
+
+    /// Nombre d'espèces de la faune de la partie, numérotées à partir de 0. Pour le debug.
+    #[func]
+    fn species_count(&self) -> i64 {
+        self.world
+            .as_ref()
+            .map_or(0, |w| w.fauna.species.len() as i64)
+    }
+
+    /// Debug : pose un groupe de `count` bêtes (1 à 8) de cette espèce autour de `at`, à la place du
+    /// groupe du carré. Il s'éveille quand son corps est bâti (`wanted`, puis `embody`). Faux sans
+    /// faune ou pour une espèce inconnue.
+    #[func]
+    fn summon(&mut self, species: i64, at: Vector2i, count: i64) -> bool {
+        let (Some(world), Ok(number)) = (&mut self.world, u32::try_from(species)) else {
+            return false;
+        };
+        if number as usize >= world.fauna.species.len() {
+            return false;
+        }
+        let middle = place(at);
+        let square = squares_around(middle, 0).first().map(|(_, square)| *square);
+        let Some(square) = square else {
+            return false;
+        };
+        let count = count.clamp(1, i64::from(MOST)) as i32;
+        let places = (0..count).map(|k| Vec2 {
+            x: (middle.x + (k % 3 - 1) * 2_500).rem_euclid(WIDTH_MM),
+            y: middle.y + (k / 3) * 2_500,
+        });
+        world.herds.summon(Group {
+            id: square,
+            species: number,
+            seed: u64::from(square) << 8 | u64::from(number),
+            at: middle,
+            places: places.collect(),
+            instead: Vec::new(),
+            sheltered: false,
+            stays: true,
+        });
+        true
     }
 
     /// Le corps d'une espèce, aux clés de `FaunaSim.species`, avec `diet` (0 broute, 1 petite proie,
