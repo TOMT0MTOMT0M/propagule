@@ -176,6 +176,7 @@ rust.write(skeleton, position)
 | `reach(rest: Vector3, bone: int, target: Vector3, weight: float) -> void` | avant `advance`, vaut jusqu'au prochain appel : place de la bouche au repos (repère du corps), os qui la porte (-1 : la tête), cible du monde (`Vector3.INF` : aucune), poids de 0 à 1 |
 | `mouth() -> PackedFloat32Array` | la bouche à la dernière image : point xyz, puis distance à la cible (`INF` sans cible) |
 | `stance(brace: bool, step: Vector2) -> void` | après `reach`, vaut jusqu'au prochain appel : voir « Pattes écartées » |
+| `take_blow(pitch: float, roll: float) -> void` | une fois par coup reçu : le corps plie et bascule (rad/s), sans changer de place |
 | `ready() -> bool` | le corps qui se prépare peut descendre la bouche |
 | `foresee(target: Vector3) -> Vector3` | où irait la bouche ; `Vector3.INF` avant `reset` |
 | `would_spread(target: Vector3) -> bool` | il écarterait ses pattes avant pour cette cible |

@@ -6,9 +6,13 @@ extends Node3D
 ##
 ## Trois appels du monde : `open`, puis `follow` à chaque image, et `recentre` avec l'origine.
 ## Une bête n'apparaît que prête, et hors de la vue du joueur ou loin de lui. `--no-herds` : aucune.
-## `--strong` : pose aussi les espèces qui attaquent, encore à régler.
+## `--peaceful` : aucune espèce qui attaque, pour les preuves.
+
+## Un coup vient d'atteindre le joueur, une fois par coup. Ce qu'il coûte est à la règle.
+signal struck(species: int, id: int)
 
 const Creature := preload("res://locomotion/creature.gd")
+const HerdStance := preload("res://world/herd_stance.gd")
 const LivingSkin := preload("res://creature/scripts/living_skin.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const OpenGround := preload("res://world/open_ground.gd")
@@ -58,6 +62,9 @@ class Beast:
 	## La touffe visée ; `INF` : elle ne broute pas. Bouchées prises là.
 	var tuft := Vector3.INF
 	var eaten := 0
+	var stance: HerdStance
+	## Sa dernière fiche (`HerdSim.step`).
+	var told := {}
 
 	func swallow(step: StringName, _at: Vector3) -> void:
 		eaten += int(step == &"swallow" or step == &"miss")
@@ -98,8 +105,8 @@ func open(
 		push_warning("HERDS: HerdSim is missing from the bridge, no beast")
 		return
 	_sim = ClassDB.instantiate("HerdSim")
-	var strong := "--strong" in OS.get_cmdline_user_args()
-	if not _sim.call("open", land.ground.source, world_seed, site, recipe, strong):
+	var peaceful := "--peaceful" in OS.get_cmdline_user_args()
+	if not _sim.call("open", land.ground.source, world_seed, site, recipe, peaceful):
 		push_warning("HERDS: no fauna for this world")
 		_sim = null
 		return
@@ -362,6 +369,7 @@ func _raise(id: int, kind: Kind, own_seed: int) -> void:
 	beast.body = kind.first if kind.first != null else _grow(kind)
 	kind.first = null
 	beast.body.individual_seed = own_seed
+	beast.stance = HerdStance.new(kind.entry["temperament"] == HerdStance.HUNTING)
 	_beasts[id] = beast
 
 
@@ -400,6 +408,7 @@ func _obey(orders: Array[Dictionary], delta: float) -> void:
 		if not _beasts.has(id):
 			_raise(id, _kinds[order["species"]], order["seed"])
 		var beast: Beast = _beasts[id]
+		beast.told = order
 		if beast.placed:
 			_drive(beast, order, delta)
 			places.append(beast.body.motor.position)
@@ -413,6 +422,7 @@ func _obey(orders: Array[Dictionary], delta: float) -> void:
 		beast.placed = true
 		var from := Time.get_ticks_usec()
 		_place(beast.body, at, order["heading"])
+		beast.stance.fit(beast.body)
 		beast.body.fed.connect(beast.swallow)
 		beast.downy = _kinds[order["species"]].entry["cover"] == "down"
 		var took := (Time.get_ticks_usec() - from) / 1000.0
@@ -429,6 +439,10 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 	body.wish = Vector2(sin(heading), cos(heading))
 	body.wish_speed = pace * body.motor.top_speed
 	var at := body.motor.position
+	if order["strikes"]:
+		beast.stance.strike()
+		HerdStance.flinch(_hero, at)
+		struck.emit(order["species"], order["id"])
 	beast.downy = beast.downy and not LivingSkin.down_ready()
 	if beast.downy or not _bears(at):
 		# Le mouvement seul, et rien à l'écran.
@@ -442,6 +456,7 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 		beast.unseen = false
 		body.visible = true
 		body.move_to(at, body.motor.heading)
+		beast.stance.fit(body)
 		body.rig._hiring = false
 	var gaze: Variant = order.get("gaze")
 	body.rig.look_target = _face_of(gaze) if gaze != null else Vector3.INF
@@ -450,7 +465,9 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 	body.body.set_water(deep)
 	body.water_level = _land.water_level(at.y) if deep > WET else -INF
 	body.bed_level = _land.ground.height(at.x, at.y)
+	beast.stance.take(body, order["posture"], _hero, delta)
 	body.advance(delta)
+	beast.stance.show(body)
 
 
 ## À hauteur des yeux du joueur, seul être qu'une bête regarde pour l'instant.

@@ -595,6 +595,15 @@ impl Rig {
         self.aloft = air;
     }
 
+    /// Le corps encaisse un coup : il plie comme à la réception d'un saut, et bascule. Vitesses en
+    /// rad/s : `pitch` baisse la tête, `roll` penche vers la gauche. Sa place ne change pas.
+    pub fn take_blow(&mut self, pitch: f64, roll: f64) {
+        self.pitch_velocity += pitch;
+        self.roll_velocity += roll;
+        self.brace = 0.2;
+        self.since_landing = 0.0;
+    }
+
     /// Enfoncement du tronc après la réception, en part de la hauteur : il descend, puis remonte.
     fn bracing(&self, plan: &BodyPlan) -> f64 {
         if self.since_landing > 2.0 {

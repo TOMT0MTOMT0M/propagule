@@ -283,6 +283,27 @@ fn steps_are_heard(speed: f64, turn_rate: f64) {
     }
 }
 
+/// Un coup reçu de face lève la tête, puis le corps revient, les pattes à leur place.
+/// Pendant la secousse, une patte à bout de course peut se tendre de quelques millimètres.
+#[test]
+fn a_blow_rocks_the_body_and_moves_no_foot() {
+    for (body, recipe) in samples().iter().enumerate() {
+        let (mut rig, mut motion) = settled(recipe);
+        let (level, feet) = (rig.pitch, paws(&rig));
+        rig.take_blow(-5.0 / rig.plan().hip_height.sqrt(), 0.0);
+        let mut highest = 0.0_f64;
+        go(&mut rig, &mut motion, 0.0, 400, |rig| {
+            highest = highest.max(level - rig.pitch);
+        });
+        assert!((0.1..0.5).contains(&highest), "body {body}: {highest} rad");
+        let left = (rig.pitch - level).abs();
+        assert!(left < 0.01, "body {body}: still {left} rad off");
+        for (now, was) in paws(&rig).iter().zip(&feet) {
+            assert!(now.distance(*was) < 0.05, "body {body}");
+        }
+    }
+}
+
 // --- Bouche ---
 
 /// Une prise au sol à `ahead` de la bouche au repos, posée à plat.
