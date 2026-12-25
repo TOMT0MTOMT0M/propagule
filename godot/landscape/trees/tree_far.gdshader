@@ -3,11 +3,12 @@ render_mode cull_disabled, world_vertex_coords;
 // Distant tree: one card facing the eye, photographs from eight azimuths, lit through its normal map.
 // The card never casts a shadow: the shade of the closed wood is computed (lower crown in the dark).
 // Instance basis: x = width, y = height of the photographed cell (m). Custom: yaw, atlas row,
-// crowding (0 alone, 1 closed wood), distance beyond which this plant is not drawn.
+// crowding (0 alone, 1 closed wood), distance beyond which this plant fades out.
 
 uniform sampler2D shots : source_color, filter_linear_mipmap, repeat_disable;
 uniform sampler2D shot_normals : filter_linear_mipmap, repeat_disable; // normal x, y, sky seen, light through (tree_shots.gd)
 uniform vec2 grid = vec2(8.0, 6.0);
+uniform float shot_px = 256.0; // side of one photograph (px)
 uniform vec3 forest_eye = vec3(0.0);
 uniform vec2 forest_out = vec2(70.0, 94.0);
 uniform float gain = 1.0;
@@ -16,6 +17,8 @@ uniform vec3 through = vec3(1.0, 0.916, 0.323); // hue of the light that crosses
 uniform vec2 self_shade = vec2(-0.30, 0.75); // the crown shades itself: facing the sun, none to full light
 uniform float self_floor = 0.08;
 uniform float self_light = 0.62; // even facing the sun, clusters shade one another
+
+const float LEAVE = 24.0; // (m)
 
 varying flat vec4 frames; // two views, blend, row
 varying flat vec3 mood;
@@ -31,7 +34,7 @@ varying float hollow;
 
 // Same tint law as foliage.gdshader, taken at the mean sprig draw.
 vec3 tint_at(vec2 o) {
-	float seed = fract(dot(o, vec2(0.371, 0.713)));
+	float seed = fract(dot(o, vec2(0.37109375, 0.712890625)));
 	float drawn = clamp(fract(seed * 7.7) * 0.65 + 0.175, 0.0, 1.0);
 	vec3 shade = mix(vec3(1.0), mix(vec3(0.70, 0.88, 0.82), vec3(1.42, 1.14, 0.66), drawn), 0.28);
 	vec2 zones = tone_zones(o);
@@ -40,8 +43,9 @@ vec3 tint_at(vec2 o) {
 
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
-	// Same slimmer or stouter build as the real tree (forest_skins.gd).
-	vec2 build = mix(vec2(0.84, 0.86), vec2(1.12, 1.14), fract(vec2(dot(o.xz, vec2(0.7548, 0.5698)), dot(o.xz, vec2(0.4127, 0.8571)))));
+	// Same slimmer or stouter build as the real tree (forest_skins.gd). These numbers are whole parts of
+	// 512: moving the origin by 1,536 m draws the same tree.
+	vec2 build = mix(vec2(0.84, 0.86), vec2(1.12, 1.14), fract(vec2(dot(o.xz, vec2(0.755859375, 0.5703125)), dot(o.xz, vec2(0.412109375, 0.857421875)))));
 	float wide = length(MODEL_MATRIX[0].xyz) * build.x;
 	float tall = length(MODEL_MATRIX[1].xyz) * build.y;
 	vec3 toward = forest_eye - o;
@@ -63,7 +67,9 @@ void vertex() {
 	crowd = INSTANCE_CUSTOM.z;
 	float d = distance(forest_eye.xz, o.xz);
 	band = smoothstep(forest_out.x, forest_out.y, d);
-	if (band <= 0.0 || d > INSTANCE_CUSTOM.w) {
+	// Beyond its distance a plant dissolves over a few metres instead of vanishing at once.
+	band *= 1.0 - smoothstep(INSTANCE_CUSTOM.w, INSTANCE_CUSTOM.w + LEAVE, d);
+	if (band <= 0.0) {
 		VERTEX = vec3(0.0);
 	}
 }
@@ -81,7 +87,7 @@ void fragment() {
 	vec2 dy = dFdy(UV) / grid;
 	vec4 c = textureGrad(shots, uv, dx, dy);
 	vec4 n = textureGrad(shot_normals, uv, dx, dy);
-	vec2 px = max(fwidth(UV) * 256.0, vec2(1.0));
+	vec2 px = max(fwidth(UV) * shot_px, vec2(1.0));
 	ALPHA = dither < band ? clamp(c.a * (1.0 + 0.22 * log2(max(px.x, px.y))), 0.0, 1.0) : 0.0;
 	ALPHA_SCISSOR_THRESHOLD = 0.58;
 	// Both maps are weighted by the coverage, whatever the mip.

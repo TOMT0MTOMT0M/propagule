@@ -19,13 +19,15 @@ uniform vec3 tint = vec3(1.0);
 varying float above; // hauteur au-dessus du pied (m)
 varying vec3 world_n;
 varying float seed;
+varying flat vec3 foot;
 
 #include "res://landscape/shaders/cloud_light.gdshaderinc"
 
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
-	seed = fract(dot(o.xz, vec2(0.371, 0.713)));
+	seed = fract(dot(o.xz, vec2(0.37109375, 0.712890625)));
 	above = VERTEX.y - o.y;
+	foot = o;
 	world_n = NORMAL;
 	float h = max(above, 0.0);
 	VERTEX.xz += wind_dir() * wind_gust(o.xz, TIME) * h * h * 0.0012 * sway * wind_power * wind_force();
@@ -54,13 +56,15 @@ void fragment() {
 	vec3 wn = normalize(world_n);
 	// Mousse : au pied, côté ombre (nord), dans les creux d'abord.
 	float grow = 0.0;
+	// Counted from the foot: the pattern stays on the trunk when the origin of the world moves.
+	vec3 spot = world - foot + seed * 37.0;
 	if (moss > 0.0) {
 		float shaded = smoothstep(-0.5, 0.9, -wn.z + 0.3 * wn.x);
 		float climb = smoothstep(2.6, 0.0, above) + 0.25 * smoothstep(0.35, 0.0, above);
-		float patch_ = tone_noise(world.xz * 6.0 + world.y * 4.0) * 0.6 + tone_noise(world.xy * 17.0 + world.z * 11.0) * 0.4;
+		float patch_ = tone_noise(spot.xz * 6.0 + spot.y * 4.0) * 0.6 + tone_noise(spot.xy * 17.0 + spot.z * 11.0) * 0.4;
 		grow = smoothstep(0.75, 1.0, moss * (climb * (0.35 + 0.65 * shaded)) + (patch_ - 0.5) * 1.1 + (0.5 - c.a) * 0.35 + 0.2);
 		grow *= smoothstep(0.0, 0.3, climb);
-		vec3 green = mix(vec3(0.028, 0.045, 0.008), vec3(0.11, 0.15, 0.022), tone_noise(world.xz * 41.0 + world.y * 37.0)) * site_moss;
+		vec3 green = mix(vec3(0.028, 0.045, 0.008), vec3(0.11, 0.15, 0.022), tone_noise(spot.xz * 41.0 + spot.y * 37.0)) * site_moss;
 		color = mix(color, green, grow);
 		rough = mix(rough, 0.95, grow);
 	}

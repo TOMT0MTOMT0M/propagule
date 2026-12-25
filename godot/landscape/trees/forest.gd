@@ -6,14 +6,14 @@ extends Node3D
 
 const Species := preload("species.gd")
 const Skins := preload("forest_skins.gd")
-const Shots := preload("tree_shots.gd")
-const FAR := preload("tree_far.gdshader")
+const Stock := preload("tree_stock.gd")
+const Pool := preload("tree_pool.gd")
 
 ## Trees, shrubs per hectare (spec 017 floor).
 const DENSITY := {"taiga": Vector2(200, 150), "temperate": Vector2(200, 150), "maquis": Vector2(40, 1200)}
 ## World chunk (ADR 0005); the near pool looks at it in squares of BUCKET metres.
 const CHUNK := 192.0
-const BUCKET := 32.0
+const BUCKET := Pool.BUCKET
 ## Silhouettes: one MultiMesh per chunk, per block of 4 x 4 chunks beyond FAR_SPLIT.
 const FAR_SPLIT := 384.0
 const RADIUS := 1300.0
@@ -26,51 +26,72 @@ const THICKET := 470.0
 const CLUMP_CELL := 4.6
 ## Mean width of a room of thicket between two paths (m).
 const ROOM := 36.0
-const STRIDE := 8 # x, y, z, yaw, scale, row, crowd, trunk radius
-const ROLE_CLOSE := 0 # rank 0, under 20 m
-const ROLE_MID := 1 # rank 1, 20 m to the relay
-const ROLE_SHADE := 2 # rank 1, shadows only
+const STRIDE := Pool.STRIDE
 
-var near_switch := Vector2(18.0, 23.0)
-var clump_band := Vector2(225.0, 300.0)
-var relay := Vector2(70.0, 94.0)
+var near_switch: Vector2:
+	get:
+		return stock.brush_switch if _biome == "maquis" else stock.near_switch
+	set(value):
+		stock.near_switch = value
+		stock.brush_switch = value
+var clump_band: Vector2:
+	get:
+		return stock.clump_band
+	set(value):
+		stock.clump_band = value
+var relay: Vector2:
+	get:
+		return stock.relay
+	set(value):
+		stock.relay = value
 ## Shadows of real trees stop here (m).
-var shade_reach := 94.0
+var shade_reach: float:
+	get:
+		return stock.shade_reach
+	set(value):
+		stock.shade_reach = value
 ## Per-tree nodes from a pool, or one MultiMesh per bucket and variant.
-var use_multimesh := false
-var near_on := true
+var use_multimesh: bool:
+	get:
+		return pool.use_multimesh
+	set(value):
+		pool.use_multimesh = value
+var stock := Stock.new()
+var pool := Pool.new()
 var far_on := true
-var shade_on := true
-## Only plants inside this rectangle are drawn (cost of one hectare, of one square kilometre).
-var clip := Rect2()
-var budget_usec := 2000
+var clip: Rect2:
+	get:
+		return pool.clip
+	set(value):
+		pool.clip = value
+var budget_usec: int:
+	get:
+		return pool.budget_usec
 var canopy: ImageTexture
 var canopy_span := RADIUS * 2.0
 var stats := {}
-var worst_update_usec := 0
+var worst_update_usec: int:
+	get:
+		return pool.worst_usec
 
 var _biome := "taiga"
 var _height: Callable
 var _open: Callable
 var _seed := 6200
-var _species: Array[Dictionary] = []
-var _rows: Array[Dictionary] = []
-var _buckets := {} # Vector2i -> PackedFloat32Array
-var _roles: Array = [] # per row, per role: [wood, leaves]
-var _faded: Array[ShaderMaterial] = []
+var _species: Array[Dictionary]:
+	get:
+		return stock.species
+var _rows: Array[Dictionary]:
+	get:
+		return stock.rows
+var _buckets: Dictionary: # Vector2i -> PackedFloat32Array
+	get:
+		return pool.buckets
 var _far_skin: ShaderMaterial
 var _far_nodes: Array[MultiMeshInstance3D] = []
-var _live := {} # tree id -> Array of 3 nodes (or null)
-var _free := {} # row * 3 + role -> Array of hidden nodes
-var _multi := {} # bucket -> Array of [node, role, wanted]
-var _held := {} # bucket -> true while it owns nodes
-var _role_meshes := {}
-var _queue: Array[Vector2i] = []
-var _scan_at := Vector3.INF
 var _noise := FastNoiseLite.new()
 var _edge := FastNoiseLite.new() # tears the border of the woods
 var _paths := FastNoiseLite.new() # borders of large cells: a network of paths
-var _clumps: Array = [] # per row of the clump photographs: main species
 var _clump_spots := {} # block -> PackedFloat32Array: x, y, z, yaw, scale, row, crowd, 0
 var _clump_skin: ShaderMaterial
 
@@ -95,36 +116,29 @@ func setup(biome: String, height: Callable, open: Callable, seed_value := 6200) 
 	_paths.domain_warp_fractal_type = FastNoiseLite.DOMAIN_WARP_FRACTAL_NONE
 	_paths.domain_warp_frequency = 1.0 / 34.0
 	_paths.domain_warp_amplitude = 16.0
-	_species = Species.of_biome(biome)
-	if biome == "maquis":
-		# The eye looks over the bushes, not under them: their simple rank waits a little further.
-		near_switch = Vector2(28.0, 36.0)
+	pool.stock = stock
+	if pool.get_parent() == null:
+		add_child(pool)
 
 
 ## Meshes, materials, sowing, photographs. Awaits a few frames.
 func build() -> void:
 	var t := Time.get_ticks_msec()
-	_load_species()
+	var brush: Array = Species.BIOMES.maquis.keys() if _biome == "maquis" else []
+	await stock.load_species(Species.of_biome(_biome), _seed, brush)
 	if _biome == "maquis":
-		_load_clumps()
+		var all: Array[int] = []
+		all.assign(range(_species.size()))
+		stock.load_clumps(all)
 	stats.meshes_ms = Time.get_ticks_msec() - t
 	t = Time.get_ticks_msec()
 	_sow()
 	_crowd()
 	stats.sow_ms = Time.get_ticks_msec() - t
 	t = Time.get_ticks_msec()
-	var camera := Shots.new()
-	add_child(camera)
-	await camera.bake(_rows)
-	_far_skin = ShaderMaterial.new()
-	_far_skin.shader = FAR
-	_far_skin.set_shader_parameter("shots", camera.shots)
-	_far_skin.set_shader_parameter("shot_normals", camera.normals)
-	_far_skin.set_shader_parameter("grid", Vector2(Shots.VIEWS, _rows.size()))
-	_far_skin.set_shader_parameter("forest_out", relay)
+	_far_skin = await stock.photograph(self, range(_rows.size()))
 	_clump_skin = _far_skin.duplicate()
 	_clump_skin.set_shader_parameter("forest_out", clump_band)
-	camera.queue_free()
 	stats.shots_ms = Time.get_ticks_msec() - t
 	t = Time.get_ticks_msec()
 	_far_woods()
@@ -135,131 +149,8 @@ func far_material() -> ShaderMaterial:
 	return _far_skin
 
 
-func _load_species() -> void:
-	for index in _species.size():
-		var s := _species[index]
-		var skins: Array = Species.skins(s.id)
-		s.rows = {}
-		for variant in Species.variants(s.id):
-			var port: String = s.ports[variant]
-			var meshes: Array = [Species.mesh(s.id, variant, 0, _seed), Species.mesh(s.id, variant, 1, _seed)]
-			var pair: Array = skins.duplicate()
-			var table: GDScript = Species
-			if port == "dead" and table.get_script_method_list().any(func(m: Dictionary) -> bool: return m.name == "dead_skin"):
-				pair[0] = table.call("dead_skin", s.id)
-			var radius := 0.1
-			var tall := 0.1
-			for surface in meshes[0].get_surface_count():
-				for v: Vector3 in meshes[0].surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
-					radius = maxf(radius, Vector2(v.x, v.z).length())
-					tall = maxf(tall, v.y)
-			var tris := [_triangles(meshes[0]), _triangles(meshes[1])]
-			var foot := _footprint(meshes[0])
-			if not s.rows.has(port):
-				s.rows[port] = []
-			s.rows[port].append(_rows.size())
-			_rows.append({"species": index, "port": port, "meshes": meshes, "mesh": meshes[1], "skins": pair,
-					"wide": radius * 2.04, "tall": tall * 1.03, "tris": tris, "foot": foot})
-			var roles: Array = []
-			for role in 3:
-				var mats: Array = []
-				for skin: ShaderMaterial in pair:
-					var m := Skins.faded(skin)
-					_faded.append(m)
-					mats.append(m)
-				roles.append(mats)
-			_roles.append(roles)
-	_bands()
-
-
-## Mean reach of the leaves around the stem (m), over 24 directions: what the plant covers of the ground.
-static func _footprint(mesh: ArrayMesh) -> float:
-	var reach := PackedFloat32Array()
-	reach.resize(24)
-	for v: Vector3 in mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX]:
-		var way := int(fposmod(atan2(v.z, v.x) / TAU, 1.0) * 24.0) % 24
-		reach[way] = maxf(reach[way], Vector2(v.x, v.z).length())
-	var sum := 0.0
-	for r in reach:
-		sum += r
-	# The corners of the cards are transparent.
-	return sum / 24.0 * 0.88
-
-
-## Clumps of four to six shrubs around a main species, photographed like a single plant. They have no
-## near mesh in the wood: only the silhouettes use these rows.
-func _load_clumps() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = _seed
-	for main in _species.size():
-		if not _species[main].shrub:
-			continue
-		for turn in 2:
-			var parts := {} # species index -> [SurfaceTool wood, SurfaceTool leaves]
-			var count := rng.randi_range(5, 6)
-			var start := rng.randf() * TAU
-			for k in count:
-				var index := main
-				if k % 2 == 1:
-					while index == main or not _species[index].shrub:
-						index = rng.randi_range(0, _species.size() - 1)
-				var s := _species[index]
-				var rows: Array = s.rows["edge" if k > 2 else "forest"]
-				var mesh: ArrayMesh = _rows[rows[rng.randi_range(0, rows.size() - 1)]].meshes[1]
-				var far := 0.0 if k == 0 else rng.randf_range(1.2, 2.3)
-				var at := Vector3(cos(start + k * 2.4) * far, 0.0, sin(start + k * 2.4) * far)
-				var place := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.85, 1.12)), at)
-				if not parts.has(index):
-					parts[index] = [SurfaceTool.new(), SurfaceTool.new()]
-				for surface in 2:
-					parts[index][surface].append_from(mesh, surface, place)
-			var whole := ArrayMesh.new()
-			var skins: Array = []
-			for index: int in parts:
-				for surface in 2:
-					parts[index][surface].commit(whole)
-					skins.append(Species.skins(_species[index].id)[surface])
-			var radius := 0.1
-			var tall := 0.1
-			for surface in whole.get_surface_count():
-				for v: Vector3 in whole.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]:
-					radius = maxf(radius, Vector2(v.x, v.z).length())
-					tall = maxf(tall, v.y)
-			_clumps.append(main)
-			_rows.append({"species": main, "port": "clump", "meshes": [whole, whole], "mesh": whole, "skins": skins,
-					"wide": radius * 2.04, "tall": tall * 1.03, "tris": [0, _triangles(whole)], "foot": _footprint(whole)})
-
-
-static func _triangles(mesh: ArrayMesh) -> int:
-	var total := 0
-	for surface in mesh.get_surface_count():
-		total += mesh.surface_get_array_index_len(surface) / 3
-	return total
-
-
 func rows_table() -> Array:
-	var out := []
-	for row in _rows:
-		out.append("%s/%s %d|%d" % [_species[row.species].id, row.port, row.tris[0], row.tris[1]])
-	return out
-
-
-## Pushes the relay and near-rank bands into every material.
-func _bands() -> void:
-	for row in _roles.size():
-		for role in 3:
-			var inner := Vector2(-2.0, -1.0)
-			var outer := near_switch
-			if role == ROLE_MID:
-				inner = near_switch
-				outer = relay
-			elif role == ROLE_SHADE:
-				outer = Vector2(minf(relay.x, shade_reach - 8.0), minf(relay.y, shade_reach))
-			for m: ShaderMaterial in _roles[row][role]:
-				m.set_shader_parameter("forest_in", inner)
-				m.set_shader_parameter("forest_out", outer)
-	if _far_skin != null:
-		_far_skin.set_shader_parameter("forest_out", relay)
+	return stock.table()
 
 
 # --- Sowing --------------------------------------------------------------------------------------
@@ -462,9 +353,9 @@ func _thicket(trees: Array[Dictionary], shrubs: Array[Dictionary]) -> void:
 			_put(s, port, at.x, at.y, gx * 7 + k, gz * 7 - k, 300, 0.35))
 	# Far clumps: same rooms, same patches of species, one card for four to six shrubs.
 	var of_species := {}
-	for n in _clumps.size():
-		var id: String = _species[_clumps[n]].id
-		of_species[id] = of_species.get(id, []) + [_rows.size() - _clumps.size() + n]
+	for n in stock.clumps.size():
+		var id: String = _species[stock.clumps[n]].id
+		of_species[id] = of_species.get(id, []) + [_rows.size() - stock.clumps.size() + n]
 	_scatter(CLUMP_CELL, 0.4, RADIUS, func(x: float, z: float, gx: int, gz: int) -> void:
 		var inside := room(x, z)
 		if inside < 0.1 or _hash(gx, gz, 403) < _clear(x, z) - 0.55 * smoothstep(0.02, 0.22, _noise.get_noise_2d(x * 2.2 + 60.0, z * 2.2)):
@@ -500,7 +391,7 @@ func coverage() -> Vector3:
 	var side := 400
 	var map := PackedByteArray()
 	map.resize(side * side)
-	for key in _around(Vector2.ZERO, 150.0):
+	for key in pool.around(Vector2.ZERO, 150.0):
 		var data: PackedFloat32Array = _buckets[key]
 		for i in data.size() / STRIDE:
 			var r: float = _rows[int(data[i * STRIDE + 5])].foot * data[i * STRIDE + 4] * 2.0
@@ -596,7 +487,7 @@ func _crowd_low() -> void:
 ## Trunks within `radius` of a point: (x, z, radius at 1 m), as data for a later collision.
 func obstacles(at: Vector2, radius: float) -> PackedVector3Array:
 	var out := PackedVector3Array()
-	for key in _around(at, radius):
+	for key in pool.around(at, radius):
 		var data: PackedFloat32Array = _buckets[key]
 		for i in data.size() / STRIDE:
 			var p := Vector2(data[i * STRIDE], data[i * STRIDE + 2])
@@ -609,7 +500,7 @@ func obstacles(at: Vector2, radius: float) -> PackedVector3Array:
 func tree_near(at: Vector2, species_id := "") -> Dictionary:
 	var best := {}
 	var far := 1e9
-	for key in _around(at, 60.0):
+	for key in pool.around(at, 60.0):
 		var data: PackedFloat32Array = _buckets[key]
 		for i in data.size() / STRIDE:
 			var row: Dictionary = _rows[int(data[i * STRIDE + 5])]
@@ -657,89 +548,49 @@ func _far_woods() -> void:
 
 
 func _cards(spots: Array, open_biome: bool) -> MultiMeshInstance3D:
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_custom_data = true
-	multimesh.mesh = quad
-	multimesh.instance_count = spots.size()
+	var buffer := PackedFloat32Array()
+	buffer.resize(spots.size() * Stock.CARD)
 	var box := AABB(_origin(spots[0][0], spots[0][1]), Vector3.ZERO)
 	for n in spots.size():
 		var data: PackedFloat32Array = spots[n][0]
 		var at: int = spots[n][1]
 		var row := int(data[at + 5])
-		var t: Dictionary = _rows[row]
-		var origin := _origin(data, at)
-		multimesh.set_instance_transform(n, Transform3D(Basis.from_scale(Vector3(t.wide, t.tall, t.wide) * data[at + 4]), origin))
 		var limit := 1e5
-		if _species[t.species].shrub and not open_biome:
+		if _species[_rows[row].species].shrub and not open_biome:
 			limit = SHRUB_LIMIT
-		elif _species[t.species].shrub:
+		elif _species[_rows[row].species].shrub:
 			# Each shrub leaves at its own distance while the clumps come in.
 			limit = lerpf(clump_band.x + 15.0, clump_band.y + 15.0, fposmod(data[at + 3] * 7.13, 1.0))
-		multimesh.set_instance_custom_data(n, Color(data[at + 3] / TAU, row, data[at + 6], limit))
-		box = box.expand(origin)
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = multimesh
-	node.material_override = _far_skin
-	node.custom_aabb = box.grow(35.0)
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		stock.write_card(buffer, n * Stock.CARD, _origin(data, at), row, data[at + 4], data[at + 3], data[at + 6], limit)
+		box = box.expand(_origin(data, at))
+	var node := Stock.cards_node(buffer, _far_skin, box.grow(35.0))
 	add_child(node)
 	return node
 
 
-## All the clumps of one block, written straight into the buffer: there are far too many for one call each.
+## All the clumps of one block.
 func _clump_cards(data: PackedFloat32Array) -> MultiMeshInstance3D:
 	var buffer := PackedFloat32Array()
-	buffer.resize(data.size() / STRIDE * 16)
+	buffer.resize(data.size() / STRIDE * Stock.CARD)
 	var n := 0
 	var box := AABB(_origin(data, 0), Vector3.ZERO)
 	for i in data.size() / STRIDE:
 		var at := i * STRIDE
 		if clip.has_area() and not clip.has_point(Vector2(data[at], data[at + 2])):
 			continue
-		var t: Dictionary = _rows[int(data[at + 5])]
-		buffer[n] = t.wide * data[at + 4]
-		buffer[n + 3] = data[at]
-		buffer[n + 5] = t.tall * data[at + 4]
-		buffer[n + 7] = data[at + 1]
-		buffer[n + 10] = t.wide * data[at + 4]
-		buffer[n + 11] = data[at + 2]
-		buffer[n + 12] = data[at + 3]
-		buffer[n + 13] = data[at + 5]
-		buffer[n + 14] = data[at + 6]
-		buffer[n + 15] = 1e5
+		stock.write_card(buffer, n, _origin(data, at), int(data[at + 5]), data[at + 4], data[at + 3] * TAU, data[at + 6], 1e5)
 		box = box.expand(_origin(data, at))
-		n += 16
+		n += Stock.CARD
 	if n == 0:
 		return null
 	buffer.resize(n)
-	var quad := QuadMesh.new()
-	quad.size = Vector2.ONE
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_custom_data = true
-	multimesh.mesh = quad
-	multimesh.instance_count = n / 16
-	multimesh.buffer = buffer
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = multimesh
-	node.material_override = _clump_skin
-	node.custom_aabb = box.grow(12.0)
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	var node := Stock.cards_node(buffer, _clump_skin, box.grow(12.0))
 	add_child(node)
 	return node
 
 
 static func _origin(data: PackedFloat32Array, at: int) -> Vector3:
 	return Vector3(data[at], data[at + 1], data[at + 2])
-
-
-static func _place(data: PackedFloat32Array, at: int) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, data[at + 3]).scaled(Vector3.ONE * data[at + 4]), _origin(data, at))
 
 
 ## Drops every silhouette and near tree, and builds them again (after changing `clip` or the mode).
@@ -749,219 +600,24 @@ func rebuild() -> void:
 	_far_nodes.clear()
 	_clump_skin.set_shader_parameter("forest_out", clump_band)
 	_far_woods()
-	_drop_near()
-
-
-func _drop_near() -> void:
-	for key: Variant in _live:
-		for node: Variant in _live[key]:
-			if node != null:
-				node.queue_free()
-	_live.clear()
-	for key: Variant in _free:
-		for node: Node in _free[key]:
-			node.queue_free()
-	_free.clear()
-	for key: Variant in _multi:
-		for entry: Array in _multi[key]:
-			entry[0].queue_free()
-	_multi.clear()
-	_held.clear()
-	_queue.clear()
-	_scan_at = Vector3.INF
+	pool.clear()
 
 
 func show_parts(near: bool, far: bool, shade: bool) -> void:
-	near_on = near
 	far_on = far
-	shade_on = shade
 	for node in _far_nodes:
 		node.visible = far
-	for key: Variant in _live:
-		var trio: Array = _live[key]
-		for role in 3:
-			if trio[role] != null:
-				trio[role].visible = shade if role == ROLE_SHADE else near
-	for key: Variant in _multi:
-		for entry: Array in _multi[key]:
-			entry[0].visible = (shade if entry[1] == ROLE_SHADE else near) and entry[2]
+	pool.show_parts(near, shade)
 
 
 func live_nodes() -> int:
-	var total := 0
-	for key: Variant in _live:
-		for node: Variant in _live[key]:
-			total += 1 if node != null else 0
-	for key: Variant in _multi:
-		total += _multi[key].size()
-	return total
-
-
-# --- Near trees ----------------------------------------------------------------------------------
-
-func _around(at: Vector2, radius: float) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	var reach := ceili(radius / BUCKET) + 1
-	var mid := Vector2i((at / BUCKET).floor())
-	for z in range(mid.y - reach, mid.y + reach + 1):
-		for x in range(mid.x - reach, mid.x + reach + 1):
-			var key := Vector2i(x, z)
-			if _buckets.has(key) and _gap(at, key) <= radius:
-				out.append(key)
-	return out
-
-
-func _gap(at: Vector2, key: Vector2i) -> float:
-	var low := Vector2(key) * BUCKET
-	return at.distance_to(at.clamp(low, low + Vector2.ONE * BUCKET))
+	return pool.live_nodes()
 
 
 ## Every frame. `whole` finishes all pending work at once (still shots).
 func update(eye: Vector3, whole := false) -> void:
-	for m in _faded:
-		m.set_shader_parameter("forest_eye", eye)
-	_far_skin.set_shader_parameter("forest_eye", eye)
-	_clump_skin.set_shader_parameter("forest_eye", eye)
-	var began := Time.get_ticks_usec()
-	var flat := Vector2(eye.x, eye.z)
-	if _queue.is_empty() and (_scan_at == Vector3.INF or Vector2(_scan_at.x, _scan_at.z).distance_to(flat) > 1.0):
-		_scan_at = eye
-		var wanted := {}
-		for key in _around(flat, relay.y + 4.0):
-			wanted[key] = true
-		for key: Vector2i in _held:
-			wanted[key] = true
-		_queue.assign(wanted.keys())
-		# Nearest last: it is popped first.
-		_queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return _gap(flat, a) > _gap(flat, b))
-	while not _queue.is_empty():
-		var key: Vector2i = _queue.pop_back()
-		if use_multimesh:
-			_bucket_multi(key, flat)
-		else:
-			_bucket_nodes(key, flat)
-		if not whole and Time.get_ticks_usec() - began > budget_usec:
-			break
-	if not whole:
-		worst_update_usec = maxi(worst_update_usec, Time.get_ticks_usec() - began)
-
-
-func _bucket_nodes(key: Vector2i, eye: Vector2) -> void:
-	var data: PackedFloat32Array = _buckets[key]
-	var owns := false
-	for i in data.size() / STRIDE:
-		var at := i * STRIDE
-		var p := Vector2(data[at], data[at + 2])
-		var d := p.distance_to(eye)
-		var row := int(data[at + 5])
-		var inside := not clip.has_area() or clip.has_point(p)
-		# Margins cover what the eye travels before this square is looked at again.
-		var want := [inside and d < near_switch.y + 2.5,
-				inside and d > near_switch.x - 2.5 and d < relay.y + 2.5,
-				inside and d < minf(relay.y, shade_reach) + 2.5]
-		var id := Vector3i(key.x, key.y, i)
-		var trio: Variant = _live.get(id)
-		if trio == null:
-			if not (want[0] or want[1] or want[2]):
-				continue
-			trio = [null, null, null]
-			_live[id] = trio
-		var any := false
-		for role in 3:
-			if want[role] and trio[role] == null:
-				trio[role] = _take(row, role, data, at)
-			elif not want[role] and trio[role] != null:
-				var node: MeshInstance3D = trio[role]
-				node.visible = false
-				_free[row * 3 + role].append(node)
-				trio[role] = null
-			any = any or trio[role] != null
-		if any:
-			owns = true
-		else:
-			_live.erase(id)
-	if owns:
-		_held[key] = true
-	else:
-		_held.erase(key)
-
-
-func _take(row: int, role: int, data: PackedFloat32Array, at: int) -> MeshInstance3D:
-	var slot := row * 3 + role
-	if not _free.has(slot):
-		_free[slot] = []
-	var node: MeshInstance3D
-	if _free[slot].is_empty():
-		node = MeshInstance3D.new()
-		node.mesh = _rows[row].meshes[0 if role == ROLE_CLOSE else 1]
-		for surface in node.mesh.get_surface_count():
-			node.set_surface_override_material(surface, _roles[row][role][surface])
-		node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if role == ROLE_SHADE else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(node)
-	else:
-		node = _free[slot].pop_back()
-	node.transform = _place(data, at)
-	node.visible = shade_on if role == ROLE_SHADE else near_on
-	return node
-
-
-## MultiMesh variant: one per square, variant and role, built on first use and kept while close.
-func _bucket_multi(key: Vector2i, eye: Vector2) -> void:
-	var low := Vector2(key) * BUCKET
-	var near_d := _gap(eye, key)
-	var far_d := 0.0
-	for corner: Vector2 in [low, low + Vector2(BUCKET, 0), low + Vector2(0, BUCKET), low + Vector2(BUCKET, BUCKET)]:
-		far_d = maxf(far_d, corner.distance_to(eye))
-	var want := [near_d < near_switch.y + 2.5, far_d > near_switch.x - 2.5 and near_d < relay.y + 2.5, near_d < minf(relay.y, shade_reach) + 2.5]
-	if not (want[0] or want[1] or want[2]):
-		for entry: Array in _multi.get(key, []):
-			entry[0].queue_free()
-		_multi.erase(key)
-		_held.erase(key)
-		return
-	if not _multi.has(key):
-		var data: PackedFloat32Array = _buckets[key]
-		var by_row := {}
-		for i in data.size() / STRIDE:
-			var at := i * STRIDE
-			if clip.has_area() and not clip.has_point(Vector2(data[at], data[at + 2])):
-				continue
-			var row := int(data[at + 5])
-			if not by_row.has(row):
-				by_row[row] = []
-			by_row[row].append(_place(data, at))
-		var made: Array = []
-		for row: int in by_row:
-			for role in 3:
-				var multimesh := MultiMesh.new()
-				multimesh.transform_format = MultiMesh.TRANSFORM_3D
-				multimesh.mesh = _role_mesh(row, role)
-				multimesh.instance_count = by_row[row].size()
-				for n in by_row[row].size():
-					multimesh.set_instance_transform(n, by_row[row][n])
-				var node := MultiMeshInstance3D.new()
-				node.multimesh = multimesh
-				node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-				node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY if role == ROLE_SHADE else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				add_child(node)
-				made.append([node, role, true])
-		_multi[key] = made
-		_held[key] = true
-	for entry: Array in _multi[key]:
-		entry[2] = want[entry[1]]
-		entry[0].visible = (shade_on if entry[1] == ROLE_SHADE else near_on) and entry[2]
-
-
-## MultiMesh nodes have no per-surface override: each role needs its own mesh copy.
-func _role_mesh(row: int, role: int) -> ArrayMesh:
-	var slot := row * 3 + role
-	if not _role_meshes.has(slot):
-		var mesh := _rows[row].meshes[0 if role == ROLE_CLOSE else 1].duplicate() as ArrayMesh
-		for surface in mesh.get_surface_count():
-			mesh.surface_set_material(surface, _roles[row][role][surface])
-		_role_meshes[slot] = mesh
-	return _role_meshes[slot]
+	Skins.look(eye)
+	pool.update(Vector2(eye.x, eye.z), whole)
 
 
 # --- Relay check ---------------------------------------------------------------------------------
@@ -969,19 +625,17 @@ func _role_mesh(row: int, role: int) -> ArrayMesh:
 ## Only the trees between `from` and `to` metres of `eye`, all as real rank 1 meshes (`cards` false)
 ## or all as silhouettes, so that the two can be compared pixel for pixel. Undo with `restore()`.
 func isolate(eye: Vector3, from: float, to: float, cards: bool) -> int:
-	_drop_near()
+	pool.clear()
 	for node in _far_nodes:
 		node.visible = false
 	near_switch = Vector2(-4.0, -3.0)
 	relay = Vector2(-2.0, -1.0) if cards else Vector2(90000.0, 90001.0)
 	shade_reach = 902.0
-	_bands()
+	stock.bands()
 	_clump_skin.set_shader_parameter("forest_out", Vector2(90000.0, 90001.0))
-	for m in _faded:
-		m.set_shader_parameter("forest_eye", eye)
-	_far_skin.set_shader_parameter("forest_eye", eye)
+	Skins.look(eye)
 	var picked: Array = []
-	for key in _around(Vector2(eye.x, eye.z), to):
+	for key in pool.around(Vector2(eye.x, eye.z), to):
 		var data: PackedFloat32Array = _buckets[key]
 		for i in data.size() / STRIDE:
 			var at := i * STRIDE
@@ -991,13 +645,13 @@ func isolate(eye: Vector3, from: float, to: float, cards: bool) -> int:
 	if picked.is_empty():
 		return 0
 	if cards:
-		_live[Vector3i.ZERO] = [null, _cards(picked, true), null]
+		pool.hold(Vector3i.ZERO, [null, _cards(picked, true), null])
 	else:
 		for n in picked.size():
 			var data: PackedFloat32Array = picked[n][0]
 			var at: int = picked[n][1]
 			var row := int(data[at + 5])
-			_live[Vector3i(0, 0, n)] = [null, _take(row, ROLE_MID, data, at), _take(row, ROLE_SHADE, data, at)]
+			pool.hold(Vector3i(0, 0, n), [null, pool.take(row, Stock.ROLE_MID, data, at), pool.take(row, Stock.ROLE_SHADE, data, at)])
 	return picked.size()
 
 
@@ -1006,5 +660,5 @@ func restore(switch_: Vector2, band: Vector2, shade: float) -> void:
 	near_switch = switch_
 	relay = band
 	shade_reach = shade
-	_bands()
+	stock.bands()
 	rebuild()

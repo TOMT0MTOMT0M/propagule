@@ -12,10 +12,7 @@ extends Node
 
 const Skins := preload("forest_skins.gd")
 const VIEWS := 8
-const CELL := 256
 const SUPER := 2
-## Mips below one texel per tree do not exist.
-const LEVELS := 9
 ## Bake origin height: far above river level, so that no skin shows the foot as wet.
 const LIFT := 100.0
 ## Part of the cell below the foot.
@@ -52,12 +49,16 @@ void fragment() {
 }
 """
 
+## Side of a cell (px, a power of two): small plants need less.
+var cell := 256
 var shots: ImageTexture
 var normals: ImageTexture
 
 
-## `trees`: [{mesh, skins: [wood, leaves], wide, tall}], one atlas row each.
-func bake(trees: Array) -> void:
+## `trees`: [{mesh, skins: [wood, leaves], wide, tall}], one atlas row each. `done` is called after each.
+func bake(trees: Array, done := Callable()) -> void:
+	# Mips below one texel per tree do not exist.
+	var levels_kept := roundi(log(cell) / log(2.0)) + 1
 	var shrink := ShaderMaterial.new()
 	shrink.shader = Shader.new()
 	shrink.shader.code = SHRINK
@@ -66,7 +67,7 @@ func bake(trees: Array) -> void:
 	# One byte string per level and per map: rows are whole lines, they follow each other.
 	var bytes: Array = [[], []]
 	for map in 2:
-		for level in LEVELS:
+		for level in levels_kept:
 			bytes[map].append(PackedByteArray())
 	for tree: Dictionary in trees:
 		var ports: Array = []
@@ -75,15 +76,15 @@ func bake(trees: Array) -> void:
 			var skins: Array = []
 			for skin: ShaderMaterial in tree.skins:
 				skins.append(Skins.photo(skin, pass_))
-			var strip := _flat(Vector2i(VIEWS * CELL, CELL), true)
+			var strip := _flat(Vector2i(VIEWS * cell, cell), true)
 			for view in VIEWS:
 				var port := _picture(tree, skins, view)
 				ports.append(port)
 				var rect := TextureRect.new()
 				rect.texture = port.get_texture()
 				rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-				rect.position = Vector2(view * CELL, 0.0)
-				rect.size = Vector2(CELL, CELL)
+				rect.position = Vector2(view * cell, 0.0)
+				rect.size = Vector2(cell, cell)
 				rect.material = shrink
 				strip.add_child(rect)
 			strips.append(strip)
@@ -100,8 +101,8 @@ func bake(trees: Array) -> void:
 			port.queue_free()
 		var levels: Array = [[], []]
 		for map in 2:
-			for level in LEVELS:
-				var size := Vector2i(VIEWS * CELL, CELL) / (1 << level)
+			for level in levels_kept:
+				var size := Vector2i(VIEWS * cell, cell) / (1 << level)
 				var out := _flat(size, false)
 				var rect := ColorRect.new()
 				rect.size = size
@@ -118,13 +119,15 @@ func bake(trees: Array) -> void:
 		for i in 2:
 			await RenderingServer.frame_post_draw
 		for map in 2:
-			for level in LEVELS:
+			for level in levels_kept:
 				var image: Image = levels[map][level].get_texture().get_image()
 				image.convert(Image.FORMAT_RGBA8)
 				# A viewport is never less than two lines high.
-				image.crop((VIEWS * CELL) >> level, CELL >> level)
+				image.crop((VIEWS * cell) >> level, cell >> level)
 				bytes[map][level].append_array(image.get_data())
 				levels[map][level].queue_free()
+		if done.is_valid():
+			done.call()
 	shots = _stack(bytes[0], trees.size())
 	normals = _stack(bytes[1], trees.size())
 
@@ -143,7 +146,7 @@ func _flat(size: Vector2i, half: bool) -> SubViewport:
 func _picture(tree: Dictionary, skins: Array, view: int) -> SubViewport:
 	var port := SubViewport.new()
 	# At least SUPER cells wide, whatever the shape of the tree.
-	var high := clampi(roundi(CELL * SUPER * maxf(tree.tall / tree.wide, 1.0)), CELL * SUPER, 2048)
+	var high := clampi(roundi(cell * SUPER * maxf(tree.tall / tree.wide, 1.0)), cell * SUPER, 2048)
 	port.size = Vector2i(maxi(roundi(high * tree.wide / tree.tall), 64), high)
 	port.own_world_3d = true
 	port.transparent_bg = true
@@ -171,11 +174,11 @@ func _picture(tree: Dictionary, skins: Array, view: int) -> SubViewport:
 	return port
 
 
-## Whole atlas with its mip chain. The levels past LEVELS are smaller than a tree: any value will do.
-static func _stack(levels: Array, rows: int) -> ImageTexture:
+## Whole atlas with its mip chain. The levels past those kept are smaller than a tree: any value will do.
+func _stack(levels: Array, rows: int) -> ImageTexture:
 	var data := PackedByteArray()
-	var wide := VIEWS * CELL
-	var high := rows * CELL
+	var wide := VIEWS * cell
+	var high := rows * cell
 	var level := 0
 	while true:
 		var need := wide * high * 4
@@ -188,4 +191,4 @@ static func _stack(levels: Array, rows: int) -> ImageTexture:
 		wide = maxi(wide / 2, 1)
 		high = maxi(high / 2, 1)
 		level += 1
-	return ImageTexture.create_from_image(Image.create_from_data(VIEWS * CELL, rows * CELL, true, Image.FORMAT_RGBA8, data))
+	return ImageTexture.create_from_image(Image.create_from_data(VIEWS * cell, rows * cell, true, Image.FORMAT_RGBA8, data))
