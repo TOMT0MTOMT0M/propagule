@@ -11,6 +11,10 @@ const HIGHEST := 90000.0
 ## La planète se déroule entre ces deux altitudes.
 const FLAT := 2000.0
 const ROUND := 6000.0
+## Hauteurs vraies jusqu'à la première altitude, écrasées à `ROUNDED` dès la seconde.
+const TRUE_RELIEF := 4000.0
+const FAR_RELIEF := 40000.0
+const ROUNDED := 0.25
 const MOST_TILT := 82.0
 
 var x := WIDTH * 0.5
@@ -20,7 +24,7 @@ var high := 40000.0
 var heading := 0.0
 var tilt := 0.0
 var hour := 11.0
-## Altitude du sol visé.
+## Altitude du sol visé, tel qu'il est posé (hauteurs écrasées comprises).
 var floor_level := 0.0
 
 
@@ -35,6 +39,12 @@ func unroll() -> float:
 
 func curve() -> float:
 	return unroll() / PLANET
+
+
+## Part des hauteurs gardée à la pose des sommets. Des sommets de 700 m bosselleraient, vus de loin, une
+## planète de 10 km de rayon. L'ombrage lit toujours les hauteurs vraies.
+func height_keep() -> float:
+	return lerpf(1.0, ROUNDED, smoothstep(log(TRUE_RELIEF), log(FAR_RELIEF), log(high)))
 
 
 ## Hauteur d'échelle de l'air. Lisière fine en orbite, brume vraie au sol ; l'épaisseur optique à la

@@ -24,7 +24,7 @@ void vertex() {
 	float grain;
 	float h = ground_height(at, ring.x * (1.0 + morph), grain);
 	h = max(h, max(0.0, lake_level(at)));
-	VERTEX = (VIEW_MATRIX * vec4(place_of(at, h), 1.0)).xyz;
+	VERTEX = (VIEW_MATRIX * vec4(place_of(at, h * height_keep), 1.0)).xyz;
 }
 
 float sun_shadow(vec2 d, float h, float pix, vec3 local, float squeeze) {

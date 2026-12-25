@@ -41,6 +41,7 @@ Réglages communs : `--cap= --inclinaison= --heure=11 --seed=1 --nuages=0 --couv
 - Gorges : `cliff` (roche des parois) dans `land_at`, `bounce` (lumière renvoyée par la paroi d'en face) dans `ground.gdshader`.
 - Pôles : `around_pole` dans `planet_air.gdshaderinc` (74 à 79 degrés), `tint_cap` dans `tints.gd`.
 - Bleu et voile de l'air : `RAYLEIGH`, `MIE`. Exposition et contraste : `FILM_GAIN` et `developed`. Tous dans `planet_air.gdshaderinc`.
+- Rondeur de la planète vue de loin : `height_keep` dans `orbit.gd`. Hauteurs vraies jusqu'à 4 km (`TRUE_RELIEF`), puis fondu jusqu'au quart à 40 km (`FAR_RELIEF`, `ROUNDED`). Seule la pose des sommets est écrasée, et l'œil suit le sol posé ; pentes, ombres et creux gardent les hauteurs vraies.
 - Épaisseur de l'air, altitudes du déroulé : `air_scale`, `FLAT`, `ROUND` dans `orbit.gd`.
 - Clarté de l'eau : `fade` dans `ground.gdshader`.
 

@@ -136,7 +136,7 @@ func _process(delta: float) -> void:
 	if not data.ready:
 		if not data.read_map():
 			return
-		orbit.floor_level = data.surface(orbit.x, orbit.y)
+		orbit.floor_level = _shown_level(orbit.x, orbit.y)
 	if _by_hand:
 		_steer(delta)
 	_show(delta)
@@ -144,14 +144,14 @@ func _process(delta: float) -> void:
 
 ## Pose l'œil, demande les hauteurs qu'il lui faut, et dit tout aux shaders.
 func _show(delta: float) -> void:
-	var level := data.surface(orbit.x, orbit.y)
+	var level := _shown_level(orbit.x, orbit.y)
 	if _by_hand:
 		orbit.floor_level = lerpf(orbit.floor_level, level, 1.0 - exp(-6.0 * delta))
 	else:
 		orbit.floor_level = level
 	var view := orbit.view()
 	var below := orbit.under(view.origin)
-	var least := data.surface(below.x, clampf(below.y, 0.0, Orbit.DEPTH)) + 1.8
+	var least := _shown_level(below.x, clampf(below.y, 0.0, Orbit.DEPTH)) + 1.8
 	var short := least - orbit.altitude_of(view.origin)
 	if short > 0.0:
 		view.origin.y += short
@@ -169,6 +169,7 @@ func _show(delta: float) -> void:
 		"base_lat": deg_to_rad(orbit.latitude()) * orbit.unroll(),
 		"target_at": Vector2(fposmod(orbit.x, Orbit.WIDTH), orbit.y),
 		"pixel_angle": pixel,
+		"height_keep": orbit.height_keep(),
 		"world_ready": data.world_ready,
 		"tier_first": data.tier_first,
 		"sun_dir": orbit.sun(),
@@ -206,6 +207,11 @@ func _show(delta: float) -> void:
 	_mesh.visible = true
 	if _banner.is_inside_tree():
 		_banner.tell(_where(), _command())
+
+
+## Ce que l'œil touche, à la hauteur où le maillage le pose.
+func _shown_level(x: float, y: float) -> float:
+	return data.surface(x, y) * orbit.height_keep()
 
 
 ## Place du point visé dans un motif tourné de `lean` et répété `pace` fois par mètre, en double précision.

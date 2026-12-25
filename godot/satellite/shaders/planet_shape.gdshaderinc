@@ -20,6 +20,7 @@ uniform sampler2DArray tier_height : filter_linear, repeat_enable; // carrés fi
 uniform sampler2DArray tier_weight : filter_linear, repeat_enable; // présence, aux coins des carrés
 uniform vec2 tier_from[6]; // point visé dans chaque étage (texels, modulo le côté)
 uniform vec2 tier_inside[6]; // point visé dans la fenêtre de l'étage (texels depuis son coin)
+uniform float height_keep = 1.0; // part des hauteurs gardée à la pose des sommets ; l'ombrage, lui, les lit entières
 uniform int tier_first = 6; // étage le plus fin présent
 uniform sampler2D map_lake : filter_nearest, repeat_enable;
 
