@@ -176,3 +176,7 @@ Tom dort. Consigne (vers 4 h 10) : ne pas s'arrêter avant 16 h, suivre le flux 
 | `dir-son` (végétation) | Maquis (`08c7c59`), lointains (`e76bf60`), semis (`8c2ec60`) ; juge 5/10 | Couronnes (feuilles géantes, liseré, tronc coupé), arbres sur le ruban ; puis retour au son |
 
 Nouveau : l'éclaireur (décision 124). Version jouable figée sur `be171ec` (mare tirée). Tom n'a pas encore joué cette version.
+
+### 5 h 15 : ordre de Tom, on quitte la phase cellule
+
+« On s'est beaucoup attardé sur la phase cellule, concentrons-nous sur autre chose. » `dir-jeu` ferme la phase cellule (plus de retouche ni de juge) et passe au monde ouvert : faune tirée vivante dans le ruban, besoins du joueur (manger, boire, danger, gîte), départ à l'un des dix lieux de la planète générée.
