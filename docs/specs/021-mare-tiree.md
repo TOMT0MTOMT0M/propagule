@@ -1,6 +1,6 @@
 # 021 — La mare tirée : cellules sauvages et lignées rivales de chaque partie
 
-**Statut :** écrite le 23/12/2026 (`dir-jeu`). Tirage codé et testé (`core_sim::pond`) ; **pas branché** : ni pont, ni affichage, ni mesure d'équilibre. Chiffres provisoires, à régler en jouant.
+**Statut :** écrite le 23/12/2026 (`dir-jeu`). Tirage et pont codés, testés, équilibre mesuré avec des robots (25/12) ; affichage Godot à faire. Chiffres provisoires, à régler en jouant. Page : [mare-tiree.md](../systemes/mare-tiree.md).
 **Source :** Tom, 23/12 : tout est procédural et tiré à chaque partie, rien n'est décidé à l'avance ; le producteur l'étend à la phase cellule. Règles de base : [spec 001](001-preuve-phase-cellule.md), [spec 009](009-regles-cellule-complements.md). Image : [cellule-image.md](../systemes/cellule-image.md).
 
 ## But
@@ -13,7 +13,7 @@ Le tirage est en Rust, en entiers (`core_sim::pond`, `POND_VERSION`), à part de
 
 **Espèces sauvages**
 1. Quatre ou cinq espèces par mare. Leurs paliers de naissance sont tirés, sous condition : une espèce au palier 1 (l'essaim, toujours prenable du début à la fin), une au palier 7 (la géante), et deux ou trois entre 2 et 6. À quatre espèces, seuls les paliers 1, 3, 5 et 7 tiennent la règle 2 : le tirage en prend donc cinq dans 70 % des cas.
-2. **Rôles garantis à chaque palier du joueur, de 3 à 6 :** au moins une proie qu'il peut avaler, une menace qui peut l'avaler, une concurrente de son palier (à la naissance, ou un palier gagné). Seuls les porteurs changent. Proie et menace se jugent avec la fenêtre des bouches.
+2. **Rôles garantis à chaque palier du joueur, de 3 à 6 :** au moins une proie qu'il peut avaler, une menace qui peut l'avaler, une concurrente de son palier (à la naissance, ou un palier gagné). Seuls les porteurs changent. Proie et menace se jugent avec la fenêtre des bouches. Un quart des cellules de chaque espèce de palier 2 à 6 sont des aînées, au palier gagné, dès le départ et au plus : la concurrente promise existe tout au long de la partie.
 3. L'effectif dépend du palier, à 20 % près selon la graine. La matière totale des cellules sauvages reste à 20 % près celle de la mare d'aujourd'hui.
 4. **Corps :** contour et organites tirés, toujours symétriques, viables, capables de se retourner. Le contour varie plus largement que `random_cell` d'aujourd'hui : allongé, rond, lobé, en goutte, dans les bornes du format. Dans une mare, deux espèces ont des contours nettement différents, écart mesuré et borné par un test.
 5. **Matière :** une des cinq de la passe textures, jamais deux fois dans la même mare ; l'essaim n'est jamais en billes vertes (il se confondrait avec la nourriture). Chaque espèce a aussi sa nuance, tirée dans les bornes de sa matière : ses individus varient autour d'elle, plus sur toute la plage.
@@ -21,7 +21,7 @@ Le tirage est en Rust, en entiers (`core_sim::pond`, `POND_VERSION`), à part de
 7. **Ce que le lieu autorise :** très lumineux (130 et plus), pas d'embusquée ; très sombre (60 et moins), pas de grégaire ; pauvre (richesse 60 et moins), pas de grégaire. Au moins deux caractères différents par mare. Le fond n'est qu'une image : les « zones » de la règle sont les réglages du lieu (`SiteModifiers`).
 
 **Lignées rivales**
-8. Chaque rivale a son corps, tiré, et non plus celui du joueur. Vitesse, digestion et réserve restent à 15 % près de celles du joueur au départ : une rivale n'est ni une victime ni un mur.
+8. Chaque rivale a son corps, tiré, et non plus celui du joueur. Elle le garde en renaissant. Vitesse, digestion et réserve restent à 15 % près de celles du joueur au départ : une rivale n'est ni une victime ni un mur.
 9. **Couleur :** une teinte tirée, hors des couleurs à sens (ambre et jaune, rouge et orangé, vert de la nourriture). Deux rivales d'une partie sont écartées d'autant que leur nombre le permet, 40° au moins à trois.
 10. **Nom :** composé de syllabes par une règle, 5 à 8 lettres (plus court, on retombe sur des prénoms), facile à lire en français, jamais pris dans une liste. Deux rivales d'une partie n'ont pas la même initiale. Une courte liste d'exclusion écarte les mots grossiers ou gênants.
 
@@ -31,8 +31,9 @@ Le tirage est en Rust, en entiers (`core_sim::pond`, `POND_VERSION`), à part de
 
 ## Ce que le pont donne
 
-- `start_game(options)` : clé facultative `pond` ; `"fixed"` rend la mare fixe.
-- `pond() -> Dictionary` : `version` ; `species`, un par espèce sauvage : `species` (numéro lu dans `cells()`), `matter` (1 à 5), `shade` (0 à 1000 dans les bornes de la matière), `tier` ; `rivals`, une par rivale : `owner`, `name`, `hue` (degrés), `depth` (0 à 1000).
+- `start_game(options)` : clé facultative `pond` ; `"fixed"` rend la mare fixe. Clé facultative `born`, à donner quand on reprend une lignée : la recette de son corps de naissance (vide : le corps commun). Elle seule sert de repère au tirage, et la mare reprise est la même qu'au premier jour.
+- `pond() -> Dictionary` : `version` ; `species`, un par espèce sauvage : `species` (numéro lu dans `cells()`), `matter` (1 à 5), `shade` (0 à 1000 dans les bornes de la matière), `tier` ; `rivals`, une par rivale : `owner`, `name`, `hue` (degrés), `depth` (0 à 1000). Mare fixe : `version` 0, les matières d'avant, `rivals` vide.
+- Une cellule sœur d'une rivale a `owner` 0 et un numéro d'espèce absent de `species` : c'est une lignée, pas une sauvage.
 
 ## Hors périmètre
 

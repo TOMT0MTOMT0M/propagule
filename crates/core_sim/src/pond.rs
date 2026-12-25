@@ -20,11 +20,13 @@ use crate::world::{SpeciesConfig, WorldConfig};
 use crate::{Manner, Rng, SiteModifiers, Temperament};
 
 /// À incrémenter dès qu'un tirage ou une borne change : une partie en cours garde sa version.
-pub const POND_VERSION: u32 = 1;
+pub const POND_VERSION: u32 = 2;
 
 /// Matières de cellule, numérotées à partir de 1 ; la première est en billes vertes.
 pub const MATTERS: u8 = 5;
 pub const GREEN_BEADS: u8 = 1;
+/// Matières de la mare fixe (`WorldConfig::default`), dans l'ordre de ses espèces.
+pub const FIXED_MATTERS: [u8; 4] = [3, 1, 2, 4];
 /// Écart entre deux contours d'une même mare, au moins ([`rim_distance`]).
 pub const LEAST_APART: u32 = 80;
 /// Écart d'une rivale au joueur, au plus : vitesse, digestion et réserve, en pour cent.
@@ -38,6 +40,10 @@ const GIANT_TIER: u8 = MAX_TIER;
 /// Effectif ordinaire par palier de naissance, tiré à 20 % près.
 const HEADCOUNT: [i32; MAX_TIER as usize + 1] = [0, 360, 60, 40, 20, 28, 6, 4];
 const SPREAD_PC: i32 = 20;
+/// Aînées d'une espèce, au palier gagné dès le départ, en pour cent de son effectif. Sans elles,
+/// un palier que nulle espèce n'a à la naissance reste sans concurrente (règle 2) : il faut deux
+/// à dix minutes à une cellule sauvage pour grandir, puis toutes finissent par le faire.
+const ELDERS_PC: u32 = 25;
 /// Chances d'avoir cinq espèces plutôt que quatre, en pour cent. À quatre, seuls les paliers 3
 /// et 5 tiennent les rôles : cinq varie plus.
 const FIVE_PC: u32 = 70;
@@ -161,6 +167,11 @@ impl Pond {
         });
         config.wild = wild.collect();
         config.manners = self.species.iter().map(|s| s.manner).collect();
+        config.elders = self
+            .species
+            .iter()
+            .map(|s| elders(s.tier, s.count))
+            .collect();
         config.rivals = self.rivals.iter().map(|r| r.recipe.clone()).collect();
     }
 
@@ -200,6 +211,23 @@ pub fn holds_roles(tiers: &[u8]) -> bool {
     })
 }
 
+/// Aînées d'une espèce. L'essaim grandit librement : jeune ou vieux, c'est la même proie. La
+/// géante ne grandit plus.
+fn elders(tier: u8, count: u32) -> Option<u32> {
+    (SWARM_TIER + 1..GIANT_TIER)
+        .contains(&tier)
+        .then_some(count * ELDERS_PC / 100)
+}
+
+/// Matière des aînées, en plus de ce qu'elles pesaient à la naissance.
+fn matter_grown(herds: &[(u8, u32)]) -> i64 {
+    let grown = herds
+        .iter()
+        .filter_map(|&(tier, count)| Some((tier, elders(tier, count)?)));
+    let (born, now) = (grown.clone(), grown.map(|(tier, count)| (tier + 1, count)));
+    matter_total(now) - matter_total(born)
+}
+
 /// Matière de cellules sauvages à la naissance (palier, effectif).
 fn matter_total(herds: impl Iterator<Item = (u8, u32)>) -> i64 {
     herds
@@ -207,7 +235,8 @@ fn matter_total(herds: impl Iterator<Item = (u8, u32)>) -> i64 {
         .sum()
 }
 
-/// Paliers croissants et effectifs. La matière totale reste à 20 % près celle de la mare fixe.
+/// Paliers croissants et effectifs. La matière totale reste à 20 % près celle de la mare fixe,
+/// aînées comptées ou non.
 fn herds(rng: &mut Rng) -> Vec<(u8, u32)> {
     let fixed = WorldConfig::default().wild;
     let usual = matter_total(fixed.iter().map(|s| (s.tier, s.count)));
@@ -231,7 +260,8 @@ fn herds(rng: &mut Rng) -> Vec<(u8, u32)> {
         });
         let herds: Vec<_> = counts.collect();
         let total = matter_total(herds.iter().copied());
-        if (total - usual).abs() * 100 <= usual * i64::from(SPREAD_PC) {
+        let near = |total: i64| (total - usual).abs() * 100 <= usual * i64::from(SPREAD_PC);
+        if near(total) && near(total + matter_grown(&herds)) {
             return herds;
         }
     }

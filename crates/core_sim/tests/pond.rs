@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
 use core_sim::pond::{compared, holds_roles, Pond, HUES, LEAST_APART, MATTERS, RIVAL_GAP_PC};
-use core_sim::rules::{tier_radius, TIER_RADIUS_UM};
-use core_sim::{Complements, SiteModifiers, Temperament, World, WorldConfig, UNITS_PER_UM};
+use core_sim::rules::{size_refusal, tier_radius, TIER_RADIUS_UM};
+use core_sim::{Action, Complements, SiteModifiers, Temperament, World, WorldConfig, UNITS_PER_UM};
 use creature_core::cell::{encode, presets, rim_distance};
 
 const SEEDS: u64 = 200;
@@ -170,7 +170,7 @@ fn a_seed_and_a_place_give_one_pond_and_no_two_alike() {
     }
     let print = pond(42, 3, 3).fingerprint();
     // Figée : si elle change, `POND_VERSION` doit changer aussi.
-    assert_eq!(print, 0xA926_3DDE_6B78_B295, "got {print:#018x}");
+    assert_eq!(print, 0x2D6C_D530_D433_5DCF, "got {print:#018x}");
 }
 
 /// Le premier entré garde son corps, les suivants prennent celui des rivales.
@@ -217,4 +217,88 @@ fn drawn_ponds_stay_populated() {
         }
         assert!(world.size() == 2_048 * UNITS_PER_UM && !world.food().is_empty());
     }
+}
+
+/// Une rivale garde son corps à la renaissance ; après une division, ses ébauches et sa sœur
+/// partent de lui, et elle renaît avec la forme choisie.
+#[test]
+fn a_rival_keeps_her_body_through_death_and_division() {
+    let mut config = config(3, 1);
+    config.size_um = 512;
+    config.wild.iter_mut().for_each(|s| s.count = 0);
+    let own = config.rivals[0].clone();
+    let mut world = World::new(3, config);
+    world.join(1);
+    world.join(2);
+    let body = |world: &World, species: u8| world.species()[usize::from(species)].recipe.clone();
+    // Le joueur, au plus haut palier, va avaler la rivale, qui ne bouge pas.
+    let swallow = |world: &mut World| {
+        world.force_tier(1, 7);
+        let deaths = world.report(2).unwrap().deaths.len();
+        for _ in 0..3_000 {
+            let cell = |id: u8| world.cell(world.player(id).unwrap().cell);
+            if let (Some(me), Some(prey)) = (cell(1), cell(2)) {
+                let to = me.body.pos.to(prey.body.pos).with_length(120);
+                let (dx, dy) = (to.x as i8, to.y as i8);
+                world.apply(1, Action::Move { dx, dy }).unwrap();
+            }
+            world.step();
+            let dead = world.report(2).unwrap().deaths.len() > deaths;
+            if dead && world.player(2).unwrap().cell != 0 {
+                return;
+            }
+        }
+        panic!("never swallowed");
+    };
+    swallow(&mut world);
+    let reborn = world.player(2).unwrap();
+    assert_eq!(reborn.rival, Some(0));
+    assert_eq!(body(&world, world.cell(reborn.cell).unwrap().species), own);
+
+    world.force_tier(2, 5);
+    world.apply(2, Action::Divide).unwrap();
+    let sister = world.cells().iter().find(|c| c.sister_of == Some(2));
+    assert_eq!(body(&world, sister.unwrap().species), own);
+    let drafts = world.player(2).unwrap().drafts.clone();
+    assert!(drafts.iter().all(|d| d.recipe != own));
+    // Même contour, un organite de plus ou changé : une ébauche de son corps, pas du nôtre.
+    assert!(drafts.iter().all(|d| rim_distance(&d.recipe, &own) == 0));
+    world.apply(2, Action::Choose { index: 0 }).unwrap();
+    swallow(&mut world);
+    let reborn = world.player(2).unwrap();
+    assert_eq!((reborn.rival, reborn.lineage_tier), (Some(0), 5));
+    let species = world.cell(reborn.cell).unwrap().species;
+    assert_eq!(body(&world, species), drafts[0].recipe);
+}
+
+/// Règle 2 en partie : à chaque seconde, chaque palier du joueur a sa proie, sa menace et sa
+/// concurrente, alors que les cellules mangent, grandissent et meurent. Une absence de quelques
+/// secondes est permise : le temps qu'une aînée avalée soit remplacée.
+#[test]
+fn every_role_stays_filled_as_the_pond_lives() {
+    // Des paliers de naissance où la concurrente du 3, du 4, du 5 ou du 6 est une aînée.
+    let ponds = [(1, 1), (5, 2), (7, 5), (1, 3)];
+    std::thread::scope(|scope| {
+        for (site, seed) in ponds {
+            scope.spawn(move || {
+                let mut world = World::new(seed, config(seed, site));
+                let mut absent = [0; 4];
+                for second in 0..240 {
+                    (0..30).for_each(|_| world.step());
+                    for (me, absent) in (3..=6_u8).zip(&mut absent) {
+                        let rank = |c: &core_sim::Cell| c.tier;
+                        let takes = |eater: u8, prey: u8| {
+                            size_refusal(true, tier_radius(eater), tier_radius(prey)).is_none()
+                        };
+                        let cells = world.cells();
+                        let filled = cells.iter().map(rank).any(|t| takes(me, t))
+                            && cells.iter().map(rank).any(|t| takes(t, me))
+                            && cells.iter().map(rank).any(|t| t == me);
+                        *absent = if filled { 0 } else { *absent + 1 };
+                        assert!(*absent <= 10, "seed {seed}, tier {me}, second {second}");
+                    }
+                }
+            });
+        }
+    });
 }

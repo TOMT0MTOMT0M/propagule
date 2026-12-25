@@ -22,7 +22,7 @@ mod world_ground;
 use std::collections::BTreeMap;
 
 use core_sim::rules::{self, APPETITE_STREAK, PLAYER_START_TIER};
-use core_sim::{Complements, SiteModifiers, TICK_HZ, UNITS_PER_UM};
+use core_sim::{Complements, SiteModifiers, WorldConfig, TICK_HZ, UNITS_PER_UM};
 use creature_core::cell::angle::UNIT;
 use creature_core::cell::{self, CellRecipe, CellStats};
 use godot::prelude::*;
@@ -102,7 +102,10 @@ impl PropaguleBridge {
 
     /// La partie du jeu : règles de la spec 009 allumées. `options`, toutes facultatives :
     /// `seed`, `rivals`, `site` (1 à 9, 0 neutre), puis, pour reprendre une lignée, `recipe` et
-    /// `tier`.
+    /// `tier`. La mare est tirée de la graine, du lieu et du corps du joueur (spec 021), voir
+    /// `pond()`. `born` : le corps de naissance de la lignée reprise, à donner avec `recipe` pour
+    /// retrouver la même mare ; vide, le corps commun. `pond: "fixed"` rend la mare fixe, pour
+    /// les preuves.
     #[func]
     fn start_game(&mut self, options: VarDictionary) {
         let number = |key: &str, default: i64| {
@@ -113,6 +116,11 @@ impl PropaguleBridge {
         let recipe = recipe.try_to::<PackedByteArray>().ok();
         let recipe = recipe.and_then(|r| decode(&r));
         let tier = number("tier", 0).clamp(0, 5) as u8;
+        let born = options.get("born").unwrap_or_default();
+        let born = born.try_to::<PackedByteArray>().ok();
+        let born = born.map(|b| decode(&b).unwrap_or_else(|| WorldConfig::default().player_recipe));
+        let pond = options.get("pond").unwrap_or_default();
+        let fixed_pond = pond.to_string() == "fixed";
         self.recipes.clear();
         self.window = true;
         self.solo = Some(Solo::open(
@@ -124,8 +132,45 @@ impl PropaguleBridge {
                 lineage: recipe
                     .filter(|_| tier >= PLAYER_START_TIER)
                     .map(|r| (r, tier)),
+                born,
+                fixed_pond,
             },
         ));
+    }
+
+    /// La mare de la partie (spec 021) : `version` (0 pour la mare fixe) ; `species`, une entrée
+    /// par espèce sauvage : `species` (comme dans `cells`), `matter` (1 à 5), `shade` (0 à 1000
+    /// dans les bornes de la matière), `tier` (palier de naissance) ; `rivals`, une par rivale :
+    /// `owner` (comme dans `cells`), `name`, `hue` (degrés), `depth` (0 à 1000), vide pour la
+    /// mare fixe. Ne change pas pendant la partie. Vide sans partie.
+    #[func]
+    fn pond(&self) -> VarDictionary {
+        let Some(pond) = self.solo.as_ref().map(Solo::pond) else {
+            return VarDictionary::new();
+        };
+        let mut species: Array<VarDictionary> = Array::new();
+        let mut rivals: Array<VarDictionary> = Array::new();
+        for s in &pond.species {
+            species.push(&vdict! {
+                "species" => i64::from(s.species),
+                "matter" => i64::from(s.matter),
+                "shade" => i64::from(s.shade),
+                "tier" => i64::from(s.tier),
+            });
+        }
+        for r in &pond.rivals {
+            rivals.push(&vdict! {
+                "owner" => i64::from(r.owner),
+                "name" => r.name.as_str(),
+                "hue" => i64::from(r.hue),
+                "depth" => i64::from(r.depth),
+            });
+        }
+        vdict! {
+            "version" => i64::from(pond.version),
+            "species" => &species,
+            "rivals" => &rivals,
+        }
     }
 
     /// Le palier voulu est transmis à la lignée : la phase est finie.

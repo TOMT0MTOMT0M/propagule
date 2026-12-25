@@ -129,6 +129,34 @@ impl World {
         drafts.retain(|_| kept.next() == Some(&true));
     }
 
+    /// Par espèce sauvage, places d'aînée encore libres (`WorldConfig::elders`).
+    pub(super) fn elder_places(&self) -> Vec<u32> {
+        let quota = |w| self.config.elders.get(w).copied().flatten();
+        let wild = self.config.wild.iter().enumerate();
+        let mut places: Vec<u32> = wild.map(|(w, _)| quota(w).unwrap_or(u32::MAX)).collect();
+        for c in &self.cells {
+            if let Some(w) = self.wild_index(c.species) {
+                let grown = c.tier > self.config.wild[w].tier;
+                places[w] = places[w].saturating_sub(grown.into());
+            }
+        }
+        places
+    }
+
+    /// Au départ, les premières cellules de chaque espèce prennent ses places d'aînée.
+    pub(super) fn raise_elders(&mut self) {
+        let wild = self.config.wild.iter().zip(&self.config.elders);
+        for (species, (wild, elders)) in (1..).zip(wild) {
+            let stats = &self.species[usize::from(species)].stats;
+            let own = self.cells.iter_mut().filter(|c| c.species == species);
+            for c in own.take(elders.unwrap_or(0) as usize) {
+                c.tier = (wild.tier + 1).min(MAX_TIER);
+                c.body.radius = tier_radius(c.tier);
+                c.energy = energy_capacity(stats, c.body.radius) / 2;
+            }
+        }
+    }
+
     pub(super) fn food_target(&self) -> u32 {
         (u64::from(self.config.food) * self.config.site.richness as u64 / 100) as u32
     }

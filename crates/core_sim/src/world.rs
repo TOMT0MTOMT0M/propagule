@@ -96,6 +96,9 @@ pub struct Player {
     pub last_pos: Vec2,
     /// Forme actuelle de la lignée, gardée après la mort.
     pub species: u8,
+    /// Rang dans `WorldConfig::rivals` du corps avec lequel il est entré ; `None` : le corps
+    /// commun. Ne change plus, même quand la forme change.
+    pub rival: Option<u8>,
     /// Palier transmis par la dernière division : on y renaît.
     pub lineage_tier: u8,
     /// Bouchées enchaînées ; retombe à 0 après `STREAK_WINDOW` pas sans manger.
@@ -232,6 +235,10 @@ pub struct WorldConfig {
     /// Corps des lignées rivales : le premier joueur entré garde `player_recipe`, les suivants
     /// les prennent dans l'ordre. Au-delà, ou si la liste est vide, `player_recipe`.
     pub rivals: Vec<CellRecipe>,
+    /// Aînées de chaque espèce de `wild`, dans l'ordre : combien de ses cellules portent le
+    /// palier gagné, dès le départ et au plus. Une place libre va à la première qui a assez
+    /// grandi. `None`, ou liste vide : toutes naissent jeunes et grandissent librement.
+    pub elders: Vec<Option<u32>>,
     /// Règles ajoutées par la spec 009, éteintes par défaut.
     pub complements: Complements,
     /// Le lieu de naissance, neutre par défaut.
@@ -260,6 +267,7 @@ impl Default for WorldConfig {
             ],
             manners: Vec::new(),
             rivals: Vec::new(),
+            elders: Vec::new(),
             complements: Complements::default(),
             site: SiteModifiers::default(),
         }
@@ -332,6 +340,7 @@ impl World {
                 world.spawn_wild(index);
             }
         }
+        world.raise_elders();
         for _ in 0..world.food_target() {
             world.spawn_food();
         }
@@ -388,12 +397,9 @@ impl World {
             return;
         };
         let tier = self.config.player_tier.min(MAX_TIER);
-        let rival = (1..=self.config.rivals.len()).contains(&self.arrivals);
-        let species = if rival {
-            (self.config.wild.len() + self.arrivals) as u8
-        } else {
-            0
-        };
+        let rival = self.arrivals.checked_sub(1);
+        let rival = rival.filter(|r| *r < self.config.rivals.len());
+        let species = rival.map_or(0, |r| self.config.wild.len() + 1 + r) as u8;
         self.arrivals += 1;
         let player = Player {
             id,
@@ -401,6 +407,7 @@ impl World {
             tier,
             last_pos: Vec2::default(),
             species,
+            rival: rival.map(|r| r as u8),
             lineage_tier: tier,
             streak: 0,
             drafts: Vec::new(),
@@ -548,6 +555,9 @@ impl World {
         }
         if !self.config.rivals.is_empty() {
             h.write(self.arrivals as i64);
+        }
+        for elders in &self.config.elders {
+            h.write(elders.map_or(-1, i64::from));
         }
         self.hash_complements(&mut h);
         h.0
@@ -830,6 +840,7 @@ impl World {
                 p.streak = 0;
             }
         }
+        let mut places = self.elder_places();
         for i in 0..self.cells.len() {
             let wild = self.wild_index(self.cells[i].species);
             let c = &mut self.cells[i];
@@ -846,7 +857,10 @@ impl World {
             // garde la sienne.
             let max_tier = match (c.owner, wild) {
                 (Some(_), _) => MAX_TIER,
-                (None, Some(w)) => self.config.wild[w].tier + 1,
+                (None, Some(w)) => {
+                    let born = self.config.wild[w].tier;
+                    born + u8::from(c.tier > born || places[w] > 0)
+                }
                 (None, None) => c.tier,
             }
             .min(MAX_TIER);
@@ -856,6 +870,9 @@ impl World {
             } else if c.growth >= needed {
                 c.growth -= needed;
                 c.tier += 1;
+                if let Some(w) = wild.filter(|w| c.tier > self.config.wild[*w].tier) {
+                    places[w] -= 1;
+                }
                 if let Some(player) = c.owner {
                     self.events.push(SimEvent::TierUp {
                         player,
