@@ -23,6 +23,20 @@ Le monde ouvert (`--world=open`) est muet. On doit entendre où l'on est : une f
 8. **Le nœud de la rive est réutilisé** (`world_ambience`), jamais recopié. La rive doit sonner exactement comme avant.
 9. Passer d'un milieu à l'autre : fondu de 3 à 8 s, sans coupure. Un recentrage ou un voyage ne fait ni clic ni pas fantôme.
 
+## Lot 2 : les voix des troupeaux (25/12/2026)
+
+Règles des bêtes : [troupeaux.md](../systemes/troupeaux.md). Synthèse : [voix-des-creatures.md](../son/voix-des-creatures.md), réutilisée, jamais recopiée.
+
+10. **Une voix par espèce, tirée de la graine** : hauteur et résonance par la masse et la tête, source par le plan du corps, rudesse par le régime, accent et rythme par la graine de l'espèce, un petit écart par bête. Même graine, même voix.
+11. **Quatre appels**, reconnaissables sans l'image et de la même espèce entre eux : contact (bref, doux, au calme, parfois une réponse), alerte, fuite (bref, haché, en course), menace (grave, tenue pendant l'annonce d'1,6 s). Une chasseuse qui chasse se tait jusqu'à la charge.
+12. **Les postures décident**, rien d'autre : passage à `Watch`, une alerte par groupe et non par bête ; à `Flee`, une à trois bêtes ; à `Threaten` et `Charge`, celle qui menace, toujours entendue. Au calme, un contact par groupe toutes les 12 à 40 s, plus rare la nuit. Pas de cri au réveil d'un groupe.
+13. **Rien de strident** (reproche de Tom) : fondamentale de l'alerte à 1 400 Hz au plus, moins de 5 % d'énergie au-dessus de 4 kHz pour tout appel, attaque de 8 ms au moins, crête sous -6 dBFS. L'urgence vient du rythme et de la rudesse, pas de l'aigu.
+14. **Distance et côté** : plus faible, plus sourd et plus étalé au loin, inaudible vers 150 m (250 m pour la plus grosse) ; à gauche ou à droite selon la caméra. Quatre voix à la fois au plus, la menace d'abord.
+15. La voix part de la bête, et la suit au recentrage. Un voyage fait taire tout le monde sans clic. Calcul sur un fil, jamais d'attente.
+16. **Pas sur le sable** adoucis partout, rive comprise : moins de 8 % d'énergie au-dessus de 4 kHz (27 % avant), toujours distincts de l'herbe et de la terre.
+
+Preuves : trois espèces réelles d'une même partie, de tailles très différentes (la plus petite, une moyenne, la plus grosse), quatre appels chacune, avec spectre et mesures ; une scène de 60 s d'un troupeau approché puis en fuite ; même graine, mêmes échantillons ; le jeu tourne avec les voix, sans erreur, quand `dir-jeu` a posé ses bêtes.
+
 ## Partage
 
 - `dir-son` : `core_sim::planet::heard`, `godot/audio/**`, la densité dans `open_woods.gd`.
@@ -30,7 +44,7 @@ Le monde ouvert (`--world=open`) est muet. On doit entendre où l'on est : une f
 
 ## Hors périmètre
 
-Voix de la faune du monde ouvert (lot 2, après `dir-jeu`). Musique. Sons d'effort et de repas. Dessin des rivières. Mesure du coût en images par seconde (décision 119) ; on évite seulement ce qui serait lourd par construction.
+Musique. Sons d'effort et de repas. Dessin des rivières. Mesure du coût en images par seconde (décision 119) ; on évite seulement ce qui serait lourd par construction.
 
 ## Preuves de fin
 
