@@ -1,6 +1,7 @@
 use creature_core::{encode, Capabilities, SplitMix64};
 use creature_mesh::fauna::{
-    hide, hunter_body, hunter_drawn, species_body, species_drawn, HunterKind, SpeciesTraits, TRIES,
+    hide, hunter_body, hunter_drawn, species_body, species_drawn, HunterKind, SpeciesTraits,
+    MOST_SIZE, TRIES,
 };
 use creature_mesh::{build, Quality};
 
@@ -163,4 +164,47 @@ fn hides_stay_out_of_the_hunters_red() {
             assert!((40..=330).contains(&hue(color)), "{told}");
         }
     }
+}
+
+/// Jusqu'à deux tonnes et demie : le corps se construit, porte son poids, et aucune mesure ne bute
+/// sur la fin de son entier.
+#[test]
+fn the_heaviest_species_stand() {
+    let sized = |size| SpeciesTraits { size, ..traits(1) }.mass_g();
+    assert_eq!((sized(0), sized(40)), (600, 614_400));
+    assert_eq!((sized(MOST_SIZE), sized(255)), (2_457_600, 2_457_600));
+    let mut safe = 0;
+    for seed in 0..80 {
+        let traits = SpeciesTraits {
+            size: if seed % 2 == 0 {
+                MOST_SIZE
+            } else {
+                41 + (seed % 8) as u8
+            },
+            ..traits(seed)
+        };
+        let (body, tries) = species_drawn(&traits, seed);
+        let c = Capabilities::of(&body);
+        let told = format!("{seed}: {} g, {:?}", c.mass_g, c.ground);
+        assert!(
+            c.mass_g.abs_diff(traits.mass_g()) * 5 <= traits.mass_g(),
+            "{told}"
+        );
+        assert!(!c.ground.fragile, "{told}");
+        assert!(
+            c.ground.sprint_mm_s >= 500 || c.swim.surface_mm_s >= 400,
+            "{told}"
+        );
+        for s in body.segments() {
+            let most = s.length.max(s.radius_start).max(s.radius_end);
+            assert!(most < 4_000 && s.tissue.armor_mm < 255, "{told}");
+            let claws = s.tissue.claws.map_or(0, |c| c.length_mm.max(c.width_mm));
+            assert!(claws < 255, "{told}");
+        }
+        if seed < 6 {
+            assert!(build(&body, Quality::Preview).is_ok(), "{told}");
+        }
+        safe += u32::from(tries == TRIES);
+    }
+    assert!(safe <= 8, "{safe} safe plans");
 }

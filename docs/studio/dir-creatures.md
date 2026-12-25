@@ -43,7 +43,7 @@ En jeu : couleurs franches et peau mouillée plus claire (`skin.gdshader`, `skin
 
 | Lot | Dossier | Contenu |
 |---|---|---|
-| E2, spec 018 : vingt espèces distinctes, deux faunes | `especes-2` | statures en cours ; voir « Pour reprendre » |
+| E2, spec 018 : vingt espèces distinctes, deux faunes | `especes-2` | statures commitées, lisibilité à lancer ; voir « Pour reprendre » |
 
 ### Fixé à la main, à retirer (Tom, 23/12 : toute la faune est tirée de la graine de la partie)
 
@@ -81,8 +81,8 @@ Le corps du joueur et ses quatre familles de départ ne sont pas concernés : c'
 Contrat des lots d'espèces, cibles chiffrées : `out/essaim/dir-creatures/especes-2/CONTRAT.md`. Ordre du producteur :
 
 1. **Taille et carrure selon le niveau : commité, pas branché dans le jeu.** Décision 125. Six suites `creature_mesh` et clippy verts, relancés sur l'état commité. Silhouettes : `especes-2/silhouettes-1-2312.png`, `silhouettes-1-7841.png` (tirées avant la dernière retouche des palettes et du niveau 0). Pas passé au `juge`.
-2. **Plans de corps variés (statures) : en cours**, arbre `especes-2/tree`. Correctif attendu : `especes-2/etape-2.patch`. Repères : `eclaireur/plans-de-corps.md` (les chiffres y sont des estimations).
-3. **Lisibilité** : yeux, 7841 n° 5 et 12, forêt humide, 15 m dans l'herbe, légendes. À faire, même contrat, étape 3.
+2. **Plans de corps variés (statures) : commité, pas branché dans le jeu.** Treize statures, quotas tenus sur 100 mondes, faune de vingt complète face aux quatre corps de joueur, tailles jusqu'à 48. Images : `especes-2/silhouettes-2-2312.png`, `silhouettes-2-7841.png`, `joueurs-2.png`. Pas passé au `juge`, jamais vu en mouvement. Face à une dalle ou des échasses, la carrure tient toujours, la hauteur pas toujours.
+3. **Lisibilité : à lancer** (contrat, étape 3), avec les **traits étranges à refaire** : anse et boule sonnent faux, fourche trop fréquente ; encore trop dinosaures : 2312 n° 14 et 15, 7841 n° 12.
 4. **Glissade : commité, pas branché.** Demande à `dir-technique` dans `pont.md` : `out/essaim/dir-creatures/glissade/monde.patch`, avec la prochaine DLL. Images : `glissade/ruban-avant-apres.jpg`, `seq-b.jpg`, `banc-3.jpg`. À revoir : corps un peu figé pendant la glisse, à juger en mouvement ; bipède face à l'aval encore haut ; ni poussière ni éboulis ; `rig.gd` ne l'a pas, donc ni l'Affût ni l'Aplomb ; le trébuchement (`wobble`) ne se voit toujours pas.
 5. **Puis le `juge`** sur deux planches de vingt, graines 2312 et 7841.
 

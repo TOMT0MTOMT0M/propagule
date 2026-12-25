@@ -4,6 +4,8 @@
 //! `species.json` + recettes que lit le banc Godot. Un troisième argument, `obj`, y ajoute les
 //! corps en OBJ, voiles comprises (groupe `veil`).
 //! `… -- adaptation <graine> <dossier>` : même contrat, trois espèces dans quatre milieux.
+//! `… -- joueurs <graine> <dossier>` : face à chacun des quatre premiers corps, un sous-dossier et
+//! une espèce de chaque niveau.
 //! `… -- monde <graines> [espèces]` : retirage, espèces manquantes, distances et menace sur autant de mondes.
 //! `… -- milieux <graines>` : le même plan dans chaque milieu, en moyenne.
 
@@ -28,6 +30,20 @@ fn main() -> Result<(), Box<dyn Error>> {
         ["monde", worlds] => survey(worlds.parse()?, COUNT, &own),
         ["monde", worlds, count] => survey(worlds.parse()?, count.parse()?, &own),
         ["milieux", seeds] => habitats(seeds.parse()?, &own),
+        ["joueurs", seed, folder] => {
+            let seed = seed.parse()?;
+            for (name, body) in ["fan_wing", "beads", "slab", "stilts"].iter().zip([
+                families::fan_wing()?,
+                families::beads()?,
+                families::slab()?,
+                families::stilts()?,
+            ]) {
+                let all = draw(seed, COUNT, &Reference::of(&body));
+                let first = |level: i32| all.iter().find(|s| s.level == level && s.veils == 0);
+                let three: Vec<Species> = (-1..=1).filter_map(first).cloned().collect();
+                deliver(seed, &three, &body, &Path::new(folder).join(name), true)?;
+            }
+        }
         ["adaptation", seed, folder, ref rest @ ..] => {
             let seed = seed.parse()?;
             let all = adaptation(seed, &own);
@@ -122,12 +138,14 @@ fn deliver(
             .map(|f| format!("{} {}", f.key, f.value))
             .collect();
         println!(
-            "{:>2} {:>2} {:<16} {:>4.1} kg, menace {:>5}, {:<6} {:<6} {:>2} pattes, queue {:<5}, voiles {}, {:<7} {:<5} {:?}, {} retirages, proche {} à {} ; {}",
+            "{:>2} {:>2} {:<16} {:>4.1} kg, menace {:>5}, {:<8} {:<6} {:<6} {:<6} {:>2} pattes, queue {:<5}, voiles {}, {:<7} {:<5} {:?}, {} retirages, proche {} à {} ; {}",
             s.number,
             s.level,
             s.climate.habitat.name(),
             s.mass_g as f32 / 1_000.0,
             s.menace,
+            s.stature.name(),
+            s.quirk.name(),
             s.trunk.name(),
             s.front.name(),
             s.legs,
@@ -182,8 +200,8 @@ fn entry(s: &Species, player: &Presence) -> Result<String, std::fmt::Error> {
     );
     write!(
         out,
-        "\"trunk\": \"{}\", \"front\": \"{}\", \"legs\": {}, \"tail\": \"{}\", \"veils\": {}, \"cover\": \"{}\", ",
-        s.trunk.name(), s.front.name(), s.legs, s.tail.name(), s.veils, s.cover.name()
+        "\"stature\": \"{}\", \"quirk\": \"{}\", \"trunk\": \"{}\", \"front\": \"{}\", \"legs\": {}, \"tail\": \"{}\", \"veils\": {}, \"cover\": \"{}\", ",
+        s.stature.name(), s.quirk.name(), s.trunk.name(), s.front.name(), s.legs, s.tail.name(), s.veils, s.cover.name()
     )?;
     // Taille qu'on voit, en % du joueur.
     write!(

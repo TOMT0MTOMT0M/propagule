@@ -151,7 +151,7 @@ Code : `crates/creature_mesh/src/species.rs` et `habitat.rs`. En entiers ; même
 
 | Fonction | Rôle |
 |---|---|
-| `species_from(seed, &traits, climate, level, &reference)` | une espèce : recette, robe, matière, faits visibles. Rend `None` pour 1 à 8 % des graines, selon le milieu : prendre une autre graine |
+| `species_from(seed, &traits, climate, level, &reference)` | une espèce : recette, robe, matière, faits visibles. Rend `None` pour 1 à 9 % des graines, selon le niveau et le corps du joueur : prendre une autre graine |
 | `species(...)` | idem, en tirant aussi les traits (pour les planches) |
 | `draw(world_seed, count, &reference)` | une faune entière, espèces comparées deux à deux |
 | `Climate { habitat, fat, fur, limbs }` | le milieu (0 à 11, ordre de la spec 017 ; 12 : amphibie) et trois entiers de 0 à 3 |
@@ -162,12 +162,47 @@ Code : `crates/creature_mesh/src/species.rs` et `habitat.rs`. En entiers ; même
 
 | Niveau | Carrure | Hauteur | Masse |
 |---|---|---|---|
-| −1 | 25 à 60 (39) | 90 au plus (51) | 20 à 60 (50) |
-| 0 | 95 à 130 (105) | 86 à 128, ou 71 et plus si la carrure atteint 116 (95) | 70 à 180 (175) |
-| +1 | 185 et plus (246) | 132 et plus, ou 102 et plus si la carrure atteint 242 (133) | 250 à 800 (779) |
+| −1 | 25 à 60 (42) | 90 au plus (63) | 20 à 60 (31) |
+| 0 | 95 à 130 (113) | 86 à 128, ou 71 et plus si la carrure atteint 116 (100) | 70 à 180 (149) |
+| +1 | 185 et plus (256) | 132 et plus, ou 102 et plus si la carrure atteint 242 (152) | 250 à 800 (613) |
 
+- **Corps du joueur** : ces hauteurs et ces masses sont celles de `fan_wing`. Les autres corps n'ont pas ses proportions : à carrure égale, `slab` pèse deux fois plus et fait 0,6 fois sa hauteur, `stilts` fait 1,7 fois sa hauteur. La carrure commande donc toujours ; le reste se mesure à un corps ordinaire de même carrure.
+  - Masse : de la plus basse à la plus haute des deux bornes, celle du joueur et celle de ce corps ordinaire (`Reference::built_g`).
+  - Hauteur : on essaie d'abord les bornes du tableau. Si la stature n'y entre pas, elle garde sa hauteur propre, à mi-chemin entre celle du joueur et celle d'un corps ordinaire (`Reference::stature_mm`).
+  - Menace : même écart entre les niveaux, pris sur une menace corrigée de la densité (`Reference::met_menace`).
+- **Os et voiles** : plus lourd, un corps a besoin de pieds, de cuisses et de voiles plus grands à proportion. `Sketch::strengthened` les agrandit au lieu de refuser la graine, et remet les pattes sous le poids.
 - **Force** : une bête plus forte a la cuisse, la nuque et le poitrail épais ; une plus faible est gracile (`Fit::at_level`).
 - **Palettes** (`habitat.rs`) : six à huit fonds par milieu, clairs et sombres. Forêt humide : que des fonds sombres. Le fond ne dépend que de la graine et du milieu : `draw` écarte une couleur prise avant de bâtir le corps.
+- **Stature** (`fauna::Stature`) : le plan d'ensemble. Tronc, cou, appuis, port, tête et queue sont choisis ensemble, dans `Stature::frame` ; la graine varie à l'intérieur. Les rapports partent d'animaux réels, sans en suivre un. La tête est toujours détachée du tronc.
+
+| Stature | Ce qu'on voit | Niveaux |
+|---|---|---|
+| `tall` | longues pattes, cou haut | 0, +1 |
+| `massive` | tonneau sur 4 ou 6 piliers | 0, +1 |
+| `biped` | deux pattes, corps en balance, queue | tous |
+| `wader` | petit corps perché sur deux pattes fines | −1 |
+| `withers` | dos en pente, avant haut | tous |
+| `rump` | dos en pente, croupe haute | tous |
+| `hump` | bosse sur les épaules, tête basse | tous |
+| `long` | long tronc au ras du sol | −1, 0 |
+| `reared` | arrière posé, avant dressé | tous |
+| `armoured` | dôme cuirassé, pattes courtes | tous |
+| `crown` | colonne sur 8 ou 10 pattes | −1, +1 |
+| `sprawled` | pattes écartées | −1, 0 |
+| `winged` | voiles | tous |
+
+- **Trait franc** (`fauna::Quirk`) : chaque espèce en a un, choisi parmi ceux de sa stature (`Stature::quirks`). Il met à une place précise ce qu'aucun animal connu n'y porte ; sans lui, une allure équilibrée ressemble vite à une bête de musée.
+
+| Trait | Ce qu'on voit |
+|---|---|
+| `gourd` | une boule au bout d'une tige mince, derrière la croupe, à la place de la queue |
+| `fork` | deux longs contrepoids qui s'écartent, à la place de la queue |
+| `handle` | une poutre de chair au-dessus du dos, avec du jour dessous |
+| `prow` | cou planté au milieu du dos, poitrail en proue |
+| `crook` | cou en crosse, tête pendante |
+| `spires` | deux hautes flèches en V sur la croupe |
+
+- **Quotas** : `draw` distribue les statures par paquet de vingt et par niveau (`Stature::pool`). Toujours là : à −1 `winged`, `wader`, `long` ; à 0 `tall`, `massive`, `biped` ; à +1 les trois mêmes et `winged`. Le reste se tire sans remise. Donc au moins huit statures, deux hautes, deux massives, deux bipèdes ; au plus quatre bêtes à pattes écartées et trois à huit pattes ou plus. Une seule graine refait l'espèce : `Stature::of(graine, niveau)`. Passé la vingtième espèce, celle qui ne trouve pas sa place peut prendre une autre stature de son niveau.
 - **Milieu** : la graine donne le plan (tronc, avant, port) ; `habitat.rs` borne volume, extrémités, pieds, duvet, matière et robe. Amphibie : pieds palmés, queue en lame aux muscles endurants, peau lisse, dos sombre et ventre clair.
 - **Écart** : jamais deux fois le même couple tronc et avant dans une faune de vingt ; dans un même milieu, teintes à 40° ou clartés nettement différentes ; une espèce trop proche n'est jamais gardée.
 - **Peau dans Godot** : `Looks.species(espèce, échelle)` dans `skin_presets.gd`. `cover` choisit la famille de matière, les réglages fins viennent de la graine. Les couleurs de la robe passent telles quelles, sans `dyed`. Les yeux portés par un mât restent où la recette les met : le visage fabriqué d'`organs.gd` (boule et trois gros yeux) ne sert plus qu'aux corps fixes et aux chasseurs de la rive.
@@ -177,7 +212,12 @@ Code : `crates/creature_mesh/src/species.rs` et `habitat.rs`. En entiers ; même
 **Preuves :** `cargo test --release -p creature_mesh --test species` ; en debug, la suite est très lente.
 
 **Limites**
-- Faune de vingt : complète sur 100 graines. Faune de quarante : il en manque une sur un monde sur deux environ ; de cinquante-deux : trois au plus sur deux mondes essayés. `draw` n'a que 38 couples tronc et avant (le mât ne tient que sur l'arche et le chapelet).
+- Faune de vingt : complète sur 100 graines face à `fan_wing`, et sur 12 graines face à chacun des quatre corps, brut ou à la taille d'une héritière. Faune de quarante-huit : une manquante sur deux mondes environ (6 pour 12 mondes, deux au plus par monde), en 1 à 2 s. `draw` n'a que 41 couples tronc et avant au plus, et la place se remplit.
+- Un bipède à anse garde parfois une longue queue et rappelle encore un théropode.
+- Traits francs : le contrôleur du corps tient sur 200 espèces (arrêt, marche, virage, course), sans os perdu ; pas encore vus en mouvement dans Godot.
+- **Hauteur face à un corps hors norme.** Face à un corps très plat ou très perché, une stature ne peut pas toujours tenir à la fois la carrure et la hauteur du tableau : à niveau égal, face aux échasses, une longue devrait faire 1,4 m de haut pour 0,85 m² de profil. Part des espèces qui tiennent quand même les deux, sur 720 graines par case, à −1, 0, +1 : `fan_wing` 100, 100, 100 % ; `beads` 77, 68, 100 % ; `slab` 55, 41, 100 % ; `stilts` 100, 63, 88 %. Les autres gardent la carrure et la menace de leur niveau. Face à `slab`, une égale fait donc 0,9 à 2 fois sa hauteur (médiane 1,5) ; face à `stilts`, une plus forte peut être plus basse que lui (0,7 à 1,6 fois).
+- Une haute de niveau 0 reste modeste : sa carrure et sa hauteur (128 % au plus) sont celles du niveau.
+- Avants sages, trompes et bipèdes ordinaires sont écartés quand ils rappellent un animal connu (`Sketch::familiar`).
 - D'une graine à l'autre, une espèce sur cinq environ a une proche de même plan.
 - Graisse : un rayon de tronc, pas un tissu. Fourrure : une image, sans effet sur le froid. Largeur des pieds : sans effet sur la neige.
 - Niveaux −2 et +2 : lot E5. Nageuses sans pattes : lot E9.

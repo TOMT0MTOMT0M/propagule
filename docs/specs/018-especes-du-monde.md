@@ -30,6 +30,7 @@ La planète est peuplée d'espèces au même stade que le joueur, bâties comme 
 
 **Écart entre espèces**
 3. Une distance entre deux espèces, en entiers, additionne : tronc, avant, nombre d'appuis, gréement, queue, silhouette (longueur, largeur, hauteur rapportées à la masse), teinte de fond, motif.
+   **3 bis. Un plan de corps d'abord** (décision 129) : la graine tire une stature parmi treize, qui choisit ensemble tronc, cou, garde au sol, pattes et queue. Dans une faune de vingt : huit plans au moins, deux hautes, deux massives, deux bipèdes au moins ; quatre à pattes écartées et trois à huit pattes ou plus, au plus. Détail : [creatures-faune.md](../systemes/creatures-faune.md).
 4. Dans un même biome, deux espèces ne partagent jamais à la fois le tronc et l'avant, et leurs teintes de fond sont à 40° au moins l'une de l'autre, ou de clarté nettement différente. Trop proche : on retire, 32 essais au plus, puis on change de numéro d'espèce.
 5. La robe dépend du biome (règle 48 ; camouflage chez les proies et les chasseurs à l'affût) et du tempérament (couleurs franches chez les espèces toxiques ou en parade). Le rouge-orangé vif reste la marque du danger, le jaune d'or celle des objectifs.
 6. Deux individus d'une espèce diffèrent un peu : échelle ± 8 %, clarté et saturation ± 10 %, décalage du motif, cicatrices. Rien qui oblige à refaire une peau.
