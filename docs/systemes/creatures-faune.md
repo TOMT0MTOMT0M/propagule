@@ -155,10 +155,20 @@ Code : `crates/creature_mesh/src/species.rs` et `habitat.rs`. En entiers ; même
 | `species(...)` | idem, en tirant aussi les traits (pour les planches) |
 | `draw(world_seed, count, &reference)` | une faune entière, espèces comparées deux à deux |
 | `Climate { habitat, fat, fur, limbs }` | le milieu (0 à 11, ordre de la spec 017 ; 12 : amphibie) et trois entiers de 0 à 3 |
-| `Reference::of(&recipe)` | masse et menace du joueur. **À figer et à sauvegarder avec l'espèce** (graine, traits, climat, niveau, référence) : sinon la faune change dès que le joueur change de corps |
+| `Reference::of(&recipe)` | masse, menace, hauteur et carrure du joueur. **À figer et à sauvegarder avec l'espèce** (graine, traits, climat, niveau, référence) : sinon la faune change dès que le joueur change de corps |
 
-- **Niveau** (−1, 0, +1) : bandes de masse, griffes, crochets, pointes, cuirasse ; une menace calculée sur le corps classe les trois niveaux. Les corps hors de leur bande sont écartés.
-- **Milieu** : la graine donne le plan (tronc, avant, port) ; `habitat.rs` borne volume, extrémités, pieds, duvet, matière et robe. Amphibie : pieds palmés, queue en lame, peau lisse, dos sombre et ventre clair.
+- **Niveau** (−1, 0, +1) : présence, griffes, crochets, pointes, cuirasse ; une menace calculée sur le corps classe les trois niveaux. Les corps hors de leur bande sont écartés.
+- **Présence** (`fauna::Presence`) : la taille qu'on voit. Hauteur : du sol au point haut du dos ou de la tête. Carrure : aire de profil de la chair. Ni voile, ni queue, ni pointe, ni antenne. L'échelle donne la carrure, les pattes donnent la hauteur, la masse suit. En % du joueur, bornes puis valeurs médianes sur 100 mondes :
+
+| Niveau | Carrure | Hauteur | Masse |
+|---|---|---|---|
+| −1 | 25 à 60 (39) | 90 au plus (51) | 20 à 60 (50) |
+| 0 | 95 à 130 (105) | 86 à 128, ou 71 et plus si la carrure atteint 116 (95) | 70 à 180 (175) |
+| +1 | 185 et plus (246) | 132 et plus, ou 102 et plus si la carrure atteint 242 (133) | 250 à 800 (779) |
+
+- **Force** : une bête plus forte a la cuisse, la nuque et le poitrail épais ; une plus faible est gracile (`Fit::at_level`).
+- **Palettes** (`habitat.rs`) : six à huit fonds par milieu, clairs et sombres. Forêt humide : que des fonds sombres. Le fond ne dépend que de la graine et du milieu : `draw` écarte une couleur prise avant de bâtir le corps.
+- **Milieu** : la graine donne le plan (tronc, avant, port) ; `habitat.rs` borne volume, extrémités, pieds, duvet, matière et robe. Amphibie : pieds palmés, queue en lame aux muscles endurants, peau lisse, dos sombre et ventre clair.
 - **Écart** : jamais deux fois le même couple tronc et avant dans une faune de vingt ; dans un même milieu, teintes à 40° ou clartés nettement différentes ; une espèce trop proche n'est jamais gardée.
 - **Peau dans Godot** : `Looks.species(espèce, échelle)` dans `skin_presets.gd`. `cover` choisit la famille de matière, les réglages fins viennent de la graine. Les couleurs de la robe passent telles quelles, sans `dyed`. Les yeux portés par un mât restent où la recette les met : le visage fabriqué d'`organs.gd` (boule et trois gros yeux) ne sert plus qu'aux corps fixes et aux chasseurs de la rive.
 
@@ -167,7 +177,7 @@ Code : `crates/creature_mesh/src/species.rs` et `habitat.rs`. En entiers ; même
 **Preuves :** `cargo test --release -p creature_mesh --test species` ; en debug, la suite est très lente.
 
 **Limites**
-- Faune de vingt : complète sur 200 graines. **Faune de quarante : il en manque 7 sur 160** ; le tirage n'a que 38 couples tronc et avant (le mât ne tient que sur l'arche et le chapelet), et prend environ 5 s par monde. À régler avant le lot E8 : réparer le mât ou baisser `LEAST_GAP`.
+- Faune de vingt : complète sur 100 graines. Faune de quarante : il en manque une sur un monde sur deux environ ; de cinquante-deux : trois au plus sur deux mondes essayés. `draw` n'a que 38 couples tronc et avant (le mât ne tient que sur l'arche et le chapelet).
 - D'une graine à l'autre, une espèce sur cinq environ a une proche de même plan.
 - Graisse : un rayon de tronc, pas un tissu. Fourrure : une image, sans effet sur le froid. Largeur des pieds : sans effet sur la neige.
 - Niveaux −2 et +2 : lot E5. Nageuses sans pattes : lot E9.

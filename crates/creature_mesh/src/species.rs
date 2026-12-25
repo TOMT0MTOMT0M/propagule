@@ -17,13 +17,12 @@
 //! Tout en entiers : même graine, mêmes octets. Toutes les constantes sont à régler.
 
 use crate::fauna::{
-    cube_scale, first_plan, identity, pick, rgb, Arms, Extra, Front, Gear, Hide, Motif, Posture,
-    Silhouette, SpeciesTraits, Tail, Trunk, SPIKE_HORN_MM,
+    cube_scale, first_plan, identity, is_spike, pick, rgb, Arms, Extra, Front, Gear, Hide, Motif,
+    Posture, Presence, Silhouette, SpeciesTraits, Tail, Trunk, Window,
 };
 use crate::habitat::Milieu;
 pub use crate::habitat::{Climate, Habitat};
 use creature_core::capabilities::Flight;
-use creature_core::tissue::Joint;
 use creature_core::{Body, Capabilities, PartKind, Recipe, Segment, SegmentKind, SplitMix64};
 
 /// Corps trop proches d'un autre avant de changer de lignée de graines.
@@ -46,11 +45,58 @@ pub const LEAST_LIGHT: i32 = 40;
 /// Écart entre canaux sous lequel une couleur est un gris.
 const LEAST_CHROMA: i32 = 12;
 
-/// Masse d'une espèce en % de celle du joueur, par niveau. Les bornes de la règle 7 sont plus
-/// larges : le réglage de la masse dérive de 2 %.
-const MASS_PC: [(i32, i32); 3] = [(52, 76), (84, 118), (132, 192)];
+/// Carrure visée ([`Presence`]) en % de celle du joueur, par niveau : la place d'une espèce dans
+/// cette plage vient de ses traits et de son milieu.
+const WANTED_PC: [(u64, u64); 3] = [(30, 56), (100, 126), (205, 310)];
+/// Carrure, hauteur et masse permises en % de celles du joueur, par niveau : la première fenêtre
+/// où le corps tient. Une bête plus forte domine le joueur, ou bien elle est énorme.
+const LOW: [Bounds; 1] = [Bounds::new((25, 60), (0, 90), 70, MASS_PC[0])];
+const EVEN: [Bounds; 2] = [
+    Bounds::new((95, 130), (86, 128), 98, MASS_PC[1]),
+    Bounds::new((116, 130), (71, 128), 98, MASS_PC[1]),
+];
+const HIGH: [Bounds; 2] = [
+    Bounds::new((185, 400), (132, 400), 145, MASS_PC[2]),
+    Bounds::new((242, 400), (102, 400), 115, MASS_PC[2]),
+];
+/// Bande de masse d'un niveau, en % de celle du joueur : ce que les traits disent de la taille s'y
+/// lit, puis donne la carrure. La masse du corps en est la conséquence.
+const MASS_PC: [(u64, u64); 3] = [(20, 60), (70, 180), (250, 800)];
 /// Menace permise en % de celle du joueur, par niveau. Les trous séparent les niveaux.
-pub const MENACE_PC: [(u64, u64); 3] = [(20, 76), (80, 118), (124, 400)];
+pub const MENACE_PC: [(u64, u64); 3] = [(5, 72), (76, 160), (175, 1_200)];
+
+/// Une fenêtre de taille, en % du joueur.
+struct Bounds {
+    bulk: (u64, u64),
+    height: (u64, u64),
+    /// Hauteur cherchée quand la première venue sort des bornes.
+    aim: u64,
+    mass: (u64, u64),
+}
+
+impl Bounds {
+    const fn new(bulk: (u64, u64), height: (u64, u64), aim: u64, mass: (u64, u64)) -> Self {
+        Self {
+            bulk,
+            height,
+            aim,
+            mass,
+        }
+    }
+
+    /// Arrondie vers l'intérieur : le pourcentage relu reste dans les bornes.
+    fn beside(&self, player: &Reference) -> Window {
+        let of = |whole: u64| {
+            move |(low, high): (u64, u64)| ((whole * low).div_ceil(100), whole * high / 100)
+        };
+        Window {
+            bulk_cm2: of(player.bulk_cm2)(self.bulk),
+            height_mm: of(player.height_mm)(self.height),
+            aim_mm: player.height_mm * self.aim / 100,
+            mass_g: of(player.mass_g)(self.mass),
+        }
+    }
+}
 
 /// Matière de la peau.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,6 +158,7 @@ pub struct Species {
     pub recipe: Recipe,
     pub mass_g: u64,
     pub size: Silhouette,
+    pub presence: Presence,
     pub trunk: Trunk,
     pub front: Front,
     pub posture: Posture,
@@ -181,17 +228,6 @@ fn section(mass_g: u64) -> u64 {
     u64::from(cube_scale(mass_g.max(1), 1)).pow(2) / 100_000
 }
 
-/// Une pointe : un lobe soudé, cuirassé et effilé, posé sur l'axe.
-fn spikes(recipe: &Recipe) -> impl Iterator<Item = &Segment> {
-    let horn = |s: &&Segment| {
-        s.kind == SegmentKind::Limb
-            && s.tissue.joint == Joint::Fused
-            && s.tissue.armor_mm >= SPIKE_HORN_MM
-            && s.radius_end * 4 <= s.radius_start
-    };
-    recipe.segments().iter().filter(horn)
-}
-
 /// Danger d'un corps au contact, en entier : sa force, sa mâchoire, ses griffes et ses pointes,
 /// puis sa cuirasse et sa pointe de vitesse en facteurs. Rien que de la chair et des capacités.
 pub fn menace(recipe: &Recipe) -> u64 {
@@ -207,7 +243,8 @@ fn menace_of(recipe: &Recipe, body: &Body, c: &Capabilities) -> u64 {
         .map(|c| 2 * u64::from(c.count) * u64::from(c.length_mm) * u64::from(c.width_mm))
         .sum::<u64>()
         / 5;
-    let horns = spikes(recipe)
+    let horns = (recipe.segments().iter())
+        .filter(|s| is_spike(s))
         .map(|s| 2 * u64::from(s.length) * u64::from(s.radius_start))
         .sum::<u64>()
         / 20;
@@ -224,7 +261,9 @@ pub struct Reference {
     pub mass_g: u64,
     pub menace: u64,
     pub sprint_mm_s: u64,
+    /// Taille qu'on voit ([`Presence`]).
     pub height_mm: u64,
+    pub bulk_cm2: u64,
     pub mouth_mm: u64,
     /// Il vole, au moins par à-coups.
     pub flies: bool,
@@ -233,11 +272,16 @@ pub struct Reference {
 impl Reference {
     pub fn of(recipe: &Recipe) -> Self {
         let c = Capabilities::of(recipe);
+        let Presence {
+            height_mm,
+            bulk_cm2,
+        } = Presence::of(recipe);
         Self {
             mass_g: c.mass_g,
             menace: menace(recipe),
             sprint_mm_s: c.ground.sprint_mm_s,
-            height_mm: Silhouette::of(recipe).height.max(0) as u64,
+            height_mm,
+            bulk_cm2,
             mouth_mm: mouth(recipe),
             flies: c.flight.mode >= Flight::Burst,
         }
@@ -292,6 +336,14 @@ fn tint_gap(a: [u8; 3], b: [u8; 3]) -> u32 {
     (light + (hue + chroma).min(40)) as u32
 }
 
+/// Deux fonds que l'on distingue dans un même milieu ([`Species::ground_apart`]).
+fn apart(a: [u8; 3], b: [u8; 3]) -> bool {
+    let ((ha, ca, la), (hb, cb, lb)) = (tint(a), tint(b));
+    let turn = (ha - hb).rem_euclid(360);
+    let tinted = ca.min(cb) >= LEAST_CHROMA;
+    (tinted && turn.min(360 - turn) >= LEAST_TURN) || (la - lb).abs() >= LEAST_LIGHT
+}
+
 impl Species {
     /// Somme des écarts de longueur, largeur et hauteur à masse égale, en %.
     pub fn shape_gap(&self, other: &Self) -> u32 {
@@ -334,10 +386,7 @@ impl Species {
     /// Teintes de fond à [`LEAST_TURN`] l'une de l'autre, ou clartés nettement différentes. Un gris
     /// n'a pas de teinte : seule sa clarté compte.
     pub fn ground_apart(&self, other: &Self) -> bool {
-        let ((ha, ca, la), (hb, cb, lb)) = (tint(self.hide.base), tint(other.hide.base));
-        let turn = (ha - hb).rem_euclid(360);
-        let tinted = ca.min(cb) >= LEAST_CHROMA;
-        (tinted && turn.min(360 - turn) >= LEAST_TURN) || (la - lb).abs() >= LEAST_LIGHT
+        apart(self.hide.base, other.hide.base)
     }
 
     /// On ne prend jamais l'une pour l'autre (règles 3 et 4).
@@ -371,7 +420,11 @@ pub fn draw(world_seed: u64, count: u32, player: &Reference) -> Vec<Species> {
     let mut kept: Vec<Species> = Vec::new();
     for number in 1..=count {
         let (level, habitat) = (level(world_seed, number), home(world_seed, number));
-        let taken = |turn: u32, plan| {
+        let taken = |turn: u32, plan, base| {
+            let near = |k: &&Species| k.climate.habitat == habitat;
+            if kept.iter().filter(near).any(|k| !apart(k.hide.base, base)) {
+                return true;
+            }
             // Passé tous les couples, ou faute de mieux, un tronc et un avant ne reviennent que dans
             // un autre milieu.
             let strict = kept.len() < PLANS && turn < SEEDS / 2;
@@ -386,7 +439,9 @@ pub fn draw(world_seed: u64, count: u32, player: &Reference) -> Vec<Species> {
             let climate = Climate::draw(habitat, &mut SplitMix64::new(seed ^ 0xC11A_7E00));
             // Un plan pris ou un corps qui ne tient pas ici n'est pas une espèce : graine suivante.
             let traits = traits(seed, climate, level, player);
-            let mut made = born(seed, &traits, climate, level, player, |p| taken(turn, p))?;
+            let mut made = born(seed, &traits, climate, level, player, |p, base| {
+                taken(turn, p, base)
+            })?;
             (made.number, made.tries) = (number, tries);
             if kept.iter().all(|k| made.is_apart(k)) {
                 return Some(made);
@@ -410,7 +465,7 @@ pub fn species(seed: u64, climate: Climate, level: i32, player: &Reference) -> O
 /// niveau (−1, 0 ou +1) face au joueur.
 ///
 /// Le tronc, l'avant, le port, le motif et les armes viennent de la graine ; le milieu transforme ce
-/// plan. Une masse hors de la bande du niveau y est ramenée. Du joueur, seule compte la référence, à
+/// plan. Une taille hors de la bande du niveau y est ramenée. Du joueur, seule compte la référence, à
 /// figer avec la graine et les traits. `None` si ce plan ne tient pas debout ou ne porte pas son
 /// niveau dans ce milieu : prendre une autre graine.
 pub fn species_from(
@@ -420,7 +475,9 @@ pub fn species_from(
     level: i32,
     player: &Reference,
 ) -> Option<Species> {
-    born(seed, traits, climate, level.clamp(-1, 1), player, |_| false)
+    born(seed, traits, climate, level.clamp(-1, 1), player, |_, _| {
+        false
+    })
 }
 
 /// La graine du tirage `turn` d'une espèce, sur 48 bits : exacte dans un nombre JSON.
@@ -498,9 +555,9 @@ fn traits(seed: u64, climate: Climate, level: i32, player: &Reference) -> Specie
     let (low, high) = MASS_PC[(level.clamp(-1, 1) + 1) as usize];
     let (from, to) = climate.habitat.milieu().mass;
     // En dixièmes de %.
-    let share = low * 10 + (high - low) * rng.range(from, to) / 10;
+    let share = low * 10 + (high - low) * rng.range(from, to) as u64 / 10;
     SpeciesTraits {
-        size: size_of(player.mass_g * share as u64 / 1_000),
+        size: size_of(player.mass_g * share / 1_000),
         ..traits
     }
 }
@@ -536,22 +593,24 @@ fn born(
     climate: Climate,
     level: i32,
     player: &Reference,
-    taken: impl Fn((Trunk, Front)) -> bool,
+    taken: impl Fn((Trunk, Front), [u8; 3]) -> bool,
 ) -> Option<Species> {
     let rank = (level + 1) as usize;
     let mut rng = SplitMix64::new(seed ^ 0x5EC1_E500);
     let mut gear = gear(&mut rng, level);
     // Le plan ne dépend pas de la masse que le milieu donne.
-    let middle = player.mass_g * u64::from([64u8, 100, 160][rank]) / 100;
+    let middle = player.mass_g * u64::from([38u16, 120, 450][rank]) / 100;
     let plain = SpeciesTraits {
         size: size_of(middle),
         ..*traits
     };
-    if taken(first_plan(&plain, seed)) {
+    let ground = ground(climate.habitat.milieu(), seed);
+    let base = rgb(ground.0, ground.1, ground.2);
+    if taken(first_plan(&plain, seed), base) {
         return None;
     }
-    let plan = identity(&plain, middle, gear, level < 0, seed)?;
-    if taken(plan.plan()) {
+    let plan = identity(&plain, middle, gear, level, seed)?;
+    if taken(plan.plan(), base) {
         return None;
     }
     let motif = pick(&mut rng, &[Motif::Spots, Motif::Bands, Motif::Mesh]);
@@ -563,23 +622,37 @@ fn born(
     if level > 0 && gear.spikes > 0 && shelled {
         armor_pm += 42 + defence * 3 / 4;
     } else if level > 0 && gear.arms.is_none() {
-        // Sous un duvet, une cuirasse ne se verrait pas : la bête porte des bras armés.
-        gear.arms = Some(pick(&mut rng, &[Arms::Hands, Arms::Hooks]));
+        // Sous un duvet, une cuirasse ne se verrait pas : la bête porte des bras armés, ou de longues
+        // pointes si elle ne peut pas avoir de bras.
+        let arms = pick(&mut rng, &[Arms::Hands, Arms::Hooks]);
+        if plan.takes_arms() {
+            gear.arms = Some(arms);
+        } else {
+            (gear.spikes, gear.spike_long) = (gear.spikes.max(4), gear.spike_long.max(80));
+        }
     } else if level == 0 && shelled {
         armor_pm += (defence - 40).max(0);
     }
     let armor_pm = armor_pm as u32;
-    let fit = climate.fit(plan.is_winged());
+    let winged = plan.is_winged();
+    let fit = climate.fit(winged).at_level(level, winged);
+    let bounds: &[Bounds] = [&LOW[..], &EVEN, &HIGH][rank];
+    let windows: Vec<Window> = bounds.iter().map(|b| b.beside(player)).collect();
     let (low, high) = MASS_PC[rank];
     let drawn = (0..FITTINGS).find_map(|k| {
         // La masse des traits va par pas de 19 % : la graine remplit l'intervalle.
         let wanted = traits.mass_g() * rng.range(92, 108) as u64 / 100;
-        let bound = |percent: i32| player.mass_g * percent as u64 / 100;
-        let mass_g = wanted.clamp(bound(low), bound(high));
+        let bound = |percent: u64| player.mass_g * percent / 100;
+        let place = wanted.clamp(bound(low), bound(high)) - bound(low);
+        let (slight, broad) = WANTED_PC[rank];
+        // Place dans la bande de masse, reportée dans celle de carrure, en dixièmes de %.
+        let span = (bound(high) - bound(low)).max(1);
+        let share = slight * 10 + (broad - slight) * 10 * place / span;
+        let wanted_cm2 = player.bulk_cm2 * share / 1_000;
         let loose = 4 * k as i32;
         let mut near = || rng.range(100 - loose, 100 + loose);
         let nudge = [near(), near(), near().max(94)];
-        let drawn = plan.adapted(traits, (mass_g, armor_pm), gear, fit, nudge)?;
+        let drawn = plan.adapted(traits, (wanted_cm2, armor_pm), &windows, gear, fit, nudge)?;
         let (low, high) = MENACE_PC[rank];
         let share = menace(&drawn.recipe) * 100 / player.menace.max(1);
         (low..=high).contains(&share).then_some(drawn)
@@ -597,6 +670,7 @@ fn born(
         traits: *traits,
         mass_g: c.mass_g,
         size: Silhouette::of(&recipe),
+        presence: Presence::of(&recipe),
         trunk: drawn.trunk,
         front: drawn.front,
         posture: drawn.posture,
@@ -612,7 +686,7 @@ fn born(
         recipe,
     };
     made.facts = facts(&made, &gear, &c, player);
-    dress(&mut made, &mut rng, milieu, motif);
+    dress(&mut made, &mut rng, milieu, ground, motif);
     Some(made)
 }
 
@@ -647,7 +721,7 @@ fn facts(s: &Species, gear: &Gear, c: &Capabilities, player: &Reference) -> Vec<
         Some(Extra::Sacs) => tell(450, "sacs", 2, 1),
         None => {}
     }
-    let height = share(s.size.height.max(0) as u64, player.height_mm);
+    let height = share(s.presence.height_mm, player.height_mm);
     let sprint = share(c.ground.sprint_mm_s, player.sprint_mm_s);
     let jaw = share(mouth(&s.recipe), player.mouth_mm);
     for (key, percent, least, weight) in [
@@ -677,18 +751,32 @@ fn shade(hue: i32, saturation: i32, light: i32) -> [u8; 3] {
     rgb(hue, saturation, (3..=96).min_by_key(near).unwrap_or(50))
 }
 
+/// Teinte, saturation et valeur d'un fond de la palette du milieu.
+fn tone(milieu: &Milieu, rng: &mut SplitMix64) -> (i32, i32, i32) {
+    let mut within = |(low, high): (i32, i32)| rng.range(low, high);
+    let last = milieu.grounds.len() as i32 - 1;
+    let (hue, saturation, value) = milieu.grounds[within((0, last)) as usize];
+    (within(hue), within(saturation), within(value))
+}
+
+/// Le fond de la robe, dû à la graine et au milieu seuls : [`draw`] écarte une robe déjà prise avant
+/// de bâtir le corps.
+fn ground(milieu: &Milieu, seed: u64) -> (i32, i32, i32) {
+    tone(milieu, &mut SplitMix64::new(seed ^ 0xD7E5_5000))
+}
+
 /// La robe du milieu : un fond de sa palette, le motif de la graine au contraste du milieu, et les
 /// réglages fins de la peau.
-fn dress(s: &mut Species, rng: &mut SplitMix64, milieu: &Milieu, motif: Motif) {
-    let mut within = |(low, high): (i32, i32)| rng.range(low, high);
-    let mut ground = || {
-        let (hue, saturation, value) =
-            milieu.grounds[within((0, milieu.grounds.len() as i32 - 1)) as usize];
-        (within(hue), within(saturation), within(value))
-    };
-    let (hue, saturation, value) = ground();
+fn dress(
+    s: &mut Species,
+    rng: &mut SplitMix64,
+    milieu: &Milieu,
+    (hue, saturation, value): (i32, i32, i32),
+    motif: Motif,
+) {
     let base = rgb(hue, saturation, value);
-    let (other, vivid, _) = ground();
+    let (other, vivid, _) = tone(milieu, rng);
+    let mut within = |(low, high): (i32, i32)| rng.range(low, high);
     let light = lightness(base);
     let far = within(milieu.contrast);
     // Vers le sombre si le fond le permet, sinon vers le clair.
@@ -745,7 +833,8 @@ mod tests {
     use super::*;
     use crate::families;
 
-    /// Le petit écart d'un essai à l'autre ne sort pas les pattes de la plage de la banquise.
+    /// Le petit écart d'un essai à l'autre ne sort pas les pattes de la plage de la banquise ; seule la
+    /// hauteur due au niveau peut les en sortir ensuite.
     #[test]
     fn a_nudge_stays_within_the_ice_range() {
         let player = Reference::of(&families::fan_wing().unwrap());
@@ -754,7 +843,7 @@ mod tests {
             let mut rng = SplitMix64::new(seed);
             let climate = Climate::draw(Habitat::Ice, &mut rng);
             let (traits, gear) = (traits(seed, climate, 0, &player), gear(&mut rng, 0));
-            let Some(plan) = identity(&traits, player.mass_g, gear, false, seed) else {
+            let Some(plan) = identity(&traits, player.mass_g, gear, 0, seed) else {
                 continue;
             };
             let fit = climate.fit(plan.is_winged());

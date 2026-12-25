@@ -8,7 +8,7 @@
 //! `… -- milieux <graines>` : le même plan dans chaque milieu, en moyenne.
 
 use creature_core::{encode, Capabilities, Recipe, SplitMix64};
-use creature_mesh::fauna::Silhouette;
+use creature_mesh::fauna::{Presence, Silhouette};
 use creature_mesh::species::{
     draw, gap, menace, species, Climate, Habitat, Reference, Species, LEAST_GAP,
 };
@@ -97,6 +97,10 @@ fn deliver(
 ) -> Result<(), Box<dyn Error>> {
     std::fs::create_dir_all(folder)?;
     std::fs::write(folder.join("player.recipe"), encode(player))?;
+    if obj {
+        write_obj(&folder.join("player.obj"), player)?;
+    }
+    let own = Presence::of(player);
     let mut json = format!(
         "{{\n  \"world_seed\": {seed},\n  \"player\": {{\"recipe\": \"player.recipe\", {}, \"menace\": {}}},\n  \"species\": [\n",
         measures(player),
@@ -111,7 +115,7 @@ fn deliver(
             write_obj(&folder.join(format!("{:02}.obj", s.number)), &s.recipe)?;
         }
         let comma = if i + 1 < all.len() { "," } else { "" };
-        writeln!(json, "    {}{comma}", entry(s)?)?;
+        writeln!(json, "    {}{comma}", entry(s, &own)?)?;
         let near = all.iter().filter(|o| o.number != s.number);
         let near = near.map(|o| (gap(s, o), o.number)).min().unwrap_or((0, 0));
         let facts: Vec<String> = (s.facts.iter())
@@ -170,7 +174,7 @@ fn measures(recipe: &Recipe) -> String {
     )
 }
 
-fn entry(s: &Species) -> Result<String, std::fmt::Error> {
+fn entry(s: &Species, player: &Presence) -> Result<String, std::fmt::Error> {
     let c = &s.climate;
     let mut out = format!(
         "{{\"number\": {}, \"seed\": {}, \"tries\": {}, \"level\": {}, \"habitat\": \"{}\", \"fat\": {}, \"fur\": {}, \"limbs\": {}, \"recipe\": \"{:02}.recipe\", {}, ",
@@ -180,6 +184,13 @@ fn entry(s: &Species) -> Result<String, std::fmt::Error> {
         out,
         "\"trunk\": \"{}\", \"front\": \"{}\", \"legs\": {}, \"tail\": \"{}\", \"veils\": {}, \"cover\": \"{}\", ",
         s.trunk.name(), s.front.name(), s.legs, s.tail.name(), s.veils, s.cover.name()
+    )?;
+    // Taille qu'on voit, en % du joueur.
+    write!(
+        out,
+        "\"height_pc\": {}, \"bulk_pc\": {}, ",
+        s.presence.height_mm * 100 / player.height_mm,
+        s.presence.bulk_cm2 * 100 / player.bulk_cm2
     )?;
     let (h, g) = (&s.hide, &s.grain);
     write!(

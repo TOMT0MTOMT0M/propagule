@@ -1,7 +1,7 @@
 //! Les espèces du monde (spec 018, règles 1 à 7, 47 et 48).
 
 use creature_core::{encode, Capabilities, SplitMix64};
-use creature_mesh::fauna::{Hide, SpeciesTraits};
+use creature_mesh::fauna::{Hide, Presence, Silhouette, SpeciesTraits};
 use creature_mesh::species::{
     draw, gap, is_reserved, lightness, species, species_from, Climate, Cover, Habitat, Reference,
     Species, CLOSE_HIDES, LEAST_GAP, LEAST_LIGHT, LEAST_SHAPE_GAP,
@@ -58,7 +58,6 @@ fn a_whole_planet_has_no_lookalikes() {
     let player = player();
     for (world, count) in [(0, 40), (1, 40), (2, 40), (3, 52)] {
         let all = draw(world, count, &player);
-        // À compléter : il en manque aujourd'hui une à six, soit une sur huit au plus.
         let missing = count as usize - all.len();
         assert!(missing * 8 <= count as usize, "{world}: {missing} missing");
         for (i, s) in all.iter().enumerate() {
@@ -97,18 +96,20 @@ fn a_saved_reference_keeps_the_fauna() {
         saved.menace,
         saved.sprint_mm_s,
         saved.height_mm,
+        saved.bulk_cm2,
         saved.mouth_mm,
     ];
     let before = draw(5, COUNT, &saved);
     let grown = Reference::of(&families::slab().unwrap());
     assert_ne!(grown, saved);
     assert_ne!(bytes(&before), bytes(&draw(5, COUNT, &grown)));
-    let [mass_g, menace, sprint_mm_s, height_mm, mouth_mm] = fields;
+    let [mass_g, menace, sprint_mm_s, height_mm, bulk_cm2, mouth_mm] = fields;
     let loaded = Reference {
         mass_g,
         menace,
         sprint_mm_s,
         height_mm,
+        bulk_cm2,
         mouth_mm,
         flies: saved.flies,
     };
@@ -152,22 +153,23 @@ fn a_fauna_is_viable_and_nobody_is_mistaken_for_another() {
     }
 }
 
+/// Le niveau se voit : carrure, hauteur et masse face au joueur, sur cent faunes complètes, et les
+/// menaces des trois niveaux ne se chevauchent pas.
 #[test]
-fn menace_sorts_the_three_levels() {
+fn size_and_menace_sort_the_three_levels() {
     let player = player();
-    let own = player.mass_g;
     let mut ranges = [(u64::MAX, 0); 3];
-    for world in 0..WORLDS {
+    for world in 0..100 {
         let all = draw(world, COUNT, &player);
+        assert_eq!(all.len(), COUNT as usize, "{world}");
         for level in -1..=1 {
             let held = all.iter().filter(|s| s.level == level).count();
             assert!((6..=7).contains(&held), "{world}: {held} at level {level}");
         }
         for s in &all {
-            let rank = (s.level + 1) as usize;
-            let (low, high) = [(50, 80), (80, 125), (125, 200)][rank];
-            assert!((low..=high).contains(&(s.mass_g * 100 / own)));
-            let (low, high) = &mut ranges[rank];
+            assert_eq!(s.presence, Presence::of(&s.recipe));
+            sized_as_its_level(s, &player, &format!("{world}/{}", s.number));
+            let (low, high) = &mut ranges[(s.level + 1) as usize];
             (*low, *high) = ((*low).min(s.menace), (*high).max(s.menace));
         }
     }
@@ -175,6 +177,39 @@ fn menace_sorts_the_three_levels() {
     assert!(weak.1 < even.0 && even.1 < strong.0, "{ranges:?}");
     let mine = player.menace;
     assert!(weak.1 < mine && mine < strong.0, "{mine} {ranges:?}");
+}
+
+/// Cibles du contrat, en % du joueur ; seule la masse, qui en découle, est calée ici.
+fn sized_as_its_level(s: &Species, player: &Reference, told: &str) {
+    let share = |own: u64, whole: u64| own * 100 / whole;
+    let bulk = share(s.presence.bulk_cm2, player.bulk_cm2);
+    let height = share(s.presence.height_mm, player.height_mm);
+    let mass = share(s.mass_g, player.mass_g);
+    let told = format!("{told} {:+}: {bulk} {height} {mass}", s.level);
+    let fits = match s.level {
+        -1 => (25..=60).contains(&bulk) && height <= 90 && (20..=60).contains(&mass),
+        0 => {
+            // Basse seulement si elle est large.
+            let tall = height >= 85 || (height >= 70 && bulk > 115);
+            (95..=130).contains(&bulk) && tall && height <= 130 && (70..=180).contains(&mass)
+        }
+        _ => {
+            let huge = height >= 100 && bulk > 240;
+            bulk >= 180 && (height >= 125 || huge) && (250..=800).contains(&mass)
+        }
+    };
+    assert!(fits, "{told}");
+}
+
+/// La mesure ne voit ni la queue ni les voiles.
+#[test]
+fn presence_ignores_tail_and_veils() {
+    let whole = families::fan_wing().unwrap();
+    let own = Presence::of(&whole);
+    let bounds = Silhouette::of(&whole);
+    assert!(own.height_mm < bounds.height as u64);
+    // Le tronc et la tête, longs de 0,65 m et épais de 0,12 m, plus quatre pattes fines.
+    assert!((800..=1_400).contains(&own.bulk_cm2), "{own:?}");
 }
 
 /// Deux mondes voisins : ni les mêmes graines, ni le même ordre, et presque aucune paire que l'on
@@ -256,11 +291,11 @@ fn a_habitat_shapes_the_same_plan() {
     assert!(refused <= 25, "{refused} refused");
     assert!(cold[0] > hot[0] && cold[1] > hot[1], "{cold:?} {hot:?}");
     assert!(cold[2] < hot[2], "{cold:?} {hot:?}");
-    // Un tronc en colonne, dressé dans l'eau, peut y perdre quelques % : deux graines sur 200.
+    // Quelques corps ramassés du désert, tout en pattes, pagaient mieux que la queue du même plan.
     assert!(swims * 100 >= kin * 98, "{swims} of {kin} swim faster");
 }
 
-/// Les traits viennent des règles : mêmes entrées, mêmes octets, et une masse hors de la bande du
+/// Les traits viennent des règles : mêmes entrées, mêmes octets, et une taille hors de la bande du
 /// niveau y est ramenée.
 #[test]
 fn given_traits_make_the_same_body_in_its_level() {
@@ -287,8 +322,7 @@ fn given_traits_make_the_same_body_in_its_level() {
         made += 1;
         assert_eq!(bytes(std::slice::from_ref(&a)), bytes(&[b]));
         assert_eq!(a.traits, traits);
-        let (low, high) = [(50, 80), (80, 125), (125, 200)][(level + 1) as usize];
-        assert!((low..=high).contains(&(a.mass_g * 100 / player.mass_g)));
+        sized_as_its_level(&a, &player, &format!("{seed}"));
     }
     assert!(made >= 45, "{made} of 60");
 }

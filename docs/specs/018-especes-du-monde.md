@@ -37,14 +37,15 @@ La planète est peuplée d'espèces au même stade que le joueur, bâties comme 
 **Niveau d'évolution**, de −2 à +2 autour de celui du joueur
 7. « Plus avancée » se lit dans le corps, et ses chiffres en découlent :
 
-| Niveau | Masse, face au joueur | Organes | Armes et défense |
-|---|---|---|---|
-| −2 | × 0,2 à 0,5 | un sens simple | aucune ; fuit ou se cache |
-| −1 | × 0,5 à 0,8 | deux sens | une seule, faible |
-| 0 | × 0,8 à 1,25 | comme le joueur au même moment | comparable |
-| +1 | × 1,25 à 2 | un organe de plus (lueur, sac à air, antenne) | griffes ou cuirasse |
-| +2 | × 2 à 4 | deux de plus | griffes et cuirasse, ou venin annoncé par la couleur |
+| Niveau | Carrure et hauteur, face au joueur | Masse, conséquence | Organes | Armes et défense |
+|---|---|---|---|---|
+| −2 | à caler (lot E5) | à caler | un sens simple | aucune ; fuit ou se cache |
+| −1 | carrure 25 à 60 %, hauteur 90 % au plus | × 0,2 à 0,6 | deux sens | une seule, faible |
+| 0 | carrure 80 à 130 %, hauteur 70 à 130 % | × 0,7 à 1,8 | comme le joueur au même moment | comparable |
+| +1 | carrure 180 % au moins ; hauteur 125 %, ou 100 % si la carrure passe 240 % | × 2,5 à 8 | un organe de plus (lueur, sac à air, antenne) | griffes ou cuirasse |
+| +2 | à caler (lot E5) | à caler | deux de plus | griffes et cuirasse, ou venin annoncé par la couleur |
 
+   **La taille se juge à l'œil** (décision 125) : la carrure est l'aire de la chair vue de profil, la hauteur celle du dos ou de la tête, sans voile, queue ni pointe. La masse en découle : à masse à peine plus forte, une bête compacte paraissait plus petite que le joueur.
 8. Le niveau se devine à 15 m par la taille, les armes et la posture, sans texte.
 9. Une espèce amicale se reconnaît aussi au corps : tête basse, armes absentes ou repliées, pas de couleur d'alerte. Le comportement est à `dir-jeu` (section 5).
 
