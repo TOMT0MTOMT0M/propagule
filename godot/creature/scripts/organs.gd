@@ -36,6 +36,8 @@ var _call := 0.0
 ## Lueurs propres aux poches et lampes, à pleine vigueur.
 var _lights: Array[Array] = []
 var _vigor := 1.0
+## La nuit, de 0 à 1.
+var _dark := 0.0
 var _clock := 0.0
 ## Traîne des appendices : elle retarde, dépasse, revient.
 var _trail := Vector3.ZERO
@@ -517,8 +519,10 @@ func eye(mat: ShaderMaterial, lids: ShaderMaterial, still := false) -> void:
 	_eyes.append({"mats": [mat, lids], "wait": wait, "blink": 1.0, "lid": 0.0})
 
 
-## La nuit, de 0 à 1 : le tapis des yeux se met à répondre.
+## La nuit, de 0 à 1 : le tapis des yeux se met à répondre, et le leurre éclaire autour de lui.
 func night(value: float) -> void:
+	_dark = value
+	_light_up()
 	for e: Dictionary in _eyes:
 		(e.mats[0] as ShaderMaterial).set_shader_parameter("night", value)
 
@@ -539,8 +543,16 @@ func vigor(value: float) -> void:
 	for light: Array in _lights:
 		if light[0] is ShaderMaterial:
 			(light[0] as ShaderMaterial).set_shader_parameter("glow", light[1] * value)
-		else:
-			(light[0] as Light3D).light_energy = light[1] * value
+	_light_up()
+
+
+## Les lampes seules : en plein jour, une lueur si faible n'éclaire ni l'eau ni la roche.
+func _light_up() -> void:
+	for light: Array in _lights:
+		if light[0] is Light3D:
+			var lamp: Light3D = light[0]
+			lamp.light_energy = light[1] * _vigor * _dark
+			lamp.visible = lamp.light_energy > 0.001
 
 
 func call_out() -> void:

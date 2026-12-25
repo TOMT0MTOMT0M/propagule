@@ -85,6 +85,7 @@ Fenêtre 1080p, avec le jeton des fenêtres.
 
 - Crête et crins : brins fins et inégaux, couchés par la vitesse, hérissés à l'alerte.
 - Duvet : sur le dos et la nuque seulement, planté dans la peau, coupé au loin.
+- Leurre : la perle luit jour et nuit, plus pâle quand on a faim ; sa lampe n'éclaire l'eau et la roche que la nuit (`Organs.night`, donné par `LivingSkin.weather`).
 - Chairs : ventre, gorge et cuisses retardent sur leur os ; la peau fronce aux articulations pliées, par plis fins et rompus (larges, réguliers et noirs, ils cerclaient les pattes d'anneaux ; adoucis le 25/12).
 - Réception d'un saut ou d'un vol : les chairs continuent de descendre (`impact`, vitesse × 1,6) et le corps se tasse (`squash`, de -0,07 à 0,12 × `hip_height`).
 - Ébranlement (`jolt`, dans `Creature._land`) : ressort peu amorti (raideur 360, frein 5,5, environ 3 Hz), borné à 0,12 × `hip_height` ; ventre, gorge et cuisses tombent et rebondissent, l'échine tient.

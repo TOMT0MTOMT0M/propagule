@@ -308,6 +308,7 @@ func _lure(plan: RefCounted, u: float, force: float) -> void:
 	lamp.light_volumetric_fog_energy = 0.2
 	pin(lamp, bone, Transform3D(Basis(), tip))
 	_lights.append([lamp, lamp.light_energy])
+	_light_up()
 
 
 ## Un filament pendu à un point en l'air, porté par les os du sommet `at`.
