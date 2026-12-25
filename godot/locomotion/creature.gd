@@ -137,6 +137,18 @@ var _owed := 0.0
 var _hidden := false
 
 
+## Un corps rendu avant d'être posé garde hors de l'arbre son squelette et sa voix : ils ne partent
+## pas avec lui.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_PREDELETE:
+		return
+	# Un par un : l'éditeur les a parfois déjà rendus, et une liste refuse un objet rendu.
+	if is_instance_valid(_skeleton) and _skeleton.get_parent() == null:
+		_skeleton.free()
+	if is_instance_valid(_voice) and _voice.get_parent() == null:
+		_voice.free()
+
+
 ## Lit la recette et lance le calcul de la peau ; `setup` termine le travail.
 func grow(recipe: PackedByteArray, look: Dictionary) -> bool:
 	if not body.load(recipe):

@@ -34,7 +34,11 @@ static var fine_globes := false
 ## Les duvets déjà semés, un par espèce : planter les brins prend plus d'une seconde.
 const DOWNS_KEPT := 16
 static var _downs := {}
-static var _sowing := 0
+## Semis en cours, par numéro de tâche.
+static var _sowing := {}
+## Vrai dès que le jeu se ferme : les semis s'arrêtent et ne rendent plus rien.
+static var _closing := false
+static var _watched_exit := false
 
 ## Alerte de 0 à 1 : la voile se dresse, les yeux clignent plus vite ; elle retombe seule.
 var alarm := 0.0
@@ -525,17 +529,24 @@ static func _plant(node: MeshInstance3D, data: Dictionary, count: int, longest: 
 		_downs.erase(_downs.keys()[0])
 	var job := {"mesh": null, "bare": [weakref(node)], "task": -1}
 	_downs[key] = job
-	_sowing += 1
+	if not _watched_exit:
+		_watched_exit = true
+		(Engine.get_main_loop() as SceneTree).root.tree_exiting.connect(_close)
 	# L'appelant garde le droit d'écrire dans `data` : le fil ne lit que ses propres copies.
 	seen["eyes"] = (data["eyes"] as Array).duplicate(true)
 	job["task"] = WorkerThreadPool.add_task(
-		func() -> void: _planted.call_deferred(job, _down(seen, count, longest))
+		func() -> void:
+			var fluff := _down(seen, count, longest)
+			if not _closing:
+				_planted.call_deferred(job, fluff)
 	)
+	_sowing[job["task"]] = true
 
 
 static func _planted(job: Dictionary, fluff: ArrayMesh) -> void:
+	if not _sowing.erase(job["task"]):
+		return
 	WorkerThreadPool.wait_for_task_completion(job["task"])
-	_sowing -= 1
 	job["mesh"] = fluff
 	for held: WeakRef in job["bare"]:
 		var node := held.get_ref() as MeshInstance3D
@@ -544,9 +555,18 @@ static func _planted(job: Dictionary, fluff: ArrayMesh) -> void:
 	job["bare"] = []
 
 
+## À la fermeture : attend les semis en cours, coupés court, tant que ce script existe encore.
+static func _close() -> void:
+	_closing = true
+	for task: int in _sowing:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_sowing.clear()
+	_downs.clear()
+
+
 ## Vrai quand aucun duvet n'est en cours de semis : à attendre avant une photo.
 static func down_ready() -> bool:
-	return _sowing == 0
+	return _sowing.is_empty()
 
 
 ## Duvet du dos et de la nuque, jamais sous le corps : là, la chair bouge sans les brins et ils
@@ -575,7 +595,7 @@ static func _down(data: Dictionary, count: int, longest: float) -> ArrayMesh:
 	var sweep := Vector3(0.0, -0.35, -1.0)
 	var grown := 0
 	for attempt in count * 8:
-		if grown >= count:
+		if grown >= count or _closing:
 			break
 		var t := random.randi_range(0, triangles.size() / 3 - 1) * 3
 		var u := random.randf()
