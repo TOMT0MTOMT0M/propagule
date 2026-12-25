@@ -3,7 +3,8 @@
 //! En debug, une seule carte est calculée. Les dix graines :
 //! `cargo test --release -p core_sim -- --ignored planet`.
 
-use core_sim::planet::grid::{CELLS, COLUMNS, ROWS};
+use core_sim::planet::grid::{disc, CELLS, COLUMNS, ROWS};
+use core_sim::planet::heard::{around, river_force, Heard, SEA_REACH_MM};
 use core_sim::planet::height::{Ground, Relief};
 use core_sim::planet::{
     cell_at, center_of, Biome, Post, Reach, WallKind, Water, WorldMap, DEPTH_MM, EASY_CLIMB,
@@ -16,6 +17,8 @@ const SEED: u64 = 1;
 /// Empreinte de la graine 1, la même en debug et en release. La changer demande de monter
 /// `PLANET_VERSION`.
 const FINGERPRINT: u64 = 0xa584_2bfc_1293_bb85;
+/// De même pour ce que `heard::around` rend sur la carte de la graine 1.
+const HEARD: u64 = 0xb391_d2cb_9a3d_d576;
 
 fn map() -> &'static WorldMap {
     static MAP: OnceLock<WorldMap> = OnceLock::new();
@@ -1600,4 +1603,201 @@ fn planet_by_land_agrees_with_the_map() {
         }
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// Points à écouter : partout sur la carte, à toute place dans une case.
+fn ears(step: usize) -> impl Iterator<Item = Vec2> {
+    (0..CELLS).step_by(step).map(|cell| {
+        let (at, k) = (center_of(cell), (cell % 9_973) as i32);
+        Vec2 {
+            x: at.x + k * 7_919 % 48_000 - 24_000,
+            y: at.y + k * 6_101 % 48_000 - 24_000,
+        }
+    })
+}
+
+/// Même graine, mêmes nombres, en debug comme en release. Et un tour du monde ne change rien.
+#[test]
+fn heard_is_frozen_and_wraps() {
+    let map = map();
+    let mut hash = 0xCBF2_9CE4_8422_2325u64;
+    let mut found = [0; 2];
+    for at in ears(991) {
+        let heard = around(map, at);
+        let turned = Vec2 {
+            x: at.x + WIDTH_MM,
+            y: at.y,
+        };
+        assert_eq!(heard, around(map, turned));
+        assert_eq!(heard.biomes.iter().sum::<u16>(), 1_000, "{at:?}");
+        assert!((0..=1_000).contains(&heard.ridge));
+        assert!(heard.sea_mm.is_none_or(|mm| mm <= SEA_REACH_MM));
+        for (rank, (mm, way)) in [
+            (heard.sea_mm, heard.sea_way),
+            (heard.river_mm, heard.river_way),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let long = (way[0] * way[0] + way[1] * way[1]).isqrt();
+            let unit = mm.is_none_or(|mm| mm == 0) || (997..=1_000).contains(&long);
+            assert!(unit && (mm.is_some() || long == 0), "{at:?}: {way:?}");
+            found[rank] += u32::from(mm.is_some());
+        }
+        let values = heard.biomes.map(i32::from).into_iter().chain([
+            heard.sea_mm.unwrap_or(-1),
+            heard.sea_way[0],
+            heard.sea_way[1],
+            heard.river_mm.unwrap_or(-1),
+            heard.river_way[0],
+            heard.river_way[1],
+            heard.river_flow,
+            heard.altitude_mm,
+            heard.ridge,
+        ]);
+        for value in values {
+            hash = (hash ^ u64::from(value as u32)).wrapping_mul(0x0000_0100_0000_01B3);
+        }
+    }
+    assert!(found[0] > 100 && found[1] > 50, "{found:?}");
+    assert_eq!(hash, HEARD, "{hash:#018x}");
+}
+
+/// Le long d'un bout droit de rivière loin de toute autre : la distance est celle du pas de côté,
+/// et le sens, son contraire.
+#[test]
+fn heard_river_is_where_the_map_draws_it() {
+    let map = map();
+    let is_river = |cell: usize| map.waters()[cell] == Water::River;
+    let mut tried = 0;
+    for cell in (COLUMNS..CELLS - COLUMNS).filter(|&cell| is_river(cell)) {
+        // Vers l'est ou vers le sud, prolongé tout droit d'une case de part et d'autre.
+        let next = map.downstream(cell);
+        let step = next.wrapping_sub(cell);
+        if step != 1 && step != COLUMNS || !is_river(cell - step) || !is_river(next) {
+            continue;
+        }
+        if map.downstream(cell - step) != cell || map.downstream(next) != next + step {
+            continue;
+        }
+        // Rien d'autre à portée que ce qui coule sur la même ligne.
+        let same = |near: usize| match step {
+            1 => near / COLUMNS == cell / COLUMNS,
+            _ => near % COLUMNS == cell % COLUMNS,
+        };
+        if disc(cell, 8).any(|(near, _)| is_river(near) && !same(near)) {
+            continue;
+        }
+        let (at, flow) = (center_of(cell), map.discharge(cell));
+        let (half, aside) = (24_000, 37_000);
+        let (ear, way) = if step == 1 {
+            ((at.x + half, at.y + aside), [0, -1_000])
+        } else {
+            ((at.x + aside, at.y + half), [-1_000, 0])
+        };
+        let heard = around(map, Vec2 { x: ear.0, y: ear.1 });
+        let mm = heard.river_mm.expect("a river at 37 m");
+        // Le débit monte vers l'aval : un bout voisin, plus gros, peut être un peu plus fort.
+        if heard.river_flow == flow {
+            assert!((mm - aside).abs() <= 1, "{cell}: {mm}");
+            assert_eq!(heard.river_way, way);
+            tried += 1;
+        }
+    }
+    assert!(tried >= 5, "{tried}");
+}
+
+/// La distance à la mer est celle du sol fini, là où passe son altitude 0.
+#[test]
+fn heard_sea_is_where_the_ground_meets_it() {
+    let map = map();
+    let ground = Ground::new(SEED, Bare(map));
+    let wet = |x: i64, y: i64| ground.height_mm(x, y) <= 0;
+    let coast = |&cell: &usize| {
+        let open = |near: usize| map.waters()[near] == Water::Sea && map.altitudes_mm()[near] <= 0;
+        map.waters()[cell] == Water::Land && disc(cell, 1).any(|(near, _)| open(near))
+    };
+    let shores: Vec<usize> = (COLUMNS..CELLS - COLUMNS).filter(coast).collect();
+    let mut gaps = Vec::new();
+    for &cell in shores.iter().step_by(shores.len() / 60) {
+        let at = center_of(cell);
+        let (x, y) = (i64::from(at.x), i64::from(at.y));
+        let here = wet(x, y);
+        let heard = around(map, at);
+        // Le premier point de l'autre bord, par cercles de 2 m.
+        let across = (1..100).map(|k| k * 2_000).find(|&far| {
+            (0..64).any(|k| {
+                let turn = f64::from(k) * std::f64::consts::TAU / 64.0;
+                let [dx, dy] = [turn.cos(), turn.sin()].map(|v| (v * far as f64) as i64);
+                wet(x + dx, y + dy) != here
+            })
+        });
+        let (Some(across), Some(mm)) = (across, heard.sea_mm) else {
+            panic!("{cell}: no shore within 200 m");
+        };
+        // Le même côté, sauf les pieds dans l'eau.
+        assert!((heard.altitude_mm <= 0) == here || mm < 3_000, "{cell}");
+        gaps.push((i64::from(mm) - across + 1_000).abs());
+    }
+    gaps.sort();
+    let (middle, tenth) = (gaps[gaps.len() / 2], gaps[gaps.len() * 9 / 10]);
+    assert!(middle < 6_000 && tenth < 16_000, "{middle} {tenth} mm");
+}
+
+/// Des trajets droits d'un mètre en un mètre, dont un par la couture : ni bord de case, ni bord de
+/// biome, ni rivière, ni rivage ne fait de marche.
+#[test]
+fn heard_has_no_step() {
+    let map = map();
+    let births = map.birthplaces();
+    let starts = births.iter().take(4).map(|(_, at)| *at);
+    let seam = (0..ROWS).find(|row| {
+        let cell = row * COLUMNS;
+        map.waters()[cell] == Water::Land && map.waters()[cell + COLUMNS - 1] == Water::Land
+    });
+    let seam = seam.map(|row| Vec2 {
+        x: WIDTH_MM - 700_000,
+        y: center_of(row * COLUMNS).y,
+    });
+    let (mut kinds, mut shores, mut banks) = ([false; 12], 0, 0);
+    for start in starts.chain(seam) {
+        let mut last = around(map, start);
+        for metre in 1..1_500 {
+            let at = Vec2 {
+                x: start.x + metre * 1_000,
+                y: start.y + metre * 300,
+            };
+            let heard = around(map, at);
+            let gap = |a: i32, b: i32| (a - b).abs();
+            for (biome, (now, before)) in heard.biomes.into_iter().zip(last.biomes).enumerate() {
+                kinds[biome] |= now > 0;
+                assert!(gap(now.into(), before.into()) <= 8, "{at:?} biome {biome}");
+            }
+            assert!(gap(heard.ridge, last.ridge) <= 40, "{at:?} ridge");
+            assert!(gap(heard.altitude_mm, last.altitude_mm) < 3_000, "{at:?}");
+            match (last.sea_mm, heard.sea_mm) {
+                (Some(before), Some(now)) => {
+                    assert!(gap(now, before) <= 2_500, "{at:?} sea {before} {now}");
+                    shores += 1;
+                }
+                // Au bout de la portée seulement.
+                (before, now) => {
+                    let edge = before.or(now).unwrap_or(SEA_REACH_MM);
+                    assert!(edge > SEA_REACH_MM - 2_000, "{at:?} sea {edge}");
+                }
+            }
+            let force = |h: &Heard| h.river_mm.map_or(0, |mm| river_force(h.river_flow, mm));
+            let (before, now) = (force(&last), force(&heard));
+            // Un mètre change au plus la force d'un neuvième : (d + 12 m) et la portée qui s'achève.
+            let most = before.max(now) / 9 + river_force(22_000, 295_000);
+            assert!((now - before).abs() <= most, "{at:?} river {before} {now}");
+            banks += u32::from(now > 0);
+            last = heard;
+        }
+    }
+    let kinds = kinds.iter().filter(|&&met| met).count();
+    assert!(
+        kinds >= 4 && shores > 500 && banks > 500,
+        "{kinds} {shores} {banks}"
+    );
 }

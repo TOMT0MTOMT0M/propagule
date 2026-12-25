@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use super::draw::ONE;
-use crate::planet::grid::{disc, CELL_MM, COLUMNS, ROWS};
+use crate::planet::grid::{disc, foot, unroll, CELL_MM, COLUMNS, FOOT_ONE, ROWS};
 use crate::planet::height::{Ring, POINTS};
 use crate::planet::{center_of, Biome, WallKind, Water, WorldMap, WIDTH_MM};
 
@@ -24,6 +24,7 @@ const WALL_REACH: i64 = 70_000;
 const SHEER_PM: i64 = 1_350;
 /// Hauteur au-dessus du lit d'une gorge (mm) où commence la rive.
 const BANK_MM: i64 = 2_300;
+const _: () = assert!(ONE == FOOT_ONE);
 
 /// Ce que la carte dit d'une case.
 #[derive(Clone, Copy)]
@@ -75,20 +76,10 @@ pub struct Site<'a> {
     near: Vec<Vec<u16>>,
 }
 
-/// Écart vers l'est ramené au plus court tour.
-fn unroll(x: i64) -> i64 {
-    let turn = i64::from(WIDTH_MM);
-    (x + turn / 2).rem_euclid(turn) - turn / 2
-}
-
 /// Distance d'un point à un segment, et place du pied sur lui (en `ONE`).
-fn to_segment([x, y]: [i64; 2], [a, b]: [[i64; 2]; 2]) -> (i64, i64) {
-    let (ex, ey) = (b[0] - a[0], b[1] - a[1]);
-    let (px, py) = (x - a[0], y - a[1]);
-    let long = (ex * ex + ey * ey).max(1);
-    let along = ((px * ex + py * ey) * ONE / long).clamp(0, ONE);
-    let (rx, ry) = (px - ex * along / ONE, py - ey * along / ONE);
-    ((rx * rx + ry * ry).isqrt(), along)
+fn to_segment(point: [i64; 2], ends: [[i64; 2]; 2]) -> (i64, i64) {
+    let ([x, y], along) = foot(point, ends);
+    ((x * x + y * y).isqrt(), along)
 }
 
 impl<'a> Site<'a> {

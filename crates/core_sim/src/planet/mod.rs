@@ -8,6 +8,7 @@ mod births;
 mod climate;
 mod flow;
 pub mod grid;
+pub mod heard;
 pub mod height;
 mod map;
 mod passages;

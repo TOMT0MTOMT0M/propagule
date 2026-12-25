@@ -640,7 +640,7 @@ fn height_index(millimetres: i32) -> i32 {
 }
 
 /// Valeur d'un champ en un point, lissée entre les quatre cases voisines.
-fn blend_at(at: Vec2, value: &dyn Fn(usize) -> i32) -> i32 {
+pub(super) fn blend_at(at: Vec2, value: &dyn Fn(usize) -> i32) -> i32 {
     let (left, tx) = lattice(at.x.rem_euclid(WIDTH_MM));
     let (top, ty) = lattice(at.y.clamp(0, DEPTH_MM));
     let mut sum = 0i64;
