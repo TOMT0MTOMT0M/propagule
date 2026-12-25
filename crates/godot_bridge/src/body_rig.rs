@@ -191,6 +191,17 @@ impl BodyRig {
         }
     }
 
+    /// Le corps encaisse un coup, sans changer de place : il plie et bascule. Vitesses en rad/s,
+    /// `pitch` baisse la tête, `roll` penche vers la gauche. Une fois par coup.
+    #[func]
+    fn take_blow(&mut self, pitch: f64, roll: f64) {
+        if !(pitch.is_finite() && roll.is_finite()) {
+            self.refuse("take_blow: the push is not finite");
+        } else if let Some(puppet) = &mut self.puppet {
+            puppet.rig.take_blow(pitch, roll);
+        }
+    }
+
     /// Vrai quand le corps qui se prépare (`stance`) peut descendre la bouche.
     #[func]
     fn ready(&self) -> bool {

@@ -55,6 +55,8 @@ mod tuning {
     pub const REST: f32 = 8.0;
     pub const HUNT_REST: f32 = 30.0;
     pub const CHASE: f32 = 40.0;
+    /// Devant un joueur à l'abri, une menace dure tant, puis le groupe rentre chez lui.
+    pub const SIEGE: f32 = 12.0;
     /// Jeu laissé entre deux corps qui se touchent.
     pub const TOUCH: f32 = 0.3;
     /// Un cap où l'on n'avance pas s'évite, à tant de radians près, le temps de faire tant de
@@ -94,6 +96,26 @@ enum Mood {
     Flight,
 }
 
+/// Ce qu'une bête regarde.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Gaze {
+    /// Rien de précis.
+    Ahead,
+    /// Au loin : elle a levé la tête d'elle-même.
+    Afar(V2),
+    /// Le joueur, qu'elle a perçu.
+    Player(V2),
+}
+
+impl Gaze {
+    fn at(self) -> Option<V2> {
+        match self {
+            Self::Ahead => None,
+            Self::Afar(at) | Self::Player(at) => Some(at),
+        }
+    }
+}
+
 /// Une bête d'un autre groupe ou du même, dans le monde.
 pub struct Neighbour {
     id: u32,
@@ -115,7 +137,7 @@ struct Mind {
     /// En m/s.
     pace: f32,
     posture: Posture,
-    gaze: Option<V2>,
+    gaze: Gaze,
     // Son occupation : reste à faire, petit but, tête levée depuis la dernière fois.
     left: f32,
     goal: Option<V2>,
@@ -151,6 +173,9 @@ struct Mind {
     rest: f32,
     struck: f32,
     strikes: bool,
+    /// Le joueur est là où elle ne peut pas le charger, et le temps passé à l'y menacer.
+    refuge: bool,
+    besieged: f32,
 }
 
 pub struct Herd {
@@ -176,6 +201,8 @@ pub struct Herd {
     home: V2,
     fails: u32,
     bored: f32,
+    /// Lassé d'un joueur à l'abri, le groupe rentre sans plus s'occuper de lui.
+    leaving: bool,
     minds: Vec<Mind>,
 }
 
@@ -234,7 +261,7 @@ impl Mind {
             course: heading,
             pace: 0.0,
             posture: Posture::Graze,
-            gaze: None,
+            gaze: Gaze::Ahead,
             left: between(&mut rng, (1.0, 9.0)),
             goal: None,
             since_look: between(&mut rng, (0.0, 10.0)),
@@ -262,6 +289,8 @@ impl Mind {
             rest: 0.0,
             struck: 0.0,
             strikes: false,
+            refuge: false,
+            besieged: 0.0,
             rng,
         }
     }
@@ -274,6 +303,13 @@ impl Mind {
         self.goal = None;
         self.tries = 0;
         self.start_from_here();
+    }
+
+    /// Renonce, et oublie tout de la rencontre : il lui faudra une annonce entière pour charger.
+    fn forget(&mut self) {
+        self.give_up();
+        (self.warned, self.besieged, self.charged) = (0.0, 0.0, false);
+        self.rest = HUNT_REST;
     }
 
     /// Repart de zéro pour juger si elle avance.
@@ -301,7 +337,7 @@ impl Mind {
     /// S'arrête, tête levée vers `at` ; ne tourne le corps que si c'est dans son dos.
     fn watch(&mut self, at: V2) {
         self.stand(Posture::Watch);
-        self.gaze = Some(at);
+        self.gaze = Gaze::Player(at);
         self.since_look = 0.0;
         let to = heading_of(sub(at, self.at));
         let off = turn(self.heading, to).abs();
@@ -316,7 +352,7 @@ impl Mind {
         let to = self.heading + between(&mut self.rng, (-1.4, 1.4));
         let far = add(self.at, toward(to), 25.0);
         self.stand(Posture::Watch);
-        self.gaze = Some(far);
+        self.gaze = Gaze::Afar(far);
         self.since_look = 0.0;
         self.left = between(&mut self.rng, (2.5, 7.0));
     }
@@ -491,6 +527,7 @@ impl Herd {
             home: [0.0; 2],
             fails: 0,
             bored: 0.0,
+            leaving: false,
             minds: (places.iter().enumerate())
                 .map(|(rank, at)| {
                     let (id, seed) = group.beast(rank);
@@ -580,6 +617,12 @@ impl Herd {
             if far > 60.0 {
                 mind.charged = false;
             }
+            // Les mêmes refuges que `react`. En sortir redonne droit à une annonce entière.
+            let refuge = player.sheltered || (player.in_water && kind.gap <= 1);
+            if mind.refuge && !refuge {
+                mind.warned = 0.0;
+            }
+            mind.refuge = refuge;
             let distance_mm = (far * 1_000.0) as i32;
             mind.reaction = react(
                 kind.temperament,
@@ -599,6 +642,9 @@ impl Herd {
             );
             if mind.rest > 0.0 && mind.reaction.presses() {
                 mind.reaction = Reaction::Ignore;
+            }
+            if !mind.reaction.presses() {
+                mind.besieged = 0.0;
             }
             if far < self.far {
                 (self.far, self.foe) = (far, at);
@@ -685,6 +731,9 @@ impl Herd {
             }
         }
         self.minds = minds;
+        if self.minds.iter().any(|m| m.besieged > SIEGE) {
+            self.go_home(build);
+        }
         self.warn_of_a_wall();
         self.post_a_lookout();
         if self.mood == Mood::Shift && self.clock > 1.0 {
@@ -775,6 +824,10 @@ impl Herd {
             if far || spent {
                 self.enter(Mood::Wary);
             }
+            return;
+        }
+        self.leaving &= self.mood == Mood::Shift;
+        if self.leaving {
             return;
         }
         let peace = at_peace(kind);
@@ -918,6 +971,19 @@ impl Herd {
         }
     }
 
+    /// Assez menacé : tout le groupe rentre, et se repose comme après une chasse.
+    fn go_home(&mut self, build: &Build) {
+        self.enter(Mood::Shift);
+        (self.corner, self.leaving) = (self.home, true);
+        for rank in 0..self.minds.len() {
+            let goal = self.slot(rank, build);
+            let mind = &mut self.minds[rank];
+            mind.forget();
+            mind.stand(Posture::Watch);
+            mind.goal = Some(goal);
+        }
+    }
+
     /// Place d'une bête dans le coin du groupe : une spirale, la première au milieu.
     fn slot(&self, rank: usize, build: &Build) -> V2 {
         let far = build.clearance() * (rank as f32).sqrt();
@@ -946,7 +1012,7 @@ impl Herd {
                 };
                 let speed = build.sprint * urge * (1.0 - 0.2 * lead.max(0.0));
                 m.posture = Posture::Flee;
-                m.gaze = None;
+                m.gaze = Gaze::Ahead;
                 m.since_look = 0.0;
                 m.go(
                     add(way, gather(0.6), 1.0),
@@ -961,7 +1027,7 @@ impl Herd {
                 let speed =
                     (1.2 * self.closing).clamp(1.2 * build.stroll(), most.max(build.stroll()));
                 m.posture = Posture::Walk;
-                m.gaze = Some(self.foe);
+                m.gaze = Gaze::Player(self.foe);
                 m.since_look = 0.0;
                 let wish = add(toward(self.way), gather(0.5), 1.0);
                 m.go(wish, speed, on.around, on.eyes, on.delta);
@@ -979,7 +1045,7 @@ impl Herd {
                 let waits = !friend && self.closing > COMING;
                 if !waits && m.far > stop + if m.pace > 0.0 { 0.0 } else { 2.0 } {
                     m.posture = Posture::Walk;
-                    m.gaze = Some(m.foe);
+                    m.gaze = Gaze::Player(m.foe);
                     m.go(
                         sub(m.foe, m.at),
                         build.stroll(),
@@ -1028,7 +1094,7 @@ impl Herd {
             let (posture, gaze) = if looking {
                 (Posture::Watch, m.gaze)
             } else {
-                (rest, None)
+                (rest, Gaze::Ahead)
             };
             m.stand(posture);
             m.gaze = gaze;
@@ -1042,7 +1108,7 @@ impl Herd {
             return m.look_out();
         }
         m.stand(rest);
-        m.gaze = None;
+        m.gaze = Gaze::Ahead;
         m.left = between(&mut m.rng, (3.0, 14.0));
         if strayed {
             m.goal = Some(slot);
@@ -1103,7 +1169,8 @@ impl Herd {
             pace: (m.pace / build.sprint.max(0.1)).clamp(0.0, 1.0),
             posture: m.posture,
             strikes: m.strikes,
-            gaze: m.gaze.map(beside),
+            gaze: m.gaze.at().map(beside),
+            wary: matches!(m.gaze, Gaze::Player(_)),
         }));
     }
 }
@@ -1137,7 +1204,7 @@ impl<T: Terrain> Turn<'_, '_, T> {
         if !small {
             m.posture = Posture::Walk;
         }
-        m.gaze = None;
+        m.gaze = Gaze::Ahead;
     }
 
     /// Vrai si la bête est bien où elle est. Sinon (poussée dans l'eau, sur un versant trop raide),
@@ -1157,7 +1224,7 @@ impl<T: Terrain> Turn<'_, '_, T> {
             let way = toward(m.course);
             m.go(way, speed, self.around, self.eyes, self.delta);
             m.posture = Posture::Walk;
-            m.gaze = None;
+            m.gaze = Gaze::Ahead;
         }
         !m.lost
     }
@@ -1200,9 +1267,10 @@ fn press<T: Terrain>(m: &mut Mind, kind: &Kind, allowed: &[u32], on: &mut Turn<T
     }
     if threatens || (m.pressing <= 0.0 && m.warned < WARNING) {
         m.warned = (m.warned + on.delta).min(WARNING);
+        m.besieged += if m.refuge { on.delta } else { 0.0 };
         m.stand(Posture::Threaten);
         m.course = heading_of(to);
-        m.gaze = Some(m.foe);
+        m.gaze = Gaze::Player(m.foe);
         return;
     }
     let hunting = m.reaction == Reaction::Hunt;
@@ -1229,7 +1297,7 @@ fn press<T: Terrain>(m: &mut Mind, kind: &Kind, allowed: &[u32], on: &mut Turn<T
         // Le coup porte, même si elle n'avait pas à courir.
         m.stand(posture);
         m.course = heading_of(to);
-        m.gaze = Some(m.foe);
+        m.gaze = Gaze::Player(m.foe);
         (m.strikes, m.rest) = (true, REST);
         m.give_up();
         return;
@@ -1241,7 +1309,7 @@ fn press<T: Terrain>(m: &mut Mind, kind: &Kind, allowed: &[u32], on: &mut Turn<T
         return;
     }
     m.posture = posture;
-    m.gaze = Some(m.foe);
+    m.gaze = Gaze::Player(m.foe);
     let speed = pace * on.build.sprint;
     m.go(to, speed, on.around, on.eyes, on.delta);
 }

@@ -109,6 +109,8 @@ pub struct Beast {
     pub strikes: bool,
     /// Place du monde qu'elle regarde.
     pub gaze: Option<Vec2>,
+    /// Elle regarde le joueur parce qu'elle l'a perçu ; faux quand elle lève la tête d'elle-même.
+    pub wary: bool,
 }
 
 /// Ce qui est éveillé autour du joueur.

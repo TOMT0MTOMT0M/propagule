@@ -1,6 +1,6 @@
 # Les troupeaux : qui broute où, et ce que font les bêtes
 
-État au 25/12/2026 : règles, pont et affichage branchés dans le ruban (`--world=open`). **Seules les espèces paisibles y vivent** (craintives et sociables) : les autres attendent leur lot ; `--strong` les pose déjà, pour essai. Règle : [spec 018](../specs/018-especes-du-monde.md), règles 19 et 24 à 27, lot E4r. Qui vit dans quelle province : [especes-du-monde.md](especes-du-monde.md). Pont : `HerdSim` (`crates/godot_bridge/src/herds.rs`) ; affichage : `godot/world/open_herds.gd`. Règles : `crates/core_sim/src/herds.rs` et `herds/` (`sow.rs` le semis, `mind.rs` la conduite, `way.rs` le regard au sol).
+État au 25/12/2026 : règles, pont et affichage branchés dans le ruban (`--world=open`). Toutes les espèces y vivent, celles qui attaquent comprises, sous la règle 23 (naissance protégée). Un coup reçu se voit mais ne blesse pas encore (spec 026). Règle : [spec 018](../specs/018-especes-du-monde.md), règles 19 et 24 à 27, lot E4r. Qui vit dans quelle province : [especes-du-monde.md](especes-du-monde.md). Pont : `HerdSim` (`crates/godot_bridge/src/herds.rs`) ; affichage : `godot/world/open_herds.gd`, et `herd_stance.gd` pour ce qu'une bête montre quand elle presse le joueur. Règles : `crates/core_sim/src/herds.rs` et `herds/` (`sow.rs` le semis, `mind.rs` la conduite, `way.rs` le regard au sol).
 
 ## Ce que ça fait
 
@@ -11,6 +11,7 @@
 - **Au calme.** Brouter, quelques petits pas, une tête levée au moins ; toutes les 35 à 80 s, le groupe change de coin (12 à 24 m) ; à plus de 35 m de sa place, il y revient.
 - **Face au joueur.** `fauna::react` décide, telle quelle : une craintive fuit dès qu'elle l'entend. Avant ce rayon, une bête paisible lève la tête (3,5 rayons de bruit), puis s'écarte au pas en gardant sa distance (2 rayons). Fuite : un seul cap pour le groupe, choisi parmi seize, là où le sol reste libre le plus longtemps et loin du joueur. Une sociable vient voir à 25 m et s'arrête à 13 m (7 m d'un joueur tapi) : 5 m au-delà du bruit de notre premier pas. Dès que nous avançons vers elle, elle attend, puis s'écarte au pas à 14 m. Ensuite le groupe guette, se calme, broute là où il est, puis rentre par étapes, en quelques minutes.
 - **Danger.** Menacer, charger, chasser : 1,6 s d'annonce sur place, affichée sans interruption jusqu'au départ ; une menace passée ne compte plus. Celle qui menace déjà depuis 1,6 s part, elle, dès qu'on franchit sa limite. Deux bêtes au plus à la fois (`may_press`). Une charge s'arrête au contact, après 4 s ou à 40 m de son départ ; une chasse après 13 s, puis 30 s de repos. Au contact, `strikes` est vrai un seul pas, même si la bête n'avait pas à courir. À égalité, une territoriale n'a qu'une charge, interrompue ou non.
+- **Joueur à l'abri** (au gîte, ou dans l'eau si l'écart est de +1 au plus). Une territoriale l'y menace 12 s au plus, puis tout le groupe rentre au pas chez lui, sans s'occuper de lui, et se repose 30 s comme après une chasse. Il oublie la rencontre : ni charge en cours, ni annonce d'avance. Sortir de l'abri remet aussi l'annonce à zéro : jamais de coup sans 1,6 s d'annonce neuve. Si le gîte est à moins de 15 m de chez elle, elle revient menacer après son repos.
 - **Solide que `Terrain` ne montre pas** (arbre, rocher, mur). Une bête qui n'avance plus (1,5 s en fuite, 3 s au pas) évite un moment les caps voisins et contourne ; si un tiers du groupe (deux bêtes au moins) s'y heurte, le groupe entier change de cap.
 - **Terrain.** Aucune bête ne va vers une eau plus profonde que 0,35 patte (elle nagerait à 0,75) ni vers une pente de plus de 35° (la barrière est à 40°). Poussée là quand même, elle regagne le sol sûr le plus proche.
 
@@ -18,13 +19,16 @@
 
 `godot/world/open_herds.gd` bâtit un corps à la fois, mène chaque bête par son `Walker` et rend sa place aux règles. Aucune conduite n'y est décidée.
 
-- **Voir** : `"$PROPAGULE_GODOT" --path godot -- --world=open --seed=2` ; `--no-herds` retire les bêtes (à mettre pour comparer une mesure du ruban).
+- **Voir** : `"$PROPAGULE_GODOT" --path godot -- --world=open --seed=2` ; `--no-herds` retire les bêtes (à mettre pour comparer une mesure du ruban) ; `--peaceful` ne pose aucune espèce qui attaque (preuves). Une forte : avancer vers elle ; `--at=x,y` pose le joueur, et l'essai `where_to_watch_the_strong_ones` donne les places, tirées du semis.
 - **Apparition.** Un groupe s'éveille à 130 m, dans le champ s'il le faut : une bête de 0,55 m y fait 4 pixels de haut. Plus près de 80 m (à l'arrivée), elle attend d'être hors du champ. Son duvet pousse à part, une à deux secondes : elle n'est dessinée qu'après.
 - **Sol.** La collision du ruban s'arrête entre 96 et 120 m du joueur. Au-delà, `open_herds.gd` pose ses propres dalles, mêmes hauteurs, sous les bêtes seulement.
+- **Danger, sans texte ni icône** (`herd_stance.gd`). Aucun geste neuf dans le squelette : l'armement d'un saut, comme l'Affût de la rive, et la bouche portée vers un point, comme au repas. Chasseuse qui s'annonce : aplatie, tête basse vers nous, bouche close, immobile. Territoriale : tête au ras du sol, bouche ouverte, et le corps qui se soulève et se tasse 1,3 fois par seconde. L'air est pris en 0,3 s, dans les 1,6 s de l'annonce, et quitté en 0,7 s. Lancée : tête tendue, la bouche s'ouvre en grand en approchant.
+- **Le coup** (`strikes`) : la bouche part vers le corps du joueur (0,1 s), claque, se retire. Le joueur plie, bascule du côté opposé et ses chairs tremblent ; il ne change pas de place et ne perd rien. `open_herds.gd` émet `struck(species, id)`, une fois par coup : c'est là que la spec 026 et le son se branchent. La bête freine et s'arrête contre lui.
 - **Brouter** : `Creature.feed(&"tendre")` sur une touffe devant la bouche, deux bouchées, puis une autre. Le regard va à hauteur des yeux du joueur.
 - **Voix** : contact, alerte, fuite, menace, propres à chaque espèce ([voix-des-troupeaux.md](../son/voix-des-troupeaux.md)). `open_herds.gd` lui donne les ordres et la place des bêtes posées ; le monde lui donnera la nuit (`night`).
 - **Bruit du joueur** : le ruban n'a pas de `Shore::noise`. Le pont le tire de sa vitesse par `Gait::at(…).noise(…)`, la même règle que la rive. Nuit, jeune âge, blessure et abri n'y sont pas encore.
-- **Fiches.** `HerdSim.step` rend `id`, `group`, `species`, `seed`, `at`, `heading`, `pace`, `posture`, `strikes`, `gaze` ; `HerdSim.body` rend les clés de `FaunaSim.species` et `diet` (0 broute, 1 petite proie, 2 chasse, 3 charogne, 4 de tout).
+- **Fiches.** `HerdSim.step` rend `id`, `group`, `species`, `seed`, `at`, `heading`, `pace`, `posture`, `strikes`, `wary`, `gaze` ; `HerdSim.body` rend les clés de `FaunaSim.species`, `diet` (0 broute, 1 petite proie, 2 chasse, 3 charogne, 4 de tout) et `temperament` (0 craintive, 1 territoriale, 2 chasseuse, 3 sociable). `open_herds.gd` garde la dernière fiche d'une bête dans `Beast.told`.
+- **`wary`** : vrai quand la bête regarde le joueur parce qu'elle l'a perçu (elle guette, s'écarte, vient voir, presse) ; faux quand elle lève la tête d'elle-même, broute, ou fuit sans regarder. Après une alerte, il peut rester vrai trois secondes, le temps que la tête se baisse.
 
 ## Pour le pont
 
@@ -57,7 +61,7 @@ for beast in herds.step(delta, &players, &mut terrain) {
 ```
 
 - **Règle 23** : l'appelant pose tous les groupes que rend `sow`, forts compris ; `Herds` choisit qui s'éveille selon le jour. Sans `around_birth`, rien n'est protégé ; sans `set_day`, le premier jour dure toujours.
-- `Terrain` : `height_mm(x, y)` et `depth_mm(x, y)`, en millimètres du monde, `x` ramené dans un tour. Dans le ruban, la profondeur vaut moins la hauteur : seule la mer existe. La règle ne suppose rien d'autre sur l'eau.
+- `Terrain` : `height_mm(x, y)` et `depth_mm(x, y)`, en millimètres du monde, `x` ramené dans un tour. Dans le ruban, l'eau est la mer ou un lac de la carte : le plus haut niveau parmi la case de 48 m et ses huit voisines (`Water`, dans le pont), moins la hauteur du sol. La règle ne suppose rien d'autre sur l'eau.
 - **`Terrain` lit une grille déjà posée, jamais `Ground::height_mm` à chaque appel.** Quatre bêtes en fuite lisent 260 points par pas en moyenne, 1 050 au pire, donc jusqu'à plusieurs milliers à 24 bêtes. Il faut 0,2 µs par lecture au plus, soit le morceau de terrain chargé, au pas de 0,75 m environ, jusqu'à 45 m autour de chaque bête (soit `sleep_mm` + 45 m autour du joueur). Là où le morceau fin manque, le morceau grossier suffit ; `Ground::height_mm` ne sert que de repli rare.
 - Arrivée : elle est sous-entendue à la création, demandée par `arrive()`, et finit d'elle-même quand tout est semé et bâti à 130 m, ou après 60 s de pas. Tenir l'écran de chargement jusqu'à ce que `lacking` et `wanted` n'aient plus rien de proche.
 - `Player::radius_mm` : demi-longueur du corps du joueur. Contact : milieu à milieu, les deux rayons plus 0,3 m.
@@ -123,6 +127,7 @@ Le choix du cap commun coûte maintenant 90 lectures au plus par pas (compté da
 | Densité | `cargo test --release -p core_sim --test herds density -- --ignored --nocapture` (1 min) |
 | Vingt lieux, dix minutes | `cargo test --release -p core_sim --test herds everywhere -- --ignored --nocapture` (2 min) |
 | Coût | `cargo test --release -p core_sim --test herds cost -- --ignored --nocapture` |
+| Où voir trois espèces ensemble, une territoriale, une chasseuse | `cargo test --release -p core_sim --test herds where_to -- --ignored --nocapture` (2 min) |
 
 ## Limites
 
@@ -132,7 +137,7 @@ Le choix du cap commun coûte maintenant 90 lectures au plus par pas (compté da
 - Règle 23 : au quatrième jour, un remplaçant éveillé reste tant qu'il ne s'endort pas (170 m). Le joueur qui ne quitte pas son coin garde donc ses voisins. La même bête garde son numéro, mais un numéro absent puis revenu peut avoir changé d'espèce ce jour-là.
 - Règle 23 : elle porte sur la place du semis. Une forte semée juste au-delà de 1 km peut entrer de quelques dizaines de mètres en marchant ou en chassant.
 - Pour une preuve avec une espèce forte près de la naissance, autre que la compagne : `set_day(4)`. `Sowing::nearest` lit le semis nu, sans la règle 23.
-- La carte connaît des lacs et des rivières que le ruban ne dessine pas : le semis les évite, la conduite les traverse tant que `depth_mm` ne les donne pas.
+- Les lacs de la carte comptent pour les bêtes, et leur niveau vaut aussi pour les huit cases voisines : un creux au sec juste sous le niveau d'un lac leur est interdit. Les rivières, elles, ne comptent pas : la conduite les traverse.
 - Une craintive marche devant un joueur qui la suit sans jamais se lasser. Aucune fatigue ici : le souffle est dans `Walker`.
 - Une bête contourne ce qu'elle voit devant elle ; elle ne cherche pas de chemin (`slope::path`). Au fond d'un relief compliqué, le groupe peut renoncer à rentrer et adopter son nouveau coin.
 - **Au ruban, une petite bête est presque invisible au réveil** : 4 pixels à 130 m, 8 pixels à 86 m. Personne ne la voit apparaître, mais personne ne la voit de loin non plus.
@@ -143,9 +148,14 @@ Le choix du cap commun coûte maintenant 90 lectures au plus par pas (compté da
 - Deux groupes voisins s'évitent, mais ne s'alarment pas l'un l'autre.
 - Au plafond de 24 bêtes, un groupe qui s'éveille peut en endormir un autre, mais jamais à moins de 115 m du joueur (sauf à l'arrivée).
 - Hors périmètre : mourir, être chassée par une autre espèce, se reproduire, la nuit et le gîte, les nombres d'`eco_sim`, la tenue de la confiance, la sauvegarde.
+- `HerdSim.set_prey(sheltered, wounded, night)` dit aux bêtes l'état du joueur, retenu jusqu'au prochain appel. **Personne ne l'appelle encore** : d'ici là, au ruban, seule l'eau compte comme abri, et il fait toujours jour pour elles.
+- **Coup** : la bête s'arrête contre le joueur, mais rien n'empêche encore le joueur d'entrer dans une bête immobile (son déplacement est dans `open_world.gd`).
+- Une bête qui a frappé reste contre le joueur, huit secondes au moins, sans reculer.
 
 ## Pas prouvé
 
-- Vus au ruban, sur deux graines : broute, tête levée, écart au pas (craintive), galop, recentrage, voyage. **Pas vus** : une sociable qui vient voir (essais Rust seulement), menace, charge, chasse, coup reçu, confiance, la nuit. Les distances et les durées restent à régler à la main, manette en main.
+- Vus au ruban, sur deux graines : broute, tête levée, écart au pas (craintive), galop, recentrage, voyage. Graine 2, « élevé », 1080p : annonce, charge et coup d'une territoriale (n° 12, +1, 1 370 kg ; annonce à 15 m, charge à 6 m, un coup) ; annonce, chasse et abandon d'une chasseuse (n° 40, +1, 582 kg ; annonce à 40 m, abandon après 6,6 s de course à 35 m derrière un joueur plus rapide). Graine 1 : une chasseuse (n° 16, +1, 1 131 kg) s'annonce à 40 m, frappe, refait une annonce entière, frappe encore, puis rentre chez elle. Jamais plus de deux bêtes en train de presser, sur dix.
+- **Faible à l'écran** : l'annonce de la chasseuse, à 40 m, se devine à peine (tête qui descend sur le corps, 60 pixels de haut) ; celle de la territoriale se lit surtout parce qu'elle fait face. Une chasseuse sans cou frappe sans que sa bouche se voie. Le recul du joueur frappé reste discret.
+- **Pas vus** : une sociable qui vient voir et la menace qui se lasse d'un joueur à l'abri (essais Rust seulement), confiance, la nuit. Les distances et les durées restent à régler à la main, manette en main.
 - Les corps des tests imitent `Walker` (virage, élan, barrière de pente), presque toujours d'une seule taille : patte 0,6 m, 8 m/s. La très grande (patte 1,6 m, 4 m de long) n'est essayée qu'au calme, la très petite jamais.
 - La portée de vue de 90 m, sans arbre, est une hypothèse.

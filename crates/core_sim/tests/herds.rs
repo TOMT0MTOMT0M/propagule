@@ -433,6 +433,31 @@ fn a_slow_walker_is_watched_then_kept_at_a_distance() {
 }
 
 #[test]
+fn a_head_raised_at_random_is_not_a_head_raised_at_us() {
+    // Loin de tout : des têtes se lèvent, aucune pour nous.
+    let mut s = scene(Temperament::Fearful, 0, 6, meadow, [70.0, 0.0]);
+    let mut raised = 0;
+    for _ in 0..(60.0 / DT) as u32 {
+        s.tick();
+        assert!(s.beasts.iter().all(|b| !b.wary));
+        raised += s.beasts.iter().filter(|b| b.gaze.is_some()).count();
+    }
+    assert!(raised > 0);
+    // Nous approchons : toutes nous regardent, nous et rien d'autre.
+    let mut wary = 0;
+    for _ in 0..(80.0 / DT) as u32 {
+        let to = s.middle();
+        s.play(DT * 1.5, Some((to, 1.4)), WALK);
+        for beast in s.beasts.iter().filter(|b| b.wary) {
+            let gaze = beast.gaze.expect("elle regarde quelque chose");
+            assert!(metres(gaze, s.player.at) < 1.0, "{gaze:?}");
+        }
+        wary = wary.max(s.beasts.iter().filter(|b| b.wary).count());
+    }
+    assert_eq!(wary, 6);
+}
+
+#[test]
 fn a_gallop_scatters_nothing_the_herd_flees_as_one() {
     let mut s = scene(Temperament::Fearful, 0, 8, meadow, [60.0, 0.0]);
     s.play(3.0, None, STILL);
@@ -685,6 +710,79 @@ fn an_old_threat_never_pays_for_the_next_charge() {
     let mut s = scene(Temperament::Territorial, 1, 1, meadow, [12.0, 0.0]);
     let hit = [(40.0, 12.0, false), (6.0, 30.0, false), (4.0, 30.0, true)];
     assert!(departures(&mut s, &hit) >= 1);
+}
+
+/// Attirée jusqu'au gîte, à 30 m de chez elle : elle menace, se lasse, rentre. À l'abri ou à l'eau.
+/// Que le joueur ressorte sous son nez ou aille la retrouver, elle refait toute son annonce.
+#[test]
+fn a_siege_ends_and_never_pays_for_the_next_charge() {
+    const DEN: [f32; 2] = [30.0, 0.0];
+    for (count, water, patient) in [
+        (1, false, true),
+        (1, true, true),
+        (3, false, true),
+        (1, false, false),
+    ] {
+        let what = format!("{count} bêtes, eau {water}, patient {patient}");
+        let mut s = scene(Temperament::Territorial, 1, count, meadow, [5.0, 0.0]);
+        s.player.radius_mm = 500;
+        let mut waited = 0.0;
+        while s.count(Posture::Charge) == 0 {
+            s.play(DT * 1.5, None, WALK);
+            waited += DT;
+            assert!(waited < 20.0, "{what} : elle ne charge pas");
+        }
+        // Il court au gîte ; elle le suit.
+        while metres(s.player.at, place(DEN)) > 0.1 {
+            s.play(DT * 1.5, Some((DEN, 7.0)), RUN);
+        }
+        let hide = |s: &mut Stage<_>, on: bool| {
+            (s.player.sheltered, s.player.in_water) = (on && !water, on && water);
+        };
+        hide(&mut s, true);
+        assert!(s.nearest() < 15.0, "{what} : elle l'a suivi");
+        let (mut threat, mut longest) = (0.0_f32, 0.0_f32);
+        for _ in 0..(if patient { 60.0 / DT } else { 6.0 / DT }) as u32 {
+            s.play(DT * 1.5, None, STILL);
+            assert_eq!(s.count(Posture::Charge), 0, "{what} : on est à l'abri");
+            let threatens = s.count(Posture::Threaten) > 0;
+            threat = if threatens { threat + DT } else { 0.0 };
+            longest = longest.max(threat);
+        }
+        println!(
+            "{what} : menace {longest:.1} s, puis à {:.0} m du gîte",
+            s.nearest()
+        );
+        if patient {
+            assert!((10.0..12.5).contains(&longest), "{what} : {longest}");
+            assert_eq!(s.count(Posture::Threaten), 0, "{what} : elle a renoncé");
+            assert!(s.nearest() > 18.0, "{what} : rentrée, {}", s.nearest());
+        } else {
+            assert!(
+                s.count(Posture::Threaten) > 0,
+                "{what} : elle est encore là"
+            );
+        }
+        // Il ressort, et va à elle.
+        hide(&mut s, false);
+        let (mut warned, mut charged): (BTreeMap<u32, f32>, bool) = (BTreeMap::new(), false);
+        for _ in 0..(60.0 / DT) as u32 {
+            let to = s.middle();
+            s.play(DT * 1.5, Some((to, 1.4)), WALK);
+            for beast in &s.beasts {
+                let clock = warned.entry(beast.id).or_default();
+                if beast.posture == Posture::Charge || beast.strikes {
+                    assert!(*clock >= 1.5, "{what} : partie après {clock:.2} s");
+                    charged = true;
+                } else if beast.posture == Posture::Threaten {
+                    *clock += DT;
+                } else {
+                    *clock = 0.0;
+                }
+            }
+        }
+        assert!(charged, "{what} : elle défend toujours son coin");
+    }
 }
 
 #[test]
@@ -1370,6 +1468,136 @@ fn quiet_days(sites: usize) {
             parts[parts.len() / 2],
             parts[parts.len() - 1]
         );
+    }
+}
+
+/// Pour les captures : d'où voir trois espèces à la fois, dont une plus forte que nous, et où vivent
+/// celles qui attaquent, autour de la naissance du ruban, le premier jour. Rien n'est déplacé : c'est
+/// le semis. `cargo test --release -p core_sim --test herds where_to -- --ignored --nocapture`.
+#[test]
+#[ignore = "pour les captures"]
+fn where_to_watch_the_strong_ones() {
+    for seed in 1..=2 {
+        let ground = &world(seed).0;
+        let map = ground.map();
+        let site = (births(map).into_iter())
+            .position(|(key, _)| key == "meltwater_pool")
+            .expect("the site");
+        let (birth, near) = (births(map)[site].1, map.birthplaces()[site].1);
+        let home = ground.landing(near);
+        let fauna = Fauna::draw(seed, &provinces(map), birth).expect("a birthplace");
+        let sowing = Sowing::new(&fauna).around_birth(ground, home);
+        let gap = |g: &Group| gap_at(seed, &fauna.species[g.species as usize], 0);
+        let groups: Vec<Group> = (squares_around(home, 6_000_000).into_iter())
+            .filter_map(|(_, square)| sowing.sow(ground, square))
+            .filter_map(|g| {
+                if !g.sheltered || g.stays || gap(&g) <= 0 {
+                    return Some(g);
+                }
+                g.instead.into_iter().find(|g| gap(g) <= 0)
+            })
+            .collect();
+        let height = |at: Vec2| ground.height_mm(at.x.into(), at.y.into()) as f32 / 1_000.0;
+        let told = |g: &Group, from: Vec2| {
+            let s = &fauna.species[g.species as usize];
+            let (gap, far) = (gap(g), metres(g.at, from));
+            println!(
+                "    n° {} {:?} {:?} écart {gap:+} ×{} à {far:.0} m, en {:?}",
+                g.species,
+                s.diet,
+                s.temperament,
+                g.places.len(),
+                g.at
+            );
+        };
+        // Rien du sol ne cache le groupe à un œil de 2 m.
+        let clear = |from: Vec2, to: Vec2| {
+            let (low, high) = (height(from) + 2.0, height(to) + 0.5);
+            let by = apart(from, to);
+            (1..20).all(|k| {
+                let at = Vec2 {
+                    x: from.x + by.x / 20 * k,
+                    y: from.y + by.y / 20 * k,
+                };
+                height(at) < low + (high - low) * k as f32 / 20.0
+            })
+        };
+        // Trois groupes éveillés à la fois (130 m), dans un champ de 90°.
+        let mut found: Vec<(f32, Vec2, Vec<&Group>)> = Vec::new();
+        for strong in groups.iter().filter(|g| gap(g) > 0) {
+            let around: Vec<&Group> = (groups.iter())
+                .filter(|g| metres(g.at, strong.at) < 260.0)
+                .collect();
+            for k in 0..900 {
+                let at = Vec2 {
+                    x: strong.at.x + (k % 30 - 15) * 8_000,
+                    y: strong.at.y + (k / 30 - 15) * 8_000,
+                };
+                let turn = |g: &Group| {
+                    let way = |g: &Group| {
+                        let by = apart(at, g.at);
+                        (by.x as f32).atan2(by.y as f32)
+                    };
+                    (way(g) - way(strong) + PI).rem_euclid(TAU) - PI
+                };
+                let far = |g: &Group| metres(g.at, at);
+                let mut others = around.clone();
+                others.retain(|g| (20.0..130.0).contains(&far(g)));
+                others.sort_by(|a, b| far(a).total_cmp(&far(b)));
+                let mut seen: Vec<&Group> = vec![strong];
+                for group in others {
+                    let fits = |s: &&Group| {
+                        s.species != group.species && (turn(s) - turn(group)).abs() < 1.5
+                    };
+                    if seen.len() < 3 && seen.iter().all(fits) {
+                        seen.push(group);
+                    }
+                }
+                if seen.len() == 3 && (20.0..130.0).contains(&far(strong)) {
+                    let worst = seen.iter().map(|g| far(g)).fold(0.0, f32::max);
+                    found.push((worst, at, seen));
+                }
+            }
+        }
+        found.sort_by(|a, b| a.0.total_cmp(&b.0));
+        println!(
+            "graine {seed}, naissance {home:?}, {} groupes",
+            groups.len()
+        );
+        let mut kept: Vec<Vec2> = Vec::new();
+        for (worst, at, seen) in &found {
+            let new = kept.len() < 6 && kept.iter().all(|k| metres(*k, *at) > 150.0);
+            if !new || height(*at) < 1.0 || !seen.iter().all(|g| clear(*at, g.at)) {
+                continue;
+            }
+            kept.push(*at);
+            let (x, y) = (at.x / 1_000, at.y / 1_000);
+            let away = metres(*at, home);
+            println!(
+                "  trois à {worst:.0} m au plus, depuis {x},{y} ({away:.0} m de la naissance)"
+            );
+            seen.iter().for_each(|g| told(g, *at));
+        }
+        for temperament in [Temperament::Territorial, Temperament::Hunting] {
+            let mut strong: Vec<&Group> = (groups.iter())
+                .filter(|g| fauna.species[g.species as usize].temperament == temperament)
+                .filter(|g| gap(g) >= 0)
+                .collect();
+            strong.sort_by_key(|g| apart(home, g.at).length());
+            println!("  {temperament:?}, depuis la naissance");
+            for group in strong.into_iter().take(8) {
+                told(group, home);
+                let rough = (0..16).map(|k| {
+                    let way = Vec2 { x: 30_000, y: 0 }.rotated(k * 4_096);
+                    let at = Vec2 {
+                        x: group.at.x + way.x,
+                        y: group.at.y + way.y,
+                    };
+                    (height(at) - height(group.at)).abs()
+                });
+                println!("      relief à 30 m : {:.1} m", rough.fold(0.0, f32::max));
+            }
+        }
     }
 }
 

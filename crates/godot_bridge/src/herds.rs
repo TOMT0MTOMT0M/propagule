@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 
 use core_sim::fauna::{births, gap_at, province_at, provinces, Fauna, Temperament};
 use core_sim::herds::{Beast, Build, Group, Herds, Load, Player, Sowing, Terrain, SIDE_MM};
+use core_sim::planet::grid::CELL_MM;
 use core_sim::planet::height::Ground;
-use core_sim::planet::{WorldMap, WIDTH_MM};
+use core_sim::planet::{cell_at, WorldMap, DEPTH_MM, WIDTH_MM};
 use core_sim::shore::{Gait, Temper};
 use core_sim::Vec2;
 use creature_core::{decode, Capabilities};
@@ -41,20 +42,64 @@ impl Paces {
 const STEP_MM: i64 = 1_536_000;
 const TURN_MM: i64 = WIDTH_MM as i64;
 
+/// Le niveau de l'eau, lu sur la carte et retenu par case le temps d'un pas.
+struct Water<'a> {
+    map: &'a WorldMap,
+    known: BTreeMap<usize, i32>,
+    last: Option<(usize, i32)>,
+}
+
+impl<'a> Water<'a> {
+    fn new(map: &'a WorldMap) -> Self {
+        Self {
+            map,
+            known: BTreeMap::new(),
+            last: None,
+        }
+    }
+
+    /// Le plus haut lac de la case et de ses huit voisines, ou la mer. L'eau dessinée déborde un peu
+    /// de ses cases : mieux vaut éviter une bande de rive en trop.
+    fn level_mm(&mut self, x: i64, y: i64) -> i32 {
+        let at = Vec2 {
+            x: x.rem_euclid(TURN_MM) as i32,
+            y: y.clamp(0, i64::from(DEPTH_MM) - 1) as i32,
+        };
+        let cell = cell_at(at);
+        if let Some((_, level)) = self.last.filter(|(last, _)| *last == cell) {
+            return level;
+        }
+        let level = *self.known.entry(cell).or_insert_with(|| {
+            // `cell_at` ramène l'est à l'ouest, et garde la dernière rangée aux pôles.
+            let near = (0..9).filter_map(|k| {
+                self.map.lake_level_mm(cell_at(Vec2 {
+                    x: at.x + (k % 3 - 1) * CELL_MM,
+                    y: at.y + (k / 3 - 1) * CELL_MM,
+                }))
+            });
+            near.fold(0, i32::max)
+        });
+        self.last = Some((cell, level));
+        level
+    }
+}
+
 /// Le sol du ruban, lu dans les morceaux déjà posés autour du joueur : recalculer une hauteur
-/// (`Ground::height_mm`) prend 7 µs, et une fuite en lit des milliers. La mer est la seule eau, au
-/// niveau 0.
+/// (`Ground::height_mm`) prend 7 µs, et une fuite en lit des milliers. L'eau : la mer, au niveau 0,
+/// et les lacs de la carte.
 struct Laid<'a> {
     seen: Seen<'a>,
+    water: Water<'a>,
     /// Origine de la lecture : le pas le plus proche du joueur.
     origin: [i64; 2],
 }
 
 impl<'a> Laid<'a> {
-    fn around(ground: &'a WorldGround, player: Vec2) -> Self {
+    fn around(ground: &'a WorldGround, map: &'a WorldMap, player: Vec2) -> Self {
         let step = [player.x, player.y].map(|v| (i64::from(v) + STEP_MM / 2).div_euclid(STEP_MM));
         Self {
             seen: ground.seen_from(step.map(|v| v as i32)),
+            water: Water::new(map),
             origin: step.map(|v| v * STEP_MM),
         }
     }
@@ -69,7 +114,7 @@ impl Terrain for Laid<'_> {
     }
 
     fn depth_mm(&mut self, x: i64, y: i64) -> i32 {
-        -self.height_mm(x, y)
+        self.water.level_mm(x, y) - self.height_mm(x, y)
     }
 }
 
@@ -83,8 +128,8 @@ struct World {
     bodies: BTreeMap<u32, Option<Species>>,
     sowing: Sowing,
     herds: Herds,
-    /// Les espèces qui attaquent sont posées aussi.
-    strong: bool,
+    /// Pour les preuves : seules les espèces paisibles sont posées.
+    peaceful: bool,
 }
 
 impl World {
@@ -93,7 +138,7 @@ impl World {
         ground: &Ground<WorldMap>,
         site: &str,
         player: &[u8],
-        strong: bool,
+        peaceful: bool,
     ) -> Option<Self> {
         let map = ground.map();
         let (_, birth) = births(map).into_iter().find(|(key, _)| *key == site)?;
@@ -111,23 +156,22 @@ impl World {
             bodies: BTreeMap::new(),
             sowing: Sowing::new(&fauna).around_birth(ground, ground.landing(near)),
             herds: Herds::new(&fauna, RUNG, TEMPER, Load::default()),
-            strong,
+            peaceful,
             fauna,
         })
     }
 
-    /// Une espèce qui fuit ou s'approche en paix. Les autres attendent le lot qui les montre
-    /// (`strong`).
+    /// Une espèce qui fuit ou s'approche en paix.
     fn is_peaceful(&self, number: u32) -> bool {
         let species = self.fauna.species.get(number as usize);
         species
             .is_some_and(|s| matches!(s.temperament, Temperament::Fearful | Temperament::Sociable))
     }
 
-    /// Ce qu'un carré porte ici : son groupe et ses remplaçants (règle 23), les paisibles seulement
-    /// sans `strong`, dans le même ordre.
+    /// Ce qu'un carré porte ici : son groupe et ses remplaçants (règle 23) ; avec `peaceful`, les
+    /// paisibles seulement, dans le même ordre.
     fn allowed(&self, mut group: Group) -> Option<Group> {
-        if self.strong {
+        if !self.peaceful {
             return Some(group);
         }
         let mut others = std::mem::take(&mut group.instead);
@@ -197,14 +241,23 @@ struct HerdSim {
     base: Base<RefCounted>,
     ground: Option<Gd<WorldGround>>,
     world: Option<World>,
+    prey: Prey,
+}
+
+/// L'état du joueur qui change la conduite des bêtes (`HerdSim.set_prey`).
+#[derive(Clone, Copy, Default)]
+struct Prey {
+    sheltered: bool,
+    wounded: bool,
+    night: bool,
 }
 
 #[godot_api]
 impl HerdSim {
     /// Tire la faune de la partie sur la carte de `ground`, qui doit être prête. `site` : le lieu de
     /// naissance (`low_streets`…). `player` : la recette du joueur au départ, dont dépend la taille
-    /// des espèces. `strong` : pose aussi les espèces qui attaquent. Faux si l'un manque ; il n'y a
-    /// alors aucune bête. Prend jusqu'à 90 ms : pendant le chargement.
+    /// des espèces. `peaceful` : aucune espèce qui attaque, pour les preuves. Faux si l'un manque ; il
+    /// n'y a alors aucune bête. Prend jusqu'à 90 ms : pendant le chargement.
     #[func]
     fn open(
         &mut self,
@@ -212,7 +265,7 @@ impl HerdSim {
         seed: i64,
         site: GString,
         player: PackedByteArray,
-        strong: bool,
+        peaceful: bool,
     ) -> bool {
         self.world = (ground.bind().known()).and_then(|known| {
             World::new(
@@ -220,7 +273,7 @@ impl HerdSim {
                 known,
                 &site.to_string(),
                 player.as_slice(),
-                strong,
+                peaceful,
             )
         });
         self.ground = Some(ground);
@@ -269,19 +322,33 @@ impl HerdSim {
         }
     }
 
-    /// Le corps d'une espèce, aux clés de `FaunaSim.species`, et `diet` : 0 broute, 1 petite proie,
-    /// 2 chasse, 3 charogne, 4 de tout. Vide si elle n'en a pas.
+    /// Le joueur est à l'abri dans un gîte, blessé, et il fait nuit : dit aux bêtes à chaque `step`,
+    /// jusqu'au prochain appel. Tout est faux au départ.
+    #[func]
+    fn set_prey(&mut self, sheltered: bool, wounded: bool, night: bool) {
+        self.prey = Prey {
+            sheltered,
+            wounded,
+            night,
+        };
+    }
+
+    /// Le corps d'une espèce, aux clés de `FaunaSim.species`, avec `diet` (0 broute, 1 petite proie,
+    /// 2 chasse, 3 charogne, 4 de tout) et `temperament` (0 craintive, 1 territoriale, 2 chasseuse,
+    /// 3 sociable). Vide si elle n'en a pas.
     #[func]
     fn body(&mut self, species: i64) -> VarDictionary {
         let (Some(world), Ok(number)) = (&mut self.world, u32::try_from(species)) else {
             return VarDictionary::new();
         };
-        let diet = world.fauna.species.get(number as usize).map(|s| s.diet);
-        let (Some(diet), Some(body)) = (diet, world.body(number)) else {
+        let known = world.fauna.species.get(number as usize);
+        let nature = known.map(|s| (s.diet, s.temperament));
+        let (Some((diet, temperament)), Some(body)) = (nature, world.body(number)) else {
             return VarDictionary::new();
         };
         let mut out = species_dictionary(body);
         out.set("diet", diet as i64);
+        out.set("temperament", temperament as i64);
         out
     }
 
@@ -309,7 +376,8 @@ impl HerdSim {
     /// par bête éveillée : `id` (stable), `group`, `species`, `seed`, `at` (où poser son corps quand elle
     /// apparaît), `heading` (cap voulu, donné même à l'arrêt), `pace` (allure voulue, de 0 à 1, en
     /// part de sa pointe), `posture` (0 broute, 1 guette, 2 marche, 3 fuit, 4 menace, 5 charge,
-    /// 6 chasse), `strikes` (son coup porte, à ce pas seulement) et, si elle regarde quelque chose,
+    /// 6 chasse), `strikes` (son coup porte, à ce pas seulement), `wary` (elle regarde le joueur parce
+    /// qu'elle l'a perçu ; faux quand elle lève la tête d'elle-même) et, si elle regarde quelque chose,
     /// `gaze` (sa place). Une bête absente s'est endormie.
     #[func]
     fn step(
@@ -332,6 +400,9 @@ impl HerdSim {
             radius_mm: world.radius_mm,
             noise_mm: world.paces.noise_mm((speed * 1_000.0) as i32, crouching),
             in_water,
+            sheltered: self.prey.sheltered,
+            wounded: self.prey.wounded,
+            night: self.prey.night,
             ..Player::default()
         }];
         // Un carré par image : le semis d'un carré prend de 0,3 à 1 ms.
@@ -340,7 +411,7 @@ impl HerdSim {
             let group = group.and_then(|group| world.allowed(group));
             world.herds.lay(*square, group);
         }
-        let mut terrain = Laid::around(&ground, players[0].at);
+        let mut terrain = Laid::around(&ground, known.map(), players[0].at);
         let beasts = world.herds.step(delta as f32, &players, &mut terrain);
         beasts.iter().map(told).collect()
     }
@@ -395,6 +466,7 @@ fn told(b: &Beast) -> VarDictionary {
         "pace" => b.pace,
         "posture" => b.posture as i64,
         "strikes" => b.strikes,
+        "wary" => b.wary,
     };
     if let Some(gaze) = b.gaze {
         out.set("gaze", Vector2i::new(gaze.x, gaze.y));
@@ -405,6 +477,69 @@ fn told(b: &Beast) -> VarDictionary {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use core_sim::herds::apart;
+    use core_sim::planet::center_of;
+    use core_sim::planet::grid::CELLS;
+
+    #[test]
+    fn a_lake_is_deep_and_dry_land_is_not() {
+        let ground = Ground::world(1);
+        let map = ground.map();
+        let mut water = Water::new(map);
+        let mut depth = |cell: usize| {
+            let [x, y] = [center_of(cell).x, center_of(cell).y].map(i64::from);
+            // Un tour plus loin, c'est la même place.
+            let level = water.level_mm(x + TURN_MM, y);
+            assert_eq!(level, water.level_mm(x, y));
+            level - ground.height_mm(x, y)
+        };
+        let lakes: Vec<usize> = (0..CELLS)
+            .filter(|cell| map.lake_level_mm(*cell).is_some())
+            .collect();
+        let deepest = lakes.iter().map(|cell| depth(*cell)).max();
+        assert!(deepest > Some(2_000), "{deepest:?}");
+        // À 5 km au moins de tout lac, bien au-dessus de la mer : au sec.
+        let dry = (0..CELLS).step_by(97).find(|cell| {
+            let far = |lake: &usize| apart(center_of(*cell), center_of(*lake)).length();
+            let at = center_of(*cell);
+            ground.height_mm(at.x.into(), at.y.into()) > 5_000
+                && lakes.iter().all(|lake| far(lake) > 5_000_000)
+        });
+        assert!(depth(dry.expect("dry land")) < -5_000);
+        // De part et d'autre de la couture, et aux deux bords : la même règle, sans déborder.
+        for (x, y) in [(0, 0), (TURN_MM - 1, i64::from(DEPTH_MM) - 1), (-1, -1)] {
+            assert!(Water::new(map).level_mm(x, y) >= 0);
+        }
+        let seam = lakes.iter().map(|cell| center_of(*cell));
+        for at in seam.filter(|at| at.x < CELL_MM) {
+            let level = map.lake_level_mm(cell_at(at)).unwrap_or(0);
+            assert!(Water::new(map).level_mm(-1, at.y.into()) >= level);
+        }
+    }
+
+    #[test]
+    #[ignore = "mesure, à lancer avec --release --nocapture"]
+    fn water_cost() {
+        let ground = Ground::world(1);
+        let map = ground.map();
+        let lake = (0..CELLS).find(|cell| map.lake_level_mm(*cell).is_some());
+        let at = center_of(lake.expect("a lake"));
+        // Un pas de fuite au pire : 1 050 lectures sur 60 m autour du groupe, cache vide.
+        let start = std::time::Instant::now();
+        let mut sum = 0_i64;
+        for _ in 0..1_000 {
+            let mut water = Water::new(std::hint::black_box(map));
+            for k in 0..1_050_i64 {
+                let (x, y) = ((k * 7_919) % 120_000, (k * 104_729) % 120_000);
+                let place = [i64::from(at.x) + x - 60_000, i64::from(at.y) + y - 60_000];
+                sum += i64::from(water.level_mm(place[0], place[1]));
+            }
+        }
+        println!(
+            "{:?} par pas de 1 050 lectures ({sum})",
+            start.elapsed() / 1_000
+        );
+    }
 
     #[test]
     fn the_player_is_heard_as_on_the_shore() {
