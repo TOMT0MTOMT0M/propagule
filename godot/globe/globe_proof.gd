@@ -18,6 +18,7 @@ const SiteCard := preload("res://globe/site_card.gd")
 const SiteMarkers := preload("res://globe/site_markers.gd")
 const PlanetView := preload("res://satellite/planet_view.gd")
 const Orbit := preload("res://satellite/orbit.gd")
+const Weather := preload("res://globe/weather.gd")
 const THEME := preload("res://ui/membrane_theme.tres")
 const CARD_MARGIN := 110.0
 const FOV := 32.0
@@ -31,6 +32,10 @@ const SUN_NIGHT := Vector3(0.80, 0.22, -0.72)
 const CLOUDS := 0.45
 ## Les nuages rasent les sommets écrasés : plus haut, ils se détacheraient du bord.
 const CLOUD_HIGH := 260.0
+## Les nuages vont et viennent : de combien (m), et à quel rythme (rad/s).
+const DRIFT := Vector2(700.0, 0.025)
+## Un repère s'efface sous un verre de l'écran, sur cette largeur (pixels).
+const VEILED := 26.0
 ## Exposition de jour et de nuit : la planète s'éclaire plus que dans le satellite.
 const FILM := Vector2(2.7, 1.75)
 const STARS := 2.6
@@ -49,12 +54,14 @@ var world_seed := NO_SEED
 var _hidden := false
 var _view := PlanetView.new()
 var _since := Time.get_ticks_msec()
+var _weather := Weather.new()
 var _done := false
 var _drawn := false
 ## Lieux de naissance de cette planète : `at` (m, monde), `lonlat` et `temperature`, par `id`.
 var _homes := {}
 var _wait := Caption.new()
 var _foot := Caption.new()
+var _title := Caption.new()
 var _shade := ColorRect.new()
 var _markers := SiteMarkers.new()
 var _card := SiteCard.new()
@@ -84,9 +91,7 @@ func _ready() -> void:
 	_view.floor_pace = 0.0
 	_view.clouds = CLOUDS
 	_view.cloud_high = CLOUD_HIGH
-	_view.cloud_masses = true
 	_view.star_gain = STARS
-	_view.moon = 1.0
 	_view.glow_size = GLOW
 	add_child(_view)
 	if not _view.open(world_seed):
@@ -104,7 +109,10 @@ func _process(delta: float) -> void:
 		_view.show_stars(delta)
 		_wait.modulate.a = 0.72 + 0.28 * sin(_clock * 2.4)
 	if not _done:
-		if _view.read():
+		var there := _view.read()
+		if not _weather.started() and _view.data.has_climate():
+			_start_weather()
+		if there and _weather.done():
 			_reveal()
 		elif Time.get_ticks_msec() - _since > PATIENCE * 1000.0:
 			_give_up()
@@ -120,6 +128,17 @@ func _process(delta: float) -> void:
 	Membrane.advance(_clock, _look * 4.0)
 
 
+func _exit_tree() -> void:
+	_weather.stop()
+
+
+func _start_weather() -> void:
+	var homes := PackedVector2Array()
+	for home: Dictionary in _view.data.map.call("birthplaces"):
+		homes.append(home["lonlat"])
+	_weather.start(world_seed, _view.data.climate, _view.data.ground_kind, homes)
+
+
 ## La planète est calculée : on pose les lieux, puis elle sort de l'ombre.
 func _reveal() -> void:
 	for home: Dictionary in _view.data.map.call("birthplaces"):
@@ -132,6 +151,7 @@ func _reveal() -> void:
 		if not _homes.has(id):
 			push_error("GLOBE: birthplace missing: " + id)
 			_homes[id] = {"at": Vector2.ZERO, "lonlat": Vector2(-180.0, 90.0), "temperature": "—"}
+	_view.cloud_map = _weather.picture
 	_view.glow_spot = _homes[Place.HIDDEN]["at"]
 	_look = _middle()
 	_drawn = true
@@ -244,7 +264,7 @@ func _build_interface() -> void:
 	layer.add_child(_card)
 	_card.theme = THEME
 	_card.chosen.connect(_confirm)
-	var title := Caption.new()
+	var title := _title
 	title.position = Vector2(326.0, 40.0)
 	title.add_line(_words("Où naître ?", 44, &"ScreenTitle"))
 	title.add_line(_words("Une planète, longtemps après ses bâtisseurs", 21, &"CardTitle"))
@@ -364,6 +384,8 @@ func _aim() -> void:
 	_view.aside = 0.17 * _slide * (_far - 0.6) * Orbit.PLANET
 	var side := SUN_DAY.normalized()
 	_view.sun_from_eye = side.slerp(SUN_NIGHT.normalized(), _dusk)
+	_view.moon = _dusk
+	_view.cloud_drift = DRIFT.x * sin(_clock * DRIFT.y)
 	_view.film_gain = lerpf(FILM.x, FILM.y, _dusk)
 	# Le lieu caché ne luit que la nuit, vu de près, et bat lentement.
 	var beat := 0.30 + 0.70 * pow(0.5 + 0.5 * sin(_clock * 0.45), 3.0)
@@ -375,9 +397,17 @@ func _place_markers(delta: float) -> void:
 	var facing := PackedFloat32Array()
 	for site: Dictionary in Sites.ALL:
 		var at: Vector2 = _homes[site["id"]]["at"]
-		spots.append(_view.camera.unproject_position(_view.ground_spot(at)))
-		facing.append(_view.facing(at))
+		var spot := _view.camera.unproject_position(_view.ground_spot(at))
+		spots.append(spot)
+		facing.append(_view.facing(at) * _clear_of(_foot, spot) * _clear_of(_title, spot))
 	_markers.place(spots, facing, delta)
+
+
+## 0 sous une légende de verre, 1 à l'écart : un repère coupé par son bord se lirait mal.
+func _clear_of(caption: Caption, spot: Vector2) -> float:
+	var glass: Rect2 = caption._card.get_global_rect()
+	var away := spot - spot.clamp(glass.position, glass.end)
+	return smoothstep(0.35, 1.0, away.length() / VEILED)
 
 
 ## La fiche d'un site, complétée par ce que dit la carte.

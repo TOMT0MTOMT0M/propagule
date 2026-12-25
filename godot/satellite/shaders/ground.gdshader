@@ -28,6 +28,23 @@ void vertex() {
 	VERTEX = (VIEW_MATRIX * vec4(place_of(at, h * height_keep), 1.0)).xyz;
 }
 
+// Un rideau autour de chaque pôle, vers 68 degrés, qui ondule et se défait par endroits.
+vec3 aurora(vec2 d) {
+	float south = (target_at.y + d.y) / WORLD.y;
+	float away = min(south, 1.0 - south) * PI;
+	if (away > 0.62) {
+		return vec3(0.0);
+	}
+	vec4 slow = noise_lod(d, 0, 1300.0);
+	float arc = away - 0.37 - 0.16 * (slow.r - 0.5);
+	// Net vers le pôle opposé, longue traîne de l'autre côté, comme un rideau vu d'en haut.
+	float curtain = exp(-pow(arc / (arc > 0.0 ? 0.007 : 0.022), 2.0));
+	float veil = exp(-pow(arc / 0.06, 2.0));
+	float rays = 0.55 + 0.6 * noise_lod(d, 2, 60.0).b;
+	return (vec3(0.05, 0.40, 0.23) * curtain * rays + vec3(0.02, 0.05, 0.07) * veil)
+			* smoothstep(0.30, 0.65, slow.b) * 0.16;
+}
+
 float sun_shadow(vec2 d, float h, float pix, vec3 local, float squeeze) {
 	if (local.y < -0.03) {
 		return 0.0;
@@ -172,10 +189,14 @@ void fragment() {
 		// Aucune ville. Un peu de lune, et le vivant qui luit près des côtes.
 		float night = moon * nightfall(up_sun);
 		vec3 from_moon = normalize(view + vec3(-0.55, 0.0, -0.35));
-		vec3 pale_land = land.color * 0.30 * max(dot(normal, from_moon), 0.0) + 0.004;
-		col += mix(pale_land, wet * 0.30 + 0.004, water) * MOONLIGHT * night;
+		// Neige et sable ne ressortent pas plus que le reste : la lune éclaire peu.
+		vec3 dim = land.color / (1.0 + 5.0 * dot(land.color, vec3(0.3, 0.6, 0.1)));
+		vec3 pale_land = dim * 0.17 * max(dot(normal, from_moon), 0.0) + 0.0016;
+		col *= mix(1.0, smoothstep(0.0, 0.24, up_sun), moon);
+		col += mix(pale_land, wet * 0.12 + 0.0026, water) * MOONLIGHT * night;
 		if (sea) {
-			float threads = max(1.0 - 4.5 * abs(n2.r - 0.5), 0.0) * smoothstep(0.35, 0.95, noise_at(d, 1).b);
+			float threads = max(1.0 - 4.5 * abs(n2.r - 0.5), 0.0) * smoothstep(0.35, 0.95, noise_at(d, 1).b)
+					* smoothstep(0.74, 0.94, 0.7 * noise_at(d, 0).b + 0.3 * noise_at(d, 1).a);
 			col += vec3(0.020, 0.290, 0.560) * threads * exp(-deep / 14.0) * water * (1.0 - flat_ice) * night * 0.5;
 		}
 	}
@@ -188,6 +209,9 @@ void fragment() {
 	} else {
 		through_air(ro, rd, far, true, col);
 		clouds_over(ro, rd, far, col);
+		if (moon > 0.0) {
+			col += aurora(d) * nightfall(up_sun) * moon;
+		}
 		if (glow_at.w > 0.0) {
 			vec2 away = (d - glow_at.xy) * vec2(f.squeeze, 1.0) / glow_at.z;
 			float spot = exp(-2.6 * dot(away, away)) + 0.12 * exp(-0.7 * dot(away, away));

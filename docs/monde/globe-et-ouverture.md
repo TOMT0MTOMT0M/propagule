@@ -62,7 +62,9 @@ Dans le jeu : `-- --start=globe`. À la confirmation, la scène émet `site_chos
 
 ### Régler
 
-En tête de `globe_proof.gd` : `CLOUDS` et `CLOUD_HIGH`, `FILM` (exposition de jour, de nuit), `STARS`, `GLOW` (rayon de la lueur cachée), `SUN_DAY` et `SUN_NIGHT` (soleil dans le repère de l'œil), `HOME`, `CLOSE`, `NEAR`, `FAR` (en rayons). La nuit du globe (`moon` dans `planet_air.gdshaderinc` et `ground.gdshader`) ajoute au satellite un peu de lune, le vivant qui luit le long des côtes et une lisière de haute atmosphère ; le satellite garde sa nuit vraie. La silhouette ronde vient de la même règle que lui (`height_keep` dans `orbit.gd`).
+En tête de `globe_proof.gd` : `CLOUDS` et `CLOUD_HIGH`, `FILM` (exposition de jour, de nuit), `STARS`, `GLOW` (rayon de la lueur cachée), `DRIFT` (va-et-vient des nuages), `SUN_DAY` et `SUN_NIGHT` (soleil dans le repère de l'œil), `HOME`, `CLOSE`, `NEAR`, `FAR` (en rayons). La nuit du globe (`moon` dans `planet_air.gdshaderinc` et `ground.gdshader`) ajoute au satellite un peu de lune, le vivant qui luit sur quelques côtes et une aurore autour de chaque pôle, et raccourcit le crépuscule ; le satellite garde sa nuit vraie. Un repère s'efface sous le titre et sous la barre d'aide. La silhouette ronde vient de la même règle que lui (`height_keep` dans `orbit.gd`).
+
+Les nuages viennent d'une carte propre à la graine (`globe/weather.gd`, 4096 x 2048, calculée pendant l'attente) : un bruit transporté par des vents, 15 dépressions (`LOWS`) et 5 cyclones (`STORMS`). Le ciel se dégage au-dessus des sites et des calottes. La quantité se règle par la constante de `shape` (-0.25).
 
 ## L'ouverture : de l'orbite à la goutte
 
@@ -108,7 +110,8 @@ Tout est en constantes dans `opening_proof.gd` : `FLIGHT` (trajectoire), `LINES`
 
 - Le lieu caché n'a jamais été cliqué à la main (CHECKLIST) ; un clic simulé l'ouvre de nuit, pas de jour.
 - Fermer la fenêtre pendant le calcul attend la fin de la carte : quelques secondes sans image, sans erreur.
-- Les nuages ne dérivent pas, et il n'y a plus d'aurore.
+- Les nuages glissent d'un bloc, lentement, d'est en ouest et retour : ils ne se déforment pas.
+- Si la carte des nuages ne peut pas être calculée, le globe garde les bancs du satellite.
 - L'ouverture n'a pas été jouée de bout en bout à la main (CHECKLIST) ; côte et étoiles non vérifiées.
 - La chronologie de la Terre après les humains est peu montrée.
 - **Coût non mesuré** pour cette page (`--profile` existe, aucun chiffre relevé ici).

@@ -67,8 +67,8 @@ var _weights_stale := true
 var _stage := 0
 var _task := -1
 var _altitude: PackedByteArray
-var _climate: PackedByteArray
-var _soil: PackedByteArray
+var climate: PackedByteArray
+var ground_kind: PackedByteArray
 var _drawn := {}
 
 
@@ -98,16 +98,16 @@ func read_map() -> bool:
 			_altitude = map.call("overview", 0)
 			_lakes = map.call("overview", 3).to_float32_array()
 		1:
-			_climate = map.call("overview", 1)
+			climate = map.call("overview", 1)
 			# Sans carte graphique, rien ne se dessine : la carte et ses lieux suffisent.
 			ready = _device == null
 		2:
-			_soil = map.call("overview", 2)
+			ground_kind = map.call("overview", 2)
 		3:
 			textures["map_relief"] = _picture(map.call("overview", 4), Image.FORMAT_RGBA8)
 			textures["map_height"] = _picture(_altitude, Image.FORMAT_RF)
-			textures["map_climate"] = _picture(_climate, Image.FORMAT_RGBA8)
-			textures["map_ground"] = _picture(_soil, Image.FORMAT_RGBA8)
+			textures["map_climate"] = _picture(climate, Image.FORMAT_RGBA8)
+			textures["map_ground"] = _picture(ground_kind, Image.FORMAT_RGBA8)
 			textures["map_lake"] = _picture(_lakes.to_byte_array(), Image.FORMAT_RF)
 			_task = WorkerThreadPool.add_task(_draw_maps)
 		4:
@@ -122,12 +122,17 @@ func read_map() -> bool:
 ## Hors du fil principal : le tracé des rivières, le bruit, les teintes et les matières prennent plus d'une
 ## seconde. Chaque calcul graphique a son propre périphérique, créé et rendu dans ce fil.
 func _draw_maps() -> void:
-	_trace_streams(_altitude.to_float32_array(), _soil)
+	_trace_streams(_altitude.to_float32_array(), ground_kind)
 	_drawn["noise_map"] = _noise()
-	_drawn.merge(Tints.make(_climate, _soil))
+	_drawn.merge(Tints.make(climate, ground_kind))
 	var bake := GpuBake.new()
 	_drawn["layers"] = bake.texture_arrays(0, 9, 1024, "mat", [0, 2, 3, 4, 5, 7])[0]
 	bake.dispose()
+
+
+## Climat et nature du sol sont lus.
+func has_climate() -> bool:
+	return _stage > 2
 
 
 func _wait_task() -> void:
@@ -137,7 +142,7 @@ func _wait_task() -> void:
 
 ## Température moyenne d'un lieu, en degrés. La carte la garde de 0 à 100, étirée sur un octet.
 func celsius(x: float, y: float) -> float:
-	return _climate[_cell_at(x, y) * 4] / 2.55 * 0.8 - 20.0
+	return climate[_cell_at(x, y) * 4] / 2.55 * 0.8 - 20.0
 
 
 ## Niveau de l'eau (mer ou lac) sous un point, -10 000 à sec.

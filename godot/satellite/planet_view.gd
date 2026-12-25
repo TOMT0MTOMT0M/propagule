@@ -16,9 +16,10 @@ var orbit := Orbit.new()
 var data := PlanetData.new()
 var camera := Camera3D.new()
 var clouds := 0.0
-## Altitude des nuages (m), et leur forme : bancs effilochés, ou grandes masses pour une vue de loin.
+## Altitude des nuages (m) ; leur carte, si l'écran a la sienne (`globe/weather.gd`), et sa dérive (m).
 var cloud_high := 820.0
-var cloud_masses := false
+var cloud_map: Texture2D
+var cloud_drift := 0.0
 ## Exposition, et éclat des étoiles.
 var film_gain := 1.75
 var star_gain := 1.0
@@ -158,7 +159,9 @@ func show_planet(delta: float) -> void:
 		"film_gain": film_gain,
 		"star_gain": star_gain,
 		"cloud_high": cloud_high,
-		"cloud_masses": cloud_masses,
+		"cloud_masses": cloud_map != null,
+		"cloud_map": cloud_map,
+		"cloud_drift": cloud_drift,
 		"crown_cell": Vector2i(posmod(floori(orbit.x / 6.0), 10752), floori(orbit.y / 6.0)),
 		"crown_part": Vector2(fposmod(orbit.x / 6.0, 1.0), fposmod(orbit.y / 6.0, 1.0)),
 	}

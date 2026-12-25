@@ -9,8 +9,10 @@ uniform float cloud_amount : hint_range(0.0, 1.0) = 0.0;
 uniform float film_gain = 1.75; // exposition
 uniform float star_gain = 1.0;
 uniform float cloud_high = 820.0; // altitude des nuages (m) : juste au-dessus du plus haut sommet montré
-uniform bool cloud_masses = false; // écran d'ouverture : grandes masses enroulées, au lieu de bancs effilochés
-uniform float moon = 0.0; // nuit de l'écran d'ouverture : lune, vivant des côtes, lueur du limbe ; 0, nuit vraie
+uniform bool cloud_masses = false; // écran d'ouverture : les nuages viennent de `cloud_map`
+uniform sampler2D cloud_map : filter_linear_mipmap, repeat_enable;
+uniform float cloud_drift = 0.0; // vers l'ouest (m)
+uniform float moon = 0.0; // nuit de l'écran d'ouverture : lune, vivant des côtes, aurore ; 0, nuit vraie
 uniform vec2 noise_from[7]; // point visé dans chaque échelle de bruit
 uniform sampler2D noise_map : filter_linear_mipmap_anisotropic, repeat_enable; // quatre bruits, moyenne 0,5
 
@@ -133,14 +135,12 @@ vec3 through_air(vec3 ro, vec3 rd, float far, bool grounded, inout vec3 col) {
 		vec3 up = normalize(at * curve + vec3(0.0, 1.0, 0.0));
 		float up_sun = dot(up, sun_dir);
 		vec3 in_way = sun_through(high, up_sun);
+		if (grounded) {
+			// Vu du côté nuit, l'air rasant étalait une bande brune : le jour finit plus court.
+			in_way *= mix(1.0, smoothstep(0.02, 0.34, up_sun), moon);
+		}
 		gathered += out_way * amount * (in_way * SUN * (RAYLEIGH * broad + MIE * narrow)
 				+ sky_light(up_sun) * (RAYLEIGH + MIE) * 0.30);
-		if (moon > 0.0) {
-			// Lueur propre de la haute atmosphère : une fine lisière, là où le soleil ne donne plus.
-			float layer = (high / air_scale - 5.0) / 1.3;
-			gathered += vec3(0.08, 0.26, 0.24) * exp(-layer * layer) * (next - before) / air_scale
-					* 0.0005 * moon * nightfall(up_sun);
-		}
 		crossed += amount;
 		before = next;
 	}
@@ -179,17 +179,16 @@ float cloud_cover(vec2 d, float size) {
 		return 0.0;
 	}
 	if (cloud_masses) {
-		// Le vent lit un bruit flou : net, il hacherait les masses en filaments.
-		vec2 wind = (noise_lod(d, 0, max(size, 1000.0)).ba - 0.5) * vec2(3600.0, 1800.0);
-		vec2 curl = (noise_lod(d, 1, max(size, 260.0)).ba - 0.5) * vec2(520.0, 320.0);
-		vec2 rolled = d + wind + curl;
-		float mass = noise_lod(rolled, 0, max(size, 120.0)).r;
-		float bank = noise_lod(rolled, 1, max(size, 40.0)).g;
-		vec2 torn = d + 0.45 * (wind + curl); // les franges s'étirent moins que les masses
-		float tuft = 0.6 * noise_lod(torn, 2, size).r + 0.4 * noise_lod(torn, 3, size).g;
-		float all = 0.44 * mass + 0.32 * bank + 0.24 * tuft;
-		float from = 0.86 - 0.50 * cloud_amount;
-		return smoothstep(from - 0.04, from + 0.30, all);
+		vec2 at = d + vec2(cloud_drift, 0.0);
+		float dense = textureLod(cloud_map, map_uv(at), log2(max(size / 15.75, 1.0))).r;
+		if (dense <= 0.0) {
+			return 0.0;
+		}
+		// De près, le bruit découpe ce que la carte des nuages ne porte pas.
+		float puff = 0.3 * (noise_lod(at, 2, size).g - 0.5) + 0.45 * (noise_lod(at, 4, size).b - 0.5);
+		dense = clamp(dense * (1.0 + 0.6 * puff), 0.0, 1.0);
+		float held = smoothstep(0.0, 0.85, dense);
+		return held * (0.45 + 0.55 * held) * smoothstep(0.0, 0.3, cloud_amount);
 	}
 	// Étirés par le vent, d'est en ouest ; grandes masses, puis bourgeons, puis franges.
 	vec4 wide = noise_lod(d, 0, size);
