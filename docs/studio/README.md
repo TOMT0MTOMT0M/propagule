@@ -70,3 +70,9 @@ Demande de Tom : un agent en plus par direction, qui aide sans coder le jeu.
 - On l'envoie avant un lot sur une technique inconnue, après deux tentatives ratées du même défaut, ou pour trancher entre deux pistes. Pas en permanence : sans question, pas d'éclaireur.
 - Il ne juge pas (c'est le `juge`), ne commite pas, n'installe rien, ne mesure aucun coût (décision 119).
 - Ce qu'il trouve d'utile à tous est rangé dans `docs/references/` ou `docs/technique/` au commit du lot.
+
+## Ménage des copies de travail (demande de Tom, 25/12)
+
+- Une copie de travail d'agent (`out/essaim/<direction>/<lot>/tree`) se supprime **à la fin du lot**, une fois le lot commité : `git worktree remove <chemin>` (ajouter `--force` seulement après avoir vérifié que ce qui reste non commité est déjà dans le projet ou sans valeur). Les images, notes et contrats du lot restent.
+- Une direction ne garde que les copies de ses agents en cours. Elle ne touche pas aux copies d'une autre direction, ni à `out/jouable`, `out/ronde`, `out/verif`.
+- Un parcours de fichiers brut (`find`, `du`, `ls -R`) ne se lance jamais sur tout `out/essaim` : cibler le dossier du lot.
