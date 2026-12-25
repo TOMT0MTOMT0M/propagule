@@ -232,14 +232,16 @@ void fragment() {
 	}
 
 	if (knot.w > 0.01) {
-		// Des plis en travers du membre, serrés contre l'articulation.
+		// Des plis fins en travers du membre, serrés contre l'articulation et rompus par endroits :
+		// larges, réguliers et noirs, ils cerclaient la patte d'anneaux.
 		vec3 axis = normalize(limb);
 		float far = dot(rest - knot.xyz, axis);
-		float ripple = noise_d(rest / (joint_reach * 0.4)).x;
-		float turn = far * 44.0 / (joint_reach * 5.0) * 2.6 + ripple * 1.8;
-		float seen = 1.0 - smoothstep(0.1, 0.5, px / (joint_reach * 0.2));
-		grad += axis * cos(turn) * 0.9 * knot.w * seen;
-		crease += pow(0.5 - 0.5 * sin(turn), 3.0) * 0.9 * knot.w * seen;
+		vec4 stray = noise_d(rest / (joint_reach * 0.4));
+		float turn = far * 44.0 / (joint_reach * 5.0) * 4.2 + stray.x * 4.0;
+		float broken = smoothstep(-0.25, 0.35, noise_d(rest / (joint_reach * 0.22) + 7.3).x);
+		float seen = (1.0 - smoothstep(0.1, 0.5, px / (joint_reach * 0.12))) * broken * knot.w;
+		grad += axis * cos(turn) * 0.4 * seen;
+		crease += pow(0.5 - 0.5 * sin(turn), 4.0) * 0.3 * seen;
 	}
 
 	// 2. Plaques ou écailles.

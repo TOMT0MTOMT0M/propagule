@@ -77,7 +77,7 @@ Fenêtre 1080p, avec le jeton des fenêtres.
 
 - À 15 m, aile repliée, on ne distingue pas les motifs ; les mouchetures n'y sont qu'une teinte.
 - Ailes ambre en plein soleil, rayons raides ; dos encore ternes (joueur hérité, Roux) ; brillance mouillée faible ; l'Aplomb fait un peu céramique peinte.
-- Peau sans coutures d'UV (tout est calculé sur la pose de repos) ; un saut possible du grain d'un os au suivant aux articulations n'a pas été examiné.
+- Peau sans coutures d'UV (tout est calculé sur la pose de repos) ; mais le grain saute d'un os au suivant : une arête droite, en triangle, se voit de près au genou (vu le 25/12, `out/essaim/dir-creatures/chair-2/verif/plis-1.jpg`), pas corrigé.
 - Coût : peau 14,4 à 14,6 ms par image avant comme après ; ailes non mesurées. À confirmer au calme.
 - Non regardés dans l'état final : contre-jour, ailes mouillées en Roux, vue de l'éditeur, le jeu lui-même.
 
@@ -85,7 +85,7 @@ Fenêtre 1080p, avec le jeton des fenêtres.
 
 - Crête et crins : brins fins et inégaux, couchés par la vitesse, hérissés à l'alerte.
 - Duvet : sur le dos et la nuque seulement, planté dans la peau, coupé au loin.
-- Chairs : ventre, gorge et cuisses retardent sur leur os ; la peau fronce aux articulations pliées.
+- Chairs : ventre, gorge et cuisses retardent sur leur os ; la peau fronce aux articulations pliées, par plis fins et rompus (larges, réguliers et noirs, ils cerclaient les pattes d'anneaux ; adoucis le 25/12).
 - Réception d'un saut ou d'un vol : les chairs continuent de descendre (`impact`, vitesse × 1,6) et le corps se tasse (`squash`, de -0,07 à 0,12 × `hip_height`).
 - Ébranlement (`jolt`, dans `Creature._land`) : ressort peu amorti (raideur 360, frein 5,5, environ 3 Hz), borné à 0,12 × `hip_height` ; ventre, gorge et cuisses tombent et rebondissent, l'échine tient.
 
