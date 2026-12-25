@@ -264,6 +264,8 @@ func _ready() -> void:
 	loader.progress.connect(_on_load_ratio)
 	await loader.run()
 	loader.queue_free()
+	# Pas avant : derrière le rideau, l'heure et la chasseuse ne courent pas.
+	_ready_to_play = true
 	opened.emit()
 
 
@@ -369,8 +371,8 @@ func _step_night() -> void:
 	add_child(snow)
 
 
+## Une seule image de jeu, pour que tout soit à sa place ; puis la vue se dessine, à l'arrêt.
 func _step_first_look() -> void:
-	_ready_to_play = true
 	_advance(1.0 / 60.0)
 	for i in 20:
 		await get_tree().process_frame
