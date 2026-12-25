@@ -14,6 +14,7 @@ const Looks := preload("res://creature/scripts/skin_presets.gd")
 const OpenGround := preload("res://world/open_ground.gd")
 const OpenLand := preload("res://world/open_land.gd")
 const Rebase := preload("res://world/rebase.gd")
+const HerdVoices := preload("res://audio/voice/herd_voices.gd")
 
 ## Taille du corps du joueur à laquelle le grain des peaux se règle (`species_shot.gd`).
 const PLAYER_SIZE := 0.85
@@ -65,6 +66,8 @@ class Beast:
 ## Mesure : durée du dernier pas des règles, et du plus long (µs).
 var spent := 0
 var worst := 0
+## La nuit (0 à 1), donnée par le monde : les contacts s'espacent.
+var night := 0.0
 
 var _land: OpenLand
 var _hero: Creature
@@ -77,6 +80,7 @@ var _slabs := {}
 var _spare: Array[StaticBody3D] = []
 var _since_ask := ASK_EVERY
 var _hero_was := Vector2.INF
+var _voices: HerdVoices
 
 
 ## `recipe` : celle du joueur au départ, dont dépend la taille des espèces.
@@ -85,6 +89,9 @@ func open(
 ) -> void:
 	_land = land
 	_hero = hero
+	_voices = HerdVoices.new()
+	add_child(_voices)
+	_voices.setup(world_seed)
 	if "--no-herds" in OS.get_cmdline_user_args():
 		return
 	if not ClassDB.class_exists("HerdSim"):
@@ -118,6 +125,7 @@ func follow(delta: float) -> void:
 		if not kind.ready and kind.first != null and kind.first.is_grown():
 			kind.ready = true
 			_sim.call("embody", species)
+			_voices.species(species, kind.entry)
 			print("HERDS: species %d ready" % species)
 	for id: int in _beasts:
 		var beast: Beast = _beasts[id]
@@ -133,6 +141,20 @@ func follow(delta: float) -> void:
 	spent = Time.get_ticks_usec() - from
 	worst = maxi(worst, spent)
 	_obey(orders, delta)
+	_speak(orders, delta)
+
+
+## Les voix des bêtes posées, entendues de la caméra (`docs/son/voix-des-troupeaux.md`).
+func _speak(orders: Array[Dictionary], delta: float) -> void:
+	var places := {}
+	for id: int in _beasts:
+		var beast: Beast = _beasts[id]
+		if beast.placed:
+			var at := beast.body.motor.position
+			var high: float = _land.ground.height(at.x, at.y) + beast.body.plan.hip_height
+			places[id] = Vector3(at.x, high, at.y)
+	var ear := get_viewport().get_camera_3d().global_transform
+	_voices.follow(delta, orders, places, ear, night)
 
 
 ## Décale chaque bête avec l'origine, une fois le sol et le joueur décalés. Un voyage déplace
@@ -144,6 +166,7 @@ func recentre(by: Vector2i) -> void:
 		clear()
 		return
 	_hero_was -= Vector2(shift.x, shift.z)
+	_voices.moved(shift)
 	for slab: StaticBody3D in _slabs.values():
 		slab.position -= shift
 		# La collision doit suivre avant le premier rayon de cette image.
@@ -170,6 +193,7 @@ func recentre(by: Vector2i) -> void:
 func clear() -> void:
 	_hero_was = Vector2.INF
 	_since_ask = ASK_EVERY
+	_voices.clear()
 	if _sim != null:
 		_sim.call("arrive")
 	_lay_slabs([])

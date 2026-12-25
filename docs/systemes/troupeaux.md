@@ -22,6 +22,7 @@
 - **Apparition.** Un groupe s'éveille à 130 m, dans le champ s'il le faut : une bête de 0,55 m y fait 4 pixels de haut. Plus près de 80 m (à l'arrivée), elle attend d'être hors du champ. Son duvet pousse à part, une à deux secondes : elle n'est dessinée qu'après.
 - **Sol.** La collision du ruban s'arrête entre 96 et 120 m du joueur. Au-delà, `open_herds.gd` pose ses propres dalles, mêmes hauteurs, sous les bêtes seulement.
 - **Brouter** : `Creature.feed(&"tendre")` sur une touffe devant la bouche, deux bouchées, puis une autre. Le regard va à hauteur des yeux du joueur.
+- **Voix** : contact, alerte, fuite, menace, propres à chaque espèce ([voix-des-troupeaux.md](../son/voix-des-troupeaux.md)). `open_herds.gd` lui donne les ordres et la place des bêtes posées ; le monde lui donnera la nuit (`night`).
 - **Bruit du joueur** : le ruban n'a pas de `Shore::noise`. Le pont le tire de sa vitesse par `Gait::at(…).noise(…)`, la même règle que la rive. Nuit, jeune âge, blessure et abri n'y sont pas encore.
 - **Fiches.** `HerdSim.step` rend `id`, `group`, `species`, `seed`, `at`, `heading`, `pace`, `posture`, `strikes`, `gaze` ; `HerdSim.body` rend les clés de `FaunaSim.species` et `diet` (0 broute, 1 petite proie, 2 chasse, 3 charogne, 4 de tout).
 
