@@ -425,7 +425,7 @@ impl Walker {
     /// Ce que la raideur du terrain laisse du pas, glissade comprise.
     fn tread(&mut self, relief: &Relief, by: [f32; 2], delta: f32) -> [f32; 2] {
         let medium = if self.swimming() {
-            Medium::Carried
+            Medium::Afloat { feet: self.height }
         } else if self.air == Air::Flight {
             let fallen = (self.rise - GRAVITY * delta) * delta;
             Medium::Air {
@@ -828,6 +828,26 @@ mod tests {
             w.slope.sliding && w.position[1] < 29.8 && !w.jump(),
             "{w:?}"
         );
+    }
+
+    /// À la nage, avec la règle de pente : un quai vertical de 3 m arrête, une plage laisse sortir.
+    #[test]
+    fn a_quay_stops_a_swimmer_and_a_beach_does_not() {
+        let limits = Limits::of(&Capabilities::of(&families::slab().unwrap()));
+        let swim = |ground: &dyn Fn(f32) -> f32| {
+            let mut w = Walker::new(limits);
+            for _ in 0..60 * 60 {
+                let bed = ground(w.position[1]);
+                w.water = (bed < 0.0).then_some([0.0, bed]);
+                w.advance_on([0.0, 1.0], 100.0, STEP, |_, z| ground(z));
+            }
+            w
+        };
+        let quay = swim(&|z| if z < 10.0 { -6.0 } else { 3.0 });
+        assert!(quay.swimming() && quay.height < 0.5, "{quay:?}");
+        assert!((8.0..=10.0).contains(&quay.position[1]), "{quay:?}");
+        let beach = swim(&|z| (0.15 * (z - 10.0)).clamp(-6.0, 3.0));
+        assert!(!beach.swimming() && beach.height > 2.9, "{beach:?}");
     }
 
     #[test]

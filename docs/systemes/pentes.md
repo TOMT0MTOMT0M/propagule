@@ -59,7 +59,7 @@ Corps d'essai dans `crates/core_sim/tests/slope.rs`, patte de 0,5 m, à 60, 30 e
 | Descente de 36 et 39° | à fond il trébuche, à 2,5 m/s il passe | pareil |
 | Descente de 45 et 55° | glisse, choc en bas, s'arrête sur le plat | pareil |
 | Entrée dans l'eau, sortie sur berge de 20, 50 et 70° | sort à 20°, pas au-delà | pareil |
-| Quai vertical, à la nage | porté d'un coup en haut (+3 m) | arrêté, si le pont dit `Medium::Afloat` |
+| Quai vertical, à la nage | porté d'un coup en haut (+3 m) | arrêté (le pont dit `Medium::Afloat`) |
 
 Les hauteurs du versant bosselé sont les plus grandes mesurées à 60 et 30 pas par seconde. À 10, elles vont jusqu'à 10 pattes, mais le pont découpe ses pas à 1/30 s.
 
@@ -80,7 +80,7 @@ Les chemins suivent la règle du replat, un peu plus prudents que le corps. Sur 
 - Collé à une paroi, on n'a plus d'élan : sauter sur un rebord demande une course.
 - Sur un versant à peine trop raide (43°), de grosses bosses se gagnent encore en sautant, jusqu'à 7 pattes de haut : ce sont presque des terrasses.
 - Une rampe de 35 à 40° au milieu d'une falaise ne porte plus le corps, même longue de quelques pattes : il glisse.
-- Le pont dit `Medium::Carried` à la nage : un quai vertical porte encore le nageur en haut. Il doit dire `Medium::Afloat { feet: self.height }`.
+- Le quai vertical arrête le nageur dans les tests du pont (`Medium::Afloat`, sur `Walker` lui-même) ; pas essayé en jeu.
 - Une marche verticale passe jusqu'à 0,63 patte. `first_block` compte une patte de 1 m : une petite espèce peut être arrêtée par un ressaut qu'il accepte.
 - À 10 images/s, un mur très fin peut échapper à la mesure : découper les pas de plus de 1/30 s.
 
