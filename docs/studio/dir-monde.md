@@ -19,7 +19,8 @@ Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather
 
 **Puis, dans cet ordre** : rivières et ravines ensemble, car les deux touchent au détail de `height.rs` ; rivages variés et falaises littorales ; canyons et cirques ; parois de gorge moins lisses ; collines moins molles.
 - Rivières : méthode dans `out/essaim/dir-monde/eclaireur/rivieres.md`. Relevé sur trois graines de l'ancienne carte : sur le sol fini, 74 % des segments remontent de plus de 30 cm, 8,8 m au pire ; 12 à 20 croisements en X par monde. Une ligne lissée par rivière, creusée en dernier comme les parois, niveau lu sur la carte. Tracé essayé, le reste déduit du code.
-- Le globe de l'écran d'ouverture (`godot/globe`) montre encore la vraie Terre : il devra lire la carte.
+- Globe de l'écran d'ouverture (`godot/globe`) : confié à `dir-technique` le 25/12 (rendu du satellite, repères lus dans la carte) ; ne pas y toucher avant son commit.
+- Premier plan net (25/12, `lens.gd`, `NEAR_CLEAR` 0,35) : SHORE-CHECK PASS, trois vues de `low_streets` à 15 h, « élevé », `objectif/premier-plan/planche-apres.jpg` ; montagne du ruban essayée par `dir-technique`. Pas regardés en image : la charge de la chasseuse, les petits corps ; pas jugé.
 
 **En cours : retouches du lot 1**, une étape = un commit, avant d'ouvrir le lot 3 (sol par biome). Consigne de l'agent (`sim-dev`, Opus) : `out/essaim/dir-monde/retouches/CONSIGNE.md` ; correctifs `etape-<n>.patch` et images au même endroit.
 

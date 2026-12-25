@@ -20,7 +20,9 @@ const FAR_FULL := 6.0
 const FAR_FULL_SMALL := 10.0
 const SMALL := 0.35
 const TALL := 1.0
-## Devant, le flou est plein quand il reste cette part du chemin vers l'objectif.
+## Devant, tout est net jusqu'à cette part du chemin de l'objectif au sujet.
+const NEAR_CLEAR := 0.35
+## Le flou de devant est plein à cette part de la distance où il commence.
 const NEAR_FULL := 0.55
 ## Le moteur compte `dof_blur_amount` en tranches de 64 pixels.
 const ENGINE_UNIT := 64.0
@@ -89,8 +91,8 @@ func follow(camera: Camera3D, subject: Vector3, size: float, delta: float) -> vo
 	begin += _pull
 	_lens.dof_blur_far_distance = begin
 	_lens.dof_blur_far_transition = maxf(blurred - begin, begin)
-	# Devant : dès le bout du corps, et toujours à moins de la moitié du chemin pour un grand corps.
-	var near := maxf(maxf(away - size * 0.5, away * 0.45), camera.near * 2.0)
+	# Devant : le sol reste net autour des pattes et bien avant ; sur une pente, il y en a beaucoup.
+	var near := maxf(minf(away - size * 0.5, away * NEAR_CLEAR), camera.near * 2.0)
 	if alarm > 0.0 and threat.is_finite():
 		var closest := (threat - eye).dot(-camera.global_basis.z) - THREAT_ROOM
 		near = lerpf(near, clampf(closest, camera.near * 2.0, near), alarm)
