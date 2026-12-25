@@ -22,27 +22,30 @@ fn traits(seed: u64) -> SpeciesTraits {
     }
 }
 
-/// Empreinte d'une faune entière : elle ne bouge que si l'on change la grammaire exprès.
+fn print(bodies: impl Fn(u64) -> Vec<Vec<u8>>) -> u64 {
+    let bytes = (0..12).flat_map(|seed| bodies(seed).concat());
+    bytes.fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// Empreintes des chasseurs et des robes, puis des espèces de l'ancienne grammaire : elles ne bougent
+/// que si l'on change la grammaire exprès. La seconde date d'avant les bâtis (spec 023).
 #[test]
 fn same_seed_same_bytes() {
-    let print = || {
-        let mut hash = 0xcbf2_9ce4_8422_2325u64;
-        for seed in 0..12 {
-            let hunters = HunterKind::ALL.into_iter().zip(SPRINTS);
-            let mut bodies: Vec<_> = hunters
-                .map(|(kind, (min, max))| encode(&hunter_body(kind, seed, min, max)))
-                .collect();
-            bodies.push(encode(&species_body(&traits(seed), seed)));
-            bodies.push(format!("{:?}", hide(seed)).into_bytes());
-            for byte in bodies.concat() {
-                hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
-            }
-        }
-        hash
+    let hunters = |seed| {
+        let drawn = HunterKind::ALL.into_iter().zip(SPRINTS);
+        let mut bodies: Vec<_> = drawn
+            .map(|(kind, (min, max))| encode(&hunter_body(kind, seed, min, max)))
+            .collect();
+        bodies.push(format!("{:?}", hide(seed)).into_bytes());
+        bodies
     };
-    let hash = print();
-    assert_eq!(hash, print());
-    assert_eq!(hash, 0xb84e_7828_f59b_5d6a, "{hash:#018x}");
+    let hash = print(hunters);
+    assert_eq!(hash, print(hunters));
+    assert_eq!(hash, 0x4510_0a05_84ea_3767, "{hash:#018x}");
+    let hash = print(|seed| vec![encode(&species_body(&traits(seed), seed))]);
+    assert_eq!(hash, 0xb4a4_cdc0_3474_817a, "{hash:#018x}");
 }
 
 #[test]
