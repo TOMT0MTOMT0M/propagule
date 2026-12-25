@@ -123,3 +123,5 @@ Ce qu'il reste sous 33,3 ms pour les arbres, l'herbe et la faune (courses de 4 0
 - Humidité, roche, occlusion et taches reprennent les formules de `glsl_terrain.gd` ; leurs valeurs n'ont pas été comparées à celles du jeu actuel.
 - Arbres : rien au-delà de l'anneau moyen ; pas de collision ; sol sans racines ni herbe sous le couvert. Détail : [sur-le-ruban.md](../monde/arbres/sur-le-ruban.md). Les tableaux de coût ci-dessus datent d'avant les arbres.
 - Pas prouvé : absence d'éclair sur un film.
+
+Empreintes, sols marquables et glissades : [empreintes.md](empreintes.md).

@@ -7,6 +7,12 @@ extends Node
 
 const Traces := preload("traces.gd")
 const Place := preload("place.gd")
+const Footprints := preload("footprints.gd")
+## Durée après la réception pendant laquelle les pas gardent l'élan de la chute.
+const LANDING_S := 0.7
+const G := 9.81
+## Freinage (en g) au-delà duquel les pattes dérapent au lieu de marcher.
+const BRAKING := 0.3
 const WAVE_RES := 512
 const MAX_STAMPS := 16
 ## Côté de la carte des traces, en part de la fenêtre des ondes : 20 m pour la créature de la rive.
@@ -63,6 +69,9 @@ var cover := Callable()
 
 ## Corps inscrits, et le squelette dont on écoute les pas.
 var _bodies := {}
+var footprints := Footprints.new()
+## Un corps -> ce qu'on retient de lui : chute, réception, dernier cap de chaque pied, glissade.
+var _walked := {}
 var _ripples := PackedFloat32Array()
 var _before := Vector2(1e6, 1e6)
 var _clock := 0.0
@@ -130,15 +139,156 @@ func _follow_bodies() -> void:
 			_bodies[body] = body.rig
 			listen(body, _on_footfall)
 		var able: RefCounted = body.motor
+		_follow_marks(body)
 		if able.speed > 0.2 and able.air != body.Motor.Air.FLIGHT and not able.swimming:
 			traces.lay(able.position, able.heading, body.plan.hip_height * 0.75, 1.0)
 
 
-## Le pied s'enfonce selon le poids, comme dans une terre molle : la matière fera le reste.
-func _on_footfall(at: Vector3, _normal: Vector3, yaw: float, radius: float, body: Node3D) -> void:
+# --- Pas, réceptions et glissades ---
+
+
+func _memory_of(body: Node3D) -> Dictionary:
+	var held: Dictionary = _walked.get(body.get_instance_id(), {})
+	if held.is_empty():
+		held = {"air": false, "fall": 0.0, "since": INF, "yaw": {}, "feet": {}}
+		_walked[body.get_instance_id()] = held
+	return held
+
+
+## Chute, réception et glissade d'un corps, une fois par image.
+func _follow_marks(body: Node3D) -> void:
+	var able: RefCounted = body.motor
+	var held := _memory_of(body)
+	var delta := get_process_delta_time()
+	held.since += delta
+	var air: bool = able.air == body.Motor.Air.FLIGHT
+	if air:
+		held.fall = maxf(held.fall if held.air else 0.0, -able.rise)
+	elif held.air and not able.swimming:
+		held.since = 0.0
+	held.air = air
+	var slid := Vector2.ZERO
+	var walker: Object = body.get("body")
+	var footing: Dictionary = walker.footing() if walker != null and walker.has_method("footing") else {}
+	if not air and not able.swimming:
+		if footing.get("sliding", false):
+			slid = footing["slide"]
+		elif able.speed > 0.5 and able.acceleration < -BRAKING * G:
+			slid = able.forward() * able.speed
+	if slid.length() < 0.25:
+		held.feet.clear()
+		return
+	_slide(body, held, slid)
+
+
+## Les quatre pattes traînent : rainures (ou rayures) et matière poussée devant, selon le sol.
+func _slide(body: Node3D, held: Dictionary, slid: Vector2) -> void:
+	var able: RefCounted = body.motor
+	var soles := footprints.feet_of(body)
+	var ahead := atan2(slid.x, slid.y)
+	for i in soles.size():
+		var foot: RefCounted = body.rig.feet[i]
+		var sole: Dictionary = soles[i]
+		var at := Vector2(foot.spot.x, foot.spot.z)
+		var last: Vector2 = held.feet.get(i, at)
+		held.feet[i] = at
+		# Un pied qui fait un pas n'est pas traîné : la ligne suit le corps à sa place.
+		if not foot.planted or last.distance_to(at) < 0.002:
+			var local: Vector3 = body.plan.legs[i].contact - body.plan.center
+			var turned := Basis(Vector3.UP, able.heading) * Vector3(local.x, 0.0, local.z)
+			at = able.position + Vector2(turned.x, turned.z)
+			last = at - slid * get_process_delta_time()
+		if last.distance_to(at) > 1.0:
+			continue
+		var soil := soil_at(Vector3(at.x, foot.spot.y, at.y))
+		if soil == &"eau":
+			continue
+		var made: Dictionary = Footprints.SOILS[soil]
+		var press := Footprints.load_of(able.mass, sole["area"], soles.size(), 0.0, 0.2)
+		var mark := Footprints.sink(soil, press.x * 1.5, press.y * 1.5, sole["width"])
+		if mark == Vector2.ZERO:
+			continue
+		var deep := mark.x * float(made["slide"])
+		if soil == &"neige":
+			deep = minf(mark.x, _snow_at(at) * 0.85)
+		var width: float = sole["width"]
+		if made["claws"]:
+			# Trois griffes : des rayures, pas un sillon.
+			var across := Vector2(slid.y, -slid.x).normalized() * width * 0.32
+			for k in [-1.0, 0.0, 1.0]:
+				traces.groove(last + across * k, at + across * k, maxf(width * 0.07, 0.007), maxf(deep, 0.001), mark.y)
+		else:
+			traces.groove(last, at, width * 0.42, deep, mark.y)
+		if soil != &"pierre":
+			traces.pile(at, ahead, width * 0.9, maxf(deep * 0.7, 0.006))
+
+
+## La matière d'une empreinte : celle de `matter_at`, avec la cendre et la terre sèche à part.
+func soil_at(position: Vector3) -> StringName:
+	var found := matter_at(position)
+	if found == &"herbe":
+		var sky := _sky()
+		if (sky == null or sky.wetness < 0.15) and float(Place.values.get("meadow", 1.0)) < 0.5:
+			return &"terre_seche"
+	return found
+
+
+## Pression, force et creux d'un pas de ce corps sur `soil` ; `impact` < 0 : celui de l'allure.
+func press_of(body: Node3D, leg: int, soil: StringName) -> Dictionary:
+	var soles := footprints.feet_of(body)
+	if soles.is_empty():
+		return {}
+	var able: RefCounted = body.motor
+	var held := _memory_of(body)
+	var sole: Dictionary = soles[leg]
+	var scale: float = sqrt(body.plan.hip_height)
+	var run := smoothstep(able.walk_speed, maxf(able.run_from, able.walk_speed * 1.2), able.speed)
+	var support := soles.size() * lerpf(0.65, 0.4, run)
+	# Vitesse du pied quand il touche : un pas pose, une course frappe, une chute écrase.
+	var impact := lerpf(0.10 * sqrt(Footprints.G * body.plan.hip_height) * clampf(able.speed / able.walk_speed, 0.0, 1.0), 0.14 * able.speed, run)
+	var contact := lerpf(0.20, 0.11, run) * scale
+	if held.since < LANDING_S:
+		support = soles.size() * 0.5
+		impact = maxf(held.fall, impact)
+		contact = 0.08 * scale
+	var press := Footprints.load_of(able.mass, sole["area"], support, impact, contact)
+	var mark := Footprints.sink(soil, press.x, press.y, sole["width"])
+	return {"sole": sole, "pressure": press.x, "force": press.y, "depth": mark.x, "packed": mark.y}
+
+
+## La patte posée en `at` (le signal ne dit pas laquelle).
+func leg_at(body: Node3D, at: Vector3) -> int:
+	var best := 0
+	var gap := INF
+	for i in mini(body.rig.feet.size(), body.plan.legs.size()):
+		var far: float = body.rig.feet[i].spot.distance_squared_to(at)
+		if far < gap:
+			gap = far
+			best = i
+	return best
+
+
+## Chaque pas laisse le pied de la créature, aussi profond que son poids et son élan le veulent
+## sur ce sol. La neige a son propre abonné (`snow/snow.gd`).
+func _on_footfall(at: Vector3, _normal: Vector3, yaw: float, _radius: float, body: Node3D) -> void:
 	var flat := Vector2(at.x, at.z)
-	if active and _bodies.has(body) and _snow_at(flat) < SNOWY:
-		traces.paw(flat, yaw, maxf(radius * 4.8, body.plan.hip_height * 0.38), clampf(0.012 + sqrt(body.motor.mass) * 0.0075, 0.012, 0.09))
+	if not active or not _bodies.has(body):
+		return
+	var leg := leg_at(body, at)
+	_memory_of(body).yaw[leg] = yaw
+	if _snow_at(flat) >= SNOWY:
+		return
+	var soil := soil_at(at)
+	if soil == &"eau":
+		return
+	var step_: Dictionary = press_of(body, leg, soil)
+	if not step_.is_empty() and step_["depth"] > 0.0:
+		traces.print_at(flat, yaw, step_["sole"], step_["depth"], step_["packed"])
+
+
+## Cap du dernier pas de cette patte ; à défaut, celui du corps.
+func yaw_of(body: Node3D, leg: int) -> float:
+	return _memory_of(body).yaw.get(leg, body.motor.heading)
 
 
 func _snow_at(at: Vector2) -> float:
