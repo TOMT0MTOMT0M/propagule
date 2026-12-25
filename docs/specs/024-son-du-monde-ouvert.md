@@ -1,0 +1,42 @@
+# 024 : le son du monde ouvert
+
+Écrite le 25/12/2026 par `dir-son`, sur demande du producteur. Suit la [spec 017](017-monde-ouvert.md) (monde) et la [spec 022](022-arbres-sur-le-ruban.md) (arbres). Son existant : [docs/son](../son/README.md).
+
+## But
+
+Le monde ouvert (`--world=open`) est muet. On doit entendre où l'on est : une forêt, un maquis, une taïga, une côte et une montagne ne sonnent pas pareil, les yeux fermés.
+
+## Règles
+
+1. **La carte dit ce qu'on entend.** Une fonction pure de `core_sim`, `planet::heard::around(map, at)`, en entiers, rend pour un point :
+   - `biomes` : la part de chacun des douze biomes à la ronde (somme 1 000), sur 200 m environ, sans marche quand on franchit un bord de case ;
+   - `sea_mm`, `sea_way` : distance au rivage le plus proche et son sens ; rien au-delà de 900 m ;
+   - `river_mm`, `river_way`, `river_flow` : distance au tracé du cours d'eau (segments d'une case à la suivante) le plus fort à l'oreille, son sens et son débit ; rien au-delà de 300 m ; un lac est muet ;
+   - `altitude_mm` et `ridge` : hauteur, et exposition au vent (0 au fond d'une vallée, 1 000 sur une crête).
+   Elle passe le bord est-ouest du monde. Coût visé : moins de 50 µs.
+2. **Pont** : `WorldGround.heard(x_mm, y_mm) -> Dictionary`, vide tant que la carte n'est pas prête. Godot l'appelle deux fois par seconde au plus et lisse entre deux.
+3. **Vent dans les arbres : les vrais arbres.** La densité vient des plantes posées autour du joueur (`OpenWoods`, 40 m), pas du biome : une clairière est plus calme que le bois. Trois matières : aiguilles (souffle lisse et sourd), feuilles larges (froissement), feuilles dures et sèches du maquis (crépitement bas). Sans arbre, le vent nu : herbe, ou roche en altitude.
+4. **Eau.** Mer : des vagues une à une, jamais une boucle reconnaissable, plus un grondement lointain ; de près, le ressac se détaille ; elle vient de son côté. Rivière : filet, ruisseau ou rivière selon le débit. **Le ruban ne dessine pas encore les rivières** : leur son est prêt et mesuré, mais tu par un seul réglage (`RIVERS_SHOWN`) jusqu'à ce qu'on les voie. Un bruit d'eau sans eau serait un défaut.
+5. **Vie de fond par milieu** : une table dit, pour chaque biome, quels animaux d'ambiance et quels petits sons sont possibles, et leur fréquence. Désert, glace et haute montagne : presque rien. Les voix de la vraie faune viennent au lot 2.
+6. **Pas** : le sol sous chaque patte (`trail.matter_at`), la masse et la vitesse d'impact ; la litière des bois et les cailloux secs du maquis s'ajoutent s'ils manquent. **Glissade** (`footing().sliding`) : frottement tenu, selon la matière et la vitesse, avec des pierres qui roulent ; il s'éteint en moins de 0,4 s.
+7. **Goût** : sobre, peu de couches (quatre au plus au même instant hors du corps), du silence. Aigus plafonnés comme sur la rive (reproche de Tom : « très aigus et saturés »). Aucun enregistrement : tout est calculé.
+8. **Le nœud de la rive est réutilisé** (`world_ambience`), jamais recopié. La rive doit sonner exactement comme avant.
+9. Passer d'un milieu à l'autre : fondu de 3 à 8 s, sans coupure. Un recentrage ou un voyage ne fait ni clic ni pas fantôme.
+
+## Partage
+
+- `dir-son` : `core_sim::planet::heard`, `godot/audio/**`, la densité dans `open_woods.gd`.
+- `dir-technique` relit et commite : le pont et le branchement (`open_world.gd`), remis en patchs. Le branchement tient en quelques lignes : créer le nœud, l'appeler une fois par image, lui dire recentrage et voyage.
+
+## Hors périmètre
+
+Voix de la faune du monde ouvert (lot 2, après `dir-jeu`). Musique. Sons d'effort et de repas. Dessin des rivières. Mesure du coût en images par seconde (décision 119) ; on évite seulement ce qui serait lourd par construction.
+
+## Preuves de fin
+
+- Tests de `heard` : même graine, mêmes nombres ; somme des parts ; bord du monde ; distance juste à la côte et à une rivière connues ; aucune marche en avançant de 1 m.
+- Un extrait par milieu (forêt tempérée, taïga, maquis, côte, montagne, plus prairie et désert), rendu hors ligne à une vraie place de la graine 1, avec niveau mesuré (LUFS, crête), part d'aigus et spectrogramme. Deux milieux quelconques se distinguent par leur spectre : écart mesuré et écrit.
+- Un extrait de marche qui traverse une lisière, un de pas sur chaque sol, un de glissade.
+- Vingt minutes simulées sans clic, sans saturation, sans son bloqué.
+- Le jeu tourne : `--ribbon=walk` PASS avec le son, aucune erreur ; `shore-check.sh` PASS.
+- **Personne n'écoute** : ces preuves disent que le son est propre et distinct, pas qu'il est beau. Tom tranche à l'oreille.

@@ -8,7 +8,17 @@ Ligne de goût (Tom a jugé la première version « slop ») : sobre, peu de cou
 
 Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages du système : [docs/son](../son/README.md).
 
-## Arbres : reprise du 25/12/2026 (à lire en premier)
+## Son du monde ouvert : en cours (25/12/2026, à lire en premier)
+
+Spec : [024](../specs/024-son-du-monde-ouvert.md). Lot 1 : ambiances par milieu, vent dans les arbres, mer et rivières, pas et glissade. Lot 2, quand `dir-jeu` aura posé la faune : ses voix.
+
+- Agents : écoute de la carte et pont (`out/essaim/dir-son/ecoute/`), sons et nœud (`out/essaim/dir-son/milieux/`). Rien de commité.
+- Le son du PC de Tom est coupé : ne pas le rétablir. Tout se rend hors ligne (mode film ou recettes exportées).
+
+**Passation des arbres.** Il leur reste : le passage arbre détaillé / silhouette, visible en marchant ; les touffes beige au soleil ; les hêtres de lisière en colonnes ; la taïga clairsemée et le sol pâle en lisière.
+**Manque le plus visible du monde ouvert** : ni herbe ni sous-bois, le sol est une texture nue.
+
+## Arbres : reprise du 25/12/2026 (passation)
 
 Ordre du producteur : maquis, lointains, arbres sur le ruban ([spec 022](../specs/022-arbres-sur-le-ruban.md), décision 121), puis `juge` sur trois biomes. Aucune mesure de coût (décision 119). La section suivante est l'état du 23/12.
 
