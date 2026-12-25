@@ -2,6 +2,7 @@
 # Ronde de dir-technique : vérifie HEAD (état commité, contrôle de rive compris), joue le
 # parcours complet dans un arbre à part (out/ronde/tree), et seulement si tout passe : pose la DLL dans
 # le jeu et fige ce commit dans out/jouable. Une ligne par ronde dans out/studio/rondes.log.
+# Le parcours joue toujours la même graine (RONDE_SEED, 2882) : la chasseuse y vient, une étape non vue veut dire quelque chose.
 # Usage : bash scripts/ronde.sh [--suite]
 # --suite : attend d'abord qu'un commit depuis la dernière ronde (réussie ou non) change autre chose que des
 # documents, des scripts ou des outils (une ronde sur des documents rejoue le même jeu et tient une fenêtre pour rien).
@@ -59,7 +60,7 @@ cp -f "$DLL" "$TREE/godot/addons/propagule/bin/godot_bridge.dll"
 [ -d "$TREE/godot/.godot" ] || cp -r "$ROOT/godot/.godot" "$TREE/godot/.godot"
 timeout 900 "${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe}" --headless --path "$TREE/godot" --import >/dev/null 2>&1
 TOUR="$ROOT/out/studio/tour-$SHA"
-( cd "$TREE" && TOUR_ROUND=1 TOUR_TIMEOUT=1500 bash scripts/tour.sh "$TOUR" ) > "$ROOT/out/studio/ronde-tour.log" 2>&1
+( cd "$TREE" && TOUR_ROUND=1 TOUR_TIMEOUT=1500 bash scripts/tour.sh "$TOUR" --seed="${RONDE_SEED:-2882}" ) > "$ROOT/out/studio/ronde-tour.log" 2>&1
 if ! grep -q '^TOUR: PASS' "$ROOT/out/studio/ronde-tour.log"; then
   note "$SHA VERIFY PASS, TOUR FAIL : $(grep -E '^TOUR:' "$ROOT/out/studio/ronde-tour.log" | tr '\n' ' ') (journal $TOUR/run.log)"
   exit 1
