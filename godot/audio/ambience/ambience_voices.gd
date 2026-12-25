@@ -811,21 +811,22 @@ static func _low_pass(buffer: PackedFloat32Array, hz: float, rate: int) -> Packe
 
 func _sable(_variant: int, random_seed: int) -> AudioStreamWAV:
 	# Sable sec : des centaines de grains minuscules qui chuintent ensemble, sans choc.
+	# Le chuintement reste sous 4 kHz : au-dessus, le pas devenait aigre (spec 024, règle 16).
 	var c := Canvas.new(0.3, 32000, random_seed)
 	var length := c.rng.randf_range(0.18, 0.23)
 	for i in 420:
 		var x := c.rng.randf()
 		var level := 0.5 * pow(sin(PI * pow(x, 0.7)), 1.5) * c.rng.randf_range(0.2, 1.0)
 		var pan := c.rng.randf_range(-0.4, 0.4)
-		var hz := c.rng.randf_range(4200.0, 5100.0)
-		_tick(c, 0.004 + length * x, hz, c.rng.randf_range(0.0002, 0.0005), level, pan, 0.5)
+		var hz := c.rng.randf_range(1900.0, 2600.0)
+		_tick(c, 0.004 + length * x, hz, c.rng.randf_range(0.0003, 0.0007), level, pan, 0.5)
 	for side: float in [-0.3, 0.3]:
-		var tone := c.wander(length, 0.03, 4000.0, 5100.0)
+		var tone := c.wander(length, 0.03, 1700.0, 2450.0)
 		c.noise(0.004, length + 0.03, tone, _arc(length + 0.03, 0.22), 0.55, true, side)
-	_soften(c, 5500.0)
-	_soften(c, 6500.0)
-	_lift(c, 1900.0)
-	return c.to_stream(false, 0.39, 1.2, 0.0004)
+	_soften(c, 2900.0)
+	_soften(c, 3300.0)
+	_lift(c, 900.0)
+	return c.to_stream(false, 0.43, 1.2, 0.0004)
 
 
 func _mousse(_variant: int, random_seed: int) -> AudioStreamWAV:
