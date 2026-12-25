@@ -685,3 +685,422 @@ fn chosen_supports_eat_and_walk() {
     }
     assert_eq!(seen, 4);
 }
+
+// --- Glissade ---
+
+/// Versant de tangente `tan` vers +z sur `far` mètres, puis 27° : un vrai bas de pente. Il part de
+/// `top` et se raidit sur `LIP` mètres.
+#[derive(Clone, Copy)]
+struct Hill {
+    top: f32,
+    tan: f32,
+    far: f32,
+}
+
+const LIP: f32 = 1.5;
+
+impl Hill {
+    fn height(self, z: f32) -> f32 {
+        // Raccord arrondi sur deux mètres.
+        let past = (z - self.far).clamp(0.0, 2.0);
+        let eased = (0.5 - self.tan) * past * past / 4.0;
+        let after = (0.5 - self.tan) * (z - self.far - 2.0).max(0.0);
+        let lip = z.clamp(0.0, LIP);
+        let above = (self.tan - self.top) * (lip - lip * lip / (2.0 * LIP) + z.min(0.0));
+        above - self.tan * z - eased - after
+    }
+
+    fn lean(self, z: f32) -> f32 {
+        (self.height(z + 0.4) - self.height(z - 0.4)) / 0.8
+    }
+
+    fn hit(self, from: Vec3) -> Option<(Vec3, Vec3)> {
+        let normal = Vec3::new(0.0, 1.0, -self.lean(from.z)).normalize();
+        Some((Vec3::new(from.x, self.height(from.z), from.z), normal))
+    }
+}
+
+/// La vitesse de glissade de `core_sim::slope` : pesanteur contre un frottement de 40°.
+fn swept(slide: f32, lean: f32) -> f32 {
+    let steep = -lean;
+    let pull = 9.81 * STEP as f32 / (1.0 + steep * steep);
+    (slide + (steep - 40.0_f32.to_radians().tan()) * pull).clamp(0.0, 8.0)
+}
+
+/// Un corps posé sur `hill`, cap `heading`, puis emporté pendant `images`.
+fn slither(
+    rig: &mut Rig,
+    hill: Hill,
+    heading: f64,
+    images: usize,
+    mut watch: impl FnMut(&Rig, &Motion),
+) {
+    let ground = &mut |from: Vec3, _: Vec3| hill.hit(from);
+    let whim = &mut || Glance {
+        pause: 0.4,
+        to: [0.3, -0.1],
+    };
+    let mut motion = Motion {
+        breath: 1.0,
+        heading,
+        ..Motion::default()
+    };
+    rig.reset(&motion, ground);
+    for image in 0..images {
+        let z = motion.position[1];
+        motion.lean = [0.0, hill.lean(z)];
+        if image > 60 {
+            motion.slide[1] = swept(motion.slide[1], motion.lean[1]);
+        }
+        motion.position[1] += motion.slide[1] * STEP as f32;
+        motion.floor_height = f64::from(hill.height(motion.position[1]));
+        motion.height = motion.floor_height;
+        rig.advance(&motion, STEP, None, ground, whim);
+        watch(rig, &motion);
+    }
+}
+
+/// Les sept corps du banc, et un corps tiré à huit pattes.
+fn sliders() -> Vec<Recipe> {
+    let eight = (0..400_u64)
+        .map(|seed| {
+            let traits = SpeciesTraits {
+                size: 10 + (seed % 20) as u8,
+                ..SpeciesTraits::default()
+            };
+            species_body(&traits, seed)
+        })
+        .find(|recipe| rig_of(recipe).is_ok_and(|rig| rig.feet().len() == 8));
+    samples().into_iter().chain(eight).collect()
+}
+
+/// Emporté sur 45, 50 et 60°, de face, de dos et de flanc : aucun cycle de marche, des pieds qui
+/// dérapent au sol, un bassin au-dessus du relief, et aucun saut de pose du départ à l'arrêt.
+#[test]
+fn a_sliding_body_skids_instead_of_walking() {
+    let bodies = sliders();
+    let count = |recipe: &Recipe| rig_of(recipe).unwrap().feet().len();
+    let mut legs: Vec<usize> = bodies.iter().map(count).collect();
+    legs.sort_unstable();
+    legs.dedup();
+    assert_eq!(legs, [2, 4, 6, 8, 10]);
+    for (body, recipe) in bodies.iter().enumerate() {
+        for degrees in [45.0_f32, 50.0, 60.0] {
+            for heading in [0.0, std::f64::consts::PI, std::f64::consts::FRAC_PI_2] {
+                let case = format!("body {body}, {degrees} deg, heading {heading:.1}");
+                skids(recipe, degrees.to_radians().tan(), heading, &case);
+            }
+        }
+    }
+}
+
+fn skids(recipe: &Recipe, tan: f32, heading: f64, case: &str) {
+    // Sur 60°, on arrive par un bord moins raide : debout de flanc là-dessus, une bête aurait déjà les
+    // pieds d'amont au-dessus des hanches.
+    let top = tan.min(1.2);
+    let hill = Hill { top, tan, far: 5.0 };
+    let mut rig = rig_of(recipe).unwrap();
+    // D'une image à l'autre, un os ne s'écarte pas plus du corps : le geste le plus vif d'un pas de
+    // rattrapage ou d'un bout de queue. Un corps minuscule a droit à quelques centimètres.
+    let most = 0.32 * rig.plan().hip_height.max(0.15);
+    let (mut cycle, mut slid) = (None, 0);
+    let mut before: Vec<Vec3> = Vec::new();
+    slither(&mut rig, hill, heading, 600, |rig, motion| {
+        let plan = rig.plan();
+        let [x, z] = motion.position;
+        let hips = rig.pose()[plan.trunk[0]].origin;
+        assert!(hips.y > hill.height(hips.z), "{case}: buried");
+        if rig.slide.on {
+            slid += 1;
+            assert_eq!(*cycle.get_or_insert(rig.gait().cycle), rig.gait().cycle);
+            for (leg, foot) in plan.legs.iter().zip(rig.feet()).filter(|(_, f)| f.planted) {
+                let gap = (foot.spot.y - hill.height(foot.spot.z)).abs();
+                assert!(gap < 0.03, "{case}: foot {gap} m off the ground");
+                // Le pied affiché y est aussi, une fois le corps couché.
+                let away = rig.pose()[leg.paw].origin - legs::ball(plan, leg, foot);
+                let gap = away.dot(foot.normal).abs();
+                assert!(
+                    gap < 0.03 || rig.slide.share() < 1.0,
+                    "{case}: paw {gap} m off"
+                );
+            }
+        }
+        let at = Vec3::new(x, hill.height(z), z);
+        let bones: Vec<Vec3> = rig.pose().iter().map(|f| f.origin - at).collect();
+        if slid > 0 {
+            for (i, (now, was)) in bones.iter().zip(&before).enumerate() {
+                let far = math::distance(*now, *was);
+                assert!(far < most, "{case}: bone {i} jumps {far} m");
+            }
+        }
+        before = bones;
+    });
+    assert!(slid > 60, "{case}: slid {slid} images");
+    assert!(
+        !rig.slide.on && rig.slide.share() == 0.0,
+        "{case}: still sliding"
+    );
+}
+
+/// Un corps qui glisse à peine en courant court encore ; un corps en l'air ne glisse pas.
+#[test]
+fn a_run_or_a_flight_is_not_a_slide() {
+    let flat = &mut |from: Vec3, _: Vec3| Some((Vec3::new(from.x, 0.0, from.z), Vec3::Y));
+    let whim = &mut Glance::default;
+    for (speed, air, slides) in [
+        (6.0, Air::Ground, false),
+        (0.0, Air::Flight, false),
+        (0.0, Air::Ground, true),
+    ] {
+        let mut rig = rig_of(&samples()[0]).unwrap();
+        let motion = Motion {
+            speed,
+            air,
+            slide: [0.0, 1.0],
+            ..Motion::default()
+        };
+        rig.reset(&motion, flat);
+        rig.advance(&motion, STEP, None, flat, whim);
+        assert_eq!(rig.slide.on, slides);
+    }
+}
+
+// --- Changement d'origine ---
+
+/// Les corps du ruban et un corps ailé, s'il manque aux exemples.
+fn travellers() -> Vec<Recipe> {
+    let winged = |r: &Recipe| rig_of(r).is_ok_and(|rig| !rig.wings().folds.is_empty());
+    let mut bodies = sliders();
+    if !bodies.iter().any(winged) {
+        let drawn = (0..400_u64).map(|seed| species_body(&SpeciesTraits::default(), seed));
+        bodies.extend(drawn.filter(winged).take(1));
+    }
+    assert!(bodies.iter().any(winged), "no winged body");
+    bodies
+}
+
+/// Où en est le trajet, à cette image.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Leg {
+    Walk,
+    Run,
+    Jump,
+    Fly,
+    Slide,
+    Drink,
+}
+
+/// Images où l'origine change, une au milieu de chaque étape.
+const RECENTRED: [(usize, Leg); 6] = [
+    (60, Leg::Walk),
+    (120, Leg::Run),
+    (170, Leg::Jump),
+    (220, Leg::Fly),
+    (400, Leg::Slide),
+    (1_000, Leg::Drink),
+];
+
+/// Un trajet entier, marche, course, saut, vol, glissade puis boisson, dont l'origine est en
+/// `from` ; à l'image `at`, elle passe de là à `from + by`. Rend l'état après chaque image.
+fn journey(
+    recipe: &Recipe,
+    from: Vec3,
+    at: usize,
+    by: Vec3,
+    mut watch: impl FnMut(usize, Leg, &Rig, Vec3),
+) {
+    let hill = Hill {
+        top: 0.1,
+        tan: 50.0_f32.to_radians().tan(),
+        far: 6.0,
+    };
+    let mut rig = rig_of(recipe).unwrap();
+    let whim = &mut || Glance {
+        pause: 0.4,
+        to: [0.3, -0.1],
+    };
+    // Tout se calcule autour de zéro : seule la pose voit une origine lointaine.
+    let mut near = Motion {
+        position: [0.0, -14.6],
+        breath: 1.0,
+        ..Motion::default()
+    };
+    near.floor_height = f64::from(hill.height(near.position[1]));
+    near.height = near.floor_height;
+    let mut away = from;
+    let mut above = 0.0_f64;
+    let set = |near: &Motion, away: Vec3| {
+        let mut motion = *near;
+        motion.shift(away);
+        motion
+    };
+    rig.reset(&set(&near, away), &mut |p, _| {
+        hill.hit(p - away).map(|(at, up)| (at + away, up))
+    });
+    for image in 0..1_100 {
+        if image == at {
+            rig.shift(by);
+            away += by;
+        }
+        let z = near.position[1];
+        let leg = match image {
+            0..90 => Leg::Walk,
+            90..150 => Leg::Run,
+            150..190 => Leg::Jump,
+            190..250 => Leg::Fly,
+            250..340 => Leg::Walk,
+            340..900 => Leg::Slide,
+            _ => Leg::Drink,
+        };
+        near.speed = match leg {
+            Leg::Walk => 1.2,
+            Leg::Run | Leg::Jump => 5.0,
+            Leg::Fly => 4.0,
+            Leg::Slide | Leg::Drink => 0.0,
+        };
+        near.air = match leg {
+            Leg::Jump | Leg::Fly => Air::Flight,
+            _ => Air::Ground,
+        };
+        near.flying = leg == Leg::Fly;
+        near.flap = if near.flying { 0.6 } else { 0.0 };
+        near.beat += STEP * 3.0;
+        let rise = match leg {
+            Leg::Jump => 4.0 - 9.81 * STEP * (image - 150) as f64,
+            Leg::Fly => -above / (STEP * (250 - image) as f64),
+            _ => 0.0,
+        };
+        above = if near.air == Air::Flight {
+            (above + rise * STEP).max(0.0)
+        } else {
+            0.0
+        };
+        near.rise = rise;
+        near.lean = [0.0, hill.lean(z)];
+        near.slide[1] = if leg == Leg::Slide {
+            swept(near.slide[1], near.lean[1])
+        } else {
+            0.0
+        };
+        near.position[1] += (near.speed as f32 + near.slide[1]) * STEP as f32;
+        near.floor_height = f64::from(hill.height(near.position[1]));
+        near.height = near.floor_height + above;
+        near.altitude = above;
+        let motion = set(&near, away);
+        let shifted = away;
+        let ground =
+            &mut |p: Vec3, _: Vec3| hill.hit(p - shifted).map(|(at, up)| (at + shifted, up));
+        // À la fin il se prépare, puis boit devant ses pieds.
+        if image >= 900 {
+            let mut reach = bite(&rig, &near, 0.05, 0.0);
+            reach.brace = true;
+            reach.weight = math::smoothstep(960.0, 1_040.0, image as f64);
+            reach.target = reach.target.map(|_| {
+                let [x, z] = near.position;
+                let z = z + 0.6 * rig.plan().hip_height as f32;
+                Vec3::new(x, hill.height(z), z) + away
+            });
+            rig.reach(reach);
+        }
+        let look = Some((Vec3::new(2.0, 1.0, 40.0) + away).to_array());
+        rig.advance(&motion, STEP, look, ground, whim);
+        watch(image, leg, &rig, away);
+    }
+}
+
+/// Le monde change d'origine sous un corps qui marche, court, saute, vole, glisse ou boit : la pose
+/// qui suit est celle qu'il aurait eue. Les deux premiers cas gardent le même grain de flottants
+/// avant et après : tout écart, jusqu'au bout du trajet, vient de [`Rig::shift`]. Le dernier est le
+/// recentrage du ruban, de 1 024 à -512 m : le grain y change, et l'arrondi seul écarte ensuite un
+/// bout de queue de quelques millimètres (2,5 après 23 images) ; on n'y juge que le passage, dix
+/// images.
+#[test]
+fn a_new_origin_never_shows() {
+    let cases = [
+        (768.0, -1_536.0, usize::MAX),
+        (2_560.0, 1_024.0, usize::MAX),
+        (1_024.0, -1_536.0, 10),
+    ];
+    for (from, by, images) in cases {
+        let (from, by) = (Vec3::new(from, 0.0, from), Vec3::new(by, 0.0, by));
+        for (body, recipe) in travellers().iter().enumerate() {
+            let mut still: Vec<Vec<Vec3>> = Vec::new();
+            journey(recipe, from, usize::MAX, by, |_, _, rig, away| {
+                still.push(rig.pose().iter().map(|f| f.origin - away).collect());
+            });
+            for (at, during) in RECENTRED {
+                let judged = at..at.saturating_add(images);
+                journey(recipe, from, at, by, |image, leg, rig, away| {
+                    assert!(image != at || leg == during);
+                    if !judged.contains(&image) {
+                        return;
+                    }
+                    for (i, (now, was)) in rig.pose().iter().zip(&still[image]).enumerate() {
+                        let gap = math::distance(now.origin - away, *was);
+                        assert!(
+                            gap < 0.002,
+                            "body {body}, {from} by {by} at {at} ({during:?}): bone {i} {gap} m off at {image}"
+                        );
+                    }
+                });
+            }
+        }
+    }
+}
+
+/// Tout ce que garde un corps décalé, nombre par nombre, contre un corps qui a toujours vécu
+/// là-bas : une place oubliée, ou une vitesse décalée à tort, s'écarte de mille mètres.
+#[test]
+fn a_shift_moves_every_place_and_nothing_else() {
+    let by = Vec3::new(1_024.0, 1_024.0, -1_024.0);
+    let numbers = |rig: &Rig| -> Vec<(String, f64)> {
+        let text = format!("{rig:#?}");
+        let mut field = String::new();
+        let mut out = Vec::new();
+        for line in text.lines().map(str::trim) {
+            let (name, value) = line.split_once(": ").unwrap_or(("", line));
+            if !name.is_empty() {
+                field = name.to_owned();
+            }
+            let value = value.trim_end_matches(',');
+            if let Ok(value) = value.parse::<f64>() {
+                out.push((field.clone(), value));
+            }
+        }
+        out
+    };
+    for (body, recipe) in travellers().iter().enumerate() {
+        let (mut here, mut born) = (Vec::new(), Vec::new());
+        let mut seen = [false; 3];
+        journey(recipe, Vec3::ZERO, usize::MAX, by, |image, _, rig, _| {
+            if image % 25 == 0 {
+                let mut moved = rig.clone();
+                moved.shift(by);
+                here.push(numbers(&moved));
+                born.push(numbers(rig));
+            }
+            seen[0] |= rig.slide.on;
+            seen[1] |= rig.braced_for.is_some();
+            seen[2] |= !rig.idle.0.is_empty();
+        });
+        assert_eq!(seen[0..3], [true, true, true], "body {body}: {seen:?}");
+        let mut there = Vec::new();
+        journey(recipe, by, usize::MAX, by, |image, _, rig, _| {
+            if image % 25 == 0 {
+                there.push(numbers(rig));
+            }
+        });
+        for (k, ((a, b), was)) in here.iter().zip(&there).zip(&born).enumerate() {
+            assert_eq!(a.len(), b.len(), "body {body}, image {}", k * 25);
+            assert!(a.len() > 500, "only {} numbers read", a.len());
+            for (((field, a), (_, b)), (_, was)) in a.iter().zip(b).zip(was) {
+                // Zéro des deux côtés : une place que ce corps n'a pas encore remplie.
+                let same = a == b
+                    || (*b == 0.0 && *was == 0.0)
+                    || (a.is_nan() && b.is_nan())
+                    || (a - b).abs() < 512.0;
+                assert!(same, "body {body}, image {}: `{field}` {a} for {b}", k * 25);
+            }
+        }
+    }
+}

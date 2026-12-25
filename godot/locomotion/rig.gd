@@ -2054,6 +2054,17 @@ func _order_rust() -> void:
 		rust.call("stance", mouth_brace, mouth_step)
 
 
+## L'origine du monde change : ce que le pont garde comme place bouge de `by`. Les places d'ici sont
+## déplacées par `rebase.gd`. Un pont sans `shift` rend la pose au calcul d'ici.
+func shift_origin(by: Vector3) -> void:
+	if rust == null:
+		return
+	if rust.has_method("shift"):
+		rust.call("shift", by)
+	else:
+		rust = null
+
+
 ## Où irait la bouche pour cette cible, à poids 1, sans que rien ne bouge. Un corps haut perché est
 ## compté pattes avant écartées. `INF` avec un pont qui ne sait pas le dire.
 func foresee(motor: Motor, target: Vector3) -> Vector3:

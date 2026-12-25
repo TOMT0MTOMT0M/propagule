@@ -58,6 +58,8 @@ impl Rig {
         self.shift_weight(delta);
         // Après une réception, les pattes amortissent sans rebond.
         let damping = lerp(1.0, 0.62, smoothstep(0.35, 0.8, self.since_landing));
+        let slide = self.slide.share();
+        stiffness *= 1.0 + 0.4 * slide;
         let spring = Spring::new(stiffness, damping, delta);
         // Un peu en avance : le corps descend avant que la patte arrière ne se tende.
         let soon = Vec2::new(self.velocity.x, self.velocity.z) * 0.07;
@@ -66,7 +68,12 @@ impl Rig {
             let mut support = self.supports[i];
             let height = girdle.stand;
             let before = support.ground;
-            support.ground = lerp(before, self.ground_under(plan, i), ease(9.0, delta));
+            let mut under = self.ground_under(plan, i);
+            let laid = (slide > 0.0).then(|| self.slide_support(plan, motion, i));
+            if let Some([floor, _]) = laid {
+                under = lerp(under, floor, slide);
+            }
+            support.ground = lerp(before, under, ease(9.0 + 9.0 * slide, delta));
             let rate = (support.ground - before) / delta;
             support.ground_velocity = lerp(support.ground_velocity, rate, blend);
             let (mut carried, mut vault, mut excess) = (0.0, 0.0, 0.0_f64);
@@ -114,6 +121,9 @@ impl Rig {
             goal = goal
                 .min(ceiling)
                 .max(support.ground + height * lerp(0.70, 0.52, coil));
+            if let Some([_, high]) = laid {
+                goal = lerp(goal, high, slide);
+            }
             let blow = support.shock * ease(26.0, delta);
             support.shock -= blow;
             // L'amortisseur suit le sol : à vitesse de sol égale, le corps ne traîne pas derrière.
@@ -122,6 +132,7 @@ impl Rig {
             support.height = rest + off;
             support.velocity = rate - blow;
             support.yaw = lerp(support.yaw, twist * 0.5 * 0.20, blend);
+            lean *= 1.0 - slide;
             support.roll = lerp(support.roll, clamp(lean, -1.0, 1.0) * 0.085, blend);
             // Au repos, le poids passe lentement d'un côté à l'autre.
             let width = f64::from(plan.legs[girdle.legs[0]].contact.x.abs());
@@ -142,7 +153,7 @@ impl Rig {
     /// Au repos, le poids passe d'un côté à l'autre et y reste un moment, comme un animal debout.
     fn shift_weight(&mut self, delta: f64) {
         let slow = self.time * 0.55 + 0.8 * (self.time * 0.23).sin();
-        let goal = (3.0 * slow.sin()).tanh() * (1.0 - self.moving);
+        let goal = (3.0 * slow.sin()).tanh() * (1.0 - self.moving) * (1.0 - self.slide.share());
         self.lean = lerp(self.lean, goal, ease(2.2, delta));
     }
 
@@ -164,7 +175,7 @@ impl Rig {
         };
         self.ground_roll = lerp(self.ground_roll, clamp(tilt, -0.5, 0.5), ease(5.0, delta));
         let bank = (motion.speed * motion.turn_rate / GRAVITY).atan();
-        let goal_roll = self.ground_roll * 0.42 - bank * 0.85;
+        let mut goal_roll = self.ground_roll * 0.42 - bank * 0.85;
         let mut goal_pitch = clamp(-motion.acceleration * 0.022, -0.09, 0.13);
         let last = self.supports.len() - 1;
         if last > 0 {
@@ -178,7 +189,14 @@ impl Rig {
             goal_pitch +=
                 0.10 * self.gait.run + 0.03 * (2.0 * TAU * self.gait.cycle).sin() * self.moving;
         }
-        let spring = Spring::new(11.0 / plan.hip_height.sqrt(), 0.7, delta);
+        let slide = self.slide.share();
+        if slide > 0.0 {
+            let [pitch, roll] = self.slide_attitude(plan, motion);
+            goal_pitch = lerp(goal_pitch, pitch + 0.070 * self.judder(1.0), slide);
+            goal_roll = lerp(goal_roll, roll + 0.105 * self.judder(2.0), slide);
+        }
+        let w = 11.0 * (1.0 + 0.4 * slide) / plan.hip_height.sqrt();
+        let spring = Spring::new(w, 0.7, delta);
         let (off, rate) = spring.step(self.pitch - goal_pitch, self.pitch_velocity);
         self.pitch = goal_pitch + off;
         self.pitch_velocity = rate;
@@ -219,6 +237,7 @@ impl Rig {
             flex += wave * 0.055 * moving * (1.0 - gallop) * 2.0;
         }
         yaw += (TAU * cycle - along * 3.0).sin() * 0.05 * moving * (1.0 - gallop);
+        yaw += 0.07 * along * self.judder(3.0);
         // Dans l'eau, une onde de côté descend la colonne et grandit vers la queue.
         let wave = (TAU * self.stroke + along * 2.4).sin();
         yaw += self.wet * self.sinuous * 0.24 * (0.55 - 0.6 * along) * wave;
@@ -326,6 +345,7 @@ impl Rig {
                 let drop = f64::from(hip.y) - f64::from(ankle.y) - high;
                 let taut = flat >= most || drop > cap;
                 if taut
+                    && !self.slide.on
                     && (walking || (all_down && self.may_resettle(plan, leg, &mut foot, motion)))
                 {
                     foot.lift(Vec3::ZERO);

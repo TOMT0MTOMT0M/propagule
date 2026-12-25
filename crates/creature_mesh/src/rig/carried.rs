@@ -28,7 +28,14 @@ impl Rig {
                 if bone.fused {
                     angle = 0.0;
                 }
-                let turned = self.turned[parent] * about_side(angle);
+                let mut turned = self.turned[parent] * about_side(angle);
+                let slide = self.slide.share();
+                if slide > 0.0 && !bone.fused {
+                    // Bras ouverts, en balancier.
+                    let wide = if joint == 0.0 { 0.75 } else { 0.10 };
+                    let wave = 0.22 * self.judder(4.0 + root.side + joint);
+                    turned *= about_ahead(root.side * wide * slide + wave);
+                }
                 let at = self.on_bone(plan, parent, bone.head);
                 self.place(plan, i, turned, at);
             }

@@ -91,12 +91,17 @@ fn motion(v: &[f64]) -> (f64, Motion, Option<[f32; 3]>) {
         load: v[24],
         altitude: v[25],
         under: v[26] != 0.0,
+        ..Motion::default()
     };
     (v[0], motion, look.is_finite().then(|| look.to_array()))
 }
 
 /// Ce que la bouche doit atteindre, après la cible du regard.
 fn reach(v: &[f64]) -> Reach {
+    // Traces d'avant la bouche.
+    if v.len() < 40 {
+        return Reach::default();
+    }
     let target = point(&v[36..]);
     Reach {
         rest: point(&v[32..]),

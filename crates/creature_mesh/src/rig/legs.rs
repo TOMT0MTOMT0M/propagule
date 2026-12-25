@@ -32,6 +32,20 @@ pub(super) struct Tube {
     radius: [f64; 2],
 }
 
+impl Tube {
+    /// Décale ce qui est une place du monde. Sans `..` : un champ neuf doit dire ici ce qu'il est.
+    pub(super) fn shift(&mut self, by: Vec3) {
+        let Self {
+            from,
+            axis: _,
+            side: _,
+            square: _,
+            radius: _,
+        } = self;
+        *from += by;
+    }
+}
+
 /// De combien déplacer un point pour qu'il sorte du tronc, `margin` compris.
 fn out_of_trunk(tubes: &[Tube], point: Vec3, margin: f64) -> Vec3 {
     let mut push = Vec3::ZERO;
@@ -221,10 +235,11 @@ impl Rig {
         let hip = self.hip(plan, leg, &foot);
         let yaw = foot_frame(&foot);
         let mut ball = ball(plan, leg, &foot);
-        let stepping = !foot.planted && !foot.loose;
+        // Un pied qui dérape suit son propre chemin, posé ou décroché.
+        let stepping = !foot.planted && !foot.loose && !self.slide.on;
         // Part des corrections du pied levé : nulle au lever et à la pose, sinon la patte saute.
         let t = foot.progress;
-        let free = if foot.planted {
+        let free = if foot.planted || self.slide.on && !self.flying {
             0.0
         } else if stepping {
             smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.65, 1.0, t))
@@ -265,7 +280,10 @@ impl Rig {
         // Tronc descendu entre des pattes écartées : le genou monte à mesure que la patte se couche.
         // Debout, il se tient bas et la cuisse reste droite.
         let up = foot.open * lerp(-KNEE_DROP, KNEE_RAISE, self.knees_up);
-        let pole = across(base * leg.pole + vec3(0.0, up, 0.0));
+        // En glissade, genoux et coudes s'ouvrent : le corps s'étale.
+        let slide = self.slide.share();
+        let open = base.x_axis * (0.55 * slide * leg.side) as f32;
+        let pole = across(base * leg.pole + vec3(0.0, up, 0.0) + open);
         let reached = hip + line * limb.span as f32;
         // Le genou ou le coude tourne autour de la ligne hanche-cheville, vers l'extérieur, juste
         // ce qu'il faut pour que le membre reste hors du tronc. Longueurs et appui inchangés.
@@ -285,7 +303,15 @@ impl Rig {
         let swivel = lerp(before, wanted, ease(quick, delta)) as f32;
         self.swivel[i] = swivel;
         let turn = clamp(f64::from(swivel) / 1.4, 0.0, 1.0);
-        let pole = across(slerp(pole, out, turn));
+        let mut pole = across(slerp(pole, out, turn));
+        if slide > 0.0 {
+            // Hanche tout près du pied, le genou pourrait changer de côté d'une image à l'autre.
+            let was = base * foot.knee;
+            // En sortie, le retard s'éteint avec la glissade.
+            let rate = if self.slide.on { 13.0 } else { 13.0 / slide };
+            pole = across(slerp(was, pole, ease(rate, delta)));
+        }
+        self.feet[i].knee = base.transpose() * pole;
         let knee = mid + pole * bow;
         self.aim(plan, leg.upper, [hip, knee], pole, leg.pole);
         self.aim(plan, leg.lower, [knee, reached], pole, leg.pole);
@@ -293,7 +319,8 @@ impl Rig {
         if let Some(shank) = leg.metapod {
             self.aim(plan, shank, [reached, toes], yaw.z_axis, Vec3::Z);
         }
-        let level = arc(Vec3::Y, foot.normal) * yaw;
+        let upright = if slide > 0.0 { yaw.y_axis } else { Vec3::Y };
+        let level = arc(upright, foot.normal) * yaw;
         self.place(plan, leg.paw, level * about_side(foot.curl), toes);
     }
 

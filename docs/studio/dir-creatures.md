@@ -2,7 +2,7 @@
 
 Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**`, `godot/flight/**`, `crates/creature_core/**`, `crates/creature_mesh/**`. Tenu à jour à chaque lot ; une session coupée repart d'ici.
 
-## Reprise à neuf (23/12/2026, 5 h 55)
+## Reprise à neuf (25/12/2026)
 
 Historique : [archives/dir-creatures-2212.md](archives/dir-creatures-2212.md).
 
@@ -43,7 +43,7 @@ En jeu : couleurs franches et peau mouillée plus claire (`skin.gdshader`, `skin
 
 | Lot | Dossier | Contenu |
 |---|---|---|
-| E2, spec 018 : vingt espèces distinctes, deux faunes | `especes-1` | commité, hors du jeu ; restent les défauts listés dans « Pour reprendre » et le `juge` |
+| E2, spec 018 : vingt espèces distinctes, deux faunes | `especes-2` | statures en cours ; voir « Pour reprendre » |
 
 ### Fixé à la main, à retirer (Tom, 23/12 : toute la faune est tirée de la graine de la partie)
 
@@ -76,24 +76,21 @@ Le corps du joueur et ses quatre familles de départ ne sont pas concernés : c'
 - Manger et boire : `out/essaim/dir-creatures/lot-repas/iter-2/repas.avi`, `planche-boire.png` ; `lot-repas/planche.png`, `echasses-boivent.png`, `dalle-prise.png`.
 - Tailles, pattes, muscles, corpulence : `out/essaim/dir-creatures/lot-d1d2/planche-d1-*.png` (quatre familles).
 
-### Pour reprendre (23/12, 15 h 25, quota de la semaine à 96 %)
+### Pour reprendre (25/12)
 
-- **Lot E2, spec 018 : commité, pas branché dans le jeu, pas passé au `juge`** (plus d'agent lancé, ordre du producteur). Planches et bancs : `out/essaim/dir-creatures/especes-1/` (`planche-2312.png`, `planche-7841.png`, `planche-adaptation.png`), tout refaire : `banc-b/tout.sh`. Page : [creatures-faune.md](../systemes/creatures-faune.md), dernière section.
-  - Tirage Rust : `creature_mesh` 77 tests sur 77 en release, clippy. Banc et peaux : `SHORE-CHECK: PASS`, planches regardées.
-  - Cases vides : une ceinture de pattes portée par la queue tirait le corps vers l'origine du monde. Corrigé dans `aa45e9d` ; en jeu, il faut la prochaine DLL (`pont.md`). Sans doute aussi la cause de l'Affût absent du banc : à vérifier.
-- **Défauts vus sur les planches, à corriger d'abord :**
-  - Faune 7841 : la 5 (marais) et la 12 (prairie) se confondent presque : rayures vertes, queue dressée, même port. La règle de teinte ne vaut que dans un même milieu ; l'étendre aux milieux voisins, ou compter la queue dans l'écart.
-  - Yeux petits, parfois invisibles (graine 2313 : noyés dans la graisse en taïga) : agrandir et sortir les yeux du mât dans le tirage, pas par une pièce ajoutée.
-  - Forêt humide : la graine 2312 est encore pêche, trop claire pour une robe sombre.
-  - Légendes fausses : « deux fois plus haute » sur des bêtes basses (2312 n° 11, 7841 n° 19), « pattes très longues » pour la 2313 du désert, qui a des pattes courtes.
-  - Bêtes souvent plus petites que le joueur à l'œil, même un cran au-dessus : le danger se lit peu par la taille. À 15 m, les petites disparaissent dans l'herbe.
-  - Faune de quarante : 4 % d'espèces manquantes.
-- **Prochaine étape :** ces défauts, puis `juge` sur les trois planches.
-- **Ensuite :** E1 (coût de 1, 5, 10, 20 corps, au calme avec `dir-technique`), E3, E4. Accord avec `dir-jeu` pour E4 : `core_sim::fauna` donne graine, traits, climat ; `creature_mesh::species` prend toute la liste de la planète et rend corps, robe et numéro d'essai ; référence du joueur et essai sauvegardés avec l'espèce ; un corps sauvegardé ne bouge plus.
-- Puis « Non fini » ci-dessus et les lots de squelette ci-dessous.
-- Squelette, premier lot : la course des échasses à deux pattes. Arbre d'essai prêt, avec son cache Godot : `out/essaim/dir-creatures/lot-appuis/tree` (à ramener sur HEAD) ; banc et mesures : `lot-appuis/banc/`, `rapport.md` ; films : `lot-appuis/film/iter-2-livre-*.avi`.
+Contrat des lots d'espèces, cibles chiffrées : `out/essaim/dir-creatures/especes-2/CONTRAT.md`. Ordre du producteur :
+
+1. **Taille et carrure selon le niveau : commité, pas branché dans le jeu.** Décision 125. Six suites `creature_mesh` et clippy verts, relancés sur l'état commité. Silhouettes : `especes-2/silhouettes-1-2312.png`, `silhouettes-1-7841.png` (tirées avant la dernière retouche des palettes et du niveau 0). Pas passé au `juge`.
+2. **Plans de corps variés (statures) : en cours**, arbre `especes-2/tree`. Correctif attendu : `especes-2/etape-2.patch`. Repères : `eclaireur/plans-de-corps.md` (les chiffres y sont des estimations).
+3. **Lisibilité** : yeux, 7841 n° 5 et 12, forêt humide, 15 m dans l'herbe, légendes. À faire, même contrat, étape 3.
+4. **Glissade : commité, pas branché.** Demande à `dir-technique` dans `pont.md` : `out/essaim/dir-creatures/glissade/monde.patch`, avec la prochaine DLL. Images : `glissade/ruban-avant-apres.jpg`, `seq-b.jpg`, `banc-3.jpg`. À revoir : corps un peu figé pendant la glisse, à juger en mouvement ; bipède face à l'aval encore haut ; ni poussière ni éboulis ; `rig.gd` ne l'a pas, donc ni l'Affût ni l'Aplomb ; le trébuchement (`wobble`) ne se voit toujours pas.
+5. **Puis le `juge`** sur deux planches de vingt, graines 2312 et 7841.
+
+- Banc des planches : `especes-1/banc-b/tout.sh`, à copier dans `especes-2`.
+- Ensuite : E3, E4. Accord avec `dir-jeu` pour E4 : `core_sim::fauna` donne graine, traits, climat ; `creature_mesh::species` rend corps, robe et numéro d'essai ; la référence du joueur est sauvegardée avec l'espèce.
+- Squelette, premier lot après la faune : la course des échasses à deux pattes. Arbre : `lot-appuis/tree` (à ramener sur HEAD) ; banc et mesures : `lot-appuis/banc/`, `rapport.md`.
 - Un agent ne copie pas `godot/.godot` (refusé par une règle) : Godot refait le cache de l'arbre par `--headless --import`.
-- `dir-jeu` a quatre branchements de cette direction en attente : manger et boire, squelette affiché, queue, pose libre (après `TrameSim.spots`). Tant qu'ils manquent, rien de tout cela ne se voit en jeu.
+- `dir-jeu` a quatre branchements de cette direction en attente : manger et boire, squelette affiché, queue, pose libre (après `TrameSim.spots`).
 
 ### Leçons de la nuit
 

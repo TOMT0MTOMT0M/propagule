@@ -13,6 +13,7 @@ Entrée : [creatures.md](creatures.md). Pourquoi : [creatures-optimisations.md](
 | `plan.rs` | `body_plan.gd` | colonne, cou, queue, pattes, bras, ailes, ceintures |
 | `gait.rs` | `gait.gd` | allure |
 | `feet.rs`, `legs.rs` | `rig.gd` | pas et appuis ; genou, sortie du tronc |
+| `slide.rs` | rien : Rust seulement | glissade sur un versant trop raide |
 | `trunk.rs`, `ends.rs`, `carried.rs` | `rig.gd` | ceintures et colonne ; queue, cou, tête ; bras et os portés |
 | `mouth.rs` | `rig.gd`, section « Bouche » | la bouche va à sa cible : cou, tête, tronc |
 | `air.rs` | `rig.gd` | saut, vol porté, nage |
@@ -226,6 +227,60 @@ La pose se calcule en Rust dès que la DLL porte `BodyRig` ; sans la classe, ou 
 - **Ce que la comparaison donne** : banc de vol (7 corps, 43 s : marche, trot, galop, envol, vol battu, plané, atterrissage, nage, plongée) : 21 images au-dessus de 2 mm sur environ 9 000, toutes dans les 0,7 première seconde d'un corps déjà en mouvement à sa pose (11 mm au pire, qui s'éteint). Films de marche : seul le quadrupède de 500 kg dépasse, 4 à 24 mm pendant ses premières secondes. Rive (joueur et un petit) : écart de départ des rayons d'aile repliés (jusqu'à 0,2 m pendant une demi-seconde, puis moins de 2 mm pendant des milliers d'images), et un pied posé à 29 mm de l'autre calcul après un seuil franchi d'un côté et pas de l'autre. Deux départs différents du même mouvement, pas une faute.
 - **Coût au banc de vol** (`--clock`, 7 corps, tout le calcul des corps par image) : 6,15 ms en GDScript, 2,06 ms en Rust. La pose elle-même : 25 µs par corps, plus 20 µs de relecture (`feet`, `gait`, `tone`, `flesh_*`) et 23 µs de `folds` pour un corps ailé.
 - **Restent en GDScript sur la rive** : l'Affût et l'Aplomb (`beast_motor.gd`) et tout corps rapiécé.
+
+## Changement d'origine (25/12/2026)
+
+Le monde ouvert rapproche son origine du joueur au-delà de 1 024 m, d'un pas de 1 536 m. `Rig::shift(by)`, `BodyRig.shift(by)` et `rig.gd` `shift_origin(by)` ajoutent `by` à toutes les places gardées, à aucune vitesse ni direction. `rebase.gd` retire son décalage : `open_world.gd` donne donc `-shift`.
+
+- Une donnée nouvelle ne s'oublie pas : chaque `shift` nomme tous les champs, un champ de plus ne compile pas. `a_shift_moves_every_place_and_nothing_else` compare ensuite l'état, nombre par nombre, à celui d'un corps né là-bas.
+- `a_new_origin_never_shows` : moins de 2 mm d'écart à toutes les images qui suivent, en marche, course, saut, vol, glissade et prise au sol.
+- Limite : loin de zéro, les flottants sont plus grossiers. De 1 024 à -512 m, deux corps identiques finissent par s'écarter de quelques millimètres au bout de la queue. Ce n'est pas un saut.
+- Un pont sans `shift` rend la pose à `rig.gd` au premier décalage.
+
+## Glissade (25/12/2026)
+
+`slide.rs`. Au-delà de 40°, la règle de pente emporte le corps ([pentes.md](pentes.md)). La pose le montre : il dérape, il ne marche plus.
+
+**Entrée.** Deux champs de `Motion` : `slide` (vitesse de glissade, x et z, m/s) et `lean` (pente du terrain en tangente, x et z). Le pont les remplit depuis `Walker.slope`. Nuls par défaut : la pose est alors celle d'avant, au bit près. `BodyRig.lead` les accepte aussi, en quatre valeurs facultatives à la fin de la liste.
+
+**Ce qu'on voit.**
+
+- Le cycle des pas s'arrête. Les pieds restent au sol et glissent avec le corps.
+- Le tronc se couche sur le versant, ventre bas. Face à l'aval, la croupe est plus basse que les épaules.
+- Les pattes s'étalent, genoux ouverts, griffes plantées. Celles d'aval sont tendues en frein, celles d'amont pliées.
+- Deux pattes : l'une freine devant, l'autre plie dessous ; le corps se rejette vers l'amont, assis bas.
+- La queue se relève et fouette ; de flanc, elle se porte vers l'amont. Les bras s'ouvrent.
+- La tête vise l'aval. Dos à la pente, le cou se couche et la tête s'aligne sur le versant.
+- Le corps tremble et chaque pied ratisse : la griffe tient, le corps lui échappe, elle lâche. De temps en temps une patte décroche et se replace ; ce replacement est un vrai pas (`footfalls`).
+
+Tout grandit avec la vitesse. À la fin, le corps se relève et les pattes se rattrapent en deux temps, une diagonale puis l'autre. Aucun hasard : tout vient du temps écoulé.
+
+| Réglage | Valeur | Unité |
+|---|---|---|
+| `FROM`, `UNTIL` | 0,10 ; 0,05 | m/s, vitesse qui déclenche, puis qui arrête |
+| | 0,50 ; 0,30 | les mêmes, en part de la vitesse des pattes : une course reste une course |
+| `HOLD` | 0,12 | s sous le seuil avant de se reprendre |
+| `ENTER`, `LEAVE` | 0,20 ; 0,40 | s |
+| `FULL` | 5 | m/s, tout est au plus fort |
+| `BELLY` | 0,34 puis 0,16 | part du vide sous le ventre d'un corps debout |
+| `SPLAY`, `BRAKE`, `HOLD_ON` | 0,42 ; 0,88 ; 0,34 | part de ce que la patte permet : dehors, aval, amont |
+| `SQUAT`, `CLAWS` | 0,16 ; 0,28 | rad |
+| `LOOSE`, `LOOSE_S` | 1,2 puis 2,8 ; 0,27 | décrochages par seconde ; durée en s, corps de 1 m |
+| `RAKE`, `RAKE_RATE` | 0,11 ; 1,1 | part de la patte ; tours par seconde, corps de 1 m |
+| `CATCH_S` | 0,23 | s, pas de rattrapage, corps de 1 m |
+| `QUICKEST` | 24 | rad/s, pied le plus vif |
+
+**Limites.**
+
+- **Visible dans le monde ouvert seulement**, le seul lieu où la règle de pente agit. Il faut pour cela que `open_world.gd` engage le pont (voir « Changement d'origine »).
+- `rig.gd` n'a pas la glissade. Un corps qu'il pose encore (`--rig=gdscript`, Affût, Aplomb) recule comme avant.
+- Un corps sans patte n'a pas de pose du tout (`RigError::NoLegs`) : rien à montrer.
+- Le versant est lu comme un plan sous le corps. Le ventre peut toucher une bosse entre les pieds.
+- Un corps posé debout de flanc sur 60° part d'une pose déjà tordue : ses genoux d'amont sautent au départ. Arrivé par un bord moins raide, il ne saute pas.
+- Aucune poussière ni éboulis : ce n'est que la pose.
+- Le trébuchement (`Walker.slope.wobble`) n'est pas lu par la pose.
+
+**Banc.** `godot --path godot --fixed-fps 60 res://locomotion/slide_shot.tscn -- --out=<dossier> [--angle=50] [--only=0,1] [--ways=down,up,flank] [--at=0,0.5,1.5]` : un plan incliné, une image par instant. Tests : `a_sliding_body_skids_instead_of_walking`, `a_run_or_a_flight_is_not_a_slide`.
 
 ## Ceintures
 

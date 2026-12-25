@@ -67,6 +67,11 @@ Les hauteurs du versant bosselé sont les plus grandes mesurées à 60 et 30 pas
 
 Mesures : `cargo test --release -p core_sim --test slope sweep -- --ignored --nocapture` (15 s), et `terraces` de même.
 
+## Ce que la pose en montre
+
+- Glissade : le corps dérape, couché sur le versant, pattes étalées ([creatures-pose-rust.md](creatures-pose-rust.md), « Glissade »).
+- Trébuchement (`wobble`) : rien ne le montre encore.
+
 ## La faune
 
 `Field::clear` dit si la ligne droite est libre, `Field::route` cherche un chemin sur une grille de 64 × 64 cases au plus. Aucun pas ne dépasse 40°, à la montée comme à la descente, et un but hors d'atteinte donne la case atteignable la plus proche. `first_block` contrôle un chemin sans corps, avec une mesure sur 1,5 m : c'est la fonction de `dir-monde` pour ses liaisons garanties.

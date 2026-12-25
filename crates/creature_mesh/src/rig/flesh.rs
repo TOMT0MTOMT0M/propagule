@@ -57,6 +57,22 @@ impl Flesh {
         }
     }
 
+    /// Décale ce qui est une place du monde. Sans `..` : un champ neuf doit dire ici ce qu'il est.
+    pub(super) fn shift(&mut self, by: Vec3) {
+        let Self {
+            from,
+            axis: _,
+            square: _,
+            capsules: _,
+            rear: _,
+            front: _,
+            legs: _,
+        } = self;
+        for place in from {
+            *place += by;
+        }
+    }
+
     pub(crate) fn follow(&mut self, plan: &BodyPlan, pose: &[Frame]) {
         for (i, frame) in pose.iter().enumerate() {
             self.from[i] = frame.origin;

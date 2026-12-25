@@ -87,7 +87,8 @@ impl BodyRig {
 
     /// Pour un corps que le script place lui-même (`beast_motor.gd`), sans `CreatureBody.advance` :
     /// le mouvement que liront `reset` et `advance` jusqu'au prochain `lead`. `values` : x et z du
-    /// sol, puis les champs `MOTION` de `rig_trace.gd`, dans cet ordre. Faux si la liste est trop
+    /// sol, puis les champs `MOTION` de `rig_trace.gd`, dans cet ordre ; quatre de plus, facultatives,
+    /// pour une glissade : sa vitesse (x, z), la pente en tangente (x, z). Faux si la liste est trop
     /// courte ; le mouvement du corps reste alors lu.
     #[func]
     fn lead(&mut self, values: PackedFloat64Array) -> bool {
@@ -122,6 +123,8 @@ impl BodyRig {
             load: v[23],
             altitude: v[24],
             under: v[25] != 0.0,
+            slide: led_pair(v, LED),
+            lean: led_pair(v, LED + 2),
         });
         true
     }
@@ -135,6 +138,23 @@ impl BodyRig {
         });
         if let Err(why) = done {
             self.refuse(&format!("reset: {why}"));
+        }
+    }
+
+    /// L'origine du monde change : tout ce que la pose garde comme place bouge de `by`, mouvement
+    /// donné par `lead` compris. À appeler entre deux images ; `CreatureBody.shift_to` déplace le
+    /// corps lui-même.
+    #[func]
+    fn shift(&mut self, by: Vector3) {
+        if !by.is_finite() {
+            self.refuse("shift: the step is not finite");
+            return;
+        }
+        if let Some(puppet) = &mut self.puppet {
+            puppet.shift(vec3(by));
+        }
+        if let Some(led) = &mut self.led {
+            led.shift(vec3(by));
         }
     }
 
@@ -430,6 +450,11 @@ impl Puppet {
         })
     }
 
+    fn shift(&mut self, by: Vec3) {
+        self.rig.shift(by);
+        self.order.shift(by);
+    }
+
     fn reach(&mut self, order: Reach) {
         self.order = order;
         self.rig.reach(order);
@@ -540,6 +565,20 @@ pub(crate) fn motion_of(w: &Walker, floor: f64) -> Motion {
         brake: aloft.brake.into(),
         load: aloft.load.into(),
         altitude: w.altitude().into(),
+        slide: if w.slope.sliding {
+            w.slope.footing.slide
+        } else {
+            [0.0; 2]
+        },
+        lean: w.slope.lean,
+    }
+}
+
+/// Deux valeurs de `lead`, nulles si la liste s'arrête avant.
+fn led_pair(values: &[f64], from: usize) -> [f32; 2] {
+    match values.get(from..from + 2) {
+        Some(pair) => [pair[0] as f32, pair[1] as f32],
+        None => [0.0; 2],
     }
 }
 
@@ -566,7 +605,8 @@ fn is_sound(m: &Motion) -> bool {
         m.load,
         m.altitude,
     ];
-    all.iter().all(|v| v.is_finite())
+    let slope = m.slide.iter().chain(&m.lean);
+    all.iter().all(|v| v.is_finite()) && slope.into_iter().all(|v| v.is_finite())
 }
 
 /// Place et rotation de chaque os depuis son parent (`_write_pose` de `creature.gd`).
@@ -705,6 +745,22 @@ mod tests {
         assert!(!is_sound(&motion_of(&w, f64::NAN)));
     }
 
+    /// Posé sur une pente de 50°, le marcheur glisse et la pose le sait ; à plat, elle ne reçoit rien.
+    #[test]
+    fn a_slide_reaches_the_pose() {
+        let able = Capabilities::of(&samples::all().unwrap()[0]);
+        let steep = 50.0_f32.to_radians().tan();
+        for (tan, slides) in [(steep, true), (0.0, false)] {
+            let mut w = Walker::new(Limits::of(&able));
+            for _ in 0..60 {
+                w.advance_on([0.0; 2], 0.0, STEP, |_, z| -tan * z);
+            }
+            let m = motion_of(&w, 0.0);
+            assert_eq!(m.slide[1] > 1.0, slides, "{:?}", m.slide);
+            assert!((m.lean[1] + tan).abs() < 0.01 && is_sound(&m));
+        }
+    }
+
     #[test]
     fn local_poses_rebuild_the_world_pose() {
         let at = Vector3::new(3.0, 0.5, -2.0);
@@ -739,6 +795,38 @@ mod tests {
                 assert!(along.length() < 1e-2, "{i}");
             }
         }
+    }
+
+    /// L'origine change entre deux images : même pose, cible de la bouche comprise.
+    #[test]
+    fn a_new_origin_moves_the_pose_and_the_mouth_order() {
+        let by = Vec3::new(-1_536.0, 0.0, 1_536.0);
+        let mut puppets = [0, 1].map(|_| puppet(&samples::all().unwrap()[0], [&[], &[]]).unwrap());
+        let mut motion = standing([768.0, -768.0], 0.0);
+        for p in &mut puppets {
+            p.reset(&motion, &mut flat);
+            let rest = vector(p.rig.plan().bones[p.rig.plan().head].tail);
+            let target = p.rig.motor_point(&motion, vec3(rest)) - Vec3::new(0.0, 0.2, 0.1);
+            p.reach(order(rest, -1, vector(target), 1.0));
+            p.advance(&motion, 0.016, None, &mut flat).unwrap();
+        }
+        let [still, moved] = &mut puppets;
+        moved.shift(by);
+        let mut away = motion;
+        away.shift(by);
+        assert_eq!(away.position, [-768.0, 768.0]);
+        for _ in 0..30 {
+            motion.beat += 0.1;
+            away.beat = motion.beat;
+            // `stance` repart du dernier ordre gardé.
+            moved.reach(moved.order);
+            still.advance(&motion, 0.016, None, &mut flat).unwrap();
+            moved.advance(&away, 0.016, None, &mut flat).unwrap();
+            for (a, b) in still.rig.pose().iter().zip(moved.rig.pose()) {
+                assert!((a.origin + by).distance(b.origin) < 0.002);
+            }
+        }
+        assert!(still.rig.mouth().1 < 0.05);
     }
 
     #[test]

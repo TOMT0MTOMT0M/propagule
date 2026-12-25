@@ -46,6 +46,29 @@ pub struct Fold {
     pub frame: Mat3,
 }
 
+impl Fold {
+    /// Décale ce qui est une place du monde. Sans `..` : un champ neuf doit dire ici ce qu'il est.
+    fn shift(&mut self, by: Vec3) {
+        let Self {
+            wing: _,
+            side: _,
+            pair: _,
+            open: _,
+            rate: _,
+            spar,
+            inner: _,
+            outer: _,
+            length: _,
+            fan: _,
+            arm: _,
+            frame: _,
+        } = self;
+        for place in spar {
+            *place += by;
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Wings {
     /// Paire avant d'abord.
@@ -115,6 +138,21 @@ impl Wings {
         Self {
             folds,
             ..Self::default()
+        }
+    }
+
+    /// Décale ce qui est une place du monde. Sans `..` : un champ neuf doit dire ici ce qu'il est.
+    pub(super) fn shift(&mut self, by: Vec3) {
+        let Self {
+            folds,
+            held: _,
+            flew: _,
+            level: _,
+            glide: _,
+            clock: _,
+        } = self;
+        for fold in folds {
+            fold.shift(by);
         }
     }
 

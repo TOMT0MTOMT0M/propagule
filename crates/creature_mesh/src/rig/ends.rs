@@ -30,9 +30,13 @@ impl Rig {
         let beat =
             (TAU * (cycle - 0.55)).cos() * self.gait.gallop + 0.25 * (2.0 * TAU * cycle).sin();
         let ahead = self.turned[plan.trunk[0]].z_axis;
-        let carry = about_up(f64::from(ahead.x).atan2(f64::from(ahead.z)))
+        let mut carry = about_up(f64::from(ahead.x).atan2(f64::from(ahead.z)))
             * about_side(lerp(0.2, 0.9, borne) * self.pitch + 0.10 * beat * self.moving);
-        let (time, calm) = (self.time, 1.0 - self.moving);
+        let slide = self.slide.share();
+        if slide > 0.0 {
+            carry = slerp_basis(carry, self.slide_tail(plan, motion), slide);
+        }
+        let (time, calm) = (self.time, (1.0 - self.moving) * (1.0 - slide));
         // Au repos, la queue fouette par moments.
         let flick = (time * 0.53).sin().max(0.0).powi(14) * calm;
         let mut before = Vec3::ZERO;
@@ -51,6 +55,7 @@ impl Rig {
             sway += (time * 9.0 - rank * 0.8).sin() * 0.22 * along * flick;
             let wave = (TAU * self.stroke - 1.5 - rank * 0.7).sin();
             sway += self.wet * self.sinuous * 0.62 * along * wave;
+            sway += self.slide_lash(motion, rank, along);
             let aim = unit(carry * about_up(sway) * bone.direction);
             let goal = from + aim * bone.length as f32;
             let w = quickened(lerp(18.0, 9.0, along), plan);
@@ -58,6 +63,12 @@ impl Rig {
             let drift = self.tail_velocity[k] - self.velocity;
             let off = self.tail_at[k] + self.velocity * delta as f32 - goal;
             let mut at = goal + Spring::new(w, 1.0, delta).step3(off, drift).0;
+            let mut floor = floor;
+            if slide > 0.0 {
+                let [x, z] = motion.position;
+                let hill = self.slide.floor(Vec2::new(at.x - x, at.z - z));
+                floor = lerp(floor, hill, slide);
+            }
             at.y = f64::from(at.y).max(floor + bone.radius_tail * 1.2) as f32;
             let mut free = unit(at - from);
             // Limites d'angle : autour du port voulu, puis d'une vertèbre à la suivante.
@@ -117,7 +128,12 @@ impl Rig {
             self.glance = Vec2::from(glance.to);
         }
         let borne = self.wet.max(self.soaring);
-        goal += self.glance * (1.0 - self.moving) as f32 * (1.0 - borne) as f32;
+        let slide = self.slide.share();
+        if slide > 0.0 {
+            goal = mix2(goal, self.slide_gaze(motion), 0.9 * slide);
+        }
+        let calm = (1.0 - self.moving) * (1.0 - slide);
+        goal += self.glance * calm as f32 * (1.0 - borne) as f32;
         goal.x = clamp(f64::from(goal.x), -HEAD_YAW, HEAD_YAW) as f32;
         // Le regard tient sa cible puis saute : la tête ne suit pas les petits écarts.
         if f64::from(goal.distance(self.gaze_goal)) > 0.14 {
@@ -159,11 +175,14 @@ impl Rig {
         let at = self.on_bone(plan, skull.parent.unwrap_or(chest), skull.head);
         // La tête garde son assiette dans le monde : ni le tangage ni le roulis du corps n'y
         // arrivent.
+        let slide = self.slide.share();
         let nod = -f64::from(look.y)
-            + self.pitch * lerp(0.15, 0.6, self.wet.max(self.soaring))
+            + self.pitch * lerp(0.15, 0.6, self.wet.max(self.soaring).max(slide))
+            // Dos à la pente, la tête s'aligne sur le versant.
+            + 0.35 * self.pitch.min(0.0) * slide
             + self.gasp * (0.16 + 0.09 * (self.time * 9.0).sin());
         // Au calme, la tête se penche de temps en temps, comme pour écouter.
-        let listen = (self.time * 0.29).sin().powi(7) * 0.30 * (1.0 - self.moving);
+        let listen = (self.time * 0.29).sin().powi(7) * 0.30 * (1.0 - self.moving) * (1.0 - slide);
         let steady = about_up(motion.heading + f64::from(look.x))
             * about_side(nod)
             * about_ahead(self.roll * 0.25 - f64::from(look.x) * 0.10 + listen);
@@ -189,8 +208,16 @@ impl Rig {
             + about_up(motion.heading) * Vec3::new(0.0, ahead.y, ahead.z);
         let (yaw, up) = (f64::from(look.x), f64::from(look.y));
         let lowered = about_side(0.28 * self.gait.run - up * 0.35 + 0.22 * self.gasp);
-        let frame = about_up(motion.heading + yaw * 0.45) * lowered;
-        let stable = calm + frame * arm;
+        let mut frame = about_up(motion.heading + yaw * 0.45) * lowered;
+        let mut stable = calm + frame * arm;
+        let slide = self.slide.share();
+        if slide > 0.0 {
+            // Le cou suit le tronc couché, un peu relevé vers l'aval, couché vers la prise à l'amont.
+            let raise =
+                0.55 * smoothstep(0.0, 0.6, -self.pitch) - 0.22 * smoothstep(0.0, 0.4, self.pitch);
+            frame = slerp_basis(frame, self.turned[chest] * about_side(raise), slide);
+            stable = mix(stable, root + frame * arm, slide);
+        }
         let rigid = root + self.turned[chest] * arm;
         // La nuque reste à portée du garrot : au saut, la tête part avec le corps.
         let slack = reach * lerp(0.30, 0.48, self.gait.gallop);

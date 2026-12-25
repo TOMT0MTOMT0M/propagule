@@ -21,6 +21,7 @@ mod legs;
 mod math;
 mod mouth;
 mod plan;
+mod slide;
 #[cfg(test)]
 mod tests;
 mod trunk;
@@ -90,6 +91,24 @@ struct Support {
     sway: f64,
 }
 
+impl Support {
+    /// Décale ce qui est une place du monde. Sans `..` : un champ neuf doit dire ici ce qu'il est.
+    fn shift(&mut self, by: Vec3) {
+        let Self {
+            height,
+            velocity: _,
+            shock: _,
+            ground,
+            ground_velocity: _,
+            yaw: _,
+            roll: _,
+            sway: _,
+        } = self;
+        *height += f64::from(by.y);
+        *ground += f64::from(by.y);
+    }
+}
+
 /// Mouvement d'un os porté : écart du bout à sa pose rigide et sa vitesse, puis place et vitesse
 /// de ce bout.
 #[derive(Clone, Copy, Debug)]
@@ -98,6 +117,19 @@ struct Sway {
     rate: Vec3,
     at: Vec3,
     speed: Vec3,
+}
+
+impl Sway {
+    /// Décale ce qui est une place du monde. Sans `..` : un champ neuf doit dire ici ce qu'il est.
+    fn shift(&mut self, by: Vec3) {
+        let Self {
+            off: _,
+            rate: _,
+            at,
+            speed: _,
+        } = self;
+        *at += by;
+    }
 }
 
 const STILL: Sway = Sway {
@@ -189,6 +221,7 @@ pub struct Rig {
     /// Repos : côté qui porte (-1 à 1).
     lean: f64,
     sway: Vec<Sway>,
+    slide: slide::Slide,
 }
 
 impl Rig {
@@ -286,6 +319,7 @@ impl Rig {
             fall: 0.0,
             lean: 0.0,
             sway: vec![STILL; bones],
+            slide: slide::Slide::default(),
             plan,
             able,
             flesh,
@@ -351,7 +385,8 @@ impl Rig {
         let plan = Arc::clone(&self.plan);
         let plan = &*plan;
         self.time += delta;
-        let flat = motion.forward() * motion.speed as f32 + self.reach.step;
+        let flat =
+            motion.forward() * motion.speed as f32 + self.reach.step + Vec2::from(motion.slide);
         self.velocity = Vec3::new(flat.x, self.velocity.y, flat.y);
         let afloat = motion.afloat();
         let share = |on: bool| if on { 1.0 } else { 0.0 };
@@ -365,6 +400,9 @@ impl Rig {
         let turning = motion.turn_rate.abs() * plan.hip_height * 0.55;
         let sidling = f64::from(self.reach.step.length());
         let pace = motion.speed.max(turning).max(sidling);
+        let slipping = self.feel_slide(plan, motion, delta, ground);
+        // Emporté, il ne marche plus : le cycle des pas s'arrête.
+        let pace = if slipping { 0.0 } else { pace };
         let walking = pace > 0.12 && !motion.flying && !afloat;
         self.moving = move_toward(self.moving, share(walking), delta * 4.0);
         if !self.flying {
@@ -403,6 +441,96 @@ impl Rig {
         &self.pose
     }
 
+    /// L'origine du monde change : toutes les places gardées bougent de `by`, aucune vitesse ni
+    /// direction. L'image suivante est celle qu'on aurait eue sans cela. Sans `..` : un champ neuf
+    /// doit dire ici s'il est une place.
+    pub fn shift(&mut self, by: Vec3) {
+        let Self {
+            plan: _,
+            able: _,
+            gait: _,
+            feet,
+            footfalls,
+            pose,
+            drive: _,
+            flesh,
+            wings,
+            supports,
+            turned: _,
+            tail_at,
+            tail_velocity: _,
+            tail_root,
+            pitch: _,
+            pitch_velocity: _,
+            roll: _,
+            roll_velocity: _,
+            bend: _,
+            gaze: _,
+            gaze_velocity: _,
+            gaze_goal: _,
+            glance: _,
+            glance_left: _,
+            steady_height,
+            gasp: _,
+            time: _,
+            moving: _,
+            still: _,
+            still_at,
+            velocity: _,
+            ground_roll: _,
+            load: _,
+            flying: _,
+            wet: _,
+            soaring: _,
+            stroke: _,
+            sinuous: _,
+            reach,
+            crouch: _,
+            knees_up: _,
+            braced_for,
+            squat: _,
+            over: _,
+            crown: _,
+            flare: _,
+            idle,
+            sink: _,
+            need: _,
+            swivel: _,
+            tubes,
+            neck,
+            reach_out: _,
+            dangle: _,
+            dangle_rate: _,
+            last_velocity: _,
+            brace: _,
+            since_landing: _,
+            aloft: _,
+            fall: _,
+            lean: _,
+            sway,
+            slide,
+        } = self;
+        for frame in pose.iter_mut().chain(&mut idle.0) {
+            frame.origin += by;
+        }
+        for place in tail_at.iter_mut().chain(neck).chain(braced_for) {
+            *place += by;
+        }
+        *tail_root += by;
+        *steady_height += f64::from(by.y);
+        still_at.0[0] += by.x;
+        still_at.0[1] += by.z;
+        footfalls.iter_mut().for_each(|step| step.at += by);
+        feet.iter_mut().for_each(|foot| foot.shift(by));
+        supports.iter_mut().for_each(|support| support.shift(by));
+        sway.iter_mut().for_each(|sway| sway.shift(by));
+        tubes.iter_mut().for_each(|tube| tube.shift(by));
+        flesh.shift(by);
+        wings.shift(by);
+        reach.shift(by);
+        slide.shift(by);
+    }
+
     /// Aucune valeur non finie dans ce qui passe d'une image à l'autre.
     fn is_sound(&self, plan: &BodyPlan) -> bool {
         let mut sum = self.pitch + self.roll + self.pitch_velocity + self.roll_velocity + self.bend;
@@ -437,6 +565,7 @@ impl Rig {
         self.swivel.fill(0.0);
         self.sway.fill(STILL);
         self.supports.fill(Support::default());
+        self.slide = slide::Slide::default();
         self.stand(motion, ground);
     }
 

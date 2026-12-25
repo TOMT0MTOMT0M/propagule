@@ -84,9 +84,47 @@ pub struct Motion {
     pub brake: f64,
     pub load: f64,
     pub altitude: f64,
+    /// Glissade sur un versant trop raide : vitesse (x, z) en m/s, qui s'ajoute à celle des pattes,
+    /// et pente du terrain sous le corps, en tangente (x, z). Nulles hors d'une glissade.
+    pub slide: [f32; 2],
+    pub lean: [f32; 2],
 }
 
 impl Motion {
+    /// Décale ce qui est une place du monde. Sans `..` : un champ neuf doit dire ici ce qu'il est.
+    pub fn shift(&mut self, by: Vec3) {
+        let Self {
+            position,
+            heading: _,
+            speed: _,
+            turn_rate: _,
+            acceleration: _,
+            air: _,
+            height,
+            rise: _,
+            floor_height,
+            coil: _,
+            breath: _,
+            swimming: _,
+            under: _,
+            flying: _,
+            bank: _,
+            pitch: _,
+            flap: _,
+            beat: _,
+            tuck: _,
+            brake: _,
+            load: _,
+            altitude: _,
+            slide: _,
+            lean: _,
+        } = self;
+        position[0] += by.x;
+        position[1] += by.z;
+        *height += f64::from(by.y);
+        *floor_height += f64::from(by.y);
+    }
+
     pub(super) fn forward(&self) -> Vec2 {
         Vec2::new(self.heading.sin() as f32, self.heading.cos() as f32)
     }

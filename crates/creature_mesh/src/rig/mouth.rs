@@ -75,6 +75,23 @@ pub struct Reach {
     pub step: Vec2,
 }
 
+impl Reach {
+    /// Décale ce qui est une place du monde. Sans `..` : un champ neuf doit dire ici ce qu'il est.
+    pub fn shift(&mut self, by: Vec3) {
+        let Self {
+            rest: _,
+            bone: _,
+            target,
+            weight: _,
+            brace: _,
+            step: _,
+        } = self;
+        if let Some(target) = target {
+            *target += by;
+        }
+    }
+}
+
 /// Un organe porté autour de la bouche, qui s'ouvre pour la prise.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Petal {

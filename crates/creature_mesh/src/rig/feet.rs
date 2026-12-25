@@ -2,6 +2,7 @@
 
 use super::gait::GRAVITY;
 use super::math::*;
+use super::slide::Skid;
 use super::{quickened, BodyPlan, Footfall, Ground, Leg, Motion, Rig};
 use fast_surface_nets::glam::{Vec2, Vec3};
 use std::f64::consts::PI;
@@ -64,6 +65,9 @@ pub struct Foot {
     pub(super) spread: Option<Vec2>,
     /// Part, lissée, dont cette patte est tenue écartée.
     pub(super) open: f64,
+    pub(super) skid: Skid,
+    /// Côté où pointe le genou, dans le repère de l'os du tronc qui porte la patte.
+    pub(super) knee: Vec3,
 }
 
 impl Default for Foot {
@@ -102,11 +106,60 @@ impl Default for Foot {
             clear: 0.0,
             spread: None,
             open: 0.0,
+            skid: Skid::default(),
+            knee: Vec3::ZERO,
         }
     }
 }
 
 impl Foot {
+    /// Décale ce qui est une place du monde. Sans `..` : un champ neuf doit dire ici ce qu'il est.
+    pub(super) fn shift(&mut self, by: Vec3) {
+        let Self {
+            planted: _,
+            spot,
+            normal: _,
+            yaw: _,
+            load: _,
+            from,
+            goal,
+            goal_normal: _,
+            progress: _,
+            clearance: _,
+            heel: _,
+            curl: _,
+            heel_rate: _,
+            curl_rate: _,
+            excess: _,
+            contact,
+            launch: _,
+            level,
+            brief: _,
+            rested: _,
+            loose: _,
+            hang: _,
+            hang_rate: _,
+            tilt: _,
+            flex: _,
+            flex_rate: _,
+            flex_from: _,
+            flex_push: _,
+            duration: _,
+            aside: _,
+            clear,
+            spread: _,
+            open: _,
+            skid,
+            knee: _,
+        } = self;
+        for place in [spot, from, goal, contact] {
+            *place += by;
+        }
+        *level += f64::from(by.y);
+        *clear += f64::from(by.y);
+        skid.shift(by);
+    }
+
     /// Où est son sol : sous l'appui, sinon là où il va se poser.
     pub(super) fn floor(&self) -> f64 {
         f64::from(if self.planted {
@@ -235,9 +288,13 @@ impl Rig {
         delta: f64,
         ground: &mut Ground,
     ) {
-        self.watch_rest(plan, motion, walking, delta);
+        self.watch_rest(plan, motion, walking || self.slide.on, delta);
         if self.flying {
             self.fly_feet(plan, motion, delta, ground);
+            return;
+        }
+        if self.slide.on {
+            self.skid_feet(plan, motion, delta, ground);
             return;
         }
         let swing = if walking {
@@ -247,7 +304,8 @@ impl Rig {
         };
         let scale = plan.hip_height.min(1.0);
         let duty = self.gait.duty;
-        let all_down = self.feet.iter().all(|foot| foot.planted);
+        let settled = |foot: &Foot| foot.planted && foot.skid.wait <= 0.0;
+        let all_down = self.feet.iter().all(settled);
         let stray = if !walking && all_down {
             self.most_astray(plan, motion, scale)
         } else {
@@ -275,7 +333,9 @@ impl Rig {
                         || late
                         || (behind && taut && phase > duty * 0.55);
                 }
-                if lift || stray == Some(i) {
+                // Fin de glissade : la patte étalée revient sous le corps.
+                let catches = Self::catches(&mut foot, delta);
+                if lift || catches || stray == Some(i) {
                     foot.lift(Vec3::ZERO);
                     foot.rested = !walking;
                 }
@@ -371,6 +431,8 @@ impl Rig {
         // Les postérieurs touchent d'abord, les antérieurs juste après.
         let duration = if foot.brief > 0.0 {
             foot.brief
+        } else if foot.skid.hasty > 0.0 {
+            foot.skid.hasty
         } else {
             duration
         };
@@ -441,6 +503,7 @@ impl Rig {
             let real = !foot.rested || (way > STEP_WAY * self.gait.stride && brisk);
             foot.planted = true;
             foot.brief = 0.0;
+            foot.skid.hasty = 0.0;
             foot.launch = Vec3::ZERO;
             foot.spot = foot.goal;
             foot.normal = foot.goal_normal;
