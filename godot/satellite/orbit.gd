@@ -107,6 +107,33 @@ func under(point: Vector3) -> Vector2:
 	)
 
 
+## La verticale en un point de la carte (m, monde), comme `frame_at` dans le shader.
+func up_at(px: float, py: float) -> Vector3:
+	var c := curve()
+	var base := deg_to_rad(latitude()) * unroll()
+	var a := _eastward(px) * c
+	var f := base + (y - py) * c
+	return Vector3(
+		cos(f) * sin(a),
+		sin(f) * sin(base) + cos(f) * cos(base) * cos(a),
+		-(sin(f) * cos(base) - cos(f) * sin(base) * cos(a))
+	)
+
+
+## Un point de la carte à l'altitude `tall`, dans l'espace : l'inverse de `under`.
+func place(px: float, py: float, tall: float) -> Vector3:
+	var c := curve()
+	if c < 1e-7:
+		return Vector3(_eastward(px), tall, py - y)
+	var up := up_at(px, py)
+	return (up - Vector3.UP) / c + up * tall
+
+
+## Du point visé à la longitude de `px`, par le plus court.
+func _eastward(px: float) -> float:
+	return wrapf(px - x, -WIDTH * 0.5, WIDTH * 0.5)
+
+
 func move(east: float, south: float) -> void:
 	x += east / squeeze()
 	y = clampf(y + south, DEPTH * 0.004, DEPTH * 0.996)

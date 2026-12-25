@@ -63,6 +63,13 @@ var _wide_left := 0
 var _wide_task := -1
 var _wide_done := false
 var _weights_stale := true
+## Lecture de la carte, une étape par image : le numéro de la suivante, et le calcul en fil en cours.
+var _stage := 0
+var _task := -1
+var _altitude: PackedByteArray
+var _climate: PackedByteArray
+var _soil: PackedByteArray
+var _drawn := {}
 
 
 func open(world_seed: int) -> bool:
@@ -76,39 +83,72 @@ func open(world_seed: int) -> bool:
 	return true
 
 
-## Lit la carte dès qu'elle est prête. `true` une fois faite.
+## Lit la carte dès qu'elle est prête, une étape par appel : l'image ne se fige pas. `true` une fois faite.
 func read_map() -> bool:
 	if ready:
 		return true
 	if not map.call("is_ready"):
 		return false
-	var altitude: PackedByteArray = map.call("overview", 0)
-	var climate: PackedByteArray = map.call("overview", 1)
-	var ground: PackedByteArray = map.call("overview", 2)
-	var lake: PackedByteArray = map.call("overview", 3)
-	var relief: PackedByteArray = map.call("overview", 4)
-	_lakes = lake.to_float32_array()
-	textures["map_height"] = _picture(altitude, Image.FORMAT_RF)
-	textures["map_climate"] = _picture(climate, Image.FORMAT_RGBA8)
-	textures["map_ground"] = _picture(ground, Image.FORMAT_RGBA8)
-	textures["map_lake"] = _picture(lake, Image.FORMAT_RF)
-	textures["map_relief"] = _picture(relief, Image.FORMAT_RGBA8)
-	_trace_streams(altitude.to_float32_array(), ground)
-	textures.merge(Tints.make(climate, ground))
-	textures["noise_map"] = _noise()
+	if _task >= 0:
+		if not WorkerThreadPool.is_task_completed(_task):
+			return false
+		_wait_task()
+	match _stage:
+		0:
+			_altitude = map.call("overview", 0)
+			_lakes = map.call("overview", 3).to_float32_array()
+		1:
+			_climate = map.call("overview", 1)
+			# Sans carte graphique, rien ne se dessine : la carte et ses lieux suffisent.
+			ready = _device == null
+		2:
+			_soil = map.call("overview", 2)
+		3:
+			textures["map_relief"] = _picture(map.call("overview", 4), Image.FORMAT_RGBA8)
+			textures["map_height"] = _picture(_altitude, Image.FORMAT_RF)
+			textures["map_climate"] = _picture(_climate, Image.FORMAT_RGBA8)
+			textures["map_ground"] = _picture(_soil, Image.FORMAT_RGBA8)
+			textures["map_lake"] = _picture(_lakes.to_byte_array(), Image.FORMAT_RF)
+			_task = WorkerThreadPool.add_task(_draw_maps)
+		4:
+			textures.merge(_drawn)
+			_drawn.clear()
+			_ask_wide(_altitude)
+			ready = true
+	_stage += 1
+	return ready
+
+
+## Hors du fil principal : le tracé des rivières, le bruit, les teintes et les matières prennent plus d'une
+## seconde. Chaque calcul graphique a son propre périphérique, créé et rendu dans ce fil.
+func _draw_maps() -> void:
+	_trace_streams(_altitude.to_float32_array(), _soil)
+	_drawn["noise_map"] = _noise()
+	_drawn.merge(Tints.make(_climate, _soil))
 	var bake := GpuBake.new()
-	textures["layers"] = bake.texture_arrays(0, 9, 1024, "mat", [0, 2, 3, 4, 5, 7])[0]
+	_drawn["layers"] = bake.texture_arrays(0, 9, 1024, "mat", [0, 2, 3, 4, 5, 7])[0]
 	bake.dispose()
-	_ask_wide(altitude)
-	ready = true
-	return true
+
+
+func _wait_task() -> void:
+	WorkerThreadPool.wait_for_task_completion(_task)
+	_task = -1
+
+
+## Température moyenne d'un lieu, en degrés. La carte la garde de 0 à 100, étirée sur un octet.
+func celsius(x: float, y: float) -> float:
+	return _climate[_cell_at(x, y) * 4] / 2.55 * 0.8 - 20.0
 
 
 ## Niveau de l'eau (mer ou lac) sous un point, -10 000 à sec.
 func water_level(x: float, y: float) -> float:
+	return _lakes[_cell_at(x, y)]
+
+
+func _cell_at(x: float, y: float) -> int:
 	var column := posmod(int(floor(x / 48.0)), CELLS.x)
 	var row := clampi(int(floor(y / 48.0)), 0, CELLS.y - 1)
-	return _lakes[row * CELLS.x + column]
+	return row * CELLS.x + column
 
 
 ## Ce que l'œil touche : le sol, ou l'eau qui le couvre.
@@ -119,6 +159,8 @@ func surface(x: float, y: float) -> float:
 
 ## Tient les étages autour de (x, y), assez fins pour un pixel de `pixel` mètres au sol.
 func follow(x: float, y: float, pixel: float) -> void:
+	if _device == null:
+		return
 	tier_first = clampi(floori(log(maxf(pixel, 0.01) / 0.375) / log(2.0) + 0.35), 0, TIERS)
 	for tier in TIERS:
 		var side := FINEST_MM / 1000.0 * (1 << tier) * TILE
@@ -151,6 +193,8 @@ func follow(x: float, y: float, pixel: float) -> void:
 
 ## Reçoit les carrés finis et avance les fondus. À appeler à chaque image.
 func step(delta: float, most := 4) -> void:
+	if _device == null:
+		return
 	for made: Dictionary in map.call("poll", most):
 		var id: int = made["id"]
 		if id >= WIDE_ID:
@@ -189,6 +233,8 @@ func step(delta: float, most := 4) -> void:
 
 ## Plus rien en attente, plus aucun fondu.
 func settled() -> bool:
+	if ready and _device == null:
+		return true
 	if not ready or world_ready < 1.0:
 		return false
 	for tier in range(tier_first, TIERS):
@@ -199,6 +245,8 @@ func settled() -> bool:
 
 
 func close() -> void:
+	if _task >= 0:
+		_wait_task()
 	if _wide_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_wide_task)
 		_wide_task = -1
@@ -223,6 +271,8 @@ func _picture(data: PackedByteArray, format: Image.Format) -> ImageTexture:
 
 func _make_tiers() -> void:
 	_device = RenderingServer.get_rendering_device()
+	if _device == null:
+		return
 	var format := RDTextureFormat.new()
 	format.format = RenderingDevice.DATA_FORMAT_R32_SFLOAT
 	format.width = TILE * KEPT
@@ -461,8 +511,8 @@ func _trace_streams(altitude: PackedFloat32Array, ground: PackedByteArray) -> vo
 		width[cell * 4] = clampi(roundi(above * 255.0 / 64.0), 1, 255)
 		width[cell * 4 + 1] = clampi(roundi(below * 255.0 / 64.0), 1, 255)
 		width[cell * 4 + 2] = number[cell]
-	textures["map_stream"] = _picture(shape, Image.FORMAT_RGBA8)
-	textures["map_width"] = _picture(width, Image.FORMAT_RGBA8)
+	_drawn["map_stream"] = _picture(shape, Image.FORMAT_RGBA8)
+	_drawn["map_width"] = _picture(width, Image.FORMAT_RGBA8)
 
 
 func _stream_width(ground: PackedByteArray, cell: int) -> float:

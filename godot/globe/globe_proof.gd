@@ -1,11 +1,14 @@
 extends Node3D
-## Choix du lieu de naissance : la Terre vers 6200, que l'on fait tourner.
+## Choix du lieu de naissance : la planète de la partie, tirée de sa graine, que l'on fait tourner.
 ## Souris : glisser, molette, clic sur un repère. Manette : stick gauche, gâchettes,
 ## croix ou LB/RB pour passer d'un site à l'autre, A pour valider, Y pour la nuit.
 ## Clavier : flèches, Entrée, N, Échap.
-## Arguments de capture après `--` : `--site=<id>`, `--night`, `--at=lon,lat`, `--far=2.6`.
+## La planète se calcule en 8 à 17 s : `is_planet_ready()`, puis le signal `planet_ready`.
+## Arguments après `--` : `--seed=`, `--site=<id>`, `--night`, `--at=lon,lat`, `--far=2.6`.
 
 signal site_chosen(id: StringName)
+## L'attente est finie. Part toujours, même si la planète n'a pas pu se faire (erreur au journal).
+signal planet_ready
 
 const Membrane := preload("res://ui/membrane.gd")
 const Sites := preload("res://globe/sites.gd")
@@ -13,13 +16,8 @@ const Place := preload("res://landscape/place.gd")
 const Caption := preload("res://ui/caption.gd")
 const SiteCard := preload("res://globe/site_card.gd")
 const SiteMarkers := preload("res://globe/site_markers.gd")
-const PLANET := preload("res://globe/planet.gdshader")
-const HEIGHT := "res://globe/data/height.res"
-const MAPS := {
-	"color_map": "res://globe/data/color.res",
-	"mask_map": "res://globe/data/masks.res",
-	"cloud_map": "res://globe/data/clouds.res",
-}
+const PlanetView := preload("res://satellite/planet_view.gd")
+const Orbit := preload("res://satellite/orbit.gd")
 const THEME := preload("res://ui/membrane_theme.tres")
 const CARD_MARGIN := 110.0
 const FOV := 32.0
@@ -28,25 +26,36 @@ const FAR := 5.5
 const HOME := 4.25
 const CLOSE := 2.15
 const DEAD_ZONE := 0.18
-const SUN_DAY := Vector3(-0.62, 0.30, 0.72)
+const SUN_DAY := Vector3(-0.50, 0.34, 0.80)
 const SUN_NIGHT := Vector3(0.80, 0.22, -0.72)
-## Lacs d'impact : longitude, latitude, rayon en degrés. Agrandis pour se voir d'ici.
-const CRATERS := [
-	Vector3(-93.5, 52.3, 0.30),
-	Vector3(38.5, 56.6, 0.34),
-	Vector3(-103.0, 41.6, 0.30),
-	Vector3(77.5, 50.6, 0.36),
-	Vector3(104.0, 36.6, 0.28),
-	Vector3(2.4, 47.4, 0.24),
-	Vector3(76.0, 28.0, 0.28),
-]
+const CLOUDS := 0.45
+## Les nuages rasent les sommets écrasés : plus haut, ils se détacheraient du bord.
+const CLOUD_HIGH := 260.0
+## Exposition de jour et de nuit : la planète s'éclaire plus que dans le satellite.
+const FILM := Vector2(2.7, 1.75)
+const STARS := 2.6
+## Rayon de la lueur du lieu caché, en mètres.
+const GLOW := 70.0
+## Passé ce délai, on n'attend plus la planète (s).
+const PATIENCE := 90.0
+const NO_SEED := -1
 
 ## Le dernier lieu confirmé : l'ouverture le lit quand la partie n'a pas de rang à lui donner.
 static var last_chosen: StringName = &""
 
+## Graine de la partie, à poser avant `add_child`. Sinon `--seed=`, sinon 1.
+var world_seed := NO_SEED
+
 var _hidden := false
-var _paint := ShaderMaterial.new()
-var _camera := Camera3D.new()
+var _view := PlanetView.new()
+var _since := Time.get_ticks_msec()
+var _done := false
+var _drawn := false
+## Lieux de naissance de cette planète : `at` (m, monde), `lonlat` et `temperature`, par `id`.
+var _homes := {}
+var _wait := Caption.new()
+var _foot := Caption.new()
+var _shade := ColorRect.new()
 var _markers := SiteMarkers.new()
 var _card := SiteCard.new()
 var _options := {}
@@ -68,24 +77,108 @@ func _ready() -> void:
 	for argument in OS.get_cmdline_user_args():
 		var parts := argument.trim_prefix("--").split("=")
 		_options[parts[0]] = parts[1] if parts.size() > 1 else ""
-	_build_space()
+	if world_seed == NO_SEED:
+		world_seed = int(_options.get("seed", 1))
 	_build_interface()
-	_read_options()
-	_aim()
+	_view.fov = FOV
+	_view.floor_pace = 0.0
+	_view.clouds = CLOUDS
+	_view.cloud_high = CLOUD_HIGH
+	_view.cloud_masses = true
+	_view.star_gain = STARS
+	_view.moon = 1.0
+	_view.glow_size = GLOW
+	add_child(_view)
+	if not _view.open(world_seed):
+		_give_up.call_deferred()
+
+
+## La planète est là, ou l'attente est finie.
+func is_planet_ready() -> bool:
+	return _done
 
 
 func _process(delta: float) -> void:
 	_clock += delta
+	if not _drawn:
+		_view.show_stars(delta)
+		_wait.modulate.a = 0.72 + 0.28 * sin(_clock * 2.4)
+	if not _done:
+		if _view.read():
+			_reveal()
+		elif Time.get_ticks_msec() - _since > PATIENCE * 1000.0:
+			_give_up()
+		return
 	_read_sticks(delta)
 	_glide(delta)
-	_aim()
-	_place_markers(delta)
+	if _drawn:
+		_aim()
+		_view.show_planet(delta)
+		_place_markers(delta)
 	var room := get_viewport().get_visible_rect().size
 	_card.position = Vector2(room.x - _card.size.x - CARD_MARGIN, (room.y - _card.size.y) * 0.5)
 	Membrane.advance(_clock, _look * 4.0)
 
 
+## La planète est calculée : on pose les lieux, puis elle sort de l'ombre.
+func _reveal() -> void:
+	for home: Dictionary in _view.data.map.call("birthplaces"):
+		var at := Vector2(home["at"]) / 1000.0
+		_homes[home["id"]] = {
+			"at": at, "lonlat": home["lonlat"],
+			"temperature": "environ %d °C" % roundi(_view.data.celsius(at.x, at.y)),
+		}
+	for id: StringName in Sites.ALL.map(_id_of) + [Place.HIDDEN]:
+		if not _homes.has(id):
+			push_error("GLOBE: birthplace missing: " + id)
+			_homes[id] = {"at": Vector2.ZERO, "lonlat": Vector2(-180.0, 90.0), "temperature": "—"}
+	_view.glow_spot = _homes[Place.HIDDEN]["at"]
+	_look = _middle()
+	_drawn = true
+	_read_options()
+	_aim()
+	_shade.color.a = 1.0
+	create_tween().tween_property(_shade, "color:a", 0.0, 1.4)
+	_foot.show()
+	_wait.hide()
+	_announce()
+
+
+## Pas de planète : les fiches restent, et les flèches y mènent. La partie peut commencer.
+func _give_up() -> void:
+	push_error("GLOBE: the planet of seed %d never came" % world_seed)
+	for i in Sites.ALL.size():
+		_homes[_id_of(Sites.ALL[i])] = {
+			"at": Vector2.ZERO, "lonlat": Vector2(-160.0 + 40.0 * i, 0.0), "temperature": "—",
+		}
+	_wait.hide()
+	_foot.show()
+	_announce()
+
+
+func _announce() -> void:
+	_done = true
+	print("GLOBE: planet of seed %d in %.1f s" % [world_seed, (Time.get_ticks_msec() - _since) / 1000.0])
+	planet_ready.emit()
+
+
+## Le côté de la planète où il y a le plus de lieux : c'est lui qu'on voit d'abord.
+func _middle() -> Vector2:
+	var sum := Vector3.ZERO
+	for site: Dictionary in Sites.ALL:
+		var spot: Vector2 = _homes[site["id"]]["lonlat"] * (PI / 180.0)
+		sum += Vector3(cos(spot.y) * cos(spot.x), sin(spot.y), cos(spot.y) * sin(spot.x))
+	sum = sum.normalized()
+	return Vector2(rad_to_deg(atan2(sum.z, sum.x)), clampf(rad_to_deg(asin(sum.y)), -24.0, 24.0))
+
+
+func _id_of(site: Dictionary) -> StringName:
+	return site["id"]
+
+
 func _input(event: InputEvent) -> void:
+	if not _done:
+		return
 	# Le stick fait tourner le globe : il ne doit pas aussi déplacer le focus.
 	if event is InputEventJoypadMotion:
 		get_viewport().set_input_as_handled()
@@ -103,6 +196,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if not _drawn:
+		return
 	if event is InputEventMouseButton:
 		match event.button_index:
 			MOUSE_BUTTON_WHEEL_UP:
@@ -135,49 +230,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			_hover(_markers.under(event.position))
 
 
-func _build_space() -> void:
-	_paint.shader = PLANET
-	for key: String in MAPS:
-		_paint.set_shader_parameter(key, load(MAPS[key]))
-	var height: Image = load(HEIGHT)
-	height.generate_mipmaps()
-	_paint.set_shader_parameter("height_map", ImageTexture.create_from_image(height))
-	var craters := PackedVector4Array()
-	for crater: Vector3 in CRATERS:
-		var way := Sites.direction(Vector2(crater.x, crater.y))
-		craters.append(Vector4(way.x, way.y, way.z, deg_to_rad(crater.z)))
-	_paint.set_shader_parameter("craters", craters)
-	var sheet := MeshInstance3D.new()
-	var quad := QuadMesh.new()
-	quad.size = Vector2(2.0, 2.0)
-	sheet.mesh = quad
-	sheet.material_override = _paint
-	sheet.extra_cull_margin = 16384.0
-	add_child(sheet)
-	_camera.fov = FOV
-	_camera.near = 0.01
-	add_child(_camera)
-	var air := Environment.new()
-	air.background_mode = Environment.BG_COLOR
-	air.background_color = Color.BLACK
-	air.tonemap_mode = Environment.TONE_MAPPER_ACES
-	air.tonemap_exposure = 0.62
-	air.glow_enabled = true
-	air.glow_intensity = 0.35
-	air.glow_bloom = 0.0
-	air.glow_hdr_threshold = 1.1
-	air.adjustment_enabled = true
-	air.adjustment_contrast = 1.05
-	air.adjustment_saturation = 1.05
-	var world := WorldEnvironment.new()
-	world.environment = air
-	add_child(world)
-
-
 func _build_interface() -> void:
 	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
 	var layer := CanvasLayer.new()
 	add_child(layer)
+	_shade.color = Color(0.0, 0.0, 0.0, 0.0)
+	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_shade)
 	layer.add_child(_veil(Vector2(0.0, 0.0), Vector2(0.42, 0.42)))
 	layer.add_child(_veil(Vector2(0.0, 1.0), Vector2(0.55, 0.55)))
 	layer.add_child(_markers)
@@ -185,25 +245,33 @@ func _build_interface() -> void:
 	_card.theme = THEME
 	_card.chosen.connect(_confirm)
 	var title := Caption.new()
-	title.position = Vector2(300.0, 40.0)
+	title.position = Vector2(326.0, 40.0)
 	title.add_line(_words("Où naître ?", 44, &"ScreenTitle"))
-	title.add_line(_words("La Terre, vers l'an 6200", 21, &"CardTitle"))
+	title.add_line(_words("Une planète, longtemps après ses bâtisseurs", 21, &"CardTitle"))
 	layer.add_child(title)
 	title.set_density(0.42)
 	title.set_dark(true)
 	var help := "Glisser ou stick : tourner     Molette ou gâchettes : approcher"
 	help += "     ◄ ► : site suivant     N ou Y : jour et nuit"
-	var foot := Caption.new()
-	foot.add_line(_words(help, 17, &"Small"))
-	foot.anchor_left = 0.5
-	foot.anchor_right = 0.5
-	foot.anchor_top = 1.0
-	foot.anchor_bottom = 1.0
-	foot.offset_top = -92.0
-	foot.offset_bottom = -92.0
-	layer.add_child(foot)
-	foot.set_density(0.42)
-	foot.set_dark(true)
+	_foot.add_line(_words(help, 17, &"Small"))
+	_foot.anchor_left = 0.5
+	_foot.anchor_right = 0.5
+	_foot.anchor_top = 1.0
+	_foot.anchor_bottom = 1.0
+	_foot.offset_top = -92.0
+	_foot.offset_bottom = -92.0
+	layer.add_child(_foot)
+	_foot.set_density(0.42)
+	_foot.set_dark(true)
+	_foot.hide()
+	_wait.add_line(_words("La planète se forme…", 26, &"CardTitle"))
+	_wait.anchor_left = 0.5
+	_wait.anchor_right = 0.5
+	_wait.anchor_top = 0.5
+	_wait.anchor_bottom = 0.5
+	layer.add_child(_wait)
+	_wait.set_density(0.42)
+	_wait.set_dark(true)
 
 
 ## Ombre très douce dans un coin : le texte reste lisible devant les nuages.
@@ -286,34 +354,36 @@ func _glide(delta: float) -> void:
 	_dusk = lerpf(_dusk, _dusk_goal, 1.0 - exp(-delta * 2.0))
 
 
-func _turned() -> Basis:
-	var level := Basis(Vector3.UP, -PI * 0.5 - deg_to_rad(_look.x))
-	return Basis(Vector3.RIGHT, deg_to_rad(_look.y)) * level
-
-
 func _aim() -> void:
+	var orbit := _view.orbit
+	var spot: Vector2i = _view.data.map.call("place_mm", _look.x, _look.y)
+	orbit.x = spot.x / 1000.0
+	orbit.y = clampf(spot.y / 1000.0, Orbit.DEPTH * 0.004, Orbit.DEPTH * 0.996)
+	orbit.high = (_far - 1.0) * Orbit.PLANET
 	# Le globe se décale quand une fiche occupe la droite de l'écran.
-	_camera.position = Vector3(0.17 * _slide * (_far - 0.6), 0.0, _far)
-	var angle := _dusk * PI
+	_view.aside = 0.17 * _slide * (_far - 0.6) * Orbit.PLANET
 	var side := SUN_DAY.normalized()
-	var other := SUN_NIGHT.normalized()
-	var between := side.angle_to(other)
-	var sun := side.slerp(other, angle / PI) if between < PI - 0.01 else side
-	_paint.set_shader_parameter("sun_dir", sun)
-	_paint.set_shader_parameter("to_planet", _turned().transposed())
-	_paint.set_shader_parameter("clock", _clock)
+	_view.sun_from_eye = side.slerp(SUN_NIGHT.normalized(), _dusk)
+	_view.film_gain = lerpf(FILM.x, FILM.y, _dusk)
+	# Le lieu caché ne luit que la nuit, vu de près, et bat lentement.
+	var beat := 0.30 + 0.70 * pow(0.5 + 0.5 * sin(_clock * 0.45), 3.0)
+	_view.glow_power = beat * _dusk * smoothstep(3.3, 2.7, _far)
 
 
 func _place_markers(delta: float) -> void:
-	var turned := _turned()
 	var spots := PackedVector2Array()
 	var facing := PackedFloat32Array()
 	for site: Dictionary in Sites.ALL:
-		var at := turned * Sites.direction(site["at"])
-		spots.append(_camera.unproject_position(at))
-		var toward := at.dot((_camera.position - at).normalized())
-		facing.append(smoothstep(0.05, 0.22, toward))
+		var at: Vector2 = _homes[site["id"]]["at"]
+		spots.append(_view.camera.unproject_position(_view.ground_spot(at)))
+		facing.append(_view.facing(at))
 	_markers.place(spots, facing, delta)
+
+
+## La fiche d'un site, complétée par ce que dit la carte.
+func _sheet(index: int) -> Dictionary:
+	var site: Dictionary = Sites.ALL[index]
+	return site.merged({"temperature": _homes[site["id"]]["temperature"]})
 
 
 func _hover(index: int) -> void:
@@ -324,7 +394,7 @@ func _hover(index: int) -> void:
 	if shown < 0:
 		_card.close()
 	else:
-		_card.fill(Sites.ALL[shown])
+		_card.fill(_sheet(shown))
 		_card.present(false)
 
 
@@ -332,16 +402,16 @@ func _hover(index: int) -> void:
 func _glows_under(point: Vector2) -> bool:
 	if _dusk < 0.6 or _far > 3.0:
 		return false
-	var at := _turned() * Sites.direction(Vector2(CRATERS[0].x, CRATERS[0].y))
-	if at.dot((_camera.position - at).normalized()) < 0.15:
+	var at: Vector2 = _homes[Place.HIDDEN]["at"]
+	if _view.facing(at) < 0.6:
 		return false
-	return _camera.unproject_position(at).distance_to(point) < 24.0
+	return _view.camera.unproject_position(_view.ground_spot(at)).distance_to(point) < 24.0
 
 
 func _pick_hidden() -> void:
 	_release()
 	_hidden = true
-	_goal = Vector2(CRATERS[0].x, CRATERS[0].y)
+	_goal = _homes[Place.HIDDEN]["lonlat"]
 	_far_goal = minf(_far_goal, CLOSE)
 	_card.fill({
 		"name": "Sans nom", "place": "Eau claire. Rien d'autre à signaler.", "temperature": "—",
@@ -356,11 +426,11 @@ func _pick(index: int) -> void:
 		_release()
 		return
 	_picked = index
-	_goal = Sites.ALL[index]["at"]
+	_goal = _homes[Sites.ALL[index]["id"]]["lonlat"]
 	_goal.y = clampf(_goal.y, -80.0, 80.0)
 	_far_goal = minf(_far_goal, CLOSE)
 	_markers.active = index
-	_card.fill(Sites.ALL[index])
+	_card.fill(_sheet(index))
 	_card.present(true)
 
 
@@ -375,6 +445,9 @@ func _release() -> void:
 
 ## Passe au site voisin, d'ouest en est.
 func _step(way: int) -> void:
+	# Le pilote du jeu demande un site sans attendre la planète : sa demande est tenue.
+	if not _done:
+		await planet_ready
 	var order := range(Sites.ALL.size())
 	order.sort_custom(func(a: int, b: int) -> bool: return _east(a) < _east(b))
 	if _picked >= 0:
@@ -391,7 +464,7 @@ func _step(way: int) -> void:
 
 
 func _east(index: int) -> float:
-	return Sites.ALL[index]["at"].x
+	return _homes[Sites.ALL[index]["id"]]["lonlat"].x
 
 
 func _zoom(factor: float) -> void:
@@ -399,6 +472,8 @@ func _zoom(factor: float) -> void:
 
 
 func _confirm() -> void:
+	if not _done:
+		await planet_ready
 	if _hidden:
 		last_chosen = Place.HIDDEN
 		site_chosen.emit(Place.HIDDEN)

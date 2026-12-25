@@ -1,10 +1,14 @@
 # Globe et ouverture
 
-Page lue le 22/12/2026 vers 14 h.
+Le globe : 25/12/2026. L'ouverture : page lue le 22/12/2026.
 
 ## Le globe : choisir son lieu de naissance
 
-On fait tourner la Terre vers l'an 6200 et on choisit un des neuf sites listés. Un clic sur un repère ouvre une fiche (température, salinité, lumière, difficulté) avec le bouton « Naître ici ». Un dixième lieu, caché, n'est pas listé : un lac parfaitement rond qu'on ne peut cliquer que de nuit et de près. Le trait de côte vient du relief réel et d'un niveau de mer, calculé au pixel.
+On fait tourner la planète de la partie, tirée de sa graine (décision 120), et on choisit un des neuf sites listés. Un clic sur un repère ouvre une fiche (température, salinité, lumière, difficulté) avec le bouton « Naître ici ». Un dixième lieu, caché, n'est pas listé : une lueur au sol, qu'on ne voit et ne clique que de nuit et de près.
+
+La planète est celle du satellite ([technique/satellite.md](../technique/satellite.md)) : même nœud, `satellite/planet_view.gd`, mêmes hauteurs, mêmes couleurs. La place et la température des sites viennent de la carte (`PlanetMap.birthplaces()`, `overview(1)`).
+
+**Attente.** La planète demande 8 à 17 s, davantage sur une machine chargée. La scène montre des étoiles qui tournent et « La planète se forme… » ; les touches n'y font rien. Pour l'appelant : poser `world_seed` avant `add_child` (sinon `--seed=`, sinon 1), puis `is_planet_ready()` et le signal `planet_ready`. Le signal part toujours : après 90 s, ou si le pont manque, une erreur va au journal et les fiches restent, sans planète.
 
 ### Fichiers (`godot/`)
 
@@ -13,15 +17,14 @@ On fait tourner la Terre vers l'an 6200 et on choisit un des neuf sites listés.
 | `globe/globe_proof.gd` | scène du choix : caméra, saisie, fiche, confirmation |
 | `globe/sites.gd` | les neuf sites (nom, lieu, position, fiche) |
 | `globe/site_card.gd`, `globe/site_markers.gd` | fiche et repères |
-| `globe/planet.gdshader` | la planète |
-| `globe/data/*.res` | altitude, couleur, masques, nuages |
-| `globe/tools/bake_globe.py`, `pack_globe.gd` | préparent ces cartes |
+| `satellite/planet_view.gd` | la planète, commune avec le satellite |
+| `globe/planet.gdshader`, `globe/data/*.res`, `globe/tools/` | la Terre d'avant ; plus lus par le globe |
 | `ui/caption.gd` | légendes en vésicule de verre (titre et aide) |
 | `scenes/globe_proof.tscn` | la scène |
 
 ### Sites
 
-`low_streets`, `meltwater_pool`, `red_pit`, `chimneys`, `brine`, `sunken_marsh`, `white_lagoon`, `iridescent_slick`, `two_water_lake`. Caché : `silent_ring`. Les positions sont notées « provisoires » dans le code.
+`low_streets`, `meltwater_pool`, `red_pit`, `chimneys`, `brine`, `sunken_marsh`, `white_lagoon`, `iridescent_slick`, `two_water_lake`. Caché : `silent_ring`. Leur place change avec la graine.
 
 ### Commandes
 
@@ -41,6 +44,7 @@ On fait tourner la Terre vers l'an 6200 et on choisit un des neuf sites listés.
 
 | Argument | Effet |
 |---|---|
+| `--seed=2` | la planète montrée |
 | `--site=<id>` | ouvre la fiche du site |
 | `--night` | côté nuit |
 | `--at=lon,lat` | direction du regard |
@@ -54,7 +58,11 @@ SHOT_ARGS="--site=brine --night" bash scripts/shot.sh scenes/globe_proof.tscn ou
 
 Dans le jeu : `-- --start=globe`. À la confirmation, la scène émet `site_chosen(id)` et écrit `GLOBE: site <id>`.
 
-Refaire les cartes (seulement si les sources changent) : `python -P godot/globe/tools/bake_globe.py <etopo1.nc> <blue_marble.jpg> <dossier>`, puis Godot avec `--headless --script res://globe/tools/pack_globe.gd -- <dossier>`.
+`scripts/shot.sh` compte des images et non des secondes : lui en demander assez pour que la planète arrive (quatrième argument).
+
+### Régler
+
+En tête de `globe_proof.gd` : `CLOUDS` et `CLOUD_HIGH`, `FILM` (exposition de jour, de nuit), `STARS`, `GLOW` (rayon de la lueur cachée), `SUN_DAY` et `SUN_NIGHT` (soleil dans le repère de l'œil), `HOME`, `CLOSE`, `NEAR`, `FAR` (en rayons). La nuit du globe (`moon` dans `planet_air.gdshaderinc` et `ground.gdshader`) ajoute au satellite un peu de lune, le vivant qui luit le long des côtes et une lisière de haute atmosphère ; le satellite garde sa nuit vraie. La silhouette ronde vient de la même règle que lui (`height_keep` dans `orbit.gd`).
 
 ## L'ouverture : de l'orbite à la goutte
 
@@ -98,10 +106,11 @@ Tout est en constantes dans `opening_proof.gd` : `FLIGHT` (trajectoire), `LINES`
 
 ## Limites connues
 
-- Le lieu caché n'a jamais été cliqué à la main (CHECKLIST).
+- Le lieu caché n'a jamais été cliqué à la main (CHECKLIST) ; un clic simulé l'ouvre de nuit, pas de jour.
+- Fermer la fenêtre pendant le calcul attend la fin de la carte : quelques secondes sans image, sans erreur.
+- Les nuages ne dérivent pas, et il n'y a plus d'aurore.
 - L'ouverture n'a pas été jouée de bout en bout à la main (CHECKLIST) ; côte et étoiles non vérifiées.
 - La chronologie de la Terre après les humains est peu montrée.
-- Le chargement des cartes du globe n'est pas découpé ; le jeu les lit pendant le voile.
 - **Coût non mesuré** pour cette page (`--profile` existe, aucun chiffre relevé ici).
 - Sans carte de calcul, la houle retombe sur des vagues simples.
 
@@ -109,8 +118,8 @@ Tout est en constantes dans `opening_proof.gd` : `FLIGHT` (trajectoire), `LINES`
 
 | Source | Licence | Usage |
 |---|---|---|
-| ETOPO1 (NOAA NCEI) | domaine public aux États-Unis | relief et masques du globe |
-| Blue Marble (NASA) | images NASA, crédit demandé | couleur du globe, carte de l'ouverture |
+| ETOPO1 (NOAA NCEI) | domaine public aux États-Unis | cartes de la Terre d'avant (`globe/data`) |
+| Blue Marble (NASA) | images NASA, crédit demandé | carte de l'ouverture, et couleur de la Terre d'avant |
 | Poly Haven (trois textures) | CC0 | sable, roche, mousse de l'ouverture |
 | [GodotOceanWaves](https://github.com/2Retr0/GodotOceanWaves) (commit a171446) | MIT | `opening/ocean/` |
 

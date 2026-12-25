@@ -7,32 +7,22 @@ extends Node3D
 ## `--couvert=` (0 à 1 : houppiers dessinés, une teinte de forêt). Puis, au choix : `--out=<png>` ; `--serie=<dossier>` ; `--film=<dossier>` ; sinon à la main.
 
 const Orbit := preload("res://satellite/orbit.gd")
-const PlanetData := preload("res://satellite/planet_data.gd")
-const PlanetMesh := preload("res://satellite/planet_mesh.gd")
+const PlanetView := preload("res://satellite/planet_view.gd")
 const Banner := preload("res://satellite/banner.gd")
-const GroundShader := preload("res://satellite/shaders/ground.gdshader")
-const SkyShader := preload("res://satellite/shaders/sky.gdshader")
 
 const SERIES: Array[int] = [40000, 15000, 6000, 4000, 2000, 1000, 500, 200]
 const FILM_SECONDS := 10.0
 const FILM_RATE := 12.0
 ## Attente maximale d'une vue, en secondes.
 const PATIENCE := 150.0
-## Les nuages s'effacent entre ces deux altitudes.
-const CLOUDS := Vector2(3500.0, 9000.0)
 
-var orbit := Orbit.new()
-var data := PlanetData.new()
-var clouds := 0.0
+var _view := PlanetView.new()
+var orbit := _view.orbit
+var data := _view.data
 
 var _options := {}
-var _camera := Camera3D.new()
-var _mesh := PlanetMesh.new()
-var _ground := ShaderMaterial.new()
-var _sky := ShaderMaterial.new()
 var _banner := Banner.new()
 var _by_hand := true
-var _dressed := false
 ## Vitesses qui s'éteignent d'elles-mêmes : est, sud (part de la hauteur par s), zoom (e par s), cap, angle.
 var _slide := Vector2.ZERO
 var _zoom := 0.0
@@ -46,25 +36,20 @@ func _ready() -> void:
 		var parts := argument.trim_prefix("--").split("=")
 		_options[parts[0]] = parts[1] if parts.size() > 1 else ""
 	_by_hand = not (_options.has("out") or _options.has("serie") or _options.has("film"))
-	clouds = clampf(float(_options.get("nuages", 0.5 if _by_hand else 0.0)), 0.0, 1.0)
+	_view.clouds = clampf(float(_options.get("nuages", 0.5 if _by_hand else 0.0)), 0.0, 1.0)
+	_view.fineness = float(_options.get("finesse", 1.0))
+	_view.floor_pace = 6.0 if _by_hand else INF
 	_open_window()
-	_ground.shader = GroundShader
-	_sky.shader = SkyShader
-	_ground.set_shader_parameter("crowns", clampf(float(_options.get("couvert", 1.0)), 0.0, 1.0))
-	_ground.set_shader_parameter("view_mode", int(_options.get("controle", 0)))
-	if not data.open(int(_options.get("seed", 1))):
+	add_child(_view)
+	var crowns := clampf(float(_options.get("couvert", 1.0)), 0.0, 1.0)
+	if not _view.open(int(_options.get("seed", 1)), crowns, int(_options.get("controle", 0))):
 		get_tree().quit(1)
 		return
 	_place()
-	_build()
+	if _by_hand or _options.has("bandeau"):
+		_hang_banner()
 	if not _by_hand:
 		_work.call_deferred()
-
-
-func _exit_tree() -> void:
-	_ground.shader = null
-	_sky.shader = null
-	data.close()
 
 
 func _open_window() -> void:
@@ -97,129 +82,25 @@ func _place() -> void:
 	orbit.hour = float(_options.get("heure", 11.0))
 
 
-func _build() -> void:
-	var air := Environment.new()
-	air.background_mode = Environment.BG_COLOR
-	air.background_color = Color.BLACK
-	air.tonemap_mode = Environment.TONE_MAPPER_LINEAR
-	var world := WorldEnvironment.new()
-	world.environment = air
-	add_child(world)
-	_camera.fov = Orbit.FOV
-	_camera.far = 5e5
-	add_child(_camera)
-	_camera.make_current()
-	_mesh.visible = false
-	add_child(_mesh)
-	_mesh.build(_ground)
-	var quad := QuadMesh.new()
-	quad.size = Vector2(2.0, 2.0)
-	var back := MeshInstance3D.new()
-	back.mesh = quad
-	back.material_override = _sky
-	back.custom_aabb = AABB(Vector3.ONE * -2e5, Vector3.ONE * 4e5)
-	add_child(back)
-	if _by_hand or _options.has("bandeau"):
-		var layer := CanvasLayer.new()
-		add_child(layer)
-		layer.add_child(_banner)
-		_banner.set_anchors_and_offsets_preset(
-			Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 28
-		)
-		_banner.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		_banner.tell("Le monde se calcule...", "")
+func _hang_banner() -> void:
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	layer.add_child(_banner)
+	_banner.set_anchors_and_offsets_preset(
+		Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 28
+	)
+	_banner.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_banner.tell("Le monde se calcule...", "")
 
 
 func _process(delta: float) -> void:
-	if data.map == null:
+	if not _view.read():
 		return
-	if not data.ready:
-		if not data.read_map():
-			return
-		orbit.floor_level = _shown_level(orbit.x, orbit.y)
 	if _by_hand:
 		_steer(delta)
-	_show(delta)
-
-
-## Pose l'œil, demande les hauteurs qu'il lui faut, et dit tout aux shaders.
-func _show(delta: float) -> void:
-	var level := _shown_level(orbit.x, orbit.y)
-	if _by_hand:
-		orbit.floor_level = lerpf(orbit.floor_level, level, 1.0 - exp(-6.0 * delta))
-	else:
-		orbit.floor_level = level
-	var view := orbit.view()
-	var below := orbit.under(view.origin)
-	var least := _shown_level(below.x, clampf(below.y, 0.0, Orbit.DEPTH)) + 1.8
-	var short := least - orbit.altitude_of(view.origin)
-	if short > 0.0:
-		view.origin.y += short
-	_camera.global_transform = view
-	var clearance := maxf(orbit.altitude_of(view.origin) - least + 1.8, 1.0)
-	_camera.near = clampf(clearance * 0.05, 0.05, 400.0)
-	var lines := get_window().size.y * get_window().scaling_3d_scale
-	# `--finesse=4` : lit le détail d'une image quatre fois plus grande (contrôle des étages fins).
-	var pixel := 2.0 * tan(deg_to_rad(Orbit.FOV * 0.5)) / lines / float(_options.get("finesse", 1.0))
-	data.follow(orbit.x, orbit.y, minf(orbit.high, clearance) * pixel)
-	data.step(delta)
-	_mesh.follow(orbit.x, orbit.y, minf(orbit.high, clearance))
-	var values := {
-		"curve": orbit.curve() if orbit.unroll() > 1e-4 else 0.0,
-		"base_lat": deg_to_rad(orbit.latitude()) * orbit.unroll(),
-		"target_at": Vector2(fposmod(orbit.x, Orbit.WIDTH), orbit.y),
-		"pixel_angle": pixel,
-		"height_keep": orbit.height_keep(),
-		"world_ready": data.world_ready,
-		"tier_first": data.tier_first,
-		"sun_dir": orbit.sun(),
-		"air_scale": orbit.air_scale(),
-		"cloud_amount": clouds * smoothstep(log(CLOUDS.x), log(CLOUDS.y), log(orbit.high)),
-		"crown_cell": Vector2i(posmod(floori(orbit.x / 6.0), 10752), floori(orbit.y / 6.0)),
-		"crown_part": Vector2(fposmod(orbit.x / 6.0, 1.0), fposmod(orbit.y / 6.0, 1.0)),
-	}
-	var tiers := PackedVector2Array()
-	var insides := PackedVector2Array()
-	for tier in PlanetData.TIERS:
-		var pitch := 0.375 * (1 << tier)
-		var side := float(PlanetData.TILE * PlanetData.KEPT)
-		tiers.append(Vector2(fposmod(orbit.x / pitch, side), fposmod(orbit.y / pitch, side)))
-		var tile := float(PlanetData.TILE)
-		insides.append(
-			Vector2(fposmod(orbit.x / pitch, tile), fposmod(orbit.y / pitch, tile))
-			+ Vector2.ONE * 2.0 * tile
-		)
-	values["tier_from"] = tiers
-	values["tier_inside"] = insides
-	var noises := PackedVector2Array()
-	for turns in PlanetData.TURNS:
-		var step := turns / Orbit.WIDTH
-		noises.append(_inside_pattern(PlanetData.LEAN[noises.size()], step))
-	values["noise_from"] = noises
-	var matters := PackedVector2Array()
-	for matter in PlanetData.MATTER:
-		matters.append(_inside_pattern(Vector2(matter.x, matter.y), matter.z))
-	values["matter_from"] = matters
-	values.merge(data.textures)
-	for name: String in values:
-		_ground.set_shader_parameter(name, values[name])
-		_sky.set_shader_parameter(name, values[name])
-	_mesh.visible = true
+	_view.show_planet(delta)
 	if _banner.is_inside_tree():
 		_banner.tell(_where(), _command())
-
-
-## Ce que l'œil touche, à la hauteur où le maillage le pose.
-func _shown_level(x: float, y: float) -> float:
-	return data.surface(x, y) * orbit.height_keep()
-
-
-## Place du point visé dans un motif tourné de `lean` et répété `pace` fois par mètre, en double précision.
-func _inside_pattern(lean: Vector2, pace: float) -> Vector2:
-	return Vector2(
-		fposmod((orbit.x * lean.x - orbit.y * lean.y) * pace, 1.0),
-		fposmod((orbit.x * lean.y + orbit.y * lean.x) * pace, 1.0)
-	)
 
 
 # --- À la main ---------------------------------------------------------------------------------
@@ -286,7 +167,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_H:
 				_banner.visible = not _banner.visible
 			KEY_N:
-				clouds = 0.0 if clouds > 0.9 else snappedf(clouds + 0.25, 0.25)
+				_view.clouds = 0.0 if _view.clouds > 0.9 else snappedf(_view.clouds + 0.25, 0.25)
 			KEY_HOME:
 				orbit.heading = 0.0
 				orbit.tilt = 0.0
@@ -314,7 +195,7 @@ func _command() -> String:
 		"bash scripts/satellite.sh --lat=%.5f --lon=%.5f --alt=%d --cap=%d --inclinaison=%d --heure=%.1f --seed=%s --nuages=%.2f --out=out/satellite.png"
 		% [
 			spot.y, spot.x, roundi(orbit.high), roundi(orbit.heading) % 360, roundi(orbit.tilt),
-			orbit.hour, str(_options.get("seed", "1")), clouds
+			orbit.hour, str(_options.get("seed", "1")), _view.clouds
 		]
 	)
 

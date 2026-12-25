@@ -10,6 +10,7 @@ instance uniform vec4 ring; // pas (m), centre de la grille depuis le point vis�
 instance uniform float melt; // fondu de toute la grille vers la suivante, 0 à 1
 uniform int shade_steps = 28;
 uniform sampler2D tint_cap : filter_linear, repeat_enable; // mer, banquise : pour les pôles seulement
+uniform vec4 glow_at; // lueur du lieu caché : place depuis le point visé (m), rayon (m), force
 uniform int view_mode = 0; // contrôle : 1 pentes, 2 hauteurs, 3 couleur sans lumière
 
 varying highp vec2 at;
@@ -116,7 +117,7 @@ void fragment() {
 	vec3 beam = sun_through(max(h, level), up_sun) * SUN * smoothstep(-0.03, 0.05, up_sun);
 	float shadow = mix(sun_shadow(d, max(h, level), pix, local, f.squeeze), 1.0, flat_ice);
 	if (cloud_amount > 0.0) {
-		vec2 toward = vec2(local.x / f.squeeze, local.z) * CLOUD_HIGH / max(up_sun, 0.15);
+		vec2 toward = vec2(local.x / f.squeeze, local.z) * cloud_high / max(up_sun, 0.15);
 		shadow *= 1.0 - 0.72 * cloud_cover(d + toward, max(pix, 20.0));
 	}
 	// Occlusion large : un creux voit moins de ciel que la crête.
@@ -167,6 +168,17 @@ void fragment() {
 				+ vec3(0.0075, 0.0165, 0.0170) * (1.0 - exp(-2.6 * FADE * land.stream_depth));
 		col = mix(col, flow / PI * (beam * max(up_sun, 0.0) * mix(0.45, 1.0, shadow) + sky * open) + shine * 0.7, river);
 	}
+	if (moon > 0.0) {
+		// Aucune ville. Un peu de lune, et le vivant qui luit près des côtes.
+		float night = moon * nightfall(up_sun);
+		vec3 from_moon = normalize(view + vec3(-0.55, 0.0, -0.35));
+		vec3 pale_land = land.color * 0.30 * max(dot(normal, from_moon), 0.0) + 0.004;
+		col += mix(pale_land, wet * 0.30 + 0.004, water) * MOONLIGHT * night;
+		if (sea) {
+			float threads = max(1.0 - 4.5 * abs(n2.r - 0.5), 0.0) * smoothstep(0.35, 0.95, noise_at(d, 1).b);
+			col += vec3(0.020, 0.290, 0.560) * threads * exp(-deep / 14.0) * water * (1.0 - flat_ice) * night * 0.5;
+		}
+	}
 	if (view_mode == 1) {
 		col = normal.xzy * 0.5 + 0.5;
 	} else if (view_mode == 2) {
@@ -176,6 +188,11 @@ void fragment() {
 	} else {
 		through_air(ro, rd, far, true, col);
 		clouds_over(ro, rd, far, col);
+		if (glow_at.w > 0.0) {
+			vec2 away = (d - glow_at.xy) * vec2(f.squeeze, 1.0) / glow_at.z;
+			float spot = exp(-2.6 * dot(away, away)) + 0.12 * exp(-0.7 * dot(away, away));
+			col += vec3(0.020, 0.230, 0.140) * spot * glow_at.w * nightfall(up_sun);
+		}
 		col = developed(col);
 	}
 	ALBEDO = col;

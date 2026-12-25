@@ -22,6 +22,7 @@ Réglages communs : `--cap= --inclinaison= --heure=11 --seed=1 --nuages=0 --couv
 | Fichier | Rôle |
 |---|---|
 | `satellite.gd`, `.tscn` | déroulement, commandes, captures, film |
+| `planet_view.gd` | la planète réutilisable : données, maillage, ciel, caméra, œil. Le satellite et l'écran « Où naître ? » s'en servent |
 | `orbit.gd` | point visé, altitude, soleil, déroulé de la planète, hauteur d'échelle de l'air |
 | `planet_data.gd` | carte, sol à 24 m du monde entier (gardé sur disque), six étages de 12 m à 0,375 m, tracé des rivières |
 | `planet_mesh.gd` | onze grilles emboîtées, pas de 0,375 m à 384 m |
@@ -32,6 +33,10 @@ Réglages communs : `--cap= --inclinaison= --heure=11 --seed=1 --nuages=0 --couv
 | `shaders/planet_air.gdshaderinc` | air, étoiles, reflet, nuages, pellicule |
 | `shaders/ground.gdshader`, `sky.gdshader` | lumière, ombres portées, eau ; ciel et espace |
 
+## Réutiliser la planète
+
+Régler les propriétés de `PlanetView` (`fov`, `clouds`, `floor_pace`, `aside`, `cloud_*`, `film_gain`, `star_gain`, `sun_from_eye`, `moon`, `glow_*`), `add_child`, `open(graine)`, puis à chaque image `read()` ; dès qu'il rend `true`, poser `orbit` et appeler `show_planet(delta)`. Les valeurs par défaut sont celles du satellite. `ground_spot()` et `facing()` placent un repère. Sans carte graphique (`--headless`), la carte se lit et rien ne se dessine.
+
 ## Où régler
 
 - Couleur d'un biome : `SOIL`, `LEAF`, `GROWTH` dans `tints.gd`.
@@ -40,15 +45,16 @@ Réglages communs : `--cap= --inclinaison= --heure=11 --seed=1 --nuages=0 --couv
 - Bord de l'eau : `sandy` dans `land_at` décide où il y a une plage (bruit large, pente, forêt, dureté), `beach` donne sa teinte (galets au froid, sable au chaud, noir près d'un volcan).
 - Gorges : `cliff` (roche des parois) dans `land_at`, `bounce` (lumière renvoyée par la paroi d'en face) dans `ground.gdshader`.
 - Pôles : `around_pole` dans `planet_air.gdshaderinc` (74 à 79 degrés), `tint_cap` dans `tints.gd`.
-- Bleu et voile de l'air : `RAYLEIGH`, `MIE`. Exposition et contraste : `FILM_GAIN` et `developed`. Tous dans `planet_air.gdshaderinc`.
+- Bleu et voile de l'air : `RAYLEIGH`, `MIE`. Exposition et contraste : `film_gain` et `developed`. Tous dans `planet_air.gdshaderinc`.
 - Rondeur de la planète vue de loin : `height_keep` dans `orbit.gd`. Hauteurs vraies jusqu'à 4 km (`TRUE_RELIEF`), puis fondu jusqu'au quart à 40 km (`FAR_RELIEF`, `ROUNDED`). Seule la pose des sommets est écrasée, et l'œil suit le sol posé ; pentes, ombres et creux gardent les hauteurs vraies.
 - Épaisseur de l'air, altitudes du déroulé : `air_scale`, `FLAT`, `ROUND` dans `orbit.gd`.
 - Clarté de l'eau : `fade` dans `ground.gdshader`.
 
-## Trois règles à garder
+## Quatre règles à garder
 
 - **Un détail est un écart autour d'une moyenne.** Il s'éteint par ses mips quand le pixel grossit ; jamais de seuil sur l'altitude. C'est ce qui évite les ruptures.
 - **L'épaisseur optique de l'air à la verticale ne change jamais.** Seule sa hauteur d'échelle change : fine lisière en orbite, brume au sol, même teinte vue d'en haut.
+- **La carte se lit une étape par image** (`read_map`), et le tracé des rivières se calcule dans un fil : l'écran d'attente du globe ne se fige pas.
 - **La fenêtre d'un étage est calée sur ses carrés, pas sur le point visé.** Au-delà, l'étage boucle et montrerait les hauteurs du bord opposé.
 
 ## Écarts au contrat

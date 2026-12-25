@@ -6,6 +6,11 @@
 uniform vec3 sun_dir = vec3(-0.3, 0.8, -0.3);
 uniform float air_scale = 160.0; // hauteur d'échelle (m)
 uniform float cloud_amount : hint_range(0.0, 1.0) = 0.0;
+uniform float film_gain = 1.75; // exposition
+uniform float star_gain = 1.0;
+uniform float cloud_high = 820.0; // altitude des nuages (m) : juste au-dessus du plus haut sommet montré
+uniform bool cloud_masses = false; // écran d'ouverture : grandes masses enroulées, au lieu de bancs effilochés
+uniform float moon = 0.0; // nuit de l'écran d'ouverture : lune, vivant des côtes, lueur du limbe ; 0, nuit vraie
 uniform vec2 noise_from[7]; // point visé dans chaque échelle de bruit
 uniform sampler2D noise_map : filter_linear_mipmap_anisotropic, repeat_enable; // quatre bruits, moyenne 0,5
 
@@ -13,9 +18,8 @@ const vec3 RAYLEIGH = vec3(0.019, 0.046, 0.108);
 const vec3 MIE = vec3(0.020);
 const vec3 SUN = vec3(3.30, 3.18, 3.00);
 const vec3 SKY = vec3(0.19, 0.25, 0.34);
-const float FILM_GAIN = 1.75;
+const vec3 MOONLIGHT = vec3(0.35, 0.50, 0.80);
 const int AIR_STEPS = 12;
-const float CLOUD_HIGH = 820.0; // juste au-dessus du plus haut sommet
 // Tours de chaque échelle de bruit autour du monde : 21 km, 5,9 km, 1,4 km, 305 m, 68 m, 15 m, 3,4 m.
 const float TURNS[7] = {3.0, 11.0, 47.0, 211.0, 953.0, 4219.0, 18701.0};
 
@@ -83,6 +87,11 @@ vec3 sky_light(float mu) {
 	return SKY * smoothstep(-0.12, 0.45, mu) + vec3(0.0010, 0.0015, 0.0028);
 }
 
+// Part de nuit sous un soleil à la hauteur `mu`.
+float nightfall(float mu) {
+	return smoothstep(0.02, -0.16, mu);
+}
+
 // Entrée et sortie d'une coquille à l'altitude `high`. x > y : manquée.
 vec2 shell(vec3 ro, vec3 rd, float high) {
 	float b = rd.y + curve * dot(ro, rd);
@@ -126,6 +135,12 @@ vec3 through_air(vec3 ro, vec3 rd, float far, bool grounded, inout vec3 col) {
 		vec3 in_way = sun_through(high, up_sun);
 		gathered += out_way * amount * (in_way * SUN * (RAYLEIGH * broad + MIE * narrow)
 				+ sky_light(up_sun) * (RAYLEIGH + MIE) * 0.30);
+		if (moon > 0.0) {
+			// Lueur propre de la haute atmosphère : une fine lisière, là où le soleil ne donne plus.
+			float layer = (high / air_scale - 5.0) / 1.3;
+			gathered += vec3(0.08, 0.26, 0.24) * exp(-layer * layer) * (next - before) / air_scale
+					* 0.0005 * moon * nightfall(up_sun);
+		}
 		crossed += amount;
 		before = next;
 	}
@@ -143,7 +158,7 @@ vec3 stars(vec3 rd, float pixel) {
 			vec3 dir = normalize(vec3(c) + spot);
 			float away = length(rd - dir) / max(pixel, 0.0004);
 			float power = pow(hash(c + 53), 12.0) * 1.6 + 0.02;
-			col += mix(vec3(1.0, 0.78, 0.55), vec3(0.62, 0.78, 1.0), hash(c + 71)) * power * exp(-away * away * 2.2);
+			col += mix(vec3(1.0, 0.78, 0.55), vec3(0.62, 0.78, 1.0), hash(c + 71)) * power * star_gain * exp(-away * away * 2.2);
 		}
 	}
 	return col;
@@ -162,6 +177,19 @@ float glint(vec3 n, vec3 v, vec3 l, float rough) {
 float cloud_cover(vec2 d, float size) {
 	if (cloud_amount <= 0.0) {
 		return 0.0;
+	}
+	if (cloud_masses) {
+		// Le vent lit un bruit flou : net, il hacherait les masses en filaments.
+		vec2 wind = (noise_lod(d, 0, max(size, 1000.0)).ba - 0.5) * vec2(3600.0, 1800.0);
+		vec2 curl = (noise_lod(d, 1, max(size, 260.0)).ba - 0.5) * vec2(520.0, 320.0);
+		vec2 rolled = d + wind + curl;
+		float mass = noise_lod(rolled, 0, max(size, 120.0)).r;
+		float bank = noise_lod(rolled, 1, max(size, 40.0)).g;
+		vec2 torn = d + 0.45 * (wind + curl); // les franges s'étirent moins que les masses
+		float tuft = 0.6 * noise_lod(torn, 2, size).r + 0.4 * noise_lod(torn, 3, size).g;
+		float all = 0.44 * mass + 0.32 * bank + 0.24 * tuft;
+		float from = 0.86 - 0.50 * cloud_amount;
+		return smoothstep(from - 0.04, from + 0.30, all);
 	}
 	// Étirés par le vent, d'est en ouest ; grandes masses, puis bourgeons, puis franges.
 	vec4 wide = noise_lod(d, 0, size);
@@ -191,7 +219,7 @@ void clouds_over(vec3 ro, vec3 rd, float far, inout vec3 col) {
 	if (cloud_amount <= 0.0) {
 		return;
 	}
-	vec2 span = shell(ro, rd, CLOUD_HIGH);
+	vec2 span = shell(ro, rd, cloud_high);
 	if (span.x > span.y || span.x <= 0.0 || span.x > far) {
 		return;
 	}
@@ -208,13 +236,14 @@ void clouds_over(vec3 ro, vec3 rd, float far, inout vec3 col) {
 	vec2 toward = vec2(dot(sun_dir, f.east) / f.squeeze, -dot(sun_dir, f.north));
 	float shade = cloud_cover(d + toward * 260.0, size) + 0.5 * cloud_cover(d + toward * 90.0, size);
 	float up_sun = dot(up, sun_dir);
-	vec3 lit = sun_through(CLOUD_HIGH, up_sun) * SUN * smoothstep(-0.05, 0.35, up_sun) * exp(-0.55 * shade);
+	vec3 lit = sun_through(cloud_high, up_sun) * SUN * smoothstep(-0.05, 0.35, up_sun) * exp(-0.55 * shade);
 	vec3 white = 0.80 / PI * (lit * 1.05 + sky_light(up_sun) * 2.4);
+	white += MOONLIGHT * 0.060 * moon * nightfall(up_sun);
 	col = mix(col, white, cover * (0.30 + 0.65 * cover));
 }
 
 // Réponse de la pellicule : tout sort d'ici déjà fini, l'environnement ne retouche rien.
 vec3 developed(vec3 col) {
-	col = 1.0 - exp(-max(col, vec3(0.0)) * FILM_GAIN);
+	col = 1.0 - exp(-max(col, vec3(0.0)) * film_gain);
 	return mix(col, col * col * (3.0 - 2.0 * col), 0.55);
 }
