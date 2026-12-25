@@ -184,3 +184,11 @@ Nouveau : l'éclaireur (décision 124). Version jouable figée sur `be171ec` (ma
 ### 5 h 20 : Tom écrit directement à `dir-creatures`
 
 Selon `dir-creatures` : Tom trouve les créatures irréelles et pas assez diverses ; il veut bien plus de pattes, poils, cornes, peaux, yeux et formes, pour la faune et pour l'éditeur. Elle lance trois éclaireurs (exception à la règle d'un seul, autorisée par Tom d'après elle) sur les mammifères, l'aquatique et le catalogue de pièces, puis une spec commune faune et éditeur. Premier lot : la chair des corps dans `creature_mesh/src/anatomy.rs`. Le juge sur les planches de vingt est repoussé après ce lot. Écrans et prix de l'éditeur : `dir-jeu`.
+
+## 25/12, 10 h 15 : état de la matinée (producteur)
+
+- **Empreintes (mission directe de Tom, chez le producteur)** : trois commits intégrés (`49d2abd`, `b3a3cb5`, `7da8db9`), doc `docs/systemes/empreintes.md`. Ronde PASS dessus (rive). Dans le monde ouvert : branchées sur `soil.kind_at`, nettes sur sable, vase, discrètes sur mousse. Lot 3 en cours chez l'agent `render-dev` (copie `.claude/worktrees/agent-aee69e53f0cccd5f5`) : doigts lisibles en vue de jeu, piste visible à 20 m (aujourd'hui 6 m), galets. Preuve attendue : `out/essaim/producteur/empreintes/planche-4.png`.
+- **En attente de Tom** : un lot unique pour ramener la création d'une planète de 11-71 s vers 10-15 s (exception à la décision 119). Non accordé sans lui.
+- **Commités ce matin** : dix lieux par règle et planètes moins refusées (carte v7), plages, herbe (juge : à reprendre, étapes 2a/2b), lacs (juge 6,5), film d'ouverture sur la planète générée (décision 131), troupeaux paisibles (décision 132), naissance protégée (135), besoins du corps communs, son et voix du monde ouvert, chair, pieds et têtes des créatures, sauvegarde du monde ouvert corrigée.
+- **Provisoires à faire valider** : 121, 122, 123, 127 puis plafond à 56 espèces, 128, 132, 135, quatre règles de vie du monde ouvert (dir-jeu).
+- **Veille** : toutes les heures par message programmé, jusqu'à 16 h au moins. Limite de 5 heures proche de 100 % vers 10 h 40, remise à zéro à 10 h 50.
