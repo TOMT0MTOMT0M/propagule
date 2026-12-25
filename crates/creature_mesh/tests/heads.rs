@@ -6,6 +6,7 @@ use creature_mesh::field::Field;
 use creature_mesh::glam::Vec3;
 use creature_mesh::heads::Face;
 use creature_mesh::skeleton::Skeleton;
+use creature_mesh::species::{draw, Reference, Species};
 use creature_mesh::{
     anatomy, build_with_head, dress, families, mammals, HeadKind, Pattern, Quality,
 };
@@ -32,39 +33,65 @@ fn species(seed: u64) -> Recipe {
     species_body(&traits, seed)
 }
 
+fn shape(skeleton: &Skeleton) -> String {
+    let pieces = anatomy::pieces(skeleton, 0.0);
+    format!("{pieces:?} {:?}", anatomy::horns(skeleton).len())
+}
+
+/// Les têtes que ce corps prendrait.
+fn heads_taken(body: &Recipe) -> usize {
+    let mut skeleton = Skeleton::of(body);
+    skeleton.head = None;
+    let before = shape(&skeleton);
+    let changes = |kind: &HeadKind| {
+        skeleton.head = Some(Face {
+            kind: *kind,
+            eye: None,
+        });
+        shape(&skeleton) != before
+    };
+    KINDS.iter().copied().filter(changes).count()
+}
+
+/// Les espèces de six mondes, face au premier voilier.
+fn world_species() -> Vec<Species> {
+    let player = Reference::of(&families::fan_wing().unwrap());
+    (0..6).flat_map(|world| draw(world, 20, &player)).collect()
+}
+
 /// Tige à œil, étoile, mât, bouclier : ces avants gardent leur forme, quel que soit le régime.
 #[test]
 fn headless_fronts_never_change() {
-    let mut bodies: Vec<(String, Recipe)> = families::all()
-        .unwrap()
-        .into_iter()
-        .enumerate()
+    let players = families::all().unwrap().into_iter().enumerate();
+    let mut bodies: Vec<(String, Recipe)> = players
         .map(|(i, body)| (format!("player {i}"), body))
         .collect();
-    for seed in 0..200 {
-        bodies.push((format!("species {seed}"), species(seed)));
+    bodies.extend((0..200).map(|seed| (format!("species {seed}"), species(seed))));
+    let odd = world_species().into_iter().filter(|s| !s.front.is_skull());
+    bodies.extend(odd.map(|s| (format!("world species {:?}", s.front), s.recipe)));
+    let wrong = bodies.iter().filter(|(_, body)| heads_taken(body) > 0);
+    let wrong: Vec<&String> = wrong.map(|(name, _)| name).collect();
+    assert!(wrong.is_empty(), "{} changed: {wrong:?}", wrong.len());
+}
+
+/// Un crâne porte sa tête, chez les espèces du monde comme chez les chasseurs, et la recette dit
+/// laquelle.
+#[test]
+fn every_skull_wears_a_head() {
+    let skulls = world_species().into_iter().filter(|s| s.front.is_skull());
+    let mut bodies: Vec<(String, Recipe)> = skulls
+        .map(|s| (format!("{} {:?} {}", s.breed, s.front, s.seed), s.recipe))
+        .collect();
+    for seed in 0..40 {
         for kind in HunterKind::ALL {
             let body = hunter_body(kind, seed, 6_000, 13_000);
             bodies.push((format!("{kind:?} {seed}"), body));
         }
     }
-    let shape = |skeleton: &Skeleton| {
-        let pieces = anatomy::pieces(skeleton, 0.0);
-        format!("{pieces:?} {:?}", anatomy::horns(skeleton).len())
-    };
-    let mut wrong = Vec::new();
-    for (name, body) in bodies {
-        let mut skeleton = Skeleton::of(&body);
-        skeleton.head = None;
-        let before = shape(&skeleton);
-        for kind in KINDS {
-            skeleton.head = Some(Face { kind, eye: None });
-            if shape(&skeleton) != before {
-                wrong.push(format!("{name} {kind:?}"));
-            }
-        }
-    }
-    assert!(wrong.is_empty(), "{} changed: {wrong:?}", wrong.len());
+    let bare = |body: &Recipe| body.diet().is_none() || heads_taken(body) < KINDS.len();
+    let wrong = bodies.iter().filter(|(_, body)| bare(body));
+    let wrong: Vec<&String> = wrong.map(|(name, _)| name).collect();
+    assert!(wrong.is_empty(), "{} bare: {wrong:?}", wrong.len());
 }
 
 #[test]

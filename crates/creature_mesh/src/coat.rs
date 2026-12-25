@@ -5,15 +5,18 @@
 //! squelette fait le reste.
 
 use crate::field::{smoothstep, Grid, WORKERS};
+use crate::heads::{Face, Head};
 use crate::mesher::CreatureMesh;
 use crate::refine::Neighbours;
-use crate::skeleton::Bone;
+use crate::skeleton::{Bone, Skeleton};
 use crate::skin::{SkinWeights, INFLUENCES};
 use crate::trame::{skin_spots, SkinSpot};
 use creature_core::part::UNDER;
 use creature_core::senses::{advance, gaze, on_skull};
 use creature_core::tuning::{GAZE_TILT_PM, LOW_MOUTH_PM};
-use creature_core::{trame_spot, Part, PartKind, Place, SegmentKind, SplitMix64, TrameSpot};
+use creature_core::{
+    trame_spot, Part, PartKind, Place, Recipe, SegmentKind, SplitMix64, TrameSpot,
+};
 use fast_surface_nets::glam::Vec3;
 use std::f32::consts::TAU;
 use std::ops::Range;
@@ -69,8 +72,8 @@ pub struct Dressed {
 }
 
 /// Un corps et sa peau, sans visage : tout ce qui coûte cher, et qui ne dépend que des segments
-/// de la recette et du motif. Changer la bouche, les yeux ou le régime n'en refait rien : garder
-/// ce corps et rappeler [`Grown::wear`].
+/// de la recette, du motif et de la tête portée ([`face`]). Tant que ces trois-là ne changent pas,
+/// garder ce corps et rappeler [`Grown::wear`].
 #[derive(Clone, Debug)]
 pub struct Grown {
     mesh: CreatureMesh,
@@ -114,6 +117,16 @@ impl Grown {
 pub fn dress(mesh: CreatureMesh, pattern: &Pattern) -> Dressed {
     let parts = mesh.parts.clone();
     grow(mesh, pattern).worn(parts)
+}
+
+/// La tête qui entre dans la chair de ce corps : elle change avec le régime et la place de l'œil.
+/// `None` quand l'avant n'a pas de museau, comme sur les corps du joueur.
+pub fn face(recipe: &Recipe) -> Option<Face> {
+    let skeleton = Skeleton::of(recipe);
+    let i = head_bone(&skeleton.bones);
+    let face = skeleton.head?;
+    let bare = !skeleton.bones.iter().any(|b| b.parent == Some(i));
+    (bare && Head::of(face, i, &skeleton.bones[i]).is_some()).then_some(face)
 }
 
 /// Même choix que l'anatomie : le bout d'axe le plus en avant.

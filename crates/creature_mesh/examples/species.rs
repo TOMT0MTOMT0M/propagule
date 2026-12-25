@@ -7,10 +7,11 @@
 //! `… -- joueurs <graine> <dossier>` : face à chacun des quatre premiers corps, un sous-dossier et
 //! une espèce de chaque niveau.
 //! `… -- monde <graines> [espèces]` : retirage, espèces manquantes, distances et menace sur autant de mondes.
+//! `… -- chasseurs <dossier>` : les trois chasseurs de la rive pour huit graines, en OBJ.
 //! `… -- milieux <graines>` : le même plan dans chaque milieu, en moyenne.
 
 use creature_core::{encode, Capabilities, Recipe, SplitMix64};
-use creature_mesh::fauna::{Presence, Silhouette};
+use creature_mesh::fauna::{hide, hunter_drawn, HunterKind, Presence, Silhouette};
 use creature_mesh::species::{
     draw, gap, menace, species, Climate, Habitat, Reference, Species, LEAST_GAP,
 };
@@ -30,6 +31,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     match args[..] {
         ["monde", worlds] => survey(worlds.parse()?, COUNT, &own),
         ["monde", worlds, count] => survey(worlds.parse()?, count.parse()?, &own),
+        ["chasseurs", folder] => hunters(Path::new(folder))?,
         ["milieux", seeds] => habitats(seeds.parse()?, &own),
         ["joueurs", seed, folder] => {
             let seed = seed.parse()?;
@@ -69,6 +71,31 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
         _ => return Err("species <graine> <dossier> [obj]".into()),
     }
+    Ok(())
+}
+
+/// Les pointes que `core_sim::shore` demande face au joueur de référence, en mm/s.
+const SPRINTS: [(u64, u64); 3] = [(10_000, 13_000), (6_000, 8_500), (8_000, 11_000)];
+
+fn hunters(folder: &Path) -> Result<(), Box<dyn Error>> {
+    std::fs::create_dir_all(folder)?;
+    let mut all = String::new();
+    for seed in [7_341, 1_913, 2_312, 7_841, 5, 42, 101, 977] {
+        for (kind, (min, max)) in HunterKind::ALL.into_iter().zip(SPRINTS) {
+            let (body, tries) = hunter_drawn(kind, seed, min, max);
+            let c = Capabilities::of(&body);
+            let file = format!("{seed}-{}.obj", kind as u8);
+            write_obj(&folder.join(&file), &body)?;
+            let comma = if all.is_empty() { "" } else { ",\n" };
+            let (base, accent) = (hide(seed).base, hide(seed).accent);
+            write!(
+                all,
+                "{comma}{{\"file\":\"{file}\",\"seed\":{seed},\"kind\":\"{kind:?}\",\"mass_g\":{},\"sprint\":{},\"tries\":{tries},\"base\":{base:?},\"accent\":{accent:?}}}",
+                c.mass_g, c.ground.sprint_mm_s,
+            )?;
+        }
+    }
+    std::fs::write(folder.join("hunters.json"), format!("[{all}]"))?;
     Ok(())
 }
 
@@ -230,8 +257,8 @@ fn entry(s: &Species, player: &Presence) -> Result<String, std::fmt::Error> {
     );
     write!(
         out,
-        "\"stature\": \"{}\", \"quirk\": \"{}\", \"trunk\": \"{}\", \"front\": \"{}\", \"legs\": {}, \"tail\": \"{}\", \"veils\": {}, \"cover\": \"{}\", ",
-        s.stature.name(), s.quirk.name(), s.trunk.name(), s.front.name(), s.legs, s.tail.name(), s.veils, s.cover.name()
+        "\"stature\": \"{}\", \"breed\": \"{}\", \"quirk\": \"{}\", \"trunk\": \"{}\", \"front\": \"{}\", \"legs\": {}, \"tail\": \"{}\", \"veils\": {}, \"cover\": \"{}\", ",
+        s.stature.name(), s.breed, s.quirk.name(), s.trunk.name(), s.front.name(), s.legs, s.tail.name(), s.veils, s.cover.name()
     )?;
     // Taille qu'on voit, en % du joueur.
     write!(

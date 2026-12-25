@@ -9,8 +9,8 @@ use creature_core::{
     cell, decode, encode, Capabilities, Diet, Recipe, Segment, SegmentKind, Senses, Side,
 };
 use creature_mesh::{
-    brood, build, dress, families, glam, grow, rig, samples, veil, Dressed, Grown, Pattern,
-    Quality, Skeleton,
+    brood, build, dress, families, glam, grow, heads::Face, rig, samples, veil, Dressed, Grown,
+    Pattern, Quality, Skeleton,
 };
 use godot::prelude::*;
 
@@ -70,12 +70,14 @@ impl PatternKey {
     }
 }
 
-/// Ce qui change un corps sans visage : les segments et le motif. Les pièces (bouche, yeux) et
-/// le régime n'y entrent pas : deux recettes aux mêmes segments partagent le même corps.
-#[derive(Clone, PartialEq, Eq)]
+/// Ce qui change un corps sans visage : les segments, le motif et la tête à museau, qui dépend du
+/// régime et de la place de l'œil. Sans museau, les pièces (bouche, yeux) et le régime n'y entrent
+/// pas : deux recettes aux mêmes segments partagent le même corps.
+#[derive(Clone, PartialEq)]
 struct BodyKey {
     segments: Vec<Segment>,
     pattern: PatternKey,
+    face: Option<Face>,
 }
 
 struct Cache<K, V> {
@@ -134,6 +136,7 @@ fn body_of(recipe: &Recipe, pattern: &Pattern) -> Option<Arc<Grown>> {
     let key = BodyKey {
         segments: recipe.segments().to_vec(),
         pattern: PatternKey::of(pattern),
+        face: creature_mesh::face(recipe),
     };
     BODIES.get_or_init(Cache::new).get_or_compute(key, || {
         let mesh = build(recipe, Quality::Baked).ok()?;
