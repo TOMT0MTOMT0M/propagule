@@ -13,7 +13,7 @@ pub mod varied;
 pub use codec::{decode, encode, CellDecodeError, MAX_ENCODED_BYTES};
 pub use random::random_cell;
 pub use stats::{Beater, CellStats};
-pub use varied::{resized, rim_distance, varied_cell};
+pub use varied::{planned_cell, resized, rim_distance, varied_cell, BodyPlan};
 
 use angle::{cos, sin, UNIT};
 use std::fmt;

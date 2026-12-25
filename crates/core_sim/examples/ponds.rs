@@ -46,9 +46,12 @@ fn main() {
         println!("seed {seed}, site {site}, {} species", pond.species.len());
         for s in &pond.species {
             println!(
-                "  tier {} x{:3} matter {} shade {:4} {:11} pace {:3} {}",
+                "  tier {} x{:3} grown {:3} {:8} {:5} matter {} shade {:4} {:11} pace {:3} {}",
                 s.tier,
                 s.count,
+                s.elders.unwrap_or(0),
+                format!("{:?}", s.plan),
+                format!("{:?}", s.manner.grouping),
                 s.matter,
                 s.shade,
                 format!("{:?}", s.manner.temperament),

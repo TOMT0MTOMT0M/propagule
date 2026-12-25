@@ -3,7 +3,7 @@
 use crate::grid::Grid;
 use crate::rules::percent;
 use crate::world::{hunts, Cell, Food};
-use crate::{Rng, Vec2, UNITS_PER_UM};
+use crate::{Body, Rng, Vec2, UNITS_PER_UM};
 
 /// Une cellule sauvage décide tous les `THINK_PERIOD` pas.
 pub const THINK_PERIOD: u32 = 6;
@@ -24,6 +24,10 @@ const HUNT: i32 = 65;
 const HURRY: i32 = 127;
 /// Une cellule sauvage qui fuit ne donne pas tout : un poursuivant décidé la rattrape.
 const FLEE: i32 = 100;
+/// Allure d'une meneuse : ses suiveuses peuvent la rattraper.
+const LEAD: i32 = 75;
+/// Une suiveuse à plus de cette distance de son poste vit sa vie.
+const STRAY: i32 = 260 * UNITS_PER_UM;
 
 /// Caractère d'une espèce sauvage.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -36,10 +40,64 @@ pub enum Temperament {
     Gregarious,
 }
 
-/// Conduite d'une espèce sauvage : son caractère, et trois réglages en pour cent de l'ordinaire.
+/// Façon de se tenir d'une petite espèce (spec 021, règle 6 bis).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Grouping {
+    /// Une grande espèce : chacune pour soi, sans place.
+    #[default]
+    Alone,
+    Loose,
+    Pairs,
+    Files,
+    Packs,
+}
+
+impl Grouping {
+    /// Cellules par groupe.
+    pub fn size(self) -> u32 {
+        match self {
+            Self::Alone | Self::Loose => 1,
+            Self::Pairs => 2,
+            Self::Files => 5,
+            Self::Packs => 7,
+        }
+    }
+
+    /// Une file se suit de proche en proche ; ailleurs, chacune se règle sur la meneuse.
+    pub(crate) fn chained(self) -> bool {
+        self == Self::Files
+    }
+
+    /// Poste de la cellule de rang `rank` (1 et plus) dans son groupe, d'après celle qu'elle
+    /// suit. `reach` : somme de leurs deux rayons.
+    pub(crate) fn post(self, rank: u32, guide: &Body, reach: i32) -> Vec2 {
+        let (distance, angle) = match self {
+            // Flanc à flanc : les corps étroits se touchent presque, les ronds se poussent.
+            Self::Alone | Self::Loose | Self::Pairs => {
+                (reach * 4 / 5, guide.angle().wrapping_add(1 << 14))
+            }
+            Self::Files => (reach * 11 / 10, guide.angle().wrapping_add(1 << 15)),
+            // Une couronne qui ne tourne pas avec la meneuse, sans régularité de cristal.
+            Self::Packs => {
+                let uneven = (rank * 7 % 5) as i32;
+                let angle = rank * 65_536 / (self.size() - 1) + rank * 2_654 % 5_000;
+                (reach * (18 + uneven) / 20, angle as u16)
+            }
+        };
+        let arm = Vec2 { x: distance, y: 0 }.rotated(angle);
+        Vec2 {
+            x: guide.pos.x + arm.x,
+            y: guide.pos.y + arm.y,
+        }
+    }
+}
+
+/// Conduite d'une espèce sauvage : son caractère, son groupement, et trois réglages en pour cent
+/// de l'ordinaire.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Manner {
     pub temperament: Temperament,
+    pub grouping: Grouping,
     /// Distance où elle remarque un danger.
     pub vigilance: i32,
     /// Distance où elle part en chasse.
@@ -58,6 +116,7 @@ impl From<Temperament> for Manner {
     fn from(temperament: Temperament) -> Self {
         Self {
             temperament,
+            grouping: Grouping::Alone,
             vigilance: 100,
             reach: 100,
             pace: 100,
@@ -89,6 +148,8 @@ impl Manner {
 pub struct Mind<'a> {
     pub manner: Manner,
     pub sated: bool,
+    /// Sous la moitié d'énergie : une suiveuse va chercher sa nourriture plus loin.
+    pub hungry: bool,
     /// Sous un quart d'énergie.
     pub starving: bool,
     /// Essoufflée par une poursuite : ne chasse pas.
@@ -99,6 +160,16 @@ pub struct Mind<'a> {
     pub window: bool,
     /// Cellules en surcroît, qu'on sent de plus loin. Trié.
     pub glowing: &'a [u32],
+    /// Poste à tenir et intention de celle qu'on suit ; `None` pour une meneuse ou une isolée.
+    pub post: Option<Post>,
+}
+
+/// Ce qu'une suiveuse sait de son groupe.
+pub struct Post {
+    pub at: Vec2,
+    /// Place et intention de celle qu'elle suit.
+    pub guide: Vec2,
+    pub wish: Vec2,
 }
 
 /// Nouvelle intention de `cells[index]`. Une cellule repue (`sated`) ne mange ni ne
@@ -170,7 +241,20 @@ pub fn think(
         }
     }
     if let Some((_, _, from)) = threat.or(newborn) {
-        return (flee(me.pos, from, size), 0);
+        let away = flee(me.pos, from, size);
+        // Un groupe fuit d'un même côté : chacune penche vers la fuite de celle qu'elle suit.
+        let guide = mind.post.as_ref().map(|p| p.guide);
+        if let Some(guide) = guide.filter(|at| me.pos.to(*at).length() < STRAY) {
+            let along = flee(guide, from, size);
+            let both = Vec2 {
+                x: away.x + along.x,
+                y: away.y + along.y,
+            };
+            if both.length() >= FLEE {
+                return (both.with_length(FLEE), 0);
+            }
+        }
+        return (away, 0);
     }
     if let Some((gap, id, at)) = prey {
         // L'opportuniste prend ce qui est le plus près.
@@ -187,13 +271,22 @@ pub fn think(
             return (me.pos.to(at).with_length(speed), id);
         }
     }
+    if let Some(wish) = follow(me, food, food_grid, mind) {
+        return (wish, 0);
+    }
     if kind == Temperament::Ambusher && !mind.starving {
         return (Vec2::default(), 0);
     }
     if sated {
         return (wander(me.pos, cells[index].wish, size, rng), 0);
     }
-    if let (Temperament::Gregarious, Some((gap, _, at))) = (kind, mate) {
+    let grouped = mind.manner.grouping.size() > 1;
+    let forage = if grouped && !mind.hungry {
+        LEAD
+    } else {
+        FORAGE
+    };
+    if let (Temperament::Gregarious, false, Some((gap, _, at))) = (kind, grouped, mate) {
         if gap > sense / 3 {
             return (me.pos.to(at).with_length(FORAGE), 0);
         }
@@ -204,10 +297,35 @@ pub fn think(
         .min_by_key(|&(dist, id, _)| (dist, id));
     if let Some((dist, _, at)) = close {
         if dist <= i64::from(sense).pow(2) {
-            return (me.pos.to(at).with_length(FORAGE), 0);
+            return (me.pos.to(at).with_length(forage), 0);
         }
     }
     (wander(me.pos, cells[index].wish, size, rng), 0)
+}
+
+/// Tient son poste dans le groupe, en prenant au passage ce qui est tout près. `None` pour qui
+/// n'a personne à suivre, est trop loin, ou n'a plus que la faim en tête.
+fn follow(me: &Body, food: &[Food], food_grid: &Grid, mind: &Mind) -> Option<Vec2> {
+    let post = mind.post.as_ref().filter(|_| !mind.hungry)?;
+    let to = me.pos.to(post.at);
+    let away = to.length();
+    if away > STRAY {
+        return None;
+    }
+    let leash = me.radius * 2;
+    if !mind.sated && away < leash {
+        let bite = food_grid
+            .near(me.pos, leash)
+            .map(|i| (me.pos.dist_sq(food[i].pos), food[i].id, food[i].pos))
+            .min_by_key(|&(dist, id, _)| (dist, id));
+        if let Some((_, _, at)) = bite.filter(|(dist, ..)| *dist <= i64::from(leash).pow(2)) {
+            return Some(me.pos.to(at).with_length(LEAD));
+        }
+    }
+    if away <= me.radius / 2 {
+        return Some(post.wish.with_length(post.wish.length().min(LEAD)));
+    }
+    Some(to.with_length((LEAD / 2 + 20 * away / me.radius).min(FLEE)))
 }
 
 /// Proie qu'une cellule de joueur poursuit, 0 sans poursuite : la plus proche de celles vers

@@ -20,12 +20,108 @@ const TAPER: (i32, i32) = (-34, 34);
 const LOBES: (i32, i32) = (3, 6);
 const RELIEF: (i32, i32) = (0, 13);
 
+/// Plans de corps franchement différents, à lire de loin (spec 021, règle 4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum BodyPlan {
+    Disc,
+    Rod,
+    Spindle,
+    /// Tête ronde et queue.
+    Drop,
+    /// Plus large que longue, creusée devant ou derrière.
+    Crescent,
+    /// Deux bouts ronds, une taille.
+    Dumbbell,
+    Trefoil,
+    /// Cinq ou six lobes.
+    Star,
+}
+
+impl BodyPlan {
+    pub const ALL: [Self; 8] = [
+        Self::Disc,
+        Self::Rod,
+        Self::Spindle,
+        Self::Drop,
+        Self::Crescent,
+        Self::Dumbbell,
+        Self::Trefoil,
+        Self::Star,
+    ];
+
+    /// Rayons d'une moitié, d'un bout à l'autre, en pour cent. Le bout qui est devant est tiré.
+    fn half(self, rng: &mut SplitMix64) -> [i32; HALF] {
+        let mut half = match self {
+            Self::Disc => [100; HALF],
+            Self::Rod => [
+                100, 97, 88, 72, 57, 48, 43, 41, 40, 41, 43, 48, 57, 72, 88, 97, 100,
+            ],
+            Self::Spindle => [
+                100, 81, 63, 51, 45, 42, 40, 39, 39, 39, 40, 42, 45, 51, 63, 81, 100,
+            ],
+            Self::Drop => [
+                100, 82, 65, 54, 49, 48, 49, 51, 53, 55, 56, 57, 58, 58, 58, 58, 58,
+            ],
+            Self::Crescent => [
+                36, 42, 56, 74, 90, 99, 100, 97, 91, 84, 77, 71, 66, 62, 60, 58, 58,
+            ],
+            Self::Dumbbell => [
+                97, 98, 97, 92, 84, 70, 53, 40, 36, 40, 53, 70, 84, 92, 97, 98, 97,
+            ],
+            Self::Trefoil => lobed(3, rng.range(24, 31)),
+            Self::Star => lobed(rng.range(5, 6), rng.range(14, 18)),
+        };
+        if rng.chance(50) {
+            half.reverse();
+        }
+        half
+    }
+}
+
+/// Lobes réguliers, creusés de deux fois `relief` pour cent.
+fn lobed(lobes: i32, relief: i32) -> [i32; HALF] {
+    std::array::from_fn(|i| {
+        let angle = (i * 65_536 / RIM_KNOTS) as i32 * lobes;
+        100 - relief + relief * cos(angle as u16) / UNIT
+    })
+}
+
+/// Creux du plan, en pour cent, puis largeur et effilement tirés autour de lui.
+const HOLLOW: (i32, i32) = (85, 110);
+const LEAN: (i32, i32) = (-10, 10);
+
+/// Cellule valide de ce plan, tirée d'une graine. Ne pas changer : les mares en dépendent.
+pub fn planned_cell(plan: BodyPlan, seed: u64) -> CellRecipe {
+    let mut rng = SplitMix64::new(seed);
+    loop {
+        let half = planned_half(plan, &mut rng);
+        if let Some(recipe) = attempt(&mut rng, half, 50) {
+            return recipe;
+        }
+    }
+}
+
+fn planned_half(plan: BodyPlan, rng: &mut SplitMix64) -> [u8; HALF] {
+    let half = plan.half(rng);
+    let hollow = rng.range(HOLLOW.0, HOLLOW.1);
+    let (wide, taper) = (rng.range(LEAN.0, LEAN.1), rng.range(LEAN.0, LEAN.1));
+    let unit = i64::from(UNIT);
+    settled(std::array::from_fn(|i| {
+        let angle = (i * 65_536 / RIM_KNOTS) as u16;
+        let (c, s) = (i64::from(cos(angle)), i64::from(sin(angle)));
+        let radius = i64::from(100 * 100 - (100 - half[i]) * hollow);
+        let lean = 100 * unit + i64::from(wide) * s * s / unit + i64::from(taper) * c;
+        radius * lean / 1_000_000
+    }))
+}
+
 /// Cellule valide tirée d'une graine. Ne pas changer : les mares des parties en dépendent.
 pub fn varied_cell(seed: u64) -> CellRecipe {
     let mut rng = SplitMix64::new(seed);
     // Un tirage refusé (organites qui se chevauchent) est recommencé.
     loop {
-        if let Some(recipe) = attempt(&mut rng) {
+        let half = half_rim(&mut rng);
+        if let Some(recipe) = attempt(&mut rng, half, 75) {
             return recipe;
         }
     }
@@ -39,12 +135,13 @@ pub fn rim_distance(a: &CellRecipe, b: &CellRecipe) -> u32 {
     total * 1_000 / (RIM_KNOTS as u32 * u32::from(FULL_RADIUS))
 }
 
-fn attempt(rng: &mut SplitMix64) -> Option<CellRecipe> {
-    let half = half_rim(rng);
+/// `fill` : taille des organites du milieu, au plus, en pour cent de la demi-largeur la plus fine.
+/// L'affichage les déplace un peu d'un individu à l'autre.
+fn attempt(rng: &mut SplitMix64, half: [u8; HALF], fill: i32) -> Option<CellRecipe> {
     let rim = mirrored_rim(half);
     // Un organite ne dépasse pas du flanc d'un corps étroit.
     let narrow = i32::from(half.iter().copied().min().unwrap_or(MIN_RADIUS));
-    let mut size = |low: i32, high: i32| rng.range(low, high).min(narrow * 3 / 4) as u8;
+    let mut size = |low: i32, high: i32| rng.range(low, high).min(narrow * fill / 100) as u8;
     let (ember, retort) = (size(44, 74), size(36, 58));
     let mut organelles = vec![organelle(OrganelleKind::Ember, 0, 0, ember, 0)];
     // La grande cornue est devant ou derrière.
@@ -119,7 +216,12 @@ fn half_rim(rng: &mut SplitMix64) -> [u8; HALF] {
         let wave = i64::from(relief) * i64::from(cos((angle * lobes) as u16));
         ellipse * (100 * unit + wave) / (100 * unit)
     });
-    let peak = raw.iter().copied().max().unwrap_or(unit);
+    settled(raw)
+}
+
+/// Rayons mis dans les bornes du format : le plus grand à [`FULL_RADIUS`], pentes adoucies.
+fn settled(raw: [i64; HALF]) -> [u8; HALF] {
+    let peak = raw.iter().copied().max().unwrap_or(1).max(1);
     let mut rim = raw.map(|r| (r * i64::from(FULL_RADIUS) / peak).max(MIN_RADIUS.into()) as u8);
     // Pas de pente trop forte, sans toucher au maximum.
     for i in 1..HALF {

@@ -3,9 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
-use core_sim::pond::{compared, holds_roles, Pond, HUES, LEAST_APART, MATTERS, RIVAL_GAP_PC};
+use core_sim::pond::{
+    compared, holds_roles, Pond, HUES, LEAST_APART, MATTERS, RIVAL_GAP_PC, SMALL_TIER,
+};
 use core_sim::rules::{size_refusal, tier_radius, TIER_RADIUS_UM};
-use core_sim::{Action, Complements, SiteModifiers, Temperament, World, WorldConfig, UNITS_PER_UM};
+use core_sim::{
+    Action, Complements, Grouping, SiteModifiers, Temperament, World, WorldConfig, UNITS_PER_UM,
+};
 use creature_core::cell::{encode, presets, rim_distance};
 
 const SEEDS: u64 = 200;
@@ -110,6 +114,21 @@ fn species_hold_every_role_in_every_pond() {
                 Temperament::Shy | Temperament::Opportunist => {}
             }
         }
+        // Règles 3 et 6 bis.
+        let swarm = &species[0];
+        assert!(swarm.elders == Some(0) || swarm.elders == Some(swarm.count));
+        assert!(swarm.elders == Some(0) || species[1].tier > 2, "{seed}");
+        for (i, s) in species.iter().enumerate() {
+            let grouping = s.manner.grouping;
+            assert_eq!(s.tier > SMALL_TIER, grouping == Grouping::Alone);
+            assert!(species[..i].iter().all(|o| o.plan != s.plan));
+            if s.tier <= SMALL_TIER {
+                assert!(species[..i].iter().all(|o| o.manner.grouping != grouping));
+                let gregarious = s.manner.temperament == Temperament::Gregarious;
+                assert!(!(gregarious && grouping == Grouping::Loose));
+            }
+            assert!(grouping != Grouping::Packs || site.light > 60 && site.richness > 60);
+        }
         assert_ne!(species[0].matter, 1, "{seed}: green swarm");
         let kinds = species.iter().map(|s| s.manner.temperament);
         assert!(kinds.clone().any(|t| Some(t) != kinds.clone().next()));
@@ -170,7 +189,55 @@ fn a_seed_and_a_place_give_one_pond_and_no_two_alike() {
     }
     let print = pond(42, 3, 3).fingerprint();
     // Figée : si elle change, `POND_VERSION` doit changer aussi.
-    assert_eq!(print, 0x2D6C_D530_D433_5DCF, "got {print:#018x}");
+    assert_eq!(print, 0x3224_5525_2D97_0827, "got {print:#018x}");
+}
+
+/// Deux mares se distinguent par leur essaim : son plan de corps ou sa façon de se grouper.
+#[test]
+fn two_swarms_seldom_look_alike() {
+    let swarm = |seed: u64| pond(seed, 1, 0).species[0].clone();
+    let swarms: Vec<_> = (0..SEEDS).map(swarm).collect();
+    let (mut told, mut pairs, mut same_plan) = (0, 0, 0);
+    for (i, a) in swarms.iter().enumerate() {
+        for b in &swarms[..i] {
+            pairs += 1;
+            same_plan += u32::from(a.plan == b.plan);
+            told += u32::from(a.plan != b.plan || a.manner.grouping != b.manner.grouping);
+        }
+    }
+    let stout = swarms.iter().filter(|s| s.elders != Some(0)).count();
+    println!("told apart: {told} of {pairs}, same plan {same_plan}; stout: {stout} of {SEEDS}");
+    assert!(told * 100 >= pairs * 95);
+}
+
+/// Les groupes se tiennent pendant que la mare vit : après une minute et demie, la plupart des
+/// suiveuses sont à quelques rayons d'une autre de leur groupe.
+#[test]
+fn groups_hold_together_as_the_pond_lives() {
+    for grouping in [Grouping::Pairs, Grouping::Files, Grouping::Packs] {
+        let drawn = |seed: &u64| pond(*seed, 1, 3).species[0].manner.grouping == grouping;
+        let seed = (1..).find(drawn).unwrap();
+        let mut world = World::new(seed, config(seed, 1));
+        for second in 1..=90 {
+            (0..30).for_each(|_| world.step());
+            if second % 30 != 0 {
+                continue;
+            }
+            let own: Vec<_> = world.cells().iter().filter(|c| c.species == 1).collect();
+            let group = |c: &core_sim::Cell| c.place.unwrap() / grouping.size();
+            let (mut held, mut followers) = (0, 0);
+            for c in &own {
+                let mates = own.iter().filter(|o| o.id != c.id && group(o) == group(c));
+                let gap = |o: &&&core_sim::Cell| c.body.pos.to(o.body.pos).length();
+                if let Some(nearest) = mates.min_by_key(gap) {
+                    followers += 1;
+                    held += i32::from(gap(&nearest) < 4 * c.body.radius);
+                }
+            }
+            println!("{grouping:?}, seed {seed}, {second} s: {held} of {followers} together");
+            assert!(held * 10 >= followers * 7);
+        }
+    }
 }
 
 /// Le premier entré garde son corps, les suivants prennent celui des rivales.

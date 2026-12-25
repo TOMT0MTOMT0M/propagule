@@ -6,7 +6,15 @@ Règles : [spec 021](../specs/021-mare-tiree.md), décisions 115 et 122. Image d
 
 ## Ce que ça fait
 
-À chaque partie, la graine et le lieu donnent quatre ou cinq espèces sauvages (corps, palier, effectif, matière, nuance, caractère) et les rivales (corps, teinte, nom). Même graine, même lieu, même corps de naissance : même mare. À chaque palier du joueur, de 3 à 6, il existe toujours une proie, une menace et une concurrente.
+À chaque partie, la graine et le lieu donnent quatre ou cinq espèces sauvages (plan de corps, palier, effectif, matière, nuance, caractère, groupement) et les rivales (corps, teinte, nom). Même graine, même lieu, même corps de naissance : même mare. À chaque palier du joueur, de 3 à 6, il existe toujours une proie, une menace et une concurrente.
+
+**Les petites espèces** (naissance aux paliers 1 à 3) changent franchement d'une graine à l'autre :
+
+- **Plan de corps**, un par espèce de la mare, parmi huit : disque, bâtonnet, fuseau, goutte, croissant, haltère, trèfle, étoile.
+- **Groupement** : dispersées, par paires, en file de cinq, en paquet de sept. Chaque cellule a une place (`Cell::place`) ; elle suit celle de devant (file) ou la première vivante du groupe. Deux cellules d'une même petite espèce ne se mangent plus entre elles.
+- **Essaim fin** (360, palier 1) **ou étoffé** (220, palier 2, 1,4 fois plus large). Étoffé dans quatre mares sur dix : jamais quand une autre espèce naît au palier 2.
+
+Sur 200 graines, l'essaim de deux mares a un plan ou un groupement différent dans 97 % des cas.
 
 ## Ce qu'on voit
 
@@ -22,7 +30,9 @@ Règles : [spec 021](../specs/021-mare-tiree.md), décisions 115 et 122. Image d
 | Quoi | Où |
 |---|---|
 | Tirage et bornes | `crates/core_sim/src/pond.rs`, noms dans `pond/names.rs` |
-| Aînées : un quart de chaque espèce de palier 2 à 6 est au palier gagné, dès le départ et au plus | `WorldConfig::elders`, `world/chronicle.rs` |
+| Plans de corps : gabarits et variation | `crates/creature_core/src/cell/varied.rs` (`BodyPlan`, `planned_cell`) |
+| Groupement : tailles, postes, suivi | `crates/core_sim/src/behavior.rs` (`Grouping`, `follow`) ; places et remplaçantes dans `world/chronicle.rs` |
+| Aînées : un quart de chaque espèce de palier 2 à 6 est au palier gagné, dès le départ et au plus ; la dernière morte est remplacée par une aînée | `WorldConfig::elders`, `world/chronicle.rs` |
 | Pont : `start_game` (clés `pond` et `born`), `pond()` | `crates/godot_bridge/src/lib.rs`, `solo.rs` |
 | Image | `godot/game/game_world.gd` (`_read_pond`), `game/lineages.gd`, `scripts/cell_proof.gd` (`_matter_of`, `_tone_of`) |
 
@@ -32,6 +42,7 @@ Règles : [spec 021](../specs/021-mare-tiree.md), décisions 115 et 122. Image d
 - Équilibre, une minute : `cargo test --release -p godot_bridge -- --ignored --nocapture balance`
 - Mare fixe, pour les preuves seulement : argument `--pond=fixed`, ou `start_game({"pond": "fixed"})`. Le banc `start_solo` reste sur elle.
 - Planches des graines 1 et 27, notées par le `juge` puis retouchées (lieu 1, palier 4, 1080p, « élevé » ; l’image « rivale » de la graine 27 est prise en menant le joueur vers elle) : `out/essaim/dir-jeu/mare-image/planche-deux-graines.png`, `planche-graine-1.png`, `planche-graine-27.png`.
+- Petites espèces, version 3, graines 1, 27, 5 et 6, fond du jeu et fond uni : `out/essaim/dir-jeu/petites/planche-petites.png`.
 
 ## Équilibre mesuré (25/12, robots à la place du joueur et des rivales)
 
@@ -39,16 +50,20 @@ Vingt graines, quatre lieux, 80 parties par mare.
 
 | | Mare fixe | Mares tirées |
 |---|---|---|
-| Durée de la phase : médiane, moyenne, pire (min) | 1,8 / 1,80 / 4,0 | 1,8 / 1,88 / 5,5 |
-| Repas par partie | 278 | 292 |
-| Morts du joueur, en tout | 10 | 5 |
+| Durée de la phase : médiane, moyenne, pire (min) | 1,8 / 1,80 / 4,0 | 1,6 / 1,93 / 5,1 |
+| Repas par partie | 278 | 284 |
+| Morts du joueur, en tout | 10 | 15 |
 | Divisions | 3 | 3 |
-| Plus longue absence d'une concurrente | 243 s | 22 s |
+| Plus longue absence d'une concurrente | 243 s | 0 s |
 
-Graines les plus lentes : 17 (2,8 min en moyenne), 1, 11 et 3.
+Version 2, avant les plans et les groupements : 1,8 / 1,88 / 5,5 min, 292 repas, 5 morts, 22 s. Les quinze morts viennent toutes d'une rivale. Cause pas vérifiée ; l'hypothèse est que les groupes la nourrissent mieux. Graines les plus lentes : 11 (2,9 min en moyenne), 2, 1 et 20.
 
 ## Limites
 
+- Vus d'en haut au zoom de jeu, une file ou un paquet entiers tiennent rarement dans l'image : on en voit un bout.
+- Les groupes meurent plus de faim que les dispersées, surtout dans un lieu pauvre ; l'effectif reste atteint, les remplaçantes suivent.
+- Ne pas faire naître une remplaçante près d'un chasseur : la place reprise sans fin le nourrirait (vu en réglant, `NEWBORN_GAP`).
+- Un groupe entamé sous les yeux du joueur ne se complète qu'une fois hors de sa vue.
 - Une partie commencée avant l'affichage (25/12) reprend avec une autre mare.
 - Pas encore vus de près : la géante, les rivales bleues et bleu-vert, les autres lieux.
 - Un robot finit en deux minutes et meurt rarement : le danger pour un humain n'est pas mesuré.

@@ -75,6 +75,8 @@ pub struct Cell {
     pub chase: u32,
     /// Pas d'essoufflement restants, après une poursuite trop longue.
     pub winded: u32,
+    /// Place dans les groupes de son espèce, si elle en forme (`Grouping`).
+    pub place: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -596,6 +598,7 @@ impl World {
         let food_grid = Grid::new(self.size, self.food.iter().map(|f| f.pos));
         let glowing = self.glowing();
         let window = self.config.complements.mouth_window;
+        let places = self.places();
         for i in 0..self.cells.len() {
             let cell = &self.cells[i];
             let thinks = self.tick.wrapping_add(cell.id).is_multiple_of(THINK_PERIOD);
@@ -612,11 +615,13 @@ impl World {
                 let mind = Mind {
                     manner,
                     sated: self.sated(cell),
+                    hungry: cell.energy < self.energy_capacity(cell) / 2,
                     starving: cell.energy < self.energy_capacity(cell) / 4,
                     light: self.config.site.light,
                     winded: cell.winded > 0,
                     window,
                     glowing: &glowing,
+                    post: self.post(cell, &places),
                 };
                 let (wish, quarry) = think(
                     i,
@@ -1033,25 +1038,54 @@ impl World {
         }
         let smallest = (0..tier).find(edible).unwrap_or(largest);
         let prey_tier = prey.tier.clamp(smallest, largest);
+        // Un essaim étoffé se montre dès l'abord à sa taille.
+        let grown = prey.tier + 1;
+        let stout = self.config.elders.get(index) == Some(&Some(prey.count));
+        let prey_tier = if stout && edible(&grown) && prey_tier == prey.tier {
+            grown
+        } else {
+            prey_tier
+        };
         let species = index as u8 + 1;
-        for slot in 0..STARTER_CLUMPS {
-            let far = |c: &Cell| {
-                c.owner.is_none() && c.species == species && self.out_of_sight(c.body.pos)
-            };
-            let Some(i) = self.cells.iter().position(far) else {
-                break;
-            };
-            self.cells.remove(i);
-            let at = around(2 * slot + 1, radius * 33 / 10);
-            let at = scatter(at, 0, self.size, &mut self.rng);
-            self.spawn_cell(None, species, prey_tier, at);
+        let grouping = self.manner(species).grouping;
+        // Quatre isolées, deux paires face à face, ou un seul groupe : à peu près le même repas.
+        let step = grouping.size().min(STARTER_CLUMPS as u32);
+        for slot in (0..STARTER_CLUMPS).step_by(step as usize) {
+            let first = self.new_group(species);
+            for rank in 0..grouping.size() {
+                let far = |c: &Cell| {
+                    c.owner.is_none() && c.species == species && self.out_of_sight(c.body.pos)
+                };
+                let Some(i) = self.cells.iter().position(far) else {
+                    return;
+                };
+                self.cells.remove(i);
+                // Les dernières nées sont celles du groupe, la meneuse d'abord.
+                let ahead = if grouping.chained() { 1 } else { rank as usize };
+                let at = if rank == 0 {
+                    around(2 * slot + 1, radius * 33 / 10)
+                } else {
+                    let guide = &self.cells[self.cells.len() - ahead];
+                    grouping.post(rank, &guide.body, 2 * tier_radius(prey_tier))
+                };
+                let at = scatter(at, 0, self.size, &mut self.rng);
+                self.spawn_cell(None, species, prey_tier, at);
+                if let Some(born) = self.cells.last_mut() {
+                    born.place = first.map(|first| first + rank);
+                }
+            }
         }
     }
 
     fn spawn_wild(&mut self, index: usize) {
-        let tier = self.config.wild[index].tier.min(MAX_TIER);
-        let pos = self.place(0, Self::out_of_sight);
-        self.spawn_cell(None, index as u8 + 1, tier, pos);
+        let tier = self.birth_tier(index);
+        let species = index as u8 + 1;
+        let (place, beside) = self.free_place(species, tier_radius(tier));
+        let pos = beside.unwrap_or_else(|| self.place(0, Self::out_of_sight));
+        self.spawn_cell(None, species, tier, pos);
+        if let Some(born) = self.cells.last_mut() {
+            born.place = place;
+        }
     }
 
     fn spawn_food(&mut self) {
@@ -1086,6 +1120,7 @@ impl World {
             quarry: 0,
             chase: 0,
             winded: 0,
+            place: None,
             body: Body {
                 pos,
                 heading: self.rng.next_u64() as u32,

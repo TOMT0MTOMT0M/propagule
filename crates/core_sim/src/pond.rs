@@ -7,7 +7,8 @@
 mod names;
 
 use creature_core::cell::{
-    encode, resized, rim_distance, varied_cell, CellRecipe, CellStats, OrganelleKind,
+    encode, planned_cell, resized, rim_distance, varied_cell, BodyPlan, CellRecipe, CellStats,
+    OrganelleKind,
 };
 
 use crate::deal::{seed_for, Domain};
@@ -17,10 +18,10 @@ use crate::rules::{
     upkeep, MAX_TIER, PHASE_GOAL_TIER, PLAYER_START_TIER,
 };
 use crate::world::{SpeciesConfig, WorldConfig};
-use crate::{Manner, Rng, SiteModifiers, Temperament};
+use crate::{Grouping, Manner, Rng, SiteModifiers, Temperament};
 
 /// À incrémenter dès qu'un tirage ou une borne change : une partie en cours garde sa version.
-pub const POND_VERSION: u32 = 2;
+pub const POND_VERSION: u32 = 3;
 
 /// Matières de cellule, numérotées à partir de 1 ; la première est en billes vertes.
 pub const MATTERS: u8 = 5;
@@ -40,6 +41,12 @@ const GIANT_TIER: u8 = MAX_TIER;
 /// Effectif ordinaire par palier de naissance, tiré à 20 % près.
 const HEADCOUNT: [i32; MAX_TIER as usize + 1] = [0, 360, 60, 40, 20, 28, 6, 4];
 const SPREAD_PC: i32 = 20;
+/// Essaim étoffé : moins de cellules, toutes au palier gagné, pour la même matière. Chances de
+/// l'avoir quand aucune autre espèce ne naît à ce palier.
+const STOUT_HEADCOUNT: i32 = 220;
+const STOUT_PC: u32 = 60;
+/// Les petites espèces, celles qui ont un groupement : paliers de naissance jusqu'à celui-ci.
+pub const SMALL_TIER: u8 = 3;
 /// Aînées d'une espèce, au palier gagné dès le départ, en pour cent de son effectif. Sans elles,
 /// un palier que nulle espèce n'a à la naissance reste sans concurrente (règle 2) : il faut deux
 /// à dix minutes à une cellule sauvage pour grandir, puis toutes finissent par le faire.
@@ -68,6 +75,9 @@ pub struct WildSpecies {
     /// Palier à la naissance.
     pub tier: u8,
     pub count: u32,
+    /// Combien portent le palier gagné, dès le départ et au plus ; `None` pour la géante.
+    pub elders: Option<u32>,
+    pub plan: BodyPlan,
     /// De 1 à [`MATTERS`].
     pub matter: u8,
     /// Place dans les bornes de la matière, de 0 à 1000.
@@ -104,6 +114,8 @@ enum Topic {
     RivalBodies = 5,
     Hues = 6,
     Names = 7,
+    Plans = 8,
+    Groupings = 9,
 }
 
 fn dice(seed: u64, topic: Topic, number: usize) -> Rng {
@@ -118,13 +130,27 @@ impl Pond {
         let herds = herds(&mut dice(seed, Topic::Roles, 0));
         let mut rng = dice(seed, Topic::Matters, 0);
         let matters = matters(&mut rng);
-        let manners = manners(&mut dice(seed, Topic::Manners, 0), site, herds.len());
+        let mut manners = manners(&mut dice(seed, Topic::Manners, 0), site, herds.len());
+        group(
+            &mut dice(seed, Topic::Groupings, 0),
+            site,
+            &herds,
+            &mut manners,
+        );
+        let mut plans = BodyPlan::ALL.to_vec();
+        shuffle(&mut dice(seed, Topic::Plans, 0), &mut plans);
         let mut species: Vec<WildSpecies> = Vec::new();
-        for (number, (tier, count)) in herds.into_iter().enumerate() {
+        for (number, herd) in herds.into_iter().enumerate() {
+            let Herd {
+                tier,
+                count,
+                elders,
+            } = herd;
+            let plan = plans[number];
             let mut bodies = dice(seed, Topic::Bodies, number);
             let manner = manners[number];
             let recipe = least_bad(|| {
-                let recipe = varied_cell(bodies.next_u64());
+                let recipe = planned_cell(plan, bodies.next_u64());
                 let fault = wild_fault(&recipe, tier, &manner, measures.speed)
                     + crowding(&recipe, &species);
                 (fault, recipe)
@@ -133,6 +159,8 @@ impl Pond {
                 recipe,
                 tier,
                 count,
+                elders,
+                plan,
                 matter: matters[number],
                 shade: rng.range(0, 1_000) as u16,
                 manner,
@@ -167,11 +195,7 @@ impl Pond {
         });
         config.wild = wild.collect();
         config.manners = self.species.iter().map(|s| s.manner).collect();
-        config.elders = self
-            .species
-            .iter()
-            .map(|s| elders(s.tier, s.count))
-            .collect();
+        config.elders = self.species.iter().map(|s| s.elders).collect();
         config.rivals = self.rivals.iter().map(|r| r.recipe.clone()).collect();
     }
 
@@ -182,7 +206,8 @@ impl Pond {
             encode(&s.recipe).iter().for_each(|b| add(u64::from(*b)));
             let m = s.manner;
             add(u64::from(s.count));
-            for v in [s.tier, s.matter, m.temperament as u8] {
+            add(s.elders.map_or(u64::MAX, u64::from));
+            for v in [s.tier, s.matter, m.temperament as u8, m.grouping as u8] {
                 add(u64::from(v));
             }
             for v in [i32::from(s.shade), m.vigilance, m.reach, m.pace] {
@@ -211,19 +236,22 @@ pub fn holds_roles(tiers: &[u8]) -> bool {
     })
 }
 
-/// Aînées d'une espèce. L'essaim grandit librement : jeune ou vieux, c'est la même proie. La
-/// géante ne grandit plus.
+/// Une espèce avant son corps : palier de naissance, effectif, aînées.
+#[derive(Clone, Copy)]
+struct Herd {
+    tier: u8,
+    count: u32,
+    elders: Option<u32>,
+}
+
+/// Aînées d'une espèce autre que l'essaim. La géante ne grandit plus.
 fn elders(tier: u8, count: u32) -> Option<u32> {
-    (SWARM_TIER + 1..GIANT_TIER)
-        .contains(&tier)
-        .then_some(count * ELDERS_PC / 100)
+    (tier < GIANT_TIER).then_some(count * ELDERS_PC / 100)
 }
 
 /// Matière des aînées, en plus de ce qu'elles pesaient à la naissance.
-fn matter_grown(herds: &[(u8, u32)]) -> i64 {
-    let grown = herds
-        .iter()
-        .filter_map(|&(tier, count)| Some((tier, elders(tier, count)?)));
+fn matter_grown(herds: &[Herd]) -> i64 {
+    let grown = herds.iter().filter_map(|h| Some((h.tier, h.elders?)));
     let (born, now) = (grown.clone(), grown.map(|(tier, count)| (tier + 1, count)));
     matter_total(now) - matter_total(born)
 }
@@ -237,7 +265,7 @@ fn matter_total(herds: impl Iterator<Item = (u8, u32)>) -> i64 {
 
 /// Paliers croissants et effectifs. La matière totale reste à 20 % près celle de la mare fixe,
 /// aînées comptées ou non.
-fn herds(rng: &mut Rng) -> Vec<(u8, u32)> {
+fn herds(rng: &mut Rng) -> Vec<Herd> {
     let fixed = WorldConfig::default().wild;
     let usual = matter_total(fixed.iter().map(|s| (s.tier, s.count)));
     let middle = 2 + usize::from(rng.below(100) < FIVE_PC);
@@ -252,14 +280,28 @@ fn herds(rng: &mut Rng) -> Vec<(u8, u32)> {
             break tiers;
         }
     };
+    let stout = !tiers.contains(&(SWARM_TIER + 1)) && rng.below(100) < STOUT_PC;
     loop {
-        let counts = tiers.iter().map(|tier| {
-            let usual = HEADCOUNT[usize::from(*tier)];
+        let herds = tiers.iter().map(|&tier| {
+            let usual = match (tier, stout) {
+                (SWARM_TIER, true) => STOUT_HEADCOUNT,
+                _ => HEADCOUNT[usize::from(tier)],
+            };
             let spread = usual * SPREAD_PC / 100;
-            (*tier, rng.range(usual - spread, usual + spread) as u32)
+            let count = rng.range(usual - spread, usual + spread) as u32;
+            let elders = match (tier, stout) {
+                (SWARM_TIER, true) => Some(count),
+                (SWARM_TIER, false) => Some(0),
+                _ => elders(tier, count),
+            };
+            Herd {
+                tier,
+                count,
+                elders,
+            }
         });
-        let herds: Vec<_> = counts.collect();
-        let total = matter_total(herds.iter().copied());
+        let herds: Vec<_> = herds.collect();
+        let total = matter_total(herds.iter().map(|h| (h.tier, h.count)));
         let near = |total: i64| (total - usual).abs() * 100 <= usual * i64::from(SPREAD_PC);
         if near(total) && near(total + matter_grown(&herds)) {
             return herds;
@@ -315,6 +357,33 @@ fn manners(rng: &mut Rng, site: SiteModifiers, count: usize) -> Vec<Manner> {
         {
             return manners;
         }
+    }
+}
+
+/// Un groupement par petite espèce, sans répétition (règle 6 bis). Pas de paquet là où les
+/// grégaires ne vivent pas ; une grégaire n'est jamais dispersée.
+fn group(rng: &mut Rng, site: SiteModifiers, herds: &[Herd], manners: &mut [Manner]) {
+    let gregarious = Temperament::Gregarious;
+    let mut left = vec![Grouping::Loose, Grouping::Pairs, Grouping::Files];
+    if allowed(site).contains(&gregarious) {
+        left.push(Grouping::Packs);
+    }
+    let small = herds
+        .iter()
+        .zip(manners)
+        .filter(|(h, _)| h.tier <= SMALL_TIER);
+    for (_, manner) in small {
+        shuffle(rng, &mut left);
+        let fits = |g: &Grouping| manner.temperament != gregarious || *g != Grouping::Loose;
+        if let Some(at) = left.iter().position(fits) {
+            manner.grouping = left.remove(at);
+        }
+    }
+}
+
+fn shuffle<T>(rng: &mut Rng, items: &mut [T]) {
+    for last in (1..items.len()).rev() {
+        items.swap(last, rng.below(last as u32 + 1) as usize);
     }
 }
 
@@ -468,9 +537,7 @@ fn hues(rng: &mut Rng, count: usize) -> Vec<u16> {
         .zip(offsets)
         .map(|(rank, offset)| (HUES.0 + rank * apart + offset) as u16)
         .collect();
-    for last in (1..hues.len()).rev() {
-        hues.swap(last, rng.below(last as u32 + 1) as usize);
-    }
+    shuffle(rng, &mut hues);
     hues.truncate(count);
     hues
 }

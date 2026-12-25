@@ -29,7 +29,7 @@ mod vec2;
 pub mod woods;
 mod world;
 
-pub use behavior::{Manner, Temperament};
+pub use behavior::{Grouping, Manner, Temperament};
 pub use complements::{Complements, Death, Experience, Report, SiteModifiers};
 pub use creature_core::cell::CellRecipe;
 pub use draft::Draft;

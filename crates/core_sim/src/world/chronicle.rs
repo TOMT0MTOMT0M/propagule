@@ -1,10 +1,15 @@
 //! Lectures pour l'affichage et petites règles de la spec 009.
 
 use super::*;
-use crate::rules::PHASE_GOAL_TIER;
+use crate::behavior::Post;
+use crate::rules::{size_refusal, PHASE_GOAL_TIER};
+use crate::Grouping;
 
 /// Tirage à part : le flux principal n'est pas dérangé.
 const TEMPERAMENT_SALT: u64 = 0x5445_4D50_4552_414D;
+/// Une remplaçante naît dans son groupe si aucun chasseur n'est à cette distance, de membrane à
+/// membrane : de quoi le remarquer et fuir.
+const NEWBORN_GAP: i32 = 80 * UNITS_PER_UM;
 /// Découpage du monde pour les zones habitées du classement.
 const ZONES: i32 = 4;
 
@@ -143,6 +148,107 @@ impl World {
         places
     }
 
+    /// Places tenues dans les groupes : (espèce, place, rang de la cellule), trié.
+    pub(super) fn places(&self) -> Vec<(u8, u32, usize)> {
+        let cells = self.cells.iter().enumerate();
+        let mut places: Vec<_> = cells
+            .filter_map(|(i, c)| Some((c.species, c.place?, i)))
+            .collect();
+        places.sort_unstable();
+        places
+    }
+
+    /// Celle que suit la place `place` : la vivante juste devant dans une file, la première
+    /// vivante du groupe ailleurs. `None` pour une meneuse.
+    fn guide(&self, species: u8, place: u32, places: &[(u8, u32, usize)]) -> Option<&Cell> {
+        let grouping = self.manner(species).grouping;
+        let first = place - place % grouping.size();
+        let from = places.partition_point(|&(s, p, _)| (s, p) < (species, first));
+        let to = places.partition_point(|&(s, p, _)| (s, p) < (species, place));
+        let ahead = &places[from..to];
+        let guide = if grouping.chained() {
+            ahead.last()
+        } else {
+            ahead.first()
+        };
+        guide.map(|&(_, _, i)| &self.cells[i])
+    }
+
+    /// Poste d'une cellule dans son groupe, et l'intention de celle qu'elle suit.
+    pub(super) fn post(&self, cell: &Cell, places: &[(u8, u32, usize)]) -> Option<Post> {
+        let place = cell.place?;
+        let guide = self.guide(cell.species, place, places)?;
+        let grouping = self.manner(cell.species).grouping;
+        let reach = cell.body.radius + guide.body.radius;
+        let post = grouping.post(place % grouping.size(), &guide.body, reach);
+        Some(Post {
+            at: post,
+            guide: guide.body.pos,
+            wish: guide.wish,
+        })
+    }
+
+    /// Première place d'un groupe tout neuf, après tous les autres.
+    pub(super) fn new_group(&self, species: u8) -> Option<u32> {
+        let size = Some(self.manner(species).grouping).filter(|g| *g != Grouping::Alone)?;
+        let own = self.cells.iter().filter(|c| c.species == species);
+        let last = own.filter_map(|c| c.place).max();
+        Some(last.map_or(0, |last| (last / size.size() + 1) * size.size()))
+    }
+
+    /// Première place libre d'une espèce qui forme des groupes, et où naître pour la tenir. Un
+    /// groupe en vue d'un joueur ne se complète pas : on passe au suivant, ou on en fonde un.
+    pub(super) fn free_place(&self, species: u8, radius: i32) -> (Option<u32>, Option<Vec2>) {
+        let grouping = self.manner(species).grouping;
+        if grouping == Grouping::Alone {
+            return (None, None);
+        }
+        let places = self.places();
+        let held = |place| {
+            let at = places.binary_search_by_key(&(species, place), |&(s, p, _)| (s, p));
+            at.is_ok()
+        };
+        for place in (0..).filter(|place| !held(*place)) {
+            // Une meneuse avalée est remplacée près de son groupe, s'il en reste.
+            let after = places.partition_point(|&(s, p, _)| (s, p) < (species, place));
+            let after = places.get(after).filter(|&&(s, p, _)| {
+                (s, p / grouping.size()) == (species, place / grouping.size())
+            });
+            let after = || after.map(|&(_, _, i)| &self.cells[i]);
+            let Some(guide) = self.guide(species, place, &places).or_else(after) else {
+                return (Some(place), None);
+            };
+            let reach = radius + guide.body.radius;
+            let post = grouping.post(place % grouping.size(), &guide.body, reach);
+            let post = Vec2 {
+                x: post.x.clamp(0, self.size - 1),
+                y: post.y.clamp(0, self.size - 1),
+            };
+            // Ni sous les yeux d'un joueur, ni sous la bouche d'un chasseur : une place reprise
+            // sans fin au même endroit le nourrirait.
+            let window = self.config.complements.mouth_window;
+            let hunted = self.cells.iter().any(|c| {
+                size_refusal(window, c.body.radius, radius).is_none()
+                    && post.to(c.body.pos).length() < c.body.radius + radius + NEWBORN_GAP
+            });
+            if self.out_of_sight(post) && !hunted {
+                return (Some(place), Some(post));
+            }
+        }
+        (None, None)
+    }
+
+    /// Palier d'une cellule sauvage à la naissance. Quand la dernière aînée d'une espèce meurt,
+    /// sa remplaçante naît aînée : grandir prend des minutes, et un palier du joueur resterait
+    /// sans concurrente.
+    pub(super) fn birth_tier(&self, index: usize) -> u8 {
+        let tier = self.config.wild[index].tier.min(MAX_TIER);
+        let quota = self.config.elders.get(index).copied().flatten();
+        let grown = |c: &Cell| self.wild_index(c.species) == Some(index) && c.tier > tier;
+        let missing = quota.is_some_and(|q| q > 0) && !self.cells.iter().any(grown);
+        (tier + u8::from(missing)).min(MAX_TIER)
+    }
+
     /// Au départ, les premières cellules de chaque espèce prennent ses places d'aînée.
     pub(super) fn raise_elders(&mut self) {
         let wild = self.config.wild.iter().zip(&self.config.elders);
@@ -195,9 +301,12 @@ impl World {
         }
         if !self.config.manners.is_empty() {
             for m in &self.manners {
-                for v in [m.vigilance, m.reach, m.pace] {
+                for v in [m.vigilance, m.reach, m.pace, m.grouping as i32] {
                     h.write(i64::from(v));
                 }
+            }
+            for c in &self.cells {
+                h.write(c.place.map_or(-1, i64::from));
             }
         }
         for p in &self.players {

@@ -16,10 +16,12 @@ pub(super) struct Brush {
     pub touched: bool,
 }
 
-/// `a` et `b` sont du même joueur (sa cellule ou une sœur) : elles ne se mangent pas.
+/// `a` et `b` sont du même joueur (sa cellule ou une sœur), ou d'une même petite espèce (celles
+/// qui ont une place) : elles ne se mangent pas.
 pub(crate) fn kin(a: &Cell, b: &Cell) -> bool {
     let family = |c: &Cell| c.owner.or(c.sister_of);
-    family(a).is_some() && family(a) == family(b)
+    let flock = a.place.is_some() && b.place.is_some() && a.species == b.species;
+    flock || family(a).is_some() && family(a) == family(b)
 }
 
 /// `eater` peut manger `prey`, sans tenir compte du répit de naissance. `window` : une proie

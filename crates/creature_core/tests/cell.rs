@@ -1,7 +1,7 @@
 use creature_core::cell::{
-    codec, decode, encode, presets, random_cell, rim_distance, varied_cell, CellDecodeError,
-    CellError, CellRecipe, CellStats, Organelle, OrganelleKind, MAX_ENCODED_BYTES, MAX_RADIUS_STEP,
-    RIM_KNOTS,
+    codec, decode, encode, planned_cell, presets, random_cell, rim_distance, varied_cell, BodyPlan,
+    CellDecodeError, CellError, CellRecipe, CellStats, Organelle, OrganelleKind, MAX_ENCODED_BYTES,
+    MAX_RADIUS_STEP, RIM_KNOTS,
 };
 use creature_core::SplitMix64;
 
@@ -239,6 +239,42 @@ fn the_membrane_has_no_corner() {
             let bend =
                 (bend + 3.0 * std::f64::consts::PI) % std::f64::consts::TAU - std::f64::consts::PI;
             assert!(bend.abs() < 0.25, "{bend} at {i}");
+        }
+    }
+}
+
+/// Chaque plan de corps se reconnaît : deux cellules du même plan se ressemblent plus que deux
+/// cellules de plans différents, en moyenne et pour chaque paire de plans.
+#[test]
+fn body_plans_are_told_apart() {
+    let cells = BodyPlan::ALL
+        .map(|plan| -> Vec<_> { (0..60).map(|seed| planned_cell(plan, seed)).collect() });
+    // Tête ou queue devant : seul le contour compte.
+    let apart = |a: &CellRecipe, b: &CellRecipe| {
+        let half = |r: &CellRecipe| (0..=RIM_KNOTS / 2).map(|i| i32::from(r.rim()[i])).collect();
+        let (a, b): (Vec<i32>, Vec<i32>) = (half(a), half(b));
+        let ahead: i32 = a.iter().zip(&b).map(|(a, b)| (a - b).abs()).sum();
+        let behind: i32 = a
+            .iter()
+            .zip(b.iter().rev())
+            .map(|(a, b)| (a - b).abs())
+            .sum();
+        ahead.min(behind)
+    };
+    let mean = |a: &[CellRecipe], b: &[CellRecipe]| -> i32 {
+        a.iter()
+            .zip(b.iter().skip(1))
+            .map(|(a, b)| apart(a, b))
+            .sum::<i32>()
+            / 59
+    };
+    for (i, own) in cells.iter().enumerate() {
+        for recipe in own {
+            assert_eq!(decode(&encode(recipe)).as_ref(), Ok(recipe));
+        }
+        for (j, other) in cells.iter().enumerate().filter(|(j, _)| *j != i) {
+            let (within, between) = (mean(own, own), mean(own, other));
+            assert!(within * 5 < between * 4, "{i} and {j}: {within}, {between}");
         }
     }
 }

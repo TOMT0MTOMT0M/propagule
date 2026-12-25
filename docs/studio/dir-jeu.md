@@ -14,16 +14,17 @@ Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `go
 
 - Sœur d'une rivale : la couleur de sa lignée, ternie, et l'anneau en points, sans nom (`kin` dans `cells()`). Preuve : `HEADLESS-CHECK: PASS`, 46 tests du pont ; regardé par moi, `juge` à repasser avec les petites espèces. Image : `out/essaim/dir-jeu/soeur/planche-soeurs.png`. DLL à la prochaine ronde.
 - La graine est tirée avant le globe (`a163bf7`) : la planète qu'on tourne est celle qu'on joue. Preuve : `HEADLESS-CHECK: PASS`, graine jouée égale à la graine tirée ; l'attente du voile sur `planet_ready` n'est pas essayée, elle demande la scène de `dir-technique`.
-- **En cours** : petites espèces plus variées d'une graine à l'autre (`out/essaim/dir-jeu/petites/`).
+- Petites espèces plus variées (décision 128, `POND_VERSION` 3) : huit plans de corps, quatre groupements, essaim fin ou étoffé. Preuve : tests de `creature_core`, `core_sim` (`lib`, `pond`, `rules`, `complements`, `opening`), `server`, `godot_bridge` ; clippy ; `HEADLESS-CHECK: PASS`. `juge` : retoucher (graines distinctes 8, crédibles 7, groupement 6, confusion 6, beauté 8 ; sœurs : lignée 8, confusion 7, couleur 6). Image : `out/essaim/dir-jeu/petites/planche-petites.png`.
+- **En cours** : les retouches du `juge` : nom de rivale écrit sur une voisine, rivale de la teinte d'une espèce, essaim brun comme les miettes, organites hors du corps des gouttes.
 
 **Attendu des autres** : de `dir-monde`, le champ `by_land` dans `planet::Province` (étape 2, les lieux y changent encore de place), avec une nage de 200 m au plus comptée comme un passage à pied (décision 127) ; de `dir-technique`, la scène du globe sur la planète générée, textes de la décision 126 compris.
 
 **Reste à faire, dans l'ordre**
-1. Petites espèces : relire, regarder, commiter, puis `juge` sur elles et sur les sœurs ensemble.
+1. Finir ces retouches et les regarder.
 2. Lire la ronde qui suit `a163bf7`.
 3. Quand `by_land` arrive : le brancher dans `fauna/atlas.rs`, plafond à 48, relancer le compte, refaire la page de Tom.
 4. Globe : essayer l'attente de `planet_ready`, compléter `menu-et-ecrans.md`. Textes qui nomment la vraie Terre (décision 120) : `docs/propositions/monde.md` § 4, et `LINES` dans `godot/opening/opening_proof.gd` (essai que rien n'appelle en jeu).
-5. Puis E7a, quand E4 de `dir-creatures` est là.
+5. Puis E7a, quand E4 de `dir-creatures` est là. À prévoir (son message du 25/12) : `species_from` peut rendre `None`, il faut alors l'essai de graine suivant (règle 22) ; `Reference` gagne `bulk_cm2`, à sauvegarder ; taille 48 acceptée par `creature_mesh` à son prochain commit ; 48 espèces assez différentes, chiffre à venir.
 
 À savoir : deux rivales peuvent avoir des contours proches ; le tirage ignore la température du lieu quand il vérifie qu'un corps se nourrit ; `world.rs` dépasse 1 100 lignes.
 
