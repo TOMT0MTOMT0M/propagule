@@ -33,9 +33,8 @@ pub fn provinces(map: &WorldMap) -> [Province; PROVINCES] {
 }
 
 /// Les dix lieux de naissance : clé et province.
-pub fn births(_map: &WorldMap) -> [(&'static str, usize); 10] {
-    // Planète générée (décision 120) : cette ligne devient `map.birthplaces()`.
-    planet::birthplaces().map(|(key, at)| (key, province_at(at)))
+pub fn births(map: &WorldMap) -> [(&'static str, usize); 10] {
+    map.birthplaces().map(|(key, at)| (key, province_at(at)))
 }
 
 /// Province d'un point du monde ; l'est rejoint l'ouest, le nord et le sud sont bornés.

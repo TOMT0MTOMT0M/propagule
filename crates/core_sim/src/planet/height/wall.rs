@@ -203,6 +203,13 @@ fn gorge(far: i64, shape: &Shape, sway: [i64; 3], wide: i64, detail: i64) -> i64
     // Le fond remonte un peu vers les rives : l'eau tient au milieu.
     let across = (far.abs().min(half) << SHIFT) / half.max(1);
     let bed = shape.bed + mul(q(DISH_MM), mul(across, across));
+    // Vers les bouts, une bosse du détail en travers du lit y ferait une mare : il ne garde que ses
+    // creux, sauf au tout dernier point, où le sol du dehors reprend tel quel.
+    let clear = mul(
+        ONE - ramp(half, 2 * half, far.abs()),
+        ramp(0, 400, shape.hold),
+    );
+    let detail = detail - mul(detail.max(0), clear);
     // Le pays au-dessus, relevé ; la face monte du lit jusqu'à lui, à ses propres pentes.
     let top = (wide >> TO_FINE)
         + mul(raise, fade(up.max(0), q(GORGE_SPREAD_MM)))

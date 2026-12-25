@@ -6,8 +6,8 @@
 use core_sim::planet::grid::{CELLS, COLUMNS, ROWS};
 use core_sim::planet::height::{Ground, Relief};
 use core_sim::planet::{
-    birthplaces, cell_at, center_of, on_passage, Biome, Post, Reach, WallKind, Water, WorldMap,
-    DEPTH_MM, EASY_CLIMB, HARD_CLIMB, WIDTH_MM,
+    cell_at, center_of, Biome, Post, Reach, WallKind, Water, WorldMap, DEPTH_MM, EASY_CLIMB,
+    HARD_CLIMB, WIDTH_MM,
 };
 use core_sim::Vec2;
 use std::sync::OnceLock;
@@ -15,7 +15,7 @@ use std::sync::OnceLock;
 const SEED: u64 = 1;
 /// Empreinte de la graine 1, la même en debug et en release. La changer demande de monter
 /// `PLANET_VERSION`.
-const FINGERPRINT: u64 = 0x920e_2851_fe3c_ec5d;
+const FINGERPRINT: u64 = 0x9f00_ed0f_99f5_2dff;
 
 fn map() -> &'static WorldMap {
     static MAP: OnceLock<WorldMap> = OnceLock::new();
@@ -68,7 +68,7 @@ fn planet_altitude_is_smooth_and_meets_the_grid() {
 
 #[test]
 fn planet_birthplaces_stand_on_land() {
-    for (key, at) in birthplaces() {
+    for (key, at) in map().birthplaces() {
         assert!(map().is_ground(cell_at(at)), "{key}");
         assert_eq!(map().waters()[cell_at(at)], Water::Land, "{key}");
         assert!(map().altitude_mm(at) >= 1_000, "{key}");
@@ -194,7 +194,7 @@ fn neighbours(on_foot: &[Reach], cells: &[usize]) -> Result<Vec<(usize, usize, i
 /// Tous les lieux reliés sous 30°, et chaque voisin sous 20° (décision 116). Rend le plus grand
 /// détour que demande la marche douce, en centièmes de la marche la plus courte.
 fn check_links(map: &WorldMap) -> Result<i32, String> {
-    let places = birthplaces();
+    let places = map.birthplaces();
     let cells = places.map(|place| cell_at(place.1));
     if let Some(rank) = (0..10).find(|&rank| map.waters()[cells[rank]] != Water::Land) {
         return Err(format!("{} is under water", places[rank].0));
@@ -292,30 +292,115 @@ fn planet_ten_seeds_keep_every_rule() {
     assert_eq!(WorldMap::generate(SEED).fingerprint(), FINGERPRINT);
 }
 
+/// Bornes d'une planète (étape 1 de la planète générée) : part de terre, mer libre au nord et au sud,
+/// deux continents au moins, un climat pour chaque bande de latitude.
+fn check_bounds(map: &WorldMap) -> Vec<String> {
+    let mut faults = Vec::new();
+    let land = (0..CELLS).filter(|&cell| is_land(map, cell)).count() * 10_000 / CELLS;
+    if !(2_600..=3_400).contains(&land) {
+        faults.push(format!("land covers {land} / 10 000"));
+    }
+    let edge = |cell: usize| !(6 * COLUMNS..CELLS - 6 * COLUMNS).contains(&cell);
+    if (0..CELLS).any(|cell| edge(cell) && (is_land(map, cell) || map.altitudes_mm()[cell] > 0)) {
+        faults.push("land or ice against the edge".into());
+    }
+    faults
+}
+
 #[test]
-#[ignore = "two maps: run in release"]
-fn planet_two_seeds_share_continents_but_not_valleys() {
-    let (one, two) = (WorldMap::generate(1), WorldMap::generate(2));
-    let (mut land, mut moved, mut rivers, mut shared) = (0, 0, 0, 0);
-    for cell in 0..CELLS {
-        if is_land(&one, cell) != is_land(&two, cell) {
-            assert!(on_passage(cell), "coast differs at {cell}");
-            continue;
-        }
-        if !is_land(&one, cell) {
-            continue;
-        }
-        land += 1;
-        let gap = (one.altitudes_mm()[cell] - two.altitudes_mm()[cell]).abs();
-        moved += usize::from(gap > 2_000);
-        if one.waters()[cell] == Water::River {
-            rivers += 1;
-            shared += usize::from(two.waters()[cell] == Water::River);
+fn planet_holds_its_bounds() {
+    let faults = check_bounds(map());
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// Part des cases (%) où l'une est à terre et l'autre en mer, au meilleur décalage est-ouest. Lu sur
+/// une case sur quatre dans chaque sens, décalé de quatre en quatre.
+fn disagreement(one: &[bool], two: &[bool]) -> f64 {
+    let (wide, tall) = (COLUMNS / 4, ROWS / 4);
+    let gap = |shift: usize| -> usize {
+        let row = |y: usize| {
+            let (a, b) = (&one[y * wide..][..wide], &two[y * wide..][..wide]);
+            let near = b[shift..].iter().chain(&b[..shift]);
+            a.iter().zip(near).filter(|(a, b)| a != b).count()
+        };
+        (0..tall).map(row).sum()
+    };
+    let least = (0..wide).map(gap).min().unwrap();
+    100.0 * least as f64 / (wide * tall) as f64
+}
+
+/// Direction de la côte, adoucie sur trois cases, par huitième de demi-tour (%), le premier est-ouest.
+fn coast_compass(map: &WorldMap) -> [f64; 8] {
+    let mut soft: Vec<f64> = (0..CELLS)
+        .map(|cell| if is_land(map, cell) { 1.0 } else { 0.0 })
+        .collect();
+    for step in [1, COLUMNS, 1, COLUMNS, 1, COLUMNS] {
+        let before = soft.clone();
+        for cell in COLUMNS..CELLS - COLUMNS {
+            soft[cell] = (before[cell - step] + 2.0 * before[cell] + before[cell + step]) / 4.0;
         }
     }
-    println!("{moved} / {land} cells moved by 2 m, {shared} / {rivers} river cells shared");
-    assert!(moved * 2 > land);
-    assert!(shared * 2 < rivers);
+    let mut parts = [0.0; 8];
+    for cell in 2 * COLUMNS..CELLS - 2 * COLUMNS {
+        let (east, south) = (
+            soft[cell + 1] - soft[cell - 1],
+            soft[cell + COLUMNS] - soft[cell - COLUMNS],
+        );
+        // Le poids d'une case est la longueur de côte qu'elle porte, quelle que soit sa direction.
+        let turn = (east.atan2(-south) / std::f64::consts::PI * 8.0).round() as i64;
+        parts[turn.rem_euclid(8) as usize] += east.hypot(south);
+    }
+    let sum: f64 = parts.iter().sum();
+    parts.map(|part| 100.0 * part / sum)
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_ten_seeds_are_ten_planets() {
+    let maps: Vec<WorldMap> = std::thread::scope(|scope| {
+        let hands: Vec<_> = (1..=10)
+            .map(|seed| scope.spawn(move || WorldMap::generate(seed)))
+            .collect();
+        hands.into_iter().map(|hand| hand.join().unwrap()).collect()
+    });
+    let mut faults = Vec::new();
+    let mut coarse = Vec::new();
+    for map in &maps {
+        let seed = map.seed();
+        let coast = coast_compass(map);
+        println!("seed {seed}: {} draws, coast {coast:.1?}", map.draws());
+        // Une planète a ses grandes directions ; aucune ne l'emporte de loin sur les autres.
+        if coast.iter().any(|&part| part > 20.0) {
+            faults.push(format!(
+                "seed {seed}: the coast has a direction {coast:.1?}"
+            ));
+        }
+        let bounds = check_bounds(map).into_iter();
+        faults.extend(bounds.map(|text| format!("seed {seed}: {text}")));
+        let cells =
+            (0..ROWS / 4).flat_map(|y| (0..COLUMNS / 4).map(move |x| (y * COLUMNS + x) * 4));
+        coarse.push(cells.map(|cell| is_land(map, cell)).collect::<Vec<bool>>());
+    }
+    let mean: [f64; 8] = std::array::from_fn(|side| {
+        maps.iter().map(|map| coast_compass(map)[side]).sum::<f64>() / maps.len() as f64
+    });
+    println!("coast of the ten planets: {mean:.1?}");
+    if mean.iter().any(|part| !(10.0..=15.5).contains(part)) {
+        faults.push(format!("the ten coasts share a direction {mean:.1?}"));
+    }
+    let pairs = (0..10).flat_map(|a| (a + 1..10).map(move |b| (a, b)));
+    let least = pairs
+        .map(|(a, b)| (disagreement(&coarse[a], &coarse[b]), a + 1, b + 1))
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .unwrap();
+    println!(
+        "the two closest planets: {} and {}, {:.1} % of the cells differ",
+        least.1, least.2, least.0
+    );
+    if least.0 < 20.0 {
+        faults.push(format!("two planets look alike: {least:?}"));
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
 /// Côté des carrés de côte et pas de lecture du sol, en millimètres.
@@ -923,7 +1008,9 @@ fn read_walls(seed: u64) -> WallReport {
     }
     report.steep = report.steep.map(|count| count * 100_000 / land);
     let height = |x: i64, y: i64| i64::from(ground.height_mm(x, y));
-    let places = birthplaces().map(|place| [i64::from(place.1.x), i64::from(place.1.y)]);
+    let places = map
+        .birthplaces()
+        .map(|place| [i64::from(place.1.x), i64::from(place.1.y)]);
     for (rank, wall) in map.walls().iter().enumerate() {
         let gorge = wall.kind == WallKind::Gorge;
         report.scarps += usize::from(!gorge);

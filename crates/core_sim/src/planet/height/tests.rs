@@ -181,7 +181,7 @@ fn a_whole_tile_is_complete_and_can_be_stopped() {
 fn the_world_map_carries_the_ground() {
     let ground = Ground::world(SEED);
     let turn = i64::from(WIDTH_MM);
-    // La côte et le relief de la région pilote, puis la couture est-ouest.
+    // Deux carrés quelconques, puis la couture est-ouest.
     for (x, y) in [
         (31_373_280, 9_372_160),
         (33_743_360, 5_089_280),
@@ -195,7 +195,7 @@ fn the_world_map_carries_the_ground() {
         }
         assert!(east.map_a == round.map_a && east.map_b == round.map_b);
     }
-    for (key, place) in crate::planet::birthplaces() {
+    for (key, place) in ground.map().birthplaces() {
         let at = ground.landing(place);
         let high = ground.height_mm(at.x.into(), at.y.into());
         assert!(high > 2_000, "{key} naît à {high} mm");
@@ -207,6 +207,6 @@ fn the_world_map_carries_the_ground() {
     }
     assert_eq!(
         (crate::planet::PLANET_VERSION, HEIGHT_VERSION, print),
-        (4, 4, 6_594_602_500_064_903_958)
+        (5, 4, 7_033_300_478_990_048_632)
     );
 }

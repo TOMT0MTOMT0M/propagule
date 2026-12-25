@@ -4,7 +4,6 @@
 //! vallon, jamais un remblai qui barrerait l'eau. Les parois et les lacs s'en tiennent à l'écart.
 
 use super::grid::{around, distance_to, round_envelope, step_mm, CELLS, CELL_MM, INNER};
-use super::places::birth_cells;
 use super::walk::{swim_after, swim_fits, SWIMS};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -30,11 +29,12 @@ pub fn open_trails(
     height: &mut [i32],
     land: &[bool],
     hard: &[i32],
+    births: &[usize; 10],
     closed: &[usize],
 ) -> Vec<Trail> {
     let mut trails = Vec::new();
     for _ in 0..ROUNDS {
-        trails = trace(height, land, hard, closed);
+        trails = trace(height, land, hard, births, closed);
         lower(height, land, &trails);
     }
     trails
@@ -59,7 +59,13 @@ pub fn slope_pm(height: impl Fn(usize) -> i32, cell: usize) -> i64 {
 
 /// L'arbre des marches les moins coûteuses entre les dix lieux : un seul Dijkstra part de tous à la
 /// fois, et les liaisons se lisent là où deux domaines se touchent (Mehlhorn, 1988).
-fn trace(height: &[i32], land: &[bool], hard: &[i32], closed: &[usize]) -> Vec<Trail> {
+fn trace(
+    height: &[i32],
+    land: &[bool],
+    hard: &[i32],
+    births: &[usize; 10],
+    closed: &[usize],
+) -> Vec<Trail> {
     const NONE: u32 = u32::MAX;
     let mut dry = land.to_vec();
     closed.iter().for_each(|&cell| dry[cell] = false);
@@ -83,8 +89,7 @@ fn trace(height: &[i32], land: &[bool], hard: &[i32], closed: &[usize]) -> Vec<T
     let mut back = vec![NONE; CELLS * SWIMS];
     let mut owner = vec![u8::MAX; CELLS];
     let mut open = BinaryHeap::new();
-    let places = birth_cells();
-    for (rank, &cell) in places.iter().enumerate() {
+    for (rank, &cell) in births.iter().enumerate() {
         best[cell * SWIMS] = 0;
         owner[cell] = rank as u8;
         open.push(Reverse((0i32, (cell * SWIMS) as u32)));

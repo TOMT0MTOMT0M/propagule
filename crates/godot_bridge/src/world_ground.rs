@@ -9,7 +9,7 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 
 use core_sim::planet::height::{Ground, Ring, Tile, POINTS};
-use core_sim::planet::{birthplaces, WorldMap};
+use core_sim::planet::WorldMap;
 use godot::prelude::*;
 
 use crate::slope_places;
@@ -446,7 +446,10 @@ impl WorldGround {
     fn home_mm(&self, site: GString) -> Vector2i {
         let ground = self.crew().and_then(|crew| crew.shared.ground.get());
         let site = site.to_string();
-        let place = birthplaces().into_iter().find(|(key, _)| *key == site);
+        let place = ground.and_then(|ground| {
+            let places = ground.map().birthplaces();
+            places.into_iter().find(|(key, _)| *key == site)
+        });
         let (Some(ground), Some((_, near))) = (ground, place) else {
             godot_error!("WorldGround : lieu {site} inconnu, ou carte pas prête");
             return Vector2i::ZERO;

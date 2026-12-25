@@ -1,6 +1,6 @@
-//! Du globe à un relief praticable à pied (spec 017, étape 0).
+//! Des continents à un relief praticable à pied (spec 017, étape 0).
 //!
-//! L'altitude réelle n'est jamais recopiée : la condensation multiplie les pentes par 50. Elle
+//! L'altitude naturelle (`tectonics.rs`) n'est jamais recopiée : la condensation multiplie les pentes par 50. Elle
 //! ne donne que les continents et la place des massifs, sous la forme d'une hauteur visée. Le
 //! relief naît de l'équilibre entre une poussée vers cette hauteur, l'érosion par les cours
 //! d'eau (loi de puissance, schéma implicite de Braun et Willett, 2013) et un angle de talus.
@@ -10,33 +10,13 @@ use super::grid::{
     around, blur, curve, disc, distance_to, layered, lower_envelope, noise, round_envelope,
     step_mm, CELLS, CELL_MM, COLUMNS, INNER, ROWS,
 };
-use super::places::{birth_cells, cell_of, raise_passages, row_latitude};
+use super::passages::{join_lands, sink_specks, Links};
 use super::shore::{distance_mm, lay_shore, lowest_mm, outline};
+use super::tectonics::crust;
 use super::water::{named_center, NAMED_LAKE};
 use crate::Rng;
 
-/// Relief réel réduit, voir `godot/globe/tools/export_relief.gd`.
-static GLOBE: &[u8] = include_bytes!("../../data/globe_relief.bin");
-/// Montée de la mer en l'an 6200, en mètres : `SEA` de `godot/globe/tools/bake_globe.py`.
-const SEA_RISE_M: i32 = 9;
-/// Mers reliées à l'océan par un détroit plus fin qu'une case (centièmes de degré).
-const SEAS: &[(i32, i32)] = &[
-    (-3_000, 0),
-    (3_500, 4_300),
-    (1_800, 3_500),
-    (3_800, 2_000),
-    (1_950, 5_750),
-    (5_100, 2_750),
-    (-8_500, 6_000),
-    (13_500, 4_000),
-];
-/// Mer intérieure rétrécie, la Caspienne : tout ce qui reste sous cette altitude.
-const INNER_SEA: ((i32, i32), i32) = ((5_050, 4_200), -60);
-/// Au sud de cette latitude l'Antarctique est noyé : la mer libre ferme le monde (règle 1).
-const SOUTH_END: i32 = -8_000;
-const SOUTH_SHAPE: u64 = 0x50_4F_4C_45;
-
-/// Hauteur visée (m) selon l'altitude réelle lissée (m) : plaines presque plates, massifs qui
+/// Hauteur visée (m) selon l'altitude naturelle lissée (m) : plaines presque plates, massifs qui
 /// montent surtout en leur centre.
 const HEIGHTS: &[(i32, i32)] = &[
     (0, 5),
@@ -48,7 +28,7 @@ const HEIGHTS: &[(i32, i32)] = &[
     (4_000, 760),
     (5_500, 1_000),
 ];
-/// Profondeur (m) selon la profondeur réelle (m).
+/// Profondeur (m) selon la profondeur naturelle (m).
 const DEPTHS: &[(i32, i32)] = &[(0, 2), (200, 22), (3_000, 90), (6_000, 150), (11_000, 260)];
 
 /// Montée admise par pas de 48 m (mm) pour l'ensemble d'un massif.
@@ -66,81 +46,44 @@ const STREAM_POWER: i64 = 14_000;
 /// Racine du débit où naît un cours d'eau : une douzaine de cases drainées. En deçà, un versant.
 const SPRING: i32 = 5;
 
+/// Une île plus petite que cela (cases) ne sort pas de l'eau.
+const SPECK: usize = 9;
+
 /// Continents et mers, avant toute hauteur jouable.
 pub struct Continents {
     pub land: Vec<bool>,
     /// Distance à la côte en millimètres, positive à terre, négative en mer.
     pub reach: Vec<i32>,
-    /// Altitude réelle en mètres au-dessus de la mer nouvelle.
+    /// Altitude naturelle en mètres au-dessus de la mer.
     pub real: Vec<i32>,
+    /// Terres de plus de 10 km², toutes reliées.
+    pub main: Vec<bool>,
+    /// Cases de mer de chaque liaison entre deux terres.
+    pub seas: Vec<usize>,
+    /// Volcans : centre et rayon en cases.
+    pub volcanoes: Vec<(usize, i32)>,
+    /// Fossés à terre, une ligne de cases chacun.
+    pub rifts: Vec<Vec<usize>>,
 }
 
-pub fn continents(rng: &mut Rng) -> Continents {
-    let mut real: Vec<i32> = GLOBE
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|pair| i32::from(i16::from_le_bytes(*pair)) - SEA_RISE_M)
-        .collect();
-    assert_eq!(real.len(), CELLS);
-    // Côte australe : la même pour toutes les graines, comme le reste des continents.
-    let edge = layered(&mut Rng::new(SOUTH_SHAPE), &[(96, 60), (32, 40)]);
-    for (cell, height) in real.iter_mut().enumerate() {
-        let row = cell / COLUMNS;
-        let south = row_latitude(row) < SOUTH_END + edge[cell] / 30;
-        if south || row == 0 || row == ROWS - 1 {
-            *height = (*height).min(-3_000);
-        } else if *height > 0 {
-            // La calotte s'abaisse vers cette nouvelle côte au lieu de finir en mur.
-            let inland = (row_latitude(row) - SOUTH_END).clamp(50, 500);
-            *height = *height * inland / 500;
-        }
-    }
-    let mut land = vec![true; CELLS];
-    for &(lon, lat) in SEAS {
-        drown(&mut land, cell_of(lon, lat), |cell| real[cell] < 0);
-    }
-    let ((lon, lat), shore) = INNER_SEA;
-    drown(&mut land, cell_of(lon, lat), |cell| real[cell] < shore);
-    let mut field = outline(&real, &land);
-    raise_passages(&mut field, rng);
+/// `draws` : un tirage pour la croûte, un pour la côte, un pour les liaisons.
+pub fn continents(draws: &mut [Rng; 3]) -> Continents {
+    let [rock, coast, links] = draws;
+    let crust = crust(rock);
+    let mut land: Vec<bool> = crust.real.iter().map(|&metres| metres > 0).collect();
+    sink_specks(&mut land, SPECK);
+    let mut field = outline(&crust.real, &land, coast);
+    let Links { main, seas } = join_lands(&mut field, &crust.real, links);
     let land: Vec<bool> = field.iter().map(|&value| value > 0).collect();
     debug_assert!(super::flow::borders_are_sea(&land));
-    let reach = distance_mm(&field);
-    Continents { land, reach, real }
-}
-
-/// Met en mer toutes les cases basses reliées à `seed`.
-fn drown(land: &mut [bool], seed: usize, low: impl Fn(usize) -> bool) {
-    if !land[seed] || !low(seed) {
-        return;
-    }
-    let mut open = vec![seed];
-    land[seed] = false;
-    while let Some(cell) = open.pop() {
-        if !INNER.contains(&cell) {
-            // Rangée du bord : seulement ses voisines d'est, d'ouest et de l'intérieur.
-            let row = cell / COLUMNS;
-            let column = cell % COLUMNS;
-            let inward = if row == 0 { 1 } else { row - 1 };
-            for next in [
-                row * COLUMNS + (column + 1) % COLUMNS,
-                row * COLUMNS + (column + COLUMNS - 1) % COLUMNS,
-                inward * COLUMNS + column,
-            ] {
-                if land[next] && low(next) {
-                    land[next] = false;
-                    open.push(next);
-                }
-            }
-            continue;
-        }
-        for next in around(cell) {
-            if land[next] && low(next) {
-                land[next] = false;
-                open.push(next);
-            }
-        }
+    Continents {
+        reach: distance_mm(&field),
+        land,
+        real: crust.real,
+        main,
+        seas,
+        volcanoes: crust.volcanoes,
+        rifts: crust.rifts,
     }
 }
 
@@ -153,7 +96,13 @@ pub struct Relief {
 
 /// Relief érodé. `runoff` : part de pluie qui ruisselle sur chaque case, de 1 à 100. `hard` :
 /// dureté de la roche, de 0 à 1 024.
-pub fn sculpt(world: &Continents, runoff: &[i32], hard: &[i32], rng: &mut Rng) -> Relief {
+pub fn sculpt(
+    world: &Continents,
+    births: &[usize; 10],
+    runoff: &[i32],
+    hard: &[i32],
+    rng: &mut Rng,
+) -> Relief {
     let land = &world.land;
     let Uplift {
         target,
@@ -164,7 +113,8 @@ pub fn sculpt(world: &Continents, runoff: &[i32], hard: &[i32], rng: &mut Rng) -
     let warp = Warp::new(rng);
     let (target, slopes) = (warp.bend(&target), warp.bend(&talus));
     let (reach, hardness) = (warp.bend(&world.reach), warp.bend(&brake));
-    let bent: Vec<bool> = reach.iter().map(|&far| far > 0).collect();
+    let dry = |cell: usize| INNER.contains(&cell) && reach[cell] > 0;
+    let bent: Vec<bool> = (0..CELLS).map(dry).collect();
     // Blocs et replats qui détournent l'eau : sans eux, elle file tout droit sur un versant uni.
     let snags: Vec<i32> = slopes
         .iter()
@@ -181,10 +131,10 @@ pub fn sculpt(world: &Continents, runoff: &[i32], hard: &[i32], rng: &mut Rng) -
         *height = if dry { (*height).max(1_000) } else { 0 };
     }
     round_envelope(&mut height, land, &talus);
-    level_places(&mut height, world);
+    level_places(&mut height, world, births);
     let scree = settle(&mut height, land, &talus);
     round_off(&mut height, land);
-    lay_shore(&mut height, &world.reach, &open_sea(world));
+    lay_shore(&mut height, &world.reach, &open_sea(world), rng);
     breach(&mut height, land);
     for (height, &reach) in height.iter_mut().zip(&world.reach) {
         if reach > 0 {
@@ -247,7 +197,7 @@ impl Warp {
 }
 
 /// Valeur d'un champ à côté d'une case, à (`x`, `y`) 256es de case : interpolée entre quatre.
-fn sample(field: &[i32], cell: usize, x: i32, y: i32) -> i32 {
+pub fn sample(field: &[i32], cell: usize, x: i32, y: i32) -> i32 {
     let row = ((cell / COLUMNS) as i32 * 256 + y).clamp(0, (ROWS as i32 - 1) * 256 - 1);
     let column = ((cell % COLUMNS) as i32 * 256 + x).rem_euclid(COLUMNS as i32 * 256);
     let (top, left) = ((row / 256) as usize * COLUMNS, (column / 256) as usize);
@@ -274,11 +224,11 @@ fn first_ground(world: &Continents, rng: &mut Rng) -> Vec<i32> {
         .collect()
 }
 
-/// Adoucit le sol autour des dix lieux. Ceux qui sont au ras de la mer sur la vraie carte le
-/// restent : delta, lagon, rive.
-fn level_places(height: &mut [i32], world: &Continents) {
-    for center in birth_cells() {
-        let shore = world.real[center] < 60;
+/// Adoucit le sol autour des dix lieux. Ceux du rivage restent au ras de la mer : delta, lagon,
+/// rive.
+fn level_places(height: &mut [i32], world: &Continents, births: &[usize; 10]) {
+    for &center in births {
+        let shore = world.reach[center] < 8 * CELL_MM;
         let middle = if shore {
             3_000
         } else {
@@ -289,9 +239,9 @@ fn level_places(height: &mut [i32], world: &Continents) {
                 height[cell] += (middle - height[cell]) * (30 - far) / 32;
             }
         }
-        if center == birth_cells()[NAMED_LAKE.0] {
+        if center == births[NAMED_LAKE.0] {
             // Le lac du lieu demande un sol égal tout autour : pas de falaise sur sa rive haute.
-            for (cell, far) in disc(named_center(), 10) {
+            for (cell, far) in disc(named_center(births), 10) {
                 if world.land[cell] {
                     height[cell] += (middle - height[cell]) / 100 * (100 - far);
                 }
@@ -314,7 +264,7 @@ struct Uplift {
     brake: Vec<i32>,
 }
 
-/// Hauteur vers laquelle le sol est poussé (massifs du globe, collines et crêtes de la graine), et
+/// Hauteur vers laquelle le sol est poussé (massifs des continents, collines et crêtes de la graine), et
 /// pente des versants, en millimètres par pas de 48 m.
 fn wanted_height(world: &Continents, hard: &[i32], rng: &mut Rng) -> Uplift {
     let mut massif: Vec<i32> = world.real.iter().map(|&m| m.max(0)).collect();
@@ -496,7 +446,7 @@ pub fn breach(height: &mut [i32], land: &[bool]) {
     round_envelope(height, land, &slope);
 }
 
-/// Profondeur du large, en millimètres : la profondeur réelle condensée.
+/// Profondeur du large, en millimètres : la profondeur naturelle condensée.
 fn open_sea(world: &Continents) -> Vec<i32> {
     let mut deep: Vec<i32> = world
         .real
@@ -505,21 +455,4 @@ fn open_sea(world: &Continents) -> Vec<i32> {
         .collect();
     blur(&mut deep, 2);
     deep
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::planet::on_passage;
-
-    #[test]
-    fn continents_are_the_same_for_every_seed() {
-        let (one, two) = (continents(&mut Rng::new(1)), continents(&mut Rng::new(2)));
-        assert_eq!(one.real, two.real);
-        let differ: Vec<usize> = (0..CELLS)
-            .filter(|&cell| one.land[cell] != two.land[cell])
-            .collect();
-        assert!(!differ.is_empty(), "passages follow the seed");
-        assert!(differ.into_iter().all(on_passage));
-    }
 }

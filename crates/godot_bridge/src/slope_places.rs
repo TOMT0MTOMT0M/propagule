@@ -2,7 +2,6 @@
 //! de la région pilote, le meilleur endroit selon un critère écrit. Sert au pilote `--ribbon=walk` ;
 //! rien du jeu n'en dépend.
 
-use core_sim::planet::birthplaces;
 use core_sim::planet::height::Ground;
 use core_sim::planet::WorldMap;
 
@@ -233,7 +232,7 @@ impl Scout {
     fn sweep(land: Land, radius: f64, k: usize, threads: usize) -> Self {
         let mut out = Self::default();
         let side = (radius / GRID) as i64;
-        for (_, home) in &birthplaces()[HOMES] {
+        for (_, home) in &land.0.map().birthplaces()[HOMES] {
             for j in (-side..=side).skip(k).step_by(threads) {
                 for i in -side..=side {
                     let at = [
@@ -284,7 +283,7 @@ mod tests {
         let places = search(&ground, 1_500.0);
         println!("{:.1} s : {places:#?}", start.elapsed().as_secs_f32());
         let (start, mut sum) = (std::time::Instant::now(), 0);
-        let home = birthplaces()[HOMES.start].1;
+        let home = ground.map().birthplaces()[HOMES.start].1;
         for k in 0..100_000_i64 {
             let (x, y) = (k / 25 * 90 + k % 5 * 500, k / 5 % 5 * 500);
             sum += i64::from(ground.height_mm(i64::from(home.x) + x, i64::from(home.y) + y));

@@ -1,8 +1,7 @@
 //! Les douze biomes, déduits du climat puis du relief (règles 6 à 9 de la spec 017).
 
-use super::climate::{in_region, Weather, DELTAS, VOLCANOES};
+use super::climate::{in_region, Weather};
 use super::grid::{around, disc, distance_to, layered, step_mm, CELLS, INNER};
-use super::places::{birth_cells, cell_of};
 use super::relief::Continents;
 use super::water::{Fields, Waters, DRY};
 use crate::Rng;
@@ -66,28 +65,39 @@ fn from_climate(temperature: i32, water: i32) -> Biome {
     }
 }
 
+/// Parts des terres (millièmes) que donne le climat seul, quand la planète entière est plus chaude
+/// de `warmer` et plus humide de `wetter`. Une case sur onze suffit.
+pub fn census(world: &Continents, weather: &Weather, warmer: i32, wetter: i32) -> [i32; 12] {
+    let (mut counts, mut land) = ([0; 12], 0);
+    for cell in (0..CELLS).step_by(11).filter(|&cell| world.land[cell]) {
+        let kind = from_climate(
+            weather.temperature[cell] + warmer,
+            (weather.water[cell] + wetter).clamp(0, 1_000),
+        );
+        counts[kind as usize] += 1;
+        land += 1;
+    }
+    counts.map(|count| count * 1_000 / land.max(1))
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn biomes(
     world: &Continents,
     weather: &Weather,
     height: &[i32],
     waters: &Waters,
     fields: &Fields,
+    deltas: &[(usize, i32)],
+    births: &[usize; 10],
     rng: &mut Rng,
 ) -> Vec<Biome> {
     // Bords tordus par le bruit : la limite est propre à chaque graine.
     let warm = layered(rng, &[(42, 50), (12, 35), (6, 15)]);
     let damp = layered(rng, &[(28, 50), (12, 35), (6, 15)]);
     let coast = distance_to(|cell| !world.land[cell]);
-    let centers = |table: &[(i32, i32, i32)]| -> Vec<(usize, i32)> {
-        table
-            .iter()
-            .map(|&(lon, lat, radius)| (cell_of(lon, lat), radius))
-            .collect()
-    };
-    let (volcanoes, deltas) = (centers(VOLCANOES), centers(DELTAS));
-    // Seul le Marais Affaissé, dans un delta, naît dans un marais.
+    // Seul le Marais Affaissé (rang 5) naît dans un marais.
     let mut birth = vec![false; CELLS];
-    for center in birth_cells() {
+    for (_, &center) in births.iter().enumerate().filter(|(rank, _)| *rank != 5) {
         for (cell, _) in disc(center, 7) {
             birth[cell] = true;
         }
@@ -101,16 +111,16 @@ pub fn biomes(
             }
             let water = weather.water[cell] + damp[cell] * 60 / 4_096;
             let plain = from_climate(temperature, water);
-            if in_region(cell, damp[cell], &volcanoes) {
+            if in_region(cell, damp[cell], &world.volcanoes) {
                 return Biome::Volcanic;
             }
             if plain == Biome::Ice {
                 return plain;
             }
-            let near_sea = coast[cell] <= 150 + 110 * (damp[cell] + 1_000).clamp(0, 4_096) / 4_096;
+            let near_sea = coast[cell] <= 175 + 110 * (damp[cell] + 1_000).clamp(0, 4_096) / 4_096;
             let mangrove = temperature > 200 && near_sea && water > 480;
             let soaked = fields.river_distance[cell] <= 300 && fields.wetness[cell] >= 42;
-            if height[cell] < 14_000 && in_region(cell, damp[cell], &deltas) {
+            if height[cell] < 14_000 && !birth[cell] && in_region(cell, damp[cell], deltas) {
                 return Biome::Marsh;
             }
             let low = height[cell] < 45_000 && flat(height, cell);

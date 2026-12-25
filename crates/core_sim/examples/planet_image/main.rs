@@ -7,7 +7,8 @@
 mod paint;
 mod report;
 
-use core_sim::planet::{birthplaces, WorldMap, DEPTH_MM, WIDTH_MM};
+use core_sim::planet::grid::{CELL_MM, COLUMNS, ROWS};
+use core_sim::planet::{Water, WorldMap, DEPTH_MM, WIDTH_MM};
 use core_sim::Vec2;
 use paint::View;
 use std::fmt::Write as _;
@@ -33,12 +34,11 @@ fn main() -> std::io::Result<()> {
         tall: 1_344,
     };
     assert_eq!(planet.pixel * planet.tall as i32, DEPTH_MM);
-    // Région pilote : carré de 5,4 km autour du milieu de `meltwater_pool` et `red_pit`.
-    let places = birthplaces();
-    let (north, south) = (places[1].1, places[2].1);
+    let places = map.birthplaces();
+    let (left, top) = varied_square(&map);
     let pilot = View {
-        left: (north.x + south.x) / 2 - 2_688_000,
-        top: (north.y + south.y) / 2 - 2_688_000,
+        left,
+        top,
         pixel: 4_000,
         wide: 1_344,
         tall: 1_344,
@@ -63,4 +63,27 @@ fn main() -> std::io::Result<()> {
     let text = report::write(&map, seconds);
     print!("{text}");
     std::fs::write(folder.join("releve.txt"), text)
+}
+
+/// Coin du carré de 5,4 km le plus varié : biomes, côte, dénivelé.
+fn varied_square(map: &WorldMap) -> (i32, i32) {
+    const WIDE: usize = 112;
+    let score = |&(x, y): &(usize, usize)| {
+        let (mut kinds, mut land, mut high) = ([0; 12], 0, 0);
+        for k in 0..WIDE * WIDE {
+            let cell = (y + k / WIDE) * COLUMNS + x + k % WIDE;
+            if map.waters()[cell] != Water::Sea {
+                land += 1;
+                kinds[map.biomes()[cell] as usize] += 1;
+                high = high.max(map.altitudes_mm()[cell] / 1_000);
+            }
+        }
+        let many = kinds.iter().filter(|&&count| count > 250).count() as i32;
+        let shore = 40 - (land * 100 / (WIDE * WIDE) as i32 - 65).abs();
+        many * 12 + shore.min(25) + high.min(500) / 10
+    };
+    let steps = (60..ROWS - 60 - WIDE).step_by(20);
+    let corners = steps.flat_map(|y| (0..COLUMNS - WIDE).step_by(20).map(move |x| (x, y)));
+    let (x, y) = corners.max_by_key(score).unwrap_or((0, 60));
+    (x as i32 * CELL_MM, y as i32 * CELL_MM)
 }

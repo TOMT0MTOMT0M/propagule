@@ -1,25 +1,22 @@
 //! Le rivage : un trait de côte lisse, puis une bande en pente douce de part et d'autre.
 //!
-//! La vraie côte n'est connue qu'à une case près (48 m). On en tire un champ continu, positif à
-//! terre, déplacé par un bruit fixe : baies et caps sont les mêmes pour toutes les graines, hors
-//! des passages. La distance à sa ligne zéro donne ensuite l'altitude du rivage, donc le niveau 0
+//! La côte des continents n'est connue qu'à une case près (48 m). On en tire un champ continu, positif à
+//! terre, déplacé par un bruit : baies et caps sont propres à la graine, plus ou moins marqués
+//! selon le pays. La distance à sa ligne zéro donne ensuite l'altitude du rivage, donc le niveau 0
 //! passe là où passe cette ligne, entre les centres des cases.
 
 use super::grid::{
     around, blur, curve, disc, layered, noise, CELLS, CELL_MM, COLUMNS, INNER, ROWS,
 };
-use super::places::birth_cells;
 use crate::Rng;
 use creature_core::cell::angle::{cos, sin, UNIT};
 
-/// Tirage du trait de côte, le même pour toutes les graines.
-const COAST_SHAPE: u64 = 0x43_4F_41_53_54;
 /// Baies et caps : maille en cases, écart de la côte en centièmes de case.
 const BAYS: &[(usize, i32)] = &[(16, 70), (8, 110), (4, 85)];
-/// Au-delà de cette altitude ou profondeur réelle (m), une case compte comme pleine terre ou
+/// Au-delà de cette altitude ou profondeur (m), une case compte comme pleine terre ou
 /// pleine mer ; en deçà, la côte passe plus près de la case basse.
 const FULL_M: i32 = 150;
-/// Une île réelle plus petite que cela garde sa place, quel que soit le bruit.
+/// Une île plus petite que cela garde sa place, quel que soit le bruit.
 const SMALL_ISLAND: usize = 12;
 /// Une mer fermée plus petite que cela devient de la terre.
 const SMALL_SEA: usize = 80;
@@ -36,7 +33,7 @@ const BACKSHORE: i32 = 170_000;
 const SEA_BED: i32 = 94;
 
 /// Champ de la côte, en centièmes de case, positif à terre.
-pub fn outline(real: &[i32], land: &[bool]) -> Vec<i32> {
+pub fn outline(real: &[i32], land: &[bool], rng: &mut Rng) -> Vec<i32> {
     let mut field: Vec<i32> = real
         .iter()
         .zip(land)
@@ -51,9 +48,12 @@ pub fn outline(real: &[i32], land: &[bool]) -> Vec<i32> {
         .collect();
     soften(&mut field);
     field = distance_mm(&field);
-    let bays = layered(&mut Rng::new(COAST_SHAPE), BAYS);
-    for (value, bay) in field.iter_mut().zip(&bays) {
-        *value = *value / (CELL_MM / 100) + bay * 100 / 4_096;
+    let bays = layered(rng, BAYS);
+    // Côtes unies ici, déchiquetées là.
+    let mood = layered(rng, &[(112, 70), (56, 50)]);
+    for ((value, bay), mood) in field.iter_mut().zip(&bays).zip(&mood) {
+        let rough = (1_024 + mood * 3 / 8).clamp(300, 1_900);
+        *value = *value / (CELL_MM / 100) + bay * 100 / 4_096 * rough / 1_024;
     }
     let raise = |field: &mut [i32], center: usize, reach: i32| {
         for (cell, far) in disc(center, reach / 100 + 2) {
@@ -67,9 +67,6 @@ pub fn outline(real: &[i32], land: &[bool]) -> Vec<i32> {
                 raise(&mut field, cell, 85);
             }
         }
-    }
-    for center in birth_cells() {
-        raise(&mut field, center, 460);
     }
     fill_small_seas(&mut field, |_| true);
     for x in 0..COLUMNS {
@@ -197,7 +194,7 @@ pub fn distance_mm(field: &[i32]) -> Vec<i32> {
 
 /// Pose le rivage sur le relief érodé : plage, puis reprise du relief à terre, et pente douce sous
 /// l'eau jusqu'à −3 m environ. `reach` vient de [`distance_mm`], `deep` est la profondeur du large.
-pub fn lay_shore(height: &mut [i32], reach: &[i32], deep: &[i32]) {
+pub fn lay_shore(height: &mut [i32], reach: &[i32], deep: &[i32], rng: &mut Rng) {
     // Avancée en mer : la distance à la côte moins sa moyenne alentour, nulle sur une côte droite.
     let bound = 8 * CELL_MM;
     let mut mean: Vec<i32> = reach
@@ -205,7 +202,7 @@ pub fn lay_shore(height: &mut [i32], reach: &[i32], deep: &[i32]) {
         .map(|d| d.clamp(&-bound, &bound) / 16)
         .collect();
     blur(&mut mean, 3);
-    let hard = noise(&mut Rng::new(COAST_SHAPE ^ 1), 24);
+    let hard = noise(rng, 24);
     for cell in 0..CELLS {
         let far = i64::from(reach[cell]);
         let juts = (reach[cell].clamp(-bound, bound) - mean[cell] * 16) / 1_000;
@@ -246,7 +243,7 @@ fn soften(values: &mut [i32]) {
 }
 
 /// Groupes de cases intérieures voisines, par leurs quatre côtés, qui vérifient `kind`.
-fn groups(kind: impl Fn(usize) -> bool) -> Vec<Vec<usize>> {
+pub fn groups(kind: impl Fn(usize) -> bool) -> Vec<Vec<usize>> {
     let mut seen = vec![false; CELLS];
     let mut found = Vec::new();
     for start in INNER {

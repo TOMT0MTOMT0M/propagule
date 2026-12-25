@@ -2,11 +2,11 @@
 
 use super::climate::Weather;
 use super::flow::{flood, Flow};
-use super::grid::{around, disc, distance_to, layered, CELLS, COLUMNS, INNER, ROWS};
-use super::places::birth_cells;
+use super::grid::{around, disc, distance_to, layered, CELLS, CELL_MM, COLUMNS, INNER, ROWS};
 use super::relief::{Continents, Relief};
 use super::shore::lowest_mm;
 use crate::Rng;
+use std::collections::BTreeMap;
 
 /// Essais de lacs, et écart entre deux centres en cases.
 const LAKE_TRIES: usize = 6_000;
@@ -18,6 +18,8 @@ const LAKE_CELLS: usize = 4;
 const LAKE_DEPTH_MM: i32 = 400;
 /// Débit à partir duquel un cours d'eau est une rivière.
 pub const RIVER_FLOW: i32 = 220;
+/// Et à partir duquel il bâtit un delta.
+const DELTA_FLOW: i32 = 4_000;
 
 /// L'eau d'un lac se tient au niveau du seuil ; `i32::MIN` hors des lacs.
 pub const DRY: i32 = i32::MIN;
@@ -35,15 +37,17 @@ pub fn runoff(weather: &Weather) -> Vec<i32> {
     weather.water.iter().map(|water| water / 100 + 1).collect()
 }
 
-pub fn named_center() -> usize {
+pub fn named_center(births: &[usize; 10]) -> usize {
     let (rank, dx, dy) = NAMED_LAKE;
-    let place = birth_cells()[rank] as i32;
+    let place = births[rank] as i32;
     (place + dy * COLUMNS as i32 + dx) as usize
 }
 
 /// Place réservée au lac nommé : aucun chemin garanti n'y passe.
-pub fn named_lake() -> Vec<usize> {
-    disc(named_center(), 6).map(|(cell, _)| cell).collect()
+pub fn named_lake(births: &[usize; 10]) -> Vec<usize> {
+    disc(named_center(births), 6)
+        .map(|(cell, _)| cell)
+        .collect()
 }
 
 /// Creuse des cuvettes dans les terres humides et peu pentues.
@@ -51,16 +55,17 @@ pub fn dig_lakes(
     relief: &mut Relief,
     world: &Continents,
     weather: &Weather,
+    births: &[usize; 10],
     trails: &[i32],
     rng: &mut Rng,
 ) {
     let coast = distance_to(|cell| !world.land[cell]);
     let shape = layered(rng, &[(8, 60), (4, 40)]);
-    let places = birth_cells();
     let mut centers: Vec<usize> = Vec::new();
-    let named = named_center();
-    dig(relief, world, trails, &shape, named, 5);
+    let named = named_center(births);
+    dig(relief, world, trails, &shape, &[named], 5);
     centers.push(named);
+    rift_lakes(relief, world, births, trails, &shape, &mut centers, rng);
     for _ in 0..LAKE_TRIES {
         let center = rng.below((CELLS - 2 * COLUMNS) as u32) as usize + COLUMNS;
         let radius = 2 + rng.below(4) as i32 + rng.below(5) as i32;
@@ -78,11 +83,46 @@ pub fn dig_lakes(
             && weather.water[center] > 420
             && weather.temperature[center] > -70
             && high - low < 4_000 + radius * 3_500
-            && places.iter().all(|&place| far(place, radius + 6))
+            && births.iter().all(|&place| far(place, radius + 6))
             && centers.iter().all(|&other| far(other, LAKE_SPACING));
         if fits {
-            dig(relief, world, trails, &shape, center, radius);
+            dig(relief, world, trails, &shape, &[center], radius);
             centers.push(center);
+        }
+    }
+}
+
+/// De longs lacs étroits au fond des fossés, coupés de seuils.
+fn rift_lakes(
+    relief: &mut Relief,
+    world: &Continents,
+    births: &[usize; 10],
+    trails: &[i32],
+    shape: &[i32],
+    centers: &mut Vec<usize>,
+    rng: &mut Rng,
+) {
+    let clear = |cell: usize, radius: i32| {
+        let birth = |&place: &usize| {
+            let dx = super::grid::column_gap(cell % COLUMNS, place % COLUMNS);
+            let dy = (cell / COLUMNS) as i32 - (place / COLUMNS) as i32;
+            dx * dx + dy * dy < (radius + 8) * (radius + 8)
+        };
+        world.reach[cell] > (radius + 4) * CELL_MM
+            && trails[cell] > (radius + 3) * 100
+            && !births.iter().any(birth)
+    };
+    for rift in &world.rifts {
+        let mut from = rift.len() / 6;
+        while from < rift.len() * 5 / 6 {
+            let (long, radius) = (rng.range(16, 40) as usize, rng.range(2, 4));
+            let spine = rift[from..].iter().take(long).copied();
+            let spine: Vec<usize> = spine.take_while(|&cell| clear(cell, radius)).collect();
+            if spine.len() > 8 {
+                dig(relief, world, trails, shape, &spine, radius);
+                centers.extend(spine.iter().step_by(6));
+            }
+            from += spine.len().max(4) + rng.range(12, 26) as usize;
         }
     }
 }
@@ -94,14 +134,15 @@ fn dig(
     world: &Continents,
     trails: &[i32],
     shape: &[i32],
-    center: usize,
+    spine: &[usize],
     radius: i32,
 ) {
     let inside = |cell: usize, far: i32| {
         let reach = (radius * 60 + radius * 75 * shape[cell] / 4_096).max(48);
         far * 4_096 <= reach * reach
     };
-    let basin: Vec<(usize, i32)> = disc(center, radius + 3)
+    let basin: Vec<(usize, i32)> = around_line(spine, radius + 3)
+        .into_iter()
         .filter(|&(cell, far)| inside(cell, far) && world.land[cell] && trails[cell] > 150)
         .collect();
     let within = |cell: usize| basin.iter().any(|&(other, _)| other == cell);
@@ -121,7 +162,7 @@ fn dig(
     // d'un plateau laisserait sinon un puits aux murs droits.
     let shore = basin.iter().map(|&(cell, _)| cell);
     let shore: Vec<_> = shore.map(|cell| (cell / COLUMNS, cell % COLUMNS)).collect();
-    for (cell, _) in disc(center, radius + 11) {
+    for (cell, _) in around_line(spine, radius + 11) {
         if within(cell) || !world.land[cell] {
             continue;
         }
@@ -134,6 +175,16 @@ fn dig(
         let bank = 2_500 * (far * 10_000).isqrt() / 100 + 900 * far;
         relief.height[cell] = relief.height[cell].min(rim + bank);
     }
+}
+
+/// Cases à `radius` au plus d'une ligne, avec le carré de leur distance à elle.
+fn around_line(line: &[usize], radius: i32) -> BTreeMap<usize, i32> {
+    let mut near = BTreeMap::new();
+    for (cell, far) in line.iter().flat_map(|&at| disc(at, radius)) {
+        let least = near.entry(cell).or_insert(far);
+        *least = far.min(*least);
+    }
+    near
 }
 
 /// Écoulement final : petits creux comblés, lacs gardés, lits creusés. L'eau descend partout.
@@ -178,6 +229,35 @@ pub fn settle_waters(
         lake,
         discharge,
     }
+}
+
+/// Deltas : l'embouchure des plus grands cours d'eau, quand le pays y est bas. Centre et rayon en
+/// cases.
+pub fn deltas(world: &Continents, waters: &Waters, height: &[i32]) -> Vec<(usize, i32)> {
+    let mouth = |&cell: &usize| {
+        let out = world.land[cell] && !world.land[waters.flow.receiver[cell] as usize];
+        out && waters.discharge[cell] > DELTA_FLOW
+    };
+    let mut mouths: Vec<usize> = INNER.filter(mouth).collect();
+    mouths.sort_by_key(|&cell| std::cmp::Reverse((waters.discharge[cell], cell)));
+    let mut found: Vec<(usize, i32)> = Vec::new();
+    for cell in mouths {
+        let (mut low, mut all) = (0, 0);
+        for (near, _) in disc(cell, 7).filter(|&(near, _)| world.land[near]) {
+            all += 1;
+            low += i32::from(height[near] < 14_000);
+        }
+        let apart = found.iter().all(|&(other, _)| {
+            let dx = super::grid::column_gap(cell % COLUMNS, other % COLUMNS);
+            let dy = (cell / COLUMNS) as i32 - (other / COLUMNS) as i32;
+            dx * dx + dy * dy > 40 * 40
+        });
+        if apart && low * 4 > all * 3 && found.len() < 14 {
+            let radius = waters.discharge[cell].isqrt() / 22;
+            found.push((cell, radius.clamp(4, 9)));
+        }
+    }
+    found
 }
 
 /// Creux assez grands et profonds : tout le creux prend le niveau de son seuil. Un creux où passe

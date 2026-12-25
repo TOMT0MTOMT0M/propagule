@@ -1,7 +1,7 @@
 //! Relevé chiffré de la carte (`releve.txt`).
 
 use core_sim::planet::grid::{CELLS, COLUMNS, ROWS};
-use core_sim::planet::{birthplaces, cell_at, Biome, Water, WorldMap, HARD_CLIMB, PLANET_VERSION};
+use core_sim::planet::{cell_at, Biome, Water, WorldMap, HARD_CLIMB, PLANET_VERSION};
 use core_sim::Vec2;
 use std::fmt::Write as _;
 
@@ -37,6 +37,7 @@ pub fn write(map: &WorldMap, seconds: f64) -> String {
         map.fingerprint()
     ));
     line(format!("Durée de generate : {seconds:.2} s"));
+    line(format!("Tirages : {}", map.draws()));
     line(format!(
         "Terres : {:.0} km² sur 2 081 ; lacs {:.1} km² ; rivières {:.1} % des cases de terre",
         land.len() as f64 * KM2,
@@ -90,7 +91,7 @@ pub fn write(map: &WorldMap, seconds: f64) -> String {
     ));
 
     line("\nLieux :".into());
-    let places = birthplaces();
+    let places = map.birthplaces();
     for (key, at) in places {
         let climate = map.climate_at(at);
         line(format!(

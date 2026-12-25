@@ -11,7 +11,7 @@
 use super::biome::Biome;
 use super::grid::{disc, distance_to, CELLS, CELL_MM, COLUMNS, INNER, ROWS};
 use super::map::{Water, WorldMap};
-use super::places::{birth_cells, cell_at};
+use super::places::cell_at;
 use super::{DEPTH_MM, WIDTH_MM};
 use crate::{Rng, Vec2};
 
@@ -43,7 +43,7 @@ const GORGE_GAP: u32 = 2;
 const PACE_MM: i64 = 40_000;
 /// Une brèche tous les tant de millimètres, de demi-largeur plate `BREACH_MM` ; la paroi y remonte
 /// de `BREACH_PM` millièmes.
-const BREACHES: (i64, i64) = (200_000, 400_000);
+const BREACHES: (i64, i64) = (160_000, 340_000);
 const BREACH_MM: i64 = 27_000;
 const BREACH_PM: i64 = 800;
 /// Distances à garder, en centièmes de case : chemin garanti, mer ou lac.
@@ -210,7 +210,7 @@ impl Walls {
     /// Les parois de la carte. `rng` : le tirage de cette seule étape.
     pub(super) fn place(map: &WorldMap, rng: &mut Rng) -> Walls {
         let mut taken = vec![false; CELLS];
-        for place in birth_cells() {
+        for &place in map.birth_cells() {
             disc(place, FROM_PLACE).for_each(|(cell, _)| taken[cell] = true);
         }
         let mut walls = Vec::new();
@@ -480,7 +480,8 @@ fn gorge(map: &WorldMap, rng: &mut Rng, mut line: Vec<[i64; 2]>) -> Option<Wall>
         let low = low.into_iter().fold(here, i64::min);
         let last = beds.last().map_or(i64::MAX, |bed| bed - 5);
         beds.push(low.min(last));
-        if here <= beds[k] + 600 {
+        // Le seuil de sortie retient l'eau d'autant : presque rien.
+        if here <= beds[k] + 200 {
             end = k + 1;
         }
     }
@@ -503,7 +504,13 @@ fn gorge(map: &WorldMap, rng: &mut Rng, mut line: Vec<[i64; 2]>) -> Option<Wall>
     if good * 2 < line.len() {
         return None;
     }
-    let far = breaches(map, &line);
+    // Les rives ne se relèvent qu'une fois la forme entière (`ends`) : plus tôt, elles laisseraient
+    // un seuil en travers du lit.
+    let far: Vec<i64> = breaches(map, &line)
+        .into_iter()
+        .enumerate()
+        .map(|(k, far)| far.min((k.min(line.len() - 1 - k) as i64 - 4).max(0) * PACE_MM / 4))
+        .collect();
     let wide = 4_000 + i64::from(rng.below(3_000));
     for side in &mut raise {
         for (value, far) in side.iter_mut().zip(&far) {

@@ -362,7 +362,7 @@ impl Woods {
         let mut beside = water > 60;
         if trail < 130 {
             let far = site.trail_mm(x, y);
-            if trail < 6 || far < TRAIL_MM.0 + TRAIL_MM.1 * fray[1].abs() / ONE {
+            if trail < 7 || far < TRAIL_MM.0 + TRAIL_MM.1 * fray[1].abs() / ONE {
                 return None;
             }
             beside |= far < 7_000;

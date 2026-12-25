@@ -1,7 +1,6 @@
 //! Région pilote du monde ouvert : lieux de naissance, lignes droites de 4 km entre les deux, et ce
 //! que le détail change à la côte. `cargo run --release -p core_sim --example ribbon_line -- <graine>`
 
-use core_sim::planet::birthplaces;
 use core_sim::planet::height::Ground;
 
 const LENGTH: i64 = 4_000_000;
@@ -13,7 +12,7 @@ fn main() {
         .and_then(|a| a.parse().ok())
         .unwrap_or(1);
     let ground = Ground::world(seed);
-    let places = birthplaces();
+    let places = ground.map().birthplaces();
     for (key, at) in &places[1..3] {
         let home = ground.landing(*at);
         let high = ground.height_mm(home.x.into(), home.y.into());

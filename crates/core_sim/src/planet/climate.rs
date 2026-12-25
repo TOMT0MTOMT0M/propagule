@@ -1,50 +1,37 @@
 //! Température, eau et lumière de chaque case (règle 6 de la spec 017).
 //!
-//! Tout vient de la vraie Terre : latitude, altitude réelle avant condensation, distance à la mer
-//! et vents dominants. Le climat est donc le même pour toutes les graines.
+//! Tout vient de causes : latitude, altitude naturelle avant condensation, vents dominants, façade
+//! du continent (courants froids ou chauds, mousson) et distance à la mer.
 
-use super::grid::{blur, column_gap, curve, disc, layered, lower_envelope, CELLS, COLUMNS, ROWS};
-use super::places::{cell_of, row_latitude};
+use super::grid::{
+    blur, column_gap, curve, layered, lower_envelope, CELLS, CELL_MM, COLUMNS, ROWS,
+};
+use super::places::row_latitude;
 use super::relief::Continents;
 use crate::Rng;
 
 /// Température annuelle au niveau de la mer (dixièmes de °C) selon la latitude (centièmes de
-/// degré, nord positif). Un peu plus chaud qu'en l'an 2000 : la mer a monté de 9 m.
+/// degré), la même au nord et au sud. Un peu plus chaud qu'aujourd'hui.
 const WARMTH: &[(i32, i32)] = &[
-    (-9_000, -340),
-    (-8_000, -260),
-    (-7_000, -130),
-    (-6_000, -5),
-    (-5_000, 70),
-    (-4_000, 130),
-    (-3_000, 195),
-    (-2_000, 245),
-    (-1_000, 270),
-    (1_000, 280),
-    (2_000, 270),
-    (3_000, 215),
-    (4_000, 150),
-    (5_000, 85),
-    (6_000, 15),
-    (7_000, -75),
-    (8_000, -160),
-    (9_000, -200),
+    (0, 280),
+    (1_000, 276),
+    (2_000, 260),
+    (3_000, 208),
+    (4_000, 144),
+    (5_000, 80),
+    (6_000, 6),
+    (7_000, -88),
+    (8_000, -175),
+    (9_000, -215),
 ];
-/// Glace revenue autour de l'Atlantique nord, comme sur le globe (`ICE` de `bake_globe.py`) :
-/// longitude, latitude (centièmes de degré), rayon en cases, froid en dixièmes de °C.
-const RETURNED_ICE: &[(i32, i32, i32, i32)] = &[
-    (800, 6_130, 18, 40),
-    (1_350, 6_500, 16, 60),
-    (1_850, 6_800, 17, 60),
-    (-480, 5_720, 9, 60),
-    (-1_850, 6_460, 13, 55),
-];
-/// Deux lieux plus doux que leur altitude : longitude, latitude (centièmes de degré), rayon en
-/// cases, chaleur en dixièmes de °C.
-const MILD_PLACES: &[(i32, i32, i32, i32)] = &[
-    (830, 6_160, 12, 98),     // La Mare de Fonte : la glace y fond
-    (-1_820, 6_610, 10, 110), // Les Cheminées : chaleur de la dorsale
-];
+/// Un pôle entouré de terres se refroidit, un pôle en pleine mer reste plus doux : écart (dixièmes
+/// de °C) selon la part de terre au-delà de 55° (millièmes).
+const POLAR: &[(i32, i32)] = &[(40, 34), (220, 0), (420, -34), (600, -50)];
+/// Écart le plus fort entre la latitude d'un lieu et celle de son climat, en centièmes de degré :
+/// les vents et les courants font onduler les ceintures.
+const BELT_SWAY: i32 = 2_700;
+/// Pluie de plus ou de moins d'une région à l'autre, en millièmes.
+const RAIN_SWAY: i32 = 170;
 /// Pluie permise par la circulation des vents (centièmes) selon la latitude : pluies de
 /// l'équateur, air sec des tropiques, dépressions des latitudes moyennes.
 const RAIN_BELT: &[(i32, i32)] = &[
@@ -80,35 +67,55 @@ const WINDS: &[(i32, [i32; 4])] = &[
 /// Eau demandée par la chaleur (centièmes) selon la température : l'eau rare suffit au froid.
 const THIRST: &[(i32, i32)] = &[(-150, 48), (0, 58), (100, 76), (200, 100), (280, 118)];
 
-/// Ce que quatre vents moyens ne voient pas : courants froids et vents secs (négatif), moussons
-/// et courants chauds (positif). Longitude, latitude (centièmes de degré), rayon en cases, écart
-/// au centre en millièmes.
-const REGIONS: &[(i32, i32, i32, i32)] = &[
-    (4_700, 600, 46, -620),     // Corne de l'Afrique
-    (3_600, -400, 26, -330),    // Afrique de l'Est
-    (900, 3_850, 52, -330),     // Bassin méditerranéen
-    (-660, 3_770, 16, -120),    // Collines Rouges
-    (2_100, 0, 40, 330),        // Bassin du Congo
-    (11_500, 6_000, 60, 170),   // Sibérie
-    (4_950, 4_000, 16, -300),   // Rive ouest de la Caspienne
-    (4_800, 2_300, 52, -260),   // Arabie
-    (1_900, -2_400, 40, -260),  // Kalahari, Namib
-    (-7_000, -2_200, 24, -330), // Atacama
-    (-6_800, -4_500, 26, -330), // Patagonie
-    (-11_300, 3_300, 36, -270), // Sonora, Mojave
-    (8_500, 4_000, 60, -240),   // Taklamakan
-    (10_500, 4_300, 44, -230),  // Gobi
-    (6_000, 4_000, 44, -240),   // Karakoum
-    (6_800, 2_700, 36, -200),   // Thar, Baloutchistan
-    (13_000, -2_500, 62, -190), // Australie centrale
-    (-4_000, -900, 24, -330),   // Nordeste
-    (11_300, 2_700, 48, 300),   // Chine du Sud
-    (12_800, 3_600, 30, 200),   // Corée
-    (9_700, 2_100, 44, 330),    // Birmanie, Bengale
-    (-8_500, 3_300, 48, 300),   // Sud-est des États-Unis
-    (-5_100, -2_600, 34, 250),  // Brésil du Sud
+/// Ce que quatre vents moyens ne voient pas, en millièmes d'eau selon la latitude, nord ou sud.
+/// Façade ouest : le courant froid des tropiques l'assèche, le vent d'ouest l'arrose plus haut.
+const WEST_SHORE: &[(i32, i32)] = &[
+    (500, 0),
+    (1_400, -260),
+    (2_300, -400),
+    (3_200, -270),
+    (4_000, 0),
+    (5_000, 90),
+    (6_500, 60),
 ];
-const CLIMATE_SHAPE: u64 = 0x434C_494D;
+/// Façade est : courant chaud et mousson.
+const EAST_SHORE: &[(i32, i32)] = &[
+    (0, 60),
+    (1_000, 170),
+    (2_200, 290),
+    (3_300, 210),
+    (4_500, 60),
+    (6_000, 0),
+];
+/// Cœur des continents, loin de toute mer. Près de l'équateur, la forêt y garde sa pluie.
+const HEARTLAND: &[(i32, i32)] = &[
+    (0, 260),
+    (600, 200),
+    (1_300, -80),
+    (2_500, -190),
+    (4_500, -190),
+    (6_000, -60),
+];
+/// Écart de température (dixièmes de °C) sur les mêmes façades et au cœur des terres.
+const WEST_WARMTH: &[(i32, i32)] = &[
+    (1_000, 0),
+    (2_200, -28),
+    (3_300, -12),
+    (4_500, 18),
+    (6_000, 38),
+    (7_500, 10),
+];
+const EAST_WARMTH: &[(i32, i32)] = &[(3_000, 0), (4_500, -14), (6_000, -24), (7_500, 0)];
+const HEART_WARMTH: &[(i32, i32)] = &[
+    (1_500, 8),
+    (2_800, 6),
+    (4_000, -14),
+    (6_000, -42),
+    (8_000, -20),
+];
+/// Portée d'une façade vers l'intérieur, et mer qu'il faut au large pour qu'elle joue (cases).
+const SHORE_REACH: i32 = 62;
+const SHORE_FETCH: i32 = 50;
 /// Recyclage de la pluie par la forêt équatoriale : l'air s'y vide plus lentement (centièmes).
 const RECYCLING: &[(i32, i32)] = &[(-1_300, 100), (-700, 350), (700, 350), (1_200, 100)];
 
@@ -125,7 +132,7 @@ pub struct Weather {
     pub water: Vec<i32>,
 }
 
-pub fn weather(world: &Continents) -> Weather {
+pub fn weather(world: &Continents, rng: &mut Rng) -> Weather {
     let mut real: Vec<i32> = world
         .real
         .iter()
@@ -133,26 +140,35 @@ pub fn weather(world: &Continents) -> Weather {
         .map(|(&metres, &dry)| if dry { metres.max(0) } else { 0 })
         .collect();
     blur(&mut real, 1);
-    let mut temperature: Vec<i32> = (0..CELLS)
-        .map(|cell| curve(WARMTH, row_latitude(cell / COLUMNS)) - real[cell] * 65 / 1000)
+    let sides = facades(world);
+    // Sans cette ondulation, les climats suivraient les parallèles.
+    let sway = layered(rng, &[(224, 45), (112, 55), (56, 25)]);
+    let belt: Vec<i32> = (0..CELLS)
+        .map(|cell| row_latitude(cell / COLUMNS) + sway[cell] * BELT_SWAY / 4_096)
+        .map(|latitude| latitude.clamp(-9_000, 9_000))
         .collect();
-    for &(lon, lat, radius, cold) in RETURNED_ICE {
-        swell(&mut temperature, (lon, lat), radius, -cold);
-    }
-    for &(lon, lat, radius, heat) in MILD_PLACES {
-        swell(&mut temperature, (lon, lat), radius, heat);
-    }
-    // Ondulation fixe des climats : sans elle, les limites suivraient les parallèles.
-    let sway = layered(&mut Rng::new(CLIMATE_SHAPE), &[(192, 50), (84, 50)]);
-    for (value, sway) in temperature.iter_mut().zip(&sway) {
-        *value += sway * 45 / 4_096;
-    }
+    let poles = polar_warmth(world);
+    let influence = |cell: usize, tables: [&[(i32, i32)]; 3]| -> i32 {
+        let latitude = belt[cell].abs();
+        (0..3)
+            .map(|k| curve(tables[k], latitude) * sides[k][cell])
+            .sum::<i32>()
+            / 1_024
+    };
+    let mut temperature: Vec<i32> = (0..CELLS)
+        .map(|cell| {
+            let latitude = belt[cell];
+            let pole = poles[usize::from(latitude < 0)] * (latitude.abs() - 4_500).clamp(0, 2_000);
+            let level = curve(WARMTH, latitude.abs()) + pole / 2_000 - real[cell] * 65 / 1000;
+            level + influence(cell, [WEST_WARMTH, EAST_WARMTH, HEART_WARMTH])
+        })
+        .collect();
     ease(&mut temperature, TEMPERATURE_STEP);
-    let mut water = moisture(world, &real, &temperature);
-    for &(lon, lat, radius, change) in REGIONS {
-        swell(&mut water, (lon, lat), radius, change);
-    }
-    for value in &mut water {
+    let mut water = moisture(world, &real, &temperature, &belt);
+    let spells = layered(rng, &[(112, 60), (48, 50)]);
+    for (cell, value) in water.iter_mut().enumerate() {
+        *value += influence(cell, [WEST_SHORE, EAST_SHORE, HEARTLAND]);
+        *value += spells[cell] * RAIN_SWAY / 4_096;
         *value = (*value).clamp(0, 1_000);
     }
     blur(&mut water, 5);
@@ -160,11 +176,59 @@ pub fn weather(world: &Continents) -> Weather {
     Weather { temperature, water }
 }
 
-/// Ajoute `change` au centre d'une région, et de moins en moins jusqu'à son bord.
-fn swell(values: &mut [i32], (lon, lat): (i32, i32), radius: i32, change: i32) {
-    let whole = radius * radius;
-    for (cell, far) in disc(cell_of(lon, lat), radius) {
-        values[cell] += change * (whole - far) / whole;
+/// Écart de température des deux pôles, nord puis sud, selon les terres qui les entourent.
+fn polar_warmth(world: &Continents) -> [i32; 2] {
+    let rows = ROWS * 35 / 180;
+    let share = |cells: std::ops::Range<usize>| {
+        let land = world.land[cells].iter().filter(|&&dry| dry).count();
+        curve(POLAR, (land * 1_000 / (rows * COLUMNS)) as i32)
+    };
+    [
+        share(0..rows * COLUMNS),
+        share(CELLS - rows * COLUMNS..CELLS),
+    ]
+}
+
+/// Part de façade ouest, de façade est et de cœur de continent en chaque case (0 à 1 024). Une
+/// façade joue d'autant plus que la mer est large devant elle, et s'efface vers l'intérieur.
+fn facades(world: &Continents) -> [Vec<i32>; 3] {
+    let mut out: [Vec<i32>; 3] = std::array::from_fn(|_| vec![0; CELLS]);
+    for start in (0..CELLS).step_by(COLUMNS) {
+        let mut air = [0i32; 2];
+        for step in 0..2 * COLUMNS {
+            let x = step % COLUMNS;
+            for (side, column) in [x, COLUMNS - 1 - x].into_iter().enumerate() {
+                let cell = start + column;
+                let toward = if world.land[cell] { 0 } else { 16_384 };
+                let pace = if world.land[cell] {
+                    SHORE_REACH
+                } else {
+                    SHORE_FETCH
+                };
+                air[side] += (toward - air[side]) / pace;
+                out[side][cell] = air[side] / 16;
+            }
+        }
+    }
+    // Étalé du nord au sud : une façade ne change pas d'une rangée à l'autre.
+    blur(&mut out[0], 9);
+    blur(&mut out[1], 9);
+    for cell in 0..CELLS {
+        let (west, east) = (out[0][cell], out[1][cell]);
+        let inland = (world.reach[cell] / CELL_MM - 14).clamp(0, 70) * 1_024 / 70;
+        out[2][cell] = inland;
+        // Une île ou une péninsule étroite a la mer des deux côtés : elle n'est ni l'une ni l'autre.
+        out[0][cell] = (west - east / 2).max(0) * 3 / 2;
+        out[1][cell] = (east - west / 2).max(0) * 3 / 2;
+    }
+    out
+}
+
+/// La planète entière un peu plus chaude ou plus humide.
+pub fn shift(weather: &mut Weather, warmer: i32, wetter: i32) {
+    weather.temperature.iter_mut().for_each(|t| *t += warmer);
+    for water in &mut weather.water {
+        *water = (*water + wetter).clamp(0, 1_000);
     }
 }
 
@@ -180,7 +244,7 @@ fn ease(values: &mut [i32], step: i32) {
 
 /// Air qui se charge sur la mer et se vide sur les terres, surtout en montant : l'ombre des
 /// reliefs vient de là. Quatre vents, mêlés selon la latitude.
-fn moisture(world: &Continents, real: &[i32], temperature: &[i32]) -> Vec<i32> {
+fn moisture(world: &Continents, real: &[i32], temperature: &[i32], belt: &[i32]) -> Vec<i32> {
     let carry = |air: i32, from: usize, to: usize, loss: i32| -> i32 {
         if !world.land[to] {
             let full = (700 + temperature[to] * 3 / 2).clamp(300, 1_000);
@@ -219,7 +283,7 @@ fn moisture(world: &Continents, real: &[i32], temperature: &[i32]) -> Vec<i32> {
     }
     (0..CELLS)
         .map(|cell| {
-            let latitude = row_latitude(cell / COLUMNS);
+            let latitude = belt[cell];
             let mix = wind_mix(latitude);
             let air: i32 = (0..4)
                 .map(|side| winds[side][cell] * mix[side])
@@ -250,49 +314,6 @@ pub fn surface_light(row: usize, water: i32) -> i32 {
     ];
     curve(SUN, row_latitude(row).abs()) - water * 22 / 1_000
 }
-
-/// Régions volcaniques réelles : longitude, latitude (centièmes de degré), rayon en cases.
-pub const VOLCANOES: &[(i32, i32, i32)] = &[
-    (-1_850, 6_520, 9),   // Islande
-    (16_000, 5_600, 10),  // Kamtchatka
-    (13_860, 3_640, 7),   // Fuji, Honshu
-    (13_090, 3_250, 5),   // Kyushu
-    (11_250, -790, 8),    // Java
-    (10_050, -80, 6),     // Sumatra
-    (12_360, 1_330, 6),   // Luçon
-    (3_680, -270, 9),     // Kilimandjaro
-    (2_930, -140, 7),     // Virunga
-    (4_050, 1_270, 9),    // Afar
-    (920, 420, 6),        // Cameroun
-    (1_750, 2_000, 8),    // Tibesti
-    (1_480, 3_780, 5),    // Etna
-    (-15_550, 1_960, 5),  // Hawaï
-    (-11_060, 4_440, 10), // Yellowstone
-    (-12_170, 4_520, 8),  // Cascades
-    (-9_870, 1_910, 9),   // Mexique
-    (-8_650, 1_240, 7),   // Nicaragua
-    (-7_830, -70, 8),     // Équateur
-    (-6_880, -1_900, 10), // Andes centrales
-    (-7_150, -3_900, 9),  // Chili
-    (17_570, -3_900, 6),  // Nouvelle-Zélande
-    (15_000, -600, 6),    // Nouvelle-Bretagne
-    (4_430, 3_970, 8),    // Ararat
-];
-
-/// Grands deltas affaissés, comme sur le globe (`DELTAS` de `bake_globe.py`) : longitude, latitude
-/// (centièmes de degré), rayon en cases.
-pub const DELTAS: &[(i32, i32, i32)] = &[
-    (-9_080, 3_020, 9), // Mississippi
-    (8_950, 2_330, 8),  // Gange
-    (10_580, 1_030, 6), // Mékong
-    (10_050, 1_450, 5), // Chao Phraya
-    (3_100, 3_080, 6),  // Nil
-    (600, 510, 6),      // Niger
-    (9_530, 1_680, 6),  // Irrawaddy
-    (-5_050, -80, 7),   // Amazone
-    (-6_120, 880, 6),   // Orénoque
-    (4_780, 3_110, 6),  // Tigre et Euphrate
-];
 
 /// Une case est-elle dans une de ces régions ? `bump` déforme le bord (−4 096 à 4 096).
 pub fn in_region(cell: usize, bump: i32, centers: &[(usize, i32)]) -> bool {

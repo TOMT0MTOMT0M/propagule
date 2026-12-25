@@ -1,14 +1,18 @@
 //! La carte du monde, calculée une fois par graine et lue partout.
 
-use super::biome::{biomes, Biome};
-use super::climate::{surface_light, weather, Weather};
-use super::grid::{layered, CELLS, CELL_MM, COLUMNS, ROWS};
-use super::places::cell_at;
+use super::biome::{biomes, census, Biome};
+use super::climate::{shift, surface_light, weather, Weather};
+use super::grid::{around, layered, CELLS, CELL_MM, COLUMNS, ROWS};
+use super::places::{cell_at, center_of, choose_births};
 use super::relief::{breach, continents, rock, sculpt, Continents, Relief};
+use super::tectonics::{crust, Crust};
 use super::trails::{distance_to_trails, open_trails, Trail};
 use super::walls::{Wall, Walls};
-use super::water::{dig_lakes, fields, named_lake, runoff, settle_waters, Fields, DRY, RIVER_FLOW};
+use super::water::{
+    deltas, dig_lakes, fields, named_lake, runoff, settle_waters, Fields, DRY, RIVER_FLOW,
+};
 use super::{DEPTH_MM, PLANET_VERSION, WIDTH_MM};
+use crate::sites::SITE_KEYS;
 use crate::{Rng, Vec2};
 
 /// Ce qu'on trouve à la surface d'une case.
@@ -54,6 +58,8 @@ const HIGHEST_MM: i32 = 700_000;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct WorldMap {
     seed: u64,
+    draws: u32,
+    births: [usize; 10],
     altitude: Vec<i32>,
     biome: Vec<Biome>,
     water: Vec<Water>,
@@ -73,23 +79,152 @@ fn stream(seed: u64, stage: u64) -> Rng {
     Rng::new(mixed ^ stage.wrapping_mul(0x9E37_79B9_7F4A_7C15))
 }
 
+/// Tirages au plus avant de prendre le moins mauvais.
+const DRAWS: u32 = 16;
+/// Tirages menés en même temps.
+const HANDS: usize = 4;
+/// Bornes d'une planète : part de terre (millièmes), mer d'une liaison et de toutes (cases).
+const LAND: (i32, i32) = (262, 338);
+const CROSSING: usize = 100;
+const CROSSINGS: usize = 300;
+/// Part des terres (millièmes) que le climat doit donner à chaque biome, au moins et au plus. Le
+/// marais, le littoral et le volcan viennent après, du relief.
+const SHARES: [(Biome, i32, i32); 9] = [
+    (Biome::Ice, 45, 235),
+    (Biome::Tundra, 40, 240),
+    (Biome::Taiga, 42, 240),
+    (Biome::TemperateForest, 55, 260),
+    (Biome::Rainforest, 48, 260),
+    (Biome::Grassland, 45, 250),
+    (Biome::Maquis, 42, 240),
+    (Biome::Savanna, 45, 250),
+    (Biome::Desert, 40, 240),
+];
+/// Chaleur (dixièmes de °C) et eau (millièmes) propres à une planète, de part et d'autre de zéro.
+const WARMER: i32 = 25;
+const WETTER: i32 = 75;
+
+/// Continents et climat retenus.
+struct Planet {
+    world: Continents,
+    weather: Weather,
+    draws: u32,
+}
+
+impl Planet {
+    /// Tire des planètes jusqu'à la première qui tient ses bornes.
+    fn draw(seed: u64) -> Planet {
+        let mut best: Option<(i32, Planet)> = None;
+        for first in (0..DRAWS).step_by(HANDS) {
+            // Plusieurs à la fois pour le temps ; la première qui tient, dans l'ordre, l'emporte.
+            let found: Vec<(i32, Planet)> = std::thread::scope(|scope| {
+                let hands: Vec<_> = (first..DRAWS.min(first + HANDS as u32))
+                    .map(|draw| scope.spawn(move || Planet::try_once(seed, draw)))
+                    .collect();
+                hands
+                    .into_iter()
+                    .map(|hand| hand.join().expect("a draw"))
+                    .collect()
+            });
+            for (fault, planet) in found {
+                if best.as_ref().is_none_or(|(least, _)| fault < *least) {
+                    best = Some((fault, planet));
+                }
+            }
+            if best.as_ref().is_some_and(|(fault, _)| *fault == 0) {
+                break;
+            }
+        }
+        best.expect("at least one draw").1
+    }
+
+    /// Une planète, et ce qui lui manque pour tenir ses bornes.
+    fn try_once(seed: u64, draw: u32) -> (i32, Planet) {
+        let draws = |stage: u64| stream(seed, u64::from(draw + 1) << 8 | stage);
+        let world = continents(&mut [draws(1), draws(2), draws(3)]);
+        let mut weather = weather(&world, &mut draws(4));
+        let fault = temper(&world, &mut weather) + strain(&world);
+        let draws = draw + 1;
+        (
+            fault,
+            Planet {
+                world,
+                weather,
+                draws,
+            },
+        )
+    }
+}
+
+/// Ce qui dépasse des bornes de terre et de liaisons ; 0 quand tout tient.
+fn strain(world: &Continents) -> i32 {
+    let land = world.land.iter().filter(|&&dry| dry).count() as i32 / (CELLS as i32 / 1_000);
+    let longest = world.seas.iter().copied().max().unwrap_or(0);
+    let whole: usize = world.seas.iter().sum();
+    (LAND.0 - land).max(land - LAND.1).max(0) * 4
+        + longest.saturating_sub(CROSSING) as i32
+        + (whole.saturating_sub(CROSSINGS) / 2) as i32
+}
+
+/// Donne à la planète sa chaleur et son humidité propres : les plus proches de la moyenne qui
+/// laissent une place à chaque climat. Rend ce qui manque encore (millièmes de terre).
+fn temper(world: &Continents, weather: &mut Weather) -> i32 {
+    let fault = |(warmer, wetter): (i32, i32)| -> i32 {
+        let shares = census(world, weather, warmer, wetter);
+        let miss = |&(biome, least, most): &(Biome, i32, i32)| {
+            let share = shares[biome as usize];
+            (least - share).max(share - most).max(0)
+        };
+        SHARES.iter().map(miss).sum()
+    };
+    let steps = |most: i32| (-2..=2).map(move |k| k * most / 2);
+    let mut tries: Vec<(i32, i32)> = steps(WARMER)
+        .flat_map(|warmer| steps(WETTER).map(move |wetter| (warmer, wetter)))
+        .collect();
+    tries.sort_by_key(|&(warmer, wetter)| (warmer.abs() * 3 + wetter.abs(), warmer, wetter));
+    let mut best = (i32::MAX, (0, 0));
+    for shift in tries {
+        let miss = fault(shift);
+        if miss < best.0 {
+            best = (miss, shift);
+        }
+        if miss == 0 {
+            break;
+        }
+    }
+    shift(weather, best.1 .0, best.1 .1);
+    best.0
+}
+
 impl WorldMap {
     pub fn generate(seed: u64) -> WorldMap {
-        let world = continents(&mut stream(seed, 1));
-        let weather = weather(&world);
+        let Planet {
+            world,
+            weather,
+            draws,
+        } = Planet::draw(seed);
+        let births = choose_births(&world, &weather, &mut stream(seed, 8));
         let runoff = runoff(&weather);
         let hard = rock(&mut stream(seed, 6));
-        let mut relief = sculpt(&world, &runoff, &hard, &mut stream(seed, 2));
-        let trails = open_trails(&mut relief.height, &world.land, &hard, &named_lake());
+        let mut relief = sculpt(&world, &births, &runoff, &hard, &mut stream(seed, 2));
+        let lake = named_lake(&births);
+        let trails = open_trails(&mut relief.height, &world.land, &hard, &births, &lake);
         breach(&mut relief.height, &world.land);
+        births
+            .iter()
+            .for_each(|&cell| mound(&mut relief.height, cell));
         let trail_distance = distance_to_trails(&trails, &world.land);
         let rng = &mut stream(seed, 3);
-        dig_lakes(&mut relief, &world, &weather, &trail_distance, rng);
+        dig_lakes(&mut relief, &world, &weather, &births, &trail_distance, rng);
         let waters = settle_waters(&mut relief, &world, &runoff, &trail_distance);
         freeze_sea(&mut relief, &world, &weather, &mut stream(seed, 4));
         let fields = fields(&mut relief, &world, &waters, hard, trail_distance);
         let rng = &mut stream(seed, 5);
-        let biome = biomes(&world, &weather, &relief.height, &waters, &fields, rng);
+        let deltas = deltas(&world, &waters, &relief.height);
+        let height = &relief.height;
+        let biome = biomes(
+            &world, &weather, height, &waters, &fields, &deltas, &births, rng,
+        );
         let water: Vec<Water> = (0..CELLS)
             .map(|cell| match cell {
                 _ if !world.land[cell] => Water::Sea,
@@ -100,6 +235,8 @@ impl WorldMap {
             .collect();
         let mut map = WorldMap {
             seed,
+            draws,
+            births,
             altitude: relief.height,
             biome,
             water,
@@ -119,6 +256,25 @@ impl WorldMap {
 
     pub fn seed(&self) -> u64 {
         self.seed
+    }
+
+    /// Planètes tirées avant d'en trouver une qui tienne ses bornes, elle comprise.
+    pub fn draws(&self) -> u32 {
+        self.draws
+    }
+
+    /// La croûte dont cette planète est née (plaques, marges, volcans), recalculée : pour les images.
+    pub fn crust(&self) -> Crust {
+        crust(&mut stream(self.seed, u64::from(self.draws) << 8 | 1))
+    }
+
+    /// Les dix lieux de naissance : clé et position dans le monde, dans l'ordre de `SITE_KEYS`.
+    pub fn birthplaces(&self) -> [(&'static str, Vec2); 10] {
+        std::array::from_fn(|rank| (SITE_KEYS[rank], center_of(self.births[rank])))
+    }
+
+    pub(super) fn birth_cells(&self) -> &[usize; 10] {
+        &self.births
     }
 
     /// Altitude en millimètres, 0 au niveau de la mer, négative dessous. Surface cubique de
@@ -262,6 +418,7 @@ impl WorldMap {
             hash = (hash ^ u64::from(value as u32)).wrapping_mul(0x0000_0100_0000_01B3);
         };
         add(PLANET_VERSION as i32);
+        self.births.iter().for_each(|&cell| add(cell as i32));
         for cell in 0..CELLS {
             add(self.altitude[cell]);
             add(self.biome[cell] as i32 * 8 + self.water[cell] as i32);
@@ -303,6 +460,13 @@ impl Province {
     };
 }
 
+/// Une butte d'une case sous un lieu : le chemin qui y mène est un fond de vallon, et l'on ne naît
+/// pas dans le lit d'une rivière. L'eau passe à côté.
+fn mound(height: &mut [i32], cell: usize) {
+    let sides = around(cell).map(|next| height[next]);
+    height[cell] = height[cell].max(sides.into_iter().max().unwrap_or(0) + 800);
+}
+
 /// Banquise : la mer la plus froide porte une croûte où l'on marche, trouée, qui s'arrête avant
 /// les bords du monde. Au-delà, la mer libre ferme le monde (règle 1).
 fn freeze_sea(relief: &mut Relief, world: &Continents, weather: &Weather, rng: &mut Rng) {
@@ -310,7 +474,7 @@ fn freeze_sea(relief: &mut Relief, world: &Continents, weather: &Weather, rng: &
     for cell in 0..CELLS {
         let row = cell / COLUMNS;
         let to_edge = row.min(ROWS - 1 - row) as i32;
-        let open = to_edge < 14 + floes[cell] / 250;
+        let open = to_edge < (20 + floes[cell] / 130).max(8);
         let cold = weather.temperature[cell] + floes[cell] * 70 / 4_096;
         if !world.land[cell] && !open && cold < -172 {
             relief.height[cell] = 700 + (floes[cell] + 4_096).max(0) / 10;
