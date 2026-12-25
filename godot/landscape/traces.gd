@@ -7,6 +7,7 @@ extends Node
 ## `bend`, deux fois moins fine : g plante couchée (0 à 1), ba sens du couché.
 ## `trail.gd` la possède et lui donne ses empreintes ; rien n'est calculé quand rien ne trace.
 
+## Côté de la carte en points, à moins qu'un paysage en demande plus (`res`).
 const RES := 2048
 const MAX_STAMPS := 192
 ## Usure au-delà de laquelle plus aucune matière ne montre de trace.
@@ -118,19 +119,28 @@ void press(ivec2 c, vec2 w) {
 		vec2 o = vec2(q.x * cos(a.z) - q.y * sin(a.z), q.x * sin(a.z) + q.y * cos(a.z)) / radius;
 		if (max(abs(o.x), abs(o.y)) < 1.0) {
 			vec2 s = a.w < 0.0 ? vec2(paw(o) * 0.5, 0.6) : sole(int(a.w), o * 0.5 + 0.5);
+			// Sur des galets (b.w + 4) les pierres roulent : le contour s'arrondit, les doigts s'y perdent.
+			float webbed = step(7.5, b.w);
+			float loose = step(3.5, b.w - 8.0 * webbed);
+			float bits = b.w - 8.0 * webbed - 4.0 * loose;
+			s.x -= loose * 0.014 / radius;
+			s.y = max(s.y, loose * 0.7);
 			// Bord cassé : la matière cède par grains de quelques millimètres.
 			float d = s.x * radius + (grain(w * 130.0) - 0.5) * 0.003 + (grain(w * 47.0) - 0.5) * 0.002;
 			float px = p.size / float(imageSize(marks).x) * 0.6;
 			// Paroi en pente, d'autant plus large que le creux est profond : un côté prend la
 			// lumière, l'autre l'ombre. Assez étroite pour que les doigts restent des doigts.
-			inside = smoothstep(px, -max(px, clamp(depth * 0.3, 0.0, 0.011)), d);
+			inside = smoothstep(px, -max(px, mix(clamp(depth * 0.2, 0.0, 0.007), 0.025, loose)), d);
 			// Bourrelet en mottes, serré au contour ; à la réception (b.w + 2), plus large et plus haut.
-			float hit = step(1.5, b.w);
-			float wide = clamp(radius * 0.045, 0.008, 0.018) * (1.0 + 1.4 * hit);
+			float hit = step(1.5, bits);
+			float wide = mix(clamp(radius * 0.036, 0.006, 0.016), 0.028, loose) * (1.0 + 1.4 * hit);
 			rim = exp(-pow((d - wide * 1.1) / (wide * 0.7), 2.0)) * depth * (0.24 + 0.14 * hit) * (0.45 + 1.1 * grain(w * 55.0));
+			// Les galets chassés font un cordon de graviers, motte à motte.
+			rim *= 1.0 + loose * (2.5 * pellets(w * 36.0) - 0.3);
+			rim *= 1.0 - 0.6 * webbed;
 			rim *= smoothstep(1.0, 0.85, max(abs(o.x), abs(o.y)));
-			depth *= 0.55 + 0.45 * s.y;
-			packed = b.w - 2.0 * hit;
+			depth *= mix(0.28, 0.55 + 0.45 * s.y, smoothstep(0.0, 0.06, s.y));
+			packed = bits - 2.0 * hit;
 		}
 	} else if (b.z < 2.5) { // souffle : la poudre est chassée du centre vers un anneau
 		float d = length(q) / radius;
@@ -187,6 +197,8 @@ var bend := Texture2DRD.new()
 var center := Vector2.ZERO
 ## Côté de la fenêtre, en mètres.
 var size := 20.0
+## Côté de la carte, en points ; à choisir avant d'entrer dans l'arbre.
+var res := RES
 ## Faux tant que rien n'a tracé : ni calcul, ni lecture par les shaders.
 var awake := false
 
@@ -233,7 +245,8 @@ func print_at(at: Vector2, heading: float, sole: Dictionary, depth: float, packe
 		_printed[slot] = sole["image"]
 		_atlas.blit_rect(sole["image"], Rect2i(0, 0, PRINT_TILE, PRINT_TILE), Vector2i(slot % PRINT_SIDE, slot / PRINT_SIDE) * PRINT_TILE)
 		_atlas_new = true
-	_add([at.x, at.y, heading, float(slot), sole["half"], depth, PAW, packed])
+	# +8 : une palmure, dont le contour large ne soulève presque rien.
+	_add([at.x, at.y, heading, float(slot), sole["half"], depth, PAW, packed + (8.0 if sole.get("web", false) else 0.0)])
 
 
 ## Rainure d'une glissade, de `a` à `b`.
@@ -330,8 +343,8 @@ func _create() -> void:
 		return
 	_shader = _rd.shader_create_from_spirv(spirv)
 	_pipeline = _rd.compute_pipeline_create(_shader)
-	_marks = _image(RES)
-	_bend = _image(RES / 2)
+	_marks = _image(res)
+	_bend = _image(res / 2)
 	var info := RDTextureFormat.new()
 	info.width = PRINT_TILE * PRINT_SIDE
 	info.height = PRINT_TILE * PRINT_SIDE
@@ -392,7 +405,7 @@ func _dispatch(at: Vector2, before: Vector2, window: float, sweep: bool, owed: V
 	_rd.compute_list_bind_compute_pipeline(list, _pipeline)
 	_rd.compute_list_bind_uniform_set(list, _set, 0)
 	if sweep:
-		_pass(list, push, 0, 0, Vector2i.ZERO, Vector2i(RES, RES))
+		_pass(list, push, 0, 0, Vector2i.ZERO, Vector2i(res, res))
 	# Chaque empreinte ne calcule que son rectangle.
 	for i in stamps.size() / 8:
 		var s := i * 8
@@ -403,10 +416,10 @@ func _dispatch(at: Vector2, before: Vector2, window: float, sweep: bool, owed: V
 			low = low.min(end)
 			high = high.max(end)
 		var reach := Vector2.ONE * stamps[s + 4] * (2.4 if stamps[s + 6] in [CAPSULE, BLAST, GROOVE, SPLASH] else 1.5)
-		var first := Vector2i(((low - reach) / window * RES).floor())
-		var last := Vector2i(((high + reach) / window * RES).ceil())
+		var first := Vector2i(((low - reach) / window * res).floor())
+		var last := Vector2i(((high + reach) / window * res).ceil())
 		_rd.compute_list_add_barrier(list)
-		_pass(list, push, 1, i, first, (last - first).clampi(1, RES))
+		_pass(list, push, 1, i, first, (last - first).clampi(1, res))
 	_rd.compute_list_end()
 
 

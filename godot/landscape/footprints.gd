@@ -24,7 +24,8 @@ const SOILS := {
 	&"mousse": {"from": 8.0, "span": 200.0, "deep": 0.035, "load": 700.0, "slide": 0.5, "claws": false},
 	&"herbe": {"from": 12.0, "span": 200.0, "deep": 0.032, "load": 700.0, "slide": 0.4, "claws": true},
 	&"terre_seche": {"from": 60.0, "span": 220.0, "deep": 0.014, "load": 700.0, "slide": 0.35, "claws": true},
-	&"galets": {"from": 60.0, "span": 250.0, "deep": 0.022, "load": 700.0, "slide": 0.35, "claws": true},
+	# Des pierres ne cèdent qu'à une force : un corps léger n'y laisse rien, si petit que soit son pied.
+	&"galets": {"from": INF, "span": 250.0, "deep": 0.035, "load": 700.0, "slide": 0.35, "claws": true},
 	&"pierre": {"from": INF, "span": 1.0, "deep": 0.002, "load": 900.0, "slide": 1.0, "claws": true},
 }
 
@@ -94,12 +95,20 @@ func _silhouette(plan: RefCounted, leg: RefCounted, mesh: Dictionary) -> Diction
 				best = k
 		if bones[best] == paw:
 			mine[v] = 1
-			lowest = minf(lowest, points[v].y)
+			if v < int(mesh.get("web_from", points.size())):
+				lowest = minf(lowest, points[v].y)
 	var radius: float = bone.radius_head
 	if lowest == INF:
 		return {"slot": -1, "half": radius * 3.0, "area": PI * radius * radius, "width": radius * 2.0}
 	# La plante et les doigts : ce qui descend à moins d'un demi-rayon du point le plus bas.
 	var band := maxf(0.006, radius * 0.6)
+	# La palmure, tendue un peu au-dessus de la plante au repos, s'écrase au sol sous le poids. Elle
+	# reste à la limite de la bande (hauteur nulle dans la tuile) : elle marque à peine, et ne porte
+	# rien dans la pression.
+	points = points.duplicate()
+	for v in range(int(mesh.get("web_from", points.size())), points.size()):
+		if mine[v] == 1 and points[v].y <= lowest + radius * 1.4:
+			points[v].y = lowest + band
 	var origin := Vector2(bone.head.x, bone.head.z)
 	var sole := PackedVector3Array()
 	var reach := 0.01
@@ -127,8 +136,10 @@ func _silhouette(plan: RefCounted, leg: RefCounted, mesh: Dictionary) -> Diction
 	var low := TILE
 	var high := 0
 	for i in TILE * TILE:
-		if height[i] <= band:
+		if height[i] <= band + 1e-5:
 			inside[i] = 1
+			if height[i] > band - 1e-5:
+				continue
 			covered += 1
 			low = mini(low, i % TILE)
 			high = maxi(high, i % TILE)
@@ -138,7 +149,8 @@ func _silhouette(plan: RefCounted, leg: RefCounted, mesh: Dictionary) -> Diction
 	var mark := hash([inside, snappedf(half, 0.002)])
 	if _known.has(mark):
 		return (_known[mark] as Dictionary).duplicate()
-	var out := {"slot": _next % SLOTS, "half": half, "area": area, "width": width, "image": _tile(inside, height, band)}
+	var webbed := inside.count(1) - covered > covered * 0.2
+	var out := {"slot": _next % SLOTS, "half": half, "area": area, "width": width, "image": _tile(inside, height, band), "web": webbed}
 	_next += 1
 	_known[mark] = out
 	return out.duplicate()

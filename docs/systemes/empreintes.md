@@ -10,6 +10,8 @@ Affichage seul : aucune règle de jeu. Un seul moteur de traces (`godot/landscap
 2. Ils sont vus de dessus, à l'échelle 1, depuis la tête de l'os (là où la pose met le pied), dans une tuile de 128 x 128 points : distance signée au contour, et hauteur sous la plante (la plante s'enfonce plus que les doigts).
 3. La tuile va dans un atlas de 64 places. L'aire et la largeur mesurées servent à la pression.
 
+Les palmures sont des voiles à part : `creature.gd` (`_sole_webs`) les ajoute au maillage lu. Celles que porte l'os d'un pied, à moins de 1,4 rayon au-dessus de la plante, entrent dans la tuile à hauteur nulle : elles marquent à peine (28 % du creux, peu de bourrelet) et ne portent rien dans la pression (aire et largeur sont celles de la plante). Le pied du joueur est palmé ; son empreinte est un éventail où la plante et les trois doigts ressortent.
+
 Au contact, l'empreinte prend le cap du pied (`footfall`). Chaque patte a sa tuile.
 
 ## La profondeur
@@ -38,7 +40,7 @@ Table `SOILS` de `footprints.gd`.
 | mousse | 8 | 200 | 35 | 700 | sillon |
 | terre, litière | 12 | 200 | 32 | 700 | rayures |
 | terre sèche | 60 | 220 | 14 | 700 | rayures |
-| galets, gravier | 60 | 250 | 22 | 700 | rayures |
+| galets, gravier | jamais (la force seule) | 250 | 35 | 700 | rayures |
 | roche | jamais | – | 2 | 900 | rayures fines |
 
 Sur la rive, la matière est celle de `trail.matter_at` (monde ouvert : voir plus bas) ; la terre est « sèche » quand le sol est peu mouillé (< 0,15) et le lieu sans pré (`meadow` < 0,5).
@@ -67,20 +69,21 @@ Neige (`snow_surface.gdshader`) : la carte est aussi lue sans flou par pixel, av
 
 Roche : ni creux ni bourrelet. La couleur en place est abîmée, jamais recouverte : pierre un peu plus claire, lichen sombre et mousse retirés par plaques, bord rongé par un bruit fin, piqûres et rares éclats, poussière autour. Elle reste discrète.
 
-Litière, mousse, herbe et galets : ce qui est sous le pied fonce par endroits (bruit à deux échelles, pour ne pas faire un aplat), le bord est déchiqueté (1,2 cm). Sur les galets, pas de lèvre claire, et le lit du pied s'aplanit un peu.
+Litière, mousse et herbe : ce qui est sous le pied fonce par endroits (bruit à deux échelles, pour ne pas faire un aplat), le bord est déchiqueté (1,2 cm).
+
+Galets : on ne creuse pas, on déplace. Seule une force de plus de 700 N marque (corps lourd ou réception ; un corps de 15 kg ne laisse rien). Le contour est arrondi (les doigts s'y perdent), le lit du pied est sombre et brun par plaques de quelques centimètres (dessous humide), le relief s'y creuse davantage, un cordon de graviers clairs l'entoure. Les pierres de la texture ne bougent pas : le bloc des traces ne peut pas les redessiner.
 
 Les éjectas sont des mottes rondes posées une par case, au hasard : un bruit seuillé donnait des pavés alignés.
 
 ## Limites
 
-- La carte fait 2048 points sur la fenêtre des traces (quelques millimètres par point) : une griffe fine d'un petit corps s'y arrondit.
+- La carte fait quelques millimètres à 1,2 cm par point (monde ouvert) : une griffe fine d'un petit corps s'y arrondit.
 - La neige : géométrie à 3 cm, la silhouette fine y vient de l'éclairage seul.
-- Les voiles (palmures) ne sont pas dans le maillage de la patte : elles ne marquent pas.
 - La silhouette vient de la pose de repos : doigts repliés ou écartés au contact non suivis.
 - Pas de poussière volante sur la roche.
 - Un petit pied (2 cm de large, corps de 15 kg) marque juste dans la carte mais se voit à peine à l'écran : quelques ombres sur le sable ou la boue, rien sur la mousse et l'herbe.
 - Sur la mousse et la litière, la créature de base (230 kg) marque, mais la marque est discrète ; sous l'herbe haute, presque rien.
-- Galets : marque à peine lisible (quelques pierres plus sombres).
+- Galets : la marque se lit comme une plaque sombre à la forme du pied ; pas de pierres écartées, le cordon de graviers se voit peu.
 - La différence marche / course / réception se voit en lumière rasante ; à midi elle est faible.
 - L'ombre portée et l'éclairage des parois sont une approximation propre aux traces : elles ne suivent pas l'ombre des arbres (un creux à l'ombre garde un léger contraste).
 - Non vérifié : une partie jouée à la main, la neige et la cendre dans le monde ouvert, la nuit dans le monde ouvert, le coût en temps d'image (décision 119).
@@ -89,7 +92,7 @@ Les éjectas sont des mottes rondes posées une par case, au hasard : un bruit s
 
 `open_world.gd` confie le joueur à `land.trail.add_body`. `OpenTrail` (`godot/world/open_land.gd`) :
 
-- borne la fenêtre des traces à 13 m (6,5 mm par point ; à 38 m, doigts et parois se perdaient) ;
+- fixe la fenêtre des traces à 48 m sur une carte de 4096 points (11,7 mm par point) : une piste se suit à plus de 20 m. La carte pèse 128 Mo en mémoire vidéo (32 Mo avant), plus 32 Mo pour les plantes couchées ; coût en temps non mesuré. La rive garde sa carte de 2048 ;
 - tire la matière de `ground.soil.kind_at`, et non des sons de pas.
 
 | Numéro de `soil.gd` | Ligne de `SOILS` |
