@@ -2,7 +2,7 @@
 
 Décisions 117 et 118. La même règle vaut pour notre créature et pour la faune. Code : `crates/core_sim/src/slope/` (`mod.rs` la barrière, `pace.rs` l'élan, `path.rs` les chemins).
 
-**État : règle écrite et testée à part, pas branchée.** Tant que le pont ne l'appelle pas (`docs/studio/pont.md`), les créatures du jeu escaladent encore tout.
+**État : branchée dans le ruban** (`--world=open`), pour notre créature, par `CreatureBody.walk_on`. Elle ne l'est ni sur la rive, ni pour la faune : ces corps escaladent encore tout.
 
 ## La règle
 
@@ -13,8 +13,10 @@ Décisions 117 et 118. La même règle vaut pour notre créature et pour la faun
 | plus de 40° | impossible ; le corps glisse vers le bas | possible, mais la glissade emporte et le choc en bas peut blesser |
 
 - La pente est celle du terrain, mesurée à l'échelle du corps, et non celle du trajet : monter en biais ou en zigzag ne contourne rien.
+- **Sur un versant trop raide, on ne tient que sur un vrai replat** : un carré d'une patte et demie de côté, sous le corps. Il porte tout à fait jusqu'à 30°, plus du tout à 35°. Un ressaut plus petit, ou plus penché, ne retient pas le corps : il glisse avec le versant, lu à trois pattes de distance.
+- On tient toujours au pied d'une paroi, au bord d'un aplomb, au fond d'un sillon et sur un rebord assez large.
 - Un saut ne donne pas d'appui sur une paroi. Sauter sur un rebord où l'on tient debout reste possible.
-- La nage et le vol ne sont pas concernés.
+- La nage et le vol ne sont pas concernés ; une berge raide ne se monte pas depuis l'eau.
 - Les seuils sont provisoires, dans une seule table, `TUNING`, en tête de `mod.rs`. La recherche [reliefs-raides.md](../references/reliefs-raides.md) confirme 30 et 40°.
 
 ## L'élan
@@ -41,16 +43,44 @@ Les arrêts partent de la vitesse tenue sur cette pente. Le surcroît d'effort m
 - Commande lâchée, le corps garde son élan et finit toujours par s'arrêter. Freiner exprès est environ deux fois plus court.
 - Chute, sans hasard : trop vite dans une descente raide, l'instabilité monte ; pleine, le corps trébuche. Ralentir la fait redescendre.
 
+## Les épreuves
+
+Corps d'essai dans `crates/core_sim/tests/slope.rs`, patte de 0,5 m, à 60, 30 et 10 pas par seconde. « Avant » est la règle du commit `538816a`.
+
+| Épreuve | Avant | Après |
+|---|---|---|
+| Immobile sur 44° bosselé (6 s) | tient par endroits | glisse partout de plus de 1 m |
+| Marche dans un versant de 55° | – | 0,5 patte : glisse ; 3 pattes : tient |
+| Versant bosselé de 43 à 55°, à pied (25 s) | 2 pattes au plus | pareil |
+| Le même, en sautant, 43 et 45° | jusqu'à 80 pattes de haut | 4 pattes, et 7 sur de grosses bosses à contre-pente |
+| Le même, en sautant, 50 et 55° | jusqu'à 6,5 pattes | 2,5 pattes |
+| Élan à fond dans 45, 50 et 60° | moins d'une patte, puis redescend | pareil |
+| Saut contre une paroi, de face, en biais, en boucle | aucun gain | pareil |
+| Descente de 36 et 39° | à fond il trébuche, à 2,5 m/s il passe | pareil |
+| Descente de 45 et 55° | glisse, choc en bas, s'arrête sur le plat | pareil |
+| Entrée dans l'eau, sortie sur berge de 20, 50 et 70° | sort à 20°, pas au-delà | pareil |
+| Quai vertical, à la nage | porté d'un coup en haut (+3 m) | arrêté, si le pont dit `Medium::Afloat` |
+
+Les hauteurs du versant bosselé sont les plus grandes mesurées à 60 et 30 pas par seconde. À 10, elles vont jusqu'à 10 pattes, mais le pont découpe ses pas à 1/30 s.
+
+**De vraies terrasses restent un chemin.** Avec des contremarches de 2 à 3 pattes qui se sautent, il faut des replats de 2,5 pattes de large. À 2 pattes on ne passe plus ; avant, 1,5 patte suffisait.
+
+Mesures : `cargo test --release -p core_sim --test slope sweep -- --ignored --nocapture` (15 s), et `terraces` de même.
+
 ## La faune
 
 `Field::clear` dit si la ligne droite est libre, `Field::route` cherche un chemin sur une grille de 64 × 64 cases au plus. Aucun pas ne dépasse 40°, à la montée comme à la descente, et un but hors d'atteinte donne la case atteignable la plus proche. `first_block` contrôle un chemin sans corps, avec une mesure sur 1,5 m : c'est la fonction de `dir-monde` pour ses liaisons garanties.
 
+Les chemins suivent la règle du replat, un peu plus prudents que le corps. Sur 138 lignes acceptées en terrain bosselé, le corps n'est jamais emporté (10 fois avant) ; il s'arrête 8 fois, en biais sur des bosses proches de 40°.
+
 ## Limites connues
 
-- Rien n'est essayé en jeu ; les tests utilisent un corps d'essai qui imite `Walker`, pas `Walker` lui-même.
+- La règle du replat n'est pas encore essayée en jeu ; les tests utilisent un corps d'essai qui imite `Walker`, pas `Walker` lui-même.
 - L'arrêt lâché en descente est long : `coast` et `coast_loss` sont à régler manette en main.
 - Collé à une paroi, on n'a plus d'élan : sauter sur un rebord demande une course.
-- Un versant raide mais bosselé peut se grimper de replat en replat, si chaque replat fait moins de 40°. Pas testé.
+- Sur un versant à peine trop raide (43°), de grosses bosses se gagnent encore en sautant, jusqu'à 7 pattes de haut : ce sont presque des terrasses.
+- Une rampe de 35 à 40° au milieu d'une falaise ne porte plus le corps, même longue de quelques pattes : il glisse.
+- Le pont dit `Medium::Carried` à la nage : un quai vertical porte encore le nageur en haut. Il doit dire `Medium::Afloat { feet: self.height }`.
 - Une marche verticale passe jusqu'à 0,63 patte. `first_block` compte une patte de 1 m : une petite espèce peut être arrêtée par un ressaut qu'il accepte.
 - À 10 images/s, un mur très fin peut échapper à la mesure : découper les pas de plus de 1/30 s.
 

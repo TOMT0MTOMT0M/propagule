@@ -2,21 +2,25 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
-## Reprise à neuf (23/12, 15 h, avant l'arrêt du quota)
+## Reprise à neuf (25/12, après le retour du quota)
 
-**Fait** : règles des espèces du monde (E7.0, `fa9a2e9`, pas branchées ; tableau `out/studio/faune-deux-parties.md`) ; spec 021, la mare tirée (`cce8f8f`).
+**Fait et prouvé**
+- Règle de pente finie (décision 123) : un ressaut ne retient plus un corps sur un versant raide, on ne grimpe presque plus de bosse en bosse ; les quatre épreuves manquantes sont écrites. Preuve : tous les tests de `core_sim`, parois et chemins garantis compris, et clippy ; relu par moi, sans `reviewer`. Tableau : [pentes.md](../systemes/pentes.md), « Les épreuves ». **Pas essayé en jeu.** Branchée dans le ruban seulement, ni sur la rive ni pour la faune.
+- Cellules tirées, étape 1 (`cf22d99`, décision 122) : le jeu ouvre sur la mare tirée, `pond()` la décrit, une partie reprise retrouve la sienne. Équilibre mesuré avec des robots : du même ordre que la mare fixe. Page : [mare-tiree.md](../systemes/mare-tiree.md).
 
-**Commité, pas branché : règle de pente et élan** (décisions 117 et 118, `core_sim::slope`). Preuve : `cargo test -p core_sim`, 133 tests verts, 2 ignorés dans `planet.rs` ; clippy propre ; relu par moi, sans `reviewer`. Rien d'essayé en jeu. Branchement demandé à `dir-technique` dans `pont.md`, dernière ligne ; page [pentes.md](../systemes/pentes.md). À faire une fois branché : regarder la créature au pied d'une paroi, régler `coast` manette en main, revoir la Coureuse et les repas (l'arrêt est plus long).
+**En cours** : cellules tirées, étape 2, l'affichage (`out/essaim/dir-jeu/mare-image/`) : matières, nuances, teintes et noms lus dans `pond()`, clé `born` à la reprise, `--pond=fixed`, deux planches (graines 1 et 27).
 
-**Commité, pas branché** : spec 021, morceau 1, `core_sim::pond` (`Pond::draw`, `Pond::furnish`) et contours variés dans `creature_core`. Preuve : tests de `core_sim`, `creature_core`, `server` et `godot_bridge`, clippy ; relu par moi, sans `reviewer`. Le jeu garde la mare fixe. **L'équilibre n'est pas mesuré** : rien ne dit encore que la phase garde sa durée et ses morts.
+**Demandé à d'autres**
+- `dir-technique` : une ligne dans `Walker::tread` pour les berges raides (`Medium::Afloat`, dernière ligne de `pont.md`), puis la DLL.
 
-**Prochaine étape**, dans l'ordre :
-1. Le pont : `start_game` (`pond: "fixed"`), `pond()`, rivales à leur propre corps ; `out/mare.md`, deux graines ; mesure d'équilibre, mare fixe contre mares tirées, 20 graines. Demande de DLL dans `pont.md`.
-2. Godot : matière et nuance lues dans `pond()` (`cell_proof.gd` `WILD_MATTER`, `HUES`), teinte et nom des rivales (`game/lineages.gd`), `--pond=fixed` ; deux planches, `juge`, `gdlint` et `gdformat` avant le commit.
-3. Espèces du monde sur la vraie carte (`71aaa5a`, `planet::WorldMap::provinces`, altitude comprise) : l'exemple `fauna` la lit au lieu de la carte inventée ; compter les tirages `strained` et les voisines sans espèce commune sur dix graines, régler les seuils de climat si besoin, refaire le tableau de Tom.
-4. Puis E7a, quand E4 de `dir-creatures` est là.
+**Reste à faire, dans l'ordre**
+1. Juger les deux planches, commiter, ronde.
+2. Lieux posés par règle : `WorldMap::birthplaces()` remplace `planet::birthplaces()` ; clés et ordre de `sites.rs` inchangés (message de `dir-monde` du 25/12, code pas encore commité). Textes affichés qui nomment la vraie Terre : `place` dans `godot/globe/sites.gd`, titre de `globe_proof.gd:190` et `ui/glass_dark_proof.gd:25`, `docs/propositions/monde.md` § 4 ; à changer en même temps que l'image du globe.
+3. Faune tirée sur la carte générée : l'exemple `fauna` lit `WorldMap::provinces()` ; dix graines, garanties, tirages `strained` et voisines sans espèce commune comptés ; tableau « qui vit où » pour Tom, deux graines.
+4. Avec `dir-technique`, le globe d'ouverture sur la planète générée.
+5. Puis E7a, quand E4 de `dir-creatures` est là.
 
-À savoir : deux rivales peuvent avoir des contours proches (rien ne l'interdit) ; le tirage ignore la température du lieu quand il vérifie qu'un corps se nourrit ; `world.rs` dépasse 1 000 lignes. `out/essaim/dir-jeu/especes/e80-pond-wip.patch` est périmé.
+À savoir : deux rivales peuvent avoir des contours proches ; le tirage ignore la température du lieu quand il vérifie qu'un corps se nourrit ; `world.rs` dépasse 1 100 lignes.
 
 ### Passe textures et relevés
 

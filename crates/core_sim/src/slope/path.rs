@@ -9,6 +9,10 @@ pub const MAX_SIDE: usize = 64;
 /// Tangentes de `TUNING.free` et de `TUNING.limit`, en millièmes, figées en entiers.
 pub const FREE_PM: i64 = 577;
 pub const LIMIT_PM: i64 = 839;
+/// Tangente de `TUNING.perch`.
+pub const PERCH_PM: i64 = 700;
+/// Où se lit le versant, en portées : `TUNING.broad`.
+const BROAD: i64 = super::TUNING.broad as i64;
 /// Portée de mesure d'un contrôle sans corps, en mm : la moitié de `TUNING.survey`.
 const SURVEY_REACH: i64 = (super::TUNING.survey * 500.0) as i64;
 /// Surcoût d'un pas à la limite de montée, en millièmes : le détour vaut mieux que l'effort.
@@ -74,11 +78,8 @@ fn follow(height: impl Fn(i64, i64) -> i64, line: &[[i64; 2]], reach: i64) -> Op
             let step = |k: &usize| ((walk[k + 1].2 - walk[*k].2).abs(), std::cmp::Reverse(*k));
             return (i..far).max_by_key(step).map(|k| walk[k + 1].0);
         }
-        let lean = [[reach, 0], [0, reach]].map(|[x, z]| {
-            let back = here - height(p[0] - x, p[1] - z);
-            gentler(back, height(p[0] + x, p[1] + z) - here)
-        });
-        if tilt(lean, reach) > LIMIT_PM {
+        let around = |x: i64, z: i64| Some(height(p[0] + x * reach, p[1] + z * reach));
+        if lean(around, reach) > LIMIT_PM {
             return Some(p);
         }
     }
@@ -90,21 +91,79 @@ fn steepness(rise: i64, run: i64) -> i64 {
     (rise.abs() * 1_000 + run - 1) / run
 }
 
-/// Comme `Relief::support` : le plus doux des deux côtés, nul au pied d'une paroi ou à son bord.
+/// La plus douce de deux pentes ; nulle si elles s'opposent.
 fn gentler(back: i64, front: i64) -> i64 {
-    if back.signum() == front.signum() {
-        back.abs().min(front.abs())
-    } else {
+    if back.signum() != front.signum() {
         0
+    } else if back.abs() < front.abs() {
+        back
+    } else {
+        front
     }
 }
 
-/// Raideur, en millièmes, d'un sol qui monte de tant sur chaque axe.
-fn tilt(rises: [i64; 2], run: i64) -> i64 {
-    let [x, z] = rises.map(|rise| rise * 1_000 / run);
+/// Raideur d'une pente donnée par axe, en millièmes.
+fn tilt([x, z]: [i64; 2]) -> i64 {
     x.saturating_mul(x)
         .saturating_add(z.saturating_mul(z))
         .isqrt()
+}
+
+/// Comme `Relief::support` : le replat le plus doux qui touche le corps, sinon le versant. Plus
+/// prudent que lui : la pente sous les pattes compte aussi. En millièmes ; `height` se lit en
+/// portées autour du corps, et ne rend rien hors de la grille.
+fn lean(height: impl Fn(i64, i64) -> Option<i64>, reach: i64) -> i64 {
+    // La plus douce des deux côtés, sur chaque axe, à tant de portées et sur tant de rangées de part
+    // et d'autre. Au bord de la grille, un seul côté se lit ; sans aucun, l'axe est plat.
+    let sides = |step: i64, rows: i64| {
+        [false, true].map(|turned| {
+            let mean = |side: i64| {
+                let at = |a: i64, k: i64| {
+                    let (a, k) = (a * step, k * step);
+                    if turned {
+                        height(k, a)
+                    } else {
+                        height(a, k)
+                    }
+                };
+                let rises = (-rows..=rows).filter_map(|k| Some(at(side, k)? - at(0, k)?));
+                let (sum, count) = rises.fold((0, 0), |(s, n), rise| (s + rise * side, n + 1));
+                (count > 0).then(|| sum * 1_000 / (count * step * reach))
+            };
+            match (mean(-1), mean(1)) {
+                (Some(back), Some(front)) => gentler(back, front),
+                (back, front) => back.or(front).unwrap_or(0),
+            }
+        })
+    };
+    // Pente moyenne d'un carré de deux portées de côté.
+    let patch = |x: i64, z: i64| -> Option<[i64; 2]> {
+        let mut sum = [0; 2];
+        for k in -1..=1 {
+            sum[0] += height(x + 1, z + k)? - height(x - 1, z + k)?;
+            sum[1] += height(x + k, z + 1)? - height(x + k, z - 1)?;
+        }
+        Some(sum.map(|rise| rise * 1_000 / (6 * reach)))
+    };
+    let local = tilt(sides(1, 0));
+    let mut perch = patch(0, 0);
+    if perch.is_none_or(|slope| tilt(slope) > FREE_PM) {
+        let near = (0..9).filter_map(|i| patch(i % 3 - 1, i / 3 - 1));
+        perch = perch.into_iter().chain(near).min_by_key(|&s| tilt(s));
+    }
+    if perch.is_some_and(|slope| tilt(slope) <= FREE_PM) {
+        return local;
+    }
+    let broad = sides(BROAD, 1);
+    let slope = perch.unwrap_or(broad);
+    let steeper = if tilt(broad) > tilt(slope) {
+        broad
+    } else {
+        slope
+    };
+    let share = (tilt(slope) - FREE_PM).clamp(0, PERCH_PM - FREE_PM);
+    let blend = |i: usize| slope[i] + (steeper[i] - slope[i]) * share / (PERCH_PM - FREE_PM);
+    tilt([blend(0), blend(1)]).max(local)
 }
 
 #[derive(Clone, Debug)]
@@ -137,16 +196,12 @@ impl Field {
     }
 
     fn support(&self, i: usize) -> i64 {
-        let axis = |place: usize, stride: usize| {
-            let back = (place > 0).then(|| self.rise(i - stride, i));
-            let front = (place + 1 < self.side).then(|| self.rise(i, i + stride));
-            match (back, front) {
-                (Some(b), Some(f)) => gentler(b, f),
-                (b, f) => b.or(f).unwrap_or(0).abs(),
-            }
+        let at = |x: i64, z: i64| {
+            let place = [(i % self.side) as i64 + x, (i / self.side) as i64 + z];
+            let [x, z] = place.map(|v| usize::try_from(v).ok().filter(|&v| v < self.side));
+            Some(i64::from(self.heights[z? * self.side + x?]))
         };
-        let rises = [axis(i % self.side, 1), axis(i / self.side, self.side)];
-        tilt(rises, self.cell_mm)
+        lean(at, self.cell_mm)
     }
 
     /// Raideur du pas, en millièmes. `length` : en millièmes de case.

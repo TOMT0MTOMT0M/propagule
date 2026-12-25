@@ -21,6 +21,12 @@ pub struct Tuning {
     /// La pente se mesure sur cette part de la patte : un bord plus bas que
     /// `reach × tan(limit)` pattes se franchit.
     pub reach: f32,
+    /// Sur un versant trop raide, seul un vrai replat retient le corps : un carré de deux portées de
+    /// côté, sous ses pattes. Il porte tout à fait jusqu'à `free`, plus du tout à cet angle.
+    pub perch: f32,
+    /// Le versant se lit à cette distance du corps, en écarts du relevé (trois pattes) : un ressaut
+    /// plus petit ne le cache pas.
+    pub broad: f32,
     /// Largeur de la mesure quand on contrôle un chemin sans corps ([`path::first_block`]), en mètres :
     /// celle d'une patte de 1 m.
     pub survey: f32,
@@ -71,12 +77,14 @@ pub const TUNING: Tuning = Tuning {
     traverse: 0.5,
     slide_max: 8.0,
     reach: 0.75,
+    perch: 35.0,
+    broad: 4.0,
     survey: 1.5,
     hop: 0.5,
     hop_max: 0.75,
     stall: 0.25,
     stall_rate: 6.0,
-    soften: 20.0,
+    soften: 10.0,
     climb: 0.66,
     effort: 4.0,
     boost: 0.3,
@@ -104,7 +112,9 @@ const REACH_MIN: f32 = 0.1;
 /// Le pas tient dans une maille du relevé, avec cette marge.
 const ROOM: f32 = 1.25;
 /// Points par côté du relevé.
-pub const SIDE: usize = 5;
+pub const SIDE: usize = 7;
+/// Le corps est au milieu du relevé.
+const MIDDLE: f32 = (SIDE / 2) as f32;
 
 type V2 = [f32; 2];
 
@@ -123,6 +133,11 @@ fn free() -> f32 {
 /// Tangente de la limite de montée, et coefficient de frottement.
 fn friction() -> f32 {
     TUNING.limit.to_radians().tan()
+}
+
+/// Ce qu'il reste d'un replat de cette pente : 0 il porte, 1 il ne compte plus.
+fn unfit(tan: f32) -> f32 {
+    ((tan - free()) / (TUNING.perch.to_radians().tan() - free())).clamp(0.0, 1.0)
 }
 
 /// 0 jusqu'à la marche libre, 1 à la limite et au-delà.
@@ -145,6 +160,8 @@ fn reach(leg: f32) -> f32 {
 pub struct Relief {
     pub spacing: f32,
     pub heights: [f32; SIDE * SIDE],
+    /// Pente du versant qui porte le corps, lue de loin : la plus douce des deux côtés, sur chaque axe.
+    broad: V2,
 }
 
 impl Relief {
@@ -152,10 +169,27 @@ impl Relief {
     pub fn sample(spacing: f32, mut ground: impl FnMut(f32, f32) -> f32) -> Self {
         let mut heights = [0.0; SIDE * SIDE];
         for (i, h) in heights.iter_mut().enumerate() {
-            let [x, z] = [i % SIDE, i / SIDE].map(|n| (n as f32 - 2.0) * spacing);
+            let [x, z] = [i % SIDE, i / SIDE].map(|n| (n as f32 - MIDDLE) * spacing);
             *h = ground(x, z);
         }
-        Self { spacing, heights }
+        let far = TUNING.broad * spacing;
+        let ring: [f32; 9] = std::array::from_fn(|i| {
+            if i == 4 {
+                heights[SIDE * SIDE / 2]
+            } else {
+                ground((i % 3) as f32 * far - far, (i / 3) as f32 * far - far)
+            }
+        });
+        let broad = [[1, 3], [3, 1]].map(|[step, row]| {
+            let line = |n: usize| (0..3).map(|k| ring[n * step + k * row]).sum::<f32>();
+            let [a, b, c] = [line(0), line(1), line(2)];
+            gentler(b - a, c - b) / (3.0 * far)
+        });
+        Self {
+            spacing,
+            heights,
+            broad,
+        }
     }
 
     /// Le sol sous le corps.
@@ -172,7 +206,7 @@ impl Relief {
     /// Les quatre coins de la maille qui contient `p`, et la place de `p` dedans.
     fn cell(&self, p: V2) -> ([f32; 4], V2) {
         let last = (SIDE - 1) as f32;
-        let at = p.map(|v| (v / self.spacing + 2.0).clamp(0.0, last));
+        let at = p.map(|v| (v / self.spacing + MIDDLE).clamp(0.0, last));
         let [x, z] = at.map(|v| (v as usize).min(SIDE - 2));
         let i = z * SIDE + x;
         let h = &self.heights;
@@ -207,33 +241,74 @@ impl Relief {
         }))
     }
 
-    /// La pente qui porte le corps : la plus douce des deux côtés. Au pied d'une paroi, au bord
-    /// d'un aplomb ou au fond d'un sillon, il tient.
-    fn support(&self, reach: f32) -> Grade {
-        Grade::of(self.sides([0.0; 2], reach).map(|[back, front]| {
-            if back * front <= 0.0 {
-                0.0
-            } else if back.abs() < front.abs() {
-                back
-            } else {
-                front
-            }
-        }))
+    /// Pente moyenne d'un carré de deux portées de côté, centré en `p`.
+    fn patch(&self, p: V2, reach: f32) -> V2 {
+        let mut sum = [0.0; 2];
+        for k in [-reach, 0.0, reach] {
+            sum[0] += self.height([p[0] + reach, p[1] + k]) - self.height([p[0] - reach, p[1] + k]);
+            sum[1] += self.height([p[0] + k, p[1] + reach]) - self.height([p[0] + k, p[1] - reach]);
+        }
+        sum.map(|v| v / (6.0 * reach))
     }
 
-    /// Plus haut que `p`, le terrain redevient-il praticable ? Vrai sous un rebord ou une crête,
-    /// faux au milieu d'un versant raide.
-    fn ledge(&self, p: V2, up: V2) -> bool {
-        let edge = 2.0 * self.spacing;
-        let mut far = f32::MAX;
-        for i in 0..2 {
-            if up[i].abs() > 1e-4 {
-                far = far.min((edge * up[i].signum() - p[i]) / up[i]);
+    /// Le replat le plus doux qui touche `p`. Au pied d'une paroi, au bord d'un aplomb, au fond d'un
+    /// sillon ou sur un rebord assez large, il est plat.
+    fn perch(&self, p: V2, reach: f32) -> V2 {
+        let mut best = self.patch(p, reach);
+        if dot(best, best) <= free() * free() {
+            return best;
+        }
+        for i in (0..9).filter(|&i| i != 4) {
+            let shift = [i % 3, i / 3].map(|n| (n as f32 - 1.0) * reach);
+            let near = self.patch(along(p, shift, 1.0), reach);
+            if dot(near, near) < dot(best, best) {
+                best = near;
             }
         }
-        let near = (far - 0.5 * self.spacing).max(self.spacing.min(far - 0.1 * self.spacing));
-        let climb = self.height(along(p, up, far)) - self.height(along(p, up, near));
-        near > 0.0 && climb < friction() * (far - near)
+        best
+    }
+
+    /// La pente qui porte un corps en `p` : celle du replat s'il est praticable ; sinon, la plus
+    /// raide du replat et du versant. Le passage de l'une à l'autre est continu.
+    fn support(&self, p: V2, reach: f32) -> Grade {
+        let perch = self.perch(p, reach);
+        let steeper = if dot(self.broad, self.broad) > dot(perch, perch) {
+            self.broad
+        } else {
+            perch
+        };
+        let share = unfit(perch[0].hypot(perch[1]));
+        Grade::of([0, 1].map(|i| perch[i] + (steeper[i] - perch[i]) * share))
+    }
+
+    /// Plus haut que `p`, retrouve-t-on un appui ? Vrai sous un rebord ou une crête, faux au milieu
+    /// d'un versant raide, même bosselé.
+    fn ledge(&self, p: V2, up: V2, reach: f32) -> bool {
+        let edge = MIDDLE * self.spacing - reach;
+        let far = [0, 1].into_iter().fold(f32::MAX, |far, i| {
+            if up[i].abs() > 1e-4 {
+                far.min((edge * up[i].signum() - p[i]) / up[i])
+            } else {
+                far
+            }
+        });
+        let limit = if dot(self.broad, self.broad) > friction() * friction() {
+            free()
+        } else {
+            friction()
+        };
+        dot(self.patch(along(p, up, far.max(0.0)), reach), up) < limit
+    }
+}
+
+/// La plus douce de deux pentes ; nulle si elles s'opposent.
+fn gentler(back: f32, front: f32) -> f32 {
+    if back * front <= 0.0 {
+        0.0
+    } else if back.abs() < front.abs() {
+        back
+    } else {
+        front
     }
 }
 
@@ -262,6 +337,10 @@ pub enum Medium {
     },
     /// Par l'eau ou par les ailes : la pente ne compte pas.
     Carried,
+    /// À la nage, `feet` étant la hauteur des pieds : le fond ne compte pas, la berge oui.
+    Afloat {
+        feet: f32,
+    },
 }
 
 /// Ce que le corps veut faire. Longueurs en mètres, `speed` horizontale en m/s.
@@ -325,11 +404,15 @@ impl Footing {
         let here = relief.center();
         let span = reach(step.leg);
         match step.medium {
-            Medium::Carried => {
+            Medium::Carried | Medium::Afloat { .. } => {
                 *self = Self {
                     firm: Some(here),
                     ..Self::default()
                 };
+                if let Medium::Afloat { feet } = step.medium {
+                    stride.by = leap(relief, step.by, span, feet, f32::MAX);
+                    stride.kept = share_kept(step.by, stride.by);
+                }
                 return stride;
             }
             Medium::Air { feet } => {
@@ -371,7 +454,7 @@ impl Footing {
     /// Pesanteur contre frottement. Rend le choc du bas de la glissade.
     fn slip(&mut self, relief: &Relief, span: f32, delta: f32) -> f32 {
         let here = relief.center();
-        let ground = relief.support(span);
+        let ground = relief.support([0.0; 2], span);
         self.steep = ground.tan > friction();
         self.firm = Some(match self.firm {
             Some(firm) if self.steep => firm.min(here),
@@ -406,12 +489,12 @@ fn share_kept(wanted: V2, done: V2) -> f32 {
 /// Retire ce qui monte trop raide, au départ comme à l'arrivée. La limite porte sur la composante
 /// qui monte la pente du TERRAIN, non sur la raideur du trajet : zigzaguer ne fait rien gagner.
 fn confine(relief: &Relief, by: V2, span: f32, slowed: bool) -> V2 {
-    let grades = [[0.0; 2], by].map(|p| relief.ahead(p, by, span));
-    let worst = if grades[1].tan > grades[0].tan {
-        grades[1]
-    } else {
-        grades[0]
-    };
+    let [here, there] =
+        [[0.0; 2], by].map(|p| [relief.ahead(p, by, span), relief.support(p, span)]);
+    let grades = [here[0], there[0], here[1], there[1]];
+    let worst = grades
+        .into_iter()
+        .fold(here[0], |a, b| if b.tan > a.tan { b } else { a });
     if worst.tan <= free() {
         return by;
     }
@@ -439,7 +522,10 @@ fn confine(relief: &Relief, by: V2, span: f32, slowed: bool) -> V2 {
 /// raide au-dessus de `ceiling`, sauf si un rebord suit.
 fn leap(relief: &Relief, by: V2, span: f32, feet: f32, ceiling: f32) -> V2 {
     let excess = |out: V2| {
-        let g = relief.ahead(out, by, span);
+        let front = relief.ahead(out, by, span);
+        let hold = relief.support(out, span);
+        // Un ressaut trop petit pour porter le corps compte comme le versant autour.
+        let g = if hold.tan > front.tan { hold } else { front };
         let climb = dot(out, g.up);
         if g.tan <= free() || climb <= 1e-6 {
             return None;
@@ -452,7 +538,7 @@ fn leap(relief: &Relief, by: V2, span: f32, feet: f32, ceiling: f32) -> V2 {
         } else {
             ground
         };
-        let allowed = if steep && ground > ceiling && !relief.ledge(out, g.up) {
+        let allowed = if steep && ground > ceiling && !relief.ledge(out, g.up, span) {
             0.0
         } else if top > feet {
             passable(g.tan) * dot(by, g.up).max(0.0)
