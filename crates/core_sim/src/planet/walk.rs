@@ -1,8 +1,8 @@
 //! Marche à travers le monde : qui rejoint qui, sous une pente donnée et par des nages courtes
 //! (règle 4, décision 116).
 
-use super::grid::{around, step_mm, CELLS, INNER};
-use super::map::{Water, WorldMap};
+use super::grid::{around, step_mm, CELLS, COLUMNS, INNER};
+use super::map::{Water, WorldMap, PROVINCE_CELLS, PROVINCE_COLUMNS};
 use super::trails::slope_pm;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -111,4 +111,94 @@ impl WorldMap {
                 .collect(),
         }
     }
+}
+
+impl WorldMap {
+    /// Pour chaque province : passe-t-on à pied chez la voisine de l'est, puis du sud ?
+    /// ([`super::Province::by_land`])
+    pub(super) fn land_borders(&self) -> [[bool; 2]; 32] {
+        let height = self.altitudes_mm();
+        let gentle = |cell| slope_pm(|n| height[n], cell) <= i64::from(HARD_CLIMB);
+        let firm: Vec<bool> = (0..CELLS)
+            .map(|cell| self.is_ground(cell) && INNER.contains(&cell) && gentle(cell))
+            .collect();
+        let dry: Vec<bool> = (0..CELLS)
+            .map(|cell| firm[cell] && self.waters()[cell] != Water::Sea)
+            .collect();
+        let home: [Option<usize>; 32] = std::array::from_fn(|index| self.largest_land(&dry, index));
+        std::array::from_fn(|index| {
+            let (column, row) = (index % PROVINCE_COLUMNS, index / PROVINCE_COLUMNS);
+            let east = row * PROVINCE_COLUMNS + (column + 1) % PROVINCE_COLUMNS;
+            [east, index + PROVINCE_COLUMNS].map(|other| {
+                let (Some(from), Some(&Some(to))) = (home[index], home.get(other)) else {
+                    return false;
+                };
+                // Un pied sur le sol, ou une nage en cours dans une eau quelconque.
+                let enter = |cell: usize, swim: usize, side: usize, n: usize| {
+                    let open = INNER.contains(&n) && (firm[n] || !self.is_ground(n));
+                    let inside = [index, other].contains(&province_of(n));
+                    let next = swim_after(swim, side, firm[cell], firm[n]);
+                    next.filter(|_| open && inside)
+                };
+                let mut seen = vec![false; CELLS * SWIMS];
+                self.spread(from, enter, &mut seen);
+                seen[to * SWIMS]
+            })
+        })
+    }
+
+    /// Une case du plus grand morceau de terre d'une province où l'on marche à pied sec.
+    fn largest_land(&self, dry: &[bool], index: usize) -> Option<usize> {
+        let enter = |_: usize, _: usize, _: usize, n: usize| {
+            (dry[n] && province_of(n) == index).then_some(0)
+        };
+        let mut seen = vec![false; CELLS * SWIMS];
+        let mut best = None;
+        for cell in (0..CELLS).filter(|&cell| province_of(cell) == index) {
+            if dry[cell] && !seen[cell * SWIMS] {
+                let size = self.spread(cell, enter, &mut seen);
+                if best.is_none_or(|(most, _)| size > most) {
+                    best = Some((size, cell));
+                }
+            }
+        }
+        best.map(|(_, cell)| cell)
+    }
+
+    /// Marque ce qu'on rejoint depuis `start` sous 30° (case et nage en cours), et en rend le
+    /// nombre. `enter` dit si l'on passe d'une case à sa voisine, et dans quelle nage.
+    fn spread(
+        &self,
+        start: usize,
+        enter: impl Fn(usize, usize, usize, usize) -> Option<usize>,
+        seen: &mut [bool],
+    ) -> usize {
+        let height = self.altitudes_mm();
+        let mut found = vec![start * SWIMS];
+        seen[start * SWIMS] = true;
+        let mut next = 0;
+        while let Some(&state) = found.get(next) {
+            next += 1;
+            let (cell, swim) = (state / SWIMS, state % SWIMS);
+            for (side, n) in around(cell).into_iter().enumerate() {
+                let Some(after) = enter(cell, swim, side, n) else {
+                    continue;
+                };
+                let rise = i64::from((height[n] - height[cell]).abs());
+                let steep = rise * 1000 > i64::from(step_mm(side)) * i64::from(HARD_CLIMB);
+                let on_foot = self.is_ground(cell) && self.is_ground(n);
+                let to = n * SWIMS + after;
+                if !seen[to] && !(on_foot && steep) {
+                    seen[to] = true;
+                    found.push(to);
+                }
+            }
+        }
+        found.len()
+    }
+}
+
+fn province_of(cell: usize) -> usize {
+    let (column, row) = (cell % COLUMNS, cell / COLUMNS);
+    row / PROVINCE_CELLS * PROVINCE_COLUMNS + column / PROVINCE_CELLS
 }

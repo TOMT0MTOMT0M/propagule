@@ -4,6 +4,7 @@
 //! en entiers : même graine, même planète, au bit près.
 
 mod biome;
+mod births;
 mod climate;
 mod flow;
 pub mod grid;
@@ -28,7 +29,7 @@ pub use walls::{Post, Shape, Wall, WallKind};
 pub use water::Fields;
 
 /// Monte à chaque changement de la carte.
-pub const PLANET_VERSION: u32 = 5;
+pub const PLANET_VERSION: u32 = 6;
 /// Largeur est-ouest, en millimètres : l'est rejoint l'ouest.
 pub const WIDTH_MM: i32 = 64_512_000;
 /// Profondeur nord-sud, en millimètres : bornée.

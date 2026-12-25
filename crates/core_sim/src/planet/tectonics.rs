@@ -19,6 +19,8 @@ use std::collections::BinaryHeap;
 /// Aucune plaque : une mer neuve.
 const NEW: u8 = u8::MAX;
 const HALF: i32 = COLUMNS as i32 / 2;
+/// Rangées de part et d'autre de l'équateur où s'ouvre le premier fossé : 15° de latitude.
+const TROPIC: i32 = 56;
 
 /// Ce que deux plaques se font à leur frontière.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -716,11 +718,17 @@ impl Build {
     fn open_rifts(&mut self, real: &mut [i32], rng: &mut Rng) -> Vec<Vec<usize>> {
         let mut rifts = Vec::new();
         let wanted = rng.range(1, 2) as usize;
-        for _ in 0..4_000 {
+        for time in 0..4_000 {
             if rifts.len() == wanted {
                 break;
             }
             let start = rng.below((CELLS - 220 * COLUMNS) as u32) as usize + 110 * COLUMNS;
+            // Le premier s'ouvre sous les tropiques, si un continent calme y est : `births.rs` y
+            // cherche un grand lac chaud.
+            let far = place(start).1 - ROWS as i32 / 2;
+            if rifts.is_empty() && time < 3_000 && far.abs() > TROPIC {
+                continue;
+            }
             let quiet = |at: usize| {
                 self.now.core[at] > 110 && self.now.crush[at] < -100 && self.force[at] == 0
             };

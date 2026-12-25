@@ -1,10 +1,8 @@
-//! Correspondance entre le globe et le monde, et choix des dix lieux de naissance.
+//! Correspondance entre le globe et le monde.
 
-use super::climate::Weather;
-use super::grid::{distance_to, CELLS, CELL_MM, COLUMNS, ROWS};
-use super::relief::Continents;
+use super::grid::{CELL_MM, COLUMNS, ROWS};
 use super::{DEPTH_MM, WIDTH_MM};
-use crate::{Rng, Vec2};
+use crate::Vec2;
 
 /// Point du globe, en millionièmes de degré : longitude vers l'est, latitude vers le nord.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,91 +62,10 @@ pub fn row_latitude(row: usize) -> i32 {
     9_000 - (2 * row as i32 + 1) * 9_000 / ROWS as i32
 }
 
-/// Ce qu'un lieu demande : température (dixièmes de °C), eau (millièmes), distance à la côte (cases)
-/// et, pour deux d'entre eux, un volcan à moins de tant de cases.
-struct Wish {
-    rank: usize,
-    warmth: (i32, i32),
-    water: (i32, i32),
-    coast: (i32, i32),
-    volcano: Option<i32>,
-}
-
-const fn wish(rank: usize, warmth: (i32, i32), water: (i32, i32), coast: (i32, i32)) -> Wish {
-    Wish {
-        rank,
-        warmth,
-        water,
-        coast,
-        volcano: None,
-    }
-}
-
-/// Un lieu par ligne, du plus difficile à placer au plus facile. `rank` : son rang dans
-/// [`crate::sites::SITE_KEYS`].
-const WISHES: [Wish; 10] = [
-    Wish {
-        volcano: Some(12),
-        ..wish(3, (-20, 60), (300, 1_000), (3, 7))
-    },
-    Wish {
-        volcano: Some(20),
-        ..wish(8, (200, 270), (480, 1_000), (22, 200))
-    },
-    wish(4, (-250, -115), (0, 450), (4, 14)),
-    wish(7, (120, 180), (120, 290), (3, 6)),
-    wish(6, (220, 300), (0, 190), (3, 6)),
-    wish(5, (220, 285), (560, 1_000), (3, 6)),
-    wish(2, (140, 200), (240, 420), (22, 90)),
-    wish(1, (-40, 5), (300, 1_000), (7, 50)),
-    wish(0, (150, 210), (540, 760), (3, 7)),
-    wish(9, (50, 90), (280, 700), (40, 400)),
-];
-/// Écart entre deux lieux, en cases : 3 km.
-const APART: i32 = 63;
-
-/// Les cases des dix lieux, dans l'ordre de [`crate::sites::SITE_KEYS`] : pour chacun, celle qui s'écarte le moins
-/// de ce qu'il demande, sur une grande terre et loin des autres.
-pub fn choose_births(world: &Continents, weather: &Weather, rng: &mut Rng) -> [usize; 10] {
-    let fire = distance_to(|cell| world.volcanoes.iter().any(|v| v.0 == cell));
-    let mut births = [usize::MAX; 10];
-    for (step, wish) in WISHES.iter().enumerate() {
-        let mut best = (i32::MAX, 0);
-        for cell in (40 * COLUMNS..CELLS - 40 * COLUMNS).step_by(3) {
-            if !world.main[cell] || world.reach[cell] < 3 * CELL_MM {
-                continue;
-            }
-            let near = WISHES[..step].iter().map(|other| {
-                let other = births[other.rank];
-                let dx = super::grid::column_gap(cell % COLUMNS, other % COLUMNS);
-                let dy = (cell / COLUMNS) as i32 - (other / COLUMNS) as i32;
-                (dx * dx + dy * dy).isqrt()
-            });
-            let near = near.min().unwrap_or(1_000);
-            if near < APART {
-                continue;
-            }
-            let out = |(low, high): (i32, i32), value: i32| (low - value).max(value - high).max(0);
-            let mut fault = out(wish.warmth, weather.temperature[cell]) * 2
-                + out(wish.water, weather.water[cell])
-                + out(wish.coast, world.reach[cell] / CELL_MM) * 30
-                + (world.real[cell] - 700).max(0) / 4;
-            if let Some(most) = wish.volcano {
-                fault += (fire[cell] / 100 - most).max(0) * 8 + (6 - fire[cell] / 100).max(0) * 40;
-            }
-            // L'Anneau Muet se tient à l'écart ; les autres se répartissent.
-            let lonely = if wish.rank == 9 { 260 } else { 120 };
-            fault += (lonely - near).max(0) / 2 + rng.below(12) as i32;
-            best = best.min((fault, cell));
-        }
-        births[wish.rank] = best.1;
-    }
-    births
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::planet::grid::CELLS;
 
     #[test]
     fn globe_and_world_convert_both_ways() {

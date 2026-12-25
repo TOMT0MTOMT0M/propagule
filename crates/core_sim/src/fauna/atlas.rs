@@ -15,6 +15,7 @@ impl From<&planet::Province> for Province {
             water,
             light,
             altitude,
+            by_land: _,
         } = *from;
         Self {
             land,
@@ -61,6 +62,7 @@ mod tests {
                 water: 3,
                 light: 4,
                 altitude: 5,
+                by_land: [true, false],
             };
             let expected = Province {
                 land: 1,

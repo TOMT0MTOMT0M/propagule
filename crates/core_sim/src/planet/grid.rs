@@ -62,6 +62,13 @@ pub fn column_gap(from: usize, to: usize) -> i32 {
     (to as i32 - from as i32 + half).rem_euclid(COLUMNS as i32) - half
 }
 
+/// Distance entre deux cases, en cases, par le plus court.
+pub fn gap(from: usize, to: usize) -> i32 {
+    let dx = column_gap(from % COLUMNS, to % COLUMNS);
+    let dy = (to / COLUMNS) as i32 - (from / COLUMNS) as i32;
+    (dx * dx + dy * dy).isqrt()
+}
+
 /// Cases à `radius` au plus d'un centre, dans l'ordre des indices de rangée, avec leur
 /// distance au carré. Les rangées du bord sont exclues.
 pub fn disc(center: usize, radius: i32) -> impl Iterator<Item = (usize, i32)> {

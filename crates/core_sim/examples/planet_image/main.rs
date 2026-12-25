@@ -2,7 +2,8 @@
 //! `cargo run --release -p core_sim --example planet_image -- <graine> <dossier>`.
 //!
 //! Écrit `a_biomes.ppm`, `b_altitudes.ppm`, `c_pentes.ppm`, `d_pilote.ppm`, `lieux.csv` (place des
-//! lieux dans a et d, en pixels) et `releve.txt`.
+//! lieux dans a et d, en pixels, et son climat), `l0.ppm` à `l9.ppm` (2 km autour de chaque lieu) et
+//! `releve.txt`.
 
 mod paint;
 mod report;
@@ -48,8 +49,16 @@ fn main() -> std::io::Result<()> {
     paint::slopes(&map, &planet).save(&folder.join("c_pentes.ppm"))?;
     paint::biomes(&map, &pilot).save(&folder.join("d_pilote.ppm"))?;
 
-    let mut table = String::from("lieu,ax,ay,dx,dy\n");
-    for (key, at) in places {
+    let mut table = String::from("lieu,ax,ay,dx,dy,temperature,eau,biome,altitude\n");
+    for (rank, (key, at)) in places.into_iter().enumerate() {
+        let close = View {
+            left: at.x - 1_024_000,
+            top: at.y - 1_024_000,
+            pixel: 4_000,
+            wide: 512,
+            tall: 512,
+        };
+        paint::biomes(&map, &close).save(&folder.join(format!("l{rank}.ppm")))?;
         let on = |view: &View, at: Vec2| {
             (
                 (at.x - view.left) / view.pixel,
@@ -57,7 +66,15 @@ fn main() -> std::io::Result<()> {
             )
         };
         let ((ax, ay), (dx, dy)) = (on(&planet, at), on(&pilot, at));
-        let _ = writeln!(table, "{key},{ax},{ay},{dx},{dy}");
+        let climate = map.climate_at(at);
+        let _ = writeln!(
+            table,
+            "{key},{ax},{ay},{dx},{dy},{},{},{:?},{}",
+            climate.temperature,
+            climate.water,
+            climate.biome,
+            map.altitude_mm(at) / 1_000
+        );
     }
     std::fs::write(folder.join("lieux.csv"), table)?;
     let text = report::write(&map, seconds);

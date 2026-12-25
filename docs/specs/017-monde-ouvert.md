@@ -135,22 +135,26 @@ pub fn globe_from_world(at: Vec2) -> LonLat;
 pub enum Water { Land, Sea, Lake, River }
 
 pub struct Climate { pub temperature: i32, pub water: i32, pub light: i32, pub altitude: i32, pub biome: Biome }
-pub struct Province { pub land: i32, pub biome: Biome, pub temperature: i32, pub water: i32, pub light: i32, pub altitude: i32 }
+pub struct Province { pub land: i32, pub biome: Biome, pub temperature: i32, pub water: i32, pub light: i32, pub altitude: i32, pub by_land: [bool; 2] }
 ```
 
 - `Vec2` est celui de `core_sim`, en millimètres : `x` croît vers l'est et peut dépasser un tour (ramené par `rem_euclid`), `y` croît vers le sud, de 0 au bord nord à `DEPTH_MM` ; au-delà, la valeur du bord.
 - `altitude_mm` est lissée entre les cases de 48 m, sans cassure de pente, et identique des deux côtés de la couture est-ouest. Le détail fin s'ajoute par-dessus dans `height.rs`.
 - Températures, eau, lumière et part de terre : entiers de 0 à 100, aux échelles d'`eco_sim::Site` (°C = 0,8 × valeur − 20).
 - `altitude` : 0 au niveau de la mer et dessous, 100 à 700 m et au-dessus ; moyenne des terres pour une province.
-- Provinces : 8 × 4, de 8 064 m de côté, rangées d'ouest en est puis du nord au sud ; biome dominant et moyennes prises sur les terres. Une province sans terre a `land` à 0.
+- Provinces : 8 × 4, de 8 064 m de côté, rangées d'ouest en est puis du nord au sud ; biome dominant et moyennes prises sur les terres. Une province sans terre a `land` à 0. `by_land` (est, sud) : vrai si l'on passe à pied d'une province à sa voisine, 30° au plus, nages de 200 m au plus, sans sortir des deux provinces, entre leurs plus grands morceaux de terre. L'est de la dernière colonne est la première ; au sud de la dernière rangée, ou sans terre : faux.
 - Projection équirectangulaire et linéaire : longitude = x × 360 / 64 512 − 180, latitude = 90 − y × 180 / 32 256 (x et y en mètres).
 - Hasard : `core_sim::rng`, graine dérivée propre au domaine. Un test fige l'empreinte de la carte pour une graine.
 
-### Relevé de la planète générée (dix graines, `PLANET_VERSION` 5)
+### Relevé de la planète générée (dix graines, `PLANET_VERSION` 6)
 
-577 à 674 km² de terres, sommets de 470 à 715 m, 72,9 à 87,4 % des terres sous 20° et 2,9 % au plus au-delà de 35° entre cases de 48 m. Biomes : de 3,2 à 20,6 % des terres chacun, terre volcanique 1,1 % au moins. Les deux planètes les plus proches diffèrent sur 23,9 % des cases. Les dix lieux sont reliés à pied sur les dix graines. Cinq graines sur dix sont retirées une fois au moins, cinq tirages au plus.
+Sommets de 460 à 619 m ; 78,2 à 89,2 % des terres sous 20° et 2,2 % au plus au-delà de 35° entre cases de 48 m. Chaque biome tient de 3 à 25 % des terres, 1 % au moins pour le volcan : une planète qui ne le fait pas est refusée. Les deux planètes les plus proches diffèrent sur 27,5 % des cases.
 
-**Pas tenu ou pas relevé** : règle 8 (traversée d'un biome en 2 à 6 km), sans test ; règle 9 (biomes mêlés sur 150 à 400 m), les bords sont nets ; règle 12 (eau douce à 400 m), à relever sur les nouvelles cartes ; règle 14 sur le sol fini, le détail fin fait remonter le lit des rivières ; règle 15, placement des lieux encore simple.
+Les dix lieux tiennent leur règle sur les dix graines (un test par lieu, sur la carte finie), à 4,9 km au moins les uns des autres, sur 3 à 7 terres séparées par la mer, tous reliés à pied. Pour rester sous 20°, le détour est de 23 % au plus, sauf sur la graine 10, où une liaison double.
+
+Tirages : un à six sur les graines 1 à 10, deux à quinze sur les graines 11 à 20. Au-delà de seize, les lieux sont posés sans leurs exigences (2 % des graines environ, estimation) : **à corriger**.
+
+**Pas tenu ou pas relevé** : règle 8 (traversée d'un biome en 2 à 6 km), sans test ; règle 9 (biomes mêlés sur 150 à 400 m), les bords sont nets ; règle 12 (eau douce à 400 m), à relever sur les nouvelles cartes ; règle 14 sur le sol fini, le détail fin fait remonter le lit des rivières.
 
 ## Ordre de remplissage
 
