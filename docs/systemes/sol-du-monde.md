@@ -9,7 +9,7 @@ Le « ruban » : un sol nu et continu sur lequel on court sans arrêt ([spec 020
 - Le relief large est la carte du monde de la [spec 017](../specs/017-monde-ouvert.md) (`WorldMap`, 1,6 s, calculée sur un des fils). `DraftRelief` ne sert plus qu'aux tests du détail.
 - **Son** : `open_world._listen` demande la place deux fois par seconde (`WorldGround.heard`), suit le corps à chaque image et sonne chaque patte selon le sol ([monde-ouvert.md](../son/monde-ouvert.md)).
 - La mer (`open_sea`) est un simple plan au niveau 0 qui suit le joueur ; le corps y patauge et y nage comme sur la rive. Ni lacs ni rivières.
-- On naît à La Mare de Fonte, là où la carte de la graine la place, sur la terre ferme et presque plate la plus proche (`home_mm`). Sauvegarde version 3 : une place d'une carte plus ancienne est oubliée.
+- On naît à La Mare de Fonte, là où la carte de la graine la place, sur la terre ferme et presque plate la plus proche (`home_mm`). Sauvegarde version 3, écrite toutes les 45 s et à la sortie : une place d'une carte plus ancienne est oubliée.
 - `WorldGround` (`crates/godot_bridge/src/world_ground.rs`) sert les morceaux à Godot : une file à rangs, quatre fils au plus, arrêtés et attendus quand l'objet est libéré. Le contrat est dans la spec 020.
 
 - `godot/world/` l'affiche : `open_ground` (anneaux fin et moyen, trois finesses de maillage, collision en dalles de 48 m), `open_land` (le décor de la rive sans eau ni herbe), `rebase` (origine décalée de 1 536 m), `ribbon_pilot` et `ribbon_walk` (preuves).

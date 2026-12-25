@@ -206,13 +206,14 @@ func travel(at: Vector2, heading: float) -> void:
 
 
 func _exit_tree() -> void:
+	# D'abord : la suite libère le corps, dont la sauvegarde lit la place.
+	_write()
 	_den.free()
 	if not _sea.is_inside_tree():
 		_sea.free()
 	if not player.is_inside_tree():
 		player.free()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_write()
 
 
 func _process(delta: float) -> void:
@@ -379,10 +380,6 @@ func _write() -> void:
 	if not is_open or _pilot != null:
 		return
 	var at := place_mm()
-	var file := FileAccess.open(SAVE, FileAccess.WRITE)
-	if file == null:
-		push_error("OPEN WORLD: cannot write " + SAVE)
-		return
 	var kept := {
 		"version": SAVE_VERSION,
 		"seed": _seed,
@@ -390,4 +387,9 @@ func _write() -> void:
 		"y_mm": at.y,
 		"heading": player.motor.heading,
 	}
+	# Ouvrir vide le fichier : seulement une fois tout lu.
+	var file := FileAccess.open(SAVE, FileAccess.WRITE)
+	if file == null:
+		push_error("OPEN WORLD: cannot write " + SAVE)
+		return
 	file.store_string(JSON.stringify(kept))
