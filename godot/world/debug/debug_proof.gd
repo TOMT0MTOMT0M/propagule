@@ -116,12 +116,15 @@ func _keys() -> void:
 	await _until(func() -> bool: return map._ready_map)
 	map.focus(12.0)
 	await _wait(0.5)
-	# À terre : dans l'eau, aucun coup ne porterait et l'essai suivant ne prouverait rien.
-	var goal: Vector2 = map._me()
-	for k in 64:
-		goal = map._me() + Vector2.from_angle(k * 0.6) * (2000.0 + 60.0 * k)
-		if not map.biome_at(goal).contains("mer"):
+	# À terre, et sur la carte affichée : dans l'eau, aucun coup ne porterait.
+	var goal := Vector2.INF
+	for k in 400:
+		var at: Vector2 = map._me() + Vector2.from_angle(k * 0.6) * (300.0 + 6.0 * k)
+		var seen := Rect2(Vector2.ZERO, map._view.size).grow(-10.0).has_point(map._on_screen(at))
+		if seen and not map.biome_at(at).contains("("):
+			goal = at
 			break
+	_check("dry land in view", goal != Vector2.INF)
 	var spot: Vector2 = map._view.get_global_rect().position + map._on_screen(goal)
 	await _click(spot)
 	await _wait(0.5)
@@ -136,6 +139,7 @@ func _keys() -> void:
 	await _press(KEY_ESCAPE)
 	_check("Escape closes", not _menu.is_menu_open())
 	await _needs(world)
+	await _group(world)
 	await _hours(world)
 	var before: Creature = world.player
 	await _press(KEY_F6)
@@ -183,6 +187,33 @@ func _needs(world: Node3D) -> void:
 	await _click(full.get_global_rect().get_center())
 	_check("healed", not world._life.now["wounded"])
 	_menu.close_menu()
+
+
+## Un groupe demandé se voit : posé, dessiné, à peu près devant.
+func _group(world: Node3D) -> void:
+	var asked: int = _menu.tools._kind_list.get_selected_id()
+	_menu.tools.summon()
+	var seen := 0
+	for k in 25:
+		await _wait(1.0)
+		var told := []
+		seen = 0
+		for id: int in world._herds._beasts:
+			var beast: RefCounted = world._herds._beasts[id]
+			if not beast.placed or int(beast.told.get("species", -1)) != asked:
+				continue
+			var at: Vector3 = beast.body.global_position
+			var gap: float = Vector2(at.x, at.z).distance_to(world.player.motor.position)
+			told.append(
+				"%d %.0f m %s" % [id, gap, "drawn" if beast.body.is_visible_in_tree() else "hidden"]
+			)
+			seen += int(gap < 40.0 and beast.body.is_visible_in_tree())
+		if k % 4 == 0:
+			print("DEBUG KEYS: group %s" % ", ".join(told))
+		if seen > 0 and k > 6:
+			break
+	_check("a summoned group is there", seen > 0)
+	await _shot("36-groupe")
 
 
 func _hours(world: Node3D) -> void:
