@@ -1,6 +1,6 @@
-# La chair : masses, épaisseurs et section du tronc
+# La chair : masses, peau en marche, pieds et têtes
 
-État au 25/12/2026 : lot C1 de la spec [023](../specs/023-corps-credibles-et-catalogue.md). Jugé au banc, en profil noir et en gris (hors Godot) ; **ni jugé en jeu, ni avec la peau**. Entrée : [creatures.md](creatures.md).
+État au 25/12/2026 : lots C1 à C3 de la spec [023](../specs/023-corps-credibles-et-catalogue.md). Jugé au banc, en profil noir et en gris (hors Godot) ; **ni jugé en jeu, ni avec la peau**. Entrée : [creatures.md](creatures.md).
 
 ## Ce que ça fait
 
@@ -11,7 +11,11 @@ La recette donne des os et des rayons. Ce module en tire un corps d'animal plut�
 | `masses.rs` | section du tronc (`Zones`), repères et masses d'un membre d'appui (`Limb`) |
 | `anatomy.rs` | rôle de chaque os, forme de base, queue, tête, doigts ; appelle `masses.rs` |
 | `field.rs` | le champ : formes, sections, muscles, raccords |
-| `mammals.rs` | deux corps de banc, `runner` et `heavy` ; ils n'entrent pas dans le jeu |
+| `feet.rs` | les quatre pieds (`Kind`) |
+| `heads.rs` | les cinq têtes (`HeadKind`), en parts de la longueur de la tête |
+| `horn.rs` | griffes, ongles, sabots et dents : des coques cousues après la peau |
+| `skin.rs` | quel os entraîne quelle peau |
+| `mammals.rs` | quatre corps de banc, `runner`, `heavy`, `stalker`, `digger`, et un buste ; ils n'entrent pas dans le jeu |
 
 ## Les règles
 
@@ -27,9 +31,35 @@ La recette donne des os et des rayons. Ce module en tire un corps d'animal plut�
 
 Une forme ne suit qu'un os. Le poitrail suit la colonne ; l'omoplate, le bassin et le fessier suivent l'os soudé ; le triceps, la cuisse, le pli du flanc et les ischio-jambiers suivent l'os du haut ; le tendon suit la jambe, la pointe du talon le canon. Essayé et rejeté : le pli du flanc porté par le bassin. Quand le genou monte, la peau fait une pointe.
 
+## La peau en marche
+
+- **Glissement.** Une cuisse ou un bras pris dans le flanc passe du tronc au membre sur toute sa largeur, du haut de l'articulation au milieu de l'os. Avant, l'os dominant changeait d'un coup et découpait un disque sur le flanc.
+- **Chaque patte a sa chair.** `Shape::leg` numérote les membres. Chacun se raccorde au tronc pour son compte ; entre deux membres, un vide de deux pas de grille là où ils se toucheraient (`Field::apart`). Il n'entame jamais le tronc, et deux jumelles ne se séparent qu'au-dessous de leurs hanches : la croupe reste d'une pièce. Sous le genou, un sommet ne suit qu'une patte. Avant, deux pieds voisins au repos se soudaient et la marche tirait une lanière.
+- **Jamais une patte tranchée.** Quand les os de deux pattes se traversent au repos, le vide en couperait une : cette paire garde l'ancien raccord (`Field::crossings`), donc sa lanière. Si le maillage sort quand même en morceaux, tout le corps garde l'ancien raccord. Il reste ainsi un pont sur 12 des 72 corps tirés du test (27 avaient des poids partagés avant). Le remède est dans le tirage (`fauna.rs`) : écarter les pattes. `tests/legs.rs` garde ces chiffres.
+- **Une colonne ne s'accroupit pas** (`columnar`, dans `rig/trunk.rs`). Tous les autres corps marchent à 0,85 de leur hauteur de hanche.
+
+## Les pieds
+
+`Foot` et le poids choisissent ; la pose au sol n'a pas changé.
+
+| Pied | Quand | Ce qu'on voit |
+|---|---|---|
+| Plante | `Plantigrade` | talon posé, cinq doigts |
+| Doigts | `Digitigrade` | paume et coussinets, métapode redressé |
+| Sabot | `Unguligrade` | boulet, paturon, sabot fendu ; unique si `Claws.count` vaut 1 ; ergots à partir de 3 |
+| Colonne | au-delà de 400 kg environ, sauf sabot | fût évasé, ongles plats, présents même sans le gène |
+
+Sans le gène `Claws`, pas de griffes. Le gène est porté par chaque segment : l'avant peut différer de l'arrière. La corne est faite de coques fermées, base enfouie, poids entier sur l'os porteur : la grille est trop grosse pour une griffe. **Le maillage a donc plusieurs morceaux** ; `CreatureMesh.horn` dit lesquels de ses sommets sont de la corne.
+
+## Les têtes
+
+Le régime choisit (`Recipe::diet`) : brouteur ou omnivore. Sans régime, la tête d'avant. Les formes carnivore, rongeur et insectivore existent mais aucun régime ne les demande : seul le banc les montre (`build_with_head`). Une tête n'est posée que sur un os effilé, à peu près couché et sans enfant : pédoncule, étoile, mât et bouclier ne changent pas. `tests/heads.rs` le garde sur les quatre corps du joueur et 800 corps de la faune : **aucun corps du jeu n'a donc encore ces têtes.** `Head::crown` donne la place des oreilles et des cornes (lot C4).
+
+La forme de la tête dépend du régime et de la place de l'œil. `Grown` suppose que changer le régime ne refait pas le corps : vrai tant qu'aucun corps de l'éditeur n'a de museau, à revoir ce jour-là.
+
 ## Voir et mesurer
 
-`cargo run --release -p creature_mesh --example flesh_bench -- <dossier> [runner heavy fan_wing slab stilts beads]` écrit chaque corps en OBJ, au repos et en six instants d'un pas tranquille (Froude 0,12), et ses os en JSON.
+`cargo run --release -p creature_mesh --example flesh_bench -- <dossier> [runner heavy stalker digger fan_wing slab stilts beads]` écrit chaque corps en OBJ, au repos et en six instants d'un pas tranquille (Froude 0,12), et ses os en JSON. `<dossier> tetes` écrit les cinq têtes ; `<dossier> galop <monde>...` les bipèdes de ces mondes à leur pointe.
 
 Écarts aux références, en parts de la hauteur au garrot (au repos) :
 
@@ -60,11 +90,15 @@ Le coureur pèse 50 kg pour 0,82 m au garrot, le lourd 1 057 kg pour 1,27 m. Ces
 
 ## Limites
 
-- Les pieds sont encore les mêmes pour tous (lot C2), les têtes aussi (lot C3). Un sabot n'est pas possible : la pose veut un dernier os presque à plat.
+- Têtes : la nuque est ronde et domine encore un peu le crâne ; l'insectivore n'a pas de fente de bouche, son museau est trop fin pour la grille ; les yeux du brouteur sont petits.
+- Le bord haut des ongles du lourd est dentelé.
+- Le coureur s'accroupit de 12 à 15 % en marche et garde un pli en haut de la cuisse. Le corriger demande de changer ensemble `godot/locomotion/rig.gd` et `rig/gait.rs`.
+- Deux pieds qui se recouvrent au repos ont une face plate l'un contre l'autre.
 - L'os du bassin et celui de l'omoplate partent du centre de la colonne : c'est la chair, pas l'os, qui monte jusqu'au garrot et recule jusqu'à la fesse.
-- En marche, un corps court sur pattes s'affaisse (`relieve`, dans `rig/trunk.rs`) : le lourd avance plus accroupi que son modèle.
 - Les corps de la faune gardent leurs os d'avant : perles, coudes vers l'avant, moignon de hanche.
 
 ## Références
 
 Proportions lues sur image, rien n'est copié. Coureur : [gazelle de montagne](https://commons.wikimedia.org/wiki/File:Mountain_gazelle_(gazella_gazella).jpg). Lourd : [squelette de rhinocéros, 1804](https://commons.wikimedia.org/wiki/File:Annales_du_Mus%C3%A9um_d%27histoire_naturelle_(1804)_(18223140289).jpg).
+
+Pieds : [sabot fendu](https://en.wikipedia.org/wiki/Cloven_hoof), [patte](https://en.wikipedia.org/wiki/Paw), [plantigrade](https://en.wikipedia.org/wiki/Plantigrade). Têtes : [marmotte](https://en.wikipedia.org/wiki/Groundhog), [musaraigne](https://en.wikipedia.org/wiki/Shrew), [ours brun](https://en.wikipedia.org/wiki/Brown_bear), biches et loups de profil sur Wikimedia Commons ; chiffres dans [anatomie-mammiferes.md](../references/anatomie-mammiferes.md), § 5.

@@ -6,7 +6,10 @@
 //! change donc le corps progressivement. Le format 1 de la recette n'a pas de gène de muscle ou
 //! de crête ; s'il en gagne, c'est [`Build`] qu'il faudra remplir avec.
 
+use crate::feet::{Kind, Paw};
 use crate::field::{smoothstep, Blend, Muscle, Section, Shape};
+use crate::heads::{Face, Head};
+use crate::horn::{Claw, Horn};
 use crate::masses::{Limb, Zones};
 use crate::skeleton::{Bone, Skeleton};
 use creature_core::{SegmentKind, Side};
@@ -61,13 +64,14 @@ struct Anatomy<'a> {
     /// Membres d'appui montés sur un bassin ou une omoplate, par os de la cuisse ou du bras.
     limbs: Vec<Option<Limb>>,
     build: Build,
+    face: Option<Face>,
 }
 
 /// Formes de tous les os, puis détails. Les détails plus fins que `finest` sont omis : la grille
 /// ne saurait pas les rendre.
 pub fn pieces(skeleton: &Skeleton, finest: f32) -> Vec<Piece> {
     let bones = &skeleton.bones;
-    let mut anatomy = Anatomy::of(bones);
+    let mut anatomy = Anatomy::of(skeleton);
     anatomy.find_limbs();
     let shapes: Vec<Shape> = (0..bones.len()).map(|i| anatomy.bone_shape(i)).collect();
     // La copie reflétée d'un os le suit immédiatement dans le squelette.
@@ -110,12 +114,63 @@ pub fn pieces(skeleton: &Skeleton, finest: f32) -> Vec<Piece> {
             None => details.extend(own.into_iter().map(|a| (a, None))),
         }
         if anatomy.roles[i] == Role::Head {
-            details.extend(anatomy.head_details(&shapes[i]));
+            match anatomy.head(i) {
+                Some(head) => details.extend(head.pieces()),
+                None => details.extend(anatomy.head_details(&shapes[i])),
+            }
         }
     }
     details.retain(|(shape, _)| shape.radius_a.max(shape.radius_b) >= finest);
     pieces.extend(details);
+    let legs = legs(bones);
+    for (shape, other) in &mut pieces {
+        for shape in std::iter::once(shape).chain(other) {
+            shape.leg = legs[shape.bone];
+        }
+    }
     pieces
+}
+
+/// À quel membre appartient la chair de chaque os, à partir de 1 ; 0 pour le tronc et ce qui y est
+/// soudé.
+fn legs(bones: &[Bone]) -> Vec<u8> {
+    let mut legs: Vec<u8> = Vec::with_capacity(bones.len());
+    let mut count = 0u8;
+    for bone in bones {
+        let above = bone.parent.map_or(0, |p| legs[p]);
+        let free = bone.kind == SegmentKind::Limb && !bone.fused;
+        legs.push(if above > 0 || !free {
+            above
+        } else {
+            // Impaire à gauche, la suivante pour sa copie : les jumelles se reconnaissent.
+            if bone.side == Side::Original {
+                count = count.saturating_add(2);
+            }
+            count - u8::from(bone.side == Side::Original)
+        });
+    }
+    legs
+}
+
+/// Griffes, ongles et sabots, à coudre sur la peau.
+pub fn horns(skeleton: &Skeleton) -> Vec<Horn> {
+    let mut anatomy = Anatomy::of(skeleton);
+    anatomy.find_limbs();
+    let all = 0..skeleton.bones.len();
+    all.flat_map(
+        |i| match (anatomy.paw(i, &anatomy.bare(i)), anatomy.head(i)) {
+            (Some(paw), _) => paw.build().horns,
+            (_, Some(head)) => head.teeth(),
+            _ => anatomy.hand(i, &anatomy.bone_shape(i)).1,
+        },
+    )
+    .collect()
+}
+
+/// La tête de ce corps, si la recette ou le banc en demande une et que l'os s'y prête.
+pub(crate) fn head(skeleton: &Skeleton) -> Option<Head> {
+    let anatomy = Anatomy::of(skeleton);
+    (0..skeleton.bones.len()).find_map(|i| anatomy.head(i))
 }
 
 fn axis_of(bone: &Bone) -> Vec3 {
@@ -138,7 +193,8 @@ fn is_stubby(head: &Shape) -> bool {
 }
 
 impl<'a> Anatomy<'a> {
-    fn of(bones: &'a [Bone]) -> Self {
+    fn of(skeleton: &'a Skeleton) -> Self {
+        let bones = &skeleton.bones[..];
         let mut children = vec![Vec::new(); bones.len()];
         for (i, bone) in bones.iter().enumerate() {
             if let Some(p) = bone.parent {
@@ -245,6 +301,7 @@ impl<'a> Anatomy<'a> {
             zones: Zones::default(),
             limbs: vec![None; bones.len()],
             build,
+            face: skeleton.head,
         }
     }
 
@@ -444,13 +501,25 @@ impl<'a> Anatomy<'a> {
         let mut shape = Shape::cone(i, bone.head, bone.tail, radii, up, 0.01);
         let stiff = self.curve(i, &mut shape);
         shape.blend = self.blend(i, stiff);
+        if let Some(head) = self.head(i) {
+            return head.skull(shape.blend);
+        }
         match self.roles[i] {
             Role::Spine | Role::Tail | Role::Head => self.dress_axis(i, &mut shape),
             role => {
                 self.dress_limb(role, &mut shape);
+                if let Some(paw) = self.paw(i, &shape) {
+                    let blend = shape.blend;
+                    shape = paw.build().own;
+                    if paw.kind != Kind::Hoof {
+                        shape.blend.base = shape.blend.base.max(blend.base);
+                    }
+                    return shape;
+                }
                 if let Some(limb) = self.limb_of(i) {
                     limb.dress(i, &mut shape, &self.build);
                 }
+                self.stop_at_fetlock(i, &mut shape);
             }
         }
         shape
@@ -646,6 +715,7 @@ impl<'a> Anatomy<'a> {
                     muscle(0.0, 0.16, 0.0, 0.04, 0.0),
                 ];
             }
+            // Trop court pour porter des doigts : un moignon plat.
             Role::Foot => {
                 let flat = Section {
                     width: 1.25,
@@ -697,11 +767,76 @@ impl<'a> Anatomy<'a> {
         }
     }
 
+    /// La tête de mammifère que porte cet os. Ce qui pousse sur l'avant (pédoncules, rayons, cornes d'un
+    /// bouclier) dit que ce n'en est pas une.
+    fn head(&self, i: usize) -> Option<Head> {
+        let bare = self.roles[i] == Role::Head && self.children[i].is_empty();
+        Head::of(self.face.filter(|_| bare)?, i, &self.bones[i])
+    }
+
+    /// L'os de la recette, sans chair.
+    fn bare(&self, i: usize) -> Shape {
+        let bone = &self.bones[i];
+        let radii = (bone.radius_head, bone.radius_tail);
+        Shape::cone(i, bone.head, bone.tail, radii, Vec3::Y, 0.0)
+    }
+
+    /// Le pied que porte cet os, s'il se pose au sol et n'est pas une boule.
+    fn paw(&self, i: usize, shape: &Shape) -> Option<Paw> {
+        if self.roles[i] != Role::Foot || is_ball(shape) {
+            return None;
+        }
+        let bone = &self.bones[i];
+        let above = bone.parent?;
+        let way = bone.head - self.bones[above].head;
+        Some(Paw {
+            kind: Kind::of(bone.foot, self.build.heavy),
+            claws: bone.claws,
+            bone: i,
+            above,
+            joint: bone.head,
+            tip: bone.tail,
+            radii: (bone.radius_head, bone.radius_tail),
+            down: way.try_normalize().unwrap_or(Vec3::NEG_Y),
+            drop: way.length(),
+            outward: match bone.side {
+                Side::Original => 1.0,
+                Side::Mirror => -1.0,
+            },
+            aft: self.limb_of(i).map_or(0.0, |limb| limb.aft),
+        })
+    }
+
+    /// Le canon s'arrête au boulet : au-dessous, le paturon repart vers l'avant.
+    fn stop_at_fetlock(&self, i: usize, shape: &mut Shape) {
+        let foot = |c: &usize| self.paw(*c, &self.bare(*c));
+        let Some(end) = self.children[i]
+            .iter()
+            .find_map(foot)
+            .and_then(|p| p.fetlock())
+        else {
+            return;
+        };
+        let line = Shape::cone(shape.bone, shape.start, end, (0.0, 0.0), shape.up, 0.0);
+        (shape.axis, shape.length, shape.up) = (line.axis, line.length, line.up);
+        for bend in &mut shape.bend {
+            *bend -= shape.axis * bend.dot(shape.axis);
+        }
+        shape.bend[1] = Vec3::ZERO;
+    }
+
     /// Doigts, griffes et talon d'un membre. Même ordre et miroir exact pour la copie reflétée.
     fn limb_details(&self, i: usize, shape: &Shape) -> Vec<Shape> {
-        let role = self.roles[i];
-        if !matches!(role, Role::Foot | Role::Hand) || is_ball(shape) {
-            return Vec::new();
+        match self.paw(i, &self.bare(i)) {
+            Some(paw) => paw.build().details,
+            None => self.hand(i, shape).0,
+        }
+    }
+
+    /// Trois doigts au bout d'un bras, et leurs griffes si la recette en porte.
+    fn hand(&self, i: usize, shape: &Shape) -> (Vec<Shape>, Vec<Horn>) {
+        if self.roles[i] != Role::Hand || is_ball(shape) {
+            return Default::default();
         }
         let bone = &self.bones[i];
         let outward = match bone.side {
@@ -710,28 +845,19 @@ impl<'a> Anatomy<'a> {
         };
         let r = shape.radius_b;
         let lateral = shape.up.cross(shape.axis) * outward;
-        let foot = role == Role::Foot;
-        let (spread, reach, thickness) = if foot {
-            (0.42, 1.7, 0.5)
-        } else {
-            (0.5, 2.4, 0.4)
-        };
+        let (spread, reach, thickness) = (0.5, 2.4, 0.4);
         // Au bout d'un bras à épaule, la main casse vers le bas.
         let up = |p: usize| self.bones[p].parent;
         let shoulder = bone.parent.and_then(up);
-        let arm = !foot && shoulder.is_some_and(|p| self.roles[p] == Role::Girdle);
+        let arm = shoulder.is_some_and(|p| self.roles[p] == Role::Girdle);
         let bent = if arm { WRIST_BEND } else { 0.0 };
-        // Un gros corps porte sur des doigts courts, aux ongles plats.
-        let heavy = if foot { self.build.heavy } else { 0.0 };
-        let (reach, nail) = (reach * mix(1.0, 0.5, heavy), mix(1.7, 0.8, heavy));
-        let mut details = Vec::new();
+        let (mut details, mut horns) = (Vec::new(), Vec::new());
         for finger in [-1.0f32, 0.0, 1.0] {
             // Une rotation autour du « haut » s'inverse par symétrie.
             let turn = Quat::from_axis_angle(shape.up, finger * spread * outward);
             let direction = turn * (shape.axis * bent.cos() - shape.up * bent.sin());
             let thick = r * thickness;
-            let sole = if foot { 0.72 * r - thick } else { 0.0 };
-            let root = shape.end() + lateral * (finger * 0.6 * r) - shape.up * sole;
+            let root = shape.end() + lateral * (finger * 0.6 * r);
             let length = r * reach * if finger == 0.0 { 1.12 } else { 0.95 };
             let tip = root + direction * length;
             let mut toe = Shape::cone(i, root, tip, (thick, thick * 0.72), shape.up, 0.4 * thick);
@@ -745,32 +871,24 @@ impl<'a> Anatomy<'a> {
             };
             toe.bend = [shape.up * (0.5 * length), -shape.up * (0.5 * length)];
             details.push(toe);
-            let claw_tip = tip + direction * (nail * thick) - shape.up * (0.5 * thick);
-            let claw_root = tip + shape.up * (0.15 * thick);
-            details.push(Shape::cone(
-                i,
-                claw_root,
-                claw_tip,
-                (0.5 * thick, 0.1 * thick),
-                shape.up,
-                0.12 * thick,
-            ));
+            // Sans le gène, pas de griffes.
+            if let Some(claws) = bone.claws {
+                let arc = f32::from(claws.curve).to_radians().min(2.4);
+                let claw = Claw {
+                    long: (f32::from(claws.length_mm) * 1e-3).min(0.8 * length),
+                    thick: (f32::from(claws.width_mm) * 5e-4).min(0.5 * thick),
+                    arc,
+                    slope: 0.2 + 0.4 * arc,
+                    sunk: 0.8 * thick,
+                };
+                // Le doigt plonge un peu vers son bout : la griffe le prolonge.
+                let way = (direction - shape.up * 0.3).normalize_or(direction);
+                let root = tip + way * (0.5 * thick);
+                let up = (shape.up - way * shape.up.dot(way)).normalize_or(shape.up);
+                horns.push(Horn::claw(i, root, way, up, claw));
+            }
         }
-        if foot {
-            // Sous une colonne, le talon est un coussin qui ne dépasse pas.
-            let heel = shape.start - shape.axis * (mix(0.55, 0.2, heavy) * shape.radius_a);
-            let size = 0.75 * shape.radius_a;
-            let low = heel - Vec3::Y * (0.2 * shape.radius_a);
-            details.push(Shape::cone(
-                i,
-                heel,
-                low,
-                (size * 0.9, size),
-                shape.axis,
-                0.5 * size,
-            ));
-        }
-        details
+        (details, horns)
     }
 
     /// Mâchoire, arcades et narines.

@@ -160,7 +160,7 @@ pub struct Limb {
     /// Bassin ou omoplate, cuisse ou bras, jambe ou avant-bras, puis canon et pied.
     pub chain: Vec<usize>,
     /// 0 : un avant, le coude en arrière. 1 : un arrière, le genou en avant.
-    aft: f32,
+    pub(crate) aft: f32,
     /// 0 : cuisse à l'horizontale, rien à fondre. 1 : patte sous le corps.
     upright: f32,
     /// Rayons de la recette à la racine, au genou, au jarret et au canon.

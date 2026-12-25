@@ -2,6 +2,8 @@
 
 use crate::anatomy::{self, Piece};
 use crate::field::{Field, Grid};
+use crate::heads::HeadKind;
+use crate::horn;
 use crate::refine::{self, Neighbours};
 use crate::skeleton::Skeleton;
 use crate::skin::{skin_weights, SkinWeights};
@@ -53,6 +55,14 @@ impl Quality {
         }
     }
 
+    /// Sommets autour d'une griffe ou d'un sabot.
+    fn horn_sides(self) -> usize {
+        match self {
+            Quality::Preview => 6,
+            Quality::Baked => 14,
+        }
+    }
+
     /// Plafond de points de grille : borne mémoire et temps pour les corps filiformes.
     fn max_grid_points(self) -> usize {
         match self {
@@ -85,6 +95,8 @@ pub struct CreatureMesh {
     pub normals: Vec<Vec3>,
     pub weights: Vec<SkinWeights>,
     pub indices: Vec<u32>,
+    /// Sommets de corne (griffes, ongles, sabots), cousus à la suite de la peau.
+    pub horn: std::ops::Range<usize>,
     pub skeleton: Skeleton,
     /// La pose de repos dont vient le squelette, en entiers.
     pub layout: Layout,
@@ -115,14 +127,32 @@ impl CreatureMesh {
 }
 
 pub fn build(recipe: &Recipe, quality: Quality) -> Result<CreatureMesh, MeshError> {
-    let skeleton = Skeleton::of(recipe);
-    let (pieces, field, grid) = fit_grid(&skeleton, quality);
-    let values = field.sample(&grid);
+    build_on(recipe, Skeleton::of(recipe), quality)
+}
 
-    let mut buffer = SurfaceNetsBuffer::default();
-    let last = grid.size.map(|s| s - 1);
-    let shape = RuntimeShape::<u32, 3>::new(grid.size);
-    surface_nets(&values, &shape, [0; 3], last, &mut buffer);
+/// La même créature avec une tête imposée : la recette ne sait pas encore les demander toutes.
+pub fn build_with_head(
+    recipe: &Recipe,
+    head: HeadKind,
+    quality: Quality,
+) -> Result<CreatureMesh, MeshError> {
+    let mut skeleton = Skeleton::of(recipe);
+    skeleton.set_head(recipe, head);
+    build_on(recipe, skeleton, quality)
+}
+
+fn build_on(
+    recipe: &Recipe,
+    skeleton: Skeleton,
+    quality: Quality,
+) -> Result<CreatureMesh, MeshError> {
+    let (pieces, mut field, grid) = fit_grid(&skeleton, quality);
+    let mut buffer = surface(&field, &grid);
+    if !in_one_piece(&buffer) {
+        // Mieux vaut deux pattes soudées qu'une patte tranchée.
+        field = field.joined();
+        buffer = surface(&field, &grid);
+    }
     if buffer.indices.is_empty() {
         return Err(MeshError::EmptySurface);
     }
@@ -134,7 +164,7 @@ pub fn build(recipe: &Recipe, quality: Quality) -> Result<CreatureMesh, MeshErro
         .collect();
     let mut indices = buffer.indices;
     // La grille a vu des membres épaissis à sa finesse ; la peau se pose sur les vrais.
-    let exact = Field::new(&pieces, 0.0);
+    let exact = Field::new(&pieces, 0.0).apart_like(&field);
     let index = exact.index(&grid);
     let mut neighbours = Neighbours::of(&indices, positions.len());
     refine::settle(
@@ -151,19 +181,30 @@ pub fn build(recipe: &Recipe, quality: Quality) -> Result<CreatureMesh, MeshErro
         neighbours = Neighbours::of(&indices, positions.len());
         refine::settle(&index, &mut positions, &neighbours, grid.step, 2);
     }
-    let normals = refine::normals(&index, &positions, &indices, grid.step);
-    let weights = skin_weights(
+    let mut normals = refine::normals(&index, &positions, &indices, grid.step);
+    let mut weights = skin_weights(
         &skeleton,
         &index,
         &positions,
         &neighbours,
         quality.diffusion(),
     );
+    let horn = horn::sew(
+        &anatomy::horns(&skeleton),
+        quality.horn_sides(),
+        horn::Skin {
+            positions: &mut positions,
+            normals: &mut normals,
+            weights: &mut weights,
+            indices: &mut indices,
+        },
+    );
     Ok(CreatureMesh {
         positions,
         normals,
         weights,
         indices,
+        horn,
         skeleton,
         layout: Layout::of(recipe),
         grid,
@@ -173,6 +214,40 @@ pub fn build(recipe: &Recipe, quality: Quality) -> Result<CreatureMesh, MeshErro
 
 /// Choisit le pas : le plus fin qui respecte le nombre de triangles visé et le plafond de points.
 /// Agrandir le pas épaissit les os trop fins, donc l'aire et la boîte : on recalcule à chaque tour.
+/// La peau brute, telle que la grille voit le champ.
+fn surface(field: &Field, grid: &Grid) -> SurfaceNetsBuffer {
+    let values = field.sample(grid);
+    let mut buffer = SurfaceNetsBuffer::default();
+    let last = grid.size.map(|s| s - 1);
+    let shape = RuntimeShape::<u32, 3>::new(grid.size);
+    surface_nets(&values, &shape, [0; 3], last, &mut buffer);
+    buffer
+}
+
+/// Tous les sommets se rejoignent-ils par des arêtes ?
+fn in_one_piece(buffer: &SurfaceNetsBuffer) -> bool {
+    let mut root: Vec<usize> = (0..buffer.positions.len()).collect();
+    let find = |root: &mut Vec<usize>, mut i: usize| {
+        while root[i] != i {
+            root[i] = root[root[i]];
+            i = root[i];
+        }
+        i
+    };
+    let mut count = root.len();
+    for t in buffer.indices.as_chunks::<3>().0 {
+        let a = find(&mut root, t[0] as usize);
+        for v in &t[1..] {
+            let b = find(&mut root, *v as usize);
+            if a != b {
+                root[b] = a;
+                count -= 1;
+            }
+        }
+    }
+    count <= 1
+}
+
 fn fit_grid(skeleton: &Skeleton, quality: Quality) -> (Vec<Piece>, Field, Grid) {
     // Une peau d'aire A traverse environ 1,5 A / pas² cellules, soit deux triangles chacune.
     let ideal_step = |field: &Field| (3.0 * field.skin_area() / quality.target_triangles()).sqrt();
@@ -184,7 +259,7 @@ fn fit_grid(skeleton: &Skeleton, quality: Quality) -> (Vec<Piece>, Field, Grid) 
         let field = Field::new(&pieces, step * 0.9);
         let grid = Grid::covering(field.bounds(), step);
         if grid.len() <= quality.max_grid_points() && ideal_step(&field) <= step * 1.05 {
-            return (pieces, field, grid);
+            return (pieces, field.apart(step), grid);
         }
         step *= 1.05;
     }

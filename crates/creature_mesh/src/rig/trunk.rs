@@ -25,6 +25,18 @@ fn rest_offset(plan: &BodyPlan, leg: &Leg) -> f64 {
 /// de la hauteur.
 const REST_SINK: f64 = 0.25;
 
+/// Patte en colonne, de 0 à 1, selon la grosseur du pied rapportée à la hauteur de hanche. Un très gros
+/// animal marche presque tendu : il ne peut pas porter son poids sur des articulations pliées.
+/// Nulle, au bit près, pour toute patte ordinaire ou étalée.
+fn columnar(plan: &BodyPlan, leg: &Leg) -> f64 {
+    if leg.metapod.is_none() {
+        return 0.0;
+    }
+    let stout = plan.bones[leg.paw].radius_head / plan.hip_height;
+    let under = f64::from(-plan.bones[leg.upper].direction.y);
+    smoothstep(0.095, 0.125, stout) * smoothstep(0.5, 0.75, under)
+}
+
 /// Ce dont la hanche, à `flat` du pied à plat, peut s'écarter à l'arrêt sans tendre la patte à
 /// bout : presque rien pour une patte étalée ou en contrebas, dont le pied serait tiré.
 fn sway_room(leg: &Leg, flat: f64, low: f64) -> f64 {
@@ -80,8 +92,11 @@ impl Rig {
             let (mut lean, mut twist) = (0.0, 0.0);
             let mut ceiling = f64::INFINITY;
             let mut room = f64::INFINITY;
+            let mut column = 1.0_f64;
             for k in &girdle.legs {
                 let (foot, leg) = (&self.feet[*k], &plan.legs[*k]);
+                let pillar = columnar(plan, leg);
+                column = column.min(pillar);
                 let phase = self.gait.phase(i, leg.side);
                 carried += foot.load;
                 lean += leg.side * foot.load;
@@ -98,7 +113,10 @@ impl Rig {
                     let limit = leg.safe_reach * leg.safe_reach;
                     let flat = f64::from((way + soon).length());
                     let high = (limit - flat * flat).max(0.01 * limit).sqrt();
-                    ceiling = ceiling.min(f64::from(foot.spot.y) + high);
+                    // La portée va jusqu'à l'articulation des doigts : sous une colonne, l'épaisseur du
+                    // pied la hausse d'autant.
+                    let sole = 0.85 * pillar * plan.bones[leg.paw].radius_head;
+                    ceiling = ceiling.min(f64::from(foot.spot.y) + sole + high);
                 }
                 let whole = height * height;
                 vault += foot.load * ((whole - out * out).max(0.01 * whole).sqrt() - height);
@@ -112,7 +130,10 @@ impl Rig {
                 // Arthropode : haut sur ses pattes, sinon les coudes dépassent du dos en boules.
                 lerp(0.96, 1.08, smoothstep(0.05, 0.9, froude))
             } else {
-                lerp(0.985, 0.95, clamp(froude * 0.6, 0.0, 1.0)).min(self.gait.low + 0.07)
+                let tall = lerp(0.985, 0.95, clamp(froude * 0.6, 0.0, 1.0));
+                // Au pas, une colonne ne se plie pas pour garder de la portée : sa foulée est courte.
+                let slack = column * (1.0 - smoothstep(0.25, 0.9, froude));
+                lerp(tall.min(self.gait.low + 0.07), tall, slack)
             };
             let mut goal = support.ground + height * crouch + breath - excess * 1.2;
             goal += lerp(vault, bounce, self.gait.run);

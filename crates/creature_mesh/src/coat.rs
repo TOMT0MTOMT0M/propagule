@@ -381,7 +381,9 @@ const TORN: f32 = 0.02;
 /// Point de la peau le plus loin dans une direction, près du rayon qui part de `from`.
 fn skin_along(mesh: &CreatureMesh, from: Vec3, way: Vec3, width: f32) -> Option<(Vec3, Vec3)> {
     let mut sum = (Vec3::ZERO, Vec3::ZERO, 0.0);
-    for (p, n) in mesh.positions.iter().zip(&mesh.normals) {
+    let skin = (mesh.positions.iter().zip(&mesh.normals).enumerate())
+        .filter(|(i, _)| !mesh.horn.contains(i));
+    for (_, (p, n)) in skin {
         let rel = *p - from;
         let along = rel.dot(way);
         if along <= 0.0 || along >= width * 12.0 {
@@ -466,6 +468,7 @@ fn landed(mesh: &CreatureMesh, places: &[Place]) -> Vec<Landing> {
         normals: Vec::new(),
         weights: Vec::new(),
         indices: Vec::new(),
+        horn: 0..0,
         skeleton: mesh.skeleton.clone(),
         layout: mesh.layout.clone(),
         grid: Grid::covering((lo, hi), mesh.grid.step),
@@ -617,6 +620,14 @@ fn eyes(mesh: &CreatureMesh, head: usize) -> Vec<Eye> {
     }
     let bone = &mesh.skeleton.bones[head];
     let (axis, up, side) = frame(bone);
+    if let Some(skull) = crate::anatomy::head(&mesh.skeleton) {
+        let (from, way, radius) = skull.eye();
+        let Some((hit, _)) = skin_along(mesh, from, way, radius * 0.8) else {
+            return Vec::new();
+        };
+        // Au fond de l'orbite, la peau ne dit plus où l'œil regarde.
+        return globes(globe(head, axis, up, hit, way, radius), true);
+    }
     let t = 0.40;
     let from = bone.head.lerp(bone.tail, t);
     let r = bone.radius_head + (bone.radius_tail - bone.radius_head) * t;
@@ -654,6 +665,16 @@ fn mouth(mesh: &CreatureMesh, head: usize) -> [f32; 4] {
             return [skin.position.z, skin.position.y, long, slope];
         }
     }
+    // Une tête de mammifère a sa ligne de bouche ; la recette n'en règle que la longueur.
+    let front = placed.as_ref().is_none_or(|(_, seat)| seat.ahead < 0.15);
+    let skull = crate::anatomy::head(&mesh.skeleton).filter(|_| front);
+    if let Some([lip, corner]) = skull.map(|skull| skull.mouth()) {
+        let run = (lip.z - corner.z).max(1e-4);
+        let long = placed.map_or(run, |(part, _)| {
+            (f32::from(part.size) * 0.001 * axis.z.max(0.3)).min(run)
+        });
+        return [lip.z, lip.y, long, (corner.y - lip.y) / run];
+    }
     let Some((part, seat)) = placed else {
         let lip = bone.tail - up * (0.22 * bone.radius_tail);
         return [
@@ -679,6 +700,9 @@ fn mouth(mesh: &CreatureMesh, head: usize) -> [f32; 4] {
 fn nostril(mesh: &CreatureMesh, head: usize) -> [f32; 4] {
     let bone = &mesh.skeleton.bones[head];
     let (axis, up, side) = frame(bone);
+    if let Some((p, r)) = crate::anatomy::head(&mesh.skeleton).map(|skull| skull.nostril()) {
+        return [p.x.abs(), p.y, p.z, r];
+    }
     let r = bone.radius_tail;
     let way = (axis + side * 0.62 + up * 0.55).normalize();
     match skin_along(mesh, bone.tail, way, r * 0.35) {

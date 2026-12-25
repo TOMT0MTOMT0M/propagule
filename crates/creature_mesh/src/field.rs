@@ -4,6 +4,9 @@
 //! raccord dépend de la position le long de la forme : large là où un membre sort du corps,
 //! étroite vers son bout. Une patte fond donc dans le tronc, mais un pied qui frôle la queue n'y
 //! laisse qu'un sillon adouci, sans pli franc.
+//!
+//! Deux pattes ne se raccordent jamais entre elles ([`Shape::leg`]) : chacune se fond dans le tronc
+//! pour son compte, et un vide les sépare là où elles se toucheraient ([`Field::apart`]).
 
 use fast_surface_nets::glam::Vec3;
 
@@ -13,6 +16,8 @@ const FAR: f32 = 1.0e6;
 const STEEPNESS: f32 = 1.5;
 /// Côté des blocs de calcul de la grille, en points.
 const BLOCK: usize = 4;
+/// Pattes suivies à part en un même point : les plus proches.
+const MAX_LEGS: usize = 6;
 /// Fils de calcul.
 pub(crate) const WORKERS: usize = 4;
 /// Côté des cases de l'index de formes, en pas de grille.
@@ -125,6 +130,15 @@ pub(crate) fn smoothstep(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// Un plan qui tranche une forme : rien ne dépasse du côté de `out`.
+#[derive(Clone, Copy, Debug)]
+pub struct Cut {
+    pub at: Vec3,
+    pub out: Vec3,
+    /// Arrondi de l'arête, en mètres.
+    pub soft: f32,
+}
+
 /// Une forme : une sphère qui glisse le long d'un axe légèrement courbe, avec rayon et section
 /// variables.
 #[derive(Clone, Copy, Debug)]
@@ -144,6 +158,13 @@ pub struct Shape {
     pub sections: [Section; 2],
     pub muscles: [Muscle; 3],
     pub blend: Blend,
+    pub cut: Option<Cut>,
+    /// La forme creuse la chair déjà posée au lieu de s'y ajouter : une orbite, la fente de la
+    /// bouche. Elle n'entraîne aucune peau.
+    pub carve: bool,
+    /// La patte dont c'est la chair : impaire, ou paire pour la copie reflétée de la précédente.
+    /// 0 : le tronc et tout le reste.
+    pub leg: u8,
 }
 
 /// Ce que vaut une forme en un point.
@@ -152,6 +173,19 @@ pub struct Sample {
     pub distance: f32,
     pub blend: f32,
     pub radius: f32,
+}
+
+impl Sample {
+    /// Deux jumelles réunies, et la largeur du raccord de la plus proche. Symétrique.
+    fn beside(&self, twin: &Self) -> (f32, f32) {
+        let k = if self.distance < twin.distance {
+            self.blend
+        } else {
+            twin.blend
+        };
+        let narrow = self.blend.min(twin.blend);
+        (smooth_min(self.distance, twin.distance, narrow), k)
+    }
 }
 
 impl Shape {
@@ -174,6 +208,9 @@ impl Shape {
             sections: [Section::ROUND; 2],
             muscles: [Muscle::default(); 3],
             blend: Blend::constant(k),
+            cut: None,
+            carve: false,
+            leg: 0,
         }
     }
 
@@ -204,6 +241,8 @@ impl Shape {
     /// leur jonction ne marque donc pas la peau. Si la conicité moyenne atteint 1, la grosse
     /// sphère contient toute la forme.
     pub fn sample(&self, p: Vec3, floor: f32) -> Sample {
+        // Un creux trop fin pour la grille ne doit pas y devenir un trou.
+        let floor = if self.carve { 0.0 } else { floor };
         let q = p - self.start;
         let taper = self.radius_b - self.radius_a;
         let y = q.dot(self.axis);
@@ -256,8 +295,12 @@ impl Shape {
             }
         }
         let radius = (radius * size).max(floor);
+        let mut distance = reach - radius;
+        if let Some(cut) = &self.cut {
+            distance = smooth_max(distance, (p - cut.at).dot(cut.out), cut.soft);
+        }
         Sample {
-            distance: reach - radius,
+            distance,
             blend: self.blend.at(s),
             radius,
         }
@@ -265,6 +308,7 @@ impl Shape {
 
     /// Boîte englobante, prudente.
     pub fn bounds(&self, floor: f32, pad: f32) -> (Vec3, Vec3) {
+        let floor = if self.carve { 0.0 } else { floor };
         let [a, b] = &self.sections;
         let size = (a.width.max(b.width))
             .max(a.height.max(b.height))
@@ -307,6 +351,10 @@ fn smooth_min(a: f32, b: f32, k: f32) -> f32 {
     a.min(b) - h * h * k * 0.25
 }
 
+fn smooth_max(a: f32, b: f32, k: f32) -> f32 {
+    -smooth_min(-a, -b, k)
+}
+
 fn overlap((lo_a, hi_a): (Vec3, Vec3), (lo_b, hi_b): (Vec3, Vec3)) -> bool {
     lo_a.cmple(hi_b).all() && lo_b.cmple(hi_a).all()
 }
@@ -317,6 +365,8 @@ fn overlap((lo_a, hi_a): (Vec3, Vec3), (lo_b, hi_b): (Vec3, Vec3)) -> bool {
 struct Group {
     first: usize,
     twin: Option<usize>,
+    carve: bool,
+    leg: bool,
     lo: Vec3,
     hi: Vec3,
     /// Au-delà de cette distance, le groupe ne change plus la peau.
@@ -328,6 +378,125 @@ impl Group {
     fn gap(&self, p: Vec3) -> f32 {
         (self.lo - p).max(p - self.hi).max_element()
     }
+
+    /// Ajoute le groupe à la chair, ou l'y creuse.
+    fn join(&self, value: f32, d: f32, k: f32) -> f32 {
+        if self.carve {
+            smooth_max(value, -d, k)
+        } else {
+            smooth_min(value, d, k)
+        }
+    }
+}
+
+/// La chair en un point, pliée forme après forme : celle du tronc, et celle de chaque patte proche
+/// avec le tronc.
+struct Layers {
+    trunk: f32,
+    /// Toute la chair, pattes jumelles raccordées entre elles : ce qu'il faut au-dessus des hanches.
+    whole: f32,
+    legs: [(u8, f32); MAX_LEGS],
+    count: usize,
+}
+
+impl Layers {
+    const EMPTY: Self = Self {
+        trunk: FAR,
+        whole: FAR,
+        legs: [(0, FAR); MAX_LEGS],
+        count: 0,
+    };
+
+    /// Ajoute un groupe, et rend la distance de sa forme la plus proche.
+    fn add(&mut self, field: &Field, group: &Group, p: Vec3) -> f32 {
+        if !group.leg {
+            let (d, k) = field.group_sample(group, p);
+            self.trunk = group.join(self.trunk, d, k);
+            self.whole = group.join(self.whole, d, k);
+            for (_, value) in &mut self.legs[..self.count] {
+                *value = group.join(*value, d, k);
+            }
+            return d;
+        }
+        let first = &field.shapes[group.first];
+        let a = first.sample(p, field.floor);
+        self.add_leg(first.leg, a.distance, a.blend);
+        let (d, k) = match group.twin.map(|i| &field.shapes[i]) {
+            Some(twin) => {
+                let b = twin.sample(p, field.floor);
+                self.add_leg(twin.leg, b.distance, b.blend);
+                a.beside(&b)
+            }
+            None => (a.distance, a.blend),
+        };
+        self.whole = smooth_min(self.whole, d, k);
+        d
+    }
+
+    fn add_leg(&mut self, leg: u8, d: f32, k: f32) {
+        let known = &mut self.legs[..self.count];
+        if let Some((_, value)) = known.iter_mut().find(|(l, _)| *l == leg) {
+            *value = smooth_min(*value, d, k);
+        } else if d < self.trunk + k {
+            let value = smooth_min(self.trunk, d, k);
+            if self.count < MAX_LEGS {
+                self.legs[self.count] = (leg, value);
+                self.count += 1;
+                return;
+            }
+            // Plus de place : la patte la plus lointaine ne compte pas ici.
+            let far = self.legs.iter_mut().max_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some(far) = far.filter(|far| far.1 > value) {
+                *far = (leg, value);
+            }
+        }
+    }
+
+    /// Les deux pattes les plus proches, et leur chair. Une patte absente (0) vaut le tronc.
+    fn closest(&self) -> [(u8, f32); 2] {
+        let mut two = [(0, self.trunk); 2];
+        for leg in &self.legs[..self.count] {
+            if leg.1 < two[0].1 {
+                two = [*leg, two[0]];
+            } else if leg.1 < two[1].1 {
+                two[1] = *leg;
+            }
+        }
+        two
+    }
+
+    /// Les pattes qui gardent leur vide avec celle-ci.
+    fn rivals<'a>(&'a self, field: &'a Field, leg: u8) -> impl Iterator<Item = (u8, f32)> + 'a {
+        let legs = self.legs[..self.count].iter().copied();
+        legs.filter(move |(l, _)| *l != leg && !field.ties.contains(&[leg, *l]))
+    }
+
+    /// Réunit les pattes sans raccord. À égale distance de deux d'entre elles, un vide large de
+    /// [`Field::apart`], qui n'entame jamais le tronc.
+    ///
+    /// Deux jumelles ne se séparent qu'au-dessous de leurs hanches : plus haut, c'est la croupe ou le
+    /// garrot, d'une seule pièce.
+    fn value(&self, field: &Field, p: Vec3) -> f32 {
+        let [(leg, first), _] = self.closest();
+        let apart = field.apart;
+        if apart <= 0.0 {
+            return self.whole;
+        }
+        if leg == 0 {
+            return first;
+        }
+        let (mut carved, mut rival) = (f32::MIN, 0.0f32);
+        for (other, value) in self.rivals(field, leg) {
+            let both = smoothstep((self.trunk - value) / apart);
+            carved = carved.max(apart * both - (value - first));
+            // Une autre patte que la jumelle, tout près, garde son vide à toute hauteur.
+            if (other - 1) / 2 != (leg - 1) / 2 {
+                rival = rival.max(both * smoothstep(2.0 - (value - first) / apart));
+            }
+        }
+        let split = first.max(carved.min(self.trunk));
+        split + (self.whole - split) * field.above_hip(leg, p) * (1.0 - rival)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -335,6 +504,12 @@ pub struct Field {
     pub shapes: Vec<Shape>,
     /// Rayon minimal de toute forme.
     pub floor: f32,
+    /// Vide gardé entre deux pattes, en mètres.
+    apart: f32,
+    /// Pattes qui se croisent au repos : le vide en trancherait une, elles restent raccordées.
+    ties: Vec<[u8; 2]>,
+    /// Par patte : hauteur de l'articulation qui la porte, et son rayon.
+    hips: Vec<(f32, f32)>,
     groups: Vec<Group>,
 }
 
@@ -356,6 +531,8 @@ impl Field {
             groups.push(Group {
                 first,
                 twin: twin.map(|_| first + 1),
+                carve: shape.carve,
+                leg: shape.leg > 0,
                 lo,
                 hi,
                 reach: shape.blend.max(),
@@ -375,11 +552,90 @@ impl Field {
                 .fold(widths[i], |m, (k, _)| m.max(*k));
             group.reach = 1.25 * widest;
         }
+        // La première forme d'une patte est celle de son os du haut.
+        let mut hips: Vec<(f32, f32)> = Vec::new();
+        for shape in shapes.iter().filter(|s: &&Shape| s.leg > 0) {
+            let leg = usize::from(shape.leg);
+            if hips.len() <= leg {
+                hips.resize(leg + 1, (f32::MAX, 0.0));
+            }
+            if hips[leg].0 == f32::MAX {
+                hips[leg] = (shape.start.y, shape.radius_a);
+            }
+        }
         Self {
             shapes,
             floor,
+            hips,
+            apart: 0.0,
+            ties: Vec::new(),
             groups,
         }
+    }
+
+    /// Garde assez de vide entre deux pattes pour qu'une grille de ce pas les voie séparées.
+    pub fn apart(mut self, step: f32) -> Self {
+        self.apart = 2.0 * step;
+        // Lever un vide peut en découvrir un autre dessous.
+        for _ in 0..4 {
+            let found = self.crossings();
+            if found.is_empty() {
+                break;
+            }
+            self.ties.extend(found);
+        }
+        self
+    }
+
+    /// Le même vide que cet autre champ, entre les mêmes pattes.
+    pub fn apart_like(mut self, other: &Self) -> Self {
+        self.apart = other.apart;
+        self.ties.clone_from(&other.ties);
+        self
+    }
+
+    /// Aucun vide : les pattes qui se touchent ne font qu'une chair.
+    pub fn joined(mut self) -> Self {
+        self.apart = 0.0;
+        self
+    }
+
+    /// Les paires de pattes dont le vide sort l'axe d'un os de la chair.
+    fn crossings(&self) -> Vec<[u8; 2]> {
+        // La première forme de chaque os est l'os lui-même ; les suivantes l'habillent.
+        let mut bones: Vec<&Shape> = Vec::new();
+        for shape in self.shapes.iter().filter(|s| s.leg > 0) {
+            if bones.iter().all(|b| b.bone != shape.bone) {
+                bones.push(shape);
+            }
+        }
+        let mut found = Vec::new();
+        for bone in bones {
+            let count = (bone.length / (0.5 * self.apart)).ceil().clamp(1.0, 64.0);
+            for i in 0..=count as usize {
+                let (p, _) = bone.spine(i as f32 / count);
+                let layers = self.layers(0..self.groups.len(), p);
+                if layers.value(self, p) < -0.25 * self.floor {
+                    continue;
+                }
+                let [(first, _), _] = layers.closest();
+                let near = layers
+                    .rivals(self, first)
+                    .filter(|(_, v)| *v < layers.trunk);
+                if let Some((other, _)) = near.min_by(|a, b| a.1.total_cmp(&b.1)) {
+                    if first > 0 && !found.contains(&[first, other]) {
+                        found.extend([[first, other], [other, first]]);
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// 0 sous la hanche ou l'épaule de cette patte, 1 à un rayon au-dessus.
+    fn above_hip(&self, leg: u8, p: Vec3) -> f32 {
+        let (height, radius) = self.hips[usize::from(leg)];
+        smoothstep((p.y - height) / radius.max(1e-4))
     }
 
     fn group_sample(&self, group: &Group, p: Vec3) -> (f32, f32) {
@@ -387,28 +643,25 @@ impl Field {
         match group.twin {
             Some(twin) => {
                 let b = self.shapes[twin].sample(p, self.floor);
-                // Moyenne pondérée vers la plus proche, symétrique.
-                let k = if a.distance < b.distance {
-                    a.blend
-                } else {
-                    b.blend
-                };
-                let narrow = a.blend.min(b.blend);
-                (smooth_min(a.distance, b.distance, narrow), k)
+                a.beside(&b)
             }
             None => (a.distance, a.blend),
         }
     }
 
     fn fold(&self, groups: impl Iterator<Item = usize>, p: Vec3) -> f32 {
-        groups.fold(FAR, |value, g| {
+        self.layers(groups, p).value(self, p)
+    }
+
+    fn layers(&self, groups: impl Iterator<Item = usize>, p: Vec3) -> Layers {
+        let mut layers = Layers::EMPTY;
+        for g in groups {
             let group = &self.groups[g];
-            if group.gap(p) > group.reach + value.max(0.0) {
-                return value;
+            if group.gap(p) <= group.reach + layers.trunk.max(0.0) {
+                layers.add(self, group, p);
             }
-            let (d, k) = self.group_sample(group, p);
-            smooth_min(value, d, k)
-        })
+        }
+        layers
     }
 
     /// Valeur du champ en un point, toutes formes comprises.
@@ -418,7 +671,8 @@ impl Field {
 
     pub fn bounds(&self) -> (Vec3, Vec3) {
         let start = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
-        self.groups.iter().fold(start, |(lo, hi), g| {
+        let solid = self.groups.iter().filter(|g| !g.carve);
+        solid.fold(start, |(lo, hi), g| {
             // Un raccord gonfle la peau d'au plus k/4, et reach vaut 1,25 k.
             let pad = Vec3::splat(g.reach * 0.2);
             (lo.min(g.lo - pad), hi.max(g.hi + pad))
@@ -431,7 +685,7 @@ impl Field {
             let (ra, rb) = (s.radius_a.max(self.floor), s.radius_b.max(self.floor));
             std::f32::consts::PI * ((ra + rb) * s.length + 2.0 * rb * rb)
         };
-        self.shapes.iter().map(area).sum()
+        self.shapes.iter().filter(|s| !s.carve).map(area).sum()
     }
 
     /// Échantillonne le champ sur une grille, par blocs. Une lecture au centre dit si la peau peut
@@ -469,18 +723,23 @@ impl Field {
             for x0 in (0..width).step_by(BLOCK) {
                 let centre = grid.point([x0, y0, z0]) + Vec3::splat(half);
                 near.clear();
-                let mut middle = FAR;
+                let mut layers = Layers::EMPTY;
                 for (g, group) in self.groups.iter().enumerate() {
                     if group.gap(centre) > group.reach + band {
                         continue;
                     }
-                    let (d, k) = self.group_sample(group, centre);
-                    if d < group.reach + 2.0 * band {
+                    if layers.add(self, group, centre) < group.reach + 2.0 * band {
                         near.push(g);
                     }
-                    middle = smooth_min(middle, d, k);
                 }
-                let crossed = middle.abs() < band;
+                let middle = layers.value(self, centre);
+                // Le vide entre deux pattes peut passer dans un bloc dont le centre est en pleine
+                // chair.
+                let [(_, first), (_, second)] = layers.closest();
+                let gap = layers.count > 0
+                    && layers.trunk > -band
+                    && second - first < self.apart + 2.0 * band;
+                let crossed = middle.abs() < band || gap;
                 for z in 0..depth {
                     for y in y0..(y0 + BLOCK).min(height) {
                         let row = (z * height + y) * width;
@@ -569,13 +828,39 @@ impl FieldIndex<'_> {
         (value, gradient / (4.0 * h))
     }
 
+    /// La patte qui fait la peau en `p`, ou 0 si c'est le tronc : au fond du creux entre deux pattes,
+    /// et là où aucune ne l'épaissit.
+    pub fn leg_at(&self, p: Vec3) -> u8 {
+        let layers = self
+            .field
+            .layers(self.near(p).iter().map(|g| usize::from(*g)), p);
+        let [(leg, first), (_, second)] = layers.closest();
+        let apart = self.field.apart;
+        // Près du tronc, le creux est moins profond que large : ses deux bords se touchent encore.
+        let shallow = second < layers.trunk && second - first < apart && layers.trunk < 2.0 * apart;
+        if shallow || layers.value(self.field, p) >= layers.trunk {
+            0
+        } else {
+            leg
+        }
+    }
+
     /// Appelle `f(forme, échantillon)` pour chaque forme utile près de `p`.
     pub fn for_each_shape(&self, p: Vec3, mut f: impl FnMut(&Shape, Sample)) {
         for g in self.near(p) {
             let group = &self.field.groups[usize::from(*g)];
             for i in std::iter::once(group.first).chain(group.twin) {
                 let shape = &self.field.shapes[i];
-                f(shape, shape.sample(p, self.field.floor));
+                let mut sample = shape.sample(p, self.field.floor);
+                if shape.carve {
+                    // Au bord ou au fond d'un creux, c'est lui le plus proche : la peau y demande des
+                    // arêtes à sa taille. Il est porté par le même os que la chair qu'il creuse.
+                    if sample.distance > 0.6 * sample.radius {
+                        continue;
+                    }
+                    sample.distance -= sample.radius;
+                }
+                f(shape, sample);
             }
         }
     }

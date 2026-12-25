@@ -1,7 +1,8 @@
 //! Squelette tiré de la recette : un os par segment placé, copies symétriques comprises.
 
-use creature_core::tissue::Joint;
-use creature_core::{Layout, Recipe, SegmentKind, Side};
+use crate::heads::{Face, HeadKind};
+use creature_core::tissue::{Claws, Foot, Joint};
+use creature_core::{Layout, PartKind, Recipe, SegmentKind, Side};
 use fast_surface_nets::glam::{Affine3A, Quat, Vec3};
 
 #[derive(Clone, Copy, Debug)]
@@ -14,6 +15,9 @@ pub struct Bone {
     pub kind: SegmentKind,
     /// Soudé à son parent : bassin, omoplate, hanche d'arthropode.
     pub fused: bool,
+    /// Ce que le bout du membre pose au sol, et ses griffes ou ses ongles.
+    pub foot: Foot,
+    pub claws: Option<Claws>,
     pub head: Vec3,
     pub tail: Vec3,
     pub radius_head: f32,
@@ -33,16 +37,40 @@ impl Bone {
 #[derive(Clone, Debug)]
 pub struct Skeleton {
     pub bones: Vec<Bone>,
+    /// La tête que le régime demande. Sans régime écrit, celle d'avant.
+    pub head: Option<Face>,
 }
 
 impl Skeleton {
     pub fn of(recipe: &Recipe) -> Self {
         let mut skeleton = Self::of_layout(&Layout::of(recipe));
         for bone in &mut skeleton.bones {
-            let joint = recipe.segments()[bone.source].tissue.joint;
-            bone.fused = bone.parent.is_some() && joint == Joint::Fused;
+            let tissue = &recipe.segments()[bone.source].tissue;
+            bone.fused = bone.parent.is_some() && tissue.joint == Joint::Fused;
+            (bone.foot, bone.claws) = (tissue.foot, tissue.claws);
+        }
+        if let Some(diet) = recipe.diet() {
+            skeleton.set_head(recipe, HeadKind::of(diet));
         }
         skeleton
+    }
+
+    /// Impose une tête, et y lit la place de la première paire d'yeux.
+    pub(crate) fn set_head(&mut self, recipe: &Recipe, kind: HeadKind) {
+        let bones = &self.bones;
+        let eye = (recipe.parts().iter())
+            .filter(|p| p.kind == PartKind::Eye && p.mirrored)
+            .find_map(|p| {
+                let segment = usize::from(p.place.segment);
+                let i = bones.iter().position(|b| b.source == segment)?;
+                // Le bout arrondi compte dans la place, comme dans `creature_core::part`.
+                let bone = &bones[i];
+                let along = f32::from(p.place.attach) / 255.0 * (bone.length() + bone.radius_tail);
+                let turn = f32::from(p.place.angle) / 256.0 * std::f32::consts::TAU;
+                let ahead = !bones.iter().any(|b| b.parent == Some(i));
+                ahead.then_some((along / bone.length(), turn))
+            });
+        self.head = Some(Face { kind, eye });
     }
 
     fn of_layout(layout: &Layout) -> Self {
@@ -61,6 +89,8 @@ impl Skeleton {
                 side: s.side,
                 kind: s.kind,
                 fused: false,
+                foot: Foot::Plantigrade,
+                claws: None,
                 head,
                 tail,
                 radius_head: s.radius_start as f32 * 0.001,
@@ -69,7 +99,7 @@ impl Skeleton {
                 rest_local,
             });
         }
-        Self { bones }
+        Self { bones, head: None }
     }
 
     /// De combien monter le corps pour que ses pattes touchent `y = 0`, tel que le pose
