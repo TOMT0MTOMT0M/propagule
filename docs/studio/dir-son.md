@@ -20,6 +20,7 @@ Spec : [024](../specs/024-son-du-monde-ouvert.md). Lot 1 : ambiances par milieu,
 - **Son des milieux : commité et branché** (`5d56540`, [page](../son/monde-ouvert.md)) : l'ambiance recule sous les cris, maquis, vagues, prairie et désert refaits. Extraits `*_avant` et `*_apres` : `out/studio/son/ouvert/`. Personne n'a écouté.
 - **Hors de la branche** : le pied des gros troncs (`out/essaim/dir-son/arbustes/arbustes.patch`), bon sur le chêne, mais bande noire sous le hêtre en pente. Suite : donner au shader la hauteur réelle du sol.
 - **Codé, pas actif** : galettes de racines (forme ratée, taux à 0) ; arrêt du corps contre le bois mort (`understory.obstacles()` n'est pas appelé) ; musique du monde ouvert (aucune n'y joue) ; rivières muettes ; nuit des voix.
+- **À vérifier** (`ac50701`, `dir-monde`) : la litière et le chaume (`THATCH`) dépendent un peu de la distance au joueur ; `open_understory.gd` n'ôte du compte que `GRASS` et `MOSS`, le semis du sous-bois peut donc varier en bord de sol stérile.
 - **Ensuite** : retours de Tom, puis arbustes du maquis et de la savane (elle n'a que lentisque, ciste, pin d'Alep et chêne vert).
 - Le son du PC de Tom est coupé : ne pas le rétablir. Tout se rend hors ligne (mode film ou recettes exportées).
 
