@@ -59,6 +59,24 @@ float grain(vec2 w) {
 	return mix(mix(H(vec2(0, 0)), H(vec2(1, 0)), f.x), mix(H(vec2(0, 1)), H(vec2(1, 1)), f.x), f.y);
 }
 
+// Grains projetés : au plus une motte ronde par case, placée et taillée au hasard. Un bruit seuillé
+// donnerait des pavés alignés sur la carte.
+float pellets(vec2 w) {
+	vec2 i = floor(w), f = fract(w);
+	float out_ = 0.0;
+	for (int y = -1; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			vec2 o = vec2(x, y);
+			vec3 h = fract(sin(vec3(dot(i + o, vec2(12.9898, 78.233)), dot(i + o, vec2(39.346, 11.135)),
+					dot(i + o, vec2(73.156, 52.235)))) * 43758.5453);
+			if (h.z > 0.45) continue;
+			float size = 0.16 + 0.5 * h.z;
+			out_ = max(out_, smoothstep(size, size * 0.4, length(o + h.xy - f)) * (0.5 + h.z));
+		}
+	}
+	return out_;
+}
+
 // Tuile `slot` de l'atlas en `uv` (0 à 1) : r distance signée (demi-côtés), g hauteur sous la plante.
 vec2 sole(int slot, vec2 uv) {
 	const int T = 128;
@@ -131,7 +149,7 @@ void press(ivec2 c, vec2 w) {
 		packed = b.w;
 	} else if (b.z > 5.5) { // éjectas : des grains projetés en couronne, plus rares au loin
 		float d = length(q) / radius;
-		float thrown = smoothstep(0.62, 0.68, grain(w * 34.0) * 0.65 + grain(w * 13.0) * 0.35);
+		float thrown = max(pellets(w * 31.0), pellets(mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * w * 47.0 + 3.1));
 		rim = thrown * depth * smoothstep(0.45, 0.7, d) * smoothstep(1.9, 1.0, d);
 	} else { // matière poussée devant le pied : un croissant de mottes
 		vec2 o = vec2(q.x * cos(a.z) - q.y * sin(a.z), q.x * sin(a.z) + q.y * cos(a.z)) / radius;

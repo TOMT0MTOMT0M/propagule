@@ -654,7 +654,7 @@ void fragment() {
 					+ trace_kept(TRACE_SAND, age) * sand + trace_kept(TRACE_MUD, age) * mud;
 			kept = mix(kept, trace_kept(TRACE_ASH, age), ash);
 			// Les bords s'éboulent : la matière meuble mord sur le trait.
-			float loose = 0.0008 + 0.0015 * (sand + ash + pebbles);
+			float loose = 0.0008 + 0.0015 * (sand + ash + pebbles) + 0.012 * (part[0] + part[1] + part[3]) / total;
 			at += (vec2(tone_noise(at * 47.0), tone_noise(at * 47.0 + 9.0)) - 0.5) * 2.0 * loose;
 			// Le regard descend dans le creux : sa paroi proche cache le fond.
 			if (trace_relief && dist < 9.0 && kept.x > 0.02) {
@@ -697,7 +697,7 @@ void fragment() {
 			// Le fond n'est qu'un peu plus sombre (la cendre, elle, découvre un fond clair) : le creux
 			// se lit par son relief, pas par sa teinte. Le bourrelet de matière retournée est clair.
 			float shade = mix(1.0, kept.z, packed * mix(mix(0.22, 0.32, soaked), 1.0, ash));
-			color *= shade * (1.0 + mix(0.9, 0.6, soaked) * rim * (0.5 + crumb));
+			color *= shade * (1.0 + mix(0.9, 0.6, soaked) * rim * (0.5 + crumb) * (1.0 - 0.85 * pebbles));
 			// Plus le creux est profond, plus il découvre de matière humide.
 			color *= 1.0 - 0.28 * smoothstep(0.012, 0.048, deep) * (1.0 - ash);
 			// Relief : la paroi tournée vers le soleil s'éclaire, l'autre s'assombrit, et le bord qui
@@ -711,17 +711,38 @@ void fragment() {
 			color *= 1.0 - 0.10 * smoothstep(0.3, 1.2, length(slope)) * (1.0 - ash);
 			rough = mix(rough, 0.55, packed * soaked * (1.0 - ash) * 0.7);
 			ao *= (1.0 - 0.10 * sunk) * (1.0 - 0.25 * hidden);
-			// Roche : ni creux ni bourrelet. Le lichen écrasé et la poussière chassée laissent une
-			// marque claire et mate, mouchetée d'éclats.
-			float scuff = smoothstep(0.2, 0.45, mark.b) * stone * held * exp(-age / 200.0);
-			float dust = smoothstep(0.00003, 0.0004, mark.g) * stone * held * exp(-age / 200.0) * (1.0 - scuff);
-			if (scuff + dust > 0.001) {
-				float chips = smoothstep(0.68, 0.80, tone_noise(world.xz * 170.0));
-				float patchy = 0.65 + 0.35 * smoothstep(0.30, 0.62, tone_noise(world.xz * 38.0) * 0.6 + tone_noise(world.xz * 95.0) * 0.4);
-				// Lichen écrasé et pâli à la forme du pied ; autour, poussière et petits éclats.
-				color = mix(color, vec3(0.36, 0.35, 0.27) * (0.6 + 0.8 * crumb), scuff * 0.9 * patchy);
-				color += vec3(0.18, 0.17, 0.14) * chips * (scuff * 0.5 + dust * 0.6);
-				rough = mix(rough, 0.95, max(scuff, dust));
+			// Litière, mousse, herbe, galets : ce qui est couché ou retourné sous le pied fonce par
+			// endroits, brin à brin et pierre à pierre ; un aplat se lirait comme une gommette posée.
+			float bruised = smoothstep(0.1, 0.6, packed) * (1.0 - ash) * mix(0.35, 1.0, smoothstep(0.3, 0.7,
+					tone_noise(world.xz * 53.0) * 0.6 + tone_noise(vec2(world.z, -world.x) * 131.0 + 5.0) * 0.4));
+			float soft_veg = (part[0] + part[1]) / total * bruised;
+			// Les galets sont retournés : leur dessous, humide, paraît, et le lit du pied s'aplanit.
+			float turned_over = pebbles * smoothstep(0.1, 0.6, packed);
+			color *= mix(vec3(1.0), vec3(0.62, 0.55, 0.42), soft_veg) * (1.0 - turned_over * (0.3 + 0.25 * bruised));
+			n = normalize(mix(n, base, soft_veg * 0.3 + turned_over * 0.45));
+			// Roche : ni creux ni bourrelet, la matière est abîmée. Le lichen part par plaques
+			// irrégulières et laisse la pierre plus claire, le reste est meurtri ; bord rongé, poussière
+			// et éclats. Tout part de la couleur en place : aucune teinte posée par-dessus.
+			float scarred = part[2] / total * held * exp(-age / 200.0);
+			if (scarred > 0.001 && mark.b + mark.g > 0.0) {
+				vec2 turned = vec2(world.x * 0.8 - world.z * 0.6, world.x * 0.6 + world.z * 0.8);
+				// Deux trames croisées : une seule laisse voir ses cases.
+				float fine = tone_noise(turned * 61.0) * 0.5 + tone_noise(world.xz * 143.0) * 0.3
+						+ tone_noise(vec2(turned.y, -turned.x) * 233.0 + 3.0) * 0.2;
+				float worn = smoothstep(0.25, 0.55, mark.b + (fine - 0.5) * 0.45) * scarred;
+				float plate = smoothstep(0.38, 0.60,
+						tone_noise(turned * 19.0) * 0.45 + tone_noise(world.xz * 43.0) * 0.3 + fine * 0.25);
+				float dust = smoothstep(0.00003, 0.0004, mark.g) * scarred * (1.0 - worn);
+				float grey = dot(color, vec3(0.2126, 0.7152, 0.0722));
+				// La pierre mise à nu : le lichen sombre et la mousse partent, le contraste tombe.
+				vec3 naked = vec3(grey * 0.8 + 0.072) * vec3(1.14, 1.0, 0.8);
+				color = mix(color, color * 1.35 + 0.006, worn * 0.6);
+				color = mix(color, naked, worn * smoothstep(0.45, 0.75, plate + (fine - 0.5) * 0.6) * 0.85);
+				// Grain cassé : piqûres sombres et rares éclats clairs.
+				color *= 1.0 - 0.55 * worn * smoothstep(0.38, 0.22, fine);
+				color += vec3(0.10, 0.095, 0.08) * worn * smoothstep(0.68, 0.80, fine);
+				color = mix(color, color * 1.3 + 0.01, dust * smoothstep(0.4, 0.7, fine));
+				rough = mix(rough, 0.95, max(worn, dust));
 			}
 			// Boue : parois et lèvres luisantes, et l'eau remonte au fond.
 			float slick = mud * max(sunk, rim);
