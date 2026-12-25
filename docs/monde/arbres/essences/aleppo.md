@@ -9,11 +9,11 @@ Couronne claire vert-jaune, en nuages séparés, tronc gris souvent courbe. Dép
 ## Réglages
 
 - Hauteur 8,2 m (6 à 10), couronne de 2,8 m de rayon, tronc penché.
-- Un arbre du maquis sur quatre. Feuille : couche 9 (aiguilles), teinte vert-jaune baissée le 25/12.
+- Un arbre du maquis sur quatre. Feuille : couche 9 (aiguilles), teinte vert-jaune baissée le 25/12 ; même texture en brosses que le pin sylvestre. Deux charpentières à mi-hauteur.
 
 ## Images
 
-`out/essaim/dir-son/maquis/final/` : `maquis-50m-eleve.png` (taches claires de l'horizon), `maquis-500m-eleve.png`.
+`out/essaim/dir-son/couronnes/img/final/` : `maquis-50m-eleve.png` (taches claires de l'horizon), `maquis-500m-eleve.png`.
 
 ## Défauts connus
 

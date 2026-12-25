@@ -7,8 +7,10 @@ extends RefCounted
 
 const Shapes := preload("../shapes.gd")
 
-const BUDGET := [9000, 900]
-const SHRUB_BUDGET := [1500, 200]
+const BUDGET := [14000, 1400]
+const SHRUB_BUDGET := [2200, 300]
+## Cards rank 1 stands for when it only thins rank 0 out (it enlarges the ones it keeps).
+const WHOLE := [1350, 300]
 
 
 class Wood:
@@ -20,11 +22,17 @@ class Wood:
 	var indices := PackedInt32Array()
 
 	## Tube with bark coordinates: u goes around (whole number of tiles), v up in tiles of 1.6 m.
-	func tube(path: PackedVector3Array, radii: PackedFloat32Array, sides: int, paint: Callable, fine: float, flute := 0.0) -> void:
+	## `roots`: directions of the root swellings of a trunk, part of its own skin: they run into the ground.
+	func tube(path: PackedVector3Array, radii: PackedFloat32Array, sides: int, paint: Callable, fine: float, flute := 0.0, roots := PackedVector3Array(), stout := 0.0) -> void:
 		var side := Vector3.RIGHT
 		var reps := maxf(roundf(TAU * radii[mini(1, radii.size() - 1)] / 0.8), 1.0)
 		var run := 0.0
 		var previous := -1
+		var start := vertices.size()
+		var thick := radii[0]
+		for i in path.size():
+			if path[i].y < 0.7:
+				thick = radii[i]
 		for i in path.size():
 			var forward := (path[mini(i + 1, path.size() - 1)] - path[maxi(i - 1, 0)]).normalized()
 			side = side - forward * side.dot(forward)
@@ -40,6 +48,12 @@ class Wood:
 				var angle := TAU * k / sides
 				var normal := side * cos(angle) + up * sin(angle)
 				var swell := 1.0 + flute * sin(angle * 5.0 + path[i].y * 0.7) * sin(angle * 3.0 - path[i].y * 1.9)
+				if not roots.is_empty():
+					var near := minf(exp(-path[i].y / (thick * 1.3)), 1.6)
+					var lobe := 0.0
+					for root in roots:
+						lobe = maxf(lobe, pow(maxf(normal.dot(root), 0.0), 14.0) * root.length_squared())
+					swell += near * stout * lobe
 				vertices.append(path[i] + normal * radii[i] * swell)
 				normals.append(normal)
 				var around := up * cos(angle) - side * sin(angle)
@@ -51,6 +65,21 @@ class Wood:
 					_triangle(previous + k, previous + k + 1, first + k)
 					_triangle(previous + k + 1, first + k + 1, first + k)
 			previous = first
+		if not roots.is_empty():
+			_round(start, path.size(), sides + 1)
+
+	## Normals of a swollen trunk, from its own shape.
+	func _round(start: int, rings: int, row: int) -> void:
+		for i in rings:
+			var low := maxi(i - 1, 0)
+			var high := mini(i + 1, rings - 1)
+			for k in row:
+				var before := vertices[start + i * row + posmod(k - 1, row - 1)]
+				var after := vertices[start + i * row + posmod(k + 1, row - 1)]
+				var rise := vertices[start + high * row + k] - vertices[start + low * row + k]
+				var normal := rise.cross(after - before).normalized()
+				var at := start + i * row + k
+				normals[at] = normal if normal.dot(normals[at]) > 0.0 else -normal
 
 	func _triangle(a: int, b: int, c: int) -> void:
 		var face := (vertices[b] - vertices[a]).cross(vertices[c] - vertices[a])
@@ -78,6 +107,9 @@ class Plant:
 	var cards: Array = [] # [base, way, up, size, narrow, phase, tone]
 	var tips: Array = [] # cards that hold the silhouette: always kept
 	var far: Array = [] # whole boughs for rank 1; empty: rank 1 thins `cards` out
+	var roots := PackedVector3Array() # directions of the root swellings
+	var heap: Array = [] # [middle, radius] of the bunch being grown: it is lit and shaded as one mass
+	var mood := -1.0 # tint draw shared by a bunch; negative: one draw per card
 
 
 static func grow(recipe: Dictionary, port: String, seed_value: int, rank: int) -> ArrayMesh:
@@ -117,6 +149,56 @@ static func _point_on(path: PackedVector3Array, t: float) -> Vector3:
 	return path[i].lerp(path[i + 1], at - i)
 
 
+## [point, radius] of a rising axis at a height.
+static func _at_height(axis: Array, high: float) -> Array:
+	var path: PackedVector3Array = axis[0]
+	var radii: PackedFloat32Array = axis[1]
+	for i in range(1, path.size()):
+		if path[i].y >= high or i == path.size() - 1:
+			var k := clampf((high - path[i - 1].y) / maxf(path[i].y - path[i - 1].y, 0.001), 0.0, 1.0)
+			return [path[i - 1].lerp(path[i], k), lerpf(radii[i - 1], radii[i], k)]
+	return [path[0], radii[0]]
+
+
+## Cuts the trunk at `high` and splits it into leaders that rise to the top of the crown, each with
+## its share of the wood. Returns [[path, radii, way out], ...], the trunk first.
+static func _fork(p: Plant, r: Dictionary, trunk: Array, high: float, tall: float) -> Array:
+	var rng := p.rng
+	var path: PackedVector3Array = trunk[0]
+	var radii: PackedFloat32Array = trunk[1]
+	var knot: Array = _at_height(trunk, high)
+	var low := PackedVector3Array()
+	var low_radii := PackedFloat32Array()
+	for i in path.size():
+		if path[i].y < high - 0.1:
+			low.append(path[i])
+			low_radii.append(radii[i])
+	var girth: float = knot[1]
+	low.append_array([knot[0], knot[0] + Vector3.UP * girth * 0.9])
+	low_radii.append_array([girth, girth * 0.3])
+	var axes: Array = [[low, low_radii, Vector3.ZERO]]
+	var count: int = r.get("leaders", 3)
+	var turn := rng.randf() * TAU
+	for n in count:
+		var around := turn + TAU * n / count + rng.randf_range(-0.4, 0.4)
+		var way := Vector3(cos(around), 0.0, sin(around))
+		var out: float = r.spread * r.get("open", 0.4) * (0.45 if n == 0 else rng.randf_range(0.8, 1.25))
+		var from: Vector3 = knot[0] - Vector3.UP * girth * 1.4
+		var top := tall * (rng.randf_range(0.93, 0.98) if n == 0 else rng.randf_range(0.84, 0.97)) - from.y
+		var thick := girth * (0.8 if n == 0 else rng.randf_range(0.5, 0.68))
+		var rise := PackedVector3Array()
+		var rise_radii := PackedFloat32Array()
+		var shake := Vector3.ZERO
+		for i in 8:
+			var t := i / 7.0
+			if i > 1:
+				shake += Vector3(rng.randfn(), 0.0, rng.randfn()) * float(r.get("crook", 0.006)) * tall * 1.5
+			rise.append(from + way * out * sin(t * 1.4) + Vector3.UP * top * t + shake)
+			rise_radii.append(maxf(thick * pow(1.0 - t, 0.85), 0.012))
+		axes.append([rise, rise_radii, way * (0.0 if n == 0 else 1.0)])
+	return axes
+
+
 ## Trunk from the ground to `tall`; `lean` shifts it, `sweep` bends it, `crook` shakes it.
 static func _trunk(p: Plant, r: Dictionary, base: Vector3, toward: Vector3, tall: float, radius: float, steps: int) -> Array:
 	var rng := p.rng
@@ -125,33 +207,33 @@ static func _trunk(p: Plant, r: Dictionary, base: Vector3, toward: Vector3, tall
 	var drift := Vector3.ZERO
 	var turn := rng.randf() * TAU
 	var bend := Vector3(cos(turn), 0.0, sin(turn)) * float(r.get("sweep", 0.03)) * tall
-	for i in steps + 1:
-		# Rings are tight near the ground, where the foot flares and where one looks from.
+	# Rings are tight near the ground, where the foot flares and where one looks from.
+	var marks := PackedFloat32Array([0.0, 0.0, 0.14 / tall, 0.34 / tall, 0.66 / tall])
+	for i in range(1, steps + 1):
 		var t := pow(float(i) / steps, 1.35)
+		if t * tall > 0.9:
+			marks.append(t)
+	for i in marks.size():
+		var t := marks[i]
 		var crook: float = r.get("crook", 0.006) * tall
-		if i > 1:
+		if i > 4:
 			drift += Vector3(rng.randfn(), 0.0, rng.randfn()) * crook
 		var at := base + Vector3(toward.x, 0.0, toward.z) * t * tall + Vector3.UP * (t * tall) + drift * t + bend * sin(PI * t * 0.9)
 		if i == 0:
 			at.y -= 0.35
 		path.append(at)
-		var h := t * tall
+		var h := t * tall if i > 0 else -0.35
 		var taper := pow(maxf(1.0 - t * 0.93, 0.0), 0.8) / pow(maxf(1.0 - 0.93 / tall, 0.2), 0.8)
-		var flare := 1.0 + float(r.get("flare", 0.55)) * exp(-maxf(h, 0.0) / (radius * 2.2))
+		var flare := 1.0 + float(r.get("flare", 0.55)) * minf(exp(-h / (radius * 1.5)), 1.2)
 		radii.append(maxf(radius * taper * flare, 0.012))
 	return [path, radii]
 
 
-static func _roots(p: Plant, radius: float, count: int, reach: float) -> void:
-	var rng := p.rng
-	var start := rng.randf() * TAU
+static func _roots(p: Plant, count: int) -> void:
+	var start := p.rng.randf() * TAU
 	for i in count:
-		var turn := start + TAU * i / count + rng.randf_range(-0.35, 0.35)
-		var out := Vector3(cos(turn), 0.0, sin(turn))
-		var far := radius * reach * rng.randf_range(0.7, 1.25)
-		p.tubes.append([PackedVector3Array([out * radius * 0.35 + Vector3.UP * radius * rng.randf_range(1.3, 2.1),
-				out * radius * 1.2 + Vector3.UP * radius * 0.35, out * far * 0.62 + Vector3.DOWN * 0.03, out * far + Vector3.DOWN * 0.3]),
-				PackedFloat32Array([radius * 0.25, radius * 0.42, radius * 0.2, 0.012]), radius * 0.5, 0.0])
+		var turn := start + TAU * i / count + p.rng.randf_range(-0.4, 0.4)
+		p.roots.append(Vector3(cos(turn), 0.0, sin(turn)) * p.rng.randf_range(0.65, 1.1))
 
 
 static func _tree(p: Plant, r: Dictionary, port: String) -> void:
@@ -166,7 +248,7 @@ static func _tree(p: Plant, r: Dictionary, port: String) -> void:
 	var crown := Vector3(0.0, tall * lerpf(first, 1.0, 0.45), 0.0)
 	var girth := Vector3(spread, tall * (1.0 - first) * 0.55, spread)
 	# Light comes from above: inside a closed wood the foot of a crown is dark.
-	r["day"] = Vector3(first * tall, tall, 0.3 if port == "forest" else 0.62)
+	r["day"] = Vector3(first * tall, tall, 0.42 if port == "forest" else 0.7)
 	for stem in stems:
 		var toward := Vector3(rng.randf_range(-1, 1), 0.0, rng.randf_range(-1, 1)) * float(r.get("lean", 0.015))
 		var base := Vector3.ZERO
@@ -174,11 +256,15 @@ static func _tree(p: Plant, r: Dictionary, port: String) -> void:
 			var around := TAU * stem / stems + rng.randf()
 			toward += Vector3(cos(around), 0.0, sin(around)) * 0.28
 			base = Vector3(cos(around), 0.0, sin(around)) * radius * 0.6
-		var top := tall * (0.86 if r.get("forked", false) else 1.0) * (rng.randf_range(0.6, 0.8) if dead else 1.0)
+		var top := tall * (rng.randf_range(0.6, 0.8) if dead else 1.0)
 		var trunk := _trunk(p, r, base, toward, top, radius * (1.0 if stems == 1 else 0.75), 18)
-		var path: PackedVector3Array = trunk[0]
-		var radii: PackedFloat32Array = trunk[1]
-		p.tubes.append([path, radii, 10.0, 0.0])
+		var fork: float = 0.0 if dead else r.get("fork", 0.0)
+		var axes: Array = [[trunk[0], trunk[1], Vector3.ZERO]]
+		if fork > 0.0:
+			axes = _fork(p, r, trunk, tall * fork * rng.randf_range(0.88, 1.12), tall)
+		for index in axes.size():
+			p.tubes.append([axes[index][0], axes[index][1], 10.0 if index == 0 else 5.0, 0.0])
+		var knot: float = axes[0][0][axes[0][0].size() - 1].y
 		var limbs: int = maxi(int(r.limbs) / stems, 3)
 		if dead:
 			limbs = limbs / 3
@@ -193,17 +279,28 @@ static func _tree(p: Plant, r: Dictionary, port: String) -> void:
 					tier = rng.randf_range(0.76, 1.14)
 				u = clampf((index / whorl + 0.5 + rng.randf_range(-0.36, 0.36)) / ceilf(float(limbs) / whorl), 0.0, 0.999)
 			var h := lerpf(first, 0.975, u) * tall
-			var t := clampf(h / top, 0.0, 0.98)
-			var from := _point_on(path, pow(t, 1.0 / 1.35))
+			var axis: Array = axes[0]
+			if axes.size() > 1 and h > knot * 0.97:
+				axis = axes[1 + index % (axes.size() - 1)]
+			var spot := _at_height(axis, minf(h, axis[0][axis[0].size() - 1].y * 0.97))
+			var from: Vector3 = spot[0]
 			turn += TAU / whorl + rng.randf_range(-0.4, 0.4) if whorl > 1 else 2.399 + rng.randf_range(-0.5, 0.5)
+			if axis[2] != Vector3.ZERO:
+				turn = atan2(axis[2].z, axis[2].x) + rng.randfn() * 1.1
 			var reach := spread * _profile(shape, u) * rng.randf_range(0.72, 1.12) * tier
+			if axes.size() > 1:
+				# A leader already stands on its own side of the crown.
+				reach = maxf(reach - from.x * cos(turn) - from.z * sin(turn), reach * 0.35)
 			var rise: float = lerpf(r.rise.x, r.rise.y, pow(u, r.get("rise_power", 1.0))) + rng.randf_range(-0.12, 0.12)
 			var thick: float = radius * (1.0 - 0.75 * h / tall) * r.get("limb", 0.42) * clampf(reach / spread + 0.25, 0.3, 1.0)
+			thick = minf(thick, float(spot[1]) * 0.8)
 			_limb(p, r, from, turn, rise, reach, maxf(thick, 0.015), u, crown, girth, dead)
 		# Leader: the very top, so the silhouette ends in a spire or a rounded head.
+		p.heap = []
+		p.mood = rng.randf()
 		if not dead and r.style == "spray":
 			# A spire: the bare-looking shoot of the year, and two small crowns of twigs under it.
-			var tip := path[path.size() - 1]
+			var tip: Vector3 = axes[0][0][axes[0][0].size() - 1]
 			for k in 3:
 				var out := Vector3(cos(k * 1.047), 0.0, sin(k * 1.047))
 				_card(p, tip - Vector3.UP * 0.35, Vector3.UP, out, 0.85, r, crown, girth, true, 0.42)
@@ -214,24 +311,28 @@ static func _tree(p: Plant, r: Dictionary, port: String) -> void:
 				_card(p, at, way, Vector3.UP, 0.28 + 0.05 * k, r, crown, girth, true)
 			p.far.append_array(p.tips)
 		elif not dead:
-			var tip := path[path.size() - 1]
-			var size: float = r.card
-			for k in int(r.get("leader", 7)):
-				var around := k * 2.399
-				var way := Vector3(cos(around) * 0.45, 1.0 if k < 2 else 0.45, sin(around) * 0.45).normalized()
-				var at := tip - Vector3.UP * size * (0.75 + 0.13 * k)
-				_card(p, at, way, Vector3(cos(around + 1.57), 0.0, sin(around + 1.57)), size * (0.75 + 0.04 * k), r, crown, girth, true)
+			for axis: Array in (axes.slice(1) if axes.size() > 1 else axes):
+				var tip: Vector3 = axis[0][axis[0].size() - 1]
+				var size: float = r.card
+				if r.has("far"):
+					p.heap = [tip - Vector3.UP * size * 0.4, size * 1.1]
+					_mass(p, r, p.heap[0], float(r.far) * 0.8, Vector3.UP, 2, crown, girth)
+				for k in int(r.get("leader", 7)):
+					var around := k * 2.399
+					var way := Vector3(cos(around) * 0.45, 1.0 if k < 2 else 0.45, sin(around) * 0.45).normalized()
+					var at := tip - Vector3.UP * size * (0.75 + 0.13 * k)
+					_card(p, at, way, Vector3(cos(around + 1.57), 0.0, sin(around + 1.57)), size * (0.75 + 0.04 * k), r, crown, girth, true)
 		# Dead snags on the bare part of the trunk.
 		for k in int(r.get("stubs", 0)):
 			var h := rng.randf_range(0.05, maxf(first, 0.3)) * tall
-			var from := _point_on(path, pow(clampf(h / top, 0.0, 0.97), 1.0 / 1.35))
+			var from: Vector3 = _at_height(axes[0], h)[0]
 			var around := rng.randf() * TAU
 			var out := Vector3(cos(around), rng.randf_range(-0.25, 0.25), sin(around)).normalized()
 			var reach := rng.randf_range(0.25, 0.9) * (1.6 if rng.randf() < 0.2 else 1.0)
 			p.tubes.append([PackedVector3Array([from, from + out * reach * 0.6, from + out * reach + Vector3.DOWN * reach * 0.18]),
 					PackedFloat32Array([radius * 0.14, radius * 0.08, 0.006]), 0.02, 0.7])
 	if port != "young":
-		_roots(p, radius, int(r.get("roots", 5)), r.get("root_reach", 3.6))
+		_roots(p, int(r.get("roots", 5)))
 
 
 static func _limb(p: Plant, r: Dictionary, from: Vector3, turn: float, rise: float, reach: float, thick: float, u: float, crown: Vector3, girth: Vector3, dead: bool) -> void:
@@ -262,6 +363,7 @@ static func _limb(p: Plant, r: Dictionary, from: Vector3, turn: float, rise: flo
 				p.tubes.append([PackedVector3Array([path[i], path[i] + side * reach * 0.22]), PackedFloat32Array([radii[i] * 0.55, 0.004]), 0.01, 1.0])
 		return
 	var bare: float = r.get("bare_limb", 0.2)
+	p.mood = rng.randf()
 	match style:
 		"spray":
 			# Boughs that fall then rise again: a roof of two leaning sprays along the limb, and a curtain
@@ -284,11 +386,15 @@ static func _limb(p: Plant, r: Dictionary, from: Vector3, turn: float, rise: flo
 			# From 20 m on, the same bough in three cards as long as the limb.
 			var chord := (end - from).normalized()
 			var level := chord.cross(Vector3.UP).normalized()
-			var whole := maxf(from.distance_to(end) * 1.22, size * 0.6)
+			var whole := maxf(from.distance_to(end) * 1.14, size * 0.6)
 			var wide := clampf(size * 1.6 / whole, 0.85, 1.2)
 			for hand: float in [-1.0, 1.0]:
 				_card(p, from, (chord + level * hand * 0.12).normalized(), Vector3.UP.rotated(chord, hand * rng.randf_range(0.7, 1.05)), whole, r, crown, girth, false, wide, 0.95, p.far)
 			_card(p, from - Vector3.UP * whole * 0.1, chord, level, whole * 0.94, r, crown, girth, false, wide * 0.7, 0.65, p.far)
+			# Two shorter sprays close to the trunk: it must not show like a pole.
+			var turned := level * (1.0 if rng.randf() < 0.5 else -1.0)
+			_card(p, from, (chord * 0.8 + turned * 0.45 + Vector3.DOWN * 0.3).normalized(), Vector3.UP.rotated(chord, rng.randf_range(-0.4, 0.4)), whole * 0.7, r, crown, girth, false, wide * 1.1, 0.75, p.far)
+			_card(p, from, (chord * 0.8 - turned * 0.35 + Vector3.DOWN * 0.5).normalized(), (level + Vector3.UP * 0.6).normalized(), whole * 0.6, r, crown, girth, false, wide * 1.1, 0.6, p.far)
 		"tuft", "clump", "cloud":
 			# Bouquets at the ends of side twigs: sky shows between them.
 			var twigs: int = r.get("twigs", 4)
@@ -301,6 +407,10 @@ static func _limb(p: Plant, r: Dictionary, from: Vector3, turn: float, rise: flo
 				p.tubes.append([PackedVector3Array([on, on + side * span * 0.55 + Vector3.DOWN * span * 0.05, end]),
 						PackedFloat32Array([thick * 0.3, thick * 0.2, 0.006]), thick * 0.2, 1.0])
 				var puff: float = r.puff * rng.randf_range(0.75, 1.2)
+				p.heap = [end, puff + size * 0.45]
+				p.mood = rng.randf()
+				if r.has("far"):
+					_mass(p, r, end, float(r.far) * rng.randf_range(0.85, 1.15), side, int(r.get("sheets", 3)), crown, girth)
 				for c in int(r.per_puff):
 					var v := Vector3(rng.randfn(), rng.randfn() * float(r.get("flat", 0.55)), rng.randfn()).normalized()
 					var lay: Vector3 = (v + side * 0.5 + Vector3.UP * r.get("up", 0.25)).normalized()
@@ -316,13 +426,18 @@ static func _limb(p: Plant, r: Dictionary, from: Vector3, turn: float, rise: flo
 				var on := _point_on(path, t)
 				var along := (_point_on(path, t + 0.15) - _point_on(path, t - 0.1)).normalized()
 				var side := along.cross(Vector3.UP).normalized() * (1.0 if i % 2 == 0 else -1.0)
-				var span := reach * rng.randf_range(0.12, 0.3) * (1.2 - t)
-				var end := on + (side + along * 0.5 + Vector3.UP * rng.randf_range(-0.15, 0.25)).normalized() * span
+				var span := reach * rng.randf_range(0.18, 0.46) * (1.15 - 0.8 * t)
+				var end := on + (side + along * 0.5 + Vector3.UP * rng.randf_range(-0.2, 0.45)).normalized() * span
 				p.tubes.append([PackedVector3Array([on, end]), PackedFloat32Array([thick * 0.22, 0.004]), thick * 0.1, 1.0])
+				p.heap = [on.lerp(end, 0.6), size * 1.1]
+				if i % 2 == 0:
+					p.mood = rng.randf()
+				if r.has("far") and (i * 2) % 3 < 2:
+					_mass(p, r, p.heap[0], float(r.far) * rng.randf_range(0.8, 1.1), (side + along).normalized(), int(r.get("sheets", 2)), crown, girth)
 				for c in int(r.per_puff):
-					var lay := (side * rng.randf_range(0.2, 1.0) + along * rng.randf_range(0.2, 1.0) + Vector3.UP * rng.randf_range(-0.3, 0.3)).normalized()
+					var lay := (side * rng.randf_range(0.2, 1.0) + along * rng.randf_range(0.2, 1.0) + Vector3.UP * rng.randf_range(-0.35, 0.5)).normalized()
 					var big := size * rng.randf_range(0.75, 1.15)
-					var spot := on.lerp(end, rng.randf()) + Vector3(rng.randfn(), rng.randfn() * 0.5, rng.randfn()) * size * 0.22
+					var spot := on.lerp(end, rng.randf()) + Vector3(rng.randfn(), rng.randfn() * 0.8, rng.randfn()) * size * 0.3
 					_card(p, spot - lay * big * 0.3, lay, (Vector3.UP + Vector3(rng.randfn(), 0.0, rng.randfn()) * 0.8).normalized(), big, r, crown, girth, c == 0 and i == n - 1)
 		"hang":
 			# Birch: thin rising limbs, long weeping strings of small leaves.
@@ -340,6 +455,19 @@ static func _limb(p: Plant, r: Dictionary, from: Vector3, turn: float, rise: flo
 					_card(p, mid + Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * 0.16 + Vector3.UP * size * (0.3 - 0.4 * c), lay, face, big, r, crown, girth, i == n - 1)
 
 
+## The same bunch seen from 20 m on: two or three crossed boughs of its full size, whose planes stand
+## up, so that one of them always faces the eye.
+static func _mass(p: Plant, r: Dictionary, middle: Vector3, size: float, out: Vector3, count: int, crown: Vector3, girth: Vector3) -> void:
+	var rng := p.rng
+	var turn := rng.randf() * PI
+	for k in count:
+		var around := turn + PI * k / count + rng.randf_range(-0.25, 0.25)
+		var face := Vector3(cos(around), rng.randf_range(0.1, 0.7), sin(around)).normalized()
+		var way: Vector3 = (out * 0.8 + Vector3.UP * r.get("lift_far", 0.35) + Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * 0.35).normalized()
+		var big := size * rng.randf_range(0.85, 1.1)
+		_card(p, middle - way * big * 0.52, way, face, big, r, crown, girth, false, -1.0, 1.0, p.far)
+
+
 static func _card(p: Plant, base: Vector3, way: Vector3, up: Vector3, size: float, r: Dictionary, crown: Vector3, girth: Vector3, keep: bool, narrow := -1.0, dim := 1.0, into: Variant = null) -> void:
 	var rng := p.rng
 	var center := base + way * size * 0.5
@@ -349,7 +477,7 @@ static func _card(p: Plant, base: Vector3, way: Vector3, up: Vector3, size: floa
 		var day: Vector3 = r.day
 		depth *= lerpf(day.z, 1.0, smoothstep(day.x, day.y, center.y)) * dim
 	var normal := (out.normalized() * 0.75 + Vector3.UP * 0.4).normalized()
-	var card := [base, way, up, size, narrow if narrow > 0.0 else float(r.get("narrow", 1.0)), normal, Color(depth, 1.0, rng.randf(), rng.randf()), 0.6 if r.has("day") else 1.0]
+	var card := [base, way, up, size, narrow if narrow > 0.0 else float(r.get("narrow", 1.0)), normal, Color(depth, 1.0, rng.randf() if p.mood < 0.0 else clampf(p.mood + rng.randf_range(-0.05, 0.05), 0.0, 1.0), rng.randf()), 0.6 if r.has("day") and p.heap.is_empty() else 1.0, p.heap]
 	if into != null:
 		into.append(card)
 	elif keep:
@@ -473,10 +601,10 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 			blend = smoothstep(upper.x * tall, upper.y * tall, at.y)
 		if foot > 0.0:
 			blend = 1.0 - smoothstep(foot * 0.35, foot, at.y)
-		var shade := lerpf(0.45, 1.0, smoothstep(0.0, 0.9, at.y))
+		var shade := lerpf(0.62, 1.0, smoothstep(0.0, 0.6, at.y))
 		if not dead and r.has("day"):
 			# Wood inside the crown stays in the shade of the leaves.
-			shade *= lerpf(1.0, 0.5, smoothstep(r.day.x - 1.0, r.day.x + 2.0, at.y))
+			shade *= lerpf(1.0, r.get("wood_shade", 0.36), smoothstep(r.day.x * 0.55, r.day.x * 1.1 + 0.5, at.y))
 		return Color(shade, blend, 0.0, 1.0 if dead else 0.0)
 	var twig_paint := func(at: Vector3) -> Color:
 		var c: Color = paint.call(at)
@@ -488,13 +616,13 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 	var limb_paint := func(at: Vector3) -> Color:
 		var c: Color = paint.call(at)
 		if not dead and not shrub:
-			c.r *= 0.6
+			c.r *= 0.75
 		return c
 	# Thickest first: the wood that does not fit the budget is the thinnest.
 	var order := p.tubes.duplicate()
 	order.sort_custom(func(a: Array, b: Array) -> bool: return a[2] > b[2])
 	var spent := 0
-	var allow := int(budget * (0.42 if rank == 0 else 0.34))
+	var allow := int(budget * (0.36 if rank == 0 else 0.26))
 	if dead:
 		allow = budget - 100
 	elif shrub:
@@ -505,15 +633,18 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 		var trunk: bool = tube[2] >= 1.0 and not shrub
 		var sides := 3
 		if rank == 0:
-			sides = 14 if trunk else (6 if tube[2] > 0.06 else (4 if tube[2] > 0.025 else 3))
+			sides = (24 if tube[2] > 8.0 else 10) if trunk else (6 if tube[2] > 0.06 else (4 if tube[2] > 0.025 else 3))
 		elif trunk:
-			sides = 6
+			sides = 8 if tube[2] > 8.0 else 4
 		if rank == 1:
 			# Keep every other ring, and both ends.
 			var thin := PackedVector3Array()
 			var thin_radii := PackedFloat32Array()
 			var step := 4 if trunk else maxi((path.size() - 1) / 2, 1)
-			for i in range(0, path.size() - 1, step):
+			for i in path.size() - 1:
+				# The foot keeps its flare: three rings between the ground and one metre.
+				if i % step != 0 and not (trunk and tube[2] > 8.0 and i == 2):
+					continue
 				thin.append(path[i])
 				thin_radii.append(radii[i])
 			thin.append(path[path.size() - 1])
@@ -525,7 +656,8 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 			continue
 		spent += cost
 		var limb: bool = tube[3] > 0.6
-		wood.tube(path, radii, sides, twig_paint if limb else (limb_paint if tube[3] > 0.3 else paint), tube[3], r.get("flute", 0.07) if trunk and rank == 0 else 0.0)
+		wood.tube(path, radii, sides, twig_paint if limb else (limb_paint if tube[3] > 0.3 else paint), tube[3], r.get("flute", 0.07) if trunk and rank == 0 else 0.0,
+				p.roots if trunk and tube[2] > 8.0 else PackedVector3Array(), r.get("stout", 0.4))
 	var mesh := ArrayMesh.new()
 	wood.commit(mesh)
 	var leaves := Shapes.Builder.new()
@@ -533,7 +665,7 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 	if total > 0:
 		var per := 4 if rank == 0 else 2
 		var room := (budget - spent) / per
-		var full := mini(total, int((SHRUB_BUDGET[0] * 0.8 if shrub else BUDGET[0] * 0.6) / 4))
+		var full := mini(total, int(WHOLE[1 if shrub else 0]))
 		var keep := mini(total, room)
 		# Fewer cards, bigger: the covered area stays about the same.
 		var grow_by := pow(float(maxi(full, keep)) / keep, 0.5) * (1.0 if rank == 0 else 0.95)
@@ -541,13 +673,14 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 			grow_by = pow(float(total) / keep, 0.45)
 		# The highest card holds the height: it is drawn at both ranks, never enlarged.
 		var rest := p.cards + p.tips
+		var cells: bool = r.get("cells", false)
 		var top: Array = rest[0]
 		for card: Array in rest:
 			if card[0].y + maxf(card[1].y, 0.0) * card[3] > top[0].y + maxf(top[1].y, 0.0) * top[3]:
 				top = card
 		# Enlarged cards never rise above it.
 		var ceiling: float = top[0].y + maxf(top[1].y, 0.0) * top[3]
-		_leaf(leaves, top, grow_by, rank, 0.0, ceiling)
+		_leaf(leaves, top, grow_by, rank, 0.0, ceiling, cells)
 		keep -= 1
 		var tips := p.tips
 		if rank == 1 and not p.far.is_empty():
@@ -558,10 +691,10 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 			grow_by = sqrt(maxf(float(rest.size()) / keep, 1.0))
 		var tip_count := mini(tips.size(), maxi(keep / 6, 8))
 		for i in tip_count:
-			_leaf(leaves, tips[i * tips.size() / tip_count], grow_by, rank, 0.55, ceiling)
+			_leaf(leaves, tips[i * tips.size() / tip_count], grow_by, rank, 0.55, ceiling, cells)
 		var count := mini(keep - tip_count, rest.size())
 		for i in count:
-			_leaf(leaves, rest[int((i + 0.5) * rest.size() / count)], grow_by, rank, 1.0, ceiling)
+			_leaf(leaves, rest[int((i + 0.5) * rest.size() / count)], grow_by, rank, 1.0, ceiling, cells)
 	if leaves.vertices.is_empty():
 		for k in 3:
 			leaves.point(Vector3.UP * tall * 0.5, Vector3.UP, Vector2.ZERO)
@@ -569,8 +702,9 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 	return leaves.commit(mesh)
 
 
-## A sprig card: folded along its stem near (two planes), a single quad far away.
-static func _leaf(b: Shapes.Builder, card: Array, grow_by: float, rank: int, tip: float, ceiling: float) -> void:
+## A sprig card: folded along its stem near (two planes), a single quad far away. `cells`: its texture
+## holds two sprigs above (rank 0) and two whole boughs below (rank 1), drawn by lot and mirrored.
+static func _leaf(b: Shapes.Builder, card: Array, grow_by: float, rank: int, tip: float, ceiling: float, cells: bool) -> void:
 	var way: Vector3 = card[1]
 	var size: float = card[3] * (1.0 + (grow_by - 1.0) * tip)
 	# A bigger card grows around its middle: the silhouette does not swell.
@@ -583,15 +717,27 @@ static func _leaf(b: Shapes.Builder, card: Array, grow_by: float, rank: int, tip
 	var normal: Vector3 = card[5]
 	var tone: Color = card[6]
 	var root: float = card[7] # the heart of a bouquet is darker than its tips
+	var heap: Array = card[8]
+	var lot := int(tone.a * 4096.0)
+	var light := (normal + Vector3.UP).normalized()
 	var columns := 2 if rank == 0 else 1
 	var first := b.vertices.size()
 	for j in 2:
 		for i in columns + 1:
 			var u := float(i) / columns
 			var fold := absf(u - 0.5) * 2.0 if columns == 2 else 0.6
-			var at: Vector3 = base + way * size * j + side * size * card[4] * (u - 0.5) - face * size * (0.2 * fold * card[4] + 0.1 * j)
+			var at: Vector3 = base + way * size * j + side * size * card[4] * (u - 0.5) - face * size * ((0.28 if rank == 0 else 0.2) * fold * card[4] + 0.1 * j)
 			var shade := (normal + side * (u - 0.5) * 0.6 + way * (j - 0.4) * 0.3).normalized()
-			b.point(at, shade, Vector2(u, 1.0 - j), Color(tone.r * lerpf(root, 1.0, j), 0.25 + 0.6 * j, tone.b, tone.a))
+			var deep := tone.r * lerpf(root, 1.0, j)
+			if not heap.is_empty():
+				# A bunch is a small dome: bright above and outside, dark below and towards the limb.
+				var from: Vector3 = ((at - heap[0]) / float(heap[1])).limit_length(1.0)
+				shade = (normal * 0.5 + from * 0.9 + Vector3.UP * 0.1).normalized()
+				deep = tone.r * lerpf(0.45, 1.0, smoothstep(-0.8, 0.6, from.dot(light)))
+			var uv := Vector2(u, 1.0 - j)
+			if cells:
+				uv = Vector2((1.0 - u if lot % 4 > 1 else u) + lot % 2, uv.y + rank) * 0.5
+			b.point(at, shade, uv, Color(deep, 0.25 + 0.6 * j, tone.b, tone.a))
 	for i in columns:
 		b.triangle(first + i, first + i + 1, first + i + columns + 1)
 		b.triangle(first + i + 1, first + i + columns + 2, first + i + columns + 1)

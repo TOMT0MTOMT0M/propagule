@@ -11,7 +11,7 @@ func _initialize() -> void:
 	var checked := 0
 	for id: String in Species.SPECIES:
 		var shrub: bool = Species.SPECIES[id].get("shrub", false)
-		var limit := [1500, 200] if shrub else [9000, 900]
+		var limit := [2200, 300] if shrub else [14000, 1400]
 		var most := [0, 0]
 		var heights: Array = []
 		for v in Species.variants(id):

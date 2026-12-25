@@ -9,12 +9,14 @@
 | `moss` | quantité de mousse |
 | `sway`, `tint` | souplesse, teinte |
 
-**Couleurs de sommet** (`tree_forms.gd`) : r clarté, g seconde écorce, b bois fin, a bois mort. Le bois pris dans la couronne descend à 0,5 et les branches à 0,6 de plus : elles vivent à l'ombre de leurs feuilles et ne font plus de barres blanches en lisière.
+**Couleurs de sommet** (`tree_forms.gd`) : r clarté, g seconde écorce, b bois fin, a bois mort. Le bois s'assombrit peu à peu dès la moitié du fût, jusqu'à 0,36 dans la couronne (`wood_shade`, 0,26 pour l'épicéa), les branches à 0,75 de plus : elles vivent à l'ombre de leurs feuilles et ne font plus de barres blanches en lisière.
 
-**Textures** (`tools/tree_textures.py`, tuile de 0,8 m sur 1,6 m) : hêtre assombri, lichen à bord fondu et peu contrasté ; bois mort gris moyen au lieu de blanc.
+**Textures** (`tools/tree_textures.py`, tuile de 0,8 m sur 1,6 m). Chêne et bas du pin : la couleur suit la profondeur du sillon (`furrow`), du brun au gris, sans trait dessiné ; largeur et tracé des sillons varient, le fond reste éclairé. Reliefs ramenés de 30 à 20-24 mm. Écailles de l'épicéa plus petites et moins ombrées. Hêtre assombri, lichen à bord fondu et peu contrasté ; bois mort gris moyen au lieu de blanc.
 
-**Images de référence** : `out/essaim/dir-son/lointains/img/final/temperate-5m-eleve.png` (hêtre, chêne), `taiga-5m-eleve.png` (pin, bouleau, épicéa).
+**Images de référence** : `out/essaim/dir-son/couronnes/img/final/temperate-5m-eleve.png` (hêtre, chêne), `taiga-5m-eleve.png` (pin, bouleau, épicéa).
 
 **Coût** : compris dans celui de la forêt (2,3 ms dans le bois, spec 019, mesure polluée) ; jamais isolé.
 
-**Défaut connu** : crevasses du pin et du chêne très noires et régulières de près ; écailles de l'épicéa en galets.
+**Pied** (`tree_forms.gd`, `Wood.tube`) : les racines sont des renflements de la peau du tronc (`roots`, `stout`), plus des tubes ajoutés ; normales recalculées sur la forme, anneaux serrés sous 0,7 m, prolongés de 35 cm sous le sol.
+
+**Défaut connu** : la texture s'étire sur les renflements du pied.

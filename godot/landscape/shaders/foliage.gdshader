@@ -20,6 +20,9 @@ uniform float sway = 1.0;
 uniform float translucency = 1.0;
 uniform vec3 tint = vec3(1.0);
 uniform float variation = 0.35;
+uniform vec2 tone_span = vec2(0.82, 1.18); // écart de clarté d'un rameau à l'autre
+uniform float mip_gain = 0.16; // découpe élargie à chaque niveau de réduction
+uniform vec2 edge_fade = vec2(0.06, 0.24); // effacement d'une carte vue par la tranche
 
 varying vec3 shade;
 varying float inner;
@@ -34,7 +37,7 @@ void vertex() {
 	vec4 rnd = scatter ? INSTANCE_CUSTOM : vec4(0.0, seed, seed, fract(seed * 7.7));
 	// Teinte par plante, puis par rameau : vert froid à vert-jaune fatigué.
 	float mood = clamp(rnd.w * 0.65 + COLOR.b * 0.35, 0.0, 1.0);
-	shade = mix(vec3(1.0), mix(vec3(0.70, 0.88, 0.82), vec3(1.42, 1.14, 0.66), mood), variation) * mix(0.82, 1.18, fract(COLOR.b * 5.3)) * tint;
+	shade = mix(vec3(1.0), mix(vec3(0.70, 0.88, 0.82), vec3(1.42, 1.14, 0.66), mood), variation) * mix(tone_span.x, tone_span.y, fract(COLOR.b * 5.3)) * tint;
 	vec2 zones = tone_zones(o.xz);
 	shade *= mix(vec3(0.72, 0.90, 0.88), vec3(1.30, 1.08, 0.74), clamp(0.5 + zones.y * 1.3 + zones.x * 0.5, 0.0, 1.0));
 	inner = COLOR.r;
@@ -95,9 +98,9 @@ void fragment() {
 	vec4 n = texture(plant_detail, vec3(UV, layer));
 	// Une carte vue par la tranche trahit le procédé : elle s'efface.
 	vec3 plane = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
-	float edge = scatter ? 1.0 : smoothstep(0.06, 0.24, abs(dot(plane, VIEW)));
+	float edge = scatter ? 1.0 : smoothstep(edge_fade.x, edge_fade.y, abs(dot(plane, VIEW)));
 	vec2 px = max(fwidth(UV) * 1024.0, vec2(1.0));
-	ALPHA = seen.y <= dither || 1.0 - seen.x > dither ? 0.0 : clamp(c.a * (1.0 + 0.16 * log2(max(px.x, px.y))), 0.0, 1.0) * edge;
+	ALPHA = seen.y <= dither || 1.0 - seen.x > dither ? 0.0 : clamp(c.a * (1.0 + mip_gain * log2(max(px.x, px.y))), 0.0, 1.0) * edge;
 	if (lens.y > 0.0 && PROJECTION_MATRIX[3][3] < 0.5) {
 		float keep = max(smoothstep(lens.x, lens.y, length(VERTEX)), 1.0 - smoothstep(lens.z, lens.z * 2.0, rise));
 		ALPHA = keep <= dither ? 0.0 : ALPHA;

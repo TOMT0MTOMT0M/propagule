@@ -49,3 +49,11 @@ Fiche du 23/12/2026, pour la [spec 019](../specs/019-arbres.md). Photos vues en 
 - Couronnes de parc (branches jusqu'en bas) au milieu d'un bois serré.
 - Une seule teinte : d'un arbre au voisin, le vert change nettement.
 - Le sol visible entre des arbres lointains.
+
+## Couronnes et écorces, regardées le 25/12/2026
+
+Vignettes de Wikimedia Commons, rien n'est copié : [houppiers de pin sylvestre vus d'en bas](https://commons.wikimedia.org/w/index.php?search=Pinus+sylvestris+crown&title=Special:MediaSearch&type=image), [écorce de chêne](https://commons.wikimedia.org/w/index.php?search=Quercus+robur+bark&title=Special:MediaSearch&type=image), [hêtre en été](https://commons.wikimedia.org/w/index.php?search=Fagus+sylvatica+tree+summer&title=Special:MediaSearch&type=image).
+
+- Pin vu d'en bas : branches longues, fines et sombres, visibles jusqu'au bout ; touffes petites et groupées aux extrémités, ciel entre elles, bord effrangé sans contour.
+- Chêne : crêtes étroites et inégales qui se rejoignent et se séparent, coupées en travers ; sillons brun-gris, jamais noirs ; verdi par plaques.
+- Hêtre : le tronc se partage en plusieurs grosses branches montantes, sombres dans la couronne ; feuillage en masses, bord fin et troué.
