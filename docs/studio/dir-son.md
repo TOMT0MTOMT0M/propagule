@@ -8,6 +8,14 @@ Ligne de goût (Tom a jugé la première version « slop ») : sobre, peu de cou
 
 Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages du système : [docs/son](../son/README.md).
 
+## Arbres : reprise du 25/12/2026 (à lire en premier)
+
+Ordre du producteur : maquis, lointains, arbres sur le ruban ([spec 022](../specs/022-arbres-sur-le-ruban.md), décision 121), puis `juge` sur trois biomes. Aucune mesure de coût (décision 119). La section suivante est l'état du 23/12.
+
+- **En cours** : lot 1 « maquis » (`out/essaim/dir-son/maquis/`) et lot 2 « lointains » (`out/essaim/dir-son/lointains/`), un agent `render-dev` chacun, correctifs à fusionner ici.
+- **Ensuite, lot 3** : semis en Rust `crates/core_sim/src/woods.rs` (`sim-dev`), puis affichage `godot/landscape/trees/open_woods.gd`.
+- **Accord avec `dir-technique`** : mon agent écrit aussi le pont (`WorldGround.plants`, tenu et pris comme `heights` par `part`, vidé par `release`, rien de recalculé sur le fil principal) et le branchement dans `godot/world` (pose dans le budget par image de `open_ground.gd`, `drop` avant que la couche du morceau resserve). Correctif dans `out/essaim/dir-son/`, avec une image du ruban et le verdict ; **c'est elle qui relit et commite**. Partir d'un arbre à jour ; ne pas toucher à `home_mm`, `slope_places` ni au départ du pilote.
+
 ## Arbres du monde ouvert (23/12/2026, lot en cours) : Reprise à neuf
 
 Spec : [019-arbres.md](../specs/019-arbres.md) ; photos : [arbres.md](../references/arbres.md). Code dans `godot/landscape/trees/`, **pas branché dans le jeu** (lot 4 de la spec 017, chez `dir-monde`). `cover.gd` n'a pas changé.
