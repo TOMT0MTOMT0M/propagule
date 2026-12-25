@@ -14,7 +14,7 @@ mod atlas;
 mod react;
 mod spread;
 
-pub use atlas::{births, provinces};
+pub use atlas::{births, province_at, provinces};
 pub use react::{may_press, react, trust_after, Deed, Reaction, Scene, TRUST_HUNTER_CAP};
 
 use crate::deal::{seed_for, Domain, Watch};

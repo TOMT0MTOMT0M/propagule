@@ -40,7 +40,7 @@ pub fn births(map: &WorldMap) -> [(&'static str, usize); 10] {
 }
 
 /// Province d'un point du monde ; l'est rejoint l'ouest, le nord et le sud sont bornés.
-fn province_at(at: Vec2) -> usize {
+pub fn province_at(at: Vec2) -> usize {
     let column = at.x.rem_euclid(WIDTH_MM) / (WIDTH_MM / COLUMNS as i32);
     let row = at.y.clamp(0, DEPTH_MM - 1) / (DEPTH_MM / ROWS as i32);
     row as usize * COLUMNS + column as usize

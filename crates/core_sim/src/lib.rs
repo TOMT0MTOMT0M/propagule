@@ -16,6 +16,7 @@ mod draft;
 pub mod fauna;
 mod forage;
 mod grid;
+pub mod herds;
 mod motion;
 pub mod planet;
 pub mod pond;
