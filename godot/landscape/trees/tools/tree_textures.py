@@ -94,10 +94,10 @@ def save_bark(name, color, height, rough, depth_mm):
     Image.fromarray(to8(normal)).save(OUT / f"bark_{name}_n.webp", quality=92, method=6)
 
 
-def lichen(color, height, seed, rgb, amount, cx=5, cy=10):
-    spot = smooth(1 - amount, 1 - amount + 0.04, noise(seed, cx, cy, 5))
+def lichen(color, height, seed, rgb, amount, cx=5, cy=10, soft=0.04, cover=0.85):
+    spot = smooth(1 - amount, 1 - amount + soft, noise(seed, cx, cy, 5))
     grain = noise(seed + 7, 90, 180, 2)
-    color = mix(color, col(*rgb) * (0.75 + 0.5 * grain)[..., None], spot * 0.85)
+    color = mix(color, col(*rgb) * (0.75 + 0.5 * grain)[..., None], spot * cover)
     return color, height + spot * 0.03
 
 
@@ -270,13 +270,13 @@ def bark_birch_dark():
 def bark_beech():
     broad = noise(61, 3, 6, 4)
     fine = noise(62, 80, 160, 3)
-    c = mix(col(132, 130, 122), col(172, 170, 160), broad)
+    c = mix(col(92, 90, 83), col(126, 123, 113), broad)
     c = c * (0.93 + 0.14 * fine)[..., None]
     wrinkle = strokes(63, 260, (14, 70), (2, 3))
     fold = smooth(0.55, 0.7, noise(64, 3, 34, 2))
-    c = mix(c, col(98, 94, 86), wrinkle * 0.45)
-    c, h = lichen(c, 0.5 + (fine - 0.5) * 0.12 + (broad - 0.5) * 0.3, 65, (196, 202, 188), 0.34, 4, 8)
-    c, h = lichen(c, h, 66, (84, 88, 74), 0.2, 9, 14)
+    c = mix(c, col(80, 77, 70), wrinkle * 0.45)
+    c, h = lichen(c, 0.5 + (fine - 0.5) * 0.12 + (broad - 0.5) * 0.3, 65, (150, 154, 140), 0.42, 4, 8, 0.22, 0.5)
+    c, h = lichen(c, h, 66, (78, 84, 66), 0.34, 7, 11, 0.18, 0.45)
     h = h - 0.12 * wrinkle + 0.08 * fold
     save_bark("beech", c, np.clip(h, 0, 1), 0.68, 5)
 
@@ -322,7 +322,7 @@ def bark_dead():
     grain = noise(101, 90, 5, 4)
     split, _ = ridges(102, 9, 2, 0.6, 0.05)
     broad = noise(103, 3, 5, 3)
-    c = mix(col(112, 104, 92), col(176, 170, 158), grain)
+    c = mix(col(88, 82, 73), col(140, 134, 124), grain)
     c = mix(c, col(96, 74, 52), smooth(0.58, 0.72, broad))
     c = mix(col(30, 24, 18), c, split)
     h = np.clip(0.3 + 0.4 * split + 0.3 * grain - 0.2 * smooth(0.58, 0.62, broad), 0, 1)
@@ -386,6 +386,14 @@ class Sprig:
         blur = np.asarray(self.c.resize((1024, 1024), Image.LANCZOS).filter(ImageFilter.GaussianBlur(6)), float)
         near = np.where(blur[..., 3:] > 12, blur[..., :3] * 255 / np.maximum(blur[..., 3:], 1), mean)
         c[..., :3] = np.where(a > 0.04, c[..., :3] / np.where(a > 0.97, 1.0, np.maximum(solid, 0.6)) , near)
+        # Same for the detail map: its blank ground let more light through than the leaves, which drew
+        # a bright outline around every card.
+        d_mean = (d * a).sum((0, 1)) / a.sum()
+        soft = Image.fromarray((a[..., 0] * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(6))
+        soft = np.asarray(soft, float)[..., None] / 255
+        spread = [np.asarray(Image.fromarray((d[..., k] * a[..., 0]).astype(np.uint8)).filter(ImageFilter.GaussianBlur(6)), float) for k in range(4)]
+        d_near = np.where(soft > 0.05, np.stack(spread, -1) / np.maximum(soft, 0.05), d_mean)
+        d = np.where(a > 0.9, d, d_near)
         to8 = lambda x: (np.clip(x, 0, 255) + 0.5).astype(np.uint8)
         Image.fromarray(to8(c)).save(OUT / f"leaf_{name}_c.webp", quality=92, method=6, exact=True)
         Image.fromarray(to8(d)).save(OUT / f"leaf_{name}_d.webp", lossless=True, method=4, exact=True)
@@ -405,63 +413,93 @@ def along(path, t):
     return path[i] + d * (x - i), np.arctan2(d[0], -d[1])
 
 
+def brushed(s, path, length, wide, green, gap, spread=(0.55, 1.05), start=0.0, fade=True):
+    """A twig covered with thin needles on both sides, shorter towards the tip."""
+    rng = s.rng
+    count = max(int(np.linalg.norm(path[-1] - path[0]) * (1 - start) / gap), 3)
+    for i in range(count):
+        t = start + (1 - start) * (i + rng.random()) / count
+        at, a = along(path, t)
+        side = 1 if i % 2 else -1
+        ln = length * rng.uniform(0.75, 1.1) * ((1 - 0.35 * t) if fade else 1.0)
+        lean = rng.uniform(*spread) if rng.random() < 0.8 else rng.uniform(0.0, 0.5)
+        s.needle(at, a + side * lean, ln, wide, np.asarray(green) * rng.uniform(0.72, 1.28))
+    for k in range(5):
+        s.needle(path[-1], along(path, 1)[1] + (k - 2) * 0.28, length * 0.7, wide, np.asarray(green) * rng.uniform(0.9, 1.3))
+
+
 def leaf_spruce():
-    """A bough: long separate fingers with sky between them."""
+    """A lance-shaped bough about 0.9 m long: thin twigs in a flat comb, needles of 2 cm."""
     s = Sprig(201)
     rng = s.rng
-
-    def twig(path, size, wide, young, needle=13.0):
-        s.stem(path, wide, (92, 66, 42))
-        length = np.linalg.norm(path[-1] - path[0])
-        count = int(length / 10)
-        for i in range(count):
-            at, a = along(path, (i + rng.random()) / count)
-            side = 1 if i % 2 else -1
-            green = np.array((50, 84, 50)) * rng.uniform(0.72, 1.3)
-            if young and i > count * 0.72:
-                green = np.array((104, 136, 64)) * rng.uniform(0.85, 1.15)
-            s.needle(at, a + side * rng.uniform(0.45, 1.0), size * rng.uniform(0.7, 1.15), needle, green)
-        s.needle(path[-1], along(path, 1)[1], size, needle, (92, 122, 62))
-
-    main = curve((1024, 2040), (1024 + rng.uniform(-40, 40), 60), 0.02, 24)
-    for k in range(7):
-        t = 0.08 + 0.8 * k / 7 + rng.uniform(-0.02, 0.02)
+    bark = (84, 60, 40)
+    old, new = np.array((46, 64, 34)), np.array((68, 88, 42))
+    main = curve((1024, 2040), (1024 + rng.uniform(-30, 30), 70), 0.015, 30)
+    twigs = []
+    for k in range(21):
+        t = 0.03 + 0.9 * k / 21 + rng.uniform(-0.012, 0.012)
         for side in (-1, 1):
-            at, a = along(main, t + (0.05 if side > 0 else 0.0))
-            ln = 900 * (1 - t) ** 0.6 * rng.uniform(0.75, 1.05) + 110
-            ang = a + side * rng.uniform(0.8, 1.1)
-            end = np.clip(at + np.array([np.sin(ang), -np.cos(ang)]) * ln, 90, S - 90)
-            twig(curve(at, end, -side * 0.09), 84, 18, k % 2 == 0)
-    twig(main, 92, 28, True)
+            at, a = along(main, t + (0.02 if side > 0 else 0.0))
+            ln = (760 * min(1.0, 0.55 + 2.2 * t) * (1 - t) ** 0.8 + 90) * rng.uniform(0.62, 1.12)
+            ang = a + side * rng.uniform(0.72, 1.0)
+            end = np.clip(at + np.array([np.sin(ang), -np.cos(ang)]) * ln, 60, S - 60)
+            twig = curve(at, end, -side * rng.uniform(0.04, 0.12), 12)
+            twigs.append((twig, ln))
+            for m in range(int(ln / 150)):
+                u = 0.25 + 0.6 * (m + rng.random() * 0.5) / max(int(ln / 150), 1)
+                spot, b = along(twig, u)
+                hand = 1 if m % 2 else -1
+                small = ln * rng.uniform(0.22, 0.36) * (1.15 - u)
+                turn = b + hand * rng.uniform(0.6, 0.95)
+                tip = np.clip(spot + np.array([np.sin(turn), -np.cos(turn)]) * small, 50, S - 50)
+                twigs.append((curve(spot, tip, 0.05 * hand, 8), small))
+    rng.shuffle(twigs)
+    for path, ln in twigs:
+        s.stem(path, 9, bark)
+        brushed(s, path, 50, 3.4, old * rng.uniform(0.75, 1.2), 5.0)
+        if rng.random() < 0.45:
+            brushed(s, path, 44, 3.4, new * rng.uniform(0.85, 1.1), 6.0, start=0.72)
+    s.stem(main, 22, bark)
+    brushed(s, main, 54, 3.6, old * 1.1, 5.0)
     s.save("spruce")
 
 
 def leaf_pine():
-    """A pine clump: separate brushes of long needles at the end of bare twigs."""
+    """A pine branchlet about 0.8 m long: many short shoots, each a small brush of thin needles."""
     s = Sprig(204)
     rng = s.rng
-
-    def brush(at, angle, radius):
-        for i in range(120):
-            back = rng.random()
-            a = angle + rng.normal(0, 1.05)
-            origin = at - np.array([np.sin(angle), -np.cos(angle)]) * back * radius * 0.5
-            green = np.array((74, 100, 56)) * rng.uniform(0.7, 1.35)
-            if rng.random() < 0.05:
-                green = np.array((150, 128, 70))
-            s.needle(origin, a, radius * rng.uniform(0.65, 1.05), 8.0, green)
-
-    main = curve((1024, 2040), (1040, 560), 0.04, 20)
-    s.stem(main, 34, (104, 74, 50))
-    ends = [(np.array((1040.0, 560.0)), 0.0)]
-    for k, (t, ang, ln) in enumerate(((0.3, -1.25, 640), (0.42, 1.15, 660), (0.62, -0.7, 620), (0.72, 0.65, 560), (0.9, -0.35, 300), (0.2, 0.95, 420))):
+    bark = (96, 70, 48)
+    main = curve((1024, 2040), (1030, 330), 0.04, 24)
+    s.stem(main, 26, bark)
+    shoots = [(np.array((1030.0, 330.0)), 0.0)]
+    for k in range(13):
+        t = 0.2 + 0.76 * k / 13 + rng.uniform(-0.02, 0.02)
         at, a = along(main, t)
-        end = at + np.array([np.sin(a + ang), -np.cos(a + ang)]) * ln
-        end = np.clip(end, 340, S - 340)
-        s.stem(curve(at, end, 0.06 if ang > 0 else -0.06), 18, (104, 74, 50))
-        ends.append((end, ang * 0.7))
-    for at, a in ends:
-        brush(at, a, rng.uniform(300, 360))
+        side = 1 if k % 2 else -1
+        ang = a + side * rng.uniform(0.55, 1.15)
+        ln = rng.uniform(480, 800) * (1.08 - 0.75 * t)
+        end = np.clip(at + np.array([np.sin(ang), -np.cos(ang)]) * ln, 190, S - 190)
+        branch = curve(at, end, -side * 0.08, 14)
+        s.stem(branch, 13, bark)
+        shoots.append((end, along(branch, 1)[1]))
+        for m in range(3):
+            spot, b = along(branch, rng.uniform(0.35, 0.95))
+            turn = b + (1 if m % 2 else -1) * rng.uniform(0.5, 1.0)
+            tip = np.clip(spot + np.array([np.sin(turn), -np.cos(turn)]) * rng.uniform(120, 260), 170, S - 170)
+            s.stem([spot, tip], 9, bark)
+            shoots.append((tip, turn))
+    rng.shuffle(shoots)
+    for at, a in shoots:
+        d = np.array([np.sin(a), -np.cos(a)])
+        tone = rng.uniform(0.75, 1.2)
+        reach = rng.uniform(170, 250)
+        for i in range(105):
+            back = rng.random()
+            green = np.array((58, 78, 42)) * tone * rng.uniform(0.72, 1.3)
+            if back > 0.85 and rng.random() < 0.10:
+                green = np.array((122, 100, 54))
+            lean = rng.normal(0, 0.62) + (1 if i % 2 else -1) * (0.25 + 0.4 * back)
+            s.needle(at - d * back * reach, a + lean, rng.uniform(100, 150), 3.6, green)
     s.save("pine")
 
 
@@ -488,7 +526,7 @@ def leaf_birch():
             ang = a + side * rng.uniform(0.6, 1.5)
             stalk = at + np.array([np.sin(ang), -np.cos(ang)]) * rng.uniform(20, 45)
             s.stem([at, stalk], 4, (90, 84, 46))
-            green = np.array((104, 142, 46)) * rng.uniform(0.75, 1.2)
+            green = np.array((88, 118, 42)) * rng.uniform(0.75, 1.2)
             if rng.random() < 0.05:
                 green = np.array((176, 160, 52))
             ln_ = rng.uniform(84, 122)

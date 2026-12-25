@@ -77,6 +77,7 @@ class Plant:
 	var tubes: Array = [] # [path, radii, weight (thickness), fine]
 	var cards: Array = [] # [base, way, up, size, narrow, phase, tone]
 	var tips: Array = [] # cards that hold the silhouette: always kept
+	var far: Array = [] # whole boughs for rank 1; empty: rank 1 thins `cards` out
 
 
 static func grow(recipe: Dictionary, port: String, seed_value: int, rank: int) -> ArrayMesh:
@@ -96,7 +97,7 @@ static func grow(recipe: Dictionary, port: String, seed_value: int, rank: int) -
 static func _profile(shape: String, u: float) -> float:
 	match shape:
 		"cone":
-			return pow(1.0 - u, 0.85) * 0.93 + 0.07
+			return pow(1.0 - u, 0.72) * 0.95 + 0.05
 		"pine":
 			return 0.55 + 0.45 * sin(PI * clampf(u * 0.85 + 0.05, 0.0, 1.0)) - 0.35 * u * u * u
 		"birch":
@@ -164,6 +165,8 @@ static func _tree(p: Plant, r: Dictionary, port: String) -> void:
 	var shape: String = r.shape
 	var crown := Vector3(0.0, tall * lerpf(first, 1.0, 0.45), 0.0)
 	var girth := Vector3(spread, tall * (1.0 - first) * 0.55, spread)
+	# Light comes from above: inside a closed wood the foot of a crown is dark.
+	r["day"] = Vector3(first * tall, tall, 0.3 if port == "forest" else 0.62)
 	for stem in stems:
 		var toward := Vector3(rng.randf_range(-1, 1), 0.0, rng.randf_range(-1, 1)) * float(r.get("lean", 0.015))
 		var base := Vector3.ZERO
@@ -181,18 +184,36 @@ static func _tree(p: Plant, r: Dictionary, port: String) -> void:
 			limbs = limbs / 3
 		var turn := rng.randf() * TAU
 		var whorl: int = r.get("whorl", 1)
+		var tier := 1.0
 		for index in limbs:
 			var u := clampf((index + rng.randf() * 0.8) / limbs, 0.0, 0.999)
+			if whorl > 1:
+				# One whorl a year: tiers with a gap between them, of unequal reach.
+				if index % whorl == 0:
+					tier = rng.randf_range(0.76, 1.14)
+				u = clampf((index / whorl + 0.5 + rng.randf_range(-0.36, 0.36)) / ceilf(float(limbs) / whorl), 0.0, 0.999)
 			var h := lerpf(first, 0.975, u) * tall
 			var t := clampf(h / top, 0.0, 0.98)
 			var from := _point_on(path, pow(t, 1.0 / 1.35))
 			turn += TAU / whorl + rng.randf_range(-0.4, 0.4) if whorl > 1 else 2.399 + rng.randf_range(-0.5, 0.5)
-			var reach := spread * _profile(shape, u) * rng.randf_range(0.72, 1.12)
+			var reach := spread * _profile(shape, u) * rng.randf_range(0.72, 1.12) * tier
 			var rise: float = lerpf(r.rise.x, r.rise.y, pow(u, r.get("rise_power", 1.0))) + rng.randf_range(-0.12, 0.12)
 			var thick: float = radius * (1.0 - 0.75 * h / tall) * r.get("limb", 0.42) * clampf(reach / spread + 0.25, 0.3, 1.0)
 			_limb(p, r, from, turn, rise, reach, maxf(thick, 0.015), u, crown, girth, dead)
 		# Leader: the very top, so the silhouette ends in a spire or a rounded head.
-		if not dead:
+		if not dead and r.style == "spray":
+			# A spire: the bare-looking shoot of the year, and two small crowns of twigs under it.
+			var tip := path[path.size() - 1]
+			for k in 3:
+				var out := Vector3(cos(k * 1.047), 0.0, sin(k * 1.047))
+				_card(p, tip - Vector3.UP * 0.35, Vector3.UP, out, 0.85, r, crown, girth, true, 0.42)
+			for k in 9:
+				var around := k * 2.399
+				var way := Vector3(cos(around), 0.75, sin(around)).normalized()
+				var at := tip - Vector3.UP * (0.12 + 0.1 * k)
+				_card(p, at, way, Vector3.UP, 0.28 + 0.05 * k, r, crown, girth, true)
+			p.far.append_array(p.tips)
+		elif not dead:
 			var tip := path[path.size() - 1]
 			var size: float = r.card
 			for k in int(r.get("leader", 7)):
@@ -243,23 +264,31 @@ static func _limb(p: Plant, r: Dictionary, from: Vector3, turn: float, rise: flo
 	var bare: float = r.get("bare_limb", 0.2)
 	match style:
 		"spray":
-			# Flat drooping boughs: cards along the limb, and a fringe hanging under it.
-			var n := maxi(int(length / (size * 0.27)), 3)
+			# Boughs that fall then rise again: a roof of two leaning sprays along the limb, and a curtain
+			# of twigs hanging under it. Never a flat card: it would vanish seen from the side.
+			var n := maxi(int(length * (1.0 - bare) / (size * 0.36)), 2)
 			for i in n:
-				var t := bare + (1.0 - bare) * (i + 0.5) / n
+				var t := bare + (1.0 - bare) * (i + rng.randf_range(0.0, 0.5)) / n
 				var on := _point_on(path, t)
-				var along := (_point_on(path, t + 0.15) - _point_on(path, t - 0.1)).normalized()
+				var along := (_point_on(path, t + 0.2) - _point_on(path, t - 0.1)).normalized()
 				var side := along.cross(Vector3.UP).normalized()
-				var hand := 1.0 if i % 2 == 0 else -1.0
-				var lay := (along * 0.75 + side * hand * rng.randf_range(0.35, 0.9) + Vector3.DOWN * rng.randf_range(0.1, 0.45)).normalized()
-				var roll := rng.randf_range(-0.5, 0.5) + (0.0 if i % 3 == 0 else 1.05 * hand)
-				var big := size * lerpf(1.15, 0.75, t) * rng.randf_range(0.85, 1.15)
-				_card(p, on - lay * big * 0.12, lay, Vector3.UP.rotated(along, roll), big, r, crown, girth, i == n - 1)
-				if t > 0.25:
-					var hang := (Vector3.DOWN + along * 0.35 + side * rng.randf_range(-0.4, 0.4)).normalized()
-					_card(p, on, hang, along.rotated(Vector3.UP, rng.randf_range(-0.7, 0.7)).cross(Vector3.UP), big * 0.66, r, crown, girth, false)
+				var big := size * lerpf(1.1, 0.72, t) * rng.randf_range(0.8, 1.15)
+				for hand: float in [-1.0, 1.0]:
+					var lay := (along + side * hand * rng.randf_range(0.15, 0.7) * (1.1 - t) + Vector3.DOWN * rng.randf_range(0.0, 0.3)).normalized()
+					_card(p, on - lay * big * 0.1, lay, Vector3.UP.rotated(along, hand * rng.randf_range(0.35, 1.0)), big, r, crown, girth, false, -1.0, lerpf(0.6, 1.0, t))
+				if i % 2 == 0 and t < 0.85:
+					var hang := (Vector3.DOWN + along * rng.randf_range(0.3, 0.9) + side * rng.randf_range(-0.3, 0.3)).normalized()
+					_card(p, on, hang, side, big * 0.6, r, crown, girth, false, -1.0, lerpf(0.45, 0.8, t))
 			var end := path[path.size() - 1]
-			_card(p, end - way * size * 0.45, way, Vector3.UP.rotated(way, rng.randf_range(-0.5, 0.5)), size * 0.75, r, crown, girth, true)
+			_card(p, end - way * size * 0.4, way, Vector3.UP.rotated(way, rng.randf_range(-0.5, 0.5)), size * 0.62, r, crown, girth, true)
+			# From 20 m on, the same bough in three cards as long as the limb.
+			var chord := (end - from).normalized()
+			var level := chord.cross(Vector3.UP).normalized()
+			var whole := maxf(from.distance_to(end) * 1.22, size * 0.6)
+			var wide := clampf(size * 1.6 / whole, 0.85, 1.2)
+			for hand: float in [-1.0, 1.0]:
+				_card(p, from, (chord + level * hand * 0.12).normalized(), Vector3.UP.rotated(chord, hand * rng.randf_range(0.7, 1.05)), whole, r, crown, girth, false, wide, 0.95, p.far)
+			_card(p, from - Vector3.UP * whole * 0.1, chord, level, whole * 0.94, r, crown, girth, false, wide * 0.7, 0.65, p.far)
 		"tuft", "clump", "cloud":
 			# Bouquets at the ends of side twigs: sky shows between them.
 			var twigs: int = r.get("twigs", 4)
@@ -311,14 +340,19 @@ static func _limb(p: Plant, r: Dictionary, from: Vector3, turn: float, rise: flo
 					_card(p, mid + Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * 0.16 + Vector3.UP * size * (0.3 - 0.4 * c), lay, face, big, r, crown, girth, i == n - 1)
 
 
-static func _card(p: Plant, base: Vector3, way: Vector3, up: Vector3, size: float, r: Dictionary, crown: Vector3, girth: Vector3, keep: bool) -> void:
+static func _card(p: Plant, base: Vector3, way: Vector3, up: Vector3, size: float, r: Dictionary, crown: Vector3, girth: Vector3, keep: bool, narrow := -1.0, dim := 1.0, into: Variant = null) -> void:
 	var rng := p.rng
 	var center := base + way * size * 0.5
 	var out := (center - crown) / girth
 	var depth := clampf(out.length() * 0.95 - 0.1, 0.0, 1.0)
+	if r.has("day"):
+		var day: Vector3 = r.day
+		depth *= lerpf(day.z, 1.0, smoothstep(day.x, day.y, center.y)) * dim
 	var normal := (out.normalized() * 0.75 + Vector3.UP * 0.4).normalized()
-	var card := [base, way, up, size, float(r.get("narrow", 1.0)), normal, Color(depth, 1.0, rng.randf(), rng.randf())]
-	if keep:
+	var card := [base, way, up, size, narrow if narrow > 0.0 else float(r.get("narrow", 1.0)), normal, Color(depth, 1.0, rng.randf(), rng.randf()), 0.6 if r.has("day") else 1.0]
+	if into != null:
+		into.append(card)
+	elif keep:
 		p.tips.append(card)
 	else:
 		p.cards.append(card)
@@ -439,12 +473,22 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 			blend = smoothstep(upper.x * tall, upper.y * tall, at.y)
 		if foot > 0.0:
 			blend = 1.0 - smoothstep(foot * 0.35, foot, at.y)
-		return Color(lerpf(0.45, 1.0, smoothstep(0.0, 0.9, at.y)), blend, 0.0, 1.0 if dead else 0.0)
+		var shade := lerpf(0.45, 1.0, smoothstep(0.0, 0.9, at.y))
+		if not dead and r.has("day"):
+			# Wood inside the crown stays in the shade of the leaves.
+			shade *= lerpf(1.0, 0.5, smoothstep(r.day.x - 1.0, r.day.x + 2.0, at.y))
+		return Color(shade, blend, 0.0, 1.0 if dead else 0.0)
 	var twig_paint := func(at: Vector3) -> Color:
 		var c: Color = paint.call(at)
 		# Birch twigs are dark brown, not white.
 		if foot > 0.0:
 			c.g = 1.0
+		return c
+	# Limbs live among their own leaves: seen from outside the wood they are dark, never white bars.
+	var limb_paint := func(at: Vector3) -> Color:
+		var c: Color = paint.call(at)
+		if not dead and not shrub:
+			c.r *= 0.6
 		return c
 	# Thickest first: the wood that does not fit the budget is the thinnest.
 	var order := p.tubes.duplicate()
@@ -481,7 +525,7 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 			continue
 		spent += cost
 		var limb: bool = tube[3] > 0.6
-		wood.tube(path, radii, sides, twig_paint if limb else paint, tube[3], r.get("flute", 0.07) if trunk and rank == 0 else 0.0)
+		wood.tube(path, radii, sides, twig_paint if limb else (limb_paint if tube[3] > 0.3 else paint), tube[3], r.get("flute", 0.07) if trunk and rank == 0 else 0.0)
 	var mesh := ArrayMesh.new()
 	wood.commit(mesh)
 	var leaves := Shapes.Builder.new()
@@ -506,6 +550,12 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 		_leaf(leaves, top, grow_by, rank, 0.0, ceiling)
 		keep -= 1
 		var tips := p.tips
+		if rank == 1 and not p.far.is_empty():
+			# Boughs made for this rank: at their own size, none left out but by the budget.
+			rest = p.far
+			tips = []
+			keep = mini(room - 1, rest.size())
+			grow_by = sqrt(maxf(float(rest.size()) / keep, 1.0))
 		var tip_count := mini(tips.size(), maxi(keep / 6, 8))
 		for i in tip_count:
 			_leaf(leaves, tips[i * tips.size() / tip_count], grow_by, rank, 0.55, ceiling)
@@ -532,6 +582,7 @@ static func _leaf(b: Shapes.Builder, card: Array, grow_by: float, rank: int, tip
 	var face := side.cross(way).normalized()
 	var normal: Vector3 = card[5]
 	var tone: Color = card[6]
+	var root: float = card[7] # the heart of a bouquet is darker than its tips
 	var columns := 2 if rank == 0 else 1
 	var first := b.vertices.size()
 	for j in 2:
@@ -540,7 +591,7 @@ static func _leaf(b: Shapes.Builder, card: Array, grow_by: float, rank: int, tip
 			var fold := absf(u - 0.5) * 2.0 if columns == 2 else 0.6
 			var at: Vector3 = base + way * size * j + side * size * card[4] * (u - 0.5) - face * size * (0.2 * fold * card[4] + 0.1 * j)
 			var shade := (normal + side * (u - 0.5) * 0.6 + way * (j - 0.4) * 0.3).normalized()
-			b.point(at, shade, Vector2(u, 1.0 - j), Color(tone.r, 0.25 + 0.6 * j, tone.b, tone.a))
+			b.point(at, shade, Vector2(u, 1.0 - j), Color(tone.r * lerpf(root, 1.0, j), 0.25 + 0.6 * j, tone.b, tone.a))
 	for i in columns:
 		b.triangle(first + i, first + i + 1, first + i + columns + 1)
 		b.triangle(first + i + 1, first + i + columns + 2, first + i + columns + 1)

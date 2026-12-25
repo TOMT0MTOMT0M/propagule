@@ -6,13 +6,16 @@ render_mode cull_disabled, world_vertex_coords;
 // crowding (0 alone, 1 closed wood), distance beyond which this plant is not drawn.
 
 uniform sampler2D shots : source_color, filter_linear_mipmap, repeat_disable;
-uniform sampler2D shot_normals : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D shot_normals : filter_linear_mipmap, repeat_disable; // normal x, y, sky seen, light through (tree_shots.gd)
 uniform vec2 grid = vec2(8.0, 6.0);
 uniform vec3 forest_eye = vec3(0.0);
 uniform vec2 forest_out = vec2(70.0, 94.0);
-uniform float gain = 0.91;
+uniform float gain = 1.0;
 uniform float shade_floor = 0.45; // light left at the foot of a crowded tree
-uniform vec3 through = vec3(0.90, 0.84, 0.32);
+uniform vec3 through = vec3(1.0, 0.916, 0.323); // hue of the light that crosses a leaf (foliage.gdshader)
+uniform vec2 self_shade = vec2(-0.30, 0.75); // the crown shades itself: facing the sun, none to full light
+uniform float self_floor = 0.08;
+uniform float self_light = 0.62; // even facing the sun, clusters shade one another
 
 varying flat vec4 frames; // two views, blend, row
 varying flat vec3 mood;
@@ -21,6 +24,7 @@ varying flat vec3 card_x;
 varying flat vec3 card_z;
 varying flat float band;
 varying float sunned;
+varying float hollow;
 
 #include "res://landscape/shaders/wind.gdshaderinc"
 #include "res://landscape/shaders/cloud_light.gdshaderinc"
@@ -36,8 +40,10 @@ vec3 tint_at(vec2 o) {
 
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
-	float wide = length(MODEL_MATRIX[0].xyz);
-	float tall = length(MODEL_MATRIX[1].xyz);
+	// Same slimmer or stouter build as the real tree (forest_skins.gd).
+	vec2 build = mix(vec2(0.84, 0.86), vec2(1.12, 1.14), fract(vec2(dot(o.xz, vec2(0.7548, 0.5698)), dot(o.xz, vec2(0.4127, 0.8571)))));
+	float wide = length(MODEL_MATRIX[0].xyz) * build.x;
+	float tall = length(MODEL_MATRIX[1].xyz) * build.y;
 	vec3 toward = forest_eye - o;
 	vec3 z = normalize(vec3(toward.x, 0.0, toward.z) + vec3(0.0, 0.0, 1e-5));
 	vec3 x = normalize(cross(vec3(0.0, 1.0, 0.0), z));
@@ -77,20 +83,27 @@ void fragment() {
 	vec4 n = textureGrad(shot_normals, uv, dx, dy);
 	vec2 px = max(fwidth(UV) * 256.0, vec2(1.0));
 	ALPHA = dither < band ? clamp(c.a * (1.0 + 0.22 * log2(max(px.x, px.y))), 0.0, 1.0) : 0.0;
-	ALPHA_SCISSOR_THRESHOLD = 0.40;
-	vec3 color = c.rgb / max(c.a, 0.05) * 0.4;
-	vec3 m = normalize(n.rgb / max(n.a, 0.05) * 2.0 - 1.0 + vec3(0.0, 0.0, 1e-4));
+	ALPHA_SCISSOR_THRESHOLD = 0.58;
+	// Both maps are weighted by the coverage, whatever the mip.
+	vec3 color = c.rgb / max(c.a, 0.02) * 0.8;
+	n = clamp(n / max(c.a, 0.02), 0.0, 1.0);
+	vec2 across = n.xy * 2.0 - 1.0;
+	vec3 m = normalize(vec3(across, sqrt(max(1.0 - dot(across, across), 0.02))));
+	float leafy = n.a * 2.0;
+	hollow = smoothstep(0.0, 0.62, n.b);
 	vec3 world_n = card_x * m.x + vec3(0.0, 1.0, 0.0) * m.y + card_z * m.z;
 	NORMAL = normalize((VIEW_MATRIX * vec4(world_n, 0.0)).xyz);
 	float high = smoothstep(0.15, 0.85, 1.0 - UV.y);
 	sunned = mix(1.0, mix(shade_floor, 1.0, high), crowd);
 	float white = snow_cover(sun_at, world_n.y + 0.25);
 	ALBEDO = mix(color * mood * gain * (1.0 - 0.25 * wx_wetness), SNOW_TINT, white);
-	BACKLIGHT = through * (1.0 - white) * sunned;
+	// Seen from afar, light has crossed several leaves.
+	BACKLIGHT = through * 0.4 * leafy * (1.0 - white) * sunned;
+	EMISSION = ALBEDO * vec3(0.055, 0.070, 0.095) * min(leafy, 1.0) * n.b * (1.0 - 0.5 * wx_cloud);
 	ROUGHNESS = 0.75;
-	SPECULAR = 0.2;
-	AO = sunned;
-	AO_LIGHT_AFFECT = 0.3;
+	SPECULAR = 0.03 * n.b;
+	AO = n.b * sunned;
+	AO_LIGHT_AFFECT = 0.5;
 }
 
 void light() {
@@ -101,6 +114,8 @@ void light() {
 	vec3 power = LIGHT_COLOR * ATTENUATION / PI;
 	if (LIGHT_IS_DIRECTIONAL) {
 		power *= cloud_sun(sun_at, mat3(INV_VIEW_MATRIX) * LIGHT, TIME) * sunned;
+		// Its far side and its hollows are in the shadow of the crown, which no shadow map draws here.
+		power *= mix(self_floor, self_light, smoothstep(self_shade.x, self_shade.y, facing)) * hollow;
 	}
 	DIFFUSE_LIGHT += power * (front * 0.88 + BACKLIGHT * (behind * 0.55 + forward * 1.5));
 }
