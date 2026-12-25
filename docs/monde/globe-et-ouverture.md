@@ -8,7 +8,7 @@ On fait tourner la planète de la partie, tirée de sa graine (décision 120), e
 
 La planète est celle du satellite ([technique/satellite.md](../technique/satellite.md)) : même nœud, `satellite/planet_view.gd`, mêmes hauteurs, mêmes couleurs. La place et la température des sites viennent de la carte (`PlanetMap.birthplaces()`, `overview(1)`).
 
-**Attente.** La planète demande 8 à 17 s, davantage sur une machine chargée. La scène montre des étoiles qui tournent et « La planète se forme… » ; les touches n'y font rien. Pour l'appelant : poser `world_seed` avant `add_child` (sinon `--seed=`, sinon 1), puis `is_planet_ready()` et le signal `planet_ready`. Le signal part toujours : après 90 s, ou si le pont manque, une erreur va au journal et les fiches restent, sans planète.
+**Attente.** La planète demande 8 à 17 s sur une machine libre, jusqu'à une minute quand elle est chargée ; au bout de 240 s (`PATIENCE`), l'écran s'en passe. La scène montre des étoiles qui tournent et « La planète se forme… » ; les touches n'y font rien. Pour l'appelant : poser `world_seed` avant `add_child` (sinon `--seed=`, sinon 1), puis `is_planet_ready()` et le signal `planet_ready`. Le signal part toujours : après 90 s, ou si le pont manque, une erreur va au journal et les fiches restent, sans planète.
 
 ### Fichiers (`godot/`)
 

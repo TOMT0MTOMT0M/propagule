@@ -42,7 +42,7 @@ const STARS := 2.6
 ## Rayon de la lueur du lieu caché, en mètres.
 const GLOW := 70.0
 ## Passé ce délai, on n'attend plus la planète (s).
-const PATIENCE := 90.0
+const PATIENCE := 240.0
 const NO_SEED := -1
 
 ## Le dernier lieu confirmé : l'ouverture le lit quand la partie n'a pas de rang à lui donner.
