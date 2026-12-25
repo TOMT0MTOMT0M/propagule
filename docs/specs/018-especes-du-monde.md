@@ -110,7 +110,7 @@ La limite n'est donc pas l'animation, mais la naissance d'une peau. D'où :
 | Loin | 70 à 250 m | 60 | silhouette animée légère, instanciée |
 | Au-delà | | | rien, sauf un grand troupeau ou un vol |
 
-12. Espèces chargées en même temps : 8 (6 du biome, 2 de passage). Sur la planète : 40, le plafond d'`eco_sim`. En changeant de biome, les peaux nouvelles poussent à l'avance ; tant qu'une peau n'est pas prête, l'espèce n'apparaît pas.
+12. Espèces chargées en même temps : 8 (6 du biome, 2 de passage). Sur la planète : 56 (décision 127), quatre places gardées pour notre espèce et les rivales. `eco_sim` s'arrête encore à 40 : à relever quand il sera relié (E7d). En changeant de biome, les peaux nouvelles poussent à l'avance ; tant qu'une peau n'est pas prête, l'espèce n'apparaît pas.
 13. Budget des corps de faune : 3 ms de processeur et 3 ms de carte par image. Aucune naissance ne fige l'image plus de 8 ms.
 14. Un changement de palier ne se voit pas à la caméra de jeu.
 
@@ -122,8 +122,8 @@ Tout est en entiers, dans `core_sim` ; Godot affiche. Valeurs provisoires. Codé
 
 15. **La planète est une seule histoire.** Un seul `eco_sim::World` : 8 × 4 provinces de 8 064 m de côté sur la carte de la spec 017, l'est rejoint l'ouest, une province sans terre est vide. Température, lumière et eau de chaque province sortent de la carte du monde (`provinces()`, moyennes sur les terres seules) ; ce ne sont plus les dix sites qui décident.
 16. À la nouvelle lignée, la graine de la partie fait vivre ce monde un nombre fixe de générations : d'une partie à l'autre, d'autres espèces ont survécu, ailleurs. Même graine, même faune. **Règle de Tom, sans exception (23/12) : rien n'est décidé à l'avance.** Aucune espèce, aucun niveau, aucun tempérament n'est écrit à la main pour un lieu ; une bête fixe ne sert que de preuve, demandée par un argument.
-17. **Plancher par province de terre** (décision 24) : quatre espèces au moins, dont une qui broute, une petite proie, une qui chasse. **Deux suffisent, dont une à chasser**, sur la glace (moins de -5 °C de moyenne), sur une province qui a moins de 5 % de terre, et sur une île seule : une petite terre nourrit moins d'espèces. L'île en reçoit une troisième s'il reste des places. La province de naissance en a toujours quatre. S'il en manque, une espèce d'une province voisine est étendue ; sinon une espèce neuve est fondée, sous le plafond de 40.
-18. Une espèce occupe une à quatre provinces qui se touchent, sans traverser la mer : sont voisines deux provinces où l'on va de l'une à l'autre à pied. Deux provinces voisines partagent une espèce au moins et diffèrent de deux au moins : on sent le voyage sans rupture. Une exception : deux voisines au climat trop différent ne partagent rien (la règle 38 l'emporte). Une île n'a pas de voisine, donc rien à partager. Si trop de terres sont séparées pour tenir le plancher sous 40 espèces, le tirage le signale.
+17. **Plancher par province de terre** (décision 24) : quatre espèces au moins, dont une qui broute, une petite proie, une qui chasse. **Deux suffisent, dont une à chasser**, sur la glace (moins de -5 °C de moyenne), sur une province qui a moins de 5 % de terre, et sur une île seule : une petite terre nourrit moins d'espèces. L'île en reçoit une troisième s'il reste des places. Un **carrefour**, pauvre ou glacé mais voisin de trois provinces trop différentes entre elles pour partager une espèce, en a quatre lui aussi : il en faut une à partager avec chacune. La province de naissance en a toujours quatre. S'il en manque, une espèce d'une province voisine est étendue ; sinon une espèce neuve est fondée, sous le plafond de 56.
+18. Une espèce occupe une à quatre provinces qui se touchent, sans traverser la mer : sont voisines deux provinces où l'on va de l'une à l'autre à pied. Deux provinces voisines partagent une espèce au moins et diffèrent de deux au moins : on sent le voyage sans rupture. Une exception : deux voisines au climat trop différent ne partagent rien (la règle 38 l'emporte). Une île n'a pas de voisine, donc rien à partager. Si trop de terres sont séparées pour tenir le plancher sous 56 espèces, le tirage le signale.
 19. **Pas de marche vide.** De jour, en marchant droit, un groupe vivant passe à portée de vue toutes les 60 s au plus, 120 s dans le désert et sur la glace.
 20. `eco_sim` fait foi sur les nombres, la partie sur les individus. Ce qui est tué ou planté près du joueur est rendu à `eco_sim` à l'aube (`harvest`) ; il avance alors de 10 générations. Une espèce trop chassée se raréfie, puis disparaît de la province. Celle-ci garde son plancher.
 
@@ -167,7 +167,7 @@ Tout est en entiers, dans `core_sim` ; Godot affiche. Valeurs provisoires. Codé
 
 30. **Choix du lieu sur le globe** : gardé (décision 14). On choisit où naître dans le monde unique ; les dix lieux sont dix berceaux. En cours de partie, le globe montre les provinces déjà parcourues. L'Anneau Muet se trouve à pied.
 31. **Règles du lieu** (`SiteModifiers`) : dans les 600 m d'un berceau, celles du lieu ; ailleurs, celles du climat du point ; entre les deux, un mélange sur 400 m (spec 017, règles 15 et 16).
-32. **Lignées rivales** : les trois de la cellule sortent de l'eau elles aussi. Chacune devient une espèce de niveau 0 au départ, à sa couleur, dans la province du berceau ou une voisine. Elles comptent dans les 40 et ne disparaissent pas avant le dixième jour.
+32. **Lignées rivales** : les trois de la cellule sortent de l'eau elles aussi. Chacune devient une espèce de niveau 0 au départ, à sa couleur, dans la province du berceau ou une voisine. Elles comptent dans les 56 et ne disparaissent pas avant le dixième jour.
 33. **Notre espèce** est dans la même table, mais ne mute jamais seule : seuls la couvée et l'éditeur la changent. Les trois souches (décision 41) se plantent dans trois biomes différents, atteints à pied ; `eco_sim` les fait vivre ou décliner.
 34. **Bilan** : l'écran de fin de cellule reste, avec le classement des trois rivales (décision 23). Ensuite, plus d'écran qui arrête la partie : à chaque couvée, une page courte dit où vivent notre espèce et les rivales, en part des provinces.
 35. **Jour tiré** (spec 012) : l'année vaut pour la planète. L'événement du jour vaut pour la province où l'on s'est réveillé et s'éteint en en sortant ; le ciel appartient à `dir-monde`. Les places de nourriture se tirent par province et par jour. L'ordre des leçons des jours 1 à 3 suit le joueur, pas l'endroit. `DEAL_VERSION` monte.
@@ -192,7 +192,7 @@ Tout est en entiers, dans `core_sim` ; Godot affiche. Valeurs provisoires. Codé
 ### Les espèces de l'eau (lot E9, après la faune terrestre)
 
 40. Trois milieux, lus sur la carte du monde : **eau douce** (rivières et lacs), **côte** (de la laisse de mer à 3 m de fond), **mer proche** (au-delà, jusqu'à 200 m du rivage ; plus loin, rien n'est peuplé). Une espèce d'eau vit dans un ou deux de ces milieux et suit la rivière ou la côte d'une province à l'autre, au lieu d'occuper des provinces entières. Le climat la borne aussi (règle 37), à l'exception du poil.
-41. Elles comptent à part : 12 au plus sur la planète, en plus des 40 de terre, et 2 au plus parmi les 8 chargées. Plancher : une espèce par cours d'eau ou lac permanent, deux par province côtière. L'eau d'une partie n'est jamais vide.
+41. Elles comptent à part : 12 au plus sur la planète, en plus des 56 de terre, et 2 au plus parmi les 8 chargées. Plancher : une espèce par cours d'eau ou lac permanent, deux par province côtière. L'eau d'une partie n'est jamais vide.
 42. **Trois façons de sortir de l'eau**, tirées avec l'espèce : jamais ; sur la berge, à 5 m de l'eau au plus, lente et vulnérable ; amphibie, à 60 m au plus, et compte alors dans les bêtes de la berge.
 43. Mêmes quatre tempéraments, mêmes niveaux, même confiance, avec d'autres sens : dans l'eau, on est repéré à ses remous (nage calme 6 m, nage vive 20 m, immobile 2 m), pas à l'œil au-delà de 8 m, moins encore en eau trouble.
 44. **Quand le joueur boit**, rien ne l'attaque dans les dix premières secondes au même endroit. Ensuite, une chasseuse d'eau de niveau 0 ou plus peut approcher ; elle s'annonce comme les autres (ride en V, 1,5 s au moins), et reculer de 3 m suffit. Jamais dans la province de naissance les trois premiers jours.
@@ -238,7 +238,7 @@ Dressage, élevage, langage, tribu ; reproduction entre espèces ; faune de la p
 ## 8. Choix provisoires, à valider par Tom en jeu
 
 - Les effets du climat sur le corps sont exagérés exprès : on doit deviner le biome à la bête.
-- 40 espèces sur la planète, 8 chargées à la fois, 10 corps complets autour du joueur.
+- 56 espèces sur la planète, 8 chargées à la fois, 10 corps complets autour du joueur.
 - Le niveau des espèces se mesure par rapport au joueur, et une espèce +2 pèse au plus quatre fois son poids.
 - Le danger se lit dans le corps, sans niveau affiché au-dessus de la bête.
 - Une espèce dont la peau n'est pas prête n'apparaît pas, plutôt que d'apparaître à moitié.

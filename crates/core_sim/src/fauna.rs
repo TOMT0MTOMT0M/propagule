@@ -22,14 +22,14 @@ use crate::Rng;
 use spread::Spot;
 
 /// À incrémenter dès qu'un tirage ou une table change : une partie en cours garde sa version.
-pub const FAUNA_VERSION: u32 = 3;
+pub const FAUNA_VERSION: u32 = 4;
 
 pub const COLUMNS: usize = 8;
 pub const ROWS: usize = 4;
 pub const PROVINCES: usize = COLUMNS * ROWS;
 
 /// Espèces sur la planète, au plus (règle 12).
-pub const MOST_SPECIES: usize = 40;
+pub const MOST_SPECIES: usize = 56;
 /// Places gardées tant que c'est possible : notre espèce et les trois rivales (règles 32 et 33).
 pub const RESERVED: usize = 4;
 /// Provinces d'une espèce, au plus (règle 18).

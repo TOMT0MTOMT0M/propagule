@@ -17,15 +17,14 @@ Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `go
 - Petites espèces plus variées (décision 128, `POND_VERSION` 3) : huit plans de corps, quatre groupements, essaim fin ou étoffé. Preuve : tests de `creature_core`, `core_sim` (`lib`, `pond`, `rules`, `complements`, `opening`), `server`, `godot_bridge` ; clippy ; `HEADLESS-CHECK: PASS`. `juge` : retoucher (graines distinctes 8, crédibles 7, groupement 6, confusion 6, beauté 8 ; sœurs : lignée 8, confusion 7, couleur 6). Image : `out/essaim/dir-jeu/petites/planche-petites.png`.
 - Retouches du `juge` faites (`POND_VERSION` 4) : nom, teintes, essaim, organites. Preuve : mêmes tests, clippy, `HEADLESS-CHECK: PASS`, captures des graines 1, 27, 5 et 6 regardées par moi, `juge` pas repassé. **Phase cellule fermée** (Tom, 25/12) : plus de retouche.
 
-**Attendu des autres** : de `dir-monde`, le champ `by_land` dans `planet::Province` (étape 2, les lieux y changent encore de place), avec une nage de 200 m au plus comptée comme un passage à pied (décision 127).
+**Attendu des autres** : de `dir-monde`, une ligne quand la carte change encore : relancer `real_maps_ten_seeds` (deux minutes).
 
 **Reste à faire, dans l'ordre**
 1. **En cours** : une espèce paisible tirée de la graine vit dans le ruban (`out/essaim/dir-jeu/troupeaux/`). Règles : `core_sim::herds` ; pont : `HerdSim` et `FaunaSim.species` ; affichage : `godot/world/open_herds.gd`. `open_world.gd` est à `dir-technique` : lui donner un correctif.
    Ensuite : une espèce plus forte que le joueur ; les besoins du joueur (manger, boire, danger, mort et retour au gîte, repris de la rive) ; le départ à l'un des dix lieux de la planète.
 2. Lire la ronde qui suit `9eda93b`.
-3. Quand `by_land` arrive : le brancher dans `fauna/atlas.rs`, plafond à 48, relancer le compte, refaire la page de Tom.
-4. Ouverture et textes qui visent encore la vraie Terre (décision 120) : `lon`, `lat` de `globe/sites.gd` lus par l'ouverture, `LINES` dans `godot/opening/opening_proof.gd`, `docs/propositions/monde.md` § 4.
-5. Puis E7a, quand E4 de `dir-creatures` est là. À prévoir (son message du 25/12) : `species_from` peut rendre `None`, il faut alors l'essai de graine suivant (règle 22) ; `Reference` gagne `bulk_cm2`, à sauvegarder ; taille 48 acceptée par `creature_mesh` ; sur 12 mondes de 48 espèces, 6 corps introuvables, deux au plus par monde ; ne figer aucune espèce dans une sauvegarde de test avant son étape 3, les traits du corps changent encore.
+3. Textes qui nomment encore la vraie Terre (décision 120) : `docs/propositions/monde.md` § 4. L'ouverture est à `dir-technique` (décision 131).
+4. Puis E7a, quand E4 de `dir-creatures` est là. À prévoir (son message du 25/12) : `species_from` peut rendre `None`, il faut alors l'essai de graine suivant (règle 22) ; `Reference` gagne `bulk_cm2`, à sauvegarder ; taille 48 acceptée par `creature_mesh` ; sur 12 mondes de 48 espèces, 6 corps introuvables, deux au plus par monde ; ne figer aucune espèce dans une sauvegarde de test avant son étape 3, les traits du corps changent encore.
 
 À savoir : deux rivales peuvent avoir des contours proches ; le tirage ignore la température du lieu quand il vérifie qu'un corps se nourrit ; `world.rs` dépasse 1 100 lignes.
 

@@ -67,6 +67,18 @@ fn alone(map: &Provinces, p: usize) -> bool {
     !(0..PROVINCES).any(|q| neighbours(map, p, q))
 }
 
+/// Trois voisines au climat proche du sien, mais trop différentes entre elles pour partager.
+fn crossroads(map: &Provinces, p: usize) -> bool {
+    let near: Vec<usize> = (0..PROVINCES)
+        .filter(|q| neighbours(map, p, *q) && bearable(&map[p], &map[*q]))
+        .collect();
+    let apart = |a: &usize, b: &usize| !bearable(&map[*a], &map[*b]);
+    near.iter().any(|a| {
+        near.iter()
+            .any(|b| apart(a, b) && near.iter().any(|c| apart(a, c) && apart(b, c)))
+    })
+}
+
 fn provinces_of(species: &Species) -> Vec<usize> {
     (0..PROVINCES).filter(|p| species.lives_in(*p)).collect()
 }
@@ -85,8 +97,8 @@ type Fault = (&'static str, String);
 const PROMISES: [&str; 11] = [
     "tirage impossible",
     "carte signalée « strained »",
-    "plus de 40 espèces",
-    "plus de 36 : une rivale sans place",
+    "plus de 56 espèces",
+    "plus de 52 : une rivale sans place",
     "aire de plus de quatre provinces, ou en morceaux",
     "espèce hors de ce qu'elle supporte",
     "province sous son plancher",
@@ -147,7 +159,7 @@ fn floor_faults(map: &Provinces, fauna: &Fauna) -> (Vec<Fault>, Pairs) {
         let at = |fits: &dyn Fn(i32) -> bool| living.iter().filter(|s| fits(s.start)).count();
         let eats = |diet| living.iter().any(|s| s.diet == diet);
         let scant = map[p].temperature < ICE_BELOW || map[p].land < LEAST_LAND || alone(map, p);
-        if scant && p != fauna.birth {
+        if scant && p != fauna.birth && !crossroads(map, p) {
             // Deux suffisent, dont une à chasser.
             if living.len() < 2 || !(eats(Diet::Grazer) || eats(Diet::SmallPrey)) {
                 faults.push((PROMISES[6], format!("scant {p}")));
@@ -501,6 +513,31 @@ fn isles_make_do_with_two_and_too_many_say_so() {
     }
 }
 
+/// Une glace entre trois voisines sans espèce possible en commun : deux espèces n'y suffisent pas.
+#[test]
+fn a_crossroads_feeds_every_neighbour() {
+    for seed in 0..SEEDS {
+        let mut map = map_of(ALL_LAND, seed);
+        let climates = [(11, 18, 59), (10, 33, 100), (12, 7, 34), (19, 43, 38)];
+        for (p, province) in map.iter_mut().enumerate() {
+            province.by_land = [p == 10 || p == 11, p == 11];
+        }
+        for (p, temperature, water) in climates {
+            (map[p].temperature, map[p].water, map[p].altitude) = (temperature, water, 3);
+        }
+        assert!(crossroads(&map, 11));
+        // Les autres sont des îles : trop pour le plafond, mais le carrefour passe d'abord.
+        for p in (0..PROVINCES).filter(|p| !climates.iter().any(|c| c.0 == *p) && p % 3 > 0) {
+            map[p].land = 0;
+        }
+        let birth = 19;
+        let fauna = Fauna::draw(seed, &map, birth).expect("land");
+        assert!(!fauna.strained, "seed {seed}");
+        assert_none(seed, &range_faults(&map, &fauna));
+        assert_none(seed, &floor_faults(&map, &fauna).0);
+    }
+}
+
 /// Aucune aire ne traverse la mer, même entre deux provinces qui se touchent. Partout le même
 /// climat, pour ne juger que la mer : deux terres à l'ouest, une à l'est, et une île, la 12.
 #[test]
@@ -558,7 +595,7 @@ fn same_seed_same_fauna_other_seed_other_fauna() {
     // Valeur témoin : si elle change, les parties en cours changent. Le vouloir, monter
     // `FAUNA_VERSION`, puis la remplacer.
     let print = draw(7).fingerprint();
-    assert_eq!(print, 0x380a_a7ca_7152_112b, "{print:#018x}");
+    assert_eq!(print, 0x7be2_44f3_8707_a3c2, "{print:#018x}");
     assert!(Fauna::draw(7, &map, 2).is_none(), "born at sea");
     assert!(Fauna::draw(7, &map, PROVINCES).is_none());
 }
