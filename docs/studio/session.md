@@ -160,3 +160,19 @@ Reprise après le retour du quota (24/12, 18 h), un lot par direction :
 | `dir-son` | arbres sur la carte générée : maquis densifié, silhouettes lointaines ; une page par shader |
 | Écran d'ouverture | le globe montre encore la vraie Terre : à faire lire la carte générée (`dir-jeu` avec `dir-technique`) |
 Sessions : `dir-son` vidée ; `dir-monde`, `dir-jeu` et `dir-technique` vidées puis relancées dans l'après-midi (à vider avant relance) ; `dir-creatures` à vider.
+
+## Nuit du 25/12 : ordre de Tom, travail continu jusqu'à 16 h au moins
+
+Tom dort. Consigne (vers 4 h 10) : ne pas s'arrêter avant 16 h, suivre le flux prévu. Quota : arrêt à 100 % de la semaine seulement.
+
+État à 4 h 10 :
+
+| Direction | Fait cette nuit | En cours, puis ensuite |
+|---|---|---|
+| `dir-monde` | Planète générée, étape 1 (`311308f`) | Étape 2, les dix lieux par règle ; puis versants en bandes nord-sud et ravines, rivières (note de l'éclaireur : 74 % des tronçons remontent), rivages variés ; bandes de climat, volcans, banquise |
+| `dir-technique` | Pont du satellite (`893dfa3`), satellite jugé 7/10 (`ce649f0`), nageur et quai (`02b0b5d`), ronde en veille | Refaire la série satellite sur la planète générée (elle montre encore la vraie Terre) ; lieux par règle ; globe d'ouverture ; branchement des arbres et de la glissade ; vues du sol |
+| `dir-jeu` | Mare tirée (`cf22d99`, `be171ec`), règle de pente finie (`6dcf848`), sœurs de rivales (`7ff1eea`), faune sur la carte (`cc652cc`) | Petites espèces plus variées, juge ; puis `sites.rs`, `deal.rs`, faune et tableau « qui vit où » sur la planète générée |
+| `dir-creatures` | Rien de commité | Taille selon le niveau, glissade, plans de corps variés, lisibilité à 15 m, juge |
+| `dir-son` (végétation) | Maquis (`08c7c59`), lointains (`e76bf60`), semis (`8c2ec60`) ; juge 5/10 | Couronnes (feuilles géantes, liseré, tronc coupé), arbres sur le ruban ; puis retour au son |
+
+Nouveau : l'éclaireur (décision 124). Version jouable figée sur `be171ec` (mare tirée). Tom n'a pas encore joué cette version.
