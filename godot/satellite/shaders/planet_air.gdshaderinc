@@ -35,13 +35,32 @@ float hash(ivec3 c) {
 	return float(n * 2246822519u >> 8u) / 16777215.0;
 }
 
+// Près d'un pôle, la carte plane s'étire sans fin : le bruit s'y lit sur la sphère, vue de dessus.
+// x, y : place autour du pôle (m) ; z : part de cette lecture, 0 sous 74 degrés, 1 après 79.
+vec3 around_pole(vec2 d) {
+	float south = (target_at.y + d.y) / WORLD.y;
+	float away = min(south, 1.0 - south) * PI;
+	float share = smoothstep(0.2793, 0.1920, away);
+	if (share <= 0.0) {
+		return vec3(0.0);
+	}
+	float turn = (target_at.x + d.x) / WORLD.x * TAU;
+	vec2 p = away * WORLD.x / TAU * vec2(cos(turn), sin(turn));
+	return vec3(p + (south > 0.5 ? 9000.0 : 0.0), share);
+}
+
 vec4 noise_at(vec2 d, int scale) {
-	return texture(noise_map, noise_uv(d, scale));
+	vec4 n = texture(noise_map, noise_uv(d, scale));
+	vec3 cap = around_pole(d);
+	return cap.z > 0.0 ? mix(n, texture(noise_map, cap.xy * (TURNS[scale] / 64512.0)), cap.z) : n;
 }
 
 vec4 noise_lod(vec2 d, int scale, float size) {
 	float turn = TURNS[scale] / 64512.0;
-	return textureLod(noise_map, noise_uv(d, scale), log2(max(size * turn * 512.0, 1.0)));
+	float lod = log2(max(size * turn * 512.0, 1.0));
+	vec4 n = textureLod(noise_map, noise_uv(d, scale), lod);
+	vec3 cap = around_pole(d);
+	return cap.z > 0.0 ? mix(n, textureLod(noise_map, cap.xy * turn, lod), cap.z) : n;
 }
 
 // Épaisseur d'air vers le soleil, en atmosphères verticales (fonction de Chapman approchée).

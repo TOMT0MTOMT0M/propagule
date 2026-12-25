@@ -9,6 +9,7 @@ render_mode unshaded, cull_back, fog_disabled, shadows_disabled, skip_vertex_tra
 instance uniform vec4 ring; // pas (m), centre de la grille depuis le point visé (est, sud), moitié (mailles)
 instance uniform float melt; // fondu de toute la grille vers la suivante, 0 à 1
 uniform int shade_steps = 28;
+uniform sampler2D tint_cap : filter_linear, repeat_enable; // mer, banquise : pour les pôles seulement
 uniform int view_mode = 0; // contrôle : 1 pentes, 2 hauteurs, 3 couleur sans lumière
 
 varying highp vec2 at;
@@ -80,30 +81,52 @@ void fragment() {
 	float slope = length(tilt);
 
 	vec3 local = vec3(dot(sun_dir, f.east), dot(sun_dir, f.up), -dot(sun_dir, f.north));
-	Land land = land_at(d, h, pix, broad, slope, local, f.squeeze);
+	float level = max(0.0, lake_level(d));
+	bool sea = level <= 0.0;
+	float hollow = (hx0 + hx1 + hz0 + hz1) * 0.25 - h;
+	float pit = hollow * min(1.0, 48.0 / w);
+	Land land = land_at(d, h, h - level, !sea, pix, broad, slope, pit, local, f.squeeze);
 	vec3 normal = normalize(vec3(-tilt.x, 1.0, -tilt.y));
+	float flat_ice = 0.0;
 
 	// Eau : la mer au niveau 0, chaque lac au sien, la rivière dans son lit.
-	float level = max(0.0, lake_level(d));
 	float depth = level - h;
 	float soft = max(slope * pix, 0.04);
 	float water = smoothstep(-soft, soft, depth);
-	bool sea = level <= 0.0;
+
+	// Autour des pôles, la banquise de la carte est découpée en quartiers : son bord se retrace sur la sphère.
+	float cap = around_pole(d).z;
+	if (cap > 0.0) {
+		vec2 seen = smooth_read(tint_cap, map_uv(d)).rg;
+		float at_sea = smoothstep(0.42, 0.58, seen.r) * cap;
+		float hold = mix(1.0 - water, seen.g / max(seen.r, 0.05), cap) + (noise_at(d, 1).g - 0.5) * 0.45
+				+ (noise_at(d, 2).b - 0.5) * 0.40 + (noise_at(d, 3).g - 0.5) * 0.25;
+		float frozen = smoothstep(0.47, 0.53, hold);
+		water = mix(water, 1.0 - frozen, at_sea);
+		depth = mix(depth, 40.0, at_sea);
+		float lead = smoothstep(0.10, 0.03, abs(noise_at(d, 3).r - 0.5)) * 0.35; // chenaux regelés
+		land.color = mix(land.color, vec3(0.66, 0.71, 0.77) * (1.0 - lead) * (0.9 + 0.2 * noise_at(d, 2).a), at_sea);
+		land.stream *= 1.0 - at_sea;
+		normal = normalize(mix(normal, vec3(0.0, 1.0, 0.0), at_sea * 0.9));
+		flat_ice = at_sea;
+	}
 
 	// Lumière.
 	float up_sun = local.y;
 	vec3 beam = sun_through(max(h, level), up_sun) * SUN * smoothstep(-0.03, 0.05, up_sun);
-	float shadow = sun_shadow(d, max(h, level), pix, local, f.squeeze);
+	float shadow = mix(sun_shadow(d, max(h, level), pix, local, f.squeeze), 1.0, flat_ice);
 	if (cloud_amount > 0.0) {
 		vec2 toward = vec2(local.x / f.squeeze, local.z) * CLOUD_HIGH / max(up_sun, 0.15);
 		shadow *= 1.0 - 0.72 * cloud_cover(d + toward, max(pix, 20.0));
 	}
 	// Occlusion large : un creux voit moins de ciel que la crête.
-	float hollow = (hx0 + hx1 + hz0 + hz1) * 0.25 - h;
-	float open = clamp(1.0 - 0.012 * hollow, 0.55, 1.15) * (0.55 + 0.45 * normal.y);
+	float open = clamp(1.0 - 0.012 * hollow, 0.62, 1.15) * (0.55 + 0.45 * normal.y);
 	vec3 sky = sky_light(up_sun) * 1.7;
 	float facing = max(dot(normal, local), 0.0);
-	vec3 col = land.color / PI * (beam * facing * shadow + sky * open);
+	// Une paroi à l'ombre reçoit la lumière de la paroi d'en face : une gorge n'est jamais noire.
+	float wall = max(smoothstep(0.80, 1.6, slope), smoothstep(4.0, 13.0, pit));
+	vec3 bounce = beam * max(up_sun, 0.0) * vec3(0.26, 0.225, 0.18) * wall * (1.0 - facing * shadow);
+	vec3 col = land.color / PI * (beam * facing * shadow + sky * open + bounce);
 
 	// Fond vu à travers l'eau, puis l'eau elle-même.
 	vec4 n2 = noise_at(d, 2);
@@ -112,14 +135,15 @@ void fragment() {
 	vec4 n6 = noise_at(d, 6);
 	float deep = max(depth, 0.0);
 	vec3 fade = sea ? vec3(0.170, 0.046, 0.034) : vec3(0.230, 0.110, 0.140);
-	vec3 bed = mix(vec3(0.255, 0.225, 0.155), vec3(0.080, 0.090, 0.055),
-			clamp(0.36 + (n2.g - 0.5) * 0.6 + (n3.b - 0.5) * 0.5, 0.0, 1.0));
+	// Fond : vase, algues et roche ; du sable clair seulement devant une plage.
+	float pale = clamp(land.sandy * 1.1 + 0.10 + (n2.g - 0.5) * 0.35 + (n3.b - 0.5) * 0.35, 0.0, 1.0);
+	vec3 bed = mix(vec3(0.066, 0.076, 0.046), vec3(0.255, 0.225, 0.155), pale);
 	vec3 body = sea ? vec3(0.0040, 0.0165, 0.0400) : vec3(0.0075, 0.0165, 0.0170);
 	body *= 1.0 + 0.35 * (noise_at(d, 0).g - 0.5) + 0.25 * (noise_at(d, 1).r - 0.5);
 	vec3 seen = exp(-2.0 * fade * deep);
 	vec3 wet = bed * 0.75 * seen + body * (1.0 - exp(-2.6 * fade * deep));
 	if (sea) {
-		float surf = smoothstep(1.3, 0.25, deep) * clamp(0.30 + (n5.g - 0.5) * 0.9 + (n6.g - 0.5) * 0.6, 0.0, 1.0);
+		float surf = smoothstep(1.3, 0.25, deep) * clamp(0.10 + 0.30 * land.sandy + (n5.g - 0.5) * 0.9 + (n6.g - 0.5) * 0.6, 0.0, 1.0);
 		wet = mix(wet, vec3(0.60), surf * 0.35);
 	}
 	vec3 lit_water = wet / PI * (beam * max(up_sun, 0.0) * mix(0.45, 1.0, shadow) + sky);
@@ -136,9 +160,12 @@ void fragment() {
 
 	float river = land.stream * (1.0 - water);
 	if (river > 0.0) {
-		vec3 k = exp(-2.0 * vec3(0.42, 0.24, 0.30) * land.stream_depth);
-		vec3 flow = bed * 0.35 * k + vec3(0.0110, 0.0185, 0.0140) * (1.0 - k);
-		col = mix(col, flow / PI * (beam * max(up_sun, 0.0) * mix(0.4, 1.0, shadow) + sky) + shine * 0.7, river);
+		// La même eau que les lacs, moins profonde : on y voit le fond.
+		const vec3 FADE = vec3(0.230, 0.110, 0.140);
+		vec3 through = exp(-2.0 * FADE * land.stream_depth);
+		vec3 flow = mix(vec3(0.034, 0.038, 0.024), vec3(0.085, 0.078, 0.054), n3.b) * 0.75 * through
+				+ vec3(0.0075, 0.0165, 0.0170) * (1.0 - exp(-2.6 * FADE * land.stream_depth));
+		col = mix(col, flow / PI * (beam * max(up_sun, 0.0) * mix(0.45, 1.0, shadow) + sky * open) + shine * 0.7, river);
 	}
 	if (view_mode == 1) {
 		col = normal.xzy * 0.5 + 0.5;

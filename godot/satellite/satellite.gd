@@ -119,7 +119,7 @@ func _build() -> void:
 	back.material_override = _sky
 	back.custom_aabb = AABB(Vector3.ONE * -2e5, Vector3.ONE * 4e5)
 	add_child(back)
-	if _by_hand:
+	if _by_hand or _options.has("bandeau"):
 		var layer := CanvasLayer.new()
 		add_child(layer)
 		layer.add_child(_banner)
@@ -204,7 +204,7 @@ func _show(delta: float) -> void:
 		_ground.set_shader_parameter(name, values[name])
 		_sky.set_shader_parameter(name, values[name])
 	_mesh.visible = true
-	if _by_hand:
+	if _banner.is_inside_tree():
 		_banner.tell(_where(), _command())
 
 

@@ -13,7 +13,7 @@ Un seul maillage, une seule couleur et une seule lumière, de la planète entiè
 | Une série | `--serie=<dossier>` : 40, 15, 6, 4, 2, 1 km, 500 m, 200 m |
 | Une descente | `--film=<dossier>` : 120 images de 40 km à 200 m, et `ecarts.csv` |
 
-Réglages communs : `--cap= --inclinaison= --heure=11 --seed=1 --nuages=0 --couvert=1 --size=1920x1080`. L'altitude se compte au-dessus du sol visé. Une image part quand tous les carrés sont arrivés et tous les fondus finis. Contrôle : `--controle=1` (pentes), `2` (hauteurs), `3` (couleur sans lumière) ; `--finesse=4` lit, dans une petite fenêtre, le détail d'une image quatre fois plus grande.
+Réglages communs : `--cap= --inclinaison= --heure=11 --seed=1 --nuages=0 --couvert=1 --size=1920x1080`. L'altitude se compte au-dessus du sol visé. Une image part quand tous les carrés sont arrivés et tous les fondus finis. Contrôle : `--controle=1` (pentes), `2` (hauteurs), `3` (couleur sans lumière) ; `--finesse=4` lit, dans une petite fenêtre, le détail d'une image quatre fois plus grande ; `--bandeau=1` garde le bandeau sur une image.
 
 À la main : glisser pour avancer, bouton droit pour le cap et l'inclinaison, molette pour l'altitude, flèches et Page haut / Page bas au clavier, O et P pour l'heure, N pour les nuages, Début pour le nord à la verticale, C pour copier la commande, H pour cacher le bandeau, Échap pour quitter.
 
@@ -35,7 +35,11 @@ Réglages communs : `--cap= --inclinaison= --heure=11 --seed=1 --nuages=0 --couv
 ## Où régler
 
 - Couleur d'un biome : `SOIL`, `LEAF`, `GROWTH` dans `tints.gd`.
-- Roche, neige, plage, largeur du fondu des limites : `land_at` dans `planet_color.gdshaderinc`. Largeur des rivières : `_trace_streams` dans `planet_data.gd`.
+- Roche, neige, plage, largeur du fondu des limites : `land_at` dans `planet_color.gdshaderinc`. 
+- Rivières : largeur selon le débit, `_stream_width` dans `planet_data.gd` ; méandres (`meander`), bancs de galets (`bend`), végétation des berges (`beside`) et profondeur (`stream_depth`) dans `land_at` ; arrondi des confluents (`round_off`) dans `stream_at`.
+- Bord de l'eau : `sandy` dans `land_at` décide où il y a une plage (bruit large, pente, forêt, dureté), `beach` donne sa teinte (galets au froid, sable au chaud, noir près d'un volcan).
+- Gorges : `cliff` (roche des parois) dans `land_at`, `bounce` (lumière renvoyée par la paroi d'en face) dans `ground.gdshader`.
+- Pôles : `around_pole` dans `planet_air.gdshaderinc` (74 à 79 degrés), `tint_cap` dans `tints.gd`.
 - Bleu et voile de l'air : `RAYLEIGH`, `MIE`. Exposition et contraste : `FILM_GAIN` et `developed`. Tous dans `planet_air.gdshaderinc`.
 - Épaisseur de l'air, altitudes du déroulé : `air_scale`, `FLAT`, `ROUND` dans `orbit.gd`.
 - Clarté de l'eau : `fade` dans `ground.gdshader`.
@@ -54,17 +58,17 @@ Réglages communs : `--cap= --inclinaison= --heure=11 --seed=1 --nuages=0 --couv
 ## Limites
 
 - **Les houppiers dessinés sous 2 km sont une teinte de forêt, pas les vrais arbres du jeu.** Aucun ne correspond à un arbre semé. `--couvert=0` les retire.
-- Le tracé d'une rivière est exact à la case (48 m) ; ses méandres plus fins sont dessinés.
+- Le tracé d'une rivière est exact à la case (48 m). Méandres, bancs, berges, profondeur et variations de largeur sont dessinés. L'amplitude d'un méandre reste sous la moitié de sa longueur d'onde : au-delà, le tracé se replie et sème des flaques.
 - Une limite de biome est fondue sur plusieurs cases (`wide` dans `tints.gd` : 2,1 cases, 3,2 pour un volcan) et lue un peu à côté pour casser le damier : elle montre une zone de passage de quelques centaines de mètres, pas la case exacte.
 - Les plages, la houle et les nuages sont dessinés, sans règle de jeu derrière.
-- Au pôle, la carte plane se referme en un point : la banquise y dessine une étoile.
+- Après 79 degrés, le bord de la banquise est retracé sur la sphère : la part de glace est celle de la carte, sa forme ne l'est plus. Le relief des terres polaires garde des rayons, qui viennent de la carte plane.
 - Sous 60 m environ, les houppiers se fondent dans leur teinte moyenne.
 - Un déplacement rapide près du sol montre d'abord l'étage grossier, puis le détail.
 - L'image par seconde n'a pas été mesurée au calme (décision 119).
 
 ## Images de référence
 
-Dans `out/essaim/dir-technique/satellite/rendu/` : `planche-graine1.png`, `planche-graine2.png` (séries), `montagne-60.png`, `cote-60.png` (vues inclinées), `planche-film-graine1.png` (une image du film sur huit). Réglages : 1920x1080, 11 h, sans nuages, rendu interne au double de la taille ; film en 960x540.
+Dans `out/essaim/dir-technique/satellite/rendu/` : `planche-graine1.png`, `planche-graine2.png` (séries), `montagne-60.png`, `cote-60.png`, `sol-30m.png` (vues inclinées), `pole.png`, `bandeau-1600.png`, `planche-film-graine1.png` et `planche-film-graine2.png` (une image du film sur huit ; celle de la graine 2 date d'avant la seconde passe). Réglages : 1920x1080, 11 h, sans nuages, rendu interne au double de la taille ; film en 960x540.
 Teintes comparées à des vues Sentinel-2 en couleurs vraies et à des vues « Blue Marble » (Wikimedia Commons), regardées seulement : rien n'en est repris.
 
 ## La sphère et la carte
@@ -91,4 +95,11 @@ Un lac rond au sol paraît donc étroit vu d'orbite près des pôles, et on fait
 
 ## Jugé
 
-`juge`, premier passage (25/12) : 6/10, à reprendre. Continuité 6, réalisme 6, relief 6, échelle 7. Défauts : lignes droites dans le relief (elles viennent de la carte), rivières lues comme des routes, gorges trop noires. Seconde passe en cours sur ce qui dépend du rendu.
+`juge`, deux passages (25/12) : 6/10, puis **7/10, à garder**. Continuité 8, réalisme 6,5, relief 7, échelle 7,5. Levés : liseré beige des côtes, gorges noires. À 30 m du sol : 3,5, ce n'est pas le but de l'outil (prendre le ruban).
+
+À reprendre sur la planète générée :
+- pôle : anneau de glace troué au centre, bords en confettis (l'étoile, elle, a disparu) ;
+- petites rivières de forêt : filets gris clair de largeur constante, qui se lisent comme des pistes ;
+- embouchures : le cours s'arrête net au bord de l'eau ; taches des fonds marins à bord dur.
+
+Pas essayé : la fluidité et l'inertie à la main en 1080p.

@@ -51,7 +51,7 @@ Moteur, outils et pont, pour quelqu'un qui arrive sans contexte. Tenu par `dir-t
 | Document | À quoi il sert | État |
 |---|---|---|
 | [verifier-et-lancer.md](technique/verifier-et-lancer.md) | Scripts de vérification, variables, reconstruction du pont, arguments du jeu | à jour |
-| [satellite.md](technique/satellite.md) | Caméra libre de l'orbite au sol pour le monde ouvert (`SATELLITE.cmd`, `scripts/satellite.sh`) ; correspondance entre la sphère et la carte | marche de 40 km au sol, seconde passe d'image en cours |
+| [satellite.md](technique/satellite.md) | Caméra libre de l'orbite au sol pour le monde ouvert (`SATELLITE.cmd`, `scripts/satellite.sh`) ; correspondance entre la sphère et la carte | marche de 40 km au sol, jugé 7/10 |
 | [pont.md](technique/pont.md) | Fonctions du pont Rust classe par classe, et ce que la DLL contient | à jour |
 | [precalcul-et-chargement.md](technique/precalcul-et-chargement.md) | Cache disque, chargement par étapes, rideau, chauffe des shaders | à jour |
 | [reglages-video.md](technique/reglages-video.md) | `VideoSettings`, préréglages, netteté, GI | à jour |

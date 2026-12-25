@@ -14,6 +14,7 @@ layout(set = 0, binding = 1, std430) restrict readonly buffer Ground { uint grou
 layout(set = 0, binding = 2, std430) restrict writeonly buffer Soil { vec4 soil_out[]; };
 layout(set = 0, binding = 3, std430) restrict writeonly buffer Leaf { vec4 leaf_out[]; };
 layout(set = 0, binding = 4, std430) restrict writeonly buffer Growth { vec4 growth_out[]; };
+layout(set = 0, binding = 5, std430) restrict writeonly buffer Cap { vec4 cap_out[]; };
 
 // Glace, toundra, taïga, forêt tempérée, forêt humide, prairie, maquis, savane, désert, marais,
 // littoral, volcan. Réflectances linéaires, d'après des vues satellite en couleurs vraies.
@@ -38,9 +39,19 @@ void main() {
 	vec4 leaf = vec4(LEAF[10], 0.0) * 1e-5;
 	vec4 growth = vec4(GROWTH[10], 0.0) * 1e-5;
 	float sum = 1e-5;
+	// Une case se resserre vers les pôles : le fondu garde la même largeur en mètres sur la sphère.
+	float lean = 1.0 / max(sin((float(here.y) + 0.5) / float(CELLS.y) * 3.14159265), 0.004);
+	vec3 cap = vec3(0.0); // mer, banquise, somme : trois fois plus large
 	for (int j = -6; j <= 6; j++) {
 		for (int i = -6; i <= 6; i++) {
-			ivec2 c = ivec2((here.x + i + CELLS.x) % CELLS.x, clamp(here.y + j, 0, CELLS.y - 1));
+			ivec2 far = ivec2((here.x + int(round(float(i * 3) * lean)) + CELLS.x * 8) % CELLS.x,
+					clamp(here.y + j * 3, 0, CELLS.y - 1));
+			int spot = far.y * CELLS.x + far.x;
+			float broad = exp(-0.5 * float(i * i + j * j) / 6.0);
+			bool wet = (ground[spot] & 255u) == 1u;
+			cap += vec3(wet ? 1.0 : 0.0, wet && (climate[spot] >> 24u) == 0u ? 1.0 : 0.0, 1.0) * broad;
+			ivec2 c = ivec2((here.x + int(round(float(i) * lean)) + CELLS.x * 4) % CELLS.x,
+					clamp(here.y + j, 0, CELLS.y - 1));
 			int cell = c.y * CELLS.x + c.x;
 			int kind = min(int(climate[cell] >> 24u), 11);
 			bool sea = (ground[cell] & 255u) == 1u;
@@ -60,11 +71,13 @@ void main() {
 	soil_out[at] = soil / sum;
 	leaf_out[at] = leaf / sum;
 	growth_out[at] = growth / sum;
+	cap_out[at] = vec4(cap.xy / cap.z, 0.0, 0.0);
 }
 """
 
 
-## Rend `tint_soil` (sol, glace), `tint_leaf` (feuillage, sable) et `tint_growth` (couvert, arbres, volcan).
+## Rend `tint_soil` (sol, glace), `tint_leaf` (feuillage, sable) et `tint_growth` (couvert, arbres, volcan)
+## et `tint_cap` (mer et banquise, pour les pôles).
 static func make(climate: PackedByteArray, ground: PackedByteArray) -> Dictionary:
 	var device := RenderingServer.create_local_rendering_device()
 	var source := RDShaderSource.new()
@@ -81,7 +94,7 @@ static func make(climate: PackedByteArray, ground: PackedByteArray) -> Dictionar
 		device.storage_buffer_create(climate.size(), climate),
 		device.storage_buffer_create(ground.size(), ground),
 	]
-	for _k in 3:
+	for _k in 4:
 		buffers.append(device.storage_buffer_create(size))
 	var uniforms: Array[RDUniform] = []
 	for k in buffers.size():
@@ -99,12 +112,12 @@ static func make(climate: PackedByteArray, ground: PackedByteArray) -> Dictionar
 	device.submit()
 	device.sync()
 	var out := {}
-	for k in 3:
+	for k in 4:
 		var picture := Image.create_from_data(
 			CELLS.x, CELLS.y, false, Image.FORMAT_RGBAF, device.buffer_get_data(buffers[2 + k])
 		)
 		picture.convert(Image.FORMAT_RGBAH)
-		out[["tint_soil", "tint_leaf", "tint_growth"][k]] = ImageTexture.create_from_image(picture)
+		out[["tint_soil", "tint_leaf", "tint_growth", "tint_cap"][k]] = ImageTexture.create_from_image(picture)
 	for one: RID in [bound, pipeline, shader] + buffers:
 		device.free_rid(one)
 	device.free()

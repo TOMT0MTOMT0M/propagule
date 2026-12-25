@@ -396,8 +396,25 @@ func _trace_streams(altitude: PackedFloat32Array, ground: PackedByteArray) -> vo
 	var shape := PackedByteArray()
 	shape.resize(CELLS.x * CELLS.y * 4)
 	var width := PackedByteArray()
-	width.resize(CELLS.x * CELLS.y)
+	width.resize(CELLS.x * CELLS.y * 4)
+	# Un numéro par cours d'eau, de la source à son confluent : le shader arrondit la rencontre de deux numéros.
+	var number := {}
 	for cell in rivers:
+		var path: Array[int] = []
+		var here := cell
+		while not number.has(here) and not path.has(here):
+			path.append(here)
+			if not down.has(here):
+				break
+			var next := _neighbour(here, down[here])
+			if ground[next * 4] != 3 or feeder.get(next) != here:
+				break
+			here = next
+		var own: int = number.get(here, 1 + cell * 97 % 254)
+		for one in path:
+			number[one] = own
+	for cell in rivers:
+		var own := _stream_width(ground, cell)
 		var from := Vector2.ZERO
 		if feeder.has(cell):
 			from = -Vector2(down[feeder[cell]]) * 0.5
@@ -420,13 +437,36 @@ func _trace_streams(altitude: PackedFloat32Array, ground: PackedByteArray) -> vo
 				var head := -Vector2(down[feeder[other]]) * 0.5
 				var tail := Vector2(down.get(other, Vector2i.ZERO)) * 0.5
 				to = step + head * 0.25 + tail * 0.25
+				# Un affluent large s'arrête avant le milieu : son bout rond ressortirait sur la rive d'en face.
+				to -= to.normalized() * 0.45 * minf(_stream_width(ground, other), own) / 48.0
+		# Une case sans amont ni aval ne serait qu'un rond d'eau au milieu des arbres.
+		if from == to:
+			continue
 		for k in 4:
 			var value: float = [from.x, from.y, to.x, to.y][k]
 			shape[cell * 4 + k] = clampi(roundi(value * 84.0 + 127.0), 0, 255)
-		var flow := pow(2.0, ground[cell * 4 + 1] / 15.0)
-		width[cell] = clampi(roundi(3.2 * pow(flow / 220.0, 0.55) * 255.0 / 64.0), 1, 255)
+		# Largeur d'un bout à l'autre de la case : une source naît d'un filet, une embouchure s'ouvre.
+		var above := own * 0.35
+		if feeder.has(cell):
+			above = (own + _stream_width(ground, feeder[cell])) * 0.5
+		elif from != Vector2.ZERO:
+			above = own
+		var below := own * 1.3
+		if down.has(cell):
+			var other := _neighbour(cell, down[cell])
+			if feeder.get(other) == cell:
+				below = (own + _stream_width(ground, other)) * 0.5
+			elif ground[other * 4] == 3:
+				below = own * 0.85
+		width[cell * 4] = clampi(roundi(above * 255.0 / 64.0), 1, 255)
+		width[cell * 4 + 1] = clampi(roundi(below * 255.0 / 64.0), 1, 255)
+		width[cell * 4 + 2] = number[cell]
 	textures["map_stream"] = _picture(shape, Image.FORMAT_RGBA8)
-	textures["map_width"] = _picture(width, Image.FORMAT_R8)
+	textures["map_width"] = _picture(width, Image.FORMAT_RGBA8)
+
+
+func _stream_width(ground: PackedByteArray, cell: int) -> float:
+	return 3.2 * pow(pow(2.0, ground[cell * 4 + 1] / 15.0) / 220.0, 0.55)
 
 
 func _neighbour(cell: int, step: Vector2i) -> int:
