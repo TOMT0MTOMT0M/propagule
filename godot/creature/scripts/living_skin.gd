@@ -31,6 +31,10 @@ static var _balls: Array[SphereMesh] = []
 static var _ball_slip := PackedFloat32Array()
 ## Vrai : tous les globes gardent la sphère la plus fine (bancs de comparaison).
 static var fine_globes := false
+## Les duvets déjà semés, un par espèce : planter les brins prend plus d'une seconde.
+const DOWNS_KEPT := 16
+static var _downs := {}
+static var _sowing := 0
 
 ## Alerte de 0 à 1 : la voile se dresse, les yeux clignent plus vite ; elle retombe seule.
 var alarm := 0.0
@@ -126,7 +130,7 @@ func dress(
 		var down := MeshInstance3D.new()
 		# Invisible de loin : autant de triangles skinnés en moins.
 		down.visibility_range_end = float(VideoSettings.value("down_range", 25.0))
-		down.mesh = _down(data, look["down"], minf(look["down_length"], 0.065))
+		_plant(down, data, look["down"], minf(look["down_length"], 0.065))
 		down.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var fluff := ShaderMaterial.new()
 		fluff.shader = DOWN
@@ -501,10 +505,54 @@ func _eyeball(
 	return place.origin
 
 
+## Donne à `node` le duvet de cette peau, partagé par tous les corps qui ont la même. Le premier se
+## sème et s'emballe dans un fil à part : les corps restent nus une à deux secondes.
+static func _plant(node: MeshInstance3D, data: Dictionary, count: int, longest: float) -> void:
+	var key := [count, longest]
+	var seen := {}
+	for name: String in [
+		"vertices", "normals", "indices", "coat", "muscle", "bones", "weights", "eyes"
+	]:
+		seen[name] = data[name]
+		key.append(hash(data[name]))
+	if _downs.has(key):
+		var known: Dictionary = _downs[key]
+		node.mesh = known["mesh"]
+		if known["mesh"] == null:
+			known["bare"].append(weakref(node))
+		return
+	if _downs.size() >= DOWNS_KEPT:
+		_downs.erase(_downs.keys()[0])
+	var job := {"mesh": null, "bare": [weakref(node)], "task": -1}
+	_downs[key] = job
+	_sowing += 1
+	# L'appelant garde le droit d'écrire dans `data` : le fil ne lit que ses propres copies.
+	seen["eyes"] = (data["eyes"] as Array).duplicate(true)
+	job["task"] = WorkerThreadPool.add_task(
+		func() -> void: _planted.call_deferred(job, _down(seen, count, longest))
+	)
+
+
+static func _planted(job: Dictionary, fluff: ArrayMesh) -> void:
+	WorkerThreadPool.wait_for_task_completion(job["task"])
+	_sowing -= 1
+	job["mesh"] = fluff
+	for held: WeakRef in job["bare"]:
+		var node := held.get_ref() as MeshInstance3D
+		if node != null:
+			node.mesh = fluff
+	job["bare"] = []
+
+
+## Vrai quand aucun duvet n'est en cours de semis : à attendre avant une photo.
+static func down_ready() -> bool:
+	return _sowing == 0
+
+
 ## Duvet du dos et de la nuque, jamais sous le corps : là, la chair bouge sans les brins et ils
 ## flotteraient. Chaque brin est un ruban sans largeur, planté dans la peau (point, normale et
 ## attributs interpolés dans son triangle) et pondéré comme le sommet le plus proche.
-func _down(data: Dictionary, count: int, longest: float) -> ArrayMesh:
+static func _down(data: Dictionary, count: int, longest: float) -> ArrayMesh:
 	var random := RandomNumberGenerator.new()
 	random.seed = 11
 	var points: PackedVector3Array = data["vertices"]
@@ -600,6 +648,8 @@ func _down(data: Dictionary, count: int, longest: float) -> ArrayMesh:
 	arrays[Mesh.ARRAY_WEIGHTS] = weights
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var fluff := ArrayMesh.new()
+	if place.is_empty():
+		return fluff
 	var format := (
 		(Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 		| (Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT)
