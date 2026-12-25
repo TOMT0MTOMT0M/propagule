@@ -26,6 +26,7 @@ pub mod sites;
 pub mod slope;
 pub mod trame;
 mod vec2;
+pub mod woods;
 mod world;
 
 pub use behavior::{Manner, Temperament};

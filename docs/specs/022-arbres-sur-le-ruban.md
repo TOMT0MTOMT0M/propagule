@@ -28,7 +28,7 @@ Vu du sol, une gorge et un versant boisés : la forêt tient aux pentes, s'arrê
 
 3. **Pente** : plein jusqu'à 30°, il reste 30 % des arbres à 38°, rien au-delà de 42°. Les arbustes montent quand l'arbre recule, et s'arrêtent à 48°. Rien sur une paroi (`walls`), même si sa pente locale est douce ; l'éboulis de son pied porte des arbustes et de jeunes arbres clairsemés.
 4. **Eau** : rien sous 1,2 m au-dessus de la mer, rien dans un lac ni dans le lit d'une rivière (cases `Water::Lake` et `Water::River`, bord adouci). Près de l'eau, le bois est plus dense.
-5. **Limite d'altitude** : elle suit la température, pas l'altitude. Sur la dernière bande avant la toundra (2 °C), les arbres deviennent rares, jeunes et petits (moitié de la taille), par bosquets. Jamais une ligne.
+5. **Limite d'altitude** : elle suit la température, pas l'altitude. Sur la dernière bande avant la toundra (2 °C), les arbres deviennent rares, jeunes et petits (moitié de la taille), par bosquets. Jamais une ligne. Cette bande échappe au plancher de la règle 2.
 6. **Clairières** : taches de 20 à 80 m couvrant 8 à 15 % de la forêt, bord déchiré ; ourlet d'arbustes et de jeunes arbres. Le chemin garanti (`trail_distance_at`) reste ouvert sur 5 m de large. Un cercle de 25 m reste libre autour de la naissance.
 7. **Passage entre deux biomes** : la limite est lue à une place décalée par un bruit de 150 m ; les essences se mêlent par plaques (règle 9 de la spec 017).
 8. Port selon la place, comme sur le banc : « forest » au cœur, « edge » en lisière et seul, « young », un arbre sur quinze « dead ».
@@ -46,7 +46,10 @@ pub struct Plant { pub x: f32, pub y: f32, pub z: f32,   // mètres ; x et z dep
 impl Woods {
     pub fn new(seed: u64) -> Self;
     /// `heights` : 513 × 513, pas de 1,5 m, ligne par ligne vers le sud.
-    pub fn sow(&self, map: &WorldMap, cx: i64, cy: i64, heights: &[f32]) -> Vec<Plant>;
+    /// `beyond` : hauteur en mm d'un point du monde hors du morceau (`Ground::height_mm`), lue
+    /// seulement près d'une paroi : un banc se reconnaît à la face, même de l'autre côté du bord.
+    pub fn sow(&self, map: &WorldMap, cx: i64, cy: i64, heights: &[f32],
+               beyond: impl Fn(i64, i64) -> i32) -> Vec<Plant>;
 }
 ```
 
