@@ -3,7 +3,8 @@ extends Node3D
 ## Souris : glisser, molette, clic sur un repère. Manette : stick gauche, gâchettes,
 ## croix ou LB/RB pour passer d'un site à l'autre, A pour valider, Y pour la nuit.
 ## Clavier : flèches, Entrée, N, Échap.
-## La planète se calcule en 8 à 17 s : `is_planet_ready()`, puis le signal `planet_ready`.
+## La planète se calcule en 8 à 17 s, une minute sur machine chargée : `is_planet_ready()`, puis
+## le signal `planet_ready`.
 ## Arguments après `--` : `--seed=`, `--site=<id>`, `--night`, `--at=lon,lat`, `--far=2.6`.
 
 signal site_chosen(id: StringName)
@@ -19,6 +20,7 @@ const SiteMarkers := preload("res://globe/site_markers.gd")
 const PlanetView := preload("res://satellite/planet_view.gd")
 const Orbit := preload("res://satellite/orbit.gd")
 const Weather := preload("res://globe/weather.gd")
+const PlanetStage := preload("res://opening/planet_stage.gd")
 const THEME := preload("res://ui/membrane_theme.tres")
 const CARD_MARGIN := 110.0
 const FOV := 32.0
@@ -52,6 +54,8 @@ static var last_chosen: StringName = &""
 var world_seed := NO_SEED
 
 var _hidden := false
+## Un lieu est confirmé : la planète passe au film d'ouverture.
+var _sent := false
 var _view := PlanetView.new()
 var _since := Time.get_ticks_msec()
 var _weather := Weather.new()
@@ -130,6 +134,10 @@ func _process(delta: float) -> void:
 
 func _exit_tree() -> void:
 	_weather.stop()
+	if _sent and _drawn:
+		# Une seule planète, du choix du lieu à la cellule.
+		remove_child(_view)
+		PlanetStage.hand(_view, world_seed, get_tree().root)
 
 
 func _start_weather() -> void:
@@ -504,6 +512,7 @@ func _zoom(factor: float) -> void:
 func _confirm() -> void:
 	if not _done:
 		await planet_ready
+	_sent = _hidden or _markers.active >= 0
 	if _hidden:
 		last_chosen = Place.HIDDEN
 		site_chosen.emit(Place.HIDDEN)

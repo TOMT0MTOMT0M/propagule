@@ -1,8 +1,11 @@
 extends Node2D
-## Séquence d'ouverture : de l'orbite à une cellule, en un seul mouvement, puis le joueur
-## prend la main. Rien n'est joué ici : la fin est la scène de la phase cellule, telle quelle.
+## Séquence d'ouverture : de la planète de la partie à une cellule, en un seul mouvement,
+## puis le joueur prend la main. Rien n'est joué ici : la fin est la scène de la phase cellule.
+## Jusqu'à la brume, l'image est la planète du satellite (`planet_stage.gd`) ; dessous, le bord de
+## l'eau (`world.gdshader`). Le temps n'avance pas tant que la planète se calcule.
 ##
-## Arguments après `--` : `--at=S` démarre à S secondes, `--profile` écrit le coût par acte.
+## Arguments après `--` : `--at=S` démarre à S secondes, `--seed=`, `--site=<id>`,
+## `--profile` écrit le coût par acte.
 ## Échap, Entrée, Espace ou A (manette) : passer à l'éveil.
 
 signal finished
@@ -17,32 +20,48 @@ const GAME_FONTS := "res://ui/fonts.gd"
 const WORLD_SCRIPT := "res://game/game_world.gd"
 const Soundtrack := preload("res://audio/ambience/opening_soundtrack.gd")
 
-## Le point d'arrivée est le site choisi (`place.gd`). Est = -Z, sud = +X dans le repère local.
+## Le point d'arrivée est le site choisi (`place.gd`). On arrive vers -Z ; la terre est vers +X.
 const Place := preload("res://landscape/place.gd")
 const Sites := preload("res://globe/sites.gd")
+const PlanetStage := preload("res://opening/planet_stage.gd")
+const Caption := preload("res://ui/caption.gd")
 const DURATION := 60.0
 const WAKE_AT := 54.5
 const HAND_OVER_AT := 57.0
 const BEATS: Array[float] = [51.6, 53.2, 54.6]
 
-## Secondes, altitude (km), piqué, cap (degrés), est-ouest, nord-sud (km), focale (degrés).
+## Au coeur de la brume, le bord de l'eau prend la place de la planète entre ces deux instants.
+## Ensuite, la planète ne sert plus.
+const CROSSING := Vector2(34.0, 34.4)
+## La brume se forme, puis se défait.
+const BANK := [29.0, 32.0, 35.9, 38.0]
+## Entre les bancs, une brume égale : venue une fois dedans, elle s'éclaircit sans se reprendre.
+const FILL := [33.7, 34.0, 34.5, 35.9]
+## Le jour se lève entre ces instants, de la première hauteur du soleil à la seconde (degrés).
+const DAWN := Vector2(4.0, 25.0)
+const SUN := Vector2(-27.0, 7.5)
+
+## Secondes, altitude (km), piqué, cap (degrés), droite, arrière (km), focale (degrés).
+## Un seul vol : la planète et le bord de l'eau le suivent tous les deux, dans le même repère.
 const FLIGHT: Array[Array] = [
-	[0.0, 17500.0, -84.0, -88.0, 0.0, 0.0, 38.0],
-	[7.0, 11000.0, -81.0, -84.0, 0.0, 0.0, 38.0],
-	[13.0, 4200.0, -76.0, -66.0, 0.0, 0.0, 42.0],
-	[18.0, 640.0, -62.0, -30.0, 0.0, 0.0, 46.0],
-	[23.0, 62.0, -44.0, -6.0, -0.8, 6.0, 50.0],
-	[27.0, 7.4, -30.0, 0.0, -0.7, 3.8, 52.0],
-	[30.0, 1.60, -20.0, 2.0, -0.5, 2.4, 52.0],
+	[0.0, 17.0, -90.0, 0.0, 0.0, 0.0, 32.0],
+	[7.0, 13.6, -85.0, 0.0, 0.0, 1.0, 34.0],
+	[13.0, 8.8, -73.0, 0.0, -0.1, 2.6, 38.0],
+	[18.0, 5.0, -57.0, 0.0, -0.3, 3.8, 43.0],
+	[23.0, 3.1, -40.0, 0.0, -0.5, 4.3, 48.0],
+	[27.0, 1.95, -29.0, 0.0, -0.6, 3.6, 51.0],
+	[30.0, 1.10, -20.0, 2.0, -0.5, 2.4, 52.0],
 	[33.0, 0.50, -12.0, 8.0, -0.32, 1.10, 52.0],
 	[36.0, 0.165, -7.0, 8.0, -0.20, 0.32, 50.0],
 	[38.5, 0.026, -3.0, 5.0, -0.13, -0.04, 46.0],
 	[41.0, 0.0024, 0.0, 4.0, -0.10, -0.19, 42.0],
 	[60.0, 0.0019, 2.5, 4.0, -0.10, -0.20, 40.0],
 ]
+## Le film part de la dernière altitude du globe, entre ces bornes (km).
+const START := Vector2(15.0, 26.0)
 ## Début, fin, texte. Trois lignes, pas une de plus.
 const LINES: Array[Array] = [
-	[4.0, 8.5, "La Terre, longtemps après 2200."],
+	[4.0, 8.5, "Une planète, longtemps après ses bâtisseurs."],
 	[9.4, 17.2, "Plus aucune lumière. L'eau, elle, est restée."],
 	[48.6, 53.2, "Dans une seule goutte, quelque chose attend."],
 ]
@@ -83,6 +102,11 @@ var _waves: Node
 var _wave_list: Array[WaveCascade] = []
 var _sea_shift := Texture2DArrayRD.new()
 var _sea_slope := Texture2DArrayRD.new()
+## La planète, tant qu'on la voit ou qu'on l'attend.
+var _stage: PlanetStage
+var _flight := FLIGHT.duplicate(true)
+var _wait: Caption
+var _clock := 0.0
 var _done := false
 var _profile := false
 var _costs := {}
@@ -109,6 +133,7 @@ func _ready() -> void:
 	_drop.material.set_shader_parameter("behind", _far.get_texture())
 	_drop.material.set_shader_parameter("cell_view", _pond.get_texture())
 	add_child(_drop)
+	_setup_planet()
 	_game.texture = _pond.get_texture()
 	_game.hide()
 	add_child(_game)
@@ -125,6 +150,9 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	if _done:
+		return
+	_clock += delta
+	if _held(delta):
 		return
 	time += delta
 	_wake_cell(delta)
@@ -152,6 +180,20 @@ func seek(to: float) -> void:
 	_apply()
 
 
+## Le temps du film avance : la planète est là, ou il n'en faut pas.
+func is_flying() -> bool:
+	return _stage == null or _stage.done
+
+
+func shows_planet() -> bool:
+	return _stage != null and _stage.done
+
+
+## Le sol de la planète est arrivé tout entier (captures).
+func is_settled() -> bool:
+	return _stage == null or _stage.settled()
+
+
 func _material(shader: Shader) -> ShaderMaterial:
 	var made := ShaderMaterial.new()
 	made.shader = shader
@@ -173,19 +215,86 @@ func _site() -> StringName:
 
 func _setup_ground() -> void:
 	var there := Place.opening(_site())
-	var at: Vector2 = there.at
-	var lon := deg_to_rad(at.x)
-	var lat := deg_to_rad(at.y)
-	var up := Vector3(cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat))
-	var east := Vector3(-sin(lon), cos(lon), 0.0)
-	var values := {"to_globe": Basis(-up.cross(east), up, -east)}
-	for title: String in ["earth", "sand", "rock", "moss"]:
+	var values := {}
+	for title: String in ["sand", "rock", "moss"]:
 		values[title + "_map"] = load(DATA % title)
 	for key: String in ["ground", "leaf", "sea", "woods", "rocks", "snow", "hills", "lake", "marsh", "shallow", "clouds", "ruins", "round"]:
 		values["site_" + key] = there[key]
-	print("OPENING: site %s, lon %.1f lat %.1f" % [_site(), at.x, at.y])
 	_feed(_world, values)
 	_feed(_drop, values)
+
+
+## Graine de la planète : celle de la partie, sinon `--seed=`, sinon celle que l'eau s'est donnée.
+func _seed() -> int:
+	if ResourceLoader.exists(WORLD_SCRIPT):
+		var launch: Dictionary = load(WORLD_SCRIPT).launch
+		if launch.has("seed"):
+			return int(launch["seed"])
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--seed="):
+			return int(argument.trim_prefix("--seed="))
+	if cell_scene != CELL_SCENE and _cell.has_method("seed_text"):
+		return int(_cell.call("seed_text"))
+	return 1
+
+
+## Reprend la planète du globe, ou en commence une. Le film court n'en veut pas.
+func _setup_planet() -> void:
+	if time >= CROSSING.y:
+		PlanetStage.drop()
+		return
+	_stage = PlanetStage.take(_seed())
+	_stage.size = Vector2i(get_viewport_rect().size)
+	add_child(_stage)
+	_world.material.set_shader_parameter("planet_view", _stage.get_texture())
+	if _stage.done:
+		_start_flight()
+		return
+	_wait = Caption.new()
+	var words := Label.new()
+	words.text = "La planète se forme…"
+	words.theme_type_variation = &"CardTitle"
+	words.add_theme_font_size_override("font_size", 26)
+	_wait.add_line(words)
+	_wait.position = get_viewport_rect().size * 0.5
+	add_child(_wait)
+	_wait.set_density(0.42)
+	_wait.set_dark(true)
+
+
+## Tant que la planète se calcule, les étoiles tournent et le temps du film attend.
+func _held(delta: float) -> bool:
+	if _stage == null or _stage.done:
+		return false
+	_stage.advance(delta)
+	_wait.modulate.a = 0.72 + 0.28 * sin(_clock * 2.4)
+	_stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_drop.material.set_shader_parameter("fade", smoothstep(0.0, 1.5, _clock))
+	if _stage.done:
+		_start_flight()
+	return not _stage.done
+
+
+func _start_flight() -> void:
+	if _wait != null:
+		_wait.queue_free()
+		_wait = null
+	if not _stage.there:
+		return
+	_stage.settle_on(_site())
+	if _stage.last_look.has("high"):
+		_flight[0][1] = clampf(_stage.last_look["high"] / 1000.0, START.x, START.y)
+
+
+## La planète est passée : sa mémoire est rendue.
+func _leave_planet() -> void:
+	if _wait != null:
+		_wait.queue_free()
+		_wait = null
+	if _stage != null:
+		_stage.queue_free()
+		_stage = null
+		print("OPENING: planet freed at %.1f s" % time)
 
 
 ## Houle par FFT sur la carte graphique. Sans elle, le shader garde ses vagues simples.
@@ -253,20 +362,20 @@ func _apply() -> void:
 	# Au ras de l'eau, le regard flotte un peu, comme porté par la houle.
 	var swell := smoothstep(36.0, 41.0, time) * 0.00025 * sin(time * 0.9)
 	var altitude := pow(10.0, pose[0]) + swell
-	var tan_half := tan(deg_to_rad(pose[5]) * 0.5)
-	# On part de la nuit ; le jour se lève sur la côte pendant la descente.
-	var dawn := deg_to_rad(lerpf(-6.0, 7.5, smoothstep(2.0, 25.0, time)))
+	# On part de la nuit ; le jour se lève sur la rive pendant la descente.
+	var dawn := deg_to_rad(lerpf(SUN.x, SUN.y, smoothstep(DAWN.x, DAWN.y, time)))
 	var shared := {
 		"cam": Vector3(pose[3], altitude, pose[4]),
 		"view_basis": Basis.from_euler(Vector3(deg_to_rad(pose[1]), deg_to_rad(-pose[2]), 0.0)),
 		"sun_dir": Vector3(sin(0.2) * cos(dawn), sin(dawn), -cos(0.2) * cos(dawn)),
 		"clock": time,
-		"tan_half": tan_half,
-		"exposure": lerpf(0.62, 0.46, smoothstep(20.0, 32.0, time)),
-		"cloud_volume": 1.0 - smoothstep(60.0, 260.0, altitude),
+		"tan_half": tan(deg_to_rad(pose[5]) * 0.5),
+		"exposure": 0.46,
+		"cloud_volume": 1.0 - smoothstep(0.8, 1.6, altitude),
 	}
 	_feed(_world, shared)
 	_feed(_drop, shared)
+	_show_planet(shared, pose[5], smoothstep(-0.07, 0.07, sin(dawn)))
 	_feed_drop()
 	var seen := time < 48.1
 	_far.render_target_update_mode = (
@@ -280,6 +389,23 @@ func _apply() -> void:
 	_show_caption(screen)
 
 
+## La planète jusqu'à la brume, puis plus rien d'elle.
+func _show_planet(shared: Dictionary, fov: float, day: float) -> void:
+	var crossed := smoothstep(CROSSING.x, CROSSING.y, time)
+	var mist := smoothstep(BANK[0], BANK[1], time) * (1.0 - smoothstep(BANK[2], BANK[3], time))
+	var fill := smoothstep(FILL[0], FILL[1], time) * pow(1.0 - smoothstep(FILL[2], FILL[3], time), 2.0)
+	_feed(_world, {"crossed": crossed, "bank_power": mist, "bank_fill": 0.45 * fill})
+	_drop.material.set_shader_parameter("untouched", float(crossed <= 0.0))
+	if crossed >= 1.0:
+		_leave_planet()
+	elif _stage != null and _stage.done:
+		_stage.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		_stage.show_film(
+			shared["cam"], shared["view_basis"], shared["sun_dir"], day, fov, time,
+			get_process_delta_time()
+		)
+
+
 ## Nuages et relief coûtent cher : le décor est rendu plus petit, puis agrandi. Les changements
 ## tombent dans les nuages et sous le flou de mise au point, où ils ne se voient pas.
 ## La cible garde sa taille : la réallouer en plein vol ferait un à-coup.
@@ -287,7 +413,7 @@ func _size_world(screen: Vector2) -> void:
 	var part := 1.0
 	if time > 41.8:
 		part = 0.5
-	elif time > 23.0:
+	elif time > CROSSING.y:
 		part = 0.67
 	var full := Vector2i(screen)
 	if _far.size != full:
@@ -351,7 +477,7 @@ func _show_caption(screen: Vector2) -> void:
 func _pose(at: float) -> Array[float]:
 	var pose: Array[float] = []
 	for axis in range(1, 7):
-		pose.append(_track(FLIGHT, at, axis))
+		pose.append(_track(_flight, at, axis))
 	return pose
 
 
@@ -391,6 +517,7 @@ func _slope(keys: Array[Array], k: int, axis: int) -> float:
 
 func _finish() -> void:
 	_done = true
+	_leave_planet()
 	_free_waves()
 	_far.queue_free()
 	_drop.queue_free()
