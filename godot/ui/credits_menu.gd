@@ -28,14 +28,6 @@ const SECTIONS: Array = [
 		]
 	],
 	[
-		"La planète",
-		[
-			["ETOPO1", "NOAA NCEI, Amante et Eakins, le relief", "Domaine public"],
-			["Blue Marble Next Generation", "NASA Earth Observatory", "Images NASA"],
-			["Blue Marble, relief ombré", "NASA EOSDIS GIBS", "Images NASA"],
-		]
-	],
-	[
 		"Matières et plantes",
 		[
 			["Poly Haven", "sable, roche, mousse, sol, écorce, plantes", "CC0"],
