@@ -79,6 +79,8 @@ void fragment() {
 	// La silhouette du pied : la carte lue sans le flou de la géométrie, et sa pente au plus fin.
 	vec3 m = marks(world.xz);
 	float show = traces_mask(world.xz) * smoothstep(9.0, 4.0, dist);
+	float hidden = 0.0;
+	float sole = 0.0;
 	if (show > 0.0) {
 		vec3 sharp = traces_at(world.xz).rgb;
 		const vec2 r = vec2(0.008, 0.0);
@@ -86,6 +88,9 @@ void fragment() {
 		float sz = traces_at(world.xz + r.yx).r - traces_at(world.xz - r.yx).r;
 		g += clamp(-vec2(sx, sz) / (2.0 * r.x), vec2(-1.6), vec2(1.6)) * 0.6 * show;
 		m = mix(m, sharp, show * 0.85);
+		// Ombre du bord sur le fond : la silhouette et les doigts se lisent même en plein blanc.
+		hidden = trace_shade(world.xz, vec2(1.0)) * show;
+		sole = smoothstep(0.004, 0.012, sharp.r) * show;
 	}
 	// Grain des cristaux, visible au près.
 	float near = smoothstep(7.0, 1.0, dist);
@@ -104,6 +109,7 @@ void fragment() {
 	vec3 color = mix(fresh, packed, m.b * (0.45 + 0.55 * hollow));
 	// La lumière qui traverse la neige bleuit les creux.
 	color *= mix(vec3(1.0), vec3(0.66, 0.79, 1.02), hollow);
+	color *= mix(vec3(1.0), vec3(0.80, 0.86, 0.96), sole) * mix(vec3(1.0), vec3(0.62, 0.72, 0.90), hidden);
 	// Manteau mince : le sol sombre transparaît par plaques.
 	float thin = 1.0 - smoothstep(0.008, 0.05, here + (tone_noise(world.xz * 23.0) - 0.5) * 0.03);
 	color = mix(color, vec3(0.20, 0.19, 0.17), thin * 0.75);

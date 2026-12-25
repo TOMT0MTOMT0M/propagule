@@ -3,6 +3,7 @@
 #include "trail.gdshaderinc"
 
 uniform sampler2D traces : filter_linear, repeat_enable; // creux (m), bourrelet (m), tassement, usure (s)
+uniform vec3 trace_sun = vec3(0.0, -1.0, 0.0); // vers le soleil (trail.gd)
 uniform bool trace_relief = true; // profil de qualité : faux, pas de parallaxe dans les empreintes
 
 // Part du creux gardée, part du bourrelet, durée (s d'usure), teinte du fond tassé.
@@ -22,6 +23,26 @@ float traces_mask(vec2 w) {
 
 vec4 traces_at(vec2 w) {
 	return textureLod(traces, w / trail_frame.z, 0.0);
+}
+
+// Ombre portée dans le creux : on marche vers le soleil dans la carte, et le bord qui dépasse le
+// rayon cache la lumière. La carte d'ombres du moteur ne voit pas ces creux. 0 au soleil, 1 à l'ombre.
+float trace_shade(vec2 at, vec2 kept) {
+	float flat_sun = length(trace_sun.xz);
+	if (trace_sun.y < 0.03 || flat_sun < 0.01) {
+		return 0.0;
+	}
+	vec2 way = trace_sun.xz / flat_sun * 0.012;
+	float rise = 0.012 * trace_sun.y / flat_sun;
+	vec2 here = traces_at(at).rg;
+	float from = here.g * kept.y - here.r * kept.x;
+	float hidden = 0.0;
+	for (int i = 1; i <= 10; i++) {
+		vec2 there = traces_at(at + way * float(i)).rg;
+		float over = there.g * kept.y - there.r * kept.x - from - rise * float(i);
+		hidden = max(hidden, smoothstep(0.0, 0.004, over));
+	}
+	return hidden;
 }
 
 // Ce qu'une matière garde après `age` secondes d'usure : x creux, y bourrelet, z teinte.

@@ -23,6 +23,7 @@ const BLAST := 2.0
 const LAY := 3.0
 const GROOVE := 4.0
 const PILE := 5.0
+const SPLASH := 6.0
 ## Atlas des silhouettes de pieds (`footprints.gd`) : 8 x 8 tuiles.
 const PRINT_TILE := 128
 const PRINT_SIDE := 8
@@ -100,15 +101,18 @@ void press(ivec2 c, vec2 w) {
 		if (max(abs(o.x), abs(o.y)) < 1.0) {
 			vec2 s = a.w < 0.0 ? vec2(paw(o) * 0.5, 0.6) : sole(int(a.w), o * 0.5 + 0.5);
 			// Bord cassé : la matière cède par grains de quelques millimètres.
-			float d = s.x * radius + (grain(w * 130.0) - 0.5) * 0.007 + (grain(w * 47.0) - 0.5) * 0.004;
+			float d = s.x * radius + (grain(w * 130.0) - 0.5) * 0.003 + (grain(w * 47.0) - 0.5) * 0.002;
 			float px = p.size / float(imageSize(marks).x) * 0.6;
-			inside = smoothstep(px, -px, d);
-			// Bourrelet : 18 % du creux, en mottes.
-			float wide = clamp(radius * 0.11, 0.008, 0.035);
-			rim = exp(-pow((d - wide * 1.2) / (wide * 0.7), 2.0)) * depth * 0.20 * (0.45 + 1.1 * grain(w * 55.0));
+			// Paroi en pente, d'autant plus large que le creux est profond : un côté prend la
+			// lumière, l'autre l'ombre. Assez étroite pour que les doigts restent des doigts.
+			inside = smoothstep(px, -max(px, clamp(depth * 0.3, 0.0, 0.011)), d);
+			// Bourrelet en mottes, serré au contour ; à la réception (b.w + 2), plus large et plus haut.
+			float hit = step(1.5, b.w);
+			float wide = clamp(radius * 0.045, 0.008, 0.018) * (1.0 + 1.4 * hit);
+			rim = exp(-pow((d - wide * 1.1) / (wide * 0.7), 2.0)) * depth * (0.24 + 0.14 * hit) * (0.45 + 1.1 * grain(w * 55.0));
 			rim *= smoothstep(1.0, 0.85, max(abs(o.x), abs(o.y)));
 			depth *= 0.55 + 0.45 * s.y;
-			packed = b.w;
+			packed = b.w - 2.0 * hit;
 		}
 	} else if (b.z < 2.5) { // souffle : la poudre est chassée du centre vers un anneau
 		float d = length(q) / radius;
@@ -125,6 +129,10 @@ void press(ivec2 c, vec2 w) {
 		inside = smoothstep(1.2, 0.6, d);
 		rim = exp(-pow((d - 1.55) / 0.4, 2.0)) * depth * 0.30 * (0.3 + 1.4 * grain(w * 38.0));
 		packed = b.w;
+	} else if (b.z > 5.5) { // éjectas : des grains projetés en couronne, plus rares au loin
+		float d = length(q) / radius;
+		float thrown = smoothstep(0.62, 0.68, grain(w * 34.0) * 0.65 + grain(w * 13.0) * 0.35);
+		rim = thrown * depth * smoothstep(0.45, 0.7, d) * smoothstep(1.9, 1.0, d);
 	} else { // matière poussée devant le pied : un croissant de mottes
 		vec2 o = vec2(q.x * cos(a.z) - q.y * sin(a.z), q.x * sin(a.z) + q.y * cos(a.z)) / radius;
 		float d = length(o);
@@ -213,6 +221,11 @@ func print_at(at: Vector2, heading: float, sole: Dictionary, depth: float, packe
 ## Rainure d'une glissade, de `a` à `b`.
 func groove(a: Vector2, b: Vector2, radius: float, depth: float, packed: float) -> void:
 	_add([a.x, a.y, b.x, b.y, radius, depth, GROOVE, packed])
+
+
+## Grains projetés en couronne à la réception d'un saut, hauts de `height`.
+func splash(at: Vector2, radius: float, height: float) -> void:
+	_add([at.x, at.y, 0.0, 0.0, radius, height, SPLASH, 0.0])
 
 
 ## Matière poussée en croissant devant un pied qui glisse vers `heading`.
@@ -371,7 +384,7 @@ func _dispatch(at: Vector2, before: Vector2, window: float, sweep: bool, owed: V
 			var end := Vector2(stamps[s + 2], stamps[s + 3])
 			low = low.min(end)
 			high = high.max(end)
-		var reach := Vector2.ONE * stamps[s + 4] * (2.4 if stamps[s + 6] in [CAPSULE, BLAST, GROOVE] else 1.5)
+		var reach := Vector2.ONE * stamps[s + 4] * (2.4 if stamps[s + 6] in [CAPSULE, BLAST, GROOVE, SPLASH] else 1.5)
 		var first := Vector2i(((low - reach) / window * RES).floor())
 		var last := Vector2i(((high + reach) / window * RES).ceil())
 		_rd.compute_list_add_barrier(list)
