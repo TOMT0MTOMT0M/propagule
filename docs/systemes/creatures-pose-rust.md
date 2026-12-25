@@ -16,7 +16,7 @@ Entrée : [creatures.md](creatures.md). Pourquoi : [creatures-optimisations.md](
 | `slide.rs` | rien : Rust seulement | glissade sur un versant trop raide |
 | `trunk.rs`, `ends.rs`, `carried.rs` | `rig.gd` | ceintures et colonne ; queue, cou, tête ; bras et os portés |
 | `mouth.rs` | `rig.gd`, section « Bouche » | la bouche va à sa cible : cou, tête, tronc |
-| `air.rs` | `rig.gd` | saut, vol porté, nage |
+| `air.rs` | `rig.gd` | saut, vol porté, nage (assiette et cou relevé donnés par `Motion.pitch` et `Motion.crest`) |
 | `wings.rs`, `flesh.rs` | `wing_pose.gd`, `flesh.gd` | geste des ailes ; capsules du corps |
 | `drive.rs` | `joint_drive.gd` | tonus des muscles |
 | `math.rs` | Godot | mêmes définitions de `slerp`, `Basis(Quaternion)`, ressorts |
