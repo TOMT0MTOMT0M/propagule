@@ -8,8 +8,10 @@ use core_sim::fauna::{
     births, mass_g, provinces, react, Diet, Fauna, Province, Reaction, Scene, Species, Temperament,
     COLUMNS, PROVINCES, ROWS,
 };
-use core_sim::planet::{WorldMap, PLANET_VERSION};
+use core_sim::planet::grid::{CELL_MM, COLUMNS as CELLS_WIDE, ROWS as CELLS_DEEP};
+use core_sim::planet::{cell_at, Water, WorldMap};
 use core_sim::sites::SITE_KEYS;
+use core_sim::Vec2;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
@@ -50,6 +52,8 @@ const STEPS_HEARD_MM: i32 = 8_000;
 struct Game {
     provinces: [Province; PROVINCES],
     fauna: Fauna,
+    /// Où est le lieu de naissance sur cette planète.
+    place: String,
 }
 
 impl Game {
@@ -61,7 +65,16 @@ impl Game {
             .find(|(known, _)| *known == key)
             .expect("un lieu connu a sa province");
         let fauna = Fauna::draw(seed, &provinces, birth).expect("on naît sur la terre ferme");
-        Self { provinces, fauna }
+        let (_, at) = world
+            .birthplaces()
+            .into_iter()
+            .find(|(known, _)| *known == key)
+            .expect("un lieu connu");
+        Self {
+            provinces,
+            fauna,
+            place: whereabouts(&world, at),
+        }
     }
 
     /// Deux provinces voisines, d'un autre paysage si possible, puis les plus vastes.
@@ -118,12 +131,11 @@ fn main() {
 fn report(games: &[Game; 2], place: &str) -> Result<String, std::fmt::Error> {
     let mut out = String::new();
     writeln!(out, "# Qui vit où ?\n")?;
-    if PLANET_VERSION <= 4 {
-        writeln!(
-            out,
-            "**Carte d'avant la planète générée : à refaire quand elle arrivera.**\n"
-        )?;
-    }
+    writeln!(
+        out,
+        "**La planète est tirée au hasard, elle aussi. Les lieux de naissance changeront encore une \
+         fois de place.**\n"
+    )?;
     writeln!(
         out,
         "Deux parties, au même endroit : {place}. Personne n'a choisi ces bêtes : le hasard de la \
@@ -135,9 +147,10 @@ fn report(games: &[Game; 2], place: &str) -> Result<String, std::fmt::Error> {
     )?;
     for (rank, game) in ["Première", "Seconde"].into_iter().zip(games) {
         writeln!(out, "## {rank} partie (graine {})\n", game.fauna.seed)?;
+        writeln!(out, "{}\n", game.place)?;
         // Les espèces déjà montrées ; leur rang donne leur lettre.
         let mut shown: Vec<u32> = Vec::new();
-        let home = (game.fauna.birth, "Là où l'on naît");
+        let home = (game.fauna.birth, "Là où l'on naît, et tout autour");
         for (province, title) in [home].into_iter().chain(game.neighbours()) {
             let title = match province {
                 _ if title == home.1 => title.to_owned(),
@@ -174,6 +187,42 @@ fn report(games: &[Game; 2], place: &str) -> Result<String, std::fmt::Error> {
         writeln!(out)?;
     }
     Ok(out)
+}
+
+/// Climat du point même, qui n'est pas la moyenne de sa province, mer et altitude.
+fn whereabouts(world: &WorldMap, at: Vec2) -> String {
+    let climate = world.climate_at(at);
+    let half = if at.y < CELL_MM * CELLS_DEEP as i32 / 2 {
+        "nord"
+    } else {
+        "sud"
+    };
+    let (row, column) = (cell_at(at) / CELLS_WIDE, cell_at(at) % CELLS_WIDE);
+    let nearest = (0..world.waters().len())
+        .filter(|cell| world.waters()[*cell] == Water::Sea)
+        .map(|cell| {
+            let across = column.abs_diff(cell % CELLS_WIDE);
+            let across = across.min(CELLS_WIDE - across);
+            across.pow(2) + row.abs_diff(cell / CELLS_WIDE).pow(2)
+        })
+        .min()
+        .expect("une planète a une mer");
+    let away_m = nearest.isqrt() * CELL_MM as usize / 1_000;
+    let sea = if away_m < 1_000 {
+        format!("au bord de la mer (à {} m)", away_m / 50 * 50)
+    } else {
+        format!(
+            "à l'intérieur des terres (la mer est à {} km)",
+            (away_m + 500) / 1_000
+        )
+    };
+    format!(
+        "Cette fois, ce lieu est dans la moitié {half} de la planète, {sea}, à {} m d'altitude. \
+         Sur place : {}, {} °C.",
+        world.altitude_mm(at) / 1_000,
+        BIOMES[climate.biome as usize].to_lowercase(),
+        climate.temperature * 8 / 10 - 20
+    )
 }
 
 fn landscape(province: &Province) -> String {

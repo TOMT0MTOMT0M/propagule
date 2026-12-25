@@ -3,7 +3,7 @@
 use core_sim::fauna::{
     births, gap_at, mass_g, may_press, provinces, react, trust_after, Deed, Diet, Fauna, Province,
     Reaction, Scene, Species, Temperament, COLD_BELOW, DRY_BELOW, HIGH_ABOVE, HOT_ABOVE, ICE_BELOW,
-    MOST_SPECIES, PROVINCES, RESERVED, WET_ABOVE,
+    LEAST_LAND, MOST_SPECIES, PROVINCES, RESERVED, WET_ABOVE,
 };
 use core_sim::planet::WorldMap;
 use core_sim::shore::Temper;
@@ -21,7 +21,7 @@ const CHECKERS: [&str; 4] = ["#.#.#.#.", ".#.#.#.#", "#.#.#.#.", ".#.#.#.#"];
 type Provinces = [Province; PROVINCES];
 
 /// Une carte d'essai : glace au nord, chaud au sud, froid tout au sud, un massif et des côtes.
-fn map(rows: [&str; 4], seed: u64) -> Provinces {
+fn map_of(rows: [&str; 4], seed: u64) -> Provinces {
     let mut rng = Rng::new(seed ^ 0xCA57);
     std::array::from_fn(|p| {
         let (row, column) = (p / 8, p % 8);
@@ -37,6 +37,7 @@ fn map(rows: [&str; 4], seed: u64) -> Provinces {
             light: near([35, 55, 75, 45][row]),
             altitude: near([10, 20, 45, 70, 40, 20, 10, 10][column]),
             biome: (p % 12) as u8,
+            by_land: [true; 2],
         }
     })
 }
@@ -46,16 +47,24 @@ fn lands(map: &Provinces) -> Vec<usize> {
 }
 
 fn drawn(rows: [&str; 4], seed: u64) -> (Provinces, Fauna) {
-    let map = map(rows, seed);
+    let map = map_of(rows, seed);
     let lands = lands(&map);
     let birth = lands[seed as usize % lands.len()];
     let fauna = Fauna::draw(seed, &map, birth).expect("a birthplace on land");
     (map, fauna)
 }
 
-fn neighbours(a: usize, b: usize) -> bool {
-    let across = (a % 8).abs_diff(b % 8);
-    across.min(8 - across) + (a / 8).abs_diff(b / 8) == 1
+/// On va de l'une à l'autre à pied.
+fn neighbours(map: &Provinces, a: usize, b: usize) -> bool {
+    let next = |a: usize, b: usize| {
+        let east = a / 8 * 8 + (a + 1) % 8;
+        (b == east && map[a].by_land[0]) || (b == a + 8 && map[a].by_land[1])
+    };
+    map[a].land > 0 && map[b].land > 0 && (next(a, b) || next(b, a))
+}
+
+fn alone(map: &Provinces, p: usize) -> bool {
+    !(0..PROVINCES).any(|q| neighbours(map, p, q))
 }
 
 fn provinces_of(species: &Species) -> Vec<usize> {
@@ -103,7 +112,7 @@ fn range_faults(map: &Provinces, fauna: &Fauna) -> Vec<Fault> {
         let mut reached = vec![provinces[0]];
         for _ in 0..3 {
             for p in &provinces {
-                if !reached.contains(p) && reached.iter().any(|r| neighbours(*r, *p)) {
+                if !reached.contains(p) && reached.iter().any(|r| neighbours(map, *r, *p)) {
                     reached.push(*p);
                 }
             }
@@ -136,12 +145,14 @@ fn floor_faults(map: &Provinces, fauna: &Fauna) -> (Vec<Fault>, Pairs) {
     for p in lands(map) {
         let living: Vec<&Species> = fauna.living_in(p).collect();
         let at = |fits: &dyn Fn(i32) -> bool| living.iter().filter(|s| fits(s.start)).count();
-        if map[p].temperature < ICE_BELOW && p != fauna.birth {
-            if living.len() < 2 {
-                faults.push((PROMISES[6], format!("ice {p}")));
+        let eats = |diet| living.iter().any(|s| s.diet == diet);
+        let scant = map[p].temperature < ICE_BELOW || map[p].land < LEAST_LAND || alone(map, p);
+        if scant && p != fauna.birth {
+            // Deux suffisent, dont une à chasser.
+            if living.len() < 2 || !(eats(Diet::Grazer) || eats(Diet::SmallPrey)) {
+                faults.push((PROMISES[6], format!("scant {p}")));
             }
         } else {
-            let eats = |diet| living.iter().any(|s| s.diet == diet);
             let table = [Diet::Grazer, Diet::SmallPrey, Diet::Hunter];
             if living.len() < 4 || !table.into_iter().all(eats) {
                 faults.push((PROMISES[6], format!("{p}")));
@@ -151,7 +162,7 @@ fn floor_faults(map: &Provinces, fauna: &Fauna) -> (Vec<Fault>, Pairs) {
                 faults.push((PROMISES[7], format!("{p}: {levels:?}")));
             }
         }
-        for q in (p + 1..PROVINCES).filter(|q| map[*q].land > 0 && neighbours(p, *q)) {
+        for q in (p + 1..PROVINCES).filter(|q| neighbours(map, p, *q)) {
             let shared = living.iter().filter(|s| s.lives_in(q)).count();
             pairs.all += 1;
             if !bearable(&map[p], &map[q]) {
@@ -212,6 +223,14 @@ struct Census {
     isles: u32,
     /// Espèces au froid, au chaud, au sec, à l'humide, en altitude.
     climates: [u32; 5],
+    /// Tirages où chacun de ces climats a au moins une espèce.
+    present: [u32; 5],
+    /// Craintives, territoriales, chasseuses, sociables.
+    manners: [u32; 4],
+    /// Provinces d'après leur nombre de caractères différents, de un à quatre.
+    mixes: [u32; 4],
+    /// Les provinces de terre de toutes les cartes.
+    lands: Vec<Province>,
 }
 
 impl Census {
@@ -219,9 +238,11 @@ impl Census {
     fn of(seed: u64) -> Self {
         let world = WorldMap::generate(seed);
         let map = provinces(&world);
-        let lonely = |p: &usize| !lands(&map).iter().any(|q| neighbours(*p, *q));
-        let isles = lands(&map).iter().filter(|p| lonely(p)).count() as u32;
-        let mut census = Self::default();
+        let isles = lands(&map).iter().filter(|p| alone(&map, **p)).count() as u32;
+        let mut census = Self {
+            lands: lands(&map).into_iter().map(|p| map[p]).collect(),
+            ..Self::default()
+        };
         for (key, birth) in births(&world) {
             let mut found: Vec<Fault> = Vec::new();
             census.draws += 1;
@@ -241,6 +262,16 @@ impl Census {
                 census.pairs.all += pairs.all;
                 census.pairs.barriers += pairs.barriers;
                 found.extend(birth_faults(&fauna));
+                for species in &fauna.species {
+                    census.manners[species.temperament as usize] += 1;
+                }
+                for p in lands(&map) {
+                    let kinds = fauna
+                        .living_in(p)
+                        .fold(0_u32, |set, s| set | 1 << s.temperament as u32);
+                    census.mixes[kinds.count_ones() as usize - 1] += 1;
+                }
+                let mut here = [0; 5];
                 for home in fauna.species.iter().map(|s| s.home) {
                     let is = [
                         home.temperature < COLD_BELOW,
@@ -249,8 +280,13 @@ impl Census {
                         home.water > WET_ABOVE,
                         home.altitude > HIGH_ABOVE,
                     ];
-                    let sums = census.climates.iter_mut().zip(is);
-                    sums.for_each(|(sum, is)| *sum += u32::from(is));
+                    here.iter_mut()
+                        .zip(is)
+                        .for_each(|(n, is)| *n += u32::from(is));
+                }
+                for (climate, count) in here.into_iter().enumerate() {
+                    census.climates[climate] += count;
+                    census.present[climate] += u32::from(count > 0);
                 }
             } else {
                 found.push((PROMISES[0], String::new()));
@@ -278,8 +314,15 @@ impl Census {
                 whole.pairs.all += part.pairs.all;
                 whole.pairs.barriers += part.pairs.barriers;
                 whole.isles += part.isles;
-                let sums = whole.climates.iter_mut().zip(part.climates);
-                sums.for_each(|(sum, more)| *sum += more);
+                for climate in 0..5 {
+                    whole.climates[climate] += part.climates[climate];
+                    whole.present[climate] += part.present[climate];
+                }
+                for rank in 0..4 {
+                    whole.manners[rank] += part.manners[rank];
+                    whole.mixes[rank] += part.mixes[rank];
+                }
+                whole.lands.extend(part.lands);
             }
         });
         whole
@@ -308,13 +351,62 @@ impl Census {
             "neighbours: {}, kept apart by climate (allowed): {}; provinces without neighbour: {}",
             self.pairs.all, self.pairs.barriers, self.isles
         );
-        let all: usize = self.species.iter().sum();
         println!(
-            "cold, hot, dry, wet, high: {:?} of {all} species",
-            self.climates
+            "fearful, territorial, hunting, sociable: {:?}",
+            self.manners
         );
+        println!("provinces with 1, 2, 3, 4 temperaments: {:?}", self.mixes);
+        self.print_climates();
         for (promise, place) in self.faults.iter().take(40) {
             println!("- {promise}: {place}");
+        }
+    }
+}
+
+impl Census {
+    /// Ce que valent les provinces, et ce que chaque seuil en retient.
+    fn print_climates(&self) {
+        let all: usize = self.species.iter().sum();
+        let count =
+            |fits: &dyn Fn(&Province) -> bool| self.lands.iter().filter(|p| fits(p)).count();
+        type Field = fn(&Province) -> i32;
+        let fields: [(&str, Field); 4] = [
+            ("land", |p| p.land),
+            ("temperature", |p| p.temperature),
+            ("water", |p| p.water),
+            ("altitude", |p| p.altitude),
+        ];
+        for (name, field) in fields {
+            let mut values: Vec<i32> = self.lands.iter().map(field).collect();
+            values.sort_unstable();
+            let at = |part: usize| values[(values.len() - 1) * part / 10];
+            println!(
+                "{name}: {} to {}, tenths 1 5 9: {} {} {}",
+                at(0),
+                at(10),
+                at(1),
+                at(5),
+                at(9)
+            );
+        }
+        println!(
+            "of {} provinces: ice {}, too little land {}",
+            self.lands.len(),
+            count(&|p| p.temperature < ICE_BELOW),
+            count(&|p| p.land < LEAST_LAND)
+        );
+        let kept = [
+            ("cold", count(&|p| p.temperature < COLD_BELOW)),
+            ("hot", count(&|p| p.temperature > HOT_ABOVE)),
+            ("dry", count(&|p| p.water < DRY_BELOW)),
+            ("wet", count(&|p| p.water > WET_ABOVE)),
+            ("high", count(&|p| p.altitude > HIGH_ABOVE)),
+        ];
+        for ((name, provinces), (species, draws)) in kept
+            .into_iter()
+            .zip(self.climates.into_iter().zip(self.present))
+        {
+            println!("{name}: {provinces} provinces, {species}/{all} species, in {draws} draws");
         }
     }
 }
@@ -388,23 +480,55 @@ fn a_world_without_sea_is_tight_but_fair() {
     assert!(strained <= SEEDS / 20, "{strained}");
 }
 
-/// Seize îles : 64 espèces pour tenir les planchers. Le plafond l'emporte, et la faune le dit.
+/// Seize îles tiennent sous le plafond, à deux espèces au moins. Trente-deux n'y tiennent pas : le
+/// plafond l'emporte, aucune n'est déserte, et la faune le dit.
 #[test]
-fn too_many_isles_break_the_floor_openly() {
-    let (mut fewest, mut poor) = (usize::MAX, 0);
+fn isles_make_do_with_two_and_too_many_say_so() {
     for seed in 0..SEEDS {
         let (map, fauna) = drawn(CHECKERS, seed);
+        assert!(!fauna.strained, "seed {seed}");
+        assert_none(seed, &range_faults(&map, &fauna));
+        assert_none(seed, &floor_faults(&map, &fauna).0);
+        assert_none(seed, &birth_faults(&fauna));
+
+        let mut map = map_of(ALL_LAND, seed);
+        map.iter_mut().for_each(|p| p.by_land = [false; 2]);
+        let fauna = Fauna::draw(seed, &map, 9).expect("land");
+        assert!(fauna.strained);
         assert_none(seed, &range_faults(&map, &fauna));
         assert_none(seed, &birth_faults(&fauna));
-        for p in lands(&map) {
-            let count = fauna.living_in(p).count();
-            fewest = fewest.min(count);
-            poor += u32::from(count < 4 && map[p].temperature >= ICE_BELOW);
-        }
-        assert!(fauna.strained);
+        assert!((0..PROVINCES).all(|p| fauna.living_in(p).count() >= 1));
     }
-    println!("fewest species on an isle: {fewest}; isles under four: {poor}");
-    assert!(fewest >= 2);
+}
+
+/// Aucune aire ne traverse la mer, même entre deux provinces qui se touchent. Partout le même
+/// climat, pour ne juger que la mer : deux terres à l'ouest, une à l'est, et une île, la 12.
+#[test]
+fn no_range_crosses_the_sea() {
+    for seed in 0..SEEDS {
+        let map: Provinces = std::array::from_fn(|p| {
+            let (row, column) = (p / 8, p % 8);
+            let isle = p == 12;
+            Province {
+                land: 60,
+                temperature: 45,
+                water: 50,
+                light: 60,
+                altitude: 5,
+                biome: 3,
+                by_land: [
+                    !isle && p != 11 && column != 3 && column != 7,
+                    !isle && p != 4 && (row != 1 || column > 3),
+                ],
+            }
+        });
+        assert!(alone(&map, 12));
+        let fauna = Fauna::draw(seed, &map, seed as usize % PROVINCES).expect("land");
+        assert!(!fauna.strained, "seed {seed}");
+        assert_none(seed, &range_faults(&map, &fauna));
+        assert_none(seed, &floor_faults(&map, &fauna).0);
+        assert_none(seed, &birth_faults(&fauna));
+    }
 }
 
 #[test]
@@ -424,7 +548,7 @@ fn same_seed_same_fauna_other_seed_other_fauna() {
         list.sort();
         list
     };
-    let map = map(ORDINARY, 0);
+    let map = map_of(ORDINARY, 0);
     let draw = |seed| Fauna::draw(seed, &map, 9).expect("land");
     for seed in 0..SEEDS {
         let (one, other) = (draw(seed), draw(seed + 1_000));
@@ -434,7 +558,7 @@ fn same_seed_same_fauna_other_seed_other_fauna() {
     // Valeur témoin : si elle change, les parties en cours changent. Le vouloir, monter
     // `FAUNA_VERSION`, puis la remplacer.
     let print = draw(7).fingerprint();
-    assert_eq!(print, 0x6f88_c046_589d_c342, "{print:#018x}");
+    assert_eq!(print, 0x380a_a7ca_7152_112b, "{print:#018x}");
     assert!(Fauna::draw(7, &map, 2).is_none(), "born at sea");
     assert!(Fauna::draw(7, &map, PROVINCES).is_none());
 }
@@ -490,7 +614,7 @@ fn gaps_stay_bounded_and_even() {
 /// Règle 7 : la masse reste dans la fourchette du niveau, quel que soit le climat.
 #[test]
 fn mass_follows_the_level() {
-    let bands = [(20, 50), (50, 80), (80, 125), (125, 200), (200, 400)];
+    let bands = [(5, 20), (20, 60), (70, 180), (250, 800), (800, 1_600)];
     for species in &drawn(ORDINARY, 3).1.species {
         for player in [5_000, PLAYER_G, 100_000] {
             for (gap, (low, high)) in (-2..=2).zip(bands) {

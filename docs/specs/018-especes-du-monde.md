@@ -121,8 +121,8 @@ Tout est en entiers, dans `core_sim` ; Godot affiche. Valeurs provisoires. Codé
 
 15. **La planète est une seule histoire.** Un seul `eco_sim::World` : 8 × 4 provinces de 8 064 m de côté sur la carte de la spec 017, l'est rejoint l'ouest, une province sans terre est vide. Température, lumière et eau de chaque province sortent de la carte du monde (`provinces()`, moyennes sur les terres seules) ; ce ne sont plus les dix sites qui décident.
 16. À la nouvelle lignée, la graine de la partie fait vivre ce monde un nombre fixe de générations : d'une partie à l'autre, d'autres espèces ont survécu, ailleurs. Même graine, même faune. **Règle de Tom, sans exception (23/12) : rien n'est décidé à l'avance.** Aucune espèce, aucun niveau, aucun tempérament n'est écrit à la main pour un lieu ; une bête fixe ne sert que de preuve, demandée par un argument.
-17. **Plancher par province de terre** (décision 24) : quatre espèces au moins, dont une qui broute, une petite proie, une qui chasse. Deux sur la glace. S'il en manque, une espèce d'une province voisine est étendue ; sinon une espèce neuve est fondée, sous le plafond de 40.
-18. Une espèce occupe une à quatre provinces qui se touchent. Deux provinces voisines partagent une espèce au moins et diffèrent de deux au moins : on sent le voyage sans rupture. Deux exceptions : une île, et deux voisines au climat trop différent (la règle 38 l'emporte), où l'on ne partage rien. Un archipel de plus de dix îles ne peut pas tenir le plancher partout sous 40 espèces : le tirage le signale.
+17. **Plancher par province de terre** (décision 24) : quatre espèces au moins, dont une qui broute, une petite proie, une qui chasse. **Deux suffisent, dont une à chasser**, sur la glace (moins de -5 °C de moyenne), sur une province qui a moins de 5 % de terre, et sur une île seule : une petite terre nourrit moins d'espèces. L'île en reçoit une troisième s'il reste des places. La province de naissance en a toujours quatre. S'il en manque, une espèce d'une province voisine est étendue ; sinon une espèce neuve est fondée, sous le plafond de 40.
+18. Une espèce occupe une à quatre provinces qui se touchent, sans traverser la mer : sont voisines deux provinces où l'on va de l'une à l'autre à pied. Deux provinces voisines partagent une espèce au moins et diffèrent de deux au moins : on sent le voyage sans rupture. Une exception : deux voisines au climat trop différent ne partagent rien (la règle 38 l'emporte). Une île n'a pas de voisine, donc rien à partager. Si trop de terres sont séparées pour tenir le plancher sous 40 espèces, le tirage le signale.
 19. **Pas de marche vide.** De jour, en marchant droit, un groupe vivant passe à portée de vue toutes les 60 s au plus, 120 s dans le désert et sur la glace.
 20. `eco_sim` fait foi sur les nombres, la partie sur les individus. Ce qui est tué ou planté près du joueur est rendu à `eco_sim` à l'aube (`harvest`) ; il avance alors de 10 générations. Une espèce trop chassée se raréfie, puis disparaît de la province. Celle-ci garde son plancher.
 
@@ -174,7 +174,7 @@ Tout est en entiers, dans `core_sim` ; Godot affiche. Valeurs provisoires. Codé
 
 ### Le climat façonne l'espèce
 
-37. Le tirage d'une espèce part du climat de ses provinces : température, eau, lumière, altitude. Il **borne** ses traits, il ne les fixe pas ; la graine tire à l'intérieur.
+37. Le tirage d'une espèce part du climat de ses provinces : température, eau, lumière, altitude. Il **borne** ses traits, il ne les fixe pas ; la graine tire à l'intérieur. Les seuils se calent sur les moyennes par province des planètes générées, pour que chaque adaptation vive quelque part dans presque chaque partie, sans être partout : froid sous 8 °C, chaud au-dessus de 20 °C, sec sous 37 d'eau, humide au-dessus de 70, en altitude au-dessus de 7 (49 m de moyenne).
 
 | Climat | Ce qui est borné |
 |---|---|

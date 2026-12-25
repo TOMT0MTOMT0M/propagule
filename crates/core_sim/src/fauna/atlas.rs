@@ -23,6 +23,8 @@ impl From<&planet::Province> for Province {
             light,
             altitude,
             biome: biome as u8,
+            // `planet::Province` ne le dit pas encore : on passe partout en attendant.
+            by_land: [true; 2],
         }
     }
 }
@@ -67,6 +69,7 @@ mod tests {
                 light: 4,
                 altitude: 5,
                 biome: rank,
+                by_land: [true; 2],
             };
             assert_eq!(Province::from(&from), expected);
         }

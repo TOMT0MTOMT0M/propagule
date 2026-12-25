@@ -22,7 +22,7 @@ use crate::Rng;
 use spread::Spot;
 
 /// À incrémenter dès qu'un tirage ou une table change : une partie en cours garde sa version.
-pub const FAUNA_VERSION: u32 = 2;
+pub const FAUNA_VERSION: u32 = 3;
 
 pub const COLUMNS: usize = 8;
 pub const ROWS: usize = 4;
@@ -35,15 +35,20 @@ pub const RESERVED: usize = 4;
 /// Provinces d'une espèce, au plus (règle 18).
 pub const MOST_PROVINCES: u32 = 4;
 
-/// En dessous, la province est une glace (-8 °C de moyenne) : deux espèces y suffisent.
-pub const ICE_BELOW: i32 = 15;
-/// Froid sous 8 °C, chaud au-dessus de 24 °C (°C = 0,8 x valeur - 20).
+// Seuils calés sur les moyennes par province de dix planètes générées : le tableau est dans
+// `docs/systemes/especes-du-monde.md`.
+
+/// En dessous, la province est une glace (-5 °C de moyenne) : deux espèces y suffisent (règle 17).
+pub const ICE_BELOW: i32 = 19;
+/// Part de terre, en pour cent, sous laquelle deux espèces suffisent aussi.
+pub const LEAST_LAND: i32 = 5;
+/// Froid sous 8 °C, chaud au-dessus de 20 °C (°C = 0,8 x valeur - 20).
 pub const COLD_BELOW: i32 = 35;
-pub const HOT_ABOVE: i32 = 55;
-/// Sec, humide, en altitude.
-pub const DRY_BELOW: i32 = 30;
+pub const HOT_ABOVE: i32 = 50;
+/// Sec, humide, en altitude (7 vaut 49 m de moyenne sur la province : la plus haute est à 24).
+pub const DRY_BELOW: i32 = 37;
 pub const WET_ABOVE: i32 = 70;
-pub const HIGH_ABOVE: i32 = 60;
+pub const HIGH_ABOVE: i32 = 7;
 /// Écart de température (24 °C), d'eau et d'altitude qu'une même espèce supporte d'une de ses
 /// provinces à l'autre (règle 38).
 pub const BEARS_HEAT: i32 = 30;
@@ -59,10 +64,11 @@ const LEAPS_PC: u32 = 15;
 /// au-delà de la voisine, et son plafond : le danger grandit en s'éloignant (règle 23).
 const FAR_DANGER_PC: u32 = 20;
 const MOST_DANGER_PC: u32 = 60;
-/// Masse face au joueur, en pour cent, de l'écart -2 à +2 (règle 7).
-const MASS_PC: [(u64, u64); 5] = [(20, 50), (50, 80), (80, 125), (125, 200), (200, 400)];
+/// Masse face au joueur, en pour cent, de l'écart -2 à +2 (règle 7) : ce que pèse une bête dont la
+/// taille se lit à l'œil. Les deux bouts sont provisoires (lot E5).
+const MASS_PC: [(u64, u64); 5] = [(5, 20), (20, 60), (70, 180), (250, 800), (800, 1_600)];
 /// Plus grande valeur de `size`, en quarts d'octave.
-pub const MOST_SIZE: u8 = 40;
+pub const MOST_SIZE: u8 = 48;
 /// Décalage du rythme au sec et à l'humide, sur 31.
 const PACE_SHIFT: i32 = 5;
 /// Une espèce de nuit vit dans moins de lumière.
@@ -80,6 +86,9 @@ pub struct Province {
     /// 0 à 11, dans l'ordre des douze biomes de la règle 7 de la spec 017. Rendu tel quel dans
     /// [`Species::habitat`] ; seul le climat borne les traits.
     pub biome: u8,
+    /// On passe à pied chez la voisine de l'est, puis chez celle du sud. Une espèce de terre ne
+    /// traverse pas la mer.
+    pub by_land: [bool; 2],
 }
 
 /// Climat du foyer d'une espèce : la moyenne de ses provinces.
@@ -111,7 +120,7 @@ pub enum Temperament {
 /// Mêmes noms et mêmes échelles que `creature_mesh::fauna::SpeciesTraits`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SpeciesTraits {
-    /// Quarts d'octave de masse, 0 à 40 : +4 double la masse.
+    /// Quarts d'octave de masse, 0 à 48 : +4 double la masse.
     pub size: u8,
     /// 0 à 63.
     pub speed: u8,
@@ -125,7 +134,7 @@ pub struct SpeciesTraits {
     pub light: u8,
 }
 
-/// Masse d'une taille en quarts d'octave : de 0,6 à 614 kg.
+/// Masse d'une taille en quarts d'octave : de 0,6 à 2 457 kg.
 pub fn mass_g(size: u8) -> u64 {
     let size = u32::from(size.min(MOST_SIZE));
     (600 << (size / 4)) * [1_000, 1_189, 1_414, 1_682][size as usize % 4] / 1_000
@@ -226,7 +235,7 @@ impl Fauna {
         let mut rng = Rng::new(topic_seed(seed, Topic::Spread, 0));
         let (spots, settled) = spread::draw(&mut rng, provinces, birth);
         let mut rng = Rng::new(topic_seed(seed, Topic::Diets, 0));
-        let full = spread::full_table(provinces, birth);
+        let full = spread::Tables::of(provinces, birth).full;
         let (diets, all_fed) = diets(&mut rng, &spots, full, birth);
 
         let first_body = topic_seed(seed, Topic::Bodies, 0);
@@ -331,8 +340,8 @@ const DIET_WEIGHTS: [u32; 5] = [35, 20, 20, 10, 15];
 const DIET_TURNS: usize = 25;
 
 /// Un régime par espèce. Chaque province de `full` garde de quoi brouter, une petite proie et un
-/// chasseur (règle 17) ; faux si l'un manque quelque part. On part d'une répartition qui tient,
-/// puis on la bat au hasard sans jamais la casser.
+/// chasseur, les autres une bête à chasser (règle 17) ; faux si l'un manque quelque part. On part
+/// d'une répartition qui tient, puis on la bat au hasard sans jamais la casser.
 fn diets(rng: &mut Rng, spots: &[Spot], full: u32, birth: usize) -> (Vec<Diet>, bool) {
     let prey_layer = rng.below(2) as usize;
     let mut others = [1 - prey_layer, 2, 3];
@@ -347,13 +356,18 @@ fn diets(rng: &mut Rng, spots: &[Spot], full: u32, birth: usize) -> (Vec<Diet>, 
         .collect();
     // Régimes absents dans ces provinces ; la province de naissance passe avant tout.
     let lacking = |diets: &[Diet], range: u32| -> u32 {
-        spread::each(range & full)
+        spread::each(range)
             .map(|p| {
                 let mut seen = 0_u32;
                 for (spot, diet) in spots.iter().zip(diets) {
                     seen |= ((spot.range >> p) & 1) << *diet as u32;
                 }
-                (3 - (seen & 0b111).count_ones()) * if p == birth { 100 } else { 1 }
+                let missing = if (full >> p) & 1 == 1 {
+                    3 - (seen & 0b111).count_ones()
+                } else {
+                    u32::from(seen & 0b11 == 0)
+                };
+                missing * if p == birth { 100 } else { 1 }
             })
             .sum()
     };
@@ -370,7 +384,8 @@ fn diets(rng: &mut Rng, spots: &[Spot], full: u32, birth: usize) -> (Vec<Diet>, 
             diets[one] = old;
         }
     }
-    let fed = lacking(&diets, full) == 0;
+    let peopled = spots.iter().fold(0, |set, spot| set | spot.range);
+    let fed = lacking(&diets, peopled | full) == 0;
     (diets, fed)
 }
 

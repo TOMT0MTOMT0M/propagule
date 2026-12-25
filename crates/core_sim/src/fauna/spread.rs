@@ -1,13 +1,13 @@
 //! Qui vit où : des aires d'une à quatre provinces d'un seul tenant (règles 17, 18, 23 et 38).
 //!
 //! Quatre couches couvrent chacune toutes les provinces : deux d'espèces plus faibles que le
-//! joueur, une de son niveau, une plus forte. Chaque province a ainsi son compte. Sur la glace,
-//! seules la première et la dernière. Dans une couche, chaque province change d'aire au hasard,
-//! jusqu'à ce que toutes les contraintes tiennent (recuit simulé, en entiers).
+//! joueur, une de son niveau, une plus forte. Chaque province a ainsi son compte. Sur la glace, une
+//! île ou presque rien de terre, seules la première et la dernière. Dans une couche, chaque province
+//! change d'aire au hasard, jusqu'à ce que toutes les contraintes tiennent (recuit simulé, en entiers).
 
 use super::{
     shuffle, Province, BEARS_HEAT, BEARS_HEIGHT, BEARS_WATER, COLUMNS, FAR_DANGER_PC, ICE_BELOW,
-    MOST_DANGER_PC, MOST_PROVINCES, MOST_SPECIES, PROVINCES, RESERVED,
+    LEAST_LAND, MOST_DANGER_PC, MOST_PROVINCES, MOST_SPECIES, PROVINCES, RESERVED,
 };
 use crate::Rng;
 
@@ -51,10 +51,26 @@ fn set_of(fits: impl Fn(usize) -> bool) -> u32 {
         .fold(0, |set, p| set | (1 << p))
 }
 
-/// Provinces qui doivent avoir leurs quatre espèces : les terres sans la glace, et toujours celle
-/// où l'on naît.
-pub(super) fn full_table(provinces: &[Province; PROVINCES], birth: usize) -> u32 {
-    set_of(|p| provinces[p].land > 0 && (p == birth || provinces[p].temperature >= ICE_BELOW))
+/// Combien d'espèces demande chaque province de terre (règle 17). Celles qui ne sont dans aucun des
+/// deux ensembles, la glace et presque rien de terre, se contentent de deux.
+pub(super) struct Tables {
+    /// Quatre au moins ; toujours la province où l'on naît.
+    pub full: u32,
+    /// Une île, coupée de toutes ses voisines : deux, et une troisième s'il reste des places.
+    isles: u32,
+}
+
+impl Tables {
+    pub(super) fn of(provinces: &[Province; PROVINCES], birth: usize) -> Self {
+        let rich = |p: usize| {
+            p != birth && provinces[p].land >= LEAST_LAND && provinces[p].temperature >= ICE_BELOW
+        };
+        let joined = |p: usize| (0..PROVINCES).any(|q| linked(provinces, p, q));
+        Self {
+            full: set_of(|p| p == birth || (rich(p) && joined(p))),
+            isles: set_of(|p| rich(p) && !joined(p)),
+        }
+    }
 }
 
 /// Pas d'une province à l'autre ; l'est rejoint l'ouest.
@@ -63,10 +79,20 @@ fn steps(a: usize, b: usize) -> usize {
     across.min(COLUMNS - across) + (a / COLUMNS).abs_diff(b / COLUMNS)
 }
 
+/// On va de l'une à l'autre à pied : elles se touchent, et pas seulement par la mer.
+fn linked(provinces: &[Province; PROVINCES], a: usize, b: usize) -> bool {
+    let eastward = |a: usize, b: usize| {
+        a / COLUMNS == b / COLUMNS && (a + 1) % COLUMNS == b % COLUMNS && provinces[a].by_land[0]
+    };
+    let southward = |a: usize, b: usize| a + COLUMNS == b && provinces[a].by_land[1];
+    let land = provinces[a].land > 0 && provinces[b].land > 0;
+    land && (eastward(a, b) || eastward(b, a) || southward(a, b) || southward(b, a))
+}
+
 struct Map {
     /// Provinces de chaque couche.
     layers: [u32; LAYERS],
-    /// Voisines de terre de chaque province.
+    /// Voisines de chaque province, celles où l'on va à pied.
     near: [u32; PROVINCES],
     /// Provinces qu'une même espèce supporte avec celle-ci.
     alike: [u32; PROVINCES],
@@ -82,9 +108,7 @@ impl Map {
         };
         Self {
             layers: [land, full, full, land],
-            near: std::array::from_fn(|a| {
-                set_of(|b| has(land, a) && has(land, b) && steps(a, b) == 1)
-            }),
+            near: std::array::from_fn(|a| set_of(|b| linked(provinces, a, b))),
             alike: std::array::from_fn(|a| set_of(|b| bears(&provinces[a], &provinces[b]))),
         }
     }
@@ -134,8 +158,8 @@ pub(super) fn draw(
     provinces: &[Province; PROVINCES],
     birth: usize,
 ) -> (Vec<Spot>, bool) {
-    let full = full_table(provinces, birth);
-    let map = Map::of(provinces, full);
+    let tables = Tables::of(provinces, birth);
+    let map = Map::of(provinces, tables.full);
     // Le meilleur de quelques essais ; un archipel n'a rien à battre.
     let tries = if map.near == [0; PROVINCES] { 1 } else { TRIES };
     let (mut areas, mut fault) = settle(rng, &map);
@@ -161,7 +185,7 @@ pub(super) fn draw(
     }
     shuffle(rng, &mut spots);
     while spots.len() > MOST_SPECIES {
-        // Trop de morceaux de terre isolés : on retire d'abord les espèces du niveau du joueur,
+        // Trop de terres isolées : on retire d'abord les espèces du niveau du joueur,
         // puis les faibles en double, des plus petites aires aux plus grandes.
         let spare = (0..spots.len())
             .filter(|i| !has(spots[*i].1, birth))
@@ -172,7 +196,7 @@ pub(super) fn draw(
         let Some(spare) = spare else { break };
         spots.remove(spare);
     }
-    second_equals(rng, &map, full, &mut spots);
+    fill(rng, &map, &tables, &mut spots);
     shuffle(rng, &mut spots);
 
     let spots = spots
@@ -202,7 +226,7 @@ fn settle(rng: &mut Rng, map: &Map) -> (Areas, (i32, i32)) {
     let mut areas: Areas =
         std::array::from_fn(|l| std::array::from_fn(|p| map.layers[l] & (1 << p)));
     let slots: i32 = map.layers.iter().map(|l| l.count_ones() as i32).sum();
-    // Des aires assez grandes pour laisser des places à [`second_equals`].
+    // Des aires assez grandes pour laisser des places à [`fill`].
     let spare = (slots * 2 / 5).min((MOST_SPECIES - RESERVED) as i32);
     let over = |count: i32| (count - spare).max(0);
     let mut count = slots;
@@ -253,12 +277,16 @@ fn settle(rng: &mut Rng, map: &Map) -> (Areas, (i32, i32)) {
     (areas, (fault, (count - (most - RESERVED as i32)).max(0)))
 }
 
-/// Quand il reste des places, une seconde espèce du niveau du joueur, une province sur deux
-/// (règle 23 : une ou deux).
-fn second_equals(rng: &mut Rng, map: &Map, full: u32, spots: &mut Vec<(usize, u32)>) {
-    let mut free = full;
-    let mut order: Vec<usize> = each(full).collect();
+/// Quand il reste des places, une espèce du niveau du joueur : une première sur chaque île, puis une
+/// seconde, une province sur deux (règle 23 : une ou deux).
+fn fill(rng: &mut Rng, map: &Map, tables: &Tables, spots: &mut Vec<(usize, u32)>) {
+    let mut free = tables.full;
+    let [mut isles, mut order] =
+        [tables.isles, tables.full].map(|set| each(set).collect::<Vec<_>>());
+    shuffle(rng, &mut isles);
     shuffle(rng, &mut order);
+    let left = (MOST_SPECIES - RESERVED).saturating_sub(spots.len());
+    spots.extend(isles.into_iter().take(left).map(|p| (EQUAL, 1 << p)));
     for p in order {
         if spots.len() >= MOST_SPECIES - RESERVED {
             return;
