@@ -22,7 +22,7 @@ func _ready() -> void:
 	window.position = DisplayServer.screen_get_position()
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	_place(layer, Vector2(330, 60), ["Où naître ?", "Une planète, longtemps après"], -1.0, false)
+	_place(layer, Vector2(330, 60), ["Où naître ?", "Une planète, longtemps après ses bâtisseurs"], -1.0, false)
 	var help := "Glisser ou stick : tourner     ◄ ► : site suivant     N ou Y : jour et nuit"
 	_place(layer, Vector2(520, 930), [help], 0.42, false)
 	_place(layer, Vector2(330, 360), ["Absorbée", "Fond noir, variante forcée"], -1.0, true)

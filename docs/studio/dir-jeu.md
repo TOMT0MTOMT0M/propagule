@@ -16,13 +16,13 @@ Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `go
 - La graine est tirée avant le globe (`a163bf7`) : la planète qu'on tourne est celle qu'on joue. Preuve : `HEADLESS-CHECK: PASS`, graine jouée égale à la graine tirée ; l'attente du voile sur `planet_ready` n'est pas essayée, elle demande la scène de `dir-technique`.
 - **En cours** : petites espèces plus variées d'une graine à l'autre (`out/essaim/dir-jeu/petites/`).
 
-**Attendu des autres** : de `dir-monde`, le champ `by_land` dans `planet::Province` (étape 2, les lieux y changent encore de place), avec une nage de 200 m au plus comptée comme un passage à pied (décision 127) ; de `dir-technique`, la scène du globe sur la planète générée, et le ressaut à 43,7° rejoué dans le ruban.
+**Attendu des autres** : de `dir-monde`, le champ `by_land` dans `planet::Province` (étape 2, les lieux y changent encore de place), avec une nage de 200 m au plus comptée comme un passage à pied (décision 127) ; de `dir-technique`, la scène du globe sur la planète générée, textes de la décision 126 compris.
 
 **Reste à faire, dans l'ordre**
 1. Petites espèces : relire, regarder, commiter, puis `juge` sur elles et sur les sœurs ensemble.
 2. Lire la ronde qui suit `a163bf7`.
 3. Quand `by_land` arrive : le brancher dans `fauna/atlas.rs`, plafond à 48, relancer le compte, refaire la page de Tom.
-4. Globe : essayer l'attente de `planet_ready`, compléter `menu-et-ecrans.md`. Textes de `docs/propositions/monde.md` § 4 qui nomment la vraie Terre.
+4. Globe : essayer l'attente de `planet_ready`, compléter `menu-et-ecrans.md`. Textes qui nomment la vraie Terre (décision 120) : `docs/propositions/monde.md` § 4, et `LINES` dans `godot/opening/opening_proof.gd` (essai que rien n'appelle en jeu).
 5. Puis E7a, quand E4 de `dir-creatures` est là.
 
 À savoir : deux rivales peuvent avoir des contours proches ; le tirage ignore la température du lieu quand il vérifie qu'un corps se nourrit ; `world.rs` dépasse 1 100 lignes.
