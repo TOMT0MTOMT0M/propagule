@@ -9,7 +9,7 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 
 use core_sim::planet::height::{Ground, Ring, Tile, POINTS};
-use core_sim::planet::WorldMap;
+use core_sim::planet::{heard, WorldMap, DEPTH_MM, WIDTH_MM};
 use core_sim::woods::Woods;
 use core_sim::Vec2;
 use godot::prelude::*;
@@ -597,5 +597,40 @@ impl WorldGround {
         self.crew()
             .and_then(|crew| crew.shared.ground.get())
             .map_or(0, |ground| i64::from(ground.height_mm(x_mm, y_mm)))
+    }
+
+    /// Ce qu'on entend de ce point, pour le son (`core_sim::planet::heard`) ; vide tant que la carte
+    /// n'est pas prête. `x_mm` peut dépasser un tour. Clés : `biomes` (douze parts, somme 1), `sea`
+    /// et `river` (m, `INF` si rien à portée), `sea_way` et `river_way` (sens, est et sud, nul si
+    /// rien), `river_flow` (débit de la carte), `altitude` (m), `ridge` (exposition, 0 à 1).
+    #[func]
+    fn heard(&self, x_mm: i64, y_mm: i64) -> VarDictionary {
+        let Some(ground) = self.crew().and_then(|crew| crew.shared.ground.get()) else {
+            return VarDictionary::new();
+        };
+        let heard = heard::around(
+            ground.map(),
+            Vec2 {
+                x: x_mm.rem_euclid(i64::from(WIDTH_MM)) as i32,
+                y: y_mm.clamp(0, i64::from(DEPTH_MM)) as i32,
+            },
+        );
+        let metres = |mm: Option<i32>| mm.map_or(f64::INFINITY, |mm| f64::from(mm) / 1_000.0);
+        let way = |[east, south]: [i32; 2]| Vector2::new(east as f32, south as f32) / 1_000.0;
+        let biomes: PackedFloat32Array = heard
+            .biomes
+            .iter()
+            .map(|share| f32::from(*share) / 1_000.0)
+            .collect();
+        vdict! {
+            "biomes" => &biomes,
+            "sea" => metres(heard.sea_mm),
+            "sea_way" => way(heard.sea_way),
+            "river" => metres(heard.river_mm),
+            "river_way" => way(heard.river_way),
+            "river_flow" => f64::from(heard.river_flow),
+            "altitude" => f64::from(heard.altitude_mm) / 1_000.0,
+            "ridge" => f64::from(heard.ridge) / 1_000.0,
+        }
     }
 }
