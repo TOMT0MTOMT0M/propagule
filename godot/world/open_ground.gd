@@ -211,6 +211,8 @@ func follow(eye: Vector2, ahead: Vector2, delta: float) -> void:
 		_tell("coast_map", soil_maps.coast)
 		_tell("sand_map", soil_maps.sand)
 		_tell("lawn_map", soil_maps.lawn)
+		_tell("earth_map", soil_maps.earth)
+		_tell("cloak_map", soil_maps.cloak)
 	if _moved_now:
 		_moved_now = false
 		spent = Time.get_ticks_usec() - from

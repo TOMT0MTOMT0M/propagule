@@ -117,8 +117,8 @@ float draped_height(float layer, vec3 at, vec3 share, float freq) {
 }
 
 // Profondeur des creux de chaque couche, en mètres : litière, mousse, roche, galets, limon, (5 à 8
-// hors du sol), terre craquelée, gravier fin, sable.
-const float RELIEF_DEPTH[12] = float[12](0.032, 0.022, 0.048, 0.048, 0.014, 0.0, 0.0, 0.0, 0.0, 0.026, 0.020, 0.012);
+// hors du sol), terre craquelée, gravier fin, sable, chaume.
+const float RELIEF_DEPTH[13] = float[13](0.032, 0.022, 0.048, 0.048, 0.014, 0.0, 0.0, 0.0, 0.0, 0.026, 0.020, 0.012, 0.007);
 
 // Les cinq rôles du sol : 0 litière, 1 mousse, 2 roche, 3 galets, 4 limon. Le lieu choisit la
 // couche des rôles 0 et 4.
@@ -273,13 +273,15 @@ void fragment() {
 		}
 #ifdef OPEN_WORLD
 		// Les sols du monde ouvert (`world/shaders/open_ground.gdshaderinc`) : poids, couches, teintes.
-		vec4 open_soil = open_beach(over, open_coast, open_grain(world.xz));
-		open_weights(w, grass, open_soil, open_coast, open_grain(world.xz));
-		damp = open_damp(damp, over, open_soil, open_coast, open_grain(world.xz));
+		vec3 open_rough = open_grain(world.xz);
+		vec4 open_soil = open_beach(over, open_coast, open_rough);
+		vec2 open_over = open_country(w, grass, open_cloak, open_earth.a, open_shade(world.xz), open_rough);
+		open_weights(w, grass, open_soil, open_coast, open_rough);
+		damp = open_damp(damp, over, open_soil, open_coast, open_rough);
 		// Le vent et la mer égalisent une plage : ni plaques d'herbe sèche ni taches de terre.
 		toned = mix(toned, vec4(0.0, 0.0, 0.5, 0.5), 0.6 * open_soil.x);
 		blot = mix(blot, 0.5, 0.7 * open_soil.x);
-		int open_fourth = open_silt(open_soil, world.xz);
+		ivec3 open_picked = open_layers(open_soil, open_cloak, open_over, world.xz);
 #endif
 		vec3 color_sum = vec3(0.0);
 		vec3 bump_sum = vec3(0.0);
@@ -426,9 +428,10 @@ void fragment() {
 		skins[4].color *= site_silt * silt_tint;
 #ifdef OPEN_WORLD
 		skins[1].color = open_turf(skins[1].color, grass);
-		skins[0].color = open_dye(0, skins[0].color, open_soil, open_fourth);
-		skins[3].color = open_dye(3, skins[3].color, open_soil, open_fourth);
-		skins[4].color = open_dye(4, skins[4].color, open_soil, open_fourth);
+		skins[0].color = open_dye(0, skins[0].color, open_soil, open_picked);
+		skins[1].color = open_dye(1, skins[1].color, open_soil, open_picked);
+		skins[3].color = open_dye(3, skins[3].color, open_soil, open_picked);
+		skins[4].color = open_dye(4, skins[4].color, open_soil, open_picked);
 #endif
 		for (int i = 0; i < 5; i++) {
 			if (w[i] > 0.02) {
@@ -462,6 +465,10 @@ void fragment() {
 		float dark = smoothstep(0.48, 0.20, blot);
 		color *= mix(vec3(1.0), vec3(1.13, 1.02, 0.87), dry) * mix(vec3(1.0), vec3(0.76, 0.79, 0.82), dark);
 		color *= macro_tint(macro) * mix(vec3(1.0), site_band, bank);
+#ifdef OPEN_WORLD
+		// La neige tassée du pays de glace ne prend pas les taches chaudes de la terre.
+		color = mix(color, dot(color, vec3(0.2126, 0.7152, 0.0722)) * vec3(0.93, 1.0, 1.07), smoothstep(0.45, 0.65, open_earth.b) * part[4] / total);
+#endif
 		rough = clamp(rough + 0.08 * dry - 0.14 * dark + macro_rough(macro), 0.0, 1.0);
 		// Roche nue des versants : coulures d'eau sombres dans le sens de la chute, patine claire
 		// par plaques, mousse dans les creux humides. Bruits seuls, aucune lecture de texture.
@@ -494,7 +501,7 @@ void fragment() {
 			// Toujours le limon, jamais la terre craquelée : ses fentes se dessinaient sur les cailloux.
 			int grit = part[2] > total * 0.5 ? 2 : (part[3] > total * 0.4 ? 3 : 4);
 #ifdef OPEN_WORLD
-			grit = grit == 4 ? open_fourth : grit;
+			grit = grit == 4 ? (part[0] > total * 0.5 && open_picked.x == 12 ? 12 : open_picked.z) : (grit == 3 ? open_picked.y : grit);
 #endif
 			const mat2 SKEW = mat2(vec2(0.342, 0.940), vec2(-0.940, 0.342));
 			float side = step(0.5, steep);
@@ -514,6 +521,10 @@ void fragment() {
 		}
 		// Au-delà de la portée des brins, le sol prend la teinte moyenne du pré.
 		float far_mix = grass * smoothstep(grass_reach * 0.3, grass_reach * 0.95, dist);
+#ifdef OPEN_WORLD
+		// Entre les brins qui passent sous le pixel, un sol sombre ferait un semis de points.
+		far_mix = grass * (0.65 * smoothstep(6.0, 34.0, dist) + 0.35 * smoothstep(grass_reach * 0.3, grass_reach * 0.95, dist));
+#endif
 		// Nulle de près : la teinte n'est calculée que là où elle entre, avec les zones déjà lues.
 		if (far_mix > 0.0) {
 			float far_dry = meadow_dry_zoned(a, b, world.xz, zones);

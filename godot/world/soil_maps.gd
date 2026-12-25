@@ -3,12 +3,15 @@ extends RefCounted
 ## de la carte du monde (`PlanetMap.overview`). Calculées une fois au chargement. Le shader du sol
 ## (`open_ground.gdshaderinc`) et `soil.gd` lisent les mêmes images, avec la même interpolation.
 ##
-## Des poids lissés, jamais un code de biome. C'est ici que se règlent la couleur du sable et la part
-## de plages, de galets et de vase ; ce qui se passe au mètre près est dans `open_beach`.
+## Des poids lissés, jamais un code de biome. C'est ici que se règlent la couleur du sable, la part de
+## plages, de galets et de vase, l'herbe (`LAWN`) et le sol (`EARTH`, `CLOAK`) de chaque biome ; ce qui se
+## passe au mètre près est dans `open_beach` et `open_country`.
 
 const CELLS := Vector2i(1344, 672)
 const CELL := 48.0
 const SIZE := Vector2(64512.0, 32256.0)
+## Côte, sable, herbe, terre, couverture.
+const MAPS := 5
 
 const SOURCE := """#version 450
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -18,6 +21,8 @@ layout(set = 0, binding = 2, std430) restrict readonly buffer Ground { uint grou
 layout(set = 0, binding = 3, std430) restrict writeonly buffer Coast { vec4 coast_out[]; };
 layout(set = 0, binding = 4, std430) restrict writeonly buffer Sand { vec4 sand_out[]; };
 layout(set = 0, binding = 5, std430) restrict writeonly buffer Lawn { vec4 lawn_out[]; };
+layout(set = 0, binding = 6, std430) restrict writeonly buffer Earth { vec4 earth_out[]; };
+layout(set = 0, binding = 7, std430) restrict writeonly buffer Cloak { vec4 cloak_out[]; };
 
 const ivec2 CELLS = ivec2(1344, 672);
 const uint ICE = 0u;
@@ -36,6 +41,19 @@ const vec4 LAWN[12] = vec4[](
 	vec4(0.00, 0.4, 0.60, 0.0), vec4(0.80, 0.42, 0.62, 0.0), vec4(0.36, 0.75, 0.42, 1.0), vec4(0.42, 0.95, 0.30, 1.0),
 	vec4(0.34, 1.10, 0.08, 1.0), vec4(0.94, 1.75, 0.46, 0.0), vec4(0.34, 0.90, 0.78, 0.3), vec4(0.62, 1.65, 0.98, 0.1),
 	vec4(0.03, 0.70, 1.00, 0.0), vec4(0.74, 1.20, 0.14, -1.0), vec4(0.66, 0.95, 0.60, 0.0), vec4(0.12, 0.60, 0.70, 0.0));
+
+// Le sol de chaque biome, loin des rives, dans le même ordre. La terre nue, à sec (réflectance linéaire,
+// parente de `SOIL` de `satellite/tints.gd`, plus sombre : le satellite voit aussi la paille), puis la
+// mousse (positif) ou le lichen (négatif).
+const vec4 EARTH[12] = vec4[](
+	vec4(0.640, 0.690, 0.750, 0.00), vec4(0.120, 0.100, 0.074, -0.85), vec4(0.080, 0.064, 0.045, 1.00), vec4(0.092, 0.071, 0.048, 0.80),
+	vec4(0.125, 0.070, 0.038, 0.75), vec4(0.094, 0.071, 0.047, 0.03), vec4(0.255, 0.200, 0.138, 0.00), vec4(0.225, 0.126, 0.064, 0.00),
+	vec4(0.440, 0.300, 0.180, 0.00), vec4(0.032, 0.027, 0.020, 0.40), vec4(0.180, 0.150, 0.100, 0.08), vec4(0.046, 0.041, 0.038, 0.04));
+// Ce qui la couvre : litière de feuilles, chaume couché, pierres, puis la part de sable dans la terre.
+const vec4 CLOAK[12] = vec4[](
+	vec4(0.00, 0.00, 0.06, 1.0), vec4(0.00, 0.22, 0.40, 0.0), vec4(0.80, 0.05, 0.10, 0.0), vec4(1.00, 0.10, 0.06, 0.0),
+	vec4(0.92, 0.00, 0.03, 0.0), vec4(0.06, 0.82, 0.03, 0.0), vec4(0.14, 0.34, 0.52, 0.1), vec4(0.06, 0.42, 0.10, 0.2),
+	vec4(0.00, 0.03, 0.50, 1.0), vec4(0.04, 0.30, 0.00, 0.0), vec4(0.10, 0.50, 0.12, 0.2), vec4(0.00, 0.06, 0.62, 0.3));
 
 int cell(ivec2 c) {
 	return clamp(c.y, 0, CELLS.y - 1) * CELLS.x + (c.x + CELLS.x * 4) % CELLS.x;
@@ -74,6 +92,8 @@ void main() {
 	float fire = 0.0;
 	float wide = 1e-4;
 	vec4 lawn = LAWN[10] * 1e-4;
+	vec4 earth = EARTH[10] * 1e-4;
+	vec4 cloak = CLOAK[10] * 1e-4;
 	float turf = 1e-4;
 	float moist = 0.5e-4;
 	for (int j = -6; j <= 6; j++) {
@@ -107,6 +127,8 @@ void main() {
 			// Le littoral prend l'herbe de l'arrière-pays.
 			float g2 = exp(-0.5 * r2 / 4.0) * (kind == 10u ? 0.25 : 1.0);
 			lawn += LAWN[min(kind, 11u)] * g2;
+			earth += EARTH[min(kind, 11u)] * g2;
+			cloak += CLOAK[min(kind, 11u)] * g2;
 			moist += float((ground[k] >> 16u) & 255u) / 255.0 * g2;
 			turf += g2;
 		}
@@ -138,6 +160,13 @@ void main() {
 	lawn.z = clamp(lawn.z + 0.30 * (0.5 - moist / turf) + 0.16 * sort, 0.0, 1.0);
 	lawn.y *= 1.0 + 0.35 * still;
 	lawn_out[at] = lawn;
+	// D'un canton à l'autre, la terre est plus ou moins claire, plus ou moins pierreuse.
+	earth /= turf;
+	earth.rgb *= 1.0 + 0.30 * sort;
+	earth_out[at] = earth;
+	cloak /= turf;
+	cloak.z *= 1.0 + 0.9 * reach;
+	cloak_out[at] = cloak;
 }
 """
 
@@ -146,6 +175,9 @@ var coast: ImageTexture
 var sand: ImageTexture
 ## Herbe : part couverte, taille, sécheresse, bois (positif) ou roseaux (négatif).
 var lawn: ImageTexture
+## Terre nue du pays (couleur), mousse ou lichen ; ce qui la couvre : litière, chaume, pierres, sable.
+var earth: ImageTexture
+var cloak: ImageTexture
 
 var _map: Object
 var _images: Array[Image] = []
@@ -174,9 +206,10 @@ func is_waiting() -> bool:
 	return _map != null
 
 
-## Les trois cartes en un point du monde (m), comme le shader les lit : B-spline cubique.
+## Les cinq cartes en un point du monde (m), comme le shader les lit : B-spline cubique.
 func read(at: Vector2) -> Array[Vector4]:
-	var out: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]
+	var out: Array[Vector4] = []
+	out.resize(MAPS)
 	if _images.is_empty():
 		return out
 	var spot := at / CELL - Vector2.ONE * 0.5
@@ -187,7 +220,7 @@ func read(at: Vector2) -> Array[Vector4]:
 		var y := clampi(int(base.y) + j - 1, 0, CELLS.y - 1)
 		for i in 4:
 			var x := posmod(int(base.x) + i - 1, CELLS.x)
-			for k in 3:
+			for k in MAPS:
 				var c := _images[k].get_pixel(x, y)
 				out[k] += Vector4(c.r, c.g, c.b, c.a) * along[i] * down[j]
 	return out
@@ -218,7 +251,7 @@ func _bake(fields: Array[PackedByteArray]) -> void:
 	var buffers: Array[RID] = []
 	for field in fields:
 		buffers.append(device.storage_buffer_create(field.size(), field))
-	for _k in 3:
+	for _k in MAPS:
 		buffers.append(device.storage_buffer_create(CELLS.x * CELLS.y * 16))
 	var uniforms: Array[RDUniform] = []
 	for k in buffers.size():
@@ -235,7 +268,7 @@ func _bake(fields: Array[PackedByteArray]) -> void:
 	device.compute_list_end()
 	device.submit()
 	device.sync()
-	for k in 3:
+	for k in MAPS:
 		var image := Image.create_from_data(
 			CELLS.x, CELLS.y, false, Image.FORMAT_RGBAF, device.buffer_get_data(buffers[3 + k])
 		)
@@ -247,3 +280,5 @@ func _bake(fields: Array[PackedByteArray]) -> void:
 	coast = ImageTexture.create_from_image(_images[0])
 	sand = ImageTexture.create_from_image(_images[1])
 	lawn = ImageTexture.create_from_image(_images[2])
+	earth = ImageTexture.create_from_image(_images[3])
+	cloak = ImageTexture.create_from_image(_images[4])

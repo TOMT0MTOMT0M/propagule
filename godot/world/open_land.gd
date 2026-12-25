@@ -11,7 +11,7 @@ const OpenWoods := preload("res://landscape/trees/open_woods.gd")
 const TreeSpecies := preload("res://landscape/trees/species.gd")
 const GroundBake := preload("res://landscape/gpu_bake.gd")
 ## Couches de la pile des matières : jusqu'au sable (11).
-const MATS := 12
+const MATS := 13
 const STAGES_HERE := [
 	[&"open.matter", "Les matières", 4.0, &"_stage_matter"],
 	[&"open.ground", "Le relief", 11.0, &"_stage_ground"],
@@ -78,6 +78,7 @@ class OpenTrail:
 	const ROWS: Array[StringName] = [
 		&"eau", &"sable", &"boue", &"vase", &"galets", &"galets", &"pierre", &"mousse",
 		&"herbe", &"herbe", &"herbe", &"terre_seche", &"cendre", &"neige", &"pierre", &"mousse",
+		&"herbe", &"mousse",
 	]
 
 	func _init() -> void:

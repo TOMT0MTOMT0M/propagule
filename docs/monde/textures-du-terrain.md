@@ -67,23 +67,26 @@ Les piles calculées sont écrites dans le dossier `user://` de Godot : `landsca
 
 ## Sols du monde ouvert (spec 017, règle 9)
 
-État au 25/12/2026 : **étape 1**, plages et rives. L'intérieur des terres garde le tapis de mousse et de feuilles ; les sols par biome et leurs transitions sont les étapes 2 et 3. Rien de ceci ne touche la rive ni ses dix lieux.
+État au 25/12/2026 : **étape 1**, plages et rives, et **étape 2a**, un sol par biome. Restent l'eau des marais et la berge des lacs (2b), et les transitions larges (3). Rien de ceci ne touche la rive ni ses dix lieux.
 
-**Chaîne.** `world/soil_maps.gd` tire des champs de la carte (`PlanetMap.overview` 0, 1, 2) deux images d'une valeur par case de 48 m, calculées une fois au chargement. Le shader les lit au sommet, par B-spline cubique (ni case ni losange), à la place vraie dans la carte (`open_home`, est-ouest enroulé). Le reste se joue au pixel, avec un bruit à trois échelles (30 m, 4 m, 0,5 m). Aucun identifiant de biome n'arrive au shader.
+**Chaîne.** `world/soil_maps.gd` tire des champs de la carte (`PlanetMap.overview` 0, 1, 2) cinq images d'une valeur par case de 48 m, calculées une fois au chargement. Le shader les lit au sommet, par B-spline cubique (ni case ni losange), à la place vraie dans la carte (`open_home`, est-ouest enroulé). Le reste se joue au pixel, avec un bruit à trois échelles (30 m, 4 m, 0,5 m). Aucun identifiant de biome n'arrive au shader.
 
 | Carte | Canaux |
 |---|---|
 | `coast_map` | part de plage, part de galets, part de vase, voisinage de la mer |
 | `sand_map` | couleur du sable sec (réflectance linéaire), part de feu (volcan) |
+| `lawn_map` | herbe : part couverte, taille, sécheresse, bois ou roseaux |
+| `earth_map` | couleur de la terre nue, à sec ; mousse (positif) ou lichen (négatif) |
+| `cloak_map` | ce qui couvre la terre : litière, chaume, pierres ; part de sable dans la terre |
 
 - **Plage** dans les anses douces ; **côte nue** (roche et galets, frange de 50 cm) aux caps raides ou durs.
 - **Galets** : roche dure, pente, froid. **Vase** : part de marais alentour, sur rivage plat. **Sable noir** : à moins d'un demi-kilomètre d'un volcan.
 - Sur la plage (`open_beach`) : le haut varie de 1 à 5 m au-dessus de la mer ; les galets montent en crête et sèment des pierres éparses dans le sable ; la laisse (litière assombrie) serpente vers le milieu ; le sable reste sombre et humide sous elle (`open_damp`), lustré au ras de l'eau (bande mouillée d'avant).
 - **Graine 1** : 78 % des cases de côte ont une plage, 53 % des galets dominants, 17 % de la vase, 8 % du sable noir.
 
-**Les rôles ne changent pas** : 0 litière et laisse, 1 mousse, 2 roche, 3 galets, 4 limon, sable ou vase (le moteur de traces lit `part[4]`). `open_weights` change leurs poids, `open_silt` choisit la couche du rôle 4 (sable 11, vase 4 ; les deux se mêlent en mouchetures sur la transition), `open_dye` les teinte : grain de la couche divisé par sa moyenne, multiplié par la couleur que donne la carte. De loin il ne reste que cette couleur : la teinte lointaine suit la matière proche.
+**Les rôles ne changent pas** : 0 litière, chaume et laisse, 1 mousse ou lichen, 2 roche, 3 galets ou gravier, 4 terre, limon, sable ou vase (le moteur de traces lit `part[4]`). `open_country` puis `open_weights` changent leurs poids, `open_layers` choisit la couche des rôles 0 (feuilles 0, chaume 12), 3 (galets 3, gravier anguleux 10) et 4 (sable 11, terre et vase 4), qui se mêlent en mouchetures sur la transition ; `open_dye` les teinte : grain de la couche divisé par sa moyenne, multiplié par la couleur que donne la carte. De loin il ne reste que cette couleur : la teinte lointaine suit la matière proche.
 
-**Dans `terrain_body.gdshaderinc`**, trois petits blocs `#ifdef OPEN_WORLD` : poids avant la lecture des matières, teintes après, couche du grain de près. `RELIEF_DEPTH` a une douzième valeur (sable, 12 mm).
+**Dans `terrain_body.gdshaderinc`**, quatre petits blocs `#ifdef OPEN_WORLD` : poids avant la lecture des matières, teintes après, couche du grain de près, teinte du pré au loin. `RELIEF_DEPTH` a deux valeurs de plus (sable, 12 mm ; chaume, 7 mm).
 
 | Pour régler | Où |
 |---|---|
@@ -92,9 +95,27 @@ Les piles calculées sont écrites dans le dossier `user://` de Godot : `landsca
 | Hauteur de plage, crête de galets, laisse | `open_beach` (et son double dans `soil.gd`) |
 | Humidité sous la laisse | `open_damp` |
 | Couleur des galets, de la vase, de la laisse | `open_dye` |
+| Terre, mousse ou lichen d'un biome | `EARTH` dans `soil_maps.gd`, une ligne par biome |
+| Litière, chaume, pierres, sable d'un biome | `CLOAK`, au même endroit |
+| Couleur du chaume, du lichen, des pierres | `open_dye` |
 | Grain du sable | matière 11 de `glsl_textures.gd` |
 
 **Repères réels** (vignettes regardées sur Wikimedia Commons, recherches « sand and shingle beach » et « black sand beach iceland », aucune copiée) : le sable est en bas, les galets en haut et en langues ; des pierres isolées en avant de la crête ; le sable mouillé deux fois plus sombre que le sec et presque miroir au ras de l'eau ; une plage de basalte est gris-brun à sec, noire mouillée ; la limite avec l'herbe est en plaques.
+
+### Un sol par biome (étape 2a)
+
+`EARTH` et `CLOAK` (`soil_maps.gd`), une ligne par biome, fondues sur quelques cases : aucun code de biome n'arrive au shader. `open_country` en tire les poids, avec le bruit à trois échelles.
+
+- **Litière** : sous les arbres seulement (`canopy_map`, la carte du couvert, jusqu'à 66 à 86 m ; au-delà, la moyenne du pays).
+- **Chaume** (couche 12, calculée : tiges mortes couchées) : prairie, savane, maquis, littoral, un peu au marais et en toundra ; plus dru au pied de l'herbe.
+- **Terre nue** : ce que litière et chaume laissent. Brune en prairie, ocre en savane, claire au maquis, noire au marais, sable au désert, cendre près d'un volcan, neige tassée sur la glace.
+- **Pierres** : gravier anguleux du désert (reg, plus sombre que le sable), du maquis (pâle), de la toundra et des volcans.
+- **Mousse** : taïga (en tapis, même entre les arbres), forêts, un peu au marais ; plus aucune sous l'herbe des pays secs. **Lichen** : la toundra, croûtes pâles, taches rousses et vert sombre.
+- **Au loin** : chaque matière tend vers la couleur que donne la carte, et entre les brins trop fins pour l'écran le sol prend la teinte du pré dès 6 m.
+
+**Repères réels** (vignettes regardées sur Wikimedia Commons, aucune copiée ; recherches « desert pavement », « tundra lichen ground », « garrigue landscape », « tallgrass prairie grass », « savanna dry grass », « red soil savanna », « rainforest floor soil ») : un reg est un pavage serré de pierres vernies, plus sombres que le sable entre elles ; la garrigue montre des dalles et cailloux gris pâle sur une terre ocre, herbe rase entre les buissons ; la terre de savane est rouge orangé, l'herbe paille par-dessus ; la toundra est une lande brune semée de pierres sombres ; la grande prairie est blonde et rousse, en touffes vertes au pied ; le sol de jungle est noir et brun, feuilles éparses. Marais, taïga, volcan et glace sont réglés sans photo regardée.
+
+**Vus en jeu** : prairie, savane, désert, toundra, marais, forêt, haut de plage. **À voir et à régler (2a-bis)** : maquis, taïga, glace, forêt humide, clairière, volcan, littoral.
 
 ### Herbe (étape 1 bis)
 
@@ -117,8 +138,9 @@ Les piles calculées sont écrites dans le dossier `user://` de Godot : `landsca
 | 5 | `gravel` | galets | 13 | `snow` | neige |
 | 6 | `rock` | pierre | 14 | `ice` | pierre |
 | 7 | `moss` | mousse | 15 | `wrack` (laisse) | herbe |
+| 16 | `thatch` (chaume) | herbe | 17 | `lichen` | mousse |
 
-Les identifiants sont stables : on ajoute à la fin, on ne renumérote jamais. `gravel`, `cracked_earth`, `ash`, `snow` et `ice` ont leur place mais ne sont pas encore rendus (étape 2) ; la neige se lit par `trail.gd` (`_snow_at`).
+Les identifiants sont stables : on ajoute à la fin, on ne renumérote jamais. `cracked_earth` et `ice` ont leur place mais ne sont pas encore rendus ; `snow` est la neige tassée du pays de glace, celle de la météo se lit par `trail.gd` (`_snow_at`).
 
 `soil.gd` refait les poids du shader avec les mêmes constantes. **Contrôle** : `godot --path godot --resolution 200x120 --script res://world/soil_proof.gd` fait tourner le vrai texte du shader sur 4 096 points et compare ; rend `SOIL: PASS`. À relancer après tout changement de poids, dans le shader ou dans `soil.gd`.
 
