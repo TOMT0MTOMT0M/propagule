@@ -3,7 +3,7 @@
 Run: python tree_textures.py [bark] [leaf]   -> writes ../textures/*.webp
 Bark: 512x1024, tiling, one tile = 0.8 m around by 1.6 m high. _c: colour + height, _n: normal xy,
 roughness. Leaf sprigs: 1024x1024, stem at the bottom middle. _c: colour + cut-out, _d: normal xy,
-roughness, light through (same layout as landscape/textures/leaf_*). beech, oak, ilex, pine: four
+roughness, light through (same layout as landscape/textures/leaf_*). beech, oak, ilex, pine, juniper: four
 cells of 512, two sprigs for the near rank above, two whole boughs for the simple rank below, leaves
 at their real size in both.
 """
@@ -352,6 +352,8 @@ S = 2048  # drawn at twice the size, then reduced
 
 
 class Sprig:
+    needle_rough = 0.45
+
     def __init__(self, seed):
         self.rng = np.random.default_rng(seed)
         self.c = Image.new("RGBA", (S, S), (0, 0, 0, 0))
@@ -378,7 +380,7 @@ class Sprig:
         for side in (-1, 1):
             tone = np.array(rgb) * (1.0 + 0.1 * side)
             self.shape([at + s * side * wide * 0.3, mid + s * side * wide, tip, mid, at], tone,
-                       s[0] * side * 0.5, -s[1] * side * 0.5, 0.45, 0.35)
+                       s[0] * side * 0.5, -s[1] * side * 0.5, self.needle_rough, 0.35)
 
     def leaf(self, at, angle, length, wide, rgb, point=0.5, vein=True):
         d = np.array([np.sin(angle), -np.cos(angle)])
@@ -635,6 +637,44 @@ def leaf_pine():
     """Sprigs of 0.8 m, boughs of 1.8 m."""
     save_cells("pine", [needle_bough(331, 0.8, (9, 3), 70), needle_bough(332, 0.8, (9, 3), 70),
                         needle_bough(333, 1.8, (9, 4, 2), 40), needle_bough(334, 1.8, (9, 4, 2), 40)])
+
+
+def juniper_clump(seed, shoots, needle, wide, reach):
+    """A ragged tuft of common juniper: short shoots that point every way, stiff needles all around
+    them, grey green with a bluish band, a few dead brown ones low inside. No stem shows through."""
+    s = Sprig(seed)
+    s.needle_rough = 0.85  # dull, waxy: no white sheen on the sunny side
+    rng = s.rng
+    middle = np.array((1024.0, 1120.0))
+    wood = (84, 66, 50)
+    live = []
+    for k in range(shoots):
+        # Spread over an uneven disc (sunflower order, so that no hole is left), the heart first.
+        far = np.sqrt((k + 0.5) / shoots) * rng.uniform(0.8, 1.12)
+        turn = k * 2.399 + rng.uniform(-0.4, 0.4)
+        root = middle + np.array((np.cos(turn) * 800, np.sin(turn) * 880)) * far * 0.8
+        aim = np.arctan2(root[0] - middle[0], middle[1] - root[1]) * 0.6 + rng.uniform(-0.9, 0.9)
+        ln = reach * rng.uniform(0.7, 1.35)
+        tip = np.clip(root + np.array([np.sin(aim), -np.cos(aim)]) * ln, needle + 20, S - needle - 20)
+        live.append((curve(root, tip, rng.uniform(-0.12, 0.12), 8), far, root))
+    s.stem(curve((1024, 2040), middle + np.array((0, 250)), 0.02, 10), 26, wood)
+    for path, far, root in live:
+        s.stem(path, 8, wood)
+        dead = root[1] > middle[1] + 250 and rng.random() < 0.3
+        green = np.array((124, 96, 66) if dead else (76, 98, 76)) * rng.uniform(0.75, 1.2)
+        if not dead and far > 0.55 and rng.random() < 0.5:
+            green = np.array((100, 126, 100)) * rng.uniform(0.85, 1.15)  # the year's growth
+        brushed(s, path, needle, wide, green, needle * 0.085, (0.5, 1.45), fade=False)
+        if not dead:
+            # The pale stomatal band of the upper side, seen on some needles.
+            brushed(s, path, needle * 0.8, wide * 0.55, (114, 140, 132), needle * 0.45, (0.4, 1.3), fade=False)
+    return s
+
+
+def leaf_juniper():
+    """Two tufts for the near rank (about 30 cm), two for the simple one (about 50 cm)."""
+    save_cells("juniper", [juniper_clump(341, 130, 92, 7.5, 190), juniper_clump(342, 130, 92, 7.5, 190),
+                           juniper_clump(343, 165, 70, 8.0, 160), juniper_clump(344, 165, 70, 8.0, 160)])
 
 
 def leaf_birch():

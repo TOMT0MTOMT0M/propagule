@@ -14,8 +14,9 @@ use creature_mesh::fauna::{Presence, Silhouette};
 use creature_mesh::species::{
     draw, gap, menace, species, Climate, Habitat, Reference, Species, LEAST_GAP,
 };
-use creature_mesh::{build, families, veil, Quality};
+use creature_mesh::{build, dress, families, veil, Pattern, Quality};
 use std::error::Error;
+use std::f32::consts::PI;
 use std::fmt::Write;
 use std::path::Path;
 
@@ -179,6 +180,35 @@ fn write_obj(path: &Path, recipe: &Recipe) -> Result<(), Box<dyn Error>> {
             let [a, b, c] = t.map(|i| i + first);
             writeln!(obj, "f {a} {b} {c}")?;
         }
+    }
+    // Les yeux, en boules : sans eux, une planche ne dit pas où est la tête.
+    let bare = Pattern {
+        feed: 0.035,
+        kill: 0.062,
+        axis: 1.0,
+        steps: 0,
+        seed: 1,
+    };
+    let mut first = shift + sheet.positions.len() as u32;
+    writeln!(obj, "g eye")?;
+    for eye in dress(mesh, &bare).eyes {
+        for i in 0..=8 {
+            for j in 0..12 {
+                let (a, b) = (i as f32 * PI / 8.0, j as f32 * PI / 6.0);
+                let way = [a.sin() * b.cos(), a.cos(), a.sin() * b.sin()];
+                let c = eye.center.to_array();
+                let [x, y, z] = std::array::from_fn(|k| c[k] + way[k] * eye.radius);
+                writeln!(obj, "v {x} {y} {z}")?;
+            }
+        }
+        for i in 0..8 {
+            for j in 0..12 {
+                let at = |i: u32, j: u32| first + i * 12 + j % 12;
+                let (a, b, c, d) = (at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j + 1));
+                writeln!(obj, "f {a} {b} {c}\nf {b} {d} {c}")?;
+            }
+        }
+        first += 9 * 12;
     }
     std::fs::write(path, obj)?;
     Ok(())

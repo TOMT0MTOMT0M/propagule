@@ -16,9 +16,10 @@ var orbit := Orbit.new()
 var data := PlanetData.new()
 var camera := Camera3D.new()
 var clouds := 0.0
-## Altitude des nuages (m), et leur forme : bancs effilochés, ou grandes masses pour une vue de loin.
+## Altitude des nuages (m) ; leur carte, si l'écran a la sienne (`globe/weather.gd`), et sa dérive (m).
 var cloud_high := 820.0
-var cloud_masses := false
+var cloud_map: Texture2D
+var cloud_drift := 0.0
 ## Exposition, et éclat des étoiles.
 var film_gain := 1.75
 var star_gain := 1.0
@@ -28,6 +29,10 @@ var fov := Orbit.FOV
 var fineness := 1.0
 ## L'altitude suit le sol visé : INF aussitôt, sinon part rattrapée par seconde ; 0, elle part de la mer.
 var floor_pace := INF
+## Œil posé par l'appelant (film d'ouverture), dans le repère du point visé, à la place
+## de celui d'`orbit`.
+var free_eye := false
+var eye := Transform3D.IDENTITY
 ## Décalage de l'œil vers la droite (m) : la planète glisse à gauche.
 var aside := 0.0
 ## Vers le soleil, dans le repère de l'œil. Nul : le soleil suit `orbit.hour`.
@@ -56,10 +61,12 @@ func open(world_seed: int, crowns := 1.0, view_mode := 0) -> bool:
 	return good
 
 
-func _exit_tree() -> void:
-	_ground.shader = null
-	_sky.shader = null
-	data.close()
+## Rendue à la fin du nœud, pas à sa sortie de l'arbre : le globe passe sa planète au film.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		_ground.shader = null
+		_sky.shader = null
+		data.close()
 
 
 ## Avance la lecture de la planète. `true` : elle peut se montrer.
@@ -99,7 +106,9 @@ func _build() -> void:
 
 ## Angle d'un pixel de l'image calculée.
 func _pixel() -> float:
-	var lines := get_window().size.y * get_window().scaling_3d_scale
+	var shown := get_viewport()
+	var size: Vector2i = shown.get("size")
+	var lines := size.y * shown.scaling_3d_scale
 	return 2.0 * tan(deg_to_rad(fov * 0.5)) / lines / fineness
 
 
@@ -123,7 +132,7 @@ func show_planet(delta: float) -> void:
 		orbit.floor_level = level
 	elif floor_pace > 0.0:
 		orbit.floor_level = lerpf(orbit.floor_level, level, 1.0 - exp(-floor_pace * delta))
-	var view := orbit.view()
+	var view := eye if free_eye else orbit.view()
 	var below := orbit.under(view.origin)
 	var least := _shown_level(below.x, clampf(below.y, 0.0, Orbit.DEPTH)) + 1.8
 	var short := least - orbit.altitude_of(view.origin)
@@ -158,7 +167,9 @@ func show_planet(delta: float) -> void:
 		"film_gain": film_gain,
 		"star_gain": star_gain,
 		"cloud_high": cloud_high,
-		"cloud_masses": cloud_masses,
+		"cloud_masses": cloud_map != null,
+		"cloud_map": cloud_map,
+		"cloud_drift": cloud_drift,
 		"crown_cell": Vector2i(posmod(floori(orbit.x / 6.0), 10752), floori(orbit.y / 6.0)),
 		"crown_part": Vector2(fposmod(orbit.x / 6.0, 1.0), fposmod(orbit.y / 6.0, 1.0)),
 	}

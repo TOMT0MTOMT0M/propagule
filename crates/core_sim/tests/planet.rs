@@ -1,9 +1,10 @@
-//! Carte du monde : règles 1 à 9 et 14 de la spec 017.
+//! Carte du monde : règles 1 à 9, 14 et 15 de la spec 017.
 //!
 //! En debug, une seule carte est calculée. Les dix graines :
 //! `cargo test --release -p core_sim -- --ignored planet`.
 
-use core_sim::planet::grid::{CELLS, COLUMNS, ROWS};
+use core_sim::planet::grid::{disc, CELLS, COLUMNS, ROWS};
+use core_sim::planet::heard::{around, river_force, Heard, SEA_REACH_MM};
 use core_sim::planet::height::{Ground, Relief};
 use core_sim::planet::{
     cell_at, center_of, Biome, Post, Reach, WallKind, Water, WorldMap, DEPTH_MM, EASY_CLIMB,
@@ -15,11 +16,26 @@ use std::sync::OnceLock;
 const SEED: u64 = 1;
 /// Empreinte de la graine 1, la même en debug et en release. La changer demande de monter
 /// `PLANET_VERSION`.
-const FINGERPRINT: u64 = 0x9f00_ed0f_99f5_2dff;
+const FINGERPRINT: u64 = 0xe73c_80d4_49e2_5d44;
+/// De même pour ce que `heard::around` rend sur la carte de la graine 1.
+const HEARD: u64 = 0xb391_d2cb_9a3d_d576;
 
 fn map() -> &'static WorldMap {
     static MAP: OnceLock<WorldMap> = OnceLock::new();
     MAP.get_or_init(|| WorldMap::generate(SEED))
+}
+
+/// Les graines 1 à 10, une fois pour tous les tests. En release seulement.
+fn ten() -> &'static [WorldMap] {
+    static MAPS: OnceLock<Vec<WorldMap>> = OnceLock::new();
+    MAPS.get_or_init(|| {
+        std::thread::scope(|scope| {
+            let hands: Vec<_> = (1..=10)
+                .map(|seed| scope.spawn(move || WorldMap::generate(seed)))
+                .collect();
+            hands.into_iter().map(|hand| hand.join().unwrap()).collect()
+        })
+    })
 }
 
 fn is_land(map: &WorldMap, cell: usize) -> bool {
@@ -270,23 +286,23 @@ fn check_biomes(map: &WorldMap) -> Vec<String> {
 #[ignore = "ten maps: run in release"]
 fn planet_ten_seeds_keep_every_rule() {
     let mut faults = Vec::new();
-    for seed in 1..=10 {
-        let map = WorldMap::generate(seed);
-        let (gentle, steep) = slopes(&map);
+    for map in ten() {
+        let seed = map.seed();
+        let (gentle, steep) = slopes(map);
         let top = map.altitudes_mm().iter().max().unwrap() / 1000;
         println!("seed {seed}: {gentle} under 20°, {steep} over 35° (/ 10 000), top {top} m");
         let mut fault = |text: String| faults.push(format!("seed {seed}: {text}"));
         if gentle < 7_000 || steep > 500 {
             fault(format!("slopes {gentle} {steep}"));
         }
-        if let Err(text) = check_rivers(&map) {
+        if let Err(text) = check_rivers(map) {
             fault(text);
         }
-        match check_links(&map) {
+        match check_links(map) {
             Ok(detour) => println!("  neighbours linked under 20°, longest detour {detour} %"),
             Err(text) => fault(text),
         }
-        check_biomes(&map).into_iter().for_each(&mut fault);
+        check_biomes(map).into_iter().for_each(&mut fault);
     }
     assert!(faults.is_empty(), "{}", faults.join("\n"));
     assert_eq!(WorldMap::generate(SEED).fingerprint(), FINGERPRINT);
@@ -357,17 +373,16 @@ fn coast_compass(map: &WorldMap) -> [f64; 8] {
 #[test]
 #[ignore = "ten maps: run in release"]
 fn planet_ten_seeds_are_ten_planets() {
-    let maps: Vec<WorldMap> = std::thread::scope(|scope| {
-        let hands: Vec<_> = (1..=10)
-            .map(|seed| scope.spawn(move || WorldMap::generate(seed)))
-            .collect();
-        hands.into_iter().map(|hand| hand.join().unwrap()).collect()
-    });
+    let maps = ten();
     let mut faults = Vec::new();
     let mut coarse = Vec::new();
-    for map in &maps {
+    for map in maps {
         let seed = map.seed();
         let coast = coast_compass(map);
+        // Six refus au plus : au-delà, les exigences d'un lieu ne vont pas aux planètes tirées.
+        if map.draws() > 7 {
+            faults.push(format!("seed {seed}: {} draws", map.draws()));
+        }
         println!("seed {seed}: {} draws, coast {coast:.1?}", map.draws());
         // Une planète a ses grandes directions ; aucune ne l'emporte de loin sur les autres.
         if coast.iter().any(|&part| part > 20.0) {
@@ -901,15 +916,16 @@ impl Patch {
     }
 
     /// Profondeur de la plus grande mare sur le fil d'une gorge : l'eau part de l'aval et remonte
-    /// (inondation par priorité), et l'on lit le fond de chaque coupe en travers.
+    /// (inondation par priorité), et l'on lit le fond de chaque coupe en travers. Une gorge peut sortir
+    /// du carré relu et y rentrer : chaque tronçon se lit depuis son propre aval.
     fn ponding(&self, posts: &[Post]) -> i32 {
         let rank = |at: [i64; 2]| {
             let [i, j] = [0, 1].map(|k| (at[k] - self.corner[k]).div_euclid(Self::STEP));
             let inside = [i, j].iter().all(|v| (1..Self::WIDE - 1).contains(v));
             inside.then_some((j * Self::WIDE + i) as usize)
         };
-        let beds: Vec<usize> = (4..posts.len() - 4)
-            .filter_map(|k| {
+        let beds: Vec<Option<usize>> = (4..posts.len() - 4)
+            .map(|k| {
                 let (a, b) = (posts[k - 2].at, posts[k + 2].at);
                 let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
                 let long = (dx * dx + dy * dy).isqrt();
@@ -921,6 +937,13 @@ impl Patch {
                     .min_by_key(|&at| self.heights[at])
             })
             .collect();
+        let runs = beds.split(|bed| bed.is_none());
+        let runs =
+            runs.map(|run| self.ponding_run(&run.iter().flatten().copied().collect::<Vec<_>>()));
+        runs.max().unwrap_or(0)
+    }
+
+    fn ponding_run(&self, beds: &[usize]) -> i32 {
         let Some(&last) = beds.last() else {
             return 0;
         };
@@ -1112,4 +1135,669 @@ fn planet_walls_stop_a_walker_and_can_be_bypassed() {
         );
         assert_eq!(report.places, 10, "seed {seed}: a birthplace is shut in");
     }
+}
+
+// Les dix lieux (règle 15), relus sur la carte finie sans passer par la table qui les pose.
+
+/// Ce qu'on trouve autour d'un lieu. Distances en cases de 48 m.
+struct Site<'a> {
+    map: &'a WorldMap,
+    cell: usize,
+    biome: Biome,
+    /// °C et part d'eau (%), au degré d'arrondi de `climate_at` près.
+    warmth: f64,
+    water: i32,
+    metres: i32,
+    coast: i32,
+}
+
+impl Site<'_> {
+    fn read(map: &WorldMap, rank: usize) -> Site<'_> {
+        let at = map.birthplaces()[rank].1;
+        let (cell, climate) = (cell_at(at), map.climate_at(at));
+        let mut site = Site {
+            map,
+            cell,
+            biome: climate.biome,
+            warmth: f64::from(climate.temperature) * 0.8 - 20.0,
+            water: climate.water,
+            metres: map.altitudes_mm()[cell] / 1_000,
+            coast: 0,
+        };
+        site.coast = site.nearest(60, |n| !is_land(map, n));
+        site
+    }
+
+    /// Les cases à `far` au plus, avec leur distance.
+    fn near(&self, far: i32) -> impl Iterator<Item = (usize, i32)> {
+        let (column, row) = ((self.cell % COLUMNS) as i32, (self.cell / COLUMNS) as i32);
+        let square = (-far..=far).flat_map(move |dy| (-far..=far).map(move |dx| (dx, dy)));
+        square
+            .filter(move |&(dx, dy)| {
+                dx * dx + dy * dy <= far * far && (0..ROWS as i32).contains(&(row + dy))
+            })
+            .map(move |(dx, dy)| {
+                let x = (column + dx).rem_euclid(COLUMNS as i32) as usize;
+                let y = (row + dy) as usize;
+                (y * COLUMNS + x, (dx * dx + dy * dy).isqrt())
+            })
+    }
+
+    /// Distance à la première case qui convient ; `far + 1` s'il n'y en a pas.
+    fn nearest(&self, far: i32, fits: impl Fn(usize) -> bool) -> i32 {
+        let found = self.near(far).filter(|&(n, _)| fits(n)).map(|(_, d)| d);
+        found.min().unwrap_or(far + 1)
+    }
+
+    fn to_biome(&self, far: i32, biome: Biome) -> i32 {
+        self.nearest(far, |n| {
+            self.map.biomes()[n] == biome && is_land(self.map, n)
+        })
+    }
+
+    /// Distance à une embouchure d'un tel débit.
+    fn to_mouth(&self, far: i32, flow: i32) -> i32 {
+        self.nearest(far, |n| {
+            let map = self.map;
+            is_land(map, n) && map.discharge(n) >= flow && !is_land(map, map.downstream(n))
+        })
+    }
+
+    /// Fond de mer le plus bas à `far` au plus, en mètres sous le niveau 0.
+    fn depth(&self, far: i32) -> i32 {
+        let sea = self.near(far).filter(|&(n, _)| !is_land(self.map, n));
+        sea.map(|(n, _)| -self.map.altitudes_mm()[n] / 1_000)
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// Dénivelé et altitude moyenne des terres à `far` au plus, en mètres.
+    fn country(&self, far: i32) -> (i32, i32) {
+        let land = self.near(far).filter(|&(n, _)| is_land(self.map, n));
+        let high: Vec<i32> = land.map(|(n, _)| self.map.altitudes_mm()[n]).collect();
+        let mean = high.iter().map(|&h| i64::from(h)).sum::<i64>() / high.len() as i64;
+        let relief = high.iter().max().unwrap() - high.iter().min().unwrap();
+        (relief / 1_000, (mean / 1_000) as i32)
+    }
+
+    /// Part (%) de terre à `far` au plus.
+    fn land_share(&self, far: i32) -> usize {
+        let dry = self.near(far).filter(|&(n, _)| is_land(self.map, n));
+        dry.count() * 100 / self.near(far).count()
+    }
+
+    /// Part (%) des directions où, vu de la rive, une terre ferme l'horizon à moins de 3 km.
+    fn sheltered(&self) -> i32 {
+        let shore = self.near(12).filter(|&(n, _)| !is_land(self.map, n));
+        let Some((shore, _)) = shore.min_by_key(|&(n, d)| (d, n)) else {
+            return 0;
+        };
+        let (x, y) = ((shore % COLUMNS) as f64, (shore / COLUMNS) as f64);
+        let closed = (0..72).filter(|ray| {
+            let (south, east) = (f64::from(*ray) * std::f64::consts::TAU / 72.0).sin_cos();
+            (4..=66).any(|step| {
+                let row = (y + south * f64::from(step)).round();
+                let row = row.clamp(0.0, ROWS as f64 - 1.0) as usize;
+                let column = (x + east * f64::from(step)).round() as i64;
+                let column = column.rem_euclid(COLUMNS as i64) as usize;
+                is_land(self.map, row * COLUMNS + column)
+            })
+        });
+        closed.count() as i32 * 100 / 72
+    }
+}
+
+/// Relit un lieu sur les dix graines. `check` rend les règles et si elles tiennent.
+fn check_site<const N: usize>(rank: usize, check: impl Fn(&Site) -> [(&'static str, bool); N]) {
+    let mut faults = Vec::new();
+    for map in ten() {
+        let site = Site::read(map, rank);
+        let (seed, key) = (map.seed(), map.birthplaces()[rank].0);
+        let text = format!(
+            "seed {seed} {key}: {:?}, {:.1} °C, water {} %, {} m high, coast at {} m",
+            site.biome,
+            site.warmth,
+            site.water,
+            site.metres,
+            site.coast * 48
+        );
+        println!("{text}");
+        let broken = check(&site).into_iter().filter(|(_, holds)| !holds);
+        faults.extend(broken.map(|(rule, _)| format!("{text}: not {rule}")));
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// Entre deux températures, à l'arrondi près (0,4 °C).
+fn between(site: &Site, low: f64, high: f64) -> bool {
+    (low - 0.41..=high + 0.41).contains(&site.warmth)
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_low_streets_is_a_mild_harbour() {
+    check_site(0, |site| {
+        [
+            ("15 to 21 °C", between(site, 15.0, 21.0)),
+            ("humid", site.water >= 52),
+            (
+                "forest or shore",
+                [Biome::TemperateForest, Biome::Coast].contains(&site.biome),
+            ),
+            ("low", site.metres <= 14 && site.country(8).1 <= 25),
+            ("on the coast", (2..=8).contains(&site.coast)),
+            ("sheltered", site.sheltered() >= 55),
+            ("in a bay, not on a cape", site.land_share(16) >= 68),
+            ("by a large mouth", site.to_mouth(15, 1_500) <= 15),
+        ]
+    });
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_meltwater_pool_is_where_ice_melts() {
+    check_site(1, |site| {
+        [
+            ("thawing", between(site, -12.5, 0.0)),
+            (
+                "tundra or ice",
+                [Biome::Tundra, Biome::Ice].contains(&site.biome),
+            ),
+            ("300 m from land ice", site.to_biome(6, Biome::Ice) <= 6),
+            ("ashore", site.coast >= 5),
+        ]
+    });
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_red_pit_is_in_dry_hills() {
+    check_site(2, |site| {
+        [
+            ("14 to 20 °C", between(site, 14.0, 20.0)),
+            ("dry", site.water <= 51),
+            (
+                "maquis or steppe",
+                [Biome::Maquis, Biome::Grassland].contains(&site.biome),
+            ),
+            ("1 km from the sea", site.coast > 20),
+            ("hard rock", site.map.fields().hardness[site.cell] >= 600),
+            ("hills", (70..=250).contains(&site.country(10).0)),
+        ]
+    });
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_chimneys_stand_by_a_deep_cold_sea() {
+    check_site(3, |site| {
+        [
+            ("cold", between(site, -6.0, 8.0)),
+            ("volcanic", site.biome == Biome::Volcanic),
+            ("on the coast", (2..=8).contains(&site.coast)),
+            ("by deep water", site.depth(25) >= 40),
+        ]
+    });
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_brine_is_a_frozen_hollow() {
+    check_site(4, |site| {
+        [
+            ("below -10 °C", site.warmth <= -10.0),
+            ("dry", site.water <= 46),
+            ("ice", site.biome == Biome::Ice),
+            ("near the coast", (3..=15).contains(&site.coast)),
+            ("in a hollow", site.country(14).1 >= site.metres + 4),
+        ]
+    });
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_sunken_marsh_is_in_a_warm_delta() {
+    check_site(5, |site| {
+        [
+            ("22 to 28 °C", between(site, 22.0, 28.2)),
+            ("humid", site.water >= 55),
+            ("marsh", site.biome == Biome::Marsh),
+            ("low", site.metres <= 14),
+            ("in a delta", site.to_mouth(10, 4_000) <= 10),
+        ]
+    });
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_white_lagoon_is_a_desert_shoal() {
+    check_site(6, |site| {
+        [
+            ("above 22 °C", between(site, 22.0, 32.0)),
+            ("arid", site.water <= 20),
+            (
+                "desert or shore",
+                [Biome::Desert, Biome::Coast].contains(&site.biome),
+            ),
+            ("on the coast", (2..=7).contains(&site.coast)),
+            ("by shallow water", site.depth(9) <= 9),
+        ]
+    });
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_iridescent_slick_is_on_a_closed_sea() {
+    check_site(7, |site| {
+        [
+            ("12 to 18 °C", between(site, 12.0, 18.0)),
+            ("arid", site.water <= 30),
+            (
+                "desert, steppe or shore",
+                [Biome::Desert, Biome::Grassland, Biome::Coast].contains(&site.biome),
+            ),
+            ("low", site.metres <= 20),
+            ("on the coast", (2..=7).contains(&site.coast)),
+            ("closed", site.sheltered() >= 68),
+        ]
+    });
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_two_water_lake_holds_its_lake() {
+    check_site(8, |site| {
+        let map = site.map;
+        let lake: Vec<usize> = (site.near(24).map(|(n, _)| n))
+            .filter(|&n| map.waters()[n] == Water::Lake)
+            .collect();
+        let deep = |&n: &usize| map.lake_level_mm(n).unwrap_or(0) - map.altitudes_mm()[n];
+        let wet = |n| map.waters()[n] == Water::Lake;
+        [
+            ("20 to 27 °C", between(site, 19.8, 27.5)),
+            ("humid", site.water >= 48),
+            (
+                "warm forest or savanna",
+                [Biome::Rainforest, Biome::TemperateForest, Biome::Savanna].contains(&site.biome),
+            ),
+            ("inland", site.coast >= 11),
+            ("beside the lake", site.nearest(13, wet) <= 13),
+            ("a large lake", lake.len() >= 80),
+            (
+                "a deep lake",
+                lake.iter().map(deep).max().unwrap_or(0) >= 8_000,
+            ),
+            ("near a volcano", site.to_biome(26, Biome::Volcanic) <= 26),
+        ]
+    });
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_silent_ring_is_far_from_everything() {
+    check_site(9, |site| {
+        let others = site.map.birthplaces().map(|place| cell_at(place.1));
+        let near = site.nearest(104, |n| n != site.cell && others.contains(&n));
+        [
+            ("5 to 9 °C", between(site, 5.2, 9.0)),
+            (
+                "forest or steppe",
+                [Biome::TemperateForest, Biome::Grassland].contains(&site.biome),
+            ),
+            ("2 km inland", site.coast >= 39),
+            ("5 km from the others", near > 104),
+            ("off any volcano", site.to_biome(30, Biome::Volcanic) > 30),
+        ]
+    });
+}
+
+/// Jamais deux à moins de 3 km, trois au plus dans un rayon de 6 km, deux continents au moins.
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_birthplaces_are_spread() {
+    let mut faults = Vec::new();
+    for map in ten() {
+        let cells = map.birthplaces().map(|place| cell_at(place.1));
+        let gap = |a: usize, b: usize| -> f64 {
+            let dx = (a % COLUMNS).abs_diff(b % COLUMNS);
+            let dx = dx.min(COLUMNS - dx) as f64;
+            dx.hypot((a / COLUMNS).abs_diff(b / COLUMNS) as f64) * 0.048
+        };
+        let mut nearest = f64::MAX;
+        for (rank, &cell) in cells.iter().enumerate() {
+            let others = cells.iter().filter(|&&other| other != cell);
+            let far: Vec<f64> = others.map(|&other| gap(cell, other)).collect();
+            nearest = far.iter().copied().fold(nearest, f64::min);
+            if far.iter().filter(|&&km| km <= 6.0).count() > 2 {
+                faults.push(format!("seed {}: a cluster around {rank}", map.seed()));
+            }
+        }
+        // Le continent d'un lieu : tout ce qu'on atteint sans toucher la mer.
+        let mut seen = vec![false; CELLS];
+        let mut lands = 0;
+        for &cell in &cells {
+            lands += usize::from(!seen[cell]);
+            let mut open = vec![cell];
+            while let Some(at) = open.pop() {
+                if std::mem::replace(&mut seen[at], true) {
+                    continue;
+                }
+                let sides = [at - 1, at + 1, at - COLUMNS, at + COLUMNS];
+                open.extend(sides.into_iter().filter(|&n| is_land(map, n) && !seen[n]));
+            }
+        }
+        let seed = map.seed();
+        println!("seed {seed}: closest pair {nearest:.1} km, {lands} lands");
+        if nearest < 3.0 || lands < 2 {
+            faults.push(format!("seed {seed}: {nearest:.1} km, {lands} lands"));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// Morceaux d'un groupe de provinces où l'on marche sous 30° : à chaque case, le numéro de son
+/// morceau. Une nage de 200 m au plus relie deux rives si `swim` ; sinon, à pied sec.
+fn walkable_pieces(map: &WorldMap, swim: bool, home: impl Fn(usize) -> bool) -> Vec<usize> {
+    let height = |cell: usize| i64::from(map.altitudes_mm()[cell].max(0));
+    let firm = |cell: usize| {
+        let (row, x) = (cell - cell % COLUMNS, cell % COLUMNS);
+        let east = height(row + (x + 1) % COLUMNS) - height(row + (x + COLUMNS - 1) % COLUMNS);
+        let south = height(cell + COLUMNS) - height(cell - COLUMNS);
+        (east * east + south * south).isqrt() * 1_000 / 96_000 <= i64::from(HARD_CLIMB)
+    };
+    // 0 : fermé ; 1 : eau où nager ; 2 : sol.
+    let kind = |cell: usize| {
+        if !(COLUMNS..CELLS - COLUMNS).contains(&cell) || !home(cell) {
+            0
+        } else if map.is_ground(cell) {
+            2 * u8::from(firm(cell) && (swim || is_land(map, cell)))
+        } else {
+            u8::from(swim)
+        }
+    };
+    let kind: Vec<u8> = (0..CELLS).map(kind).collect();
+    let mut piece = vec![0; CELLS];
+    let mut count = 0;
+    for start in (0..CELLS).filter(|&cell| kind[cell] == 2) {
+        if piece[start] != 0 {
+            continue;
+        }
+        count += 1;
+        piece[start] = count;
+        // La plus courte nage en cours pour chaque case d'eau, en mètres.
+        let mut swum = std::collections::BTreeMap::new();
+        let mut open = vec![(start, 0)];
+        while let Some((at, metres)) = open.pop() {
+            for (dx, dy) in (0..9)
+                .map(|k| (k % 3, k / 3))
+                .filter(|&side| side != (1, 1))
+            {
+                let x = (at % COLUMNS + COLUMNS + dx - 1) % COLUMNS;
+                let n = (at / COLUMNS + dy - 1) * COLUMNS + x;
+                let run = if dx != 1 && dy != 1 { 68 } else { 48 };
+                let on_foot = kind[at] == 2 && kind[n] == 2;
+                let rise = i64::from((map.altitudes_mm()[n] - map.altitudes_mm()[at]).abs());
+                let far = if on_foot { 0 } else { metres + run };
+                if kind[n] == 0 || far > 200 || (on_foot && rise > run * i64::from(HARD_CLIMB)) {
+                    continue;
+                }
+                if kind[n] == 2 && piece[n] == 0 {
+                    piece[n] = count;
+                    open.push((n, 0));
+                } else if kind[n] == 1 && swum.get(&n).is_none_or(|&least| far < least) {
+                    swum.insert(n, far);
+                    open.push((n, far));
+                }
+            }
+        }
+    }
+    piece
+}
+
+/// `Province::by_land` : relu par une autre marche, sur dix graines.
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_by_land_agrees_with_the_map() {
+    let province = |cell: usize| cell / COLUMNS / 168 * 8 + cell % COLUMNS / 168;
+    let mut faults = Vec::new();
+    for map in ten() {
+        // Une case du plus grand morceau de chaque province.
+        let largest: Vec<Option<usize>> = (0..32)
+            .map(|index| {
+                let piece = walkable_pieces(map, false, |cell| province(cell) == index);
+                let mut sizes = std::collections::BTreeMap::new();
+                for cell in (0..CELLS).filter(|&cell| piece[cell] != 0) {
+                    sizes.entry(piece[cell]).or_insert((0, cell)).0 += 1;
+                }
+                sizes.into_values().max().map(|(_, cell)| cell)
+            })
+            .collect();
+        let mut counts = [0; 2];
+        for index in 0..32 {
+            let east = index / 8 * 8 + (index + 1) % 8;
+            for (side, other) in [east, index + 8].into_iter().enumerate() {
+                let found = map.provinces()[index].by_land[side];
+                counts[usize::from(found)] += 1;
+                let ends = largest.get(other).map(|&to| (largest[index], to));
+                let linked = match ends {
+                    Some((Some(a), Some(b))) => {
+                        let home = |cell| [index, other].contains(&province(cell));
+                        let piece = walkable_pieces(map, true, home);
+                        piece[a] == piece[b]
+                    }
+                    _ => false,
+                };
+                if linked != found {
+                    faults.push(format!("seed {}: {index} to {other}", map.seed()));
+                }
+            }
+        }
+        println!(
+            "seed {}: {} by land, {} not",
+            map.seed(),
+            counts[1],
+            counts[0]
+        );
+        if counts.contains(&0) {
+            faults.push(format!("seed {}: all the same {counts:?}", map.seed()));
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+/// Points à écouter : partout sur la carte, à toute place dans une case.
+fn ears(step: usize) -> impl Iterator<Item = Vec2> {
+    (0..CELLS).step_by(step).map(|cell| {
+        let (at, k) = (center_of(cell), (cell % 9_973) as i32);
+        Vec2 {
+            x: at.x + k * 7_919 % 48_000 - 24_000,
+            y: at.y + k * 6_101 % 48_000 - 24_000,
+        }
+    })
+}
+
+/// Même graine, mêmes nombres, en debug comme en release. Et un tour du monde ne change rien.
+#[test]
+fn heard_is_frozen_and_wraps() {
+    let map = map();
+    let mut hash = 0xCBF2_9CE4_8422_2325u64;
+    let mut found = [0; 2];
+    for at in ears(991) {
+        let heard = around(map, at);
+        let turned = Vec2 {
+            x: at.x + WIDTH_MM,
+            y: at.y,
+        };
+        assert_eq!(heard, around(map, turned));
+        assert_eq!(heard.biomes.iter().sum::<u16>(), 1_000, "{at:?}");
+        assert!((0..=1_000).contains(&heard.ridge));
+        assert!(heard.sea_mm.is_none_or(|mm| mm <= SEA_REACH_MM));
+        for (rank, (mm, way)) in [
+            (heard.sea_mm, heard.sea_way),
+            (heard.river_mm, heard.river_way),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let long = (way[0] * way[0] + way[1] * way[1]).isqrt();
+            let unit = mm.is_none_or(|mm| mm == 0) || (997..=1_000).contains(&long);
+            assert!(unit && (mm.is_some() || long == 0), "{at:?}: {way:?}");
+            found[rank] += u32::from(mm.is_some());
+        }
+        let values = heard.biomes.map(i32::from).into_iter().chain([
+            heard.sea_mm.unwrap_or(-1),
+            heard.sea_way[0],
+            heard.sea_way[1],
+            heard.river_mm.unwrap_or(-1),
+            heard.river_way[0],
+            heard.river_way[1],
+            heard.river_flow,
+            heard.altitude_mm,
+            heard.ridge,
+        ]);
+        for value in values {
+            hash = (hash ^ u64::from(value as u32)).wrapping_mul(0x0000_0100_0000_01B3);
+        }
+    }
+    assert!(found[0] > 100 && found[1] > 50, "{found:?}");
+    assert_eq!(hash, HEARD, "{hash:#018x}");
+}
+
+/// Le long d'un bout droit de rivière loin de toute autre : la distance est celle du pas de côté,
+/// et le sens, son contraire.
+#[test]
+fn heard_river_is_where_the_map_draws_it() {
+    let map = map();
+    let is_river = |cell: usize| map.waters()[cell] == Water::River;
+    let mut tried = 0;
+    for cell in (COLUMNS..CELLS - COLUMNS).filter(|&cell| is_river(cell)) {
+        // Vers l'est ou vers le sud, prolongé tout droit d'une case de part et d'autre.
+        let next = map.downstream(cell);
+        let step = next.wrapping_sub(cell);
+        if step != 1 && step != COLUMNS || !is_river(cell - step) || !is_river(next) {
+            continue;
+        }
+        if map.downstream(cell - step) != cell || map.downstream(next) != next + step {
+            continue;
+        }
+        // Rien d'autre à portée que ce qui coule sur la même ligne.
+        let same = |near: usize| match step {
+            1 => near / COLUMNS == cell / COLUMNS,
+            _ => near % COLUMNS == cell % COLUMNS,
+        };
+        if disc(cell, 8).any(|(near, _)| is_river(near) && !same(near)) {
+            continue;
+        }
+        let (at, flow) = (center_of(cell), map.discharge(cell));
+        let (half, aside) = (24_000, 37_000);
+        let (ear, way) = if step == 1 {
+            ((at.x + half, at.y + aside), [0, -1_000])
+        } else {
+            ((at.x + aside, at.y + half), [-1_000, 0])
+        };
+        let heard = around(map, Vec2 { x: ear.0, y: ear.1 });
+        let mm = heard.river_mm.expect("a river at 37 m");
+        // Le débit monte vers l'aval : un bout voisin, plus gros, peut être un peu plus fort.
+        if heard.river_flow == flow {
+            assert!((mm - aside).abs() <= 1, "{cell}: {mm}");
+            assert_eq!(heard.river_way, way);
+            tried += 1;
+        }
+    }
+    assert!(tried >= 5, "{tried}");
+}
+
+/// La distance à la mer est celle du sol fini, là où passe son altitude 0.
+#[test]
+fn heard_sea_is_where_the_ground_meets_it() {
+    let map = map();
+    let ground = Ground::new(SEED, Bare(map));
+    let wet = |x: i64, y: i64| ground.height_mm(x, y) <= 0;
+    let coast = |&cell: &usize| {
+        let open = |near: usize| map.waters()[near] == Water::Sea && map.altitudes_mm()[near] <= 0;
+        map.waters()[cell] == Water::Land && disc(cell, 1).any(|(near, _)| open(near))
+    };
+    let shores: Vec<usize> = (COLUMNS..CELLS - COLUMNS).filter(coast).collect();
+    let mut gaps = Vec::new();
+    for &cell in shores.iter().step_by(shores.len() / 60) {
+        let at = center_of(cell);
+        let (x, y) = (i64::from(at.x), i64::from(at.y));
+        let here = wet(x, y);
+        let heard = around(map, at);
+        // Le premier point de l'autre bord, par cercles de 2 m.
+        let across = (1..100).map(|k| k * 2_000).find(|&far| {
+            (0..64).any(|k| {
+                let turn = f64::from(k) * std::f64::consts::TAU / 64.0;
+                let [dx, dy] = [turn.cos(), turn.sin()].map(|v| (v * far as f64) as i64);
+                wet(x + dx, y + dy) != here
+            })
+        });
+        let (Some(across), Some(mm)) = (across, heard.sea_mm) else {
+            panic!("{cell}: no shore within 200 m");
+        };
+        // Le même côté, sauf les pieds dans l'eau.
+        assert!((heard.altitude_mm <= 0) == here || mm < 3_000, "{cell}");
+        gaps.push((i64::from(mm) - across + 1_000).abs());
+    }
+    gaps.sort();
+    let (middle, tenth) = (gaps[gaps.len() / 2], gaps[gaps.len() * 9 / 10]);
+    assert!(middle < 6_000 && tenth < 16_000, "{middle} {tenth} mm");
+}
+
+/// Des trajets droits d'un mètre en un mètre, dont un par la couture : ni bord de case, ni bord de
+/// biome, ni rivière, ni rivage ne fait de marche.
+#[test]
+fn heard_has_no_step() {
+    let map = map();
+    let births = map.birthplaces();
+    let starts = births.iter().take(4).map(|(_, at)| *at);
+    let seam = (0..ROWS).find(|row| {
+        let cell = row * COLUMNS;
+        map.waters()[cell] == Water::Land && map.waters()[cell + COLUMNS - 1] == Water::Land
+    });
+    let seam = seam.map(|row| Vec2 {
+        x: WIDTH_MM - 700_000,
+        y: center_of(row * COLUMNS).y,
+    });
+    let (mut kinds, mut shores, mut banks) = ([false; 12], 0, 0);
+    for start in starts.chain(seam) {
+        let mut last = around(map, start);
+        for metre in 1..1_500 {
+            let at = Vec2 {
+                x: start.x + metre * 1_000,
+                y: start.y + metre * 300,
+            };
+            let heard = around(map, at);
+            let gap = |a: i32, b: i32| (a - b).abs();
+            for (biome, (now, before)) in heard.biomes.into_iter().zip(last.biomes).enumerate() {
+                kinds[biome] |= now > 0;
+                assert!(gap(now.into(), before.into()) <= 8, "{at:?} biome {biome}");
+            }
+            assert!(gap(heard.ridge, last.ridge) <= 40, "{at:?} ridge");
+            assert!(gap(heard.altitude_mm, last.altitude_mm) < 3_000, "{at:?}");
+            match (last.sea_mm, heard.sea_mm) {
+                (Some(before), Some(now)) => {
+                    assert!(gap(now, before) <= 2_500, "{at:?} sea {before} {now}");
+                    shores += 1;
+                }
+                // Au bout de la portée seulement.
+                (before, now) => {
+                    let edge = before.or(now).unwrap_or(SEA_REACH_MM);
+                    assert!(edge > SEA_REACH_MM - 2_000, "{at:?} sea {edge}");
+                }
+            }
+            let force = |h: &Heard| h.river_mm.map_or(0, |mm| river_force(h.river_flow, mm));
+            let (before, now) = (force(&last), force(&heard));
+            // Un mètre change au plus la force d'un neuvième : (d + 12 m) et la portée qui s'achève.
+            let most = before.max(now) / 9 + river_force(22_000, 295_000);
+            assert!((now - before).abs() <= most, "{at:?} river {before} {now}");
+            banks += u32::from(now > 0);
+            last = heard;
+        }
+    }
+    let kinds = kinds.iter().filter(|&&met| met).count();
+    assert!(
+        kinds >= 4 && shores > 500 && banks > 500,
+        "{kinds} {shores} {banks}"
+    );
 }

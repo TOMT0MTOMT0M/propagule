@@ -5,15 +5,16 @@
 //! relief naît de l'équilibre entre une poussée vers cette hauteur, l'érosion par les cours
 //! d'eau (loi de puissance, schéma implicite de Braun et Willett, 2013) et un angle de talus.
 
+use super::births::{Births, LAKE_RANK};
 use super::flow::flood;
 use super::grid::{
     around, blur, curve, disc, distance_to, layered, lower_envelope, noise, round_envelope,
     step_mm, CELLS, CELL_MM, COLUMNS, INNER, ROWS,
 };
 use super::passages::{join_lands, sink_specks, Links};
-use super::shore::{distance_mm, lay_shore, lowest_mm, outline};
-use super::tectonics::crust;
-use super::water::{named_center, NAMED_LAKE};
+use super::shore::{distance_mm, groups, lay_shore, lowest_mm, outline};
+use super::tectonics::{crust, Margin};
+use super::water::around_line;
 use crate::Rng;
 
 /// Hauteur visée (m) selon l'altitude naturelle lissée (m) : plaines presque plates, massifs qui
@@ -58,16 +59,24 @@ pub struct Continents {
     pub real: Vec<i32>,
     /// Terres de plus de 10 km², toutes reliées.
     pub main: Vec<bool>,
-    /// Cases de mer de chaque liaison entre deux terres.
+    /// Rang de la terre de chaque case, `u16::MAX` en mer.
+    pub piece: Vec<u16>,
+    /// Cases à passer d'île en île sur chaque liaison entre deux terres.
     pub seas: Vec<usize>,
     /// Volcans : centre et rayon en cases.
     pub volcanoes: Vec<(usize, i32)>,
     /// Fossés à terre, une ligne de cases chacun.
     pub rifts: Vec<Vec<usize>>,
+    /// Frontières des plaques, et intérieurs calmes : là où un volcan ou un fossé peut naître.
+    pub margin: Vec<Margin>,
+    pub calm: Vec<bool>,
+    /// Fond de la mer (mm, négatif) : il ne doit rien au relief, on le connaît d'avance.
+    pub bed: Vec<i32>,
 }
 
-/// `draws` : un tirage pour la croûte, un pour la côte, un pour les liaisons.
-pub fn continents(draws: &mut [Rng; 3]) -> Continents {
+/// `draws` : un tirage pour la croûte, un pour la côte, un pour les liaisons. `beach` : celui que
+/// recevra [`finish`].
+pub fn continents(draws: &mut [Rng; 3], beach: &mut Rng) -> Continents {
     let [rock, coast, links] = draws;
     let crust = crust(rock);
     let mut land: Vec<bool> = crust.real.iter().map(|&metres| metres > 0).collect();
@@ -76,15 +85,38 @@ pub fn continents(draws: &mut [Rng; 3]) -> Continents {
     let Links { main, seas } = join_lands(&mut field, &crust.real, links);
     let land: Vec<bool> = field.iter().map(|&value| value > 0).collect();
     debug_assert!(super::flow::borders_are_sea(&land));
+    let reach = distance_mm(&field);
+    let mut bed = vec![0; CELLS];
+    lay_shore(&mut bed, &reach, &open_sea(&crust.real), beach);
     Continents {
-        reach: distance_mm(&field),
+        bed,
+        reach,
+        piece: pieces(&land),
         land,
         real: crust.real,
         main,
         seas,
         volcanoes: crust.volcanoes,
         rifts: crust.rifts,
+        margin: crust.margin,
+        calm: crust.calm,
     }
+}
+
+/// Rang de chaque terre, une fois les liaisons posées : deux terres jointes par un isthme n'en font
+/// qu'une. `u16::MAX` en mer.
+fn pieces(land: &[bool]) -> Vec<u16> {
+    let mut piece = vec![u16::MAX; CELLS];
+    for (rank, cells) in groups(|cell| land[cell]).iter().enumerate() {
+        cells.iter().for_each(|&cell| piece[cell] = rank as u16);
+    }
+    piece
+}
+
+/// Le relief avant les lieux : hauteur (mm) et pente des versants (mm par pas de 48 m).
+pub struct Rough {
+    pub height: Vec<i32>,
+    talus: Vec<i32>,
 }
 
 /// Le relief en construction, en millimètres.
@@ -94,15 +126,9 @@ pub struct Relief {
     pub scree: Vec<i32>,
 }
 
-/// Relief érodé. `runoff` : part de pluie qui ruisselle sur chaque case, de 1 à 100. `hard` :
+/// Massifs et vallées érodés, avant que les lieux soient choisis. `runoff` : part de pluie qui ruisselle sur chaque case, de 1 à 100. `hard` :
 /// dureté de la roche, de 0 à 1 024.
-pub fn sculpt(
-    world: &Continents,
-    births: &[usize; 10],
-    runoff: &[i32],
-    hard: &[i32],
-    rng: &mut Rng,
-) -> Relief {
+pub fn sculpt(world: &Continents, runoff: &[i32], hard: &[i32], rng: &mut Rng) -> Rough {
     let land = &world.land;
     let Uplift {
         target,
@@ -131,10 +157,20 @@ pub fn sculpt(
         *height = if dry { (*height).max(1_000) } else { 0 };
     }
     round_envelope(&mut height, land, &talus);
-    level_places(&mut height, world, births);
-    let scree = settle(&mut height, land, &talus);
+    Rough { height, talus }
+}
+
+/// Finit le relief : dix lieux adoucis s'ils sont choisis, éboulis, crêtes, rivage.
+pub fn finish(world: &Continents, births: Option<&Births>, rough: &Rough, rng: &mut Rng) -> Relief {
+    let land = &world.land;
+    let mut height = rough.height.clone();
+    let talus = &rough.talus;
+    if let Some(births) = births {
+        level_places(&mut height, world, births);
+    }
+    let scree = settle(&mut height, land, talus);
     round_off(&mut height, land);
-    lay_shore(&mut height, &world.reach, &open_sea(world), rng);
+    lay_shore(&mut height, &world.reach, &open_sea(&world.real), rng);
     breach(&mut height, land);
     for (height, &reach) in height.iter_mut().zip(&world.reach) {
         if reach > 0 {
@@ -224,10 +260,13 @@ fn first_ground(world: &Continents, rng: &mut Rng) -> Vec<i32> {
         .collect()
 }
 
+/// Hauteur du pays autour du lac nommé, au moins.
+const LAKE_SHOULDER: i32 = 17_000;
+
 /// Adoucit le sol autour des dix lieux. Ceux du rivage restent au ras de la mer : delta, lagon,
 /// rive.
-fn level_places(height: &mut [i32], world: &Continents, births: &[usize; 10]) {
-    for &center in births {
+fn level_places(height: &mut [i32], world: &Continents, births: &Births) {
+    for &center in &births.cells {
         let shore = world.reach[center] < 8 * CELL_MM;
         let middle = if shore {
             3_000
@@ -239,9 +278,11 @@ fn level_places(height: &mut [i32], world: &Continents, births: &[usize; 10]) {
                 height[cell] += (middle - height[cell]) * (30 - far) / 32;
             }
         }
-        if center == births[NAMED_LAKE.0] {
-            // Le lac du lieu demande un sol égal tout autour : pas de falaise sur sa rive haute.
-            for (cell, far) in disc(named_center(births), 10) {
+        if center == births.cells[LAKE_RANK] {
+            // Le lac du lieu demande un sol égal tout autour : pas de falaise sur sa rive haute. Et
+            // les épaules d'un fossé sont hautes : le lac y est profond sans passer sous la mer.
+            let middle = middle.max(LAKE_SHOULDER);
+            for (cell, far) in around_line(&births.lake, 10) {
                 if world.land[cell] {
                     height[cell] += (middle - height[cell]) / 100 * (100 - far);
                 }
@@ -447,9 +488,8 @@ pub fn breach(height: &mut [i32], land: &[bool]) {
 }
 
 /// Profondeur du large, en millimètres : la profondeur naturelle condensée.
-fn open_sea(world: &Continents) -> Vec<i32> {
-    let mut deep: Vec<i32> = world
-        .real
+fn open_sea(real: &[i32]) -> Vec<i32> {
+    let mut deep: Vec<i32> = real
         .iter()
         .map(|&m| curve(DEPTHS, (-m).max(0)) * 1000)
         .collect();

@@ -1,8 +1,9 @@
 //! Lacs, rivières et champs qui en dépendent, sur le relief érodé.
 
+use super::births::Births;
 use super::climate::Weather;
 use super::flow::{flood, Flow};
-use super::grid::{around, disc, distance_to, layered, CELLS, CELL_MM, COLUMNS, INNER, ROWS};
+use super::grid::{around, disc, distance_to, gap, layered, CELLS, CELL_MM, COLUMNS, INNER, ROWS};
 use super::relief::{Continents, Relief};
 use super::shore::lowest_mm;
 use crate::Rng;
@@ -11,8 +12,8 @@ use std::collections::BTreeMap;
 /// Essais de lacs, et écart entre deux centres en cases.
 const LAKE_TRIES: usize = 6_000;
 const LAKE_SPACING: i32 = 19;
-/// Lac qui donne son nom au Lac à Deux Eaux (rang 8 de `SITE_KEYS`) : décalage depuis le lieu.
-pub const NAMED_LAKE: (usize, i32, i32) = (8, -7, 2);
+/// Demi-largeur, en cases, du lac qui donne son nom au Lac à Deux Eaux.
+pub const NAMED_RADIUS: i32 = 4;
 /// Un creux plus petit ou moins profond que cela est comblé.
 const LAKE_CELLS: usize = 4;
 const LAKE_DEPTH_MM: i32 = 400;
@@ -37,16 +38,10 @@ pub fn runoff(weather: &Weather) -> Vec<i32> {
     weather.water.iter().map(|water| water / 100 + 1).collect()
 }
 
-pub fn named_center(births: &[usize; 10]) -> usize {
-    let (rank, dx, dy) = NAMED_LAKE;
-    let place = births[rank] as i32;
-    (place + dy * COLUMNS as i32 + dx) as usize
-}
-
 /// Place réservée au lac nommé : aucun chemin garanti n'y passe.
-pub fn named_lake(births: &[usize; 10]) -> Vec<usize> {
-    disc(named_center(births), 6)
-        .map(|(cell, _)| cell)
+pub fn named_lake(births: &Births) -> Vec<usize> {
+    around_line(&births.lake, NAMED_RADIUS + 2)
+        .into_keys()
         .collect()
 }
 
@@ -55,16 +50,15 @@ pub fn dig_lakes(
     relief: &mut Relief,
     world: &Continents,
     weather: &Weather,
-    births: &[usize; 10],
+    births: &Births,
     trails: &[i32],
     rng: &mut Rng,
 ) {
     let coast = distance_to(|cell| !world.land[cell]);
     let shape = layered(rng, &[(8, 60), (4, 40)]);
     let mut centers: Vec<usize> = Vec::new();
-    let named = named_center(births);
-    dig(relief, world, trails, &shape, &[named], 5);
-    centers.push(named);
+    dig(relief, world, trails, &shape, &births.lake, NAMED_RADIUS);
+    centers.extend(births.lake.iter().step_by(3));
     rift_lakes(relief, world, births, trails, &shape, &mut centers, rng);
     for _ in 0..LAKE_TRIES {
         let center = rng.below((CELLS - 2 * COLUMNS) as u32) as usize + COLUMNS;
@@ -83,7 +77,7 @@ pub fn dig_lakes(
             && weather.water[center] > 420
             && weather.temperature[center] > -70
             && high - low < 4_000 + radius * 3_500
-            && births.iter().all(|&place| far(place, radius + 6))
+            && births.cells.iter().all(|&place| far(place, radius + 6))
             && centers.iter().all(|&other| far(other, LAKE_SPACING));
         if fits {
             dig(relief, world, trails, &shape, &[center], radius);
@@ -96,21 +90,17 @@ pub fn dig_lakes(
 fn rift_lakes(
     relief: &mut Relief,
     world: &Continents,
-    births: &[usize; 10],
+    births: &Births,
     trails: &[i32],
     shape: &[i32],
     centers: &mut Vec<usize>,
     rng: &mut Rng,
 ) {
     let clear = |cell: usize, radius: i32| {
-        let birth = |&place: &usize| {
-            let dx = super::grid::column_gap(cell % COLUMNS, place % COLUMNS);
-            let dy = (cell / COLUMNS) as i32 - (place / COLUMNS) as i32;
-            dx * dx + dy * dy < (radius + 8) * (radius + 8)
-        };
+        let near = |&place: &usize| gap(cell, place) < radius + 8;
         world.reach[cell] > (radius + 4) * CELL_MM
             && trails[cell] > (radius + 3) * 100
-            && !births.iter().any(birth)
+            && !births.cells.iter().chain(&births.lake).any(near)
     };
     for rift in &world.rifts {
         let mut from = rift.len() / 6;
@@ -178,7 +168,7 @@ fn dig(
 }
 
 /// Cases à `radius` au plus d'une ligne, avec le carré de leur distance à elle.
-fn around_line(line: &[usize], radius: i32) -> BTreeMap<usize, i32> {
+pub fn around_line(line: &[usize], radius: i32) -> BTreeMap<usize, i32> {
     let mut near = BTreeMap::new();
     for (cell, far) in line.iter().flat_map(|&at| disc(at, radius)) {
         let least = near.entry(cell).or_insert(far);
@@ -233,13 +223,18 @@ pub fn settle_waters(
 
 /// Deltas : l'embouchure des plus grands cours d'eau, quand le pays y est bas. Centre et rayon en
 /// cases.
-pub fn deltas(world: &Continents, waters: &Waters, height: &[i32]) -> Vec<(usize, i32)> {
+pub fn deltas(
+    world: &Continents,
+    flow: &Flow,
+    discharge: &[i32],
+    height: &[i32],
+) -> Vec<(usize, i32)> {
     let mouth = |&cell: &usize| {
-        let out = world.land[cell] && !world.land[waters.flow.receiver[cell] as usize];
-        out && waters.discharge[cell] > DELTA_FLOW
+        let out = world.land[cell] && !world.land[flow.receiver[cell] as usize];
+        out && discharge[cell] > DELTA_FLOW
     };
     let mut mouths: Vec<usize> = INNER.filter(mouth).collect();
-    mouths.sort_by_key(|&cell| std::cmp::Reverse((waters.discharge[cell], cell)));
+    mouths.sort_by_key(|&cell| std::cmp::Reverse((discharge[cell], cell)));
     let mut found: Vec<(usize, i32)> = Vec::new();
     for cell in mouths {
         let (mut low, mut all) = (0, 0);
@@ -247,13 +242,9 @@ pub fn deltas(world: &Continents, waters: &Waters, height: &[i32]) -> Vec<(usize
             all += 1;
             low += i32::from(height[near] < 14_000);
         }
-        let apart = found.iter().all(|&(other, _)| {
-            let dx = super::grid::column_gap(cell % COLUMNS, other % COLUMNS);
-            let dy = (cell / COLUMNS) as i32 - (other / COLUMNS) as i32;
-            dx * dx + dy * dy > 40 * 40
-        });
+        let apart = found.iter().all(|&(other, _)| gap(cell, other) > 40);
         if apart && low * 4 > all * 3 && found.len() < 14 {
-            let radius = waters.discharge[cell].isqrt() / 22;
+            let radius = discharge[cell].isqrt() / 22;
             found.push((cell, radius.clamp(4, 9)));
         }
     }

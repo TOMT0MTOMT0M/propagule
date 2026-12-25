@@ -30,6 +30,17 @@ instance uniform vec4 open_tile = vec4(0.0, 0.0, 2.0, -1.0);
 // Couche moyenne et coin du morceau fin dans le morceau moyen (m).
 instance uniform vec4 open_ring = vec4(0.0);
 
+// Les côtes, par cases de 48 m (`soil_maps.gd`) : part de plage, de galets, de vase, voisinage de la
+// mer ; couleur du sable sec, feu.
+uniform sampler2D coast_map : hint_default_black, filter_linear, repeat_enable;
+uniform sampler2D sand_map : hint_default_black, filter_linear, repeat_enable;
+// L'origine de Godot dans la carte du monde (m), est-ouest enroulé.
+uniform vec2 open_home;
+const vec2 OPEN_WORLD_SIZE = vec2(64512.0, 32256.0);
+// Lues au sommet : ces cartes ne varient qu'à l'échelle de la case.
+varying vec4 open_coast;
+varying vec4 open_sand;
+
 float open_hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
 	q += dot(q, q.yzx + 33.33);
@@ -85,6 +96,72 @@ vec2 open_far_place(vec2 uv, ivec2 id, float spin, out mat2 turn) {
 	return turn * uv + rnd;
 }
 
+// B-spline cubique en quatre lectures filtrées : ni case ni losange. `soil_maps.gd` (`read`) refait
+// ce calcul.
+vec4 open_wide_read(sampler2D map, vec2 at) {
+	vec2 cells = vec2(textureSize(map, 0));
+	vec2 spot = (at + open_home) / OPEN_WORLD_SIZE * cells - 0.5;
+	vec2 base = floor(spot);
+	vec2 t = spot - base;
+	vec2 u = 1.0 - t;
+	vec2 w0 = u * u * u / 6.0;
+	vec2 w1 = (3.0 * t * t * t - 6.0 * t * t + 4.0) / 6.0;
+	vec2 w3 = t * t * t / 6.0;
+	vec2 low = w0 + w1;
+	vec2 high = 1.0 - low;
+	vec2 a = (base - 0.5 + w1 / low) / cells;
+	vec2 b = (base + 1.5 + w3 / high) / cells;
+	return (textureLod(map, a, 0.0) * low.x + textureLod(map, vec2(b.x, a.y), 0.0) * high.x) * low.y
+			+ (textureLod(map, vec2(a.x, b.y), 0.0) * low.x + textureLod(map, b, 0.0) * high.x) * high.y;
+}
+
+// Le bruit d'une limite entre deux sols, de -0,5 à 0,5 : 30 m, 4 m, 0,5 m.
+vec3 open_grain(vec2 at) {
+	return vec3(open_noise(at, vec2(0.0335), vec2(83.0), OPEN_STEP),
+			open_noise(at, vec2(0.25), vec2(29.0), OPEN_STEP),
+			open_noise(at, vec2(2.0), vec2(61.0), OPEN_STEP)) - 0.5;
+}
+
+// Une rive à `over` mètres au-dessus de la mer : part de la rive, galets, vase, laisse. Le haut de la
+// plage, la crête de galets et la laisse ondulent chacun à leur façon : aucune bande constante.
+// `open_beach` et `open_weights` ont leur double dans `soil.gd` ; `soil_proof.gd` les compare.
+vec4 open_beach(float over, vec4 coast, vec3 grain) {
+	float near = smoothstep(0.03, 0.12, coast.w);
+	if (near <= 0.0) {
+		return vec4(0.0);
+	}
+	float top = mix(0.55, 2.8, coast.x) * (1.0 + grain.x * 1.1 + grain.y * 0.35);
+	float up = over / top;
+	float part = near * (1.0 - smoothstep(0.74, 1.22, up + grain.y * 0.46 + grain.z * 0.24));
+	float mud = smoothstep(0.42, 0.58, coast.z + grain.x * 0.35 + grain.y * 0.30);
+	float ridge = smoothstep(0.30, 0.75, up) * 0.34 - 0.12;
+	float stones = smoothstep(0.40, 0.66, coast.y + ridge + grain.x * 0.75 + grain.y * 0.55 + grain.z * 0.20);
+	float off = (up - 0.46 - grain.x * 0.36 - grain.y * 0.10) / 0.045;
+	float wrack = exp(-off * off) * smoothstep(-0.12, 0.16, grain.y + grain.z * 0.4 + grain.x * 0.3);
+	return vec4(part, stones * (1.0 - 0.85 * mud), mud, wrack * part * coast.x);
+}
+
+// Humidité du sol sur une plage : le jusant laisse le sable sombre jusque sous la laisse, sec au-dessus.
+float open_damp(float damp, float over, vec4 soil, vec4 coast, vec3 grain) {
+	float line = (0.46 + grain.x * 0.36) * mix(0.55, 2.8, coast.x) * (1.0 + grain.x * 1.1 + grain.y * 0.35);
+	float left = 1.0 - smoothstep(0.25, 0.70, over / line + grain.y * 0.3 + grain.z * 0.12);
+	return mix(damp, 0.6 + 0.4 * left, soil.x);
+}
+
+// Les cinq rôles du sol (0 litière, 1 mousse, 2 roche, 3 galets, 4 limon ou sable) et l'herbe.
+void open_weights(inout float w[5], inout float grass, vec4 soil, vec4 coast, vec3 grain) {
+	float part = soil.x;
+	float keep = 1.0 - part;
+	w[0] = w[0] * keep + soil.w * 1.5;
+	w[1] *= keep * keep;
+	// Côte nue : la roche affleure entre les galets.
+	w[2] += 1.1 * part * (1.0 - coast.x) * (1.0 - soil.z) * smoothstep(-0.10, 0.25, grain.x + grain.y * 0.5);
+	// Des galets épars percent le sable, par plaques.
+	w[3] = mix(w[3], 0.30 + 0.34 * smoothstep(0.0, 0.35, grain.y) + 1.3 * soil.y, part);
+	w[4] = mix(w[4], 1.1 - 0.95 * soil.y, part);
+	grass *= keep;
+}
+
 // Partie entière de x : la couche, 64 de plus pour l'anneau moyen. Le reste : la place dans la carte.
 vec2 map_uv(vec2 w) {
 	vec2 q = (w - open_corner.xy) / OPEN_FINE;
@@ -133,6 +210,48 @@ float role_scale(int role) {
 	float scale = role == 0 ? litter_scale : (role == 4 ? silt_scale : (role == 2 ? 0.33 : 0.62));
 	return max(round(scale * 3.2), 1.0) / 3.2;
 }
+
+// La couche du rôle 4 en ce point. Sable et vase se le partagent : leur teinte passe de l'une à
+// l'autre sans saut (`open_dye`), leur grain se mêle en mouchetures sur toute la transition.
+int open_silt(vec4 soil, vec2 at) {
+	if (soil.x <= 0.0) {
+		return silt_layer;
+	}
+	float fleck = open_noise(at, vec2(12.0), vec2(17.0), OPEN_STEP) * 0.55
+			+ open_noise(at, vec2(40.0), vec2(47.0), OPEN_STEP) * 0.45;
+	return soil.z < 0.05 + 0.9 * fleck ? 11 : silt_layer;
+}
+
+int open_role(int role, int silt) {
+	return role == 4 ? silt : role_layer(role);
+}
+
+vec3 open_mean(int layer) {
+	return textureLod(layers, vec3(0.5, 0.5, float(layer)), 12.0).rgb;
+}
+
+// Teinte d'une matière de la rive : le grain de la couche, divisé par sa moyenne, autour de la couleur
+// que donne la carte. De loin, il ne reste que cette couleur : elle suit donc la matière de près.
+vec3 open_dye(int role, vec3 color, vec4 soil, int silt) {
+	if (soil.x <= 0.0) {
+		return color;
+	}
+	if (role == 0) {
+		// La laisse : algues et bois flotté, sombres.
+		return color * mix(vec3(1.0), vec3(0.50, 0.50, 0.40), smoothstep(0.0, 0.15, soil.w));
+	}
+	if (role == 3) {
+		vec3 stone = mix(vec3(0.172, 0.163, 0.148), open_sand.rgb * 0.8, 0.45) * mix(1.0, 0.5, open_sand.a);
+		vec3 mean = open_mean(3) * mix(site_stone, site_silt, 0.5);
+		return mix(color, color / mean * stone, soil.x);
+	}
+	vec3 mean = open_mean(silt) * site_silt * silt_tint;
+	vec3 want = mix(open_sand.rgb, vec3(0.098, 0.083, 0.060), soil.z);
+	return mix(color, color / mean * want, soil.x);
+}
+
+// Dans `fragment`, seul code qui suit : la couche d'un rôle dépend du point.
+#define role_layer(role) open_role(role, open_fourth)
 
 // Hauteur en un point de la grille, `q` en mètres dans le morceau fin.
 float open_point(vec2 q) {
@@ -185,6 +304,8 @@ void vertex() {
 	world.y = height - UV2.x;
 	world.y += snow_height(world.xz) * (1.0 - snow_patched(world.xz));
 	VERTEX.y = world.y;
+	open_coast = open_wide_read(coast_map, world.xz);
+	open_sand = open_wide_read(sand_map, world.xz);
 	vec2 g = open_lod_b(map_uv(world.xz), 0.0).xy;
 	NORMAL = normalize(vec3(-g.x, 1.0, -g.y));
 }

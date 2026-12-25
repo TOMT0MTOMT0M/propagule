@@ -138,7 +138,9 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [menu-et-ecrans.md](systemes/menu-et-ecrans.md) | Menu, crédits, première ouverture, choix de l'allure, parcours des écrans | à jour au 22/12/2026 |
 | [la-donne.md](systemes/la-donne.md) | Tirage par partie : règles, pont, rive | à jour au 22/12/2026 |
 | [carte-du-monde.md](systemes/carte-du-monde.md) | Terre condensée de 64 × 32 km : relief, rivières, climat, douze biomes, dix lieux reliés à pied | règles testées ; pas branché |
+| [ecoute-du-monde.md](systemes/ecoute-du-monde.md) | Ce qu'on entend en un point de la carte : biomes, mer, rivière, vent ; pont vers Godot | règles testées ; pas branché |
 | [especes-du-monde.md](systemes/especes-du-monde.md) | Qui vit dans quelle province, de quel niveau, avec quel caractère ; réactions et confiance | règles testées ; pas branché |
+| [troupeaux.md](systemes/troupeaux.md) | Où vivent les groupes de bêtes du monde ouvert ; brouter, guetter, s'écarter, fuir | règles testées ; pas branché |
 | [chargement-de-la-rive.md](systemes/chargement-de-la-rive.md) | Étapes du chargement de la rive, mesures | à jour au 22/12/2026 |
 | [la-trame.md](systemes/la-trame.md) | Composition de la créature : règles | à jour au 22/12/2026 |
 | [rive-guide-touches-sons.md](systemes/rive-guide-touches-sons.md) | Guide, touches réassignables et sons de la rive | à jour au 22/12/2026 |
@@ -147,6 +149,7 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [creatures-recette.md](systemes/creatures-recette.md) | Recette format 3, bouche, yeux, `compose`, lignes de trame | à jour au 22/12/2026 |
 | [creatures-sens.md](systemes/creatures-sens.md) | Vue et bouche mesurées sur le corps | à jour au 22/12/2026 |
 | [creatures-faune.md](systemes/creatures-faune.md) | Corps et robes tirés d'une graine | à jour ; pas branché dans Godot |
+| [creatures-chair.md](systemes/creatures-chair.md) | Chair : masses des membres, section du tronc, corps de banc | à jour ; pas encore vu dans Godot |
 | [creatures-peau.md](systemes/creatures-peau.md) | Peau, œil, mouillé, duvet, chairs | à jour (état commité) |
 | [creatures-ailes.md](systemes/creatures-ailes.md) | Ailes en tissu et repli | chantier en cours |
 | [creatures-pose-et-allures.md](systemes/creatures-pose-et-allures.md) | Marche, trot, galop, vol, repos | chantier en cours |
@@ -172,6 +175,9 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | Document | À quoi il sert | État |
 |---|---|---|
 | [biomecanique.md](references/biomecanique.md) | Faits et formules du corps | référence |
+| [anatomie-mammiferes.md](references/anatomie-mammiferes.md) | Os, chair, tronc, têtes et pieds des mammifères, en règles codables | référence ; estimations marquées |
+| [anatomie-aquatique.md](references/anatomie-aquatique.md) | Corps, nageoires et peaux des animaux d'eau | référence ; estimations marquées, photos à regarder |
+| [pieces-de-surface.md](references/pieces-de-surface.md) | Cornes, oreilles, poils, peaux, pieds : types et fabrication | référence ; estimations marquées, photos à regarder |
 | [locomotion.md](references/locomotion.md) | Locomotion procédurale et architecture retenue | référence, preuve faite |
 | [monde-procedural.md](references/monde-procedural.md) | Outils, interactions, cours d'eau, plan en lots | référence ; l'inventaire du paysage peut avoir changé |
 | [passes-de-rendu.md](references/passes-de-rendu.md) | Techniques de rendu, choix, budget | référence ; une partie des ajouts est faite |

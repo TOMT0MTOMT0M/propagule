@@ -54,7 +54,7 @@ fn set_of(fits: impl Fn(usize) -> bool) -> u32 {
 /// Combien d'espèces demande chaque province de terre (règle 17). Celles qui ne sont dans aucun des
 /// deux ensembles, la glace et presque rien de terre, se contentent de deux.
 pub(super) struct Tables {
-    /// Quatre au moins ; toujours la province où l'on naît.
+    /// Quatre au moins ; toujours la province où l'on naît, et les carrefours ([`crossroads`]).
     pub full: u32,
     /// Une île, coupée de toutes ses voisines : deux, et une troisième s'il reste des places.
     isles: u32,
@@ -67,7 +67,7 @@ impl Tables {
         };
         let joined = |p: usize| (0..PROVINCES).any(|q| linked(provinces, p, q));
         Self {
-            full: set_of(|p| p == birth || (rich(p) && joined(p))),
+            full: set_of(|p| p == birth || (rich(p) && joined(p)) || crossroads(provinces, p)),
             isles: set_of(|p| rich(p) && !joined(p)),
         }
     }
@@ -89,6 +89,30 @@ fn linked(provinces: &[Province; PROVINCES], a: usize, b: usize) -> bool {
     land && (eastward(a, b) || eastward(b, a) || southward(a, b) || southward(b, a))
 }
 
+/// Une même espèce supporte les deux provinces.
+fn alike(a: &Province, b: &Province) -> bool {
+    (a.temperature - b.temperature).abs() <= BEARS_HEAT
+        && (a.water - b.water).abs() <= BEARS_WATER
+        && (a.altitude - b.altitude).abs() <= BEARS_HEIGHT
+}
+
+/// Trois voisines supportent son climat, mais aucune celui des deux autres : il faut une espèce à
+/// partager avec chacune, donc plus de deux, même sur la glace.
+fn crossroads(provinces: &[Province; PROVINCES], p: usize) -> bool {
+    let near: Vec<usize> = (0..PROVINCES)
+        .filter(|q| linked(provinces, p, *q) && alike(&provinces[p], &provinces[*q]))
+        .collect();
+    let apart = |a: usize, b: usize| !alike(&provinces[a], &provinces[b]);
+    (near.iter().enumerate()).any(|(i, a)| {
+        let far: Vec<usize> = near[i + 1..]
+            .iter()
+            .copied()
+            .filter(|b| apart(*a, *b))
+            .collect();
+        far.iter().any(|b| far.iter().any(|c| apart(*b, *c)))
+    })
+}
+
 struct Map {
     /// Provinces de chaque couche.
     layers: [u32; LAYERS],
@@ -101,15 +125,10 @@ struct Map {
 impl Map {
     fn of(provinces: &[Province; PROVINCES], full: u32) -> Self {
         let land = set_of(|p| provinces[p].land > 0);
-        let bears = |a: &Province, b: &Province| {
-            (a.temperature - b.temperature).abs() <= BEARS_HEAT
-                && (a.water - b.water).abs() <= BEARS_WATER
-                && (a.altitude - b.altitude).abs() <= BEARS_HEIGHT
-        };
         Self {
             layers: [land, full, full, land],
             near: std::array::from_fn(|a| set_of(|b| linked(provinces, a, b))),
-            alike: std::array::from_fn(|a| set_of(|b| bears(&provinces[a], &provinces[b]))),
+            alike: std::array::from_fn(|a| set_of(|b| alike(&provinces[a], &provinces[b]))),
         }
     }
 

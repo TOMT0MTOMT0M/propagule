@@ -1,0 +1,211 @@
+extends SceneTree
+## Compare les poids du shader du sol et ceux de `soil.gd`, sur la carte graphique et sans image : le vrai
+## code du shader, tel qu'`open_shader.gd` le fabrique, de `float w[5];` à la fin des poids du monde
+## ouvert, tourne en calcul sur des points tirés au hasard ; `Soil.roles` refait les mêmes.
+##
+## `godot --path godot --resolution 200x120 --script res://world/soil_proof.gd` ; rend `SOIL: PASS` ou `SOIL: FAIL`.
+
+const OpenShader := preload("res://world/open_shader.gd")
+const Soil := preload("res://world/soil.gd")
+const COUNT := 4096
+## Écart permis sur un poids. Les poids vont de 0 à 3.
+const NEAR := 0.02
+## Points où un tirage de bruit tombe juste au bord d'une case, au plus.
+const STRAY := 0.01
+
+const HEAD := """#version 450
+layout(local_size_x = 64) in;
+struct Point { vec4 at; vec4 a; vec4 b; vec4 coast; };
+layout(set = 0, binding = 0, std430) restrict readonly buffer Points { Point points[]; };
+layout(set = 0, binding = 1, std430) restrict writeonly buffer Weights { vec4 out_[]; };
+const float OPEN_STEP = 1536.0;
+const float site_meadow = 1.0;
+const float wx_river = 0.0;
+"""
+
+
+## Un sol fait de tirages : les cartes de chaque point, sans monde.
+class Bench:
+	extends Node3D
+
+	var soil_maps := self
+	var coast := Vector4.ZERO
+
+	func read(_at: Vector2) -> Array[Vector4]:
+		return [coast, Vector4.ZERO]
+
+	func world_at(at: Vector2) -> Vector2:
+		return at
+
+
+func _initialize() -> void:
+	var code: String = (
+		OpenShader
+		. new()
+		. build(
+			"res://landscape/shaders/terrain.gdshader",
+			"res://world/shaders/open_ground.gdshaderinc"
+		)
+		. code
+	)
+	var points := PackedFloat32Array()
+	var random := RandomNumberGenerator.new()
+	random.seed = 11
+	for i in COUNT:
+		for value: float in [
+			random.randf_range(-1000.0, 1000.0),
+			random.randf_range(-1000.0, 1000.0),
+			0.0,
+			0.0,
+			random.randf_range(-0.01, 4.0),
+			random.randf(),
+			random.randf(),
+			maxf(random.randf_range(-1.0, 1.0), 0.0),
+			random.randf_range(-0.6, 0.6),
+			random.randf_range(-0.6, 0.6),
+			1.0,
+			random.randf(),
+			random.randf(),
+			random.randf(),
+			random.randf(),
+			random.randf_range(0.0, 0.5),
+		]:
+			points.append(value)
+	var got := _run(_kernel(code), points)
+	if got.is_empty():
+		print("SOIL: FAIL (no compute)")
+		quit(1)
+		return
+	var bench := Bench.new()
+	var soil := Soil.new(bench)
+	var worst := 0.0
+	var off := 0
+	var other := 0
+	for i in COUNT:
+		var v := func(k: int) -> Vector4:
+			var j := i * 16 + k * 4
+			return Vector4(points[j], points[j + 1], points[j + 2], points[j + 3])
+		var at: Vector4 = v.call(0)
+		var a: Vector4 = v.call(1)
+		bench.coast = v.call(3)
+		var mine: Array = soil.roles(Vector2(at.x, at.y), a, v.call(2), a.x)
+		var gap := 0.0
+		var best := 0
+		var theirs := 0
+		for k in 5:
+			gap = maxf(gap, absf(mine[0][k] - got[i * 12 + k]))
+			best = k if mine[0][k] > mine[0][best] else best
+			theirs = k if got[i * 12 + k] > got[i * 12 + theirs] else theirs
+		gap = maxf(gap, absf(mine[2] - got[i * 12 + 5]))
+		for k in 4:
+			gap = maxf(gap, absf(mine[1][k] - got[i * 12 + 8 + k]))
+		worst = maxf(worst, gap)
+		off += int(gap > NEAR)
+		other += int(best != theirs)
+	bench.free()
+	var good := off <= COUNT * STRAY and other <= COUNT * STRAY
+	print(
+		(
+			"SOIL: %s %d points, worst gap %.4f, %d beyond %.2f, %d with another main soil"
+			% ["PASS" if good else "FAIL", COUNT, worst, off, NEAR, other]
+		)
+	)
+	quit(0 if good else 1)
+
+
+## Le noyau : les fonctions du shader dont les poids ont besoin, puis le morceau de `fragment`.
+func _kernel(code: String) -> String:
+	var out := HEAD
+	for name: String in [
+		"open_hash",
+		"open_noise",
+		"open_grain",
+		"open_beach",
+		"open_damp",
+		"open_weights",
+		"river_level",
+		"meadow"
+	]:
+		var from := RegEx.create_from_string("(?m)^\\w+ %s\\(" % name).search(code)
+		if from == null:
+			push_error("SOIL: no function " + name)
+			return ""
+		var start := from.get_start()
+		out += code.substr(start, code.find("\n}", start) + 2 - start) + "\n"
+	var first := code.find("float w[5];")
+	var weights := code.substr(first, code.find("vec3 color_sum", first) - first)
+	# Ce qui ne sert qu'à la teinte ou au profil « ultra » n'a pas de place ici.
+	for cut: Array in [["#ifdef SALT_CRUST", "#endif"], ["float blot =", "#ifdef OPEN_WORLD"]]:
+		var at := weights.find(cut[0])
+		var end := weights.find(cut[1], at)
+		if at < 0 or end < 0:
+			push_error("SOIL: the shader has changed around " + cut[0])
+			return ""
+		weights = weights.left(at) + weights.substr(end + String(cut[1]).length())
+	weights = weights.replace("#endif", "")
+	out += (
+		"""
+// La couche du rôle 4 : un choix de grain, sans effet sur les poids.
+int open_silt(vec4 soil, vec2 at) {
+	return 0;
+}
+
+void main() {
+	uint i = gl_GlobalInvocationID.x;
+	vec3 world = vec3(points[i].at.x, 0.0, points[i].at.y);
+	vec4 a = points[i].a;
+	vec4 b = points[i].b;
+	vec4 open_coast = points[i].coast;
+	float over = a.x;
+	float damp = a.y;
+	float grass = meadow(a, b, world.z);
+	vec4 toned = vec4(0.5);
+	float blot = 0.5;
+	%s
+	out_[i * 3u] = vec4(w[0], w[1], w[2], w[3]);
+	out_[i * 3u + 1u] = vec4(w[4], grass, damp, 0.0);
+	out_[i * 3u + 2u] = open_soil;
+}
+"""
+		% weights
+	)
+	return out
+
+
+func _run(kernel: String, points: PackedFloat32Array) -> PackedFloat32Array:
+	var device := RenderingServer.create_local_rendering_device()
+	if device == null or kernel.is_empty():
+		return PackedFloat32Array()
+	var source := RDShaderSource.new()
+	source.source_compute = kernel
+	var spirv := device.shader_compile_spirv_from_source(source)
+	if spirv.compile_error_compute != "":
+		push_error("SOIL: " + spirv.compile_error_compute)
+		device.free()
+		return PackedFloat32Array()
+	var shader := device.shader_create_from_spirv(spirv)
+	var pipeline := device.compute_pipeline_create(shader)
+	var bytes := points.to_byte_array()
+	var buffers: Array[RID] = [
+		device.storage_buffer_create(bytes.size(), bytes), device.storage_buffer_create(COUNT * 48)
+	]
+	var uniforms: Array[RDUniform] = []
+	for k in 2:
+		var one := RDUniform.new()
+		one.uniform_type = RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER
+		one.binding = k
+		one.add_id(buffers[k])
+		uniforms.append(one)
+	var bound := device.uniform_set_create(uniforms, shader, 0)
+	var list := device.compute_list_begin()
+	device.compute_list_bind_compute_pipeline(list, pipeline)
+	device.compute_list_bind_uniform_set(list, bound, 0)
+	device.compute_list_dispatch(list, COUNT / 64, 1, 1)
+	device.compute_list_end()
+	device.submit()
+	device.sync()
+	var out := device.buffer_get_data(buffers[1]).to_float32_array()
+	for one: RID in [bound, pipeline, shader] + buffers:
+		device.free_rid(one)
+	device.free()
+	return out

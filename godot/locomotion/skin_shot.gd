@@ -9,6 +9,7 @@ extends Node3D
 const Land := preload("res://shore/landscape_stage.gd")
 const Stage := preload("res://shore/shore_stage.gd")
 const Cast := preload("res://shore/shore_cast.gd")
+const LivingSkin := preload("res://creature/scripts/living_skin.gd")
 const Creature := preload("res://locomotion/creature.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const Robe := preload("res://editor/trame_robe.gd")
@@ -264,6 +265,9 @@ func _gpu(title: String) -> void:
 
 func _wait(frames: int) -> void:
 	for i in frames:
+		await get_tree().process_frame
+	# Le duvet se sème à part : jamais de photo d'un corps encore nu.
+	while not LivingSkin.down_ready():
 		await get_tree().process_frame
 
 

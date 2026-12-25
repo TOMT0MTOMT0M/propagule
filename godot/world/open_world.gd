@@ -5,7 +5,7 @@ extends Node3D
 ##
 ## Arguments après `--` : `--seed=1`, `--at=<x>,<y>` (place, en mètres dans le monde),
 ## `--ribbon=run|shots|check|walk` (pilotes de preuve, `ribbon_pilot.gd` et `ribbon_walk.gd`),
-## `--quality=0..3`.
+## `--quality=0..3`, `--no-woods` (sans arbres, pour comparer).
 ##
 ## Au sol, la règle de pente et d'élan mène le corps (`docs/systemes/pentes.md`) : `_tread`.
 
@@ -21,6 +21,8 @@ const RibbonPilot := preload("res://world/ribbon_pilot.gd")
 const RibbonWalk := preload("res://world/ribbon_walk.gd")
 const OpenCamera := preload("res://world/open_camera.gd")
 const OpenSea := preload("res://world/open_sea.gd")
+const OpenSound := preload("res://audio/ambience/open_world_sound.gd")
+const Soil := preload("res://world/soil.gd")
 
 const SAVE := "user://partie-monde.sav"
 ## 3 : la planète est générée en entier, les places d'avant ne veulent plus rien dire.
@@ -51,6 +53,9 @@ var _camera: OpenCamera
 var _sea := OpenSea.new()
 var _den := Den.new()
 var _light: DayLight
+## Ce qu'on entend (`docs/son/monde-ouvert.md`), et l'attente avant de redemander où l'on est (s).
+var _sound: OpenSound
+var _hear_left := 0.0
 var _pilot: RibbonPilot
 var _seed := 1
 var _since_save := 0.0
@@ -94,7 +99,9 @@ func _wake(saved: Dictionary) -> void:
 	var ground := land.ground
 	while not ground.source.call("is_ready"):
 		await get_tree().process_frame
-	var at: Vector2 = Vector2(ground.source.call("home_mm", HOME)) / 1000.0
+	var home: Vector2i = ground.source.call("home_mm", HOME)
+	land.plant(home)
+	var at := Vector2(home) / 1000.0
 	var heading := PI * 0.5
 	if options.has("at"):
 		var parts: PackedStringArray = options["at"].split(",")
@@ -107,7 +114,7 @@ func _wake(saved: Dictionary) -> void:
 			_pilot.find_line(ground.source)
 			at = _pilot.start
 		heading = atan2(_pilot.course.x, _pilot.course.y)
-	ground.anchor = Vector2i((at / STEP).round())
+	land.anchor_at(Vector2i((at / STEP).round()))
 	var local := at - Vector2(ground.anchor) * STEP
 	await _lay_around(local, heading)
 	var leg: float = player.body.capabilities()["leg_length"]
@@ -135,6 +142,10 @@ func _wake(saved: Dictionary) -> void:
 	_light.take_day()
 	# Un tour à blanc : le premier recentrage n'aura pas à découvrir les propriétés.
 	Rebase.new(Vector3.ZERO, Vector3.INF).apply(player)
+	_sound = OpenSound.new()
+	add_child(_sound)
+	_sound.setup(land.weather.sky, _seed)
+	player.rig.footfall.connect(_on_step)
 	is_open = true
 	print("OPEN WORLD: open, top speed %.1f m/s" % player.motor.top_speed)
 
@@ -152,8 +163,22 @@ func _lay_around(local: Vector2, heading: float) -> void:
 		tries += 1
 		await get_tree().process_frame
 	ground.budget = ground.BUDGET
+	await _grow_around(local)
 	var at := local + Vector2(ground.anchor) * STEP
 	print("OPEN WORLD: ground around %s in %d ms" % [at, Time.get_ticks_msec() - from])
+
+
+## Tous les arbres des morceaux posés, avant que le joueur ne voie.
+func _grow_around(local: Vector2) -> void:
+	if land.woods == null:
+		return
+	land.woods.whole = true
+	while true:
+		land.woods.follow(Vector3(local.x, 0.0, local.y))
+		if land.woods.is_settled():
+			break
+		await get_tree().process_frame
+	land.woods.whole = false
 
 
 ## La règle de pente mène le corps, sur les hauteurs de ce sol. À redire quand l'origine bouge.
@@ -165,6 +190,7 @@ func _tread() -> void:
 ## Repose le corps, immobile et reposé, à une place du monde (m), une fois son sol posé.
 func travel(at: Vector2, heading: float) -> void:
 	is_open = false
+	_sound.quiet()
 	var by: Vector2i = Vector2i((at / STEP).round()) - land.ground.anchor
 	if by != Vector2i.ZERO:
 		shift_origin(by)
@@ -180,13 +206,14 @@ func travel(at: Vector2, heading: float) -> void:
 
 
 func _exit_tree() -> void:
+	# D'abord : la suite libère le corps, dont la sauvegarde lit la place.
+	_write()
 	_den.free()
 	if not _sea.is_inside_tree():
 		_sea.free()
 	if not player.is_inside_tree():
 		player.free()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_write()
 
 
 func _process(delta: float) -> void:
@@ -201,11 +228,63 @@ func _process(delta: float) -> void:
 	_light.apply(0.0)
 	_camera.follow(step, player, false, false, _pilot != null, _time, 0.0)
 	_sea.follow(player.motor.position)
+	if land.woods != null:
+		land.woods.follow(land.walker.camera.global_position)
 	land.ground.follow(player.motor.position, player.motor.forward() * player.motor.speed, step)
+	_listen(step)
 	_since_save += delta
 	if _since_save > SAVE_EVERY:
 		_since_save = 0.0
 		_write()
+
+
+## Le son : où l'on est deux fois par seconde, le corps à chaque image. Sans `heard` dans le pont,
+## les arbres, le vent et les pas sonnent quand même.
+func _listen(delta: float) -> void:
+	_hear_left -= delta
+	if _hear_left <= 0.0:
+		_hear_left = 0.5
+		var source: Object = land.ground.source
+		if source.has_method("heard") and source.call("is_ready"):
+			var place := place_mm()
+			_sound.hear(source.call("heard", place.x, place.y))
+		if land.woods != null:
+			var leaves: Vector3 = land.woods.densities(player.motor.position)
+			_sound.trees(leaves.x, leaves.y, leaves.z)
+	var foot: Dictionary = player.body.footing()
+	var sliding: bool = foot.get("sliding", false)
+	var at := player.motor.position
+	var under := Vector3(at.x, 0.0, at.y)
+	(
+		_sound
+		. follow(
+			delta,
+			_camera.yaw,
+			{
+				"speed": player.motor.speed,
+				"sliding": sliding,
+				"slide_speed": (foot.get("slide", Vector2.ZERO) as Vector2).length(),
+				"matter": _matter(under) if sliding else &"herbe",
+				"mass": player.motor.mass,
+				"night": _light.night,
+			}
+		)
+	)
+
+
+## Ce qu'on foule : l'eau, la neige, la cendre et la boue de pluie d'abord, puis le sol qui domine.
+func _matter(at: Vector3) -> StringName:
+	var found: StringName = land.trail.matter_at(at)
+	if found in [&"eau", &"neige", &"cendre"]:
+		return found
+	var under := Soil.step_sound(land.ground.soil.kind_at(Vector2(at.x, at.z)))
+	return &"boue" if found == &"boue" and under == &"herbe" else under
+
+
+## Chaque patte qui se pose.
+func _on_step(at: Vector3, _normal: Vector3, _yaw: float, _radius: float) -> void:
+	if is_open:
+		_sound.step(_matter(at), player.motor.mass, -1.0, -1, at)
 
 
 ## L'eau sous le corps : il patauge, puis nage, comme sur la rive.
@@ -245,6 +324,7 @@ func shift_origin(by: Vector2i) -> void:
 	player.position -= shift
 	player.body.shift_to(player.motor.position)
 	moved.apply(_camera)
+	_sound.moved(shift)
 	land.recentre(by, moved)
 	_tread()
 
@@ -300,10 +380,6 @@ func _write() -> void:
 	if not is_open or _pilot != null:
 		return
 	var at := place_mm()
-	var file := FileAccess.open(SAVE, FileAccess.WRITE)
-	if file == null:
-		push_error("OPEN WORLD: cannot write " + SAVE)
-		return
 	var kept := {
 		"version": SAVE_VERSION,
 		"seed": _seed,
@@ -311,4 +387,9 @@ func _write() -> void:
 		"y_mm": at.y,
 		"heading": player.motor.heading,
 	}
+	# Ouvrir vide le fichier : seulement une fois tout lu.
+	var file := FileAccess.open(SAVE, FileAccess.WRITE)
+	if file == null:
+		push_error("OPEN WORLD: cannot write " + SAVE)
+		return
 	file.store_string(JSON.stringify(kept))

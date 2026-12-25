@@ -1,14 +1,20 @@
 extends "res://shore/landscape_stage.gd"
 ## Le paysage du monde continu : la lumière, le ciel, la météo et la passe d'image de la rive, tels
-## quels, sur le sol qui défile. Ni eau, ni plantes, ni pierres : leurs places sont tenues par
-## `Nothing`, qui répond aux mêmes appels sans rien faire. Les lots suivants de la spec 017 les
+## quels, sur le sol qui défile, et les bois (`landscape/trees/open_woods.gd`). Ni eau, ni herbe, ni
+## pierres : leurs places sont tenues par `Nothing`, qui répond aux mêmes appels sans rien faire. Les lots suivants de la spec 017 les
 ## remplaceront un à un.
 
 const OpenGround := preload("res://world/open_ground.gd")
 const Rebase := preload("res://world/rebase.gd")
+const OpenWoods := preload("res://landscape/trees/open_woods.gd")
+const TreeSpecies := preload("res://landscape/trees/species.gd")
+const GroundBake := preload("res://landscape/gpu_bake.gd")
+## Couches de la pile des matières : jusqu'au sable (11).
+const MATS := 12
 const STAGES_HERE := [
 	[&"open.matter", "Les matières", 4.0, &"_stage_matter"],
 	[&"open.ground", "Le relief", 11.0, &"_stage_ground"],
+	[&"open.trees", "Les arbres", 14.0, &"_stage_trees"],
 	[&"open.clouds", "Le ciel", 1.0, &"_stage_clouds"],
 	[&"open.light", "La lumière", 2.0, &"_stage_water"],
 	[&"open.weather", "Le temps qu'il fait", 4.0, &"_stage_weather"],
@@ -69,6 +75,8 @@ class OpenTrail:
 
 ## Graine du monde, à poser avant `build_steps`.
 var world_seed := 1
+## Les bois ; `null` avec `--no-woods`.
+var woods: OpenWoods
 var _nothing := Nothing.new()
 
 
@@ -90,6 +98,13 @@ func _find_site() -> StringName:
 	return Place.FALLBACK
 
 
+## Les matières de la rive, et celles que seul le monde ouvert montre.
+func _stage_matter(step: BakeStep) -> void:
+	GroundBake.least_mats = MATS
+	await super(step)
+	GroundBake.least_mats = 0
+
+
 func _stage_ground(_step: BakeStep) -> void:
 	ground = OpenGround.new()
 	add_child(ground)
@@ -105,6 +120,25 @@ func _stage_ground(_step: BakeStep) -> void:
 	river = _nothing
 	undergrowth = _nothing
 	_splash = _nothing
+
+
+## Les seize essences et leurs photographies ; le semis vient avec chaque morceau (`plant`).
+func _stage_trees(step: BakeStep) -> void:
+	if "--no-woods" in OS.get_cmdline_user_args():
+		return
+	TreeSpecies.plants(_plants[0], _plants[1])
+	woods = OpenWoods.new()
+	add_child(woods)
+	woods.setup(ground, world_seed)
+	var start := Time.get_ticks_msec()
+	await woods.grow(step.set_total, step.advance)
+	print("OPEN WORLD: trees ready in %d ms" % (Time.get_ticks_msec() - start))
+
+
+## Les bois se sèment avec le sol, à partir de la prochaine demande. `home` : la naissance (mm).
+func plant(home: Vector2i) -> void:
+	if woods != null:
+		ground.plant(woods, home)
 
 
 ## La brume en nappes suivait le lit de la rivière : elle attend l'eau.
@@ -147,11 +181,20 @@ func settle(leg: float, length: float) -> void:
 	_float_depth = leg * HULL
 
 
+## Pose l'origine avant que rien ne soit dessiné.
+func anchor_at(anchor: Vector2i) -> void:
+	if woods != null:
+		woods.recentre(anchor - ground.anchor)
+	ground.anchor = anchor
+
+
 ## Le décor suit l'origine : sol, collision, caméra, mise au point, flou de bougé. Le soleil n'a pas
 ## de place, et aucune particule n'existe encore ici.
 func recentre(by: Vector2i, moved: Rebase) -> void:
 	var shift := Vector3(by.x, 0.0, by.y) * OpenGround.STEP
 	ground.recentre(by)
+	if woods != null:
+		woods.recentre(by)
 	walker.global_position -= shift
 	walker.camera.global_position -= shift
 	moved.apply(_focus)

@@ -12,6 +12,8 @@ signal laid(ring: int, waited: float)
 const OpenShader := preload("res://world/open_shader.gd")
 const Place := preload("res://landscape/place.gd")
 const Remains := preload("res://landscape/remains.gd")
+const Soil := preload("res://world/soil.gd")
+const SoilMaps := preload("res://world/soil_maps.gd")
 const TERRAIN := "res://landscape/shaders/terrain.gdshader"
 const PATCH := "res://world/shaders/open_ground.gdshaderinc"
 ## Ce que lit un code écrit pour la rive : ici, aucun bord.
@@ -48,6 +50,10 @@ const MARGIN := 0.85
 const PATIENCE := 8
 ## Ce qu'il faut poser d'un morceau, une chose à la fois, dans cet ordre.
 const PARTS: Array[StringName] = [&"heights", &"take_a", &"map_a", &"take_b", &"map_b", &"show"]
+## D'un morceau moyen, quand des bois sont plantés : avant `show`, qui clôt le morceau.
+const WOODED: Array[StringName] = [
+	&"heights", &"take_a", &"map_a", &"take_b", &"map_b", &"plants", &"show"
+]
 
 ## Couche d'une dalle qu'aucune carte ne porte.
 const BARE := -2
@@ -74,6 +80,11 @@ var far_material: ShaderMaterial:
 	get:
 		return near_material
 var source: Object
+## Les sols : cartes des côtes, et le type de sol sous un point (`soil.kind_at`).
+var soil_maps := SoilMaps.new()
+var soil := Soil.new(self)
+## Les bois (`landscape/trees/open_woods.gd`), `null` sans arbres. Voir `plant`.
+var woods: Node3D
 ## Fiches des morceaux présents, par anneau : indice -> {heights, a, b, low, high}.
 var chunks: Array[Dictionary] = [{}, {}]
 ## Mesures : pose la plus chère (µs) par travail, et temps de pose de la dernière image.
@@ -121,6 +132,7 @@ func build(world_seed: int, layers: Texture2DArray, detail: Texture2DArray) -> b
 		return false
 	source = ClassDB.instantiate("WorldGround")
 	source.call("configure", world_seed)
+	soil_maps.open(world_seed)
 	for ring in 2:
 		for format: Image.Format in [Image.FORMAT_RGBAF, Image.FORMAT_RGBAH]:
 			var blank := Image.create_empty(POINTS, POINTS, false, format)
@@ -169,6 +181,13 @@ func build(world_seed: int, layers: Texture2DArray, detail: Texture2DArray) -> b
 	return true
 
 
+## À partir d'ici, chaque morceau moyen vient avec ses arbres, confiés à `with`. À appeler avant la
+## première demande ; `home` : la naissance (mm), dont le tour reste libre.
+func plant(with: Node3D, home: Vector2i) -> void:
+	woods = with
+	source.call("plant", true, home)
+
+
 ## Une image. `eye` : le joueur vu de dessus ; `ahead` : sa vitesse au sol. Une seule de ces trois
 ## choses par image : changer de fenêtre, demander des dalles, choisir les maillages ; puis la pose,
 ## dans ce qui reste.
@@ -176,6 +195,9 @@ func follow(eye: Vector2, ahead: Vector2, delta: float) -> void:
 	var from := Time.get_ticks_usec()
 	_clock += delta
 	near_material.set_shader_parameter("open_eye", eye)
+	if soil_maps.is_waiting() and soil_maps.poll():
+		near_material.set_shader_parameter("coast_map", soil_maps.coast)
+		near_material.set_shader_parameter("sand_map", soil_maps.sand)
 	if _moved_now:
 		_moved_now = false
 		spent = Time.get_ticks_usec() - from
@@ -217,7 +239,7 @@ func recentre(by: Vector2i) -> void:
 func is_whole() -> bool:
 	if _middle[FINE] == Vector2i.MAX or not (_jobs.is_empty() and _stale.is_empty()):
 		return false
-	if _corners_stale or _choice_stale:
+	if _corners_stale or _choice_stale or soil_maps.is_waiting():
 		return false
 	return _wanted[FINE].is_empty() and _wanted[WIDE].is_empty()
 
@@ -296,6 +318,8 @@ func _drop_far(ring: int) -> void:
 					if ring == FINE:
 						_stale.append(index)
 						source.call("leave", index.x, index.y)
+				if ring == WIDE and woods != null:
+					woods.drop(index.x, index.y)
 				list.erase(index)
 	if ring == WIDE:
 		_stale_window()
@@ -364,6 +388,8 @@ func _do(job: Dictionary) -> void:
 			_coming[ring][index] = source.call("map", ring, index.x, index.y, 1)
 		&"map_a", &"map_b":
 			_upload(ring, index, job.kind == &"map_a")
+		&"plants":
+			woods.lay(index.x, index.y, source.call("plants", index.x, index.y))
 		&"show":
 			_show_chunk(ring, index)
 
@@ -381,7 +407,7 @@ func _take() -> void:
 			continue
 		_coming[ring][index] = PackedByteArray()
 		var chunk := {"low": tile.low, "high": tile.high, "shown": false}
-		for kind in PARTS:
+		for kind in WOODED if ring == WIDE and woods != null else PARTS:
 			_jobs.append({"kind": kind, "ring": ring, "index": index, "chunk": chunk})
 	_note(&"poll", start)
 
@@ -439,6 +465,7 @@ func _tell_corners() -> void:
 		else:
 			corner = Vector4(corner.x, corner.y, at.x, at.y)
 	near_material.set_shader_parameter("open_corner", corner)
+	near_material.set_shader_parameter("open_home", world_at(Vector2.ZERO))
 
 
 # --- Dalles dessinées ---
@@ -665,6 +692,12 @@ func slabs_ready(at: Vector2) -> int:
 
 
 # --- Lecture d'un point ---
+
+
+## Place dans la carte du monde (m) d'un point du repère de Godot, est-ouest enroulé.
+func world_at(at: Vector2) -> Vector2:
+	var steps := Vector2(posmod(anchor.x, int(SoilMaps.SIZE.x / STEP)), anchor.y)
+	return steps * STEP + at
 
 
 ## Morceau qui porte le point et place dedans, en pas : [fiche, i, j] ; vide si aucun n'est là.

@@ -9,6 +9,9 @@ const Place := preload("place.gd")
 ## Lues comme de simples fichiers (dossier ignoré par l'import) : à inclure dans un futur export.
 const TEXTURES := "res://landscape/textures/"
 
+## Couches de la pile des matières, au moins : le monde ouvert en demande plus que la rive.
+static var least_mats := 0
+
 var _rd: RenderingDevice
 var _owned: Array[RID] = []
 
@@ -93,6 +96,7 @@ func texture_arrays(first_kind: int, count: int, res: int, prefix: String, scans
 	# Les matières calculées propres à un lieu (`ground_kit`) sont ajoutées à la pile des matières
 	# seulement quand il les demande : ailleurs, elles ne coûtent ni mémoire ni temps.
 	if prefix == "mat":
+		count = maxi(count, least_mats)
 		for entry: Array in (Place.get_value("ground_kit") as Dictionary).values():
 			count = maxi(count, int(entry[0]) + 1)
 	var mark := TextureGlsl.SOURCE

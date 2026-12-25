@@ -73,6 +73,8 @@ const MOTION_RECIPES := "res://audio/ambience/motion_voices.gd"
 const MOTION_FAMILIES: Array[String] = [
 	"dig_earth", "unearth", "scurry", "scrape_pierre", "scrape_bois", "scrape_metal", "bump"
 ]
+## Recettes du monde ouvert, dans un fichier à côté ; leurs noms commencent par `ouvert-`.
+const OPEN_RECIPES := "res://audio/ambience/open_voices.gd"
 const SURFACES: Array[String] = [
 	"herbe", "boue", "neige", "pierre", "eau", "sable", "mousse", "cendre", "vase", "galets"
 ]
@@ -81,6 +83,8 @@ const SURFACES: Array[String] = [
 static func render(name: String) -> AudioStreamWAV:
 	if name.begins_with("faune-"):
 		return _fauna_call(name)
+	if name.begins_with("ouvert-"):
+		return load(OPEN_RECIPES).new().render_open(name.trim_prefix("ouvert-"), hash(name))
 	var parts := name.rsplit("_", true, 1)
 	var family := name
 	var variant := 0

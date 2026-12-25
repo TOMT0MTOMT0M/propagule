@@ -1,12 +1,12 @@
 //! Les espèces du monde (spec 018, règles 1 à 7, 47 et 48).
 
 use creature_core::capabilities::Flight;
-use creature_core::{encode, Capabilities, SplitMix64};
+use creature_core::{encode, Capabilities, PartKind, SplitMix64};
 use creature_mesh::fauna::{Hide, Presence, Silhouette, SpeciesTraits, Stature};
 use creature_mesh::samples::{rebuilt, Build};
 use creature_mesh::species::{
-    draw, gap, is_reserved, lightness, species, species_from, Climate, Cover, Habitat, Reference,
-    Species, CLOSE_HIDES, LEAST_GAP, LEAST_LIGHT, LEAST_SHAPE_GAP,
+    draw, gap, is_grassy, is_reserved, lightness, species, species_from, Climate, Cover, Habitat,
+    Reference, Species, CLOSE_HIDES, LEAST_GAP, LEAST_LIGHT, LEAST_SHAPE_GAP,
 };
 use creature_mesh::{build, families, Quality};
 use std::sync::OnceLock;
@@ -105,6 +105,30 @@ fn rainforest_robes_are_green_or_brown() {
                 vivid < 12 || (15..=175).contains(&turn),
                 "{seed}: {color:?}"
             );
+        }
+    }
+}
+
+/// On trouve les yeux : un sixième de la largeur de la tête au moins. Une égale ou une plus forte ne se
+/// perd pas dans l'herbe. Et l'on ne dit une cuirasse que si elle se voit.
+#[test]
+fn a_species_is_seen_and_looks_back() {
+    for s in worlds().iter().flatten() {
+        let told = format!("{} {:?} {:?}", s.seed, s.stature, s.front);
+        let eyes = s.recipe.parts().iter().filter(|p| p.kind == PartKind::Eye);
+        let big = eyes.clone().map(|p| p.size).max().unwrap_or(0);
+        let skull = eyes.clone().map(|p| usize::from(p.place.segment)).next();
+        let skull = &s.recipe.segments()[skull.unwrap()];
+        // La tête, ou le mât qui la surmonte.
+        let wide = 2 * skull.radius_start.max(skull.radius_end);
+        assert!(big * 6 >= wide, "{told}: {big} on {wide}");
+        assert!(
+            s.level < 0 || !is_grassy(s.hide.base),
+            "{told}: {:?}",
+            s.hide.base
+        );
+        for f in s.facts.iter().filter(|f| f.key == "armour") {
+            assert!(f.value >= 3, "{told}: {}", f.value);
         }
     }
 }

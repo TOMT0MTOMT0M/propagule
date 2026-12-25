@@ -17,16 +17,16 @@ extends RefCounted
 ## Surface 0 wood, surface 1 leaves (reduced to one point-sized triangle on dead trees).
 ##
 ## Textures: the leaf cards use `foliage.gdshader` with the landscape's `plants` and `plant_detail`
-## arrays, completed by four computed layers (6 spruce, 7 birch, 8 small oval evergreen leaf, 9 pine, made
-## by `tools/tree_textures.py`, then 10 beech, 11 oak, 12 evergreen oak). `plants(base, detail)` returns both completed arrays and dresses every
+## arrays, completed by computed layers (6 spruce, 7 birch, 8 small oval evergreen leaf, 9 pine, made
+## by `tools/tree_textures.py`, then 10 beech, 11 oak, 12 evergreen oak, 13 juniper). `plants(base, detail)` returns both completed arrays and dresses every
 ## leaf material with them. Without a call, `skins` bakes the landscape's own arrays itself (main
 ## thread only). The materials still need the ground maps: `ground.bind(material)` on each.
 
 const Forms := preload("tree_forms.gd")
 const DIR := "res://landscape/trees/"
 const BARKS := ["spruce", "scots_low", "scots_high", "birch", "birch_dark", "beech", "oak", "holm", "aleppo", "dead"]
-const NEW_LEAVES := ["spruce", "birch", "holm", "pine", "beech", "oak", "ilex"] # layers 6 to 12
-const CELLS := [9, 10, 11, 12] # two sprigs and two whole boughs in one layer (tree_forms.gd, `_leaf`)
+const NEW_LEAVES := ["spruce", "birch", "holm", "pine", "beech", "oak", "ilex", "juniper"] # layers 6 to 13
+const CELLS := [9, 10, 11, 12, 13] # two sprigs and two whole boughs in one layer (tree_forms.gd, `_leaf`)
 const BIG := ["forest", "forest", "edge", "young", "dead"]
 const SHRUB_PORTS := ["forest", "edge", "young"]
 
@@ -120,10 +120,10 @@ const SPECIES := {
 		"leaf": [9, Vector3(1.5, 1.42, 0.85), 0.18, 0.65],
 	},
 	"juniper": {
-		"shrub": true, "tall": 1.7, "range": Vector2(1.0, 2.6), "gap": 1.2, "trunk": 0.05, "ports": SHRUB_PORTS,
-		"spread": 0.55, "stems": 9, "per_stem": 30, "card": 0.42, "narrow": 0.7, "up": 1.1,
-		"edge": {"tall": 2.1, "spread": 0.8}, "young": {"tall": 0.8, "spread": 0.3, "per_stem": 14, "card": 0.3},
-		"bark": ["holm", "holm"], "moss": 0.2, "leaf": [6, Vector3(1.0, 1.08, 1.05), 0.2, 0.4],
+		"shrub": true, "form": "ball", "tall": 2.1, "range": Vector2(1.0, 2.6), "gap": 1.2, "trunk": 0.03, "ports": SHRUB_PORTS,
+		"spread": 0.75, "lobes": 6, "card": 0.42, "spiky": 0.85, "up": 1.2, "cards": 420,
+		"edge": {"tall": 1.25, "spread": 1.15, "up": 0.8}, "young": {"tall": 0.65, "spread": 0.55, "up": 0.5, "card": 0.27, "cards": 240},
+		"bark": ["holm", "holm"], "moss": 0.2, "leaf": [13, Vector3(0.52, 0.62, 0.56), 0.22, 0.25],
 	},
 	"bilberry": {
 		"shrub": true, "tall": 0.45, "range": Vector2(0.3, 0.6), "gap": 0.7, "trunk": 0.012, "ports": SHRUB_PORTS,

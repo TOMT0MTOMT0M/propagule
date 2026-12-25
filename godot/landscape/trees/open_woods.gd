@@ -19,6 +19,12 @@ const KINDS: Array[String] = [
 	"holly", "lentisk", "cistus", "arbutus", "heath", "lavender",
 ]
 const PORTS: Array[String] = ["forest", "edge", "young", "dead"]
+## For the sound of the wind (`densities`): which leaves rustle how.
+const NEEDLES: Array[String] = ["spruce", "scots", "aleppo", "juniper"]
+const DRY_LEAVES: Array[String] = ["holm_oak", "lentisk", "arbutus", "heath", "cistus", "lavender"]
+## Weight of a shrub beside a tree, and the weight that counts as a full wood within 40 m.
+const SHRUB_RUSTLE := 0.12
+const FULL_RUSTLE := 80.0
 const PLANT := 6 # floats per plant from the bridge: x, y, z, yaw, scale, kind
 
 const STEP := 1536.0
@@ -90,6 +96,8 @@ var _eye := Vector3.ZERO
 ## Tables read by the workers, one entry per row or per kind.
 var _row_of := PackedInt32Array()
 var _shrub := PackedByteArray()
+## Per row: 0 needles, 1 broad leaves, 2 dry leaves, -1 dead.
+var _rustle := PackedInt32Array()
 var _brush := PackedByteArray()
 var _dwarf := PackedByteArray()
 var _reach := PackedFloat32Array()
@@ -156,6 +164,8 @@ func _tables() -> void:
 		_tall.append(r.tall)
 		_foot.append(r.foot)
 		_trunk.append(s.trunk)
+		var leaves := 2 if DRY_LEAVES.has(s.id) else 1
+		_rustle.append(-1 if r.port == "dead" else (0 if NEEDLES.has(s.id) else leaves))
 	for id in KINDS:
 		var by_port: Dictionary = stock.species[KINDS.find(id)].rows
 		for port in PORTS:
@@ -258,6 +268,27 @@ func obstacles(at: Vector2, radius: float) -> PackedVector3Array:
 			if p.distance_to(at) < radius and _shrub[int(data[i + 5])] == 0:
 				out.append(Vector3(p.x, p.y, data[i + 7]))
 	return out
+
+
+## Needles, broad leaves and dry leaves standing within `radius` of a point of the frame of Godot,
+## each 0..1. For the ear: a few calls a second.
+func densities(at: Vector2, radius := 40.0) -> Vector3:
+	var sum := Vector3.ZERO
+	var shift := Vector2(pool.position.x, pool.position.z)
+	var reach := radius * radius
+	for key in pool.around(at - shift, radius):
+		var data: PackedFloat32Array = pool.buckets[key]
+		var from := pool.corner(key) + shift - at
+		for i in range(0, data.size(), Pool.STRIDE):
+			var x := from.x + data[i]
+			var z := from.y + data[i + 2]
+			if x * x + z * z > reach:
+				continue
+			var row := int(data[i + 5])
+			var leaves := _rustle[row]
+			if leaves >= 0:
+				sum[leaves] += SHRUB_RUSTLE if _shrub[row] == 1 else 1.0
+	return (sum / (FULL_RUSTLE * radius * radius / 1600.0)).clamp(Vector3.ZERO, Vector3.ONE)
 
 
 func _exit_tree() -> void:

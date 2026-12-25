@@ -96,9 +96,13 @@ func _write_outline(index: int, points: PackedVector2Array) -> void:
 func _write_organelles(index: int, list: Array) -> void:
 	var count := mini(list.size(), MAX_ORGANELLES)
 	var widest := 0.0
+	var narrowest := INF
 	for radius in _radii[index]:
 		widest = maxf(widest, radius)
-	_organelles.set_pixel(0, index, Color(count, widest, 0.0, 0.0))
+		narrowest = minf(narrowest, radius)
+	# Rondeur du corps : le shader y règle de combien il tourne les organites d'un individu.
+	var round := narrowest / maxf(widest, 0.001)
+	_organelles.set_pixel(0, index, Color(count, widest, round, 0.0))
 	# Un seul organe de propulsion : un long fouet. Plusieurs : des franges de cils.
 	var engines := 0
 	for item: Dictionary in list:

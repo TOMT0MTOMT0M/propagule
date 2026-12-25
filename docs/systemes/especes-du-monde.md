@@ -4,7 +4,7 @@
 
 ## Ce que ça fait
 
-- `Fauna::draw(graine, 32 provinces, province de naissance)`, une fois par partie : jusqu'à 40 espèces, chacune sur une à quatre provinces voisines. Même graine, même faune ; autre graine, autre faune. Rien n'est écrit à la main pour un lieu.
+- `Fauna::draw(graine, 32 provinces, province de naissance)`, une fois par partie : jusqu'à 56 espèces, chacune sur une à quatre provinces voisines. Même graine, même faune ; autre graine, autre faune. Rien n'est écrit à la main pour un lieu.
 - `fauna::provinces(&carte)` et `fauna::births(&carte)` : la seule porte entre la carte du monde et la faune (`fauna/atlas.rs`). La première rend les 32 provinces, la seconde la province de chacun des dix lieux de naissance.
 - Le climat borne les traits (masse, graisse, fourrure, extrémités, rythme, heures) ; la graine tire à l'intérieur.
 - `gap_at` : l'écart au joueur, de -2 à +2, à chaque cran de celui-ci.
@@ -22,25 +22,25 @@ Preuves :
 
 ## Les garanties, comptées sur la vraie carte
 
-Dix graines, dix lieux de naissance, soit 100 tirages (25/12/2026, carte version 5, tirage version 3).
+Trente graines, dix lieux de naissance, soit 300 tirages (25/12/2026, carte version 6 de `706facf`, vraies frontières de mer, tirage version 4). Le test garde les dix premières graines ; les vingt autres, sur lesquelles rien n'a été réglé, ont été comptées une fois.
 
 | Garantie | Manquements |
 |---|---|
 | Tirage impossible, ou carte signalée `strained` | 0 |
-| Plus de 40 espèces ; plus de 36, ce qui prendrait la place de notre espèce ou d'une rivale | 0 (36 partout) |
+| Plus de 56 espèces ; plus de 52, ce qui prendrait la place de notre espèce ou d'une rivale | 0 (de 41 à 52) |
 | Aire de plus de quatre provinces, en morceaux, ou hors de ce que l'espèce supporte | 0 |
-| Province sous son plancher, ou sans ses niveaux (deux dessous, une ou deux égales, une dessus) | 0 sur 2 870 |
-| Voisines sans espèce commune, sans excuse | 0 sur 4 670 paires |
+| Province sous son plancher, ou sans ses niveaux (deux dessous, une ou deux égales, une dessus) | 0 sur 8 920 |
+| Voisines sans espèce commune, sans excuse | 0 sur 8 310 paires |
 | Voisines à moins de deux espèces d'écart | 0 |
 | Trois compagnes du lieu de naissance, du cran 0 au cran 30 | 0 |
 
-Permis : 650 paires (14 %) ont des climats trop différents pour partager une espèce. Ce compte suppose encore qu'on passe à pied entre toutes les voisines : voir « La mer ».
+Permis : 680 paires (8 %) ont des climats trop différents pour partager une espèce. 1 330 provinces (15 %) sont des îles, sans voisine à pied.
 
-Caractères : 35 % de craintives, 24 % de territoriales, 23 % de chasseuses, 19 % de sociables. Une province sur deux (56 %) en montre au moins trois ; 7 % n'en montrent qu'un.
+Caractères : 36 % de craintives, 25 % de territoriales, 21 % de chasseuses, 18 % de sociables. Trois provinces sur cinq en montrent au moins trois ; 8 % n'en montrent qu'un.
 
 ## Les seuils de climat
 
-Calés sur les 287 provinces de terre des dix planètes (0 à 100 ; °C = 0,8 × valeur − 20). Le but : chaque adaptation existe dans presque chaque partie, sans être partout.
+Calés sur les 287 provinces de terre des dix planètes de la carte version 5 (0 à 100 ; °C = 0,8 × valeur − 20). Le but : chaque adaptation existe dans presque chaque partie, sans être partout.
 
 | Paysage | Provinces | Température | Eau | Altitude |
 |---|---|---|---|---|
@@ -73,16 +73,16 @@ Le froid prend près de la moitié des provinces : c'est la carte (deux rangées
 
 ## La mer
 
-`fauna::Province::by_land` dit si l'on passe à pied chez la voisine de l'est, puis du sud. Une aire ne traverse pas une frontière de mer, et deux provinces séparées par la mer n'ont plus rien à partager. Le champ vaut vrai partout tant que `planet::Province` ne le donne pas ; l'ajout du champ à la carte arrête la compilation dans `fauna/atlas.rs`, là où il faut le brancher.
+`fauna::Province::by_land`, lu sur la carte, dit si l'on passe à pied chez la voisine de l'est, puis du sud (nage de 200 m au plus). Une aire ne traverse pas une frontière de mer, et deux provinces séparées par la mer n'ont rien à partager. Sur dix planètes, 26 à 32 frontières sur 56 sont ouvertes : il faut donc plus d'espèces.
 
-**Le plafond de 40 espèces ne tiendra plus.** Essai avec des frontières estimées sur les dix planètes (outil jetable, à refaire avec le vrai champ) :
+| Plafond | Tirages en défaut sur 100, graines 1 à 10 | Une rivale sans place |
+|---|---|---|
+| 40 | 80 (compté par `dir-monde`) | |
+| 48 | 21 | 59 |
+| 52 | 10 | 21 |
+| 56 | 10, tous sur la graine 6 | 0 |
 
-| Frontière franchissable | Plafond 40 | Plafond 48 | Plafond 56 |
-|---|---|---|---|
-| Sans nager du tout | 90 tirages sur 100 signalés | 42 | 2 |
-| Avec une nage de 200 m au plus, comme le joueur | 60 | 3 | 0 |
-
-Au plafond de 40, 6 à 13 provinces par planète, en moyenne, auraient moins de quatre espèces (une seule est une île à qui moins suffit). Décidé, provisoire (décision 127) : une nage de 200 m au plus compte comme un passage à pied (la règle 4 de la spec 017), et le plafond monte à 48. Les deux arrivent ensemble, avec le vrai champ ; d'ici là, le plafond reste à 40.
+Le défaut restant venait de la règle : une glace à deux espèces touchait trois voisines incompatibles entre elles, et devait en partager une avec chacune. Un tel **carrefour** a maintenant quatre espèces (`crossroads`, `fauna/spread.rs`). Avec 56, plus aucun défaut.
 
 ## Où régler
 
@@ -99,7 +99,7 @@ La porte vers la carte est dans `fauna/atlas.rs`. Tout changement de tirage ou d
 ## Limites
 
 - Tirage provisoire : `eco_sim` remplacera la source (lot E7d), pas l'interface.
-- `by_land` n'est pas encore donné par la carte : aujourd'hui, une aire peut traverser la mer.
+- `eco_sim` s'arrête à 40 espèces : à relever quand il sera relié (E7d).
 - Les dix lieux de naissance vont encore changer de place : relancer alors le compte et la page.
 - Deux lieux de naissance dans la même province ont la même faune à graine égale.
 - La glace, le désert et le marais font la moitié des provinces ; le maquis n'en a qu'une sur 287. La page le montre : c'est la carte, pas la faune.

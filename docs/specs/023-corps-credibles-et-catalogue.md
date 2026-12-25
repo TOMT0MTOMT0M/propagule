@@ -2,7 +2,7 @@
 
 Origine : retour de Tom, 25/12/2026. Les créatures font « très irréel », certaines seulement sont crédibles ; il faut plus de diversité, et bien plus de pattes, poils, cornes, peaux, yeux et formes, dans la faune comme dans l'éditeur.
 
-État : **brouillon**. Les chiffres viennent des trois fiches de recherche en cours (`out/essaim/dir-creatures/eclaireur/` : `anatomie-mammiferes.md`, `anatomie-aquatique.md`, `catalogue-pieces.md`), versées ensuite dans `docs/references/`. Aucun lot ne part sans les siens.
+État : lot C1 lancé le 25/12. Chiffres : [mammifères](../references/anatomie-mammiferes.md), [aquatiques](../references/anatomie-aquatique.md), [pièces de surface](../references/pieces-de-surface.md). Beaucoup y sont des estimations, marquées comme telles : chaque lot regarde de vraies photos avant de s'en servir.
 
 ## But
 
@@ -44,11 +44,12 @@ Une créature se lit d'abord comme un animal, puis comme un animal inconnu. Le j
 | Lot | Contenu | Où |
 |---|---|---|
 | C1 | La chair des membres, l'épaule, la croupe, l'encolure, la section du tronc | `creature_mesh/src/anatomy.rs`, `field.rs` |
-| C2 | Pieds et mains : quatre formes au moins, avant et arrière | `anatomy.rs`, `shape.rs` (choix D4 de la Trame) |
+| C1b | La faune sur les mêmes bases : plus de tronc en perles, coudes vers l'arrière, bassin oblique, angles avant et arrière distincts | `fauna.rs` |
+| C2 | Pieds et mains : quatre formes au moins, avant et arrière ; le gène `Claws` (nombre, longueur, largeur, courbure) compte déjà dans les stats mais n'est pas dessiné | `anatomy.rs`, `shape.rs` (choix D4 de la Trame) |
 | C3 | Têtes : crânes et mâchoires par régime, yeux dans leur orbite | `fronts.rs`, `anatomy.rs` |
 | C4 | Format de recette des pièces (**ADR avant**) ; cornes, bois, défenses, oreilles, crêtes | `creature_core/src/part.rs`, `codec.rs`, `creature_mesh` |
 | C5 | Pelages et peaux : matières franchement différentes, longueur et sens du poil | `godot/creature/**` |
-| C6 | Corps et pièces aquatiques | `fauna.rs`, `veil.rs`, lot E9 de la spec 018 |
+| C6 | Corps fuselé d'abord, puis nageoires réglables (aujourd'hui toujours dressées, symétriques, d'une seule forme), puis la peau | `fauna.rs`, `veil.rs`, lot E9 de la spec 018 |
 | C7 | Le choix dans la Trame, au fil des lots C2 à C6 | `TrameChoices` ici ; écrans et prix chez `dir-jeu` |
 
 C1 passe avant tout : une corne posée sur des boules reste fausse.

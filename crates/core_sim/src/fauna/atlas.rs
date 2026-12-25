@@ -15,6 +15,7 @@ impl From<&planet::Province> for Province {
             water,
             light,
             altitude,
+            by_land,
         } = *from;
         Self {
             land,
@@ -23,8 +24,7 @@ impl From<&planet::Province> for Province {
             light,
             altitude,
             biome: biome as u8,
-            // `planet::Province` ne le dit pas encore : on passe partout en attendant.
-            by_land: [true; 2],
+            by_land,
         }
     }
 }
@@ -40,7 +40,7 @@ pub fn births(map: &WorldMap) -> [(&'static str, usize); 10] {
 }
 
 /// Province d'un point du monde ; l'est rejoint l'ouest, le nord et le sud sont bornés.
-fn province_at(at: Vec2) -> usize {
+pub fn province_at(at: Vec2) -> usize {
     let column = at.x.rem_euclid(WIDTH_MM) / (WIDTH_MM / COLUMNS as i32);
     let row = at.y.clamp(0, DEPTH_MM - 1) / (DEPTH_MM / ROWS as i32);
     row as usize * COLUMNS + column as usize
@@ -61,6 +61,7 @@ mod tests {
                 water: 3,
                 light: 4,
                 altitude: 5,
+                by_land: [true, false],
             };
             let expected = Province {
                 land: 1,
@@ -69,7 +70,7 @@ mod tests {
                 light: 4,
                 altitude: 5,
                 biome: rank,
-                by_land: [true; 2],
+                by_land: [true, false],
             };
             assert_eq!(Province::from(&from), expected);
         }

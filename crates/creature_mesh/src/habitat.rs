@@ -69,6 +69,32 @@ impl Habitat {
         }
     }
 
+    /// Milieux qui se touchent : on y croise les mêmes bêtes d'une heure de marche à l'autre.
+    pub fn is_near(self, other: Self) -> bool {
+        use Habitat::{
+            Amphibious, Desert, Grassland, Ice, Littoral, Maquis, Marsh, Rainforest, Savanna,
+            Taiga, TemperateForest, Tundra, Volcanic,
+        };
+        const NEAR: [(Habitat, Habitat); 14] = [
+            (Ice, Tundra),
+            (Tundra, Taiga),
+            (Taiga, TemperateForest),
+            (TemperateForest, Grassland),
+            (TemperateForest, Marsh),
+            (Rainforest, Marsh),
+            (Rainforest, Savanna),
+            (Grassland, Marsh),
+            (Grassland, Savanna),
+            (Grassland, Maquis),
+            (Savanna, Desert),
+            (Maquis, Desert),
+            (Maquis, Volcanic),
+            (Littoral, Amphibious),
+        ];
+        let pair = |(a, b): &(Self, Self)| (*a, *b) == (self, other) || (*b, *a) == (self, other);
+        self == other || NEAR.iter().any(pair)
+    }
+
     pub(crate) fn milieu(self) -> &'static Milieu {
         &MILIEUX[usize::from(self.code())]
     }

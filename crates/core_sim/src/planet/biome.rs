@@ -49,7 +49,7 @@ impl Biome {
 ///
 /// Le désert demande 9 °C au moins et la taïga 4 °C au plus : comme le climat ne change que d'un
 /// degré par case, la steppe s'intercale toujours entre les deux.
-fn from_climate(temperature: i32, water: i32) -> Biome {
+pub fn from_climate(temperature: i32, water: i32) -> Biome {
     match temperature {
         ..=-107 => Biome::Ice,
         -106..=-16 => Biome::Tundra,

@@ -62,6 +62,32 @@ pub fn column_gap(from: usize, to: usize) -> i32 {
     (to as i32 - from as i32 + half).rem_euclid(COLUMNS as i32) - half
 }
 
+/// Distance entre deux cases, en cases, par le plus court.
+pub fn gap(from: usize, to: usize) -> i32 {
+    let dx = column_gap(from % COLUMNS, to % COLUMNS);
+    let dy = (to / COLUMNS) as i32 - (from / COLUMNS) as i32;
+    (dx * dx + dy * dy).isqrt()
+}
+
+/// Écart vers l'est (mm) ramené au plus court tour.
+pub fn unroll(x: i64) -> i64 {
+    let turn = i64::from(WIDTH_MM);
+    (x + turn / 2).rem_euclid(turn) - turn / 2
+}
+
+/// Un segment entier, dans la place rendue par [`foot`].
+pub const FOOT_ONE: i64 = 4_096;
+
+/// D'un point au pied qu'il a sur un segment (mm), et place de ce pied, de 0 à [`FOOT_ONE`].
+pub fn foot([x, y]: [i64; 2], [a, b]: [[i64; 2]; 2]) -> ([i64; 2], i64) {
+    let (ex, ey) = (b[0] - a[0], b[1] - a[1]);
+    let (px, py) = (x - a[0], y - a[1]);
+    let long = (ex * ex + ey * ey).max(1);
+    let along = ((px * ex + py * ey) * FOOT_ONE / long).clamp(0, FOOT_ONE);
+    let to = [ex * along / FOOT_ONE - px, ey * along / FOOT_ONE - py];
+    (to, along)
+}
+
 /// Cases à `radius` au plus d'un centre, dans l'ordre des indices de rangée, avec leur
 /// distance au carré. Les rangées du bord sont exclues.
 pub fn disc(center: usize, radius: i32) -> impl Iterator<Item = (usize, i32)> {

@@ -240,6 +240,22 @@ const BUMP_GAP_MS := 200
 const FEED_DB := {"lap": -22.0, "swallow": -22.0, "mouth_drip": -25.0, "bite": -21.0, "chew": -22.0}
 
 var animals := true
+# --- Ouvertures pour un autre hôte (`open_world_sound.gd`). Leurs valeurs par défaut laissent la
+# rive telle quelle. ---
+## Gain (linéaire) par boucle de `LOOPS` ; absente : 1.
+var bed_scale := {}
+## Corps qui appellent de jour et de nuit (répétés : plus souvent tirés) ; vide : personne.
+var day_callers: Array[String] = DAY_CALLERS
+var night_callers: Array[String] = NIGHT_CALLERS
+## Multiplient l'attente entre deux appels, entre deux sons de la vie proche.
+var call_spacing := 1.0
+var life_spacing := 1.0
+## Multiplie le poids d'une famille de la vie proche ; absente : 1.
+var life_scale := {}
+## Vitesse à laquelle l'insecte près de l'oreille approche ; 0 : jamais.
+var fly_rate := 1.0
+## Sols de pas de plus : surface → préfixe des sons dans la banque (`<préfixe>_<variante>`).
+var extra_steps := {}
 
 var _bank := Bank.new()
 var _air: AudioEffectLowPassFilter
@@ -454,7 +470,7 @@ func footstep(
 	var extra := maxi(_step_times.size() - STEP_CROWD, 0)
 	soft += maxf(STEP_CROWD_DB * extra, STEP_CROWD_FLOOR_DB)
 	surface = STEP_ALIASES.get(surface, surface)
-	if not Voices.SURFACES.has(surface):
+	if not Voices.SURFACES.has(surface) and not extra_steps.has(surface):
 		surface = "herbe"
 	_last_step = (_last_step + 1 + randi() % (STEP_VARIANTS - 1)) % STEP_VARIANTS
 	var mass := maxf(mass_kg, 0.05)
@@ -462,6 +478,7 @@ func footstep(
 	var pitch := clampf(pow(mass / 30.0, -0.16), 0.6, STEP_MAX_PITCH)
 	var db := clampf(-14.0 + 5.0 * log(mass / 30.0) / log(10.0), -28.0, STEP_MAX_DB) + soft
 	var family := "neige_mouillee" if surface == "neige" and _snow_wet > 0.5 else surface
+	family = extra_steps.get(family, family)
 	_move(_bank.fetch("%s_%d" % [family, _last_step]), MOVES, db, pitch)
 	if mass > 80.0:
 		var weight := clampf(-18.0 + 10.0 * log(mass / 80.0) / log(10.0), -18.0, -4.0)
@@ -626,6 +643,8 @@ func _process(delta: float) -> void:
 		"aurora": 0.022 * _aurora * (1.0 - _submerged),
 		"underwater": 0.4 * _submerged,
 	}
+	for layer: String in bed_scale:
+		goals[layer] *= float(bed_scale[layer])
 	var fog: float = _event_now.get(&"brume", 0.0)
 	for layer: String in ["wind", "leaves", "river"]:
 		goals[layer] *= 1.0 - 0.6 * fog
@@ -705,17 +724,19 @@ func _update_animals(delta: float) -> void:
 	if _next_animal > 0.0:
 		return
 	# Irrégulier, et parfois un long silence.
-	_next_animal = randf_range(8.0, 24.0) * (1.0 + 1.8 * _night)
+	_next_animal = randf_range(8.0, 24.0) * (1.0 + 1.8 * _night) * call_spacing
 	if randf() < 0.18:
 		_next_animal += randf_range(25.0, 55.0)
 	# La brume fait taire une bonne part des bêtes.
 	if quiet or randf() < 0.7 * float(_event_now.get(&"brume", 0.0)):
 		return
-	_queue_call(NIGHT_CALLERS if _night_goal >= 0.5 else DAY_CALLERS)
+	_queue_call(night_callers if _night_goal >= 0.5 else day_callers)
 
 
 ## Place un appel (direction, distance, temps du trajet) et parfois la réponse d'un autre.
 func _queue_call(kinds: Array[String]) -> void:
+	if kinds.is_empty():
+		return
 	var kind: String = kinds[randi() % kinds.size()]
 	var spec: Array = CALLERS[kind]
 	var pan := randf_range(-0.85, 0.85)
@@ -835,6 +856,34 @@ func _panner(bus: StringName) -> AudioEffectPanner:
 	if AudioServer.get_bus_effect_count(index) < 2:
 		AudioServer.add_bus_effect(index, AudioEffectPanner.new())
 	return AudioServer.get_bus_effect(index, 1)
+
+
+## Vent du moment, rafales comprises (0 à 1,2).
+func wind_now() -> float:
+	return clampf(_wind * _gust, 0.0, 1.2)
+
+
+## Ce que la nuit, ses accalmies et le danger laissent au fond (gain linéaire).
+func bed_hold() -> float:
+	return db_to_linear((float(NIGHT_DB["leaves"]) + _lull) * _night + TENSE_DB * _tension)
+
+
+## Un son de mouvement d'un autre hôte, sous les mêmes garde-fous.
+func move_sound(stream: AudioStreamWAV, db: float, pitch := 1.0) -> bool:
+	return _move(stream, MOVES, db, pitch)
+
+
+## L'origine du monde s'est déplacée : les points de pose retenus suivent.
+func shift_steps(by: Vector3) -> void:
+	for i in _step_spots.size():
+		_step_spots[i] -= Vector4(by.x, by.y, by.z, 0.0)
+
+
+## Voyage : plus de pas retenus ni d'appels en route.
+func forget_places() -> void:
+	_step_spots.clear()
+	_leg_at.clear()
+	_calls.clear()
 
 
 ## Une gorgée ; à appeler à chaque gorgée de l'animation.
@@ -1052,7 +1101,7 @@ func _update_details(delta: float) -> void:
 				_play("ice_crack", AIR, randf_range(-27.0, -22.0), randf_range(0.85, 1.15))
 	var calm := _wind < 0.35 and _rain < 0.05 and _snow < 0.1
 	if calm and animals and _night < 0.25 and _temperature > 10.0 and heard:
-		_next_fly -= delta
+		_next_fly -= delta * fly_rate
 		if _next_fly <= 0.0:
 			_next_fly = randf_range(70.0, 200.0)
 			_play("fly_by", AIR, randf_range(-31.0, -26.0))
@@ -1081,6 +1130,7 @@ func _update_life(delta: float) -> void:
 		_next_life = randf_range(LIFE_LONG_WAIT.x, LIFE_LONG_WAIT.y)
 	if phase == 2:
 		_next_life *= LIFE_DARK_SLOWER
+	_next_life *= life_spacing
 	var foul := _rain > LIFE_RAIN or _wind > LIFE_WIND or _snow > LIFE_SNOW
 	if animals and not foul and _submerged < 0.5:
 		_sound_life(_draw_life(phase))
@@ -1091,7 +1141,7 @@ func _draw_life(phase: int) -> String:
 	var weights := {}
 	var total := 0.0
 	for family: String in LIFE_WEIGHTS:
-		var weight: float = LIFE_WEIGHTS[family][phase]
+		var weight: float = LIFE_WEIGHTS[family][phase] * float(life_scale.get(family, 1.0))
 		if family == "life_plop" and _water >= LIFE_WATER_M:
 			weight = 0.0
 		if family == "life_buzz" and _temperature <= LIFE_WARM_C:

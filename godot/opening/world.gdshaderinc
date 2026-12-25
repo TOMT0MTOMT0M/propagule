@@ -1,6 +1,7 @@
-// La Terre d'un seul tenant, de l'espace au ras de l'eau. Unité : le kilomètre.
-// L'origine est le point visé, au niveau de la mer ; Y monte. Toutes les octaves de relief
-// valent zéro à l'origine : il y a donc toujours une côte sous la caméra, à toute altitude.
+// Le bord de l'eau, du sortir de la brume au ras des vagues. Unité : le kilomètre. Plus haut, c'est la
+// planète de la partie qu'on voit (`planet_stage.gd`).
+// L'origine est le point visé, au niveau de l'eau ; Y monte. Toutes les octaves de relief
+// valent zéro à l'origine : il y a donc toujours une rive sous la caméra, à toute altitude.
 
 uniform vec3 cam = vec3(0.0, 9000.0, 0.0);
 uniform mat3 view_basis;
@@ -8,11 +9,8 @@ uniform vec3 sun_dir = vec3(0.0, 0.2, -0.98);
 uniform float clock = 0.0;
 uniform float tan_half = 0.5; // tangente du demi-angle vertical
 uniform float exposure = 1.0;
-uniform float cloud_volume = 0.0; // 0 : nappe vue de loin, 1 : nuages en épaisseur
+uniform float cloud_volume = 0.0; // part des nuages en épaisseur
 
-// Terre réelle (NASA Blue Marble) : couleur des terres, distance à la côte en alpha.
-uniform sampler2D earth_map : filter_linear_mipmap, repeat_enable;
-uniform mat3 to_globe; // repère local vers repère terrestre
 // Sols photographiés du ciel (Poly Haven).
 uniform sampler2D sand_map : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D rock_map : filter_linear_mipmap_anisotropic, repeat_enable;
@@ -44,8 +42,6 @@ const float BETA_M = 0.0045;
 const float AIR_TOP = 90.0;
 const float CLOUD_LOW = 1.5;
 const float CLOUD_TOP = 4.6;
-// Sous cette altitude (au coeur des nuages), le relief prend sa vraie hauteur.
-const float RELIEF_BELOW = 3.6;
 
 uint mix_bits(uint h) {
 	h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
@@ -120,30 +116,6 @@ float shore_tilt(vec2 p) {
 
 float octave_height(float wave) {
 	return min(0.15 * pow(wave, 0.4), 0.05 * wave);
-}
-
-vec4 earth_at(vec3 p, float foot) {
-	vec3 g = normalize(to_globe * (p + vec3(0.0, R, 0.0)));
-	vec2 uv = vec2(atan(g.y, g.x) / TAU + 0.5, 0.5 - asin(clamp(g.z, -1.0, 1.0)) / PI);
-	return textureLod(earth_map, uv, max(log2(foot / 9.8), 0.0));
-}
-
-// Vu de haut : la vraie côte, un peu mangée par la mer et brouillée ; le détail et les
-// abords du point d'arrivée sont inventés, et identiques au relief proche.
-float land_far(vec3 p, float foot, float coast) {
-	float away = smoothstep(25.0, 110.0, length(p));
-	float h = shore_tilt(p.xz) + away * ((coast - 0.5) * 3.2 - 0.05);
-	h += away * 0.55 * (noise3(p / 151.0 + 3.0) + 0.6 * noise3(p / 67.0));
-	float wave = 35.0;
-	for (int k = 0; k < 10; k++) {
-		if (wave < foot * 1.5) {
-			break;
-		}
-		h += octave_height(wave) * noise3(p / wave) * 1.5;
-		p.xz = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * p.xz;
-		wave *= 0.49;
-	}
-	return h;
 }
 
 float land_near(vec2 p, float foot) {
@@ -522,27 +494,6 @@ vec3 near_ground(vec2 p, float h, vec3 n, int kind, float luck, float foot) {
 	return mix(c, vec3(0.62, 0.68, 0.76), white * smoothstep(0.6, 0.85, n.y));
 }
 
-vec3 far_ground(vec3 p, vec3 photo, float h, float foot) {
-	float wet = clamp(0.5 + 0.9 * (noise3(p / 90.0) + 0.6 * noise3(p / 21.0)), 0.0, 1.0);
-	vec3 made = mix(vec3(0.110, 0.088, 0.050), vec3(0.034, 0.050, 0.020), smoothstep(0.25, 0.65, wet));
-	vec3 real = tone(photo) * 0.85;
-	real = mix(real, made, 0.18);
-	vec3 c = mix(made, real, smoothstep(30.0, 160.0, length(p)));
-	float home = exp(-dot(p.xz, p.xz) / 3600.0);
-	// Vu de haut, le lieu a sa couleur propre : sol du site, bois selon ce qu'il en porte.
-	float patches = noise3(p / 2.3) + 0.6 * noise3(p / 0.71) + 0.35 * noise3(p / 0.23);
-	vec3 local = vec3(0.105, 0.082, 0.046) * site_ground * clamp(1.0 + 0.55 * patches, 0.45, 1.7);
-	local = mix(local, vec3(0.026, 0.042, 0.015) * site_leaf, clamp(site_woods, 0.0, 1.0) * smoothstep(-0.35, 0.25, patches + noise3(p / 6.0) + site_woods - 0.7));
-	// Croûtes et hauts-fonds à sec d'une lagune.
-	local = mix(local, vec3(0.50, 0.46, 0.38), site_shallow * smoothstep(0.15, 0.55, noise3(p / 1.7) + 0.5 * noise3(p / 0.4)));
-	c = mix(c, local, home * smoothstep(0.02, 0.2, abs(site_ground.x - 1.0) + abs(site_ground.z - 1.0) + (1.0 - min(site_woods, 0.93)) + site_shallow));
-	c = mix(c, vec3(0.62, 0.68, 0.74), home * site_snow * smoothstep(-0.5, 0.4, noise3(p / 9.0) + noise3(p / 3.1) * 0.5));
-	// La glace est revenue sur les hautes terres du nord.
-	vec3 g = normalize(to_globe * (p + vec3(0.0, R, 0.0)));
-	float cold = abs(g.z) + 0.05 * noise3(p / 260.0) + 0.03 * noise3(p / 70.0);
-	return mix(c, vec3(0.62, 0.68, 0.74), smoothstep(0.835, 0.875, cold));
-}
-
 vec3 wave_normal(vec2 metres, float foot, out float rough) {
 	vec2 slope = vec2(0.0);
 	float lost = 0.0;
@@ -694,71 +645,97 @@ vec3 water_color(vec3 p, vec3 rd, vec3 up, float foot, float bed, vec3 lit, bool
 	return color;
 }
 
-// 1 entre quelques dizaines et quelques centaines de kilomètres d'altitude.
-float middle(float alt) {
-	return smoothstep(45.0, 130.0, alt) * (1.0 - smoothstep(900.0, 2600.0, alt));
-}
-
-// Bancs de brume et petits amas, en kilomètres.
-float banks(vec3 p, float foot) {
-	float f = noise3(p / 61.0 + 2.0) + 0.55 * noise3(p / 23.0) + 0.30 * noise3(p / 8.7 + 4.0);
-	f += 0.17 * noise3(p / 3.3) * (1.0 - smoothstep(0.6, 2.0, foot));
-	return smoothstep(0.12, 0.62, f);
-}
-
 // Tout ce qu'on voit dans une direction. `foot_angle` : angle couvert par un pixel.
 vec3 world(vec3 ro, vec3 rd, float foot_angle, float dither, bool fine) {
 	vec2 sea = shell(ro, rd, 0.0);
 	float t = sea.x < sea.y && sea.x > 0.0 ? sea.x : 1e6;
 	vec3 color = vec3(0.0);
-	bool low = ro.y < RELIEF_BELOW;
 	bool land = false;
 	float graze = 1.0; // passage le plus près d'une crête, en pixels
 	float graze_s = 0.0;
-	if (low) {
-		float s = 0.0004;
-		float last_s = s;
-		float limit = min(t, 50.0);
-		int tries = fine ? 130 : 56;
-		for (int i = 0; i < tries; i++) {
-			vec3 q = ro + rd * s;
-			if (s > limit || (q.y > 2.2 && rd.y > 0.0)) {
-				break;
-			}
-			float bare = land_near(q.xz, max(s * 0.004, 0.012));
-			float gap = q.y - bare;
-			if (fine && gap < 0.009 && s < 2.5) {
-				int kind;
-				float luck;
-				gap -= cover_height(q.xz, bare, s * foot_angle, kind, luck);
-			}
-			if (fine && s > 0.25 && bare > 0.012 && gap < graze * s * foot_angle * 1.6) {
-				graze = max(gap / (s * foot_angle * 1.6), 0.0);
-				graze_s = s;
-			}
-			if (gap < s * 0.0008) {
-				land = true;
-				if (fine) {
-					// Dichotomie : efface les marches laissées par le pas de la marche.
-					for (int j = 0; j < 5; j++) {
-						float mid = 0.5 * (last_s + s);
-						vec3 w = ro + rd * mid;
-						float under = mid < 2.5 ? ground_height(w.xz, mid * foot_angle) : land_near(w.xz, mid * 0.004);
-						if (w.y < under) {
-							s = mid;
-						} else {
-							last_s = mid;
-						}
-					}
-				}
-				t = s;
-				break;
-			}
-			last_s = s;
-			s += max(gap * 0.5, s * (fine && gap < 0.012 && s < 2.5 ? 0.005 : 0.024) + 0.00015);
+	float along = 0.0004;
+	float last_along = along;
+	float along_2 = along; // l'avant-dernier pas, et les écarts au sol des deux derniers
+	float gap_1 = 1e6;
+	float gap_2 = 1e6;
+	float limit = min(t, 50.0);
+	// Les embruns, minuscules, se contentent de peu ; la grande goutte montre la rive entière.
+	int tries = fine || foot_angle < 0.01 ? 130 : 56;
+	for (int i = 0; i < tries; i++) {
+		vec3 q = ro + rd * along;
+		if (along > limit || (q.y > 2.2 && rd.y > 0.0)) {
+			break;
 		}
+		float bare = land_near(q.xz, max(along * 0.004, 0.012));
+		float gap = q.y - bare;
+		if (fine && gap < 0.009 && along < 2.5) {
+			int kind;
+			float luck;
+			gap -= cover_height(q.xz, bare, along * foot_angle, kind, luck);
+		}
+		float crest_s = along;
+		float crest_gap = gap;
+		if (along > 0.25 && gap_1 < gap && gap_1 <= gap_2 && gap_1 < (along - along_2) * 0.6) {
+			// Le rayon est passé au ras d'une crête entre deux pas : on cherche son plus bas (section
+			// dorée). Sans cela, les sommets lointains sortaient en marches, ou détachés de leur colline.
+			float size = max(along * 0.004, 0.012);
+			float a = along_2;
+			float b = along;
+			float s1 = b - 0.618 * (b - a);
+			float s2 = a + 0.618 * (b - a);
+			float g1 = ro.y + rd.y * s1 - land_near(ro.xz + rd.xz * s1, size);
+			float g2 = ro.y + rd.y * s2 - land_near(ro.xz + rd.xz * s2, size);
+			for (int j = 0; j < 7; j++) {
+				if (g1 < g2) {
+					b = s2;
+					s2 = s1;
+					g2 = g1;
+					s1 = b - 0.618 * (b - a);
+					g1 = ro.y + rd.y * s1 - land_near(ro.xz + rd.xz * s1, size);
+				} else {
+					a = s1;
+					s1 = s2;
+					g1 = g2;
+					s2 = a + 0.618 * (b - a);
+					g2 = ro.y + rd.y * s2 - land_near(ro.xz + rd.xz * s2, size);
+				}
+			}
+			crest_s = g1 < g2 ? s1 : s2;
+			crest_gap = min(g1, g2);
+			if (crest_gap < crest_s * 0.0008) {
+				last_along = along_2;
+				along = crest_s;
+				gap = crest_gap;
+			}
+		}
+		float beside = (crest_gap / crest_s - 0.0008) / foot_angle;
+		if (crest_s > 0.25 && bare > 0.012 && beside < graze) {
+			graze = max(beside, 0.0);
+			graze_s = crest_s;
+		}
+		if (gap < along * 0.0008) {
+			land = true;
+			// Dichotomie : efface les marches laissées par le pas de la marche.
+			for (int j = 0; j < 5; j++) {
+				float mid = 0.5 * (last_along + along);
+				vec3 w = ro + rd * mid;
+				float under = fine && mid < 2.5 ? ground_height(w.xz, mid * foot_angle) : land_near(w.xz, mid * 0.004);
+				if (w.y < under) {
+					along = mid;
+				} else {
+					last_along = mid;
+				}
+			}
+			t = along;
+			break;
+		}
+		along_2 = last_along;
+		last_along = along;
+		gap_2 = gap_1;
+		gap_1 = gap;
+		along += max(gap * 0.5, along * (fine && gap < 0.012 && along < 2.5 ? 0.005 : 0.024) + 0.00015);
 	}
-	if (low && fine && !land && sea_ready && ro.y < 0.06 && rd.y < 0.0) {
+	if (fine && !land && sea_ready && ro.y < 0.06 && rd.y < 0.0) {
 		// Au ras de l'eau, on cherche la vraie crête et non le plan moyen.
 		float crest = 0.0009;
 		float from = max((ro.y - crest) / -rd.y, 0.0002);
@@ -791,8 +768,8 @@ vec3 world(vec3 ro, vec3 rd, float foot_angle, float dither, bool fine) {
 	vec3 rn;
 	vec3 rat;
 	float nearest = min(t, 6.0);
-	float rt = low && site_ruins > 0.5 ? ruins(ro, rd, nearest, rn, rat) : 1e7;
-	if (low && rt < nearest) {
+	float rt = site_ruins > 0.5 ? ruins(ro, rd, nearest, rn, rat) : 1e7;
+	if (rt < nearest) {
 		t = rt;
 		p = ro + rd * t;
 		vec3 lit = sun_through_air(p);
@@ -805,32 +782,8 @@ vec3 world(vec3 ro, vec3 rd, float foot_angle, float dither, bool fine) {
 		color = base * (lit * 5.0 * max(dot(rn, sun_dir), 0.0) + fill);
 	} else if (t < 1e6) {
 		vec3 lit = sun_through_air(p);
-		vec3 toward = normalize(sun_dir - up * dot(sun_dir, up) + 1e-5);
-		float e = max(foot * 1.5, 0.004);
-		float h;
-		vec3 color_far = vec3(0.0);
 		vec3 n = up;
-		float side = 0.0;
-		float shore = 1.0; // part de terre dans le pixel
-		if (!low) {
-			vec4 photo = earth_at(p, foot);
-			h = land_far(p, foot, photo.a);
-			// La côte se découpe sur un relief moins fin que celui de l'ombrage : à l'échelle
-			// d'un pixel, ses dentelures dessinaient des marches.
-			float coast_h = land_far(p, foot * 3.5, photo.a);
-			float steep = abs(earth_at(p + toward * e, foot).a - photo.a);
-			steep += abs(earth_at(p + cross(up, toward) * e, foot).a - photo.a);
-			float blend = clamp(steep * 2.2 + foot * 0.006, 0.02, 0.35);
-			shore = smoothstep(-blend, blend, coast_h);
-			if (shore > 0.0) {
-				float ahead = land_far(p + toward * e, foot, photo.a);
-				// En descendant, le soleil rasant creuse le relief.
-				side = dot(up, sun_dir) - (ahead - h) / e * (0.7 + 2.3 * middle(ro.y));
-				color_far = far_ground(p, photo.rgb, h, foot);
-			}
-		} else {
-			h = land_near(p.xz, land ? foot : max(foot, 0.006));
-		}
+		float h = land_near(p.xz, land ? foot : max(foot, 0.006));
 		if (land) {
 			int kind;
 			float luck;
@@ -868,50 +821,12 @@ vec3 world(vec3 ro, vec3 rd, float foot_angle, float dither, bool fine) {
 			color += base * lit * back * shade * (kind == 2 ? 7.0 : 2.5);
 			float mirror = wet * (0.04 + 0.7 * pow(1.0 - max(-dot(rd, up), 0.0), 5.0));
 			color += (vec3(0.45, 0.42, 0.38) * lit + 0.05) * mirror;
-		} else if (!low && shore > 0.0) {
-			color = color_far * (lit * 5.5 * max(side, 0.0) + vec3(0.30, 0.38, 0.52) * (0.05 + 0.9 * lit.g));
-			if (shore < 1.0) {
-				color = mix(water_color(p, rd, up, foot, min(h, 0.0), lit, false), color, shore);
-			}
 		} else {
-			color = water_color(p, rd, up, foot, h, lit, fine && low);
+			color = water_color(p, rd, up, foot, h, lit, fine);
 		}
-	}
-	// Nuages vus de loin : une nappe posée sur la surface, avec son ombre.
-	if (!low && cloud_volume < 1.0 && t < 1e6) {
-		vec3 toward = normalize(sun_dir - up * dot(sun_dir, up) + 1e-5);
-		float cover = cloud_cover(p, foot);
-		float e = max(foot * 2.0, 9.0);
-		float ahead = cloud_cover(p + toward * e, foot);
-		float a = smoothstep(0.02, 0.42, cover);
-		float shadow = smoothstep(0.05, 0.45, ahead);
-		vec3 lit = sun_through_air(p + up * 6.0);
-		float relief = clamp(1.0 + (cover - ahead) * 2.4, 0.25, 1.7);
-		vec3 white = lit * 2.9 * (max(dot(up, sun_dir), 0.0) * 0.85 + 0.09) * relief;
-		white += vec3(0.05, 0.07, 0.10) * lit.g;
-		float keep = 1.0 - cloud_volume;
-		color = mix(color * (1.0 - 0.5 * shadow * keep), white, a * 0.94 * keep);
-	}
-	float mid_way = !low && t < 1e6 ? middle(ro.y) : 0.0;
-	if (mid_way > 0.0) {
-		// Deux couches : des amas clairs et, décalée loin du soleil, leur ombre portée.
-		vec3 toward = normalize(sun_dir - up * dot(sun_dir, up) + 1e-5);
-		float puff = banks(p, foot);
-		float shadow = banks(p + toward * 11.0, foot);
-		vec3 lit = sun_through_air(p + up * 4.0);
-		color *= 1.0 - 0.55 * shadow * mid_way;
-		float edge = clamp(1.0 + (puff - banks(p + toward * 3.0, foot)) * 1.8, 0.35, 1.8);
-		vec3 white = lit * vec3(1.15, 1.02, 0.90) * edge * 0.75 + vec3(0.030, 0.042, 0.065);
-		color = mix(color, white, puff * 0.82 * mid_way);
 	}
 	vec3 through;
 	vec3 veil = air(ro, rd, t, fine ? 12 : 6, through);
-	if (t < 1e6) {
-		// Vu de haut, un voile bleu trop fort effacerait le relief : on le perce un peu.
-		float clear = 0.55 * smoothstep(8.0, 60.0, ro.y) + 0.20 * middle(ro.y);
-		veil *= 1.0 - clear;
-		through = pow(through, vec3(1.0 - clear));
-	}
 	color = color * through + veil;
 	if (t >= 1e6) {
 		color += sun_disc(rd) * through;
@@ -938,4 +853,12 @@ vec3 develop(vec3 c) {
 	c *= exposure;
 	c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
 	return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
+}
+
+// L'inverse de `develop` : la planète arrive déjà développée, la brume se pose dans la même lumière.
+vec3 undevelop(vec3 shown) {
+	vec3 c = pow(min(shown, vec3(0.985)), vec3(2.2));
+	vec3 a = 2.51 - 2.43 * c;
+	vec3 b = 0.03 - 0.59 * c;
+	return (sqrt(b * b + 0.56 * a * c) - b) / (2.0 * a) / exposure;
 }

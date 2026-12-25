@@ -1,16 +1,17 @@
 //! La carte du monde, calculée une fois par graine et lue partout.
 
 use super::biome::{biomes, census, Biome};
+use super::births::{Births, Lands, Terrain, LAKE_RANK, VENTS_RANK};
 use super::climate::{shift, surface_light, weather, Weather};
-use super::grid::{around, layered, CELLS, CELL_MM, COLUMNS, ROWS};
-use super::places::{cell_at, center_of, choose_births};
-use super::relief::{breach, continents, rock, sculpt, Continents, Relief};
+use super::flow::{flood, Flow};
+use super::grid::{around, blur, layered, CELLS, CELL_MM, COLUMNS, ROWS};
+use super::mend::{light_vents, mendable, open_rift, wake_arcs};
+use super::places::{cell_at, center_of};
+use super::relief::{breach, continents, finish, rock, sculpt, Continents, Relief, Rough};
 use super::tectonics::{crust, Crust};
 use super::trails::{distance_to_trails, open_trails, Trail};
 use super::walls::{Wall, Walls};
-use super::water::{
-    deltas, dig_lakes, fields, named_lake, runoff, settle_waters, Fields, DRY, RIVER_FLOW,
-};
+use super::water::{dig_lakes, fields, named_lake, runoff, settle_waters, Fields, DRY, RIVER_FLOW};
 use super::{DEPTH_MM, PLANET_VERSION, WIDTH_MM};
 use crate::sites::SITE_KEYS;
 use crate::{Rng, Vec2};
@@ -48,10 +49,13 @@ pub struct Province {
     pub water: i32,
     pub light: i32,
     pub altitude: i32,
+    /// Passe-t-on à pied chez la voisine de l'est, puis du sud ? Sous 30°, nages de 200 m au plus,
+    /// sans sortir des deux provinces, entre les plus grands morceaux de terre de chacune.
+    pub by_land: [bool; 2],
 }
 
-const PROVINCE_COLUMNS: usize = 8;
-const PROVINCE_CELLS: usize = COLUMNS / PROVINCE_COLUMNS;
+pub(super) const PROVINCE_COLUMNS: usize = 8;
+pub(super) const PROVINCE_CELLS: usize = COLUMNS / PROVINCE_COLUMNS;
 /// Altitude qui vaut 100 dans [`Climate::altitude`].
 const HIGHEST_MM: i32 = 700_000;
 
@@ -73,20 +77,32 @@ pub struct WorldMap {
     provinces: [Province; 32],
 }
 
+/// Le tirage d'une étape propre à une planète tirée.
+fn draw_stream(seed: u64, draw: u32, stage: u64) -> Rng {
+    stream(seed, u64::from(draw) << 8 | stage)
+}
+
 /// Chaque étape a son tirage : en changer une ne décale pas les autres.
 fn stream(seed: u64, stage: u64) -> Rng {
     let mixed = Rng::new(seed ^ 0x504C_414E_4554_0000).next_u64();
     Rng::new(mixed ^ stage.wrapping_mul(0x9E37_79B9_7F4A_7C15))
 }
 
+/// Étape des plages et du fond de la mer, la même au brouillon et à la carte finie.
+const BEACH: u64 = 9;
 /// Tirages au plus avant de prendre le moins mauvais.
 const DRAWS: u32 = 16;
+/// Profondeur du lac nommé, en son point le plus creux.
+const NAMED_DEPTH: i32 = 8_000;
+/// Fois où l'on déplace les lieux trahis par le relief fini, avant de refuser la planète.
+const MOVES: usize = 6;
 /// Tirages menés en même temps.
 const HANDS: usize = 4;
-/// Bornes d'une planète : part de terre (millièmes), mer d'une liaison et de toutes (cases).
+/// Bornes d'une planète : part de terre (millièmes), cases à passer d'île en île entre les caps d'une
+/// liaison et de toutes.
 const LAND: (i32, i32) = (262, 338);
-const CROSSING: usize = 100;
-const CROSSINGS: usize = 300;
+const CROSSING: usize = 42;
+const CROSSINGS: usize = 130;
 /// Part des terres (millièmes) que le climat doit donner à chaque biome, au moins et au plus. Le
 /// marais, le littoral et le volcan viennent après, du relief.
 const SHARES: [(Biome, i32, i32); 9] = [
@@ -104,6 +120,41 @@ const SHARES: [(Biome, i32, i32); 9] = [
 const WARMER: i32 = 25;
 const WETTER: i32 = 75;
 
+/// Pourquoi une planète tirée est refusée. Les lieux sont des rangs de [`SITE_KEYS`].
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Refusal {
+    /// Rang du tirage, dès 1.
+    pub draw: u32,
+    /// Terres ou liaisons hors des bornes ; climat sans place pour un biome.
+    pub strain: i32,
+    pub climate: i32,
+    /// Lieux sans aucune case, avant le relief, puis sur le relief.
+    pub missing: Vec<usize>,
+    pub placeless: Vec<usize>,
+    /// Chaque lieu a des places, mais pas dix qui aillent ensemble.
+    pub crowded: bool,
+    /// Lieux que le relief fini a trahis, à chaque essai.
+    pub betrayed: Vec<usize>,
+    /// Biomes qui n'ont pas leur part des terres finies.
+    pub biomes: Vec<Biome>,
+    /// Lieux dont on a posé le volcan ou le fossé.
+    pub mended: Vec<usize>,
+}
+
+impl Refusal {
+    /// Rien de prévisible ne manque : le relief vaut d'être calculé.
+    fn sound(&self) -> bool {
+        self.strain == 0 && self.climate == 0 && self.missing.is_empty()
+    }
+
+    /// Les lieux d'abord : la carte de secours en relâche le moins possible.
+    fn weight(&self) -> (usize, i32) {
+        let lacking = self.missing.len() + self.placeless.len();
+        let shaky = usize::from(self.crowded || !self.betrayed.is_empty());
+        (lacking * 2 + shaky, self.strain + self.climate)
+    }
+}
+
 /// Continents et climat retenus.
 struct Planet {
     world: Continents,
@@ -112,47 +163,66 @@ struct Planet {
 }
 
 impl Planet {
-    /// Tire des planètes jusqu'à la première qui tient ses bornes.
-    fn draw(seed: u64) -> Planet {
-        let mut best: Option<(i32, Planet)> = None;
-        for first in (0..DRAWS).step_by(HANDS) {
-            // Plusieurs à la fois pour le temps ; la première qui tient, dans l'ordre, l'emporte.
-            let found: Vec<(i32, Planet)> = std::thread::scope(|scope| {
-                let hands: Vec<_> = (first..DRAWS.min(first + HANDS as u32))
-                    .map(|draw| scope.spawn(move || Planet::try_once(seed, draw)))
-                    .collect();
-                hands
-                    .into_iter()
-                    .map(|hand| hand.join().expect("a draw"))
-                    .collect()
-            });
-            for (fault, planet) in found {
-                if best.as_ref().is_none_or(|(least, _)| fault < *least) {
-                    best = Some((fault, planet));
-                }
-            }
-            if best.as_ref().is_some_and(|(fault, _)| *fault == 0) {
-                break;
-            }
-        }
-        best.expect("at least one draw").1
+    /// Plusieurs planètes à la fois, pour le temps, dans l'ordre des tirages.
+    fn draw_some(seed: u64, first: u32) -> Vec<(Refusal, Planet)> {
+        std::thread::scope(|scope| {
+            let hands: Vec<_> = (first..DRAWS.min(first + HANDS as u32))
+                .map(|draw| scope.spawn(move || Planet::try_once(seed, draw)))
+                .collect();
+            hands
+                .into_iter()
+                .map(|hand| hand.join().expect("a draw"))
+                .collect()
+        })
     }
 
     /// Une planète, et ce qui lui manque pour tenir ses bornes.
-    fn try_once(seed: u64, draw: u32) -> (i32, Planet) {
-        let draws = |stage: u64| stream(seed, u64::from(draw + 1) << 8 | stage);
-        let world = continents(&mut [draws(1), draws(2), draws(3)]);
+    fn try_once(seed: u64, draw: u32) -> (Refusal, Planet) {
+        let (mut why, mut planet) = Planet::raw(seed, draw);
+        let sound = why.strain == 0 && why.climate == 0;
+        if sound && mendable(&why.missing) {
+            let ranks = why.missing.clone();
+            planet.mend(seed, &ranks, &mut why);
+        }
+        (why, planet)
+    }
+
+    /// La planète telle que tirée, sans rien y poser.
+    fn raw(seed: u64, draw: u32) -> (Refusal, Planet) {
+        let draws = |stage| draw_stream(seed, draw + 1, stage);
+        let lots = &mut [draws(1), draws(2), draws(3)];
+        let mut world = continents(lots, &mut stream(seed, BEACH));
+        wake_arcs(&mut world, &mut draws(6));
         let mut weather = weather(&world, &mut draws(4));
-        let fault = temper(&world, &mut weather) + strain(&world);
+        let climate = temper(&world, &mut weather);
+        let why = Refusal {
+            draw: draw + 1,
+            strain: strain(&world),
+            climate,
+            missing: Lands::read(&world, &weather).missing(),
+            ..Refusal::default()
+        };
         let draws = draw + 1;
-        (
-            fault,
-            Planet {
-                world,
-                weather,
-                draws,
-            },
-        )
+        let planet = Planet {
+            world,
+            weather,
+            draws,
+        };
+        (why, planet)
+    }
+
+    /// Pose le fossé ou les volcans qui manquent à ces lieux, puis relit la planète.
+    fn mend(&mut self, seed: u64, ranks: &[usize], why: &mut Refusal) {
+        let rng = &mut draw_stream(seed, self.draws, 5);
+        if ranks.contains(&LAKE_RANK) && open_rift(&mut self.world, &self.weather, rng) {
+            self.weather = weather(&self.world, &mut draw_stream(seed, self.draws, 4));
+            why.climate = temper(&self.world, &mut self.weather);
+        }
+        if ranks.contains(&VENTS_RANK) {
+            light_vents(&mut self.world, &self.weather, rng);
+        }
+        why.mended = ranks.to_vec();
+        why.missing = Lands::read(&self.world, &self.weather).missing();
     }
 }
 
@@ -196,34 +266,205 @@ fn temper(world: &Continents, weather: &mut Weather) -> i32 {
     best.0
 }
 
-impl WorldMap {
-    pub fn generate(seed: u64) -> WorldMap {
-        let Planet {
-            world,
-            weather,
-            draws,
-        } = Planet::draw(seed);
-        let births = choose_births(&world, &weather, &mut stream(seed, 8));
-        let runoff = runoff(&weather);
+/// Le relief brut d'une planète, et le sol qu'il donne sans les lieux : ses embouchures sont
+/// celles de la carte finie, à peu près.
+struct Site {
+    rough: Rough,
+    hard: Vec<i32>,
+    draft: Vec<i32>,
+    flow: Flow,
+    discharge: Vec<i32>,
+}
+
+impl Site {
+    fn read(seed: u64, planet: &Planet) -> Site {
+        let world = &planet.world;
+        let runoff = runoff(&planet.weather);
         let hard = rock(&mut stream(seed, 6));
-        let mut relief = sculpt(&world, &births, &runoff, &hard, &mut stream(seed, 2));
-        let lake = named_lake(&births);
-        let trails = open_trails(&mut relief.height, &world.land, &hard, &births, &lake);
+        let rough = sculpt(world, &runoff, &hard, &mut stream(seed, 2));
+        let draft = finish(world, None, &rough, &mut stream(seed, BEACH)).height;
+        let flow = flood(&draft, &world.land);
+        let discharge = flow.gather(|cell| runoff[cell]);
+        Site {
+            rough,
+            hard,
+            draft,
+            flow,
+            discharge,
+        }
+    }
+
+    fn ground(&self, planet: &Planet) -> Terrain<'_> {
+        let (height, hard) = (&self.draft, &self.hard);
+        Terrain::read(&planet.world, height, hard, &self.flow, &self.discharge).draft()
+    }
+}
+
+impl WorldMap {
+    /// La première planète tirée qui tient ses bornes et où les dix lieux ont leur place.
+    pub fn generate(seed: u64) -> WorldMap {
+        WorldMap::generate_told(seed).0
+    }
+
+    /// Comme [`WorldMap::generate`], avec les planètes refusées en chemin, et les lieux dont on a
+    /// posé le volcan ou le fossé sur la planète gardée.
+    pub fn generate_told(seed: u64) -> (WorldMap, Vec<Refusal>, Vec<usize>) {
+        let mut spare: Option<((usize, i32), Planet)> = None;
+        let mut refused = Vec::new();
+        for first in (0..DRAWS).step_by(HANDS) {
+            for (mut why, mut planet) in Planet::draw_some(seed, first) {
+                if let Some(map) = WorldMap::accept(seed, &mut planet, &mut why) {
+                    return (map, refused, why.mended);
+                }
+                let fault = why.weight();
+                refused.push(why);
+                if spare.as_ref().is_none_or(|(least, _)| fault < *least) {
+                    spare = Some((fault, planet));
+                }
+            }
+        }
+        let mut planet = spare.expect("at least one draw").1;
+        planet.draws = DRAWS;
+        (WorldMap::rescue(seed, &planet).0, refused, Vec::new())
+    }
+
+    /// La carte d'une planète, si elle tient tout. Un lieu que le relief laisse sans place peut
+    /// encore recevoir son volcan ou son fossé, une fois.
+    fn accept(seed: u64, planet: &mut Planet, why: &mut Refusal) -> Option<WorldMap> {
+        while why.sound() {
+            let map = WorldMap::settle(seed, planet, why);
+            if map.is_some() || !why.mended.is_empty() || !mendable(&why.placeless) {
+                return map;
+            }
+            let ranks = std::mem::take(&mut why.placeless);
+            planet.mend(seed, &ranks, why);
+        }
+        None
+    }
+
+    /// La carte de secours : la moins mauvaise planète, où seul le lieu qui manque perd l'exigence
+    /// qui manque. Rend aussi ce qu'on a relâché, lieu par lieu, et les lieux trahis malgré tout.
+    fn rescue(seed: u64, planet: &Planet) -> (WorldMap, [u16; 10], Vec<usize>) {
+        let site = Site::read(seed, planet);
+        let mut lands = Lands::read(&planet.world, &planet.weather);
+        for rank in lands.missing() {
+            lands.loosen(rank, None, &[]);
+        }
+        let ground = site.ground(planet);
+        let mut banned = Vec::new();
+        let mut last = None;
+        for _ in 0..3 * MOVES {
+            let births = match lands.choose(&ground, &banned) {
+                Ok(births) => births,
+                Err(mut none) => {
+                    if none.is_empty() {
+                        none = vec![lands.rarest(&ground, &banned)];
+                    }
+                    for rank in none {
+                        lands.loosen(rank, Some(&ground), &banned);
+                    }
+                    continue;
+                }
+            };
+            let (map, broken) = WorldMap::build(seed, planet, &lands, &births, &site);
+            let done = broken.is_empty();
+            banned.extend(broken.iter().map(|&rank| (rank, births.cells[rank])));
+            last = Some((map, broken));
+            if done {
+                break;
+            }
+        }
+        let (map, broken) = last.unwrap_or_else(|| {
+            let births = lands.choose_anyway();
+            WorldMap::build(seed, planet, &lands, &births, &site)
+        });
+        (map.dressed(), lands.loosened(), broken)
+    }
+
+    /// Choisit les dix lieux sur le relief brut, finit la carte, puis relit chaque lieu : ceux que
+    /// le relief fini a trahis changent de place, quelques fois au plus.
+    fn settle(seed: u64, planet: &Planet, why: &mut Refusal) -> Option<WorldMap> {
+        let site = Site::read(seed, planet);
+        let ground = site.ground(planet);
+        let lands = Lands::read(&planet.world, &planet.weather);
+        let mut banned = Vec::new();
+        for _ in 0..MOVES {
+            let births = match lands.choose(&ground, &banned) {
+                Ok(births) => births,
+                Err(none) => {
+                    why.crowded = none.is_empty();
+                    why.placeless = none;
+                    return None;
+                }
+            };
+            let (map, broken) = WorldMap::build(seed, planet, &lands, &births, &site);
+            if broken.is_empty() {
+                why.biomes = map.short_biomes();
+                return why.biomes.is_empty().then(|| map.dressed());
+            }
+            why.betrayed.extend(&broken);
+            banned.extend(broken.into_iter().map(|rank| (rank, births.cells[rank])));
+        }
+        None
+    }
+
+    /// Chaque biome a-t-il sa part des terres, sans tout prendre (spec 017, règle 5) ?
+    fn short_biomes(&self) -> Vec<Biome> {
+        let mut counts = [0; 12];
+        let land = (0..CELLS).filter(|&cell| self.water[cell] != Water::Sea);
+        land.for_each(|cell| counts[self.biome[cell] as usize] += 1);
+        let land: usize = counts.iter().sum();
+        let short = |&(biome, count): &(Biome, usize)| {
+            let least = if biome == Biome::Volcanic { 10 } else { 30 };
+            !(land * least..=land * 250).contains(&(count * 1_000))
+        };
+        let shares = Biome::ALL.into_iter().zip(counts).filter(short);
+        shares.map(|(biome, _)| biome).collect()
+    }
+
+    /// La carte finie pour des lieux donnés, et les lieux qui n'y tiennent plus leur règle.
+    fn build(
+        seed: u64,
+        planet: &Planet,
+        lands: &Lands,
+        births: &Births,
+        site: &Site,
+    ) -> (WorldMap, Vec<usize>) {
+        let (world, weather) = (&planet.world, &planet.weather);
+        let runoff = runoff(weather);
+        let (rough, hard) = (&site.rough, site.hard.clone());
+        let mut relief = finish(world, Some(births), rough, &mut stream(seed, BEACH));
+        let lake = named_lake(births);
+        let trails = open_trails(&mut relief.height, &world.land, &hard, &births.cells, &lake);
         breach(&mut relief.height, &world.land);
         births
+            .cells
             .iter()
             .for_each(|&cell| mound(&mut relief.height, cell));
         let trail_distance = distance_to_trails(&trails, &world.land);
         let rng = &mut stream(seed, 3);
-        dig_lakes(&mut relief, &world, &weather, &births, &trail_distance, rng);
-        let waters = settle_waters(&mut relief, &world, &runoff, &trail_distance);
-        freeze_sea(&mut relief, &world, &weather, &mut stream(seed, 4));
-        let fields = fields(&mut relief, &world, &waters, hard, trail_distance);
-        let rng = &mut stream(seed, 5);
-        let deltas = deltas(&world, &waters, &relief.height);
+        dig_lakes(&mut relief, world, weather, births, &trail_distance, rng);
+        let waters = settle_waters(&mut relief, world, &runoff, &trail_distance);
+        freeze_sea(&mut relief, world, weather, &mut stream(seed, 4));
+        let fields = fields(&mut relief, world, &waters, hard, trail_distance);
         let height = &relief.height;
+        let ground = Terrain::read(
+            world,
+            height,
+            &fields.hardness,
+            &waters.flow,
+            &waters.discharge,
+        );
+        let rng = &mut stream(seed, 5);
         let biome = biomes(
-            &world, &weather, height, &waters, &fields, &deltas, &births, rng,
+            world,
+            weather,
+            height,
+            &waters,
+            &fields,
+            ground.deltas(),
+            &births.cells,
+            rng,
         );
         let water: Vec<Water> = (0..CELLS)
             .map(|cell| match cell {
@@ -233,37 +474,64 @@ impl WorldMap {
                 _ => Water::Land,
             })
             .collect();
-        let mut map = WorldMap {
+        let mut broken = lands.broken(births, &ground, &biome);
+        broken.extend((0..10).filter(|&rank| water[births.cells[rank]] != Water::Land));
+        if trails.len() < 9 {
+            broken.extend(0..10);
+        }
+        // Le lac nommé tient l'eau sur toute sa longueur.
+        let wet = births
+            .lake
+            .iter()
+            .filter(|&&cell| water[cell] == Water::Lake);
+        let deep = |&&cell: &&usize| waters.lake[cell] - height[cell] >= NAMED_DEPTH;
+        if wet.clone().count() * 10 < births.lake.len() * 9 || !wet.clone().any(|c| deep(&c)) {
+            broken.push(LAKE_RANK);
+        }
+        broken.sort_unstable();
+        broken.dedup();
+        let map = WorldMap {
             seed,
-            draws,
-            births,
+            draws: planet.draws,
+            births: births.cells,
             altitude: relief.height,
             biome,
             water,
             lake: waters.lake,
             receiver: waters.flow.receiver,
             discharge: waters.discharge,
-            weather,
+            weather: weather.clone(),
             fields,
             trails,
             walls: Walls::default(),
             provinces: [Province::EMPTY; 32],
         };
-        map.walls = Walls::place(&map, &mut stream(seed, 7));
-        map.provinces = std::array::from_fn(|index| map.survey(index));
-        map
+        (map, broken)
+    }
+
+    /// Ce qui se lit sur la carte finie : parois et provinces.
+    fn dressed(mut self) -> WorldMap {
+        self.walls = Walls::place(&self, &mut stream(self.seed, 7));
+        self.provinces = std::array::from_fn(|index| self.survey(index));
+        let borders = self.land_borders();
+        for (province, by_land) in self.provinces.iter_mut().zip(borders) {
+            province.by_land = by_land;
+        }
+        self
     }
 
     pub fn seed(&self) -> u64 {
         self.seed
     }
 
-    /// Planètes tirées avant d'en trouver une qui tienne ses bornes, elle comprise.
+    /// Planètes tirées avant d'en trouver une qui tienne ses bornes, elle comprise. Seize, le plus
+    /// haut : peut-être aucune, voir `generate`.
     pub fn draws(&self) -> u32 {
         self.draws
     }
 
     /// La croûte dont cette planète est née (plaques, marges, volcans), recalculée : pour les images.
+    /// Sans le fossé ni les volcans que `mend.rs` a pu ajouter.
     pub fn crust(&self) -> Crust {
         crust(&mut stream(self.seed, u64::from(self.draws) << 8 | 1))
     }
@@ -408,6 +676,7 @@ impl WorldMap {
             water: wet(mean[1]),
             light: mean[2],
             altitude: height_index(mean[3]),
+            by_land: [false; 2],
         }
     }
 
@@ -444,6 +713,9 @@ impl WorldMap {
             add((shape.half * 1_024 + shape.firm) as i32);
             add(shape.hold as i32);
         }
+        for province in &self.provinces {
+            add(i32::from(province.by_land[0]) * 2 + i32::from(province.by_land[1]));
+        }
         hash
     }
 }
@@ -457,6 +729,7 @@ impl Province {
         water: 0,
         light: 0,
         altitude: 0,
+        by_land: [false; 2],
     };
 }
 
@@ -471,14 +744,26 @@ fn mound(height: &mut [i32], cell: usize) {
 /// les bords du monde. Au-delà, la mer libre ferme le monde (règle 1).
 fn freeze_sea(relief: &mut Relief, world: &Continents, weather: &Weather, rng: &mut Rng) {
     let floes = layered(rng, &[(96, 40), (32, 40), (12, 25), (4, 15)]);
-    for cell in 0..CELLS {
+    let frozen = |cell: usize| {
         let row = cell / COLUMNS;
         let to_edge = row.min(ROWS - 1 - row) as i32;
         let open = to_edge < (20 + floes[cell] / 130).max(8);
-        let cold = weather.temperature[cell] + floes[cell] * 70 / 4_096;
-        if !world.land[cell] && !open && cold < -172 {
-            relief.height[cell] = 700 + (floes[cell] + 4_096).max(0) / 10;
-        }
+        !open && weather.temperature[cell] + floes[cell] * 70 / 4_096 < -172
+    };
+    // Une case est prise ou non ; le bord, lui, est lissé, sinon il suivrait les côtés des cases.
+    let mut ice: Vec<i32> = (0..CELLS)
+        .map(|cell| if frozen(cell) { 1_000 } else { -1_000 })
+        .collect();
+    blur(&mut ice, 2);
+    for cell in (0..CELLS).filter(|&cell| !world.land[cell] && ice[cell] > -1_000) {
+        let deep = relief.height[cell];
+        relief.height[cell] = if ice[cell] > 0 {
+            (ice[cell] * 2).min(700 + (floes[cell] + 4_096).max(0) / 10)
+        } else {
+            // Le pied de la banquise : à fleur d'eau au bord, puis de plus en plus raide.
+            let away = i64::from(-ice[cell]);
+            (i64::from(deep) * away.pow(3) / 1_000_000_000) as i32 - 1
+        };
     }
 }
 
@@ -515,7 +800,7 @@ fn height_index(millimetres: i32) -> i32 {
 }
 
 /// Valeur d'un champ en un point, lissée entre les quatre cases voisines.
-fn blend_at(at: Vec2, value: &dyn Fn(usize) -> i32) -> i32 {
+pub(super) fn blend_at(at: Vec2, value: &dyn Fn(usize) -> i32) -> i32 {
     let (left, tx) = lattice(at.x.rem_euclid(WIDTH_MM));
     let (top, ty) = lattice(at.y.clamp(0, DEPTH_MM));
     let mut sum = 0i64;
@@ -546,5 +831,35 @@ mod tests {
             .map(|(w, v)| w * v)
             .sum();
         assert!(((line >> 16) - 1_500).abs() <= 1);
+    }
+
+    /// Une planète sans volcan sur ses côtes froides : la carte de secours ne relâche que le volcan
+    /// des Cheminées, et les neuf autres lieux tiennent leur règle sur la carte finie.
+    #[test]
+    #[ignore = "one map: run in release"]
+    fn planet_rescue_only_drops_what_is_missing() {
+        let (_, mut planet) = Planet::raw(1, 0);
+        let (warmth, reach) = (&planet.weather.temperature, &planet.world.reach);
+        planet
+            .world
+            .volcanoes
+            .retain(|&(at, _)| warmth[at] > 100 || reach[at] > 25 * CELL_MM);
+        let missing = Lands::read(&planet.world, &planet.weather).missing();
+        assert_eq!(missing, [VENTS_RANK]);
+        let (map, loosened, broken) = WorldMap::rescue(1, &planet);
+        println!("loosened {loosened:?}, broken {broken:?}");
+        assert!(broken.is_empty(), "{broken:?}");
+        for (rank, bits) in loosened.into_iter().enumerate() {
+            let volcano = rank == VENTS_RANK;
+            assert_eq!(
+                bits,
+                if volcano { Lands::VOLCANO_ONLY } else { 0 },
+                "{rank}"
+            );
+        }
+        assert!(map
+            .births
+            .iter()
+            .all(|&cell| map.water[cell] == Water::Land));
     }
 }

@@ -18,6 +18,8 @@ pub mod fauna;
 pub mod field;
 mod fronts;
 pub mod habitat;
+pub mod mammals;
+mod masses;
 pub mod mesher;
 pub mod refine;
 pub mod rig;

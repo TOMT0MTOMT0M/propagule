@@ -7,11 +7,14 @@ Le « ruban » : un sol nu et continu sur lequel on court sans arrêt ([spec 020
 - `core_sim::planet::height` donne la hauteur du sol en un point, en millimètres, à partir de la graine et de la position. Tout est en entiers, point par point : deux morceaux voisins ont le même bord, et l'est rejoint l'ouest, au bit près.
 - La hauteur additionne un relief large (`Relief::altitude_mm`), un bruit amorti par la pente, des ravines qui suivent la pente, et la roche.
 - Le relief large est la carte du monde de la [spec 017](../specs/017-monde-ouvert.md) (`WorldMap`, 1,6 s, calculée sur un des fils). `DraftRelief` ne sert plus qu'aux tests du détail.
+- **Son** : `open_world._listen` demande la place deux fois par seconde (`WorldGround.heard`), suit le corps à chaque image et sonne chaque patte selon le sol ([monde-ouvert.md](../son/monde-ouvert.md)).
 - La mer (`open_sea`) est un simple plan au niveau 0 qui suit le joueur ; le corps y patauge et y nage comme sur la rive. Ni lacs ni rivières.
-- On naît à La Mare de Fonte, là où la carte de la graine la place, sur la terre ferme et presque plate la plus proche (`home_mm`). Sauvegarde version 3 : une place d'une carte plus ancienne est oubliée.
+- On naît à La Mare de Fonte, là où la carte de la graine la place, sur la terre ferme et presque plate la plus proche (`home_mm`). Sauvegarde version 3, écrite toutes les 45 s et à la sortie : une place d'une carte plus ancienne est oubliée.
 - `WorldGround` (`crates/godot_bridge/src/world_ground.rs`) sert les morceaux à Godot : une file à rangs, quatre fils au plus, arrêtés et attendus quand l'objet est libéré. Le contrat est dans la spec 020.
 
-- `godot/world/` l'affiche : `open_ground` (anneaux fin et moyen, trois finesses de maillage, collision en dalles de 48 m), `open_land` (le décor de la rive sans eau ni plantes), `rebase` (origine décalée de 1 536 m), `ribbon_pilot` et `ribbon_walk` (preuves).
+- `godot/world/` l'affiche : `open_ground` (anneaux fin et moyen, trois finesses de maillage, collision en dalles de 48 m), `open_land` (le décor de la rive sans eau ni herbe), `rebase` (origine décalée de 1 536 m), `ribbon_pilot` et `ribbon_walk` (preuves).
+- **Arbres.** `open_woods` ([sur-le-ruban.md](../monde/arbres/sur-le-ruban.md)) montre le semis de chaque morceau moyen ([arbres-du-monde.md](arbres-du-monde.md)). `open_ground` les demande avec les hauteurs (`plant`, travail `plants`, posé juste avant `show`), les confie par `lay` et les retire par `drop` dès que le morceau est quitté. Le recentrage les décale dans la même image. `--no-woods` les coupe.
+- **Sols.** `soil_maps` calcule au chargement les cartes des côtes (sable, galets, vase, sable noir), à partir d'une seconde copie de la carte du monde (`PlanetMap`, rendue aussitôt) ; `is_whole` attend qu'elles soient là. `open_ground` les donne au shader avec la place de l'origine dans la carte (`world_at`, `open_home`), redite à chaque recentrage. `ground.soil.kind_at(point)` rend le type de sol. Détail et réglages : [textures-du-terrain.md](../monde/textures-du-terrain.md), « Sols du monde ouvert ».
 - **Marche.** Au sol, la règle de pente et d'élan ([pentes.md](pentes.md)) mène le corps : `open_world` appelle `CreatureBody.walk_on(WorldGround, origine)` à la naissance et après chaque recentrage. Sans cet appel (la rive, la chasseuse, le pilote `run`), rien ne change ; un test compare au bit près avec le code d'avant. À chaque pas, au plus 1/30 s, `Walker::advance_on` lit 25 hauteurs dans les morceaux fins que Godot affiche, à travers leurs bords, sur le même triangle que l'image et la collision ; là où un morceau manque, `height_mm`. `WorldGround.leave` rend un morceau quitté.
 - `CreatureBody.advance` rend alors la vitesse vraie des pattes ; `CreatureBody.footing()` donne le reste (`sliding`, `wobble`, élan, pente). Commande lâchée, le corps court sur son élan ; Ctrl ou la gâchette gauche le freine.
 - Le shader est celui du jeu : `open_shader` le réécrit au chargement pour que chaque motif se répète tous les 1 536 m. Une forme qu'il ne sait pas réécrire est signalée par `OPEN SHADER: …` : **à vérifier après chaque changement de `terrain_body.gdshaderinc`**.
@@ -20,11 +23,12 @@ Le « ruban » : un sol nu et continu sur lequel on court sans arrêt ([spec 020
 
 | Besoin | Commande |
 |---|---|
-| Se promener | `godot --path godot -- --world=open` |
+| Se promener | `godot --path godot -- --world=open` (`--no-woods` : sans arbres) |
 | Hauteurs : carte, collision et Rust en 10 000 points | ajouter `--ribbon=check` |
 | Images en marche et autour d'un recentrage | `--ribbon=shots --ribbon-out=<dossier>` |
 | Course droite, durée de chaque image, trous | `--ribbon=run --ribbon-length=<mètres> --ribbon-out=<dossier>` |
 | Règle de pente : plat, descente, versant, glissade, ressaut (une minute et demie, recherche des lieux comprise) | `--ribbon=walk [--ribbon-trials=wall,…] [--ribbon-pictures] --ribbon-out=<dossier>` |
+| Type de sol : le shader et `soil.gd` donnent les mêmes poids | `godot --path godot --resolution 200x120 --script res://world/soil_proof.gd` |
 | Tests | `cargo test -p core_sim planet` |
 | Images ombrées du relief, sans Godot | `cargo run --release -p core_sim --example ground_view` |
 
@@ -114,8 +118,10 @@ Ce qu'il reste sous 33,3 ms pour les arbres, l'herbe et la faune (courses de 4 0
 - Le squelette du corps se calcule en GDScript : `BodyRig` ne sait pas changer d'origine, il faudrait un `BodyRig.shift`.
 - Lieu fixé à `low_streets` ; ronds de pluie et croûte de sel ne sont pas périodiques.
 - Beaucoup de fuites à la fermeture (1 560 objets), pas cherchées.
+- Sols : seules les côtes ont le leur ; l'intérieur attend l'étape 2. La carte du monde, elle, ne se calcule qu'une fois par graine : `WorldGround` et `PlanetMap` tiennent la même (`one_world.rs`), rendue à la mémoire quand plus aucun des deux ne la tient.
 - Mer sans vagues, limitée au sol dessiné (1 536 m) ; elle ne reflète ni nuages ni rives.
 - Humidité, roche, occlusion et taches reprennent les formules de `glsl_terrain.gd` ; leurs valeurs n'ont pas été comparées à celles du jeu actuel.
+- Arbres : rien au-delà de l'anneau moyen ; pas de collision ; sol sans racines ni herbe sous le couvert. Détail : [sur-le-ruban.md](../monde/arbres/sur-le-ruban.md). Les tableaux de coût ci-dessus datent d'avant les arbres.
 - Pas prouvé : absence d'éclair sur un film.
 
 Empreintes, sols marquables et glissades : [empreintes.md](empreintes.md).

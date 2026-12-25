@@ -15,18 +15,20 @@ Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `go
 - Sœur d'une rivale : la couleur de sa lignée, ternie, et l'anneau en points, sans nom (`kin` dans `cells()`). Preuve : `HEADLESS-CHECK: PASS`, 46 tests du pont ; regardé par moi, `juge` à repasser avec les petites espèces. Image : `out/essaim/dir-jeu/soeur/planche-soeurs.png`. DLL à la prochaine ronde.
 - La graine est tirée avant le globe (`a163bf7`) : la planète qu'on tourne est celle qu'on joue. Preuve : `HEADLESS-CHECK: PASS`, graine jouée égale à la graine tirée ; l'attente du voile sur `planet_ready` n'est pas essayée, elle demande la scène de `dir-technique`.
 - Petites espèces plus variées (décision 128, `POND_VERSION` 3) : huit plans de corps, quatre groupements, essaim fin ou étoffé. Preuve : tests de `creature_core`, `core_sim` (`lib`, `pond`, `rules`, `complements`, `opening`), `server`, `godot_bridge` ; clippy ; `HEADLESS-CHECK: PASS`. `juge` : retoucher (graines distinctes 8, crédibles 7, groupement 6, confusion 6, beauté 8 ; sœurs : lignée 8, confusion 7, couleur 6). Image : `out/essaim/dir-jeu/petites/planche-petites.png`.
-- **En cours** : les retouches du `juge` : nom de rivale écrit sur une voisine, rivale de la teinte d'une espèce, essaim brun comme les miettes, organites hors du corps des gouttes.
+- Retouches du `juge` faites (`POND_VERSION` 4) : nom, teintes, essaim, organites. Preuve : mêmes tests, clippy, `HEADLESS-CHECK: PASS`, captures des graines 1, 27, 5 et 6 regardées par moi, `juge` pas repassé. **Phase cellule fermée** (Tom, 25/12) : plus de retouche.
 
-**Attendu des autres** : de `dir-monde`, le champ `by_land` dans `planet::Province` (étape 2, les lieux y changent encore de place), avec une nage de 200 m au plus comptée comme un passage à pied (décision 127) ; de `dir-technique`, la scène du globe sur la planète générée, textes de la décision 126 compris.
+**Attendu des autres** : de `dir-monde`, une ligne quand la carte change encore : relancer `real_maps_ten_seeds` (deux minutes).
 
 **Reste à faire, dans l'ordre**
-1. Finir ces retouches et les regarder.
-2. Lire la ronde qui suit `a163bf7`.
-3. Quand `by_land` arrive : le brancher dans `fauna/atlas.rs`, plafond à 48, relancer le compte, refaire la page de Tom.
-4. Globe : essayer l'attente de `planet_ready`, compléter `menu-et-ecrans.md`. Textes qui nomment la vraie Terre (décision 120) : `docs/propositions/monde.md` § 4, et `LINES` dans `godot/opening/opening_proof.gd` (essai que rien n'appelle en jeu).
-5. Puis E7a, quand E4 de `dir-creatures` est là. À prévoir (son message du 25/12) : `species_from` peut rendre `None`, il faut alors l'essai de graine suivant (règle 22) ; `Reference` gagne `bulk_cm2`, à sauvegarder ; taille 48 acceptée par `creature_mesh` à son prochain commit ; 48 espèces assez différentes, chiffre à venir.
+1. **En cours** : une espèce paisible tirée de la graine vit dans le ruban. Règles commitées (`f9637ea`, page `docs/systemes/troupeaux.md`) ; vraies frontières de mer dans la faune (`d24da46`, 56 espèces, aucun manquement sur 300 tirages). Pont et affichage : agent dans `troupeaux/tree`, rend `troupeaux/pont/pont.patch` (à commiter ici) et `open_world.patch` (à donner à `dir-technique`). Images : `troupeaux/pont/v4-g1/p-graze.png`, `v5-g1/p-ecart.png`.
+   Ensuite : la règle 23 (agent dans `mare-image/tree`, rend `troupeaux/regle23.patch`), une espèce plus forte que le joueur, puis la [spec 026](../specs/026-vivre-dans-le-monde-ouvert.md) (manger, boire, danger, mort, gîte ; lots V1 à V4), puis le départ à l'un des dix lieux de la planète.
+2. Rondes lues jusqu'à `00c4d6a` : tout passe, cellule et globe compris.
+3. Textes qui nomment encore la vraie Terre (décision 120) : `docs/propositions/monde.md` § 4. L'ouverture est à `dir-technique` (décision 131).
+4. Puis E7a, quand E4 de `dir-creatures` est là. À prévoir (son message du 25/12) : `species_from` peut rendre `None`, il faut alors l'essai de graine suivant (règle 22) ; `Reference` gagne `bulk_cm2`, à sauvegarder ; taille 48 acceptée par `creature_mesh` ; sur 12 mondes de 48 espèces, 6 corps introuvables, deux au plus par monde ; ne figer aucune espèce dans une sauvegarde de test avant son étape 3, les traits du corps changent encore.
 
 À savoir : deux rivales peuvent avoir des contours proches ; le tirage ignore la température du lieu quand il vérifie qu'un corps se nourrit ; `world.rs` dépasse 1 100 lignes.
+
+**Défauts de la cellule, pour plus tard** (phase fermée) : dans l'ombre, une rivale paraît parfois plus sombre que sa sœur ; l'essaim n'a que trois matières, deux graines peuvent donc avoir le même essaim pâle ; un groupe entier tient rarement dans l'image.
 
 ### Passe textures et relevés
 

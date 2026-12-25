@@ -98,7 +98,7 @@ Le monde du jeu est une carte plane de 64 512 × 32 256 m, qui boucle d'est en o
 
 Un lac rond au sol paraît donc étroit vu d'orbite près des pôles, et on fait le tour du pôle sur la sphère alors que dans le jeu la banquise ferme le monde. C'est la forme du monde, pas un défaut de l'outil.
 
-**Descente sans saut.** Entre 6 km et 2 km d'altitude, la planète se **déroule** autour du point visé : la même grille de sommets passe de sa position sur la sphère à sa position sur la carte. L'horizon s'aplatit et la déformation s'efface avant la vue de près. Sans cela, le sol changerait de largeur du simple au double à 60° de latitude. À 2 km, une vue de 1 km de rayon n'a plus que 49 m de courbure à rattraper.
+**Descente sans saut.** Entre 6 km et 2 km d'altitude, la planète se **déroule** autour du point visé : la même grille de sommets passe de sa position sur la sphère à sa position sur la carte. L'horizon s'aplatit et la déformation s'efface avant la vue de près. Sans cela, le sol changerait de largeur du simple au double à 60° de latitude. À 2 km, une vue de 1 km de rayon n'a plus que 49 m de courbure à rattraper. Déroulée, la carte s'arrête aux pôles : au-delà, `sky.gdshader` prolonge la mer jusqu'au vrai horizon (`sea_beyond`), et la carte se répète d'est en ouest. Au bord même, le fond plonge sous la mer (`drowned`, 3,5 km au plus, moins près d'un pôle) : sa côte dessinait une ligne penchée. Rien de cela au-dessus de 6 km.
 
 ## Jugé
 

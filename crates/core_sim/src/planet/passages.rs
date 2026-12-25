@@ -1,7 +1,7 @@
 //! Les liaisons entre les terres (règle 4) : des îlots là où la mer est la plus étroite et la moins
 //! profonde, pour que toute grande terre se rejoigne à pied et par des nages courtes.
 
-use super::grid::{around, distance_to, layered, step_mm, CELLS, COLUMNS, INNER, ROWS};
+use super::grid::{around, disc, distance_to, layered, step_mm, CELLS, COLUMNS, INNER, ROWS};
 use super::shore::{fill_small_seas, groups, islet, islet_edges};
 use crate::Rng;
 use std::cmp::Reverse;
@@ -13,11 +13,13 @@ const LARGE: usize = 4_341;
 const SWIM_MM: i32 = 190_000;
 /// Aucune liaison à moins de tant de cases des bords nord et sud.
 const EDGE: usize = 24;
+/// Rangées de mer libre au nord et au sud.
+const POLAR: i32 = 9;
 
 pub struct Links {
     /// Cases des grandes terres : là seulement naissent les joueurs.
     pub main: Vec<bool>,
-    /// Cases de mer de chaque liaison.
+    /// Cases à passer d'île en île sur chaque liaison, caps non compris.
     pub seas: Vec<usize>,
 }
 
@@ -31,25 +33,24 @@ pub fn join_lands(field: &mut [i32], real: &[i32], rng: &mut Rng) -> Links {
         land.iter().for_each(|&cell| owner[cell] = rank as u8);
     }
     let main: Vec<bool> = owner.iter().map(|&o| o != u8::MAX).collect();
-    let paths = crossings(field, real, owner, lands.len(), rng);
+    let paths = crossings(field, real, owner.clone(), lands.len(), rng);
     let mut near = vec![false; CELLS];
     for &cell in paths.iter().flatten() {
         near[cell] = true;
     }
     let far = distance_to(|cell| near[cell]);
+    let seas: Vec<usize> = paths
+        .iter()
+        .map(|path| stretch_capes(field, &main, path, rng))
+        .collect();
     strew(field, &far, rng);
     let rough = islet_edges(rng);
     for path in &paths {
         step_stones(field, &rough, path, rng);
     }
     fill_small_seas(field, |cell| far[cell] < 700);
-    let seas = paths
-        .iter()
-        .map(|path| path.iter().filter(|&&c| !main[c]).count());
-    Links {
-        seas: seas.collect(),
-        main,
-    }
+    keep_straits(field, &owner);
+    Links { seas, main }
 }
 
 /// Les traversées les moins coûteuses qui relient toutes les terres : un Dijkstra part de toutes à
@@ -133,6 +134,58 @@ fn crossings(
         paths.push(path);
     }
     paths
+}
+
+/// Les deux terres s'avancent l'une vers l'autre par un cap qui s'amincit : le détroit, au milieu,
+/// n'est plus long que de quelques îles. Rend les cases qui restent à passer entre les deux.
+fn stretch_capes(field: &mut [i32], main: &[bool], path: &[usize], rng: &mut Rng) -> usize {
+    let sea: Vec<usize> = path.iter().copied().filter(|&cell| !main[cell]).collect();
+    if sea.len() < 14 {
+        return sea.len();
+    }
+    let lumps = layered(rng, &[(21, 70), (12, 60), (6, 30)]);
+    let mut cape = |cells: &mut dyn Iterator<Item = usize>, long: usize| {
+        for (k, cell) in cells.take(long).enumerate() {
+            let wide = 11 - 8 * k as i32 / long as i32;
+            for (near, far) in disc(cell, wide + 4) {
+                let edge = wide * 100 + lumps[near] * wide * 45 / 4_096;
+                field[near] = field[near].max(edge - (far * 10_000).isqrt());
+            }
+        }
+    };
+    let part = |rng: &mut Rng| sea.len() * rng.range(30, 44) as usize / 100;
+    let (from, to) = (part(rng), part(rng));
+    cape(&mut sea.iter().copied(), from);
+    cape(&mut sea.iter().rev().copied(), to);
+    sea.len() - from - to
+}
+
+/// Deux grandes terres ne se touchent jamais : là où leurs caps et leurs îles se rejoignent, un
+/// détroit de deux ou trois cases reste ouvert, qu'on passe à la nage. Et la mer longe les pôles.
+fn keep_straits(field: &mut [i32], owner: &[u8]) {
+    let mut near: Vec<u8> = owner.to_vec();
+    let mut open: Vec<usize> = (0..CELLS).filter(|&cell| near[cell] != u8::MAX).collect();
+    let mut strait = Vec::new();
+    let mut next = 0;
+    while let Some(&cell) = open.get(next) {
+        next += 1;
+        if !INNER.contains(&cell) {
+            continue;
+        }
+        for n in around(cell) {
+            if near[n] == u8::MAX && field[n] > 0 {
+                near[n] = near[cell];
+                open.push(n);
+            } else if near[n] != u8::MAX && near[n] != near[cell] {
+                strait.push(n);
+            }
+        }
+    }
+    strait.into_iter().for_each(|cell| field[cell] = -100);
+    for (cell, value) in field.iter_mut().enumerate() {
+        let row = cell / COLUMNS;
+        *value = (*value).min((row.min(ROWS - 1 - row) as i32 - POLAR) * 100);
+    }
 }
 
 /// Un haut-fond le long des traversées : de longues îles, posées d'un côté ou de l'autre, qui en

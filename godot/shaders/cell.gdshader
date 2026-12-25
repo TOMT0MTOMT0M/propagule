@@ -617,7 +617,10 @@ void field(vec2 p, int row, float aa, out float thick, out vec3 pigment, out flo
 		thick += wall * 0.07 - body * 0.07;
 		pigment = pigment * (1.0 - 0.85 * body) + wall * vec3(0.26, 0.28, 0.24);
 	}
-	int count = int(texelFetch(organelle_tex, ivec2(0, row), 0).r + 0.5);
+	vec3 whole = texelFetch(organelle_tex, ivec2(0, row), 0).rgb;
+	int count = int(whole.r + 0.5);
+	// Tournés dans un corps étroit, les organites en sortiraient.
+	float loose = smoothstep(0.45, 0.90, whole.b);
 	for (int i = 0; i < count; i++) {
 		vec4 place = texelFetch(organelle_tex, ivec2(1 + i * 2, row), 0);
 		vec3 info = texelFetch(organelle_tex, ivec2(2 + i * 2, row), 0).xyz;
@@ -625,12 +628,12 @@ void field(vec2 p, int row, float aa, out float thick, out vec3 pigment, out flo
 		if (info.x < 0.5) {
 			place.xy *= reach_out(atan(place.y, place.x), seed) * 0.97;
 		} else {
-			float swirl = v_rank.y * 0.7 * sin(seed * 3.1);
+			float swirl = loose * v_rank.y * 0.7 * sin(seed * 3.1);
 			place.xy = turn(swirl) * place.xy * (1.0 - 0.08 * v_rank.y);
 			place.w += swirl + v_rank.y * 1.4 * sin(seed + info.y * 7.0);
-			place.z *= 1.0 + v_rank.y * 0.22 * sin(seed * 2.3 + info.y * 11.0);
+			place.z *= 1.0 + v_rank.y * mix(0.10, 0.22, loose) * sin(seed * 2.3 + info.y * 11.0);
 			if (info.x > 2.5 && info.x < 3.5) {
-				place.xy += v_rank.y * 0.22 * fract(seed * 0.37) * vec2(cos(seed * 4.7), sin(seed * 4.7));
+				place.xy += loose * v_rank.y * 0.22 * fract(seed * 0.37) * vec2(cos(seed * 4.7), sin(seed * 4.7));
 			}
 		}
 		// Les organites internes flottent un peu, chacun à son rythme.

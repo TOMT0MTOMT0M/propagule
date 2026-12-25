@@ -1,0 +1,218 @@
+extends RefCounted
+## Le type de sol sous un point : la table des sols, et le sol qui domine sous une position avec ses
+## poids. Les poids sont ceux du shader du sol, refaits ici avec les mêmes constantes
+## (`terrain_body.gdshaderinc`, puis `open_beach` et `open_weights` d'`open_ground.gdshaderinc`) ;
+## `soil_proof.gd` compare les deux.
+##
+## Marche aussi sur la rive, avec `Soil.new(ground)` : il n'y a simplement pas de carte des côtes.
+## Une règle de jeu ne doit pas s'appuyer dessus : c'est du calcul flottant, côté Godot.
+
+## Identifiants stables : ne jamais renuméroter, ajouter à la fin. `GRAVEL`,
+## `CRACKED_EARTH`, `ASH`, `SNOW` et `ICE` ont leur place mais ne sont pas encore rendus (étape 2).
+enum {
+	NONE = 0,  ## sous l'eau, ou aucun sol chargé
+	DRY_SAND = 1,
+	WET_SAND = 2,
+	MUD = 3,
+	PEBBLES = 4,
+	GRAVEL = 5,
+	ROCK = 6,
+	MOSS = 7,
+	LITTER = 8,
+	BARE_EARTH = 9,
+	GRASS = 10,
+	CRACKED_EARTH = 11,
+	ASH = 12,
+	SNOW = 13,
+	ICE = 14,
+	WRACK = 15,  ## laisse de mer : algues et bois flotté
+}
+const COUNT := 16
+
+## Par identifiant : nom, et matière des sons de pas (`landscape/trail.gd`, `matter_on`).
+const TABLE: Array[Array] = [
+	[&"none", &"eau"],
+	[&"dry_sand", &"sable"],
+	[&"wet_sand", &"sable"],
+	[&"mud", &"vase"],
+	[&"pebbles", &"galets"],
+	[&"gravel", &"galets"],
+	[&"rock", &"pierre"],
+	[&"moss", &"mousse"],
+	[&"litter", &"herbe"],
+	[&"bare_earth", &"herbe"],
+	[&"grass", &"herbe"],
+	[&"cracked_earth", &"pierre"],
+	[&"ash", &"cendre"],
+	[&"snow", &"neige"],
+	[&"ice", &"pierre"],
+	[&"wrack", &"herbe"],
+]
+
+const Place := preload("res://landscape/place.gd")
+## Pas de recentrage de l'origine : la période de tous les bruits du monde ouvert.
+const STEP := 1536.0
+
+var _ground: Node3D
+
+
+## `ground` : le sol, celui du monde ouvert ou celui de la rive.
+func _init(ground: Node3D) -> void:
+	_ground = ground
+
+
+static func name_of(kind: int) -> StringName:
+	return TABLE[kind][0]
+
+
+## Le nom que les sons de pas donnent à ce sol.
+static func step_sound(kind: int) -> StringName:
+	return TABLE[kind][1]
+
+
+## Le sol qui domine sous un point (repère de Godot), `NONE` sous l'eau.
+func kind_at(at: Vector2) -> int:
+	var shares := weights_at(at)
+	var best := NONE
+	for kind in COUNT:
+		if shares[kind] > shares[best]:
+			best = kind
+	return best
+
+
+## La part de chaque sol sous un point, rangée par identifiant, de somme 1.
+func weights_at(at: Vector2) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(COUNT)
+	var a: Vector4 = _ground.sample(at.x, at.y)
+	var over: float = a.x - _ground.water_y(at.y)
+	if a == Vector4.ZERO or over < -0.015:
+		out[NONE] = 1.0
+		return out
+	var found := roles(at, a, _ground.sample_extra(at.x, at.y), over)
+	var w: PackedFloat32Array = found[0]
+	var soil: Vector4 = found[1]
+	var wrack := 1.5 * soil.w
+	var grass := 0.5 * float(found[2])
+	# Le rôle 4 : sable ou vase sur une côte, terre ou boue ailleurs ; mouillé, au bord de l'eau.
+	var soaked := 1.0 - smoothstep(0.10, 0.42, over)
+	var sandy := soil.x if soil.z < 0.5 else 0.0
+	out[WRACK] = wrack
+	out[LITTER] = maxf(w[0] - wrack, 0.0)
+	out[GRASS] = grass
+	out[MOSS] = maxf(w[1] - grass, 0.0)
+	out[ROCK] = w[2]
+	out[PEBBLES] = w[3]
+	out[WET_SAND] = w[4] * sandy * soaked
+	out[DRY_SAND] = w[4] * sandy * (1.0 - soaked)
+	out[MUD] = w[4] * (1.0 - sandy) * maxf(soaked, soil.x)
+	out[BARE_EARTH] = w[4] * (1.0 - sandy) * (1.0 - maxf(soaked, soil.x))
+	var total := 0.0
+	for share in out:
+		total += share
+	for kind in COUNT:
+		out[kind] /= total
+	return out
+
+
+## Les poids du shader : [les cinq rôles, (rive, galets, vase, laisse), herbe]. `a` et `b` : les cartes du
+## sol en ce point ; `over` : hauteur au-dessus de l'eau.
+func roles(at: Vector2, a: Vector4, b: Vector4, over: float) -> Array:
+	var slope := Vector2(b.x, b.y).length()
+	var bare := smoothstep(0.20, 0.38, b.w + a.y * 0.25)
+	var grass := smoothstep(0.30, 0.95, over + (b.w - 0.5) * 0.7) * (1.0 - a.w)
+	grass *= lerpf(0.28, 1.0, bare) * (1.0 - smoothstep(0.55, 1.05, slope))
+	grass *= minf(Place.get_value("meadow"), 1.0)
+	var w := PackedFloat32Array([0.5, 0.0, a.w * 2.6, 0.0, 0.0])
+	w[1] = smoothstep(0.35, 0.75, a.y) * smoothstep(0.1, 0.7, over) * (0.4 + b.w) + grass * 0.5
+	w[3] = (
+		(1.0 - smoothstep(0.35, 1.0, over + b.w - 0.5)) * smoothstep(0.35, 0.55, b.w + 0.12) * 1.8
+	)
+	w[4] = 1.0 - smoothstep(0.1, 0.65, over)
+	var rise := slope + (_noise(at, 1.3, 0.0) - 0.5) * 0.20 + (_noise(at, 5.1, 0.0) - 0.5) * 0.08
+	var crag := smoothstep(0.45, 0.75, rise)
+	var hold := 1.0 - crag * smoothstep(-0.05, 0.10, over)
+	w[0] *= hold
+	w[3] *= hold
+	w[4] *= hold
+	w[1] *= 1.0 - smoothstep(0.85, 1.25, rise)
+	w[2] += crag * 2.2
+	if not "soil_maps" in _ground:
+		return [w, Vector4.ZERO, grass]
+	var coast: Vector4 = _ground.soil_maps.read(_ground.world_at(at))[0]
+	var grain := Vector3(_noise(at, 0.0335, 83.0), _noise(at, 0.25, 29.0), _noise(at, 2.0, 61.0))
+	grain -= Vector3.ONE * 0.5
+	var soil := beach(over, coast, grain)
+	grass = _weigh(w, grass, soil, coast, grain)
+	return [w, soil, grass]
+
+
+## Double d'`open_beach`.
+static func beach(over: float, coast: Vector4, grain: Vector3) -> Vector4:
+	var near := smoothstep(0.03, 0.12, coast.w)
+	if near <= 0.0:
+		return Vector4.ZERO
+	var top := lerpf(0.55, 2.8, coast.x) * (1.0 + grain.x * 1.1 + grain.y * 0.35)
+	var up := over / top
+	var part := near * (1.0 - smoothstep(0.74, 1.22, up + grain.y * 0.46 + grain.z * 0.24))
+	var mud := smoothstep(0.42, 0.58, coast.z + grain.x * 0.35 + grain.y * 0.30)
+	var ridge := smoothstep(0.30, 0.75, up) * 0.34 - 0.12
+	var stones := smoothstep(
+		0.40, 0.66, coast.y + ridge + grain.x * 0.75 + grain.y * 0.55 + grain.z * 0.20
+	)
+	var off := (up - 0.46 - grain.x * 0.36 - grain.y * 0.10) / 0.045
+	var wrack := exp(-off * off) * smoothstep(-0.12, 0.16, grain.y + grain.z * 0.4 + grain.x * 0.3)
+	return Vector4(part, stones * (1.0 - 0.85 * mud), mud, wrack * part * coast.x)
+
+
+## Double d'`open_weights` : change `w`, rend l'herbe.
+static func _weigh(
+	w: PackedFloat32Array, grass: float, soil: Vector4, coast: Vector4, grain: Vector3
+) -> float:
+	var part := soil.x
+	var keep := 1.0 - part
+	w[0] = w[0] * keep + soil.w * 1.5
+	w[1] *= keep * keep
+	w[2] += (
+		1.1
+		* part
+		* (1.0 - coast.x)
+		* (1.0 - soil.z)
+		* smoothstep(-0.10, 0.25, grain.x + grain.y * 0.5)
+	)
+	w[3] = lerpf(w[3], 0.30 + 0.34 * smoothstep(0.0, 0.35, grain.y) + 1.3 * soil.y, part)
+	w[4] = lerpf(w[4], 1.1 - 0.95 * soil.y, part)
+	return grass * keep
+
+
+## Le bruit du sol (`open_noise` ; sur la rive, `tone_noise`). Les vecteurs de Godot comptent en
+## simple précision, comme la carte graphique : la même suite de calculs rend le même tirage.
+func _noise(at: Vector2, pace: float, shift: float) -> float:
+	var turns := 0.0
+	var p := at * pace + Vector2.ONE * shift
+	if "soil_maps" in _ground:
+		turns = maxf(roundf(pace * STEP), 1.0)
+		p = at * (turns / STEP) + Vector2.ONE * shift
+	var i := p.floor()
+	var f := p - i
+	f = f * f * (Vector2.ONE * 3.0 - f * 2.0)
+	var a := i
+	var b := i + Vector2.ONE
+	if turns > 0.0:
+		a = i - ((i + Vector2.ONE * 0.5) / turns).floor() * turns
+		b = a + Vector2.ONE
+		b.x -= turns if b.x >= turns - 0.5 else 0.0
+		b.y -= turns if b.y >= turns - 0.5 else 0.0
+	return lerpf(
+		lerpf(_hash(a), _hash(Vector2(b.x, a.y)), f.x),
+		lerpf(_hash(Vector2(a.x, b.y)), _hash(b), f.x),
+		f.y
+	)
+
+
+static func _hash(p: Vector2) -> float:
+	var q := Vector3(p.x, p.y, p.x) * 0.1031
+	q -= q.floor()
+	q += Vector3.ONE * q.dot(Vector3(q.y, q.z, q.x) + Vector3.ONE * 33.33)
+	var last := Vector3((q.x + q.y) * q.z, 0.0, 0.0)
+	return last.x - floorf(last.x)
