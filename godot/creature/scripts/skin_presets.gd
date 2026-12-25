@@ -486,11 +486,12 @@ const FAMILIES: Array[Dictionary] = [
 ## Grain d'une matière d'espèce : longueurs en fraction de la longueur du corps, sauf mention.
 ## `down` : brins du duvet. Chaque entrée ne dit que ce qu'elle change des défauts du shader.
 const COVERS := {
-	# Cuir : grands plis profonds en travers, grain fin, peau mate et poussiéreuse.
+	# Cuir : plis fins en travers, grain fin, peau mate et poussiéreuse. Plus creusés, les plis
+	# bossellent les membres minces.
 	"leather":
 	{
-		"fold_size": 0.085,
-		"fold_depth": 0.0085,
+		"fold_size": 0.055,
+		"fold_depth": 0.0030,
 		"fold_across": 2.8,
 		"plate_size": 0.012,
 		"plate_depth": 0.10,
@@ -504,15 +505,15 @@ const COVERS := {
 		"mark_soft": 0.14,
 		"edge_amount": 0.3,
 	},
-	# Écailles : petites tuiles qui se recouvrent, chacune d'une couleur, un reflet changeant.
+	# Écailles : petites tuiles qui se recouvrent ; le motif passe dessus, à peine cassé par elles.
 	"scales":
 	{
-		"plate_size": 0.034,
-		"plate_depth": 0.26,
+		"plate_size": 0.020,
+		"plate_depth": 0.15,
 		"plate_edge": 0.45,
 		"plate_tilt": 0.40,
 		"plate_jitter": 0.35,
-		"mosaic": 1.0,
+		"mosaic": 0.35,
 		"micro_ratio": 6.0,
 		"micro_depth": 0.04,
 		"dry_roughness": 0.38,
@@ -520,7 +521,7 @@ const COVERS := {
 		"scatter": 0.2,
 		"translucency": 0.3,
 		"mark_amount": 1.0,
-		"mark_soft": 0.06,
+		"mark_soft": 0.10,
 		"edge_amount": 0.55,
 		"mottle": 0.25,
 	},
@@ -729,9 +730,10 @@ static func species(species: Dictionary, size: float) -> Dictionary:
 		var accent: Color = skin["color_mark"]
 		look["down"] = int(lerpf(9000.0, 48000.0, density))
 		# `LivingSkin` borne le brin à 65 mm.
-		look["down_length"] = minf(lerpf(0.05, 0.11, density) * size, 0.065)
+		look["down_length"] = minf(lerpf(0.03, 0.065, density) * size, 0.055)
+		# Le poil ne tient qu'au dos : de la teinte de la peau, sa limite ne se voit pas.
 		look["down_root"] = base
-		look["down_tip"] = base.lerp(accent, 0.2).lightened(lerpf(0.3, 0.6, density))
+		look["down_tip"] = base.lerp(accent, 0.15).lightened(lerpf(0.08, 0.2, density))
 	return look
 
 

@@ -404,6 +404,37 @@ struct Face {
     mouth: (i32, i32),
 }
 
+/// Les yeux d'une espèce du monde : peu, grands, sortis de la tête. Diamètre d'un tiers du rayon de la
+/// tête au moins, soit un sixième de sa largeur : au-dessous, on ne trouve plus le visage.
+fn gaze(rng: &mut SplitMix64, front: Front, flesh: bool) -> Option<Vec<Look>> {
+    // Un chasseur regarde devant lui, une proie autour d'elle.
+    let (along, angle) = if flesh {
+        (rng.range(120, 170), rng.range(30, 42))
+    } else {
+        (rng.range(70, 120), rng.range(46, 58))
+    };
+    let look = |along, angle: i32, big, paired| Look {
+        on: Host::Head(along),
+        angle: angle as u8,
+        big,
+        paired,
+    };
+    let mut looks = match front {
+        // Ceux-là sont au bout d'une tige ou d'un mât : on les voit déjà.
+        Front::Stalks | Front::Turret => return None,
+        Front::Star => vec![look(along / 2, 44, rng.range(56, 70), true)],
+        Front::Shield => vec![look(along, 34, rng.range(46, 58), true)],
+        Front::Dome | Front::Bare | Front::Siphon => {
+            vec![look(along, angle, rng.range(46, 64), true)]
+        }
+    };
+    // Quelques bêtes ont une seconde paire, plus petite, en retrait.
+    if front != Front::Star && rng.chance(25) {
+        looks.push(look(along - 55, angle + 6, 36, true));
+    }
+    Some(looks)
+}
+
 impl Face {
     fn draw(rng: &mut SplitMix64, front: Front, grown: bool, flesh: bool, dark: bool) -> Self {
         let radius = match front {
@@ -754,55 +785,83 @@ pub enum Stature {
 
 use Stature::*;
 
-/// Le trait franc d'une [`Stature`] : ce qu'aucun animal connu ne porte à cette place. Une allure
-/// bien équilibrée ressemble vite à une bête déjà vue ; lui seul la rend d'ailleurs.
+/// Le trait franc d'une [`Stature`]. Jamais un objet posé sur le corps : une masse ou une charpente du
+/// corps lui-même, née du dos, du cou ou des flancs, et qui a une raison. La plupart des bêtes n'en
+/// ont pas : ce sont leurs proportions ([`Frame::vary`]) qui les distinguent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Quirk {
-    /// Une masse ronde au bout d'une tige, derrière la croupe, en contrepoids.
-    Gourd,
-    /// Deux longs contrepoids qui s'écartent de la croupe.
-    Fork,
-    /// Un second dos : une poutre de chair au-dessus du premier, avec du jour entre les deux.
-    Handle,
-    /// Le cou part du milieu du dos, le poitrail s'avance dessous comme une proue.
-    Prow,
+    /// Aucun : un corps d'une pièce.
+    Plain,
     /// Un cou en crosse : il monte, se courbe, et la tête pend devant.
     Crook,
-    /// Deux hautes flèches de chair en V sur le dos.
-    Spires,
+    /// Une voile dressée sur le dos, portée par des épines : chaleur et signal.
+    Sail,
+    /// Une croupe énorme qui déborde derrière les pattes : réserve et contrepoids.
+    Ballast,
+    /// Deux garrots, un sur les hanches, un sur les épaules, et une selle creuse entre eux.
+    Saddle,
+    /// Le cou sort sous la poitrine : les épaules surplombent la tête.
+    Stoop,
+    /// Une tête bien plus large que longue, un œil à chaque bout.
+    Hammer,
+    /// Un jabot : une poche pleine qui joint la gorge au poitrail.
+    Crop,
+    /// Un tronc en anneaux qui se recouvrent vers l'arrière, comme des tuiles.
+    Rings,
 }
 
 impl Quirk {
     pub fn name(self) -> &'static str {
         match self {
-            Self::Gourd => "gourd",
-            Self::Fork => "fork",
-            Self::Handle => "handle",
-            Self::Prow => "prow",
+            Self::Plain => "plain",
             Self::Crook => "crook",
-            Self::Spires => "spires",
+            Self::Sail => "sail",
+            Self::Ballast => "ballast",
+            Self::Saddle => "saddle",
+            Self::Stoop => "stoop",
+            Self::Hammer => "hammer",
+            Self::Crop => "crop",
+            Self::Rings => "rings",
+        }
+    }
+
+    /// Ce trait se lit encore avec ce tronc et cet avant.
+    fn suits(self, trunk: Trunk, front: Front) -> bool {
+        match self {
+            // Ce qui pousse déjà sur la tête se perdrait dans la barre.
+            Self::Hammer => matches!(front, Front::Dome | Front::Bare),
+            // Des perles sont déjà des anneaux, et une colonne n'a pas de dessus.
+            Self::Rings => !matches!(trunk, Trunk::Beads | Trunk::Column),
+            Self::Saddle => trunk != Trunk::Column,
+            // Les lobes d'un joug noient le pied de la voile.
+            Self::Sail => !matches!(trunk, Trunk::Column | Trunk::Yoke),
+            // Une trompe et un jabot se mêlent ; le mât se noie sous les épaules.
+            Self::Crop => front != Front::Siphon,
+            Self::Stoop => front != Front::Turret,
+            _ => true,
         }
     }
 }
 
 impl Stature {
-    /// Les traits francs qui se lisent sur ce plan.
+    /// Les traits francs qui se lisent sur ce plan ; une espèce sur deux environ n'en a aucun.
     fn quirks(self) -> &'static [Quirk] {
-        use Quirk::{Crook, Fork, Gourd, Handle, Prow, Spires};
+        use Quirk::{Ballast, Crook, Crop, Hammer, Rings, Saddle, Sail, Stoop};
         match self {
-            Tall => &[Prow, Crook, Handle],
-            Massive => &[Handle, Spires, Gourd],
-            Biped => &[Gourd, Fork, Handle],
-            Wader => &[Gourd, Crook, Fork],
-            Withers => &[Spires, Handle, Fork],
-            Rump => &[Gourd, Fork, Spires],
-            Hump => &[Fork, Gourd, Handle],
-            Long => &[Handle, Fork, Gourd],
-            Reared => &[Fork, Gourd],
-            Armoured => &[Fork, Spires, Gourd],
-            Crown => &[Crook, Spires],
-            Sprawled => &[Handle, Gourd, Fork],
-            Winged => &[Fork, Crook, Gourd],
+            Tall => &[Crook, Sail],
+            Massive => &[Sail, Saddle, Stoop],
+            // Jamais de queue en balancier : ce serait un dinosaure.
+            Biped => &[Ballast, Crook, Stoop, Crop],
+            Wader => &[Ballast, Crook],
+            Withers => &[Sail, Stoop, Crop],
+            Rump => &[Ballast, Sail],
+            Hump => &[Stoop, Hammer],
+            Long => &[Rings, Sail, Saddle, Hammer],
+            Reared => &[Crook, Ballast, Crop],
+            Armoured => &[Ballast, Saddle],
+            Crown => &[Crook, Crop],
+            Sprawled => &[Rings, Sail, Hammer],
+            Winged => &[Crook, Ballast],
         }
     }
 
@@ -915,7 +974,7 @@ impl Stature {
             Withers | Rump => &[Drop, Slab, Beads, Yoke, Arch],
             Hump => &[Arch, Yoke, Slab],
             Long => &[Drop, Slab, Beads, Arch],
-            Reared => &[Column, Beads],
+            Reared => &[Column, Slab],
             Crown => &[Column],
             Armoured => &[Slab, Beads, Drop, Yoke],
             Sprawled => &[Drop, Slab, Beads],
@@ -952,6 +1011,8 @@ impl Stature {
                     head_rise: rng.range(-300, 0),
                     tail: pick(rng, &[NO_TAIL, (Tail::Short, 3, 22)]),
                     tail_rise: rng.range(-1_600, -700),
+                    shin: SHIN,
+                    toe: 100,
                 }
             }
             Massive => {
@@ -982,6 +1043,8 @@ impl Stature {
                     head_rise: rng.range(-500, -150),
                     tail: pick(rng, &[NO_TAIL, (Tail::Short, 3, 24)]),
                     tail_rise: rng.range(-1_800, -900),
+                    shin: SHIN,
+                    toe: 100,
                 }
             }
             Biped => {
@@ -1001,7 +1064,7 @@ impl Stature {
                     hips: vec![0],
                     legs: (Zigzag, Zigzag),
                     thighs: (54, 54),
-                    bend: 95,
+                    bend: 72,
                     clearance: rng.range(215, 300),
                     spread: 0,
                     neck: (0..links)
@@ -1009,12 +1072,10 @@ impl Stature {
                         .collect(),
                     head: rng.range(80, 98),
                     head_rise: rng.range(-250, 50),
-                    tail: if balanced {
-                        (Tail::Long, rng.range(5, 7), 60)
-                    } else {
-                        (Tail::Short, 3, 52)
-                    },
-                    tail_rise: rng.range(-160, 160),
+                    tail: pick(rng, &[NO_TAIL, (Tail::Short, 2, 44)]),
+                    tail_rise: rng.range(-900, -200),
+                    shin: SHIN,
+                    toe: 100,
                 }
             }
             Wader => {
@@ -1030,8 +1091,10 @@ impl Stature {
                     neck: vec![b(700, 66, 32, 27), b(bend, 84, 27, 24), b(bend, 84, 24, 22)],
                     head: rng.range(54, 68),
                     head_rise: rng.range(-350, 0),
-                    tail: pick(rng, &[(Tail::Short, 2, 28), NO_TAIL]),
+                    tail: NO_TAIL,
                     tail_rise: rng.range(-350, 100),
+                    shin: SHIN,
+                    toe: 100,
                 }
             }
             Withers => {
@@ -1054,8 +1117,10 @@ impl Stature {
                     ],
                     head: rng.range(90, 108),
                     head_rise: rng.range(-350, 0),
-                    tail: pick(rng, &[NO_TAIL, (Tail::Short, 3, 24), (Tail::Long, 5, 32)]),
+                    tail: pick(rng, &[NO_TAIL, (Tail::Short, 3, 24)]),
                     tail_rise: rng.range(-1_300, -400),
+                    shin: SHIN,
+                    toe: 100,
                 }
             }
             Rump => {
@@ -1077,6 +1142,8 @@ impl Stature {
                     head_rise: rng.range(-250, 50),
                     tail: pick(rng, &[NO_TAIL, (Tail::Short, 3, 46), (Tail::Long, 5, 56)]),
                     tail_rise: rng.range(-100, 300),
+                    shin: SHIN,
+                    toe: 100,
                 }
             }
             Hump => Frame {
@@ -1100,6 +1167,8 @@ impl Stature {
                 head_rise: rng.range(-600, -250),
                 tail: pick(rng, &[NO_TAIL, (Tail::Short, 3, 22)]),
                 tail_rise: rng.range(-1_600, -700),
+                shin: SHIN,
+                toe: 100,
             },
             Long => {
                 let wave = rng.range(0, 200);
@@ -1126,6 +1195,8 @@ impl Stature {
                     head_rise: rng.range(-150, 50),
                     tail: pick(rng, &[(Tail::Long, 6, 33), (Tail::Long, 4, 33)]),
                     tail_rise: rng.range(-60, 120),
+                    shin: SHIN,
+                    toe: 100,
                 }
             }
             Reared => {
@@ -1147,8 +1218,10 @@ impl Stature {
                     neck: vec![b(rng.range(1_200, 2_600), 56, 42, 38)],
                     head: rng.range(86, 104),
                     head_rise: rng.range(-300, 0),
-                    tail: pick(rng, &[(Tail::Short, 3, 40), (Tail::Long, 5, 44), NO_TAIL]),
+                    tail: NO_TAIL,
                     tail_rise: rng.range(-300, 0),
+                    shin: SHIN,
+                    toe: 100,
                 }
             }
             Armoured => Frame {
@@ -1172,6 +1245,8 @@ impl Stature {
                 head_rise: rng.range(-150, 50),
                 tail: pick(rng, &[(Tail::Short, 3, 42), (Tail::Long, 5, 44)]),
                 tail_rise: rng.range(-120, 60),
+                shin: SHIN,
+                toe: 100,
             },
             Crown => Frame {
                 spine: vec![
@@ -1194,6 +1269,8 @@ impl Stature {
                 head_rise: rng.range(-300, 0),
                 tail: NO_TAIL,
                 tail_rise: 0,
+                shin: SHIN,
+                toe: 100,
             },
             Sprawled => Frame {
                 spine: vec![b(80, 110, 40, 56), b(0, 120, 56, 58), b(0, 100, 58, 42)],
@@ -1212,6 +1289,8 @@ impl Stature {
                 head_rise: rng.range(-150, 50),
                 tail: pick(rng, &[(Tail::Long, 7, 36), (Tail::Long, 5, 36)]),
                 tail_rise: rng.range(-60, 100),
+                shin: SHIN,
+                toe: 100,
             },
             Winged => {
                 let p = rng.range(100, 450);
@@ -1235,6 +1314,8 @@ impl Stature {
                     head_rise: rng.range(-250, 50),
                     tail: pick(rng, &[NO_TAIL, (Tail::Short, 3, 36), (Tail::Long, 6, 34)]),
                     tail_rise: rng.range(-200, 100),
+                    shin: SHIN,
+                    toe: 100,
                 }
             }
         }
@@ -1243,6 +1324,9 @@ impl Stature {
 
 /// Un os d'axe : direction, longueur et rayons en % du rayon de référence.
 type Bone = ([i32; 3], i32, (i32, i32));
+
+/// Amincissement ordinaire d'une patte ([`Frame::shin`]).
+const SHIN: i32 = 62;
 
 /// Le squelette d'une [`Stature`], de l'arrière vers l'avant. Longueurs en % du rayon de référence.
 #[derive(Clone, Debug)]
@@ -1265,9 +1349,49 @@ struct Frame {
     /// Queue : genre, nombre d'os, épaisseur.
     tail: (Tail, i32, i32),
     tail_rise: i32,
+    /// Ce que la patte perd d'épaisseur de la cuisse au pied, et longueur du pied, en %.
+    shin: i32,
+    toe: i32,
 }
 
 impl Frame {
+    /// Les proportions de l'espèce dans son plan : épaule, croupe, ventre, encolure, tête, membres. Un
+    /// lévrier et un ours ont le même squelette ; c'est par là qu'on les distingue.
+    fn vary(&mut self, rng: &mut SplitMix64) {
+        let by = |value: &mut i32, percent: i32| *value = *value * percent / 100;
+        let (rump, belly, chest) = (rng.range(80, 122), rng.range(84, 116), rng.range(82, 124));
+        let long = rng.range(88, 126);
+        let last = self.spine.len() as i32;
+        // En % à la place `k` du dos : de la croupe au ventre, puis du ventre à l'épaule.
+        let here = |k: i32| {
+            let t = 200 * k / last;
+            if t < 100 {
+                rump + (belly - rump) * t / 100
+            } else {
+                belly + (chest - belly) * (t - 100) / 100
+            }
+        };
+        for (k, (_, length, radii)) in self.spine.iter_mut().enumerate() {
+            by(length, long);
+            by(&mut radii.0, here(k as i32));
+            by(&mut radii.1, here(k as i32 + 1));
+        }
+        let (reach, nape) = (rng.range(72, 138), rng.range(82, 126));
+        for (_, length, radii) in &mut self.neck {
+            by(length, reach);
+            by(&mut radii.0, nape);
+            by(&mut radii.1, nape);
+        }
+        // Une lourde tête va avec une forte encolure.
+        by(&mut self.head, rng.range(84, 112) * (300 + nape) / 400);
+        let limbs = rng.range(82, 124);
+        by(&mut self.thighs.0, limbs * rng.range(92, 114) / 100);
+        by(&mut self.thighs.1, limbs * rng.range(90, 110) / 100);
+        by(&mut self.tail.2, rng.range(80, 130));
+        self.shin = rng.range(46, 68);
+        self.toe = rng.range(76, 132);
+    }
+
     /// Toutes les pattes sous l'arrière : l'avant se dresse.
     fn is_reared(&self) -> bool {
         self.hips.len() > 1 && self.hips.iter().all(|h| *h < 500)
@@ -1282,7 +1406,8 @@ fn fleshed(frame: &Frame, trunk: Trunk) -> Vec<Bone> {
         match trunk {
             Trunk::Beads => {
                 let size = from.max(to);
-                let pinch = |r: i32| r * 68 / 100;
+                // Une taille à peine marquée : plus serrée, le corps se lit en boules enfilées.
+                let pinch = |r: i32| r * 86 / 100;
                 bones.push((way, length / 2, (pinch(from), size)));
                 bones.push((way, length / 2, (size, pinch(to))));
             }
@@ -1294,6 +1419,19 @@ fn fleshed(frame: &Frame, trunk: Trunk) -> Vec<Bone> {
         }
     }
     bones
+}
+
+/// Un tronc en anneaux : chacun s'ouvre vers l'arrière et coiffe le précédent.
+fn ringed(bones: &[Bone], place: i32) -> Vec<Bone> {
+    let flare = 116 + place / 10;
+    let mut rings = Vec::new();
+    for (way, length, (from, to)) in bones.iter().copied() {
+        let middle = (from + to) / 2;
+        for (a, b) in [(from, middle), (middle, to)] {
+            rings.push((way, length / 2, (a * flare / 100, b * 80 / 100)));
+        }
+    }
+    rings
 }
 
 /// Rôle d'une paire de membres qui ne porte pas le corps.
@@ -1567,8 +1705,12 @@ impl Sketch {
         turn: u64,
     ) -> Self {
         let mut s = Self::draw(rng, Role::Species(*traits), 100, turn);
-        let frame = stature.frame(rng);
+        let mut frame = stature.frame(rng);
+        frame.vary(rng);
         s.face = Face::draw(rng, front, false, traits.flesh >= 24, traits.light <= 35);
+        if let Some(looks) = gaze(rng, front, traits.flesh >= 24) {
+            s.face.looks = looks;
+        }
         s.face.radius = s.face.radius * frame.head / 100;
         // Une tête un peu longue dit où va la bête.
         s.face.long = rng.range(85, 135);
@@ -1594,13 +1736,27 @@ impl Sketch {
         }
         (s.tail, s.tail_rise) = (frame.tail.0, frame.tail_rise);
         s.tail_curl = rng.range(-30, 60);
-        let quirk = pick(rng, stature.quirks());
+        let suits = |q: &Quirk| q.suits(trunk, front);
+        let quirks: Vec<Quirk> = stature.quirks().iter().copied().filter(suits).collect();
+        let quirk = if quirks.is_empty() || rng.chance(50) {
+            Quirk::Plain
+        } else {
+            pick(rng, &quirks)
+        };
         s.quirk = Some((quirk, rng.range(0, 100)));
         match quirk {
             // Le contrepoids remplace la queue.
-            Quirk::Gourd | Quirk::Fork => s.tail = Tail::None,
-            // Une queue courte : l'anse dit déjà où est l'arrière.
-            Quirk::Handle if s.tail == Tail::Long && stature == Biped => s.tail = Tail::Short,
+            Quirk::Ballast => s.tail = Tail::None,
+            Quirk::Hammer => {
+                // Un œil au bout de chaque bras de la barre, un petit au milieu.
+                let look = |angle, big, paired| Look {
+                    on: Host::Head(130),
+                    angle,
+                    big,
+                    paired,
+                };
+                s.face.looks = vec![look(64, 62, true), look(0, 40, false)];
+            }
             _ => {}
         }
         s.frame = Some(frame);
@@ -1616,14 +1772,17 @@ impl Sketch {
             let odd = self.stance > 2
                 || !self.veils.is_empty()
                 || self.gear.arms.is_some()
-                || matches!(self.trunk, Trunk::Beads | Trunk::Slab);
+                || matches!(self.trunk, Trunk::Beads | Trunk::Slab)
+                || matches!(self.quirk, Some((Quirk::Hammer | Quirk::Stoop, _)));
             let armed = self.stance < 2 && self.gear.arms.is_some();
             // Sur un gros tronc, un avant nu ne fait pas une tête, et une trompe fait un éléphant.
             let bulky = frame.spine.iter().any(|(_, _, radii)| radii.0 > 100);
             let lost = bulky
                 && match self.face.front {
-                    Front::Bare => true,
+                    Front::Bare => !matches!(self.quirk, Some((Quirk::Hammer, _))),
                     Front::Siphon => self.stance == 2 && self.trunk != Trunk::Beads,
+                    // Le mât se noie dans les épaules.
+                    Front::Turret => true,
                     _ => false,
                 };
             // Le croissant se pose sur les épaules larges du joug et noie la tête.
@@ -1913,7 +2072,13 @@ impl<'a> Builder<'a> {
 
     fn trunk(&mut self) {
         let rise = self.s.rise;
-        let framed = self.s.frame.as_ref().map(|f| fleshed(f, self.s.trunk));
+        let framed = self.s.frame.as_ref().map(|f| {
+            let bones = fleshed(f, self.s.trunk);
+            match self.s.quirk {
+                Some((Quirk::Rings, place)) => ringed(&bones, place),
+                _ => bones,
+            }
+        });
         let bones: Vec<Bone> = match self.s.trunk {
             _ if framed.is_some() => framed.unwrap_or_default(),
             Trunk::Drop => {
@@ -1981,10 +2146,7 @@ impl<'a> Builder<'a> {
                 radii.1 * fat / 100 * heavy(k + 1) / 100,
             );
             // Le bout avant reste trapu : une tête longue prendrait une mâchoire.
-            let prow = k == front && matches!(self.s.quirk, Some((Quirk::Prow, _)));
-            let length = if prow {
-                length * 170 / 100
-            } else if k == front {
+            let length = if k == front {
                 length
             } else {
                 length * self.s.stretch / 100
@@ -2122,15 +2284,6 @@ impl<'a> Builder<'a> {
         let mut at = (front, 255);
         let mut rise = face.rise;
         match self.s.quirk {
-            Some((Quirk::Prow, place)) => {
-                at = self.slot(330 + place);
-                // D'abord hors du dos, puis selon le plan, plus droit : la proue reste dégagée.
-                for bone in &mut neck {
-                    bone.0[1] = bone.0[1].max(300) * 2;
-                }
-                let base = neck[0].2 .0;
-                neck.insert(0, ([0, 1_000, 60], 110, (base * 120 / 100, base)));
-            }
             Some((Quirk::Crook, place)) => {
                 let (from, to) = (neck[0].2 .0, neck[neck.len() - 1].2 .1);
                 let total = neck.iter().map(|b| b.1).sum::<i32>().max(150) * 125 / 100;
@@ -2145,6 +2298,22 @@ impl<'a> Builder<'a> {
                     })
                     .collect();
                 rise = -700;
+            }
+            Some((Quirk::Stoop, place)) => {
+                // Sous le poitrail d'abord, puis droit devant : les épaules font un auvent.
+                let base = neck[0].2 .0;
+                let deep = self.girth_at((front, 128));
+                for bone in &mut neck {
+                    bone.0[1] = (bone.0[1] / 4).clamp(-150, 200);
+                }
+                at = (front, 90);
+                let dive = (
+                    [0, -1_000, 700],
+                    deep * (85 + place / 5) / 100,
+                    (base * 125 / 100, base),
+                );
+                neck.insert(0, dive);
+                rise = rise.max(-150);
             }
             _ => {}
         }
@@ -2165,6 +2334,14 @@ impl<'a> Builder<'a> {
         };
         let skull = self.axis(at, way, length, radii);
         self.skull = Some(skull);
+        match self.s.quirk {
+            Some((Quirk::Hammer, place)) => {
+                let (arm, tip) = (r * (135 + place / 3) / 100, (r * 72 / 100, r * 56 / 100));
+                self.lobe((skull, 150), [1_000, 40, -120], arm, tip);
+            }
+            Some((Quirk::Crop, place)) => self.crop(front, nape, r, place),
+            _ => {}
+        }
         let mut last = skull;
         for s in sprouts(face.front, r, rise, face.stalk, face.count) {
             let on = s.on.map_or((last, 255), |attach| (skull, attach));
@@ -2186,6 +2363,21 @@ impl<'a> Builder<'a> {
         let mouth = self.d.mouth(head, attach as u8, face.mouth.1);
         self.parts.push(mouth);
         head
+    }
+
+    /// Le jabot : de la gorge au poitrail, une seule courbe pleine.
+    fn crop(&mut self, front: usize, nape: usize, r: i32, place: i32) {
+        let (throat, chest) = (self.point((nape, 190)), self.point((front, 200)));
+        let deep = self.girth_at((front, 200));
+        let out = self.s.girth * (deep * (75 + place / 4) / 100) / 100;
+        let low = [
+            0,
+            (throat[1] + 2 * chest[1]) / 3 - out / 3,
+            throat[2].max(chest[2]) + out / 2,
+        ];
+        let full = deep * (66 + place / 8) / 100;
+        let bag = self.strut((nape, 190), low, (r * 62 / 100, full));
+        self.strut((bag, 255), chest, (full, deep * 80 / 100));
     }
 
     /// Un cou épais, puis une tête aussi courte que large, avec ce qui pousse dessus.
@@ -2216,13 +2408,15 @@ impl<'a> Builder<'a> {
         let drop = (self.s.clearance * 5).clamp(60, 1_100);
         let mut at = (front, 255);
         let mut girth = base * 62 / 100;
+        // Plus longue que le cou et la tête, la trompe se lit comme un tuyau ajouté.
+        let (links, link) = match self.s.frame {
+            Some(_) => (links.min(3), 48 * self.s.fit.limbs.min(115) / 100),
+            None => (links, 52 * self.s.fit.limbs / 100),
+        };
         for k in 0..links {
             let next = (girth * 78 / 100).max(16);
             let way = [0, -drop * (k + 1) / links, 1_000 - 500 * k / links];
-            at = (
-                self.axis(at, way, 52 * self.s.fit.limbs / 100, (girth, next)),
-                255,
-            );
+            at = (self.axis(at, way, link, (girth, next)), 255);
             girth = next;
         }
         let flare = girth * 150 / 100;
@@ -2307,65 +2501,85 @@ impl<'a> Builder<'a> {
         let body = body.into_iter().max().unwrap_or(80);
         let of = |percent: i32| body * percent / 100;
         match quirk {
-            Quirk::Prow | Quirk::Crook => {}
-            Quirk::Gourd => {
-                let rise = 250 + place * 9;
-                let on = (self.trunk[0], 40);
-                // Une tige mince et une boule nette : épaisse, elle ferait une queue touffue.
-                let stalk = [
-                    (rise * 4 / 10, 80, (44, 22)),
-                    (rise * 9 / 10, 70, (22, 17)),
-                    (rise * 17 / 10, 70 + place / 3, (17, 17)),
-                ];
-                let mut at = on;
-                for (up, long, radii) in stalk {
-                    let radii = (of(radii.0), of(radii.1));
-                    at = (self.axis(at, [0, up, -1_000], of(long), radii), 255);
-                }
-                let bulb = 62 + place / 8;
-                // Le bout de la tige entre dans la boule.
-                self.axis(at, [0, rise * 2, -1_000], of(26), (of(bulb), of(bulb)));
-            }
-            Quirk::Fork => {
-                let rise = 200 + place * 6;
-                let mut at = (self.trunk[0], 60);
-                let prong = [
-                    ([720, rise / 2, -1_000], 180, (50, 36)),
-                    ([460, rise, -1_000], 165, (36, 24)),
-                    ([60, rise * 2, -1_000], 150, (24, 7)),
-                ];
-                for (way, long, radii) in prong {
-                    let radii = (of(radii.0), of(radii.1));
-                    at = (self.lobe(at, way, of(long), radii), 255);
+            // Tenus par le tronc ou par l'avant.
+            Quirk::Plain
+            | Quirk::Crook
+            | Quirk::Stoop
+            | Quirk::Hammer
+            | Quirk::Crop
+            | Quirk::Rings => {}
+            // Dans l'eau, la lame prend sa place.
+            Quirk::Ballast if self.s.tail == Tail::Blade => {}
+            Quirk::Ballast => {
+                let rump = self.girth_at((self.trunk[0], 0));
+                let trail = self.s.fit.trail;
+                let full = of(74 + place / 8).max(rump) * (100 + trail) / 200;
+                let mut at = (self.trunk[0], 30);
+                let drop = place * 3;
+                for (up, long, radii) in [
+                    // Née de la hanche, sans taille entre les deux : pas une boule posée derrière.
+                    (120, of(70), (rump.max(full * 94 / 100), full)),
+                    (-drop, of(62), (full, full * 88 / 100)),
+                    (-300 - drop * 2, of(56), (full * 88 / 100, full * 42 / 100)),
+                ] {
+                    at = (self.axis(at, [0, up, -1_000], long, radii), 255);
                 }
             }
-            Quirk::Handle => {
-                let (rear, front) = (self.slot(60), self.slot(900));
-                let up = self.s.girth * of(195 + place / 2) / 100;
-                let (a, b) = (self.point(rear), self.point(front));
-                // La poutre suit la pente du dos, un peu bombée.
-                let above = |share: i32, up: i32| {
-                    let mix = |k: usize| a[k] + (b[k] - a[k]) * share / 100;
-                    [0, mix(1) + up, mix(2)]
-                };
-                let knots = [
-                    (above(8, up * 9 / 10), (40, 27)),
-                    (above(50, up * 11 / 10), (27, 27)),
-                    (above(90, up * 9 / 10), (27, 27)),
-                    (b, (27, 38)),
-                ];
-                let mut at = rear;
-                for (to, radii) in knots {
-                    at = (self.strut(at, to, (of(radii.0), of(radii.1))), 255);
+            Quirk::Saddle => {
+                for (along, tall, wide) in [(150, 85 + place / 4, 84), (820, 125 - place / 4, 90)] {
+                    let on = self.slot(along);
+                    let own = self.girth_at(on);
+                    let (from, up) = (self.point(on), self.s.girth * own * tall / 10_000);
+                    let to = [0, from[1] + up, from[2]];
+                    self.strut(on, to, (own * wide / 100, own * wide * 72 / 10_000));
                 }
             }
-            Quirk::Spires => {
-                // Loin de la tête : devant, elles feraient des oreilles.
-                let on = self.slot(260 + place * 2);
-                let way = self.off_back(on, 480, -420);
-                let mid = self.lobe(on, way, of(150), (of(50), of(28)));
-                let way = self.off_back(on, 300, -160);
-                self.lobe((mid, 255), way, of(130 + place / 2), (of(28), of(7)));
+            Quirk::Sail => self.sail(place, body),
+        }
+    }
+
+    /// Une voile dans le plan du corps : un bord noyé dans le dos, des épines qui la tendent.
+    fn sail(&mut self, place: i32, body: i32) {
+        const PANELS: i32 = 6;
+        let (from, to) = (20, 990);
+        let tall = body * (140 + place * 6 / 10) / 100;
+        // Sous la peau du dos, à cette place.
+        let seat = |b: &Self, k: i32| {
+            let on = b.slot(from + (to - from) * k / PANELS);
+            let [_, up, ahead] = b.off_back(on, 0, 0);
+            let norm = (up * up + ahead * ahead).isqrt().max(1);
+            let deep = b.s.girth * b.girth_at(on) * 78 / 10_000;
+            let [_, y, z] = b.point(on);
+            (on, [0, y + deep * up / norm, z + deep * ahead / norm])
+        };
+        // Une pointe sur les épaules qui file vers la croupe, ou l'inverse : jamais un éventail.
+        let rim = if place % 3 > 0 {
+            [16, 34, 52, 72, 92, 100, 30]
+        } else {
+            [30, 100, 90, 68, 48, 32, 16]
+        };
+        let high = |b: &Self, k: i32| {
+            // La nappe pend d'autant sous son bord : jamais plus bas que le ventre.
+            let on = b.slot(from + (to - from) * k / PANELS);
+            (tall * rim[k as usize] / 100).min(b.girth_at(on) * 160 / 100)
+        };
+        let (on, foot) = seat(self, 0);
+        let mut at = (self.strut(on, foot, (9, 9)), 255);
+        for k in 1..=PANELS {
+            let (_, to) = seat(self, k);
+            let i = self.strut(at, to, (9, 9));
+            let wide = |k: i32| (2 * self.s.girth * high(self, k) / 100) as u16;
+            let veil = Veil {
+                kind: VeilKind::Membrane,
+                width_start: wide(k - 1),
+                width_end: wide(k),
+            };
+            self.d.segments[i].tissue.veil = Some(veil);
+            at = (i, 255);
+            if k < PANELS {
+                // Les deux moitiés d'une épine se confondent sur l'axe.
+                let long = high(self, k);
+                self.lobe(at, [30, 1_000, -60], long, (7, 3));
             }
         }
     }
@@ -2524,19 +2738,24 @@ impl<'a> Builder<'a> {
         }
         if gear.extra == Some(Extra::Sacs) {
             let on = self.slot(match self.s.frame {
-                Some(ref f) if f.is_reared() => 260,
+                Some(ref f) if f.is_reared() => 300,
                 Some(_) if column => 620,
                 None if column => 620,
                 _ => 420,
             });
             let way = if self.s.frame.is_some() {
-                self.off_back(on, 800, -200)
+                // Au flanc, sous la peau : un renflement, pas deux boules sur le dos.
+                self.off_back(on, 2_600, -200)
             } else if column {
                 [800, 250, -1_000]
             } else {
                 [800, 1_000, -200]
             };
-            let i = self.lobe(on, way, 105 * fat / 100, (44, 62));
+            let (reach, radii) = match self.s.frame {
+                Some(_) => (72, (60, 52)),
+                None => (105, (44, 62)),
+            };
+            let i = self.lobe(on, way, reach * fat / 100, radii);
             self.d.segments[i].tissue.organ = Some(Organ {
                 kind: OrganKind::GasSac,
                 size: 190,
@@ -2568,12 +2787,12 @@ impl<'a> Builder<'a> {
             ([-60, 250, 1_000], 120, (28, 20)),
             ([-160, -900, 760], 130, (21, 3)),
         ];
-        // Sur un avant dressé, le long du flanc : ils ne cachent ni le poitrail ni la tête.
+        // Sur un avant dressé, repliés en berceau contre le poitrail : ils ne cachent pas la tête.
         let folded: &[([i32; 3], i32, (i32, i32))] = &[
-            ([1_000, -150, 0], 66, (42, 36)),
-            ([420, -1_000, -260], 92, (36, 27)),
-            ([60, -520, 1_000], 84, (28, 23)),
-            ([-100, -160, 1_000], 40, (25, 28)),
+            ([1_000, -150, 100], 58, (42, 36)),
+            ([260, -1_000, -160], 70, (36, 27)),
+            ([-360, 260, 1_000], 72, (28, 23)),
+            ([-420, -620, 700], 34, (25, 26)),
         ];
         let bones = match arms {
             _ if reared => folded,
@@ -2752,7 +2971,16 @@ impl<'a> Builder<'a> {
                 dir[2] = way + (dir[2] - way) * bend / 100;
             }
         }
-        let sole = self.radius(thigh * self.s.tread * self.s.fit.sole / 10_000);
+        // Une cuisse trop épaisse pour son os fait une boule, pas une jambe.
+        let most = |drop: i32| (drop * bones[0].1 / 100 * 34 / self.s.girth).max(14);
+        let slender = framed && posture.is_upright();
+        // Le pied suit la cuisse qu'on verra, pas celle qu'on aurait voulue.
+        let borne = if slender {
+            thigh.min(most(self.point(at)[1] - ground))
+        } else {
+            thigh
+        };
+        let sole = self.radius(borne * self.s.tread * self.s.fit.sole / 10_000);
         let drop = self.point(at)[1] - ground - i32::from(sole);
         // Une bête forte n'a pas de pattes grêles, si longues soient-elles.
         let strong = self.s.fit.brawn > 100;
@@ -2764,10 +2992,8 @@ impl<'a> Builder<'a> {
             0
         };
         let mut thigh = thigh.max(stout);
-        if framed && posture.is_upright() {
-            // Une cuisse plus épaisse que la moitié de son os fait une boule, pas une jambe.
-            let most = drop * bones[0].1 / 100 * 46 / self.s.girth;
-            thigh = thigh.min(most.max(14));
+        if slender {
+            thigh = thigh.min(most(drop));
         }
         // Descente de la patte pour une longueur de 100, en 1/1024.
         let fall: i64 = (bones.iter())
@@ -2784,12 +3010,22 @@ impl<'a> Builder<'a> {
             return None;
         }
         let last = bones.len() as i32;
-        let thin = if strong { 48 } else { 62 };
-        let taper = |k: i32| thigh - (thigh * thin / 100) * k / last;
+        let shin = self.s.frame.as_ref().map_or(SHIN, |f| f.shin);
+        let thin = if strong { shin * 48 / SHIN } else { shin };
+        let taper = |k: i32| {
+            if framed {
+                // La chair tient à la cuisse ; sous le genou, il n'y a plus guère que l'os.
+                let left = last - k;
+                let bare = (last * last - left * left) * 100 / (last * last);
+                thigh - thigh * thin / 100 * (bare + 100 * k / last) / 200
+            } else {
+                thigh - (thigh * thin / 100) * k / last
+            }
+        };
         for (k, (way, share)) in bones.iter().enumerate() {
             let k = k as i32;
             let length = i64::from(drop) * i64::from(*share) * 1_024 / fall;
-            let haunch = if framed && k == 0 { 106 } else { 100 };
+            let haunch = if framed && k == 0 { 97 } else { 100 };
             let radii = (
                 self.radius(taper(k) * haunch / 100),
                 self.radius(taper(k + 1)),
@@ -2801,12 +3037,17 @@ impl<'a> Builder<'a> {
             // Une patte sur un lobe : le lobe est déjà dédoublé.
             at = (i, 255);
         }
+        let long = self.s.frame.as_ref().map_or(100, |f| f.toe);
         let toe = (drop / 8).clamp(self.s.girth * 30 / 100, self.s.girth * 90 / 100);
         let out = if posture.is_upright() { 80 } else { 600 };
         let radii = (self.radius(taper(last) * 11 / 10), sole);
-        let foot = self
-            .d
-            .add(LIMB, at, [out, -60, 1_000], toe.max(20) as u16, radii);
+        let foot = self.d.add(
+            LIMB,
+            at,
+            [out, -60, 1_000],
+            (toe * long / 100).max(20) as u16,
+            radii,
+        );
         if self.s.fit.web > 0 {
             let wide = self.s.girth * self.s.fit.web / 100;
             self.d.segments[foot].tissue.veil = Some(Veil {
@@ -3207,7 +3448,7 @@ impl Identity {
     /// Pattes, port debout, queue et trait franc de ce plan ; `swims` : dans l'eau, toute queue devient une lame.
     pub(crate) fn outline(&self, swims: bool) -> (u32, bool, (Tail, Quirk)) {
         let tail = if swims { Tail::Blade } else { self.0.tail };
-        let quirk = self.0.quirk.map_or(Quirk::Gourd, |(quirk, _)| quirk);
+        let quirk = self.0.quirk.map_or(Quirk::Plain, |(quirk, _)| quirk);
         let upright = self.0.posture.is_upright();
         (2 * self.0.stance as u32, upright, (tail, quirk))
     }
@@ -3284,7 +3525,7 @@ impl Identity {
             front: sketch.face.front,
             posture: sketch.posture,
             tail: sketch.tail,
-            quirk: sketch.quirk.map_or(Quirk::Gourd, |(q, _)| q),
+            quirk: sketch.quirk.map_or(Quirk::Plain, |(q, _)| q),
             veils: sketch.veils.len() as u32,
         })
     }

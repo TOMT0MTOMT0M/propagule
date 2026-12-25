@@ -1,11 +1,15 @@
 extends "res://locomotion/skin_shot.gd"
 ## Banc des espèces (spec 018) : les corps d'un dossier de faune, un par image.
 ## `godot --path godot --fixed-fps 60 res://locomotion/species_shot.tscn -- --fauna=<dossier>
-## --out=<dossier> [--only=0,1,2] [--place=studio|shore] [--hour=15] [--quality=2]`
+## --out=<dossier> [--only=0,1,2] [--place=studio|shore] [--walk] [--hour=15] [--quality=2]`
 ## Numéro 0 : le joueur. `studio` : sol minéral nu sous la lumière de la rive, même caméra pour
 ## tous :
 ## `NN.png`, puis `NN-on.png` / `NN-off.png` (sans ombre portée, puis caché : la différence donne le
 ## masque). `shore` : sur la rive, à 15 m, `NN-15m.png`.
+## `--walk` : en studio, chaque corps passe de profil au pas, puis à sa vitesse de croisière. Six
+## images d'un cycle par allure, `NN-walk-K.png` et `NN-run-K.png`, cadrées sur lui. La ligne
+## « SPECIES: walk » dit les pieds : glissade, décollement du sol en appui, plus petit écart entre la
+## patte gauche et la droite d'une même paire (part de l'écart au repos ; négatif : elles se croisent).
 
 ## Couche d'affichage du studio : le reste du paysage n'est ni vu ni porteur d'ombre.
 const STUDIO := 1 << 19
@@ -67,7 +71,10 @@ func _ready() -> void:
 	var ahead := one if one.dot(flat) > other.dot(flat) else other
 	var heading := atan2(ahead.x, ahead.y)
 	for title: String in bodies:
-		await _portray(title, bodies[title], heading)
+		if options.has("walk"):
+			await _stroll(title, bodies[title])
+		else:
+			await _portray(title, bodies[title], heading)
 	print("SPECIES: done")
 	get_tree().quit()
 
@@ -208,6 +215,96 @@ func _portray(title: String, body: Creature, heading: float) -> void:
 	player = null
 	remove_child(body)
 	body.queue_free()
+
+
+## Un corps marche de profil devant la caméra, qui le suit.
+func _stroll(title: String, body: Creature) -> void:
+	add_child(body)
+	var way := _toward.rotated(PI * 0.5)
+	body.setup(_spot, atan2(way.x, way.y))
+	player = body
+	body.set_rain(0.0)
+	body.set_cold(0.0)
+	for part: VisualInstance3D in body.find_children("*", "VisualInstance3D", true, false):
+		part.layers = STUDIO
+	for i in 60:
+		_step(body)
+		await get_tree().process_frame
+	var box := AABB(body.rig.shown[0].origin, Vector3.ZERO)
+	for bone in body.rig.shown:
+		box = box.expand(bone.origin)
+	var wide := maxf(Vector2(box.size.x, box.size.z).length() * 1.45, box.size.y * 2.2)
+	for pace: String in ["walk", "run"]:
+		var speed := body.motor.walk_speed if pace == "walk" else body.motor.cruise_speed
+		for i in 150:
+			_pace(body, way * speed, wide)
+			await get_tree().process_frame
+		var found := {"gap": INF, "lift": 0.0}
+		body.rig.worst_slip = 0.0
+		body.rig.clip_poses = 0
+		for shot in 6:
+			# Le prochain sixième de cycle, une seconde au plus.
+			for i in 60:
+				_pace(body, way * speed, wide)
+				_watch(body, found)
+				await get_tree().process_frame
+				if int(fposmod(body.rig.gait.cycle, 1.0) * 6.0) == shot:
+					break
+			await _save("%s-%s-%d" % [title, pace, shot])
+		for i in 120:
+			_pace(body, way * speed, wide)
+			_watch(body, found)
+			await get_tree().process_frame
+		print(
+			(
+				"SPECIES: walk %s %s %s speed %.2f slip %.3f lift %.3f gap %.2f clip %d hip %.2f"
+				% [
+					title,
+					pace,
+					body.rig.gait.name(),
+					body.motor.speed,
+					body.rig.worst_slip,
+					found["lift"],
+					found["gap"],
+					body.rig.clip_poses,
+					body.plan.hip_height
+				]
+			)
+		)
+	player = null
+	remove_child(body)
+	body.queue_free()
+
+
+func _pace(body: Creature, velocity: Vector2, wide: float) -> void:
+	body.wish = velocity.normalized()
+	body.wish_speed = velocity.length()
+	body.water_level = -INF
+	body.bed_level = _floor
+	body.advance(1.0 / 60.0)
+	var at := body.motor.position
+	var middle := Vector3(at.x, _floor + wide * 0.22, at.y)
+	var far := wide * 0.375 / tan(deg_to_rad(LENS_FOV * 0.5))
+	var lift := deg_to_rad(7.0)
+	var eye := middle + Vector3(_toward.x * cos(lift), sin(lift), _toward.y * cos(lift)) * far
+	_camera.global_transform = Transform3D(Basis.IDENTITY, eye).looking_at(middle)
+
+
+func _watch(body: Creature, found: Dictionary) -> void:
+	var across := Vector2(cos(body.motor.heading), -sin(body.motor.heading))
+	var sides := {}
+	for i in body.plan.legs.size():
+		var foot := body.rig.feet[i]
+		var leg := body.plan.legs[i]
+		if foot.planted:
+			found["lift"] = maxf(found["lift"], absf(foot.contact.y - foot.spot.y))
+		var paw := body.rig.pose[leg.paw].origin
+		var pair: Dictionary = sides.get_or_add(leg.girdle, {})
+		pair[leg.side] = [Vector2(paw.x, paw.z).dot(across), leg.contact.x]
+	for pair: Dictionary in sides.values():
+		if pair.size() == 2:
+			var rest: float = pair[1][1] - pair[-1][1]
+			found["gap"] = minf(found["gap"], (pair[1][0] - pair[-1][0]) / rest)
 
 
 func _step(body: Creature) -> void:

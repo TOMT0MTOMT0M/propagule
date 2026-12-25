@@ -191,29 +191,39 @@ Code : `crates/creature_mesh/src/species.rs` et `habitat.rs`. En entiers ; même
 | `sprawled` | pattes écartées | −1, 0 |
 | `winged` | voiles | tous |
 
-- **Trait franc** (`fauna::Quirk`) : chaque espèce en a un, choisi parmi ceux de sa stature (`Stature::quirks`). Il met à une place précise ce qu'aucun animal connu n'y porte ; sans lui, une allure équilibrée ressemble vite à une bête de musée.
+- **Proportions** (`Frame::vary`) : dans sa stature, chaque espèce a sa croupe, son ventre, son épaule, sa longueur de tronc et d'encolure, sa nuque, sa tête, l'épaisseur de ses cuisses devant et derrière, l'amincissement de la patte et la longueur du pied. La diversité vient de là d'abord. Une forte encolure va avec une lourde tête ; la chair tient à la cuisse, le bas de la patte est presque nu.
+- **Trait franc** (`fauna::Quirk`) : une espèce sur deux environ, parmi ceux de sa stature (`Stature::quirks`) que son tronc et son avant laissent lire (`Quirk::suits`). Une masse ou une charpente du corps, née du dos, du cou ou des flancs, avec une raison ; jamais un objet posé dessus. Dans un paquet de vingt, trois espèces au plus portent le même (`MOST_KIN`).
 
-| Trait | Ce qu'on voit |
-|---|---|
-| `gourd` | une boule au bout d'une tige mince, derrière la croupe, à la place de la queue |
-| `fork` | deux longs contrepoids qui s'écartent, à la place de la queue |
-| `handle` | une poutre de chair au-dessus du dos, avec du jour dessous |
-| `prow` | cou planté au milieu du dos, poitrail en proue |
-| `crook` | cou en crosse, tête pendante |
-| `spires` | deux hautes flèches en V sur la croupe |
+| Trait | Ce qu'on voit | Raison |
+|---|---|---|
+| `plain` | rien de plus | |
+| `sail` | une voile tout le long du dos, tendue par des épines, haute sur les épaules ou sur la croupe | chaleur, signal |
+| `ballast` | une croupe lourde qui déborde derrière les pattes, sans queue | réserve, contrepoids |
+| `saddle` | deux garrots, hanches et épaules, une selle creuse entre eux | leviers du cou et des reins |
+| `stoop` | le cou sort sous la poitrine, les épaules surplombent la tête | broute au sol, nuque à l'abri |
+| `hammer` | une tête large, un œil à chaque bout | vue de tous côtés |
+| `crop` | un jabot, de la gorge au poitrail | réserve, signal |
+| `rings` | un tronc en anneaux qui se recouvrent vers l'arrière | cuirasse souple |
+| `crook` | cou en crosse, tête pendante | cueille sans bouger |
+
+  Retirés le 25/12 (avis de Tom : trop irréels) : l'anse, la boule sur tige, la fourche, les flèches, le cou planté au milieu du dos. Ils se lisaient comme des objets collés. Pour la même raison, les poches (`Extra::Sacs`) gonflent le flanc au lieu du dos, un tronc en perles n'a qu'une taille légère, une trompe ne dépasse pas trois os.
+- **Pattes** : la cuisse n'est jamais plus épaisse qu'un tiers de son os environ, et le pied suit la cuisse montrée. Au-delà, on voit une boule. Si la patte ne porte pas, la graine est refusée.
+- **Yeux** (`gaze` dans `fauna.rs`) : une paire, parfois une seconde plus petite. Diamètre d'un sixième de la largeur de la tête au moins, sur la tête et non sur le tronc : la graisse ne les noie plus. Un chasseur regarde devant lui, une proie sur les côtés. Les yeux sur tige et sur mât gardent leur dessin.
 
 - **Quotas** : `draw` distribue les statures par paquet de vingt et par niveau (`Stature::pool`). Toujours là : à −1 `winged`, `wader`, `long` ; à 0 `tall`, `massive`, `biped` ; à +1 les trois mêmes et `winged`. Le reste se tire sans remise. Donc au moins huit statures, deux hautes, deux massives, deux bipèdes ; au plus quatre bêtes à pattes écartées et trois à huit pattes ou plus. Une seule graine refait l'espèce : `Stature::of(graine, niveau)`. Passé la vingtième espèce, celle qui ne trouve pas sa place peut prendre une autre stature de son niveau.
 - **Milieu** : la graine donne le plan (tronc, avant, port) ; `habitat.rs` borne volume, extrémités, pieds, duvet, matière et robe. Amphibie : pieds palmés, queue en lame aux muscles endurants, peau lisse, dos sombre et ventre clair.
-- **Écart** : jamais deux fois le même couple tronc et avant dans une faune de vingt ; dans un même milieu, teintes à 40° ou clartés nettement différentes ; une espèce trop proche n'est jamais gardée.
+- **Écart** : jamais deux fois le même couple tronc et avant dans une faune de vingt ; dans un même milieu, teintes à 40° ou clartés nettement différentes ; une espèce trop proche n'est jamais gardée. Entre milieux qui se touchent (`Habitat::is_near`), jamais le même port (nombre de pattes, dressé ou écarté, queue ou non) sous une robe voisine. Queue et trait franc pèsent ensemble 14 points dans `gap` (`TAIL_GAP`).
+- **À quinze mètres** : le fond d'une égale ou d'une plus forte évite la teinte et la clarté de l'herbe en plein jour (`is_grassy`, plage mesurée sur une image de la rive). Une petite proie a le droit de s'y fondre. La clarté du soir et l'herbe sèche ne sont pas prises en compte.
+- **Faits** (`Species::facts`) : la hauteur est celle de `Presence`, donc du dos ou de la tête, jamais d'une voile ou d'une pointe. Une cuirasse de moins de 3 mm n'est pas dite, ni les poches du flanc.
 - **Peau dans Godot** : `Looks.species(espèce, échelle)` dans `skin_presets.gd`. `cover` choisit la famille de matière, les réglages fins viennent de la graine. Les couleurs de la robe passent telles quelles, sans `dyed`. Les yeux portés par un mât restent où la recette les met : le visage fabriqué d'`organs.gd` (boule et trois gros yeux) ne sert plus qu'aux corps fixes et aux chasseurs de la rive.
 
-**Voir :** `cargo run --release -p creature_mesh --example species -- <graine> <dossier>` écrit les recettes et `species.json` ; puis `godot/locomotion/species_shot.tscn -- --fauna=<dossier> --out=<dossier> [--only=1,2] [--place=studio|shore]` les photographie (jeton des captures).
+**Voir :** `cargo run --release -p creature_mesh --example species -- <graine> <dossier>` écrit les recettes et `species.json` ; puis `godot/locomotion/species_shot.tscn -- --fauna=<dossier> --out=<dossier> [--only=1,2] [--place=studio|shore]` les photographie (jeton des captures). Avec `--walk`, chacune passe de profil au pas puis à sa vitesse de croisière ; la ligne « SPECIES: walk » donne la glissade et l'écart entre pattes gauche et droite.
 
 **Preuves :** `cargo test --release -p creature_mesh --test species` ; en debug, la suite est très lente.
 
 **Limites**
 - Faune de vingt : complète sur 100 graines face à `fan_wing`, et sur 12 graines face à chacun des quatre corps, brut ou à la taille d'une héritière. Faune de quarante-huit : une manquante sur deux mondes environ (6 pour 12 mondes, deux au plus par monde), en 1 à 2 s. `draw` n'a que 41 couples tronc et avant au plus, et la place se remplit.
-- Un bipède à anse garde parfois une longue queue et rappelle encore un théropode.
+- Une dressée (`reared`) rappelle encore un dinosaure à long cou.
 - Traits francs : le contrôleur du corps tient sur 200 espèces (arrêt, marche, virage, course), sans os perdu ; pas encore vus en mouvement dans Godot.
 - **Hauteur face à un corps hors norme.** Face à un corps très plat ou très perché, une stature ne peut pas toujours tenir à la fois la carrure et la hauteur du tableau : à niveau égal, face aux échasses, une longue devrait faire 1,4 m de haut pour 0,85 m² de profil. Part des espèces qui tiennent quand même les deux, sur 720 graines par case, à −1, 0, +1 : `fan_wing` 100, 100, 100 % ; `beads` 77, 68, 100 % ; `slab` 55, 41, 100 % ; `stilts` 100, 63, 88 %. Les autres gardent la carrure et la menace de leur niveau. Face à `slab`, une égale fait donc 0,9 à 2 fois sa hauteur (médiane 1,5) ; face à `stilts`, une plus forte peut être plus basse que lui (0,7 à 1,6 fois).
 - Une haute de niveau 0 reste modeste : sa carrure et sa hauteur (128 % au plus) sont celles du niveau.
