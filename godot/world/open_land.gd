@@ -69,9 +69,29 @@ class Nothing:
 class OpenTrail:
 	extends "res://landscape/trail.gd"
 
+	const Soil := preload("res://world/soil.gd")
+	## Fenêtre des traces la plus large (m) : 6,5 mm par point. Au-delà, doigts et parois se perdent.
+	const WIDEST := 13.0
+	## Ligne de `Footprints.SOILS` pour chaque identifiant de `soil.gd`, dans l'ordre.
+	const ROWS: Array[StringName] = [
+		&"eau", &"sable", &"boue", &"vase", &"galets", &"galets", &"pierre", &"mousse",
+		&"herbe", &"herbe", &"herbe", &"terre_seche", &"cendre", &"neige", &"pierre", &"mousse",
+	]
+
 	func advance(at: Vector2, window: float, delta: float) -> void:
 		var step := OpenGround.STEP
-		super(at, step / roundf(step / (window * TRACES_SHARE)) / TRACES_SHARE, delta)
+		var traced := minf(window * TRACES_SHARE, WIDEST)
+		super(at, step / roundf(step / traced) / TRACES_SHARE, delta)
+
+	## La matière d'une empreinte vient du type de sol, pas des sons de pas ; la terre nue d'un temps
+	## sec est ferme.
+	func soil_at(position: Vector3) -> StringName:
+		var kind: int = get_parent().ground.soil.kind_at(Vector2(position.x, position.z))
+		if kind == Soil.BARE_EARTH:
+			var sky := _sky()
+			if sky == null or sky.wetness < 0.15:
+				return &"terre_seche"
+		return ROWS[kind]
 
 
 ## Graine du monde, à poser avant `build_steps`.

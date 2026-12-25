@@ -393,7 +393,11 @@ func _advance_traces(delta: float) -> void:
 ## Vers le soleil, pour le relief des empreintes ; sous l'horizon sans météo.
 func _sun() -> Vector3:
 	var hook: Variant = get_parent().get("weather")
-	return hook.sky.director.sun_direction() if hook != null and hook.sky != null else Vector3.DOWN
+	if hook != null and hook.sky != null:
+		return hook.sky.director.sun_direction()
+	# Sans directeur météo (le monde ouvert), le soleil est la lampe du paysage.
+	var lamp: Variant = get_parent().get("_sun")
+	return lamp.global_basis.z if lamp is DirectionalLight3D else Vector3.DOWN
 
 
 ## L'état du temps qu'il fait, tenu par le paysage qui nous porte ; nul sans météo.

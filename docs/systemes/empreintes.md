@@ -41,9 +41,9 @@ Table `SOILS` de `footprints.gd`.
 | galets, gravier | 60 | 250 | 22 | 700 | rayures |
 | roche | jamais | – | 2 | 900 | rayures fines |
 
-La matière est celle de `trail.matter_at` ; la terre est « sèche » quand le sol est peu mouillé (< 0,15) et le lieu sans pré (`meadow` < 0,5).
+Sur la rive, la matière est celle de `trail.matter_at` (monde ouvert : voir plus bas) ; la terre est « sèche » quand le sol est peu mouillé (< 0,15) et le lieu sans pré (`meadow` < 0,5).
 
-La roche ne se creuse pas : le shader du terrain montre le tassement en marque claire et mate, mouchetée d'éclats (lichen écrasé, poussière chassée).
+La roche ne se creuse pas : le shader montre une usure (voir « Le shader »).
 
 ## La réception d'un saut
 
@@ -60,12 +60,16 @@ La roche ne se creuse pas : le shader du terrain montre le tassement en marque c
 Le creux se lit par son relief, pas par sa teinte (`terrain_body.gdshaderinc`, bloc des traces) :
 - normale déduite de la hauteur de la trace ;
 - paroi tournée vers le soleil éclaircie, paroi opposée assombrie ;
-- ombre portée du bord et des mottes, marchée dans la carte vers le soleil (`trace_shade`, 10 lectures, 12 cm), car la carte d'ombres du moteur ne voit pas ces creux. `trace_sun` est donné par `trail.gd` ; sans météo ou la nuit, il reste la normale ;
+- ombre portée du bord et des mottes, marchée dans la carte vers le soleil (`trace_shade`, 10 lectures, 12 cm), car la carte d'ombres du moteur ne voit pas ces creux. `trace_sun` est donné par `trail.gd` : le soleil du directeur météo, sinon la lampe `_sun` du paysage (monde ouvert) ; la nuit il reste la normale ;
 - fond un peu plus sombre (tassement), davantage quand il est profond (matière humide découverte), bourrelet clair.
 
 Neige (`snow_surface.gdshader`) : la carte est aussi lue sans flou par pixel, avec la même ombre portée et un fond bleuté : la silhouette et les doigts se lisent, la géométrie restant à 3 cm.
 
-Roche : ni creux ni bourrelet. Lichen écrasé et pâli à la forme du pied, poussière et éclats autour. Les marques s'usent comme avant.
+Roche : ni creux ni bourrelet. La couleur en place est abîmée, jamais recouverte : pierre un peu plus claire, lichen sombre et mousse retirés par plaques, bord rongé par un bruit fin, piqûres et rares éclats, poussière autour. Elle reste discrète.
+
+Litière, mousse, herbe et galets : ce qui est sous le pied fonce par endroits (bruit à deux échelles, pour ne pas faire un aplat), le bord est déchiqueté (1,2 cm). Sur les galets, pas de lèvre claire, et le lit du pied s'aplanit un peu.
+
+Les éjectas sont des mottes rondes posées une par case, au hasard : un bruit seuillé donnait des pavés alignés.
 
 ## Limites
 
@@ -75,11 +79,32 @@ Roche : ni creux ni bourrelet. Lichen écrasé et pâli à la forme du pied, pou
 - La silhouette vient de la pose de repos : doigts repliés ou écartés au contact non suivis.
 - Pas de poussière volante sur la roche.
 - Un petit pied (2 cm de large, corps de 15 kg) marque juste dans la carte mais se voit à peine à l'écran : quelques ombres sur le sable ou la boue, rien sur la mousse et l'herbe.
-- Sur la mousse et sous l'herbe, les empreintes se lisent mal, même lourdes.
+- Sur la mousse et la litière, la créature de base (230 kg) marque, mais la marque est discrète ; sous l'herbe haute, presque rien.
+- Galets : marque à peine lisible (quelques pierres plus sombres).
 - La différence marche / course / réception se voit en lumière rasante ; à midi elle est faible.
 - L'ombre portée et l'éclairage des parois sont une approximation propre aux traces : elles ne suivent pas l'ombre des arbres (un creux à l'ombre garde un léger contraste).
-- Non vérifié : une partie jouée avec la ronde, le monde ouvert, le coût en temps d'image (décision 119).
+- Non vérifié : une partie jouée à la main, la neige et la cendre dans le monde ouvert, la nuit dans le monde ouvert, le coût en temps d'image (décision 119).
 
 ## Monde ouvert
 
-`open_land.gd` étend déjà `trail.gd` et lie le matériau proche : les empreintes y marchent sans rien changer. La matière y est lue par `matter_on` sur le sol ouvert, à vérifier en jeu. Côté Rust, il serait utile d'exposer : la vitesse d'impact à la réception, la part de la masse portée par chaque patte, et la patte dans `footfalls`.
+`open_world.gd` confie le joueur à `land.trail.add_body`. `OpenTrail` (`godot/world/open_land.gd`) :
+
+- borne la fenêtre des traces à 13 m (6,5 mm par point ; à 38 m, doigts et parois se perdaient) ;
+- tire la matière de `ground.soil.kind_at`, et non des sons de pas.
+
+| Numéro de `soil.gd` | Ligne de `SOILS` |
+|---|---|
+| 0 aucun | eau (rien) |
+| 1 sable sec | sable |
+| 2 sable mouillé | boue |
+| 3 vase | vase |
+| 4 galets, 5 gravier | galets |
+| 6 roche, 14 glace | pierre |
+| 7 mousse, 15 laisse | mousse |
+| 8 litière, 10 herbe | herbe |
+| 9 terre nue | terre_seche si le temps est sec, sinon herbe |
+| 11 terre craquelée | terre_seche |
+| 12 cendre | cendre |
+| 13 neige | neige |
+
+Côté Rust, il serait utile d'exposer : la vitesse d'impact à la réception, la part de la masse portée par chaque patte, et la patte dans `footfalls`.
