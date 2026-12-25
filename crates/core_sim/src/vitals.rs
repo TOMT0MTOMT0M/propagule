@@ -45,11 +45,13 @@ pub const DROWN_LIMIT: u32 = 15 * SECOND;
 const DROWN_RELIEF: u32 = 3;
 const DRINK_STEP: i32 = 2_000 * FINE / SECOND as i32;
 const STARVE_LIMIT: u32 = 90 * SECOND;
+/// Plus d'eau que cela sous le corps, en mm, le mouille.
+pub(crate) const WETTING: i32 = 150;
 /// Mouillée pendant tant de pas après l'eau ou la pluie.
 const SOAKED: u32 = 30 * SECOND;
 pub const WOUND: u32 = 60 * SECOND;
 /// Après une mort rattrapée, le corps ne demande rien pendant tant de pas.
-const HUSH: u32 = 5 * SECOND;
+pub(crate) const HUSH: u32 = 5 * SECOND;
 
 /// Une bouchée demande une seconde d'action.
 const BITE_TIME: u32 = SECOND;
@@ -89,7 +91,7 @@ const ROT_LIMIT: u32 = 2 * TAINT_LIMIT;
 /// Maladie sans soin.
 pub const SICK_LIMIT: u32 = 240 * SECOND;
 /// Bouchées de pousses amères qui guérissent.
-const CURE: u8 = 2;
+pub(crate) const CURE: u8 = 2;
 /// Le repos au gîte vaut un soin aussi long.
 const REST_CURE: u32 = 12 * SECOND;
 
@@ -110,6 +112,24 @@ pub enum Cause {
     Fall = 7,
     Heat = 8,
     Sick = 9,
+    /// Une bête du monde ouvert ; la rive nomme ses chasseurs.
+    Beast = 10,
+}
+
+impl Cause {
+    pub(crate) const ALL: [Self; 11] = [
+        Self::Hunter,
+        Self::Hunger,
+        Self::Thirst,
+        Self::Cold,
+        Self::Drowned,
+        Self::Ambush,
+        Self::Sky,
+        Self::Fall,
+        Self::Heat,
+        Self::Sick,
+        Self::Beast,
+    ];
 }
 
 /// D'où vient la maladie.
@@ -285,6 +305,8 @@ pub(crate) struct Around {
     pub sun: i32,
     /// Ce que coûte la nage, en pour cent d'une allure ordinaire.
     pub swim_toll: i32,
+    /// Soif, en pour cent de l'ordinaire : l'eau de mer la presse.
+    pub thirst: i32,
 }
 
 /// Ce qui arrive au corps, dans l'ordre.
@@ -547,7 +569,8 @@ impl Vitals {
         let parched = if self.stew >= SCORCHED { 200 } else { 100 };
         self.hunger =
             (self.hunger - HUNGER_STEP * effort * ill / 100 * self.body.appetite() / 10_000).max(0);
-        self.thirst = (self.thirst - THIRST_STEP * effort / 100 * ill / 100 * parched / 100).max(0);
+        let dried = THIRST_STEP * effort / 100 * ill / 100 * parched / 100 * a.thirst / 100;
+        self.thirst = (self.thirst - dried).max(0);
         self.wound = self.wound.saturating_sub(1);
         let (hungry, thirsty) = (self.hunger == 0, self.thirst == 0);
         if hungry || thirsty {
@@ -566,7 +589,7 @@ impl Vitals {
 
     /// Mouillé, souffle dans l'eau, froid. `frost` : voir la fonction [`frost`].
     pub(crate) fn chill(&mut self, a: &Around, frost: Option<i32>) {
-        self.soaked = if a.depth > 150 || a.raining && !a.sheltered {
+        self.soaked = if a.depth > WETTING || a.raining && !a.sheltered {
             SOAKED
         } else {
             self.soaked.saturating_sub(1)
@@ -624,7 +647,7 @@ impl Vitals {
         if !shade {
             felt += SUN * a.sun.clamp(0, 1_000) / 1_000;
         }
-        if a.depth > 150 {
+        if a.depth > WETTING {
             felt -= 2 * WET_RELIEF;
         } else if self.soaked > 0 {
             felt -= WET_RELIEF;
@@ -663,7 +686,7 @@ impl Vitals {
             self.taint = 0;
         }
         // L'eau vive lave une plaie, qu'on y marche ou qu'on y boive.
-        if self.dirty && !a.foul && (a.depth > 150 || self.drinking) {
+        if self.dirty && !a.foul && (a.depth > WETTING || self.drinking) {
             self.dirty = false;
             self.events.push(Event::Washed);
         }

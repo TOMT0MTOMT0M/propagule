@@ -25,6 +25,7 @@ pub use beasts::{Beast, Kind, Phase, STOOP};
 pub use build::{Build, Notice, Sighting};
 pub use cast::{speed_bounds, Cast};
 pub use curve::{plenty, Pressure, Temper, WARNING};
+pub(crate) use save::checksum;
 
 use crate::deal::Ground;
 use crate::vitals::{
@@ -62,7 +63,7 @@ const LURK: u32 = 25 * SECOND;
 /// Le guet du gîte se tient à cette distance de l'entrée.
 const LURK_DEN: i32 = 8_000;
 /// Au-delà, l'eau est trop profonde pour elle.
-const HUNTER_DEPTH: i32 = 550;
+pub(crate) const HUNTER_DEPTH: i32 = 550;
 const ROAM: i32 = 32_000;
 /// Au-delà, elle vient d'un bon pas au lieu de rôder (avec la Donne).
 const FAR: i32 = 35_000;
@@ -608,6 +609,7 @@ impl Shore {
             warmth: s.warmth,
             sun: s.sun,
             swim_toll: self.swim_toll(),
+            thirst: 100,
         }
     }
 

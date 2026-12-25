@@ -91,7 +91,7 @@ Le champ de vision se calcule : union des cônes de chaque œil, masqués par la
 | Régime | Ce que cela change dans la règle |
 |---|---|
 | **Brouteur** (herbivore) | Les trois sortes de plantes nourrissent 30 % de plus. Ne digère ni œufs, ni petites proies, ni charogne. Boyaux longs : masse + 6 %, faim plus lente (− 10 %) |
-| **Mêle-tout** (omnivore) | Plantes : − 20 %. Peut manger œufs, petites proies et charogne (spec 012 : ce que la partie a tiré sur ce site). La charogne expose à la maladie (règle `foul` de `shore/harm.rs`) |
+| **Mêle-tout** (omnivore) | Plantes : − 20 %. Peut manger œufs, petites proies et charogne (spec 012 : ce que la partie a tiré sur ce site). La charogne expose à la maladie (règle `risk_rot` de `core_sim/src/vitals.rs`) |
 
 Le régime de chasse viendra quand la rive portera des proies à poursuivre (spec 013) : il n'est pas montré avant.
 

@@ -779,6 +779,29 @@ fn reactions_follow_the_table() {
     assert_eq!(react(Territorial, 1, 0, &struck), Charge);
     assert_eq!(react(Territorial, 2, 0, &struck), Charge);
 
+    // Au gîte, et dans l'eau jusqu'à +1 : menacer au plus, même provoquée, lancée ou attaquée.
+    for (gap, trust, scene) in (-2..=2)
+        .flat_map(|gap| [-50, 0, 50].map(|trust| (gap, trust)))
+        .flat_map(|(gap, trust)| [day, again, struck].map(|scene| (gap, trust, scene)))
+    {
+        let inside = Scene {
+            sheltered: true,
+            ..scene
+        };
+        let wet = Scene {
+            in_water: true,
+            ..scene
+        };
+        for temperament in [Territorial, Hunting, Sociable, Fearful] {
+            let held = |scene| !matches!(react(temperament, gap, trust, &scene), Charge | Hunt);
+            assert!(held(inside), "{temperament:?} {gap} {trust}");
+            assert!(gap == 2 || held(wet), "{temperament:?} {gap} {trust}");
+        }
+    }
+    assert_eq!(react(Territorial, 1, 0, &hidden), Threaten);
+    assert_eq!(react(Territorial, 1, 0, &swims), Threaten);
+    assert_eq!(react(Territorial, 2, 0, &swims), Charge);
+
     // Craintive et sociable, puis les paliers de la confiance.
     assert_eq!(react(Fearful, 0, 0, &day), Ignore);
     assert_eq!(react(Fearful, 0, 0, &heard), Flee);

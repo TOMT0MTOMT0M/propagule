@@ -33,19 +33,19 @@ Les besoins sont déjà réglés et joués sur la rive. Ils sortent de `Shore` d
 6. Ce que le corps sait manger vient de sa morphologie (`Build`), comme sur la rive.
 
 **Boire**
-7. On boit à l'eau douce : lac, rivière, flaque. Eau à 400 m au plus, 1 000 m au désert et en savane (spec 017, règle 12) : mesuré sur dix planètes, et ce qui manque est dit à `dir-monde`.
+7. On boit à l'eau douce : lac, rivière, flaque. Eau à 400 m au plus, 1 000 m au désert et en savane (spec 017, règle 12) : mesuré sur dix planètes, et ce qui manque est dit à `dir-monde`. Depuis un gîte, l'eau est à 700 m au plus partout : une reprise rend la moitié de la soif, soit environ 800 m à pied, et plus loin on mourrait en boucle.
 8. La mer se boit, et elle punit : la soif baisse plus vite pendant une minute. Le joueur l'apprend une fois, par un signe du corps, jamais par une fenêtre.
 
 **Le danger**
-9. Un contact (`strikes`) vaut une morsure de la rive : la première blesse, la seconde avant que la plaie se ferme tue. Le dommage dépend de l'écart : à +2, la première blessure laisse aussi boiter 20 s.
+9. Un contact (`strikes`) vaut une morsure de la rive : la première blesse, la seconde avant que la plaie se ferme tue. Le dommage dépend de l'écart : à +2, la première blessure laisse aussi boiter 20 s. Après un coup qui blesse, aucun autre ne porte pendant 2 s : deux bêtes ne tuent pas un corps intact d'un seul élan.
 10. Tout ce que la rive accorde au joueur vaut ici : 1,5 s d'annonce, deux menaces au plus, 30 s de répit après une reprise, première mort rattrapée une fois.
-11. Au gîte, les bêtes s'arrêtent dehors. Dans l'eau, celles d'écart +1 ou moins renoncent (règle 24 de la spec 018).
+11. Au gîte, les bêtes s'arrêtent dehors. Dans l'eau, celles d'écart +1 ou moins renoncent (règle 24 de la spec 018). Une territoriale y menace au plus : ni charge ni poursuite, même provoquée ou attaquée.
 
 **La mort et le gîte**
 12. Le premier gîte est au lieu de naissance. On en ouvre d'autres en y dormant une nuit ; où ils sont posés viendra des abris de la spec 017 (règle 11). Ce lot n'en a qu'un.
 13. Mourir ramène au dernier gîte, même corps, réserves à moitié au moins, l'heure ramenée avant le crépuscule. Le monde ne recule pas : les plantes mangées le restent.
 14. Aucune mort sans cause dite : une phrase, celle de la rive, avec le nom de ce qui a tué.
-15. Trop loin pour rentrer avant la nuit : on peut survivre dehors, dans l'eau de nulle bête et sous un couvert, au prix du froid. Rien n'oblige à revenir.
+15. Trop loin pour rentrer avant la nuit : on peut survivre dehors, dans l'eau de nulle bête et sous un couvert, au prix du froid. Tapi, au sec et sous un couvert, la rigueur du lieu est plafonnée à 100 % : un corps qui a chaud au crépuscule passe la nuit partout. Rien n'oblige à revenir.
 
 **L'écran**
 16. Le souffle seul est permanent ; faim, soif et chaleur se lisent sur le corps, leur jauge ne vient que sous 40 % (décision 45).

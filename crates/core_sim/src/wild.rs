@@ -1,0 +1,553 @@
+//! La vie du joueur dans le monde ouvert (spec 026) : l'horloge qui tourne en rond, les bêtes qui
+//! blessent, la mort et le gîte où l'on se relève. Les besoins du corps sont ceux de la rive
+//! ([`crate::vitals`]).
+//!
+//! La règle ne connaît ni carte ni nourriture semée : l'appelant dit à chaque pas ce qui est à portée
+//! ([`Senses`]) et signale chaque coup reçu ([`Wild::strike`]). Tout est en entiers et à pas fixe
+//! ([`crate::TICK_HZ`]), sans tirage : mêmes observations, même état. Page :
+//! `docs/systemes/vivre-dans-le-monde.md`.
+//!
+//! Toutes les valeurs sont provisoires, à régler en jouant.
+
+mod save;
+
+pub use save::WILD_VERSION;
+
+use crate::herds::{self, apart};
+use crate::shore::{Pressure, Target, Temper, DEN_REACH, HUNTER_DEPTH};
+use crate::vitals::{
+    frost, Around, Body, Cause, Event, Gait, Source, Vitals, DAWN, DUSK, NIGHT, RESPITE, REST_PACE,
+    RETRY_CLOCK, SECOND, WETTING,
+};
+use crate::Vec2;
+
+/// Après un coup qui blesse, aucun autre ne porte pendant tant de pas : le temps de partir.
+pub const STAGGER: u32 = 2 * SECOND;
+/// Une bête de cet écart fait boiter en blessant (règle 9), tant de pas, et ralentit d'autant.
+const LAMING_GAP: i32 = 2;
+pub const LIMP: u32 = 20 * SECOND;
+const LIMP_PACE: i32 = 30;
+/// Même boiteux, affamé et malade, on avance encore, en pour cent.
+const SLOWEST: i32 = 40;
+/// L'eau n'arrête que les bêtes de cet écart au plus (règle 24 de la spec 018).
+const SHY_OF_WATER: i32 = 1;
+/// Après de l'eau de mer, la soif presse pendant tant de pas, en pour cent de l'ordinaire.
+pub const BRINE: u32 = 60 * SECOND;
+const BRINE_THIRST: i32 = 200;
+/// Tapi, au sec et sous un couvert, le froid d'un lieu ne mord pas plus fort que cela, en pour cent :
+/// une nuit dehors se survit alors partout (règle 15).
+const HUDDLED_COLD: i32 = 100;
+/// Ce que coûte la nage, en pour cent d'une allure ordinaire : comme sur la rive.
+const SWIM_TOLL: i32 = 200;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Water {
+    Fresh,
+    /// Croupie : elle rend malade.
+    Foul,
+    /// La mer : elle ne désaltère pas, elle donne soif.
+    Salt,
+}
+
+/// Un repas à portée de bouche.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Meal {
+    /// Sorte, comme sur la rive : 0 baies, 1 pousses (elles soignent), 2 champignons, 3 œufs,
+    /// 4 charogne ; au-delà, une plante sans autre effet.
+    pub kind: u8,
+    /// Faim et soif rendues par tiers de repas, avant ce que le régime en tire.
+    pub food: i32,
+    pub water: i32,
+}
+
+/// Le contact d'une bête : `Beast::strikes`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Blow {
+    /// Numéro de l'espèce : c'est elle que nomme la phrase de mort.
+    pub species: u32,
+    /// Son écart avec le joueur, de -2 à 2 (`fauna::gap_at`).
+    pub gap: i32,
+}
+
+/// Le décor : il n'est pas sauvegardé, l'appelant le redonne à la reprise.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WildConfig {
+    /// Le gîte de naissance.
+    pub home: Vec2,
+    pub temper: Temper,
+    pub body: Body,
+    /// La première mort de la partie est encore offerte. Lu à la création seulement.
+    pub mercy: bool,
+}
+
+/// Où en est le corps et ce qui l'entoure, dit par le mouvement à chaque pas.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Senses {
+    /// Place du monde, en mm, dans n'importe quel tour.
+    pub player: Vec2,
+    /// mm/s.
+    pub speed: i32,
+    pub running: bool,
+    pub airborne: bool,
+    /// Porté par ses voiles.
+    pub flying: bool,
+    pub crouching: bool,
+    /// Eau sous le corps, en mm.
+    pub depth: i32,
+    pub swimming: bool,
+    /// Plus de souffle.
+    pub winded: bool,
+    pub acting: bool,
+    pub raining: bool,
+    /// Sous un houppier, une dalle : ni le soleil ni la pluie ne touchent le corps.
+    pub cover: bool,
+    /// Choc à l'arrivée au sol, en hauteur de chute équivalente (mm) ; un seul pas.
+    pub fall: i32,
+    /// Air, en dixièmes de degré, et part de soleil qui passe les nuages, en millièmes.
+    pub warmth: i32,
+    pub sun: i32,
+    /// Rigueur du froid de la nuit en ce lieu, en pour cent ; ramenée entre 25 et 300.
+    pub cold: i32,
+    /// À portée de bouche ([`Body::mouth_reach`]).
+    pub meal: Option<Meal>,
+    pub water: Option<Water>,
+    /// L'entrée d'un gîte proche. Celui de naissance et le dernier où l'on a dormi sont déjà connus.
+    pub den: Option<Vec2>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WildEvent {
+    /// Une bouchée du repas à portée.
+    Ate {
+        kind: u8,
+    },
+    Drank,
+    /// Première gorgée d'eau de mer de la partie : le corps le montre, une fois.
+    Salted,
+    Dusk,
+    Night,
+    /// Un jour nouveau commence ; rien ne s'arrête.
+    Dawn {
+        day: u32,
+    },
+    Sheltered,
+    /// On a dormi dans un autre gîte : c'est là qu'on se relèvera.
+    Settled,
+    Bitten {
+        by: Blow,
+    },
+    /// `by` : l'espèce, quand une bête a tué.
+    Died {
+        cause: Cause,
+        by: Option<u32>,
+    },
+    /// La première mort de la partie, rattrapée.
+    Spared {
+        cause: Cause,
+        by: Option<u32>,
+    },
+    Fell,
+    Scorched,
+    /// Ce qu'on boit ou mange a mauvais goût.
+    Foul,
+    Sickened {
+        from: Source,
+    },
+    Cured,
+    Washed,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Wild {
+    config: WildConfig,
+    vitals: Vitals,
+    /// Heure du jour, en pas, de 0 à `DAWN` exclu ; le repos la fait courir.
+    clock: u32,
+    /// Jour de partie, à partir de 1.
+    day: u32,
+    place: Option<Vec2>,
+    /// Le dernier gîte où l'on a dormi.
+    den: Vec2,
+    sheltered: bool,
+    resting: bool,
+    /// Pas de répit, d'écart entre deux coups, de boiterie, d'eau salée qui restent.
+    respite: u32,
+    stagger: u32,
+    limp: u32,
+    brine: u32,
+    knows_salt: bool,
+    /// L'espèce qui a tué.
+    killer: Option<u32>,
+    /// Coups reçus depuis le dernier pas.
+    blows: Vec<Blow>,
+    events: Vec<WildEvent>,
+}
+
+impl Wild {
+    pub fn new(config: WildConfig) -> Self {
+        let mut wild = Self {
+            vitals: Vitals::new(config.body.clone(), config.mercy),
+            clock: 0,
+            day: 1,
+            place: None,
+            den: config.home,
+            sheltered: false,
+            resting: false,
+            respite: 0,
+            stagger: 0,
+            limp: 0,
+            brine: 0,
+            knows_salt: false,
+            killer: None,
+            blows: Vec::new(),
+            events: Vec::new(),
+            config,
+        };
+        wild.wake_up();
+        wild
+    }
+
+    /// Ce que ce jour demande au corps.
+    fn wake_up(&mut self) {
+        let pressure = self.pressure();
+        (self.vitals.heats, self.vitals.sickens) = (pressure.heat, pressure.sickness);
+    }
+
+    fn pressure(&self) -> Pressure {
+        Pressure::of(self.day, self.config.temper)
+    }
+
+    /// Les besoins du corps, à lire.
+    pub fn vitals(&self) -> &Vitals {
+        &self.vitals
+    }
+
+    /// Heure du jour, en pas : mêmes repères que la rive (`DUSK`, `NIGHT`, `DAWN`).
+    pub fn clock(&self) -> u32 {
+        self.clock
+    }
+
+    /// Jour de partie, à partir de 1 : à dire à `Herds::set_day` à chaque aube.
+    pub fn day(&self) -> u32 {
+        self.day
+    }
+
+    /// Dernière place connue du joueur : on y revient après une lecture.
+    pub fn place(&self) -> Option<Vec2> {
+        self.place
+    }
+
+    /// Le gîte où l'on se relèverait.
+    pub fn den(&self) -> Vec2 {
+        self.den
+    }
+
+    pub fn sheltered(&self) -> bool {
+        self.sheltered
+    }
+
+    pub fn resting(&self) -> bool {
+        self.resting
+    }
+
+    pub fn limping(&self) -> bool {
+        self.limp > 0
+    }
+
+    /// L'eau de mer presse encore la soif.
+    pub fn salted(&self) -> bool {
+        self.brine > 0
+    }
+
+    /// Pas de répit qui restent après une reprise.
+    pub fn respite(&self) -> u32 {
+        self.respite
+    }
+
+    /// Ce qui a tué, et l'espèce si c'est une bête ; rien tant qu'on vit.
+    pub fn death(&self) -> Option<(Cause, Option<u32>)> {
+        let cause = self.vitals.over.flatten()?;
+        Some((cause, self.killer))
+    }
+
+    /// Vitesse permise, en pour cent.
+    pub fn pace(&self) -> i32 {
+        let limp = if self.limp > 0 { LIMP_PACE } else { 0 };
+        (self.vitals.pace() - limp).max(SLOWEST)
+    }
+
+    pub fn gait(&self, s: &Senses) -> Gait {
+        self.vitals.body.gait(s.speed, s.running)
+    }
+
+    /// Ce que l'action contextuelle ferait maintenant. Au gîte, manger et boire passent d'abord le jour,
+    /// dormir dès le crépuscule.
+    pub fn target(&self, s: &Senses) -> Target {
+        if s.swimming || s.airborne {
+            Target::None
+        } else if self.clock >= DUSK && self.den_near(s).is_some() {
+            Target::Rest
+        } else if self.meal_near(s).is_some() {
+            Target::Eat
+        } else if s.water.is_some() {
+            Target::Drink
+        } else if self.den_near(s).is_some() {
+            Target::Rest
+        } else {
+            Target::None
+        }
+    }
+
+    /// Le joueur tel que les bêtes le perçoivent, à passer à `Herds::step`. `radius_mm` : la
+    /// demi-longueur de son corps.
+    pub fn prey(&self, s: &Senses, radius_mm: i32) -> herds::Player {
+        herds::Player {
+            at: s.player,
+            radius_mm,
+            noise_mm: self.gait(s).noise(s.crouching) * self.pressure().ears / 100,
+            wounded: self.vitals.wounded(),
+            // Mort, plus rien à chasser jusqu'à la reprise.
+            sheltered: self.dead() || self.respite > 0 || self.den_near(s).is_some(),
+            in_water: in_water(s),
+            night: self.clock >= NIGHT,
+            young: false,
+            struck: None,
+        }
+    }
+
+    pub fn drain_events(&mut self) -> Vec<WildEvent> {
+        std::mem::take(&mut self.events)
+    }
+
+    /// Une bête vient de toucher le joueur (`Beast::strikes`). Le coup compte au pas suivant ; un
+    /// appel par coup, aucun ne se perd entre deux pas.
+    pub fn strike(&mut self, blow: Blow) {
+        self.blows.push(blow);
+    }
+
+    /// Un pas. Sans effet une fois mort : voir [`Wild::retry`].
+    pub fn step(&mut self, s: &Senses) {
+        let blows = std::mem::take(&mut self.blows);
+        if self.dead() {
+            return;
+        }
+        self.place = Some(s.player);
+        for left in [
+            &mut self.respite,
+            &mut self.stagger,
+            &mut self.limp,
+            &mut self.brine,
+        ] {
+            *left = left.saturating_sub(1);
+        }
+        self.act(s);
+        let around = self.around(s);
+        self.vitals.tire(&around);
+        self.relay(None);
+        if self.dead() {
+            return;
+        }
+        self.advance_clock(s);
+        let frost = frost(self.clock, DUSK, self.cold(s));
+        self.vitals.chill(&around, frost);
+        if !self.dead() {
+            self.vitals.hurt(&around);
+        }
+        self.relay(None);
+        for blow in blows {
+            self.suffer(s, blow);
+        }
+        if !self.dead() {
+            self.vitals.digest();
+        }
+    }
+
+    fn dead(&self) -> bool {
+        self.vitals.over.is_some()
+    }
+
+    fn den_near(&self, s: &Senses) -> Option<Vec2> {
+        let known = [s.den, Some(self.den), Some(self.config.home)];
+        let mut near = known.into_iter().flatten();
+        let den = near.find(|den| within(s.player, *den, DEN_REACH));
+        den.filter(|_| !s.swimming && !s.airborne)
+    }
+
+    /// Rigueur du froid de la nuit pour ce corps, en pour cent.
+    fn cold(&self, s: &Senses) -> i32 {
+        let cold = s.cold.clamp(25, 300);
+        let dry = !self.vitals.soaked() && s.depth <= WETTING;
+        if s.crouching && s.cover && dry {
+            cold.min(HUDDLED_COLD)
+        } else {
+            cold
+        }
+    }
+
+    /// Le repas à portée, si ce corps le digère.
+    fn meal_near(&self, s: &Senses) -> Option<Meal> {
+        s.meal.filter(|m| self.vitals.body.digests(m.kind))
+    }
+
+    fn act(&mut self, s: &Senses) {
+        let target = self.target(s);
+        let inside = self.den_near(s).is_some();
+        if inside && !self.sheltered {
+            self.events.push(WildEvent::Sheltered);
+        }
+        self.sheltered = inside;
+        // On ne dort qu'à la tombée du jour, comme sur la rive.
+        self.resting = target == Target::Rest && s.acting && self.clock >= DUSK;
+        let sips = s.acting && target == Target::Drink && s.speed < 1_500;
+        let salt = s.water == Some(Water::Salt);
+        self.vitals.sip(sips && !salt);
+        if sips && salt {
+            self.brine = BRINE;
+            if !self.knows_salt {
+                self.knows_salt = true;
+                self.events.push(WildEvent::Salted);
+            }
+        }
+        if self.vitals.chew(s.acting && target == Target::Eat) {
+            if let Some(meal) = self.meal_near(s) {
+                let value = (meal.food, meal.water);
+                self.vitals.swallow(meal.kind, value, 100);
+            }
+        }
+        self.relay(None);
+    }
+
+    fn around(&self, s: &Senses) -> Around {
+        Around {
+            gait: self.gait(s),
+            flying: s.flying,
+            swimming: s.swimming,
+            winded: s.winded,
+            crouching: s.crouching,
+            depth: s.depth,
+            raining: s.raining && !s.cover,
+            cover: s.cover,
+            sheltered: self.sheltered,
+            resting: self.resting,
+            at_water: s.water.is_some(),
+            foul: s.water == Some(Water::Foul),
+            fall: s.fall,
+            warmth: s.warmth,
+            sun: s.sun,
+            swim_toll: SWIM_TOLL,
+            thirst: if self.brine > 0 { BRINE_THIRST } else { 100 },
+        }
+    }
+
+    /// Jour, crépuscule, nuit, aube, puis le jour d'après.
+    fn advance_clock(&mut self, s: &Senses) {
+        let before = self.clock;
+        self.clock += if self.resting { REST_PACE } else { 1 };
+        let passed = |mark: u32| before < mark && self.clock >= mark;
+        let (dusk, night, dawn) = (passed(DUSK), passed(NIGHT), passed(DAWN));
+        if dusk {
+            self.events.push(WildEvent::Dusk);
+        }
+        if night {
+            self.events.push(WildEvent::Night);
+        }
+        if !dawn {
+            return;
+        }
+        self.clock -= DAWN;
+        self.day += 1;
+        self.wake_up();
+        self.events.push(WildEvent::Dawn { day: self.day });
+        // Le gîte où l'on dormait quand l'aube est venue.
+        let slept = self.den_near(s).filter(|_| self.resting);
+        if let Some(den) = slept.filter(|den| !within(*den, self.den, DEN_REACH)) {
+            self.den = den;
+            self.events.push(WildEvent::Settled);
+        }
+    }
+
+    /// Un coup : la première blessure, puis la mort. Rien ne porte au gîte, dans le répit, en l'air,
+    /// dans
+    /// l'eau devant une bête qui n'y entre pas, ni juste après un premier coup.
+    fn suffer(&mut self, s: &Senses, blow: Blow) {
+        let out_of_reach = s.airborne || in_water(s) && blow.gap <= SHY_OF_WATER;
+        let spared = self.sheltered || self.respite > 0 || self.stagger > 0;
+        if self.dead() || spared || out_of_reach {
+            return;
+        }
+        if self.vitals.bite(Cause::Beast) {
+            self.stagger = STAGGER;
+            if blow.gap >= LAMING_GAP {
+                self.limp = LIMP;
+            }
+            self.events.push(WildEvent::Bitten { by: blow });
+        }
+        self.relay(Some(blow.species));
+    }
+
+    /// Ce qui vient d'arriver au corps, à sa place parmi les événements. `by` : l'espèce qui frappe.
+    fn relay(&mut self, by: Option<u32>) {
+        for event in self.vitals.drain() {
+            let event = match event {
+                Event::Ate { kind } => WildEvent::Ate { kind },
+                Event::Drank => WildEvent::Drank,
+                Event::Died { cause } => {
+                    self.killer = by;
+                    WildEvent::Died { cause, by }
+                }
+                Event::Spared { cause } => {
+                    self.breathe();
+                    WildEvent::Spared { cause, by }
+                }
+                Event::Fell => WildEvent::Fell,
+                Event::Scorched => WildEvent::Scorched,
+                Event::Foul => WildEvent::Foul,
+                Event::Sickened { from } => WildEvent::Sickened { from },
+                Event::Cured => WildEvent::Cured,
+                Event::Washed => WildEvent::Washed,
+            };
+            self.events.push(event);
+        }
+    }
+
+    /// Le répit d'un corps remis d'aplomb.
+    fn breathe(&mut self) {
+        (self.respite, self.stagger) = (RESPITE, 0);
+        (self.limp, self.brine) = (0, 0);
+    }
+
+    /// Reprise après une mort, au dernier gîte où l'on a dormi : rend sa place, où poser le corps.
+    /// Réserves à moitié au moins, l'heure ramenée avant le crépuscule, le jour gardé. Rien tant
+    /// qu'on vit.
+    pub fn retry(&mut self) -> Option<Vec2> {
+        if !self.dead() {
+            return None;
+        }
+        self.vitals.revive();
+        self.breathe();
+        self.clock = self.clock.min(RETRY_CLOCK);
+        self.killer = None;
+        self.blows.clear();
+        (self.sheltered, self.resting) = (false, false);
+        self.place = Some(self.den);
+        Some(self.den)
+    }
+
+    /// Avance l'heure sans jouer. Pour les captures et les preuves, jamais pour une partie.
+    pub fn force_clock(&mut self, clock: u32) {
+        self.clock = clock.min(DAWN - 1);
+    }
+}
+
+/// Assez d'eau pour arrêter une bête qui n'y entre pas.
+fn in_water(s: &Senses) -> bool {
+    s.swimming || s.depth > HUNTER_DEPTH
+}
+
+/// À cette distance au plus, au plus court : l'est rejoint l'ouest.
+fn within(a: Vec2, b: Vec2, reach: i32) -> bool {
+    let level = Vec2 { x: a.x, y: 0 };
+    let across = apart(level, Vec2 { x: b.x, y: 0 }).x;
+    let along = i64::from(b.y) - i64::from(a.y);
+    i64::from(across).pow(2) + along.pow(2) <= i64::from(reach).pow(2)
+}

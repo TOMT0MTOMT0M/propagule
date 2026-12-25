@@ -98,10 +98,12 @@ pub fn react(temperament: Temperament, gap: i32, trust: i32, scene: &Scene) -> R
             } else {
                 (THREAT_MM, CHARGE_MM)
             };
-            // Lancée, une plus forte va jusqu'à sa limite ; à égalité, elle ne charge qu'une fois.
+            // Lancée, une plus forte va jusqu'à sa limite ; à égalité, elle ne charge qu'une fois. Devant
+            // un abri ou dans l'eau, elle menace, sans plus.
             let chases = scene.charged && gap >= 1 && !peace && within(CHASE_LIMIT_MM);
             let provoked = within(charge);
-            if chases || (provoked && gap >= 0 && !(gap == 0 && scene.charged)) {
+            let charges = chases || (provoked && gap >= 0 && !(gap == 0 && scene.charged));
+            if charges && !refuge {
                 Reaction::Charge
             } else if provoked && gap < 0 {
                 Reaction::Flee

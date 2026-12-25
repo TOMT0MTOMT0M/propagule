@@ -185,7 +185,7 @@ impl Shore {
 }
 
 /// FNV-1a 64 des valeurs.
-fn checksum(values: &[i64]) -> i64 {
+pub(crate) fn checksum(values: &[i64]) -> i64 {
     let mut hash = 0xCBF2_9CE4_8422_2325u64;
     for byte in values.iter().flat_map(|v| v.to_le_bytes()) {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3);

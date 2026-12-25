@@ -518,7 +518,7 @@ Les 15 organes étranges :
 | ⬜ | Trois souches, cinq milieux, Disette (déc. 41) | aucun code |
 | 🟧 | Couvée, choix de son petit, partenaire (ponte à l'aube ; déc. 42, spec 008 critère 8) | ponte et choix à l'aube (`brood.rs`, `brood_view.gd`) ; pas de partenaire |
 | 🟧 | Six chasseurs (Affût, Coureuse, Éventail, Aplomb, Pilleuse, Rivale) | Coureuse, Affût et Aplomb en règle et posés sur la rive (`shore_cast.gd`, `beast_motor.gd`) ; Affût et Aplomb jamais vus à l'image ; les trois autres absents |
-| ✅ | Dangers : faim, soif, froid, chaleur | `shore.rs`, `shore/harm.rs` |
+| ✅ | Dangers : faim, soif, froid, chaleur | `core_sim/src/vitals.rs`, `shore.rs` |
 | 🟧 | Dangers du monde : tempête, froid, visibilité | froid, pluie, brume qui réduit la vue des chasseurs (`omens.rs`) ; tempête sans règle |
 | 🟧 | Chute, noyade, maladie, zone irradiée, nuit | chute, noyade, maladie de plaie, nuit, eau croupie (mares passées à la règle quand l'Affût est tiré) ; pas de zone irradiée ; non essayé à la main |
 | ✅ | Menu principal (déc. 49) | `game/main_menu.gd` avec Crédits ; la première ouverture va droit au jeu (`game/first_run.gd`) |
