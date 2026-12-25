@@ -140,7 +140,7 @@ pub(super) fn draw(
     let tries = if map.near == [0; PROVINCES] { 1 } else { TRIES };
     let (mut areas, mut fault) = settle(rng, &map);
     for _ in 1..tries {
-        if fault == 0 {
+        if fault == (0, 0) {
             break;
         }
         let again = settle(rng, &map);
@@ -192,12 +192,13 @@ pub(super) fn draw(
             }
         })
         .collect();
-    (spots, fault == 0)
+    (spots, fault.0 == 0)
 }
 
 /// Bat les aires jusqu'à ce que tout tienne, [`TURNS`] fois au plus. Rend aussi ce qui cloche encore :
-/// paires mal assorties et espèces au-delà du plafond.
-fn settle(rng: &mut Rng, map: &Map) -> (Areas, i32) {
+/// d'abord les paires mal assorties et les espèces au-delà du plafond, puis celles qui prennent une
+/// des places gardées ([`RESERVED`]). Les secondes valent un nouvel essai, pas un drapeau.
+fn settle(rng: &mut Rng, map: &Map) -> (Areas, (i32, i32)) {
     let mut areas: Areas =
         std::array::from_fn(|l| std::array::from_fn(|p| map.layers[l] & (1 << p)));
     let slots: i32 = map.layers.iter().map(|l| l.count_ones() as i32).sum();
@@ -247,7 +248,9 @@ fn settle(rng: &mut Rng, map: &Map) -> (Areas, i32) {
         pairs += gained;
         count += more;
     }
-    (areas, pairs + (count - MOST_SPECIES as i32).max(0))
+    let most = MOST_SPECIES as i32;
+    let fault = pairs + (count - most).max(0);
+    (areas, (fault, (count - (most - RESERVED as i32)).max(0)))
 }
 
 /// Quand il reste des places, une seconde espèce du niveau du joueur, une province sur deux

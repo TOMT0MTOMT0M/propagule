@@ -10,12 +10,14 @@ Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `go
 
 - Cellules tirées, étape 2, l'affichage : matières, nuances, teintes et noms lus dans `pond()`, même mare à la reprise (12 cas), `--pond=fixed`. Preuve : `HEADLESS-CHECK: PASS`, 46 tests du pont, clippy ; `juge` : retoucher (mares 7, espèces 8, rivale 6, sœurs 5, menace 9, beauté 8), puis noms agrandis et sœurs éteintes, regardés par moi, `juge` pas repassé. Planche : `out/essaim/dir-jeu/mare-image/planche-deux-graines.png`. **Ronde à attendre.** Reste : rien ne signale la sœur d'une rivale (gris ardoise) ; vues de près, deux mares diffèrent surtout par la couleur du fond.
 
-**Demandé à d'autres** : rien. `dir-technique` a branché la nage le long des berges raides (`02b0b5d`) et rejouera le ressaut à 43,7° sur la planète générée.
+- Faune tirée sur la vraie carte (pas branchée en jeu) : `fauna/atlas.rs` est la seule porte vers la carte. Sur dix graines et dix lieux : aucun tirage raté, plancher et trois compagnes tenus partout. Preuve : tests `fauna` et `lib`, le compte en `--release` (`cargo test --release -p core_sim --test fauna -- --include-ignored --nocapture`, à lancer à la main) ; relu par moi, sans `reviewer`. Page pour Tom, carte provisoire : `out/essaim/dir-jeu/faune-carte/qui-vit-ou.md`.
+
+**Demandé à d'autres** : à `dir-monde`, dire dans `planet::Province` quelles voisines se touchent par la terre (21 frontières sur 56 passent par la mer ; 14 à 17 espèces sur 36 ont une aire coupée par l'eau). `dir-technique` a branché la nage le long des berges raides (`02b0b5d`) et rejouera le ressaut à 43,7° sur la planète générée.
 
 **Reste à faire, dans l'ordre**
 1. Lire le verdict de la ronde sur la mare tirée.
 2. Lieux posés par règle : `WorldMap::birthplaces()` remplace `planet::birthplaces()` ; clés et ordre de `sites.rs` inchangés (message de `dir-monde` du 25/12, code pas encore commité). Textes affichés qui nomment la vraie Terre : `place` dans `godot/globe/sites.gd`, titre de `globe_proof.gd:190` et `ui/glass_dark_proof.gd:25`, `docs/propositions/monde.md` § 4 ; à changer en même temps que l'image du globe.
-3. Faune tirée sur la carte générée : l'exemple `fauna` lit `WorldMap::provinces()` ; dix graines, garanties, tirages `strained` et voisines sans espèce commune comptés ; tableau « qui vit où » pour Tom, deux graines.
+3. Faune sur la planète générée : dans `fauna::births` (`atlas.rs`), `planet::birthplaces()` devient `map.birthplaces()` ; lire les frontières de terre si `dir-monde` les donne ; relancer le compte ; caler les seuils de climat qui semblent mal placés (`HIGH_ABOVE` 60 jamais atteint, `HOT_ABOVE` 55, `DRY_BELOW` 30, `ICE_BELOW` 15, provinces à 1 à 3 % de terre) ; refaire la page « qui vit où » pour Tom, deux graines.
 4. Avec `dir-technique`, le globe d'ouverture sur la planète générée.
 5. Puis E7a, quand E4 de `dir-creatures` est là.
 

@@ -1,237 +1,250 @@
-//! Montre deux faunes, tirées de deux graines, pour trois provinces d'une carte inventée.
+//! « Qui vit où » : deux parties, deux planètes, deux faunes, au même lieu de naissance.
 //!
-//! `cargo run -p core_sim --example fauna -- [graine] [autre graine]` écrit `out/faune.md`.
+//! `cargo run --release -p core_sim --example fauna -- [lieu] [graine] [graine] [fichier]` écrit
+//! `out/qui-vit-ou.md`. Les lieux : `core_sim::sites::SITE_KEYS`. Une carte prend de dix à vingt
+//! secondes.
 
-use core_sim::deal::Watch;
 use core_sim::fauna::{
-    gap_at, mass_g, react, Diet, Fauna, Province, Reaction, Scene, Species, Temperament, PROVINCES,
+    births, mass_g, provinces, react, Diet, Fauna, Province, Reaction, Scene, Species, Temperament,
+    COLUMNS, PROVINCES, ROWS,
 };
+use core_sim::planet::{WorldMap, PLANET_VERSION};
+use core_sim::sites::SITE_KEYS;
 use std::fmt::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-/// `.` la mer ; un chiffre ou une lettre, le biome (0 à 9, A, B).
-const MAP: [&str; 4] = ["00..112.", "23.55211", ".68..743", ".8....9."];
-/// Température, eau, lumière, altitude de chaque biome, inventées pour l'exemple.
-const BIOMES: [(&str, [i32; 4]); 12] = [
-    ("banquise et glacier", [8, 30, 40, 30]),
-    ("toundra", [22, 45, 45, 25]),
-    ("taïga", [30, 55, 45, 30]),
-    ("forêt tempérée", [42, 62, 55, 25]),
-    ("forêt humide", [68, 90, 60, 20]),
-    ("prairie et steppe", [42, 42, 65, 30]),
-    ("maquis", [52, 35, 75, 35]),
-    ("savane", [66, 45, 80, 25]),
-    ("désert", [72, 10, 95, 25]),
-    ("marais et mangrove", [62, 88, 60, 5]),
-    ("littoral", [50, 60, 65, 5]),
-    ("terre volcanique", [45, 40, 55, 70]),
+/// Noms des lieux, dans l'ordre de [`SITE_KEYS`], comme sur le globe du jeu.
+const PLACES: [&str; 10] = [
+    "Les Rues-Basses",
+    "La Mare de Fonte",
+    "La Fosse Rouge",
+    "Les Cheminées",
+    "La Saumure",
+    "Le Marais Affaissé",
+    "Le Lagon Blanc",
+    "La Nappe Irisée",
+    "Le Lac à Deux Eaux",
+    "L'Anneau Muet",
 ];
-/// Naissance, province chaude et sèche, province froide.
-const PLACES: [(usize, &str); 3] = [
-    (9, "Là où l'on naît"),
-    (18, "Au chaud et au sec"),
-    (14, "Au froid"),
+/// Dans l'ordre de `planet::Biome`.
+const BIOMES: [&str; 12] = [
+    "Glace",
+    "Toundra",
+    "Taïga",
+    "Forêt tempérée",
+    "Forêt humide",
+    "Prairie",
+    "Maquis",
+    "Savane",
+    "Désert",
+    "Marais",
+    "Bord de mer",
+    "Terre volcanique",
 ];
-/// Crans du joueur, et sa masse à chacun, en grammes : 18 kg est celle du corps joué aujourd'hui,
-/// les deux autres sont inventées.
-const RUNGS: [(u32, u64); 3] = [(0, 18_000), (3, 27_000), (8, 45_000)];
+/// Masse du joueur au départ : le corps joué aujourd'hui.
+const PLAYER_G: u64 = 18_000;
+/// Une marche s'entend à 8 m.
+const STEPS_HEARD_MM: i32 = 8_000;
+
+/// Une partie, vue du lieu de naissance.
+struct Game {
+    provinces: [Province; PROVINCES],
+    fauna: Fauna,
+}
+
+impl Game {
+    fn new(seed: u64, key: &str) -> Self {
+        let world = WorldMap::generate(seed);
+        let provinces = provinces(&world);
+        let (_, birth) = births(&world)
+            .into_iter()
+            .find(|(known, _)| *known == key)
+            .expect("un lieu connu a sa province");
+        let fauna = Fauna::draw(seed, &provinces, birth).expect("on naît sur la terre ferme");
+        Self { provinces, fauna }
+    }
+
+    /// Deux provinces voisines, d'un autre paysage si possible, puis les plus vastes.
+    fn neighbours(&self) -> Vec<(usize, &'static str)> {
+        let (row, column) = (self.fauna.birth / COLUMNS, self.fauna.birth % COLUMNS);
+        let east = row * COLUMNS + (column + 1) % COLUMNS;
+        let west = row * COLUMNS + (column + COLUMNS - 1) % COLUMNS;
+        let mut around = vec![(east, "à l'est"), (west, "à l'ouest")];
+        if row > 0 {
+            around.push((self.fauna.birth - COLUMNS, "au nord"));
+        }
+        if row + 1 < ROWS {
+            around.push((self.fauna.birth + COLUMNS, "au sud"));
+        }
+        let home = self.provinces[self.fauna.birth].biome;
+        around.retain(|(p, _)| self.provinces[*p].land > 0);
+        around.sort_by_key(|(p, _)| {
+            let there = &self.provinces[*p];
+            (there.biome == home, -there.land)
+        });
+        around.truncate(2);
+        around
+    }
+}
 
 fn main() {
-    let mut seeds = std::env::args().skip(1);
-    let mut next = |default: u64| match seeds.next() {
+    let mut words = std::env::args().skip(1);
+    let key = words.next().unwrap_or_else(|| SITE_KEYS[0].to_owned());
+    let rank = SITE_KEYS.iter().position(|known| *known == key);
+    let place = PLACES[rank.expect("un lieu de naissance connu")];
+    let mut seed = |default: u64| match words.next() {
         Some(text) => text.parse().expect("une graine est un nombre entier"),
         None => default,
     };
-    let games = [next(1), next(2)].map(|seed| {
-        Fauna::draw(seed, &provinces(), PLACES[0].0).expect("on naît sur la terre ferme")
+    let seeds = [seed(1), seed(2)];
+    let file = words.next().map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../out/qui-vit-ou.md"),
+        PathBuf::from,
+    );
+    let key = key.as_str();
+    let games = std::thread::scope(|scope| {
+        seeds
+            .map(|seed| scope.spawn(move || Game::new(seed, key)))
+            .map(|thread| thread.join().expect("une carte"))
     });
-    let text = report(&games).expect("écrire dans un texte ne peut pas échouer");
+    let text = report(&games, place).expect("écrire dans un texte ne peut pas échouer");
     println!("{text}");
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../out");
-    std::fs::create_dir_all(&folder).expect("créer le dossier out");
-    std::fs::write(folder.join("faune.md"), text).expect("écrire out/faune.md");
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder).expect("créer le dossier");
+    }
+    std::fs::write(&file, text).expect("écrire la page");
 }
 
-fn provinces() -> [Province; PROVINCES] {
-    std::array::from_fn(|p| {
-        let sign = char::from(MAP[p / 8].as_bytes()[p % 8]);
-        let Some(biome) = sign.to_digit(12) else {
-            return Province::default();
-        };
-        let [temperature, water, light, altitude] = BIOMES[biome as usize].1;
-        Province {
-            land: 70,
-            temperature,
-            water,
-            light,
-            altitude,
-            biome: biome as u8,
-        }
-    })
-}
-
-fn report(games: &[Fauna; 2]) -> Result<String, std::fmt::Error> {
+fn report(games: &[Game; 2], place: &str) -> Result<String, std::fmt::Error> {
     let mut out = String::new();
-    let map = provinces();
-    let [one, two] = games.each_ref().map(|game| game.seed);
-    writeln!(out, "# Qui vit là ? Deux parties, deux faunes\n")?;
-    writeln!(
-        out,
-        "La carte est inventée pour l'exemple : ce n'est pas encore celle du jeu. Les trois \
-         provinces sont les mêmes dans les deux parties ; seule la graine change ({one} et {two}). \
-         Rien n'est écrit à la main pour un lieu : la graine et le climat décident de tout.\n"
-    )?;
-    writeln!(
-        out,
-        "- **Cran** : le joueur en gagne un toutes les trois couvées. Il pèse ici 18 kg au cran 0, \
-         27 kg au cran 3, 45 kg au cran 8 (les deux derniers poids sont inventés).\n\
-         - **Aux crans** : la force de l'espèce face au joueur, puis ce qu'elle fait s'il s'approche \
-         à 10 m, en plein jour, sans l'attaquer : en marchant / en courant. Elle entend une course \
-         à 25 m, une marche à 8 m seulement.\n\
-         - **Masse** : au cran 0.\n\
-         - **\\*** : avance toujours au même pas que le joueur. Trois espèces du lieu de naissance, \
-         tirées au sort.\n"
-    )?;
-    for (place, title) in PLACES {
-        let province = &map[place];
+    writeln!(out, "# Qui vit où ?\n")?;
+    if PLANET_VERSION <= 4 {
         writeln!(
             out,
-            "## {title} : {}\n\n{} °C en moyenne, eau {} sur 100.\n",
-            BIOMES[usize::from(province.biome)].0,
-            province.temperature * 8 / 10 - 20,
-            province.water,
+            "**Carte d'avant la planète générée : à refaire quand elle arrivera.**\n"
         )?;
-        glance(&mut out, games, place)?;
-        for game in games {
-            writeln!(out, "\n**Partie {}, en détail**\n", game.seed)?;
-            details(&mut out, game, place)?;
+    }
+    writeln!(
+        out,
+        "Deux parties, au même endroit : {place}. Personne n'a choisi ces bêtes : le hasard de la \
+         partie et le climat décident.\n\n\
+         - Au départ, nous pesons {} kg.\n\
+         - Une lettre désigne une espèce. La même lettre chez la voisine : la même espèce y vit. Les lettres repartent de A à la seconde partie.\n\
+         - Quand on approche : en marchant, de jour, sans l'attaquer.\n",
+        PLAYER_G / 1_000
+    )?;
+    for (rank, game) in ["Première", "Seconde"].into_iter().zip(games) {
+        writeln!(out, "## {rank} partie (graine {})\n", game.fauna.seed)?;
+        // Les espèces déjà montrées ; leur rang donne leur lettre.
+        let mut shown: Vec<u32> = Vec::new();
+        let home = (game.fauna.birth, "Là où l'on naît");
+        for (province, title) in [home].into_iter().chain(game.neighbours()) {
+            let title = match province {
+                _ if title == home.1 => title.to_owned(),
+                _ => format!("La voisine, {title}"),
+            };
+            writeln!(
+                out,
+                "**{title} : {}**\n",
+                landscape(&game.provinces[province])
+            )?;
+            writeln!(
+                out,
+                "| | Masse | Mange | Caractère | Quand on approche |\n|---|---|---|---|---|"
+            )?;
+            let mut living: Vec<&Species> = game.fauna.living_in(province).collect();
+            living.sort_by_key(|s| s.traits(s.start, PLAYER_G).size);
+            for species in living {
+                writeln!(out, "| {} |", row(species, &mut shown))?;
+            }
+            writeln!(out)?;
+        }
+        writeln!(out, "**Ailleurs, une bête par paysage**\n")?;
+        writeln!(
+            out,
+            "| Paysage | | Masse | Mange | Caractère | Quand on approche |\n|---|---|---|---|---|---|"
+        )?;
+        for (biome, name) in (0..).zip(BIOMES) {
+            let here = || game.fauna.species.iter().filter(|s| s.habitat == biome);
+            let fresh = here().find(|s| !shown.contains(&s.number));
+            if let Some(species) = fresh.or_else(|| here().next()) {
+                writeln!(out, "| {name} | {} |", row(species, &mut shown))?;
+            }
         }
         writeln!(out)?;
     }
     Ok(out)
 }
 
-/// Les deux parties côte à côte, de l'espèce la plus légère à la plus lourde.
-fn glance(out: &mut String, games: &[Fauna; 2], place: usize) -> std::fmt::Result {
-    let [one, two] = games.each_ref().map(|game| {
-        let short = |s: &Species| {
-            let (diet, temper) = (diet(s.diet), temper(s.temperament));
-            format!("{} kg, {diet}, {temper}, {}", kilos(s), fur(s.fur))
-        };
-        sorted(game, place)
-            .into_iter()
-            .map(short)
-            .collect::<Vec<_>>()
+fn landscape(province: &Province) -> String {
+    format!(
+        "{}, {} °C en moyenne",
+        BIOMES[usize::from(province.biome)].to_lowercase(),
+        province.temperature * 8 / 10 - 20
+    )
+}
+
+fn row(species: &Species, shown: &mut Vec<u32>) -> String {
+    let rank = shown.iter().position(|number| *number == species.number);
+    let rank = rank.unwrap_or_else(|| {
+        shown.push(species.number);
+        shown.len() - 1
     });
-    writeln!(
-        out,
-        "| Partie {} | Partie {} |",
-        games[0].seed, games[1].seed
-    )?;
-    writeln!(out, "|---|---|")?;
-    for row in 0..one.len().max(two.len()) {
-        let cell = |list: &[String]| list.get(row).cloned().unwrap_or_default();
-        writeln!(out, "| {} | {} |", cell(&one), cell(&two))?;
-    }
-    Ok(())
+    let mass = mass_g(species.traits(species.start, PLAYER_G).size);
+    format!(
+        "{} | {} kg | {} | {} | {}",
+        char::from(b'A' + (rank % 26) as u8),
+        (mass + 500) / 1_000,
+        match species.diet {
+            Diet::Grazer => "de l'herbe",
+            Diet::SmallPrey => "des graines (petite proie)",
+            Diet::Hunter => "ce qu'elle chasse",
+            Diet::Scavenger => "des bêtes mortes",
+            Diet::Omnivore => "de tout",
+        },
+        match species.temperament {
+            Temperament::Fearful => "craintive",
+            Temperament::Territorial => "défend son coin",
+            Temperament::Hunting => "chasseuse",
+            Temperament::Sociable => "sociable",
+        },
+        approach(species)
+    )
 }
 
-fn details(out: &mut String, game: &Fauna, place: usize) -> std::fmt::Result {
-    writeln!(
-        out,
-        "| N° | Masse | Régime | Caractère | Graisse | Fourrure | Extrémités | Active | Cran 0 | Cran 3 | Cran 8 |\n\
-         |---|---|---|---|---|---|---|---|---|---|---|"
-    )?;
-    for s in sorted(game, place) {
-        let star = if s.paced { "\\*" } else { "" };
-        write!(
-            out,
-            "| {}{star} | {} kg | {} | {} | {} | {} | {} | {} |",
-            s.number,
-            kilos(s),
-            diet(s.diet),
-            temper(s.temperament),
-            ["presque pas", "un peu", "épaisse", "très épaisse"][usize::from(s.fat)],
-            fur(s.fur),
-            ["très courtes", "courtes", "longues", "très longues"][usize::from(s.limbs)],
-            hours(s.active),
-        )?;
-        for (rung, _) in RUNGS {
-            let gap = gap_at(game.seed, s, rung);
-            let [walk, run] = [false, true].map(|heard| {
-                let scene = Scene {
-                    distance_mm: 10_000,
-                    heard,
-                    ..Scene::default()
-                };
-                act(react(s.temperament, gap, 0, &scene))
-            });
-            write!(out, " {} : {walk} / {run} |", level(gap))?;
+/// Ce qu'elle fait à 12 m, puis à 5 m où elle nous entend ; et la nuit, si cela change.
+fn approach(species: &Species) -> String {
+    let acts = |night: bool| {
+        let [far, near] = [12_000, 5_000].map(|distance_mm| {
+            let scene = Scene {
+                distance_mm,
+                heard: distance_mm <= STEPS_HEARD_MM,
+                night,
+                ..Scene::default()
+            };
+            act(react(species.temperament, species.start, 0, &scene))
+        });
+        if far == near {
+            far.to_owned()
+        } else {
+            format!("{far}, puis {near}")
         }
-        writeln!(out)?;
-    }
-    Ok(())
-}
-
-fn sorted(game: &Fauna, place: usize) -> Vec<&Species> {
-    let mut list: Vec<&Species> = game.living_in(place).collect();
-    list.sort_by_key(|s| s.traits(s.start, RUNGS[0].1).size);
-    list
-}
-
-/// Masse au cran 0, au kilo près.
-fn kilos(s: &Species) -> u64 {
-    (mass_g(s.traits(s.start, RUNGS[0].1).size) + 500) / 1_000
-}
-
-fn level(gap: i32) -> &'static str {
-    match gap {
-        ..=-2 => "beaucoup plus faible",
-        -1 => "plus faible",
-        0 => "de force égale",
-        1 => "plus forte",
-        2.. => "beaucoup plus forte",
+    };
+    let (day, night) = (acts(false), acts(true));
+    if day == night {
+        day
+    } else {
+        format!("{day} ; la nuit, {night}")
     }
 }
 
 fn act(reaction: Reaction) -> &'static str {
     match reaction {
-        Reaction::Ignore => "ignore",
-        Reaction::Approach => "approche",
+        Reaction::Ignore => "nous ignore",
+        Reaction::Approach => "vient voir",
         Reaction::Threaten => "menace",
-        Reaction::Charge | Reaction::Hunt => "attaque",
-        Reaction::Flee => "fuit",
-    }
-}
-
-fn diet(diet: Diet) -> &'static str {
-    match diet {
-        Diet::Grazer => "broute",
-        Diet::SmallPrey => "petite proie",
-        Diet::Hunter => "chasse",
-        Diet::Scavenger => "charogne",
-        Diet::Omnivore => "mange de tout",
-    }
-}
-
-fn temper(temperament: Temperament) -> &'static str {
-    match temperament {
-        Temperament::Fearful => "craintive",
-        Temperament::Territorial => "territoriale",
-        Temperament::Hunting => "chasseuse",
-        Temperament::Sociable => "sociable",
-    }
-}
-
-fn fur(fur: u8) -> &'static str {
-    ["peau nue", "poil ras", "fourrure", "fourrure épaisse"][usize::from(fur)]
-}
-
-fn hours(active: Watch) -> &'static str {
-    match active {
-        Watch::Day => "le jour",
-        Watch::Dusk => "au crépuscule",
-        Watch::Night => "la nuit",
-        Watch::Dawn => "à l'aube",
+        Reaction::Charge => "charge",
+        Reaction::Hunt => "nous chasse",
+        Reaction::Flee => "s'enfuit",
     }
 }

@@ -1,9 +1,11 @@
 //! La faune d'une planète (spec 018, règles 16 à 18, 21, 23 à 29, 37 et 38).
 
 use core_sim::fauna::{
-    gap_at, mass_g, may_press, react, trust_after, Deed, Diet, Fauna, Province, Reaction, Scene,
-    Species, Temperament, COLD_BELOW, HOT_ABOVE, ICE_BELOW, MOST_SPECIES, PROVINCES,
+    births, gap_at, mass_g, may_press, provinces, react, trust_after, Deed, Diet, Fauna, Province,
+    Reaction, Scene, Species, Temperament, COLD_BELOW, DRY_BELOW, HIGH_ABOVE, HOT_ABOVE, ICE_BELOW,
+    MOST_SPECIES, PROVINCES, RESERVED, WET_ABOVE,
 };
+use core_sim::planet::WorldMap;
 use core_sim::shore::Temper;
 use core_sim::Rng;
 
@@ -67,18 +69,37 @@ fn bearable(a: &Province, b: &Province) -> bool {
         && (a.altitude - b.altitude).abs() <= 50
 }
 
+/// Un manquement : la garantie, puis où.
+type Fault = (&'static str, String);
+
+/// Les garanties, dans l'ordre du tableau de [`real_maps_ten_seeds`].
+const PROMISES: [&str; 11] = [
+    "tirage impossible",
+    "carte signalée « strained »",
+    "plus de 40 espèces",
+    "plus de 36 : une rivale sans place",
+    "aire de plus de quatre provinces, ou en morceaux",
+    "espèce hors de ce qu'elle supporte",
+    "province sous son plancher",
+    "niveaux d'une province (deux dessous, une ou deux égales, une dessus)",
+    "voisines sans espèce commune, sans excuse",
+    "voisines à moins de deux espèces d'écart",
+    "les trois compagnes du lieu de naissance",
+];
+
 /// Ce qui tient sur toute carte : plafond, aires d'un seul tenant et supportables, foyer.
-fn check_ranges(map: &Provinces, fauna: &Fauna) {
-    assert!(fauna.species.len() <= MOST_SPECIES);
+fn range_faults(map: &Provinces, fauna: &Fauna) -> Vec<Fault> {
+    let mut faults = Vec::new();
+    if fauna.species.len() > MOST_SPECIES {
+        faults.push((PROMISES[2], format!("{}", fauna.species.len())));
+    }
     for (rank, species) in fauna.species.iter().enumerate() {
         assert_eq!(species.number as usize, rank);
         let next = fauna.species[0].body_seed.wrapping_add(rank as u64);
         assert_eq!(species.body_seed, next);
-        let provinces = provinces_of(species);
-        assert!((1..=4).contains(&provinces.len()));
-        assert!(provinces.iter().all(|p| map[*p].land > 0));
         assert!(species.lives_in(species.cradle));
         assert_eq!(species.habitat, map[species.cradle].biome);
+        let provinces = provinces_of(species);
         let mut reached = vec![provinces[0]];
         for _ in 0..3 {
             for p in &provinces {
@@ -87,75 +108,237 @@ fn check_ranges(map: &Provinces, fauna: &Fauna) {
                 }
             }
         }
-        assert_eq!(reached.len(), provinces.len(), "seed {}", fauna.seed);
-        for a in &provinces {
-            assert!(provinces.iter().all(|b| bearable(&map[*a], &map[*b])));
+        if provinces.len() > 4 || reached.len() != provinces.len() {
+            faults.push((PROMISES[4], format!("{provinces:?}")));
+        }
+        let stands = |a: &usize| {
+            let mut all = provinces.iter();
+            map[*a].land > 0 && all.all(|b| bearable(&map[*a], &map[*b]))
+        };
+        if !provinces.iter().all(stands) {
+            faults.push((PROMISES[5], format!("{provinces:?}")));
         }
     }
+    faults
 }
 
-/// Planchers et voisinages (règles 17, 18 et 23). Rend les paires de voisines, et celles que leur
-/// climat sépare au point qu'aucune espèce ne peut les partager.
-fn check_floors(map: &Provinces, fauna: &Fauna) -> (u32, u32) {
-    let (mut pairs, mut barriers) = (0, 0);
+/// Paires de voisines de terre, et celles que leur climat sépare au point qu'aucune espèce ne peut
+/// les partager.
+#[derive(Default)]
+struct Pairs {
+    all: u32,
+    barriers: u32,
+}
+
+/// Planchers et voisinages (règles 17, 18 et 23).
+fn floor_faults(map: &Provinces, fauna: &Fauna) -> (Vec<Fault>, Pairs) {
+    let (mut faults, mut pairs) = (Vec::new(), Pairs::default());
     for p in lands(map) {
         let living: Vec<&Species> = fauna.living_in(p).collect();
         let at = |fits: &dyn Fn(i32) -> bool| living.iter().filter(|s| fits(s.start)).count();
         if map[p].temperature < ICE_BELOW && p != fauna.birth {
-            assert!(living.len() >= 2);
-        } else {
-            for diet in [Diet::Grazer, Diet::SmallPrey, Diet::Hunter] {
-                assert!(living.iter().any(|s| s.diet == diet), "{diet:?}");
+            if living.len() < 2 {
+                faults.push((PROMISES[6], format!("ice {p}")));
             }
-            assert_eq!(at(&|gap| gap < 0), 2);
-            assert!((1..=2).contains(&at(&|gap| gap == 0)));
-            assert_eq!(at(&|gap| gap > 0), 1);
+        } else {
+            let eats = |diet| living.iter().any(|s| s.diet == diet);
+            let table = [Diet::Grazer, Diet::SmallPrey, Diet::Hunter];
+            if living.len() < 4 || !table.into_iter().all(eats) {
+                faults.push((PROMISES[6], format!("{p}")));
+            }
+            let levels = [at(&|gap| gap < 0), at(&|gap| gap == 0), at(&|gap| gap > 0)];
+            if !matches!(levels, [2, 1 | 2, 1]) {
+                faults.push((PROMISES[7], format!("{p}: {levels:?}")));
+            }
         }
-        for q in lands(map)
-            .into_iter()
-            .filter(|q| *q > p && neighbours(p, *q))
-        {
-            let both = fauna
-                .species
-                .iter()
-                .filter(|s| s.lives_in(p) && s.lives_in(q));
-            let shared = both.count();
-            let apart = living.len() + fauna.living_in(q).count() - 2 * shared;
-            assert!(apart >= 2, "seed {} {p} {q}", fauna.seed);
-            pairs += 1;
-            if bearable(&map[p], &map[q]) {
-                assert!(shared >= 1, "seed {} {p} {q}", fauna.seed);
-            } else {
-                barriers += 1;
+        for q in (p + 1..PROVINCES).filter(|q| map[*q].land > 0 && neighbours(p, *q)) {
+            let shared = living.iter().filter(|s| s.lives_in(q)).count();
+            pairs.all += 1;
+            if !bearable(&map[p], &map[q]) {
+                pairs.barriers += 1;
+            } else if shared == 0 {
+                faults.push((PROMISES[8], format!("{p} {q}")));
+            }
+            if living.len() + fauna.living_in(q).count() - 2 * shared < 2 {
+                faults.push((PROMISES[9], format!("{p} {q}")));
             }
         }
     }
-    (pairs, barriers)
+    (faults, pairs)
 }
 
-/// Les trois garanties du lieu de naissance, à tout cran du joueur (règle 21).
-fn check_birth(fauna: &Fauna) {
-    let living: Vec<&Species> = fauna.living_in(fauna.birth).collect();
-    assert!(living.iter().all(|s| s.start < 2));
+/// Les trois garanties du lieu de naissance, à tout cran du joueur (règle 21) : trois espèces
+/// distinctes, une sociable, une plus faible, une plus forte qui est un danger et non une bête qui
+/// fuit.
+fn birth_faults(fauna: &Fauna) -> Vec<Fault> {
+    use Temperament::{Hunting, Sociable, Territorial};
+    let born = |s: &&Species| s.lives_in(fauna.birth);
     let paced: Vec<&Species> = fauna.species.iter().filter(|s| s.paced).collect();
-    assert_eq!(paced.len(), 3);
-    assert!(paced.iter().all(|s| s.lives_in(fauna.birth)));
-    for rung in 0..=30 {
+    let holds = |rung: u32| {
         let gap = |s: &Species| gap_at(fauna.seed, s, rung);
-        assert!(paced.iter().all(|s| gap(s) == s.start));
-        let sociable = |s: &Species| s.temperament == Temperament::Sociable;
-        // Trois espèces distinctes : la sociable ne tient pas aussi le rôle de la plus faible.
-        assert!(living.iter().any(|s| sociable(s)));
-        assert!(paced.iter().filter(|s| gap(s) < 0).count() >= 1);
-        // La plus forte est un danger, pas une bête qui fuit.
-        let danger = |s: &Species| {
-            matches!(
-                s.temperament,
-                Temperament::Hunting | Temperament::Territorial
-            )
+        let friend = |s: &Species| s.temperament == Sociable && s.diet != Diet::Hunter;
+        let danger = |s: &Species| gap(s) == 1 && matches!(s.temperament, Hunting | Territorial);
+        // Trois rôles, trois bêtes : la sociable ne tient pas aussi le rôle de la plus faible.
+        let pair = |f: &Species| {
+            let mut others = paced.iter().filter(|w| w.number != f.number);
+            friend(f) && others.any(|w| gap(w) < 0)
         };
-        assert!(paced.iter().any(|s| gap(s) == 1 && danger(s)));
+        paced.len() == 3
+            && paced.iter().all(born)
+            && paced.iter().any(|s| danger(s))
+            && paced.iter().any(|s| pair(s))
+    };
+    let mut faults = Vec::new();
+    if fauna.species.iter().filter(born).any(|s| s.start > 1) {
+        faults.push((PROMISES[7], "+2 at the birthplace".to_owned()));
     }
+    if !(0..=30).all(holds) {
+        faults.push((PROMISES[10], format!("{}", fauna.birth)));
+    }
+    faults
+}
+
+fn assert_none(seed: u64, faults: &[Fault]) {
+    assert!(faults.is_empty(), "seed {seed}: {faults:?}");
+}
+
+/// Ce que donnent les vraies cartes : manquements par garantie, et ce qui est permis mais compté.
+#[derive(Default)]
+struct Census {
+    draws: u32,
+    species: Vec<usize>,
+    faults: Vec<Fault>,
+    pairs: Pairs,
+    isles: u32,
+    /// Espèces au froid, au chaud, au sec, à l'humide, en altitude.
+    climates: [u32; 5],
+}
+
+impl Census {
+    /// La carte de cette graine, et une faune pour chacun des dix lieux de naissance.
+    fn of(seed: u64) -> Self {
+        let world = WorldMap::generate(seed);
+        let map = provinces(&world);
+        let lonely = |p: &usize| !lands(&map).iter().any(|q| neighbours(*p, *q));
+        let isles = lands(&map).iter().filter(|p| lonely(p)).count() as u32;
+        let mut census = Self::default();
+        for (key, birth) in births(&world) {
+            let mut found: Vec<Fault> = Vec::new();
+            census.draws += 1;
+            census.isles += isles;
+            if let Some(fauna) = Fauna::draw(seed, &map, birth) {
+                let count = fauna.species.len();
+                census.species.push(count);
+                if fauna.strained {
+                    found.push((PROMISES[1], String::new()));
+                }
+                if count > MOST_SPECIES - RESERVED {
+                    found.push((PROMISES[3], format!("{count}")));
+                }
+                found.extend(range_faults(&map, &fauna));
+                let (floors, pairs) = floor_faults(&map, &fauna);
+                found.extend(floors);
+                census.pairs.all += pairs.all;
+                census.pairs.barriers += pairs.barriers;
+                found.extend(birth_faults(&fauna));
+                for home in fauna.species.iter().map(|s| s.home) {
+                    let is = [
+                        home.temperature < COLD_BELOW,
+                        home.temperature > HOT_ABOVE,
+                        home.water < DRY_BELOW,
+                        home.water > WET_ABOVE,
+                        home.altitude > HIGH_ABOVE,
+                    ];
+                    let sums = census.climates.iter_mut().zip(is);
+                    sums.for_each(|(sum, is)| *sum += u32::from(is));
+                }
+            } else {
+                found.push((PROMISES[0], String::new()));
+            }
+            let at = |(promise, place)| (promise, format!("seed {seed} {key} {place}"));
+            census.faults.extend(found.into_iter().map(at));
+        }
+        census
+    }
+
+    /// Une carte est longue à faire : quatre fils au plus.
+    fn over(seeds: std::ops::RangeInclusive<u64>) -> Self {
+        let mut whole = Self::default();
+        std::thread::scope(|scope| {
+            let threads: Vec<_> = (0..4)
+                .map(|rank| {
+                    let mine = seeds.clone().skip(rank).step_by(4);
+                    scope.spawn(move || mine.map(Self::of).collect::<Vec<_>>())
+                })
+                .collect();
+            for part in threads.into_iter().flat_map(|t| t.join().expect("a map")) {
+                whole.draws += part.draws;
+                whole.species.extend(part.species);
+                whole.faults.extend(part.faults);
+                whole.pairs.all += part.pairs.all;
+                whole.pairs.barriers += part.pairs.barriers;
+                whole.isles += part.isles;
+                let sums = whole.climates.iter_mut().zip(part.climates);
+                sums.for_each(|(sum, more)| *sum += more);
+            }
+        });
+        whole
+    }
+
+    fn print(&self) {
+        println!(
+            "| Garantie | Manquements | Tirages touchés sur {} |",
+            self.draws
+        );
+        println!("|---|---|---|");
+        for promise in PROMISES {
+            let mine: Vec<&Fault> = self.faults.iter().filter(|f| f.0 == promise).collect();
+            // « seed N lieu … » : les deux mots qui suivent disent le tirage.
+            let mut draws: Vec<Vec<&str>> = mine
+                .iter()
+                .map(|f| f.1.split(' ').skip(1).take(2).collect())
+                .collect();
+            draws.sort();
+            draws.dedup();
+            println!("| {promise} | {} | {} |", mine.len(), draws.len());
+        }
+        let (least, most) = (self.species.iter().min(), self.species.iter().max());
+        println!("\nspecies: {least:?} to {most:?}");
+        println!(
+            "neighbours: {}, kept apart by climate (allowed): {}; provinces without neighbour: {}",
+            self.pairs.all, self.pairs.barriers, self.isles
+        );
+        let all: usize = self.species.iter().sum();
+        println!(
+            "cold, hot, dry, wet, high: {:?} of {all} species",
+            self.climates
+        );
+        for (promise, place) in self.faults.iter().take(40) {
+            println!("- {promise}: {place}");
+        }
+    }
+}
+
+/// Les vraies cartes tiennent toutes les garanties, d'où que l'on parte. Trois minutes sans
+/// optimisation : ce test ne tourne tout seul qu'en `--release`, en une demi-minute.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "two maps: run in release")]
+fn real_maps_hold_every_rule() {
+    let census = Census::over(1..=2);
+    census.print();
+    assert_eq!(census.draws, 20);
+    assert!(census.faults.is_empty());
+}
+
+/// Le compte entier, dix graines et dix lieux de naissance :
+/// `cargo test --release -p core_sim --test fauna -- --ignored --nocapture real_maps`.
+#[test]
+#[ignore = "ten maps: run in release"]
+fn real_maps_ten_seeds() {
+    let census = Census::over(1..=10);
+    census.print();
+    assert_eq!(census.draws, 100);
+    assert!(census.faults.is_empty());
 }
 
 #[test]
@@ -176,9 +359,9 @@ fn ordinary_maps_hold_every_rule() {
                     "seed {seed}, province {p}"
                 );
             }
-            check_ranges(&map, &fauna);
-            check_floors(&map, &fauna);
-            check_birth(&fauna);
+            assert_none(seed, &range_faults(&map, &fauna));
+            assert_none(seed, &floor_faults(&map, &fauna).0);
+            assert_none(seed, &birth_faults(&fauna));
         }
     }
     println!("{living} homes in {provinces} provinces");
@@ -190,14 +373,15 @@ fn a_world_without_sea_is_tight_but_fair() {
     let (mut strained, mut pairs, mut barriers) = (0, 0, 0);
     for seed in 0..SEEDS {
         let (map, fauna) = drawn(ALL_LAND, seed);
-        check_ranges(&map, &fauna);
-        check_birth(&fauna);
+        assert_none(seed, &range_faults(&map, &fauna));
+        assert_none(seed, &birth_faults(&fauna));
         if fauna.strained {
             strained += 1;
         } else {
-            let (all, cut) = check_floors(&map, &fauna);
-            pairs += all;
-            barriers += cut;
+            let (faults, met) = floor_faults(&map, &fauna);
+            assert_none(seed, &faults);
+            pairs += met.all;
+            barriers += met.barriers;
         }
     }
     println!("strained {strained}/{SEEDS}, climate barriers {barriers}/{pairs} pairs");
@@ -210,8 +394,8 @@ fn too_many_isles_break_the_floor_openly() {
     let (mut fewest, mut poor) = (usize::MAX, 0);
     for seed in 0..SEEDS {
         let (map, fauna) = drawn(CHECKERS, seed);
-        check_ranges(&map, &fauna);
-        check_birth(&fauna);
+        assert_none(seed, &range_faults(&map, &fauna));
+        assert_none(seed, &birth_faults(&fauna));
         for p in lands(&map) {
             let count = fauna.living_in(p).count();
             fewest = fewest.min(count);
@@ -250,7 +434,7 @@ fn same_seed_same_fauna_other_seed_other_fauna() {
     // Valeur témoin : si elle change, les parties en cours changent. Le vouloir, monter
     // `FAUNA_VERSION`, puis la remplacer.
     let print = draw(7).fingerprint();
-    assert_eq!(print, 0xb412_e89a_30ea_2616, "{print:#018x}");
+    assert_eq!(print, 0x6f88_c046_589d_c342, "{print:#018x}");
     assert!(Fauna::draw(7, &map, 2).is_none(), "born at sea");
     assert!(Fauna::draw(7, &map, PROVINCES).is_none());
 }

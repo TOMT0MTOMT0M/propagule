@@ -10,9 +10,11 @@
 //! qui tient les trois garanties du lieu de naissance. Tirage provisoire : `eco_sim` remplacera la
 //! source (lot E7d), pas l'interface. Toutes les valeurs sont à régler en jouant.
 
+mod atlas;
 mod react;
 mod spread;
 
+pub use atlas::{births, provinces};
 pub use react::{may_press, react, trust_after, Deed, Reaction, Scene, TRUST_HUNTER_CAP};
 
 use crate::deal::{seed_for, Domain, Watch};
@@ -20,7 +22,7 @@ use crate::Rng;
 use spread::Spot;
 
 /// À incrémenter dès qu'un tirage ou une table change : une partie en cours garde sa version.
-pub const FAUNA_VERSION: u32 = 1;
+pub const FAUNA_VERSION: u32 = 2;
 
 pub const COLUMNS: usize = 8;
 pub const ROWS: usize = 4;
