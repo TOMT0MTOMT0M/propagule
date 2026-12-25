@@ -16,6 +16,7 @@ Spec : [024](../specs/024-son-du-monde-ouvert.md). Lot 1 : ambiances par milieu,
 - Le son du PC de Tom est coupé : ne pas le rétablir. Tout se rend hors ligne (mode film ou recettes exportées).
 
 **Passation des arbres.** Il leur reste : le passage arbre détaillé / silhouette, visible en marchant ; les touffes beige au soleil ; les hêtres de lisière en colonnes ; la taïga clairsemée et le sol pâle en lisière.
+**Défaut suivant, dès qu'un agent se libère** (signalé par `dir-technique`) : le genévrier (`juniper` dans `species.gd`), presque seul sur les côtes froides et la toundra, ressemble à un cactus entre 5 et 15 m : neuf tiges nues portant de grandes cartes plates, vert trop sombre. Viser une masse basse et dense, à rameaux courts, comme le vrai. Images : `out/essaim/dir-son/ruban/cactus.jpg`, vue entière `out/essaim/dir-technique/vues-planete/boise-cote/1-marche.png` (34585,5867, cap 0).
 **Manque le plus visible du monde ouvert** : ni herbe ni sous-bois, le sol est une texture nue.
 
 ## Arbres : reprise du 25/12/2026 (passation)
