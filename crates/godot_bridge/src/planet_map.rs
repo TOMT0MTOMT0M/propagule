@@ -420,6 +420,27 @@ impl PlanetMap {
         });
         Vector2i::new(at.x, at.y)
     }
+
+    /// Les dix lieux de naissance de ce monde, dans l'ordre de `SITE_KEYS` : `id`, `at` (mm) et
+    /// `lonlat` (degrés). Le lieu caché en fait partie : à l'écran de le taire. Vide tant que la
+    /// carte n'est pas prête.
+    #[func]
+    fn birthplaces(&self) -> Array<VarDictionary> {
+        let Some(ground) = self.ground() else {
+            return Array::new();
+        };
+        let places = ground.map().birthplaces();
+        places
+            .into_iter()
+            .map(|(key, at)| {
+                let mut out = VarDictionary::new();
+                out.set("id", &StringName::from(key));
+                out.set("at", Vector2i::new(at.x, at.y));
+                out.set("lonlat", self.lonlat(i64::from(at.x), i64::from(at.y)));
+                out
+            })
+            .collect()
+    }
 }
 
 #[cfg(test)]

@@ -80,7 +80,7 @@ Les chemins suivent la règle du replat, un peu plus prudents que le corps. Sur 
 
 ## Limites connues
 
-- Essayée dans le ruban par `dir-technique` (`--ribbon=walk`, `02b0b5d`, quatre épreuves PASS) : arrêt au pied d'un versant de 52°, glissade de 6,3 m en 3 s sur 54°, plat inchangé ; 13 µs par pas au lieu de 10. Le ressaut à 43,7° qui a donné la règle du replat n'y a pas été rejoué : seuls les tests, avec un corps d'essai qui imite `Walker`, le couvrent.
+- Essayée dans le ruban par `dir-technique` (`--ribbon=walk`, `02b0b5d`, quatre épreuves PASS) : arrêt au pied d'un versant de 52°, glissade de 6,3 m en 3 s sur 54°, plat inchangé ; 13 µs par pas au lieu de 10. Ressaut rejoué le 25/12 sur la planète générée (cinquième épreuve, `bump`) : posé à 40° au milieu d'un versant plus raide, le corps glisse de 8,8 m en 5,1 s et s'arrête sur 31°, sans remonter. Le ressaut exact à 43,7° de l'ancienne carte n'existe plus.
 - L'arrêt lâché en descente est long : `coast` et `coast_loss` sont à régler manette en main.
 - Collé à une paroi, on n'a plus d'élan : sauter sur un rebord demande une course.
 - Sur un versant à peine trop raide (43°), de grosses bosses se gagnent encore en sautant, jusqu'à 7 pattes de haut : ce sont presque des terrasses.

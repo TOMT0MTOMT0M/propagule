@@ -23,15 +23,15 @@ const OpenCamera := preload("res://world/open_camera.gd")
 const OpenSea := preload("res://world/open_sea.gd")
 
 const SAVE := "user://partie-monde.sav"
-## 2 : la carte du monde a remplacé le relief d'essai.
-const SAVE_VERSION := 2
+## 3 : la planète est générée en entier, les places d'avant ne veulent plus rien dire.
+const SAVE_VERSION := 3
 const SAVE_EVERY := 45.0
 ## Pose du sol par image pendant le chargement, personne ne court encore (µs).
 const LOAD_BUDGET := 10000
 const STEP := OpenLand.OpenGround.STEP
 ## Au-delà, l'origine se rapproche du joueur. Bien plus d'un demi-pas : pas d'aller-retour.
 const LEASH := 1024.0
-## La Mare de Fonte, premier lieu de la région pilote.
+## Le lieu où l'on naît sans `--at=` ni sauvegarde ; sa place change avec la graine.
 const HOME := "meltwater_pool"
 ## Le corps de la rive sans voiles : aucun calcul de tissu ne garde de place à part.
 const FAMILY := 1
@@ -103,9 +103,10 @@ func _wake(saved: Dictionary) -> void:
 		at = Vector2(float(saved["x_mm"]), float(saved["y_mm"])) / 1000.0
 		heading = float(saved["heading"])
 	if _pilot != null:
-		heading = atan2(_pilot.course.x, _pilot.course.y)
 		if not options.has("at"):
+			_pilot.find_line(ground.source)
 			at = _pilot.start
+		heading = atan2(_pilot.course.x, _pilot.course.y)
 	ground.anchor = Vector2i((at / STEP).round())
 	var local := at - Vector2(ground.anchor) * STEP
 	await _lay_around(local, heading)

@@ -1,12 +1,10 @@
-//! Où essayer la règle de pente sur la carte telle qu'elle est : autour des deux lieux de naissance
-//! de la région pilote, le meilleur endroit selon un critère écrit. Sert au pilote `--ribbon=walk` ;
-//! rien du jeu n'en dépend.
+//! Où essayer le ruban sur la carte telle qu'elle est : autour des dix lieux de naissance, le
+//! meilleur endroit selon un critère écrit. Aucune position n'est fixe, chaque graine a sa planète.
+//! Sert aux pilotes `--ribbon=…` ; rien du jeu n'en dépend.
 
 use core_sim::planet::height::Ground;
 use core_sim::planet::WorldMap;
 
-/// La Fosse Rouge et La Mare de Fonte, dans l'ordre de `birthplaces`.
-const HOMES: std::ops::Range<usize> = 1..3;
 /// Demi-largeur de la mesure de pente : la portée d'une patte de 1 m (mm).
 const REACH: f64 = 750.0;
 /// Pas de la recherche (mm). Descentes et plats, longs, se cherchent quatre fois moins serré.
@@ -27,6 +25,13 @@ const RISE: f64 = 3.0;
 const DESCENT: std::ops::Range<f64> = 11.0..15.0;
 const DESCENT_FOR: usize = 90;
 const FLAT_FOR: usize = 120;
+/// Un ressaut : sous le corps, juste assez doux pour porter (degrés), sur un versant trop raide.
+const BUMP: std::ops::Range<f64> = 36.0..40.0;
+
+/// Une ligne droite : hauteur gardée au-dessus de la mer (mm), pas de lecture (m), caps essayés.
+const CLEAR: f64 = 2_000.0;
+const LINE_STEP: usize = 24;
+const TURNS: usize = 72;
 
 /// Un endroit retenu. `score` : le plus grand l'emporte.
 #[derive(Clone, Debug)]
@@ -47,6 +52,8 @@ pub struct Places {
     pub wall: Option<Place>,
     /// Le point le plus raide du même versant.
     pub slide: Option<Place>,
+    /// Un ressaut de moins de 3 m au milieu d'un versant trop raide : il ne doit pas porter.
+    pub bump: Option<Place>,
     pub down: Option<Place>,
     pub flat: Option<Place>,
     /// La pente la plus raide rencontrée, en degrés, et la part du sol sec à plus de 40°.
@@ -54,7 +61,41 @@ pub struct Places {
     pub over: f64,
 }
 
-/// Cherche à `metres` à la ronde des deux lieux. Compter une seconde par kilomètre carré et par fil.
+/// Départ et cap de la plus longue ligne droite au sec depuis un lieu de naissance, `metres` au plus ;
+/// à longueur égale, la moins raide. `rise` : sa longueur, en mètres ; `slope` : sa pire pente.
+pub fn dry_line(ground: &Ground<WorldMap>, metres: usize) -> Option<Place> {
+    let land = Land(ground);
+    let mut best = None;
+    for (_, near) in ground.map().birthplaces() {
+        let home = ground.landing(near);
+        let at = [f64::from(home.x), f64::from(home.y)];
+        for turn in 0..TURNS {
+            let course = turn as f64 / TURNS as f64 * std::f64::consts::TAU;
+            let way = [course.cos(), course.sin()];
+            let dry: Vec<f64> = (0..=metres)
+                .step_by(LINE_STEP)
+                .map(|k| land.height(along(at, way, k as f64 * METRE)))
+                .take_while(|height| *height > CLEAR)
+                .collect();
+            let long = dry.len().saturating_sub(1) * LINE_STEP;
+            let worst = dry
+                .windows(2)
+                .map(|pair| (pair[1] - pair[0]).abs() / (LINE_STEP as f64 * METRE))
+                .fold(0.0, f64::max);
+            let place = Place {
+                score: long as f64 - worst,
+                at,
+                course,
+                slope: worst.atan().to_degrees(),
+                rise: long as f64,
+            };
+            keep(&mut best, Some(place));
+        }
+    }
+    best
+}
+
+/// Cherche à `metres` à la ronde des dix lieux. Compter une seconde par kilomètre carré et par fil.
 pub fn search(ground: &Ground<WorldMap>, metres: f64) -> Places {
     let land = Land(ground);
     let threads = std::thread::available_parallelism().map_or(1, usize::from);
@@ -67,6 +108,7 @@ pub fn search(ground: &Ground<WorldMap>, metres: f64) -> Places {
     let mut all = Scout::default();
     for one in found {
         keep(&mut all.places.wall, one.places.wall);
+        keep(&mut all.places.bump, one.places.bump);
         keep(&mut all.places.down, one.places.down);
         keep(&mut all.places.flat, one.places.flat);
         all.places.steepest = all.places.steepest.max(one.places.steepest);
@@ -168,6 +210,27 @@ impl Land<'_> {
         })
     }
 
+    /// Un ressaut de versant : porte sous le corps, trop raide à 1,5 et 3 m, dessus comme dessous.
+    fn bump(&self, at: [f64; 2], up: [f64; 2], steep: f64) -> Option<Place> {
+        // Mesuré dans le sens de la montée : une crête ou un creux n'est pas un ressaut.
+        let around = [-3.0, -1.5, 1.5, 3.0].map(|k| {
+            let [x, y] = self.lean(along(at, up, k * METRE));
+            (x * up[0] + y * up[1]).atan().to_degrees()
+        });
+        let least = around.into_iter().fold(f64::MAX, f64::min);
+        let foot = along(at, up, -3.0 * METRE);
+        if least < WALL || self.height(foot) < DRY {
+            return None;
+        }
+        Some(Place {
+            score: least,
+            at,
+            course: up[1].atan2(up[0]),
+            slope: steep,
+            rise: (self.height(along(at, up, 3.0 * METRE)) - self.height(foot)) / METRE,
+        })
+    }
+
     /// La descente la plus régulière.
     fn down(&self, at: [f64; 2], way: [f64; 2]) -> Option<Place> {
         let mean = |slopes: &[f64]| slopes.iter().sum::<f64>() / slopes.len() as f64;
@@ -232,7 +295,7 @@ impl Scout {
     fn sweep(land: Land, radius: f64, k: usize, threads: usize) -> Self {
         let mut out = Self::default();
         let side = (radius / GRID) as i64;
-        for (_, home) in &land.0.map().birthplaces()[HOMES] {
+        for (_, home) in &land.0.map().birthplaces() {
             for j in (-side..=side).skip(k).step_by(threads) {
                 for i in -side..=side {
                     let at = [
@@ -260,6 +323,9 @@ impl Scout {
         if steep > WALL {
             keep(&mut self.places.wall, land.wall(at, up));
         }
+        if BUMP.contains(&steep) {
+            keep(&mut self.places.bump, land.bump(at, up, steep));
+        }
         if long && (4.0..22.0).contains(&steep) {
             keep(&mut self.places.down, land.down(at, up.map(|v| -v)));
         }
@@ -277,19 +343,25 @@ mod tests {
     /// --nocapture`. Imprime aussi le coût des deux lectures de hauteur.
     #[test]
     #[ignore = "lent, à lancer à la main"]
-    fn the_pilot_region_has_its_places() {
+    fn the_first_map_has_its_places() {
         let ground = Ground::world(1);
         let start = std::time::Instant::now();
-        let places = search(&ground, 1_500.0);
+        let places = search(&ground, 700.0);
         println!("{:.1} s : {places:#?}", start.elapsed().as_secs_f32());
+        let start = std::time::Instant::now();
+        let line = dry_line(&ground, 4_000);
+        println!("{:.1} s : {line:?}", start.elapsed().as_secs_f32());
         let (start, mut sum) = (std::time::Instant::now(), 0);
-        let home = ground.map().birthplaces()[HOMES.start].1;
+        let home = ground.map().birthplaces()[0].1;
         for k in 0..100_000_i64 {
             let (x, y) = (k / 25 * 90 + k % 5 * 500, k / 5 % 5 * 500);
             sum += i64::from(ground.height_mm(i64::from(home.x) + x, i64::from(home.y) + y));
         }
         let each = start.elapsed().as_secs_f64() * 1e6 / 4_000.0;
         println!("25 hauteurs recalculées : {each:.1} µs ({sum})");
-        assert!(places.flat.is_some() && places.down.is_some());
+        assert!(places.flat.is_some() && places.down.is_some() && places.wall.is_some());
+        // De 3 m dessous à 3 m dessus, on monte bien d'un versant.
+        assert!(places.bump.is_none_or(|bump| bump.rise > 4.0));
+        assert!(line.is_some_and(|line| line.rise > 1_000.0));
     }
 }

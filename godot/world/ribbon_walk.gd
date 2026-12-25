@@ -1,22 +1,23 @@
 extends "res://world/ribbon_pilot.gd"
 ## Pilote de preuve de la règle de pente (décisions 117 et 118) : la règle seule mène le corps, le
 ## pilote ne tient qu'une commande et un cap. Les lieux sont cherchés à chaque lancement sur la
-## carte du moment, autour de La Fosse Rouge et de La Mare de Fonte (`WorldGround.slope_places`, qui
-## écrit les critères), et imprimés. `--ribbon=walk` rend une ligne par épreuve et un verdict :
+## carte du moment, autour des dix lieux de naissance (`WorldGround.slope_places`, qui écrit les
+## critères), et imprimés. `--ribbon=walk` rend une ligne par épreuve et un verdict :
 ##
 ## - `flat` : course, commande lâchée, puis course et frein ; donne la vitesse du plat ;
 ## - `down` : même commande dans une descente de 11 à 15° ;
 ## - `wall` : course droit vers un versant de plus de 41° ;
-## - `slide` : posé au plus raide de ce versant, sans commande.
+## - `slide` : posé au plus raide de ce versant, sans commande ;
+## - `bump` : posé sur un ressaut court d'un versant trop raide, sans commande : il glisse aussi.
 ##
 ## `--ribbon-trials=wall,…` n'en joue que certaines. `--ribbon-out=<dossier>` écrit `walk.csv`, une
 ## ligne par image ; `--ribbon-pictures` y ajoute les vues de chaque épreuve, prises de côté (les
 ## durées d'image n'y valent plus rien).
 
-const TRIALS: Array[String] = ["flat", "down", "wall", "slide"]
+const TRIALS: Array[String] = ["flat", "down", "wall", "slide", "bump"]
 const LINE := "trial,t,x,y,height,slope,speed,moved,drive,sliding,wobble,breath,gap,held,skid"
-## Rayon de recherche autour des deux lieux (m).
-const SEARCH := 1500.0
+## Rayon de recherche autour de chaque lieu (m).
+const SEARCH := 700.0
 ## Fenêtre où l'on compare la vitesse tenue, en secondes de course.
 const STEADY := Vector2(5.0, 8.0)
 ## Au-dessous, le corps est arrêté (m/s).
@@ -105,7 +106,7 @@ func _play() -> void:
 func _try(trial: String, place: Dictionary) -> void:
 	if place.is_empty():
 		_good = false
-		print("RUBAN: FAIL walk %s, no such place around the two homes" % trial)
+		print("RUBAN: FAIL walk %s, no such place around the birthplaces" % trial)
 		return
 	print(
 		(
@@ -132,7 +133,7 @@ func _try(trial: String, place: Dictionary) -> void:
 			await _down()
 		"wall":
 			await _wall()
-		"slide":
+		"slide", "bump":
 			await _slide()
 	_trial = ""
 
@@ -239,7 +240,7 @@ func _stop(braking: bool) -> Dictionary:
 	return {"far": from.distance_to(_log[-1].at), "time": _since - begun, "from": speed}
 
 
-# --- Les quatre épreuves ---
+# --- Les épreuves ---
 
 
 func _flat() -> void:

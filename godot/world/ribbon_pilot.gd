@@ -22,10 +22,8 @@ const WALK := 6.6
 const FAST := 20.0
 ## Mètres à l'allure lente.
 const SLOW_FOR := 330.0
-## Entre La Fosse Rouge et La Mare de Fonte, graine 1 : quatre kilomètres à sec, le long de la côte
-## puis au pied des reliefs (`cargo run --example ribbon_line`).
-const START := Vector2(31373.28, 9372.16)
-const HEADING := 325.0
+## La plus longue ligne droite au sec de la carte est cherchée jusque-là (m).
+const LONGEST := 4000
 ## Les premières secondes ne comptent pas (spec 020).
 const SETTLE := 5.0
 const LONG_FRAME := 33.3
@@ -38,8 +36,8 @@ const VIEWS := 6
 const CLOSE_MM := 5.0
 const COLUMNS := "t_s,frame_ms,metres,laying_us,late_near,late_fine,late_wide,hole,moved"
 
-var course := Vector2.from_angle(deg_to_rad(HEADING))
-var start := START
+var course := Vector2.RIGHT
+var start := Vector2.ZERO
 ## Vrai si la règle de pente mène le corps ; ici, le pilote le pousse lui-même.
 var ruled := false
 
@@ -48,6 +46,8 @@ var _mode := "run"
 var _out := ""
 var _length := 4000.0
 var _views := VIEWS
+## Le cap est donné par `--ribbon-heading=`.
+var _aimed := false
 var _started := false
 var _over := false
 var _clock := 0.0
@@ -86,6 +86,7 @@ func _init(world: Node3D, mode: String) -> void:
 			_length = float(argument.trim_prefix("--ribbon-length="))
 		elif argument.begins_with("--ribbon-heading="):
 			course = Vector2.from_angle(deg_to_rad(float(argument.get_slice("=", 1))))
+			_aimed = true
 		elif argument.begins_with("--ribbon-views="):
 			_views = int(argument.get_slice("=", 1))
 		elif argument.begins_with("--ribbon-speed="):
@@ -96,6 +97,23 @@ func _init(world: Node3D, mode: String) -> void:
 		elif argument == "--ribbon-passes":
 			_passes = Passes.new()
 			add_child(_passes)
+
+
+## Lit le départ, et le cap s'il n'est pas donné, sur la carte du moment ; elle doit être prête.
+func find_line(source: Object) -> void:
+	var line: Dictionary = source.call("dry_line", LONGEST)
+	if line.is_empty():
+		push_error("RUBAN: no dry line on this map")
+		return
+	start = line.at
+	if not _aimed:
+		course = Vector2.from_angle(line.course)
+	print(
+		(
+			"RUBAN: line from %.0f,%.0f heading %.0f, dry for %.0f m"
+			% [start.x, start.y, rad_to_deg(line.course), line.long]
+		)
+	)
 
 
 ## Appelé par le monde à chaque image, à la place des commandes du joueur.

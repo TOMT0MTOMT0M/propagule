@@ -458,9 +458,9 @@ impl WorldGround {
         Vector2i::new(at.x, at.y)
     }
 
-    /// Pour le pilote de preuve : où essayer la règle de pente à `metres` à la ronde des deux lieux
-    /// de la région pilote (`slope_places.rs` écrit les critères). Bloque quelques secondes. Par nom
-    /// (`wall`, `slide`, `down`, `flat`, absent si rien ne convient) : `at` (m, dans le monde),
+    /// Pour le pilote de preuve : où essayer la règle de pente à `metres` à la ronde des dix lieux
+    /// de naissance (`slope_places.rs` écrit les critères). Bloque quelques secondes. Par nom
+    /// (`wall`, `slide`, `bump`, `down`, `flat`, absent si rien ne convient) : `at` (m, dans le monde),
     /// `course` (radians, de l'est vers le sud), `slope` (degrés), `rise` (m) ; puis `steepest`
     /// (degrés) et `over` (part du sol à plus de 40°).
     #[func]
@@ -473,6 +473,7 @@ impl WorldGround {
         let named = [
             ("wall", &found.wall),
             ("slide", &found.slide),
+            ("bump", &found.bump),
             ("down", &found.down),
             ("flat", &found.flat),
         ];
@@ -493,6 +494,23 @@ impl WorldGround {
         out.set("steepest", found.steepest);
         out.set("over", found.over);
         out
+    }
+
+    /// Pour les pilotes : `at` (m), `course` (radians, de l'est vers le sud) et `long` (m) de la plus
+    /// longue ligne droite au sec depuis un lieu de naissance, `metres` au plus. Vide si aucune.
+    #[func]
+    fn dry_line(&self, metres: i64) -> VarDictionary {
+        let ground = self.crew().and_then(|crew| crew.shared.ground.get());
+        let line = ground
+            .and_then(|ground| slope_places::dry_line(ground, metres.clamp(100, 8_000) as usize));
+        line.map_or_else(VarDictionary::new, |line| {
+            let [x, y] = line.at.map(|mm| (mm / 1_000.0) as f32);
+            vdict! {
+                "at" => Vector2::new(x, y),
+                "course" => line.course,
+                "long" => line.rise,
+            }
+        })
     }
 
     /// Hauteur du sol en millimètres, la même que celle des cartes. `x_mm` peut dépasser un tour.

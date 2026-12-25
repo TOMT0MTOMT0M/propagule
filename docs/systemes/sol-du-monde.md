@@ -8,7 +8,7 @@ Le « ruban » : un sol nu et continu sur lequel on court sans arrêt ([spec 020
 - La hauteur additionne un relief large (`Relief::altitude_mm`), un bruit amorti par la pente, des ravines qui suivent la pente, et la roche.
 - Le relief large est la carte du monde de la [spec 017](../specs/017-monde-ouvert.md) (`WorldMap`, 1,6 s, calculée sur un des fils). `DraftRelief` ne sert plus qu'aux tests du détail.
 - La mer (`open_sea`) est un simple plan au niveau 0 qui suit le joueur ; le corps y patauge et y nage comme sur la rive. Ni lacs ni rivières.
-- On naît à La Mare de Fonte, sur la terre ferme et presque plate la plus proche (`home_mm`). Sauvegarde version 2 : une place de l'ancien relief est oubliée.
+- On naît à La Mare de Fonte, là où la carte de la graine la place, sur la terre ferme et presque plate la plus proche (`home_mm`). Sauvegarde version 3 : une place d'une carte plus ancienne est oubliée.
 - `WorldGround` (`crates/godot_bridge/src/world_ground.rs`) sert les morceaux à Godot : une file à rangs, quatre fils au plus, arrêtés et attendus quand l'objet est libéré. Le contrat est dans la spec 020.
 
 - `godot/world/` l'affiche : `open_ground` (anneaux fin et moyen, trois finesses de maillage, collision en dalles de 48 m), `open_land` (le décor de la rive sans eau ni plantes), `rebase` (origine décalée de 1 536 m), `ribbon_pilot` et `ribbon_walk` (preuves).
@@ -24,7 +24,7 @@ Le « ruban » : un sol nu et continu sur lequel on court sans arrêt ([spec 020
 | Hauteurs : carte, collision et Rust en 10 000 points | ajouter `--ribbon=check` |
 | Images en marche et autour d'un recentrage | `--ribbon=shots --ribbon-out=<dossier>` |
 | Course droite, durée de chaque image, trous | `--ribbon=run --ribbon-length=<mètres> --ribbon-out=<dossier>` |
-| Règle de pente : plat, descente, versant, glissade (une minute et demie, recherche des lieux comprise) | `--ribbon=walk [--ribbon-trials=wall,…] [--ribbon-pictures] --ribbon-out=<dossier>` |
+| Règle de pente : plat, descente, versant, glissade, ressaut (une minute et demie, recherche des lieux comprise) | `--ribbon=walk [--ribbon-trials=wall,…] [--ribbon-pictures] --ribbon-out=<dossier>` |
 | Tests | `cargo test -p core_sim planet` |
 | Images ombrées du relief, sans Godot | `cargo run --release -p core_sim --example ground_view` |
 
@@ -33,7 +33,7 @@ Fluidité et retards : à vitesse réelle seulement (6,6 puis 20 m/s), une cours
 
 De quoi est faite chaque image : ajouter `--ribbon-passes` (fichier `<csv>.passes.jsonl`, une ligne par image). Le détail par passe du moteur exige un débogueur branché : `python scripts/debug-sink.py 6017` puis `--remote-debug tcp://127.0.0.1:6017` avant le `--`. `--ribbon-cut=sdfgi|shadow|body|relief|hex|rich` éteint un suspect. `--ribbon=still` : la même vue à temps figé, sol dans la passe des objets immobiles puis dans celle des objets qui bougent.
 
-Course du pilote, graine 1 : départ (31 373, 9 372) m, cap 325°, quatre kilomètres à sec entre La Fosse Rouge et La Mare de Fonte, le long de la côte puis à 152 m d'altitude (`cargo run --release -p core_sim --example ribbon_line`).
+Aucun lieu d'essai n'est écrit : le pont les cherche sur la carte de la graine, autour des dix naissances. `WorldGround.dry_line(mètres)` rend la plus longue droite à sec (plus de 2 m au-dessus de la mer, 4 000 m au plus) ; `slope_places` rend le versant, la descente, le plat et le ressaut des épreuves de marche (une dizaine de secondes). `--at=<x,y>` et `--ribbon-heading=<°>` imposent un lieu. Les mesures ci-dessous d'avant le 25/12 ont été prises sur l'ancienne carte.
 
 Lignes droites des tests du détail (`DraftRelief`), graine 1, `y` = 16 128 000 mm, toujours à plus de 3 m au-dessus de la mer :
 - A : `x` de 28 000 000 à 36 000 000, massif au nord vers `y` = 12 500 000 ;
@@ -64,7 +64,7 @@ Machine chargée, en release, un fil, à confirmer au calme :
 - **Même course sur la nouvelle côte et avec la règle de pente dans le pont (`cecc19f`, 23/12, 18 h), « ultra » : PASS**, médiane 17,65 ms, 99 % 22,90, pire 32,85 ; 3 images au-dessus de 25 ms, toutes juste après un recentrage. Pose au-dessus de 2 ms sur 13 images, 2,76 au pire (dalle de collision 2,2). Un `cargo` d'une autre session était ouvert.
 - La pire image des deux courses suit un recentrage : le décor saute de 1 536 m et SDFGI refait tous ses volumes, environ +12 ms, une fois par recentrage.
 
-**Règle de pente en jeu (23/12, carte du commit `0cd84c6`, graine 1, `--ribbon=walk` : PASS).** Corps de 7,1 m/s de pointe ; les lieux sont cherchés à chaque lancement autour des deux naissances (`slope_places.rs`) et changeront avec la carte.
+**Règle de pente en jeu (23/12, carte du commit `0cd84c6`, graine 1, `--ribbon=walk` : PASS).** Corps de 7,1 m/s de pointe ; les lieux sont cherchés à chaque lancement (`slope_places.rs`), alors autour des deux naissances de la région pilote.
 
 | Épreuve | Seuil | Mesuré |
 |---|---|---|
