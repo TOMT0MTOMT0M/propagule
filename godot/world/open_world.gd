@@ -5,7 +5,7 @@ extends Node3D
 ##
 ## Arguments après `--` : `--seed=1`, `--at=<x>,<y>` (place, en mètres dans le monde),
 ## `--ribbon=run|shots|check|walk` (pilotes de preuve, `ribbon_pilot.gd` et `ribbon_walk.gd`),
-## `--quality=0..3`.
+## `--quality=0..3`, `--no-woods` (sans arbres, pour comparer).
 ##
 ## Au sol, la règle de pente et d'élan mène le corps (`docs/systemes/pentes.md`) : `_tread`.
 
@@ -94,7 +94,9 @@ func _wake(saved: Dictionary) -> void:
 	var ground := land.ground
 	while not ground.source.call("is_ready"):
 		await get_tree().process_frame
-	var at: Vector2 = Vector2(ground.source.call("home_mm", HOME)) / 1000.0
+	var home: Vector2i = ground.source.call("home_mm", HOME)
+	land.plant(home)
+	var at := Vector2(home) / 1000.0
 	var heading := PI * 0.5
 	if options.has("at"):
 		var parts: PackedStringArray = options["at"].split(",")
@@ -107,7 +109,7 @@ func _wake(saved: Dictionary) -> void:
 			_pilot.find_line(ground.source)
 			at = _pilot.start
 		heading = atan2(_pilot.course.x, _pilot.course.y)
-	ground.anchor = Vector2i((at / STEP).round())
+	land.anchor_at(Vector2i((at / STEP).round()))
 	var local := at - Vector2(ground.anchor) * STEP
 	await _lay_around(local, heading)
 	var leg: float = player.body.capabilities()["leg_length"]
@@ -152,8 +154,22 @@ func _lay_around(local: Vector2, heading: float) -> void:
 		tries += 1
 		await get_tree().process_frame
 	ground.budget = ground.BUDGET
+	await _grow_around(local)
 	var at := local + Vector2(ground.anchor) * STEP
 	print("OPEN WORLD: ground around %s in %d ms" % [at, Time.get_ticks_msec() - from])
+
+
+## Tous les arbres des morceaux posés, avant que le joueur ne voie.
+func _grow_around(local: Vector2) -> void:
+	if land.woods == null:
+		return
+	land.woods.whole = true
+	while true:
+		land.woods.follow(Vector3(local.x, 0.0, local.y))
+		if land.woods.is_settled():
+			break
+		await get_tree().process_frame
+	land.woods.whole = false
 
 
 ## La règle de pente mène le corps, sur les hauteurs de ce sol. À redire quand l'origine bouge.
@@ -201,6 +217,8 @@ func _process(delta: float) -> void:
 	_light.apply(0.0)
 	_camera.follow(step, player, false, false, _pilot != null, _time, 0.0)
 	_sea.follow(player.motor.position)
+	if land.woods != null:
+		land.woods.follow(land.walker.camera.global_position)
 	land.ground.follow(player.motor.position, player.motor.forward() * player.motor.speed, step)
 	_since_save += delta
 	if _since_save > SAVE_EVERY:

@@ -48,6 +48,10 @@ const MARGIN := 0.85
 const PATIENCE := 8
 ## Ce qu'il faut poser d'un morceau, une chose à la fois, dans cet ordre.
 const PARTS: Array[StringName] = [&"heights", &"take_a", &"map_a", &"take_b", &"map_b", &"show"]
+## D'un morceau moyen, quand des bois sont plantés : avant `show`, qui clôt le morceau.
+const WOODED: Array[StringName] = [
+	&"heights", &"take_a", &"map_a", &"take_b", &"map_b", &"plants", &"show"
+]
 
 ## Couche d'une dalle qu'aucune carte ne porte.
 const BARE := -2
@@ -74,6 +78,8 @@ var far_material: ShaderMaterial:
 	get:
 		return near_material
 var source: Object
+## Les bois (`landscape/trees/open_woods.gd`), `null` sans arbres. Voir `plant`.
+var woods: Node3D
 ## Fiches des morceaux présents, par anneau : indice -> {heights, a, b, low, high}.
 var chunks: Array[Dictionary] = [{}, {}]
 ## Mesures : pose la plus chère (µs) par travail, et temps de pose de la dernière image.
@@ -167,6 +173,13 @@ func build(world_seed: int, layers: Texture2DArray, detail: Texture2DArray) -> b
 	_slab_of.resize(SLABS * SLABS)
 	_slab_of.fill(Vector2i.MAX)
 	return true
+
+
+## À partir d'ici, chaque morceau moyen vient avec ses arbres, confiés à `with`. À appeler avant la
+## première demande ; `home` : la naissance (mm), dont le tour reste libre.
+func plant(with: Node3D, home: Vector2i) -> void:
+	woods = with
+	source.call("plant", true, home)
 
 
 ## Une image. `eye` : le joueur vu de dessus ; `ahead` : sa vitesse au sol. Une seule de ces trois
@@ -296,6 +309,8 @@ func _drop_far(ring: int) -> void:
 					if ring == FINE:
 						_stale.append(index)
 						source.call("leave", index.x, index.y)
+				if ring == WIDE and woods != null:
+					woods.drop(index.x, index.y)
 				list.erase(index)
 	if ring == WIDE:
 		_stale_window()
@@ -364,6 +379,8 @@ func _do(job: Dictionary) -> void:
 			_coming[ring][index] = source.call("map", ring, index.x, index.y, 1)
 		&"map_a", &"map_b":
 			_upload(ring, index, job.kind == &"map_a")
+		&"plants":
+			woods.lay(index.x, index.y, source.call("plants", index.x, index.y))
 		&"show":
 			_show_chunk(ring, index)
 
@@ -381,7 +398,7 @@ func _take() -> void:
 			continue
 		_coming[ring][index] = PackedByteArray()
 		var chunk := {"low": tile.low, "high": tile.high, "shown": false}
-		for kind in PARTS:
+		for kind in WOODED if ring == WIDE and woods != null else PARTS:
 			_jobs.append({"kind": kind, "ring": ring, "index": index, "chunk": chunk})
 	_note(&"poll", start)
 

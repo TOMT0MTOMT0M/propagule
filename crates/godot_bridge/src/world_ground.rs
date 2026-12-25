@@ -10,6 +10,8 @@ use std::time::Instant;
 
 use core_sim::planet::height::{Ground, Ring, Tile, POINTS};
 use core_sim::planet::WorldMap;
+use core_sim::woods::Woods;
+use core_sim::Vec2;
 use godot::prelude::*;
 
 use crate::slope_places;
@@ -19,9 +21,16 @@ const THREADS: usize = 4;
 /// Anneau, `cx`, `cy`. L'ordre départage deux rangs égaux.
 type Key = (Ring, i64, i64);
 
+/// Ce qu'un fil rend : le sol, et les plantes d'un morceau moyen si `plant` les a demandées.
+struct Load {
+    tile: Tile,
+    /// Six nombres par plante, dans l'ordre de `WorldGround::plants`.
+    plants: Option<Vec<f32>>,
+}
+
 struct Done {
     key: Key,
-    tile: Tile,
+    load: Load,
     micros: i64,
 }
 
@@ -31,7 +40,9 @@ struct Desk {
     running: BTreeSet<Key>,
     done: Vec<Done>,
     /// Morceaux déjà recopiés : rendre leur mémoire au système coûte, un fil s'en charge.
-    scrap: Vec<Tile>,
+    scrap: Vec<Load>,
+    /// Le semis à faire avec chaque morceau moyen ; `None` tant que Godot ne plante rien.
+    woods: Option<Arc<Woods>>,
 }
 
 struct Shared {
@@ -52,14 +63,34 @@ impl Shared {
         let ground = self.ground.get_or_init(|| Ground::world(self.seed));
         while let Some(key) = self.next() {
             let start = Instant::now();
-            let tile = ground.tile(key.0, key.1, key.2, &self.stop);
+            let load = ground
+                .tile(key.0, key.1, key.2, &self.stop)
+                .map(|tile| self.sow(ground, key, tile));
             let micros = start.elapsed().as_micros() as i64;
             let mut desk = self.desk();
             desk.running.remove(&key);
-            if let Some(tile) = tile {
-                desk.done.push(Done { key, tile, micros });
+            if let Some(load) = load {
+                desk.done.push(Done { key, load, micros });
             }
         }
+    }
+
+    /// Sème un morceau moyen fini, sur les hauteurs qu'on vient de calculer.
+    fn sow(&self, ground: &Ground<WorldMap>, (ring, cx, cy): Key, tile: Tile) -> Load {
+        let woods = match ring {
+            Ring::Middle => self.desk().woods.clone(),
+            Ring::Fine => None,
+        };
+        let plants = woods.map(|woods| {
+            woods
+                .sow(ground.map(), cx, cy, &tile.heights, |x, y| {
+                    ground.height_mm(x, y)
+                })
+                .iter()
+                .flat_map(|p| [p.x, p.y, p.z, p.yaw, p.scale, f32::from(p.kind)])
+                .collect()
+        });
+        Load { tile, plants }
     }
 
     /// Le plus petit rang en attente ; dort s'il n'y a rien. `None` : il faut s'arrêter.
@@ -94,7 +125,7 @@ impl Shared {
 }
 
 /// Les fils d'un monde. À la libération, chacun s'arrête à la ligne de points en cours (quelques
-/// millisecondes, ou la fin de la carte si elle se calcule encore) et est attendu : aucun ne survit à l'objet, ni à la bibliothèque.
+/// millisecondes, la fin d'un semis, ou celle de la carte si elle se calcule encore) et est attendu : aucun ne survit à l'objet, ni à la bibliothèque.
 struct Crew {
     shared: Arc<Shared>,
     hands: Vec<JoinHandle<()>>,
@@ -238,8 +269,9 @@ pub(crate) struct WorldGround {
     base: Base<RefCounted>,
     crew: Option<Crew>,
     maps: [Shelf; 2],
-    /// Morceaux annoncés par `poll`, et ce que Godot en a déjà pris : hauteurs, carte A, carte B.
-    held: BTreeMap<Key, (Tile, [bool; 3])>,
+    /// Morceaux annoncés par `poll`, et ce que Godot en a déjà pris : hauteurs, carte A, carte B,
+    /// plantes. Un morceau sans semis compte ses plantes comme prises.
+    held: BTreeMap<Key, (Load, [bool; 4])>,
     /// Hauteurs des morceaux fins posés, les tableaux mêmes que tient Godot, jusqu'à `leave`.
     laid: BTreeMap<(i64, i64), PackedFloat32Array>,
 }
@@ -273,23 +305,23 @@ impl WorldGround {
         self.crew.as_ref()
     }
 
-    /// Une part d'un morceau tenu, par `read`. Les trois prises, le morceau part au rebut.
+    /// Une part d'un morceau tenu, par `read`. Toutes prises, le morceau part au rebut.
     fn part<T>(
         &mut self,
         at: (i64, i64, i64),
         part: usize,
-        read: impl FnOnce(&mut [Shelf; 2], &Tile) -> T,
+        read: impl FnOnce(&mut [Shelf; 2], &Load) -> T,
     ) -> Option<T> {
         let key = key(at.0, at.1, at.2)?;
-        let Some((tile, taken)) = self.held.get_mut(&key) else {
+        let Some((load, taken)) = self.held.get_mut(&key) else {
             godot_error!(
                 "WorldGround : morceau {at:?} pas tenu (poll d'abord, une prise par part)"
             );
             return None;
         };
-        let out = read(&mut self.maps, tile);
+        let out = read(&mut self.maps, load);
         taken[part] = true;
-        if *taken == [true; 3] {
+        if *taken == [true; 4] {
             self.scrap(key);
         }
         Some(out)
@@ -297,10 +329,10 @@ impl WorldGround {
 
     /// Rend la mémoire d'un morceau tenu, sur un fil.
     fn scrap(&mut self, key: Key) {
-        let (Some((tile, _)), Some(crew)) = (self.held.remove(&key), &self.crew) else {
+        let (Some((load, _)), Some(crew)) = (self.held.remove(&key), &self.crew) else {
             return;
         };
-        crew.shared.desk().scrap.push(tile);
+        crew.shared.desk().scrap.push(load);
         crew.shared.bell.notify_one();
     }
 }
@@ -318,6 +350,29 @@ impl WorldGround {
         self.held.clear();
         self.laid.clear();
         self.crew = Some(Crew::new(seed as u64));
+    }
+
+    /// À partir d'ici, chaque morceau moyen calculé vient avec ses arbres (`plants`) ; à appeler
+    /// après `configure`, avant `request`. `home` : la naissance en millimètres (`home_mm`), un
+    /// cercle de 25 m y reste libre ; zéro, aucun cercle. `on` faux : plus de semis. Sans cet appel,
+    /// rien n'est semé ni retenu. Un morceau déjà calculé ne change pas.
+    #[func]
+    fn plant(&self, on: bool, home: Vector2i) {
+        let Some(crew) = self.crew() else {
+            return;
+        };
+        let woods = on.then(|| {
+            let woods = Woods::new(crew.shared.seed);
+            Arc::new(if home == Vector2i::ZERO {
+                woods
+            } else {
+                woods.around_birth(Vec2 {
+                    x: home.x,
+                    y: home.y,
+                })
+            })
+        });
+        crew.shared.desk().woods = woods;
     }
 
     /// Demande un morceau ; `ring` : 0 fin, 1 moyen. Le plus petit `rank` passe d'abord. Redemander
@@ -346,7 +401,8 @@ impl WorldGround {
 
     /// Les morceaux finis, `most` au plus, dans l'ordre où ils ont fini : `ring`, `cx`, `cy`, `low`,
     /// `high` (mètres), `micros` (calcul). Rien n'est recopié ici : le morceau reste tenu jusqu'à
-    /// ce que `heights` et les deux `map` soient pris, ou jusqu'à `release`.
+    /// ce que `heights`, les deux `map` et, s'il a été semé, `plants` soient pris, ou jusqu'à
+    /// `release`.
     #[func]
     fn poll(&mut self, most: i64) -> Array<VarDictionary> {
         let Some(crew) = self.crew() else {
@@ -358,15 +414,16 @@ impl WorldGround {
             desk.done.drain(..count).collect()
         };
         done.into_iter()
-            .map(|Done { key, tile, micros }| {
+            .map(|Done { key, load, micros }| {
                 let mut out = VarDictionary::new();
                 out.set("ring", key.0 as i64);
                 out.set("cx", key.1);
                 out.set("cy", key.2);
-                out.set("low", tile.low);
-                out.set("high", tile.high);
+                out.set("low", load.tile.low);
+                out.set("high", load.tile.high);
                 out.set("micros", micros);
-                self.held.insert(key, (tile, [false; 3]));
+                let bare = load.plants.is_none();
+                self.held.insert(key, (load, [false, false, false, bare]));
                 out
             })
             .collect()
@@ -376,13 +433,29 @@ impl WorldGround {
     /// qui marchent dessus (`CreatureBody.walk_on`), jusqu'à `leave`.
     #[func]
     fn heights(&mut self, ring: i64, cx: i64, cy: i64) -> PackedFloat32Array {
-        let heights = self.part((ring, cx, cy), 0, |_, tile| {
-            PackedFloat32Array::from(tile.heights.as_slice())
+        let heights = self.part((ring, cx, cy), 0, |_, load| {
+            PackedFloat32Array::from(load.tile.heights.as_slice())
         });
         if let (0, Some(heights)) = (ring, &heights) {
             self.laid.insert((cx, cy), heights.clone());
         }
         heights.unwrap_or_default()
+    }
+
+    /// Arbres et arbustes d'un morceau moyen tenu, six nombres par plante : `x`, `y`, `z` (mètres ;
+    /// `x` et `z` depuis le coin du morceau, `y` absolu), `yaw` (radians), `scale`, `kind`
+    /// (essence × 16 + port × 4 + tirage). Vide, avec une erreur, si `plant` n'a pas été appelé avant
+    /// la demande.
+    #[func]
+    fn plants(&mut self, cx: i64, cy: i64) -> PackedFloat32Array {
+        if let Some((Load { plants: None, .. }, _)) = self.held.get(&(Ring::Middle, cx, cy)) {
+            godot_error!("WorldGround : morceau moyen ({cx}, {cy}) sans semis (plant d'abord)");
+            return PackedFloat32Array::new();
+        }
+        self.part((1, cx, cy), 3, |_, load| {
+            PackedFloat32Array::from(load.plants.as_deref().unwrap_or_default())
+        })
+        .unwrap_or_default()
     }
 
     /// Godot quitte un morceau fin posé : plus aucun corps ne marche dessus.
@@ -396,8 +469,12 @@ impl WorldGround {
     #[func]
     fn map(&mut self, ring: i64, cx: i64, cy: i64, which: i64) -> PackedByteArray {
         let which = usize::from(which != 0);
-        self.part((ring, cx, cy), 1 + which, |shelves, tile| {
-            shelves[which].fill(if which == 0 { &tile.map_a } else { &tile.map_b })
+        self.part((ring, cx, cy), 1 + which, |shelves, load| {
+            shelves[which].fill(if which == 0 {
+                &load.tile.map_a
+            } else {
+                &load.tile.map_b
+            })
         })
         .unwrap_or_default()
     }

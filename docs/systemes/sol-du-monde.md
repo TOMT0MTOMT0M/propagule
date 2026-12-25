@@ -11,7 +11,8 @@ Le « ruban » : un sol nu et continu sur lequel on court sans arrêt ([spec 020
 - On naît à La Mare de Fonte, là où la carte de la graine la place, sur la terre ferme et presque plate la plus proche (`home_mm`). Sauvegarde version 3 : une place d'une carte plus ancienne est oubliée.
 - `WorldGround` (`crates/godot_bridge/src/world_ground.rs`) sert les morceaux à Godot : une file à rangs, quatre fils au plus, arrêtés et attendus quand l'objet est libéré. Le contrat est dans la spec 020.
 
-- `godot/world/` l'affiche : `open_ground` (anneaux fin et moyen, trois finesses de maillage, collision en dalles de 48 m), `open_land` (le décor de la rive sans eau ni plantes), `rebase` (origine décalée de 1 536 m), `ribbon_pilot` et `ribbon_walk` (preuves).
+- `godot/world/` l'affiche : `open_ground` (anneaux fin et moyen, trois finesses de maillage, collision en dalles de 48 m), `open_land` (le décor de la rive sans eau ni herbe), `rebase` (origine décalée de 1 536 m), `ribbon_pilot` et `ribbon_walk` (preuves).
+- **Arbres.** `open_woods` ([sur-le-ruban.md](../monde/arbres/sur-le-ruban.md)) montre le semis de chaque morceau moyen ([arbres-du-monde.md](arbres-du-monde.md)). `open_ground` les demande avec les hauteurs (`plant`, travail `plants`, posé juste avant `show`), les confie par `lay` et les retire par `drop` dès que le morceau est quitté. Le recentrage les décale dans la même image. `--no-woods` les coupe.
 - **Marche.** Au sol, la règle de pente et d'élan ([pentes.md](pentes.md)) mène le corps : `open_world` appelle `CreatureBody.walk_on(WorldGround, origine)` à la naissance et après chaque recentrage. Sans cet appel (la rive, la chasseuse, le pilote `run`), rien ne change ; un test compare au bit près avec le code d'avant. À chaque pas, au plus 1/30 s, `Walker::advance_on` lit 25 hauteurs dans les morceaux fins que Godot affiche, à travers leurs bords, sur le même triangle que l'image et la collision ; là où un morceau manque, `height_mm`. `WorldGround.leave` rend un morceau quitté.
 - `CreatureBody.advance` rend alors la vitesse vraie des pattes ; `CreatureBody.footing()` donne le reste (`sliding`, `wobble`, élan, pente). Commande lâchée, le corps court sur son élan ; Ctrl ou la gâchette gauche le freine.
 - Le shader est celui du jeu : `open_shader` le réécrit au chargement pour que chaque motif se répète tous les 1 536 m. Une forme qu'il ne sait pas réécrire est signalée par `OPEN SHADER: …` : **à vérifier après chaque changement de `terrain_body.gdshaderinc`**.
@@ -20,7 +21,7 @@ Le « ruban » : un sol nu et continu sur lequel on court sans arrêt ([spec 020
 
 | Besoin | Commande |
 |---|---|
-| Se promener | `godot --path godot -- --world=open` |
+| Se promener | `godot --path godot -- --world=open` (`--no-woods` : sans arbres) |
 | Hauteurs : carte, collision et Rust en 10 000 points | ajouter `--ribbon=check` |
 | Images en marche et autour d'un recentrage | `--ribbon=shots --ribbon-out=<dossier>` |
 | Course droite, durée de chaque image, trous | `--ribbon=run --ribbon-length=<mètres> --ribbon-out=<dossier>` |
@@ -116,4 +117,5 @@ Ce qu'il reste sous 33,3 ms pour les arbres, l'herbe et la faune (courses de 4 0
 - Beaucoup de fuites à la fermeture (1 560 objets), pas cherchées.
 - Mer sans vagues, limitée au sol dessiné (1 536 m) ; elle ne reflète ni nuages ni rives.
 - Humidité, roche, occlusion et taches reprennent les formules de `glsl_terrain.gd` ; leurs valeurs n'ont pas été comparées à celles du jeu actuel.
+- Arbres : rien au-delà de l'anneau moyen ; pas de collision ; sol sans racines ni herbe sous le couvert. Détail : [sur-le-ruban.md](../monde/arbres/sur-le-ruban.md). Les tableaux de coût ci-dessus datent d'avant les arbres.
 - Pas prouvé : absence d'éclair sur un film.
