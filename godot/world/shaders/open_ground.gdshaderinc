@@ -40,6 +40,14 @@ const vec2 OPEN_WORLD_SIZE = vec2(64512.0, 32256.0);
 // Lues au sommet : ces cartes ne varient qu'à l'échelle de la case.
 varying vec4 open_coast;
 varying vec4 open_sand;
+// L'herbe (`soil_maps.gd`) : part couverte, taille, sécheresse, bois ou roseaux. `open_spot` : le point.
+uniform sampler2D lawn_map : hint_default_black, filter_linear, repeat_enable;
+varying vec4 open_lawn;
+varying vec2 open_spot;
+// Le couvert des arbres et l'emprise de leurs pieds, autour du joueur (`open_shade.gd`).
+uniform sampler2D canopy_map : hint_default_black, filter_linear, repeat_enable;
+uniform sampler2D trunk_map : hint_default_black, filter_linear, repeat_enable;
+const float OPEN_SHADE = 256.0;
 
 float open_hash(vec2 p) {
 	vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -204,6 +212,42 @@ float river_level(float z) {
 	return 0.0;
 }
 
+// Couvert des arbres au-dessus d'un point, et poids de cette lecture : la carte s'arrête à 96 m du joueur.
+vec2 open_shade(vec2 at) {
+	return vec2(textureLod(canopy_map, at / OPEN_SHADE, 0.0).r, 1.0 - smoothstep(66.0, 86.0, distance(at, open_eye)));
+}
+
+// Part du sol que l'herbe couvre selon le pays : clairsemée sous les arbres, drue dans les clairières,
+// en plaques partout. Double dans `soil.gd` (`_lawn`).
+float open_share(vec4 lawn, vec2 shade, float broad, float fine) {
+	float share = lawn.x * mix(1.0, mix(2.1, 0.30, shade.x), clamp(lawn.w, 0.0, 1.0) * shade.y);
+	share = min(share, 1.0);
+	return clamp(share + (broad * 0.62 + fine * 0.38 - 0.5) * 4.4 * min(share, 1.0 - share), 0.0, 1.0);
+}
+
+// Même sens que sur la rive : ni roche, ni grève, ni pente raide ; en plus, le pays.
+float meadow(vec4 a, vec4 b, float z) {
+	float over = a.x - river_level(z);
+	float slope = length(b.xy);
+	float share = smoothstep(0.30, 0.95, over + (b.w - 0.5) * 0.7) * (1.0 - a.w) * (1.0 - smoothstep(0.42, 0.72, slope));
+	if (share <= 0.0) {
+		return 0.0;
+	}
+	share *= mix(0.45, 1.0, smoothstep(0.20, 0.38, b.w + a.y * 0.25));
+	return share * open_share(open_lawn, open_shade(open_spot), open_noise(open_spot, vec2(0.14), vec2(5.0), OPEN_STEP),
+			open_noise(open_spot, vec2(0.62), vec2(41.0), OPEN_STEP));
+}
+
+float meadow_dry_zoned(vec4 a, vec4 b, vec2 w, vec2 zones) {
+	return clamp(open_lawn.z - (a.y - 0.45) * 0.55 + (b.w - 0.5) * 0.4 + zones.x * 0.7 + zones.y * 0.8, 0.0, 1.0);
+}
+
+// Vers la plage, l'herbe jaunit et rapetisse bien avant de s'arrêter.
+vec4 open_parched(vec4 lawn, vec4 coast, float over) {
+	float salt = smoothstep(0.03, 0.12, coast.w) * (1.0 - smoothstep(1.0, 2.6, over / mix(0.55, 2.8, coast.x)));
+	return vec4(lawn.x, lawn.y * mix(1.0, 0.62, salt), min(lawn.z + 0.55 * salt, 1.0), lawn.w);
+}
+
 //# late
 // Matières : un ou deux motifs par 1,6 m, pour qu'un pas de recentrage en compte un nombre entier.
 float role_scale(int role) {
@@ -248,6 +292,12 @@ vec3 open_dye(int role, vec3 color, vec4 soil, int silt) {
 	vec3 mean = open_mean(silt) * site_silt * silt_tint;
 	vec3 want = mix(open_sand.rgb, vec3(0.098, 0.083, 0.060), soil.z);
 	return mix(color, color / mean * want, soil.x);
+}
+
+// Le pied du pré : là où l'herbe est sèche, la mousse laisse voir chaume et terre.
+vec3 open_turf(vec3 moss, float grass) {
+	float lum = dot(moss, vec3(0.2126, 0.7152, 0.0722));
+	return mix(moss, lum * vec3(1.42, 1.02, 0.52), smoothstep(0.05, 0.5, grass) * smoothstep(0.15, 0.65, open_lawn.z) * 0.85);
 }
 
 // Dans `fragment`, seul code qui suit : la couche d'un rôle dépend du point.
@@ -306,6 +356,8 @@ void vertex() {
 	VERTEX.y = world.y;
 	open_coast = open_wide_read(coast_map, world.xz);
 	open_sand = open_wide_read(sand_map, world.xz);
+	open_spot = world.xz;
+	open_lawn = open_parched(open_wide_read(lawn_map, world.xz), open_coast, height);
 	vec2 g = open_lod_b(map_uv(world.xz), 0.0).xy;
 	NORMAL = normalize(vec3(-g.x, 1.0, -g.y));
 }

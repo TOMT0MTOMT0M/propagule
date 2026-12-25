@@ -15,12 +15,19 @@ const STRAY := 0.01
 
 const HEAD := """#version 450
 layout(local_size_x = 64) in;
-struct Point { vec4 at; vec4 a; vec4 b; vec4 coast; };
+struct Point { vec4 at; vec4 a; vec4 b; vec4 coast; vec4 lawn; };
 layout(set = 0, binding = 0, std430) restrict readonly buffer Points { Point points[]; };
 layout(set = 0, binding = 1, std430) restrict writeonly buffer Weights { vec4 out_[]; };
 const float OPEN_STEP = 1536.0;
 const float site_meadow = 1.0;
 const float wx_river = 0.0;
+vec4 open_lawn;
+vec2 open_spot;
+float canopy;
+// Le couvert vient du tirage, sans carte.
+vec2 open_shade(vec2 at) {
+	return vec2(canopy, 1.0);
+}
 """
 
 
@@ -29,10 +36,17 @@ class Bench:
 	extends Node3D
 
 	var soil_maps := self
+	var shade := self
+	var eye := Vector2.ZERO
 	var coast := Vector4.ZERO
+	var lawn := Vector4.ZERO
+	var canopy := 0.0
 
 	func read(_at: Vector2) -> Array[Vector4]:
-		return [coast, Vector4.ZERO]
+		return [coast, Vector4.ZERO, lawn]
+
+	func canopy_at(_at: Vector2) -> float:
+		return canopy
 
 	func world_at(at: Vector2) -> Vector2:
 		return at
@@ -55,7 +69,7 @@ func _initialize() -> void:
 		for value: float in [
 			random.randf_range(-1000.0, 1000.0),
 			random.randf_range(-1000.0, 1000.0),
-			0.0,
+			random.randf(),
 			0.0,
 			random.randf_range(-0.01, 4.0),
 			random.randf(),
@@ -69,6 +83,10 @@ func _initialize() -> void:
 			random.randf(),
 			random.randf(),
 			random.randf_range(0.0, 0.5),
+			random.randf(),
+			random.randf(),
+			random.randf(),
+			random.randf_range(-1.0, 1.0),
 		]:
 			points.append(value)
 	var got := _run(_kernel(code), points)
@@ -83,11 +101,14 @@ func _initialize() -> void:
 	var other := 0
 	for i in COUNT:
 		var v := func(k: int) -> Vector4:
-			var j := i * 16 + k * 4
+			var j := i * 20 + k * 4
 			return Vector4(points[j], points[j + 1], points[j + 2], points[j + 3])
 		var at: Vector4 = v.call(0)
 		var a: Vector4 = v.call(1)
 		bench.coast = v.call(3)
+		bench.lawn = v.call(4)
+		bench.canopy = at.z
+		bench.eye = Vector2(at.x, at.y)
 		var mine: Array = soil.roles(Vector2(at.x, at.y), a, v.call(2), a.x)
 		var gap := 0.0
 		var best := 0
@@ -124,6 +145,7 @@ func _kernel(code: String) -> String:
 		"open_damp",
 		"open_weights",
 		"river_level",
+		"open_share",
 		"meadow"
 	]:
 		var from := RegEx.create_from_string("(?m)^\\w+ %s\\(" % name).search(code)
@@ -158,6 +180,9 @@ void main() {
 	vec4 open_coast = points[i].coast;
 	float over = a.x;
 	float damp = a.y;
+	open_spot = world.xz;
+	open_lawn = points[i].lawn;
+	canopy = points[i].at.z;
 	float grass = meadow(a, b, world.z);
 	vec4 toned = vec4(0.5);
 	float blot = 0.5;

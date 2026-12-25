@@ -34,10 +34,18 @@ void vertex() {
 	vec4 a = textureLod(map_a, uv, 0.0);
 	vec4 b = textureLod(map_b, uv, 0.0);
 	float over = a.x - river_level(o.z);
+#ifdef OPEN_WORLD
+	vec4 open_shore = open_wide_read(coast_map, o.xz);
+	open_spot = o.xz;
+	open_lawn = open_parched(open_wide_read(lawn_map, o.xz), open_shore, over);
+#endif
 	float cover = meadow(a, b, o.z);
 	if (reed > 0.5) {
 		cover = smoothstep(-0.30, -0.05, over) * smoothstep(0.42, 0.12, over) * smoothstep(0.50, 0.62, b.w) * (1.0 - a.w);
 	}
+#ifdef OPEN_WORLD
+	cover = open_cover(cover, b, over, open_shore, reed);
+#endif
 	cover *= 1.0 - texture(glades, uv).r;
 	cover *= 1.0 - textureLod(footprint, uv, 0.0).r;
 	float d = distance(focus.xz, o.xz) * (0.88 + 0.24 * rnd.y);
@@ -49,6 +57,9 @@ void vertex() {
 		vec3 local = (VERTEX - o) * size;
 		float vigor = 0.42 + 0.75 * a.y + 0.9 * (b.w - 0.4) + 0.35 * rnd.z;
 		local.y *= mix(clamp(vigor, 0.28, 1.4), 1.0, reed) * tall_factor;
+#ifdef OPEN_WORLD
+		local.y *= mix(open_lawn.y, 1.25, reed);
+#endif
 		float t = UV.y;
 		// Brins morts (un sur huit), dont quelques-uns couchés au sol.
 		float fate = fract(COLOR.r * 13.7 + rnd.w * 3.1);

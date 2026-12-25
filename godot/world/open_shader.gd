@@ -37,6 +37,29 @@ const TUNED := [
 	# L'effacement des ombres de nuages au loin se compte depuis l'œil, non depuis l'origine.
 	["cloud_sun", "length(at.xz)", "length(at.xz - open_eye)"],
 ]
+## Pour l'herbe : gouttes de rosée et bord de la neige, au tour près (41 et 37 radians par mètre).
+const GRASS_TUNED := [
+	# À l'image d'un recentrage, le calcul de l'image précédente (vecteurs de mouvement) pose la touffe
+	# un pas plus loin, hors des cartes : le pied est lu dans la fenêtre d'aujourd'hui, le brin rendu là
+	# où il était. Sans cela tout le pré bave pendant cinq images.
+	[
+		"vertex",
+		"vec3 o = MODEL_MATRIX[3].xyz;",
+		(
+			"vec3 o = MODEL_MATRIX[3].xyz;\n"
+			+ "	vec3 open_fold = vec3(round((o.xz - open_eye) / OPEN_STEP) * OPEN_STEP, 0.0).xzy;\n"
+			+ "	o -= open_fold;"
+		)
+	],
+	["vertex", "(VERTEX - o)", "(VERTEX - open_fold - o)"],
+	["vertex", "o - vec3(0.0, 500.0, 0.0)", "o + open_fold - vec3(0.0, 500.0, 0.0)"],
+	["vertex", "world = VERTEX;", "world = VERTEX;\n		VERTEX += open_fold;"],
+	# La houle du vent se compte dans le monde : elle ne se répète pas tous les 1 536 m.
+	["vertex", "wind_at(o.xz, ", "wind_at(o.xz + open_home, "],
+	["cloud_sun", "length(at.xz)", "length(at.xz - open_eye)"],
+	["fragment", "floor(world.xz * 40.0)", "mod(floor(world.xz * 40.0), 61440.0)"],
+	["fragment", "world.x * 41.0 + world.z * 37.0", "world.x * 41.000239 + world.z * 36.999616"],
+]
 const NOISES: Array[String] = ["tone_noise", "wx_grain"]
 
 var faults := PackedStringArray()
@@ -48,13 +71,25 @@ var _seen := {}
 func build(path: String, patch: String) -> Shader:
 	faults.clear()
 	_seen.clear()
+	return _make(path, FileAccess.get_file_as_string(patch), TUNED)
+
+
+## L'herbe : les fonctions communes de `patch`, sans ce qui est propre au maillage du sol, et `ours`.
+func build_grass(path: String, patch: String, ours: String) -> Shader:
+	faults.clear()
+	_seen.clear()
+	var common := FileAccess.get_file_as_string(patch).split("//# late")[0]
+	common = RegEx.create_from_string("(?m)^instance uniform .*$").sub(common, "", true)
+	return _make(path, common + FileAccess.get_file_as_string(ours) + "\n//# late\n", GRASS_TUNED)
+
+
+func _make(path: String, ours: String, tuned: Array) -> Shader:
 	var code := _unfold(path)
-	var ours := FileAccess.get_file_as_string(patch)
 	for name: String in _functions(ours):
 		code = _without(code, name)
 	for name in DROPPED:
 		code = _drop_uniform(code, name)
-	for entry: Array in TUNED:
+	for entry: Array in tuned:
 		code = _tune(code, entry)
 	for read: String in READS:
 		code = code.replace(read, READS[read])

@@ -92,6 +92,19 @@ func build(ground: Node3D, trail: Node, plants: Texture2DArray, plant_detail: Te
 	KINDS = Place.kinds(BASE)
 	_meadow = minf(Place.get_value("meadow"), 1.0)
 	_cells = _ground.cover_cells(_meadow)
+	_blades()
+	var state := _rng.state
+	_bed("ferns", Shapes.fern(_rng, 11, 6), _foliage(0.0, true, Vector2(26, 38), 0.0), 1.2, Vector4(-1, 0, 26, 38), 12.0, Shade.CAST)
+	_beds[-1].material.set_shader_parameter("translucency", 0.45)
+	_lighten(Shapes.fern(_again(state), 11, 4))
+	_shadow_double(Shapes.fern(_again(state), 11, 3))
+	_bed("carpet", Shapes.ground_leaves(_rng, 3), _foliage(5.0, true, Vector2(12, 18), 1.0), 30.0, Vector4(-1, 0, 12, 18), 6.0, Shade.NONE)
+	_beds[-1].material.set_shader_parameter("translucency", 0.45)
+	await _woods(bark)
+
+
+## L'herbe et les roseaux, seuls : le monde ouvert (`world/open_cover.gd`) ne pose qu'eux.
+func _blades() -> void:
 	# Du brin isolé à la touffe d'un seul triangle par brin : chaque rang relaie le précédent.
 	var state := _rng.state
 	_bed("micro", Shapes.tuft(_rng, 9, 6, 0.30, 0.0050, 0.05), _grass(0.0), 150.0, Vector4(-1, 0, 2.6, 3.8), 2.0, Shade.NONE)
@@ -113,14 +126,6 @@ func build(ground: Node3D, trail: Node, plants: Texture2DArray, plant_detail: Te
 	state = _rng.state
 	_bed("reeds", Shapes.tuft(_rng, 7, 3, 0.95, 0.013, 0.07), _grass(1.0), 5.0, Vector4(-1, 0, 45, 62), 16.0, Shade.CAST)
 	_shadow_double(Shapes.tuft(_again(state), 7, 2, 0.95, 0.015, 0.07))
-	state = _rng.state
-	_bed("ferns", Shapes.fern(_rng, 11, 6), _foliage(0.0, true, Vector2(26, 38), 0.0), 1.2, Vector4(-1, 0, 26, 38), 12.0, Shade.CAST)
-	_beds[-1].material.set_shader_parameter("translucency", 0.45)
-	_lighten(Shapes.fern(_again(state), 11, 4))
-	_shadow_double(Shapes.fern(_again(state), 11, 3))
-	_bed("carpet", Shapes.ground_leaves(_rng, 3), _foliage(5.0, true, Vector2(12, 18), 1.0), 30.0, Vector4(-1, 0, 12, 18), 6.0, Shade.NONE)
-	_beds[-1].material.set_shader_parameter("translucency", 0.45)
-	await _woods(bark)
 
 
 ## Densité (0 à 1), portée et ombres, pour les profils de qualité.

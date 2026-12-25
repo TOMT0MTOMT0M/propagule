@@ -17,6 +17,7 @@ layout(set = 0, binding = 1, std430) restrict readonly buffer Climate { uint cli
 layout(set = 0, binding = 2, std430) restrict readonly buffer Ground { uint ground[]; };
 layout(set = 0, binding = 3, std430) restrict writeonly buffer Coast { vec4 coast_out[]; };
 layout(set = 0, binding = 4, std430) restrict writeonly buffer Sand { vec4 sand_out[]; };
+layout(set = 0, binding = 5, std430) restrict writeonly buffer Lawn { vec4 lawn_out[]; };
 
 const ivec2 CELLS = ivec2(1344, 672);
 const uint ICE = 0u;
@@ -27,6 +28,14 @@ const vec3 COLD_SAND = vec3(0.215, 0.200, 0.178);
 const vec3 MILD_SAND = vec3(0.345, 0.298, 0.228);
 const vec3 WARM_SAND = vec3(0.480, 0.428, 0.342);
 const vec3 BLACK_SAND = vec3(0.038, 0.037, 0.038);
+
+// L'herbe de chaque biome : part du sol couverte, taille (1 : le pré de la rive), sécheresse, bois
+// (1 : sous les arbres) ou roseaux (-1). Glace, toundra, taïga, forêt tempérée, forêt humide, prairie,
+// maquis, savane, désert, marais, littoral, volcan. Fondue d'une case à l'autre : jamais un code.
+const vec4 LAWN[12] = vec4[](
+	vec4(0.00, 0.4, 0.60, 0.0), vec4(0.80, 0.42, 0.62, 0.0), vec4(0.36, 0.75, 0.42, 1.0), vec4(0.42, 0.95, 0.30, 1.0),
+	vec4(0.34, 1.10, 0.08, 1.0), vec4(0.94, 1.75, 0.46, 0.0), vec4(0.34, 0.90, 0.78, 0.3), vec4(0.62, 1.65, 0.98, 0.1),
+	vec4(0.03, 0.70, 1.00, 0.0), vec4(0.74, 1.20, 0.14, -1.0), vec4(0.66, 0.95, 0.60, 0.0), vec4(0.12, 0.60, 0.70, 0.0));
 
 int cell(ivec2 c) {
 	return clamp(c.y, 0, CELLS.y - 1) * CELLS.x + (c.x + CELLS.x * 4) % CELLS.x;
@@ -64,6 +73,9 @@ void main() {
 	float lean = 0.0;
 	float fire = 0.0;
 	float wide = 1e-4;
+	vec4 lawn = LAWN[10] * 1e-4;
+	float turf = 1e-4;
+	float moist = 0.5e-4;
 	for (int j = -6; j <= 6; j++) {
 		for (int i = -6; i <= 6; i++) {
 			float r2 = float(i * i + j * j);
@@ -92,6 +104,11 @@ void main() {
 			warmth += (float(climate[k] & 255u) / 255.0 * 80.0 - 20.0) * w;
 			marsh += kind == MARSH ? w : 0.0;
 			ice += kind == ICE ? w : 0.0;
+			// Le littoral prend l'herbe de l'arrière-pays.
+			float g2 = exp(-0.5 * r2 / 4.0) * (kind == 10u ? 0.25 : 1.0);
+			lawn += LAWN[min(kind, 11u)] * g2;
+			moist += float((ground[k] >> 16u) & 255u) / 255.0 * g2;
+			turf += g2;
 		}
 	}
 	lean /= land;
@@ -117,12 +134,18 @@ void main() {
 	int at = here.y * CELLS.x + here.x;
 	coast_out[at] = vec4(beach, stony, mud, sea / all);
 	sand_out[at] = vec4(sand, fire);
+	lawn /= turf;
+	lawn.z = clamp(lawn.z + 0.30 * (0.5 - moist / turf) + 0.16 * sort, 0.0, 1.0);
+	lawn.y *= 1.0 + 0.35 * still;
+	lawn_out[at] = lawn;
 }
 """
 
 ## Lues par le shader : part de plage, de galets, de vase, voisinage de la mer ; couleur du sable, feu.
 var coast: ImageTexture
 var sand: ImageTexture
+## Herbe : part couverte, taille, sécheresse, bois (positif) ou roseaux (négatif).
+var lawn: ImageTexture
 
 var _map: Object
 var _images: Array[Image] = []
@@ -151,9 +174,9 @@ func is_waiting() -> bool:
 	return _map != null
 
 
-## Les deux cartes en un point du monde (m), comme le shader les lit : B-spline cubique.
+## Les trois cartes en un point du monde (m), comme le shader les lit : B-spline cubique.
 func read(at: Vector2) -> Array[Vector4]:
-	var out: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO]
+	var out: Array[Vector4] = [Vector4.ZERO, Vector4.ZERO, Vector4.ZERO]
 	if _images.is_empty():
 		return out
 	var spot := at / CELL - Vector2.ONE * 0.5
@@ -164,7 +187,7 @@ func read(at: Vector2) -> Array[Vector4]:
 		var y := clampi(int(base.y) + j - 1, 0, CELLS.y - 1)
 		for i in 4:
 			var x := posmod(int(base.x) + i - 1, CELLS.x)
-			for k in 2:
+			for k in 3:
 				var c := _images[k].get_pixel(x, y)
 				out[k] += Vector4(c.r, c.g, c.b, c.a) * along[i] * down[j]
 	return out
@@ -195,7 +218,7 @@ func _bake(fields: Array[PackedByteArray]) -> void:
 	var buffers: Array[RID] = []
 	for field in fields:
 		buffers.append(device.storage_buffer_create(field.size(), field))
-	for _k in 2:
+	for _k in 3:
 		buffers.append(device.storage_buffer_create(CELLS.x * CELLS.y * 16))
 	var uniforms: Array[RDUniform] = []
 	for k in buffers.size():
@@ -212,7 +235,7 @@ func _bake(fields: Array[PackedByteArray]) -> void:
 	device.compute_list_end()
 	device.submit()
 	device.sync()
-	for k in 2:
+	for k in 3:
 		var image := Image.create_from_data(
 			CELLS.x, CELLS.y, false, Image.FORMAT_RGBAF, device.buffer_get_data(buffers[3 + k])
 		)
@@ -223,3 +246,4 @@ func _bake(fields: Array[PackedByteArray]) -> void:
 	device.free()
 	coast = ImageTexture.create_from_image(_images[0])
 	sand = ImageTexture.create_from_image(_images[1])
+	lawn = ImageTexture.create_from_image(_images[2])
