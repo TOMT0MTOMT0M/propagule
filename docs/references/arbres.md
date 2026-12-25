@@ -37,6 +37,12 @@ Fiche du 23/12/2026, pour la [spec 019](../specs/019-arbres.md). Photos vues en 
 
 **Entre les arbres** : buissons ronds et serrés, paille, terre et pierre nues ; jamais une pelouse.
 
+**Le fourré**, regardé le 25/12/2026 ([maquis de Balagne](https://commons.wikimedia.org/wiki/File:Maquis_Balagne.jpg) et [garrigue de Castelnau-de-Guers](https://commons.wikimedia.org/wiki/File:Castelnau-de-Guers,_H%C3%A9rault_12.jpg), CC BY-SA 3.0, rien n'est repris)
+- De loin, le versant est presque fermé : boules serrées, le sol ne perce que par petites taches ocre et rousses.
+- Trois familles de vert côte à côte : sombre, vert-jaune, gris argenté ; par taches, pas pied par pied.
+- Les buissons touchent terre et se fondent entre eux ; aucun tronc visible.
+- Les chemins sont de terre pâle et de cailloux, bordés de touffes plus basses ; les pins et les chênes dépassent par groupes.
+
 ## Ce qui trahit une fausse forêt
 
 - Même hauteur partout : en vrai, la cime ondule, des jeunes poussent dans les trouées, un arbre sur dix ou vingt est mort debout.

@@ -325,6 +325,9 @@ static func _card(p: Plant, base: Vector3, way: Vector3, up: Vector3, size: floa
 
 
 static func _shrub(p: Plant, r: Dictionary) -> void:
+	if r.get("form", "") == "ball":
+		_ball(p, r)
+		return
 	var rng := p.rng
 	var tall: float = r.tall * rng.randf_range(0.85, 1.15)
 	var spread: float = r.spread * rng.randf_range(0.85, 1.15)
@@ -348,6 +351,79 @@ static func _shrub(p: Plant, r: Dictionary) -> void:
 			var at: Vector3 = on + v * r.card * 0.35 - lay * big * 0.45
 			at.y = maxf(at.y, 0.02)
 			_card(p, at, lay, Vector3(rng.randfn(), rng.randfn() + 0.8, rng.randfn()).normalized(), big, r, crown, girth, c == int(r.per_stem) - 1 and i % 3 == 0)
+
+
+## Dense shrub that touches the ground: a few merged lobes shingled with sprigs, darker sprigs inside,
+## stems hidden in the middle. `spiky`: share of sprigs pointing out; `up`: how much they rise.
+static func _ball(p: Plant, r: Dictionary) -> void:
+	var rng := p.rng
+	var tall: float = r.tall * rng.randf_range(0.9, 1.1)
+	var spread: float = r.spread * rng.randf_range(0.9, 1.1)
+	var crown := Vector3(0.0, tall * 0.4, 0.0)
+	var girth := Vector3(spread, tall * 0.6, spread)
+	var lobes: Array = [[Vector3(0.0, tall * 0.42, 0.0), Vector3(spread * 0.7, tall * 0.56, spread * 0.7)]]
+	var around: int = r.get("lobes", 5)
+	var start := rng.randf() * TAU
+	for i in around:
+		var turn := start + TAU * i / around + rng.randf_range(-0.35, 0.35)
+		var size := rng.randf_range(0.38, 0.62)
+		var middle := Vector3(cos(turn), 0.0, sin(turn)) * spread * (1.0 - size) * rng.randf_range(0.85, 1.1)
+		middle.y = tall * size * rng.randf_range(0.5, 0.8)
+		lobes.append([middle, Vector3(spread * size, tall * size * rng.randf_range(0.75, 0.95), spread * size)])
+	for lobe: Array in lobes:
+		var foot := Vector3(lobe[0].x * 0.2, -0.1, lobe[0].z * 0.2)
+		var end: Vector3 = lobe[0] * Vector3(0.7, 0.9, 0.7)
+		p.tubes.append([PackedVector3Array([foot, foot.lerp(end, 0.5) + Vector3.UP * tall * 0.05, end]),
+				PackedFloat32Array([r.trunk, r.trunk * 0.7, 0.006]), 0.05, 0.3])
+	var total: int = r.get("cards", 350)
+	var area := 0.0
+	for lobe: Array in lobes:
+		area += lobe[1].x * (lobe[1].x + lobe[1].y)
+	for index in lobes.size():
+		var middle: Vector3 = lobes[index][0]
+		var size: Vector3 = lobes[index][1]
+		var count := int(total * 2.0 * size.x * (size.x + size.y) / area)
+		var low := minf(middle.y / size.y, 1.0)
+		for k in count:
+			var y := 1.0 - (1.0 + low) * (k + 0.5) / count
+			var turn := k * 2.399 + rng.randf_range(-0.25, 0.25)
+			# Under its widest ring the lobe falls straight to the ground, like a skirt.
+			var ring := sqrt(maxf(1.0 - y * y, 0.0)) if y > 0.0 else 1.0 - 0.12 * y * y
+			var way_out := Vector3(cos(turn) * ring, y, sin(turn) * ring)
+			var deep := k % 4 == 0
+			var at := middle + way_out * size * (rng.randf_range(0.45, 0.72) if deep else rng.randf_range(0.84, 1.03))
+			var hidden := false
+			for other in lobes.size():
+				if other != index and ((at - lobes[other][0]) / lobes[other][1]).length() < 0.8:
+					hidden = true
+			if hidden and not deep:
+				continue
+			at.y = maxf(at.y, rng.randf_range(0.03, 0.16) * minf(tall, 1.4))
+			var out := (way_out / size).normalized()
+			var shake := Vector3(rng.randfn(), rng.randfn(), rng.randfn()) * 0.33
+			var way := Vector3.ZERO
+			var face := Vector3.ZERO
+			if rng.randf() < float(r.get("spiky", 0.4)):
+				way = (out * 0.9 + Vector3.UP * r.get("up", 0.4) + shake).normalized()
+				face = (out.cross(Vector3.UP) + Vector3(rng.randfn(), rng.randfn(), rng.randfn())).normalized()
+			else:
+				way = (Vector3.UP - out * out.y + out * 0.45 + shake).normalized()
+				face = (out + shake.cross(Vector3.ONE) * 0.8).normalized()
+			var big: float = r.card * rng.randf_range(0.75, 1.2)
+			if at.y < big * 0.6:
+				# At the foot the sprigs lie along the ground: their bare stems would leave a gap.
+				way = (out.cross(Vector3.UP) * (1.0 if rng.randf() < 0.5 else -1.0) + out * 0.5 + shake * 0.6).normalized()
+				face = (out + Vector3.UP * 0.4).normalized()
+			var base := at - way * big * 0.55
+			base.y = maxf(base.y, 0.0)
+			_card(p, base, way, face, big, r, crown, girth, false)
+	# Any even share of the list covers the whole ball: rank 1 takes one sprig out of a few.
+	for i in range(p.cards.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var held: Array = p.cards[i]
+		p.cards[i] = p.cards[j]
+		p.cards[j] = held
+	p.cards = p.cards.slice(0, total)
 
 
 static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int) -> ArrayMesh:

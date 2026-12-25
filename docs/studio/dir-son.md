@@ -12,7 +12,8 @@ Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages d
 
 Ordre du producteur : maquis, lointains, arbres sur le ruban ([spec 022](../specs/022-arbres-sur-le-ruban.md), décision 121), puis `juge` sur trois biomes. Aucune mesure de coût (décision 119). La section suivante est l'état du 23/12.
 
-- **En cours** : lot 1 « maquis » (`out/essaim/dir-son/maquis/`) et lot 2 « lointains » (`out/essaim/dir-son/lointains/`), un agent `render-dev` chacun, correctifs à fusionner ici.
+- **Lot 1, maquis : fait sur le banc, pas branché** ([semis](../monde/arbres/semis.md)). 47 arbres et 1 806 arbustes à l'hectare, sol visible 19 % à 500 m, `FOREST: PASS` en « élevé » sur trois biomes ; image `out/essaim/dir-son/maquis/avant-apres.jpg`. **Échec connu** : `--walk` rend -12,9 % sur le maquis (5 permis), son masque prend le sol clair ; +1,3 % sur les seuls pixels verts : masque à refaire. Faibles : voile gris-bleu sur les feuilles à l'ombre, rameaux d'arbousier trop découpés, pin d'Alep trop jaune, lavande trop verte, pas de paille en relief.
+- **En cours** : lot 2 « lointains » (`out/essaim/dir-son/lointains/`), un agent `render-dev`, correctif à fusionner ici.
 - **Ensuite, lot 3** : semis en Rust `crates/core_sim/src/woods.rs` (`sim-dev`), puis affichage `godot/landscape/trees/open_woods.gd`.
 - **Accord avec `dir-technique`** : mon agent écrit aussi le pont (`WorldGround.plants`, tenu et pris comme `heights` par `part`, vidé par `release`, rien de recalculé sur le fil principal) et le branchement dans `godot/world` (pose dans le budget par image de `open_ground.gd`, `drop` avant que la couche du morceau resserve). Correctif dans `out/essaim/dir-son/`, avec une image du ruban et le verdict ; **c'est elle qui relit et commite**. Partir d'un arbre à jour ; ne pas toucher à `home_mm`, `slope_places` ni au départ du pilote.
 

@@ -9,7 +9,7 @@ Une forêt dense et vraie, dont on connaît le prix, prête à être branchée d
 ## Règles
 
 1. **Trois biomes, sept essences** : taïga (épicéa, pin sylvestre, bouleau), forêt tempérée (hêtre, chêne), maquis (chêne vert, pin d'Alep). Plus un ou deux arbustes par biome.
-2. **Densité** : le plancher de la spec 017, jamais moins. Taïga et forêt tempérée : 200 arbres et 150 arbustes à l'hectare. Maquis : 8 arbres et 60 arbustes à l'hectare.
+2. **Densité** : le plancher de la spec 017, jamais moins. Taïga et forêt tempérée : 200 arbres et 150 arbustes à l'hectare. Maquis : 40 arbres et 1 200 arbustes à l'hectare, en fourrés troués de couloirs (décision 121 ; 8 et 60 avant).
 3. **Port de forêt et port isolé** : au cœur du bois, tronc nu et couronne haute ; en lisière et seul, branches basses. Trois âges, un arbre sur quinze mort debout.
 4. Trois variantes au moins par essence ; hauteur, inclinaison et teinte changent d'un arbre à l'autre.
 5. Une écorce par essence, reconnaissable à 5 m : orange du pin, blanc du bouleau, gris lisse du hêtre, crevasses du chêne.

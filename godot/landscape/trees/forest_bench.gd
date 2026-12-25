@@ -4,6 +4,7 @@ extends Node3D
 ##   godot --path godot --resolution 1920x1080 res://landscape/trees/forest_bench.tscn -- <args>
 ##   --biome=taiga|temperate|maquis --quality=2|3 --seed=6200 --near=nodes|multi
 ##   --shots=<dir>   5 m from a trunk, the edge from 50 m, the slope from 500 m (--views=none skips)
+##   --clumps --shots=<dir>   maquis: the same slope with single shrubs, then with clumps
 ##   --seeds=a,b --shots=<dir>   the same view with two seeds, side by side
 ##   --walk --shots=<dir>   20 m walk at 6.6 m/s towards the edge, then the relay luminance check
 ##   --cost [--case=all|forest|parts|km2]   GPU time with and without, alternated in one process
@@ -76,6 +77,8 @@ func _ready() -> void:
 		else:
 			if _args.has("shots") and _args.get("views", "") != "none":
 				await _shots()
+			if _args.has("clumps"):
+				await _clump_check()
 			if _args.has("walk"):
 				await _walk()
 	print("FOREST: %s" % ("PASS" if _verdict.is_empty() else "FAIL " + "; ".join(_verdict)))
@@ -108,6 +111,12 @@ func _plant(seed_value: int) -> void:
 	print("FOREST: biome %s seed %d: %d trees, %d shrubs sown; in the closed wood %.0f trees/ha, %.0f shrubs/ha" % [_biome, seed_value, s.trees, s.shrubs, s.trees_per_ha, s.shrubs_per_ha])
 	print("FOREST: build ms meshes %d, sow %d, photographs %d, silhouettes %d (%d nodes)" % [s.meshes_ms, s.sow_ms, s.shots_ms, s.far_ms, s.far_nodes])
 	print("FOREST: triangles rank0|rank1 %s" % ", ".join(_forest.rows_table()))
+	print("FOREST: sowing print %x" % s.print)
+	if _biome == "maquis":
+		var cover := _forest.coverage()
+		print("FOREST: ground under leaves %.0f %% in the thickets, %.0f %% over the whole wood; paths and glades %.0f %%" % [cover.x * 100.0, cover.y * 100.0, cover.z * 100.0])
+		if cover.x < 0.70:
+			_verdict.append("thickets too open")
 	var floor_: Vector2 = Forest.DENSITY[_biome]
 	# Few stems in an open biome make the sample noisy: 4 % of slack on the measure.
 	if s.trees_per_ha < floor_.x * 0.96 or s.shrubs_per_ha < floor_.y * 0.96:
@@ -267,6 +276,8 @@ func _scene() -> void:
 	_ground_skin = ShaderMaterial.new()
 	_ground_skin.shader = GroundShader
 	_ground_skin.set_shader_parameter("layers", matters[0])
+	_ground_skin.set_shader_parameter("details", matters[1])
+	_ground_skin.set_shader_parameter("dry", 1.0 if _biome == "maquis" else 0.0)
 	_terrain()
 
 
@@ -335,12 +346,41 @@ func _save(image: Image, title: String) -> void:
 	print("FOREST: image %s" % path)
 
 
+## Maquis at 5 m: standing on a path, a grown tree over the thicket 6 to 9 m away.
+func _path_view() -> Array:
+	var best := -1e9
+	var out: Array = []
+	for z in range(-10, 90, 2):
+		for x in range(-50, 50, 2):
+			var inside := _forest.room(x, z)
+			if inside > -0.9:
+				continue
+			var tree := _forest.tree_near(Vector2(x, z), "holm_oak")
+			if tree.is_empty():
+				continue
+			var away := Vector2(tree.at.x - x, tree.at.z - z)
+			# The path must run on in front of the eye, a little to the side of the tree.
+			var clear := 0.0
+			for turn: float in [-0.45, 0.45]:
+				var way := away.normalized().rotated(turn)
+				var run := 0.0
+				for step in range(1, 13):
+					run += 1.0 if _forest.room(x + way.x * step, z + way.y * step) < -0.3 else 0.0
+				if run > clear:
+					clear = run
+			var mark := clear - absf(away.length() - 7.5) * 1.5
+			if mark > best:
+				best = mark
+				out = [_spot(x, z, 1.7), tree.at + Vector3.UP * 1.9]
+	return out
+
+
 func _views() -> Dictionary:
 	var tree := _forest.tree_near(Vector2(5.0, 40.0), {"taiga": "scots", "temperate": "oak", "maquis": "aleppo"}[_biome])
 	var trunk: Vector3 = tree.at
 	var foot := trunk + Vector3(0.45, 0.0, 1.0).normalized() * 5.0
 	return {
-		"5m": [_spot(foot.x, foot.z, 1.7), trunk + Vector3.UP * 2.3],
+		"5m": _path_view() if _biome == "maquis" else [_spot(foot.x, foot.z, 1.7), trunk + Vector3.UP * 2.3],
 		"50m": [_spot(0.0, -122.0, 2.2), _spot(0.0, -70.0, 9.0)],
 		"500m": [_spot(0.0, -100.0, 3.0), _spot(0.0, -600.0, -15.0)],
 	}
@@ -352,6 +392,58 @@ func _shots() -> void:
 		_look(views[title][0], views[title][1])
 		await _wait(90)
 		_save(await _grab(), title)
+		if _biome == "maquis" and title == "500m":
+			await _soil_in_sight()
+
+
+## Share of the far slope where the ground itself is seen between the plants.
+func _soil_in_sight() -> void:
+	_ground_skin.set_shader_parameter("mark", true)
+	var seen: Array[int] = []
+	for bare: bool in [true, false]:
+		_forest.show_parts(not bare, not bare, not bare)
+		await _wait(60)
+		var image := await _grab()
+		# Rows of the slope only: from its foot to its ridge, seen from the eye.
+		var top := int(_camera.unproject_position(_spot(0.0, -880.0, 0.0)).y)
+		var bottom := int(_camera.unproject_position(_spot(0.0, -375.0, 0.0)).y)
+		var count := 0
+		for y in range(top, bottom):
+			for x in range(0, image.get_width(), 2):
+				var c := image.get_pixel(x, y)
+				count += 1 if minf(c.r, c.b) - c.g > 0.12 else 0
+		seen.append(count)
+		_save(image, "soil-bare" if bare else "soil")
+	_ground_skin.set_shader_parameter("mark", false)
+	_forest.show_parts(true, true, true)
+	var share := float(seen[1]) / maxi(seen[0], 1)
+	print("FOREST: soil in sight on the far slope %.0f %%" % (share * 100.0))
+	if share > 0.25:
+		_verdict.append("bare far slope")
+
+
+## The foot of the slope, 275 to 320 m away, shown with single shrubs then with clumps.
+func _clump_check() -> void:
+	var was := _forest.clump_band
+	_look(_spot(0.0, -100.0, 3.0), _spot(0.0, -430.0, 0.0))
+	var top := int(_camera.unproject_position(_spot(0.0, -420.0, 0.0)).y)
+	var bottom := int(_camera.unproject_position(_spot(0.0, -375.0, 0.0)).y)
+	var luma: Array[float] = []
+	for band: Vector2 in [Vector2(90000.0, 90001.0), Vector2(200.0, 201.0)]:
+		_forest.clump_band = band
+		_forest.rebuild()
+		_look(_eye, _spot(0.0, -430.0, 0.0))
+		await _wait(60)
+		var image := await _grab()
+		_save(image, "slope-singles" if luma.is_empty() else "slope-clumps")
+		var sum := 0.0
+		for y in range(top, bottom):
+			for x in range(560, 1360, 2):
+				sum += image.get_pixel(x, y).get_luminance()
+		luma.append(sum / maxf((bottom - top) * 400.0, 1.0))
+	_forest.clump_band = was
+	_forest.rebuild()
+	print("FOREST: slope at 275-320 m, mean luminance singles %.4f, clumps %.4f, gap %+.1f %%" % [luma[0], luma[1], (luma[1] / luma[0] - 1.0) * 100.0])
 
 
 func _two_seeds(seeds: PackedStringArray) -> void:

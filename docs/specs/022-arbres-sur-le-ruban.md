@@ -50,7 +50,7 @@ impl Woods {
 }
 ```
 
-Essences, ordre figé : 0 épicéa, 1 pin sylvestre, 2 bouleau, 3 hêtre, 4 chêne, 5 chêne vert, 6 pin d'Alep, 7 genévrier, 8 myrtille, 9 noisetier, 10 houx, 11 lentisque, 12 ciste, puis les arbustes neufs du maquis à la suite. Ports : 0 forest, 1 edge, 2 young, 3 dead. Une plante appartient au morceau qui contient son pied ; une grille mondiale tirée au sort évite les doublons au bord.
+Essences, ordre figé : 0 épicéa, 1 pin sylvestre, 2 bouleau, 3 hêtre, 4 chêne, 5 chêne vert, 6 pin d'Alep, 7 genévrier, 8 myrtille, 9 noisetier, 10 houx, 11 lentisque, 12 ciste, 13 arbousier, 14 bruyère arborescente, 15 lavande. Ports : 0 forest, 1 edge, 2 young, 3 dead. Une plante appartient au morceau qui contient son pied ; une grille mondiale tirée au sort évite les doublons au bord.
 
 **Pont** (`WorldGround`, chez `dir-technique`) : `plants(cx, cy) -> PackedFloat32Array`, six nombres par plante dans l'ordre ci-dessus (`kind` en flottant exact), calculé sur le fil du morceau moyen, tenu jusqu'à ce qu'on le prenne ou jusqu'à `release`.
 
