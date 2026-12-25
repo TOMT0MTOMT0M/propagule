@@ -65,6 +65,8 @@ const FIGURES := {"Bouchées": "bouchées", "Gorgées": "gorgées", "Chemin": "p
 const TEMPERS: Array[String] = ["", "craintive", "opportuniste", "embusquée", "grégaire"]
 
 var _options := {}
+## Graine de la partie neuve, tirée avant le globe. Vide si on ne passe pas par lui.
+var _seed := ""
 var _site: StringName = &""
 var _stage: Node
 var _world: World
@@ -362,6 +364,8 @@ func _on_lineage(id: String, resume: bool) -> void:
 ## Forme de départ de la lignée choisie, au palier de naissance des règles.
 func _birth() -> Dictionary:
 	var found := {"site": _site_number()}
+	if not _seed.is_empty():
+		found["seed"] = int(_seed)
 	if not Lineages.find(_lineage).is_empty():
 		found["recipe"] = Lineages.recipe(_lineage)
 		found["born"] = found["recipe"]
@@ -445,15 +449,22 @@ func _make_guide() -> void:
 
 
 func _choose_site() -> void:
+	_seed = _options.get("seed", str(randi() % 1_000_000))
 	var veil := await _loading.behind(
 		[GLOBE] + GLOBE_DATA,
 		&"globe",
 		"La planète tourne jusqu’à toi…",
 		func() -> void:
 			_stage = load(GLOBE).instantiate()
+			# La planète que l'on fait tourner est celle de la partie : même graine jusqu'au bout.
+			if "world_seed" in _stage:
+				_stage.world_seed = int(_seed)
 			_stage.site_chosen.connect(_on_site_chosen)
 			add_child(_stage)
 	)
+	# La planète se calcule en une dizaine de secondes : le voile attend qu'elle soit là.
+	if _stage.has_method("is_planet_ready") and not _stage.is_planet_ready():
+		await _stage.planet_ready
 	veil.lift()
 	# Pendant qu'on choisit, on lit déjà la suite.
 	_loading.prefetch(OPENING)

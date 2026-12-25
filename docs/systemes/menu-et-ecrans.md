@@ -36,3 +36,10 @@
 - Jugement du 22/12 (second passage) : **non satisfait** ; ses deux points graves (Strate en double, petit texte) sont corrigés, sans nouveau passage du juge.
 - Restent : la phrase des lignées à aligner à l'œil après tout changement de texte ; rappel LB et RB absent près des onglets d'Image, Commandes et Touches ; « Symétrie » et « Rétablir » sans touche dans l'aide du Kyste ; interrupteurs sans « Oui / Non » ; « Reposer » désactivé très pâle ; le Kyste n'a été capturé qu'à +0 % ; « 100 % = la meilleure des trois » n'est pas dit sur les lignées ; fiche du globe en verre presque nu (`globe/`).
 - Le texte agrandi n'a pas été revu hors de ces écrans (HUD, rive, Trame).
+
+## Où naître : la graine et le globe
+
+- La graine d'une partie neuve est tirée **avant** le globe (`_choose_site`, `game/game.gd`), puis sert à la planète que l'on fait tourner, à la mare et à toute la suite. `--seed=` l'impose.
+- Le jeu pose `world_seed` sur la scène du globe et garde le voile jusqu'à `planet_ready`. Sans ces noms, l'ancien globe s'ouvre comme avant.
+- **En attente (25/12)** : le globe montre encore la vraie Terre ; `dir-technique` y met la planète générée, avec les nouveaux textes des lieux.
+- Preuve : la graine jouée est celle tirée avant le globe, avec et sans `--seed=` ; l'attente de la planète, elle, n'est pas encore essayée.
