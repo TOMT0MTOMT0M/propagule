@@ -63,6 +63,8 @@ Depuis le 22/12/2026 au soir, `verify-commit.sh` ajoute après `verify.sh` un **
 
 `bash scripts/figer-jouable.sh [révision, HEAD par défaut]` pose **le commit demandé** dans `out/jouable` avec la DLL de `out/verif/tree`. Il refuse les plages de `scripts/plages-interdites.txt`. Il refuse aussi (`JOUABLE: FAIL`) si ce commit n'est couvert par aucun `pass-*.txt`, ou si la DLL de `out/verif/tree` vient d'un commit dont le Rust diffère. Il ne fige jamais un autre commit que celui demandé (défaut corrigé le 22/12 : il prenait celui de `out/verif/tree`). `out/jouable/JOUABLE.txt` donne le commit, l'heure et le commit de la DLL.
 
+**Gel léger** (25/12/2026) : `FIGER_LIGHT="<raison>" FIGER_DLL=<dll de ce commit> FIGER_IMPORTED=<dossier .godot>` fige un petit lot sans la vérification de 13 minutes, quand le producteur le demande. Un ancêtre vérifié reste exigé, et `JOUABLE.txt` dit « non vérifié en entier ». Essayer les lanceurs à la main juste après.
+
 | Code | Sens |
 |---|---|
 | 0 | `VERIFY: PASS` |

@@ -8,6 +8,8 @@
 # Usage : bash scripts/verify-commit.sh [rév] && bash scripts/figer-jouable.sh [rév]
 # Puis, pour la preuve : (cd out/jouable && bash scripts/tour.sh)
 # La sauvegarde du joueur (user://) est commune aux deux arbres : ce script n'y touche pas.
+# FIGER_LIGHT="<raison>", avec FIGER_DLL : gel d'un petit lot sans la vérification de 13 min, quand le
+# producteur le demande (25/12/2026). Le jeu figé est essayé à la main tout de suite après.
 set -u
 root="$(cd "$(dirname "$0")/.." && pwd)"
 tree="$root/out/verif/tree"
@@ -24,6 +26,14 @@ if [ -n "${FIGER_DLL:-}" ]; then
     p="$(basename "$f" .txt)"; p="${p#pass-}"
     git -C "$root" merge-base --is-ancestor "$sha" "$p" 2>/dev/null && { ok=1; break; }
   done
+  # Gel léger : la vérification est remplacée par sa raison, écrite dans JOUABLE.txt. Un ancêtre
+  # vérifié reste exigé.
+  if [ -n "$sha" ] && [ -z "$ok" ] && [ -n "${FIGER_LIGHT:-}" ]; then
+    for f in $(ls -t "$root"/out/verif/pass-*.txt); do
+      p="$(basename "$f" .txt)"; p="${p#pass-}"
+      git -C "$root" merge-base --is-ancestor "$p" "$sha" 2>/dev/null && { ok=1; light="$p"; break; }
+    done
+  fi
   if [ -z "$sha" ] || [ -z "$ok" ] || [ ! -f "$FIGER_DLL" ]; then
     echo "JOUABLE: FAIL ($sha is not verified, or FIGER_DLL is missing)"; exit 1
   fi
@@ -86,5 +96,6 @@ if [ "$built" != "$sha" ]; then
     --headless --path "$play/godot" --import >/dev/null 2>&1
 fi
 printf '%s\n%s\nDLL: build of %s\n' "$sha" "$(date '+%d/%m/%Y %H:%M')" "$built" > "$play/JOUABLE.txt"
+[ -n "${light:-}" ] && printf 'GEL LÉGER, non vérifié en entier (dernier ancêtre vérifié : %s) : %s\n' "$light" "$FIGER_LIGHT" >> "$play/JOUABLE.txt"
 echo "JOUABLE: FROZEN at $sha ($(git -C "$play" log -1 --format=%s | cut -c1-70))"
 echo "JOUABLE: play with  T:\\tools\\godot\\4.8\\Godot_v4.8-stable_win64.exe --path T:\\propagule\\out\\jouable\\godot"
