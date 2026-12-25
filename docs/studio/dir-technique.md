@@ -1,8 +1,15 @@
 # Tableau de `dir-technique`
 
-## Reprise à neuf (23/12/2026)
+## Reprise à neuf (25/12/2026)
 
-**Arrêt du 23/12, 15 h environ : quota de la semaine épuisé, retour le 24/12 à 18 h.** Version jouable : dernière ligne « FROZEN » de `out/studio/rondes.log`. Au retour, relancer `bash scripts/ronde.sh --suite`.
+Version jouable : dernière ligne « FROZEN » de `out/studio/rondes.log`. À la reprise, relancer `bash scripts/ronde.sh --suite` en tâche de fond, puis après chaque verdict.
+
+**Lot en cours : le satellite, puis les lieux posés par règle, puis le globe d'ouverture**
+1. **Satellite : fait** (`893dfa3` pont `PlanetMap`, `8df0e06`, `ce649f0`), barreau 5 PASS, `juge` 7/10. `SATELLITE.cmd` et `scripts/satellite.sh`, page [satellite.md](../technique/satellite.md). Reste, sur la planète générée : pôle, petites rivières de forêt, embouchures. Pas essayé : la main en 1080p.
+2. **Lieux posés par règle : pas commencé**, attend le commit de la carte v5 de `dir-monde` (`WorldMap::birthplaces()` remplace la fonction libre ; il change lui-même l'appel dans le pont). À faire ensuite : `slope_places.rs` cherche autour des dix lieux et non des deux de la région pilote ; `START` et `HEADING` de `ribbon_pilot.gd` tirés de la carte ; `HOME` de `open_world.gd`. Puis vues du sol à la demande de `dir-monde`, dont l'escarpement 150 m en retrait, et le ressaut à 43,7° demandé par `dir-jeu` (sa règle passe les quatre épreuves de `--ribbon=walk`, mais pas rejouée sur ce ressaut).
+3. **Globe d'ouverture : pas commencé**, avec `dir-jeu`. `PlanetMap.overview(0 à 4)` donne la carte ; `godot/globe` est à `dir-monde`.
+4. **Arbres sur le ruban** (spec 022) : `dir-son` m'écrit en correctif `WorldGround.plants` et les appels dans `godot/world` ; à relire et à commiter.
+5. `dir-jeu` commite lui-même `solo.rs`, `start_game` et `pond()` dans le pont. Nageur arrêté par un quai : fait (`02b0b5d`), pas essayé en jeu.
 
 **1. Le ruban** ([spec 020](../specs/020-ruban.md), feu vert donné)
 - Fait : Rust et pont, dans l'arbre principal (`654402a`), 8 tests `planet` verts. Page : [sol-du-monde.md](../systemes/sol-du-monde.md).
@@ -24,10 +31,7 @@
 - **Pour la fin (décision 119, aucune optimisation avant)** : image longue du recentrage (recentrer moins souvent, à un moment calme), pose sous 2 ms, shader du sol.
 - Ensuite : satellite ; `BodyRig.shift`. Lanceur à la racine : retiré par Tom, il ne joue pas le ruban pour l'instant.
 
-**2. Le satellite** ([page](../technique/satellite.md))
-- Fait : conception. `dir-monde` a répondu aux trois questions (spec 017, `8e8a93e` : `world_from_globe`, `globe_from_world`, tableaux 1 344 × 672).
-- Carte du monde commitée par `dir-monde` (`71aaa5a`) : `WorldMap::generate(seed)`, 1,6 s, à lancer sur un fil. Pièges : la banquise est `Water::Sea` avec une altitude positive ; altitude jusqu'à 785 m.
-- Prochaine étape : le pont `PlanetMap` ([pont.md](pont.md)), puis la vue lointaine. La vue proche vient avec le ruban.
+**2. Le satellite** : voir en tête.
 
 **3. ADR 0006, grottes locales** : rien de commencé. Premier pas : l'essai de la boîte fermée, avant tout code de grotte. ADR 0005 et 0006 attendent l'accord de Tom.
 
@@ -48,7 +52,6 @@
 - Béton et rouille des ruines : page [matieres-des-ruines-et-gites.md](../systemes/matieres-des-ruines-et-gites.md). `juge` 6,5, à garder. Rive 20 s : PASS. Reste : épaisseur des cassures (forme, `remains.gd`).
 - Gîtes : terre (`juge` 6) et tôle rouillée posées. **Non fini : glace (4,5) et sel (4)**, détail dans la même page.
 - ADR 0005 (monde continu) et 0006 (grottes locales) : proposés (`78656c7`, `0efb5cb`).
-- « Le satellite » (demande de Tom, 23/12) : conçu, page [satellite.md](../technique/satellite.md). Vue lointaine au commit de la carte par `dir-monde`, vue proche avec le ruban.
 
 Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](session.md). Historique et leçons de la nuit : [archives/dir-technique-2212.md](archives/dir-technique-2212.md) (rien n'y fait foi).
 
