@@ -42,7 +42,7 @@ Sur 200 graines, l'essaim de deux mares a un plan ou un groupement différent da
 - Équilibre, une minute : `cargo test --release -p godot_bridge -- --ignored --nocapture balance`
 - Mare fixe, pour les preuves seulement : argument `--pond=fixed`, ou `start_game({"pond": "fixed"})`. Le banc `start_solo` reste sur elle.
 - Planches des graines 1 et 27, notées par le `juge` puis retouchées (lieu 1, palier 4, 1080p, « élevé » ; l’image « rivale » de la graine 27 est prise en menant le joueur vers elle) : `out/essaim/dir-jeu/mare-image/planche-deux-graines.png`, `planche-graine-1.png`, `planche-graine-27.png`.
-- Petites espèces, version 3, graines 1, 27, 5 et 6, fond du jeu et fond uni : `out/essaim/dir-jeu/petites/planche-petites.png`.
+- Petites espèces, graines 1, 27, 5 et 6, fond du jeu et fond uni : `out/essaim/dir-jeu/petites/planche-petites.png` (version 3, vue par le `juge`), `planche-petites-v4.png` (version 4, regardée par `dir-jeu` seulement).
 
 ## Équilibre mesuré (25/12, robots à la place du joueur et des rivales)
 
@@ -58,8 +58,18 @@ Vingt graines, quatre lieux, 80 parties par mare.
 
 Version 2, avant les plans et les groupements : 1,8 / 1,88 / 5,5 min, 292 repas, 5 morts, 22 s. Les quinze morts viennent toutes d'une rivale. Cause pas vérifiée ; l'hypothèse est que les groupes la nourrissent mieux. Graines les plus lentes : 11 (2,9 min en moyenne), 2, 1 et 20.
 
+## Retouches après le `juge` (version 4, 25/12)
+
+- Le nom d'une rivale passe sous elle quand une voisine occupe la place du dessus ; les points d'une sœur s'effacent sur une rivale (`marks.gd`).
+- La teinte d'une rivale s'écarte de celle des espèces bleu-vert et rose-violet de la mare : 18° au moins sur 200 graines, 25° ou plus dans 96 % des cas (`HUE_GAP`).
+- L'essaim n'est plus jamais brun, le ton des miettes.
+- Les organites ne sortent plus des corps étroits : l'affichage les tourne d'autant moins que le corps est étroit (`recipe_atlas.gd`, `cell.gdshader`).
+
 ## Limites
 
+- Équilibre mesuré sur la version 3 ; la version 4 ne change que des couleurs, pas les corps ni les effectifs.
+- L'essaim n'a plus que trois matières : deux graines peuvent avoir le même essaim pâle (5 et 6), les autres espèces les séparent.
+- Dans l'ombre, une rivale peut paraître plus sombre que sa sœur ; l'anneau reste le repère.
 - Vus d'en haut au zoom de jeu, une file ou un paquet entiers tiennent rarement dans l'image : on en voit un bout.
 - Les groupes meurent plus de faim que les dispersées, surtout dans un lieu pauvre ; l'effectif reste atteint, les remplaçantes suivent.
 - Ne pas faire naître une remplaçante près d'un chasseur : la place reprise sans fin le nourrirait (vu en réglant, `NEWBORN_GAP`).

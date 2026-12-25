@@ -18,6 +18,8 @@ var _shown := {}
 var _um_per_px := 1.0
 var _clock := 0.0
 var _shield := 0.0
+## Rivales dont le nom est écrit dessous, par numéro de cellule.
+var _below := {}
 var _font := Fonts.face(&"Value")
 
 
@@ -92,7 +94,7 @@ func _draw_rival(state: Dictionary) -> void:
 		)
 	var words := Lineages.title(state["owner"])
 	var wide := _font.get_string_size(words, HORIZONTAL_ALIGNMENT_LEFT, -1, TAG_PX).x
-	var at: Vector2 = state["pos"] - Vector2(0.0, reach + _px(12.0))
+	var at: Vector2 = state["pos"] + Vector2(0.0, _tag_height(state, reach, wide))
 	draw_set_transform(at, 0.0, Vector2.ONE * _um_per_px)
 	var corner := Vector2(-wide * 0.5, 0.0)
 	draw_string_outline(
@@ -103,13 +105,52 @@ func _draw_rival(state: Dictionary) -> void:
 	draw_set_transform(Vector2.ZERO)
 
 
-## Sœur d'une rivale : le même anneau, réduit à des points, dans sa couleur et sans nom.
+## Hauteur du nom par rapport à la cellule : au-dessus, ou dessous si une voisine occupe la place.
+## Il ne change de côté que si le sien est pris et l'autre libre.
+func _tag_height(state: Dictionary, reach: float, wide: float) -> float:
+	var above := -reach - _px(12.0)
+	var under := reach + _px(12.0 + TAG_PX * 0.8)
+	var below: bool = _below.get(state["id"], false)
+	if (
+		_covers(state, under if below else above, wide)
+		and not _covers(state, above if below else under, wide)
+	):
+		below = not below
+		_below[state["id"]] = below
+	return under if below else above
+
+
+## Une autre cellule est-elle sous le nom, s'il est écrit à cette hauteur ?
+func _covers(state: Dictionary, height: float, wide: float) -> bool:
+	var size := Vector2(wide, TAG_PX) * _um_per_px
+	var middle: Vector2 = state["pos"] + Vector2(0.0, height - size.y * 0.35)
+	for other: Dictionary in _shown.values():
+		if other["id"] == state["id"]:
+			continue
+		var gap: Vector2 = (other["pos"] - middle).abs() - size * 0.5
+		if gap.max(Vector2.ZERO).length() < other["radius"]:
+			return true
+	return false
+
+
+## Sœur d'une rivale : le même anneau, réduit à des points, dans sa couleur et sans nom. Les points
+## s'arrêtent au bord des lignées voisines : sur elles, ils nommeraient la mauvaise cellule.
 func _draw_kin(state: Dictionary) -> void:
 	var ink := Lineages.ink(state["kin"])
 	var reach: float = state["radius"] * 1.22 + _px(6.0)
 	for i in 12:
 		var way := Vector2.from_angle(TAU * i / 12.0 + _clock * 0.08)
-		draw_circle(state["pos"] + way * reach, _px(4.0), Color(ink.lightened(GLOW), 0.9))
+		var at: Vector2 = state["pos"] + way * reach
+		if not _on_rival(at):
+			draw_circle(at, _px(4.0), Color(ink.lightened(GLOW), 0.9))
+
+
+func _on_rival(at: Vector2) -> bool:
+	for other: Dictionary in _shown.values():
+		var rival: bool = other.get("owner", 0) != 0
+		if rival and at.distance_to(other["pos"]) < other["radius"]:
+			return true
+	return false
 
 
 func _px(count: float) -> float:

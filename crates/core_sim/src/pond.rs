@@ -21,11 +21,15 @@ use crate::world::{SpeciesConfig, WorldConfig};
 use crate::{Grouping, Manner, Rng, SiteModifiers, Temperament};
 
 /// À incrémenter dès qu'un tirage ou une borne change : une partie en cours garde sa version.
-pub const POND_VERSION: u32 = 3;
+pub const POND_VERSION: u32 = 4;
 
 /// Matières de cellule, numérotées à partir de 1 ; la première est en billes vertes.
 pub const MATTERS: u8 = 5;
 pub const GREEN_BEADS: u8 = 1;
+/// Matière brun olive, du ton des miettes et des débris.
+pub const BROWN: u8 = 4;
+const BLUE_GREEN: u8 = 2;
+const PINK_VIOLET: u8 = 3;
 /// Matières de la mare fixe (`WorldConfig::default`), dans l'ordre de ses espèces.
 pub const FIXED_MATTERS: [u8; 4] = [3, 1, 2, 4];
 /// Écart entre deux contours d'une même mare, au moins ([`rim_distance`]).
@@ -35,6 +39,9 @@ pub const RIVAL_GAP_PC: i32 = 15;
 /// Teintes permises, en degrés : du bleu-vert au magenta. Hors de là, l'ambre, le jaune, le
 /// rouge, l'orangé et le vert de la nourriture ont déjà un sens.
 pub const HUES: (i32, i32) = (165, 325);
+/// Écart voulu entre la teinte d'une rivale et celle d'une espèce de la mare, en degrés.
+const HUE_GAP: i32 = 25;
+const HUE_TRIES: u32 = 200;
 
 const SWARM_TIER: u8 = 1;
 const GIANT_TIER: u8 = MAX_TIER;
@@ -83,6 +90,24 @@ pub struct WildSpecies {
     /// Place dans les bornes de la matière, de 0 à 1000.
     pub shade: u16,
     pub manner: Manner,
+}
+
+impl WildSpecies {
+    /// Teinte vue, en degrés, des matières qui tombent dans celles des rivales. Suit `HUES` de
+    /// `cell_proof.gd`, d'un bout à l'autre de la nuance.
+    pub fn hue(&self) -> Option<i32> {
+        let [from, middle, to] = match self.matter {
+            BLUE_GREEN => [146, 171, 210],
+            PINK_VIOLET => [320, 295, 256],
+            _ => return None,
+        };
+        let shade = i32::from(self.shade);
+        Some(if shade < 500 {
+            from + (middle - from) * shade / 500
+        } else {
+            middle + (to - middle) * (shade - 500) / 500
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -169,7 +194,8 @@ impl Pond {
 
         let count = usize::from(rivals);
         let mut rng = dice(seed, Topic::Hues, 0);
-        let hues = hues(&mut rng, count);
+        let taken: Vec<i32> = species.iter().filter_map(WildSpecies::hue).collect();
+        let hues = hues(&mut rng, count, &taken);
         let names = names::draw(&mut dice(seed, Topic::Names, 0), count);
         let rivals = hues.into_iter().zip(names).enumerate();
         let rivals = rivals.map(|(number, (hue, name))| Rival {
@@ -309,13 +335,14 @@ fn herds(rng: &mut Rng) -> Vec<Herd> {
     }
 }
 
-/// Une matière par espèce, sans répétition ; l'essaim, en tête, n'est jamais en billes vertes.
+/// Une matière par espèce, sans répétition ; l'essaim, en tête, n'est jamais de la couleur de ce qui
+/// flotte autour de lui : billes vertes (nourriture), brun (miettes).
 fn matters(rng: &mut Rng) -> Vec<u8> {
     let mut left: Vec<u8> = (1..=MATTERS).collect();
     let mut drawn = Vec::new();
     while !left.is_empty() {
         let pick = rng.below(left.len() as u32) as usize;
-        if !(drawn.is_empty() && left[pick] == GREEN_BEADS) {
+        if !(drawn.is_empty() && [GREEN_BEADS, BROWN].contains(&left[pick])) {
             drawn.push(left.remove(pick));
         }
     }
@@ -525,8 +552,30 @@ fn fitted(recipe: &CellRecipe, [speed, digestion, reserve]: [i32; 3]) -> Option<
     Some(recipe)
 }
 
+/// Teintes écartées entre elles, et de celles des espèces de la mare (`taken`) : le premier tirage
+/// à [`HUE_GAP`] au moins, ou le mieux écarté.
+fn hues(rng: &mut Rng, count: usize, taken: &[i32]) -> Vec<u16> {
+    let clear = |hues: &[u16]| {
+        let gaps = hues
+            .iter()
+            .flat_map(|h| taken.iter().map(|t| (i32::from(*h) - t).abs()));
+        gaps.min().unwrap_or(i32::MAX)
+    };
+    let mut best = spread_hues(rng, count);
+    for _ in 1..HUE_TRIES {
+        if clear(&best) >= HUE_GAP {
+            break;
+        }
+        let other = spread_hues(rng, count);
+        if clear(&other) > clear(&best) {
+            best = other;
+        }
+    }
+    best
+}
+
 /// Des teintes écartées autant que leur nombre le permet, dans un ordre tiré.
-fn hues(rng: &mut Rng, count: usize) -> Vec<u16> {
+fn spread_hues(rng: &mut Rng, count: usize) -> Vec<u16> {
     let many = count.max(1) as i32;
     let room = HUES.1 - HUES.0;
     let apart = room * 3 / (4 * many);

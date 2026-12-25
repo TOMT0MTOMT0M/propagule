@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::RangeInclusive;
 
 use core_sim::pond::{
-    compared, holds_roles, Pond, HUES, LEAST_APART, MATTERS, RIVAL_GAP_PC, SMALL_TIER,
+    compared, holds_roles, Pond, WildSpecies, HUES, LEAST_APART, MATTERS, RIVAL_GAP_PC, SMALL_TIER,
 };
 use core_sim::rules::{size_refusal, tier_radius, TIER_RADIUS_UM};
 use core_sim::{
@@ -129,7 +129,10 @@ fn species_hold_every_role_in_every_pond() {
             }
             assert!(grouping != Grouping::Packs || site.light > 60 && site.richness > 60);
         }
-        assert_ne!(species[0].matter, 1, "{seed}: green swarm");
+        assert!(
+            ![1, 4].contains(&species[0].matter),
+            "{seed}: swarm like its food"
+        );
         let kinds = species.iter().map(|s| s.manner.temperament);
         assert!(kinds.clone().any(|t| Some(t) != kinds.clone().next()));
     }
@@ -141,8 +144,14 @@ fn species_hold_every_role_in_every_pond() {
 #[test]
 fn rivals_are_fair_and_told_apart() {
     let (mut names, mut least) = (Vec::new(), i32::MAX);
+    let mut like_a_species = Vec::new();
     for seed in 0..SEEDS {
-        let rivals = pond(seed, (seed % 9) as u8 + 1, 3).rivals;
+        let Pond {
+            rivals, species, ..
+        } = pond(seed, (seed % 9) as u8 + 1, 3);
+        for h in species.iter().filter_map(WildSpecies::hue) {
+            like_a_species.extend(rivals.iter().map(|r| (i32::from(r.hue) - h).abs()));
+        }
         assert_eq!(rivals.len(), 3);
         for (i, r) in rivals.iter().enumerate() {
             // Règle 8.
@@ -168,6 +177,13 @@ fn rivals_are_fair_and_told_apart() {
     }
     println!("closest hues: {least}\n{}", names[..120].join(" "));
     assert!(least >= 40, "{least}");
+    let near = like_a_species.iter().filter(|gap| **gap < 25).count();
+    let closest = like_a_species.iter().min();
+    println!(
+        "near a species: {near} of {}, {closest:?}",
+        like_a_species.len()
+    );
+    assert!(near * 100 <= like_a_species.len() * 6 && closest >= Some(&15));
     let all = names.len();
     let unique: BTreeSet<_> = names.into_iter().collect();
     assert!(unique.len() * 100 > all * 85, "{} of {all}", unique.len());
@@ -189,7 +205,7 @@ fn a_seed_and_a_place_give_one_pond_and_no_two_alike() {
     }
     let print = pond(42, 3, 3).fingerprint();
     // Figée : si elle change, `POND_VERSION` doit changer aussi.
-    assert_eq!(print, 0x3224_5525_2D97_0827, "got {print:#018x}");
+    assert_eq!(print, 0x59E2_CBD3_9D59_F279, "got {print:#018x}");
 }
 
 /// Deux mares se distinguent par leur essaim : son plan de corps ou sa façon de se grouper.

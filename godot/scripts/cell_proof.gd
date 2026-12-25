@@ -78,7 +78,7 @@ const PIGMENTS: Array[Color] = [
 const WILD_MATTER: Array[int] = [3, 1, 2, 4, 5]
 ## Bornes de la teinte d'un individu, par matière : d'un bout à l'autre en passant par le milieu.
 ## Rose magenta (jamais cramoisi : le rouge dit une menace), lilas, mauve bleuté ; olive à vert
-## franc ; bleu-vert à bleu canard. Ni rouge ni ambre.
+## franc ; bleu-vert à bleu canard. Ni rouge ni ambre. `WildSpecies::hue` (`pond.rs`) en suit deux.
 const HUES: Array = [
 	[Color(0.80, 0.30, 1.00), Color(0.95, 0.20, 0.92), Color(1.10, 0.10, 0.80)],
 	[Color(1.15, 0.14, 0.48), Color(1.22, 0.25, 0.32), Color(1.30, 0.45, 0.14)],
