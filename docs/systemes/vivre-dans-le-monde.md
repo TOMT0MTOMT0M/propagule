@@ -1,6 +1,6 @@
 # Vivre dans le monde ouvert : besoins, danger, mort, gîte
 
-État au 25/12/2026 : règles écrites et testées en Rust. **Rien n'est encore branché en jeu** : ni pont, ni scène, ni jauge. Règle : [spec 026](../specs/026-vivre-dans-le-monde-ouvert.md), lots V1 à V3 ; décisions 133 et 136. Code : `crates/core_sim/src/vitals.rs` (le corps), `wild.rs` et `wild/save.rs` (la vie dans le monde), `wild/forage.rs` (ce qui pousse), `wild/water.rs` (l'eau de la carte).
+État au 25/12/2026 : règles écrites et testées en Rust. Jouable dans le monde ouvert (« En jeu », plus bas). Règle : [spec 026](../specs/026-vivre-dans-le-monde-ouvert.md), lots V1 et V2 ; décisions 133 et 136. Code : `crates/core_sim/src/vitals.rs` (le corps), `wild.rs` et `wild/save.rs` (la vie dans le monde).
 
 ## Ce que ça fait
 
@@ -14,6 +14,23 @@
 - **Au gîte.** Le jour, manger et boire ce qui est à portée passent d'abord ; dès le crépuscule, dormir. On est à l'abri dans les deux cas.
 - **Mourir.** La cause est toujours dite, avec le numéro de l'espèce si une bête a tué. On se relève au dernier gîte où l'on dormait quand l'aube est venue ; y passer ne suffit pas. Réserves à moitié au moins, l'heure ramenée une minute et demie avant le crépuscule si elle était plus tardive, le jour gardé, 30 s de répit. La première mort est rattrapée sur place, une fois.
 - **Dehors la nuit.** Tapi, au sec et sous un couvert, le froid du lieu est plafonné à 100 % : qui a chaud au crépuscule finit la nuit avec 10 % de chaleur, partout. Debout ou mouillé, on meurt de froid avant l'aube, même au froid ordinaire ; tapi au sec mais à découvert, on ne survit qu'à moins de 110 %.
+
+## En jeu
+
+Lancer : `godot --path godot -- --world=open --seed=1`. Code : `godot/world/open_life.gd` (tout ce qui suit), `open_table.gd` (la bouche), `open_den.gd` (le gîte), `open_light.gd` (le jour qui recommence) ; `open_world.gd` n'a que les appels. Pont : `crates/godot_bridge/src/wild.rs`, classe `WildSim`. Sans `WildSim`, un avertissement, et le monde ouvert reste celui d'avant.
+
+- **Écran** : l'affichage de la rive (`shore_hud.gd`). Souffle toujours ; faim, soif et chaleur sous 40 % ; cadran du jour ; repère « Eau » quand la soif passe sous 45 %, « Gîte » dès la fin de l'après-midi.
+- **Action** (E, ou X à la manette), maintenue : manger, boire, dormir, avec les gestes de la rive.
+- **Plantes** : semées à 90 m autour du joueur, un carré par image ; une plante vidée disparaît, et revient quand la règle la fait repousser.
+- **Eau** : lacs et rivières. Une rivière n'est pas dessinée : seul le mot « Boire » la dit, et le corps boit au sol.
+- **Jour et nuit** : le soleil va d'est en ouest, la nuit est celle de la rive (lune, sans ciel de nuit propre).
+- **Gîte de naissance** : posé sur le sol sec le plus plat, de 7 à 25 m du lieu de naissance (`WildSim.den_site`). Racines, ou glace sur la banquise.
+- **Mort** : voile, cause, puis l'action pour se relever au gîte. Une bête est dite par ses pattes et son poids : les espèces n'ont pas de nom.
+- **Coups** : signal `struck` de `open_herds.gd`, s'il existe.
+- **Sauvegarde** : clé `life` (base64) de `partie-monde.sav`. Une sauvegarde sans elle se lit encore ; une vie illisible est copiée dans `partie-monde.sav.abimee` avant d'en commencer une neuve.
+- **Preuve** : `--life=<dossier>` joue seul manger, boire, la nuit, la sauvegarde, la mort et la reprise, dépose des images et écrit `LIFE: PASS`.
+
+Manque en jeu : les parois du gîte n'arrêtent pas le corps, creuser une racine n'a pas de geste, boiterie sans animation propre, ciel de nuit, météo (toujours clair), menu de pause.
 
 ## Pour le pont
 
@@ -30,8 +47,8 @@ for beast in herds.step(delta, &[wild.prey(&senses, radius_mm)], &mut terrain) {
         wild.strike(Blow { species: beast.species, gap: gap_of(beast.species) });
     }
 }
-// Au chargement (3 ms). `Fresh::Lakes` tant que les rivières ne sont pas dessinées.
-let springs = Springs::read(ground.map(), Fresh::Lakes);
+// Au chargement (3 ms). Avec les lacs seuls, 81 naissances sur 100 seraient à plus de 700 m de l'eau.
+let springs = Springs::read(ground.map(), Fresh::LakesAndRivers);
 // Quand le corps change de carré ; peut se faire sur un autre fil. À garder par carré.
 let plants: Vec<Plant> = forage::squares_around(at, 60_000).into_iter()
     .flat_map(|square| forage::sow(&ground, square)).collect();

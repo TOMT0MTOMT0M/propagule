@@ -13,11 +13,12 @@ extends Node3D
 const Bindings := preload("res://ui/bindings.gd")
 const Controls := preload("res://shore/controls.gd")
 const Creature := preload("res://locomotion/creature.gd")
-const DayLight := preload("res://shore/day_light.gd")
+const DayLight := preload("res://world/open_light.gd")
 const Den := preload("res://shore/den.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const OpenHerds := preload("res://world/open_herds.gd")
 const OpenLand := preload("res://world/open_land.gd")
+const OpenLife := preload("res://world/open_life.gd")
 const Rebase := preload("res://world/rebase.gd")
 const RibbonPilot := preload("res://world/ribbon_pilot.gd")
 const RibbonWalk := preload("res://world/ribbon_walk.gd")
@@ -67,6 +68,8 @@ var _lakes: OpenLakes
 var _trunks: OpenTrunks
 var _den := Den.new()
 var _light: DayLight
+## Survivre ici : la faim, la nuit, le gîte (`docs/systemes/vivre-dans-le-monde.md`).
+var _life := OpenLife.new()
 ## Ce qu'on entend (`docs/son/monde-ouvert.md`), et l'attente avant de redemander où l'on est (s).
 var _sound: OpenSound
 var _hear_left := 0.0
@@ -180,6 +183,10 @@ func _wake(saved: Dictionary) -> void:
 	player.rig.footfall.connect(_on_step)
 	add_child(_herds)
 	_herds.open(land, player, _seed, _site, CreatureBody.sample(3 + FAMILY))
+	add_child(_life)
+	if _pilot == null:
+		var same := int(saved.get("seed", _seed)) == _seed
+		await _life.open(self, home, str(saved.get("life", "")) if same else "")
 	is_open = true
 	print("OPEN WORLD: open, top speed %.1f m/s" % player.motor.top_speed)
 
@@ -248,7 +255,10 @@ func travel(at: Vector2, heading: float) -> void:
 func _exit_tree() -> void:
 	# D'abord : la suite libère le corps, dont la sauvegarde lit la place.
 	_write()
-	_den.free()
+	if _den.get_parent() == null:
+		_den.free()
+	if not _life.is_inside_tree():
+		_life.free()
 	if not _sea.is_inside_tree():
 		_sea.free()
 	if not player.is_inside_tree():
@@ -265,12 +275,14 @@ func _process(delta: float) -> void:
 	_time += step
 	_recentre()
 	_drive(step)
+	_life.drive(step)
 	_wade()
 	if _trunks != null:
 		_trunks.follow(player, step)
 	player.advance(step)
-	_light.apply(0.0)
-	_camera.follow(step, player, false, false, _pilot != null, _time, 0.0)
+	_life.follow(step)
+	_light.apply(_life.hour())
+	_camera.follow(step, player, _life.is_resting(), false, _pilot != null, _time, 0.0)
 	_sea.follow(player.motor.position)
 	if land.woods != null:
 		land.woods.follow(land.walker.camera.global_position)
@@ -375,6 +387,7 @@ func shift_origin(by: Vector2i) -> void:
 	land.recentre(by, moved)
 	_herds.recentre(by)
 	_lakes.place(player.motor.position)
+	_life.recentre()
 	if _trunks != null:
 		_trunks.recentre()
 	_tread()
@@ -449,6 +462,7 @@ func _write() -> void:
 		"x_mm": at.x,
 		"y_mm": at.y,
 		"heading": player.motor.heading,
+		"life": _life.saved(),
 	}
 	# Ouvrir vide le fichier : seulement une fois tout lu.
 	var file := FileAccess.open(SAVE, FileAccess.WRITE)
