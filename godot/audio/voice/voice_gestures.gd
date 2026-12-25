@@ -123,6 +123,70 @@ const TABLE := {
 		"pulse": 0.0,
 		"step": 1.0,
 	},
+	# Au calme : une note brève et douce, bouche presque fermée.
+	"herd_contact":
+	{
+		"syllables": [1, 2],
+		"length": 0.3,
+		"gap": 0.16,
+		"level": 0.45,
+		"pitch": [0.66, 0.73, 0.76, 0.71, 0.66],
+		"open": [0.2, 0.55, 0.7, 0.45, 0.2],
+		"amp": [0.0, 0.6, 1.0, 0.6, 0.0],
+		"rough": 0.12,
+		"breath": 0.35,
+		"pulse_hz": 0.0,
+		"pulse": 0.0,
+		"step": 0.97,
+	},
+	# L'alerte : deux ou trois coups de gorge qui montent, l'urgence dans la rugosité.
+	"herd_alert":
+	{
+		"syllables": [2, 3],
+		"length": 0.17,
+		"gap": 0.1,
+		"level": 0.85,
+		"pitch": [0.95, 1.3, 1.35, 1.12, 0.95],
+		"open": [0.25, 0.9, 1.0, 0.6, 0.2],
+		"amp": [0.0, 0.9, 1.0, 0.6, 0.0],
+		"rough": 0.28,
+		"breath": 0.05,
+		"pulse_hz": 0.0,
+		"pulse": 0.0,
+		"step": 1.02,
+	},
+	# La fuite : des cris brefs et hachés, soufflés par la course.
+	"herd_flight":
+	{
+		"syllables": [4, 5],
+		"length": 0.085,
+		"gap": 0.075,
+		"level": 0.75,
+		"pitch": [1.2, 1.25, 1.1, 0.95],
+		"open": [0.4, 0.85, 0.6, 0.3],
+		"amp": [0.0, 1.0, 0.7, 0.3, 0.0],
+		"rough": 0.35,
+		"breath": 0.4,
+		"pulse_hz": 0.0,
+		"pulse": 0.0,
+		"step": 0.97,
+	},
+	# La menace : un grondement tenu et battu pendant toute l'annonce.
+	"herd_threat":
+	{
+		"syllables": [1, 1],
+		"length": 1.45,
+		"gap": 0.1,
+		"level": 0.95,
+		"pitch": [0.66, 0.6, 0.63, 0.69, 0.66],
+		"open": [0.15, 0.4, 0.55, 0.6, 0.3],
+		"amp": [0.0, 0.6, 0.75, 0.9, 1.0, 0.0],
+		"rough": 0.55,
+		"breath": 0.2,
+		"pulse_hz": 23.0,
+		"pulse": 0.6,
+		"step": 1.0,
+	},
 	# Le motif du jeu (audio/music/motif.gd) : quatre notes justes, [demi-tons, secondes].
 	"motif":
 	{
@@ -217,6 +281,32 @@ static func scored(
 					"open": mood.open.duplicate(),
 					"amp": PackedFloat32Array(ATTACKS[note[5]]),
 					"level": float(note[2]) * rng.randf_range(0.85, 1.0),
+				}
+			)
+		)
+	return out
+
+
+## Une figure écrite note par note, [début s, durée s, force, hauteurs, intensités] : la forme
+## d'appel d'une espèce. L'ouverture de la bouche reste celle du geste.
+static func figured(notes: Array, moods: Array, rng: RandomNumberGenerator) -> Array:
+	var out := []
+	for i in notes.size():
+		var note: Array = notes[i]
+		var mood: Dictionary = moods[i % moods.size()]
+		var pitch := PackedFloat32Array()
+		for v: float in note[3]:
+			pitch.append(v * rng.randf_range(0.97, 1.03))
+		(
+			out
+			. append(
+				{
+					"at": 0.02 + float(note[0]) * rng.randf_range(0.97, 1.03),
+					"length": float(note[1]) * rng.randf_range(0.93, 1.08),
+					"pitch": pitch,
+					"open": mood.open.duplicate(),
+					"amp": PackedFloat32Array(note[4]),
+					"level": float(note[2]) * rng.randf_range(0.9, 1.0),
 				}
 			)
 		)

@@ -73,6 +73,9 @@ static func _raw(body: Body, emotion: String, now: RandomNumberGenerator) -> Pac
 	var layer: StringName = mark.get("layer", &"")
 	var size_scale := clampf(pow(body.mass_kg / 10.0, 0.11), 0.6, 1.7)
 	var syllables: Array = Gestures.plan(emotion, size_scale, now)
+	if not body.figure.is_empty():
+		gesture.merge(body.figure["voice"], true)
+		syllables = Gestures.figured(body.figure["notes"], syllables, now)
 	if emotion == "call" and body.call_notes == 1:
 		syllables.resize(1)
 	var tuned: bool = gesture.has("notes")
@@ -86,6 +89,8 @@ static func _raw(body: Body, emotion: String, now: RandomNumberGenerator) -> Pac
 				syllable.pitch[p] *= float(mark.pitch)
 			for p in syllable.open.size():
 				syllable.open[p] *= float(mark.open)
+	if body.ceiling_hz > 0.0:
+		_hold_under(syllables, body.ceiling_hz / body.base_pitch())
 	var source: int = body.source if tuned else int(mark.get("source", body.source))
 	var prelude: float = mark.get("prelude", 0.0)
 	for syllable: Dictionary in syllables:
@@ -166,6 +171,19 @@ static func _raw(body: Body, emotion: String, now: RandomNumberGenerator) -> Pac
 		# La saturation carre les clics : on rabote leurs fronts.
 		_cut(out, CLICK_TOP_HZ, false)
 	return out
+
+
+## Baisse tout le contour d'un même rapport si son sommet passe `most` (le chant reste entier).
+static func _hold_under(syllables: Array, most: float) -> void:
+	var top := 0.0
+	for syllable: Dictionary in syllables:
+		for v: float in syllable.pitch:
+			top = maxf(top, v)
+	if top <= most:
+		return
+	for syllable: Dictionary in syllables:
+		for p in syllable.pitch.size():
+			syllable.pitch[p] *= most / top
 
 
 ## Resserre les syllabes (après le prélude du genre) pour que le cri finisse avant `end` (s).
@@ -589,6 +607,8 @@ static func _stridulate(
 	now: RandomNumberGenerator
 ) -> void:
 	var carrier := 2600.0 * pow(body.mass_kg, -0.3) * (0.9 + 0.02 * (who_seed % 11))
+	if body.carrier_top > 0.0:
+		carrier = minf(carrier, body.carrier_top)
 	var teeth := carrier * 0.21
 	var strokes := maxi(1, int(float(count) / RATE / 0.13))
 	var stroke := float(count) / strokes

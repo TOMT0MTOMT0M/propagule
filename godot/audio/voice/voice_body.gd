@@ -182,6 +182,12 @@ var oblique := 0.0
 var tempo := 1.0
 var accent := PackedFloat32Array()
 var call_notes := 0
+## Registre des appels de troupeau (`herd_voices.gd`) : fondamentale la plus haute (Hz) et porteuse
+## la plus haute d'une râpe. 0 : rien. Hors de `PROPS`, pour ne changer aucune voix existante.
+var ceiling_hz := 0.0
+var carrier_top := 0.0
+## Forme d'un appel de troupeau : {notes, voice} (voir `Gestures.figured`). Vide : rien.
+var figure := {}
 var genre := &""
 var young := false
 ## État du moment, 0 à 1.
