@@ -46,6 +46,10 @@ const FAMILY := 1
 const SKIN_SIZE := 0.44
 const NOWHERE := Vector2(1.0e7, 1.0e7)
 
+## Posé par le menu (`game/open_door.gd`) : `seed`, `site`, `fresh` (une vie neuve), `menu` (on y
+## retourne par Échap). Les arguments de la ligne de commande passent devant.
+static var launch := {}
+
 var land: OpenLand
 var player := Creature.new()
 var options := {}
@@ -68,6 +72,8 @@ var _sound: OpenSound
 var _hear_left := 0.0
 var _pilot: RibbonPilot
 var _seed := 1
+## Le lieu de naissance : les bêtes et le gîte en dépendent.
+var _site := HOME
 var _since_save := 0.0
 var _time := 0.0
 
@@ -75,6 +81,8 @@ var _time := 0.0
 func _ready() -> void:
 	Controls.ensure()
 	Bindings.apply()
+	options = launch
+	launch = {}
 	for argument in OS.get_cmdline_user_args():
 		var parts := argument.trim_prefix("--").split("=")
 		options[parts[0]] = parts[1] if parts.size() > 1 else ""
@@ -84,8 +92,13 @@ func _ready() -> void:
 		)
 		_pilot = kind.new(self, options["ribbon"])
 		add_child(_pilot)
-	var saved := _read()
+	var saved := {}
+	if options.has("fresh"):
+		_set_aside()
+	elif _pilot == null:
+		saved = kept()
 	_seed = int(options.get("seed", saved.get("seed", 1)))
+	_site = str(options.get("site", saved.get("site", HOME)))
 	var look := Looks.walker(3 + FAMILY)
 	for key: String in Looks.SIZES:
 		if look["skin"].has(key):
@@ -111,7 +124,7 @@ func _wake(saved: Dictionary) -> void:
 	var ground := land.ground
 	while not ground.source.call("is_ready"):
 		await get_tree().process_frame
-	var home: Vector2i = ground.source.call("home_mm", HOME)
+	var home: Vector2i = ground.source.call("home_mm", _site)
 	land.plant(home)
 	var at := Vector2(home) / 1000.0
 	var heading := PI * 0.5
@@ -166,7 +179,7 @@ func _wake(saved: Dictionary) -> void:
 	_sound.setup(land.weather.sky, _seed)
 	player.rig.footfall.connect(_on_step)
 	add_child(_herds)
-	_herds.open(land, player, _seed, HOME, CreatureBody.sample(3 + FAMILY))
+	_herds.open(land, player, _seed, _site, CreatureBody.sample(3 + FAMILY))
 	is_open = true
 	print("OPEN WORLD: open, top speed %.1f m/s" % player.motor.top_speed)
 
@@ -397,6 +410,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_camera.zoom(1.1)
 	elif event.is_action_pressed("ui_cancel"):
+		if options.has("menu") and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
+			get_tree().change_scene_to_file("res://scenes/game.tscn")
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event.is_action_pressed("creature_jump"):
 		player.jump()
@@ -405,13 +420,22 @@ func _unhandled_input(event: InputEvent) -> void:
 # --- Sauvegarde ---
 
 
-func _read() -> Dictionary:
-	if _pilot != null or not FileAccess.file_exists(SAVE):
+## La vie gardée ; vide s'il n'y en a pas, ou si elle vient d'une version qu'on ne lit plus.
+static func kept() -> Dictionary:
+	if not FileAccess.file_exists(SAVE):
 		return {}
 	var found: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 	if not found is Dictionary or int(found.get("version", 0)) != SAVE_VERSION:
 		return {}
 	return found
+
+
+## Une vie neuve n'efface pas l'ancienne : elle reste à côté, sous un autre nom.
+func _set_aside() -> void:
+	if FileAccess.file_exists(SAVE):
+		var failed := DirAccess.rename_absolute(SAVE, SAVE + ".ancienne")
+		if failed != OK:
+			push_error("OPEN WORLD: cannot set the old life aside (%d)" % failed)
 
 
 func _write() -> void:
@@ -421,6 +445,7 @@ func _write() -> void:
 	var kept := {
 		"version": SAVE_VERSION,
 		"seed": _seed,
+		"site": _site,
 		"x_mm": at.x,
 		"y_mm": at.y,
 		"heading": player.motor.heading,

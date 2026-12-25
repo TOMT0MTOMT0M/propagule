@@ -5,6 +5,8 @@ extends "res://ui/colony.gd"
 signal resumed
 signal started
 signal strate_wanted
+## Le monde ouvert : reprendre la vie en cours, ou en commencer une par le globe.
+signal world_wanted(resume: bool)
 signal options_wanted
 signal quit_wanted
 signal credits_wanted
@@ -15,6 +17,7 @@ var strate: VesicleButton
 
 var _resume: VesicleButton
 var _fresh: VesicleButton
+var _world: VesicleButton
 var _where := Label.new()
 
 
@@ -37,6 +40,10 @@ func _init() -> void:
 	_resume.pressed.connect(func() -> void: resumed.emit())
 	_fresh = add_button(VesicleButton.new(FRESH, &"seed"))
 	_fresh.pressed.connect(_on_fresh)
+	_world = add_button(VesicleButton.new("Reprendre le monde ouvert", &"resume"))
+	_world.pressed.connect(func() -> void: world_wanted.emit(true))
+	var globe := add_button(VesicleButton.new("Monde ouvert", &"seed"))
+	globe.pressed.connect(func() -> void: world_wanted.emit(false))
 	strate = add_button(VesicleButton.new("Strate", &"garner"))
 	strate.pressed.connect(func() -> void: strate_wanted.emit())
 	var options := add_button(VesicleButton.new("Options", &"options"))
@@ -53,8 +60,10 @@ func _ready() -> void:
 	steady()
 
 
-## `where` : ce qu'on reprendrait ; vide s'il n'y a pas de partie.
-func offer(where: String) -> void:
+## `where` : ce qu'on reprendrait ; vide s'il n'y a pas de partie. `world` : une vie attend dans le
+## monde ouvert.
+func offer(where: String, world := false) -> void:
+	_world.visible = world
 	_where.text = where
 	_resume.visible = not where.is_empty()
 	focus_first(_resume if _resume.visible else _fresh)

@@ -21,6 +21,7 @@ const FirstRun := preload("res://game/first_run.gd")
 const Comfort := preload("res://game/comfort.gd")
 const GameUi := preload("res://game/game_ui.gd")
 const Guide := preload("res://game/guide.gd")
+const OpenDoor := preload("res://game/open_door.gd")
 const Passage := preload("res://game/passage.gd")
 const Photographer := preload("res://game/photographer.gd")
 const Progress := preload("res://game/progress/progress.gd")
@@ -61,6 +62,8 @@ var _options := {}
 ## Graine de la partie neuve, tirée avant le globe. Vide si on ne passe pas par lui.
 var _seed := ""
 var _site: StringName = &""
+## Le globe mène au monde ouvert, et non à la cellule.
+var _to_open := false
 var _stage: Node
 var _world: World
 ## Le monde de la créature, `shore_stage.gd`.
@@ -119,6 +122,7 @@ func _ready() -> void:
 	_ui.home().resumed.connect(_resume)
 	_ui.home().started.connect(_start_new)
 	_ui.home().strate_wanted.connect(_open_strate)
+	_ui.home().world_wanted.connect(_go_open)
 	_ui.pause_menu().home_wanted.connect(_go_home)
 	_ui.pause_menu().leave_wanted.connect(_leave_water)
 	_ui.screen_changed.connect(_on_screen_changed)
@@ -244,7 +248,7 @@ func _open_home() -> void:
 				_open_slot(entry["id"])
 				saved = _save.read()
 				break
-	_ui.home().offer(_describe(saved))
+	_ui.home().offer(_describe(saved), OpenDoor.is_waiting())
 	_shoot("00-menu", 2.5)
 	_ui.open(&"home")
 	_ui.layout_soon()
@@ -292,6 +296,20 @@ func _describe(saved: Dictionary) -> String:
 func _open_strate() -> void:
 	_ui.home().hide()
 	_progress.open_from_home()
+
+
+## Le monde ouvert : la vie en cours, ou un lieu à choisir sur le globe.
+func _go_open(resume: bool) -> void:
+	if _changing:
+		return
+	_changing = true
+	if resume:
+		OpenDoor.pass_through(get_tree(), {})
+		return
+	_to_open = true
+	await _close_home()
+	await _choose_site()
+	_changing = false
 
 
 func _close_home() -> void:
@@ -494,6 +512,9 @@ func _on_site_chosen(id: StringName) -> void:
 		return
 	_changing = true
 	_site = id
+	if _to_open:
+		OpenDoor.pass_through(get_tree(), {"seed": _seed, "site": str(id), "fresh": ""})
+		return
 	await _draw_curtain(1.0, 0.6)
 	_stage.queue_free()
 	_stage = null

@@ -43,3 +43,11 @@
 - Le jeu pose `world_seed` sur la scène du globe et garde le voile jusqu'à `planet_ready`. Sans ces noms, l'ancien globe s'ouvre comme avant.
 - Le globe montre la planète générée (`9fdb0f5`, `dir-technique`), avec les textes de la décision 126. **Reste** : l'ouverture qui suit vise encore les coordonnées de la vraie Terre (`lon`, `lat` de `sites.gd`), et son texte dit « La Terre ».
 - Preuve : la graine jouée est celle tirée avant le globe, avec et sans `--seed=`. Du menu à la naissance avec affichage (25/12, `tour.sh --start=menu`, PARTIAL sans erreur) : planète prête en 10,4 s derrière le voile. Pas essayé : l'échec du calcul ou plus de 90 s.
+
+## Entrer dans le monde ouvert
+
+- « Monde ouvert » : le globe, un des dix lieux, puis le monde continu à cet endroit (`game/open_door.gd`). Le jeu entier laisse sa place au monde ; un rideau couvre l'attente, environ 40 à 55 s sur la machine de Tom.
+- « Reprendre le monde ouvert » : visible s'il y a une vie en cours. Une vie neuve met l'ancienne de côté (`partie-monde.sav.ancienne`), une seule.
+- Dans le monde : Échap rend la souris, Échap encore revient au menu. La partie se garde en sortant.
+- `MONDE-OUVERT.cmd`, à la racine, y va droit, sans menu ni choix du lieu ; Échap n'y ramène pas au menu.
+- Limites : « Nouvelle lignée » mène toujours à la cellule puis à la rive ; le corps du monde ouvert ne vient pas encore de la lignée.
