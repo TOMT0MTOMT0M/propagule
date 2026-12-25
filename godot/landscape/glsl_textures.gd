@@ -1,7 +1,8 @@
 extends RefCounted
 ## Matières répétables calculées. Les couches 0, 2, 3, 4, 5 et 7 viennent maintenant de scans CC0 (`textures/`).
 ## 0 litière, 1 mousse, 2 roche, 3 galets, 4 limon, 5 béton, 6 rouille, 7 écorce, 8 rides d'eau,
-## 9 terre craquelée, 10 gravier fin (ces deux-là seulement si le lieu les demande, `ground_kit`).
+## 9 terre craquelée, 10 gravier fin (ces deux-là seulement si le lieu les demande, `ground_kit`),
+## 11 sable (le monde ouvert seulement, `gpu_bake.gd`, `least_mats`) : sa teinte vient du shader.
 
 const SOURCE := """#version 450
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -142,6 +143,13 @@ float height(vec2 uv) {
 		float earth = 0.36 + 0.16 * fbm(uv, 7, 7, 94) + 0.025 * sqrt(max(1.0 - cells(warp(uv, 40, 0.01, 79), 96, 99).x * 2.4, 0.0));
 		return clamp(max(earth, lay), 0.0, 1.0);
 	}
+	if (p.kind == 11) {
+		// Sable sec foulé par le vent : bosses molles de 10 à 30 cm, creux de quelques centimètres, grains.
+		float soft_ = fbm(warp(uv, 5, 0.05, 110), 6, 3, 111), dent = fbm(warp(uv, 9, 0.02, 115), 17, 3, 116);
+		vec3 bit = cells(uv, 61, 120);
+		float crumb = fract(bit.z * 9.7) > 0.93 ? smoothstep(0.30, 0.10, bit.x) : 0.0;
+		return clamp(0.50 + 0.30 * soft_ + 0.10 * dent + 0.016 * noise(uv, 230, 122) + 0.014 * noise(uv, 410, 123) + 0.10 * crumb, 0.0, 1.0);
+	}
 	return clamp(0.5 + 0.42 * fbm(warp(uv, 4, 0.05, 1), 5, 6, 3) + 0.16 * (1.0 - abs(fbm(uv, 9, 5, 9)) * 3.0), 0.0, 1.0);
 }
 
@@ -185,6 +193,13 @@ void surface(vec2 uv, float h, out vec3 c, out float rough) {
 		vec3 earth = mix(vec3(0.068, 0.055, 0.045), vec3(0.132, 0.112, 0.092), clamp(0.5 + 1.4 * fbm(uv, 11, 5, 89) + 0.5 * (f - 0.5), 0.0, 1.0));
 		float on = smoothstep(0.42, 0.52, lay);
 		c = mix(earth, stone, on) * (0.75 + 0.5 * f); rough = mix(0.95, 0.80, on);
+	} else if (p.kind == 11) {
+		// Autour de 0,3 : le shader divise par la moyenne. Grains sombres, éclats de coquille.
+		vec3 bit = cells(uv, 61, 120);
+		float grain = noise(uv, 330, 125) * 0.5 + noise(uv, 512, 126) * 0.5;
+		c = mix(vec3(0.275, 0.272, 0.266), vec3(0.325, 0.326, 0.328), smoothstep(0.35, 0.65, h)) * (1.0 + 0.30 * grain);
+		c = mix(c, mix(vec3(0.12, 0.11, 0.10), vec3(0.52, 0.50, 0.46), fract(bit.z * 31.0)), fract(bit.z * 9.7) > 0.93 ? smoothstep(0.26, 0.14, bit.x) : 0.0);
+		rough = 0.94;
 	} else if (p.kind == 7) {
 		c = mix(vec3(0.035, 0.027, 0.021), vec3(0.19, 0.16, 0.13), h) * (0.75 + 0.5 * f); c = mix(c, vec3(0.13, 0.15, 0.09), 0.35 * smoothstep(0.55, 0.8, m)); rough = 0.93;
 	}

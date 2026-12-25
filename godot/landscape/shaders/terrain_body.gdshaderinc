@@ -117,8 +117,8 @@ float draped_height(float layer, vec3 at, vec3 share, float freq) {
 }
 
 // Profondeur des creux de chaque couche, en mètres : litière, mousse, roche, galets, limon, (5 à 8
-// hors du sol), terre craquelée, gravier fin.
-const float RELIEF_DEPTH[11] = float[11](0.032, 0.022, 0.048, 0.048, 0.014, 0.0, 0.0, 0.0, 0.0, 0.026, 0.020);
+// hors du sol), terre craquelée, gravier fin, sable.
+const float RELIEF_DEPTH[12] = float[12](0.032, 0.022, 0.048, 0.048, 0.014, 0.0, 0.0, 0.0, 0.0, 0.026, 0.020, 0.012);
 
 // Les cinq rôles du sol : 0 litière, 1 mousse, 2 roche, 3 galets, 4 limon. Le lieu choisit la
 // couche des rôles 0 et 4.
@@ -271,6 +271,16 @@ void fragment() {
 			w[2] += 0.8 * smoothstep(0.68, 0.80, tone_noise(world.xz * 0.17 + 5.0) * 0.65 + blot * 0.35)
 					* smoothstep(0.35, 0.65, macro.x) * smoothstep(0.1, 0.4, over);
 		}
+#ifdef OPEN_WORLD
+		// Les sols du monde ouvert (`world/shaders/open_ground.gdshaderinc`) : poids, couches, teintes.
+		vec4 open_soil = open_beach(over, open_coast, open_grain(world.xz));
+		open_weights(w, grass, open_soil, open_coast, open_grain(world.xz));
+		damp = open_damp(damp, over, open_soil, open_coast, open_grain(world.xz));
+		// Le vent et la mer égalisent une plage : ni plaques d'herbe sèche ni taches de terre.
+		toned = mix(toned, vec4(0.0, 0.0, 0.5, 0.5), 0.6 * open_soil.x);
+		blot = mix(blot, 0.5, 0.7 * open_soil.x);
+		int open_fourth = open_silt(open_soil, world.xz);
+#endif
 		vec3 color_sum = vec3(0.0);
 		vec3 bump_sum = vec3(0.0);
 		float rough_sum = 0.0;
@@ -414,6 +424,11 @@ void fragment() {
 		skins[2].color *= site_stone;
 		skins[3].color *= mix(site_stone, site_silt, 0.5);
 		skins[4].color *= site_silt * silt_tint;
+#ifdef OPEN_WORLD
+		skins[0].color = open_dye(0, skins[0].color, open_soil, open_fourth);
+		skins[3].color = open_dye(3, skins[3].color, open_soil, open_fourth);
+		skins[4].color = open_dye(4, skins[4].color, open_soil, open_fourth);
+#endif
 		for (int i = 0; i < 5; i++) {
 			if (w[i] > 0.02) {
 				float k = max(w[i] - top + 0.16, 0.0);
@@ -477,6 +492,9 @@ void fragment() {
 			float close = smoothstep(8.0, 2.0, dist) * smoothstep(0.0, 0.14, abs(steep - 0.5));
 			// Toujours le limon, jamais la terre craquelée : ses fentes se dessinaient sur les cailloux.
 			int grit = part[2] > total * 0.5 ? 2 : (part[3] > total * 0.4 ? 3 : 4);
+#ifdef OPEN_WORLD
+			grit = grit == 4 ? open_fourth : grit;
+#endif
 			const mat2 SKEW = mat2(vec2(0.342, 0.940), vec2(-0.940, 0.342));
 			float side = step(0.5, steep);
 			bool along_x = facing > 0.5;

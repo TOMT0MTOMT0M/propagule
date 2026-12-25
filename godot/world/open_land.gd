@@ -8,6 +8,9 @@ const OpenGround := preload("res://world/open_ground.gd")
 const Rebase := preload("res://world/rebase.gd")
 const OpenWoods := preload("res://landscape/trees/open_woods.gd")
 const TreeSpecies := preload("res://landscape/trees/species.gd")
+const GroundBake := preload("res://landscape/gpu_bake.gd")
+## Couches de la pile des matières : jusqu'au sable (11).
+const MATS := 12
 const STAGES_HERE := [
 	[&"open.matter", "Les matières", 4.0, &"_stage_matter"],
 	[&"open.ground", "Le relief", 11.0, &"_stage_ground"],
@@ -93,6 +96,13 @@ func is_blind() -> bool:
 
 func _find_site() -> StringName:
 	return Place.FALLBACK
+
+
+## Les matières de la rive, et celles que seul le monde ouvert montre.
+func _stage_matter(step: BakeStep) -> void:
+	GroundBake.least_mats = MATS
+	await super(step)
+	GroundBake.least_mats = 0
 
 
 func _stage_ground(_step: BakeStep) -> void:

@@ -25,6 +25,7 @@ Chaque pile a deux tableaux : couleur + hauteur (ou découpe), puis normale + ru
 | 8 | rides d'eau | calculée |
 | 9 | terre craquelée | calculée, seulement si le lieu la demande |
 | 10 | gravier fin | calculée, seulement si le lieu la demande |
+| 11 | sable | calculée, monde ouvert seulement (`gpu_bake.gd`, `least_mats`) |
 
 Les six couches `leaf` (0 à 5) sont toutes des scans recomposés. Les couches 1, 3 et 4 sont redécoupées au chargement en bouquets de petits rameaux (`_sprigs`).
 
@@ -63,6 +64,61 @@ Les piles calculées sont écrites dans le dossier `user://` de Godot : `landsca
 - Le sol lointain (`far_ground`) n'utilise que des teintes et quelques lectures de bruit.
 
 `solid.gdshader` utilise le mélange par hauteur entre ses trois axes et, depuis le lot 4-6, le pavage par hexagones (voir ci-dessous).
+
+## Sols du monde ouvert (spec 017, règle 9)
+
+État au 25/12/2026 : **étape 1**, plages et rives. L'intérieur des terres garde le tapis de mousse et de feuilles ; les sols par biome et leurs transitions sont les étapes 2 et 3. Rien de ceci ne touche la rive ni ses dix lieux.
+
+**Chaîne.** `world/soil_maps.gd` tire des champs de la carte (`PlanetMap.overview` 0, 1, 2) deux images d'une valeur par case de 48 m, calculées une fois au chargement. Le shader les lit au sommet, par B-spline cubique (ni case ni losange), à la place vraie dans la carte (`open_home`, est-ouest enroulé). Le reste se joue au pixel, avec un bruit à trois échelles (30 m, 4 m, 0,5 m). Aucun identifiant de biome n'arrive au shader.
+
+| Carte | Canaux |
+|---|---|
+| `coast_map` | part de plage, part de galets, part de vase, voisinage de la mer |
+| `sand_map` | couleur du sable sec (réflectance linéaire), part de feu (volcan) |
+
+- **Plage** dans les anses douces ; **côte nue** (roche et galets, frange de 50 cm) aux caps raides ou durs.
+- **Galets** : roche dure, pente, froid. **Vase** : part de marais alentour, sur rivage plat. **Sable noir** : à moins d'un demi-kilomètre d'un volcan.
+- Sur la plage (`open_beach`) : le haut varie de 1 à 5 m au-dessus de la mer ; les galets montent en crête et sèment des pierres éparses dans le sable ; la laisse (litière assombrie) serpente vers le milieu ; le sable reste sombre et humide sous elle (`open_damp`), lustré au ras de l'eau (bande mouillée d'avant).
+- **Graine 1** : 78 % des cases de côte ont une plage, 53 % des galets dominants, 17 % de la vase, 8 % du sable noir.
+
+**Les rôles ne changent pas** : 0 litière et laisse, 1 mousse, 2 roche, 3 galets, 4 limon, sable ou vase (le moteur de traces lit `part[4]`). `open_weights` change leurs poids, `open_silt` choisit la couche du rôle 4 (sable 11, vase 4 ; les deux se mêlent en mouchetures sur la transition), `open_dye` les teinte : grain de la couche divisé par sa moyenne, multiplié par la couleur que donne la carte. De loin il ne reste que cette couleur : la teinte lointaine suit la matière proche.
+
+**Dans `terrain_body.gdshaderinc`**, trois petits blocs `#ifdef OPEN_WORLD` : poids avant la lecture des matières, teintes après, couche du grain de près. `RELIEF_DEPTH` a une douzième valeur (sable, 12 mm).
+
+| Pour régler | Où |
+|---|---|
+| Couleur des sables | `COLD_SAND`, `MILD_SAND`, `WARM_SAND`, `BLACK_SAND` dans `soil_maps.gd` |
+| Part de plages, de galets, de vase | `beach`, `stony`, `mud` à la fin du même calcul |
+| Hauteur de plage, crête de galets, laisse | `open_beach` (et son double dans `soil.gd`) |
+| Humidité sous la laisse | `open_damp` |
+| Couleur des galets, de la vase, de la laisse | `open_dye` |
+| Grain du sable | matière 11 de `glsl_textures.gd` |
+
+**Repères réels** (vignettes regardées sur Wikimedia Commons, recherches « sand and shingle beach » et « black sand beach iceland », aucune copiée) : le sable est en bas, les galets en haut et en langues ; des pierres isolées en avant de la crête ; le sable mouillé deux fois plus sombre que le sec et presque miroir au ras de l'eau ; une plage de basalte est gris-brun à sec, noire mouillée ; la limite avec l'herbe est en plaques.
+
+### Type de sol sous un point
+
+`world/soil.gd`, posé sur le sol du monde ouvert (`ground.soil`), ou `Soil.new(ground)` sur la rive.
+
+- `kind_at(at: Vector2) -> int` : le sol dominant ; `weights_at(at: Vector2) -> PackedFloat32Array` : la part de chacun, rangée par identifiant, de somme 1. `at` : repère de Godot (x, z).
+- `Soil.name_of(kind)` et `Soil.step_sound(kind)` : son nom, et celui de `trail.gd::matter_on` pour les sons de pas.
+
+| Id | Nom | Son de pas | Id | Nom | Son de pas |
+|---|---|---|---|---|---|
+| 0 | `none` (sous l'eau) | eau | 8 | `litter` | herbe |
+| 1 | `dry_sand` | sable | 9 | `bare_earth` | herbe |
+| 2 | `wet_sand` | sable | 10 | `grass` | herbe |
+| 3 | `mud` | vase | 11 | `cracked_earth` | pierre |
+| 4 | `pebbles` | galets | 12 | `ash` | cendre |
+| 5 | `gravel` | galets | 13 | `snow` | neige |
+| 6 | `rock` | pierre | 14 | `ice` | pierre |
+| 7 | `moss` | mousse | 15 | `wrack` (laisse) | herbe |
+
+Les identifiants sont stables : on ajoute à la fin, on ne renumérote jamais. `gravel`, `cracked_earth`, `ash`, `snow` et `ice` ont leur place mais ne sont pas encore rendus (étape 2) ; la neige se lit par `trail.gd` (`_snow_at`).
+
+`soil.gd` refait les poids du shader avec les mêmes constantes. **Contrôle** : `godot --path godot --resolution 200x120 --script res://world/soil_proof.gd` fait tourner le vrai texte du shader sur 4 096 points et compare ; rend `SOIL: PASS`. À relancer après tout changement de poids, dans le shader ou dans `soil.gd`.
+
+**Limites.** C'est du calcul flottant côté Godot : si une règle de jeu s'en sert un jour, il faudra le porter en Rust. Les poids sont ceux du profil « élevé » : en « ultra », le shader ajoute des plaques nues que `soil.gd` ignore. Le mélange par hauteur, lui, n'est pas refait : un galet isolé dans le sable rend « sable ».
 
 ## Teintes du lieu sur le sol (23/12/2026)
 

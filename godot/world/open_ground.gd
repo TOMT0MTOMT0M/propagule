@@ -12,6 +12,8 @@ signal laid(ring: int, waited: float)
 const OpenShader := preload("res://world/open_shader.gd")
 const Place := preload("res://landscape/place.gd")
 const Remains := preload("res://landscape/remains.gd")
+const Soil := preload("res://world/soil.gd")
+const SoilMaps := preload("res://world/soil_maps.gd")
 const TERRAIN := "res://landscape/shaders/terrain.gdshader"
 const PATCH := "res://world/shaders/open_ground.gdshaderinc"
 ## Ce que lit un code écrit pour la rive : ici, aucun bord.
@@ -78,6 +80,9 @@ var far_material: ShaderMaterial:
 	get:
 		return near_material
 var source: Object
+## Les sols : cartes des côtes, et le type de sol sous un point (`soil.kind_at`).
+var soil_maps := SoilMaps.new()
+var soil := Soil.new(self)
 ## Les bois (`landscape/trees/open_woods.gd`), `null` sans arbres. Voir `plant`.
 var woods: Node3D
 ## Fiches des morceaux présents, par anneau : indice -> {heights, a, b, low, high}.
@@ -127,6 +132,7 @@ func build(world_seed: int, layers: Texture2DArray, detail: Texture2DArray) -> b
 		return false
 	source = ClassDB.instantiate("WorldGround")
 	source.call("configure", world_seed)
+	soil_maps.open(world_seed)
 	for ring in 2:
 		for format: Image.Format in [Image.FORMAT_RGBAF, Image.FORMAT_RGBAH]:
 			var blank := Image.create_empty(POINTS, POINTS, false, format)
@@ -189,6 +195,9 @@ func follow(eye: Vector2, ahead: Vector2, delta: float) -> void:
 	var from := Time.get_ticks_usec()
 	_clock += delta
 	near_material.set_shader_parameter("open_eye", eye)
+	if soil_maps.is_waiting() and soil_maps.poll():
+		near_material.set_shader_parameter("coast_map", soil_maps.coast)
+		near_material.set_shader_parameter("sand_map", soil_maps.sand)
 	if _moved_now:
 		_moved_now = false
 		spent = Time.get_ticks_usec() - from
@@ -230,7 +239,7 @@ func recentre(by: Vector2i) -> void:
 func is_whole() -> bool:
 	if _middle[FINE] == Vector2i.MAX or not (_jobs.is_empty() and _stale.is_empty()):
 		return false
-	if _corners_stale or _choice_stale:
+	if _corners_stale or _choice_stale or soil_maps.is_waiting():
 		return false
 	return _wanted[FINE].is_empty() and _wanted[WIDE].is_empty()
 
@@ -456,6 +465,7 @@ func _tell_corners() -> void:
 		else:
 			corner = Vector4(corner.x, corner.y, at.x, at.y)
 	near_material.set_shader_parameter("open_corner", corner)
+	near_material.set_shader_parameter("open_home", world_at(Vector2.ZERO))
 
 
 # --- Dalles dessinées ---
@@ -682,6 +692,12 @@ func slabs_ready(at: Vector2) -> int:
 
 
 # --- Lecture d'un point ---
+
+
+## Place dans la carte du monde (m) d'un point du repère de Godot, est-ouest enroulé.
+func world_at(at: Vector2) -> Vector2:
+	var steps := Vector2(posmod(anchor.x, int(SoilMaps.SIZE.x / STEP)), anchor.y)
+	return steps * STEP + at
 
 
 ## Morceau qui porte le point et place dedans, en pas : [fiche, i, j] ; vide si aucun n'est là.
