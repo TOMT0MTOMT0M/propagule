@@ -6,7 +6,7 @@ use crate::fauna::{
     province_at, Diet, Fauna, Species, Temperament, BEARS_HEAT, BEARS_HEIGHT, BEARS_WATER,
 };
 use crate::planet::height::Ground;
-use crate::planet::{cell_at, Biome, Water, WorldMap, DEPTH_MM, WIDTH_MM};
+use crate::planet::{cell_at, Biome, Climate, Water, WorldMap, DEPTH_MM, WIDTH_MM};
 use crate::slope::path::FREE_PM;
 use crate::{Rng, Vec2};
 
@@ -41,6 +41,11 @@ const SPREAD_MM: i64 = 2_400;
 const GOLDEN: u32 = 25_033;
 /// Rien ne vit aussi près de la naissance du joueur.
 const BIRTH_MM: i32 = 30_000;
+/// À moins de 1 km, un groupe porte aussi ses remplaçants ([`Group::instead`]) : règle 23.
+const SHELTERED_MM: i32 = 1_000_000;
+/// La compagne forte y garde un groupe sur tant au plus, aucun sous cette distance.
+const STRONG_ONE_IN: usize = 6;
+const STRONG_FROM_MM: i32 = 200_000;
 
 /// Poids d'un régime dans le tirage : la chair est plus rare que l'herbe.
 fn share(diet: Diet) -> u32 {
@@ -73,6 +78,15 @@ pub struct Group {
     pub at: Vec2,
     /// Une place par bête.
     pub places: Vec<Vec2>,
+    /// Près de la naissance seulement : qui tiendrait ce carré à sa place, le premier choix d'abord,
+    /// tant que cette espèce y est trop forte pour le joueur (règle 23). [`super::Herds`] tranche.
+    /// Parfois vide, sur un sol trop étroit : le carré l'est alors aussi.
+    pub instead: Vec<Group>,
+    /// À moins de 1 km de la naissance.
+    pub sheltered: bool,
+    /// Vrai pour les rares groupes de la compagne forte (+1, règle 21) qui restent près de la
+    /// naissance dès le premier jour : on doit pouvoir la croiser.
+    pub stays: bool,
 }
 
 impl Group {
@@ -88,6 +102,8 @@ impl Group {
 pub struct Sowing {
     fauna: Fauna,
     birth: Option<Vec2>,
+    /// Carrés près de la naissance où la compagne forte reste ([`Group::stays`]).
+    strong: Vec<u32>,
 }
 
 /// Même endroit, dans le tour `0..WIDTH_MM`.
@@ -103,12 +119,33 @@ impl Sowing {
         Self {
             fauna: fauna.clone(),
             birth: None,
+            strong: Vec::new(),
         }
     }
 
-    /// Le même semis, avec un cercle de 30 m sans bête autour de la naissance du joueur.
-    pub fn around_birth(mut self, at: Vec2) -> Self {
+    /// Le même semis, avec un cercle de 30 m sans bête autour de la naissance du joueur, et des
+    /// remplaçants à moins de 1 km. Sans cet appel, la règle 23 ne protège rien.
+    ///
+    /// Sème une fois tout ce kilomètre pour y compter la compagne forte, donc plusieurs dizaines de
+    /// millisecondes : à faire au chargement. Un tirage par carré dit quels groupes elle garde.
+    pub fn around_birth(mut self, ground: &Ground<WorldMap>, at: Vec2) -> Self {
         self.birth = Some(at);
+        self.strong.clear();
+        // Les bêtes d'un groupe débordent un peu de leur carré.
+        let near: Vec<Group> = (squares_around(at, SHELTERED_MM + EDGE_MM).iter())
+            .filter_map(|(_, square)| self.sow(ground, *square))
+            .filter(|group| (STRONG_FROM_MM..SHELTERED_MM).contains(&closest(group, at)))
+            .collect();
+        let mut strong: Vec<(u64, u32)> = (near.iter())
+            .filter(|group| {
+                let species = &self.fauna.species[group.species as usize];
+                species.paced && species.start == 1
+            })
+            .map(|group| (Rng::new(!group.seed).next_u64(), group.id))
+            .collect();
+        strong.sort_unstable();
+        strong.truncate((near.len() / STRONG_ONE_IN).max(1));
+        self.strong = strong.into_iter().map(|(_, square)| square).collect();
         self
     }
 
@@ -150,8 +187,6 @@ impl Sowing {
                 return None;
             }
             let species = self.settler(map, at, &mut Rng::new(pick))?;
-            let (least, most) = numbers(species.diet);
-            let count = Rng::new(crowd).range(least as i32, most as i32) as usize;
             let mut places = vec![at];
             let mut slots = (1..SLOTS).map(|k| {
                 let far = (SPREAD_MM * SPREAD_MM * i64::from(k)).isqrt() as i32;
@@ -162,19 +197,35 @@ impl Sowing {
                     i64::from(at.y) + i64::from(by.y),
                 )
             });
-            while places.len() < count {
-                let Some(at) = slots.find(|at| firm(ground, *at)) else {
-                    break;
-                };
-                places.push(at);
+            let mut settle = |species: &Species| {
+                let (least, most) = numbers(species.diet);
+                let count = Rng::new(crowd).range(least as i32, most as i32) as usize;
+                while places.len() < count {
+                    let Some(at) = slots.find(|at| firm(ground, *at)) else {
+                        break;
+                    };
+                    places.push(at);
+                }
+                let places = &places[..count.min(places.len())];
+                (places.len() >= least as usize).then(|| Group {
+                    id: square,
+                    species: species.number,
+                    seed,
+                    at,
+                    places: places.to_vec(),
+                    instead: Vec::new(),
+                    sheltered: false,
+                    stays: false,
+                })
+            };
+            let mut group = settle(species)?;
+            if (self.birth).is_some_and(|birth| closest(&group, birth) < SHELTERED_MM) {
+                group.sheltered = true;
+                group.stays = self.strong.contains(&square);
+                let others = self.others(map, at, species, &mut Rng::new(!pick));
+                group.instead = others.into_iter().filter_map(settle).collect();
             }
-            (places.len() >= least as usize).then_some(Group {
-                id: square,
-                species: species.number,
-                seed,
-                at,
-                places,
-            })
+            Some(group)
         })
     }
 
@@ -182,29 +233,31 @@ impl Sowing {
     /// adaptée : un coin aride d'une province humide n'est pas vide.
     fn settler(&self, map: &WorldMap, at: Vec2, rng: &mut Rng) -> Option<&Species> {
         let here = map.climate_at(at);
-        let bears = |s: &&Species| {
-            let home = &s.home;
-            (here.temperature - home.temperature).abs() <= BEARS_HEAT
-                && (here.water - home.water).abs() <= BEARS_WATER
-                && (here.altitude - home.altitude).abs() <= BEARS_HEIGHT
-        };
-        let able: Vec<&Species> = (self.fauna.living_in(province_at(at)))
-            .filter(bears)
-            .collect();
+        let living = || self.fauna.living_in(province_at(at));
+        let able: Vec<&Species> = living().filter(|s| bears(s, &here)).collect();
         if able.is_empty() {
-            return (self.fauna.living_in(province_at(at))).min_by_key(|s| {
-                let heat = (here.temperature - s.home.temperature).abs() * BEARS_WATER;
-                let water = (here.water - s.home.water).abs() * BEARS_HEAT;
-                (heat.max(water), s.number)
-            });
+            return living().min_by_key(|s| misfit(s, &here));
         }
-        let mut roll = rng.below(able.iter().map(|s| share(s.diet)).sum());
-        able.into_iter().find(|s| {
-            let part = share(s.diet);
-            let found = roll < part;
-            roll = roll.wrapping_sub(part);
-            found
-        })
+        Some(able[drawn(&able, rng)])
+    }
+
+    /// Les autres, dans l'ordre où elles prendraient sa place : celles que le climat du point admet,
+    /// tirées comme la première ; puis le reste de la province ; enfin celles de la province de
+    /// naissance, qui compte toujours une espèce que le joueur ne craint pas (règle 21).
+    fn others(&self, map: &WorldMap, at: Vec2, first: &Species, rng: &mut Rng) -> Vec<&Species> {
+        let here = map.climate_at(at);
+        let province = province_at(at);
+        let (mut able, mut rest): (Vec<&Species>, Vec<&Species>) = (self.fauna.species.iter())
+            .filter(|s| s.lives_in(province) || s.lives_in(self.fauna.birth))
+            .filter(|s| s.number != first.number)
+            .partition(|s| s.lives_in(province) && bears(s, &here));
+        let mut others = Vec::new();
+        while !able.is_empty() {
+            others.push(able.remove(drawn(&able, rng)));
+        }
+        rest.sort_by_key(|s| (!s.lives_in(province), misfit(s, &here)));
+        others.extend(rest);
+        others
     }
 
     /// Une espèce paisible de cette province, pour le premier pas et les preuves : craintive avant
@@ -219,7 +272,27 @@ impl Sowing {
             .map(|s| s.number)
     }
 
-    /// Le groupe de cette espèce le plus proche, à `rings` carrés à la ronde : pour les preuves.
+    /// L'espèce au-dessus du joueur dans cette province, au départ de la partie, et qui l'attaque
+    /// (chasseuse ou territoriale), pour les preuves : la compagne forte de la naissance d'abord
+    /// (règle 21), puis +1 avant +2, chasseuse avant territoriale.
+    pub fn strong(&self, province: usize) -> Option<u32> {
+        (self.fauna.living_in(province))
+            .filter(|s| s.start > 0)
+            .filter(|s| {
+                matches!(
+                    s.temperament,
+                    Temperament::Hunting | Temperament::Territorial
+                )
+            })
+            .min_by_key(|s| {
+                let hunts = s.temperament == Temperament::Hunting;
+                (!s.paced, s.start, !hunts, s.number)
+            })
+            .map(|s| s.number)
+    }
+
+    /// Le groupe de cette espèce le plus proche, à `rings` carrés à la ronde : pour les preuves. Lit
+    /// le semis nu : la règle 23 peut l'écarter les premiers jours.
     pub fn nearest(
         &self,
         ground: &Ground<WorldMap>,
@@ -234,6 +307,38 @@ impl Sowing {
             .filter_map(|(_, square)| self.sow(ground, *square));
         groups.into_iter().find(|group| group.species == species)
     }
+}
+
+/// Distance de ce point à la bête la plus proche du groupe.
+fn closest(group: &Group, to: Vec2) -> i32 {
+    let far = group.places.iter().map(|at| super::apart(to, *at).length());
+    far.min().unwrap_or(i32::MAX)
+}
+
+/// L'espèce supporte-t-elle le climat de ce point ?
+fn bears(s: &Species, here: &Climate) -> bool {
+    (here.temperature - s.home.temperature).abs() <= BEARS_HEAT
+        && (here.water - s.home.water).abs() <= BEARS_WATER
+        && (here.altitude - s.home.altitude).abs() <= BEARS_HEIGHT
+}
+
+/// Du mieux au moins bien adapté à ce climat.
+fn misfit(s: &Species, here: &Climate) -> (i32, u32) {
+    let heat = (here.temperature - s.home.temperature).abs() * BEARS_WATER;
+    let water = (here.water - s.home.water).abs() * BEARS_HEAT;
+    (heat.max(water), s.number)
+}
+
+/// Rang tiré selon la part de chaque régime. `able` n'est pas vide.
+fn drawn(able: &[&Species], rng: &mut Rng) -> usize {
+    let mut roll = rng.below(able.iter().map(|s| share(s.diet)).sum());
+    let found = able.iter().position(|s| {
+        let part = share(s.diet);
+        let found = roll < part;
+        roll = roll.wrapping_sub(part);
+        found
+    });
+    found.unwrap_or_default()
 }
 
 /// Les carrés qui ont un point à moins de `radius` de `at`, avec leur distance ; l'est rejoint

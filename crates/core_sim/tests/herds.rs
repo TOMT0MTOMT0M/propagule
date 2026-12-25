@@ -1,14 +1,14 @@
 //! Les troupeaux : semis stable et bien placé sur de vraies planètes, conduite devant le joueur,
 //! sur un sol qui borne les corps par la règle de pente (`slope`).
 
-use core_sim::fauna::{births, province_at, provinces, Diet, Fauna, Temperament};
+use core_sim::fauna::{births, gap_at, province_at, provinces, Diet, Fauna, Temperament};
 use core_sim::herds::{
     apart, squares_around, Beast, Build, Group, Herds, Load, Player, Posture, Sowing, Terrain,
     HERDS_VERSION, SIDE_MM,
 };
 use core_sim::planet::height::Ground;
 use core_sim::planet::{cell_at, Biome, Water, WorldMap, WIDTH_MM};
-use core_sim::shore::Temper;
+use core_sim::shore::{Gait, Temper};
 use core_sim::slope::pace::{pace, Drive};
 use core_sim::slope::{Footing, Medium, Relief, Step};
 use core_sim::{Rng, Vec2};
@@ -339,6 +339,9 @@ fn scene<F: Fn(f32, f32) -> f32>(
         seed: 77,
         at: STAGE,
         places,
+        instead: vec![],
+        sheltered: false,
+        stays: false,
     };
     for square in herds.lacking(&[Player {
         at: STAGE,
@@ -756,6 +759,9 @@ fn a_group_wakes_by_its_nearest_beast() {
         seed: 77,
         at: STAGE,
         places: vec![STAGE, place([35.0, 0.0])],
+        instead: vec![],
+        sheltered: false,
+        stays: false,
     };
     s.herds.lay(id, Some(group));
     s.tick();
@@ -789,6 +795,9 @@ fn nothing_appears_in_sight() {
             seed: 77,
             at: STAGE,
             places: vec![STAGE],
+            instead: vec![],
+            sheltered: false,
+            stays: false,
         }),
     );
     s.player.at = place([280.0, 0.0]);
@@ -840,6 +849,9 @@ fn never_more_than_twenty_four_beasts_and_eight_species() {
                 seed: rank as u64,
                 at: places[0],
                 places,
+                instead: vec![],
+                sheltered: false,
+                stays: false,
             };
             herds.lay(*square, Some(group));
         }
@@ -848,6 +860,60 @@ fn never_more_than_twenty_four_beasts_and_eight_species() {
         let far = beasts.iter().map(|b| metres(b.at, STAGE));
         assert!(far.fold(0.0, f32::max) < 85.0, "les plus proches d'abord");
     }
+}
+
+/// Règle 23 : le jour change sous les yeux du joueur, puis il s'éloigne et revient.
+#[test]
+fn the_fourth_day_changes_nothing_in_sight() {
+    let mut fauna = fauna_of(Temperament::Hunting, 2);
+    fauna.species[0].paced = false;
+    let mild = fauna.species.iter().find(|s| s.start == 0);
+    let mild = mild.expect("an even one").number;
+    let mut s = scene(Temperament::Fearful, 0, 1, meadow, [120.0, 0.0]);
+    s.herds = Herds::new(&fauna, 0, Temper::Brisk, Load::default());
+    let id = squares_around(STAGE, 0)[0].1;
+    let group = |species, count: usize| Group {
+        id,
+        species,
+        seed: 77,
+        at: STAGE,
+        places: (0..count).map(|k| place([k as f32 * 4.0, 0.0])).collect(),
+        instead: vec![],
+        sheltered: false,
+        stays: false,
+    };
+    let strong = Group {
+        instead: vec![group(mild, 5)],
+        sheltered: true,
+        ..group(0, 2)
+    };
+    s.herds.lay(id, Some(strong));
+    assert_eq!(s.herds.wanted(&[s.player]), [mild]);
+    s.herds.embody(mild, BUILD);
+    s.herds.embody(0, BUILD);
+    let mut seen = |x: f32, day: u32| {
+        s.herds.set_day(day);
+        s.player.at = place([x, 0.0]);
+        s.tick();
+        let first = s.beasts.first().map(|b| b.species);
+        (first, s.beasts.len(), s.herds.in_reach(&[s.player]))
+    };
+    let milds = (Some(mild), 5, vec![mild]);
+    assert_eq!(seen(120.0, 1), milds);
+    assert_eq!(seen(200.0, 2), (None, 0, vec![mild]));
+    assert_eq!(seen(120.0, 3), milds, "il revient");
+    assert_eq!(seen(120.0, 4), milds, "rien ne change en vue");
+    assert_eq!(seen(165.0, 4), milds);
+    assert_eq!(seen(200.0, 4), (None, 0, vec![0]));
+    assert_eq!(seen(120.0, 4), (Some(0), 2, vec![0]), "la forte rentre");
+}
+
+#[test]
+fn a_body_is_heard_by_its_gait() {
+    let heard = |speed, crouching| Gait::at(speed, 1_500, 4_000, false).noise(crouching);
+    let loud = [0, 1_500, 3_000, 6_000].map(|speed| heard(speed, false));
+    assert_eq!(loud, [4_000, 8_000, 14_000, 25_000]);
+    assert_eq!([1_500, 6_000].map(|v| heard(v, true)), [2_000, 25_000]);
 }
 
 /// Un pré sans bord, qui refuse une place hors d'un tour du monde.
@@ -882,6 +948,9 @@ fn a_herd_flees_across_the_seam() {
         seed: 77,
         at: east(-6_000),
         places: vec![east(-6_000), east(-9_000), east(-3_000)],
+        instead: vec![],
+        sheltered: false,
+        stays: false,
     };
     herds.embody(0, BUILD);
     herds.lay(group.id, Some(group));
@@ -1049,6 +1118,285 @@ fn the_same_seed_sows_the_same_groups_on_firm_ground() {
     );
 }
 
+/// Faux dans la mer, même gelée, ou sur une pente de 40° : on ne va pas plus loin tout droit.
+fn walkable(ground: &Ground<WorldMap>, at: Vec2) -> bool {
+    let height =
+        |i: i64, j: i64| ground.height_mm(i64::from(at.x) + i * 750, i64::from(at.y) + j * 750);
+    let east = f64::from(height(1, 0) - height(-1, 0)) / 1_500.0;
+    let south = f64::from(height(0, 1) - height(0, -1)) / 1_500.0;
+    let sea = ground.map().waters()[cell_at(at)] == Water::Sea;
+    !(sea || height(0, 0) < 500 || east.hypot(south) > 0.839)
+}
+
+/// Une naissance : son nom, sa place, la faune tirée pour elle.
+type Home = (String, Vec2, Fauna);
+
+/// Les premiers lieux de naissance, puis une à 200 m de la couture est-ouest et une à 50 m du bord
+/// d'une province.
+fn homes(seed: u64, sites: usize) -> Vec<Home> {
+    let ground = &world(seed).0;
+    let map = ground.map();
+    let places = map.birthplaces().into_iter().zip(births(map)).take(sites);
+    let mut homes: Vec<(String, Vec2, usize)> = places
+        .map(|((key, near), (_, province))| (key.to_string(), ground.landing(near), province))
+        .collect();
+    for (name, columns, off) in [
+        ("couture", 0..1, 200_000),
+        ("bord de province", 1..8, 50_000),
+    ] {
+        // La place la plus au sec : une planète n'a pas toujours 2 km de terre pleine à cet endroit.
+        let dry = |at: &Vec2| {
+            let points = (0..81).filter(|k| {
+                let [x, y] = [at.x + (k % 9 - 4) * 250_000, at.y + (k / 9 - 4) * 250_000];
+                ground.height_mm(x.into(), y.into()) > 2_000
+            });
+            points.count()
+        };
+        let at = (4..60)
+            .flat_map(|row| columns.clone().map(move |column| (column, row)))
+            .map(|(column, row)| Vec2 {
+                x: column * (WIDTH_MM / 8) + off,
+                y: row * 500_000,
+            })
+            .filter(|at| ground.height_mm(at.x.into(), at.y.into()) > 2_000)
+            .max_by_key(dry)
+            .expect("some land");
+        assert!(dry(&at) > 27, "{name} : trop de mer autour");
+        homes.push((name.to_string(), at, province_at(at)));
+    }
+    let drawn = homes.into_iter().map(|(name, home, birth)| {
+        let fauna = Fauna::draw(seed, &provinces(map), birth).expect("a birthplace");
+        (name, home, fauna)
+    });
+    drawn.collect()
+}
+
+/// Une naissance, son semis et ses troupeaux, tout éveillé jusqu'à plus de 1 km.
+struct Around {
+    ground: &'static Ground<WorldMap>,
+    home: Vec2,
+    sowing: Sowing,
+    herds: Herds,
+    sown: BTreeMap<u32, Option<Group>>,
+}
+
+impl Around {
+    fn new(seed: u64, home: Vec2, fauna: &Fauna, rung: u32) -> Self {
+        let load = Load {
+            wake_mm: 500_000,
+            sleep_mm: 500_000,
+            beasts: 9_999,
+            species: 99,
+            ..Load::default()
+        };
+        let mut herds = Herds::new(fauna, rung, Temper::Brisk, load);
+        (0..fauna.species.len()).for_each(|s| herds.embody(s as u32, BUILD));
+        Self {
+            ground: &world(seed).0,
+            home,
+            sowing: Sowing::new(fauna).around_birth(&world(seed).0, home),
+            herds,
+            sown: BTreeMap::new(),
+        }
+    }
+
+    /// Le joueur arrive : l'espèce et l'effectif éveillés dans chaque carré.
+    fn awake(&mut self) -> BTreeMap<u32, (u32, usize)> {
+        let players: Vec<Player> = (0..9)
+            .map(|k| Player {
+                at: Vec2 {
+                    x: self.home.x + (k % 3 - 1) * 600_000,
+                    y: self.home.y + (k / 3 - 1) * 600_000,
+                },
+                ..Player::default()
+            })
+            .collect();
+        self.herds.arrive();
+        for square in self.herds.lacking(&players) {
+            let sow = || self.sowing.sow(self.ground, square);
+            let group = self.sown.entry(square).or_insert_with(sow);
+            self.herds.lay(square, group.clone());
+        }
+        let mut awake = BTreeMap::new();
+        for beast in self.herds.step(0.0, &players, &mut Flat) {
+            awake.entry(beast.group).or_insert((beast.species, 0)).1 += 1;
+        }
+        awake
+    }
+
+    /// Il s'en va à 5 km : tout s'oublie.
+    fn leave(&mut self) {
+        let mut away = Player {
+            at: self.home,
+            ..Player::default()
+        };
+        away.at.x += 5_000_000;
+        assert!(self.herds.step(DT, &[away], &mut Flat).is_empty());
+    }
+
+    /// Les groupes du semis à moins de 1 km.
+    fn near(&self) -> Vec<&Group> {
+        let near = |g: &&Group| g.places.iter().any(|at| metres(*at, self.home) < 1_000.0);
+        self.sown.values().flatten().filter(near).collect()
+    }
+}
+
+#[test]
+fn three_quiet_days_around_home() {
+    quiet_days(if cfg!(debug_assertions) { 0 } else { 2 });
+}
+
+#[test]
+#[ignore = "deux planètes, vingt-quatre naissances"]
+fn everywhere_three_quiet_days() {
+    quiet_days(10);
+}
+
+/// Règle 23, avec la règle 19 : le carré d'une espèce interdite n'est jamais vide.
+fn quiet_days(sites: usize) {
+    let mut replaced = 0;
+    // La part de la compagne forte entre 200 m et 1 km, en pour cent : semée, puis gardée.
+    let mut parts = [vec![], vec![]];
+    for (seed, (name, home, fauna)) in
+        seeds().flat_map(|seed| homes(seed, sites).into_iter().map(move |home| (seed, home)))
+    {
+        // Au départ, puis après deux montées de cran : les écarts ont changé.
+        for rung in [0, 2] {
+            let mut around = Around::new(seed, home, &fauna, rung);
+            let friend = around.sowing.strong(fauna.birth).expect("a companion");
+            let gap = |s: u32| gap_at(fauna.seed, &fauna.species[s as usize], rung);
+            assert!(fauna.species[friend as usize].paced && gap(friend) == 1);
+
+            let first = around.awake();
+            let near = around.near();
+            let (mut changed, mut close, mut emptied) = (0, 0, 0);
+            let mut strong = [0, 0];
+            for group in &near {
+                let Some((species, count)) = first.get(&group.id) else {
+                    // Un sol trop étroit pour tout autre groupe ; rare, sinon la règle 19 casse.
+                    assert!(
+                        gap(group.species) > 0 && group.instead.iter().all(|g| gap(g.species) > 0)
+                    );
+                    emptied += 1;
+                    continue;
+                };
+                let kept = *species == group.species;
+                let far = group.places.iter().map(|at| metres(*at, home));
+                let close_by = far.fold(f32::MAX, f32::min) < 200.0;
+                close += usize::from(close_by);
+                if *species == friend {
+                    assert!(kept && !close_by, "{name} : la forte à la porte");
+                    strong[1] += 1;
+                } else {
+                    assert!(gap(*species) <= 0, "{name} : une +{}", gap(*species));
+                    assert!(kept || gap(group.species) > 0, "{name}");
+                }
+                strong[0] += usize::from(group.species == friend && !close_by);
+                let kin = &fauna.species[*species as usize];
+                assert!(kin.lives_in(fauna.birth) || kin.lives_in(province_at(group.at)));
+                assert!(kin.diet == Diet::Hunter || *count >= 2, "{name}");
+                changed += u32::from(!kept);
+            }
+            assert!(
+                emptied * 25 <= near.len(),
+                "{name} : {emptied} carrés vidés"
+            );
+            let beyond = near.len() - close;
+            assert!(strong[1] <= (beyond / 6).max(1), "{name} : {strong:?}");
+            assert_eq!(strong[1] == 0, strong[0] == 0, "{name} : {strong:?}");
+            if rung == 0 {
+                for (parts, count) in parts.iter_mut().zip(strong) {
+                    parts.push(count as f32 * 100.0 / beyond as f32);
+                }
+            }
+            println!(
+                "{seed} {name}, cran {rung} : {} groupes, {changed} remplacés ; de 200 m à 1 km, {beyond}, dont {} de la compagne sur {} semés",
+                near.len(), strong[1], strong[0]
+            );
+            replaced += changed;
+            let sheltered: Vec<u32> = near.iter().map(|g| g.id).collect();
+            let as_sown = |around: &Around, awake: &BTreeMap<u32, (u32, usize)>, skip: &[u32]| {
+                (awake.iter().filter(|(square, _)| !skip.contains(square)))
+                    .all(|(square, a)| around.sown[square].as_ref().map(|g| g.species) == Some(a.0))
+            };
+            assert!(as_sown(&around, &first, &sheltered), "au-delà de 1 km");
+
+            // Il part et revient : au troisième jour, rien n'a changé ; au quatrième, tout est rendu.
+            around.leave();
+            around.herds.set_day(3);
+            assert_eq!(around.awake(), first, "{name}");
+            around.leave();
+            around.herds.set_day(4);
+            let fourth = around.awake();
+            assert!(as_sown(&around, &fourth, &[]), "{name}");
+        }
+    }
+    assert!(replaced > 0);
+    for (name, mut parts) in ["semée", "gardée"].iter().zip(parts) {
+        parts.sort_by(f32::total_cmp);
+        let none = parts.iter().filter(|p| **p == 0.0).count();
+        println!(
+            "compagne {name} : {} naissances, médiane {:.1} %, pire {:.1} %, {none} à zéro",
+            parts.len(),
+            parts[parts.len() / 2],
+            parts[parts.len() - 1]
+        );
+    }
+}
+
+/// Règle 19 dans le premier kilomètre, le premier jour : ce que donnent les remplaçants, et ce que
+/// donnerait un carré simplement vidé.
+#[test]
+#[ignore = "une mesure, en --release"]
+fn density_in_the_first_kilometre() {
+    let mut gaps = [vec![], vec![]];
+    let mut slowest = std::time::Duration::ZERO;
+    for (seed, (_, home, fauna)) in
+        (1..=2).flat_map(|seed| homes(seed, 10).into_iter().map(move |home| (seed, home)))
+    {
+        let start = std::time::Instant::now();
+        let mut around = Around::new(seed, home, &fauna, 0);
+        slowest = slowest.max(start.elapsed());
+        let awake = around.awake();
+        let there = |emptied: bool| -> Vec<Vec2> {
+            (around.sown.values().flatten())
+                .filter(|g| (awake.get(&g.id)).is_some_and(|a| !emptied || a.0 == g.species))
+                .map(|g| g.at)
+                .collect()
+        };
+        let groups = [there(false), there(true)];
+        for turn in 0..8 {
+            let way = Vec2 { x: 1_000, y: 0 }.rotated(turn * 8_192);
+            let line: Vec<Vec2> = (0..200)
+                .map(|k| Vec2 {
+                    x: home.x + way.x * k * 5,
+                    y: home.y + way.y * k * 5,
+                })
+                .take_while(|at| walkable(around.ground, *at))
+                .collect();
+            if line.len() < 60 {
+                continue;
+            }
+            for (groups, gaps) in groups.iter().zip(&mut gaps) {
+                let (mut since, mut worst) = (0.0, 0.0_f32);
+                for at in &line {
+                    let seen = groups.iter().any(|g| metres(*g, *at) < 90.0);
+                    since = if seen { 0.0 } else { since + 2.0 };
+                    worst = worst.max(since);
+                }
+                gaps.push(worst);
+            }
+        }
+    }
+    println!("`around_birth` : {slowest:.1?} au pire");
+    for (name, gaps) in ["remplacés", "vidés"].iter().zip(&mut gaps) {
+        gaps.sort_by(f32::total_cmp);
+        let over = gaps.iter().filter(|g| **g > 60.0).count();
+        println!("{name} : {} marches, pire trou médian {:.0} s, 90 % sous {:.0}, pire {:.0}, au-delà de 60 s : {over}",
+            gaps.len(), gaps[gaps.len() / 2], gaps[gaps.len() * 9 / 10], gaps[gaps.len() - 1]);
+    }
+}
+
 /// Règle 19 : lignes droites au sec depuis les lieux de naissance ; le temps le plus long sans groupe
 /// à portée de vue. `cargo test --release -p core_sim --test herds density -- --ignored --nocapture`.
 #[test]
@@ -1078,14 +1426,7 @@ fn density_along_straight_walks() {
                         x: home.x + by(way.x),
                         y: home.y + by(way.y),
                     };
-                    let height = |i: i64, j: i64| {
-                        ground.height_mm(i64::from(at.x) + i * 750, i64::from(at.y) + j * 750)
-                    };
-                    let east = f64::from(height(1, 0) - height(-1, 0)) / 1_500.0;
-                    let south = f64::from(height(0, 1) - height(0, -1)) / 1_500.0;
-                    // La mer, même gelée, ou une pente de 40° : on ne va pas plus loin tout droit.
-                    let sea = ground.map().waters()[cell_at(at)] == Water::Sea;
-                    if sea || height(0, 0) < 500 || east.hypot(south) > 0.839 {
+                    if !walkable(ground, at) {
                         break;
                     }
                     let biome = ground.map().climate_at(at).biome;
@@ -1262,6 +1603,9 @@ fn cost_of_a_step() {
                 seed: 5 + k as u64,
                 at: places[0],
                 places,
+                instead: vec![],
+                sheltered: false,
+                stays: false,
             };
             s.herds.lay(group.id, Some(group));
         }

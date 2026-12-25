@@ -30,6 +30,9 @@ const HELD_MM: i32 = 25_000;
 /// Une arrivée prend fin quand tout est prêt autour du joueur, ou après tant de secondes.
 const ARRIVING: f32 = 60.0;
 
+/// Jours de partie, à partir de 1, où la naissance est protégée (règle 23).
+const SHELTERED_DAYS: u32 = 3;
+
 /// Écart de `a` à `b` au plus court : l'est rejoint l'ouest.
 pub fn apart(a: Vec2, b: Vec2) -> Vec2 {
     let half = i64::from(WIDTH_MM) / 2;
@@ -154,10 +157,12 @@ pub struct Herds {
     kinds: Vec<Kind>,
     load: Load,
     temper: Temper,
+    /// Jour de partie, à partir de 1.
+    day: u32,
     /// Carrés semés ; `None` : personne n'y vit.
     laid: BTreeMap<u32, Option<Group>>,
-    /// Places où se sont endormies les bêtes d'un groupe qui avait bougé.
-    left: BTreeMap<u32, Vec<Vec2>>,
+    /// Espèce et places des bêtes d'un groupe qui s'est endormi.
+    left: BTreeMap<u32, (u32, Vec<Vec2>)>,
     awake: BTreeMap<u32, Herd>,
     beasts: Vec<Beast>,
     /// Secondes d'arrivée qui restent : un groupe peut alors s'éveiller en vue.
@@ -186,6 +191,7 @@ impl Herds {
                 ..load
             },
             temper,
+            day: 1,
             laid: BTreeMap::new(),
             left: BTreeMap::new(),
             awake: BTreeMap::new(),
@@ -198,6 +204,13 @@ impl Herds {
     /// environs ne sont pas prêts, un groupe peut s'éveiller en vue. Sous-entendu à la création.
     pub fn arrive(&mut self) {
         self.arriving = ARRIVING;
+    }
+
+    /// Jour de partie, à partir de 1 ; le premier tant qu'on ne dit rien. Après le troisième, les
+    /// espèces fortes reprennent leurs carrés près de la naissance (règle 23) : un remplaçant déjà
+    /// éveillé reste, et ne cède sa place qu'une fois endormi.
+    pub fn set_day(&mut self, day: u32) {
+        self.day = day;
     }
 
     /// Confiance de l'espèce, de -100 à 100 : à l'appelant de la tenir (`fauna::trust_after`).
@@ -318,6 +331,19 @@ impl Herds {
         &self.beasts
     }
 
+    /// Qui tient ce carré : le groupe éveillé tel quel ; sinon celui du semis, ou, près de la
+    /// naissance les premiers jours, le premier de ses remplaçants que le joueur ne craint pas.
+    fn tenant<'a>(&self, sown: &'a Group) -> Option<&'a Group> {
+        let mut all = std::iter::once(sown).chain(&sown.instead);
+        if let Some(herd) = self.awake.get(&sown.id) {
+            return all.find(|group| group.species as usize == herd.species());
+        }
+        if self.day > SHELTERED_DAYS || !sown.sheltered || sown.stays {
+            return Some(sown);
+        }
+        all.find(|group| self.kinds[group.species as usize].gap <= 0)
+    }
+
     /// Distance du joueur à la bête la plus proche de ce groupe : où elles sont, où elles se sont
     /// endormies, sinon à leurs places.
     fn far(&self, players: &[Player], group: &Group) -> i32 {
@@ -325,7 +351,10 @@ impl Herds {
         let far = if let Some(herd) = self.awake.get(&group.id) {
             least(&herd.places())
         } else {
-            least(self.left.get(&group.id).unwrap_or(&group.places))
+            match self.left.get(&group.id) {
+                Some((species, places)) if *species == group.species => least(places),
+                _ => least(&group.places),
+            }
         };
         far.unwrap_or(i32::MAX)
     }
@@ -333,6 +362,7 @@ impl Herds {
     /// Groupes à cette distance au plus, du plus proche au plus lointain.
     fn near(&self, players: &[Player], reach: i32) -> Vec<(i32, &Group)> {
         let mut near: Vec<(i32, &Group)> = (self.laid.values().flatten())
+            .filter_map(|sown| self.tenant(sown))
             .filter(|group| self.load.only.is_none_or(|only| only == group.species))
             .map(|group| (self.far(players, group), group))
             .filter(|(far, _)| *far <= reach)
@@ -361,7 +391,7 @@ impl Herds {
     /// Endort et éveille ce qu'il faut : les groupes les plus proches, sous les deux plafonds.
     fn wake(&mut self, players: &[Player], terrain: &mut impl Terrain) {
         let (mut beasts, mut species) = (0, Vec::new());
-        let mut chosen = Vec::new();
+        let (mut chosen, mut woken) = (Vec::new(), Vec::new());
         let mut near = self.near(players, self.load.sleep_mm);
         near.retain(|(far, group)| {
             let there =
@@ -384,21 +414,24 @@ impl Herds {
                 species.push(group.species);
             }
             chosen.push(group.id);
+            if !self.awake.contains_key(&group.id) {
+                woken.push(group.clone());
+            }
         }
         let left = &mut self.left;
         self.awake.retain(|id, herd| {
             let stays = chosen.contains(id);
             if !stays {
-                left.insert(*id, herd.places());
+                left.insert(*id, (herd.species() as u32, herd.places()));
             }
             stays
         });
-        for id in chosen {
-            if let (false, Some(Some(group))) = (self.awake.contains_key(&id), self.laid.get(&id)) {
-                if let Some(build) = self.kinds[group.species as usize].build {
-                    let herd = Herd::new(group, self.left.remove(&id), &build, terrain);
-                    self.awake.insert(id, herd);
-                }
+        for group in woken {
+            if let Some(build) = self.kinds[group.species as usize].build {
+                let left = self.left.remove(&group.id);
+                let places = left.and_then(|(s, places)| (s == group.species).then_some(places));
+                let herd = Herd::new(&group, places, &build, terrain);
+                self.awake.insert(group.id, herd);
             }
         }
         // Un carré quitté s'oublie, et ses bêtes retrouvent leur place.

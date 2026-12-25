@@ -138,6 +138,32 @@ pub enum Gait {
     Run = 3,
 }
 
+impl Gait {
+    /// L'allure à cette vitesse, pour un corps qui marche et trotte à celles-ci (mm/s ; nulle :
+    /// inconnue). `running` : il court, quelle que soit sa vitesse.
+    pub fn at(speed: i32, walk: i32, cruise: i32, running: bool) -> Self {
+        if running || cruise > 0 && speed > cruise * 105 / 100 {
+            Self::Run
+        } else if speed <= 300 {
+            Self::Still
+        } else if walk > 0 && speed > walk * 130 / 100 {
+            Self::Trot
+        } else {
+            Self::Walk
+        }
+    }
+
+    /// D'où l'on entend un corps à cette allure, en mm, avant ce que le lieu et le jour y changent.
+    /// On ne court pas tapi.
+    pub fn noise(self, crouching: bool) -> i32 {
+        if crouching && self < Self::Run {
+            CROUCHED
+        } else {
+            NOISE[self as usize]
+        }
+    }
+}
+
 /// Ce que coûte chaque allure en faim et en soif, en pour cent, et d'où elle s'entend, en mm.
 const TOLL: [i32; 4] = [70, 85, 110, 220];
 const NOISE: [i32; 4] = [4_000, 8_000, 14_000, 25_000];
@@ -434,25 +460,13 @@ impl Shore {
     /// Allure au sol, d'après ce que ce corps appelle marcher et trotter.
     pub fn gait(&self, s: &Senses) -> Gait {
         let c = &self.config;
-        if s.running || c.cruise > 0 && s.speed > c.cruise * 105 / 100 {
-            Gait::Run
-        } else if s.speed <= 300 {
-            Gait::Still
-        } else if c.walk > 0 && s.speed > c.walk * 130 / 100 {
-            Gait::Trot
-        } else {
-            Gait::Walk
-        }
+        Gait::at(s.speed, c.walk, c.cruise, s.running)
     }
 
     /// D'où l'on s'entend, en mm.
     pub fn noise(&self, s: &Senses) -> i32 {
         let gait = self.gait(s);
-        let made = if s.crouching && gait < Gait::Run {
-            CROUCHED
-        } else {
-            NOISE[gait as usize]
-        };
+        let made = gait.noise(s.crouching);
         let made = if self.digging > 0 {
             made.max(12_000)
         } else {

@@ -5,6 +5,7 @@
 ## Ce que ça fait
 
 - **Semis.** Le monde est découpé en carrés de 128 m, un groupe au plus par carré. La graine tire l'espèce parmi celles de la province qui supportent le climat du point (à défaut, la moins mal adaptée), l'effectif, la place, la graine du groupe et un numéro stable par bête. Tout est en entiers ; l'ordre de chargement ne change rien. Jamais sous 1,2 m d'altitude, dans une case de lac ou de rivière de la carte, ni sur plus de 27°. Désert et glace : un carré sur deux.
+- **Près de la naissance (règle 23).** À moins de 1 km, un groupe du semis porte aussi ses remplaçants, tirés dans un ordre fixé par la graine (`Group::instead`). Les trois premiers jours, `Herds` n'y éveille que des espèces du niveau du joueur ou plus faibles, et quelques groupes de la compagne forte de la province de naissance : aucun à moins de 200 m, un groupe sur six au plus au-delà, un au moins si le semis en porte. Une espèce trop forte cède son carré à son premier remplaçant permis ; le carré ne reste vide que si le sol est trop étroit pour tout autre groupe (3 sur 140 au pire, `red_pit`, graine 2, au deuxième cran). Au quatrième jour, elle le reprend.
 - **Effectifs.** Brouteuses et petites proies par 3 à 8, omnivores et charognardes par 2 à 4, chasseuses par 1 à 3.
 - **Chargement.** Les groupes les plus proches, 24 bêtes et 8 espèces au plus. Un groupe s'éveille à 130 m et s'endort à 170 m, mesurés à sa bête la plus proche. **Rien ne s'éveille à moins de 90 m**, sauf à l'arrivée (création de la partie, voyage) : un groupe manqué attend qu'on s'éloigne. Le semis et les corps se demandent à 300 m. Un groupe se réveille là où il s'était endormi ; quand son carré est oublié (vers 560 m), il retrouve sa place de semis. Un corps large écarte les places du semis à l'éveil. Le rayon de sortie est borné à 500 m (au-delà de 600 m, le recentrage casse les corps).
 - **Au calme.** Brouter, quelques petits pas, une tête levée au moins ; toutes les 35 à 80 s, le groupe change de coin (12 à 24 m) ; à plus de 35 m de sa place, il y revient.
@@ -16,8 +17,9 @@
 ## Pour le pont
 
 ```rust
-let sowing = Sowing::new(&fauna).around_birth(home);      // une fois par partie
+let sowing = Sowing::new(&fauna).around_birth(&ground, home);  // une fois par partie, au chargement
 let mut herds = Herds::new(&fauna, rung, temper, Load::default());
+herds.set_day(day);                                       // puis à chaque aube ; premier jour : 1
 
 // Après un voyage ou une sauvegarde relue : herds.arrive();
 
@@ -42,6 +44,7 @@ for beast in herds.step(delta, &players, &mut terrain) {
 // Un numéro absent de la liste s'est endormi : retirer son corps.
 ```
 
+- **Règle 23** : l'appelant pose tous les groupes que rend `sow`, forts compris ; `Herds` choisit qui s'éveille selon le jour. Sans `around_birth`, rien n'est protégé ; sans `set_day`, le premier jour dure toujours.
 - `Terrain` : `height_mm(x, y)` et `depth_mm(x, y)`, en millimètres du monde, `x` ramené dans un tour. Dans le ruban, la profondeur vaut moins la hauteur : seule la mer existe. La règle ne suppose rien d'autre sur l'eau.
 - **`Terrain` lit une grille déjà posée, jamais `Ground::height_mm` à chaque appel.** Quatre bêtes en fuite lisent 260 points par pas en moyenne, 1 050 au pire, donc jusqu'à plusieurs milliers à 24 bêtes. Il faut 0,2 µs par lecture au plus, soit le morceau de terrain chargé, au pas de 0,75 m environ, jusqu'à 45 m autour de chaque bête (soit `sleep_mm` + 45 m autour du joueur). Là où le morceau fin manque, le morceau grossier suffit ; `Ground::height_mm` ne sert que de repli rare.
 - Arrivée : elle est sous-entendue à la création, demandée par `arrive()`, et finit d'elle-même quand tout est semé et bâti à 130 m, ou après 60 s de pas. Tenir l'écran de chargement jusqu'à ce que `lacking` et `wanted` n'aient plus rien de proche.
@@ -66,14 +69,14 @@ for beast in herds.step(delta, &players, &mut terrain) {
 
 Machine chargée par d'autres agents (25/12/2026) : les temps sont à confirmer au calme.
 
-**Densité (règle 19).** Lignes droites de 1 500 m au plus depuis les dix lieux de naissance, deux graines, huit caps ; on s'arrête à la mer, même gelée (la banquise n'a pas de bêtes de terre), ou devant une pente de 40°. Carte version 6. Marche à 2,5 m/s (entre le pas et le trot du joueur), groupe vu à 90 m.
+**Densité (règle 19).** Lignes droites de 1 500 m au plus depuis les dix lieux de naissance, deux graines, huit caps ; on s'arrête à la mer, même gelée (la banquise n'a pas de bêtes de terre), ou devant une pente de 40°. Carte version 7. Marche à 2,5 m/s (entre le pas et le trot du joueur), groupe vu à 90 m.
 
 | Paysage | Marches | Plus long temps sans groupe en vue, médiane | 90 % des marches sous | Pire | Au-delà de la limite |
 |---|---|---|---|---|---|
-| Ailleurs (60 s) | 107, 107 km | moins de 1 s | 12 s | 132 s | 6 |
-| Désert, glace (120 s) | 39, 33 km | 36 s | 94 s | 246 s | 2 |
+| Ailleurs (60 s) | 96, 94 km | moins de 1 s | 12 s | 128 s | 6 |
+| Désert, glace (120 s) | 35, 32 km | 30 s | 90 s | 246 s | 1 |
 
-La règle dit « au plus » : elle est donc **tenue dans 95 % des marches, pas partout**. Cause probable des écarts, vue en partie : carrés vides en montagne, dans les marais et au bord de l'eau. Pourquoi 128 m : les groupes se posent dans les 48 m du milieu du carré, donc une ligne droite passe toujours à 88 m au plus d'une rangée ; et un rayon d'éveil de 130 m porte trois ou quatre groupes, une quinzaine de bêtes, sous le plafond de 24.
+La règle dit « au plus » : elle est donc **tenue dans 94 % des marches, pas partout**. Cause probable des écarts, vue en partie : carrés vides en montagne, dans les marais et au bord de l'eau. Pourquoi 128 m : les groupes se posent dans les 48 m du milieu du carré, donc une ligne droite passe toujours à 88 m au plus d'une rangée ; et un rayon d'éveil de 130 m porte trois ou quatre groupes, une quinzaine de bêtes, sous le plafond de 24.
 
 **Conduite, vrai sol.** Une espèce paisible par lieu de naissance, deux graines, vingt lieux : approche à 1,4 m/s, poursuite à 6 m/s, puis dix minutes de calme. Jamais dans l'eau, jamais emporté par une pente, groupe large de 6 à 13 m à la fin, deux minutes-bêtes sans bouger sur un millier, virage de 39 rad/min au pire (`white_lagoon`, graine 2 ; la preuve refuse 40). Deux corps de 1,4 m de long se sont approchés à 0,32 m de centre à centre au pire (`two_water_lake`, graine 2), 1,1 à 1,9 m le plus souvent.
 
@@ -99,7 +102,10 @@ Le choix du cap commun coûte maintenant 90 lectures au plus par pas (compté da
 
 - Dans un troupeau qui part au galop, deux corps peuvent se chevaucher un instant.
 - Une province peut n'avoir aucune espèce paisible ; celle de la naissance a toujours une sociable (règle 21).
-- **La règle 23 n'est pas tenue** : rien n'écarte encore les espèces +2, ni la seconde +1, à moins de 1 km de la naissance les trois premiers jours. Seul un cercle de 30 m est vide.
+- Règle 23 : si le semis ne pose aucune compagne forte entre 200 m et 1 km (`white_lagoon`, graine 1), on n'en force aucune : on ne la croise pas près de la naissance les trois premiers jours.
+- Règle 23 : au quatrième jour, un remplaçant éveillé reste tant qu'il ne s'endort pas (170 m). Le joueur qui ne quitte pas son coin garde donc ses voisins. La même bête garde son numéro, mais un numéro absent puis revenu peut avoir changé d'espèce ce jour-là.
+- Règle 23 : elle porte sur la place du semis. Une forte semée juste au-delà de 1 km peut entrer de quelques dizaines de mètres en marchant ou en chassant.
+- Pour une preuve avec une espèce forte près de la naissance, autre que la compagne : `set_day(4)`. `Sowing::nearest` lit le semis nu, sans la règle 23.
 - La carte connaît des lacs et des rivières que le ruban ne dessine pas : le semis les évite, la conduite les traverse tant que `depth_mm` ne les donne pas.
 - Une craintive marche devant un joueur qui la suit sans jamais se lasser. Aucune fatigue ici : le souffle est dans `Walker`.
 - Une bête contourne ce qu'elle voit devant elle ; elle ne cherche pas de chemin (`slope::path`). Au fond d'un relief compliqué, le groupe peut renoncer à rentrer et adopter son nouveau coin.
