@@ -51,6 +51,8 @@ const NOWHERE := Vector2(1.0e7, 1.0e7)
 ## Posé par le menu (`game/open_door.gd`) : `seed`, `site`, `fresh` (une vie neuve), `menu` (on y
 ## retourne par Échap). Les arguments de la ligne de commande passent devant.
 static var launch := {}
+## Ce qui passe devant la ligne de commande au prochain chargement (changement de graine du debug).
+static var again := {}
 
 var land: OpenLand
 var player := Creature.new()
@@ -93,6 +95,10 @@ func _ready() -> void:
 	for argument in OS.get_cmdline_user_args():
 		var parts := argument.trim_prefix("--").split("=")
 		options[parts[0]] = parts[1] if parts.size() > 1 else ""
+	if not again.is_empty():
+		options.erase("at")
+		options.merge(again, true)
+		again = {}
 	if options.has("ribbon"):
 		var kind: GDScript = {"walk": RibbonWalk, "lake": RibbonLake, "trunk": RibbonTrunk}.get(
 			options["ribbon"], RibbonPilot
@@ -102,8 +108,9 @@ func _ready() -> void:
 	if options.has("debug"):
 		_save = load("res://world/debug/debug_menu.gd").SAVE
 	var saved := {}
-	if options.has("fresh") and not options.has("debug"):
-		_set_aside()
+	if options.has("fresh"):
+		if not options.has("debug"):
+			_set_aside()
 	elif _pilot == null:
 		saved = kept(_save)
 	_seed = int(options.get("seed", saved.get("seed", 1)))
@@ -305,12 +312,17 @@ func _process(delta: float) -> void:
 	var step := minf(delta, 1.0 / 25.0)
 	_time += step
 	_recentre()
+	if _debug != null and _debug.tools.flying():
+		_debug.tools.fly(step)
+		return
 	_drive(step)
 	_life.drive(step)
 	_wade()
 	if _trunks != null:
 		_trunks.follow(player, step)
 	player.advance(step)
+	if _debug != null:
+		_debug.tools.hasten(step)
 	_life.follow(step)
 	_light.apply(_life.hour())
 	_camera.follow(step, player, _life.is_resting(), false, _pilot != null, _time, 0.0)

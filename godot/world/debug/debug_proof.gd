@@ -20,6 +20,15 @@ func _run() -> void:
 	var map: Control = _menu.map
 	var creatures: Control = _menu.creatures
 	var world: Node3D = _menu.world
+	if world.options.has("fresh"):
+		await _wait(3.0)
+		await _shot("18-nouvelle-planete")
+		print("DEBUG SHOTS: DONE, seed %d" % world._seed)
+		get_tree().quit()
+		return
+	if world.options.has("debug-flight"):
+		await _flight()
+		return
 	await _shot("00-jeu")
 	_menu.open_menu(0)
 	await _until(func() -> bool: return map._ready_map)
@@ -73,8 +82,86 @@ func _run() -> void:
 	get_tree().quit()
 
 
+## Le vol : l'éventail court, saute, puis bat des ailes tant qu'Espace est tenu ; puis le groupe.
+func _flight() -> void:
+	var world: Node3D = _menu.world
+	await _wear(3, 0.0)
+	Input.action_press("swim_up")
+	Input.action_press("creature_run")
+	await _wait(3.0)
+	var jumped: bool = world.player.motor.jump()
+	Input.action_press("creature_jump")
+	var highest := 0.0
+	var flew := false
+	for k in 60:
+		await _wait(0.1)
+		highest = maxf(highest, world.player.motor.altitude)
+		flew = flew or world.player.motor.flying
+	print("DEBUG SHOTS: jumped %s, flew %s, altitude max %.1f m, mode %s" % [jumped, flew, highest, world.player.motor.flight])
+	await _shot("19-vol")
+	Input.action_release("creature_jump")
+	Input.action_release("swim_up")
+	Input.action_release("creature_run")
+	await _wait(8.0)
+	await _menu.go(Vector2(world.place_mm()) / 1000.0, "au sol")
+	_menu.tools.summon()
+	await _wait(20.0)
+	await _shot("20-groupe-devant")
+	print("DEBUG SHOTS: DONE")
+	get_tree().quit()
+
+
 func extra() -> void:
-	pass
+	var tools: Node = _menu.tools
+	var world: Node3D = _menu.world
+	for tab in [2, 3, 4, 5, 6]:
+		_menu.open_menu(tab)
+		await _shot("12-onglet-%d" % tab)
+	_menu.close_menu()
+	tools.summon()
+	await _wait(25.0)
+	var placed := 0
+	for beast: RefCounted in world._herds._beasts.values():
+		placed += int(beast.placed)
+	print("DEBUG SHOTS: beasts placed %d" % placed)
+	await _shot("13-groupe")
+	tools.set_pace(0)
+	for hour: float in [0.0, 12.0, 18.0]:
+		tools._hour_slider.value = hour
+		await _shot("14-heure-%02d" % int(hour))
+	tools._start_light.button_pressed = true
+	tools.speed = 10.0
+	var from: Vector2i = world.place_mm()
+	Input.action_press("swim_up")
+	await _wait(5.0)
+	Input.action_release("swim_up")
+	print("DEBUG SHOTS: fast run %.0f m in 5 s" % (Vector2(world.place_mm() - from).length() / 1000.0))
+	tools.speed = 1.0
+	tools.set_fly(true)
+	Input.action_press("creature_jump")
+	await _wait(3.0)
+	Input.action_release("creature_jump")
+	Input.action_press("swim_up")
+	Input.action_press("creature_run")
+	await _wait(8.0)
+	Input.action_release("swim_up")
+	Input.action_release("creature_run")
+	await _shot("15-vol-libre")
+	tools.set_fly(false)
+	await _until(func() -> bool: return not _menu.busy)
+	print("DEBUG SHOTS: landed at %s" % world.place_mm())
+	await _shot("16-pose")
+	await tools.capture()
+	for box: CheckBox in _menu._tabs.get_node("Affichage").find_children("*", "CheckBox", true, false):
+		box.button_pressed = false
+	for box: CheckBox in _menu._tabs.get_node("Faune").find_children("*", "CheckBox", true, false):
+		box.button_pressed = true
+	_menu._tabs.get_node("Affichage").find_children("*", "OptionButton", true, false)[0].item_selected.emit(0)
+	await _shot("17-tout-eteint")
+	if world.options.has("debug-seed"):
+		print("DEBUG SHOTS: new planet")
+		tools._new_planet(7)
+		await _wait(600.0)
 
 
 func _wear(row: int, power: float) -> void:

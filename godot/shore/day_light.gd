@@ -75,7 +75,11 @@ func height_at(hour: float) -> float:
 ## `rise` : l'aube d'une nuit réussie, de 0 à 1.
 func apply(hour: float, rise := 0.0) -> void:
 	var high := height_at(hour) + DAWN_LIFT * smoothstep(0.0, 1.0, rise)
-	var turn := DUSK_TURN if hour < 2.3 else DAWN_TURN
+	apply_at(high, DUSK_TURN if hour < 2.3 else DAWN_TURN, rise)
+
+
+## Le soleil à `high` degrés au-dessus de l'horizon, à l'azimut `turn` (menu de debug).
+func apply_at(high: float, turn: float, rise := 0.0) -> void:
 	var toward := _way(high, turn)
 	var day := smoothstep(-1.5, 5.0, high)
 	night = 1.0 - smoothstep(-6.0, 4.0, high)
