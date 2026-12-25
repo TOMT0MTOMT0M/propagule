@@ -147,6 +147,7 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [creatures-recette.md](systemes/creatures-recette.md) | Recette format 3, bouche, yeux, `compose`, lignes de trame | à jour au 22/12/2026 |
 | [creatures-sens.md](systemes/creatures-sens.md) | Vue et bouche mesurées sur le corps | à jour au 22/12/2026 |
 | [creatures-faune.md](systemes/creatures-faune.md) | Corps et robes tirés d'une graine | à jour ; pas branché dans Godot |
+| [creatures-chair.md](systemes/creatures-chair.md) | Chair : masses des membres, section du tronc, corps de banc | à jour ; pas encore vu dans Godot |
 | [creatures-peau.md](systemes/creatures-peau.md) | Peau, œil, mouillé, duvet, chairs | à jour (état commité) |
 | [creatures-ailes.md](systemes/creatures-ailes.md) | Ailes en tissu et repli | chantier en cours |
 | [creatures-pose-et-allures.md](systemes/creatures-pose-et-allures.md) | Marche, trot, galop, vol, repos | chantier en cours |

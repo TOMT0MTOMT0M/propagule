@@ -39,7 +39,7 @@ impl Section {
         belly: 0.0,
     };
 
-    fn mix(&self, other: &Self, t: f32) -> Self {
+    pub(crate) fn mix(&self, other: &Self, t: f32) -> Self {
         let mix = |a: f32, b: f32| a + (b - a) * t;
         Self {
             width: mix(self.width, other.width),
@@ -62,6 +62,25 @@ pub struct Muscle {
     pub back: f32,
 }
 
+impl Muscle {
+    /// D'un renflement à l'autre. Un muscle absent prend la place de celui qui le remplace.
+    pub(crate) fn mix(&self, other: &Self, t: f32) -> Self {
+        let (a, b) = match (self.reach > 0.0, other.reach > 0.0) {
+            (true, false) => (self, self),
+            (false, true) => (other, other),
+            _ => (self, other),
+        };
+        let mix = |a: f32, b: f32| a + (b - a) * t;
+        Self {
+            at: mix(a.at, b.at),
+            reach: mix(a.reach, b.reach),
+            around: mix(self.around, other.around),
+            front: mix(self.front, other.front),
+            back: mix(self.back, other.back),
+        }
+    }
+}
+
 /// Largeur du raccord avec ce qui est déjà là : `base` jusqu'à `from` mètres du départ de la
 /// forme, puis descente jusqu'à `tip` à `to` mètres.
 #[derive(Clone, Copy, Debug)]
@@ -79,6 +98,16 @@ impl Blend {
             tip: k,
             from: 0.0,
             to: 1.0,
+        }
+    }
+
+    pub(crate) fn mix(&self, other: &Self, t: f32) -> Self {
+        let mix = |a: f32, b: f32| a + (b - a) * t;
+        Self {
+            base: mix(self.base, other.base),
+            tip: mix(self.tip, other.tip),
+            from: mix(self.from, other.from),
+            to: mix(self.to, other.to),
         }
     }
 

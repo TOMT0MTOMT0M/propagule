@@ -7,6 +7,7 @@
 //! de crête ; s'il en gagne, c'est [`Build`] qu'il faudra remplir avec.
 
 use crate::field::{smoothstep, Blend, Muscle, Section, Shape};
+use crate::masses::{Limb, Zones};
 use crate::skeleton::{Bone, Skeleton};
 use creature_core::{SegmentKind, Side};
 use fast_surface_nets::glam::{Quat, Vec3};
@@ -23,6 +24,8 @@ pub struct Build {
     pub crawling: f32,
     /// Rayon le plus fort de l'axe, en mètres.
     pub girth: f32,
+    /// 0 à 1, d'une vingtaine de kilos à plus d'une tonne : bas de pattes en colonnes, tronc large.
+    pub heavy: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +56,10 @@ struct Anatomy<'a> {
     roles: Vec<Role>,
     /// Position le long de l'axe principal, de 0 (racine) à 1 (tête), aux deux bouts de l'os.
     progress: Vec<(f32, f32)>,
+    /// Bassin, flanc, coffre et encolure, le long du même axe.
+    zones: Zones,
+    /// Membres d'appui montés sur un bassin ou une omoplate, par os de la cuisse ou du bras.
+    limbs: Vec<Option<Limb>>,
     build: Build,
 }
 
@@ -60,7 +67,8 @@ struct Anatomy<'a> {
 /// ne saurait pas les rendre.
 pub fn pieces(skeleton: &Skeleton, finest: f32) -> Vec<Piece> {
     let bones = &skeleton.bones;
-    let anatomy = Anatomy::of(bones);
+    let mut anatomy = Anatomy::of(bones);
+    anatomy.find_limbs();
     let shapes: Vec<Shape> = (0..bones.len()).map(|i| anatomy.bone_shape(i)).collect();
     // La copie reflétée d'un os le suit immédiatement dans le squelette.
     let twin = |i: usize| {
@@ -74,6 +82,23 @@ pub fn pieces(skeleton: &Skeleton, finest: f32) -> Vec<Piece> {
     let mut pieces: Vec<Piece> = originals()
         .map(|i| (shapes[i], twin(i).map(|t| shapes[t])))
         .collect();
+    pieces.extend(
+        originals()
+            .filter_map(|i| anatomy.filler(i))
+            .map(|s| (s, None)),
+    );
+    // Les masses à cheval sur le tronc, avant les détails : elles se fondent dans la chair des os.
+    for i in originals() {
+        let Some(limb) = &anatomy.limbs[i] else {
+            continue;
+        };
+        let other = twin(i).and_then(|t| anatomy.limbs[t].as_ref());
+        let others = other.map(|limb| limb.masses(&anatomy.build));
+        for (k, shape) in limb.masses(&anatomy.build).into_iter().enumerate() {
+            pieces.push((shape, others.as_ref().map(|o| o[k])));
+        }
+    }
+    pieces.retain(|(shape, _)| shape.radius_a.max(shape.radius_b) > 0.0);
     let mut details: Vec<Piece> = Vec::new();
     for i in originals() {
         let own = anatomy.limb_details(i, &shapes[i]);
@@ -155,7 +180,14 @@ impl<'a> Anatomy<'a> {
             .map(|i| bones[i].radius_head.max(bones[i].radius_tail))
             .fold(0.0, f32::max);
         let clearance = (belly - ground) / girth;
+        // Le poids, d'après les capsules de la recette, à la densité de l'eau.
+        let capsule = |b: &Bone| {
+            let (a, c) = (b.radius_head, b.radius_tail);
+            std::f32::consts::PI / 3.0 * b.length() * (a * a + a * c + c * c)
+        };
+        let kilos = 1_000.0 * bones.iter().map(capsule).sum::<f32>();
         let build = Build {
+            heavy: smoothstep((kilos.max(0.01).log10() - 1.3) / 1.8),
             lean: smoothstep((clearance - 0.4) / 2.4),
             crawling: 1.0 - smoothstep(clearance / 0.8),
             girth,
@@ -210,8 +242,62 @@ impl<'a> Anatomy<'a> {
             children,
             roles,
             progress,
+            zones: Zones::default(),
+            limbs: vec![None; bones.len()],
             build,
         }
+    }
+
+    /// Les membres qui portent le corps, et les zones du tronc que leurs attaches délimitent.
+    fn find_limbs(&mut self) {
+        let bones = self.bones;
+        let ground = bones
+            .iter()
+            .map(|b| b.tail.y - b.radius_tail)
+            .fold(f32::MAX, f32::min);
+        // Bassin ou omoplate, cuisse, jambe, puis la suite, jusqu'à un pied qui touche le sol.
+        let chains: Vec<Vec<usize>> = (0..bones.len())
+            .filter(|i| self.roles[*i] == Role::Girdle)
+            .map(|i| {
+                std::iter::successors(Some(i), |i| self.children[*i].first().copied()).collect()
+            })
+            .filter(|chain: &Vec<usize>| {
+                let tip = &bones[chain[chain.len() - 1]];
+                let low = tip.tail.y - tip.radius_tail < ground + 0.25 * self.build.girth;
+                chain.len() >= 4 && low
+            })
+            .collect();
+        let on_axis = |chain: &Vec<usize>| {
+            let trunk = bones[chain[0]].parent?;
+            let bone = &bones[trunk];
+            let t = (bones[chain[0]].head - bone.head).dot(axis_of(bone)) / bone.length();
+            let (from, to) = self.progress[trunk];
+            Some(mix(from, to, t))
+        };
+        self.zones = Zones::between(chains.iter().filter_map(on_axis));
+        let main: Vec<usize> = (0..bones.len())
+            .filter(|i| self.roles[*i] == Role::Spine)
+            .collect();
+        let barrel = main.iter().map(|i| {
+            let (from, to) = self.progress[*i];
+            let ends = [
+                self.trunk_section(*i, from, 0),
+                self.trunk_section(*i, to, 1),
+            ];
+            (&bones[*i], ends)
+        });
+        let barrel: Vec<_> = barrel.collect();
+        for chain in &chains {
+            self.limbs[chain[1]] = Some(Limb::of(bones, chain, &barrel));
+        }
+    }
+
+    /// Le membre dont cet os est le bassin ou l'omoplate, la cuisse, la jambe ou le canon.
+    fn limb_of(&self, i: usize) -> Option<&Limb> {
+        self.limbs
+            .iter()
+            .flatten()
+            .find(|limb| limb.chain.contains(&i))
     }
 
     /// L'enfant qui prolonge cet os bout à bout, s'il y en a un.
@@ -314,6 +400,9 @@ impl<'a> Anatomy<'a> {
         // Un genou garde un angle ; une colonne, non.
         let softness = if bone.kind == SegmentKind::Axis {
             1.0
+        } else if self.roles[i] == Role::Shank || self.roles[i] == Role::LowerLimb {
+            // Le jarret et le poignet gardent un angle plus net que le genou.
+            0.3
         } else {
             0.45
         };
@@ -357,7 +446,12 @@ impl<'a> Anatomy<'a> {
         shape.blend = self.blend(i, stiff);
         match self.roles[i] {
             Role::Spine | Role::Tail | Role::Head => self.dress_axis(i, &mut shape),
-            role => self.dress_limb(role, &mut shape),
+            role => {
+                self.dress_limb(role, &mut shape);
+                if let Some(limb) = self.limb_of(i) {
+                    limb.dress(i, &mut shape, &self.build);
+                }
+            }
         }
         shape
     }
@@ -417,26 +511,10 @@ impl<'a> Anatomy<'a> {
     /// Tronc, cou, queue et tête.
     fn dress_axis(&self, i: usize, shape: &mut Shape) {
         let Build {
-            lean,
-            crawling,
-            girth,
+            crawling, girth, ..
         } = self.build;
         let bone = &self.bones[i];
         let (from, to) = self.progress[i];
-        let section = |radius: f32, at: f32| {
-            // 1 sur le tronc, 0 sur le cou et la queue.
-            let trunk = smoothstep((radius / girth - 0.45) / 0.4);
-            // Poitrine profonde aux deux tiers, taille creusée au tiers.
-            let chest = (1.0 - ((at - 0.5) / 0.3).powi(2)).max(0.0);
-            let waist = (1.0 - ((at - 0.22) / 0.2).powi(2)).max(0.0);
-            let depth = mix(0.16, 0.05, lean) + lean * (0.22 * chest - 0.12 * waist);
-            Section {
-                width: mix(0.84, mix(0.97, 0.86, lean) + 0.2 * crawling, trunk),
-                height: mix(1.04, 1.0 - 0.14 * crawling, trunk),
-                ridge: mix(0.08, 0.07 + 0.11 * lean, trunk),
-                belly: depth * trunk,
-            }
-        };
         match self.roles[i] {
             Role::Tail => {
                 let tail = |radius: f32| {
@@ -478,12 +556,36 @@ impl<'a> Anatomy<'a> {
                 };
             }
             _ => {
-                shape.sections = [
-                    section(bone.radius_head, from),
-                    section(bone.radius_tail, to),
-                ]
+                shape.sections = [self.trunk_section(i, from, 0), self.trunk_section(i, to, 1)];
             }
         }
+    }
+
+    /// Entre deux vertèbres renflées, la peau ne suit pas l'étranglement jusqu'au fond : ce fourreau
+    /// en garde les trois quarts.
+    fn filler(&self, i: usize) -> Option<Shape> {
+        let next = self.continuation(i)?;
+        if self.roles[i] != Role::Spine || self.roles[next] != Role::Spine {
+            return None;
+        }
+        let (a, b) = (&self.bones[i], &self.bones[next]);
+        let radius = 0.75 * a.radius_head.min(b.radius_tail);
+        if radius <= a.radius_tail.min(b.radius_head) {
+            return None;
+        }
+        let (from, to) = (a.head.lerp(a.tail, 0.3), b.head.lerp(b.tail, 0.7));
+        let up = Vec3::Y - Vec3::Z * (axis_of(a).y * 0.5);
+        let mut shape = Shape::cone(i, from, to, (radius, radius), up, 0.6 * radius);
+        let section = self.zones.section(&self.build, radius, self.progress[i].1);
+        shape.sections = [section; 2];
+        Some(shape)
+    }
+
+    /// Section du tronc ou du cou à un bout de l'os `i`, à la place `at` de l'axe.
+    fn trunk_section(&self, i: usize, at: f32, end: usize) -> Section {
+        let bone = &self.bones[i];
+        let radius = [bone.radius_head, bone.radius_tail][end];
+        self.zones.section(&self.build, radius, at)
     }
 
     fn dress_limb(&self, role: Role, shape: &mut Shape) {
@@ -498,7 +600,21 @@ impl<'a> Anatomy<'a> {
         };
         let round = Section::ROUND;
         match role {
-            Role::Girdle | Role::Shank => {}
+            Role::Shank => {}
+            Role::Girdle => {
+                // Un lobe court et couché n'est pas une boule posée sur le flanc : il s'étale et
+                // s'y fond.
+                let stubby = 1.0 - smoothstep(shape.length / shape.radius_a - 1.8);
+                let lobe = stubby * smoothstep((shape.axis.x.abs() - 0.6) / 0.3);
+                let wide = Section {
+                    width: 0.85,
+                    height: 1.45,
+                    ..round
+                };
+                shape.sections = [round.mix(&wide, lobe); 2];
+                shape.blend.base *= 1.0 + 0.6 * lobe;
+                shape.blend.tip = mix(shape.blend.tip, shape.blend.base, lobe);
+            }
             Role::UpperLimb => {
                 shape.sections = [
                     Section {
@@ -511,8 +627,8 @@ impl<'a> Anatomy<'a> {
                 shape.muscles = [
                     muscle(0.42, 0.4, 0.14, 0.16, 0.2),
                     muscle(0.8, 0.2, -0.05, 0.0, -0.05),
-                    // Rotule.
-                    muscle(1.0, 0.2, 0.0, 0.14, 0.0),
+                    // Rotule : à peine un relief, sinon le genou fait une boule.
+                    muscle(1.0, 0.2, 0.0, 0.04, 0.0),
                 ];
             }
             Role::LowerLimb => {
@@ -527,7 +643,7 @@ impl<'a> Anatomy<'a> {
                 shape.muscles = [
                     muscle(0.27, 0.27, 0.06, 0.0, 0.42),
                     muscle(0.72, 0.3, -0.16, 0.0, 0.0),
-                    muscle(0.0, 0.16, 0.0, 0.14, 0.0),
+                    muscle(0.0, 0.16, 0.0, 0.04, 0.0),
                 ];
             }
             Role::Foot => {
@@ -605,6 +721,9 @@ impl<'a> Anatomy<'a> {
         let shoulder = bone.parent.and_then(up);
         let arm = !foot && shoulder.is_some_and(|p| self.roles[p] == Role::Girdle);
         let bent = if arm { WRIST_BEND } else { 0.0 };
+        // Un gros corps porte sur des doigts courts, aux ongles plats.
+        let heavy = if foot { self.build.heavy } else { 0.0 };
+        let (reach, nail) = (reach * mix(1.0, 0.5, heavy), mix(1.7, 0.8, heavy));
         let mut details = Vec::new();
         for finger in [-1.0f32, 0.0, 1.0] {
             // Une rotation autour du « haut » s'inverse par symétrie.
@@ -626,7 +745,7 @@ impl<'a> Anatomy<'a> {
             };
             toe.bend = [shape.up * (0.5 * length), -shape.up * (0.5 * length)];
             details.push(toe);
-            let claw_tip = tip + direction * (1.7 * thick) - shape.up * (0.5 * thick);
+            let claw_tip = tip + direction * (nail * thick) - shape.up * (0.5 * thick);
             let claw_root = tip + shape.up * (0.15 * thick);
             details.push(Shape::cone(
                 i,
@@ -638,7 +757,8 @@ impl<'a> Anatomy<'a> {
             ));
         }
         if foot {
-            let heel = shape.start - shape.axis * (0.55 * shape.radius_a);
+            // Sous une colonne, le talon est un coussin qui ne dépasse pas.
+            let heel = shape.start - shape.axis * (mix(0.55, 0.2, heavy) * shape.radius_a);
             let size = 0.75 * shape.radius_a;
             let low = heel - Vec3::Y * (0.2 * shape.radius_a);
             details.push(Shape::cone(
