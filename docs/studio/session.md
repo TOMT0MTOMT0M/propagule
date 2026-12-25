@@ -180,3 +180,7 @@ Nouveau : l'éclaireur (décision 124). Version jouable figée sur `be171ec` (ma
 ### 5 h 15 : ordre de Tom, on quitte la phase cellule
 
 « On s'est beaucoup attardé sur la phase cellule, concentrons-nous sur autre chose. » `dir-jeu` ferme la phase cellule (plus de retouche ni de juge) et passe au monde ouvert : faune tirée vivante dans le ruban, besoins du joueur (manger, boire, danger, gîte), départ à l'un des dix lieux de la planète générée.
+
+### 5 h 20 : Tom écrit directement à `dir-creatures`
+
+Selon `dir-creatures` : Tom trouve les créatures irréelles et pas assez diverses ; il veut bien plus de pattes, poils, cornes, peaux, yeux et formes, pour la faune et pour l'éditeur. Elle lance trois éclaireurs (exception à la règle d'un seul, autorisée par Tom d'après elle) sur les mammifères, l'aquatique et le catalogue de pièces, puis une spec commune faune et éditeur. Premier lot : la chair des corps dans `creature_mesh/src/anatomy.rs`. Le juge sur les planches de vingt est repoussé après ce lot. Écrans et prix de l'éditeur : `dir-jeu`.
