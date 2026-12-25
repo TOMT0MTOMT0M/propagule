@@ -87,6 +87,14 @@ Contrat des lots d'espèces, cibles chiffrées : `out/essaim/dir-creatures/espec
 4. **Glissade : commité, pas branché.** Demande à `dir-technique` dans `pont.md` : `out/essaim/dir-creatures/glissade/monde.patch`, avec la prochaine DLL. Images : `glissade/ruban-avant-apres.jpg`, `seq-b.jpg`, `banc-3.jpg`. À revoir : corps un peu figé pendant la glisse, à juger en mouvement ; bipède face à l'aval encore haut ; ni poussière ni éboulis ; `rig.gd` ne l'a pas, donc ni l'Affût ni l'Aplomb ; le trébuchement (`wobble`) ne se voit toujours pas.
 5. **Puis le `juge`** sur deux planches de vingt, graines 2312 et 7841.
 
+**Monde ouvert, retours de `dir-jeu` (25/12)** : les espèces tirées y vivent depuis `cacd4fd` (graines 1 et 2).
+
+- Duvet : gel à la naissance corrigé (`2456a3b`, ronde PASS à 8 h 41) ; `dir-jeu` mesure 30 à 40 ms par bête au lieu de 1,65 s. **Reste** une image à 138 ms pendant la pousse du premier duvet d'une peau (148 et 18 ms à mon banc), cause non cherchée.
+- Bête à cuir (graine 1) : crédible. Échassier à duvet (graine 2, 23 kg) : faible, corps en œuf, cou en tuyau, articulations en boules ; confié à C1b. Son duvet se lit comme une peau lisse : lot C5.
+- Robes trop blanches : clarté à plafonner à 205 sur 255 dans le tirage (provisoire, pas mesuré) ; confié à C1b.
+- Lanière de peau entre les deux pieds d'un bipède : confiée au lot des pieds (`chair-2`).
+- Prévenir `dir-jeu` quand le tirage est stable : ils recomptent les 56 espèces.
+
 - Banc des planches : `especes-1/banc-b/tout.sh`, à copier dans `especes-2` ; son `banc.sh` pointe encore sur l'ancienne copie `peau-ailes/tree`, à remplacer par `especes-2/tree`.
 - Ménage du 25/12 : dix copies de travail retirées. Banc de voilure jamais commité gardé dans `peau-1/banc-voilure` et `peau-ailes/banc-voilure`.
 - Ensuite : E3, E4. Accord avec `dir-jeu` pour E4 : `core_sim::fauna` donne graine, traits, climat ; `creature_mesh::species` rend corps, robe et numéro d'essai ; la référence du joueur est sauvegardée avec l'espèce.
