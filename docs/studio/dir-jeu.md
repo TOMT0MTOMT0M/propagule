@@ -10,18 +10,19 @@ Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `go
 
 - Cellules tirées, étape 2, l'affichage : matières, nuances, teintes et noms lus dans `pond()`, même mare à la reprise (12 cas), `--pond=fixed`. Preuve : `HEADLESS-CHECK: PASS`, 46 tests du pont, clippy ; `juge` : retoucher (mares 7, espèces 8, rivale 6, sœurs 5, menace 9, beauté 8), puis noms agrandis et sœurs éteintes, regardés par moi, `juge` pas repassé. Planche : `out/essaim/dir-jeu/mare-image/planche-deux-graines.png`. **Ronde à attendre.** Reste : vues de près, deux mares diffèrent surtout par la couleur du fond.
 
-- Faune tirée sur la vraie carte (pas branchée en jeu) : `fauna/atlas.rs` est la seule porte vers la carte. Sur dix graines et dix lieux : aucun tirage raté, plancher et trois compagnes tenus partout. Preuve : tests `fauna` et `lib`, le compte en `--release` (`cargo test --release -p core_sim --test fauna -- --include-ignored --nocapture`, à lancer à la main) ; relu par moi, sans `reviewer`. Page pour Tom, carte provisoire : `out/essaim/dir-jeu/faune-carte/qui-vit-ou.md`.
+- Faune sur la planète générée (pas branchée en jeu) : 100 tirages, toutes les garanties tenues tant qu'on suppose passer à pied partout ; seuils de climat calés, frontières de mer prêtes dans le tirage, masses de la règle 7 (décision 125). Preuve : 12 tests `fauna` en `--release`, clippy ; compte des dix graines fait avant le changement de masses, qui ne touche pas au tirage ; relu par moi, sans `reviewer`. Page pour Tom : `out/essaim/dir-jeu/faune-carte/qui-vit-ou.md`.
 
 - Sœur d'une rivale : la couleur de sa lignée, ternie, et l'anneau en points, sans nom (`kin` dans `cells()`). Preuve : `HEADLESS-CHECK: PASS`, 46 tests du pont ; regardé par moi, `juge` à repasser avec les petites espèces. Image : `out/essaim/dir-jeu/soeur/planche-soeurs.png`. DLL à la prochaine ronde.
+- La graine est tirée avant le globe (`a163bf7`) : la planète qu'on tourne est celle qu'on joue. Preuve : `HEADLESS-CHECK: PASS`, graine jouée égale à la graine tirée ; l'attente du voile sur `planet_ready` n'est pas essayée, elle demande la scène de `dir-technique`.
 - **En cours** : petites espèces plus variées d'une graine à l'autre (`out/essaim/dir-jeu/petites/`).
 
-**Demandé à d'autres** : à `dir-monde`, dire dans `planet::Province` quelles voisines se touchent par la terre (21 frontières sur 56 passent par la mer ; 14 à 17 espèces sur 36 ont une aire coupée par l'eau). `dir-technique` a branché la nage le long des berges raides (`02b0b5d`) et rejouera le ressaut à 43,7° sur la planète générée.
+**Attendu des autres** : de `dir-monde`, le champ `by_land` dans `planet::Province` (étape 2, les lieux y changent encore de place), avec une nage de 200 m au plus comptée comme un passage à pied (décision 127) ; de `dir-technique`, la scène du globe sur la planète générée, et le ressaut à 43,7° rejoué dans le ruban.
 
 **Reste à faire, dans l'ordre**
-1. Lire le verdict de la ronde sur la mare tirée.
-2. Lieux posés par règle : `WorldMap::birthplaces()` remplace `planet::birthplaces()` ; clés et ordre de `sites.rs` inchangés (message de `dir-monde` du 25/12, code pas encore commité). Textes affichés qui nomment la vraie Terre : `place` dans `godot/globe/sites.gd`, titre de `globe_proof.gd:190` et `ui/glass_dark_proof.gd:25`, `docs/propositions/monde.md` § 4 ; à changer en même temps que l'image du globe.
-3. Faune sur la planète générée : dans `fauna::births` (`atlas.rs`), `planet::birthplaces()` devient `map.birthplaces()` ; lire les frontières de terre si `dir-monde` les donne ; relancer le compte ; caler les seuils de climat qui semblent mal placés (`HIGH_ABOVE` 60 jamais atteint, `HOT_ABOVE` 55, `DRY_BELOW` 30, `ICE_BELOW` 15, provinces à 1 à 3 % de terre) ; refaire la page « qui vit où » pour Tom, deux graines.
-4. Avec `dir-technique`, le globe d'ouverture sur la planète générée.
+1. Petites espèces : relire, regarder, commiter, puis `juge` sur elles et sur les sœurs ensemble.
+2. Lire la ronde qui suit `a163bf7`.
+3. Quand `by_land` arrive : le brancher dans `fauna/atlas.rs`, plafond à 48, relancer le compte, refaire la page de Tom.
+4. Globe : essayer l'attente de `planet_ready`, compléter `menu-et-ecrans.md`. Textes de `docs/propositions/monde.md` § 4 qui nomment la vraie Terre.
 5. Puis E7a, quand E4 de `dir-creatures` est là.
 
 À savoir : deux rivales peuvent avoir des contours proches ; le tirage ignore la température du lieu quand il vérifie qu'un corps se nourrit ; `world.rs` dépasse 1 100 lignes.
@@ -53,7 +54,7 @@ Ronde `9a214a8` : PASS, 26 captures sur 26, avec tous les lots du tableau. `cell
 
 ## Avant la passe textures (23/12, 8 h 35)
 
-Images, correctifs et arbres : `out/essaim/dir-jeu/` (hors git, **à ne pas effacer**).
+Images et correctifs : `out/essaim/dir-jeu/` (hors git, **à ne pas effacer**). Les copies de travail ont été retirées le 25/12, à la demande du producteur ; ce qui n'existait que dans l'une d'elles est gardé dans `restes-copies-2312/`.
 
 Ces lots sont intégrés à la branche de travail ; les numéros du tableau sont ceux d'avant le report, se fier au titre.
 
