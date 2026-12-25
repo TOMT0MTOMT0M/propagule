@@ -300,6 +300,11 @@ impl WorldGround {
         }
     }
 
+    /// Le sol et la carte, une fois calculés.
+    pub(crate) fn known(&self) -> Option<&Ground<WorldMap>> {
+        self.crew()?.shared.ground.get()
+    }
+
     fn crew(&self) -> Option<&Crew> {
         if self.crew.is_none() {
             godot_error!("WorldGround : appeler configure(seed) d'abord");

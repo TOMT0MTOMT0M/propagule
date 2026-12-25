@@ -3,8 +3,10 @@
 //! bout : l'`int` de Godot en porte les bits tels quels (une graine peut donc s'afficher négative).
 //! Les recettes sortent encodées, à donner à `CreatureBody.load`.
 
-use creature_core::encode;
+use core_sim::fauna::MOST_SPECIES;
+use creature_core::{decode, encode};
 use creature_mesh::fauna::{self, HunterKind, Motif, SpeciesTraits};
+use creature_mesh::species::{species_from, Climate, Habitat, Reference, Species, TRIES};
 use godot::prelude::*;
 
 /// Itérations du motif : le défaut de `CreatureBody.grow_skin`, la robe tirée n'en dit rien.
@@ -64,6 +66,127 @@ impl FaunaSim {
             "pattern" => &pattern,
         }
     }
+
+    /// Une espèce des spécifications 018 et 023, corps et robe, aux clés de `species.json` (celles
+    /// que lit `skin_presets.gd`, `species`) ; `recipe` porte les octets de la recette. `traits` :
+    /// comme `species_body`. `climate` : `habitat` (0 à 11 dans l'ordre de `planet::Biome`, 12 au
+    /// bord de l'eau), `fat`, `fur`, `limbs` (0 à 3). `level` est ramené entre -1 et +1. `player` :
+    /// la recette du joueur, seule référence de taille et de menace.
+    ///
+    /// Un plan qui ne tient pas debout passe à la graine suivante : `seed` rend celle qui a réussi.
+    /// Vide si une entrée est mauvaise ou si aucune graine ne tient. Compter de 1 à 100 ms. Ces
+    /// corps changeront encore : ne rien en figer dans une sauvegarde.
+    #[func]
+    fn species(
+        seed: i64,
+        traits: VarDictionary,
+        climate: VarDictionary,
+        level: i64,
+        player: PackedByteArray,
+    ) -> VarDictionary {
+        let whole = |from: &VarDictionary, key: &str| from.get(key)?.try_to::<i64>().ok();
+        let found = || {
+            let traits = traits_of(|key| whole(&traits, key))?;
+            let climate = climate_of(|key| whole(&climate, key))?;
+            let player = Reference::of(&decode(player.as_slice()).ok()?);
+            standing_species(
+                seed as u64,
+                &traits,
+                climate,
+                level.signum() as i32,
+                &player,
+            )
+        };
+        found().map_or_else(VarDictionary::new, |s| species_dictionary(&s))
+    }
+}
+
+fn climate_of(whole: impl Fn(&str) -> Option<i64>) -> Option<Climate> {
+    let byte = |key: &str| u8::try_from(whole(key)?).ok();
+    Some(Climate {
+        habitat: Habitat::from_code(byte("habitat")?)?,
+        fat: byte("fat")?,
+        fur: byte("fur")?,
+        limbs: byte("limbs")?,
+    })
+}
+
+/// La première graine dont le plan tient, à partir de `seed`. Les graines d'une partie se suivent
+/// d'une espèce à l'autre : on saute toute la faune, sinon deux espèces rendraient le même corps.
+pub(crate) fn standing_species(
+    seed: u64,
+    traits: &SpeciesTraits,
+    climate: Climate,
+    level: i32,
+    player: &Reference,
+) -> Option<Species> {
+    (0..u64::from(TRIES)).find_map(|turn| {
+        let seed = seed.wrapping_add(turn * MOST_SPECIES as u64);
+        species_from(seed, traits, climate, level, player)
+    })
+}
+
+/// Une valeur du dictionnaire d'une espèce, lisible sans le moteur (tests).
+enum Told {
+    Whole(i64),
+    Name(&'static str),
+    Color([u8; 3]),
+    Bytes(Vec<u8>),
+    Group(Vec<(&'static str, Told)>),
+}
+
+fn told(s: &Species) -> Vec<(&'static str, Told)> {
+    let whole = |v: u32| Told::Whole(i64::from(v));
+    let (h, g) = (&s.hide, &s.grain);
+    let hide = vec![
+        ("base", Told::Color(h.base)),
+        ("accent", Told::Color(h.accent)),
+        ("belly", Told::Color(s.belly)),
+        ("motif", Told::Name(h.motif.name())),
+        ("feed_ppm", whole(h.feed_ppm)),
+        ("kill_ppm", whole(h.kill_ppm)),
+        ("axis_pm", whole(h.axis_pm)),
+        ("seed", whole(h.seed)),
+        ("relief_pm", whole(h.relief_pm)),
+        ("grain_pm", whole(g.grain_pm)),
+        ("depth_pm", whole(g.depth_pm)),
+        ("gloss_pm", whole(g.gloss_pm)),
+        ("density_pm", whole(g.density_pm)),
+    ];
+    vec![
+        ("number", whole(s.number)),
+        ("seed", Told::Whole(s.seed as i64)),
+        ("level", Told::Whole(i64::from(s.level))),
+        ("habitat", Told::Name(s.climate.habitat.name())),
+        ("fat", whole(s.climate.fat.into())),
+        ("fur", whole(s.climate.fur.into())),
+        ("limbs", whole(s.climate.limbs.into())),
+        ("legs", whole(s.legs)),
+        ("veils", whole(s.veils)),
+        ("stature", Told::Name(s.stature.name())),
+        ("cover", Told::Name(s.cover.name())),
+        ("mass_g", Told::Whole(s.mass_g as i64)),
+        ("recipe", Told::Bytes(encode(&s.recipe))),
+        ("hide", Told::Group(hide)),
+    ]
+}
+
+pub(crate) fn species_dictionary(s: &Species) -> VarDictionary {
+    dictionary(told(s))
+}
+
+fn dictionary(fields: Vec<(&'static str, Told)>) -> VarDictionary {
+    let mut out = VarDictionary::new();
+    for (key, value) in fields {
+        match value {
+            Told::Whole(v) => out.set(key, v),
+            Told::Name(v) => out.set(key, v),
+            Told::Color(v) => out.set(key, &v.map(i64::from).into_iter().collect::<Array<i64>>()),
+            Told::Bytes(v) => out.set(key, &PackedByteArray::from(v.as_slice())),
+            Told::Group(v) => out.set(key, &dictionary(v)),
+        }
+    }
+    out
 }
 
 /// Les entiers de la robe ramenés en parts.
@@ -130,7 +253,8 @@ fn packed(recipe: Option<Vec<u8>>) -> PackedByteArray {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use creature_core::decode;
+    use core_sim::planet::Biome;
+    use creature_mesh::families;
 
     /// Au-dessus de 2^53 : un passage par un flottant perdrait les derniers bits.
     const LARGE: u64 = (1 << 53) + 1;
@@ -168,5 +292,71 @@ mod tests {
         assert_eq!(traits_of(|key| (key != "light").then_some(1)), None);
         assert_eq!(traits_of(|_| Some(256)), None);
         assert_eq!(traits_of(|_| Some(-1)), None);
+    }
+
+    /// Les règles nomment un milieu par le rang de `planet::Biome`, les corps par `Habitat`.
+    #[test]
+    fn habitats_follow_the_biomes_of_the_map() {
+        let plain = |name: String| name.replace('_', "").to_lowercase();
+        for (code, biome) in (0..).zip(Biome::ALL) {
+            assert_eq!(biome as u8, code);
+            let expected = match biome {
+                Biome::Coast => "littoral".into(),
+                biome => plain(format!("{biome:?}")),
+            };
+            let habitat = Habitat::from_code(code).unwrap();
+            assert_eq!(plain(habitat.name().into()), expected);
+        }
+        assert_eq!(Habitat::from_code(12), Some(Habitat::Amphibious));
+        assert_eq!(Habitat::from_code(13), None);
+    }
+
+    /// Chaque milieu, chaque niveau : un corps, au besoin d'une graine suivante, et toutes les clés
+    /// que l'affichage lit.
+    #[test]
+    fn every_climate_gives_a_whole_species() {
+        let player = Reference::of(&families::slab().unwrap());
+        let traits = traits_of(|_| Some(20)).unwrap();
+        for code in 0..=12 {
+            for level in -1..=1 {
+                let climate = climate_of(|key| Some(if key == "habitat" { code } else { 1 }));
+                let seed = LARGE + code as u64;
+                let s = standing_species(seed, &traits, climate.unwrap(), level, &player).unwrap();
+                assert_eq!((s.seed - seed) % MOST_SPECIES as u64, 0);
+                let fields = told(&s);
+                let keys: Vec<_> = fields.iter().map(|(key, _)| *key).collect();
+                for key in [
+                    "number", "seed", "level", "habitat", "fat", "fur", "limbs", "cover", "mass_g",
+                ] {
+                    assert!(keys.contains(&key), "{key}");
+                }
+                let Some((_, Told::Bytes(recipe))) = fields.iter().find(|f| f.0 == "recipe") else {
+                    panic!("no recipe");
+                };
+                assert!(decode(recipe).is_ok());
+                let Some((_, Told::Group(hide))) = fields.iter().find(|f| f.0 == "hide") else {
+                    panic!("no hide");
+                };
+                let keys: Vec<_> = hide.iter().map(|(key, _)| *key).collect();
+                assert_eq!(
+                    keys,
+                    [
+                        "base",
+                        "accent",
+                        "belly",
+                        "motif",
+                        "feed_ppm",
+                        "kill_ppm",
+                        "axis_pm",
+                        "seed",
+                        "relief_pm",
+                        "grain_pm",
+                        "depth_pm",
+                        "gloss_pm",
+                        "density_pm",
+                    ]
+                );
+            }
+        }
     }
 }
