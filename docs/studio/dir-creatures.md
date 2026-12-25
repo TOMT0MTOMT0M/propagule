@@ -43,7 +43,7 @@ En jeu : couleurs franches et peau mouillée plus claire (`skin.gdshader`, `skin
 
 | Lot | Dossier | Contenu |
 |---|---|---|
-| E2, spec 018 : vingt espèces distinctes, deux faunes | `especes-2` | statures commitées, lisibilité à lancer ; voir « Pour reprendre » |
+| E2, spec 018 : vingt espèces distinctes, deux faunes | `especes-2` | commité ; voir « Clôture du 25/12 » |
 
 ### Fixé à la main, à retirer (Tom, 23/12 : toute la faune est tirée de la graine de la partie)
 
@@ -76,9 +76,28 @@ Le corps du joueur et ses quatre familles de départ ne sont pas concernés : c'
 - Manger et boire : `out/essaim/dir-creatures/lot-repas/iter-2/repas.avi`, `planche-boire.png` ; `lot-repas/planche.png`, `echasses-boivent.png`, `dalle-prise.png`.
 - Tailles, pattes, muscles, corpulence : `out/essaim/dir-creatures/lot-d1d2/planche-d1-*.png` (quatre familles).
 
+### Clôture du 25/12 à midi, à lire en premier
+
+Rythme de la prochaine session : décision 139 (lots d'une heure, une image regardée puis commit, le retour de jeu de Tom passe avant tout). Aucun agent ne tourne.
+
+**Commité, dans le jeu dès la prochaine DLL :**
+
+- C1b, os et têtes de la faune : monde ouvert ouvert sans erreur (petite fenêtre, qualité 0, graine 1, 24 bêtes). Silhouettes au banc : `faune-os/silhouettes-4-2312.png`, `silhouettes-4-7841.png`, `chasseurs.png`. **Jamais vu avec la peau, ni en mouvement, ni passé au `juge`.** Avis de l'agent : 18 et 17 corps crédibles sur 20. Faible : même museau plat en bec de canard, presque rien que des mammifères et des oiseaux, ni oreilles ni cornes, n° 19 de 7841 raté.
+- Nage : ligne d'eau, nez levé, pattes et queue noyées. Lac du monde ouvert : PASS, 30 s de nage ; images `nage/nage-avant-apres.png`. Reste : la dalle et la faune lourde gardent le garrot dehors ; éventail et dalle traînent les pattes sans pagayer ; pente raide pas acquise (chapelet, pattes hors de l'eau) ; la dalle remonte de 7 cm en une image après une plongée ; quai et houle jamais essayés.
+- Lampe de nuit (`b8829fe`) : vue à 15 h, jamais la nuit. Fuites à la fermeture (`d8c6849`).
+
+**À corriger d'abord :** chaque naissance d'une bête ailée fige l'image environ 0,24 s (graine 1, planeur de 214 kg, machine chargée), contre 0,04 s pour les autres. Cause non cherchée. La bête à cuir de la graine 1 n'existe plus : le tirage a changé, `dir-jeu` peut recompter les 56 espèces.
+
+**Hors de la branche, gardé dans `out/essaim/dir-creatures/` :**
+
+- D1, plans de corps (crabe, araignée, scorpion, insectes, segmentés, crapaud, salamandre, tortue) : `diversite/d1-en-cours.patch`, suite dans `diversite/etat.txt`. Compile ; aucun test, aucune image ; certains corps ne tiennent sans doute pas debout. Pas de serpent : `rig` refuse un corps sans pattes.
+- D2, cinq familles de museaux : rien de fait, seulement un outil de banc ; suite dans `museaux/etat.txt`.
+
+**Ordre ensuite :** D2, D1, C4 (oreilles et cornes, avec ADR), C5 (robes et peaux), C6, C7.
+
 ### Pour reprendre (25/12)
 
-**Priorité depuis le retour de Tom du 25/12 : [spec 023](../specs/023-corps-credibles-et-catalogue.md)** (créatures trop irréelles, pas assez diverses ; bien plus de pièces, communes à la faune et à l'éditeur). Tom autorise trois éclaireurs. Fiches versées dans `docs/references/` (`anatomie-mammiferes`, `anatomie-aquatique`, `pieces-de-surface`). **Lot C1, la chair : commité**, page [creatures-chair](../systemes/creatures-chair.md), images `out/essaim/dir-creatures/chair-1/chair-banc.png` et `chair-marche.png` ; dans la version jouable depuis la ronde de 7 h 06 (`04f7f98`, PASS) ; vu avec la peau sur la rive le 25/12 (qualité 2, 15 h, journal sans erreur) : la chair se voit peu sur le corps du joueur, couvert par ses voiles repliées. **Marche, pieds et têtes (C2, C3) : commité**, pas encore dans la version jouable. Images au banc `chair-2/{corps,pieds,tetes,galop}.png` ; dans Godot avec la peau, `chair-2/verif/` (douze instants de marche, joueur et chasseuse sur la rive), journaux sans erreur. Aucune bête du jeu n'a encore ces têtes : il leur faut un museau (C1b). À reprendre : nuque trop ronde, petits yeux, carnivore et omnivore trop proches, corne sans matière (`pont.md`), 12 corps sur 72 encore reliés par la peau entre deux pattes (os croisés au tirage). Les « pattes en anneaux » venaient des plis d'articulation de `skin.gdshader` : adoucis (avant et après : `chair-2/verif/plis-1.jpg`). À corriger au lot C5 : le grain qui saute au genou en arête droite ; les robes au même motif très contrasté partout, à assombrir au dos, éclaircir au ventre et éteindre sur les pattes et le museau. **En cours** : C1b, les os et les têtes de la faune, agent dans `faune-os/tree`. Étape 4 ajoutée : les chasseurs de la rive (Coureuse, Affût, Aplomb) sortent encore de l'ancien tirage, tête en boule et robe coupée en deux (`chair-1/en-jeu/gros-plan.png`, même défaut le 23/12) ; ils passent aux mêmes os que les espèces. Le `juge` du point 5 passe après C1.
+**Priorité depuis le retour de Tom du 25/12 : [spec 023](../specs/023-corps-credibles-et-catalogue.md)** (créatures trop irréelles, pas assez diverses ; bien plus de pièces, communes à la faune et à l'éditeur). Tom autorise trois éclaireurs. Fiches versées dans `docs/references/` (`anatomie-mammiferes`, `anatomie-aquatique`, `pieces-de-surface`). **Lot C1, la chair : commité**, page [creatures-chair](../systemes/creatures-chair.md), images `out/essaim/dir-creatures/chair-1/chair-banc.png` et `chair-marche.png` ; dans la version jouable depuis la ronde de 7 h 06 (`04f7f98`, PASS) ; vu avec la peau sur la rive le 25/12 (qualité 2, 15 h, journal sans erreur) : la chair se voit peu sur le corps du joueur, couvert par ses voiles repliées. **Marche, pieds et têtes (C2, C3) : commité**, pas encore dans la version jouable. Images au banc `chair-2/{corps,pieds,tetes,galop}.png` ; dans Godot avec la peau, `chair-2/verif/` (douze instants de marche, joueur et chasseuse sur la rive), journaux sans erreur. Aucune bête du jeu n'a encore ces têtes : il leur faut un museau (C1b). À reprendre : nuque trop ronde, petits yeux, carnivore et omnivore trop proches, corne sans matière (`pont.md`), 12 corps sur 72 encore reliés par la peau entre deux pattes (os croisés au tirage). Les « pattes en anneaux » venaient des plis d'articulation de `skin.gdshader` : adoucis (avant et après : `chair-2/verif/plis-1.jpg`). À corriger au lot C5 : le grain qui saute au genou en arête droite ; les robes au même motif très contrasté partout, à assombrir au dos, éclaircir au ventre et éteindre sur les pattes et le museau. Le `juge` du point 5 n'est pas passé.
 Contrat des lots d'espèces, cibles chiffrées : `out/essaim/dir-creatures/especes-2/CONTRAT.md`. Ordre du producteur :
 
 1. **Taille et carrure selon le niveau : commité, pas branché dans le jeu.** Décision 125. Six suites `creature_mesh` et clippy verts, relancés sur l'état commité. Silhouettes : `especes-2/silhouettes-1-2312.png`, `silhouettes-1-7841.png` (tirées avant la dernière retouche des palettes et du niveau 0). Pas passé au `juge`.
@@ -93,7 +112,6 @@ Contrat des lots d'espèces, cibles chiffrées : `out/essaim/dir-creatures/espec
 - Bête à cuir (graine 1) : crédible. Échassier à duvet (graine 2, 23 kg) : faible, corps en œuf, cou en tuyau, articulations en boules ; confié à C1b. Son duvet se lit comme une peau lisse : lot C5.
 - Robes trop blanches : clarté à plafonner à 205 sur 255 dans le tirage (provisoire, pas mesuré) ; confié à C1b.
 - Lanière de peau entre les deux pieds d'un bipède : corrigée dans le maillage (C2), à revoir en jeu ; reste à écarter les pattes croisées au tirage.
-- Nage (`dir-technique`, 25/12) : le corps flotte trop haut, dos, genoux et queue hors de l'eau ; `motor.draft` dans `creature.gd`, `shore_cast.gd` et `trame_proof.gd`. À faire.
 - Prévenir `dir-jeu` quand le tirage est stable : ils recomptent les 56 espèces.
 
 - Banc des planches : `especes-1/banc-b/tout.sh`, à copier dans `especes-2` ; son `banc.sh` pointe encore sur l'ancienne copie `peau-ailes/tree`, à remplacer par `especes-2/tree`.
