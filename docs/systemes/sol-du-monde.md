@@ -117,3 +117,5 @@ Ce qu'il reste sous 33,3 ms pour les arbres, l'herbe et la faune (courses de 4 0
 - Mer sans vagues, limitée au sol dessiné (1 536 m) ; elle ne reflète ni nuages ni rives.
 - Humidité, roche, occlusion et taches reprennent les formules de `glsl_terrain.gd` ; leurs valeurs n'ont pas été comparées à celles du jeu actuel.
 - Pas prouvé : absence d'éclair sur un film.
+
+Empreintes, sols marquables et glissades : [empreintes.md](empreintes.md).

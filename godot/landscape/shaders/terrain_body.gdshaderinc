@@ -636,16 +636,17 @@ void fragment() {
 					+ trace_kept(TRACE_SAND, age) * sand + trace_kept(TRACE_MUD, age) * mud;
 			kept = mix(kept, trace_kept(TRACE_ASH, age), ash);
 			// Les bords s'éboulent : la matière meuble mord sur le trait.
-			float loose = 0.005 + 0.010 * (sand + ash + pebbles);
+			float loose = 0.0015 + 0.003 * (sand + ash + pebbles);
 			at += (vec2(tone_noise(at * 47.0), tone_noise(at * 47.0 + 9.0)) - 0.5) * 2.0 * loose;
 			// Le regard descend dans le creux : sa paroi proche cache le fond.
 			if (trace_relief && dist < 9.0 && kept.x > 0.02) {
 				const float FLOOR = 0.07;
+				const int STEPS = 14; // sept laissaient des marches sur les parois larges
 				vec3 look = normalize(world - CAMERA_POSITION_WORLD);
-				vec2 slide = look.xz / max(-look.y, 0.25) * FLOOR / 7.0 * smoothstep(9.0, 6.0, dist);
+				vec2 slide = look.xz / max(-look.y, 0.25) * FLOOR / float(STEPS) * smoothstep(9.0, 6.0, dist);
 				float above = traces_at(at).r * kept.x; // du regard au fond
-				for (int i = 1; i <= 7; i++) {
-					float below = traces_at(at + slide).r * kept.x - FLOOR * float(i) / 7.0;
+				for (int i = 1; i <= STEPS; i++) {
+					float below = traces_at(at + slide).r * kept.x - FLOOR * float(i) / float(STEPS);
 					if (below < 0.0) {
 						at += slide * above / (above - below + 1e-5);
 						break;
@@ -655,7 +656,7 @@ void fragment() {
 				}
 			}
 			vec4 mark = traces_at(at);
-			float reach = 0.011 + 0.010 * moss;
+			float reach = 0.006 + 0.008 * moss + 0.004 * smoothstep(3.0, 9.0, dist);
 			vec2 e = vec2(reach, 0.0);
 			vec2 east = traces_at(at + e.xy).rg;
 			vec2 west = traces_at(at - e.xy).rg;
@@ -665,19 +666,38 @@ void fragment() {
 			vec2 slope = vec2(dot(east - west, lift), dot(south - north, lift)) / (2.0 * reach) * held;
 			slope *= min(1.0, mix(1.6, 0.8, moss) / (length(slope) + 1e-4));
 			float deep = mark.r * kept.x * held;
-			float rim = smoothstep(0.001, 0.008, mark.g * kept.y * held);
+			float rim = smoothstep(0.0001, 0.0014, mark.g * kept.y * held);
 			float packed = mark.b * held;
-			float sunk = smoothstep(0.004, 0.030, deep);
+			float sunk = smoothstep(0.0005, 0.007, deep);
 			tracked = sunk;
 			// Fond tassé, plus lisse que le sol autour ; lèvre de matière retournée, plus claire à sec.
-			n = normalize(mix(n, base, packed * (0.7 + 0.2 * mud) * (1.0 - pebbles)) - vec3(slope.x, 0.0, slope.y));
-			color *= mix(1.0, kept.z, packed) * (1.0 + 0.40 * rim * (1.0 - 0.6 * soaked));
-			ao *= 1.0 - 0.4 * sunk;
+			float stone = part[2] / total;
+			n = normalize(mix(n, base, packed * (0.7 + 0.2 * mud) * (1.0 - pebbles) * (1.0 - stone)) - vec3(slope.x, 0.0, slope.y));
+			// Fond tassé : plus sombre et plus lisse en sol humide, à peine marqué en sol sec ; les
+			// mottes du bourrelet et du fond gardent le grain.
+			float crumb = tone_noise(world.xz * 85.0);
+			float shade = mix(1.0, kept.z, packed * mix(0.75, 1.0, max(soaked, ash)));
+			color *= shade * (1.0 + mix(1.1, 0.5, soaked) * rim * (1.0 - 0.6 * soaked) * (0.4 + 1.2 * crumb));
+			color *= 1.0 - 0.22 * sunk * (1.0 - ash);
+			// La paroi voit moins de ciel : le contour se lit aussi à l'ombre, pour un petit pied.
+			color *= 1.0 - 0.42 * smoothstep(0.25, 1.1, length(slope)) * (1.0 - ash);
+			rough = mix(rough, 0.55, packed * soaked * (1.0 - ash) * 0.7);
+			ao *= 1.0 - 0.45 * sunk;
+			// Roche : ni creux ni bourrelet. Le lichen écrasé et la poussière chassée laissent une
+			// marque claire et mate, mouchetée d'éclats.
+			float scuff = smoothstep(0.1, 0.6, mark.b) * stone * held * exp(-age / 200.0);
+			if (scuff > 0.001) {
+				float chips = smoothstep(0.60, 0.76, tone_noise(world.xz * 160.0));
+				float patchy = 0.45 + 0.55 * smoothstep(0.25, 0.65, tone_noise(world.xz * 38.0));
+				color = mix(color, vec3(0.27, 0.25, 0.215) * (0.7 + 0.6 * crumb), scuff * 0.7 * patchy);
+				color += vec3(0.16, 0.15, 0.13) * chips * scuff;
+				rough = mix(rough, 0.95, scuff);
+			}
 			// Boue : parois et lèvres luisantes, et l'eau remonte au fond.
 			float slick = mud * max(sunk, rim);
 			rough = mix(rough, 0.30, slick * 0.8);
 			wet = max(wet, slick * 0.6);
-			seep = mud * smoothstep(0.022, 0.034, deep) * max(smoothstep(0.30, 0.10, over), wx_puddle);
+			seep = mud * smoothstep(0.035, 0.075, deep) * 0.8 * max(smoothstep(0.30, 0.10, over), wx_puddle);
 		}
 		// Mouillé : une matière poreuse (limon, litière) fonce bien plus qu'une roche, et sa teinte
 		// se sature (Lagarde, surfaces mouillées).

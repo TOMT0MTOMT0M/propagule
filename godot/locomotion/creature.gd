@@ -115,6 +115,8 @@ var _feed_turning := false
 var _was_turning := false
 var _veils := VeilRig.new()
 var _flesh := SoftFlesh.new()
+## Maillage en pose de repos, gardé pour la forme des empreintes (`landscape/footprints.gd`).
+var feet_mesh := {}
 ## Vitesse du corps à l'image d'avant, à la nuque : ses à-coups font balancer les organes.
 var _nape := Vector3.ZERO
 var _sheet: VeilSheet
@@ -161,6 +163,7 @@ func setup(at: Vector2, heading: float) -> void:
 	Clock.mark(&"setup.take_skin")
 	_find_mast(skin["eyes"])
 	rig.flesh.setup(plan, skin)
+	feet_mesh = {"vertices": skin["vertices"], "bones": skin["bones"], "weights": skin["weights"], "indices": skin["indices"]}
 	if not trace_path.is_empty():
 		var trace := RigTrace.new()
 		if trace.open(trace_path):

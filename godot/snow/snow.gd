@@ -345,7 +345,14 @@ func _on_step(at: Vector3, _normal: Vector3, yaw: float, radius: float, body: No
 	if depth < 0.025:
 		return
 	var sink := minf(_sink_of(body), depth * 0.85)
-	_map.paw(flat, yaw, maxf(radius * 4.8, 0.14), sink)
+	# La pression et la chute disent combien ce pas-là s'enfonce de plus ou de moins.
+	var trail: Node = _land.trail
+	var step_: Dictionary = trail.press_of(body, trail.leg_at(body, at), &"neige")
+	if step_.is_empty():
+		_map.paw(flat, yaw, maxf(radius * 4.8, 0.14), sink)
+	else:
+		sink = minf(sink * clampf(sqrt(float(step_["pressure"]) / 25.0), 0.55, 1.6), depth * 0.95)
+		_map.print_at(flat, yaw, step_["sole"], sink, 1.0)
 	# Profond : à partir de 6 cm ; 36 cm, le plus qu'un corps enfonce, vaut 1.
 	if sink > 0.06:
 		var heard := _heard(body, clampf((sink - 0.04) / 0.32, 0.0, 1.0))
@@ -381,7 +388,11 @@ func _carve_feet(body: Node3D, held: Dictionary) -> void:
 			if last.distance_to(flat) > 1.0:
 				last = flat
 			if foot.planted:
-				_map.capsule(flat, flat, maxf(paw * 2.0, 0.055), minf(sunk, 0.4))
+				var soles: Array = _land.trail.footprints.feet_of(body)
+				if soles.is_empty():
+					_map.capsule(flat, flat, maxf(paw * 2.0, 0.055), minf(sunk, 0.4))
+				else:
+					_map.print_at(flat, _land.trail.yaw_of(body, i), soles[i], minf(sunk, 0.4), 1.0)
 			elif sunk > _sink_of(body) * 0.8:
 				# En l'air la patte ne fait qu'effleurer : une griffure entre deux empreintes.
 				_map.capsule(last, flat, paw * 0.6, (sunk - _sink_of(body) * 0.8) * 1.2)
@@ -395,10 +406,15 @@ func _carve_bones(body: Node3D, held: Dictionary) -> void:
 	# Les pieds font les empreintes ; les jambes, elles, ne font qu'une entaille étroite et moins
 	# profonde dans la neige profonde.
 	var legs := {}
+	var paws := {}
 	for leg in body.plan.legs:
+		paws[leg.paw] = true
 		for index: int in leg.bones:
 			legs[index] = true
 	for i in mini(bones.size(), shown.size()):
+		# Le pied a son empreinte : un sillon rond par-dessus l'effacerait.
+		if paws.has(i):
+			continue
 		var leg_bone := legs.has(i)
 		var bone = bones[i]
 		var head: Vector3 = shown[i].origin

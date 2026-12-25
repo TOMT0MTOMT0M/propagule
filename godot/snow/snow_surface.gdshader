@@ -76,7 +76,17 @@ void fragment() {
 	float dx = relief(world.xz + vec2(e, 0.0), spare) - relief(world.xz - vec2(e, 0.0), spare);
 	float dz = relief(world.xz + vec2(0.0, e), spare) - relief(world.xz - vec2(0.0, e), spare);
 	vec2 g = textureLod(map_b, map_uv(world.xz), 0.0).xy + vec2(dx, dz) / (2.0 * e);
+	// La silhouette du pied : la carte lue sans le flou de la géométrie, et sa pente au plus fin.
 	vec3 m = marks(world.xz);
+	float show = traces_mask(world.xz) * smoothstep(9.0, 4.0, dist);
+	if (show > 0.0) {
+		vec3 sharp = traces_at(world.xz).rgb;
+		const vec2 r = vec2(0.008, 0.0);
+		float sx = traces_at(world.xz + r.xy).r - traces_at(world.xz - r.xy).r;
+		float sz = traces_at(world.xz + r.yx).r - traces_at(world.xz - r.yx).r;
+		g += clamp(-vec2(sx, sz) / (2.0 * r.x), vec2(-1.6), vec2(1.6)) * 0.6 * show;
+		m = mix(m, sharp, show * 0.85);
+	}
 	// Grain des cristaux, visible au près.
 	float near = smoothstep(7.0, 1.0, dist);
 	vec2 q = world.xz * 70.0;
