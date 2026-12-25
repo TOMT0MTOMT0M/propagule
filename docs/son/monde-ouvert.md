@@ -30,13 +30,15 @@ Sans `heard` dans le pont, le monde sonne comme une prairie : vent, arbres réel
 |---|---|
 | vent de fond (boucle de la rive) | vent ; plus faible sous les arbres, au désert et sur la glace, plus fort sur une crête haute |
 | `aiguilles`, `feuilles`, `dures` | densité des arbres posés (épicéa, pins, genévrier ; les autres ; chêne vert et maquis) et vent |
-| `herbe`, `roche` | vent à découvert, selon le biome, l'altitude et la crête |
-| `sable` | désert : des voiles de sable au vent, avec de longs blancs |
-| `vague` (6), `ressac` (4) | à moins de 700 m : une vague toutes les 6 à 12 s ; sous 55 m le retrait se détaille, en fondu ; sous 12 m la mer entoure au lieu de venir d'un côté (`sea_way` se retourne au trait de côte) |
+| `herbe`, `roche` | vent à découvert, selon le biome, l'altitude et la crête ; l'herbe passe par ondes d'un côté à l'autre |
+| `sable` | désert : un vent sec et bas qui pousse des grains, puis de longs silences (le vent de fond y est presque coupé) |
+| `cigales` | maquis (et un peu savane), de jour, au sec : grésillement pulsé entre 2,5 et 4 kHz, à bas niveau |
+| `sauterelles` | prairie (et un peu savane, marais), à découvert, au sec : nappes de trilles ; plus rares la nuit |
+| `vague` (8), `ressac` (4) | à moins de 700 m : une vague toutes les 6 à 14 s, par séries de grosses et de petites, souvent doublée d'une plus lointaine ; montée, rupture, écume, retrait ; sous 55 m le retrait se détaille, en fondu ; sous 12 m la mer entoure au lieu de venir d'un côté (`sea_way` se retourne au trait de côte) |
 | `houle` | grondement, de 700 m à 60 m |
 | `filet`, `ruisseau`, `riviere` | volume tiré de la force `√débit × (1 − d/300)² / (d + 12)` (continue, à la différence de la distance et du débit) ; le genre suit le débit en fondu (filet sous 200, rivière au-delà de 1 100 environ) |
 
-Hors le vent et le corps, trois couches tenues au plus, deux quand les vagues jouent : les plus faibles se taisent. Un changement de milieu se fond en 5 s environ (`BLEND_S`). Un lecteur éteint est rendu.
+Hors le vent, le corps et les insectes, trois couches tenues au plus, deux quand les vagues jouent : les plus faibles se taisent. Un changement de milieu se fond en 5 s environ (`BLEND_S`). Un lecteur éteint est rendu.
 
 **Rivières** : `RIVERS_SHOWN = false`. Prêtes et mesurées, muettes en jeu tant que le ruban ne les dessine pas.
 
@@ -72,19 +74,22 @@ Dans `out/studio/son/ouvert/` (MP3 et spectrogramme). Les lieux des extraits par
 |---|---|---|---|
 | forêt tempérée | -29,8 | -12,2 | 0,12 % |
 | taïga | -26,7 | -11,0 | 0,02 % |
-| maquis | -30,9 | -9,2 | 0,03 % |
-| prairie | -28,7 | -14,8 | 0,08 % |
-| désert | -35,1 | -19,0 | 0,12 % |
-| côte | -25,9 | -13,3 | 0,03 % |
+| maquis | -29,6 | -12,7 | |
+| prairie | -27,0 | -10,5 | |
+| désert | -30,4 | -12,2 | |
+| côte (60 s) | -24,9 | -10,4 | |
 | montagne | -28,6 | -13,2 | 0,03 % |
 
-Écart de couleur entre milieux (tiers d'octave, volume retiré) : de 1,5 dB (prairie et désert, les plus proches) à 10,5 dB. Vingt minutes simulées (quatre passes de cinq) : aucun clic, aucun échantillon à -1 dBFS ou plus, 14 lecteurs au plus, aucune couche d'ici retenue après `quiet()`.
+Les lignes maquis, prairie, désert et côte datent des recettes retouchées (mélange en jeu) ; énergie au-dessus de 4 kHz : maquis 0,99 %, prairie 2,35 %, désert 0,19 %, côte 0,41 %, pas sur le sable 0,93 % (aucun clic).
+
+Écart de couleur prairie / désert (tiers d'octave, volume retiré) : 6,7 dB (1,2 dB avant). Les autres paires n'ont pas été recalculées. Les vingt minutes simulées datent d'avant ces retouches et n'ont pas été refaites.
 
 ## Limites
 
-- Jamais écouté. Doutes : le crépitement du maquis peut sonner comme de la pluie ou du feu ; les vagues sont du bruit sculpté.
+- Jamais écouté. Doutes : le maquis (froissements par bouffées), les vagues et les insectes sont à juger à l'oreille.
 - `quiet()` rend les couches d'ici, pas le fond de météo de la rive (vent, pluie) : il reste audible pendant un voyage (-26 à -36 dB efficaces dans les essais).
-- Prairie et désert sont les deux milieux les plus proches (1,5 dB) : le désert se distingue surtout par son silence.
+- La musique ne joue pas dans le monde ouvert : l'effacement sous les cris n'y agit que sur l'ambiance.
+- Une vague met jusqu'à une vingtaine de secondes à se calculer sur machine chargée : au premier lancement, la mer arrive en retard.
 - Rivières : muettes en jeu ; leurs extraits sont rendus avec l'interrupteur ouvert.
 - Pas sur le sable : adoucis le 25/12/2026 (de 69 % à 1,9 % d'énergie au-dessus de 4 kHz sur la recette seule), à écouter quand même.
 - La neige au sol ne vient que de la météo ou de la glace : la toundra enneigée par le biome sonne en terre ou en litière.

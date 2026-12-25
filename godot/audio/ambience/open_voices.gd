@@ -3,7 +3,7 @@ extends "res://audio/ambience/ambience_voices.gd"
 ## glissade, et deux sols de pas. Chargé par `ambience_voices.gd` (`render`) pour les noms
 ## `ouvert-<famille>[_<variante>]`. Tout est plafonné dans le haut : peu ou rien au-dessus de 8 kHz.
 
-const VERSION_MARK := 1
+const VERSION_MARK := 2
 
 
 func render_open(name: String, random_seed: int) -> AudioStreamWAV:
@@ -66,38 +66,61 @@ func _open_feuilles(_variant: int, random_seed: int) -> AudioStreamWAV:
 
 
 func _open_dures(_variant: int, random_seed: int) -> AudioStreamWAV:
-	# Maquis : des feuilles petites, coriaces et sèches qui se cognent. Un crépitement bas, en
-	# paquets, presque sans souffle.
-	var c := Canvas.new(21.0, 32000, random_seed)
-	_air(c, 21.0, 1.1, Vector2(500.0, 1100.0), Vector2(0.0, 0.05), 0.3, true)
-	for i in 120:
-		var at := c.rng.randf() * 17.6
-		var pan := c.rng.randf_range(-0.85, 0.85)
-		var strength := pow(c.rng.randf(), 1.5)
-		for k in c.rng.randi_range(5, 24):
-			var when := at + absf(c.rng.randfn(0.0, 0.14))
-			var hz := c.rng.randf_range(850.0, 2100.0)
-			var level := strength * c.rng.randf_range(0.2, 1.0)
-			var side := pan + c.rng.randf_range(-0.12, 0.12)
-			_tick(c, when, hz, c.rng.randf_range(0.0007, 0.0022), 0.5 * level, side, 0.35)
-			if c.rng.randf() < 0.12:
-				c.ping(when, hz * 0.55, 0.004, 0.1 * level, side, 0.0, 0.0008)
-	return _loop(c, 500.0, 3000.0, 3.0)
+	# Maquis : un vent chaud pousse des feuilles coriaces (chêne vert, ciste, arbousier). Des
+	# bouffées, des blancs ; des froissements qui durent, pas d'impacts (la pluie) ni de
+	# claquements secs (le feu). De rares brindilles.
+	var c := Canvas.new(37.0, 32000, random_seed)
+	_air(c, 37.0, 2.2, Vector2(280.0, 620.0), Vector2(0.0, 0.07), 0.15, true)
+	var at := 0.4
+	while at < 31.0:
+		var length := c.rng.randf_range(1.6, 4.2)
+		var strength := c.rng.randf_range(0.35, 1.0)
+		var pan := c.rng.randf_range(-0.7, 0.7)
+		# Le froissement : deux nappes de feuillage, chacune avec son grain lent et irrégulier.
+		for side: float in [-0.25, 0.25]:
+			var rough := c.wander(length, 0.055, 0.0, 1.0)
+			var swell := _arc(length, strength * 0.5)
+			var amp := func(t: float) -> float: return swell.call(t) * pow(rough.call(t), 2.0)
+			var tone := c.wander(length, 0.25, 800.0, 1900.0)
+			c.noise(at + c.rng.randf() * 0.2, length, tone, amp, 0.2, true, pan + side)
+		# Des feuilles qui glissent l'une sur l'autre : des grains longs, à l'attaque molle.
+		for k in int(length * 9.0):
+			var x := c.rng.randf()
+			var span := c.rng.randf_range(0.03, 0.11)
+			var level := strength * pow(sin(PI * x), 2.0) * c.rng.randf_range(0.05, 0.3)
+			var hz := c.rng.randf_range(650.0, 1800.0)
+			var side := pan + c.rng.randf_range(-0.3, 0.3)
+			c.noise(at + x * length, span, hz, _arc(span, level), 0.35, true, side)
+		at += length + c.rng.randf_range(0.5, 3.5)
+	for i in 3:
+		var when := c.rng.randf_range(2.0, 32.0)
+		var wood := c.rng.randf_range(520.0, 800.0)
+		var side := c.rng.randf_range(-0.6, 0.6)
+		c.ping(when, wood, 0.006, 0.05, side, 0.0, 0.002)
+		c.ping(when + 0.02, wood * 1.9, 0.003, 0.025, side, 0.0, 0.002)
+	return _loop(c, 320.0, 3000.0, 3.0)
 
 
 func _open_herbe(_variant: int, random_seed: int) -> AudioStreamWAV:
-	# L'herbe rase sous le vent : des passées soyeuses qui traversent d'un côté à l'autre.
-	var c := Canvas.new(25.0, 32000, random_seed)
-	_air(c, 25.0, 1.7, Vector2(700.0, 1300.0), Vector2(0.02, 0.2), 0.15, true)
-	for i in 26:
-		var length := c.rng.randf_range(1.2, 4.0)
-		var at := c.rng.randf() * (22.0 - length)
-		var pan := c.rng.randf_range(-0.9, 0.9)
-		var tone := c.wander(length, 0.4, 1100.0, 2300.0)
-		var strength := c.rng.randf_range(0.15, 0.75)
-		c.noise(at, length, tone, _arc(length, strength * 0.5), 0.25, true, pan)
-		c.noise(at + 0.15, length * 0.8, 550.0, _arc(length * 0.8, strength * 0.2), 0.3, true, -pan)
-	return _loop(c, 380.0, 3200.0, 3.0)
+	# L'herbe haute sous le vent : des ondes qui arrivent d'un côté, passent et s'éloignent de
+	# l'autre, à intervalles inégaux.
+	var c := Canvas.new(33.0, 32000, random_seed)
+	_air(c, 33.0, 1.7, Vector2(600.0, 1100.0), Vector2(0.01, 0.07), 0.15, true)
+	var at := 0.3
+	while at < 27.0:
+		var length := c.rng.randf_range(2.0, 3.8)
+		var from := -0.9 if c.rng.randf() < 0.5 else 0.9
+		var strength := c.rng.randf_range(0.45, 1.0)
+		for step in 4:
+			var span := length * 0.55
+			var when := at + length * 0.15 * step
+			var rough := c.wander(span, 0.09, 0.4, 1.0)
+			var swell := _arc(span, strength * 0.45)
+			var amp := func(t: float) -> float: return swell.call(t) * rough.call(t)
+			var tone := c.wander(span, 0.3, 900.0, 2100.0)
+			c.noise(when, span, tone, amp, 0.2, true, lerpf(from, -from, step / 3.0))
+		at += length + c.rng.randf_range(0.4, 2.8)
+	return _loop(c, 420.0, 3200.0, 3.0)
 
 
 func _open_roche(_variant: int, random_seed: int) -> AudioStreamWAV:
@@ -114,22 +137,71 @@ func _open_roche(_variant: int, random_seed: int) -> AudioStreamWAV:
 
 
 func _open_sable(_variant: int, random_seed: int) -> AudioStreamWAV:
-	# Le désert : de loin en loin, un voile de sable qui file au ras du sol. Entre deux, rien.
-	var c := Canvas.new(29.0, 32000, random_seed)
+	# Le désert : de loin en loin, un vent sec et bas se lève au ras du sol et pousse des grains.
+	# Entre deux, de longs silences.
+	var c := Canvas.new(43.0, 32000, random_seed)
+	var at := 0.5
+	while at < 36.0:
+		var length := c.rng.randf_range(2.5, 5.0)
+		var pan := c.rng.randf_range(-0.8, 0.8)
+		var strength := c.rng.randf_range(0.4, 1.0)
+		var rough := c.wander(length, 0.6, 0.5, 1.0)
+		var swell := _arc(length, strength)
+		var low := func(t: float) -> float: return 0.8 * swell.call(t) * rough.call(t)
+		c.noise(at, length, c.wander(length, 0.8, 130.0, 330.0), low, 0.3, true, pan)
+		var grit := _arc(length * 0.6, strength * 0.07)
+		c.noise(at + length * 0.2, length * 0.6, 1400.0, grit, 0.1, true, -pan * 0.5)
+		for k in int(length * 120.0):
+			var x := c.rng.randf_range(0.15, 0.85)
+			var level := 0.16 * strength * pow(sin(PI * x), 3.0) * c.rng.randf()
+			var side := pan + c.rng.randf_range(-0.4, 0.4)
+			_tick(c, at + x * length, c.rng.randf_range(1100.0, 2600.0), 0.0005, level, side, 0.7)
+		at += length + c.rng.randf_range(3.5, 9.0)
+	return _loop(c, 90.0, 2800.0, 3.0, 0.6)
+
+
+# --- Les insectes ---
+
+
+func _open_cigales(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# Des cigales par temps chaud : un grésillement pulsé qui monte, tient et s'arrête, à
+	# plusieurs, sans jamais percer (rien de tenu au-dessus de 4 kHz).
+	var c := Canvas.new(31.0, 32000, random_seed)
 	for i in 9:
-		var length := c.rng.randf_range(1.5, 4.0)
-		var at := c.rng.randf() * (25.0 - length)
+		var length := c.rng.randf_range(4.0, 9.0)
+		var at := c.rng.randf() * (28.0 - length)
+		var hz := c.rng.randf_range(2500.0, 3300.0)
+		var pulse := c.rng.randf_range(130.0, 210.0)
+		var level := c.rng.randf_range(0.25, 1.0)
+		var amp := func(t: float) -> float:
+			return level * smoothstep(0.0, 1.2, t) * (1.0 - smoothstep(length - 0.8, length, t))
+		var modes := [[hz, 0.0016, 1.0], [hz * 1.22, 0.001, 0.35]]
+		c.grind(at, length, pulse, amp, modes, c.rng.randf_range(-0.9, 0.9), 0.12)
+	return _loop(c, 1500.0, 3700.0, 3.0, 0.6)
+
+
+func _open_sauterelles(_variant: int, random_seed: int) -> AudioStreamWAV:
+	# La prairie : des nappes d'insectes frotteurs. À un endroit, quelques-uns se répondent par
+	# trilles courtes quelques secondes, puis se taisent ; une autre nappe prend ailleurs.
+	var c := Canvas.new(29.0, 32000, random_seed)
+	for patch in 10:
+		var from := c.rng.randf() * 20.0
+		var span := c.rng.randf_range(3.0, 6.0)
 		var pan := c.rng.randf_range(-0.9, 0.9)
-		var strength := c.rng.randf_range(0.3, 1.0)
-		var tone := c.wander(length, 0.3, 1700.0, 2700.0)
-		c.noise(at, length, tone, _arc(length, strength * 0.25), 0.3, true, pan)
-		for k in int(length * 260.0):
-			var when := at + c.rng.randf() * length
-			var shape := pow(sin(PI * (when - at) / length), 2.0)
-			var level := 0.12 * strength * shape * c.rng.randf()
-			var side := pan + c.rng.randf_range(-0.3, 0.3)
-			_tick(c, when, c.rng.randf_range(1600.0, 3000.0), 0.0006, level, side, 0.6)
-	return _loop(c, 800.0, 3000.0, 3.0, 0.6)
+		for singer in c.rng.randi_range(2, 4):
+			var hz := c.rng.randf_range(3200.0, 4400.0)
+			var rate := c.rng.randf_range(38.0, 70.0)
+			var level := c.rng.randf_range(0.2, 0.8)
+			var side := pan + c.rng.randf_range(-0.2, 0.2)
+			var trill := c.rng.randf_range(0.18, 0.6)
+			var at := from + c.rng.randf() * 0.8
+			while at < from + span:
+				var modes := [[hz, 0.0022, 1.0], [hz * 0.71, 0.0012, 0.4]]
+				var x := (at - from) / span
+				var peak := level * (0.25 + 0.75 * sin(PI * clampf(x, 0.0, 1.0)))
+				c.grind(at, trill, rate, _arc(trill, peak), modes, side, 0.1)
+				at += trill + c.rng.randf_range(0.12, 0.7)
+	return _loop(c, 1800.0, 4600.0, 3.0, 0.6)
 
 
 # --- La mer ---
@@ -144,41 +216,74 @@ func _open_houle(_variant: int, random_seed: int) -> AudioStreamWAV:
 
 
 func _open_vague(variant: int, random_seed: int) -> AudioStreamWAV:
-	# Une vague seule : elle se lève, casse, s'étale, puis se retire en roulant les grains.
-	var rise: float = [2.4, 1.6, 2.9, 1.2, 2.1, 3.2][variant % 6]
-	var size: float = [1.0, 0.7, 0.9, 0.55, 0.85, 0.75][variant % 6]
-	var wash: float = [2.6, 2.0, 3.2, 1.7, 2.9, 2.3][variant % 6]
-	var length := rise + wash + 2.6
+	# Une vague : la houle qui monte, la lame qui casse en courant le long du bord, l'écume qui
+	# s'étale en crevant ses bulles, puis le retrait qui roule le sable et les galets.
+	var rise: float = [2.6, 1.7, 3.1, 1.3, 2.2, 3.4, 1.9, 2.8][variant % 8]
+	var wash: float = [3.0, 2.2, 3.6, 1.8, 3.2, 2.6, 2.4, 3.4][variant % 8]
+	var back: float = [3.4, 2.6, 4.2, 2.2, 3.8, 3.0, 4.0, 2.8][variant % 8]
+	var lean: float = [-0.4, 0.35, -0.1, 0.5, -0.5, 0.2, 0.05, -0.25][variant % 8]
+	var crash := rise + 0.4
+	var drain_at := crash + wash * 0.6
+	var length := drain_at + back + 0.6
 	var c := Canvas.new(length, 32000, random_seed)
-	var lean := c.rng.randf_range(-0.35, 0.35)
-	var swell := func(t: float) -> float: return 160.0 + 700.0 * pow(t / rise, 2.0)
-	var grow := func(t: float) -> float: return size * 0.55 * pow(t / rise, 2.4)
-	c.noise(0.0, rise, swell, grow, 0.1, false, lean)
-	# La lame tombe : un choc sourd, puis l'écume qui s'étale et perd ses aigus.
-	c.noise(rise - 0.05, 1.0, 120.0, _pluck(0.03, 0.22, size), 0.35, false, lean)
-	var foam := func(t: float) -> float: return 500.0 + 2800.0 * exp(-t * 1.4)
-	for side: float in [-0.65, 0.65]:
-		var late := c.rng.randf_range(0.0, 0.25)
+	# La montée : un grondement qui enfle, puis la crête qui commence à chuinter.
+	var swell := func(t: float) -> float: return 90.0 + 420.0 * pow(t / rise, 2.0)
+	var grow := func(t: float) -> float:
+		return 0.55 * pow(t / rise, 2.0) * (1.0 - smoothstep(rise, rise + 0.6, t))
+	c.noise(0.0, rise + 0.6, swell, grow, 0.15, false, lean)
+	var lip_rough := c.wander(1.0, 0.05, 0.2, 1.0)
+	var lip := func(t: float) -> float: return 0.14 * pow(t, 2.0) * lip_rough.call(t)
+	c.noise(rise - 0.7, 0.9, 900.0, lip, 0.2, true, lean - 0.3)
+	# La rupture : plusieurs paquets d'eau tombent l'un après l'autre, d'un bout à l'autre.
+	var way := -1.0 if c.rng.randf() < 0.5 else 1.0
+	var when := rise
+	for k in 4:
+		var side := lean + way * (-0.5 + 0.33 * k)
+		var weight := c.rng.randf_range(0.5, 1.0)
 		c.noise(
-			rise - 0.08 + late,
-			wash,
-			foam,
-			_pluck(0.09, wash * 0.22, size * 0.6),
-			0.1,
+			when,
+			1.2,
+			c.rng.randf_range(90.0, 170.0),
+			_pluck(0.02, 0.28, 0.9 * weight),
+			0.4,
 			false,
-			lean + side
+			side
 		)
-	# Le retrait : une eau mince qui redescend, des grains qui roulent les uns sur les autres.
-	var back := rise + wash * 0.55
-	var drain := func(t: float) -> float: return 1500.0 - 260.0 * t
-	c.noise(back, 2.8, drain, _arc(2.8, size * 0.13), 0.2, true, lean)
-	for i in int(150.0 * size):
-		var x := pow(c.rng.randf(), 1.2)
-		var level := 0.3 * size * (1.0 - x) * c.rng.randf()
-		var side := lean + c.rng.randf_range(-0.6, 0.6)
-		_tick(c, back + 2.7 * x, c.rng.randf_range(1200.0, 3400.0), 0.0012, level, side, 0.6)
-	_lift(c, 60.0)
-	_soften(c, 4200.0)
+		var bright := func(t: float) -> float: return 700.0 + 3000.0 * exp(-t * 3.0)
+		var burst := c.wander(1.4, 0.035, 0.3, 1.0)
+		var shape := _pluck(0.025, 0.32, 0.55 * weight)
+		var spray := func(t: float) -> float: return shape.call(t) * burst.call(t)
+		c.noise(when + 0.02, 1.4, bright, spray, 0.0, false, side)
+		when += c.rng.randf_range(0.09, 0.28)
+	# L'étalement : une nappe d'écume remuée, qui s'assombrit.
+	var foam := func(t: float) -> float: return 650.0 + 1900.0 * exp(-t * 0.9)
+	for side: float in [-0.7, 0.0, 0.7]:
+		var boil := c.wander(wash + 1.0, 0.09, 0.35, 1.0)
+		var spread := func(t: float) -> float:
+			return 0.3 * smoothstep(0.0, 0.5, t) * exp(-t * 2.2 / wash) * boil.call(t)
+		c.noise(rise + 0.15, wash + 1.0, foam, spread, 0.0, false, lean + side)
+	for i in int(wash * 190.0):
+		var x := pow(c.rng.randf(), 1.6)
+		var level := 0.09 * (1.0 - x) * c.rng.randf()
+		var hz := c.rng.randf_range(450.0, 2200.0)
+		Cell._drop(c, crash + wash * x, hz, level, lean + c.rng.randf_range(-0.8, 0.8))
+	# Le retrait : l'eau mince redescend en tirant le fond, les galets se cognent puis se calent.
+	var drain := func(t: float) -> float: return 1500.0 * exp(-t / back) + 250.0
+	for side: float in [-0.5, 0.5]:
+		var pull := c.wander(back, 0.13, 0.25, 1.0)
+		var bell := _arc(back, 0.17)
+		var water := func(t: float) -> float: return bell.call(t) * pull.call(t)
+		c.noise(drain_at, back, drain, water, 0.15, true, lean + side)
+	for i in int(back * 85.0):
+		var x := c.rng.randf()
+		var level := 0.22 * pow(sin(PI * x), 2.0) * pow(c.rng.randf(), 1.5)
+		var side := lean + c.rng.randf_range(-0.7, 0.7)
+		var at := drain_at + (back - 0.1) * x
+		_tick(c, at, c.rng.randf_range(900.0, 2600.0), 0.0016, level, side, 0.6)
+		if c.rng.randf() < 0.07:
+			_stone(c, at, 1.2 * level, side)
+	_lift(c, 55.0)
+	_soften(c, 3600.0)
 	return c.to_stream(false, 0.75, 1.3, 0.0)
 
 

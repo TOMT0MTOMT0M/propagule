@@ -19,6 +19,7 @@ const Synth := preload("res://audio/voice/voice_synth.gd")
 const Form := preload("res://audio/voice/herd_form.gd")
 const Mix := preload("res://audio/ambience/ambience_mix.gd")
 const Buses := preload("res://audio/sound_buses.gd")
+const Conductor := preload("res://audio/music/conductor.gd")
 
 ## `core_sim::herds::Posture`.
 const GRAZE := 0
@@ -580,6 +581,7 @@ func _speak(bodies: Dictionary, listener: Transform3D) -> void:
 			slot["next"] = next
 		else:
 			_start(slot, next, listener)
+		Conductor.heard_call(call["kind"], listener.origin.distance_to(at))
 		voiced.emit(call["kind"], id, number)
 
 

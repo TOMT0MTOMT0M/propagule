@@ -5,6 +5,8 @@ extends SceneTree
 ##   godot --path godot --resolution 160x90 --write-movie <x.avi> --fixed-fps 60 \
 ##     -s res://audio/ambience/open_world_proof.gd -- --mode=<tour|long> --marks=<x.json>
 ##                                                    le mélange complet, en mode film
+##   … -- --mode=cri [--noduck] --marks=<x.json>      la musique sous les cris d'un troupeau, avec
+##                                                    la courbe des bus dans le JSON
 ## `--places=<x.json>` : de vraies places (`{"nom": {…heard, "trees": [a, l, d]}}`) à la place des
 ## dictionnaires écrits ici.
 ## `world_ambience` borne les pas en temps réel : chacun est précédé d'une attente réelle.
@@ -12,6 +14,19 @@ extends SceneTree
 const Buses := preload("res://audio/sound_buses.gd")
 const OpenSound := preload("res://audio/ambience/open_world_sound.gd")
 const Voices := preload("res://audio/ambience/ambience_voices.gd")
+const Conductor := preload("res://audio/music/conductor.gd")
+const HerdVoices := preload("res://audio/voice/herd_voices.gd")
+const MixProof := preload("res://audio/mix_proof.gd")
+## Les cris joués : [instant (s), appel, distance (m)].
+const CRIES := [
+	[6.0, "contact", 8.0],
+	[10.0, "alert", 110.0],
+	[14.0, "alert", 10.0],
+	[14.7, "flight", 11.0],
+	[15.1, "flight", 12.0],
+	[15.6, "flight", 9.0],
+	[24.0, "flight", 38.0],
+]
 
 const FPS := 60
 const WIND := 0.45
@@ -72,7 +87,9 @@ func _run() -> void:
 	Buses.ensure()
 	_load_places()
 	await _fresh()
-	if _options["mode"] == "long":
+	if _options["mode"] == "cri":
+		await _cry()
+	elif _options["mode"] == "long":
 		await _long(float(_options.get("minutes", "20")))
 	else:
 		await _tour()
@@ -217,12 +234,67 @@ func _tour() -> void:
 		_at(name)
 		_start()
 		var from := Engine.get_process_frames()
-		await _frames(25.0)
+		await _frames(60.0 if name == "cote" else 25.0)
 		_mark("milieu_" + name, from, {"goals": _sound.goals()})
 	await _walk()
 	await _steps()
 	await _slides()
 	await _rivers()
+
+
+## Le monde ouvert n'a pas encore de musique : on lui prête le chef de la rive, de jour, pour
+## montrer ce que l'effacement fera. Les voix sont celles des troupeaux, appelées à la main.
+func _cry() -> void:
+	_at("prairie")
+	_sound.ambience().animals = false
+	var game := MixProof.Game.new()
+	game._shore = MixProof.Shore.new()
+	game.add_child(game._shore)
+	root.add_child(game)
+	var conductor := Conductor.new(game)
+	root.add_child(conductor)
+	var herd := HerdVoices.new()
+	root.add_child(herd)
+	herd.setup(5)
+	herd.species(1, {"seed": 11, "mass_g": 60000, "legs": 4, "habitat": "land"})
+	while not (conductor._bank.is_complete() and herd.is_ready()):
+		OS.delay_msec(20)
+		await process_frame
+	var orders: Array[Dictionary] = []
+	var bodies := {}
+	for i in CRIES.size():
+		orders.append({"id": i, "group": i, "species": 1, "seed": i, "posture": 0})
+		bodies[i] = Vector3(0.0, 0.0, -float(CRIES[i][2]))
+	_start()
+	var from := Engine.get_process_frames()
+	var score := AudioServer.get_bus_index(&"Score")
+	var world := AudioServer.get_bus_index(&"World")
+	var curve: Array = []
+	var next := 0
+	for frame in 34 * FPS:
+		var now := frame / float(FPS)
+		if next < CRIES.size() and now >= CRIES[next][0]:
+			herd._call(0.0, CRIES[next][1], next)
+			next += 1
+		# Sans les contacts tirés au sort : seuls les cris écrits sonnent.
+		for group: Dictionary in herd._groups.values():
+			group["contact_at"] = INF
+		herd.follow(1.0 / FPS, orders, bodies, Transform3D.IDENTITY, 0.0)
+		if _options.has("noduck"):
+			Conductor.forget_calls()
+		await _frames(1.0 / FPS)
+		if frame % 6 == 0:
+			curve.append(
+				[
+					snappedf(now, 0.1),
+					snappedf(AudioServer.get_bus_volume_db(score), 0.01),
+					snappedf(AudioServer.get_bus_volume_db(world), 0.01)
+				]
+			)
+	_mark("musique_cri", from, {"curve": curve})
+	herd.queue_free()
+	conductor.queue_free()
+	game.queue_free()
 
 
 ## Quarante secondes de marche : de la prairie au bois.

@@ -20,6 +20,8 @@ const NAMES: Array[String] = [
 ]
 const ICE := 0
 const TUNDRA := 1
+const PRAIRIE := 5
+const SAVANNA := 7
 const DESERT := 8
 const MARSH := 9
 const VOLCANIC := 11

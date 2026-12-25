@@ -14,6 +14,7 @@ const World := preload("res://audio/ambience/world_ambience.tscn")
 const Mix := preload("res://audio/ambience/ambience_mix.gd")
 const Bank := preload("res://audio/ambience/ambience_bank.gd")
 const Biomes := preload("res://audio/ambience/open_biomes.gd")
+const Conductor := preload("res://audio/music/conductor.gd")
 
 ## Les rivières sonnent quand on les verra : le ruban ne les dessine pas encore.
 const RIVERS_SHOWN := false
@@ -21,11 +22,13 @@ const RIVERS_SHOWN := false
 const GAIN := {
 	"aiguilles": 0.45,
 	"feuilles": 0.75,
-	"dures": 1.2,
-	"herbe": 0.45,
+	"dures": 0.85,
+	"herbe": 0.9,
+	"cigales": 0.06,
+	"sauterelles": 0.14,
 	"roche": 0.55,
 	"houle": 0.18,
-	"sable": 0.3,
+	"sable": 0.45,
 	"filet": 0.3,
 	"ruisseau": 0.32,
 	"riviere": 0.32,
@@ -35,6 +38,8 @@ const GAIN := {
 	"glisse_neige": 0.18,
 }
 const PLANTS: Array[String] = ["aiguilles", "feuilles", "dures", "herbe", "roche", "sable"]
+## Hors du plafond des couches : elles ne prennent la place de rien.
+const INSECTS: Array[String] = ["cigales", "sauterelles"]
 const RIVERS: Array[String] = ["filet", "ruisseau", "riviere"]
 const GLIDES: Array[String] = ["glisse_terre", "glisse_herbe", "glisse_pierre", "glisse_neige"]
 ## Couches tenues hors le vent et le corps : trois au plus, deux quand les vagues jouent.
@@ -48,8 +53,14 @@ const NONE_M := 2000.0
 ## La mer : on l'entend jusqu'à `x` m, les vagues se détaillent sous `y` m.
 const SEA_REACH := 700.0
 const SURF_NEAR := 55.0
-const WAVE_EVERY := Vector2(6.0, 12.0)
-const WAVES := 6
+const WAVE_EVERY := Vector2(6.0, 14.0)
+const WAVES := 8
+## Les vagues viennent par séries : quelques grosses (dB ajoutés), puis des petites.
+const BIG_DB := Vector2(-2.0, 1.0)
+const SMALL_DB := Vector2(-10.0, -5.0)
+## Une seconde vague, plus loin sur le rivage, chevauche souvent la première.
+const ECHO_ODDS := 0.6
+const ECHO_DB := -9.0
 const SURFS := 4
 const PEBBLES := 4
 ## La force d'une eau douce (`ecoute-du-monde.md`) qui sonne à plein, et la courbe qui y mène.
@@ -96,8 +107,10 @@ var _yaw := 0.0
 var _held := false
 var _settle := 0.0
 var _next_wave := 2.0
-var _wave := -1
-## Ressacs en route : [attente (s), nom, gain (dB)].
+var _recent: Array[int] = []
+var _set_left := 3
+var _big := true
+## Sons de mer en route : [attente (s), nom, gain (dB), hauteur].
 var _pending: Array[Array] = []
 var _shots: Array[AudioStreamPlayer] = []
 var _next_pebble := 0.3
@@ -126,7 +139,7 @@ func setup(weather: Node, world_seed: int) -> void:
 	_stream_filter = _far_bus(STREAM)
 	_stream_pan = _panner(STREAM)
 	var names: Array[String] = []
-	for layer: String in PLANTS + ["houle"] + RIVERS + GLIDES:
+	for layer: String in PLANTS + INSECTS + ["houle"] + RIVERS + GLIDES:
 		names.append(_sound(layer))
 	for i in WAVES:
 		names.append("ouvert-vague_%d" % i)
@@ -146,6 +159,7 @@ func setup(weather: Node, world_seed: int) -> void:
 func _exit_tree() -> void:
 	_bank.cancel()
 	Bank.shutdown()
+	Conductor.forget_calls()
 
 
 func is_ready() -> bool:
@@ -229,6 +243,7 @@ func quiet() -> void:
 	_body = {}
 	_pending.clear()
 	_plants_goal = Vector3.ZERO
+	Conductor.forget_calls()
 	_sea_goal = NONE_M
 	_river_goal = NONE_M
 	_force_goal = 0.0
@@ -264,6 +279,14 @@ func goals() -> Dictionary:
 	out["roche"] = rock * (0.08 + 0.92 * pow(wind, 1.6)) * hold
 	out["sable"] = Biomes.mix(_shares, Biomes.SAND) * open * smoothstep(0.1, 0.8, wind) * hold
 	out["houle"] = 1.0 - smoothstep(60.0, SEA_REACH, _sea)
+	# Les insectes chantent le jour, au sec, et pas en altitude.
+	var night := float(_body.get("night", 0.0))
+	var warm := (1.0 - snow) * (1.0 - clampf(3.0 * float(_ambience.get("_rain")), 0.0, 1.0))
+	warm *= (1.0 - smoothstep(Biomes.THIN_AIR.x, Biomes.THIN_AIR.y, _altitude)) * hold
+	out["cigales"] = (_shares[Biomes.MAQUIS] + 0.4 * _shares[Biomes.SAVANNA]) * warm * (1.0 - night)
+	var meadow := _shares[Biomes.PRAIRIE] + 0.5 * _shares[Biomes.SAVANNA]
+	meadow += 0.3 * _shares[Biomes.MARSH]
+	out["sauterelles"] = meadow * (1.0 - cover) * warm * (1.0 - 0.6 * night)
 	# Débits de la carte : 220 au moins, 677 au milieu, 22 800 au plus.
 	var thread := 1.0 - smoothstep(150.0, 260.0, _flow)
 	var river := smoothstep(log(500.0), log(2500.0), log(maxf(_flow, 1.0)))
@@ -310,6 +333,7 @@ func _process(delta: float) -> void:
 	if _ambience == null:
 		return
 	_blend(1.0 - exp(-delta / BLEND_S))
+	Conductor.duck_for_calls(delta)
 	_settle -= delta
 	if _settle <= 0.0:
 		_settle = 0.5
@@ -357,6 +381,8 @@ func _apply_life() -> void:
 	var cover := clampf(_plants.x + _plants.y + _plants.z, 0.0, 1.0)
 	var still: float = _shares[Biomes.DESERT] + _shares[Biomes.ICE]
 	var wind := lerpf(0.55, 0.25, cover) * (1.0 - 0.5 * clampf(still, 0.0, 1.0))
+	# Au désert, le vent de fond s'efface presque : les silences sont entre les levées de sable.
+	wind *= 1.0 - 0.8 * _shares[Biomes.DESERT]
 	wind *= 1.0 + 0.6 * _ridge * smoothstep(500.0, 1500.0, _altitude)
 	_ambience.bed_scale["wind"] = wind
 	# Les clapotis de la vie proche veulent de l'eau à deux pas : la mer, ou le marais.
@@ -442,25 +468,42 @@ func _update_waves(delta: float) -> void:
 	for i in range(_pending.size() - 1, -1, -1):
 		_pending[i][0] -= delta
 		if _pending[i][0] <= 0.0:
-			_shot(_pending[i][1], _pending[i][2])
+			_shot(_pending[i][1], _pending[i][2], _pending[i][3])
 			_pending.remove_at(i)
 	_next_wave -= delta
 	if _next_wave > 0.0 or _sea >= SEA_REACH:
 		return
 	_next_wave = randf_range(WAVE_EVERY.x, WAVE_EVERY.y)
-	_wave = (_wave + 1 + randi() % (WAVES - 1)) % WAVES
+	if _set_left <= 0:
+		_big = not _big
+		_set_left = randi_range(2, 4) if _big else randi_range(1, 3)
+	_set_left -= 1
+	var height := BIG_DB if _big else SMALL_DB
 	var far := clampf(inverse_lerp(10.0, SEA_REACH, _sea), 0.0, 1.0)
-	var db := lerpf(-12.0, -27.0, pow(far, 0.7)) + randf_range(-3.0, 0.0)
-	_shot("ouvert-vague_%d" % _wave, db)
+	var db := lerpf(-12.0, -27.0, pow(far, 0.7))
+	_shot("ouvert-vague_%d" % _draw_wave(), db + randf_range(height.x, height.y))
+	if randf() < ECHO_ODDS:
+		var other := "ouvert-vague_%d" % _draw_wave()
+		_pending.append([randf_range(1.5, 4.5), other, db + ECHO_DB + randf_range(-3.0, 1.0), 0.88])
 	# La distance n'est juste qu'à quelques mètres : le ressac entre en fondu, sans seuil net.
 	var close := 1.0 - smoothstep(10.0, SURF_NEAR, _sea)
 	if close > 0.05:
 		var name := "ouvert-ressac_%d" % (randi() % SURFS)
-		_pending.append([randf_range(3.0, 4.5), name, lerpf(-36.0, -15.0, sqrt(close))])
+		_pending.append([randf_range(4.0, 6.0), name, lerpf(-36.0, -15.0, sqrt(close)), 1.0])
 
 
-func _shot(name: String, db: float) -> void:
-	var player := Mix.shot(self, _bank.fetch(name), SEA, db)
+## Jamais une des trois dernières vagues entendues.
+func _draw_wave() -> int:
+	var free := range(WAVES).filter(func(i: int) -> bool: return i not in _recent)
+	var drawn: int = free.pick_random()
+	_recent.append(drawn)
+	if _recent.size() > 3:
+		_recent.pop_front()
+	return drawn
+
+
+func _shot(name: String, db: float, pitch := 1.0) -> void:
+	var player := Mix.shot(self, _bank.fetch(name), SEA, db, pitch)
 	if player != null:
 		_shots.append(player)
 

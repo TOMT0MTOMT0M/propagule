@@ -45,6 +45,21 @@ const RAIN_OFF := 0.4
 const ALARMS: Array[StringName] = [&"danger", &"charge"]
 ## Bus de la rive qui reculent sous la voix.
 const SHORE_BUSES: Array[StringName] = [&"World", &"WorldRiver"]
+## Cris du monde ouvert qui effacent le son : alerte, fuite, menace. Un contact ne compte pas.
+const URGENT_CALLS: Array[String] = ["alert", "flight", "threat"]
+## Effacement entier sous `x` m, nul au-delà de `y` m.
+const CALL_M := Vector2(15.0, 60.0)
+## Tenue après le dernier cri, puis retour (s) : plus lent que sur la rive, pour ne pas pomper.
+const CALL_HOLD_S := 2.5
+const CALL_RELEASE_S := 3.5
+
+## L'effacement en cours sous les cris (0 à 1), sa profondeur visée et le temps qu'il reste tenu.
+static var call_env := 0.0
+static var _call_depth := 0.0
+static var _call_left := 0.0
+static var _call_frame := -1
+## Un chef vit : c'est lui qui écrit les bus.
+static var _leading := false
 
 var _game: Node
 var _bank := Bank.new()
@@ -88,6 +103,7 @@ func _init(game: Node) -> void:
 
 
 func _ready() -> void:
+	_leading = true
 	Mix.bus(BUS)
 	var player := AudioStreamPlayer.new()
 	var polyphonic := AudioStreamPolyphonic.new()
@@ -111,6 +127,8 @@ func _exit_tree() -> void:
 	# Le chef vit autant que le jeu : la banque d'ambiance partagée s'arrête avec lui.
 	AmbienceBank.shutdown()
 	Buses.voice_duck_db = 0.0
+	forget_calls()
+	_leading = false
 
 
 func _process(delta: float) -> void:
@@ -204,15 +222,66 @@ func _mix(delta: float) -> void:
 	var calling := _callers.any(func(voice: AudioStreamPlayer) -> bool: return voice.playing)
 	var alarm := _sequencer.wanted in ALARMS
 	_duck = _ducked(_duck, Buses.MUSIC_DUCK_DB, calling or alarm, delta)
-	Buses.set_gain(BUS, Buses.LEVELS[BUS] + _level + _duck)
+	var near := _ease_calls(delta)
+	# Deux raisons de reculer ne s'ajoutent pas : la plus forte l'emporte.
+	Buses.set_gain(BUS, Buses.LEVELS[BUS] + _level + minf(_duck, Buses.MUSIC_DUCK_DB * near))
 	Buses.voice_duck_db = _ducked(Buses.voice_duck_db, Buses.VOICE_DUCK_DB, calling, delta)
+	_duck_shore(minf(Buses.voice_duck_db, Buses.VOICE_DUCK_DB * near))
+
+
+## Une bête du monde ouvert crie à `metres` du joueur (`herd_voices.gd`).
+static func heard_call(kind: String, metres: float) -> void:
+	var weight := 1.0 - smoothstep(CALL_M.x, CALL_M.y, metres)
+	if kind not in URGENT_CALLS or weight < 0.05:
+		return
+	# Jamais moins profond que ce qui est déjà là : une salve ne fait ni marche ni pompage. Un cri
+	# bien plus lointain que le précédent ne prolonge pas sa tenue.
+	if weight >= 0.5 * call_env:
+		_call_left = CALL_HOLD_S
+	_call_depth = maxf(weight, call_env)
+
+
+static func forget_calls() -> void:
+	call_env = 0.0
+	_call_depth = 0.0
+	_call_left = 0.0
+
+
+## Sans chef (le monde ouvert n'a pas encore de musique) : le même effacement, écrit par celui qui
+## porte l'ambiance. La partition suit si son bus existe.
+static func duck_for_calls(delta: float) -> void:
+	if _leading:
+		return
+	var near := _ease_calls(delta)
+	if AudioServer.get_bus_index(BUS) != -1:
+		Buses.set_gain(BUS, Buses.LEVELS[BUS] + Buses.MUSIC_DUCK_DB * near)
+	_duck_shore(Buses.VOICE_DUCK_DB * near)
+
+
+static func _ease_calls(delta: float) -> float:
+	if Engine.get_process_frames() != _call_frame:
+		_call_frame = Engine.get_process_frames()
+		_call_left = maxf(_call_left - delta, 0.0)
+		var on := _call_left > 0.0
+		call_env = _ducked(call_env, _call_depth, on, delta, Buses.DUCK_ATTACK_S, CALL_RELEASE_S)
+	return call_env
+
+
+static func _duck_shore(db: float) -> void:
 	for bus: StringName in SHORE_BUSES:
 		if AudioServer.get_bus_index(bus) != -1:
-			Buses.set_gain(bus, Buses.LEVELS[bus] + Buses.voice_duck_db)
+			Buses.set_gain(bus, Buses.LEVELS[bus] + db)
 
 
-static func _ducked(now: float, depth: float, on: bool, delta: float) -> float:
-	var seconds := Buses.DUCK_ATTACK_S if on else Buses.DUCK_RELEASE_S
+static func _ducked(
+	now: float,
+	depth: float,
+	on: bool,
+	delta: float,
+	attack := Buses.DUCK_ATTACK_S,
+	release := Buses.DUCK_RELEASE_S
+) -> float:
+	var seconds := attack if on else release
 	return move_toward(now, depth if on else 0.0, delta * absf(depth) / seconds)
 
 

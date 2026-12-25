@@ -40,6 +40,8 @@ Réglé par le chef d'orchestre (`music/conductor.gd`, `_mix`) :
 
 Descente en `DUCK_ATTACK_S` = 0,2 s, retour en `DUCK_RELEASE_S` = 1,5 s. Seuls les cris joués par `creature_voice.gd` comptent : le chef les repère et les range sur le bus `Voice`.
 
+Sous les cris d'un troupeau du monde ouvert (alerte, fuite, menace, jamais un contact), même effacement : `Score` de -5 dB, `World` et `WorldRiver` de -2,5 dB, entiers sous 15 m du joueur, nuls au-delà de 60 m. Descente en 0,2 s, tenue 2,5 s après le dernier cri proche, retour en 3,5 s (`CALL_HOLD_S`, `CALL_RELEASE_S`). Une salve ne fait que prolonger. `herd_voices.gd` appelle `Conductor.heard_call` ; sans chef, `open_world_sound.gd` appelle `Conductor.duck_for_calls`. **La musique ne joue pas encore dans le monde ouvert** (`game.gd` s'arrête avant d'ajouter le chef) : seule l'ambiance y recule aujourd'hui. Preuve : `open_world_proof.gd -- --mode=cri`.
+
 Dans la cellule, les événements reculent devant le danger de `DANGER_DUCK` = 7 dB (voir [cellule.md](cellule.md)).
 
 ## Volumes du joueur
