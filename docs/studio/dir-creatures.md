@@ -29,18 +29,18 @@ Un seul passage, au calme : toundra de la naissance à l'arrêt (`24,23784`, gra
 
 Phase 1 faite : quatre notes en lecture seule dans `out/essaim/dir-creatures/perf/` (`maillage.md`, `recette.md`, `peau.md`, `mouvement.md`), avec lignes de code, risque et preuve. **Les gains sont des estimations** sauf mention « mesuré ». Rien pour la rive seule.
 
-- **Gel des bêtes ailées** : `VeilRig.add_bones`, boucle GDScript sur tous les sommets, refaite à chaque bête alors que le résultat ne dépend que de l'espèce (175 à 195 ms mesurés sur le corps du joueur ; déduit pour la faune).
+- **Gel des bêtes ailées** : `VeilRig.add_bones`, boucle GDScript sur tous les sommets, refaite à chaque bête alors que le résultat ne dépend que de l'espèce (confirmé au banc sur l'espèce 42, puis corrigé : K1).
 - **Par image** : dans le monde ouvert, le joueur et les 24 bêtes sont posés par `rig.gd` (0,62 ms par corps mesuré) au lieu de la pose Rust (0,05 à 0,07), pour une raison périmée. Gain estimé : 7 à 13 ms par image.
 - **Carte graphique** : 60 000 triangles visés par bête, sans niveau de détail, même à 130 m.
 - L'image à 138 ms n'est pas la pousse du duvet : c'est celle de la première naissance d'un groupe. Environ 100 ms y restent sans cause prouvée.
 
-**Lots de la phase 2, fichiers disjoints** (en attente du signal du producteur)
+**Lots de la phase 2, fichiers disjoints** (en cours depuis le 26/12, 04:15). Cible du producteur : aucune pose au-dessus de 30 ms.
 
 | Lot | Contenu | Fichiers | Preuve | État |
 |---|---|---|---|---|
-| K1. Voiles | os des ailes et grille des voiles gardés par recette ; un seul objet de rayon réutilisé | `locomotion/veil_rig.gd`, `veil_cloth.gd`, `creature/scripts/veil_sheet.gd` | tableaux égaux entre gardé et recalculé, sur deux bêtes ; trace de voile égale | à faire en premier |
-| K2. Peau par espèce | maillage, tri des sommets et teinte des paupières montés une fois, puis préparés en fond ; buée partagée ; duvet posé seulement près de la caméra | `creature/scripts/living_skin.gd`, `organs.gd` | mêmes octets de surface avec et sans mémoire ; film d'approche pour le duvet | à faire |
-| K3. Pose et corps | `rig.gd` accepte le moteur de la faune par `lead`, `crest` compris ; `feet_mesh` ignoré au recentrage ; météo cherchée une seule fois ; ensuite, pose à chaque image et fin de l'allègement une image sur deux | `locomotion/rig.gd`, `creature.gd` | `--rig=both` ; recentrage, menace et nage regardés | à faire ; branchement chez `dir-technique` (T1, T5) |
+| K1. Voiles | os des ailes et grille des voiles gardés par recette ; un seul objet de rayon réutilisé | `locomotion/veil_rig.gd`, `veil_cloth.gd`, `creature/scripts/veil_sheet.gd` | tableaux égaux entre gardé et recalculé, sur deux bêtes ; trace de voile égale | **fini** : `95ca439`, `46fad88`. Monde ouvert, graine 1, machine chargée : première ailée 247 ms puis 110, suivantes 212-309 puis 17-44. `wing_bones` (`26d67f0`) sert dès la prochaine DLL. Pas vérifié dans l'éditeur ni sur la rive en fenêtre |
+| K2. Peau par espèce | maillage, tri des sommets et teinte des paupières montés une fois, puis préparés en fond ; buée partagée ; duvet posé seulement près de la caméra | `creature/scripts/living_skin.gd`, `organs.gd` | mêmes octets de surface avec et sans mémoire ; film d'approche pour le duvet | étape 1 commitée (`0d6bf67`) ; préparation en fond : 0 écart au banc, à commiter ; buée et duvet : écarts à expliquer ; `shader_bones` à brancher |
+| K3. Pose et corps | `rig.gd` accepte le moteur de la faune par `lead`, `crest` compris ; `feet_mesh` ignoré au recentrage ; météo cherchée une seule fois ; ensuite, pose à chaque image et fin de l'allègement une image sur deux | `locomotion/rig.gd`, `creature.gd` | `--rig=both` ; recentrage, menace et nage regardés | recentrage commité (`760f315`), à voir en course ; pose Rust en cours ; branchement chez `dir-technique` (T1, T5) |
 | K4. Rust | empreinte d'une peau (exemple `mesh_print`) **avant tout le reste** ; vue calculée une fois par œil ; peau en pousse qui écoute l'arrêt ; index réduits pour les bêtes lointaines | `creature_core/src/senses.rs`, `creature_mesh/src/{field,refine,mesher,coat,lib}.rs`, `lod.rs` et exemple neufs | empreintes égales avant et après, même machine ; niveaux de détail : paires d'images à 10, 30 et 80 m | à faire ; les niveaux de détail se branchent après K2 |
 
 **En réserve, après les lots en cours** : une validation au lieu de deux par mise à l'échelle (`fauna.rs`, après D1) ; motif plus rapide à résultat égal (`coat.rs`, après D2) ; peau sans le `discard` de l'éditeur (`skin.gdshader`).
