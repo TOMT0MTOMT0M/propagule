@@ -61,7 +61,7 @@ Ce qu'elles disent :
 | Lot | Consigne | Attend |
 |---|---|---|
 | Planète 3a, graine 6 | `planete-generee/CONSIGNE-3a-suite.md` ; le correctif s'applique sur `04e7cc7` | parois corrigées ; test à valider sur les graines 21 à 40 ; livraison après M3 et après la garde des vies déjà commencées (demandée à `dir-jeu`) |
-| **Vasques** (défaut joué par Tom le 26/12 : il a bu à une rivière que rien ne dessine) | `vasques/CONSIGNE.md`, décision 155 | règle et creux en écriture, livrés avec la 3a ; puis l'image ; boire et le repère : `dir-jeu` |
+| **Vasques** (défaut joué par Tom le 26/12 : il a bu à une rivière que rien ne dessine) | `vasques/CONSIGNE.md`, décision 155 | règle : dix graines sans faute, eau à 122 m des naissances en médiane, 81 m chez Tom ; reste une mare aux naissances sans rivière (six à plus de 500 m sur onze graines), puis les empreintes ; image écrite, jamais vue ; boire et le repère : `dir-jeu` |
 | Planète relue du disque à « Continuer » (planète 2) | note `planete-objets.md`, piste 2 ; format à écrire en ADR | 3a |
 | Herbe et touffes, 2a-bis | `sols/CONSIGNE-2a-bis.md` | M1, T3 |
 | Sable des rives de lac | `rives-lacs/CONSIGNE.md` | herbe et touffes, T5 |
