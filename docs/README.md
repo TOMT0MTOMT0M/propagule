@@ -141,6 +141,7 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [ecoute-du-monde.md](systemes/ecoute-du-monde.md) | Ce qu'on entend en un point de la carte : biomes, mer, rivière, vent ; pont vers Godot | règles testées ; pas branché |
 | [especes-du-monde.md](systemes/especes-du-monde.md) | Qui vit dans quelle province, de quel niveau, avec quel caractère ; réactions et confiance | règles testées ; pas branché |
 | [troupeaux.md](systemes/troupeaux.md) | Où vivent les groupes de bêtes du monde ouvert ; brouter, guetter, s'écarter, fuir | règles testées ; pas branché |
+| [collisions-des-corps.md](systemes/collisions-des-corps.md) | Monde ouvert : deux créatures ne se traversent pas ; forme d'un corps, partage selon la masse, contrôles | règle testée ; branché |
 | [vivre-dans-le-monde.md](systemes/vivre-dans-le-monde.md) | Besoins du corps, horloge en rond, coups des bêtes, mort, gîte et sauvegarde du monde ouvert | règles testées ; pas branché |
 | [chargement-de-la-rive.md](systemes/chargement-de-la-rive.md) | Étapes du chargement de la rive, mesures | à jour au 22/12/2026 |
 | [la-trame.md](systemes/la-trame.md) | Composition de la créature : règles | à jour au 22/12/2026 |

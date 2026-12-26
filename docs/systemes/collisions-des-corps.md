@@ -1,0 +1,82 @@
+# Collisions des corps : deux créatures ne se traversent pas
+
+Origine : essai de Tom du 26/12 (« il n'y a pas les collisions entre les créatures »), lot K. Monde ouvert seulement (`--world=open`). Le décor a sa page : [collisions-du-decor.md](collisions-du-decor.md) ; la conduite des bêtes, la sienne : [troupeaux.md](troupeaux.md), que ce lot ne change pas.
+
+Règle : `crates/core_sim/src/herds/bodies.rs` (`Bodies::part`). Pont : `HerdSim.part`. Mesure des corps et application : `godot/world/open_bodies.gd`, appelé par `open_herds.gd`.
+
+## La forme d'un corps
+
+Une capsule posée au sol, dans l'axe du cap, mesurée sur les os (`body_plan.gd`). Rien n'est réglé par espèce.
+
+| Mesure | D'où elle vient |
+|---|---|
+| Demi-largeur | le plus gros os du tronc, ou ce qui y est soudé et dépasse (carapace, flancs, épaules) ; 0,15 hauteur de hanche et 5 cm au moins (une recette sans pattes est valide). Ni pattes, ni voiles |
+| Avant | le poitrail ; la tête aussi, si son dessous est plus bas que le dos (un cou dressé n'arrête personne au sol) |
+| Arrière | la croupe, sans la queue |
+| Hauteur | des pieds au dos : on ne passe pas entre les pattes d'une géante |
+| Masse | celle du corps |
+
+**Un coup porte toujours.** Pour la conduite, un coup porte quand les milieux sont à moins des deux demi-longueurs (`Build::radius`, `Player::radius_mm`, queue comprise) plus 0,3 m. Entre le joueur et une bête, la capsule du plus long est donc raccourcie si le contact se faisait au-delà de ces demi-longueurs plus 0,25 m. Entre deux bêtes, rien n'est raccourci.
+
+Mesuré (graine 1, les 52 espèces, arthropodes compris ; `--all`) : la peau dépasse la demi-largeur de 3,8 cm au plus, et reste en deçà de 6,5 cm au plus. C'est la peau du corps entier, carapace et flancs compris, sans pattes, tête, cou, queue ni voiles ; le centième des points le plus au large est écarté. Aucune bête n'est arrêtée hors de portée de son coup.
+
+## La règle
+
+Une fois par image, avant que les corps n'avancent. Chaque corps annonce son pas, course et glissade ; la règle rend celui qu'il fera. Si deux voisins se rapprochent de plus d'une demi-largeur en une image, le pas est coupé, en quatre au plus : un corps mince et rapide n'en saute pas un autre.
+
+1. **On n'entre pas.** Ce qui, dans les deux pas, enfoncerait un corps dans l'autre est retiré, réparti selon les masses. Le reste du pas demeure : on glisse le long d'un flanc.
+2. **Partage.** Part de l'écart que prend un corps : sa part légère `m autre / (m + m autre)`, ramenée de 0,2–0,8 à 0–1. À masses égales, moitié chacun ; au double, 22 % pour le lourd ; **à partir de quatre fois plus lourd, il ne bouge pas** et l'autre fait tout.
+3. **On pousse, on n'éjecte pas.** Un corps n'est déplacé par un autre qu'à 1,5 m/s au plus, multiplié par le rapport des masses, jusqu'à 6 m/s à quatre fois, et jamais plus vite que ne vient celui qui pousse, plus 1,5 m/s. Au-delà, c'est celui qui pousse qui ralentit. Poussé contre un troisième qui ne lui cède rien, un corps ne cède plus : celui qui le pousse s'arrête.
+4. **Déjà l'un dans l'autre** (naissance, retour de voyage, demi-tour d'un corps long) : on s'écarte à 1,5 m/s, jamais d'un coup.
+5. **Pas de tremblement.** On laisse un recouvrement d'un dixième de la plus petite demi-largeur, 5 cm au plus ; moins de 1 mm à corriger : rien.
+6. **Le décor l'emporte.** Un corps contre un tronc, une paroi ou le gîte n'est pas poussé dedans : l'autre cède, même plus lourd. Un écart qui mènerait dans une eau de plus de 0,35 patte ou sur une pente de plus de 35° est refusé, et depuis un sol déjà mauvais, tout écart vers un sol pire : ce côté compte 0,3 s comme une paroi, et le corps garde sa propre course. Qui longe un lac, serré par un plus lourd, court encore : c'est le lourd qui s'écarte.
+7. **Jamais coincé.** Un corps qui veut avancer, fait moins du quart de son pas (compté à 1,5 m/s au plus : pousser qui cède, même lentement, c'est avancer), et ne peut pas contourner ce qui est devant lui : au bout de 0,7 s il traverse les corps qui l'arrêtaient au début de ce délai, ceux-là seulement, tant qu'il pousse et les touche. Arrêté par un autre avant d'en être sorti, il garde les premiers et y ajoute celui-là. S'il cesse de pousser, il glisse dehors à 1,5 m/s. Ce qui ferme le passage : un décor qu'il touche (sur son chemin, ou dans son dos : c'est voulu), un second corps devant, une eau ou une pente de la règle 6. Un corps dans le dos ne ferme rien, ni un décor qui n'est que tout près. Pour le joueur, deux lourdes côte à côte ferment : on passe après 0,7 s, c'est voulu. Aux essais, à 2 m/s : deux ou quatre bêtes de une fois et demie notre poids cèdent et on ne les traverse pas ; au double, on finit par passer à travers. Pour une bête, d'autres bêtes ne ferment rien, sinon un troupeau qui se presse finirait l'un dans l'autre. Au gîte, il suffit d'être arrêté par une bête.
+8. **Hauteur.** Un corps qui vole ne touche rien. Sinon, il faut que les hauteurs (pieds, dos) se recouvrent de plus d'un cinquième du plus petit. Elles se comptent au-dessus du sol de chacun : deux corps posés se touchent, quelle que soit la pente entre eux. On saute par-dessus une petite bête. Si aucun des deux ne pose (plus de 0,3 patte au-dessus du sol), c'est l'altitude qui compte : à la nage, on passe dessous.
+9. **Couché.** Le joueur endormi ou mort arrête les autres et ne bouge pas. Une bête figée par le menu de debug aussi.
+10. **Aucun dégât**, aucun effet sur la conduite, les coups ni les repas.
+
+Ordre fixe : paires par numéro croissant, le joueur en dernier, 32 passes au plus : on s'arrête après une passe entière où aucune paire ne dépasse son enfoncement permis de plus de 1 mm. Une paire que personne ne peut écarter les fait donc toutes. L'ordre où l'on donne les corps ne change rien. Deux corps au même point : le plus petit numéro part à gauche de son cap, l'autre à l'opposé.
+
+Flottants : c'est du mouvement ; rien ne se sauvegarde. Places en millimètres du monde, écarts pris au plus court (l'est rejoint l'ouest).
+
+## Dans Godot
+
+`open_world.gd` appelle `_herds.part(step, …)` juste avant les troncs (`open_trunks.gd`), qui gardent le dernier mot.
+
+- **Le joueur** : son départ est décalé, comme contre un tronc ; son élan retombe à ce qu'il avance vraiment (`hold_back`). Juste après les troncs, `step_aside` rend ce décalage à ses pieds, qui font les pas de la poussée. Devant un corps qui ne cède guère (plus de 60 %, ou qui s'écrase lui-même contre plus lourd que nous), sa poussée suit le flanc ; de front, il s'arrête.
+- **Une bête** : l'écart devient une vitesse que ses pieds suivent (`Creature._feed_flow`, les petits pas du repas), avant sa pose. Poussée de plus de 0,3 hanche, elle change de touffe ; ne compte que ce qu'elle a bougé.
+- Sous 0,15 m/s, les pieds ne suivent pas : le joueur glisse, la bête attend que l'écart grandisse.
+- **La glissade sur une pente** est annoncée à la règle, pour tous, et n'est pas comptée deux fois. Ce qu'un corps en retient est rendu à la place, jamais aux pieds : on ne court pas sur place.
+- Une bête pas encore dessinée n'arrête rien, et ne naît pas sur le joueur : elle attend que la place soit libre.
+- Les pilotes qui mesurent le terrain seul (`run`, `walk`, `lake`) n'ont pas de corps solides, comme pour les troncs.
+
+## Où régler
+
+En tête de `bodies.rs` : `SPLIT` (partage), `GLIDE` (1,5 m/s), `HEAVIEST` (4), `SLACK` (marge), `PINNED` (0,7 s). En tête d'`open_bodies.gd` : `FIRM` et `HEAD_ON` (quand la poussée du joueur tourne ou s'arrête), `SHOVED` (changer de touffe) ; les bornes de la demi-largeur sont dans `measure`.
+
+## Contrôler
+
+- Règle : `cargo test -p core_sim bodies` (dix-huit essais, dont dix bêtes en tas et dix qui se pressent ; pentes de 20 à 35°, versants de 45° qui ferment comme une paroi, 25 à 120 images/s).
+- De vrais corps sur un sol plat, sans fenêtre : `--script res://world/open_bodies_proof.gd -- --bodies=bench`. Une scène à la fois : `--only=heavy|light|heap|throng|cornered|rest|nudge|slide`. `--all` (4 min de plus) pose la peau de toutes les espèces d'une faune et la compare à leur capsule. Verdict `BODIES: PASS`.
+- Dans le monde, avec de vraies touches et une image par scène (fenêtre) : même script, `-- --bodies=world --out=<dossier> --only=charge|cross|slope|heavy|light` ; `--hill=1..3` choisit une autre pente. Une scène sans contact est un échec. `open_herds.gd` a pour lui un témoin (`witness`) qui récrit les ordres des bêtes ; vide dans le jeu.
+
+## Prouvé, pas prouvé (26/12, 23 h)
+
+Prouvé : la règle et les suites, le banc sur 52 espèces, le jeu sans affichage ; dans le monde, une bête quatre fois plus lourde (1080p, « élevé ») et une pente de 26°. Mesuré avant que les arthropodes ne sortent du tirage (décision 202).
+
+Pas encore prouvé dans le monde : une vraie charge (la bête de l'essai a disparu avant d'attaquer, cause à trouver), la traversée d'un troupeau, un petit corps, le vol et la nage sur cette version. Le coût par image n'est pas mesuré.
+
+## Limites
+
+- La glissade d'un corps retenu ne s'éteint pas plus vite que s'il glissait : l'obstacle parti, il repart d'un coup, et le bruit de glissade continue pendant qu'il est retenu (`open_world.gd` lit `footing`).
+- Quelques seuils de la règle vivent encore dans `open_bodies.gd` (`FIRM`, `HEAD_ON`, `SHOVED`, bornes de largeur). Suite prévue : la règle rendra la poussée du joueur déjà tournée.
+- Une bête ne connaît les troncs qu'à 24 m du joueur ; plus loin, une poussée peut l'y mener.
+- Un tronc à côté d'un corps, qu'il ne touche pas, ne ferme pas le passage ; et un corps ne connaît qu'un tronc à la fois. Une géante en travers entre deux troncs nous arrête donc de face, sans issue par là.
+- Mesurer les corps coûte un peu en GDScript à chaque image, même loin de tout contact ; pas mesuré.
+- Une seule capsule : pattes, queues, voiles et longs cous se croisent encore. Un corps courbé (tête tournée) garde sa capsule droite.
+- Vitesse de debug (×2 à ×10) : au-delà de quatre demi-largeurs par image, un corps mince peut en sauter un autre.
+- Une bête pas encore dessinée n'a pas de corps ici : si elle attaque, elle peut le faire de l'intérieur du nôtre.
+- Qui retombe d'un saut sur une bête est dedans, puis glisse dehors à 1,5 m/s.
+- Une bête marche encore dans un tronc d'elle-même ; seule la poussée est retenue.
+- La portée des coups vient de la recette de naissance du joueur : s'il a beaucoup grandi depuis, son museau peut dépasser sa capsule devant une bête.
+- Pattes étalées : les pieds d'une bête basse passent encore sous un voisin.

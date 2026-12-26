@@ -82,6 +82,18 @@ impl<T: Terrain> Eyes<'_, T> {
         along.hypot(across) > TUNING.perch.to_radians().tan()
     }
 
+    /// La pente ici, vers l'est et vers le sud.
+    fn lean(&mut self, p: V2) -> V2 {
+        let span = self.span();
+        [[1.0, 0.0], [0.0, 1.0]].map(|by| {
+            let (a, b) = (
+                self.height(add(p, by, -span)),
+                self.height(add(p, by, span)),
+            );
+            (b - a) / (2.0 * span)
+        })
+    }
+
     fn deep(&mut self, p: V2) -> bool {
         let (x, y) = self.place(p);
         self.terrain.depth_mm(x, y) as f32 / 1_000.0 > WADE * self.leg
@@ -89,16 +101,18 @@ impl<T: Terrain> Eyes<'_, T> {
 
     /// Ce sol ne porte pas la bête, ou elle y perd pied.
     pub fn bad(&mut self, p: V2) -> bool {
-        let span = self.span();
-        let mut lean = |by: V2| {
-            let (a, b) = (
-                self.height(add(p, by, -span)),
-                self.height(add(p, by, span)),
-            );
-            (b - a) / (2.0 * span)
-        };
-        let (east, south) = (lean([1.0, 0.0]), lean([0.0, 1.0]));
+        let [east, south] = self.lean(p);
         Self::steep(east, south) || self.deep(p)
+    }
+
+    /// De combien un mauvais sol l'est : ce que sa pente a de trop, et l'eau de trop (m). Nul : il porte.
+    pub fn ill(&mut self, p: V2) -> V2 {
+        let (x, y) = self.place(p);
+        let water = self.terrain.depth_mm(x, y) as f32 / 1_000.0;
+        [
+            (length(self.lean(p)) - TUNING.perch.to_radians().tan()).max(0.0),
+            (water - WADE * self.leg).max(0.0),
+        ]
     }
 
     /// La même droite d'un coup d'œil, pour le cap d'un groupe : un point tous les 2 m, sans le

@@ -4,7 +4,8 @@ extends Node3D
 ## Ici, le corps suit cette intention par son `Walker`, sur le sol vu, et rend sa place réelle.
 ## Aucune conduite ici (`docs/systemes/troupeaux.md`).
 ##
-## Trois appels du monde : `open`, puis `follow` à chaque image, et `recentre` avec l'origine.
+## Cinq appels du monde : `open`, puis à chaque image `part` et `step_aside`, avant que le joueur
+## avance, et `follow`, après ; et `recentre` avec l'origine.
 ## Une bête n'apparaît que prête, et hors de la vue du joueur ou loin de lui. `--no-herds` : aucune.
 ## `--peaceful` : aucune espèce qui attaque, pour les preuves.
 
@@ -15,6 +16,7 @@ const Creature := preload("res://locomotion/creature.gd")
 const HerdStance := preload("res://world/herd_stance.gd")
 const LivingSkin := preload("res://creature/scripts/living_skin.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
+const OpenBodies := preload("res://world/open_bodies.gd")
 const OpenGround := preload("res://world/open_ground.gd")
 const OpenLand := preload("res://world/open_land.gd")
 const Rebase := preload("res://world/rebase.gd")
@@ -60,7 +62,7 @@ class Kind:
 
 
 class Beast:
-	var body: Creature
+	extends OpenBodies.Guest
 	## Posée dans le monde ; faux tant qu'elle attend sa peau ou une place hors de vue.
 	var placed := false
 	## Sans sol sous ses pieds, ou le temps que son duvet pousse, elle marche sans être dessinée.
@@ -90,6 +92,8 @@ var frozen := false:
 		frozen = on
 		_hero_was = Vector2.INF
 var at_once := 0.0
+## Appelé avec les fiches avant qu'on les suive, pour la preuve (`open_bodies_proof.gd`).
+var witness := Callable()
 ## Les pas des bêtes posées ; muets tant que le monde ne leur a pas donné ses sons (`setup`).
 var steps: HerdSteps
 
@@ -109,6 +113,7 @@ var _set_at := 0
 var _set_frame := -2
 var _hero_was := Vector2.INF
 var _voices: HerdVoices
+var _bodies: OpenBodies
 
 
 ## `recipe` : celle du joueur au départ, dont dépend la taille des espèces.
@@ -117,6 +122,7 @@ func open(
 ) -> void:
 	_land = land
 	_hero = hero
+	_bodies = OpenBodies.new(land)
 	_voices = HerdVoices.new()
 	add_child(_voices)
 	_voices.setup(world_seed)
@@ -136,6 +142,36 @@ func open(
 		return
 	# Le ruban n'a pas encore de jour : toujours le premier.
 	_sim.call("set_day", 1)
+
+
+## Une image, avant que le joueur avance : les corps ne se traversent pas. `life` : l'état de la vie
+## (`open_life.gd`, `now`) ; `trunks` : ce qui arrête le joueur, ou nul.
+func part(delta: float, life: Dictionary, trunks: Node3D) -> void:
+	# Un pont d'avant cette règle laisse passer.
+	if _sim == null or off or not _sim.has_method("part"):
+		if _bodies != null:
+			_bodies.let_go(_hero)
+		return
+	var guests := {}
+	for id: int in _beasts:
+		var beast: Beast = _beasts[id]
+		if beast.placed and not beast.unseen:
+			guests[id] = beast
+	var signs := 0
+	if life.get("over", false) or life.get("resting", false):
+		signs |= OpenBodies.FIXED
+	if life.get("sheltered", false):
+		signs |= OpenBodies.HOUSED
+	var wall := Vector2.ZERO
+	if trunks != null and trunks.walk_of(_hero).by != null:
+		wall = trunks.walk_of(_hero).normal
+	_bodies.part(_sim, _hero, guests, signs, wall, frozen, delta)
+
+
+## Une image, après les troncs et juste avant que le joueur avance : ses pieds suivent la poussée.
+func step_aside(delta: float) -> void:
+	if _bodies != null:
+		_bodies.step_aside(_hero, delta)
 
 
 ## Une image, après le joueur et la caméra.
@@ -172,6 +208,8 @@ func follow(delta: float) -> void:
 	)
 	spent = Time.get_ticks_usec() - from
 	worst = maxi(worst, spent)
+	if witness.is_valid():
+		witness.call(orders)
 	_obey(orders, delta)
 	_speak(orders, delta)
 
@@ -415,7 +453,7 @@ func _place(body: Creature, at: Vector2, heading: float) -> void:
 
 ## Rien n'apparaît sous les yeux du joueur, ni là où le sol ne porte pas encore.
 func _may_appear(body: Creature, at: Vector2) -> bool:
-	if not _bears(at):
+	if not _bears(at) or not _bodies.is_free(_hero, body, at):
 		return false
 	if at_once > 0.0:
 		return true
@@ -497,6 +535,7 @@ func _is_rested(away: float) -> bool:
 func _settle(beast: Beast, order: Dictionary) -> void:
 	var from := Time.get_ticks_usec()
 	beast.placed = true
+	beast.frame = OpenBodies.measure(beast.body)
 	_place(beast.body, _to_local(order["at"]), order["heading"])
 	steps.watch(order["id"], beast.body)
 	beast.stance.fit(beast.body)
@@ -566,16 +605,24 @@ func _graze(beast: Beast, hungry: bool) -> void:
 			beast.tuft = Vector3.INF
 			body.stop_feeding()
 		return
+	# Le corps fait seul les petits pas de la prise : aucun ordre de marche pendant ce temps.
+	body.wish = Vector2.ZERO
+	if beast.is_off():
+		beast.tuft = Vector3.INF
+		beast.shoved = 0.0
+		body.stop_feeding()
+	if not beast.tuft.is_finite() and body._feeding != null and body._feeding.active():
+		# Elle finit le geste qu'on vient d'arrêter : un nouvel appel à `feed` le relancerait.
+		return
 	if not beast.tuft.is_finite() or beast.eaten >= MOUTHFULS:
 		beast.eaten = 0
+		beast.shoved = 0.0
 		var reach: float = body.rig.mouth_rest.z - body.plan.center.z
 		var side := randf_range(-0.25, 0.25) * body.plan.hip_height
 		var ahead := body.motor.forward()
 		var spot := body.motor.position + ahead * reach + ahead.orthogonal() * side
 		var near := Vector3(spot.x, _land.ground.height(spot.x, spot.y), spot.y)
 		beast.tuft = body.feed_spot(near)
-	# Le corps fait seul les petits pas de la prise : aucun ordre de marche pendant ce temps.
-	body.wish = Vector2.ZERO
 	body.feed(&"tendre", beast.tuft)
 
 

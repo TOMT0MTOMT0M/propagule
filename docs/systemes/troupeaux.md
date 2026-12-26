@@ -1,6 +1,6 @@
 # Les troupeaux : qui broute où, et ce que font les bêtes
 
-État au 25/12/2026 : règles, pont et affichage branchés dans le ruban (`--world=open`). Toutes les espèces y vivent, celles qui attaquent comprises, sous la règle 23 (naissance protégée). Un coup reçu se voit mais ne blesse pas encore (spec 026). Règle : [spec 018](../specs/018-especes-du-monde.md), règles 19 et 24 à 27, lot E4r. Qui vit dans quelle province : [especes-du-monde.md](especes-du-monde.md). Pont : `HerdSim` (`crates/godot_bridge/src/herds.rs`) ; affichage : `godot/world/open_herds.gd`, et `herd_stance.gd` pour ce qu'une bête montre quand elle presse le joueur. Règles : `crates/core_sim/src/herds.rs` et `herds/` (`sow.rs` le semis, `mind.rs` la conduite, `way.rs` le regard au sol).
+État au 25/12/2026 : règles, pont et affichage branchés dans le ruban (`--world=open`). Toutes les espèces y vivent, celles qui attaquent comprises, sous la règle 23 (naissance protégée). Un coup reçu se voit et blesse ([vivre-dans-le-monde.md](vivre-dans-le-monde.md)). Règle : [spec 018](../specs/018-especes-du-monde.md), règles 19 et 24 à 27, lot E4r. Qui vit dans quelle province : [especes-du-monde.md](especes-du-monde.md). Pont : `HerdSim` (`crates/godot_bridge/src/herds.rs`) ; affichage : `godot/world/open_herds.gd`, et `herd_stance.gd` pour ce qu'une bête montre quand elle presse le joueur. Règles : `crates/core_sim/src/herds.rs` et `herds/` (`sow.rs` le semis, `mind.rs` la conduite, `way.rs` le regard au sol).
 
 ## Ce que ça fait
 
@@ -24,7 +24,7 @@
 - **Poses espacées.** Poser une bête coûte 20 à 40 ms, 130 à 340 pour la première ailée d'une espèce ; un groupe posé d'affilée gelait l'image (huit images à 160 ms, 26/12/2026). Une image pose donc une bête prête **ou** crée un corps, celles que le joueur a dans son champ d'abord, puis la plus proche. Jamais deux images de suite, puis un repos de quatre fois ce que la pose a coûté, à l'horloge (`REST`) ; il descend à une fois ce coût entre 110 m (`HURRY`) et 80 m, pour qu'un groupe soit debout avant la distance où il ne peut plus se poser à la vue du joueur. Une bête encore attendue à moins de 80 m ne surgit pas pour autant : elle attend d'être hors du champ. Une bête rendue pendant que sa peau se calcule arrête ce calcul à l'étape suivante (`Stop`, [creatures-optimisations.md](creatures-optimisations.md)) au lieu de le faire attendre à l'image, 3,5 à 20 s : rien n'en est gardé, et la peau se refait si l'espèce revient. L'attente qui reste, celle d'une étape, n'est pas mesurée.
 - **Sol.** La collision du ruban s'arrête entre 96 et 120 m du joueur. Au-delà, `open_herds.gd` pose ses propres dalles, mêmes hauteurs, sous les bêtes seulement.
 - **Danger, sans texte ni icône** (`herd_stance.gd`). Aucun geste neuf dans le squelette : l'armement d'un saut, comme l'Affût de la rive, et la bouche portée vers un point, comme au repas. Chasseuse qui s'annonce : aplatie, tête basse vers nous, bouche close, immobile. Territoriale : tête au ras du sol, bouche ouverte, et le corps qui se soulève et se tasse 1,3 fois par seconde. L'air est pris en 0,3 s, dans les 1,6 s de l'annonce, et quitté en 0,7 s. Lancée : tête tendue, la bouche s'ouvre en grand en approchant.
-- **Le coup** (`strikes`) : la bouche part vers le corps du joueur (0,1 s), claque, se retire. Le joueur plie, bascule du côté opposé et ses chairs tremblent ; il ne change pas de place et ne perd rien. `open_herds.gd` émet `struck(species, id)`, une fois par coup : c'est là que la spec 026 et le son se branchent. La bête freine et s'arrête contre lui.
+- **Le coup** (`strikes`) : la bouche part vers le corps du joueur (0,1 s), claque, se retire. Le joueur plie, bascule du côté opposé et ses chairs tremblent. Le coup lui-même ne le déplace pas ; le corps qui arrive, si, selon les masses ([collisions-des-corps.md](collisions-des-corps.md)). `open_herds.gd` émet `struck(species, id)`, une fois par coup : `open_life.gd` en tire la blessure. La bête freine et s'arrête contre lui.
 - **Brouter** : `Creature.feed(&"tendre")` sur une touffe devant la bouche, deux bouchées, puis une autre. Le regard va à hauteur des yeux du joueur.
 - **Pas** : un son par vrai contact des bêtes posées et visibles, selon leur masse, leur allure et le sol ([pas-des-troupeaux.md](../son/pas-des-troupeaux.md)).
 - **Voix** : contact, alerte, fuite, menace, propres à chaque espèce ([voix-des-troupeaux.md](../son/voix-des-troupeaux.md)). `open_herds.gd` lui donne les ordres et la place des bêtes posées ; le monde lui donnera la nuit (`night`).
@@ -133,7 +133,7 @@ Le choix du cap commun coûte maintenant 90 lectures au plus par pas (compté da
 
 ## Limites
 
-- Dans un troupeau qui part au galop, deux corps peuvent se chevaucher un instant.
+- Deux corps ne se traversent plus ([collisions-des-corps.md](collisions-des-corps.md)) ; pattes, queues et voiles, si.
 - Une province peut n'avoir aucune espèce paisible ; celle de la naissance a toujours une sociable (règle 21).
 - Règle 23 : si le semis ne pose aucune compagne forte entre 200 m et 1 km (`white_lagoon`, graine 1), on n'en force aucune : on ne la croise pas près de la naissance les trois premiers jours.
 - Règle 23 : au quatrième jour, un remplaçant éveillé reste tant qu'il ne s'endort pas (170 m). Le joueur qui ne quitte pas son coin garde donc ses voisins. La même bête garde son numéro, mais un numéro absent puis revenu peut avoir changé d'espèce ce jour-là.
@@ -150,8 +150,8 @@ Le choix du cap commun coûte maintenant 90 lectures au plus par pas (compté da
 - Deux groupes voisins s'évitent, mais ne s'alarment pas l'un l'autre.
 - Au plafond de 24 bêtes, un groupe qui s'éveille peut en endormir un autre, mais jamais à moins de 115 m du joueur (sauf à l'arrivée).
 - Hors périmètre : mourir, être chassée par une autre espèce, se reproduire, la nuit et le gîte, les nombres d'`eco_sim`, la tenue de la confiance, la sauvegarde.
-- `HerdSim.set_prey(sheltered, wounded, night)` dit aux bêtes l'état du joueur, retenu jusqu'au prochain appel. **Personne ne l'appelle encore** : d'ici là, au ruban, seule l'eau compte comme abri, et il fait toujours jour pour elles.
-- **Coup** : la bête s'arrête contre le joueur, mais rien n'empêche encore le joueur d'entrer dans une bête immobile (son déplacement est dans `open_world.gd`).
+- `HerdSim.set_prey(sheltered, wounded, night)` dit aux bêtes l'état du joueur, retenu jusqu'au prochain appel ; `open_life.gd` l'appelle à chaque image.
+- **Coup** : la bête s'arrête contre le joueur, et le joueur contre elle ; la portée d'un coup reste au-delà du contact.
 - Une bête qui a frappé reste contre le joueur, huit secondes au moins, sans reculer.
 
 ## Pas prouvé

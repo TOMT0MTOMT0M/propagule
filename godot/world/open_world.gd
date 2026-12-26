@@ -421,8 +421,11 @@ func _process(delta: float) -> void:
 	_drive(step)
 	_life.drive(step)
 	_wade()
+	if _pilot == null or _pilot.solid:
+		_herds.part(step, _life.now, _trunks)
 	if _trunks != null:
 		_trunks.follow(player, step)
+	_herds.step_aside(step)
 	_moves.meet_ground(step)
 	player.advance(step)
 	if _debug != null:

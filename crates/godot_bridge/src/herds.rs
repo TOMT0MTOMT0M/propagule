@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 
 use core_sim::fauna::{births, gap_at, province_at, provinces, Fauna, Temperament};
 use core_sim::herds::{
-    squares_around, Beast, Build, Group, Herds, Load, Player, Sowing, Terrain, MOST, SIDE_MM,
+    squares_around, Beast, Bodies, Body, Build, Group, Herds, Load, Player, Sowing, Terrain, MOST,
+    PLAYER, SIDE_MM,
 };
 use core_sim::planet::grid::CELL_MM;
 use core_sim::planet::height::Ground;
@@ -244,6 +245,7 @@ struct HerdSim {
     ground: Option<Gd<WorldGround>>,
     world: Option<World>,
     prey: Prey,
+    bodies: Bodies,
 }
 
 /// L'état du joueur qui change la conduite des bêtes (`HerdSim.set_prey`).
@@ -417,6 +419,64 @@ impl HerdSim {
         }
     }
 
+    /// Les corps ne se traversent pas (`docs/systemes/collisions-des-corps.md`) : à chaque image, avant
+    /// que les corps n'avancent. Quatre entiers par corps dans `places` : numéro (-1, le joueur),
+    /// place, signes (1 vole, 2 couché ou figé, 4 au gîte). Seize nombres dans `shapes` : cap à la fin
+    /// du pas, vitesse, direction voulue (x, z, en m/s), avant, arrière, demi-largeur, pieds, hauteur du
+    /// dos, masse, patte, dehors du décor (x, z : long de 1 s'il le touche, de moitié s'il n'est que
+    /// tout près), pieds au-dessus du sol, glissade (x, z, en m/s).
+    /// Rend huit nombres par corps, dans l'ordre reçu : 1 si la règle le connaît (0 : le reste ne dit
+    /// rien), le pas qu'il fera (x, z), d'où quelque chose l'arrête (x, z, de longueur 0 à 1), son
+    /// enfoncement, combien de corps il traverse et le plus profond enfoncement avec eux. Vide sans
+    /// monde.
+    #[func]
+    fn part(
+        &mut self,
+        delta: f64,
+        places: PackedInt32Array,
+        shapes: PackedFloat32Array,
+    ) -> PackedFloat32Array {
+        let (Some(ground), Some(world)) = (&self.ground, &self.world) else {
+            return PackedFloat32Array::new();
+        };
+        let ground = ground.bind();
+        let Some(known) = ground.known() else {
+            return PackedFloat32Array::new();
+        };
+        let bodies: Vec<Body> = (places.as_slice().as_chunks::<PLACE>().0.iter())
+            .zip(shapes.as_slice().as_chunks::<SHAPE>().0)
+            .filter_map(|(place, shape)| {
+                let radius = if place[0] < 0 {
+                    world.radius_mm as f32 / 1_000.0
+                } else {
+                    world.herds.radius_of(place[0] as u32)?
+                };
+                Some(solid(place, shape, radius))
+            })
+            .collect();
+        let Some(middle) = bodies.last().map(|body| body.at) else {
+            return PackedFloat32Array::new();
+        };
+        let mut terrain = Laid::around(&ground, known.map(), middle);
+        let strides = self.bodies.part(delta as f32, &bodies, &mut terrain);
+        let told = places
+            .as_slice()
+            .as_chunks::<PLACE>()
+            .0
+            .iter()
+            .flat_map(|place| {
+                let id = number_of(place[0]);
+                let found = strides.binary_search_by_key(&id, |stride| stride.id);
+                found.map_or([0.0; 8], |k| {
+                    let stride = &strides[k];
+                    let ([x, z], [a, b]) = (stride.by, stride.against);
+                    let crossing = stride.crossing as f32;
+                    [1.0, x, z, a, b, stride.depth, crossing, stride.crossed]
+                })
+            });
+        told.collect()
+    }
+
     /// Un pas. `speed` (m/s), `crouching` et `in_water` : ce que le joueur laisse percevoir. Une fiche
     /// par bête éveillée : `id` (stable), `group`, `species`, `seed`, `at` (où poser son corps quand elle
     /// apparaît), `heading` (cap voulu, donné même à l'arrêt), `pace` (allure voulue, de 0 à 1, en
@@ -485,6 +545,41 @@ impl HerdSim {
         };
         world.herds = Herds::new(&world.fauna, RUNG, TEMPER, load);
         Vector2i::new(group.at.x, group.at.y)
+    }
+}
+
+/// Nombres par corps dans `HerdSim.part`.
+const PLACE: usize = 4;
+const SHAPE: usize = 16;
+
+fn number_of(id: i32) -> u32 {
+    u32::try_from(id).unwrap_or(PLAYER)
+}
+
+fn solid(place: &[i32], shape: &[f32], radius: f32) -> Body {
+    Body {
+        id: number_of(place[0]),
+        at: Vec2 {
+            x: place[1],
+            y: place[2],
+        },
+        heading: shape[0],
+        speed: shape[1],
+        will: [shape[2], shape[3]],
+        front: shape[4],
+        back: shape[5],
+        girth: shape[6],
+        radius,
+        feet: shape[7],
+        tall: shape[8],
+        mass: shape[9],
+        leg: shape[10],
+        wall: [shape[11], shape[12]],
+        lift: shape[13],
+        drift: [shape[14], shape[15]],
+        aloft: place[3] & 1 != 0,
+        fixed: place[3] & 2 != 0,
+        housed: place[3] & 4 != 0,
     }
 }
 

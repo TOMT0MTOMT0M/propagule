@@ -2,16 +2,19 @@
 //! vivent où, lesquels sont éveillés autour du joueur, et ce que chaque bête veut faire.
 //!
 //! - [`Sowing`] : le semis, en entiers, fonction pure de la graine et de la carte ;
-//! - [`Herds`] : les groupes éveillés et leur conduite, un pas à la fois.
+//! - [`Herds`] : les groupes éveillés et leur conduite, un pas à la fois ;
+//! - [`Bodies`] : les corps, joueur compris, qui ne se traversent pas.
 //!
 //! La règle rend une intention (cap, allure, posture, regard) ; l'appelant déplace le corps et rend
 //! sa place réelle par [`Herds::moved`]. Face au joueur, `fauna::react` décide, telle quelle.
 //! Page : `docs/systemes/troupeaux.md`.
 
+mod bodies;
 mod mind;
 mod sow;
 mod way;
 
+pub use bodies::{Bodies, Body, Stride, PLAYER};
 pub use sow::{squares_around, Group, Sowing, HERDS_VERSION, MOST, SIDE_MM};
 
 use crate::fauna::{gap_at, may_press, Diet, Fauna, Temperament};
@@ -288,6 +291,12 @@ impl Herds {
         if let Some(kind) = self.kinds.get_mut(species as usize) {
             kind.build = None;
         }
+    }
+
+    /// Demi-longueur que la conduite prête à une bête éveillée, en mètres ([`Body::radius`]).
+    pub fn radius_of(&self, id: u32) -> Option<f32> {
+        let herd = self.awake.get(&(id / sow::MOST))?;
+        self.kinds[herd.species()].build.map(|build| build.radius)
     }
 
     /// Place réelle d'une bête, rendue avant chaque pas. Cap en radians, vitesse en m/s.
