@@ -62,13 +62,13 @@ Les besoins sont déjà réglés et joués sur la rive. Ils sortent de `Shore` d
 18. **Un geste à part.** « Mordre » : F, clic droit, RB. Ce n'est pas la touche « Manger, boire, dormir » : on ne mord jamais une bête paisible en voulant boire. Un appui vaut une morsure ; tenir la touche n'en donne pas d'autre. 0,9 s au moins entre deux [E].
 19. **Le contact décide, jamais un tirage.** La gueule est ouverte de 0,10 à 0,30 s après l'appui [E]. La morsure porte à la première image où une bête est à la fois :
     - à 0,3 m au plus de l'avant du corps, ou à 10 % de sa longueur s'il est plus grand (0,3 m est déjà la portée d'un coup de bête) ;
-    - dans les 50° de part et d'autre du cap [E] ;
+    - dans les 50° de part et d'autre du cap [E], comptés depuis le museau ; il suffit qu'une partie du corps y soit ;
     - à 0,3 m au plus en hauteur, d'un corps à l'autre.
 
     S'il y en a plusieurs, la plus proche. Une seule bête par morsure. Même règle pour un corps minuscule ou géant.
 20. **Là où l'on ne peut pas être mordu, on ne mord pas** : au gîte, en vol, à la nage, dans plus de 0,55 m d'eau, mort ou endormi. Un simple bond ne l'empêche pas. Mordre met fin aux 30 s de répit (règle 10).
 21. **Une bête blessée l'est une minute** (`WOUND`, 1 800 pas), comme nous, et perd 20 % d'allure. Un second coup la tue s'il porte avant la fin. Pendant les 2 s qui suivent le premier, elle se débat : la prise glisse, sans effet. Passé la minute, tout est à refaire.
-22. **À +2, la morsure glisse** : ni plaie, ni ralentissement, ni mort. La bête attaquée répond.
+22. **À +2, la morsure glisse** : ni plaie, ni ralentissement, ni mort. L'écart est celui de la mordue avec celui qui mord, joueur ou bête. La bête attaquée répond.
 
 **Ce que fait la bête**
 
@@ -94,9 +94,9 @@ Les besoins sont déjà réglés et joués sur la rive. Ils sortent de `Shore` d
 
 27. **Où.** La simulation choisit la place au coup qui tue. Une bête lancée glisse de 0,35 s de sa vitesse [E], d'une longueur de corps au plus, et s'arrête avant un obstacle, une pente de plus de 35° ou plus de 0,55 m d'eau. Sur une pente trop forte, on prend la place tenable la plus proche à 8 m au plus ; sinon elle reste là. La carcasse arrête les autres corps et ne bouge plus.
 28. **Combien.** La chair est la masse de la bête, en grammes entiers. Une bouchée retire `masse du mangeur / (8 × ses bouchées par repas)`, 1 g au moins. S'il reste moins, c'est la dernière, et elle nourrit autant. Un repas entier rend 39 % de la faim, comme un quart de la charogne de la rive. Donc : 10 % de notre masse, un petit repas ; 40 %, le ventre plein ; notre masse, plus que l'on ne peut avaler.
-29. **Jusqu'à l'aube suivante**, même loin et hors de la zone chargée. Une carcasse près de laquelle on se trouve à l'aube reste jusqu'à ce que son carré s'endorme (règle 60 de la spec 018). Vidée, elle reste couchée jusque-là, sans invite. Seize gardées au plus ; au-delà, la plus ancienne hors de vue disparaît.
+29. **Jusqu'à l'aube suivante**, même loin et hors de la zone chargée. Une carcasse près de laquelle on se trouve à l'aube reste jusqu'à ce que son carré s'endorme (règle 60 de la spec 018). Vidée, elle reste couchée jusque-là, sans invite. Seize gardées au plus ; au-delà, la plus ancienne hors de vue disparaît ; si les seize sont en vue, la plus lointaine.
 30. On retrouve la même bête, à la même place, déjà couchée. Elle compte dans les 24 corps affichés.
-31. La bête tuée manque à son groupe et revient deux jours plus tard, hors de vue, comme une plante. Un groupe tué en entier laisse son carré vide jusque-là. E7-3b remplacera cette règle par celle de la décision 178.
+31. La bête tuée manque à son groupe et revient deux jours plus tard, hors de vue, comme une plante, et jamais tant que son corps est encore là. Un groupe tué en entier laisse son carré vide jusque-là. E7-3b remplacera cette règle par celle de la décision 178.
 32. **Les charognardes** éveillées à 60 m au plus [E] viennent, 20 s après la mort au plus tôt. Elles mangent dans la même réserve, d'une bouchée toutes les 2 s, à leur masse. Elles gardent leurs réactions ordinaires : on peut les écarter, et une plus forte que nous peut nous chasser de notre proie.
 
 **Manger**

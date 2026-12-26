@@ -218,8 +218,8 @@ Rien ici n'est codé au 26/12/2026. Tous les nombres sont à régler ; aucun n'e
 
 ### Le temps
 
-55. Le pays avance **à l'aube**, de 10 générations par jour de jeu. Dormir compte, puisque le jour passe. Le temps hors du jeu ne compte pas. Une partie neuve fait tourner le pays derrière le rideau jusqu'à l'équilibre (200 générations) ; le nombre moyen de chaque espèce par province, sur les 160 dernières (un cycle entier de la règle 56), est sa **norme**.
-56. **Années grasses et maigres.** L'apport d'herbe de chaque province va de 60 à 140 % de sa moyenne, sur un cycle de 8 à 16 jours tiré de la graine. Sans cela un pays à l'équilibre ne bouge plus, et rien ne se verrait. Le décor ne change pas : les saisons restent hors périmètre (spec 017).
+55. Le pays avance **à l'aube**, de 10 générations par jour de jeu. Dormir compte, puisque le jour passe. Le temps hors du jeu ne compte pas. Une partie neuve fait tourner le pays derrière le rideau jusqu'à l'équilibre : 1 280 générations, mesuré le 26/12 (à 200, les espèces lentes dérivent encore). À l'ouverture, chaque population reçoit une « adresse à se nourrir » qui équilibre sa province ; ensuite rien n'est tenu, sauf le refuge de la règle 61. Le nombre moyen de chaque espèce, sur un cycle entier de sa province (règle 56), est sa **norme**.
+56. **Années grasses et maigres.** L'apport d'herbe de chaque province va de 60 à 140 % de sa moyenne, sur un cycle de 8 à 16 jours tiré de la graine, **en plateaux** : quelques bonnes années, puis quelques maigres (en dents de scie, trop peu de provinces changent assez pour que cela se voie). Sans cela un pays à l'équilibre ne bouge plus, et rien ne se verrait. Le décor ne change pas : les saisons restent hors périmètre (spec 017).
 
 ### Du nombre aux troupeaux
 
@@ -230,7 +230,7 @@ Rien ici n'est codé au 26/12/2026. Tous les nombres sont à régler ; aucun n'e
    - La taille d'un groupe suit l'indice, dans les bornes de son régime, 8 bêtes au plus.
 59. **Le monde ne se vide pas.** Un carré sur deux, en damier, n'est jamais quitté : au pire son groupe tombe au minimum de son régime. La règle 19 tient donc. Au désert et sur la glace, où le damier est déjà à moitié vide, aucun carré n'est quitté.
 60. **Rien ne change sous les yeux.** Un groupe éveillé garde son carré, son espèce et son nombre jusqu'à ce qu'il s'endorme. Les carrés endormis se resèment à l'aube. Le premier kilomètre suit la règle 23 : rien n'y change avant le quatrième jour.
-61. **Bornes.** Un régime exigé par la règle 17 ne tombe jamais sous 50 dans une province : quelques bêtes y trouvent refuge. Une espèce que rien n'exige, tenue sous 20 pendant trois aubes, quitte la province ; elle peut y revenir d'une voisine que la règle 38 permet. Une espèce sans aucune province est éteinte. Les trois compagnes de la naissance (règle 21) ont le même refuge dans cette province. Le partage entre voisines (règle 18) et les niveaux par province (règle 23) valent au tirage ; ensuite, seul le plancher de la règle 17 est garanti.
+61. **Bornes.** Un régime exigé par la règle 17 ne tombe jamais sous 50 dans une province : quelques bêtes y trouvent refuge. Une espèce que rien n'exige, tenue sous 20 pendant trois aubes, quitte la province ; elle peut y revenir d'une voisine que la règle 38 permet, mais seulement dans une province où elle vivait au départ. Le refuge garde les régimes, pas le compte de quatre espèces de la règle 17. Une espèce sans aucune province est éteinte. Les trois compagnes de la naissance (règle 21) ont le même refuge dans cette province. Le partage entre voisines (règle 18) et les niveaux par province (règle 23) valent au tirage ; ensuite, seul le plancher de la règle 17 est garanti.
 62. **On l'apprend sans chiffre.** La phrase de l'aube dit le changement le plus fort de la province quand il dépasse un tiers en trois jours : « Il y a moins de chasseuses par ici. » Une phrase par aube au plus. Aucun nombre à l'écran, sauf dans le menu de debug.
 
 ### Elles se chassent
@@ -244,7 +244,7 @@ Rien ici n'est codé au 26/12/2026. Tous les nombres sont à régler ; aucun n'e
 66. Une bête morte reste une carcasse jusqu'à l'aube suivante. On la mange, les charognardes aussi. Ses bouchées suivent sa masse.
 67. **Deux mémoires**, parce qu'une province compte des milliers de bêtes et qu'un seul coup ne s'y verrait pas.
    - *Le carré* : la bête morte manque à son groupe. Une place revient tous les deux jours. Un groupe tué en entier laisse son carré vide cinq jours, même sur le damier de la règle 59.
-   - *La province* : à l'aube, chaque mort retire 5 millièmes de la norme (`harvest`), et le pays avance ensuite.
+   - *La province* : à l'aube, chaque mort retire 15 millièmes de la norme (`harvest`), et le pays avance ensuite. À 5, dix morts par jour ne retiraient que 103 millièmes en cinq jours (médiane, mesuré le 26/12), loin du quart de la règle 69 : l'espèce se refait pendant ce temps. 15 est calculé, pas encore mesuré.
 68. Une proie tuée par une chasseuse sous les yeux du joueur marque le carré, pas la province : `eco_sim` compte déjà la prédation.
 69. But à tenir : dix bêtes d'une espèce tuées par jour pendant cinq jours font tomber son indice d'un quart au moins ; dix jours sans chasse en rendent la moitié.
 70. Une chasseuse exterminée laisse ses proies monter ; l'herbe baisse, puis les proies retombent. Le test le constate, aucune règle ne l'écrit.
