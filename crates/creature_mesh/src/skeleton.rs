@@ -15,6 +15,9 @@ pub struct Bone {
     pub kind: SegmentKind,
     /// Soudé à son parent : bassin, omoplate, hanche d'arthropode.
     pub fused: bool,
+    /// Porté par la tête, il s'écarte de la bouche pour mordre, comme un rayon d'étoile. Faux pour les pièces
+    /// buccales et les joues, que la tête porte telles quelles.
+    pub petal: bool,
     /// Ce que le bout du membre pose au sol, et ses griffes ou ses ongles.
     pub foot: Foot,
     pub claws: Option<Claws>,
@@ -39,14 +42,44 @@ pub struct Skeleton {
     pub bones: Vec<Bone>,
     /// La tête que le régime demande. Sans régime écrit, celle d'avant.
     pub head: Option<Face>,
+    /// Des pattes articulées : des tubes de cuticule, sans chair autour.
+    pub shelled: bool,
+}
+
+/// Part de cuticule, en 255es du rayon, à partir de laquelle un bout de patte est un tube.
+const TUBE: u8 = 205;
+
+/// Au-dessous de cette longueur, en rayons de sa base, ce que porte la tête est une joue, pas un rayon.
+const JOWL: f32 = 2.0;
+
+/// Une patte dont la cuticule s'épaissit de la hanche au bout. Une bête à os que son poids oblige à
+/// grossir ses os les grossit tous ensemble : les siens restent égaux.
+///
+/// Une recette que le joueur façonne casserait ce critère : `shape::braced` monte chaque os jusqu'à 255,
+/// la hanche rejoint alors le tarse. À revoir le jour où il façonnera un arthropode (lot C4).
+fn is_shelled(recipe: &Recipe) -> bool {
+    let segments = recipe.segments();
+    let above = |i: usize| {
+        let p = usize::from(segments[i].parent?);
+        (segments[p].kind == SegmentKind::Limb).then_some(p)
+    };
+    (0..segments.len()).any(|tip| {
+        let Some(shin) = above(tip) else { return false };
+        let hip = std::iter::successors(Some(shin), |i| above(*i)).last();
+        let hip = &segments[hip.unwrap_or(shin)].tissue;
+        let (tip, shin) = (segments[tip].tissue.bone, segments[shin].tissue.bone);
+        hip.joint == Joint::Fused && tip >= TUBE && tip >= shin && shin > hip.bone
+    })
 }
 
 impl Skeleton {
     pub fn of(recipe: &Recipe) -> Self {
         let mut skeleton = Self::of_layout(&Layout::of(recipe));
+        skeleton.shelled = is_shelled(recipe);
         for bone in &mut skeleton.bones {
             let tissue = &recipe.segments()[bone.source].tissue;
             bone.fused = bone.parent.is_some() && tissue.joint == Joint::Fused;
+            bone.petal = !skeleton.shelled && bone.length() >= JOWL * bone.radius_head;
             (bone.foot, bone.claws) = (tissue.foot, tissue.claws);
         }
         if let Some(diet) = recipe.diet() {
@@ -89,6 +122,7 @@ impl Skeleton {
                 side: s.side,
                 kind: s.kind,
                 fused: false,
+                petal: true,
                 foot: Foot::Plantigrade,
                 claws: None,
                 head,
@@ -99,7 +133,11 @@ impl Skeleton {
                 rest_local,
             });
         }
-        Self { bones, head: None }
+        Self {
+            bones,
+            head: None,
+            shelled: false,
+        }
     }
 
     /// De combien monter le corps pour que ses pattes touchent `y = 0`, tel que le pose

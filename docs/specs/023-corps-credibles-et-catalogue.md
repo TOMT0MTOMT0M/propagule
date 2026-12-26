@@ -2,7 +2,7 @@
 
 Origine : retour de Tom, 25/12/2026. Les créatures font « très irréel », certaines seulement sont crédibles ; il faut plus de diversité, et bien plus de pattes, poils, cornes, peaux, yeux et formes, dans la faune comme dans l'éditeur.
 
-État au 26/12 : C1, C1b, C2 et C3 commités, jamais jugés avec la peau ; D1 (première moitié de C3b) écrit, pas compilé ; règles 13 à 20 et lots R0 à R8 ajoutés, rien de codé. Chiffres : [mammifères](../references/anatomie-mammiferes.md), [aquatiques](../references/anatomie-aquatique.md), [pièces de surface](../references/pieces-de-surface.md). Beaucoup y sont des estimations, marquées comme telles : chaque lot regarde de vraies photos avant de s'en servir.
+État au 26/12 : C1, C1b, C2 et C3 commités, jamais jugés avec la peau ; D1 (première moitié de C3b) commité, vu au banc seulement ; R1 commité, R7 en cours ; les autres lots R à faire. Chiffres : [mammifères](../references/anatomie-mammiferes.md), [aquatiques](../references/anatomie-aquatique.md), [pièces de surface](../references/pieces-de-surface.md). Beaucoup y sont des estimations, marquées comme telles : chaque lot regarde de vraies photos avant de s'en servir.
 
 ## But
 
@@ -105,7 +105,7 @@ Lu dans `out/essaim/dir-creatures/corps/reprise-non-compilee.patch`. **Aucun pla
 | `tortoise` | **crâne court de félin, pas de bec** | carapace oui (55 ‰), matière non |
 | `tatou` | crâne de mammifère, juste | cuirasse oui, matière non garantie |
 
-Depuis, un second correctif de D1 (`corps/reprise-2-tetes.patch`, 26/12, pas compilé) donne aux sept arthropodes leur tête, leurs yeux et des plaques, et leur retire le cou. S'il passe, R4 ne garde que la matière de tous les bâtis, le bec de `tortoise` et la peau humide de `hellbender`.
+Depuis, D1 commité donne aux sept arthropodes leur tête, leurs yeux et des plaques, et leur retire le cou. R4 ne garde donc que la matière de tous les bâtis, le bec de `tortoise` et la peau humide de `hellbender`.
 
 Proportions : plausibles à l'œil sur les silhouettes, pas vérifiées. D1 dit lui-même que ses photos n'ont pas été regardées.
 

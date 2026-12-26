@@ -6,7 +6,7 @@
 //! change donc le corps progressivement. Le format 1 de la recette n'a pas de gène de muscle ou
 //! de crête ; s'il en gagne, c'est [`Build`] qu'il faudra remplir avec.
 
-use crate::feet::{Kind, Paw};
+use crate::feet::{self, Kind, Paw};
 use crate::field::{smoothstep, Blend, Muscle, Section, Shape};
 use crate::heads::{Face, Head};
 use crate::horn::{Claw, Horn};
@@ -65,6 +65,8 @@ struct Anatomy<'a> {
     limbs: Vec<Option<Limb>>,
     build: Build,
     face: Option<Face>,
+    /// Un arthropode : ni crâne, ni joues, ni cuisses, ni doigts.
+    shelled: bool,
 }
 
 /// Formes de tous les os, puis détails. Les détails plus fins que `finest` sont omis : la grille
@@ -157,6 +159,9 @@ pub fn horns(skeleton: &Skeleton) -> Vec<Horn> {
     let mut anatomy = Anatomy::of(skeleton);
     anatomy.find_limbs();
     let all = 0..skeleton.bones.len();
+    if skeleton.shelled {
+        return all.flat_map(|i| anatomy.hooks(i)).collect();
+    }
     all.flat_map(
         |i| match (anatomy.paw(i, &anatomy.bare(i)), anatomy.head(i)) {
             (Some(paw), _) => paw.build().horns,
@@ -171,6 +176,22 @@ pub fn horns(skeleton: &Skeleton) -> Vec<Horn> {
 pub(crate) fn head(skeleton: &Skeleton) -> Option<Head> {
     let anatomy = Anatomy::of(skeleton);
     (0..skeleton.bones.len()).find_map(|i| anatomy.head(i))
+}
+
+fn is_axis_of(bones: &[Bone]) -> impl Fn(usize) -> bool + '_ {
+    |i| bones[i].kind == SegmentKind::Axis
+}
+
+/// Le flanc de la carapace d'un cloporte : une lame couchée le long du corps, fondue dans ses voisines.
+fn dress_flank(shape: &mut Shape) {
+    let blade = Section {
+        width: 0.85,
+        height: 1.9,
+        ..Section::ROUND
+    };
+    shape.sections = [blade; 2];
+    let thin = shape.radius_a.min(shape.radius_b);
+    shape.blend = Blend::constant(thin);
 }
 
 fn axis_of(bone: &Bone) -> Vec3 {
@@ -302,6 +323,7 @@ impl<'a> Anatomy<'a> {
             limbs: vec![None; bones.len()],
             build,
             face: skeleton.head,
+            shelled: skeleton.shelled,
         }
     }
 
@@ -344,6 +366,9 @@ impl<'a> Anatomy<'a> {
             (&bones[*i], ends)
         });
         let barrel: Vec<_> = barrel.collect();
+        if self.shelled {
+            return;
+        }
         for chain in &chains {
             self.limbs[chain[1]] = Some(Limb::of(bones, chain, &barrel));
         }
@@ -499,6 +524,15 @@ impl<'a> Anatomy<'a> {
         };
         let radii = (bone.radius_head, bone.radius_tail);
         let mut shape = Shape::cone(i, bone.head, bone.tail, radii, up, 0.01);
+        if self.shelled && bone.kind == SegmentKind::Limb {
+            let on_trunk = bone.parent.is_some_and(is_axis_of(self.bones));
+            if bone.fused && on_trunk && self.children[i].is_empty() && self.is_many_legged() {
+                dress_flank(&mut shape);
+            } else {
+                self.dress_tube(i, &mut shape);
+            }
+            return shape;
+        }
         let stiff = self.curve(i, &mut shape);
         shape.blend = self.blend(i, stiff);
         if let Some(head) = self.head(i) {
@@ -523,6 +557,58 @@ impl<'a> Anatomy<'a> {
             }
         }
         shape
+    }
+
+    /// Plus de huit pattes : seuls les bouts de patte portent des griffes chez un arthropode.
+    fn is_many_legged(&self) -> bool {
+        self.bones.iter().filter(|b| b.claws.is_some()).count() > 8
+    }
+
+    /// Un article de patte, d'antenne ou de pièce buccale : un tube droit, mince à sa base, évasé avant le bout,
+    /// où s'emboîte l'article suivant. Aucune chair ne passe l'articulation.
+    fn dress_tube(&self, i: usize, shape: &mut Shape) {
+        let bone = &self.bones[i];
+        let on_limb = bone
+            .parent
+            .is_some_and(|p| self.bones[p].kind == SegmentKind::Limb);
+        let thin = bone.radius_head.min(bone.radius_tail);
+        shape.blend = Blend::constant(if on_limb { 0.12 } else { 0.35 } * thin);
+        let ring = |at, reach, around| Muscle {
+            at,
+            reach,
+            around,
+            front: 0.0,
+            back: 0.0,
+        };
+        if on_limb {
+            shape.muscles[0] = ring(0.0, 0.3, -0.2);
+        }
+        if !self.children[i].is_empty() {
+            shape.muscles[1] = ring(0.8, 0.24, 0.12);
+            shape.muscles[2] = ring(1.0, 0.16, -0.24);
+        }
+    }
+
+    /// Les deux crochets au bout d'un tarse : ni paume, ni coussinet, ni doigt.
+    fn hooks(&self, i: usize) -> Vec<Horn> {
+        let bone = &self.bones[i];
+        let Some(claws) = bone.claws.filter(|_| self.children[i].is_empty()) else {
+            return Vec::new();
+        };
+        let way = axis_of(bone);
+        let ahead = Vec3::new(way.x, 0.0, way.z).normalize_or(Vec3::Z);
+        let outward = match bone.side {
+            Side::Original => 1.0,
+            Side::Mirror => -1.0,
+        };
+        let lateral = Vec3::Y.cross(ahead) * outward;
+        let r = bone.radius_tail;
+        let hook = |side: f32| {
+            let way = (ahead + lateral * (0.6 * side)).normalize_or(ahead);
+            let root = bone.tail + way * (0.6 * r);
+            feet::claw(claws, (i, r), bone.tail.y - r, root, way, 0.7 * r)
+        };
+        vec![hook(-1.0), hook(1.0)]
     }
 
     fn blend(&self, i: usize, stiff: f32) -> Blend {
@@ -612,7 +698,10 @@ impl<'a> Anatomy<'a> {
                         belly: 0.0,
                     },
                 ];
-                if is_stubby(shape) {
+                if self.shelled {
+                    shape.sections = [Section::ROUND; 2];
+                }
+                if is_stubby(shape) || self.shelled {
                     return;
                 }
                 // Le museau se creuse derrière le nez.
@@ -770,7 +859,7 @@ impl<'a> Anatomy<'a> {
     /// La tête de mammifère que porte cet os. Ce qui pousse sur l'avant (pédoncules, rayons, cornes d'un
     /// bouclier) dit que ce n'en est pas une.
     fn head(&self, i: usize) -> Option<Head> {
-        let bare = self.roles[i] == Role::Head && self.children[i].is_empty();
+        let bare = self.roles[i] == Role::Head && self.children[i].is_empty() && !self.shelled;
         Head::of(self.face.filter(|_| bare)?, i, &self.bones[i])
     }
 
@@ -783,7 +872,7 @@ impl<'a> Anatomy<'a> {
 
     /// Le pied que porte cet os, s'il se pose au sol et n'est pas une boule.
     fn paw(&self, i: usize, shape: &Shape) -> Option<Paw> {
-        if self.roles[i] != Role::Foot || is_ball(shape) {
+        if self.roles[i] != Role::Foot || is_ball(shape) || self.shelled {
             return None;
         }
         let bone = &self.bones[i];
@@ -835,7 +924,7 @@ impl<'a> Anatomy<'a> {
 
     /// Trois doigts au bout d'un bras, et leurs griffes si la recette en porte.
     fn hand(&self, i: usize, shape: &Shape) -> (Vec<Shape>, Vec<Horn>) {
-        if self.roles[i] != Role::Hand || is_ball(shape) {
+        if self.roles[i] != Role::Hand || is_ball(shape) || self.shelled {
             return Default::default();
         }
         let bone = &self.bones[i];
@@ -893,7 +982,7 @@ impl<'a> Anatomy<'a> {
 
     /// Mâchoire, arcades et narines.
     fn head_details(&self, head: &Shape) -> Vec<Piece> {
-        if is_ball(head) || is_stubby(head) {
+        if is_ball(head) || is_stubby(head) || self.shelled {
             return Vec::new();
         }
         let up = head.up;

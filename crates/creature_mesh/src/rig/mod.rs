@@ -261,8 +261,14 @@ impl Rig {
         }
         let (bones, legs) = (plan.bones.len(), plan.legs.len());
         let girdles = plan.girdles.len();
+        // Quatre pattes en éventail (la mante) courent en trot.
+        let gallop_from = if plan.shelled {
+            f64::INFINITY
+        } else {
+            able.gallop_from
+        };
         Self {
-            gait: Gait::new(girdles, plan.hip_height, reach, spread, able.gallop_from),
+            gait: Gait::new(girdles, plan.hip_height, reach, spread, gallop_from),
             feet: vec![Foot::default(); legs],
             footfalls: Vec::with_capacity(legs),
             pose: vec![Frame::IDENTITY; bones],

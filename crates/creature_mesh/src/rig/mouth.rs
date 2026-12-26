@@ -14,6 +14,9 @@ const REACH_SPINE: f64 = 0.40;
 const REACH_PITCH: f64 = 0.80;
 /// Puis descente du tronc entier, en hauteurs de hanche, pour qui a la bouche trop haut perchée.
 const REACH_DROP: f64 = 0.60;
+/// Une bête à pattes articulées penche au plus d'autant, puis plie ses pattes, genoux en l'air : elle
+/// garde l'abdomen bas.
+const REACH_SQUAT_PITCH: f64 = 0.26;
 /// Vide gardé sous le ventre, en hauteurs de hanche.
 const REACH_CLEAR: f64 = 0.02;
 /// Tête : pli par articulation du cou, en radians, et penchant à piquer plus raide que la ligne qui
@@ -556,7 +559,10 @@ impl Rig {
         if !grasp.free.is_empty() {
             bow = grasp.give(bow, [REACH_SPINE, 0.0, 0.0]);
         }
-        if !self.flying {
+        if plan.shelled && !self.flying {
+            bow = grasp.give(bow, [0.0, REACH_SQUAT_PITCH, 0.0]);
+            bow = grasp.give(bow, [0.0, 0.0, REACH_DROP * plan.hip_height]);
+        } else if !self.flying {
             bow = grasp.give(bow, [0.0, REACH_PITCH, 0.0]);
             let high = self.perched(plan, grasp, bow);
             bow = grasp.give(bow, [0.0, 0.0, high]);
@@ -692,7 +698,7 @@ impl Rig {
             let whole = plan.bones[leg.upper].length + plan.bones[leg.lower].length;
             let now = distance(hip, ankle);
             // Un genou levé au-dessus de l'épaule laisse la patte se plier davantage.
-            let fold = if foot.spread.is_some() {
+            let fold = if foot.spread.is_some() || plan.shelled {
                 SPREAD_FOLD
             } else {
                 REACH_FOLD
@@ -814,7 +820,9 @@ fn crown(plan: &BodyPlan, mouth: Option<usize>) -> Vec<Petal> {
     let hides = |&&i: &&usize| {
         let bone = &plan.bones[i];
         let held = bone.parent == Some(plan.head) || bone.parent == mouth;
-        held && plan.mast != Some(i) && angle_between(bone.direction, axis) < CROWN_HIDES
+        held && bone.petal
+            && plan.mast != Some(i)
+            && angle_between(bone.direction, axis) < CROWN_HIDES
     };
     let petals = plan.carried.iter().filter(hides).map(|&i| {
         let way = plan.bones[i].direction;

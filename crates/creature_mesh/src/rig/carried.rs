@@ -37,6 +37,11 @@ impl Rig {
                     turned *= about_ahead(root.side * wide * slide + wave);
                 }
                 let at = self.on_bone(plan, parent, bone.head);
+                if plan.shelled && self.flare > 0.0 && !bone.fused {
+                    // Bouche au sol, pinces et faux restent au-dessus.
+                    let way = unit(turned * bone.direction);
+                    turned = arc(way, self.off_the_floor(plan, i, at, way)) * turned;
+                }
                 self.place(plan, i, turned, at);
             }
         }

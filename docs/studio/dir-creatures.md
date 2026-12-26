@@ -8,7 +8,7 @@ Le film de présentation est livré ; aucun agent ne tourne. Détail de chaque l
 
 | Lot | État | Correctif (hors du dépôt) |
 |---|---|---|
-| D1, plans de corps | relu ; tests et clippy à mener au bout, puis commit | `corps/D1-pret.patch` |
+| D1, plans de corps | **commité** ; tests des cinq crates de règles et clippy verts, jeu sans affichage : PASS ; **dû** : DLL, corps vus en mouvement dans Godot, `juge` | |
 | Cuisse qui gonfle en marche (R6) et têtes des espèces | vus au film, rien de codé ; cas d'essai : espèces 32, 45, 48 | |
 | R7, pattes avant du joueur | dernière retouche jamais compilée | `pattes/R7-provisoire.patch` |
 | R6a, repli de l'aile | quatrième essai à regarder | `aile/essai4.patch` |
@@ -16,7 +16,7 @@ Le film de présentation est livré ; aucun agent ne tourne. Détail de chaque l
 | Muscles du jeu | commité (`7af5f89`), vu sur trois corps ; **dû** : `juge`, coût, version jouable | |
 | K1, K2, K4, R1 | commités | |
 
-Ordre : D1 ; cuisse et têtes ; R7 ; puis reste de R6, R9, R8, R2, R3, R4, R5, D2, C4, C5, K3. Les têtes relèvent de R4 et D2 dans la spec 023 (R2 y est la brillance).
+Ordre : cuisse et têtes ; R7 ; puis reste de R6, R9, R8, R2, R3, R4, R5, D2, C4, C5, K3. Les têtes relèvent de R4 et D2 dans la spec 023 (R2 y est la brillance).
 
 ## Où part le temps de la carte graphique (`dir-technique`, 26/12, 4 h 23, à lire avant de choisir un lot)
 
@@ -151,12 +151,14 @@ Rythme de la prochaine session : décision 139 (lots d'une heure, une image rega
 
 **À corriger d'abord :** chaque naissance d'une bête ailée fige l'image environ 0,24 s (graine 1, planeur de 214 kg, machine chargée), contre 0,04 s pour les autres. Cause non cherchée. La bête à cuir de la graine 1 n'existe plus : le tirage a changé, `dir-jeu` peut recompter les 56 espèces.
 
+**D1, plans de corps nouveaux (26/12) : commité.** Araignée, scorpion, coléoptère allongé, fourmi, mante, scolopendre, cloporte, avec leur tête, leurs yeux et deux crochets par patte ; détail dans [creatures-faune.md](../systemes/creatures-faune.md). Preuves : tests de `creature_core` et `creature_mesh`, planches du banc regardées (`planches-d1/tetes-9.jpg`, `pente-9.jpg`), quatre relectures. **Jamais vus avec leur peau, ni en mouvement dans Godot, ni passés au `juge`** : il faut la prochaine DLL. Faible : scorpion trop étroit et petites pinces, coléoptère proche d'un staphylin ; en mangeant au sol, fourmi, scolopendre et cloporte y entrent un peu, araignée et scorpion restent 15 cm trop haut. Au désert, ni cloporte ni échassier au niveau −1, cause non cherchée.
+
 **Hors de la branche, gardé dans `out/essaim/dir-creatures/` :**
 
-- D1, plans de corps (crabe, araignée, scorpion, insectes, segmentés, crapaud, salamandre, tortue) : `diversite/d1-en-cours.patch`, suite dans `diversite/etat.txt`. Compile ; aucun test, aucune image ; certains corps ne tiennent sans doute pas debout. Pas de serpent : `rig` refuse un corps sans pattes.
+- Pas de serpent : `rig` refuse un corps sans pattes.
 - D2, cinq familles de museaux : rien de fait, seulement un outil de banc ; suite dans `museaux/etat.txt`.
 
-**Ordre ensuite :** D2, D1, C4 (oreilles et cornes, avec ADR), C5 (robes et peaux), C6, C7.
+**Ordre ensuite :** lots R de la spec 023, puis D2, C4 (oreilles et cornes, avec ADR), C5 (robes et peaux), C6, C7.
 
 ### Pour reprendre (25/12)
 

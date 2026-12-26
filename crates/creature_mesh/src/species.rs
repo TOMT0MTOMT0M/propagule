@@ -26,16 +26,24 @@ pub use crate::habitat::{Climate, Habitat};
 use creature_core::capabilities::Flight;
 use creature_core::{Body, Capabilities, PartKind, Recipe, Segment, SegmentKind, SplitMix64};
 
+/// À incrémenter dès que [`species_from`] rend un autre corps ou une autre robe pour les mêmes
+/// entrées : les bêtes d'une partie en cours changent alors d'aspect. 1 : jusqu'au 26/12/2026.
+/// 2 : arthropodes, salamandre et tortue basse.
+pub const SPECIES_VERSION: u32 = 2;
 /// Corps trop proches d'un autre avant de changer de lignée de graines.
 pub const TRIES: u32 = 32;
-/// Graines essayées pour une espèce, tous refus compris.
+/// Graines d'une recherche. Avec les échanges de cartes ([`SWAPS`]), une espèce en essaie quatre fois
+/// plus au pire : 96 000 dans le premier paquet, 72 000 ensuite.
 const SEEDS: u32 = 24_000;
+/// Cartes qu'une espèce sans place essaie d'échanger.
+const SWAPS: usize = 4;
 /// Espèces d'un paquet : les niveaux et les statures s'y répartissent.
 const DECK: u32 = 20;
 /// Espèces d'un paquet qui portent le même trait franc, au plus.
 const MOST_KIN: u32 = 3;
-/// Espèces d'un paquet dont l'avant n'est pas une tête ordinaire, au plus.
-const MOST_ODD: u32 = 5;
+/// Espèces d'un paquet qui portent un avant rare (trompe, bouclier, étoile, mât, tiges), au plus. Les
+/// têtes nues des arthropodes s'y ajoutent : quatorze sur vingt gardent un crâne.
+const MOST_ODD: u32 = 2;
 /// Couples d'un tronc et d'un avant que l'on obtient sans peine, parmi ceux que les bâtis portent.
 pub const PLANS: usize = 38;
 /// Distance minimale entre deux espèces ([`gap`]).
@@ -548,12 +556,15 @@ impl Glimpse {
 }
 
 /// `count` espèces du monde `world_seed`, face à ce joueur, réparties entre les milieux de terre.
-/// Une espèce qui ne trouve pas sa place en [`SEEDS`] graines manque : jamais deux trop proches.
+/// Une espèce qui ne trouve pas sa place manque : jamais deux trop proches.
+///
+/// Une faune courte n'est pas toujours le début d'une plus longue : une espèce sans place échange sa carte
+/// avec une suivante de son paquet, et `count` coupe le dernier.
 pub fn draw(world_seed: u64, count: u32, player: &Reference) -> Vec<Species> {
     let mut kept: Vec<Species> = Vec::new();
+    let mut cards: Vec<Stature> = (1..=count).map(|n| stature(world_seed, n)).collect();
     for number in 1..=count {
         let (level, habitat) = (level(world_seed, number), home(world_seed, number));
-        let stature = stature(world_seed, number);
         let taken = |turn: u32, new: &Glimpse| {
             let near = |k: &&Species| k.climate.habitat == habitat;
             if kept
@@ -574,9 +585,11 @@ pub fn draw(world_seed: u64, count: u32, player: &Reference) -> Vec<Species> {
             // Le même bâti ou trop d'avants étranges, seulement faute de mieux.
             if turn < SEEDS / 4 {
                 let deck = number.div_ceil(DECK);
-                let odd = kept.iter().filter(|k| !k.front.is_skull()).count() as u32;
+                let plain = |front: Front| matches!(front, Front::Bare | Front::Dome);
+                let rare = |front: Front| !front.is_skull() && !plain(front);
+                let odd = kept.iter().filter(|k| rare(k.front)).count() as u32;
                 let kin = kept.iter().filter(|k| k.breed == new.breed).count() as u32;
-                if kin >= deck || (odd >= deck * MOST_ODD && !new.plan.1.is_skull()) {
+                if kin >= deck || (odd >= deck * MOST_ODD && rare(new.plan.1)) {
                     return true;
                 }
             }
@@ -590,34 +603,62 @@ pub fn draw(world_seed: u64, count: u32, player: &Reference) -> Vec<Species> {
                 || kept.iter().any(|k| new.is_doomed(k, habitat))
         };
         let mut tries = 0;
-        let found = (0..SEEDS).find_map(|turn| {
-            // Après [`TRIES`] corps trop proches, une autre lignée de graines.
-            let line = tries / TRIES;
-            let seed = derived(mixed(world_seed, line.into(), number), turn);
-            // Une espèce qui ne trouve pas sa place peut prendre une autre stature de son niveau :
-            // tout à la fin dans le premier paquet, dont les quotas sont tenus.
-            let free = turn
-                >= if number > DECK {
-                    SEEDS / 2
-                } else {
-                    SEEDS * 3 / 4
-                };
-            if !free && Stature::of(seed, level) != stature {
-                return None;
+        let at = number as usize - 1;
+        let dealt = cards[at];
+        // `card` : la stature voulue ; sans elle, toute stature du niveau, sauf le plan étrange d'une
+        // autre, qui ne revient pas deux fois.
+        let mut seek = |card: Option<Stature>, mut turns: std::ops::Range<u32>| {
+            turns.find_map(|turn| {
+                // Après [`TRIES`] corps trop proches, une autre lignée de graines.
+                let line = tries / TRIES;
+                let seed = derived(mixed(world_seed, line.into(), number), turn);
+                let own = Stature::of(seed, level);
+                let spare = own == dealt || !Stature::STRANGE.contains(&own);
+                if !card.map_or(spare, |card| card == own) {
+                    return None;
+                }
+                let climate = Climate::draw(habitat, &mut SplitMix64::new(seed ^ 0xC11A_7E00));
+                // Un plan pris ou un corps qui ne tient pas ici n'est pas une espèce : graine
+                // suivante.
+                let traits = traits(seed, climate, level, player);
+                let mut made = born(seed, &traits, climate, level, player, |new| {
+                    taken(turn, new)
+                })?;
+                (made.number, made.tries) = (number, tries);
+                if kept.iter().all(|k| made.is_apart(k)) {
+                    return Some(made);
+                }
+                tries += 1;
+                None
+            })
+        };
+        // Une espèce qui ne trouve pas sa place échange sa carte avec une suivante de son paquet,
+        // puis prend une autre stature de son niveau : tout à la fin dans le premier paquet, dont
+        // les quotas sont tenus.
+        let free = if number > DECK {
+            SEEDS / 2
+        } else {
+            SEEDS * 3 / 4
+        };
+        let mut found = seek(Some(dealt), 0..free);
+        if found.is_none() {
+            let last = (number.div_ceil(DECK) * DECK).min(count);
+            let swaps = (number + 1..=last).filter(|other| {
+                let theirs = cards[*other as usize - 1];
+                theirs != cards[at]
+                    && Stature::is_drawn_at(theirs, level)
+                    && Stature::is_drawn_at(cards[at], self::level(world_seed, *other))
+            });
+            let swap = swaps.take(SWAPS).find_map(|other| {
+                let made = seek(Some(cards[other as usize - 1]), 0..free)?;
+                Some((other, made))
+            });
+            if let Some((other, made)) = swap {
+                cards.swap(at, other as usize - 1);
+                found = Some(made);
             }
-            let climate = Climate::draw(habitat, &mut SplitMix64::new(seed ^ 0xC11A_7E00));
-            // Un plan pris ou un corps qui ne tient pas ici n'est pas une espèce : graine suivante.
-            let traits = traits(seed, climate, level, player);
-            let mut made = born(seed, &traits, climate, level, player, |new| {
-                taken(turn, new)
-            })?;
-            (made.number, made.tries) = (number, tries);
-            if kept.iter().all(|k| made.is_apart(k)) {
-                return Some(made);
-            }
-            tries += 1;
-            None
-        });
+        }
+        let found = found.or_else(|| seek(None, free..SEEDS));
         kept.extend(found);
     }
     kept
@@ -688,10 +729,34 @@ fn stature(world_seed: u64, number: u32) -> Stature {
     let rank = (first..number).filter(kin).count();
     let usage = 0x57A7 + (own + 1) as u64;
     let mut rng = SplitMix64::new(mixed(world_seed, usage, first));
+    // Cinq plans de corps ni mammifère ni oiseau, tous différents, se partagent les trois niveaux.
+    let mut strange = Stature::STRANGE.to_vec();
+    shuffle(
+        &mut SplitMix64::new(mixed(world_seed, 0x57A6, first)),
+        &mut strange,
+    );
     let (core, rest) = Stature::pool(own);
+    // Les niveaux qui en portent le moins choisissent d'abord.
+    let mut own_strange = Vec::new();
+    for (level, most) in [(1, 1), (0, 2), (-1, 2)] {
+        let (_, fit) = Stature::pool(level);
+        let (mut given, mut left) = (Vec::new(), Vec::new());
+        for s in strange {
+            let takes = given.len() < most && fit.contains(&s);
+            if takes { &mut given } else { &mut left }.push(s);
+        }
+        strange = left;
+        if level == own.clamp(-1, 1) {
+            own_strange = given;
+        }
+    }
     let mut rest = rest.to_vec();
+    rest.retain(|s| !Stature::STRANGE.contains(s));
     shuffle(&mut rng, &mut rest);
-    let mut cards: Vec<Stature> = core.iter().copied().chain(rest).take(held).collect();
+    let mut cards: Vec<Stature> = (core.iter().chain(&own_strange).copied())
+        .chain(rest)
+        .take(held)
+        .collect();
     shuffle(&mut rng, &mut cards);
     cards[rank]
 }
@@ -878,7 +943,7 @@ fn born(
     } else if level == 0 && shelled {
         armor_pm += (defence - 40).max(0);
     }
-    let armor_pm = armor_pm as u32 + stature.shell_pm();
+    let armor_pm = armor_pm as u32 + plan.shell_pm();
     let winged = plan.is_winged();
     let fit = climate.fit(winged).at_level(level, winged);
     let bounds: &[Bounds] = [&LOW[..], &EVEN, &HIGH][rank];
@@ -926,7 +991,10 @@ fn born(
         body: flesh,
         able: c,
     } = drawn.made;
-    let cover = milieu.cover(&mut rng, climate.fur, flesh.armor_g * 100 > c.mass_g * 4);
+    let mut cover = milieu.cover(&mut rng, climate.fur, flesh.armor_g * 100 > c.mass_g * 4);
+    if plan.is_jointed() {
+        cover = Cover::Plates;
+    }
     let mut made = Species {
         number: 0,
         seed,

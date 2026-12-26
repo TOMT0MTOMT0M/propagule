@@ -1,14 +1,20 @@
 //! Les espèces du monde (spec 018, règles 1 à 7, 47 et 48).
 
 use creature_core::capabilities::Flight;
-use creature_core::{encode, Capabilities, PartKind, SegmentKind, SplitMix64};
-use creature_mesh::fauna::{Hide, Presence, Quirk, Silhouette, SpeciesTraits, Stature};
+use creature_core::{encode, Capabilities, Part, PartKind, SegmentKind, SplitMix64};
+use creature_mesh::anatomy::{horns, pieces};
+use creature_mesh::fauna::{
+    species_body, Hide, Presence, Quirk, Silhouette, SpeciesTraits, Stature,
+};
+use creature_mesh::heads::{Face, Head};
+use creature_mesh::rig::BodyPlan;
 use creature_mesh::samples::{rebuilt, Build};
 use creature_mesh::species::{
     draw, gap, is_hidden, is_reserved, lightness, species, species_from, Climate, Cover, Habitat,
     Reference, Species, CLOSE_HIDES, LEAST_GAP, LEAST_LIGHT, LEAST_SHAPE_GAP, LIGHTEST,
+    SPECIES_VERSION,
 };
-use creature_mesh::{build, families, Quality};
+use creature_mesh::{build, families, HeadKind, Quality, Skeleton};
 use std::sync::OnceLock;
 
 const COUNT: u32 = 20;
@@ -222,6 +228,323 @@ fn size_and_menace_sort_the_three_levels() {
     assert!(weak.1 < even.0 && even.1 < strong.0, "{ranges:?}");
     let mine = player.menace;
     assert!(weak.1 < mine && mine < strong.0, "{mine} {ranges:?}");
+}
+
+/// Cinq plans ni mammifère ni oiseau, tous différents ; au niveau +1, aucun de ceux qui rampent.
+#[test]
+fn a_fauna_has_five_strange_plans() {
+    use Stature::{Armoured, Crown, Hexapod, Myriapod, Sprawled, Squat};
+    let strange = [Armoured, Crown, Sprawled, Hexapod, Myriapod, Squat];
+    for (world, all) in worlds().iter().enumerate() {
+        let mut met: Vec<Stature> = all.iter().map(|s| s.stature).collect();
+        met.retain(|s| strange.contains(s));
+        let told = format!("{world}: {met:?}");
+        assert_eq!(met.len(), 5, "{told}");
+        met.sort();
+        met.dedup();
+        assert_eq!(met.len(), 5, "{told}");
+        let low = |s: &&Species| s.level == 1 && matches!(s.stature, Squat | Myriapod);
+        assert!(!all.iter().any(|s| low(&s)), "{told}");
+        // À −1, les deux cartes étranges vont aux rampants.
+        let tall = |s: &Species| s.level < 0 && matches!(s.stature, Armoured | Crown | Hexapod);
+        assert!(!all.iter().any(tall), "{told}");
+    }
+}
+
+/// La famille d'un arthropode décide de sa tête, de son cou, de ses yeux et de sa couverture : rien d'un
+/// vertébré. Yeux : (paires, impairs), au moins et au plus.
+#[test]
+fn an_arthropod_has_its_own_head() {
+    const FAMILIES: [(&str, [usize; 2], usize); 7] = [
+        ("spider", [4, 4], 0),
+        ("scorpion", [3, 4], 0),
+        ("scarab", [1, 1], 0),
+        ("ant", [1, 1], 0),
+        ("mantis", [2, 2], 1),
+        ("scolopendra", [4, 4], 0),
+        ("trundler", [1, 1], 0),
+    ];
+    let mut seen = [[0; 2]; FAMILIES.len()];
+    // Dans une faune de vingt, les plans étranges du niveau −1 sont les rampants : les petites araignées et
+    // les petits insectes ne viennent que du monde ouvert.
+    let small = |seed: &u64| matches!(Stature::of(*seed, -1), Stature::Crown | Stature::Hexapod);
+    let small: Vec<Species> = (0..400)
+        .filter(small)
+        .filter_map(|seed| at_home(seed, (seed % 13) as u8, -1, &player()))
+        .collect();
+    for s in worlds().iter().flatten().chain(&small) {
+        let Some(k) = FAMILIES.iter().position(|f| f.0 == s.breed) else {
+            let jointed = [Stature::Crown, Stature::Hexapod, Stature::Myriapod];
+            assert!(!jointed.contains(&s.stature), "{} has no family", s.breed);
+            let shelled = Skeleton::of(&s.recipe).shelled;
+            assert!(!shelled, "{} {} walks on tubes", s.breed, s.seed);
+            continue;
+        };
+        seen[k][usize::from(s.level < 0)] += 1;
+        let (breed, [least, most], lone) = FAMILIES[k];
+        let told = format!("{breed} {} {:+}", s.seed, s.level);
+        assert!(
+            s.cover == Cover::Plates && !s.hide.down,
+            "{told}: {:?}",
+            s.cover
+        );
+
+        let eyes = s.recipe.parts().iter().filter(|p| p.kind == PartKind::Eye);
+        let (twins, single): (Vec<&Part>, Vec<&Part>) = eyes.partition(|p| p.mirrored);
+        assert!(
+            (least..=most).contains(&twins.len()),
+            "{told}: {}",
+            twins.len()
+        );
+        assert_eq!(single.len(), lone, "{told}");
+        let head = twins[0].place.segment;
+        let own = |p: &&Part| p.place.segment == head;
+        assert!(twins.iter().chain(&single).all(own), "{told}");
+
+        // Aucun crâne de mammifère, quel que soit le régime.
+        let skeleton = Skeleton::of(&s.recipe);
+        assert!(skeleton.shelled, "{told}: legs of flesh");
+        let at = |b: &creature_mesh::Bone| b.source == usize::from(head);
+        let i = skeleton.bones.iter().position(at).unwrap();
+        let skull = |kind| Head::of(Face { kind, eye: None }, i, &skeleton.bones[i]).is_some();
+        assert!(!HeadKind::ALL.into_iter().any(skull), "{told}");
+
+        let all = s.recipe.segments();
+        let skull = &all[usize::from(head)];
+        let nape = usize::from(skull.parent.unwrap());
+        match breed {
+            // Une taille courte. Aucun os ne descend sous 20 mm.
+            "ant" => assert!(all[nape].length <= (skull.length / 2 + 1).max(20), "{told}"),
+            // Le prothorax porte les bras.
+            "mantis" => {
+                let chest = all[nape].parent;
+                let arm = |b: &creature_core::Segment| b.kind == SegmentKind::Limb && b.mirrored;
+                assert!(all.iter().any(|b| arm(b) && b.parent == chest), "{told}");
+            }
+            // La tête sort du corps sans se pincer.
+            _ => assert!(
+                all[nape].radius_end * 10 >= skull.radius_start * 6,
+                "{told}"
+            ),
+        }
+    }
+    println!("arthropods, big then small: {seen:?}");
+    assert!(seen.iter().flatten().sum::<usize>() >= 200, "{seen:?}");
+    for ([big, small], (breed, ..)) in seen.iter().zip(FAMILIES) {
+        let crawls = matches!(breed, "scolopendra" | "trundler");
+        assert!(*small > 0 && (*big > 0) != crawls, "{breed}: {seen:?}");
+    }
+}
+
+/// L'ancien tirage aussi : à trois paires de pattes, rien de dressé entre le corps et les yeux.
+#[test]
+fn an_old_body_on_six_legs_has_no_neck() {
+    let mut seen = 0;
+    for seed in 0..300 {
+        let body = species_body(&SpeciesTraits::default(), seed);
+        if Capabilities::of(&body).ground.legs < 6 {
+            continue;
+        }
+        seen += 1;
+        let all = body.segments();
+        let eye = body.parts().iter().find(|p| p.kind == PartKind::Eye);
+        let start = usize::from(eye.unwrap().place.segment);
+        let up = |i: &usize| all[*i].parent.map(usize::from);
+        for i in std::iter::successors(Some(start), up) {
+            let [_, y, z] = all[i].direction.components().map(i32::from);
+            assert!(y * 2 <= z.abs() * 3, "{seed}: bone {i}, {y} over {z}");
+        }
+    }
+    assert!(seen >= 60, "{seen}");
+}
+
+/// L'espèce de cette graine, dans ce milieu.
+fn at_home(seed: u64, habitat: u8, level: i32, own: &Reference) -> Option<Species> {
+    let habitat = Habitat::from_code(habitat).unwrap();
+    let climate = Climate::draw(habitat, &mut SplitMix64::new(seed));
+    species(seed, climate, level, own)
+}
+
+/// Tous les bâtis (`BREEDS`), par ordre alphabétique, sauf ceux des seuls chasseurs (`creeper`, `gulper`,
+/// `lurker`).
+const BREEDS: [&str; 42] = [
+    "ant",
+    "badger",
+    "bounder",
+    "browser",
+    "bruin",
+    "bulwark",
+    "burrower",
+    "camelid",
+    "courser",
+    "delver",
+    "duiker",
+    "glider",
+    "grazer",
+    "hellbender",
+    "hound",
+    "hulk",
+    "jerboa",
+    "loper",
+    "mantis",
+    "monitor",
+    "newt",
+    "otter",
+    "pelican",
+    "prowler",
+    "ratite",
+    "rooter",
+    "scarab",
+    "scolopendra",
+    "scorpion",
+    "sloper",
+    "soarer",
+    "spider",
+    "springer",
+    "stalker",
+    "stilt",
+    "strider",
+    "tatou",
+    "tortoise",
+    "trundler",
+    "wader",
+    "wallower",
+    "weasel",
+];
+
+/// Valeur témoin : si elle change, les bêtes des parties en cours changent. Le vouloir, monter
+/// `SPECIES_VERSION`, puis la remplacer. Chaque bâti y passe, avec tout ce qui se voit de l'espèce.
+#[test]
+fn species_are_frozen() {
+    let mut print = 0xcbf2_9ce4_8422_2325_u64;
+    let mut eat = |byte: u8| print = (print ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
+    let mut met = std::collections::BTreeSet::new();
+    for level in -1..=1 {
+        for seed in 0..120 {
+            let Some(s) = at_home(seed, (seed % 13) as u8, level, &player()) else {
+                eat(0);
+                continue;
+            };
+            met.insert(s.breed);
+            encode(&s.recipe).into_iter().for_each(&mut eat);
+            let seen = format!("{:?} {:?} {:?} {:?}", s.hide, s.cover, s.belly, s.grain);
+            seen.bytes().for_each(&mut eat);
+        }
+    }
+    assert_eq!(met.into_iter().collect::<Vec<_>>(), BREEDS);
+    assert_eq!(
+        (SPECIES_VERSION, print),
+        (2, 0xda75_aed1_76ea_7e20),
+        "{print:#018x}"
+    );
+}
+
+/// Dans chacun des treize milieux, chaque bâti naît et tient sous la limite de 80 os : la lame de nage du
+/// milieu amphibie s'ajoute à ceux du cloporte.
+#[test]
+fn every_breed_lives_in_every_habitat() {
+    let own = player();
+    let mut most = std::collections::BTreeMap::new();
+    let some = |habitat: u8| {
+        let mut most: Vec<(&str, usize)> = Vec::new();
+        for level in -1..=1 {
+            for seed in 0..500 {
+                if let Some(s) = at_home(seed, habitat, level, &own) {
+                    most.push((s.breed, Skeleton::of(&s.recipe).bones.len()));
+                }
+            }
+        }
+        (habitat, most)
+    };
+    let all: Vec<_> = std::thread::scope(|scope| {
+        let running: Vec<_> = (0..13).map(|h| scope.spawn(move || some(h))).collect();
+        running.into_iter().map(|r| r.join().unwrap()).collect()
+    });
+    for (habitat, made) in all {
+        for (breed, bones) in made {
+            let count = most.entry(breed).or_insert([0; 13]);
+            count[usize::from(habitat)] = bones.max(count[usize::from(habitat)]);
+        }
+    }
+    println!("{most:?}");
+    assert_eq!(most.keys().copied().collect::<Vec<_>>(), BREEDS);
+    for (breed, bones) in most {
+        assert!(bones.iter().all(|n| *n <= 80), "{breed}: {bones:?}");
+        // Au désert, `trundler` et `wader` ne tiennent jamais leur carrure : une autre graine les remplace.
+        let missing = (0..13).filter(|h| bones[*h] == 0).collect::<Vec<_>>();
+        let known: &[usize] = if matches!(breed, "trundler" | "wader") {
+            &[Habitat::Desert as usize]
+        } else {
+            &[]
+        };
+        assert_eq!(missing, known, "{breed}: {bones:?}");
+    }
+}
+
+/// Un tarse finit par deux crochets : ni paume, ni coussinet, ni doigt, ni colonne d'éléphant, même à
+/// plus de 400 kg.
+#[test]
+fn a_tarsus_ends_in_two_hooks() {
+    let heavy = Reference::of(&families::slab().unwrap());
+    let mut most = 0;
+    let mut seen = 0;
+    for (own, level) in [(player(), -1), (player(), 0), (heavy, 1)] {
+        for seed in 0..400 {
+            let Some(s) = at_home(seed, (seed % 13) as u8, level, &own) else {
+                continue;
+            };
+            let skeleton = Skeleton::of(&s.recipe);
+            if !skeleton.shelled {
+                continue;
+            }
+            seen += 1;
+            most = most.max(s.mass_g);
+            let told = format!("{} {seed} {level:+}, {} g", s.breed, s.mass_g);
+            let plan = BodyPlan::read(&s.recipe, &skeleton).unwrap();
+            let horns = horns(&skeleton);
+            assert_eq!(horns.len(), 2 * plan.legs.len(), "{told}");
+            let mut own = vec![0; skeleton.bones.len()];
+            for (shape, twin) in pieces(&skeleton, 0.0) {
+                for shape in std::iter::once(shape).chain(twin) {
+                    own[shape.bone] += 1;
+                }
+            }
+            for leg in &plan.legs {
+                assert!(leg.bones.iter().all(|i| own[*i] == 1), "{told}: {own:?}");
+                let hooks = horns.iter().filter(|h| h.bone == leg.paw).count();
+                assert_eq!(hooks, 2, "{told}");
+            }
+        }
+    }
+    println!("{seen} arthropods, up to {most} g");
+    assert!(seen > 100 && most > 400_000, "{seen}, {most} g");
+}
+
+/// Le contrôleur du corps et la simulation comptent les mêmes pattes : ni pince ni faux ni antenne, même
+/// chez les plus petites, et le cou d'une bête à antennes reste souple.
+#[test]
+fn the_rig_walks_on_the_counted_legs() {
+    use Stature::{Crown, Hexapod, Myriapod, Squat};
+    let mut seen = [0; 3];
+    for (name, own) in players() {
+        for (level, seen) in (-1..=1).zip(&mut seen) {
+            for seed in 0..600 {
+                if !matches!(Stature::of(seed, level), Crown | Hexapod | Myriapod | Squat) {
+                    continue;
+                }
+                let Some(s) = at_home(seed, (seed % 13) as u8, level, &own) else {
+                    continue;
+                };
+                let plan = BodyPlan::read(&s.recipe, &Skeleton::of(&s.recipe)).unwrap();
+                let told = format!("{name}, {seed} {level:+}: {} of {} g", s.breed, s.mass_g);
+                assert_eq!(plan.legs.len(), s.legs as usize, "{told}");
+                assert!(s.breed != "mantis" || !plan.neck.is_empty(), "{told}");
+                *seen += 1;
+            }
+        }
+    }
+    println!("{seen:?}");
+    assert!(seen.iter().all(|n| *n > 300), "{seen:?}");
 }
 
 /// Les statures sont distribuées : assez de hautes, de massives et de bipèdes, peu de pattes écartées

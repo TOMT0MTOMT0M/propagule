@@ -13,6 +13,8 @@ class Bone:
 	var kind := Kind.AXIS
 	## Bassin ou omoplate, soudé à la colonne.
 	var fused := false
+	## S'écarte de la bouche pour mordre (rayon d'étoile), au contraire d'une mandibule ou d'une joue.
+	var petal := true
 	## 0 sur l'axe, 1 à gauche (+X), -1 pour la copie reflétée.
 	var side := 0
 	var head := Vector3.ZERO
@@ -83,6 +85,9 @@ var legs: Array[Leg] = []
 var arms: Array[PackedInt32Array] = []
 var wings: Array[Wing] = []
 var girdles: Array[Girdle] = []
+## Pattes articulées : elles partent en éventail, l'écart des hanches ne dit rien de celui des pieds,
+## et le corps ne galope pas.
+var shelled := false
 ## Os portés, parents d'abord : ni colonne, ni membre animé, ni aile (mât, pédoncule, rayon
 ## d'étoile, croissant). Tout os que rien d'autre ne pose est ici : aucun ne reste sans pose.
 var carried := PackedInt32Array()
@@ -91,6 +96,8 @@ var wing_carried := PackedInt32Array()
 ## Milieu des ceintures au repos : c'est lui que suit la position donnée par la simulation.
 var center := Vector3.ZERO
 var hip_height := 1.0
+## Un membre dont le bout descend jusque-là porte (`_read_reach`).
+var _reach := 0.0
 
 
 static func read(body: CreatureBody) -> RefCounted:
@@ -103,11 +110,15 @@ static func read(body: CreatureBody) -> RefCounted:
 
 
 func _read_bones(data: Dictionary) -> void:
+	# Absentes d'un pont plus ancien : couronne, pente, prise et galop d'avant.
+	shelled = data.get("shelled", false)
+	var petals: PackedByteArray = data.get("petal", PackedByteArray())
 	for i in data.parent.size():
 		var bone := Bone.new()
 		bone.parent = data.parent[i]
 		bone.kind = Kind.LIMB if data.limb[i] else Kind.AXIS
 		bone.fused = data.fused[i] != 0
+		bone.petal = petals.is_empty() or petals[i] != 0
 		bone.side = data.side[i]
 		bone.head = data.head[i]
 		bone.tail = data.tail[i]
@@ -129,10 +140,13 @@ func _read_axis() -> void:
 			if bones[i].tail.z < bones[rear].tail.z:
 				rear = i
 	var spine := _path_from_root(front)
+	_read_reach(spine)
 	var last_loaded := 0
 	for i in bones.size():
-		# La chair soudée (pédoncules, rayons) ne charge pas la colonne : le cou reste un cou.
-		if bones[i].kind == Kind.LIMB and not _is_carried_limb(i):
+		# Ni la chair soudée (pédoncules, rayons) ni ce que porte la tête (antennes) ne charge la
+		# colonne : le cou reste un cou.
+		var on_head := bones[i].parent == front and not _stands(_chain_from(i))
+		if bones[i].kind == Kind.LIMB and not on_head and not _is_carried_limb(i):
 			last_loaded = maxi(last_loaded, spine.find(bones[i].parent))
 	head = front
 	for i in spine.size() - 1:
@@ -142,6 +156,41 @@ func _read_axis() -> void:
 			neck.append(spine[i])
 	if rear != 0:
 		tail = _path_from_root(rear).slice(1)
+
+
+## Le huitième de la hauteur debout, au-dessus du point le plus bas : la règle de
+## `creature_core::stats::supports`, jumelle de `read_reach` (`rig/plan.rs`). Ce que la queue ajoute
+## au-dessus du corps ne compte pas.
+func _read_reach(spine: PackedInt32Array) -> void:
+	var on_tail := PackedByteArray()
+	on_tail.resize(bones.size())
+	var low := INF
+	var high := -INF
+	for i in bones.size():
+		var bone := bones[i]
+		var from_rump := bone.parent == spine[0] and bone.tail.z < bone.head.z
+		var after_tail := bone.parent >= 0 and on_tail[bone.parent] != 0
+		if bone.kind == Kind.AXIS and not spine.has(i) and (from_rump or after_tail):
+			on_tail[i] = 1
+		low = minf(low, minf(bone.head.y - bone.radius_head, bone.tail.y - bone.radius_tail))
+		if on_tail[i] == 0:
+			high = maxf(high, maxf(bone.head.y + bone.radius_head, bone.tail.y + bone.radius_tail))
+	_reach = low + (high - low) / 8.0
+
+
+## Ce membre porte-t-il ? Une pince ou une faux tenue près du sol n'est pas une patte.
+func _stands(chain: PackedInt32Array) -> bool:
+	var tip := bones[chain[-1]]
+	return tip.tail.y - tip.radius_tail <= _reach and bones[chain[0]].head.y > tip.tail.y
+
+
+## L'os et la suite de ses premiers enfants.
+func _chain_from(at: int) -> PackedInt32Array:
+	var chain := PackedInt32Array()
+	while at >= 0:
+		chain.append(at)
+		at = _limb_child(at)
+	return chain
 
 
 func _path_from_root(at: int) -> PackedInt32Array:
@@ -161,18 +210,8 @@ func _read_limbs() -> void:
 				continue
 			if _read_wing(i):
 				continue
-			var chain := PackedInt32Array([i])
-			var at := i
-			while at >= 0:
-				at = _limb_child(at)
-				if at >= 0:
-					chain.append(at)
-			chains.append(chain)
-	var standing := chains.filter(
-		func(chain: PackedInt32Array) -> bool:
-			var tip := bones[chain[-1]]
-			return tip.head.y - tip.radius_head < 0.1
-	)
+			chains.append(_chain_from(i))
+	var standing := chains.filter(_stands)
 	for chain in chains:
 		if not standing.has(chain):
 			arms.append(chain)
@@ -264,6 +303,19 @@ func _read_wing(root: int) -> bool:
 			other.pair += 0 if ahead else 1
 	wings.append(wing)
 	return true
+
+
+## D'avant en arrière, entre la première et la dernière paire : ce qui mesure la pente. Les hanches, ou
+## les pieds au repos quand ils partent en éventail.
+func footing() -> float:
+	if not shelled:
+		return girdles[-1].point.z - girdles[0].point.z
+	var ends := [0.0, 0.0]
+	for k in 2:
+		var girdle := girdles[-k]
+		for i in girdle.legs:
+			ends[k] += legs[i].contact.z / girdle.legs.size()
+	return ends[1] - ends[0]
 
 
 ## Angle d'un os d'aile vu de dessus : 0 vers le côté, PI/2 vers l'arrière.

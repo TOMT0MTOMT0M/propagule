@@ -342,12 +342,14 @@ impl CreatureBody {
         true
     }
 
-    /// Un tableau par champ, dans l'ordre des os : un parent précède ses enfants.
+    /// Un tableau par champ, dans l'ordre des os : un parent précède ses enfants. `petal` : l'os s'écarte
+    /// de la bouche pour mordre ; `shelled`, pour le corps entier : pattes articulées, en éventail.
     #[func]
     fn bones(&self) -> VarDictionary {
         let bones = self.skeleton.iter().flat_map(|s| &s.bones);
         let (mut parent, mut side) = (PackedInt32Array::new(), PackedInt32Array::new());
         let (mut limb, mut fused) = (PackedByteArray::new(), PackedByteArray::new());
+        let mut petal = PackedByteArray::new();
         let (mut head, mut tail) = (PackedVector3Array::new(), PackedVector3Array::new());
         let mut radius_head = PackedFloat32Array::new();
         let mut radius_tail = PackedFloat32Array::new();
@@ -363,6 +365,7 @@ impl CreatureBody {
             });
             limb.push(u8::from(b.kind == SegmentKind::Limb));
             fused.push(u8::from(b.fused));
+            petal.push(u8::from(b.petal));
             head.push(self.place(b.head));
             tail.push(self.place(b.tail));
             radius_head.push(b.radius_head);
@@ -373,6 +376,8 @@ impl CreatureBody {
             "side" => &side,
             "limb" => &limb,
             "fused" => &fused,
+            "petal" => &petal,
+            "shelled" => self.skeleton.as_ref().is_some_and(|s| s.shelled),
             "head" => &head,
             "tail" => &tail,
             "radius_head" => &radius_head,

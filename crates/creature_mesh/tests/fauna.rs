@@ -30,7 +30,8 @@ fn print(bodies: impl Fn(u64) -> Vec<Vec<u8>>) -> u64 {
 }
 
 /// Empreintes des chasseurs et des robes, puis des espèces de l'ancienne grammaire : elles ne bougent
-/// que si l'on change la grammaire exprès. La seconde date d'avant les bâtis (spec 023).
+/// que si l'on change la grammaire exprès. La seconde a changé le 26/12 : ni cou ni colonne à trois
+/// paires de pattes, cuisses plus fines à cinq.
 #[test]
 fn same_seed_same_bytes() {
     let hunters = |seed| {
@@ -45,7 +46,7 @@ fn same_seed_same_bytes() {
     assert_eq!(hash, print(hunters));
     assert_eq!(hash, 0x4510_0a05_84ea_3767, "{hash:#018x}");
     let hash = print(|seed| vec![encode(&species_body(&traits(seed), seed))]);
-    assert_eq!(hash, 0xb4a4_cdc0_3474_817a, "{hash:#018x}");
+    assert_eq!(hash, 0xf822_3ac0_7bc7_1e54, "{hash:#018x}");
 }
 
 #[test]

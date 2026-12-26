@@ -16,6 +16,8 @@ pub struct PlanBone {
     pub limb: bool,
     /// Bassin ou omoplate, soudé à la colonne.
     pub fused: bool,
+    /// S'écarte de la bouche ([`crate::Bone::petal`]).
+    pub petal: bool,
     /// 0 sur l'axe, 1 à gauche (+X), -1 pour la copie reflétée.
     pub side: f64,
     pub head: Vec3,
@@ -87,6 +89,9 @@ pub struct BodyPlan {
     pub arms: Vec<Vec<usize>>,
     pub wings: Vec<Wing>,
     pub girdles: Vec<Girdle>,
+    /// Pattes articulées ([`Skeleton::shelled`]) : elles partent en éventail, l'écart des hanches ne dit
+    /// rien de celui des pieds, et le corps ne galope pas.
+    pub shelled: bool,
     /// Os portés, parents d'abord : ni colonne, ni membre animé, ni aile.
     pub carried: Vec<usize>,
     /// Ceux que porte une aile, posés après elle.
@@ -94,6 +99,8 @@ pub struct BodyPlan {
     /// Milieu des ceintures au repos : c'est lui que suit la position donnée par la simulation.
     pub center: Vec3,
     pub hip_height: f64,
+    /// Un membre dont le bout descend jusque-là porte ([`Self::read_reach`]).
+    reach: f64,
 }
 
 impl BodyPlan {
@@ -107,6 +114,7 @@ impl BodyPlan {
                 parent: b.parent,
                 limb: b.kind == SegmentKind::Limb,
                 fused: b.fused,
+                petal: b.petal,
                 side: match (b.kind, b.side) {
                     (SegmentKind::Axis, _) => 0.0,
                     (_, Side::Original) => 1.0,
@@ -127,6 +135,7 @@ impl BodyPlan {
         });
         let mut plan = Self {
             bones: bones.collect(),
+            shelled: skeleton.shelled,
             ..Self::default()
         };
         if plan.bones.is_empty() {
@@ -169,10 +178,13 @@ impl BodyPlan {
             }
         }
         let spine = self.path_from_root(front);
+        self.read_reach(&spine);
         let mut last_loaded = 0;
         for (i, bone) in self.bones.iter().enumerate() {
-            // La chair soudée ne charge pas la colonne : le cou reste un cou.
-            if bone.limb && !self.is_carried_limb(i) {
+            // Ni la chair soudée ni ce que porte la tête (antennes) ne charge la colonne : le cou
+            // reste un cou.
+            let on_head = bone.parent == Some(front) && !self.stands(&self.chain_from(i));
+            if bone.limb && !on_head && !self.is_carried_limb(i) {
                 let at = spine.iter().position(|s| Some(*s) == bone.parent);
                 last_loaded = last_loaded.max(at.unwrap_or(0));
             }
@@ -188,6 +200,32 @@ impl BodyPlan {
         if rear != 0 {
             self.tail = self.path_from_root(rear).split_off(1);
         }
+    }
+
+    /// Le huitième de la hauteur debout, au-dessus du point le plus bas : la règle de
+    /// `creature_core::stats::supports`. Ce que la queue ajoute au-dessus du corps ne compte pas.
+    fn read_reach(&mut self, spine: &[usize]) {
+        let mut tail = vec![false; self.bones.len()];
+        let (mut low, mut high) = (f64::MAX, f64::MIN);
+        for (i, bone) in self.bones.iter().enumerate() {
+            let from_rump = bone.parent == Some(spine[0]) && bone.tail.z < bone.head.z;
+            let on_tail = bone.parent.is_some_and(|p| tail[p]);
+            tail[i] = !bone.limb && !spine.contains(&i) && (from_rump || on_tail);
+            let ends = [(bone.head, bone.radius_head), (bone.tail, bone.radius_tail)];
+            for (end, radius) in ends {
+                low = low.min(f64::from(end.y) - radius);
+                if !tail[i] {
+                    high = high.max(f64::from(end.y) + radius);
+                }
+            }
+        }
+        self.reach = low + (high - low) / 8.0;
+    }
+
+    /// Ce membre porte-t-il ? Une pince ou une faux tenue près du sol n'est pas une patte.
+    fn stands(&self, chain: &[usize]) -> bool {
+        let (root, tip) = (&self.bones[chain[0]], &self.bones[chain[chain.len() - 1]]);
+        f64::from(tip.tail.y) - tip.radius_tail <= self.reach && root.head.y > tip.tail.y
     }
 
     fn path_from_root(&self, at: usize) -> Vec<usize> {
@@ -221,8 +259,7 @@ impl BodyPlan {
                 continue;
             }
             let chain = self.chain_from(i);
-            let tip = &self.bones[chain[chain.len() - 1]];
-            if f64::from(tip.head.y) - tip.radius_head < 0.1 {
+            if self.stands(&chain) {
                 standing.push(chain);
             } else {
                 self.arms.push(chain);
@@ -325,6 +362,20 @@ impl BodyPlan {
         }
         self.wings.push(wing);
         true
+    }
+
+    /// D'avant en arrière, entre la première et la dernière paire : ce qui, sous le corps, mesure la
+    /// pente. Les hanches, ou les pieds au repos quand ils partent en éventail.
+    pub fn footing(&self) -> f64 {
+        let (rear, front) = (&self.girdles[0], &self.girdles[self.girdles.len() - 1]);
+        if !self.shelled {
+            return f64::from(front.point.z) - f64::from(rear.point.z);
+        }
+        let foot = |girdle: &Girdle| {
+            let feet = girdle.legs.iter().map(|k| self.legs[*k].contact.z);
+            f64::from(feet.sum::<f32>()) / girdle.legs.len() as f64
+        };
+        foot(front) - foot(rear)
     }
 
     /// Angle d'un os d'aile vu de dessus : 0 vers le côté, PI/2 vers l'arrière.

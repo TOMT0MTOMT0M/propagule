@@ -201,10 +201,9 @@ impl Rig {
         let last = self.supports.len() - 1;
         if last > 0 {
             let (rear, front) = (&plan.girdles[0], &plan.girdles[last]);
-            let span = f64::from(front.point.z) - f64::from(rear.point.z);
             let rest = front.stand - rear.stand;
             let rise = self.supports[last].height - self.supports[0].height - rest;
-            goal_pitch -= rise.atan2(span);
+            goal_pitch -= rise.atan2(plan.footing());
         } else {
             // Un bipède se penche dans l'effort et hoche à chaque pas.
             goal_pitch +=

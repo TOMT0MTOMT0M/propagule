@@ -1,8 +1,9 @@
 //! Du bâti ([`super::breeds`]) au squelette d'une bête : ses proportions propres, sa conformation, sa
 //! tête, puis ses os. Les espèces du monde et les chasseurs de la rive passent tous par ici.
 
-use super::breeds::{Breed, Knot, Stance};
-use super::{Builder, Face, Sketch, Stature, Tail, Trunk, AXIS, LIMB, SPREAD_TOES};
+use super::arthropods::Kin;
+use super::breeds::{Breed, Kit, Knot, Stance};
+use super::{Builder, Face, Sketch, Stature, Tail, Trunk, AXIS, FEELER_BULK, LIMB, SPREAD_TOES};
 use crate::fronts::{sprouts, Front, MAST};
 use crate::samples::muscle;
 use creature_core::tissue::{Claws, Foot, Joint, Organ, OrganKind, Veil, VeilKind};
@@ -80,7 +81,7 @@ impl Frame {
             spine: links(breed.spine.to_vec()),
             neck: links(neck.collect()),
             skull: pm(breed.skull),
-            face: 100,
+            face: breed.face,
             droop: breed.droop,
             tail: links(tail.collect()),
             legs: breed.legs.iter().map(|s| limb(breed, s, most)).collect(),
@@ -125,7 +126,7 @@ impl Frame {
             by(&mut link.radii.1, nape);
         }
         by(&mut self.skull, rng.range(90, 114) * (200 + nape) / 300);
-        self.face = rng.range(88, 116);
+        self.face = self.face * rng.range(88, 116) / 100;
         self.droop += rng.range(-180, 180);
         let (trail, thick) = (rng.range(72, 128), rng.range(84, 124));
         for link in &mut self.tail {
@@ -135,6 +136,20 @@ impl Frame {
         }
         let limbs = rng.range(90, 114);
         let foot = rng.range(84, 122);
+        if self.breed.is_pointed() {
+            // Pattes ramassées ou étalées, genou haut ou bas : le port de l'espèce.
+            let (wide, knee) = (rng.range(76, 116), rng.range(70, 126));
+            for limb in &mut self.legs {
+                for (way, _) in limb.bones.iter_mut().skip(1) {
+                    by(&mut way[0], wide);
+                    by(&mut way[2], wide);
+                }
+                // Ce que le genou gagne, la jambe le redescend.
+                let up = limb.bones[1].0[1];
+                by(&mut limb.bones[1].0[1], knee);
+                limb.bones[2].0[1] += up - limb.bones[1].0[1];
+            }
+        }
         for (k, limb) in self.legs.iter_mut().enumerate() {
             let own = limbs * if k == 0 { rng.range(94, 110) } else { 100 } / 100;
             let toe = limb.bones.len() - 1;
@@ -309,7 +324,19 @@ impl Builder<'_> {
             self.trunk.push(i);
         }
         // Large plutôt que rond : le flanc d'une tortue, les épaules et les hanches d'un bœuf.
+        for (along, reach, up, from, to) in frame.breed.flanks {
+            let on = self.slot(*along);
+            let r = self.girth_at(on);
+            let reach = if frame.breed.stature == Stature::Myriapod {
+                // La carapace du cloporte, en % du tronc : elle reste large quand la mise à la taille affine le tronc.
+                self.trunk_length() * reach / 100
+            } else {
+                r * reach * self.s.fit.lobes / 10_000
+            };
+            self.lobe(on, [1_000, *up, 0], reach, (r * from / 100, r * to / 100));
+        }
         let flank: &[(i32, i32, i32)] = match self.s.trunk {
+            _ if !frame.breed.flanks.is_empty() => &[],
             Trunk::Slab => &[(220, 118, -40), (500, 128, -60), (780, 116, -40)],
             Trunk::Yoke => &[(200, 74, 40), (800, 92, 40)],
             _ => &[],
@@ -336,8 +363,18 @@ impl Builder<'_> {
         let last = frame.neck.len().max(1) as i32;
         // Un cou raccourci s'amincit aussi vers la tête, sans quoi il fait un tuyau.
         let slim = |r: i32, k: i32| r - r * (100 - long).clamp(0, 40) * k / (2 * 100 * last);
-        let r = frame.skull * (300 + brawn) / 400;
-        let (length, nape_pc, end) = head_of(face.front);
+        let mut r = frame.skull * (300 + brawn) / 400;
+        let kin = Kin::of(frame.breed);
+        if kin.is_some() && frame.neck.is_empty() {
+            // Une tête sans cou sort du corps : jamais une boule au bout d'un tronc affiné.
+            let end = i32::from(self.d.segments[front].radius_end);
+            r = r.min(end * 1_600 / self.s.girth);
+        }
+        let (length, mut nape_pc, mut end) = head_of(face.front);
+        if let Some(kin) = kin {
+            (nape_pc, end) = kin.head();
+        }
+        let length = r * length * frame.face / 10_000;
         // Le cou finit plus fin que la nuque : sinon il avale la tête, dont il ne reste qu'un bec.
         let most = |k: i32| r * nape_pc / 100 * (92 + 50 * (last - k)) / 100;
         for (k, link) in frame.neck.iter().enumerate() {
@@ -347,13 +384,14 @@ impl Builder<'_> {
                 if k == 0 { start } else { start.min(most(k)) },
                 slim(thick(link.radii.1), k + 1).min(most(k + 1)),
             );
-            at = (
-                self.link(at, link.way, link.length * long / 100, radii),
-                255,
-            );
+            let mut reach = link.length * long / 100;
+            if kin == Some(Kin::Ant) {
+                // Une taille entre la tête et le corps, jamais un cou.
+                reach = reach.min(length / 2);
+            }
+            at = (self.link(at, link.way, reach, radii), 255);
         }
         let nape = at.0;
-        let length = r * length * frame.face / 10_000;
         let way = [0, face.rise, 1_000];
         let skull = self.link(at, way, length, (r * nape_pc / 100, r * end / 100));
         self.skull = Some(skull);
@@ -570,6 +608,10 @@ impl Builder<'_> {
             };
             (s.tissue.push, s.tissue.pull) = (push, pull);
             s.tissue.foot = tread;
+            if frame.breed.is_pointed() && k + 1 >= last {
+                // Un tube de cuticule : le bout est fin, et il porte.
+                s.tissue.bone = if k == last { 235 } else { 205 };
+            }
             at = (i, 255);
         }
         let girth = self.s.girth;
@@ -588,6 +630,16 @@ impl Builder<'_> {
                 width_end: wide as u16,
             });
         }
+        if frame.breed.is_pointed() {
+            // Un tarse finit par deux crochets : ni doigts, ni pelotes.
+            foot.claws = Some(Claws {
+                count: 2,
+                length_mm: (girth * 13 / 100) as u8,
+                width_mm: (girth / 20).max(2) as u8,
+                curve: 60,
+            });
+            return;
+        }
         foot.claws = Some(Claws {
             count: SPREAD_TOES.0 + (self.s.fin.1 % SPREAD_TOES.1) as u8,
             length_mm: (girth * claw / 100) as u8,
@@ -600,6 +652,126 @@ impl Builder<'_> {
                 size: self.s.organ_size as u8,
             });
         }
+    }
+
+    /// Ce que ce bâti porte à l'avant : crochets, antennes, pinces, bras ravisseurs. Rayons et longueurs
+    /// en % du rayon du corps là où ils naissent.
+    pub(super) fn kit(&mut self, breed: &Breed) {
+        let Some(skull) = self.skull else { return };
+        for kit in breed.kit {
+            match kit {
+                Kit::Mouth => {
+                    let r = self.girth_at((skull, 0));
+                    for piece in Kin::of(breed).map_or(&[][..], Kin::mouth) {
+                        let mut on = (skull, piece.on);
+                        for (way, length, radii) in piece.links {
+                            let of = |pc: i32| (r * pc / 100).max(1);
+                            on = (
+                                self.lobe(on, *way, of(*length), (of(radii.0), of(radii.1))),
+                                255,
+                            );
+                        }
+                    }
+                }
+                Kit::Jowls => {
+                    let r = self.girth_at((skull, 110));
+                    let radii = (r * 70 / 100, r * 50 / 100);
+                    self.lobe((skull, 110), [1_000, -340, 300], r * 74 / 100, radii);
+                }
+                Kit::Antennae => self.antennae((skull, Kin::of(breed).map_or(200, Kin::brow))),
+                Kit::Pincers(long) => {
+                    // Fines devant un ventre plein : tout suit la longueur du tronc.
+                    let long = self.trunk_length() * long / 100;
+                    let r = self.girth_at(self.slot(900)).max(1);
+                    let thick = |pm: i32| long * pm / 10 / r;
+                    let hand = self.reach_out(
+                        self.slot(900),
+                        &[
+                            ([1_000, 60, 640], long * 27 / 100, (thick(52), thick(42))),
+                            ([760, 200, 1_000], long * 30 / 100, (thick(42), thick(38))),
+                            ([-60, -200, 1_000], long * 22 / 100, (thick(40), thick(100))),
+                        ],
+                    );
+                    // Deux mors qui s'écartent puis reviennent l'un vers l'autre, soudés : la pince reste
+                    // ouverte.
+                    for side in [-1, 1] {
+                        let mut at = (hand, 220);
+                        for (out, share, from, to) in [(900, 14, 54, 38), (-280, 15, 38, 12)] {
+                            let radii = (
+                                self.radius(long * from / 1_000),
+                                self.radius(long * to / 1_000),
+                            );
+                            let length = self.mm(long * share / 100);
+                            let i = self.d.add(LIMB, at, [side * out, 0, 1_000], length, radii);
+                            self.d.segments[i].tissue.joint = Joint::Fused;
+                            at = (i, 255);
+                        }
+                    }
+                }
+                Kit::Sickles(long) => {
+                    let long = self.trunk_length() * long / 100;
+                    // Portés par le prothorax ; son dernier os reste libre : la tête tourne.
+                    let up = |i: usize| self.d.segments[i].parent.map_or(i, usize::from);
+                    let on = (up(up(skull)), 255);
+                    self.reach_out(
+                        on,
+                        &[
+                            ([600, -500, 700], long * 13 / 100, (36, 32)),
+                            ([260, 330, 1_000], long * 33 / 100, (36, 42)),
+                            ([-120, -1_000, 260], long * 29 / 100, (34, 18)),
+                            ([-60, 400, -800], long * 10 / 100, (15, 6)),
+                        ],
+                    );
+                }
+            }
+        }
+    }
+
+    /// Deux antennes coudées : un long premier article, puis le fouet.
+    fn antennae(&mut self, on: (usize, u8)) {
+        let mut at = on;
+        for (k, (way, length, radii)) in [
+            ([620, 520, 700], 80, (11, 8)),
+            ([420, -120, 1_000], 130, (8, 4)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let radii = (self.radius(radii.0), self.radius(radii.1));
+            let i = self.d.add(LIMB, at, way, self.mm(length), radii);
+            let s = &mut self.d.segments[i];
+            s.mirrored = k == 0;
+            s.tissue.joint = Joint::Ball;
+            (s.tissue.push.bulk, s.tissue.pull.bulk) = (FEELER_BULK, FEELER_BULK);
+            at = (i, 255);
+        }
+    }
+
+    /// Longueur du tronc, en % du rayon de référence.
+    fn trunk_length(&self) -> i32 {
+        let whole = self.trunk.iter().map(|i| self.d.segments[*i].length);
+        whole.map(i32::from).sum::<i32>() * 100 / self.s.girth
+    }
+
+    /// Un bras de l'avant du corps, né en `on`, qui ne porte pas ; longueurs en % du rayon de référence,
+    /// rayons en % de celui du tronc à l'avant. Rend son dernier os.
+    fn reach_out(&mut self, on: (usize, u8), bones: &[([i32; 3], i32, (i32, i32))]) -> usize {
+        let r = self.girth_at(self.slot(900));
+        let mut at = on;
+        for (k, (way, length, radii)) in bones.iter().enumerate() {
+            let radii = (
+                self.radius(r * radii.0 / 100),
+                self.radius(r * radii.1 / 100),
+            );
+            let i = self.d.add(LIMB, at, *way, self.mm(*length), radii);
+            let s = &mut self.d.segments[i];
+            s.mirrored = k == 0;
+            s.tissue.joint = [Joint::Fused, Joint::Ball, Joint::Hinge, Joint::Hinge][k];
+            s.tissue.push = muscle(60, 90, 150, 60);
+            s.tissue.pull = muscle(60, 90, 150, 60);
+            at = (i, 255);
+        }
+        at.0
     }
 
     /// Les petits bras d'un sauteur, tenus contre le poitrail. `armed` : des bras de bête forte.

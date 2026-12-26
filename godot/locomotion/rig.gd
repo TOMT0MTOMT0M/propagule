@@ -54,6 +54,9 @@ const REACH_SPINE := 0.40
 const REACH_PITCH := 0.80
 ## Puis descente du tronc entier, en hauteurs de hanche, pour qui a la bouche trop haut perchée.
 const REACH_DROP := 0.60
+## Une bête à pattes articulées penche au plus d'autant, puis plie ses pattes, genoux en l'air : elle
+## garde l'abdomen bas.
+const REACH_SQUAT_PITCH := 0.26
 ## Patte la plus pliée, en part de cuisse + jambe ; vide gardé sous le ventre, en hauteurs de hanche.
 const REACH_FOLD := 0.42
 ## La même, pour une patte écartée : le genou levé au-dessus de l'épaule la laisse se plier plus.
@@ -377,7 +380,8 @@ func setup(body: Plan, motor: Motor, world: PhysicsDirectSpaceState3D) -> void:
 		reach = minf(reach, leg.reach)
 		spread = maxf(spread, absf(leg.contact.x - plan.bones[leg.upper].head.x))
 	gait.setup(plan.girdles.size(), plan.hip_height, reach, spread)
-	gait.gallop_from = motor.gallop_from
+	# Quatre pattes en éventail (la mante) courent en trot.
+	gait.gallop_from = INF if plan.shelled else motor.gallop_from
 	_sinuous = 0.3 if motor.swim_mode == "Paddle" else 1.0
 	gait.cycle = 0.55
 	pose.resize(plan.bones.size())
@@ -1361,10 +1365,9 @@ func _advance_attitude(motor: Motor, delta: float) -> void:
 	var goal_pitch := clampf(-motor.acceleration * 0.022, -0.09, 0.13)
 	if _supports.size() > 1:
 		var last := _supports.size() - 1
-		var span := plan.girdles[last].point.z - plan.girdles[0].point.z
 		var rest := plan.girdles[last].stand - plan.girdles[0].stand
 		var rise := _supports[last].height - _supports[0].height - rest
-		goal_pitch -= atan2(rise, span)
+		goal_pitch -= atan2(rise, plan.footing())
 	else:
 		# Un bipède se penche dans l'effort et hoche à chaque pas.
 		goal_pitch += 0.10 * gait.run + 0.03 * sin(2.0 * TAU * gait.cycle) * _moving
@@ -1827,6 +1830,10 @@ func _pose_arms() -> void:
 				angle = 0.0
 			_turned[i] = _turned[bone.parent] * Basis(Vector3.RIGHT, angle)
 			var at := _carried(bone.parent, bone.head)
+			if plan.shelled and _flare > 0.0 and not bone.fused:
+				# Bouche au sol, pinces et faux restent au-dessus.
+				var way := (_turned[i] * bone.direction()).normalized()
+				_turned[i] = Basis(Quaternion(way, _off_the_floor(i, at, way))) * _turned[i]
 			pose[i] = Transform3D(_turned[i] * bone.rest.basis, at)
 
 
@@ -2183,7 +2190,10 @@ func _solve(r: Reach) -> Vector3:
 	var bow := Vector3.ZERO
 	if not r.free.is_empty():
 		bow = _give(r, bow, Vector3(REACH_SPINE, 0, 0))
-	if not _flying:
+	if plan.shelled and not _flying:
+		bow = _give(r, bow, Vector3(0, REACH_SQUAT_PITCH, 0))
+		bow = _give(r, bow, Vector3(0, 0, REACH_DROP * plan.hip_height))
+	elif not _flying:
 		bow = _give(r, bow, Vector3(0, REACH_PITCH, 0))
 		bow = _give(r, bow, Vector3(0, 0, _perched(r, bow)))
 	return bow
@@ -2294,7 +2304,7 @@ func _read_crown() -> void:
 		var way := bone.direction()
 		if bone.parent != plan.head and bone.parent != mouth:
 			continue
-		if i == plan.mast or way.angle_to(axis) >= CROWN_HIDES:
+		if i == plan.mast or not bone.petal or way.angle_to(axis) >= CROWN_HIDES:
 			continue
 		var turned := atan2(way.dot(side), way.dot(above))
 		var out := above * cos(turned * CROWN_ROUND) + side * sin(turned * CROWN_ROUND)
@@ -2477,7 +2487,7 @@ func _read_limits(r: Reach) -> void:
 		r.hips.append(hip)
 		r.ankles.append(ankle)
 		r.lows.append(ankle)
-		var fold := SPREAD_FOLD if feet[i].is_spread() else REACH_FOLD
+		var fold := SPREAD_FOLD if feet[i].is_spread() or plan.shelled else REACH_FOLD
 		r.spans.append(Vector2(minf(whole * fold, now), maxf(whole * 0.965, now)))
 	var front := plan.girdles[-1]
 	var up := Vector3.ZERO

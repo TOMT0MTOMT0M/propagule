@@ -11,6 +11,7 @@
 //!
 //! Fonctions pures : même graine, mêmes octets. Toutes les constantes sont à régler.
 
+mod arthropods;
 mod breeds;
 mod frame;
 
@@ -370,7 +371,7 @@ const FRONTS: [Front; 7] = [
 /// Ce qui porte un œil.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Host {
-    /// Place le long de la tête, de 0 à 200 : avant l'arrondi du bout.
+    /// Place le long de la tête, de 0 à 200 : avant l'arrondi du bout. Jusqu'à 300 : dessus.
     Head(i32),
     /// Place le long du tronc, de 0 (arrière) à 1000 (avant).
     Trunk(i32),
@@ -776,10 +777,16 @@ pub enum Stature {
     Hopper,
     /// Dôme cuirassé, pattes courtes.
     Armoured,
-    /// Carapace large sur huit pattes.
+    /// Huit pattes en éventail, corps en deux parties.
     Crown,
     /// Pattes écartées, corps suspendu.
     Sprawled,
+    /// Six pattes, corps en trois parties.
+    Hexapod,
+    /// Long corps d'anneaux, une paire de pattes par anneau.
+    Myriapod,
+    /// Sans cou, large et plate.
+    Squat,
     /// Porté par des voiles.
     Winged,
 }
@@ -827,6 +834,7 @@ impl Stature {
     fn quirks(self) -> &'static [Quirk] {
         use Quirk::{Ballast, Rings, Sail};
         match self {
+            Myriapod => &[Rings],
             Long | Armoured => &[Rings, Ballast],
             Digger => &[Ballast],
             Sprawled => &[Sail, Ballast, Rings],
@@ -850,6 +858,9 @@ impl Stature {
             Armoured => "armoured",
             Crown => "crown",
             Sprawled => "sprawled",
+            Hexapod => "hexapod",
+            Myriapod => "myriapod",
+            Squat => "squat",
             Winged => "winged",
         }
     }
@@ -859,22 +870,36 @@ impl Stature {
     pub(crate) fn pool(level: i32) -> (&'static [Self], &'static [Self]) {
         match level {
             ..=-1 => (
-                &[Winged, Wader, Long],
+                &[Winged, Wader],
                 &[
-                    Runner, Rump, Digger, Hopper, Biped, Withers, Armoured, Crown, Sprawled,
+                    Long, Runner, Rump, Digger, Hopper, Biped, Withers, Armoured, Crown, Sprawled,
+                    Hexapod, Myriapod, Squat,
                 ],
             ),
             0 => (
                 &[Tall, Massive, Biped],
                 &[
-                    Runner, Withers, Rump, Hump, Long, Digger, Hopper, Armoured, Winged,
+                    Runner, Withers, Rump, Hump, Long, Digger, Hopper, Winged, Armoured, Crown,
+                    Hexapod,
                 ],
             ),
             _ => (
                 &[Tall, Massive, Biped, Winged],
-                &[Runner, Withers, Rump, Hump, Digger, Hopper, Armoured],
+                &[
+                    Runner, Withers, Rump, Hump, Digger, Hopper, Armoured, Crown, Hexapod,
+                ],
             ),
         }
+    }
+
+    /// Ni mammifère ni oiseau. Une faune de vingt en compte cinq, toutes différentes
+    /// ([`crate::species::draw`]).
+    pub(crate) const STRANGE: [Self; 6] = [Armoured, Crown, Sprawled, Hexapod, Myriapod, Squat];
+
+    /// Ce niveau peut-il tirer cette stature ?
+    pub(crate) fn is_drawn_at(self, level: i32) -> bool {
+        let (core, rest) = Self::pool(level);
+        core.contains(&self) || rest.contains(&self)
     }
 
     /// La stature de cette graine à ce niveau.
@@ -901,8 +926,11 @@ impl Stature {
             Digger => [(18, 42, 70), (71, 84, 108), (102, 118, 150)],
             Hopper => [(46, 74, 90), (92, 114, 128), (132, 165, 240)],
             Armoured => [(22, 38, 60), (71, 80, 100), (102, 115, 145)],
-            Crown => [(16, 40, 90), (90, 112, 128), (132, 155, 210)],
-            Sprawled => [(18, 36, 60), (71, 82, 105), (102, 115, 140)],
+            Crown => [(16, 40, 90), (60, 86, 128), (102, 122, 200)],
+            Sprawled => [(18, 36, 60), (50, 70, 105), (102, 115, 140)],
+            Hexapod => [(16, 42, 90), (60, 88, 128), (102, 124, 200)],
+            Myriapod => [(8, 22, 60), (36, 52, 100), (102, 110, 140)],
+            Squat => [(14, 34, 70), (50, 70, 110), (102, 115, 150)],
             Winged => [(20, 60, 90), (76, 100, 128), (102, 140, 230)],
         };
         bands[(level.clamp(-1, 1) + 1) as usize]
@@ -910,7 +938,18 @@ impl Stature {
 
     /// Large plutôt que haute : elle cherche d'abord la fenêtre des corps lourds.
     pub(crate) fn is_low(self) -> bool {
-        matches!(self, Long | Armoured | Sprawled | Digger | Massive | Hump)
+        matches!(
+            self,
+            Long | Armoured
+                | Sprawled
+                | Digger
+                | Massive
+                | Hump
+                | Crown
+                | Hexapod
+                | Myriapod
+                | Squat
+        )
     }
 
     /// Haute sur pattes, ou le cou dressé.
@@ -932,15 +971,6 @@ impl Stature {
             _ => place_pm,
         }
     }
-
-    /// Cuirasse en plus, en millièmes du rayon du corps.
-    pub(crate) fn shell_pm(self) -> u32 {
-        if self == Armoured {
-            55
-        } else {
-            0
-        }
-    }
 }
 
 /// Un os d'axe : direction, longueur et rayons en % du rayon de référence.
@@ -951,6 +981,7 @@ const SHIN: i32 = 62;
 /// Doigts d'un pied : au moins, puis combien de choix.
 const SPREAD_TOES: (u8, i32) = (2, 3);
 
+use arthropods::Kin;
 use breeds::Breed;
 use frame::Frame;
 
@@ -1093,6 +1124,21 @@ impl Sketch {
         if winged && rig == Rig::Aft {
             face.neck = 3;
         }
+        // Trois paires de pattes ou plus : un arthropode. Ni cou, ni tronc dressé qui en ferait un, ni
+        // nez, ni mât.
+        let jointed = stance >= 3 && !winged;
+        let trunk = if jointed && trunk == Trunk::Column {
+            Trunk::Beads
+        } else {
+            trunk
+        };
+        if jointed {
+            face.neck = 0;
+            if matches!(front, Front::Dome | Front::Star | Front::Turret) {
+                face.front = Front::Dome;
+                face.looks = arthropods::plain_eyes();
+            }
+        }
         // Au ras du sol, la tête se porte haute.
         if clearance < 80 {
             face.rise = face.rise.max(0);
@@ -1141,7 +1187,8 @@ impl Sketch {
             mirrored_knees: rng.chance(60),
             spread: rng.range(180, 420),
             clearance,
-            thigh: rng.range(36, 52),
+            // Cinq paires de grosses cuisses se touchent sous le ventre.
+            thigh: rng.range(36, 52).min(if stance >= 5 { 38 } else { 52 }),
             foot: pick(
                 rng,
                 &[Foot::Plantigrade, Foot::Digitigrade, Foot::Unguligrade],
@@ -1179,7 +1226,9 @@ impl Sketch {
         frame.shape(trunk);
         let flesh = traits.flesh >= 24;
         s.face = Face::draw(rng, front, false, flesh, traits.light <= 35);
-        if let Some(looks) = gaze(rng, front, flesh) {
+        if let Some(kin) = Kin::of(breed) {
+            s.face.looks = kin.eyes(rng);
+        } else if let Some(looks) = gaze(rng, front, flesh) {
             s.face.looks = looks;
         }
         s.face.rise = frame.droop;
@@ -1216,9 +1265,12 @@ impl Sketch {
             .quirks()
             .iter()
             .copied()
-            .filter(suits)
+            .filter(|q| suits(q) && breed.flanks.is_empty())
             .collect();
-        let quirk = if quirks.is_empty() || rng.chance(60) {
+        let quirk = if breed.stature == Myriapod {
+            // Sans anneaux, un mille-pattes est un tuyau.
+            Quirk::Rings
+        } else if quirks.is_empty() || rng.chance(60) {
             Quirk::Plain
         } else {
             pick(rng, &quirks)
@@ -1298,7 +1350,8 @@ impl Sketch {
     /// plage du milieu, dans une limite. `None` s'il sort de la fenêtre ou ne tient pas debout.
     fn sized(&mut self, t: &Tuning, wanted_cm2: u64, window: &Window) -> Option<Measured> {
         let mut wanted_cm2 = wanted_cm2;
-        let long = self.breed().is_some_and(|b| b.stature == Long);
+        // Des pattes d'araignée s'allongent sans choquer, comme celles d'une haute.
+        let long = (self.breed()).is_some_and(|b| b.stature == Long || b.is_pointed());
         let least = match self.breed() {
             // Sur deux pattes, des pattes trop courtes font une barque : le tronc s'allonge plutôt.
             Some(_) if self.stance == 1 => 64,
@@ -1498,7 +1551,9 @@ impl<'a> Builder<'a> {
         let frame = self.s.frame.as_ref();
         let head = if let Some(frame) = frame {
             self.framed_trunk(frame);
-            self.framed_head(frame, &self.s.face)
+            let head = self.framed_head(frame, &self.s.face);
+            self.kit(frame.breed);
+            head
         } else {
             self.trunk();
             self.head()
@@ -1698,6 +1753,10 @@ impl<'a> Builder<'a> {
             Host::Head(_) if self.s.face.front == Front::Stalks && look.paired => {
                 (head, STALK * bridge / 255)
             }
+            // Au-delà de 200, sur l'arrondi même : les yeux de face d'une araignée.
+            Host::Head(along) if along > 200 => {
+                (head, bridge + (along - 200) * (255 - bridge) / 100)
+            }
             Host::Head(along) => (head, (along * bridge / 200).clamp(12, bridge)),
             Host::Trunk(along) if self.skull.is_some() => {
                 let skull = self.skull.unwrap_or(head);
@@ -1710,7 +1769,9 @@ impl<'a> Builder<'a> {
             Host::Mast => (mast.unwrap_or(head), MAST_EYES),
         };
         let mut big = look.big;
-        if self.s.frame.is_some() && segment == head {
+        // Les petits yeux d'un arthropode restent petits.
+        let small = look.big < 40 && self.s.breed().and_then(Kin::of).is_some();
+        if self.s.frame.is_some() && segment == head && !small {
             // Au bout d'un museau effilé, l'œil garde la taille que veut le crâne.
             let s = &self.d.segments[head];
             let (start, end) = (i32::from(s.radius_start), i32::from(s.radius_end));
@@ -2648,10 +2709,8 @@ pub(crate) struct Plan {
 pub(crate) fn first_plan(stature: Stature, seed: u64, flesh: bool) -> Plan {
     let mut rng = SplitMix64::new(seed ^ 0x9_1A40);
     let breed = pick(&mut rng, &breeds::of(stature));
-    // Un corps à part porte plus souvent un avant à part.
-    let odd = if stature == Crown { 100 } else { 24 };
     let fronts = match () {
-        _ if rng.chance(odd) => breed.odd,
+        _ if rng.chance(24) => breed.odd,
         _ if flesh => breed.flesh,
         _ => breed.plant,
     };
@@ -2690,7 +2749,9 @@ pub(crate) fn identity(
         }
         sketch.fit = sketch.fit.at_level(level, !sketch.veils.is_empty());
         if level < 0 {
-            sketch.face.looks.truncate(2);
+            if !plan.breed.is_pointed() {
+                sketch.face.looks.truncate(2);
+            }
             sketch.organs.truncate(1);
             sketch.face.mouth.1 = sketch.face.mouth.1 * 3 / 4;
         }
@@ -2711,6 +2772,16 @@ impl Identity {
         let quirk = self.0.quirk.map_or(Quirk::Plain, |(quirk, _)| quirk);
         let upright = self.0.posture.is_upright();
         (2 * self.0.stance as u32, upright, (tail, quirk))
+    }
+
+    /// Cuirasse que ce bâti porte partout, en millièmes du rayon du corps.
+    pub(crate) fn shell_pm(&self) -> u32 {
+        self.0.breed().map_or(0, |b| b.shell_pm())
+    }
+
+    /// Une cuticule partout : ni poil, ni peau nue.
+    pub(crate) fn is_jointed(&self) -> bool {
+        self.0.breed().is_some_and(Breed::is_pointed)
     }
 
     pub(crate) fn is_winged(&self) -> bool {
@@ -2754,7 +2825,11 @@ impl Identity {
         }
         if fit.swims {
             sketch.tail = Tail::Blade;
-            sketch.fin = (4, sketch.fin.1.max(58));
+            // Sept paires de pattes ne laissent que deux os à la lame : 80 au plus.
+            let many = sketch
+                .breed()
+                .is_some_and(|b| b.stature == Stature::Myriapod);
+            sketch.fin = (if many { 2 } else { 4 }, sketch.fin.1.max(58));
             sketch.tail_rise = sketch.tail_rise.clamp(60, 260);
             sketch.tail_curl = 0;
         }

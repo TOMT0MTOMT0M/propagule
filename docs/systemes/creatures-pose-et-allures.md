@@ -32,7 +32,7 @@ Une seule loi pour tous les corps : une vague qui remonte de l'arrière vers l'a
 | 2 | pas, trot, galop |
 | 3 et plus | vague, intermédiaire, tripode |
 
-La vitesse est lue en nombre de Froude : même allure à toutes les tailles. Le galop n'existe que si le corps en est capable (`gallop_from`, des capacités) et avec deux paires.
+La vitesse est lue en nombre de Froude : même allure à toutes les tailles. Le galop n'existe que si le corps en est capable (`gallop_from`, des capacités) et avec deux paires, jamais sur des pattes articulées (la mante).
 
 ## Pose
 

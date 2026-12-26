@@ -1,7 +1,7 @@
 use super::*;
-use crate::fauna::{hunter_body, species_body, HunterKind, SpeciesTraits};
+use crate::fauna::{hunter_body, species_body, HunterKind, SpeciesTraits, Stature};
 use crate::{families, samples, Skeleton};
-use creature_core::{random_creature, Capabilities, Recipe};
+use creature_core::{random_creature, Capabilities, Recipe, SplitMix64};
 
 const STEP: f64 = 1.0 / 60.0;
 
@@ -627,6 +627,135 @@ fn the_crown_opens_around_the_mouth() {
     }
     assert_eq!(rig.crown.len(), petals.len());
     assert_eq!(rig.flare, 0.0);
+}
+
+// --- Pattes articulées ---
+
+const JOINTED: [&str; 7] = [
+    "spider",
+    "scorpion",
+    "scarab",
+    "ant",
+    "mantis",
+    "scolopendra",
+    "trundler",
+];
+
+/// Une bête de chaque bâti nommé, au niveau où ils vivent tous.
+fn beasts(names: &[&'static str]) -> Vec<(&'static str, Recipe)> {
+    use crate::species::{species, Climate, Habitat, Reference};
+    let own = Reference::of(&families::fan_wing().unwrap());
+    let mut found: Vec<(&str, Recipe)> = Vec::new();
+    for seed in (0..4_000_u64).filter(|s| Stature::STRANGE.contains(&Stature::of(*s, -1))) {
+        if found.len() == names.len() {
+            break;
+        }
+        let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));
+        let Some(made) = species(seed, climate, -1, &own) else {
+            continue;
+        };
+        let wanted = names.contains(&made.breed) && !found.iter().any(|f| f.0 == made.breed);
+        if wanted {
+            found.push((made.breed, made.recipe));
+        }
+    }
+    assert_eq!(found.len(), names.len(), "{found:?}");
+    found
+}
+
+/// Mandibules, chélicères, palpes, forcipules et joues : soudés à la tête, bouche à la prise ou non.
+#[test]
+fn mouth_parts_keep_their_place_on_the_head() {
+    let names: Vec<&str> = JOINTED.into_iter().chain(["hellbender"]).collect();
+    let mut seen = 0;
+    for (name, recipe) in beasts(&names) {
+        let (mut rig, mut motion) = settled(&recipe);
+        let plan = Arc::clone(&rig.plan);
+        let held = |i: &usize| {
+            plan.bones[*i].parent == Some(plan.head)
+                && math::angle_between(plan.bones[*i].direction, plan.bones[plan.head].direction)
+                    < 80_f64.to_radians()
+        };
+        let parts: Vec<usize> = plan.carried.iter().copied().filter(held).collect();
+        assert!(name == "trundler" || parts.len() >= 2, "{name}: {parts:?}");
+        let angles = |rig: &Rig| -> Vec<f64> {
+            let way = |i: usize| rig.pose()[i].basis.y_axis;
+            let turned = parts.iter().map(|i| way(*i));
+            turned
+                .map(|to| math::angle_between(way(plan.head), to).to_degrees())
+                .collect()
+        };
+        let before = angles(&rig);
+        for image in 0..120 {
+            let weight = math::smoothstep(0.0, 60.0, f64::from(image));
+            rig.reach(bite(&rig, &motion, 0.05, weight));
+            go(&mut rig, &mut motion, 0.0, 1, |_| {});
+        }
+        assert!(rig.crown.is_empty() && rig.reach.weight == 1.0, "{name}");
+        if plan.shelled {
+            assert!(rig.pitch.abs() < 0.1, "{name}: {}", rig.pitch);
+            let low =
+                rig.pose()[plan.trunk[0]].basis * plan.bones[plan.trunk[0]].rest.basis.transpose();
+            assert!(low.z_axis.y > -0.35, "{name}: abdomen up, {}", low.z_axis);
+            for &i in plan.arms.iter().flatten() {
+                let end = rig.on_bone(&plan, i, plan.bones[i].tail);
+                assert!(end.y > 0.0, "{name}: arm {i} in the ground, {end}");
+            }
+        }
+        for (now, was) in angles(&rig).iter().zip(&before) {
+            assert!((now - was).abs() < 3.0, "{name}: {was} to {now}");
+            seen += 1;
+        }
+    }
+    assert!(seen >= 20, "{seen}");
+}
+
+/// Des pattes en éventail : en montée comme en descente, le corps prend la pente du sol, pas
+/// plusieurs fois elle, et le tronc reste au-dessus.
+#[test]
+fn a_splayed_body_lies_along_the_slope() {
+    for (name, recipe) in beasts(&JOINTED) {
+        for degrees in [-20.0_f64, -10.0, 10.0, 20.0] {
+            let hill = degrees.to_radians().tan() as f32;
+            for speed in [0.0, 0.4] {
+                let mut rig = rig_of(&recipe).unwrap();
+                let mut motion = Motion {
+                    speed,
+                    breath: 1.0,
+                    ..Motion::default()
+                };
+                rig.reset(&motion, &mut |from: Vec3, _: Vec3| {
+                    Some((Vec3::new(from.x, -hill * from.z, from.z), Vec3::Y))
+                });
+                go(&mut rig, &mut motion, hill, 180, |_| {});
+                let case = format!("{name}, {degrees} degrees, {speed} m/s");
+                go(&mut rig, &mut motion, hill, 90, |rig| {
+                    let pitch = rig.pitch.to_degrees();
+                    assert!((pitch - degrees).abs() < 5.0, "{case}: {pitch}");
+                    for &i in &rig.plan.trunk {
+                        let from = rig.pose()[i].origin;
+                        let to = rig.on_bone(&rig.plan, i, rig.plan.bones[i].tail);
+                        for at in [from, to] {
+                            assert!(at.y > -hill * at.z, "{case}: bone {i} at {at}");
+                        }
+                    }
+                });
+            }
+        }
+    }
+}
+
+/// Lancée à sa pointe, la mante garde son trot.
+#[test]
+fn a_mantis_never_gallops() {
+    let (_, recipe) = beasts(&["mantis"]).remove(0);
+    let able = Ability::of(&Capabilities::of(&recipe));
+    assert!(able.gallop_from.is_finite(), "nothing to forbid");
+    let (mut rig, mut motion) = settled(&recipe);
+    motion.speed = 1.2 * able.gallop_from;
+    go(&mut rig, &mut motion, 0.0, 120, |rig| {
+        assert_eq!(rig.gait.gallop, 0.0);
+    });
 }
 
 // --- Appuis choisis ---

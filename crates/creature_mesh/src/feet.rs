@@ -84,6 +84,26 @@ fn arch(toe: &mut Shape, rise: f32, dive: f32) {
     });
 }
 
+/// Une griffe au bout d'un doigt de rayon `toe` : un arc de `curve` degrés, qui ne perce pas le sol
+/// (`sole`). `foot` : l'os qui la porte et son rayon.
+pub fn claw(claws: Claws, foot: (usize, f32), sole: f32, root: Vec3, way: Vec3, toe: f32) -> Horn {
+    // Une griffe n'est jamais plus épaisse que son doigt, ni plus longue que le pied.
+    let long = (f32::from(claws.length_mm) * 1e-3).min(3.2 * foot.1);
+    let thick = (f32::from(claws.width_mm) * 5e-4).min(0.62 * toe);
+    let arc = f32::from(claws.curve).to_radians().min(2.4);
+    // Elle monte autant qu'il faut pour que sa pointe reste au-dessus du sol.
+    let room = (root.y - sole).max(0.0);
+    let steepest = (0.9 * room / long.max(1e-5)).min(1.0).asin();
+    let claw = Claw {
+        long,
+        thick,
+        arc,
+        slope: (0.2 + 0.4 * arc).min(steepest),
+        sunk: 0.9 * toe,
+    };
+    Horn::claw(foot.0, root, way, Vec3::Y, claw)
+}
+
 impl Paw {
     /// Hauteur de la semelle.
     fn sole(&self) -> f32 {
@@ -320,23 +340,15 @@ impl Paw {
         }
     }
 
-    /// Une griffe au bout d'un doigt : un arc de `curve` degrés, qui ne perce pas le sol.
     fn claw(&self, claws: Claws, root: Vec3, way: Vec3, toe: f32) -> Horn {
-        // Une griffe n'est jamais plus épaisse que son doigt, ni plus longue que le pied.
-        let long = (f32::from(claws.length_mm) * 1e-3).min(3.2 * self.radii.0);
-        let thick = (f32::from(claws.width_mm) * 5e-4).min(0.62 * toe);
-        let arc = f32::from(claws.curve).to_radians().min(2.4);
-        // Elle monte autant qu'il faut pour que sa pointe reste au-dessus du sol.
-        let room = (root.y - self.sole()).max(0.0);
-        let steepest = (0.9 * room / long.max(1e-5)).min(1.0).asin();
-        let claw = Claw {
-            long,
-            thick,
-            arc,
-            slope: (0.2 + 0.4 * arc).min(steepest),
-            sunk: 0.9 * toe,
-        };
-        Horn::claw(self.bone, root, way, Vec3::Y, claw)
+        claw(
+            claws,
+            (self.bone, self.radii.0),
+            self.sole(),
+            root,
+            way,
+            toe,
+        )
     }
 
     /// Sur les doigts : des doigts arqués serrés l'un contre l'autre, une paume, un ergot devant.

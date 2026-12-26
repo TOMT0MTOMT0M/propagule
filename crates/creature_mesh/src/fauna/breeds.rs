@@ -18,8 +18,28 @@ pub(crate) type Knot = (i32, i32, i32);
 /// Une articulation : écart en dehors de la hanche, hauteur, avancée depuis l'attache ; puis rayons
 /// de l'os qui y mène. En millièmes de la hauteur de la hanche.
 pub(crate) type Joining = ([i32; 3], (i32, i32));
-/// Hanche, genou, talon, doigts, bout du pied.
-pub(crate) type Limb = [Joining; 5];
+/// Hanche, genou, talon, doigts, bout du pied. Une patte d'arthropode : hanche, genou au-dessus du dos,
+/// bas du tibia, pointe.
+pub(crate) type Limb = [Joining];
+/// Un renflement de chaque flanc : place sur l'axe en millièmes, portée, montée en millièmes, rayon à la
+/// base et au bout ; en % du rayon du corps à cet endroit.
+pub(crate) type Flank = (i32, i32, i32, i32, i32);
+
+/// Ce qu'un corps ni mammifère ni oiseau porte en plus de ses pattes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kit {
+    /// Les pièces buccales de la famille.
+    Mouth,
+    /// Deux antennes coudées.
+    Antennae,
+    /// Bras terminés par une pince ; longueur, en % du tronc.
+    Pincers(i32),
+    /// Des joues qui font une tête en pelle.
+    Jowls,
+    /// Bras ravisseurs : bras et avant-bras repliés l'un contre l'autre ; longueur,
+    /// en % du tronc.
+    Sickles(i32),
+}
 
 /// Une paire de pattes.
 pub(crate) struct Stance {
@@ -51,7 +71,7 @@ pub(crate) struct Breed {
     pub stature: Stature,
     /// De la croupe à la base du cou.
     pub spine: &'static [Knot],
-    /// De la base du cou à la nuque.
+    /// De la base du cou à la nuque. Vide : la tête tient au corps.
     pub neck: &'static [Knot],
     /// Rayon du crâne, et pente de la tête en millièmes.
     pub skull: i32,
@@ -66,6 +86,11 @@ pub(crate) struct Breed {
     pub posture: Posture,
     /// Largeur des flancs d'une dalle ou d'un joug, en % de l'ordinaire.
     pub wide: i32,
+    /// Ce qui élargit un corps plat : remplace les flancs du tronc.
+    pub flanks: &'static [Flank],
+    pub kit: &'static [Kit],
+    /// Longueur de la tête, en % de celle que l'avant demande.
+    pub face: i32,
     /// Conformations du tronc qui vont à ce bâti.
     pub trunks: &'static [Trunk],
     /// Têtes d'un mangeur de plantes, d'un mangeur de chair, puis avants plus rares.
@@ -75,14 +100,14 @@ pub(crate) struct Breed {
 }
 
 /// Antilope : métatarse aussi long que le tibia, sabot.
-const HOOF_HIND: Limb = [
+const HOOF_HIND: &Limb = &[
     ([0, 1_000, 19], (125, 125)),
     ([8, 772, 194], (120, 74)),
     ([-18, 506, -88], (72, 31)),
     ([-22, 32, -50], (31, 29)),
     ([-20, 25, 37], (31, 22)),
 ];
-const HOOF_FORE: Limb = [
+const HOOF_FORE: &Limb = &[
     ([0, 1_000, 157], (120, 104)),
     ([8, 853, 11], (92, 60)),
     ([-14, 469, 3], (58, 33)),
@@ -90,14 +115,14 @@ const HOOF_FORE: Limb = [
     ([-16, 27, 101], (33, 23)),
 ];
 /// Chien, chat, hyène : sur les doigts, le talon au quart de la hauteur.
-const PAW_HIND: Limb = [
+const PAW_HIND: &Limb = &[
     ([0, 1_000, 20], (130, 125)),
     ([10, 640, 200], (134, 86)),
     ([-15, 285, -120], (80, 38)),
     ([-20, 48, -62], (40, 40)),
     ([-15, 36, 70], (46, 32)),
 ];
-const PAW_FORE: Limb = [
+const PAW_FORE: &Limb = &[
     ([0, 1_000, 150], (122, 106)),
     ([10, 780, 0], (108, 72)),
     ([-15, 235, 12], (70, 42)),
@@ -105,14 +130,14 @@ const PAW_FORE: Limb = [
     ([-15, 38, 160], (50, 34)),
 ];
 /// Rhinocéros : cuisse large, pied court et rond.
-const PILLAR_HIND: Limb = [
+const PILLAR_HIND: &Limb = &[
     ([0, 1_000, 64], (222, 214)),
     ([20, 581, 290], (208, 150)),
     ([-15, 305, 130], (150, 108)),
     ([-18, 110, 160], (106, 106)),
     ([-12, 94, 270], (108, 92)),
 ];
-const PILLAR_FORE: Limb = [
+const PILLAR_FORE: &Limb = &[
     ([0, 1_000, 290], (250, 225)),
     ([8, 648, 51], (214, 156)),
     ([-24, 288, 74], (152, 122)),
@@ -120,14 +145,14 @@ const PILLAR_FORE: Limb = [
     ([-22, 102, 200], (118, 102)),
 ];
 /// Blaireau, ours : la plante posée, l'avant-bras fort.
-const DIG_HIND: Limb = [
+const DIG_HIND: &Limb = &[
     ([0, 1_000, 40], (190, 185)),
     ([20, 560, 270], (196, 134)),
     ([-10, 160, 0], (132, 84)),
     ([0, 82, 160], (84, 80)),
     ([10, 62, 310], (80, 56)),
 ];
-const DIG_FORE: Limb = [
+const DIG_FORE: &Limb = &[
     ([0, 1_000, 170], (195, 185)),
     ([20, 690, -30], (205, 150)),
     ([-15, 190, 40], (152, 108)),
@@ -135,7 +160,7 @@ const DIG_FORE: Limb = [
     ([5, 72, 290], (98, 62)),
 ];
 /// Lièvre, agouti : très plié, long métatarse, prêt à la détente.
-const SPRING_HIND: Limb = [
+const SPRING_HIND: &Limb = &[
     ([0, 1_000, 40], (190, 185)),
     ([15, 575, 400], (192, 112)),
     ([-5, 265, -170], (104, 46)),
@@ -143,7 +168,7 @@ const SPRING_HIND: Limb = [
     ([0, 34, 190], (44, 28)),
 ];
 /// Oiseau coureur : le fémur presque couché, le genou contre le ventre, le talon très haut.
-const BIRD: Limb = [
+const BIRD: &Limb = &[
     ([0, 1_000, 0], (190, 180)),
     ([20, 830, 280], (142, 112)),
     ([-20, 450, -60], (106, 44)),
@@ -151,7 +176,7 @@ const BIRD: Limb = [
     ([-30, 28, 330], (42, 24)),
 ];
 /// Sauteur : cuisse courte, jambe longue, pied immense.
-const HOP: Limb = [
+const HOP: &Limb = &[
     ([0, 1_000, 20], (240, 230)),
     ([20, 640, 420], (218, 132)),
     ([-10, 150, -260], (124, 58)),
@@ -159,38 +184,117 @@ const HOP: Limb = [
     ([0, 36, 400], (52, 30)),
 ];
 /// Varan : fémur et humérus presque à l'horizontale, jambe et avant-bras qui retombent.
-const CRAWL_HIND: Limb = [
+const CRAWL_HIND: &Limb = &[
     ([0, 1_000, 0], (250, 240)),
     ([620, 960, 330], (250, 170)),
     ([640, 260, -60], (165, 108)),
     ([720, 92, 160], (100, 92)),
     ([880, 70, 460], (90, 46)),
 ];
-const CRAWL_FORE: Limb = [
+const CRAWL_FORE: &Limb = &[
     ([0, 1_000, 40], (230, 215)),
     ([560, 960, -330], (215, 150)),
     ([640, 240, 20], (150, 102)),
     ([740, 90, 170], (96, 90)),
     ([920, 70, 420], (88, 46)),
 ];
-/// Crabe : la patte monte, passe le genou et redescend loin du corps.
-const ARCH: Limb = [
-    ([0, 1_000, 0], (130, 120)),
-    ([620, 1_420, 0], (112, 92)),
-    ([1_180, 760, 0], (90, 58)),
-    ([1_420, 70, 0], (56, 30)),
-    ([1_500, 40, 0], (30, 20)),
+/// Scorpion : la patte monte, passe le genou au-dessus du dos et redescend loin du corps, sur une pointe
+/// courte : la pose a besoin d'un pied, si petit soit-il.
+const CLAMBER: &Limb = &[
+    ([0, 1_000, 0], (160, 160)),
+    ([760, 1_430, 0], (176, 140)),
+    ([1_420, 130, 0], (136, 62)),
+    ([1_660, 70, 0], (60, 40)),
+];
+/// Sa première patte, courte, derrière les pinces.
+const CLAMBER_SHORT: &Limb = &[
+    ([0, 1_000, 0], (150, 150)),
+    ([560, 1_300, 0], (160, 126)),
+    ([1_020, 130, 0], (120, 60)),
+    ([1_220, 70, 0], (58, 40)),
+];
+/// Araignée : quatre fois plus large que haute, le genou bien au-dessus du dos.
+const SPIDER: &Limb = &[
+    ([0, 1_000, 0], (170, 170)),
+    ([900, 1_900, 0], (176, 134)),
+    ([2_060, 150, 0], (130, 66)),
+    ([2_380, 80, 0], (62, 46)),
+];
+/// Sa troisième patte, la plus courte, sous le corps.
+const SPIDER_SHORT: &Limb = &[
+    ([0, 1_000, 0], (160, 160)),
+    ([700, 1_640, 0], (168, 128)),
+    ([1_380, 150, 0], (124, 64)),
+    ([1_640, 80, 0], (60, 46)),
+];
+/// Coléoptère, fourmi : le fémur monte en oblique, le tibia retombe, le tarse s'allonge au sol.
+const INSECT: &Limb = &[
+    ([0, 1_000, 0], (134, 134)),
+    ([700, 1_330, 0], (166, 120)),
+    ([1_220, 130, 0], (116, 64)),
+    ([1_560, 70, 0], (60, 40)),
+];
+/// Scarabée : courte et forte, la cuisse renflée.
+const STOUT: &Limb = &[
+    ([0, 1_000, 0], (150, 150)),
+    ([640, 1_200, 0], (214, 156)),
+    ([1_030, 130, 0], (150, 92)),
+    ([1_260, 70, 0], (72, 46)),
+];
+/// Scolopendre, cloporte : courte, en arc, tout en dehors du corps.
+const MANY: &Limb = &[
+    ([0, 1_000, 0], (230, 220)),
+    ([860, 1_220, 0], (220, 160)),
+    ([1_560, 170, 0], (150, 90)),
+    ([1_820, 110, 0], (86, 60)),
+];
+/// Tortue : une colonne courte, le coude et le genou dehors.
+const STUMP_HIND: &Limb = &[
+    ([0, 1_000, 0], (280, 270)),
+    ([260, 640, 160], (280, 230)),
+    ([300, 200, -40], (236, 200)),
+    ([310, 120, 60], (190, 184)),
+    ([320, 96, 260], (180, 120)),
+];
+const STUMP_FORE: &Limb = &[
+    ([0, 1_000, 60], (280, 270)),
+    ([330, 660, 60], (280, 230)),
+    ([380, 200, 120], (236, 190)),
+    ([380, 120, 200], (186, 180)),
+    ([370, 96, 400], (180, 116)),
 ];
 
-use Front::{Broad, Gnaw, Shield, Short, Siphon, Snout, Stalks, Star, Taper, Turret, Wedge};
+use Front::{
+    Bare, Broad, Dome, Gnaw, Shield, Short, Siphon, Snout, Stalks, Star, Taper, Turret, Wedge,
+};
 use Posture::{Arched, Low, Pillar, Zigzag};
 use Stature::{
-    Armoured, Biped, Crown, Digger, Hopper, Hump, Long, Massive, Rump, Runner, Sprawled, Tall,
-    Wader, Winged, Withers,
+    Armoured, Biped, Crown, Digger, Hexapod, Hopper, Hump, Long, Massive, Myriapod, Rump, Runner,
+    Sprawled, Squat, Tall, Wader, Winged, Withers,
 };
 use Trunk::{Arch as Bent, Barrel, Drop, Keel, Slab, Yoke};
 
 const SCUT: &[Knot] = &[(820, -480, 28), (755, -520, 22), (690, -535, 12)];
+
+impl Breed {
+    /// Une patte d'arthropode finit par deux crochets : ni sabot, ni doigts.
+    pub(crate) fn is_pointed(&self) -> bool {
+        matches!(self.stature, Crown | Hexapod | Myriapod)
+    }
+
+    /// Cuirasse en plus, en millièmes du rayon du corps : le test du tatou, la carapace de la tortue, la
+    /// cuticule d'un arthropode.
+    pub(crate) fn shell_pm(&self) -> u32 {
+        if self.stature == Myriapod {
+            // Plus, et une scolopendre sur trois ne tient plus sur ses petites pattes.
+            30
+        } else if self.stature == Armoured || self.name == "tortoise" || self.is_pointed() {
+            55
+        } else {
+            0
+        }
+    }
+}
 
 pub(super) const BREEDS: &[Breed] = &[
     // Coureurs : lévrier, guépard, antilope.
@@ -209,13 +313,16 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -420,
         tail: SCUT,
         legs: &[
-            on(-360, (800, 98), 100, &HOOF_HIND),
-            on(300, (750, 92), 100, &HOOF_FORE),
+            on(-360, (800, 98), 100, HOOF_HIND),
+            on(300, (750, 92), 100, HOOF_FORE),
         ],
         arms: false,
         foot: Foot::Unguligrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Keel, Barrel],
         plant: &[Wedge],
         flesh: &[Snout, Wedge],
@@ -241,17 +348,20 @@ pub(super) const BREEDS: &[Breed] = &[
             (420, -700, 13),
         ],
         legs: &[
-            on(-380, (800, 92), 100, &PAW_HIND),
-            on(300, (760, 96), 100, &PAW_FORE),
+            on(-380, (800, 92), 100, PAW_HIND),
+            on(300, (760, 96), 100, PAW_FORE),
         ],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Keel, Drop, Bent],
         plant: &[Wedge, Snout],
         flesh: &[Snout, Short, Snout],
-        odd: &[Star, Shield],
+        odd: &[Shield],
     },
     Breed {
         name: "stalker",
@@ -274,17 +384,20 @@ pub(super) const BREEDS: &[Breed] = &[
             (420, -1_160, 18),
         ],
         legs: &[
-            on(-500, (750, 96), 112, &PAW_HIND),
-            on(340, (730, 100), 112, &PAW_FORE),
+            on(-500, (750, 96), 112, PAW_HIND),
+            on(340, (730, 100), 112, PAW_FORE),
         ],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Keel, Yoke],
         plant: &[Gnaw, Wedge],
         flesh: &[Short, Snout, Short],
-        odd: &[Star, Siphon],
+        odd: &[Siphon],
     },
     // Hautes : guanaco, élan, okapi. La patte fait la hauteur autant que le cou.
     Breed {
@@ -307,17 +420,20 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -260,
         tail: &[(840, -460, 40), (760, -510, 34), (690, -520, 18)],
         legs: &[
-            on(-315, (810, 104), 104, &HOOF_HIND),
-            on(270, (775, 98), 106, &HOOF_FORE),
+            on(-315, (810, 104), 104, HOOF_HIND),
+            on(270, (775, 98), 106, HOOF_FORE),
         ],
         arms: false,
         foot: Foot::Unguligrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Barrel, Bent],
         plant: &[Wedge],
         flesh: &[Wedge, Snout],
-        odd: &[Siphon, Star],
+        odd: &[Siphon],
     },
     Breed {
         name: "browser",
@@ -334,13 +450,16 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -420,
         tail: SCUT,
         legs: &[
-            on(-350, (795, 104), 112, &HOOF_HIND),
-            on(280, (785, 104), 116, &HOOF_FORE),
+            on(-350, (795, 104), 112, HOOF_HIND),
+            on(280, (785, 104), 116, HOOF_FORE),
         ],
         arms: false,
         foot: Foot::Unguligrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Yoke, Drop, Keel],
         plant: &[Wedge, Broad],
         flesh: &[Snout, Wedge],
@@ -366,13 +485,16 @@ pub(super) const BREEDS: &[Breed] = &[
             (300, -480, 22),
         ],
         legs: &[
-            on(-300, (735, 100), 104, &HOOF_HIND),
-            on(260, (845, 98), 100, &HOOF_FORE),
+            on(-300, (735, 100), 104, HOOF_HIND),
+            on(260, (845, 98), 100, HOOF_FORE),
         ],
         arms: false,
         foot: Foot::Unguligrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Keel, Barrel],
         plant: &[Wedge, Taper],
         flesh: &[Wedge, Snout],
@@ -394,14 +516,17 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -560,
         tail: &[(700, -640, 34), (570, -680, 26), (430, -690, 16)],
         legs: &[
-            on(-470, (705, 190), 100, &PILLAR_HIND),
-            on(330, (625, 200), 100, &PILLAR_FORE),
+            on(-470, (705, 190), 100, PILLAR_HIND),
+            on(330, (625, 200), 100, PILLAR_FORE),
         ],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Pillar,
         wide: 100,
-        trunks: &[Drop, Slab, Barrel],
+        flanks: &[],
+        kit: &[],
+        face: 100,
+        trunks: &[Drop, Barrel],
         plant: &[Wedge, Broad],
         flesh: &[Broad, Snout],
         odd: &[Shield],
@@ -421,13 +546,16 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -140,
         tail: &[(560, -680, 40), (460, -720, 28), (380, -730, 14)],
         legs: &[
-            on(-450, (570, 180), 100, &PILLAR_HIND),
-            on(320, (560, 190), 106, &PILLAR_FORE),
+            on(-450, (570, 180), 100, PILLAR_HIND),
+            on(320, (560, 190), 106, PILLAR_FORE),
         ],
         arms: false,
         foot: Foot::Plantigrade,
         posture: Pillar,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Barrel, Slab, Drop],
         plant: &[Broad, Wedge],
         flesh: &[Broad, Snout],
@@ -448,17 +576,20 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -360,
         tail: &[(700, -570, 26), (600, -600, 20), (500, -600, 12)],
         legs: &[
-            on(-390, (700, 130), 72, &PILLAR_HIND),
-            on(310, (660, 140), 74, &PILLAR_FORE),
+            on(-390, (700, 130), 72, PILLAR_HIND),
+            on(310, (660, 140), 74, PILLAR_FORE),
         ],
         arms: false,
         foot: Foot::Unguligrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Bent, Drop, Yoke],
         plant: &[Taper, Wedge, Broad],
         flesh: &[Broad, Taper],
-        odd: &[Siphon, Star],
+        odd: &[Siphon],
     },
     // Bipèdes : le tronc penché que la queue équilibre, l'autruche, le tronc droit sur bassin court.
     Breed {
@@ -480,15 +611,18 @@ pub(super) const BREEDS: &[Breed] = &[
             (700, -1_000, 32),
             (700, -1_200, 16),
         ],
-        legs: &[on(-60, (840, 104), 104, &BIRD)],
+        legs: &[on(-60, (840, 104), 104, BIRD)],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Keel, Bent],
         plant: &[Wedge, Gnaw],
         flesh: &[Snout, Short],
-        odd: &[Shield, Star],
+        odd: &[Shield],
     },
     Breed {
         name: "ratite",
@@ -508,12 +642,15 @@ pub(super) const BREEDS: &[Breed] = &[
         skull: 54,
         droop: -140,
         tail: &[(800, -430, 74), (740, -520, 40)],
-        legs: &[on(-20, (850, 96), 92, &BIRD)],
+        legs: &[on(-20, (850, 96), 92, BIRD)],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Zigzag,
         wide: 100,
-        trunks: &[Drop, Keel],
+        flanks: &[],
+        kit: &[],
+        face: 100,
+        trunks: &[Drop, Bent],
         plant: &[Taper, Wedge, Snout],
         flesh: &[Taper, Snout],
         odd: &[Siphon],
@@ -536,15 +673,18 @@ pub(super) const BREEDS: &[Breed] = &[
             (400, -730, 42),
             (360, -930, 18),
         ],
-        legs: &[on(-70, (840, 92), 84, &BIRD)],
+        legs: &[on(-70, (840, 92), 84, BIRD)],
         arms: false,
         foot: Foot::Plantigrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Bent],
         plant: &[Gnaw, Broad],
         flesh: &[Short, Taper],
-        odd: &[Star, Siphon],
+        odd: &[Siphon],
     },
     // Échassiers : héron, avocette.
     Breed {
@@ -565,15 +705,18 @@ pub(super) const BREEDS: &[Breed] = &[
         skull: 38,
         droop: -120,
         tail: &[(830, -360, 40), (800, -460, 14)],
-        legs: &[on(-20, (850, 62), 58, &BIRD)],
+        legs: &[on(-20, (850, 62), 58, BIRD)],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Bent],
         plant: &[Taper, Snout],
         flesh: &[Taper],
-        odd: &[Star],
+        odd: &[Siphon],
     },
     Breed {
         name: "stilt",
@@ -588,15 +731,18 @@ pub(super) const BREEDS: &[Breed] = &[
         skull: 46,
         droop: -260,
         tail: &[(880, -350, 44), (880, -470, 16)],
-        legs: &[on(-10, (860, 66), 62, &BIRD)],
+        legs: &[on(-10, (860, 66), 62, BIRD)],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Barrel, Keel],
         plant: &[Taper, Gnaw],
         flesh: &[Taper, Snout],
-        odd: &[Siphon, Star],
+        odd: &[Siphon],
     },
     // Garrot haut : hyène, gnou.
     Breed {
@@ -614,17 +760,20 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -240,
         tail: &[(690, -500, 34), (560, -550, 28), (430, -570, 15)],
         legs: &[
-            on(-370, (670, 98), 116, &PAW_HIND),
-            on(290, (780, 106), 112, &PAW_FORE),
+            on(-370, (670, 98), 116, PAW_HIND),
+            on(290, (780, 106), 112, PAW_FORE),
         ],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Keel, Drop, Yoke],
         plant: &[Wedge, Broad],
         flesh: &[Snout, Short, Broad],
-        odd: &[Shield, Star],
+        odd: &[Shield],
     },
     Breed {
         name: "grazer",
@@ -646,13 +795,16 @@ pub(super) const BREEDS: &[Breed] = &[
             (300, -540, 22),
         ],
         legs: &[
-            on(-360, (750, 102), 104, &HOOF_HIND),
-            on(300, (775, 102), 108, &HOOF_FORE),
+            on(-360, (750, 102), 104, HOOF_HIND),
+            on(300, (775, 102), 108, HOOF_FORE),
         ],
         arms: false,
         foot: Foot::Unguligrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Barrel, Yoke],
         plant: &[Wedge, Broad],
         flesh: &[Wedge, Snout],
@@ -674,17 +826,20 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -180,
         tail: &[(640, -560, 46), (660, -620, 26)],
         legs: &[
-            on(-290, (640, 116), 92, &SPRING_HIND),
-            on(270, (570, 96), 92, &PAW_FORE),
+            on(-290, (640, 116), 92, SPRING_HIND),
+            on(270, (570, 96), 92, PAW_FORE),
         ],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Bent, Barrel],
         plant: &[Gnaw, Wedge],
         flesh: &[Taper, Gnaw],
-        odd: &[Star, Siphon],
+        odd: &[Siphon],
     },
     Breed {
         name: "duiker",
@@ -701,13 +856,16 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -320,
         tail: SCUT,
         legs: &[
-            on(-310, (775, 98), 104, &HOOF_HIND),
-            on(270, (690, 92), 98, &HOOF_FORE),
+            on(-310, (775, 98), 104, HOOF_HIND),
+            on(270, (690, 92), 98, HOOF_FORE),
         ],
         arms: false,
         foot: Foot::Unguligrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Bent, Drop, Keel],
         plant: &[Wedge, Gnaw],
         flesh: &[Snout, Wedge],
@@ -729,13 +887,16 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -820,
         tail: &[(640, -520, 26), (500, -545, 20), (380, -550, 24)],
         legs: &[
-            on(-370, (670, 100), 128, &HOOF_HIND),
-            on(280, (640, 122), 136, &HOOF_FORE),
+            on(-370, (670, 100), 128, HOOF_HIND),
+            on(280, (640, 122), 136, HOOF_FORE),
         ],
         arms: false,
         foot: Foot::Unguligrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Yoke, Keel],
         plant: &[Wedge, Broad],
         flesh: &[Broad, Wedge],
@@ -756,17 +917,20 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -260,
         tail: &[(700, -590, 50), (650, -640, 26)],
         legs: &[
-            on(-360, (660, 126), 100, &DIG_HIND),
-            on(290, (670, 140), 104, &DIG_FORE),
+            on(-360, (660, 126), 100, DIG_HIND),
+            on(290, (670, 140), 104, DIG_FORE),
         ],
         arms: false,
         foot: Foot::Plantigrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Barrel, Yoke],
         plant: &[Broad, Wedge],
         flesh: &[Snout, Broad],
-        odd: &[Star, Siphon],
+        odd: &[Siphon],
     },
     // Longues : loutre, belette.
     Breed {
@@ -790,17 +954,20 @@ pub(super) const BREEDS: &[Breed] = &[
             (210, -1_650, 22),
         ],
         legs: &[
-            on(-660, (310, 96), 100, &DIG_HIND),
-            on(360, (310, 98), 100, &DIG_FORE),
+            on(-660, (310, 96), 100, DIG_HIND),
+            on(360, (310, 98), 100, DIG_FORE),
         ],
         arms: false,
         foot: Foot::Plantigrade,
         posture: Pillar,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Bent, Slab],
         plant: &[Gnaw, Broad],
         flesh: &[Snout, Broad, Short],
-        odd: &[Star],
+        odd: &[Siphon],
     },
     Breed {
         name: "weasel",
@@ -823,17 +990,20 @@ pub(super) const BREEDS: &[Breed] = &[
             (300, -1_470, 16),
         ],
         legs: &[
-            on(-580, (420, 78), 124, &PAW_HIND),
-            on(300, (400, 82), 124, &PAW_FORE),
+            on(-580, (420, 78), 124, PAW_HIND),
+            on(300, (400, 82), 124, PAW_FORE),
         ],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Pillar,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Bent, Drop, Keel],
         plant: &[Gnaw, Taper],
         flesh: &[Short, Snout, Taper],
-        odd: &[Star],
+        odd: &[Siphon],
     },
     // Fouisseurs : blaireau, wombat, oryctérope.
     Breed {
@@ -851,13 +1021,16 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -260,
         tail: &[(480, -730, 62), (420, -830, 28)],
         legs: &[
-            on(-440, (450, 140), 100, &DIG_HIND),
-            on(320, (440, 146), 110, &DIG_FORE),
+            on(-440, (450, 140), 100, DIG_HIND),
+            on(320, (440, 146), 110, DIG_FORE),
         ],
         arms: false,
         foot: Foot::Plantigrade,
         posture: Pillar,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Slab, Yoke],
         plant: &[Gnaw, Broad],
         flesh: &[Taper, Snout],
@@ -878,13 +1051,16 @@ pub(super) const BREEDS: &[Breed] = &[
         droop: -180,
         tail: &[],
         legs: &[
-            on(-310, (480, 160), 100, &DIG_HIND),
-            on(280, (460, 160), 104, &DIG_FORE),
+            on(-310, (480, 160), 100, DIG_HIND),
+            on(280, (460, 160), 104, DIG_FORE),
         ],
         arms: false,
         foot: Foot::Plantigrade,
         posture: Pillar,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Barrel],
         plant: &[Gnaw, Broad],
         flesh: &[Short, Broad],
@@ -910,13 +1086,16 @@ pub(super) const BREEDS: &[Breed] = &[
             (240, -1_240, 22),
         ],
         legs: &[
-            on(-320, (580, 130), 88, &DIG_HIND),
-            on(290, (570, 128), 88, &DIG_FORE),
+            on(-320, (580, 130), 88, DIG_HIND),
+            on(290, (570, 128), 88, DIG_FORE),
         ],
         arms: false,
         foot: Foot::Plantigrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Bent, Drop, Barrel],
         plant: &[Taper, Gnaw],
         flesh: &[Taper],
@@ -942,15 +1121,18 @@ pub(super) const BREEDS: &[Breed] = &[
             (220, -990, 46),
             (210, -1_220, 24),
         ],
-        legs: &[on(-90, (520, 128), 100, &HOP)],
+        legs: &[on(-90, (520, 128), 100, HOP)],
         arms: true,
         foot: Foot::Plantigrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Bent],
         plant: &[Wedge, Gnaw],
         flesh: &[Snout, Taper],
-        odd: &[Star],
+        odd: &[Siphon],
     },
     Breed {
         name: "jerboa",
@@ -971,15 +1153,18 @@ pub(super) const BREEDS: &[Breed] = &[
             (470, -970, 24),
             (560, -1_140, 34),
         ],
-        legs: &[on(-60, (560, 116), 78, &HOP)],
+        legs: &[on(-60, (560, 116), 78, HOP)],
         arms: true,
         foot: Foot::Digitigrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Barrel],
         plant: &[Gnaw, Taper],
         flesh: &[Short, Taper],
-        odd: &[Star, Siphon],
+        odd: &[Siphon],
     },
     // Cuirassées : tatou, tortue.
     Breed {
@@ -1002,85 +1187,449 @@ pub(super) const BREEDS: &[Breed] = &[
             (160, -1_370, 18),
         ],
         legs: &[
-            on(-380, (380, 156), 118, &DIG_HIND),
-            on(300, (370, 160), 118, &DIG_FORE),
+            on(-380, (380, 156), 118, DIG_HIND),
+            on(300, (370, 160), 118, DIG_FORE),
         ],
         arms: false,
         foot: Foot::Plantigrade,
         posture: Pillar,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Bent, Drop, Slab],
         plant: &[Gnaw, Wedge],
         flesh: &[Taper, Snout],
-        odd: &[Star, Siphon],
+        odd: &[Siphon],
+    },
+    // Huit pattes, le corps en deux parties : araignée, scorpion.
+    Breed {
+        name: "spider",
+        stature: Crown,
+        spine: &[
+            (235, -420, 56),
+            (262, -320, 132),
+            (255, -190, 130),
+            (232, -85, 42),
+            (232, -30, 76),
+            (232, 70, 88),
+            (226, 140, 70),
+        ],
+        neck: &[],
+        skull: 56,
+        droop: -160,
+        tail: &[],
+        legs: &[
+            Stance {
+                splay: -880,
+                ..on(-35, (228, 58), 74, SPIDER)
+            },
+            Stance {
+                splay: -330,
+                ..on(5, (230, 66), 74, SPIDER_SHORT)
+            },
+            Stance {
+                splay: 180,
+                ..on(50, (230, 66), 74, SPIDER)
+            },
+            Stance {
+                splay: 700,
+                ..on(95, (228, 58), 74, SPIDER)
+            },
+        ],
+        arms: false,
+        foot: Foot::Digitigrade,
+        posture: Arched,
+        wide: 100,
+        flanks: &[],
+        kit: &[Kit::Mouth],
+        face: 30,
+        trunks: &[Drop, Barrel],
+        plant: &[Bare],
+        flesh: &[Bare],
+        odd: &[Dome],
+    },
+    Breed {
+        name: "scorpion",
+        stature: Crown,
+        spine: &[
+            (200, -250, 58),
+            (208, -110, 84),
+            (208, 40, 84),
+            (204, 170, 66),
+        ],
+        neck: &[],
+        skull: 58,
+        droop: -40,
+        tail: &[
+            (230, -350, 46),
+            (320, -450, 44),
+            (440, -490, 42),
+            (550, -450, 38),
+            (604, -376, 22),
+            // La vésicule du venin, puis l'aiguillon.
+            (628, -306, 74),
+            (600, -232, 20),
+            (530, -188, 6),
+        ],
+        // Les huit pattes tiennent à l'avant du corps, comme chez tout arachnide.
+        legs: &[
+            Stance {
+                splay: -1_000,
+                ..on(-10, (200, 86), 100, CLAMBER)
+            },
+            Stance {
+                splay: -560,
+                ..on(35, (200, 96), 100, CLAMBER)
+            },
+            Stance {
+                splay: -130,
+                ..on(80, (200, 96), 100, CLAMBER)
+            },
+            Stance {
+                splay: 290,
+                ..on(125, (200, 86), 100, CLAMBER_SHORT)
+            },
+        ],
+        arms: false,
+        foot: Foot::Digitigrade,
+        posture: Arched,
+        wide: 100,
+        flanks: &[
+            (180, 92, -60, 82, 54),
+            (500, 104, -60, 82, 54),
+            (820, 92, -60, 82, 54),
+        ],
+        kit: &[Kit::Mouth, Kit::Pincers(100)],
+        face: 26,
+        trunks: &[Drop, Barrel],
+        plant: &[Bare],
+        flesh: &[Bare],
+        odd: &[Bare],
+    },
+    // Six pattes, le corps en trois parties : coléoptère, fourmi, mante.
+    Breed {
+        name: "scarab",
+        stature: Hexapod,
+        spine: &[
+            // Des élytres larges d'un bout à l'autre, une croupe ronde, un pronotum presque aussi large.
+            (202, -285, 94),
+            (212, -200, 118),
+            (218, -85, 124),
+            (212, 35, 110),
+            (198, 84, 80),
+            (200, 132, 98),
+            (190, 205, 76),
+        ],
+        neck: &[],
+        skull: 56,
+        droop: -260,
+        tail: &[],
+        legs: &[
+            Stance {
+                splay: -620,
+                ..on(-30, (200, 92), 100, STOUT)
+            },
+            Stance {
+                splay: -60,
+                ..on(60, (200, 92), 100, STOUT)
+            },
+            Stance {
+                splay: 560,
+                ..on(170, (200, 80), 100, STOUT)
+            },
+        ],
+        arms: false,
+        foot: Foot::Digitigrade,
+        posture: Arched,
+        wide: 100,
+        flanks: &[
+            (170, 92, -40, 88, 60),
+            (430, 88, -40, 86, 60),
+            (800, 80, -40, 86, 58),
+        ],
+        kit: &[Kit::Antennae, Kit::Mouth],
+        face: 44,
+        trunks: &[Drop, Barrel],
+        plant: &[Bare],
+        flesh: &[Dome],
+        odd: &[Dome],
+    },
+    Breed {
+        name: "ant",
+        stature: Hexapod,
+        spine: &[
+            (240, -440, 36),
+            (262, -350, 112),
+            (258, -220, 108),
+            (232, -120, 30),
+            (246, -60, 58),
+            (262, 40, 72),
+            (262, 120, 56),
+        ],
+        neck: &[(268, 160, 34)],
+        skull: 82,
+        droop: -420,
+        tail: &[],
+        legs: &[
+            Stance {
+                splay: -700,
+                ..on(-50, (236, 40), 64, INSECT)
+            },
+            Stance {
+                splay: -100,
+                ..on(20, (240, 44), 64, INSECT)
+            },
+            Stance {
+                splay: 560,
+                ..on(85, (240, 40), 64, INSECT)
+            },
+        ],
+        arms: false,
+        foot: Foot::Digitigrade,
+        posture: Arched,
+        wide: 100,
+        flanks: &[],
+        kit: &[Kit::Antennae, Kit::Mouth],
+        face: 84,
+        trunks: &[Drop, Barrel],
+        plant: &[Bare],
+        flesh: &[Dome],
+        odd: &[Bare],
+    },
+    Breed {
+        name: "mantis",
+        stature: Hexapod,
+        spine: &[
+            (286, -560, 26),
+            (290, -430, 68),
+            (300, -250, 76),
+            (312, -90, 56),
+            (326, 20, 44),
+        ],
+        // Un long prothorax, qui porte les bras ravisseurs près de la tête : pas un cou.
+        neck: &[(430, 95, 24), (540, 160, 19), (630, 205, 17)],
+        skull: 52,
+        // Plus penchée, la tête change de repère et les yeux passent derrière.
+        droop: -800,
+        tail: &[],
+        legs: &[
+            Stance {
+                splay: -620,
+                ..on(-90, (290, 40), 56, INSECT)
+            },
+            Stance {
+                splay: 420,
+                ..on(0, (296, 40), 56, INSECT)
+            },
+        ],
+        arms: false,
+        foot: Foot::Digitigrade,
+        posture: Arched,
+        wide: 100,
+        flanks: &[],
+        kit: &[Kit::Antennae, Kit::Mouth, Kit::Sickles(100)],
+        face: 48,
+        trunks: &[Drop, Barrel],
+        plant: &[Bare],
+        flesh: &[Bare],
+        odd: &[Bare],
+    },
+    // Un anneau par paire de pattes, et un pour la tête : scolopendre, cloporte. Sept paires : une
+    // recette ne porte pas plus de 80 os.
+    Breed {
+        name: "scolopendra",
+        stature: Myriapod,
+        spine: &[
+            (104, -512, 56),
+            (104, -256, 68),
+            (104, 0, 72),
+            (104, 256, 70),
+            (104, 512, 62),
+        ],
+        neck: &[],
+        skull: 66,
+        droop: -120,
+        tail: &[(94, -620, 20)],
+        legs: &[
+            Stance {
+                splay: -420,
+                ..on(-448, (98, 62), 100, MANY)
+            },
+            Stance {
+                splay: -304,
+                ..on(-320, (98, 62), 100, MANY)
+            },
+            Stance {
+                splay: -187,
+                ..on(-192, (98, 62), 100, MANY)
+            },
+            Stance {
+                splay: -70,
+                ..on(-64, (98, 62), 100, MANY)
+            },
+            Stance {
+                splay: 46,
+                ..on(64, (98, 62), 100, MANY)
+            },
+            Stance {
+                splay: 163,
+                ..on(192, (98, 62), 100, MANY)
+            },
+            Stance {
+                splay: 280,
+                ..on(320, (98, 62), 100, MANY)
+            },
+        ],
+        arms: false,
+        foot: Foot::Digitigrade,
+        posture: Low,
+        wide: 100,
+        flanks: &[],
+        kit: &[Kit::Antennae, Kit::Mouth],
+        face: 44,
+        trunks: &[Drop],
+        plant: &[Bare],
+        flesh: &[Bare],
+        odd: &[Bare],
+    },
+    Breed {
+        name: "trundler",
+        stature: Myriapod,
+        spine: &[
+            (118, -336, 66),
+            (126, -168, 100),
+            (130, 0, 108),
+            (126, 168, 100),
+            (118, 336, 72),
+        ],
+        neck: &[],
+        skull: 56,
+        droop: -160,
+        tail: &[],
+        legs: &[
+            Stance {
+                splay: -420,
+                ..on(-294, (104, 84), 100, MANY)
+            },
+            Stance {
+                splay: -304,
+                ..on(-210, (104, 84), 100, MANY)
+            },
+            Stance {
+                splay: -187,
+                ..on(-126, (104, 84), 100, MANY)
+            },
+            Stance {
+                splay: -70,
+                ..on(-42, (104, 84), 100, MANY)
+            },
+            Stance {
+                splay: 46,
+                ..on(42, (104, 84), 100, MANY)
+            },
+            Stance {
+                splay: 163,
+                ..on(126, (104, 84), 100, MANY)
+            },
+            Stance {
+                splay: 280,
+                ..on(210, (104, 84), 100, MANY)
+            },
+        ],
+        arms: false,
+        foot: Foot::Digitigrade,
+        posture: Low,
+        wide: 100,
+        flanks: &[
+            (150, 14, -160, 80, 42),
+            (390, 23, -160, 80, 42),
+            (630, 23, -160, 80, 42),
+            (870, 17, -160, 86, 50),
+        ],
+        kit: &[Kit::Antennae],
+        face: 24,
+        trunks: &[Drop],
+        plant: &[Dome],
+        flesh: &[Dome],
+        odd: &[Dome],
+    },
+    // Basses et larges, au ras du sol : salamandre géante, tortue.
+    Breed {
+        name: "hellbender",
+        stature: Squat,
+        spine: &[
+            (128, -430, 72),
+            (140, -250, 96),
+            (142, 0, 106),
+            (140, 240, 98),
+            (140, 330, 92),
+        ],
+        neck: &[(140, 390, 92)],
+        skull: 92,
+        droop: -20,
+        tail: &[
+            (124, -600, 70),
+            (118, -780, 62),
+            (112, -960, 46),
+            (108, -1_100, 16),
+        ],
+        legs: &[
+            on(-330, (130, 84), 96, CRAWL_HIND),
+            on(220, (130, 88), 96, CRAWL_FORE),
+        ],
+        arms: false,
+        foot: Foot::Plantigrade,
+        posture: Low,
+        wide: 100,
+        flanks: &[
+            (160, 66, -100, 78, 44),
+            (400, 76, -100, 78, 44),
+            (640, 76, -100, 78, 44),
+            (900, 70, -60, 78, 48),
+        ],
+        kit: &[Kit::Jowls],
+        face: 112,
+        trunks: &[Drop, Barrel],
+        plant: &[Bare],
+        flesh: &[Bare],
+        odd: &[Bare],
     },
     Breed {
         name: "tortoise",
-        stature: Armoured,
+        stature: Squat,
         spine: &[
-            (430, -480, 180),
-            (520, -290, 290),
-            (550, 0, 325),
-            (510, 280, 286),
-            (430, 470, 184),
+            (250, -400, 100),
+            (320, -280, 196),
+            (350, -20, 236),
+            (318, 230, 200),
+            (262, 370, 104),
         ],
-        neck: &[(440, 640, 96), (510, 760, 86)],
-        skull: 96,
+        neck: &[(236, 480, 58), (268, 590, 52)],
+        skull: 68,
         droop: -120,
-        tail: &[(340, -620, 60), (270, -720, 22)],
+        tail: &[(170, -470, 30), (130, -540, 12)],
         legs: &[
-            on(-340, (400, 230), 82, &PILLAR_HIND),
-            on(310, (390, 230), 84, &PILLAR_FORE),
+            on(-270, (200, 176), 104, STUMP_HIND),
+            on(230, (200, 176), 104, STUMP_FORE),
         ],
         arms: false,
         foot: Foot::Plantigrade,
         posture: Pillar,
         wide: 100,
-        trunks: &[Slab, Drop, Barrel],
-        plant: &[Short, Broad],
-        flesh: &[Short, Snout],
-        odd: &[Shield],
-    },
-    // Couronne : une carapace large sur huit pattes, comme un crabe.
-    Breed {
-        name: "carapace",
-        stature: Crown,
-        spine: &[
-            (330, -290, 104),
-            (355, -110, 148),
-            (355, 110, 150),
-            (330, 280, 108),
+        flanks: &[
+            (120, 112, -460, 50, 30),
+            (310, 126, -430, 50, 30),
+            (500, 130, -420, 50, 30),
+            (690, 126, -430, 50, 30),
+            (880, 112, -460, 50, 30),
         ],
-        neck: &[(330, 360, 92)],
-        skull: 88,
-        droop: -60,
-        tail: &[],
-        legs: &[
-            Stance {
-                splay: -520,
-                ..on(-190, (330, 270), 100, &ARCH)
-            },
-            Stance {
-                splay: -170,
-                ..on(-70, (330, 320), 100, &ARCH)
-            },
-            Stance {
-                splay: 170,
-                ..on(70, (330, 320), 100, &ARCH)
-            },
-            Stance {
-                splay: 520,
-                ..on(190, (330, 270), 100, &ARCH)
-            },
-        ],
-        arms: false,
-        foot: Foot::Unguligrade,
-        posture: Arched,
-        wide: 185,
-        trunks: &[Slab],
-        plant: &[Broad],
-        flesh: &[Broad],
-        odd: &[Stalks, Turret, Stalks],
+        kit: &[],
+        face: 62,
+        trunks: &[Drop, Barrel],
+        plant: &[Short],
+        flesh: &[Short],
+        odd: &[Short],
     },
     // Écartées : varan, salamandre.
     Breed {
@@ -1104,13 +1653,16 @@ pub(super) const BREEDS: &[Breed] = &[
             (135, -1_790, 15),
         ],
         legs: &[
-            on(-450, (265, 96), 100, &CRAWL_HIND),
-            on(360, (265, 100), 100, &CRAWL_FORE),
+            on(-450, (265, 96), 100, CRAWL_HIND),
+            on(360, (265, 100), 100, CRAWL_FORE),
         ],
         arms: false,
         foot: Foot::Plantigrade,
         posture: Low,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Slab, Barrel],
         plant: &[Wedge, Short],
         flesh: &[Snout, Taper],
@@ -1136,17 +1688,20 @@ pub(super) const BREEDS: &[Breed] = &[
             (175, -1_340, 18),
         ],
         legs: &[
-            on(-390, (225, 96), 104, &CRAWL_HIND),
-            on(310, (225, 104), 104, &CRAWL_FORE),
+            on(-390, (225, 96), 104, CRAWL_HIND),
+            on(310, (225, 104), 104, CRAWL_FORE),
         ],
         arms: false,
         foot: Foot::Plantigrade,
         posture: Low,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Slab, Drop, Barrel],
         plant: &[Broad, Short],
         flesh: &[Broad, Short],
-        odd: &[Stalks, Star],
+        odd: &[Stalks],
     },
     // Ailées : planeur à quatre pattes, coureur ailé, long bec.
     Breed {
@@ -1169,17 +1724,20 @@ pub(super) const BREEDS: &[Breed] = &[
             (640, -1_170, 12),
         ],
         legs: &[
-            on(-360, (700, 86), 96, &PAW_HIND),
-            on(270, (720, 90), 92, &PAW_FORE),
+            on(-360, (700, 86), 96, PAW_HIND),
+            on(270, (720, 90), 92, PAW_FORE),
         ],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Keel],
         plant: &[Gnaw, Wedge],
         flesh: &[Short, Snout],
-        odd: &[Star, Shield],
+        odd: &[Shield],
     },
     Breed {
         name: "soarer",
@@ -1194,15 +1752,18 @@ pub(super) const BREEDS: &[Breed] = &[
         skull: 70,
         droop: -160,
         tail: &[(750, -440, 54), (735, -590, 34), (730, -720, 14)],
-        legs: &[on(-40, (800, 80), 96, &BIRD)],
+        legs: &[on(-40, (800, 80), 96, BIRD)],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Keel],
         plant: &[Wedge, Taper],
         flesh: &[Snout, Taper],
-        odd: &[Siphon, Star],
+        odd: &[Siphon],
     },
     Breed {
         name: "pelican",
@@ -1217,15 +1778,18 @@ pub(super) const BREEDS: &[Breed] = &[
         skull: 62,
         droop: -320,
         tail: &[(650, -420, 60), (610, -540, 20)],
-        legs: &[on(-60, (760, 84), 92, &BIRD)],
+        legs: &[on(-60, (760, 84), 92, BIRD)],
         arms: false,
         foot: Foot::Digitigrade,
         posture: Zigzag,
         wide: 100,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Drop, Barrel],
         plant: &[Taper, Broad],
         flesh: &[Taper],
-        odd: &[Star],
+        odd: &[Siphon],
     },
 ];
 
@@ -1257,13 +1821,16 @@ const LURKERS: &[Breed] = &[
             (140, -1_480, 18),
         ],
         legs: &[
-            on(-440, (250, 130), 128, &CRAWL_HIND),
-            on(350, (250, 134), 120, &CRAWL_FORE),
+            on(-440, (250, 130), 128, CRAWL_HIND),
+            on(350, (250, 134), 120, CRAWL_FORE),
         ],
         arms: false,
         foot: Foot::Plantigrade,
         posture: Low,
         wide: 135,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Slab, Slab, Drop],
         plant: &[],
         flesh: &[Snout, Taper, Broad],
@@ -1283,13 +1850,16 @@ const LURKERS: &[Breed] = &[
         droop: 20,
         tail: &[(190, -430, 50), (170, -520, 20)],
         legs: &[
-            on(-230, (240, 130), 140, &CRAWL_HIND),
-            on(150, (250, 150), 122, &CRAWL_FORE),
+            on(-230, (240, 130), 140, CRAWL_HIND),
+            on(150, (250, 150), 122, CRAWL_FORE),
         ],
         arms: false,
         foot: Foot::Plantigrade,
         posture: Low,
         wide: 150,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Slab],
         plant: &[],
         flesh: &[Broad, Short],
@@ -1315,13 +1885,16 @@ const LURKERS: &[Breed] = &[
             (175, -1_080, 22),
         ],
         legs: &[
-            on(-350, (245, 118), 122, &CRAWL_HIND),
-            on(290, (245, 122), 118, &CRAWL_FORE),
+            on(-350, (245, 118), 122, CRAWL_HIND),
+            on(290, (245, 122), 118, CRAWL_FORE),
         ],
         arms: false,
         foot: Foot::Plantigrade,
         posture: Low,
         wide: 120,
+        flanks: &[],
+        kit: &[],
+        face: 100,
         trunks: &[Slab, Drop, Barrel],
         plant: &[],
         flesh: &[Short, Broad],
