@@ -274,50 +274,50 @@ const SITES := {
 	},
 }
 
-## L'ouverture : où arriver (longitude, latitude) et à quoi ressemble la côte.
+## L'ouverture : à quoi ressemble la rive où l'on arrive. Sa place vient de la carte de la partie.
 ## `ground` et `leaf` teintent le sol et les cimes, `sea` l'eau, `shallow` les hauts-fonds.
 const OPENING := {
-	&"low_streets": {"at": Vector2(121.0, 31.0), "clouds": -0.14, "city": 1.0},
+	&"low_streets": {"clouds": -0.14, "city": 1.0},
 	&"meltwater_pool": {
-		"at": Vector2(8.3, 61.6), "clouds": -0.34, "ground": Vector3(1.05, 1.0, 0.95), "woods": 0.0,
+		"clouds": -0.34, "ground": Vector3(1.05, 1.0, 0.95), "woods": 0.0,
 		"rocks": 1.0, "snow": 0.75, "hills": 0.55, "lake": 0.55, "sea": Vector3(0.5, 1.5, 1.8),
 		"ruins": 0.0,
 	},
 	&"red_pit": {
-		"at": Vector2(-6.6, 37.7), "clouds": -0.36, "ground": Vector3(2.1, 0.85, 0.48),
+		"clouds": -0.36, "ground": Vector3(1.68, 0.90, 0.60),
 		"leaf": Vector3(1.35, 0.9, 0.55), "woods": 0.22, "rocks": 1.0, "hills": 0.30, "lake": 0.35,
-		"sea": Vector3(14.0, 0.8, 0.25), "ruins": 0.0,
+		"sea": Vector3(10.5, 0.82, 0.36), "ruins": 0.0,
 	},
 	&"chimneys": {
-		"at": Vector2(-18.2, 66.1), "clouds": -0.06, "ground": Vector3(0.28, 0.33, 0.34),
+		"clouds": -0.06, "ground": Vector3(0.28, 0.33, 0.34),
 		"leaf": Vector3(1.2, 1.25, 0.6), "woods": 0.0, "rocks": 1.0, "hills": 0.75, "lake": 0.45,
 		"sea": Vector3(0.6, 0.9, 1.0), "snow": 0.15, "ruins": 0.0,
 	},
 	&"brine": {
-		"at": Vector2(161.9, -77.4), "clouds": -0.36, "ground": Vector3(0.9, 0.75, 0.65),
+		"clouds": -0.36, "ground": Vector3(0.9, 0.75, 0.65),
 		"woods": 0.0, "rocks": 0.8, "snow": 0.95, "hills": 0.65, "lake": 0.30,
 		"sea": Vector3(6.0, 1.0, 0.5), "ruins": 0.0,
 	},
 	&"sunken_marsh": {
-		"at": Vector2(-91.0, 30.4), "clouds": -0.40, "ground": Vector3(0.62, 0.70, 0.45),
+		"clouds": -0.40, "ground": Vector3(0.62, 0.70, 0.45),
 		"leaf": Vector3(1.0, 1.15, 0.7), "woods": 0.85, "rocks": 0.0, "lake": 0.09, "marsh": 1.0,
 		"sea": Vector3(7.0, 1.3, 0.25), "ruins": 0.0,
 	},
 	&"white_lagoon": {
-		"at": Vector2(52.3, 24.0), "clouds": -0.34, "ground": Vector3(3.0, 3.5, 4.2), "woods": 0.0,
+		"clouds": -0.34, "ground": Vector3(3.0, 3.5, 4.2), "woods": 0.0,
 		"rocks": 0.15, "sea": Vector3(3.0, 4.2, 2.6), "shallow": 1.0, "ruins": 0.0,
 	},
 	&"iridescent_slick": {
-		"at": Vector2(49.9, 40.4), "clouds": -0.14, "ground": Vector3(1.55, 1.15, 0.72),
+		"clouds": -0.14, "ground": Vector3(1.55, 1.15, 0.72),
 		"woods": 0.0, "rocks": 0.25, "sea": Vector3(3.5, 1.1, 0.4), "marsh": 0.5, "ruins": 0.6,
 	},
 	&"two_water_lake": {
-		"at": Vector2(29.2, -2.0), "clouds": -0.22, "ground": Vector3(1.0, 0.85, 0.6),
+		"clouds": -0.22, "ground": Vector3(1.0, 0.85, 0.6),
 		"leaf": Vector3(0.8, 1.15, 0.65), "woods": 1.0, "rocks": 0.3, "hills": 0.70, "lake": 0.60,
 		"sea": Vector3(0.5, 1.8, 1.4), "ruins": 0.0,
 	},
 	&"silent_ring": {
-		"at": Vector2(-93.5, 52.3), "round": 0.42, "clouds": -0.30, "ground": Vector3(0.45, 0.38, 0.34),
+		"round": 0.42, "clouds": -0.30, "ground": Vector3(0.45, 0.38, 0.34),
 		"leaf": Vector3(1.0, 0.55, 0.65), "woods": 0.45, "rocks": 0.5, "hills": 0.12, "lake": 0.40,
 		"sea": Vector3(0.3, 0.6, 0.55), "ruins": 0.0,
 	},
@@ -344,7 +344,7 @@ static func has_feature(name: String) -> bool:
 
 static func opening(site: StringName) -> Dictionary:
 	var out := {
-		"at": Vector2(-8.9, 37.1), "clouds": 0.0, "ground": Vector3.ONE, "leaf": Vector3.ONE,
+		"clouds": 0.0, "ground": Vector3.ONE, "leaf": Vector3.ONE,
 		"woods": 0.93, "rocks": 1.0, "snow": 0.0, "hills": 0.0, "lake": 0.0, "marsh": 0.0,
 		"sea": Vector3.ONE, "shallow": 0.0, "city": 0.0, "ruins": 1.0, "round": 0.0,
 	}

@@ -32,7 +32,21 @@ struct Frame {
 };
 
 vec2 inside(vec2 d) {
-	return vec2(clamp(d.x, -0.5 * WORLD.x, 0.5 * WORLD.x), clamp(d.y, -target_at.y, WORLD.y - target_at.y));
+	// Une planète qui se déroule n'a plus fait le tour à l'antipode : la carte se répète, d'est en ouest.
+	float widest = curve * WORLD.x > 0.999 * TAU ? 0.5 * WORLD.x : min(PI / max(curve, 1e-9), 2.0 * WORLD.x);
+	return vec2(clamp(d.x, -widest, widest), clamp(d.y, -target_at.y, WORLD.y - target_at.y));
+}
+
+// Part noyée, 0 à 1, au bout de la carte quand la planète se déroule : la côte y dessinait une ligne droite
+// et penchée. En orbite, rien. Un lieu polaire garde son sol : la bande se resserre avec lui.
+float drowned(vec2 d) {
+	if (curve * WORLD.x > 0.999 * TAU) {
+		return 0.0;
+	}
+	float at_y = target_at.y + d.y;
+	float reach = min(0.5 * min(target_at.y, WORLD.y - target_at.y), 3500.0);
+	float share = smoothstep(reach, 0.3 * reach, min(at_y, WORLD.y - at_y));
+	return share * smoothstep(0.999, 0.6, curve * WORLD.x / TAU);
 }
 
 vec2 map_uv(vec2 d) {
@@ -154,7 +168,7 @@ float ground_height(vec2 d, float size, out float grain) {
 		h += left * wide;
 		grain += left * max(24.0, size);
 	}
-	return h;
+	return h - 900.0 * drowned(d);
 }
 
 // Niveau de l'eau d'un lac autour de `d`, très bas s'il n'y en a pas. À l'écart des cases du lac, le niveau
@@ -180,5 +194,6 @@ float lake_level(vec2 d) {
 			}
 		}
 	}
+	level -= 900.0 * drowned(d);
 	return held > 0.0 ? level - 40.0 * pow(1.0 - smoothstep(0.0, 0.30, held), 3.0) : -10000.0;
 }

@@ -113,7 +113,7 @@ void fragment() {
 	float water = smoothstep(-soft, soft, depth);
 
 	// Autour des pôles, la banquise de la carte est découpée en quartiers : son bord se retrace sur la sphère.
-	float cap = around_pole(d).z;
+	float cap = around_pole(d).z * (1.0 - smoothstep(0.0, 0.2, drowned(d)));
 	if (cap > 0.0) {
 		vec2 seen = smooth_read(tint_cap, map_uv(d)).rg;
 		float at_sea = smoothstep(0.42, 0.58, seen.r) * cap;

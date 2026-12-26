@@ -7,6 +7,7 @@ render_mode unshaded;
 
 uniform sampler2D behind : filter_linear, repeat_disable; // le décor, souvent rendu plus petit
 uniform float behind_part = 1.0;
+uniform float untouched = 0.0; // 1 : le décor est la planète, déjà nette et à la taille de l'écran
 uniform sampler2D cell_view : filter_linear, repeat_disable;
 uniform float drop_far = 400.0; // distance au centre de la goutte, en rayons ; < 1 : dedans
 uniform vec2 drop_aim = vec2(0.0); // décalage du centre, en tangentes d'angle
@@ -271,7 +272,7 @@ void fragment() {
 	vec2 at = (UV - 0.5) * vec2(aspect, 1.0);
 	vec3 color;
 	if (micro < 0.999) {
-		color = blurred(UV, bokeh, px);
+		color = untouched < 1.0 ? blurred(UV, bokeh, px) : fetch(UV);
 		vec3 around = color;
 		vec3 rd = normalize(vec3(at.x * 2.0 * tan_half, -at.y * 2.0 * tan_half, -1.0));
 		if (drop_far < 350.0) {
