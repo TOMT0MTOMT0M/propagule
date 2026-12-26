@@ -12,14 +12,26 @@ const PEAK := 0.7
 ## Place de chaque instrument, de -1 (gauche) à 1.
 const PAN := {
 	"harp": -0.25, "wood": 0.35, "glass": 0.45, "water": -0.1, "skin": 0.0, "bow": -0.35,
-	"flute": 0.25,
+	"bow2": -0.35, "flute": 0.25,
 }
 ## Instruments tenus : deux longueurs de note.
-const HELD: Array[String] = ["bow", "flute"]
+const HELD: Array[String] = ["bow", "bow2", "flute"]
 const SHORT_HELD := 3.0
 const LONG_HELD := 6.5
 ## Temps au-delà duquel une note tenue prend la version longue.
 const LONG_BEATS := 4.0
+## Notes d'archet qui reviennent le plus vite dans une même scène (`Score.RETURNING`) : elles
+## ont un second coup d'archet, `bow2`, que l'horloge joue une fois sur deux.
+const SECOND_STROKES: Array[String] = [
+	"bow_50", "bow_52", "bow_57", "bow_62", "bow_64", "bow_69", "bow_71"
+]
+## Début muet d'une note d'archet, ôté (secondes).
+const BOW_LEAD := 0.1
+## Aide à l'attaque de l'archet : durée et gain au plus. Sous 130 Hz, une grosse corde garde une
+## montée douce.
+const HELP_SECONDS := 1.6
+const HELP_MAX := 2.8
+const LOW_STRING_HZ := 130.0
 ## Signatures des récompenses : moins de deux secondes, toutes tirées du motif.
 ## [instrument, secondes, demi-tons depuis le ré 4, niveau (dB)]
 const SIGNATURES := {
@@ -45,6 +57,10 @@ static func name_of(inst: String, midi: int, beats: float) -> String:
 	return "%s_%d%s" % [inst, midi, long]
 
 
+static func second_stroke(name: String) -> String:
+	return name.replace("bow_", "bow2_")
+
+
 static func render(name: String) -> AudioStreamWAV:
 	if SIGNATURES.has(name):
 		return to_wav(_signature(name))
@@ -63,7 +79,10 @@ static func note(inst: String, midi: int, long: bool) -> PackedFloat32Array:
 		"harp":
 			dry = _string(hz, rng)
 		"bow":
-			dry = _bow(hz, LONG_HELD if long else SHORT_HELD, rng)
+			dry = _spoken_bow(hz, LONG_HELD if long else SHORT_HELD, rng, 5.1)
+			wet = 0.2
+		"bow2":
+			dry = _spoken_bow(hz, LONG_HELD if long else SHORT_HELD, rng, 5.6)
 			wet = 0.2
 		"flute":
 			dry = _flute(hz, LONG_HELD if long else SHORT_HELD, rng)
@@ -136,8 +155,75 @@ static func _string(hz: float, rng: RandomNumberGenerator) -> PackedFloat32Array
 # --- Corde frottée ---
 
 
+## L'archet comme on le joue : le premier dixième de seconde, où la corde ne parle pas encore, est
+## ôté, et le début est aidé jusqu'à ce que la note tienne. Laissée seule, une corde atteint la
+## moitié de sa force entre 140 et 330 ms selon la note, et le motif boite.
+static func _spoken_bow(
+	hz: float, seconds: float, rng: RandomNumberGenerator, vibrato_hz: float
+) -> PackedFloat32Array:
+	var out := _bow(hz, seconds + BOW_LEAD, rng, vibrato_hz)
+	for attempt in 4:
+		if _on_its_note(out, hz):
+			break
+		out = _bow(hz, seconds + BOW_LEAD, rng, vibrato_hz)
+	out = out.slice(int(BOW_LEAD * RATE))
+	_help_speak(out, 0.35 if hz < LOW_STRING_HZ else 0.17)
+	_edges(out, 0.02, 0.0)
+	return out
+
+
+## Une corde frottée peut sauter sur son troisième rang et y rester : on entend alors la quinte de
+## l'octave (ré 3 sonne la 4). Vrai si l'un des deux premiers rangs porte la note, au milieu.
+static func _on_its_note(out: PackedFloat32Array, hz: float) -> bool:
+	var ranks: Array[float] = []
+	var from := out.size() / 2
+	for rank in range(1, 4):
+		var step := TAU * hz * rank / RATE
+		var re := 0.0
+		var im := 0.0
+		for n in int(0.25 * RATE):
+			re += out[from + n] * cos(step * n)
+			im += out[from + n] * sin(step * n)
+		ranks.append(sqrt(re * re + im * im))
+	return maxf(ranks[0], ranks[1]) > ranks[2] * 0.3
+
+
+## Relève ce qui manque sous une montée de `rise` secondes, de 9 dB au plus. N'abaisse jamais rien,
+## et ne touche plus à la note après `HELP_SECONDS`.
+static func _help_speak(out: PackedFloat32Array, rise: float) -> void:
+	var hop := RATE / 100
+	var levels := PackedFloat32Array()
+	for block in out.size() / hop:
+		var sum := 0.0
+		var from := maxi((block - 2) * hop, 0)
+		var to := mini((block + 2) * hop, out.size())
+		for n in range(from, to):
+			sum += out[n] * out[n]
+		levels.append(sqrt(sum / (to - from)))
+	var steady := levels.slice(90, levels.size() - 90)
+	steady.sort()
+	var held := steady[steady.size() / 2] * 0.9
+	var raw := PackedFloat32Array()
+	for block in int(HELP_SECONDS * 100.0) + 1:
+		var wanted := held * pow(minf(block / (rise * 100.0), 1.0), 1.5)
+		var help := clampf(wanted / maxf(levels[block], 0.000001), 1.0, HELP_MAX)
+		var leave := 1.0 - smoothstep(HELP_SECONDS - 0.3, HELP_SECONDS - 0.05, block / 100.0)
+		raw.append(lerpf(1.0, help, leave))
+	var gains := PackedFloat32Array()
+	for block in raw.size():
+		var sum := 0.0
+		for near in range(-2, 3):
+			sum += raw[clampi(block + near, 0, raw.size() - 1)]
+		gains.append(sum / 5.0)
+	for n in (gains.size() - 1) * hop:
+		var block := n / hop
+		out[n] *= lerpf(gains[block], gains[block + 1], float(n % hop) / hop)
+
+
 ## Archet à guide d'onde : deux bouts de corde, la friction qui accroche et lâche, la caisse.
-static func _bow(hz: float, seconds: float, rng: RandomNumberGenerator) -> PackedFloat32Array:
+static func _bow(
+	hz: float, seconds: float, rng: RandomNumberGenerator, vibrato_hz := 5.1
+) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	out.resize(int(seconds * RATE))
 	var total := RATE / hz
@@ -163,7 +249,7 @@ static func _bow(hz: float, seconds: float, rng: RandomNumberGenerator) -> Packe
 				wobble_to = rng.randf_range(-1.0, 1.0)
 			wobble = lerpf(wobble, wobble_to, 0.08)
 			# Le vibrato n'arrive qu'une fois la note posée, et il n'est pas régulier.
-			vibrato = 0.0045 * smoothstep(0.35, 1.3, t) * sin(TAU * 5.1 * t + wobble * 1.5)
+			vibrato = 0.0045 * smoothstep(0.35, 1.3, t) * sin(TAU * vibrato_hz * t + wobble * 1.5)
 			var length := total * (1.0 - vibrato) - BOW_OFFSET
 			bridge_len = length * beta
 			neck_len = length - bridge_len

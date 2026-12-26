@@ -33,7 +33,11 @@ const SIGNATURES: Array[StringName] = [&"brood", &"chosen", &"first_breath"]
 ## Sous la forte pluie, ces scènes ne jouent qu'une phrase sur deux, au grave.
 const THINNED: Array[StringName] = [&"day", &"dusk", &"night", &"den"]
 
-const HEAVY_TRIM_DB := 5.0
+## Scènes où la même note d'archet revient en quelques secondes : un coup d'archet sur deux y est
+## l'autre (`Instruments.SECOND_STROKES`).
+const RETURNING: Array[StringName] = [&"day", &"dusk", &"night", &"den", &"flight"]
+
+const HEAVY_TRIM_DB := 5.3
 
 ## Une main ne tombe jamais deux fois au même endroit : retard (en noires) et recul (dB) au plus.
 const LOOSE_BEATS := 0.07

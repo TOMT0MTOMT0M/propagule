@@ -5,6 +5,7 @@ extends RefCounted
 
 const Motif := preload("res://audio/music/motif.gd")
 const Score := preload("res://audio/music/score.gd")
+const Instruments := preload("res://audio/music/instruments.gd")
 
 const URGENT: Array[StringName] = [&"danger", &"charge"]
 ## Scènes qui font taire ce qui résonne encore : le danger enlève, la mort coupe.
@@ -24,6 +25,8 @@ var _turn := 0
 ## Phrases rencontrées sous la pluie depuis l'entrée dans la scène.
 var _phrases := 0
 var _pending: Array[Dictionary] = []
+## Note d'archet -> fois où elle a été jouée : un coup d'archet sur deux est l'autre.
+var _strokes := {}
 
 
 ## Avance de `delta` secondes. Rend les notes à lancer maintenant ; `cut` vaut vrai quand il faut
@@ -86,4 +89,17 @@ func _queue_bar() -> void:
 				return
 	for note: Dictionary in notes:
 		note.beat += _bar_start
+		if scene in Score.RETURNING:
+			_alternate(note)
 		_pending.append(note)
+
+
+## La première fois, toujours le premier coup d'archet : le second est calculé après lui.
+func _alternate(note: Dictionary) -> void:
+	var name := Instruments.name_of(note.inst, note.midi, note.beats)
+	if name not in Instruments.SECOND_STROKES:
+		return
+	var played: int = _strokes.get(name, 0)
+	_strokes[name] = played + 1
+	if played % 2 == 1:
+		note.inst = "bow2"

@@ -96,7 +96,7 @@ conductor.signature(&"first_breath")
 
 ## Sous la pluie
 
-Quand la pluie du son de la rive dépasse 0,55 (retour sous 0,4), les scènes `day`, `dusk`, `night`, `den` jouent une phrase sur deux, sans verre ni eau, à la corde frottée, plus grave et 5 dB plus bas, avec un coup de peau.
+Quand la pluie du son de la rive dépasse 0,55 (retour sous 0,4), les scènes `day`, `dusk`, `night`, `den` jouent une phrase sur deux, sans verre ni eau, à la corde frottée, plus grave et 5,3 dB plus bas, avec un coup de peau.
 
 ## La banque des notes
 
@@ -105,7 +105,7 @@ Quand la pluie du son de la rive dépasse 0,55 (retour sous 0,4), les scènes `d
 | Liste | Quand | Notes, mémoire |
 |---|---|---|
 | `START` : menu, globe, germe, sortie de l'eau, danger, mort, première inspiration, trois signatures courtes | au départ | 45 notes, 21,9 Mo (81 notes et 42,1 Mo avant le 26/12/2026) |
-| `SHORE` : les scènes et signatures que seule la rive joue | dès l'Étiage, ou dès que la rive existe | le reste des 81 notes |
+| `SHORE` : les scènes et signatures que seule la rive joue | dès l'Étiage, ou dès que la rive existe | le reste des 91 notes, 47,3 Mo en tout |
 | `OPEN` : les quatre scènes du monde ouvert et la mort | à l'ouverture du monde ouvert | 21 notes, 12,0 Mo si l'on y entre directement ; 11 notes et 6,2 Mo de plus en venant du menu |
 
 Une note demandée reste en mémoire jusqu'à la fermeture du jeu (`shutdown`, par le nœud `MusicKeeper` sous la racine) : changer de scène ne relit rien. Sur disque, la banque garde son empreinte et la plus récente des autres. Avec `--music-trace`, une note jouée avant d'être prête s'annonce : `MUSIC: … is not ready`.
@@ -117,6 +117,20 @@ godot --headless --path godot --script res://audio/music/render.gd -- --out=T:/p
 ```
 
 `--only=motif,vol` n'en rend que certaines ; `--notes` écrit aussi chaque note. Démos (`DEMOS`) : `menu`, `globe`, `vol_danger`, `cellule`, `rive-jour`, `vol`, `danger`, `nuit`, `aube`, `musique_sig_brood`, `musique_sig_chosen`, `musique_sig_first_breath`, `musique_pluie`, `ouvert-jour` (deux tours), `ouvert-soir`, `ouvert-nuit`, `ouvert-gite`, `ouvert-extrait` (jour puis nuit, 90 s), `parcours`, plus `motif`. Les démos utilisent la même partition et la même horloge que le jeu ; les effacements sous les cris n'y sont pas.
+
+## L'archet
+
+`bow` est joué par **un seul archet** : pas de pupitre, donc pas de battement entre joueurs. Mesuré le 26/12/2026 contre les défauts trouvés dans la partition du film (notes de la banque, partition jouée par la vraie horloge) :
+
+| | Jeu avant | Jeu maintenant | Film, avant puis après | Témoin : la flûte du jeu |
+|---|---|---|---|---|
+| Gonflement lent de la tenue (sous 2,2 Hz), moyen et pire | 0,8 et 2,5 dB | 0,7 et 1,3 dB | 5,7 et 9,8 dB, puis 2,2 et 4,5 dB | 1,0 et 1,7 dB |
+| Même enregistrement d'une note rejoué, au plus tôt (en vol) | 3,3 s | 12,1 s | toujours le même, puis jamais | non corrigé |
+| La note atteint la moitié de sa force, médiane et pire | 219 et 331 ms | 107 et 231 ms | 6 et 177 ms, puis 13 et 30 ms (elle part avant le temps) | 113 et 129 ms |
+
+- **Attaque** : `_spoken_bow` ôte le premier dixième de seconde, muet, et relève le début de 9 dB au plus pendant 1,6 s (`_help_speak`), sans rien changer à la tenue ni à la fin. Sous 130 Hz (ré 2, la 2), la montée reste douce, en 0,35 s. Le film peut partir avant le temps ; le jeu non, il ne connaît la note qu'au moment de la jouer. La sonie de chaque scène bouge de 0,34 LU au plus (sous la pluie, l'archet est 0,3 dB plus bas dans la partition pour compenser).
+- **Second coup d'archet** : les notes de `Instruments.SECOND_STROKES` existent en deux versions (`bow_62` et `bow2_62` : autre main, vibrato à 5,6 Hz au lieu de 5,1). Dans les scènes de `Score.RETURNING`, l'horloge joue l'une puis l'autre. Une scène nouvelle dont une note d'archet revient en moins de 15 s : l'ajouter aux deux listes.
+- **Saut de rang** : une corde frottée peut se bloquer sur son troisième rang et sonner une quinte au-dessus de l'octave. `_on_its_note` recommence la note quand cela arrive. Les deux coups d'archet sont gardés ainsi : `bow_50_l`, écrite ré 3 (menu, sortie de l'eau, aube, première inspiration), sonnait la 4 avant le 26/12.
 
 ## Ajouter une scène
 
@@ -134,6 +148,7 @@ Longue : son nom dans `Score.SIGNATURES` et un cas dans `Score.signature()` (`wa
 ## Limites connues
 
 - Jamais écoutée.
+- Seul l'archet a un second coup : harpe, bois et souffle rejouent le même enregistrement à chaque fois (en vol, une même note de harpe revient après 0,8 s). Hors du vol, une note d'archet revient au plus tôt après 13 s (`bow_55`, le jour sous la pluie).
 - Monde ouvert : vol et plongée n'ont pas de scène (le corps du joueur n'y vole pas encore) ; en vol, la scène de l'heure continue. Un corps qui entre et sort du gîte sans cesse le soir ramène chaque fois la scène à son silence.
 - L'horloge avance avec les images du jeu : une image très longue (chargement, capture) retarde la note suivante. Constaté dans le monde ouvert sur machine chargée, jusqu'à 3 s dans un passage.
 - Monde ouvert : un cri du joueur (`player.cry`) n'y efface pas la musique, seuls ceux des troupeaux le font.

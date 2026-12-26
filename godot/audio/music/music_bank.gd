@@ -12,7 +12,7 @@ const CACHE_DIR := "user://audio_cache_music"
 ## Nœud sous la racine qui rend la mémoire à la fermeture.
 const KEEPER := "MusicKeeper"
 ## À augmenter quand un instrument change (dans un export, les sources ne sont pas lisibles).
-const VERSION := 1
+const VERSION := 2
 const SOURCES: Array[String] = ["res://audio/music/instruments.gd", "res://audio/music/motif.gd"]
 
 ## Un morceau est une scène de `Score.CYCLES` ou une signature. Ce que jouent le menu et la cellule,
@@ -85,6 +85,10 @@ static func names_of(piece: StringName) -> Array[String]:
 					if piece in Score.THINNED:
 						asked.append_array(Score.heavy(bar))
 		names = _once(_names(asked))
+		if piece in Score.RETURNING:
+			for name in names.duplicate():
+				if name in Instruments.SECOND_STROKES:
+					names.append(Instruments.second_stroke(name))
 	elif piece in Score.SIGNATURES:
 		names = _once(_names(Score.signature(piece).notes))
 	elif Instruments.SIGNATURES.has(String(piece)):
