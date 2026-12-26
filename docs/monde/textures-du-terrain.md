@@ -100,6 +100,8 @@ Les piles calculées sont écrites dans le dossier `user://` de Godot : `landsca
 | Couleur du chaume, du lichen, des pierres | `open_dye` |
 | Grain du sable | matière 11 de `glsl_textures.gd` |
 
+**Calculs partagés** (26/12, même image) : la teinte lointaine du pré reprend le bruit des plaques roussies déjà calculé pour `toned` (`open_burnt`, gardé avant que la plage ne l'efface).
+
 **Repères réels** (vignettes regardées sur Wikimedia Commons, recherches « sand and shingle beach » et « black sand beach iceland », aucune copiée) : le sable est en bas, les galets en haut et en langues ; des pierres isolées en avant de la crête ; le sable mouillé deux fois plus sombre que le sec et presque miroir au ras de l'eau ; une plage de basalte est gris-brun à sec, noire mouillée ; la limite avec l'herbe est en plaques.
 
 ### Un sol par biome (étape 2a)

@@ -215,6 +215,9 @@ void fragment() {
 		vec2 dy = wdy.xz * 0.62;
 		// Zones de teinte et plaques d'échelle : une lecture de la carte cuite (tone_bake.gd), pas six bruits.
 		vec4 toned = tone_baked ? textureLod(tone_map, uv, 0.0) : vec4(tone_zones(world.xz), tone_noise(world.xz * 0.19 + 53.0), tone_noise(world.xz * 0.23));
+#ifdef OPEN_WORLD
+		float open_burnt = toned.b; // plaques roussies, avant que la plage ne les efface de `toned`
+#endif
 		// Loin : laquelle des deux échelles l'emporte change par plaques de quelques mètres.
 		float second = clamp(smoothstep(0.35, 0.65, toned.a) + smoothstep(6.0, 40.0, dist) * 0.4 - 0.2, 0.0, 1.0);
 		float hex = hex_tiling ? 1.0 - smoothstep(34.0, 48.0, dist) : 0.0;
@@ -528,7 +531,11 @@ void fragment() {
 		// Nulle de près : la teinte n'est calculée que là où elle entre, avec les zones déjà lues.
 		if (far_mix > 0.0) {
 			float far_dry = meadow_dry_zoned(a, b, world.xz, zones);
+#ifdef OPEN_WORLD
+			color = mix(color, meadow_tint_burnt(far_dry, open_burnt) * 0.85, far_mix);
+#else
 			color = mix(color, (tone_baked ? meadow_tint_burnt(far_dry, toned.b) : meadow_tint_dry(far_dry, world.xz)) * 0.85, far_mix);
+#endif
 		}
 		ao *= mix(1.0, 0.76, grass * (1.0 - smoothstep(10.0, 60.0, dist)));
 		// Grain : une troisième échelle, lisible seulement au ras du sol.
