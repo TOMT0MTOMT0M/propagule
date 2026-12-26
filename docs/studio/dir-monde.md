@@ -141,3 +141,15 @@ Correctifs, mesures et images : `out/essaim/dir-monde/` (hors git, **à ne pas e
 ## Leçons gardées
 
 Mesurer par passe avant de coder. Comparer des variantes alternées dans une même fenêtre. `juge` séparé. Noter le réglage vidéo sur chaque capture : les paires de l'objectif avaient été prises en « ultra » au lieu d'« élevé ».
+
+## Pistes de performances reçues de `dir-technique` (26/12)
+
+Notes complètes, avec les lignes de code : `out/essaim/dir-technique/perf/`. Gains estimés sauf mention « mesuré ».
+
+1. **Traces** (`landscape/traces.gd:15, 316, 408`) : carte de 4096 x 4096 recalculée en entier tous les 30 cm de marche, à chaque image à 20 m/s ; 1,5 à 4 ms de carte graphique. Ne nettoyer que les bandes qui entrent, garder le passage complet toutes les 0,5 s.
+2. **Arbres au chargement** (`trees/tree_shots.gd:72`, `tree_stock.gd:45`) : 5,4 à 7,2 s mesurés ; quatre rangées par tour et un seul groupe de tâches : 2 à 4 s de moins.
+3. `open_understory.gd:428` et `open_woods.gd:331` reparcourent leurs cases à chaque image, même à l'arrêt.
+4. **Départ du film** (`opening/opening_proof.gd:115`) : tout dans `_ready`, image figée de 2,4 s, 8 s au premier lancement.
+5. `gpu_bake.gd` : je cuis les matières du monde pendant le globe (lot T4) ; il me faut `least_mats` en argument, pas en variable statique.
+6. Fermeture : génération de carte et nappes n'écoutent pas l'arrêt (1,6 s) ; un drapeau lu entre deux étapes dans `core_sim/src/planet`, je le brancherai.
+7. Image, pas vitesse : `cover.gd:191` copie la matière des roseaux sans la repasser à `_ground.share` ; leur ombre peut être fausse (supposé).

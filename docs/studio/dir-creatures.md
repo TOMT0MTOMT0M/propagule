@@ -150,3 +150,13 @@ Contrat des lots d'espèces, cibles chiffrées : `out/essaim/dir-creatures/espec
 ## Relevé de ronde (`dir-technique`, décision 89)
 
 (vide)
+
+## Pistes de performances reçues de `dir-technique` (26/12)
+
+Notes complètes, avec les lignes de code : `out/essaim/dir-technique/perf/`. Gains estimés sauf mention « mesuré ».
+
+1. **`Creature.setup`** (`locomotion/creature.gd:170-211`) : 24 à 43 ms par bête, 113 à 122 par ailée, mesuré ; un gel par naissance. Partager par espèce ce qui ne dépend pas de l'individu, étaler le reste ; les `Clock.mark` disent quel poste coûte.
+2. **Ailes** (`veil_rig.gd:230`, `add_bones`) : boucle GDScript par sommet, 175 à 195 ms mesurés dans l'éditeur. J'écris la fonction du pont (lot T4) et je vous donne le point de branchement ; de même pour la boucle de `living_skin.gd:353`. Ne pas les réécrire de votre côté.
+3. **Régime allégé** (`creature.gd:585`) : ne s'applique jamais sous 60 images/s, donc pas quand on en a besoin.
+4. `living_skin.gd:517` : huit tableaux hachés à chaque naissance pour retrouver le duvet. `veil_rig.gd:128` : un objet par rayon d'aile et par image. `creature.gd:709` : `find_children` sur tout l'arbre toutes les 600 images.
+5. Fermeture : une peau en pleine pousse n'écoute pas l'arrêt et peut bloquer plusieurs secondes (déduit du code). Il faut un drapeau lu entre deux étapes dans `creature_mesh` ; je le brancherai.

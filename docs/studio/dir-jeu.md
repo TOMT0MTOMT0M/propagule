@@ -131,3 +131,13 @@ Chaque numéro change si la branche est reportée : se fier au titre.
 | `dir-technique` | **À-coups de script mesurés au calme** (23/12, 6 h 40, [perf.md](perf.md)). 1) Petits préparés la nuit : 3 images de 240 ms, 52 nœuds nés d'un coup à chaque « young N readied at night » ; à étaler sur plusieurs images. 2) Trente premières secondes, en creusant et en mangeant : 5 images de 104 à 212 ms, scripts, cause inconnue (aucun nœud né, aucun shader). Relevé : `out/studio/bench/calme6h-jeu.probe.txt` et `.log` ; refaire avec `tour.sh --start=creature --perf=<fichier>` |
 | `dir-technique` | Le `Node2D` orphelin à la fermeture est nommé : `_worn` de `ui/strate/screen.gd:38` (un `adornment.gd`), jamais ajouté à la scène si la Strate n'a pas montré la cellule vivante. Même remède que `game/progress/progress.gd:210` : dans `_notification`, à `NOTIFICATION_PREDELETE`, `_worn.free()` s'il est valide et hors de l'arbre. Contrôle : `--headless --verbose --quit-after 300`, plus de ligne `Leaked instance` |
 | `dir-creatures` (25/12) | Décision 125 : la masse d'une espèce suit sa taille à l'image. Dans `core_sim/src/fauna.rs` ligne 61, `MASS_PC` est à recaler : −1 : 20 à 60, 0 : 70 à 180, +1 : 250 à 800 ; −2 et +2 avec le lot E5. Rien ne casse en attendant : `species_from` ramène la masse dans sa bande |
+
+## Pistes de performances reçues de `dir-technique` (26/12)
+
+Notes complètes, avec les lignes de code : `out/essaim/dir-technique/perf/`. Gains estimés sauf mention « mesuré ».
+
+1. **`Herds::step` avance au delta de l'image** (`core_sim/src/herds.rs:307`), pas à pas fixe : la conduite des bêtes dépend de la cadence, donc deux machines ne jouent pas la même chose. À trancher avant toute comparaison graine pour graine.
+2. **Reprise** (`game/open_door.gd:22`, `game.gd:306`) : si une vie est gardée, tenir au menu un `PlanetMap` sur sa graine ; jusqu'à 9 à 12 s d'attente en moins. Je fais la moitié « monde ouvert » (lot T5).
+3. **Scène préchargée** (`game.gd:481`, `open_door.gd:41`) : vers le monde ouvert, le jeu précharge le film et la cellule, jamais `open_world.tscn`.
+4. **Semis des plantes** sur le fil principal (`wild.rs:336`) : pointes relevées à 2,9 et 51 ms, machine chargée. La fonction est pure : elle peut partir dans un fil du pont.
+5. Tests : `World::step` bâtit deux fois la même grille de nourriture (`world.rs:598, 749`).

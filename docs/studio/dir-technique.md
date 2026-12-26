@@ -1,5 +1,31 @@
 # Tableau de `dir-technique`
 
+## Campagne performances (26/12, décisions 145 et 147)
+
+Phase 1 faite : quatre notes en lecture seule dans `out/essaim/dir-technique/perf/` (`pont.md`, `chargements.md`, `monde-et-reglages.md`, `protocole-serveur.md`), chacune avec lignes de code, risque et preuve. **Leurs gains sont des estimations** sauf mention contraire. Rien pour la rive seule.
+
+Ce qu'elles disent en trois lignes :
+- Le monde ouvert **ne passe pas par le serveur** : le pont appelle `core_sim` sur le fil principal. `protocol`, `server` et `transport` ne servent qu'à la cellule et n'y coûtent presque rien.
+- Gels : semis des bêtes qui attend la nappe d'un lac (jusqu'à 1,6 s), bêtes habillées une par image (24 à 43 ms, 113 à 122 pour une ailée), herbe reposée d'un bloc tous les 32 m.
+- Toundra à 22-29 images/s : cause pas trouvée à la lecture ; la référence doit d'abord dire si c'est le processeur ou la carte.
+
+**Lots de la phase 2, fichiers disjoints**
+
+| Lot | Contenu | Fichiers | Preuve | État |
+|---|---|---|---|---|
+| T0. Tests plus courts | `opt-level` pour `core_sim` dans les tests (72 % de leur durée) | `Cargo.toml` | même nombre de tests, durée avant et après | à faire d'abord |
+| T1. Bêtes | semis et tirage d'espèce sur un fil ; pose par le pont, avec `shift_origin` au recentrage ; poses espacées | `pont/herds.rs`, `world/open_herds.gd` | groupes égaux sur 3 graines ; recentrage avec troupeau regardé | à faire |
+| T2. Sol, lacs, fils | lacs les plus proches d'abord ; priorité basse des fils de fond ; copie en trop de l'anneau fin ; sommets de lac préparés hors du fil principal | `pont/world_ground.rs`, `pont/planet_map.rs` | tests du pont, mêmes octets | à faire |
+| T3. Herbe et ombrage | une carte lue au lieu de cinq, file à budget, cartes des sols et ombrage des pieds dans un fil | `world/open_cover.gd`, `soil_maps.gd`, `open_shade.gd` | mêmes valeurs ; même vue ; course à 20 m/s | à faire |
+| T4. Satellite et ailes côté pont | planète montrée sous le voile, travail sorti du fil principal, matières du monde cuites pendant le globe ; fonction du pont pour les os des ailes et la peau | `satellite/planet_data.gd`, `planet_view.gd`, `pont/creature.rs` | octets égaux ; branchement par `dir-creatures` | à faire |
+| T5. Lots en cours, puis chaîne de chargement | dans l'ordre : pose du joueur en Rust (patch), `TOM-JOUE` lu par `window-token.sh`, sol et lacs demandés pendant les arbres, planète lancée plus tôt, planète du satellite rendue, reflets des lacs (patch) et ciel par sommet, préchargement (patch à reporter à la main) | `world/open_world.gd`, `open_land.gd`, `open_ground.gd`, `open_lakes.gd`, `ribbon_*.gd`, shaders d'eau, `scripts/window-token.sh` | essai `shift`, lignes de temps du chargement, vues d'un lac | à faire |
+
+Après ceux-là : arrêt écouté à la fermeture (avec `dir-monde` et `dir-creatures`), grains de la cellule filtrés en Rust (avec `dir-jeu`), profil release (`lto`, `codegen-units`), budget commun par image seulement si la mesure montre des cumuls.
+
+À savoir : une bête posée par le pont a la même pose à 2 mm près, mais ses coups d'œil tombent à d'autres instants. **Faute trouvée en lisant** : un corps dont la surface est refaite passe déjà par le pont sans être décalé au recentrage ; sa pose resterait 1 536 m plus loin (jamais vu à l'écran, corrigé par T1 et T5).
+
+**Mesure de référence et de fin** : `bash out/essaim/dir-technique/perf/reference.sh <nom>`, version figée, graine 1, « élevé », 1080p : la toundra de la naissance à l'arrêt, puis une course de 2 500 m. Le banc plafonne à 60 images/s : on compare le temps de carte et le temps des scripts. Non couverts : nuit, vie du joueur (plantes, gîte, affichage).
+
 ## Reprise à neuf (25/12/2026)
 
 Version jouable : dernière ligne « FROZEN » de `out/studio/rondes.log`. À la reprise, relancer `bash scripts/ronde.sh --suite` en tâche de fond, puis après chaque verdict.
