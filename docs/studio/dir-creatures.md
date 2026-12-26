@@ -2,6 +2,29 @@
 
 Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**`, `godot/flight/**`, `crates/creature_core/**`, `crates/creature_mesh/**`. Tenu à jour à chaque lot ; une session coupée repart d'ici.
 
+## Où part le temps de la carte graphique (`dir-technique`, 26/12, 4 h 23, à lire avant de choisir un lot)
+
+Un seul passage, au calme : toundra de la naissance à l'arrêt (`24,23784`, graine 1), « élevé », 1080p, version `04e7cc7`. Une famille cachée à la fois, dans la même fenêtre. Total **34,3 ms** (quatre témoins : 34,1 à 34,5) ; 13,7 M de triangles, 4 180 appels. Il faut passer sous 33,3 ms partout, viser 16,7.
+
+| Rang | Famille | Gain si elle disparaît | Où | Triangles (vue + ombres) | Appels (vue + ombres) |
+|---|---|---|---|---|---|
+| 1 | **Herbe** (`cover.gd`, `grass.gdshader`) | **13,9 ms** | mouvement 11,1 ; prépasse 3,0 ; ombres 0,6 | 5,5 M + 1,5 M | 1 790 + 690 |
+| 2 | **Sol** | **8,3 ms** | passe opaque 6,4 ; prépasse 2,0 | 0,6 M + 0,7 M | 10 + 60 |
+| 3 | **Ombre du soleil**, toutes familles | **5,2 ms** | 4,0 à la dessiner, le reste à la lire | 6,1 M | 1 830 |
+| 4 | Bois entiers (arbres et sous-bois) | 3,9 ms | ombres 2,9, déjà comptées au rang 3 | 1,4 M + 3,0 M | 500 + 1 010 |
+| | dont arbres / sous-bois | 2,8 / 0,6 ms | | 0,5 + 1,4 M / 0,7 + 1,5 M | 100 + 770 / 320 + 240 |
+| 5 | Lissage (FSR2) | 1,0 ms | | | |
+| 6 | Éclairage global (SDFGI) | 0,9 ms | | | |
+| 7 | Corps du joueur / 24 bêtes au plus | 0,7 / 0,3 ms | | 0,1 + 0,2 M / 0 + 0,5 M | |
+| 8 | Profondeur de champ, lacs, mer | 0,4 / 0,2 / 0,2 ms | aucun lac dans la vue | | |
+
+- **La passe « mouvement » (13,4 ms) est la plus chère** : elle redessine ce qui bouge, donc l'herbe au vent. Piste, pas vérifiée : le programme de sommet y calcule la place d'aujourd'hui et celle de l'image d'avant, donc le vent et ses lectures deux fois par brin, en plus de la prépasse.
+- Occlusion ambiante, SSIL, SSR, brume volumétrique, halo : rien de mesurable ici.
+- Les familles se recouvrent (les arbres comptent aussi dans l'ombre) : ces gains ne s'additionnent pas. Un seul lieu, de jour, sans pluie : la forêt et la nuit auront un autre ordre.
+- Ce que le passage ne dit pas : la part des sommets et celle des pixels dans l'herbe.
+
+**Conclusion pour vos lots** : les bêtes et le corps du joueur pèsent à peine 1 ms de carte graphique. Vos gains sont au processeur, sur les gels : la pose des bêtes ailées (127 à 140 ms chacune).
+
 ## Campagne performances (26/12, décisions 145 et 147)
 
 Phase 1 faite : quatre notes en lecture seule dans `out/essaim/dir-creatures/perf/` (`maillage.md`, `recette.md`, `peau.md`, `mouvement.md`), avec lignes de code, risque et preuve. **Les gains sont des estimations** sauf mention « mesuré ». Rien pour la rive seule.
