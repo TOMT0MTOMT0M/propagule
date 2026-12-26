@@ -17,7 +17,7 @@ Décision : [ADR 0007](../adr/0007-herbe-triee-et-cuite.md). Agent : `render-dev
 
 ## Lot 0. Même texte, même touffe
 
-- Sortir de `vertex()` ce qui ne dépend que de la touffe : `open_tuft(...)` (couverture, hauteur, pente, vigueur, taille, sécheresse, bruits de teinte, pied). `vertex()` l'appelle.
+- Sortir de `vertex()` ce qui ne dépend que de la touffe : `open_tuft(...)` (couverture, hauteur, pente, vigueur, taille, sécheresse, bruits de teinte, pied). `vertex()` l'appelle. Une fonction ne peut pas écrire un `varying` (à confirmer à la compilation) : `vertex()` garde l'écriture de `open_lawn` et `open_spot`.
 - `open_shader.gd` : `build_cook()` extrait cette fonction et ce qu'elle appelle, traduit les uniformes, refuse `TIME`, `wx_`, `focus`, `open_eye`. Le poids du couvert des arbres devient un argument.
 - Outil neuf `godot/world/grass_cook_proof.gd` : 100 000 touffes tirées sur les cinq lieux, noyau de calcul contre vrai `vertex()` rendu dans un SubViewport (méthode de `open_tri_count.gd::_cover_map`). Hauteur en deux canaux : un demi-flottant ne suffit pas.
 - **Réussite** : au plus 0,1 % de touffes au sort différent, hauteur à 1 mm, teinte à 1/255 ; paires d'images identiques au bruit près.
@@ -28,10 +28,10 @@ Décision : [ADR 0007](../adr/0007-herbe-triee-et-cuite.md). Agent : `render-dev
 ## Lot 1. Anneau
 
 - Dans `open_cover.gd` seulement : chaque liste partagée (rang, quart) existe en huit classes, `rnd.y` au plus 1/8, 2/8… Ordre d'origine et `picks` gardés, donc même préfixe de densité. Environ 8 Mo [C].
-- `_trim` et `_trim_tile` choisissent la classe : une touffe se voit si `distance × (0,88 + 0,24 × rnd.y) < reach.w`, avec la distance du point le plus proche du quart, moins le jeu de `_trim`.
+- `_trim` (de `cover.gd`, surchargé dans `open_cover.gd` pour que la rive ne change pas) et `_trim_tile` choisissent la classe : une touffe se voit si `distance × (0,88 + 0,24 × rnd.y) < reach.w`, avec la distance du point le plus proche du quart, moins le jeu de `_trim`.
 - **À-coup à éviter** : `sweep` change de classe pour presque tout son bord tous les 8 m. Étaler ; seul un quart qui a besoin de **plus** de touffes passe tout de suite.
 - `set_geometry` doit atteindre les nouveaux MultiMesh.
-- **Preuve** : comptage hors ligne, aucune touffe visible absente de la classe choisie, sur 200 places d'œil et les six familles ; comptes avant et après ; `--ribbon=run`, `follow` sans image plus longue qu'aujourd'hui.
+- **Preuve** : comptage hors ligne, aucune touffe visible absente de la classe choisie, sur 200 places d'œil et les sept familles (six vivent au corps de 72 cm) ; comptes avant et après ; `--ribbon=run`, `follow` sans image plus longue qu'aujourd'hui.
 - S'il est branché avec `lean` de `1-lectures.patch`, mesurer les deux ensemble.
 
 ## Lot 2. Cuisson sans dessin
