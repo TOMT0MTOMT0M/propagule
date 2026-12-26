@@ -118,7 +118,8 @@ Mesuré avec les réglages finaux, avant puis après (LUFS sur 400 ms à l'insta
 | Entrée dans la goutte, deux graines | -14 au plus | -11,2 ; -10,3 | -15,7 ; -14,7 |
 | Marche de l'ouverture à la cellule, deux graines | 3 dB au plus | 4,1 ; 7,4 | 2,5 ; 1,8 |
 | Poursuite, au-dessus du fond : frôlement ; choc | à 1 dB près | +18,1 ; +11,8 | +17,7 ; +12,8 |
-| Muscles ; peau, sous les os (intégré, graine 2) | 2 à 5 dB | 8 à 9, dans le film | 3,6 ; 4,7 |
+| Muscles ; peau, sous les os (intégré, deux graines) | 2 à 5 dB | 8 à 9, dans le film | 2,7 et 3,6 ; 3,7 et 4,7 |
+| Vrai jeu : manger, médiane ; diviser, plus fort | - | -20,7 ; -8,8 | -27,5 ; -16,4 |
 | Crête la plus haute | -4 dBFS au plus | -0,9 | -4,9 |
 
 **Pas tenu** : le frôlement au calme, 1 dB trop fort ; au-dessus de l'eau, le frôlement, la renaissance et le palier perdent 2,6 à 3,4 dB, au lieu de 2 au plus (ce sont les trois sons baissés à part) ; à un pas de construction très lent, les muscles restent 11 dB sous les os et la peau 7. **Pas mesuré** : l'écart entre la musique et l'eau. La musique de danger, celle de la mort et les signatures ne lisent pas `SCENE_TRIM_DB` : elles ressortent donc plus qu'avant.
