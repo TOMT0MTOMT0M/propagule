@@ -17,17 +17,17 @@ VIDEO_MIN="${WINDOW_PHOTO_NEED:-3000}"    # Mo libres pour ouvrir une fenêtre (
 main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
 play=non; [ -e "$main/out/studio/TOM-JOUE" ] && { play=oui; RUST_MAX="$RUST_MAX_PLAY"; }
 
-# Une compilation = un cargo.exe ; ram en Go entiers ; disque T: en % de temps occupé.
+# Une compilation = un cargo.exe ; ram en Go entiers ; disque de out/ (le SSD C:, décision 144) en % de temps occupé.
 read -r cargo ram disk <<<"$(powershell -NoProfile -Command '
   $c = @(Get-Process cargo -ErrorAction SilentlyContinue).Count
   $r = [math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB)
-  $i = (Get-CimInstance Win32_PerfFormattedData_PerfDisk_LogicalDisk | Where-Object Name -eq "T:").PercentIdleTime
+  $i = (Get-CimInstance Win32_PerfFormattedData_PerfDisk_LogicalDisk | Where-Object Name -eq "C:").PercentIdleTime
   if ($null -eq $i) { $d = "?" } else { $d = 100 - [math]::Min(100, $i) }
   "$c $r $d"' | tr -d '\r')"
 video="$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -n 1 | tr -dc 0-9)"
 
 room="$(df -BG "$main/out" 2>/dev/null | awk 'NR==2{print $4}' | tr -dc 0-9)"
-echo "MACHINE: $cargo passage(s) Rust sur $RUST_MAX, ${ram:-?} Go de mémoire libre, ${room:-?} Go libres pour out/, disque T: occupé à ${disk:-?} %, ${video:-?} Mo de mémoire vidéo libre, Tom joue : $play"
+echo "MACHINE: $cargo passage(s) Rust sur $RUST_MAX, ${ram:-?} Go de mémoire libre, ${room:-?} Go libres pour out/, disque de out/ (C:) occupé à ${disk:-?} %, ${video:-?} Mo de mémoire vidéo libre, Tom joue : $play"
 [ "$play" = non ] && ( bash "$(dirname "$0")/menage.sh" --auto >/dev/null 2>&1 & )
 if [ -z "${ram:-}" ]; then echo "RUST: NON (état de la machine illisible)"
 elif [ "$cargo" -ge "$RUST_MAX" ]; then echo "RUST: NON ($cargo passages déjà en cours)"

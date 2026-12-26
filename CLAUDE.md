@@ -29,7 +29,7 @@ Le plan complet et les décisions de départ sont dans `MASTER_PROMPT.md`. L'org
 - **Photoréaliste d'abord, et jouable** (décisions 85 et 88). Machine de référence : le PC de Tom, RTX 3060 Ti, 1080p. Plancher : 30 images/s ; cible : 60 en « élevé ». On optimise sans jamais réduire la qualité de l'image.
 - La science informe, le plaisir de jeu décide (décision 86).
 - Version de Godot (4.8) et de chaque crate figées (ADR 0001). Ne jamais les monter sans l'accord de Tom.
-- Rien hors de `T:\propagule` (Godot est dans `T:\tools\godot\4.8`). Jamais `T:\stick`. Variable `PROPAGULE_GODOT`, jamais `GODOT4_BIN`.
+- Rien hors de `T:\propagule` (Godot est dans `T:\tools\godot\4.8`). Une exception, décidée par Tom (décision 144) : `out/` et `target/` sont rangés sur le SSD, dans `C:\propagule-ssd`, et Windows renvoie leur adresse `T:\propagule\out` et `T:\propagule\target` vers lui. On écrit toujours l'adresse en `T:\propagule` ; on n'écrit jamais directement dans `C:\propagule-ssd`. Jamais `T:\stick`. Variable `PROPAGULE_GODOT`, jamais `GODOT4_BIN`.
 - Rien n'est poussé en ligne. Aucun serveur MCP ni plugin sans l'accord de Tom.
 
 ## Code tiers
