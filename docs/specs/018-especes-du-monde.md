@@ -248,7 +248,7 @@ Au 26/12/2026, rien ici n'est commité ; le mode terre (E7-1a) est écrit et rel
    - *La province* : à l'aube, chaque mort retire 15 millièmes de la norme (`harvest`), et le pays avance ensuite. À 5, dix morts par jour ne retiraient que 103 millièmes en cinq jours (médiane, mesuré le 26/12), loin du quart de la règle 69 : l'espèce se refait pendant ce temps. 15 est calculé, pas encore mesuré. 200 millièmes au plus par espèce, province et aube : on ne raye pas une espèce en quelques jours.
 68. Une proie tuée par une chasseuse sous les yeux du joueur marque le carré, pas la province : `eco_sim` compte déjà la prédation.
 69. But à tenir : dix bêtes d'une espèce tuées par jour pendant cinq jours font tomber son indice d'un quart au moins ; dix jours sans chasse en rendent la moitié.
-70. Une chasseuse exterminée laisse ses proies monter ; l'herbe baisse, puis les proies retombent. Le test le constate, aucune règle ne l'écrit.
+70. Des chasseuses réduites au refuge laissent leurs proies monter ; l'herbe baisse, et les proies se tassent à un nouveau nombre. Sans omnivore dans la province, il est plus haut qu'avant ; une omnivore peut prendre la place de la chasseuse et le ramener plus bas. Le test le constate, aucune règle ne l'écrit. (Écrit d'abord « puis les proies retombent » : mesuré faux dans 198 provinces sur 552.)
 
 ### La lignée dérive, et parfois se sépare
 
