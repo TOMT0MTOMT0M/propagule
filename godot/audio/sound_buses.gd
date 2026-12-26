@@ -34,6 +34,11 @@ const LEVELS := {
 const SCENE_TRIM_DB := {
 	&"day": 3.5,  # le jour vers -24 LUFS
 	&"globe": 0.0,  # seul et clairsemé : vers -27 LUFS
+	# Monde ouvert : des passages au niveau de ceux de la rive, à hauteur du vent de la prairie.
+	&"open_day": 3.0,
+	&"open_dusk": 3.0,
+	&"open_night": 3.0,
+	&"open_den": 3.0,
 }
 const NOTE_DB := 2.0  # ajouté à chaque note de la partition
 const SIGNATURE_DB := -9.0  # signatures (division, organite, gisement)

@@ -1,6 +1,6 @@
 # La musique
 
-Mis à jour le 22/12/2026.
+Mis à jour le 26/12/2026.
 
 La musique est une partition écrite en code autour d'un motif de quatre notes (ré, mi, si, la, à 72 à la noire). Un chef d'orchestre regarde l'état du jeu et choisit une **scène** ; il ne modifie jamais le jeu. La notation du motif et ses variantes sont dans [references/musique.md](../references/musique.md). Retour à [la vue d'ensemble](README.md).
 
@@ -9,7 +9,7 @@ La musique est une partition écrite en code autour d'un motif de quatre notes (
 - `score.gd` : pour une scène et une mesure, la liste des notes (`bar`). Beaucoup de mesures sont vides, c'est voulu.
 - `sequencer.gd` : l'horloge.
 - `instruments.gd` : `harp` (corde pincée), `bow` (corde frottée), `flute` (souffle), `wood` (lame de bois), `glass` (bol de verre), `skin` (peau), `water` (goutte).
-- `conductor.gd` : ajouté une fois par `game/game.gd` (`add_child(Conductor.new(self))`).
+- `conductor.gd` : ajouté une fois par `game/game.gd` (`add_child(Conductor.new(self))`) ; le monde ouvert a le sien (`Conductor.new(self, true)`, voir « Le monde ouvert »).
 
 ## Les scènes
 
@@ -32,6 +32,41 @@ La musique est une partition écrite en code autour d'un motif de quatre notes (
 | `dawn` | nuit gagnée : la créature chante d'abord le motif | une fois |
 
 Sur la rive, l'ordre de priorité est : portée, fin de partie, `charge`, `danger`, `under`, `flight`, `den`, `night`, `dusk`, `day`. L'« heure » et l'« humeur » viennent des règles de la rive. Pendant l'ouverture, deux gouttes du motif tombent à 47,6 s et 53,8 s. Dans la cellule, la musique est transposée avec la tonique des sons, qui change à chaque palier.
+
+## Le monde ouvert
+
+`world/open_world.gd` ajoute un chef à lui, une fois la vie ouverte. Seule `_open_scene()` y choisit : ni écran, ni cellule, ni rive, ni signature. Écrit pour ce que Tom a reproché à l'ancienne version (trop aigu, « slop ») : rien au-dessus du si 3 (247 Hz de fondamentale), ni souffle, ni verre, deux timbres au plus à la fois, et surtout du silence.
+
+| Scène | Quand | Ce qu'elle joue | Tour |
+|---|---|---|---|
+| `open_day` | heure < 0,85 | trois passages : le motif au bois grave et deux cordes qui restent ; un archet au plancher (ré 2), puis la tête du motif à la harpe ; deux coups de peau et deux pas de bois. Un tour sur deux, d'autres timbres et d'autres chutes | 48 mesures, 160 s |
+| `open_dusk` | 0,85 à 1,8 | le motif deux fois plus lent à l'archet grave ; plus tard fa puis mi, et un ré à la harpe | 32 mesures, 107 s |
+| `open_night` | dès 1,8 | l'ombre du motif (si bémol) sur les cordes les plus graves ; deux coups de peau seuls ; un archet au plancher sous deux pas de bois | 40 mesures, 133 s |
+| `open_den` | à l'abri dès 0,85 | le motif lent à la harpe ; plus tard un archet, puis deux bois | 28 mesures, 93 s |
+| `death` | la créature est morte | la scène de la cellule : le motif brisé, une fois | une fois |
+
+**Elle se tait** : pendant un voyage et le chargement (ce qui sonne s'éteint à 30 dB par seconde, l'horloge est remise à neuf : même après un court voyage, la musique repart par du silence), sous l'eau, sous une forte pluie (au-delà de 0,55, retour sous 0,4), et entre les passages. Chaque scène s'ouvre sur 3 à 13 s de silence. Elle recule de 5 dB sous un cri d'alerte, de fuite ou de menace proche ([mixage-et-bus.md](mixage-et-bus.md)). Il n'y a **pas de musique de danger** : la règle du monde ouvert ne donne pas d'état de danger, on n'en invente pas.
+
+Chaque note est un peu en retard et un peu moins forte que l'écriture (`LOOSE_BEATS`, `LOOSE_DB`), toujours pareil pour la même mesure du même tour.
+
+**Régler**
+
+- Le joueur : options du menu, curseur du groupe `music` (0 = muet). Il n'y a pas encore de menu dans le monde ouvert ; lancé directement par `--world=open`, le réglage enregistré n'est pas relu.
+- Couper pour un essai : `--no-music`. Les pilotes `--ribbon=…` n'ont jamais de musique.
+- Suivre : `--music-trace` écrit chaque scène et chaque note dans le journal, avec l'heure et le niveau.
+- Le volume d'une scène : `SCENE_TRIM_DB` de `sound_buses.gd` (+3 dB pour les quatre scènes). La longueur des silences : `CYCLES` et les numéros de mesure des fonctions `_open_*` de `score.gd`.
+- La banque du monde ouvert (`start(true)`) ne charge que les notes de ces cinq scènes, en basse priorité ; la musique attend qu'elle soit complète.
+
+**Mesuré** (rendu hors ligne, partition seule, avant les bus qui ajoutent 2,5 dB ; silence : sous -60 dBFS)
+
+| Démo | crête (dBFS) | LUFS | au-dessus de 4 kHz | silence | plus longs silences (s) |
+|---|---|---|---|---|---|
+| `ouvert-jour` (320 s) | -12,0 | -29,3 | 0,11 % | 88 % | 47, 46, 45 |
+| `ouvert-soir` (107 s) | -14,4 | -29,8 | 0,02 % | 83 % | 44, 37 |
+| `ouvert-nuit` (134 s) | -13,9 | -30,4 | 0,18 % | 88 % | 37, 34 |
+| `ouvert-gite` (94 s) | -13,6 | -32,2 | 0,14 % | 84 % | 39, 35 |
+
+Aucun clic, aucun échantillon à fond. LUFS ne compte que les passages. Au niveau du jeu, un passage est environ 3 dB au-dessus du fond de la prairie (-30,6 contre -33,4 dBFS efficaces). Extraits : `musique_ouverte_*.mp3` dans `out/studio/son/ouvert/`.
 
 ## Les bascules
 
@@ -69,12 +104,12 @@ Quand la pluie du son de la rive dépasse 0,55 (retour sous 0,4), les scènes `d
 godot --headless --path godot --script res://audio/music/render.gd -- --out=T:/propagule/out/studio/son/wav
 ```
 
-`--only=motif,vol` n'en rend que certaines ; `--notes` écrit aussi chaque note. Démos (`DEMOS`) : `menu`, `globe`, `vol_danger`, `cellule`, `rive-jour`, `vol`, `danger`, `nuit`, `aube`, `musique_sig_brood`, `musique_sig_chosen`, `musique_sig_first_breath`, `musique_pluie`, `parcours`, plus `motif`. Les démos utilisent la même partition et la même horloge que le jeu ; les effacements sous les cris n'y sont pas.
+`--only=motif,vol` n'en rend que certaines ; `--notes` écrit aussi chaque note. Démos (`DEMOS`) : `menu`, `globe`, `vol_danger`, `cellule`, `rive-jour`, `vol`, `danger`, `nuit`, `aube`, `musique_sig_brood`, `musique_sig_chosen`, `musique_sig_first_breath`, `musique_pluie`, `ouvert-jour` (deux tours), `ouvert-soir`, `ouvert-nuit`, `ouvert-gite`, `ouvert-extrait` (jour puis nuit, 90 s), `parcours`, plus `motif`. Les démos utilisent la même partition et la même horloge que le jeu ; les effacements sous les cris n'y sont pas.
 
 ## Ajouter une scène
 
 1. `score.gd` : l'ajouter dans `CYCLES`, écrire sa fonction, l'appeler dans `bar()`.
-2. `conductor.gd` : la renvoyer depuis `_scene()` (ou `_shore_scene`, `_cell_scene`).
+2. `conductor.gd` : la renvoyer depuis `_scene()` (ou `_shore_scene`, `_cell_scene`, `_open_scene`). Une scène du monde ouvert va aussi dans `Score.OPEN`, sinon sa banque ne la connaît pas.
 3. Si elle est urgente ou doit couper : `URGENT`, `CUTS` de `sequencer.gd`. Niveau : `SCENE_TRIM_DB` de `sound_buses.gd`.
 4. Ajouter une démo dans `render.gd`.
 
@@ -87,6 +122,9 @@ Longue : son nom dans `Score.SIGNATURES` et un cas dans `Score.signature()` (`wa
 ## Limites connues
 
 - Jamais écoutée.
+- Monde ouvert : vol et plongée n'ont pas de scène (le corps du joueur n'y vole pas encore) ; en vol, la scène de l'heure continue. Un corps qui entre et sort du gîte sans cesse le soir ramène chaque fois la scène à son silence.
+- L'horloge avance avec les images du jeu : une image très longue (chargement, capture) retarde la note suivante. Constaté dans le monde ouvert sur machine chargée, jusqu'à 3 s dans un passage.
+- Monde ouvert : un cri du joueur (`player.cry`) n'y efface pas la musique, seuls ceux des troupeaux le font.
 - Le chef lit des variables internes d'autres systèmes (`_shore`, `_brooding`, `_heir`, `_step` de l'Étiage…) : les renommer le rendrait muet sans erreur visible.
 - Pendant la portée, la partition de l'aube se tait : sa résolution sur le ré aigu ne s'entend plus (à trancher).
 - `brood` très douce ; les notes d'archet de `first_breath` se chevauchent.

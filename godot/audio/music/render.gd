@@ -55,6 +55,13 @@ const DEMOS := {
 	"musique_sig_first_breath":
 	[17.0, [[0.0, "scene", &"germ"], [4.0, "signature", &"first_breath"]]],
 	"musique_pluie": [30.0, [[0.0, "scene", &"day"], [0.0, "roam", true], [12.0, "rain", true]]],
+	# Le monde ouvert : un tour entier du jour (pour mesurer les silences), les autres scènes, puis
+	# un extrait court, jour et nuit.
+	"ouvert-jour": [320.0, [[0.0, "scene", &"open_day"]]],
+	"ouvert-soir": [107.0, [[0.0, "scene", &"open_dusk"]]],
+	"ouvert-nuit": [134.0, [[0.0, "scene", &"open_night"]]],
+	"ouvert-gite": [94.0, [[0.0, "scene", &"open_den"]]],
+	"ouvert-extrait": [90.0, [[0.0, "scene", &"open_day"], [52.0, "scene", &"open_night"]]],
 	"parcours":
 	[
 		122.0,
@@ -95,11 +102,17 @@ func _init() -> void:
 	while not bank.is_complete():
 		OS.delay_msec(100)
 	bank.cancel()
-	print("MUSIC: %d notes in %d ms" % [Bank.needed().size(), Time.get_ticks_msec() - began])
+	var open := Bank.new()
+	open.start(true)
+	while not open.is_complete():
+		OS.delay_msec(100)
+	open.cancel()
+	bank._streams.merge(open._streams)
+	print("MUSIC: %d notes in %d ms" % [bank._streams.size(), Time.get_ticks_msec() - began])
 	var only: PackedStringArray = str(options.get("only", "")).split(",", false)
 	if options.has("notes"):
 		DirAccess.make_dir_recursive_absolute(folder.path_join("notes"))
-		for name: String in Bank.needed():
+		for name: String in bank._streams:
 			bank.fetch(name).save_to_wav(folder.path_join("notes/%s.wav" % name))
 	if only.is_empty() or "motif" in only:
 		_write(folder.path_join("motif.wav"), _motif(bank))

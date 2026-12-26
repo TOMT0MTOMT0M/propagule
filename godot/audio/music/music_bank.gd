@@ -41,9 +41,12 @@ static func urgent() -> Array[String]:
 
 
 ## Les quatre notes à la harpe d'abord (le menu s'ouvre dessus), puis l'ordre des scènes.
-static func needed() -> Array[String]:
-	var asked := Motif.phrase("harp", 0.0, 0.0)
+## `open` : seulement ce que joue le monde ouvert (ses scènes et la mort, sans signature).
+static func needed(open := false) -> Array[String]:
+	var asked := [] if open else Motif.phrase("harp", 0.0, 0.0)
 	for scene: StringName in Score.CYCLES:
+		if open != (scene in Score.OPEN) and not (open and scene == &"death"):
+			continue
 		for turn in 2:
 			for index in maxi(Score.CYCLES[scene], 12):
 				for tier in [3, 5]:
@@ -51,19 +54,21 @@ static func needed() -> Array[String]:
 					asked.append_array(bar)
 					if scene in Score.THINNED:
 						asked.append_array(Score.heavy(bar))
-	for signature in Score.SIGNATURES:
+	for signature in [] if open else Score.SIGNATURES:
 		asked.append_array(Score.signature(signature).notes)
 	var names: Array[String] = []
 	for note: Dictionary in asked:
 		var name := Instruments.name_of(note.inst, note.midi, note.beats)
 		if not names.has(name):
 			names.append(name)
-	for name: String in Instruments.SIGNATURES:
+	for name: String in {} if open else Instruments.SIGNATURES:
 		names.append(name)
 	return names
 
 
-func start() -> void:
+## `open` : la banque du monde ouvert, rendue en basse priorité (la musique y entre après un long
+## silence, le reste du monde passe devant).
+func start(open := false) -> void:
 	DirAccess.make_dir_recursive_absolute(CACHE_DIR)
 	for path in SOURCES:
 		if FileAccess.file_exists(path):
@@ -71,20 +76,22 @@ func start() -> void:
 	for file in DirAccess.get_files_at(CACHE_DIR):
 		if not file.contains(_key) and not file.contains(".tmp."):
 			DirAccess.remove_absolute(CACHE_DIR.path_join(file))
-	var first := urgent()
+	var first := needed(true) if open else urgent()
 	var rest: Array[String] = []
-	for name: String in needed():
+	for name: String in needed(open):
 		if not first.has(name):
 			rest.append(name)
 	_names = first + rest
 	_urgent = first.size()
 	# Les notes urgentes d'abord, seules : le reste ne leur dispute pas le processeur.
-	_groups = [WorkerThreadPool.add_group_task(_make, _urgent, -1, true, "music bank, title")]
+	_groups = [WorkerThreadPool.add_group_task(_make, _urgent, -1, not open, "music bank, title")]
 
 
 ## À appeler à chaque image : lance le rendu de fond une fois les notes urgentes prêtes.
 func pump() -> void:
-	if _groups.size() != 1 or not WorkerThreadPool.is_group_task_completed(_groups[0]):
+	if _groups.size() != 1 or _urgent == _names.size():
+		return
+	if not WorkerThreadPool.is_group_task_completed(_groups[0]):
 		return
 	_groups.append(
 		WorkerThreadPool.add_group_task(

@@ -1,6 +1,6 @@
 # Le son du monde ouvert
 
-Mis à jour le 25/12/2026. Spec : [024](../specs/024-son-du-monde-ouvert.md). Retour à [la vue d'ensemble](README.md).
+Mis à jour le 26/12/2026. Spec : [024](../specs/024-son-du-monde-ouvert.md). Retour à [la vue d'ensemble](README.md).
 
 `godot/audio/ambience/open_world_sound.gd` fait le son du monde continu (`--world=open`). Il possède le nœud de la rive (`world_ambience`) pour le vent de fond, la pluie, le tonnerre, la faune, la vie proche et les pas, et ajoute les couches d'ici. Il ne connaît aucune règle. **Personne ne l'a écouté** : tout ce qui suit est mesuré.
 
@@ -88,7 +88,7 @@ Les lignes maquis, prairie, désert et côte datent des recettes retouchées (m�
 
 - Jamais écouté. Doutes : le maquis (froissements par bouffées), les vagues et les insectes sont à juger à l'oreille.
 - `quiet()` rend les couches d'ici, pas le fond de météo de la rive (vent, pluie) : il reste audible pendant un voyage (-26 à -36 dB efficaces dans les essais).
-- La musique ne joue pas dans le monde ouvert : l'effacement sous les cris n'y agit que sur l'ambiance.
+- La musique du monde ouvert a sa page : [musique.md](musique.md), « Le monde ouvert ».
 - Une vague met jusqu'à une vingtaine de secondes à se calculer sur machine chargée : au premier lancement, la mer arrive en retard.
 - Rivières : muettes en jeu ; leurs extraits sont rendus avec l'interrupteur ouvert.
 - Pas sur le sable : adoucis le 25/12/2026 (de 69 % à 1,9 % d'énergie au-dessus de 4 kHz sur la recette seule), à écouter quand même.

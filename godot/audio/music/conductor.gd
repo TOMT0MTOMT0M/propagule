@@ -1,6 +1,7 @@
 extends Node
 ## Branche la musique sur le jeu sans que le jeu la connaisse : un seul ajout dans `game.gd`
-## (`add_child(Conductor.new(self))`). Ce nœud lit l'état affiché (écran, ouverture, cellule, rive)
+## (`add_child(Conductor.new(self))`), et un autre dans `world/open_world.gd`, avec `true` : là,
+## seule `_open_scene` choisit. Ce nœud lit l'état affiché (écran, ouverture, cellule, rive)
 ## et ne le modifie pas ; il choisit la scène, l'horloge (`sequencer.gd`) fait le reste.
 ## Il déclenche seul les signatures de la portée, du choix du petit et de la première inspiration.
 
@@ -62,6 +63,10 @@ static var _call_frame := -1
 static var _leading := false
 
 var _game: Node
+## Le monde ouvert : ni écran, ni cellule, ni signature ; `_game` est alors `open_world.gd`.
+var _open := false
+## `--music-trace` : chaque scène et chaque note dans le journal.
+var _trace := "--music-trace" in OS.get_cmdline_user_args()
 var _bank := Bank.new()
 var _sequencer := Sequencer.new()
 var _playback: AudioStreamPlaybackPolyphonic
@@ -98,8 +103,9 @@ var _was_home := true
 var _born := false
 
 
-func _init(game: Node) -> void:
+func _init(game: Node, open := false) -> void:
 	_game = game
+	_open = open
 
 
 func _ready() -> void:
@@ -114,8 +120,9 @@ func _ready() -> void:
 	player.play()
 	_playback = player.get_stream_playback()
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(BUS), Buses.LEVELS[BUS] + _level)
-	get_tree().node_added.connect(_on_node_added)
-	_bank.start()
+	if not _open:
+		get_tree().node_added.connect(_on_node_added)
+	_bank.start(_open)
 
 
 func _exit_tree() -> void:
@@ -124,8 +131,10 @@ func _exit_tree() -> void:
 		if child is AudioStreamPlayer:
 			child.stop()
 	_bank.cancel()
-	# Le chef vit autant que le jeu : la banque d'ambiance partagée s'arrête avec lui.
-	AmbienceBank.shutdown()
+	# Le chef vit autant que le jeu : la banque d'ambiance partagée s'arrête avec lui. Dans le monde
+	# ouvert, c'est `open_world_sound.gd` qui l'arrête.
+	if not _open:
+		AmbienceBank.shutdown()
 	Buses.voice_duck_db = 0.0
 	forget_calls()
 	_leading = false
@@ -138,14 +147,19 @@ func _process(delta: float) -> void:
 	_mourning = maxf(_mourning - delta, 0.0)
 	_hold = maxf(_hold - delta, 0.0)
 	_hush = maxf(_hush - delta, 0.0)
-	_follow_ebb()
-	_follow_shore()
+	if _open:
+		_follow_rain(_game.get("_sound").ambience())
+	else:
+		_follow_ebb()
+		_follow_shore()
 	_ask(_scene())
 	if _playing:
 		var step := _sequencer.advance(delta)
 		if step.cut:
 			for voice in _voices:
 				voice.fading = voice.cuttable
+		if _trace and step.switched >= 0.0:
+			print("MUSIC: %.1f s, scene %s" % [Time.get_ticks_msec() / 1000.0, _sequencer.scene])
 		if _hush <= 0.0:
 			for note: Dictionary in step.notes:
 				_sing(note)
@@ -206,14 +220,17 @@ func _follow_shore() -> void:
 	if chosen and not _was_chosen:
 		signature(&"chosen")
 	_was_chosen = chosen
-	var ambience: Node = shore.get("_ambience") if shore != null else null
+	_follow_rain(shore.get("_ambience") if shore != null else null)
+
+
+func _follow_rain(ambience: Node) -> void:
 	var rain: float = ambience.get("_rain") if ambience != null else 0.0
 	_sequencer.heavy_rain = rain > (RAIN_OFF if _sequencer.heavy_rain else RAIN_ON)
 
 
 ## Fondu d'entrée, pause, et effacement sous un cri ou en danger.
 func _mix(delta: float) -> void:
-	var paused: bool = _game.get("_ui").screen in [&"pause", &"options"]
+	var paused: bool = not _open and _game.get("_ui").screen in [&"pause", &"options"]
 	var goal := PAUSE_DB if paused else 0.0
 	if _playing:
 		var rate := Mixing.FADE_IN_DB_PER_S if _fading_in else 20.0
@@ -247,7 +264,7 @@ static func forget_calls() -> void:
 	_call_left = 0.0
 
 
-## Sans chef (le monde ouvert n'a pas encore de musique) : le même effacement, écrit par celui qui
+## Sans chef (monde ouvert en `--no-music`, pilotes) : le même effacement, écrit par celui qui
 ## porte l'ambiance. La partition suit si son bus existe.
 static func duck_for_calls(delta: float) -> void:
 	if _leading:
@@ -287,7 +304,7 @@ static func _ducked(
 
 ## Dès que la musique joue, prépare en basse priorité les sons de l'ouverture et de la rive.
 func _warm() -> void:
-	if _warmed or not _playing:
+	if _warmed or not _playing or _open:
 		return
 	_warmed = true
 	var names: Array[String] = []
@@ -313,14 +330,22 @@ func _on_node_added(node: Node) -> void:
 ## Ne demande une scène à l'horloge que lorsque sa première mesure est rendue : au premier
 ## lancement, on attend en silence plutôt que d'entrer au milieu d'une phrase.
 func _ask(scene: StringName) -> void:
-	if scene == _sequencer.wanted or not _bank.has_all(Bank.opening_names(scene, _sequencer.tier)):
+	if scene == _sequencer.wanted:
+		return
+	# Les scènes du monde ouvert commencent par du silence : leur première mesure ne dit rien.
+	if _open and not _bank.is_complete():
+		return
+	if not _open and not _bank.has_all(Bank.opening_names(scene, _sequencer.tier)):
 		return
 	_sequencer.wanted = scene
 	_playing = true
 
 
 ## La scène que le jeu demande à cet instant.
+# gdlint: disable=max-returns
 func _scene() -> StringName:
+	if _open:
+		return _open_scene()
 	var screen: StringName = _game.get("_ui").screen
 	var passage: CanvasItem = _game.get("_passage")
 	var shore: Node = _game.get("_shore")
@@ -384,7 +409,6 @@ func _cell_scene() -> StringName:
 	return &"danger" if _in_danger else &"germ"
 
 
-# gdlint: disable=max-returns
 func _shore_scene(shore: Node) -> StringName:
 	_transpose = 0
 	if shore.get("_brooding"):
@@ -421,6 +445,30 @@ func _shore_scene(shore: Node) -> StringName:
 	if hour >= NIGHT_HOUR:
 		return &"night"
 	return &"dusk" if hour >= DUSK_HOUR else &"day"
+
+
+## Le monde ouvert : l'heure, l'abri et la mort (`_life.now`), l'eau (`player.motor`), la pluie.
+## Un voyage éteint tout. Pas d'état de danger ici : la règle n'en donne pas, les cris effacent.
+func _open_scene() -> StringName:
+	if not _game.get("is_open"):
+		_fade_all()
+		if _sequencer.scene != &"silence":
+			# Une horloge neuve : même après un court voyage, la musique repart par du silence.
+			_sequencer = Sequencer.new()
+			if _trace:
+				print("MUSIC: %.1f s, silence for a journey" % (Time.get_ticks_msec() / 1000.0))
+		return &"silence"
+	var now: Dictionary = _game.get("_life").now
+	if now.get("over", false):
+		return &"death"
+	if _game.get("player").motor.under or _sequencer.heavy_rain:
+		return &"silence"
+	var hour: float = now.get("hour", 0.0)
+	if now.get("sheltered", false) and hour >= DUSK_HOUR:
+		return &"open_den"
+	if hour >= NIGHT_HOUR:
+		return &"open_night"
+	return &"open_dusk" if hour >= DUSK_HOUR else &"open_day"
 
 
 func _follow_opening(time: float) -> void:
@@ -478,6 +526,9 @@ func _sing(note: Dictionary) -> void:
 		stream, 0.0, db, pow(2.0, _transpose / 12.0), AudioServer.PLAYBACK_TYPE_DEFAULT, BUS
 	)
 	if id != AudioStreamPlaybackPolyphonic.INVALID_ID:
+		if _trace:
+			var told := [Time.get_ticks_msec() / 1000.0, name, db, stream.get_length()]
+			print("MUSIC: %.1f s, %s at %.1f dB, %.1f s long" % told)
 		if not _logged:
 			_logged = true
 			print("MUSIC: first note after %.2f s" % (Time.get_ticks_msec() / 1000.0))

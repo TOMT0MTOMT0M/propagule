@@ -22,6 +22,10 @@ const CYCLES := {
 	&"under": 6,
 	&"dawn": 0,
 	&"death": 0,
+	&"open_day": 48,
+	&"open_dusk": 32,
+	&"open_night": 40,
+	&"open_den": 28,
 }
 
 ## Signatures écrites en notes de la partition (les quatre courtes sont dans `instruments.gd`).
@@ -30,6 +34,14 @@ const SIGNATURES: Array[StringName] = [&"brood", &"chosen", &"first_breath"]
 const THINNED: Array[StringName] = [&"day", &"dusk", &"night", &"den"]
 
 const HEAVY_TRIM_DB := 5.0
+
+## Le monde ouvert (`docs/son/musique.md`) : rien au-dessus du si 3 (247 Hz), jamais plus de deux
+## timbres à la fois, et une quarantaine de secondes de silence entre deux phrases. Chaque scène
+## s'ouvre sur du silence : le monde sonne d'abord.
+const OPEN: Array[StringName] = [&"open_day", &"open_dusk", &"open_night", &"open_den"]
+## Une main ne tombe jamais deux fois au même endroit : retard (en noires) et recul (dB) au plus.
+const LOOSE_BEATS := 0.07
+const LOOSE_DB := 2.0
 
 
 ## `wait` : secondes avant la première note. `hush` : secondes pendant lesquelles la partition se
@@ -119,6 +131,14 @@ static func bar(scene: StringName, index: int, turn: int, tier: int, roam: bool)
 			return _dawn(at)
 		&"death":
 			return _death(at)
+		&"open_day":
+			return _loosen(_open_day(at, turn), at + 100 * turn)
+		&"open_dusk":
+			return _loosen(_open_dusk(at), at + 100 * turn)
+		&"open_night":
+			return _loosen(_open_night(at), at + 100 * turn)
+		&"open_den":
+			return _loosen(_open_den(at), at + 100 * turn)
 	return []
 
 
@@ -348,3 +368,86 @@ static func _death(at: int) -> Array:
 	if at == 0:
 		return Motif.phrase("bow", 1.0, -13.0, -12, 1.5, Motif.BROKEN, 3)
 	return []
+
+
+# --- Le monde ouvert ---
+
+
+## Le jour : trois passages en deux minutes et demie. Le motif au bois grave et deux cordes qui
+## restent ; un archet au plancher et la tête du motif ; deux coups de peau et deux pas de bois.
+static func _open_day(at: int, turn: int) -> Array:
+	var first := turn % 2 == 0
+	match at:
+		3:
+			if first:
+				return Motif.phrase("wood", 0.0, -13.0, -12)
+			return Motif.phrase("harp", 0.0, -13.0, -12, 2.0)
+		5:
+			if first:
+				return [Motif.note("harp", 0.0, -24, -14.0), Motif.note("harp", 1.5, -17, -17.0)]
+		19:
+			return [Motif.note("bow", 0.0, -24, -20.0, 8.0)]
+		20:
+			if first:
+				# La tête du motif tombe sur le sol grave au lieu du la.
+				var out := Motif.phrase("harp", 0.0, -13.0, -12, 1.0, Motif.NOTES, 3)
+				out.append(Motif.note("harp", 4.0, -19, -14.0))
+				return out
+			return [Motif.note("wood", 2.0, -5, -16.0), Motif.note("wood", 3.5, -12, -17.0)]
+		35:
+			return [Motif.note("skin", 0.0, -24, -16.0), Motif.note("skin", 1.5, -24, -20.0)]
+		36:
+			if first:
+				return Motif.phrase("wood", 0.0, -16.0, -12, 1.0, Motif.NOTES, 2)
+			return [Motif.note("harp", 0.0, -24, -15.0)]
+	return []
+
+
+## Le soir : le motif deux fois plus lent à l'archet grave, puis fa et mi, qui ne concluent pas.
+static func _open_dusk(at: int) -> Array:
+	match at:
+		2:
+			return Motif.phrase("bow", 0.0, -18.0, -12, 2.0)
+		17:
+			return [Motif.note("bow", 0.0, -9, -20.0, 4.0)]
+		18:
+			return [Motif.note("bow", 0.0, -10, -21.0, 4.0), Motif.note("harp", 1.0, -24, -16.0)]
+	return []
+
+
+## La nuit : l'ombre du motif aux cordes les plus graves ; une peau seule ; un archet au plancher
+## sous deux pas de bois.
+static func _open_night(at: int) -> Array:
+	match at:
+		4:
+			return Motif.phrase("harp", 0.0, -14.0, -24, 2.0, Motif.SHADOW)
+		17:
+			return [Motif.note("skin", 0.0, -24, -18.0), Motif.note("skin", 5.0, -24, -22.0)]
+		27:
+			return [Motif.note("bow", 0.0, -24, -20.0, 8.0)]
+		28:
+			return [Motif.note("wood", 1.0, -12, -19.0), Motif.note("wood", 2.5, -10, -21.0)]
+	return []
+
+
+## Au gîte : le motif lent à la harpe, le si retrouvé ; bien plus tard, une corde et deux bois.
+static func _open_den(at: int) -> Array:
+	match at:
+		1:
+			return Motif.phrase("harp", 0.0, -15.0, -12, 2.0)
+		15:
+			return [Motif.note("bow", 0.0, -17, -21.0, 6.0)]
+		17:
+			return [Motif.note("wood", 0.0, -3, -19.0), Motif.note("wood", 2.0, -5, -20.0)]
+	return []
+
+
+## Le jeu d'une main : chaque note un peu en retard et un peu moins forte, toujours pareil pour la
+## même mesure du même tour (la partition reste une fonction pure).
+static func _loosen(notes: Array, bar_seed: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(bar_seed)
+	for note: Dictionary in notes:
+		note.beat += rng.randf() * LOOSE_BEATS
+		note.db -= rng.randf() * LOOSE_DB
+	return notes
