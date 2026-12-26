@@ -17,6 +17,7 @@ const Fonts := preload("res://ui/fonts.gd")
 const Mounds := preload("res://shore/shore_mounds.gd")
 const OpenDen := preload("res://world/open_den.gd")
 const OpenTable := preload("res://world/open_table.gd")
+const ShoreHud := preload("res://shore/shore_hud.gd")
 const Stage := preload("res://shore/shore_stage.gd")
 const Undergrowth := preload("res://landscape/undergrowth.gd")
 const Veil := preload("res://game/death_veil.gd")
@@ -43,6 +44,27 @@ const DRY := 0.45
 const LATE := 0.75
 ## Sous cette part, l'eau se cherche chaque seconde : le repère est prêt avant d'être montré.
 const THIRSTY := 0.5
+## Ce que le repère montre jusqu'à ce que ce soit fait (`_lead`) : à la naissance, ce qui se mange
+## ou se boit le plus près ; à la reprise, ce qui manque.
+const FIRST := &"first"
+const EAT := &"eat"
+const DRINK := &"drink"
+## Le but de ce repère (`_sought`) quand ce n'est pas le numéro d'une plante.
+const NOTHING := -2
+const WATER := -1
+## Il ne change de but que pour un autre bien plus proche : tant de fois, et tant de mètres.
+const STEADY := 1.5
+const STEADY_ROOM := 10.0
+## À portée de boire et l'eau douce à moins de tant (m) : on y est. Au-delà, c'est la mer.
+const BESIDE := 60.0
+## Au-dessus de cette part, la reprise ne rappelle ni de manger ni de boire.
+const PLENTY := 0.7
+## Part de chaleur à partir de laquelle le corps souffre, comme la pastille « Brûlante ».
+const STEWED := 0.7
+## Le gîte est « tout près » à moins de tant (m).
+const CLOSE_HOME := 40.0
+## Une phrase reste le temps de la lire : tant par lettre, et jamais moins (s).
+const PER_LETTER := 0.14
 const TOLD := 7.0
 ## Durée minimale d'une phrase quand une autre attend (s).
 const LEAST := 2.0
@@ -165,6 +187,14 @@ var _since_look := INF
 var _water := Vector2i.ZERO
 var _water_gap := INF
 var _water_sought := false
+## Le repère du moment (`FIRST`, `EAT`, `DRINK` ou rien), et son but : une plante, `WATER` ou
+## `NOTHING`.
+var _lead := &""
+var _sought := NOTHING
+## La phrase d'ouverture attend le premier état de la règle ; `_newborn` : la vie commence ici.
+var _opening := false
+var _newborn := false
+var _relocated := false
 var _dead_since := -1.0
 ## À dire sous le voile à une vie morte pendant que le monde changeait.
 var _news := ""
@@ -210,11 +240,15 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 	_raise_den()
 	world._light.runs = true
 	_tell_day()
-	var opening := "Mange, bois, et trouve ton gîte avant la nuit."
-	if moved and sound:
-		opening = MOVED
-		_news = MOVED if now["over"] else ""
-	_say_words(opening if kept.is_empty() else "Jour %d. %s" % [_sim.call("day"), opening])
+	_opening = true
+	_newborn = bytes.is_empty() or not sound
+	_relocated = moved and sound
+	if _relocated and now["over"]:
+		_news = MOVED
+	if _newborn:
+		_lead = FIRST
+		_aim()
+		_turn_to_lead()
 	if options.has("life"):
 		add_child(Proof.new(self, options["life"]))
 	print("OPEN LIFE: open, day %d, den at %s" % [_sim.call("day"), _sim.call("den")])
@@ -313,8 +347,11 @@ func follow(delta: float) -> void:
 	if _since_look > 1.0:
 		_since_look = 0.0
 		_look_around()
+		_aim()
 	_sow_one()
 	_den.follow(player.motor.position, _world._light.night)
+	if _opening:
+		_say_opening()
 	_show()
 	var herds: Node3D = _world._herds
 	herds.night = _world._light.night
@@ -379,8 +416,10 @@ func _hear(event: Dictionary) -> void:
 	match kind:
 		0:
 			_table.ate()
+			_done(EAT)
 		1:
 			_table.drank()
+			_done(DRINK)
 		5:
 			_hud.hurt()
 			player.cry("pain")
@@ -427,6 +466,156 @@ func _tell_day() -> void:
 		herds.call("set_day", _sim.call("day"))
 
 
+# --- Les premiers pas et la reprise ---
+
+
+## Une vie neuve regarde vers son premier repère : il est à l'écran dès la première image.
+func _turn_to_lead() -> void:
+	var sight := _sight()
+	if sight.is_empty() or options.has("at"):
+		return
+	var here := player.motor.position
+	var way := _den.to_local_place(sight[0]) - here
+	var heading := atan2(way.x, way.y)
+	player.move_to(here, heading)
+	player.rig._hiring = false
+	_world._camera.face(heading)
+
+
+## Une seule phrase à l'ouverture : la naissance, ou ce qui presse à la reprise.
+func _say_opening() -> void:
+	_opening = false
+	if now["over"]:
+		return
+	var words := ""
+	if _newborn:
+		words = _birth_words()
+	else:
+		var pressing := _pressing()
+		words = MOVED if _relocated else pressing[0]
+		_lead = pressing[1]
+		_sought = NOTHING
+		_aim()
+	# Ce que la règle vient d'annoncer passe devant.
+	if _queue.is_empty():
+		_say_words(words)
+
+
+func _birth_words() -> String:
+	var both := _nearest_plant() != NOTHING and is_finite(_water_gap)
+	var goods := "manger et boire" if both else "chercher à manger et à boire"
+	var home := _den.to_local_place(_sim.call("den"))
+	if player.motor.position.distance_to(home) > CLOSE_HOME:
+		return "Va %s, puis rejoins ton gîte avant la nuit." % goods
+	return "Ton gîte est tout près. Va %s, puis reviens-y avant la nuit." % goods
+
+
+## Ce qui presse le plus, du plus grave au plus calme : la phrase, et le repère qui va avec. Le
+## gîte n'en demande pas : le sien paraît dès la fin de l'après-midi.
+func _pressing() -> Array:
+	var late := hour()
+	var inside: bool = now["sheltered"]
+	var need := EAT if now["hunger"] < now["thirst"] else DRINK
+	var least := minf(now["hunger"], now["thirst"])
+	var cold: bool = now["heat"] <= ShoreHud.LOW
+	var cases := [
+		[inside and late >= 1.0, "À l'abri. Tiens %s pour dormir jusqu'à l'aube." % _key(), &""],
+		[least <= ShoreHud.URGENT, _need_words(need), need],
+		[cold and late >= 1.0, "Tu as froid. Rentre te réchauffer à ton gîte.", &""],
+		[late >= 2.0, "La nuit est là. Rentre dormir à ton gîte.", &""],
+		[late >= 1.0, "Le soir tombe. Rentre à ton gîte.", &""],
+		[late >= LATE and not inside, "Le soir approche. Rentre à ton gîte.", &""],
+		[now["wounded"], "Tu es blessée. Évite les bêtes le temps de guérir.", &""],
+		[now["stew"] >= STEWED, "Tu as trop chaud. Cherche l'ombre ou l'eau.", &""],
+		[now["sick"], "Tu es malade. Les pousses et le repos soignent.", &""],
+		[least < DRY, _need_words(need), need],
+		[cold, "Tu as froid. Le jour va te réchauffer.", &""],
+		[least < PLENTY and need == EAT, "Rien ne presse. Pense à manger avant la nuit.", &""],
+		[least < PLENTY, "Rien ne presse. Pense à boire avant la nuit.", &""],
+		[inside, "Rien ne presse. Ton gîte t'abritera cette nuit.", &""],
+	]
+	for case: Array in cases:
+		if case[0]:
+			return [case[1], case[2]]
+	return ["Rien ne presse. Sois à ton gîte avant la nuit.", &""]
+
+
+## La phrase ne promet que ce qui est là : l'action à portée, un but connu, ou chercher.
+func _need_words(need: StringName) -> String:
+	var target: int = now.get("target", 0)
+	if need == EAT:
+		if target == 1:
+			return "Tu as faim. Tiens %s pour manger." % _key()
+		var known := _nearest_plant() != NOTHING
+		return "Tu as faim. " + ("Le repère mène à une plante." if known else "Cherche une plante.")
+	if _by_water():
+		return "Tu as soif. Tiens %s pour boire." % _key()
+	var found := is_finite(_water_gap)
+	return (
+		"Tu as soif. " + ("Le repère mène à l'eau douce." if found else "Cherche de l'eau douce.")
+	)
+
+
+## Mangé ou bu : le joueur a compris, le repère du moment s'efface.
+func _done(what: StringName) -> void:
+	if _lead in [FIRST, what]:
+		_lead = &""
+
+
+## Il s'efface aussi quand autre chose presse plus : le soir, ou la soif devant une plante.
+func _outrun() -> bool:
+	var least := minf(now["hunger"], now["thirst"])
+	var evening: bool = hour() >= LATE and not now["sheltered"] and least > ShoreHud.URGENT
+	var dry: bool = now["thirst"] < minf(ShoreHud.LOW, now["hunger"])
+	return evening or (dry and _sought != WATER)
+
+
+## Choisit le but du repère du moment, une fois par seconde.
+func _aim() -> void:
+	if _lead.is_empty():
+		return
+	if _lead == DRINK:
+		_sought = WATER
+		return
+	var best := _nearest_plant()
+	if _lead == FIRST and _water_gap < _gap_to(best) and (best == NOTHING or _sees_water()):
+		best = WATER
+	if _gap_to(_sought) > _gap_to(best) * STEADY + STEADY_ROOM:
+		_sought = best
+
+
+## Loin comment (m) ; `INF` si ce but n'est plus là.
+func _gap_to(goal: int) -> float:
+	if goal == WATER:
+		return _water_gap
+	if not _plants.has(goal) or not _plants[goal].visible:
+		return INF
+	var at: Vector3 = _plants[goal].position
+	return player.motor.position.distance_to(Vector2(at.x, at.z))
+
+
+func _nearest_plant() -> int:
+	var best := NOTHING
+	var gap := INF
+	for id: int in _plants:
+		var far := _gap_to(id)
+		if far < gap:
+			gap = far
+			best = id
+	return best
+
+
+## L'eau connue est celle d'un lac dessiné ; une rivière ne se voit pas encore.
+func _sees_water() -> bool:
+	var level: float = _world._lakes.level_at(_den.to_local_place(_water))
+	return level > land.ground.source.call("height_mm", _water.x, _water.y) / 1000.0
+
+
+## Boire, ici, c'est boire de l'eau douce.
+func _by_water() -> bool:
+	return now.get("target", 0) == 2 and _water_gap <= BESIDE
+
+
 # --- Les coups et la mort ---
 
 
@@ -454,6 +643,7 @@ func _die(cause: int, by: int) -> void:
 	_table.stop()
 	_queue.clear()
 	_told_until = 0.0
+	_lead = &""
 	_dead_since = _time
 	var told := _cause(cause, by) if _news.is_empty() else _cause(cause, by) + "\n" + _news
 	_news = ""
@@ -689,30 +879,40 @@ func _show() -> void:
 		var words: String = _queue.pop_front() if not _queue.is_empty() else ""
 		_notice.say(&"notice", words)
 		if not words.is_empty():
-			_told_until = _time + TOLD
+			_told_until = _time + maxf(TOLD, words.length() * PER_LETTER)
 	_notice.position = Vector2((_root.size.x - _notice.size.x) * 0.5, 34.0)
 
 
-## Le repère : le gîte dès que le soir vient, sinon l'eau quand la soif monte.
+## Un seul repère à la fois.
 func _point() -> void:
-	var goal := Vector2i.ZERO
-	var words := ""
-	if hour() >= LATE and not now["sheltered"]:
-		goal = _site["at"]
-		words = "Gîte"
-	elif now["thirst"] < DRY and is_finite(_water_gap) and now.get("target", 0) != 2:
-		goal = _water
-		words = "Eau"
-	if words.is_empty():
+	if _outrun():
+		_lead = &""
+	var sight := _sight()
+	if sight.is_empty():
 		_hud.point(Vector2.INF, "")
 		return
+	var goal: Vector2i = sight[0]
 	var local := _den.to_local_place(goal)
 	var gap := roundi(player.motor.position.distance_to(local))
 	if goal != _goal:
 		_goal = goal
 		_goal_level = land.ground.source.call("height_mm", goal.x, goal.y) / 1000.0
+		_goal_level = maxf(_goal_level, land.level_at(local))
 	var spot := Vector3(local.x, _goal_level + 1.5, local.y)
-	_hud.point(_on_screen(spot), "%s, %d m" % [words, gap])
+	_hud.point(_on_screen(spot), "%s, %d m" % [sight[1], gap])
+
+
+## Où mène le repère, et son mot : celui du moment, sinon le gîte dès que le soir vient, sinon
+## l'eau quand la soif monte. Rien sur place : l'action s'affiche alors.
+func _sight() -> Array:
+	var water := [] if _by_water() or not is_finite(_water_gap) else [_water, "Eau"]
+	if not _lead.is_empty() and _sought == WATER:
+		return water
+	if not _lead.is_empty() and _places.has(_sought):
+		return [] if now.get("target", 0) == 1 else [_places[_sought], "À manger"]
+	if hour() >= LATE and not now["sheltered"]:
+		return [_site["at"], "Gîte"]
+	return water if now["thirst"] < DRY else []
 
 
 ## Hors champ, le repère glisse au bord de l'écran.

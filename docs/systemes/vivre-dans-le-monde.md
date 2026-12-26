@@ -19,7 +19,7 @@
 
 Lancer : `godot --path godot -- --world=open --seed=1`. Code : `godot/world/open_life.gd` (tout ce qui suit), `open_table.gd` (la bouche), `open_den.gd` (le gîte), `open_light.gd` (le jour qui recommence) ; `open_world.gd` n'a que les appels. Pont : `crates/godot_bridge/src/wild.rs`, classe `WildSim`. Sans `WildSim`, un avertissement, et le monde ouvert reste celui d'avant.
 
-- **Écran** : l'affichage de la rive (`shore_hud.gd`). Souffle toujours ; faim, soif et chaleur sous 40 % ; cadran du jour ; repère « Eau » quand la soif passe sous 45 % (l'eau la plus proche se cherche à l'ouverture, puis chaque seconde sous 50 %), « Gîte » dès la fin de l'après-midi.
+- **Écran** : l'affichage de la rive (`shore_hud.gd`). Souffle toujours ; faim, soif et chaleur sous 40 % ; cadran du jour ; repère « Eau » quand la soif passe sous 45 % (l'eau la plus proche se cherche à l'ouverture, puis chaque seconde sous 50 %), « Gîte » dès la fin de l'après-midi. Au bord de la mer, « Eau » reste affiché : il mène à l'eau douce. Une phrase reste 7 s, ou 0,14 s par lettre si c'est plus.
 - **Action** (E, ou X à la manette), maintenue : manger, boire, dormir, avec les gestes de la rive.
 - **Plantes** : semées à 90 m autour du joueur ; une plante vidée disparaît, et revient quand la règle la fait repousser. Le semis se fait sur un fil du pont : `open_life.gd` lui dit la liste des carrés voulus (`WildSim.sow`), du plus proche au plus lointain, et en dessine un par image quand il est prêt (`WildSim.plants`, `null` en attendant). Un carré ne se mange qu'une fois rendu par `plants` : on ne mange que ce qui est dessiné. Une liste neuve, un corps reposé ailleurs, un recentrage ou une autre vie jettent ce que le fil préparait. `plants` sème encore sur place un carré que `sow` n'a pas demandé (changement de corps du menu de debug, ou fil mort). Un carré qui tarde ne retient pas les suivants ; à l'ouverture, si rien n'arrive pendant 5 s, on entre sans les plantes qui manquent, avec une erreur au journal. Le fil est attendu à la libération de `WildSim`, un carré au plus.
 - **Eau** : lacs et rivières. Une rivière n'est pas dessinée : seul le mot « Boire » la dit, et le corps boit au sol.
@@ -32,6 +32,17 @@ Lancer : `godot --path godot -- --world=open --seed=1`. Code : `godot/world/open
 - **Reposé ailleurs** (retour au gîte, carte du debug) : pendant 1,5 s, le contact avec le sol n'est pas une chute.
 - **Debug** : [debug-monde-ouvert.md](debug-monde-ouvert.md), par `WildSim.refill`, `set_untouchable`, `hasten` et `force_hour`.
 - **Preuve** : `--life=<dossier>` joue seul manger, boire, la nuit, la sauvegarde, la mort et la reprise, dépose des images et écrit `LIFE: PASS`. Avec `--race=<secondes>` (40 au moins) et `--site=two_water_lake`, il court sous les arbres à la place, recentrages et voyages compris, et compare à chaque image le couvert dit à la règle à celui des bois, puis les plantes dessinées à un semis direct : zéro écart, sinon `LIFE: FAIL`.
+
+### Premiers pas et reprise
+
+Une phrase, un repère, jamais plus. Aucune règle : `open_life.gd` lit l'état et choisit (`_say_opening`, `_pressing`, `_aim`, `_sight`).
+
+- **Naissance** : « Ton gîte est tout près. Va manger et boire, puis reviens-y avant la nuit. » Le repère « À manger » montre la plante la plus proche ; « Eau » à sa place si un lac dessiné est plus près. Une rivière ne se voit pas encore : elle ne sert de premier repère que si aucune plante n'est semée autour. Le corps et l'œil naissent tournés vers ce repère (sauf avec `--at=`). Il ne change de but que pour un autre bien plus proche.
+- **Il s'efface** à la première bouchée ou à la première gorgée d'eau douce, et ne revient pas. Aussi le soir, à la mort, ou si la soif passe sous 40 % avant la première plante : « Eau » prend alors sa place. À portée, il se tait et la touche « Manger » ou « Boire » le remplace.
+- **Reprise** : la phrase dit ce qui presse, une seule, dans cet ordre : dormir si l'on est au gîte dès le crépuscule ; faim ou soif sous 15 % ; froid du soir ; nuit ; crépuscule ; fin d'après-midi ; blessure ; chaleur ; maladie ; faim ou soif sous 45 % ; froid du jour ; sinon « Rien ne presse », avec ce qui baisse le plus. Faim et soif ont leur repère jusqu'à ce que ce soit fait, même le soir sous 15 %.
+- **Avec les autres phrases** : une vie d'une autre planète dit d'abord que le monde a changé, et garde le repère de ce qui presse. Ce que la règle annonce à la même image passe devant. Les leçons de vol et de plongée attendent la fin de la phrase ; la pause l'arrête avec le reste.
+- **Preuve** : `godot/world/open_first_steps_proof.gd`, vraies touches, `--steps=all`, `small`, `big` ou `back`, `STEPS: PASS`. Le 26/12 : `back` passe entière (soif, faim, soir et toutes les phrases) ; naissance d'un petit et d'un grand corps bonnes, dans une même fenêtre `all` coupée au cas « soir » par un gel de la machine. Pas encore vu en pleine qualité.
+- **Manque** : le pont ne dit pas quelles plantes un corps digère (`Body::digests`) ; tous les corps d'aujourd'hui les mangent toutes. Il ne dit pas non plus si l'eau à portée est douce : l'écran le déduit de l'eau douce la plus proche, à 60 m.
 
 ### Voler et plonger
 

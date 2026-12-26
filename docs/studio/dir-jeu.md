@@ -9,7 +9,7 @@ Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `go
 | Ordre | Lot | Écrit | Relu | Prouvé | Manque |
 |---|---|---|---|---|---|
 | Tom | K. Les corps ne se traversent plus (`corps/tree`) | oui, dix corrections écrites | trois `reviewer` : la règle ne tenait pas en pente | rien sur la dernière version : elle se compile | tests, banc, scènes en jeu, `juge` |
-| Tom | L. On ne boit que là où l'on voit de l'eau (`boire/tree`, décision 155) | oui, douze corrections écrites, rives à anses comprises | deux `reviewer` | contre de fausses vasques seulement : `wild` 26 sur 26, seules les deux empreintes attendues échouent | vraies vasques de `dir-monde`, empreintes, troisième relecture, essais en jeu |
+| Tom | L. On ne boit que là où l'on voit de l'eau (`boire/tree`, décision 155) | oui, douze corrections écrites, rives à anses comprises | deux `reviewer` | contre de fausses vasques seulement : pont 69 sur 69, `wild` 26 sur 26, clippy ; seules les deux empreintes attendues échouent | vraies vasques de `dir-monde`, empreintes, troisième relecture, essais en jeu |
 | fait | F. Vol et plongée | oui | oui | `MOVES: PASS` (`wings`, `bare`, `far`), `LIFE: PASS`, `DEBUG KEYS: PASS` ; l'échec de `far` venait du pilote, posé avant le bord : essai durci, jeu inchangé | **dus** : deux images en 1080p, `juge` (décision 160 : une fenêtre à la fois, boire et collisions d'abord) |
 | 2 | Caméra du gîte pour un grand corps (`gite-camera/tree`) | oui, deux restes à reprendre | oui | banc sans affichage : réveil 0,46 à 0,07 rad ; sortie du gîte pas améliorée | fenêtres, `juge` |
 | 3 | D. Menu de pause (`pause/tree`) | corrections en cours | oui | rien | essais, `juge` |
@@ -19,7 +19,7 @@ Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `go
 | 8 | `trame_proof` : cas qui attendent un corps posé, bloqués depuis le 23/12 | commencé | non | rien | le choix de squelette fait par le pilote |
 | à caser | J3. Règles pures (`regles/tree`) | oui | trois `reviewer` | une partie des tests de `core_sim` | le reste des tests, comparaison des mondes |
 | à caser | Retouches du `juge` sur E (`arrivee/tree`) : icône, noms masqués, « La porte reste fermée », double clic sur « Réessayer » | oui | oui | `PASSAGE: PASS` sur le menu | cinq essais, dont « Recommencer », jamais joué |
-| ensuite | H. Premiers pas : premier repère, phrases de naissance et de reprise (`premiers-pas/tree`) | oui | par la direction | `HEADLESS-CHECK: PASS` ; en jeu, petit et grand corps, soif, faim, soir et les phrases de nuit | `LIFE`, images en 1080p, `juge` |
+| fait | H. Premiers pas : premier repère, phrases de naissance et de reprise | oui | par la direction | `HEADLESS-CHECK: PASS` ; en jeu, naissance d'un petit et d'un grand corps, et `STEPS: PASS` pour la reprise (`back`) | **dus** : `LIFE` (avec le lot L, qui réécrit cette épreuve), images en 1080p, `juge` |
 
 Protection des vies : commitée, `d0cbaa7` (décision 157).
 
