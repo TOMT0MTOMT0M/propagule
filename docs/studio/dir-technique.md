@@ -42,6 +42,11 @@ Ce qu'elles disent en trois lignes :
 
 **À faire, après le commit des vasques de `dir-monde`** : semis des bois (`world_ground.rs`, `sow`) par le lecteur de zone de M3 (`35fa151`, `579950f`, `9094109`), mêmes valeurs lues plus vite. Mode d'emploi et piège de la couture est-ouest : `out/essaim/dir-monde/m3-sol-fin/pour-dir-technique.md`. Preuve : égalité stricte des bois sur trois graines, couture comprise.
 
+**À mesurer en phase 3, demandé en route** (une mesure à la fois, départ et fin en alternance, le même jour) :
+- « élevé » et « ultra », toundra et course, sans le calque de Twitch, version de départ `04e7cc7` contre version finale.
+- Herbe : `394539c` contre `394539c~1`, en toundra puis en prairie (`41472,25500`).
+- **Forêt : pied des gros troncs, `dcd9520` contre `dcd9520~1`** (demande du producteur). 432 à 592 triangles de plus par gros arbre, pied couché sur la pente dans les sommets de `bark.gdshader`, terre calculée dans les pixels, quatre lectures de hauteur à la pose. Rien n'est mesuré. Une retouche suit : prendre alors le dernier commit du lot. Lieu : la vue de `dir-son` en forêt tempérée (`out/essaim/dir-son/pied-troncs/`).
+
 **Lots de la phase 2, fichiers disjoints**
 
 | Lot | Contenu | Fichiers | Preuve | État |
