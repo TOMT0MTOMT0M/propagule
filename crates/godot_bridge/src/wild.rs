@@ -3,7 +3,12 @@
 //! a les clés de celui de la rive (`shore.rs`) : le même affichage le lit. Page :
 //! `docs/systemes/vivre-dans-le-monde.md`.
 
-use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::sync::Arc;
+use std::thread::JoinHandle;
 
 use core_sim::planet::height::Ground;
 use core_sim::planet::{WorldMap, WIDTH_MM};
@@ -16,6 +21,7 @@ use core_sim::{Vec2, TICK_HZ};
 use godot::prelude::*;
 
 use crate::creature::senses_in;
+use crate::one_world::slot;
 use crate::world_ground::WorldGround;
 
 /// Pas joués au plus en un appel : après un gel, le jeu reprend au lieu de rattraper.
@@ -32,19 +38,153 @@ struct Life {
 
 impl Life {
     /// Ce que la bouche et le corps trouvent là, d'après la carte. Un carré que Godot n'a pas encore
-    /// demandé (`plants`) n'offre rien : le semer ici figerait l'image.
+    /// reçu (`plants`) n'offre rien : on ne mange que ce qui est dessiné.
     fn look_around(&self, ground: &Ground<WorldMap>, s: &mut Senses) {
+        self.find_meal(s);
+        let reach = self.wild.vitals().body().mouth_reach();
+        s.water = self.springs.at_hand(ground, s.player, reach);
+        // Air du lieu, en dixièmes de degré ; la rigueur du froid s'en tire comme sur la rive.
+        s.warmth = ground.map().climate_at(on_map(s.player)).temperature * 8 - 200;
+        s.cold = (100 + (120 - s.warmth) / 4).clamp(70, 150);
+    }
+
+    /// Un pas de règle. Une bouchée a pu vider la plante ; l'eau et l'air ne dépendent que de la place,
+    /// de la carte et de la bouche de ce corps : ni l'heure ni le pas n'y changent rien.
+    fn step(&mut self, s: &mut Senses) {
+        self.wild.step(s);
+        s.fall = 0;
+        self.find_meal(s);
+    }
+
+    /// Le repas à portée : tout ce qu'un pas de règle peut changer autour d'un corps qui n'a pas bougé.
+    fn find_meal(&self, s: &mut Senses) {
         let near = forage::squares_around(s.player, NEAR_MM);
         let plants = near
             .iter()
             .filter_map(|square| self.squares.get(square))
             .flatten();
         s.meal = forage::at_hand(plants, &self.wild, s.player);
-        let reach = self.wild.vitals().body().mouth_reach();
-        s.water = self.springs.at_hand(ground, s.player, reach);
-        // Air du lieu, en dixièmes de degré ; la rigueur du froid s'en tire comme sur la rive.
-        s.warmth = ground.map().climate_at(on_map(s.player)).temperature * 8 - 200;
-        s.cold = (100 + (120 - s.warmth) / 4).clamp(70, 150);
+    }
+}
+
+/// Le fil qui sème les carrés demandés, dans l'ordre. Le fil principal ne l'attend qu'à la
+/// libération : le carré en cours, pas plus.
+struct Sower {
+    seed: u64,
+    /// `None` : la file est fermée.
+    ask: Option<Sender<(u64, u32)>>,
+    sown: Receiver<(u64, u32, Vec<Plant>)>,
+    /// Numéro de la dernière liste : tout ce qui vient d'une liste d'avant se jette.
+    turn: Arc<AtomicU64>,
+    hand: Option<JoinHandle<()>>,
+    /// Carrés de la dernière liste pas encore pris, et ceux que le fil a rendus.
+    asked: BTreeSet<u32>,
+    ready: BTreeMap<u32, Vec<Plant>>,
+}
+
+impl Sower {
+    /// Le monde de `seed` doit être calculé et tenu par quelqu'un.
+    fn new(seed: u64) -> Self {
+        let world = slot(seed);
+        let (ask, asked) = channel::<(u64, u32)>();
+        let (made, sown) = channel();
+        let turn = Arc::new(AtomicU64::new(0));
+        let last = Arc::clone(&turn);
+        let work = move || {
+            let Some(ground) = world.get() else {
+                return;
+            };
+            for (turn, square) in asked {
+                if turn != last.load(Ordering::Relaxed) {
+                    continue;
+                }
+                let plants = forage::sow(ground, square);
+                if made.send((turn, square, plants)).is_err() {
+                    return;
+                }
+            }
+        };
+        let hand = std::thread::Builder::new().name("semis".into()).spawn(work);
+        Self {
+            seed,
+            ask: Some(ask),
+            sown,
+            turn,
+            hand: hand.ok(),
+            asked: BTreeSet::new(),
+            ready: BTreeMap::new(),
+        }
+    }
+
+    /// Remplace la liste ; ce qui n'a pas été pris de l'ancienne est oublié.
+    fn ask(&mut self, squares: impl IntoIterator<Item = u32>) {
+        let turn = self.turn.fetch_add(1, Ordering::Relaxed) + 1;
+        self.asked.clear();
+        self.ready.clear();
+        let Some(ask) = &self.ask else {
+            return;
+        };
+        for square in squares {
+            if self.asked.insert(square) {
+                // Un fil mort ne lit plus : `take` s'en aperçoit.
+                let _ = ask.send((turn, square));
+            }
+        }
+    }
+
+    /// Ce carré est demandé et pas encore pris.
+    fn owes(&self, square: u32) -> bool {
+        self.asked.contains(&square)
+    }
+
+    /// Les plantes d'un carré demandé, une fois ; `None` si le fil ne les a pas encore rendues.
+    fn take(&mut self, square: u32) -> Option<Vec<Plant>> {
+        loop {
+            match self.sown.try_recv() {
+                Ok((turn, square, plants)) => {
+                    if turn == self.turn.load(Ordering::Relaxed) {
+                        self.ready.insert(square, plants);
+                    }
+                }
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    // Plus de fil : ce qui manque se sèmera sur place.
+                    let ready = &self.ready;
+                    self.asked.retain(|square| ready.contains_key(square));
+                    break;
+                }
+            }
+        }
+        let plants = self.ready.remove(&square)?;
+        self.asked.remove(&square);
+        Some(plants)
+    }
+}
+
+/// Les plantes d'un carré : du fil s'il les doit, sinon semées ici. `None` : le fil y travaille encore.
+fn plants_of(
+    sower: Option<&mut Sower>,
+    ground: &Ground<WorldMap>,
+    square: u32,
+) -> Option<Vec<Plant>> {
+    if let Some(sower) = sower.filter(|sower| sower.owes(square)) {
+        let plants = sower.take(square);
+        // Un fil mort ne doit plus rien.
+        if plants.is_some() || sower.owes(square) {
+            return plants;
+        }
+    }
+    Some(forage::sow(ground, square))
+}
+
+impl Drop for Sower {
+    fn drop(&mut self) {
+        // Le reste de la file se passe sans être semé.
+        self.turn.fetch_add(1, Ordering::Relaxed);
+        self.ask = None;
+        if let Some(hand) = self.hand.take() {
+            let _ = hand.join();
+        }
     }
 }
 
@@ -62,6 +202,8 @@ struct WildSim {
     base: Base<RefCounted>,
     ground: Option<Gd<WorldGround>>,
     life: Option<Life>,
+    /// Le fil du semis, à la première demande ; il sert d'une vie à l'autre dans le même monde.
+    sower: Option<Sower>,
     backlog: f64,
     /// Chute vue entre deux pas de la règle : elle compte une fois, au pas suivant.
     fall: i32,
@@ -157,6 +299,9 @@ impl WildSim {
             },
         };
         (self.backlog, self.fall) = (0.0, 0);
+        if let Some(sower) = &mut self.sower {
+            sower.ask([]);
+        }
         let springs =
             (ground.bind().known()).map(|known| Springs::read(known.map(), Fresh::LakesAndRivers));
         self.ground = Some(ground);
@@ -247,10 +392,8 @@ impl WildSim {
                 life.wild.refill();
                 s.fall = 0;
             }
-            life.wild.step(&s);
-            (s.fall, self.fall) = (0, 0);
-            // Une bouchée a pu vider la plante.
-            life.look_around(known, &mut s);
+            life.step(&mut s);
+            self.fall = 0;
         }
         self.backlog = self.backlog.min(1.0);
         let mut state = describe(&life.wild);
@@ -329,21 +472,52 @@ impl WildSim {
         near.into_iter().map(|square| square as i32).collect()
     }
 
-    /// Les plantes d'un carré, deux au plus : `id`, `kind` (0 baies, 1 pousses, 2 champignons,
-    /// 5 racines) et `at` (Vector2i, mm du monde). Elles ne se mangent qu'une fois demandées ici.
-    /// Un dixième de milliseconde d'ordinaire, jusqu'à 50 ms relevées : un carré par image au plus.
+    /// Demande ces carrés au fil du semis, dans l'ordre ; `plants` les rend ensuite. La liste remplace
+    /// la précédente : ce qui n'en a pas été pris se jette. À redire quand le corps a été reposé
+    /// ailleurs, quand l'origine a bougé et après `open`.
     #[func]
-    fn plants(&mut self, square: i64) -> Array<VarDictionary> {
+    fn sow(&mut self, squares: PackedInt32Array) {
+        let (Some(ground), Some(life)) = (&self.ground, &self.life) else {
+            return;
+        };
+        let ground = ground.bind();
+        let Some(known) = ground.known() else {
+            return;
+        };
+        let seed = known.map().seed();
+        self.sower.take_if(|sower| sower.seed != seed);
+        let sower = self.sower.get_or_insert_with(|| Sower::new(seed));
+        let wanted = squares.as_slice().iter();
+        sower.ask(
+            wanted
+                .filter_map(|square| u32::try_from(*square).ok())
+                .filter(|square| !life.squares.contains_key(square)),
+        );
+    }
+
+    /// Les plantes d'un carré, deux au plus : `id`, `kind` (0 baies, 1 pousses, 2 champignons,
+    /// 5 racines) et `at` (Vector2i, mm du monde). Elles ne se mangent qu'une fois rendues ici.
+    /// `null` : demandé par `sow`, pas encore prêt ; réessayer à l'image suivante. Un carré que `sow`
+    /// n'a pas demandé est semé sur place : un dixième de milliseconde d'ordinaire, jusqu'à 50 ms
+    /// relevées.
+    #[func]
+    fn plants(&mut self, square: i64) -> Variant {
+        let none = Array::<VarDictionary>::new();
         let (Some(ground), Some(life)) = (&self.ground, &mut self.life) else {
-            return Array::new();
+            return none.to_variant();
         };
         let ground = ground.bind();
         let (Some(known), Ok(square)) = (ground.known(), u32::try_from(square)) else {
-            return Array::new();
+            return none.to_variant();
         };
-        let sown = life.squares.entry(square);
-        let plants = sown.or_insert_with(|| forage::sow(known, square)).iter();
-        plants
+        if let Entry::Vacant(free) = life.squares.entry(square) {
+            let Some(sown) = plants_of(self.sower.as_mut(), known, square) else {
+                return Variant::nil();
+            };
+            free.insert(sown);
+        }
+        let plants: Array<VarDictionary> = life.squares[&square]
+            .iter()
             .map(|plant| {
                 vdict! {
                     "id" => i64::from(plant.id),
@@ -351,7 +525,8 @@ impl WildSim {
                     "at" => Vector2i::new(plant.at.x, plant.at.y),
                 }
             })
-            .collect()
+            .collect();
+        plants.to_variant()
     }
 
     /// Bouchées qui restent à cette plante ; 0 : vide. Change à une bouchée et à l'aube.
@@ -532,5 +707,136 @@ mod tests {
         }
         assert!(hour_of(DAWN - 1) > 2.99);
         assert!(clock_at(9.0) < DAWN);
+    }
+
+    /// Deux vies jumelles vont de plante en plante, puis à l'eau, l'action tenue. Après chaque pas,
+    /// l'une ne relit que le repas ; l'autre relit tout, comme avant.
+    #[test]
+    fn reading_only_the_meal_again_changes_nothing() {
+        let world = slot(1);
+        let ground = world.get_or_init(|| Ground::world(1));
+        let home = ground.landing(ground.map().birthplaces()[1].1);
+        let life = || {
+            let near = forage::squares_around(home, 200_000).into_iter();
+            Life {
+                wild: Wild::new(WildConfig {
+                    home,
+                    mercy: true,
+                    ..WildConfig::default()
+                }),
+                springs: Springs::read(ground.map(), Fresh::LakesAndRivers),
+                squares: near.map(|k| (k, forage::sow(ground, k))).collect(),
+            }
+        };
+        let (mut new, mut old) = (life(), life());
+        let plants = new.squares.values().flatten().take(12);
+        let mut stops: Vec<Vec2> = plants.map(|plant| plant.at).collect();
+        let water = new.springs.nearest(ground.map(), home, 8_000_000);
+        stops.push(water.expect("fresh water").1);
+        let (mut ate, mut emptied, mut drank) = (0, 0, 0);
+        for at in stops {
+            // De zéro à dix pas par image.
+            for frame in 0..80 {
+                let seen = Senses {
+                    player: at,
+                    acting: true,
+                    fall: 40 * (frame % 3),
+                    ..Senses::default()
+                };
+                let (mut a, mut b) = (seen, seen);
+                new.look_around(ground, &mut a);
+                old.look_around(ground, &mut b);
+                for _ in 0..frame % 11 {
+                    new.step(&mut a);
+                    old.wild.step(&b);
+                    b.fall = 0;
+                    old.look_around(ground, &mut b);
+                    assert_eq!(a, b);
+                }
+                let events = new.wild.drain_events();
+                assert_eq!(events, old.wild.drain_events());
+                for event in events {
+                    match event {
+                        WildEvent::Ate { .. } => ate += 1,
+                        WildEvent::Emptied { .. } => emptied += 1,
+                        WildEvent::Drank => drank += 1,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        assert_eq!(new.wild, old.wild);
+        assert!(
+            ate > 20 && emptied > 5 && drank > 0,
+            "{ate} bites, {emptied} plants emptied, {drank} sips"
+        );
+    }
+
+    /// Ce que le fil rend pour ce carré, attendu.
+    fn wait_for(sower: &mut Sower, square: u32) -> Vec<Plant> {
+        while sower.owes(square) {
+            if let Some(plants) = sower.take(square) {
+                return plants;
+            }
+            std::thread::yield_now();
+        }
+        panic!("square {square}: the thread is gone");
+    }
+
+    #[test]
+    fn the_thread_sows_what_a_direct_call_sows() {
+        let world = slot(1);
+        let ground = world.get_or_init(|| Ground::world(1));
+        // Cent carrés autour de chacun des deux premiers lieux de naissance.
+        let places = ground.map().birthplaces();
+        let squares: Vec<u32> = (places.iter().take(2))
+            .flat_map(|(_, near)| {
+                let near = forage::squares_around(ground.landing(*near), 300_000);
+                near.into_iter().take(100)
+            })
+            .collect();
+        assert_eq!(squares.len(), 200);
+        let mut sower = Sower::new(1);
+        sower.ask(squares.iter().copied());
+        let mut count = 0;
+        for square in &squares {
+            let plants = wait_for(&mut sower, *square);
+            assert_eq!(plants, forage::sow(ground, *square), "square {square}");
+            assert!(!sower.owes(*square));
+            count += plants.len();
+        }
+        assert!(count > 100, "{count} plants");
+
+        // Une liste neuve jette l'ancienne, même déjà rendue par le fil.
+        sower.ask(squares.iter().copied());
+        wait_for(&mut sower, squares[50]);
+        sower.ask([squares[1]]);
+        assert!(!sower.owes(squares[0]) && sower.take(squares[0]).is_none());
+        assert_eq!(
+            wait_for(&mut sower, squares[1]),
+            forage::sow(ground, squares[1])
+        );
+        assert!(sower.ready.is_empty());
+    }
+
+    #[test]
+    fn without_its_thread_a_square_is_sown_on_the_spot() {
+        let world = slot(1);
+        let ground = world.get_or_init(|| Ground::world(1));
+        let home = ground.landing(ground.map().birthplaces()[0].1);
+        let squares = forage::squares_around(home, 90_000);
+        // Un monde que personne n'a calculé : le fil s'arrête sans rien rendre.
+        let mut sower = Sower::new(910_010);
+        sower.ask(squares.iter().copied());
+        for square in squares {
+            let plants = loop {
+                if let Some(plants) = plants_of(Some(&mut sower), ground, square) {
+                    break plants;
+                }
+                std::thread::yield_now();
+            };
+            assert_eq!(plants, forage::sow(ground, square));
+        }
+        assert!(sower.asked.is_empty());
     }
 }

@@ -31,12 +31,16 @@ const SEEN := 90.0
 const LOST := 130.0
 ## Plantes toutes semées à cette distance avant d'ouvrir (m).
 const LAID := 45.0
+## On ouvre sans les plantes qui manquent si aucune n'arrive pendant tant de temps (ms).
+const PATIENCE := 5000
 const ROOTS := 5
 const FORMS := ["berry", "shoot", "cap"]
 const SHAPES := 3
 ## Sous cette part, la soif montre l'eau ; à partir de cette heure, le soir montre le gîte.
 const DRY := 0.45
 const LATE := 0.75
+## Sous cette part, l'eau se cherche chaque seconde : le repère est prêt avant d'être montré.
+const THIRSTY := 0.5
 const TOLD := 7.0
 ## Durée minimale d'une phrase quand une autre attend (s).
 const LEAST := 2.0
@@ -45,6 +49,8 @@ const LOW_PACE := 0.6
 const FALLEN := 1.6
 ## Un corps reposé ailleurs touche le sol : pendant ce temps, ce choc n'est pas une chute (s).
 const SETTLING := 1.5
+## Un arbre à moins de tant met à couvert (m) : ni pluie ni soleil, et moins froid.
+const SHADE := 2.4
 const CAUSES := [
 	"Une chasseuse t'a rattrapée.",
 	"La faim t'a emportée. Des plantes poussent partout où le sol est vivant.",
@@ -122,6 +128,8 @@ var solids := Idle.new()
 var held := false
 ## Codes des événements déjà vus, pour la preuve.
 var heard := {}
+## Appelé à chaque image avec la place et le couvert dits à la règle, pour la preuve.
+var witness := Callable()
 
 var _mounds := Idle.new()
 var _contact := Idle.new()
@@ -130,6 +138,9 @@ var _time := 0.0
 var _world: Node3D
 var _sim: RefCounted
 var _place := {}
+## Le but du repère (mm) et la hauteur du sol à cette place, lue une fois.
+var _goal := Vector2i.MAX
+var _goal_level := 0.0
 var _den: OpenDen
 var _site := {}
 var _table: OpenTable
@@ -151,6 +162,7 @@ var _skins := {}
 var _since_look := INF
 var _water := Vector2i.ZERO
 var _water_gap := INF
+var _water_sought := false
 var _dead_since := -1.0
 var _rising := false
 var _settled_at := SETTLING
@@ -167,7 +179,7 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 	var source: RefCounted = world.land.ground.source
 	var sim: RefCounted = ClassDB.instantiate("WildSim")
 	_site = sim.call("den_site", source, home)
-	_place = _body_told()
+	_place = _body_told(world.get("build"))
 	var bytes := Marshalls.base64_to_raw(kept) if not kept.is_empty() else PackedByteArray()
 	var sound: bool = sim.call("open", source, _place, bytes)
 	if not sim.call("is_open"):
@@ -198,21 +210,30 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 	print("OPEN LIFE: open, day %d, den at %s" % [_sim.call("day"), _site["at"]])
 
 
-## Ce que la règle doit savoir du corps et de son gîte.
-func _body_told() -> Dictionary:
+## Ce que la règle doit savoir du corps et de son gîte. `build` : ce que la phase cellule a donné à la
+## lignée, si le monde le porte ; il ne vaut que pour son corps.
+func _body_told(build: Variant = null) -> Dictionary:
 	var able: Dictionary = player.body.capabilities()
-	return {
+	var told := {
 		"home": _site["at"],
 		"walk": able.get("walk", player.motor.walk_speed),
 		"cruise": able.get("cruise", player.motor.cruise_speed),
 		"safe_fall": able.get("safe_fall", 0.0),
 		"senses": able.get("senses", {}),
 	}
+	if build is Dictionary:
+		for key: String in ["senses", "upkeep", "temper"]:
+			if build.has(key):
+				told[key] = build[key]
+	return told
 
 
 ## Le corps vient d'être reposé ailleurs.
 func settle() -> void:
 	_settled_at = _time + SETTLING
+	# Ce qui entourait l'ancienne place ne sert plus : on cherche dès l'image suivante.
+	_wanted = PackedInt32Array()
+	_since_look = INF
 
 
 ## Menu de debug : la même vie dans un autre corps, avec ses allures et sa bouche.
@@ -296,8 +317,11 @@ func recentre() -> void:
 		return
 	_table.stop()
 	_den.recentre()
+	_want(_wanted)
+	# Une plante garde sa place dans le monde, donc sa hauteur : seul le repère a glissé.
 	for id: int in _plants:
-		_seat(id)
+		var local := _den.to_local_place(_places[id])
+		_plants[id].position = Vector3(local.x, _plants[id].position.y, local.y)
 
 
 func _senses() -> Dictionary:
@@ -309,8 +333,12 @@ func _senses() -> Dictionary:
 	var deep := land.depth_at(able.position)
 	var fall: float = player.body.take_fall()
 	var shade := false
-	if _world.land.woods != null:
-		shade = not _world.land.woods.obstacles(able.position, 2.4).is_empty()
+	if _world._trunks != null:
+		shade = _world._trunks.shelters(able.position, SHADE)
+	elif _world.land.woods != null:
+		shade = not _world.land.woods.obstacles(able.position, SHADE).is_empty()
+	if witness.is_valid():
+		witness.call(able.position, shade)
 	return {
 		"player": _world.place_mm(),
 		"speed": able.speed,
@@ -397,13 +425,13 @@ func _beast(species: int) -> Dictionary:
 	return herds.call("body", species) if herds != null and species >= 0 else {}
 
 
-## Les espèces n'ont pas de nom : on dit ce qu'on en a vu.
 func _cause(cause: int, by: int) -> String:
 	var beast := _beast(by)
 	if beast.is_empty():
 		return CAUSES[cause]
 	var mass := roundi(beast["mass_g"] / 1000.0)
-	return "Une bête à %d pattes, de %d kg, t'a eue." % [beast["legs"], mass]
+	var who: String = beast.get("name", "bête")
+	return "Une %s t'a eue : %d pattes, %d kg." % [who, beast["legs"], mass]
 
 
 func _die(cause: int, by: int) -> void:
@@ -485,7 +513,9 @@ func _grow_forms() -> void:
 func _look_around() -> void:
 	_raise_den()
 	var here: Vector2i = _world.place_mm()
-	_wanted = _sim.call("squares", here, SEEN)
+	var seen: PackedInt32Array = _sim.call("squares", here, SEEN)
+	if seen != _wanted:
+		_want(seen)
 	var near := {}
 	for square: int in _sim.call("squares", here, LOST):
 		near[square] = true
@@ -496,18 +526,36 @@ func _look_around() -> void:
 				_plants.erase(id)
 				_places.erase(id)
 			_squares.erase(square)
+	if _water_sought and now["thirst"] >= THIRSTY:
+		return
+	_water_sought = true
 	var water: Dictionary = _sim.call("nearest_water", here, 4000.0)
 	_water_gap = water.get("gap", INF)
 	_water = water.get("at", Vector2i.ZERO)
 
 
-## Un carré au plus par image : le semer peut coûter cher.
+## Les carrés à semer, du plus proche au plus lointain, dits au fil du pont. Le redire jette ce qu'il
+## préparait.
+func _want(squares: PackedInt32Array) -> void:
+	_wanted = squares
+	# Un pont d'avant le fil sème dans `plants`.
+	if _sim.has_method("sow"):
+		_sim.call("sow", squares)
+
+
+## Dessine un carré au plus par image, quand le fil l'a semé. Vrai tant qu'il en manque : un carré qui
+## tarde ne retient pas les suivants.
 func _sow_one() -> bool:
+	var late := false
 	for square in _wanted:
 		if _squares.has(square):
 			continue
+		var sown: Variant = _sim.call("plants", square)
+		if sown == null:
+			late = true
+			continue
 		var ids: Array[int] = []
-		for plant: Dictionary in _sim.call("plants", square):
+		for plant: Dictionary in sown:
 			var id: int = plant["id"]
 			ids.append(id)
 			_places[id] = plant["at"]
@@ -517,16 +565,24 @@ func _sow_one() -> bool:
 			_show_plant(id)
 		_squares[square] = ids
 		return true
-	return false
+	return late
 
 
 func _sow_around() -> void:
 	_look_around()
 	var all := _wanted
-	_wanted = _sim.call("squares", _world.place_mm(), LAID)
+	_want(_sim.call("squares", _world.place_mm(), LAID))
+	var count := _squares.size()
+	var since := Time.get_ticks_msec()
 	while _sow_one():
+		if _squares.size() > count:
+			count = _squares.size()
+			since = Time.get_ticks_msec()
+		elif Time.get_ticks_msec() - since > PATIENCE:
+			push_error("OPEN LIFE: some plants never came, opening without them")
+			break
 		await get_tree().process_frame
-	_wanted = all
+	_want(all)
 
 
 func _draw_plant(id: int, kind: int) -> MeshInstance3D:
@@ -635,8 +691,10 @@ func _point() -> void:
 		return
 	var local := _den.to_local_place(goal)
 	var gap := roundi(player.motor.position.distance_to(local))
-	var level: float = land.ground.source.call("height_mm", goal.x, goal.y) / 1000.0
-	var spot := Vector3(local.x, level + 1.5, local.y)
+	if goal != _goal:
+		_goal = goal
+		_goal_level = land.ground.source.call("height_mm", goal.x, goal.y) / 1000.0
+	var spot := Vector3(local.x, _goal_level + 1.5, local.y)
 	_hud.point(_on_screen(spot), "%s, %d m" % [words, gap])
 
 

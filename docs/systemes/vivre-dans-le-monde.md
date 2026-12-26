@@ -19,18 +19,19 @@
 
 Lancer : `godot --path godot -- --world=open --seed=1`. Code : `godot/world/open_life.gd` (tout ce qui suit), `open_table.gd` (la bouche), `open_den.gd` (le gîte), `open_light.gd` (le jour qui recommence) ; `open_world.gd` n'a que les appels. Pont : `crates/godot_bridge/src/wild.rs`, classe `WildSim`. Sans `WildSim`, un avertissement, et le monde ouvert reste celui d'avant.
 
-- **Écran** : l'affichage de la rive (`shore_hud.gd`). Souffle toujours ; faim, soif et chaleur sous 40 % ; cadran du jour ; repère « Eau » quand la soif passe sous 45 %, « Gîte » dès la fin de l'après-midi.
+- **Écran** : l'affichage de la rive (`shore_hud.gd`). Souffle toujours ; faim, soif et chaleur sous 40 % ; cadran du jour ; repère « Eau » quand la soif passe sous 45 % (l'eau la plus proche se cherche à l'ouverture, puis chaque seconde sous 50 %), « Gîte » dès la fin de l'après-midi.
 - **Action** (E, ou X à la manette), maintenue : manger, boire, dormir, avec les gestes de la rive.
-- **Plantes** : semées à 90 m autour du joueur, un carré par image ; une plante vidée disparaît, et revient quand la règle la fait repousser.
+- **Plantes** : semées à 90 m autour du joueur ; une plante vidée disparaît, et revient quand la règle la fait repousser. Le semis se fait sur un fil du pont : `open_life.gd` lui dit la liste des carrés voulus (`WildSim.sow`), du plus proche au plus lointain, et en dessine un par image quand il est prêt (`WildSim.plants`, `null` en attendant). Un carré ne se mange qu'une fois rendu par `plants` : on ne mange que ce qui est dessiné. Une liste neuve, un corps reposé ailleurs, un recentrage ou une autre vie jettent ce que le fil préparait. `plants` sème encore sur place un carré que `sow` n'a pas demandé (changement de corps du menu de debug, ou fil mort). Un carré qui tarde ne retient pas les suivants ; à l'ouverture, si rien n'arrive pendant 5 s, on entre sans les plantes qui manquent, avec une erreur au journal. Le fil est attendu à la libération de `WildSim`, un carré au plus.
 - **Eau** : lacs et rivières. Une rivière n'est pas dessinée : seul le mot « Boire » la dit, et le corps boit au sol.
 - **Jour et nuit** : le soleil va d'est en ouest, la nuit est celle de la rive (lune, sans ciel de nuit propre).
+- **Couvert** : un arbre à moins de 2,4 m (`SHADE`). La réponse se lit dans les troncs déjà rangés autour du corps (`open_trunks.gd`, `shelters`) et reste celle des bois ; liste vieillie ou tronc à 5 cm de la limite : les bois sont interrogés.
 - **Gîte de naissance** : posé sur le sol sec le plus plat, de 7 à 25 m du lieu de naissance (`WildSim.den_site`). Racines, ou glace sur la banquise.
-- **Mort** : voile, cause, puis l'action pour se relever au gîte. Une bête est dite par ses pattes et son poids : les espèces n'ont pas de nom.
+- **Mort** : voile, cause, puis l'action pour se relever au gîte. Une bête est dite par son nom si `HerdSim.body` le donne (`name`), « bête » sinon, puis par ses pattes et son poids.
 - **Coups** : signal `struck` de `open_herds.gd`, s'il existe.
 - **Sauvegarde** : clé `life` (base64) de `partie-monde.sav`. Une sauvegarde sans elle se lit encore ; une vie illisible est copiée dans `partie-monde.sav.abimee` avant d'en commencer une neuve.
 - **Reposé ailleurs** (retour au gîte, carte du debug) : pendant 1,5 s, le contact avec le sol n'est pas une chute.
 - **Debug** : [debug-monde-ouvert.md](debug-monde-ouvert.md), par `WildSim.refill`, `set_untouchable`, `hasten` et `force_hour`.
-- **Preuve** : `--life=<dossier>` joue seul manger, boire, la nuit, la sauvegarde, la mort et la reprise, dépose des images et écrit `LIFE: PASS`.
+- **Preuve** : `--life=<dossier>` joue seul manger, boire, la nuit, la sauvegarde, la mort et la reprise, dépose des images et écrit `LIFE: PASS`. Avec `--race=<secondes>` (40 au moins) et `--site=two_water_lake`, il court sous les arbres à la place, recentrages et voyages compris, et compare à chaque image le couvert dit à la règle à celui des bois, puis les plantes dessinées à un semis direct : zéro écart, sinon `LIFE: FAIL`.
 
 Manque en jeu : les parois du gîte n'arrêtent pas le corps, creuser une racine n'a pas de geste, boiterie sans animation propre, ciel de nuit, météo (toujours clair), menu de pause.
 
@@ -68,6 +69,11 @@ for event in wild.drain_events() {
 if let Some(den) = wild.retry() { /* poser le corps à `den` */ herds.arrive(); }
 ```
 
+- **Le corps bâti dans la phase cellule** (`build`). Si `open_world.gd` porte un dictionnaire `build`, `open_life.gd` recopie trois clés dans ce qu'il dit à `WildSim.open`. Il est lu une fois, à l'ouverture de la vie (`open_life.open`) : le poser avant. Une clé absente ne change rien. Un corps incarné par le menu de debug (`wear`) ne le reçoit pas : il garde ses propres sens, sa faim et l'allure ordinaire.
+  - `senses` : dictionnaire complet, aux clés de `capabilities().senses` ; il remplace celui du corps. `diet` est un entier et `head_down` un booléen ; les autres sont des nombres. Une clé qui manque ou un `diet` à virgule, et tous les sens sont ignorés.
+  - `upkeep` : entier, de 0 à 100, % de faim en plus.
+  - `temper` : entier, 0 calme, 1 vive, 2 rude.
+  - Le JSON rend des nombres à virgule : repasser les entiers par `int()` à la lecture de la sauvegarde, sinon le pont prend sa valeur par défaut sans rien dire.
 - **Le répit et le gîte, côté bêtes.** Rien à faire : `prey` dit `sheltered` au gîte comme pendant le répit, et aucune bête ne charge ni ne chasse. Une territoriale continue de menacer ; si l'on reste à ses pieds, elle part dès que le répit finit. Le montrer (`respite()`).
 - `senses.fall` ne vaut qu'un pas : le garder jusqu'au prochain, comme `ShoreSim`.
 - « À portée » : `wild.vitals().body().mouth_reach()` pour la bouche, 2,6 m pour un gîte. Le gîte de naissance et le dernier où l'on a dormi sont connus de la règle ; `senses.den` ne sert que pour les autres.
@@ -97,6 +103,7 @@ if let Some(den) = wild.retry() { /* poser le corps à `den` */ herds.arrive(); 
 | Règles 1, 2, 8 à 15 et 17 (la 16 est de l'écran) ; un vrai `Herds` (une territoriale, une chasseuse) contre `Wild` sur sol plat : blessure, mort, reprise, répit, danger qui revient, gîte | `cargo test -p core_sim --test wild` |
 | Réactions au gîte et dans l'eau | `cargo test -p core_sim --test fauna reactions` |
 | Semis : empreinte, sol, troncs, couture, repousse, sauvegarde ; eau : sorte, distance, lac croupi ; rester immobile tue de faim | `cargo test --release -p core_sim --test forage` |
+| Semis du fil égal au semis direct, sur 200 carrés ; une liste neuve jette l'ancienne ; fil mort, semis sur place ; ne relire que le repas entre deux pas donne les mêmes bouchées | `cargo test -p godot_bridge wild` |
 | Les mesures ci-dessous (5 min) | la même, avec `-- --ignored --nocapture` |
 
 ## Mesures (graines 1 à 10)
@@ -140,7 +147,7 @@ Les points tirés qui manquent d'eau ne sont pas listés un par un.
 
 **Trois jours d'un robot simple**, graine 3, rivières comprises, douze gîtes en forêt tempérée, taïga, savane et désert, à 142 à 558 m de l'eau : aucun mort, 28 à 41 bouchées, 3 à 6 fois à l'eau. Au désert à plus de 500 m de l'eau, la marge est mince : la soif descend à 4 % et, avec trois conduites moins prudentes (rentrer sans finir de boire, ne pas manger en route, trotter lentement), il est mort dans deux des trois gîtes du désert. Le robot a été corrigé, pas les règles. Immobile contre une plante, l'eau à la bouche, on meurt de faim au quatrième jour au plus tard.
 
-**Coût** : semer un carré prend 35 µs en médiane, 82 µs à 90 % ; pire relevé 51 ms, machine chargée (2,9 ms dans une autre passe). Lire les eaux : 3 ms au chargement. Eau à portée : 2 à 3 µs, 94 au pire.
+**Coût** : semer un carré prend 35 µs en médiane, 82 µs à 90 % ; pire relevé 51 ms, machine chargée (2,9 ms dans une autre passe) ; en jeu, sur un fil. Lire les eaux : 3 ms au chargement. Eau à portée : 2 à 3 µs, 94 au pire.
 
 ## Limites
 

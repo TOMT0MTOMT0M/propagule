@@ -14,8 +14,19 @@ const FLARE := 1.35
 const TALL := 50.0
 ## Place laissée autour d'un corps qu'on pose, en hauteurs de hanche.
 const ROOM := 1.6
+## Troncs gardés à part pour `shelters` : de quoi courir `EVERY` et une image de plus sans relire.
+const CLOSE := 8.0
+## À moins de tant de la limite, l'arrondi des grandes places déciderait : on demande aux bois (m).
+const DOUBT := 0.05
+
+## Réponses de `shelters` lues dans la liste, et demandées aux bois. Pour la preuve.
+var from_list := 0
+var from_woods := 0
 
 var _known := {}
+## Tels que les bois les rendent, à moins de `CLOSE` de `_seen_at`, et l'état des bois d'alors.
+var _close := PackedVector3Array()
+var _woods_then := Vector2i.ZERO
 var _seen_at := Vector2.INF
 var _left := 0.0
 
@@ -35,7 +46,11 @@ func look(at: Vector2) -> void:
 	_left = AGAIN
 	_seen_at = at
 	var here := {}
+	_close.clear()
+	_woods_then = _woods_now()
 	for trunk: Vector3 in land.woods.obstacles(at, AROUND):
+		if at.distance_to(Vector2(trunk.x, trunk.y)) < CLOSE:
+			_close.append(trunk)
 		var key := Vector2i((Vector2(trunk.x, trunk.y) * 100.0).round())
 		here[key] = true
 		if _known.has(key):
@@ -49,6 +64,29 @@ func look(at: Vector2) -> void:
 		if not here.has(key):
 			_solids.remove(_known[key])
 			_known.erase(key)
+
+
+## Un arbre à moins de `reach` ? Exactement ce que disent les bois (`obstacles`), c'est une entrée de
+## la règle ; la liste ne répond que là où elle ne peut pas s'en écarter.
+func shelters(at: Vector2, reach: float) -> bool:
+	var unsure := at.distance_to(_seen_at) + reach > CLOSE - DOUBT or _woods_now() != _woods_then
+	if not unsure:
+		for trunk in _close:
+			var gap := at.distance_to(Vector2(trunk.x, trunk.y))
+			if gap < reach - DOUBT:
+				from_list += 1
+				return true
+			unsure = unsure or gap < reach + DOUBT
+	if not unsure:
+		from_list += 1
+		return false
+	from_woods += 1
+	return not land.woods.obstacles(at, reach).is_empty()
+
+
+## Change dès qu'un morceau de bois est planté ou s'en va.
+func _woods_now() -> Vector2i:
+	return Vector2i(land.woods.pool.buckets.size(), land.woods.stats.plants)
 
 
 ## L'origine a bougé : aucune place d'avant ne vaut plus.
