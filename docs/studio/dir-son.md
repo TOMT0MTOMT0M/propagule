@@ -8,6 +8,15 @@ Ligne de goût (Tom a jugé la première version « slop ») : sobre, peu de cou
 
 Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages du système : [docs/son](../son/README.md).
 
+## À lire en premier (26/12/2026 au soir)
+
+Note de reprise complète : `out/essaim/dir-son/REPRISE.md`.
+
+- **Pas des troupeaux : commités et branchés** (`60a5e92`, [spec 024, lot 3](../specs/024-son-du-monde-ouvert.md), [page](../son/pas-des-troupeaux.md)). Un son par vrai contact, selon la masse, le sol, l'allure et la distance ; les cris passent devant, les pas du joueur ne sautent jamais. Preuve : contrôle sans affichage PASS, 45 s du vrai monde ouvert (20 bêtes, 576 pas, aucune erreur), rive identique, 29 contrôles sur 33. À juger à l'oreille : le galop, et un grand troupeau de très grosses bêtes tout près. Pas essayé : fuite et voyage en vraie partie.
+- **Film de présentation : bande-son livrée**, contrôle PASS (-15 LUFS, crête -1,8 dBTP, calée à l'image). Tom a validé la musique à l'écoute ; l'équilibre avec les sons n'a été que mesuré. Bilan : `out/studio/film/bilan-dir-son.md`. `out/studio/film/son` reste entier tant que Tom n'a pas dit que le film lui va.
+- **Ensuite, dans l'ordre** : l'extrait des pas jusqu'à Tom ; les niveaux d'une scène à l'autre (25 dB d'écart relevés dans le film) ; `--no-music` partout ; enregistrer le vol et la plongée, jamais entendus.
+- **Attendent l'oreille de Tom** : `out/studio/son/desert/`, `out/studio/son/ouvert/`, pas des troupeaux.
+
 ## Campagne performances (26/12/2026, décision 145)
 
 **Phase 1 faite** : quatre lectures du code, notes dans `out/essaim/dir-son/perf/` (`1-musique`, `2-ambiances`, `3-voix`, `4-mixage-et-chargement`). Rien n'a été lancé : les durées sont estimées ou lues dans les dates du cache.
@@ -46,7 +55,7 @@ Quatre lots, fichiers disjoints, sons identiques bit à bit (empreintes avant et
 
 **Piège** : toucher `voice_synth.gd`, `voice_body.gd`, `voice_gestures.gd` ou `sound_canvas.gd` refait tout le cache d'ambiance. Aucun lot n'y touche. Le jour où la météo, le vol ou la plongée arrivent dans le monde ouvert, ajouter leurs sons à sa liste, sinon ils restent muets sans erreur.
 
-## Son du monde ouvert : en cours (25/12/2026, à lire en premier)
+## Son du monde ouvert (25/12/2026)
 
 Spec : [024](../specs/024-son-du-monde-ouvert.md). Lot 1 : ambiances par milieu, vent dans les arbres, mer et rivières, pas et glissade. Lot 2, quand `dir-jeu` aura posé la faune : ses voix.
 
