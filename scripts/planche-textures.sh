@@ -89,8 +89,10 @@ def grid(cells, columns, path):
 grid([tile(f"{out}/{n}.png", n) for n in names], min(3, len(names)), f"{out}/planche.png")
 if before:
     for n in names:
-        if os.path.isfile(f"{before}/{n}.png"):
-            grid([tile(f"{before}/{n}.png", f"{n} : avant", 1280, 720), tile(f"{out}/{n}.png", f"{n} : apres", 1280, 720)], 2, f"{out}/paire-{n}.png")
+        # Une planche rangée est compressée (décision 162) : son avant est souvent un .jpg.
+        old = next((p for p in (f"{before}/{n}.png", f"{before}/{n}.jpg") if os.path.isfile(p)), None)
+        if old:
+            grid([tile(old, f"{n} : avant", 1280, 720), tile(f"{out}/{n}.png", f"{n} : apres", 1280, 720)], 2, f"{out}/paire-{n}.png")
         else:
             print(f"PLANCHE: pas d'avant pour {n}")
 PY
