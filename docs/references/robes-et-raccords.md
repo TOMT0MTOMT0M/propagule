@@ -1,0 +1,126 @@
+# Robes et raccords : ce qui fait un seul animal
+
+Direction Créatures, 26/12/2026. Éclaireur : rien n'a été codé ni lancé.
+
+**Réponse.** Un animal réel se lit d'un bloc parce qu'une seule robe passe sur tout (dos sombre, ventre clair, motif qui rapetisse vers les bouts), que les teintes vives restent rares et bien placées, et que chaque membre sort d'une masse, jamais d'une surface lisse.
+
+**Marques.** [F] fiche du dossier, avec le statut qu'elle donne au chiffre. [L] page lue. [R] résultat de recherche seul. [C] calculé ici. [E] déduit ou estimé par moi. **Aucune photo n'a été vue** : seules les pages Commons ont été ouvertes (espèce, licence, description). « Regarder » dit quoi vérifier, pas ce que j'ai constaté.
+
+**Vu sur nos deux images.** Bête orange : houppe turquoise, branchies roses, tête brune, ailes aux bandes d'une autre échelle que le corps ; l'aile sort du flanc sans épaule. Planche : pattes d'araignée groupées sous un cou de vertébré, ailes jaunes minuscules, éclat de céramique égal partout.
+
+## 1. Robe entière
+
+**Nos fiches.** Dos 0,15 à 0,3 de clarté, ventre 0,7 à 0,9, fondu au tiers bas, pour les nageurs [F `anatomie-aquatique` §6, estimé]. Vif à la gorge et au bas des flancs, dos dense, bouts foncés [F `pelage-et-cuir-mouilles`, photos regardées]. Toupet de queue sombre [F `pieces-de-surface` §4].
+
+**Ajouté.**
+- **Contre-ombrage** : dos sombre, ventre clair, chez mammifères, oiseaux, reptiles, poissons et insectes. Inversé chez des bêtes bien défendues (mouffette, ratel) et celles qui vivent à l'envers [L1].
+- **Le motif change avec la grosseur de la partie** : sur une queue qui s'effile, la tache fait le tour et devient anneau. Un tacheté peut avoir la queue rayée, jamais l'inverse [L2, modèle mathématique]. Guépard : environ 2 000 taches de 3 à 5 cm, 4 à 6 anneaux sur le dernier tiers de la queue ; gorge, ventre et dessous des pattes blancs, sans marque [L3].
+- **Membres** : bandes en travers de l'os (zèbre) ; au-dessus des pattes avant, la bande se dédouble pour passer du flanc au membre [L4]. Larges sur la croupe, étroites en bas [R1]. Girafe d'Afrique du Sud : taches plus petites en descendant ; chez Rothschild, elles passent rarement le jarret [L5].
+- **Accents** : sur 538 oiseaux d'Australie, les teintes voyantes sont vers la tête et le dessous, les plus discrètes sur le dos ; exception, le croupion, que l'aile peut cacher. La place n'explique que 15 à 19 % de la variation : tendance, pas loi [L6]. Mandrill : corps brun olive, vif à la face et à la croupe [L7].
+- **Combien de teintes** : chez 9 186 oiseaux, noir, gris, blanc et bruns dominent ; les teintes rares couvrent en général moins de 1 % de l'image, et aucune espèce n'est d'une seule couleur [L8]. Départ pour nous [E] : un fond, sa version sombre, sa version claire, **un** accent sur 2 à 10 % du corps.
+- **Pièces rapportées** [E] : crinière et crête = teinte du dos, plus sombre ; aile = fond du corps à la racine ; antennes et pattes d'insecte = teinte du corps ; branchies = chair, seul rose admis. Une pièce peut porter l'accent si la gorge ou la face le reprend.
+
+| Photo | Licence | Regarder |
+|---|---|---|
+| [Zèbre de Hartmann, de profil](https://commons.wikimedia.org/wiki/File:Equus_zebra_hartmannae_-_Etosha_2015.jpg) | CC BY-SA 4.0 | bandes de la croupe au sabot, crinière dans le motif |
+| [Okapi](https://commons.wikimedia.org/wiki/File:Okapi_2.jpg) | CC BY-SA 3.0 | corps uni, rayures aux seules pattes |
+| [Guépard](https://commons.wikimedia.org/wiki/File:South_African_cheetah_(Acinonyx_jubatus_jubatus).jpg) | CC BY-SA 4.0 | taille des taches, queue, ventre |
+| [Agame de Mwanza, mâle](https://commons.wikimedia.org/wiki/File:Agama_mwanzae_male.jpg) | CC BY-SA 3.0 | où s'arrête la couleur vive |
+
+## 2. Raccords
+
+**Nos fiches.** Pas de membre visible au-dessus du coude, omoplate et triceps affleurent de 0,03 à 0,08 rayon du tronc ; bassin oblique ; base du cou de 0,6 à 0,75 de la profondeur de poitrine [F `anatomie-mammiferes` §3.3 et 3.4, estimé]. Doigts et plis : `ailes-repliees`.
+
+**Ajouté.**
+
+| Aile | Attache réelle | Ce que l'œil doit voir [E] |
+|---|---|---|
+| Chauve-souris | membrane du cou au premier doigt, du dernier doigt à la patte arrière, puis entre les pattes ; elle prolonge la peau de l'abdomen [L9] | aucune racine étroite : la toile court le long du flanc, poil puis peau nue en lisière |
+| Oiseau | pli élastique de l'épaule au poignet, second pli du corps au coude [L9] ; muscles de vol sur le bréchet, 25 à 40 % de la masse [L10] | poitrine bombée ; plumes d'épaule en tuiles qui cachent l'articulation |
+| Insecte | membrane et petites plaques, entre le dessus et le flanc du thorax ; parfois une écaille (tegula) sur la base [L11, L12] | thorax bombé, racine étroite, nervures qui convergent, charnière nette |
+| *Draco* | côtes allongées [F `ailes-repliees` §1] | la toile part du flanc, les pattes restent libres dessous |
+
+Articulation de patte : pli de peau et creux d'aisselle chez le vertébré ; anneau de membrane souple entre plaques dures chez l'arthropode [L12 pour la hanche, le reste E].
+
+| Photo | Licence | Regarder |
+|---|---|---|
+| [Vautour fauve en vol](https://commons.wikimedia.org/wiki/File:Gyps_fulvus_in_flight.jpg) | CC BY-SA 3.0 | épaule, bord avant de l'aile, poitrine |
+| [Roussette à tête grise](https://commons.wikimedia.org/wiki/File:Grey_headed_flying_fox_-_skimming_water_-_AndrewMercer_-_DSC00530.jpg) | CC BY-SA 4.0 | passage du poil à la toile, attache à la patte |
+| [*Draco volans*, de profil](https://commons.wikimedia.org/wiki/File:Flying_lizard_(Draco_volans)_male.jpg) | CC BY-SA 4.0 | flanc au départ de la toile |
+| [Libellule *Pantala*, de dessus](https://commons.wikimedia.org/wiki/File:Pantala_flavescens-Kadavoor-2017-05-04-002.jpg) | CC BY-SA 4.0 | quatre racines sur le seul thorax |
+
+## 3. Plans de corps et taille d'aile
+
+| | Vertébré | Insecte | Arachnide |
+|---|---|---|---|
+| Pattes | 4 membres, aile comprise [E, manuel] | 6, toutes au thorax [L13] | 8, toutes à l'avant du corps [L14] |
+| Parties de la patte | 3 segments + pied [F `biomecanique` §2.1] | hanche, trochanter, fémur, tibia, tarse [L13] | 7, avec rotule et métatarse [L13] |
+| Tête et cou | cou ; 7 vertèbres chez presque tous les mammifères [L15] | tête contre le thorax, pas de cou long [E] | pas de tête séparée [L14] |
+| Ailes | un membre avant transformé | en plus des pattes, thorax seul [L12] | jamais, ni antennes [L14] |
+
+L'abdomen de l'insecte adulte ne porte pas de patte [L12]. Cou d'une bête étrange : 0,5 longueur de tête au plus [F `tetes-etranges`, règle 5]. Six pattes et un long cou de vertébré : aucun modèle vivant ; si on le garde, étager trois ceintures le long du tronc au lieu de grouper les pattes [E].
+
+**Lois d'aile** (M en kg). Oiseaux : surface ∝ M^0,72, envergure ∝ M^0,39 [L16, L17]. Chauves-souris : M^0,64 et M^0,32 [L17]. Insectes : longueur d'aile ∝ M^0,4 [L16]. Coefficients publiés non trouvés. **Calage maison** sur les quatre oiseaux de `biomecanique` §4.1 : **S ≈ 0,13·M^0,72 m², b ≈ 1,1·M^0,39 m** [C] ; à un facteur 1,7 près, le vautour a bien plus de surface.
+
+| Masse | Surface | Envergure | Charge | Une aile ouverte / tronc (épaule-hanche, loi des félins, `anatomie-mammiferes` §1.1) |
+|---|---|---|---|---|
+| 0,1 kg | 0,025 m² | 0,45 m | 4 kg/m² | 1,4 |
+| 1 kg | 0,13 m² | 1,1 m | 8 | 2 |
+| 10 kg | 0,68 m² | 2,7 m | 15 | 2,8 |
+| 30 kg | 1,5 m² | 4,1 m | 20 | 3,3 |
+| 70 kg | 2,8 m² | 5,8 m | 25 | 3,7 |
+
+La loi atteint vers 67 kg [C] le plafond de 25 kg/m² [F `science-du-vivant` §3.3]. **Records** : outarde, 11 à 19 kg, un signalement à 21 [F `biomecanique` §4.2] ; roussette, 1,4 kg pour 1,5 à 1,7 m [L18] ; *Argentavis*, fossile, 70 à 72 kg, surtout planeur [R2] ; ptérosaures, 200 à 250 kg pour 10 à 11 m [L19] ; papillon *Endoxyla*, 30 g [L20]. **Limites** : tendances entre espèces, à ne pas prolonger ; colibris exclus.
+
+| Photo | Licence | Regarder |
+|---|---|---|
+| [Outarde kori en vol](https://commons.wikimedia.org/wiki/File:Ardeotis_kori_flying.JPG) | CC BY 3.0 | taille d'aile d'un très lourd |
+| [Scarabée rhinocéros, élytre droit ôté](https://commons.wikimedia.org/wiki/File:Oryctes_nasicornis_detail.jpg) | CC BY 4.0 | aile rangée sous l'élytre |
+
+## 4. Brillance
+
+**Nos fiches.** Mouillé : reflets larges groupés sur le dessus, reste sombre et mat ; la peau garde environ la moitié de sa clarté [F `pelage-et-cuir-mouilles`]. Reflet de cornée petit et net [F `yeux`]. Truffe nue, craquelée, humide [F `pieces-de-surface` §3].
+
+**Ajouté.** Le film d'eau brille parce que sa surface est lisse, et il assombrit [R3]. Les grenouilles de terre et de soleil sécrètent leur mucus régulièrement ; chez les autres, l'humidité dépend du milieu ; glandes plus denses sur le dos [L21]. L'hippopotame resté trop longtemps à sec se craquelle [L22]. Les surfaces vivantes vont du mat au miroir sans classe nette [R4]. **Aucune rugosité mesurée trouvée** : les valeurs suivantes sont des départs [E].
+
+| Rugosité (0 miroir, 1 mat) | sec | mouillé |
+|---|---|---|
+| Œil | 0,05 | 0,05 |
+| Lèvres, gencives, bord des paupières | 0,2 à 0,3 | 0,15 |
+| Truffe | 0,3 à 0,4 | 0,2 |
+| Amphibien d'eau / crapaud | 0,35 / 0,65 | 0,15 à 0,25 |
+| Écaille de reptile ; creux entre écailles | 0,45 à 0,6 ; 0,8 | 0,2 à 0,3 |
+| Cuir nu ; genoux, soles, plis | 0,65 ; 0,85 | 0,25 à 0,35 |
+| Cuticule lisse / mate ou poilue | 0,2 à 0,35 / 0,7 | peu de changement |
+
+Sur un même corps sec, compter 0,3 d'écart au moins entre la zone la plus lisse et la plus mate, œil exclu [E]. Dans `skin.gdshader`, le film de base (`wetness`) suit un bruit et les creux, pas l'anatomie ; seuls les bords de la bouche et des ouvertures ont leur réglage (`lip_wet`). C'est la cause probable de la « céramique » [E, lecture du code].
+
+| Photo | Licence | Regarder |
+|---|---|---|
+| [Truffe de chien](https://commons.wikimedia.org/wiki/File:Dog_nose_macro_close_up.JPG) | CC BY-SA 3.0 | grain, éclats brisés, limite avec le poil |
+| [Crapaud commun](https://commons.wikimedia.org/wiki/File:Bufo_bufo_on_grass2.JPG) | CC BY-SA 3.0 | peau mate, œil brillant |
+| [Hippopotame sortant de l'eau](https://commons.wikimedia.org/wiki/File:Hippo_(Hippopotamus_amphibius)_going_out_of_the_water.jpg) | CC BY-SA 4.0 | où l'eau brille, où la peau reste mate |
+
+## Dix règles pour le juge
+
+1. **Un fond, un accent.** Hors yeux et bouche, une seule famille de teinte et un accent au plus, sur 2 à 10 % du corps. [E, d'après L8]
+2. **L'accent est à sa place** : face, gorge, crête, bas des flancs ou croupe ; pas en plaque au milieu du dos. [L6, L7 ; `pelage-et-cuir-mouilles`]
+3. **Dos plus sombre que ventre**, en fondu, y compris sur cou et queue ; sauf bête à signal d'alerte. [L1 ; valeurs : `anatomie-aquatique` §6]
+4. **Le motif rapetisse vers les bouts** : en travers des pattes, en anneaux sur la queue, jamais plus gros en bas qu'au tronc. [L2, L4, L5]
+5. **Chaque pièce part de la robe** : à sa base, crinière, crête, aile ou antenne a la teinte de la peau voisine. [E]
+6. **Aucun membre planté** : on voit une masse au-dessus du coude et du genou, et un creux d'aisselle. [`anatomie-mammiferes` §3.3]
+7. **L'aile a une épaule** : toile le long du flanc, plumes en tuiles sur poitrine bombée, ou charnière sur thorax ; jamais une carte posée. [L9 à L12]
+8. **Un seul plan de corps** : pattes d'arthropode au thorax et sans long cou, ou membres de vertébré étagés le long du tronc. [L12 à L14 ; `tetes-etranges`]
+9. **Aile à la mesure du corps** : ouverte, une aile vaut au moins 1,4 fois le tronc à 0,1 kg, 2 à 1 kg, 3 à 30 kg ; sinon, elle ne vole pas. [C, d'après L16 et `biomecanique` §4.1]
+10. **La brillance a une adresse** : à sec, œil, lèvres et truffe brillent, genoux et plis sont mats ; mouillée, les reflets sont sur le dessus. [`yeux`, `pelage-et-cuir-mouilles` ; écarts : E]
+
+**À la place de la direction** : d'abord les règles 1, 3 et 5 (couleurs seules), puis 6 et 7. Piège : repeindre une aile sans épaule, elle restera une carte.
+
+## Non trouvé
+
+Rugosité ou brillant mesurés sur peau animale ; hauteur du passage dos-ventre chez les bêtes terrestres ; part du corps en couleur vive chez les mammifères et reptiles ; coefficients d'origine de Rayner et de Norberg ; loi de surface d'aile des insectes ; définition sourcée des plumes scapulaires ; photo libre d'une épaule ou d'une hanche de mammifère choisie pour cela.
+
+## Sources
+
+Lues, en partie pour les longues : [L1](https://en.wikipedia.org/wiki/Countershading) · [L2](https://plus.maths.org/content/how-leopard-got-its-spots) · [L3](https://en.wikipedia.org/wiki/Cheetah) · [L4](https://en.wikipedia.org/wiki/Zebra) · [L5](https://en.wikipedia.org/wiki/Giraffe) · [L6, prépublication](https://www.biorxiv.org/content/10.1101/647727v1.full) · [L7](https://en.wikipedia.org/wiki/Mandrill) · [L8](https://pmc.ncbi.nlm.nih.gov/articles/PMC10450850) · [L9](https://en.wikipedia.org/wiki/Patagium) · [L10](https://en.wikipedia.org/wiki/Bird_anatomy) · [L11](https://en.wikipedia.org/wiki/Insect_wing) · [L12](https://en.wikipedia.org/wiki/Insect_morphology) · [L13](https://en.wikipedia.org/wiki/Arthropod_leg) · [L14](https://en.wikipedia.org/wiki/Arachnid) · [L15](https://en.wikipedia.org/wiki/Cervical_vertebrae) · [L16, cite Rayner 1988 et Weis-Fogh 1973](https://journals.biologists.com/jeb/article/208/9/1645/9370/Models-and-the-scaling-of-energy-costs-for) · [L17, extraits, cite Norberg et Rayner 1987](https://sites.usc.edu/drydenwt/files/2022/06/HJS_BB_09.pdf) · [L18](https://en.wikipedia.org/wiki/Giant_golden-crowned_flying_fox) · [L19](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0013982) · [L20](https://en.wikipedia.org/wiki/List_of_largest_insects) · [L21](https://www.frontiersin.org/articles/10.3389/fimmu.2018.03128/full) · [L22](https://en.wikipedia.org/wiki/Hippopotamus)
+Résultat seul : [R1](https://en.wikipedia.org/wiki/Plains_zebra) · [R2](https://en.wikipedia.org/wiki/Argentavis) · [R3](https://groups.csail.mit.edu/graphics/pubs/wet_materials_egwr99.pdf) · [R4](https://minerva-access.unimelb.edu.au/server/api/core/bitstreams/f71f6a6b-bafe-40fa-adb7-5480e422758e/content)
