@@ -436,13 +436,15 @@ void fragment() {
 		skins[4].color *= site_silt * silt_tint;
 #ifdef OPEN_WORLD
 		skins[1].color = open_turf(skins[1].color, grass);
-		skins[0].color = open_dye(0, skins[0].color, open_soil, open_picked);
-		skins[1].color = open_dye(1, skins[1].color, open_soil, open_picked);
-		skins[3].color = open_dye(3, skins[3].color, open_soil, open_picked);
-		skins[4].color = open_dye(4, skins[4].color, open_soil, open_picked);
 #endif
 		for (int i = 0; i < 5; i++) {
 			if (w[i] > 0.02) {
+#ifdef OPEN_WORLD
+				// Une matière absente du mélange n'est pas teintée : ni moyenne lue, ni bruit du lichen.
+				if (i != 2) {
+					skins[i].color = open_dye(i, skins[i].color, open_soil, open_picked);
+				}
+#endif
 				float k = max(w[i] - top + 0.16, 0.0);
 				part[i] = k;
 				color_sum += skins[i].color * k;
