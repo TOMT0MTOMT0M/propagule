@@ -13,9 +13,11 @@ uniform vec3 sun_dir = vec3(0.0, 0.2, -1.0); // posé par shore/day_light.gd
 uniform float sky_gain = 1.0;
 
 varying vec3 world;
+varying flat vec3 sky_above; // le ciel qui éclaire l'eau, le même pour toute la nappe
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	sky_above = sky_light_baked(vec3(0.3, 0.9, 0.3), sun_dir, 6) * sky_gain;
 }
 
 void fragment() {
@@ -35,12 +37,11 @@ void fragment() {
 	vec3 ray = reflect(sight, up);
 	ray.y = abs(ray.y);
 	vec3 mirror = sky_light_baked(ray, sun_dir, 6) * sky_gain;
-	vec3 above = sky_light_baked(vec3(0.3, 0.9, 0.3), sun_dir, 6) * sky_gain;
 	vec3 body = mix(vec3(0.10, 0.19, 0.16), vec3(0.018, 0.055, 0.065), 1.0 - exp(-deep * 0.5));
 	NORMAL = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
 	ALBEDO = body;
 	ROUGHNESS = 0.12;
 	SPECULAR = 0.35;
-	EMISSION = body * above * 0.8 * (1.0 - fresnel) + mirror * fresnel;
+	EMISSION = body * sky_above * 0.8 * (1.0 - fresnel) + mirror * fresnel;
 	ALPHA = smoothstep(0.0, 0.05, through) * max(fresnel, 1.0 - 0.75 * exp(-deep * 1.4));
 }
