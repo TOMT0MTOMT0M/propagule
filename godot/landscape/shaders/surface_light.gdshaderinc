@@ -3,7 +3,11 @@
 
 void light() {
 	vec3 sun = LIGHT_COLOR * ATTENUATION;
-	if (LIGHT_IS_DIRECTIONAL) {
+	if (LIGHT_IS_DIRECTIONAL
+#ifdef OPEN_WORLD
+			&& ATTENUATION > 0.0 // à l'ombre le produit est nul : les trois bruits du nuage ne servent à rien
+#endif
+	) {
 		sun *= cloud_sun(sun_at, mat3(INV_VIEW_MATRIX) * LIGHT, TIME);
 	}
 	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);

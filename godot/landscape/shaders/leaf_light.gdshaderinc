@@ -6,7 +6,11 @@ void light() {
 	float behind = clamp(0.45 - facing * 0.55, 0.0, 1.0);
 	float forward = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 5.0);
 	vec3 power = LIGHT_COLOR * ATTENUATION / PI;
-	if (LIGHT_IS_DIRECTIONAL) {
+	if (LIGHT_IS_DIRECTIONAL
+#ifdef OPEN_WORLD
+			&& ATTENUATION > 0.0 // voir surface_light.gdshaderinc
+#endif
+	) {
 		power *= cloud_sun(sun_at, mat3(INV_VIEW_MATRIX) * LIGHT, TIME);
 	}
 	DIFFUSE_LIGHT += power * (front * 0.88 + BACKLIGHT * (behind * 0.55 + forward * 1.5));
