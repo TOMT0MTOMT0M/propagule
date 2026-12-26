@@ -9,6 +9,7 @@ extends Node3D
 const Orbit := preload("res://satellite/orbit.gd")
 const PlanetView := preload("res://satellite/planet_view.gd")
 const Banner := preload("res://satellite/banner.gd")
+const PlanetSound := preload("res://audio/ambience/planet_sound.gd")
 
 const SERIES: Array[int] = [40000, 15000, 6000, 4000, 2000, 1000, 500, 200]
 const FILM_SECONDS := 10.0
@@ -22,6 +23,7 @@ var data := _view.data
 
 var _options := {}
 var _banner := Banner.new()
+var _sound: PlanetSound
 var _by_hand := true
 ## Vitesses qui s'éteignent d'elles-mêmes : est, sud (part de la hauteur par s), zoom (e par s), cap, angle.
 var _slide := Vector2.ZERO
@@ -46,10 +48,19 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	_place()
+	if _by_hand:
+		_sound = PlanetSound.new()
+		add_child(_sound)
 	if _by_hand or _options.has("bandeau"):
 		_hang_banner()
 	if not _by_hand:
 		_work.call_deferred()
+
+
+## L'outil n'a pas de chef d'orchestre pour fermer la banque de sons à sa place.
+func _exit_tree() -> void:
+	if _sound != null:
+		PlanetSound.Bank.shutdown()
 
 
 func _open_window() -> void:
@@ -99,6 +110,8 @@ func _process(delta: float) -> void:
 	if _by_hand:
 		_steer(delta)
 	_view.show_planet(delta)
+	if _sound != null:
+		_sound.watch(_view)
 	if _banner.is_inside_tree():
 		_banner.tell(_where(), _command())
 

@@ -9,7 +9,7 @@ Mis à jour le 26/12/2026. Spec : [033](../specs/033-la-planete-s-entend.md). Re
 | Écran | Comment on y arrive | Son |
 |---|---|---|
 | « Où naître ? » (`globe/globe_proof.gd`) | en jeu, à chaque partie neuve : cellule ou monde ouvert | oui |
-| Satellite (`satellite/satellite.gd`) | jamais en jeu : outil de studio, `scripts/satellite.sh` | branchement écrit, jamais lancé, attend l'accord de `dir-monde` ; à la main seulement, pas pour les images ni les films |
+| Satellite (`satellite/satellite.gd`) | jamais en jeu : outil de studio, `scripts/satellite.sh` | oui, à la main seulement (essayé 16 s sans erreur, son pas enregistré), pas pour les images ni les films |
 | Carte du menu de contrôle (`world/debug/debug_map.gd`) | menu de développement | non : une carte à plat, sans hauteur |
 
 ## API
