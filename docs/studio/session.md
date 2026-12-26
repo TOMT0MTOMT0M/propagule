@@ -325,3 +325,9 @@ Quatre minutes de jeu, aucune erreur au journal (`out/console/jeu-20261226-11375
 Il n'a pas remarqué d'autre changement : les gains de la nuit (naissances à 11–16 ms par bête dans son journal, recentrage, planète gardée) ne se voient pas en quatre minutes, et les images par seconde n'ont pas bougé tant que l'herbe n'est pas triée.
 
 Pendant sa partie, deux passages sans affichage sont partis malgré `TOM-JOUE` : la règle ne couvrait que les fenêtres. `dir-technique` l'étend. Cause du gel du PC : non trouvée ; le PC s'est figé sans s'éteindre, et c'est arrivé aussi le 23/12 et le 16/11. Piste ouverte : le calque de Twitch Studio s'injecte dans le Vulkan du jeu.
+
+### 26/12, 13 h 25 : pause totale demandée par Tom, puis reprise
+
+Tom a demandé de tout mettre en pause, sans donner de raison. Les cinq directions ont arrêté programmes et agents et déposé leur travail en correctifs sous `out/essaim/<direction>/` ; aucun programme ne tournait à 13 h 27. Il a levé la pause dans l'après-midi : drapeau `TOM-JOUE` retiré, branche poussée jusqu'à `4c1a219`, signal donné aux cinq directions.
+
+Ordre à la reprise : les deux défauts que Tom a joués d'abord (boire sans eau visible, collisions entre créatures), puis une ronde pour figer une version jouable avant son départ du 27/12 ; le corps du joueur (R7, R6, R8) ; le verrou Rust à commiter ; le tri de l'herbe, qui n'entre pas sans ses sept mesures. Place libre pour `out/` : 106 Go, à 6 Go du seuil où Rust est refusé.
