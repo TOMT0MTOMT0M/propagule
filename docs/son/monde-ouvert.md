@@ -20,7 +20,7 @@ sound.setup(land.weather.sky, world_seed)
 | `step(matière, masse, impact, patte, place)` | chaque patte posée | relayé à `footstep`, matière précisée par le lieu |
 | `moved(by)` | au recentrage | les points de pose retenus suivent |
 | `quiet()` | au voyage | les couches s'effacent et restent muettes jusqu'au prochain `follow` |
-| `ambience()` | | le nœud de la rive (atterrir, plonger, manger : rien n'est branché ici) |
+| `ambience()` | | le nœud de la rive : atterrir, voler, planer, plonger (`world/open_moves.gd`, `_voice`) |
 
 Sans `heard` dans le pont, le monde sonne comme une prairie : vent, arbres réels, pas, glissade. Ni mer ni bêtes du lieu.
 
@@ -102,5 +102,6 @@ Les lignes maquis, prairie, désert et côte datent des recettes retouchées (m�
 - Rivières : muettes en jeu ; leurs extraits sont rendus avec l'interrupteur ouvert.
 - Pas sur le sable : adoucis le 25/12/2026 (de 69 % à 1,9 % d'énergie au-dessus de 4 kHz sur la recette seule), à écouter quand même.
 - La neige au sol ne vient que de la météo ou de la glace : la toundra enneigée par le biome sonne en terre ou en litière.
-- Atterrissage, plongée, eau sous le corps, souffle : non branchés dans le monde ouvert.
+- Vol, plané, atterrissage, plongée et sourdine de l'eau : branchés (`3879639`), pas encore écoutés en jeu. Le souffle (`breath_in`, `breath_out`) ne l'est pas.
+- Extrait du vol et de la plongée, à faire : `world/open_moves_proof.gd` avec `--write-movie <x.avi> --fixed-fps 60 --resolution 160x90` et `-- --moves=wings` puis `--moves=bare`.
 - Au premier lancement, les sons se calculent en fond ; les couches entrent à mesure qu'ils sont prêts.
