@@ -380,7 +380,7 @@ const FAMILIES: Array[Dictionary] = [
 		"down": 5200,
 		"down_length": 0.060,
 		"down_root": Color(0.14, 0.08, 0.18),
-		"down_tip": Color(0.66, 0.36, 0.18),
+		"down_tip": Color(0.47, 0.32, 0.35),
 		"voice": {"mouth": 0.6, "roughness": 0.3, "diet": 0.5, "individual": 14},
 	},
 	{

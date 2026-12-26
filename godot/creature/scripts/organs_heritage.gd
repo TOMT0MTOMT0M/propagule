@@ -161,15 +161,17 @@ func _crest(rear: float, front: float, u: float, tall: float) -> void:
 ## Branchies externes de part et d'autre du cou, couleur de chair et sans lueur ; une poche
 ## à la gorge si la cornue a grossi.
 func _gills(plan: RefCounted, u: float, force: float) -> void:
-	material(
-		"gill",
-		{
-			"root_color": _tones["throat"],
-			"tip_color": _tones["flesh"],
-			"sway": 0.20,
-			"droop": 0.20
-		}
-	)
+	# La tige du bas sort de la gorge, celle du haut du cou : chacune a la teinte de sa peau.
+	for stalk in 3:
+		material(
+			"gill%d" % stalk,
+			{
+				"root_color": (_tones["throat"] as Color).lerp(_tones["base"], stalk * 0.5),
+				"tip_color": _tones["flesh"],
+				"sway": 0.20,
+				"droop": 0.20
+			}
+		)
 	var neck: RefCounted = (
 		plan.bones[plan.neck[0]] if not plan.neck.is_empty() else plan.bones[plan.trunk[-1]]
 	)
@@ -183,7 +185,7 @@ func _gills(plan: RefCounted, u: float, force: float) -> void:
 			)
 			# Vers le côté et le bas : les voiles, elles, montent.
 			var way := Vector3(side, stalk * 0.38 - 0.42, -0.75).normalized()
-			strand("gill", i, way, Vector3.UP, long, u * 0.026)
+			strand("gill%d" % stalk, i, way, Vector3.UP, long, u * 0.026)
 			for barb in 7:
 				var spread := Vector3(
 					_random.randf_range(-0.2, 0.2),
@@ -191,7 +193,7 @@ func _gills(plan: RefCounted, u: float, force: float) -> void:
 					_random.randf_range(-0.4, 0.4)
 				)
 				strand(
-					"gill",
+					"gill%d" % stalk,
 					i,
 					way + spread * 0.7,
 					Vector3.UP,

@@ -66,7 +66,7 @@ Une seule fonction, `coat_tones.gd` (`of`), déduit les teintes de la peau (`loo
 | `base` | le fond, donc la peau au pied de la pièce | racine de toutes les pièces, bulbes |
 | `dark` | le fond × 0,62, plus saturé, jamais sous 0,2 de clarté | bout de la crête, veines, bord du visage du mât |
 | `light` | le fond aux 55 % vers le ventre | bout des antennes, tige, filaments, perle |
-| `throat` | le ventre, mêlé à la touche vive selon sa force | poche de gorge et pied des branchies, qui prolongent la touche |
+| `throat` | le ventre, mêlé à la touche vive selon sa force | poche de gorge et pied des branchies du bas, qui prolongent la touche ; celles du haut glissent vers `base` |
 | `flesh` | le ventre aux 65 % vers le sang de la peau, saturation 0,5 et clarté 0,6 au plus | bout des branchies, sans lueur |
 | `accent`, `glow` | la touche vive ; la même, en lumière | lueur du leurre et des bulbes |
 

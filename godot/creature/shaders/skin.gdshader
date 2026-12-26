@@ -317,6 +317,8 @@ void fragment() {
 		if (mouth.z > 0.0) {
 			throat = smoothstep(mouth.x - mouth.z * 3.2, mouth.x - mouth.z * 1.7, rest.z + mid.x * mouth.z * 0.4)
 					* (1.0 - smoothstep(0.32, 0.62, level));
+			// Ni sur un mât d'œil, qui monte au-dessus de la gueule.
+			throat *= 1.0 - smoothstep(0.35, 0.8, (rest.y - mouth.y) / mouth.z);
 		}
 		float vivid = clamp(max(flank * 0.25, throat), 0.0, 1.0) * flush_zone;
 		col = mix(col, color_flush * (1.0 + slow.x * 0.35), vivid * (1.0 - mark * mark_amount * 0.45));
