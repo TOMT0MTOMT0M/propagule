@@ -12,14 +12,15 @@ Cinq lots en cours depuis 21 h 20 (décision 170), fichiers disjoints. Détail d
 | R6, marche : hauteur, fémur, foulée et cadence selon la masse | cause trouvée (`cuisse/diagnostic.md`), code en cours dans `cuisse/tree` | |
 | D2, têtes, bouches en étoile comprises | en cours dans `tetes/tree` ; cas d'essai : espèces 48, 32, 45 | |
 | R4, matière et carapace selon le bâti | en cours dans `matiere/tree` | |
-| Peaux (espèces 45 et 40 : font jouet) | recherche en cours, `peaux/` ; spec ensuite | |
+| Peaux (font jouet) | cause trouvée (`peaux/diagnostic.md`), règles 21 à 23 de la spec 023 ; prochains lots : R2 complété, puis C5a | |
+| Corps mort (spec 034) | en cours dans `mort/tree` | |
 | R7, pattes avant du joueur | en cours dans `pattes/tree`, remise sur la branche | `pattes/R7-provisoire.patch` |
 | R6a, repli de l'aile | quatrième essai à regarder | `aile/essai4.patch` |
 | K3, pose en Rust | correctifs jamais empilés ni compilés sur la branche | `k3/`, notice `k3/branchement.md` |
 | Muscles du jeu | commité (`7af5f89`), vu sur trois corps ; **dû** : `juge`, coût, version jouable | |
 | K1, K2, K4, R1 | commités | |
 
-**Prochain lot : corps mort** ([spec 034](../specs/034-corps-mort.md), demandé par `dir-jeu` pour E7-3a), puis `species_kin` (spec 018, règles 71 à 75 et 79), après R4 et D2.
+**Prochains lots :** R2 (peaux au soleil), puis `species_kin` (spec 018, règles 71 à 75 et 79), après R4 et D2.
 
 Ordre ensuite : reste de R6, R9, R8, R2, R3 (après R4 : même `species.rs`), R5, C4, C5, K3. Les têtes relèvent de R4 et D2 dans la spec 023 (R2 y est la brillance).
 

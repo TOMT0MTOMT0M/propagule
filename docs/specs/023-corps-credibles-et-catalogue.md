@@ -46,7 +46,7 @@ Origine : Tom confirme que les bêtes se lisent comme des pièces posées ensemb
 13. **La robe se calcule sur la bête entière, et chaque pièce en hérite.** Peau, ailes, crête, antennes, branchies, poches, bulbes, duvet, cornes à venir : leurs couleurs se déduisent du fond, de sa version sombre et de sa version claire, jamais d'une valeur écrite dans la pièce. À sa base, une pièce a la teinte de la peau voisine (fiche robes, règle 5, [E]).
     - La marque a la teinte du fond, à 15° près, ou presque pas de couleur. [E] `fauna::hide` tient déjà 10°.
     - Dos plus sombre que ventre, en fondu, cou et queue compris (fiche robes, règle 3). Départ : clarté 0,15 à 0,3 au dos, 0,7 à 0,9 au ventre, chez les nageurs (`anatomie-aquatique` § 6, [E]) ; écart plus faible à terre. Le plafond `LIGHTEST` (205 sur 255) reste.
-    - Le motif s'éteint vers le bas des pattes, le museau et le dessous, ou y rapetisse ; il n'est jamais plus gros en bas qu'au tronc (fiche robes § 1, girafe, zèbre, guépard). Sur l'aile, il a l'échelle du corps.
+    - Le motif s'éteint vers le bas des pattes, le museau et le dessous, ou y rapetisse ; il n'est jamais plus gros en bas qu'au tronc (fiche robes § 1, girafe, zèbre, guépard). Sur l'aile, il a l'échelle du corps. Aucune tache n'est plus large que la moitié de la partie qui la porte [E]. Sur un pelage, son bord se fond sur la longueur d'un poil.
 14. **Une touche vive au plus**, sur 1 à 10 % du corps [E], fondue dans la peau voisine, à la gorge ou au bas des flancs : c'est là qu'elle est chez l'agame et le lézard ocellé (`pelage-et-cuir-mouilles`, « Couleurs franches », photos regardées), et les oiseaux la portent vers la tête et le dessous (fiche robes § 1). Un organe planté dans cette zone la prolonge ; les autres restent dans la robe. Les branchies sont couleur de chair, sans lueur. Yeux et bouche ne comptent pas. La lueur du leurre et des bulbes prend la couleur de la touche et ne se voit que dans l'ombre. La lignée se lit à la **forme** de ses organes et aux ocelles des ailes.
 15. **Le plan et la tête sont de la même famille.** Couples interdits : `anatomie-mammiferes` § 7, colonne « jamais avec » ([E]) : sabots sans griffes, crocs ni gueule large ; fouisseur sans grands yeux ni longues pattes ; long cou jamais avec tête lourde. S'y ajoutent les règles 7 à 10 d'`anatomie-aquatique` § 8. Ni crâne ni long cou de vertébré sur un corps à six pattes ou plus : aucun modèle vivant (fiche robes § 3).
 16. **Pour un plan d'arthropode, d'amphibien ou de tortue, tout vient avec le plan** : tête, yeux, cuirasse, matière et proportions. Le milieu ne choisit que la couleur.
@@ -56,8 +56,25 @@ Origine : Tom confirme que les bêtes se lisent comme des pièces posées ensemb
     - Aucune fiche ne donne de proportions chiffrées d'arthropode : à écrire, photos regardées.
 17. **Une aile porte son animal, ou elle n'est pas là.** Loi en entiers, plus bas. Nageoires, palmures et voile de dos ne sont pas des ailes.
 18. **L'aile sort d'une épaule.** Aile de peau : la toile court le long du flanc, sans racine étroite, et une masse de chair relie le bras au coffre. Aile d'insecte : racine étroite et charnière nette sur un thorax bombé (fiche robes § 2 ; ce que l'œil doit voir est [E]). Fermée, l'aile suit le flanc ; `ailes-repliees` n'a regardé aucune image et ne chiffre pas sa longueur.
-19. **La brillance a une adresse.** À sec, œil, lèvres et truffe brillent, genoux, soles et plis sont mats : 0,3 d'écart de rugosité au moins sur un même corps, œil exclu (fiche robes § 4, [E]). Le film d'eau vient de la pluie, de l'eau, ou d'une peau à mucus : amphibien, anguille, silure (`anatomie-aquatique` § 6). Mouillée, les reflets se groupent en larges plages sur le dessus (`pelage-et-cuir-mouilles`, observation 5).
+19. **La brillance a une adresse.** À sec, œil, lèvres et truffe brillent, genoux, soles et plis sont mats : 0,3 d'écart de rugosité au moins sur un même corps, œil exclu (fiche robes § 4, [E]). Le film d'eau vient de la pluie, de l'eau, ou d'une peau à mucus : amphibien, anguille, silure (`anatomie-aquatique` § 6). Mouillée, les reflets se groupent en larges plages sur le dessus (`pelage-et-cuir-mouilles`, observation 5). À sec, chaque matière a un plancher de rugosité que le tirage du luisant ne franchit pas : écaille 0,45, creux entre écailles 0,8, cuir 0,65 (fiche robes § 4, [E]). Le reflet irisé des écailles est rare et ne couvre jamais tout le corps. Les écailles ne se recouvrent pas toutes : chez un varan, elles se touchent.
 20. **Les règles 1 et 2 valent pour tous les plans, chacun à sa façon.** Coude vers l'arrière, genou vers l'avant, toujours : humérus 34 à 45° en arrière, fémur 13 à 20° en avant (`anatomie-mammiferes` § 2, mesuré chez les félins). Patte de vertébré écartée (`biomecanique` § 2.2) : la cuisse se fond dans le flanc par une masse couchée, avec un creux d'aisselle. [E] Patte d'arthropode : pas de chair, un anneau souple entre deux plaques dures (fiche robes § 2).
+
+**La peau suit le corps (ajout du 26/12)**
+
+21. **La robe se lit au soleil.** La couleur affichée en plein jour est celle de la fiche : un gris moyen reste un gris moyen. La correction se fait à l'envoi au shader ; la recette, l'exposition du monde et `LIGHTEST` ne bougent pas.
+    - Départ : un fond de clarté 138 ne s'affiche pas au-dessus de 185 au soleil [E] ; l'espèce 45 s'affiche aujourd'hui à 210.
+    - Dos plus dense et bouts plus sombres pour toutes les espèces, sans passer par `flush_zone`, qui reste la touche vive (règle 14).
+    - La lumière ne diffuse sous la peau que là où elle est nue et mince : oreille, toile, lèvre, amphibien. Presque rien sous le poil, l'écaille et la plaque. Aucun liseré rouge à la limite de l'ombre.
+22. **Le pelage couvre la bête et ne s'arrête nulle part.** Il raccourcit par région jusqu'au ras, sur le museau, le bas des pattes et autour des yeux ; il ne se coupe pas.
+    - Le plus long n'est pas forcément au dos : jupe et selle courte du bœuf musqué, gorge, épaules et bosse du dromadaire. Deux profils au moins, choisis par le milieu.
+    - Le poil a un sens : du museau vers l'arrière, du dos vers le ventre, le long du membre vers le pied.
+    - Un brin a la couleur du motif sous lui et prend la lumière de la peau qui le porte.
+    - Au loin, la peau garde le sens du poil quand les brins disparaissent : même teinte, même clarté, aucun saut.
+    - Sous le ventre, là où la chair bouge, le poil reste ras ou suit la chair : jamais un brin qui flotte.
+23. **La peau a des plis, même debout.** Toutes les matières en ont, à la gorge, à l'aisselle, au pli du flanc, au coude et au grasset, en travers de l'os.
+    - Une part est permanente ; la flexion la creuse et l'extension l'efface.
+    - Cuir : plis francs. Écailles : plis fins, écailles plus petites dans le creux. Pelage : un creux d'ombre, pas une ride. Plaques : le pli est entre elles.
+    - Jamais un anneau complet autour d'un membre, jamais un trait noir (défaut corrigé le 25/12).
 
 ### La taille d'une aile (règle 17)
 
@@ -117,14 +134,17 @@ Proportions : plausibles à l'œil sur les silhouettes, pas vérifiées. D1 dit 
 |---|---|---|---|
 | R0 | Photos de la fiche robes : fait le 26/12, sauf l'okapi et la truffe. Photographier la bonne bête : le banc prend une vraie espèce et `Looks.species` ; la ronde garde la Filante, lignée d'un nouveau joueur, mais passe `--robe=3.4` (brun, marbrures) et un iris noisette, écrit en dur aujourd'hui. Planche « avant » | la fiche ; `creature/build/build_proof.gd` ; `game/trame_passage.gd:281` ; `scripts/ronde.sh:64` (`dir-technique`) | rien dans le jeu |
 | R1 | Organes dans la robe (13, 14) : plus aucune couleur écrite dans une pièce ; touche vive à la gorge | `organs_heritage.gd`, `trame_robe.gd`, `skin_presets.gd` | image seule |
-| R2 | Brillance (19) : film posé par l'anatomie et non par un bruit, `wetness` de la Dalle réduite aux plis et au ventre, rugosité par zone | `skin.gdshader`, `skin_presets.gd` | image seule |
-| R3 | Robe des espèces (13, 14) : marque de la teinte du fond, ventre plus clair, motif éteint sur pattes et museau ; touche vive une fois sur quatre [E] | `species.rs` (`dress`), pont, `skin_presets.gd`, `skin.gdshader` | couleurs des bêtes, empreinte des espèces, `SPECIES_VERSION` ; ni maillage ni statistiques |
+| R2 | Brillance (19) : film posé par l'anatomie et non par un bruit, `wetness` de la Dalle réduite aux plis et au ventre, rugosité par zone ; **complété le 26/12** : plancher de rugosité à sec, reflet irisé rare (19), valeurs au soleil et diffusion (21) | `skin.gdshader`, `skin_presets.gd` | image seule ; vaut aussi pour le corps du joueur, à regarder |
+| R3 | Robe des espèces (13, 14) : marque de la teinte du fond, ventre plus clair, motif éteint sur pattes et museau ; touche vive une fois sur quatre [E] ; largeur de tache et bord fondu (13, 26/12) | `species.rs` (`dress`), pont, `skin_presets.gd`, `skin.gdshader` | couleurs des bêtes, empreinte des espèces, `SPECIES_VERSION` ; ni maillage ni statistiques |
 | R4 | Matière, cuirasse, yeux et tête donnés par le bâti (15, 16) ; carapace d'une seule pièce pour les bâtis cuirassés, portée par la chair seule (ni os, ni tirage, ni quota ne changent) | `fauna/breeds.rs`, `fauna.rs`, `species.rs` | recettes, maillages, masses et statistiques des bâtis du tableau ; empreinte, `SPECIES_VERSION` |
 | R5 | Taille d'aile (17) | `creature_core`, `fauna.rs`, `species.rs`, `compose` | recettes, maillages et statistiques des ailées trop peu voilées ou trop lourdes ; empreinte, `SPECIES_VERSION` ; corps du joueur inchangé |
 | R6 | Épaule et repli de l'aile (18) ; toile et nageoire de queue de la couleur du corps (13) : la membrane d'une roussette a le brun de son poil, seul le collier est roux ; masse couchée des pattes écartées de vertébré (20) | `masses.rs`, `anatomy.rs`, `locomotion/wing_pose.gd` | maillages du joueur et des espèces ailées ou écartées ; ni recette, ni statistiques, ni sauvegarde |
 | R7 | Pattes avant de l'éventail, des échasses et de la faux de l'Aplomb remises à l'endroit (20) | `families.rs`, `fixed_bodies.gd` refait | recette, maillage et statistiques du corps hérité ; empreinte de `tests/trame.rs:32` |
 | R8 | Fin de la dispense du joueur (5, 6) : crâne et mâchoire selon le régime, proportions tirées d'une famille réelle proche de son plan. Le corps hérité de la cellule reste reconnaissable à sa silhouette et à ses organes ; le test qui impose « sans museau » (`tests/trame.rs:211`) est remplacé | `trame.rs`, `families.rs`, `heads.rs` | recette, maillage et statistiques des **nouveaux** corps ; un corps sauvegardé se relit octet pour octet |
 | R9 | Forme et attache des organes hérités (ajouté le 26/12, verdict du `juge` sur R1) : la crête naît de l'échine et ne descend plus sur le cou en feuille plate à bord droit ; les branchies sont des panaches à tige ronde sortis d'une fente, pas des lames collées sur la joue ; l'œil est tenu par des paupières qui l'entourent, sans vide dessous ni arceau détaché ; le leurre a une base charnue ; le bulbe est porté par le flanc, pas par un doigt d'aile ; la nageoire de queue a des rayons et un bord découpé | `organs_heritage.gd`, `organs.gd`, `appendage.gdshader`, `eye.gdshader` | image seule ; ni recette, ni statistiques |
+| R10 | Plis de repos et de flexion (23). Avant de coder : regarder le sens des plis chez un cheval, un varan, un éléphant | `skin.gdshader`, `soft_flesh.gd`, `living_skin.gd` | image seule ; après la marche (R6) |
+| C5a | Pelage sans coupure (22) : longueur par région, couleur du motif, lumière de la peau | `living_skin.gd` (`_down`), `down.gdshader` | image seule ; après R2, mêmes fichiers Godot |
+| C5b | Sens du poil et longueur cuits par sommet, peau peignée au loin (22) ; motif qui rapetisse (13) | `coat.rs`, pont, `living_skin.gd` (`_surface`), `skin.gdshader`, `down.gdshader` | un attribut de plus par sommet ; ni recette, ni statistiques ; après D2 |
 
 **Ordre retenu le 26/12, par ce que le joueur voit d'abord sur son propre corps : R0, R1, R7, R6, R9, R8, puis R2, R3, R4, R5.** Une planche avant et après par lot, sur le corps du joueur dans le monde.
 
@@ -149,6 +169,20 @@ Ensuite D2, qui garde les museaux de mammifères et la gueule du `hellbender` ; 
 | C7 | Le choix dans la Trame, au fil des lots C2 à C6 | `TrameChoices` ici ; écrans et prix chez `dir-jeu` |
 
 C1 passe avant tout : une corne posée sur des boules reste fausse.
+
+## Preuves de la peau (règles 19, 21 à 23)
+
+Planche avant et après : espèces 45, 7 et 40 de la graine 1, et le corps du joueur ; même caméra, à 3 m, 5,5 m et 15 m, au soleil et à l'ombre, debout et patte pliée. Diagnostic et mesures : `out/essaim/dir-creatures/peaux/diagnostic.md`.
+
+Questions au `juge`, oui ou non pour chaque corps :
+
+1. Au soleil, nomme-t-on la couleur écrite sur la fiche ?
+2. Reste-t-il un liseré rouge entre les cuisses ou sous le ventre ? (attendu : non)
+3. Peut-on montrer du doigt où le poil s'arrête ? (attendu : non)
+4. Debout, voit-on un pli à la gorge et à l'aisselle, sans anneau autour des pattes ?
+5. Le motif est-il plus petit ou éteint sur les pattes et le museau ?
+6. À sec, les reflets sont-ils brisés, et absents des genoux et des plis ?
+7. Vernis, plâtre ou céramique : un de ces mots vient-il à l'esprit ? (attendu : non)
 
 ## Hors périmètre
 
