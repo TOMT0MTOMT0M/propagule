@@ -65,6 +65,7 @@ Ce qu'elles disent :
 | Planète relue du disque à « Continuer » (planète 2) | note `planete-objets.md`, piste 2 ; format à écrire en ADR | 3a |
 | Herbe et touffes, 2a-bis | `sols/CONSIGNE-2a-bis.md` | M1, T3 |
 | Sable des rives de lac | `rives-lacs/CONSIGNE.md` | herbe et touffes, T5 |
+| Feuilles mortes au pied des gros troncs (demande du producteur, par `dir-son`) | `litiere-troncs/CONSIGNE.md` | M4 commité, et herbe et touffes 2a-bis (même shader) |
 | Météo du monde ouvert (décision 150, avant que la rive sorte du menu) | [spec 028](../specs/028-meteo-du-monde-ouvert.md), étape 1 : la règle en Rust | étape 1 écrite et testée, retouche de la limite des vents en cours, puis trois `reviewer` ; étape 2 : M5 |
 | Rivières | `rivieres/CONSIGNE.md` | 3a |
 
