@@ -355,3 +355,18 @@ En cours, dans l'ordre demandé par Tom : chaque direction écrit sa note de rep
 Ordre de reprise : `dir-jeu` collisions, puis boire avec les vasques, images et juge du vol et des premiers pas ; `dir-creatures` D1, puis R6 (cuisse en marche), R4 et D2 (têtes) ; espèces 32, 45, 48 comme cas d'essai, R7 ; `dir-monde` vasques, eau qui réagit, ciel ; `dir-son` pas des troupeaux (spec 024, lot 3), niveaux entre scènes ; `dir-technique` rangement des outils du film dans le dépôt, une ronde, puis les mesures au retour de Tom. Producteur : second passage de conversion des captures des directions (`compresser.sh --images --age=12`) quand leur ménage est fini.
 
 Attend Tom : son avis sur le film ; le branchement de `eco_sim` au jeu (bilan, rang 6) ; la réinstallation du pilote de la carte graphique ; l'écoute des extraits (désert, musique du monde ouvert, pas des troupeaux).
+
+### 26/12, 20 h 36 : film accepté, remise à zéro, reprise du travail habituel
+
+Tom a vu le film sur son téléphone par un artefact privé (page qui recolle quatre morceaux d'une version 1080p à 60 images/s de 118 Mo ; fichiers dans `out/studio/film/artefact/`, lien noté dans la conversation du producteur) et a répondu « Parfait , maintenant clear context des autres sessions et on retourne au travail ». Le fichier plein reste `out/studio/film/propagule-presentation-2026-12-26-effets.mp4` ; un fichier plus petit sans perte visible n'existe pas : en gardant le grain, le H.265 ne descend qu'à 91 % du poids (essai à 253 Mo : VMAF 93,7, herbe adoucie).
+
+Remise à zéro : le producteur ne peut pas vider une session qu'il n'a pas lancée ; chaque direction vide donc la sienne (`clear_session` sur elle-même), à la demande de Tom transmise mot pour mot, puis reçoit un ordre de reprise qui renvoie à `out/essaim/<direction>/REPRISE.md`. Ménage de la journée : environ 46 Go rendus par les cinq directions, 149 Go libres pour `out/`.
+
+Reprise, charge allégée (décision 160 : une fenêtre Godot, deux passages Rust, deux agents par direction, aucune mesure d'images par seconde tant que Tom est absent) :
+- `dir-jeu` : collisions, puis boire quand `dir-monde` a livré la règle corrigée des vasques ; images et juge du vol et des premiers pas ; caméra du joueur dans l'herbe haute.
+- `dir-monde` : corrections de la règle des vasques (livrable attendu par `dir-jeu`), image des vasques, puis l'eau qui réagit, puis le ciel.
+- `dir-creatures` : D1, puis R6 (cuisse en marche), R4 et D2 (têtes), R7 ; espèces 32, 45, 48 comme cas d'essai.
+- `dir-son` : niveaux d'une scène à l'autre, `--no-music` partout ; les pas des troupeaux attendent l'écoute de Tom (`out/studio/son/pas-troupeaux.mp3`).
+- `dir-technique` : ronde du soir sur `e8313b8` (muscles et pas des troupeaux dans `out/jouable`), puis rangement des outils du film dans `scripts/film/`, puis le lot 3 des bêtes.
+
+Attend Tom : l'écoute des extraits (pas des troupeaux, désert, musique du monde ouvert) ; le branchement de `eco_sim` au jeu ; la réinstallation du pilote de la carte graphique à son retour.
