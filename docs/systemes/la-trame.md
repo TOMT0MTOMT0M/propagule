@@ -88,7 +88,7 @@ Quatre temps : squelette, chair et peau, yeux et bouche, robe ([ordre et raisons
 - **Teintes franches** (23/12) : Sable, Roux, Brun, Ardoise, Olive, Givre (remplace Charbon, illisible à l'ombre). Le Brun est plus sombre et plus froid que le Roux. Mouchetures : une écaille sur cinq environ prend la couleur des marques (`mosaic`, écailles un peu agrandies) : des points fins et serrés. Sur les ailes, leur shader ne dessine que des bandes : « Uni » les efface, les autres motifs les gardent. La teinte prend tout le corps, tête et pattes comprises : reflets verts, poussière et face nue de la lignée sont ramenés à elle. Les lichens, crêtes et ocelles hérités restent.
 - **Pourquoi si claires** : `skin.gdshader` divise par cinq la clarté d'une peau trempée ; une teinte « juste » au sec devient noire sous la pluie.
 - **Marques et fond toujours loin l'un de l'autre.** Motifs : uni, gros ronds, bandes en travers, filet à mailles claires, petits points ; tous recalculés, sauf l'uni.
-- Planches : `trame_proof.tscn -- --case=coats --out=<dossier>` (une image par teinte puis par motif, même corps, même lumière). Dans le monde ouvert : `--start=trame --trame=devant --robe=<teinte>.<motif>`.
+- Planches : `trame_proof.tscn -- --case=coats --out=<dossier>` (une image par teinte puis par motif, même corps, même lumière). Dans le monde ouvert : `--start=trame --trame=devant --robe=<teinte>.<motif>[.<iris>]`.
 
 ### La construction du corps dans l'écran
 

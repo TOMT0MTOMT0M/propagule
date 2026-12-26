@@ -3,7 +3,7 @@ extends CanvasLayer
 ## composé, et range ce que la rive relira. Aucune règle ici : les chiffres viennent du pont.
 ##
 ## Essais : `--trame=devant|grand|petit|garder|annuler` fait jouer l'écran tout seul (`--autoplay`
-## seul : « garder »), `--robe=<teinte>.<motif>` choisit la robe et, avec
+## seul : « garder »), `--robe=<teinte>.<motif>[.<iris>]` choisit la robe et, avec
 ## `--shots`, photographie la Trame puis le corps sur la rive.
 
 signal finished(choices: Dictionary)
@@ -277,8 +277,11 @@ func _drive(way: String, robe: String) -> void:
 	await _shown("06e-trame")
 	_trame.go_to(Steps.COAT)
 	# Une robe qui se voit, jusque sur la rive.
+	# Un seul nombre vaut pour la teinte et le motif ; sans troisième, l'iris est gris-bleu (4).
 	var worn := robe.split_floats(".")
-	_trame._coat.try_robe({"tint": int(worn[0]), "pattern": int(worn[-1]), "iris": 4})
+	var motif := int(worn[1] if worn.size() > 1 else worn[0])
+	var iris := int(worn[2]) if worn.size() > 2 else 4
+	_trame._coat.try_robe({"tint": int(worn[0]), "pattern": motif, "iris": iris})
 	await _shown("06e-trame-4-robe")
 	if way == "annuler":
 		_trame._cancel()
