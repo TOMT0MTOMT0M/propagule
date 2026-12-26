@@ -19,6 +19,8 @@ Cinq lots en cours depuis 21 h 20 (décision 170), fichiers disjoints. Détail d
 | Muscles du jeu | commité (`7af5f89`), vu sur trois corps ; **dû** : `juge`, coût, version jouable | |
 | K1, K2, K4, R1 | commités | |
 
+**Prochain lot : corps mort** ([spec 034](../specs/034-corps-mort.md), demandé par `dir-jeu` pour E7-3a), puis `species_kin` (spec 018, règles 71 à 75 et 79), après R4 et D2.
+
 Ordre ensuite : reste de R6, R9, R8, R2, R3 (après R4 : même `species.rs`), R5, C4, C5, K3. Les têtes relèvent de R4 et D2 dans la spec 023 (R2 y est la brillance).
 
 ## Ce qui ne tient que par les anciens corps (décision 172, 26/12)
