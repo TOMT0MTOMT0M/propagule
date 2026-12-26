@@ -95,6 +95,8 @@ Pour refaire la même mesure : version figée, puis `bash out/essaim/dir-techniq
 
 **Tom joue en « ultra », la référence est en « élevé »** (vu dans la console de sa partie du 26/12, 11:37 : `OPEN WORLD: land ready 10776 ms, quality ultra`). Les chiffres ci-dessus sont donc plus favorables que ce qu'il voit. **En phase 3, mesurer aussi en « ultra »**, toundra et course, aux mêmes lieux. Il n'existe pas de référence « ultra » : la version de départ (`04e7cc7`) et la version finale se mesurent alors toutes les deux, en alternance, le même jour.
 
+**La référence a été prise avec les calques de capture de Twitch et d'OBS chargés** dans la fenêtre. Depuis le 26/12 à midi, nos scripts écartent celui de Twitch ; celui d'OBS reste. Leur coût n'est pas connu. La phase 3 ne se compare donc pas aux chiffres ci-dessus : elle remesure la version de départ sans le calque de Twitch, en « élevé » comme en « ultra », en alternance avec la version finale.
+
 ### Temps de carte par famille, même lieu, 4 h 23 (diagnostic, un passage)
 
 Un seul passage, au calme : toundra de la naissance à l'arrêt (`24,23784`, graine 1), « élevé », 1080p, version `04e7cc7`. Une famille cachée à la fois, dans la même fenêtre. Total **34,3 ms** (quatre témoins : 34,1 à 34,5) ; 13,7 M de triangles, 4 180 appels. Il faut passer sous 33,3 ms partout, viser 16,7.

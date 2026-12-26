@@ -61,7 +61,7 @@ cp -f "$DLL" "$TREE/godot/addons/propagule/bin/godot_bridge.dll"
 [ -d "$TREE/godot/.godot" ] || cp -r "$ROOT/godot/.godot" "$TREE/godot/.godot"
 timeout 900 "${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe}" --headless --path "$TREE/godot" --import >/dev/null 2>&1
 TOUR="$ROOT/out/studio/tour-$SHA"
-( cd "$TREE" && TOUR_ROUND=1 TOUR_TIMEOUT=1500 bash scripts/tour.sh "$TOUR" --seed="${RONDE_SEED:-2882}" ) > "$ROOT/out/studio/ronde-tour.log" 2>&1
+( cd "$TREE" && TOUR_ROUND=1 TOUR_TIMEOUT=1500 bash scripts/tour.sh "$TOUR" --seed="${RONDE_SEED:-2882}" --robe="${RONDE_ROBE:-3.4.2}" ) > "$ROOT/out/studio/ronde-tour.log" 2>&1
 if ! grep -q '^TOUR: PASS' "$ROOT/out/studio/ronde-tour.log"; then
   note "$SHA VERIFY PASS, TOUR FAIL : $(grep -E '^TOUR:' "$ROOT/out/studio/ronde-tour.log" | tr '\n' ' ') (journal $TOUR/run.log)"
   exit 1

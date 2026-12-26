@@ -7,8 +7,9 @@
 # attend une place, la prend, la rend tout seul à la sortie du script (même en erreur).
 #  - Places : dossiers out/studio/window.lock et window2.lock de l'arbre principal, communs à
 #    tous les arbres git. WINDOW_TOKEN_SLOT dit laquelle on a (1 ou 2).
-#  - Durée de garde bornée : 180 s par défaut ; au-delà, la place est reprise par le suivant.
-#    Seuls la ronde (parcours complet) et les bancs de dir-technique demandent plus.
+#  - Durée de garde : 180 s par défaut, 300 au plus, une vue ou une paire par prise, puis retour dans la file.
+#    Seuls la ronde (parcours complet) et les bancs de dir-technique demandent plus. Une place dont le script
+#    vit encore n'est pas reprise (décision 153) : la garder trop longtemps arrête tout le monde.
 #  - `window_token_take_all` prend les deux places : mesure au calme, seule sur la machine.
 #  - Le porteur rafraîchit sa place toutes les 30 s ; non rafraîchie depuis 5 min (script tué,
 #    machine redémarrée), elle est périmée et reprise.
@@ -34,6 +35,9 @@ fi
 # Lancer un programme (git, date, cat, find) coûte 0,3 à 1 s sur cette machine chargée (26/12/2026). Une prise en
 # lançait une trentaine, le verrou tenu dix secondes et plus : une place libre attendait. L'essai d'une
 # place n'en lance donc que le strict nécessaire ; `_window_dir` et `_window_now` écrivent dans _dir et _now.
+# Le calque de capture de Twitch Studio se charge dans toute fenêtre Vulkan et fausse une mesure : écarté pour
+# les seuls programmes lancés par ces scripts (26/12/2026). Celui d'OBS reste : aucune variable ne l'écarte.
+export DISABLE_TWITCH_VULKAN_OVERLAY=1
 _window_studio="${_window_token_home%/scripts/*}/out/studio"
 mkdir -p "$_window_studio"
 _window_dir() {
