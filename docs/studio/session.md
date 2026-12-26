@@ -294,3 +294,12 @@ Tom, interrogé sur trois points en suspens, a répondu de choisir ce qui semble
 - **Sauvegarde en ligne (146)** : le producteur pousse la branche de travail sur le dépôt privé `origin` à chaque point d'étape. Personne d'autre ne pousse. Remplace, plus haut, « tant que Tom n'a pas tranché, personne ne pousse ».
 - **Rive (147)** : le premier temps du débranchement part, chez `dir-jeu`, après sa liste de ce qui n'existe que sur la rive. Le second temps attend Tom. La campagne ne met aucun lot sur ce qui ne sert qu'à la rive ; la mesure de référence et les mesures finales portent sur le monde ouvert.
 - **Captures (148)** : gardées. On y revient sous 120 Go libres sur le SSD.
+
+### 26/12, 4 h 30 : phase 1 finie, référence prise, phase 2 ouverte
+
+- **Ronde verte à 4 h 05 sur `04e7cc7`, depuis le SSD** (459 tests Rust, parcours complet, 26 captures) ; version jouable refigée à `04e7cc7`. Les trois copies de travail gardées sont jetées, travail vérifié dans la branche ou en correctif.
+- **Phase 1** : 25 lots à fichiers disjoints, dans les cinq tableaux (« Campagne performances »).
+- **Référence** (`docs/optimisation/mesures.md`, 4 h 13, « élevé », 1080p) : la carte graphique limite le monde ouvert. Toundra à l'arrêt : 34,4 ms, 29 images/s. Par passe : herbe 13,9 ms, dont 11,1 dans la passe « mouvement » ; sol 8,3 ; ombre du soleil 5,2 ; bêtes 1. Gels de la course : pose des bêtes ailées, 127 à 140 ms chacune, en séries. Entrée dans le monde ouvert : 22,5 s, non ralentie par les sons.
+- **Priorités de la phase 2** : passe mouvement et triangles de l'herbe, sol, ombre des arbres (`dir-monde`) ; pose des bêtes (K1, K2 de `dir-creatures`, T1 et T4 de `dir-technique`) ; planète calculée deux fois (T2).
+- **Exceptions à « aucune mesure avant la phase 3 »** (choix du producteur) : deux diagnostics par passe en toundra, et trois passages au plus pour comparer les variantes du lot herbe ; un à la fois, par `dir-technique`.
+- **Rive** : décision 150, elle reste joignable par « Ancienne rive » tant que le monde ouvert n'a pas repris vol et plongée, pause, signes de charge, musique, météo, couvée.
