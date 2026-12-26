@@ -9,6 +9,9 @@ render_mode ambient_light_disabled, cull_disabled, specular_schlick_ggx, depth_d
 #include "res://landscape/shaders/tone.gdshaderinc"
 #include "res://landscape/shaders/atmosphere.gdshaderinc"
 #include "res://landscape/shaders/sky_baked.gdshaderinc"
+#ifdef UNDER
+#include "res://world/shaders/under_surface.gdshaderinc"
+#endif
 
 const float OPEN_STEP = 1536.0;
 
@@ -155,6 +158,21 @@ void fragment() {
 	}
 	vec3 vn = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
 
+#ifdef UNDER
+	// Vue d'en dessous : le ciel seul, ni pas à pas ni image. Des rides plus creusées, qui déchirent le bord.
+	vec2 rough = swell(world.xz / 1.5 + TIME * vec2(-0.05, 0.04)) * 0.25 + r;
+	vec3 under_up = normalize(vec3(rough.x, 0.0, rough.y) * mix(0.16, 0.34, gust) + up);
+	vec3 sight = normalize(world - CAMERA_POSITION_WORLD);
+	vec3 out_way;
+	float window = under_window(sight, under_up, out_way);
+	NORMAL = -vn;
+	ALBEDO = vec3(0.0);
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+	sun_specular = 0.0;
+	EMISSION = under_light(sight, under_up, out_way, sky_seen(out_way, 0.004), window, sun_dir) + under_veil * splat;
+	ALPHA = 1.0;
+#else
 	// Le fond, réfracté ; on refuse les points situés devant la surface.
 	vec2 tilt = vn.xy - (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy;
 	vec2 bent = SCREEN_UV + tilt * vec2(0.9, -0.9) * clamp(path, 0.0, 1.0) * 0.25 / max(dist * 0.25, 1.0) * border_fade(SCREEN_UV);
@@ -255,6 +273,7 @@ void fragment() {
 	sun_specular = edge * sky_part;
 	SPECULAR = 0.5 * edge;
 	EMISSION = mix(textureLod(screen, SCREEN_UV, 0.0).rgb, mix(below, mirror, fresnel) + vec3(0.10, 0.12, 0.14) * splat * ring_light + above * 0.22 * brim, edge);
+#endif
 }
 
 // Le reflet direct du soleil ou de la lune, comme sur la rive (`water.gdshader`) : la distribution des

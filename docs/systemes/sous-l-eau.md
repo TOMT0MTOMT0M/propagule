@@ -1,0 +1,51 @@
+# Sous l'eau, dans le monde ouvert
+
+Spec [032](../specs/032-eau-qui-reagit.md), étape 2 bis, première version. Rendu seulement. La rive garde le sien (`shore/underwater.gd`).
+
+| Fichier | Rôle |
+|---|---|
+| `godot/landscape/under_water.gd` | décide, écrit la brume, le soleil et la lentille, change les nappes de face, rend tout |
+| `godot/world/shaders/under_surface.gdshaderinc` | l'envers d'une nappe : fenêtre ronde sur le ciel, miroir sombre autour |
+| `open_lake.gdshader`, `open_sea.gdshader` | un bloc `#ifdef UNDER` chacun ; sans ce mot, le shader est celui d'avant |
+| `godot/world/open_world.gd` | l'appelle après la lumière et la caméra (`_look_under`), le vide au voyage |
+| `godot/landscape/under_water_proof.gd` | preuve sans fenêtre, et prises de vue dans le jeu |
+
+## Ce qu'il fait
+
+- **L'œil décide**, pas le corps : sous le niveau de l'eau (`_water_over`, le plus haut de la mer et des lacs, rien là où le sol le dépasse), tout bascule dans l'image même.
+- **Le voile** est la brume du moteur : il touche le sol, les corps et la nappe d'un même geste. Couleur, densité et clarté selon l'eau (`VEIL`, `DENSITY`, `GLOW` ; les couleurs de départ de la spec donnaient un mur vert sombre, elles sont réglées sur la photo d'un lac trouble), plus sombre en descendant (`SINK`, plancher `DEEPEST`), et le soleil baisse avec lui.
+- **La nuit, jouable avant réaliste** : le voile prend la teinte du clair de lune (`MOONLIT`), garde 22 % de sa clarté (`NIGHT_VEIL` ; la spec disait 10 %, on n'y voyait ni le fond ni le haut) et ne baisse presque plus en descendant (`NIGHT_DEEPEST`, `MOON_DEEPEST`). La fenêtre ronde est bornée en clarté (`NIGHT_CEILING`) : l'anneau y faisait des trous blancs.
+- **On sait où est le haut** : en regard droit, le haut de l'image est au moins 1,25 fois plus clair que le bas (`LIFT_DAY`, `LIFT_NIGHT`). La preuve le contrôle sur l'air calculé, le banc sur l'image. En mer, le soleil laissait sur le sable une traînée de sable mouillé qui éclairait le bas : son brillant est coupé sous l'eau (`GLOSS`).
+- **On garde son corps en vue** : la densité ne dépasse jamais `0,6 / distance de l'œil au corps`.
+- **L'envers de la nappe** : la réfraction exacte. Dans un cône de 97°, le ciel seul, bord déchiré par les rides ; autour, la couleur de l'eau, plus sombre vers le bas. Ni pas à pas, ni image de l'écran, ni reflet du corps.
+- **La lentille** : image qui ondule, teinte de l'eau, bords fondus, haut plus clair que le bas selon la hauteur du regard.
+- **Au sec, rien** : aucun réglage écrit, lentille cachée, nappes sur leur shader d'en haut. Reste une lecture du niveau de l'eau sous l'œil.
+
+## Rendre ce qui est aux autres
+
+La météo, l'heure et les réglages écrivent dans la même brume, à tout moment. Avant d'écrire, `_heard` compare la valeur présente à la nôtre : si elle a changé, un autre est passé, et c'est la sienne qu'on rendra. La brume volumétrique, vraie ou fausse, ne se devine pas ainsi : elle est rendue d'après le profil de qualité.
+`grade.gd` réécrit le halo du soleil et les défauts d'objectif à chaque image : `_process` passe après lui (`process_priority` 1), seulement sous l'eau.
+
+En sortant, la brume volumétrique renaît vide et se remplissait en une demi-seconde : l'air était noir. Pendant trois images (`REFILL`), elle ne se mêle pas à celle d'avant et se remplit d'un coup.
+
+**Si on ajoute un réglage** : passer par `_put`, jamais par une écriture directe, sinon il reste collé en sortant.
+
+## Lancer
+
+- `--under-water=off` : l'image d'avant.
+- Preuve : `godot --headless --path godot --script res://landscape/under_water_proof.gd` rend `UNDER-WATER: PASS`.
+- Images : même script, avec `-- --dive=<dossier> --quality=2` ; les options sont en tête du fichier.
+
+## Limites
+
+- **Vu en image** (1080p) : le lac `34224,14496`, jour et nuit claire, en « élevé » et en « bas » ; la mer et la plage à `37425,6402`, jour et nuit, en « élevé » ; puis, avec le ciel de nuit (spec 037) et le reflet du corps, le lac de jour et de nuit à 1 m, sa sortie de nuit, et la mer de jour à `35523,15249`.
+- **En mer de jour, face au soleil**, il reste sur le fond une traînée claire, environ le quart de celle d'avant (`GLOSS`). Mesuré à `35523,15249`, soleil de côté : 1,39 fois à 1 m, 1,80 à 4 m. À `37425,6402`, soleil de face, on avait 1,14 et 0,90 avant `GLOSS` ; pas remesuré, estimé vers 1,2 et 1,15.
+- **À 4 m en mer, le corps est sombre** : gris-bleu sur fond sombre, on le suit surtout à ses nageoires.
+- **Jamais vu en image** : la mer en « bas », la pluie et l'orage, une mort ou un voyage sous l'eau, les vasques.
+- **Coût non mesuré** : ni la lentille (une copie de l'écran), ni la nappe vue d'en dessous.
+- Une seule densité pour les trois couleurs : le rouge qui s'éteint le premier n'est qu'une teinte de la lentille.
+- Dans la fenêtre, le ciel seul : ni arbres de la rive, ni bord sombre du rivage.
+- **L'herbe de prairie pousse encore au fond des lacs**, et de jour, au fond, le corps s'y perd un peu : c'est le geste 3 de la spec, un lot à part.
+- Pas de rayons, de grains, de bulles ni de taches de lumière au fond : seconde version.
+- L'œil n'est jamais à cheval : la caméra saute la surface de 13 cm.
+- Les vasques ont leur réglage, choisi quand l'eau douce est hors de l'étendue de tout lac ; elles ne sont pas encore dans le jeu, donc pas vues.

@@ -6,6 +6,9 @@ render_mode ambient_light_disabled, cull_disabled, specular_schlick_ggx, depth_d
 
 #include "res://landscape/shaders/atmosphere.gdshaderinc"
 #include "res://landscape/shaders/sky_baked.gdshaderinc"
+#ifdef UNDER
+#include "res://world/shaders/under_surface.gdshaderinc"
+#endif
 
 uniform sampler2D ripples : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D depth_map : hint_depth_texture, filter_nearest, repeat_disable;
@@ -31,6 +34,16 @@ void fragment() {
 	vec2 large = texture(ripples, world.xz / 24.0 - TIME * vec2(0.009, 0.013)).xy;
 	vec2 tilt = (small + large - 1.0) * 0.32 / (1.0 + far * 0.012);
 	vec3 up = normalize(vec3(tilt.x, 1.0, tilt.y));
+#ifdef UNDER
+	vec3 out_way;
+	float window = under_window(sight, up, out_way);
+	NORMAL = -normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
+	ALBEDO = vec3(0.0);
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+	EMISSION = under_light(sight, up, out_way, sky_light_baked(out_way, sun_dir, 6) * sky_gain, window, sun_dir);
+	ALPHA = 1.0;
+#else
 	float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(-dot(sight, up), 0.0, 1.0), 5.0);
 	// Au loin, la houle non résolue incline le miroir : la mer reste plus sombre que l'horizon.
 	fresnel *= mix(1.0, 0.62, smoothstep(20.0, 400.0, far));
@@ -44,4 +57,5 @@ void fragment() {
 	SPECULAR = 0.35;
 	EMISSION = body * sky_above * 0.8 * (1.0 - fresnel) + mirror * fresnel;
 	ALPHA = smoothstep(0.0, 0.05, through) * max(fresnel, 1.0 - 0.75 * exp(-deep * 1.4));
+#endif
 }

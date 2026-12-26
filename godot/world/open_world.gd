@@ -39,6 +39,7 @@ const OpenLakes := preload("res://world/open_lakes.gd")
 const RibbonLake := preload("res://world/ribbon_lake.gd")
 const OpenTrunks := preload("res://world/open_trunks.gd")
 const RibbonTrunk := preload("res://world/ribbon_trunk.gd")
+const UnderWater := preload("res://landscape/under_water.gd")
 
 const SAVE := "user://partie-monde.sav"
 ## 3 : la planète est générée en entier, les places d'avant ne veulent plus rien dire.
@@ -91,6 +92,8 @@ var _camera: OpenCamera
 var _herds := OpenHerds.new()
 var _sea := OpenSea.new()
 var _lakes: OpenLakes
+## L'eau devant l'œil, quand il est dessous (`docs/systemes/sous-l-eau.md`).
+var _under := UnderWater.new()
 ## Ce qui arrête le corps et l'œil ; nul devant un pilote qui veut un terrain nu.
 var _trunks: OpenTrunks
 var _den := Den.new()
@@ -252,6 +255,9 @@ func _wake(saved: Dictionary) -> void:
 	_sea.wear(land._water)
 	land.add_child(_sea)
 	_sea.follow(local)
+	_under.setup(land, [land._water, _lakes._matter], _water_over, _water_kind)
+	add_child(_under)
+	await _under.warm()
 	add_child(player)
 	_camera.fit(player)
 	if saved.has("x_mm") and not options.has("at"):
@@ -351,6 +357,7 @@ func _tread() -> void:
 ## Repose le corps, immobile et reposé, à une place du monde (m), une fois son sol posé.
 func travel(at: Vector2, heading: float) -> void:
 	is_open = false
+	_under.clear()
 	_sound.quiet()
 	_moves.settle()
 	var by: Vector2i = Vector2i((at / STEP).round()) - land.ground.anchor
@@ -406,6 +413,8 @@ func _exit_tree() -> void:
 		_moves.free()
 	if not _sea.is_inside_tree():
 		_sea.free()
+	if not _under.is_inside_tree():
+		_under.free()
 	if not player.is_inside_tree():
 		player.free()
 	if _herds.get_parent() == null:
@@ -421,6 +430,7 @@ func _process(delta: float) -> void:
 	_recentre()
 	if _debug != null and _debug.tools.flying():
 		_debug.tools.fly(step)
+		_look_under(step)
 		return
 	_drive(step)
 	_life.drive(step)
@@ -439,6 +449,7 @@ func _process(delta: float) -> void:
 	_light.day = _life.now.get("day", 1)
 	_light.apply(_life.hour())
 	_camera.follow(step, player, _life.is_resting(), false, _pilot != null, _time, 0.0)
+	_look_under(step)
 	_sea.follow(player.motor.position)
 	if land.woods != null:
 		land.woods.follow(land.walker.camera.global_position)
@@ -514,6 +525,27 @@ func _wade() -> void:
 	player.body.set_water(0.0 if player.motor.air == Creature.Motor.Air.FLIGHT else deep)
 	player.water_level = level if deep > 0.02 else -INF
 	player.bed_level = land.ground.height(at.x, at.y)
+
+
+## L'eau devant l'œil : après la lumière et la caméra, dans la même image.
+func _look_under(delta: float) -> void:
+	_under.follow(land.walker.camera, player.global_position, delta, _light.night)
+
+
+## Le niveau de l'eau à cette place, mer ou lac ; `-INF` là où le sol est au-dessus.
+func _water_over(at: Vector2) -> float:
+	var level := maxf(land.water_level(at.y), _lakes.level_at(at))
+	return level if level > land.ground.height(at.x, at.y) else -INF
+
+
+## La mer, un lac, ou une vasque : de l'eau douce hors de l'étendue de tout lac.
+func _water_kind(at: Vector2) -> int:
+	if _lakes.level_at(at) <= land.water_level(at.y):
+		return UnderWater.Water.SEA
+	for lake in _lakes.lakes:
+		if lake.node != null and _lakes._gap(lake, at) <= 0.0:
+			return UnderWater.Water.LAKE
+	return UnderWater.Water.POOL
 
 
 ## Place du corps dans le monde, en millimètres entiers ; x croît sans fin vers l'est.
