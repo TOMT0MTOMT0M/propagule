@@ -27,7 +27,7 @@ Mesuré (graine 1, les 52 espèces, arthropodes compris ; `--all`) : la peau dé
 | Crâne et museau | 0,1 cm | 6,5 cm (une bête de 769 kg au flanc bombé) |
 | Ce que la tête porte : barbillons, cornes | 7,9 cm | 16,3 cm |
 
-La peau du museau finit au bout de la capsule (0,686 m). Dans la peau du tronc, le crâne entre de 1,9 cm au plus, chez deux espèces ; les barbillons, de 12,3 cm au plus. Le raccourci d'« un coup porte toujours » ne joue chez aucune des 52. Hors du tronc (pattes, ailes, tête de la bête : pas distingué), le crâne entre de plus de 5 cm chez 14 espèces, de 21 cm au plus : voir les limites.
+La peau du museau finit au bout de la capsule (0,686 m). Dans la peau du tronc, le crâne entre de 1,9 cm au plus, chez deux espèces ; les barbillons et les cornes entrent chez 37 espèces sur 52, de plus de 5 cm chez 15, de 12,3 cm au plus : c'est la limite qui se verra le plus, surtout de côté (piste : les coucher au contact). Le raccourci d'« un coup porte toujours » ne joue chez aucune des 52. Hors du tronc (pattes, ailes, tête de la bête : pas distingué), le crâne entre de plus de 5 cm chez 14 espèces, de 21 cm au plus : voir les limites.
 
 ## La règle
 
