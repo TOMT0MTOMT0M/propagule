@@ -8,7 +8,7 @@ use super::fixed::{milli, mix, mul, ramp, ONE, SHIFT};
 use super::noise::{salt, Directions, Memo, Octave};
 use super::FINE;
 use crate::planet::cell_at;
-use crate::planet::walls::{Shape, WallKind, Walls, GORGE_SPREAD_MM, Q, SPREAD_MM};
+use crate::planet::walls::{Reads, Shape, WallKind, Walls, GORGE_SPREAD_MM, Q, SPREAD_MM};
 use crate::Vec2;
 
 /// Écarts du tracé, vers l'est puis vers le sud : angle de la grille, case tournée, portée (mm).
@@ -37,6 +37,14 @@ const DISH_MM: i64 = 700;
 const LIP_MM: i64 = 15_000;
 /// Distance de l'eau (mm) où la face d'une gorge s'efface devant le versant.
 const GORGE_FACE_MM: (i64, i64) = (35_000, 75_000);
+
+/// Mémoires d'un parcours : les écarts du tracé, par axe, dont la case change rarement d'un point à
+/// l'autre, et la place de travail de `Walls::sight`.
+#[derive(Default)]
+pub struct Memos {
+    wander: [[Memo; 3]; 2],
+    links: Reads,
+}
 
 pub struct Cutter {
     wander: [[Octave; 3]; 2],
@@ -127,6 +135,49 @@ impl Cutter {
     pub fn cut(
         &self,
         directions: &Directions,
+        memos: &mut Memos,
+        walls: &Walls,
+        (x, y): (i64, i64),
+        wide: i64,
+        detail: i64,
+    ) -> i64 {
+        let plain = wide + detail;
+        let cell = cell_at(Vec2 {
+            x: x as i32,
+            y: y as i32,
+        });
+        if !walls.touch(cell) {
+            return plain;
+        }
+        let mut at = [q(x), q(y)];
+        // Deux bruits de 100 m et un de 34 m, relus pour la forme : bancs, largeur des deux rives.
+        let mut sway = [0; 3];
+        for (axis, (octaves, memos)) in self.wander.iter().zip(&mut memos.wander).enumerate() {
+            for (k, (octave, memo)) in octaves.iter().zip(memos).enumerate() {
+                let wave = octave.at(directions, memo, x, y).value;
+                at[axis] += (wave * q(WANDER[k].2)) >> SHIFT;
+                match (axis, k) {
+                    (0, 0) => sway[0] = wave.clamp(-ONE, ONE),
+                    (1, 0) => sway[1] = wave.clamp(-ONE, ONE),
+                    (1, 1) => sway[2] = wave.clamp(-ONE, ONE),
+                    _ => {}
+                }
+            }
+        }
+        let Some(sight) = walls.sight(cell, at, &mut memos.links) else {
+            return plain;
+        };
+        match sight.kind {
+            WallKind::Scarp => scarp(sight.far, &sight.shape, sway, wide, detail),
+            WallKind::Gorge => gorge(sight.far, &sight.shape, sway, wide, detail),
+        }
+    }
+
+    /// [`Cutter::cut`] d'avant le 26/12/2026, mot pour mot : témoin des tests.
+    #[cfg(test)]
+    pub fn cut_before(
+        &self,
+        directions: &Directions,
         walls: &Walls,
         (x, y): (i64, i64),
         wide: i64,
@@ -145,7 +196,9 @@ impl Cutter {
         let mut sway = [0; 3];
         for (axis, octaves) in self.wander.iter().enumerate() {
             for (k, octave) in octaves.iter().enumerate() {
-                let wave = octave.at(directions, &mut Memo::default(), x, y).value;
+                let wave = octave
+                    .at_before(directions, &mut Memo::default(), x, y)
+                    .value;
                 at[axis] += (wave * q(WANDER[k].2)) >> SHIFT;
                 match (axis, k) {
                     (0, 0) => sway[0] = wave.clamp(-ONE, ONE),
@@ -155,7 +208,7 @@ impl Cutter {
                 }
             }
         }
-        let Some(sight) = walls.sight(cell, at) else {
+        let Some(sight) = walls.sight_before(cell, at) else {
             return plain;
         };
         match sight.kind {

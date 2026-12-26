@@ -10,12 +10,14 @@
 //! empilées par octaves. Amortissement par la pente : idée d'Inigo Quilez (« Value noise
 //! derivatives »).
 
+#[cfg(test)]
+pub(super) mod before;
 mod draft;
 mod fixed;
 mod inlets;
 mod noise;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 mod tile;
 mod wall;
 
@@ -104,6 +106,48 @@ const GULLIES: [i64; 5] = [96_000, 48_000, 24_000, 12_000, 6_000];
 const GULLY_WIDTH_PM: i64 = 1_050;
 const GULLY_DEPTH_PM: i64 = 75;
 
+/// Les seize nœuds de la dernière case de ravines lue, et ceux qui portent jusqu'à la dernière
+/// rangée lue : une simple mémoire, jamais un état.
+#[derive(Clone, Copy)]
+struct GullyMemo {
+    cell: (i64, i64),
+    nodes: [GullyNode; 16],
+    row: i64,
+    /// Les `held` premiers servent, dans l'ordre des nœuds.
+    active: [GullyRow; 16],
+    held: usize,
+}
+
+/// Ce qu'un nœud garde d'un point à l'autre d'une rangée.
+#[derive(Clone, Copy, Default)]
+struct GullyRow {
+    east: i64,
+    phase: u32,
+    /// Écart vers le sud (mm), et cloche de cet écart.
+    dy: i64,
+    down: i64,
+}
+
+#[derive(Clone, Copy, Default)]
+struct GullyNode {
+    /// Place du nœud décalé, depuis le coin de la case (mm).
+    east: i64,
+    south: i64,
+    phase: u32,
+}
+
+impl Default for GullyMemo {
+    fn default() -> Self {
+        Self {
+            cell: (i64::MIN, i64::MIN),
+            nodes: [GullyNode::default(); 16],
+            row: i64::MIN,
+            active: [GullyRow::default(); 16],
+            held: 0,
+        }
+    }
+}
+
 struct Gully {
     cell: i64,
     around: i64,
@@ -137,44 +181,69 @@ impl Gully {
     /// Rayures perpendiculaires à `across` (unitaire) : valeur (1 sur l'arête, -1 au fond) et sinus
     /// de la phase, qui donne la pente du flanc. Seize cases, neuf actives en moyenne.
     #[inline]
-    fn at(&self, x: i64, y: i64, across: (i64, i64)) -> (i64, i64) {
+    fn at(&self, memo: &mut GullyMemo, x: i64, y: i64, across: (i64, i64)) -> (i64, i64) {
         let (i, j) = (
             i64::from(x as u32 / self.cell as u32),
             i64::from(y as u32 / self.cell as u32),
         );
+        if memo.cell != (i, j) {
+            memo.cell = (i, j);
+            memo.nodes =
+                std::array::from_fn(|k| self.node(i, j, k as i64 % 4 - 1, k as i64 / 4 - 1));
+            memo.row = i64::MIN;
+        }
         let (fx, fy) = (x - i * self.cell, y - j * self.cell);
-        let (mut even, mut odd) = (0, 0);
-        for dj in -1..=2_i64 {
-            for di in -1..=2_i64 {
-                let node = draw(
-                    self.salt,
-                    (i + di + self.around) as u32 as i64 % self.around,
-                    j + dj,
-                );
-                let shift =
-                    |bits: u64| (((bits & 0xFFFF) as i64 * self.cell) >> 16) - self.cell / 2;
-                let dx = fx - di * self.cell - shift(node);
-                let dy = fy - dj * self.cell - shift(node >> 16);
-                let (tx, ty) = (dx * dx, dy * dy);
-                // Cloche (1 - t²)³ par axe : nulle, sans cassure, avant la fin des seize cases.
-                let bell = |t: i64| {
-                    let left = ONE - ((t * self.reach) >> 30);
-                    (left > 0).then(|| mul(mul(left, left), left))
-                };
-                let (Some(wx), Some(wy)) = (bell(tx), bell(ty)) else {
-                    continue;
-                };
-                let weight = mul(wx, wy);
-                let along = ((dx * across.0 + dy * across.1) >> 14) * self.turns;
-                let phase = ((along >> 14) as u32).wrapping_add((node >> 32) as u32);
-                even += mul(weight, cos(phase));
-                odd += mul(weight, sin(phase));
+        // Cloche (1 - t²)³ par axe : nulle, sans cassure, avant la fin des seize cases.
+        let left = |d: i64| ONE - ((d * d * self.reach) >> 30);
+        let bell = |left: i64| mul(mul(left, left), left);
+        if memo.row != fy {
+            memo.row = fy;
+            memo.held = 0;
+            for node in &memo.nodes {
+                let dy = fy - node.south;
+                if left(dy) > 0 {
+                    memo.active[memo.held] = GullyRow {
+                        east: node.east,
+                        phase: node.phase,
+                        dy,
+                        down: bell(left(dy)),
+                    };
+                    memo.held += 1;
+                }
             }
+        }
+        let (mut even, mut odd) = (0, 0);
+        for node in &memo.active[..memo.held] {
+            let dx = fx - node.east;
+            let left = left(dx);
+            if left <= 0 {
+                continue;
+            }
+            let weight = mul(bell(left), node.down);
+            let along = ((dx * across.0 + node.dy * across.1) >> 14) * self.turns;
+            let phase = ((along >> 14) as u32).wrapping_add(node.phase);
+            even += mul(weight, cos(phase));
+            odd += mul(weight, sin(phase));
         }
         // Là où les rayures voisines s'annulent, la ravine s'efface au lieu de se casser.
         let size = ((even * even + odd * odd + milli(60) * ONE) as u64).isqrt() as i64;
         let inverse = (ONE * ONE) / size;
         (mul(even, inverse), mul(odd, inverse))
+    }
+
+    /// Le nœud à `di`, `dj` cases de la case `i`, `j`.
+    fn node(&self, i: i64, j: i64, di: i64, dj: i64) -> GullyNode {
+        let bits = draw(
+            self.salt,
+            (i + di + self.around) as u32 as i64 % self.around,
+            j + dj,
+        );
+        let shift = |bits: u64| (((bits & 0xFFFF) as i64 * self.cell) >> 16) - self.cell / 2;
+        GullyNode {
+            east: di * self.cell + shift(bits),
+            south: dj * self.cell + shift(bits >> 16),
+            phase: (bits >> 32) as u32,
+        }
     }
 }
 
@@ -293,6 +362,8 @@ struct Memos {
     swells: [Memo; 3],
     grains: [Memo; 4],
     crags: [Memo; 3],
+    wander: wall::Memos,
+    gullies: [GullyMemo; 5],
 }
 
 /// Lecture d'une zone : les nœuds du relief y sont tirés une fois.
@@ -435,14 +506,14 @@ impl<'a, R: Relief> Probe<'a, R> {
             let wear = milli(250) + mul(ramp(milli(-450), milli(350), wear.value), milli(750));
             let wear = mul(wear, ramp(0, GULLY_CALM << FINE, wide.abs()));
             let wear = mul(wear, off_trail);
-            for gully in &ground.gullies {
+            for (gully, memo) in ground.gullies.iter().zip(&mut self.memos.gullies) {
                 if steep <= milli(100) {
                     break;
                 }
                 let part = mul(ramp(milli(100), milli(620), steep), wear);
                 let inverse = (1_i64 << 58) / steep;
                 let across = (-(steer.1 * inverse) >> 30, (steer.0 * inverse) >> 30);
-                let (value, odd) = gully.at(x, y, across);
+                let (value, odd) = gully.at(memo, x, y, across);
                 // On creuse seulement : crêtes et pieds de versant gardent leur hauteur.
                 let carve = mul((value - ONE) / 2, part);
                 height += mul(carve, 2 * gully.depth);
@@ -477,9 +548,14 @@ impl<'a, R: Relief> Probe<'a, R> {
         }
         if let Some(walls) = ground.relief.walls() {
             let detail = height - wide;
-            height = ground
-                .cutter
-                .cut(&ground.directions, walls, (x, y), wide, detail);
+            height = ground.cutter.cut(
+                &ground.directions,
+                &mut self.memos.wander,
+                walls,
+                (x, y),
+                wide,
+                detail,
+            );
         }
         Spot { height, gully: bed }
     }

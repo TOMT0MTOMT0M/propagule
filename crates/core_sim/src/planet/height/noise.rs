@@ -139,6 +139,51 @@ impl Octave {
             ),
         }
     }
+
+    /// [`Octave::at`] d'avant le 26/12/2026, mot pour mot : témoin des tests.
+    #[cfg(test)]
+    #[inline]
+    pub fn at_before(&self, directions: &Directions, memo: &mut Memo, x: i64, y: i64) -> Wave {
+        let (a, b) = self.turn;
+        let u = (a * x + b * y) as u32;
+        let v = (a * y - b * x + self.lift) as u32;
+        let cell = (u / self.cell, v / self.cell);
+        if memo.cell != cell {
+            memo.cell = cell;
+            memo.corners = std::array::from_fn(|k| {
+                let i = i64::from(cell.0) + (k as i64 & 1);
+                let j = i64::from(cell.1) + (k as i64 >> 1);
+                // Les deux clés ne changent pas quand `x` fait un tour, et ne confondent aucun nœud.
+                let node = draw(self.salt, i % self.around, b * i + a * j);
+                directions.0[(node >> 56) as usize]
+            });
+        }
+        let fx = (i64::from(u - cell.0 * self.cell) * self.reciprocal) >> 24;
+        let fy = (i64::from(v - cell.1 * self.cell) * self.reciprocal) >> 24;
+        let (ux, dux) = fade(fx);
+        let (uy, duy) = fade(fy);
+        let g = &memo.corners;
+        let dot = |k: usize, px: i64, py: i64| (g[k].0 * px + g[k].1 * py) >> SHIFT;
+        let n0 = dot(0, fx, fy);
+        let n1 = dot(1, fx - ONE, fy);
+        let n2 = dot(2, fx, fy - ONE);
+        let n3 = dot(3, fx - ONE, fy - ONE);
+        let cross = n0 - n1 - n2 + n3;
+        let uxy = mul(ux, uy);
+        let value = n0 + mul(ux, n1 - n0) + mul(uy, n2 - n0) + mul(uxy, cross);
+        let blend = |c: [i64; 4]| {
+            c[0] + mul(ux, c[1] - c[0]) + mul(uy, c[2] - c[0]) + mul(uxy, c[0] - c[1] - c[2] + c[3])
+        };
+        let du = blend([g[0].0, g[1].0, g[2].0, g[3].0]) + mul(dux, n1 - n0 + mul(uy, cross));
+        let dv = blend([g[0].1, g[1].1, g[2].1, g[3].1]) + mul(duy, n2 - n0 + mul(ux, cross));
+        Wave {
+            value,
+            slope: (
+                ((a * du - b * dv) * self.steep) >> 20,
+                ((b * du + a * dv) * self.steep) >> 20,
+            ),
+        }
+    }
 }
 
 /// Fondu de degré 5 et sa dérivée.

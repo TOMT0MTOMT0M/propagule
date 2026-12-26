@@ -2,6 +2,9 @@
 //! (`godot/landscape/shaders/ground.gdshaderinc`). La hauteur reste en entiers jusqu'au bout ; les
 //! autres canaux sont des couleurs, en flottants.
 
+#[cfg(test)]
+mod before;
+
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::fixed::ONE;

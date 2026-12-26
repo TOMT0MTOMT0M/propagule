@@ -90,4 +90,52 @@ impl Inlets {
             y: clamp_y(i64::from(y) + south) as i32,
         })
     }
+
+    /// [`Inlets::shift`] d'avant le 26/12/2026, mot pour mot : témoin des tests.
+    #[cfg(test)]
+    fn shift_before(
+        &self,
+        relief: &impl Relief,
+        memos: &mut [[Memo; 3]; 2],
+        (x, y): (i32, i32),
+        plain: i32,
+    ) -> [i64; 2] {
+        let (near, far) = INLETS_FADE;
+        let rugged =
+            self.rugged
+                .at_before(&self.directions, &mut Memo::default(), x.into(), y.into());
+        let part = mul(
+            ONE - ramp(near.into(), far.into(), plain.abs().into()),
+            milli(450) + mul(milli(550), ramp(milli(-350), milli(250), rugged.value)),
+        );
+        let part = mul(part, off_trail(relief, x, y));
+        let mut to = [0; 2];
+        for ((shift, octaves), memos) in to.iter_mut().zip(&self.octaves).zip(memos) {
+            for ((octave, memo), (_, _, reach)) in octaves.iter().zip(memos).zip(INLETS) {
+                let wave = octave.at_before(&self.directions, memo, x.into(), y.into());
+                *shift += (mul(wave.value, part) * reach) >> SHIFT;
+            }
+        }
+        to
+    }
+
+    /// [`Inlets::wide_mm`] d'avant, de même.
+    #[cfg(test)]
+    pub fn wide_mm_before(
+        &self,
+        relief: &impl Relief,
+        memos: &mut [[Memo; 3]; 2],
+        x: i32,
+        y: i32,
+    ) -> i32 {
+        let plain = relief.altitude_mm(Vec2 { x, y });
+        if plain.abs() >= INLETS_FADE.1 {
+            return plain;
+        }
+        let [east, south] = self.shift_before(relief, memos, (x, y), plain);
+        relief.altitude_mm(Vec2 {
+            x: (i64::from(x) + east).rem_euclid(i64::from(WIDTH_MM)) as i32,
+            y: clamp_y(i64::from(y) + south) as i32,
+        })
+    }
 }

@@ -146,6 +146,16 @@ pub struct Sight {
     pub shape: Shape,
 }
 
+/// Place de travail de [`Walls::sight`], gardée d'un point à l'autre pour ne rien allouer. Ce
+/// qu'elle contient n'influence jamais le résultat.
+#[derive(Default)]
+pub struct Reads {
+    /// Par bout de la case : carré de la distance à son milieu, et sa demi-longueur au plus.
+    middles: Vec<(i64, i64)>,
+    /// Par bout retenu : distance, place dessus en 2^20, rang.
+    kept: Vec<(i64, i64, u32)>,
+}
+
 impl Walls {
     pub fn all(&self) -> &[Wall] {
         &self.walls
@@ -157,7 +167,84 @@ impl Walls {
     }
 
     /// La paroi vue du point `at` (1/256 de millimètre), à `WANDER_MM` au plus de la case `cell`.
-    pub fn sight(&self, cell: usize, at: [i64; 2]) -> Option<Sight> {
+    ///
+    /// Un bout plus loin que le plus proche de `BLEND_MM` ne compte pas : un premier passage, sans
+    /// racine ni division, écarte ceux dont c'est sûr ; les autres gardent leur ordre.
+    pub fn sight(&self, cell: usize, at: [i64; 2], reads: &mut Reads) -> Option<Sight> {
+        let near = &self.near[self.first[cell] as usize..self.first[cell + 1] as usize];
+        let turn = i64::from(WIDTH_MM) << Q;
+        reads.middles.clear();
+        reads.kept.clear();
+        let mut closest = i64::MAX;
+        for &rank in near {
+            let [a, b] = self.links[rank as usize].ends.map(|post| post.at);
+            // Le milieu tombe juste : `Q` vaut plus que 1.
+            let middle = |axis: usize| (a[axis] + b[axis]) << (Q - 1);
+            let dx = (at[0] - middle(0) + turn / 2).rem_euclid(turn) - turn / 2;
+            let dy = at[1] - middle(1);
+            let square = dx * dx + dy * dy;
+            closest = closest.min(square);
+            let (ex, ey) = ((b[0] - a[0]).abs() << Q, (b[1] - a[1]).abs() << Q);
+            // Au moins la moitié de l'hypoténuse : grand côté, plus la moitié du petit.
+            reads
+                .middles
+                .push((square, (ex.max(ey) + ex.min(ey) / 2 + 1) / 2));
+        }
+        // Le plus proche n'est pas plus loin que ce milieu ; un centimètre couvre les arrondis.
+        let most = closest.isqrt() + ((BLEND_MM + 10) << Q);
+        let mut best = (i64::MAX, 0, WallKind::Scarp);
+        for (&rank, &(square, half)) in near.iter().zip(&reads.middles) {
+            if square > (most + half) * (most + half) {
+                continue;
+            }
+            let link = &self.links[rank as usize];
+            let [a, b] = link.ends.map(|post| post.at.map(|v| v << Q));
+            let (ex, ey) = (b[0] - a[0], b[1] - a[1]);
+            let px = (at[0] - a[0] + turn / 2).rem_euclid(turn) - turn / 2;
+            let py = at[1] - a[1];
+            // Place sur le bout, en 2^20.
+            let along = (px * ex + py * ey) / ((ex * ex + ey * ey) >> 20).max(1);
+            let along = along.clamp(0, 1 << 20);
+            let (rx, ry) = (px - ((ex * along) >> 20), py - ((ey * along) >> 20));
+            let far = (rx * rx + ry * ry).isqrt();
+            if far < best.0 {
+                let side = if ex * py - ey * px >= 0 { 1 } else { -1 };
+                best = (far, side, link.kind);
+            }
+            reads.kept.push((far, along, rank));
+        }
+        let (nearest, side, kind) = best;
+        if nearest == i64::MAX {
+            return None;
+        }
+        // Mêler les voisins, plutôt que prendre le plus proche : aucune marche là où deux bouts du
+        // tracé sont à égale distance.
+        let (mut shape, mut whole) = (Shape::default(), 0);
+        for &(far, along, rank) in &reads.kept {
+            let left = (BLEND_MM << Q) - (far - nearest);
+            if left <= 0 {
+                continue;
+            }
+            let link = &self.links[rank as usize];
+            let weight = ((left >> 4) * (left >> 4)) >> 14;
+            shape.add(&link.ends[0].shape, (weight * ((1 << 20) - along)) >> 12);
+            shape.add(&link.ends[1].shape, (weight * along) >> 12);
+            whole += weight;
+        }
+        // Les deux parts pèsent 2^8 : le quotient rend les longueurs en 1/256 de millimètre.
+        let mut shape = shape.over(whole);
+        shape.firm >>= Q;
+        shape.hold >>= Q;
+        Some(Sight {
+            kind,
+            far: nearest * side,
+            shape,
+        })
+    }
+
+    /// [`Walls::sight`] d'avant le 26/12/2026, mot pour mot : témoin des tests.
+    #[cfg(test)]
+    pub fn sight_before(&self, cell: usize, at: [i64; 2]) -> Option<Sight> {
         let range = self.first[cell] as usize..self.first[cell + 1] as usize;
         let turn = i64::from(WIDTH_MM) << Q;
         let mut reads = Vec::with_capacity(range.len());

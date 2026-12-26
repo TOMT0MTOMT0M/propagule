@@ -55,6 +55,14 @@ Parois : `LEDGES`, `SCARP_MM`, `SCARP_LONG`, `SCARP_LEAN`, `GORGE_MM`, `BREACHES
 
 Côte : `BAYS` (baies et caps), `BEACHES` (pente selon l'avancée en mer), `BACKSHORE` (reprise du relief) dans `shore.rs` ; `INLETS` et `SHORE_CALM` dans `height.rs`.
 
+## Vitesse du sol fin et des nappes
+
+Chaque hauteur reste une fonction pure du point : les mémoires ci-dessous évitent de refaire, elles ne changent aucune valeur. L'ancien calcul est gardé mot pour mot pour les tests (`height/before.rs`, `height/tile/before.rs`, et les fonctions `…_before`), qui comparent les deux au bit près : points (`fast_ground_is_the_old_ground`), morceau entier (`a_tile_is_the_old_tile`). Une graine, trois en `--release`. Pour défaire : retirer les commits du dernier au premier, dans l'ordre inverse de cette liste ; les empreintes ne bougent pas.
+
+- **Ravines** : les seize nœuds d'une case sont gardés par octave (`GullyMemo`), et leur cloche nord-sud le long d'une rangée. Lire en rangées ouest-est.
+- **Écarts du tracé des parois** : leurs six bruits gardent leur case, comme les autres (`wall::Memos`).
+- **`Walls::sight`** : un premier passage sans racine ni division écarte les bouts de tracé trop loin pour compter (`BLEND_MM`) ; plus aucune allocation par point (`Reads`).
+
 ## Limites
 
 - La Mare de Fonte est vers −6 °C, pas à 0 °C : le biome glace s'arrête à −10,7 °C, et le lieu doit être à 300 m d'un glacier.
