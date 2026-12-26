@@ -8,6 +8,9 @@ extends RefCounted
 ## 3. chaque appel de bruit posé sur une position devient `open_noise`, qui se répète exactement
 ##    tous les 1 536 m : décaler l'origine d'un pas de recentrage ne change donc aucun motif.
 ##
+## Pour le sol, une quatrième, avant les autres : ce qui ne change jamais dans ce monde devient une
+## constante (`SETTLED`, `OPEN_DRY`), et le compilateur retire ce qui en dépend.
+##
 ## Ce qui ne se laisse pas réécrire est rendu dans `faults`, une erreur par cas : un changement de
 ## forme du shader d'origine ne passe pas inaperçu.
 
@@ -61,17 +64,44 @@ const GRASS_TUNED := [
 	["fragment", "world.x * 41.0 + world.z * 37.0", "world.x * 41.000239 + world.z * 36.999616"],
 ]
 const NOISES: Array[String] = ["tone_noise", "wx_grain"]
+## Réglages du sol qu'aucun lieu du monde ouvert ne change, figés à la valeur que le shader leur donne :
+## le sol lointain de la rive, la carte de teintes cuites, cendre, givre, bancs, litière d'un autre lieu.
+## Un `if` sur un uniforme éteint se paie quand même (0,77 ms pour la croûte de sel, 23/12). Jamais ici
+## un réglage du joueur : `hex_tiling`, `ground_relief`, `rich_ground`, `trace_relief`.
+const SETTLED: Array[String] = [
+	"far_ground", "tone_baked", "site_ash", "site_frost", "site_band", "litter_layer"
+]
+## Les mêmes, vus de `place.gd` : un lieu qui en voudrait un ne passe pas inaperçu.
+const PLAIN := {"ash": 0.0, "frost": 0.0, "band": Vector3.ONE, "ground_kit": {}}
+## La variante sèche fige aussi la pluie, les flaques et la neige à zéro.
+const OPEN_DRY: Array[String] = [
+	"wx_wetness", "wx_rain", "wx_puddle", "wx_snow", "wx_snow_depth"
+]
+const Place := preload("res://landscape/place.gd")
 
 var faults := PackedStringArray()
 
 var _seen := {}
 
 
-## Le shader `path`, corrigé par les fonctions de `patch` (deux chemins `res://`).
-func build(path: String, patch: String) -> Shader:
+## Le shader `path`, corrigé par les fonctions de `patch` (deux chemins `res://`). `dry` : la variante sans
+## pluie, flaques ni neige ; elle ne réagit à aucun temps. L'autre les suit toutes.
+func build(path: String, patch: String, dry := is_dry()) -> Shader:
 	faults.clear()
 	_seen.clear()
-	return _make(path, FileAccess.get_file_as_string(patch), TUNED)
+	for key: String in PLAIN:
+		if Place.get_value(key) != PLAIN[key]:
+			faults.append("the place wants its own '%s', left out of the open ground" % key)
+	var settled := SETTLED + OPEN_DRY if dry else SETTLED
+	return _make(path, FileAccess.get_file_as_string(patch), TUNED, settled)
+
+
+## Pas de météo dans le monde ouvert, sauf un temps d'essai demandé par `--weather=`.
+static func is_dry() -> bool:
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--weather="):
+			return argument == "--weather=sec"
+	return true
 
 
 ## L'herbe : les fonctions communes de `patch`, sans ce qui est propre au maillage du sol, et `ours`.
@@ -83,8 +113,10 @@ func build_grass(path: String, patch: String, ours: String) -> Shader:
 	return _make(path, common + FileAccess.get_file_as_string(ours) + "\n//# late\n", GRASS_TUNED)
 
 
-func _make(path: String, ours: String, tuned: Array) -> Shader:
+func _make(path: String, ours: String, tuned: Array, settled: Array[String] = []) -> Shader:
 	var code := _unfold(path)
+	for name in settled:
+		code = _settle(code, name)
 	for name: String in _functions(ours):
 		code = _without(code, name)
 	for name in DROPPED:
@@ -172,6 +204,20 @@ func _drop_uniform(code: String, name: String) -> String:
 	if finder.search(code) == null:
 		faults.append("no uniform " + name)
 	return finder.sub(code, "")
+
+
+## L'uniforme `name` devient une constante, à sa valeur par défaut ; à zéro pour un paramètre global.
+func _settle(code: String, name: String) -> String:
+	var finder := RegEx.create_from_string(
+		"(?m)^(global )?uniform (\\w+) %s( = [^;]+)?;" % name
+	)
+	var found := finder.search(code)
+	if found == null or found.get_string(1).is_empty() == found.get_string(3).is_empty():
+		faults.append("cannot settle " + name)
+		return code
+	var value := found.get_string(3) if found.get_string(1).is_empty() else " = 0.0"
+	var line := "const %s %s%s;" % [found.get_string(2), name, value]
+	return code.left(found.get_start()) + line + code.substr(found.get_end())
 
 
 func _tune(code: String, entry: Array) -> String:
