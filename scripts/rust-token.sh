@@ -14,7 +14,9 @@
 #    puis l'ordre d'arrivée. Court : le dernier passage du même nom a duré moins de 2 min, ou, s'il n'a jamais
 #    tourné, `RUST_COURT=1`. Après 20 min d'attente, un long passe comme un court. La direction se lit dans le
 #    chemin ou dans le nom (`dir-…`). `cat out/studio/rust.queue/*` ; durées et attentes : out/studio/rust.durees.
-#  - `RUST_FIRST=1` passe devant tous : seulement si dir-technique l'a accordé pour ce lot.
+#  - `RUST_MINUTES=<n>` annonce la durée d'un passage qui n'a jamais tourné (5 sinon). Au double de la durée prévue,
+#    le journal écrit « DÉPASSE ».
+#  - `RUST_FIRST=1` passe devant tous, et rien ne part, long ou court, tant qu'il attend : seulement si dir-technique l'a accordé pour ce lot.
 #  - Une place de plus, trois en tout au plus, quand une fenêtre en a retiré une mais que la machine a de la marge :
 #    14 Go libres, processeur occupé à moins de 60 % depuis 9 s, et aucun `rustc` en cours.
 #  - Journal : out/studio/rust.log.
@@ -217,8 +219,15 @@ rust_token_take() {
   rm -f "$ticket"; _rust_ticket=""
   dir="${_rust_mine%|*}"; id="${_rust_mine##*|}"
   # Sorties fermées : sinon une tâche de fond attendrait ce sous-processus pour finir. -c : ne jamais créer.
+  # Durée prévue : celle du dernier passage du même nom, sinon l'annonce RUST_MINUTES, sinon 5 min. Au double, le
+  # journal le dit une fois ; le passage n'est pas arrêté.
+  local due="${last:-$((${RUST_MINUTES:-5} * 60))}" beats=0; [ "$due" -ge 60 ] || due=60
   ( while sleep 30 && kill -0 "$$" 2>/dev/null && [ "$(cat "$dir/id" 2>/dev/null)" = "$id" ]; do
       touch -c "$dir" 2>/dev/null || exit
+      beats=$((beats + 30))
+      if [ "$beats" -ge $((2 * due)) ]; then
+        _rust_note "! ${dir##*/} DÉPASSE : $who tourne depuis $((beats / 60)) min, prévu $(((due + 59) / 60)) min"; due=999999
+      fi
     done ) >/dev/null 2>&1 &
   _rust_beat=$!
 }

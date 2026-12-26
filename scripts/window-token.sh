@@ -364,7 +364,10 @@ _window_my_turn() {
   local queue="$_window_studio/window.queue${1:+-$1}" first _now
   if [ -z "${WINDOW_TICKET:-}" ]; then
     mkdir -p "$queue"; find "$queue" -type f -mmin +5 -delete 2>/dev/null
-    _window_now; WINDOW_TICKET="$queue/$_now-$$-$RANDOM"
+    _window_now
+    # Vérification d'une ronde (posé par ronde.sh seul) : premier de la file. Son parcours a déjà sa propre annonce.
+    [ "${WINDOW_FIRST:-0}" = 1 ] && _now=0
+    WINDOW_TICKET="$queue/$_now-$$-$RANDOM"
   fi
   echo "${WINDOW_ASKER:-?}" > "$WINDOW_TICKET" # qui attend : `cat out/studio/window.queue*/*`
   first="$(find "$queue" -type f -mmin -2 2>/dev/null | sort)"; first="${first%%$'\n'*}"
