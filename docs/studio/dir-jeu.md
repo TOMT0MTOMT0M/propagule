@@ -35,7 +35,7 @@ Ce qu'elles disent :
 | E. « Nouvelle lignée » mène au monde ouvert, la rive reste au menu sous « Ancienne rive » (décisions 147, 149, 150), un seul commit qui se défait | consigne prête, complétée par A ; tient `open_world.gd`, `game.gd`, `open_door.gd`, `save_file.gd` |
 | F. Voler et plonger sans le menu de debug | consigne avec E, même agent, commit séparé ; `open_world.gd` va ensuite à T5 de `dir-technique` (accord du 26/12) |
 | D. Menu de pause | consigne prête ; après F, quand T5 rend `open_world.gd` |
-| G. Signes avant une charge : phrase, cri, chevrons, regard en arrière | consigne à écrire ; après D, J4 et T1 |
+| G. Signes avant une charge : phrase, cri, chevrons, regard en arrière | consigne prête ; après D, J4 et T1 |
 | B. Un nom pour chaque espèce | consigne prête ; après T1 de `dir-technique` si `pont/herds.rs` est touché |
 | C. Parois du gîte, bois mort, bête immobile | consigne prête ; après D, J4 et T1 |
 
