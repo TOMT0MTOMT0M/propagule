@@ -9,7 +9,7 @@ Pour une recette donnée, le corps calculé se construit sous les yeux du joueur
 | Étape | `t` | Ce qu'on voit |
 |---|---|---|
 | `bones` | 0 à 0,30 | colonne vertèbre par vertèbre avec ses côtes, membres qui bourgeonnent à leur attache, crâne, orbites, mandibules, doigts ; chaque os dure selon sa longueur et se pose avec un petit rebond |
-| `muscles` | 0,30 à 0,60 | la chair « écorchée » gagne sur les os, fibres le long de l'os porteur, tendons clairs, gros muscles en avance ; puis les pattes se replient l'une après l'autre, ou les ailes battent |
+| `muscles` | 0,30 à 0,60 | la chair « écorchée » gagne sur les os, fibres dans le plan de la peau le long des os qu'elle recouvre, tendons clairs aux bouts des os des membres, fascia clair sur l'échine, gros muscles en avance ; puis les pattes se replient l'une après l'autre, ou les ailes battent |
 | `parts` | 0,60 à 0,71 | la mâchoire s'ouvre ; les globes des yeux apparaissent et cherchent la caméra |
 | `skin` | 0,71 à 0,91 | la peau se referme du ventre vers le dos, bord humide ; duvet, organes et voiles arrivent en fondu à la fin |
 | `breath` | 0,91 à 1 | le motif finit de s'étaler, la cage se soulève, deux clignements, le corps se tasse sur ses pattes |
@@ -122,6 +122,7 @@ Le film est muet. `--write-movie` de Godot marche aussi mais sort en 1152×648.
 ## Limites connues
 
 - La « chair » est la peau rendue autrement : pas de muscles en volume, et ils ne se gonflent que de ce que la peau sait déjà (`tone`).
+- Les ventres musculaires sont une règle générale (dix quartiers au plus autour de chaque segment), pas des muscles nommés : ne pas y chercher le deltoïde. Un os en travers de la peau (épaule, bassin) laisse sa place à ses voisins. Vu sur trois corps : quadrupède (graine 1, espèce 32), bipède (39), la Filante.
 - La mâchoire s'ouvre en déformant le museau ; la cavité est peinte, pas creusée.
 - Les os sont déduits des capsules de la recette : ce n'est pas une anatomie exacte.
 - Les voiles sont montrées au repos, sans les plis d'aile de la rive ; elles arrivent en simple fondu.
