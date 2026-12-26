@@ -144,3 +144,26 @@ Trajet de 400 m à 6,6 m/s depuis `24,23784`, graine 1, « élevé », 1080p, sa
 - L'herbe allégée pèse encore 6,3 ms de plus qu'une herbe écrasée en tête. Les triangles et les pixels dessinés ne coûtent presque rien de plus : sans herbe, le sol découvert reprend 2 à 4 ms à l'opaque.
 - Non mesuré ici : le gain de `394539c` contre l'ancienne herbe, et la prairie. En phase 3.
 - Sous débogueur, relever `debug/settings/profiler/max_timestamp_query_elements` (256 par défaut) : sinon le chargement des arbres écrit 112 752 erreurs et dure 150 s au lieu de 7. Script : `out/essaim/dir-technique/perf/m7/m7.sh`.
+
+## Images bloquées plus d'une seconde en course, 26/12/2026 (cause non trouvée)
+
+Course de 1 300 m dans le monde ouvert, graine 1, « élevé », 1080p. Dix courses relues dans `out/essaim/dir-technique/perf-betes/*.csv` ; les heures viennent de la fin de chaque relevé, à une seconde près. **Les deux courses de la nuit (`avant2`, `etale-v1`) auraient dû être signalées le matin même : on n'avait regardé que le temps des scripts, qui n'y dépasse pas 371 ms.**
+
+| Course | Lot 2 des bêtes (`d2abd02`) | Images de plus d'1 s | Quand, combien |
+|---|---|---|---|
+| `avant`, 05:13 | non | 0 | |
+| `avant2`, 05:40 | non | **1** | 05:39:35, 1 354 ms |
+| `etale-v1`, 06:04 | non (poses étalées, premier état) | **15** | 06:02:42, 4 439 ms ; les autres de 1,0 à 2,2 s, dont onze de 06:03:30 à 06:03:59 |
+| `avant3`, 13:11 | non | 0 | |
+| `tete`, 16:19 | non | 0 | |
+| `fils`, 16:25 | oui | **1** | 16:23:33, 4 729 ms |
+| `fils-bis`, 16:36 | oui | 0 | |
+| `avec1`, 16:59 | oui | **2** | 16:58:19, 5 482 ms ; 16:58:24, 5 697 ms |
+| `sans1`, 17:01 | non | 0 | |
+| `avec2`, 17:04 | oui | **1** | 17:02:35, 4 084 ms |
+
+- Le lot 2 est retiré par prudence (`4c19e3a`), pas parce qu'il est prouvé coupable.
+- Pour les trois gels de `avec1` et `avec2`, relevés un par un : tout le temps est entre `frame_pre_draw` et `frame_post_draw`, aucun pipeline préparé, 18 Go de mémoire libre. Les autres n'ont pas ce relevé.
+- Ces courses n'étaient pas au calme : des compilations Rust tournaient, et une seconde fenêtre du jeu pendant `fils`. `sans1` avait aussi du Rust à côté, sans gel.
+- **Windows n'a rien noté de l'affichage ce jour-là**, ni `nvlddmkm`, ni `dwm`, ni délai de carte dépassé. Le délai de Windows est à sa valeur d'origine (2 s) : une carte bloquée 4 s sur une seule tâche aurait normalement laissé une trace. Cela oriente vers une attente plutôt que vers une panne de la carte, sans le prouver.
+- Suite : un banc qui sépare le tri des objets de l'attente de la carte, machine vide.
