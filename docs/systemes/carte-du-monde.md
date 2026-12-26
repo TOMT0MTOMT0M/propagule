@@ -67,15 +67,18 @@ Chaque hauteur reste une fonction pure du point : les mémoires ci-dessous évit
 - **Lacs** : le lac d'une case et les lacs qui la voient sont dans des tableaux denses (environ 7 Mo tant que les lacs sont tenus) ; la distance à un autre lac n'est cherchée que si un autre lac voit la case.
 - **`Octave::value`** : le bruit sans sa pente, là où elle ne sert pas.
 
-Relevé du 26/12/2026, machine partagée, en `--release`, un fil : millions de cycles du fil par morceau, avant et après (moyenne de trois morceaux, graines 1 et 3). À confirmer au calme.
+Relevé du 26/12/2026, en `--release`, un fil : millions de cycles du fil par morceau, avant et après (moyenne de trois morceaux par ligne). La graine 2 est mesurée sur la version commitée (12 h 27) ; les graines 1 et 3 l'ont été le matin, sur la même accélération avant le regroupement en trois commits.
 
-| | Graine 1 | Graine 3 |
-|---|---|---|
-| Morceau fin, lieux de naissance | 1 370 → 965 | 1 790 → 1 301 |
-| Morceau fin, terres quelconques | 3 910 → 2 476 | 716 → 639 |
-| Morceau fin, sur une gorge | 5 125 → 2 871 | 5 153 → 3 116 |
-| Morceau fin, sur un escarpement | 4 902 → 2 958 | 4 886 → 2 997 |
-| Toutes les nappes (36 et 42 lacs) | 11 305 → 2 710 | 11 189 → 2 571 |
+| | Graine 1 | Graine 2 | Graine 3 |
+|---|---|---|---|
+| Morceau fin, lieux de naissance | 1 370 → 965 | 1 216 → 799 | 1 790 → 1 301 |
+| Morceau fin, terres quelconques | 3 910 → 2 476 | 2 147 → 1 403 | 716 → 639 |
+| Morceau fin, couture est-ouest | 2 234 → 1 381 | 1 257 → 1 009 | 1 861 → 1 304 |
+| Morceau fin, sur une gorge | 5 125 → 2 871 | 4 631 → 3 116 | 5 153 → 3 116 |
+| Morceau fin, sur un escarpement | 4 902 → 2 958 | 4 192 → 2 690 | 4 886 → 2 997 |
+| Toutes les nappes (36, 35 et 42 lacs) | 11 305 → 2 710 | 6 869 → 1 765 | 11 189 → 2 571 |
+
+Charge : machine partagée. Graine 2 : deux autres passages Rust au départ de la mesure « avant », un seul au départ de la mesure « après », ce qui avantage un peu celle-ci. Graines 1 et 3 : charge non notée, jusqu'à quatre passages de front. À confirmer au calme. En temps, graine 2 : un morceau fin sur une gorge passe de 1 242 à 875 ms (médiane), toutes les nappes de 1,8 à 0,5 s. Les morceaux entiers, les nappes et les niveaux d'eau ont les mêmes empreintes avant et après, sur chaque graine dans la version mesurée.
 
 Ce qui reste cher : les ravines, environ la moitié d'un point sur un versant raide (cloches, sinus et cosinus des nœuds actifs, pas les tirages).
 
