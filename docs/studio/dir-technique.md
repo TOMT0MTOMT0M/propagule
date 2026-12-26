@@ -1,16 +1,19 @@
 # Tableau de `dir-technique`
 
-## État au 26/12/2026, 22 h 30, après le film
+## État au 26/12/2026, 23 h 50, après le film
 
 Fait foi avant tout ce qui suit. Note de reprise complète : `out/essaim/dir-technique/REPRISE.md`.
 
 - **Film de présentation : livré** (32 plans, 2 min 53). File de tournage et montage par cette direction ; bilan : [bilan-film-2026-12-26.md](bilan-film-2026-12-26.md). Remonté depuis les prises après le ménage : son identique, images identiques à la compression près.
 - **Version jouable : `aab57e5`**, ronde PASS (21 h 36), 28 captures regardées, DLL posée. Dedans : arthropodes `b4bd7f7` (aucune capture ne les montre), pas des troupeaux et musiques du monde ouvert (jamais écoutés), niveaux de détail des bêtes (non essayés : foule, nuit, gain mesuré), muscles `7af5f89` (aucune capture de la ronde).
-- **Fenêtres : une seule depuis 22 h 04**, repli automatique de la décision 171 sur une erreur du pilote de la carte (détail pour Tom : [verifier-et-lancer.md](../technique/verifier-et-lancer.md), « Alerte du 26/12 »). Personne ne lève l'alerte avant son retour. Compilations : trois passages, moins un par fenêtre pleine ouverte ou en attente (`af9e564`, `549459e`, `ce58631`).
-- **Outils de tournage et de contrôle : lot fini** ([spec 031](../specs/031-outils-de-tournage.md), `1923a4c`, `19295a9`), relu, prouvé en vraie fenêtre par la file ; six caméras et bancs, planches regardées. Pas essayé en fenêtre : voie A, `--rail`, `--betes`, autres allures, `--mode=peau|muscles|os`, plans `depart` et `sous-bois`, 1080p « ultra » depuis les dernières corrections.
-- **En cours** : image bloquée en course. Gel de 6 s saisi à 22 h 02 : la carte attend, le tri des objets de Godot est bloqué entre ses fils. Un réglage est à l'essai. Le lot 3 des bêtes suit, d'accord avec `dir-creatures` (K3).
-- **Défaut vu, passé à `dir-creatures`** : dos et flancs du joueur striés en course, en « moyen » et en « élevé ».
-- **Ronde suivante** : au commit du correctif des arthropodes.
+- **Fenêtres : une seule depuis 22 h 04**, jusqu'au retour de Tom (erreur du pilote de la carte : [verifier-et-lancer.md](../technique/verifier-et-lancer.md), « Alerte du 26/12 »). Une seule file aussi, par ordre d'arrivée (`d9cab90`).
+- **File des compilations** (décision 205, `92768de`, `6818e44`) : un tour par direction, passages courts d'abord, ronde devant tout, dépassement du double écrit au journal. De 23 h 34 à 23 h 39 : 14 passages, 3 min d'attente en moyenne, 6 min 25 au plus (31 min avant). La troisième place à côté d'une fenêtre n'a pas encore été vue en vrai.
+- **Ronde `f189c0a`** partie à 23 h 09 : arthropodes, collisions, nuit, vue sous l'eau, reflet. Vérification PASS, parcours en cours à 23 h 50. **La suivante** portera le réglage du gel (`134f84e`) et le son de la planète (`3199553`).
+- **Image bloquée en course** : lieu trouvé, cause profonde pas prouvée, réglage posé (décision 206, [image-bloquee.md](../technique/image-bloquee.md)). À surveiller à chaque course.
+- **Antivirus mesuré** : moins d'une seconde sur une petite compilation, 15 à 45 s sur une copie neuve. Pas le goulot ; exclure des dossiers est à Tom, rien n'est touché.
+- **Rangement** : les deux copies du 25/12 de `.claude/worktrees` sont retirées, leur contenu étant déjà dans la branche (vérifié par `dir-jeu` et `dir-monde` ; leurs branches locales `worktree-agent-…` restent). Les 238 `.uid` et 6 `.import` manquants sont suivis (`21172d8`).
+- **Outils de tournage et de contrôle : lot fini** ([spec 031](../specs/031-outils-de-tournage.md), `1923a4c`, `19295a9`). Pas essayé en fenêtre : voie A, `--rail`, `--betes`, autres allures, `--mode=peau|muscles|os`, plans `depart` et `sous-bois`, 1080p « ultra » depuis les dernières corrections.
+- **Suite** : lot 3 des bêtes, d'accord avec `dir-creatures` (K3). Stries du joueur en course : `dir-creatures` soupçonne `down.gdshader`.
 - **À venir de `dir-jeu`** : une ronde après ses collisions, la clé `country` dans `open_world.gd`. **Au retour de Tom** : les mesures d'images par seconde.
 - **Non résolu** : gels du PC (pilote de la carte à réinstaller par Tom, sa décision) ; image bloquée 4 à 6 s en course (le lot 3 des bêtes attend).
 - **Pas commencé** : cache de terrain commun aux essais, `compresser.sh` appelé par `vue.sh`, liste des dossiers orphelins de `out/essaim`.
