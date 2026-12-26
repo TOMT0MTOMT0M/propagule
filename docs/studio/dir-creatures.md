@@ -2,6 +2,22 @@
 
 Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**`, `godot/flight/**`, `crates/creature_core/**`, `crates/creature_mesh/**`. Tenu à jour à chaque lot ; une session coupée repart d'ici.
 
+## À lire en premier (26/12, soir)
+
+Le film de présentation est livré ; aucun agent ne tourne. Détail de chaque lot, correctifs et prochain geste : `out/essaim/dir-creatures/REPRISE.md`.
+
+| Lot | État | Correctif (hors du dépôt) |
+|---|---|---|
+| D1, plans de corps | relu ; tests et clippy à mener au bout, puis commit | `corps/D1-pret.patch` |
+| Cuisse qui gonfle en marche (R6) et têtes des espèces | vus au film, rien de codé ; cas d'essai : espèces 32, 45, 48 | |
+| R7, pattes avant du joueur | dernière retouche jamais compilée | `pattes/R7-provisoire.patch` |
+| R6a, repli de l'aile | quatrième essai à regarder | `aile/essai4.patch` |
+| K3, pose en Rust | correctifs jamais empilés ni compilés sur la branche | `k3/`, notice `k3/branchement.md` |
+| Muscles du jeu | commité (`7af5f89`), vu sur trois corps ; **dû** : `juge`, coût, version jouable | |
+| K1, K2, K4, R1 | commités | |
+
+Ordre : D1 ; cuisse et têtes ; R7 ; puis reste de R6, R9, R8, R2, R3, R4, R5, D2, C4, C5, K3. Les têtes relèvent de R4 et D2 dans la spec 023 (R2 y est la brillance).
+
 ## Où part le temps de la carte graphique (`dir-technique`, 26/12, 4 h 23, à lire avant de choisir un lot)
 
 Un seul passage, au calme : toundra de la naissance à l'arrêt (`24,23784`, graine 1), « élevé », 1080p, version `04e7cc7`. Une famille cachée à la fois, dans la même fenêtre. Total **34,3 ms** (quatre témoins : 34,1 à 34,5) ; 13,7 M de triangles, 4 180 appels. Il faut passer sous 33,3 ms partout, viser 16,7.
