@@ -144,3 +144,13 @@ Notes complètes, avec les lignes de code : `out/essaim/dir-creatures/perf/`. Ga
 4. **Naissances** : `open_herds.gd:420` crée tout un groupe dans la même image ; en créer un par image. `open_herds.gd:457` cache toute bête tant qu'un semis de duvet tourne, utile seulement à moins de 25 m ; l'image change, à trancher.
 5. **Os des ailes (T4)** : je garde le résultat par espèce en GDScript (K1). Votre fonction reste utile pour la première bête et pour l'éditeur. Piège : Godot mêle `f32` et `f64`, et `normalized()` divise ; comparer les tableaux entiers.
 6. **Matières chauffées** : `ShaderWarmup` n'est pas appelé dans le monde ouvert ; le corps de départ n'a pas de duvet, donc la première bête à duvet dessine `down.gdshader` pour la première fois (gain supposé).
+
+## Pistes de performances reçues de `dir-jeu` (26/12)
+
+Notes complètes, avec les lignes de code : `out/essaim/dir-jeu/perf/campagne/`. Gains estimés. Seulement ce que vos lots ne disent pas déjà.
+
+1. **Ordre sur `world/open_world.gd`** : le débranchement de la rive (décision 147, lot E de `dir-jeu`) le tient jusqu'à son commit ; T5 le prend ensuite. T5 peut commencer par `window-token.sh`, `open_land.gd`, `open_ground.gd` et `open_lakes.gd`. J5 de `dir-jeu` prend `game.gd` et `open_door.gd` (préchargement depuis le menu), après E.
+2. **`pont/wild.rs`** n'est dans aucun de vos lots : J4 de `dir-jeu` l'écrit (semis des plantes sur un fil, relectures en moins). La DLL reste à vous.
+3. **T1, `open_herds.gd:242, 289, 443, 458`** : les dalles sous chaque bête sont recherchées deux fois par image ; garder la liste et la refaire quand un coin change de dalle, ou au recentrage. Une liste périmée laisse une bête sans sol.
+4. **T1, voix** (relais de `dir-son`) : `open_herds.gd:139-145` et `:350`, demander la voix dès que la peau commence à pousser et passer le squelette déjà lu (`kind.first.plan`) ; `out/essaim/dir-son/perf/3-voix.md`, lignes 3 et 4.
+5. **T3, seulement pour `far` et `sweep`** : la file à budget est sans effet visible pour ces deux familles, posées au-delà de leur distance d'effacement ; `near`, `mid` et `reeds` n'ont pas de marge et se posent tout de suite. Note 3, fiche F3.

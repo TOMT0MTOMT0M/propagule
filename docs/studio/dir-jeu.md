@@ -2,6 +2,39 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
+## Campagne performances (26/12, décisions 145 et 147)
+
+Phase 1 faite : quatre notes en lecture seule dans `out/essaim/dir-jeu/perf/campagne/` (`1-core_sim`, `2-eco-planete`, `3-monde-ouvert`, `4-interface-editeur`). **Tous les gains sont estimés**, sauf mention contraire. Rien pour la rive seule.
+
+Ce qu'elles disent :
+- Nos règles n'expliquent ni les 22 à 29 images/s de la toundra, ni le gel de 0,7 s. `eco_sim` n'est appelé par aucune autre crate : aucun lot.
+- Le plus gros est hors de nos fichiers : naissance d'une bête (`dir-creatures`), semis, tirage d'espèce et pose des bêtes (`dir-technique`, T1), carte des traces refaite tous les 0,3 m (`dir-monde`). Pistes écrites dans leurs tableaux.
+
+**Lots de la phase 2, fichiers disjoints** (J1 à J4 de front, sur signal du producteur)
+
+| Lot | Contenu | Fichiers | Preuve | État |
+|---|---|---|---|---|
+| J1. Verre et HUD | un rectangle de verre par groupe au lieu d'un seul presque plein écran quand une réserve passe sous 40 % ; pas de lecture d'écran hors des vésicules ; réglages appliqués seulement s'ils changent ; cadran à part ; horloge des seuls corps visibles (fiches A1 à A5) | `ui/glass_body.gd`, `membrane.gd`, `settings.gd`, `loading_veil.gd`, `shaders/ui/glass.gdshader`, `shore/shore_hud.gd` | mêmes vues avant et après, réserve à 35 % puis 12 % ; écrans du menu | à faire |
+| J2. La Trame | visibilité des yeux et de la bouche calculée une fois par os ; recul de la caméra en une passe ; peau lancée au repos du geste ; ombre pliée dans un fil ; champ de vue gardé ; sol sans calcul nul (B1 à B6) | `editor/trame.gd`, `trame_stage.gd`, `trame_shadow.gd`, `trame_water.gdshader` | ancienne et nouvelle réponse égales sur quatre familles ; `trame_proof` | à faire |
+| J3. Règles pures | cellule : une seule grille de nourriture par pas, rayons calculés d'avance ; bois : case du bruit gardée en mémoire (note 1 F, note 2 fiche 4) | `core_sim/src/world.rs`, `woods.rs`, `woods/draw.rs` | `GOLDEN`, `draws_are_frozen`, `a_seed_makes_one_wood` verts **sans y toucher** ; trois `reviewer` | à faire |
+| J4. Vivre dans le monde ouvert | semis des plantes sur un fil (2,9 et 51 ms relevés au pire, machine chargée) ; eau et air relus une fois par place ; eau lointaine cherchée dès 50 % de soif ; abri sous les arbres lu dans les troncs déjà connus (note 1 E, note 2 fiches 2 et 6, note 3 F6) | `world/open_life.gd`, `open_life_proof.gd`, `open_trunks.gd`, `pont/wild.rs` (annoncé dans `pont.md`) | mêmes plantes, même abri, comparés à chaque image d'une course ; `LIFE: PASS` ; trois `reviewer` | à faire |
+| J5. Entrée dans le monde ouvert | scène et planète préchargées depuis le menu ; pas de 3D sous le rideau opaque ; sons de l'Étiage préparés d'avance (note 4 A6, pistes 2 et 3 de `dir-technique`, piste de `dir-son`) | `game/game.gd`, `open_door.gd`, `ebb_sound.gd` | première image après le rideau identique, sinon retiré | **après le lot E** |
+
+**Écarté ou plus tard** : mémoires dans `planet/height.rs` (gain faible une fois les semis sur un fil) : **aucun lot dans `planet/`, le lot 3a de `dir-monde` n'a pas à nous attendre** ; grains de la cellule filtrés en Rust (la cellule a de la marge) : après la mesure finale, avec `dir-technique`.
+
+**À trancher hors campagne** : `Herds::step` avance au temps de l'image, pas à pas fixe (piste 1 de `dir-technique`). Le changer change la conduite des bêtes : lot de règles à part, après la campagne.
+
+**Lots en cours, un agent, dans cet ordre** (consignes : `out/essaim/dir-jeu/lots/`)
+
+| Lot | État |
+|---|---|
+| Copie gardée `troupeaux/tree` | **à jeter** : `ca34a7d` donne le même correctif que `930443d`, déjà dans la branche ; il n'y reste que des `.uid` |
+| A. Ce qui n'existe que sur la rive | en cours, lecture seule |
+| E. Débrancher la rive, premier temps (décision 147), un seul commit qui se défait | consigne prête ; tient `open_world.gd`, `game.gd`, `open_door.gd`, `save_file.gd` |
+| B. Un nom pour chaque espèce | consigne prête ; après T1 de `dir-technique` si `pont/herds.rs` est touché |
+| C. Parois du gîte, bois mort, bête immobile | consigne prête ; après E, J4 et T1 |
+| D. Menu de pause | consigne prête ; après C |
+
 ## Reprise à neuf (25/12, après le retour du quota)
 
 **Fait et prouvé**

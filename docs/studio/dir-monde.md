@@ -159,3 +159,11 @@ Notes complètes, avec les lignes de code : `out/essaim/dir-technique/perf/`. Ga
 Note complète : `out/essaim/dir-creatures/perf/mouvement.md`. Gain estimé.
 
 1. **Empreintes** (`landscape/footprints.gd:81`) : la silhouette d'un pied relit toute la peau, par patte, au premier pas marqué de **chaque bête** ; 50 à 150 ms sur le fil principal (estimé). Elle ne dépend que de l'espèce : la ranger par recette plutôt que par instance.
+
+## Pistes de performances reçues de `dir-jeu` (26/12)
+
+Notes complètes, avec les lignes de code : `out/essaim/dir-jeu/perf/campagne/`. Gains estimés. Seulement ce que les autres n'ont pas déjà écrit.
+
+1. **`core_sim/src/planet/` est libre** : aucun lot de performances de `dir-jeu` n'y touche. Le lot 3a n'a pas à nous attendre.
+2. **Réserve d'arbres** (`landscape/trees/tree_pool.gd`, `update` et `_bucket_nodes`) : relit tous les arbres des carrés proches à chaque mètre ; sauter un carré entier dont aucun arbre ne peut changer de rôle.
+3. **Cellule** (`scripts/recipe_atlas.gd:80-90`) : 2 816 `exp` et 256 `set_pixel` par recette neuve, sur le fil principal ; l'atlas se vide à 128 lignes et tout ce qui est visible est refait. Et `shaders/cell.gdshader:390-416` : bruits par pixel des matières d'espèce, la petite texture notée dans `cellule-image.md` n'a jamais été essayée. La cellule a de la marge : à faire en dernier.
