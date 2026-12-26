@@ -15,6 +15,8 @@ Décision : [ADR 0007](../adr/0007-herbe-triee-et-cuite.md). Agent : `render-dev
 | 4. Mesure | décide du lot 5 | 3 |
 | 5. Valeurs cuites | 2 à 3 ms en toundra et en forêt, davantage en prairie [S] | 4 |
 
+**Conditions du producteur (26/12), pour chaque lot commité.** L'image ne change pas : mêmes films en toundra, en prairie, au marais et sur une plage, vus par le `juge`. Le coût de la pose est relevé au recentrage, à l'arrivée et en course : pas une image longue de plus, sinon on rend en gels ce qu'on gagne en images par seconde.
+
 ## Lot 0. Même texte, même touffe
 
 - Sortir de `vertex()` ce qui ne dépend que de la touffe : `open_tuft(...)` (couverture, hauteur, pente, vigueur, taille, sécheresse, bruits de teinte, pied). `vertex()` l'appelle. Une fonction ne peut pas écrire un `varying` (à confirmer à la compilation) : `vertex()` garde l'écriture de `open_lawn` et `open_spot`.
