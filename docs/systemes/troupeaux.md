@@ -22,13 +22,11 @@
 - **Voir** : `"$PROPAGULE_GODOT" --path godot -- --world=open --seed=2` ; `--no-herds` retire les bêtes (à mettre pour comparer une mesure du ruban) ; `--peaceful` ne pose aucune espèce qui attaque (preuves). Une forte : avancer vers elle ; `--at=x,y` pose le joueur, et l'essai `where_to_watch_the_strong_ones` donne les places, tirées du semis.
 - **Apparition.** Un groupe s'éveille à 130 m, dans le champ s'il le faut : une bête de 0,55 m y fait 4 pixels de haut. Plus près de 80 m (à l'arrivée), elle attend d'être hors du champ. Son duvet pousse à part, une à deux secondes : elle n'est dessinée qu'après.
 - **Poses espacées.** Poser une bête coûte 20 à 40 ms, 130 à 340 pour la première ailée d'une espèce ; un groupe posé d'affilée gelait l'image (huit images à 160 ms, 26/12/2026). Une image pose donc une bête prête **ou** crée un corps, celles que le joueur a dans son champ d'abord, puis la plus proche. Jamais deux images de suite, puis un repos de quatre fois ce que la pose a coûté, à l'horloge (`REST`) ; il descend à une fois ce coût entre 110 m (`HURRY`) et 80 m, pour qu'un groupe soit debout avant la distance où il ne peut plus se poser à la vue du joueur. Une bête encore attendue à moins de 80 m ne surgit pas pour autant : elle attend d'être hors du champ.
-- **Hors du fil principal.** Le semis d'un carré et le tirage du corps d'une espèce se font chacun sur un fil du pont, une demande en vol à la fois ; le jeu prend la réponse à l'image où elle est prête, sans jamais l'attendre. Mêmes groupes et mêmes corps, graine pour graine : seul l'instant change. Le carré en vol est jeté après `arrive`, `summon` ou `show_only_peaceful`. `HerdSim.body_ready(espèce)` lance le tirage et dit quand `body` et `embody` répondent sans calcul ; `body` vide veut alors dire « aucun corps », jamais « pas prêt ». Les fils sont attendus quand `HerdSim` est rendu : une nappe de lac en cours peut y prendre 1,6 s.
-- **Corps rendu trop tôt.** Une bête qui se rendort avant que sa peau soit finie est gardée de côté (`_leaving`) et libérée ensuite : `CreatureBody` attend son fil quand on le libère, 3,5 à 20 s possibles sur l'image. Seule la fermeture attend encore.
-- **Sol.** La collision du ruban s'arrête entre 96 et 120 m du joueur. Au-delà, `open_herds.gd` pose ses propres dalles, mêmes hauteurs, sous les bêtes seulement. Chaque bête garde la liste des dalles qu'elle touche tant qu'aucun coin de sa place n'en change ; ces dalles sont comptées dans le monde, un recentrage ne les change pas. Qu'une dalle porte ou non est relu à chaque image.
+- **Sol.** La collision du ruban s'arrête entre 96 et 120 m du joueur. Au-delà, `open_herds.gd` pose ses propres dalles, mêmes hauteurs, sous les bêtes seulement.
 - **Danger, sans texte ni icône** (`herd_stance.gd`). Aucun geste neuf dans le squelette : l'armement d'un saut, comme l'Affût de la rive, et la bouche portée vers un point, comme au repas. Chasseuse qui s'annonce : aplatie, tête basse vers nous, bouche close, immobile. Territoriale : tête au ras du sol, bouche ouverte, et le corps qui se soulève et se tasse 1,3 fois par seconde. L'air est pris en 0,3 s, dans les 1,6 s de l'annonce, et quitté en 0,7 s. Lancée : tête tendue, la bouche s'ouvre en grand en approchant.
 - **Le coup** (`strikes`) : la bouche part vers le corps du joueur (0,1 s), claque, se retire. Le joueur plie, bascule du côté opposé et ses chairs tremblent ; il ne change pas de place et ne perd rien. `open_herds.gd` émet `struck(species, id)`, une fois par coup : c'est là que la spec 026 et le son se branchent. La bête freine et s'arrête contre lui.
 - **Brouter** : `Creature.feed(&"tendre")` sur une touffe devant la bouche, deux bouchées, puis une autre. Le regard va à hauteur des yeux du joueur.
-- **Voix** : contact, alerte, fuite, menace, propres à chaque espèce ([voix-des-troupeaux.md](../son/voix-des-troupeaux.md)). Une voix se calcule dès que la peau de l'espèce commence à pousser. `open_herds.gd` lui donne les ordres et la place des bêtes posées ; le monde lui donnera la nuit (`night`).
+- **Voix** : contact, alerte, fuite, menace, propres à chaque espèce ([voix-des-troupeaux.md](../son/voix-des-troupeaux.md)). `open_herds.gd` lui donne les ordres et la place des bêtes posées ; le monde lui donnera la nuit (`night`).
 - **Bruit du joueur** : le ruban n'a pas de `Shore::noise`. Le pont le tire de sa vitesse par `Gait::at(…).noise(…)`, la même règle que la rive. Nuit, jeune âge, blessure et abri n'y sont pas encore.
 - **Fiches.** `HerdSim.step` rend `id`, `group`, `species`, `seed`, `at`, `heading`, `pace`, `posture`, `strikes`, `wary`, `gaze` ; `HerdSim.body` rend les clés de `FaunaSim.species`, `diet` (0 broute, 1 petite proie, 2 chasse, 3 charogne, 4 de tout) et `temperament` (0 craintive, 1 territoriale, 2 chasseuse, 3 sociable). `open_herds.gd` garde la dernière fiche d'une bête dans `Beast.told`.
 - **`wary`** : vrai quand la bête regarde le joueur parce qu'elle l'a perçu (elle guette, s'écarte, vient voir, presse) ; faux quand elle lève la tête d'elle-même, broute, ou fuit sans regarder. Après une alerte, il peut rester vrai trois secondes, le temps que la tête se baisse.
@@ -43,7 +41,6 @@ herds.set_day(day);                                       // puis à chaque aube
 // Après un voyage ou une sauvegarde relue : herds.arrive();
 
 // À chaque image (ou à pas fixe) :
-// (Le pont sème sur un fil, `Sower` ; voici le même travail dans l'appel.)
 if let Some(&square) = herds.lacking(&players).first() {  // un carré par image suffit
     herds.lay(square, sowing.sow(&ground, square));
 }
@@ -110,11 +107,11 @@ La règle dit « au plus » : elle est donc **tenue dans 94 % des marches, pas p
 | Pas de règle, 6 bêtes (graine 1) | 0,12 ms en médiane, 0,18 au 95e centile, 2,4 au pire |
 | Une image avec 5 bêtes, puis sans | 13,2 ms, 12,9 ms |
 | Naissance d'une bête, duvet compris | 30 à 40 ms, une bête par image au plus |
-| Première bête d'une espèce (corps sur un fil) | 2 à 80 ms sur le fil du jeu, une image à 140 ms pendant que son duvet pousse (mesuré avant que le tirage du corps, 2 à 130 ms, passe sur un fil du pont ; à remesurer) |
+| Première bête d'une espèce (corps sur un fil) | 2 à 80 ms sur le fil du jeu, une image à 140 ms pendant que son duvet pousse |
 | Recentrage | 15 à 36 ms, os et places inchangés à 1 mm près |
 | Pied posé qui glisse | 0,15 m/s au pire, au galop |
 
-Une naissance coûte donc encore une à trois images à 60 i/s, à 130 m du joueur : c'est le prochain point à alléger. Les poses espacées séparent ces gels, elles ne les suppriment pas.
+Une naissance coûte donc encore une à trois images à 60 i/s, à 130 m du joueur : c'est le prochain point à alléger.
 
 **Fuite lue sur `Ground::height_mm` brut** (5 à 11 µs la lecture ici, selon la charge de la machine), quatre bêtes, trois secondes :
 

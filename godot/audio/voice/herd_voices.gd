@@ -3,8 +3,8 @@ extends Node
 ## de son corps et de sa graine, et quatre appels : contact, alerte, fuite, menace. Les postures
 ## décident, ce nœud n'invente aucune conduite (`docs/son/voix-des-troupeaux.md`).
 ##   setup(world_seed)                une fois, après `add_child`
-##   species(numero, entry)           quand sa peau commence à pousser : `HerdSim.body` (`seed`,
-##                                    `mass_g`, `legs`, `habitat`, `recipe` ; facultatifs : `diet`,
+##   species(numero, entry)           quand une espèce est prête : `HerdSim.body` (`seed`, `mass_g`,
+##                                    `legs`, `habitat`, `recipe` ; facultatifs : `diet`,
 ##                                    `temperament`, et ce que rend `measures_of(plan)`)
 ##   follow(delta, orders, bodies, listener, night)   à chaque image : les fiches de `HerdSim.step`,
 ##                                    `bodies` : id -> place `Vector3` des bêtes posées et dessinées

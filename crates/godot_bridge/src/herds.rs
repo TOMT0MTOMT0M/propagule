@@ -4,9 +4,6 @@
 //! réelle (`moved`). Les places passent en millimètres entiers du monde.
 
 use std::collections::BTreeMap;
-use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
-use std::sync::Arc;
-use std::thread::JoinHandle;
 
 use core_sim::fauna::{births, gap_at, province_at, provinces, Fauna, Temperament};
 use core_sim::herds::{
@@ -23,7 +20,6 @@ use creature_mesh::species::{Climate, Habitat, Reference, Species};
 use godot::prelude::*;
 
 use crate::fauna::{species_dictionary, standing_species};
-use crate::one_world::{slot, Slot};
 use crate::world_ground::{Seen, WorldGround};
 
 /// Cran du joueur et allure de la partie : le ruban n'en donne pas encore.
@@ -124,130 +120,24 @@ impl Terrain for Laid<'_> {
     }
 }
 
-/// Un fil qui répond aux demandes, une à une. Le fil principal prend les réponses sans attendre ;
-/// seule la destruction attend celle en cours : la bibliothèque ne doit pas partir sous le fil.
-struct Hand<A, B> {
-    ask: Option<Sender<A>>,
-    made: Receiver<B>,
-    thread: Option<JoinHandle<()>>,
-}
-
-impl<A: Send + 'static, B: Send + 'static> Hand<A, B> {
-    fn new(name: &str, work: impl Fn(A) -> B + Send + 'static) -> Option<Self> {
-        let (ask, asked) = channel();
-        let (tell, made) = channel();
-        let run = move || {
-            for what in asked {
-                if tell.send(work(what)).is_err() {
-                    return;
-                }
-            }
-        };
-        let thread = std::thread::Builder::new().name(name.into()).spawn(run);
-        Some(Self {
-            ask: Some(ask),
-            made,
-            thread: Some(thread.ok()?),
-        })
-    }
-
-    /// Faux si le fil n'est plus là.
-    fn ask(&self, what: A) -> bool {
-        self.ask.as_ref().is_some_and(|ask| ask.send(what).is_ok())
-    }
-}
-
-impl<A, B> Drop for Hand<A, B> {
-    fn drop(&mut self) {
-        self.ask = None;
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
-    }
-}
-
-/// Le semis sur un fil, un carré en vol au plus. Un carré prend de 0,3 à 1 ms, mais près d'un lac dont
-/// la nappe n'est pas prête il l'attend, jusqu'à 1,6 s. `Sowing::sow` est pure : le même carré rend
-/// le même groupe, seul l'instant où il est posé change. Sans fil, tout se fait dans l'appel.
-struct Sower {
-    sowing: Arc<Sowing>,
-    hand: Option<Hand<u32, Option<Group>>>,
-    /// Le carré en vol ; faux : son groupe sera jeté.
-    flight: Option<(u32, bool)>,
-}
-
-impl Sower {
-    /// `world` : la place du monde semé, que le fil garde.
-    fn new(sowing: Sowing, world: Option<Arc<Slot>>) -> Self {
-        let sowing = Arc::new(sowing);
-        let hand = world.and_then(|world| {
-            let sowing = Arc::clone(&sowing);
-            Hand::new("semis des betes", move |square| {
-                world.get().and_then(|ground| sowing.sow(ground, square))
-            })
-        });
-        Self {
-            sowing,
-            hand,
-            flight: None,
-        }
-    }
-
-    /// Le carré demandé et son groupe, s'ils sont prêts et toujours voulus.
-    fn take(&mut self) -> Option<(u32, Option<Group>)> {
-        let (square, wanted) = self.flight?;
-        let group = match self.hand.as_ref()?.made.try_recv() {
-            Ok(group) => group,
-            Err(TryRecvError::Empty) => return None,
-            Err(TryRecvError::Disconnected) => {
-                (self.hand, self.flight) = (None, None);
-                return None;
-            }
-        };
-        self.flight = None;
-        wanted.then_some((square, group))
-    }
-
-    /// Demande un carré quand aucun n'est en vol. Rend son groupe tout de suite s'il n'y a pas de fil.
-    fn send(&mut self, ground: &Ground<WorldMap>, square: u32) -> Option<Option<Group>> {
-        if self.hand.as_ref().is_some_and(|hand| hand.ask(square)) {
-            self.flight = Some((square, true));
-            return None;
-        }
-        Some(self.sowing.sow(ground, square))
-    }
-
-    /// Le joueur ou la faune ont changé : ce qui est en vol ne sera pas posé.
-    fn forget(&mut self) {
-        if let Some((_, wanted)) = &mut self.flight {
-            *wanted = false;
-        }
-    }
-}
-
 /// La faune de la partie, ses corps déjà tirés et ses groupes.
 struct World {
-    fauna: Arc<Fauna>,
+    fauna: Fauna,
     player: Reference,
     paces: Paces,
     /// Demi-longueur de son corps, en mm.
     radius_mm: i32,
     bodies: BTreeMap<u32, Option<Species>>,
-    /// Le fil qui tire les corps, et l'espèce en cours.
-    drawer: Option<Hand<u32, Option<Species>>>,
-    drawing: Option<u32>,
-    sower: Sower,
+    sowing: Sowing,
     herds: Herds,
     /// Pour les preuves : seules les espèces paisibles sont posées.
     peaceful: bool,
 }
 
 impl World {
-    /// `shared` : la place de `ground`, pour le fil du semis ; sans elle, on sème dans l'appel.
     fn new(
         seed: u64,
         ground: &Ground<WorldMap>,
-        shared: Option<Arc<Slot>>,
         site: &str,
         player: &[u8],
         peaceful: bool,
@@ -257,23 +147,16 @@ impl World {
         let (_, near) = (map.birthplaces().into_iter()).find(|(key, _)| *key == site)?;
         let player = decode(player).ok()?;
         let able = Capabilities::of(&player).ground;
-        let fauna = Arc::new(Fauna::draw(seed, &provinces(map), birth)?);
-        let sowing = Sowing::new(&fauna).around_birth(ground, ground.landing(near));
-        let reference = Reference::of(&player);
-        let kinds = Arc::clone(&fauna);
+        let fauna = Fauna::draw(seed, &provinces(map), birth)?;
         Some(Self {
             radius_mm: Silhouette::of(&player).length / 2,
-            player: reference,
+            player: Reference::of(&player),
             paces: Paces {
                 walk: able.walk_mm_s as i32,
                 cruise: able.cruise_mm_s as i32,
             },
             bodies: BTreeMap::new(),
-            drawer: Hand::new("corps des betes", move |number| {
-                draw(&kinds, &reference, number)
-            }),
-            drawing: None,
-            sower: Sower::new(sowing, shared),
+            sowing: Sowing::new(&fauna).around_birth(ground, ground.landing(near)),
             herds: Herds::new(&fauna, RUNG, TEMPER, Load::default()),
             peaceful,
             fauna,
@@ -305,58 +188,40 @@ impl World {
         Some(group)
     }
 
-    /// Pose un carré semé, avec ce que la partie en admet.
-    fn lay(&mut self, square: u32, group: Option<Group>) {
-        let group = group.and_then(|group| self.allowed(group));
-        self.herds.lay(square, group);
-    }
-
-    /// Pose le carré prêt, puis demande le plus proche qui manque : un par image au plus.
-    fn sow(&mut self, ground: &Ground<WorldMap>, players: &[Player]) {
-        if let Some((square, group)) = self.sower.take() {
-            self.lay(square, group);
-        }
-        if self.sower.flight.is_some() {
-            return;
-        }
-        if let Some(square) = self.herds.lacking(players).first().copied() {
-            if let Some(group) = self.sower.send(ground, square) {
-                self.lay(square, group);
-            }
-        }
-    }
-
-    /// Le corps de cette espèce est-il tiré, ou connu pour ne pas exister ? Sinon son tirage part sur
-    /// le fil, un à la fois.
-    fn is_drawn(&mut self, number: u32) -> bool {
-        if let (Some(hand), Some(drawing)) = (&self.drawer, self.drawing) {
-            match hand.made.try_recv() {
-                Ok(made) => {
-                    self.bodies.entry(drawing).or_insert(made);
-                    self.drawing = None;
-                }
-                Err(TryRecvError::Empty) => {}
-                Err(TryRecvError::Disconnected) => (self.drawer, self.drawing) = (None, None),
-            }
-        }
-        if self.bodies.contains_key(&number) {
-            return true;
-        }
-        if self.drawing.is_some() {
-            return false;
-        }
-        if self.drawer.as_ref().is_some_and(|hand| hand.ask(number)) {
-            self.drawing = Some(number);
-            return false;
-        }
-        // Sans fil, `body` le tirera dans l'appel.
-        true
-    }
-
-    /// Le corps d'une espèce ; le tire dans l'appel si `is_drawn` ne l'a pas fait.
+    /// Le corps d'une espèce face au joueur de départ ; `None` si aucune graine ne tient.
     fn body(&mut self, number: u32) -> Option<&Species> {
         let (fauna, player) = (&self.fauna, &self.player);
-        let made = (self.bodies.entry(number)).or_insert_with(|| draw(fauna, player, number));
+        let made = self.bodies.entry(number).or_insert_with(|| {
+            let s = fauna.species.get(number as usize)?;
+            let gap = gap_at(fauna.seed, s, RUNG);
+            let from = s.traits(gap, player.mass_g);
+            // Sans `..` : un trait ajouté aux règles ne passe pas inaperçu.
+            let core_sim::fauna::SpeciesTraits {
+                size,
+                speed,
+                defence,
+                tempo,
+                flesh,
+                light,
+            } = from;
+            let traits = SpeciesTraits {
+                size,
+                speed,
+                defence,
+                tempo,
+                flesh,
+                light,
+            };
+            let climate = Climate {
+                habitat: Habitat::from_code(s.habitat)?,
+                fat: s.fat,
+                fur: s.fur,
+                limbs: s.limbs,
+            };
+            let mut made = standing_species(s.body_seed, &traits, climate, gap, player)?;
+            made.number = number;
+            Some(made)
+        });
         made.as_ref()
     }
 
@@ -369,39 +234,6 @@ impl World {
             radius: body.size.length as f32 / 2_000.0,
         })
     }
-}
-
-/// Le corps d'une espèce face au joueur de départ ; `None` si aucune graine ne tient.
-fn draw(fauna: &Fauna, player: &Reference, number: u32) -> Option<Species> {
-    let s = fauna.species.get(number as usize)?;
-    let gap = gap_at(fauna.seed, s, RUNG);
-    let from = s.traits(gap, player.mass_g);
-    // Sans `..` : un trait ajouté aux règles ne passe pas inaperçu.
-    let core_sim::fauna::SpeciesTraits {
-        size,
-        speed,
-        defence,
-        tempo,
-        flesh,
-        light,
-    } = from;
-    let traits = SpeciesTraits {
-        size,
-        speed,
-        defence,
-        tempo,
-        flesh,
-        light,
-    };
-    let climate = Climate {
-        habitat: Habitat::from_code(s.habitat)?,
-        fat: s.fat,
-        fur: s.fur,
-        limbs: s.limbs,
-    };
-    let mut made = standing_species(s.body_seed, &traits, climate, gap, player)?;
-    made.number = number;
-    Some(made)
 }
 
 /// La faune qui vit autour du joueur, dans le monde de `ground`.
@@ -438,12 +270,9 @@ impl HerdSim {
         peaceful: bool,
     ) -> bool {
         self.world = (ground.bind().known()).and_then(|known| {
-            let shared = slot(seed as u64);
-            let same = shared.get().is_some_and(|own| std::ptr::eq(own, known));
             World::new(
                 seed as u64,
                 known,
-                same.then_some(shared),
                 &site.to_string(),
                 player.as_slice(),
                 peaceful,
@@ -491,7 +320,6 @@ impl HerdSim {
     #[func]
     fn arrive(&mut self) {
         if let Some(world) = &mut self.world {
-            world.sower.forget();
             world.herds.arrive();
         }
     }
@@ -536,7 +364,6 @@ impl HerdSim {
             x: (middle.x + (k % 3 - 1) * 2_500).rem_euclid(WIDTH_MM),
             y: middle.y + (k / 3) * 2_500,
         });
-        world.sower.forget();
         world.herds.summon(Group {
             id: square,
             species: number,
@@ -548,17 +375,6 @@ impl HerdSim {
             stays: true,
         });
         true
-    }
-
-    /// Vrai quand `body` et `embody` répondent sans calcul : le corps de cette espèce est tiré, ou l'on
-    /// sait qu'elle n'en a pas. Sinon lance le tirage sur un fil (2 à 130 ms), un à la fois : à
-    /// redemander à l'image suivante.
-    #[func]
-    fn body_ready(&mut self, species: i64) -> bool {
-        match (&mut self.world, u32::try_from(species)) {
-            (Some(world), Ok(number)) => world.is_drawn(number),
-            _ => true,
-        }
     }
 
     /// Le corps d'une espèce, aux clés de `FaunaSim.species`, avec `diet` (0 broute, 1 petite proie,
@@ -634,7 +450,12 @@ impl HerdSim {
             night: self.prey.night,
             ..Player::default()
         }];
-        world.sow(known, &players);
+        // Un carré par image : le semis d'un carré prend de 0,3 à 1 ms.
+        if let Some(square) = world.herds.lacking(&players).first() {
+            let group = world.sowing.sow(known, *square);
+            let group = group.and_then(|group| world.allowed(group));
+            world.herds.lay(*square, group);
+        }
         let mut terrain = Laid::around(&ground, known.map(), players[0].at);
         let beasts = world.herds.step(delta as f32, &players, &mut terrain);
         beasts.iter().map(told).collect()
@@ -652,9 +473,8 @@ impl HerdSim {
         let near = place(near);
         let rings = rings.clamp(0, i64::from(i32::MAX / SIDE_MM)) as i32;
         let found = ground.known().and_then(|known| {
-            let sowing = &world.sower.sowing;
-            let species = sowing.peaceful(province_at(near))?;
-            sowing.nearest(known, species, near, rings)
+            let species = world.sowing.peaceful(province_at(near))?;
+            world.sowing.nearest(known, species, near, rings)
         });
         let Some(group) = found else {
             return Vector2i::ZERO;
@@ -663,7 +483,6 @@ impl HerdSim {
             only: Some(group.species),
             ..Load::default()
         };
-        world.sower.forget();
         world.herds = Herds::new(&world.fauna, RUNG, TEMPER, load);
         Vector2i::new(group.at.x, group.at.y)
     }
@@ -706,87 +525,6 @@ mod tests {
     use core_sim::herds::apart;
     use core_sim::planet::center_of;
     use core_sim::planet::grid::CELLS;
-
-    /// Un monde ouvert comme en jeu : le sol partagé, et un corps d'exemple pour joueur.
-    fn open(seed: u64) -> (Arc<Slot>, World) {
-        let shared = slot(seed);
-        let ground = shared.get_or_init(|| Ground::world(seed));
-        let site = births(ground.map())[0].0;
-        let recipes = creature_mesh::samples::all().expect("samples");
-        let player = creature_core::encode(&recipes[0]);
-        let own = Some(Arc::clone(&shared));
-        let world = World::new(seed, ground, own, site, &player, false).expect("a fauna");
-        (shared, world)
-    }
-
-    fn spin<T>(mut ready: impl FnMut() -> Option<T>) -> T {
-        let start = std::time::Instant::now();
-        loop {
-            if let Some(found) = ready() {
-                return found;
-            }
-            assert!(start.elapsed().as_secs() < 120, "the thread never answered");
-            std::thread::yield_now();
-        }
-    }
-
-    #[test]
-    fn the_threads_make_what_a_direct_call_makes() {
-        compare_threads(1..=1);
-    }
-
-    #[test]
-    #[ignore = "trois planètes, long"]
-    fn the_threads_make_what_a_direct_call_makes_on_three_seeds() {
-        compare_threads(1..=3);
-    }
-
-    fn compare_threads(seeds: std::ops::RangeInclusive<u64>) {
-        for seed in seeds {
-            let (shared, mut world) = open(seed);
-            let ground = shared.get().expect("a world");
-            let map = ground.map();
-            let near = map.birthplaces()[0].1;
-            let far = Vec2 {
-                x: near.x,
-                y: DEPTH_MM / 2,
-            };
-            let mut squares = squares_around(near, 500_000);
-            squares.extend(squares_around(far, 500_000));
-            let mut groups = 0;
-            for (_, square) in squares {
-                assert!(world.sower.send(ground, square).is_none(), "no thread");
-                let (which, group) = spin(|| world.sower.take());
-                assert_eq!(which, square);
-                assert_eq!(group, world.sower.sowing.sow(ground, square));
-                groups += usize::from(group.is_some());
-            }
-            assert!(groups > 10, "seed {seed}: {groups} groups");
-            for number in 0..world.fauna.species.len() as u32 {
-                spin(|| world.is_drawn(number).then_some(()));
-                assert!(world.bodies.contains_key(&number), "drawn in the call");
-                let direct = draw(&world.fauna, &world.player, number);
-                // Chaque champ du corps, recette comprise.
-                assert_eq!(
-                    format!("{:?}", world.body(number)),
-                    format!("{:?}", direct.as_ref())
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn a_square_in_flight_is_dropped_after_a_journey() {
-        let (shared, mut world) = open(1);
-        let ground = shared.get().expect("a world");
-        let square = squares_around(ground.map().birthplaces()[0].1, 0)[0].1;
-        assert!(world.sower.send(ground, square).is_none());
-        world.sower.forget();
-        spin(|| {
-            assert!(world.sower.take().is_none(), "a stale group came back");
-            world.sower.flight.is_none().then_some(())
-        });
-    }
 
     #[test]
     fn a_lake_is_deep_and_dry_land_is_not() {

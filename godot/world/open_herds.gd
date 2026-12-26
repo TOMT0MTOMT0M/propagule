@@ -64,9 +64,6 @@ class Beast:
 	var placed := false
 	## Sans sol sous ses pieds, ou le temps que son duvet pousse, elle marche sans être dessinée.
 	var unseen := false
-	## Dalles sous ses pattes, et les coins de sa place, en dalles du monde, pour qui elles valent.
-	var tiles: Array[Vector2i] = []
-	var corners := Rect2i(1 << 30, 0, 0, 0)
 	var downy := false
 	## La touffe visée ; `INF` : elle ne broute pas. Bouchées prises là.
 	var tuft := Vector3.INF
@@ -101,13 +98,7 @@ var _kinds := {}
 var _beasts := {}
 ## Dalles de collision posées ici : numéro de dalle dans le monde -> corps ; et celles à reprendre.
 var _slabs := {}
-## Dalle -> le sol d'`open_ground.gd` la porte-t-il ? Vaut le temps d'une image.
-var _borne := {}
 var _spare: Array[StaticBody3D] = []
-## Corps rendus pendant que leur peau pousse : les libérer attendrait leur fil, plusieurs secondes.
-var _leaving: Array[Creature] = []
-## L'espèce dont le pont tire le corps, -1 sinon.
-var _drawing := -1
 var _since_ask := ASK_EVERY
 ## Coût de la dernière pose (µs), son heure et son image : la suivante attend (`_is_rested`).
 var _rest := 0.0
@@ -143,7 +134,6 @@ func open(
 
 ## Une image, après le joueur et la caméra.
 func follow(delta: float) -> void:
-	_let_go()
 	if _sim == null or off or frozen:
 		return
 	at_once = maxf(at_once - delta, 0.0)
@@ -156,14 +146,12 @@ func follow(delta: float) -> void:
 		_since_ask = 0.0
 		_give_back(at)
 		_ask(at)
-	if _drawing >= 0 and _is_drawn(_drawing):
-		_grow_kind(_drawing)
-		_drawing = -1
 	for species: int in _kinds:
 		var kind: Kind = _kinds[species]
 		if not kind.ready and kind.first != null and kind.first.is_grown():
 			kind.ready = true
 			_sim.call("embody", species)
+			_voices.species(species, kind.entry)
 			print("HERDS: species %d ready" % species)
 	for id: int in _beasts:
 		var beast: Beast = _beasts[id]
@@ -231,7 +219,6 @@ func recentre(by: Vector2i) -> void:
 func clear() -> void:
 	_hero_was = Vector2.INF
 	_since_ask = ASK_EVERY
-	_drawing = -1
 	_voices.clear()
 	if _sim != null:
 		_sim.call("arrive")
@@ -246,10 +233,6 @@ func _exit_tree() -> void:
 	for kind: Kind in _kinds.values():
 		if kind.first != null:
 			kind.first.free()
-	# Ici seulement, on attend les peaux en cours : la bibliothèque ne doit pas partir sous leur fil.
-	for body in _leaving:
-		body.free()
-	_leaving.clear()
 
 
 func _drop(id: int) -> void:
@@ -257,20 +240,8 @@ func _drop(id: int) -> void:
 	if body.is_inside_tree():
 		body.queue_free()
 	else:
-		_leaving.append(body)
+		body.free()
 	_beasts.erase(id)
-
-
-## Libère un corps rendu dont la peau est finie, un par image.
-func _let_go() -> void:
-	for i in _leaving.size():
-		var gone := _leaving[i]
-		# Peau finie, pas encore prise : `is_grown` la copierait et préparerait un maillage pour rien.
-		var done := gone.body.skin_ready() if gone._taken.is_empty() else gone.is_grown()
-		if done:
-			gone.free()
-			_leaving.remove_at(i)
-			return
 
 
 # --- Le sol sous les bêtes lointaines ---
@@ -278,11 +249,11 @@ func _let_go() -> void:
 
 ## Pose les dalles qui manquent sous ces places, une par image, et reprend celles qui ne portent
 ## plus personne. Les hauteurs sont celles du sol déjà là, donc celles des règles.
-func _lay_slabs(places: Array[Array]) -> void:
+func _lay_slabs(places: Array[Vector2]) -> void:
 	var needed := {}
-	for tiles: Array[Vector2i] in places:
-		for index in tiles:
-			if not _is_borne(index):
+	for at in places:
+		for index in _tiles_of(at):
+			if not _land.ground.bears(_middle_of(index)):
 				needed[index] = true
 	for index: Vector2i in _slabs.keys():
 		if not needed.has(index):
@@ -324,22 +295,15 @@ func _new_slab() -> StaticBody3D:
 	return slab
 
 
-## Dalles que touche un corps à cette place. `beast` garde les siennes tant qu'aucun coin n'a changé
-## de dalle ; comptées dans le monde, elles valent encore après un recentrage.
-func _tiles_of(at: Vector2, beast: Beast = null) -> Array[Vector2i]:
-	var home: Vector2i = _land.ground.anchor * PER_ANCHOR
-	var low := Vector2i(((at - Vector2.ONE * MARGIN) / TILE).floor()) + home
-	var high := Vector2i(((at + Vector2.ONE * MARGIN) / TILE).floor()) + home
-	var corners := Rect2i(low, high - low)
-	if beast != null and beast.corners == corners:
-		return beast.tiles
+## Dalles que touche une bête à cette place.
+func _tiles_of(at: Vector2) -> Array[Vector2i]:
 	var found: Array[Vector2i] = []
-	for y in range(low.y, high.y + 1):
-		for x in range(low.x, high.x + 1):
-			found.append(Vector2i(x, y))
-	if beast != null:
-		beast.corners = corners
-		beast.tiles = found
+	for side: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+		var index: Vector2i = (
+			Vector2i(((at + side * MARGIN) / TILE).floor()) + _land.ground.anchor * PER_ANCHOR
+		)
+		if not index in found:
+			found.append(index)
 	return found
 
 
@@ -347,16 +311,9 @@ func _middle_of(index: Vector2i) -> Vector2:
 	return (Vector2(index - _land.ground.anchor * PER_ANCHOR) + Vector2.ONE * 0.5) * TILE
 
 
-## Le sol du monde porte-t-il cette dalle ? Il ne change pas pendant `_obey`.
-func _is_borne(index: Vector2i) -> bool:
-	if not _borne.has(index):
-		_borne[index] = _land.ground.bears(_middle_of(index))
-	return _borne[index]
-
-
-func _bears(tiles: Array[Vector2i]) -> bool:
-	for index in tiles:
-		if not _slabs.has(index) and not _is_borne(index):
+func _bears(at: Vector2) -> bool:
+	for index in _tiles_of(at):
+		if not _slabs.has(index) and not _land.ground.bears(_middle_of(index)):
 			return false
 	return true
 
@@ -381,21 +338,13 @@ func _give_back(at: Vector2) -> void:
 
 ## Un corps à la fois : chaque peau occupe un fil plusieurs secondes.
 func _ask(at: Vector2) -> void:
-	if _drawing >= 0:
-		return
 	for kind: Kind in _kinds.values():
 		if not kind.ready and kind.first != null:
 			return
 	for species: int in _sim.call("wanted", _to_world(at)):
 		if not _kinds.has(species):
-			_drawing = species
+			_grow_kind(species)
 			return
-
-
-## Le pont tire le corps sur un fil : à redemander à chaque image. Une vieille DLL le tire dans
-## `body`.
-func _is_drawn(species: int) -> bool:
-	return not _sim.has_method("body_ready") or _sim.call("body_ready", species)
 
 
 func _grow_kind(species: int) -> void:
@@ -409,8 +358,6 @@ func _grow_kind(species: int) -> void:
 	var share := float(kind.entry["mass_g"]) / 1000.0 / _hero.motor.mass
 	kind.look = Looks.species(kind.entry, PLAYER_SIZE * pow(share, 1.0 / 3.0))
 	kind.first = _grow(kind)
-	# Sa voix se calcule pendant que sa peau pousse : les premiers cris ne manquent plus.
-	_voices.species(species, kind.entry)
 	print(
 		(
 			"HERDS: species %d, seed %d, %s, %s, %d legs, %.0f kg, %s, in %.1f ms"
@@ -455,9 +402,8 @@ func _place(body: Creature, at: Vector2, heading: float) -> void:
 
 
 ## Rien n'apparaît sous les yeux du joueur, ni là où le sol ne porte pas encore.
-func _may_appear(beast: Beast, at: Vector2) -> bool:
-	var body := beast.body
-	if not _bears(_tiles_of(at, beast)):
+func _may_appear(body: Creature, at: Vector2) -> bool:
+	if not _bears(at):
 		return false
 	if at_once > 0.0:
 		return true
@@ -475,8 +421,7 @@ func _may_appear(beast: Beast, at: Vector2) -> bool:
 ## Une fiche par bête éveillée ; celles qui n'y sont plus se sont endormies.
 func _obey(orders: Array[Dictionary], delta: float) -> void:
 	var asleep := _beasts.duplicate()
-	_borne.clear()
-	var places: Array[Array] = []
+	var places: Array[Vector2] = []
 	var waiting: Array[Dictionary] = []
 	for order in orders:
 		var id: int = order["id"]
@@ -485,12 +430,12 @@ func _obey(orders: Array[Dictionary], delta: float) -> void:
 		if beast != null and beast.placed:
 			beast.told = order
 			_drive(beast, order, delta)
-			places.append(_tiles_of(beast.body.motor.position, beast))
+			places.append(beast.body.motor.position)
 			continue
 		if beast != null:
 			beast.told = order
 		waiting.append(order)
-		places.append(_tiles_of(_to_local(order["at"]), beast))
+		places.append(_to_local(order["at"]))
 	for id: int in asleep:
 		_drop(id)
 	if not waiting.is_empty():
@@ -518,7 +463,7 @@ func _bring(waiting: Array[Dictionary]) -> void:
 		var at := _to_local(order["at"])
 		if not _is_rested(at.distance_to(hero)):
 			break
-		if _may_appear(beast, at):
+		if _may_appear(beast.body, at):
 			_settle(beast, order)
 			return
 	for order in waiting:
@@ -568,14 +513,14 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 		HerdStance.flinch(_hero, at)
 		struck.emit(order["species"], order["id"])
 	beast.downy = beast.downy and not LivingSkin.down_ready()
-	if beast.downy or not _bears(_tiles_of(at, beast)):
+	if beast.downy or not _bears(at):
 		# Le mouvement seul, et rien à l'écran.
 		beast.unseen = true
 		body.visible = false
 		body.motor.advance(body.wish, body.wish_speed, delta)
 		return
 	if beast.unseen:
-		if not _may_appear(beast, at):
+		if not _may_appear(body, at):
 			return
 		beast.unseen = false
 		body.visible = true
