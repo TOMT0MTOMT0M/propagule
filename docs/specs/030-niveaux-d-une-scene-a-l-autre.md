@@ -18,12 +18,12 @@ LUFS sur 400 ms : médiane, puis instant le plus fort.
 | Construction : os / muscles / peau | - | -22 / -29 / -30 | muscles et peau trop bas |
 | Premiers pas dans l'herbe | -26 | -23 | bon |
 | Forêt, prairie, lac, soir, taïga | -32 à -40 | -24 à -28 | calme voulu |
-| Désert | -52 | -29 | silences voulus, attend l'oreille de Tom |
-| Troupeau, espèces, fuite | -37 | -35 à -19 | voulu, attend l'oreille de Tom |
+| Désert | -52 | -29 | silences voulus, validé de confiance (décision 167) |
+| Troupeau, espèces, fuite | -37 | -35 à -19 | voulu, validé de confiance (décision 167) |
 
 ## Règles
 
-1. **Eau de la cellule au calme**, sans événement : -28 à -25 LUFS intégrés, dans tous les sites.
+1. **Eau de la cellule au calme**, sans événement : -32 à -28 LUFS intégrés. *Amendée le 26/12 au soir : la première version demandait -28 à -25. Les -21 à -23 du film venaient des repas, pas de l'eau, déjà entre -25,6 et -27,7 avant ce lot. Baisser les événements (règle 2) sans baisser l'eau les aurait noyés (règle 7) : l'eau descend donc avec eux.*
 2. **Événements de la cellule** : l'instant le plus fort à -16 LUFS au plus ; division, palier et mort à -14 au plus. Leur ordre entre eux ne change pas. Chacun dépasse encore l'eau d'autant qu'avant, à 2 dB près : on baisse l'ensemble, on n'aplatit pas.
 3. **Entrée dans la goutte** : -14 au plus. Le passage de l'ouverture à la cellule ne fait pas de marche de plus de 3 dB.
 4. **Le limiteur ne travaille pas** dans ces scènes : crête à -4 dBFS au plus.
@@ -34,7 +34,7 @@ LUFS sur 400 ms : médiane, puis instant le plus fort.
 
 ## Hors périmètre
 
-Le monde ouvert entier (bus `World`, désert, voix et pas des troupeaux) : Tom doit d'abord l'écouter. Les vues de la planète et du satellite, muettes sans musique : un autre lot. La rive.
+Le monde ouvert entier (bus `World`, désert, voix et pas des troupeaux) : validé de confiance par Tom (décision 167), il corrigera en jouant. Les vues de la planète et du satellite, muettes sans musique : un autre lot. La rive.
 
 ## Preuves
 
