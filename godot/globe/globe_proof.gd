@@ -21,6 +21,7 @@ const PlanetView := preload("res://satellite/planet_view.gd")
 const Orbit := preload("res://satellite/orbit.gd")
 const Weather := preload("res://globe/weather.gd")
 const PlanetStage := preload("res://opening/planet_stage.gd")
+const PlanetSound := preload("res://audio/ambience/planet_sound.gd")
 const THEME := preload("res://ui/membrane_theme.tres")
 const CARD_MARGIN := 110.0
 const FOV := 32.0
@@ -59,6 +60,7 @@ var _sent := false
 var _view := PlanetView.new()
 var _since := Time.get_ticks_msec()
 var _weather := Weather.new()
+var _sound := PlanetSound.new()
 var _done := false
 var _drawn := false
 ## Lieux de naissance de cette planète : `at` (m, monde), `lonlat` et `temperature`, par `id`.
@@ -98,6 +100,7 @@ func _ready() -> void:
 	_view.star_gain = STARS
 	_view.glow_size = GLOW
 	add_child(_view)
+	add_child(_sound)
 	if not _view.open(world_seed):
 		_give_up.call_deferred()
 
@@ -127,6 +130,9 @@ func _process(delta: float) -> void:
 		_aim()
 		_view.show_planet(delta)
 		_place_markers(delta)
+		# Lieu confirmé : on ne l'appelle plus, il se tait avant que l'écran s'en aille.
+		if not _sent:
+			_sound.watch(_view, _named_spot())
 	var room := get_viewport().get_visible_rect().size
 	_card.position = Vector2(room.x - _card.size.x - CARD_MARGIN, (room.y - _card.size.y) * 0.5)
 	Membrane.advance(_clock, _look * 4.0)
@@ -398,6 +404,13 @@ func _aim() -> void:
 	# Le lieu caché ne luit que la nuit, vu de près, et bat lentement.
 	var beat := 0.30 + 0.70 * pow(0.5 + 0.5 * sin(_clock * 0.45), 3.0)
 	_view.glow_power = beat * _dusk * smoothstep(3.3, 2.7, _far)
+
+
+## Le lieu dont la fiche est ouverte, ou `NOWHERE`.
+func _named_spot() -> Vector2:
+	if _hidden:
+		return _homes[Place.HIDDEN]["at"]
+	return _homes[Sites.ALL[_picked]["id"]]["at"] if _picked >= 0 else PlanetSound.NOWHERE
 
 
 func _place_markers(delta: float) -> void:
