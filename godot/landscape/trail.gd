@@ -189,28 +189,34 @@ func _follow_marks(body: Node3D) -> void:
 ## Réception d'un saut : toutes les pattes frappent, le bourrelet déborde et la matière gicle.
 func _touch_down(body: Node3D) -> void:
 	var soles := footprints.feet_of(body)
-	for i in soles.size():
+	var waits := footprints.is_drawing(body)
+	if soles.is_empty() and not waits:
+		return
+	for i in body.plan.legs.size():
 		var spot: Vector3 = body.rig.feet[i].spot
 		var flat := Vector2(spot.x, spot.z)
 		var soil := soil_at(spot)
 		if soil == &"eau" or _snow_at(flat) >= SNOWY:
 			continue
-		var hit: Dictionary = press_of(body, i, soil)
-		if hit.is_empty() or hit["depth"] <= 0.0:
-			continue
-		traces.print_at(flat, yaw_of(body, i), hit["sole"], hit["depth"], hit["packed"] + 2.0 + 4.0 * float(soil == &"galets"))
-		if soil != &"pierre":
-			traces.splash(flat, float(hit["sole"]["half"]) * 0.6, hit["depth"] * 0.7)
+		var act := _act_of(body, i, soil)
+		act.merge({"at": flat, "yaw": yaw_of(body, i), "landing": true})
+		if waits:
+			footprints.hold(body, traces, act)
+		else:
+			Footprints.stamp(traces, soles[i], act)
 
 
 ## Les quatre pattes traînent : rainures (ou rayures) et matière poussée devant, selon le sol.
 func _slide(body: Node3D, held: Dictionary, slid: Vector2) -> void:
 	var able: RefCounted = body.motor
 	var soles := footprints.feet_of(body)
+	var waits := footprints.is_drawing(body)
+	if soles.is_empty() and not waits:
+		return
+	var count: int = body.plan.legs.size()
 	var ahead := atan2(slid.x, slid.y)
-	for i in soles.size():
+	for i in count:
 		var foot: RefCounted = body.rig.feet[i]
-		var sole: Dictionary = soles[i]
 		var at := Vector2(foot.spot.x, foot.spot.z)
 		var last: Vector2 = held.feet.get(i, at)
 		held.feet[i] = at
@@ -225,24 +231,21 @@ func _slide(body: Node3D, held: Dictionary, slid: Vector2) -> void:
 		var soil := soil_at(Vector3(at.x, foot.spot.y, at.y))
 		if soil == &"eau":
 			continue
-		var made: Dictionary = Footprints.SOILS[soil]
-		var press := Footprints.load_of(able.mass, sole["area"], soles.size(), 0.0, 0.2)
-		var mark := Footprints.sink(soil, press.x * 1.5, press.y * 1.5, sole["width"])
-		if mark == Vector2.ZERO:
-			continue
-		var deep := mark.x * float(made["slide"])
-		if soil == &"neige":
-			deep = minf(mark.x, _snow_at(at) * 0.85)
-		var width: float = sole["width"]
-		if made["claws"]:
-			# Trois griffes : des rayures, pas un sillon.
-			var across := Vector2(slid.y, -slid.x).normalized() * width * 0.32
-			for k in [-1.0, 0.0, 1.0]:
-				traces.groove(last + across * k, at + across * k, maxf(width * 0.07, 0.007), maxf(deep, 0.001), mark.y)
+		var act := {
+			"leg": i,
+			"soil": soil,
+			"at": at,
+			"last": last,
+			"mass": able.mass,
+			"support": count,
+			"snow": _snow_at(at),
+			"across": Vector2(slid.y, -slid.x).normalized(),
+			"ahead": ahead
+		}
+		if waits:
+			footprints.hold(body, traces, act)
 		else:
-			traces.groove(last, at, width * 0.42, deep, mark.y)
-		if soil != &"pierre":
-			traces.pile(at, ahead, width * 0.9, maxf(deep * 0.7, 0.006))
+			Footprints.drag(traces, soles[i], act)
 
 
 ## La matière d'une empreinte : celle de `matter_at`, avec la cendre et la terre sèche à part.
@@ -256,26 +259,37 @@ func soil_at(position: Vector3) -> StringName:
 
 
 ## Pression, force et creux d'un pas de ce corps sur `soil` ; `impact` < 0 : celui de l'allure.
+## Vide sans maillage, ou tant que ses plantes se tirent. Répond seulement : ne pose rien.
 func press_of(body: Node3D, leg: int, soil: StringName) -> Dictionary:
 	var soles := footprints.feet_of(body)
 	if soles.is_empty():
 		return {}
+	return Footprints.press(soles[leg], _act_of(body, leg, soil))
+
+
+## L'élan d'un pas de ce corps, tel que `Footprints.press` le lit.
+func _act_of(body: Node3D, leg: int, soil: StringName) -> Dictionary:
 	var able: RefCounted = body.motor
 	var held := _memory_of(body)
-	var sole: Dictionary = soles[leg]
 	var scale: float = sqrt(body.plan.hip_height)
 	var run := smoothstep(able.walk_speed, maxf(able.run_from, able.walk_speed * 1.2), able.speed)
-	var support := soles.size() * lerpf(0.65, 0.4, run)
+	var legs: int = body.plan.legs.size()
+	var support := legs * lerpf(0.65, 0.4, run)
 	# Vitesse du pied quand il touche : un pas pose, une course frappe, une chute écrase.
 	var impact := lerpf(0.10 * sqrt(Footprints.G * body.plan.hip_height) * clampf(able.speed / able.walk_speed, 0.0, 1.0), 0.14 * able.speed, run)
 	var contact := lerpf(0.20, 0.11, run) * scale
 	if held.since < LANDING_S:
-		support = soles.size() * 0.5
+		support = legs * 0.5
 		impact = maxf(held.fall, impact)
 		contact = 0.08 * scale
-	var press := Footprints.load_of(able.mass, sole["area"], support, impact, contact)
-	var mark := Footprints.sink(soil, press.x, press.y, sole["width"])
-	return {"sole": sole, "pressure": press.x, "force": press.y, "depth": mark.x, "packed": mark.y}
+	return {
+		"leg": leg,
+		"soil": soil,
+		"mass": able.mass,
+		"support": support,
+		"impact": impact,
+		"contact": contact
+	}
 
 
 ## La patte posée en `at` (le signal ne dit pas laquelle).
@@ -303,9 +317,16 @@ func _on_footfall(at: Vector3, _normal: Vector3, yaw: float, _radius: float, bod
 	var soil := soil_at(at)
 	if soil == &"eau":
 		return
-	var step_: Dictionary = press_of(body, leg, soil)
-	if not step_.is_empty() and step_["depth"] > 0.0:
-		traces.print_at(flat, yaw, step_["sole"], step_["depth"], step_["packed"] + 4.0 * float(soil == &"galets"))
+	var soles := footprints.feet_of(body)
+	var waits := footprints.is_drawing(body)
+	if soles.is_empty() and not waits:
+		return
+	var act := _act_of(body, leg, soil)
+	act.merge({"at": flat, "yaw": yaw, "landing": false})
+	if waits:
+		footprints.hold(body, traces, act)
+	else:
+		Footprints.stamp(traces, soles[leg], act)
 
 
 ## Cap du dernier pas de cette patte ; à défaut, celui du corps.

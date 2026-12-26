@@ -4,7 +4,7 @@ Affichage seul : aucune règle de jeu. Un seul moteur de traces (`godot/landscap
 
 ## La forme du pied
 
-`godot/landscape/footprints.gd`, une fois par corps, au premier pas :
+`godot/landscape/footprints.gd`, une fois par maillage, au premier pas, sur un fil :
 
 1. Du maillage en pose de repos (`creature.gd` `feet_mesh`), on garde les triangles de l'os de la patte à moins de 0,6 rayon de patte (6 mm au moins) du point le plus bas.
 2. Ils sont vus de dessus, à l'échelle 1, depuis la tête de l'os (là où la pose met le pied), dans une tuile de 128 x 128 points : distance signée au contour, et hauteur sous la plante (la plante s'enfonce plus que les doigts).
@@ -13,6 +13,17 @@ Affichage seul : aucune règle de jeu. Un seul moteur de traces (`godot/landscap
 Les palmures sont des voiles à part : `creature.gd` (`_sole_webs`) les ajoute au maillage lu. Celles que porte l'os d'un pied, à moins de 1,4 rayon au-dessus de la plante, entrent dans la tuile à hauteur nulle : elles marquent à peine (28 % du creux, peu de bourrelet) et ne portent rien dans la pression (aire et largeur sont celles de la plante). Le pied du joueur est palmé ; son empreinte est un éventail où la plante et les trois doigts ressortent.
 
 Au contact, l'empreinte prend le cap du pied (`footfall`). Chaque patte a sa tuile.
+
+### Le tirage et le rangement
+
+Tirer les plantes d'un corps coûtait 117 à 270 ms sur le fil principal, à la première empreinte de chaque bête. Maintenant :
+
+- **Par maillage, pas par corps.** La clé est l'empreinte (`hash`) des sommets, os, poids et triangles, plus la place et le rayon des os des pattes. Deux bêtes d'une espèce la partagent ; une taille, un âge ou une retouche dans l'éditeur en donne une autre. Chaque corps la calcule une fois, et de nouveau quand sa peau est refaite.
+- **Sur un fil** (`WorkerThreadPool`) : un passage sur les sommets pour toutes les pattes, un sur les triangles, puis une tuile par patte. Le fil principal ne l'attend jamais, sauf à la fermeture.
+- **Un pas pris pendant le tirage n'est pas perdu** (`hold`). Il garde sa place, son cap et son élan (masse, appuis, vitesse d'impact, durée d'appui), et se pose dès que la plante est tirée, 24 par image au plus. `rebase.gd` décale les places en attente avec le reste. Réceptions et glissades attendent de la même façon. `trail.press_of` répond seulement, vide pendant le tirage : la neige (`snow.gd`), qui l'appelle à chaque pas, creuse alors une patte inventée ou un sillon rond.
+- **Ce qui part** : au-delà de 32 maillages, celui qui a été demandé il y a le plus longtemps. Une silhouette s'en va quand sa tuile est reprise (64 places). Un corps garde ses plantes tant qu'il vit, en métadonnée.
+
+Pour être prêt avant le premier pas : appeler `trail.footprints.feet_of(body)` après `setup`.
 
 ## La profondeur
 
