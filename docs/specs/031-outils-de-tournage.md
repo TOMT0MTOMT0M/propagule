@@ -21,6 +21,7 @@ Entre dans le dépôt ce qui **resservira tel quel sur un autre sujet**. Un scri
 | Bancs de bêtes : allures, coupe en marche, studio, outils de faune | `faune_allures.gd`, `faune_outils.gd`, `corps_transparence.gd`, `studio_creature.gd` | `godot/tools/film/` |
 | Le joueur suivi de près, avec ses vraies commandes, et son corps d'essai | `jeu_pas.gd`, `corps_film.gd` | `godot/tools/film/` |
 | Sonde du relief, des lacs et des arbres sans ouvrir le jeu ; contrôle d'un trajet | `out/essaim/dir-monde/film/{sonde.sh,sonde/,verif-plans.gd,lieux4.gd}` | `scripts/sonde/` |
+| Relevé des espèces, dont dépend le banc de coupe | `out/essaim/dir-creatures/film/choix/lister.gd` | `scripts/sonde/faune.gd` |
 
 **N'entrent pas** : le montage, les cartons, les effets et le mixage ; `jeu_cellule`, `jeu_goutte`, `jeu_planete`, `jeu_sortie`, `jeu_vol`, `corps_construction`, `faune_troupeau`, les `f10_*` et `f11_*` (un seul plan chacun, ou un essai abandonné) ; `lieux.gd` à `lieux3.gd` (`lieux4.gd` les remplace) ; la musique hors jeu et la partition.
 
@@ -29,15 +30,15 @@ Entre dans le dépôt ce qui **resservira tel quel sur un autre sujet**. Un scri
 1. **Un projet = un dossier** sous `out/film/<nom>/` (plans, version figée, caches). Chaque outil le prend par `--projet=<dossier>` ; aucun chemin du film de décembre ni de `/t/propagule` en dur. `out/studio/film` marche comme projet, sans y rien déplacer.
 2. **La fenêtre passe toujours par le jeton** (`scripts/window-token.sh`) : une prise à la fois, `TOM-JOUE` respecté, jeton rendu même après un échec.
 3. **Rien de Tom n'est touché** : réglages, parties et caches à part, dans le projet.
-4. Une prise rend une ligne : `FILM: PASS <mp4> <durée>` ou `FILM: FAIL <raison>`. Un script qui casse, une garde dépassée, une mauvaise taille ou un film sans son sont des échecs, et la file passe au plan suivant.
+4. Une prise rend une ligne : `FILM: PASS <mp4> <durée>` ou `FILM: FAIL <raison>`. Un script qui casse, une option fausse, une fin manquante, une garde dépassée, une mauvaise taille ou un film sans son sont des échecs, et la file passe au plan suivant.
 5. Une prise refusée ou ratée ne remplace jamais une prise bonne.
-6. La version filmée est prouvée contre son commit, scripts et shaders compris, comme `figer.sh` le fait aujourd'hui.
+6. La version filmée est prouvée contre son commit, scripts et shaders compris, comme `figer.sh` le fait aujourd'hui. Exception : `--version=<dossier godot>`, donné au dépôt, filme l'arbre de travail d'une direction tel qu'il est au moment de la prise ; l'outil n'y laisse rien et ne touche pas à un `film/` ou à un `override.cfg` qui n'est pas à lui.
 7. Les scripts de `godot/tools/film/` n'écrivent aucune règle : ils posent une caméra, un corps, une heure. Aucun fichier du jeu ne les charge.
 8. Chaque script GDScript garde son mode d'emploi en tête, avec un exemple de commande qui marche.
 
 ## Hors périmètre
 
-Aucune option nouvelle, aucun changement du jeu, des shaders ou des règles. Pas de réécriture de ce qui marche : on déplace, on enlève les chemins en dur, on enlève ce qui est propre au film.
+Aucune option nouvelle, sauf `--version=` (toutes les directions en ont besoin pour juger un travail pas encore commité, décision 170) et `--seed=` de la sonde ; aucun changement du jeu, des shaders ou des règles. Pas de réécriture de ce qui marche : on déplace, on enlève les chemins en dur, on enlève ce qui est propre au film.
 
 ## Preuves de fin
 
