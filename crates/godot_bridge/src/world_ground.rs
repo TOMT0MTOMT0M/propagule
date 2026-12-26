@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Instant;
@@ -16,8 +16,9 @@ use core_sim::woods::Woods;
 use core_sim::Vec2;
 use godot::prelude::*;
 
-use crate::lakes::{sheet, Sheet, PITCH_M};
+use crate::lakes::PITCH_M;
 use crate::one_world::{slot, Slot};
+use crate::pond::{gap, Job, Pond, Water};
 use crate::slope_places;
 
 const THREADS: usize = 4;
@@ -58,12 +59,19 @@ struct Shared {
     lakes: OnceLock<Arc<Lakes>>,
     desk: Mutex<Desk>,
     bell: Condvar,
+    /// Les nappes à bâtir, et ce qui réveille leurs deux fils.
+    pond: Mutex<Pond>,
+    sluice: Condvar,
     stop: AtomicBool,
 }
 
 impl Shared {
     fn desk(&self) -> MutexGuard<'_, Desk> {
         self.desk.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn pond(&self) -> MutexGuard<'_, Pond> {
+        self.pond.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn work(&self) {
@@ -86,39 +94,45 @@ impl Shared {
         self.lakes.get_or_init(|| Lakes::shared(ground.map()))
     }
 
-    /// Le fil des nappes : une à la fois, dans l'ordre des demandes, jusqu'à ce que la file ferme.
-    /// Entre deux demandes, il prépare les autres lacs : les bêtes se sèment sur le fil principal et
-    /// ne doivent pas attendre une nappe.
-    fn pour(&self, asked: &Receiver<usize>, made: &Sender<(usize, Sheet)>) {
+    /// Un des deux fils des nappes. L'un ne sert que les demandes de Godot ; l'autre (`spare`) les sert
+    /// aussi, et prépare entre-temps les autres lacs : les bêtes se sèment sur le fil principal et ne
+    /// doivent pas attendre une nappe.
+    fn pour(&self, spare: bool, made: &Sender<(usize, Water)>) {
         let ground = self.ground.get_or_init(|| Ground::world(self.seed));
         let lakes = self.lakes(ground);
-        let mut ahead = 0..lakes.all.len();
-        loop {
-            let number = match asked.try_recv() {
-                Ok(number) => number,
-                Err(TryRecvError::Disconnected) => return,
-                Err(TryRecvError::Empty) => {
-                    if self.stop.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    if let Some(number) = ahead.next() {
-                        lakes.sheet(ground, number);
+        if spare {
+            self.pond().prepare(0..lakes.all.len());
+        }
+        while let Some(job) = self.next_sheet(lakes, spare) {
+            let number = match job {
+                Job::Asked(number) => number,
+                Job::Ahead(number) => {
+                    lakes.sheet(ground, number);
+                    if !self.pond().prepared() {
                         continue;
                     }
-                    let Ok(number) = asked.recv() else {
-                        return;
-                    };
                     number
                 }
             };
-            if self.stop.load(Ordering::Relaxed) {
-                return;
-            }
-            if let Some(sheet) = sheet(lakes, ground, number) {
-                if made.send((number, sheet)).is_err() {
+            if let Some(water) = Water::new(lakes, ground, number) {
+                if made.send((number, water)).is_err() {
                     return;
                 }
             }
+        }
+    }
+
+    /// La nappe suivante ; dort s'il n'y a rien. `None` : il faut s'arrêter.
+    fn next_sheet(&self, lakes: &Lakes, spare: bool) -> Option<Job> {
+        let mut pond = self.pond();
+        loop {
+            if self.stop.load(Ordering::Relaxed) {
+                return None;
+            }
+            if let Some(job) = pond.next(spare, |number, at| away(lakes, number, at)) {
+                return Some(job);
+            }
+            pond = (self.sluice.wait(pond)).unwrap_or_else(PoisonError::into_inner);
         }
     }
 
@@ -177,14 +191,20 @@ impl Shared {
     }
 }
 
+/// Carré de la distance d'un point au bord d'un lac (mm²).
+fn away(lakes: &Lakes, number: usize, at: [i64; 2]) -> i64 {
+    let lake = lakes.all.get(number);
+    lake.map_or(i64::MAX, |lake| gap(lake.corner, lake.size, at))
+}
+
 /// Les fils d'un monde. À la libération, chacun s'arrête à la ligne de points en cours (quelques
 /// millisecondes, la fin d'un semis, ou celle de la carte si elle se calcule encore) et est attendu : aucun ne survit à l'objet, ni à la bibliothèque.
 struct Crew {
     shared: Arc<Shared>,
     hands: Vec<JoinHandle<()>>,
-    /// Nappes à bâtir, et nappes bâties. `None` : la file est fermée.
-    ask_sheet: Option<Sender<usize>>,
-    sheets: Receiver<(usize, Sheet)>,
+    sheets: Receiver<(usize, Water)>,
+    /// Nappes finies que Godot n'a pas encore prises.
+    ready: BTreeMap<usize, Water>,
 }
 
 impl Crew {
@@ -195,6 +215,8 @@ impl Crew {
             lakes: OnceLock::new(),
             desk: Mutex::default(),
             bell: Condvar::new(),
+            pond: Mutex::default(),
+            sluice: Condvar::new(),
             stop: AtomicBool::new(false),
         });
         // Deux cœurs restent au jeu.
@@ -208,75 +230,72 @@ impl Crew {
                     .ok()
             })
             .collect();
-        let (ask_sheet, asked) = channel();
         let (made, sheets) = channel();
-        let pourer = Arc::clone(&shared);
-        hands.extend(
-            std::thread::Builder::new()
-                .name("lacs".into())
-                .spawn(move || pourer.pour(&asked, &made)),
-        );
+        for (name, spare) in [("lacs", false), ("lacs d'avance", true)] {
+            let (shared, made) = (Arc::clone(&shared), made.clone());
+            hands.extend(
+                std::thread::Builder::new()
+                    .name(name.into())
+                    .spawn(move || shared.pour(spare, &made)),
+            );
+        }
         Self {
             shared,
             hands,
-            ask_sheet: Some(ask_sheet),
             sheets,
+            ready: BTreeMap::new(),
         }
+    }
+
+    /// La plus proche du joueur parmi les nappes finies.
+    fn take_sheet(&mut self) -> Option<(usize, Water)> {
+        self.ready.extend(self.sheets.try_iter());
+        let lakes = self.shared.lakes.get()?;
+        let near = self.shared.pond().near();
+        let far = |number: usize| near.map_or(0, |at| away(lakes, number, at));
+        let number = self.ready.keys().copied().min_by_key(|n| (far(*n), *n))?;
+        self.ready.remove_entry(&number)
     }
 }
 
 impl Drop for Crew {
     fn drop(&mut self) {
         {
-            // Sous le verrou : un fil qui allait s'endormir verra l'arrêt.
+            // Sous les verrous : un fil qui allait s'endormir verra l'arrêt.
             let _desk = self.shared.desk();
+            let _pond = self.shared.pond();
             self.shared.stop.store(true, Ordering::Relaxed);
         }
         self.shared.bell.notify_all();
-        self.ask_sheet = None;
+        self.shared.sluice.notify_all();
         for hand in self.hands.drain(..) {
             let _ = hand.join();
         }
     }
 }
 
-/// Tableaux de Godot resservis d'un morceau à l'autre : en créer un neuf coûte trois fois la copie.
-/// Un tableau que Godot tient encore se dédouble tout seul (rien n'est écrasé), mais au prix fort ;
-/// après quelques essais manqués on n'en garde plus, pour un temps.
+/// Tableaux de Godot resservis d'un morceau moyen à l'autre : en créer un neuf coûte trois fois la
+/// copie. Godot les relâche dès la pose. Il garde ceux de l'anneau fin : resservis, ils se
+/// dédoubleraient avant d'être réécrits, une copie de plus.
 #[derive(Default)]
 struct Shelf {
     spare: VecDeque<PackedByteArray>,
-    missed: u32,
 }
 
 impl Shelf {
     const KEPT: usize = 2;
-    const TRIES: u32 = 4;
-    const PAUSE: u32 = 40;
 
     fn fill(&mut self, bytes: &[u8]) -> PackedByteArray {
         let ready = self.spare.len() >= Self::KEPT;
         let spare = if ready { self.spare.pop_front() } else { None };
         let array = match spare.filter(|a| a.len() == bytes.len()) {
             Some(mut array) => {
-                let before = array.as_slice().as_ptr();
-                let room = array.as_mut_slice();
-                if room.as_ptr() == before {
-                    self.missed = 0;
-                } else {
-                    self.missed += 1;
-                }
-                room.copy_from_slice(bytes);
+                array.as_mut_slice().copy_from_slice(bytes);
                 array
             }
             None => PackedByteArray::from(bytes),
         };
-        if self.missed < Self::TRIES {
-            self.spare.push_back(array.clone());
-        } else {
-            self.spare.clear();
-            self.missed = (self.missed + 1) % Self::PAUSE;
-        }
+        self.spare.push_back(array.clone());
         array
     }
 }
@@ -284,6 +303,8 @@ impl Shelf {
 /// Morceaux fins par pas de 1 536 m de l'origine, et côté d'un morceau fin en mètres.
 const PER_STEP: i64 = 8;
 const FINE_SIDE: f64 = 192.0;
+/// Un morceau fin demandé à ce rang ou moins porte le joueur (`_rank` d'`open_ground.gd`).
+const UNDERFOOT: i64 = 1;
 
 /// Le sol lu autour d'un corps, dans le repère de Godot.
 pub(crate) struct Seen<'a> {
@@ -449,10 +470,15 @@ impl WorldGround {
             })
         });
         crew.shared.desk().woods = woods;
+        if home != Vector2i::ZERO {
+            let home = [home.x, home.y].map(i64::from);
+            crew.shared.pond().stand(home);
+        }
     }
 
     /// Demande un morceau ; `ring` : 0 fin, 1 moyen. Le plus petit `rank` passe d'abord. Redemander
-    /// un morceau en attente change son rang ; en cours ou prêt, la demande est sans effet.
+    /// un morceau en attente change son rang ; en cours ou prêt, la demande est sans effet. Un morceau
+    /// fin de rang 0 ou 1 est celui du joueur : il l'attend, et les lacs se rangent autour de lui.
     #[func]
     fn request(&self, ring: i64, cx: i64, cy: i64, rank: i64) {
         let (Some(key), Some(crew)) = (key(ring, cx, cy), self.crew()) else {
@@ -464,6 +490,10 @@ impl WorldGround {
         }
         desk.waiting.insert(key, rank);
         drop(desk);
+        if key.0 == Ring::Fine && rank <= UNDERFOOT {
+            let middle = [cx, cy].map(|c| ((c as f64 + 0.5) * FINE_SIDE * 1_000.0) as i64);
+            crew.shared.pond().stand(middle);
+        }
         crew.shared.bell.notify_one();
     }
 
@@ -540,17 +570,20 @@ impl WorldGround {
         self.laid.remove(&(cx, cy));
     }
 
-    /// Carte d'un morceau tenu : 0 pour A (RGBAF), 1 pour B (RGBAH). Moins cher si Godot relâche
-    /// ces octets dès la pose.
+    /// Carte d'un morceau tenu : 0 pour A (RGBAF), 1 pour B (RGBAH). Pour l'anneau moyen, moins cher si
+    /// Godot relâche ces octets dès la pose.
     #[func]
     fn map(&mut self, ring: i64, cx: i64, cy: i64, which: i64) -> PackedByteArray {
         let which = usize::from(which != 0);
         self.part((ring, cx, cy), 1 + which, |shelves, load| {
-            shelves[which].fill(if which == 0 {
-                &load.tile.map_a
-            } else {
-                &load.tile.map_b
-            })
+            let bytes = match which {
+                0 => &load.tile.map_a,
+                _ => &load.tile.map_b,
+            };
+            match ring {
+                0 => PackedByteArray::from(bytes.as_slice()),
+                _ => shelves[which].fill(bytes),
+            }
         })
         .unwrap_or_default()
     }
@@ -697,47 +730,47 @@ impl WorldGround {
             .collect()
     }
 
-    /// Demande la nappe d'un lac, par son numéro. À ne demander qu'une fois.
+    /// Demande la nappe d'un lac, par son numéro. À ne demander qu'une fois, la plus proche d'abord :
+    /// elles se bâtissent dans l'ordre reçu, avant celles que nul n'a demandées.
     #[func]
     fn request_lake(&self, number: i64) {
-        let asked = self.crew().and_then(|crew| crew.ask_sheet.as_ref());
-        if let (Some(asked), Ok(number)) = (asked, usize::try_from(number)) {
-            // Un fil arrêté ne répond plus : rien à dire, le monde se ferme.
-            let _ = asked.send(number);
+        if let (Some(crew), Ok(number)) = (self.crew(), usize::try_from(number)) {
+            crew.shared.pond().ask(number);
+            crew.shared.sluice.notify_all();
         }
     }
 
-    /// Une nappe finie, ou rien : `number`, `pitch` (m), `wide` (sommets par rangée), `vertices`
-    /// (m, depuis le coin nord-ouest et le niveau du lac), `indices`, `surface` (hauteur de chaque
-    /// sommet au-dessus du niveau du lac, -10 000 hors de la nappe).
+    /// Une nappe finie, la plus proche du joueur, ou rien. `number`, `pitch` (m), `wide` (points par rangée de `surface`),
+    /// `surface` (hauteur de chaque point de la grille au-dessus du niveau du lac, -10 000 hors de la
+    /// nappe), `vertices` (m, depuis le coin nord-ouest et le niveau du lac ; ceux des triangles
+    /// seulement, sans rapport avec la grille) et `indices`. Tout est prêt : il ne reste qu'à copier.
     #[func]
-    fn poll_lake(&self) -> VarDictionary {
-        let Some((number, sheet)) = self.crew().and_then(|crew| crew.sheets.try_recv().ok()) else {
+    fn poll_lake(&mut self) -> VarDictionary {
+        let Some((number, water)) = self.crew.as_mut().and_then(Crew::take_sheet) else {
             return VarDictionary::new();
         };
-        let vertices: PackedVector3Array = (sheet.surface.iter().enumerate())
-            .map(|(at, y)| {
-                let (i, j) = ((at % sheet.wide) as f32, (at / sheet.wide) as f32);
-                Vector3::new(i * PITCH_M, y.max(-100.0), j * PITCH_M)
-            })
-            .collect();
         vdict! {
             "number" => number as i64,
             "pitch" => PITCH_M,
-            "wide" => sheet.wide as i64,
-            "vertices" => &vertices,
-            "indices" => &PackedInt32Array::from(sheet.triangles.as_slice()),
-            "surface" => &PackedFloat32Array::from(sheet.surface.as_slice()),
+            "wide" => water.wide as i64,
+            "vertices" => &PackedVector3Array::from(water.vertices.as_slice()),
+            "indices" => &PackedInt32Array::from(water.indices.as_slice()),
+            "surface" => &PackedFloat32Array::from(water.surface.as_slice()),
         }
     }
 
     /// Ce qu'on entend de ce point, pour le son (`core_sim::planet::heard`) ; vide tant que la carte
     /// n'est pas prête. `x_mm` peut dépasser un tour. Clés : `biomes` (douze parts, somme 1), `sea`
     /// et `river` (m, `INF` si rien à portée), `sea_way` et `river_way` (sens, est et sud, nul si
-    /// rien), `river_flow` (débit de la carte), `altitude` (m), `ridge` (exposition, 0 à 1).
+    /// rien), `river_flow` (débit de la carte), `altitude` (m), `ridge` (exposition, 0 à 1). Appelé tant
+    /// qu'on joue, il dit aussi où est le joueur : les nappes se rangent autour de lui.
     #[func]
     fn heard(&self, x_mm: i64, y_mm: i64) -> VarDictionary {
-        let Some(ground) = self.crew().and_then(|crew| crew.shared.ground.get()) else {
+        let Some(crew) = self.crew() else {
+            return VarDictionary::new();
+        };
+        crew.shared.pond().stand([x_mm, y_mm]);
+        let Some(ground) = crew.shared.ground.get() else {
             return VarDictionary::new();
         };
         let heard = heard::around(
@@ -763,6 +796,81 @@ impl WorldGround {
             "river_flow" => f64::from(heard.river_flow),
             "altitude" => f64::from(heard.altitude_mm) / 1_000.0,
             "ridge" => f64::from(heard.ridge) / 1_000.0,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lakes::sheet;
+    use crate::pond::tests::check;
+    use std::time::Duration;
+
+    /// Par les fils, deux morceaux de chaque anneau avec leur semis, et toutes les nappes : au bit près
+    /// ce que rend l'appel direct, dans l'ordre des numéros, sur trois mondes.
+    #[test]
+    #[ignore = "trois planètes, une minute en release"]
+    fn the_threads_give_what_a_direct_call_gives() {
+        for seed in [2, 11, 2_882] {
+            let mut crew = Crew::new(seed);
+            let place = Arc::clone(&crew.shared.ground);
+            let ground = place.get_or_init(|| Ground::world(seed));
+            let home = ground.landing(ground.map().birthplaces()[0].1);
+            let woods = Arc::new(Woods::new(seed).around_birth(home));
+            crew.shared.desk().woods = Some(Arc::clone(&woods));
+            crew.shared.pond().stand([home.x, home.y].map(i64::from));
+            let mut keys = Vec::new();
+            for (ring, side) in [(Ring::Fine, 192_000), (Ring::Middle, 768_000)] {
+                let (cx, cy) = (home.x.div_euclid(side), home.y.div_euclid(side));
+                keys.extend([0, 1].map(|k| (ring, i64::from(cx) + k, i64::from(cy))));
+            }
+            for (rank, key) in keys.iter().enumerate() {
+                crew.shared.desk().waiting.insert(*key, rank as i64);
+            }
+            crew.shared.bell.notify_all();
+            let count = crew.shared.lakes(ground).all.len();
+            for number in 0..count {
+                crew.shared.pond().ask(number);
+                crew.shared.sluice.notify_all();
+            }
+            let long = Duration::from_secs(120);
+            let start = Instant::now();
+            let mut waters = BTreeMap::new();
+            while waters.len() < count || crew.shared.desk().done.len() < keys.len() {
+                assert!(start.elapsed() < long);
+                waters.extend(crew.take_sheet());
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let done = std::mem::take(&mut crew.shared.desk().done);
+            // Plus personne ne tient ces lacs : les suivants se refont, un par un.
+            drop(crew);
+            let lakes = Lakes::shared(ground.map());
+            for number in 0..count {
+                let direct = sheet(&lakes, ground, number).unwrap();
+                check(&waters.remove(&number).unwrap(), &direct);
+            }
+            assert!(waters.is_empty());
+            for Done { key, load, .. } in done {
+                let stop = AtomicBool::new(false);
+                let tile = ground.tile(key.0, key.1, key.2, &stop).unwrap();
+                assert!(tile.heights == load.tile.heights);
+                assert!(tile.map_a == load.tile.map_a && tile.map_b == load.tile.map_b);
+                let plants: Option<Vec<f32>> = (key.0 == Ring::Middle).then(|| {
+                    let plants = woods.sow(
+                        ground.map(),
+                        key.1,
+                        key.2,
+                        &tile.heights,
+                        |x, y| ground.height_mm(x, y),
+                        |x, y| lakes.level_mm(ground, x, y),
+                    );
+                    (plants.iter())
+                        .flat_map(|p| [p.x, p.y, p.z, p.yaw, p.scale, f32::from(p.kind)])
+                        .collect()
+                });
+                assert_eq!(plants, load.plants);
+            }
         }
     }
 }

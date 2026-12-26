@@ -13,6 +13,7 @@ mod herds;
 mod lakes;
 mod one_world;
 mod planet_map;
+mod pond;
 mod presenter;
 mod shore;
 mod slope_places;
