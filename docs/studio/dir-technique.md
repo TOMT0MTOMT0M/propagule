@@ -34,7 +34,11 @@ Ce qu'elles disent en trois lignes :
 - **Non établi** : la mémoire vidéo et la mémoire vive à cet instant (rien ne les garde), et quel programme a figé la machine, s'il y en a un.
 - À voir par Tom, s'il le veut : BIOS de juillet 2020, deux barrettes de modèles différents (3200 et 3600, réglées à 3200), pilote graphique 621.40. Ce sont des pistes, pas des causes.
 
-**Pause depuis 11:40, Tom joue** : T1, T4 et T5 arrêtés en plein essai, à relancer au signal du producteur. Rien ne part tant que `TOM-JOUE` est posé, sans affichage compris. À rejouer ensuite : `machine.sh` et `headless-check.sh` sans le drapeau.
+**Reprise, 26/12, 15 h 45** (pause totale levée par Tom).
+- Fait : jeton Rust `21d7340` (suite entière 476 essais PASS, `smoke.sh` PASS ; `net-test.sh` modifié mais **pas essayé**, le réseau est en sommeil) ; exception du tri de l'herbe écrite `4504b18` ; quatre caches de places disparues et trois arbres finis supprimés, 103 Go libres.
+- En cours : T1, lot 2 des bêtes relu, à prouver sur la version du jour ; `dir-creatures` essaie ensuite l'ensemble avant le lot 3. T4, images d'après du satellite.
+- En attente : tri de l'herbe, `dir-monde` n'a pas encore branché le dessin (sept passages prêts) ; ronde et version jouable dès que la règle de boisson et les collisions de `dir-jeu` sont commitées, avant le départ de Tom le 27/12. La DLL doit être reconstruite : la planète a changé de version (`d0cbaa7`).
+- Écart à savoir : le script de T5 avait copié le cache `.godot` de l'arbre de la ronde dans deux copies d'essai, alors que l'accord de Tom ne valait que pour l'arbre du satellite. Copies supprimées, l'arbre de la ronde n'a pas été modifié.
 
 **État après le crash** : commités, rien à refaire : T2 `0a104d1`, T3 `688bf80` (il n'attend plus d'image), reflets `e794cfc`, ronde `2beb7b0`. En correctif, à rejouer : T1, T5. T4 débloqué : Tom a permis la copie du cache `.godot` (26/12, 11:33). Perdu : seulement les essais lancés après 06:36.
 
