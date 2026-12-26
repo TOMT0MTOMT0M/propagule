@@ -36,7 +36,7 @@ Réglé par le chef d'orchestre (`music/conductor.gd`, `_mix`) :
 |---|---|---|
 | un cri joue, ou la scène est `danger` ou `charge` | `Score` | `MUSIC_DUCK_DB` = -5 |
 | un cri joue | `World`, `WorldRiver`, `Ambience` | `VOICE_DUCK_DB` = -2,5 |
-| pause ou options | `Score` | `PAUSE_DB` = -8 |
+| pause ou options (dans le monde ouvert : `paused` de `open_world.gd`) | `Score` | `PAUSE_DB` = -8 |
 
 Descente en `DUCK_ATTACK_S` = 0,2 s, retour en `DUCK_RELEASE_S` = 1,5 s. Seuls les cris joués par `creature_voice.gd` comptent : le chef les repère et les range sur le bus `Voice`.
 

@@ -234,7 +234,11 @@ func _follow_rain(ambience: Node) -> void:
 
 ## Fondu d'entrée, pause, et effacement sous un cri ou en danger.
 func _mix(delta: float) -> void:
-	var paused: bool = not _open and _game.get("_ui").screen in [&"pause", &"options"]
+	var paused: bool
+	if _open:
+		paused = _game.get("paused") == true
+	else:
+		paused = _game.get("_ui").screen in [&"pause", &"options"]
 	var goal := PAUSE_DB if paused else 0.0
 	if _playing:
 		var rate := Mixing.FADE_IN_DB_PER_S if _fading_in else 20.0
