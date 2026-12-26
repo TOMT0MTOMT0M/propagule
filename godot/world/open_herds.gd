@@ -40,6 +40,12 @@ const MOUTHFULS := 2
 const MARGIN := 3.0
 const TILE := OpenGround.TILE
 const PER_ANCHOR: int = OpenGround.PER_STEP[OpenGround.FINE] * OpenGround.SPLIT
+## Après la pose d'une bête, repos de tant de fois ce qu'elle a coûté : une ailée prend 130 ms, et
+## un groupe entier posé d'affilée gelait l'image une seconde.
+const REST := 4.0
+## Le repos se raccourcit pour une bête attendue à moins de tant de mètres, jusqu'à une fois son
+## coût : passé `UNNOTICED`, elle ne pourrait plus se poser sous les yeux du joueur.
+const HURRY := 110.0
 ## Profondeur où l'on tient le joueur pour dans l'eau (m).
 const WET := 0.02
 
@@ -94,6 +100,10 @@ var _beasts := {}
 var _slabs := {}
 var _spare: Array[StaticBody3D] = []
 var _since_ask := ASK_EVERY
+## Coût de la dernière pose (µs), son heure et son image : la suivante attend (`_is_rested`).
+var _rest := 0.0
+var _set_at := 0
+var _set_frame := -2
 var _hero_was := Vector2.INF
 var _voices: HerdVoices
 
@@ -411,36 +421,84 @@ func _may_appear(body: Creature, at: Vector2) -> bool:
 ## Une fiche par bête éveillée ; celles qui n'y sont plus se sont endormies.
 func _obey(orders: Array[Dictionary], delta: float) -> void:
 	var asleep := _beasts.duplicate()
-	var busy := false
 	var places: Array[Vector2] = []
+	var waiting: Array[Dictionary] = []
 	for order in orders:
 		var id: int = order["id"]
 		asleep.erase(id)
-		if not _beasts.has(id):
-			_raise(id, _kinds[order["species"]], order["seed"])
-		var beast: Beast = _beasts[id]
-		beast.told = order
-		if beast.placed:
+		var beast: Beast = _beasts.get(id)
+		if beast != null and beast.placed:
+			beast.told = order
 			_drive(beast, order, delta)
 			places.append(beast.body.motor.position)
 			continue
-		var at := _to_local(order["at"])
-		places.append(at)
-		# Une naissance par image au plus : habiller un corps prend du temps.
-		if busy or not beast.body.is_grown() or not _may_appear(beast.body, at):
-			continue
-		busy = true
-		beast.placed = true
-		var from := Time.get_ticks_usec()
-		_place(beast.body, at, order["heading"])
-		beast.stance.fit(beast.body)
-		beast.body.fed.connect(beast.swallow)
-		beast.downy = _kinds[order["species"]].entry["cover"] == "down"
-		var took := (Time.get_ticks_usec() - from) / 1000.0
-		print("HERDS: beast %d placed at %s in %.1f ms" % [id, order["at"], took])
+		if beast != null:
+			beast.told = order
+		waiting.append(order)
+		places.append(_to_local(order["at"]))
 	for id: int in asleep:
 		_drop(id)
+	if not waiting.is_empty():
+		_bring(waiting)
 	_lay_slabs(places)
+
+
+## Fait avancer d'un pas les bêtes attendues, celles que le joueur a dans son champ d'abord, puis la
+## plus proche : une image pose une bête prête, ou crée un corps, jamais les deux. Le reste attend.
+func _bring(waiting: Array[Dictionary]) -> void:
+	var hero := _hero.motor.position
+	var eye := get_viewport().get_camera_3d()
+	var rank := {}
+	for order in waiting:
+		var at := _to_local(order["at"])
+		var seen := eye.is_position_in_frustum(Vector3(at.x, _land.ground.height(at.x, at.y), at.y))
+		rank[order["id"]] = at.distance_to(hero) + (0.0 if seen else FARTHEST)
+	waiting.sort_custom(
+		func(a: Dictionary, b: Dictionary) -> bool: return rank[a["id"]] < rank[b["id"]]
+	)
+	for order in waiting:
+		var beast: Beast = _beasts.get(order["id"])
+		if beast == null or not beast.body.is_grown():
+			continue
+		var at := _to_local(order["at"])
+		if not _is_rested(at.distance_to(hero)):
+			break
+		if _may_appear(beast.body, at):
+			_settle(beast, order)
+			return
+	for order in waiting:
+		if not _beasts.has(order["id"]):
+			_raise(order["id"], _kinds[order["species"]], order["seed"])
+			_beasts[order["id"]].told = order
+			return
+
+
+## Assez de temps depuis la dernière pose pour en refaire une à cette distance ; jamais deux images
+## de suite. Compté à l'horloge, comme le coût.
+func _is_rested(away: float) -> bool:
+	if Engine.get_process_frames() <= _set_frame + 1:
+		return false
+	var share := clampf(inverse_lerp(UNNOTICED, HURRY, away), 0.0, 1.0)
+	return Time.get_ticks_usec() - _set_at >= _rest * lerpf(1.0, REST, share)
+
+
+func _settle(beast: Beast, order: Dictionary) -> void:
+	var from := Time.get_ticks_usec()
+	beast.placed = true
+	_place(beast.body, _to_local(order["at"]), order["heading"])
+	beast.stance.fit(beast.body)
+	beast.body.fed.connect(beast.swallow)
+	beast.downy = _kinds[order["species"]].entry["cover"] == "down"
+	var took := (Time.get_ticks_usec() - from) / 1.0e6
+	_rest = took * 1.0e6
+	_set_at = Time.get_ticks_usec()
+	_set_frame = Engine.get_process_frames()
+	print(
+		(
+			"HERDS: beast %d of species %d placed at %s in %.1f ms"
+			% [order["id"], order["species"], order["at"], took * 1000.0]
+		)
+	)
 
 
 func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
