@@ -1,14 +1,14 @@
 # Tableau de `dir-technique`
 
-## État au 26/12/2026, 23 h 50, après le film
+## État au 26/12/2026, 23 h 55, après le film
 
 Fait foi avant tout ce qui suit. Note de reprise complète : `out/essaim/dir-technique/REPRISE.md`.
 
 - **Film de présentation : livré** (32 plans, 2 min 53). File de tournage et montage par cette direction ; bilan : [bilan-film-2026-12-26.md](bilan-film-2026-12-26.md). Remonté depuis les prises après le ménage : son identique, images identiques à la compression près.
-- **Version jouable : `aab57e5`**, ronde PASS (21 h 36), 28 captures regardées, DLL posée. Dedans : arthropodes `b4bd7f7` (aucune capture ne les montre), pas des troupeaux et musiques du monde ouvert (jamais écoutés), niveaux de détail des bêtes (non essayés : foule, nuit, gain mesuré), muscles `7af5f89` (aucune capture de la ronde).
+- **Version jouable : `f189c0a`**, ronde PASS (23 h 50), 28 captures regardées, rien de cassé, DLL posée (`c987c2baed67`). Dedans : arthropodes corrigés et hors du tirage (`1cee20d`), collisions (`5b5f3ad`), nuit du monde ouvert (`d213e31`), vue sous l'eau (`a815932`), reflet (`493ebfd`). **Aucune capture de la ronde ne montre ces cinq points** : elle prouve seulement que le jeu tourne avec eux, l'image reste à la direction de chacun. Pas des troupeaux et musiques : jamais écoutés.
 - **Fenêtres : une seule depuis 22 h 04**, jusqu'au retour de Tom (erreur du pilote de la carte : [verifier-et-lancer.md](../technique/verifier-et-lancer.md), « Alerte du 26/12 »). Une seule file aussi, par ordre d'arrivée (`d9cab90`).
 - **File des compilations** (décision 205, `92768de`, `6818e44`) : un tour par direction, passages courts d'abord, ronde devant tout, dépassement du double écrit au journal. De 23 h 34 à 23 h 39 : 14 passages, 3 min d'attente en moyenne, 6 min 25 au plus (31 min avant). La troisième place à côté d'une fenêtre n'a pas encore été vue en vrai.
-- **Ronde `f189c0a`** partie à 23 h 09 : arthropodes, collisions, nuit, vue sous l'eau, reflet. Vérification PASS, parcours en cours à 23 h 50. **La suivante** portera le réglage du gel (`134f84e`) et le son de la planète (`3199553`).
+- **Prochaine ronde**, au prochain lot du jeu : le réglage du gel (`134f84e`) et le son de la planète (`3199553`).
 - **Image bloquée en course** : lieu trouvé, cause profonde pas prouvée, réglage posé (décision 206, [image-bloquee.md](../technique/image-bloquee.md)). À surveiller à chaque course.
 - **Antivirus mesuré** : moins d'une seconde sur une petite compilation, 15 à 45 s sur une copie neuve. Pas le goulot ; exclure des dossiers est à Tom, rien n'est touché.
 - **Rangement** : les deux copies du 25/12 de `.claude/worktrees` sont retirées, leur contenu étant déjà dans la branche (vérifié par `dir-jeu` et `dir-monde` ; leurs branches locales `worktree-agent-…` restent). Les 238 `.uid` et 6 `.import` manquants sont suivis (`21172d8`).
