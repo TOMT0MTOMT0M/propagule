@@ -110,7 +110,7 @@ La limite n'est donc pas l'animation, mais la naissance d'une peau. D'où :
 | Loin | 70 à 250 m | 60 | silhouette animée légère, instanciée |
 | Au-delà | | | rien, sauf un grand troupeau ou un vol |
 
-12. Espèces chargées en même temps : 8 (6 du biome, 2 de passage). Sur la planète : 56 (décision 127), quatre places gardées pour notre espèce et les rivales. `eco_sim` s'arrête à 40 par défaut : son mode terre en admet 52 (règle 53). En changeant de biome, les peaux nouvelles poussent à l'avance ; tant qu'une peau n'est pas prête, l'espèce n'apparaît pas.
+12. Espèces chargées en même temps : 8 (6 du biome, 2 de passage). Sur la planète : 56 (décision 127), quatre places gardées pour notre espèce et les rivales. `eco_sim` s'arrête à 40 par défaut : son mode terre en admet 64 (règle 53). En changeant de biome, les peaux nouvelles poussent à l'avance ; tant qu'une peau n'est pas prête, l'espèce n'apparaît pas.
 13. Budget des corps de faune : 3 ms de processeur et 3 ms de carte par image. Aucune naissance ne fige l'image plus de 8 ms.
 14. Un changement de palier ne se voit pas à la caméra de jeu.
 
@@ -203,7 +203,7 @@ Tout est en entiers, dans `core_sim` ; Godot affiche. Valeurs provisoires. En je
 
 ## 5 bis. Branchement d'`eco_sim` (décision 168)
 
-Rien ici n'est codé au 26/12/2026. Tous les nombres sont à régler ; aucun n'est mesuré, sauf mention.
+Au 26/12/2026, rien ici n'est commité ; le mode terre (E7-1a) est écrit et relu. Tous les nombres sont à régler ; aucun n'est mesuré, sauf mention.
 
 ### Qui tient quoi
 
@@ -213,23 +213,24 @@ Rien ici n'est codé au 26/12/2026. Tous les nombres sont à régler ; aucun n'e
    - la végétation est un stock par province, nourri par la lumière et l'eau ; ce n'est pas une espèce, elle n'est jamais montrée ;
    - régimes : l'herbe se broute, la chair se chasse, les restes vont aux charognardes ;
    - une chasseuse prend au mieux une proie à peu près de sa masse. Le rapport de l'eau (onze fois plus lourde) ne vaut pas à terre ;
-   - taille jusqu'à 48, comme `fauna` ; 52 espèces au plus (56 moins les quatre places gardées).
+   - taille jusqu'à 48, comme `fauna` ; 64 espèces au plus : un tirage en rend 52 d'ordinaire (56 moins les quatre places gardées), 56 au pire.
 54. **Quel génome fait foi.** `Fauna::draw` fonde : le numéro d'espèce est le même des deux côtés, les six traits passent tels quels (mêmes échelles, vérifié dans le code), la part de chair devient chasse ou charogne selon le régime. Ensuite, nombres et traits du pays font foi. Régime, tempérament, heures, niveau et milieu restent ceux du tirage.
 
 ### Le temps
 
 55. Le pays avance **à l'aube**, de 10 générations par jour de jeu. Dormir compte, puisque le jour passe. Le temps hors du jeu ne compte pas. Une partie neuve fait tourner le pays derrière le rideau jusqu'à l'équilibre : 1 280 générations, mesuré le 26/12 (à 200, les espèces lentes dérivent encore). À l'ouverture, chaque population reçoit une « adresse à se nourrir » qui équilibre sa province ; ensuite rien n'est tenu, sauf le refuge de la règle 61. Le nombre moyen de chaque espèce, sur un cycle entier de sa province (règle 56), est sa **norme**.
-56. **Années grasses et maigres.** L'apport d'herbe de chaque province va de 60 à 140 % de sa moyenne, sur un cycle de 8 à 16 jours tiré de la graine, **en plateaux** : quelques bonnes années, puis quelques maigres (en dents de scie, trop peu de provinces changent assez pour que cela se voie). Sans cela un pays à l'équilibre ne bouge plus, et rien ne se verrait. Le décor ne change pas : les saisons restent hors périmètre (spec 017).
+56. **Années grasses et maigres.** L'apport d'herbe de chaque province va de 60 à 140 % de sa moyenne, sur un tour de 8 à 16 jours, **en plateaux** : quelques bonnes années, puis quelques maigres (en dents de scie, trop peu de provinces changent assez pour que cela se voie). La durée et la force (30 à 40 %) de chaque tour sont tirées à neuf d'après la graine, la province et le numéro du tour : un cycle fixe viderait toujours les mêmes prés, au même rythme. Pendant l'ouverture, les tours restent réguliers, pour que la norme soit juste. Sans cela un pays à l'équilibre ne bouge plus, et rien ne se verrait. Le décor ne change pas : les saisons restent hors périmètre (spec 017).
 
 ### Du nombre aux troupeaux
 
 57. **L'indice** d'une espèce dans une province est son nombre rapporté à sa norme, en millièmes, de 0 à 3 000. À 1 000 partout, le semis est celui d'aujourd'hui, au groupe près.
 58. Chaque carré a un seuil fixe, tiré de la graine, de 0 à 999.
-   - Indice sous le seuil : l'espèce quitte ce carré. Elle y revient quand l'indice remonte. Les autres carrés ne bougent pas.
-   - Un carré quitté va à une espèce de la province dont l'indice passe 1 000, tirée selon son surplus ; à défaut il reste vide.
+   - On compare au seuil l'indice à l'écart doublé : `1000 + 2 × (indice − 1000)`, borné à 0 et 3 000. Sans ce doublement, une vingtaine de groupes sur 180 changent à 1 km en cinq jours, trop peu pour le voir (calculé, pas mesuré) ; à 1 000, rien ne change.
+   - Sous le seuil : l'espèce quitte ce carré. Elle y revient quand l'indice remonte. Les autres carrés ne bougent pas.
+   - Un carré quitté va à une espèce de la province dont l'indice passe 1 000, tirée selon la part de son régime dans la faune et son surplus, avec une part « reste vide » : sinon, quand l'herbe manque, les chasseuses, en retard sur leurs proies, prendraient tous les carrés vides.
    - La taille d'un groupe suit l'indice, dans les bornes de son régime, 8 bêtes au plus.
-59. **Le monde ne se vide pas.** Un carré sur deux, en damier, n'est jamais quitté : au pire son groupe tombe au minimum de son régime. La règle 19 tient donc. Au désert et sur la glace, où le damier est déjà à moitié vide, aucun carré n'est quitté.
-60. **Rien ne change sous les yeux.** Un groupe éveillé garde son carré, son espèce et son nombre jusqu'à ce qu'il s'endorme. Les carrés endormis se resèment à l'aube. Le premier kilomètre suit la règle 23 : rien n'y change avant le quatrième jour.
+59. **Le monde ne se vide pas.** Un carré sur deux, en damier, n'est jamais quitté : au pire son groupe tombe au minimum de son régime. La règle 19 tient donc. Au désert et sur la glace, où le damier est déjà à moitié vide, aucun carré n'est quitté. Une espèce **partie** de la province (règle 61) ne garde rien, damier compris : ses carrés vont à une autre espèce de la province. Une espèce étrangère à la province (près d'une frontière, règle 23, menu de debug) compte pour 1 000.
+60. **Rien ne change sous les yeux.** Un groupe éveillé garde son carré, son espèce et son nombre jusqu'à ce qu'il s'endorme. Les carrés endormis se resèment à l'aube ; un carré éveillé est marqué, et se resème quand il s'endort. Le premier kilomètre suit la règle 23 : rien n'y change avant le quatrième jour.
 61. **Bornes.** Un régime exigé par la règle 17 ne tombe jamais sous 50 dans une province : quelques bêtes y trouvent refuge. Une espèce que rien n'exige, tenue sous 20 pendant trois aubes, quitte la province ; elle peut y revenir d'une voisine que la règle 38 permet, mais seulement dans une province où elle vivait au départ. Le refuge garde les régimes, pas le compte de quatre espèces de la règle 17. Une espèce sans aucune province est éteinte. Les trois compagnes de la naissance (règle 21) ont le même refuge dans cette province. Le partage entre voisines (règle 18) et les niveaux par province (règle 23) valent au tirage ; ensuite, seul le plancher de la règle 17 est garanti.
 62. **On l'apprend sans chiffre.** La phrase de l'aube dit le changement le plus fort de la province quand il dépasse un tiers en trois jours : « Il y a moins de chasseuses par ici. » Une phrase par aube au plus. Aucun nombre à l'écran, sauf dans le menu de debug.
 
@@ -244,7 +245,7 @@ Rien ici n'est codé au 26/12/2026. Tous les nombres sont à régler ; aucun n'e
 66. Une bête morte reste une carcasse jusqu'à l'aube suivante. On la mange, les charognardes aussi. Ses bouchées suivent sa masse.
 67. **Deux mémoires**, parce qu'une province compte des milliers de bêtes et qu'un seul coup ne s'y verrait pas.
    - *Le carré* : la bête morte manque à son groupe. Une place revient tous les deux jours. Un groupe tué en entier laisse son carré vide cinq jours, même sur le damier de la règle 59.
-   - *La province* : à l'aube, chaque mort retire 15 millièmes de la norme (`harvest`), et le pays avance ensuite. À 5, dix morts par jour ne retiraient que 103 millièmes en cinq jours (médiane, mesuré le 26/12), loin du quart de la règle 69 : l'espèce se refait pendant ce temps. 15 est calculé, pas encore mesuré.
+   - *La province* : à l'aube, chaque mort retire 15 millièmes de la norme (`harvest`), et le pays avance ensuite. À 5, dix morts par jour ne retiraient que 103 millièmes en cinq jours (médiane, mesuré le 26/12), loin du quart de la règle 69 : l'espèce se refait pendant ce temps. 15 est calculé, pas encore mesuré. 200 millièmes au plus par espèce, province et aube : on ne raye pas une espèce en quelques jours.
 68. Une proie tuée par une chasseuse sous les yeux du joueur marque le carré, pas la province : `eco_sim` compte déjà la prédation.
 69. But à tenir : dix bêtes d'une espèce tuées par jour pendant cinq jours font tomber son indice d'un quart au moins ; dix jours sans chasse en rendent la moitié.
 70. Une chasseuse exterminée laisse ses proies monter ; l'herbe baisse, puis les proies retombent. Le test le constate, aucune règle ne l'écrit.
@@ -277,12 +278,12 @@ Rien ici n'est codé au 26/12/2026. Tous les nombres sont à régler ; aucun n'e
 
 ### Ce qui se garde
 
-77. **Aux étapes E7-1 et E7-2, rien du pays** (les corps des espèces, eux, se gardent dès E7-1c) : sans acte du joueur, le pays est une fonction de la graine, de la carte et du jour. On le refait au chargement. Une vie déjà commencée le reçoit à son jour ; ni le corps du joueur, ni sa place, ni son jour ne bougent.
+77. **Aux étapes E7-1 et E7-2, rien du pays** (les corps des espèces, eux, se gardent dès E7-1c) : sans acte du joueur, le pays est une fonction de la graine, de la carte, du jour et du joueur de référence, dont dépend la taille des espèces : celui qu'E7-1c fige une fois par partie, avec l'écart de départ, jamais celui du jour. On le refait au chargement. Une vie déjà commencée le reçoit à son jour ; ni le corps du joueur, ni sa place, ni son jour ne bougent.
 78. **À partir d'E7-3b**, un bloc `country` à côté de `life`, avec sa version :
 
 | Partie | Contenu | Taille estimée |
 |---|---|---|
-| Pays | jour, générateur, herbe et restes par province, nombres et normes par variété et province | 8 à 14 Ko |
+| Pays | jour, aubes et génération ; par province : sol, herbe, restes, `carrion_half`, début, durée et numéro du tour, matière entrée et sortie ; par variété et province : nombre, norme, `target`, `skill`, `prey_half`, `lean`, `away`. Pas de générateur : les tours se tirent de la graine et de leur numéro | 8 à 14 Ko |
 | Morts du jour, carrés entamés | carré, espèce, nombre, jour | 1 Ko au plus |
 | Chaque lignée, éteintes comprises | numéro, mère, jour de naissance, graine du corps, traits de naissance, traits du jour, régime, tempérament, milieu, niveau, joueur de référence, `SPECIES_VERSION` | 60 octets |
 | Chaque espèce **déjà bâtie**, éteinte comprise (décision 172) | la fiche de la [spec 035](035-bestiaire.md), section 4 : la recette en octets et 139 octets de robe, matière, traits, faits, climat et joueur de référence | pour la recette, 1 Ko (mesuré sur une espèce de 37 os : 947 octets ; 2 488 au plus d'après le format) |
@@ -293,7 +294,7 @@ Rien ici n'est codé au 26/12/2026. Tous les nombres sont à régler ; aucun n'e
 
 ### Le calcul
 
-81. L'aube se calcule sur un fil, comme le semis des plantes (`Sower`, `godot_bridge/src/wild.rs`). Le résultat s'applique quand il est prêt. Un départ du monde ou une sauvegarde l'attend, 100 ms au plus. **Estimé** d'après la mesure de l'eau (24 zones, 33 espèces : 0,14 ms par génération en médiane, 0,7 au pire à trois mutants) : 2 à 10 ms par aube, 20 à 100 ms avec la mutation, sous 0,2 s à l'ouverture. À mesurer en E7-1a ; plus de 100 ms par aube sur ce fil, on allège.
+81. **En E7-1b, sans fil** : une aube prend 1 à 2 ms (mesuré), l'ouverture se fait derrière le rideau, et l'on évite une course entre le semis et le résultat. `HerdSim.set_day` appelle `dawn`, une fois par jour passé. **À partir des mutations (E7-4)**, l'aube se calcule sur un fil, comme le semis des plantes (`Sower`, `godot_bridge/src/wild.rs`). Le résultat s'applique quand il est prêt. Un départ du monde ou une sauvegarde l'attend, 100 ms au plus. **Estimé** d'après la mesure de l'eau (24 zones, 33 espèces : 0,14 ms par génération en médiane, 0,7 au pire à trois mutants) : 2 à 10 ms par aube, 20 à 100 ms avec la mutation, sous 0,2 s à l'ouverture. À mesurer en E7-1a ; plus de 100 ms par aube sur ce fil, on allège.
 82. **Déterminisme.** Entiers partout, générateur d'`eco_sim`. Le résultat ne dépend ni de la durée du fil, ni de l'ordre des carrés, ni du nombre d'images. Les morts entrent triées par carré puis par espèce. Le mode terre a sa version (`LAND_VERSION`) et son empreinte ; le pays a les siennes. `MODEL_VERSION` 2 et l'empreinte de l'eau ne bougent pas.
 
 ## 6. Lots, un critère visible chacun
@@ -333,7 +334,7 @@ Une étape vaut une journée d'agent au plus. E7-1, E7-2, E7-3 et E7-6 se font *
 | Étape | Contenu et règles | Fichiers | Après quoi | Version à figer | Preuve la moins chère | Preuve en jeu |
 |---|---|---|---|---|---|---|
 | E7-1a | Mode terre d'`eco_sim`, sans mutation (53 à 56, 61, 82) | `eco_sim/src/land.rs` (neuf), retouches de `world.rs`, `step.rs`, `genome.rs`, `tests/land.rs` | rien : **peut partir tout de suite**, aucun fichier partagé | `LAND_VERSION` 1 ; l'empreinte de l'eau ne bouge pas | `cargo test -p eco_sim` : 30 graines, 100 jours, planchers tenus, matière conservée, temps par aube imprimé | aucune : ce lot ne se livre pas seul, il ouvre E7-1b |
-| E7-1b | Le pays dans la partie, l'indice, les carrés (57 à 60, 77, 81) | `core_sim/Cargo.toml`, `core_sim/src/country.rs` (neuf), une fonction dans `herds/sow.rs`, une méthode dans `herds.rs`, `godot_bridge/src/herds.rs` | E7-1a ; commit des collisions ; la DLL | empreinte du pays ; `HERDS_VERSION` ne bouge pas, le semis nu reste le même | `cargo test -p core_sim` : à indice 1 000, semis identique ; sur 30 graines, 9 fois sur 10 une espèce de la province de naissance change d'un tiers entre les jours 1 et 6 ; `nothing_appears_in_sight` vert | même place, même heure, jours 1 et 6 : deux images, les groupes ont changé de taille et d'espèce |
+| E7-1b | Le pays dans la partie, l'indice, les carrés (57 à 60, 77, 81) | `core_sim/Cargo.toml`, `core_sim/src/country.rs` (neuf), une fonction dans `herds/sow.rs`, une méthode dans `herds.rs`, `godot_bridge/src/herds.rs` | E7-1a ; commit des collisions ; la DLL | empreinte du pays ; `HERDS_VERSION` ne bouge pas, le semis nu reste le même | `cargo test -p core_sim` : à indice 1 000, semis identique ; sur 30 graines, 9 fois sur 10 une espèce de la province de naissance change d'un tiers entre les jours 1 et 6 ; carrés changés à 1 km comptés entre les jours 4 et 9 ; une aube avec un groupe éveillé à 50 m ne le touche pas ; `nothing_appears_in_sight` vert | même place, même heure, jours 1 et 6 : deux images, les groupes ont changé de taille et d'espèce |
 | E7-1c | **Une partie garde ses espèces** : la dernière ligne de la règle 78 seule, dans un bloc `species` à côté de `life`, avec sa version ; le pays la lira ensuite, sans la recopier. Une espèce y entre quand son corps est pris pour vivre dans le monde (`_grow_kind`, pas `HerdSim.body()`, que le menu de debug appelle pour toutes), et s'affiche ensuite depuis sa fiche (79). La fiche ne s'applique que si la graine du corps, le climat, le niveau et le joueur de référence sont ceux que le tirage demande (spec 035, règle 25) ; ce joueur est figé une fois en tête du bloc, et `HerdSim` s'en sert au lieu de le recalculer. Vérifié le 26/12 : aujourd'hui tout est refait de la graine (`godot_bridge/src/herds.rs`, `body`), et `SPECIES_VERSION` n'est pas écrite | la fiche, `creature_mesh/src/sheet.rs` (neuf), qui part tout de suite ; `godot_bridge/src/herds.rs`, `open_herds.gd` ; `open_world.gd` avec `dir-technique` | pour le branchement, commit des collisions ; **avant E7-1b**, et avant que le générateur change (têtes, matière) | version du bloc 1 ; `SAVE_VERSION` ne bouge pas : une partie sans ce bloc s'ouvre et le remplit | `cargo test` : écrire, relire, même espèce octet pour octet ; une statistique du joueur changée exprès : les fiches s'appliquent encore ; bloc tronqué, retourné ou d'une version inconnue : espèces refaites de la graine, vie intacte | une partie sauvée, le générateur changé exprès, la partie rouverte : la même bête, image contre image |
 | E7-2 | Elles se chassent ; la phrase de l'aube (62 à 64) | `herds/mind.rs`, `godot/world/open_life.gd` (ligne de l'aube) | E7-1b ; collisions ; boire, pour `open_life.gd` | aucune, le mouvement est en flottants | essai de conduite dans `core_sim/tests/herds.rs` | suivre une chasseuse : elle poursuit un groupe, qui fuit ensemble |
 | E7-3a | Tuer et manger une bête (65, 66, 68) | `herds.rs`, `herds/mind.rs`, `wild.rs`, pont, `open_life.gd`, `open_herds.gd` ; spec 026 à ouvrir | boire ; pose de corps mort (`dir-creatures`) | aucune | `cargo test -p core_sim` ; `LIFE` sans fenêtre | mordre deux fois une craintive, elle tombe, on la mange |
