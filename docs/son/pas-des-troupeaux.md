@@ -59,7 +59,7 @@ Sur l'herbe, avant le bus `World`. « Médium » : de 300 à 3 000 Hz.
 | 6 pattes, 49 kg | 63 | -34,1 | -30,5 | -34,9 | 8,8 |
 | 6 pattes, 23 kg | 84 | -36,0 | -32,0 | -39,6 | 10,1 |
 
-Le galop reste un motif : le corps de 83 kg bat pattes 0 et 2, écarts de 100 et 150 ms en alternance ; celui de 555 kg, trois coups puis un vide. Au-delà de 40 contacts par seconde il ne reste qu'un battement régulier, comme pour le joueur.
+**Le galop ne s'entend pas comme des groupes suivis d'une suspension.** À 83 kg (foulée de 250 ms), les sons tombent tous les 83 à 167 ms : un battement presque régulier, un peu boiteux ; la cause est surtout dans les contacts du squelette. À 555 kg (foulée de 400 ms), écarts de 100 à 267 ms : un boitement irrégulier, que les freins de cadence accentuent. Au-delà de 40 contacts par seconde, il ne reste qu'un battement régulier, comme pour le joueur. Piste non essayée : dans `_beat`, reporter l'énergie d'un contact écarté sur le son gardé.
 
 | Règle | Relevé |
 |---|---|
@@ -75,7 +75,16 @@ Vrai sol, vraie faune et vrais corps menés par `open_herds.gd`, sans le décor 
 
 **En jeu** (`world-check.sh 45`, petite fenêtre, graine 1, 26/12/2026) : 20 bêtes posées, 576 pas joués sur l'herbe, la mousse et les galets, de 49 m et plus au premier, aucune erreur. Corps du joueur immobile : ni fuite, ni voyage, ni litière.
 
-**Limites mesurées** : vingt bêtes de 555 kg au galop à 8 m tiennent leur limiteur plus de la moitié du temps (4 à 5,5 dB au pire). Après les freins de cadence, 86 à 90 % des sons d'un galop reviennent bien une foulée plus tard, mais les groupes de battues y sont moins marqués que dans les contacts réels : à juger à l'oreille.
+**Limites mesurées** : vingt bêtes de 555 kg au galop à 8 m font travailler leur limiteur (plus de 1 dB) 51 à 61 % du temps, 5,5 dB au pire ; jusqu'à huit, 8 % au plus. Groupement des sons d'un galop comparé à celui des contacts réels : 93 % à 83 kg, 85 % à 555 kg (90 % visés, seuil choisi après avoir vu les chiffres).
+
+**Refaire la preuve** (sans fenêtre, une place Rust, `APPDATA` à part ; 15 min en entier, 2 min avec `--only=bed,side,effort,clear`) :
+
+```
+godot --headless --fixed-fps 60 --path godot -s res://audio/voice/herd_steps_proof.gd -- --mode=measure --contacts=<contacts.json> --out=<dossier>
+python godot/audio/voice/herd_steps_measure.py check <dossier>
+```
+
+`contacts.json` (de vrais squelettes qui marchent et fuient) se met dans le dossier parent de `<dossier>` ; celui du 26/12 est dans `out/essaim/dir-son/pas-preuve/`, avec `betes.json` qui permet de le refaire par `--mode=record`. Mesure complète du 26/12 : 78 contrôles tenus, 3 non tenus (galop à 555 kg, et deux fois le limiteur à vingt bêtes). Elle date d'avant le découpage du script en deux fichiers ; depuis, seules ces quatre prises ont été rejouées, tenues. Le contrôle « vingt contre quatre » prouve peu : il tient même sans les freins de foule. Les contrôles sur les variantes, les aigus, les pas du joueur sautés, `clear`, `moved` et les bêtes cachées n'ont jamais été vus échouer sur un code cassé exprès.
 
 ## Limites
 
