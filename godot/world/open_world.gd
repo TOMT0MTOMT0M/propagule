@@ -7,11 +7,13 @@ extends Node3D
 ## `--ribbon=run|shots|check|walk|lake|trunk` (pilotes de preuve : `ribbon_pilot.gd`,
 ## `ribbon_walk.gd`, `ribbon_lake.gd`, `ribbon_trunk.gd`),
 ## `--quality=0..3`, `--no-woods` (sans arbres, pour comparer), `--no-herds` (sans bêtes),
+## `--no-music` (sans partition, `docs/son/musique.md`),
 ## `--debug` (menu F1, `docs/systemes/debug-monde-ouvert.md` ; sa sauvegarde est à part).
 ##
 ## Au sol, la règle de pente et d'élan mène le corps (`docs/systemes/pentes.md`) : `_tread`.
 
 const Bindings := preload("res://ui/bindings.gd")
+const Conductor := preload("res://audio/music/conductor.gd")
 const Controls := preload("res://shore/controls.gd")
 const Creature := preload("res://locomotion/creature.gd")
 const DayLight := preload("res://world/open_light.gd")
@@ -200,6 +202,8 @@ func _wake(saved: Dictionary) -> void:
 	if _pilot == null:
 		var same := int(saved.get("seed", _seed)) == _seed
 		await _life.open(self, home, str(saved.get("life", "")) if same else "")
+		if not options.has("no-music"):
+			add_child(Conductor.new(self, true))
 	is_open = true
 	print("OPEN WORLD: open, top speed %.1f m/s" % player.motor.top_speed)
 	if options.has("debug") and _pilot == null:
