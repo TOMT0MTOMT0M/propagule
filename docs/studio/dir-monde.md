@@ -11,14 +11,17 @@ Ce qu'elles disent :
 - **À-coups** : carte des empreintes refaite en entier tous les 30 cm ; herbe posée par paquets d'environ 52 tuiles (T3 de `dir-technique`) ; arbres proches relus à chaque mètre ; sol fin à 455 ms par morceau.
 - **Chargement** : une partie neuve calcule **deux fois** la même planète, le film la rend avant la cellule (relu : `opening_proof.gd`, `_leave_planet`, et `one_world.rs`, qui ne la garde pas). « Continuer » la refait en entier.
 
-**Lots de la phase 2, fichiers disjoints** (sur signal du producteur ; M1 à M4 de front, M5 et M6 ensuite, par les agents qui finissent)
+**Mesure de référence** (`dir-technique`, 04:13, « élevé », 1080p) : la carte graphique limite. Toundra de la naissance, à l'arrêt : carte 34 ms, 29 images/s, 13,7 millions de triangles, 4 160 appels de dessin. D'où le lot M7 et l'ordre d'M4 (triangles d'abord).
+
+**Lots de la phase 2, fichiers disjoints** : partis à 04:20, M1, M7, M3, M4 et la 3a de front ; M2, M5 et M6 ensuite, par les agents qui finissent. Consignes : `perf/CONSIGNE-phase2.md` et le dossier de chaque lot.
 
 | Lot | Contenu (note, piste) | Fichiers | Preuve | État |
 |---|---|---|---|---|
-| M1. Shader du sol | blocs toujours éteints sortis à la compilation, bruits et lectures sans effet, un point par étape ; nuages non calculés à l'ombre ; deux lectures mortes de l'herbe (terrain 1, 5 points 1 à 4, 9, 14 ; végétation 7) | `landscape/shaders/` : `terrain_body`, `ground`, `surface_light`, `leaf_light` (`.gdshaderinc`), `grass.gdshader` ; `world/shaders/open_ground.gdshaderinc` et `world/open_shader.gd`, **à `dir-technique`** | mêmes vues avant et après, différence chiffrée ; `soil_proof` ; `shore-check` | à faire, images |
-| M2. Empreintes | carte « ici on a marché » ; bandes entrantes au lieu de la carte entière ; pas hors fenêtre ignorés ; silhouette d'un pied rangée par espèce (terrain 2, 3, 10 ; piste de `dir-creatures`) | `landscape/traces.gd`, `trail.gd`, `footprints.gd`, `shaders/traces.gdshaderinc` | carte relue après un même trajet, avant et après ; repli, voyage, recentrage | à faire, images |
-| M3. Sol fin et nappes | tirages gardés d'un point à l'autre, bouts de paroi écartés tôt, un lecteur par zone pour les lacs (planète 4, 5) | `core_sim/src/planet/` : `height.rs`, `height/`, `walls.rs`, `lakes.rs` | empreintes **sans y toucher**, ancien et nouveau égaux point à point ; trois `reviewer` | à faire, sans fenêtre |
-| M4. Arbres et sous-bois | plantes proches revues seulement quand un seuil peut être franchi ; fougères en carrés de 24 m ; sous-bois endormi à l'arrêt ; essences en un seul groupe de fils (végétation 2, 3, 5, 8, 12) | `landscape/trees/` : `tree_pool.gd`, `open_understory.gd`, `tree_stock.gd`, `tree_shots.gd` | mêmes plantes, mêmes places ; durées du journal ; une vue de forêt, après M2 | à faire |
+| M1. Shader du sol | blocs toujours éteints sortis à la compilation, bruits et lectures sans effet, un point par étape ; nuages non calculés à l'ombre (terrain 1, 5 points 1 à 4, 9, 14) | `landscape/shaders/` : `terrain_body`, `ground`, `surface_light`, `leaf_light` (`.gdshaderinc`) ; `world/shaders/open_ground.gdshaderinc` et `world/open_shader.gd`, accord donné | mêmes vues avant et après, différence chiffrée ; `soil_proof` ; `shore-check` | en cours, images |
+| M7. Triangles de l'herbe | compte par famille dans le monde ouvert, puis touffes envoyées et jamais vues, tuiles cachées, passe de mouvement, appels réunis (végétation 4, 6, 7) | `landscape/cover.gd`, `shapes.gd`, `shaders/grass.gdshader`, `tools/open_tri_count.gd` ; un correctif pour `world/open_cover.gd`, après T3 | comptes et paires d'images sur trois lieux | en cours, images |
+| M2. Empreintes | carte « ici on a marché » ; bandes entrantes au lieu de la carte entière ; pas hors fenêtre ignorés ; silhouette d'un pied rangée par espèce (terrain 2, 3, 10 ; piste de `dir-creatures`) | `landscape/traces.gd`, `trail.gd`, `footprints.gd`, `shaders/traces.gdshaderinc` | carte relue après un même trajet, avant et après ; repli, voyage, recentrage | après M1 ou M7, images |
+| M3. Sol fin et nappes | tirages gardés d'un point à l'autre, bouts de paroi écartés tôt, un lecteur par zone pour les lacs (planète 4, 5) | `core_sim/src/planet/` : `height.rs`, `height/`, `walls.rs`, `lakes.rs` | empreintes **sans y toucher**, ancien et nouveau égaux point à point ; trois `reviewer` | en cours, sans fenêtre |
+| M4. Arbres et sous-bois | plantes proches revues seulement quand un seuil peut être franchi ; fougères en carrés de 24 m ; sous-bois endormi à l'arrêt ; essences en un seul groupe de fils (végétation 2, 3, 5, 8, 12) | `landscape/trees/` : `tree_pool.gd`, `open_understory.gd`, `tree_stock.gd`, `tree_shots.gd` | mêmes plantes, mêmes places ; durées du journal ; une vue de forêt, après M1 ou M7 | en cours |
 | M5. Ciel et film | carte d'environnement refaite seulement si le soleil bouge ; départ du film étalé (image figée de 2,4 s) ; planète rendue si personne ne la reprend (eau 2, 7, 8 ; piste 4 de `dir-technique`) | `weather/shaders/sky.gdshader`, `weather/globals.gd`, `landscape/landscape_proof.gd`, `opening/opening_proof.gd`, `globe/globe_proof.gd` | jour, crépuscule, nuit ; film du début à la fin | après M1 ou M2 |
 | M6. Génération, ce qui ne gêne pas la 3a | parcours, flous et côtes sans travail refait, bruits de front (planète 6 sans `trails`, 7 pour `tectonics`, 8) | `planet/` : `grid.rs`, `flow.rs`, `shore.rs`, `tectonics.rs` | graines 1 à 40 : mêmes tirages, mêmes refus, mêmes empreintes ; trois `reviewer` | après M3 |
 
@@ -26,13 +29,14 @@ Ce qu'elles disent :
 
 | Lot | Consigne | Attend |
 |---|---|---|
-| Planète 3a, graine 6 | `planete-generee/CONSIGNE-3a-suite.md` ; le correctif s'applique sur `04e7cc7` | diagnostic tout de suite, livraison après M3 |
+| Planète 3a, graine 6 | `planete-generee/CONSIGNE-3a-suite.md` ; le correctif s'applique sur `04e7cc7` | en cours, livraison après M3 |
 | Planète relue du disque à « Continuer » (planète 2) | note `planete-objets.md`, piste 2 ; format à écrire en ADR | 3a |
 | Herbe et touffes, 2a-bis | `sols/CONSIGNE-2a-bis.md` | M1, T3 |
 | Sable des rives de lac | `rives-lacs/CONSIGNE.md` | herbe et touffes, T5 |
+| Météo du monde ouvert (décision 150, avant que la rive sorte du menu) | à écrire ; spec d'abord ; ne pas porter `renderer.gd` tel quel (note `eau-ciel-meteo.md`, partie 5) | M1, M5 |
 | Rivières | `rivieres/CONSIGNE.md` | 3a |
 
-**Écarté** : `map.rs`, `births.rs`, `biome.rs`, `water.rs` (planète 3 et 9), trop mêlés à la 3a, et Tom a dit le 25/12 que la durée de génération n'est pas grave ; vent lointain de l'herbe (l'ancien correctif ne s'applique plus) et tri des touffes en Rust, tant que l'herbe n'est pas mesurée ; matières en BC7 et cartes du sol moins précises, qui changeraient l'image ; teintes cuites (terrain 6), après M1 si la mesure le justifie.
+**Écarté** : `map.rs`, `births.rs`, `biome.rs`, `water.rs` (planète 3 et 9), trop mêlés à la 3a, et Tom a dit le 25/12 que la durée de génération n'est pas grave ; tri des touffes en Rust, tant que M7 n'a pas compté ; matières en BC7 et cartes du sol moins précises, qui changeraient l'image ; teintes cuites (terrain 6), après M1 si la mesure le justifie.
 
 **À savoir** : le jour où la météo entre dans le monde ouvert, il faudra une seconde variante du shader du sol (pluie, flaques, neige), préparée au chargement (M1).
 
