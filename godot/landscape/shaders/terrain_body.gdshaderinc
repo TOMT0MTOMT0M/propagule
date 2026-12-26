@@ -719,6 +719,10 @@ void fragment() {
 			float full = max(most.x, most.y);
 			gentle = mix(1.0, sqrt(min(full / 0.03, 1.0)), snowy);
 			edged = mix(1.0, pow(min(full / 0.04, 1.0), 2.0), snowy);
+			// Sable sec : la lèvre a la teinte du sable, à peine plus claire quand elle est haute. La terre
+			// et la vase gardent la leur.
+			float dune = (sand - snowy) * mix(open_cloak.w, 1.0 - open_soil.z, open_soil.x) * (1.0 - ash);
+			edged -= dune * (1.0 - 0.15 * smoothstep(0.002, 0.008, mark.g * kept.y));
 			slope *= gentle;
 #endif
 			float deep = mark.r * kept.x * held;

@@ -50,7 +50,9 @@ Un pied plus étroit qu'un point et demi de carte s'efface (creux multiplié par
 
 Sous le manteau de la rive (`snow.gd`), un corps n'enfonce jamais de plus de 0,6 fois sa hauteur de hanche.
 
-**Neige peu creusée** (`gentle`, `terrain_body.gdshaderinc`, monde ouvert) : la pente, le fond et l'ombre montent avec le creux du lieu, pleins dès 3 cm ; le cerne clair, plus tard, plein dès 4 cm. Dessous, la marque est une cuvette claire. Sable, boue et les autres sols gardent leur dessin : le cerne y est plein dès 1,2 mm de bourrelet, d'où un filet clair autour des pas frais.
+**Neige peu creusée** (`gentle`, `terrain_body.gdshaderinc`, monde ouvert) : la pente, le fond et l'ombre montent avec le creux du lieu, pleins dès 3 cm ; le cerne clair, plus tard, plein dès 4 cm. Dessous, la marque est une cuvette claire. Boue, terre et les autres sols gardent leur dessin : le cerne y est plein dès 1,2 mm de bourrelet.
+
+**Sable sec** (`dune`, même fichier, monde ouvert) : la lèvre a la teinte du sable, et n'éclaircit que de 13 % en moyenne au plus, de 2 à 8 mm de haut ; sa forme se lit par sa pente et son ombre. Le sable mouillé, à moins de 40 cm au-dessus de l'eau, est dessiné comme la boue et garde un liseré clair.
 
 Preuve : `godot --headless --path godot --script res://landscape/footprints_proof.gd`. Elle compare le pied du maillage, le tampon, le creux demandé et la trace dessinée, de 0,2 à 500 kg, au pas et en course ; verdict `FOOTPRINTS: PASS`. Photos regardées : `docs/references/traces-au-sol.md`.
 

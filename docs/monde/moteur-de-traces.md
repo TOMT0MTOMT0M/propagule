@@ -35,7 +35,7 @@ La carte dort tant que rien n'a tracé, et 900 s d'usure après la dernière tra
 | Neige | vrai relief : creux profond, bourrelet, fond bleuté | jusqu'au comblement |
 | Boue, vase | profonde, sombre, luisante ; eau au fond près de la rive ou quand il y a des flaques | 600 s |
 | Terre, litière | tassée, mate, lèvre claire | 260 s |
-| Sable (limon sec) | bords éboulés, lèvre claire | 150 s |
+| Sable (limon sec) | bords éboulés, lèvre de la teinte du sable (monde ouvert) | 150 s |
 | Mousse | écrasée, plus sombre, sans lèvre | 110 s |
 | Galets | enfoncement léger, dessous sombre | 300 s |
 | Herbe, fougères | couchées dans le sens de la marche | 26 s |
