@@ -118,7 +118,7 @@ Un seul passage, au calme : toundra de la naissance à l'arrêt (`24,23784`, gra
 - Les familles se recouvrent (les arbres comptent aussi dans l'ombre) : ces gains ne s'additionnent pas. Un seul lieu, de jour, sans pluie : la forêt et la nuit auront un autre ordre.
 - La part des sommets et celle des pixels dans l'herbe : passage suivant, plus bas.
 
-**Exceptions à « aucune mesure avant la phase 3 », accordées par le producteur le 26/12** : (1) les deux diagnostics de la toundra (temps par famille, puis herbe seule à deux échelles), parce que sans eux on allégerait au hasard ; (2) trois passages au plus pour comparer les variantes de l'herbe (lot M7 de `dir-monde`) avant de commiter, parce que l'herbe pèse 40 % de l'image. Un à la fois, au calme, par `dir-technique`. Aucun autre lot n'y a droit : leur mesure reste à la phase 3.
+**Exceptions à « aucune mesure avant la phase 3 », accordées par le producteur le 26/12** : (1) les deux diagnostics de la toundra (temps par famille, puis herbe seule à deux échelles), parce que sans eux on allégerait au hasard ; (2) trois passages au plus pour comparer les variantes de l'herbe (lot M7 de `dir-monde`) avant de commiter, parce que l'herbe pèse 40 % de l'image ; (3) sept passages au plus pour le tri de l'herbe ([spec 029](../specs/029-herbe-triee-et-cuite.md), lot 4), quand `dir-monde` donne son arbre avec l'image tenue : toundra et prairie avec et sans tri (quatre), puis trois en course pour les gels. Le tri n'entre pas s'il rend moins de 2 ms en toundra, ou si sa pose cause un gel de plus de 50 ms. Un à la fois, au calme, par `dir-technique`. Aucun autre lot n'y a droit : leur mesure reste à la phase 3.
 
 ### L'herbe : sommets ou pixels ? (4 h 40, même vue, un passage)
 
