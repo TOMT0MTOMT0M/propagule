@@ -27,6 +27,14 @@ Quatre lots, fichiers disjoints, sons identiques bit à bit (empreintes avant et
 
 **Musique du monde ouvert d'abord** (décision 150), puis S3 : un seul agent pour les deux, car elles touchent `conductor.gd` ; en parallèle, le **pied des gros troncs** (lot à images).
 
+**État (26/12, 5 h 35)**
+- **S4, voix : commité** (`0d83bfd`). 169 sons identiques. Environ un quart de calcul en moins par espèce craintive ; aucune baisse visible sur l'ensemble des 13 espèces du banc (machine chargée). Reste une ligne facultative chez `dir-jeu`.
+- **S2, Trame : commité** (`1bf1a4a`). 134 sons identiques, cache disque, fermeture sans attente.
+- **Musique du monde ouvert : commitée et branchée** (`e6fb3c4`, puis `1bf31a3` par `dir-jeu`), [page](../son/musique.md). Vue en jeu de jour ; pas essayés en jeu : pluie, eau, soir et nuit hors du gîte, recul sous un cri. À écouter par Tom : `out/studio/son/ouvert/musique_ouverte_*.mp3` (85 % de silence : sobre ou vide ? niveau ?). Elle devra baisser quand le menu de pause existera.
+- **S1, ambiances : commité.** 141 sons au lieu de 284, 54 Mo au lieu de 100, deux fils au lieu de quatre, identiques. Essai d'ensemble de 2 min 30 dans le monde ouvert, cache vide, 480x270 : aucune erreur, sons tous prêts en 29 s, vagues entre 5 et 10 s. À cache vide, le film d'ouverture et la rive se préparent aussi sur deux fils, donc plus lentement. Un cri tiré avant que les voix soient prêtes reste muet.
+- **S3, mémoire de la musique** et **pied des gros troncs** : en cours.
+- **Quand `dir-jeu` branche le vol et la plongée dans le monde ouvert** : ajouter leurs sons aux listes de `open_world_sound.gd` ([page](../son/monde-ouvert.md), « Les sons préparés »).
+
 **Écarté** : boucles de filtre en Rust (gain estimé 70 à 85 % sur les voix, mais il faut la DLL et l'égalité au bit n'est pas essayée ; à reprendre si l'attente des voix se voit encore) ; livrer les sons déjà rendus (180 Mo) ; mono, compression, moins de variantes (le son changerait).
 
 **Piège** : toucher `voice_synth.gd`, `voice_body.gd`, `voice_gestures.gd` ou `sound_canvas.gd` refait tout le cache d'ambiance. Aucun lot n'y touche. Le jour où la météo, le vol ou la plongée arrivent dans le monde ouvert, ajouter leurs sons à sa liste, sinon ils restent muets sans erreur.
