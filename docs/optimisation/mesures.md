@@ -113,3 +113,5 @@ Un seul passage, au calme : toundra de la naissance à l'arrêt (`24,23784`, gra
 - Occlusion ambiante, SSIL, SSR, brume volumétrique, halo : rien de mesurable ici.
 - Les familles se recouvrent (les arbres comptent aussi dans l'ombre) : ces gains ne s'additionnent pas. Un seul lieu, de jour, sans pluie : la forêt et la nuit auront un autre ordre.
 - Ce que le passage ne dit pas : la part des sommets et celle des pixels dans l'herbe.
+
+**Exceptions à « aucune mesure avant la phase 3 », accordées par le producteur le 26/12** : (1) les deux diagnostics de la toundra (temps par famille, puis herbe seule à deux échelles), parce que sans eux on allégerait au hasard ; (2) trois passages au plus pour comparer les variantes de l'herbe (lot M7 de `dir-monde`) avant de commiter, parce que l'herbe pèse 40 % de l'image. Un à la fois, au calme, par `dir-technique`. Aucun autre lot n'y a droit : leur mesure reste à la phase 3.
