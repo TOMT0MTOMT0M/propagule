@@ -64,6 +64,13 @@ _window_token_who() {
     echo "$(cat "$1/owner" 2>/dev/null || echo inconnu)"
   fi
 }
+# Journal des fenêtres, out/studio/window.log : heure, + prise ou - rendue, place, qui, mémoire libre. Il dit après
+# coup ce qui était ouvert quand la machine s'est figée. Aucun programme lancé.
+_window_note() {
+  local name value rest free="?"
+  while read -r name value rest; do [ "$name" = MemFree: ] && { free=$((value / 1048576)); break; }; done 2>/dev/null < /proc/meminfo
+  printf '%(%F %T)T %s, %s Go libres\n' -1 "$1" "$free" >> "$_window_studio/window.log" 2>/dev/null
+}
 # Essaie la place $1 pour $2, garde $3 s. Reprend une place périmée ou gardée trop longtemps.
 _window_token_try() {
   local dir="$1" until="" _now
@@ -82,6 +89,7 @@ _window_token_try() {
   local id="$$-$RANDOM"
   _window_now
   echo "$id" > "$dir/id"; printf '%s (pris à %(%H:%M:%S)T)\n' "$2" -1 > "$dir/owner"
+  _window_note "+ ${dir##*/} $2, garde $3 s"
   echo "$_now" > "$dir/since"; echo "$((_now + $3 + 20))" > "$dir/until"
   WINDOW_TOKENS="${WINDOW_TOKENS:-} $dir"; WINDOW_TOKEN_IDS="${WINDOW_TOKEN_IDS:-} $id"
   # Sorties fermées : sinon une tâche de fond attendrait ce sous-processus pour finir.
@@ -98,7 +106,7 @@ window_token_release() {
   local dir id i=1
   for dir in ${WINDOW_TOKENS:-}; do
     id="$(echo $WINDOW_TOKEN_IDS | cut -d' ' -f$i)"; i=$((i + 1))
-    [ "$(cat "$dir/id" 2>/dev/null)" = "$id" ] && rm -rf "$dir"
+    [ "$(cat "$dir/id" 2>/dev/null)" = "$id" ] && { _window_note "- ${dir##*/} $(cat "$dir/owner" 2>/dev/null)"; rm -rf "$dir"; }
   done
   [ -n "${WINDOW_TOKEN_BEATS:-}" ] && kill $WINDOW_TOKEN_BEATS 2>/dev/null
   [ -n "${WINDOW_TOKEN_WANTED:-}" ] && rm -f "$WINDOW_TOKEN_WANTED"
@@ -187,7 +195,7 @@ _window_play_clear() {
 }
 window_token_take() {
   local waited=0
-  WINDOW_TICKET=""
+  WINDOW_TICKET=""; WINDOW_ASKER="${1:-?}"
   [ "${TOUR_ROUND:-0}" = 1 ] && _window_round_start
   while true; do
     if ! _window_play_clear; then sleep 5; continue; fi
@@ -200,7 +208,7 @@ window_token_take() {
 # Petites fenêtres : pas de sauvegarde par place, WINDOW_TOKEN_SLOT ne sert qu'à les nommer.
 window_small_take() {
   local waited=0
-  WINDOW_TICKET=""
+  WINDOW_TICKET=""; WINDOW_ASKER="${1:-?}"
   while true; do
     if ! _window_play_clear; then sleep 5; continue; fi
     if _window_my_turn legere && ! _window_round_on && ! _window_token_announced && _window_gate "${1:-?}" "${2:-180}" "small1 small2 small3"; then
@@ -269,7 +277,7 @@ _window_my_turn() {
     mkdir -p "$queue"; find "$queue" -type f -mmin +5 -delete 2>/dev/null
     _window_now; WINDOW_TICKET="$queue/$_now-$$-$RANDOM"
   fi
-  : > "$WINDOW_TICKET"
+  echo "${WINDOW_ASKER:-?}" > "$WINDOW_TICKET" # qui attend : `cat out/studio/window.queue/*`
   first="$(find "$queue" -type f -mmin -2 2>/dev/null | sort)"; first="${first%%$'\n'*}"
   [ "$first" = "$WINDOW_TICKET" ]
 }
@@ -277,7 +285,7 @@ _window_ticket_end() { [ -n "${WINDOW_TICKET:-}" ] && rm -f "$WINDOW_TICKET"; WI
 # WINDOW_TOKEN_SLOT rend 1 à 3 : une sauvegarde à part par place (`tour-appdata-photo<n>`).
 window_photo_take() {
   local waited=0
-  WINDOW_TICKET=""
+  WINDOW_TICKET=""; WINDOW_ASKER="${1:-?}"
   while true; do
     if ! _window_play_clear; then sleep 3; continue; fi
     if _window_my_turn && ! _window_round_on && ! _window_token_announced && _window_gate "${1:-?}" "${2:-180}" "photo1 photo2 photo3"; then
