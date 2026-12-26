@@ -44,8 +44,9 @@ Elle part après ce qui est déjà ouvert : sauvegarde des espèces (E7-1c), boi
 | 5 | Une bête te barre l'eau : tu te dresses et tu cries. Selon sa force, elle cède, hésite ou vient | « Crier » devient « se montrer » ; de travers elle doute, de face elle charge | moyen, 4 lots, beaucoup de réglages |
 | 6 | Tu tues et tu manges ; choisir un corps qui mange de tout devient utile | chasse, T5 et T6, quand la pose de mort est livrée | moyen |
 | 7 | Au menu, « Laisser vivre sans toi » remplace « Effacer et recommencer ? », avec une page : ton premier corps, le dernier, tes jours | petit écran, n'attend rien | petit |
+| 8 | Une bête que tu as vue entre dans ton bestiaire, avec sa fiche | premier lot du bestiaire (spec 035), demandé par Tom (172) ; lit les fiches gardées par E7-1c | petit |
 
-- **Deux files de front, pas plus** : les bêtes (1, 4, 5) et la vie (2, 3, 6). Le 7 se glisse n'importe où.
+- **Deux files de front, pas plus** : les bêtes (1, 4, 5) et la vie (2, 3, 6). Le 7 et le 8 se glissent à côté, dès que possible. Le reste du bestiaire vient en deuxième vague.
 - **Premier essai avant d'écrire la scène des petits** : une planche de portées des quatre familles. Aujourd'hui, un petit n'est tenu de gagner que 10 % sur une capacité (`GAIN_PM`, `brood.rs`) : les trois risquent de se ressembler. Viser 25 %. Si la planche est ratée, on corrige les corps d'abord.
 - **Avec le lot 1** : le départ direct du menu donne un corps d'essai de 230 kg, alors qu'une vraie lignée en pèse 15 à 20. Il recevra un corps normal, pour que Tom juge le vrai jeu.
 
