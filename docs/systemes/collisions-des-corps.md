@@ -20,6 +20,15 @@ Une capsule posée au sol, dans l'axe du cap, mesurée sur les os (`body_plan.gd
 
 Mesuré (graine 1, les 52 espèces, arthropodes compris ; `--all`) : la peau dépasse la demi-largeur de 3,8 cm au plus, et reste en deçà de 6,5 cm au plus. C'est la peau du corps entier, carapace et flancs compris, sans pattes, tête, cou, queue ni voiles ; le centième des points le plus au large est écarté. Aucune bête n'est arrêtée hors de portée de son coup.
 
+**Le museau contre un flanc**, mesuré sur les peaux posées : le joueur (corps de naissance) pousse de front, au milieu du corps, chacune des 52 espèces.
+
+| Au-delà du flanc, vu de dessus | Médiane | Au plus |
+|---|---|---|
+| Crâne et museau | 0,1 cm | 6,5 cm (une bête de 769 kg au flanc bombé) |
+| Ce que la tête porte : barbillons, cornes | 7,9 cm | 16,3 cm |
+
+La peau du museau finit au bout de la capsule (0,686 m). Dans la peau du tronc, le crâne entre de 1,9 cm au plus, chez deux espèces ; les barbillons, de 12,3 cm au plus. Le raccourci d'« un coup porte toujours » ne joue chez aucune des 52. Hors du tronc (pattes, ailes, tête de la bête : pas distingué), le crâne entre de plus de 5 cm chez 14 espèces, de 21 cm au plus : voir les limites.
+
 ## La règle
 
 Une fois par image, avant que les corps n'avancent. Chaque corps annonce son pas, course et glissade ; la règle rend celui qu'il fera. Si deux voisins se rapprochent de plus d'une demi-largeur en une image, le pas est coupé, en quatre au plus : un corps mince et rapide n'en saute pas un autre.
@@ -60,11 +69,11 @@ En tête de `bodies.rs` : `SPLIT` (partage), `GLIDE` (1,5 m/s), `HEAVIEST` (4), 
 - De vrais corps sur un sol plat, sans fenêtre : `--script res://world/open_bodies_proof.gd -- --bodies=bench`. Une scène à la fois : `--only=heavy|light|heap|throng|cornered|rest|nudge|slide`. `--all` (4 min de plus) pose la peau de toutes les espèces d'une faune et la compare à leur capsule. Verdict `BODIES: PASS`.
 - Dans le monde, avec de vraies touches et une image par scène (fenêtre) : même script, `-- --bodies=world --out=<dossier> --only=charge|cross|slope|heavy|light` ; `--hill=1..3` choisit une autre pente. Une scène sans contact est un échec. `open_herds.gd` a pour lui un témoin (`witness`) qui récrit les ordres des bêtes ; vide dans le jeu.
 
-## Prouvé, pas prouvé (26/12, 23 h)
+## Prouvé, pas prouvé (26/12, 23 h 45)
 
-Prouvé : la règle et les suites, le banc sur 52 espèces, le jeu sans affichage ; dans le monde, une bête quatre fois plus lourde (1080p, « élevé ») et une pente de 26°. Mesuré avant que les arthropodes ne sortent du tirage (décision 202).
+Prouvé : la règle et les suites, le banc sur 52 espèces, le jeu sans affichage. Dans le monde : une bête quatre fois plus lourde (1080p, « élevé », de profil), une pente de 26°, une vraie charge (elle s'arrête à notre peau, un coup porte corps contre corps), un troupeau croisé (22 images de contact, personne n'en traverse un autre), une bête de 23 kg qui cède, la vie (`LIFE`). Mesuré avant que les arthropodes ne sortent du tirage (décision 202).
 
-Pas encore prouvé dans le monde : une vraie charge (la bête de l'essai a disparu avant d'attaquer, cause à trouver), la traversée d'un troupeau, un petit corps, le vol et la nage sur cette version. Le coût par image n'est pas mesuré.
+Pas prouvé : le vol et la nage jusqu'au verdict (tous les contrôles passés sont bons, l'essai a été coupé avant le retour en jeu) ; le coût par image ; le museau d'un corps que le joueur a fait grandir ; un flanc abordé ailleurs qu'en son milieu ; dans le monde, passer à travers après 0,7 s (personne n'y a été coincé, seuls les essais de la règle le montrent).
 
 ## Limites
 
@@ -73,7 +82,7 @@ Pas encore prouvé dans le monde : une vraie charge (la bête de l'essai a dispa
 - Une bête ne connaît les troncs qu'à 24 m du joueur ; plus loin, une poussée peut l'y mener.
 - Un tronc à côté d'un corps, qu'il ne touche pas, ne ferme pas le passage ; et un corps ne connaît qu'un tronc à la fois. Une géante en travers entre deux troncs nous arrête donc de face, sans issue par là.
 - Mesurer les corps coûte un peu en GDScript à chaque image, même loin de tout contact ; pas mesuré.
-- Une seule capsule : pattes, queues, voiles et longs cous se croisent encore. Un corps courbé (tête tournée) garde sa capsule droite.
+- Une seule capsule : pattes, queues, voiles et longs cous se croisent encore ; les barbillons et les cornes du joueur passent sous un ventre ou dans un flanc ; son museau, dans une patte étalée. Un corps courbé (tête tournée) garde sa capsule droite.
 - Vitesse de debug (×2 à ×10) : au-delà de quatre demi-largeurs par image, un corps mince peut en sauter un autre.
 - Une bête pas encore dessinée n'a pas de corps ici : si elle attaque, elle peut le faire de l'intérieur du nôtre.
 - Qui retombe d'un saut sur une bête est dedans, puis glisse dehors à 1,5 m/s.

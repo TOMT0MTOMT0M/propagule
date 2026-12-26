@@ -825,6 +825,8 @@ func _watch() -> void:
 	for id: int in _actors:
 		var beast: RefCounted = _actors[id]
 		if not herds._beasts.has(id) or beast.unseen:
+			if not _lost:
+				print("BODIES: beast %d is lost: %s" % [id, _why_lost(herds, id, beast)])
 			_lost = true
 			continue
 		bodies.append(beast.body)
@@ -845,6 +847,15 @@ func _watch() -> void:
 		_touching += minf(root.get_process_delta_time(), 1.0 / 25.0)
 	else:
 		_touching = 0.0
+
+
+## Rendue par la conduite, ou là sans être dessinée, faute de sol ou de duvet.
+func _why_lost(herds: Node3D, id: int, beast: RefCounted) -> String:
+	if not herds._beasts.has(id):
+		return "sent away"
+	var at: Vector2 = beast.body.motor.position
+	var gap: float = at.distance_to(current_scene.player.motor.position)
+	return "unseen, down growing %s, ground %s, %.1f m away" % [beast.downy, herds._bears(at), gap]
 
 
 ## Oublie ce qu'on a relevé : la scène commence.
@@ -891,7 +902,9 @@ func _pose(
 			if beast.told["species"] == species and near:
 				var aside := atan2(way.y, -way.x)
 				_orders[id] = {"pace": 0.0, "posture": 1, "heading": aside}
-				if beast.placed and not beast.unseen and not id in ids:
+				# Posée, elle reste cachée tant que son duvet pousse.
+				var shown: bool = beast.placed and not beast.downy and not beast.unseen
+				if shown and not id in ids:
 					ids.append(id)
 					found.append(beast)
 					_actors[id] = beast
@@ -920,6 +933,7 @@ func _meet_heavy(world: Node3D, at: Vector2, way: Vector2, species: int) -> void
 	_check("a heavy beast stops us", world._herds._bodies.against.length() > 0.6 and pace < 0.8)
 	_check("it does not move", beast.motor.position.distance_to(there) < 0.05)
 	await _shot("1-lourde")
+	await _look_at_contact(world, beast, "1-lourde")
 	_down("swim_right")
 	var start: Vector2 = world.player.motor.position
 	await _wait(3.0)
@@ -1291,6 +1305,41 @@ func _until(done: Callable, patience: float) -> void:
 func _shot(title: String) -> void:
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(_out.path_join(title + ".png"))
+
+
+## Le contact vu à hauteur d'épaule pendant qu'on pousse : deux profils, deux trois quarts avant.
+## Le jeu garde sa caméra, celle-ci ne sert qu'à l'image.
+func _look_at_contact(world: Node3D, beast: Node3D, title: String) -> void:
+	var usual := root.get_camera_3d()
+	var eye := Camera3D.new()
+	eye.fov = 38.0
+	eye.near = 0.05
+	eye.far = usual.far
+	eye.attributes = usual.attributes
+	eye.environment = usual.environment
+	eye.cull_mask = usual.cull_mask
+	world.add_child(eye)
+	eye.make_current()
+	var hero: Node3D = world.player
+	for view: Array in [
+		["-profil-a", 90.0], ["-profil-b", -90.0], ["-avant-a", 55.0], ["-avant-b", -55.0]
+	]:
+		var since := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - since < 1200:
+			# Le museau contre le flanc : à une longueur de tête devant notre milieu.
+			var ahead: Vector2 = hero.motor.forward()
+			var middle: Vector2 = hero.motor.position + ahead * _shape_of(hero)[0].front
+			var high: float = hero.motor.height + 0.8 * hero.plan.hip_height
+			var from: Vector2 = (
+				middle + ahead.rotated(deg_to_rad(view[1])) * (3.2 + _shape_of(beast)[1])
+			)
+			var floor_at: float = world.land.ground.height(from.x, from.y)
+			eye.global_position = Vector3(from.x, maxf(high, floor_at + 0.3), from.y)
+			eye.look_at(Vector3(middle.x, high, middle.y))
+			await process_frame
+		await _shot(title + view[0])
+	usual.make_current()
+	eye.queue_free()
 
 
 ## Faux, et un échec avec sa raison, quand ce contrôle ne peut pas se faire.
