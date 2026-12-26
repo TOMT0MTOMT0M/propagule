@@ -25,6 +25,7 @@ const BERRIES: Meal = Meal {
     kind: 0,
     food: 900,
     water: 500,
+    plant: None,
 };
 
 fn config() -> WildConfig {
@@ -493,6 +494,7 @@ fn a_meal_at_hand_feeds_who_can_digest_it() {
         kind: 4,
         food: 1_300,
         water: 0,
+        plant: None,
     };
     let fed = |config: WildConfig, meal| {
         let mut wild = Wild::new(config);

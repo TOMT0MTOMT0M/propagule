@@ -270,18 +270,20 @@ impl HerdSim {
     }
 
     /// Le corps d'une espèce, aux clés de `FaunaSim.species`, et `diet` : 0 broute, 1 petite proie,
-    /// 2 chasse, 3 charogne, 4 de tout. Vide si elle n'en a pas.
+    /// 2 chasse, 3 charogne, 4 de tout ; `gap` : son écart, de -2 à 2. Vide si elle n'en a pas.
     #[func]
     fn body(&mut self, species: i64) -> VarDictionary {
         let (Some(world), Ok(number)) = (&mut self.world, u32::try_from(species)) else {
             return VarDictionary::new();
         };
-        let diet = world.fauna.species.get(number as usize).map(|s| s.diet);
-        let (Some(diet), Some(body)) = (diet, world.body(number)) else {
+        let (seed, known) = (world.fauna.seed, world.fauna.species.get(number as usize));
+        let known = known.map(|s| (s.diet, gap_at(seed, s, RUNG)));
+        let (Some((diet, gap)), Some(body)) = (known, world.body(number)) else {
             return VarDictionary::new();
         };
         let mut out = species_dictionary(body);
         out.set("diet", diet as i64);
+        out.set("gap", i64::from(gap));
         out
     }
 
