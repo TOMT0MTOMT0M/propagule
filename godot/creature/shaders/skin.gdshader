@@ -80,7 +80,6 @@ uniform int orbit_count = 0;
 uniform vec4 mouth = vec4(0.0); // z du museau, y de la fente, longueur, pente
 uniform vec4 nostril = vec4(0.0); // position (|x|, y, z), rayon
 uniform vec4 siphon = vec4(0.0); // bout de l'avant : centre au repos, rayon ; remplace la gueule
-uniform vec3 siphon_color : source_color = vec3(0.66, 0.62, 0.60); // bord clair de la fente
 
 // Repas : nuls hors repas. `jaw` : ouverture (rad) et décalage de côté (m) autour de la charnière,
 // donnée posée ; `gulp` : centre au repos de la gorgée et hauteur du renflement (m).
@@ -312,12 +311,14 @@ void fragment() {
 		// Gorge et bande au bas des flancs, au bord bruité ; dos plus dense, bouts sombres.
 		float level = dor + broad.x * 0.12 + mid.x * 0.07;
 		float flank = exp(-pow((level - belly_level - 0.13) / 0.15, 2.0)) * smoothstep(-0.35, 0.25, broad.x + mid.x);
+		// Une patte ou un mât croise la même hauteur que le flanc : la touche vive n'y monte pas.
+		flank *= 1.0 - smoothstep(0.2, 0.5, thin);
 		float throat = 0.0;
 		if (mouth.z > 0.0) {
 			throat = smoothstep(mouth.x - mouth.z * 3.2, mouth.x - mouth.z * 1.7, rest.z + mid.x * mouth.z * 0.4)
 					* (1.0 - smoothstep(0.32, 0.62, level));
 		}
-		float vivid = clamp(max(flank * 0.85, throat), 0.0, 1.0) * flush_zone;
+		float vivid = clamp(max(flank * 0.25, throat), 0.0, 1.0) * flush_zone;
 		col = mix(col, color_flush * (1.0 + slow.x * 0.35), vivid * (1.0 - mark * mark_amount * 0.45));
 		float back = smoothstep(0.62, 0.92, level) * flush_zone;
 		col *= mix(vec3(1.0), col / max(max(col.r, max(col.g, col.b)), 1e-4) * 0.45 + 0.55, back * 0.6);
@@ -408,7 +409,7 @@ void fragment() {
 		float rim = (1.0 - smoothstep(0.04, 0.16, abs(side - wide - 0.11))) * smoothstep(0.0, 0.3, spindle);
 		col = mix(col, color_edge * 0.3, rim * 0.95);
 		// Lèvres sombres, à peine éclaircies : un bout pâle se lisait comme un museau blanc.
-		col = mix(col, mix(col * 0.42, siphon_color, 0.16) * (1.0 + mid.x * 0.25), pale);
+		col = mix(col, col * 0.58 * (1.0 + mid.x * 0.25), pale);
 		float gape = (0.11 + 0.10 * max(pleat, 0.0)) * spindle;
 		float cut = (1.0 - smoothstep(gape, gape + 0.04, side)) * inside;
 		float fold = smoothstep(0.25, 0.85, -pleat) * pale;

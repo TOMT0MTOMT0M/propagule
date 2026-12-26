@@ -15,12 +15,15 @@ static func of(skin: Dictionary) -> Dictionary:
 	var belly: Color = skin["color_belly"]
 	var zone := flush(skin)
 	var accent: Color = skin["color_flush"] if zone > 0.0 else accent_of(base)
-	var flesh := belly.lerp(skin.get("blood", BLOOD), 0.45)
+	var flesh := belly.lerp(skin.get("blood", BLOOD), 0.65)
 	# Une chair, pas un signal : sous le seuil d'une teinte vive.
 	flesh.s = minf(flesh.s, 0.5)
+	flesh.v = minf(flesh.v, 0.6)
+	# Sombre mais encore teinté : un noir mat ne montrait plus que le gris du ciel.
+	var dark := Color.from_hsv(base.h, minf(base.s * 1.3, 0.7), maxf(base.v * 0.62, 0.2))
 	return {
 		"base": base,
-		"dark": base.darkened(0.6),
+		"dark": dark,
 		"light": base.lerp(belly, 0.55),
 		"belly": belly,
 		"throat": belly.lerp(accent, zone),

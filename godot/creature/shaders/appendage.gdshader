@@ -52,6 +52,12 @@ void fragment() {
 	col *= 1.0 - 0.6 * max(rib, vein);
 	float grey = dot(col, vec3(0.25, 0.65, 0.10));
 	ALBEDO = mix(col, max(mix(vec3(grey), col, 1.5), vec3(0.0)) * 0.3, damp_here);
+	if (ribs > 0.0) {
+		// Une voile est une feuille : sa vraie face, pas sa direction de pousse, qui la montrait
+		// toujours rasante et grise du ciel.
+		vec3 face = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+		NORMAL = dot(face, VIEW) < 0.0 ? -face : face;
+	}
 	ROUGHNESS = mix(0.55, 0.35, damp_here);
 	SPECULAR = mix(0.3, 0.2, damp_here);
 	BACKLIGHT = tip_color * 0.7 * (1.0 - 0.75 * damp_here);

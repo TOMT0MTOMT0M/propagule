@@ -137,7 +137,7 @@ func _crest(rear: float, front: float, u: float, tall: float) -> void:
 		{
 			"root_color": _tones["base"],
 			"tip_color": _tones["dark"],
-			"opacity": 0.78,
+			"opacity": 1.0,
 			"ribs": 1.0,
 			"ragged": 1.0,
 			"sway": 0.16,
@@ -164,7 +164,7 @@ func _gills(plan: RefCounted, u: float, force: float) -> void:
 	material(
 		"gill",
 		{
-			"root_color": _tones["base"],
+			"root_color": _tones["throat"],
 			"tip_color": _tones["flesh"],
 			"sway": 0.20,
 			"droop": 0.20

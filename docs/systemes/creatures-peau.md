@@ -64,17 +64,17 @@ Une seule fonction, `coat_tones.gd` (`of`), déduit les teintes de la peau (`loo
 | Teinte | Ce que c'est | Qui s'en sert |
 |---|---|---|
 | `base` | le fond, donc la peau au pied de la pièce | racine de toutes les pièces, bulbes |
-| `dark` | le fond × 0,4 | bout de la crête, veines, bord du visage du mât |
+| `dark` | le fond × 0,62, plus saturé, jamais sous 0,2 de clarté | bout de la crête, veines, bord du visage du mât |
 | `light` | le fond aux 55 % vers le ventre | bout des antennes, tige, filaments, perle |
-| `throat` | le ventre, mêlé à la touche vive selon sa force | poche de gorge, qui prolonge la touche |
-| `flesh` | le ventre aux 45 % vers le sang de la peau, saturation 0,5 au plus | bout des branchies, sans lueur |
+| `throat` | le ventre, mêlé à la touche vive selon sa force | poche de gorge et pied des branchies, qui prolongent la touche |
+| `flesh` | le ventre aux 65 % vers le sang de la peau, saturation 0,5 et clarté 0,6 au plus | bout des branchies, sans lueur |
 | `accent`, `glow` | la touche vive ; la même, en lumière | lueur du leurre et des bulbes |
 
-- **Touche vive** : celle du préréglage si la peau la montre, sinon le fond plus franc (`accent_of` : saturation 0,6 à 0,75, clarté 0,6 à 0,8). Les six teintes de la Trame la portent maintenant (`flush_zone` 0,55) : franche à la gorge, à peine au bas des flancs.
+- **Touche vive** : celle du préréglage si la peau la montre, sinon le fond plus franc (`accent_of` : saturation 0,6 à 0,75, clarté 0,6 à 0,8). Les six teintes de la Trame la portent maintenant (`flush_zone` 0,55) : franche à la gorge, à peine au bas des flancs, et jamais sur une patte ni un mât (`skin.gdshader` l'éteint où le membre est mince). La robe héritée de l'Éventail suit la règle : corps pourpre sombre, marbrures de la même teinte, roux à la gorge seulement, comme le collier d'une roussette (décision 158).
 - **Lueurs** du corps du joueur : 8 % de leur force en plein jour (`DAY_GLOW`), toute leur force la nuit. L'ombre d'un rocher à midi compte comme le jour : le shader ne la connaît pas, seul l'œil s'y adapte.
 - **Hors de la règle** : la chasseuse garde ses crins et ses braises (signal de danger), les trois héritages (lichen, veilleur, pâle) leurs couleurs écrites. L'antenne de la chasseuse (hors braise) et le visage du mât, faits par les outils communs, suivent la robe.
 - **Contrôle** : `godot --headless --path godot --script res://creature/build/robe_check.gd` (aucune couleur écrite ; relevé des familles de teintes vives).
-- **Vu en jeu** (26/12, monde ouvert, 1080p, « élevé », deux robes, même pose avant et après) : crête, branchies et lanterne tiennent au corps ; la nuit, la lanterne éclaire le sol à la teinte de la robe, plus en turquoise. Sur la robe orange et violette, la crête reste grise : son fond × 0,4 perd la teinte.
+- **Vu en jeu** (26/12, monde ouvert, 1080p, « élevé », deux robes, même pose avant et après) : crête, branchies et lanterne tiennent au corps ; la nuit, la lanterne éclaire le sol à la teinte de la robe, plus en turquoise. Le `juge` a refusé la première version (crête grise, orange sur plus de la moitié du corps, bout du museau gris) ; reprise le même jour. La crête était grise parce que sa lumière suivait la direction de pousse : une voile (`ribs` > 0) prend maintenant sa vraie face. Reste la forme des pièces, plates et posées : lot R9 de la spec 023.
 - Connu : sur un visage de mât, `_on_face` impose un iris ambre, même si un autre iris est choisi dans la Trame.
 
 ## La voilure

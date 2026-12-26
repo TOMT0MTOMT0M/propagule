@@ -335,7 +335,8 @@ const WALKERS: Array[Dictionary] = [
 ## Les quatre plans de corps de `creature_mesh::families`, à la suite des trois précédents.
 const FAMILIES: Array[Dictionary] = [
 	{
-		# Éventail : corps de velours sombre, voiles rousses à ocelles pâles.
+		# Éventail : corps de velours sombre, voiles rousses à ocelles pâles. Le roux ne touche que la
+		# gorge, comme le collier d'une roussette ; les marbrures restent dans la teinte du fond.
 		"title": "Éventail",
 		"base": 2,
 		"scale": 1.0,
@@ -345,9 +346,9 @@ const FAMILIES: Array[Dictionary] = [
 			"color_flush": Color(0.66, 0.38, 0.12),
 			"flush_zone": 0.9,
 			"flush_for": Color(0.28, 0.14, 0.25),
-			"color_mark": Color(0.47, 0.27, 0.15),
+			"color_mark": Color(0.34, 0.19, 0.27),
 			"color_edge": Color(0.09, 0.04, 0.11),
-			"color_belly": Color(0.80, 0.54, 0.28),
+			"color_belly": Color(0.62, 0.46, 0.44),
 			"mark_level": 0.62,
 			"edge_amount": 0.3,
 			"dust": 0.05,

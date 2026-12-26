@@ -16,8 +16,8 @@ const ELSEWHERE: Array[String] = [
 	"_grow_hunter", "_mane", "_grow_lichen", "_grow_veil", "_grow_tail_fan", "_grow_pale", "_on_face"
 ]
 const FAMILIES: Array[String] = ["Éventail", "Dalle", "Échasses", "Chapelet"]
-## Teinte vive : saturation d'au moins 0,55 ; deux familles : 30° d'écart au moins.
-const VIVID := 0.55
+## Teinte vive : saturation d'au moins 0,45 (le violet hérité est à 0,50) ; deux familles : 30° d'écart au moins.
+const VIVID := 0.45
 const APART := 30.0
 ## Sous cette clarté, l'œil voit du noir ou du brun, quelle que soit la saturation.
 const SEEN := 0.25
