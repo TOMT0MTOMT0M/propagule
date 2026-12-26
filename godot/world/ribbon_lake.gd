@@ -8,6 +8,8 @@ extends "res://world/ribbon_pilot.gd"
 ##   puis la même vue avant et après un recentrage, temps arrêté ;
 ## - `--lake-eye=<x>,<y>,<haut>,<cap>,<plongée>[/…]` : ces vues seulement, chacune d'une place
 ##   du monde (m), `haut` sur le sol ou l'eau, angles en degrés. Corps à `--at=` ou sur la rive.
+## - `--lake-turn` : à chaque vue, dix images de suite, l'œil qui tourne, contre le scintillement.
+##   Avec `--fixed-fps 60` (avant `--`), deux lancements rendent les mêmes instants.
 
 const OpenLakes := preload("res://world/open_lakes.gd")
 ## Secondes de nage, et eau qu'il faut avoir sous soi (m).
@@ -98,6 +100,8 @@ func _play() -> void:
 	await _frames_go(60)
 	await _save("4-hauteur")
 	await _pair()
+	var held := Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0
+	print("RUBAN: video memory %.0f MB with ground, woods, grass, herds and lakes" % held)
 	print("RUBAN: lake done, end %s" % _world.place_mm())
 	get_tree().quit()
 
@@ -143,7 +147,23 @@ func _look() -> void:
 		_aim(Vector2(part[0], part[1]) - home, part[2], deg_to_rad(part[3]), deg_to_rad(part[4]))
 		await _frames_go(90)
 		await _save("vue-%d" % (i + 1))
+		if _world.options.has("lake-turn"):
+			await _turn("vue-%d" % (i + 1))
 	print("RUBAN: lake views done")
+
+
+## Dix images de suite, gardées en mémoire : les écrire une à une laisserait passer le temps.
+func _turn(title: String) -> void:
+	var eye: Camera3D = _world.land.walker.camera
+	var port := get_viewport()
+	var kept: Array[Image] = []
+	for i in 10:
+		eye.global_rotate(Vector3.UP, deg_to_rad(0.25))
+		await RenderingServer.frame_post_draw
+		kept.append(port.get_texture().get_image())
+	for i in kept.size():
+		if kept[i].save_png(_out.path_join("%s-t%d.png" % [title, i])) != OK:
+			push_error("RUBAN: cannot write " + title)
 
 
 ## Le monde s'arrête, l'œil est libre.

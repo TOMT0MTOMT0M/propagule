@@ -25,12 +25,16 @@ uniform float sky_reflection = 1.0; // 0 (profil « bas ») : le seul dégradé 
 // Morceaux moyens du sol dessiné : coin de la fenêtre (repère de Godot), et ceux qui sont là.
 uniform vec2 drawn_corner;
 uniform int drawn_at[9];
+// Le corps dans l'eau : place (repère de Godot), vitesse (m/s), et force de son onde, 0 à sec.
+uniform vec2 drawn_body;
+uniform vec2 drawn_body_speed;
+uniform float drawn_body_wave = 0.0;
 
-// Eau douce un peu chargée : le rouge part d'abord, puis le bleu ; elle tire sur le vert.
-const vec3 ABSORB = vec3(0.62, 0.30, 0.42);
-const vec3 MURK = vec3(0.016, 0.040, 0.034);
+// Eau douce chargée d'humus : le bleu part d'abord, puis le rouge ; elle tire sur le brun-vert.
+const vec3 ABSORB = vec3(0.50, 0.38, 0.60);
+const vec3 MURK = vec3(0.022, 0.034, 0.024);
 // Le sol dessiné reste une prairie sous l'eau : la vase le couvre dès qu'il est profond.
-const vec3 SILT = vec3(1.10, 1.0, 0.72);
+const vec3 SILT = vec3(1.10, 0.98, 0.70);
 
 global uniform float wx_fog;
 varying vec3 world;
@@ -89,6 +93,28 @@ vec2 swell(vec2 p) {
 	return texture(ripples, p).xy * 2.0 - 1.0;
 }
 
+// Pente de l'onde que laisse le corps : des ronds émis en chemin, chacun autour de la place où il
+// était alors. À 2,4 m/s ils se resserrent d'eux-mêmes en sillage. `back` : l'âge du rond qui passe ici.
+vec2 body_wave(vec2 at) {
+	const float PACE = 0.8;
+	vec2 off = at - drawn_body;
+	float far = dot(off, off);
+	if (drawn_body_wave <= 0.0 || far > 100.0) {
+		return vec2(0.0);
+	}
+	float along = dot(off, drawn_body_speed);
+	float inside = along * along - (dot(drawn_body_speed, drawn_body_speed) - PACE * PACE) * far;
+	float under = -along + sqrt(max(inside, 0.0));
+	if (inside <= 0.0 || under <= 1e-4) {
+		return vec2(0.0);
+	}
+	float back = far / under;
+	vec2 way = off + drawn_body_speed * back;
+	float ridge = smoothstep(0.0, 0.25, inside / max(along * along, 1e-4));
+	float tall = 0.24 * drawn_body_wave * ridge * exp(-back * 0.7) * smoothstep(0.05, 0.3, back);
+	return way / max(length(way), 1e-3) * tall * sin(TAU * 3.0 * (back - mod(TIME, 5.0)));
+}
+
 void fragment() {
 	ivec2 part = ivec2(floor((world.xz - drawn_corner) / 768.0));
 	if (any(lessThan(part, ivec2(0))) || any(greaterThan(part, ivec2(2))) || drawn_at[part.y * 3 + part.x] == 0) {
@@ -102,7 +128,13 @@ void fragment() {
 	float gust = textureLod(ripples, world.xz / 384.0 + TIME * vec2(0.0021, 0.0013), 2.0).x;
 	gust = smoothstep(0.46, 0.60, gust);
 	vec2 r = swell(world.xz / 3.0 + TIME * vec2(0.021, 0.013)) * 0.6 + swell(world.xz / 12.0 - TIME * vec2(0.006, 0.009)) * 0.4;
-	vec3 up = normalize(vec3(r.x, 0.0, r.y) * mix(0.025, 0.075, gust) / (1.0 + dist * 0.01) + vec3(0.0, 1.0, 0.0));
+	float path = distance(view_at(SCREEN_UV, INV_PROJECTION_MATRIX), VERTEX);
+	vec2 lean = r * mix(0.025, 0.075, gust) / (1.0 + dist * 0.01) + body_wave(world.xz);
+	// Contre le corps, l'eau remonte : un liseré qui prend la lumière d'ailleurs.
+	vec2 off = world.xz - drawn_body;
+	float brim = drawn_body_wave * smoothstep(0.09, 0.02, path) * smoothstep(2.5, 1.5, length(off));
+	lean += off / max(length(off), 1e-3) * brim * 0.45;
+	vec3 up = normalize(vec3(lean.x, 1.0, lean.y));
 	float splat = 0.0;
 	if (wx_rain > 0.01 && dist < 30.0) {
 		vec2 spot = mod(world.xz, OPEN_STEP);
@@ -114,7 +146,6 @@ void fragment() {
 	vec3 vn = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
 
 	// Le fond, réfracté ; on refuse les points situés devant la surface.
-	float path = distance(view_at(SCREEN_UV, INV_PROJECTION_MATRIX), VERTEX);
 	vec2 tilt = vn.xy - (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy;
 	vec2 bent = SCREEN_UV + tilt * vec2(0.9, -0.9) * clamp(path, 0.0, 1.0) * 0.25 / max(dist * 0.25, 1.0) * border_fade(SCREEN_UV);
 	vec3 bed = view_at(bent, INV_PROJECTION_MATRIX);
@@ -127,7 +158,7 @@ void fragment() {
 	vec3 kept = exp(-(min(distance(bed, VERTEX), 60.0) + sunk) * ABSORB);
 	vec3 above = sky_seen(vec3(0.0, 1.0, 0.0), 0.01);
 	vec3 floor_ = textureLod(screen, bent, 0.0).rgb;
-	floor_ = mix(floor_, dot(floor_, vec3(0.30, 0.59, 0.11)) * SILT, 0.85 * smoothstep(0.3, 1.8, sunk));
+	floor_ = mix(floor_, dot(floor_, vec3(0.30, 0.59, 0.11)) * SILT, 0.88 * smoothstep(0.2, 1.3, sunk));
 	vec3 below = floor_ * kept + MURK * above * (1.0 - kept);
 
 	// Les rives dans l'eau : lancer de rayon dans l'image, sinon le ciel.
@@ -148,42 +179,58 @@ void fragment() {
 	vec2 side = mix(vec2(-1.0), vec2(1.0), greaterThanEqual(way.xy, vec2(0.0)));
 	vec2 room = (side * vec2(1.1, 1.0) - start.xy) / (side * max(abs(way.xy), vec2(1e-6)));
 	way *= clamp(min(room.x, room.y), 0.0, 1.0);
-	int steps = reflection_steps * 3;
-	// Un tirage neuf à chaque image : l'accumulation de FSR 2 fond les pas.
-	float jitter = fract(52.98 * fract(dot(FRAGCOORD.xy, vec2(0.0671, 0.00584))) + fract(TIME * 37.0));
+	// Assez serrés pour ne pas sauter une cime, donc sans tirage : un tirage laisse une trame que
+	// l'accumulation de FSR 2 ne fond pas, l'eau bouge trop.
+	float stride = 66.0 / float(max(reflection_steps * 3, 1));
+	int steps = reflection_steps > 0 ? clamp(int(length(way.xy * 0.5 * VIEWPORT_SIZE) / (2.0 * stride)) + 1, 12, 260) : 0;
 	float before = 0.0;
+	float open_ = 1.0; // ce que le rayon n'a pas encore rencontré
+	vec3 met = vec3(0.0);
+	bool behind = false;
 	for (int i = 0; i < steps; i++) {
-		float at = (float(i) + 0.4 + 0.6 * jitter) / float(steps);
+		float at = (float(i) + 1.0) / float(steps);
 		vec3 spot = start + way * at;
-		float seen = -view_at(framed(spot.xy), INV_PROJECTION_MATRIX).z;
+		vec2 suv = framed(spot.xy);
+		float seen = -view_at(suv, INV_PROJECTION_MATRIX).z;
 		float deep = 1.0 / spot.z;
 		if (seen < deep) {
-			// On resserre le point touché par moitiés : sans cela le bord du reflet fait des marches.
-			float short_ = before;
-			float long_ = at;
-			for (int j = 0; j < 6; j++) {
-				float mid = (short_ + long_) * 0.5;
-				vec3 c = start + way * mid;
-				if (-view_at(framed(c.xy), INV_PROJECTION_MATRIX).z < 1.0 / c.z) {
-					long_ = mid;
-				} else {
-					short_ = mid;
+			// Venu de devant, on resserre le point touché par moitiés. Déjà derrière, il n'y a rien à
+			// resserrer : seul un feuillage tout contre le rayon compte, sinon il s'étire en traînée.
+			float thick = 0.12 + seen * 0.012;
+			if (!behind) {
+				float short_ = before;
+				float long_ = at;
+				for (int j = 0; j < 10; j++) {
+					float mid = (short_ + long_) * 0.5;
+					vec3 c = start + way * mid;
+					if (-view_at(framed(c.xy), INV_PROJECTION_MATRIX).z < 1.0 / c.z) {
+						long_ = mid;
+					} else {
+						short_ = mid;
+					}
 				}
+				spot = start + way * long_;
+				suv = framed(spot.xy);
+				seen = -view_at(suv, INV_PROJECTION_MATRIX).z;
+				thick = 0.4 + seen * 0.06;
 			}
-			spot = start + way * long_;
-			vec2 suv = framed(spot.xy);
-			seen = -view_at(suv, INV_PROJECTION_MATRIX).z;
-			// Passé derrière un objet mince, le rayon ne l'a pas vraiment touché : il continue.
-			float thick = 0.4 + seen * 0.06;
-			if (1.0 / spot.z - seen < thick) {
-				float rim = smoothstep(0.0, 0.06, suv.y) * smoothstep(1.0, 0.94, suv.y) * smoothstep(1.1, 1.0, abs(spot.x));
-				mirror = mix(mirror, textureLod(screen, suv, 0.0).rgb, rim);
-				sky_part = 1.0 - rim;
+			float rim = smoothstep(0.0, 0.06, suv.y) * smoothstep(1.0, 0.94, suv.y) * smoothstep(1.1, 1.0, abs(spot.x));
+			float hit = open_ * smoothstep(thick, thick * 0.5, 1.0 / spot.z - seen);
+			met += hit * mix(mirror, textureLod(screen, suv, 0.0).rgb, rim);
+			sky_part -= hit * rim;
+			open_ -= hit;
+			if (open_ < 0.04) {
 				break;
 			}
+			behind = true;
+		} else {
+			behind = false;
 		}
 		before = at;
 	}
+	// Un rayon resté caché derrière un feuillage garde le ciel : lui donner la teinte des feuilles
+	// étalait un voile vert sur l'eau des rives boisées.
+	mirror = met + mirror * open_;
 	float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(vn, VIEW), 0.0), 5.0);
 	fresnel = mix(fresnel, 0.10 + 0.9 * fresnel, night * sky_reflection);
 	// Au bord, l'eau n'a plus d'épaisseur : l'image du fond, telle quelle.
@@ -194,7 +241,7 @@ void fragment() {
 	glint_spread = 0.0010 + 0.0008 * min(length(wx_wind.xz), 12.0) + 0.0015 * gust + 0.012 * wx_rain + 0.004 * smoothstep(8.0, 90.0, dist);
 	sun_specular = edge * sky_part;
 	SPECULAR = 0.5 * edge;
-	EMISSION = mix(textureLod(screen, SCREEN_UV, 0.0).rgb, mix(below, mirror, fresnel) + vec3(0.10, 0.12, 0.14) * splat * ring_light, edge);
+	EMISSION = mix(textureLod(screen, SCREEN_UV, 0.0).rgb, mix(below, mirror, fresnel) + vec3(0.10, 0.12, 0.14) * splat * ring_light + above * 0.22 * brim, edge);
 }
 
 // Le reflet direct du soleil ou de la lune, comme sur la rive (`water.gdshader`) : la distribution des

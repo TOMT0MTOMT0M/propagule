@@ -153,9 +153,6 @@ func _wake(saved: Dictionary) -> void:
 	player.setup(local, heading)
 	_tread()
 	land.trail.add_body(player)
-	# Le squelette du pont garde ses appuis en Rust et ne sait pas changer d'origine : celui de
-	# GDScript, le même calcul, se laisse décaler (`rebase.gd`).
-	player.rig._hiring = false
 	_camera.face(heading)
 	_light = DayLight.new(land)
 	_light.take_day()
@@ -226,7 +223,6 @@ func travel(at: Vector2, heading: float) -> void:
 	if _trunks != null:
 		local = _trunks.free_place(player, local)
 	player.move_to(local, heading)
-	player.rig._hiring = false
 	_camera.snap()
 	_camera.face(heading)
 	is_open = true
@@ -355,6 +351,7 @@ func shift_origin(by: Vector2i) -> void:
 	var at := player.motor.position
 	var moved := Rebase.new(shift, Vector3(at.x, 0.0, at.y))
 	moved.apply(player)
+	player.rig.shift_origin(-shift)
 	player.position -= shift
 	player.body.shift_to(player.motor.position)
 	moved.apply(_camera)

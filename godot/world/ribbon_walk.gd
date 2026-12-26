@@ -8,13 +8,14 @@ extends "res://world/ribbon_pilot.gd"
 ## - `down` : même commande dans une descente de 11 à 15° ;
 ## - `wall` : course droit vers un versant de plus de 41° ;
 ## - `slide` : posé au plus raide de ce versant, sans commande ;
-## - `bump` : posé sur un ressaut court d'un versant trop raide, sans commande : il glisse aussi.
+## - `bump` : posé sur un ressaut court d'un versant trop raide, sans commande : il glisse aussi ;
+## - `shift` : en pleine course, l'origine bouge ; aucun pied posé ni aucun os ne saute.
 ##
 ## `--ribbon-trials=wall,…` n'en joue que certaines. `--ribbon-out=<dossier>` écrit `walk.csv`, une
 ## ligne par image ; `--ribbon-pictures` y ajoute les vues de chaque épreuve, prises de côté (les
 ## durées d'image n'y valent plus rien).
 
-const TRIALS: Array[String] = ["flat", "down", "wall", "slide", "bump"]
+const TRIALS: Array[String] = ["flat", "down", "wall", "slide", "bump", "shift"]
 const LINE := "trial,t,x,y,height,slope,speed,moved,drive,sliding,wobble,breath,gap,held,skid"
 ## Rayon de recherche autour de chaque lieu (m).
 const SEARCH := 700.0
@@ -36,6 +37,11 @@ const CLIMBED := 0.35
 ## Glissade : descente la plus courte (m) et remontée la plus haute.
 const SLID := 1.5
 const REGAINED := 0.15
+## Recentrage : images suivies avant et après, saut toléré d'un pied posé (m), et pas d'un os
+## comparé au plus grand pas de la course.
+const AROUND := 40
+const FOOT_JUMP := 0.02
+const BONE_JUMP := 1.5
 ## Mesure du coût : pas de jeu à l'arrêt, avec puis sans la règle.
 const ROUNDS := 4000
 
@@ -94,7 +100,7 @@ func _play() -> void:
 	)
 	for trial in TRIALS:
 		if trial in asked:
-			await _try(trial, places.get(trial, {}))
+			await _try(trial, places.get("flat" if trial == "shift" else trial, {}))
 	_cost()
 	if not _out.is_empty():
 		var file := FileAccess.open(_out.path_join("walk.csv"), FileAccess.WRITE)
@@ -133,6 +139,8 @@ func _try(trial: String, place: Dictionary) -> void:
 			await _down()
 		"wall":
 			await _wall()
+		"shift":
+			await _shift()
 		"slide", "bump":
 			await _slide()
 	_trial = ""
@@ -277,6 +285,64 @@ func _flat() -> void:
 				held.time,
 			]
 		)
+	)
+
+
+## Les os et les pieds posés, dans le monde et non dans le repère de Godot.
+func _body_now() -> Dictionary:
+	var anchor: Vector2i = _world.land.ground.anchor
+	var step: float = _world.STEP
+	var home := Vector3(anchor.x, 0.0, anchor.y) * step
+	var skeleton: Skeleton3D = _world.player._skeleton
+	var bones := PackedVector3Array()
+	for i in skeleton.get_bone_count():
+		bones.append(skeleton.global_transform * skeleton.get_bone_global_pose(i).origin + home)
+	var feet := {}
+	for foot: RefCounted in _world.player.rig.feet:
+		if foot.planted:
+			feet[foot] = foot.spot + home
+	return {"bones": bones, "feet": feet}
+
+
+## Plus grand pas d'un os, puis d'un pied qui portait déjà.
+func _leap(before: Dictionary, after: Dictionary) -> Vector2:
+	var out := Vector2.ZERO
+	for i in mini(before.bones.size(), after.bones.size()):
+		out.x = maxf(out.x, before.bones[i].distance_to(after.bones[i]))
+	for foot: RefCounted in after.feet:
+		if before.feet.has(foot):
+			out.y = maxf(out.y, before.feet[foot].distance_to(after.feet[foot]))
+	return out
+
+
+func _shift() -> void:
+	_hold(_world.player.motor.top_speed)
+	await _wait(4.0)
+	var usual := Vector2.ZERO
+	var worst := Vector2.ZERO
+	var at_once := Vector2.ZERO
+	for by: Vector2i in [Vector2i.ZERO, Vector2i.RIGHT, Vector2i.UP]:
+		var before := _body_now()
+		if by != Vector2i.ZERO:
+			_world.shift_origin(by)
+			at_once = at_once.max(_leap(before, _body_now()))
+		for k in AROUND:
+			await get_tree().process_frame
+			var after := _body_now()
+			var leap := _leap(before, after)
+			before = after
+			if by == Vector2i.ZERO:
+				usual = usual.max(leap)
+			elif k < 4:
+				worst = worst.max(leap)
+	var rust: bool = _world.player.rig.rust != null
+	_verdict(
+		rust and worst.x < BONE_JUMP * usual.x and worst.y < FOOT_JUMP + usual.y and usual.x > 0.0,
+		(
+			"pose in Rust %s, bones move %.3f m a frame, %.3f after a shift, %.4f in it; "
+			+ "planted feet %.4f, %.4f, %.4f"
+		)
+		% [rust, usual.x, worst.x, at_once.x, usual.y, worst.y, at_once.y]
 	)
 
 

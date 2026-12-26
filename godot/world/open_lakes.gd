@@ -41,6 +41,9 @@ var _matter := ShaderMaterial.new()
 var _shared := PackedStringArray()
 var _window := PackedInt32Array()
 var _corner := Vector2.INF
+## Le corps, pour son onde : sa place d'avant, et sa vitesse lissée (m/s).
+var _body := Vector2.INF
+var _speed := Vector2.ZERO
 
 
 func _init(ground: OpenGround, sources: Array[ShaderMaterial]) -> void:
@@ -65,6 +68,7 @@ func follow(eye: Vector2) -> void:
 		if lake.node != null and lake.node.visible != (gap < SEEN):
 			lake.node.visible = gap < SEEN
 	_take()
+	_tell_body(eye)
 	for key in _shared:
 		var value: Variant = null
 		for source in _sources:
@@ -161,6 +165,21 @@ func _take() -> void:
 	lake.node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	add_child(lake.node)
 	lake.node.position = Vector3(lake.at.x, lake.level, lake.at.y)
+
+
+## L'eau s'ouvre autour du corps : sa place, sa vitesse, et ce qu'il a d'eau sous lui.
+func _tell_body(at: Vector2) -> void:
+	var delta := get_process_delta_time()
+	var gone := at - _body
+	_body = at
+	# Un saut est un recentrage ou un voyage, pas une nage.
+	if delta > 0.0 and gone.length() < 1.0:
+		_speed = _speed.lerp(gone / delta, 1.0 - exp(-delta * 6.0))
+	var deep := maxf(level_at(at) - _ground.height(at.x, at.y), 0.0)
+	_matter.set_shader_parameter("drawn_body", at)
+	_matter.set_shader_parameter("drawn_body_speed", _speed)
+	var stir := lerpf(0.2, 1.0, smoothstep(0.1, 1.5, _speed.length()))
+	_matter.set_shader_parameter("drawn_body_wave", smoothstep(0.05, 0.4, deep) * stir)
 
 
 ## Une nappe s'arrête où s'arrête le sol dessiné : sans fond, elle flotterait dans le vide.
