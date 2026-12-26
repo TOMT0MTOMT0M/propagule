@@ -23,7 +23,8 @@ func _init() -> void:
 	if _out.is_empty():
 		_out = ProjectSettings.globalize_path("res://").path_join("../out/studio/son/wav")
 	DirAccess.make_dir_recursive_absolute(_out)
-	Voices.render_all(_bank)
+	for key in Voices.names():
+		_bank[key] = Voices.render(key)
 	for key: String in _bank:
 		# Les os ne diffèrent d'un panoramique à l'autre que par la place : le centre suffit.
 		if not key.begins_with("bone_") or key.split("_")[2] == "2":

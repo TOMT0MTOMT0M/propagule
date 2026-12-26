@@ -1,6 +1,6 @@
 extends RefCounted
 ## Recettes de la Trame : chocs de bois mouillé, succions, frottements de fibres, membrane. Tout est
-## calculé sur la toile commune, une fois au démarrage, dans un fil de travail.
+## calculé sur la toile commune, son par son ; `trame_sound.gd` les demande et les garde.
 
 const Canvas := preload("res://audio/sound_canvas.gd")
 
@@ -24,27 +24,59 @@ const SUCK_CUT_TO_HZ := 650.0
 const SUCK_CUT_Q := 0.9
 
 
-## Rend toute la banque dans `into` (clé -> AudioStreamWAV).
-static func render_all(into: Dictionary) -> void:
+## Toute la banque, les boucles d'abord : plus longues à calculer, elles partent en premier.
+static func names() -> Array[String]:
+	var all: Array[String] = []
+	for layer in LAYERS:
+		all.append("loop_%s" % layer)
+	for take in TAKES:
+		for one: String in ["part_mouth", "part_eye", "refuse", "open", "close"]:
+			all.append("%s_%d" % [one, take])
+		for kind in GESTURES:
+			for tier in COST_STEPS.size():
+				all.append("gesture_%s_%d_%d" % [kind, tier, take])
 	for note in BONE_STEPS.size():
 		for pan in BONE_PANS.size():
 			for take in BONE_TAKES:
-				var key := "bone_%d_%d_%d" % [note, pan, take]
-				var voiced := hash("bone%d_%d" % [note, take])
-				into[key] = _bone(note, BONE_PANS[pan], take, voiced)
-	for take in TAKES:
-		into["part_mouth_%d" % take] = _suck(hash("mouth%d" % take))
-		into["part_eye_%d" % take] = _eye(hash("eye%d" % take))
-		into["refuse_%d" % take] = _refuse(hash("refuse%d" % take))
-		into["open_%d" % take] = _water(1.1, 900.0, 240.0, 11, hash("open%d" % take))
-		into["close_%d" % take] = _water(0.6, 520.0, 130.0, 4, hash("close%d" % take), 45.0)
-		for kind in GESTURES:
-			for tier in COST_STEPS.size():
-				var key := "gesture_%s_%d_%d" % [kind, tier, take]
-				into[key] = _gesture(kind, tier, take, hash(key))
-	into["loop_grain"] = _grain_loop(hash("grain"))
-	into["loop_muscles"] = _muscle_loop(hash("muscles"))
-	into["loop_skin"] = _skin_loop(hash("skin"))
+				all.append("bone_%d_%d_%d" % [note, pan, take])
+	return all
+
+
+## Un son de `names()`. Chacun a sa graine : l'ordre et le fil de calcul n'y changent rien.
+static func render(name: String) -> AudioStreamWAV:
+	var part := name.split("_")
+	var take := part[-1].to_int()
+	var stream: AudioStreamWAV
+	match part[0]:
+		"bone":
+			var note := part[1].to_int()
+			# Même graine d'un panoramique à l'autre : seule la place change.
+			var voiced := hash("bone%d_%d" % [note, take])
+			stream = _bone(note, BONE_PANS[part[2].to_int()], take, voiced)
+		"part":
+			var voiced := hash("%s%d" % [part[1], take])
+			stream = _suck(voiced) if part[1] == "mouth" else _eye(voiced)
+		"refuse":
+			stream = _refuse(hash("refuse%d" % take))
+		"open":
+			stream = _water(1.1, 900.0, 240.0, 11, hash("open%d" % take))
+		"close":
+			stream = _water(0.6, 520.0, 130.0, 4, hash("close%d" % take), 45.0)
+		"gesture":
+			stream = _gesture(StringName(part[1]), part[2].to_int(), take, hash(name))
+		"loop":
+			stream = _loop(part[1])
+	return stream
+
+
+static func _loop(layer: String) -> AudioStreamWAV:
+	match layer:
+		"grain":
+			return _grain_loop(hash("grain"))
+		"muscles":
+			return _muscle_loop(hash("muscles"))
+		_:
+			return _skin_loop(hash("skin"))
 
 
 static func _d(semitones: float, octave := 0) -> float:

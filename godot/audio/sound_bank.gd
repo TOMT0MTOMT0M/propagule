@@ -21,7 +21,7 @@ func start() -> void:
 	for path in SOURCES:
 		if FileAccess.file_exists(path):
 			_key += "_" + FileAccess.get_md5(path).left(8)
-	_drop_stale_files()
+	drop_stale_files(CACHE_DIR, _key)
 	_group = WorkerThreadPool.add_group_task(_make, Voices.NAMES.size(), -1, false, "sound bank")
 
 
@@ -70,10 +70,29 @@ func _make(index: int) -> void:
 	_mutex.unlock()
 
 
-func _drop_stale_files() -> void:
-	for file in DirAccess.get_files_at(CACHE_DIR):
-		if not file.contains(_key) and not file.contains(".tmp."):
-			DirAccess.remove_absolute(CACHE_DIR.path_join(file))
+## Garde l'empreinte en cours et la plus récente des autres : deux versions du jeu lancées tour à
+## tour ne se vident pas le cache. Sert aussi à la Trame. Fichiers : `<nom>.<empreinte>.res`.
+static func drop_stale_files(folder: String, key: String) -> void:
+	var others := {}
+	for file in DirAccess.get_files_at(folder):
+		if file.contains(".tmp.") or file.get_slice(".", 1) == key:
+			continue
+		var stamp := file.get_slice(".", 1) if file.get_slice_count(".") == 3 else ""
+		others.get_or_add(stamp, []).append(file)
+	var spared := ""
+	var newest := -1
+	for stamp: String in others:
+		if stamp == "":
+			continue
+		for file: String in others[stamp]:
+			var written := FileAccess.get_modified_time(folder.path_join(file))
+			if written > newest:
+				newest = written
+				spared = stamp
+	for stamp: String in others:
+		if stamp == "" or stamp != spared:
+			for file: String in others[stamp]:
+				DirAccess.remove_absolute(folder.path_join(file))
 
 
 ## Écriture puis renommage, avec un brouillon par processus et par fil. Si le disque refuse, rien

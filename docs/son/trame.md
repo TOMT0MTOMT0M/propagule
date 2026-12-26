@@ -1,6 +1,6 @@
 # Le son de la Trame
 
-Mis à jour le 22/12/2026.
+Mis à jour le 26/12/2026.
 
 La Trame est l'éditeur de créature à la sortie de l'eau ([spec 011](../specs/011-la-trame-editeur-de-creature.md)). `godot/audio/trame/trame_sound.gd` sonorise ses gestes et la construction du corps (os, muscles, peau, première inspiration). Retour à [la vue d'ensemble](README.md).
 
@@ -16,7 +16,7 @@ sound.stage(&"bones", 0.2)                   # à chaque image pendant la constr
 sound.bone_set(0.25, Vector3(0.4, 0.0, 0.0))
 ```
 
-Les sons sont calculés à la création du nœud, dans un fil de travail. **Tout appel avant la fin est sans effet** (`is_ready()`). Le nœud continue en pause.
+Les sons sont préparés à l'entrée du nœud dans l'arbre, dans des fils de travail (voir [Banque et cache](#banque-et-cache)). **Tout appel avant la fin est sans effet** (`is_ready()`). Le nœud continue en pause.
 
 ## L'API
 
@@ -42,15 +42,16 @@ Les os et les pièces vont sur le bus `Sfx`, les gestes, `refuse`, `open` et `cl
 
 ## Ce qui est branché
 
-- **L'écran** `godot/editor/trame.gd` (en cours chez la direction jeu) appelle déjà `open`, `close`, `refuse` et `gesture` avec `diet`, `mouth`, `eyes`. **Le jeu n'ouvre pas encore cet écran** (seule une scène d'essai l'utilise, d'après une recherche).
-- **La construction** (`godot/creature/build/body_build.gd`) émet des signaux de mêmes noms et signatures. Ils ne sont reliés au son que dans la scène d'essai `creature/build/build_proof.gd` :
+- **L'écran** `godot/editor/trame.gd` appelle `open`, `close`, `refuse` et `gesture` ; le jeu l'ouvre à la sortie de l'eau.
+- **La construction** (`godot/creature/build/body_build.gd`) émet des signaux de mêmes noms et signatures, reliés au son par `godot/editor/trame_breath.gd`.
 
-```gdscript
-for signal_name in ["stage_started", "stage", "stage_finished", "bone_set", "part_set"]:
-    build.connect(signal_name, Callable(sound, signal_name))
-```
+## Banque et cache
 
-Donc **rien de la Trame ne s'entend en jeu** aujourd'hui. Le [tableau son](../studio/dir-son.md) dit que l'écran et l'animation n'existent pas : c'est dépassé, ils existent mais ne sont pas reliés au jeu.
+- 134 sons, une tâche par son en basse priorité (`Voices.names()`, `Voices.render(nom)`). Chaque son a sa propre graine : l'ordre et le fil ne changent rien au résultat.
+- **Disque** : `user://audio_cache_trame`, fichiers `<nom>.<empreinte>.res`. L'empreinte est `v<VERSION>` plus un MD5 de `trame_voices.gd` et `sound_canvas.gd`. Dans un jeu exporté, augmenter `VERSION` (`trame_sound.gd`) quand une recette change.
+- **Mémoire** : la banque est `static`, gardée d'une ouverture à l'autre et rendue quand la racine de l'arbre se ferme.
+- **Fermer avant la fin** n'attend rien : les sons pas commencés sont abandonnés, ceux en cours finissent dans leur fil et resservent. L'ouverture suivante ne demande que ce qui manque. Quitter le jeu attend au plus les sons en cours.
+- **Ménage** : l'empreinte en cours et la plus récente des autres sont gardées (`drop_stale_files` de `sound_bank.gd`), pour que deux versions du jeu lancées tour à tour ne se vident pas le cache.
 
 ## Essayer
 
