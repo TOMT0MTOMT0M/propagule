@@ -57,11 +57,14 @@ Côte : `BAYS` (baies et caps), `BEACHES` (pente selon l'avancée en mer), `BACK
 
 ## Vitesse du sol fin et des nappes
 
-Chaque hauteur reste une fonction pure du point : les mémoires ci-dessous évitent de refaire, elles ne changent aucune valeur. L'ancien calcul est gardé mot pour mot pour les tests (`height/before.rs`, `height/tile/before.rs`, et les fonctions `…_before`), qui comparent les deux au bit près : points (`fast_ground_is_the_old_ground`), morceau entier (`a_tile_is_the_old_tile`). Une graine, trois en `--release`. Pour défaire : retirer les commits du dernier au premier, dans l'ordre inverse de cette liste ; les empreintes ne bougent pas.
+Chaque hauteur reste une fonction pure du point : les mémoires ci-dessous évitent de refaire, elles ne changent aucune valeur. L'ancien calcul est gardé mot pour mot pour les tests (`height/before.rs`, `height/tile/before.rs`, `lakes/before.rs`, et les fonctions `…_before`), qui comparent les deux au bit près : points (`fast_ground_is_the_old_ground`), morceau entier (`a_tile_is_the_old_tile`), lacs et nappes (`lakes_are_the_old_lakes`). Une graine, trois en `--release`. Pour défaire : retirer les commits du dernier au premier, dans l'ordre inverse de cette liste ; les empreintes ne bougent pas.
 
 - **Ravines** : les seize nœuds d'une case sont gardés par octave (`GullyMemo`), et leur cloche nord-sud le long d'une rangée. Lire en rangées ouest-est.
 - **Écarts du tracé des parois** : leurs six bruits gardent leur case, comme les autres (`wall::Memos`).
 - **`Walls::sight`** : un premier passage sans racine ni division écarte les bouts de tracé trop loin pour compter (`BLEND_MM`) ; plus aucune allocation par point (`Reads`).
+- **`Ground::zone(de, à)`** rend un lecteur de zone : `Zone::height_mm` donne les valeurs de `Ground::height_mm`, dans n'importe quel ordre, sans recalculer les nœuds communs. À employer dès que l'on lit plusieurs points voisins ; un lecteur par fil. `x` compte à un tour près ; des bornes à l'envers arrêtent le programme.
+- **Nappes** : une zone par lac, le temps du calcul.
+- **Lacs** : le lac d'une case et les lacs qui la voient sont dans des tableaux denses (environ 7 Mo tant que les lacs sont tenus) ; la distance à un autre lac n'est cherchée que si un autre lac voit la case.
 
 ## Limites
 

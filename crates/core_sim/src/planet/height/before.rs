@@ -9,6 +9,12 @@
 
 use super::*;
 
+/// [`Ground::height_mm`] d'avant.
+pub(in crate::planet) fn height_mm<R: Relief>(ground: &Ground<R>, x: i64, y: i64) -> i32 {
+    let mut probe = Probe::over(ground, (x, y), (x, y));
+    ((probe.at(x, y).height + (1 << (FINE - 1))) >> FINE) as i32
+}
+
 impl Gully {
     /// Rayures perpendiculaires à `across` (unitaire) : valeur (1 sur l'arête, -1 au fond) et sinus
     /// de la phase, qui donne la pente du flanc. Seize cases, neuf actives en moyenne.

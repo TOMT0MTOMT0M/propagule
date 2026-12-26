@@ -18,8 +18,12 @@ const INLETS: [((i64, i64), i64, i64); 3] = [
 /// Altitude ou profondeur (mm) où cette découpe commence à s'effacer, puis disparaît.
 const INLETS_FADE: (i32, i32) = (3_000, 22_000);
 
-/// Mémoires des bruits, par axe.
-pub type Memos = [[Memo; 3]; 2];
+/// Mémoires des bruits : le décalage, par axe, et la part découpée.
+#[derive(Default)]
+pub struct Memos {
+    shift: [[Memo; 3]; 2],
+    rugged: Memo,
+}
 
 pub struct Inlets {
     directions: Directions,
@@ -62,14 +66,14 @@ impl Inlets {
         let (near, far) = INLETS_FADE;
         let rugged = self
             .rugged
-            .at(&self.directions, &mut Memo::default(), x.into(), y.into());
+            .at(&self.directions, &mut memos.rugged, x.into(), y.into());
         let part = mul(
             ONE - ramp(near.into(), far.into(), plain.abs().into()),
             milli(450) + mul(milli(550), ramp(milli(-350), milli(250), rugged.value)),
         );
         let part = mul(part, off_trail(relief, x, y));
         let mut to = [0; 2];
-        for ((shift, octaves), memos) in to.iter_mut().zip(&self.octaves).zip(memos) {
+        for ((shift, octaves), memos) in to.iter_mut().zip(&self.octaves).zip(&mut memos.shift) {
             for ((octave, memo), (_, _, reach)) in octaves.iter().zip(memos).zip(INLETS) {
                 let wave = octave.at(&self.directions, memo, x.into(), y.into());
                 *shift += (mul(wave.value, part) * reach) >> SHIFT;

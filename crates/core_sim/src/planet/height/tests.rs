@@ -275,7 +275,7 @@ fn spots(ground: &Ground<WorldMap>) -> Vec<(i64, i64)> {
 }
 
 /// Le calcul accéléré rend exactement l'ancien ([`before`]), hauteur interne et part de ravine.
-/// Lu en rangées serrées, comme un morceau.
+/// Lu en rangées serrées, comme un morceau, puis en désordre par une [`Zone`].
 #[test]
 fn fast_ground_is_the_old_ground() {
     const WIDE: i64 = 8;
@@ -287,6 +287,7 @@ fn fast_ground_is_the_old_ground() {
             let mut fast = Probe::over(ground, (x, y), to);
             let mut slow = before::Probe::over(ground, (x, y), to);
             let place = |k: i64| (x + k % WIDE * 375, y + k / WIDE * 375);
+            let mut heights = Vec::new();
             for (px, py) in (0..WIDE * WIDE).map(place) {
                 let (new, old) = (fast.at(px, py), slow.at(px, py));
                 assert_eq!(
@@ -294,12 +295,26 @@ fn fast_ground_is_the_old_ground() {
                     (old.height, old.gully),
                     "graine {seed}, {px} {py}"
                 );
+                heights.push(old.height);
                 ravines += u32::from(old.gully > 0);
                 near += u32::from(ground.map().wall_lines().touch(cell_at(Vec2 {
                     x: px.rem_euclid(i64::from(WIDTH_MM)) as i32,
                     y: clamp_y(py) as i32,
                 })));
             }
+            let mut zone = ground.zone((x, y), to);
+            // En désordre : 27 est premier avec 64. Un point sur deux est lu un tour plus loin.
+            for k in (0..WIDE * WIDE).map(|k| k * 27 % (WIDE * WIDE)) {
+                let (px, py) = place(k);
+                let old = ((heights[k as usize] + (1 << (FINE - 1))) >> FINE) as i32;
+                let round = k % 2 * i64::from(WIDTH_MM);
+                assert_eq!(zone.height_mm(px + round, py), old);
+            }
+            let out = (x + 90_000, y);
+            assert_eq!(
+                zone.height_mm(out.0, out.1),
+                before::height_mm(ground, out.0, out.1)
+            );
         }
         println!("graine {seed} : {ravines} points de ravine, {near} près d'une paroi");
         assert!(ravines > 100 && near > 1_000);

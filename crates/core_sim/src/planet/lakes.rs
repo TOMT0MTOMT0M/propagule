@@ -11,12 +11,15 @@
 //! Tout est en entiers. Une nappe se calcule au premier point lu près de son lac, puis se garde.
 //! Pages : `docs/systemes/sol-du-monde.md`, `docs/systemes/arbres-du-monde.md`.
 
+#[cfg(test)]
+mod before;
+
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap};
+use std::collections::BinaryHeap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use super::grid::{CELL_MM, COLUMNS, ROWS};
-use super::height::Ground;
+use super::height::{Ground, Zone};
 use super::{WorldMap, WIDTH_MM};
 
 /// Pas de la nappe (mm), et pas par case de la carte.
@@ -75,14 +78,22 @@ impl Sheet {
 pub struct Lakes {
     pub all: Vec<Lake>,
     seed: u64,
-    /// Le lac de chaque case de lac.
-    of: BTreeMap<(i64, i64), usize>,
-    /// Les lacs dont la nappe peut couvrir une case.
-    close: BTreeMap<(i64, i64), Vec<usize>>,
+    /// Le lac de chaque case, `NOBODY` sinon. Rangs : [`rank`].
+    of: Vec<u32>,
+    /// `close[first[rank]..first[rank + 1]]` : les lacs dont la nappe peut couvrir une case.
+    first: Vec<u32>,
+    close: Vec<u32>,
 }
 
-fn wrapped((column, row): (i64, i64)) -> (i64, i64) {
-    (column.rem_euclid(COLUMNS as i64), row)
+const NOBODY: u32 = u32::MAX;
+/// Cases de la carte, et `MARGIN` rangées de plus au nord et au sud : un bras peut y être cherché.
+const RANKS: usize = COLUMNS * (ROWS + 2 * MARGIN as usize);
+
+/// Rang d'une case, colonne déroulée ; `None` loin au nord ou au sud de la carte.
+fn rank((column, row): (i64, i64)) -> Option<usize> {
+    let row = usize::try_from(row + MARGIN).ok()?;
+    let rank = row * COLUMNS + column.rem_euclid(COLUMNS as i64) as usize;
+    (rank < RANKS).then_some(rank)
 }
 
 /// Le carré de `reach` cases ou pas autour d'un point, lui compris.
@@ -107,45 +118,49 @@ impl Lakes {
     }
 
     fn find(map: &WorldMap) -> Self {
-        let level = |cell: (i64, i64)| {
-            let (column, row) = wrapped(cell);
+        let level = |(column, row): (i64, i64)| {
+            let column = column.rem_euclid(COLUMNS as i64) as usize;
             (0..ROWS as i64)
                 .contains(&row)
-                .then(|| map.lake_level_mm(row as usize * COLUMNS + column as usize))
+                .then(|| map.lake_level_mm(row as usize * COLUMNS + column))
                 .flatten()
         };
         let mut found = Self {
             all: Vec::new(),
             seed: map.seed(),
-            of: BTreeMap::new(),
-            close: BTreeMap::new(),
+            of: vec![NOBODY; RANKS],
+            first: vec![0; RANKS + 1],
+            close: Vec::new(),
         };
+        // Une case et un lac qui la voit, une seule fois chacun ; le dernier lac noté par case.
+        let mut pairs: Vec<(usize, u32)> = Vec::new();
+        let mut last = vec![NOBODY; RANKS];
         for start in (0..ROWS as i64).flat_map(|row| (0..COLUMNS as i64).map(move |c| (c, row))) {
             let Some(level_mm) = level(start) else {
                 continue;
             };
-            if found.of.contains_key(&start) {
+            if found.owner(start) != NOBODY {
                 continue;
             }
-            let number = found.all.len();
-            found.of.insert(start, number);
+            let number = found.all.len() as u32;
+            found.claim(start, number);
             let mut cells = vec![start];
             let mut next = 0;
             while next < cells.len() {
                 let (x, y) = cells[next];
                 next += 1;
                 for near in square(1).map(|(i, j)| (x + i, y + j)) {
-                    if level(near) == Some(level_mm) && !found.of.contains_key(&wrapped(near)) {
-                        found.of.insert(wrapped(near), number);
+                    if level(near) == Some(level_mm) && found.owner(near) == NOBODY {
+                        found.claim(near, number);
                         cells.push(near);
                     }
                 }
             }
             for (x, y) in &cells {
-                for (i, j) in square(MARGIN) {
-                    let lakes = found.close.entry(wrapped((x + i, y + j))).or_default();
-                    if lakes.last() != Some(&number) {
-                        lakes.push(number);
+                for at in square(MARGIN).filter_map(|(i, j)| rank((x + i, y + j))) {
+                    if last[at] != number {
+                        last[at] = number;
+                        pairs.push((at, number));
                     }
                 }
             }
@@ -163,7 +178,37 @@ impl Lakes {
                 sheet: OnceLock::new(),
             });
         }
+        for (at, _) in &pairs {
+            found.first[at + 1] += 1;
+        }
+        for at in 0..RANKS {
+            found.first[at + 1] += found.first[at];
+        }
+        let mut next = found.first.clone();
+        found.close = vec![0; pairs.len()];
+        for (at, number) in pairs {
+            found.close[next[at] as usize] = number;
+            next[at] += 1;
+        }
         found
+    }
+
+    fn claim(&mut self, cell: (i64, i64), number: u32) {
+        if let Some(at) = rank(cell) {
+            self.of[at] = number;
+        }
+    }
+
+    /// Le lac de cette case, ou `NOBODY`.
+    fn owner(&self, cell: (i64, i64)) -> u32 {
+        rank(cell).map_or(NOBODY, |at| self.of[at])
+    }
+
+    /// Les lacs à `MARGIN` cases au plus de celle-ci, du plus petit numéro au plus grand.
+    fn close(&self, cell: (i64, i64)) -> &[u32] {
+        rank(cell).map_or(&[], |at| {
+            &self.close[self.first[at] as usize..self.first[at + 1] as usize]
+        })
     }
 
     /// Niveau de l'eau d'un lac en ce point du monde (mm, `x` peut sortir du tour), 0 au niveau de la
@@ -174,12 +219,10 @@ impl Lakes {
     /// [`Lakes::sheet`]) : la préparer sur un fil si l'on lit depuis le fil principal.
     pub fn level_mm(&self, ground: &Ground<WorldMap>, x: i64, y: i64) -> Option<i32> {
         let cell = i64::from(CELL_MM);
-        let lakes = self
-            .close
-            .get(&wrapped((x.div_euclid(cell), y.div_euclid(cell))))?;
+        let lakes = self.close((x.div_euclid(cell), y.div_euclid(cell)));
         let levels = lakes
             .iter()
-            .filter_map(|number| self.level_of(ground, *number, x, y));
+            .filter_map(|number| self.level_of(ground, *number as usize, x, y));
         levels.max()
     }
 
@@ -347,9 +390,14 @@ impl Lakes {
     /// Distance de ce sommet (en pas) à la case la plus proche d'un autre lac, s'il y en a une près.
     fn other(&self, number: usize, (x, y): (i64, i64)) -> Option<i64> {
         let cell = (x.div_euclid(PER_CELL), y.div_euclid(PER_CELL));
+        // Presque toujours, aucun autre lac ne voit cette case.
+        let number = number as u32;
+        if self.close(cell).iter().all(|n| *n == number) {
+            return None;
+        }
         square(MARGIN)
             .map(|(i, j)| (cell.0 + i, cell.1 + j))
-            .filter(|near| self.of.get(&wrapped(*near)).is_some_and(|n| *n != number))
+            .filter(|near| ![NOBODY, number].contains(&self.owner(*near)))
             .map(|(column, row)| {
                 let off = |at: i64, cell: i64| {
                     let first = cell * PER_CELL;
@@ -369,7 +417,7 @@ fn mean(values: impl Iterator<Item = i64>) -> Option<i64> {
 
 /// Le sol autour d'un lac, au pas de la nappe. Un point n'est calculé que si on le lit.
 struct Land<'a> {
-    ground: &'a Ground<WorldMap>,
+    ground: Zone<'a, WorldMap>,
     /// Premier sommet, en pas depuis l'origine du monde.
     first: (i64, i64),
     level_mm: i32,
@@ -383,9 +431,12 @@ struct Land<'a> {
 impl<'a> Land<'a> {
     fn new(ground: &'a Ground<WorldMap>, lake: &Lake) -> Self {
         let (wide, tall) = (lake.size.0 * PER_CELL + 1, lake.size.1 * PER_CELL + 1);
+        let first = (lake.corner.0 * PER_CELL, lake.corner.1 * PER_CELL);
+        let last = (first.0 + wide - 1, first.1 + tall - 1);
+        let world = |(x, y): (i64, i64)| (x * PITCH_MM, y * PITCH_MM);
         Self {
-            ground,
-            first: (lake.corner.0 * PER_CELL, lake.corner.1 * PER_CELL),
+            ground: ground.zone(world(first), world(last)),
+            first,
             level_mm: lake.level_mm,
             wide,
             tall,
@@ -440,5 +491,81 @@ impl<'a> Land<'a> {
             self.lows[at] = low;
         }
         self.lows[at]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::height::tests as worlds;
+    use super::*;
+
+    /// Les tableaux denses et la zone disent ce que disaient les arbres de recherche et les hauteurs
+    /// lues une à une ([`before`]) : lacs, voisins, distance à un autre lac, nappes entières, niveaux.
+    #[test]
+    fn lakes_are_the_old_lakes() {
+        for seed in 1..=worlds::SEEDS {
+            let ground = worlds::world(seed);
+            let (new, old) = (Lakes::find(ground.map()), before::Lakes::find(ground.map()));
+            assert!(!new.all.is_empty() && new.all.len() == old.all.len());
+            for (new, old) in new.all.iter().zip(&old.all) {
+                assert_eq!(
+                    (new.level_mm, &new.cells, new.corner, new.size),
+                    (old.level_mm, &old.cells, old.corner, old.size)
+                );
+            }
+            // Chaque case, deux rangées de plus que les tableaux au nord et au sud.
+            let mut shared = 0;
+            for row in -MARGIN - 2..ROWS as i64 + MARGIN + 2 {
+                for cell in (0..COLUMNS as i64).map(|column| (column, row)) {
+                    let owner = old.of.get(&cell).map_or(NOBODY, |n| *n as u32);
+                    assert_eq!(new.owner(cell), owner);
+                    let close = old.close.get(&cell).map_or(&[][..], |lakes| lakes);
+                    assert!(new
+                        .close(cell)
+                        .iter()
+                        .map(|n| *n as usize)
+                        .eq(close.iter().copied()));
+                    for &number in close {
+                        let at = (cell.0 * PER_CELL + 3, cell.1 * PER_CELL + 5);
+                        let far = new.other(number, at);
+                        assert_eq!(far, old.other(number, at));
+                        shared += u32::from(far.is_some());
+                    }
+                }
+            }
+            assert!(shared > 0, "aucun lac n'en voit un autre");
+            // Des nappes entières : les plus petits lacs, et le plus petit qui en voit un autre.
+            let mut order: Vec<usize> = (0..new.all.len()).collect();
+            order.sort_by_key(|n| (new.all[*n].size.0 * new.all[*n].size.1, *n));
+            let twin = order.iter().copied().find(|n| {
+                let near = |cell: &(i64, i64)| new.close(*cell).len() > 1;
+                new.all[*n].cells.iter().any(near)
+            });
+            let most = if cfg!(debug_assertions) { 1 } else { 6 };
+            let mut chosen: Vec<usize> = order.into_iter().take(most).collect();
+            chosen.extend(twin.filter(|n| !chosen.contains(n)));
+            for &number in &chosen {
+                let sheet = new.sheet(ground, number).expect("une nappe");
+                let was = old.sheet(ground, number).expect("une nappe");
+                assert_eq!(sheet.wide, was.wide);
+                assert!(sheet.surface == was.surface && sheet.laid == was.laid);
+                assert!(sheet.laid.contains(&true), "une nappe vide ne prouve rien");
+                // Le niveau, autour des seuls lacs dont la nappe est faite : une autre se calculerait.
+                let (lake, cell) = (&new.all[number], i64::from(CELL_MM));
+                for k in 0..500_i64 {
+                    let x = lake.corner.0 * cell + k * 7_919_333 % (lake.size.0 * cell);
+                    let y = lake.corner.1 * cell + k * 3_571_117 % (lake.size.1 * cell);
+                    let made = new.close((x.div_euclid(cell), y.div_euclid(cell)));
+                    if made.iter().all(|n| chosen.contains(&(*n as usize))) {
+                        let level = new.level_mm(ground, x, y);
+                        assert_eq!(level, old.level_mm(ground, x, y));
+                    }
+                }
+            }
+            println!(
+                "graine {seed} : {} nappes, {shared} cases vues de deux lacs",
+                chosen.len()
+            );
+        }
     }
 }

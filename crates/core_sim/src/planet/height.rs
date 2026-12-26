@@ -342,10 +342,64 @@ impl<R: Relief> Ground<R> {
     }
 
     /// Hauteur du sol en millimètres, 0 au niveau de la mer. `x` peut dépasser un tour ; au-delà
-    /// des bords nord et sud, la valeur du bord.
+    /// des bords nord et sud, la valeur du bord. Pour lire plusieurs points voisins : [`Ground::zone`].
     pub fn height_mm(&self, x: i64, y: i64) -> i32 {
-        let mut probe = Probe::over(self, (x, y), (x, y));
-        ((probe.at(x, y).height + (1 << (FINE - 1))) >> FINE) as i32
+        rounded(Probe::over(self, (x, y), (x, y)).at(x, y))
+    }
+
+    /// Un lecteur du rectangle qui va de `from` à `to`, compris (mm, `x` déroulé vers l'est) : `from`
+    /// est le coin nord-ouest.
+    pub fn zone(&self, from: (i64, i64), to: (i64, i64)) -> Zone<'_, R> {
+        assert!(
+            from.0 <= to.0 && from.1 <= to.1,
+            "zone à l'envers : de {from:?} à {to:?}"
+        );
+        let probe = Probe::blank(self, from, to);
+        Zone {
+            known: vec![false; probe.nodes.len()],
+            coast: Default::default(),
+            from,
+            to,
+            probe,
+        }
+    }
+}
+
+fn rounded(spot: Spot) -> i32 {
+    ((spot.height + (1 << (FINE - 1))) >> FINE) as i32
+}
+
+/// Les hauteurs d'une zone, point par point, dans l'ordre qu'on veut : les mêmes que
+/// [`Ground::height_mm`], au millimètre, mais ce qui sert à plusieurs points n'est calculé qu'une
+/// fois. Un nœud du relief ne se calcule que si un point lu en a besoin. À garder le temps d'un
+/// calcul, un par fil : compter 17 octets par carré de 6 m de la zone.
+pub struct Zone<'a, R> {
+    probe: Probe<'a, R>,
+    known: Vec<bool>,
+    coast: inlets::Memos,
+    from: (i64, i64),
+    to: (i64, i64),
+}
+
+impl<R: Relief> Zone<'_, R> {
+    /// Comme [`Ground::height_mm`], `x` à un nombre entier de tours près. Hors de la zone, la réponse
+    /// est la même, sans le gain.
+    pub fn height_mm(&mut self, x: i64, y: i64) -> i32 {
+        let x = self.from.0 + (x - self.from.0).rem_euclid(i64::from(WIDTH_MM));
+        let inside = (self.from.0..=self.to.0).contains(&x)
+            && (clamp_y(self.from.1)..=clamp_y(self.to.1)).contains(&clamp_y(y));
+        if !inside {
+            return self.probe.ground.height_mm(x, y);
+        }
+        let first = self.probe.first(x, clamp_y(y));
+        for at in (0..4).flat_map(|row| (0..4).map(move |k| (row, k))) {
+            let at = first + at.0 * self.probe.wide + at.1;
+            if !self.known[at] {
+                self.known[at] = true;
+                self.probe.fill(at, &mut self.coast);
+            }
+        }
+        rounded(self.probe.at(x, y))
     }
 }
 
@@ -397,32 +451,46 @@ fn spline(f: i64) -> ([i64; 4], [i64; 4]) {
 
 impl<'a, R: Relief> Probe<'a, R> {
     fn over(ground: &'a Ground<R>, from: (i64, i64), to: (i64, i64)) -> Self {
+        let mut probe = Self::blank(ground, from, to);
+        let mut coast = Default::default();
+        for at in 0..probe.nodes.len() {
+            probe.fill(at, &mut coast);
+        }
+        probe
+    }
+
+    /// La même, sans aucun nœud : [`Probe::fill`] les calcule.
+    fn blank(ground: &'a Ground<R>, from: (i64, i64), to: (i64, i64)) -> Self {
         let corner = (
             from.0.div_euclid(LATTICE_MM) - 1,
             clamp_y(from.1).div_euclid(LATTICE_MM) - 1,
         );
         let wide = (to.0.div_euclid(LATTICE_MM) + 3 - corner.0) as usize;
         let tall = (clamp_y(to.1).div_euclid(LATTICE_MM) + 3 - corner.1) as usize;
-        let mut nodes = Vec::with_capacity(wide * tall);
-        let mut open = Vec::with_capacity(wide * tall);
-        let mut memos = Default::default();
-        for j in 0..tall as i64 {
-            let y = clamp_y((corner.1 + j) * LATTICE_MM) as i32;
-            for i in 0..wide as i64 {
-                let x = ((corner.0 + i) * LATTICE_MM).rem_euclid(i64::from(WIDTH_MM)) as i32;
-                let wide = ground.inlets.wide_mm(&ground.relief, &mut memos, x, y);
-                nodes.push(i64::from(wide) << 12);
-                open.push(off_trail(&ground.relief, x, y));
-            }
-        }
         Self {
             ground,
             corner,
             wide,
-            nodes,
-            open,
+            nodes: vec![0; wide * tall],
+            open: vec![0; wide * tall],
             memos: Memos::default(),
         }
+    }
+
+    /// Calcule un nœud. Il ne dépend que de sa place dans le monde.
+    fn fill(&mut self, at: usize, coast: &mut inlets::Memos) {
+        let relief = &self.ground.relief;
+        let (i, j) = ((at % self.wide) as i64, (at / self.wide) as i64);
+        let x = ((self.corner.0 + i) * LATTICE_MM).rem_euclid(i64::from(WIDTH_MM)) as i32;
+        let y = clamp_y((self.corner.1 + j) * LATTICE_MM) as i32;
+        self.nodes[at] = i64::from(self.ground.inlets.wide_mm(relief, coast, x, y)) << 12;
+        self.open[at] = off_trail(relief, x, y);
+    }
+
+    /// Le premier des seize nœuds autour d'un point : [`Probe::at`] ne lit que ceux-là.
+    fn first(&self, x: i64, y: i64) -> usize {
+        let part = |at: i64, corner: i64| (at.div_euclid(LATTICE_MM) - corner - 1) as usize;
+        part(y, self.corner.1) * self.wide + part(x, self.corner.0)
     }
 
     /// Le relief lisse : hauteur interne et pente.
