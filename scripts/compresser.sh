@@ -13,7 +13,8 @@
 #
 # Ce qui reste tel quel :
 #   - un .png qui a de la transparence, ou de moins de 300 Ko (courbes, schémas : le PNG y est plus petit et net) ;
-#   - tout dossier qui contient un fichier GARDER-PNG (mesure au pixel près : y écrire pourquoi, le retirer après) ;
+#   - tout dossier qui contient un fichier GARDER-PNG, et tous ses sous-dossiers (mesure au pixel près : y écrire
+#     pourquoi, le retirer après) ;
 #   - un fichier dont la version compressée existe déjà ;
 #   - dans un dossier parcouru : les copies du projet (dossier qui contient .git), les caches de Godot, les
 #     dossiers de compilation, les dossiers de jeu d'essai (appdata, data-*), la version jouable.

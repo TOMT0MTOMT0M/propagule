@@ -27,13 +27,29 @@ def skipped(name):
     return low in SKIP_NAMES or "appdata" in low or low.startswith("data-")
 
 
+def marked_above(folder):
+    """Vrai si ce dossier ou un de ses parents, jusqu'à out/, porte un fichier GARDER-PNG."""
+    folder = os.path.abspath(folder)
+    while True:
+        if os.path.exists(os.path.join(folder, "GARDER-PNG")):
+            return True
+        parent = os.path.dirname(folder)
+        if parent == folder or os.path.basename(folder).lower() == "out":
+            return False
+        folder = parent
+
+
 def walk(root):
+    marked = set()  # dossiers sous GARDER-PNG : la marque vaut pour tout ce qu'ils contiennent
+    top_marked = marked_above(root)
     for folder, dirs, files in os.walk(root):
         if ".git" in dirs or ".git" in files:
             dirs[:] = []
             continue
         dirs[:] = [d for d in dirs if not skipped(d)]
-        keep_png = "GARDER-PNG" in files
+        keep_png = top_marked or "GARDER-PNG" in files or os.path.dirname(folder) in marked
+        if keep_png:
+            marked.add(folder)
         for name in files:
             yield os.path.join(folder, name), keep_png
 
@@ -48,7 +64,7 @@ def main():
         if os.path.isdir(target):
             entries = walk(target)
         else:
-            entries = [(target, os.path.exists(os.path.join(os.path.dirname(target) or ".", "GARDER-PNG")))]
+            entries = [(target, marked_above(os.path.dirname(target) or "."))]
         for path, keep_png in entries:
             ext = os.path.splitext(path)[1].lower()
             if ext in MEDIA:

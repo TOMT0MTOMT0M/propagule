@@ -30,7 +30,7 @@ L'original n'est supprimé qu'après relecture du fichier compressé (mêmes dim
 
 ## Ce qui ne se compresse pas
 
-- **Une mesure au pixel près** (différence d'images, comptage de pixels, courbe tirée d'un film) se fait sur l'original, **avant** de compresser. Pose un fichier `GARDER-PNG` dans le dossier, avec une ligne qui dit pourquoi ; le script n'y touche plus. Mesure écrite : retire le fichier et compresse.
+- **Une mesure au pixel près** (différence d'images, comptage de pixels, courbe tirée d'un film) se fait sur l'original, **avant** de compresser. Pose un fichier `GARDER-PNG` dans le dossier, avec une ligne qui dit pourquoi ; le script ne touche plus à ce dossier ni à ses sous-dossiers. Mesure écrite : retire le fichier et compresse.
 - Une image **transparente** ou de moins de 300 Ko (courbe, schéma) reste en PNG : le script la laisse.
 - **Jamais un fichier du jeu.** Le script refuse tout ce qui n'est pas sous `out/`, et il saute les copies de travail (`tree/`), les caches de Godot et les dossiers de compilation.
 - Une paire avant/après se compresse **ensemble**, au même réglage : on ne compare pas un PNG à un JPG.
