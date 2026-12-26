@@ -8,16 +8,20 @@ Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `go
 
 | Ordre | Lot | Écrit | Relu | Prouvé | Manque |
 |---|---|---|---|---|---|
-| 1 | F. Vol et plongée (`vol-plongee/tree2`) | oui | oui | scripts lus sans erreur (sur une base d'avant) | tous les essais en jeu, `juge` |
+| Tom | K. Les corps ne se traversent plus (`corps/tree`) | oui, dix corrections en cours | trois `reviewer` : la règle ne tenait pas en pente | banc et tests à plat | corrections, scènes en jeu, `juge` |
+| Tom | L. On ne boit que là où l'on voit de l'eau (`boire/tree`, décision 155) | oui, douze corrections en cours | deux `reviewer` | contre de fausses vasques seulement | vasques de `dir-monde`, empreintes, essais en jeu |
+| 1 | F. Vol et plongée (`vol-plongee/tree2`) | oui | oui | `MOVES: PASS` avec et sans ailes ; **échec** quand l'origine bouge en vol | cet échec, `LIFE`, debug, images, `juge` |
 | 2 | Caméra du gîte pour un grand corps (`gite-camera/tree`) | oui, deux restes à reprendre | oui | banc sans affichage : réveil 0,46 à 0,07 rad ; sortie du gîte pas améliorée | fenêtres, `juge` |
 | 3 | D. Menu de pause (`pause/tree`) | corrections en cours | oui | rien | essais, `juge` |
-| 4 | Protection des vies quand la planète change (`planete-vie/tree`), **attendue par `dir-monde`** | oui | trois `reviewer`, aucun bloquant | rien | tests Rust, DLL, `SAVE SAFETY`, essai de reprise |
 | 5 | J1. Verre et HUD (`verre/tree`, `j1.patch`) | oui | oui | 45 images sur 60 identiques, écart de 2/255 au plus | comparaison de la dernière retouche, écrans du menu, `juge` |
 | 6 | J2. La Trame (`trame-perf/tree`, `B1` à `B6`) | oui | oui | réponses identiques, quatre familles ; glissement prouvé sur deux | glissement sur les deux autres, images, `juge` |
 | 7 | B. Noms des espèces (`noms/tree`) | oui | trois `reviewer` | rien depuis les corrections | tests Rust |
 | 8 | `trame_proof` : cas qui attendent un corps posé, bloqués depuis le 23/12 | commencé | non | rien | le choix de squelette fait par le pilote |
 | à caser | J3. Règles pures (`regles/tree`) | oui | trois `reviewer` | une partie des tests de `core_sim` | le reste des tests, comparaison des mondes |
 | à caser | Retouches du `juge` sur E (`arrivee/tree`) : icône, noms masqués, « La porte reste fermée », double clic sur « Réessayer » | oui | oui | `PASSAGE: PASS` sur le menu | cinq essais, dont « Recommencer », jamais joué |
+| à caser | H. Premiers pas : premier repère, phrases de naissance et de reprise (`premiers-pas/tree`) | oui | par la direction | rien | tous les essais |
+
+Protection des vies : commitée, `d0cbaa7` (décision 157).
 
 Copies finies ou remplacées, alignées sur la branche, à supprimer par `menage.sh` : `fusion/tree`, `rive-debranche/tree`, `vivre-perf/tree`, `vol-plongee/tree`, `verre/tree2`. Il attend six heures sans modification : ce soir.
 
