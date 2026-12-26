@@ -33,7 +33,7 @@ Ce qu'elles disent :
 | Planète relue du disque à « Continuer » (planète 2) | note `planete-objets.md`, piste 2 ; format à écrire en ADR | 3a |
 | Herbe et touffes, 2a-bis | `sols/CONSIGNE-2a-bis.md` | M1, T3 |
 | Sable des rives de lac | `rives-lacs/CONSIGNE.md` | herbe et touffes, T5 |
-| Météo du monde ouvert (décision 150, avant que la rive sorte du menu) | à écrire ; spec d'abord ; ne pas porter `renderer.gd` tel quel (note `eau-ciel-meteo.md`, partie 5) | M1, M5 |
+| Météo du monde ouvert (décision 150, avant que la rive sorte du menu) | [spec 028](../specs/028-meteo-du-monde-ouvert.md), étape 1 : la règle en Rust | étape 1 : un agent libre ; étape 2 : M1, M5 |
 | Rivières | `rivieres/CONSIGNE.md` | 3a |
 
 **Écarté** : `map.rs`, `births.rs`, `biome.rs`, `water.rs` (planète 3 et 9), trop mêlés à la 3a, et Tom a dit le 25/12 que la durée de génération n'est pas grave ; tri des touffes en Rust, tant que M7 n'a pas compté ; matières en BC7 et cartes du sol moins précises, qui changeraient l'image ; teintes cuites (terrain 6), après M1 si la mesure le justifie.
