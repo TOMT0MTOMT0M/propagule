@@ -291,7 +291,9 @@ func drive(delta: float) -> void:
 		player.wish_speed = 0.0
 		_table.stop()
 		return
-	if Input.is_action_pressed("creature_crouch"):
+	# Dans l'eau, la touche plonge : elle ne ralentit pas.
+	var wet := player.motor.swimming or player.motor.under
+	if Input.is_action_pressed("creature_crouch") and not wet:
 		player.wish_speed = minf(player.wish_speed, player.motor.walk_speed * LOW_PACE)
 	player.wish_speed *= float(now.get("pace", 1.0))
 	_table.drive(delta, acting(), player.wish)
@@ -358,7 +360,8 @@ func _senses() -> Dictionary:
 		"airborne": able.air == Creature.Motor.Air.FLIGHT,
 		"flying": able.flying,
 		"crouching": Input.is_action_pressed("creature_crouch"),
-		"depth": deep,
+		# En vol, l'eau survolée ne mouille ni ne cache.
+		"depth": 0.0 if able.air == Creature.Motor.Air.FLIGHT else deep,
 		"swimming": able.swimming,
 		"winded": able.winded,
 		"acting": acting(),

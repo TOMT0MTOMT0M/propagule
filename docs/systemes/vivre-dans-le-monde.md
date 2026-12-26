@@ -33,6 +33,33 @@ Lancer : `godot --path godot -- --world=open --seed=1`. Code : `godot/world/open
 - **Debug** : [debug-monde-ouvert.md](debug-monde-ouvert.md), par `WildSim.refill`, `set_untouchable`, `hasten` et `force_hour`.
 - **Preuve** : `--life=<dossier>` joue seul manger, boire, la nuit, la sauvegarde, la mort et la reprise, dépose des images et écrit `LIFE: PASS`. Avec `--race=<secondes>` (40 au moins) et `--site=two_water_lake`, il court sous les arbres à la place, recentrages et voyages compris, et compare à chaque image le couvert dit à la règle à celui des bois, puis les plantes dessinées à un semis direct : zéro écart, sinon `LIFE: FAIL`.
 
+### Voler et plonger
+
+Les touches de la rive, sans menu de debug. Code : `godot/world/open_moves.gd` ; `open_world.gd` n'a que les appels.
+
+| Geste | Clavier | Manette |
+|---|---|---|
+| Ouvrir les voiles en l'air, battre, monter ; dans l'eau, remonter | Espace, maintenu | A |
+| Piquer en vol ; plonger | Ctrl | LT |
+| Planer | tout relâcher | tout relâcher |
+
+- **Qui vole** : un corps dont `CreatureBody.capabilities().flight` n'est pas `None`. Un autre ne vole pas et ne voit aucune leçon de vol. **Qui plonge** : tout corps qui nage, avec 70 % d'air et du souffle ; s'il a encore pied, il ne plonge pas. La pastille « Plonger » ne paraît que quand la plongée est possible.
+- **Leçons** : la pastille de touche de la rive et sa phrase (`shore_lines.gd`), au moment où le geste sert, deux ou trois fois au plus. Une leçon attend la fin de la précédente ; elle ne compte que si sa pastille ou sa phrase a été affichée. La phrase attend si une autre nouvelle est affichée, la pastille non. À bout de souffle en vol, la pastille est « Relâcher pour planer ». Le réglage « en vol, pousser en avant fait piquer » vaut ici.
+- **Souffle** : battre le vide, planer le rend ; à bout, on descend. L'air de plongée se lit en bulles ; presque vide, le corps remonte seul. Nager à bout de souffle noie en quinze secondes, comme avant ce lot.
+- **Se poser** : laissé à lui-même, un corps se pose sans mal. Un piqué jusqu'au sol compte comme une chute de la même vitesse, et peut tuer. L'eau amortit. En vol, un versant arrête le corps (`CreatureBody.bump`) : la moitié de son élan au choc, puis encore la moitié par dixième de seconde contre lui, quel que soit le nombre d'images. Ce choc ne blesse pas.
+- **Quitter en l'air ou sous l'eau** : seule la place est écrite, pas la hauteur. On reprend au sol, ou à la surface, avec tout son souffle. Au-dessus d'un versant de plus de 37°, la reprise cherche à 75 m à la ronde un appui de moins de 28°, ou de l'eau : le corps glisserait sinon jusqu'en bas. Sans appui trouvé, il reprend à la verticale.
+- **À passer en Rust** : l'élan perdu contre un versant (`Walker::soar`) et la recherche d'appui (`core_sim::slope`) sont des règles, écrites pour l'instant dans `open_moves.gd`.
+- **Mort en vol ou dans l'eau** : les commandes se taisent, le corps plane, retombe ou flotte.
+- **Sons** : battements, toile, plané, surface passée, retombée, étouffement sous l'eau ; ceux de la rive, préparés par `open_world_sound.gd` (`TRAVELS`). En vol, la musique continue ; sous l'eau, elle se tait (`conductor.gd`).
+- **Survoler un lac** ne mouille pas : la règle reçoit alors une profondeur nulle (`open_life.gd`).
+- **Caméra** : sous l'eau d'un lac, l'œil reste entre le fond et la surface de ce lac (`open_camera.gd`).
+- **Preuve** : `godot/world/open_moves_proof.gd`, vraies touches, `--moves=wings`, `bare` ou `far`, `MOVES: PASS`. Un contrôle qui n'a pas pu se faire est un échec, avec sa raison. Lancés le 26/12 : les trois passent, `LIFE` et `DEBUG KEYS` aussi. Pas vu en pleine qualité, ni joué par Tom.
+
+Manque :
+
+- **Les bêtes ne savent pas qu'on vole.** `herds::Player` n'a ni hauteur ni vol : elles poursuivent par-dessous, et leurs coups ne portent pas. Au-dessus d'un lac, le corps passe encore pour un nageur devant elles (`open_herds.gd`) : les bêtes d'écart 1 au plus renoncent, les plus grandes non. Règle à écrire en Rust (`Wild::prey`).
+- Houppiers en vol, rafales et vent de pente, pluie sur les voiles, image sous l'eau (teinte, bulles), gerbes à la surface.
+
 ### Une vie par lignée
 
 « Nouvelle lignée » mène au globe, à la cellule, à l'Étiage, à La Trame, puis au monde ouvert, avec le corps composé (décisions 147, 149, 150). `game/open_door.gd` écrit la vie, `open_world.gd` la joue.

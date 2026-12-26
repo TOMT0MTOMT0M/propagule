@@ -260,6 +260,7 @@ func set_fly(on: bool) -> void:
 		var looking := camera.global_rotation
 		_turn = Vector2(looking.y, looking.x)
 		_world.player.visible = false
+		_world._moves.settle()
 		_menu.say("Vol libre. F3 : se poser ici.")
 	else:
 		_world.player.visible = true

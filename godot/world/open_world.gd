@@ -25,6 +25,7 @@ const Looks := preload("res://creature/scripts/skin_presets.gd")
 const OpenHerds := preload("res://world/open_herds.gd")
 const OpenLand := preload("res://world/open_land.gd")
 const OpenLife := preload("res://world/open_life.gd")
+const OpenMoves := preload("res://world/open_moves.gd")
 const Rebase := preload("res://world/rebase.gd")
 const SaveFile := preload("res://game/save_file.gd")
 const RibbonPilot := preload("res://world/ribbon_pilot.gd")
@@ -95,6 +96,8 @@ var _den := Den.new()
 var _light: DayLight
 ## Survivre ici : la faim, la nuit, le gîte (`docs/systemes/vivre-dans-le-monde.md`).
 var _life := OpenLife.new()
+## Voler et plonger : les commandes, les leçons, les sons.
+var _moves := OpenMoves.new(self)
 ## Ce qu'on entend (`docs/son/monde-ouvert.md`), et l'attente avant de redemander où l'on est (s).
 var _sound: OpenSound
 var _hear_left := 0.0
@@ -250,6 +253,8 @@ func _wake(saved: Dictionary) -> void:
 	_sea.follow(local)
 	add_child(player)
 	_camera.fit(player)
+	if saved.has("x_mm") and not options.has("at"):
+		local = _moves.foothold(local)
 	if land.woods != null and (_pilot == null or _pilot.solid):
 		_trunks = OpenTrunks.new(land)
 		add_child(_trunks)
@@ -268,6 +273,7 @@ func _wake(saved: Dictionary) -> void:
 	_sound = OpenSound.new()
 	add_child(_sound)
 	_sound.setup(land.weather.sky, _seed)
+	add_child(_moves)
 	player.rig.footfall.connect(_on_step)
 	add_child(_herds)
 	var born := CreatureBody.sample(3 + FAMILY)
@@ -341,6 +347,7 @@ func _tread() -> void:
 func travel(at: Vector2, heading: float) -> void:
 	is_open = false
 	_sound.quiet()
+	_moves.settle()
 	var by: Vector2i = Vector2i((at / STEP).round()) - land.ground.anchor
 	if by != Vector2i.ZERO:
 		shift_origin(by)
@@ -379,6 +386,7 @@ func swap_body(fresh: Creature) -> void:
 	player.rig.footfall.connect(_on_step)
 	_herds._hero = player
 	_life.wear(player)
+	_moves.settle()
 
 
 func _exit_tree() -> void:
@@ -389,6 +397,8 @@ func _exit_tree() -> void:
 		_den.free()
 	if not _life.is_inside_tree():
 		_life.free()
+	if _moves.get_parent() == null:
+		_moves.free()
 	if not _sea.is_inside_tree():
 		_sea.free()
 	if not player.is_inside_tree():
@@ -412,10 +422,12 @@ func _process(delta: float) -> void:
 	_wade()
 	if _trunks != null:
 		_trunks.follow(player, step)
+	_moves.meet_ground(step)
 	player.advance(step)
 	if _debug != null:
 		_debug.tools.hasten(step)
 	_life.follow(step)
+	_moves.follow(step)
 	_light.apply(_life.hour())
 	_camera.follow(step, player, _life.is_resting(), false, _pilot != null, _time, 0.0)
 	_sea.follow(player.motor.position)
@@ -533,8 +545,8 @@ func _drive(delta: float) -> void:
 		_pilot.drive(delta)
 		return
 	var stick := Controls.stick("swim_left", "swim_right", "swim_up", "swim_down", "dead_move", 1.2)
-	var ahead := Vector2(-sin(_camera.yaw), -cos(_camera.yaw))
-	var push := Vector2(cos(_camera.yaw), -sin(_camera.yaw)) * stick.x - ahead * stick.y
+	# Lâché, le corps court sur son élan ; se tapir le freine.
+	var push := _moves.steer(stick, _camera.yaw)
 	_camera.look_pad(delta)
 	var able := player.motor
 	var pace := lerpf(able.walk_speed, able.cruise_speed, 0.5)
@@ -542,15 +554,6 @@ func _drive(delta: float) -> void:
 		pace = able.top_speed
 	player.wish = push.limit_length(1.0)
 	player.wish_speed = pace * push.length()
-	# Lâché, le corps court sur son élan ; se tapir le freine.
-	player.brake = Input.is_action_pressed("creature_crouch")
-	if _debug != null:
-		# Vol et plongée, pour les corps incarnés par le menu de debug.
-		var held := Input.is_action_pressed("creature_jump")
-		var wet := player.motor.swimming or player.motor.under
-		var airborne := player.motor.flying or player.motor.air == Creature.Motor.Air.FLIGHT
-		player.flap = held and player.motor.flight != "None"
-		player.climb = float(held) - float(player.brake and (wet or airborne))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -569,7 +572,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if options.has("menu") and free and _may_leave():
 			get_tree().change_scene_to_file(GAME)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif event.is_action_pressed("creature_jump"):
+	elif event.is_action_pressed("creature_jump") and _moves.can_act():
 		player.jump()
 
 

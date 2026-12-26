@@ -213,8 +213,6 @@ func _fits(row: Dictionary) -> bool:
 ## Pilotage partiel : ce que les commandes de debug ne mènent qu'au mieux.
 func _partial(row: Dictionary) -> String:
 	var able: Dictionary = row["able"]
-	if able.get("can_fly", false):
-		return "pilotage partiel : vol"
 	if int(able.get("legs", 0)) == 0:
 		return "pilotage partiel : sans patte"
 	return ""
