@@ -18,7 +18,7 @@
 //! Tout en entiers : même graine, mêmes octets. Toutes les constantes sont à régler.
 
 use crate::fauna::{
-    cube_scale, first_plan, identity, is_spike, pick, rgb, Arms, Extra, Front, Gear, Hide, Motif,
+    cube_scale, first_plan, identity, is_spike, pick, rgb, Extra, Front, Gear, Hide, Motif,
     Posture, Presence, Quirk, Silhouette, SpeciesTraits, Stature, Tail, Trunk, Window, MOST_SIZE,
 };
 use crate::habitat::Milieu;
@@ -34,7 +34,9 @@ const SEEDS: u32 = 24_000;
 const DECK: u32 = 20;
 /// Espèces d'un paquet qui portent le même trait franc, au plus.
 const MOST_KIN: u32 = 3;
-/// Couples d'un tronc et d'un avant que l'on obtient : 42, moins ceux qu'aucune stature ne porte bien.
+/// Espèces d'un paquet dont l'avant n'est pas une tête ordinaire, au plus.
+const MOST_ODD: u32 = 5;
+/// Couples d'un tronc et d'un avant que l'on obtient sans peine, parmi ceux que les bâtis portent.
 pub const PLANS: usize = 38;
 /// Distance minimale entre deux espèces ([`gap`]).
 pub const LEAST_GAP: u32 = 90;
@@ -49,6 +51,9 @@ pub const LEAST_LIGHT: i32 = 40;
 /// Teinte, clarté (sur 255) et couleur de l'herbe d'une prairie en plein jour, mesurées sur la rive :
 /// un fond dans ces plages s'y perd à quinze mètres.
 const GRASS: ((i32, i32), (i32, i32), i32) = ((48, 125), (44, 116), 14);
+/// Un vert plus sombre que l'herbe est l'ombre entre ses touffes : on ne le voit pas davantage. Teintes,
+/// et couleur en % de sa clarté.
+const SHADE: ((i32, i32), i32) = ((48, 170), 18);
 /// Cuirasse qui se voit, en mm. En dessous, on n'en dit rien.
 const SEEN_ARMOUR_MM: u8 = 3;
 /// Écart entre canaux sous lequel une couleur est un gris.
@@ -174,6 +179,8 @@ pub struct Species {
     pub size: Silhouette,
     pub presence: Presence,
     pub stature: Stature,
+    /// Nom du bâti dont elle part ([`crate::fauna`]).
+    pub breed: &'static str,
     pub quirk: Quirk,
     pub trunk: Trunk,
     pub front: Front,
@@ -200,6 +207,8 @@ impl Trunk {
             Self::Column => "column",
             Self::Arch => "arch",
             Self::Yoke => "yoke",
+            Self::Barrel => "barrel",
+            Self::Keel => "keel",
         }
     }
 }
@@ -225,6 +234,12 @@ impl Front {
             Self::Stalks => "stalks",
             Self::Bare => "bare",
             Self::Star => "star",
+            Self::Wedge => "wedge",
+            Self::Snout => "snout",
+            Self::Short => "short",
+            Self::Gnaw => "gnaw",
+            Self::Broad => "broad",
+            Self::Taper => "taper",
         }
     }
 }
@@ -429,15 +444,15 @@ impl Species {
             + 6 * u32::from(self.cover != other.cover)
     }
 
-    /// Même tronc et même avant : deux variantes d'une bête, jamais deux espèces.
+    /// Même bâti, même tronc et même avant : deux variantes d'une bête, jamais deux espèces.
     pub fn same_plan(&self, other: &Self) -> bool {
-        (self.trunk, self.front) == (other.trunk, other.front)
+        (self.breed, self.trunk, self.front) == (other.breed, other.trunk, other.front)
     }
 
-    /// Même façon de se tenir : autant de pattes, aussi dressées, et une queue ou aucune.
+    /// Même stature et même façon de se tenir : autant de pattes, aussi dressées, et une queue ou aucune.
     pub fn same_carriage(&self, other: &Self) -> bool {
         let carriage = |s: &Self| (s.legs, s.posture.is_upright(), s.tail == Tail::None);
-        carriage(self) == carriage(other)
+        self.stature == other.stature && carriage(self) == carriage(other)
     }
 
     /// Teintes de fond à [`LEAST_TURN`] l'une de l'autre, ou clartés nettement différentes. Un gris
@@ -464,11 +479,15 @@ impl Species {
 /// Poids de la queue et du trait franc dans [`gap`] : de loin, ils font la moitié de la silhouette.
 const TAIL_GAP: u32 = 14;
 
+/// Poids du bâti dans [`gap`] : ce qui sépare le plus deux silhouettes à quatre pattes.
+const BREED_GAP: u32 = 30;
+
 /// Distance entre deux espèces (règle 3).
 pub fn gap(a: &Species, b: &Species) -> u32 {
     let differs = |yes: bool, weight: u32| if yes { weight } else { 0 };
     differs(a.trunk != b.trunk, 30)
         + differs(a.stature != b.stature, 10)
+        + differs(a.breed != b.breed, BREED_GAP)
         + differs(a.front != b.front, 22)
         + (a.legs.abs_diff(b.legs) * 3).min(18)
         + differs(a.posture.is_upright() != b.posture.is_upright(), 8)
@@ -482,6 +501,7 @@ pub fn gap(a: &Species, b: &Species) -> u32 {
 /// Ce qu'on sait d'une espèce avant de bâtir son corps à sa taille.
 struct Glimpse {
     stature: Stature,
+    breed: &'static str,
     plan: (Trunk, Front),
     /// Le fond de sa robe.
     base: [u8; 3],
@@ -506,6 +526,7 @@ impl Glimpse {
         };
         let most = differs(self.plan.0 != k.trunk, 30)
             + differs(self.stature != k.stature, 10)
+            + differs(self.breed != k.breed, BREED_GAP)
             + differs(self.plan.1 != k.front, 22)
             + legs
             + posture
@@ -516,7 +537,8 @@ impl Glimpse {
         let twin = habitat != k.climate.habitat && self.plan.0 == k.trunk && hide < CLOSE_HIDES;
         let met = self.rest.is_some_and(|(legs, upright, (tail, _))| {
             let carriage = (legs, upright, tail == Tail::None);
-            carriage == (k.legs, k.posture.is_upright(), k.tail == Tail::None)
+            self.stature == k.stature
+                && carriage == (k.legs, k.posture.is_upright(), k.tail == Tail::None)
                 && habitat != k.climate.habitat
                 && habitat.is_near(k.climate.habitat)
                 && !apart(self.base, k.hide.base)
@@ -549,10 +571,21 @@ pub fn draw(world_seed: u64, count: u32, player: &Reference) -> Vec<Species> {
                     return true;
                 }
             }
+            // Le même bâti ou trop d'avants étranges, seulement faute de mieux.
+            if turn < SEEDS / 4 {
+                let deck = number.div_ceil(DECK);
+                let odd = kept.iter().filter(|k| !k.front.is_skull()).count() as u32;
+                let kin = kept.iter().filter(|k| k.breed == new.breed).count() as u32;
+                if kin >= deck || (odd >= deck * MOST_ODD && !new.plan.1.is_skull()) {
+                    return true;
+                }
+            }
             // Passé tous les couples, ou faute de mieux, un tronc et un avant ne reviennent que dans
             // un autre milieu.
             let strict = kept.len() < PLANS && turn < SEEDS / 2;
-            let mut same = kept.iter().filter(|k| (k.trunk, k.front) == new.plan);
+            let mut same = kept
+                .iter()
+                .filter(|k| k.breed == new.breed && (k.trunk, k.front) == new.plan);
             same.any(|k| strict || k.climate.habitat == habitat)
                 || kept.iter().any(|k| new.is_doomed(k, habitat))
         };
@@ -561,9 +594,14 @@ pub fn draw(world_seed: u64, count: u32, player: &Reference) -> Vec<Species> {
             // Après [`TRIES`] corps trop proches, une autre lignée de graines.
             let line = tries / TRIES;
             let seed = derived(mixed(world_seed, line.into(), number), turn);
-            // Passé le premier paquet, dont les quotas sont tenus, une espèce qui ne trouve pas sa
-            // place peut prendre une autre stature de son niveau.
-            let free = number > DECK && turn >= SEEDS / 2;
+            // Une espèce qui ne trouve pas sa place peut prendre une autre stature de son niveau :
+            // tout à la fin dans le premier paquet, dont les quotas sont tenus.
+            let free = turn
+                >= if number > DECK {
+                    SEEDS / 2
+                } else {
+                    SEEDS * 3 / 4
+                };
             if !free && Stature::of(seed, level) != stature {
                 return None;
             }
@@ -709,24 +747,31 @@ fn traits(seed: u64, climate: Climate, level: i32, player: &Reference) -> Specie
     }
 }
 
-/// Les armes et l'organe de plus : la marque du niveau.
-fn gear(rng: &mut SplitMix64, level: i32) -> Gear {
-    let mut gear = Gear::default();
+/// Les armes : la force se lit d'abord dans la masse, l'encolure, le poitrail et la gueule ; quelques
+/// fortes seulement ont des pointes.
+fn gear(rng: &mut SplitMix64, stature: Stature, level: i32) -> Gear {
+    let mut gear = Gear {
+        arms: level > 0 && stature.takes_arms(),
+        ..Gear::default()
+    };
+    // Une antilope ou un échassier hérissé ne se croit pas.
+    let bristles = matches!(
+        stature,
+        Stature::Massive | Stature::Hump | Stature::Armoured | Stature::Sprawled | Stature::Digger
+    );
+    let armed = rng.range(0, 99);
+    let (long, wild) = (rng.range(20, 45), rng.range(50, 110));
     match level {
-        0 if rng.chance(35) => {
-            (gear.spikes, gear.spike_long) = (rng.range(2, 3), rng.range(20, 45));
+        0 if bristles && armed < 20 => {
+            (gear.spikes, gear.spike_long) = (rng.range(2, 3), long);
         }
-        1 => {
-            gear.extra = Some(pick(rng, &[Extra::Feelers, Extra::Sacs]));
-            let armed = rng.range(0, 99);
-            if armed < 65 {
-                gear.arms = Some(pick(rng, &[Arms::Hands, Arms::Hooks]));
-            }
-            if armed >= 40 {
-                (gear.spikes, gear.spike_long) = (rng.range(3, 5), rng.range(50, 110));
-            }
+        1 if bristles && armed < 45 => {
+            (gear.spikes, gear.spike_long) = (rng.range(3, 5), wild);
         }
         _ => {}
+    }
+    if level > 0 && rng.chance(40) {
+        gear.extra = Some(Extra::Sacs);
     }
     gear
 }
@@ -766,6 +811,11 @@ fn windows(bounds: &[Bounds], stature: Stature, level: i32, player: &Reference) 
             aim_mm: of(aim),
             ..bounds[0].beside(player)
         });
+        if player.height_mm < player.stature_mm() && stature.is_lofty() {
+            // Face à un joueur plat, une haute garde d'abord ses pattes et son cou : tassée à sa
+            // hauteur à lui, elle ferait une barque sur des moignons.
+            found.reverse();
+        }
     }
     // Trop étroite, une fenêtre ne ferait que perdre du temps.
     found.retain(|w| w.height_mm.0 + player.stature_mm() / 25 <= w.height_mm.1);
@@ -789,11 +839,7 @@ fn born(
     let rank = (level + 1) as usize;
     let mut rng = SplitMix64::new(seed ^ 0x5EC1_E500);
     let stature = Stature::of(seed, level);
-    let mut gear = gear(&mut rng, level);
-    if gear.arms.is_some() && !stature.takes_arms() {
-        gear.arms = None;
-        (gear.spikes, gear.spike_long) = (gear.spikes.max(4), gear.spike_long.max(80));
-    }
+    let gear = gear(&mut rng, stature, level);
     // Le plan ne dépend ni du joueur, ni de la masse que le milieu donne.
     let middle = ORDINARY.0 * u64::from([38u16, 120, 450][rank]) / 100;
     let plain = SpeciesTraits {
@@ -802,9 +848,11 @@ fn born(
     };
     let ground = ground(climate.habitat.milieu(), level, seed);
     let base = rgb(ground.0, ground.1, ground.2);
+    let first = first_plan(stature, seed, traits.flesh >= 24);
     let mut glimpse = Glimpse {
         stature,
-        plan: first_plan(stature, seed),
+        breed: first.breed.name,
+        plan: (first.trunk, first.front),
         base,
         veils: stature == Stature::Winged,
         rest: None,
@@ -813,7 +861,8 @@ fn born(
         return None;
     }
     let plan = identity(&plain, middle, gear, level, seed)?;
-    glimpse.plan = plan.plan();
+    let (breed, trunk, front) = plan.plan();
+    (glimpse.breed, glimpse.plan) = (breed, (trunk, front));
     glimpse.rest = Some(plan.outline(climate.fit(plan.is_winged()).swims));
     if taken(&glimpse) {
         return None;
@@ -826,15 +875,6 @@ fn born(
     let mut armor_pm = milieu.shell_pm as i32 + rng.range(0, 12) * i32::from(milieu.shell_pm > 0);
     if level > 0 && gear.spikes > 0 && shelled {
         armor_pm += 42 + defence * 3 / 4;
-    } else if level > 0 && gear.arms.is_none() {
-        // Sous un duvet, une cuirasse ne se verrait pas : la bête porte des bras armés, ou de longues
-        // pointes si elle ne peut pas avoir de bras.
-        let arms = pick(&mut rng, &[Arms::Hands, Arms::Hooks]);
-        if stature.takes_arms() {
-            gear.arms = Some(arms);
-        } else {
-            (gear.spikes, gear.spike_long) = (gear.spikes.max(4), gear.spike_long.max(80));
-        }
     } else if level == 0 && shelled {
         armor_pm += (defence - 40).max(0);
     }
@@ -898,6 +938,7 @@ fn born(
         size: Silhouette::of(&recipe),
         presence: Presence::of(&recipe),
         stature,
+        breed,
         quirk: drawn.quirk,
         trunk: drawn.trunk,
         front: drawn.front,
@@ -928,10 +969,8 @@ fn facts(s: &Species, gear: &Gear, c: &Capabilities, player: &Reference) -> Vec<
     let side = |percent: i64| if percent >= 100 { 1 } else { -1 };
     let mass = share(s.mass_g, player.mass_g);
     tell(1_000, "mass", mass, side(mass));
-    match gear.arms {
-        Some(Arms::Hands) => tell(900, "claws", 6, 1),
-        Some(Arms::Hooks) => tell(900, "hooks", 2, 1),
-        None => {}
+    if gear.arms {
+        tell(900, "claws", 6, 1);
     }
     if gear.spikes > 0 {
         let weight = 300 + 5 * i64::from(gear.spike_long);
@@ -972,10 +1011,16 @@ fn facts(s: &Species, gear: &Gear, c: &Capabilities, player: &Reference) -> Vec<
     found.into_iter().take(4).map(|(_, fact)| fact).collect()
 }
 
-/// Une couleur de cette teinte, de cette saturation et de cette clarté (sur 255).
+/// Clarté la plus forte d'une robe, sur 255 : au-delà, en plein soleil, la bête est blanche et sa peau
+/// ne se lit plus. Réglage provisoire, choisi à l'œil.
+pub const LIGHTEST: i32 = 205;
+
+/// Une couleur de cette teinte, de cette saturation et de cette clarté (sur 255), sous [`LIGHTEST`].
 fn shade(hue: i32, saturation: i32, light: i32) -> [u8; 3] {
-    let near = |value: &i32| (lightness(rgb(hue, saturation, *value)) - light).abs();
-    rgb(hue, saturation, (3..=96).min_by_key(near).unwrap_or(50))
+    let own = |value: i32| lightness(rgb(hue, saturation, value));
+    let allowed = (3..=96).filter(|value| own(*value) <= LIGHTEST);
+    let near = |value: &i32| (own(*value) - light).abs();
+    rgb(hue, saturation, allowed.min_by_key(near).unwrap_or(50))
 }
 
 /// Teinte, saturation et valeur d'un fond de la palette du milieu.
@@ -986,11 +1031,22 @@ fn tone(milieu: &Milieu, rng: &mut SplitMix64) -> (i32, i32, i32) {
     (within(hue), within(saturation), within(value))
 }
 
-/// Le fond se perd dans l'herbe.
+/// Cette couleur se perd dans l'herbe, ou dans son ombre.
 pub fn is_grassy(color: [u8; 3]) -> bool {
     let (hue, chroma, light) = tint(color);
     let within = |value: i32, (low, high): (i32, i32)| (low..=high).contains(&value);
-    chroma >= GRASS.2 && within(hue, GRASS.0) && within(light, GRASS.1)
+    let shaded = light < GRASS.1 .0 && chroma * 100 >= light * SHADE.1 && within(hue, SHADE.0);
+    shaded || (chroma >= GRASS.2 && within(hue, GRASS.0) && within(light, GRASS.1))
+}
+
+/// À quinze mètres, le motif et le fond se fondent en une couleur.
+pub fn from_afar(base: [u8; 3], accent: [u8; 3]) -> [u8; 3] {
+    std::array::from_fn(|k| ((u16::from(base[k]) + u16::from(accent[k])) / 2) as u8)
+}
+
+/// Une robe que l'herbe cache : par son fond, ou par ce que son motif en fait de loin.
+pub fn is_hidden(base: [u8; 3], accent: [u8; 3]) -> bool {
+    is_grassy(base) || is_grassy(from_afar(base, accent))
 }
 
 /// Le fond de la robe, dû à la graine, au milieu et au niveau seuls : [`draw`] écarte une robe déjà
@@ -1000,13 +1056,25 @@ fn ground(milieu: &Milieu, level: i32, seed: u64) -> (i32, i32, i32) {
     let mut rng = SplitMix64::new(seed ^ 0xD7E5_5000);
     let mut found = tone(milieu, &mut rng);
     for _ in 0..12 {
-        if level < 0 || !is_grassy(rgb(found.0, found.1, found.2)) {
+        let color = rgb(found.0, found.1, found.2);
+        // Trop clair : un autre fond de la palette, plutôt que tous les pâles au même plafond.
+        if lightness(color) <= LIGHTEST && (level < 0 || !is_grassy(color)) {
             break;
         }
         found = tone(milieu, &mut rng);
     }
+    // Une palette toute verte : le même vert, éclairci jusqu'à sortir de l'herbe.
+    while level >= 0 && found.2 < 90 && is_grassy(rgb(found.0, found.1, found.2)) {
+        found.2 += 2;
+    }
+    while lightness(rgb(found.0, found.1, found.2)) > LIGHTEST {
+        found.2 -= 1;
+    }
     found
 }
+
+/// Motifs tirés avant de garder celui que l'herbe cache.
+const MARKS: u32 = 16;
 
 /// La robe du milieu : un fond de sa palette, le motif de la graine au contraste du milieu, et les
 /// réglages fins de la peau.
@@ -1018,19 +1086,30 @@ fn dress(
     motif: Motif,
 ) {
     let base = rgb(hue, saturation, value);
-    let (other, vivid, _) = tone(milieu, rng);
-    let mut within = |(low, high): (i32, i32)| rng.range(low, high);
     let light = lightness(base);
-    let far = within(milieu.contrast);
-    // Vers le sombre si le fond le permet, sinon vers le clair.
-    let target = if light - far >= 12 {
-        light - far
-    } else {
-        light + far
+    let mut mark = |k: u32| {
+        let (other, vivid, _) = tone(milieu, rng);
+        let far = rng.range(milieu.contrast.0, milieu.contrast.1);
+        // Vers le sombre si le fond le permet, sinon vers le clair : le plafond peut l'y retenir tant
+        // que le motif se lit encore.
+        let (dark, pale) = (light - far, (light + far).min(LIGHTEST));
+        let shows = pale - light >= milieu.contrast.0.min(LEAST_LIGHT);
+        let target = if dark >= 12 && (k < MARKS / 2 || !shows) {
+            dark
+        } else {
+            pale
+        };
+        shade(other, vivid, target)
     };
-    let accent = shade(other, vivid, target);
+    let mut accent = mark(0);
+    for k in 1..MARKS {
+        if s.level < 0 || !is_hidden(base, accent) {
+            break;
+        }
+        accent = mark(k);
+    }
     // Dessous clair des bêtes d'eau ; ailleurs, à peine plus clair que le dos.
-    let belly = shade(hue, saturation / 2, (light + milieu.belly).min(225));
+    let belly = shade(hue, saturation / 2, light + milieu.belly);
     let [feed, kill, axis] = motif.ranges();
     let relief = match s.cover {
         Cover::Slick => (80, 200),
@@ -1045,7 +1124,7 @@ fn dress(
         (Cover::Down, _) => (800, 1_000),
         _ => (0, 1_000),
     };
-    let mut within = |bounds| within(bounds) as u32;
+    let mut within = |(low, high): (i32, i32)| rng.range(low, high) as u32;
     s.hide = Hide {
         base,
         accent,
@@ -1086,6 +1165,7 @@ mod tests {
             for k in &all {
                 let mut glimpse = Glimpse {
                     stature: s.stature,
+                    breed: s.breed,
                     plan: (s.trunk, s.front),
                     base: s.hide.base,
                     veils: s.veils > 0,
@@ -1114,7 +1194,10 @@ mod tests {
         for seed in 0..200 {
             let mut rng = SplitMix64::new(seed);
             let climate = Climate::draw(Habitat::Ice, &mut rng);
-            let (traits, gear) = (traits(seed, climate, 0, &player), gear(&mut rng, 0));
+            let (traits, gear) = (
+                traits(seed, climate, 0, &player),
+                gear(&mut rng, Stature::of(seed, 0), 0),
+            );
             let Some(plan) = identity(&traits, player.mass_g, gear, 0, seed) else {
                 continue;
             };

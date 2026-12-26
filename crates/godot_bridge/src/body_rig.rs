@@ -116,6 +116,7 @@ impl BodyRig {
             flying: v[14] != 0.0,
             bank: v[15],
             pitch: v[16],
+            crest: 0.0,
             flap: v[19],
             beat: v[20],
             tuck: v[21],
@@ -569,7 +570,19 @@ pub(crate) fn motion_of(w: &Walker, floor: f64) -> Motion {
         under: w.under,
         flying: w.aloft.is_some(),
         bank: aloft.bank.into(),
-        pitch: if w.under { w.tilt } else { aloft.pitch }.into(),
+        pitch: if w.under {
+            w.tilt
+        } else if w.swimming() {
+            w.limits.trim
+        } else {
+            aloft.pitch
+        }
+        .into(),
+        crest: if w.afloat_on_top() {
+            w.limits.crest.into()
+        } else {
+            0.0
+        },
         flap: aloft.flap.into(),
         beat: aloft.phase.into(),
         tuck: aloft.tuck.into(),

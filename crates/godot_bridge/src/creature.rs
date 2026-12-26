@@ -9,8 +9,8 @@ use creature_core::{
     cell, decode, encode, Capabilities, Diet, Recipe, Segment, SegmentKind, Senses, Side,
 };
 use creature_mesh::{
-    brood, build, dress, families, glam, grow, rig, samples, veil, Dressed, Grown, Pattern,
-    Quality, Skeleton,
+    brood, build, dress, families, glam, grow, heads::Face, rig, samples, veil, Dressed, Grown,
+    Pattern, Quality, Skeleton,
 };
 use godot::prelude::*;
 
@@ -70,12 +70,14 @@ impl PatternKey {
     }
 }
 
-/// Ce qui change un corps sans visage : les segments et le motif. Les pièces (bouche, yeux) et
-/// le régime n'y entrent pas : deux recettes aux mêmes segments partagent le même corps.
-#[derive(Clone, PartialEq, Eq)]
+/// Ce qui change un corps sans visage : les segments, le motif et la tête à museau, qui dépend du
+/// régime et de la place de l'œil. Sans museau, les pièces (bouche, yeux) et le régime n'y entrent
+/// pas : deux recettes aux mêmes segments partagent le même corps.
+#[derive(Clone, PartialEq)]
 struct BodyKey {
     segments: Vec<Segment>,
     pattern: PatternKey,
+    face: Option<Face>,
 }
 
 struct Cache<K, V> {
@@ -134,6 +136,7 @@ fn body_of(recipe: &Recipe, pattern: &Pattern) -> Option<Arc<Grown>> {
     let key = BodyKey {
         segments: recipe.segments().to_vec(),
         pattern: PatternKey::of(pattern),
+        face: creature_mesh::face(recipe),
     };
     BODIES.get_or_init(Cache::new).get_or_compute(key, || {
         let mesh = build(recipe, Quality::Baked).ok()?;
@@ -476,8 +479,7 @@ impl CreatureBody {
         }
     }
 
-    /// Profondeur des pieds d'un corps qui flotte : sa hauteur debout, dos hors de l'eau. Un corps
-    /// aux pattes écartées flotte plus haut que ne le dit la longueur de ses os.
+    /// Profondeur des pieds d'un corps qui flotte. Règle aussi d'où l'on perd pied.
     #[func]
     fn set_draft(&mut self, depth: f64) {
         if let Some(w) = &mut self.walker {
@@ -493,6 +495,15 @@ impl CreatureBody {
             w.hold_back(most as f32);
             f64::from(w.true_speed())
         })
+    }
+
+    /// Port de la nage en surface, en radians : nez levé, puis cou relevé par-dessus.
+    #[func]
+    fn set_trim(&mut self, trim: f64, crest: f64) {
+        if let Some(w) = &mut self.walker {
+            w.limits.trim = trim.clamp(0.0, 0.6) as f32;
+            w.limits.crest = crest.clamp(0.0, 1.2) as f32;
+        }
     }
 
     /// Ordres de vol et de plongée, gardés jusqu'au prochain appel. `climb` : 1 monter, -1 piquer.
@@ -594,8 +605,8 @@ impl CreatureBody {
 
     /// Avance puis rend l'état : `position` (x, z), `heading`, `speed`, `turn_rate`,
     /// `acceleration`, `air` (0 sol, 1 armement, 2 vol), `height`, `rise`, `coil`, `breath`
-    /// (0 à 1), `winded`, `swimming`. En vol porté : `flying`, `bank`, `pitch`, `airspeed`, `stall`,
-    /// `flap`, `beat` (en tours), `tuck`, `brake`, `load`. Partout : `altitude`, `under` (sous
+    /// (0 à 1), `winded`, `swimming`, `crest` (cou relevé à la nage). En vol porté :
+    /// `flying`, `bank`, `pitch`, `airspeed`, `stall`, `flap`, `beat` (en tours), `tuck`, `brake`, `load`. Partout : `altitude`, `under` (sous
     /// l'eau), `lungs`, `stumble`.
     #[func]
     fn advance(&mut self, wish: Vector2, speed: f64, floor: f64, delta: f64) -> VarDictionary {
@@ -630,7 +641,8 @@ impl CreatureBody {
             "swimming" => w.swimming(),
             "flying" => w.aloft.is_some(),
             "bank" => aloft.bank,
-            "pitch" => if w.under { w.tilt } else { aloft.pitch },
+            "pitch" => self.motion.pitch,
+            "crest" => self.motion.crest,
             "airspeed" => aloft.airspeed,
             "stall" => aloft.stall,
             "flap" => aloft.flap,

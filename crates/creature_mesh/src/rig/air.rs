@@ -9,6 +9,8 @@ use std::f64::consts::{PI, TAU};
 /// Au-dessus, en vol, les pattes ne cherchent plus le sol.
 const AIRBORNE_HIPS: f64 = 3.0;
 const LANDING_S: f64 = 0.6;
+/// Part de sa portée où une patte qui rame tient son pied.
+const PADDLE_REACH: f64 = 0.86;
 
 impl Rig {
     /// Sans appui, le pied se place depuis la hanche : il suit le corps sans traîner derrière lui.
@@ -143,13 +145,15 @@ impl Rig {
                 let back = phase.sin().max(0.0) - 0.75 * (-phase.sin()).max(0.0);
                 vec3(
                     out + 0.05 * stand,
-                    -0.66 * stand - 0.18 * back * stand,
+                    -paddle_depth(leg, motion, stand, out) - 0.18 * back * stand,
                     0.04 * stand + 0.40 * phase.cos() * stand,
                 )
             } else {
                 // Qui nage de la queue range ses pattes le long du corps ; elles frémissent.
-                let high = -0.12 * stand + 0.05 * phase.cos() * stand;
-                vec3(out * 0.45, high, -0.80 * leg.reach)
+                // Presque tendues et plus basses que la hanche : pliées, leurs genoux sortiraient de
+                // l'eau.
+                let high = -0.30 * stand + 0.05 * phase.cos() * stand;
+                vec3(out * 0.45, high, -0.90 * leg.reach)
             }
         } else if leg.girdle > 0 {
             // Antérieurs couchés contre la poitrine.
@@ -215,6 +219,16 @@ impl Rig {
         self.roll = lerp(self.roll, goal_roll, ease(quick, delta));
         self.steady_height = lerp(self.steady_height, self.mean_height(), ease(9.0, delta));
     }
+}
+
+/// À quelle profondeur sous la hanche le pied rame. Une patte étalée, bien plus longue que le corps
+/// n'est haut, s'étend sous le corps au lieu d'arquer le genou hors de l'eau, mais jamais dans le
+/// fond.
+fn paddle_depth(leg: &Leg, motion: &Motion, stand: f64, out: f64) -> f64 {
+    let free = (motion.height - motion.floor_height).max(0.0);
+    let long = PADDLE_REACH * leg.reach;
+    let low = (long * long - out * out).max(0.0).sqrt();
+    low.clamp(0.66 * stand, 0.66 * stand + free)
 }
 
 /// En vol, le sol est hors de portée des pattes : plus de `AIRBORNE_HIPS` hauteurs de hanche, et

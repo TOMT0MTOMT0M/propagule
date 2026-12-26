@@ -37,7 +37,7 @@ pub mod trame;
 pub mod veil;
 pub mod veil_cloth;
 
-pub use coat::{dress, grow, Coat, Dressed, Grown, Pattern};
+pub use coat::{dress, face, grow, Coat, Dressed, Grown, Pattern};
 pub use fast_surface_nets::glam;
 pub use heads::HeadKind;
 pub use mesher::{build, build_with_head, CreatureMesh, MeshError, Quality};
