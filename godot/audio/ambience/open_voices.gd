@@ -208,11 +208,13 @@ func _open_sauterelles(_variant: int, random_seed: int) -> AudioStreamWAV:
 
 
 func _open_houle(_variant: int, random_seed: int) -> AudioStreamWAV:
-	# La mer au loin : un grondement grave qui monte et retombe lentement, sans vague lisible.
+	# La mer au loin : un souffle large qui monte et retombe lentement, sans vague lisible. Rien de
+	# sourd : un fond sous 400 Hz seul se prend pour une oreille sous l'eau (partie de Tom, 26/12).
 	var c := Canvas.new(31.0, 22050, random_seed)
-	_air(c, 31.0, 3.7, Vector2(90.0, 240.0), Vector2(0.15, 1.0), 0.15, false)
-	_air(c, 31.0, 2.3, Vector2(250.0, 520.0), Vector2(0.0, 0.25), 0.2, true)
-	return _loop(c, 45.0, 700.0, 4.0)
+	_air(c, 31.0, 3.7, Vector2(420.0, 900.0), Vector2(0.15, 1.0), 0.1, true)
+	_air(c, 31.0, 2.3, Vector2(1100.0, 2100.0), Vector2(0.05, 0.4), 0.1, true)
+	_air(c, 31.0, 5.1, Vector2(160.0, 300.0), Vector2(0.05, 0.25), 0.1, true)
+	return _loop(c, 180.0, 2600.0, 4.0)
 
 
 func _open_vague(variant: int, random_seed: int) -> AudioStreamWAV:
@@ -262,10 +264,11 @@ func _open_vague(variant: int, random_seed: int) -> AudioStreamWAV:
 		var spread := func(t: float) -> float:
 			return 0.3 * smoothstep(0.0, 0.5, t) * exp(-t * 2.2 / wash) * boil.call(t)
 		c.noise(rise + 0.15, wash + 1.0, foam, spread, 0.0, false, lean + side)
+	# L'écume crépite en bulles minuscules. Plus grosses, ce sont les bulles graves de la cellule.
 	for i in int(wash * 190.0):
 		var x := pow(c.rng.randf(), 1.6)
 		var level := 0.09 * (1.0 - x) * c.rng.randf()
-		var hz := c.rng.randf_range(450.0, 2200.0)
+		var hz := c.rng.randf_range(1800.0, 4200.0)
 		Cell._drop(c, crash + wash * x, hz, level, lean + c.rng.randf_range(-0.8, 0.8))
 	# Le retrait : l'eau mince redescend en tirant le fond, les galets se cognent puis se calent.
 	var drain := func(t: float) -> float: return 1500.0 * exp(-t / back) + 250.0

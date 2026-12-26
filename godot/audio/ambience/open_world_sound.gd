@@ -28,7 +28,7 @@ const GAIN := {
 	"cigales": 0.06,
 	"sauterelles": 0.14,
 	"roche": 0.55,
-	"houle": 0.18,
+	"houle": 0.14,
 	"sable": 0.45,
 	"filet": 0.3,
 	"ruisseau": 0.32,
@@ -51,9 +51,15 @@ const SEA := &"WorldSea"
 const STREAM := &"WorldStream"
 ## Distance tenue pour « pas de mer », « pas de rivière » (m).
 const NONE_M := 2000.0
-## La mer : on l'entend jusqu'à `x` m, les vagues se détaillent sous `y` m.
-const SEA_REACH := 700.0
+## La mer : un souffle lointain jusqu'à `SEA_REACH` m, à plein sous `SEA_FULL` m et deux fois
+## moins fort à chaque doublement de la distance. Une vague ne se distingue que sous `WAVE_REACH`
+## m et ne se détaille que sous `SURF_NEAR` m : plus loin, on la croirait tout contre l'oreille.
+const SEA_REACH := 500.0
+const SEA_FULL := 60.0
+const WAVE_REACH := 180.0
 const SURF_NEAR := 55.0
+## Le plus sourd que la distance rend la mer (Hz) : plus bas, on se croit sous l'eau.
+const SEA_FAR_HZ := 2600.0
 const WAVE_EVERY := Vector2(6.0, 14.0)
 const WAVES := 8
 ## Aucune vague calculée : on revient voir après tant de secondes.
@@ -334,7 +340,10 @@ func goals() -> Dictionary:
 	rock *= (1.0 - 0.7 * cover) * (0.65 + 0.6 * _ridge)
 	out["roche"] = rock * (0.08 + 0.92 * pow(wind, 1.6)) * hold
 	out["sable"] = Biomes.mix(_shares, Biomes.SAND) * open * smoothstep(0.1, 0.8, wind) * hold
-	out["houle"] = 1.0 - smoothstep(60.0, SEA_REACH, _sea)
+	out["houle"] = SEA_FULL / maxf(_sea, SEA_FULL)
+	out["houle"] *= 1.0 - smoothstep(0.6 * SEA_REACH, SEA_REACH, _sea)
+	# Au bord, le souffle s'efface devant les vagues.
+	out["houle"] *= lerpf(0.35, 1.0, smoothstep(10.0, 1.5 * SEA_FULL, _sea))
 	# Les insectes chantent le jour, au sec, et pas en altitude.
 	var night := float(_body.get("night", 0.0))
 	var warm := (1.0 - snow) * (1.0 - clampf(3.0 * float(_ambience.get("_rain")), 0.0, 1.0))
@@ -379,7 +388,7 @@ func _cap(out: Dictionary) -> void:
 	var flowing := RIVERS.any(func(layer: String) -> bool: return _players.has(layer))
 	ranked.append([water * (1.25 if flowing else 1.0), RIVERS])
 	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
-	var room := LAYERS - (1 if _sea < SEA_REACH else 0)
+	var room := LAYERS - (1 if _sea < WAVE_REACH else 0)
 	for i in range(room, ranked.size()):
 		for layer: String in ranked[i][1]:
 			out[layer] = 0.0
@@ -502,7 +511,7 @@ func _place(delta: float) -> void:
 	var placed := smoothstep(SEA_PLACED.x, SEA_PLACED.y, _sea)
 	var side := clampf(_sea_way.dot(right), -1.0, 1.0)
 	_sea_pan.pan = lerpf(_sea_pan.pan, side * lerpf(0.3, 0.75, far) * placed, t)
-	_sea_filter.cutoff_hz = 6500.0 * pow(900.0 / 6500.0, far)
+	_sea_filter.cutoff_hz = 6500.0 * pow(SEA_FAR_HZ / 6500.0, far)
 	side = clampf(_river_way.dot(right), -1.0, 1.0)
 	_stream_pan.pan = lerpf(_stream_pan.pan, side * clampf(_river / 20.0, 0.1, 0.75), t)
 	var near := clampf(_force / RIVER_FULL, 0.0, 1.0)
@@ -527,7 +536,7 @@ func _update_waves(delta: float) -> void:
 			_shot(_pending[i][1], _pending[i][2], _pending[i][3])
 			_pending.remove_at(i)
 	_next_wave -= delta
-	if _next_wave > 0.0 or _sea >= SEA_REACH:
+	if _next_wave > 0.0 or _sea >= WAVE_REACH:
 		return
 	if _free_waves().is_empty():
 		_next_wave = WAVE_RETRY
@@ -538,8 +547,8 @@ func _update_waves(delta: float) -> void:
 		_set_left = randi_range(2, 4) if _big else randi_range(1, 3)
 	_set_left -= 1
 	var height := BIG_DB if _big else SMALL_DB
-	var far := clampf(inverse_lerp(10.0, SEA_REACH, _sea), 0.0, 1.0)
-	var db := lerpf(-12.0, -27.0, pow(far, 0.7))
+	var far := clampf(inverse_lerp(10.0, WAVE_REACH, _sea), 0.0, 1.0)
+	var db := lerpf(-12.0, -36.0, pow(far, 0.7))
 	_shot("ouvert-vague_%d" % _draw_wave(), db + randf_range(height.x, height.y))
 	if randf() < ECHO_ODDS and not _free_waves().is_empty():
 		var other := "ouvert-vague_%d" % _draw_wave()

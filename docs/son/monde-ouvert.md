@@ -34,8 +34,8 @@ Sans `heard` dans le pont, le monde sonne comme une prairie : vent, arbres réel
 | `sable` | désert : un vent sec et bas qui pousse des grains, puis de longs silences (le vent de fond y est presque coupé) |
 | `cigales` | maquis (et un peu savane), de jour, au sec : grésillement pulsé entre 2,5 et 4 kHz, à bas niveau |
 | `sauterelles` | prairie (et un peu savane, marais), à découvert, au sec : nappes de trilles ; plus rares la nuit |
-| `vague` (8), `ressac` (4) | à moins de 700 m : une vague toutes les 6 à 14 s, par séries de grosses et de petites, souvent doublée d'une plus lointaine ; montée, rupture, écume, retrait ; sous 55 m le retrait se détaille, en fondu ; sous 12 m la mer entoure au lieu de venir d'un côté (`sea_way` se retourne au trait de côte) |
-| `houle` | grondement, de 700 m à 60 m |
+| `vague` (8), `ressac` (4) | à moins de 180 m (`WAVE_REACH`) : une vague toutes les 6 à 14 s, par séries de grosses et de petites, souvent doublée d'une plus lointaine ; montée, rupture, écume, retrait ; sous 55 m le retrait se détaille, en fondu ; sous 12 m la mer entoure au lieu de venir d'un côté (`sea_way` se retourne au trait de côte) |
+| `houle` | souffle large de la mer au loin, à plein sous 60 m, deux fois moins fort à chaque doublement de la distance, éteint à 500 m (`SEA_REACH`) ; au bord, il s'efface devant les vagues |
 | `filet`, `ruisseau`, `riviere` | volume tiré de la force `√débit × (1 − d/300)² / (d + 12)` (continue, à la différence de la distance et du débit) ; le genre suit le débit en fondu (filet sous 200, rivière au-delà de 1 100 environ) |
 
 Hors le vent, le corps et les insectes, trois couches tenues au plus, deux quand les vagues jouent : les plus faibles se taisent. Un changement de milieu se fond en 5 s environ (`BLEND_S`). Un lecteur éteint est rendu.
@@ -97,6 +97,7 @@ Les lignes maquis, prairie, désert et côte datent des recettes retouchées (m�
 - Jamais écouté. Doutes : le maquis (froissements par bouffées), les vagues et les insectes sont à juger à l'oreille.
 - `quiet()` rend les couches d'ici, pas le fond de météo de la rive (vent, pluie) : il reste audible pendant un voyage (-26 à -36 dB efficaces dans les essais).
 - La musique du monde ouvert a sa page : [musique.md](musique.md), « Le monde ouvert ».
+- **Une mer lointaine et sourde se prend pour une oreille sous l'eau** (partie de Tom, 26/12 : désert à 310 m d'une côte). La houle était un fond sous 400 Hz, presque pas baissé par la distance, 15 dB au-dessus du vent et du sable, et des vagues entières sonnaient à 700 m avec les bulles de la cellule. Garder du souffle au-dessus de 400 Hz, un filtre jamais sous 2 600 Hz (`SEA_FAR_HZ`), et des bulles d'écume au-dessus de 1 800 Hz.
 - Au premier lancement, la mer n'est pas là tout de suite : une vague se calcule en une seconde ou deux, mais elle attend son tour derrière les pas et le vent. Tant qu'aucune n'est prête, le tirage réessaie toutes les secondes ; ensuite il ne prend que parmi les vagues prêtes.
 - Rivières : muettes en jeu ; leurs extraits sont rendus avec l'interrupteur ouvert.
 - Pas sur le sable : adoucis le 25/12/2026 (de 69 % à 1,9 % d'énergie au-dessus de 4 kHz sur la recette seule), à écouter quand même.
