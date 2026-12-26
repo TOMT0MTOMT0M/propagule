@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Jeton des passages Rust : deux de front sur la machine (décision 160), tous arbres et projets confondus.
+# Jeton des passages Rust : trois de front sur la machine, moins un par grande fenêtre du jeu ouverte (décisions 160,
+# 170 et 171 : les deux gels du 26/12 mêlaient grandes fenêtres et compilations), tous arbres et projets confondus.
 # Appel direct : `bash scripts/rust.sh test -p creature_core` (au lieu de `cargo test …`).
 # Dans un script : `. scripts/rust-token.sh`, puis `rust_token_take <qui>` : attend une place, la prend, la rend
 # à la sortie du script. `rust_token_release` la rend plus tôt.
@@ -7,7 +8,7 @@
 #    `clippy` compte pour un, même s'il lance un second cargo ; un cargo qui attend le verrou d'un autre compte.
 #    `rust-tests.sh` compte pour un du début à la fin, même quand ses programmes de test tournent sans cargo.
 #  - Un cargo lancé à la main, sans jeton, n'est pas retenu, mais il est compté : les suivants l'attendent.
-#  - Places : dossiers out/studio/rust-1.lock et rust-2.lock de l'arbre principal. Une place dont le script est
+#  - Places : dossiers out/studio/rust-1.lock à rust-3.lock de l'arbre principal. Une place dont le script est
 #    mort est reprise tout de suite ; sans battement depuis 3 min (machine redémarrée), elle l'est aussi.
 #  - File par ordre d'arrivée : `cat out/studio/rust.queue/*`. Journal : out/studio/rust.log.
 #  - Rien sous 8 Go de mémoire libre. Tom joue : le script s'arrête, code 75, « <RUST_VERDICT>: REFUSED ».
@@ -18,7 +19,7 @@ _rust_home="$(cd "$(dirname "${BASH_SOURCE[0]}")" && cd "$(git rev-parse --git-c
 if [ -f "$_rust_home" ] && ! [ "${BASH_SOURCE[0]}" -ef "$_rust_home" ]; then
   . "$_rust_home"; return 0
 fi
-RUST_MAX="${MACHINE_RUST_MAX:-2}"
+RUST_MAX="${MACHINE_RUST_MAX:-3}"
 RUST_RAM_MIN="${MACHINE_RAM_MIN:-8}"
 _rust_studio="${_rust_home%/scripts/*}/out/studio"
 mkdir -p "$_rust_studio"
@@ -54,6 +55,16 @@ _rust_running() {
     "$m $([math]::Max(0, $r))"' 2>/dev/null | tr -d '\r')"
   _marked="${_marked:-0}"; _raw="${_raw:-0}"
 }
+# Passages permis en ce moment, dans _cap : un de moins par grande fenêtre ouverte, et un pour celle qui attend (sinon
+# les passages la feraient attendre sans fin) ; un au moins. Une place de fenêtre
+# sans battement depuis 3 min ne compte pas ; les petites (window-small*) non plus, elles chargent peu la carte.
+rust_token_cap() {
+  local open
+  open="$(find "$_rust_studio" -maxdepth 1 -type d -name 'window*.lock' ! -name 'window-small*' -mmin -3 2>/dev/null | wc -l)"
+  if [ -n "$(find "$_rust_studio/window.queue" "$_rust_studio/window.queue-photo" -type f -mmin -2 2>/dev/null)" ] ||
+    { [ ! -d "$_rust_studio/window.lock" ] && [ -n "$(find "$_rust_studio/window.round" -mmin -2 2>/dev/null)" ]; }; then open=$((open + 1)); fi
+  _cap=$((RUST_MAX - open)); [ "$_cap" -ge 1 ] || _cap=1
+}
 # Places tenues, dans _held.
 _rust_places() {
   local k; _held=0
@@ -65,11 +76,11 @@ rust_token_count() {
   _used=$(((_marked > _held ? _marked : _held) + _raw))
 }
 _rust_try() {
-  local gate="$_rust_studio/rust.gate" k dir id _held _ram got=1
+  local gate="$_rust_studio/rust.gate" k dir id _held _ram _cap got=1
   _rust_free_ram
   if [ -n "$_ram" ] && [ "$_ram" -lt "$RUST_RAM_MIN" ]; then _why="moins de $RUST_RAM_MIN Go de mémoire libre"; return 1; fi
-  _rust_places
-  if [ "$_held" -ge "$RUST_MAX" ]; then
+  _rust_places; rust_token_cap
+  if [ "$_held" -ge "$_cap" ]; then
     _why="$_held places prises : $(cat "$_rust_studio"/rust-*.lock/owner 2>/dev/null | tr '\n' ';')"; return 1
   fi
   _rust_running # coûte une seconde ou deux : avant le verrou
@@ -80,8 +91,8 @@ _rust_try() {
   fi
   mkdir "$gate" 2>/dev/null || { _why="une autre prise en cours"; return 1; }
   echo "$$" > "$gate/pid"
-  _rust_places
-  if [ $(((_marked > _held ? _marked : _held) + _raw)) -lt "$RUST_MAX" ]; then
+  _rust_places; rust_token_cap
+  if [ $(((_marked > _held ? _marked : _held) + _raw)) -lt "$_cap" ]; then
     for ((k = 1; k <= RUST_MAX; k++)); do
       dir="$_rust_studio/rust-$k.lock"
       _rust_held "$dir" && continue
@@ -94,7 +105,7 @@ _rust_try() {
       got=0; break
     done
   else
-    _why="$_held place(s) prise(s), $_raw cargo sans jeton, $RUST_MAX au plus : $(cat "$_rust_studio"/rust-*.lock/owner 2>/dev/null | tr '\n' ';')"
+    _why="$_held place(s) prise(s), $_raw cargo sans jeton, $_cap au plus : $(cat "$_rust_studio"/rust-*.lock/owner 2>/dev/null | tr '\n' ';')"
   fi
   rm -f "$gate/pid"; rmdir "$gate" 2>/dev/null
   return $got

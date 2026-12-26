@@ -19,13 +19,20 @@ mkdir -p out
 # grand), sauvegarde et réglages à part (ni la partie ni le plein écran « ultra » de Tom).
 SIZE="${SHORE_CHECK_SIZE:-480x270}"
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
+# Une des places de petite fenêtre (scripts/window-token.sh). Tom joue : le jeton arrête ce script,
+# « SHORE-CHECK: REFUSED », code 75. Agrandie, la fenêtre prend une place de capture.
+WINDOW_VERDICT=SHORE-CHECK
+. scripts/window-token.sh
+if [ "$SIZE" = 480x270 ]; then window_small_take "rive $PWD" 480; else window_photo_take "rive $PWD" 480; fi
+# Un dossier de joueur par place : deux contrôles de front n'écrivent pas dans le même.
+PLACE="-$WINDOW_TOKEN_SLOT"; [ "$PLACE" = -small1 ] && PLACE=""
 # Profil « preuve » (barreau 3) : TOUS les systèmes actifs (ombres, herbe et ses ombres, lumière
 # rebondie, brume, reflets, flou, relief du sol : leurs chemins de code et leurs shaders
 # tournent), quantités au plus bas que les réglages admettent. Jamais pour juger une image ni
 # pour mesurer. Il vit dans un dossier de réglages à part, réécrit à chaque contrôle ;
 # SHORE_CHECK_PROFILE=jeu pour les réglages par défaut du jeu.
 if [ "${SHORE_CHECK_PROFILE:-preuve}" = preuve ]; then
-  OWN="$MAIN/out/studio/preuve-appdata"
+  OWN="$MAIN/out/studio/preuve-appdata$PLACE"
   mkdir -p "$OWN/Godot/app_userdata/PROPAGULE"
   cat > "$OWN/Godot/app_userdata/PROPAGULE/settings.cfg" <<'CFG'
 [video]
@@ -54,16 +61,11 @@ vignette=true
 grain=true
 CFG
 else
-  OWN="$MAIN/out/studio/tour-appdata"
+  OWN="$MAIN/out/studio/tour-appdata$PLACE"
   mkdir -p "$OWN"
 fi
 APPDATA="$(cd "$OWN" && pwd -W 2>/dev/null || pwd)"
 export APPDATA
-# Une des trois places de petite fenêtre (scripts/window-token.sh). Tom joue : le jeton arrête ce script,
-# « SHORE-CHECK: REFUSED », code 75. Agrandie, la fenêtre prend une place de capture.
-WINDOW_VERDICT=SHORE-CHECK
-. scripts/window-token.sh
-if [ "$SIZE" = 480x270 ]; then window_small_take "rive $PWD" 480; else window_photo_take "rive $PWD" 480; fi
 "$GODOT" --path godot --max-fps 60 --windowed --resolution "$SIZE" --position 0,0 -- \
   --start=creature --autoplay --haste >"$LOG" 2>&1 &
 PID=$!

@@ -13,13 +13,14 @@ LOG="out/world-check.log"
 PATTERN="^SCRIPT ERROR|^SHADER ERROR|^ERROR:|Parse Error"
 mkdir -p out
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
-# Dossier joueur propre à ce contrôle, qualité basse : jamais pour juger une image ni pour mesurer.
-OWN="$MAIN/out/studio/monde-appdata"; mkdir -p "$OWN"
-APPDATA="$(cd "$OWN" && pwd -W 2>/dev/null || pwd)"; export APPDATA
 SIZE="${WORLD_CHECK_SIZE:-480x270}"
 WINDOW_VERDICT=WORLD-CHECK # Tom joue : le jeton arrête ce script, « WORLD-CHECK: REFUSED », code 75
 . scripts/window-token.sh
 if [ "$SIZE" = 480x270 ]; then window_small_take "monde $PWD" 300; else window_photo_take "monde $PWD" 300; fi
+PLACE="-$WINDOW_TOKEN_SLOT"; [ "$PLACE" = -small1 ] && PLACE=""
+# Dossier joueur propre à ce contrôle et à sa place, qualité basse : jamais pour juger une image ni pour mesurer.
+OWN="$MAIN/out/studio/monde-appdata$PLACE"; mkdir -p "$OWN"
+APPDATA="$(cd "$OWN" && pwd -W 2>/dev/null || pwd)"; export APPDATA
 "$GODOT" --path godot --max-fps 60 --windowed --resolution "$SIZE" --position 0,0 -- \
   --world=open --seed=1 --quality=0 >"$LOG" 2>&1 &
 PID=$!
