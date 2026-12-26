@@ -101,6 +101,7 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | Document | À quoi il sert | État |
 |---|---|---|
 | [decisions.md](propositions/decisions.md) | Décisions prises, fait foi | à jour |
+| [gameplay-complet.md](propositions/gameplay-complet.md) | Rendre le jeu plus complet : dix choix pour Tom, trois vagues, ce qui change ou s'annule | proposition du 27/12, attend Tom |
 | [phase-cellule.md](propositions/phase-cellule.md) | Design complet de la phase cellule | proposition, construite en partie ; touches et multijoueur à relire avec le code et la décision 30 |
 | [boucle-de-jeu.md](propositions/boucle-de-jeu.md) | Récompenses, difficulté, ordre des règles à ajouter | proposition ; lignes 1, 2, 4 à 8 faites |
 | [progression.md](propositions/progression.md) | Déblocages (Lignée et Strate), complétion | proposition ; premier lot de la Strate fait |
