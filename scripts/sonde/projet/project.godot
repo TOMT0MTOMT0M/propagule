@@ -1,0 +1,7 @@
+; Le petit projet que `sonde.sh` recopie sous out/sonde/ : le pont Rust seul, sans rien du jeu.
+config_version=5
+
+[application]
+
+config/name="sonde"
+config/features=PackedStringArray("4.8")

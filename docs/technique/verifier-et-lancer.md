@@ -25,6 +25,7 @@ Sans fenêtre (`--headless`), Godot ne dessine rien : ni captures, ni shaders co
 | `shot.sh` | une capture d'une scène | oui | non | `SHOT: PASS` ou `FAIL` |
 | `install-bridge.sh` | pose dans le jeu la DLL du dernier état vérifié | non | non | `BRIDGE: INSTALLED`, `SAME` ou `FAIL` |
 | `film/deposer.sh`, `film/file.sh` | un bout du jeu filmé en pleine qualité, pour le juger en mouvement : [tourner-un-film.md](tourner-un-film.md) | oui, par le jeton | non | `FILM: PASS` ou `FAIL`, une ligne par prise |
+| `sonde/sonde.sh lieux.gd`, `verif-plans.gd`, `faune.gd` | hauteur du sol, lacs, arbres et espèces demandés au pont sans ouvrir le jeu ; caméras et bancs : [cameras-et-bancs.md](cameras-et-bancs.md) | non | non | `SONDE: PASS` ou `FAIL`, 30 s |
 
 ## Variables
 
