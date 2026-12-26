@@ -1,12 +1,12 @@
 # Tableau de `dir-technique`
 
-## État au 26/12/2026, 20 h 30, après le film
+## État au 26/12/2026, 20 h 45, après le film
 
 Fait foi avant tout ce qui suit. Note de reprise complète : `out/essaim/dir-technique/REPRISE.md`.
 
 - **Film de présentation : livré** (32 plans, 2 min 53). File de tournage et montage par cette direction ; bilan : [bilan-film-2026-12-26.md](bilan-film-2026-12-26.md). Remonté depuis les prises après le ménage : son identique, images identiques à la compression près.
-- **Version jouable : `b23fbdf`**, ronde PASS (17 h 43). Niveaux de détail des bêtes dedans ; non essayés : foule, nuit, gain mesuré. Shader des muscles `7af5f89` pas dedans.
-- **Ordre de reprise** : 1) outils du film dans le dépôt ; 2) une ronde, qui fait entrer les muscles ; 3) les mesures, au retour de Tom.
+- **Version jouable : `e8313b8`**, ronde PASS (20 h 40), 28 captures regardées. Dedans : niveaux de détail des bêtes (non essayés : foule, nuit, gain mesuré), shader des muscles `7af5f89` (aucune capture de la ronde ne le montre), pas des troupeaux `60a5e92` (jamais écoutés).
+- **Ordre de reprise** : 1) outils du film dans le dépôt ; 2) les mesures, au retour de Tom.
 - **Non résolu** : gels du PC (pilote de la carte à réinstaller par Tom, sa décision) ; image bloquée 4 à 6 s en course (le lot 3 des bêtes attend).
 - **Pas commencé** : cache de terrain commun aux essais, `compresser.sh` appelé par `vue.sh`, liste des dossiers orphelins de `out/essaim`.
 - **Ménage** : environ 14 Go rendus, plus aucune copie de travail. Les chemins `perf-betes/tree` et `perf-globe/tree` n'existent plus.
