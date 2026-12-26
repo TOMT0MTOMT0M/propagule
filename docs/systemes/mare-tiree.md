@@ -41,8 +41,8 @@ Sur 200 graines, l'essaim de deux mares a un plan ou un groupement différent da
 - Fiches de plusieurs graines, sans image : `cargo run -p core_sim --example ponds -- <lieu> <graine> <graine>…`
 - Équilibre, une minute : `cargo test --release -p godot_bridge -- --ignored --nocapture balance`
 - Mare fixe, pour les preuves seulement : argument `--pond=fixed`, ou `start_game({"pond": "fixed"})`. Le banc `start_solo` reste sur elle.
-- Planches des graines 1 et 27, notées par le `juge` puis retouchées (lieu 1, palier 4, 1080p, « élevé » ; l’image « rivale » de la graine 27 est prise en menant le joueur vers elle) : `out/essaim/dir-jeu/mare-image/planche-deux-graines.png`, `planche-graine-1.png`, `planche-graine-27.png`.
-- Petites espèces, graines 1, 27, 5 et 6, fond du jeu et fond uni : `out/essaim/dir-jeu/petites/planche-petites.png` (version 3, vue par le `juge`), `planche-petites-v4.png` (version 4, regardée par `dir-jeu` seulement).
+- Planches des graines 1 et 27, notées par le `juge` puis retouchées (lieu 1, palier 4, 1080p, « élevé » ; l’image « rivale » de la graine 27 est prise en menant le joueur vers elle) : `out/essaim/dir-jeu/mare-image/planche-deux-graines.jpg`, `planche-graine-1.png`, `planche-graine-27.png`.
+- Petites espèces, graines 1, 27, 5 et 6, fond du jeu et fond uni : `out/essaim/dir-jeu/petites/planche-petites.jpg` (version 3, vue par le `juge`), `planche-petites-v4.png` (version 4, regardée par `dir-jeu` seulement).
 
 ## Équilibre mesuré (25/12, robots à la place du joueur et des rivales)
 

@@ -127,7 +127,7 @@ Le corps du joueur et ses quatre familles de départ ne sont pas concernés : c'
 
 1. Lot 3 : image dans le jeu, de derrière, une fois branché (la DLL est posée).
 2. D3 : course des échasses et croupe de la dalle (ci-dessus), puis D4 jambes, l'écart Rust et GDScript de l'éventail (`RIGDIFF`, présent aussi sur les corps hérités), la dalle qui s'écrase de 6 cm au départ de la marche, la bouche visée sur la tête (avec son shader).
-3. Ailes dressées à la verticale (cause trouvée : couchées le long du dos, elles suivent le corps qui s'incline comme la pente, 73° sur 65°) qui barrent l'écran contre une pente très raide : `out/essaim/dir-jeu/preuve-images/camera-pente.png`, à rejouer par `run.sh` du même dossier (vue « pente »). Le joueur y a été posé par un outil : à confirmer en jeu d'abord.
+3. Ailes dressées à la verticale (cause trouvée : couchées le long du dos, elles suivent le corps qui s'incline comme la pente, 73° sur 65°) qui barrent l'écran contre une pente très raide : `out/essaim/dir-jeu/preuve-images/camera-pente.jpg`, à rejouer par `run.sh` du même dossier (vue « pente »). Le joueur y a été posé par un outil : à confirmer en jeu d'abord.
 4. Squelette d'abord : D4 jambes (à plat, sur les doigts, sur la pointe) ; attention, `supports.rs` fixe les angles de la patte du bipède.
 5. D1, points à revoir : le cuir pèse mais ne se voit pas ; l'éventail grand ou cuirassé ne fait plus que planer ; dalle petite, courte et cuirassée : sprint à peine au-dessus de la croisière.
 6. Pic à la naissance d'un corps (`take_skin` jusqu'à 240 ms, habillage 65 ms), relectures compactes du pont, `BodyRig.lead` pour l'Affût et l'Aplomb.
@@ -197,7 +197,7 @@ Contrat des lots d'espèces, cibles chiffrées : `out/essaim/dir-creatures/espec
 | De | Demande | État |
 |---|---|---|
 | `dir-jeu` (23/12) | `footfall` devrait donner la patte (un entier par patte), pour que `footstep(leg)` évite le même son deux fois | demandé |
-| `dir-jeu` (23/12) | Motif de robe sur les ailes : l'éditeur envoie déjà `motif`, mais `wing.gdshader` (après la ligne 117) et `veil.gdshader` ne le lisent pas ; seul « Uni » s'y voit. Images : `out/essaim/dir-jeu/editeur2/img/planche-motifs.png` | fait : les cinq motifs se lisent aile ouverte, peu repliée ; à revoir dans l'éditeur |
+| `dir-jeu` (23/12) | Motif de robe sur les ailes : l'éditeur envoie déjà `motif`, mais `wing.gdshader` (après la ligne 117) et `veil.gdshader` ne le lisent pas ; seul « Uni » s'y voit. Images : `out/essaim/dir-jeu/editeur2/img/planche-motifs.jpg` | fait : les cinq motifs se lisent aile ouverte, peu repliée ; à revoir dans l'éditeur |
 | `dir-jeu` (23/12) | `Creature.setup` fige l'image 0,30 à 0,53 s quand une chair neuve est posée dans l'éditeur (peau déjà prête) : à étaler ou à passer hors du fil principal | demandé |
 | `dir-jeu` (23/12) | Os et robe vus par le `juge` (5 et 6 sur 10) : ailes repliées en faisceau d'aiguilles plus long que la queue, orbites en anneaux détachés du crâne, ni bassin ni omoplate lisibles ; pattes arrière vertes et épines roses quelle que soit la teinte ; « Uni » garde des rayures. Images : `out/essaim/dir-jeu/editeur2/img/` | demandé |
 | `dir-jeu` (23/12) | Pattes trempées presque noires : essayer `* 0.45` au lieu de `* 0.2` à `skin.gdshader:545` (non essayé) | fait : `* 0.36`, saturation 1,35 |

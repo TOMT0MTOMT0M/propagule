@@ -109,7 +109,7 @@ Ne pas toucher : profondeur de champ, halo, force des reflets, `VIGNETTE`, `GRAI
 À chaque point : lot en cours terminé et commité, rien de nouveau lancé avant d'avoir écrit ici et envoyé au producteur quatre listes (livré ; livré mais pas branché par une autre direction ; attendu d'une autre ; oublis possibles, en relisant `docs/ESSAIS.md`). Recherche en ligne (règle 9) : un agent de recherche avant chaque tâche ; étude en cours pour le lot triangles (`docs/references/reduire-les-triangles.md`).
 
 ### Défauts vus en jeu par le producteur (22/12, 14 h)
-- Gros rocher moussu qui flotte sur une pente (`out/essaim/dir-jeu-retouches/rive/22-rive-besoins.png`) : priorité du lot modèles.
+- Gros rocher moussu qui flotte sur une pente (`out/essaim/dir-jeu-retouches/rive/22-rive-besoins.jpg`) : priorité du lot modèles.
 - Texture du sol étirée au premier plan sur une pente (même image) : `terrain.gdshader`, à reprendre après le moteur de traces (lot T, suite).
 - Glaciers du fond en blocs bleus à motif répété, plaques de neige en taches plates aux bords déchiquetés (`out/studio/tour-1355/07-boire.png`) : glaciers au lot modèles, plaques de neige au moteur de traces ou à M2.
 - Légende de l'ouverture : contrôle du style à faire.
@@ -216,7 +216,7 @@ Règle proposée : la graine de la partie donne une graine météo, une graine d
 
 ## Demandes reçues
 
-- **`dir-jeu`, 23/12 — il pleut sous le toit du gîte** (gouttes et ronds au sol à l'intérieur ; `out/essaim/dir-jeu/captures-2312/11-gite.png`, `10-nuit.png`, Rues basses, orage). Demande : ni gouttes ni ronds dans un disque de 2 m autour de `den.place` (`den.gd` expose `place` et `mouth`). L'intérieur trop noir en plein jour est traité par `dir-jeu`. Non commencé. Rappel : `Shelter.build` fige 504 ms d'un bloc.
+- **`dir-jeu`, 23/12 — il pleut sous le toit du gîte** (gouttes et ronds au sol à l'intérieur ; `out/essaim/dir-jeu/captures-2312/11-gite.jpg`, `10-nuit.png`, Rues basses, orage). Demande : ni gouttes ni ronds dans un disque de 2 m autour de `den.place` (`den.gd` expose `place` et `mouth`). L'intérieur trop noir en plein jour est traité par `dir-jeu`. Non commencé. Rappel : `Shelter.build` fige 504 ms d'un bloc.
 
 | De | Quoi | État |
 |---|---|---|
