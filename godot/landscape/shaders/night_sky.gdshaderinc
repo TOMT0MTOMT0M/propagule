@@ -10,6 +10,12 @@ uniform sampler2D dome : filter_linear, repeat_disable; // nuages calculés au c
 uniform float night = 0.0;
 uniform float night_gain = 1.0; // compense l'énergie du fond, baissée la nuit
 uniform vec3 moon_dir = vec3(-0.6, 0.5, 0.6);
+// Les nuages sont cuits pour un soleil à 14°. Ce qui leur en reste à cette heure : lumière directe, et
+// lumière du ciel sur leurs côtés à l'ombre (`weather/open_sky.gd`). À 1, tels qu'ils sont cuits.
+uniform vec3 cloud_day = vec3(1.0);
+uniform float cloud_shade = 1.0;
+uniform float star_light = 1.0; // éclat des étoiles, 0 tant que le soir est trop clair pour elles
+const float CLOUD_SHADED = 0.45; // clarté d'un côté à l'ombre, mesurée sur la cuisson
 
 vec4 dome_at(vec3 dir) {
 	vec3 o = dir / (abs(dir.x) + max(dir.y, 0.0) + abs(dir.z));
@@ -21,10 +27,13 @@ vec3 sky_cover(vec3 dir, vec3 base) {
 	float up = max(dir.y, 0.0);
 	if (up > 0.0) {
 		vec4 cloud = dome_at(dir);
-		base = base * cloud.a + cloud.rgb;
+		// Au-delà de cette clarté, c'est du soleil : les deux parts s'ajoutent, le relief ne s'inverse pas.
+		float clear = dot(cloud.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(1.0 - cloud.a, 0.001);
+		float sunny = max(1.0 - CLOUD_SHADED / max(clear, 0.001), 0.0);
+		base = base * cloud.a + cloud.rgb * (cloud_shade + (cloud_day - cloud_shade) * sunny);
 	}
 	// Ciel couvert : voûte grise, plus claire au zénith, soleil noyé.
-	vec3 lid = mix(vec3(0.42, 0.45, 0.50), vec3(0.62, 0.66, 0.74), up) * (0.85 + 0.3 * textureLod(dome, dir.xz * 0.45 / (up + 0.35) + 0.5, 0.0).a);
+	vec3 lid = mix(vec3(0.42, 0.45, 0.50), vec3(0.62, 0.66, 0.74), up) * (0.85 + 0.3 * textureLod(dome, dir.xz * 0.45 / (up + 0.35) + 0.5, 0.0).a) * cloud_shade;
 	base = mix(base, lid, wx_cloud * 0.95);
 	// Sous l'horizon : sol sombre, pour que l'ambiance vienne surtout d'en haut.
 	return mix(base, vec3(0.05, 0.05, 0.035), smoothstep(0.0, -0.12, dir.y));
@@ -73,7 +82,7 @@ vec3 night_sky(vec3 dir, float spread, float moon_gain) {
 	vec3 milky = mix(vec3(0.016, 0.024, 0.052), vec3(0.052, 0.040, 0.042), dust * band) * band * (0.35 + 1.5 * dust * dust) * (1.0 - 0.7 * lane);
 	float wink = 0.85 + 0.15 * sin(TIME * 2.3 + dot(floor(dir * 330.0), vec3(1.7, 3.1, 2.3)));
 	vec3 stars = wide_stars(dir, spread) * wink + wide_stars(dir.zxy * 1.63, spread * 1.63) * (0.12 + 0.5 * band);
-	color += (stars * 1.1 + milky) * above * open * open;
+	color += (stars * 1.1 + milky * star_light) * star_light * above * open * open;
 
 	// La lune, grossie pour qu'on la lise : mers sombres, bord adouci, halo.
 	float away = acos(clamp(mu, -1.0, 1.0));

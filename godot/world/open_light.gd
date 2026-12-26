@@ -8,6 +8,9 @@ const TURN_STEP := 3.0
 
 ## Le jour tourne ; sinon l'heure est figée, comme avant.
 var runs := false
+## Le ciel de nuit (`weather/open_sky.gd`), s'il y en a un, et le jour qu'il est.
+var sky: Node
+var day := 1
 var _hour := 0.0
 var _turned := INF
 ## L'air du jour, que la nuit efface et que l'aube doit rendre.
@@ -27,6 +30,8 @@ func apply(hour: float, rise := 0.0) -> void:
 	if runs:
 		_land._environment.ambient_light_energy = _air_power
 	super(hour, rise)
+	if sky != null:
+		sky.follow(day, hour)
 
 
 func height_at(hour: float) -> float:

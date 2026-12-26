@@ -7,7 +7,7 @@ extends Node3D
 ## `--ribbon=run|shots|check|walk|lake|trunk` (pilotes de preuve : `ribbon_pilot.gd`,
 ## `ribbon_walk.gd`, `ribbon_lake.gd`, `ribbon_trunk.gd`),
 ## `--quality=0..3`, `--no-woods` (sans arbres, pour comparer), `--no-herds` (sans bêtes),
-## `--no-music` (sans partition, `docs/son/musique.md`),
+## `--night-sky=off` (sans le ciel de nuit, pour comparer), `--no-music` (sans partition, `docs/son/musique.md`),
 ## `--debug` (menu F1, `docs/systemes/debug-monde-ouvert.md` ; sa sauvegarde est à part).
 ##
 ## Venu d'une lignée (`game/open_door.gd`), le monde lit sa vie dans un fichier à elle : corps,
@@ -32,6 +32,7 @@ const RibbonPilot := preload("res://world/ribbon_pilot.gd")
 const RibbonWalk := preload("res://world/ribbon_walk.gd")
 const OpenCamera := preload("res://world/open_camera.gd")
 const OpenSea := preload("res://world/open_sea.gd")
+const OpenSky := preload("res://weather/open_sky.gd")
 const OpenSound := preload("res://audio/ambience/open_world_sound.gd")
 const Soil := preload("res://world/soil.gd")
 const OpenLakes := preload("res://world/open_lakes.gd")
@@ -268,6 +269,9 @@ func _wake(saved: Dictionary) -> void:
 	_camera.face(heading)
 	_light = DayLight.new(land)
 	_light.take_day()
+	if options.get("night-sky", "") != "off":
+		_light.sky = OpenSky.new(_seed, land._dome, _light)
+		add_child(_light.sky)
 	# Un tour à blanc : le premier recentrage n'aura pas à découvrir les propriétés.
 	Rebase.new(Vector3.ZERO, Vector3.INF).apply(player)
 	_sound = OpenSound.new()
@@ -432,6 +436,7 @@ func _process(delta: float) -> void:
 		_debug.tools.hasten(step)
 	_life.follow(step)
 	_moves.follow(step)
+	_light.day = _life.now.get("day", 1)
 	_light.apply(_life.hour())
 	_camera.follow(step, player, _life.is_resting(), false, _pilot != null, _time, 0.0)
 	_sea.follow(player.motor.position)

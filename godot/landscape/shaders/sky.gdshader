@@ -8,6 +8,8 @@ uniform vec3 sun_dir = vec3(0.0, 0.2, -1.0);
 global uniform float wx_cloud;
 global uniform float wx_fog;
 uniform vec3 site_sky = vec3(1.0); // teinte de l'air du lieu
+// Air du crépuscule, pour la seule lumière d'ambiance (`weather/open_sky.gd`) ; on ne le voit pas dans le ciel.
+uniform vec3 dusk_air = vec3(0.0);
 
 // Ciel de nuit et couverture de nuages, communs avec les reflets de l'eau.
 #include "night_sky.gdshaderinc"
@@ -30,6 +32,10 @@ void sky() {
 		COLOR = sky_cover(EYEDIR, base);
 
 		COLOR *= site_sky;
+		if (AT_CUBEMAP_PASS) {
+			// Pas vers l'horizon : la brume y prend sa couleur, et les collines luiraient.
+			COLOR += dusk_air * smoothstep(0.2, 0.55, EYEDIR.y);
+		}
 
 		// La cuvette de reflets garde le ciel physique : la lumière ne change pas.
 		if (night > 0.0 && !AT_CUBEMAP_PASS) {

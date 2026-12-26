@@ -8,7 +8,7 @@ Dans le monde ouvert, les nuages s'éteignent avec le soleil, puis viennent les 
 
 **Principe.** Le ciel de nuit existe déjà dans le shader que porte le monde ouvert (`landscape/shaders/night_sky.gdshaderinc`) ; personne ne l'allume. On l'allume, puis on corrige sa lune et ses étoiles. Pas de second ciel.
 
-**Fichiers et directions.** Neufs, à `dir-monde` : `godot/weather/open_sky.gd` (heure, lune, réglages du ciel), `godot/weather/open_sky_proof.gd`. À `dir-monde` aussi : `landscape/shaders/night_sky.gdshaderinc`, `landscape/shaders/sky.gdshader`. À `dir-technique`, **la prévenir** : `world/open_world.gd` (deux lignes), `world/open_light.gd`, `world/open_sea.gd`, `world/shaders/open_sea.gdshader`. `shore/day_light.gd` et `shore/night_sky.gd` (`dir-jeu`) ne changent pas.
+**Fichiers et directions.** Neufs, à `dir-monde` : `godot/weather/open_sky.gd` (heure, lune, réglages du ciel), `godot/weather/open_sky_proof.gd`. À `dir-monde` aussi : `landscape/shaders/night_sky.gdshaderinc`, `landscape/shaders/sky.gdshader`. À `dir-technique`, **la prévenir** : `world/open_world.gd` (la création et le jour), `world/open_light.gd` (l'appel), `world/open_sea.gd`, `world/shaders/open_sea.gdshader`. `shore/day_light.gd` et `shore/night_sky.gd` (`dir-jeu`) ne changent pas.
 
 **Témoin commun.** `--night-sky=off` rend l'image d'aujourd'hui. Lieux, graine 1 : lac au couchant `10640,15030`, grand lac `9850,14658`, prairie `39178,24452`, plus une plage. Heures : 1,15 ; 1,4 ; 1,6 ; 2,2 ; 2,8.
 
@@ -37,26 +37,31 @@ Dans le monde ouvert, les nuages s'éteignent avec le soleil, puis viennent les 
 
 ```gdscript
 func _init(world_seed: int, dome: ShaderMaterial, light: RefCounted) -> void
-func follow(day: int, hour: float) -> void        ## une image, juste après `_light.apply`
+func follow(day: int, hour: float) -> void        ## une image, appelé à la fin de `open_light.apply`
 static func moon_age(world_seed: int, day: int) -> float      ## 0 nouvelle, 0,5 pleine
 static func moon_way(age: float, hour: float) -> Vector3      ## vers la lune
 static func moon_share(age: float) -> float                   ## part de lumière, 0 à 1
 ```
 
 - Il n'écrit un réglage que s'il change. `open_lakes.gd` recopie déjà ceux du ciel vers les lacs : rien à y faire.
-- **À `dir-technique`** (`open_world.gd`) : créer le nœud après `_light` (ligne 269), appeler `follow(jour, _life.hour())` après la ligne 432. Le jour vient de `_life`, 1 sans partie.
+- **C'est la lumière qui l'appelle**, à la fin de `open_light.apply(heure)`, par deux champs : `sky` (null par défaut) et `day` (1 par défaut). Une caméra de tournage qui arrête le monde et appelle seulement `_light.apply(heure)` a donc aussi sa nuit. La rive a sa propre lumière (`shore/day_light.gd`), sans ces champs : elle ne change pas.
+- **À `dir-technique`** (`open_world.gd`) : créer le nœud après `_light`, le poser dans `_light.sky`, et tenir `_light.day` à jour juste avant `_light.apply`. Le jour vient de `_life`, 1 sans partie. Noms à garder, les caméras s'en servent : `_light.apply`, `_light.night`, `_light._seen`, `_sea.follow`.
 
 ## Étape 1. Allumer la nuit
 
 - Poser sur le ciel `night` (`_light.night`), `night_gain` (`1 / background_energy_multiplier`) et `moon_dir` (celle de `day_light.gd`), comme `shore/night_sky.gd:43-55`.
-- **Cela ne suffit pas** : au milieu du crépuscule, la moitié du ciel de jour reste visible, avec ses nuages cuits pour un soleil à 14°. Ajouter dans `sky_cover` deux réglages, à 1 par défaut, donc la rive ne bouge pas : `cloud_day` (vec3) pour les parties éclairées des nuages, `cloud_shade` (un gris) pour leurs parties à l'ombre. Le mélange des deux suit la clarté de `cloud.rgb`. Avec le seul `cloud_day`, le côté à l'ombre vire au brun (`images/calcul-avant-apres.jpg`, première ligne, à droite). Valeurs de départ, calculées avec l'atmosphère du jeu (`essai/ciel.py`) :
+- **Cela ne suffit pas** : au milieu du crépuscule, la moitié du ciel de jour reste visible, avec ses nuages cuits pour un soleil à 14°. Ajouter dans `sky_cover` deux réglages, à 1 par défaut, donc la rive ne bouge pas : `cloud_day` (vec3) pour les parties éclairées des nuages, `cloud_shade` (un gris) pour leurs parties à l'ombre. Les deux **s'additionnent** : jusqu'à une clarté de 0,45, celle d'un nuage cuit à l'ombre, la lumière vient du ciel et suit `cloud_shade` ; ce qui dépasse vient du soleil et suit `cloud_day`. Un mélange simple rendrait à −1,8° le côté à l'ombre plus clair que le côté éclairé. Avec le seul `cloud_day`, le côté à l'ombre vire au brun (`images/calcul-avant-apres.jpg`, première ligne, à droite). Valeurs de départ, calculées avec l'atmosphère du jeu (`essai/ciel.py`) :
 
 | Soleil | 14° et plus | 10,6° | 5° | 3° | 1,8° | 0,6° | −0,6° | −1,8° et moins |
 |---|---|---|---|---|---|---|---|---|
 | rouge | 1 | 0,95 | 0,78 | 0,66 | 0,54 | 0,39 | 0,19 | 0,005 |
 | vert | 1 | 0,88 | 0,56 | 0,37 | 0,24 | 0,11 | 0,03 | 0,004 |
 | bleu | 1 | 0,80 | 0,33 | 0,15 | 0,07 | 0,03 | 0,014 | 0,007 |
-| `cloud_shade` | 1 | 0,91 | 0,68 | 0,54 | 0,44 | 0,32 | 0,20 | 0,10 |
+| `cloud_shade` | 1 | 0,91 | 0,68 | 0,54 | 0,42 | 0,28 | 0,13 | 0,04 |
+
+  Il continue de descendre : 0,012 à −3°, 0 à −6°. Il éteint aussi la voûte grise du ciel couvert (`wx_cloud`).
+- **Le sol du crépuscule.** Les nuages restés blancs l'éclairaient par la carte d'ambiance ; éteints, il tombe au noir entre le soleil et la lune. `dusk_air`, l'air de nuit de `day_light.gd`, entre donc dans cette carte seule (`sky.gdshader`, 0 par défaut). À h = 1,4 et 2,8, le bas de l'image n'est pas plus noir que dans le témoin, et il s'assombrit sans creux de 1,15 à 1,6.
+- **Pas d'étoile avant −2°** : `star_light` (1 par défaut) monte de 0 à −2° à 1 à −6°. L'étape 3 le remplacera par une limite de magnitude.
 
 - Vérifier ce qui se réveille avec `night` : étalonnage (`grade.gd:83`), mise au point (`landscape_proof.gd:525`), chemin de lune (`glint_gain`).
 - **Preuve** : `open_sky_proof.gd` sans fenêtre (règles 2, 3 et 10 sur des heures écrites) ; une fenêtre, cinq heures, deux regards (couchant, lune), au lac et en prairie, avec le témoin ; `juge`.
