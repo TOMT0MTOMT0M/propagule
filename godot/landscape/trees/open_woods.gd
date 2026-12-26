@@ -54,6 +54,9 @@ const CELL := 256
 const LOW_CELL := 128
 ## How deep a trunk goes on a slope, in trunk radii per unit of slope.
 const SINK := 1.6
+## How high a foot may climb with the slope on its upper side (m, `foot_dive`): beyond, the root goes under.
+## The other trees follow the slope to the tip.
+const DIVE := {"beech": 0.25, "spruce": 0.25}
 
 
 ## The real trees, each telling its bark how the ground leans under it. The slope along x and z goes in
@@ -62,6 +65,11 @@ const SINK := 1.6
 class Rooted:
 	extends Pool
 	const LEAN_CODE := 0.004
+	## Depth of a trunk under its origin (m), doubled by the bark, for the tallest build (`PLACE`), less what
+	## the box of the mesh already holds.
+	const BURIED := 0.35 * (2.0 * 1.14 - 1.0)
+	## Per row: reach of the roots for the stoutest build (m), and `foot_sink`; zero for a shrub.
+	var feet := PackedVector2Array()
 	## Rise per metre under the tree being placed, set by `foot`; zero if the ground is not known.
 	var lean := Vector2.ZERO
 
@@ -71,6 +79,17 @@ class Rooted:
 		out.basis.y *= 1.0 + lean.x * LEAN_CODE
 		out.basis.z *= 1.0 + lean.y * LEAN_CODE
 		return out
+
+	## The bark lays the lower roots under the box of the mesh, which the engine does not know: without this
+	## margin, a tree seen by its foot alone is culled, or its shadow. In the frame of the mesh, scaled with it.
+	func take(row: int, role: int, data: PackedFloat32Array, at: int, from := Vector2.ZERO) -> MeshInstance3D:
+		var node := super(row, role, data, at, from)
+		var steep := lean.length()
+		var foot_of := feet[row]
+		var margin := BURIED + steep * foot_of.x - minf(steep, 1.2) * foot_of.y
+		# A thin foot on a steep slope sinks more than its roots reach: no margin, never a negative one.
+		node.extra_cull_margin = 0.0 if foot_of.x == 0.0 else maxf(margin, 0.0)
+		return node
 
 
 ## One middle chunk.
@@ -194,10 +213,21 @@ func _tables() -> void:
 		_trunk.append(s.trunk)
 		var leaves := 2 if DRY_LEAVES.has(s.id) else 1
 		_rustle.append(-1 if r.port == "dead" else (0 if NEEDLES.has(s.id) else leaves))
+	pool.feet.resize(stock.rows.size())
 	for row in stock.rows.size() - stock.clumps.size():
 		if _shrub[row] == 0:
+			var reach := 0.0
+			for v: Vector3 in stock.rows[row].meshes[0].surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				if v.y < 0.0:
+					reach = maxf(reach, Vector2(v.x, v.z).length_squared())
+			pool.feet[row] = Vector2(sqrt(reach) * 1.12, _trunk[row] * SINK)
 			for role in 3:
-				stock.roles[row][role][0].set_shader_parameter("foot_sink", _trunk[row] * SINK)
+				var wood: ShaderMaterial = stock.roles[row][role][0]
+				var id: String = stock.species[stock.rows[row].species].id
+				wood.set_shader_parameter("foot_sink", _trunk[row] * SINK)
+				wood.set_shader_parameter("foot_dive", DIVE.get(id, 0.0))
+				# The scales of a spruce come out of the soil: a plain band wiped them out.
+				wood.set_shader_parameter("soil_scales", 1.0 if id == "spruce" else 0.0)
 	for id in KINDS:
 		var by_port: Dictionary = stock.species[KINDS.find(id)].rows
 		for port in PORTS:

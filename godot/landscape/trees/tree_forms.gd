@@ -13,6 +13,21 @@ const SHRUB_BUDGET := [2200, 300]
 const WHOLE := [1350, 300]
 ## Heights (m) of the rings added to the foot of a near trunk, between those of `_trunk`.
 const FOOT_RINGS := [0.035, 0.08, 0.23, 0.48]
+## Roots drawn one by one, by bark (the others: round lobes, `Wood.tube`). Lengths are counted in trunk radii
+## (`high`: how far up the ridge climbs, `skirt`: where the root starts to run along the soil), widths in radians.
+## `crest`: 1 a blade, 2 a round back. `tip`: share of its width a root loses at its tip. `small`, `big`:
+## strength of the shortest and longest root. `twist`: how far it turns on its way down. `gather`: sides of the
+## trunk drawn towards the ridges. `near`, `far`: sides of the close and of the simple trunk.
+const ROOT_FORMS := {
+	"beech": {
+		"high": 1.9, "width": 0.30, "crest": 2.0, "hollow": 0.24, "run": 0.9, "skirt": 0.8, "tip": 0.45,
+		"small": 0.3, "big": 1.4, "twist": 0.8, "gather": 1.0, "near": 40, "far": 12,
+	},
+	"spruce": {
+		"high": 0.6, "width": 0.36, "crest": 1.8, "hollow": 0.08, "run": 1.6, "skirt": 0.7, "tip": 0.45,
+		"small": 0.5, "big": 1.15, "twist": 0.5, "gather": 0.8, "near": 32, "far": 8,
+	},
+}
 
 
 class Wood:
@@ -25,7 +40,7 @@ class Wood:
 
 	## Tube with bark coordinates: u goes around (whole number of tiles), v up in tiles of 1.6 m.
 	## `roots`: directions of the root swellings of a trunk, part of its own skin: they run into the ground.
-	func tube(path: PackedVector3Array, radii: PackedFloat32Array, sides: int, paint: Callable, fine: float, flute := 0.0, roots := PackedVector3Array(), stout := 0.0) -> void:
+	func tube(path: PackedVector3Array, radii: PackedFloat32Array, sides: int, paint: Callable, fine: float, flute := 0.0, roots := PackedVector3Array(), stout := 0.0, form := {}) -> void:
 		var side := Vector3.RIGHT
 		var reps := maxf(roundf(TAU * radii[mini(1, radii.size() - 1)] / 0.8), 1.0)
 		var run := 0.0
@@ -35,6 +50,7 @@ class Wood:
 		for i in path.size():
 			if path[i].y < 0.7:
 				thick = radii[i]
+		var turns := _turns(sides, roots, form)
 		for i in path.size():
 			var forward := (path[mini(i + 1, path.size() - 1)] - path[maxi(i - 1, 0)]).normalized()
 			side = side - forward * side.dot(forward)
@@ -47,10 +63,20 @@ class Wood:
 			var first := vertices.size()
 			var tone: Color = paint.call(path[i])
 			for k in sides + 1:
-				var angle := TAU * k / sides
+				var angle := turns[k]
 				var normal := side * cos(angle) + up * sin(angle)
 				var swell := 1.0 + flute * sin(angle * 5.0 + path[i].y * 0.7) * sin(angle * 3.0 - path[i].y * 1.9)
-				if not roots.is_empty():
+				if not form.is_empty():
+					var low := maxf(path[i].y, 0.06)
+					var bearing := atan2(normal.z, normal.x)
+					var ridge := _ridge(bearing, low, thick, roots, stout, form)
+					if sides < 24:
+						# The simple trunk casts the shadow of the close one: it never bridges a hollow.
+						var half := PI / sides
+						ridge = minf(ridge, 0.5 * (_ridge(bearing - half, low, thick, roots, stout, form)
+								+ _ridge(bearing + half, low, thick, roots, stout, form)))
+					swell += ridge
+				elif not roots.is_empty():
 					# At the ground the widening stops: the tip of a root bends down and dives, it is not laid flat.
 					var low := maxf(path[i].y, 0.06)
 					var near := exp(-low / (thick * 1.3))
@@ -70,7 +96,7 @@ class Wood:
 				normals.append(normal)
 				var around := up * cos(angle) - side * sin(angle)
 				tangents.append_array([around.x, around.y, around.z, 1.0])
-				uvs.append(Vector2(float(k) / sides * reps, -run / 1.6))
+				uvs.append(Vector2(angle / TAU * reps, -run / 1.6))
 				colors.append(Color(tone.r, tone.g, fine, tone.a))
 			if previous >= 0:
 				for k in sides:
@@ -79,6 +105,47 @@ class Wood:
 			previous = first
 		if not roots.is_empty():
 			_round(start, path.size(), sides + 1)
+
+	## Swelling of the skin towards `bearing`, `low` metres above the ground, for a bark of ROOT_FORMS: each
+	## root is a ridge coming down from the stem, with its own strength, width and turn. No draw is made.
+	static func _ridge(bearing: float, low: float, thick: float, roots: PackedVector3Array, stout: float, form: Dictionary) -> float:
+		var near := exp(-low / (thick * form.high))
+		var skirt := pow(maxf(1.0 - low / (thick * form.skirt), 0.0), 2.0)
+		var lobe := 0.0
+		for root in roots:
+			var at := atan2(root.z, root.x)
+			var size := lerpf(form.small, form.big, clampf((root.length() - 0.65) / 0.45, 0.0, 1.0))
+			var wide: float = form.width * (0.75 + 0.6 * fposmod(at * 3.77, 1.0)) * (1.0 - form.tip * skirt)
+			at += (fposmod(at * 7.31, 1.0) - 0.5) * form.twist * near
+			lobe = maxf(lobe, size * exp(-pow(absf(angle_difference(at, bearing)) / wide, form.crest)))
+		var knots := 0.03 * sin(bearing * 11.0 + thick * 90.0) + 0.025 * sin(bearing * 13.0 - thick * 57.0)
+		return (near * ((0.6 + 0.4 * near) * stout * lobe - (1.0 - minf(lobe, 1.0)) * form.hollow)
+				+ skirt * (stout * form.run * lobe + knots))
+
+	## Angles of the sides of a tube. Evenly spread, or drawn towards the roots: a ridge keeps its edge at no cost.
+	static func _turns(sides: int, roots: PackedVector3Array, form: Dictionary) -> PackedFloat64Array:
+		var out := PackedFloat64Array()
+		if form.is_empty() or sides < 24:
+			for k in sides + 1:
+				out.append(TAU * k / sides)
+			return out
+		var steps := 360
+		var sums := PackedFloat64Array([0.0])
+		for i in steps:
+			var weight := 1.0
+			for root in roots:
+				# `up` is -z on an upright trunk: the angles of the tube turn against the bearings.
+				var off := angle_difference(-atan2(root.z, root.x), TAU * (i + 0.5) / steps) / 0.22
+				weight += form.gather * exp(-off * off)
+			sums.append(sums[i] + weight)
+		var i := 0
+		for k in sides:
+			var goal := sums[steps] * k / sides
+			while sums[i + 1] <= goal:
+				i += 1
+			out.append(TAU * (i + (goal - sums[i]) / (sums[i + 1] - sums[i])) / steps)
+		out.append(TAU)
+		return out
 
 	## Normals of a swollen trunk, from its own shape.
 	func _round(start: int, rings: int, row: int) -> void:
@@ -657,6 +724,7 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 	# Thickest first: the wood that does not fit the budget is the thinnest.
 	var order := p.tubes.duplicate()
 	order.sort_custom(func(a: Array, b: Array) -> bool: return a[2] > b[2])
+	var form: Dictionary = {} if shrub else ROOT_FORMS.get(r.get("bark", [""])[0], {})
 	var spent := 0
 	var allow := int(budget * (0.36 if rank == 0 else 0.26))
 	if dead:
@@ -687,18 +755,21 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 			thin_radii.append(radii[radii.size() - 1])
 			path = thin
 			radii = thin_radii
+		var rooted: bool = trunk and tube[2] > 8.0 and not p.roots.is_empty()
 		# A finer foot is paid on top of the budget: the crown keeps every twig and leaf it had.
 		var cost := (path.size() - (2 if rank == 1 and trunk and tube[2] > 8.0 else 1)) * mini(sides, 24) * 2
 		if spent + cost > allow:
 			continue
 		spent += cost
-		if rank == 0 and trunk and tube[2] > 8.0 and not p.roots.is_empty():
+		if rooted and not form.is_empty() and r.trunk > 0.2:
+			sides = form.near if rank == 0 else form.far
+		if rank == 0 and rooted:
 			var finer := _finer_foot(path, radii)
 			path = finer[0]
 			radii = finer[1]
 		var limb: bool = tube[3] > 0.6
 		wood.tube(path, radii, sides, twig_paint if limb else (limb_paint if tube[3] > 0.3 else paint), tube[3], r.get("flute", 0.07) if trunk and rank == 0 else 0.0,
-				p.roots if trunk and tube[2] > 8.0 else PackedVector3Array(), r.get("stout", 0.4))
+				p.roots if trunk and tube[2] > 8.0 else PackedVector3Array(), r.get("stout", 0.4), form if rooted else {})
 	var mesh := ArrayMesh.new()
 	wood.commit(mesh)
 	var leaves := Shapes.Builder.new()
