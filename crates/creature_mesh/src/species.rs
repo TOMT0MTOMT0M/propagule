@@ -18,7 +18,7 @@
 //! Tout en entiers : même graine, mêmes octets. Toutes les constantes sont à régler.
 
 use crate::fauna::{
-    cube_scale, first_plan, identity, is_spike, pick, rgb, Extra, Front, Gear, Hide, Motif,
+    cube_scale, first_plan, identity, is_spike, kin_of, pick, rgb, Extra, Front, Gear, Hide, Motif,
     Posture, Presence, Quirk, Silhouette, SpeciesTraits, Stature, Tail, Trunk, Window, MOST_SIZE,
 };
 use crate::habitat::Milieu;
@@ -28,21 +28,23 @@ use creature_core::{Body, Capabilities, PartKind, Recipe, Segment, SegmentKind, 
 
 /// À incrémenter dès que [`species_from`] rend un autre corps ou une autre robe pour les mêmes
 /// entrées : les bêtes d'une partie en cours changent alors d'aspect. 1 : jusqu'au 26/12/2026.
-/// 2 : arthropodes, salamandre et tortue basse.
-pub const SPECIES_VERSION: u32 = 2;
+/// 2 : arthropodes, salamandre et tortue basse. 3 : arthropodes à leur vraie masse, et hors du
+/// tirage.
+pub const SPECIES_VERSION: u32 = 3;
 /// Corps trop proches d'un autre avant de changer de lignée de graines.
 pub const TRIES: u32 = 32;
 /// Graines d'une recherche. Avec les échanges de cartes ([`SWAPS`]), une espèce en essaie quatre fois
-/// plus au pire : 96 000 dans le premier paquet, 72 000 ensuite.
-const SEEDS: u32 = 24_000;
+/// plus au pire : 192 000 dans le premier paquet, 144 000 ensuite. Le double d'avant la fermeture des
+/// arthropodes : à −1, moins de plans, donc plus de graines pour cinquante espèces.
+const SEEDS: u32 = 48_000;
 /// Cartes qu'une espèce sans place essaie d'échanger.
 const SWAPS: usize = 4;
 /// Espèces d'un paquet : les niveaux et les statures s'y répartissent.
 const DECK: u32 = 20;
 /// Espèces d'un paquet qui portent le même trait franc, au plus.
 const MOST_KIN: u32 = 3;
-/// Espèces d'un paquet qui portent un avant rare (trompe, bouclier, étoile, mât, tiges), au plus. Les
-/// têtes nues des arthropodes s'y ajoutent : quatorze sur vingt gardent un crâne.
+/// Espèces d'un paquet qui portent un avant rare (trompe, bouclier, étoile, mât, tiges), au plus.
+/// Quatorze sur vingt gardent un crâne, même quand les têtes nues des arthropodes s'y ajoutent.
 const MOST_ODD: u32 = 2;
 /// Couples d'un tronc et d'un avant que l'on obtient sans peine, parmi ceux que les bâtis portent.
 pub const PLANS: usize = 38;
@@ -84,7 +86,8 @@ const HIGH: [Bounds; 2] = [
 /// Bande de masse d'un niveau, en % de celle du joueur : ce que les traits disent de la taille s'y
 /// lit, puis donne la carrure. La masse du corps en est la conséquence.
 const MASS_PC: [(u64, u64); 3] = [(20, 60), (70, 180), (250, 800)];
-/// Menace permise en % de [`Reference::met_menace`], par niveau. Les trous séparent les niveaux.
+/// Menace permise en % de [`Reference::met_menace`], par niveau. Les trous séparent les niveaux. Un
+/// arthropode, qui a sa propre masse, peut être plus faible que la plus basse.
 pub const MENACE_PC: [(u64, u64); 3] = [(5, 72), (76, 160), (175, 1_200)];
 
 /// Une fenêtre de taille, en % du joueur.
@@ -174,7 +177,8 @@ pub struct Species {
     /// De 1 à `count` dans une faune ; 0 pour une espèce seule.
     pub number: u32,
     /// Avec les traits, le climat, le niveau et la référence, elle suffit à refaire l'espèce
-    /// ([`species_from`]).
+    /// ([`species_from`]). Celle d'une espèce bâtie par son nom ([`species_of`]) ne se refait qu'avec ce nom,
+    /// gardé dans `breed`.
     pub seed: u64,
     /// Corps écartés avant elle, trop proches d'une autre espèce. Les graines dont le plan est déjà
     /// pris, ou qui ne tiennent pas ici, ne comptent pas.
@@ -621,7 +625,7 @@ pub fn draw(world_seed: u64, count: u32, player: &Reference) -> Vec<Species> {
                 // Un plan pris ou un corps qui ne tient pas ici n'est pas une espèce : graine
                 // suivante.
                 let traits = traits(seed, climate, level, player);
-                let mut made = born(seed, &traits, climate, level, player, |new| {
+                let mut made = born(None, seed, &traits, climate, level, player, |new| {
                     taken(turn, new)
                 })?;
                 (made.number, made.tries) = (number, tries);
@@ -685,7 +689,26 @@ pub fn species_from(
     level: i32,
     player: &Reference,
 ) -> Option<Species> {
-    born(seed, traits, climate, level.clamp(-1, 1), player, |_| false)
+    let level = level.clamp(-1, 1);
+    born(None, seed, traits, climate, level, player, |_| false)
+}
+
+/// Comme [`species_from`], pour un bâti nommé, même fermé au tirage : les bancs, les tests et les prises.
+/// `traits` : `None` les tire de la graine, comme [`species`]. Un arthropode est toujours sous le joueur, à la
+/// masse de son bâti. `None` si le nom est inconnu ou si cette graine ne tient pas.
+pub fn species_of(
+    breed: &str,
+    seed: u64,
+    traits: Option<&SpeciesTraits>,
+    climate: Climate,
+    level: i32,
+    player: &Reference,
+) -> Option<Species> {
+    let own_mass = kin_of(Some(breed), seed, level).first()?.mass_g().is_some();
+    let level = if own_mass { -1 } else { level.clamp(-1, 1) };
+    let traits = traits.map_or_else(|| self::traits(seed, climate, level, player), |t| *t);
+    let anyone = |_: &Glimpse| false;
+    born(Some(breed), seed, &traits, climate, level, player, anyone)
 }
 
 /// La graine du tirage `turn` d'une espèce, sur 48 bits : exacte dans un nombre JSON.
@@ -729,16 +752,15 @@ fn stature(world_seed: u64, number: u32) -> Stature {
     let rank = (first..number).filter(kin).count();
     let usage = 0x57A7 + (own + 1) as u64;
     let mut rng = SplitMix64::new(mixed(world_seed, usage, first));
-    // Cinq plans de corps ni mammifère ni oiseau, tous différents, se partagent les trois niveaux.
+    // Des plans de corps ni mammifère ni oiseau, tous différents, parmi ceux qui sont ouverts : la
+    // cuirassée à 0 ou à +1, seule à y tenir, et jusqu'à trois à −1.
     let mut strange = Stature::STRANGE.to_vec();
-    shuffle(
-        &mut SplitMix64::new(mixed(world_seed, 0x57A6, first)),
-        &mut strange,
-    );
+    let mut order = SplitMix64::new(mixed(world_seed, 0x57A6, first));
+    shuffle(&mut order, &mut strange);
+    let (upper, other) = if order.chance(50) { (1, 0) } else { (0, 1) };
     let (core, rest) = Stature::pool(own);
-    // Les niveaux qui en portent le moins choisissent d'abord.
     let mut own_strange = Vec::new();
-    for (level, most) in [(1, 1), (0, 2), (-1, 2)] {
+    for (level, most) in [(upper, 1), (other, 0), (-1, 3)] {
         let (_, fit) = Stature::pool(level);
         let (mut given, mut left) = (Vec::new(), Vec::new());
         for s in strange {
@@ -893,7 +915,9 @@ const FITTINGS: u32 = 12;
 /// et coûte cher.
 const MISFITS: u32 = 3;
 
+/// `named` : le bâti voulu ; sans lui, la graine choisit parmi ceux qui sont admis au tirage.
 fn born(
+    named: Option<&str>,
     seed: u64,
     traits: &SpeciesTraits,
     climate: Climate,
@@ -903,7 +927,8 @@ fn born(
 ) -> Option<Species> {
     let rank = (level + 1) as usize;
     let mut rng = SplitMix64::new(seed ^ 0x5EC1_E500);
-    let stature = Stature::of(seed, level);
+    let kin = kin_of(named, seed, level);
+    let stature = kin.first()?.stature;
     let gear = gear(&mut rng, stature, level);
     // Le plan ne dépend ni du joueur, ni de la masse que le milieu donne.
     let middle = ORDINARY.0 * u64::from([38u16, 120, 450][rank]) / 100;
@@ -913,7 +938,7 @@ fn born(
     };
     let ground = ground(climate.habitat.milieu(), level, seed);
     let base = rgb(ground.0, ground.1, ground.2);
-    let first = first_plan(stature, seed, traits.flesh >= 24);
+    let first = first_plan(&kin, seed, traits.flesh >= 24);
     let mut glimpse = Glimpse {
         stature,
         breed: first.breed.name,
@@ -925,7 +950,7 @@ fn born(
     if taken(&glimpse) {
         return None;
     }
-    let plan = identity(&plain, middle, gear, level, seed)?;
+    let plan = identity(&kin, &plain, middle, gear, level, seed)?;
     let (breed, trunk, front) = plan.plan();
     (glimpse.breed, glimpse.plan) = (breed, (trunk, front));
     glimpse.rest = Some(plan.outline(climate.fit(plan.is_winged()).swims));
@@ -947,6 +972,7 @@ fn born(
     let winged = plan.is_winged();
     let fit = climate.fit(winged).at_level(level, winged);
     let bounds: &[Bounds] = [&LOW[..], &EVEN, &HIGH][rank];
+    let own_mass = plan.own_mass_g(seed, player.mass_g);
     let windows = windows(bounds, stature, level, player);
     let (low, high) = MASS_PC[rank];
     // Trop fort ou trop faible pour son niveau : l'essai suivant est un peu plus petit ou plus grand.
@@ -969,8 +995,17 @@ fn born(
         let loose = 4 * k as i32;
         let mut near = || rng.range(100 - loose, 100 + loose);
         let nudge = [near(), near(), near().max(94)];
-        let target = (wanted_cm2, armor_pm);
-        let Some(drawn) = plan.adapted(traits, target, &windows, gear, fit, nudge) else {
+        let made = match own_mass {
+            Some((least_g, mass_g)) => {
+                // Trop fort, il maigrit, jamais sous le bas de sa plage.
+                let slimmer = (mass_g * press / 100).max(least_g * 106 / 100);
+                let window = Window::weighing(least_g, slimmer.min(mass_g));
+                let target = (window.bulk_cm2.1, armor_pm);
+                plan.adapted(traits, target, &[window], gear, fit, nudge)
+            }
+            None => plan.adapted(traits, (wanted_cm2, armor_pm), &windows, gear, fit, nudge),
+        };
+        let Some(drawn) = made else {
             misfits += 1;
             return None;
         };
@@ -979,7 +1014,7 @@ fn born(
         let share =
             menace_of(&made.recipe, &made.body, &made.able) * 100 / player.met_menace().max(1);
         press = match share {
-            _ if share < low => press * 107 / 100,
+            _ if share < low && own_mass.is_none() => press * 107 / 100,
             _ if share > high => press * 93 / 100,
             _ => return Some(drawn),
         };
@@ -1266,7 +1301,14 @@ mod tests {
                 traits(seed, climate, 0, &player),
                 gear(&mut rng, Stature::of(seed, 0), 0),
             );
-            let Some(plan) = identity(&traits, player.mass_g, gear, 0, seed) else {
+            let Some(plan) = identity(
+                &kin_of(None, seed, 0),
+                &traits,
+                player.mass_g,
+                gear,
+                0,
+                seed,
+            ) else {
                 continue;
             };
             let fit = climate.fit(plan.is_winged());

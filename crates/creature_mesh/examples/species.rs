@@ -8,12 +8,13 @@
 //! une espèce de chaque niveau.
 //! `… -- monde <graines> [espèces]` : retirage, espèces manquantes, distances et menace sur autant de mondes.
 //! `… -- chasseurs <dossier>` : les trois chasseurs de la rive pour huit graines, en OBJ.
+//! `… -- bati <nom> <graine> <dossier> [obj]` : même contrat, une bête de ce bâti, même fermé au tirage.
 //! `… -- milieux <graines>` : le même plan dans chaque milieu, en moyenne.
 
 use creature_core::{encode, Capabilities, Recipe, SplitMix64};
 use creature_mesh::fauna::{hide, hunter_drawn, HunterKind, Presence, Silhouette};
 use creature_mesh::species::{
-    draw, gap, menace, species, Climate, Habitat, Reference, Species, LEAST_GAP,
+    draw, gap, menace, species, species_of, Climate, Habitat, Reference, Species, LEAST_GAP, TRIES,
 };
 use creature_mesh::{build, dress, families, veil, Pattern, Quality};
 use std::error::Error;
@@ -46,6 +47,17 @@ fn main() -> Result<(), Box<dyn Error>> {
                 let three: Vec<Species> = (-1..=1).filter_map(first).cloned().collect();
                 deliver(seed, &three, &body, &Path::new(folder).join(name), true)?;
             }
+        }
+        ["bati", breed, seed, folder, ref rest @ ..] => {
+            let seed: u64 = seed.parse()?;
+            let made = (seed..seed + u64::from(TRIES)).find_map(|seed| {
+                let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));
+                species_of(breed, seed, None, climate, 0, &own)
+            });
+            let mut made = made.ok_or_else(|| format!("aucun corps pour le bâti « {breed} »"))?;
+            made.number = 1;
+            let (folder, obj) = (Path::new(folder), rest.contains(&"obj"));
+            deliver(seed, &[made], &player, folder, obj)?;
         }
         ["adaptation", seed, folder, ref rest @ ..] => {
             let seed = seed.parse()?;

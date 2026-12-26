@@ -6,7 +6,9 @@
 use core_sim::fauna::MOST_SPECIES;
 use creature_core::{decode, encode};
 use creature_mesh::fauna::{self, HunterKind, Motif, SpeciesTraits};
-use creature_mesh::species::{species_from, Climate, Habitat, Reference, Species, TRIES};
+use creature_mesh::species::{
+    species_from, species_of, Climate, Habitat, Reference, Species, TRIES,
+};
 use godot::prelude::*;
 
 /// Itérations du motif : le défaut de `CreatureBody.grow_skin`, la robe tirée n'en dit rien.
@@ -99,6 +101,37 @@ impl FaunaSim {
         };
         found().map_or_else(VarDictionary::new, |s| species_dictionary(&s))
     }
+
+    /// Comme `species`, pour un bâti nommé (`spider`, `courser`… : `creature_mesh`, `fauna/breeds.rs`), même
+    /// fermé au tirage : pour les bancs et les prises, jamais pour peupler une partie. Un arthropode est
+    /// toujours au niveau -1. Pour refaire la même bête, rappeler avec `breed` et la graine rendue. Vide,
+    /// avec un avertissement, si le nom est inconnu, si une entrée est mauvaise ou si aucune graine ne tient.
+    #[func]
+    fn species_of(
+        breed: GString,
+        seed: i64,
+        traits: VarDictionary,
+        climate: VarDictionary,
+        level: i64,
+        player: PackedByteArray,
+    ) -> VarDictionary {
+        let breed = breed.to_string();
+        let whole = |from: &VarDictionary, key: &str| from.get(key)?.try_to::<i64>().ok();
+        let found = || {
+            let traits = traits_of(|key| whole(&traits, key))?;
+            let climate = climate_of(|key| whole(&climate, key))?;
+            let player = Reference::of(&decode(player.as_slice()).ok()?);
+            let level = level.signum() as i32;
+            standing_breed(&breed, seed as u64, &traits, climate, level, &player)
+        };
+        found().map_or_else(
+            || {
+                godot_warn!("FaunaSim.species_of: no body for breed \"{breed}\"");
+                VarDictionary::new()
+            },
+            |s| species_dictionary(&s),
+        )
+    }
 }
 
 fn climate_of(whole: impl Fn(&str) -> Option<i64>) -> Option<Climate> {
@@ -120,10 +153,27 @@ pub(crate) fn standing_species(
     level: i32,
     player: &Reference,
 ) -> Option<Species> {
-    (0..u64::from(TRIES)).find_map(|turn| {
-        let seed = seed.wrapping_add(turn * MOST_SPECIES as u64);
+    first_standing(seed, |seed| {
         species_from(seed, traits, climate, level, player)
     })
+}
+
+/// Comme [`standing_species`], pour un bâti nommé. `None` si le nom est inconnu.
+fn standing_breed(
+    breed: &str,
+    seed: u64,
+    traits: &SpeciesTraits,
+    climate: Climate,
+    level: i32,
+    player: &Reference,
+) -> Option<Species> {
+    first_standing(seed, |seed| {
+        species_of(breed, seed, Some(traits), climate, level, player)
+    })
+}
+
+fn first_standing(seed: u64, make: impl Fn(u64) -> Option<Species>) -> Option<Species> {
+    (0..u64::from(TRIES)).find_map(|turn| make(seed.wrapping_add(turn * MOST_SPECIES as u64)))
 }
 
 /// Une valeur du dictionnaire d'une espèce, lisible sans le moteur (tests).
@@ -309,6 +359,34 @@ mod tests {
         }
         assert_eq!(Habitat::from_code(12), Some(Habitat::Amphibious));
         assert_eq!(Habitat::from_code(13), None);
+    }
+
+    /// Fermé au tirage ou non, un bâti se demande par son nom ; un nom inconnu ne rend rien.
+    #[test]
+    fn a_named_breed_stands_and_an_unknown_one_does_not() {
+        let player = Reference::of(&families::slab().unwrap());
+        let traits = traits_of(|_| Some(20)).unwrap();
+        let climate = climate_of(|_| Some(1)).unwrap();
+        let ask = |breed: &str| standing_breed(breed, LARGE, &traits, climate, 1, &player);
+        for breed in [
+            "spider",
+            "scorpion",
+            "scarab",
+            "ant",
+            "mantis",
+            "scolopendra",
+            "trundler",
+        ] {
+            let s = ask(breed).unwrap();
+            assert_eq!((s.breed, s.level), (breed, -1));
+            assert!(s.mass_g <= 50_000, "{breed}: {} g", s.mass_g);
+        }
+        assert_eq!(
+            ask("courser").map(|s| (s.breed, s.level)),
+            Some(("courser", 1))
+        );
+        assert!(ask("unicorn").is_none());
+        assert!(ask("").is_none());
     }
 
     /// Chaque milieu, chaque niveau : un corps, au besoin d'une graine suivante, et toutes les clés

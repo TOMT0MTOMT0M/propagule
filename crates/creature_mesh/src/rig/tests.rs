@@ -1,5 +1,5 @@
 use super::*;
-use crate::fauna::{hunter_body, species_body, HunterKind, SpeciesTraits, Stature};
+use crate::fauna::{hunter_body, species_body, HunterKind, SpeciesTraits};
 use crate::{families, samples, Skeleton};
 use creature_core::{random_creature, Capabilities, Recipe, SplitMix64};
 
@@ -643,21 +643,15 @@ const JOINTED: [&str; 7] = [
 
 /// Une bête de chaque bâti nommé, au niveau où ils vivent tous.
 fn beasts(names: &[&'static str]) -> Vec<(&'static str, Recipe)> {
-    use crate::species::{species, Climate, Habitat, Reference};
+    use crate::species::{species_of, Climate, Habitat, Reference};
     let own = Reference::of(&families::fan_wing().unwrap());
     let mut found: Vec<(&str, Recipe)> = Vec::new();
-    for seed in (0..4_000_u64).filter(|s| Stature::STRANGE.contains(&Stature::of(*s, -1))) {
-        if found.len() == names.len() {
-            break;
-        }
-        let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));
-        let Some(made) = species(seed, climate, -1, &own) else {
-            continue;
-        };
-        let wanted = names.contains(&made.breed) && !found.iter().any(|f| f.0 == made.breed);
-        if wanted {
-            found.push((made.breed, made.recipe));
-        }
+    for name in names {
+        let made = (0..100).find_map(|seed| {
+            let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));
+            species_of(name, seed, None, climate, -1, &own)
+        });
+        found.extend(made.map(|s| (*name, s.recipe)));
     }
     assert_eq!(found.len(), names.len(), "{found:?}");
     found

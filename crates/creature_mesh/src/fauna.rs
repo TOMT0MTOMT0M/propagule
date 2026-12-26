@@ -25,6 +25,7 @@ use creature_core::{
     Body, Capabilities, Diet, Layout, Part, PartKind, PlacedSegment, Recipe, RecipeError, Segment,
     SegmentKind, SplitMix64,
 };
+use std::sync::OnceLock;
 
 /// Essais avant le repli sur un plan sûr.
 pub const TRIES: u32 = 32;
@@ -866,8 +867,9 @@ impl Stature {
     }
 
     /// Celles qu'une faune complète compte toujours à ce niveau, puis les autres qui y tiennent. Une
-    /// bête plus forte que le joueur n'est jamais longue et basse, perchée ni écartée.
-    pub(crate) fn pool(level: i32) -> (&'static [Self], &'static [Self]) {
+    /// bête plus forte que le joueur n'est jamais longue et basse, perchée ni écartée. Un arthropode est
+    /// toujours plus petit que lui.
+    fn plans(level: i32) -> (&'static [Self], &'static [Self]) {
         match level {
             ..=-1 => (
                 &[Winged, Wader],
@@ -879,20 +881,34 @@ impl Stature {
             0 => (
                 &[Tall, Massive, Biped],
                 &[
-                    Runner, Withers, Rump, Hump, Long, Digger, Hopper, Winged, Armoured, Crown,
-                    Hexapod,
+                    Runner, Withers, Rump, Hump, Long, Digger, Hopper, Winged, Armoured,
                 ],
             ),
             _ => (
                 &[Tall, Massive, Biped, Winged],
-                &[
-                    Runner, Withers, Rump, Hump, Digger, Hopper, Armoured, Crown, Hexapod,
-                ],
+                &[Runner, Withers, Rump, Hump, Digger, Hopper, Armoured],
             ),
         }
     }
 
-    /// Ni mammifère ni oiseau. Une faune de vingt en compte cinq, toutes différentes
+    /// [`Self::plans`], sans les statures dont aucun bâti n'est admis au tirage ([`Breed::drawn`]).
+    pub(crate) fn pool(level: i32) -> (&'static [Self], &'static [Self]) {
+        static OPEN: OnceLock<[[Vec<Stature>; 2]; 3]> = OnceLock::new();
+        let open = OPEN.get_or_init(|| {
+            let kept = |all: &[Self]| {
+                let drawn = |s: &Self| !breeds::of(*s).is_empty();
+                all.iter().copied().filter(drawn).collect()
+            };
+            [-1, 0, 1].map(|level| {
+                let (core, rest) = Self::plans(level);
+                [kept(core), kept(rest)]
+            })
+        });
+        let [core, rest] = &open[(level.clamp(-1, 1) + 1) as usize];
+        (core, rest)
+    }
+
+    /// Ni mammifère ni oiseau. Une faune de vingt en compte quatre au plus, toutes différentes
     /// ([`crate::species::draw`]).
     pub(crate) const STRANGE: [Self; 6] = [Armoured, Crown, Sprawled, Hexapod, Myriapod, Squat];
 
@@ -926,10 +942,9 @@ impl Stature {
             Digger => [(18, 42, 70), (71, 84, 108), (102, 118, 150)],
             Hopper => [(46, 74, 90), (92, 114, 128), (132, 165, 240)],
             Armoured => [(22, 38, 60), (71, 80, 100), (102, 115, 145)],
-            Crown => [(16, 40, 90), (60, 86, 128), (102, 122, 200)],
             Sprawled => [(18, 36, 60), (50, 70, 105), (102, 115, 140)],
-            Hexapod => [(16, 42, 90), (60, 88, 128), (102, 124, 200)],
-            Myriapod => [(8, 22, 60), (36, 52, 100), (102, 110, 140)],
+            // Leur masse commande ([`Window::weighing`]) : aucune hauteur à tenir.
+            Crown | Hexapod | Myriapod => [(0, 45, 90); 3],
             Squat => [(14, 34, 70), (50, 70, 110), (102, 115, 150)],
             Winged => [(20, 60, 90), (76, 100, 128), (102, 140, 230)],
         };
@@ -1390,8 +1405,14 @@ impl Sketch {
                 continue;
             }
             if (low..=high).contains(&tall) {
-                let recipe = model.scaled(scale as u32, t).ok()?;
-                let body = Body::of(&recipe);
+                let mut recipe = model.scaled(scale as u32, t).ok()?;
+                let mut body = Body::of(&recipe);
+                if window.is_weighing() && body.mass_g > window.mass_g.1 {
+                    // Vers un kilo, les os les plus fins n'ont plus la place de rétrécir : le reste maigrit.
+                    let less = u64::from(cube_scale(window.mass_g.1 * 96 / 100, body.mass_g));
+                    recipe = model.scaled((scale * less / 1_000) as u32, t).ok()?;
+                    body = Body::of(&recipe);
+                }
                 if !window.holds(Presence::of(&recipe), body.mass_g) {
                     return None;
                 }
@@ -2324,6 +2345,22 @@ pub(crate) struct Window {
 }
 
 impl Window {
+    /// Une masse à tenir, à 12 % près, jamais dépassée et jamais sous `least_g` ; la carrure et la hauteur
+    /// suivent.
+    pub(crate) fn weighing(least_g: u64, mass_g: u64) -> Self {
+        const ANY: (u64, u64) = (0, 1_000_000_000);
+        Self {
+            bulk_cm2: ANY,
+            height_mm: ANY,
+            aim_mm: 0,
+            mass_g: ((mass_g * 88 / 100).max(least_g), mass_g),
+        }
+    }
+
+    fn is_weighing(&self) -> bool {
+        self.aim_mm == 0
+    }
+
     /// L'échelle, en millièmes, qui donne à ce corps la carrure voulue sans sortir des bornes de
     /// masse. Au pied de la lettre, elles ne laissent parfois rien : [`Window::holds`] tranche.
     fn scale(&self, own: Presence, mass_g: u64, wanted_cm2: u64) -> u64 {
@@ -2696,6 +2733,9 @@ pub(crate) struct Drawn {
 #[derive(Clone, Debug)]
 pub(crate) struct Identity(Sketch);
 
+/// Un arthropode ne pèse jamais plus que cette part du joueur : la plus forte du niveau −1.
+const MOST_SHARE_PC: u64 = 60;
+
 /// Le plan d'une espèce : son bâti, la conformation de son tronc et sa tête.
 #[derive(Clone, Copy)]
 pub(crate) struct Plan {
@@ -2704,11 +2744,21 @@ pub(crate) struct Plan {
     pub front: Front,
 }
 
+/// Les bâtis où une graine choisit le sien : celui de ce nom, admis au tirage ou non ; sans nom, ceux de sa
+/// stature qui y sont admis. Vide : nom inconnu.
+pub(crate) fn kin_of(named: Option<&str>, seed: u64, level: i32) -> Vec<&'static Breed> {
+    match named {
+        Some(name) => breeds::named(name).into_iter().collect(),
+        None => breeds::of(Stature::of(seed, level)),
+    }
+}
+
 /// Le plan que cette graine essaie en premier, et garde presque toujours : bien moins cher que
-/// [`identity`], pour sauter une graine dont le plan est déjà pris. `flesh` : elle mange de la chair.
-pub(crate) fn first_plan(stature: Stature, seed: u64, flesh: bool) -> Plan {
+/// [`identity`], pour sauter une graine dont le plan est déjà pris. `kin` : les bâtis où elle choisit ;
+/// `flesh` : elle mange de la chair.
+pub(crate) fn first_plan(kin: &[&'static Breed], seed: u64, flesh: bool) -> Plan {
     let mut rng = SplitMix64::new(seed ^ 0x9_1A40);
-    let breed = pick(&mut rng, &breeds::of(stature));
+    let breed = pick(&mut rng, kin);
     let fronts = match () {
         _ if rng.chance(24) => breed.odd,
         _ if flesh => breed.flesh,
@@ -2724,6 +2774,7 @@ pub(crate) fn first_plan(stature: Stature, seed: u64, flesh: bool) -> Plan {
 /// Le plan de cette graine ; `mass_g` : masse d'essai. Sous le joueur : peu d'yeux, une petite bouche.
 /// Aucun repli : `None` si aucun essai ne tient.
 pub(crate) fn identity(
+    kin: &[&'static Breed],
     traits: &SpeciesTraits,
     mass_g: u64,
     gear: Gear,
@@ -2736,10 +2787,9 @@ pub(crate) fn identity(
         armor_pm: 0,
         ..Tuning::of(traits)
     };
-    let stature = Stature::of(seed, level);
     (0..TRIES).find_map(|failed| {
         let turn = if failed < HELD { seed } else { rng.next_u64() };
-        let plan = first_plan(stature, turn, traits.flesh >= 24);
+        let plan = first_plan(kin, turn, traits.flesh >= 24);
         let mut sketch = Sketch::standing(&mut rng, traits, plan, turn);
         sketch.gear = gear;
         // Les antennes et les sacs sont la marque d'une espèce plus avancée.
@@ -2782,6 +2832,18 @@ impl Identity {
     /// Une cuticule partout : ni poil, ni peau nue.
     pub(crate) fn is_jointed(&self) -> bool {
         self.0.breed().is_some_and(Breed::is_pointed)
+    }
+
+    /// Si le bâti a sa propre masse : la plus faible admise et celle de cette graine, face à un joueur de
+    /// `player_g`. Dans sa plage, les petites plus souvent, et au plus [`MOST_SHARE_PC`] du joueur ; quand ce
+    /// plafond tombe sous le bas de la plage, ou à moins de 6 % au-dessus, lui seul compte : de sa moitié à lui.
+    pub(crate) fn own_mass_g(&self, seed: u64, player_g: u64) -> Option<(u64, u64)> {
+        let (low, high) = self.0.breed()?.mass_g()?;
+        let high = high.min(player_g * MOST_SHARE_PC / 100);
+        let least = if high * 94 / 100 < low { high / 2 } else { low };
+        let from = (least * 106 / 100).min(high);
+        let place = SplitMix64::new(seed ^ 0xA27_4000).range(0, 1_000) as u64;
+        Some((least, from + (high - from) * place * place / 1_000_000))
     }
 
     pub(crate) fn is_winged(&self) -> bool {

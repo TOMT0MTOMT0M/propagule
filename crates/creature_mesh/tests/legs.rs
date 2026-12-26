@@ -4,7 +4,7 @@ use creature_core::{Recipe, SegmentKind, SplitMix64};
 use creature_mesh::fauna::{hunter_body, species_body, HunterKind, SpeciesTraits};
 use creature_mesh::glam::Vec3;
 use creature_mesh::skeleton::Skeleton;
-use creature_mesh::species::{draw, Reference};
+use creature_mesh::species::{draw, species_of, Climate, Habitat, Reference};
 use creature_mesh::{build, families, Quality};
 use std::collections::HashMap;
 
@@ -118,6 +118,16 @@ fn look(recipe: &Recipe, quality: Quality) -> Found {
     found
 }
 
+const JOINTED: [&str; 7] = [
+    "spider",
+    "scorpion",
+    "scarab",
+    "ant",
+    "mantis",
+    "scolopendra",
+    "trundler",
+];
+
 /// Ce qui échappe encore à la règle : dix triangles, en aperçu seulement, sous le ventre d'un sauteur
 /// ramassé. Ses pattes ne se traversent pas.
 const KNOWN: &str = "world 1/5 springer Preview: 10 bridges, 0 torn, 0 bare";
@@ -135,7 +145,18 @@ fn no_skin_between_two_legs() {
     let player = Reference::of(&families::fan_wing().unwrap());
     let world = (0..3).flat_map(|w| draw(w, 20, &player).into_iter().map(move |s| (w, s)));
     let world = world.map(|(w, s)| (format!("world {w}/{} {}", s.number, s.breed), s.recipe));
-    let all: Vec<(String, Recipe)> = hunters.chain(herds).chain(world).collect();
+    // Les arthropodes sont fermés au tirage : on les nomme, deux graines de chacun.
+    let named = JOINTED.into_iter().flat_map(|breed| {
+        let made = (0..20).filter_map(move |seed| {
+            let climate = Climate::draw(Habitat::Savanna, &mut SplitMix64::new(seed));
+            let made = species_of(breed, seed, None, climate, -1, &player)?;
+            Some((format!("{breed} {seed}"), made.recipe))
+        });
+        made.take(2)
+    });
+    let mut all: Vec<(String, Recipe)> = named.collect();
+    assert_eq!(all.len(), 2 * JOINTED.len());
+    all.extend(hunters.chain(herds).chain(world));
     // Par corps : ce qui est faux, et s'il a des pattes qui s'entrecroisent.
     let check = |(name, body): &(String, Recipe)| {
         let both = [Quality::Preview, Quality::Baked].map(|quality| (quality, look(body, quality)));

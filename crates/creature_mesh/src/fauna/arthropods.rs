@@ -224,6 +224,9 @@ mod tests {
         for breed in BREEDS {
             let kin = Kin::of(breed);
             assert_eq!(kin.is_some(), breed.is_pointed(), "{}", breed.name);
+            // Sans masse à lui, il prendrait une part de celle du joueur.
+            let own_mass = breed.mass_g().is_some();
+            assert_eq!(own_mass, breed.is_pointed(), "{}", breed.name);
             // Seules la fourmi (une taille fine) et la mante (un long prothorax) tiennent la tête à
             // distance du corps.
             let apart = matches!(breed.name, "ant" | "mantis");

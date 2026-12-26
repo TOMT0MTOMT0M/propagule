@@ -68,6 +68,13 @@ const fn on(at: i32, (hip, out): (i32, i32), thick: i32, limb: &'static Limb) ->
 
 pub(crate) struct Breed {
     pub name: &'static str,
+    /// Admis au tirage des espèces. Une stature dont aucun bâti n'est admis ne se tire plus. Faux : seul
+    /// [`crate::species::species_of`] le bâtit, ou [`hunting`] pour ceux de l'Affût.
+    ///
+    /// Le rouvrir se fait par ce mot, mais change presque toutes les bêtes du niveau −1 : il faut alors
+    /// monter [`crate::species::SPECIES_VERSION`] et, dans `tests/species.rs`, refaire l'empreinte et
+    /// retirer le nom de `CLOSED`.
+    pub drawn: bool,
     pub stature: Stature,
     /// De la croupe à la base du cou.
     pub spine: &'static [Knot],
@@ -264,6 +271,10 @@ const STUMP_FORE: &Limb = &[
     ([370, 96, 400], (180, 116)),
 ];
 
+/// Masse la plus forte d'un corps articulé, en grammes : *Arthropleura*, le plus gros arthropode terrestre
+/// connu, fossile (`docs/references/plans-de-corps.md`, « Masse des arthropodes »).
+pub(crate) const MOST_JOINTED_G: u64 = 50_000;
+
 use Front::{
     Bare, Broad, Dome, Gnaw, Shield, Short, Siphon, Snout, Stalks, Star, Taper, Turret, Wedge,
 };
@@ -280,6 +291,25 @@ impl Breed {
     /// Une patte d'arthropode finit par deux crochets : ni sabot, ni doigts.
     pub(crate) fn is_pointed(&self) -> bool {
         matches!(self.stature, Crown | Hexapod | Myriapod)
+    }
+
+    /// Masses, en grammes, d'un corps articulé. Elles ne suivent pas le joueur : la mue, le souffle et la
+    /// cuticule bornent un arthropode, quelle que soit la taille de ses voisins. `None` : tout autre bâti,
+    /// dont la masse vient du niveau.
+    pub(crate) fn mass_g(&self) -> Option<(u64, u64)> {
+        let (low, high) = match self.name {
+            "spider" => (1_000, 12_000),
+            "scorpion" => (1_000, 15_000),
+            "ant" => (1_000, 8_000),
+            // Plus légère, sa tête tombe à la taille du plus petit os, 20 mm, et prend un crâne de vertébré.
+            "mantis" => (1_500, 10_000),
+            "scarab" => (2_000, 20_000),
+            "scolopendra" => (3_000, 30_000),
+            "trundler" => (3_000, MOST_JOINTED_G),
+            // Aucun autre bâti n'est articulé : `every_jointed_breed_has_a_family` le vérifie.
+            _ => return None,
+        };
+        Some((low, high))
     }
 
     /// Cuirasse en plus, en millièmes du rayon du corps : le test du tatou, la carapace de la tortue, la
@@ -300,6 +330,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Coureurs : lévrier, guépard, antilope.
     Breed {
         name: "courser",
+        drawn: true,
         stature: Runner,
         spine: &[
             (850, -420, 82),
@@ -330,6 +361,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "hound",
+        drawn: true,
         stature: Runner,
         spine: &[
             (880, -430, 78),
@@ -365,6 +397,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "stalker",
+        drawn: true,
         stature: Runner,
         spine: &[
             (820, -560, 92),
@@ -402,6 +435,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Hautes : guanaco, élan, okapi. La patte fait la hauteur autant que le cou.
     Breed {
         name: "camelid",
+        drawn: true,
         stature: Tall,
         spine: &[
             (880, -390, 104),
@@ -437,6 +471,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "browser",
+        drawn: true,
         stature: Tall,
         spine: &[
             (820, -420, 108),
@@ -467,6 +502,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "sloper",
+        drawn: true,
         stature: Tall,
         spine: &[
             (770, -370, 108),
@@ -503,6 +539,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Massives : rhinocéros, hippopotame, tapir.
     Breed {
         name: "bulwark",
+        drawn: true,
         stature: Massive,
         spine: &[
             (755, -510, 150),
@@ -533,6 +570,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "wallower",
+        drawn: true,
         stature: Massive,
         spine: &[
             (650, -540, 190),
@@ -563,6 +601,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "rooter",
+        drawn: true,
         stature: Massive,
         spine: &[
             (770, -480, 126),
@@ -594,6 +633,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Bipèdes : le tronc penché que la queue équilibre, l'autruche, le tronc droit sur bassin court.
     Breed {
         name: "strider",
+        drawn: true,
         stature: Biped,
         spine: &[
             (800, -220, 132),
@@ -626,6 +666,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "ratite",
+        drawn: true,
         stature: Biped,
         spine: &[
             (818, -330, 96),
@@ -657,6 +698,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "loper",
+        drawn: true,
         stature: Biped,
         spine: &[
             (700, -200, 118),
@@ -689,6 +731,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Échassiers : héron, avocette.
     Breed {
         name: "wader",
+        drawn: true,
         stature: Wader,
         spine: &[
             (850, -250, 56),
@@ -720,6 +763,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "stilt",
+        drawn: true,
         stature: Wader,
         spine: &[
             (870, -230, 60),
@@ -747,6 +791,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Garrot haut : hyène, gnou.
     Breed {
         name: "prowler",
+        drawn: true,
         stature: Withers,
         spine: &[
             (730, -420, 88),
@@ -777,6 +822,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "grazer",
+        drawn: true,
         stature: Withers,
         spine: &[
             (790, -430, 94),
@@ -813,6 +859,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Croupe haute : agouti, céphalophe.
     Breed {
         name: "springer",
+        drawn: true,
         stature: Rump,
         spine: &[
             (640, -400, 150),
@@ -843,6 +890,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "duiker",
+        drawn: true,
         stature: Rump,
         spine: &[
             (820, -390, 112),
@@ -874,6 +922,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Bosse : bison, ours.
     Breed {
         name: "hulk",
+        drawn: true,
         stature: Hump,
         spine: &[
             (700, -440, 96),
@@ -904,6 +953,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "bruin",
+        drawn: true,
         stature: Hump,
         spine: &[
             (760, -450, 142),
@@ -935,6 +985,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Longues : loutre, belette.
     Breed {
         name: "otter",
+        drawn: true,
         stature: Long,
         spine: &[
             (330, -800, 118),
@@ -971,6 +1022,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "weasel",
+        drawn: true,
         stature: Long,
         spine: &[
             (430, -700, 92),
@@ -1008,6 +1060,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Fouisseurs : blaireau, wombat, oryctérope.
     Breed {
         name: "badger",
+        drawn: true,
         stature: Digger,
         spine: &[
             (540, -580, 140),
@@ -1038,6 +1091,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "burrower",
+        drawn: true,
         stature: Digger,
         spine: &[
             (560, -430, 190),
@@ -1068,6 +1122,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "delver",
+        drawn: true,
         stature: Digger,
         spine: &[
             (580, -470, 176),
@@ -1104,6 +1159,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Sauteurs : wallaby, gerboise.
     Breed {
         name: "bounder",
+        drawn: true,
         stature: Hopper,
         spine: &[
             (530, -190, 162),
@@ -1136,6 +1192,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "jerboa",
+        drawn: true,
         stature: Hopper,
         spine: &[
             (560, -200, 150),
@@ -1169,6 +1226,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Cuirassées : tatou, tortue.
     Breed {
         name: "tatou",
+        drawn: true,
         stature: Armoured,
         spine: &[
             (430, -580, 150),
@@ -1205,6 +1263,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Huit pattes, le corps en deux parties : araignée, scorpion.
     Breed {
         name: "spider",
+        drawn: false,
         stature: Crown,
         spine: &[
             (235, -420, 56),
@@ -1251,6 +1310,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "scorpion",
+        drawn: false,
         stature: Crown,
         spine: &[
             (200, -250, 58),
@@ -1310,6 +1370,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Six pattes, le corps en trois parties : coléoptère, fourmi, mante.
     Breed {
         name: "scarab",
+        drawn: false,
         stature: Hexapod,
         spine: &[
             // Des élytres larges d'un bout à l'autre, une croupe ronde, un pronotum presque aussi large.
@@ -1357,6 +1418,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "ant",
+        drawn: false,
         stature: Hexapod,
         spine: &[
             (240, -440, 36),
@@ -1399,6 +1461,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "mantis",
+        drawn: false,
         stature: Hexapod,
         spine: &[
             (286, -560, 26),
@@ -1439,6 +1502,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // recette ne porte pas plus de 80 os.
     Breed {
         name: "scolopendra",
+        drawn: false,
         stature: Myriapod,
         spine: &[
             (104, -512, 56),
@@ -1495,6 +1559,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "trundler",
+        drawn: false,
         stature: Myriapod,
         spine: &[
             (118, -336, 66),
@@ -1557,6 +1622,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Basses et larges, au ras du sol : salamandre géante, tortue.
     Breed {
         name: "hellbender",
+        drawn: true,
         stature: Squat,
         spine: &[
             (128, -430, 72),
@@ -1597,6 +1663,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "tortoise",
+        drawn: true,
         stature: Squat,
         spine: &[
             (250, -400, 100),
@@ -1634,6 +1701,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Écartées : varan, salamandre.
     Breed {
         name: "monitor",
+        drawn: true,
         stature: Sprawled,
         spine: &[
             (270, -560, 96),
@@ -1670,6 +1738,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "newt",
+        drawn: true,
         stature: Sprawled,
         spine: &[
             (230, -480, 96),
@@ -1706,6 +1775,7 @@ pub(super) const BREEDS: &[Breed] = &[
     // Ailées : planeur à quatre pattes, coureur ailé, long bec.
     Breed {
         name: "glider",
+        drawn: true,
         stature: Winged,
         spine: &[
             (760, -420, 80),
@@ -1741,6 +1811,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "soarer",
+        drawn: true,
         stature: Winged,
         spine: &[
             (770, -300, 76),
@@ -1767,6 +1838,7 @@ pub(super) const BREEDS: &[Breed] = &[
     },
     Breed {
         name: "pelican",
+        drawn: true,
         stature: Winged,
         spine: &[
             (700, -300, 90),
@@ -1793,9 +1865,15 @@ pub(super) const BREEDS: &[Breed] = &[
     },
 ];
 
-/// Les bâtis d'une stature.
+/// Les bâtis d'une stature admis au tirage.
 pub(super) fn of(stature: Stature) -> Vec<&'static Breed> {
-    BREEDS.iter().filter(|b| b.stature == stature).collect()
+    let own = |b: &&Breed| b.drawn && b.stature == stature;
+    BREEDS.iter().filter(own).collect()
+}
+
+/// Le bâti de ce nom, admis au tirage ou non.
+pub(super) fn named(name: &str) -> Option<&'static Breed> {
+    BREEDS.iter().find(|b| b.name == name)
 }
 
 /// Bas et larges : crocodile, crapaud, monstre de Gila. L'Affût seul les porte : trop bas pour une
@@ -1803,6 +1881,7 @@ pub(super) fn of(stature: Stature) -> Vec<&'static Breed> {
 const LURKERS: &[Breed] = &[
     Breed {
         name: "lurker",
+        drawn: false,
         stature: Sprawled,
         spine: &[
             (255, -560, 104),
@@ -1838,6 +1917,7 @@ const LURKERS: &[Breed] = &[
     },
     Breed {
         name: "gulper",
+        drawn: false,
         stature: Sprawled,
         spine: &[
             (215, -330, 96),
@@ -1867,6 +1947,7 @@ const LURKERS: &[Breed] = &[
     },
     Breed {
         name: "creeper",
+        drawn: false,
         stature: Sprawled,
         spine: &[
             (245, -450, 108),
