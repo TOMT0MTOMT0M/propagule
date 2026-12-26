@@ -12,11 +12,19 @@
 #   4. elle n'est pas verrouillée. Pour garder une copie : git worktree lock <chemin>.
 # Une copie pas finie mais au repos depuis MENAGE_TARGET_H heures (48) perd seulement son dossier `target`,
 # que Cargo refabrique.
+# Ensuite, dans out/essaim seulement, ce qui se refabrique tout seul (décision 159) :
+#   - le dossier de compilation (reconnu à son .rustc_info.json) d'une copie dont le lot est commité (points 1 et 2),
+#     au repos depuis MENAGE_BUILD_H heures (2) ; ailleurs, ou lot pas commité, depuis MENAGE_CACHE_H heures (12) ;
+#   - les caches du jeu dans les dossiers d'essai (app_userdata/PROPAGULE : cache, shader_cache, vulkan, audio_cache*,
+#     landscape_*.bin), quand rien n'y a été écrit depuis MENAGE_CACHE_H heures. Sauvegardes, journaux et images restent.
+#   Pour en garder un : y poser un fichier vide nommé .garder.
 # Jamais touchés : l'arbre principal, out/jouable, out/ronde, out/verif, .claude/worktrees.
 set -u
 MODE="${1:-}"
 AGE_H="${MENAGE_AGE_H:-6}"
 TARGET_H="${MENAGE_TARGET_H:-48}"
+BUILD_H="${MENAGE_BUILD_H:-2}"
+CACHE_H="${MENAGE_CACHE_H:-12}"
 
 list="$(git worktree list --porcelain)"
 main="$(printf '%s\n' "$list" | awk '/^worktree /{print substr($0,10); exit}')"
@@ -41,7 +49,7 @@ objs="$studio/menage.objets.$$"
 trap 'rm -f "$objs"; rmdir "$lock" 2>/dev/null' EXIT
 git -C "$main" rev-list --objects "$W" | cut -d' ' -f1 | sort > "$objs"
 
-removed=0; kept=0; todo=0
+removed=0; kept=0; todo=0; settled=$'\n'
 while read -r h locked w; do
   [ -z "$w" ] && continue
   [ "$w" = "$main" ] && continue
@@ -54,16 +62,22 @@ while read -r h locked w; do
   git -C "$main" merge-base --is-ancestor "$h" "$W" 2>/dev/null || why="son commit n'est pas dans $W"
   adm="$(git -C "$w" rev-parse --absolute-git-dir 2>/dev/null)"
   newest="$(stat -c %Y "$adm/HEAD" 2>/dev/null || echo 0)"
-  out=0; names=""
-  while IFS= read -r f; do
-    [ -z "$f" ] && continue
-    [ -f "$w/$f" ] || continue
-    m="$(stat -c %Y "$w/$f" 2>/dev/null || echo 0)"; [ "$m" -gt "$newest" ] && newest="$m"
-    case "$f" in *.uid|*.import) continue;; esac
-    b="$(git -C "$w" hash-object -- "$f" 2>/dev/null)"
-    if ! grep -q -x -F "$b" "$objs"; then out=$((out+1)); [ "$out" -le 3 ] && names="$names $f"; fi
-  done < <(git -C "$w" status --porcelain -uall | cut -c4- | sed 's/.* -> //; s/^"//; s/"$//')
+  # Un seul appel par outil pour toute la copie : fichier par fichier, il fallait vingt secondes par copie.
+  mapfile -t files < <(git -c core.quotepath=off -C "$w" status --porcelain -uall | cut -c4- | sed 's/.* -> //; s/^"//; s/"$//' |
+    while IFS= read -r f; do [ -f "$w/$f" ] && printf '%s\n' "$f"; done)
+  out=0; names=""; codes=()
+  if [ "${#files[@]}" -gt 0 ]; then
+    m="$(cd "$w" && printf '%s\0' "${files[@]}" | xargs -0 stat -c %Y -- | sort -n | tail -n 1)"
+    [ "${m:-0}" -gt "$newest" ] && newest="$m"
+    for f in "${files[@]}"; do case "$f" in *.uid|*.import) ;; *) codes+=("$f");; esac; done
+  fi
+  if [ "${#codes[@]}" -gt 0 ]; then
+    while IFS=$'\t' read -r b f; do
+      if [ -z "$b" ] || ! grep -q -x -F "$b" "$objs"; then out=$((out+1)); [ "$out" -le 3 ] && names="$names $f"; fi
+    done < <(paste <(printf '%s\n' "${codes[@]}" | git -C "$w" hash-object --stdin-paths 2>/dev/null) <(printf '%s\n' "${codes[@]}"))
+  fi
   age=$(( (now - newest) / 3600 ))
+  [ -z "$why" ] && [ "$out" -eq 0 ] && settled="$settled$(cd "$w" && pwd -P)"$'\n'
   if [ "$out" -gt 0 ]; then why="${why:+$why ; }$out fichier(s) pas dans le projet :$names"; fi
   if [ "$age" -lt "$AGE_H" ]; then why="${why:+$why ; }modifiée il y a moins de $AGE_H h"; fi
 
@@ -83,6 +97,33 @@ while read -r h locked w; do
 done < <(printf '%s\n\n' "$list" | awk '/^worktree /{w=substr($0,10)} /^HEAD /{h=$2} /^locked/{l=1} /^$/{if(w!=""){print h, l+0, w}; w=""; l=0}')
 
 git -C "$main" worktree prune
+
+# Ce qui se refabrique, dans les dossiers des lots. `quiet` : rien d'écrit là depuis tant d'heures.
+quiet() { [ -z "$(find "$1" -type f -newermt "-$2 hours" -print -quit 2>/dev/null)" ]; }
+builds=0; caches=0; megas=0
+drop() { # $1 : ce que c'est ; le reste : les chemins, tous sous out/essaim
+  local what="$1" p size; shift
+  for p in "$@"; do case "$p" in "$lots"/?*) ;; *) echo "ÉCHEC       $p : hors de out/essaim"; return 1;; esac; done
+  size="$(du -scm -- "$@" 2>/dev/null | tail -n 1 | cut -f1)"; megas=$((megas + ${size:-0}))
+  if [ "$MODE" = "--faire" ]; then rm -rf -- "$@" && echo "supprimé    $what (${size:-?} Mo)" || echo "ÉCHEC       $what : fichier ouvert ?"
+  else echo "partirait   $what (${size:-?} Mo)"; fi
+}
+if lots="$(cd "$main/out/essaim" 2>/dev/null && pwd -P)"; then
+  while IFS= read -r mark; do
+    d="${mark%/*}"; [ -e "$d/.garder" ] && continue
+    hours="$CACHE_H"; case "$settled" in *$'\n'"${d%/*}"$'\n'*) hours="$BUILD_H";; esac
+    quiet "$d" "$hours" || continue
+    builds=$((builds+1)); drop "compilation ${d#"$lots"/}" "$d"
+  done < <(find "$lots" -name .git -prune -o -name .godot -prune -o -name .rustc_info.json -print 2>/dev/null)
+  while IFS= read -r d; do
+    [ -e "$d/.garder" ] && continue
+    found=()
+    for p in "$d"/cache "$d"/shader_cache "$d"/vulkan "$d"/audio_cache* "$d"/landscape_*.bin; do [ -e "$p" ] && found+=("$p"); done
+    [ "${#found[@]}" -gt 0 ] && quiet "$d" "$CACHE_H" || continue
+    caches=$((caches+1)); drop "caches de jeu ${d#"$lots"/}" "${found[@]}"
+  done < <(find "$lots" -name target -prune -o -type d -path '*/app_userdata/PROPAGULE' -print -prune 2>/dev/null)
+fi
+echo "MÉNAGE: $builds dossier(s) de compilation et $caches cache(s) de jeu au repos, $megas Mo $([ "$MODE" = "--faire" ] && echo rendus || echo "à rendre (--faire)")"
 free="$(df -BG "$main" 2>/dev/null | awk 'NR==2{print $4}' | tr -dc 0-9)"
 if [ "$MODE" = "--faire" ]; then echo "MÉNAGE: $removed copie(s) supprimée(s), $kept gardée(s), ${free:-?} Go libres sur le disque du projet"
 else echo "MÉNAGE: $todo copie(s) à supprimer (bash scripts/menage.sh --faire), $kept gardée(s), ${free:-?} Go libres sur le disque du projet"; fi
