@@ -2,7 +2,7 @@
 
 Origine : retour de Tom, 25/12/2026. Les créatures font « très irréel », certaines seulement sont crédibles ; il faut plus de diversité, et bien plus de pattes, poils, cornes, peaux, yeux et formes, dans la faune comme dans l'éditeur.
 
-État : lot C1 lancé le 25/12. Chiffres : [mammifères](../references/anatomie-mammiferes.md), [aquatiques](../references/anatomie-aquatique.md), [pièces de surface](../references/pieces-de-surface.md). Beaucoup y sont des estimations, marquées comme telles : chaque lot regarde de vraies photos avant de s'en servir.
+État au 26/12 : C1, C1b, C2 et C3 commités, jamais jugés avec la peau ; D1 (première moitié de C3b) écrit, pas compilé ; règles 13 à 20 et lots R0 à R7 ajoutés, rien de codé. Chiffres : [mammifères](../references/anatomie-mammiferes.md), [aquatiques](../references/anatomie-aquatique.md), [pièces de surface](../references/pieces-de-surface.md). Beaucoup y sont des estimations, marquées comme telles : chaque lot regarde de vraies photos avant de s'en servir.
 
 ## But
 
@@ -39,7 +39,96 @@ Une créature se lit d'abord comme un animal, puis comme un animal inconnu. Le j
 11. Une combinaison impossible est refusée par la règle Rust, avec sa raison. Le corps hérité et les sauvegardes d'avant se relisent octet pour octet.
 12. Le terrestre peut devenir nageur par étapes : palmures, membres raccourcis, corps lissé, nageoires (spec 018, règles 40 à 52).
 
+**Une bête, pas un assemblage (ajout du 26/12)**
+
+Origine : Tom confirme que les bêtes se lisent comme des pièces posées ensemble, et demande que nos études d'anatomie servent. Fiche principale : [robes-et-raccords](../references/robes-et-raccords.md), « la fiche robes » ci-dessous. **[E]** estimé, **[C]** calculé par nous : un point de départ à régler sur image, jamais un seuil de test. Aucune photo de cette fiche n'a encore été regardée ; le lot R0 commence par là.
+
+13. **La robe se calcule sur la bête entière, et chaque pièce en hérite.** Peau, ailes, crête, antennes, branchies, poches, bulbes, duvet, cornes à venir : leurs couleurs se déduisent du fond, de sa version sombre et de sa version claire, jamais d'une valeur écrite dans la pièce. À sa base, une pièce a la teinte de la peau voisine (fiche robes, règle 5, [E]).
+    - La marque a la teinte du fond, à 15° près, ou presque pas de couleur. [E] `fauna::hide` tient déjà 10°.
+    - Dos plus sombre que ventre, en fondu, cou et queue compris (fiche robes, règle 3). Départ : clarté 0,15 à 0,3 au dos, 0,7 à 0,9 au ventre, chez les nageurs (`anatomie-aquatique` § 6, [E]) ; écart plus faible à terre. Le plafond `LIGHTEST` (205 sur 255) reste.
+    - Le motif s'éteint vers le bas des pattes, le museau et le dessous, ou y rapetisse ; il n'est jamais plus gros en bas qu'au tronc (fiche robes § 1, girafe, zèbre, guépard). Sur l'aile, il a l'échelle du corps.
+14. **Une touche vive au plus**, sur 2 à 10 % du corps [E], à la gorge ou au bas des flancs : c'est là qu'elle est chez l'agame et le lézard ocellé (`pelage-et-cuir-mouilles`, « Couleurs franches », photos regardées), et les oiseaux la portent vers la tête et le dessous (fiche robes § 1). Un organe planté dans cette zone la prolonge ; les autres restent dans la robe. Les branchies sont couleur de chair, sans lueur. Yeux et bouche ne comptent pas. La lueur du leurre et des bulbes prend la couleur de la touche et ne se voit que dans l'ombre. La lignée se lit à la **forme** de ses organes et aux ocelles des ailes.
+15. **Le plan et la tête sont de la même famille.** Couples interdits : `anatomie-mammiferes` § 7, colonne « jamais avec » ([E]) : sabots sans griffes, crocs ni gueule large ; fouisseur sans grands yeux ni longues pattes ; long cou jamais avec tête lourde. S'y ajoutent les règles 7 à 10 d'`anatomie-aquatique` § 8. Ni crâne ni long cou de vertébré sur un corps à six pattes ou plus : aucun modèle vivant (fiche robes § 3).
+16. **Pour un plan d'arthropode, d'amphibien ou de tortue, tout vient avec le plan** : tête, yeux, cuirasse, matière et proportions. Le milieu ne choisit que la couleur.
+    - Insecte : six pattes, toutes au thorax ; pas de long cou (chez la mante, c'est l'avant du thorax qui s'allonge et porte les bras). Arachnide : huit pattes, toutes à l'avant ; ni tête séparée, ni antennes, ni ailes (fiche robes § 3).
+    - Araignée : une paire d'yeux principale et trois secondaires, lu chez l'araignée sauteuse (`yeux` § 6). Mante : tête triangulaire et mobile, gros yeux, trois ocelles (`tetes-etranges` § 1).
+    - Amphibien : peau nue et humide, jamais de poils ni d'écailles (`pieces-de-surface` § 5). Tortue : bec sans dents (`anatomie-aquatique` § 4).
+    - Aucune fiche ne donne de proportions chiffrées d'arthropode : à écrire, photos regardées.
+17. **Une aile porte son animal, ou elle n'est pas là.** Loi en entiers, plus bas. Nageoires, palmures et voile de dos ne sont pas des ailes.
+18. **L'aile sort d'une épaule.** Aile de peau : la toile court le long du flanc, sans racine étroite, et une masse de chair relie le bras au coffre. Aile d'insecte : racine étroite et charnière nette sur un thorax bombé (fiche robes § 2 ; ce que l'œil doit voir est [E]). Fermée, l'aile suit le flanc ; `ailes-repliees` n'a regardé aucune image et ne chiffre pas sa longueur.
+19. **La brillance a une adresse.** À sec, œil, lèvres et truffe brillent, genoux, soles et plis sont mats : 0,3 d'écart de rugosité au moins sur un même corps, œil exclu (fiche robes § 4, [E]). Le film d'eau vient de la pluie, de l'eau, ou d'une peau à mucus : amphibien, anguille, silure (`anatomie-aquatique` § 6). Mouillée, les reflets se groupent en larges plages sur le dessus (`pelage-et-cuir-mouilles`, observation 5).
+20. **Les règles 1 et 2 valent pour tous les plans, chacun à sa façon.** Coude vers l'arrière, genou vers l'avant, toujours : humérus 34 à 45° en arrière, fémur 13 à 20° en avant (`anatomie-mammiferes` § 2, mesuré chez les félins). Patte de vertébré écartée (`biomecanique` § 2.2) : la cuisse se fond dans le flanc par une masse couchée, avec un creux d'aisselle. [E] Patte d'arthropode : pas de chair, un anneau souple entre deux plaques dures (fiche robes § 2).
+
+### La taille d'une aile (règle 17)
+
+En Rust, en entiers, dans `creature_core` : `wing_area_needed(mass_g)` rend une aire en mm², toutes ailes et les deux côtés compris, ou rien au-delà de la limite de masse. Table, interpolée en ligne droite, tirée de S ≈ 0,13·M^0,72 m² (fiche robes § 3, [C], à un facteur 1,7 près) :
+
+| Masse (g) | 125 | 250 | 500 | 1 000 | 2 000 | 4 000 | 8 000 | 16 000 | 32 000 | 64 000 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Aire (cm²) | 291 | 479 | 789 | 1 300 | 2 141 | 3 527 | 5 810 | 9 571 | 15 765 | 25 969 |
+
+- **Plafond gardé** : 200 N/m² (`MAX_WING_LOADING_MN_M2`). On exige la plus grande des deux aires ; au-delà de 31 kg environ, c'est ce plafond qui commande. Sous 125 g, la première valeur en proportion de la masse.
+- **Limite de masse** : 67 kg, où la loi atteint 25 kg/m² ; au-delà, pas d'ailes. Au-delà de 21 kg (l'outarde record, `biomecanique` § 4.2), l'aile plane et ne bat pas en continu. Les deux sont des constantes à régler : des ptérosaures de 200 kg ont peut-être volé.
+- **Aile trop petite, bête du monde : agrandie.** `Sketch::strengthened` le fait déjà, par pas de 12 % (`fauna.rs:1397`), mais seulement jusqu'au vol possible ; il ira jusqu'à l'aire demandée. Si le corps ne tient plus debout, ou s'il dépasse 67 kg, la graine est refusée. **Jamais retirée** : un bâti ailé sans ailes n'est plus un animal. Si le niveau n'admet que des masses de plus de 67 kg, la stature ailée n'y est pas tirée.
+- **Corps du joueur : rien ne change.** L'éventail hérité pèse 16 kg et porte environ 2,8 m² (calcul à la main sur `families.rs:158-184`, à confirmer par le test), près de trois fois l'aire demandée. Un corps sauvegardé n'est jamais retouché. Un choix de la Trame qui ferait passer sous l'aire demandée est refusé avec sa raison (règle 11).
+- La loi règle ce que le tirage et la Trame acceptent, pas `Capabilities::flight` : les statistiques des corps existants ne bougent pas.
+
+### Où se perdent les règles 1 à 6
+
+Lu dans le code le 26/12, sur deux images : le joueur dans le monde (`tour-1e15c7d/13-monde-garder.png`) et le corps à huit pattes du banc (`planche_fauna_species.png`). **Aucune des deux ne montre une espèce du monde**, seul endroit où les règles 5 et 6 s'appliquent pleinement.
+
+| Règle | Dans le code | Joueur | Banc | Pourquoi on ne la voit pas |
+|---|---|---|---|---|
+| 1. Charnu en haut, sec en bas | oui, `masses.rs:267-365` (`04f7f98`) | un peu | à peine | tout est multiplié par `upright` (`masses.rs:241`), nul sur une patte écartée. L'éventail a des os fins : rayon 30 à la cuisse, 11 à la cheville |
+| 2. Épaule et croupe | oui, `masses.rs:369-486` (`04f7f98`) | à l'envers | à peine | le code reconnaît l'avant au sens de la cuisse (`masses.rs:200`). Le bras de l'éventail penche vers l'avant (`families.rs:146-153`) : il reçoit la fesse, et la patte arrière un mélange. Échasses : pareil (`:320-326`). Dalle et chapelet : aucune masse. **Fausse sur les quatre corps de départ** |
+| 3. Section du tronc, encolure | oui, `masses.rs:86-115` (`04f7f98`) | non | un peu | les ailes fermées couvrent le coffre, le flanc et le bassin ; l'éventail n'a qu'une nuque de 52 mm |
+| 4. Pied selon `Foot` et le poids | oui, `feet.rs` (`3fa0ab7`) | oui, petit | oui, petit | rien ne se perd ; bout de pied de 8 mm de rayon |
+| 5. Crâne et mâchoire | oui, `heads.rs` (`3fa0ab7`), deux régimes seulement (`:42-46`) | non, exclu | non | les corps de départ sont sans museau par choix, gardé par un test (`tests/trame.rs:211`). Le banc tire l'ancienne grammaire |
+| 6. Familles réelles | oui, `fauna/breeds.rs` (`4d5c0e4`) | non, exclu | non | le joueur garde son plan (choix provisoires plus bas). Le banc appelle `species_body`, que le jeu n'emploie pas (`build_proof.gd:179`) |
+
+Les études se perdent donc à quatre endroits : le corps du joueur en est dispensé ; les masses s'annulent hors du plan « patte sous le corps » ; le banc photographie une bête qui n'existe pas dans le jeu ; robes, raccords d'aile et familles n'étaient écrits dans aucune règle. Et aucune espèce n'est passée au `juge` avec sa peau.
+
+### Plans du lot D1 qui ne respectent pas la règle 16
+
+Lu dans `out/essaim/dir-creatures/corps/reprise-non-compilee.patch`. **Aucun plan ne déclare sa matière** : le correctif ne touche pas au choix du milieu (`habitat.rs:181`). Sur la glace, la toundra et la taïga, tous en reçoivent un, celui du duvet. Le nombre et l'attache des pattes suivent la règle 16, à la lecture des tables. `tatou` existait avant D1 ; il est là pour comparer.
+
+| Bâti | Tête et yeux | Cuirasse et matière |
+|---|---|---|
+| `spider` | crochets, justes ; **une paire d'yeux** (`fauna.rs:414`) | duvet plausible, peau mouillée non |
+| `scorpion` | pinces, justes | **pas de cuirasse** |
+| `scarab` | antennes et mandibules, justes | **pas d'élytres ni de cuirasse** |
+| `ant` | juste | pas de cuirasse |
+| `mantis` | **ni triangle, ni gros yeux, ni ocelles** | pas de cuirasse |
+| `scolopendra` | antennes et mandibules, justes | anneaux sans plaques |
+| `trundler` (cloporte) | dôme, antennes | **pas de cuirasse : c'est elle qui le fait lire** |
+| `hellbender` | large ; gueule au lot D2 | **peau humide non garantie** |
+| `tortoise` | **crâne court de félin, pas de bec** | carapace oui (55 ‰), matière non |
+| `tatou` | crâne de mammifère, juste | cuirasse oui, matière non garantie |
+
+Depuis, un second correctif de D1 (`corps/reprise-2-tetes.patch`, 26/12, pas compilé) donne aux sept arthropodes leur tête, leurs yeux et des plaques, et leur retire le cou. S'il passe, R4 ne garde que la matière de tous les bâtis, le bec de `tortoise` et la peau humide de `hellbender`.
+
+Proportions : plausibles à l'œil sur les silhouettes, pas vérifiées. D1 dit lui-même que ses photos n'ont pas été regardées.
+
 ## Lots, dans l'ordre (chacun se voit et se commite seul)
+
+**Avant D2 (les museaux de C3b), dans cet ordre.** R0 à R2 ne touchent pas à Rust et partent pendant que D1 se termine ; R3 à R7 attendent son commit.
+
+| Lot | Contenu | Où | Ce qui bouge |
+|---|---|---|---|
+| R0 | **Regarder les photos** de la fiche robes (dans le navigateur, rien de copié) et corriger ses [E]. Photographier la bonne bête : le banc prend une vraie espèce et `Looks.species` ; la ronde garde la Filante, lignée d'un nouveau joueur, mais passe `--robe=3.4` (brun, marbrures) et un iris noisette, écrit en dur aujourd'hui. Planche « avant » | la fiche ; `creature/build/build_proof.gd` ; `game/trame_passage.gd:281` ; `scripts/ronde.sh:64` (`dir-technique`) | rien dans le jeu |
+| R1 | Organes dans la robe (13, 14) : plus aucune couleur écrite dans une pièce ; touche vive à la gorge | `organs_heritage.gd`, `trame_robe.gd`, `skin_presets.gd` | image seule |
+| R2 | Brillance (19) : film posé par l'anatomie et non par un bruit, `wetness` de la Dalle réduite aux plis et au ventre, rugosité par zone | `skin.gdshader`, `skin_presets.gd` | image seule |
+| R3 | Robe des espèces (13, 14) : marque de la teinte du fond, ventre plus clair, motif éteint sur pattes et museau ; touche vive une fois sur quatre [E] | `species.rs` (`dress`), pont, `skin_presets.gd`, `skin.gdshader` | couleurs des bêtes, empreinte des espèces, `SPECIES_VERSION` ; ni maillage ni statistiques |
+| R4 | Matière, cuirasse, yeux et tête donnés par le bâti (15, 16) | `fauna/breeds.rs`, `fauna.rs`, `species.rs` | recettes, maillages, masses et statistiques des bâtis du tableau ; empreinte, `SPECIES_VERSION` |
+| R5 | Taille d'aile (17) | `creature_core`, `fauna.rs`, `species.rs`, `compose` | recettes, maillages et statistiques des ailées trop peu voilées ou trop lourdes ; empreinte, `SPECIES_VERSION` ; corps du joueur inchangé |
+| R6 | Épaule et repli de l'aile (18) ; masse couchée des pattes écartées de vertébré (20) | `masses.rs`, `anatomy.rs`, `locomotion/wing_pose.gd` | maillages du joueur et des espèces ailées ou écartées ; ni recette, ni statistiques, ni sauvegarde |
+| R7 | Pattes avant de l'éventail, des échasses et de la faux de l'Aplomb remises à l'endroit (20) | `families.rs`, `fixed_bodies.gd` refait | recette, maillage et statistiques du corps hérité ; empreinte de `tests/trame.rs:32` |
+
+R3, R4 et R5 montent la version une seule fois s'ils se suivent. Les sauvegardes se relisent : la partie garde son corps en octets (`open_door.gd:72`), et les bêtes du monde se refont de leur graine, avec une autre robe ou un autre corps. R7 change ce qu'une partie **encore à l'âge de la cellule** recevra ; la direction le note dans `decisions.md` avant de coder.
+
+Ensuite D2, qui garde les museaux de mammifères et la gueule du `hellbender` ; C4, dont cornes et oreilles suivent la règle 13 ; C5, qui garde les matières, le poil et le motif qui rapetisse (calcul dans `coat.rs`, après K4), mais plus la couleur des robes.
+
+**Suite du chantier**
 
 | Lot | Contenu | Où |
 |---|---|---|
@@ -59,9 +148,25 @@ C1 passe avant tout : une corne posée sur des boules reste fausse.
 
 Écrans et prix de l'éditeur (`dir-jeu`), sons, optimisation et mesure de coût (décision 119), pièces ou noms d'un jeu existant.
 
+Pour R0 à R7 : nouvelles teintes dans l'éditeur, gène de couleur dans la recette, nouvelle texture ou passe de rendu, plumes, pattes d'arthropode qui se croisent en marche, museau pour les corps de départ.
+
 ## Preuves de fin
 
 - Règles 1 à 6 : planche avant et après des mêmes graines (2312 et 7841) et des quatre corps de départ, avec la peau, dans Godot, à 3 m et à 15 m ; une marche filmée ; puis le `juge`. Cible de départ : 16 espèces sur 20 jugées crédibles.
+- Règles 13 à 20, planche : les mêmes six corps avant R1 et après R7, mêmes caméra, heure et réglage. Cinq espèces du monde (un coureur, un lourd, une ailée, une écartée, un arthropode) au banc `species_shot`, et le corps du parcours. L'arthropode n'a son « avant » qu'une fois D1 commité. Le `juge` les compare à des photos d'animaux réels de la même famille.
+- **Critères du `juge`** : les dix règles de la fiche robes, une par une, oui ou non pour chaque corps : un fond et un accent ; l'accent à sa place ; dos plus sombre que ventre ; motif qui rapetisse vers les bouts ; pièce partie de la robe ; aucun membre planté ; aile avec une épaule ; un seul plan de corps ; aile à la mesure ; brillance à son adresse. Puis une question : un animal, ou des pièces posées ? Cible de départ : cinq corps sur six. « Rapetisse » n'est exigé qu'après C5 : ici, « éteint » suffit.
+- Règles 13 à 20, contrôles automatiques. Un **test** ne porte que sur un fait de structure ; un **relevé** donne un chiffre à lire à côté de l'image, sans faire échouer :
+
+| Règle | Contrôle |
+|---|---|
+| 13 | test : aucune couleur écrite dans une pièce portée par le joueur (recherche dans `organs_heritage.gd`, `grow_heritage` et ses outils) |
+| 13, 14 | relevé : familles de teintes vives par corps (départ : saturation d'au moins 0,55, écart d'au moins 30°), sur 100 mondes et sur les quatre familles avec chaque robe de la Trame ; attendu, 2 au plus, fond compris |
+| 15, 16 | test : la table des couples permis entre bâti et avant ; tout bâti hors mammifère et oiseau déclare matière, cuirasse et yeux ; aucun duvet sur `hellbender`, `tortoise`, `scorpion`, `scarab`, `trundler` dans les treize milieux |
+| 17 | test : sur 100 mondes, les quatre familles et toutes les formes de la Trame, chaque corps à membrane sur un membre respecte `wing_area_needed`, quelle que soit la valeur de ses constantes ; un corps sauvegardé se relit octet pour octet |
+| 18 | aucun : l'œil du `juge` |
+| 19 | test : `wetness` nulle hors peaux à mucus (la Dalle en est une) ; relevé : écart de rugosité à sec |
+| 20 | test : bras vers l'arrière et cuisse vers l'avant pour toute patte sous le corps, joueur et espèces |
+
 - Règles 8, 9 et 11 : `cargo test -p creature_core -p creature_mesh`, avec relecture des anciennes recettes.
 - Règle 10 : tests sur `Body` et `Capabilities`.
 - Branchement : le corps du joueur change dès la DLL suivante ; les espèces avec le lot E4 de la spec 018 ; les choix avec C7.
@@ -69,5 +174,8 @@ C1 passe avant tout : une corne posée sur des boules reste fausse.
 ## Choix provisoires, à valider par Tom en jeu
 
 - L'anatomie réelle passe avant l'étrangeté : la plupart des espèces ont une vraie tête. Depuis le 22/12 tous les corps tirés étaient sans museau, pour fuir la tête de reptile. On garde ce but autrement : têtes de brouteur, de rongeur, de fouisseur, de nageur, et le museau de reptile reste rare.
-- Les quatre corps de départ du joueur gardent leur plan, mais reçoivent la nouvelle chair.
+- Les quatre corps de départ du joueur gardent leur plan, mais reçoivent la nouvelle chair. Une exception depuis le 26/12 : R7 remet des pattes avant à l'endroit. Des muscles posés sur des angles faux donnent « de plus belles boules » (`anatomie-mammiferes`).
+- **La touche vive est sur la peau, pas sur un organe.** Écarté : un seul organe la porte (crête ou leurre), le reste dans la robe. Le corps resterait une bête terne avec une pièce colorée, donc un assemblage, et les espèces du monde n'ont pas ces organes : la règle ne serait plus commune. Retenu : une zone de peau, gorge ou bas des flancs. Nos photos la montrent là, et le shader sait déjà la peindre (`color_flush`, `flush_zone`), sans coût. À revoir si le `juge` ne reconnaît plus la lignée à 3 m.
+- Pas de duvet forcé par le froid sur un arthropode, un amphibien ou une tortue : la couleur suffit à situer le milieu.
+- **Cause de l'aspect « céramique »** : le film de base du shader, oui, mais seulement là où `wetness` n'est pas nulle. Il couvre alors presque tout le corps (0,94 de sa force là où le bruit vaut zéro, calcul sur `skin.gdshader:520`), ramène la rugosité vers 0,20 et pose un vernis. Le corps du banc le doit au préréglage de la Dalle (0,75, `skin_presets.gd:400`). En jeu, à sec, la Dalle et les espèces en matière `slick` ou `warts` en ont ; les autres matières et l'éventail n'en ont pas. Déduit du code, pas essayé.
 - Peu de pièces très réussies par lot, plutôt que beaucoup d'un coup.
