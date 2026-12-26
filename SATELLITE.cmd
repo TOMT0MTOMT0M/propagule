@@ -13,6 +13,8 @@ set "APPDATA=%ROOT%out\studio\satellite-appdata"
 set "LOG=%ROOT%out\console\satellite.log"
 echo Satellite : %ROOT%godot
 echo Console : %LOG%
+rem Calque de capture de Twitch Studio ecarte pour ce seul lancement (setlocal) ; rien ne change sur la machine.
+set "DISABLE_TWITCH_VULKAN_OVERLAY=1"
 "%GODOT%" --path "%ROOT%godot" --windowed --resolution 1600x900 res://satellite/satellite.tscn -- %* > "%LOG%" 2>&1
 findstr /b /c:"SCRIPT ERROR" /c:"SHADER ERROR" /c:"ERROR:" "%LOG%" | findstr /v /c:"at exit"
 endlocal

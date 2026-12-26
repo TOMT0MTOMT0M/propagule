@@ -16,6 +16,8 @@ for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss
 set "LOG=%ROOT%out\console\debug-%STAMP%.log"
 echo Jeu : %PROJECT%
 echo Console : %LOG%
+rem Calque de capture de Twitch Studio ecarte pour ce seul lancement (setlocal) ; rien ne change sur la machine.
+set "DISABLE_TWITCH_VULKAN_OVERLAY=1"
 "%GODOT%" --path "%PROJECT%" -- --world=open --debug "--captures=%ROOT%out\captures" > "%LOG%" 2>&1
 copy /y "%LOG%" "%ROOT%out\console\dernier.log" > nul
 powershell -NoProfile -Command "$e = (Select-String -Path '%LOG%' -Pattern '^(SCRIPT ERROR|SHADER ERROR|ERROR:)').Count; Write-Host \"Lignes d'erreur dans la console : $e\""
