@@ -11,6 +11,8 @@
 - Chaque sommet relit 22 cartes et 12 bruits qui ne dépendent que de sa touffe, deux fois en passe de mouvement, une fois en prépasse.
 - **Envoyer ou calculer ?** Sur la rive, un brin écrasé d'entrée laissait environ 3,6 ms pour 7,4 M de triangles, soit 0,5 ms par million [C, deux passages différents]. À ce prix, la toundra paierait 3,5 ms d'envoi, moins de 1 de pixels, et **9 à 10 ms de calcul au sommet** [S]. Le lot 0 le vérifie.
 
+- **Mesuré depuis (26/12, `dir-technique`, toundra, herbe allégée `394539c`, un passage par variante) [M]** : 32,1 ms par image, dont 10,9 pour la passe de mouvement ; sommets écrasés d'entrée 2,1, écrasés après tout le calcul 10,0. Le calcul au sommet coûte donc **7,2 ms**, l'envoi des sommets peu, les triangles et les pixels presque rien. C'est le plus que le tri et la cuisson puissent rendre, avant leur propre coût. Relevés : [mesures.md](../optimisation/mesures.md).
+
 ## Options
 
 | Option | Verdict |
