@@ -43,6 +43,10 @@ Caché, le corps garde tout ce qui compte hors de l'image : mouvement, pose (don
 | Détails de peau sous le pixel | `skin.gdshader` (`cell_fade` et fondus voisins) | écailles, plis, verrues s'effacent quand ils tiennent dans un ou deux pixels |
 | Cache de peau par recette | pont, `creature.rs` (`cbc54de`, direction Technique) | la chasseuse n'est plus recalculée à chaque retour |
 
+## Recentrage du monde ouvert (26/12/2026)
+
+`Creature.feet_mesh` est en lecture seule après `setup` : `rebase.gd` parcourait un à un tous ses sommets, pour chaque corps, à chaque recentrage, alors qu'aucun n'est une place du monde. Mesuré par `dir-technique` corps par corps, machine chargée : quadrupède 26,2 ms à 1,5 ; ailé 80,6 ms à 4,9. Rien ne doit écrire dans `feet_mesh` après `setup`.
+
 ## Peau montée une fois par espèce (lot K2, 26/12/2026)
 
 `LivingSkin.dress` garde par espèce le maillage de la peau, le tri des sommets (`organs.gd`) et la teinte des paupières ; matières, squelette et `Skin` restent propres à chaque bête. La clé se calcule après `VeilRig.add_bones`, qui réécrit les os. Un maillage gardé est partagé : ne pas l'écrire. La première bête d'une espèce paie encore tout.

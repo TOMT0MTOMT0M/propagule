@@ -185,6 +185,8 @@ func setup(at: Vector2, heading: float) -> void:
 	Clock.mark(&"setup.rig")
 	var veils := body.veils()
 	_sole_webs(veils)
+	# Rien n'y est une place du monde : `rebase.gd` saute ce qui est en lecture seule.
+	feet_mesh.make_read_only()
 	if not rig.wings.folds.is_empty() and not veils.is_empty():
 		_veils.setup(plan, rig, VeilSheet.blocks(veils).filter(_is_wing))
 	Clock.mark(&"setup.veils")
