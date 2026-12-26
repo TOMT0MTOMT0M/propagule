@@ -5,17 +5,35 @@ extends "res://landscape/cover.gd"
 ##
 ## Les tuiles sont rangées dans le repère du monde (mètres depuis la case 0) et ce nœud se décale d'un
 ## pas entier avec l'origine : une touffe garde sa place, sa taille et son tirage.
+##
+## Une tuile qui entre dans la grille hors de portée des brins attend son tour (`_queue`), pour les deux
+## grandes familles ; celle qui peut se voir se pose toujours dans l'image même.
 
 const OpenShader := preload("res://world/open_shader.gd")
 const PATCH := "res://world/shaders/open_ground.gdshaderinc"
 const OURS := "res://world/shaders/open_grass.gdshaderinc"
+const OpenGround := preload("res://world/open_ground.gd")
 const STEP := 1536.0
 ## Points lus par côté pour encadrer la hauteur d'une tuile, et marge (m) pour ce qui passe entre eux.
 const PROBES := 5
 const ROUGH := 0.6
+## Familles dont une rangée neuve entre plus loin que son dernier brin : elle peut attendre.
+const PATIENT: Array[String] = ["far", "sweep"]
+## Temps donné par image aux tuiles qui attendent (µs), une au moins.
+const BUDGET := 1000
+## Au-delà de ce pas (m) d'une image à l'autre, c'est un chargement ou un voyage : tout se pose d'un coup.
+const LEAP := 32.0
+## Place où rien n'a encore été posé (`cover.gd`, `_lay`).
+const NEVER := Vector2i(1 << 20, 0)
 
 ## Tuiles posées avant que leur sol n'arrive : [famille, premier nœud, tuile].
 var _early: Array[Array] = []
+## Tuiles hors de portée qui attendent leur tour : (famille, premier nœud) -> tuile. La place montre
+## l'ancienne, elle aussi hors de portée.
+var _queue := {}
+## L'œil de la dernière image, vu de dessus, repère du monde.
+var _eye := Vector2.INF
+var _at_once := true
 
 
 func build(
@@ -46,8 +64,15 @@ func _grass(reed: float) -> ShaderMaterial:
 func follow(eye: Vector3) -> void:
 	if _ground.soil_maps.is_waiting():
 		return
+	var start := Time.get_ticks_usec()
 	position = _home()
-	super(eye - position)
+	var at := eye - position
+	var flat := Vector2(at.x, at.z)
+	_at_once = not _eye.is_finite() or flat.distance_to(_eye) > LEAP
+	_eye = flat
+	super(at)
+	if not _queue.is_empty():
+		_drain(start)
 	for material in living:
 		material.set_shader_parameter("focus", eye)
 
@@ -73,7 +98,7 @@ func _on_laid(_ring: int, _waited: float) -> void:
 		var bed: Dictionary = _beds[entry[0]]
 		var place: int = entry[1] / QUARTERS
 		if place < bed.tiles.size() and bed.tiles[place] == entry[2]:
-			_settle(bed, entry[1], entry[2])
+			_place(bed, entry[1], entry[2])
 			bed.eye = Vector2(INF, INF)
 
 
@@ -86,7 +111,78 @@ func _footprints(_den: Node3D) -> void:
 	pass
 
 
+## Le double d'ombre des roseaux n'a jamais reçu les cartes du sol ouvert : sa matière est une copie que
+## `_ground.share` ne connaît pas, son shader écarte toutes ses touffes. Il n'est donc pas posé. Les
+## roseaux restent marqués doublés : ils ne projettent rien tant que `_plant_shade` n'est pas nul.
+func _shadow_double(_mesh: Mesh) -> void:
+	_beds[-1].doubled = true
+
+
+## La grille d'une famille est refaite : ses attentes ne désignent plus rien.
+func _lay(bed: Dictionary) -> void:
+	super(bed)
+	for key: Vector2i in _queue.keys():
+		if key.x == bed.index:
+			_queue.erase(key)
+
+
+## Une place réattribuée remplace son attente.
 func _settle(bed: Dictionary, first: int, tile: Vector2i) -> void:
+	var key := Vector2i(bed.index, first)
+	var waits: bool = not _at_once and bed.name in PATIENT and bed.tiles[first / QUARTERS] != NEVER
+	if waits and _beyond(bed, tile) > 0.0:
+		_queue[key] = tile
+		return
+	_queue.erase(key)
+	_place(bed, first, tile)
+
+
+## Mètres entre le dernier brin que l'œil peut voir de cette famille et le bord d'une tuile : au-dessus
+## de zéro, le shader écrase tous ses brins (`ring`, dans `cover.gd`).
+func _beyond(bed: Dictionary, tile: Vector2i) -> float:
+	var size: float = bed.size
+	var low := Vector2(tile) * size - _eye
+	return low.max(-low - Vector2.ONE * size).max(Vector2.ZERO).length() - bed.ring.y
+
+
+## Pose les tuiles qui attendent, les plus proches d'être vues d'abord, jusqu'à `BUDGET` depuis `start` ;
+## toutes celles qui peuvent se voir, et toutes sans exception après un voyage.
+func _drain(start: int) -> void:
+	var waiting: Array[Array] = []
+	for key: Vector2i in _queue:
+		waiting.append([_beyond(_beds[key.x], _queue[key]), key])
+	waiting.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for n in waiting.size():
+		var late: bool = Time.get_ticks_usec() - start > BUDGET
+		if n > 0 and late and waiting[n][0] > 0.0 and not _at_once:
+			return
+		var key: Vector2i = waiting[n][1]
+		var bed: Dictionary = _beds[key.x]
+		_place(bed, key.y, _queue[key])
+		_queue.erase(key)
+		_trim_tile(bed, key.y)
+
+
+## Le tri de `_trim`, pour les quarts d'une seule tuile, depuis l'œil du dernier tri de la famille.
+func _trim_tile(bed: Dictionary, first: int) -> void:
+	var eye: Vector2 = bed.eye
+	if not eye.is_finite():
+		return
+	var size: float = bed.size
+	var slack := size * 0.25
+	var ring: Vector2 = bed.ring
+	var part := Vector2.ONE * (size / SPLIT)
+	for index in range(first, first + QUARTERS):
+		if bed.dry[index] == 0:
+			continue
+		var low: Vector2 = bed.lows[index] - eye
+		var high := low + part
+		var nearest := low.max(-high).max(Vector2.ZERO).length()
+		var farthest := low.abs().max(high.abs()).length()
+		bed.nodes[index].visible = nearest <= ring.y + slack and farthest >= ring.x - slack
+
+
+func _place(bed: Dictionary, first: int, tile: Vector2i) -> void:
 	var size: float = bed.size
 	var corner := Vector2(tile) * size
 	bed.tiles[first / QUARTERS] = tile
@@ -124,16 +220,50 @@ func _settle(bed: Dictionary, first: int, tile: Vector2i) -> void:
 		)
 
 
-## Hauteurs extrêmes d'une tuile ; x > y si son sol n'est pas encore là.
+## Hauteurs extrêmes d'une tuile ; x > y si son sol n'est pas encore là. Double de `_ground.height` (même
+## calcul, au bit près), qui ne cherche le morceau de sol que lorsque le point en change : une fois pour
+## une tuile qui y tient.
 func _span(corner: Vector2, size: float) -> Vector2:
 	var out := Vector2(INF, -INF)
 	var from := corner + Vector2(position.x, position.z)
-	for j in PROBES:
-		for i in PROBES:
-			var at := from + Vector2(i, j) * size / (PROBES - 1)
-			if _ground._under(at.x, at.y).is_empty():
-				return Vector2(INF, -INF)
-			var h: float = _ground.height(at.x, at.y)
+	var held := Vector2.INF
+	var side := 0.0
+	var heights := PackedFloat32Array()
+	for y in PROBES:
+		for x in PROBES:
+			var at := from + Vector2(x, y) * size / (PROBES - 1)
+			var cell := (at / OpenGround.SIDE[OpenGround.FINE]).floor()
+			if cell != held:
+				held = cell
+				side = 0.0
+				for ring in 2:
+					var wide := OpenGround.SIDE[ring]
+					var index := Vector2i((at / wide).floor())
+					var chunk: Variant = _ground.chunks[ring].get(
+						index + _ground.anchor * OpenGround.PER_STEP[ring]
+					)
+					if chunk != null:
+						side = wide
+						heights = chunk["heights"]
+						break
+				if side == 0.0:
+					return Vector2(INF, -INF)
+			var local := at / side
+			var spot := (local - local.floor()) * (OpenGround.POINTS - 1)
+			var i := mini(int(spot.x), OpenGround.POINTS - 2)
+			var j := mini(int(spot.y), OpenGround.POINTS - 2)
+			var u := spot.x - i
+			var v := spot.y - j
+			var first := j * OpenGround.POINTS + i
+			var right := heights[first + 1]
+			var down := heights[first + OpenGround.POINTS]
+			var h: float
+			if u + v <= 1.0:
+				var near := heights[first]
+				h = near + (right - near) * u + (down - near) * v
+			else:
+				var far := heights[first + OpenGround.POINTS + 1]
+				h = far + (down - far) * (1.0 - u) + (right - far) * (1.0 - v)
 			out = Vector2(minf(out.x, h), maxf(out.y, h))
 	# Entre deux points d'une grande tuile, un creux ou une bosse de plus.
 	var slack := size * 0.03
@@ -163,5 +293,5 @@ func _lawns(corner: Vector2, size: float) -> Array[Vector4]:
 	if size > 8.0:
 		spots = [Vector2.ZERO, Vector2.RIGHT, Vector2.DOWN, Vector2.ONE]
 	for spot in spots:
-		out.append(_ground.soil_maps.read(corner + spot * size)[2])
+		out.append(_ground.soil_maps.read_one(corner + spot * size, 2))
 	return out

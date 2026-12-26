@@ -1,6 +1,6 @@
 extends RefCounted
 ## Les cartes de sol du monde ouvert : ce que devient chaque côte, une valeur par case de 48 m, tiré des champs
-## de la carte du monde (`PlanetMap.overview`). Calculées une fois au chargement. Le shader du sol
+## de la carte du monde (`PlanetMap.overview`). Calculées une fois au chargement, dans un fil. Le shader du sol
 ## (`open_ground.gdshaderinc`) et `soil.gd` lisent les mêmes images, avec la même interpolation.
 ##
 ## Des poids lissés, jamais un code de biome. C'est ici que se règlent la couleur du sable, la part de
@@ -12,6 +12,8 @@ const CELL := 48.0
 const SIZE := Vector2(64512.0, 32256.0)
 ## Côte, sable, herbe, terre, couverture.
 const MAPS := 5
+## Couches de la carte du monde lues par le calcul : altitude, climat, nature du sol.
+const FIELDS := 3
 
 const SOURCE := """#version 450
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -181,9 +183,21 @@ var cloak: ImageTexture
 
 var _map: Object
 var _images: Array[Image] = []
+## Couches déjà prises au pont.
+var _fields: Array[PackedByteArray] = []
+## Le calcul en cours dans un fil (-1 : aucun), et les tableaux qu'il remplit : à lui seul jusqu'à sa fin.
+var _task := -1
+var _made: Array[Image] = []
+var _shown: Array[ImageTexture] = []
 
 
-## Lance le calcul de la carte sur les fils du pont ; `poll` en prendra les champs.
+## Le fil n'écrit que dans des tableaux à lui, mais le pont graphique ne doit pas partir sous lui.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+
+
+## Lance le calcul de la carte sur les fils du pont ; `poll` en prendra les couches.
 func open(world_seed: int) -> void:
 	if not ClassDB.class_exists("PlanetMap"):
 		push_error("OPEN WORLD: PlanetMap is missing from the bridge")
@@ -192,18 +206,37 @@ func open(world_seed: int) -> void:
 	_map.call("configure", world_seed)
 
 
-## Vrai une seule fois : les cartes viennent d'être faites, la carte du monde est rendue.
+## Une image d'attente. Vrai une seule fois : les cartes viennent d'être faites. Le pont ne répond que
+## sur le fil principal : une couche par image, puis la carte du monde est rendue et le reste (shader,
+## calcul, relecture, conversion, envoi) se fait dans un fil.
 func poll() -> bool:
-	if _map == null or not _map.call("is_ready"):
+	if _map != null:
+		if not _map.call("is_ready"):
+			return false
+		_fields.append(_map.call("overview", _fields.size()))
+		if _fields.size() == FIELDS:
+			_map = null
+			_task = WorkerThreadPool.add_task(_bake.bind(_fields, _made, _shown), true, "soil maps")
+			_fields = []
 		return false
-	_bake([_map.call("overview", 0), _map.call("overview", 1), _map.call("overview", 2)])
-	_map = null
-	return coast != null
+	if _task < 0 or not WorkerThreadPool.is_task_completed(_task):
+		return false
+	WorkerThreadPool.wait_for_task_completion(_task)
+	_task = -1
+	if _shown.size() < MAPS:
+		return false
+	_images = _made
+	coast = _shown[0]
+	sand = _shown[1]
+	lawn = _shown[2]
+	earth = _shown[3]
+	cloak = _shown[4]
+	return true
 
 
-## Vrai tant que les cartes sont attendues.
+## Vrai tant que les cartes sont attendues, calcul dans le fil compris.
 func is_waiting() -> bool:
-	return _map != null
+	return _map != null or _task >= 0
 
 
 ## Les cinq cartes en un point du monde (m), comme le shader les lit : B-spline cubique.
@@ -226,6 +259,25 @@ func read(at: Vector2) -> Array[Vector4]:
 	return out
 
 
+## Une seule des cinq cartes (sa place dans `read`) : la même valeur, au bit près, pour cinq fois moins de
+## lectures.
+func read_one(at: Vector2, map: int) -> Vector4:
+	var out := Vector4.ZERO
+	if _images.is_empty():
+		return out
+	var image := _images[map]
+	var spot := at / CELL - Vector2.ONE * 0.5
+	var base := spot.floor()
+	var along := _spline(spot.x - base.x)
+	var down := _spline(spot.y - base.y)
+	for j in 4:
+		var y := clampi(int(base.y) + j - 1, 0, CELLS.y - 1)
+		for i in 4:
+			var c := image.get_pixel(posmod(int(base.x) + i - 1, CELLS.x), y)
+			out += Vector4(c.r, c.g, c.b, c.a) * along[i] * down[j]
+	return out
+
+
 static func _spline(t: float) -> PackedFloat32Array:
 	var u := 1.0 - t
 	var a := u * u * u / 6.0
@@ -234,7 +286,10 @@ static func _spline(t: float) -> PackedFloat32Array:
 	return PackedFloat32Array([a, b, 1.0 - a - b - d, d])
 
 
-func _bake(fields: Array[PackedByteArray]) -> void:
+## Dans un fil : ne touche qu'à ses arguments. Remplit `images` et `textures`, ou les laisse vides.
+static func _bake(
+	fields: Array[PackedByteArray], images: Array[Image], textures: Array[ImageTexture]
+) -> void:
 	var device := RenderingServer.create_local_rendering_device()
 	if device == null:
 		push_error("OPEN WORLD: no compute device for the soil maps")
@@ -273,12 +328,9 @@ func _bake(fields: Array[PackedByteArray]) -> void:
 			CELLS.x, CELLS.y, false, Image.FORMAT_RGBAF, device.buffer_get_data(buffers[3 + k])
 		)
 		image.convert(Image.FORMAT_RGBAH)
-		_images.append(image)
+		images.append(image)
 	for one: RID in [bound, pipeline, shader] + buffers:
 		device.free_rid(one)
 	device.free()
-	coast = ImageTexture.create_from_image(_images[0])
-	sand = ImageTexture.create_from_image(_images[1])
-	lawn = ImageTexture.create_from_image(_images[2])
-	earth = ImageTexture.create_from_image(_images[3])
-	cloak = ImageTexture.create_from_image(_images[4])
+	for image in images:
+		textures.append(ImageTexture.create_from_image(image))
