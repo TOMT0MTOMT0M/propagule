@@ -31,26 +31,51 @@ void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	vec4 rnd = INSTANCE_CUSTOM;
 	vec2 uv = map_uv(o.xz);
-	vec4 a = textureLod(map_a, uv, 0.0);
-	vec4 b = textureLod(map_b, uv, 0.0);
-	float over = a.x - river_level(o.z);
-#ifdef OPEN_WORLD
-	vec4 open_shore = open_wide_read(coast_map, o.xz);
-	open_spot = o.xz;
-	open_lawn = open_parched(open_wide_read(lawn_map, o.xz), open_shore, over);
-#endif
-	float cover = meadow(a, b, o.z);
-	if (reed > 0.5) {
-		cover = smoothstep(-0.30, -0.05, over) * smoothstep(0.42, 0.12, over) * smoothstep(0.50, 0.62, b.w) * (1.0 - a.w);
-	}
-#ifdef OPEN_WORLD
-	cover = open_cover(cover, b, over, open_shore, reed);
-#endif
-	cover *= 1.0 - texture(glades, uv).r;
-	cover *= 1.0 - textureLod(footprint, uv, 0.0).r;
 	float d = distance(focus.xz, o.xz) * (0.88 + 0.24 * rnd.y);
 	float size = smoothstep(reach.x, reach.y + 0.001, d) * (1.0 - smoothstep(reach.z, reach.w, d));
 	size *= mix(0.25, 1.0, smoothstep(clear * 0.5, clear * 1.6, distance(focus.xz, o.xz)));
+	vec4 a = vec4(0.0);
+	vec4 b = vec4(0.0);
+	float over = 0.0;
+	float cover = 0.0;
+#ifdef OPEN_WORLD
+	// Écrits aussi pour une touffe écartée : sans cela le compilateur garde tout leur calcul dans le premier des
+	// deux appels de la passe de mouvement.
+	tint = vec3(0.0);
+	soil = vec3(0.0);
+	world = vec3(0.0);
+	up_blade = 0.0;
+	crush = 0.0;
+	dead = 0.0;
+	snowy = 0.0;
+	rise = 0.0;
+	open_soft = 0.0;
+	open_lawn = vec4(0.0);
+	open_spot = vec2(0.0);
+	// Hors de l'anneau de son lit, une touffe ne lit aucune carte.
+	if (size >= 0.02)
+#endif
+	{
+		a = textureLod(map_a, uv, 0.0);
+		b = textureLod(map_b, uv, 0.0);
+		over = a.x - river_level(o.z);
+#ifdef OPEN_WORLD
+		vec4 open_shore = open_wide_read(coast_map, o.xz);
+		open_spot = o.xz;
+		open_lawn = open_parched(open_wide_read(lawn_map, o.xz), open_shore, over);
+#endif
+		cover = meadow(a, b, o.z);
+		if (reed > 0.5) {
+			cover = smoothstep(-0.30, -0.05, over) * smoothstep(0.42, 0.12, over) * smoothstep(0.50, 0.62, b.w) * (1.0 - a.w);
+		}
+#ifdef OPEN_WORLD
+		cover = open_cover(cover, b, over, open_shore, reed);
+#else
+		// Clairières, pierres et gîte : la rive seule les pose.
+		cover *= 1.0 - texture(glades, uv).r;
+		cover *= 1.0 - textureLod(footprint, uv, 0.0).r;
+#endif
+	}
 	if (rnd.x > cover || size < 0.02) {
 		VERTEX = o - vec3(0.0, 500.0, 0.0);
 	} else {

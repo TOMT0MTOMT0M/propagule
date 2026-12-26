@@ -21,7 +21,10 @@ float open_cover(float cover, vec4 b, float over, vec4 shore, float reed) {
 		return 0.0;
 	}
 	// Le haut du sable, dont le bord ondule comme celui de la plage : des touffes de plus en plus rares.
-	cover *= 1.0 - open_beach(over, shore, open_grain(open_spot)).x;
+	// Loin de la mer, `open_beach` rend zéro : ses trois bruits ne sont pas tirés.
+	if (shore.w > 0.03) {
+		cover *= 1.0 - open_beach(over, shore, open_grain(open_spot)).x;
+	}
 	return cover * (1.0 - textureLod(trunk_map, open_spot / OPEN_SHADE, 0.0).r);
 }
 
