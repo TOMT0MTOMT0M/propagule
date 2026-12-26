@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Y a-t-il de la place sur la machine ? Lecture seule : ne prend ni place, ni verrou, n'arrête rien.
+# Usage : bash scripts/machine.sh          (à lire avant une compilation, une suite de tests ou une fenêtre)
+# Rend l'état, puis deux verdicts : « RUST: OUI|NON » et « IMAGE: OUI|NON », avec la raison d'un non.
+# Les passages Rust se comptent sur toute la machine, projets confondus : ils partagent disque et mémoire.
+# « IMAGE: OUI » ne remplace pas le jeton : vue.sh, tour.sh et les bancs prennent leur place eux-mêmes.
+# Drapeau : out/studio/TOM-JOUE dans l'arbre principal, posé et retiré par le producteur.
+# Limites provisoires (décision 142), à réviser par la mesure : docs/technique/echelle-de-preuve.md.
+set -u
+RUST_MAX="${MACHINE_RUST_MAX:-6}"         # passages cargo de front
+RUST_MAX_PLAY=2                           # quand Tom joue
+RAM_MIN="${MACHINE_RAM_MIN:-6}"           # Go libres pour lancer une compilation
+VIDEO_MIN="${WINDOW_PHOTO_NEED:-3000}"    # Mo libres pour ouvrir une fenêtre (même seuil que window-token.sh)
+
+main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
+play=non; [ -e "$main/out/studio/TOM-JOUE" ] && { play=oui; RUST_MAX="$RUST_MAX_PLAY"; }
+
+# Une compilation = un cargo.exe ; ram en Go entiers ; disque T: en % de temps occupé.
+read -r cargo ram disk <<<"$(powershell -NoProfile -Command '
+  $c = @(Get-Process cargo -ErrorAction SilentlyContinue).Count
+  $r = [math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB)
+  $i = (Get-CimInstance Win32_PerfFormattedData_PerfDisk_LogicalDisk | Where-Object Name -eq "T:").PercentIdleTime
+  if ($null -eq $i) { $d = "?" } else { $d = 100 - [math]::Min(100, $i) }
+  "$c $r $d"' | tr -d '\r')"
+video="$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -n 1 | tr -dc 0-9)"
+
+echo "MACHINE: $cargo passage(s) Rust sur $RUST_MAX, ${ram:-?} Go de mémoire libre, disque T: occupé à ${disk:-?} %, ${video:-?} Mo de mémoire vidéo libre, Tom joue : $play"
+if [ -z "${ram:-}" ]; then echo "RUST: NON (état de la machine illisible)"
+elif [ "$cargo" -ge "$RUST_MAX" ]; then echo "RUST: NON ($cargo passages déjà en cours)"
+elif [ "$ram" -lt "$RAM_MIN" ]; then echo "RUST: NON (moins de $RAM_MIN Go de mémoire libre)"
+elif [ "$play" = oui ]; then echo "RUST: OUI, en priorité basse (nice -n 10 <commande>)"
+else echo "RUST: OUI"; fi
+if [ "$play" = oui ]; then echo "IMAGE: NON (Tom joue)"
+elif [ -z "$video" ]; then echo "IMAGE: NON (mémoire vidéo illisible)"
+elif [ "$video" -lt "$VIDEO_MIN" ]; then echo "IMAGE: NON (moins de $VIDEO_MIN Mo de mémoire vidéo libre)"
+else echo "IMAGE: OUI"; fi
