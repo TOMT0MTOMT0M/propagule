@@ -52,7 +52,7 @@ Chaque note est un peu en retard et un peu moins forte que l'écriture (`LOOSE_B
 **Régler**
 
 - Le joueur : options du menu, curseur du groupe `music` (0 = muet). Il n'y a pas encore de menu dans le monde ouvert ; lancé directement par `--world=open`, le réglage enregistré n'est pas relu.
-- Couper pour un essai : `--no-music`. Les pilotes `--ribbon=…` n'ont jamais de musique.
+- Couper pour un essai ou un film : `--no-music`, partout (menu, globe, ouverture, cellule, Trame, rive, monde ouvert). Hors du monde ouvert, le chef tourne et son bus `Score` est muet : l'ambiance recule toujours sous un cri. Dans le monde ouvert, il n'est pas créé. Les pilotes `--ribbon=…` n'ont jamais de musique.
 - Suivre : `--music-trace` écrit chaque scène et chaque note dans le journal, avec l'heure et le niveau.
 - Le volume d'une scène : `SCENE_TRIM_DB` de `sound_buses.gd` (+3 dB pour les quatre scènes). La longueur des silences : `CYCLES` et les numéros de mesure des fonctions `_open_*` de `score.gd`.
 - Une scène n'entre que lorsque toutes ses notes sont prêtes (`Bank.OPEN`, voir « La banque des notes »).

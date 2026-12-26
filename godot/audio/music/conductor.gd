@@ -120,6 +120,9 @@ func _ready() -> void:
 	player.play()
 	_playback = player.get_stream_playback()
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(BUS), Buses.LEVELS[BUS] + _level)
+	# Muette, pas absente : les cris effacent toujours l'ambiance, le jeu sonne comme avec elle.
+	if "--no-music" in OS.get_cmdline_user_args():
+		AudioServer.set_bus_mute(AudioServer.get_bus_index(BUS), true)
 	if not _open:
 		get_tree().node_added.connect(_on_node_added)
 	Bank.close_with.call_deferred(get_tree().root)
