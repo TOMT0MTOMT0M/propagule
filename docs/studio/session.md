@@ -331,3 +331,11 @@ Pendant sa partie, deux passages sans affichage sont partis malgré `TOM-JOUE` :
 Tom a demandé de tout mettre en pause, sans donner de raison. Les cinq directions ont arrêté programmes et agents et déposé leur travail en correctifs sous `out/essaim/<direction>/` ; aucun programme ne tournait à 13 h 27. Il a levé la pause dans l'après-midi : drapeau `TOM-JOUE` retiré, branche poussée jusqu'à `4c1a219`, signal donné aux cinq directions.
 
 Ordre à la reprise : les deux défauts que Tom a joués d'abord (boire sans eau visible, collisions entre créatures), puis une ronde pour figer une version jouable avant son départ du 27/12 ; le corps du joueur (R7, R6, R8) ; le verrou Rust à commiter ; le tri de l'herbe, qui n'entre pas sans ses sept mesures. Place libre pour `out/` : 106 Go, à 6 Go du seuil où Rust est refusé.
+
+### 26/12, 17 h 10 : film de présentation pour le frère de Tom
+
+Tom demande un film de présentation, de la cellule au monde ouvert, avec le son et les détails techniques, et dit de mettre le reste en pause. Plan séquence par séquence, choix de format et répartition : `out/studio/film/BRIEF.md` (décision 164). Ordre : fin du créneau des collisions à 17 h 30, ronde sur HEAD (version à filmer et version jouable fraîche), plans écrits par chaque direction pendant la ronde, tournage une fenêtre à la fois, bande-son par `dir-son`, montage par `dir-technique`, regard du producteur, envoi.
+
+En pause jusqu'à la fin du film, états déposés : boire et collisions (`dir-jeu`), vasques (`dir-monde`), D1 et R7 (`dir-creatures`), mesures, lot 3 des bêtes et banc du gel (`dir-technique`), second passage de conversion des captures (producteur).
+
+Faits de l'après-midi : gel du PC confirmé à 16 h 10 et charge allégée (décision 160) ; lot 2 des bêtes retiré pour un gel de 4 à 6 s dans le rendu, cause non trouvée (`4c19e3a`) ; skill et script de compression, relus et corrigés (décision 162, `f6195cb`) ; le studio décide des suppressions (décision 163) ; place libre remontée de 96 à 117 Go.
