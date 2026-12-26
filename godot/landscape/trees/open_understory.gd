@@ -15,6 +15,9 @@ extends Node3D
 ## tied to
 ##      a cell of the world (`understory_sow.gd`);
 ##   4. the main thread builds its nodes, one block per frame, and frees them out of reach.
+## What is only drawn close goes by small squares (`_cut`): the card is not sent a whole block of
+## ferns for the few it shows. A square out of its band is hidden (`_sift`): the shaders would fold all
+## its plants to nothing.
 ## Places are written from the corner of the block: a recentre moves nodes, never a plant.
 ## Layers, by how far they are seen.
 enum { TIMBER, SAPLINGS, PLANTS }
@@ -43,6 +46,18 @@ const LATE := 14.0
 ## Where the simple mesh takes over from the full one, and where shadows stop.
 const CLOSE := Vector2(13.0, 17.0)
 const SHADE := 52.0
+## Side of the squares a block is cut in (m), whole parts of 48 m: the full meshes, seen to 17 m, then
+## the simple ferns and the twigs, seen to 46 m. The rest is not cut.
+const CUT_FULL := 16.0
+const CUT_PLANTS := 24.0
+## A square is hidden once it is this much out of its band, and looked at again each time the eye has
+## moved as much: nothing that would be drawn is ever hidden.
+const SLACK := 0.5
+## Floats of one plant in a buffer.
+const ROW := 16
+## Largest stretch of a plant (`PLACE` of forest_skins.gd), and room for the wind (m).
+const BUILD := Vector3(1.12, 1.14, 1.12)
+const WIND := 0.4
 ## Green of each fern: yellow-green in the light, deep in the shade.
 const FERN_GREEN := {
 	&"fern_young": Vector3(1.34, 1.12, 0.50),
@@ -64,7 +79,7 @@ const ROOM := {
 }
 ## A sown block is forgotten beyond this gap.
 const FORGET := 170.0
-## Reading of the soils per frame (µs).
+## Reading of the soils, and building of nodes, per frame (µs).
 const BUDGET := 500
 
 ## Soils that bear nothing.
@@ -89,6 +104,29 @@ class Form:
 	var meshes: Array[Mesh] = []
 	## Dead wood: bark, moss, wear. Leaves: a colour that darkens and tints.
 	var wooden := true
+	## Holds the foot and every mesh.
+	var room := AABB()
+
+
+## One shape at one rank, in one square.
+class Lot:
+	var form: Form
+	var rank := 0
+	var buffer := PackedFloat32Array()
+	var box := AABB()
+	var node: MultiMeshInstance3D
+
+
+## What a block draws between two distances, in one of its squares: built, hidden and freed together.
+class Square:
+	var block := Vector2i.ZERO
+	var band := Vector2.ZERO
+	var timber := false
+	## The square, and the feet it holds, from the corner of the block.
+	var area := Rect2()
+	var feet := Rect2()
+	var lots: Array[Lot] = []
+	var node: Node3D
 
 
 var forms := {}  # name -> Form
@@ -102,9 +140,13 @@ var _ground: Node3D
 var _seed := 1
 var _anchor := Vector2i.ZERO
 var _blocks := {}
+var _squares := {}  # block -> its Array[Square], cut by the worker, those seen furthest first
+var _built: Array[Square] = []
 var _cooking: Array[Sower.Block] = []
 var _eye := Vector2.INF
 var _sower := Sower.new()
+## Where the eye was when the squares were last sifted; INF: at the next frame.
+var _sifted := Vector2.INF
 
 
 func setup(woods: Node3D, ground: Node3D, world_seed: int) -> void:
@@ -173,6 +215,8 @@ func grow_shapes() -> void:
 		form.layer = work[n][1]
 		form.meshes = done[n]
 		form.wooden = form.meshes.size() == 1
+		for mesh in form.meshes:
+			form.room = form.room.merge(mesh.get_aabb())
 		forms[work[n][0]] = form
 	_dress()
 
@@ -244,7 +288,7 @@ func follow(eye: Vector2, whole: bool) -> void:
 		if WorkerThreadPool.is_task_completed(block.task):
 			_finish(block)
 	_look(whole)
-	while _place_one() and whole:
+	while _place_one(whole) and whole:
 		pass
 
 
@@ -262,11 +306,9 @@ func recentre(by: Vector2i) -> void:
 	_anchor += by
 	var shift := Vector3(by.x, 0.0, by.y) * STEP
 	_eye -= Vector2(by) * STEP
-	for index: Vector2i in _blocks:
-		for pair: Array in _blocks[index].nodes.values():
-			for node: Variant in pair:
-				if node != null:
-					node.position -= shift
+	_sifted = Vector2.INF
+	for square in _built:
+		square.node.position -= shift
 
 
 ## Fallen trunks, stumps and root plates within `radius` of a point of the frame of Godot, as
@@ -286,6 +328,7 @@ func obstacles(at: Vector2, radius: float) -> PackedVector3Array:
 
 
 func _exit_tree() -> void:
+	RenderingServer.frame_pre_draw.disconnect(_sift)
 	for block in _cooking:
 		WorkerThreadPool.wait_for_task_completion(block.task)
 	var area: float = maxf(stats.blocks, 1.0) * SIDE * SIDE / 1.0e4
@@ -312,6 +355,33 @@ func _gap(index: Vector2i) -> float:
 	return _eye.distance_to(_eye.clamp(low, low + Vector2.ONE * SIDE))
 
 
+## The same to a rectangle of a block.
+func _away(corner: Vector2, area: Rect2) -> float:
+	var from := _eye - corner
+	return from.distance_to(from.clamp(area.position, area.end))
+
+
+func _enter_tree() -> void:
+	RenderingServer.frame_pre_draw.connect(_sift)
+
+
+## Shows the squares that have something to draw, hides the others: just before
+## the picture, whether `follow` was called or not: the shaders read the eye of this frame.
+func _sift() -> void:
+	var eye := Vector2(_woods._eye.x, _woods._eye.z)
+	if _built.is_empty() or _sifted.distance_to(eye) < SLACK:
+		return
+	_sifted = eye
+	for square in _built:
+		var from := eye - _corner(square.block)
+		var feet := square.feet
+		var close := from.distance_to(from.clamp(feet.position, feet.end))
+		var most := ((from - feet.get_center()).abs() + feet.size * 0.5).length()
+		var on := close < square.band.y + SLACK and most > square.band.x - SLACK
+		if square.node.visible != on:
+			square.node.visible = on
+
+
 # --- Main thread ---------------------------------------------------------------------------------
 
 
@@ -320,7 +390,7 @@ func _look(whole: bool) -> void:
 	var began := Time.get_ticks_usec()
 	for index: Vector2i in _blocks.keys():
 		if _gap(index) > FORGET and not _blocks[index] in _cooking:
-			_free(_blocks[index])
+			_free(index)
 			_blocks.erase(index)
 	var reach := REACH[TIMBER].y + EARLY
 	var mid := Vector2i((_eye / SIDE).floor()) + _anchor * BLOCKS
@@ -359,7 +429,9 @@ func _look(whole: bool) -> void:
 				stats.read = maxi(stats.read, Time.get_ticks_usec() - began)
 				return
 		_cooking.append(block)
-		block.task = WorkerThreadPool.add_task(_sower.sow.bind(block), false, "understory block")
+		var cut: Array[Square] = []
+		_squares[index] = cut
+		block.task = WorkerThreadPool.add_task(_cook.bind(block, cut), false, "understory block")
 		if not whole:
 			return
 
@@ -423,64 +495,139 @@ func _finish(block: Sower.Block) -> void:
 	prints[block.index] = hash([block.buffers, block.big])
 
 
-## Builds or frees the nodes of one block. False if there was nothing to do.
-func _place_one() -> bool:
-	for index: Vector2i in _blocks:
-		var block: Sower.Block = _blocks[index]
-		if not block.ready:
+## Frees what is out of reach, builds nodes of one block. False if there was nothing to build.
+func _place_one(whole: bool) -> bool:
+	for n in range(_built.size() - 1, -1, -1):
+		var square := _built[n]
+		if _away(_corner(square.block), square.area) > square.band.y + LATE:
+			square.node.queue_free()
+			square.node = null
+			_built.remove_at(n)
+		elif square.timber:
+			var was := bool(square.lots[0].node.cast_shadow)
+			var casts := _gap(square.block) < (SHADE + 8.0 if was else SHADE)
+			if was != casts:
+				for lot in square.lots:
+					lot.node.cast_shadow = int(casts)
+	for index: Vector2i in _squares:
+		if not _blocks[index].ready:
 			continue
 		var gap := _gap(index)
+		var corner := _corner(index)
 		var began := Time.get_ticks_usec()
 		var built := false
-		for title: StringName in block.buffers:
-			var form: Form = forms[title]
-			var pair: Array = block.nodes.get_or_add(title, [null, null])
-			var reach := REACH[form.layer].y
-			for rank in form.meshes.size():
-				var limit := CLOSE.y if form.meshes.size() == 2 and rank == 0 else reach
-				if pair[rank] == null and gap < limit + EARLY:
-					pair[rank] = _node(block, form, title, rank)
-					built = true
-				elif pair[rank] != null and gap > limit + LATE:
-					pair[rank].queue_free()
-					pair[rank] = null
-				elif pair[rank] != null and form.meshes.size() == 1 and form.layer == TIMBER:
-					var casts: bool = gap < (SHADE + 8.0 if pair[rank].cast_shadow else SHADE)
-					if bool(pair[rank].cast_shadow) != casts:
-						pair[rank].cast_shadow = int(casts)
+		for square: Square in _squares[index]:
+			if gap >= square.band.y + EARLY:
+				break
+			if square.node == null and _away(corner, square.area) < square.band.y + EARLY:
+				_build(square, corner, gap)
+				built = true
+				if not whole and Time.get_ticks_usec() - began > BUDGET:
+					break
 		if built:
 			stats.place = maxi(stats.place, Time.get_ticks_usec() - began)
 			return true
 	return false
 
 
-func _node(block: Sower.Block, form: Form, title: StringName, rank: int) -> MultiMeshInstance3D:
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.use_colors = not form.wooden
-	multimesh.use_custom_data = form.wooden
-	multimesh.mesh = form.meshes[rank]
-	var box := AABB(Vector3(0, block.low - 1, 0), Vector3(SIDE, block.high - block.low + 5, SIDE))
-	box = box.grow(6.0 if form.layer == TIMBER else 1.5)
-	multimesh.custom_aabb = box
-	multimesh.instance_count = block.buffers[title].size() / 16
-	multimesh.buffer = block.buffers[title]
-	var node := MultiMeshInstance3D.new()
-	node.multimesh = multimesh
-	node.custom_aabb = box
-	node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	# Leaves cast a shadow at their full rank only, timber up to `SHADE`.
-	var casts := _gap(block.index) < SHADE if form.meshes.size() == 1 else rank == 0
-	node.cast_shadow = int(casts)
-	var at := _corner(block.index)
-	node.position = Vector3(at.x, 0.0, at.y)
-	add_child(node)
-	return node
+## `gap`: from the eye to the block.
+func _build(square: Square, corner: Vector2, gap: float) -> void:
+	square.node = Node3D.new()
+	square.node.position = Vector3(corner.x, 0.0, corner.y)
+	for lot in square.lots:
+		var form := lot.form
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.use_colors = not form.wooden
+		multimesh.use_custom_data = form.wooden
+		multimesh.mesh = form.meshes[lot.rank]
+		multimesh.custom_aabb = lot.box
+		multimesh.instance_count = lot.buffer.size() / ROW
+		multimesh.buffer = lot.buffer
+		lot.node = MultiMeshInstance3D.new()
+		lot.node.multimesh = multimesh
+		lot.node.custom_aabb = lot.box
+		lot.node.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		# Leaves cast a shadow at their full rank only, twigs always, the rest of the wood up to `SHADE`.
+		var casts := lot.rank == 0
+		if form.meshes.size() == 1 and form.layer != PLANTS:
+			casts = gap < SHADE
+		lot.node.cast_shadow = int(casts)
+		square.node.add_child(lot.node)
+	add_child(square.node)
+	_built.append(square)
+	_sifted = Vector2.INF
 
 
-func _free(block: Sower.Block) -> void:
-	for pair: Array in block.nodes.values():
-		for node: Variant in pair:
-			if node != null:
-				node.queue_free()
-	block.nodes.clear()
+func _free(index: Vector2i) -> void:
+	for square: Square in _squares.get(index, []):
+		if square.node != null:
+			square.node.queue_free()
+			_built.erase(square)
+	_squares.erase(index)
+
+
+# --- Worker thread: writes only in the block and in its own squares ------------------------------
+
+
+func _cook(block: Sower.Block, cut: Array[Square]) -> void:
+	_sower.sow(block)
+	var began := Time.get_ticks_usec()
+	var known := {}
+	for title: StringName in block.buffers:
+		for rank in forms[title].meshes.size():
+			_cut(block, title, rank, known)
+	cut.assign(known.values())
+	cut.sort_custom(func(a: Square, b: Square) -> bool: return a.band.y > b.band.y)
+	block.took += (Time.get_ticks_usec() - began) / 1000
+
+
+## Same plants, same places: each goes to the square that holds its foot. `known`: the squares so far.
+func _cut(block: Sower.Block, title: StringName, rank: int, known: Dictionary) -> void:
+	var form: Form = forms[title]
+	var buffer: PackedFloat32Array = block.buffers[title]
+	var two := form.meshes.size() == 2
+	var band := Vector2(-SIDE, REACH[form.layer].y)
+	var side := CUT_PLANTS if form.layer == PLANTS else SIDE
+	if two and rank == 0:
+		band.y = CLOSE.y
+		side = CUT_FULL
+	elif two:
+		band.x = CLOSE.x
+	var last := Vector2i.ONE * (roundi(SIDE / side) - 1)
+	var lots := {}
+	for at in range(0, buffer.size(), ROW):
+		var foot := Vector3(buffer[at + 3], buffer[at + 7], buffer[at + 11])
+		var flat := Vector2(foot.x, foot.z)
+		var spot := Vector2i((flat / side).floor()).clamp(Vector2i.ZERO, last)
+		var key := [band, spot]
+		var square: Square = known.get(key)
+		if square == null:
+			square = Square.new()
+			square.block = block.index
+			square.band = band
+			square.timber = form.layer == TIMBER
+			square.area = Rect2(Vector2(spot) * side, Vector2.ONE * side)
+			square.feet = Rect2(flat, Vector2.ZERO)
+			known[key] = square
+		var lot: Lot = lots.get(spot)
+		if lot == null:
+			lot = Lot.new()
+			lot.form = form
+			lot.rank = rank
+			lot.box = AABB(foot, Vector3.ZERO)
+			lots[spot] = lot
+			square.lots.append(lot)
+		square.feet = square.feet.expand(flat)
+		var basis := Basis(
+			Vector3(buffer[at], buffer[at + 4], buffer[at + 8]),
+			Vector3(buffer[at + 1], buffer[at + 5], buffer[at + 9]),
+			Vector3(buffer[at + 2], buffer[at + 6], buffer[at + 10])
+		)
+		var room := Transform3D(basis, Vector3.ZERO) * form.room
+		room = AABB(room.position * BUILD + foot, room.size * BUILD).grow(WIND)
+		lot.box = lot.box.merge(room)
+		if last != Vector2i.ZERO:
+			lot.buffer.append_array(buffer.slice(at, at + ROW))
+		else:
+			lot.buffer = buffer

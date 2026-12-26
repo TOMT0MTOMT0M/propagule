@@ -33,7 +33,8 @@ Rien sur le sable, la vase, les galets, la roche, la neige, la laisse de mer, au
 2. Un bloc attend que ses arbres, ceux d'à côté et son sol fin soient tous là. L'ordre d'arrivée des morceaux ne change donc rien au semis.
 3. Le fil principal lit les sols (81 points, 0,5 ms par image au plus) : `soil.gd` n'est pas sûr ailleurs. L'herbe et la mousse sont ôtées du compte : la part d'herbe suit l'œil du joueur, elle changerait le semis.
 4. Un fil de travail sème : tirages attachés à une case du monde (1,5 m, 3 m, 12 m), nappes par bruit à deux échelles, passages laissés libres.
-5. Le fil principal pose un bloc par image au plus, et rend ce qui est hors de portée.
+5. Le même fil range les plantes par carrés (`_cut`), selon la portée de ce qu'elles montrent : 16 m pour les formes pleines (vues à 17 m), 24 m pour les fougères simples et les brindilles (46 m), le bloc entier pour le reste. Mêmes plantes, mêmes places.
+6. Le fil principal pose un bloc par image au plus, et rend ce qui est hors de portée. Juste avant chaque image, un carré dont le shader replierait toutes les plantes est caché (`_sift`).
 
 Un tronc essaie cinq caps, dans la pente d'abord, et garde celui qui suit le mieux le sol. Si aucun ne va, il n'est pas posé : il ne flotte jamais.
 
@@ -65,6 +66,8 @@ Dans `open_understory.gd` :
 | `REACH` | 98-120, 58-74, 34-46 m | fondu du gros bois, des jeunes arbres et branches, des fougères et brindilles |
 | `CLOSE` | 13 à 17 m | relais entre forme pleine et forme simple |
 | `SHADE` | 52 m | au-delà, le bois ne porte plus d'ombre ; les feuillages n'en portent qu'en forme pleine |
+| `CUT_FULL`, `CUT_PLANTS` | 16, 24 m | côté des carrés envoyés à la carte graphique ; 48 pour les deux : un seul lot par bloc, comme avant |
+| `SLACK` | 0,5 m | marge avant de cacher un carré, et pas de l'œil entre deux examens |
 | `BUDGET` | 500 µs | lecture des sols par image |
 
 ## Pour les autres systèmes
