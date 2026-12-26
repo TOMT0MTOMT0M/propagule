@@ -17,9 +17,10 @@ VIDEO_MIN="${WINDOW_PHOTO_NEED:-3000}"    # Mo libres pour ouvrir une fenêtre (
 main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
 play=non; [ -e "$main/out/studio/TOM-JOUE" ] && { play=oui; RUST_MAX="$RUST_MAX_PLAY"; }
 
-# Une compilation = un cargo.exe ; ram en Go entiers ; disque de out/ (le SSD C:, décision 144) en % de temps occupé.
+# Une compilation = un cargo.exe (clippy en lance un second, retiré du compte) ; ram en Go entiers ; disque de out/ (le SSD C:, décision 144) en % de temps occupé.
 read -r cargo ram disk <<<"$(powershell -NoProfile -Command '
-  $c = @(Get-Process cargo -ErrorAction SilentlyContinue).Count
+  $c = @(Get-Process cargo -ErrorAction SilentlyContinue).Count - @(Get-Process cargo-clippy -ErrorAction SilentlyContinue).Count
+  if ($c -lt 0) { $c = 0 }
   $r = [math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB)
   $i = (Get-CimInstance Win32_PerfFormattedData_PerfDisk_LogicalDisk | Where-Object Name -eq "C:").PercentIdleTime
   if ($null -eq $i) { $d = "?" } else { $d = 100 - [math]::Min(100, $i) }
