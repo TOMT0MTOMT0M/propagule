@@ -369,8 +369,19 @@ _window_my_turn() {
   echo "${WINDOW_ASKER:-?}" > "$WINDOW_TICKET" # qui attend : `cat out/studio/window.queue*/*`
   first="$(find "$queue" -type f -mmin -2 2>/dev/null | sort)"; first="${first%%$'\n'*}"
   [ "$first" = "$WINDOW_TICKET" ] || return 1
-  # Une plus grande arrivée avant moi passe d'abord, sauf si une longue déjà ouverte ou les passages Rust la retiennent.
   local mine="${WINDOW_TICKET##*/}" k _dir
+  # Une seule fenêtre en tout : une seule file aussi, dans l'ordre d'arrivée, toutes sortes confondues. Une petite ne
+  # reste pas derrière une pleine que les passages Rust retiennent.
+  if [ -e "$_window_studio/UNE-FENETRE" ]; then
+    for k in "" -photo -legere; do
+      [ "$_window_studio/window.queue$k" = "$queue" ] && continue
+      _window_before "$_window_studio/window.queue$k" || continue
+      [ "${1:-}" = legere ] && ! _window_rust_ok && continue
+      return 1
+    done
+    return 0
+  fi
+  # Une plus grande arrivée avant moi passe d'abord, sauf si une longue déjà ouverte ou les passages Rust la retiennent.
   case "${1:-}" in
     photo) _window_before "$_window_studio/window.queue" || return 0 ;;
     legere)
