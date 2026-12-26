@@ -4,7 +4,7 @@ Direction Créatures, 26/12/2026. Éclaireur : rien n'a été codé ni lancé.
 
 **Réponse.** Un animal réel se lit d'un bloc parce qu'une seule robe passe sur tout (dos sombre, ventre clair, motif qui rapetisse vers les bouts), que les teintes vives restent rares et bien placées, et que chaque membre sort d'une masse, jamais d'une surface lisse.
 
-**Marques.** [F] fiche du dossier, avec le statut qu'elle donne au chiffre. [L] page lue. [R] résultat de recherche seul. [C] calculé ici. [E] déduit ou estimé par moi. **Aucune photo n'a été vue** : seules les pages Commons ont été ouvertes (espèce, licence, description). « Regarder » dit quoi vérifier, pas ce que j'ai constaté.
+**Marques.** [F] fiche du dossier, avec le statut qu'elle donne au chiffre. [L] page lue. [R] résultat de recherche seul. [C] calculé ici. [E] déduit ou estimé par moi. L'éclaireur n'a vu aucune photo : « Regarder » dit quoi vérifier. Douze ont été regardées ensuite, voir « Vu sur les photos ».
 
 **Vu sur nos deux images.** Bête orange : houppe turquoise, branchies roses, tête brune, ailes aux bandes d'une autre échelle que le corps ; l'aile sort du flanc sans épaule. Planche : pattes d'araignée groupées sous un cou de vertébré, ailes jaunes minuscules, éclat de céramique égal partout.
 
@@ -101,15 +101,33 @@ Sur un même corps sec, compter 0,3 d'écart au moins entre la zone la plus liss
 | [Crapaud commun](https://commons.wikimedia.org/wiki/File:Bufo_bufo_on_grass2.JPG) | CC BY-SA 3.0 | peau mate, œil brillant |
 | [Hippopotame sortant de l'eau](https://commons.wikimedia.org/wiki/File:Hippo_(Hippopotamus_amphibius)_going_out_of_the_water.jpg) | CC BY-SA 4.0 | où l'eau brille, où la peau reste mate |
 
+## Vu sur les photos (26/12, direction, dans le navigateur, rien de copié)
+
+Douze sur quatorze ; l'okapi et la truffe de chien ne se sont pas affichés. Vues en taille réduite : bon pour les masses et les couleurs, pas pour le grain fin.
+
+| Photo | Ce qu'on voit | Effet sur les règles |
+|---|---|---|
+| Zèbre de Hartmann | la crinière **continue** les bandes du cou ; bandes larges à la croupe, serrées sur la patte jusqu'au sabot ; ventre blanc sans bande ; museau sombre | confirme 3, 4 et 5 |
+| Guépard | taches plus petites sur la face et le bas des pattes, plus serrées qu'au flanc ; anneaux puis bout sombre à la queue ; dessous pâle | confirme 4 |
+| Agame de Mwanza | portrait seul : rouge, violet et bleu sur la même tête, mais **fondus écaille par écaille** l'un dans l'autre, sans bord net | la règle 1 est notre choix, pas une loi : un vrai lézard peut avoir trois teintes vives. Ce qui unit, c'est le fondu |
+| *Draco* | corps gris-brun sur écorce, tête un peu bleutée, **fanon jaune vif** à la gorge, 1 à 2 % du corps. Toile repliée, invisible : la photo ne montre pas son départ | règle 2 ; l'accent peut descendre à 1 % |
+| Roussette | membrane du même brun que le poil du corps ; collier orange qui passe en dégradé au gris de la tête ; bras charnu jusqu'au coude | confirme 5 et 7 |
+| Vautour fauve | racine de l'aile **presque aussi longue que le tronc**, du cou à la queue ; petites plumes de l'aile du brun du corps, grandes plumes plus sombres ; aucune articulation visible | règle 7 : c'est la largeur de la racine qui supprime l'effet « carte » |
+| Outarde kori | même racine large ; une aile ouverte dépasse un peu la longueur du corps, cou compris | cohérent avec 9 |
+| Libellule *Pantala* | quatre racines étroites sur le thorax ; toile transparente, un point doré du ton du corps au bout de chaque aile | confirme 5 et 7 |
+| Crapaud commun | peau **mate** partout, verrues du même brun-rouge ; mêmes marques sur les pattes ; seul l'œil brille | confirme 10 |
+| Hippopotame mouillé | reflets **sur le haut du dos seulement**, cassés par le grain de la peau, jamais en miroir ; flanc mat et finement craquelé. Le voisin sec est mat et plus clair | confirme 10 ; le reflet doit être brisé par le relief |
+| Scarabée rhinocéros | élytre brun à large reflet doux ; à côté, un corselet strié bien plus mat | deux finitions sur un même corps sec |
+
 ## Dix règles pour le juge
 
-1. **Un fond, un accent.** Hors yeux et bouche, une seule famille de teinte et un accent au plus, sur 2 à 10 % du corps. [E, d'après L8]
+1. **Un fond, un accent.** Hors yeux et bouche, une seule famille de teinte et un accent au plus, sur 1 à 10 % du corps ; plusieurs teintes voisines ne passent que fondues l'une dans l'autre. [E, d'après L8 et les photos]
 2. **L'accent est à sa place** : face, gorge, crête, bas des flancs ou croupe ; pas en plaque au milieu du dos. [L6, L7 ; `pelage-et-cuir-mouilles`]
 3. **Dos plus sombre que ventre**, en fondu, y compris sur cou et queue ; sauf bête à signal d'alerte. [L1 ; valeurs : `anatomie-aquatique` §6]
 4. **Le motif rapetisse vers les bouts** : en travers des pattes, en anneaux sur la queue, jamais plus gros en bas qu'au tronc. [L2, L4, L5]
 5. **Chaque pièce part de la robe** : à sa base, crinière, crête, aile ou antenne a la teinte de la peau voisine. [E]
 6. **Aucun membre planté** : on voit une masse au-dessus du coude et du genou, et un creux d'aisselle. [`anatomie-mammiferes` §3.3]
-7. **L'aile a une épaule** : toile le long du flanc, plumes en tuiles sur poitrine bombée, ou charnière sur thorax ; jamais une carte posée. [L9 à L12]
+7. **L'aile a une épaule** : racine presque aussi longue que le tronc (oiseau, chauve-souris), toile le long du flanc, plumes en tuiles sur poitrine bombée, ou charnière sur thorax ; jamais une carte posée. [L9 à L12]
 8. **Un seul plan de corps** : pattes d'arthropode au thorax et sans long cou, ou membres de vertébré étagés le long du tronc. [L12 à L14 ; `tetes-etranges`]
 9. **Aile à la mesure du corps** : ouverte, une aile vaut au moins 1,4 fois le tronc à 0,1 kg, 2 à 1 kg, 3 à 30 kg ; sinon, elle ne vole pas. [C, d'après L16 et `biomecanique` §4.1]
 10. **La brillance a une adresse** : à sec, œil, lèvres et truffe brillent, genoux et plis sont mats ; mouillée, les reflets sont sur le dessus. [`yeux`, `pelage-et-cuir-mouilles` ; écarts : E]
