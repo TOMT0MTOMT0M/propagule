@@ -77,6 +77,17 @@ void vertex() {
 		vec2 push = wind_at(o.xz, rnd.z, TIME) * t * t * (1.0 - 0.8 * crush);
 		float tall = max(local.y, 0.0);
 		local.xz += push * tall * 1.6;
+#ifdef OPEN_WORLD
+		float open_far = distance(focus, vec3(o.x, a.x, o.z));
+		open_soft = smoothstep(5.0, 30.0, open_far);
+		local.y *= open_bow(open_far * (0.88 + 0.24 * rnd.w), lens, 0.36 * vigor * open_lawn.y);
+		tall = max(local.y, 0.0);
+		if (PROJECTION_MATRIX[3][3] < 0.5) {
+			float open_away = distance(CAMERA_POSITION_WORLD, VERTEX);
+			local += open_widen(local, mat3(MODEL_MATRIX) * vec3(UV2.x, 0.0, UV2.y), (CAMERA_POSITION_WORLD - VERTEX) / open_away,
+					open_away * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)) * size;
+		}
+#else
 		// Jamais plus fin qu'un pixel interne.
 		if (PROJECTION_MATRIX[3][3] < 0.5) {
 			vec3 side = mat3(MODEL_MATRIX) * vec3(UV2.x, 0.0, UV2.y);
@@ -86,6 +97,7 @@ void vertex() {
 				local += side / half_w * max(pixel * 0.55 - half_w, 0.0) * size;
 			}
 		}
+#endif
 		local.y -= dot(push, push) * tall * 0.9;
 		// Couchée au passage : le brin pivote vers le sens de la marche puis se relève (trail.gd).
 		float lean = crush * (1.05 + 0.35 * rnd.y);
@@ -99,13 +111,26 @@ void vertex() {
 		float clump = tone_noise(o.xz * 1.9 + 11.0);
 		// Sécheresse et teinte du pré : une fois par sommet, pas trois (onze bruits de moins).
 		vec3 field = meadow_tint_dry(dry, o.xz);
-		vec3 fresh = field * (0.62 + 0.62 * clump) * (0.82 + 0.36 * rnd.w);
+		float tone = rnd.w;
+#ifdef OPEN_WORLD
+		// Au loin, un brin passe sous le pixel : il prend la moyenne de ses voisins, sinon le pré grouille.
+		tone = mix(tone, 0.5, open_soft);
+		dead = mix(dead, 0.13 * (1.0 - reed), open_soft);
+		NORMAL = normalize(mix(NORMAL, ground_n, 0.35 + 0.5 * open_soft));
+#endif
+		vec3 fresh = field * (0.62 + 0.62 * clump) * (0.82 + 0.36 * tone);
 		fresh = mix(fresh, fresh * vec3(0.78, 1.04, 1.10), smoothstep(0.55, 0.85, clump) * (1.0 - dry));
 		float straw = step(0.97 - 0.34 * dry, fract(rnd.w * 7.3 + COLOR.r));
+#ifdef OPEN_WORLD
+		straw = mix(straw, 0.03 + 0.34 * dry, open_soft);
+#endif
 		tint = mix(fresh, tip_color * site_straw * 6.0 * (0.45 + 0.35 * rnd.z), max(straw * 0.6, t * t * (0.05 + 0.20 * dry)));
 		tint = mix(tint, mix(vec3(0.075, 0.098, 0.030), tip_color * 0.6, t * 0.45), reed);
 		tint = mix(tint, vec3(0.145, 0.108, 0.062) * (0.7 + 0.6 * rnd.z), dead * 0.9);
 		soil = field * 0.8;
+#ifdef OPEN_WORLD
+		soil = open_foot(field, o.xz);
+#endif
 		snowy = max(snow_cover(o + vec3(local.x, a.x - o.y, local.z), 0.85), frost_at(o + vec3(local.x, 0.0, local.z), 0.86) * 0.8);
 		up_blade = t;
 		rise = local.y;
@@ -114,6 +139,7 @@ void vertex() {
 }
 
 void fragment() {
+#ifndef OPEN_WORLD
 	// Tramage des brins collés à l'objectif ; la passe d'ombre (orthographique) les garde entiers.
 	if (lens.y > 0.0 && PROJECTION_MATRIX[3][3] < 0.5) {
 		float keep = max(smoothstep(lens.x, lens.y, length(VERTEX)), 1.0 - smoothstep(lens.z, lens.z * 2.0, rise));
@@ -121,8 +147,12 @@ void fragment() {
 			discard;
 		}
 	}
+#endif
 	sun_at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float root = smoothstep(0.0, 0.75, up_blade);
+#ifdef OPEN_WORLD
+	root = mix(root, 0.98, 0.75 * open_soft);
+#endif
 	// Nervure centrale et stries : invisibles de loin, utiles au ras du sol.
 	float rib = 1.0 - 0.28 * smoothstep(0.16, 0.02, abs(UV.x - 0.5)) + 0.10 * sin(UV.x * 60.0);
 	float close = smoothstep(2.5, 0.8, -VERTEX.z);
@@ -134,6 +164,9 @@ void fragment() {
 	BACKLIGHT = vec3(1.30, 1.36, 0.52) * root * mix(1.0, 0.72 + 0.4 * rib, close) * (1.0 - 0.7 * dead) * (1.0 - white);
 	ROUGHNESS = mix(0.50, 0.24, wx_wetness);
 	SPECULAR = 0.35 * root;
+#ifdef OPEN_WORLD
+	SPECULAR *= 1.0 - 0.35 * open_soft;
+#endif
 	AO = mix(0.50, 1.0, root);
 	AO_LIGHT_AFFECT = 0.20;
 	vec3 blade_n = FRONT_FACING ? NORMAL : -NORMAL;

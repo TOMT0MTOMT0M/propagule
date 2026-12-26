@@ -1,14 +1,14 @@
 extends RefCounted
 ## Le type de sol sous un point : la table des sols, et le sol qui domine sous une position avec ses
 ## poids. Les poids sont ceux du shader du sol, refaits ici avec les mêmes constantes
-## (`terrain_body.gdshaderinc`, puis `open_beach` et `open_weights` d'`open_ground.gdshaderinc`) ;
+## (`terrain_body.gdshaderinc`, puis `open_beach`, `open_country` et `open_weights`) ;
 ## `soil_proof.gd` compare les deux.
 ##
 ## Marche aussi sur la rive, avec `Soil.new(ground)` : il n'y a simplement pas de carte des côtes.
 ## Une règle de jeu ne doit pas s'appuyer dessus : c'est du calcul flottant, côté Godot.
 
-## Identifiants stables : ne jamais renuméroter, ajouter à la fin. `GRAVEL`,
-## `CRACKED_EARTH`, `ASH`, `SNOW` et `ICE` ont leur place mais ne sont pas encore rendus (étape 2).
+## Identifiants stables : ne jamais renuméroter, ajouter à la fin. `CRACKED_EARTH` et `ICE` ont leur place
+## mais ne sont pas encore rendus.
 enum {
 	NONE = 0,  ## sous l'eau, ou aucun sol chargé
 	DRY_SAND = 1,
@@ -26,8 +26,10 @@ enum {
 	SNOW = 13,
 	ICE = 14,
 	WRACK = 15,  ## laisse de mer : algues et bois flotté
+	THATCH = 16,  ## chaume : herbe morte couchée
+	LICHEN = 17,  ## toundra : lichen, mousse rase, arbrisseaux nains
 }
-const COUNT := 16
+const COUNT := 18
 
 ## Par identifiant : nom, et matière des sons de pas (`landscape/trail.gd`, `matter_on`).
 const TABLE: Array[Array] = [
@@ -47,6 +49,8 @@ const TABLE: Array[Array] = [
 	[&"snow", &"neige"],
 	[&"ice", &"pierre"],
 	[&"wrack", &"herbe"],
+	[&"thatch", &"herbe"],
+	[&"lichen", &"mousse"],
 ]
 
 const Place := preload("res://landscape/place.gd")
@@ -93,18 +97,39 @@ func weights_at(at: Vector2) -> PackedFloat32Array:
 	var w: PackedFloat32Array = found[0]
 	var soil: Vector4 = found[1]
 	var wrack := 1.5 * soil.w
-	var grass := 0.5 * float(found[2])
 	# Le rôle 4 : sable ou vase sur une côte, terre ou boue ailleurs ; mouillé, au bord de l'eau.
 	var soaked := 1.0 - smoothstep(0.10, 0.42, over)
 	var sandy := soil.x if soil.z < 0.5 else 0.0
 	out[WRACK] = wrack
-	out[LITTER] = maxf(w[0] - wrack, 0.0)
-	out[GRASS] = grass
-	out[MOSS] = maxf(w[1] - grass, 0.0)
 	out[ROCK] = w[2]
-	out[PEBBLES] = w[3]
+	if found.size() < 4:
+		var grass := 0.5 * float(found[2])
+		out[LITTER] = maxf(w[0] - wrack, 0.0)
+		out[GRASS] = grass
+		out[MOSS] = maxf(w[1] - grass, 0.0)
+		out[PEBBLES] = w[3]
+	else:
+		var land: Dictionary = found[3]
+		var straw: float = land.straw / maxf(land.fall + land.straw, 0.001)
+		var cloak: Vector4 = land.cloak
+		var earth: Vector4 = land.earth
+		# L'herbe debout compte plus que ce qu'elle cache.
+		out[GRASS] = 1.3 * float(found[2])
+		out[LITTER] = maxf(w[0] - wrack, 0.0) * (1.0 - straw)
+		out[THATCH] = maxf(w[0] - wrack, 0.0) * straw
+		out[MOSS if earth.w >= 0.0 else LICHEN] = w[1]
+		out[PEBBLES] = w[3] * soil.x
+		out[GRAVEL] = w[3] * (1.0 - soil.x)
+		# Dans les terres : sable, neige tassée, cendre du volcan, ou terre.
+		var bare := w[4] * (1.0 - soil.x) * (1.0 - soaked)
+		var fire: float = land.fire
+		var white := smoothstep(0.45, 0.60, minf(earth.x, earth.z))
+		out[SNOW] = bare * white
+		out[ASH] = bare * (1.0 - white) * fire
+		out[DRY_SAND] = bare * (1.0 - white) * (1.0 - fire) * cloak.w
+		w[4] -= bare * (white + (1.0 - white) * (fire + (1.0 - fire) * cloak.w))
 	out[WET_SAND] = w[4] * sandy * soaked
-	out[DRY_SAND] = w[4] * sandy * (1.0 - soaked)
+	out[DRY_SAND] += w[4] * sandy * (1.0 - soaked)
 	out[MUD] = w[4] * (1.0 - sandy) * maxf(soaked, soil.x)
 	out[BARE_EARTH] = w[4] * (1.0 - sandy) * (1.0 - maxf(soaked, soil.x))
 	var total := 0.0
@@ -115,8 +140,9 @@ func weights_at(at: Vector2) -> PackedFloat32Array:
 	return out
 
 
-## Les poids du shader : [les cinq rôles, (rive, galets, vase, laisse), herbe]. `a` et `b` : les cartes du
-## sol en ce point ; `over` : hauteur au-dessus de l'eau.
+## Les poids du shader : [les cinq rôles, (rive, galets, vase, laisse), herbe], et dans le monde ouvert le
+## pays (litière, chaume, ses cartes). `a` et `b` : les cartes du sol en ce point ; `over` : hauteur
+## au-dessus de l'eau.
 func roles(at: Vector2, a: Vector4, b: Vector4, over: float) -> Array:
 	var slope := Vector2(b.x, b.y).length()
 	var bare := smoothstep(0.20, 0.38, b.w + a.y * 0.25)
@@ -149,8 +175,23 @@ func roles(at: Vector2, a: Vector4, b: Vector4, over: float) -> Array:
 	var grain := Vector3(_noise(at, 0.0335, 83.0), _noise(at, 0.25, 29.0), _noise(at, 2.0, 61.0))
 	grain -= Vector3.ONE * 0.5
 	var soil := beach(over, coast, grain)
+	var near := 1.0 - smoothstep(66.0, 86.0, at.distance_to(_ground.shade.eye))
+	var cover := _country(
+		w, grass, maps[4], maps[3].w, Vector2(_ground.shade.canopy_at(at), near), grain
+	)
 	grass = _weigh(w, grass, soil, coast, grain)
-	return [w, soil, grass]
+	return [
+		w,
+		soil,
+		grass,
+		{
+			"fall": cover.x,
+			"straw": cover.y,
+			"earth": maps[3],
+			"cloak": maps[4],
+			"fire": maps[1].w
+		}
+	]
 
 
 ## Double d'`open_share` : la part d'herbe selon le pays, le couvert des arbres et les plaques.
@@ -178,6 +219,44 @@ static func beach(over: float, coast: Vector4, grain: Vector3) -> Vector4:
 	var off := (up - 0.46 - grain.x * 0.36 - grain.y * 0.10) / 0.045
 	var wrack := exp(-off * off) * smoothstep(-0.12, 0.16, grain.y + grain.z * 0.4 + grain.x * 0.3)
 	return Vector4(part, stones * (1.0 - 0.85 * mud), mud, wrack * part * coast.x)
+
+
+## Double d'`open_country` : change `w`, rend la litière et le chaume.
+static func _country(
+	w: PackedFloat32Array, grass: float, cloak: Vector4, moss: float, shade: Vector2, grain: Vector3
+) -> Vector2:
+	var hold := 2.0 * w[0]
+	var worn := grain.x * 0.7 + grain.y * 0.8 + grain.z * 0.5
+	var fall := lerpf(
+		cloak.x * 0.75,
+		smoothstep(0.06, 0.50, shade.x + grain.y * 0.30) * (0.35 + 0.65 * cloak.x) + 0.20 * cloak.x,
+		shade.y
+	)
+	fall = clampf(fall + worn * 3.0 * minf(fall, 1.0 - fall), 0.0, 1.0)
+	var straw := cloak.y * lerpf(0.60, 1.12, grass)
+	var tossed := grain.y * 1.0 + grain.z * 0.9 - grain.x * 0.4
+	straw = clampf(straw + tossed * 3.0 * minf(straw, 1.0 - straw), 0.0, 1.0) * (1.0 - fall)
+	w[0] = hold * 1.05 * (fall + straw)
+	w[1] = (
+		w[1] * absf(moss)
+		+ (
+			hold
+			* 1.15
+			* maxf(-moss, 0.0)
+			* smoothstep(-0.22, 0.16, grain.y * 0.8 + grain.x * 0.6 - grain.z * 0.4)
+		)
+	)
+	w[1] += (
+		hold
+		* 0.95
+		* smoothstep(0.82, 1.0, moss)
+		* smoothstep(-0.20, 0.14, grain.y * 0.8 - grain.x * 0.6 + grain.z * 0.4)
+		* (1.0 - 0.6 * fall)
+	)
+	var strewn := cloak.z + (grain.z * 0.7 - grain.y * 0.9 + grain.x * 0.5) * 0.9
+	w[3] += hold * 1.5 * smoothstep(0.34, 0.80, strewn) * (1.0 - 0.7 * fall)
+	w[4] += hold * (1.0 - 0.80 * (fall + straw))
+	return Vector2(fall, straw)
 
 
 ## Double d'`open_weights` : change `w`, rend l'herbe.

@@ -15,7 +15,7 @@ const STRAY := 0.01
 
 const HEAD := """#version 450
 layout(local_size_x = 64) in;
-struct Point { vec4 at; vec4 a; vec4 b; vec4 coast; vec4 lawn; };
+struct Point { vec4 at; vec4 a; vec4 b; vec4 coast; vec4 lawn; vec4 earth; vec4 cloak; };
 layout(set = 0, binding = 0, std430) restrict readonly buffer Points { Point points[]; };
 layout(set = 0, binding = 1, std430) restrict writeonly buffer Weights { vec4 out_[]; };
 const float OPEN_STEP = 1536.0;
@@ -40,10 +40,12 @@ class Bench:
 	var eye := Vector2.ZERO
 	var coast := Vector4.ZERO
 	var lawn := Vector4.ZERO
+	var earth := Vector4.ZERO
+	var cloak := Vector4.ZERO
 	var canopy := 0.0
 
 	func read(_at: Vector2) -> Array[Vector4]:
-		return [coast, Vector4.ZERO, lawn]
+		return [coast, Vector4.ZERO, lawn, earth, cloak]
 
 	func canopy_at(_at: Vector2) -> float:
 		return canopy
@@ -87,6 +89,14 @@ func _initialize() -> void:
 			random.randf(),
 			random.randf(),
 			random.randf_range(-1.0, 1.0),
+			random.randf(),
+			random.randf(),
+			random.randf(),
+			random.randf_range(-1.0, 1.0),
+			random.randf(),
+			random.randf(),
+			random.randf(),
+			random.randf(),
 		]:
 			points.append(value)
 	var got := _run(_kernel(code), points)
@@ -101,12 +111,14 @@ func _initialize() -> void:
 	var other := 0
 	for i in COUNT:
 		var v := func(k: int) -> Vector4:
-			var j := i * 20 + k * 4
+			var j := i * 28 + k * 4
 			return Vector4(points[j], points[j + 1], points[j + 2], points[j + 3])
 		var at: Vector4 = v.call(0)
 		var a: Vector4 = v.call(1)
 		bench.coast = v.call(3)
 		bench.lawn = v.call(4)
+		bench.earth = v.call(5)
+		bench.cloak = v.call(6)
 		bench.canopy = at.z
 		bench.eye = Vector2(at.x, at.y)
 		var mine: Array = soil.roles(Vector2(at.x, at.y), a, v.call(2), a.x)
@@ -143,6 +155,7 @@ func _kernel(code: String) -> String:
 		"open_grain",
 		"open_beach",
 		"open_damp",
+		"open_country",
 		"open_weights",
 		"river_level",
 		"open_share",
@@ -168,8 +181,8 @@ func _kernel(code: String) -> String:
 	out += (
 		"""
 // La couche du rôle 4 : un choix de grain, sans effet sur les poids.
-int open_silt(vec4 soil, vec2 at) {
-	return 0;
+ivec3 open_layers(vec4 soil, vec4 cloak, vec2 cover, vec2 at) {
+	return ivec3(0);
 }
 
 void main() {
@@ -178,6 +191,8 @@ void main() {
 	vec4 a = points[i].a;
 	vec4 b = points[i].b;
 	vec4 open_coast = points[i].coast;
+	vec4 open_earth = points[i].earth;
+	vec4 open_cloak = points[i].cloak;
 	float over = a.x;
 	float damp = a.y;
 	open_spot = world.xz;

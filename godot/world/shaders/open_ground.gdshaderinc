@@ -44,6 +44,12 @@ varying vec4 open_sand;
 uniform sampler2D lawn_map : hint_default_black, filter_linear, repeat_enable;
 varying vec4 open_lawn;
 varying vec2 open_spot;
+// Le sol du pays, loin des rives (`soil_maps.gd`) : terre nue à sec, mousse (positif) ou lichen
+// (négatif) ; ce qui la couvre : litière, chaume, pierres, part de sable.
+uniform sampler2D earth_map : hint_default_black, filter_linear, repeat_enable;
+uniform sampler2D cloak_map : hint_default_black, filter_linear, repeat_enable;
+varying vec4 open_earth;
+varying vec4 open_cloak;
 // Le couvert des arbres et l'emprise de leurs pieds, autour du joueur (`open_shade.gd`).
 uniform sampler2D canopy_map : hint_default_black, filter_linear, repeat_enable;
 uniform sampler2D trunk_map : hint_default_black, filter_linear, repeat_enable;
@@ -132,7 +138,7 @@ vec3 open_grain(vec2 at) {
 
 // Une rive à `over` mètres au-dessus de la mer : part de la rive, galets, vase, laisse. Le haut de la
 // plage, la crête de galets et la laisse ondulent chacun à leur façon : aucune bande constante.
-// `open_beach` et `open_weights` ont leur double dans `soil.gd` ; `soil_proof.gd` les compare.
+// `open_beach`, `open_country` et `open_weights` ont leur double dans `soil.gd` ; `soil_proof.gd` les compare.
 vec4 open_beach(float over, vec4 coast, vec3 grain) {
 	float near = smoothstep(0.03, 0.12, coast.w);
 	if (near <= 0.0) {
@@ -168,6 +174,25 @@ void open_weights(inout float w[5], inout float grass, vec4 soil, vec4 coast, ve
 	w[3] = mix(w[3], 0.30 + 0.34 * smoothstep(0.0, 0.35, grain.y) + 1.3 * soil.y, part);
 	w[4] = mix(w[4], 1.1 - 0.95 * soil.y, part);
 	grass *= keep;
+}
+
+// Le sol du pays, avant celui de la rive. La litière tombe sous les arbres et là seulement ; le chaume
+// s'amasse au pied de l'herbe ; terre nue et pierres se partagent le reste, en plaques. Rend la litière et
+// le chaume. Double dans `soil.gd` (`_country`).
+vec2 open_country(inout float w[5], float grass, vec4 cloak, float moss, vec2 shade, vec3 grain) {
+	float hold = 2.0 * w[0];
+	float worn = grain.x * 0.7 + grain.y * 0.8 + grain.z * 0.5;
+	float fall = mix(cloak.x * 0.75, smoothstep(0.06, 0.50, shade.x + grain.y * 0.30) * (0.35 + 0.65 * cloak.x) + 0.20 * cloak.x, shade.y);
+	fall = clamp(fall + worn * 3.0 * min(fall, 1.0 - fall), 0.0, 1.0);
+	float straw = cloak.y * mix(0.60, 1.12, grass);
+	straw = clamp(straw + (grain.y * 1.0 + grain.z * 0.9 - grain.x * 0.4) * 3.0 * min(straw, 1.0 - straw), 0.0, 1.0) * (1.0 - fall);
+	w[0] = hold * 1.05 * (fall + straw);
+	w[1] = w[1] * abs(moss) + hold * 1.15 * max(-moss, 0.0) * smoothstep(-0.22, 0.16, grain.y * 0.8 + grain.x * 0.6 - grain.z * 0.4);
+	// La taïga garde son tapis de mousse entre les arbres.
+	w[1] += hold * 0.95 * smoothstep(0.82, 1.0, moss) * smoothstep(-0.20, 0.14, grain.y * 0.8 - grain.x * 0.6 + grain.z * 0.4) * (1.0 - 0.6 * fall);
+	w[3] += hold * 1.5 * smoothstep(0.34, 0.80, cloak.z + (grain.z * 0.7 - grain.y * 0.9 + grain.x * 0.5) * 0.9) * (1.0 - 0.7 * fall);
+	w[4] += hold * (1.0 - 0.80 * (fall + straw));
+	return vec2(fall, straw);
 }
 
 // Partie entière de x : la couche, 64 de plus pour l'anneau moyen. Le reste : la place dans la carte.
@@ -239,7 +264,9 @@ float meadow(vec4 a, vec4 b, float z) {
 }
 
 float meadow_dry_zoned(vec4 a, vec4 b, vec2 w, vec2 zones) {
-	return clamp(open_lawn.z - (a.y - 0.45) * 0.55 + (b.w - 0.5) * 0.4 + zones.x * 0.7 + zones.y * 0.8, 0.0, 1.0);
+	// Un pays sec reste paille presque partout : le relief n'y reverdit que par exception.
+	float sway = (0.45 - a.y) * 0.55 + (b.w - 0.5) * 0.4 + zones.x * 0.7 + zones.y * 0.8;
+	return clamp(open_lawn.z + sway * (1.0 - 0.6 * open_lawn.z * open_lawn.z), 0.0, 1.0);
 }
 
 // Vers la plage, l'herbe jaunit et rapetisse bien avant de s'arrêter.
@@ -255,43 +282,60 @@ float role_scale(int role) {
 	return max(round(scale * 3.2), 1.0) / 3.2;
 }
 
-// La couche du rôle 4 en ce point. Sable et vase se le partagent : leur teinte passe de l'une à
-// l'autre sans saut (`open_dye`), leur grain se mêle en mouchetures sur toute la transition.
-int open_silt(vec4 soil, vec2 at) {
-	if (soil.x <= 0.0) {
-		return silt_layer;
-	}
+// Les couches des rôles 0 (litière ou chaume), 3 (galets, ou gravier anguleux loin des rives) et 4 (sable,
+// ou terre et vase) en ce point. Deux matières qui se partagent un rôle passent de l'une à l'autre sans
+// saut de teinte (`open_dye`) ; leur grain se mêle en mouchetures sur toute la transition.
+ivec3 open_layers(vec4 soil, vec4 cloak, vec2 cover, vec2 at) {
 	float fleck = open_noise(at, vec2(12.0), vec2(17.0), OPEN_STEP) * 0.55
 			+ open_noise(at, vec2(40.0), vec2(47.0), OPEN_STEP) * 0.45;
-	return soil.z < 0.05 + 0.9 * fleck ? 11 : silt_layer;
+	float pick = 0.05 + 0.9 * fleck;
+	float beach = smoothstep(0.0, 0.25, soil.x);
+	return ivec3(cover.y * (1.0 - smoothstep(0.0, 0.1, soil.w)) > (cover.x + cover.y) * (1.0 - pick) ? 12 : litter_layer,
+			beach > pick ? 3 : 10,
+			mix(1.0 - cloak.w, soil.z, beach) < pick ? 11 : silt_layer);
 }
 
-int open_role(int role, int silt) {
-	return role == 4 ? silt : role_layer(role);
+int open_role(int role, ivec3 picked) {
+	return role == 0 ? picked.x : (role == 3 ? picked.y : (role == 4 ? picked.z : role_layer(role)));
 }
 
 vec3 open_mean(int layer) {
 	return textureLod(layers, vec3(0.5, 0.5, float(layer)), 12.0).rgb;
 }
 
-// Teinte d'une matière de la rive : le grain de la couche, divisé par sa moyenne, autour de la couleur
-// que donne la carte. De loin, il ne reste que cette couleur : elle suit donc la matière de près.
-vec3 open_dye(int role, vec3 color, vec4 soil, int silt) {
-	if (soil.x <= 0.0) {
-		return color;
-	}
+// Teinte d'une matière : le grain de la couche, divisé par sa moyenne, autour de la couleur que donne la
+// carte, celle du pays puis celle de la rive. De loin, il ne reste que cette couleur : elle suit donc la
+// matière de près. La litière garde la sienne.
+vec3 open_dye(int role, vec3 color, vec4 soil, ivec3 picked) {
 	if (role == 0) {
+		if (picked.x == 12) {
+			// Le chaume : doré en pays sec, gris-brun ailleurs, sali par la terre qu'il couvre.
+			vec3 straw = mix(vec3(0.120, 0.098, 0.064), vec3(0.235, 0.178, 0.100), smoothstep(0.25, 0.95, open_lawn.z));
+			color *= mix(straw, open_earth.rgb, 0.22) / (open_mean(12) * site_soil * litter_tint);
+		}
 		// La laisse : algues et bois flotté, sombres.
 		return color * mix(vec3(1.0), vec3(0.50, 0.50, 0.40), smoothstep(0.0, 0.15, soil.w));
 	}
-	if (role == 3) {
-		vec3 stone = mix(vec3(0.172, 0.163, 0.148), open_sand.rgb * 0.8, 0.45) * mix(1.0, 0.5, open_sand.a);
-		vec3 mean = open_mean(3) * mix(site_stone, site_silt, 0.5);
-		return mix(color, color / mean * stone, soil.x);
+	if (role == 1) {
+		// Le lichen de la toundra : croûtes pâles, et par taches la mousse rousse et l'arbrisseau ras.
+		float pale = clamp(-open_earth.a * 1.6, 0.0, 1.0);
+		if (pale <= 0.0) {
+			return color;
+		}
+		float lum = dot(color, vec3(0.2126, 0.7152, 0.0722)) / dot(open_mean(1) * 1.45 * site_moss, vec3(0.2126, 0.7152, 0.0722));
+		float kind = open_noise(open_spot, vec2(0.9), vec2(7.0), OPEN_STEP) * 0.6 + open_noise(open_spot, vec2(3.7), vec2(37.0), OPEN_STEP) * 0.4;
+		vec3 mat = mix(vec3(0.225, 0.218, 0.165), vec3(0.086, 0.060, 0.038), smoothstep(0.52, 0.72, kind));
+		mat = mix(mat, vec3(0.078, 0.080, 0.036), smoothstep(0.42, 0.28, kind));
+		return mix(color, mix(1.0, lum, 0.75) * mat, pale);
 	}
-	vec3 mean = open_mean(silt) * site_silt * silt_tint;
-	vec3 want = mix(open_sand.rgb, vec3(0.098, 0.083, 0.060), soil.z);
-	return mix(color, color / mean * want, soil.x);
+	if (role == 3) {
+		vec3 shore = mix(vec3(0.172, 0.163, 0.148), open_sand.rgb * 0.8, 0.45) * mix(1.0, 0.5, open_sand.a);
+		// Dans les terres : la pierre du pays, pâle au maquis, vernie et sombre sur le sable du désert.
+		vec3 inland = mix(vec3(0.150, 0.143, 0.132), open_earth.rgb * mix(1.25, 0.50, open_cloak.w), 0.70);
+		return color / (open_mean(picked.y) * mix(site_stone, site_silt, 0.5)) * mix(inland, shore, soil.x);
+	}
+	vec3 mean = open_mean(picked.z) * site_silt * silt_tint;
+	return color / mean * mix(open_earth.rgb, mix(open_sand.rgb, vec3(0.098, 0.083, 0.060), soil.z), soil.x);
 }
 
 // Le pied du pré : là où l'herbe est sèche, la mousse laisse voir chaume et terre.
@@ -301,7 +345,7 @@ vec3 open_turf(vec3 moss, float grass) {
 }
 
 // Dans `fragment`, seul code qui suit : la couche d'un rôle dépend du point.
-#define role_layer(role) open_role(role, open_fourth)
+#define role_layer(role) open_role(role, open_picked)
 
 // Hauteur en un point de la grille, `q` en mètres dans le morceau fin.
 float open_point(vec2 q) {
@@ -358,6 +402,8 @@ void vertex() {
 	open_sand = open_wide_read(sand_map, world.xz);
 	open_spot = world.xz;
 	open_lawn = open_parched(open_wide_read(lawn_map, world.xz), open_coast, height);
+	open_earth = open_wide_read(earth_map, world.xz);
+	open_cloak = open_wide_read(cloak_map, world.xz);
 	vec2 g = open_lod_b(map_uv(world.xz), 0.0).xy;
 	NORMAL = normalize(vec3(-g.x, 1.0, -g.y));
 }

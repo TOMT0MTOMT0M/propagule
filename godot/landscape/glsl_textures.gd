@@ -2,7 +2,8 @@ extends RefCounted
 ## Matières répétables calculées. Les couches 0, 2, 3, 4, 5 et 7 viennent maintenant de scans CC0 (`textures/`).
 ## 0 litière, 1 mousse, 2 roche, 3 galets, 4 limon, 5 béton, 6 rouille, 7 écorce, 8 rides d'eau,
 ## 9 terre craquelée, 10 gravier fin (ces deux-là seulement si le lieu les demande, `ground_kit`),
-## 11 sable (le monde ouvert seulement, `gpu_bake.gd`, `least_mats`) : sa teinte vient du shader.
+## 11 sable, 12 chaume couché (le monde ouvert seulement, `gpu_bake.gd`, `least_mats`) : leur teinte
+## vient du shader.
 
 const SOURCE := """#version 450
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -92,6 +93,38 @@ void gravel(vec2 uv, out float tone_, out float lay) {
 	tone_ = fract((big > 0.3 ? a.z : b.z) * 7.3);
 }
 
+// Chaume : tiges mortes couchées en désordre, tassées par le vent dans un sens qui tourne lentement. Rend
+// la hauteur de la plus haute, son tirage, et la part de la largeur (0 : le bord, 1 : le dos).
+float stems(vec2 uv, int per, int s, float lay, out float pick, out float back) {
+	vec2 x = uv * float(per); ivec2 i = ivec2(floor(x)); float best = 0.0; pick = 0.0; back = 0.0;
+	for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+		ivec2 o = i + ivec2(z, y), c = wrap(o, per);
+		float comb = 5.0 * noise((vec2(c) + 0.5) / float(per), 2, s + 90);
+		for (int k = 0; k < 9; k++) {
+			int q = s + k * 9;
+			vec2 d = x - vec2(o) - vec2(hash(c, q), hash(c, q + 1));
+			float t = comb + (hash(c, q + 2) - 0.5) * 2.6, half_ = 0.40 + 0.55 * hash(c, q + 3);
+			float along = dot(d, vec2(cos(t), sin(t)));
+			float off = dot(d, vec2(-sin(t), cos(t))) + (hash(c, q + 4) - 0.5) * 0.22 * along * along;
+			if (abs(along) > half_) continue;
+			float wide = (0.0145 + 0.0190 * hash(c, q + 5)) * float(per) / 14.0 * (1.0 - 0.6 * abs(along) / half_);
+			float r = abs(off) / wide;
+			if (r > 1.0) continue;
+			float v = lay * (0.45 + 0.55 * hash(c, q + 6)) * (0.70 + 0.30 * sqrt(1.0 - r * r)) * (1.0 - 0.25 * along / half_);
+			if (v > best) { best = v; pick = hash(c, q + 7); back = 1.0 - r; }
+		}
+	}
+	return best;
+}
+float thatch(vec2 uv, out float pick, out float back) {
+	float p0, b0, p1, b1, p2, b2;
+	float top = stems(uv, 9, 201, 1.00, p0, b0), mid = stems(uv, 14, 261, 0.78, p1, b1), low = stems(uv, 21, 321, 0.55, p2, b2);
+	float best = max(top, max(mid, low));
+	pick = best == top ? p0 : (best == mid ? p1 : p2);
+	back = best == top ? b0 : (best == mid ? b1 : b2);
+	return best * smoothstep(-0.55, 0.05, fbm(uv, 5, 4, 381));
+}
+
 float height(vec2 uv) {
 	if (p.kind == 0) {
 		float q; float l = max(leaf_litter(uv, 14, 3, q), leaf_litter(uv, 26, 33, q) * 0.7);
@@ -150,6 +183,10 @@ float height(vec2 uv) {
 		float crumb = fract(bit.z * 9.7) > 0.93 ? smoothstep(0.30, 0.10, bit.x) : 0.0;
 		return clamp(0.50 + 0.30 * soft_ + 0.10 * dent + 0.016 * noise(uv, 230, 122) + 0.014 * noise(uv, 410, 123) + 0.10 * crumb, 0.0, 1.0);
 	}
+	if (p.kind == 12) {
+		float pick, back; float l = thatch(uv, pick, back);
+		return clamp(max(0.16 + 0.16 * fbm(uv, 7, 7, 391), 0.10 + 0.86 * l), 0.0, 1.0);
+	}
 	return clamp(0.5 + 0.42 * fbm(warp(uv, 4, 0.05, 1), 5, 6, 3) + 0.16 * (1.0 - abs(fbm(uv, 9, 5, 9)) * 3.0), 0.0, 1.0);
 }
 
@@ -200,6 +237,15 @@ void surface(vec2 uv, float h, out vec3 c, out float rough) {
 		c = mix(vec3(0.275, 0.272, 0.266), vec3(0.325, 0.326, 0.328), smoothstep(0.35, 0.65, h)) * (1.0 + 0.30 * grain);
 		c = mix(c, mix(vec3(0.12, 0.11, 0.10), vec3(0.52, 0.50, 0.46), fract(bit.z * 31.0)), fract(bit.z * 9.7) > 0.93 ? smoothstep(0.26, 0.14, bit.x) : 0.0);
 		rough = 0.94;
+	} else if (p.kind == 12) {
+		// Paille claire ou grise sur débris bruns ; divisée par sa moyenne dans le shader.
+		float pick, back; float l = thatch(uv, pick, back);
+		vec3 bit = cells(warp(uv, 31, 0.006, 395), 83, 396);
+		vec3 crumbs = mix(vec3(0.060, 0.045, 0.030), vec3(0.165, 0.122, 0.076), clamp(f * 0.7 + 0.45 * bit.z - 0.35 * smoothstep(0.25, 0.0, bit.y), 0.0, 1.0));
+		vec3 stem = mix(vec3(0.165, 0.130, 0.084), vec3(0.360, 0.285, 0.175), pick * pick);
+		stem = mix(stem, vec3(0.205, 0.178, 0.138), step(0.72, fract(pick * 7.7)));
+		c = mix(crumbs, stem * (0.55 + 0.45 * smoothstep(0.0, 0.7, back)) * (0.45 + 0.65 * l), step(0.02, l) * smoothstep(0.10, 0.30, l));
+		rough = mix(0.95, 0.72, step(0.02, l));
 	} else if (p.kind == 7) {
 		c = mix(vec3(0.035, 0.027, 0.021), vec3(0.19, 0.16, 0.13), h) * (0.75 + 0.5 * f); c = mix(c, vec3(0.13, 0.15, 0.09), 0.35 * smoothstep(0.55, 0.8, m)); rough = 0.93;
 	}
