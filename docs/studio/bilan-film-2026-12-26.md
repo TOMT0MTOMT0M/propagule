@@ -10,7 +10,7 @@ Tourner oblige à regarder chaque chose de près, en mouvement, et à n'écrire 
 
 | Rang | Manque | Vu où | À qui |
 |---|---|---|---|
-| 1 | **Les bêtes font encore « jouet »** : cuisses qui gonflent en boule en marche, têtes sans crâne ni joue lisibles, peaux lisses à la robe peinte, robe rayée du joueur en gros blocs | espèces 32, 45, 48, corps du joueur | `dir-creatures` (R6, R2) |
+| 1 | **Les bêtes font encore « jouet »** : cuisses qui gonflent en boule en marche, têtes sans crâne ni joue lisibles, peaux lisses à la robe peinte, robe rayée du joueur en gros blocs | espèces 32, 45, 48, corps du joueur | `dir-creatures` (R6 pour les cuisses, R4 et D2 pour les têtes, R2 pour la peau) |
 | 2 | **La créature se perd dans le décor** : à moitié cachée par l'herbe haute, minuscule dès que la caméra recule ; les petites espèces risquent d'être invisibles en jeu | premiers pas, lieux de troupeaux écartés | `dir-jeu` (caméra du joueur), `dir-monde` (hauteur de l'herbe) |
 | 3 | **L'eau ne réagit pas** : aucune éclaboussure ni onde à l'entrée dans l'eau, reflet du corps déchiré en bandes, éclats blancs au pied des rives | plongée retirée du film, lac | `dir-monde`, `dir-jeu` |
 | 4 | **Le ciel** : nuages immobiles, nuit sans lune ni étoiles, nuages blancs sur ciel sombre après le coucher, aucune météo dans le monde ouvert (ni pluie, ni neige, ni aurore) | tous les paysages | `dir-monde` |
@@ -65,7 +65,7 @@ Un seul lot de rangement, mené par `dir-technique`, chaque direction fournissan
 ## 6. Ordre proposé à la reprise
 
 1. `dir-jeu` : collisions, puis boire avec les vasques ; images et `juge` du vol et des premiers pas ; caméra du joueur dans l'herbe haute.
-2. `dir-creatures` : D1, puis R6 et R2 avec la cuisse en marche et les têtes (espèces 32, 45, 48 comme cas d'essai), R7.
+2. `dir-creatures` : D1, puis R6 pour la cuisse en marche, R4 et D2 pour les têtes (espèces 32, 45, 48 comme cas d'essai), R7.
 3. `dir-monde` : vasques, puis l'eau qui réagit (éclaboussure, reflet), puis le ciel (nuit, nuages).
 4. `dir-son` : pas des troupeaux, niveaux d'une scène à l'autre, `--no-music` partout.
 5. `dir-technique` : rangement des outils du film, ronde, puis les mesures et le lot 3 des bêtes.
