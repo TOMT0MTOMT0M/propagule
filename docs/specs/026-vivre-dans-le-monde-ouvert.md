@@ -1,4 +1,4 @@
-# Spec 026 — Vivre dans le monde ouvert : manger, boire, le danger, la mort, le gîte
+# Spec 026 — Vivre dans le monde ouvert : manger, boire, le danger, la mort, le gîte, la chasse
 
 Demande de Tom, 25/12/2026 : passer au monde ouvert. Statut : écrite par `dir-jeu`, provisoire. Troisième pas du chantier, après les bêtes paisibles ([troupeaux.md](../systemes/troupeaux.md)) et la première espèce forte. Monde : [spec 017](017-monde-ouvert.md). Espèces : [spec 018](018-especes-du-monde.md). La rive : [spec 008](008-creature-jouable.md) et [page des sens](../systemes/rive-sens-et-regime.md).
 
@@ -51,9 +51,180 @@ Les besoins sont déjà réglés et joués sur la rive. Ils sortent de `Shore` d
 16. Le souffle seul est permanent ; faim, soif et chaleur se lisent sur le corps, leur jauge ne vient que sous 40 % (décision 45).
 17. La sauvegarde du monde ouvert porte la place, les besoins, l'horloge, le jour, le gîte et les plantes vidées, avec un numéro de version. Une sauvegarde sans ces champs se lit encore.
 
+## Tuer et manger une bête (étape E7-3a de la spec 018)
+
+Écrit par l'architecte le 26/12/2026, provisoire, rien de codé. S'appuie sur les règles 24, 25, 60 et 64 à 68 de la [spec 018](018-especes-du-monde.md) et sur la pose de la [spec 034](034-corps-mort.md). Valeurs marquées [E] : estimées, à régler en jouant.
+
+**But.** S'approcher sans être entendu, bondir, mordre, garder sa proie sous les yeux pendant une minute au plus, mordre encore. Chaque coup se comprend à l'œil et à l'oreille.
+
+**La morsure**
+
+18. **Un geste à part.** « Mordre » : F, clic droit, RB. Ce n'est pas la touche « Manger, boire, dormir » : on ne mord jamais une bête paisible en voulant boire. Un appui vaut une morsure ; tenir la touche n'en donne pas d'autre. 0,9 s au moins entre deux [E].
+19. **Le contact décide, jamais un tirage.** La gueule est ouverte de 0,10 à 0,30 s après l'appui [E]. La morsure porte à la première image où une bête est à la fois :
+    - à 0,3 m au plus de l'avant du corps, ou à 10 % de sa longueur s'il est plus grand (0,3 m est déjà la portée d'un coup de bête) ;
+    - dans les 50° de part et d'autre du cap [E] ;
+    - à 0,3 m au plus en hauteur, d'un corps à l'autre.
+
+    S'il y en a plusieurs, la plus proche. Une seule bête par morsure. Même règle pour un corps minuscule ou géant.
+20. **Là où l'on ne peut pas être mordu, on ne mord pas** : au gîte, en vol, à la nage, dans plus de 0,55 m d'eau, mort ou endormi. Un simple bond ne l'empêche pas. Mordre met fin aux 30 s de répit (règle 10).
+21. **Une bête blessée l'est une minute** (`WOUND`, 1 800 pas), comme nous, et perd 20 % d'allure. Un second coup la tue s'il porte avant la fin. Pendant les 2 s qui suivent le premier, elle se débat : la prise glisse, sans effet. Passé la minute, tout est à refaire.
+22. **À +2, la morsure glisse** : ni plaie, ni ralentissement, ni mort. La bête attaquée répond.
+
+**Ce que fait la bête**
+
+23. Craintive ou d'écart −2 : elle fuit. Les autres répondent par leur charge ou leur chasse ordinaire, avec son annonce de 1,6 s : aucun coup sans signe avant. À −1 et 0, une blessée charge une fois, puis fuit. Elle répond même quand son groupe s'enfuit.
+24. **Entraide.** Dans le même groupe, à 15 m au plus [E], celles qui ne sont pas craintives et dont l'écart est 0 ou plus répondent aussi. Jamais plus de deux menaces à la fois. Quand une bête meurt, celles d'écart 0 ou moins fuient ensemble.
+25. Au gîte et dans l'eau, la règle 11 tient, même après une attaque. Le refuge et l'interdiction de mordre ont la **même** limite : 0,55 m. Aujourd'hui les bêtes renoncent dès 2 cm (`WET`, `open_herds.gd`) : on mordrait sans risque depuis une flaque.
+
+**Ce que l'on voit et entend**
+
+26. Aucun chiffre, aucune barre, aucun éclair, pas de sang.
+
+    | Ce qui arrive | À l'image | Au son |
+    |---|---|---|
+    | manqué | la tête part et revient | les mâchoires claquent dans le vide |
+    | glisse | la bête ne bronche pas | un choc sourd |
+    | blesse | elle tressaille du côté du coup ; tête basse et pas inégal jusqu'à la fin de la plaie | la morsure, son cri de douleur |
+    | la plaie se ferme | elle relève la tête et reprend son allure | rien |
+    | tue | elle tombe (spec 034) | la morsure, puis la chute, selon sa masse |
+
+    L'invite « F RB Mordre » paraît quand une bête est à portée, jusqu'à la troisième morsure qui porte, puis plus jamais.
+
+**La carcasse**
+
+27. **Où.** La simulation choisit la place au coup qui tue. Une bête lancée glisse de 0,35 s de sa vitesse [E], d'une longueur de corps au plus, et s'arrête avant un obstacle, une pente de plus de 35° ou plus de 0,55 m d'eau. Sur une pente trop forte, on prend la place tenable la plus proche à 8 m au plus ; sinon elle reste là. La carcasse arrête les autres corps et ne bouge plus.
+28. **Combien.** La chair est la masse de la bête, en grammes entiers. Une bouchée retire `masse du mangeur / (8 × ses bouchées par repas)`, 1 g au moins. S'il reste moins, c'est la dernière, et elle nourrit autant. Un repas entier rend 39 % de la faim, comme un quart de la charogne de la rive. Donc : 10 % de notre masse, un petit repas ; 40 %, le ventre plein ; notre masse, plus que l'on ne peut avaler.
+29. **Jusqu'à l'aube suivante**, même loin et hors de la zone chargée. Une carcasse près de laquelle on se trouve à l'aube reste jusqu'à ce que son carré s'endorme (règle 60 de la spec 018). Vidée, elle reste couchée jusque-là, sans invite. Seize gardées au plus ; au-delà, la plus ancienne hors de vue disparaît.
+30. On retrouve la même bête, à la même place, déjà couchée. Elle compte dans les 24 corps affichés.
+31. La bête tuée manque à son groupe et revient deux jours plus tard, hors de vue, comme une plante. Un groupe tué en entier laisse son carré vide jusque-là. E7-3b remplacera cette règle par celle de la décision 178.
+32. **Les charognardes** éveillées à 60 m au plus [E] viennent, 20 s après la mort au plus tôt. Elles mangent dans la même réserve, d'une bouchée toutes les 2 s, à leur masse. Elles gardent leurs réactions ordinaires : on peut les écarter, et une plus forte que nous peut nous chasser de notre proie.
+
+**Manger**
+
+33. « Manger », E ou X, tenue, comme une plante : même rythme, même portée de gueule, mesurée jusqu'au corps couché et non jusqu'à son milieu. Entre une plante et une carcasse, ce que l'on digère d'abord, puis le plus proche.
+34. **Qui.** L'omnivore : tout. Le brouteur et le corps sans régime : rien, et une phrase le dit une fois. Ils mordent quand même, pour se défendre : une bête blessée d'écart 0 ou moins finit par fuir. Un corps carnivore n'existe pas chez le joueur (`Diet` : `Grazer`, `Omnivore`) ; on n'en crée pas ici.
+35. La chair fraîche ne rend pas malade. C'est une sorte à part (`FLESH`, 6), pas la charogne (4) de la rive.
+
+**Mort, sauvegarde, bots**
+
+36. Mourir en chassant ne change rien au monde : plaies et carcasses gardent leur horloge, et l'on se relève au gîte (règle 13).
+37. **Rien n'est sauvegardé avant E7-3b.** Au rechargement, plaies et carcasses sont oubliées et la bête tuée revit ; la faim gagnée reste. Aucun champ nouveau, aucune version montée.
+38. **Même commande pour tous.** Godot envoie une intention, « mordre ». Le contact, la plaie, la mort et la chair se décident en Rust. Un bot, ou une bête (règle 68 de la spec 018), passe par la même fonction avec son numéro.
+39. **Tant que la pose manque, personne ne meurt** (`deadly` faux) : un second coup rouvre la plaie et la bête se dégage, comme à la règle 64 de la spec 018.
+40. **But de jeu, à mesurer** : sur une craintive d'écart −1, avec le corps de départ, un bot tue 6 fois sur 10 au moins en s'approchant tapi, 3 sur 10 au plus en courant de loin [E]. Une chasse réussie dure moins de 90 s. Hors de ces bornes, on règle la portée et la perte d'allure, pas le hasard.
+
+### Les lots
+
+Une demi-journée au plus chacun. « DLL » : posée par `dir-technique`.
+
+| Lot | Contenu | Fichiers | Attend | Preuve la moins chère | Preuve en jeu |
+|---|---|---|---|---|---|
+| T1 | La règle seule (19 à 22, 28 à 31, 38, 39) ; `FLESH` (35) | `core_sim/src/hunt.rs`, `core_sim/tests/hunt.rs` (neufs) ; une ligne de `lib.rs` ; `vitals.rs` | **rien** | `cargo test -p core_sim`, `shore_prints` inchangé | aucune : il ouvre les suivants |
+| T2 | Le geste de la gueule du joueur (26, sans la bête) | `godot/world/open_jaws.gd`, `open_jaws_proof.gd` (neufs) | **rien** | la preuve sans fenêtre : la tête part et revient en 0,35 s | trois images du geste sur trois corps |
+| T3 | Les bêtes répondent (21 à 25, 27, 40) | `core_sim/src/herds.rs`, `herds/mind.rs`, `herds/bodies.rs`, `tests/herds.rs` | T1 ; commit des collisions ; pas en même temps qu'E7-1b ni E7-2 | `cargo test -p core_sim`, dont le bot de la règle 40 | aucune : il ouvre T4 |
+| T4 | Mordre en jeu, sans tuer (18, 20, 23 à 26, 39) | `godot_bridge/src/herds.rs`, `open_herds.gd`, `herd_stance.gd`, `shore/controls.gd`, `ui/bindings.gd`, `shore/shore_hud.gd` ; `open_world.gd` par correctif à `dir-technique` | T2, T3, DLL | parcours du monde ouvert sans fenêtre : une morsure porte, une manque | mordre une craintive, elle fuit blessée ; mordre une territoriale, elle répond |
+| T5 | Manger (28, 33 à 35) | `core_sim/src/wild.rs`, `tests/wild.rs`, `godot_bridge/src/wild.rs`, `open_life.gd`, `open_table.gd`, `shore/shore_lines.gd` | T1 ; commit de « boire » ; T4 pour le pont ; DLL | `cargo test -p core_sim` ; `LIFE` sans fenêtre, sur une carcasse posée par la preuve | avec T6 |
+| T6 | La mort se montre (26, 27, 29, 30) ; `deadly` vrai | `open_herds.gd`, `open_life_proof.gd` ; `docs/systemes/troupeaux.md`, `vivre-dans-le-monde.md` | T4, T5, **la pose (spec 034)** | `LIFE` sans fenêtre : deux morsures, une chute, un ventre rempli | **mordre deux fois une craintive, elle tombe, on la mange ; s'éloigner de 200 m, revenir, elle est là** |
+| T7 | Les charognardes (32) | `herds.rs`, `herds/mind.rs`, `tests/herds.rs` | T6 | `cargo test -p core_sim` | rester près d'une carcasse jusqu'à ce qu'une charognarde vienne |
+
+**Si la pose tarde.** T1 à T5 tiennent sans elle ; T6 et T7 l'attendent. T4 se joue déjà : mordre sert à se défendre. T5 se prouve, mais ne se voit pas. E7-2 passe alors devant T6. Elle vient **après** T3, parce que les deux touchent `herds/mind.rs` et qu'une chasseuse mord par la même fonction. La pose arrivée, T6 ouvre la mort pour le joueur et pour les bêtes d'un coup.
+
+### L'interface
+
+Noms à garder ; les types privés sont libres.
+
+```rust
+// core_sim::hunt (neuf). Aucun lien avec Godot ni avec `herds::bodies` : T1 part avant les collisions.
+
+/// Un corps vu par la règle. Mètres, radians ; `at` en millimètres du monde.
+pub struct Shape { pub id: u32, pub at: Vec2, pub heading: f32,
+    pub front: f32, pub back: f32, pub girth: f32, pub feet: f32, pub tall: f32 }
+pub struct Quarry { pub shape: Shape, pub gap: i32 }
+pub enum Outcome { Missed = 0, Slipped = 1, Wounded = 2, Killed = 3 }
+pub struct Bite { pub by: u32, pub on: Option<u32>, pub outcome: Outcome }
+/// Entiers seulement. `side` : -1 couchée sur sa gauche, 1 sur sa droite.
+pub struct Carcass { pub id: u32, pub species: u32, pub seed: u64, pub at: Vec2,
+    pub heading_mrad: i32, pub side: i8, pub grams: u64, pub day: u32, pub by: u32 }
+
+pub fn caught(jaws: &Shape, near: &[Quarry]) -> Option<u32>;
+pub fn mouthful_g(eater_g: u64, bites_per_meal: u8) -> u64;
+
+impl Hunt {
+    pub fn new() -> Self;
+    pub fn set_deadly(&mut self, on: bool);
+    /// L'intention. Faux si la gueule n'est pas prête.
+    pub fn open_jaws(&mut self, by: u32) -> bool;
+    /// À chaque image : fait passer les gueules ouvertes, rend celles qui se ferment.
+    pub fn snap(&mut self, delta: f32, jaws: &[Shape], near: &[Quarry]) -> Vec<Bite>;
+    /// Les plaies, en pas de `TICK_HZ`.
+    pub fn advance(&mut self, ticks: u32);
+    pub fn is_wounded(&self, id: u32) -> bool;
+    pub fn is_missing(&self, id: u32) -> bool;
+    pub fn lay_down(&mut self, carcass: Carcass);
+    pub fn carcasses(&self) -> impl Iterator<Item = &Carcass>;
+    /// Vrai si une bouchée a été prise.
+    pub fn eat(&mut self, id: u32, mouthful_g: u64) -> bool;
+    /// `in_sight` : carcasses dont le carré est éveillé.
+    pub fn dawn(&mut self, day: u32, in_sight: &[u32]);
+}
+
+// core_sim::vitals
+pub const FLESH: u8 = 6;                      // `digests` et `swallow` : comme les œufs, à 100 %
+
+// core_sim::herds
+// Posture::Down = 7
+impl Herds {
+    pub fn bite(&mut self, by: u32) -> bool;  // `bodies::PLAYER` pour le joueur
+    pub fn bites(&mut self) -> Vec<Bite>;     // depuis le dernier appel
+    pub fn hunt(&self) -> &Hunt;
+    pub fn hunt_mut(&mut self) -> &mut Hunt;
+}
+
+// core_sim::wild
+impl Wild {
+    pub fn provoke(&mut self);                // fin du répit
+    pub fn may_bite(&self, s: &Senses) -> bool;
+    pub fn took(&self) -> Option<Meal>;       // la bouchée prise au dernier pas
+}
+```
+
+```text
+HerdSim (pont)
+  bite() -> bool
+  bites() -> Array[Dictionary]    # on (-1 : rien), species, outcome 0 à 3, gap, mass_g, from (Vector2i)
+  set_deadly(on: bool)
+  step(...) : la fiche gagne `wounded` et, à la posture 7, `side`, `grams` ; `at` et `heading` sont alors ceux de la carcasse
+
+WildSim (pont)
+  follow_herds(herds: HerdSim)    # une fois, après open : la chair se compte de Rust à Rust
+  may_bite() -> bool
+  provoke()
+```
+
+```gdscript
+# open_jaws.gd (neuf)
+func open(hero: Creature) -> void
+func snap(at: Vector3) -> void          # lance le geste ; `at` : vers où va la tête
+func follow(delta: float) -> void
+# open_herds.gd
+signal bitten(outcome: int, species: int, id: int)
+func bite() -> void                     # demande à WildSim.may_bite, puis HerdSim.bite
+func nearest_ahead(within: float) -> int
+func carcass(id: int) -> Creature       # pour feeding_point ; null si aucun corps
+# open_life.gd
+func _on_bitten(outcome: int, species: int, id: int) -> void
+```
+
+Ordre dans une image : le joueur avance, `part` (collisions), `step` (qui appelle `snap`), `bites()`, puis les corps. Les corps de `snap` sont ceux que `part` vient de recevoir : aucun second calcul des places.
+
+### Vérifié, supposé
+
+- **Lu dans le code** : `Player::struck` est lu par `Herd::sense` et rempli par personne ; aucune touche de morsure n'existe ; F ne sert qu'à la cellule (« Se diviser ») ; le clic droit et RB sont libres dans le monde ouvert ; `Meal` accepte un repas compté par l'appelant (`plant: None`) ; la numérotation des bêtes suppose huit places par groupe (`id % MOST`) : une morte se marque, elle ne se retire pas de la liste. Une bête refuse déjà une eau trop profonde pour sa patte (`herds/way.rs`) : la limite du refuge peut monter à 0,55 m sans la faire nager. `WET` sert aussi à dessiner l'eau autour des bêtes : il faut une constante à part, pas changer celle-là.
+- **Supposé, à vérifier dans le premier lot qui y touche** : aucune bête du monde ouvert ne vole ; la masse du joueur connue du pont est celle du corps affiché (`HerdSim` reçoit la recette de naissance) ; les corps de la dernière image se relisent dans `Bodies` (lu dans l'arbre des collisions, pas encore commité) ; les chiffres [E].
+
 ## Hors périmètre
 
-Couvée et éditeur (avec le départ du globe), compagnons, tuer et manger une bête, chasse entre espèces, `eco_sim`, météo par région, abris du monde, vol, multijoueur, optimisation (décision 119).
+Couvée et éditeur (avec le départ du globe), compagnons, corps carnivore du joueur, carcasse entamée, traînée ou flottante, chasse entre espèces, `eco_sim`, météo par région, abris du monde, vol, multijoueur, optimisation (décision 119).
 
 ## Lots
 
@@ -70,4 +241,4 @@ V1 et V2 ne demandent rien à personne. V3 lit les lacs de la carte ; V4 attend 
 
 - Dix minutes par jour, c'est court pour un monde de 64 km : à revoir quand on y jouera (rien d'autre n'en dépend que l'horloge).
 - Les plantes à manger ont besoin d'une forme qui se voie de loin dans chaque biome : on part des objets de la rive.
-- Un corps carnivore a peu à manger tant qu'on ne peut pas tuer : il se rabat sur les charognes et les œufs de la rive.
+- Le joueur n'a pas de corps carnivore : seul l'omnivore gagne à chasser (règle 34). À reprendre avec les régimes de l'éditeur.
