@@ -286,3 +286,11 @@ Le plan « 26/12 : prochaine session » ci-dessus part donc maintenant, avec la 
 - Personne ne mesure d'images par seconde pendant les phases 1 et 2 : la preuve d'un lot est la moins chère de l'échelle (tests, sans affichage, petite fenêtre).
 - La version jouable n'est pas refigée pendant la phase 2 sans l'accord du producteur : Tom joue sur celle de la ronde du départ.
 - Au producteur : une ligne à la fin de la phase 1 (nombre de lots, où est la liste), une ligne par lot commité, une ligne « phase 2 finie ».
+
+### 26/12, 5 h : trois choix délégués par Tom (décisions 146 à 148)
+
+Tom, interrogé sur trois points en suspens, a répondu de choisir ce qui semble le mieux. Provisoire, il corrige en voyant.
+
+- **Sauvegarde en ligne (146)** : le producteur pousse la branche de travail sur le dépôt privé `origin` à chaque point d'étape. Personne d'autre ne pousse. Remplace, plus haut, « tant que Tom n'a pas tranché, personne ne pousse ».
+- **Rive (147)** : le premier temps du débranchement part, chez `dir-jeu`, après sa liste de ce qui n'existe que sur la rive. Le second temps attend Tom. La campagne ne met aucun lot sur ce qui ne sert qu'à la rive ; la mesure de référence et les mesures finales portent sur le monde ouvert.
+- **Captures (148)** : gardées. On y revient sous 120 Go libres sur le SSD.

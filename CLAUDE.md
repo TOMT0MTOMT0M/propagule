@@ -30,7 +30,7 @@ Le plan complet et les décisions de départ sont dans `MASTER_PROMPT.md`. L'org
 - La science informe, le plaisir de jeu décide (décision 86).
 - Version de Godot (4.8) et de chaque crate figées (ADR 0001). Ne jamais les monter sans l'accord de Tom.
 - Rien hors de `T:\propagule` (Godot est dans `T:\tools\godot\4.8`). Une exception, décidée par Tom (décision 144) : `out/` et `target/` sont rangés sur le SSD, dans `C:\propagule-ssd`, et Windows renvoie leur adresse `T:\propagule\out` et `T:\propagule\target` vers lui. On écrit toujours l'adresse en `T:\propagule` ; on n'écrit jamais directement dans `C:\propagule-ssd`. Jamais `T:\stick`. Variable `PROPAGULE_GODOT`, jamais `GODOT4_BIN`.
-- Rien n'est poussé en ligne. Aucun serveur MCP ni plugin sans l'accord de Tom.
+- Rien n'est publié. Une seule sortie en ligne, la sauvegarde (décision 146) : le producteur pousse la branche de travail sur le dépôt privé `origin` à chaque point d'étape. Personne d'autre ne pousse ; jamais `main`, jamais en force, aucune PR. Aucun serveur MCP ni plugin sans l'accord de Tom.
 
 ## Code tiers
 
@@ -85,7 +85,7 @@ Un lot est fini quand ces six points sont vrais, pas avant :
 
 ## Commits
 
-Petits, fréquents, entiers. Fichiers nommés (jamais `git add -A` ni `git add .`). `git -c user.name="Tom" commit`, message en anglais, terminé par la ligne `Co-Authored-By:` du modèle qui a travaillé. Tout se fait sur la branche de travail ; aucune branche distante, aucune PR. Ne jamais annuler le changement d'un autre.
+Petits, fréquents, entiers. Fichiers nommés (jamais `git add -A` ni `git add .`). `git -c user.name="Tom" commit`, message en anglais, terminé par la ligne `Co-Authored-By:` du modèle qui a travaillé. Tout se fait sur la branche de travail ; aucune PR, et seul le producteur la pousse sur `origin` (décision 146). Ne jamais annuler le changement d'un autre.
 
 ## Modèles
 
