@@ -151,7 +151,7 @@ func build(world_seed: int, layers: Texture2DArray, detail: Texture2DArray) -> b
 			map.create_from_images(images)
 			_maps.append(map)
 	near_material = ShaderMaterial.new()
-	near_material.shader = OpenShader.new().build(TERRAIN, PATCH)
+	near_material.shader = OpenShader.shared(TERRAIN, PATCH)
 	near_material.render_priority = 2
 	near_material.set_shader_parameter("layers", layers)
 	near_material.set_shader_parameter("layer_detail", detail)

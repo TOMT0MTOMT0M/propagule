@@ -10,6 +10,9 @@ extends Node3D
 ##
 ## Au sol, la règle de pente et d'élan mène le corps (`docs/systemes/pentes.md`) : `_tread`.
 
+## Avancée de l'attente (0 à 1) et sa ligne, pour l'écran de celui qui ouvre le monde.
+signal loading_progress(ratio: float, label: String)
+
 const Bindings := preload("res://ui/bindings.gd")
 const Controls := preload("res://shore/controls.gd")
 const Creature := preload("res://locomotion/creature.gd")
@@ -29,6 +32,9 @@ const OpenLakes := preload("res://world/open_lakes.gd")
 const RibbonLake := preload("res://world/ribbon_lake.gd")
 const OpenTrunks := preload("res://world/open_trunks.gd")
 const RibbonTrunk := preload("res://world/ribbon_trunk.gd")
+const RibbonWarm := preload("res://world/ribbon_warm.gd")
+const OpenWarm := preload("res://world/open_warm.gd")
+const LoadingVeil := preload("res://ui/loading_veil.gd")
 
 const SAVE := "user://partie-monde.sav"
 ## 3 : la planète est générée en entier, les places d'avant ne veulent plus rien dire.
@@ -46,6 +52,9 @@ const FAMILY := 1
 const SKIN_SIZE := 0.44
 const NOWHERE := Vector2(1.0e7, 1.0e7)
 
+## La préparation (`open_warm.gd`), donnée avant `add_child` par qui l'a lancée plus tôt. Sans elle,
+## le monde crée la sienne, et montre son propre écran d'attente.
+var warm: OpenWarm
 var land: OpenLand
 var player := Creature.new()
 var options := {}
@@ -67,6 +76,8 @@ var _light: DayLight
 var _sound: OpenSound
 var _hear_left := 0.0
 var _pilot: RibbonPilot
+var _veil: LoadingVeil
+var _line := ""
 var _seed := 1
 var _since_save := 0.0
 var _time := 0.0
@@ -80,7 +91,7 @@ func _ready() -> void:
 		options[parts[0]] = parts[1] if parts.size() > 1 else ""
 	if options.has("ribbon"):
 		var kind: GDScript = {"walk": RibbonWalk, "lake": RibbonLake, "trunk": RibbonTrunk}.get(
-			options["ribbon"], RibbonPilot
+			options["ribbon"], RibbonWarm if options["ribbon"] == "warm" else RibbonPilot
 		)
 		_pilot = kind.new(self, options["ribbon"])
 		add_child(_pilot)
@@ -91,6 +102,7 @@ func _ready() -> void:
 		if look["skin"].has(key):
 			look["skin"][key] *= SKIN_SIZE
 	player.grow(CreatureBody.sample(3 + FAMILY), look)
+	_begin_wait()
 	land = OpenLand.new()
 	land.world_seed = _seed
 	add_child(land)
@@ -98,10 +110,13 @@ func _ready() -> void:
 	loader.timings_path = "user://cache/timings_open.json"
 	add_child(loader)
 	land.build_steps(loader)
+	loader.step_started.connect(func(_id: StringName, label: String) -> void: _say(label))
+	loader.progress.connect(func(ratio: float) -> void: _say(_line, ratio * 0.8))
 	await loader.run()
 	loader.queue_free()
 	if land.is_blind():
 		print("OPEN WORLD: no compute device or no WorldGround, nothing to draw")
+		_end_wait()
 		return
 	await _wake(saved)
 
@@ -109,8 +124,15 @@ func _ready() -> void:
 ## Le corps naît sur un sol déjà là.
 func _wake(saved: Dictionary) -> void:
 	var ground := land.ground
+	_say("Les continents se posent", 0.8)
+	if OpenWarm.is_on():
+		var warmup := ShaderWarmup.new()
+		add_child(warmup)
+		OpenWarm.collect(land, warmup)
+		await warmup.run()
 	while not ground.source.call("is_ready"):
 		await get_tree().process_frame
+	_say("Les lacs se remplissent", 0.9)
 	var home: Vector2i = ground.source.call("home_mm", HOME)
 	land.plant(home)
 	var at := Vector2(home) / 1000.0
@@ -165,10 +187,43 @@ func _wake(saved: Dictionary) -> void:
 	add_child(_sound)
 	_sound.setup(land.weather.sky, _seed)
 	player.rig.footfall.connect(_on_step)
+	_say("Quelque chose broute déjà", 1.0)
 	add_child(_herds)
 	_herds.open(land, player, _seed, HOME, CreatureBody.sample(3 + FAMILY))
 	is_open = true
+	_end_wait()
 	print("OPEN WORLD: open, top speed %.1f m/s" % player.motor.top_speed)
+
+
+## L'attente commence : la préparation passe au grand budget. Un monde ouvert seul a son écran.
+func _begin_wait() -> void:
+	if warm == null:
+		warm = OpenWarm.new()
+		add_child(warm)
+		_veil = LoadingVeil.new()
+		add_child(_veil)
+	warm.budget_usec = OpenWarm.HURRIED
+	warm.start(_seed)
+
+
+func _say(line: String, ratio := -1.0) -> void:
+	_line = line
+	if _veil != null:
+		_veil.set_label(line)
+		if ratio >= 0.0:
+			_veil.set_ratio(ratio)
+	loading_progress.emit(ratio, line)
+
+
+## Le monde vit déjà ; quelques images sous le rideau, et ce qu'on vient de poser est compilé.
+func _end_wait() -> void:
+	if is_instance_valid(warm):
+		warm.budget_usec = OpenWarm.PLAYING
+	for i in 4:
+		await get_tree().process_frame
+	if _veil != null:
+		_veil.lift()
+		_veil = null
 
 
 ## Pose tout le sol autour d'une place du repère de Godot, sans compter le temps.

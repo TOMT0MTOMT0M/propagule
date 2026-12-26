@@ -13,9 +13,9 @@ const GroundBake := preload("res://landscape/gpu_bake.gd")
 ## Couches de la pile des matières : jusqu'au sable (11).
 const MATS := 12
 const STAGES_HERE := [
-	[&"open.matter", "Les matières", 4.0, &"_stage_matter"],
+	[&"open.matter", "La roche prend sa couleur", 4.0, &"_stage_matter"],
 	[&"open.ground", "Le relief", 11.0, &"_stage_ground"],
-	[&"open.trees", "Les arbres", 14.0, &"_stage_trees"],
+	[&"open.trees", "Les forêts lèvent", 14.0, &"_stage_trees"],
 	[&"open.clouds", "Le ciel", 1.0, &"_stage_clouds"],
 	[&"open.light", "La lumière", 2.0, &"_stage_water"],
 	[&"open.weather", "Le temps qu'il fait", 4.0, &"_stage_weather"],

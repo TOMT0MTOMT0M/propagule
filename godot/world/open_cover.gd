@@ -8,6 +8,7 @@ extends "res://landscape/cover.gd"
 
 const OpenShader := preload("res://world/open_shader.gd")
 const PATCH := "res://world/shaders/open_ground.gdshaderinc"
+const BLADES := "res://landscape/shaders/grass.gdshader"
 const OURS := "res://world/shaders/open_grass.gdshaderinc"
 const STEP := 1536.0
 ## Points lus par côté pour encadrer la hauteur d'une tuile, et marge (m) pour ce qui passe entre eux.
@@ -30,7 +31,7 @@ func build(
 	_plants = plants
 	_plant_detail = plant_detail
 	_rng.seed = 2200
-	GRASS = OpenShader.new().build_grass("res://landscape/shaders/grass.gdshader", PATCH, OURS)
+	GRASS = OpenShader.shared(BLADES, PATCH, OURS)
 	_blades()
 	_ground.moved.connect(_on_moved)
 	_ground.laid.connect(_on_laid)

@@ -62,9 +62,21 @@ const GRASS_TUNED := [
 ]
 const NOISES: Array[String] = ["tone_noise", "wx_grain"]
 
+## Shaders déjà fabriqués (`shared`), communs à la chauffe et au monde.
+static var _made := {}
+
 var faults := PackedStringArray()
 
 var _seen := {}
+
+
+## Comme `build`, ou `build_grass` si `ours` est donné, mais une seule fois par session : le monde
+## porte le shader même que `open_warm.gd` a compilé en avance.
+static func shared(path: String, patch: String, ours := "") -> Shader:
+	if not _made.has(path):
+		var maker := new()
+		_made[path] = maker.build(path, patch) if ours.is_empty() else maker.build_grass(path, patch, ours)
+	return _made[path]
 
 
 ## Le shader `path`, corrigé par les fonctions de `patch` (deux chemins `res://`).
