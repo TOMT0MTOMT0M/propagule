@@ -34,6 +34,12 @@ Ce qu'elles disent en trois lignes :
 - **Non établi** : la mémoire vidéo et la mémoire vive à cet instant (rien ne les garde), et quel programme a figé la machine, s'il y en a un.
 - À voir par Tom, s'il le veut : BIOS de juillet 2020, deux barrettes de modèles différents (3200 et 3600, réglées à 3200), pilote graphique 621.40. Ce sont des pistes, pas des causes.
 
+**Gel de 4 à 6 s en course, 26/12, 17 h : pas résolu.** Une image du monde ouvert reste bloquée 4 à 5,7 s de temps en temps.
+- Mesuré : 3 courses sur 5 avec le lot 2 des bêtes (`d2abd02`), 0 sur 3 sans. Lot **retiré** (`4c19e3a`) avant la version jouable, gardé dans `perf-betes/2-commite-d2abd02.patch`. Peu de courses : le lot n'est pas prouvé coupable.
+- Deux courses de la nuit, sans lui, avaient déjà des images de plus d'une seconde (`etale-v1` : 15, pire 4,4 s ; `avant2` : 1,4 s). **Le gel peut donc encore venir dans la version de Tom.**
+- Relevé sur les trois gels de 17 h : tout le temps est entre `frame_pre_draw` et `frame_post_draw`, 0 pipeline préparé, mémoire large, rien du pilote dans le journal de Windows. Des passages Rust tournaient à chaque fois, mais aussi pendant la course sans gel.
+- Suite : séparer dans le banc `perf-betes/watch.gd` le tri des objets (fils du moteur) de l'attente de la carte ou de l'écran, puis rejouer machine vide. Le lot 3 attend cette réponse.
+
 **Reprise, 26/12, 15 h 45** (pause totale levée par Tom).
 - Fait : jeton Rust `21d7340` (suite entière 476 essais PASS, `smoke.sh` PASS ; `net-test.sh` modifié mais **pas essayé**, le réseau est en sommeil) ; exception du tri de l'herbe écrite `4504b18` ; quatre caches de places disparues et trois arbres finis supprimés, 103 Go libres.
 - En cours : T1, lot 2 des bêtes relu, à prouver sur la version du jour ; `dir-creatures` essaie ensuite l'ensemble avant le lot 3. T4, images d'après du satellite.
@@ -56,7 +62,7 @@ Ce qu'elles disent en trois lignes :
 | Lot | Contenu | Fichiers | Preuve | État |
 |---|---|---|---|---|
 | T0. Tests plus courts | `opt-level` pour `core_sim` dans les tests (72 % de leur durée) | `Cargo.toml` | même nombre de tests, durée avant et après | à mesurer entre deux lots : fin de `perf/passages-rust.sh` |
-| T1. Bêtes | semis et tirage d'espèce sur un fil ; pose par le pont, avec `shift_origin` au recentrage ; poses espacées | `pont/herds.rs`, `world/open_herds.gd` | groupes égaux sur 3 graines ; recentrage avec troupeau regardé | empreintes `5bf9dd1` et semis étalé `1488d20` posés ; lot 2 (fils et dalles) relu, retouches et course en cours ; lot 3 (pose par le pont) après l'accord de `dir-creatures` |
+| T1. Bêtes | semis et tirage d'espèce sur un fil ; pose par le pont, avec `shift_origin` au recentrage ; poses espacées | `pont/herds.rs`, `world/open_herds.gd` | groupes égaux sur 3 graines ; recentrage avec troupeau regardé | empreintes `5bf9dd1` et semis étalé `1488d20` posés ; lot 2 (fils et dalles) relu, commité `d2abd02` puis retiré `4c19e3a` (gel de 4 à 6 s, plus haut) ; lot 3 (pose par le pont) attend la cause du gel |
 | T2. Sol, lacs, fils | lacs les plus proches d'abord ; priorité basse des fils de fond ; copie en trop de l'anneau fin ; sommets de lac préparés hors du fil principal | `pont/world_ground.rs`, `pont/planet_map.rs` | tests du pont, mêmes octets | fait |
 | T3. Herbe et ombrage | une carte lue au lieu de cinq, file à budget, cartes des sols et ombrage des pieds dans un fil | `world/open_cover.gd`, `soil_maps.gd`, `open_shade.gd` | mêmes valeurs ; même vue ; course à 20 m/s | fait |
 | T4. Satellite et ailes côté pont | planète montrée sous le voile, travail sorti du fil principal, matières du monde cuites pendant le globe ; fonction du pont pour les os des ailes et la peau | `satellite/planet_data.gd`, `planet_view.gd`, `pont/creature.rs` | octets égaux ; branchement par `dir-creatures` | os des ailes posés (`26d67f0`, octets égaux) ; satellite : images d'après en attente de fenêtre, rien de commité |
