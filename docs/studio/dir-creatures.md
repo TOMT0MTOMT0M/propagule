@@ -9,12 +9,12 @@ Cinq lots en cours depuis 21 h 20 (décision 170), fichiers disjoints. Détail d
 | Lot | État | Correctif (hors du dépôt) |
 |---|---|---|
 | D1, plans de corps | commité, dans la version jouable depuis la ronde de 21 h 36 ; vu au pas dans le monde ouvert (« élevé », 1080p) : `juge` **à reprendre**, trois tiennent presque (araignée, fourmi, mante), quatre non ; suites : masse bornée (décision 200), cuirasse (R4), pièces (R11 de la spec 023) | |
-| Masse des arthropodes (décision 200) et retrait du tirage (décision 202) | **commité** ; trois relectures, tests de `creature_mesh`, `core_sim`, `server` et `godot_bridge`, clippy : verts ; essai de réouverture de l'araignée fait ; **dû** : ronde et DLL (`dir-technique`), relevés avant et après des graines refusées, film pour le `juge` (`FaunaSim.species_of`) | |
+| Masse des arthropodes (décision 200) et retrait du tirage (décision 202) | **commité** (`1cee20d`), dans la version jouable depuis la ronde de 23 h 50 (`f189c0a`, PASS) ; **dû** : petit relevé des graines refusées (`monde 12`), film pour le `juge` après R11 | |
 | R6, marche : hauteur, fémur, foulée et cadence selon la masse | cause trouvée (`cuisse/diagnostic.md`), code en cours dans `cuisse/tree` | |
 | D2, têtes, bouches en étoile comprises | en cours dans `tetes/tree` ; cas d'essai : espèces 48, 32, 45 | |
-| R4, matière et carapace selon le bâti | en cours dans `matiere/tree` | |
+| R4, matière, cuticule des arthropodes, carapace de la tortue | matière : tests en cours ; cuticule qui suit les segments : deuxième planche regardée, une prise de finition puis commit ; carapace écrite, pas compilée | `matiere/` |
 | Peaux (font jouet) | cause trouvée (`peaux/diagnostic.md`), règles 21 à 23 de la spec 023 ; prochains lots : R2 complété, puis C5a | |
-| Corps mort (spec 034) | en cours dans `mort/tree` | |
+| Corps mort (spec 034) | pose bonne sur coureur, bipède et tortue ; aile à faire retomber, puis la chute ; arthropodes provisoires jusqu'à R11 | |
 | R7, pattes avant du joueur | en cours dans `pattes/tree`, remise sur la branche | `pattes/R7-provisoire.patch` |
 | R6a, repli de l'aile | quatrième essai à regarder | `aile/essai4.patch` |
 | K3, pose en Rust | correctifs jamais empilés ni compilés sur la branche | `k3/`, notice `k3/branchement.md` |
