@@ -12,7 +12,7 @@
 set -u
 RUST_MAX="${MACHINE_RUST_MAX:-3}"         # passages cargo de front (décision 153, après le crash du 26/12 ; quatre avant, mesuré)
 RAM_MIN="${MACHINE_RAM_MIN:-8}"           # Go libres pour lancer une compilation ou une fenêtre (décision 153)
-DISK_MIN="${MACHINE_DISK_MIN:-100}"       # Go libres sur le disque qui porte out/ (le SSD, décision 144)
+DISK_MIN="${MACHINE_DISK_MIN:-80}"        # Go libres sur le disque qui porte out/ (le SSD, décisions 144 et 159)
 VIDEO_MIN="${WINDOW_PHOTO_NEED:-3000}"    # Mo libres pour ouvrir une fenêtre (même seuil que window-token.sh)
 
 main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"

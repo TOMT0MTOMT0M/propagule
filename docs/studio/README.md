@@ -76,7 +76,7 @@ Mesuré le 26 décembre à 2 h, pendant que l'autre projet de Tom compilait : 5 
 - **Une fenêtre, plusieurs vues** : le chargement coûte plus que l'image. On groupe les vues d'un lot dans un seul passage (planche) au lieu d'une fenêtre par image.
 - **Jamais de dossier `target` partagé entre deux arbres**, ni `CARGO_TARGET_DIR` commun : Cargo peut y reprendre sans le dire le code d'un autre arbre.
 - **`out/` et `target/` sont sur le SSD depuis le 26/12** (décision 144) : `C:\propagule-ssd`, par un renvoi de Windows ; l'adresse reste `T:\propagule\out`. Mesuré ce jour-là : une copie de travail neuve se crée en 3 secondes au lieu de 110, et deux compilations de front prennent un tiers de temps en moins. Le code et son historique restent sur `T:`.
-- **Le SSD ne doit pas se remplir** : `machine.sh` refuse tout passage Rust sous 100 Go libres sur le disque de `out/`. Dans ce cas : `bash scripts/menage.sh --faire`, puis le producteur trie `out/` (captures, journaux et versions jouables périmés).
+- **Le SSD ne doit pas se remplir** : `machine.sh` refuse tout passage Rust sous 80 Go libres sur le disque de `out/` (100 avant le 26/12 au soir, décision 159). Dans ce cas : `bash scripts/menage.sh --faire`, puis le producteur trie `out/` (captures, journaux et versions jouables périmés).
 - **Un renvoi n'est pas une sauvegarde** : ce qui n'est que dans `out/` n'existe qu'à un endroit. Ce qui compte se commite, et la branche de travail se pousse sur `origin` (dépôt privé `TOMT0MTOMT0M/propagule`) à chaque point d'étape.
 - Un arbre neuf demande encore environ 2 Go de compilation : on découpe en lots qui valent un arbre.
 
