@@ -9,10 +9,10 @@ Note complète, écrite pour repartir de zéro : `out/essaim/dir-monde/REPRISE.m
 | Lot | État | Limites connues |
 |---|---|---|
 | **Vasques, la règle** | Relectures reprises : plus de vasque sur un chemin de naissance en diagonale. Dernière preuve en file, puis fichier à `dir-jeu` pour « boire ». | Graines 11 à 40, naissances 1 à 40 et coût pas encore passés |
-| **Vasques, l'image** | Compilée, essais du pont passés, prises en cours. Commit commun avec la règle et « boire ». | Pas encore regardée sur la règle finale |
-| **Nuit, étape 1** (spec 037) | Image acceptée par la direction : crépuscule continu, nuages qui s'éteignent, sol et corps lisibles. Commit dès que la preuve sans fenêtre passe. | Pas vue par le `juge` ; nuages de nuit plats et gris ; lune fixe, toujours pleine et trop grosse ; feuillages vert-bleu ; la mer ne reflète pas la nuit |
+| **Vasques, l'image** | Renvoyée par le `juge` : désert 7, prairie 6, forêt 5. Herbe jaune autour de l'eau et vase violette, en correction. Commit commun avec la règle et « boire ». | Neuf milieux sur douze jamais vus ; rien n'annonce l'eau en forêt |
+| **Nuit, étape 1** (spec 037) | **Commitée** (`d213e31`) : crépuscule continu, nuages qui s'éteignent, sol et corps lisibles. Preuve sans fenêtre et rive passées. | À prouver par la ronde ; pas vue par le `juge` ; nuages de nuit plats et gris ; lune fixe, toujours pleine et trop grosse ; feuillages vert-bleu ; la mer ne reflète pas la nuit |
 | **Vue sous l'eau** (spec 032, étape 2 bis) | Réussie de jour au lac ; nuit éclaircie, à regarder. Commit après la nuit. | Pas vue par le `juge` ; herbe de prairie au fond des lacs (geste 3, après les vasques) ; nuit presque noire avant la reprise |
-| **Reflet des lacs** (spec 032) | `juge` 6,5/10, contre 4 avant : rives bonnes, corps d'un seul morceau. Pas commité. | Inclinaison du corps en mouvement à revoir avec la vraie caméra ; trous blancs près des bois ; bords en escalier la nuit |
+| **Reflet des lacs** (spec 032) | Accepté par le `juge`, 7,5/10 (4 avant). Commit après la vue sous l'eau et une prise propre des trois lots ensemble. | À la nage, deux petits traits noirs sous le corps ; bête à longue queue pas refilmée ; trous blancs près des bois ; bords en escalier la nuit |
 | **Ondes** (spec 032, étape 1) | Cœur commité (`5a4a207`), **pas branché dans le jeu**. | À brancher avec `dir-son`, après les vasques |
 | **Nuages, le grain** (spec 036, étape 1) | Écrit. En pause. | Jamais essayé sur la carte graphique ; premier essai court, après la prochaine ronde |
 | **Traces de pas des petits corps** | Cause trouvée : creux de neige trop profond pour une petite hanche. En pause. | Correctif pas essayé |
