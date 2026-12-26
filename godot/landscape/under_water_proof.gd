@@ -7,9 +7,10 @@ extends SceneTree
 ## Images, dans le jeu, par de vraies touches (carte graphique, jeton de fenêtre) :
 ##   godot --path godot --fixed-fps 60 --resolution 1920x1080 --script res://landscape/under_water_proof.gd
 ##     -- --dive=<dossier> --quality=2 --series=<qualité>:<lieu>:<heures>:<profondeurs>:<regards>:<options>[/…]
-## Lieu : `x,y`, `sea` ou `beach` (la mer la plus proche du départ de la partie, toujours la même). Options : `pair`, chaque vue aussi sans l'effet, au même instant ; `cross`,
-## les images autour de la sortie puis de l'entrée ; `swim`, le corps à la
-## surface ; `skim`, l'œil juste sous elle, de dos puis de côté. Ex. : 2:34224,14496:0.5,2.3:1,3:0,0.4:pair+cross
+## Lieu : `x,y`, `sea` ou `beach` (la mer la plus proche du départ de la partie, toujours la même).
+## Options : `pair`, chaque vue aussi sans l'effet, au même instant ; `cross`, les images autour de la sortie
+## puis de l'entrée ; `swim`, le corps à la surface ; `skim`, l'œil juste sous elle, de dos puis de côté ; `bare`, chaque vue aussi sans
+## les grains ; `stroke`, trois images de suite en nageant, puis au sec. Ex. : 2:34224,14496:0.5,2.3:1,3:0,0.4:pair+cross
 
 const UnderWater := preload("under_water.gd")
 const TICK := 1.0 / 60.0
@@ -87,6 +88,7 @@ func _run() -> void:
 		_weather_below()
 		_jump_away()
 		_night()
+		_grains()
 		_off()
 	print("UNDER-WATER: %s" % ("PASS" if _failed == 0 else "FAIL (%d)" % _failed))
 	quit(0 if _failed == 0 else 1)
@@ -165,6 +167,7 @@ func _is_dry() -> bool:
 	return (
 		not _under.under
 		and not _under._layer.visible
+		and not _under._motes.visible
 		and _sea.shader == _tops[0]
 		and _lake.shader == _tops[1]
 		and near.call(air.fog_density, _weather.fog_density)
@@ -184,6 +187,7 @@ func _is_wet() -> bool:
 	return (
 		_under.under
 		and _under._layer.visible
+		and _under._motes.visible
 		and _sea.shader != _tops[0]
 		and _lake.shader != _tops[1]
 		and air.fog_density > 0.05
@@ -312,6 +316,35 @@ func _above_below(depth: float, night: float, sea: bool) -> float:
 	return pow(veil / bottom, SCREEN) * by.call(0.25) / by.call(-0.25)
 
 
+## Les grains : plus rares en mer, moitié moins en « bas », pâles la nuit, et les mêmes après un recentrage.
+func _grains() -> void:
+	var motes := _under._motes
+	var count := func() -> int: return motes.multimesh.visible_instance_count
+	var color := func() -> Vector3: return motes._matter.get_shader_parameter("color")
+	_frame(Vector3(10.0, LEVEL - 1.0, 0.0))
+	var lake: int = count.call()
+	var day: Vector3 = color.call()
+	_expect(motes._matter.get_shader_parameter("pace") == Vector3.ZERO, "grains : aucune traînée en entrant")
+	_frame(Vector3(10.0, LEVEL - 1.0, 2.0 * TICK))
+	var pace: Vector3 = motes._matter.get_shader_parameter("pace")
+	_expect(absf(pace.length() - 2.0) < 0.05, "grains : ils filent à la vitesse de l'œil (%.2f m/s pour 2)" % pace.length())
+	_frame(Vector3(10.0, LEVEL - 1.0, 1536.0))
+	_expect(motes._matter.get_shader_parameter("pace") == Vector3.ZERO, "grains : aucune traînée quand le monde se recentre")
+	var wrapped := is_zero_approx(fmod(1536.0, motes.BOX)) and ("BOX = %.1f;" % motes.BOX) in motes.CODE
+	_expect(wrapped, "grains : la boîte divise le pas du monde, le shader a la même")
+	_frame(Vector3(10.0, LEVEL - 1.0, 0.0), 1.0)
+	_expect((color.call() as Vector3).length() < 0.25 * day.length(), "grains : pâles la nuit")
+	_land._profile = {"fog": true, "name": "bas"}
+	_frame(Vector3(10.0, LEVEL - 1.0, 0.0))
+	_expect(count.call() * 2 == lake, "grains : moitié moins en « bas » (%d pour %d)" % [count.call(), lake])
+	_land._profile = {"fog": true}
+	_frame(Vector3(10.0, LEVEL + 1.0, 0.0))
+	_expect(not motes.visible, "grains : rien au sec")
+	_frame(Vector3(300.0, -1.0, 0.0))
+	_expect(count.call() < lake / 2.0, "grains : plus rares en mer (%d pour %d)" % [count.call(), lake])
+	_frame(Vector3(300.0, 1.0, 0.0))
+
+
 func _off() -> void:
 	_under.enabled = false
 	_frame(Vector3(10.0, LEVEL - 2.0, 0.0))
@@ -373,6 +406,11 @@ func _series(folder: String, told: PackedStringArray) -> void:
 				await _shot(folder, title)
 				if look == 0.0:
 					_measure(folder.path_join(title + ".jpg"), title)
+				if "bare" in told[5]:
+					_world._under._motes.layers = 0
+					await _frames(20)
+					await _shot(folder, title + "-sans")
+					_world._under._motes.layers = 1
 				if "pair" in told[5]:
 					_world._under.enabled = false
 					await _frames(25)
@@ -381,6 +419,9 @@ func _series(folder: String, told: PackedStringArray) -> void:
 		if "cross" in told[5]:
 			await _world.travel(_place, _heading)
 			await _cross(folder, "%s-h%.1f" % [name_series, hour])
+		if "stroke" in told[5]:
+			await _world.travel(_place, _heading)
+			await _stroke(folder, "%s-h%.1f" % [name_series, hour])
 		if "skim" in told[5]:
 			await _world.travel(_place, _heading)
 			await _skim(folder, "%s-h%.1f" % [name_series, hour])
@@ -446,6 +487,27 @@ func _cross(folder: String, title: String) -> void:
 		for i in kept.size():
 			kept[i].save_jpg(folder.path_join("%s-%s-%d.jpg" % [title, way, i]), 0.9)
 		print("UNDER-WATER: %s, %s, %d images" % [title, way, kept.size()])
+
+
+## Trois images de suite en nageant sous l'eau, puis l'œil au sec, au même endroit.
+func _stroke(folder: String, title: String) -> void:
+	_look = 0.0
+	_depth = 1.5
+	await _settle(_depth)
+	_press("swim_up", true)
+	await _frames(50)
+	for i in 3:
+		await _frames(2)
+		await _shot(folder, "%s-elan-%d" % [title, i])
+	var pace: Vector3 = _world._under._motes._matter.get_shader_parameter("pace")
+	print("UNDER-WATER: %s, stroke, eye at %.2f m/s" % [title, pace.length()])
+	_press("swim_up", false)
+	_held = INF
+	_depth = -9.0
+	await _until(func() -> bool: return not _world._under.under, 12.0)
+	await _frames(40)
+	_expect(not _world._under._motes.visible, "grains : rien au sec, dans le jeu")
+	await _shot(folder, title + "-sec")
 
 
 ## L'œil juste sous la surface, le corps dedans : la ligne d'eau et le double, de dos, puis de côté.

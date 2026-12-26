@@ -5,6 +5,7 @@ Spec [032](../specs/032-eau-qui-reagit.md), étape 2 bis, première version. Ren
 | Fichier | Rôle |
 |---|---|
 | `godot/landscape/under_water.gd` | décide, écrit la brume, le soleil et la lentille, change les nappes de face, rend tout |
+| `godot/landscape/water_motes.gd` | les grains en suspension |
 | `godot/world/shaders/under_surface.gdshaderinc` | l'envers d'une nappe : fenêtre ronde sur le ciel, miroir sombre autour |
 | `open_lake.gdshader`, `open_sea.gdshader` | un bloc `#ifdef UNDER` chacun ; sans ce mot, le shader est celui d'avant |
 | `godot/world/open_world.gd` | l'appelle après la lumière et la caméra (`_look_under`), le vide au voyage |
@@ -22,6 +23,7 @@ Spec [032](../specs/032-eau-qui-reagit.md), étape 2 bis, première version. Ren
   - son **double**, tête en bas dans le miroir (réflexion totale) : le rayon renvoyé vers le fond est lu dans l'image sur un panneau debout, celui du reflet des lacs (`open_lakes.gd`, `_stand_panel`), en cinq lectures, plus flou loin de la ligne d'eau ;
   - la **ligne d'eau** monte et descend de quelques centimètres le long du corps (`UNDER_LIP`), et sa lèvre prend la lumière.
 - **La lentille** : image qui ondule, teinte de l'eau, bords fondus, haut plus clair que le bas selon la hauteur du regard.
+- **Les grains en suspension** (`water_motes.gd`) : ils disent qu'on avance, et à quelle vitesse. Deux boîtes, de 8 et 4 m, se replient autour de l'œil dans le shader ; elles divisent le pas de recentrage du monde, les grains restent donc à leur place. De 1,6 à 5 mm de rayon, moitié plus gros à moins de 1,5 m, un sur six sombre. Contour, allongement et angle propres à chacun ; à moins de 2 m, bord d'autant plus mou qu'ils sont proches, et plus pâles à mesure qu'ils couvrent de pixels. Teinte prise à 70 % dans l'eau. Un peu étirés quand l'œil file ; rien à moins de 35 cm, ni de proche devant le corps, ni au-dessus de l'eau. Un lac en a 1 500 (limon jaunâtre), la mer 700 (flocons blancs), 28 % de moins la nuit, moitié moins en « bas ». Un seul dessin, trois réglages écrits par image. Force choisie sur image entre trois, en nageant : une vingtaine de grains visibles au lac, une dizaine en mer et la nuit. Tailles jugées à l'œil sur des photos de lac et de neige marine ; aucun chiffre trouvé pour un lac.
 - **Au sec, rien** : aucun réglage écrit, lentille cachée, nappes sur leur shader d'en haut. Reste une lecture du niveau de l'eau sous l'œil.
 
 ## Pour les autres systèmes
@@ -54,6 +56,7 @@ En sortant, la brume volumétrique renaît vide et se remplissait en une demi-se
 - Une seule densité pour les trois couleurs : le rouge qui s'éteint le premier n'est qu'une teinte de la lentille.
 - Dans la fenêtre, le ciel seul : ni arbres de la rive, ni bord sombre du rivage.
 - **L'herbe de prairie pousse encore au fond des lacs**, et de jour, au fond, le corps s'y perd un peu : c'est le geste 3 de la spec, un lot à part.
-- Pas de rayons, de grains, de bulles ni de taches de lumière au fond : seconde version.
+- **Grains** : jugés en « élevé », 1080p, lac et mer à 3 m ; jamais vus en « bas », en vasque, au recentrage du monde. Un très gros flocon tout près peut faire penser à un bout de feuille. Coût non mesuré.
+- Pas de rayons, de bulles ni de taches de lumière au fond : seconde version.
 - L'œil n'est jamais à cheval : la caméra saute la surface de 13 cm.
 - Les vasques ont leur réglage, choisi quand l'eau douce est hors de l'étendue de tout lac ; elles ne sont pas encore dans le jeu, donc pas vues.

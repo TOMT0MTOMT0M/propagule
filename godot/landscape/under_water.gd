@@ -8,6 +8,8 @@ extends Node
 ##
 ## `--under-water=off` : comme avant.
 
+const WaterMotes := preload("water_motes.gd")
+
 enum Water { LAKE, POOL, SEA }
 
 ## Voile (sRGB) de chaque eau, dans l'ordre de `Water`, et part de la vue perdue par mètre.
@@ -73,6 +75,7 @@ var under := false
 
 ## Niveau de l'eau à une place vue de dessus, `-INF` là où il n'y en a pas ; et laquelle (`Water`).
 var _level: Callable
+var _motes := WaterMotes.new()
 var _kind: Callable
 var _land: Node3D
 var _air: Environment
@@ -130,6 +133,7 @@ func _ready() -> void:
 	_layer.visible = false
 	_layer.add_child(sheet)
 	add_child(_layer)
+	add_child(_motes)
 
 
 ## Au chargement : dessine une fois les nappes d'en dessous et la lentille, pour que la première plongée
@@ -153,6 +157,7 @@ func warm() -> void:
 		_warmup.add(plain, matter)
 		_warmup.add(PlaneMesh.new(), matter)
 	_warmup.add_canvas(_lens)
+	_warmup.add_tree(_motes)
 	await _warmup.run()
 
 
@@ -185,6 +190,9 @@ func follow(camera: Camera3D, body: Vector3, delta: float, night: float) -> void
 	_put(_sun, &"light_energy", float(_heard(_sun, &"light_energy")) * lerpf(sunk, maxf(sunk, MOON_DEEPEST), night))
 	_put(_sun, &"light_specular", float(_heard(_sun, &"light_specular")) * GLOSS)
 	_paint(camera, veil, energy, night)
+	var water := veil.srgb_to_linear() * energy
+	var low: bool = _land._profile.get("name", "") == "bas"
+	_motes.fill(eye, level, kind, Vector3(water.r, water.g, water.b), night, low, delta)
 
 
 ## Le corps que l'œil suit, pour son double dans le miroir et sa ligne d'eau : milieu et rayon, puis le
@@ -203,6 +211,7 @@ func clear() -> void:
 	under = false
 	set_process(false)
 	_layer.visible = false
+	_motes.visible = false
 	for key: StringName in _ours:
 		var what: Object = _sun if key in [&"light_energy", &"light_specular"] else _air
 		what.set(key, _heard(what, key))
