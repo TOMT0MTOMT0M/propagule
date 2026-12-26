@@ -37,6 +37,24 @@ Règles des bêtes : [troupeaux.md](../systemes/troupeaux.md). Synthèse : [voix
 
 Preuves : trois espèces réelles d'une même partie, de tailles très différentes (la plus petite, une moyenne, la plus grosse), quatre appels chacune, avec spectre et mesures ; une scène de 60 s d'un troupeau approché puis en fuite ; même graine, mêmes échantillons ; le jeu tourne avec les voix, sans erreur, quand `dir-jeu` a posé ses bêtes.
 
+## Lot 3 : les pas des troupeaux (26/12/2026)
+
+Les bêtes marchent et fuient en silence. Chaque squelette émet déjà ses vrais contacts (`rig.footfall`) ; personne ne les écoute pour le son. Aucune règle de jeu ne change.
+
+17. **Un son par vrai contact**, jamais une boucle ni un rythme inventé : l'allure s'entend parce que les pattes se posent. Une bête cachée, en vol, à la nage, tout juste posée ou recalée par un voyage ne fait aucun pas ; une patte qui tressaute sur place non plus.
+18. **La masse** : plus lourd, plus grave et plus fort, avec le coup sourd (`thud`) des gros corps, mêmes sons que le joueur. À distance et masse égales, une bête n'est jamais plus forte que lui.
+19. **Le sol sous la patte** : `trail.matter_at` à l'endroit du contact, puis la même précision par le lieu que pour le joueur.
+20. **L'allure** : un pas de marche est doux, un galop frappe plus fort, selon la vitesse du corps rapportée à sa vitesse de pointe.
+21. **Distance et côté** : plus faible et plus sourd au loin, le grave porte plus loin que le frottement ; inaudible vers 50 m pour 30 kg, 120 m pour les plus grosses ; à gauche ou à droite selon la caméra. La place est celle du contact.
+22. **Un grand troupeau ne couvre rien.** Nombre de voix borné, à part de celles du joueur : ses propres pas ne sautent jamais à cause des bêtes. Les contacts proches et lourds d'abord ; les autres se fondent en un roulement bref tiré de l'énergie réelle des contacts, éteint avec eux. Vingt bêtes au galop : au plus 6 dB de plus que quatre à la même distance, et les cris d'alerte et de fuite restent audibles, 6 dB au moins au-dessus des pas entre 300 et 3 000 Hz.
+23. **Jamais mécanique** : pas deux fois de suite la même variante, hauteur et niveau tirés un peu différents à chaque pas.
+24. **Goût** : mêmes plafonds d'aigus que les pas du joueur ; rien ne sature ; un troupeau au pas à 30 m se devine plus qu'il ne s'entend.
+25. **Coût** : aucun nouveau calcul de son au chargement si les sons de pas existants suffisent ; pas de recherche dans toutes les bêtes à chaque contact ; aucun nœud créé par pas (lecteurs réutilisés).
+
+Hors périmètre : la rive, la voix, l'eau (éclaboussures), le film de présentation (décision du producteur : la fuite y reste sans pas), toute mesure d'images par seconde.
+
+Preuves : mesures hors ligne de chaque règle chiffrée (18, 21, 22, 24) ; une minute de vrai troupeau sans affichage, contacts émis et pas joués comptés, aucun pas fantôme au voyage ni au recentrage ; `headless-check` PASS ; un extrait pour Tom (`out/studio/son/`) : une grosse bête seule, un troupeau au pas, une fuite qui passe de gauche à droite, sur l'herbe puis dans la litière. **Personne n'écoute avant Tom.**
+
 ## Partage
 
 - `dir-son` : `core_sim::planet::heard`, `godot/audio/**`, la densité dans `open_woods.gd`.
