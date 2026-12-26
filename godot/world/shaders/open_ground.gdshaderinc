@@ -250,8 +250,9 @@ float open_share(vec4 lawn, vec2 shade, float broad, float fine) {
 	return clamp(share + (broad * 0.62 + fine * 0.38 - 0.5) * 4.4 * min(share, 1.0 - share), 0.0, 1.0);
 }
 
-// Même sens que sur la rive : ni roche, ni grève, ni pente raide ; en plus, le pays.
-float meadow(vec4 a, vec4 b, float z) {
+// Même sens que sur la rive : ni roche, ni grève, ni pente raide ; en plus, le pays. `shade` :
+// `open_shade(open_spot)`, que le sol relit pour sa litière.
+float open_meadow(vec4 a, vec4 b, float z, vec2 shade) {
 	float over = a.x - river_level(z);
 	float slope = length(b.xy);
 	float share = smoothstep(0.30, 0.95, over + (b.w - 0.5) * 0.7) * (1.0 - a.w) * (1.0 - smoothstep(0.42, 0.72, slope));
@@ -259,8 +260,12 @@ float meadow(vec4 a, vec4 b, float z) {
 		return 0.0;
 	}
 	share *= mix(0.45, 1.0, smoothstep(0.20, 0.38, b.w + a.y * 0.25));
-	return share * open_share(open_lawn, open_shade(open_spot), open_noise(open_spot, vec2(0.14), vec2(5.0), OPEN_STEP),
+	return share * open_share(open_lawn, shade, open_noise(open_spot, vec2(0.14), vec2(5.0), OPEN_STEP),
 			open_noise(open_spot, vec2(0.62), vec2(41.0), OPEN_STEP));
+}
+
+float meadow(vec4 a, vec4 b, float z) {
+	return open_meadow(a, b, z, open_shade(open_spot));
 }
 
 float meadow_dry_zoned(vec4 a, vec4 b, vec2 w, vec2 zones) {

@@ -159,7 +159,7 @@ func _kernel(code: String) -> String:
 		"open_weights",
 		"river_level",
 		"open_share",
-		"meadow"
+		"open_meadow"
 	]:
 		var from := RegEx.create_from_string("(?m)^\\w+ %s\\(" % name).search(code)
 		if from == null:
@@ -198,7 +198,8 @@ void main() {
 	open_spot = world.xz;
 	open_lawn = points[i].lawn;
 	canopy = points[i].at.z;
-	float grass = meadow(a, b, world.z);
+	vec2 open_under = open_shade(open_spot);
+	float grass = open_meadow(a, b, world.z, open_under);
 	vec4 toned = vec4(0.5);
 	float blot = 0.5;
 	%s

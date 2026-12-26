@@ -221,7 +221,12 @@ void fragment() {
 		// Loin : laquelle des deux échelles l'emporte change par plaques de quelques mètres.
 		float second = clamp(smoothstep(0.35, 0.65, toned.a) + smoothstep(6.0, 40.0, dist) * 0.4 - 0.2, 0.0, 1.0);
 		float hex = hex_tiling ? 1.0 - smoothstep(34.0, 48.0, dist) : 0.0;
+#ifdef OPEN_WORLD
+		vec2 open_under = open_shade(open_spot);
+		float grass = open_meadow(a, b, world.z, open_under);
+#else
 		float grass = meadow(a, b, world.z);
+#endif
 		// Pente qui étire : celle de la carte, ou celle du triangle vu quand il est plus raide.
 		vec3 face = cross(wdx, wdy);
 		vec2 tri_slope = face.xz / max(abs(face.y), length(face) * 0.05);
@@ -278,7 +283,7 @@ void fragment() {
 		// Les sols du monde ouvert (`world/shaders/open_ground.gdshaderinc`) : poids, couches, teintes.
 		vec3 open_rough = open_grain(world.xz);
 		vec4 open_soil = open_beach(over, open_coast, open_rough);
-		vec2 open_over = open_country(w, grass, open_cloak, open_earth.a, open_shade(world.xz), open_rough);
+		vec2 open_over = open_country(w, grass, open_cloak, open_earth.a, open_under, open_rough);
 		open_weights(w, grass, open_soil, open_coast, open_rough);
 		damp = open_damp(damp, over, open_soil, open_coast, open_rough);
 		// Le vent et la mer égalisent une plage : ni plaques d'herbe sèche ni taches de terre.
