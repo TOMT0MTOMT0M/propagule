@@ -370,3 +370,20 @@ Reprise, charge allégée (décision 160 : une fenêtre Godot, deux passages Rus
 - `dir-technique` : ronde du soir sur `e8313b8` (muscles et pas des troupeaux dans `out/jouable`), puis rangement des outils du film dans `scripts/film/`, puis le lot 3 des bêtes.
 
 Attend Tom : l'écoute des extraits (pas des troupeaux, désert, musique du monde ouvert) ; le branchement de `eco_sim` au jeu ; la réinstallation du pilote de la carte graphique à son retour.
+
+### 26/12, 22 h 00 : le jeu seul, charge relevée par Tom, chantiers ouverts ce soir
+
+Tom a clos le film (« on est seulement sur le jeu ») et relevé la charge, en trois messages : décision 170 (jusqu'à cinq agents par direction pour ce qui ne demande pas de fenêtre), décision 171 (deux fenêtres pleines dont une seule longue, plus deux petites fenêtres de preuve, surveillées à chaque lancement ; en service depuis 21 h 35, `af9e564` ; repli automatique à une fenêtre, raison dans `out/studio/UNE-FENETRE` ; trois compilations moins une par fenêtre pleine). Toujours interdit : deux rondes de front, toute mesure d'images par seconde en son absence. Les sons sont validés de confiance (167).
+
+Remise à zéro : seule `dir-son` a été vidée ; les quatre autres ont gardé leur contexte (leur contrôle a refusé, seul un `/clear` tapé par Tom chez elles le fera) et tiennent leur `REPRISE.md` à jour.
+
+Version jouable : `aab57e5`, ronde de 21 h 36, PASS ; elle contient les muscles, les pas des troupeaux et les sept arthropodes (D1, `b4bd7f7`). Défaut connu dedans : des arthropodes jusqu'à 1,8 tonne ; correctif de masse en cours (plage en kilos par bâti, plafond vers 50 kg), puis une ronde sans attendre.
+
+Chantiers ouverts ce soir, par ordre de Tom ou tirés du film :
+- **Écosystème branché au jeu** (168) : plan `d9ab61f` (spec 018 section 5 bis, ADR 0008, décisions 173 à 183). Étapes : les nombres vivent ; on peut tuer et manger une bête (spec 026, règles 18 à 40 ; corps mort, spec 034) ; les bêtes se chassent ; les espèces dérivent et naissent. Préalable E7-1c : la sauvegarde garde les espèces bâties (une partie ne gardait aucune espèce).
+- **Bestiaire** (172, spec 035) : gardé d'une partie à l'autre, fiche remplie en observant, recette et non maillage.
+- **Eau** (spec 032) : reflet, vue sous la surface (étape 2 bis), ondes (cœur commité `5a4a207`, pas branché). **Ciel** : nuit (spec 037), nuages qui avancent (spec 036). **Vasques** : règle livrée à `dir-jeu`, une correction de relecture en cours, commit avec « boire ».
+- **Corps** : marche R6 (cadence mesurée à 4,0 foulées/s contre 2,2 dans le réel, à corriger avec la cuisse), têtes D2, matière R4 (cuirasse des arthropodes : dallage au hasard, à refaire), R7, peaux.
+- **Son** : niveaux (spec 030), planète et satellite (spec 033). **Technique** : file de fenêtre et outils utiles au jeu (spec 031), lot 3 des bêtes.
+
+Attend Tom : son avis sur l'absence de corps carnivore côté joueur et sur le seuil de deux secondes du bestiaire ; le pilote de la carte graphique à son retour ; un tri des décisions provisoires 173 à 201.
