@@ -59,7 +59,9 @@ Sur l'herbe, avant le bus `World`. « Médium » : de 300 à 3 000 Hz.
 | 6 pattes, 49 kg | 63 | -34,1 | -30,5 | -34,9 | 8,8 |
 | 6 pattes, 23 kg | 84 | -36,0 | -32,0 | -39,6 | 10,1 |
 
-**Le galop ne s'entend pas comme des groupes suivis d'une suspension.** À 83 kg (foulée de 250 ms), les sons tombent tous les 83 à 167 ms : un battement presque régulier, un peu boiteux ; la cause est surtout dans les contacts du squelette. À 555 kg (foulée de 400 ms), écarts de 100 à 267 ms : un boitement irrégulier, que les freins de cadence accentuent. Au-delà de 40 contacts par seconde, il ne reste qu'un battement régulier, comme pour le joueur. Piste non essayée : dans `_beat`, reporter l'énergie d'un contact écarté sur le son gardé.
+**Le galop ne s'entend pas comme des groupes suivis d'une suspension.** À 83 kg (foulée de 250 ms), les sons tombent tous les 83 à 167 ms : un battement presque régulier, un peu boiteux ; la cause est surtout dans les contacts du squelette. À 555 kg (foulée de 400 ms), écarts de 100 à 267 ms : un boitement irrégulier, que les freins de cadence accentuent. Au-delà de 40 contacts par seconde, il ne reste qu'un battement régulier, comme pour le joueur. 
+
+**Tranché le 26/12 : on ne corrige pas le son.** Les vrais contacts, rejoués hors ligne avec dix-huit réglages du frein (écart minimal de 0 à 100 ms), donnent le même groupement avec ou sans lui : 1,20 à 83 kg, 1,27 à 555 kg (1 : battement égal ; 1,6 à 1,8 : un cheval, d'après l'écriture du test). Le réglage actuel garde 1,20 et 1,32, en médiane sur toutes les bêtes ; l'échec à 555 kg ne tient qu'à la bête mesurée. La cause est la foulée : 4,0 et 2,6 par seconde, contre 2,2 et 1,6 au passage trot-galop selon Heglund et Taylor (4,19·M^-0,15, [science-du-vivant.md](../references/science-du-vivant.md)). Des contacts plus espacés s'entendront sans toucher au son. Script : `out/essaim/dir-son/pas-preuve/freins.py`.
 
 | Règle | Relevé |
 |---|---|

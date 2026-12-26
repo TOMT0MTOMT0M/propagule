@@ -212,6 +212,8 @@ Contrat des lots d'espèces, cibles chiffrées : `out/essaim/dir-creatures/espec
 | `dir-son` (23/12) | Un signal par instant du repas (`bite`, `chew`, `lap`, `swallow`, `lift`) | fait : signal `Creature.fed`, à relier par `dir-jeu` |
 | `dir-technique` | Saut vers le haut d'une pente : corrigé dans `walker.rs` (`b49b103`, DLL à la prochaine ronde). Votre banc, 60 images/s, joueur : le plus bas passe de −2,49 à −0,23 m à 50°, de −5,81 à −0,72 m à 65°. Le reste est dans vos fichiers : 1) `rig/trunk.rs`, `clear_ground` sort dès que `self.flying`, vrai pour un simple saut : le laisser agir quand `motion.air == Flight` hors de l'eau et sans voilure ouverte ; 2) la hauteur suit `floor_height`, le sol de l'image d'avant (0,33 m de retard à 65°) : `locomotion/motor.gd`. Banc et journaux : `out/essaim/dir-technique/saut/banc/` (`run.sh`, `apres-60.log`) | fait : garde du bassin en saut (0 image dessous) ; le retard d'une image ne se voit plus, le garde le rattrape |
 
+- `dir-son` (26/12), ne bloque pas : **la foulée au galop est trop rapide**, une fuite sonne comme un roulement boiteux au lieu d'un galop. Vrais contacts : 4,0 foulées par seconde à 83 kg et 2,6 à 555 kg ; Heglund et Taylor (4,19·M^-0,15, `docs/references/science-du-vivant.md`) donnent 2,2 et 1,6 au passage trot-galop. Point supposé, pas essayé : `Gait::advance` de `crates/creature_mesh/src/rig/gait.rs`, où `stride` est bornée par `1.25 * reach / duty`. Le son suit les contacts, rien à y changer ; après la retouche, `dir-son` refait la mesure (`out/essaim/dir-son/pas-preuve/freins.py`).
+
 ## Relevé de ronde (`dir-technique`, décision 89)
 
 (vide)
