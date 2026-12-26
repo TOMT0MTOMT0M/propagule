@@ -4,6 +4,7 @@ extends RefCounted
 
 const Plan := preload("res://locomotion/body_plan.gd")
 const BoneView := preload("res://creature/build/bone_view.gd")
+const LivingSkin := preload("res://creature/scripts/living_skin.gd")
 const HeadGuess := preload("res://creature/build/head_guess.gd")
 
 var recipe: PackedByteArray
@@ -30,6 +31,7 @@ func run() -> void:
 	_grow_order(plan, data, rays)
 	_box_skin(rays)
 	foci = _foci_of(data["vertices"])
+	LivingSkin.prepare_here(data, look)
 
 
 func _box_bones(rays: Dictionary) -> void:

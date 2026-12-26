@@ -123,6 +123,9 @@ var _sheet: VeilSheet
 var _weather: Node
 var _skeleton := Skeleton3D.new()
 var _skin: LivingSkin
+## La peau prise d'avance, et le billet de sa préparation en fond (`LivingSkin.prepare_ahead`).
+var _taken := {}
+var _ticket := {}
 var _voice := Voice.new()
 var _breath := 0.0
 var _pooled := false
@@ -162,15 +165,23 @@ func grow(recipe: PackedByteArray, look: Dictionary) -> bool:
 	return true
 
 
+## Vrai quand `setup` n'a plus rien de long à calculer : à demander à chaque image jusque-là.
 func is_grown() -> bool:
-	return body.skin_ready()
+	if _taken.is_empty():
+		if not body.skin_ready():
+			return false
+		_taken = body.take_skin()
+		# Les os d'une aile sont réécrits par `add_bones` : son maillage attend `dress`.
+		_ticket = LivingSkin.prepare_ahead(_taken, _look, plan.wings.is_empty())
+	return _ticket["ready"]
 
 
 ## Pose la créature dans le monde. Attend la peau si elle n'est pas prête.
 func setup(at: Vector2, heading: float) -> void:
 	Clock.start()
 	motor.setup(body, at, heading)
-	var skin := body.take_skin()
+	var skin := _taken if not _taken.is_empty() else body.take_skin()
+	_taken = {}
 	Clock.mark(&"setup.take_skin")
 	_find_mast(skin["eyes"])
 	rig.flesh.setup(plan, skin)

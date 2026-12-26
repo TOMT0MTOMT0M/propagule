@@ -605,7 +605,8 @@ func _setup_parts() -> void:
 		var plan: RefCounted = made.plan
 		made.motor.float_with(plan, made.rig.flesh)
 		made.motor.setup(made.body, Vector2.ZERO, 0.0)
-		var skin: Dictionary = made.body.take_skin()
+		# `is_grown` a déjà pris la peau.
+		var skin: Dictionary = made.get("_taken")
 		lap.call("take_skin")
 		made.rig.flesh.setup(plan, skin)
 		made.rig.setup(plan, made.motor, made.get_world_3d().direct_space_state)
