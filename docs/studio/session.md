@@ -310,3 +310,18 @@ Tom, interrogé sur trois points en suspens, a répondu de choisir ce qui semble
 - **Ce qui tient** : la branche (dernier commit `a72eeaa`, 6 h 37, contrôle d'intégrité propre, poussée sur `origin`), la version jouable, les renvois vers le SSD, les 38 copies de travail et leurs correctifs d'étape.
 - **Ce qui est perdu** : les agents en cours et tout ce qu'ils n'avaient ni commité ni déposé en correctif. Deux fichiers de `dir-creatures` étaient en cours de commit dans l'arbre principal.
 - **Reprise** : limites de charge abaissées (décision suivante du registre) ; chaque direction relit ses copies de travail, reprend ses lots non finis, puis la phase 2 continue. `dir-son` avait fini la sienne.
+
+### 26/12, 11 h 45 : Tom a joué la version `1e15c7d` (monde ouvert, désert, « ultra »)
+
+Quatre minutes de jeu, aucune erreur au journal (`out/console/jeu-20261226-113753.log`). Ses retours, qui passent devant les lots en cours :
+
+| Ce que Tom a vu ou entendu | Qui cherche |
+|---|---|
+| Sons de bactéries et de dessous de l'eau à l'entrée du monde ouvert, hors de l'eau | `dir-son` (déroulement : `dir-jeu`) |
+| La soif mène à un point où l'on boit sans eau visible au sol | `dir-jeu` (règle) et `dir-monde` (nappes) |
+| Aucune collision entre les créatures | `dir-jeu`, avec `dir-creatures` pour le corps de collision |
+| Les bêtes font « assemblage de pièces, pas une vraie bête » ; se servir des études d'anatomie | `dir-creatures` (suite de la spec 023) |
+
+Il n'a pas remarqué d'autre changement : les gains de la nuit (naissances à 11–16 ms par bête dans son journal, recentrage, planète gardée) ne se voient pas en quatre minutes, et les images par seconde n'ont pas bougé tant que l'herbe n'est pas triée.
+
+Pendant sa partie, deux passages sans affichage sont partis malgré `TOM-JOUE` : la règle ne couvrait que les fenêtres. `dir-technique` l'étend. Cause du gel du PC : non trouvée ; le PC s'est figé sans s'éteindre, et c'est arrivé aussi le 23/12 et le 16/11. Piste ouverte : le calque de Twitch Studio s'injecte dans le Vulkan du jeu.
