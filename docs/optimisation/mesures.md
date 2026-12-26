@@ -129,3 +129,18 @@ Un seul passage, au calme : toundra de la naissance à l'arrêt (`24,23784`, gra
 | 50 % | 26,0 ms | 12,1 ms | **13,9 ms** | 10,9 / 2,9 / 0,6 ms |
 
 **Quatre fois moins de pixels, et l'herbe coûte autant : son prix est dans les sommets et les triangles, pas dans la matière du brin.** Il faut donc envoyer moins de touffes et de sommets, ou alléger `vertex()`. Le reste de l'image, lui, passe de 20,7 à 12,1 ms : le sol dépend des pixels. Réserve : le programme garde les brins à 2 pixels de large environ, ils couvrent donc plus d'image à 50 % ; la passe opaque baisse avec l'herbe, qui cache du sol.
+
+### Herbe allégée, puis sommets écrasés, toundra, 26/12, 12 h 38 (exception 2, trois passages)
+
+Trajet de 400 m à 6,6 m/s depuis `24,23784`, graine 1, « élevé », 1080p, sans bêtes, sans calque de Twitch. Seule fenêtre ouverte ; des compilations Rust tournaient pendant le troisième passage. Un seul passage par ligne, médianes des images du trajet, temps de carte en ms.
+
+| Passage | Mouvement | Prépasse | Ombres | Opaque | Somme | Carte, total |
+|---|---|---|---|---|---|---|
+| Herbe allégée (`394539c`) | 10,9 | 6,1 | 6,7 | 4,3 | 27,9 | **32,1** |
+| Sommets écrasés en tête de `vertex()` | 2,1 | 5,9 | 6,1 | 8,1 | 21,7 | 25,8 |
+| Sommets écrasés à la fin de `vertex()` | 10,0 | 6,6 | 6,5 | 6,0 | 28,9 | 33,1 |
+
+- **`fin − tete` = 7,2 ms** (6,8 à 7,1 sur chaque quart du trajet) : c'est le calcul du sommet de l'herbe, et le plus que le tri et la cuisson sur la carte (ADR 0007, spec 029) puissent rendre. Il est presque tout dans la passe de mouvement.
+- L'herbe allégée pèse encore 6,3 ms de plus qu'une herbe écrasée en tête. Les triangles et les pixels dessinés ne coûtent presque rien de plus : sans herbe, le sol découvert reprend 2 à 4 ms à l'opaque.
+- Non mesuré ici : le gain de `394539c` contre l'ancienne herbe, et la prairie. En phase 3.
+- Sous débogueur, relever `debug/settings/profiler/max_timestamp_query_elements` (256 par défaut) : sinon le chargement des arbres écrit 112 752 erreurs et dure 150 s au lieu de 7. Script : `out/essaim/dir-technique/perf/m7/m7.sh`.
