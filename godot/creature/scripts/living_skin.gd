@@ -46,6 +46,11 @@ const REST_OF_SKIN: Array[String] = [
 ]
 ## Les duvets déjà semés, un par espèce : planter les brins prend plus d'une seconde.
 const DOWNS_KEPT := 16
+## Le duvet ne se dessine que sous `down_range`. Sa maille, elle, n'est posée qu'à moins de
+## `DOWN_ON` mètres au-delà, et retirée passé `DOWN_OFF` : le moteur garde par corps une copie
+## animée de chaque brin, en mémoire vidéo, même hors de portée.
+const DOWN_ON := 10.0
+const DOWN_OFF := 20.0
 static var _downs := {}
 ## Semis en cours, par numéro de tâche.
 static var _sowing := {}
@@ -63,6 +68,9 @@ var alarm := 0.0
 var _material := ShaderMaterial.new()
 var _organs: Organs
 var _fluff: ShaderMaterial
+## Le duvet de ce corps et son semis (`_plant`), partagé par l'espèce.
+var _down_node: MeshInstance3D
+var _down_job := {}
 var _said := Vector3(-1.0, -1.0, 0.0)
 var _tone_said := PackedFloat32Array()
 var _data := {}
@@ -152,7 +160,8 @@ func dress(
 		var down := MeshInstance3D.new()
 		# Invisible de loin : autant de triangles skinnés en moins.
 		down.visibility_range_end = float(VideoSettings.value("down_range", 25.0))
-		_plant(down, data, look["down"], minf(look["down_length"], 0.065), marks)
+		_down_node = down
+		_down_job = _plant(self, data, look["down"], minf(look["down_length"], 0.065), marks)
 		down.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var fluff := ShaderMaterial.new()
 		fluff.shader = DOWN
@@ -166,8 +175,36 @@ func dress(
 		down.material_override = fluff
 		skeleton.add_child(down)
 		_bind(down, binds, skeleton)
+		# En pause aussi, et après la caméra de cette image.
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		process_priority = 1000
+		set_process(true)
+		# Le corps n'est à sa place qu'une fois posé.
+		_wear_down.call_deferred()
 	_data = {}
 	_kit = {}
+
+
+func _process(_delta: float) -> void:
+	if _down_node == null:
+		set_process(false)
+		return
+	_wear_down()
+
+
+## Pose ou retire la maille du duvet selon la distance à la caméra ; sans caméra, elle reste.
+func _wear_down() -> void:
+	var fluff: ArrayMesh = _down_job["mesh"]
+	if fluff == null:
+		return
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	var worn := _down_node.mesh != null
+	var away := 0.0
+	if camera != null and _down_node.visibility_range_end > 0.0:
+		away = camera.global_position.distance_to(_down_node.global_position)
+	var reach := _down_node.visibility_range_end + (DOWN_OFF if worn else DOWN_ON)
+	if worn != (away < reach):
+		_down_node.mesh = null if worn else fluff
 
 
 ## Souffle en mètres, tonus de 0 à 1 par os.
@@ -670,11 +707,12 @@ func _eyeball(
 	return place.origin
 
 
-## Donne à `node` le duvet de cette peau, partagé par tous les corps qui ont la même. Le premier se
-## sème et s'emballe dans un fil à part : les corps restent nus une à deux secondes.
+## Le semis du duvet de cette peau, partagé par tous les corps qui ont la même : `mesh`, vide tant
+## qu'il n'est pas fini. Le premier se sème et s'emballe dans un fil à part : les corps restent nus
+## une à deux secondes, puis `skin` le porte s'il est assez près.
 static func _plant(
-	node: MeshInstance3D, data: Dictionary, count: int, longest: float, marks: Dictionary
-) -> void:
+	skin: Node, data: Dictionary, count: int, longest: float, marks: Dictionary
+) -> Dictionary:
 	var key := [count, longest]
 	var seen := {}
 	for name: String in [
@@ -684,13 +722,12 @@ static func _plant(
 		key.append(marks[name] if marks.has(name) else hash(data[name]))
 	if _downs.has(key):
 		var known: Dictionary = _downs[key]
-		node.mesh = known["mesh"]
 		if known["mesh"] == null:
-			known["bare"].append(weakref(node))
-		return
+			known["bare"].append(weakref(skin))
+		return known
 	if _downs.size() >= DOWNS_KEPT:
 		_downs.erase(_downs.keys()[0])
-	var job := {"mesh": null, "bare": [weakref(node)], "task": -1}
+	var job := {"mesh": null, "bare": [weakref(skin)], "task": -1}
 	_downs[key] = job
 	_watch_exit()
 	# L'appelant garde le droit d'écrire dans `data` : le fil ne lit que ses propres copies.
@@ -702,6 +739,7 @@ static func _plant(
 				_planted.call_deferred(job, fluff)
 	)
 	_sowing[job["task"]] = true
+	return job
 
 
 static func _planted(job: Dictionary, fluff: ArrayMesh) -> void:
@@ -710,9 +748,9 @@ static func _planted(job: Dictionary, fluff: ArrayMesh) -> void:
 	WorkerThreadPool.wait_for_task_completion(job["task"])
 	job["mesh"] = fluff
 	for held: WeakRef in job["bare"]:
-		var node := held.get_ref() as MeshInstance3D
-		if node != null:
-			node.mesh = fluff
+		var skin: Object = held.get_ref()
+		if skin != null:
+			skin.call("_wear_down")
 	job["bare"] = []
 
 

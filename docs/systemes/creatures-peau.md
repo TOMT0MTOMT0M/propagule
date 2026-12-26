@@ -80,6 +80,7 @@ Aucun script commité n'appelle ces deux fonctions : la rive passe par sa mété
 - Rien de ce qui est gardé n'est modifié ensuite. Matières, squelette, `Skin` et organes restent propres à chaque bête.
 - **En fond** : `prepare_ahead(données, apparence, avec_maillage)` fait ce travail dans un fil et rend un billet, `ready`. `prepare_here` sert à un appelant déjà dans un fil. Un corps posé avant la fin prépare tout lui-même, sans attendre.
 - **Buée** : volute, fondu et gonflement sont communs à tous les corps (`_brew`).
+- **Duvet** : la maille n'est posée qu'à moins de 10 m au-delà de `down_range` (35 m par défaut) et retirée passé 20 m (45 m), dans `_wear_down`. Le moteur garde une copie animée des brins par corps, même quand ils sont hors de portée.
 
 ## Bancs de la peau et des ailes
 
