@@ -24,6 +24,7 @@ Sans fenêtre (`--headless`), Godot ne dessine rien : ni captures, ni shaders co
 | `net-test.sh` | réseau, **à la main** (hors de `verify.sh` depuis le 23/12) | non | non | `NET: PASS` ou `FAIL` |
 | `shot.sh` | une capture d'une scène | oui | non | `SHOT: PASS` ou `FAIL` |
 | `install-bridge.sh` | pose dans le jeu la DLL du dernier état vérifié | non | non | `BRIDGE: INSTALLED`, `SAME` ou `FAIL` |
+| `film/deposer.sh`, `film/file.sh` | un bout du jeu filmé en pleine qualité, pour le juger en mouvement : [tourner-un-film.md](tourner-un-film.md) | oui, par le jeton | non | `FILM: PASS` ou `FAIL`, une ligne par prise |
 
 ## Variables
 
