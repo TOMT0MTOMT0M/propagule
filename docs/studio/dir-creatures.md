@@ -9,7 +9,7 @@ Cinq lots en cours depuis 21 h 20 (décision 170), fichiers disjoints. Détail d
 | Lot | État | Correctif (hors du dépôt) |
 |---|---|---|
 | D1, plans de corps | commité, dans la version jouable depuis la ronde de 21 h 36 ; vu au pas dans le monde ouvert (« élevé », 1080p) : `juge` **à reprendre**, trois tiennent presque (araignée, fourmi, mante), quatre non ; suites : masse bornée (décision 200), cuirasse (R4), pièces (R11 de la spec 023) | |
-| **Masse des arthropodes** (décision 200) | **en priorité** : jusqu'à 1,8 t aujourd'hui, 17 % des espèces ; confié à l'agent de R4, à commiter seul puis DLL | `matiere/masse.patch` attendu |
+| **Masse des arthropodes** (décision 200) | **en priorité** : jusqu'à 1,8 t aujourd'hui, 17 % des espèces ; confié à l'agent de R4, à commiter seul puis DLL. Même correctif : les sept bâtis **sortent du tirage** jusqu'à l'accord du `juge`, bâti par bâti (décision 202) | `matiere/masse.patch` attendu |
 | R6, marche : hauteur, fémur, foulée et cadence selon la masse | cause trouvée (`cuisse/diagnostic.md`), code en cours dans `cuisse/tree` | |
 | D2, têtes, bouches en étoile comprises | en cours dans `tetes/tree` ; cas d'essai : espèces 48, 32, 45 | |
 | R4, matière et carapace selon le bâti | en cours dans `matiere/tree` | |
