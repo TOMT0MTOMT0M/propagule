@@ -12,11 +12,14 @@ mkdir -p out godot/addons/propagule/bin
 # Le jeu tourne avec le pont en release (la debug rend la peau et le motif bien plus lents).
 # PROPAGULE_BRIDGE_PROFILE=debug pour l'ancien comportement.
 PROFILE="${PROPAGULE_BRIDGE_PROFILE:-release}"
+. scripts/rust-token.sh # une place Rust le temps de la compilation seulement
+RUST_VERDICT=SMOKE rust_token_take "$(basename "$PWD") : smoke.sh"
 if [ "$PROFILE" = "release" ]; then
   cargo build --release -p godot_bridge -q || { echo "SMOKE: FAIL (cargo build)"; exit 1; }
 else
   cargo build -p godot_bridge -q || { echo "SMOKE: FAIL (cargo build)"; exit 1; }
 fi
+rust_token_release
 if [ -f target/$PROFILE/godot_bridge.dll ]; then
   LIB=godot_bridge.dll
 elif [ -f target/$PROFILE/libgodot_bridge.so ]; then

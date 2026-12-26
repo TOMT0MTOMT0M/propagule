@@ -4,6 +4,7 @@
 # Usage : bash scripts/machine.sh          (à lire avant une compilation, une suite de tests ou une fenêtre)
 # Rend l'état, puis deux verdicts : « RUST: OUI|NON » et « IMAGE: OUI|NON », avec la raison d'un non.
 # Les passages Rust se comptent sur toute la machine, projets confondus : ils partagent disque et mémoire.
+# « RUST: OUI » ne réserve rien : `bash scripts/rust.sh test -p <crate>` attend et prend sa place (26/12/2026).
 # « IMAGE: OUI » ne remplace pas le jeton : vue.sh, tour.sh et les bancs prennent leur place eux-mêmes.
 # Drapeau : out/studio/TOM-JOUE dans l'arbre principal, posé et retiré par le producteur.
 # Une fenêtre lourde et une légère à la fois (décision 156) : le jeton les tient, « IMAGE: OUI » ne dit pas que la place est libre.
@@ -17,18 +18,19 @@ VIDEO_MIN="${WINDOW_PHOTO_NEED:-3000}"    # Mo libres pour ouvrir une fenêtre (
 main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
 play=non; [ -e "$main/out/studio/TOM-JOUE" ] && { play=oui; }
 
-# Une compilation = un cargo.exe (clippy en lance un second, retiré du compte) ; ram en Go entiers ; disque de out/ (le SSD C:, décision 144) en % de temps occupé.
-read -r cargo ram disk <<<"$(powershell -NoProfile -Command '
-  $c = @(Get-Process cargo -ErrorAction SilentlyContinue).Count - @(Get-Process cargo-clippy -ErrorAction SilentlyContinue).Count
-  if ($c -lt 0) { $c = 0 }
+# Passages Rust : places du jeton, plus les cargo lancés sans lui (règle de compte : scripts/rust-token.sh).
+. "$(dirname "$0")/rust-token.sh"
+rust_token_count; cargo="$_used"
+# ram en Go entiers ; disque de out/ (le SSD C:, décision 144) en % de temps occupé.
+read -r ram disk <<<"$(powershell -NoProfile -Command '
   $r = [math]::Floor((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB)
   $i = (Get-CimInstance Win32_PerfFormattedData_PerfDisk_LogicalDisk | Where-Object Name -eq "C:").PercentIdleTime
   if ($null -eq $i) { $d = "?" } else { $d = 100 - [math]::Min(100, $i) }
-  "$c $r $d"' | tr -d '\r')"
+  "$r $d"' | tr -d '\r')"
 video="$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -n 1 | tr -dc 0-9)"
 
 room="$(df -BG "$main/out" 2>/dev/null | awk 'NR==2{print $4}' | tr -dc 0-9)"
-echo "MACHINE: $cargo passage(s) Rust sur $RUST_MAX, ${ram:-?} Go de mémoire libre, ${room:-?} Go libres pour out/, disque de out/ (C:) occupé à ${disk:-?} %, ${video:-?} Mo de mémoire vidéo libre, Tom joue : $play"
+echo "MACHINE: $cargo passage(s) Rust sur $RUST_MAX (dont $_raw sans jeton), ${ram:-?} Go de mémoire libre, ${room:-?} Go libres pour out/, disque de out/ (C:) occupé à ${disk:-?} %, ${video:-?} Mo de mémoire vidéo libre, Tom joue : $play"
 [ "$play" = non ] && ( bash "$(dirname "$0")/menage.sh" --auto >/dev/null 2>&1 & )
 if [ -z "${ram:-}" ]; then echo "RUST: NON (état de la machine illisible)"
 elif [ "$play" = oui ]; then echo "RUST: NON (Tom joue : ni compilation, ni test, ni Godot, même sans affichage)"

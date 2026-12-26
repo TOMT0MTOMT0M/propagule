@@ -14,6 +14,10 @@ fi
 DIR="$(mktemp -d)"
 trap 'rm -rf "$DIR"' EXIT
 export DIR RUST_TEST_THREADS="${RUST_TEST_THREADS:-4}"
+# Une place Rust pour toute la suite, programmes de test compris (seize fils sans aucun cargo).
+. scripts/rust-token.sh
+trap 'rust_token_release; rm -rf "$DIR"' EXIT
+RUST_VERDICT=RUST-TESTS rust_token_take "$(basename "$PWD") : rust-tests.sh"
 begin=$SECONDS
 
 cargo test --workspace --no-run --message-format=json >"$DIR/build.json" 2>"$DIR/build.err" ||

@@ -12,7 +12,9 @@ fail() {
 }
 
 log=$(mktemp) || fail "mktemp"
-trap 'rm -f "$log"' EXIT
+. scripts/rust-token.sh
+trap 'rust_token_release; rm -f "$log"' EXIT
+RUST_VERDICT=NET rust_token_take "$(basename "$PWD") : net-test.sh"
 
 cargo test -p core_sim -p protocol -p transport -p server 2>&1 | tee "$log" ||
     fail "tests"

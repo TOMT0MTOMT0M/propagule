@@ -15,7 +15,7 @@ step() {
 }
 
 step "format Rust"   cargo fmt --all --check
-step "lint Rust"     cargo clippy --workspace --all-targets -q -- -D warnings
+step "lint Rust"     bash scripts/rust.sh clippy --workspace --all-targets -q -- -D warnings
 
 SMOKE=""
 if [ -n "${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe}" ]; then
