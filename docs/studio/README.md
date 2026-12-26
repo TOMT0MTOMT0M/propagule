@@ -49,9 +49,10 @@ Fichiers partagés : `docs/CHECKLIST.md` (chacun ses lignes), `docs/propositions
 
 ## Agents
 
-- **Jusqu'à cinq agents de code par direction**, un lot chacun, jamais deux sur les mêmes fichiers. C'est un plafond, pas un but : on ouvre un agent quand un lot indépendant l'attend.
-- **Deux au plus sur des lots qui demandent des images du jeu** : la carte graphique ne suit pas au-delà. Les autres prennent ce qui se prouve sans fenêtre : règles en Rust, maillage, génération, son hors ligne, documents.
-- `juge`, `reviewer` et éclaireurs ne comptent pas dans ces cinq.
+- **Jusqu'à dix agents de code par direction** (décision 208, Tom, 27/12), jamais deux sur les mêmes fichiers. C'est un plafond, pas un but : on ouvre un agent quand un morceau indépendant l'attend.
+- **On code large, on prouve une fois.** Les agents écrivent de front, sans fenêtre et sans prise d'image à eux ; ils ne demandent pas chacun une compilation. La direction assemble leurs changements en un lot de nouveautés, le compile une fois, lance ses tests une fois, puis prend elle-même les images de tout le lot en une seule séance de fenêtre et les regarde. Elle seule vérifie à l'œil ; le `juge` ne passe que sur un gros lot visible, à sa demande.
+- Si le lot assemblé casse, la direction rend le morceau fautif à son agent et commite le reste : un morceau raté ne retient pas les autres.
+- `juge`, `reviewer` et éclaireurs ne comptent pas dans ces dix.
 - Consigne complète à chaque agent : but, fichiers permis, cibles chiffrées, barreau de preuve attendu, dossier de sortie, rapport de dix lignes au plus. Un agent bien briefé vaut mieux que trois.
 - Un agent lit avec Grep et des extraits, pas des fichiers entiers.
 
