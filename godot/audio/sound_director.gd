@@ -301,6 +301,9 @@ func _emit(event: String, strength: float, level: int, trim := 0.0, bend := 0.0)
 	if spec[4]:
 		pitch += _root
 	var db: float = spec[2] + linear_to_db(lerpf(0.35, 1.0, clampf(strength, 0.0, 1.0)))
+	db += Buses.CELL_EVENT_TRIM_DB.get(event, 0.0)
+	if event.begins_with("draft_"):
+		db += Buses.CELL_EVENTS_DB
 	if spec[1] != Buses.UI and not ALERTS.has(event):
 		db -= DANGER_DUCK * _danger
 	_play(sound, spec[1], db + trim, pitch)
@@ -520,6 +523,8 @@ func _play(sound: String, bus: StringName, db: float, semitones: float) -> int:
 	if stream == null:
 		return AudioStreamPlaybackPolyphonic.INVALID_ID
 	var playback: AudioStreamPlaybackPolyphonic = _voices[bus]
+	if bus == Buses.SFX:
+		db += Buses.CELL_EVENTS_DB
 	# Aucune occurrence n'est identique : hauteur, durée et niveau bougent un peu.
 	semitones += _rng.randf_range(-0.22, 0.22)
 	db += _rng.randf_range(-1.5, 1.0)

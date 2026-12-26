@@ -4,8 +4,13 @@ extends RefCounted
 
 const Voices := preload("res://audio/trame/trame_voices.gd")
 
-## Niveau de chaque couche continue à pleine activité (dB).
-const LAYER_DB := {&"grain": -25.0, &"muscles": -9.0, &"skin": -8.0}
+## Niveau de chaque couche continue à pleine activité (dB). Au pas de la Trame, muscles et peau
+## passent 2 à 5 LU sous les os (les os sont des sons brefs, plus bas dans ce fichier).
+const LAYER_DB := {
+	&"grain": -25.0,  # sous les os, inchangé
+	&"muscles": -8.0,  # frottement, à peine relevé : il était presque en place
+	&"skin": -3.3,  # souffle étouffé par son filtre : il lui faut plus de gain
+}
 ## Vitesse d'avancement (progression par seconde) qui donne le plein niveau.
 const FULL_SPEED := 0.55
 const SPEED_TAU := 0.08

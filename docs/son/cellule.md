@@ -1,6 +1,6 @@
 # Le son de la phase cellule
 
-Mis à jour le 22/12/2026.
+Mis à jour le 26/12/2026.
 
 `godot/audio/sound_director.gd` fait l'eau de la cellule, les sons de ses événements, le pouls et les sons de menu. Le jeu lui pousse des valeurs et des noms d'événements. La musique est à part ([musique.md](musique.md)). Retour à [la vue d'ensemble](README.md).
 
@@ -24,7 +24,7 @@ _sound.play_event("divide")
 
 Le pouls ne joue pas tant que `set_energy` n'a pas été appelé, et se tait s'il ne l'est plus depuis 0,5 s (pause, menu).
 
-**Tension.** Le danger reçu devient un palier entendu (seuils de montée 0,08, 0,42, 0,78 ; valeurs 0,35, 0,65, 1). Après 4 s sans aggravation, elle retombe vers 45 %. Elle baisse les autres sons jusqu'à 7 dB, sauf les alertes (`hit`, `graze`, `death`, `shell_clap`, `pulse`) et l'interface.
+**Tension.** Le danger reçu devient un palier entendu (seuils de montée 0,08, 0,42, 0,78 ; valeurs 0,35, 0,65, 1). Après 4 s sans aggravation, elle retombe vers 45 %. Elle baisse l'eau jusqu'à 9 dB et les autres sons jusqu'à 7 dB, sauf les alertes (`hit`, `graze`, `death`, `shell_clap`, `pulse`) et l'interface.
 
 ## Les événements (`EVENTS`)
 
@@ -62,6 +62,8 @@ La **voix d'eau** (chapelet de bulles, `voice_*`), le **craquement de membrane**
 ## Essayer et régler
 
 La scène `res://scenes/audio_proof.tscn` offre des curseurs (danger, taille, profondeur) et un bouton par événement. `-- --cellule` exporte les détails et deux scènes ([rendre-et-mesurer.md](rendre-et-mesurer.md)). Dans `EVENTS`, chaque ligne vaut : variantes, bus, volume en dB, écart de hauteur au hasard, accordé ou non.
+
+**Le niveau d'ensemble** ne se règle pas ligne par ligne, mais dans `sound_buses.gd` : `LEVELS[&"Ambience"]` pour l'eau, `CELL_EVENTS_DB` pour tous les événements d'un coup (cartes d'ébauche comprises, menus exclus), `CELL_EVENT_TRIM_DB` pour les rares qui dépassent seuls (`graze`, `tier_up`, `rebirth`). Mesures et commande : [mixage-et-bus.md](mixage-et-bus.md#la-cellule-la-goutte-et-la-construction).
 
 ## Limites connues
 

@@ -63,7 +63,7 @@ godot --headless --path godot --script res://audio/trame/trame_proof.gd -- --out
 
 ## Régler
 
-Niveaux des couches : `LAYER_DB` (`trame_mix.gd`). Niveaux des sons brefs : les méthodes du même fichier. Recettes : `trame_voices.gd`.
+Niveaux des couches : `LAYER_DB` (`trame_mix.gd`), réglé pour que muscles et peau passent 2 à 5 LU sous les os au pas de la Trame (chair en 2,4 s) ; mesures dans [mixage-et-bus.md](mixage-et-bus.md#la-cellule-la-goutte-et-la-construction). À un pas plus lent, une couche suit moins haut : c'est la loi de vitesse (`FULL_SPEED`), pas un défaut de réglage. Niveaux des sons brefs : les méthodes du même fichier. Recettes : `trame_voices.gd`.
 
 ## Limites connues
 

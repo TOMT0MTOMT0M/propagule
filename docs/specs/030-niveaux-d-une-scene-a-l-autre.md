@@ -32,6 +32,10 @@ LUFS sur 400 ms : médiane, puis instant le plus fort.
 7. **Le danger s'entend toujours** : sous une poursuite, `hit` et `graze` dépassent le fond d'autant qu'avant, à 1 dB près.
 8. **La musique de la cellule ne passe pas devant** : une fois la cellule baissée, elle garde avec l'eau l'écart d'avant, à 2 dB près.
 
+## Résultat (26/12/2026, 23 h 30)
+
+Chiffres : [mixage-et-bus.md](../son/mixage-et-bus.md#la-cellule-la-goutte-et-la-construction). Tenues : règles 3, 4, 5 (au pas normal), 6 et 7 ; règle 1 par calcul. Règle 2 en partie : le frôlement au calme reste à -15, et les trois sons baissés à part (frôlement, renaissance, palier) perdent 2,6 à 3,4 dB au-dessus de l'eau. Règle 8 pas mesurée.
+
 ## Hors périmètre
 
 Le monde ouvert entier (bus `World`, désert, voix et pas des troupeaux) : validé de confiance par Tom (décision 167), il corrigera en jouant. Les vues de la planète et du satellite, muettes sans musique : un autre lot. La rive.

@@ -20,8 +20,8 @@ const LEVELS := {
 	&"Game": 3.5,  # gain d'ensemble, devant le limiteur
 	&"Music": 0.0,  # porte de l'ouverture, aucun son aujourd'hui
 	&"Score": -1.0,  # partition : menu vers -24 LUFS
-	&"Ambience": 0.0,  # eau de la cellule (le directeur y ajoute calme et danger)
-	&"Sfx": 0.0,  # événements de la cellule et de la partie
+	&"Ambience": -4.0,  # eau de la cellule seule (le directeur y ajoute calme et danger)
+	&"Sfx": 0.0,  # Trame, sortie de l'eau, cellule (voir `CELL_EVENTS_DB`)
 	&"Ui": 0.0,  # interface
 	&"Voice": -5.5,  # créatures : crête courte vers -10 dBFS à 5 m
 	&"World": -3.5,  # rive : vent, pluie, pas, faune ; calme vers -26 LUFS
@@ -30,8 +30,18 @@ const LEVELS := {
 	&"OpeningAir": 0.0,  # ouverture, l'air
 	&"OpeningWater": 0.0,  # ouverture, l'eau
 }
+## Événements de la cellule (directeur, cartes d'ébauche comprises, menus exclus). À part du bus
+## `Sfx`, qui porte aussi la construction de la Trame et la sortie de l'eau, bonnes telles quelles.
+const CELL_EVENTS_DB := -6.0
+## Retouche d'un événement, en plus.
+const CELL_EVENT_TRIM_DB := {
+	"graze": -1.4,  # le plus fort de tous ; ne sonne que sous un danger, où l'eau recule aussi
+	"tier_up": -3.0,  # faisait travailler le limiteur à lui seul
+	"rebirth": -1.5,  # long et plein : tenait au-dessus d'une division
+}
 ## Correction par scène de la partition (les autres : 0).
 const SCENE_TRIM_DB := {
+	&"germ": -4.0,  # cellule calme : suit l'eau, ni devant ni derrière
 	&"day": 3.5,  # le jour vers -24 LUFS
 	&"globe": 0.0,  # seul et clairsemé : vers -27 LUFS
 	# Monde ouvert : des passages au niveau de ceux de la rive, à hauteur du vent de la prairie.
@@ -48,7 +58,7 @@ const VOICE_DUCK_DB := -2.5  # ambiance sous un cri
 const DUCK_ATTACK_S := 0.2
 const DUCK_RELEASE_S := 1.5
 const DANGER_DUCK := 7.0  # événements de la cellule qui reculent devant le danger
-const AMBIENCE_DANGER_DB := -4.0  # eau de la cellule au danger maximal
+const AMBIENCE_DANGER_DB := -9.0  # eau de la cellule au danger maximal : `hit` et `graze` devant
 const WATER_LOOP_DB := -17.5  # boucle d'eau de la cellule
 const SWELL_LOOP_DB := -19.0  # houle de la cellule
 const CEILING_DB := -1.0  # crête finale

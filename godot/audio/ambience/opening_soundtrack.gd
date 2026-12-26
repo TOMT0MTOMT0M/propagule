@@ -32,6 +32,13 @@ const LAYERS := {
 	"lapping": [AIR, [[34.0, 0.0], [39.0, 0.3], [43.0, 0.55], [46.0, 0.45], [47.6, 0.0]]],
 	"under": [WATER, [[45.8, 0.0], [47.4, 0.55], [52.0, 0.45], [57.0, 0.18], [60.0, 0.1]]],
 }
+## Retouche de chaque couche (dB), par-dessus ses clés : l'entrée dans la goutte reste sous -14 LUFS
+## et arrive au niveau de l'eau de la cellule.
+const LAYER_DB := {
+	"surf": -5.0,  # une crête de vague tirée au sort montait à -10
+	"lapping": -4.0,  # suit le ressac
+	"under": -6.0,  # tenait 10 dB au-dessus de l'eau qui la remplace
+}
 ## Ouverture du filtre de l'air (Hz) : il se referme quand on passe sous la surface.
 const AIR_CUT := [
 	[0.0, 900.0],
@@ -46,10 +53,10 @@ const AIR_CUT := [
 const CELL_GATE := [[46.5, 0.0], [50.0, 0.12], [54.5, 0.35], [57.5, 1.0]]
 ## Secondes, son, volume (dB).
 const CUES := [
-	[46.4, "plunge", -8.0],
-	[51.6, "heart_0", -6.0],
-	[53.2, "heart_1", -4.0],
-	[54.6, "heart_2", -2.0]
+	[46.4, "plunge", -11.0],
+	[51.6, "heart_0", -11.0],
+	[53.2, "heart_1", -9.0],
+	[54.6, "heart_2", -7.0]
 ]
 
 var _bank := Bank.new()
@@ -88,7 +95,8 @@ func _process(delta: float) -> void:
 			if stream == null:
 				continue
 			_players[layer] = Mix.loop(self, stream, LAYERS[layer][0])
-		Mix.glide(_players[layer], _curve(LAYERS[layer][1], time), delta)
+		var goal := _curve(LAYERS[layer][1], time) * db_to_linear(LAYER_DB.get(layer, 0.0))
+		Mix.glide(_players[layer], goal, delta)
 	_air.cutoff_hz = _curve(AIR_CUT, time)
 	for gate: Array in _gates:
 		gate[1].volume_db = linear_to_db(maxf(_curve(CELL_GATE, time), 0.0001))

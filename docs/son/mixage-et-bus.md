@@ -11,8 +11,8 @@ Un **bus** est un canal de mixage : on y règle le niveau et les effets de tout 
 | `Game` | +3,5 | tout | `Master` |
 | `Music` | 0 | porte de l'ouverture, aucun son aujourd'hui | `Game` |
 | `Score` | -1 | notes et signatures de la musique | `Game` |
-| `Ambience` | 0 | eau de la cellule | `Game` |
-| `Sfx` | 0 | événements de la cellule, construction de la Trame, sortie de l'eau | `Game` |
+| `Ambience` | -4 | eau de la cellule, et elle seule | `Game` |
+| `Sfx` | 0 | événements de la cellule, construction de la Trame, sortie de l'eau : la cellule se règle à part (`CELL_EVENTS_DB`, plus bas) | `Game` |
 | `Ui` | 0 | menus, gestes de la Trame | `Game` |
 | `Voice` | -5,5 | cris des créatures | `Game` |
 | `World` | -3,5 | rive : vent, pluie, pas, faune | `Game` |
@@ -42,7 +42,7 @@ Descente en `DUCK_ATTACK_S` = 0,2 s, retour en `DUCK_RELEASE_S` = 1,5 s. Seuls l
 
 Sous les cris d'un troupeau du monde ouvert (alerte, fuite, menace, jamais un contact), même effacement : `Score` de -5 dB, `World` et `WorldRiver` de -2,5 dB, entiers sous 15 m du joueur, nuls au-delà de 60 m. Descente en 0,2 s, tenue 2,5 s après le dernier cri proche, retour en 3,5 s (`CALL_HOLD_S`, `CALL_RELEASE_S`). Une salve ne fait que prolonger. `herd_voices.gd` appelle `Conductor.heard_call` ; le chef du monde ouvert fait le reste ; sans chef (`--no-music`, pilotes), `open_world_sound.gd` appelle `Conductor.duck_for_calls` et seule l'ambiance recule. Preuve : `open_world_proof.gd -- --mode=cri`.
 
-Dans la cellule, les événements reculent devant le danger de `DANGER_DUCK` = 7 dB (voir [cellule.md](cellule.md)).
+Dans la cellule, sous le danger, les événements reculent de `DANGER_DUCK` = 7 dB et l'eau de `AMBIENCE_DANGER_DB` = -9 dB, pour que `hit` et `graze` gardent leur avance (voir [cellule.md](cellule.md)).
 
 ## Volumes du joueur
 
@@ -75,7 +75,7 @@ Mesures relevées (avant les corrections de timbre en cours) :
 | Mélange de jour | -24,3 |
 | Nuit, averse et danger | -17,1 puis -18,3 après correction de la pluie |
 | Averse seule | -19,7 (cible -20) |
-| Cellule calme / poursuite | -24,4 / -22,3 (lot 10) |
+| Cellule calme / poursuite | -24,4 / -22,3 (lot 10, huit bouchées en 12 s ; remplacé par la section suivante) |
 
 Sous l'averse, le cri émerge d'environ 18 dB dans le médium ; la musique presque pas. Choix provisoire : on laisse, à trancher à l'écoute.
 
@@ -89,6 +89,46 @@ ffmpeg -nostats -i mix_jour.wav -af ebur128=peak=true -f null -
 ```
 
 Situations (`TAKES`) : `musique_menu`, `musique_globe`, `musique_jour`, `ambiance_calme`, `ambiance_averse`, `voix`, `cellule`, `mix_jour`, `mix_nuit_danger`. Sans `--out`, sortie dans `user://mix`.
+
+## La cellule, la goutte et la construction
+
+Réglages du 26/12/2026 ([spec 030](../specs/030-niveaux-d-une-scene-a-l-autre.md)), **jamais écoutés**. Seuls des gains changent.
+
+| Réglage | Fichier | Avant | Après | Pourquoi |
+|---|---|---|---|---|
+| `LEVELS[&"Ambience"]` | `sound_buses.gd` | 0 | -4 | l'eau descend avec ses événements |
+| `CELL_EVENTS_DB` | `sound_buses.gd` | 0 | -6 | tous les événements d'un coup, sans toucher au bus `Sfx` (Trame, sortie de l'eau) |
+| `CELL_EVENT_TRIM_DB` | `sound_buses.gd` | 0 | `tier_up` -3, `rebirth` -1,5, `graze` -1,4 | trois sons qui dépassent seuls |
+| `AMBIENCE_DANGER_DB` | `sound_buses.gd` | -4 | -9 | sous une poursuite, l'eau s'efface pour laisser `hit` et `graze` devant |
+| `SCENE_TRIM_DB[&"germ"]` | `sound_buses.gd` | 0 | -4 | la musique calme suit l'eau |
+| `LAYER_DB` | `opening_soundtrack.gd` | 0 | `surf` -5, `lapping` -4, `under` -6 | vagues et eau de la goutte |
+| `CUES` | `opening_soundtrack.gd` | -8 ; -6, -4, -2 | -11 ; -11, -9, -7 | plongeon ; trois battements |
+| `LAYER_DB` | `trame_mix.gd` | muscles -9, peau -8 | muscles -8, peau -3,3 | 2 à 5 LU sous les os |
+
+**D'où venait l'écart avec le film** : l'eau seule est entre -25,6 et -27,7 LUFS avant réglage. Les -21 à -23 des prises viennent des repas (jusqu'à huit bouchées par seconde), pas de l'eau.
+
+Mesuré avec les réglages finaux, avant puis après (LUFS sur 400 ms à l'instant le plus fort, sauf mention) :
+
+| Quoi | Demandé | Avant | Après |
+|---|---|---|---|
+| Eau au calme (intégré, sept sites) | -32 à -28 | -25,6 à -27,7 | -29,6 à -31,7, calculé (gain de -4 dB) |
+| Division ; mort ; palier | -14 au plus | -11,1 ; -11,5 ; -8,2 | -17,0 ; -17,0 ; -15,0 |
+| Renaissance ; choc ; proie mangée | -16 au plus | -10,2 ; -13,8 ; -14,8 | -17,6 ; -19,8 ; -20,6 |
+| Frôlement au calme ; sous une poursuite | -16 au plus | -7,6 ; -9,4 | **-15,0** ; -16,7 |
+| Entrée dans la goutte, deux graines | -14 au plus | -11,2 ; -10,3 | -15,7 ; -14,7 |
+| Marche de l'ouverture à la cellule, deux graines | 3 dB au plus | 4,1 ; 7,4 | 2,5 ; 1,8 |
+| Poursuite, au-dessus du fond : frôlement ; choc | à 1 dB près | +18,1 ; +11,8 | +17,7 ; +12,8 |
+| Muscles ; peau, sous les os (intégré, graine 2) | 2 à 5 dB | 8 à 9, dans le film | 3,6 ; 4,7 |
+| Crête la plus haute | -4 dBFS au plus | -0,9 | -4,9 |
+
+**Pas tenu** : le frôlement au calme, 1 dB trop fort ; au-dessus de l'eau, le frôlement, la renaissance et le palier perdent 2,6 à 3,4 dB, au lieu de 2 au plus (ce sont les trois sons baissés à part) ; à un pas de construction très lent, les muscles restent 11 dB sous les os et la peau 7. **Pas mesuré** : l'écart entre la musique et l'eau. La musique de danger, celle de la mort et les signatures ne lisent pas `SCENE_TRIM_DB` : elles ressortent donc plus qu'avant.
+
+```bash
+godot --headless --fixed-fps 60 --path godot -s res://audio/levels_proof.gd -- --out=<dossier> --only=vie --seed=1
+python godot/audio/levels_measure.py <dossier avant> <dossier après> --marks
+```
+
+Situations : `eau` (`--sites=` pour en choisir), `vie`, `evenements`, `poursuite`, `goutte`, `construction`. Le jeu avance au pas du son enregistré : deux passes de même graine concordent à 0,6 dB sur les événements (2 dB au pire, sur un choc isolé). `--write-movie` plante sans affichage, d'où ce script.
 
 ## Les gestes dans le mélange (mesure du 23/12/2026)
 
@@ -139,5 +179,6 @@ Deux passes identiques concordent à 0,5 dB en niveau et 0,35 dB en moyenne en �
 ## Limites connues
 
 - Les niveaux de la Trame ne sont pas calés contre la musique.
+- Musique de la cellule : seul `germ` suit la baisse. `danger` et `death` servent aussi à la rive et les signatures ignorent `SCENE_TRIM_DB` : les baisser dans la cellule seule demande `music/conductor.gd`.
 - Le curseur général des options agit directement sur le bus 0, sans passer par `set_volume`.
 - Aucun équilibre n'a été jugé à l'oreille.
