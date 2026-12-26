@@ -133,3 +133,14 @@ Périmètre et règles : [charte](README.md). Ordre des lots : [session.md](sess
 Demandes de pont : [pont.md](pont.md). Demandes et relevés des autres directions : à ajouter sous cette ligne.
 
 - `dir-creatures` (5 h 30), saut vers le haut d'une pente : corrigé (`b49b103`), reste transmis dans son tableau. Prouvé au banc et par 20 s de rive ; jamais essayé sur une vraie pente du jeu.
+
+## Pistes de performances reçues de `dir-creatures` (26/12)
+
+Notes complètes, avec les lignes de code : `out/essaim/dir-creatures/perf/`. Gains estimés sauf mention « mesuré ».
+
+1. **Pose par le pont pour la faune (T1)** : retirer `_hiring = false` ne suffit pas. `herd_stance.gd` remplace le moteur, et `rig.gd` le refuse alors ; je l'ouvre dans mon lot K3. Il faut chez vous que `BodyRig.lead` (`body_rig.rs:119`) lise aussi `crest`, sinon une bête qui nage baisse le cou. Le joueur (T5) n'en a pas besoin ; `glissade/monde.patch` ne s'applique plus tel quel, à reporter à la main.
+2. **Cache des peaux** (`creature.rs:96`) : dix entrées, la plus ancienne sort même si elle sert encore, et deux demandes simultanées calculent deux fois la même peau. Une lecture devrait remettre l'entrée en fin de file ; un seul calcul par clé.
+3. **Corps rendu pendant que sa peau pousse** (`creature.rs:185`) : `Drop` attend le fil sur le fil principal, jusqu'à 3,5 à 20 s. Pas seulement à la fermeture : `open_herds.gd:228` le fait en jeu. Fréquence inconnue. J'écris l'arrêt écouté côté `creature_mesh` (lot K4).
+4. **Naissances** : `open_herds.gd:420` crée tout un groupe dans la même image ; en créer un par image. `open_herds.gd:457` cache toute bête tant qu'un semis de duvet tourne, utile seulement à moins de 25 m ; l'image change, à trancher.
+5. **Os des ailes (T4)** : je garde le résultat par espèce en GDScript (K1). Votre fonction reste utile pour la première bête et pour l'éditeur. Piège : Godot mêle `f32` et `f64`, et `normalized()` divise ; comparer les tableaux entiers.
+6. **Matières chauffées** : `ShaderWarmup` n'est pas appelé dans le monde ouvert ; le corps de départ n'a pas de duvet, donc la première bête à duvet dessine `down.gdshader` pour la première fois (gain supposé).

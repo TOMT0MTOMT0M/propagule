@@ -2,6 +2,30 @@
 
 Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**`, `godot/flight/**`, `crates/creature_core/**`, `crates/creature_mesh/**`. Tenu à jour à chaque lot ; une session coupée repart d'ici.
 
+## Campagne performances (26/12, décisions 145 et 147)
+
+Phase 1 faite : quatre notes en lecture seule dans `out/essaim/dir-creatures/perf/` (`maillage.md`, `recette.md`, `peau.md`, `mouvement.md`), avec lignes de code, risque et preuve. **Les gains sont des estimations** sauf mention « mesuré ». Rien pour la rive seule.
+
+- **Gel des bêtes ailées** : `VeilRig.add_bones`, boucle GDScript sur tous les sommets, refaite à chaque bête alors que le résultat ne dépend que de l'espèce (175 à 195 ms mesurés sur le corps du joueur ; déduit pour la faune).
+- **Par image** : dans le monde ouvert, le joueur et les 24 bêtes sont posés par `rig.gd` (0,62 ms par corps mesuré) au lieu de la pose Rust (0,05 à 0,07), pour une raison périmée. Gain estimé : 7 à 13 ms par image.
+- **Carte graphique** : 60 000 triangles visés par bête, sans niveau de détail, même à 130 m.
+- L'image à 138 ms n'est pas la pousse du duvet : c'est celle de la première naissance d'un groupe. Environ 100 ms y restent sans cause prouvée.
+
+**Lots de la phase 2, fichiers disjoints** (en attente du signal du producteur)
+
+| Lot | Contenu | Fichiers | Preuve | État |
+|---|---|---|---|---|
+| K1. Voiles | os des ailes et grille des voiles gardés par recette ; un seul objet de rayon réutilisé | `locomotion/veil_rig.gd`, `veil_cloth.gd`, `creature/scripts/veil_sheet.gd` | tableaux égaux entre gardé et recalculé, sur deux bêtes ; trace de voile égale | à faire en premier |
+| K2. Peau par espèce | maillage, tri des sommets et teinte des paupières montés une fois, puis préparés en fond ; buée partagée ; duvet posé seulement près de la caméra | `creature/scripts/living_skin.gd`, `organs.gd` | mêmes octets de surface avec et sans mémoire ; film d'approche pour le duvet | à faire |
+| K3. Pose et corps | `rig.gd` accepte le moteur de la faune par `lead`, `crest` compris ; `feet_mesh` ignoré au recentrage ; météo cherchée une seule fois ; ensuite, pose à chaque image et fin de l'allègement une image sur deux | `locomotion/rig.gd`, `creature.gd` | `--rig=both` ; recentrage, menace et nage regardés | à faire ; branchement chez `dir-technique` (T1, T5) |
+| K4. Rust | empreinte d'une peau (exemple `mesh_print`) **avant tout le reste** ; vue calculée une fois par œil ; peau en pousse qui écoute l'arrêt ; index réduits pour les bêtes lointaines | `creature_core/src/senses.rs`, `creature_mesh/src/{field,refine,mesher,coat,lib}.rs`, `lod.rs` et exemple neufs | empreintes égales avant et après, même machine ; niveaux de détail : paires d'images à 10, 30 et 80 m | à faire ; les niveaux de détail se branchent après K2 |
+
+**En réserve, après les lots en cours** : une validation au lieu de deux par mise à l'échelle (`fauna.rs`, après D1) ; motif plus rapide à résultat égal (`coat.rs`, après D2) ; peau sans le `discard` de l'éditeur (`skin.gdshader`).
+
+**Écarté** : baisser la fréquence des bêtes lointaines (invisible seulement au-delà de 32 m par m/s) ; couper écailles ou plis au loin (l'image change).
+
+**Cinquième agent, lots en cours, dans l'ordre** : D1 plans de corps (`out/essaim/dir-creatures/diversite/CONSIGNE-D1.md`), D2 museaux (`museaux/CONSIGNE-D2.md`), C4 cornes et oreilles (`diversite/CONSIGNE-C4.md`). D1 ne partage aucun fichier avec K1 à K4 ; D2 attend K4 (`coat.rs`). Les copies `faune-os/tree` et `museaux/tree` peuvent être jetées : leurs correctifs, identiques, s'appliquent sur `HEAD`.
+
 ## Reprise à neuf (25/12/2026)
 
 Historique : [archives/dir-creatures-2212.md](archives/dir-creatures-2212.md).

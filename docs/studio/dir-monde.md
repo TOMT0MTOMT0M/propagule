@@ -153,3 +153,9 @@ Notes complètes, avec les lignes de code : `out/essaim/dir-technique/perf/`. Ga
 5. `gpu_bake.gd` : je cuis les matières du monde pendant le globe (lot T4) ; il me faut `least_mats` en argument, pas en variable statique.
 6. Fermeture : génération de carte et nappes n'écoutent pas l'arrêt (1,6 s) ; un drapeau lu entre deux étapes dans `core_sim/src/planet`, je le brancherai.
 7. Image, pas vitesse : `cover.gd:191` copie la matière des roseaux sans la repasser à `_ground.share` ; leur ombre peut être fausse (supposé).
+
+## Pistes de performances reçues de `dir-creatures` (26/12)
+
+Note complète : `out/essaim/dir-creatures/perf/mouvement.md`. Gain estimé.
+
+1. **Empreintes** (`landscape/footprints.gd:81`) : la silhouette d'un pied relit toute la peau, par patte, au premier pas marqué de **chaque bête** ; 50 à 150 ms sur le fil principal (estimé). Elle ne dépend que de l'espèce : la ranger par recette plutôt que par instance.
