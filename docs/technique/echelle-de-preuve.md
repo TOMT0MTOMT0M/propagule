@@ -8,7 +8,7 @@ Règle : **pour chaque lot, on monte l'échelle seulement jusqu'au barreau qui r
 
 | N° | Question posée | Outil | Fenêtre | Durée visée | Combien à la fois |
 |---|---|---|---|---|---|
-| 0 | Les règles sont-elles justes ? | `cargo test` sur la crate touchée | aucune | secondes, plus la compilation | six sur la machine (charte, « La machine ») |
+| 0 | Les règles sont-elles justes ? | `cargo test` sur la crate touchée | aucune | secondes, plus la compilation | quatre sur la machine (charte, « La machine ») |
 | 1 | Le script se charge-t-il, sans erreur d'analyse ? | Godot sans affichage, vérification seule | aucune | secondes | compte comme un passage Rust |
 | 2 | Le jeu tourne-t-il sans erreur sur le chemin touché ? | Parcours **sans affichage**, temps accéléré, départ direct à l'étape touchée | aucune | moins d'une minute | compte comme un passage Rust |
 | 3 | Les shaders et matériaux se compilent-ils, rien ne casse à l'affichage ? | Profil « preuve » : tous les systèmes actifs, quantités minimales, fenêtre de 480 x 270 | minuscule | une à deux minutes | trois |

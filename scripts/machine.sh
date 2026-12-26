@@ -6,9 +6,9 @@
 # Les passages Rust se comptent sur toute la machine, projets confondus : ils partagent disque et mémoire.
 # « IMAGE: OUI » ne remplace pas le jeton : vue.sh, tour.sh et les bancs prennent leur place eux-mêmes.
 # Drapeau : out/studio/TOM-JOUE dans l'arbre principal, posé et retiré par le producteur.
-# Limites provisoires (décision 142), à réviser par la mesure : docs/technique/echelle-de-preuve.md.
+# Limites mesurées le 26/12 : docs/studio/README.md, « La machine ».
 set -u
-RUST_MAX="${MACHINE_RUST_MAX:-6}"         # passages cargo de front
+RUST_MAX="${MACHINE_RUST_MAX:-4}"         # passages cargo de front (mesuré : six vide la mémoire, huit la fait déborder)
 RUST_MAX_PLAY=2                           # quand Tom joue
 RAM_MIN="${MACHINE_RAM_MIN:-6}"           # Go libres pour lancer une compilation
 DISK_MIN="${MACHINE_DISK_MIN:-100}"       # Go libres sur le disque qui porte out/ (le SSD, décision 144)
