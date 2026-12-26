@@ -55,6 +55,7 @@ Moteur, outils et pont, pour quelqu'un qui arrive sans contexte. Tenu par `dir-t
 | [pont.md](technique/pont.md) | Fonctions du pont Rust classe par classe, et ce que la DLL contient | à jour |
 | [precalcul-et-chargement.md](technique/precalcul-et-chargement.md) | Cache disque, chargement par étapes, rideau, chauffe des shaders | à jour |
 | [reglages-video.md](technique/reglages-video.md) | `VideoSettings`, préréglages, netteté, GI | à jour |
+| [image-bloquee.md](technique/image-bloquee.md) | le gel de 4 à 6 s en course : ce qui est prouvé, le réglage posé | à jour |
 
 ## `optimisation/` : pistes relevées dans le code
 

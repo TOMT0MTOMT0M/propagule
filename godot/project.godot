@@ -94,6 +94,7 @@ choose_3={
 
 renderer/rendering_method="forward_plus"
 lights_and_shadows/contact_shadow/enabled=true
+limits/spatial_indexer/threaded_cull_minimum_instances=65536
 lights_and_shadows/multi_bounce_occlusion/enabled=true
 global_illumination/gi/use_half_resolution=true
 
