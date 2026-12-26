@@ -339,3 +339,7 @@ Tom demande un film de présentation, de la cellule au monde ouvert, avec le son
 En pause jusqu'à la fin du film, états déposés : boire et collisions (`dir-jeu`), vasques (`dir-monde`), D1 et R7 (`dir-creatures`), mesures, lot 3 des bêtes et banc du gel (`dir-technique`), second passage de conversion des captures (producteur).
 
 Faits de l'après-midi : gel du PC confirmé à 16 h 10 et charge allégée (décision 160) ; lot 2 des bêtes retiré pour un gel de 4 à 6 s dans le rendu, cause non trouvée (`4c19e3a`) ; skill et script de compression, relus et corrigés (décision 162, `f6195cb`) ; le studio décide des suppressions (décision 163) ; place libre remontée de 96 à 117 Go.
+
+### 26/12, 18 h 20 : ce qui suit le film (ordre de Tom)
+
+Tom : « Une fois qu'on aura fini tout ça, tu regarderas ce qui pourrait nous être utile dans le jeu plus tard que ce soit les outils créés, des mesures, des avis […] puis ensuite on fera le clean up général de la session d'aujourd'hui, reset des contextes […] et on relance le travail classique. » Trois temps, dans cet ordre, après l'envoi du film : bilan de ce que le film laisse d'utile (outils, mesures, avis, manques du jeu), ménage général et remise à zéro du contexte des sessions (chacune écrit d'abord sa note de reprise), reprise du travail habituel. Liste tenue au fil du tournage : `out/studio/film/APRES-FILM.md`. Tout le studio est sur le film depuis 17 h 15 (décision 165) ; version figée et version jouable : `b23fbdf`, ronde de 17 h 43.
