@@ -2,6 +2,15 @@
 
 Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, `godot/props/**`, rendu de la cellule. Charte : [README.md](README.md). Historique : [archives/dir-monde-2212.md](archives/dir-monde-2212.md).
 
+## Reprise après le film (26/12, 20 h 10) : lire ceci d'abord
+
+Note complète, écrite pour repartir de zéro : `out/essaim/dir-monde/REPRISE.md`. Ordre du producteur (décision 166) : **vasques, puis l'eau qui réagit (éclaboussure, reflet), puis le ciel (nuit, nuages)**. Rien ne part avant son message.
+
+- **Film** : six paysages livrés (séquence 7) ; vus par le producteur et moi, pas par le `juge`.
+- **Vasques** : règle prouvée sur dix graines (eau à 120 m des naissances en médiane, 452 m au pire), corrections des relectures pas écrites ; image jamais compilée sur la règle finale. `dir-jeu` attend la règle corrigée.
+- **Météo** (spec 028, étape 1) : règle prouvée, retouches jamais compilées. **M5, M6** : écrits, jamais lancés, à reporter sur la branche. **Tri de l'herbe** : attend le retour de Tom.
+- Quatre copies de travail retirées, gardées en correctifs (`reprise-tree.patch`) ; restent `m4-arbres`, `m7-triangles` et `planete-3a`.
+
 ## Où part le temps de la carte graphique (`dir-technique`, 26/12, 4 h 23, à lire avant de choisir un lot)
 
 Un seul passage, au calme : toundra de la naissance à l'arrêt (`24,23784`, graine 1), « élevé », 1080p, version `04e7cc7`. Une famille cachée à la fois, dans la même fenêtre. Total **34,3 ms** (quatre témoins : 34,1 à 34,5) ; 13,7 M de triangles, 4 180 appels. Il faut passer sous 33,3 ms partout, viser 16,7.
@@ -61,7 +70,7 @@ Ce qu'elles disent :
 | Lot | Consigne | Attend |
 |---|---|---|
 | Planète 3a, graine 6 | `planete-generee/CONSIGNE-3a-suite.md` ; le correctif s'applique sur `04e7cc7` | parois corrigées ; test à valider sur les graines 21 à 40 ; livraison après M3 et après la garde des vies déjà commencées (demandée à `dir-jeu`) |
-| **Vasques** (défaut joué par Tom le 26/12 : il a bu à une rivière que rien ne dessine) | `vasques/CONSIGNE.md`, décision 155 | règle : dix graines sans faute, eau à 122 m des naissances en médiane, 81 m chez Tom ; reste une mare aux naissances sans rivière (six à plus de 500 m sur onze graines), puis les empreintes ; image écrite, jamais vue ; boire et le repère : `dir-jeu` |
+| **Vasques** (défaut joué par Tom le 26/12 : il a bu à une rivière que rien ne dessine) | `vasques/CONSIGNE.md`, décision 155 | règle : dix graines sans faute, eau à 122 m des naissances en médiane, 81 m chez Tom ; mare aux naissances sans rivière écrite et prouvée ; restent les corrections des relectures (`planete-3a/CORRECTIONS.md`), les empreintes et l'image finale ; boire et le repère : `dir-jeu` |
 | Planète relue du disque à « Continuer » (planète 2) | note `planete-objets.md`, piste 2 ; format à écrire en ADR | 3a |
 | Herbe et touffes, 2a-bis | `sols/CONSIGNE-2a-bis.md` | M1, T3 |
 | Sable des rives de lac | `rives-lacs/CONSIGNE.md` | herbe et touffes, T5 |
@@ -74,7 +83,7 @@ Ce qu'elles disent :
 
 **À savoir** : le jour où la météo entre dans le monde ouvert, il faudra une seconde variante du shader du sol (pluie, flaques, neige), préparée au chargement (M1).
 
-## Reprise à neuf (25/12) : lire ceci d'abord
+## Reprise à neuf (25/12)
 
 **Fait et commité** : spec [017](../specs/017-monde-ouvert.md) (tailles, étape 0, fixe et tiré par la graine, interface `core_sim::planet`, coordonnées de preuve) ; textures lots 1 à 3 (section suivante) ; bruit du sol lu dans un volume (`d5c63de`, ronde PASS).
 
