@@ -22,7 +22,7 @@ Un corps qui entre dans l'eau, y marche, y nage ou y boit la fait bouger, et s'y
 - **L'étape 2 passe la première** : elle corrige ce qui se voit déjà, et `open_lake.gdshader` n'est pas touché par les vasques. L'étape 1 attend leur image commitée (`open_lakes.gd`, `open_world.gd`).
 - Les fichiers de `godot/world` sont écrits par l'agent de `dir-monde` ; `dir-technique` est prévenue avant chaque commit.
 - Les bêtes prennent le niveau commun à l'étape 4, pas avant.
-- Son : `touched` serait la seule source pour l'entrée dans l'eau ; `dir-son` tranche avant l'étape 1.
+- Son, accord de `dir-son` : `touched` est la seule source pour `enter`, `leave` et `stroke`. Le branchement et le retrait de la chute dans `open_moves._voice` partent dans le même commit, sinon elle devient muette. La tête qui passe sous l'eau reste dans `_voice`. `step` n'est pas écouté : `open_world._matter(at)` rend l'eau quand `level(at)` dépasse le sol de 2 cm. Une seule entrée et une seule sortie par passage, `at` à la surface, rien d'émis à la pose, au voyage ni au recentrage.
 
 ## Règles vérifiables
 
@@ -56,7 +56,7 @@ func bind(matter: ShaderMaterial) -> void
 
 - **À `dir-technique`** (`open_world.gd`, `open_land.gd`) : créer le nœud, donner `level` (mer, lacs, vasques : le plus haut), appeler `follow`, `recentre`, `clear`, et inscrire le joueur là où il l'est déjà dans `land.trail`. La gerbe passe au préchauffage du chargement (`splash.warm`).
 - **À `dir-jeu`** (`open_herds.gd:168` et `:546-549`) : lire ce même niveau pour les bêtes, aujourd'hui aveugles aux lacs ; `add_body` à la pose, `remove_body` au retrait. Appeler `sip` à chaque lampée. **Rien à écrire pour l'entrée dans l'eau du joueur** : `motor` et `_wade` suffisent.
-- **À `dir-son`** : écouter `touched`. Le son de l'entrée à pied manque ; celui de la chute et de la plongée existe dans `open_moves._voice` : choisir une seule source, sinon il sonne deux fois. Dans un lac, un pas sonne le sol sec : `open_world._matter` doit lire `level`.
+- **À `dir-son`** : écouter `touched`, selon l'accord noté plus haut ; le prévenir au commit de `water_stir.gd`.
 
 ## Étape 1. Le joueur dans un lac
 
