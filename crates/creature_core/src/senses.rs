@@ -124,9 +124,9 @@ impl Senses {
                     |b: &&Ball| b.source == usize::from(place.segment) && b.along > spot.along;
                 let own = |b: &&Ball| welded(recipe, b.source, usize::from(place.segment));
                 let body = balls.iter().filter(|b| !skull || (!snout(b) && !own(b)));
-                let body: Vec<&Ball> = body.collect();
+                let body: Vec<Screen> = body.filter_map(|b| Screen::of(b, from)).collect();
                 for (ray, seen) in seen[side].iter_mut().enumerate() {
-                    *seen |= sees(from, (gaze, cone), ray, &body);
+                    *seen |= sees((gaze, cone), ray, &body);
                 }
             }
         }
@@ -246,22 +246,40 @@ fn balls(layout: &Layout) -> Vec<Ball> {
     balls
 }
 
+/// Une boule qui peut barrer l'horizon d'un œil : sa place vue de l'œil, à plat, et le carré de sa
+/// demi-épaisseur à cette hauteur. Rien ici ne dépend du rayon : calculé une fois par œil.
+struct Screen {
+    x: i64,
+    z: i64,
+    slice: i64,
+}
+
+impl Screen {
+    /// `None` : trop haute ou trop basse pour le regard, ou elle contient l'œil (celle d'un segment
+    /// voisin noyé dans la tête).
+    fn of(ball: &Ball, from: [i64; 3]) -> Option<Self> {
+        let to: [i64; 3] = std::array::from_fn(|k| ball.center[k] - from[k]);
+        let slice = ball.radius * ball.radius - to[1] * to[1];
+        let inside = to[0] * to[0] + to[2] * to[2] <= slice;
+        (slice > 0 && !inside).then_some(Self {
+            x: to[0],
+            z: to[2],
+            slice,
+        })
+    }
+}
+
 /// Le rayon 0 part droit devant, puis on tourne vers la gauche.
-fn sees(from: [i64; 3], (gaze, cone): ([i64; 3], i64), ray: usize, balls: &[&Ball]) -> bool {
+fn sees((gaze, cone): ([i64; 3], i64), ray: usize, screens: &[Screen]) -> bool {
     let half = RAYS as i64 / 2;
     let (x, z) = (sin_turn(ray as i64, half), cos_turn(ray as i64, half));
     if dot([x, 0, z], gaze) < cone * UNIT {
         return false;
     }
-    balls.iter().all(|b| {
-        let to: [i64; 3] = std::array::from_fn(|k| b.center[k] - from[k]);
-        // Demi-épaisseur de la boule à la hauteur de l'œil.
-        let slice = b.radius * b.radius - to[1] * to[1];
-        let along = (to[0] * x + to[2] * z) / UNIT;
-        let across = (to[0] * z - to[2] * x) / UNIT;
-        // Une boule qui contient l'œil est celle d'un segment voisin noyé dans la tête.
-        let inside = to[0] * to[0] + to[2] * to[2] <= slice;
-        slice <= 0 || along <= 0 || inside || across * across >= slice
+    screens.iter().all(|s| {
+        let along = (s.x * x + s.z * z) / UNIT;
+        let across = (s.x * z - s.z * x) / UNIT;
+        along <= 0 || across * across >= s.slice
     })
 }
 

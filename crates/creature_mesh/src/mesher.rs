@@ -12,6 +12,8 @@ use fast_surface_nets::glam::{Affine3A, Vec3};
 use fast_surface_nets::ndshape::RuntimeShape;
 use fast_surface_nets::{surface_nets, SurfaceNetsBuffer};
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Quality {
@@ -76,17 +78,44 @@ impl Quality {
 pub enum MeshError {
     /// La grille n'a rencontré aucune surface.
     EmptySurface,
+    /// Plus personne n'attend cette peau ([`Stop`]).
+    Stopped,
 }
 
 impl fmt::Display for MeshError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             MeshError::EmptySurface => write!(f, "the implicit field produced no surface"),
+            MeshError::Stopped => write!(f, "the mesh was stopped"),
         }
     }
 }
 
 impl std::error::Error for MeshError {}
+
+/// Un drapeau que lève celui qui n'attend plus une peau. Le calcul le lit entre deux étapes et rend
+/// la main sans résultat : une peau arrêtée n'existe pas, elle ne peut entrer dans aucun cache.
+/// Les copies partagent le même drapeau, qui ne redescend jamais.
+#[derive(Clone, Debug, Default)]
+pub struct Stop(Arc<AtomicBool>);
+
+impl Stop {
+    pub fn raise(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+
+    pub fn raised(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+
+    fn check(&self) -> Result<(), MeshError> {
+        if self.raised() {
+            Err(MeshError::Stopped)
+        } else {
+            Ok(())
+        }
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct CreatureMesh {
@@ -127,7 +156,16 @@ impl CreatureMesh {
 }
 
 pub fn build(recipe: &Recipe, quality: Quality) -> Result<CreatureMesh, MeshError> {
-    build_on(recipe, Skeleton::of(recipe), quality)
+    build_until(recipe, quality, &Stop::default())
+}
+
+/// [`build`], qui rend [`MeshError::Stopped`] peu après que `stop` est levé.
+pub fn build_until(
+    recipe: &Recipe,
+    quality: Quality,
+    stop: &Stop,
+) -> Result<CreatureMesh, MeshError> {
+    build_on(recipe, Skeleton::of(recipe), quality, stop)
 }
 
 /// La même créature avec une tête imposée : la recette ne sait pas encore les demander toutes.
@@ -138,20 +176,22 @@ pub fn build_with_head(
 ) -> Result<CreatureMesh, MeshError> {
     let mut skeleton = Skeleton::of(recipe);
     skeleton.set_head(recipe, head);
-    build_on(recipe, skeleton, quality)
+    build_on(recipe, skeleton, quality, &Stop::default())
 }
 
 fn build_on(
     recipe: &Recipe,
     skeleton: Skeleton,
     quality: Quality,
+    stop: &Stop,
 ) -> Result<CreatureMesh, MeshError> {
+    stop.check()?;
     let (pieces, mut field, grid) = fit_grid(&skeleton, quality);
-    let mut buffer = surface(&field, &grid);
+    let mut buffer = surface(&field, &grid, stop)?;
     if !in_one_piece(&buffer) {
         // Mieux vaut deux pattes soudées qu'une patte tranchée.
         field = field.joined();
-        buffer = surface(&field, &grid);
+        buffer = surface(&field, &grid, stop)?;
     }
     if buffer.indices.is_empty() {
         return Err(MeshError::EmptySurface);
@@ -173,15 +213,19 @@ fn build_on(
         &neighbours,
         grid.step,
         quality.passes(),
+        stop,
     );
+    stop.check()?;
     for _ in 0..quality.subdivisions() {
         if !refine::subdivide(&index, &mut positions, &mut indices) {
             break;
         }
         neighbours = Neighbours::of(&indices, positions.len());
-        refine::settle(&index, &mut positions, &neighbours, grid.step, 2);
+        refine::settle(&index, &mut positions, &neighbours, grid.step, 2, stop);
+        stop.check()?;
     }
     let mut normals = refine::normals(&index, &positions, &indices, grid.step);
+    stop.check()?;
     let mut weights = skin_weights(
         &skeleton,
         &index,
@@ -189,6 +233,7 @@ fn build_on(
         &neighbours,
         quality.diffusion(),
     );
+    stop.check()?;
     let horn = horn::sew(
         &anatomy::horns(&skeleton),
         quality.horn_sides(),
@@ -215,13 +260,14 @@ fn build_on(
 /// Choisit le pas : le plus fin qui respecte le nombre de triangles visé et le plafond de points.
 /// Agrandir le pas épaissit les os trop fins, donc l'aire et la boîte : on recalcule à chaque tour.
 /// La peau brute, telle que la grille voit le champ.
-fn surface(field: &Field, grid: &Grid) -> SurfaceNetsBuffer {
-    let values = field.sample(grid);
+fn surface(field: &Field, grid: &Grid, stop: &Stop) -> Result<SurfaceNetsBuffer, MeshError> {
+    let values = field.sample_until(grid, stop);
+    stop.check()?;
     let mut buffer = SurfaceNetsBuffer::default();
     let last = grid.size.map(|s| s - 1);
     let shape = RuntimeShape::<u32, 3>::new(grid.size);
     surface_nets(&values, &shape, [0; 3], last, &mut buffer);
-    buffer
+    Ok(buffer)
 }
 
 /// Tous les sommets se rejoignent-ils par des arêtes ?

@@ -93,7 +93,7 @@ Ces trois premiers points devaient être contrôlés au film de vol du lot C2.
 
 - Ailes fermées résolues une image sur deux.
 - Motif de peau calculé sur quatre fils, identique au bit près.
-- Niveaux de détail du maillage des créatures à l'écran : non vérifié.
+- Niveaux de détail du maillage : fabriqués en Rust le 26/12 (plus bas), pas encore branchés.
 
 ## Où part le temps d'un corps (mesure du 22/12/2026, 20 h 15, chantier de la décision 88)
 
@@ -153,3 +153,58 @@ Chaque œil dessinait deux sphères de 48 secteurs sur 32 anneaux (3 000 triangl
 ```
 
 Le corps attend sur place, caméra fixe ; la sonde mesure l'image entière puis la même en retirant une famille à la fois (yeux, paupières, duvet, organes, voiles, ombres portées, matière de la peau remplacée par une matière unie, corps entier). Une ligne `GPU_PROBE` par coupe : temps de la carte, écart à la référence, triangles, appels de dessin. `--shot=fichier.png` écrit l'image de référence et s'arrête. **Les temps ne valent que si aucune autre fenêtre Godot ne tourne** (règle de `docs/studio/perf.md` : seule `dir-technique` mesure des temps d'image) ; mon seul passage complet a été pris pendant un banc d'une autre direction et ne vaut rien. Les nombres de triangles et d'appels, eux, valent toujours. Outil de mesure seulement : aucune coupe n'est un réglage du jeu.
+
+## Niveaux de détail de la peau (lot K4, 26/12/2026)
+
+`creature_mesh::lod` fabrique, pour une peau cuite, des listes de triangles plus courtes **sur les mêmes sommets** : positions, poids et robe ne bougent pas. Chaque niveau vise la moitié des triangles du précédent, cinq niveaux au plus. Un sommet s'efface sur un voisin, le moins cher d'abord (erreur quadratique de Garland et Heckbert, 1997 ; meshoptimizer procède de même, aucune ligne reprise). Aucun hasard, aucun fil, aucune table de hachage : même peau, mêmes niveaux.
+
+Tenu à chaque niveau, et vérifié par `tests/lod.rs` sur 200 corps au hasard et les quatre corps du joueur :
+
+- une peau fermée reste fermée ; un bord ouvert (paupière) reste une boucle, sur des sommets de ce bord ;
+- chaque os garde de la peau, et la couture entre deux os reste entre ces deux os ;
+- aucune face retournée ni dédoublée. La peau entière a déjà quelques faces que ses normales lissées contredisent, au fond de plis : un niveau peut les garder, pas en faire d'autres.
+
+Chaque niveau porte ses écarts, en mètres, mesurés au pire sommet de la peau entière :
+
+| Champ | Sens |
+|---|---|
+| `gap` | écart de forme au repos |
+| `posed` | le même, toutes articulations pliées de 0,5 rad (quatre poses d'essai) |
+| `tint` | écart de teinte du motif (0 à 1) × distance au sommet gardé le plus proche |
+| `reach` | le pire des trois, strictement croissant : la clé que Godot compare au pixel |
+
+Relevé sur 17 corps cuits (les sept corps du joueur et d'exemple, dix espèces des mondes 2312 et 7841), motif entier, au milieu et au pire ; 46 000 triangles environ au départ, 87 000 au plus :
+
+| Niveau | Triangles | `gap` (mm) | `posed` (mm) | `tint` (mm) | Clé (mm) | Pris au-delà de, au milieu | au plus tôt | au plus tard |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 23 000 | 1,1 (5,9) | 1,2 (5,9) | 3,1 (9,3) | 3,1 (9,3) | 6 m | 1,8 m | 17 m |
+| 2 | 11 500 | 2,9 (10,1) | 2,9 (10,1) | 6,5 (17,2) | 6,5 (17,2) | 12 m | 4,2 m | 32 m |
+| 3 | 5 800 | 6,5 (20,6) | 6,5 (20,6) | 12,8 (32,2) | 12,8 (32,2) | 24 m | 6,8 m | 60 m |
+| 4 | 2 900 | 11,3 (32,3) | 11,3 (32,3) | 20,8 (54,1) | 20,8 (54,1) | 39 m | 13 m | 101 m |
+| 5 | 1 400 | 18,2 (41,9) | 23,5 (47,2) | 46,7 (129) | 46,7 (129) | 87 m | 27 m | 242 m |
+
+« Pris au-delà de » est un calcul, pas un relevé : clé, seuil d'un demi-pixel, image de 1080 lignes, champ vertical de 60°. « Au plus tôt » est le corps le plus fin du relevé de chaque niveau (2312-13 aux niveaux 1, 4 et 5), « au plus tard » le plus difficile. Un corps peut avoir moins de cinq niveaux : un niveau qui s'écarterait de plus de 50 mm, ou de 2 % du corps s'il est grand, est refusé avec les suivants (un corps sur 17 ici, au niveau 5 ; des corps extrêmes du hasard n'en ont aucun). Durée : 1,6 s au milieu contre 1,0 s pour le maillage, 6,2 s au pire, sur le fil de fond, machine partagée (à confirmer au calme).
+
+Refaire ce relevé : `cargo run --release -p creature_mesh --example mesh_print -- <fichier> niveaux`. Le même exemple sans `niveaux` écrit l'empreinte au bit près de 47 peaux, à comparer avant et après tout changement du maillage, sur la même machine.
+
+### À brancher (pas posé : pont et scripts sont à d'autres)
+
+Le moteur prend le dernier niveau dont `clé × échelle ÷ distance` reste sous le seuil en pixels de la vue ([`mesh_surface_get_lod`](https://github.com/godotengine/godot/blob/master/servers/rendering/renderer_rd/storage_rd/mesh_storage.h), lu sur la branche `master`, pas sur la 4.8) : la clé est donc un écart en mètres. Le profil « élevé » a un seuil de 1,5 px ; `lod_bias = 3` le ramène à 0,5 px.
+
+- **Demande** : clé `levels` du motif donné à `CreatureBody.grow_skin`, posée par `open_herds.gd` seulement. Elle entre dans `SkinKey` : une peau avec niveaux et une peau sans niveau se gardent à part. L'éditeur et l'ébauche n'en demandent pas.
+- **Pont** : `levelled_until(stop)` après `wear`, puis une clé `lods` dans `take_skin` (`reach` → index, retournés comme `indices`). Rien pour un corps ailé : `wing_bones` y change l'os de certains sommets après coup, l'écart mesuré ne vaudrait plus.
+- **Godot** : `living_skin.gd` donne `lods` à `add_surface_from_arrays` et le met dans l'empreinte du maillage partagé ; `body_build.gd` donne aux muscles le même `lod_bias` que la peau.
+- La peau attend ses niveaux : les ajouter après coup voudrait refaire et renvoyer le maillage sur le fil principal.
+
+Limites :
+
+- la carte pose toujours **tous** les sommets de chaque bête, quel que soit le niveau : seuls les triangles diminuent (couleur, profondeur, ombres) ;
+- la distance se compte jusqu'à la boîte du nœud, et `custom_aabb` (8 × 6 × 8 m) la raccourcit de quelques mètres : le niveau choisi est plus fin que nécessaire, jamais plus grossier ;
+- un corps ailé n'a pas de niveaux une fois branché ;
+- rien n'a encore été vu à l'écran.
+
+## Arrêter une peau que plus personne n'attend (lot K4, 26/12/2026)
+
+`Stop` est un drapeau partagé entre celui qui attend et le fil qui calcule. `build_until`, `grow_until` et `Dressed::levelled_until` le lisent entre deux étapes (tranche de grille, passe d'affinage, tour du motif, niveau) et ne rendent alors **aucune** peau : rien ne peut entrer dans un cache. `build`, `grow` et `dress` donnent les mêmes octets qu'avant. Tous les fils du motif quittent au même tour (`Rendezvous`). Ne s'interrompent pas : la diffusion des poids (`skin.rs`), le choix de la grille, les lissages d'avant le motif et la pose du visage ; leur durée n'a pas été mesurée, donc l'attente la plus longue d'un arrêt non plus.
+
+Dans le pont, pas encore posé : un champ `stop` dans `CreatureBody`. `grow_skin` rappelé et `Drop` lèvent l'arrêt en cours, attendent le fil, puis repartent (ou s'en vont).

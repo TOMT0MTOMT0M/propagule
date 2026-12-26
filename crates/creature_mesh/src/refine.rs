@@ -2,6 +2,7 @@
 //! reposé sur le champ exact, et les membres trop fins pour la grille sont subdivisés.
 
 use crate::field::{FieldIndex, WORKERS};
+use crate::mesher::Stop;
 use fast_surface_nets::glam::Vec3;
 use std::collections::HashMap;
 
@@ -50,13 +51,15 @@ impl Neighbours {
     }
 }
 
-/// Lisse les sommets le long de la peau et les pose sur le champ.
+/// Lisse les sommets le long de la peau et les pose sur le champ. S'arrête en chemin si `stop` est
+/// levé : les positions ne valent alors plus rien.
 pub fn settle(
     index: &FieldIndex,
     positions: &mut Vec<Vec3>,
     neighbours: &Neighbours,
     step: f32,
     passes: usize,
+    stop: &Stop,
 ) {
     let probe = step * PROBE;
     let project = |p: Vec3| {
@@ -72,7 +75,7 @@ pub fn settle(
     let mut normals = vec![Vec3::ZERO; positions.len()];
     for pass in 0..passes {
         in_parallel(positions, &mut normals, |p, n| (*p, *n) = project(*p));
-        if pass + 1 == passes {
+        if pass + 1 == passes || stop.raised() {
             break;
         }
         let relaxed = (0..positions.len()).map(|i| {

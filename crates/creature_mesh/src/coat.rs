@@ -6,7 +6,8 @@
 
 use crate::field::{smoothstep, Grid, WORKERS};
 use crate::heads::{Face, Head};
-use crate::mesher::CreatureMesh;
+use crate::lod::Level;
+use crate::mesher::{CreatureMesh, Stop};
 use crate::refine::Neighbours;
 use crate::skeleton::{Bone, Skeleton};
 use crate::skin::{SkinWeights, INFLUENCES};
@@ -20,7 +21,7 @@ use creature_core::{
 use fast_surface_nets::glam::Vec3;
 use std::f32::consts::TAU;
 use std::ops::Range;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
 /// Réglages de Gray-Scott. `axis` > 1 allonge le motif en travers du corps (rayures).
 #[derive(Clone, Copy, Debug)]
@@ -69,6 +70,9 @@ pub struct Dressed {
     pub mouth: [f32; 4],
     /// Position (gauche) et rayon.
     pub nostril: [f32; 4],
+    /// Niveaux de détail, du plus fin au plus grossier. Vide tant que [`Dressed::levelled`] n'est
+    /// pas passé.
+    pub levels: Vec<Level>,
 }
 
 /// Un corps et sa peau, sans visage : tout ce qui coûte cher, et qui ne dépend que des segments
@@ -82,8 +86,22 @@ pub struct Grown {
 
 /// Fait pousser la peau d'un maillage.
 pub fn grow(mesh: CreatureMesh, pattern: &Pattern) -> Grown {
+    grown(mesh, pattern, &Stop::default())
+}
+
+/// [`grow`], qui rend `None` peu après que `stop` est levé.
+pub fn grow_until(mesh: CreatureMesh, pattern: &Pattern, stop: &Stop) -> Option<Grown> {
+    if stop.raised() {
+        return None;
+    }
+    let grown = grown(mesh, pattern, stop);
+    (!stop.raised()).then_some(grown)
+}
+
+/// Ne vaut rien si `stop` a été levé en chemin.
+fn grown(mesh: CreatureMesh, pattern: &Pattern, stop: &Stop) -> Grown {
     let near = Neighbours::of(&mesh.indices, mesh.positions.len());
-    let coat = attributes(&mesh, &near, pattern);
+    let coat = attributes(&mesh, &near, pattern, stop);
     Grown { mesh, coat }
 }
 
@@ -104,6 +122,7 @@ impl Grown {
             eyes: eyes(&mesh, head),
             mouth: mouth(&mesh, head),
             nostril: nostril(&mesh, head),
+            levels: Vec::new(),
             mesh,
         };
         let eyes = dressed.eyes.clone();
@@ -151,7 +170,7 @@ fn smooth(near: &Neighbours, values: &mut Vec<f32>, passes: usize) {
     }
 }
 
-fn attributes(mesh: &CreatureMesh, near: &Neighbours, pattern: &Pattern) -> Vec<Coat> {
+fn attributes(mesh: &CreatureMesh, near: &Neighbours, pattern: &Pattern, stop: &Stop) -> Vec<Coat> {
     let bones = &mesh.skeleton.bones;
     let count = mesh.positions.len();
     let (lo, hi) = extent(&mesh.positions);
@@ -194,7 +213,7 @@ fn attributes(mesh: &CreatureMesh, near: &Neighbours, pattern: &Pattern) -> Vec<
         .collect();
     smooth(near, &mut curve, 3);
 
-    let motif = gray_scott(mesh, near, &dorsal, pattern, WORKERS);
+    let motif = gray_scott(mesh, near, &dorsal, pattern, (WORKERS, stop));
     let girth = bones
         .iter()
         .filter(|b| b.kind == SegmentKind::Axis)
@@ -240,19 +259,25 @@ fn extent(points: &[Vec3]) -> (Vec3, Vec3) {
 
 /// Point de rendez-vous des fils, à chaque itération du motif : une attente active, bien plus
 /// courte que le sommeil d'un fil.
-struct Rendezvous {
+struct Rendezvous<'a> {
     workers: usize,
+    stop: &'a Stop,
+    /// Le drapeau, lu une seule fois par tour : tous les fils quittent au même tour, ou aucun.
+    over: AtomicBool,
     arrived: AtomicUsize,
     round: AtomicUsize,
 }
 
-impl Rendezvous {
-    fn wait(&self) {
+impl Rendezvous<'_> {
+    /// Rend `false` s'il faut s'arrêter là.
+    fn wait(&self) -> bool {
         let round = self.round.load(Ordering::Acquire);
         if self.arrived.fetch_add(1, Ordering::AcqRel) + 1 == self.workers {
             self.arrived.store(0, Ordering::Relaxed);
+            let over = self.stop.raised();
+            self.over.store(over, Ordering::Relaxed);
             self.round.store(round.wrapping_add(1), Ordering::Release);
-            return;
+            return !over;
         }
         let mut spins = 0u32;
         while self.round.load(Ordering::Acquire) == round {
@@ -264,6 +289,7 @@ impl Rendezvous {
                 std::thread::yield_now();
             }
         }
+        !self.over.load(Ordering::Relaxed)
     }
 }
 
@@ -286,7 +312,7 @@ fn gray_scott(
     near: &Neighbours,
     dorsal: &[f32],
     pattern: &Pattern,
-    workers: usize,
+    (workers, stop): (usize, &Stop),
 ) -> Vec<f32> {
     let count = mesh.positions.len();
     let mut starts = Vec::with_capacity(count + 1);
@@ -338,6 +364,8 @@ fn gray_scott(
     };
     let meet = Rendezvous {
         workers,
+        stop,
+        over: AtomicBool::new(false),
         arrived: AtomicUsize::new(0),
         round: AtomicUsize::new(0),
     };
@@ -353,7 +381,9 @@ fn gray_scott(
                         (next, now)
                     };
                     step(from, to, mine.clone());
-                    meet.wait();
+                    if !meet.wait() {
+                        return;
+                    }
                 }
             });
         }
@@ -851,7 +881,7 @@ mod tests {
         let near = Neighbours::of(&mesh.indices, mesh.positions.len());
         let dorsal = vec![0.4; mesh.positions.len()];
         let bits = |workers| -> Vec<u32> {
-            let motif = gray_scott(&mesh, &near, &dorsal, &PATTERN, workers);
+            let motif = gray_scott(&mesh, &near, &dorsal, &PATTERN, (workers, &Stop::default()));
             motif.iter().map(|v| v.to_bits()).collect()
         };
         let alone = bits(1);

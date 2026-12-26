@@ -8,6 +8,7 @@
 //! Deux pattes ne se raccordent jamais entre elles ([`Shape::leg`]) : chacune se fond dans le tronc
 //! pour son compte, et un vide les sépare là où elles se toucheraient ([`Field::apart`]).
 
+use crate::mesher::Stop;
 use fast_surface_nets::glam::Vec3;
 
 /// Valeur d'un point de grille loin de toute forme.
@@ -691,6 +692,11 @@ impl Field {
     /// Échantillonne le champ sur une grille, par blocs. Une lecture au centre dit si la peau peut
     /// traverser le bloc ; sinon tout le bloc reçoit cette valeur, dont seul le signe compte.
     pub fn sample(&self, grid: &Grid) -> Vec<f32> {
+        self.sample_until(grid, &Stop::default())
+    }
+
+    /// [`Field::sample`], qui laisse le reste de la grille vide dès que `stop` est levé.
+    pub(crate) fn sample_until(&self, grid: &Grid, stop: &Stop) -> Vec<f32> {
         let mut values = vec![FAR; grid.len()];
         let layer = grid.size[0] as usize * grid.size[1] as usize * BLOCK;
         let slabs: Vec<_> = values.chunks_mut(layer).enumerate().collect();
@@ -703,6 +709,9 @@ impl Field {
             for share in shares {
                 scope.spawn(move || {
                     for (z, slab) in share {
+                        if stop.raised() {
+                            return;
+                        }
                         self.sample_slab(grid, z, slab);
                     }
                 });
