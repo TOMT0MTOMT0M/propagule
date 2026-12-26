@@ -62,6 +62,10 @@ static func moon_share(age: float) -> float                   ## part de lumièr
   Il continue de descendre : 0,012 à −3°, 0 à −6°. Il éteint aussi la voûte grise du ciel couvert (`wx_cloud`).
 - **Le sol du crépuscule.** Les nuages restés blancs l'éclairaient par la carte d'ambiance ; éteints, il tombe au noir entre le soleil et la lune. `dusk_air`, l'air de nuit de `day_light.gd`, entre donc dans cette carte seule (`sky.gdshader`, 0 par défaut). À h = 1,4 et 2,8, le bas de l'image n'est pas plus noir que dans le témoin, et il s'assombrit sans creux de 1,15 à 1,6.
 - **Pas d'étoile avant −2°** : `star_light` (1 par défaut) monte de 0 à −2° à 1 à −6°. L'étape 3 le remplacera par une limite de magnitude.
+- **Étape 1 bis**, d'après le `juge` (6/10) :
+  - une colline du fond n'est jamais plus claire que le ciel derrière elle de h = 1,25 à 1,6 et à l'aube, et ne fait que s'assombrir : `far_share`, et une brume qui ne lit plus la carte du ciel au crépuscule ;
+  - un nuage du jour cache les étoiles et la lune (`cloud_hides`, 0 par défaut) ;
+  - à l'aube, le liseré cuit perd son rouge du côté du couchant avant le lever, et la teinte vient du vrai soleil (`cloud_turn`, nul par défaut) ; le relief cuit reste : au moins 50 % de l'écart clair-sombre d'un gros nuage à h = 2,8, 80 % à 2,85 et après. Rééclairage : spec 036.
 
 - Vérifier ce qui se réveille avec `night` : étalonnage (`grade.gd:83`), mise au point (`landscape_proof.gd:525`), chemin de lune (`glint_gain`).
 - **Preuve** : `open_sky_proof.gd` sans fenêtre (règles 2, 3 et 10 sur des heures écrites) ; une fenêtre, cinq heures, deux regards (couchant, lune), au lac et en prairie, avec le témoin ; `juge`.

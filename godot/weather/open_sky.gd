@@ -31,14 +31,34 @@ const STARS_FULL := -6.0
 ## L'éclairage global ne lit l'ambiance que dans la carte du ciel, et la lumière le garde jusqu'à cette part
 ## de nuit (`_set_bounce`). Sans l'air de nuit dans cette carte, le sol est noir entre soleil et lune.
 const BOUNCED := 0.85
-## Ce que l'éclairage global perd dans l'herbe et sous les arbres, en plein crépuscule : il faut l'air
-## d'autant plus fort dans la carte. Calé en jeu, prairie, de h 1,15 à 1,6.
-const LOST := 2.1
+## Par part de nuit : `NEED`, combien l'air doit être plus fort dans la carte pour que le sol en garde assez
+## (l'éclairage global en perd dans l'herbe et sous les arbres) ; `FAR`, ce que la couleur d'ambiance donne
+## hors de portée de l'éclairage global, donc aux collines, et partout quand il est coupé. Calés en jeu et
+## par le calcul de `open_sky_proof.gd` : le sol ne fait que s'assombrir du coucher à la lune, et une colline
+## reste sous le ciel derrière elle.
+const NIGHTS: Array[float] = [0.0, 0.19, 0.35, 0.62, 0.78, 0.91, 1.0]
+const NEED: Array[float] = [1.0, 1.24, 1.70, 2.15, 2.60, 2.60, 3.0]
+const FAR: Array[float] = [0.0, 0.176, 0.29, 0.74, 0.77, 0.78, 1.66]
+## Parts de nuit entre lesquelles la brume de distance cesse de lire la carte du ciel, très floue, où l'air
+## de nuit est bien plus fort que le ciel qu'on voit ; et sa clarté, sous celle du ciel à l'horizon : au
+## crépuscule, puis de nuit.
+const HAZE_FROM := 0.35
+const HAZE_ALONE := 0.47
+const HAZE_DUSK := 0.018
+const HAZE_NIGHT := 0.007
+## Écart au cap de cuisson des nuages (degrés) où leurs bords rouges sont du mauvais côté, et hauteurs du
+## soleil entre lesquelles ils reviennent à leur cuisson : une fois levé, son relief vaut mieux.
+const TURNED_FROM := 30.0
+const TURNED_FULL := 90.0
+const PLAIN_FROM := -0.6
+const PLAIN_FULL := 1.6
 
 var _seed := 1
 var _dome: ShaderMaterial
 var _light: RefCounted
 var _sent := {}
+## Part du ciel dans la brume de distance, telle que le paysage la règle.
+var _haze_sky := 0.0
 
 
 ## `light` : la lumière du jour, déjà posée à l'heure dite quand `follow` est appelé.
@@ -46,6 +66,7 @@ func _init(world_seed: int, dome: ShaderMaterial, light: RefCounted) -> void:
 	_seed = world_seed
 	_dome = dome
 	_light = light
+	_haze_sky = light._land._environment.fog_aerial_perspective
 
 
 ## Une image, juste après la lumière.
@@ -58,11 +79,18 @@ func follow(day: int, hour: float) -> void:
 	var high: float = _light.height_at(hour)
 	_put(&"cloud_day", cloud_day(high))
 	_put(&"cloud_shade", cloud_shade(high))
+	_put(&"cloud_turn", cloud_turn(high, _light._course()))
+	_put(&"cloud_hides", 1.0)
 	_put(&"star_light", star_light(high))
 	_put(&"dusk_air", dusk_air(_light.night, energy))
 	# Heure figée : la lumière ne rend pas l'ambiance à chaque image, on n'y touche pas.
 	if _light.runs:
 		air.ambient_light_energy *= far_share(_light.night, air.ambient_light_sky_contribution)
+		var alone := smoothstep(HAZE_FROM, HAZE_ALONE, _light.night)
+		air.fog_aerial_perspective = _haze_sky * (1.0 - alone)
+		var bright := air.fog_light_color.srgb_to_linear().get_luminance() * air.fog_light_energy
+		var haze := lerpf(HAZE_DUSK, HAZE_NIGHT, smoothstep(0.5, 0.65, _light.night))
+		air.fog_light_energy *= lerpf(1.0, minf(haze / maxf(bright, 0.001), 1.0), alone)
 
 
 ## Lumière directe qui reste aux nuages sous un soleil à `high` degrés.
@@ -77,6 +105,15 @@ static func cloud_shade(high: float) -> float:
 	return lerpf(SHADE[int(at)], SHADE[int(at) + 1], fposmod(at, 1.0)) if at < HIGH.size() - 1 else SHADE[-1]
 
 
+## Vers le vrai soleil, à plat, long de la part où les nuages sont teintés d'après lui ; nul quand il est
+## du côté de la cuisson. `turn` : son cap.
+static func cloud_turn(high: float, turn: float) -> Vector3:
+	var apart := absf(wrapf(turn - DayLight.DUSK_TURN, -180.0, 180.0))
+	var part := smoothstep(TURNED_FROM, TURNED_FULL, apart) * (1.0 - smoothstep(PLAIN_FROM, PLAIN_FULL, high))
+	var way := PI + deg_to_rad(turn)
+	return Vector3(sin(way), 0.0, cos(way)) * part
+
+
 ## Éclat des étoiles ; la Voie lactée, plus pâle, le prend deux fois et vient donc après.
 static func star_light(high: float) -> float:
 	return smoothstep(STARS_FROM, STARS_FULL, high)
@@ -89,12 +126,10 @@ static func dusk_air(night: float, energy: float) -> Vector3:
 	return Vector3(air.r, air.g, air.b) * _dusk(night) * _need(night) / maxf(energy, 0.01)
 
 
-## Hors de portée de l'éclairage global, le sol reçoit la carte et la couleur d'ambiance : ce qu'il faut
-## garder de leur somme pour que `LOST` n'y compte pas. Sans cela, les collines luisent.
+## Ce qu'il faut garder de la couleur d'ambiance pour qu'elle donne `FAR`.
 static func far_share(night: float, from_sky: float) -> float:
-	var plain := 1.0 - from_sky
-	var added := from_sky * _dusk(night)
-	return (plain + added) / maxf(plain + added * _need(night), 0.001) if added > 0.0 else 1.0
+	var plain := (1.0 - from_sky) * lerpf(1.0, DayLight.NIGHT_POWER, night)
+	return minf(_along(FAR, night) / plain, 1.0) if plain > 0.0 and night < 1.0 else 1.0
 
 
 static func _dusk(night: float) -> float:
@@ -102,7 +137,15 @@ static func _dusk(night: float) -> float:
 
 
 static func _need(night: float) -> float:
-	return 1.0 + LOST * smoothstep(0.0, 0.9, night)
+	return _along(NEED, night)
+
+
+## La valeur de `row` à cette part de nuit.
+static func _along(row: Array[float], night: float) -> float:
+	for i in NIGHTS.size() - 1:
+		if night < NIGHTS[i + 1]:
+			return lerpf(row[i], row[i + 1], inverse_lerp(NIGHTS[i], NIGHTS[i + 1], night))
+	return row[-1]
 
 
 ## 0 nouvelle, 0,5 pleine. Toujours pleine jusqu'à l'étape 2 de la spec.

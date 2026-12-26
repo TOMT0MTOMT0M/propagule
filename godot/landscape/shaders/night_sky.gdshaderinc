@@ -14,6 +14,10 @@ uniform vec3 moon_dir = vec3(-0.6, 0.5, 0.6);
 // lumière du ciel sur leurs côtés à l'ombre (`weather/open_sky.gd`). À 1, tels qu'ils sont cuits.
 uniform vec3 cloud_day = vec3(1.0);
 uniform float cloud_shade = 1.0;
+// Vers le vrai soleil, à plat. Plus il est long, plus la teinte des nuages vient de lui et non de leur
+// cuisson ; nul, ils restent tels que cuits.
+uniform vec3 cloud_turn = vec3(0.0);
+uniform float cloud_hides = 0.0; // à 1, un nuage du jour cache les étoiles et la lune derrière lui
 uniform float star_light = 1.0; // éclat des étoiles, 0 tant que le soir est trop clair pour elles
 const float CLOUD_SHADED = 0.45; // clarté d'un côté à l'ombre, mesurée sur la cuisson
 
@@ -30,7 +34,19 @@ vec3 sky_cover(vec3 dir, vec3 base) {
 		// Au-delà de cette clarté, c'est du soleil : les deux parts s'ajoutent, le relief ne s'inverse pas.
 		float clear = dot(cloud.rgb, vec3(0.2126, 0.7152, 0.0722)) / max(1.0 - cloud.a, 0.001);
 		float sunny = max(1.0 - CLOUD_SHADED / max(clear, 0.001), 0.0);
-		base = base * cloud.a + cloud.rgb * (cloud_shade + (cloud_day - cloud_shade) * sunny);
+		vec3 lit = cloud.rgb * (cloud_shade + (cloud_day - cloud_shade) * sunny);
+		float turned = length(cloud_turn);
+		if (turned > 0.0) {
+			// La cuisson garde son relief ; sa part de soleil, du mauvais côté, est adoucie, et sa teinte
+			// vient du vrai soleil : chaude vers lui, presque grise à l'opposé, où les dessous restent froids.
+			float facing = 0.5 + 0.5 * dot(dir.xz / max(length(dir.xz), 0.001), cloud_turn.xz / turned);
+			float warm = facing * facing * facing;
+			vec3 tint = mix(vec3(dot(cloud_day, vec3(0.2126, 0.7152, 0.0722))), cloud_day, 0.55 + 0.45 * warm);
+			vec3 plain = cloud.rgb * min(CLOUD_SHADED / max(clear, 0.001), 1.0);
+			vec3 turning = cloud.rgb * (cloud_shade + (tint - cloud_shade) * sunny * 0.7);
+			lit = mix(lit, turning + plain * cloud_day * 1.2 * warm, turned);
+		}
+		base = base * cloud.a + lit;
 	}
 	// Ciel couvert : voûte grise, plus claire au zénith, soleil noyé.
 	vec3 lid = mix(vec3(0.42, 0.45, 0.50), vec3(0.62, 0.66, 0.74), up) * (0.85 + 0.3 * textureLod(dome, dir.xz * 0.45 / (up + 0.35) + 0.5, 0.0).a) * cloud_shade;
@@ -72,6 +88,8 @@ vec3 night_sky(vec3 dir, float spread, float moon_gain) {
 	float thick = clamp(max((1.0 - heap.a) * smoothstep(0.05, 0.6, wx_cloud + 0.35), lid), 0.0, 1.0);
 	float relief = mix(dot(heap.rgb, vec3(0.3, 0.5, 0.2)) * 0.6, fine, lid);
 	float open = 1.0 - thick;
+	// `thick` ne dit que la clarté du nuage : par temps clair il en laisse passer près de la moitié.
+	float bare = min(open, mix(1.0, heap.a, cloud_hides));
 
 	float above = smoothstep(0.0, 0.10, dir.y) * (1.0 - wx_fog * 0.8);
 	vec3 axis = normalize(vec3(0.50, 0.42, 0.76));
@@ -82,7 +100,7 @@ vec3 night_sky(vec3 dir, float spread, float moon_gain) {
 	vec3 milky = mix(vec3(0.016, 0.024, 0.052), vec3(0.052, 0.040, 0.042), dust * band) * band * (0.35 + 1.5 * dust * dust) * (1.0 - 0.7 * lane);
 	float wink = 0.85 + 0.15 * sin(TIME * 2.3 + dot(floor(dir * 330.0), vec3(1.7, 3.1, 2.3)));
 	vec3 stars = wide_stars(dir, spread) * wink + wide_stars(dir.zxy * 1.63, spread * 1.63) * (0.12 + 0.5 * band);
-	color += (stars * 1.1 + milky * star_light) * star_light * above * open * open;
+	color += (stars * 1.1 + milky * star_light) * star_light * above * bare * bare;
 
 	// La lune, grossie pour qu'on la lise : mers sombres, bord adouci, halo.
 	float away = acos(clamp(mu, -1.0, 1.0));
@@ -93,15 +111,15 @@ vec3 night_sky(vec3 dir, float spread, float moon_gain) {
 		float seas = smoothstep(0.42, 0.72, fbm(face * 2.3 + 4.0));
 		float limb = sqrt(max(1.0 - dot(face, face) * 0.75, 0.0));
 		vec3 rock = vec3(0.62, 0.66, 0.72) * (1.0 - 0.38 * seas) * (0.5 + 0.5 * limb) * (0.85 + 0.3 * fbm(face * 9.0));
-		color = mix(color, rock * moon_gain, disc * (1.0 - thick * 0.96));
+		color = mix(color, rock * moon_gain, disc * min(1.0 - thick * 0.96, mix(1.0, heap.a, cloud_hides)));
 	}
 	color += vec3(0.10, 0.13, 0.20) * exp(-away * 22.0) * (1.0 - thick * 0.6);
 
 	if (shower > 0.0) {
-		color += wx_shower(dir) * open * above;
+		color += wx_shower(dir) * bare * above;
 	}
 	if (star_age >= 0.0) {
-		color += vec3(0.85, 0.92, 1.0) * streak(dir, star_from, star_to, star_age) * 5.0 * open;
+		color += vec3(0.85, 0.92, 1.0) * streak(dir, star_from, star_to, star_age) * 5.0 * bare;
 	}
 
 	// Les nuages couvrent le fond : ventres sombres, liserés d'argent du côté de la lune.
