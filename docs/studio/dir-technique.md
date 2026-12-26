@@ -20,6 +20,10 @@ Ce qu'elles disent en trois lignes :
 
 **À reprendre après la campagne, vu en passant** : la première image après un recentrage du monde ouvert est floue sur les bords, nette dès la suivante (`out/essaim/dir-technique/perf-herbe/images/course-apres/9-apres-1.png`) ; peut-être le flou de mouvement qui prend le décalage pour un déplacement. En mer, `dir-creatures` a vu un aplat sombre à cette même image (`out/essaim/dir-creatures/k3/monde-rust--shots/recentrage-0-apres.png`) : cause inconnue, essai convenu avec eux.
 
+**Ronde intermédiaire, 06:36, PASS sur `1e15c7d`**, deux parcours (menu → monde ouvert, 17 captures ; ancienne rive → aube, 11 captures), 0 erreur, version jouable refigée. Dedans : lot E de `dir-jeu`, shader du sol M1, `0a104d1` (nappes), `688bf80` (herbe), `e794cfc` (reflets), peau en arrière-plan. Pose d'une bête : 11,7 ms au pire dans ce parcours.
+
+**En cours** : T1, empreintes par espèce et poses étalées (`perf-betes/`, correctifs 4 et 1, course à rejouer) ; T5, chargement du monde ouvert (`perf-chaine/3-chaine.patch`, posé seulement s'il gagne au moins une seconde). Ordre dans `open_world.gd` : version de la planète (`dir-jeu`), puis T5, puis vol et plongée (`dir-jeu`).
+
 **Lots de la phase 2, fichiers disjoints**
 
 | Lot | Contenu | Fichiers | Preuve | État |
