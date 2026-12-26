@@ -303,3 +303,10 @@ Tom, interrogé sur trois points en suspens, a répondu de choisir ce qui semble
 - **Priorités de la phase 2** : passe mouvement et triangles de l'herbe, sol, ombre des arbres (`dir-monde`) ; pose des bêtes (K1, K2 de `dir-creatures`, T1 et T4 de `dir-technique`) ; planète calculée deux fois (T2).
 - **Exceptions à « aucune mesure avant la phase 3 »** (choix du producteur) : deux diagnostics par passe en toundra, et trois passages au plus pour comparer les variantes du lot herbe ; un à la fois, par `dir-technique`.
 - **Rive** : décision 150, elle reste joignable par « Ancienne rive » tant que le monde ouvert n'a pas repris vol et plongée, pause, signes de charge, musique, météo, couvée.
+
+### 26/12, 11 h 30 : crash du PC vers 6 h 40, reprise
+
+- **Ce qui s'est passé** : arrêt net du PC vers 6 h 40, juste après la ronde intermédiaire (verte à 6 h 36 sur `1e15c7d`, version jouable figée dessus). Journal de Windows : arrêt non prévu, sans écran bleu ni fichier de crash ; cause inconnue, la charge est suspecte. Redémarrage à 11 h 24 : près de cinq heures perdues.
+- **Ce qui tient** : la branche (dernier commit `a72eeaa`, 6 h 37, contrôle d'intégrité propre, poussée sur `origin`), la version jouable, les renvois vers le SSD, les 38 copies de travail et leurs correctifs d'étape.
+- **Ce qui est perdu** : les agents en cours et tout ce qu'ils n'avaient ni commité ni déposé en correctif. Deux fichiers de `dir-creatures` étaient en cours de commit dans l'arbre principal.
+- **Reprise** : limites de charge abaissées (décision suivante du registre) ; chaque direction relit ses copies de travail, reprend ses lots non finis, puis la phase 2 continue. `dir-son` avait fini la sienne.
