@@ -18,6 +18,8 @@ Ce qu'elles disent en trois lignes :
 
 **Lacs (`e794cfc`), `juge` : 6/10, contre 4,5 avant ; mieux, à reprendre après la campagne**, images dans `out/essaim/dir-technique/perf-chaine/lac-jour/` : (1) mèches blanches laiteuses sur l'eau près du corps (vue 3, en bas à droite), déjà là avant, cause inconnue ; (2) sommet de colline absent de son reflet (vue 4) ; (3) hachures et bords en escalier dans les reflets de feuillage proche ; (4) points blancs dans les rives sombres ; (5) ni bande mouillée ni frange au bord. À vérifier en jeu, de nuit : une bande rouge brique dans l'eau. Pas vus : l'onde à la nage, la mer.
 
+**À reprendre après la campagne, vu en passant** : la première image après un recentrage du monde ouvert est floue sur les bords, nette dès la suivante (`out/essaim/dir-technique/perf-herbe/images/course-apres/9-apres-1.png`) ; peut-être le flou de mouvement qui prend le décalage pour un déplacement. En mer, `dir-creatures` a vu un aplat sombre à cette même image (`out/essaim/dir-creatures/k3/monde-rust--shots/recentrage-0-apres.png`) : cause inconnue, essai convenu avec eux.
+
 **Lots de la phase 2, fichiers disjoints**
 
 | Lot | Contenu | Fichiers | Preuve | État |
