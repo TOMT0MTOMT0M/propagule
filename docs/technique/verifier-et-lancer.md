@@ -194,6 +194,8 @@ Le producteur pose le fichier `out/studio/TOM-JOUE` dans l'arbre principal, et l
 - `verify-commit.sh` rend alors `VERIFY: FAIL (…, pas joué : Tom joue)`, code 75, sans mettre un commit en cause ; `ronde.sh` écrit la raison dans `rondes.log`.
 - `smoke.sh` et `headless-check.sh` n'ouvrent aucune fenêtre : le jeton ne les concerne pas. `machine.sh` dit la limite des passages sans affichage.
 
+**Une seule fenêtre à la fois depuis le crash du 26/12 (décision 153)**, toutes places confondues, et rien sous 8 Go de mémoire libre : `_window_max` et `_window_ram_min` dans `window-token.sh`. Une seule file pour toutes les demandes, dans l'ordre d'arrivée ; la ronde et la mesure au calme passent devant. Les nombres de places ci-dessous ne sont plus que des noms.
+
 **Petites fenêtres** (480×270, `shore-check.sh`, `world-check.sh`) : trois places à part, `window_small_take <qui> [garde en s]`. Elles suivent les mêmes règles que les captures : 3 Go de mémoire vidéo libres, rien pendant le parcours d'une ronde ni une mesure au calme. Agrandie par `SHORE_CHECK_SIZE`, la fenêtre prend une place de capture. `tour.sh`, même en petit, garde sa place lourde.
 
 Modifier `window-token.sh` : écrire le nouveau à côté, puis `mv -f`. Bash lit un script au fil de son exécution ; réécrit sur place, il casse ceux qui le lisent. Toutes les copies se renvoient à celle de l'arbre principal : pour en essayer une, la poser dans un dépôt git vide.

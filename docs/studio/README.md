@@ -59,16 +59,18 @@ Fichiers partagés : `docs/CHECKLIST.md` (chacun ses lignes), `docs/propositions
 
 Mesuré le 26 décembre à 2 h, pendant que l'autre projet de Tom compilait : 5 cœurs occupés sur 16, 15 à 19 Go de mémoire libres, carte graphique au repos, mais **`T:` occupé à 100 %** avec 9 à 14 demandes en file. `T:` est un disque dur à plateaux. C'est lui qui fait attendre les compilations, pas le processeur.
 
+**Limites abaissées depuis le crash du PC du 26/12, 6 h 40 (décision 153), tant que la cause n'est pas connue** : une seule fenêtre du jeu à la fois, trois passages Rust, rien sous 8 Go de mémoire libre, trois agents de code par direction. Les scripts les tiennent ; ne pas les contourner par une variable.
+
 | Ce qu'on lance | Au plus, sur toute la machine et tous projets confondus | Si Tom joue |
 |---|---|---|
-| Compilations et tests Rust | **quatre** passages `cargo` (mesuré le 26/12), dont une seule suite complète (`rust-tests.sh` prend seize fils à elle seule) ; rien ne part sous 6 Go de mémoire libre | deux, en priorité basse (`nice -n 10`) |
-| Fenêtres en pleine qualité | les places de `scripts/window-token.sh`, inchangées : deux lourdes, trois captures, 3 Go de mémoire vidéo libres avant chaque départ ; en pratique trois ou quatre rives (2,1 Go chacune, pic à 7,8 Go sur 8), ou **deux mondes ouverts** (2,6 Go chacun) | aucune |
-| Fenêtres et captures du monde ouvert | **deux** (mesuré le 26/12 : 5 963 Mo occupés sur 8 192, 767 sans rien ; une troisième ne tient pas) ; les lancer avec `WINDOW_PHOTO_NEED=4000` | aucune |
-| Petites fenêtres (480x270) | trois, si `machine.sh` dit « IMAGE: OUI » : elles chargent aussi les textures | aucune |
+| Compilations et tests Rust | **trois** passages `cargo` (quatre avant le crash), dont une seule suite complète (`rust-tests.sh` prend seize fils à elle seule) ; rien ne part sous 8 Go de mémoire libre | deux, en priorité basse (`nice -n 10`) |
+| Fenêtres en pleine qualité | **une seule**, toutes sortes confondues (lourde, capture, petite), tenue par `scripts/window-token.sh` : une file commune, dans l'ordre d'arrivée ; 3 Go de mémoire vidéo libres avant le départ | aucune |
+| Fenêtres et captures du monde ouvert | **une** (deux tenaient en mémoire vidéo le 26/12 : 5 963 Mo occupés sur 8 192, 767 sans rien) ; la lancer avec `WINDOW_PHOTO_NEED=4000` | aucune |
+| Petites fenêtres (480x270) | la même place unique : elles chargent aussi les textures | aucune |
 | Sans affichage | comme un passage Rust : le chargement lit le disque | une, en priorité basse |
 
 - Avant de lancer : `bash scripts/machine.sh`. Il rend `RUST: OUI|NON` et `IMAGE: OUI|NON`. Un non : on écrit autre chose et on revient ; pas de boucle.
-- **Quatre passages Rust, c'est la mémoire qui décide**, pas le disque (26/12, 4 h 25, machine au calme, compilation des tests du pont dans un dossier neuf) : un de front, 46 passages à l'heure, 15 Go libres au plus bas ; quatre, 101 et 4 Go ; six, 116 et 0 Go ; huit, plus de mémoire, la mesure a cassé. Six ne gagne que 15 % et laisse la machine au bord de la panne. C'est le pire cas : un passage qui ne recompile qu'une crate prend moins. Machine libre : on s'en sert, aucune place ne se garde « pour plus tard ».
+- **Quatre passages Rust, c'est la mémoire qui décide**, pas le disque (26/12, 4 h 25, machine au calme, compilation des tests du pont dans un dossier neuf) : un de front, 46 passages à l'heure, 15 Go libres au plus bas ; quatre, 101 et 4 Go ; six, 116 et 0 Go ; huit, plus de mémoire, la mesure a cassé. Six ne gagne que 15 % et laisse la machine au bord de la panne. Quatre laissait 4 Go : sous le nouveau plancher de 8, d'où trois. C'est le pire cas : un passage qui ne recompile qu'une crate prend moins. Machine libre : on s'en sert, aucune place ne se garde « pour plus tard ».
 - **Tom joue** : le producteur pose le fichier `out/studio/TOM-JOUE`, et le retire ensuite.
 - **Une fenêtre, plusieurs vues** : le chargement coûte plus que l'image. On groupe les vues d'un lot dans un seul passage (planche) au lieu d'une fenêtre par image.
 - **Jamais de dossier `target` partagé entre deux arbres**, ni `CARGO_TARGET_DIR` commun : Cargo peut y reprendre sans le dire le code d'un autre arbre.

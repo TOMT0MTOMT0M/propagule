@@ -6,11 +6,12 @@
 # Les passages Rust se comptent sur toute la machine, projets confondus : ils partagent disque et mémoire.
 # « IMAGE: OUI » ne remplace pas le jeton : vue.sh, tour.sh et les bancs prennent leur place eux-mêmes.
 # Drapeau : out/studio/TOM-JOUE dans l'arbre principal, posé et retiré par le producteur.
-# Limites mesurées le 26/12 : docs/studio/README.md, « La machine ».
+# Une seule fenêtre à la fois (décision 153) : le jeton la tient, « IMAGE: OUI » ne dit pas qu'elle est libre.
+# Limites : docs/studio/README.md, « La machine ».
 set -u
-RUST_MAX="${MACHINE_RUST_MAX:-4}"         # passages cargo de front (mesuré : six vide la mémoire, huit la fait déborder)
+RUST_MAX="${MACHINE_RUST_MAX:-3}"         # passages cargo de front (décision 153, après le crash du 26/12 ; quatre avant, mesuré)
 RUST_MAX_PLAY=2                           # quand Tom joue
-RAM_MIN="${MACHINE_RAM_MIN:-6}"           # Go libres pour lancer une compilation
+RAM_MIN="${MACHINE_RAM_MIN:-8}"           # Go libres pour lancer une compilation ou une fenêtre (décision 153)
 DISK_MIN="${MACHINE_DISK_MIN:-100}"       # Go libres sur le disque qui porte out/ (le SSD, décision 144)
 VIDEO_MIN="${WINDOW_PHOTO_NEED:-3000}"    # Mo libres pour ouvrir une fenêtre (même seuil que window-token.sh)
 
@@ -37,6 +38,7 @@ elif [ -n "$room" ] && [ "$room" -lt "$DISK_MIN" ]; then echo "RUST: NON (moins 
 elif [ "$play" = oui ]; then echo "RUST: OUI, en priorité basse (nice -n 10 <commande>)"
 else echo "RUST: OUI"; fi
 if [ "$play" = oui ]; then echo "IMAGE: NON (Tom joue)"
+elif [ -n "${ram:-}" ] && [ "$ram" -lt "$RAM_MIN" ]; then echo "IMAGE: NON (moins de $RAM_MIN Go de mémoire libre)"
 elif [ -z "$video" ]; then echo "IMAGE: NON (mémoire vidéo illisible)"
 elif [ "$video" -lt "$VIDEO_MIN" ]; then echo "IMAGE: NON (moins de $VIDEO_MIN Mo de mémoire vidéo libre)"
 else echo "IMAGE: OUI"; fi

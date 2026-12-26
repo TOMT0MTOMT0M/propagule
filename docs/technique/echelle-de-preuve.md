@@ -13,7 +13,7 @@ Règle : **pour chaque lot, on monte l'échelle seulement jusqu'au barreau qui r
 | 2 | Le jeu tourne-t-il sans erreur sur le chemin touché ? | Parcours **sans affichage**, temps accéléré, départ direct à l'étape touchée | aucune | moins d'une minute | compte comme un passage Rust |
 | 3 | Les shaders et matériaux se compilent-ils, rien ne casse à l'affichage ? | Profil « preuve » : tous les systèmes actifs, quantités minimales, fenêtre de 480 x 270 | minuscule | une à deux minutes | trois |
 | 4 | Ce que j'ai fait est-il beau, seul ? | **Banc d'essai du métier** : une scène isolée, pas le jeu | petite ou moyenne | secondes | sans limite raisonnable |
-| 5 | Est-ce beau dans le jeu ? | **Point de vue nommé** : le jeu se place à un endroit, une heure et une météo fixés, prend une image en pleine qualité, ferme | 1080p, « élevé » | vingt à trente secondes | trois places de capture, si 3 Go de mémoire vidéo sont libres ; deux dans le monde ouvert |
+| 5 | Est-ce beau dans le jeu ? | **Point de vue nommé** : le jeu se place à un endroit, une heure et une météo fixés, prend une image en pleine qualité, ferme | 1080p, « élevé » | vingt à trente secondes | une seule fenêtre à la fois (décision 153), si 3 Go de mémoire vidéo sont libres ; deux dans le monde ouvert |
 | 6 | Tout tient-il ensemble, du menu à l'aube ? | Parcours complet | minuscule pour le verdict ; 1080p seulement aux points d'étape, pour les images montrées à Tom | dix minutes | un seul, `dir-technique`, à sa ronde |
 | 7 | Combien d'images par seconde ? | Banc de mesure | 1080p, seul sur la machine | dix minutes | un seul, aux points d'étape |
 
