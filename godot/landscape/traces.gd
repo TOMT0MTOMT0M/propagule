@@ -115,7 +115,7 @@ void press(ivec2 c, vec2 w) {
 		float d = length(q - ab * t) / radius;
 		inside = smoothstep(1.25, 0.55, d);
 		rim = exp(-pow((d - 1.42) / 0.34, 2.0)) * depth * 0.42;
-	} else if (b.z < 1.5) { // pas : a.z cap, a.w tuile (-1 : patte inventée), radius demi-côté
+	} else if (b.z < 1.5) { // pas : a.z cap, a.w tuile (-1 : patte inventée) + part de bourrelet ôtée, radius demi-côté
 		vec2 o = vec2(q.x * cos(a.z) - q.y * sin(a.z), q.x * sin(a.z) + q.y * cos(a.z)) / radius;
 		if (max(abs(o.x), abs(o.y)) < 1.0) {
 			vec2 s = a.w < 0.0 ? vec2(paw(o) * 0.5, 0.6) : sole(int(a.w), o * 0.5 + 0.5);
@@ -133,11 +133,13 @@ void press(ivec2 c, vec2 w) {
 			inside = smoothstep(px, -max(px, mix(clamp(depth * 0.2, 0.0, 0.007), 0.025, loose)), d);
 			// Bourrelet en mottes, serré au contour ; à la réception (b.w + 2), plus large et plus haut.
 			float hit = step(1.5, bits);
-			float wide = mix(clamp(radius * 0.036, 0.006, 0.016), 0.028, loose) * (1.0 + 1.4 * hit);
+			// Bête légère ou petit pied : le bourrelet s'amincit et s'efface (1 : bourrelet plein).
+			float heap = a.w < 0.0 ? 1.0 : 1.0 - fract(a.w) / 0.99;
+			float wide = mix(clamp(radius * 0.036, 0.006, 0.016), 0.028, loose) * (1.0 + 1.4 * hit) * mix(0.5, 1.0, heap);
 			rim = exp(-pow((d - wide * 1.1) / (wide * 0.7), 2.0)) * depth * (0.24 + 0.14 * hit) * (0.45 + 1.1 * grain(w * 55.0));
 			// Les galets chassés font un cordon de graviers, motte à motte.
 			rim *= 1.0 + loose * (2.5 * pellets(w * 36.0) - 0.3);
-			rim *= 1.0 - 0.6 * webbed;
+			rim *= (1.0 - 0.6 * webbed) * heap;
 			rim *= smoothstep(1.0, 0.85, max(abs(o.x), abs(o.y)));
 			depth *= mix(0.28, 0.55 + 0.45 * s.y, smoothstep(0.0, 0.06, s.y));
 			packed = bits - 2.0 * hit;
@@ -238,15 +240,18 @@ func paw(at: Vector2, heading: float, length: float, depth: float) -> void:
 
 
 ## Pied posé à sa vraie forme : `sole` vient de `footprints.gd` (tuile, demi-côté), `depth` en
-## mètres, `packed` de 0 à 1.
-func print_at(at: Vector2, heading: float, sole: Dictionary, depth: float, packed: float) -> void:
+## mètres, `packed` de 0 à 1, `heap` part du bourrelet (0 à 1). Un pied plus étroit que la carte ne sait
+## le montrer s'efface au lieu de s'élargir.
+func print_at(at: Vector2, heading: float, sole: Dictionary, depth: float, packed: float, heap := 1.0) -> void:
 	var slot: int = sole["slot"]
+	var shown := minf(float(sole["width"]) / (size / res * 1.5), 1.0)
+	depth *= shown * shown
 	if slot >= 0 and _printed.get(slot) != sole["image"]:
 		_printed[slot] = sole["image"]
 		_atlas.blit_rect(sole["image"], Rect2i(0, 0, PRINT_TILE, PRINT_TILE), Vector2i(slot % PRINT_SIDE, slot / PRINT_SIDE) * PRINT_TILE)
 		_atlas_new = true
 	# +8 : une palmure, dont le contour large ne soulève presque rien.
-	_add([at.x, at.y, heading, float(slot), sole["half"], depth, PAW, packed + (8.0 if sole.get("web", false) else 0.0)])
+	_add([at.x, at.y, heading, slot + (1.0 - heap) * 0.99 if slot >= 0 else -1.0, sole["half"], depth, PAW, packed + (8.0 if sole.get("web", false) else 0.0)])
 
 
 ## Rainure d'une glissade, de `a` à `b`.

@@ -10,6 +10,9 @@ const TILE := 128
 const SLOTS := 64
 ## Demi-côté de la tuile, en part de la plus grande portée du pied : de la place pour le bourrelet.
 const MARGIN := 1.45
+## Largeur de pied (m) à partir de laquelle la matière répond en plein. En dessous, tout ce qui est
+## donné en millimètres (creux, bourrelet, sillon) rapetisse avec le pied.
+const FULL_WIDTH := 0.04
 const G := 9.81
 ## Maillages dont on garde les plantes. Au suivant, le plus anciennement demandé s'en va ; un corps
 ## vivant garde les siennes.
@@ -20,9 +23,10 @@ const MEMO := &"soles"
 
 ## Sol : `from` pression (kPa) sous laquelle rien ne marque, `span` pression en plus pour 63 % du
 ## fond, `deep` creux le plus grand (m), `load` force (N) qui marque quelle que soit la pression.
+## `bear` : ce que la croûte porte (kPa, voir `crust_of`) ; dessous, la marque s'efface.
 ## `slide` : sillon d'une glissade (part de `deep`, 0 : aucun), `claws` : rayures plutôt que sillon.
 const SOILS := {
-	&"neige": {"from": 1.0, "span": 25.0, "deep": 0.30, "load": 0.0, "slide": 0.9, "claws": false},
+	&"neige": {"from": 1.0, "span": 25.0, "deep": 0.30, "load": 0.0, "bear": 52.0, "slide": 0.9, "claws": false},
 	&"vase": {"from": 2.0, "span": 100.0, "deep": 0.085, "load": 0.0, "slide": 0.6, "claws": false},
 	&"cendre": {"from": 3.0, "span": 120.0, "deep": 0.065, "load": 0.0, "slide": 0.7, "claws": false},
 	&"boue": {"from": 4.0, "span": 150.0, "deep": 0.075, "load": 0.0, "slide": 0.6, "claws": false},
@@ -67,12 +71,12 @@ func _notification(what: int) -> void:
 ## `support` : pieds qui portent ensemble, `contact` : durée de l'appui qui l'arrête (s).
 static func load_of(mass: float, area: float, support: float, impact: float, contact: float) -> Vector2:
 	var force := mass * G / maxf(support, 1.0) * (1.0 + impact / (G * maxf(contact, 0.02)))
-	return Vector2(force / maxf(area, 0.0002) / 1000.0, force)
+	return Vector2(force / maxf(area, 0.00001) / 1000.0, force)
 
 
 ## Ce que ce sol garde : `Vector2(creux en m, tassement 0..1)` ; nul quand il ne marque pas.
-## `width` : largeur du pied ; un pied étroit creuse moins.
-static func sink(soil: StringName, pressure: float, force: float, width: float) -> Vector2:
+## `width` : largeur du pied ; un pied étroit creuse moins. `heap` : part de la marque pleine.
+static func sink(soil: StringName, pressure: float, force: float, width: float, heap: float) -> Vector2:
 	var s: Dictionary = SOILS.get(soil, SOILS[&"herbe"])
 	var over := 0.0
 	if pressure > s["from"]:
@@ -83,8 +87,29 @@ static func sink(soil: StringName, pressure: float, force: float, width: float) 
 		return Vector2.ZERO
 	var full := 1.0 - exp(-over)
 	# Un petit pied enfonce moins loin : sa marque suit sa largeur (12 cm : le creux entier).
-	var deep := float(s["deep"]) * full * clampf(width / 0.12, 0.45, 1.0)
-	return Vector2(maxf(deep, minf(0.003, float(s["deep"]))), clampf(0.45 + 0.55 * full, 0.0, 1.0))
+	var deep := float(s["deep"]) * full * clampf(width / 0.12, 0.45, 1.0) * heap
+	var least := minf(minf(0.003, width * 0.08), float(s["deep"]))
+	return Vector2(maxf(deep, least), clampf(0.45 + 0.55 * full, 0.0, 1.0))
+
+
+## Part de la marque pleine que la croûte laisse passer, 0 à 1 : 1 dès `bear` kPa. `rest` : le poids
+## entier sur un seul pied (kPa), sans l'allure : une petite bête court presque toujours, et l'élan de sa
+## course suffirait sinon à crever la croûte. Le creux la suit (`press`), et le bourrelet encore.
+static func crust_of(soil: StringName, rest: float) -> float:
+	return pow(minf(rest / float(SOILS.get(soil, {}).get("bear", 0.001)), 1.0), 1.8)
+
+
+## Pression qui creuse : tant que la croûte tient, elle amortit l'allure ; percée, il reste `pressure`.
+static func felt_of(pressure: float, rest: float, crust: float) -> float:
+	return pressure if crust >= 1.0 else lerpf(rest, pressure, crust)
+
+
+static func _rest_of(mass: float, area: float) -> float:
+	return mass * G / maxf(area, 0.00001) / 1000.0
+
+
+static func small_of(width: float) -> float:
+	return minf(width / FULL_WIDTH, 1.0)
 
 
 ## Les pieds d'un corps, tirés de `body.feet_mesh`. Vide s'il n'a pas de maillage, ou tant que le
@@ -230,9 +255,17 @@ func _keep(key: Array, drawn: Array[Dictionary]) -> void:
 ## Pression, force et creux d'un pas décrit par `act` : `mass`, `support`, `impact`, `contact`.
 static func press(sole: Dictionary, act: Dictionary) -> Dictionary:
 	var felt := load_of(act["mass"], sole["area"], act["support"], act["impact"], act["contact"])
-	var mark := sink(act["soil"], felt.x, felt.y, sole["width"])
+	var rest := _rest_of(act["mass"], sole["area"])
+	var crust := crust_of(act["soil"], rest)
+	var heap := crust * small_of(sole["width"])
+	var mark := sink(act["soil"], felt_of(felt.x, rest, crust), felt.y, sole["width"], heap)
 	return {
-		"sole": sole, "pressure": felt.x, "force": felt.y, "depth": mark.x, "packed": mark.y
+		"sole": sole,
+		"pressure": felt.x,
+		"force": felt.y,
+		"depth": mark.x,
+		"packed": mark.y,
+		"heap": heap
 	}
 
 
@@ -242,7 +275,7 @@ static func stamp(traces: Node, sole: Dictionary, act: Dictionary) -> void:
 	if hit["depth"] <= 0.0:
 		return
 	var more := 2.0 * float(act["landing"]) + 4.0 * float(act["soil"] == &"galets")
-	traces.print_at(act["at"], act["yaw"], sole, hit["depth"], hit["packed"] + more)
+	traces.print_at(act["at"], act["yaw"], sole, hit["depth"], hit["packed"] + more, hit["heap"])
 	if act["landing"] and act["soil"] != &"pierre":
 		traces.splash(act["at"], float(sole["half"]) * 0.6, hit["depth"] * 0.7)
 
@@ -254,7 +287,10 @@ static func drag(traces: Node, sole: Dictionary, act: Dictionary) -> void:
 	var last: Vector2 = act["last"]
 	var made: Dictionary = SOILS[soil]
 	var felt := load_of(act["mass"], sole["area"], act["support"], 0.0, 0.2)
-	var mark := sink(soil, felt.x * 1.5, felt.y * 1.5, sole["width"])
+	var rest := _rest_of(act["mass"], sole["area"])
+	var crust := crust_of(soil, rest)
+	var heap := crust * small_of(sole["width"])
+	var mark := sink(soil, felt_of(felt.x * 1.5, rest, crust), felt.y * 1.5, sole["width"], heap)
 	if mark == Vector2.ZERO:
 		return
 	var deep := mark.x * float(made["slide"])
@@ -264,13 +300,13 @@ static func drag(traces: Node, sole: Dictionary, act: Dictionary) -> void:
 	if made["claws"]:
 		# Trois griffes : des rayures, pas un sillon.
 		var across: Vector2 = act["across"] * width * 0.32
-		var thin := maxf(width * 0.07, 0.007)
+		var thin := maxf(width * 0.07, 0.007 * small_of(width))
 		for k in [-1.0, 0.0, 1.0]:
-			traces.groove(last + across * k, at + across * k, thin, maxf(deep, 0.001), mark.y)
+			traces.groove(last + across * k, at + across * k, thin, maxf(deep, 0.001 * heap), mark.y)
 	else:
 		traces.groove(last, at, width * 0.42, deep, mark.y)
 	if soil != &"pierre":
-		traces.pile(at, act["ahead"], width * 0.9, maxf(deep * 0.7, 0.006))
+		traces.pile(at, act["ahead"], width * 0.9, maxf(deep * 0.7, 0.006 * heap))
 
 
 ## Les silhouettes de toutes les pattes, sur un fil : un passage sur les sommets, un sur les
@@ -306,7 +342,7 @@ static func _draw(
 	# La plante et les doigts : ce qui descend à moins d'un demi-rayon du point le plus bas.
 	var bands := PackedFloat64Array()
 	for leg in legs:
-		bands.append(maxf(0.006, leg["radius"] * 0.6))
+		bands.append(maxf(0.002, leg["radius"] * 0.6))
 	# La palmure, tendue un peu au-dessus de la plante au repos, s'écrase au sol sous le poids. Elle
 	# reste à la limite de la bande (hauteur nulle dans la tuile) : elle marque à peine, et ne porte
 	# rien dans la pression.
@@ -355,7 +391,7 @@ static func _draw(
 
 
 static func _silhouette(sole: PackedVector3Array, band: float) -> Dictionary:
-	var reach := 0.01
+	var reach := 0.002
 	for p in sole:
 		reach = maxf(reach, maxf(absf(p.x), absf(p.z)))
 	var half := reach * MARGIN
@@ -380,8 +416,8 @@ static func _silhouette(sole: PackedVector3Array, band: float) -> Dictionary:
 			low = mini(low, i % TILE)
 			high = maxi(high, i % TILE)
 	var texel := half * 2.0 / TILE
-	var area := maxf(covered * texel * texel, 0.0002)
-	var width := maxf((high - low + 1) * texel, 0.02)
+	var area := maxf(covered * texel * texel, 0.00001)
+	var width := maxf((high - low + 1) * texel, texel)
 	var mark := hash([inside, snappedf(half, 0.002)])
 	var webbed := inside.count(1) - covered > covered * 0.2
 	return {

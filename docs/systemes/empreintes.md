@@ -6,7 +6,7 @@ Affichage seul : aucune règle de jeu. Un seul moteur de traces (`godot/landscap
 
 `godot/landscape/footprints.gd`, une fois par maillage, au premier pas, sur un fil :
 
-1. Du maillage en pose de repos (`creature.gd` `feet_mesh`), on garde les triangles de l'os de la patte à moins de 0,6 rayon de patte (6 mm au moins) du point le plus bas.
+1. Du maillage en pose de repos (`creature.gd` `feet_mesh`), on garde les triangles de l'os de la patte à moins de 0,6 rayon de patte (2 mm au moins) du point le plus bas.
 2. Ils sont vus de dessus, à l'échelle 1, depuis la tête de l'os (là où la pose met le pied), dans une tuile de 128 x 128 points : distance signée au contour, et hauteur sous la plante (la plante s'enfonce plus que les doigts).
 3. La tuile va dans un atlas de 64 places. L'aire et la largeur mesurées servent à la pression.
 
@@ -36,6 +36,23 @@ Force par pied : `F = masse x 9,81 / appuis x (1 + v / (9,81 x t))`. Pression : 
 | réception (0,7 s) | la moitié | chute mesurée (`-motor.rise`) | 0,08 |
 
 Creux : `deep x (1 - exp(-excès))`, multiplié par la largeur du pied / 12 cm (entre 0,45 et 1) ; `excès = (p - from) / span`, ou, au-delà de la charge `load`, `0,25 + 0,8 x (F - load) / load`.
+
+### Les petits corps
+
+Deux règles, sans effet sur le corps de 14,7 kg ni sur les grandes bêtes.
+
+- **La croûte porte** (`bear`, neige seulement : 52 kPa). On compare à ce seuil le poids entier du corps sur un seul pied, sans l'allure ; dessous, creux et bourrelet sont multipliés par la puissance 1,8 du rapport (`crust_of`), et la croûte amortit l'allure (`felt_of`) : la pression qui creuse va du poids au repos vers la pression du pas dans cette même proportion. Une petite bête court presque toujours, et sa course suffirait sinon à crever la croûte (rampant de 4 kg, hanche à 85 mm : 44 mm au pas et 94 en course sans cette règle, 21 et 25 avec).
+- **Un pied étroit** (moins de `FULL_WIDTH`, 4 cm) réduit en proportion tout ce qui est donné en millimètres : creux, creux le plus faible (3 mm, ou 8 % de la largeur), rayures, matière poussée.
+
+`press` rend `heap`, la part de bourrelet qui en résulte (0 à 1). Il passe dans la partie décimale du numéro de tuile (`traces.print_at`) : le bourrelet perd de la hauteur et s'amincit. À 1, le tampon est au bit près celui d'avant.
+
+Un pied plus étroit qu'un point et demi de carte s'efface (creux multiplié par le carré du rapport) au lieu de s'élargir.
+
+Sous le manteau de la rive (`snow.gd`), un corps n'enfonce jamais de plus de 0,6 fois sa hauteur de hanche.
+
+**Neige peu creusée** (`gentle`, `terrain_body.gdshaderinc`, monde ouvert) : la pente, le fond et l'ombre montent avec le creux du lieu, pleins dès 3 cm ; le cerne clair, plus tard, plein dès 4 cm. Dessous, la marque est une cuvette claire. Sable, boue et les autres sols gardent leur dessin : le cerne y est plein dès 1,2 mm de bourrelet, d'où un filet clair autour des pas frais.
+
+Preuve : `godot --headless --path godot --script res://landscape/footprints_proof.gd`. Elle compare le pied du maillage, le tampon, le creux demandé et la trace dessinée, de 0,2 à 500 kg, au pas et en course ; verdict `FOOTPRINTS: PASS`. Photos regardées : `docs/references/traces-au-sol.md`.
 
 ## Les sols
 
@@ -92,7 +109,8 @@ Les éjectas sont des mottes rondes posées une par case, au hasard : un bruit s
 - La neige : géométrie à 3 cm, la silhouette fine y vient de l'éclairage seul.
 - La silhouette vient de la pose de repos : doigts repliés ou écartés au contact non suivis.
 - Pas de poussière volante sur la roche.
-- Un petit pied (2 cm de large, corps de 15 kg) marque juste dans la carte mais se voit à peine à l'écran : quelques ombres sur le sable ou la boue, rien sur la mousse et l'herbe.
+- Un petit pied (2 à 5 cm de large) marque juste dans la carte mais se voit à peine à l'écran : quelques ombres sur le sable ou la boue, rien sur la mousse et l'herbe.
+- La neige du monde ouvert n'a qu'une ligne : tassée ou fraîche, elle répond pareil.
 - Sur la mousse et la litière, la créature de base (230 kg) marque, mais la marque est discrète ; sous l'herbe haute, presque rien.
 - Galets : la marque se lit comme une plaque sombre à la forme du pied ; pas de pierres écartées, le cordon de graviers se voit peu.
 - La différence marche / course / réception se voit en lumière rasante ; à midi elle est faible.

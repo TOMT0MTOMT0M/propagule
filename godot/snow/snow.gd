@@ -10,6 +10,7 @@ signal dug(force: float)
 signal thrown(force: float)
 
 const Trail := preload("res://landscape/trail.gd")
+const Footprints := preload("res://landscape/footprints.gd")
 const Spray := preload("spray.gd")
 const SURFACE := preload("snow_surface.gdshader")
 const COAT := preload("coat.gdshader")
@@ -280,7 +281,8 @@ func _memory(body: Node3D) -> Dictionary:
 
 ## Jusqu'où ce corps enfonce la neige : les lourds vont au fond, les légers flottent un peu.
 func _sink_of(body: Node3D) -> float:
-	return clampf(0.05 + sqrt(body.motor.mass) * 0.038, 0.09, 0.36)
+	# Jamais plus de 0,6 fois la hauteur de hanche : une bête basse n'a pas de quoi creuser plus loin.
+	return minf(clampf(0.05 + sqrt(body.motor.mass) * 0.038, 0.09, 0.36), body.plan.hip_height * 0.6)
 
 
 func _body(body: Node3D, state: RefCounted, delta: float) -> void:
@@ -349,10 +351,10 @@ func _on_step(at: Vector3, _normal: Vector3, yaw: float, radius: float, body: No
 	var trail: Node = _land.trail
 	var step_: Dictionary = trail.press_of(body, trail.leg_at(body, at), &"neige")
 	if step_.is_empty():
-		_map.paw(flat, yaw, maxf(radius * 4.8, 0.14), sink)
+		_map.paw(flat, yaw, maxf(radius * 4.8, 0.14 * minf(body.plan.hip_height / 0.35, 1.0)), sink)
 	else:
 		sink = minf(sink * clampf(sqrt(float(step_["pressure"]) / 25.0), 0.55, 1.6), depth * 0.95)
-		_map.print_at(flat, yaw, step_["sole"], sink, 1.0)
+		_map.print_at(flat, yaw, step_["sole"], sink, 1.0, Footprints.small_of(step_["sole"]["width"]))
 	# Profond : à partir de 6 cm ; 36 cm, le plus qu'un corps enfonce, vaut 1.
 	if sink > 0.06:
 		var heard := _heard(body, clampf((sink - 0.04) / 0.32, 0.0, 1.0))
@@ -390,9 +392,9 @@ func _carve_feet(body: Node3D, held: Dictionary) -> void:
 			if foot.planted:
 				var soles: Array = _land.trail.footprints.feet_of(body)
 				if soles.is_empty():
-					_map.capsule(flat, flat, maxf(paw * 2.0, 0.055), minf(sunk, 0.4))
+					_map.capsule(flat, flat, maxf(paw * 2.0, 0.055 * minf(body.plan.hip_height / 0.35, 1.0)), minf(sunk, 0.4))
 				else:
-					_map.print_at(flat, _land.trail.yaw_of(body, i), soles[i], minf(sunk, 0.4), 1.0)
+					_map.print_at(flat, _land.trail.yaw_of(body, i), soles[i], minf(sunk, 0.4), 1.0, Footprints.small_of(soles[i]["width"]))
 			elif sunk > _sink_of(body) * 0.8:
 				# En l'air la patte ne fait qu'effleurer : une griffure entre deux empreintes.
 				_map.capsule(last, flat, paw * 0.6, (sunk - _sink_of(body) * 0.8) * 1.2)

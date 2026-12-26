@@ -709,10 +709,22 @@ void fragment() {
 			vec2 lift = vec2(-kept.x, kept.y);
 			vec2 slope = vec2(dot(east - west, lift), dot(south - north, lift)) / (2.0 * reach) * held;
 			slope *= min(1.0, mix(1.4, 0.8, moss) / (length(slope) + 1e-4));
+			// Neige tassée : une marque de quelques millimètres est une cuvette claire. Pente, ombre et
+			// fond montent avec le creux (ou la lèvre) du lieu, pleins dès 3 cm ; le cerne, dès 4.
+			float gentle = 1.0;
+			float edged = 1.0;
+#ifdef OPEN_WORLD
+			float snowy = smoothstep(0.45, 0.60, min(open_earth.r, open_earth.b)) * sand;
+			vec2 most = max(max(max(east, west), max(south, north)), mark.rg) * kept.xy * vec2(1.0, 10.0);
+			float full = max(most.x, most.y);
+			gentle = mix(1.0, sqrt(min(full / 0.03, 1.0)), snowy);
+			edged = mix(1.0, pow(min(full / 0.04, 1.0), 2.0), snowy);
+			slope *= gentle;
+#endif
 			float deep = mark.r * kept.x * held;
-			float rim = smoothstep(0.0001, 0.0014, mark.g * kept.y * held);
+			float rim = smoothstep(0.0001, 0.0014, mark.g * kept.y * held) * edged;
 			float packed = mark.b * held;
-			float sunk = smoothstep(0.0005, 0.007, deep);
+			float sunk = smoothstep(0.0005, 0.007, deep) * gentle;
 			tracked = sunk;
 			// Fond tassé, plus lisse que le sol autour ; lèvre de matière retournée, plus claire à sec.
 			float stone = part[2] / total;
@@ -722,7 +734,7 @@ void fragment() {
 			float crumb = tone_noise(world.xz * 85.0);
 			// Le fond n'est qu'un peu plus sombre (la cendre, elle, découvre un fond clair) : le creux
 			// se lit par son relief, pas par sa teinte. Le bourrelet de matière retournée est clair.
-			float shade = mix(1.0, kept.z, packed * mix(mix(0.22, 0.32, soaked), 1.0, ash));
+			float shade = mix(1.0, kept.z, packed * gentle * mix(mix(0.22, 0.32, soaked), 1.0, ash));
 			color *= shade * (1.0 + mix(0.9, 0.6, soaked) * rim * (0.5 + crumb) * (1.0 - 0.85 * pebbles));
 			// Plus le creux est profond, plus il découvre de matière humide.
 			color *= 1.0 - 0.28 * smoothstep(0.012, 0.048, deep) * (1.0 - ash);
@@ -732,7 +744,7 @@ void fragment() {
 			float facing = clamp(dot(-slope, trace_sun.xz / max(length(trace_sun.xz), 0.01)), -1.0, 1.0);
 			// L'ombre d'une motte tombe à côté d'elle : on regarde aussi un peu vers le soleil.
 			float near_heap = traces_at(at + trace_sun.xz * 0.04).g;
-			float hidden = sunk + rim + near_heap > 0.0 ? trace_shade(at, kept.xy) * lit : 0.0;
+			float hidden = sunk + rim + near_heap > 0.0 ? trace_shade(at, kept.xy) * lit * gentle : 0.0;
 			color *= (1.0 + 0.26 * facing * lit) * (1.0 - 0.22 * hidden);
 			color *= 1.0 - 0.10 * smoothstep(0.3, 1.2, length(slope)) * (1.0 - ash);
 			rough = mix(rough, 0.55, packed * soaked * (1.0 - ash) * 0.7);
