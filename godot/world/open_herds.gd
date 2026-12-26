@@ -357,6 +357,8 @@ func _grow_kind(species: int) -> void:
 		return
 	var share := float(kind.entry["mass_g"]) / 1000.0 / _hero.motor.mass
 	kind.look = Looks.species(kind.entry, PLAYER_SIZE * pow(share, 1.0 / 3.0))
+	# Vue de loin : sa peau vient avec des niveaux de détail.
+	kind.look["pattern"]["levels"] = true
 	kind.first = _grow(kind)
 	print(
 		(

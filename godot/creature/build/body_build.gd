@@ -431,6 +431,7 @@ func _dress_muscles(data: Dictionary) -> void:
 	_muscle.skin = _skin.skin
 	_muscle.material_override = _flesh
 	_muscle.custom_aabb = _skin.custom_aabb
+	_muscle.lod_bias = _skin.lod_bias
 	_skeleton.add_child(_muscle)
 	_muscle.skeleton = _muscle.get_path_to(_skeleton)
 

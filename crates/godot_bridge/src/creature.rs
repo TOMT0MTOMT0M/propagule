@@ -9,8 +9,8 @@ use creature_core::{
     cell, decode, encode, Capabilities, Diet, Recipe, Segment, SegmentKind, Senses, Side,
 };
 use creature_mesh::{
-    brood, build, dress, families, glam, grow, heads::Face, rig, samples, veil, Dressed, Grown,
-    Pattern, Quality, Skeleton,
+    brood, build_until, families, glam, grow_until, heads::Face, rig, samples, veil, Dressed,
+    Grown, Pattern, Quality, Skeleton, Stop,
 };
 use godot::prelude::*;
 
@@ -25,18 +25,21 @@ type Skin = Option<Arc<Dressed>>;
 /// Peaux gardées en mémoire ; la plus ancienne sort.
 const SKIN_CACHE_SIZE: usize = 10;
 
-/// Tout ce qui change une peau : la recette et le motif (la qualité du maillage est fixe).
+/// Tout ce qui change une peau : la recette, le motif et ses niveaux de détail (la qualité du
+/// maillage est fixe).
 #[derive(Clone, PartialEq, Eq)]
 struct SkinKey {
     recipe: Vec<u8>,
     pattern: PatternKey,
+    levels: bool,
 }
 
 impl SkinKey {
-    fn of(recipe: &Recipe, pattern: &Pattern) -> Self {
+    fn of(recipe: &Recipe, pattern: &Pattern, levels: bool) -> Self {
         Self {
             recipe: encode(recipe),
             pattern: PatternKey::of(pattern),
+            levels,
         }
     }
 }
@@ -116,23 +119,38 @@ impl<K: PartialEq, V> Cache<K, V> {
     }
 }
 
-fn skin_of(recipe: &Recipe, pattern: &Pattern) -> Skin {
+/// Avec `levels`, la peau porte ses niveaux de détail. Rien n'est rendu ni gardé si `stop` est levé.
+fn skin_of(recipe: &Recipe, pattern: &Pattern, levels: bool, stop: &Stop) -> Skin {
     static SKINS: OnceLock<Cache<SkinKey, Dressed>> = OnceLock::new();
     let skins = SKINS.get_or_init(Cache::new);
-    skins.get_or_compute(SkinKey::of(recipe, pattern), || {
-        Some(body_of(recipe, pattern)?.wear(recipe.parts()))
+    skins.get_or_compute(SkinKey::of(recipe, pattern, levels), || {
+        let skin = body_of(recipe, pattern, stop)?.wear(recipe.parts());
+        if levels {
+            skin.levelled_until(stop)
+        } else {
+            Some(skin)
+        }
     })
 }
 
 /// L'ébauche d'une peau : maillage d'aperçu, habillé d'un trait. Rapide, donc sans cache.
-fn draft_of(recipe: &Recipe, pattern: &Pattern) -> Skin {
-    let mesh = build(recipe, Quality::Preview).ok()?;
-    Some(Arc::new(dress(mesh, pattern)))
+fn draft_of(recipe: &Recipe, pattern: &Pattern, stop: &Stop) -> Skin {
+    let mesh = build_until(recipe, Quality::Preview, stop).ok()?;
+    let body = grow_until(mesh, pattern, stop)?;
+    Some(Arc::new(body.wear(recipe.parts())))
+}
+
+/// Ce corps a-t-il des ailes ? Leurs os de rendu réécrivent des sommets de la peau après coup
+/// (`wing_bones`) : l'écart mesuré des niveaux ne vaudrait plus.
+fn winged(recipe: &Recipe, skeleton: &Skeleton) -> bool {
+    // `panel` : 0 en second pour une voile de vol, 1 pour une nageoire.
+    let panels = veil::sheet(recipe, skeleton).panel;
+    panels.iter().any(|p| p[1] == 0.0)
 }
 
 /// Le corps habillé sans visage (maillage, poids, motif : tout ce qui coûte), gardé en mémoire.
 /// Un nouveau visage sur un corps gardé ne refait que les pièces (demande P19).
-fn body_of(recipe: &Recipe, pattern: &Pattern) -> Option<Arc<Grown>> {
+fn body_of(recipe: &Recipe, pattern: &Pattern, stop: &Stop) -> Option<Arc<Grown>> {
     static BODIES: OnceLock<Cache<BodyKey, Grown>> = OnceLock::new();
     let key = BodyKey {
         segments: recipe.segments().to_vec(),
@@ -140,8 +158,8 @@ fn body_of(recipe: &Recipe, pattern: &Pattern) -> Option<Arc<Grown>> {
         face: creature_mesh::face(recipe),
     };
     BODIES.get_or_init(Cache::new).get_or_compute(key, || {
-        let mesh = build(recipe, Quality::Baked).ok()?;
-        Some(grow(mesh, pattern))
+        let mesh = build_until(recipe, Quality::Baked, stop).ok()?;
+        grow_until(mesh, pattern, stop)
     })
 }
 
@@ -157,6 +175,8 @@ pub(crate) struct CreatureBody {
     terrain: Option<(Gd<WorldGround>, Vector2i)>,
     lift: f32,
     work: Option<JoinHandle<Skin>>,
+    /// Ce que lit le fil de `work` : levé quand plus personne n'attend cette peau.
+    stop: Stop,
     /// Os de chaque œil de la dernière peau prise.
     eyes: Vec<usize>,
     /// État rendu par le dernier `advance`, ou corps immobile depuis `place_at` : pour `BodyRig`.
@@ -165,6 +185,14 @@ pub(crate) struct CreatureBody {
 
 /// Ce que lit `BodyRig`.
 impl CreatureBody {
+    /// Arrête la peau en cours, s'il y en a une, et attend son fil : il s'arrête à l'étape d'après.
+    fn give_up(&mut self) {
+        self.stop.raise();
+        if let Some(work) = self.work.take() {
+            let _ = work.join();
+        }
+    }
+
     pub(crate) fn anatomy(&self) -> Option<(&Recipe, &Skeleton, &Capabilities)> {
         Some((
             self.recipe.as_ref()?,
@@ -182,12 +210,10 @@ impl CreatureBody {
     }
 }
 
-/// Quitter pendant la croissance : le fil finit avant que la bibliothèque ne soit déchargée.
+/// Quitter pendant la croissance : le fil s'arrête avant que la bibliothèque ne soit déchargée.
 impl Drop for CreatureBody {
     fn drop(&mut self) {
-        if let Some(work) = self.work.take() {
-            let _ = work.join();
-        }
+        self.give_up();
     }
 }
 
@@ -375,7 +401,9 @@ impl CreatureBody {
     /// Lance le calcul de la peau. `pattern` : `feed`, `kill`, `axis`, `steps`, `seed` du motif.
     /// Avec `draft` vrai : une ébauche (maillage d'aperçu, motif plus gros, environ dix fois plus
     /// vite, jamais gardée en mémoire) à montrer en attendant ; rappeler ensuite sans `draft` pour
-    /// le corps complet. Mêmes os dans les deux cas.
+    /// le corps complet. Mêmes os dans les deux cas. Avec `levels` vrai, `take_skin` rend aussi des
+    /// niveaux de détail (`lods`), pour un corps vu de loin ; jamais sur une ébauche ni sur un corps
+    /// ailé. Un calcul encore en cours est abandonné.
     #[func]
     fn grow_skin(&mut self, pattern: VarDictionary) {
         let Some(recipe) = self.recipe.clone() else {
@@ -386,7 +414,8 @@ impl CreatureBody {
             let whole = value.try_to::<i64>().map(|v| v as f64);
             value.try_to::<f64>().or(whole).unwrap_or(default)
         };
-        let draft = pattern.get("draft").and_then(|v| v.try_to::<bool>().ok());
+        let told = |key: &str| pattern.get(key).and_then(|v| v.try_to::<bool>().ok());
+        let (draft, asked) = (told("draft"), told("levels"));
         let pattern = Pattern {
             feed: number("feed", 0.037) as f32,
             kill: number("kill", 0.0605) as f32,
@@ -395,11 +424,16 @@ impl CreatureBody {
             seed: number("seed", 1.0) as u64,
         };
         let draft = draft.unwrap_or(false);
+        let asked = asked.unwrap_or(false);
+        let levels = asked && !self.skeleton.as_ref().is_some_and(|s| winged(&recipe, s));
+        self.give_up();
+        let stop = Stop::default();
+        self.stop = stop.clone();
         self.work = Some(std::thread::spawn(move || {
             if draft {
-                draft_of(&recipe, &pattern)
+                draft_of(&recipe, &pattern, &stop)
             } else {
-                skin_of(&recipe, &pattern)
+                skin_of(&recipe, &pattern, levels, &stop)
             }
         }));
     }
@@ -766,6 +800,14 @@ impl CreatureBody {
         let indices: PackedInt32Array = (mesh.indices.as_chunks::<3>().0.iter())
             .flat_map(|t| [t[0] as i32, t[2] as i32, t[1] as i32])
             .collect();
+        // Les niveaux, sur les mêmes sommets : clé, l'écart en mètres que le moteur compare au pixel.
+        let mut lods = VarDictionary::new();
+        for level in &skin.levels {
+            let faces: PackedInt32Array = (level.indices.as_chunks::<3>().0.iter())
+                .flat_map(|t| [t[0] as i32, t[2] as i32, t[1] as i32])
+                .collect();
+            lods.set(level.reach, &faces);
+        }
         let mut eyes = Array::<VarDictionary>::new();
         for eye in &skin.eyes {
             eyes.push(&vdict! {
@@ -790,6 +832,7 @@ impl CreatureBody {
             "life" => &life,
             "muscle" => &muscle,
             "indices" => &indices,
+            "lods" => &lods,
             "head" => skin.head as i64,
             "eyes" => &eyes,
             "mouth" => Vector4::new(snout, slit + self.lift, length, slope),
@@ -976,9 +1019,9 @@ mod tests {
         let bare = Recipe::with_parts(full.segments().to_vec(), Vec::new(), None).unwrap();
         // Le corps sans visage d'abord : la recette entière reprend ensuite le corps gardé.
         for recipe in [&bare, &full] {
-            let skin = skin_of(recipe, &pattern).unwrap();
-            let mesh = build(recipe, Quality::Baked).unwrap();
-            let whole = dress(mesh, &pattern);
+            let skin = skin_of(recipe, &pattern, false, &Stop::default()).unwrap();
+            let mesh = creature_mesh::build(recipe, Quality::Baked).unwrap();
+            let whole = creature_mesh::dress(mesh, &pattern);
             assert_eq!(skin.mesh.positions, whole.mesh.positions);
             assert_eq!(skin.mesh.parts, whole.mesh.parts);
             assert_eq!(format!("{:?}", skin.coat), format!("{:?}", whole.coat));
@@ -986,14 +1029,38 @@ mod tests {
         }
         // L'ébauche : mêmes os, moins de sommets.
         let (draft, whole) = (
-            draft_of(&full, &pattern).unwrap(),
-            skin_of(&full, &pattern).unwrap(),
+            draft_of(&full, &pattern, &Stop::default()).unwrap(),
+            skin_of(&full, &pattern, false, &Stop::default()).unwrap(),
         );
         assert_eq!(
             draft.mesh.skeleton.bones.len(),
             whole.mesh.skeleton.bones.len()
         );
         assert!(draft.mesh.positions.len() < whole.mesh.positions.len());
+    }
+
+    /// Une peau arrêtée ne laisse rien en mémoire ; avec et sans niveaux, deux peaux gardées à part.
+    #[test]
+    fn a_stopped_skin_is_not_kept_and_levels_are_asked_for() {
+        let pattern = Pattern {
+            feed: 0.037,
+            kill: 0.0605,
+            axis: 1.0,
+            steps: 40,
+            seed: 8,
+        };
+        let recipe = families::slab().unwrap();
+        let (halted, idle) = (Stop::default(), Stop::default());
+        halted.raise();
+        assert!(skin_of(&recipe, &pattern, true, &halted).is_none());
+        assert!(draft_of(&recipe, &pattern, &halted).is_none());
+        let plain = skin_of(&recipe, &pattern, false, &idle).unwrap();
+        let far = skin_of(&recipe, &pattern, true, &idle).unwrap();
+        assert!(plain.levels.is_empty() && !far.levels.is_empty());
+        assert_eq!(plain.mesh.positions, far.mesh.positions);
+        // L'éventail vole, la dalle non.
+        let wing = |r: &Recipe| winged(r, &Skeleton::of(r));
+        assert!(wing(&families::fan_wing().unwrap()) && !wing(&recipe));
     }
 
     #[test]

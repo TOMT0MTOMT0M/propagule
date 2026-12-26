@@ -127,7 +127,7 @@ Le film est muet. `--write-movie` de Godot marche aussi mais sort en 1152×648.
 - Les voiles sont montrées au repos, sans les plis d'aile de la rive ; elles arrivent en simple fondu.
 - Les rayons d'aile restent des os nus jusqu'à la peau, très fins vus de loin.
 - Les yeux portés par un pédoncule (éventail) donnent des anneaux au bout d'une tige, sans crâne autour.
-- `setup_bones` ne tue pas un calcul de peau en cours : il finit dans son fil, sans être montré.
+- `setup_bones` ne tue pas un calcul de peau en cours : il finit dans son fil, sans être montré. Seuls un nouveau `grow_skin` et la fin du corps l'arrêtent (`Stop`).
 - Une grande voilure sort un peu du cadre de la scène de preuve : la caméra suit le corps.
 - Le crochet de `skin.gdshader` ajoute un `discard` au shader de tous les corps : coût non mesuré (à auditer).
 - Performance non mesurée.

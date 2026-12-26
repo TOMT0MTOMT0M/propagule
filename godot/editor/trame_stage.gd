@@ -376,7 +376,8 @@ func refresh_build(recipe: PackedByteArray, mount := true) -> bool:
 		return building.is_ready()
 	if _next == null or _next_recipe != key:
 		if _next != null:
-			# Un calcul de peau en cours ne s'arrête pas : on l'attend.
+			# Le libérer arrêterait son calcul, mais attendrait l'étape en cours sur ce fil : on le
+			# laisse finir.
 			if not _next.is_ready() and not _next.body.skin_ready():
 				return false
 			_free_build(_next)

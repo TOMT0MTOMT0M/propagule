@@ -187,9 +187,9 @@ Relevé sur 17 corps cuits (les sept corps du joueur et d'exemple, dix espèces 
 
 Refaire ce relevé : `cargo run --release -p creature_mesh --example mesh_print -- <fichier> niveaux`. Le même exemple sans `niveaux` écrit l'empreinte au bit près de 47 peaux, à comparer avant et après tout changement du maillage, sur la même machine.
 
-### À brancher (pas posé : pont et scripts sont à d'autres)
+### Dans le jeu
 
-Le moteur prend le dernier niveau dont `clé × échelle ÷ distance` reste sous le seuil en pixels de la vue ([`mesh_surface_get_lod`](https://github.com/godotengine/godot/blob/master/servers/rendering/renderer_rd/storage_rd/mesh_storage.h), lu sur la branche `master`, pas sur la 4.8) : la clé est donc un écart en mètres. Le profil « élevé » a un seuil de 1,5 px ; `lod_bias = 3` le ramène à 0,5 px.
+Le moteur prend le dernier niveau dont `clé × échelle ÷ distance` reste sous le seuil en pixels de la vue ([`mesh_surface_get_lod`](https://github.com/godotengine/godot/blob/master/servers/rendering/renderer_rd/storage_rd/mesh_storage.h), lu sur la branche `master`, pas sur la 4.8) : la clé est donc un écart en mètres. `lod_bias = 3` divise ce seuil par trois : un demi-pixel pour 1,5 px, celui du profil « élevé » du banc de paysage (`landscape_proof.gd`), sous lequel les images ont été prises. Le monde ouvert ne règle pas ce seuil et garde celui du moteur, 1 px par défaut : il change de niveau plus loin, donc avec un écart plus petit et moins de triangles épargnés que dans le tableau.
 
 - **Demande** : clé `levels` du motif donné à `CreatureBody.grow_skin`, posée par `open_herds.gd` seulement. Elle entre dans `SkinKey` : une peau avec niveaux et une peau sans niveau se gardent à part. L'éditeur et l'ébauche n'en demandent pas.
 - **Pont** : `levelled_until(stop)` après `wear`, puis une clé `lods` dans `take_skin` (`reach` → index, retournés comme `indices`). Rien pour un corps ailé : `wing_bones` y change l'os de certains sommets après coup, l'écart mesuré ne vaudrait plus.
@@ -201,10 +201,15 @@ Limites :
 - la carte pose toujours **tous** les sommets de chaque bête, quel que soit le niveau : seuls les triangles diminuent (couleur, profondeur, ombres) ;
 - la distance se compte jusqu'à la boîte du nœud, et `custom_aabb` (8 × 6 × 8 m) la raccourcit de quelques mètres : le niveau choisi est plus fin que nécessaire, jamais plus grossier ;
 - un corps ailé n'a pas de niveaux une fois branché ;
-- rien n'a encore été vu à l'écran.
+- pas prouvé : une foule de bêtes à l'écran, la nuit, et les corps extrêmes (38 sur 100 tirés au hasard n'ont aucun niveau et gardent leur peau entière) ;
+- aucun gain en images par seconde n'a été mesuré.
+
+Vu à l'écran (26/12/2026, 1080p, « élevé », espèces 9, 13 et 17 du monde 2312) : photos juste avant et juste après un passage, puis à 10, 30 et 80 m, et films d'approche à l'arrêt et au pas. L'écart entre peau entière et niveaux est du même ordre que l'écart entre deux prises identiques, et aucun saut ne se mesure aux passages filmés (11,9, 8,9 et 6,3 m). Planches : `out/essaim/dir-creatures/k4/images/planche-09.png`, `-13.png`, `-17.png`.
+
+Deux amphibies (monde 977, espèces 17 et 20), dont la limite entre dos et ventre est franche alors que la clé des niveaux ne la mesure pas : photos seules, mêmes distances. La limite ne bouge pas à l'œil. L'écart dépasse un peu le bruit après le passage et à 10 m (99 pixels contre 61 et 97 contre 55 au-dessus de 16 sur 255, pour l'espèce 20), éparpillé sur le corps et jamais le long d'une ligne. Pas filmées en approche. Planches : `planche-977-17.png`, `planche-977-20.png`.
 
 ## Arrêter une peau que plus personne n'attend (lot K4, 26/12/2026)
 
 `Stop` est un drapeau partagé entre celui qui attend et le fil qui calcule. `build_until`, `grow_until` et `Dressed::levelled_until` le lisent entre deux étapes (tranche de grille, passe d'affinage, tour du motif, niveau) et ne rendent alors **aucune** peau : rien ne peut entrer dans un cache. `build`, `grow` et `dress` donnent les mêmes octets qu'avant. Tous les fils du motif quittent au même tour (`Rendezvous`). Ne s'interrompent pas : la diffusion des poids (`skin.rs`), le choix de la grille, les lissages d'avant le motif et la pose du visage ; leur durée n'a pas été mesurée, donc l'attente la plus longue d'un arrêt non plus.
 
-Dans le pont, pas encore posé : un champ `stop` dans `CreatureBody`. `grow_skin` rappelé et `Drop` lèvent l'arrêt en cours, attendent le fil, puis repartent (ou s'en vont).
+Dans le pont : un champ `stop` dans `CreatureBody`. `grow_skin` rappelé et `Drop` lèvent l'arrêt en cours, attendent le fil, puis repartent (ou s'en vont).

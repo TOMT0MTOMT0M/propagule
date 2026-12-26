@@ -39,10 +39,13 @@ const KITS_KEPT := 12
 static var _kits := {}
 ## Préparations en cours, par numéro de tâche : le billet rendu par `prepare_ahead`.
 static var _preparing := {}
+## Les niveaux de détail de la peau (`lods` de `take_skin`, monde ouvert seulement) : le seuil de la
+## vue, 1,5 pixel en « élevé », divisé par ceci : un écart d'un demi-pixel au plus.
+const LEVEL_BIAS := 3.0
 ## Tableaux de `take_skin` dont l'empreinte dit si deux corps portent la même peau.
 const SHAPE: Array[String] = ["vertices", "coat"]
 const REST_OF_SKIN: Array[String] = [
-	"normals", "life", "muscle", "rest", "bones", "weights", "indices"
+	"normals", "life", "muscle", "rest", "bones", "weights", "indices", "lods"
 ]
 ## Les duvets déjà semés, un par espèce : planter les brins prend plus d'une seconde.
 const DOWNS_KEPT := 16
@@ -109,6 +112,7 @@ func dress(
 	_data = data
 	_kit = _kit_of(data, look, marks)
 	mesh = _mesh_of(_kit, data, marks)
+	lod_bias = LEVEL_BIAS
 	var binds := skeleton.create_skin_from_rest_transforms()
 	_bind(self, binds, skeleton)
 	if plan != null:
@@ -476,7 +480,7 @@ static func _store(key: Array, kit: Dictionary) -> void:
 static func _marks(data: Dictionary) -> Dictionary:
 	var marks := {}
 	for name in SHAPE + REST_OF_SKIN:
-		marks[name] = hash(data[name])
+		marks[name] = hash(data.get(name))
 	return marks
 
 
@@ -566,7 +570,9 @@ static func _surface(data: Dictionary) -> ArrayMesh:
 		| (Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM3_SHIFT)
 	)
 	var surface := ArrayMesh.new()
-	surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
+	surface.add_surface_from_arrays(
+		Mesh.PRIMITIVE_TRIANGLES, arrays, [], data.get("lods", {}), format
+	)
 	return surface
 
 
