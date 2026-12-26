@@ -10,8 +10,14 @@
 #  - Un cargo lancé à la main, sans jeton, n'est pas retenu, mais il est compté : les suivants l'attendent.
 #  - Places : dossiers out/studio/rust-1.lock à rust-3.lock de l'arbre principal. Une place dont le script est
 #    mort est reprise tout de suite ; sans battement depuis 3 min (machine redémarrée), elle l'est aussi.
-#  - File par ordre d'arrivée : `cat out/studio/rust.queue/*`. `RUST_FIRST=1` passe devant : seulement si
-#    dir-technique l'a accordé pour ce lot. Journal : out/studio/rust.log.
+#  - File : un tour par direction (aucune ne passe deux fois tant qu'une autre attend), puis les passages courts,
+#    puis l'ordre d'arrivée. Court : le dernier passage du même nom a duré moins de 2 min, ou, s'il n'a jamais
+#    tourné, `RUST_COURT=1`. Après 20 min d'attente, un long passe comme un court. La direction se lit dans le
+#    chemin ou dans le nom (`dir-…`). `cat out/studio/rust.queue/*` ; durées et attentes : out/studio/rust.durees.
+#  - `RUST_FIRST=1` passe devant tous : seulement si dir-technique l'a accordé pour ce lot.
+#  - Une place de plus, trois en tout au plus, quand une fenêtre en a retiré une mais que la machine a de la marge :
+#    14 Go libres, processeur occupé à moins de 60 % depuis 9 s, et aucun `rustc` en cours.
+#  - Journal : out/studio/rust.log.
 #  - Rien sous 8 Go de mémoire libre. Tom joue : le script s'arrête, code 75, « <RUST_VERDICT>: REFUSED ».
 # Une copie dans un arbre d'agent se renvoie à celle de l'arbre principal.
 # L'arbre principal se cherche depuis ce fichier, pas depuis le dossier courant : sous out/, qui mène au SSD,
@@ -22,6 +28,8 @@ if [ -f "$_rust_home" ] && ! [ "${BASH_SOURCE[0]}" -ef "$_rust_home" ]; then
 fi
 RUST_MAX="${MACHINE_RUST_MAX:-3}"
 RUST_RAM_MIN="${MACHINE_RAM_MIN:-8}"
+RUST_RAM_MORE=14
+RUST_CPU_MORE=60
 _rust_studio="${_rust_home%/scripts/*}/out/studio"
 mkdir -p "$_rust_studio"
 # Marque les cargo lancés sous jeton : un alias sans effet, visible dans leur ligne de commande.
@@ -44,28 +52,31 @@ _rust_held() {
   local pid=""; read -r pid 2>/dev/null < "$1/pid"
   [ -z "$pid" ] || kill -0 "$pid" 2>/dev/null
 }
-# Écrit dans _marked et _raw les passages qui tournent avec et sans jeton. RUST_TOKEN_RUNNING="m r" : pour les essais.
+# Écrit dans _marked et _raw les passages qui tournent avec et sans jeton, dans _rustc les compilateurs en cours.
+# RUST_TOKEN_RUNNING="m r c" : pour les essais.
 _rust_running() {
-  _marked=0; _raw=0
-  if [ -n "${RUST_TOKEN_RUNNING:-}" ]; then read -r _marked _raw <<<"$RUST_TOKEN_RUNNING"; return; fi
-  read -r _marked _raw <<<"$(powershell -NoProfile -Command '
-    $all = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -in "cargo.exe", "cargo-clippy.exe" })
+  _marked=0; _raw=0; _rustc=0
+  if [ -n "${RUST_TOKEN_RUNNING:-}" ]; then read -r _marked _raw _rustc <<<"$RUST_TOKEN_RUNNING"; return; fi
+  read -r _marked _raw _rustc <<<"$(timeout 30 powershell -NoProfile -Command '
+    $all = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -in "cargo.exe", "cargo-clippy.exe", "rustc.exe", "clippy-driver.exe", "link.exe" })
     $c = @($all | Where-Object { $_.Name -eq "cargo.exe" })
     $m = @($c | Where-Object { $_.CommandLine -like "*propagule-place*" }).Count
     $r = $c.Count - $m - @($all | Where-Object { $_.Name -eq "cargo-clippy.exe" }).Count
-    "$m $([math]::Max(0, $r))"' 2>/dev/null | tr -d '\r')"
-  _marked="${_marked:-0}"; _raw="${_raw:-0}"
+    "$m $([math]::Max(0, $r)) $(@($all | Where-Object { $_.Name -in "rustc.exe", "clippy-driver.exe", "link.exe" }).Count)"' 2>/dev/null | tr -d '\r')"
+  _marked="${_marked:-0}"; _raw="${_raw:-0}"; _rustc="${_rustc:-1}"
 }
 # Passages permis en ce moment, dans _cap : un de moins par grande fenêtre ouverte, et un pour celle qui attend (sinon
 # les passages la feraient attendre sans fin), sans dépasser le nombre de fenêtres permises (deux, une seule si
 # UNE-FENETRE existe) ; un au moins. Une place de fenêtre
 # sans battement depuis 3 min ne compte pas ; les petites (window-small*) non plus, elles chargent peu la carte.
 rust_token_cap() {
-  local open most=2
+  local open most=2; _wanted=0
   [ -e "$_rust_studio/UNE-FENETRE" ] && most=1
   open="$(find "$_rust_studio" -maxdepth 1 -type d -name 'window*.lock' ! -name 'window-small*' -mmin -3 2>/dev/null | wc -l)"
   if [ -n "$(find "$_rust_studio/window.queue" "$_rust_studio/window.queue-photo" -type f -mmin -2 2>/dev/null)" ] ||
-    { [ ! -d "$_rust_studio/window.lock" ] && [ -n "$(find "$_rust_studio/window.round" -mmin -2 2>/dev/null)" ]; }; then [ "$open" -ge "$most" ] || open=$((open + 1)); fi
+    { [ ! -d "$_rust_studio/window.lock" ] && [ -n "$(find "$_rust_studio/window.round" -mmin -2 2>/dev/null)" ]; }; then
+    _wanted=1; [ "$open" -ge "$most" ] || open=$((open + 1))
+  fi
   _cap=$((RUST_MAX - open)); [ "$_cap" -ge 1 ] || _cap=1
 }
 # Places tenues, dans _held.
@@ -75,18 +86,69 @@ _rust_places() {
 }
 # Passages en cours, dans _used. Un cargo qui survit à son script tué garde sa marque : il compte encore.
 rust_token_count() {
-  local _marked _held; _rust_running; _rust_places
+  local _marked _held _rustc; _rust_running; _rust_places
   _used=$(((_marked > _held ? _marked : _held) + _raw))
 }
+# Occupation du processeur (%) entre deux relevés distants de 9 s au moins, dans _busy ; vide si on ne sait pas encore.
+_rust_cpu() {
+  local tag user nice sys idle rest now; _busy=""
+  [ -n "${RUST_TOKEN_CPU:-}" ] && { _busy="$RUST_TOKEN_CPU"; return; } # pour les essais
+  read -r tag user nice sys idle rest 2>/dev/null < /proc/stat || return
+  printf -v now '%(%s)T' -1; user=$((user + nice + sys))
+  if [ -z "${_cpu_at:-}" ] || [ $((now - _cpu_at)) -gt 60 ]; then _cpu_at=$now; _cpu_u=$user; _cpu_i=$idle; return; fi
+  [ $((now - _cpu_at)) -ge 9 ] || return
+  [ $((user + idle - _cpu_u - _cpu_i)) -gt 0 ] && _busy=$((100 * (user - _cpu_u) / (user + idle - _cpu_u - _cpu_i)))
+  _cpu_at=$now; _cpu_u=$user; _cpu_i=$idle
+}
+# Aucune place prise depuis moins de 30 s.
+_rust_settled() {
+  [ -z "$(find "$_rust_studio"/rust-*.lock -maxdepth 1 -name id -newermt '-30 seconds' 2>/dev/null)" ]
+}
+# Direction du script $1 (nom du passage), dans _dir.
+_rust_dir() {
+  _dir=autre
+  local from
+  for from in "$PWD" "$0" "$1"; do
+    [[ "$from" =~ dir-(son|jeu|monde|creatures|technique) ]] && { _dir="${BASH_REMATCH[1]}"; break; }
+  done
+  return 0
+}
+# À qui le tour, dans _next (nom du ticket) ; _round=1 si un nouveau tour commence avec lui.
+# Un ticket sans seconde ligne vient d'un script lancé avant le 26/12, 23 h : il suit l'ancienne règle, tout seul.
+_rust_next() {
+  local f name pid who dir short at now start=0 last best="" fresh="" key; _next=""; _round=0
+  printf -v now '%(%s)T' -1
+  read -r start 2>/dev/null < "$_rust_studio/rust.tour/debut"
+  for f in "$_rust_studio"/rust.queue/*; do
+    name="${f##*/}"; pid="${name#*-}"; pid="${pid%%-*}"; at="${name%%-*}"
+    if ! kill -0 "$pid" 2>/dev/null; then rm -f "$f"; continue; fi
+    who=""; dir=""; short=""
+    { read -r who; read -r dir short; } 2>/dev/null < "$f"
+    [ -n "$short" ] || continue
+    if [ "$at" = 0 ]; then _next="$name"; return; fi
+    [ $((now - at)) -ge 1200 ] && short=0
+    key="$short $at $name" # 0 : court, 1 : long
+    last=-1; read -r last 2>/dev/null < "$_rust_studio/rust.tour/$dir"
+    if [[ -z "$best" || "$key" < "$best" ]]; then best="$key"; fi
+    if [ "${last:--1}" -lt "${start:-0}" ] && [[ -z "$fresh" || "$key" < "$fresh" ]]; then fresh="$key"; fi
+  done
+  [ -n "$fresh" ] || { fresh="$best"; _round=1; }
+  _next="${fresh##* }"
+}
 _rust_try() {
-  local gate="$_rust_studio/rust.gate" k dir id _held _ram _cap got=1
+  local gate="$_rust_studio/rust.gate" k dir id _held _ram _cap _wanted=0 _busy _rustc=1 more=0 got=1
   _rust_free_ram
   if [ -n "$_ram" ] && [ "$_ram" -lt "$RUST_RAM_MIN" ]; then _why="moins de $RUST_RAM_MIN Go de mémoire libre"; return 1; fi
-  _rust_places; rust_token_cap
+  _rust_places; rust_token_cap; _rust_cpu
+  # Jamais quand une fenêtre attend (elle ne s'ouvrirait pas), ni dans les 30 s d'une prise (son rustc n'est pas parti).
+  if [ "$_held" -eq "$_cap" ] && [ "$_cap" -lt "$RUST_MAX" ] && [ "$_wanted" = 0 ] && _rust_settled && [ "${_ram:-0}" -ge "$RUST_RAM_MORE" ] &&
+    [ -n "$_busy" ] && [ "$_busy" -lt "$RUST_CPU_MORE" ]; then
+    _rust_running; [ "$_rustc" -eq 0 ] && { more=1; _cap=$((_cap + 1)); }
+  fi
   if [ "$_held" -ge "$_cap" ]; then
     _why="$_held places prises : $(cat "$_rust_studio"/rust-*.lock/owner 2>/dev/null | tr '\n' ';')"; return 1
   fi
-  _rust_running # coûte une seconde ou deux : avant le verrou
+  [ "$more" = 1 ] || _rust_running # coûte une seconde ou deux : avant le verrou
   # Verrou d'un script mort pendant sa prise : repris tout de suite.
   k=""; read -r k 2>/dev/null < "$gate/pid"
   if [ -n "$(find "$gate" -maxdepth 0 -mmin +1 2>/dev/null)" ] || { [ -n "$k" ] && ! kill -0 "$k" 2>/dev/null; }; then
@@ -94,7 +156,9 @@ _rust_try() {
   fi
   mkdir "$gate" 2>/dev/null || { _why="une autre prise en cours"; return 1; }
   echo "$$" > "$gate/pid"
-  _rust_places; rust_token_cap
+  _rust_places; rust_token_cap; [ "$_wanted" = 1 ] && more=0
+  [ "$more" = 1 ] && ! _rust_settled && more=0
+  _cap=$((_cap + more)); [ "$_cap" -le "$RUST_MAX" ] || _cap=$RUST_MAX
   if [ $(((_marked > _held ? _marked : _held) + _raw)) -lt "$_cap" ]; then
     for ((k = 1; k <= RUST_MAX; k++)); do
       dir="$_rust_studio/rust-$k.lock"
@@ -103,7 +167,12 @@ _rust_try() {
       mkdir "$dir" 2>/dev/null || continue
       id="$$-$RANDOM"; echo "$$" > "$dir/pid"; echo "$id" > "$dir/id"
       printf '%s (pris à %(%H:%M:%S)T)\n' "$1" -1 > "$dir/owner"
-      _rust_note "+ rust-$k $1"
+      printf -v _rust_since '%(%s)T' -1
+      mkdir -p "$_rust_studio/rust.tour"
+      [ "$_round" = 1 ] && echo "$_rust_since" > "$_rust_studio/rust.tour/debut"
+      echo "$_rust_since" > "$_rust_studio/rust.tour/$_dir"; _rust_mydir="$_dir"
+      _rust_waited=$((_rust_since - _rust_asked)); [ "$more" = 1 ] && more=", place de plus" || more=""
+      _rust_note "+ rust-$k $1 [$_dir, attendu $_rust_waited s$more]"
       export PROPAGULE_RUST_PLACE="$dir|$id"; _rust_mine="$dir|$id"
       got=0; break
     done
@@ -114,7 +183,8 @@ _rust_try() {
   return $got
 }
 rust_token_take() {
-  local who="${1:-?}" waited=0 ticket="" first _why="mon tour" _marked=0 _raw=0 now dir id f pid
+  local who="${1:-?}" waited=0 ticket="" short=1 last _dir _next _round=0 _why="mon tour" _marked=0 _raw=0 now dir id
+  who="${who//[$'\t\r\n']/ }"
   # Déjà sous une place (script appelé par un script) : la même sert, elle n'est ni reprise ni rendue ici.
   if [ -n "${PROPAGULE_RUST_PLACE:-}" ]; then
     dir="${PROPAGULE_RUST_PLACE%|*}"
@@ -126,21 +196,20 @@ rust_token_take() {
   printf -v now '%(%s)T' -1; ticket="$_rust_studio/rust.queue/$now-$$-$RANDOM"
   # Passage prioritaire, accordé au cas par cas par dir-technique : premier de la file.
   [ "${RUST_FIRST:-0}" = 1 ] && ticket="$_rust_studio/rust.queue/0-$$-$RANDOM"
-  _rust_ticket="$ticket"
+  _rust_ticket="$ticket"; _rust_asked=$now; _rust_dir "$who"
+  # Durée du dernier passage du même nom : elle compte plus que l'annonce.
+  last="$(grep -aF "	$_dir	$who	" "$_rust_studio/rust.durees" 2>/dev/null | tail -n 1 | cut -f 3)"
+  if [ -n "$last" ]; then [ "$last" -lt 120 ] && short=0; elif [ "${RUST_COURT:-0}" = 1 ]; then short=0; fi
   while true; do
     if [ -e "$_rust_studio/TOM-JOUE" ]; then
       rm -f "$ticket"
       echo "${RUST_VERDICT:-RUST}: REFUSED (Tom joue, rien lancé)"; exit 75
     fi
-    echo "$who" > "$ticket"
-    # Le premier ticket dont le script vit encore : son numéro est dans le nom du ticket.
-    first=""
-    for f in "$_rust_studio"/rust.queue/*; do
-      pid="${f##*/}"; pid="${pid#*-}"; pid="${pid%%-*}"
-      if kill -0 "$pid" 2>/dev/null; then first="$f"; break; fi
-      rm -f "$f"
-    done
-    if [ "$first" != "$ticket" ]; then _why="mon tour"
+    # Écrit une fois : le réécrire à chaque tour le viderait un instant sous les yeux d'un autre.
+    if [ ! -e "$ticket" ]; then printf '%s\n%s %s\n' "$who" "$_dir" "$short" > "$ticket"
+    elif [ $((waited % 30)) -eq 0 ]; then touch -c "$ticket"; fi
+    _rust_next
+    if [ "$_next" != "${ticket##*/}" ]; then _why="mon tour"
     elif _rust_try "$who"; then break; fi
     [ $((waited % 60)) -eq 0 ] && echo "jeton Rust: $who attend depuis $waited s ($_why)" >&2
     sleep 3; waited=$((waited + 3))
@@ -159,7 +228,11 @@ rust_token_release() {
   [ -n "${_rust_mine:-}" ] || return 0
   local dir="${_rust_mine%|*}"
   if [ "$(cat "$dir/id" 2>/dev/null)" = "${_rust_mine##*|}" ]; then
-    _rust_note "- ${dir##*/} $(cat "$dir/owner" 2>/dev/null)"; rm -rf "$dir"
+    local now who long=""; printf -v now '%(%s)T' -1; who="$(cat "$dir/owner" 2>/dev/null)"; now=$((now - ${_rust_since:-$now}))
+    [ "$now" -ge 300 ] && long=", LONG : à couper en passages de 5 min au plus"
+    _rust_note "- ${dir##*/} $who, $now s$long"; rm -rf "$dir"
+    # heure, attente (s), durée (s), direction, nom : une ligne par passage
+    printf '%(%F %T)T\t%s\t%s\t%s\t%s\t\n' -1 "${_rust_waited:-0}" "$now" "${_rust_mydir:-autre}" "${who% (pris*}" >> "$_rust_studio/rust.durees"
   fi
   [ -n "${_rust_beat:-}" ] && kill "$_rust_beat" 2>/dev/null
   _rust_mine=""; unset PROPAGULE_RUST_PLACE
