@@ -14,7 +14,9 @@ Historique : [archive de la nuit du 22 au 23](archives/dir-son-2212.md). Pages d
 
 **Ce qu'on en retient.** Par image, le son ne coûte presque rien (0,10 à 0,14 ms sur la rive, mesuré le 22/12 ; monde ouvert jamais mesuré, environ 0,1 ms de plus estimé). Ne pas en attendre d'images par seconde. Le coût est la synthèse au premier lancement : 24 à 28 s de fil à l'entrée du monde ouvert, sur les quatre places de fond où passent aussi arbres et sous-bois. La moitié de ces sons n'y joue jamais.
 
-Quatre lots, fichiers disjoints, sons identiques bit à bit (empreintes avant et après). Ils partent sur signal du producteur.
+**Mesuré par `dir-technique`** (04:13, `04e7cc7`) : l'entrée dans le monde ouvert prend 22,5 s à cache de sons vide, contre 21,6 à 23,2 s à cache plein. Les sons ne la ralentissent donc pas : aucun gain de chargement à attendre. Ce qui reste à gagner : les fils de fond occupés 39 s après l'arrivée, la mémoire, l'ouverture de la Trame.
+
+Quatre lots, fichiers disjoints, sons identiques bit à bit (empreintes avant et après). **Phase 2 partie le 26/12 à 4 h 20**, consignes dans `out/essaim/dir-son/perf/consignes/`, copies de travail `perf-ambiance`, `perf-trame`, `musique-ouvert`, `perf-voix`, `pied-troncs`.
 
 | Lot | Quoi | Fichiers | Gain attendu (estimé) |
 |---|---|---|---|
@@ -23,7 +25,7 @@ Quatre lots, fichiers disjoints, sons identiques bit à bit (empreintes avant et
 | S3 | Musique : ne charger que les scènes jouées, le reste à la demande ; banque gardée d'une scène à l'autre ; plus de boucles de rive au menu | `music/music_bank.gd`, `conductor.gd` | 20 Mo de notes et 14,6 Mo de boucles au menu |
 | S4 | Voix : pas de cri de menace pour les espèces craintives, qui ne menacent jamais ; premier cri du joueur en priorité haute ; squelette déjà lu accepté | `voice/herd_voices.gd`, `creature_voice.gd` | un quart du calcul de ces espèces |
 
-Cinquième agent : **S3 puis musique du monde ouvert**, un seul agent pour les deux, car elles touchent `conductor.gd` ; en parallèle, le **pied des gros troncs** (lot à images).
+**Musique du monde ouvert d'abord** (décision 150), puis S3 : un seul agent pour les deux, car elles touchent `conductor.gd` ; en parallèle, le **pied des gros troncs** (lot à images).
 
 **Écarté** : boucles de filtre en Rust (gain estimé 70 à 85 % sur les voix, mais il faut la DLL et l'égalité au bit n'est pas essayée ; à reprendre si l'attente des voix se voit encore) ; livrer les sons déjà rendus (180 Mo) ; mono, compression, moins de variantes (le son changerait).
 
