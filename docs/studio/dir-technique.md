@@ -40,6 +40,8 @@ Ce qu'elles disent en trois lignes :
 
 **T1, premiers lots commités (26/12, midi)** : empreintes par maillage sur un fil (`5bf9dd1`) et poses étalées (`1488d20`). Banc : 68 plantes sur 7 corps et marques dans la neige identiques, premier pas à 0,65 à 1,63 ms sur le fil principal au lieu de 102 à 555. Course de 1 300 m, les deux ensemble, contre l'ancien code : images de plus de 100 ms de script 25 → 0, pire pose 345 → 43 ms ; images de plus de 40 ms 611 → 695 (mener les bêtes coûte 23,1 ms par image, c'est le poste du lot 3). Limites : l'ancien code était sur une base plus vieille, une partie du gain vient des ailes de `dir-creatures` (course de contrôle en file) ; les poses étalées n'ont été jouées qu'avec les empreintes ; images du recentrage pas encore prises.
 
+**À faire, après le commit des vasques de `dir-monde`** : semis des bois (`world_ground.rs`, `sow`) par le lecteur de zone de M3 (`35fa151`, `579950f`, `9094109`), mêmes valeurs lues plus vite. Mode d'emploi et piège de la couture est-ouest : `out/essaim/dir-monde/m3-sol-fin/pour-dir-technique.md`. Preuve : égalité stricte des bois sur trois graines, couture comprise.
+
 **Lots de la phase 2, fichiers disjoints**
 
 | Lot | Contenu | Fichiers | Preuve | État |
