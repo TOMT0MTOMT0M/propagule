@@ -1,6 +1,6 @@
 # Spec 032 : l'eau qui réagit
 
-Projet du 26/12. Origine : [bilan du film](../studio/bilan-film-2026-12-26.md), rang 3 ; décision 166. Étude : `out/essaim/dir-monde/eclaireur/eau-reagit/ETUDE.md`. Direction : `dir-monde`. Agent : `render-dev`, un seul à la fois. Durées : une à deux heures par étape, estimation. Provisoire (`dir-monde`, décision 167).
+Projet du 26/12. Origine : [bilan du film](../studio/bilan-film-2026-12-26.md), rang 3 ; décision 166. Étude : `out/essaim/dir-monde/eclaireur/eau-reagit/ETUDE.md`. Direction : `dir-monde`. Agent : `render-dev`, un seul à la fois. Durées : une à deux heures par étape, estimation. Provisoire (`dir-monde`, décision 169).
 
 ## But
 
