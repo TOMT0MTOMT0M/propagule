@@ -7,9 +7,9 @@ extends SceneTree
 ## Images, dans le jeu, par de vraies touches (carte graphique, jeton de fenêtre) :
 ##   godot --path godot --fixed-fps 60 --resolution 1920x1080 --script res://landscape/under_water_proof.gd
 ##     -- --dive=<dossier> --quality=2 --series=<qualité>:<lieu>:<heures>:<profondeurs>:<regards>:<options>[/…]
-## Lieu : `x,y`, `sea` ou `beach` (la mer la plus proche du corps à ce moment-là : pour comparer deux prises,
-## garder la même série avant elle). Options : `pair`, chaque vue aussi sans l'effet, au même instant ; `cross`,
-## les images autour de la sortie puis de l'entrée ; `swim`, le corps à la surface. Ex. : 2:34224,14496:0.5,2.3:1,3:0,0.4:pair+cross
+## Lieu : `x,y`, `sea` ou `beach` (la mer la plus proche du départ de la partie, toujours la même). Options : `pair`, chaque vue aussi sans l'effet, au même instant ; `cross`,
+## les images autour de la sortie puis de l'entrée ; `swim`, le corps à la
+## surface ; `skim`, l'œil juste sous elle, de dos puis de côté. Ex. : 2:34224,14496:0.5,2.3:1,3:0,0.4:pair+cross
 
 const UnderWater := preload("under_water.gd")
 const TICK := 1.0 / 60.0
@@ -62,6 +62,9 @@ var _hour := 0.5
 var _place := Vector2.ZERO
 var _heading := 0.0
 var _sea_at := Vector2.INF
+var _born := Vector2.ZERO
+## Tour de la vue autour du corps (rad), ou INF : on n'y touche pas.
+var _turn := INF
 var _to_shore := Vector2.ZERO
 var _keys := {}
 
@@ -78,6 +81,7 @@ func _run() -> void:
 		await _dive()
 	else:
 		_build()
+		_sheets_read()
 		_trip()
 		_waters()
 		_weather_below()
@@ -147,6 +151,14 @@ func _frame(eye: Vector3, night := 0.0, away := 4.0) -> void:
 		_under._process(TICK)
 
 
+## Les nappes d'en dessous se lisent : une faute d'écriture sortirait ici en `SHADER ERROR`.
+func _sheets_read() -> void:
+	for path: String in ["res://world/shaders/open_lake.gdshader", "res://world/shaders/open_sea.gdshader"]:
+		var below := UnderWater.from_below(load(path))
+		var names := below.get_shader_uniform_list().map(func(one: Dictionary) -> String: return one.name)
+		_expect("under_ball" in names, "la variante de %s se lit (%d réglages)" % [path.get_file(), names.size()])
+
+
 func _is_dry() -> bool:
 	var air := _land._environment
 	var near := func(a: float, b: float) -> bool: return is_equal_approx(a, b)
@@ -178,7 +190,7 @@ func _is_wet() -> bool:
 		and air.fog_sky_affect == 1.0
 		and air.fog_sun_scatter == 0.0
 		and not air.volumetric_fog_enabled
-		and _land._sun.light_specular < 0.2
+		and _land._sun.light_specular == 0.0
 	)
 
 
@@ -322,6 +334,7 @@ func _dive() -> void:
 	_world = current_scene
 	print("UNDER-WATER: in the world after %d ms" % Time.get_ticks_msec())
 	_world._life._sim.call("set_untouchable", true)
+	_born = Vector2(_world.place_mm()) / 1000.0
 	process_frame.connect(_steer)
 	for told in str(_options.get("series", "2:34224,14496:0.5,2.3:1,3,5:0,0.4,-0.9:pair")).split("/"):
 		await _series(folder, told.split(":"))
@@ -368,6 +381,9 @@ func _series(folder: String, told: PackedStringArray) -> void:
 		if "cross" in told[5]:
 			await _world.travel(_place, _heading)
 			await _cross(folder, "%s-h%.1f" % [name_series, hour])
+		if "skim" in told[5]:
+			await _world.travel(_place, _heading)
+			await _skim(folder, "%s-h%.1f" % [name_series, hour])
 		if "swim" in told[5]:
 			await _world.travel(_place, _heading)
 			await _swim(folder, "%s-h%.1f" % [name_series, hour])
@@ -432,6 +448,23 @@ func _cross(folder: String, title: String) -> void:
 		print("UNDER-WATER: %s, %s, %d images" % [title, way, kept.size()])
 
 
+## L'œil juste sous la surface, le corps dedans : la ligne d'eau et le double, de dos, puis de côté.
+func _skim(folder: String, title: String) -> void:
+	_look = 0.0
+	_held = INF
+	_depth = 0.3
+	await _until(func() -> bool: return _world._under.under and absf(_sunk() - _depth) < 0.1, 12.0)
+	await _frames(40)
+	for i in 6:
+		if i == 3:
+			_turn = _world._camera.yaw + 1.2
+			await _frames(40)
+		await _frames(9)
+		await _shot(folder, "%s-ras-%d" % [title, i])
+	print("UNDER-WATER: %s, skim, eye %.2f m under" % [title, _sunk()])
+	_turn = INF
+
+
 ## Le corps qui nage et bondit à la surface, vu d'au-dessus.
 func _swim(folder: String, title: String) -> void:
 	_look = -0.2
@@ -453,6 +486,8 @@ func _steer() -> void:
 	_world._life._sim.call("force_hour", _hour)
 	_world._camera.pitch = _look
 	_world._camera._looked = 0.0
+	if is_finite(_turn):
+		_world._camera.yaw = _turn
 	# Le regard levé ou baissé déplace l'œil, pas le corps : la profondeur prise, on tient la hauteur du corps.
 	var gap: float = _depth - _sunk() if is_inf(_held) else _motor().height - _held
 	gap += _motor().rise * 0.5
@@ -496,7 +531,7 @@ func _bed_at(at: Vector2) -> float:
 
 
 func _find_sea() -> void:
-	var from := Vector2(_world.place_mm()) / 1000.0
+	var from := _born
 	for ring in range(1, 160):
 		for k in ring * 6:
 			var at := from + Vector2.from_angle(TAU * k / (ring * 6.0)) * ring * 150.0

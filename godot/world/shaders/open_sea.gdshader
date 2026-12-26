@@ -41,8 +41,10 @@ void fragment() {
 	ALBEDO = vec3(0.0);
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
-	EMISSION = under_light(sight, up, out_way, sky_light_baked(out_way, sun_dir, 6) * sky_gain, window, sun_dir);
-	ALPHA = 1.0;
+	vec3 lit = under_light(sight, up, out_way, sky_light_baked(out_way, sun_dir, 6) * sky_gain, window, sun_dir);
+	vec4 face = under_face(SCREEN_UV, CAMERA_POSITION_WORLD, world, up, lit, window, PROJECTION_MATRIX * VIEW_MATRIX, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
+	EMISSION = face.rgb;
+	ALPHA = face.a;
 #else
 	float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(-dot(sight, up), 0.0, 1.0), 5.0);
 	// Au loin, la houle non résolue incline le miroir : la mer reste plus sombre que l'horizon.

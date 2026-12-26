@@ -529,7 +529,17 @@ func _wade() -> void:
 
 ## L'eau devant l'œil : après la lumière et la caméra, dans la même image.
 func _look_under(delta: float) -> void:
-	_under.follow(land.walker.camera, player.global_position, delta, _light.night)
+	var camera: Camera3D = land.walker.camera
+	_under.follow(camera, player.global_position, delta, _light.night)
+	if not _under.under:
+		return
+	var balls := PackedVector4Array([Vector4.ZERO])
+	var panels := PackedVector3Array([Vector3.ZERO])
+	if player.visible and not player.rig.pose.is_empty():
+		balls.clear()
+		panels.clear()
+		_lakes._stand_panel(player, camera.global_position, balls, panels)
+	_under.show_body(balls[0], panels[0])
 
 
 ## Le niveau de l'eau à cette place, mer ou lac ; `-INF` là où le sol est au-dessus.

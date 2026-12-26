@@ -31,9 +31,9 @@ const NIGHT_VEIL := 0.22
 ## sinon le haut de l'image passe sous la clarté du fond.
 const NIGHT_DEEPEST := 0.8
 const MOON_DEEPEST := 0.5
-## Ce qui reste du brillant du soleil : un fond noyé ne luit pas comme un sable mouillé, et cette traînée
-## rendait le bas de l'image plus clair que le haut.
-const GLOSS := 0.1
+## Le brillant du soleil, éteint : un fond noyé ne luit pas comme un sable mouillé, et cette traînée rendait
+## le bas de l'image plus clair que le haut.
+const GLOSS := 0.0
 ## De nuit, clarté que la fenêtre ronde ne dépasse pas : claire, sans trou blanc.
 const NIGHT_CEILING := 0.25
 ## Clarté de l'image du regard baissé au regard levé (`lift`) : de jour, de nuit.
@@ -187,6 +187,14 @@ func follow(camera: Camera3D, body: Vector3, delta: float, night: float) -> void
 	_paint(camera, veil, energy, night)
 
 
+## Le corps que l'œil suit, pour son double dans le miroir et sa ligne d'eau : milieu et rayon, puis le
+## panneau debout où on le lit (`open_lakes.gd`, `_stand_panel`). Rayon nul : aucun.
+func show_body(ball: Vector4, panel: Vector3) -> void:
+	for sheet in _sheets:
+		sheet.set_shader_parameter("under_ball", ball)
+		sheet.set_shader_parameter("under_panel", panel)
+
+
 ## Rend l'air, le soleil et les nappes à ce que les autres en ont fait. À appeler aussi quand la vue saute
 ## ailleurs : voyage, mort.
 func clear() -> void:
@@ -228,6 +236,7 @@ func _paint(camera: Camera3D, veil: Color, energy: float, night: float) -> void:
 	var clear_sky: float = (1.0 - night) * (1.0 - _grade.cloud)
 	for sheet in _sheets:
 		sheet.set_shader_parameter("under_veil", seen)
+		sheet.set_shader_parameter("under_thick", _density)
 		sheet.set_shader_parameter("under_sun", clear_sky)
 		sheet.set_shader_parameter("under_ceiling", lerpf(100.0, NIGHT_CEILING, night))
 	# La teinte de l'eau, sans sa clarté : elle éteint surtout le rouge.

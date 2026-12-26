@@ -231,8 +231,10 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	sun_specular = 0.0;
-	EMISSION = under_light(sight, under_up, out_way, sky_seen(out_way, 0.004), window, sun_dir) + under_veil * splat;
-	ALPHA = 1.0;
+	vec3 lit = under_light(sight, under_up, out_way, sky_seen(out_way, 0.004), window, sun_dir) + under_veil * splat;
+	vec4 face = under_face(SCREEN_UV, CAMERA_POSITION_WORLD, world, under_up, lit, window, PROJECTION_MATRIX * VIEW_MATRIX, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
+	EMISSION = face.rgb;
+	ALPHA = face.a;
 #else
 	// Le fond, réfracté ; on refuse les points situés devant la surface.
 	vec2 tilt = vn.xy - (VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xy;

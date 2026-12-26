@@ -15,11 +15,18 @@ Spec [032](../specs/032-eau-qui-reagit.md), étape 2 bis, première version. Ren
 - **L'œil décide**, pas le corps : sous le niveau de l'eau (`_water_over`, le plus haut de la mer et des lacs, rien là où le sol le dépasse), tout bascule dans l'image même.
 - **Le voile** est la brume du moteur : il touche le sol, les corps et la nappe d'un même geste. Couleur, densité et clarté selon l'eau (`VEIL`, `DENSITY`, `GLOW` ; les couleurs de départ de la spec donnaient un mur vert sombre, elles sont réglées sur la photo d'un lac trouble), plus sombre en descendant (`SINK`, plancher `DEEPEST`), et le soleil baisse avec lui.
 - **La nuit, jouable avant réaliste** : le voile prend la teinte du clair de lune (`MOONLIT`), garde 22 % de sa clarté (`NIGHT_VEIL` ; la spec disait 10 %, on n'y voyait ni le fond ni le haut) et ne baisse presque plus en descendant (`NIGHT_DEEPEST`, `MOON_DEEPEST`). La fenêtre ronde est bornée en clarté (`NIGHT_CEILING`) : l'anneau y faisait des trous blancs.
-- **On sait où est le haut** : en regard droit, le haut de l'image est au moins 1,25 fois plus clair que le bas (`LIFT_DAY`, `LIFT_NIGHT`). La preuve le contrôle sur l'air calculé, le banc sur l'image. En mer, le soleil laissait sur le sable une traînée de sable mouillé qui éclairait le bas : son brillant est coupé sous l'eau (`GLOSS`).
+- **On sait où est le haut** : en regard droit, le haut de l'image est au moins 1,25 fois plus clair que le bas (`LIFT_DAY`, `LIFT_NIGHT`). La preuve le contrôle sur l'air calculé, le banc sur l'image. En mer, le soleil laissait sur le sable une traînée de sable mouillé qui éclairait le bas : son brillant est éteint sous l'eau (`GLOSS`).
 - **On garde son corps en vue** : la densité ne dépasse jamais `0,6 / distance de l'œil au corps`.
-- **L'envers de la nappe** : la réfraction exacte. Dans un cône de 97°, le ciel seul, bord déchiré par les rides ; autour, la couleur de l'eau, plus sombre vers le bas. Ni pas à pas, ni image de l'écran, ni reflet du corps.
+- **L'envers de la nappe** : la réfraction exacte. Dans un cône de 97°, le ciel seul, bord déchiré par les rides ; autour, la couleur de l'eau, plus sombre vers le bas. Pas de pas à pas, et du corps seul un reflet.
+- **Le corps à la surface** (`under_face`) : ce qui dépasse de l'eau est caché, comme en vrai ; sans rien d'autre, le corps avait l'air scié sur une ligne droite. Deux gestes, près du corps suivi seulement :
+  - son **double**, tête en bas dans le miroir (réflexion totale) : le rayon renvoyé vers le fond est lu dans l'image sur un panneau debout, celui du reflet des lacs (`open_lakes.gd`, `_stand_panel`), en cinq lectures, plus flou loin de la ligne d'eau ;
+  - la **ligne d'eau** monte et descend de quelques centimètres le long du corps (`UNDER_LIP`), et sa lèvre prend la lumière.
 - **La lentille** : image qui ondule, teinte de l'eau, bords fondus, haut plus clair que le bas selon la hauteur du regard.
 - **Au sec, rien** : aucun réglage écrit, lentille cachée, nappes sur leur shader d'en haut. Reste une lecture du niveau de l'eau sous l'œil.
+
+## Pour les autres systèmes
+
+`open_world.gd`, `_under.under` : vrai dans l'image même où l'œil passe sous l'eau, faux dès qu'il en sort, au voyage et à la mort. À lire après `_look_under`. Il parle de l'œil ; pour le corps, c'est `player.motor.under`.
 
 ## Rendre ce qui est aux autres
 
@@ -39,10 +46,11 @@ En sortant, la brume volumétrique renaît vide et se remplissait en une demi-se
 ## Limites
 
 - **Vu en image** (1080p) : le lac `34224,14496`, jour et nuit claire, en « élevé » et en « bas » ; la mer et la plage à `37425,6402`, jour et nuit, en « élevé » ; puis, avec le ciel de nuit (spec 037) et le reflet du corps, le lac de jour et de nuit à 1 m, sa sortie de nuit, et la mer de jour à `35523,15249`.
-- **En mer de jour, face au soleil**, il reste sur le fond une traînée claire, environ le quart de celle d'avant (`GLOSS`). Mesuré à `35523,15249`, soleil de côté : 1,39 fois à 1 m, 1,80 à 4 m. À `37425,6402`, soleil de face, on avait 1,14 et 0,90 avant `GLOSS` ; pas remesuré, estimé vers 1,2 et 1,15.
+- **Haut sur bas en regard droit**, mesuré le 26/12 en « élevé » : mer face au soleil 1,36 à 1 m et 1,57 à 4 m (1,14 et 0,90 avec le brillant du soleil) ; plage 1,48 ; lac 1,41 de jour et 1,54 de nuit, à 1 m.
+- **Le double et la ligne d'eau** ne valent que pour le corps que l'œil suit, pas pour une autre bête dans l'eau ; ni le fond ni les plantes ne se reflètent. Le double montre le côté que voit l'œil, pas le ventre. De près, quelques points sombres au bord de la ligne d'eau.
 - **À 4 m en mer, le corps est sombre** : gris-bleu sur fond sombre, on le suit surtout à ses nageoires.
-- **Jamais vu en image** : la mer en « bas », la pluie et l'orage, une mort ou un voyage sous l'eau, les vasques.
-- **Coût non mesuré** : ni la lentille (une copie de l'écran), ni la nappe vue d'en dessous.
+- **Jamais vu en image** : le double en « bas », la mer en « bas », la pluie et l'orage, une mort ou un voyage sous l'eau, les vasques.
+- **Coût non mesuré** : ni la lentille (une copie de l'écran), ni la nappe vue d'en dessous, ni le double du corps (six lectures de profondeur et cinq de couleur au plus, par pixel de nappe près du corps ; la mer vue d'en dessous demande maintenant la copie de l'écran).
 - Une seule densité pour les trois couleurs : le rouge qui s'éteint le premier n'est qu'une teinte de la lentille.
 - Dans la fenêtre, le ciel seul : ni arbres de la rive, ni bord sombre du rivage.
 - **L'herbe de prairie pousse encore au fond des lacs**, et de jour, au fond, le corps s'y perd un peu : c'est le geste 3 de la spec, un lot à part.
