@@ -16,7 +16,7 @@ Les six points de `CLAUDE.md` :
 3. **Vu ou entendu** : image regardée, réglage vidéo noté, `juge` passé ou lancé pour ce qui se voit (le commit ne l'attend pas, ses défauts deviennent le lot suivant), trois `reviewer` lancés de front si le lot touche aux règles, aux sauvegardes ou au générateur ; extrait déposé dans `out/studio/son/` pour ce qui s'entend.
 4. **Documenté dans le même commit** : page `docs/systemes/` du système, spec si la règle a changé, décision provisoire si tu as tranché.
 5. **Ce qui manque est dit** : pas prouvé, pas essayé en jeu, pas mesuré.
-6. **La copie de travail du lot est supprimée**, après le commit : `bash scripts/menage.sh --faire`. Il ne supprime que ce qui est déjà dans le projet et dit pourquoi il garde le reste ; s'il garde la copie de ton lot, lis la raison : c'est qu'un fichier de l'agent n'a pas été commité. Les images, notes et correctifs du lot (`out/essaim/<direction>/<lot>/`) restent.
+6. **La copie de travail du lot est supprimée**, après le commit : `bash scripts/menage.sh --faire`. Il ne supprime que ce qui est déjà dans le projet et dit pourquoi il garde le reste ; s'il garde la copie de ton lot, lis la raison : c'est qu'un fichier de l'agent n'a pas été commité. Les images, notes et correctifs du lot (`out/essaim/<direction>/<lot>/`) restent. Avant de rendre la main, les images, films et extraits de ce dossier sont compressés : `bash scripts/compresser.sh out/essaim/<direction>/<lot>` (skill `/compresser`, décision 162) ; aucun film brut ne reste.
 
 ## 2. Commit
 
