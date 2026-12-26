@@ -71,7 +71,7 @@ Il se remplit en jouant. Il n'y a rien à cocher, aucun menu à remplir, aucune 
 
 19. **La fiche d'espèce** (« à quoi elle ressemble ») vit dans `crates/creature_mesh/src/sheet.rs`, fichier neuf : une structure, une écriture, une lecture. **C'est elle qu'E7-1c écrit dans le bloc `species`, elle que le pays lira, elle que le bestiaire copie.** Personne d'autre n'écrit ces octets.
 20. **L'entrée du bestiaire** (« ce que le joueur en a vu ») vit dans `crates/core_sim/src/bestiary.rs`. `core_sim` ne dépend pas de `creature_mesh` [C], et ne doit pas : elle garde la fiche comme des octets qu'elle ne lit pas.
-21. Entiers à taille fixe, petit bout en premier, sans dépendance nouvelle, sur le modèle de `core_sim/src/wild/save.rs`. Les énumérations s'écrivent par un **code stable, jamais réemployé**, à côté de leur `name()`. Un code inconnu à la lecture prend une valeur sûre (cuir, taches), sans refuser la fiche.
+21. Entiers à taille fixe, petit bout en premier, sans dépendance nouvelle, sur le modèle de `core_sim/src/wild/save.rs`. Les énumérations s'écrivent par un **code stable, jamais réemployé**, à côté de leur `name()`. Un code inconnu à la lecture prend une valeur sûre (cuir, taches), sans refuser la fiche. Un essai échoue si un bâti, une matière ou un trait n'a pas de code. La fiche finit par une **queue de champs numérotés** (numéro, longueur, valeur ; numéro inconnu ignoré et gardé), comme `wild/save.rs` : une robe qui gagne une touche vive ne demande pas de version 2.
 
 ### Contenu de la fiche d'espèce
 
@@ -93,8 +93,9 @@ Il se remplit en jouant. Il n'y a rien à cocher, aucun menu à remplir, aucune 
 
 22. **Taille : 139 octets plus la recette, soit 1,1 Ko typique et 2,6 Ko au plus.** [K]
 23. **Pourquoi le joueur de référence.** Les faits sont des pourcentages « face au joueur » [C]. Lus dans une autre partie sans lui, ils ne veulent rien dire.
-24. **Ce qui n'est pas gardé** : pattes, os, dimensions, danger, qui se recalculent depuis la recette. Jamais de maillage, de texture, d'image, de scène ni de script.
+24. **Ce qui n'est pas gardé** : pattes, os, dimensions, danger, qui se recalculent depuis la recette. Jamais de maillage, de texture, d'image, de scène ni de script. **Conséquence voulue** : la fiche fige l'animal, pas son dessin. Quand le jeu apprend à mieux faire les têtes ou les plis, une bête connue en profite : même animal, mieux dessiné.
 25. **Quand la partie applique une fiche** (précision demandée à E7-1c) : seulement si la graine, le climat, le niveau et le joueur de référence de la fiche sont ceux que le tirage de cette partie demande pour ce numéro. Sinon la planète ou la faune a changé, et poser l'ancien corps sur une autre espèce serait faux : on tire le nouveau et sa fiche remplace l'autre dans la partie. Le voyage du bestiaire garde l'ancienne.
+    **Le joueur de référence est figé** : la partie écrit sa `Reference` une fois, au début de la vie, en tête du bloc `species`, et s'en sert ensuite partout, y compris pour la masse qui entre dans les traits. Recalculée depuis la recette (`Reference::of`), elle bougerait dès qu'un lot touche une statistique, et plus aucune fiche ne correspondrait. Une partie sans bloc la calcule à sa première ouverture et l'écrit.
 
 ### Contenu de l'entrée du bestiaire
 
