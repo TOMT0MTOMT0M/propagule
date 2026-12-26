@@ -10,6 +10,9 @@ const OpenGround := preload("res://world/open_ground.gd")
 const CELL := 48
 ## Tour du monde, en mètres : la carte s'y referme d'est en ouest.
 const TURN := 64512
+## Corps que l'eau reflète d'un bloc, et jusqu'où (m) : plus loin, le pas à pas du shader suffit.
+const MIRRORED := 4
+const MIRROR_FAR := 60.0
 ## Un lac est demandé quand le joueur est à cette distance de son bord : le sol dessiné, et de quoi
 ## bâtir la nappe avant qu'il n'y entre (m).
 const ASK := 3000.0
@@ -38,6 +41,10 @@ var _ground: OpenGround
 ## Celles de la mer et du ciel : la lumière du jour et la météo n'écrivent que là.
 var _sources: Array[ShaderMaterial] = []
 var _matter := ShaderMaterial.new()
+## Ce que le shader sait des corps à refléter : leur nombre.
+var _mirrored := 0
+## Faux avec `--water-stir=off` : l'eau d'avant la spec 032.
+var _whole := not "--water-stir=off" in OS.get_cmdline_user_args()
 var _shared := PackedStringArray()
 var _window := PackedInt32Array()
 var _corner := Vector2.INF
@@ -53,6 +60,7 @@ func _init(ground: OpenGround, sources: Array[ShaderMaterial]) -> void:
 	for uniform: Dictionary in SHADER.get_shader_uniform_list():
 		if not uniform.name.begins_with("drawn_"):
 			_shared.append(uniform.name)
+	_matter.set_shader_parameter("drawn_whole", _whole)
 
 
 ## Une image, après le sol. `eye` : le joueur vu de dessus, dans le repère de Godot.
@@ -69,6 +77,7 @@ func follow(eye: Vector2) -> void:
 			lake.node.visible = gap < SEEN
 	_take()
 	_tell_body(eye)
+	_mirror_bodies()
 	for key in _shared:
 		var value: Variant = null
 		for source in _sources:
@@ -180,6 +189,83 @@ func _tell_body(at: Vector2) -> void:
 	_matter.set_shader_parameter("drawn_body_speed", _speed)
 	var stir := lerpf(0.2, 1.0, smoothstep(0.1, 1.5, _speed.length()))
 	_matter.set_shader_parameter("drawn_body_wave", smoothstep(0.05, 0.4, deep) * stir)
+
+
+## Les corps que l'eau reflète, une image, après leur pose et la caméra : parmi ceux qui laissent des
+## traces (joueur et bêtes), les plus proches de l'œil qui ont une nappe devant eux. Le shader lit
+## chacun sur un panneau debout (`body_mirror`).
+func _mirror_bodies() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or not _whole:
+		return
+	var eye := camera.global_position
+	var near: Array[Array] = []
+	for body: Node3D in get_parent().trail.bodies():
+		if not body.is_inside_tree() or not body.visible or body.rig.pose.is_empty():
+			continue
+		var away := body.global_position.distance_to(eye)
+		if away < MIRROR_FAR and _faces_water(body.global_position, eye):
+			near.append([away, body])
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var balls := PackedVector4Array()
+	var panels := PackedVector3Array()
+	for i in mini(near.size(), MIRRORED):
+		_stand_panel(near[i][1], eye, balls, panels)
+	if balls.size() != _mirrored:
+		_mirrored = balls.size()
+		_matter.set_shader_parameter("drawn_bodies", _mirrored)
+	if _mirrored > 0:
+		balls.resize(MIRRORED)
+		panels.resize(MIRRORED)
+		_matter.set_shader_parameter("drawn_ball", balls)
+		_matter.set_shader_parameter("drawn_panel", panels)
+
+
+## Une nappe sous le corps, ou à quelques pas vers l'œil : c'est là que se voit son reflet.
+func _faces_water(at: Vector3, eye: Vector3) -> bool:
+	var here := Vector2(at.x, at.z)
+	var way := (Vector2(eye.x, eye.z) - here).limit_length(1.0)
+	for step: float in [0.0, 2.5, 6.0]:
+		if level_at(here + way * step) > -INF:
+			return true
+	return false
+
+
+## Le plan debout qui passe au plus près des os, vu d'ici : une tête plus proche que la queue reste à sa
+## place dans le reflet. Vu de dos ou de face, il se redresse vers l'œil au lieu de se mettre de profil.
+func _stand_panel(
+	body: Node3D, eye: Vector3, balls: PackedVector4Array, panels: PackedVector3Array
+) -> void:
+	# Les deux bouts de chaque os : sans le second, une longue queue sort du panneau et coule en colonnes.
+	var ends := PackedVector3Array()
+	for i in body.rig.pose.size():
+		var bone: Transform3D = body.rig.pose[i]
+		var built: RefCounted = body.plan.bones[i]
+		ends.append(bone.origin)
+		ends.append(bone.origin + bone.basis.y * built.head.distance_to(built.tail))
+	var box := AABB(ends[0], Vector3.ZERO)
+	for end in ends:
+		box = box.expand(end)
+	var middle := box.get_center()
+	var ahead := Vector2(middle.x - eye.x, middle.z - eye.z).normalized()
+	var side := ahead.orthogonal()
+	var wide := 0.001
+	var tilt := 0.0
+	for end in ends:
+		var off := Vector2(end.x - middle.x, end.z - middle.z)
+		var deep := off.dot(ahead)
+		# Amorti : sans lui, un corps vu dans son axe fait pivoter le panneau au moindre tour de caméra.
+		wide += off.dot(side) ** 2 + 0.3 * deep * deep
+		tilt += off.dot(side) * deep
+	var face := (ahead - side * (tilt / wide)).normalized()
+	var thick := 0.0
+	for end in ends:
+		var off := Vector2(end.x - middle.x, end.z - middle.z)
+		thick = maxf(thick, absf(off.dot(face)))
+	# La chair, les palmes et les nageoires débordent des os.
+	var flesh: float = 0.15 + 0.4 * body.plan.hip_height
+	balls.append(Vector4(middle.x, middle.y, middle.z, box.size.length() * 0.5 + flesh))
+	panels.append(Vector3(face.x, face.y, thick + flesh))
 
 
 ## Une nappe s'arrête où s'arrête le sol dessiné : sans fond, elle flotterait dans le vide.

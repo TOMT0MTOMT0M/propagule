@@ -32,12 +32,23 @@ uniform int drawn_at[9];
 uniform vec2 drawn_body;
 uniform vec2 drawn_body_speed;
 uniform float drawn_body_wave = 0.0;
+// Les corps qui se reflètent : combien, milieu et rayon (repère de Godot, m), puis le panneau debout où
+// on les lit, passant par ce milieu : sa normale (x, z) et l'épaisseur du corps autour (m).
+uniform int drawn_bodies = 0;
+uniform vec4 drawn_ball[4];
+uniform vec3 drawn_panel[4];
+// Faux : le reflet d'avant (`--water-stir=off`), corps étirés et éclats de ciel compris.
+uniform bool drawn_whole = true;
 
 // Eau douce chargée d'humus : le bleu part d'abord, puis le rouge ; elle tire sur le brun-vert.
 const vec3 ABSORB = vec3(0.50, 0.38, 0.60);
 const vec3 MURK = vec3(0.022, 0.034, 0.024);
 // Le sol dessiné reste une prairie sous l'eau : la vase le couvre dès qu'il est profond.
 const vec3 SILT = vec3(1.10, 0.98, 0.70);
+// Mètres sous un bois au bout desquels il ne reste qu'un tiers du ciel dans le reflet.
+const float SHADE_RUN = 8.0;
+// Le plus clair qu'un corps paraisse dans l'eau, de jour, contre le ciel du zénith.
+const float BELLY = 0.8;
 
 global uniform float wx_fog;
 varying vec3 world;
@@ -101,6 +112,56 @@ vec2 framed(vec2 clip) {
 float border_fade(vec2 uv) {
 	vec2 k = smoothstep(vec2(0.0), vec2(0.10), uv) * smoothstep(vec2(1.0), vec2(0.90), uv);
 	return k.x * k.y;
+}
+
+// Ce que montre une place de l'image, d'après sa profondeur brute (repère de Godot).
+vec3 placed(vec2 uv, float raw, mat4 inv_proj, mat4 inv_view) {
+	vec4 v = inv_proj * vec4(uv * 2.0 - 1.0, raw, 1.0);
+	return (inv_view * vec4(v.xyz / v.w, 1.0)).xyz;
+}
+
+// Cette place du monde est-elle dans ce corps ?
+bool on_body(vec3 seen, int i) {
+	vec3 off = seen - drawn_ball[i].xyz;
+	return dot(off, off) < drawn_ball[i].w * drawn_ball[i].w && abs(dot(off.xz, drawn_panel[i].xy)) < drawn_panel[i].z;
+}
+
+bool on_any_body(vec3 seen) {
+	for (int i = 0; i < drawn_bodies; i++) {
+		if (on_body(seen, i)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Le corps que croise un rayon parti de l'eau, lu dans l'image comme sur un panneau debout, et la part
+// qu'il couvre. Le pas à pas l'étirerait en colonnes : l'œil voit le dos, le reflet montre le ventre, et
+// ce qui manque prendrait la couleur du bord. Une lecture de profondeur et une de couleur par panneau croisé.
+vec4 body_mirror(vec3 from, vec3 ray, mat4 to_clip, mat4 inv_proj, mat4 inv_view) {
+	vec4 found = vec4(0.0);
+	float nearest = 1e6;
+	for (int i = 0; i < drawn_bodies; i++) {
+		vec2 face = drawn_panel[i].xy;
+		float lead = dot(drawn_ball[i].xz - from.xz, face);
+		float pace = dot(ray.xz, face);
+		float gone = abs(pace) > 1e-4 ? lead / pace : -1.0;
+		vec3 at = from + ray * gone;
+		if (gone <= 0.0 || gone > nearest || distance(at, drawn_ball[i].xyz) > drawn_ball[i].w) {
+			continue;
+		}
+		vec4 clip = to_clip * vec4(at, 1.0);
+		vec2 suv = clip.xy / clip.w * 0.5 + 0.5;
+		if (clip.w <= 0.0 || any(lessThan(suv, vec2(0.001))) || any(greaterThan(suv, vec2(0.999)))) {
+			continue;
+		}
+		vec3 seen = placed(suv, textureLod(depth_map, suv, 0.0).r, inv_proj, inv_view);
+		if (seen.y > from.y && on_body(seen, i)) {
+			nearest = gone;
+			found = vec4(textureLod(screen, suv, 0.0).rgb, border_fade(suv));
+		}
+	}
+	return found;
 }
 
 vec2 swell(vec2 p) {
@@ -206,7 +267,8 @@ void fragment() {
 	// Jamais 0, au contraire de `sign` : au milieu de l'image, le rayon s'arrêterait sur place.
 	vec2 side = mix(vec2(-1.0), vec2(1.0), greaterThanEqual(way.xy, vec2(0.0)));
 	vec2 room = (side * vec2(1.1, 1.0) - start.xy) / (side * max(abs(way.xy), vec2(1e-6)));
-	way *= clamp(min(room.x, room.y), 0.0, 1.0);
+	float kept_way = clamp(min(room.x, room.y), 0.0, 1.0);
+	way *= kept_way;
 	// Assez serrés pour ne pas sauter une cime, donc sans tirage : un tirage laisse une trame que
 	// l'accumulation de FSR 2 ne fond pas, l'eau bouge trop.
 	float stride = 66.0 / float(max(reflection_steps * 3, 1));
@@ -218,13 +280,26 @@ void fragment() {
 	float open_ = 1.0; // ce que le rayon n'a pas encore rencontré
 	vec3 met = vec3(0.0);
 	bool behind = false;
+	bool mirrored = drawn_whole && drawn_bodies > 0 && reflection_steps > 0;
+	// Mètres faits derrière le décor, sous la hauteur d'un bois (12 à 28 m au-dessus de l'eau).
+	float buried = 0.0;
+	float gone = 0.0;
+	vec3 entry = vec3(0.0); // l'image là où le rayon est passé derrière
 	for (int i = 0; i < steps; i++) {
 		float at = (float(i) + 1.0) / float(steps);
 		vec3 spot = start + way * at;
 		vec2 suv = framed(spot.xy);
 		float raw = textureLod(depth_map, suv, 0.0).r;
+		float was = gone;
+		gone = reach * at * kept_way / (to.w * spot.z);
 		if (raw > lens.x + lens.y * spot.z) {
 			float seen = lens.y / (raw - lens.x);
+			// Un corps se lit sur son panneau, plus bas : ici, le rayon passe derrière comme s'il n'y était pas.
+			if (mirrored && on_any_body(placed(suv, raw, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX))) {
+				before = at;
+				behind = false;
+				continue;
+			}
 			// Venu de devant, on resserre le point touché par moitiés. Déjà derrière, il n'y a rien à
 			// resserrer : seul un feuillage tout contre le rayon compte, sinon il s'étire en traînée.
 			float thick = 0.12 + seen * 0.012;
@@ -242,12 +317,22 @@ void fragment() {
 				}
 				spot = start + way * long_;
 				suv = framed(spot.xy);
-				seen = lens.y / (textureLod(depth_map, suv, 0.0).r - lens.x);
+				raw = textureLod(depth_map, suv, 0.0).r;
+				if (mirrored && on_any_body(placed(suv, raw, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX))) {
+					before = at;
+					continue;
+				}
+				seen = lens.y / (raw - lens.x);
 				thick = 0.4 + seen * 0.06;
 			}
 			float rim = smoothstep(0.0, 0.06, suv.y) * smoothstep(1.0, 0.94, suv.y) * smoothstep(1.1, 1.0, abs(spot.x));
 			float hit = open_ * smoothstep(thick, thick * 0.5, 1.0 / spot.z - seen);
-			met += hit * mix(mirror, textureLod(screen, suv, 0.0).rgb, rim);
+			vec3 shown = textureLod(screen, suv, 0.0).rgb;
+			met += hit * mix(mirror, shown, rim);
+			entry = behind ? entry : shown;
+			// Loin derrière une feuille proche, on ne sait rien : seul compte ce qui est à la portée du même bois.
+			float gap = (1.0 / spot.z - seen) / seen;
+			buried += (gone - was) * smoothstep(0.6, 0.3, gap) * smoothstep(28.0, 12.0, out_ray.y * gone) * rim;
 			sky_part -= hit * rim;
 			open_ -= hit;
 			if (open_ < 0.04) {
@@ -259,9 +344,22 @@ void fragment() {
 		}
 		before = at;
 	}
-	// Un rayon resté caché derrière un feuillage garde le ciel : lui donner la teinte des feuilles
-	// étalait un voile vert sur l'eau des rives boisées.
-	mirror = met + mirror * open_;
+	// Un rayon qui a longtemps couru sous un bois en voit l'ombre, pas le ciel : ces trous faisaient des
+	// éclats blancs au pied des rives. Derrière une feuille proche, il garde le ciel : lui donner la teinte
+	// des feuilles étalait un voile vert sur l'eau.
+	float shade = drawn_whole ? 1.0 - exp(-buried / SHADE_RUN) : 0.0;
+	mirror = met + mix(mirror, entry * 0.55, shade) * open_;
+	sky_part -= open_ * shade;
+	if (mirrored) {
+		vec4 body = body_mirror(world, normalize(out_ray), PROJECTION_MATRIX * VIEW_MATRIX, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
+		// Le ventre ne voit pas le soleil : l'éclat pris sur le dos ne passe pas la clarté du ciel. De nuit,
+		// un corps qui luit garde sa lumière.
+		vec3 grey = vec3(0.30, 0.59, 0.11);
+		float glare = dot(body.rgb, grey) / max(dot(sky_above, grey) * BELLY, 1e-4);
+		body.rgb /= mix(max(glare, 1.0), 1.0, night);
+		mirror = mix(mirror, body.rgb, body.a);
+		sky_part *= 1.0 - body.a;
+	}
 	float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(vn, VIEW), 0.0), 5.0);
 	fresnel = mix(fresnel, 0.10 + 0.9 * fresnel, night * sky_reflection);
 	// Au bord, l'eau n'a plus d'épaisseur : l'image du fond, telle quelle.
