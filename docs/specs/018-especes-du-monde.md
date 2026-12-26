@@ -285,9 +285,9 @@ Rien ici n'est codé au 26/12/2026. Tous les nombres sont à régler ; aucun n'e
 | Pays | jour, générateur, herbe et restes par province, nombres et normes par variété et province | 8 à 14 Ko |
 | Morts du jour, carrés entamés | carré, espèce, nombre, jour | 1 Ko au plus |
 | Chaque lignée, éteintes comprises | numéro, mère, jour de naissance, graine du corps, traits de naissance, traits du jour, régime, tempérament, milieu, niveau, joueur de référence, `SPECIES_VERSION` | 60 octets |
-| Chaque espèce vivante **déjà rencontrée** | la recette en octets et la fiche de la robe | 1 Ko (mesuré sur une espèce de 37 os : 947 octets ; 2 488 au plus d'après le format) |
+| Chaque espèce **déjà rencontrée**, éteinte comprise (décision 172) | la recette en octets, et ce que le tirage rend avec elle et que la recette ne contient pas : robe, matière, traits, faits (`species_dictionary`) | pour la recette, 1 Ko (mesuré sur une espèce de 37 os : 947 octets ; 2 488 au plus d'après le format) |
 
-   Au plus 75 Ko, 100 en texte ; 45 après dix heures. « Rencontrée » : son corps a été bâti une fois. Une espèce jamais bâtie se refait de sa graine, personne ne verra la différence.
+   Au plus 75 Ko, 100 en texte ; 45 après dix heures. Estimé avant d'y ajouter les éteintes rencontrées et la matière : à refaire en E7-3b. Le bestiaire lit ces fiches, il n'en refait aucune. « Rencontrée » : son corps a été bâti une fois. Une espèce jamais bâtie se refait de sa graine, personne ne verra la différence.
 79. Une espèce rencontrée s'affiche **depuis sa recette gardée**, jamais depuis un nouveau tirage : `SPECIES_VERSION` peut monter sans changer une bête connue. Mais `species_kin` refait la mère depuis sa graine. Si ce corps n'est plus, octet pour octet, celui qui est gardé, la lignée ne change plus de forme et ne se sépare plus ; elle continue de compter et de vivre.
 80. Un bloc d'une version plus ancienne se lit toujours. Absent, illisible ou d'une version inconnue : pays neuf à ce jour, le reste de la vie intact, l'ancien fichier copié à côté. Autre version de la planète (décision 157) : le pays et la confiance sont oubliés, la faune se retire, la même phrase le dit. Les autres versions (modèle, tirage) ne touchent pas un pays gardé : on reprend son état, le nouveau modèle continue.
 
