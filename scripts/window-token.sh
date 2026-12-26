@@ -99,14 +99,14 @@ window_alarm_clear() {
   touch "$_window_studio/window.vu"; rm -f "$_window_studio/UNE-FENETRE" "$_window_studio/window.signes"
   _window_note "! alerte levée : ${1:-sans raison donnée}"
 }
-# Un signe de malaise de la machine depuis window.vu ? Lu au plus une fois par minute.
+# Un signe de malaise de la machine depuis window.vu ? Lu au plus une fois par minute, alerte déjà posée ou non : chaque
+# signe est écrit une fois, et ajouté à UNE-FENETRE.
 _window_signs() {
   local seen="$_window_studio/window.signes" since="$_window_studio/window.vu" sign
-  [ -e "$_window_studio/UNE-FENETRE" ] && return 0
   _window_fresh "$seen" 1 && return 0
   touch "$seen"; [ -e "$since" ] || touch "$since"
   sign="$(find /c/Windows/LiveKernelReports -type f -newer "$since" 2>/dev/null)"
-  if [ -n "$sign" ]; then _window_alarm "nouveau rapport de Windows : ${sign%%$'\n'*}"; return 0; fi
+  if [ -n "$sign" ]; then _window_sign "nouveau rapport de Windows : ${sign%%$'\n'*}"; return 0; fi
   sign="$(WATCH_FROM="$(date -r "$since" +%FT%T)" timeout 30 powershell -NoProfile -Command '
     $r = [datetime]$env:WATCH_FROM
     foreach ($f in @{LogName="System";ProviderName="nvlddmkm";StartTime=$r}, @{LogName="System";ProviderName="Microsoft-Windows-Kernel-Power";Id=41;StartTime=$r}) {
@@ -115,9 +115,16 @@ _window_signs() {
     "LU"' 2>/dev/null | tr -d '\r')"
   case "$sign" in
     LU) ;;
-    *LU) _window_alarm "journal de Windows : ${sign%%$'\n'*}" ;;
+    *LU) _window_sign "journal de Windows : ${sign%%$'\n'*}" ;;
     *) _window_note "! journal de Windows illisible, surveillance incomplète" ;;
   esac
+}
+_window_sign() {
+  touch "$_window_studio/window.vu"
+  if [ ! -e "$_window_studio/UNE-FENETRE" ]; then _window_alarm "$1"; return 0; fi
+  printf '%(%F %T)T %s\n' -1 "$1" >> "$_window_studio/UNE-FENETRE"
+  _window_note "! nouveau signe, alerte déjà en place : $1"
+  echo "jeton: ALERTE, nouveau signe : $1. Prévenir dir-technique." >&2
 }
 # Un contrôle pendant qu'une fenêtre est ouverte. $1 : qui. _mute compte les silences de suite de la carte.
 _window_watch() {

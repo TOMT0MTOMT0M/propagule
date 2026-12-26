@@ -15,7 +15,8 @@ RAM_MIN="${MACHINE_RAM_MIN:-8}"           # Go libres pour lancer une compilatio
 DISK_MIN="${MACHINE_DISK_MIN:-80}"        # Go libres sur le disque qui porte out/ (le SSD, décisions 144 et 159)
 VIDEO_MIN="${WINDOW_PHOTO_NEED:-3000}"    # Mo libres pour ouvrir une fenêtre (même seuil que window-token.sh)
 
-main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
+# Depuis ce fichier, pas depuis le dossier courant : sous out/, git ne trouve aucun dépôt, et ni TOM-JOUE ni l'alerte n'étaient vus.
+main="$(cd "$(dirname "${BASH_SOURCE[0]}")" && cd "$(git rev-parse --git-common-dir)/.." && pwd)"
 play=non; [ -e "$main/out/studio/TOM-JOUE" ] && { play=oui; }
 
 # Passages Rust : places du jeton, plus les cargo lancés sans lui (règle de compte : scripts/rust-token.sh).
@@ -30,7 +31,7 @@ read -r ram disk <<<"$(powershell -NoProfile -Command '
 # Fenêtres ouvertes et signes d'alerte : même lecture que le jeton.
 . "$(dirname "$0")/window-token.sh"
 _window_signs; _window_full photo; windows="$_large"; most="$_window_max"; alarm=""
-[ -e "$main/out/studio/UNE-FENETRE" ] && { most=1; windows="$_open"; read -r alarm < "$main/out/studio/UNE-FENETRE"; alarm="${alarm:-raison non écrite}"; }
+[ -e "$main/out/studio/UNE-FENETRE" ] && { most=1; windows="$_open"; alarm="$(tail -n 1 "$main/out/studio/UNE-FENETRE")"; alarm="${alarm:-raison non écrite}"; }
 [ "$_open" -gt 0 ] && [ "$VIDEO_MIN" -lt "$WINDOW_BESIDE_NEED" ] && VIDEO_MIN="$WINDOW_BESIDE_NEED"
 video="$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -n 1 | tr -dc 0-9)"
 
