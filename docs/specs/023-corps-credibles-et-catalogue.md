@@ -2,7 +2,7 @@
 
 Origine : retour de Tom, 25/12/2026. Les créatures font « très irréel », certaines seulement sont crédibles ; il faut plus de diversité, et bien plus de pattes, poils, cornes, peaux, yeux et formes, dans la faune comme dans l'éditeur.
 
-État au 26/12 : C1, C1b, C2 et C3 commités, jamais jugés avec la peau ; D1 (première moitié de C3b) écrit, pas compilé ; règles 13 à 20 et lots R0 à R7 ajoutés, rien de codé. Chiffres : [mammifères](../references/anatomie-mammiferes.md), [aquatiques](../references/anatomie-aquatique.md), [pièces de surface](../references/pieces-de-surface.md). Beaucoup y sont des estimations, marquées comme telles : chaque lot regarde de vraies photos avant de s'en servir.
+État au 26/12 : C1, C1b, C2 et C3 commités, jamais jugés avec la peau ; D1 (première moitié de C3b) écrit, pas compilé ; règles 13 à 20 et lots R0 à R8 ajoutés, rien de codé. Chiffres : [mammifères](../references/anatomie-mammiferes.md), [aquatiques](../references/anatomie-aquatique.md), [pièces de surface](../references/pieces-de-surface.md). Beaucoup y sont des estimations, marquées comme telles : chaque lot regarde de vraies photos avant de s'en servir.
 
 ## But
 
@@ -111,7 +111,7 @@ Proportions : plausibles à l'œil sur les silhouettes, pas vérifiées. D1 dit 
 
 ## Lots, dans l'ordre (chacun se voit et se commite seul)
 
-**Avant D2 (les museaux de C3b), dans cet ordre.** R0 à R2 ne touchent pas à Rust et partent pendant que D1 se termine ; R3 à R7 attendent son commit.
+**Avant D2 (les museaux de C3b).** R0 à R2 ne touchent pas à Rust et partent pendant que D1 se termine ; R3 à R7 attendent son commit.
 
 | Lot | Contenu | Où | Ce qui bouge |
 |---|---|---|---|
@@ -123,6 +123,11 @@ Proportions : plausibles à l'œil sur les silhouettes, pas vérifiées. D1 dit 
 | R5 | Taille d'aile (17) | `creature_core`, `fauna.rs`, `species.rs`, `compose` | recettes, maillages et statistiques des ailées trop peu voilées ou trop lourdes ; empreinte, `SPECIES_VERSION` ; corps du joueur inchangé |
 | R6 | Épaule et repli de l'aile (18) ; masse couchée des pattes écartées de vertébré (20) | `masses.rs`, `anatomy.rs`, `locomotion/wing_pose.gd` | maillages du joueur et des espèces ailées ou écartées ; ni recette, ni statistiques, ni sauvegarde |
 | R7 | Pattes avant de l'éventail, des échasses et de la faux de l'Aplomb remises à l'endroit (20) | `families.rs`, `fixed_bodies.gd` refait | recette, maillage et statistiques du corps hérité ; empreinte de `tests/trame.rs:32` |
+| R8 | Fin de la dispense du joueur (5, 6) : crâne et mâchoire selon le régime, proportions tirées d'une famille réelle proche de son plan. Le corps hérité de la cellule reste reconnaissable à sa silhouette et à ses organes ; le test qui impose « sans museau » (`tests/trame.rs:211`) est remplacé | `trame.rs`, `families.rs`, `heads.rs` | recette, maillage et statistiques des **nouveaux** corps ; un corps sauvegardé se relit octet pour octet |
+
+**Ordre retenu le 26/12, par ce que le joueur voit d'abord sur son propre corps : R0, R1, R7, R6, R8, puis R2, R3, R4, R5.** Une planche avant et après par lot, sur le corps du joueur dans le monde.
+
+Corps déjà sauvegardés : aucun lot ne change leur recette. R1, R2 et R6 changent leur aspect (couleurs, reflets, chair), donc leur maillage pour R6 ; R7 et R8 ne valent que pour les corps composés après eux.
 
 R3, R4 et R5 montent la version une seule fois s'ils se suivent. Les sauvegardes se relisent : la partie garde son corps en octets (`open_door.gd:72`), et les bêtes du monde se refont de leur graine, avec une autre robe ou un autre corps. R7 change ce qu'une partie **encore à l'âge de la cellule** recevra ; la direction le note dans `decisions.md` avant de coder.
 
