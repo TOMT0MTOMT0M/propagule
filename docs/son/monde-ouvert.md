@@ -103,5 +103,5 @@ Les lignes maquis, prairie, désert et côte datent des recettes retouchées (m�
 - Pas sur le sable : adoucis le 25/12/2026 (de 69 % à 1,9 % d'énergie au-dessus de 4 kHz sur la recette seule), à écouter quand même.
 - La neige au sol ne vient que de la météo ou de la glace : la toundra enneigée par le biome sonne en terre ou en litière.
 - Vol, plané, atterrissage, plongée et sourdine de l'eau : branchés (`3879639`), pas encore écoutés en jeu. Le souffle (`breath_in`, `breath_out`) ne l'est pas.
-- Extrait du vol et de la plongée, à faire : `world/open_moves_proof.gd` avec `--write-movie <x.avi> --fixed-fps 60 --resolution 160x90` et `-- --moves=wings` puis `--moves=bare`.
+- Extrait du vol et de la plongée : `out/studio/son/vol-plongee.mp3`. Pour le refaire : `world/open_moves_proof.gd` avec `--write-movie <x.avi> --fixed-fps 30 --resolution 160x90` et `-- --moves=wings` ou `--moves=bare` (3 min 40 de fenêtre pour `bare`). En plongeant depuis la nage, l'entrée dans l'eau se perd sous la boucle sourde.
 - Au premier lancement, les sons se calculent en fond ; les couches entrent à mesure qu'ils sont prêts.
