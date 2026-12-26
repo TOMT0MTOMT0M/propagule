@@ -8,6 +8,14 @@ const Rig := preload("rig.gd")
 const Cloth := preload("veil_cloth.gd")
 ## Rangs où un rayon peut ployer : quatre os de rendu, dont un joint au pli transversal.
 const JOINTS := [0, 3, 5, 7, 9]
+## Peaux d'ailées gardées, la plus anciennement servie sort la première.
+const KEPT := 12
+
+## Os de la peau une fois les rayons servis, par espèce : le calcul fige l'image, et deux bêtes de
+## la même recette ont le même résultat. La clé est faite de tout ce qu'il lit (`_key`).
+static var _kept := {}
+static var _closing := false
+static var _watched_exit := false
 
 var cloths: Array[Cloth] = []
 ## Premier os de rendu de chaque rayon, par aile.
@@ -20,6 +28,8 @@ var cost := 0.0
 var _plan: Plan
 var _travel := Vector3.ZERO
 var _push := Vector3.ZERO
+## Un seul rayon physique, réutilisé par tous les rayons d'aile.
+var _ray := PhysicsRayQueryParameters3D.new()
 
 
 func setup(plan: Plan, rig: Rig, blocks: Array) -> void:
@@ -130,10 +140,9 @@ func _feel_ground(cloth: Cloth, space: PhysicsDirectSpaceState3D) -> void:
 		var row := (k / 2) * Cloth.ROWS + (Cloth.HINGE if k % 2 == 0 else Cloth.ROWS - 1)
 		var tip := cloth._aim[row] + cloth.origin
 		# D'au-dessus du relief (voir `Rig.CAST_REACH`) : le bout visé peut être déjà dessous.
-		var ray := PhysicsRayQueryParameters3D.create(
-			tip + Vector3.UP * Rig.CAST_REACH, tip + Vector3.DOWN * 2.0
-		)
-		var hit := space.intersect_ray(ray)
+		_ray.from = tip + Vector3.UP * Rig.CAST_REACH
+		_ray.to = tip + Vector3.DOWN * 2.0
+		var hit := space.intersect_ray(_ray)
 		cloth.floors[k] = hit.position.y if hit else -INF
 
 
@@ -224,9 +233,54 @@ func add_bones(skeleton: Skeleton3D, skin: Dictionary) -> void:
 				skeleton.set_bone_rest(base + k, Transform3D(way.rest.basis, from))
 	if chains.is_empty() or skin.is_empty():
 		return
-	var points: PackedVector3Array = skin["vertices"]
-	var bones: PackedInt32Array = skin["bones"]
-	var weights: PackedFloat32Array = skin["weights"]
+	var key := _key(chains, skin)
+	var bones := PackedInt32Array()
+	if _kept.has(key):
+		bones = _kept[key]
+	else:
+		# Une copie : le tableau de la peau peut servir ailleurs (`Creature.feet_mesh`).
+		bones = skin["bones"].duplicate()
+		_seat_skin(chains, skin["vertices"], bones, skin["weights"])
+	_keep(key, bones)
+	# Une copie encore : celui qui est gardé n'est jamais donné.
+	skin["bones"] = bones.duplicate()
+
+
+## Tout ce que lit `_seat_skin` : peau (donc recette, aperçu ou cuit), rayons, premiers os de rendu.
+func _key(chains: Dictionary, skin: Dictionary) -> Array:
+	var ends := PackedVector3Array()
+	for i: int in chains:
+		ends.append(_plan.bones[i].head)
+		ends.append(_plan.bones[i].tail)
+	return [
+		hash(skin["vertices"]), hash(skin["bones"]), hash(skin["weights"]), hash(chains), hash(ends)
+	]
+
+
+static func _keep(key: Array, bones: PackedInt32Array) -> void:
+	if _closing:
+		return
+	if not _watched_exit:
+		_watched_exit = true
+		(Engine.get_main_loop() as SceneTree).root.tree_exiting.connect(_close)
+	_kept.erase(key)
+	while _kept.size() >= KEPT:
+		_kept.erase(_kept.keys()[0])
+	_kept[key] = bones
+
+
+static func _close() -> void:
+	_closing = true
+	_kept.clear()
+
+
+## Confie chaque sommet d'un rayon à son os de rendu ; écrit dans `bones`.
+func _seat_skin(
+	chains: Dictionary,
+	points: PackedVector3Array,
+	bones: PackedInt32Array,
+	weights: PackedFloat32Array
+) -> void:
 	for v in points.size():
 		for slot in range(v * 4, v * 4 + 4):
 			if weights[slot] <= 0.0 or not chains.has(bones[slot]):
@@ -237,7 +291,6 @@ func add_bones(skeleton: Skeleton3D, skin: Dictionary) -> void:
 			while k < JOINTS.size() - 2 and seat > JOINTS[k + 1]:
 				k += 1
 			bones[slot] = data[0] + k
-	skin["bones"] = bones
 
 
 func _rest_point(chain: PackedInt32Array, s: float, length: float) -> Vector3:

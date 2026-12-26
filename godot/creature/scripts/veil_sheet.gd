@@ -10,6 +10,14 @@ const COLS := 5
 ## Mailles d'un panneau d'aile : en travers (six plis), puis de l'attache au bord.
 const ACROSS := 36
 const ALONG := 27
+## Nappes d'ailes gardées, la plus anciennement servie sort la première.
+const KEPT := 12
+
+## Le maillage plat des ailes, par espèce : il ne dépend que du nombre de panneaux et de leur
+## largeur, qui sont sa clé. Image et matière restent propres à chaque bête.
+static var _kept := {}
+static var _closing := false
+static var _watched_exit := false
 
 var _wing: MeshInstance3D
 var _paint := ShaderMaterial.new()
@@ -110,41 +118,21 @@ func _color(paint: ShaderMaterial, look: Dictionary) -> void:
 	# Une lignée aux couleurs propres les garde.
 	var base: Color = coat.get("color_base", Color(0.1, 0.08, 0.06))
 	var root: Color = own.get("root_color", base.darkened(0.2))
-	paint.set_shader_parameter("hide_pull", 1.0 if root.is_equal_approx(base.darkened(0.2)) else 0.0)
+	paint.set_shader_parameter(
+		"hide_pull", 1.0 if root.is_equal_approx(base.darkened(0.2)) else 0.0
+	)
 	for key: String in own:
 		paint.set_shader_parameter(key, own[key])
 
 
 func _dress_wings(cloths: Array, look: Dictionary) -> void:
-	var places := PackedVector3Array()
-	var uv := PackedVector2Array()
-	var panel := PackedVector2Array()
-	var indices := PackedInt32Array()
+	var widths := PackedFloat32Array()
 	for cloth: RefCounted in cloths:
 		for p in cloth.panels:
-			var first := places.size()
-			var width: float = cloth._width[p * ROWS + ROWS - 1]
-			for r in ALONG + 1:
-				for c in ACROSS + 1:
-					places.append(Vector3.ZERO)
-					uv.append(Vector2(float(c) / ACROSS, float(r) / ALONG))
-					panel.append(Vector2(width, _panels))
-			for r in ALONG:
-				for c in ACROSS:
-					var at := first + r * (ACROSS + 1) + c
-					var under := at + ACROSS + 1
-					indices.append_array([at, at + 1, under, at + 1, under + 1, under])
-			_panels += 1
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = places
-	arrays[Mesh.ARRAY_TEX_UV] = uv
-	arrays[Mesh.ARRAY_TEX_UV2] = panel
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var surface := ArrayMesh.new()
-	surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+			widths.append(cloth._width[p * ROWS + ROWS - 1])
+	_panels = widths.size()
 	_wing = MeshInstance3D.new()
-	_wing.mesh = surface
+	_wing.mesh = _wing_mesh(widths)
 	_wing.custom_aabb = custom_aabb
 	_paint.shader = WING
 	_color(_paint, look)
@@ -154,6 +142,58 @@ func _dress_wings(cloths: Array, look: Dictionary) -> void:
 	_image = Image.create_empty(COLS, _panels * ROWS * 2, false, Image.FORMAT_RGBAF)
 	_texture = ImageTexture.create_from_image(_image)
 	_paint.set_shader_parameter("cloth", _texture)
+
+
+## `widths` : largeur au bord de chaque panneau. Le maillage rendu est partagé : ne pas l'écrire.
+static func _wing_mesh(widths: PackedFloat32Array) -> ArrayMesh:
+	if _kept.has(widths):
+		var known: ArrayMesh = _kept[widths]
+		_kept.erase(widths)
+		_kept[widths] = known
+		return known
+	var made := _weave(widths)
+	if _closing:
+		return made
+	if not _watched_exit:
+		_watched_exit = true
+		(Engine.get_main_loop() as SceneTree).root.tree_exiting.connect(_close)
+	while _kept.size() >= KEPT:
+		_kept.erase(_kept.keys()[0])
+	_kept[widths] = made
+	return made
+
+
+static func _close() -> void:
+	_closing = true
+	_kept.clear()
+
+
+static func _weave(widths: PackedFloat32Array) -> ArrayMesh:
+	var places := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var panel := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for p in widths.size():
+		var first := places.size()
+		for r in ALONG + 1:
+			for c in ACROSS + 1:
+				places.append(Vector3.ZERO)
+				uv.append(Vector2(float(c) / ACROSS, float(r) / ALONG))
+				panel.append(Vector2(widths[p], p))
+		for r in ALONG:
+			for c in ACROSS:
+				var at := first + r * (ACROSS + 1) + c
+				var under := at + ACROSS + 1
+				indices.append_array([at, at + 1, under, at + 1, under + 1, under])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = places
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_TEX_UV2] = panel
+	arrays[Mesh.ARRAY_INDEX] = indices
+	var surface := ArrayMesh.new()
+	surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return surface
 
 
 ## `texels` : positions puis plis (`VeilRig.texels`), relatifs à `origin`, lui-même donné dans le
