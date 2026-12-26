@@ -2,6 +2,25 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
+## Après le crash du 26/12 à 06:40 (écrit à 11:35, décision 153)
+
+**Rien de perdu** : tout ce qui n'était pas commité est dans une copie de travail et dans un correctif (`out/essaim/dir-jeu/<lot>/`). Les essais coupés sont à refaire. Aucun programme avant les nouvelles limites de `dir-technique` ; ensuite un passage Rust et une fenêtre à la fois.
+
+| Ordre | Lot | Écrit | Relu | Prouvé | Manque |
+|---|---|---|---|---|---|
+| 1 | F. Vol et plongée (`vol-plongee/tree2`) | oui | oui | scripts lus sans erreur (sur une base d'avant) | tous les essais en jeu, `juge` |
+| 2 | Caméra du gîte pour un grand corps (`gite-camera/tree`) | oui, deux restes à reprendre | oui | banc sans affichage : réveil 0,46 à 0,07 rad ; sortie du gîte pas améliorée | fenêtres, `juge` |
+| 3 | D. Menu de pause (`pause/tree`) | corrections en cours | oui | rien | essais, `juge` |
+| 4 | Protection des vies quand la planète change (`planete-vie/tree`), **attendue par `dir-monde`** | oui | trois `reviewer`, aucun bloquant | rien | tests Rust, DLL, `SAVE SAFETY`, essai de reprise |
+| 5 | J1. Verre et HUD (`verre/tree`, `j1.patch`) | oui | oui | 45 images sur 60 identiques, écart de 2/255 au plus | comparaison de la dernière retouche, écrans du menu, `juge` |
+| 6 | J2. La Trame (`trame-perf/tree`, `B1` à `B6`) | oui | oui | réponses identiques, quatre familles ; glissement prouvé sur deux | glissement sur les deux autres, images, `juge` |
+| 7 | B. Noms des espèces (`noms/tree`) | oui | trois `reviewer` | rien depuis les corrections | tests Rust |
+| 8 | `trame_proof` : cas qui attendent un corps posé, bloqués depuis le 23/12 | commencé | non | rien | le choix de squelette fait par le pilote |
+| à caser | J3. Règles pures (`regles/tree`) | oui | trois `reviewer` | une partie des tests de `core_sim` | le reste des tests, comparaison des mondes |
+| à caser | Retouches du `juge` sur E (`arrivee/tree`) : icône, noms masqués, « La porte reste fermée », double clic sur « Réessayer » | oui | oui | `PASSAGE: PASS` sur le menu | cinq essais, dont « Recommencer », jamais joué |
+
+Copies finies ou remplacées, alignées sur la branche, à supprimer par `menage.sh` : `fusion/tree`, `rive-debranche/tree`, `vivre-perf/tree`, `vol-plongee/tree`, `verre/tree2`. Il attend six heures sans modification : ce soir.
+
 ## Campagne performances (26/12, décisions 145 et 147)
 
 Phase 1 faite : quatre notes en lecture seule dans `out/essaim/dir-jeu/perf/campagne/` (`1-core_sim`, `2-eco-planete`, `3-monde-ouvert`, `4-interface-editeur`). **Tous les gains sont estimés**, sauf mention contraire. Rien pour la rive seule.
