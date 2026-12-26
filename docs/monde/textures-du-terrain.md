@@ -69,7 +69,7 @@ Les piles calculées sont écrites dans le dossier `user://` de Godot : `landsca
 
 État au 25/12/2026 : **étape 1**, plages et rives, et **étape 2a**, un sol par biome. Restent l'eau des marais et la berge des lacs (2b), et les transitions larges (3). Rien de ceci ne touche la rive ni ses dix lieux.
 
-**Chaîne.** `world/soil_maps.gd` tire des champs de la carte (`PlanetMap.overview` 0, 1, 2) cinq images d'une valeur par case de 48 m, calculées une fois au chargement. Le shader les lit au sommet, par B-spline cubique (ni case ni losange), à la place vraie dans la carte (`open_home`, est-ouest enroulé). Le reste se joue au pixel, avec un bruit à trois échelles (30 m, 4 m, 0,5 m). Aucun identifiant de biome n'arrive au shader.
+**Chaîne.** `world/soil_maps.gd` tire des champs de la carte (`PlanetMap.overview` 0, 1, 2) cinq images d'une valeur par case de 48 m, calculées une fois au chargement. Le shader les lit au sommet, sauf dans les passes d'ombre (`IN_SHADOW_PASS`), par B-spline cubique (ni case ni losange), à la place vraie dans la carte (`open_home`, est-ouest enroulé). Le reste se joue au pixel, avec un bruit à trois échelles (30 m, 4 m, 0,5 m). Aucun identifiant de biome n'arrive au shader.
 
 | Carte | Canaux |
 |---|---|

@@ -403,12 +403,20 @@ void vertex() {
 	world.y = height - UV2.x;
 	world.y += snow_height(world.xz) * (1.0 - snow_patched(world.xz));
 	VERTEX.y = world.y;
-	open_coast = open_wide_read(coast_map, world.xz);
-	open_sand = open_wide_read(sand_map, world.xz);
 	open_spot = world.xz;
-	open_lawn = open_parched(open_wide_read(lawn_map, world.xz), open_coast, height);
-	open_earth = open_wide_read(earth_map, world.xz);
-	open_cloak = open_wide_read(cloak_map, world.xz);
+	open_coast = vec4(0.0);
+	open_sand = vec4(0.0);
+	open_lawn = vec4(0.0);
+	open_earth = vec4(0.0);
+	open_cloak = vec4(0.0);
+	// Les cartes du pays, vingt lectures : une ombre n'a que faire de la couleur du sol.
+	if (!IN_SHADOW_PASS) {
+		open_coast = open_wide_read(coast_map, world.xz);
+		open_sand = open_wide_read(sand_map, world.xz);
+		open_lawn = open_parched(open_wide_read(lawn_map, world.xz), open_coast, height);
+		open_earth = open_wide_read(earth_map, world.xz);
+		open_cloak = open_wide_read(cloak_map, world.xz);
+	}
 	vec2 g = open_lod_b(map_uv(world.xz), 0.0).xy;
 	NORMAL = normalize(vec3(-g.x, 1.0, -g.y));
 }
