@@ -25,12 +25,16 @@ Ce qu'elles disent en trois lignes :
 **En cours** : T1, empreintes par espèce et poses étalées (`perf-betes/`, correctifs 4 et 1, course à rejouer) ; T5, chargement du monde ouvert (`perf-chaine/3-chaine.patch`, posé seulement s'il gagne au moins une seconde). Ordre dans `open_world.gd` : version de la planète (`dir-jeu`), puis T5, puis vol et plongée (`dir-jeu`).
 
 **Crash du PC, 26/12 : ce que disent les journaux (lecture seule, rien d'installé). Cause non trouvée.**
-- **La machine s'est figée, elle ne s'est pas éteinte.** Dernière trace à 06:40:31, puis plus rien ; Windows a pourtant enregistré l'appui sur le bouton à 11:23:51, juste avant le redémarrage. Une coupure de courant ou un arrêt par surchauffe ne laisse pas cela.
+- **La machine s'est figée, elle ne s'est pas éteinte.** Dernière trace à 06:42:38 (une image écrite par une fenêtre de `dir-monde` ; dernier événement de Windows à 06:40:31), puis plus rien ; Windows a pourtant enregistré l'appui sur le bouton à 11:23:51, juste avant le redémarrage. Une coupure de courant ou un arrêt par surchauffe ne laisse pas cela.
 - **Ce n'est pas la première fois** : même trace (événement 41, bouton appuyé) le 23/12 à 01:55, le 16/11 à 01:12 et deux fois le 12/07. Trois de ces cinq arrêts précèdent la campagne.
 - Le 23/12, la carte graphique a signalé 134 erreurs (`nvlddmkm` 13, « FECS Exception ») de 01:28 à 01:55, jusqu'à l'appui sur le bouton. **Le 26/12, aucune** : la dernière est du 25/12 à 10:21. La carte est suspecte le 23, pas prouvée le 26.
 - Rien contre les disques (état sain, SSD à 48 °C, 80 au pire depuis sa mise en service) ni contre le processeur ; aucune alerte de mémoire épuisée. Aucune température gardée pour le moment du crash.
-- À ce moment-là : la ronde venait de finir, les directions relançaient toutes ensemble, au moins deux captures étaient ouvertes.
+- **Ce qui tournait, établi par les fichiers** : la fenêtre du monde ouvert de `dir-son` (pied des troncs, 1080p, dernière image à 06:40:34, journal sans erreur) et celle de `dir-monde` (arbres, 1080p, dernière image à 06:42:38). Dit par les directions, non vérifié : deux tests Rust longs et un Godot sans affichage chez `dir-monde`, des compilations ou tests Rust et un banc sans affichage chez `dir-creatures`, où une étape de 15 à 30 ms en prenait 320 à 595. Chez moi, T1 et T5 relançaient.
+- **Le shader d'écorce de `dir-son`** : sa fenêtre a rendu des images et chargé des bêtes avant de se taire, et celle de `dir-monde` a encore écrit deux minutes après. Il n'est donc pas démontré, ni écarté. Le lot repasse seul sur la machine.
+- **Non établi** : la mémoire vidéo et la mémoire vive à cet instant (rien ne les garde), et quel programme a figé la machine, s'il y en a un.
 - À voir par Tom, s'il le veut : BIOS de juillet 2020, deux barrettes de modèles différents (3200 et 3600, réglées à 3200), pilote graphique 621.40. Ce sont des pistes, pas des causes.
+
+**Pause depuis 11:40, Tom joue** : T1, T4 et T5 arrêtés en plein essai, à relancer au signal du producteur. Rien ne part tant que `TOM-JOUE` est posé, sans affichage compris. À rejouer ensuite : `machine.sh` et `headless-check.sh` sans le drapeau.
 
 **État après le crash** : commités, rien à refaire : T2 `0a104d1`, T3 `688bf80` (il n'attend plus d'image), reflets `e794cfc`, ronde `2beb7b0`. En correctif, à rejouer : T1, T5. T4 débloqué : Tom a permis la copie du cache `.godot` (26/12, 11:33). Perdu : seulement les essais lancés après 06:36.
 
