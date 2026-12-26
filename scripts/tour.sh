@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Parcours automatique du jeu, du menu à l'aube, avec fenêtre (sans fenêtre rien n'est dessiné).
-# La fumée (`smoke.sh`) ne va pas sur la rive : ce script est le contrôle d'intégration.
+# Parcours automatique du jeu avec fenêtre (sans fenêtre rien n'est dessiné). Du menu au monde ouvert ;
+# avec `--start=creature`, l'ancienne rive, de la première gorgée à l'aube et à la portée.
 # Rend « TOUR: PASS » seulement si le parcours va au bout sans ligne d'erreur dans le log.
 # Le parcours COMPLET est réservé à la ronde de dir-technique (scripts/ronde.sh, TOUR_ROUND=1) :
 # il garde une place dix minutes. Tout autre appel est un parcours COURT : `--start=<étape>` et
@@ -88,9 +88,13 @@ grep -Eq "$LEAKS" "$LOG" && echo "TOUR: fuites à la fermeture (non bloquant, vo
 # Étapes attendues d'un parcours complet (noms des captures). Chaque parcours tire une autre
 # partie : une rencontre peut manquer sans que rien soit cassé, mais le verdict le dit, et
 # plusieurs parcours de suite sans la même étape sont une régression à chercher.
-STEPS="00-menu 00-lignees 00-allure 01-lieu 1-debut 2-manger 3-ebauches palier 05-bilan 06-passage
-06a-etiage 06d-lumiere 06e-trame 06e-trame-1-os 06e-trame-2-chair 06e-trame-4-robe 07-boire 08-manger
-08-creuser 09-chasseuse 09-charge 10-crepuscule 10-nuit 11-gite 12-aube 12-portee"
+if [ "$START" = creature ]; then
+  STEPS="07-boire 08-manger 08-creuser 09-chasseuse 09-charge 10-crepuscule 10-nuit 11-gite 12-aube 12-portee"
+else
+  STEPS="00-menu 00-lignees 00-allure 01-lieu 1-debut 2-manger 3-ebauches palier 05-bilan 06-passage
+06a-etiage 06d-lumiere 06e-trame 06e-trame-1-os 06e-trame-2-chair 06e-trame-4-robe 13-monde-garder"
+  if ! grep -q "^OPEN WORLD: open" "$LOG"; then echo "TOUR: FAIL (le monde ouvert ne s'est jamais ouvert)"; exit 1; fi
+fi
 MISSED=""
 for s in $STEPS; do [ -f "$OUT/$s.png" ] || MISSED="$MISSED $s"; done
 if [ -n "$MISSED" ]; then echo "TOUR: PASS, étapes non vues :$MISSED"; else echo "TOUR: PASS (toutes les étapes vues)"; fi

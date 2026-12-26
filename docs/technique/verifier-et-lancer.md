@@ -18,7 +18,8 @@ Sans fenêtre (`--headless`), Godot ne dessine rien : ni captures, ni shaders co
 | `verify-commit.sh` | **la référence** : l'état commité | non | oui, à part | `VERIFY: PASS`, `FAIL` ou `UNVERIFIED` |
 | `verify.sh` | l'arbre de travail en cours | non | oui, **et remplace la DLL du jeu** | idem |
 | `smoke.sh` | compilation du pont et scène de fumée | non | oui | `SMOKE: PASS` ou `FAIL` |
-| `tour.sh` | tout le jeu, du menu à l'aube | oui | non | `TOUR: PASS` ou `FAIL` |
+| `tour.sh` | tout le jeu, du menu au monde ouvert ; avec `--start=creature`, l'ancienne rive jusqu'à l'aube | oui | non | `TOUR: PASS` ou `FAIL` |
+| `world-check.sh` | le monde ouvert, 12 s sans erreur, en petite fenêtre | oui | non | `WORLD-CHECK: PASS` ou `FAIL` |
 | `rust-tests.sh` | tous les tests Rust, une fois chacun, de front | non | non | `RUST-TESTS: PASS` ou `FAIL` |
 | `net-test.sh` | réseau, **à la main** (hors de `verify.sh` depuis le 23/12) | non | non | `NET: PASS` ou `FAIL` |
 | `shot.sh` | une capture d'une scène | oui | non | `SHOT: PASS` ou `FAIL` |
@@ -175,7 +176,7 @@ La liste complète est en tête de `godot/game/game.gd` et dans la [spec 010](..
 
 ## Ronde de nuit et relevé (23/12/2026)
 
-- `bash scripts/ronde.sh` : vérifie HEAD (`verify-commit.sh`, contrôle de rive compris), joue le parcours complet dans `out/ronde/tree` (graine 2882, toujours la même partie ; `RONDE_SEED=<n>` pour une autre), puis seulement si tout passe pose la DLL (`install-bridge.sh`) et fige ce commit dans `out/jouable` (`figer-jouable.sh <commit>`). Une ligne par ronde dans `out/studio/rondes.log` ; captures du parcours dans `out/studio/tour-<commit>/`.
+- `bash scripts/ronde.sh` : vérifie HEAD (`verify-commit.sh`, contrôle de rive compris), joue dans `out/ronde/tree` le parcours complet, du menu au monde ouvert, puis celui de l'ancienne rive jusqu'à l'aube (`RONDE_RIVE=0` saute le second) (graine 2882, toujours la même partie ; `RONDE_SEED=<n>` pour une autre), puis seulement si tout passe pose la DLL (`install-bridge.sh`) et fige ce commit dans `out/jouable` (`figer-jouable.sh <commit>`). Une ligne par ronde dans `out/studio/rondes.log` ; captures du parcours dans `out/studio/tour-<commit>/`.
 - `bash scripts/releve-commits.sh <révision>` : commits de code arrivés depuis cette révision sans documentation dans le même commit ou sans preuve `out/verif/pass-<commit>.txt` (décision 89). `dir-technique` reporte chaque ligne dans le tableau de la direction concernée.
 - `bash scripts/perf-bench.sh <nom> [--bench=1,2] [--cuts] [--passes]` : le verrou `out/studio/perf.lock` n'existe plus (consigne de Tom, 0 h 20). `PERF_CALM=1` attend une carte libre et rejette un passage pollué (mesure finale) ; sans lui, le passage part tout de suite. `--passes` donne le temps de carte de chaque passe du moteur (lignes `PASS`) : les repères du moteur n'existent qu'avec un débogueur branché, `scripts/debug-sink.py` en tient lieu.
 - `JOUER.cmd` (racine du dépôt) : lance `out/jouable` et écrit la console du jeu dans `out/console/jeu-<date>.log` ; `JOUER.cmd travail` lance l'arbre de travail.
@@ -188,12 +189,12 @@ La liste complète est en tête de `godot/game/game.gd` et dans la [spec 010](..
 Le producteur pose le fichier `out/studio/TOM-JOUE` dans l'arbre principal, et le retire ensuite. Tant qu'il existe :
 
 - `scripts/window-token.sh` ne donne aucune place : ni lourde, ni capture, ni petite fenêtre, ni mesure au calme. Les fenêtres déjà ouvertes ne sont pas fermées.
-- L'attente le dit une fois par minute. Au bout de cinq minutes (`WINDOW_PLAY_WAIT`, en secondes), le script qui demandait **s'arrête**, code 75, avec sa ligne de verdict : `VUE: REFUSED (Tom joue…)`, `TOUR: REFUSED`, `SHOT:`, `SATELLITE:`, `PERF:`, `PAIR:`, `SHORE-CHECK:`. `REFUSED` n'est ni un PASS ni un FAIL : rien n'a été joué, relancer plus tard. `planche-textures.sh` compte ses images manquantes et rend FAIL.
+- L'attente le dit une fois par minute. Au bout de cinq minutes (`WINDOW_PLAY_WAIT`, en secondes), le script qui demandait **s'arrête**, code 75, avec sa ligne de verdict : `VUE: REFUSED (Tom joue…)`, `TOUR: REFUSED`, `SHOT:`, `SATELLITE:`, `PERF:`, `PAIR:`, `SHORE-CHECK:`, `WORLD-CHECK:`. `REFUSED` n'est ni un PASS ni un FAIL : rien n'a été joué, relancer plus tard. `planche-textures.sh` compte ses images manquantes et rend FAIL.
 - Le jeton arrête le script au lieu de lui rendre un code, parce qu'un script maison qui oublierait de le lire ouvrirait sa fenêtre quand même. Un script maison pose `WINDOW_VERDICT=<nom>` avant l'appel pour signer sa ligne.
 - `verify-commit.sh` rend alors `VERIFY: FAIL (…, pas joué : Tom joue)`, code 75, sans mettre un commit en cause ; `ronde.sh` écrit la raison dans `rondes.log`.
 - `smoke.sh` et `headless-check.sh` n'ouvrent aucune fenêtre : le jeton ne les concerne pas. `machine.sh` dit la limite des passages sans affichage.
 
-**Petites fenêtres** (480×270, `shore-check.sh`) : trois places à part, `window_small_take <qui> [garde en s]`. Elles suivent les mêmes règles que les captures : 3 Go de mémoire vidéo libres, rien pendant le parcours d'une ronde ni une mesure au calme. Agrandie par `SHORE_CHECK_SIZE`, la fenêtre prend une place de capture. `tour.sh`, même en petit, garde sa place lourde.
+**Petites fenêtres** (480×270, `shore-check.sh`, `world-check.sh`) : trois places à part, `window_small_take <qui> [garde en s]`. Elles suivent les mêmes règles que les captures : 3 Go de mémoire vidéo libres, rien pendant le parcours d'une ronde ni une mesure au calme. Agrandie par `SHORE_CHECK_SIZE`, la fenêtre prend une place de capture. `tour.sh`, même en petit, garde sa place lourde.
 
 Modifier `window-token.sh` : écrire le nouveau à côté, puis `mv -f`. Bash lit un script au fil de son exécution ; réécrit sur place, il casse ceux qui le lisent. Toutes les copies se renvoient à celle de l'arbre principal : pour en essayer une, la poser dans un dépôt git vide.
 

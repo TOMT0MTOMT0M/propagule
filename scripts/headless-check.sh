@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Barreau 2 de l'échelle de preuve : le jeu SANS AFFICHAGE, pilote automatique, temps abrégé,
-# du menu jusqu'à la porte de la rive (menu, globe, ouverture, cellule, Trame). Aucune fenêtre,
+# du menu jusqu'à la porte du monde ouvert (menu, globe, ouverture, cellule, Trame). Aucune fenêtre,
 # aucune carte graphique : autant de lancements de front qu'on veut.
-# LIMITE : la rive ne tourne pas sans affichage (son terrain est cuit sur la carte graphique :
-# « LANDSCAPE: no compute device ») et aucune erreur de shader n'apparaît ici. Pour la rive et
-# le rendu : scripts/shore-check.sh (petite fenêtre).
+# LIMITE : ni le monde ouvert ni la rive ne tournent sans affichage (terrain cuit sur la carte graphique :
+# « LANDSCAPE: no compute device ») et aucune erreur de shader n'apparaît ici. Pour eux et pour
+# le rendu : scripts/world-check.sh et scripts/shore-check.sh (petite fenêtre).
 # Usage : bash scripts/headless-check.sh [arguments du jeu en plus, ex. --start=play]
 # Rend « HEADLESS-CHECK: PASS » ou « FAIL ». Journal : out/headless-check.log.
 set -u
@@ -18,11 +18,22 @@ APPDATA="$(cd "$OWN" && pwd -W 2>/dev/null || pwd)"; export APPDATA
 "$GODOT" --headless --path godot -- --autoplay --haste "$@" >"$LOG" 2>&1 &
 PID=$!
 trap 'kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; rm -rf "$OWN"' EXIT
-# Erreurs propres au mode sans écran, sans objet en jeu : nom des touches du clavier.
+# Chaque erreur et sa ligne « at: » sur une seule ligne. Écartées : le nom des touches, sans objet sans écran, et
+# les fuites signalées par le moteur à la fermeture (le parcours ferme le jeu lui-même ; mêmes motifs que tour.sh).
 errors() {
-  grep -E -A1 "^SCRIPT ERROR|^SHADER ERROR|^ERROR:|Parse Error" "$LOG" | grep -v '^--' | paste - - |
-    grep -Ev "Not supported by this display server"
+  awk '
+    /^SCRIPT ERROR|^SHADER ERROR|^ERROR:|Parse Error/ { if (held != "") print held; held = $0; next }
+    held != "" { if ($0 ~ /^ +at: /) held = held "\t" $0; print held; held = "" }
+    END { if (held != "") print held }' "$LOG" |
+    grep -Ev "Not supported by this display server|RID allocations of type|resources still in use at exit|Leaked instance|were leaked at exit|were never freed"
 }
+# « no compute device » s'écrit aussi à la porte du monde ouvert, avant la fin du parcours : cette ligne ne
+# suffit que si l'on part droit sur la rive ou dans le monde.
+DONE="^GAME: end of the tour"; DOOR="porte du monde ouvert"
+case " $* " in
+  *" --start=creature "*) DONE="$DONE|^LANDSCAPE: no compute device"; DOOR="porte de la rive" ;;
+  *" --world="*) DONE="$DONE|^LANDSCAPE: no compute device" ;;
+esac
 waited=0
 while [ "$waited" -lt "${HEADLESS_CHECK_TIMEOUT:-300}" ]; do
   sleep 1; waited=$((waited + 1))
@@ -31,14 +42,14 @@ while [ "$waited" -lt "${HEADLESS_CHECK_TIMEOUT:-300}" ]; do
     errors | sort | uniq -c | sort -rn | head -n 5
     exit 1
   fi
-  if grep -Eq "^LANDSCAPE: no compute device|^GAME: end of the tour" "$LOG"; then
-    echo "HEADLESS-CHECK: PASS (menu → porte de la rive sans erreur, $waited s ; étapes : $(grep -cE '^(GLOBE|OPENING|GAME|GUIDE|TRAME|SHORE):' "$LOG") lignes)"
+  if grep -Eq "$DONE" "$LOG"; then
+    echo "HEADLESS-CHECK: PASS (jusqu'à la $DOOR sans erreur, $waited s ; étapes : $(grep -cE '^(GLOBE|OPENING|GAME|GUIDE|TRAME|SHORE):' "$LOG") lignes)"
     exit 0
   fi
   if ! kill -0 "$PID" 2>/dev/null; then
     echo "HEADLESS-CHECK: FAIL (le jeu s'est fermé après $waited s, voir $LOG)"; tail -n 8 "$LOG"; exit 1
   fi
 done
-echo "HEADLESS-CHECK: FAIL (délai dépassé avant la rive, $waited s, voir $LOG)"
+echo "HEADLESS-CHECK: FAIL (délai dépassé avant la $DOOR, $waited s, voir $LOG)"
 grep -E '^(GLOBE|OPENING|GAME|GUIDE|TRAME|SHORE)' "$LOG" | tail -n 3
 exit 1

@@ -26,6 +26,6 @@ for round in 1 2; do
   for side in a b; do
     sha=$A; [ $side = b ] && sha=$B
     put "$sha"
-    PERF_PROJECT="$TREE/godot" bash scripts/perf-bench.sh "$NAME-$side$round" "$@" | grep -E '^BENCH profile [0-9]+:|^CUT [a-z-]+:|^PERF|^shore_stage|^errors' | sed "s/^/$side$round $(git rev-parse --short "$sha") /"
+    PERF_PROJECT="$TREE/godot" bash scripts/perf-bench.sh "$NAME-$side$round" "$@" | grep -E '^BENCH profile [0-9]+:|^CUT [a-z-]+:|^PERF|^shore_stage|^open_world|^errors' | sed "s/^/$side$round $(git rev-parse --short "$sha") /"
   done
 done

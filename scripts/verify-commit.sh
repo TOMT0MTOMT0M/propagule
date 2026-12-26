@@ -8,7 +8,8 @@
 # Usage : bash scripts/verify-commit.sh [révision, HEAD par défaut]
 # Rend la ligne de scripts/verify.sh (VERIFY: PASS, FAIL ou UNVERIFIED), précédée du commit.
 # Après verify.sh : le jeu sans affichage (scripts/headless-check.sh), puis, si le lot touche
-# ce que la rive exécute ou dessine, la rive en petite fenêtre (scripts/shore-check.sh).
+# ce que le monde ouvert ou la rive exécute ou dessine, l'un puis l'autre en petite fenêtre
+# (scripts/world-check.sh, scripts/shore-check.sh).
 #
 # Pas de file inutile : un commit déjà passé, ou ancêtre d'un commit passé, est couvert et
 # rend PASS tout de suite ; un commit déjà en échec rend son échec sans rejouer
@@ -150,12 +151,12 @@ unset CARGO_TARGET_DIR
 VERIFY_HEADLESS=1 bash scripts/verify.sh 2>&1 | tee "$ROOT/out/verif/log-$SHA.txt"
 CODE=${PIPESTATUS[0]}
 # Échelle de preuve (docs/technique/echelle-de-preuve.md), après verify.sh :
-#  - barreau 2, toujours : le jeu sans affichage, du menu à la porte de la rive
+#  - barreau 2, toujours : le jeu sans affichage, du menu à la porte du monde ouvert
 #    (scripts/headless-check.sh, aucune fenêtre) ;
-#  - barreau 3, seulement si les commits entrés depuis le dernier PASS touchent ce que la rive
-#    exécute ou dessine (tout godot/ sauf audio, ui, editor, props ; tout crates/) : 20 s de
-#    rive au pilote dans une fenêtre de 480x270 (scripts/shore-check.sh). La rive ne tourne
-#    pas sans affichage. VERIFY_SHORE=1 la force, VERIFY_SHORE=0 la saute.
+#  - barreau 3, seulement si les commits entrés depuis le dernier PASS touchent ce que le monde
+#    ouvert ou la rive exécute ou dessine (tout godot/ sauf audio, ui, editor, props ; tout
+#    crates/) : 12 s de monde ouvert (scripts/world-check.sh), puis 20 s de rive au pilote
+#    (scripts/shore-check.sh), en 480x270. Ni l'un ni l'autre ne tourne sans affichage. VERIFY_SHORE=1 la force, VERIFY_SHORE=0 la saute.
 extra() { # nom, commande...
   local name="$1"; shift
   echo "== $name" | tee -a "$ROOT/out/verif/log-$SHA.txt"
@@ -173,7 +174,7 @@ extra() { # nom, commande...
 # Déjà joué par verify.sh, de front avec les tests ; un commit d'avant le 23/12 le joue ici.
 if [ "$CODE" -eq 0 ] && [ -f scripts/headless-check.sh ] &&
   ! grep -q '^HEADLESS-CHECK: PASS' "$ROOT/out/verif/log-$SHA.txt"; then
-  extra "jeu sans affichage (menu → porte de la rive)" bash scripts/headless-check.sh
+  extra "jeu sans affichage (menu → porte du monde ouvert)" bash scripts/headless-check.sh
 fi
 if [ "$CODE" -eq 0 ] && [ -f scripts/shore-check.sh ]; then
   SHORE="${VERIFY_SHORE:-auto}"
@@ -184,10 +185,12 @@ if [ "$CODE" -eq 0 ] && [ -f scripts/shore-check.sh ]; then
       ! git diff --name-only "$LAST" "$SHA" | grep -Ev '\.(uid|import|md)$' |
         grep -E '^crates/|^godot/' | grep -Evq '^godot/(audio|ui|editor|props)/'; then
       SHORE=0
-      echo "== rive : sautée (rien de ce que la rive exécute ou dessine n'a changé depuis $LAST)" | tee -a "$ROOT/out/verif/log-$SHA.txt"
+      echo "== monde ouvert et rive : sautés (rien de ce qu'ils exécutent ou dessinent n'a changé depuis $LAST)" | tee -a "$ROOT/out/verif/log-$SHA.txt"
     fi
   fi
-  [ "$SHORE" = 1 ] && extra "rive (pilote automatique, 480x270)" bash scripts/shore-check.sh
+  [ "$SHORE" = 1 ] && [ -f scripts/world-check.sh ] &&
+    extra "monde ouvert (480x270)" bash scripts/world-check.sh
+  [ "$SHORE" = 1 ] && [ "$CODE" -eq 0 ] && extra "rive (pilote automatique, 480x270)" bash scripts/shore-check.sh
 fi
 if [ "$CODE" -eq 0 ] && grep -q '^VERIFY: PASS' "$ROOT/out/verif/log-$SHA.txt" &&
   ! grep -q '^VERIFY: FAIL' "$ROOT/out/verif/log-$SHA.txt"; then

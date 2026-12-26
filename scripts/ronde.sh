@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Ronde de dir-technique : vérifie HEAD (état commité, contrôle de rive compris), joue le
-# parcours complet dans un arbre à part (out/ronde/tree), et seulement si tout passe : pose la DLL dans
+# Ronde de dir-technique : vérifie HEAD (état commité, contrôles du monde ouvert et de la rive compris), joue
+# dans un arbre à part (out/ronde/tree) le parcours complet, du menu au monde ouvert, puis celui de l'ancienne
+# rive jusqu'à l'aube (seule preuve de la nuit et de la portée ; RONDE_RIVE=0 le saute), et seulement si tout passe : pose la DLL dans
 # le jeu et fige ce commit dans out/jouable. Une ligne par ronde dans out/studio/rondes.log.
 # Le parcours joue toujours la même graine (RONDE_SEED, 2882) : la chasseuse y vient, une étape non vue veut dire quelque chose.
 # Usage : bash scripts/ronde.sh [--suite]
@@ -24,7 +25,7 @@ fi
 SHA="$(git rev-parse --short HEAD)"
 VERIFY_ALONE=1 bash scripts/verify-commit.sh "$SHA" > "$ROOT/out/studio/ronde-verif.log" 2>&1
 if ! grep -q '^VERIFY: PASS' "$ROOT/out/studio/ronde-verif.log" || grep -q '^VERIFY: FAIL' "$ROOT/out/studio/ronde-verif.log"; then
-  note "$SHA VERIFY FAIL : $(grep -E '^VERIFY: FAIL|^SHORE-CHECK: FAIL|^SMOKE: FAIL' "$ROOT/out/studio/ronde-verif.log" | head -2 | tr '\n' ' ')"
+  note "$SHA VERIFY FAIL : $(grep -E '^VERIFY: FAIL|^WORLD-CHECK: FAIL|^SHORE-CHECK: FAIL|^SMOKE: FAIL' "$ROOT/out/studio/ronde-verif.log" | head -2 | tr '\n' ' ')"
   exit 1
 fi
 # Le parcours se joue dans un arbre à lui (out/ronde/tree) : out/verif/tree peut être repris à
@@ -65,6 +66,15 @@ if ! grep -q '^TOUR: PASS' "$ROOT/out/studio/ronde-tour.log"; then
   note "$SHA VERIFY PASS, TOUR FAIL : $(grep -E '^TOUR:' "$ROOT/out/studio/ronde-tour.log" | tr '\n' ' ') (journal $TOUR/run.log)"
   exit 1
 fi
+SHORE=""
+if [ "${RONDE_RIVE:-1}" = 1 ]; then
+  ( cd "$TREE" && TOUR_ROUND=1 TOUR_TIMEOUT=1200 bash scripts/tour.sh "$TOUR-rive" --start=creature --seed="${RONDE_SEED:-2882}" ) > "$ROOT/out/studio/ronde-rive.log" 2>&1
+  if ! grep -q '^TOUR: PASS' "$ROOT/out/studio/ronde-rive.log"; then
+    note "$SHA VERIFY PASS, TOUR PASS, RIVE FAIL : $(grep -E '^TOUR:' "$ROOT/out/studio/ronde-rive.log" | tr '\n' ' ') (journal $TOUR-rive/run.log)"
+    exit 1
+  fi
+  SHORE=" ; RIVE PASS ($(ls "$TOUR-rive" | grep -c '\.png$') captures$(sed -n 's/^TOUR: PASS, \(étapes non vues :.*\)/, \1/p' "$ROOT/out/studio/ronde-rive.log" | tail -n 1))"
+fi
 HAD="$(cat out/verif/installed 2>/dev/null)"
 if [ -n "$HAD" ] && [ "$HAD" != "$SHA" ] && git merge-base --is-ancestor "$SHA" "$HAD" 2>/dev/null; then
   BRIDGE="BRIDGE: KEPT ($HAD est plus récent)"
@@ -74,5 +84,5 @@ else
 fi
 FROZEN="$(FIGER_DLL="$DLL" FIGER_IMPORTED="$TREE/godot/.godot" bash scripts/figer-jouable.sh "$SHA" 2>&1 | head -n 1)"
 MISSED="$(sed -n 's/^TOUR: PASS, \(étapes non vues :.*\)/, \1/p' "$ROOT/out/studio/ronde-tour.log" | tail -n 1)"
-note "$SHA VERIFY PASS, TOUR PASS ($(ls "$TOUR" | grep -c '\.png$') captures$MISSED) ; $BRIDGE ; $FROZEN"
+note "$SHA VERIFY PASS, TOUR PASS ($(ls "$TOUR" | grep -c '\.png$') captures$MISSED)$SHORE ; $BRIDGE ; $FROZEN"
 case "$FROZEN" in *FROZEN*) exit 0 ;; *) exit 1 ;; esac
