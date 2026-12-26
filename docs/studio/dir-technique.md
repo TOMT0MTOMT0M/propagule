@@ -1,5 +1,16 @@
 # Tableau de `dir-technique`
 
+## État au 26/12/2026, 20 h 30, après le film
+
+Fait foi avant tout ce qui suit. Note de reprise complète : `out/essaim/dir-technique/REPRISE.md`.
+
+- **Film de présentation : livré** (32 plans, 2 min 53). File de tournage et montage par cette direction ; bilan : [bilan-film-2026-12-26.md](bilan-film-2026-12-26.md). Remonté depuis les prises après le ménage : son identique, images identiques à la compression près.
+- **Version jouable : `b23fbdf`**, ronde PASS (17 h 43). Niveaux de détail des bêtes dedans ; non essayés : foule, nuit, gain mesuré. Shader des muscles `7af5f89` pas dedans.
+- **Ordre de reprise** : 1) outils du film dans le dépôt ; 2) une ronde, qui fait entrer les muscles ; 3) les mesures, au retour de Tom.
+- **Non résolu** : gels du PC (pilote de la carte à réinstaller par Tom, sa décision) ; image bloquée 4 à 6 s en course (le lot 3 des bêtes attend).
+- **Pas commencé** : cache de terrain commun aux essais, `compresser.sh` appelé par `vue.sh`, liste des dossiers orphelins de `out/essaim`.
+- **Ménage** : environ 14 Go rendus, plus aucune copie de travail. Les chemins `perf-betes/tree` et `perf-globe/tree` n'existent plus.
+
 ## Campagne performances (26/12, décisions 145 et 147)
 
 Phase 1 faite : quatre notes en lecture seule dans `out/essaim/dir-technique/perf/` (`pont.md`, `chargements.md`, `monde-et-reglages.md`, `protocole-serveur.md`), chacune avec lignes de code, risque et preuve. **Leurs gains sont des estimations** sauf mention contraire. Rien pour la rive seule.
@@ -18,7 +29,7 @@ Ce qu'elles disent en trois lignes :
 
 **Lacs (`e794cfc`), `juge` : 6/10, contre 4,5 avant ; mieux, à reprendre après la campagne**, images dans `out/essaim/dir-technique/perf-chaine/lac-jour/` : (1) mèches blanches laiteuses sur l'eau près du corps (vue 3, en bas à droite), déjà là avant, cause inconnue ; (2) sommet de colline absent de son reflet (vue 4) ; (3) hachures et bords en escalier dans les reflets de feuillage proche ; (4) points blancs dans les rives sombres ; (5) ni bande mouillée ni frange au bord. À vérifier en jeu, de nuit : une bande rouge brique dans l'eau. Pas vus : l'onde à la nage, la mer.
 
-**À reprendre après la campagne, vu en passant** : la première image après un recentrage du monde ouvert est floue sur les bords, nette dès la suivante (`out/essaim/dir-technique/perf-herbe/images/course-apres/9-apres-1.png`) ; peut-être le flou de mouvement qui prend le décalage pour un déplacement. En mer, `dir-creatures` a vu un aplat sombre à cette même image (`out/essaim/dir-creatures/k3/`). **Cause probable : leur banc**, qui force un décalage de 730 m (512 au plus en jeu) ; l'image de contrôle, coupée par le crash, reste à faire. Leur feu vert pour le correctif 3 de T1 (pose par le pont) dépend de cette même image.
+**À reprendre après la campagne, vu en passant** : la première image après un recentrage du monde ouvert est floue sur les bords, nette dès la suivante (`out/essaim/dir-technique/perf-herbe/images/course-apres/9-apres-1.jpg`) ; peut-être le flou de mouvement qui prend le décalage pour un déplacement. En mer, `dir-creatures` a vu un aplat sombre à cette même image (`out/essaim/dir-creatures/k3/`). **Cause probable : leur banc**, qui force un décalage de 730 m (512 au plus en jeu) ; l'image de contrôle, coupée par le crash, reste à faire. Leur feu vert pour le correctif 3 de T1 (pose par le pont) dépend de cette même image.
 
 **Ronde intermédiaire, 06:36, PASS sur `1e15c7d`**, deux parcours (menu → monde ouvert, 17 captures ; ancienne rive → aube, 11 captures), 0 erreur, version jouable refigée. Dedans : lot E de `dir-jeu`, shader du sol M1, `0a104d1` (nappes), `688bf80` (herbe), `e794cfc` (reflets), peau en arrière-plan. Pose d'une bête : 11,7 ms au pire dans ce parcours.
 

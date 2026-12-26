@@ -20,6 +20,8 @@ Tourner oblige à regarder chaque chose de près, en mouvement, et à n'écrire 
 | 8 | **Détails d'image** : arbres lointains qui se changent en arbres proches entre 70 et 94 m, bords d'arbres striés devant le ciel, voile orange face au soleil à l'aube, plaques noires derrière les pieds, os du museau qui dépasse de la chair, verre des panneaux qui bascule du sombre au clair | paysages, banc des corps, choix du lieu | chaque direction |
 | 9 | **Écran de chargement** à l'entrée du monde ouvert, durée jamais mesurée au calme ; rivières de la carte non dessinées | — | `dir-technique`, `dir-monde` |
 
+Vu aussi, à `dir-technique` : le fil de fer du moteur (`debug_draw`) a fait planter le jeu dans le monde ouvert, avec trois vues à la fois (code 139, un seul essai, cause non cherchée).
+
 Déjà gagné pour le jeu pendant le film : le shader des muscles (`7af5f89`), les niveaux de détail des bêtes (`b23fbdf`), la spec des pas des troupeaux.
 
 ## 2. Outils à garder
@@ -54,6 +56,7 @@ Un seul lot de rangement, mené par `dir-technique`, chaque direction fournissan
 - **Le film ne montre que le jeu**, à dire dès le premier message à un agent : un écorché posé à la main, un galop fabriqué, la pluie de l'ancienne rive ont été refusés. Chaque texte est vérifié dans le code par la direction qui en répond.
 - **Une fenêtre, un programme** : la file a tenu 32 plans et leurs essais sans gel ni attente, là où la coordination à la main laissait la fenêtre vide.
 - **Un essai en petite taille, un avis, puis la prise** : presque tous les défauts de cadrage ont été vus à l'essai.
+- **Deux pièges de `--write-movie`** : il ignore `--resolution` (la taille se règle par `override.cfg`, fenêtre sans bordure, sinon 1061 pixels de haut), et une erreur de script ne ferme pas Godot : la file doit l'arrêter elle-même.
 - **Juger en mouvement**, sur six à douze images, pas sur trois.
 
 ## 5. Ce qui reste dû
