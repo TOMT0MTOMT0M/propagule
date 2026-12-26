@@ -2,28 +2,25 @@
 
 Périmètre d'écriture : `godot/game/**`, `godot/ui/**`, `godot/editor/**`, `godot/shore/**`, `crates/core_sim/**`, `crates/eco_sim/**`, `docs/specs/**`, `docs/propositions/**`. Charte : [README.md](README.md). Plan : [session.md](session.md). Lignes ouvertes : [reste-a-faire.md](reste-a-faire.md). Historique : [archives/dir-jeu-2212.md](archives/dir-jeu-2212.md).
 
-## Après le crash du 26/12 à 06:40 (écrit à 11:35, décision 153)
+## État au 26/12 au soir, après le film (décision 166)
 
-**Rien de perdu** : tout ce qui n'était pas commité est dans une copie de travail et dans un correctif (`out/essaim/dir-jeu/<lot>/`). Les essais coupés sont à refaire. Aucun programme avant les nouvelles limites de `dir-technique` ; ensuite un passage Rust et une fenêtre à la fois.
+Film de présentation livré : 13 plans sur 13 dans le film, un seul écarté (la plongée). Bilan commun : [bilan-film-2026-12-26.md](bilan-film-2026-12-26.md). **Rien ne tourne ; rien ne reprend avant le signal du producteur.** Note de reprise complète, avec les correctifs, leurs preuves et le prochain geste de chaque lot : `out/essaim/dir-jeu/REPRISE.md`.
 
-| Ordre | Lot | Écrit | Relu | Prouvé | Manque |
-|---|---|---|---|---|---|
-| Tom | K. Les corps ne se traversent plus (`corps/tree`) | oui, dix corrections écrites | trois `reviewer` : la règle ne tenait pas en pente | rien sur la dernière version : elle se compile | tests, banc, scènes en jeu, `juge` |
-| Tom | L. On ne boit que là où l'on voit de l'eau (`boire/tree`, décision 155) | oui, douze corrections écrites, rives à anses comprises | deux `reviewer` | contre de fausses vasques seulement : pont 69 sur 69, `wild` 26 sur 26, clippy ; seules les deux empreintes attendues échouent | vraies vasques de `dir-monde`, empreintes, troisième relecture, essais en jeu |
-| fait | F. Vol et plongée | oui | oui | `MOVES: PASS` (`wings`, `bare`, `far`), `LIFE: PASS`, `DEBUG KEYS: PASS` ; l'échec de `far` venait du pilote, posé avant le bord : essai durci, jeu inchangé | **dus** : deux images en 1080p, `juge` (décision 160 : une fenêtre à la fois, boire et collisions d'abord) |
-| 2 | Caméra du gîte pour un grand corps (`gite-camera/tree`) | oui, deux restes à reprendre | oui | banc sans affichage : réveil 0,46 à 0,07 rad ; sortie du gîte pas améliorée | fenêtres, `juge` |
-| 3 | D. Menu de pause (`pause/tree`) | corrections en cours | oui | rien | essais, `juge` |
-| 5 | J1. Verre et HUD (`verre/tree`, `j1.patch`) | oui | oui | 45 images sur 60 identiques, écart de 2/255 au plus | comparaison de la dernière retouche, écrans du menu, `juge` |
-| 6 | J2. La Trame (`trame-perf/tree`, `B1` à `B6`) | oui | oui | réponses identiques, quatre familles ; glissement prouvé sur deux | glissement sur les deux autres, images, `juge` |
-| 7 | B. Noms des espèces (`noms/tree`) | oui | trois `reviewer` | rien depuis les corrections | tests Rust |
-| 8 | `trame_proof` : cas qui attendent un corps posé, bloqués depuis le 23/12 | commencé | non | rien | le choix de squelette fait par le pilote |
-| à caser | J3. Règles pures (`regles/tree`) | oui | trois `reviewer` | une partie des tests de `core_sim` | le reste des tests, comparaison des mondes |
-| à caser | Retouches du `juge` sur E (`arrivee/tree`) : icône, noms masqués, « La porte reste fermée », double clic sur « Réessayer » | oui | oui | `PASSAGE: PASS` sur le menu | cinq essais, dont « Recommencer », jamais joué |
-| fait | H. Premiers pas : premier repère, phrases de naissance et de reprise | oui | par la direction | `HEADLESS-CHECK: PASS` ; en jeu, naissance d'un petit et d'un grand corps, et `STEPS: PASS` pour la reprise (`back`) | **dus** : `LIFE` (avec le lot L, qui réécrit cette épreuve), images en 1080p, `juge` |
+| Ordre | Lot | État | Prouvé | Manque |
+|---|---|---|---|---|
+| 1 | K. Les corps ne se traversent plus (demande de Tom) | en correctif, `corps/corps.patch`, plus quatre fichiers jamais compilés (`corps/a-poser/`) | la règle seule, 17 essais sur 17 ; trois scènes en jeu avant les dernières corrections | tout rejouer sur la version actuelle, cinq scènes, troupeaux, clippy, image 1080p, `juge`, trois `reviewer` |
+| 2 | L. On ne boit que là où l'on voit de l'eau (demande de Tom, décision 155) | en correctif, `boire/boire.patch` et `boire-betes-pont.patch` (un passage à reporter à la main) | `WATER: PASS` sans fenêtre | dernier tour de Rust jamais compilé ; prochain livrable des vasques de `dir-monde` ; empreintes, essais en jeu |
+| 3 | F. Vol et plongée (décision 161) | commité `3879639` | `MOVES`, `LIFE`, `DEBUG KEYS` : PASS | `world-check`, images 1080p, `juge` |
+| 3 | H. Premiers pas | commité `99266a8` | `HEADLESS-CHECK` et `STEPS` : PASS | images 1080p, `juge`, `LIFE` avec le lot L |
+| 4 | Caméra du joueur dans l'herbe haute (défaut vu au tournage) | pas commencé | rien : vu avec la caméra du film, à vérifier avec celle du joueur | spec, puis code, avec `dir-monde` pour la hauteur de l'herbe |
+| ensuite | Caméra du gîte ; D. pause ; J1. verre et HUD ; J2. La Trame ; `trame_proof` ; B. noms des espèces ; J3. règles pures ; retouches de l'arrivée | écrits, en correctif | en partie | essais en jeu et `juge` (détail dans la note) |
+| ensuite | G. Signes avant une charge ; J5. Entrée dans le monde ; bêtes du lot C | consignes seules | rien | tout |
+
+Défauts du jeu vus au tournage, à notre charge : à bout de souffle, la créature monte encore ; un même corps vole ou non selon ce que la cellule a mangé, sans que rien ne le dise (les deux à trancher par Tom, avec une proposition) ; le verre des panneaux bascule du sombre au clair quand le fond change ; l'entrée dans l'eau ne produit ni éclaboussure ni onde (avec `dir-monde`).
+
+Outils du film à ranger dans le dépôt par `dir-technique` : `out/essaim/dir-jeu/outils-film/`.
 
 Protection des vies : commitée, `d0cbaa7` (décision 157).
-
-Copies finies ou remplacées, alignées sur la branche, à supprimer par `menage.sh` : `fusion/tree`, `rive-debranche/tree`, `vivre-perf/tree`, `vol-plongee/tree`, `verre/tree2`. Il attend six heures sans modification : ce soir.
 
 ## Campagne performances (26/12, décisions 145 et 147)
 
