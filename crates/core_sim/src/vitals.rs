@@ -758,6 +758,12 @@ impl Vitals {
         self.drinking = false;
     }
 
+    /// Le lieu a changé sous le corps : ni froid, ni soleil, ni eau de l'ancien.
+    pub(crate) fn dry_off(&mut self) {
+        self.heat = FULL * FINE;
+        (self.soaked, self.drowning, self.stew, self.stroke) = (0, 0, 0, 0);
+    }
+
     /// Un corps comme au mieux : aucune plaie, aucun mal, réserves pleines.
     pub(crate) fn refill(&mut self) {
         self.recover();

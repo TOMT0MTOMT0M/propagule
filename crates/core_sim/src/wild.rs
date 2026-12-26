@@ -586,6 +586,21 @@ impl Wild {
         Some(self.den)
     }
 
+    /// La planète n'est plus celle de cette vie. Tout ce qui tient au lieu repart à neuf : le gîte
+    /// redevient celui de la naissance (`WildConfig::home`), on est dehors, réveillé, sec, ni transi
+    /// ni accablé, avec un répit, et les plantes sont entières. Le jour, l'heure, la faim, la soif et
+    /// les maux restent, la mort aussi ; mais l'espèce qui a tué n'existe plus.
+    pub fn resettle(&mut self) {
+        self.den = self.config.home;
+        self.place = None;
+        self.killer = None;
+        self.respite = self.respite.max(RESPITE);
+        self.vitals.dry_off();
+        (self.sheltered, self.resting) = (false, false);
+        self.emptied.clear();
+        self.bitten.clear();
+    }
+
     /// Remet les besoins à plein et soigne tout. Pour le monde ouvert de debug, jamais pour une partie.
     /// Rien une fois mort : voir [`Wild::retry`].
     pub fn refill(&mut self) {

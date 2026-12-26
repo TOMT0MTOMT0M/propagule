@@ -25,6 +25,8 @@ const THEME := preload("res://ui/membrane_theme.tres")
 const Proof := preload("res://world/open_life_proof.gd")
 ## Une sauvegarde dont la vie ne se lit plus est gardée à côté, sous ce nom.
 const SPOILED := ".abimee"
+## Une vie d'une autre planète (`open_world.gd`, `_on_this_planet`).
+const MOVED := "Le monde a changé : tu repars de ton lieu de naissance."
 const DESIGN_HEIGHT := 1080.0
 ## Rayon où les plantes existent, et au-delà duquel on les rend (m).
 const SEEN := 90.0
@@ -164,6 +166,8 @@ var _water := Vector2i.ZERO
 var _water_gap := INF
 var _water_sought := false
 var _dead_since := -1.0
+## À dire sous le voile à une vie morte pendant que le monde changeait.
+var _news := ""
 var _rising := false
 var _settled_at := SETTLING
 
@@ -181,7 +185,9 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 	_site = sim.call("den_site", source, home)
 	_place = _body_told(world.get("build"))
 	var bytes := Marshalls.base64_to_raw(kept) if not kept.is_empty() else PackedByteArray()
-	var sound: bool = sim.call("open", source, _place, bytes)
+	# Une seule fois : la vie relue ensuite est déjà de cette planète.
+	var moved: bool = world._moved > 0 and not bytes.is_empty()
+	var sound: bool = sim.call("open", source, _place.merged({"moved": moved}), bytes)
 	if not sim.call("is_open"):
 		push_warning("OPEN LIFE: the life did not open, nothing to survive")
 		return
@@ -205,10 +211,15 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 	world._light.runs = true
 	_tell_day()
 	var opening := "Mange, bois, et trouve ton gîte avant la nuit."
+	if moved and sound:
+		opening = MOVED
+		_news = MOVED if now["over"] else ""
 	_say_words(opening if kept.is_empty() else "Jour %d. %s" % [_sim.call("day"), opening])
 	if options.has("life"):
 		add_child(Proof.new(self, options["life"]))
-	print("OPEN LIFE: open, day %d, den at %s" % [_sim.call("day"), _site["at"]])
+	print("OPEN LIFE: open, day %d, den at %s" % [_sim.call("day"), _sim.call("den")])
+	if moved and sound:
+		print("OPEN LIFE: this life comes from planet %d, back to its birthplace" % world._moved)
 
 
 ## Ce que la règle doit savoir du corps et de son gîte. `build` : ce que la phase cellule a donné à la
@@ -441,7 +452,9 @@ func _die(cause: int, by: int) -> void:
 	_queue.clear()
 	_told_until = 0.0
 	_dead_since = _time
-	_veil.fall(_cause(cause, by), "%s : te relever à ton gîte" % _key())
+	var told := _cause(cause, by) if _news.is_empty() else _cause(cause, by) + "\n" + _news
+	_news = ""
+	_veil.fall(told, "%s : te relever à ton gîte" % _key())
 	_veil._title.text = "Morte au jour %d" % _sim.call("day")
 
 

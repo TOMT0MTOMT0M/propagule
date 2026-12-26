@@ -41,6 +41,8 @@ const RibbonTrunk := preload("res://world/ribbon_trunk.gd")
 const SAVE := "user://partie-monde.sav"
 ## 3 : la planète est générée en entier, les places d'avant ne veulent plus rien dire.
 const SAVE_VERSION := 3
+## La planète des vies qui ne disent pas la leur : la clé `planet` est née avec la suivante.
+const UNMARKED_PLANET := 7
 const SAVE_EVERY := 45.0
 ## L'âge écrit dans la vie d'une lignée.
 const AGE := "world"
@@ -68,6 +70,8 @@ const NOWHERE := Vector2(1.0e7, 1.0e7)
 static var launch := {}
 ## Ce qui passe devant la ligne de commande au prochain chargement (changement de graine du debug).
 static var again := {}
+## La version de la planète (`PLANET_VERSION`), lue du pont à la première demande ; 0 avant.
+static var planet_now := 0
 
 var land: OpenLand
 var player := Creature.new()
@@ -108,6 +112,8 @@ var _record := {}
 var _file: SaveFile
 ## Une autre vie est à cette place : la copier à côté avant d'écrire celle-ci.
 var _crowded := false
+## La planète d'où vient cette vie si ce n'est plus celle-ci ; 0 sinon.
+var _moved := 0
 ## Ce que `WildSim` avait écrit : une vie qui ne s'ouvre pas ne l'efface pas.
 var _old_life := ""
 ## Propre à cette vie : une version d'avant ne l'écrit pas, et sa vie se distingue ainsi de `.bak`.
@@ -140,10 +146,7 @@ func _ready() -> void:
 	var saved := {}
 	_file = plain(_save)
 	if options.has("record"):
-		_save = options["record"]
-		_file = book(_save)
-		_crowded = int(_file.read().get("version", SAVE_VERSION)) != SAVE_VERSION
-		_record = lineage_life(_save)
+		_open_record(options["record"])
 		if _record.is_empty():
 			push_error("OPEN WORLD: no life to read in " + _save)
 			get_tree().change_scene_to_file.call_deferred(GAME)
@@ -157,6 +160,7 @@ func _ready() -> void:
 			get_tree().change_scene_to_file.call_deferred(GAME)
 			return
 		saved = kept(_save)
+	_moved = int(saved.get("moved", 0))
 	_seed = int(options.get("seed", saved.get("seed", 1)))
 	if _record.is_empty() and _pilot == null:
 		_know(saved)
@@ -575,7 +579,28 @@ func _unhandled_input(event: InputEvent) -> void:
 ## La vie gardée ; vide s'il n'y en a pas, ou si elle vient d'une version qu'on ne lit plus.
 static func kept(path := SAVE) -> Dictionary:
 	var found := plain(path).read()
-	return found if int(found.get("version", 0)) == SAVE_VERSION else {}
+	return _on_this_planet(found) if int(found.get("version", 0)) == SAVE_VERSION else {}
+
+
+static func planet() -> int:
+	if planet_now == 0:
+		var there := ClassDB.class_exists("PlanetMap")
+		var map: RefCounted = ClassDB.instantiate("PlanetMap") if there else null
+		planet_now = int(map.call("version")) if map != null else UNMARKED_PLANET
+	return planet_now
+
+
+## Une place d'une autre planète peut être au fond d'un lac : elle s'oublie, et `moved` dit de
+## laquelle la vie vient (`open_life.gd` fait alors oublier à la règle le gîte et les plantes).
+## Sans place, on reprend au lieu de naissance.
+static func _on_this_planet(found: Dictionary) -> Dictionary:
+	var before := int(found.get("planet", UNMARKED_PLANET))
+	if before == planet():
+		return found
+	for key: String in ["x_mm", "y_mm", "heading"]:
+		found.erase(key)
+	found["moved"] = maxi(before, 1)
+	return found
 
 
 ## Le fichier d'une lignée : même forme qu'une partie, avec sa somme et sa copie d'avant.
@@ -599,7 +624,17 @@ static func lineage_life(path: String) -> Dictionary:
 	if int(found.get("version", 0)) != SAVE_VERSION:
 		for key: String in ["x_mm", "y_mm", "heading", "life", "day"]:
 			found.erase(key)
-	return found
+	return _on_this_planet(found)
+
+
+## La vie d'une lignée, dans son fichier. Ce qui vient d'une autre version ou d'une autre planète
+## sera copié avant la première écriture.
+func _open_record(path: String) -> void:
+	_save = path
+	_file = book(path)
+	_crowded = int(_file.read().get("version", SAVE_VERSION)) != SAVE_VERSION
+	_record = lineage_life(path)
+	_crowded = _crowded or _record.has("moved")
 
 
 ## Quelle vie sans lignée est-ce ? Le fichier, ou sa copie d'avant, peut en porter une autre.
@@ -607,10 +642,11 @@ func _know(saved: Dictionary) -> void:
 	_id = str(saved.get("id", ""))
 	if _id.is_empty() or int(saved.get("seed", _seed)) != _seed:
 		_id = "%d-%d" % [int(Time.get_unix_time_from_system()), randi()]
+	_crowded = saved.has("moved")
 	if not options.has("debug"):
 		var spare := plain(_save + ".bak").read()
 		var other := not spare.is_empty() and str(spare.get("id", "")) != _id
-		_crowded = other or str(saved.get("id", "")) != _id
+		_crowded = _crowded or other or str(saved.get("id", "")) != _id
 
 
 func _notification(what: int) -> void:
@@ -633,7 +669,7 @@ func _write() -> bool:
 		return true
 	var at := place_mm()
 	var life := _life.saved()
-	var told := _record.duplicate()
+	var told := _marked(life, {"x_mm": at.x, "y_mm": at.y, "heading": player.motor.heading})
 	(
 		told
 		. merge(
@@ -641,9 +677,6 @@ func _write() -> bool:
 				"version": SAVE_VERSION,
 				"seed": _record.get("seed", _seed),
 				"site": _site,
-				"x_mm": at.x,
-				"y_mm": at.y,
-				"heading": player.motor.heading,
 				"life": _old_life if life.is_empty() else life,
 			},
 			true
@@ -654,6 +687,19 @@ func _write() -> bool:
 	else:
 		told["day"] = _life.now.get("day", _record.get("day", 1))
 	return _keep(told)
+
+
+## Ce que la vie d'une lignée emporte à chaque écriture, la planète et la place. Si la règle ne
+## s'est pas ouverte (`life` vide), ses places n'ont pas été oubliées : la planète d'avant reste
+## écrite, sans la place, qui est de celle-ci.
+func _marked(life: String, place: Dictionary) -> Dictionary:
+	var told := _record.duplicate()
+	told.erase("moved")
+	var closed := life.is_empty() and _moved > 0
+	told["planet"] = _moved if closed else planet()
+	if not closed:
+		told.merge(place, true)
+	return told
 
 
 func _keep(told: Dictionary) -> bool:

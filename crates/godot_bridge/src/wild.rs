@@ -256,7 +256,8 @@ impl WildSim {
     /// Ouvre une vie dans le monde de `ground`, dont la carte doit être prête. `place` : `home`
     /// (Vector2i, mm : le gîte de naissance), `walk`, `cruise` (m/s), `safe_fall` (m). Facultatifs :
     /// `temper` (0 calme, 1 vive, 2 rude ; 1 par défaut), `mercy` (première mort offerte ; vrai par
-    /// défaut), `hardy`, `senses` (`capabilities.senses`), `upkeep` (% de faim en plus). `saved` :
+    /// défaut), `hardy`, `senses` (`capabilities.senses`), `upkeep` (% de faim en plus), `moved`
+    /// (`saved` vient d'une autre planète : `Wild::resettle`, ce qui tient au lieu repart à neuf). `saved` :
     /// octets de `save()`, ou vide. Rend faux si la carte manque (`is_open` est alors faux), ou si ces
     /// octets sont abîmés ou d'une version plus récente : une vie neuve est alors commencée, à
     /// l'appelant de garder les anciens à part.
@@ -309,9 +310,12 @@ impl WildSim {
             self.life = None;
             return false;
         };
-        let old = (!saved.is_empty())
+        let mut old = (!saved.is_empty())
             .then(|| Wild::load(config.clone(), saved.as_slice()))
             .flatten();
+        if let Some(wild) = old.as_mut().filter(|_| flag("moved", false)) {
+            wild.resettle();
+        }
         let sound = saved.is_empty() || old.is_some();
         self.life = Some(Life {
             wild: old.unwrap_or_else(|| Wild::new(config)),

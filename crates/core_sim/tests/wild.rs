@@ -864,6 +864,74 @@ fn a_saved_life_comes_back_whole() {
     );
 }
 
+/// Sur une autre planète, une vie garde tout sauf ce qui tient au lieu, soit ces champs de sa
+/// sauvegarde : 3 à 9 (place, gîte, à l'abri, au repos, répit), 14 (l'espèce qui a tué), 22, 24, 25,
+/// 31 et 32 (chaleur, mouillé, noyade, soleil), 40 (plantes vidées). Morte, elle reprend à la
+/// naissance.
+#[test]
+fn on_a_new_planet_a_life_keeps_its_days_and_needs_but_nothing_of_the_old_ground() {
+    let kept = |wild: &Wild| -> Vec<[i64; 2]> {
+        let words = words(&wild.save());
+        let (pairs, _) = words[1..].as_chunks::<2>();
+        let stays = |pair: &&[i64; 2]| !matches!(pair[0], 3..=9 | 14 | 22 | 24 | 25 | 31 | 32 | 40);
+        pairs.iter().filter(stays).copied().collect()
+    };
+    let (mut dead, mut moved, mut inside, mut emptied) = (0, 0, 0, 0);
+    let (mut killed, mut wet, mut chilled) = (0, 0, 0);
+    for life in 0..12 {
+        let config = WildConfig {
+            mercy: life % 2 == 0,
+            ..eats(Diet::Omnivore)
+        };
+        let whole = Wild::new(config.clone()).bites_left(0);
+        let mut rng = Rng::new(life);
+        let mut wild = Wild::new(config.clone());
+        for _ in 0..400 {
+            let mut s = anything(&mut rng);
+            if let Some(meal) = &mut s.meal {
+                meal.plant = Some(rng.below(4));
+            }
+            if rng.below(12) == 0 {
+                let gap = rng.range(-2, 2);
+                wild.strike(Blow { species: 9, gap });
+            }
+            play(&mut wild, &s, 1 + rng.below(150));
+            dead += u32::from(wild.death().is_some());
+            moved += u32::from(wild.den() != HOME);
+            inside += u32::from(wild.sheltered() || wild.resting());
+            killed += u32::from(wild.death().is_some_and(|(_, by)| by.is_some()));
+            wet += u32::from(wild.vitals().soaked());
+            chilled += u32::from(wild.vitals().reserves()[2] < FULL);
+            emptied += u32::from((0..4).any(|plant| wild.bites_left(plant) == 0));
+
+            let mut back = Wild::load(config.clone(), &wild.save()).expect("sound save");
+            back.resettle();
+            assert_eq!(kept(&back), kept(&wild));
+            let cause = wild.death().map(|(cause, _)| (cause, None));
+            assert_eq!((back.death(), back.respite()), (cause, RESPITE));
+            let [hunger, thirst, _] = wild.vitals().reserves();
+            let body = back.vitals();
+            assert_eq!(body.reserves(), [hunger, thirst, FULL]);
+            assert_eq!((body.soaked(), body.drowning(), body.stew()), (false, 0, 0));
+            assert_eq!((back.place(), back.den()), (None, HOME));
+            assert!(!back.sheltered() && !back.resting());
+            assert!((0..4).all(|plant| back.bites_left(plant) == whole));
+            assert_eq!(Wild::load(config.clone(), &back.save()).unwrap(), back);
+            let again = wild.retry().map(|_| HOME);
+            assert_eq!((back.retry(), back.death()), (again, None));
+            assert_eq!(back.day(), wild.day());
+        }
+    }
+    assert!(
+        dead > 0 && moved > 0 && inside > 0 && emptied > 0,
+        "{dead} {moved} {inside} {emptied}"
+    );
+    assert!(
+        killed > 0 && wet > 0 && chilled > 0,
+        "{killed} {wet} {chilled}"
+    );
+}
+
 /// Des octets refaits avec une somme juste, pour éprouver la lecture elle-même.
 fn sealed(mut values: Vec<i64>) -> Vec<u8> {
     let mut hash = 0xCBF2_9CE4_8422_2325u64;

@@ -70,6 +70,8 @@ var _count := 0
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(FOLDER)
+	# Celle des vies écrites ici sans le dire, quelle que soit la vraie.
+	OpenWorld.planet_now = OpenWorld.UNMARKED_PLANET
 	for bare: bool in [false, true]:
 		_writes(bare)
 		_torn(bare)
@@ -85,6 +87,9 @@ func _initialize() -> void:
 	_world_full()
 	_shore_loading()
 	_versions()
+	_planets()
+	_planets_cut()
+	_planets_torn()
 	_empty()
 	DirAccess.remove_absolute(FOLDER)
 	print("SAVE SAFETY: %d cases" % _count)
@@ -388,6 +393,118 @@ func _versions() -> void:
 		_check("version %d: its robe" % version, found.get("trame", {}).get("robe", 0) == 4)
 		var gone := not found.has("x_mm") and not found.has("life") and not found.has("day")
 		_check("version %d: neither place nor needs" % version, gone)
+
+
+## La planète a changé, ou pas, sous une vie de lignée et sous une vie sans lignée.
+func _planets() -> void:
+	# Celle d'aujourd'hui, celle que dit la vie (0 : elle n'en dit rien), et si c'est la même.
+	for case: Array in [
+		[7, 0, true], [7, 7, true], [8, 8, true], [8, 0, false], [8, 7, false], [7, 8, false]
+	]:
+		OpenWorld.planet_now = case[0]
+		for bare: bool in [false, true]:
+			var life := _life(7)
+			if case[1] > 0:
+				life["planet"] = case[1]
+			_clean()
+			if bare:
+				_plain(SLOT, life)
+			else:
+				OpenWorld.book(OpenDoor.beside(SLOT)).write(life)
+			var found := OpenWorld.kept(SLOT) if bare else OpenDoor.life(SLOT)
+			var what := "planet %d, life of %d, bare %s" % [case[0], case[1], bare]
+			var place := found.has("x_mm") and found.has("y_mm") and found.has("heading")
+			_check("%s: its place" % what, place == case[2])
+			_check("%s: no place at all" % what, case[2] or not found.has("x_mm"))
+			_check("%s: says it moved" % what, found.has("moved") != case[2])
+			var same: bool = found.get("life", "") == "AAAA" and found.get("day", 0) == 7
+			_check("%s: its days, needs and body" % what, same and found.get("body", "") == "corps")
+	_clean()
+	OpenWorld.planet_now = 8
+	var born := {"age": "cell", "seed": "5", "body": "Y29ycHM=", "cell": "Y2VsbHVsZQ=="}
+	_check("born on planet 8", OpenDoor.settle(SLOT, born, "brine", {}))
+	var fresh := OpenDoor.life(SLOT)
+	_check("and at home there", fresh.get("planet", 0) == 8 and not fresh.has("moved"))
+	OpenWorld.planet_now = OpenWorld.UNMARKED_PLANET
+
+
+## La vie de cette planète est abîmée : sa copie, d'une autre, prend le relais sans sa place, et
+## reste là après l'écriture.
+func _planets_torn() -> void:
+	OpenWorld.planet_now = 8
+	for bare: bool in [false, true]:
+		_clean()
+		var mine := _file(true) if bare else OpenWorld.book(SLOT)
+		for day in [1, 2]:
+			var old := _life(day)
+			old.merge({"id": "a", "planet": 6 + day}, true)
+			mine.write(old)
+		var before := FileAccess.get_file_as_bytes(SLOT + ".bak")
+		_halve(SLOT)
+		var found := OpenWorld.kept(SLOT) if bare else OpenWorld.lineage_life(SLOT)
+		var good: bool = found.get("day", 0) == 1 and found.get("moved", 0) == 7
+		_check("torn, bare %s: the copy, without its place" % bare, good and not found.has("x_mm"))
+		var world: Node3D = _world()
+		world._seed = 5
+		if bare:
+			world._know(OpenWorld.kept(SLOT))
+		else:
+			world._open_record(SLOT)
+		_check("torn, bare %s: a copy first" % bare, world._crowded)
+		var told: Dictionary = world._marked("BBBB", {"x_mm": 3, "y_mm": 4, "heading": 0.0})
+		var said: bool = world._keep(_life(3).merged(told, true))
+		var now := OpenWorld.kept(SLOT) if bare else OpenWorld.lineage_life(SLOT)
+		_check("torn, bare %s: it writes" % bare, said and now.get("x_mm", 0) == 3)
+		_check("torn, bare %s: the copy is still there" % bare, _all().values().has(before))
+		_drop_world(world)
+	OpenWorld.planet_now = OpenWorld.UNMARKED_PLANET
+
+
+## La première écriture sur la planète neuve, coupée partout : le fichier de l'ancienne et sa copie
+## restent là, à l'octet.
+func _planets_cut() -> void:
+	OpenWorld.planet_now = 8
+	for bare: bool in [false, true]:
+		var world: Node3D = _world()
+		# La graine et le numéro de cette vie : seule la planète la distingue.
+		world._seed = 5
+		for left: int in range(MOST_BOTH) + [1000]:
+			_clean()
+			var mine := _file(true) if bare else OpenWorld.book(SLOT)
+			for day in [1, 2]:
+				var old := _life(day)
+				old["id"] = "a"
+				mine.write(old)
+			var before := _all()
+			if bare:
+				world._know(OpenWorld.kept(SLOT))
+			else:
+				world._open_record(SLOT)
+			_check("moved, bare %s: a copy first" % bare, world._crowded)
+			# Posé par `_ready`, que seul le vrai monde joue : `world/planet_change_proof.gd`.
+			world._moved = 7
+			world._file = _cut(bare, left)
+			world._file._ages = mine._ages
+			var place := {"x_mm": 3, "y_mm": 4, "heading": 0.0}
+			var told: Dictionary = world._marked("BBBB", place)
+			var here: bool = told["planet"] == 8 and told.get("x_mm", 0) == 3
+			_check("the new planet is told, and the place", here and not told.has("moved"))
+			var closed: Dictionary = world._marked("", place)
+			var stays: bool = closed["planet"] == 7 and not closed.has("x_mm")
+			_check("a life that did not open stays there, without a place", stays)
+			told.merge(_life(3), true)
+			told["id"] = world._id
+			var said: bool = world._keep(told)
+			var there := _all().values()
+			for name: String in before:
+				var what := "moved, bare %s, cut at %d: %s" % [bare, left, name]
+				_check(what, there.has(before[name]))
+			var now := OpenWorld.kept(SLOT) if bare else OpenWorld.lineage_life(SLOT)
+			var done: bool = now.get("day", 0) == 3 and now.has("x_mm") and not now.has("moved")
+			_check("moved, bare %s, cut at %d: a yes is written" % [bare, left], done or not said)
+			_check("moved, bare %s: whole, it is written" % bare, said or left < 1000)
+		_drop_world(world)
+	OpenWorld.planet_now = OpenWorld.UNMARKED_PLANET
 
 
 func _empty() -> void:

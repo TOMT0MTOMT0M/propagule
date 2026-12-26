@@ -75,6 +75,7 @@ static func settle(
 	var born := {
 		"age": OpenWorld.AGE,
 		"version": OpenWorld.SAVE_VERSION,
+		"planet": OpenWorld.planet(),
 		"seed": str(state.get("seed", "1")),
 		"site": NO_SITE if site.is_empty() else site,
 		"cell": state.get("cell", ""),
