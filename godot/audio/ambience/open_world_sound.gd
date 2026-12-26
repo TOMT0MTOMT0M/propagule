@@ -81,6 +81,16 @@ const EXTRA_STEPS := {"litiere": "ouvert-litiere", "cailloutis": "ouvert-caillou
 const CALLERS: Array[String] = ["echassier", "sac", "siffleur", "stridulant", "nocturne"]
 const LIFE: Array[String] = ["life_peep", "life_buzz", "life_rustle", "life_plop", "fly_by"]
 const MEALS: Array[String] = ["bite_tendre", "chew_tendre", "lap", "swallow", "mouth_drip", "drink"]
+## Le vol et la plongée (`world/open_moves.gd`) : voix, plané et sourdine de l'eau compris.
+const TRAVELS: Array[String] = [
+	"land",
+	"dive_in",
+	"dive_out",
+	"underwater",
+	"wing_beat",
+	"wing_snap",
+	"wing_glide",
+]
 const WEATHER: Array[String] = [
 	"drizzle",
 	"downpour",
@@ -170,7 +180,7 @@ func setup(weather: Node, world_seed: int) -> void:
 ## calculent peu à peu pendant qu'on joue. Donne au passage sa liste au nœud de la rive.
 func _queue() -> Array[String]:
 	var ground: Array = Voices.SURFACES + ["thud", "wind"]
-	var life: Array = MEALS + LIFE
+	var life: Array = TRAVELS + MEALS + LIFE
 	var names: Array[String] = _ambience.sounds_of(ground)
 	for prefix: String in EXTRA_STEPS.values():
 		names.append_array(_variants(prefix, _ambience.STEP_VARIANTS))

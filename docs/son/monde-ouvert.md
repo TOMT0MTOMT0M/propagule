@@ -52,11 +52,11 @@ Hors le vent, le corps et les insectes, trois couches tenues au plus, deux quand
 
 ## Les sons préparés
 
-`setup` donne au nœud de la rive la liste de ce qui sert ici (`wanted`), avant de l'ajouter à la scène : 141 sons au lieu de 284, 54 Mo au lieu de 100. Ni météo, ni vol, ni plongée, ni gestes de rive, ni annonces, ni troupeau, ni feuilles et rivière de la rive. Les anciennes bêtes de secours n'y sont pas non plus : à cache vide, un appel tiré avant que les voix soient prêtes reste muet.
+`setup` donne au nœud de la rive la liste de ce qui sert ici (`wanted`), avant de l'ajouter à la scène : 160 sons au lieu de 284, 58 Mo au lieu de 100. Ni météo, ni gestes de rive hors vol, plongée et atterrissage (`TRAVELS`, pour `world/open_moves.gd`), ni annonces, ni troupeau, ni feuilles et rivière de la rive. Les anciennes bêtes de secours n'y sont pas non plus : à cache vide, un appel tiré avant que les voix soient prêtes reste muet.
 
-L'ordre est celui où l'on risque d'entendre : pas et vent, houle, vagues, ressac, plantes, puis faune, glissades, repas, vie proche, insectes.
+L'ordre est celui où l'on risque d'entendre : pas et vent, houle, vagues, ressac, plantes, puis faune, glissades, vol et plongée, repas, vie proche, insectes.
 
-**Brancher un geste de plus** (atterrir, voler, plonger, creuser, annoncer) : ajouter sa famille aux listes `CALLERS`, `LIFE`, `MEALS` ou `WEATHER` de `open_world_sound.gd`. Oublié, il reste muet, et le journal le dit une fois par nom : `AmbienceBank: 'land_2' is played but in no list, it stays silent`. La météo s'ajoute seule dès que `setup` reçoit un directeur ; les rivières, dès que `rivers_shown` est vrai avant `setup`.
+**Brancher un geste de plus** (creuser, s'ébrouer, annoncer…) : ajouter sa famille aux listes `TRAVELS`, `CALLERS`, `LIFE`, `MEALS` ou `WEATHER` de `open_world_sound.gd`. Oublié, il reste muet, et le journal le dit une fois par nom : `AmbienceBank: 'land_2' is played but in no list, it stays silent`. La météo s'ajoute seule dès que `setup` reçoit un directeur ; les rivières, dès que `rivers_shown` est vrai avant `setup`.
 
 ## Ouvertures ajoutées au nœud de la rive
 
