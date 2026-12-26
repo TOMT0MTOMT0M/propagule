@@ -5,6 +5,8 @@ extends RefCounted
 
 enum Air { GROUND, COIL, FLIGHT }
 
+const Buoyancy := preload("buoyancy.gd")
+
 var position := Vector2.ZERO
 ## Cap en radians autour de +Y ; 0 regarde +Z.
 var heading := 0.0
@@ -55,8 +57,12 @@ var mass := 1.0
 var flight := "None"
 var dive_speed := 1.0
 var swim_mode := "Paddle"
-## Hauteur debout, donnée avant `setup` : elle règle la flottaison.
+## Flottaison, donnée par `float_with` : pieds sous la surface (m), nez levé, cou relevé (radians).
 var draft := 0.0
+var trim := 0.0
+var neck := 0.0
+## Le cou relevé de cette image, nul hors de la nage en surface.
+var crest := 0.0
 
 var _body: CreatureBody
 
@@ -77,8 +83,30 @@ func setup(body: CreatureBody, at: Vector2, toward: float) -> void:
 	position = at
 	heading = toward
 	body.place_at(at, toward)
-	if draft > 0.0:
-		body.set_draft(draft)
+	_float()
+
+
+## Règle la flottaison sur ce corps (`Buoyancy.of`), avant ou après `setup`. Seul endroit d'où elle
+## se décide. Un pont qui ne sait pas lever le nez garde le corps à plat, donc plus haut sur l'eau.
+func float_with(plan: RefCounted, flesh: RefCounted) -> void:
+	var rises := ClassDB.class_has_method("CreatureBody", "set_trim")
+	var found := Buoyancy.of(plan, flesh, rises)
+	draft = found.x
+	trim = found.y
+	neck = found.z
+	if OS.get_cmdline_user_args().has("--avant"): # ESSAI
+		draft = plan.hip_height * 1.05 # ESSAI
+		trim = 0.0 # ESSAI
+		neck = 0.0 # ESSAI
+	_float()
+
+
+func _float() -> void:
+	if _body == null or draft <= 0.0:
+		return
+	_body.set_draft(draft)
+	if _body.has_method("set_trim"):
+		_body.call("set_trim", trim, neck)
 
 
 ## Le corps dont ce mouvement est le reflet ; nul avant `setup`.
@@ -108,6 +136,7 @@ func advance(wish: Vector2, wish_speed: float, delta: float) -> void:
 	flying = state.flying
 	bank = state.bank
 	pitch = state.pitch
+	crest = state.get("crest", 0.0)
 	airspeed = state.airspeed
 	stall = state.stall
 	flap = state.flap

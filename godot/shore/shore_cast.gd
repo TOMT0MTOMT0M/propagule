@@ -149,7 +149,7 @@ func _put(body: Creature, state: Dictionary, player: Creature) -> void:
 	var heading := _facing(player.motor.position - at, 0.0)
 	body.move_to(at, heading)
 	body.motor = BeastMotor.new()
-	body.motor.draft = body.plan.hip_height * 1.05
+	body.motor.float_with(body.plan, body.rig.flesh)
 	body.motor.setup(body.body, at, heading)
 	body.motor.height = _surface(at)
 	body.motor.floor_height = land.ground.height(at.x, at.y)

@@ -181,6 +181,8 @@ pub struct Rig {
     flying: bool,
     /// Part de nage et de vol porté, de 0 à 1, puis phase des gestes de nage, en tours.
     wet: f64,
+    /// Cou relevé du nageur, en radians.
+    crest: f64,
     soaring: f64,
     stroke: f64,
     /// Part de la colonne dans la nage : faible chez qui rame.
@@ -292,6 +294,7 @@ impl Rig {
             load: vec![0.0; bones],
             flying: false,
             wet: 0.0,
+            crest: 0.0,
             soaring: 0.0,
             stroke: 0.0,
             sinuous: if able.paddles { 0.3 } else { 1.0 },
@@ -392,6 +395,7 @@ impl Rig {
         let share = |on: bool| if on { 1.0 } else { 0.0 };
         self.flying = motion.air == Air::Flight || afloat;
         self.wet = move_toward(self.wet, share(afloat), delta * 2.5);
+        self.crest = move_toward(self.crest, motion.crest, delta * 1.2);
         self.soaring = move_toward(self.soaring, share(motion.flying), delta * 2.5);
         self.stroke +=
             delta * (0.35 + 1.5 * motion.speed / self.able.dive_speed) / plan.hip_height.powf(0.4);
@@ -481,6 +485,7 @@ impl Rig {
             load: _,
             flying: _,
             wet: _,
+            crest: _,
             soaring: _,
             stroke: _,
             sinuous: _,

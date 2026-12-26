@@ -157,12 +157,12 @@ func is_grown() -> bool:
 ## Pose la créature dans le monde. Attend la peau si elle n'est pas prête.
 func setup(at: Vector2, heading: float) -> void:
 	Clock.start()
-	motor.draft = plan.hip_height * 1.05
 	motor.setup(body, at, heading)
 	var skin := body.take_skin()
 	Clock.mark(&"setup.take_skin")
 	_find_mast(skin["eyes"])
 	rig.flesh.setup(plan, skin)
+	motor.float_with(plan, rig.flesh)
 	feet_mesh = {"vertices": skin["vertices"], "bones": skin["bones"], "weights": skin["weights"], "indices": skin["indices"]}
 	if not trace_path.is_empty():
 		var trace := RigTrace.new()
@@ -311,7 +311,7 @@ func move_to(at: Vector2, heading: float) -> void:
 	fresh.trace = rig.trace
 	rig = fresh
 	motor = Motor.new()
-	motor.draft = plan.hip_height * 1.05
+	motor.float_with(plan, rig.flesh)
 	motor.setup(body, at, heading)
 	rig.setup(plan, motor, get_world_3d().direct_space_state)
 	_fit_mouth()
@@ -727,6 +727,10 @@ func _on_some_screen(middle: Vector3) -> bool:
 
 ## Le sol que la simulation connaît sous le corps ; elle en a besoin pour finir un saut.
 func _floor_under(at: Vector2) -> float:
+	if motor.swimming and water_level > -INF and bed_level > -INF:
+		# À flot, le décor a donné le fond. Un rayon s'arrêterait sur le plan que la rive pose sous sa
+		# surface, à une profondeur de patte : un corps au tirant d'eau plus grand se tiendrait dessus.
+		return bed_level
 	# D'au-dessus du relief (voir `Rig.CAST_REACH`). Sous l'eau, du corps : le plan qui porte les
 	# nageurs est au-dessus de lui, et c'est le fond qui compte.
 	var from := Vector3(at.x, rig.pose[0].origin.y, at.y)

@@ -18,7 +18,8 @@ const GRIP: f32 = 0.7 * GRAVITY;
 const WET_FLIGHT: f32 = 1.2;
 /// À bout de souffle, on ne repart qu'avec cette part de la réserve.
 const RECOVERED: f32 = 0.2;
-/// Eau, en longueurs de patte : le courant prend au genou, on nage au ventre.
+/// Eau, comptée comme `DRAFT` (0,95 : le corps flotte) : le courant prend au genou, on nage dès que
+/// l'eau porte les quatre cinquièmes du tirant d'eau. Voir [`Walker::sunk`].
 const WADE: f32 = 0.35;
 const FLOAT: f32 = 0.75;
 /// Nager vide le souffle en tant de secondes ; provisoire.
@@ -74,6 +75,9 @@ pub struct Limits {
     pub dive: f32,
     /// Pieds sous la surface quand on flotte, en mètres.
     pub draft: f32,
+    /// Assiette de la nage en surface, nez levé, puis cou relevé, en radians : la tête reste dehors.
+    pub trim: f32,
+    pub crest: f32,
     /// Apnée en secondes ; infinie avec des branchies.
     pub lungs: f32,
     /// Vitesse verticale d'un corps immobile sous l'eau.
@@ -104,6 +108,8 @@ impl Limits {
             swim: si(c.swim.surface_mm_s),
             dive: si(c.swim.dive_mm_s) * WATER_GAME,
             draft: DRAFT * si(c.ground.leg_length_mm),
+            trim: 0.0,
+            crest: 0.0,
             lungs: c.swim.breath_hold_ms.map_or(f32::INFINITY, si),
             buoyancy,
             wings: Wings::of(c),
@@ -240,9 +246,21 @@ impl Walker {
         self.air != Air::Flight && self.deep()
     }
 
+    /// En surface, ni en vol ni sous l'eau.
+    pub fn afloat_on_top(&self) -> bool {
+        self.swimming() && !self.under
+    }
+
+    /// Profondeur de l'eau, `DRAFT` quand elle suffit juste à porter le corps. C'est le tirant d'eau
+    /// qui compte, pas la longueur des os : une bête aux pattes étalées flotte bien avant d'avoir
+    /// de l'eau à hauteur de pattes tendues.
+    fn sunk(&self) -> f32 {
+        self.depth / self.limits.draft * DRAFT
+    }
+
     /// Assez d'eau pour flotter.
     fn deep(&self) -> bool {
-        self.depth > self.limits.leg * FLOAT
+        self.sunk() > FLOAT
     }
 
     /// Le courant emporte selon l'immersion ; au sec ou en l'air, rien.
@@ -250,8 +268,7 @@ impl Walker {
         if self.air == Air::Flight {
             return;
         }
-        let sunk = self.depth / self.limits.leg;
-        let hold = ((sunk - WADE) / (FLOAT - WADE)).clamp(0.0, 1.0);
+        let hold = ((self.sunk() - WADE) / (FLOAT - WADE)).clamp(0.0, 1.0);
         self.position[0] += flow[0] * hold * delta;
         self.position[1] += flow[1] * hold * delta;
     }
@@ -583,7 +600,10 @@ impl Walker {
         if self.air != Air::Ground {
             return false;
         }
-        if !self.under && self.order.climb < -0.3 && self.lungs > DIVE_FROM && !self.winded {
+        // Les pieds encore au fond, il n'y a rien où plonger : il ressortirait à l'image suivante.
+        let room = self.water.is_none_or(|[_, bed]| float > bed);
+        let able = room && self.lungs > DIVE_FROM && !self.winded;
+        if !self.under && self.order.climb < -0.3 && able {
             self.under = true;
             self.height = float;
             self.tilt = -0.3;
@@ -848,6 +868,29 @@ mod tests {
         assert!((8.0..=10.0).contains(&quay.position[1]), "{quay:?}");
         let beach = swim(&|z| (0.15 * (z - 10.0)).clamp(-6.0, 3.0));
         assert!(!beach.swimming() && beach.height > 2.9, "{beach:?}");
+    }
+
+    /// Un corps aux pattes étalées perd pied d'après son tirant d'eau, pas d'après ses os ; là, ses
+    /// pieds sont encore au fond : aucun saut de hauteur.
+    #[test]
+    fn a_body_floats_by_its_draft_without_a_jump() {
+        let mut limits = Limits::of(&Capabilities::of(&families::slab().unwrap()));
+        limits.draft = 0.4 * limits.leg;
+        let mut w = Walker::new(limits);
+        let (mut last, mut began) = (0.0_f32, None);
+        for i in 0..400 {
+            let bed = -0.002 * i as f32 * limits.leg;
+            w.water = Some([0.0, bed]);
+            w.advance([0.0; 2], 0.0, bed, STEP);
+            assert!((w.height - last).abs() < 0.004 * limits.leg, "{w:?}");
+            last = w.height;
+            if w.swimming() {
+                began.get_or_insert(-bed);
+            }
+        }
+        let began = began.expect("never afloat");
+        assert!((0.3..0.35).contains(&(began / limits.leg)), "{began}");
+        assert!((w.height + limits.draft).abs() < 1e-4, "{w:?}");
     }
 
     #[test]

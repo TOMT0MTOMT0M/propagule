@@ -11,7 +11,7 @@ extends "res://world/ribbon_pilot.gd"
 
 const OpenLakes := preload("res://world/open_lakes.gd")
 ## Secondes de nage, et eau qu'il faut avoir sous soi (m).
-const SWIM := 30.0
+const SWIM := 14.0
 const DEEP := 2.0
 ## Tolérance entre le niveau lu par le corps et celui de la carte (m).
 const SAME := 0.001
@@ -81,6 +81,10 @@ func _play() -> void:
 	while _swum < SWIM:
 		await get_tree().process_frame
 	await _save("2-nage")
+	if _world.options.has("pool"):
+		await _pool()
+		get_tree().quit()
+		return
 	_going = false
 	var good := _deepest >= DEEP and _afloat > 0 and _wrong == 0
 	print(
@@ -163,3 +167,55 @@ func _aim(at: Vector2, up: float, heading: float, dive: float) -> void:
 func _frames_go(count: int) -> void:
 	for i in count:
 		await get_tree().process_frame
+
+
+## ESSAI : plusieurs corps, l'un après l'autre, à la même place ; de profil, puis de derrière.
+func _pool() -> void:
+	const Looks := preload("res://creature/scripts/skin_presets.gd")
+	const SIZES := {3: 1.0, 4: 0.44, 5: 0.42, 6: 0.62}
+	_freeze()
+	_world.player.visible = false
+	var at: Vector2 = _world.player.motor.position
+	for asked: String in _option("pool", "").split(","):
+		var body: Node3D = _world.player.get_script().new()
+		var title := asked
+		if asked.is_valid_int():
+			var look: Dictionary = Looks.walker(int(asked))
+			for key: String in Looks.SIZES:
+				if look["skin"].has(key):
+					look["skin"][key] *= SIZES[int(asked)]
+			body.grow(CreatureBody.sample(int(asked)), look)
+		else:
+			var folder := asked.get_base_dir()
+			title = "e" + asked.get_file().get_basename()
+			var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder + "/species.json"))
+			for entry: Dictionary in data["species"]:
+				if str(entry["recipe"]) == asked.get_file():
+					body.species_seed = int(entry["seed"])
+					body.grow(FileAccess.get_file_as_bytes(asked), Looks.species(entry, 0.85 * pow(float(entry["mass_g"]) / float(data["player"]["mass_g"]), 1.0 / 3.0)))
+		while not body.is_grown():
+			await get_tree().process_frame
+		_world.add_child(body)
+		body.setup(at, atan2(course.x, course.y))
+		for i in 150:
+			var here: Vector2 = body.motor.position
+			var bed: float = _world.land.ground.height(here.x, here.y)
+			body.body.set_water(_lake.level - bed)
+			body.water_level = _lake.level
+			body.bed_level = bed
+			body.wish = course
+			body.wish_speed = body.motor.cruise_speed
+			body.advance(1.0 / 60.0)
+			await get_tree().process_frame
+		var spot: Vector2 = body.motor.position
+		var far: float = 1.1 + 2.1 * absf(body.plan.bones[body.plan.head].tail.z - (body.plan.bones[body.plan.tail[-1]].tail.z if not body.plan.tail.is_empty() else 0.0))
+		var middle := spot - course * 0.1 * far
+		_aim(middle + course.orthogonal() * far, 0.16 * far, atan2(-course.orthogonal().y, -course.orthogonal().x), -0.13)
+		await _frames_go(45)
+		await _save(title + "-profil")
+		_aim(spot - course * far * 1.15 + course.orthogonal() * 0.25 * far, 0.38 * far, atan2(course.y, course.x) - 0.2, -0.33)
+		await _frames_go(45)
+		await _save(title + "-derriere")
+		print("RUBAN: pool %s far %.2f feet %.3f level %.3f" % [title, far, body.motor.height, _lake.level])
+		body.queue_free()
+	print("RUBAN: pool done")

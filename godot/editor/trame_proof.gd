@@ -603,7 +603,7 @@ func _setup_parts() -> void:
 			said.append("%s %d" % [title, (now - mark[0]) / 1000])
 			mark[0] = now
 		var plan: RefCounted = made.plan
-		made.motor.draft = plan.hip_height * 1.05
+		made.motor.float_with(plan, made.rig.flesh)
 		made.motor.setup(made.body, Vector2.ZERO, 0.0)
 		var skin: Dictionary = made.body.take_skin()
 		lap.call("take_skin")
