@@ -22,15 +22,18 @@ Ce qu'elles disent :
 
 **Écarté ou plus tard** : mémoires dans `planet/height.rs` (gain faible une fois les semis sur un fil) : **aucun lot dans `planet/`, le lot 3a de `dir-monde` n'a pas à nous attendre** ; grains de la cellule filtrés en Rust (la cellule a de la marge) : après la mesure finale, avec `dir-technique`.
 
+**Ce que le débranchement fait perdre au joueur**, du plus gênant au moins gênant : voler et plonger (rendu par F), la couvée (seul changement de corps après La Trame), la pause (D), les signes avant une charge, le guide, la musique, la météo, trois exploits et trois trouvailles de la Strate. Chaque retour est un lot, dans l'ordre de la page.
+
 **À trancher hors campagne** : `Herds::step` avance au temps de l'image, pas à pas fixe (piste 1 de `dir-technique`). Le changer change la conduite des bêtes : lot de règles à part, après la campagne.
 
 **Lots en cours, un agent, dans cet ordre** (consignes : `out/essaim/dir-jeu/lots/`)
 
 | Lot | État |
 |---|---|
-| Copie gardée `troupeaux/tree` | **à jeter** : `ca34a7d` donne le même correctif que `930443d`, déjà dans la branche ; il n'y reste que des `.uid` |
-| A. Ce qui n'existe que sur la rive | en cours, lecture seule |
-| E. Débrancher la rive, premier temps (décision 147), un seul commit qui se défait | consigne prête ; tient `open_world.gd`, `game.gd`, `open_door.gd`, `save_file.gd` |
+| Copie gardée `troupeaux/tree` | supprimée par le producteur (26/12), tout était dans la branche |
+| A. Ce qui n'existe que sur la rive | **fait** : [rive-vers-monde-ouvert.md](../systemes/rive-vers-monde-ouvert.md). Lecture du code seule, rien essayé en jeu |
+| E. Débrancher la rive, premier temps (décision 147), un seul commit qui se défait | consigne prête, complétée par A ; tient `open_world.gd`, `game.gd`, `open_door.gd`, `save_file.gd` |
+| F. Voler et plonger sans le menu de debug | consigne avec E, même agent, commit séparé ; `open_world.gd` va ensuite à T5 de `dir-technique` (accord du 26/12) |
 | B. Un nom pour chaque espèce | consigne prête ; après T1 de `dir-technique` si `pont/herds.rs` est touché |
 | C. Parois du gîte, bois mort, bête immobile | consigne prête ; après E, J4 et T1 |
 | D. Menu de pause | consigne prête ; après C |
