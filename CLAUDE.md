@@ -74,13 +74,14 @@ Formatage : `cargo fmt --all` ; lint : `cargo clippy --workspace --all-targets -
 
 ## Définition de « fini »
 
-Un lot est fini quand ces cinq points sont vrais, pas avant :
+Un lot est fini quand ces six points sont vrais, pas avant :
 
 - il est **commité** et sa preuve est écrite (quel barreau, quel verdict) ;
 - il est **branché dans le jeu** : un son, un objet, une règle ou un écran que rien n'appelle n'est pas fini ;
 - s'il se voit ou s'entend : une image regardée, avec le réglage vidéo noté, ou un extrait ; le `juge` l'a vue, ou son passage est lancé et noté au tableau ;
 - sa **documentation** est à jour (page du système, spec si la règle a changé, tableau de la direction) ;
-- ce qui n'a pas été prouvé ou pas essayé en jeu est dit, en clair.
+- ce qui n'a pas été prouvé ou pas essayé en jeu est dit, en clair ;
+- sa **copie de travail est supprimée** : `bash scripts/menage.sh --faire` (décision 143). Un lot fini ne laisse derrière lui que son dossier d'images et de notes.
 
 ## Commits
 

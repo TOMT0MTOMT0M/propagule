@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Y a-t-il de la place sur la machine ? Lecture seule : ne prend ni place, ni verrou, n'arrête rien.
+# Y a-t-il de la place sur la machine ? Ne prend ni place, ni verrou, n'arrête rien.
+# Au passage, lance en fond le ménage des copies de travail finies, une fois toutes les 6 h au plus (scripts/menage.sh).
 # Usage : bash scripts/machine.sh          (à lire avant une compilation, une suite de tests ou une fenêtre)
 # Rend l'état, puis deux verdicts : « RUST: OUI|NON » et « IMAGE: OUI|NON », avec la raison d'un non.
 # Les passages Rust se comptent sur toute la machine, projets confondus : ils partagent disque et mémoire.
@@ -10,6 +11,7 @@ set -u
 RUST_MAX="${MACHINE_RUST_MAX:-6}"         # passages cargo de front
 RUST_MAX_PLAY=2                           # quand Tom joue
 RAM_MIN="${MACHINE_RAM_MIN:-6}"           # Go libres pour lancer une compilation
+DISK_MIN="${MACHINE_DISK_MIN:-100}"       # Go libres sur le disque qui porte out/ (le SSD, décision 144)
 VIDEO_MIN="${WINDOW_PHOTO_NEED:-3000}"    # Mo libres pour ouvrir une fenêtre (même seuil que window-token.sh)
 
 main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
@@ -24,10 +26,13 @@ read -r cargo ram disk <<<"$(powershell -NoProfile -Command '
   "$c $r $d"' | tr -d '\r')"
 video="$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -n 1 | tr -dc 0-9)"
 
-echo "MACHINE: $cargo passage(s) Rust sur $RUST_MAX, ${ram:-?} Go de mémoire libre, disque T: occupé à ${disk:-?} %, ${video:-?} Mo de mémoire vidéo libre, Tom joue : $play"
+room="$(df -BG "$main/out" 2>/dev/null | awk 'NR==2{print $4}' | tr -dc 0-9)"
+echo "MACHINE: $cargo passage(s) Rust sur $RUST_MAX, ${ram:-?} Go de mémoire libre, ${room:-?} Go libres pour out/, disque T: occupé à ${disk:-?} %, ${video:-?} Mo de mémoire vidéo libre, Tom joue : $play"
+[ "$play" = non ] && ( bash "$(dirname "$0")/menage.sh" --auto >/dev/null 2>&1 & )
 if [ -z "${ram:-}" ]; then echo "RUST: NON (état de la machine illisible)"
 elif [ "$cargo" -ge "$RUST_MAX" ]; then echo "RUST: NON ($cargo passages déjà en cours)"
 elif [ "$ram" -lt "$RAM_MIN" ]; then echo "RUST: NON (moins de $RAM_MIN Go de mémoire libre)"
+elif [ -n "$room" ] && [ "$room" -lt "$DISK_MIN" ]; then echo "RUST: NON (moins de $DISK_MIN Go libres sur le disque de out/ : bash scripts/menage.sh --faire, puis le producteur)"
 elif [ "$play" = oui ]; then echo "RUST: OUI, en priorité basse (nice -n 10 <commande>)"
 else echo "RUST: OUI"; fi
 if [ "$play" = oui ]; then echo "IMAGE: NON (Tom joue)"

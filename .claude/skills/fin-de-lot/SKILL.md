@@ -9,13 +9,14 @@ Chaque message reçu par une session lui fait relire tout son contexte. La règl
 
 ## 1. Le lot est-il fini ?
 
-Les cinq points de `CLAUDE.md` :
+Les six points de `CLAUDE.md` :
 
 1. **Commité**, avec sa preuve écrite : quel barreau, quel verdict.
 2. **Branché dans le jeu.** Un son, un objet, une règle ou un écran que rien n'appelle n'est pas fini. Si le branchement est chez une autre direction : écris-lui le point exact (fichier, fonction) dans son tableau, et marque le lot « non branché » dans le tien.
 3. **Vu ou entendu** : image regardée, réglage vidéo noté, `juge` passé ou lancé pour ce qui se voit (le commit ne l'attend pas, ses défauts deviennent le lot suivant), trois `reviewer` lancés de front si le lot touche aux règles, aux sauvegardes ou au générateur ; extrait déposé dans `out/studio/son/` pour ce qui s'entend.
 4. **Documenté dans le même commit** : page `docs/systemes/` du système, spec si la règle a changé, décision provisoire si tu as tranché.
 5. **Ce qui manque est dit** : pas prouvé, pas essayé en jeu, pas mesuré.
+6. **La copie de travail du lot est supprimée**, après le commit : `bash scripts/menage.sh --faire`. Il ne supprime que ce qui est déjà dans le projet et dit pourquoi il garde le reste ; s'il garde la copie de ton lot, lis la raison : c'est qu'un fichier de l'agent n'a pas été commité. Les images, notes et correctifs du lot (`out/essaim/<direction>/<lot>/`) restent.
 
 ## 2. Commit
 

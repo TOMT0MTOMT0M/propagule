@@ -94,6 +94,11 @@ Demande de Tom : une aide en plus pour chaque direction, qui ne code pas le jeu.
 
 ## Ménage des copies de travail (demande de Tom, 25/12)
 
-- Une copie de travail d'agent (`out/essaim/<direction>/<lot>/tree`) se supprime **à la fin du lot**, une fois le lot commité : `git worktree remove <chemin>` (ajouter `--force` seulement après avoir vérifié que ce qui reste non commité est déjà dans le projet ou sans valeur). Les images, notes et contrats du lot restent.
-- Une direction ne garde que les copies de ses agents en cours. Elle ne touche pas aux copies d'une autre direction, ni à `out/jouable`, `out/ronde`, `out/verif`.
+- Constat du 26/12 : la règle du 25 était écrite et personne ne l'appliquait. 25 copies, 100 Go et 200 000 fichiers pour un projet de 1 570 fichiers. Le ménage est donc fait par un script, et il fait partie de « fini » (décision 143).
+- Une copie de travail d'agent (`out/essaim/<direction>/<lot>/tree`) se supprime **à la fin du lot**, une fois le lot commité : `bash scripts/menage.sh --faire`. Sans option, il liste sans rien supprimer. Les images, notes et contrats du lot restent.
+- Il ne supprime une copie que si son commit est dans la branche de travail, que tout ce qui y reste non commité est déjà tel quel dans le projet, et que rien n'y a bougé depuis six heures. Sinon il la garde et dit pourquoi. Jamais de `git worktree remove --force` à la main.
+- **Il passe aussi tout seul** : `scripts/machine.sh`, que tout le monde lance avant de compiler, le déclenche en fond une fois toutes les six heures au plus (journal : `out/studio/menage.log`). Pas quand Tom joue.
+- Une copie pas finie mais au repos depuis deux jours perd son dossier `target`, que Cargo refabrique. Pour garder une copie intacte : `git worktree lock <chemin>`.
+- Le producteur lance `bash scripts/menage.sh` à chaque ouverture et à chaque point d'étape, et traite ce qui est gardé depuis plus de deux jours : faire commiter, ou jeter.
+- Une direction ne garde que les copies de ses agents en cours. Hors du script, elle ne touche pas aux copies d'une autre direction, ni à `out/jouable`, `out/ronde`, `out/verif`.
 - Un parcours de fichiers brut (`find`, `du`, `ls -R`) ne se lance jamais sur tout `out/essaim` : cibler le dossier du lot.
