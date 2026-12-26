@@ -47,6 +47,7 @@ Toutes rendent une ligne de verdict. Un code de sortie 0 de Godot ne prouve rien
 
 | Besoin | Commande | Durée |
 |---|---|---|
+| Y a-t-il de la place sur la machine ? | `bash scripts/machine.sh` | secondes |
 | Règles Rust | `cargo test -p <crate>` | secondes |
 | Le jeu sans affichage, du menu à la porte de la rive | `bash scripts/headless-check.sh [--start=…]` | 2 min |
 | La rive en petite fenêtre, profil « preuve » | `bash scripts/shore-check.sh [secondes]` | 45 s |
@@ -68,7 +69,7 @@ Formatage : `cargo fmt --all` ; lint : `cargo clippy --workspace --all-targets -
 3. **Mesurer avant d'optimiser** : le coût par passe d'abord, le code ensuite (`/budget-perf`).
 4. **Code par l'agent du projet** qui convient : `sim-dev` (règles), `procgen-dev` (créatures, génération), `render-dev` (image, shaders), `godot-dev` (scènes, déroulement), `hud-dev` (interface). Chaque agent a son arbre de travail et son dossier sous `out/essaim/`.
 5. **Preuve la moins chère qui suffit** (échelle de preuve). Un lot de nuit, d'aube, de portée ou de changement d'âge n'est prouvé que par la ronde.
-6. **Ce qui se voit** : capture regardée (`/capture`), puis le `juge` (`/boucle-qualite`, deux itérations au plus). Règles et Rust : `reviewer` contre la spec.
+6. **Ce qui se voit** : capture regardée (`/capture`), commit, puis le `juge` à côté, sans retenir le lot suivant (`/boucle-qualite`, deux itérations au plus). Règles, sauvegardes, générateur : trois `reviewer` de front (charte, règle 9) ; autre Rust : un seul, contre la spec.
 7. **Fin de lot** (`/fin-de-lot`) : commit, documentation dans le même commit, tableau, une ligne au producteur.
 
 ## Définition de « fini »
@@ -77,7 +78,7 @@ Un lot est fini quand ces cinq points sont vrais, pas avant :
 
 - il est **commité** et sa preuve est écrite (quel barreau, quel verdict) ;
 - il est **branché dans le jeu** : un son, un objet, une règle ou un écran que rien n'appelle n'est pas fini ;
-- s'il se voit ou s'entend : une image regardée, avec le réglage vidéo noté, ou un extrait ; le `juge` l'a vue ;
+- s'il se voit ou s'entend : une image regardée, avec le réglage vidéo noté, ou un extrait ; le `juge` l'a vue, ou son passage est lancé et noté au tableau ;
 - sa **documentation** est à jour (page du système, spec si la règle a changé, tableau de la direction) ;
 - ce qui n'a pas été prouvé ou pas essayé en jeu est dit, en clair.
 
@@ -88,7 +89,9 @@ Petits, fréquents, entiers. Fichiers nommés (jamais `git add -A` ni `git add .
 ## Modèles
 
 - Producteur : Fable 5.2, effort élevé. Directions : Opus 5.6, effort élevé ; elles dirigent et délèguent, elles ne codent pas.
-- Agents de code du projet, `juge`, `reviewer` : Opus 5.6 pour le code difficile (Rust, shaders du sol et de l'herbe, collisions, caméra, éditeur). Sonnet pour le reste : documents, relectures simples, interface courante, petits objets, sons. Haiku pour lancer des tests ou une recherche simple.
+- Tout agent qui écrit, relit, juge ou conseille (code, specs, documents, `juge`, `reviewer`, `eclaireur`) : Opus 5.6 au moins. Sonnet ou Haiku seulement pour trouver un fichier ou lancer une commande (`test-runner`).
+- Effort élevé partout ; `xhigh` au cas par cas, si Tom le demande : il est plus lent, pas plus rapide.
+- Forfait Max à 200 $ (décision 142) : les tokens ne sont plus la première limite. Ce qui limite, c'est le disque, puis la carte graphique (charte, « La machine »).
 
 ## Rythme
 

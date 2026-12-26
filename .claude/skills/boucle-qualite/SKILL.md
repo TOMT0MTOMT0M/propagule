@@ -17,7 +17,7 @@ Les critères sont fixés ici. Ils ne changent plus pendant la boucle, sauf déc
 
 ## 2. La boucle
 
-Pour chaque itération N, de 1 à 5 :
+Pour chaque itération N (deux au plus, voir § 3) :
 
 1. **Produire.** L'agent du domaine (`sim-dev`, `procgen-dev`, `net-dev`, `render-dev`, `godot-dev`) fait ou corrige le travail. À partir de l'itération 2, il reçoit seulement les défauts listés par le juge et la liste « à ne pas toucher ».
 2. **Vérifier.** Le barreau du lot (`/verify`, échelle de preuve). Un FAIL repart à l'étape 1 sans passer par le juge, et compte pour une itération.

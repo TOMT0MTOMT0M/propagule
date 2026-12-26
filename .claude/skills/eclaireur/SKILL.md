@@ -5,7 +5,7 @@ description: Envoyer l'éclaireur, l'aide extérieure d'une direction de PROPAGU
 
 # Éclaireur
 
-L'éclaireur est un agent d'aide, en plus des deux agents qui produisent. Il répond à une question ; il ne touche pas au jeu. Sa définition : `.claude/agents/eclaireur.md`.
+L'éclaireur est un agent d'aide, en plus des agents qui produisent. Il répond à une question ; il ne touche pas au jeu. Sa définition : `.claude/agents/eclaireur.md`.
 
 ## Quand l'envoyer
 
@@ -19,12 +19,12 @@ L'éclaireur est un agent d'aide, en plus des deux agents qui produisent. Il ré
 - La réponse tient en deux ou trois appels d'outils : fais-le toi-même.
 - Pour juger un résultat : c'est le `juge`.
 - Pour écrire du code du jeu, même « juste un correctif ».
-- En permanence, « au cas où » : un éclaireur sans question coûte des tokens pour rien.
+- En permanence, « au cas où » : un éclaireur sans question ne sert à rien et ajoute une note à lire.
 
 ## Comment
 
 1. Écris **une** question, avec ce qui a été essayé, ce qui est exclu, et ce que tu feras de la réponse.
-2. Lance l'agent `eclaireur` (Sonnet). S'il n'est pas dans ta liste d'agents, lance un agent généraliste en Sonnet en lui demandant de lire d'abord `.claude/agents/eclaireur.md` et de s'y tenir.
-3. Un seul éclaireur à la fois par direction. Il ne compte pas dans la limite de deux agents qui produisent.
+2. Lance l'agent `eclaireur` (Opus). S'il n'est pas dans ta liste d'agents, lance un agent généraliste en Opus en lui demandant de lire d'abord `.claude/agents/eclaireur.md` et de s'y tenir.
+3. Un éclaireur par question ; plusieurs de front si les questions sont indépendantes. Ils ne comptent pas dans la limite des agents qui produisent. Continue à travailler sur ce qui ne dépend pas de la réponse.
 4. Sa note arrive dans `out/essaim/<direction>/eclaireur/<sujet>.md`. Lis son degré de certitude : un point « supposé » n'est pas un fait.
 5. Si la réponse vaut pour d'autres directions, range-la dans `docs/references/` ou `docs/technique/` au commit du lot, et dis-le en une ligne au producteur.

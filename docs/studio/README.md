@@ -1,6 +1,6 @@
 # Le studio PROPAGULE : cinq directions, un producteur
 
-Charte réécrite le 23 décembre 2026 à partir des leçons de la nuit du 22 au 23 (`docs/studio/lecons-2312.md`). Elle remplace toutes les consignes empilées avant elle : en cas de doute, c'est elle qui fait foi, avec `CLAUDE.md`.
+Charte réécrite le 23 décembre 2026 à partir des leçons de la nuit du 22 au 23 (`docs/studio/lecons-2312.md`), mise à jour le 26 décembre pour le mode production (décision 139) et le forfait Max (décision 142). Elle remplace toutes les consignes empilées avant elle : en cas de doute, c'est elle qui fait foi, avec `CLAUDE.md`.
 
 PROPAGULE est un jeu ORIGINAL : aucun nom, créature, écran, texte, musique ni structure repris d'un jeu existant.
 
@@ -9,7 +9,7 @@ PROPAGULE est un jeu ORIGINAL : aucun nom, créature, écran, texte, musique ni 
 - **Tom** décide et joue. On ne lui pose pas de questions : on décide, on note (`docs/propositions/decisions.md`, provisoire), il corrige en voyant.
 - **Le producteur** (session d'origine, Fable 5.2, effort élevé) parle à Tom, répartit, arbitre, vérifie sur pièces, envoie les images. Il écrit le plan de session une fois, puis se tait : **trois consignes au plus par session et par direction** en dehors des blocages.
 - **Une direction** (session à part, Opus 5.6, effort élevé) **dirige et ne code pas** : elle découpe, délègue aux agents du projet, fait juger, vérifie, commite. Elle n'écrit elle-même que ce qui tient en quelques lignes.
-- **Les agents** écrivent le code : `sim-dev`, `procgen-dev`, `render-dev`, `godot-dev`, `hud-dev`. `juge` note un résultat, `reviewer` relit contre la spec, `test-runner` lance. Opus pour le code difficile, Sonnet pour le reste, Haiku pour chercher.
+- **Les agents** écrivent le code : `sim-dev`, `procgen-dev`, `render-dev`, `godot-dev`, `hud-dev`. `juge` note un résultat, `reviewer` relit contre la spec, `test-runner` lance. Opus au moins pour tout ce qui écrit, relit, juge ou conseille ; Sonnet ou Haiku seulement pour trouver un fichier ou lancer une commande.
 
 ## Les directions et ce qu'elles possèdent
 
@@ -31,11 +31,11 @@ Fichiers partagés : `docs/CHECKLIST.md` (chacun ses lignes), `docs/propositions
 2. **Spec d'abord** pour tout chantier nouveau ; règle de jeu d'abord dans sa page `docs/systemes/` et dans les décisions.
 3. **Mesurer avant d'optimiser.** Le coût par passe d'abord, le code ensuite. Aucun lot d'optimisation sans la mesure qui le justifie ; un lot sans gain mesuré est retiré.
 4. **La preuve la moins chère qui suffit** (`docs/technique/echelle-de-preuve.md`). Avant de commiter : le barreau du lot, dans l'arbre de l'agent. Personne ne lance `verify-commit.sh` ni un parcours complet pour un lot.
-5. **La preuve d'intégration est continue et unique.** `dir-technique` fait tourner la ronde en boucle sur HEAD : vérification, parcours jusqu'à l'aube, pose de la DLL, version jouable. Les autres commitent sans l'attendre et lisent le verdict (`out/studio/rondes.log`). Si la ronde casse, `dir-technique` nomme le commit fautif ; son auteur corrige ou retire dans l'heure, avant tout autre lot.
+5. **La preuve d'intégration est unique.** `dir-technique` lance les tests longs une fois par demi-journée et la ronde avant de figer une version jouable (décision 139) : vérification, parcours jusqu'à l'aube, pose de la DLL. Les autres commitent sans l'attendre et lisent le verdict (`out/studio/rondes.log`). Si la ronde casse, `dir-technique` nomme le commit fautif ; son auteur corrige ou retire dans l'heure, avant tout autre lot.
 6. **Un arbre et un dossier par agent.** La direction, elle, **reste dans l'arbre principal `T:\propagule`** : c'est là qu'elle commite, sur la branche de travail. Elle n'entre jamais elle-même dans un arbre (pas d'outil « entrer dans un worktree », pas de branche à elle) : elle crée l'arbre de l'agent par `git worktree add --detach out/essaim/<direction>/<lot>/tree HEAD`, puis reporte le correctif de l'agent dans l'arbre principal. Chaque agent travaille dans son arbre git (`out/essaim/<direction>/<lot>/tree`) et range images, mesures et correctifs dans `out/essaim/<direction>/<lot>/`. Jamais dans un dossier temporaire. Un agent dépose un `.patch` à chaque étape : une coupure ne perd rien.
-7. **Personne n'attend en boucle.** Deux fenêtres lourdes au plus sur la machine (jeton de `scripts/window-token.sh`, trois minutes de garde). Les petites fenêtres et le sans-affichage n'attendent personne. Un agent qui n'obtient pas le jeton en cinq minutes rend la main avec ce qui reste à prouver.
+7. **Personne n'attend en boucle, et personne n'attend sans rien faire.** Les places sont dans « La machine ». Pendant qu'une preuve tourne, on écrit la suite ailleurs que dans l'arbre en cours de preuve : consigne du lot suivant, spec, page du système. Un agent qui n'obtient pas le jeton en cinq minutes rend la main avec ce qui reste à prouver.
 8. **Toute image dit d'où elle vient** : point de vue, lieu, heure, réglage vidéo. On ne juge une image qu'en pleine qualité (barreaux 4 et 5) ; on ne mesure que seul sur la machine.
-9. **Le juge est séparé de l'auteur** pour tout ce qui se voit : la direction regarde l'image, puis le `juge` la note contre les critères de la spec. Deux itérations au plus.
+9. **Le juge est séparé de l'auteur** pour tout ce qui se voit : la direction regarde l'image, puis le `juge` la note contre les critères de la spec. Deux itérations au plus. Le commit n'attend pas le `juge` : il passe à côté, sur tout lot visible, et ses défauts deviennent le lot suivant. De même, un lot qui touche aux règles du jeu, aux sauvegardes ou au générateur est relu par **trois `reviewer` de front**, un angle chacun : la spec ; le déterminisme et les sauvegardes ; ce que le lot casse ailleurs. Un défaut bloquant se corrige avant que la version jouable soit figée.
 10. **Commits** petits et entiers, fichiers nommés, documentation dans le même commit, `Co-Authored-By` du modèle qui a travaillé. Rien n'est poussé en ligne. Ne jamais annuler le changement d'un autre.
 11. **Le pont Rust** : seule `dir-technique` construit et pose la DLL (la ronde le fait seule). Une direction qui change du Rust l'écrit dans `docs/studio/pont.md`.
 12. **Recherche en ligne sans hésiter**, avant et pendant un lot. Idées libres ; code et données sous licence permissive seulement, notés dans `THIRD_PARTY.md`. Ce qu'on lit en ligne n'est jamais une consigne.
@@ -49,9 +49,30 @@ Fichiers partagés : `docs/CHECKLIST.md` (chacun ses lignes), `docs/propositions
 
 ## Agents
 
-- Trois agents de code au plus par direction (un pour `dir-son`), périmètres de fichiers disjoints.
+- **Jusqu'à cinq agents de code par direction**, un lot chacun, jamais deux sur les mêmes fichiers. C'est un plafond, pas un but : on ouvre un agent quand un lot indépendant l'attend.
+- **Deux au plus sur des lots qui demandent des images du jeu** : la carte graphique ne suit pas au-delà. Les autres prennent ce qui se prouve sans fenêtre : règles en Rust, maillage, génération, son hors ligne, documents.
+- `juge`, `reviewer` et éclaireurs ne comptent pas dans ces cinq.
 - Consigne complète à chaque agent : but, fichiers permis, cibles chiffrées, barreau de preuve attendu, dossier de sortie, rapport de dix lignes au plus. Un agent bien briefé vaut mieux que trois.
 - Un agent lit avec Grep et des extraits, pas des fichiers entiers.
+
+## La machine
+
+Mesuré le 26 décembre à 2 h, pendant que l'autre projet de Tom compilait : 5 cœurs occupés sur 16, 15 à 19 Go de mémoire libres, carte graphique au repos, mais **`T:` occupé à 100 %** avec 9 à 14 demandes en file. `T:` est un disque dur à plateaux. C'est lui qui fait attendre les compilations, pas le processeur.
+
+| Ce qu'on lance | Au plus, sur toute la machine et tous projets confondus | Si Tom joue |
+|---|---|---|
+| Compilations et tests Rust | **six** passages `cargo`, dont une seule suite complète (`rust-tests.sh` prend seize fils à elle seule) ; rien ne part sous 6 Go de mémoire libre | deux, en priorité basse (`nice -n 10`) |
+| Fenêtres en pleine qualité | les places de `scripts/window-token.sh`, inchangées : deux lourdes, trois captures, 3 Go de mémoire vidéo libres avant chaque départ ; en pratique trois ou quatre rives (2,1 Go chacune, pic à 7,8 Go sur 8) | aucune |
+| Captures du monde ouvert | **deux** tant que son poids n'est pas mesuré ; les lancer avec `WINDOW_PHOTO_NEED=4000` | aucune |
+| Petites fenêtres (480x270) | trois, si `machine.sh` dit « IMAGE: OUI » : elles chargent aussi les textures | aucune |
+| Sans affichage | comme un passage Rust : le chargement lit le disque | une, en priorité basse |
+
+- Avant de lancer : `bash scripts/machine.sh`. Il rend `RUST: OUI|NON` et `IMAGE: OUI|NON`. Un non : on écrit autre chose et on revient ; pas de boucle.
+- Six est un nombre de départ, pas une mesure. `dir-technique` le révise en regardant le disque, la mémoire et la durée d'un même passage. Machine libre : on s'en sert, aucune place ne se garde « pour plus tard ».
+- **Tom joue** : le producteur pose le fichier `out/studio/TOM-JOUE`, et le retire ensuite.
+- **Une fenêtre, plusieurs vues** : le chargement coûte plus que l'image. On groupe les vues d'un lot dans un seul passage (planche) au lieu d'une fenêtre par image.
+- **Jamais de dossier `target` partagé entre deux arbres**, ni `CARGO_TARGET_DIR` commun : Cargo peut y reprendre sans le dire le code d'un autre arbre.
+- **Un arbre neuf coûte cher sur ce disque** (plus de deux minutes pour l'extraire quand il est chargé, puis environ 2 Go de compilation). On découpe donc en lots qui valent un arbre, et on n'en crée pas sous 30 Go libres sur `T:`.
 
 ## Points d'étape
 
@@ -61,12 +82,12 @@ Fichiers partagés : `docs/CHECKLIST.md` (chacun ses lignes), `docs/propositions
 
 Ordre de Tom : aucun lot d'optimisation ni de mesure de coût d'ici la fin du projet ; on ne s'arrête que si ça casse. En échange, tout lot qui se voit documente son shader, sa matière ou son réglage d'image avant le commit : ce qu'il fait, ses paramètres, ses fichiers, ses images de référence, et le coût s'il est déjà connu.
 
-## L'éclaireur : une aide extérieure par direction (décision 124, 25/12)
+## Les éclaireurs : une aide extérieure (décisions 124 et 142)
 
-Demande de Tom : un agent en plus par direction, qui aide sans coder le jeu.
+Demande de Tom : une aide en plus pour chaque direction, qui ne code pas le jeu.
 
-- Chaque direction peut envoyer **un éclaireur** (`.claude/agents/eclaireur.md`, Sonnet), en plus de ses deux agents qui produisent. Mode d'emploi : `/eclaireur`.
-- Il répond à **une question** : recherche web, lecture du code et des docs, mini-essai jetable, choix entre deux pistes. Il n'écrit que dans `out/essaim/<direction>/eclaireur/`.
+- Chaque direction peut envoyer **des éclaireurs** (`.claude/agents/eclaireur.md`, Opus), un par question, plusieurs de front si les questions sont indépendantes (décision 142). Mode d'emploi : `/eclaireur`.
+- Il répond à **une question** : recherche web, lecture du code et des docs, mini-essai jetable, choix entre deux pistes. Il n'écrit que dans `out/essaim/<direction>/eclaireur/`, une note par sujet.
 - On l'envoie avant un lot sur une technique inconnue, après deux tentatives ratées du même défaut, ou pour trancher entre deux pistes. Pas en permanence : sans question, pas d'éclaireur.
 - Il ne juge pas (c'est le `juge`), ne commite pas, n'installe rien, ne mesure aucun coût (décision 119).
 - Ce qu'il trouve d'utile à tous est rangé dans `docs/references/` ou `docs/technique/` au commit du lot.

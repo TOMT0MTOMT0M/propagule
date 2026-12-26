@@ -23,14 +23,18 @@ Tout est original : noms, créatures, organites, écrans, textes, niveaux, musiq
 ## Prouver, sans attendre
 
 Suis `docs/technique/echelle-de-preuve.md` : la preuve la moins chère qui répond à la question.
+- Avant une compilation, une suite de tests ou une fenêtre : `bash scripts/machine.sh`. S'il dit `NON`, avance sur autre chose et reviens. Les limites sont dans la charte, « La machine ».
+- Ton arbre a son propre dossier `target` : jamais de `CARGO_TARGET_DIR` commun avec un autre arbre.
+- Ne modifie pas ton arbre pendant qu'une preuve y tourne : elle ne prouverait plus rien. Prépare la suite à côté (page du système, étape suivante dans ton dossier de lot).
 
 - Règle Rust : `cargo test -p <crate>`.
 - Script hors de la rive : `bash scripts/headless-check.sh` (aucune fenêtre).
 - Rive, shader, matériau : `bash scripts/shore-check.sh` (petite fenêtre, profil « preuve »), ou `scripts/tour.sh … --start=<étape> --seconds=<120 au plus>`.
 - Beau, seul : le banc de ton métier (scène isolée, `godot/props/_preview.gd`, banc des créatures).
-- Beau dans le jeu : `bash scripts/vue.sh <vue> <png>`, une image pleine qualité par appel. Il prend le jeton des fenêtres lourdes (deux places sur la machine, trois minutes de garde).
+- Beau dans le jeu : `bash scripts/vue.sh <vue> <png>`, une image pleine qualité par appel. Il prend sa place de capture tout seul. Groupe tes vues dans un même passage : le chargement coûte plus que l'image.
 - Tu ne lances NI `verify-commit.sh`, NI un parcours complet, NI une mesure d'images par seconde : la ronde de `dir-technique` s'en charge.
 - **Tu n'attends jamais en boucle.** Si le jeton n'est pas libre au bout de cinq minutes, rends la main : ton correctif, ce qui est prouvé, ce qui reste à prouver. Pas de `sleep` répété.
+- Un test qui échoue seulement parce que la machine est chargée : seule la liste fermée de `docs/technique/echelle-de-preuve.md` est tolérée. Jamais de test retiré ni assoupli pour passer.
 - Godot : `"${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe}"`, jamais `GODOT4_BIN`. Godot rend le code 0 même si un script ou un shader est cassé : lis le journal, aucune ligne `SCRIPT ERROR`, `SHADER ERROR` ni `ERROR:`. Sans affichage, rien n'est dessiné et aucune erreur de shader n'apparaît.
 - Ferme chaque fenêtre dès la capture prise. Ne ferme que les fenêtres que tu as lancées.
 

@@ -13,13 +13,13 @@ Les cinq points de `CLAUDE.md` :
 
 1. **Commité**, avec sa preuve écrite : quel barreau, quel verdict.
 2. **Branché dans le jeu.** Un son, un objet, une règle ou un écran que rien n'appelle n'est pas fini. Si le branchement est chez une autre direction : écris-lui le point exact (fichier, fonction) dans son tableau, et marque le lot « non branché » dans le tien.
-3. **Vu ou entendu** : image regardée, réglage vidéo noté, `juge` passé pour ce qui se voit ; extrait déposé dans `out/studio/son/` pour ce qui s'entend.
+3. **Vu ou entendu** : image regardée, réglage vidéo noté, `juge` passé ou lancé pour ce qui se voit (le commit ne l'attend pas, ses défauts deviennent le lot suivant), trois `reviewer` lancés de front si le lot touche aux règles, aux sauvegardes ou au générateur ; extrait déposé dans `out/studio/son/` pour ce qui s'entend.
 4. **Documenté dans le même commit** : page `docs/systemes/` du système, spec si la règle a changé, décision provisoire si tu as tranché.
 5. **Ce qui manque est dit** : pas prouvé, pas essayé en jeu, pas mesuré.
 
 ## 2. Commit
 
-Fichiers nommés, jamais `git add -A`. `git -c user.name="Tom" commit`, message en anglais, `Co-Authored-By` du modèle qui a travaillé. Tu n'attends pas la ronde : elle vérifiera HEAD.
+Fichiers nommés, jamais `git add -A`. `git -c user.name="Tom" commit`, message en anglais, `Co-Authored-By` du modèle qui a travaillé. Tu n'attends pas la ronde : elle vérifiera HEAD avant la prochaine version jouable. Lance tout de suite le lot suivant.
 
 ## 3. Tableau
 

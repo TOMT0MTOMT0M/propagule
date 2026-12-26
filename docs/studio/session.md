@@ -32,15 +32,9 @@ Un lot à la fois par agent, fini avant le suivant (définition de « fini » : 
 | `dir-creatures` | 1) Finir manger et boire (pose, instants d'animation pour le son). 2) Rayons du sol partis de plus haut : plus personne sous la montagne. 3) Squelette choisi par le joueur : queue, appuis, jambes. | Zones pour placer yeux et bouche, silhouettes de la faune du monde vivant, ailes contre une pente raide, puis `reste-a-faire.md`. |
 | `dir-son` | Rien de nouveau à composer tant que Tom n'a pas écouté. Accompagner `dir-jeu` pour le branchement des cinq sons (niveaux dans le mélange, mesurés), refaire la pelote, ranger ses scripts de mesure dans le dépôt. | Petits objets supplémentaires pour `dir-monde`, sur demande. |
 
-## Quota : faire compter chaque tour
+## Quota : consignes levées
 
-Au départ (23/12, 4 h 15), le quota de la semaine est utilisé à 78 % et se remet à zéro le 24 décembre à 18 h. La fenêtre de cinq heures repart de zéro jusqu'à 9 h 10. Une coupure peut donc arriver à tout moment. En conséquence, pour cette session :
-
-- **Deux agents de code au plus par direction** (un pour `dir-son`), au lieu de trois.
-- **Sonnet dès que le code n'est pas difficile** (branchements, documents, petits objets, interface courante) ; Opus pour le Rust, les shaders du sol et de l'herbe, les collisions, la caméra, le squelette.
-- **Les lignes courtes d'abord** : c'est là que chaque tour rapporte le plus.
-- **Commit à chaque lot fini, correctif déposé à chaque étape** : une coupure ne doit rien perdre.
-- Une direction ne relit pas ce qu'elle a déjà lu, et n'écrit au producteur que sa ligne par lot.
+Les restrictions du 23 décembre (deux agents par direction, Sonnet dès que possible) ne valent plus : forfait Max depuis le 26, décision 142. Restent bonnes à prendre : un commit à chaque lot fini, un correctif déposé à chaque étape.
 
 ## Points d'étape
 
@@ -246,3 +240,21 @@ Quatre commits (`49d2abd`, `b3a3cb5`, `7da8db9`, `b56f286`), doc `docs/systemes/
 Cinq sessions de direction, Opus 5.6, effort élevé, dossier `T:\propagule` : `dir-jeu` (`local_5c167bfe-2f46-4b7b-8a22-308045ec0525`), `dir-monde` (`local_f9cc84f1-1a1c-4950-8387-8cafe494f80e`), `dir-creatures` (`local_30d42fbb-305c-4a3a-98f1-cda99ed94340`), `dir-son` (`local_e2330d24-175b-4d31-a1a5-84ea2f67ebd7`), `dir-technique` (`local_6373e53c-530c-4c45-a659-ecee1f2829f7`). Elles ont été lancées par l'ancien producteur : leurs comptes rendus automatiques allaient chez lui. Le nouveau producteur leur écrit par leur identifiant et leur demande de lui répondre par message.
 
 Règles de travail du producteur : répondre à Tom en français, court, le résultat d'abord ; dire à chaque état que PROPAGULE est un jeu original ; lui envoyer chaque image visible avec un avis franc ; ne rien pousser en ligne ; ne jamais toucher `T:\stick` ; arrêt seulement à 100 % du quota de la semaine. Tom part pour les fêtes le 27/12.
+
+## 26/12 : prochaine session, avec le forfait Max (à lancer sur ordre de Tom)
+
+Rien n'est lancé. Les règles neuves sont dans la charte (« Agents », « La machine »). Ce qui suit ne crée aucun travail nouveau : c'est ce qui était déjà prévu plus haut, rangé pour partir de front. Les retours de jeu de Tom passent devant, et le débranchement de la rive attend toujours son accord.
+
+1. **`dir-technique`, première heure, seule sur la machine** : mesurer ce qui fixe les limites. a) La mémoire vidéo du monde ouvert avec une, puis deux, puis trois fenêtres (`nvidia-smi`). b) La durée d'une même compilation avec `target` sur `T:`, puis sur `C:`, si Tom l'a permis. c) Quatre, six, puis huit passages Rust : garder le nombre qui finit le plus de travail à l'heure. C'est la machine qu'on mesure, pas le coût du jeu : la décision 119 tient.
+2. **Pendant ce temps**, les autres directions écrivent sans rien lancer : consignes, specs manquantes, questions aux éclaireurs.
+3. **Ensuite, de front :**
+
+| Direction | Lots sans fenêtre | Lots avec images (deux agents au plus) |
+|---|---|---|
+| `dir-monde` | planète 3a (parois rouges sur la graine 6), puis méthode des rivières | herbe et touffes (2a-bis) ; sable des rives de lac |
+| `dir-technique` | glissade et pose du joueur en Rust ; `TOM-JOUE` lu par `window-token.sh` ; places des petites fenêtres | reflets des lacs ; préchargement pendant la planète |
+| `dir-creatures` | plans de corps (compilent, aucun corps vérifié) | museaux, cornes et oreilles |
+| `dir-jeu` | liste de ce qui n'existe que sur la rive ; noms des espèces dans le menu de debug | collisions du gîte et des bêtes immobiles ; menu de pause |
+| `dir-son` | musique du monde ouvert, à faire écouter à Tom ensuite | pied des gros troncs |
+
+Avant tout lot repris d'un patch : vérifier qu'il s'applique encore sur HEAD. Deux lots voisins qui touchent le même fichier passent l'un après l'autre.

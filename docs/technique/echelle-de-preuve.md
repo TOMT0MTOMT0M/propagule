@@ -8,12 +8,12 @@ Règle : **pour chaque lot, on monte l'échelle seulement jusqu'au barreau qui r
 
 | N° | Question posée | Outil | Fenêtre | Durée visée | Combien à la fois |
 |---|---|---|---|---|---|
-| 0 | Les règles sont-elles justes ? | `cargo test` sur la crate touchée | aucune | secondes | sans limite |
-| 1 | Le script se charge-t-il, sans erreur d'analyse ? | Godot sans affichage, vérification seule | aucune | secondes | sans limite |
-| 2 | Le jeu tourne-t-il sans erreur sur le chemin touché ? | Parcours **sans affichage**, temps accéléré, départ direct à l'étape touchée | aucune | moins d'une minute | sans limite |
-| 3 | Les shaders et matériaux se compilent-ils, rien ne casse à l'affichage ? | Profil « preuve » : tous les systèmes actifs, quantités minimales, fenêtre de 480 x 270 | minuscule | une à deux minutes | trois ou quatre |
+| 0 | Les règles sont-elles justes ? | `cargo test` sur la crate touchée | aucune | secondes, plus la compilation | six sur la machine (charte, « La machine ») |
+| 1 | Le script se charge-t-il, sans erreur d'analyse ? | Godot sans affichage, vérification seule | aucune | secondes | compte comme un passage Rust |
+| 2 | Le jeu tourne-t-il sans erreur sur le chemin touché ? | Parcours **sans affichage**, temps accéléré, départ direct à l'étape touchée | aucune | moins d'une minute | compte comme un passage Rust |
+| 3 | Les shaders et matériaux se compilent-ils, rien ne casse à l'affichage ? | Profil « preuve » : tous les systèmes actifs, quantités minimales, fenêtre de 480 x 270 | minuscule | une à deux minutes | trois |
 | 4 | Ce que j'ai fait est-il beau, seul ? | **Banc d'essai du métier** : une scène isolée, pas le jeu | petite ou moyenne | secondes | sans limite raisonnable |
-| 5 | Est-ce beau dans le jeu ? | **Point de vue nommé** : le jeu se place à un endroit, une heure et une météo fixés, prend une image en pleine qualité, ferme | 1080p, « élevé » | vingt à trente secondes | deux au plus (jeton) |
+| 5 | Est-ce beau dans le jeu ? | **Point de vue nommé** : le jeu se place à un endroit, une heure et une météo fixés, prend une image en pleine qualité, ferme | 1080p, « élevé » | vingt à trente secondes | trois places de capture, si 3 Go de mémoire vidéo sont libres ; deux dans le monde ouvert |
 | 6 | Tout tient-il ensemble, du menu à l'aube ? | Parcours complet | minuscule pour le verdict ; 1080p seulement aux points d'étape, pour les images montrées à Tom | dix minutes | un seul, `dir-technique`, à sa ronde |
 | 7 | Combien d'images par seconde ? | Banc de mesure | 1080p, seul sur la machine | dix minutes | un seul, aux points d'étape |
 
@@ -40,6 +40,12 @@ Il ne coupe **aucun système** : l'herbe, les ombres, la faune, l'eau, la mété
 - Sans affichage, **aucune erreur de shader n'apparaît** : le barreau 2 ne dispense pas du barreau 3 pour un lot de rendu.
 - En petit ou en basse qualité, **on ne juge pas une image** : les défauts qu'on cherche disparaissent. Le jugement se fait aux barreaux 4 et 5.
 - Une mesure prise pendant que d'autres fenêtres tournent ne vaut rien : barreau 7 seul.
+
+## Échecs dus à la seule charge de la machine : liste fermée
+
+Quand plusieurs suites tournent ensemble, deux tests qui attendent en temps réel (quinze secondes au plus) risquent d'échouer sans que le code soit en cause. Déduit de leur code le 26/12, aucun échec de ce genre n'a encore été relevé : `udp_two_clients_converge_with_150ms_and_2_percent_loss` (« clients did not converge ») et `udp_twelve_bots_stay_in_sync_within_budget` (`play_then_settle` rend `None`), tous deux dans `crates/server/tests/net.rs`.
+
+Tolérance, pour ces deux tests et ces deux erreurs exactes seulement : on rejoue le test **seul, trois fois**. Trois réussites : PASS, et le compte rendu le dit (test, erreur, trois rejeux). Un seul échec : FAIL. Tout autre test, ou une autre erreur, est un vrai échec. On n'ajoute un test ici qu'avec la preuve d'un tel échec, et l'accord du producteur. On ne retire ni n'assouplit jamais un test pour passer.
 
 ## Les accélérateurs communs
 
