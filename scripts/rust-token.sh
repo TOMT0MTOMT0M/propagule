@@ -10,7 +10,8 @@
 #  - Un cargo lancé à la main, sans jeton, n'est pas retenu, mais il est compté : les suivants l'attendent.
 #  - Places : dossiers out/studio/rust-1.lock à rust-3.lock de l'arbre principal. Une place dont le script est
 #    mort est reprise tout de suite ; sans battement depuis 3 min (machine redémarrée), elle l'est aussi.
-#  - File par ordre d'arrivée : `cat out/studio/rust.queue/*`. Journal : out/studio/rust.log.
+#  - File par ordre d'arrivée : `cat out/studio/rust.queue/*`. `RUST_FIRST=1` passe devant : seulement si
+#    dir-technique l'a accordé pour ce lot. Journal : out/studio/rust.log.
 #  - Rien sous 8 Go de mémoire libre. Tom joue : le script s'arrête, code 75, « <RUST_VERDICT>: REFUSED ».
 # Une copie dans un arbre d'agent se renvoie à celle de l'arbre principal.
 # L'arbre principal se cherche depuis ce fichier, pas depuis le dossier courant : sous out/, qui mène au SSD,
@@ -56,13 +57,15 @@ _rust_running() {
   _marked="${_marked:-0}"; _raw="${_raw:-0}"
 }
 # Passages permis en ce moment, dans _cap : un de moins par grande fenêtre ouverte, et un pour celle qui attend (sinon
-# les passages la feraient attendre sans fin) ; un au moins. Une place de fenêtre
+# les passages la feraient attendre sans fin), sans dépasser le nombre de fenêtres permises (deux, une seule si
+# UNE-FENETRE existe) ; un au moins. Une place de fenêtre
 # sans battement depuis 3 min ne compte pas ; les petites (window-small*) non plus, elles chargent peu la carte.
 rust_token_cap() {
-  local open
+  local open most=2
+  [ -e "$_rust_studio/UNE-FENETRE" ] && most=1
   open="$(find "$_rust_studio" -maxdepth 1 -type d -name 'window*.lock' ! -name 'window-small*' -mmin -3 2>/dev/null | wc -l)"
   if [ -n "$(find "$_rust_studio/window.queue" "$_rust_studio/window.queue-photo" -type f -mmin -2 2>/dev/null)" ] ||
-    { [ ! -d "$_rust_studio/window.lock" ] && [ -n "$(find "$_rust_studio/window.round" -mmin -2 2>/dev/null)" ]; }; then open=$((open + 1)); fi
+    { [ ! -d "$_rust_studio/window.lock" ] && [ -n "$(find "$_rust_studio/window.round" -mmin -2 2>/dev/null)" ]; }; then [ "$open" -ge "$most" ] || open=$((open + 1)); fi
   _cap=$((RUST_MAX - open)); [ "$_cap" -ge 1 ] || _cap=1
 }
 # Places tenues, dans _held.
@@ -120,7 +123,10 @@ rust_token_take() {
   fi
   [ -n "$(trap -p EXIT)" ] || trap rust_token_release EXIT
   mkdir -p "$_rust_studio/rust.queue"; find "$_rust_studio/rust.queue" -type f -mmin +5 -delete 2>/dev/null
-  printf -v now '%(%s)T' -1; ticket="$_rust_studio/rust.queue/$now-$$-$RANDOM"; _rust_ticket="$ticket"
+  printf -v now '%(%s)T' -1; ticket="$_rust_studio/rust.queue/$now-$$-$RANDOM"
+  # Passage prioritaire, accordé au cas par cas par dir-technique : premier de la file.
+  [ "${RUST_FIRST:-0}" = 1 ] && ticket="$_rust_studio/rust.queue/0-$$-$RANDOM"
+  _rust_ticket="$ticket"
   while true; do
     if [ -e "$_rust_studio/TOM-JOUE" ]; then
       rm -f "$ticket"
