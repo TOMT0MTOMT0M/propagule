@@ -32,8 +32,11 @@ Quatre lots, fichiers disjoints, sons identiques bit à bit (empreintes avant et
 - **S2, Trame : commité** (`1bf1a4a`). 134 sons identiques, cache disque, fermeture sans attente.
 - **Musique du monde ouvert : commitée et branchée** (`e6fb3c4`, puis `1bf31a3` par `dir-jeu`), [page](../son/musique.md). Vue en jeu de jour ; pas essayés en jeu : pluie, eau, soir et nuit hors du gîte, recul sous un cri. À écouter par Tom : `out/studio/son/ouvert/musique_ouverte_*.mp3` (85 % de silence : sobre ou vide ? niveau ?). Elle devra baisser quand le menu de pause existera.
 - **S1, ambiances : commité.** 141 sons au lieu de 284, 54 Mo au lieu de 100, deux fils au lieu de quatre, identiques. Essai d'ensemble de 2 min 30 dans le monde ouvert, cache vide, 480x270 : aucune erreur, sons tous prêts en 29 s, vagues entre 5 et 10 s. À cache vide, le film d'ouverture et la rive se préparent aussi sur deux fils, donc plus lentement. Un cri tiré avant que les voix soient prêtes reste muet.
-- **S3, mémoire de la musique** et **pied des gros troncs** : en cours.
-- **Quand `dir-jeu` branche le vol et la plongée dans le monde ouvert** : ajouter leurs sons aux listes de `open_world_sound.gd` ([page](../son/monde-ouvert.md), « Les sons préparés »).
+- **S3, mémoire de la musique : commité** (`e6a9735`). 45 notes et 22 Mo au menu au lieu de 81 et 42 ; identiques. Pas joué : menu, monde ouvert, retour au menu. Le jour où l'Étiage mène au monde ouvert, `_warm_shore` de `conductor.gd` devra demander `Bank.OPEN` au lieu de la rive.
+- **Vol et plongée** : leurs sons sont dans la liste (`9b3acbf`, 160 sons et 58 Mo), en avance sur le lot de `dir-jeu`.
+- **Pied des gros troncs** : en cours, seul agent autorisé à ouvrir une fenêtre.
+- **Captures et mesures douteuses, pour toutes les directions** : la limite des fenêtres a été dépassée par `dir-son` le 26/12 **vers 05:26** (un troisième monde ouvert, une minute environ) et **de 05:36 à 05:38** (un monde ouvert lancé malgré `IMAGE: NON`). Une image ou une mesure prise à ces moments est à refaire.
+- **Un geste de plus dans le monde ouvert** : ajouter son son aux listes de `open_world_sound.gd` ([page](../son/monde-ouvert.md), « Les sons préparés »).
 
 **Écarté** : boucles de filtre en Rust (gain estimé 70 à 85 % sur les voix, mais il faut la DLL et l'égalité au bit n'est pas essayée ; à reprendre si l'attente des voix se voit encore) ; livrer les sons déjà rendus (180 Mo) ; mono, compression, moins de variantes (le son changerait).
 
