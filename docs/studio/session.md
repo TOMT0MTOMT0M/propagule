@@ -343,3 +343,15 @@ Faits de l'après-midi : gel du PC confirmé à 16 h 10 et charge allégée (dé
 ### 26/12, 18 h 20 : ce qui suit le film (ordre de Tom)
 
 Tom : « Une fois qu'on aura fini tout ça, tu regarderas ce qui pourrait nous être utile dans le jeu plus tard que ce soit les outils créés, des mesures, des avis […] puis ensuite on fera le clean up général de la session d'aujourd'hui, reset des contextes […] et on relance le travail classique. » Trois temps, dans cet ordre, après l'envoi du film : bilan de ce que le film laisse d'utile (outils, mesures, avis, manques du jeu), ménage général et remise à zéro du contexte des sessions (chacune écrit d'abord sa note de reprise), reprise du travail habituel. Liste tenue au fil du tournage : `out/studio/film/APRES-FILM.md`. Tout le studio est sur le film depuis 17 h 15 (décision 165) ; version figée et version jouable : `b23fbdf`, ronde de 17 h 43.
+
+### 26/12, 19 h 55 : film envoyé, bilan, puis ménage et remise à zéro
+
+Film de présentation envoyé à Tom à 19 h 55 : 2 min 53, 32 plans en 1080p « ultra », version avec effets, son mesuré à -15 LUFS (crête -1,8 dB). Fichiers dans `out/studio/film/` : `propagule-presentation-2026-12-26-effets.mp4` (591 Mo), `…-effets-leger.mp4` (73 Mo), `…-effets-telephone.mp4` (27 Mo, seule envoyable à distance), `propagule-presentation-2026-12-26.mp4` (sans effets). Personne ne l'a écouté ; Tom n'a pas encore dit s'il lui va.
+
+Bilan : `docs/studio/bilan-film-2026-12-26.md` (décision 166). Tournage sans gel : file de fenêtre tenue par un programme, version figée à part (`b23fbdf` plus le shader des muscles `7af5f89`, qui n'est pas encore dans `out/jouable`).
+
+En cours, dans l'ordre demandé par Tom : chaque direction écrit sa note de reprise `out/essaim/<direction>/REPRISE.md`, fait le ménage de ses dossiers et commite son tableau, puis m'écrit « prêt » ; je vide alors le contexte de sa session (`clear_session`, demandé par Tom à 18 h 20) et je la relance sur sa note. `out/studio/film` garde ses quatre films, ses 32 plans, `montage.json`, ses outils et le dossier `son/` tant que Tom n'a pas validé le film.
+
+Ordre de reprise : `dir-jeu` collisions, puis boire avec les vasques, images et juge du vol et des premiers pas ; `dir-creatures` D1, puis R6 et R2 (cuisse en marche, têtes ; espèces 32, 45, 48), R7 ; `dir-monde` vasques, eau qui réagit, ciel ; `dir-son` pas des troupeaux (spec 024, lot 3), niveaux entre scènes ; `dir-technique` rangement des outils du film dans le dépôt, une ronde, puis les mesures au retour de Tom. Producteur : second passage de conversion des captures des directions (`compresser.sh --images --age=12`) quand leur ménage est fini.
+
+Attend Tom : son avis sur le film ; le branchement de `eco_sim` au jeu (bilan, rang 6) ; la réinstallation du pilote de la carte graphique ; l'écoute des extraits (désert, musique du monde ouvert, pas des troupeaux).
