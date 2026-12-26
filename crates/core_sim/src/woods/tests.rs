@@ -1,9 +1,10 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use super::*;
 use crate::planet::grid::{CELL_MM, COLUMNS};
 use crate::planet::height::{Ground, Ring};
+use crate::planet::lakes::Lakes;
 use crate::planet::Water;
 
 const SEED: u64 = 1;
@@ -23,11 +24,17 @@ fn heights(cx: i64, cy: i64) -> Vec<f32> {
 
 fn sow(woods: &Woods, cx: i64, cy: i64) -> [Vec<Plant>; 2] {
     let corner = (cx * SIDE_MM, cy * SIDE_MM);
-    woods.strata(ground().map(), corner, &heights(cx, cy), &beyond)
+    woods.strata(ground().map(), corner, &heights(cx, cy), &beyond, &lake)
 }
 
 fn beyond(x: i64, y: i64) -> i32 {
     ground().height_mm(x, y)
+}
+
+fn lake(x: i64, y: i64) -> Option<i32> {
+    static LAKES: OnceLock<Arc<Lakes>> = OnceLock::new();
+    let lakes = LAKES.get_or_init(|| Lakes::shared(ground().map()));
+    lakes.level_mm(ground(), x, y)
 }
 
 /// De la roche dressée juste au-dessus et juste au-dessous, à moins de 3 m : un banc de paroi. Relu
@@ -114,7 +121,7 @@ fn draws_are_frozen() {
             hash = (hash ^ value as u64).wrapping_mul(0x0000_0100_0000_01B3);
         }
     }
-    assert_eq!((WOODS_VERSION, hash), (1, 6_012_272_217_841_981_005));
+    assert_eq!((WOODS_VERSION, hash), (2, 6_012_272_217_841_981_005));
 }
 
 /// Règles 1 et 4, et la couture : même graine même bois, autre graine autre bois ; un tour de plus
@@ -125,13 +132,13 @@ fn a_seed_makes_one_wood() {
     let map = ground().map();
     let heights = heights(cx, cy);
     let woods = Woods::new(SEED);
-    let here = woods.sow(map, cx, cy, &heights, beyond);
+    let here = woods.sow(map, cx, cy, &heights, beyond, lake);
     assert!(here.len() > 10_000);
     assert_eq!(
         here,
-        Woods::new(SEED).sow(map, cx + TILES, cy, &heights, beyond)
+        Woods::new(SEED).sow(map, cx + TILES, cy, &heights, beyond, lake)
     );
-    let other = Woods::new(SEED + 1).sow(map, cx, cy, &heights, beyond);
+    let other = Woods::new(SEED + 1).sow(map, cx, cy, &heights, beyond, lake);
     let same = here.iter().filter(|plant| other.contains(plant)).count();
     assert!(same * 100 < here.len(), "{same} plantes communes");
 
@@ -143,7 +150,7 @@ fn a_seed_makes_one_wood() {
     let far = |plant: &Plant| (plant.x - middle).hypot(plant.z - middle);
     let cleared = Woods::new(SEED)
         .around_birth(birth)
-        .sow(map, cx, cy, &heights, beyond);
+        .sow(map, cx, cy, &heights, beyond, lake);
     assert!(cleared.iter().all(|plant| far(plant) >= 24.99));
     // Le bord du cercle rend un peu de place à ses voisines ; plus loin, rien ne change.
     let beyond =
@@ -324,6 +331,7 @@ fn walls_read_the_same(one_in: usize) {
                 top,
                 heights,
                 &beyond,
+                &lake,
             )
         };
         let owners = [site(corners[0], &read[0]), site(corners[1], &read[1])];
@@ -357,7 +365,7 @@ fn walls_read_the_same(one_in: usize) {
         // Les plantes d'un carré près du bord et d'une paroi, à leur place dans le monde.
         let near = |[left, top]: [i64; 2], heights: &[f32]| -> Vec<[i64; 6]> {
             let mm = |v: f32| (f64::from(v) * 1_000.0).round() as i64;
-            let plants = woods.strata(map, (left, top), heights, &beyond);
+            let plants = woods.strata(map, (left, top), heights, &beyond, &lake);
             let mut plants: Vec<_> = plants
                 .into_iter()
                 .flatten()
@@ -444,9 +452,9 @@ fn floors_hold() {
         let (rank, cx, cy) = tiles[k];
         let heights = heights(cx, cy);
         let start = std::time::Instant::now();
-        let plants = woods.strata(map, (cx * SIDE_MM, cy * SIDE_MM), &heights, &beyond);
+        let plants = woods.strata(map, (cx * SIDE_MM, cy * SIDE_MM), &heights, &beyond, &lake);
         let millis = start.elapsed().as_millis() as f64;
-        let site = Site::read(map, cx * SIDE_MM, cy * SIDE_MM, &heights, &beyond);
+        let site = Site::read(map, cx * SIDE_MM, cy * SIDE_MM, &heights, &beyond, &lake);
         // Le terrain qui compte.
         let good = |x: i64, y: i64| {
             let cell = site.cell_at(x, y);

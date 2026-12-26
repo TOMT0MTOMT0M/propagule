@@ -10,6 +10,7 @@ mod flow;
 pub mod grid;
 pub mod heard;
 pub mod height;
+pub mod lakes;
 mod map;
 mod mend;
 mod passages;

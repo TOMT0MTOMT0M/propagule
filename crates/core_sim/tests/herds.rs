@@ -1240,7 +1240,7 @@ fn the_same_seed_sows_the_same_groups_on_firm_ground() {
     println!("{groups} groupes sur {squares} carrés, empreinte {print:#x}");
     assert!(groups * 10 > squares * 3, "{groups} sur {squares}");
     assert_eq!(
-        print, 0x3ecd_018b_ab86_6222,
+        print, 0x5c71_7e40_06bd_2369,
         "nouvelle empreinte : monter HERDS_VERSION"
     );
 }

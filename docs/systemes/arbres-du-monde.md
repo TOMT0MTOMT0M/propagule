@@ -6,7 +6,7 @@ La règle qui décide où pousse chaque arbre et chaque arbuste du monde ouvert 
 
 ## Ce que fait le semis
 
-`Woods::new(graine).sow(&carte, cx, cy, &hauteurs, au_dela)` rend les plantes d'un morceau moyen (768 m) : place, tour, taille, essence, port, tirage. Même graine et même carte, mêmes plantes.
+`Woods::new(graine).sow(&carte, cx, cy, &hauteurs, au_dela, lac)` rend les plantes d'un morceau moyen (768 m) : place, tour, taille, essence, port, tirage. Même graine et même carte, mêmes plantes.
 
 1. **Deux strates**, arbres et arbustes, chacune sur une grille mondiale (3 m et 1,5 m) : une graine par case, posée au hasard dedans. Les pas divisent le tour du monde : la couture est-ouest tombe juste.
 2. **La carte donne la densité** à la place de la graine : biome, limite froide, eau, humidité du relief, clairières, bosquets. Un tirage décide si elle prend.
@@ -20,7 +20,7 @@ Les étapes 1 à 3 ne lisent que la carte, avec une marge : deux morceaux voisin
 - **Clairières** : 11 % des bois ; leur ourlet, 6 % de plus, porte de jeunes arbres et deux fois plus d'arbustes.
 - **Maquis** : pièces de fourré de 36 m, passages de 1,5 à 5 m (un sur six est bouché), ourlets de ciste et de lavande.
 - **Parois** : ni sur une face, ni sur un banc. Au pied, l'éboulis garde un tiers des arbres, surtout jeunes, et les trois quarts des arbustes. Une paroi se cherche jusqu'à 15 m du pied : là où elle porte, et là seulement, les hauteurs hors du morceau sont lues par la fonction `au_dela` (`Ground::height_mm`), pour que le bord d'un morceau ne cache ni banc ni éboulis.
-- **Eau** : rien dans une case de lac ou de rivière ; autour, une berge nue de 0 à 18 m. Dans une gorge, rien à moins de 2,3 m au-dessus du lit.
+- **Eau** : aucun pied à moins de 0,5 m au-dessus de l'eau d'un lac, bras compris (`core_sim::planet::lakes`, la règle que lisent aussi la nappe dessinée et les bêtes) ; rien dans une case de lac ou de rivière ; autour, une berge nue de 0 à 18 m. Dans une gorge, rien à moins de 2,3 m au-dessus du lit.
 - **Chemin garanti** : 5 à 7 m ouverts. **Naissance** : cercle de 25 m, donné par l'appelant.
 
 ## Densités mesurées
