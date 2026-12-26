@@ -55,7 +55,7 @@ Chaque note est un peu en retard et un peu moins forte que l'écriture (`LOOSE_B
 - Couper pour un essai : `--no-music`. Les pilotes `--ribbon=…` n'ont jamais de musique.
 - Suivre : `--music-trace` écrit chaque scène et chaque note dans le journal, avec l'heure et le niveau.
 - Le volume d'une scène : `SCENE_TRIM_DB` de `sound_buses.gd` (+3 dB pour les quatre scènes). La longueur des silences : `CYCLES` et les numéros de mesure des fonctions `_open_*` de `score.gd`.
-- La banque du monde ouvert (`start(true)`) ne charge que les notes de ces cinq scènes, en basse priorité ; la musique attend qu'elle soit complète.
+- Une scène n'entre que lorsque toutes ses notes sont prêtes (`Bank.OPEN`, voir « La banque des notes »).
 
 **Mesuré** (rendu hors ligne, partition seule, avant les bus qui ajoutent 2,5 dB ; silence : sous -60 dBFS)
 
@@ -98,6 +98,18 @@ conductor.signature(&"first_breath")
 
 Quand la pluie du son de la rive dépasse 0,55 (retour sous 0,4), les scènes `day`, `dusk`, `night`, `den` jouent une phrase sur deux, sans verre ni eau, à la corde frottée, plus grave et 5 dB plus bas, avec un coup de peau.
 
+## La banque des notes
+
+`music_bank.gd` rend ou relit les notes morceau par morceau (une scène ou une signature), à la demande (`want`) :
+
+| Liste | Quand | Notes, mémoire |
+|---|---|---|
+| `START` : menu, globe, germe, sortie de l'eau, danger, mort, première inspiration, trois signatures courtes | au départ | 45 notes, 21,9 Mo (81 notes et 42,1 Mo avant le 26/12/2026) |
+| `SHORE` : les scènes et signatures que seule la rive joue | dès l'Étiage, ou dès que la rive existe | le reste des 81 notes |
+| `OPEN` : les quatre scènes du monde ouvert et la mort | à l'ouverture du monde ouvert | 21 notes, 12,0 Mo si l'on y entre directement ; 11 notes et 6,2 Mo de plus en venant du menu |
+
+Une note demandée reste en mémoire jusqu'à la fermeture du jeu (`shutdown`, par le nœud `MusicKeeper` sous la racine) : changer de scène ne relit rien. Sur disque, la banque garde son empreinte et la plus récente des autres. Avec `--music-trace`, une note jouée avant d'être prête s'annonce : `MUSIC: … is not ready`.
+
 ## Rendre une démo (hors du jeu)
 
 ```bash
@@ -109,11 +121,11 @@ godot --headless --path godot --script res://audio/music/render.gd -- --out=T:/p
 ## Ajouter une scène
 
 1. `score.gd` : l'ajouter dans `CYCLES`, écrire sa fonction, l'appeler dans `bar()`.
-2. `conductor.gd` : la renvoyer depuis `_scene()` (ou `_shore_scene`, `_cell_scene`, `_open_scene`). Une scène du monde ouvert va aussi dans `Score.OPEN`, sinon sa banque ne la connaît pas.
+2. `conductor.gd` : la renvoyer depuis `_scene()` (ou `_shore_scene`, `_cell_scene`, `_open_scene`). L'ajouter aussi à la liste `START`, `SHORE` ou `OPEN` de `music_bank.gd` : elle est alors prête à l'arrivée ; oubliée, elle est demandée au moment où le chef la veut, et entre en retard.
 3. Si elle est urgente ou doit couper : `URGENT`, `CUTS` de `sequencer.gd`. Niveau : `SCENE_TRIM_DB` de `sound_buses.gd`.
 4. Ajouter une démo dans `render.gd`.
 
-La banque découvre les notes en parcourant la partition (au moins 12 mesures, deux tours) : une note qui n'apparaîtrait qu'à partir du troisième tour ne serait jamais calculée.
+La banque découvre les notes d'une scène en parcourant la partition (au moins 12 mesures, deux tours) : une note qui n'apparaîtrait qu'à partir du troisième tour ne serait jamais calculée.
 
 ## Ajouter une signature
 

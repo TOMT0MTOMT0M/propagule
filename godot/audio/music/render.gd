@@ -99,15 +99,10 @@ func _init() -> void:
 	var began := Time.get_ticks_msec()
 	var bank := Bank.new()
 	bank.start()
+	bank.want(Bank.SHORE)
+	bank.want(Bank.OPEN)
 	while not bank.is_complete():
 		OS.delay_msec(100)
-	bank.cancel()
-	var open := Bank.new()
-	open.start(true)
-	while not open.is_complete():
-		OS.delay_msec(100)
-	open.cancel()
-	bank._streams.merge(open._streams)
 	print("MUSIC: %d notes in %d ms" % [bank._streams.size(), Time.get_ticks_msec() - began])
 	var only: PackedStringArray = str(options.get("only", "")).split(",", false)
 	if options.has("notes"):
@@ -121,6 +116,7 @@ func _init() -> void:
 			var fade := not demo.begins_with("musique_sig")
 			var samples := _play(bank, DEMOS[demo][0], DEMOS[demo][1], fade)
 			_write(folder.path_join(demo + ".wav"), samples)
+	Bank.shutdown()
 	quit()
 
 

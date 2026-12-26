@@ -122,7 +122,10 @@ func _ready() -> void:
 	AudioServer.set_bus_volume_db(AudioServer.get_bus_index(BUS), Buses.LEVELS[BUS] + _level)
 	if not _open:
 		get_tree().node_added.connect(_on_node_added)
+	Bank.close_with.call_deferred(get_tree().root)
 	_bank.start(_open)
+	if not _open and _game.get("_shore") != null:
+		_bank.want(Bank.SHORE)
 
 
 func _exit_tree() -> void:
@@ -130,7 +133,6 @@ func _exit_tree() -> void:
 	for child in get_children():
 		if child is AudioStreamPlayer:
 			child.stop()
-	_bank.cancel()
 	# Le chef vit autant que le jeu : la banque d'ambiance partagée s'arrête avec lui. Dans le monde
 	# ouvert, c'est `open_world_sound.gd` qui l'arrête.
 	if not _open:
@@ -212,6 +214,8 @@ func _follow_ebb() -> void:
 ## La rive : la pluie, la portée et le choix du petit.
 func _follow_shore() -> void:
 	var shore: Node = _game.get("_shore")
+	if shore != null:
+		_bank.want(Bank.SHORE)
 	var brooding: bool = shore != null and shore.get("_brooding") == true
 	if brooding and not _was_brooding:
 		signature(&"brood")
@@ -302,7 +306,7 @@ static func _ducked(
 	return move_toward(now, depth if on else 0.0, delta * absf(depth) / seconds)
 
 
-## Dès que la musique joue, prépare en basse priorité les sons de l'ouverture et de la rive.
+## Dès que la musique joue, prépare en basse priorité les sons de l'ouverture.
 func _warm() -> void:
 	if _warmed or not _playing or _open:
 		return
@@ -311,7 +315,14 @@ func _warm() -> void:
 	names.assign(Opening.LAYERS.keys())
 	for cue: Array in Opening.CUES:
 		names.append(cue[1])
-	names.append_array(WorldAmbience.LOOPS.keys())
+	AmbienceBank.prepare(names)
+
+
+## L'Étiage mène toujours à la rive : ses notes et ses boucles se préparent pendant le passage.
+func _warm_shore() -> void:
+	_bank.want(Bank.SHORE)
+	var names: Array[String] = []
+	names.assign(WorldAmbience.LOOPS.keys())
 	AmbienceBank.prepare(names)
 
 
@@ -320,6 +331,7 @@ func _on_node_added(node: Node) -> void:
 	if node.get_script() == Ebb:
 		_ebb = node
 		_ebb_step = Ebb.Step.SWIM
+		_warm_shore()
 	if node.get_script() == CreatureVoice:
 		var voice: AudioStreamPlayer = node
 		voice.bus = Buses.VOICE
@@ -328,14 +340,18 @@ func _on_node_added(node: Node) -> void:
 
 
 ## Ne demande une scène à l'horloge que lorsque sa première mesure est rendue : au premier
-## lancement, on attend en silence plutôt que d'entrer au milieu d'une phrase.
+## lancement, on attend en silence plutôt que d'entrer au milieu d'une phrase. Une scène que
+## personne n'a préparée est demandée ici, et attendue entière.
 func _ask(scene: StringName) -> void:
 	if scene == _sequencer.wanted:
 		return
-	# Les scènes du monde ouvert commencent par du silence : leur première mesure ne dit rien.
-	if _open and not _bank.is_complete():
-		return
-	if not _open and not _bank.has_all(Bank.opening_names(scene, _sequencer.tier)):
+	var names: Array[String]
+	if scene in Bank.START:
+		names = Bank.opening_names(scene, _sequencer.tier)
+	else:
+		_bank.want([scene])
+		names = Bank.names_of(scene)
+	if not _bank.has_all(names):
 		return
 	_sequencer.wanted = scene
 	_playing = true
@@ -517,6 +533,8 @@ func _sing(note: Dictionary) -> void:
 	var name: String = note.name if short else Instruments.name_of(note.inst, note.midi, note.beats)
 	var stream := _bank.fetch(name)
 	if stream == null or _playback == null:
+		if _trace:
+			print("MUSIC: %s is not ready" % name)
 		return
 	var db: float = (Mixing.SIGNATURE_DB if short else note.db) + Mixing.MASTER_DB
 	var kept: bool = short or note.get("keep", false)

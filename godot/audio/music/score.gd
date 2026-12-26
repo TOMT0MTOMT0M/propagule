@@ -35,10 +35,6 @@ const THINNED: Array[StringName] = [&"day", &"dusk", &"night", &"den"]
 
 const HEAVY_TRIM_DB := 5.0
 
-## Le monde ouvert (`docs/son/musique.md`) : rien au-dessus du si 3 (247 Hz), jamais plus de deux
-## timbres à la fois, et une quarantaine de secondes de silence entre deux phrases. Chaque scène
-## s'ouvre sur du silence : le monde sonne d'abord.
-const OPEN: Array[StringName] = [&"open_day", &"open_dusk", &"open_night", &"open_den"]
 ## Une main ne tombe jamais deux fois au même endroit : retard (en noires) et recul (dB) au plus.
 const LOOSE_BEATS := 0.07
 const LOOSE_DB := 2.0
@@ -371,6 +367,9 @@ static func _death(at: int) -> Array:
 
 
 # --- Le monde ouvert ---
+# Le monde ouvert (`docs/son/musique.md`) : rien au-dessus du si 3 (247 Hz), jamais plus de deux
+# timbres à la fois, et une quarantaine de secondes de silence entre deux phrases. Chaque scène
+# s'ouvre sur du silence : le monde sonne d'abord.
 
 
 ## Le jour : trois passages en deux minutes et demie. Le motif au bois grave et deux cordes qui
