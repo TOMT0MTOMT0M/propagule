@@ -58,7 +58,7 @@ Il se remplit en jouant. Il n'y a rien à cocher, aucun menu à remplir, aucune 
 ### Une fiche, un voyage
 
 12. **Un voyage est un monde** : graine, lieu et corps de naissance. Rejouer le même monde rouvre le même voyage : les observations s'ajoutent, rien ne se retire, il n'y a pas de doublon.
-13. **Dans un voyage, une espèce est son numéro et la graine de son corps.** Le numéro seul ne suffit pas : si le tirage de la faune ou la planète change de version (la 8 arrive), l'espèce 12 devient une autre bête. [C] Les deux fiches coexistent alors, et c'est juste : le joueur a vu les deux.
+13. **Dans un voyage, une espèce est ce que le tirage a demandé : numéro, graine demandée, climat, niveau, traits**, tous lus dans sa fiche (règle 25). Ni le numéro ni la graine ne suffisent, car la graine ne vient que de la partie et du numéro : si le tirage de la faune ou la planète change de version (la 8 arrive), l'espèce 12 devient une autre bête. [C] Les deux fiches coexistent alors, et c'est juste : le joueur a vu les deux.
 14. **Au plus deux formes par fiche** : la première vue et la dernière vue. La dernière remplace la précédente quand une forme nouvelle est rencontrée au sens de la règle 1. Les formes du milieu se perdent. On montre la dernière ; un geste montre la première.
 15. **Le nom** est celui que le jeu donne à l'espèce (`fauna::name_of`, lot des noms). Il s'affiche dès l'entrée, il est écrit dans la fiche, et ne change plus même si la règle des noms change. Le joueur ne renomme pas.
 16. **L'espèce du joueur n'a pas de fiche** : la Trame et la lignée la montrent déjà. Sa silhouette sert d'échelle. Les rivales à terre (E7-8) auront une fiche comme les autres. Les cellules et l'ancienne rive n'en ont pas.
@@ -78,7 +78,7 @@ Il se remplit en jouant. Il n'y a rien à cocher, aucun menu à remplir, aucune 
 | Champ | D'où il vient | Octets |
 |---|---|---|
 | Version de fiche (1) ; `SPECIES_VERSION` du jour | constantes | 4 |
-| Numéro ; graine du corps ; niveau | `Species` | 13 |
+| Numéro ; graine du corps ; **graine demandée** (le corps peut naître d'une graine suivante : 65 espèces sur 500) ; niveau | `Species`, tirage | 21 |
 | Climat : milieu, graisse, fourrure, extrémités | `Species.climate` | 4 |
 | Traits : taille, vitesse, défense, rythme, chair, lumière | `Species.traits` | 6 |
 | Joueur de référence : masse, danger, sprint, hauteur, volume, gueule, vole | `Reference` | 33 |
@@ -91,17 +91,17 @@ Il se remplit en jouant. Il n'y a rien à cocher, aucun menu à remplir, aucune 
 | Faits, quatre au plus : code, valeur, signe | `Species.facts` | 25 |
 | Longueur, puis recette | `Species.recipe` | 2 + 947 typique, 2 488 au plus |
 
-22. **Taille : 139 octets plus la recette, soit 1,1 Ko typique et 2,6 Ko au plus.** [K]
+22. **Taille : 147 octets plus la recette, soit 1,1 Ko typique et 2,6 Ko au plus.** [K]
 23. **Pourquoi le joueur de référence.** Les faits sont des pourcentages « face au joueur » [C]. Lus dans une autre partie sans lui, ils ne veulent rien dire.
 24. **Ce qui n'est pas gardé** : pattes, os, dimensions, danger, qui se recalculent depuis la recette. Jamais de maillage, de texture, d'image, de scène ni de script. **Conséquence voulue** : la fiche fige l'animal, pas son dessin. Quand le jeu apprend à mieux faire les têtes ou les plis, une bête connue en profite : même animal, mieux dessiné.
-25. **Quand la partie applique une fiche** (précision demandée à E7-1c) : seulement si la graine, le climat, le niveau, **les traits demandés** et le joueur de référence de la fiche sont ceux que le tirage de cette partie demande pour ce numéro. Les traits sont nécessaires : la graine du corps ne vient que de la partie et du numéro, donc une autre planète ou une autre faune donnerait la même à une espèce d'un autre régime. Contrepartie : retoucher les tables de traits de `core_sim` redessine les espèces touchées ; changer la façon de bâtir les corps, non. Sinon la planète ou la faune a changé, et poser l'ancien corps sur une autre espèce serait faux : on tire le nouveau et sa fiche remplace l'autre dans la partie. Le voyage du bestiaire garde l'ancienne.
+25. **Quand la partie applique une fiche** (précision demandée à E7-1c) : seulement si la graine demandée, le climat, le niveau, **les traits demandés** et le joueur de référence de la fiche sont ceux que le tirage de cette partie demande pour ce numéro. Les traits sont nécessaires : la graine demandée ne vient que de la partie et du numéro, donc une autre planète ou une autre faune donnerait la même à une espèce d'un autre régime. Contrepartie : retoucher les tables de traits de `core_sim` redessine les espèces touchées ; changer la façon de bâtir les corps, non. Sinon la planète ou la faune a changé, et poser l'ancien corps sur une autre espèce serait faux : on tire le nouveau et sa fiche remplace l'autre dans la partie. Le voyage du bestiaire garde l'ancienne.
     **Le joueur de référence est figé** : la partie écrit sa `Reference` une fois, au début de la vie, en tête du bloc `species`, et s'en sert ensuite partout, y compris pour la masse qui entre dans les traits. Recalculée depuis la recette (`Reference::of`), elle bougerait dès qu'un lot touche une statistique, et plus aucune fiche ne correspondrait. Une partie sans bloc la calcule à sa première ouverture et l'écrit.
 
 ### Contenu de l'entrée du bestiaire
 
 | Champ | Octets |
 |---|---|
-| Version d'entrée (1), numéro, graine du corps | 14 |
+| Version d'entrée (1), numéro, graine demandée | 14 |
 | Nom | 1 + 12 au plus |
 | Régime, tempérament, écart de niveau | 3 |
 | Première rencontre : jour, heure, province, paysage | 8 |
