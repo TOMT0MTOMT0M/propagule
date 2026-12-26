@@ -128,7 +128,7 @@ Ce qu'il reste sous 33,3 ms pour les arbres, l'herbe et la faune (courses de 4 0
 - Le squelette du corps se calcule en GDScript : `BodyRig` ne sait pas changer d'origine, il faudrait un `BodyRig.shift`.
 - Lieu fixé à `low_streets` ; ronds de pluie et croûte de sel ne sont pas périodiques.
 - Beaucoup de fuites à la fermeture (1 560 objets), pas cherchées.
-- Sols : seules les côtes ont le leur ; l'intérieur attend l'étape 2. La carte du monde, elle, ne se calcule qu'une fois par graine : `WorldGround` et `PlanetMap` tiennent la même (`one_world.rs`), rendue à la mémoire quand plus aucun des deux ne la tient.
+- Sols : seules les côtes ont le leur ; l'intérieur attend l'étape 2. La carte du monde, elle, ne se calcule qu'une fois par graine : `WorldGround` et `PlanetMap` tiennent la même (`one_world.rs`). La dernière demandée reste en mémoire même quand plus personne ne la tient (65 Mo) : le globe la rend avant la cellule, et le monde ouvert la refaisait en entier, 8 à 17 s selon la charge de la machine. Une autre graine la remplace. Elle ne survit pas au jeu : « Continuer » après une fermeture la recalcule.
 - Lacs : la rive n'a pas de matière à elle (les sols de côte ne connaissent que la mer), ni bande mouillée ; pas de végétation d'eau, d'onde autour du corps, ni de gel. Un bras qui sort d'un lac descend sans courant ni écume.
 - Mer sans vagues, limitée au sol dessiné (1 536 m) ; elle ne reflète ni nuages ni rives.
 - Humidité, roche, occlusion et taches reprennent les formules de `glsl_terrain.gd` ; leurs valeurs n'ont pas été comparées à celles du jeu actuel.
