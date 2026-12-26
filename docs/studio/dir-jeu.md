@@ -55,7 +55,7 @@ Ce qu'elles disent :
 - Retouches du `juge` faites (`POND_VERSION` 4) : nom, teintes, essaim, organites. Preuve : mêmes tests, clippy, `HEADLESS-CHECK: PASS`, captures des graines 1, 27, 5 et 6 regardées par moi, `juge` pas repassé. **Phase cellule fermée** (Tom, 25/12) : plus de retouche.
 
 **Campagne performances, pistes de `dir-son`** (26/12, lues dans le code, rien mesuré)
-- `godot/world/open_herds.gd:139-145` et `:350` : demander la voix d'une espèce dès que sa peau commence à pousser, pas quand elle est finie ; aujourd'hui les premiers cris à l'arrivée peuvent manquer. Passer aussi le squelette déjà lu (`kind.first.plan`). Détail : `out/essaim/dir-son/perf/3-voix.md`, lignes 3 et 4.
+- `godot/world/open_herds.gd:139-145` et `:350` : demander la voix d'une espèce dès que sa peau commence à pousser, pas quand elle est finie ; aujourd'hui les premiers cris à l'arrivée peuvent manquer. Passer aussi le squelette déjà lu : `_voices.species(species, kind.entry.merged(HerdVoices.measures_of(kind.first.plan)))`, prêt côté son, pas essayé en jeu. Détail : `out/essaim/dir-son/perf/3-voix.md`, lignes 3 et 4.
 - `godot/game/ebb_sound.gd` : sons calculés sur le fil principal, à-coups de 20 à 50 ms estimés. Tout préparer dans `Ebb.prepare()`, sans changer l'ordre des tirages. Seulement si l'Étiage reste dans le parcours.
 
 **Attendu des autres** : de `dir-monde`, une ligne quand la carte change encore : relancer `real_maps_ten_seeds` (deux minutes).
