@@ -26,6 +26,7 @@ done
 mkdir -p "$OUT"; ABS="$(cd "$OUT" && pwd -W 2>/dev/null || pwd)"
 [ -z "$BEFORE" ] || [ -d "$BEFORE" ] || { echo "PLANCHE: FAIL (pas de dossier $BEFORE)"; exit 1; }
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
+WINDOW_VERDICT=PLANCHE # Tom joue : le jeton arrête ce script, « PLANCHE: REFUSED », code 75
 . scripts/window-token.sh
 FAILS="$OUT/echecs.txt"; : > "$FAILS"
 # Lance Godot avec sa place et sa sauvegarde à part ; $1 : nom du journal, puis les images attendues.
@@ -63,6 +64,10 @@ for part in ${ONLY//,/ }; do
   esac
 done
 wait
+# Une partie arrêtée par le jeton (Tom joue) n'a pas pu noter ses images manquantes.
+for f in $SHOTS; do
+  [ -s "$OUT/$f.png" ] || grep -q "^$f(" "$FAILS" || echo "$f(absente)" >> "$FAILS"
+done
 PYTHONIOENCODING=utf-8 python - "$OUT" "$BEFORE" $SHOTS <<'PY' || echo assemblage >> "$FAILS"
 import os, sys
 from PIL import Image, ImageDraw

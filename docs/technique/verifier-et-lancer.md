@@ -183,6 +183,20 @@ La liste complète est en tête de `godot/game/game.gd` et dans la [spec 010](..
 - **Vérifications fusionnées** : si une vérification d'un commit plus récent qui contient le tien tourne ou attend déjà, `verify-commit.sh` sort tout de suite avec `VERIFY: PENDING (couvert par <commit>)`, code 3. **Ce n'est pas un PASS** : relancer la même commande plus tard, elle répond aussitôt dès qu'un PASS couvre le commit. L'attente du verrou affiche chaque minute le commit en cours et depuis quand ; un verrou dont le porteur est mort est repris.
 - **Un lot se prouve dans un arbre à part, pas dans l'arbre commun** plein de travail non commité des autres directions : `git worktree add --detach out/essaim/<direction>/arbre <commit>`, copie de `godot/addons/propagule/bin/godot_bridge.dll` et de `godot/.godot` depuis l'arbre principal (recette de `scripts/perf-ab.sh`, fonction `put`), puis `bash scripts/tour.sh` ou `bash scripts/shore-check.sh` depuis cet arbre. Ou, plus simple : commiter, puis `bash scripts/verify-commit.sh` (contrôle de rive compris).
 
+## Tom joue : aucune fenêtre ne part (26/12/2026)
+
+Le producteur pose le fichier `out/studio/TOM-JOUE` dans l'arbre principal, et le retire ensuite. Tant qu'il existe :
+
+- `scripts/window-token.sh` ne donne aucune place : ni lourde, ni capture, ni petite fenêtre, ni mesure au calme. Les fenêtres déjà ouvertes ne sont pas fermées.
+- L'attente le dit une fois par minute. Au bout de cinq minutes (`WINDOW_PLAY_WAIT`, en secondes), le script qui demandait **s'arrête**, code 75, avec sa ligne de verdict : `VUE: REFUSED (Tom joue…)`, `TOUR: REFUSED`, `SHOT:`, `SATELLITE:`, `PERF:`, `PAIR:`, `SHORE-CHECK:`. `REFUSED` n'est ni un PASS ni un FAIL : rien n'a été joué, relancer plus tard. `planche-textures.sh` compte ses images manquantes et rend FAIL.
+- Le jeton arrête le script au lieu de lui rendre un code, parce qu'un script maison qui oublierait de le lire ouvrirait sa fenêtre quand même. Un script maison pose `WINDOW_VERDICT=<nom>` avant l'appel pour signer sa ligne.
+- `verify-commit.sh` rend alors `VERIFY: FAIL (…, pas joué : Tom joue)`, code 75, sans mettre un commit en cause ; `ronde.sh` écrit la raison dans `rondes.log`.
+- `smoke.sh` et `headless-check.sh` n'ouvrent aucune fenêtre : le jeton ne les concerne pas. `machine.sh` dit la limite des passages sans affichage.
+
+**Petites fenêtres** (480×270, `shore-check.sh`) : trois places à part, `window_small_take <qui> [garde en s]`. Elles suivent les mêmes règles que les captures : 3 Go de mémoire vidéo libres, rien pendant le parcours d'une ronde ni une mesure au calme. Agrandie par `SHORE_CHECK_SIZE`, la fenêtre prend une place de capture. `tour.sh`, même en petit, garde sa place lourde.
+
+Modifier `window-token.sh` : écrire le nouveau à côté, puis `mv -f`. Bash lit un script au fil de son exécution ; réécrit sur place, il casse ceux qui le lisent. Toutes les copies se renvoient à celle de l'arbre principal : pour en essayer une, la poser dans un dépôt git vide.
+
 ## Taille des fenêtres selon l'usage (idée de Tom, 23/12/2026)
 
 | Usage | Taille | Comment |

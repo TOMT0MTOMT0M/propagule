@@ -21,6 +21,7 @@ OUT=out/studio/bench; mkdir -p "$OUT"
 CALM="${PERF_CALM:-0}"
 windows() { wmic process where "name='Godot_v4.8-stable_win64.exe'" get CommandLine 2>/dev/null | grep -i godot | grep -v -e '--headless' | wc -l; }
 # Banc en 1080p : une place de fenêtre lourde, les deux si PERF_CALM=1 (scripts/window-token.sh).
+WINDOW_VERDICT=PERF # Tom joue : le jeton arrête ce script, « PERF: REFUSED », code 75
 . scripts/window-token.sh
 if [ "$CALM" = 1 ]; then window_token_take_all "bench $NAME (au calme)" 1800; else window_token_take "bench $NAME" 900; fi
 for try in 1 2 3 4 5; do

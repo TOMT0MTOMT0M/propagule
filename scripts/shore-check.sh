@@ -6,7 +6,7 @@
 # Usage : bash scripts/shore-check.sh [secondes de rive, 20 par défaut]
 # Se lance depuis la racine d'un arbre (arbre de travail, out/verif/tree, out/jouable) : c'est
 # le projet `godot/` et la DLL de CET arbre qui sont éprouvés.
-# Rend « SHORE-CHECK: PASS » ou « SHORE-CHECK: FAIL (...) ». Journal : out/shore-check.log.
+# Rend « SHORE-CHECK: PASS », « SHORE-CHECK: FAIL (...) » ou « SHORE-CHECK: REFUSED » (Tom joue). Journal : out/shore-check.log.
 set -u
 cd "$(dirname "$0")/.."
 GODOT="${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe}"
@@ -59,6 +59,11 @@ else
 fi
 APPDATA="$(cd "$OWN" && pwd -W 2>/dev/null || pwd)"
 export APPDATA
+# Une des trois places de petite fenêtre (scripts/window-token.sh). Tom joue : le jeton arrête ce script,
+# « SHORE-CHECK: REFUSED », code 75. Agrandie, la fenêtre prend une place de capture.
+WINDOW_VERDICT=SHORE-CHECK
+. scripts/window-token.sh
+if [ "$SIZE" = 480x270 ]; then window_small_take "rive $PWD" 480; else window_photo_take "rive $PWD" 480; fi
 "$GODOT" --path godot --max-fps 60 --windowed --resolution "$SIZE" --position 0,0 -- \
   --start=creature --autoplay --haste >"$LOG" 2>&1 &
 PID=$!
@@ -66,7 +71,7 @@ stop() {
   kill "$PID" 2>/dev/null
   wait "$PID" 2>/dev/null
 }
-trap stop EXIT
+trap 'stop; window_token_release' EXIT
 
 waited=0
 reached=0

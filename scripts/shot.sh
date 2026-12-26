@@ -27,6 +27,7 @@ ARGS=("--scene=$SCENE" "--out=$ABS" "--frames=$FRAMES" "--seed=$SEED" "--demo")
 ARGS+=(${SHOT_ARGS:-})
 
 # Capture en 1080p : une place de capture (jeton, scripts/window-token.sh).
+WINDOW_VERDICT=SHOT # Tom joue : le jeton arrête ce script, « SHOT: REFUSED », code 75
 . scripts/window-token.sh
 window_photo_take "shot $SCENE"
 timeout "${SHOT_TIMEOUT:-90}" "$GODOT4_BIN" --path godot --windowed --resolution 1920x1080 \

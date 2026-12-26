@@ -9,6 +9,7 @@ set -u
 cd "$(dirname "$0")/.."
 GODOT="${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe}"
 SWAP="${1:?neuf.gdshader:ancien.gdshader}"; shift
+WINDOW_VERDICT=PAIR # Tom joue : le jeton arrête ce script, « PAIR: REFUSED », code 75
 . scripts/window-token.sh
 window_token_take_all "paire $SWAP (mesure, 1 min)"
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"

@@ -11,6 +11,7 @@ VIEW="${1:?vue}"; OUT="${2:?sortie.png}"; shift 2
 mkdir -p "$(dirname "$OUT")" out
 ABS="$(cd "$(dirname "$OUT")" && pwd -W 2>/dev/null || pwd)/$(basename "$OUT")"
 rm -f "$OUT"
+WINDOW_VERDICT=VUE # Tom joue : le jeton arrête ce script, « VUE: REFUSED », code 75
 . scripts/window-token.sh
 window_photo_take "vue $VIEW"
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"

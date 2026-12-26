@@ -28,6 +28,7 @@ else mkdir -p "$GOAL"; fi
 [ "$KIND" = serie ] && { LAST="$GOAL/00200.png"; rm -f "$LAST"; }
 [ "$KIND" = film ] && { LAST="$GOAL/119.png"; rm -f "$LAST"; }
 WHERE="$(cd "$(dirname "$GOAL")" && { pwd -W 2>/dev/null || pwd; })/$(basename "$GOAL")"
+WINDOW_VERDICT=SATELLITE # Tom joue : le jeton arrête ce script, « SATELLITE: REFUSED », code 75
 . scripts/window-token.sh
 window_photo_take "satellite $KIND"
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"

@@ -16,22 +16,35 @@
 #  - Les places lourdes restent au parcours, à la ronde et aux mesures de coût. Une mesure au calme
 #    passe devant tout le monde et attend que les captures en cours soient finies.
 #  - Pendant le parcours d'une ronde, rien ne démarre : ni capture, ni autre fenêtre lourde, ni mesure.
-# Les fenêtres légères (480x270 du contrôle de rive, sans affichage) ne prennent rien.
+#  - `window_small_take <qui>` : petites fenêtres (480x270, `shore-check.sh`), trois places à part. Elles
+#    chargent les mêmes textures : mêmes règles que les autres (mémoire vidéo, ronde, mesure au calme).
+#  - Tom joue (`out/studio/TOM-JOUE` dans l'arbre principal, posé et retiré par le producteur) : aucune
+#    place n'est donnée. L'attente le dit une fois par minute, puis au bout de cinq minutes
+#    (WINDOW_PLAY_WAIT) le script qui demandait S'ARRÊTE, code 75, ligne « <WINDOW_VERDICT>: REFUSED ».
+#    Il s'arrête au lieu de recevoir un code : un appelant qui l'oublierait ouvrirait sa fenêtre quand même.
+# Sans affichage (`--headless`), rien n'est pris.
 # Une copie dans un arbre d'agent se renvoie à celle de l'arbre principal : une seule version fait foi.
 _window_token_home="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/scripts/window-token.sh"
 if [ -f "$_window_token_home" ] && ! [ "${BASH_SOURCE[0]}" -ef "$_window_token_home" ]; then
   . "$_window_token_home"; return 0
 fi
-_window_token_dir() {
-  local main
-  main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
-  mkdir -p "$main/out/studio"
+# Lancer un programme (git, date, cat, find) coûte 0,3 à 1 s sur cette machine chargée (26/12/2026). Une prise en
+# lançait une trentaine, le verrou tenu dix secondes et plus : une place libre attendait. L'essai d'une
+# place n'en lance donc que le strict nécessaire ; `_window_dir` et `_window_now` écrivent dans _dir et _now.
+_window_studio="${_window_token_home%/scripts/*}/out/studio"
+mkdir -p "$_window_studio"
+_window_dir() {
   case "$1" in
-    1) echo "$main/out/studio/window.lock" ;;
-    2) echo "$main/out/studio/window2.lock" ;;
-    *) echo "$main/out/studio/window-$1.lock" ;; # photo1 à photo3 (photo4 : ancienne)
+    1) _dir="$_window_studio/window.lock" ;;
+    2) _dir="$_window_studio/window2.lock" ;;
+    *) _dir="$_window_studio/window-$1.lock" ;; # photo1 à photo3 (photo4 : ancienne), small1 à small3
   esac
 }
+_window_now() { printf -v _now '%(%s)T' -1; }
+# $1 existe et n'a pas été touché depuis $2 minutes.
+_window_stale() { [ -e "$1" ] && [ -n "$(find "$1" -maxdepth 0 -mmin "+$2" 2>/dev/null)" ]; }
+# $1 existe et a été touché depuis moins de $2 minutes.
+_window_fresh() { [ -e "$1" ] && [ -n "$(find "$1" -maxdepth 0 -mmin "-$2" 2>/dev/null)" ]; }
 # « qui, depuis 4 min 10 s »
 _window_token_who() {
   local since now
@@ -44,21 +57,23 @@ _window_token_who() {
 }
 # Essaie la place $1 pour $2, garde $3 s. Reprend une place périmée ou gardée trop longtemps.
 _window_token_try() {
-  local dir="$1" until
+  local dir="$1" until="" _now
   # Un fichier à la place du dossier n'est tenu par personne.
   if [ -f "$dir" ]; then rm -f "$dir"; fi
   if [ -d "$dir" ]; then
-    until="$(cat "$dir/until" 2>/dev/null)"
-    if [ -n "$(find "$dir" -maxdepth 0 -mmin +5 2>/dev/null)" ]; then
+    read -r until 2>/dev/null < "$dir/until"
+    _window_now
+    if _window_stale "$dir" 5; then
       echo "jeton: place périmée ($(_window_token_who "$dir")), reprise" >&2; rm -rf "$dir"
-    elif [ -n "$until" ] && [ "$(date +%s)" -gt "$until" ]; then
+    elif [ -n "$until" ] && [ "$_now" -gt "$until" ]; then
       echo "jeton: durée de garde dépassée ($(_window_token_who "$dir")), place reprise" >&2; rm -rf "$dir"
     fi
   fi
   mkdir "$dir" 2>/dev/null || return 1
   local id="$$-$RANDOM"
-  echo "$id" > "$dir/id"; echo "$2 (pris à $(date +%H:%M:%S))" > "$dir/owner"
-  date +%s > "$dir/since"; echo "$(($(date +%s) + $3 + 20))" > "$dir/until"
+  _window_now
+  echo "$id" > "$dir/id"; printf '%s (pris à %(%H:%M:%S)T)\n' "$2" -1 > "$dir/owner"
+  echo "$_now" > "$dir/since"; echo "$((_now + $3 + 20))" > "$dir/until"
   WINDOW_TOKENS="${WINDOW_TOKENS:-} $dir"; WINDOW_TOKEN_IDS="${WINDOW_TOKEN_IDS:-} $id"
   # Sorties fermées : sinon une tâche de fond attendrait ce sous-processus pour finir.
   ( while sleep 30 && kill -0 "$$" 2>/dev/null && [ "$(cat "$dir/id" 2>/dev/null)" = "$id" ]; do
@@ -84,60 +99,92 @@ window_token_release() {
 }
 _window_token_wait() {
   if [ $(($1 % 60)) -eq 0 ]; then
-    echo "jeton: j'attends depuis $1 s. Place 1 : $(_window_token_who "$(_window_token_dir 1)"). Place 2 : $(_window_token_who "$(_window_token_dir 2)")" >&2
+    echo "jeton: j'attends depuis $1 s. Place 1 : $(_window_token_who "$_window_studio/window.lock"). Place 2 : $(_window_token_who "$_window_studio/window2.lock")" >&2
   fi
   sleep 5
 }
 # Une mesure au calme demande les deux places : sans annonce, les prises ordinaires lui passaient
 # toujours devant. Son annonce (rafraîchie à chaque essai) les fait patienter, 4 min au plus.
-_window_token_wanted() { echo "$(dirname "$(_window_token_dir 1)")/window.wanted"; }
 _window_token_announced() {
-  local file since; file="$(_window_token_wanted)"
-  [ -n "$(find "$file" -mmin -1 2>/dev/null)" ] || return 1
-  since="$(cat "$file" 2>/dev/null)"
-  [ -n "$since" ] && [ "$(($(date +%s) - since))" -lt 240 ]
+  local file="$_window_studio/window.wanted" since="" _now
+  _window_fresh "$file" 1 || return 1
+  read -r since 2>/dev/null < "$file"; _window_now
+  [ -n "$since" ] && [ $((_now - since)) -lt 240 ]
 }
 # Le parcours d'une ronde passe avant tout (23/12) : tant qu'il attend ou tourne, aucune capture ni autre
 # fenêtre lourde ne démarre. `tour.sh` lancé par la ronde (TOUR_ROUND=1) pose et rafraîchit l'annonce ;
 # elle tombe à la fin du script, ou après deux minutes sans battement.
-_window_round_file() { echo "$(dirname "$(_window_token_dir 1)")/window.round"; }
-_window_round_on() {
-  [ "${TOUR_ROUND:-0}" != 1 ] && [ -n "$(find "$(_window_round_file)" -mmin -2 2>/dev/null)" ]
-}
+_window_round_on() { [ "${TOUR_ROUND:-0}" != 1 ] && _window_fresh "$_window_studio/window.round" 2; }
 _window_round_start() {
-  local file; file="$(_window_round_file)"
+  local file="$_window_studio/window.round"
   echo "$$" > "$file"; WINDOW_TOKEN_ROUND="$file"
   ( while sleep 20 && kill -0 "$$" 2>/dev/null && [ "$(cat "$file" 2>/dev/null)" = "$$" ]; do touch -c "$file" 2>/dev/null || exit; done ) >/dev/null 2>&1 &
   WINDOW_TOKEN_BEATS="${WINDOW_TOKEN_BEATS:-} $!"
   trap window_token_release EXIT
 }
+# Tom joue : rien ne part. Vrai si la voie est libre ; sinon le dit une fois par minute, et arrête le
+# script au bout de cinq minutes, ses places et son ticket rendus.
+WINDOW_PLAY_WAIT="${WINDOW_PLAY_WAIT:-300}"
+_window_play_clear() {
+  local flag="$_window_studio/TOM-JOUE" waited _now
+  if [ ! -e "$flag" ]; then WINDOW_PLAY_SINCE=""; return 0; fi
+  _window_now
+  [ -n "${WINDOW_PLAY_SINCE:-}" ] || { WINDOW_PLAY_SINCE="$_now"; WINDOW_PLAY_SAID=0; }
+  waited=$((_now - WINDOW_PLAY_SINCE))
+  if [ "$waited" -ge "$WINDOW_PLAY_WAIT" ]; then
+    [ -n "${WINDOW_TICKET:-}" ] && rm -f "$WINDOW_TICKET"
+    window_token_release
+    echo "${WINDOW_VERDICT:-JETON}: REFUSED (Tom joue, aucune fenêtre lancée ; relancer quand $flag aura disparu)"
+    exit 75
+  fi
+  if [ "$waited" -ge $((WINDOW_PLAY_SAID * 60)) ]; then
+    WINDOW_PLAY_SAID=$((waited / 60 + 1))
+    echo "jeton: Tom joue, aucune fenêtre ne part ; j'attends depuis $waited s, j'abandonne à $WINDOW_PLAY_WAIT s" >&2
+  fi
+  return 1
+}
 window_token_take() {
   local waited=0
   [ "${TOUR_ROUND:-0}" = 1 ] && _window_round_start
   while true; do
+    if ! _window_play_clear; then sleep 5; continue; fi
     if ! _window_round_on && ! _window_token_announced && _window_gate "${1:-?}" "${2:-180}" "1 2"; then return 0; fi
     _window_token_wait "$waited"; waited=$((waited + 5))
+  done
+}
+# Petites fenêtres : pas de sauvegarde par place, WINDOW_TOKEN_SLOT ne sert qu'à les nommer.
+window_small_take() {
+  local waited=0
+  while true; do
+    if ! _window_play_clear; then sleep 5; continue; fi
+    if ! _window_round_on && ! _window_token_announced && _window_gate "${1:-?}" "${2:-180}" "small1 small2 small3"; then return 0; fi
+    if [ $((waited % 60)) -eq 0 ] && [ "$waited" -gt 0 ]; then
+      echo "jeton: petite fenêtre en attente depuis $waited s (trois places prises, mémoire vidéo pleine, mesure ou parcours de ronde en cours)" >&2
+    fi
+    sleep 5; waited=$((waited + 5))
   done
 }
 WINDOW_PHOTO_NEED="${WINDOW_PHOTO_NEED:-3000}" # Mo de mémoire vidéo libre exigés par capture
 # Reste-t-il la place d'une capture de plus ? Celles parties depuis moins de 30 s n'ont pas encore
 # pris leur mémoire : on la leur compte.
 _window_photo_room() {
-  local free now since k need="$WINDOW_PHOTO_NEED"
-  free="$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -n 1 | tr -dc 0-9)"
+  local free since k need="$WINDOW_PHOTO_NEED" _now _dir
+  free="$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null)"
+  free="${free%%$'\n'*}"; free="${free//[!0-9]/}"
   [ -n "$free" ] || return 0 # sans outil de mesure, le nombre de places suffit
-  now="$(date +%s)"
-  for k in 1 2 photo1 photo2 photo3 photo4; do
-    since="$(cat "$(_window_token_dir $k)/since" 2>/dev/null)"
-    [ -n "$since" ] && [ $((now - since)) -lt 30 ] && need=$((need + 2300))
+  _window_now
+  for k in 1 2 photo1 photo2 photo3 photo4 small1 small2 small3; do
+    _window_dir $k; since=""
+    [ -d "$_dir" ] && read -r since 2>/dev/null < "$_dir/since"
+    [ -n "$since" ] && [ $((_now - since)) -lt 30 ] && need=$((need + 2300))
   done
   [ "$free" -ge "$need" ]
 }
 _window_photo_busy() {
-  local k dir
-  for k in 1 2 3 4; do
-    dir="$(_window_token_dir photo$k)"
-    [ -d "$dir" ] && [ -z "$(find "$dir" -maxdepth 0 -mmin +5 2>/dev/null)" ] && return 0
+  local k _dir
+  for k in photo1 photo2 photo3 photo4 small1 small2 small3; do
+    _window_dir $k
+    [ -d "$_dir" ] && ! _window_stale "$_dir" 5 && return 0
   done
   return 1
 }
@@ -145,25 +192,26 @@ _window_photo_busy() {
 # dans la même seconde se croyaient chacune seule, et la carte a lâché le parcours de la ronde (23/12, 13 h 20).
 # Une des places $1 semble-t-elle libre ? Vu avant le verrou : ceux qui attendent ne le gardent pas pour rien.
 _window_maybe_free() {
-  local k dir until now; now="$(date +%s)"
+  local k until _now _dir; _window_now
   for k in $1; do
-    dir="$(_window_token_dir $k)"; until=""
-    [ -d "$dir" ] || return 0
-    read -r until 2>/dev/null < "$dir/until"
-    [ -n "$until" ] && [ "$now" -gt "$until" ] && return 0
-    [ -n "$(find "$dir" -maxdepth 0 -mmin +5 2>/dev/null)" ] && return 0
+    _window_dir $k; until=""
+    [ -d "$_dir" ] || return 0
+    read -r until 2>/dev/null < "$_dir/until"
+    [ -n "$until" ] && [ "$_now" -gt "$until" ] && return 0
+    _window_stale "$_dir" 5 && return 0
   done
   return 1
 }
 _window_gate() {
   _window_maybe_free "$3" || return 1
-  local gate; gate="$(dirname "$(_window_token_dir 1)")/window.gate"
-  [ -n "$(find "$gate" -maxdepth 0 -mmin +1 2>/dev/null)" ] && rmdir "$gate" 2>/dev/null
+  local gate="$_window_studio/window.gate" _dir
+  _window_stale "$gate" 1 && rmdir "$gate" 2>/dev/null
   mkdir "$gate" 2>/dev/null || return 1
   local got=1 k
   if _window_photo_room; then
     for k in $3; do
-      if _window_token_try "$(_window_token_dir $k)" "$1" "$2"; then WINDOW_TOKEN_SLOT="${k#photo}"; got=0; break; fi
+      _window_dir $k
+      if _window_token_try "$_dir" "$1" "$2"; then WINDOW_TOKEN_SLOT="${k#photo}"; got=0; break; fi
     done
   fi
   rmdir "$gate" 2>/dev/null
@@ -173,12 +221,13 @@ _window_gate() {
 # captures doublait sans fin une demande seule (dix minutes d'attente, 23/12). Un ticket sans battement
 # depuis plus d'une minute ne compte plus.
 _window_my_turn() {
-  local queue="$(dirname "$(_window_token_dir 1)")/window.queue" first
-  mkdir -p "$queue"
-  [ -n "${WINDOW_TICKET:-}" ] || WINDOW_TICKET="$queue/$(date +%s)-$$-$RANDOM"
+  local queue="$_window_studio/window.queue" first _now
+  if [ -z "${WINDOW_TICKET:-}" ]; then
+    mkdir -p "$queue"; find "$queue" -type f -mmin +5 -delete 2>/dev/null
+    _window_now; WINDOW_TICKET="$queue/$_now-$$-$RANDOM"
+  fi
   : > "$WINDOW_TICKET"
-  first="$(find "$queue" -type f -mmin -2 2>/dev/null | sort | head -n 1)"
-  find "$queue" -type f -mmin +5 -delete 2>/dev/null
+  first="$(find "$queue" -type f -mmin -2 2>/dev/null | sort)"; first="${first%%$'\n'*}"
   [ "$first" = "$WINDOW_TICKET" ]
 }
 # WINDOW_TOKEN_SLOT rend 1 à 3 : une sauvegarde à part par place (`tour-appdata-photo<n>`).
@@ -186,6 +235,7 @@ window_photo_take() {
   local waited=0
   WINDOW_TICKET=""
   while true; do
+    if ! _window_play_clear; then sleep 3; continue; fi
     if _window_my_turn && ! _window_round_on && ! _window_token_announced && _window_gate "${1:-?}" "${2:-180}" "photo1 photo2 photo3"; then
       rm -f "$WINDOW_TICKET"; WINDOW_TICKET=""; return 0
     fi
@@ -197,20 +247,21 @@ window_photo_take() {
 }
 # Toujours dans le même ordre (1 puis 2) : deux demandeurs ne se bloquent pas l'un l'autre.
 window_token_take_all() {
-  local slot waited=0 wanted; wanted="$(_window_token_wanted)"
+  local slot waited=0 wanted="$_window_studio/window.wanted" _dir
+  while ! _window_play_clear; do sleep 5; done
   while _window_round_on; do _window_token_wait "$waited"; waited=$((waited + 5)); done
   waited=0
-  _window_token_announced || date +%s > "$wanted"
+  _window_token_announced || { date +%s > "$wanted"; WINDOW_TOKEN_WANTED="$wanted"; }
   for slot in 1 2; do
-    until _window_token_try "$(_window_token_dir $slot)" "${1:-?}" "${2:-180}"; do
+    until _window_play_clear && _window_dir $slot && _window_token_try "$_dir" "${1:-?}" "${2:-180}"; do
       touch -c "$wanted"
       _window_token_wait "$waited"; waited=$((waited + 5))
     done
   done
   waited=0
-  while _window_photo_busy && [ "$waited" -lt 200 ]; do touch -c "$wanted"; sleep 2; waited=$((waited + 2)); done
+  while ! _window_play_clear || { _window_photo_busy && [ "$waited" -lt 200 ]; }; do touch -c "$wanted"; sleep 2; waited=$((waited + 2)); done
   # L'annonce reste : tant que la mesure tourne, aucune capture ne part (240 s au plus).
-  ( while sleep 20 && kill -0 "$$" 2>/dev/null && [ -d "$(_window_token_dir 1)" ]; do touch -c "$wanted" 2>/dev/null || exit; done ) >/dev/null 2>&1 &
+  ( while sleep 20 && kill -0 "$$" 2>/dev/null && [ -d "$_window_studio/window.lock" ]; do touch -c "$wanted" 2>/dev/null || exit; done ) >/dev/null 2>&1 &
   WINDOW_TOKEN_BEATS="${WINDOW_TOKEN_BEATS:-} $!"; WINDOW_TOKEN_WANTED="$wanted"
   WINDOW_TOKEN_SLOT=1
 }

@@ -36,6 +36,7 @@ else
 fi
 # Place de fenêtre lourde (scripts/window-token.sh), commune à tous les arbres.
 MAIN="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
+WINDOW_VERDICT=TOUR # Tom joue : le jeton arrête ce script, « TOUR: REFUSED », code 75
 . scripts/window-token.sh
 window_token_take "tour $OUT" "$HOLD"
 # Sauvegarde et réglages à part : les parcours ne touchent ni la partie ni les réglages de Tom
