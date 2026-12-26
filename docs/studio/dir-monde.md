@@ -8,14 +8,14 @@ Note complète, écrite pour repartir de zéro : `out/essaim/dir-monde/REPRISE.m
 
 | Lot | État | Limites connues |
 |---|---|---|
-| **Vasques, la règle** | Relectures reprises : plus de vasque sur un chemin de naissance en diagonale. Dernière preuve en file, puis fichier à `dir-jeu` pour « boire ». | Graines 11 à 40, naissances 1 à 40 et coût pas encore passés |
-| **Vasques, l'image** | Renvoyée par le `juge` : désert 7, prairie 6, forêt 5. Herbe jaune autour de l'eau et vase violette, en correction. Commit commun avec la règle et « boire ». | Neuf milieux sur douze jamais vus ; rien n'annonce l'eau en forêt |
+| **Vasques, la règle** | Relectures reprises : plus de vasque sur un chemin de naissance en diagonale. Dix graines et monde de Tom sans défaut, tous les essais passent sauf les deux empreintes que `dir-jeu` refige. Reste clippy, puis fichier à `dir-jeu` pour « boire ». | Graines 11 à 40, naissances 1 à 40 et coût pas encore passés |
+| **Vasques, l'image** | **Acceptée** par le `juge` : forêt 8, prairie 8, désert 7, lande froide 7. Commit commun avec la règle et « boire ». | Vrai pays de glace jamais vu (l'eau y serait libre, croûte de glace à faire) ; sept autres milieux pas vus ; pas vue avec la caméra du joueur |
 | **Nuit, étape 1** (spec 037) | **Commitée** (`d213e31`) : crépuscule continu, nuages qui s'éteignent, sol et corps lisibles. Preuve sans fenêtre et rive passées. | `juge` 6/10. En correction (étape 1 bis) : collines qui luisent en bleu après le coucher, étoiles à travers les nuages, liseré d'aube du mauvais côté. À prouver par la ronde ; nuages de nuit plats et gris ; lune fixe, toujours pleine et trop grosse ; feuillages vert-bleu ; la mer ne reflète pas la nuit |
 | **Vue sous l'eau** (spec 032, étape 2 bis) | **Commitée** (`a815932`) : lac et mer, jour et nuit, le haut toujours plus clair que le bas. Preuve et prise en jeu passées. | `juge` 7/10. En correction : corps coupé net à la surface, fond marin qui brille. Interface trop pâle en mer (demandé à `dir-jeu`) ; herbe de prairie au fond des lacs (geste 3, après les vasques) ; traînée du soleil de face en mer, pas remesurée ; pluie et « bas » en mer jamais vus |
 | **Reflet des lacs** (spec 032, étape 2) | **Commité** (`493ebfd`) : `juge` 7,5/10, 4 avant. | À la nage, deux petits traits noirs sous le corps ; bête à longue queue pas refilmée ; éclats blancs près des bois ; bords en escalier la nuit |
 | **Ondes** (spec 032, étape 1) | Cœur commité (`5a4a207`), branchement en cours avec `dir-son` (son `eau.patch` pas encore prouvé). | Pas trop lisses contre les pattes, entrée en courant trop maigre |
 | **Nuages, le grain** (spec 036, étape 1) | Écrit. En pause. | Jamais essayé sur la carte graphique ; premier essai court, après la prochaine ronde |
-| **Traces de pas des petits corps** | Cause trouvée : creux de neige trop profond pour une petite hanche. En pause. | Correctif pas essayé |
+| **Traces de pas des petits corps** | Creux corrigé en nombres (42 → 13 mm pour 4 kg), mais l'image change à peine : le sol dessine toute trace dans la neige comme un trou profond. Shader en correction. | Sous 400 g environ, plus aucune trace visible |
 | **Fougères devant l'œil** | Consigne écrite, pas commencé. | |
 
 - **Météo** (spec 028, étape 1) : règle prouvée, retouches jamais compilées. **M5, M6** : écrits, jamais lancés, à reporter sur la branche.
