@@ -77,7 +77,7 @@ Il se remplit en jouant. Il n'y a rien à cocher, aucun menu à remplir, aucune 
 
 | Champ | D'où il vient | Octets |
 |---|---|---|
-| Version de fiche (1) ; `SPECIES_VERSION` (2 aujourd'hui) | constantes | 4 |
+| Version de fiche (1) ; `SPECIES_VERSION` du jour | constantes | 4 |
 | Numéro ; graine du corps ; niveau | `Species` | 13 |
 | Climat : milieu, graisse, fourrure, extrémités | `Species.climate` | 4 |
 | Traits : taille, vitesse, défense, rythme, chair, lumière | `Species.traits` | 6 |
@@ -87,7 +87,7 @@ Il se remplit en jouant. Il n'y a rien à cocher, aucun menu à remplir, aucune 
 | Ventre | `Species.belly` | 3 |
 | Grain : taille, profondeur, brillance, densité | `Species.grain` | 8 |
 | Plan : stature, bâti, trait franc, tronc, avant, port, queue, voiles | `Species` | 8 |
-| Masse | `Species.mass_g` | 8 |
+| Masse : la vraie, jamais déduite de `traits.size` (un arthropode s'en écarte beaucoup) | `Species.mass_g` | 8 |
 | Faits, quatre au plus : code, valeur, signe | `Species.facts` | 25 |
 | Longueur, puis recette | `Species.recipe` | 2 + 947 typique, 2 488 au plus |
 
