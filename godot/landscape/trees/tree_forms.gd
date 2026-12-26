@@ -11,6 +11,8 @@ const BUDGET := [14000, 1400]
 const SHRUB_BUDGET := [2200, 300]
 ## Cards rank 1 stands for when it only thins rank 0 out (it enlarges the ones it keeps).
 const WHOLE := [1350, 300]
+## Heights (m) of the rings added to the foot of a near trunk, between those of `_trunk`.
+const FOOT_RINGS := [0.035, 0.08, 0.23, 0.48]
 
 
 class Wood:
@@ -49,11 +51,21 @@ class Wood:
 				var normal := side * cos(angle) + up * sin(angle)
 				var swell := 1.0 + flute * sin(angle * 5.0 + path[i].y * 0.7) * sin(angle * 3.0 - path[i].y * 1.9)
 				if not roots.is_empty():
-					var near := minf(exp(-path[i].y / (thick * 1.3)), 1.6)
+					# At the ground the widening stops: the tip of a root bends down and dives, it is not laid flat.
+					var low := maxf(path[i].y, 0.06)
+					var near := exp(-low / (thick * 1.3))
 					var lobe := 0.0
 					for root in roots:
-						lobe = maxf(lobe, pow(maxf(normal.dot(root), 0.0), 14.0) * root.length_squared())
-					swell += near * stout * lobe
+						# Its length weighs on its size, not on its width: raised to the 14th, it wiped out most roots.
+						lobe = maxf(lobe, pow(maxf(normal.dot(root.normalized()), 0.0), 14.0) * root.length_squared())
+					# Between two roots the skin draws back: the ground never cuts a plain round cone.
+					var hollow := near * (1.0 - minf(lobe, 1.0)) * (0.10 + 0.05 * sin(angle * 7.0 + thick * 40.0))
+					swell += near * (0.6 + 0.4 * near) * stout * lobe - hollow
+					# Over the last hand above the ground the skin lies down: roots run out along the soil.
+					var skirt := pow(maxf(1.0 - low / (thick * 0.9), 0.0), 2.0)
+					swell += skirt * stout * (0.6 * lobe + 0.12)
+					# Knots of two or three centimetres: the line of contact is never one smooth curve.
+					swell += skirt * (0.05 * sin(angle * 11.0 + thick * 90.0) + 0.04 * sin(angle * 13.0 - thick * 57.0))
 				vertices.append(path[i] + normal * radii[i] * swell)
 				normals.append(normal)
 				var around := up * cos(angle) - side * sin(angle)
@@ -80,6 +92,12 @@ class Wood:
 				var normal := rise.cross(after - before).normalized()
 				var at := start + i * row + k
 				normals[at] = normal if normal.dot(normals[at]) > 0.0 else -normal
+		# The bark runs along the skin of the roots, not along the axis. From the top down: above, nothing moves.
+		for i in range(rings - 2, -1, -1):
+			for k in row:
+				var at := start + i * row + k
+				if vertices[at].y < 1.5:
+					uvs[at].y = uvs[at + row].y + vertices[at].distance_to(vertices[at + row]) / 1.6
 
 	func _triangle(a: int, b: int, c: int) -> void:
 		var face := (vertices[b] - vertices[a]).cross(vertices[c] - vertices[a])
@@ -224,9 +242,23 @@ static func _trunk(p: Plant, r: Dictionary, base: Vector3, toward: Vector3, tall
 		path.append(at)
 		var h := t * tall if i > 0 else -0.35
 		var taper := pow(maxf(1.0 - t * 0.93, 0.0), 0.8) / pow(maxf(1.0 - 0.93 / tall, 0.2), 0.8)
-		var flare := 1.0 + float(r.get("flare", 0.55)) * minf(exp(-h / (radius * 1.5)), 1.2)
+		var flare := 1.0 + float(r.get("flare", 0.55)) * minf(exp(-h / (radius * 1.5)), 1.0)
 		radii.append(maxf(radius * taper * flare, 0.012))
 	return [path, radii]
+
+
+## Rings added where the roots leave the trunk. No draw is made: the tree above does not change.
+static func _finer_foot(path: PackedVector3Array, radii: PackedFloat32Array) -> Array:
+	var out := path.duplicate()
+	var out_radii := radii.duplicate()
+	for high: float in FOOT_RINGS:
+		for i in range(1, out.size()):
+			if out[i].y > high:
+				var k := (high - out[i - 1].y) / (out[i].y - out[i - 1].y)
+				out.insert(i, out[i - 1].lerp(out[i], k))
+				out_radii.insert(i, lerpf(out_radii[i - 1], out_radii[i], k))
+				break
+	return [out, out_radii]
 
 
 static func _roots(p: Plant, count: int) -> void:
@@ -605,7 +637,7 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 			blend = smoothstep(upper.x * tall, upper.y * tall, at.y)
 		if foot > 0.0:
 			blend = 1.0 - smoothstep(foot * 0.35, foot, at.y)
-		var shade := lerpf(0.62, 1.0, smoothstep(0.0, 0.6, at.y))
+		var shade := lerpf(0.76, 1.0, smoothstep(0.0, 0.6, at.y))
 		if not dead and r.has("day"):
 			# Wood inside the crown stays in the shade of the leaves.
 			shade *= lerpf(1.0, r.get("wood_shade", 0.36), smoothstep(r.day.x * 0.55, r.day.x * 1.1 + 0.5, at.y))
@@ -637,7 +669,7 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 		var trunk: bool = tube[2] >= 1.0 and not shrub
 		var sides := 3
 		if rank == 0:
-			sides = (24 if tube[2] > 8.0 else 10) if trunk else (6 if tube[2] > 0.06 else (4 if tube[2] > 0.025 else 3))
+			sides = (32 if tube[2] > 8.0 else 10) if trunk else (6 if tube[2] > 0.06 else (4 if tube[2] > 0.025 else 3))
 		elif trunk:
 			sides = 8 if tube[2] > 8.0 else 4
 		if rank == 1:
@@ -646,8 +678,8 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 			var thin_radii := PackedFloat32Array()
 			var step := 4 if trunk else maxi((path.size() - 1) / 2, 1)
 			for i in path.size() - 1:
-				# The foot keeps its flare: three rings between the ground and one metre.
-				if i % step != 0 and not (trunk and tube[2] > 8.0 and i == 2):
+				# The foot keeps its flare: rings at the ground, at 14 and at 66 cm.
+				if i % step != 0 and not (trunk and tube[2] > 8.0 and i < 3):
 					continue
 				thin.append(path[i])
 				thin_radii.append(radii[i])
@@ -655,10 +687,15 @@ static func _build(p: Plant, r: Dictionary, port: String, rank: int, budget: int
 			thin_radii.append(radii[radii.size() - 1])
 			path = thin
 			radii = thin_radii
-		var cost := (path.size() - 1) * sides * 2
+		# A finer foot is paid on top of the budget: the crown keeps every twig and leaf it had.
+		var cost := (path.size() - (2 if rank == 1 and trunk and tube[2] > 8.0 else 1)) * mini(sides, 24) * 2
 		if spent + cost > allow:
 			continue
 		spent += cost
+		if rank == 0 and trunk and tube[2] > 8.0 and not p.roots.is_empty():
+			var finer := _finer_foot(path, radii)
+			path = finer[0]
+			radii = finer[1]
 		var limb: bool = tube[3] > 0.6
 		wood.tube(path, radii, sides, twig_paint if limb else (limb_paint if tube[3] > 0.3 else paint), tube[3], r.get("flute", 0.07) if trunk and rank == 0 else 0.0,
 				p.roots if trunk and tube[2] > 8.0 else PackedVector3Array(), r.get("stout", 0.4))

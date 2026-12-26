@@ -13,21 +13,61 @@ uniform float layer_main = 0.0;
 uniform float layer_second = 0.0;
 uniform float layer_dead = 9.0;
 uniform float moss = 0.5;
+// Terre et humus au pied : hauteur la plus grande des langues (m) ; 0 : rien.
+uniform float soil_reach = 0.25;
+// Enfoncement du tronc par unité de pente (m, `open_woods.gd`, `_sink`) ; négatif : sol plat, pied tel quel.
+uniform float foot_sink = -1.0;
 uniform float sway = 0.3;
 uniform vec3 tint = vec3(1.0);
 
-varying float above; // hauteur au-dessus du pied (m)
+varying float above; // hauteur au-dessus du sol (m) ; loin du pied, au-dessus de l'origine
 varying vec3 world_n;
 varying float seed;
 varying flat vec3 foot;
 
 #include "res://landscape/shaders/cloud_light.gdshaderinc"
 
+// Pente du sol, rangée dans la longueur des axes y et z de l'arbre (`open_woods.gd`, `Rooted`).
+const float LEAN_CODE = 0.004;
+
+// Couche le pied sur la pente : ce qui touche l'origine du maillage touche le sol, tout autour du tronc.
+// L'effet s'éteint en montant, sans jamais replier la peau. Le tronc seul (COLOR.b nul), pas les branches.
+void lay_foot(vec3 o, mat4 model, float fine, inout vec3 at, inout vec3 normal, inout vec3 tangent) {
+	float size = length(model[0].xyz);
+	vec2 lean = (vec2(length(model[1].xyz), length(model[2].xyz)) / size - 1.0) / LEAN_CODE;
+	float steep = length(lean);
+	float sunk = 0.04 + min(steep, 1.2) * foot_sink * size;
+	float span = 0.9 + 1.8 * (sunk + steep * 0.9);
+	float t = clamp((at.y - o.y) / span, 0.0, 1.0);
+	if (t >= 1.0 || fine > 0.1) {
+		return;
+	}
+	// Carrure de l'arbre, appliquée après ce code : même loi que `PLACE` (forest_skins.gd).
+	vec2 build = mix(vec2(0.84, 0.86), vec2(1.12, 1.14), fract(vec2(dot(o.xz, vec2(0.755859375, 0.5703125)), dot(o.xz, vec2(0.412109375, 0.857421875)))));
+	float keep = 1.0 - t * t * (3.0 - 2.0 * t);
+	float lift = (sunk - 0.02 + dot(lean, at.xz - o.xz) * build.x) / build.y;
+	float fade = -6.0 * t * (1.0 - t) / span * lift;
+	at.y += keep * lift;
+	// Sous la terre, deux fois plus profond : une bosse du sol ne découvre pas le bout de la peau.
+	at.y += min(at.y - keep * lift - o.y, 0.0);
+	normal = normalize(normal - vec3(lean.x * keep, fade, lean.y * keep) * normal.y / (1.0 + fade));
+	tangent = normalize(tangent + vec3(0.0, dot(lean, tangent.xz) * keep, 0.0));
+}
+
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	seed = fract(dot(o.xz, vec2(0.37109375, 0.712890625)));
 	above = VERTEX.y - o.y;
 	foot = o;
+	if (foot_sink >= 0.0) {
+		lay_foot(o, MODEL_MATRIX, COLOR.b, VERTEX, NORMAL, TANGENT);
+		// L'ombre est portée par le maillage simple (8 côtés) : entre deux anneaux et deux racines il
+		// dépasse de quelques centimètres la peau creuse du vrai pied et la noircissait par points.
+		// Dans la passe d'ombre seule (projection droite), le bas du tronc rentre d'autant.
+		if (PROJECTION_MATRIX[3][3] > 0.5 && COLOR.b < 0.1) {
+			VERTEX -= NORMAL * 0.07 * (1.0 - smoothstep(0.6, 1.6, above));
+		}
+	}
 	world_n = NORMAL;
 	float h = max(above, 0.0);
 	VERTEX.xz += wind_dir() * wind_gust(o.xz, TIME) * h * h * 0.0012 * sway * wind_power * wind_force();
@@ -68,6 +108,30 @@ void fragment() {
 		color = mix(color, green, grow);
 		rough = mix(rough, 0.95, grow);
 	}
+	// Pied sali : terre sombre, en dégradé, sans tache ni feuille peinte. Le bord monte et descend autour
+	// du tronc : ces bruits ne lisent que le plan (xz), y mêler la hauteur les étire en biais.
+	float soil = 0.0;
+	float contact = 0.0;
+	float reach = soil_reach * clamp(1.0 - fine * 1.6, 0.0, 1.0);
+	if (reach > 0.01 && above < reach * 2.2) {
+		float tongue = tone_noise(spot.xz * 5.0 + 3.1) * 0.65 + tone_noise(spot.xz * 13.0 + 7.7) * 0.35;
+		float line = reach * mix(0.4, 1.0, smoothstep(0.2, 0.8, tongue));
+		// Franche au ras du sol, puis en dégradé ; un peu plus haut dans les creux de l'écorce.
+		soil = 1.0 - smoothstep(line * 0.35, line, above + (c.a - 0.5) * 0.04);
+		soil *= mix(0.95, 0.8, smoothstep(0.35, 0.8, c.a));
+		// Au-dessus, l'écorce reste un peu assombrie par l'humidité.
+		color *= mix(vec3(1.0), vec3(0.74, 0.70, 0.65), 1.0 - smoothstep(0.0, line * 2.2, above));
+		// Les tout derniers centimètres sont noircis comme le creux entre deux feuilles, sur une hauteur
+		// inégale : l'arête du tronc ne se lit plus. Le sol est à 2 cm au-dessus de l'origine.
+		float fringe = tone_noise(spot.xz * 22.0 + 1.7);
+		contact = 1.0 - smoothstep(0.02, mix(0.04, 0.085, fringe), above);
+		// `site_soil` corrige la photographie de la litière, il n'est pas une couleur de terre : on en
+		// garde la clarté et un peu de la teinte. En entier, il poussait ce brun à l'orange vif.
+		float bright = dot(site_soil, vec3(0.2126, 0.7152, 0.0722));
+		vec3 earth = vec3(0.046, 0.035, 0.026) * min(mix(vec3(bright), site_soil, 0.25), vec3(1.6)) * mix(0.75, 1.15, c.a);
+		color = mix(color, earth, soil) * mix(1.0, 0.4, contact);
+		rough = mix(rough, 0.95, soil);
+	}
 	color *= COLOR.r;
 	color *= mix(1.0, 0.5, wx_wetness);
 	rough = mix(rough, 0.42, wx_wetness * 0.7);
@@ -78,9 +142,9 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = 0.3 * (1.0 - 0.5 * wx_wetness);
 	sun_specular = SPECULAR;
-	NORMAL_MAP = vec3(mix(n.rg, vec2(0.5), max(fine * 0.6, grow * 0.5)), 1.0);
+	NORMAL_MAP = vec3(mix(n.rg, vec2(0.5), max(fine * 0.6, max(grow * 0.5, soil * 0.25))), 1.0);
 	NORMAL_MAP_DEPTH = 1.3;
-	AO = mix(0.45, 1.0, smoothstep(0.0, 0.55, c.a));
+	AO = mix(0.45, 1.0, smoothstep(0.0, 0.55, c.a)) * mix(1.0, 0.5, contact);
 	AO_LIGHT_AFFECT = 0.45;
 }
 

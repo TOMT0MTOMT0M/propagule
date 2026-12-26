@@ -52,6 +52,25 @@ const SHADES := 192
 ## Photographs: large trees, then shrubs and clumps, much smaller on the screen when the relay starts.
 const CELL := 256
 const LOW_CELL := 128
+## How deep a trunk goes on a slope, in trunk radii per unit of slope.
+const SINK := 1.6
+
+
+## The real trees, each telling its bark how the ground leans under it. The slope along x and z goes in
+## the lengths of the last two axes of the tree, 0.4 % per unit of slope: nothing shows, no new data.
+## Read back by `bark.gdshader` (LEAN_CODE), only where `foot_sink` is set.
+class Rooted:
+	extends Pool
+	const LEAN_CODE := 0.004
+	## Rise per metre under the tree being placed, set by `foot`; zero if the ground is not known.
+	var lean := Vector2.ZERO
+
+	func _place(data: PackedFloat32Array, at: int, from: Vector2) -> Transform3D:
+		lean = Vector2.ZERO
+		var out := super(data, at, from)
+		out.basis.y *= 1.0 + lean.x * LEAN_CODE
+		out.basis.z *= 1.0 + lean.y * LEAN_CODE
+		return out
 
 
 ## One middle chunk.
@@ -77,7 +96,7 @@ class Plot:
 
 
 var stock := Stock.new()
-var pool := Pool.new()
+var pool := Rooted.new()
 ## The low storey (spec 027); `null` with `--no-understory`.
 var understory: Understory
 ## Finish everything at once: while loading.
@@ -175,6 +194,10 @@ func _tables() -> void:
 		_trunk.append(s.trunk)
 		var leaves := 2 if DRY_LEAVES.has(s.id) else 1
 		_rustle.append(-1 if r.port == "dead" else (0 if NEEDLES.has(s.id) else leaves))
+	for row in stock.rows.size() - stock.clumps.size():
+		if _shrub[row] == 0:
+			for role in 3:
+				stock.roles[row][role][0].set_shader_parameter("foot_sink", _trunk[row] * SINK)
 	for id in KINDS:
 		var by_port: Dictionary = stock.species[KINDS.find(id)].rows
 		for port in PORTS:
@@ -419,16 +442,21 @@ func _stand(x: float, z: float, sown: float, row: int, size: float) -> float:
 	if not _ground.chunks[0].has(cell):
 		return sown
 	var here: float = _ground.height(at.x, at.y)
-	var lean := Vector2(_ground.height(at.x + 0.75, at.y) - here, _ground.height(at.x, at.y + 0.75) - here).length() / 0.75
-	var foot := here - _sink(row, size, lean)
+	# Across the whole foot, roots included.
+	var lean := Vector2(_ground.height(at.x + 0.7, at.y) - _ground.height(at.x - 0.7, at.y),
+			_ground.height(at.x, at.y + 0.7) - _ground.height(at.x, at.y - 0.7)) / 1.4
+	var foot := here - _sink(row, size, lean.length())
+	if _shrub[row] == 0:
+		pool.lean = lean.limit_length(2.0)
 	stats.stood += 1
 	stats.apart += int(absf(foot - sown) > 0.25)
 	return foot
 
 
-## How deep a foot goes: on a slope, the lower side of the stem must still be in the ground.
+## How deep a foot goes: on a slope, the lower side of the stem must still be in the ground. For a trunk,
+## `bark.gdshader` counts the same depth from `foot_sink` and lays the foot back on the ground.
 func _sink(row: int, size: float, lean: float) -> float:
-	var wide: float = _foot[row] * 0.4 if _shrub[row] == 1 else _trunk[row] * 1.6
+	var wide: float = _foot[row] * 0.4 if _shrub[row] == 1 else _trunk[row] * SINK
 	return 0.04 + minf(minf(lean, 1.2) * wide * size, _tall[row] * size * 0.2)
 
 

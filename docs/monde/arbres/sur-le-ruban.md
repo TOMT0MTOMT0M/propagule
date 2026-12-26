@@ -26,7 +26,7 @@
 | Arbustes | blocs créés à 345 m, retirés à 420 m | 192 m |
 | Bouquets de buissons du maquis, arbustes seuls de plus de 1,2 m | au-delà de 225 à 300 m | 768 m |
 
-**Pied des arbres.** Près de l'œil, `ground.height` ; au loin, le `y` du semis. Dans les deux cas le pied descend de 4 cm, plus la pente multipliée par 1,6 rayon de tronc (0,4 fois l'emprise pour un arbuste).
+**Pied des arbres.** Près de l'œil, `ground.height` ; au loin, le `y` du semis. Dans les deux cas le pied descend de 4 cm, plus la pente multipliée par 1,6 rayon de tronc (0,4 fois l'emprise pour un arbuste). Pour un vrai arbre, l'écorce reçoit la pente et recouche l'évasement et les racines sur le sol : [bark.md](bark.md), « Le pied ». Les silhouettes restent enfoncées toutes droites.
 
 **Rien ne saute au recentrage.** (`Skins.drifting`, posé par `open_woods` ; sur le banc, dont l'origine ne bouge pas, les bruits restent ceux de son sol.) Teinte et carrure sont tirées de la place par des nombres qui tombent juste tous les 1 536 m ; les bruits se répètent au même pas, avec le bruit du sol (`open_noise`), donc les ombres de nuages des arbres et du sol coïncident ; la houle du vent lit `forest_home`, la place de l'origine dans le monde. `forest_eye` et `forest_home` sont des paramètres globaux, écrits une fois par image. Une forme de shader que `forest_skins.gd` ne sait pas récrire est signalée par `OPEN SHADER: …`.
 
@@ -37,7 +37,8 @@
 | `relay`, `near_switch`, `brush_switch`, `clump_band` | `tree_stock.gd` | 70-94, 18-23, 28-36, 225-300 m | relais ; passage au maillage simple en forêt et en maquis ; bouquets |
 | `SPLIT`, `BUSH` | `open_woods.gd` | 220-330, 345-420 m | blocs fins, arbustes |
 | `SHRUB_LIMIT`, `LONE` | `open_woods.gd` | 220 m, 1,2 m | où s'arrêtent les arbustes sous le couvert ; ceux qui restent visibles |
-| `_sink` | `open_woods.gd` | 1,6 et 0,4 | enfoncement du pied |
+| `SINK`, `_sink` | `open_woods.gd` | 1,6 et 0,4 | enfoncement du pied ; l'écorce lit `SINK` par `foot_sink` |
+| `Rooted.LEAN_CODE` | `open_woods.gd` et `bark.gdshader` | 0,004 | pente rangée dans la taille des axes ; même valeur des deux côtés |
 | `CELL`, `LOW_CELL` | `open_woods.gd` | 256, 128 px | finesse des photos |
 
 ## Vu et mesuré le 25/12/2026
