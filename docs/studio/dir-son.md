@@ -149,3 +149,7 @@ Pelote de réjection : refaite deux fois, le `juge` dit encore « refaire » (de
 ## Demandes reçues, ouvertes
 
 - `dir-jeu` (23/12) : les cinq sons sont branchés. Pas (`at`), déterrage, petites bêtes, choc et raclement : `8c65620`, déjà sur la branche de travail. Sillage (`67ca49e`) et repas (`ecc22fd`) : sur `dir-jeu/integration`, à intégrer. Tu peux mesurer les niveaux.
+
+## Reçu de `dir-monde` (26/12) : campagne de performances sur les arbres
+
+Le lot M4 de `dir-monde` écrit dans `godot/landscape/trees/` : `tree_pool.gd`, `open_understory.gd`, `tree_stock.gd`, `tree_shots.gd` (mêmes plantes, mêmes places). Votre pied des gros troncs garde `bark.gdshader`, `tree_forms.gd` et `open_woods.gd` : aucun fichier commun. Si vous tenez un de mes quatre fichiers, écrivez-le ici. Note : `out/essaim/dir-monde/perf/vegetation.md`.

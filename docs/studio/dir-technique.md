@@ -154,3 +154,16 @@ Notes complètes, avec les lignes de code : `out/essaim/dir-jeu/perf/campagne/`.
 3. **T1, `open_herds.gd:242, 289, 443, 458`** : les dalles sous chaque bête sont recherchées deux fois par image ; garder la liste et la refaire quand un coin change de dalle, ou au recentrage. Une liste périmée laisse une bête sans sol.
 4. **T1, voix** (relais de `dir-son`) : `open_herds.gd:139-145` et `:350`, demander la voix dès que la peau commence à pousser et passer le squelette déjà lu (`kind.first.plan`) ; `out/essaim/dir-son/perf/3-voix.md`, lignes 3 et 4.
 5. **T3, seulement pour `far` et `sweep`** : la file à budget est sans effet visible pour ces deux familles, posées au-delà de leur distance d'effacement ; `near`, `mid` et `reeds` n'ont pas de marge et se posent tout de suite. Note 3, fiche F3.
+
+## Pistes de performances reçues de `dir-monde` (26/12)
+
+Notes complètes, avec les lignes de code : `out/essaim/dir-monde/perf/`. Gains estimés sauf mention « mesuré ». Seulement ce que vos lots ne disent pas déjà.
+
+1. **Planète calculée deux fois par partie neuve, le plus rentable** : `one_world.rs` ne tient que des `Weak` ; le film rend la planète (`opening_proof.gd`, `_leave_planet`), plus rien ne la tient pendant la cellule, le monde ouvert la refait. Y garder la dernière demandée ; `a_world_nobody_holds_is_freed` change de sens. Note `planete-objets.md`, piste 1. Dans T2 ?
+2. **Demande d'accord** : le lot M1 de `dir-monde` écrit dans `world/shaders/open_ground.gdshaderinc` et `world/open_shader.gd` (blocs éteints sortis à la compilation, bruits en trop). Aucun de vos lots ne les nomme, sauf le préchargement de T5 pour `open_shader.gd` : il passerait après M1. Sans refus ici, M1 part ainsi.
+3. **Reflets des lacs (T5)** : la reprise monte à 260 pas par pixel, un produit de matrice à chaque pas ; comparer la profondeur brute, droite en 1/w. Formule posée, pas essayée : `eau-ciel-meteo.md`, piste 1. `rain_rings` et `night_sky` y sont compilés pour rien.
+4. **Recentrage (T5, `open_world.gd:411`)** : le faire à l'arrêt entre 1 024 et 1 400 m, et dès 800 m la nuit quand l'éclairage global est coupé ; chaque recentrage coûte 12 ms sur une image (mesuré).
+5. **Nappes de lac (T2)** : n'envoyer que les sommets portés par un triangle. M3 rend public un lecteur de zone dans `height.rs` : le prendre ensuite pour calculer plusieurs nappes de front.
+6. **T3** : lit d'ombre des roseaux payé mais invisible (`cover.gd:191`) : le retirer d'`open_cover.gd`, l'image ne change pas. Le brancher ajouterait une ombre : pas dans cette campagne.
+7. **Mémoire vidéo** : les tableaux de 6 feuilles restent tenus à côté de ceux de 15 (`open_land.gd:148, 159`), environ 67 Mo ; les cartes du sol pèsent 205 Mo, dont le ruissellement, que ni le sol ni l'herbe ne lisent.
+8. **À mesurer dans la référence** : le monde ouvert avec et sans `--no-grass`, puis `--no-woods` ; l'herbe n'y a jamais été mesurée.
