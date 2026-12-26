@@ -71,7 +71,7 @@ Décision : [ADR 0007](../adr/0007-herbe-triee-et-cuite.md). Agent : `render-dev
 
 ## Lot 4. Mesure (`dir-technique`, 10 minutes)
 
-Les trois passages accordés à M7 sont pris : ceux-ci demandent un nouvel accord du producteur.
+**Accord du producteur (26/12)** : sept passages au plus, par `dir-technique`, un à la fois, sur l'arbre du lot, une fois le tri branché et son image tenue : toundra et prairie avec et sans tri (quatre), puis trois en course. **Le tri n'entre pas dans la branche sans ces chiffres.** Il est retiré sous 2 ms rendues en toundra, ou si la course montre un gel de plus de 50 ms dû à sa pose ; les seuils plus fins de « Le coût de la pose » restent ceux que le lot vise. Les trois variantes d'essai en prairie, ci-dessous, ne sont pas comprises dans ces sept passages.
 
 - Toundra et prairie (forêt si le temps le permet) : `--grass-cook=off` puis tri, par passe. **Moins de 2 ms rendues en toundra : retirer le tri.**
 - Prairie, tri branché, trois variantes d'essai : sommet écrasé en tête, écrasé à la fin, et sommet complet avec les cartes lues mais les bruits remplacés par une constante. La première paire donne le calcul restant, la troisième la part des bruits.
