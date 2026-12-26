@@ -14,6 +14,7 @@ const World := preload("res://audio/ambience/world_ambience.tscn")
 const Mix := preload("res://audio/ambience/ambience_mix.gd")
 const Bank := preload("res://audio/ambience/ambience_bank.gd")
 const Biomes := preload("res://audio/ambience/open_biomes.gd")
+const Voices := preload("res://audio/ambience/ambience_voices.gd")
 const Conductor := preload("res://audio/music/conductor.gd")
 
 ## Les rivières sonnent quand on les verra : le ruban ne les dessine pas encore.
@@ -55,6 +56,8 @@ const SEA_REACH := 700.0
 const SURF_NEAR := 55.0
 const WAVE_EVERY := Vector2(6.0, 14.0)
 const WAVES := 8
+## Aucune vague calculée : on revient voir après tant de secondes.
+const WAVE_RETRY := 1.0
 ## Les vagues viennent par séries : quelques grosses (dB ajoutés), puis des petites.
 const BIG_DB := Vector2(-2.0, 1.0)
 const SMALL_DB := Vector2(-10.0, -5.0)
@@ -72,8 +75,27 @@ const SEA_PLACED := Vector2(12.0, 40.0)
 const GLIDE_IN := 10.0
 const GLIDE_OUT := 16.0
 const EXTRA_STEPS := {"litiere": "ouvert-litiere", "cailloutis": "ouvert-cailloutis"}
+## Ce que le monde ouvert prend à la rive, avec les pas de `Voices.SURFACES`. **Un geste de la rive
+## branché ici (atterrir, voler, plonger, creuser, annoncer…) s'ajoute à ces listes** : sinon il
+## reste muet, et la banque le dit au journal.
+const CALLERS: Array[String] = ["echassier", "sac", "siffleur", "stridulant", "nocturne"]
+const LIFE: Array[String] = ["life_peep", "life_buzz", "life_rustle", "life_plop", "fly_by"]
+const MEALS: Array[String] = ["bite_tendre", "chew_tendre", "lap", "swallow", "mouth_drip", "drink"]
+const WEATHER: Array[String] = [
+	"drizzle",
+	"downpour",
+	"snowfall",
+	"gust",
+	"drip",
+	"neige_mouillee",
+	"ice_crack",
+	"thunder",
+]
 
+## Les deux se posent avant `setup` : ils décident des sons à préparer. Une météo branchée vaut
+## `weather_heard` ; seul, il sert à qui règle pluie et neige à la main.
 var rivers_shown := RIVERS_SHOWN
+var weather_heard := false
 
 var _ambience: Node
 var _bank := Bank.new()
@@ -128,8 +150,11 @@ func _init() -> void:
 
 func setup(weather: Node, world_seed: int) -> void:
 	_ambience = World.instantiate()
-	add_child(_ambience)
 	_ambience.set_fauna_seed(world_seed)
+	weather_heard = weather_heard or weather != null
+	# Avant `add_child` : le nœud de la rive ne prépare que sa liste, et derrière la nôtre.
+	_bank.start(_queue())
+	add_child(_ambience)
 	if weather != null:
 		_ambience.connect_weather(weather)
 	_ambience.extra_steps = EXTRA_STEPS
@@ -138,20 +163,41 @@ func setup(weather: Node, world_seed: int) -> void:
 	_sea_pan = _panner(SEA)
 	_stream_filter = _far_bus(STREAM)
 	_stream_pan = _panner(STREAM)
-	var names: Array[String] = []
-	for layer: String in PLANTS + INSECTS + ["houle"] + RIVERS + GLIDES:
-		names.append(_sound(layer))
-	for i in WAVES:
-		names.append("ouvert-vague_%d" % i)
-	for i in SURFS:
-		names.append("ouvert-ressac_%d" % i)
-	for i in PEBBLES:
-		names.append("ouvert-caillou_%d" % i)
-	for prefix: String in EXTRA_STEPS.values():
-		for i in _ambience.STEP_VARIANTS:
-			names.append("%s_%d" % [prefix, i])
-	_bank.start(names)
 	_apply_life()
+
+
+## Tous les sons du monde ouvert, dans l'ordre où on risque de les entendre : à cache vide, ils se
+## calculent peu à peu pendant qu'on joue. Donne au passage sa liste au nœud de la rive.
+func _queue() -> Array[String]:
+	var ground: Array = Voices.SURFACES + ["thud", "wind"]
+	var life: Array = MEALS + LIFE
+	var names: Array[String] = _ambience.sounds_of(ground)
+	for prefix: String in EXTRA_STEPS.values():
+		names.append_array(_variants(prefix, _ambience.STEP_VARIANTS))
+	names.append(_sound("houle"))
+	names.append_array(_variants("ouvert-vague", WAVES))
+	names.append_array(_variants("ouvert-ressac", SURFS))
+	for layer: String in PLANTS:
+		names.append(_sound(layer))
+	names.append_array(_ambience.sounds_of(CALLERS))
+	for layer: String in GLIDES:
+		names.append(_sound(layer))
+	names.append_array(_variants("ouvert-caillou", PEBBLES))
+	names.append_array(_ambience.sounds_of(life))
+	for layer: String in INSECTS + (RIVERS if rivers_shown else []):
+		names.append(_sound(layer))
+	if weather_heard:
+		life += WEATHER
+		names.append_array(_ambience.sounds_of(WEATHER))
+	_ambience.wanted.assign(ground + CALLERS + life)
+	return names
+
+
+static func _variants(family: String, count: int) -> Array[String]:
+	var names: Array[String] = []
+	for i in count:
+		names.append("%s_%d" % [family, i])
+	return names
 
 
 ## Personne d'autre ne ferme la banque dans le monde ouvert (la rive s'en remet à sa musique) : sans
@@ -473,6 +519,9 @@ func _update_waves(delta: float) -> void:
 	_next_wave -= delta
 	if _next_wave > 0.0 or _sea >= SEA_REACH:
 		return
+	if _free_waves().is_empty():
+		_next_wave = WAVE_RETRY
+		return
 	_next_wave = randf_range(WAVE_EVERY.x, WAVE_EVERY.y)
 	if _set_left <= 0:
 		_big = not _big
@@ -482,7 +531,7 @@ func _update_waves(delta: float) -> void:
 	var far := clampf(inverse_lerp(10.0, SEA_REACH, _sea), 0.0, 1.0)
 	var db := lerpf(-12.0, -27.0, pow(far, 0.7))
 	_shot("ouvert-vague_%d" % _draw_wave(), db + randf_range(height.x, height.y))
-	if randf() < ECHO_ODDS:
+	if randf() < ECHO_ODDS and not _free_waves().is_empty():
 		var other := "ouvert-vague_%d" % _draw_wave()
 		_pending.append([randf_range(1.5, 4.5), other, db + ECHO_DB + randf_range(-3.0, 1.0), 0.88])
 	# La distance n'est juste qu'à quelques mètres : le ressac entre en fondu, sans seuil net.
@@ -492,10 +541,16 @@ func _update_waves(delta: float) -> void:
 		_pending.append([randf_range(4.0, 6.0), name, lerpf(-36.0, -15.0, sqrt(close)), 1.0])
 
 
-## Jamais une des trois dernières vagues entendues.
+## Les vagues prêtes, sauf les trois dernières entendues.
+func _free_waves() -> Array:
+	return range(WAVES).filter(
+		func(i: int) -> bool: return i not in _recent and _bank.fetch("ouvert-vague_%d" % i) != null
+	)
+
+
+## À n'appeler que s'il reste une vague libre.
 func _draw_wave() -> int:
-	var free := range(WAVES).filter(func(i: int) -> bool: return i not in _recent)
-	var drawn: int = free.pick_random()
+	var drawn: int = _free_waves().pick_random()
 	_recent.append(drawn)
 	if _recent.size() > 3:
 		_recent.pop_front()

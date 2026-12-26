@@ -9,11 +9,14 @@ extends SceneTree
 ##                                                    la courbe des bus dans le JSON
 ## `--places=<x.json>` : de vraies places (`{"nom": {…heard, "trees": [a, l, d]}}`) à la place des
 ## dictionnaires écrits ici.
+## `--mode=long --game` : la liste de sons du jeu, sans météo ni rivières, avec des repas. Le mode
+## long finit par « MISSED » : les sons demandés sans être prêts ; hors de toute liste, un défaut.
 ## `world_ambience` borne les pas en temps réel : chacun est précédé d'une attente réelle.
 
 const Buses := preload("res://audio/sound_buses.gd")
 const OpenSound := preload("res://audio/ambience/open_world_sound.gd")
 const Voices := preload("res://audio/ambience/ambience_voices.gd")
+const Bank := preload("res://audio/ambience/ambience_bank.gd")
 const Conductor := preload("res://audio/music/conductor.gd")
 const HerdVoices := preload("res://audio/voice/herd_voices.gd")
 const MixProof := preload("res://audio/mix_proof.gd")
@@ -179,6 +182,9 @@ func _fresh(wind := WIND) -> void:
 		await process_frame
 	_sound = OpenSound.new()
 	root.add_child(_sound)
+	# Les preuves règlent la pluie à la main et ouvrent les rivières : leurs sons sont à demander.
+	_sound.weather_heard = not _options.has("game")
+	_sound.rivers_shown = not _options.has("game")
 	_sound.setup(null, 1)
 	_sound.set_process(false)
 	_sound.ambience().set_process(false)
@@ -360,7 +366,6 @@ func _rivers() -> void:
 		["filet", 120.0, 3.0], ["ruisseau", 308.0, 11.3], ["riviere", 12240.0, 11.3]
 	]:
 		await _fresh(0.1)
-		_sound.rivers_shown = true
 		var around: Dictionary = _places.prairie.heard.duplicate()
 		around.merge(
 			{"river": spec[2], "river_way": Vector2(1.0, 0.0), "river_flow": spec[1]}, true
@@ -376,6 +381,8 @@ func _rivers() -> void:
 ## Plusieurs minutes (quatre passes de cinq font les vingt de la spec) : milieux, vent, nuit, pas,
 ## glissades, recentrages et voyages tirés au sort.
 func _long(minutes: float) -> void:
+	var game := _options.has("game")
+	Bank.missed.clear()
 	_start()
 	var from := Engine.get_process_frames()
 	var names: Array = PLACES.keys()
@@ -388,7 +395,6 @@ func _long(minutes: float) -> void:
 	var leg := 0
 	var travels := 0
 	var moves := 0
-	_sound.rivers_shown = true
 	while clock < minutes * 60.0:
 		if clock >= change:
 			change = clock + randf_range(20.0, 60.0)
@@ -406,9 +412,14 @@ func _long(minutes: float) -> void:
 			_sound.hear(around)
 			var trees: Vector3 = _places[name].trees
 			_sound.trees(trees.x, trees.y, trees.z)
-			_sound.ambience().set_wind_level(randf())
-			_sound.ambience().set_rain_level(randf() if randf() < 0.2 else 0.0)
-			_sound.ambience().set_snow_level(1.0 if randf() < 0.1 else 0.0)
+			if game:
+				# Comme le jeu, qui n'a pas de météo : le vent ne bouge pas.
+				_sound.ambience().set_wind_level(0.25)
+				_meal()
+			else:
+				_sound.ambience().set_wind_level(randf())
+				_sound.ambience().set_rain_level(randf() if randf() < 0.2 else 0.0)
+				_sound.ambience().set_snow_level(1.0 if randf() < 0.1 else 0.0)
 			_body.night = 1.0 if fmod(clock, 240.0) > 160.0 else 0.0
 		if clock >= next_slide:
 			next_slide = clock + randf_range(20.0, 50.0)
@@ -445,3 +456,18 @@ func _long(minutes: float) -> void:
 			% [travels, moves, _sound._players.keys()]
 		)
 	)
+	var strays := Bank.missed.keys().filter(
+		func(sound: String) -> bool: return not Bank.missed[sound]
+	)
+	print("OPENSOUND: MISSED late %s, in no list %s" % [Bank.missed.keys(), strays])
+
+
+## Les gestes du repas que `ShoreFeeding` appelle dans le monde ouvert.
+func _meal() -> void:
+	var ambience: Node = _sound.ambience()
+	ambience.bite(&"tendre", 20.0)
+	ambience.chew(&"tendre", 20.0)
+	ambience.lap(20.0)
+	ambience.swallow(20.0)
+	ambience.drip_from_mouth(20.0)
+	ambience.drink()

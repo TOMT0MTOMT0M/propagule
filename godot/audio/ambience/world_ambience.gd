@@ -28,6 +28,7 @@ extends Node
 ##   animals = false                   fait taire la faune
 ##   set_fauna_seed(graine)            les espèces entendues (même graine : mêmes espèces)
 ##   announce(&"crue", 0.5)            annonce d'un événement, 0..1 ; 0 éteint. Voir `EVENTS`
+##   wanted = ["herbe", "wind"]        avant `add_child` : les seules familles à préparer
 
 const Mix := preload("res://audio/ambience/ambience_mix.gd")
 const Bank := preload("res://audio/ambience/ambience_bank.gd")
@@ -142,6 +143,7 @@ const EVENTS := {
 }
 const EVENT_LOOPS: Array[StringName] = [&"crue", &"brume", &"floraison", &"troupeau", &"carcasse"]
 const ROCK_VARIANTS := 3
+const THUNDERS := 6
 const FOG_HZ := 1500.0
 const STEP_VARIANTS := 4
 ## Autres noms admis pour une surface de pas.
@@ -256,6 +258,9 @@ var life_scale := {}
 var fly_rate := 1.0
 ## Sols de pas de plus : surface → préfixe des sons dans la banque (`<préfixe>_<variante>`).
 var extra_steps := {}
+## Les seules familles de sons à préparer, dans cet ordre (voir `sounds_of`) ; vide : toutes. À
+## donner avant `add_child`. Un geste joué hors de cette liste reste muet et s'annonce au journal.
+var wanted: Array[String] = []
 
 var _bank := Bank.new()
 var _air: AudioEffectLowPassFilter
@@ -370,27 +375,45 @@ func _ready() -> void:
 	_flood = _far_bus(&"WorldFlood")
 	_far_bus(&"WorldSpot")
 	_spot = _panner(&"WorldSpot")
-	var names: Array[String] = []
-	for surface in Voices.SURFACES:
-		for i in STEP_VARIANTS:
-			names.append("%s_%d" % [surface, i])
-	names.append("thud")
-	names.append_array(LOOPS.keys())
-	for animal: String in ANIMALS:
-		for i in ANIMALS[animal][0]:
-			names.append("%s_%d" % [animal, i])
-	for i in 6:
-		names.append("thunder_%d" % i)
-	for family: String in SHOTS:
-		for i in SHOTS[family]:
-			names.append("%s_%d" % [family, i])
-	_bank.start(names)
+	if not wanted.is_empty():
+		_bank.start(sounds_of(wanted))
+		return
+	var families: Array = Voices.SURFACES + ["thud"] + LOOPS.keys() + ANIMALS.keys()
+	_bank.start(sounds_of(families + ["thunder"] + SHOTS.keys()))
 	# Après coup : l'appelant peut donner la graine juste après avoir ajouté le nœud.
 	_prepare_extras.call_deferred()
 
 
 func _exit_tree() -> void:
 	_bank.cancel()
+
+
+## Les noms de sons d'une liste de familles : surface de pas, geste de `SHOTS`, bête d'`ANIMALS`,
+## corps de `CALLERS` (selon la graine), `thunder`, `annonce_eboulis` ; tout autre nom est un son
+## seul.
+func sounds_of(families: Array) -> Array[String]:
+	var names: Array[String] = []
+	for family: String in families:
+		var count := 0
+		if CALLERS.has(family):
+			for i in CALL_VARIANTS:
+				names.append(Voices.fauna_name(family, _species(family), i))
+			continue
+		if Voices.SURFACES.has(family):
+			count = STEP_VARIANTS
+		elif ANIMALS.has(family):
+			count = ANIMALS[family][0]
+		elif family == "thunder":
+			count = THUNDERS
+		elif family == "annonce_eboulis":
+			count = ROCK_VARIANTS
+		else:
+			count = SHOTS.get(family, 0)
+		if count == 0:
+			names.append(family)
+		for i in count:
+			names.append("%s_%d" % [family, i])
+	return names
 
 
 func is_bank_ready() -> bool:
@@ -774,6 +797,10 @@ func _sound_call(kind: String, variant: int, pan: float, distance: float) -> voi
 ## Secours tant que les voix ne sont pas calculées (premier lancement) : les anciennes recettes.
 func _sound_fallback() -> void:
 	var names := ["raspwing"] if _night_goal >= 0.5 else ANIMALS.keys()
+	if not wanted.is_empty():
+		names = names.filter(func(kind: String) -> bool: return wanted.has(kind))
+	if names.is_empty():
+		return
 	var name: String = names[randi() % names.size()]
 	var variant := "%s_%d" % [name, randi() % int(ANIMALS[name][0])]
 	var db: float = ANIMALS[name][1] - randf_range(0.0, 8.0) - 4.0 * _night
@@ -785,19 +812,17 @@ func _species(kind: String) -> int:
 
 
 func _fauna_names() -> Array[String]:
-	var names: Array[String] = []
-	for kind: String in CALLERS:
-		for i in CALL_VARIANTS:
-			names.append(Voices.fauna_name(kind, _species(kind), i))
-	return names
+	var kinds := CALLERS.keys()
+	if not wanted.is_empty():
+		kinds = kinds.filter(func(kind: String) -> bool: return wanted.has(kind))
+	return sounds_of(kinds)
 
 
 func _prepare_extras() -> void:
 	var names := _fauna_names()
 	for event: StringName in EVENT_LOOPS:
 		names.append(EVENTS[event][0])
-	for i in ROCK_VARIANTS:
-		names.append("annonce_eboulis_%d" % i)
+	names.append_array(sounds_of(["annonce_eboulis"]))
 	Bank.prepare(names)
 
 

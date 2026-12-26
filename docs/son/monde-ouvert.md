@@ -50,9 +50,17 @@ Hors le vent, le corps et les insectes, trois couches tenues au plus, deux quand
 
 `open_biomes.gd` : pour chacun des douze biomes, les corps qui appellent (de jour, de nuit), la fréquence des appels, les familles de la vie proche et leur fréquence, l'insecte. Glace, désert et volcan sont presque muets ; au-dessus de 1 400 m tout se raréfie, plus rien à 2 300 m. Les corps sont ceux de la rive : les voix de la vraie faune viennent au lot 2.
 
+## Les sons préparés
+
+`setup` donne au nœud de la rive la liste de ce qui sert ici (`wanted`), avant de l'ajouter à la scène : 141 sons au lieu de 284, 54 Mo au lieu de 100. Ni météo, ni vol, ni plongée, ni gestes de rive, ni annonces, ni troupeau, ni feuilles et rivière de la rive. Les anciennes bêtes de secours n'y sont pas non plus : à cache vide, un appel tiré avant que les voix soient prêtes reste muet.
+
+L'ordre est celui où l'on risque d'entendre : pas et vent, houle, vagues, ressac, plantes, puis faune, glissades, repas, vie proche, insectes.
+
+**Brancher un geste de plus** (atterrir, voler, plonger, creuser, annoncer) : ajouter sa famille aux listes `CALLERS`, `LIFE`, `MEALS` ou `WEATHER` de `open_world_sound.gd`. Oublié, il reste muet, et le journal le dit une fois par nom : `AmbienceBank: 'land_2' is played but in no list, it stays silent`. La météo s'ajoute seule dès que `setup` reçoit un directeur ; les rivières, dès que `rivers_shown` est vrai avant `setup`.
+
 ## Ouvertures ajoutées au nœud de la rive
 
-`bed_scale`, `day_callers`, `night_callers`, `call_spacing`, `life_spacing`, `life_scale`, `fly_rate`, `extra_steps`, et `wind_now`, `bed_hold`, `move_sound`, `shift_steps`, `forget_places`. Par défaut, la rive ne change pas.
+`bed_scale`, `day_callers`, `night_callers`, `call_spacing`, `life_spacing`, `life_scale`, `fly_rate`, `extra_steps`, `wanted`, et `sounds_of`, `wind_now`, `bed_hold`, `move_sound`, `shift_steps`, `forget_places`. Par défaut, la rive ne change pas.
 
 ## Preuves
 
@@ -64,7 +72,7 @@ godot --path godot --resolution 160x90 --write-movie <x.avi> --fixed-fps 60 \
 python godot/audio/ambience/open_world_measure.py film <x.avi> <x.json> <dossier des extraits>
 ```
 
-`--mode=long --minutes=5 --seed=<n>` (à `--fixed-fps 30` ; quatre passes font vingt minutes) tire au sort milieux, météo, nuit, pas, glissades, recentrages et voyages. `--places=<x.json>` remplace les dictionnaires écrits dans la preuve par de vraies places.
+`--mode=long --minutes=5 --seed=<n>` (à `--fixed-fps 30` ; quatre passes font vingt minutes) tire au sort milieux, météo, nuit, pas, glissades, recentrages et voyages. Avec `--game`, il garde la liste de sons du jeu (ni météo ni rivières) et joue des repas. Il finit par `OPENSOUND: MISSED` : les sons demandés sans être prêts ; `in no list` doit être vide. `--places=<x.json>` remplace les dictionnaires écrits dans la preuve par de vraies places.
 
 ## Extraits et mesures
 
@@ -89,7 +97,7 @@ Les lignes maquis, prairie, désert et côte datent des recettes retouchées (m�
 - Jamais écouté. Doutes : le maquis (froissements par bouffées), les vagues et les insectes sont à juger à l'oreille.
 - `quiet()` rend les couches d'ici, pas le fond de météo de la rive (vent, pluie) : il reste audible pendant un voyage (-26 à -36 dB efficaces dans les essais).
 - La musique du monde ouvert a sa page : [musique.md](musique.md), « Le monde ouvert ».
-- Une vague met jusqu'à une vingtaine de secondes à se calculer sur machine chargée : au premier lancement, la mer arrive en retard.
+- Au premier lancement, la mer n'est pas là tout de suite : une vague se calcule en une seconde ou deux, mais elle attend son tour derrière les pas et le vent. Tant qu'aucune n'est prête, le tirage réessaie toutes les secondes ; ensuite il ne prend que parmi les vagues prêtes.
 - Rivières : muettes en jeu ; leurs extraits sont rendus avec l'interrupteur ouvert.
 - Pas sur le sable : adoucis le 25/12/2026 (de 69 % à 1,9 % d'énergie au-dessus de 4 kHz sur la recette seule), à écouter quand même.
 - La neige au sol ne vient que de la météo ou de la glace : la toundra enneigée par le biome sonne en terre ou en litière.
