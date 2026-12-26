@@ -8,6 +8,8 @@ const EYE := preload("res://creature/shaders/eye.gdshader")
 const DOWN := preload("res://creature/shaders/down.gdshader")
 const Organs := preload("res://creature/scripts/organs_heritage.gd")
 const STRAND_STEPS := 4
+## Os que connaît le shader de peau (`lag`, `tone`...) ; au-delà, ceux de rendu des voiles.
+const SHADER_BONES := 80
 ## Taille du tableau `orbits` du shader de peau.
 const MAX_ORBITS := 8
 ## Finesses de la sphère des yeux, de la plus fine à la plus grosse : secteurs, anneaux. Un globe
@@ -35,6 +37,8 @@ static var fine_globes := false
 ## plus récemment servie en dernier. Rien de ce qui s'y trouve n'est modifié ensuite.
 const KITS_KEPT := 12
 static var _kits := {}
+## Préparations en cours, par numéro de tâche : le billet rendu par `prepare_ahead`.
+static var _preparing := {}
 ## Tableaux de `take_skin` dont l'empreinte dit si deux corps portent la même peau.
 const SHAPE: Array[String] = ["vertices", "coat"]
 const REST_OF_SKIN: Array[String] = [
@@ -45,8 +49,12 @@ const DOWNS_KEPT := 16
 static var _downs := {}
 ## Semis en cours, par numéro de tâche.
 static var _sowing := {}
-## Vrai dès que le jeu se ferme : les semis s'arrêtent et ne rendent plus rien.
+## Vrai dès que le jeu se ferme : les fils s'arrêtent et ne rendent plus rien.
 static var _closing := false
+## La buée, partagée par tous les corps (`_brew`).
+static var _puff_quad: QuadMesh
+static var _puff_fade: Gradient
+static var _puff_swell: Curve
 static var _watched_exit := false
 
 ## Alerte de 0 à 1 : la voile se dresse, les yeux clignent plus vite ; elle retombe seule.
@@ -368,6 +376,64 @@ static func prepare(data: Dictionary, look: Dictionary, with_mesh := true) -> Di
 	return kit
 
 
+## Lance `prepare` dans un fil, dès que la peau est là et avant que le corps soit posé. Rend un
+## billet : `ready` devient vrai quand `dress` n'aura plus qu'à servir. `with_mesh` faux si les os
+## des sommets seront réécrits d'ici là (`VeilRig.add_bones`, corps ailés) : le maillage se fait
+## alors dans `dress`. L'appelant peut remplacer un tableau de `data`, pas écrire dedans.
+static func prepare_ahead(data: Dictionary, look: Dictionary, with_mesh := true) -> Dictionary:
+	if data.is_empty() or _closing:
+		return {"ready": true}
+	var marks := _marks(data)
+	var key := _key_of(marks, SHAPE)
+	var wanted := _key_of(marks, REST_OF_SKIN) if with_mesh else []
+	var known: Dictionary = _kits.get(key, {})
+	if not known.is_empty() and (not with_mesh or known["meshes"].has(wanted)):
+		_keep(key, known)
+		return {"ready": true}
+	# Un groupe naît d'un coup : une seule préparation pour tous.
+	for ticket: Dictionary in _preparing.values():
+		if ticket["key"] == key and ticket["wanted"] == wanted:
+			return ticket
+	_watch_exit()
+	# Le fil a son dictionnaire : `add_bones` y remplace `bones` dans celui de l'appelant.
+	data = data.duplicate()
+	var made := {"ready": false, "key": key, "wanted": wanted, "task": -1}
+	# Prioritaire : les semis de duvet, longs, passent après.
+	made["task"] = WorkerThreadPool.add_task(
+		func() -> void:
+			var kit := prepare(data, look, with_mesh)
+			if not _closing:
+				_prepared.call_deferred(made, kit),
+		true,
+		"LivingSkin.prepare"
+	)
+	_preparing[made["task"]] = made
+	return made
+
+
+## Pour un appelant déjà dans un fil : prépare ici, et range au retour sur le fil principal.
+static func prepare_here(data: Dictionary, look: Dictionary) -> void:
+	_store.call_deferred(_key_of(_marks(data), SHAPE), prepare(data, look))
+
+
+static func _prepared(ticket: Dictionary, kit: Dictionary) -> void:
+	if not _preparing.erase(ticket["task"]):
+		return
+	WorkerThreadPool.wait_for_task_completion(ticket["task"])
+	_store(ticket["key"], kit)
+	ticket["ready"] = true
+
+
+## Range un lot préparé ailleurs ; si cette peau en a déjà un, il est complété.
+static func _store(key: Array, kit: Dictionary) -> void:
+	var known: Dictionary = _kits.get(key, {})
+	if not known.is_empty():
+		for part: String in ["spots", "meshes"]:
+			(known[part] as Dictionary).merge(kit[part])
+		kit = known
+	_keep(key, kit)
+
+
 ## Empreinte de chaque tableau de la peau.
 static func _marks(data: Dictionary) -> Dictionary:
 	var marks := {}
@@ -420,6 +486,25 @@ static func _spot(kit: Dictionary, data: Dictionary, at: Vector3, reach: float) 
 	return spots[key]
 
 
+## Os et poids que lit le shader : un os de rang `SHADER_BONES` ou plus y vaut 0, sans poids. En Rust
+## sur le fil principal ; dans un fil, où le pont ne s'appelle pas, et sans cette fonction, la boucle.
+static func _shader_bones(bones: PackedInt32Array, weights: PackedFloat32Array) -> Dictionary:
+	if (
+		OS.get_thread_caller_id() == OS.get_main_thread_id()
+		and ClassDB.class_has_method("CreatureBody", "shader_bones")
+	):
+		return ClassDB.class_call_static(
+			"CreatureBody", "shader_bones", bones, weights, SHADER_BONES
+		)
+	var held := PackedFloat32Array(Array(bones))
+	var pull := weights.duplicate()
+	for k in held.size():
+		if held[k] >= SHADER_BONES:
+			held[k] = 0.0
+			pull[k] = 0.0
+	return {"held": held, "pull": pull}
+
+
 static func _surface(data: Dictionary) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -430,14 +515,9 @@ static func _surface(data: Dictionary) -> ArrayMesh:
 	arrays[Mesh.ARRAY_CUSTOM0] = data["rest"]
 	arrays[Mesh.ARRAY_CUSTOM1] = data["coat"]
 	# Les os et leurs poids, lisibles par le shader ; les os de rendu des voiles ne tremblent pas.
-	var held := PackedFloat32Array(Array(data["bones"]))
-	var pull: PackedFloat32Array = data["weights"].duplicate()
-	for k in held.size():
-		if held[k] >= 80.0:
-			held[k] = 0.0
-			pull[k] = 0.0
-	arrays[Mesh.ARRAY_CUSTOM2] = held
-	arrays[Mesh.ARRAY_CUSTOM3] = pull
+	var told := _shader_bones(data["bones"], data["weights"])
+	arrays[Mesh.ARRAY_CUSTOM2] = told["held"]
+	arrays[Mesh.ARRAY_CUSTOM3] = told["pull"]
 	arrays[Mesh.ARRAY_BONES] = data["bones"]
 	arrays[Mesh.ARRAY_WEIGHTS] = data["weights"]
 	arrays[Mesh.ARRAY_INDEX] = data["indices"]
@@ -642,14 +722,20 @@ static func _watch_exit() -> void:
 		(Engine.get_main_loop() as SceneTree).root.tree_exiting.connect(_close)
 
 
-## À la fermeture : attend les semis en cours, coupés court, tant que ce script existe encore.
+## À la fermeture : attend les fils en cours, semis coupés court, tant que ce script existe encore.
 static func _close() -> void:
 	_closing = true
 	for task: int in _sowing:
 		WorkerThreadPool.wait_for_task_completion(task)
+	for task: int in _preparing:
+		WorkerThreadPool.wait_for_task_completion(task)
 	_sowing.clear()
+	_preparing.clear()
 	_downs.clear()
 	_kits.clear()
+	_puff_quad = null
+	_puff_fade = null
+	_puff_swell = null
 
 
 ## Vrai quand aucun duvet n'est en cours de semis : à attendre avant une photo.
@@ -800,11 +886,11 @@ func _siphon(data: Dictionary, plan: RefCounted) -> Vector4:
 	return Vector4(0.0, height, mouth.x, (nostril.y - mouth.y) * 1.3)
 
 
-## La buée des narines : une bouffée par expiration, lâchée d'un coup puis laissée dans l'air,
-## où elle gonfle et s'efface derrière le corps qui avance.
-func _add_puff(nostril: Vector4, head: int) -> void:
-	if nostril.w <= 0.0:
+## La volute, son fondu et son gonflement : les mêmes pour tous les corps.
+static func _brew() -> void:
+	if _puff_quad != null:
 		return
+	_watch_exit()
 	var soft := GradientTexture2D.new()
 	soft.fill = GradientTexture2D.FILL_RADIAL
 	soft.fill_from = Vector2(0.5, 0.5)
@@ -820,28 +906,36 @@ func _add_puff(nostril: Vector4, head: int) -> void:
 	mist.albedo_texture = soft
 	mist.backlight_enabled = true
 	mist.backlight = Color(0.6, 0.6, 0.6)
-	var quad := QuadMesh.new()
-	quad.material = mist
-	var fade := Gradient.new()
-	fade.set_color(0, Color(0.92, 0.94, 0.97, 0.0))
-	fade.set_color(1, Color(0.92, 0.94, 0.97, 0.0))
-	fade.add_point(0.18, Color(0.92, 0.94, 0.97, 1.0))
-	var swell := Curve.new()
-	swell.add_point(Vector2(0.0, 0.25))
-	swell.add_point(Vector2(1.0, 1.0))
+	_puff_quad = QuadMesh.new()
+	_puff_quad.material = mist
+	_puff_fade = Gradient.new()
+	_puff_fade.set_color(0, Color(0.92, 0.94, 0.97, 0.0))
+	_puff_fade.set_color(1, Color(0.92, 0.94, 0.97, 0.0))
+	_puff_fade.add_point(0.18, Color(0.92, 0.94, 0.97, 1.0))
+	_puff_swell = Curve.new()
+	_puff_swell.add_point(Vector2(0.0, 0.25))
+	_puff_swell.add_point(Vector2(1.0, 1.0))
 	mist.billboard_keep_scale = true
 	# Pas d'arête là où une volute traverse le museau.
 	mist.proximity_fade_enabled = true
 	mist.proximity_fade_distance = 0.06
+
+
+## La buée des narines : une bouffée par expiration, lâchée d'un coup puis laissée dans l'air,
+## où elle gonfle et s'efface derrière le corps qui avance.
+func _add_puff(nostril: Vector4, head: int) -> void:
+	if nostril.w <= 0.0:
+		return
+	_brew()
 	for i in 2:
-		var puff := _puff_emitter(quad, nostril, fade, swell)
+		var puff := _puff_emitter(nostril)
 		_organs.pin(puff, head, Transform3D(Basis(), Vector3(0, nostril.y, nostril.z + nostril.w)))
 		_puffs.append(puff)
 
 
-func _puff_emitter(quad: Mesh, nostril: Vector4, fade: Gradient, swell: Curve) -> CPUParticles3D:
+func _puff_emitter(nostril: Vector4) -> CPUParticles3D:
 	var puff := CPUParticles3D.new()
-	puff.mesh = quad
+	puff.mesh = _puff_quad
 	puff.emitting = false
 	puff.one_shot = true
 	puff.amount = 12
@@ -856,8 +950,8 @@ func _puff_emitter(quad: Mesh, nostril: Vector4, fade: Gradient, swell: Curve) -
 	puff.damping_min = 0.6
 	puff.damping_max = 1.0
 	puff.gravity = Vector3(0.0, 0.12, 0.0)
-	puff.color_ramp = fade
-	puff.scale_amount_curve = swell
+	puff.color_ramp = _puff_fade
+	puff.scale_amount_curve = _puff_swell
 	puff.visibility_range_end = 15.0
 	puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return puff

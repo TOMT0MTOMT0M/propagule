@@ -66,6 +66,21 @@ Aucun script commité n'appelle ces deux fonctions : la rive passe par sa mété
 - **Ocelles** : un ou deux par aile (rang du panneau), de tailles inégales, halo dans le ton de la toile ; moitié moins forts sous un motif choisi.
 - **Repliée** : plis à 0,4 de leur profondeur ; motif agrandi (bandes larges, ronds rares) et ni coupé ni décalé par les rayons.
 
+## Ce qu'une espèce partage
+
+`LivingSkin.dress` ne refait pas pour chaque bête ce qui ne dépend que de sa peau. Un lot par peau, douze au plus (`KITS_KEPT`), la plus anciennement servie part ; vidé à la fermeture (`_close`).
+
+| Dans le lot | Ce que c'est |
+|---|---|
+| `meshes` | le maillage de peau envoyé à la carte, commun à toutes les bêtes de l'espèce |
+| `grid` | les sommets rangés par case, pour `Organs.nearest` et `Organs.within` |
+| `spots` | autour de chaque œil : sommet le plus proche, attributs de la joue pour la paupière |
+
+- **Clé** : l'empreinte des tableaux reçus (`vertices`, `coat`), pas la recette. Deux corps d'une recette dont la peau diffère (ébauche et cuit, autre motif) ont donc deux lots. Le maillage a sa clé à lui (`bones`, `life`...) : `VeilRig.add_bones` réécrit les os d'un corps ailé, l'éditeur range sa pousse dans `life`.
+- Rien de ce qui est gardé n'est modifié ensuite. Matières, squelette, `Skin` et organes restent propres à chaque bête.
+- **En fond** : `prepare_ahead(données, apparence, avec_maillage)` fait ce travail dans un fil et rend un billet, `ready`. `prepare_here` sert à un appelant déjà dans un fil. Un corps posé avant la fin prépare tout lui-même, sans attendre.
+- **Buée** : volute, fondu et gonflement sont communs à tous les corps (`_brew`).
+
 ## Bancs de la peau et des ailes
 
 Fenêtre 1080p, avec le jeton des fenêtres.
