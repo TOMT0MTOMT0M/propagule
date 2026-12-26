@@ -85,6 +85,8 @@ Mesuré le 26 décembre à 2 h, pendant que l'autre projet de Tom compilait : 5 
 
 Ordre de Tom : aucun lot d'optimisation ni de mesure de coût d'ici la fin du projet ; on ne s'arrête que si ça casse. En échange, tout lot qui se voit documente son shader, sa matière ou son réglage d'image avant le commit : ce qu'il fait, ses paramètres, ses fichiers, ses images de référence, et le coût s'il est déjà connu.
 
+**Une exception, ordonnée par Tom le 26/12 (décision 145)** : une campagne de performances à vingt agents Opus, quatre par direction. Analyse en lecture seule, puis corrections par lots à fichiers disjoints, puis mesures à la toute fin, une seule à la fois, par `dir-technique`. L'image ne change pas, les règles rendent les mêmes résultats. Plan : `docs/studio/session.md`, « 26/12, 4 h ». Hors de cette campagne, la règle ci-dessus tient.
+
 ## Les éclaireurs : une aide extérieure (décisions 124 et 142)
 
 Demande de Tom : une aide en plus pour chaque direction, qui ne code pas le jeu.

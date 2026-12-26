@@ -258,3 +258,31 @@ Rien n'est lancé. Les règles neuves sont dans la charte (« Agents », « La m
 | `dir-son` | musique du monde ouvert, à faire écouter à Tom ensuite | pied des gros troncs |
 
 Avant tout lot repris d'un patch : vérifier qu'il s'applique encore sur HEAD. Deux lots voisins qui touchent le même fichier passent l'un après l'autre.
+
+## 26/12, 4 h : ordre de Tom, on relance tout, plus une campagne de performances (décision 145)
+
+Ordre de Tom, dicté vers 3 h au producteur de son autre projet, qui l'a transmis ; le producteur l'a relu dans cette conversation avant d'agir. Deux choses : tout relire et relancer ce qui était en cours ; lancer 20 agents Opus qui lisent le code et optimisent les performances, les mesures venant à la toute fin, une à la fois.
+
+Le plan « 26/12 : prochaine session » ci-dessus part donc maintenant, avec la campagne par-dessus. Les retours de jeu de Tom passent toujours devant, et le débranchement de la rive attend toujours son accord.
+
+### État de la machine au départ
+
+- `out/` et `target/` sont sur le SSD (décision 144). Tri du producteur à 4 h : 125 dossiers de données de test de Godot (`…/appdata*/Godot/app_userdata` : terrains précalculés, caches de shaders) et trois dossiers de compilation supprimés dans `out/essaim`, 40 Go, tous refabricables ; les trois lots gardés (`faune-os`, `museaux`, `troupeaux`) n'ont pas été touchés. `machine.sh` : 166 Go libres, `RUST: OUI`, `IMAGE: OUI`.
+- Restent 40 Go dans `out/essaim`, dont 26 Go de captures (12 800 images) : c'est Tom qui dira quoi jeter. Rien d'autre n'est supprimé sans lui. `T:\propagule-ancien` : à Tom.
+- Ni Godot, ni la ronde, ni la version jouable n'ont tourné depuis le passage sur le SSD. Tous les dossiers `target` sont à refabriquer.
+- Rien n'est poussé en ligne par le studio : `CLAUDE.md` dit « rien n'est poussé », la charte dit de pousser à chaque point d'étape. Tant que Tom n'a pas tranché, personne ne pousse.
+
+### L'ordre
+
+1. **Tout de suite, `dir-technique` seule à lancer des programmes** : la ronde sur HEAD (elle prouve Godot, la DLL et la version jouable depuis le SSD), puis **une** mesure de référence (`perf-bench.sh`), puis les limites de la machine (plan ci-dessus, point 1, a et c).
+2. **En même temps, phase 1 de la campagne, dans les cinq directions** : quatre agents Opus par direction, lecture seule, aucun programme lancé, aucun arbre. Chacun prend une tranche du périmètre de sa direction et rend une note dans `out/essaim/<direction>/perf/` : où est le coût probable, quelle correction, quels fichiers, quel risque pour l'image ou le déterminisme. La direction en tire une liste de lots à fichiers disjoints, écrite dans son tableau (« Campagne performances »). Une piste hors de son périmètre va dans le tableau du propriétaire.
+3. **Phase 2, dès que la liste est écrite et que la ronde de `dir-technique` est verte** : quatre agents par direction sur les corrections, un lot chacun, dans le périmètre de la direction. Le cinquième agent reprend le lot en cours de la direction (table ci-dessus), s'il ne touche pas les mêmes fichiers ; sinon il passe après.
+4. **Phase 3, à la toute fin, sur signal du producteur** : `dir-technique` mesure, seule, une mesure à la fois, et compare à la référence. Un lot sans gain ou qui abîme l'image est retiré.
+
+### Les règles de la campagne
+
+- **L'image ne change pas.** Un lot qui touche à ce qui se voit prend la même vue avant et après (`vue.sh`, même lieu, même heure, même réglage). Une différence visible : le lot est retiré ou monte au producteur.
+- **Les règles rendent les mêmes résultats.** Génération, génétique, évolution, sauvegardes : mêmes graines, mêmes sorties, mêmes tests. Trois `reviewer` de front sur ces lots (charte, règle 9).
+- Personne ne mesure d'images par seconde pendant les phases 1 et 2 : la preuve d'un lot est la moins chère de l'échelle (tests, sans affichage, petite fenêtre).
+- La version jouable n'est pas refigée pendant la phase 2 sans l'accord du producteur : Tom joue sur celle de la ronde du départ.
+- Au producteur : une ligne à la fin de la phase 1 (nombre de lots, où est la liste), une ligne par lot commité, une ligne « phase 2 finie ».
