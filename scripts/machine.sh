@@ -7,7 +7,7 @@
 # « RUST: OUI » ne réserve rien : `bash scripts/rust.sh test -p <crate>` attend et prend sa place (26/12/2026).
 # « IMAGE: OUI » ne remplace pas le jeton : vue.sh, tour.sh et les bancs prennent leur place eux-mêmes.
 # Drapeau : out/studio/TOM-JOUE dans l'arbre principal, posé et retiré par le producteur.
-# Une fenêtre lourde et une légère à la fois (décision 156) : le jeton les tient, « IMAGE: OUI » ne dit pas que la place est libre.
+# Une seule fenêtre à la fois, lourde ou légère (décision 160) : le jeton la tient, « IMAGE: OUI » ne dit pas que la place est libre.
 # Limites : docs/studio/README.md, « La machine ».
 set -u
 RUST_MAX="${MACHINE_RUST_MAX:-2}"         # passages cargo de front (décision 160 : deux ; trois selon la décision 153, après le crash du 26/12 ; quatre avant, mesuré)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Jeton des passages Rust : trois de front sur la machine (décision 153), tous arbres et projets confondus.
+# Jeton des passages Rust : deux de front sur la machine (décision 160), tous arbres et projets confondus.
 # Appel direct : `bash scripts/rust.sh test -p creature_core` (au lieu de `cargo test …`).
 # Dans un script : `. scripts/rust-token.sh`, puis `rust_token_take <qui>` : attend une place, la prend, la rend
 # à la sortie du script. `rust_token_release` la rend plus tôt.
@@ -7,12 +7,14 @@
 #    `clippy` compte pour un, même s'il lance un second cargo ; un cargo qui attend le verrou d'un autre compte.
 #    `rust-tests.sh` compte pour un du début à la fin, même quand ses programmes de test tournent sans cargo.
 #  - Un cargo lancé à la main, sans jeton, n'est pas retenu, mais il est compté : les suivants l'attendent.
-#  - Places : dossiers out/studio/rust-1.lock à rust-3.lock de l'arbre principal. Une place dont le script est
+#  - Places : dossiers out/studio/rust-1.lock et rust-2.lock de l'arbre principal. Une place dont le script est
 #    mort est reprise tout de suite ; sans battement depuis 3 min (machine redémarrée), elle l'est aussi.
 #  - File par ordre d'arrivée : `cat out/studio/rust.queue/*`. Journal : out/studio/rust.log.
 #  - Rien sous 8 Go de mémoire libre. Tom joue : le script s'arrête, code 75, « <RUST_VERDICT>: REFUSED ».
 # Une copie dans un arbre d'agent se renvoie à celle de l'arbre principal.
-_rust_home="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/scripts/rust-token.sh"
+# L'arbre principal se cherche depuis ce fichier, pas depuis le dossier courant : sous out/, qui mène au SSD,
+# git ne trouve aucun dépôt et la file partait vers « //out ».
+_rust_home="$(cd "$(dirname "${BASH_SOURCE[0]}")" && cd "$(git rev-parse --git-common-dir)/.." && pwd)/scripts/rust-token.sh"
 if [ -f "$_rust_home" ] && ! [ "${BASH_SOURCE[0]}" -ef "$_rust_home" ]; then
   . "$_rust_home"; return 0
 fi

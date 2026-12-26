@@ -30,7 +30,8 @@
 #    Il s'arrête au lieu de recevoir un code : un appelant qui l'oublierait ouvrirait sa fenêtre quand même.
 # Sans affichage (`--headless`), rien n'est pris.
 # Une copie dans un arbre d'agent se renvoie à celle de l'arbre principal : une seule version fait foi.
-_window_token_home="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/scripts/window-token.sh"
+# Cherché depuis ce fichier, pas depuis le dossier courant : sous out/, git ne trouve aucun dépôt.
+_window_token_home="$(cd "$(dirname "${BASH_SOURCE[0]}")" && cd "$(git rev-parse --git-common-dir)/.." && pwd)/scripts/window-token.sh"
 if [ -f "$_window_token_home" ] && ! [ "${BASH_SOURCE[0]}" -ef "$_window_token_home" ]; then
   . "$_window_token_home"; return 0
 fi
@@ -114,7 +115,7 @@ window_token_release() {
   WINDOW_TOKEN_ROUND=""; WINDOW_TOKEN_WANTED=""; WINDOW_TOKENS=""; WINDOW_TOKEN_IDS=""; WINDOW_TOKEN_BEATS=""
   return 0
 }
-# --- Limite par classe (décisions 153 et 156) ---
+# --- Limite par classe (décisions 153, 156 et 160) ---
 _window_together=0  # 1 : une légère peut tourner à côté d'une lourde ; 0 : une seule fenêtre en tout (décision 160, gel du 26/12 à 16 h 10)
 _window_ram_min=8   # Go de mémoire libre pour en ouvrir une
 _window_heavy="1 2 photo1 photo2 photo3 photo4"
