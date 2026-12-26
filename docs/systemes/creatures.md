@@ -20,6 +20,7 @@ recette  ->  creature_core : capacités, sens (entiers)
 | [creatures-recette.md](creatures-recette.md) | Recette format 3, bouche et yeux, régime, `compose`, lignes de trame |
 | [creatures-sens.md](creatures-sens.md) | Vue et bouche mesurées sur le corps |
 | [creatures-faune.md](creatures-faune.md) | Corps et robes tirés d'une graine |
+| [creatures-chair.md](creatures-chair.md) | Épaule, croupe, cuisse, section du tronc : des os à la chair |
 | [creatures-peau.md](creatures-peau.md) | Peau, œil, mouillé, froid, duvet, chairs |
 | [creatures-ailes.md](creatures-ailes.md) | Ailes en tissu et repli (chantier en cours) |
 | [creatures-pose-et-allures.md](creatures-pose-et-allures.md) | Marche, trot, galop, vol, repos (chantier en cours) |
