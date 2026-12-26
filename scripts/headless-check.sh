@@ -9,6 +9,10 @@
 # Rend « HEADLESS-CHECK: PASS » ou « FAIL ». Journal : out/headless-check.log.
 set -u
 cd "$(dirname "$0")/.."
+# Tom joue (out/studio/TOM-JOUE dans l'arbre principal) : rien ne part, même sans affichage (26/12/2026).
+if [ -e "$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/out/studio/TOM-JOUE" ]; then
+  echo "HEADLESS-CHECK: REFUSED (Tom joue, rien lancé)"; exit 75
+fi
 GODOT="${PROPAGULE_GODOT:-T:/tools/godot/4.8/Godot_v4.8-stable_win64_console.exe}"
 LOG="out/headless-check.log"
 mkdir -p out

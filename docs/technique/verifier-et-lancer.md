@@ -184,7 +184,9 @@ La liste complète est en tête de `godot/game/game.gd` et dans la [spec 010](..
 - **Vérifications fusionnées** : si une vérification d'un commit plus récent qui contient le tien tourne ou attend déjà, `verify-commit.sh` sort tout de suite avec `VERIFY: PENDING (couvert par <commit>)`, code 3. **Ce n'est pas un PASS** : relancer la même commande plus tard, elle répond aussitôt dès qu'un PASS couvre le commit. L'attente du verrou affiche chaque minute le commit en cours et depuis quand ; un verrou dont le porteur est mort est repris.
 - **Un lot se prouve dans un arbre à part, pas dans l'arbre commun** plein de travail non commité des autres directions : `git worktree add --detach out/essaim/<direction>/arbre <commit>`, copie de `godot/addons/propagule/bin/godot_bridge.dll` et de `godot/.godot` depuis l'arbre principal (recette de `scripts/perf-ab.sh`, fonction `put`), puis `bash scripts/tour.sh` ou `bash scripts/shore-check.sh` depuis cet arbre. Ou, plus simple : commiter, puis `bash scripts/verify-commit.sh` (contrôle de rive compris).
 
-## Tom joue : aucune fenêtre ne part (26/12/2026)
+## Tom joue : rien ne part (26/12/2026)
+
+Sans fenêtre non plus : `machine.sh` rend `RUST: NON`, et `headless-check.sh`, `rust-tests.sh`, `verify-commit.sh` rendent leur verdict avec « Tom joue », code 75, sans rien lancer. Ce qui suit vaut pour les fenêtres.
 
 Le producteur pose le fichier `out/studio/TOM-JOUE` dans l'arbre principal, et le retire ensuite. Tant qu'il existe :
 

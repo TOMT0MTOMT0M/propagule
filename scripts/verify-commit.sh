@@ -22,6 +22,10 @@ set -u
 # 2 h 07 : un PASS perdu, un FAIL faux, un verrou orphelin).
 main() {
 cd "$(dirname "$0")/.."
+# Tom joue (out/studio/TOM-JOUE dans l'arbre principal) : rien ne part, même sans affichage (26/12/2026).
+if [ -e "$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/out/studio/TOM-JOUE" ]; then
+  echo "VERIFY: FAIL (pas lancé : Tom joue)"; exit 75
+fi
 ROOT="$(pwd)"
 REV="${1:-HEAD}"
 SHA="$(git rev-parse --short "$REV")" || { echo "VERIFY: FAIL (révision inconnue : $REV)"; exit 1; }

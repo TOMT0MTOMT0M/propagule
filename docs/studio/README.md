@@ -63,15 +63,15 @@ Mesuré le 26 décembre à 2 h, pendant que l'autre projet de Tom compilait : 5 
 
 | Ce qu'on lance | Au plus, sur toute la machine et tous projets confondus | Si Tom joue |
 |---|---|---|
-| Compilations et tests Rust | **trois** passages `cargo` (quatre avant le crash), dont une seule suite complète (`rust-tests.sh` prend seize fils à elle seule) ; rien ne part sous 8 Go de mémoire libre | deux, en priorité basse (`nice -n 10`) |
+| Compilations et tests Rust | **trois** passages `cargo` (quatre avant le crash), dont une seule suite complète (`rust-tests.sh` prend seize fils à elle seule) ; rien ne part sous 8 Go de mémoire libre | aucun |
 | Fenêtres en pleine qualité | **une seule**, toutes sortes confondues (lourde, capture, petite), tenue par `scripts/window-token.sh` : une file commune, dans l'ordre d'arrivée ; 3 Go de mémoire vidéo libres avant le départ | aucune |
 | Fenêtres et captures du monde ouvert | **une** (deux tenaient en mémoire vidéo le 26/12 : 5 963 Mo occupés sur 8 192, 767 sans rien) ; la lancer avec `WINDOW_PHOTO_NEED=4000` | aucune |
 | Petites fenêtres (480x270) | la même place unique : elles chargent aussi les textures | aucune |
-| Sans affichage | comme un passage Rust : le chargement lit le disque | une, en priorité basse |
+| Sans affichage | comme un passage Rust : le chargement lit le disque | aucun |
 
 - Avant de lancer : `bash scripts/machine.sh`. Il rend `RUST: OUI|NON` et `IMAGE: OUI|NON`. Un non : on écrit autre chose et on revient ; pas de boucle.
 - **Quatre passages Rust, c'est la mémoire qui décide**, pas le disque (26/12, 4 h 25, machine au calme, compilation des tests du pont dans un dossier neuf) : un de front, 46 passages à l'heure, 15 Go libres au plus bas ; quatre, 101 et 4 Go ; six, 116 et 0 Go ; huit, plus de mémoire, la mesure a cassé. Six ne gagne que 15 % et laisse la machine au bord de la panne. Quatre laissait 4 Go : sous le nouveau plancher de 8, d'où trois. C'est le pire cas : un passage qui ne recompile qu'une crate prend moins. Machine libre : on s'en sert, aucune place ne se garde « pour plus tard ».
-- **Tom joue** : le producteur pose le fichier `out/studio/TOM-JOUE`, et le retire ensuite.
+- **Tom joue** : le producteur pose le fichier `out/studio/TOM-JOUE`, et le retire ensuite. Tant qu'il est là, **rien ne part** : ni fenêtre, ni compilation, ni test, ni Godot sans affichage. `machine.sh`, le jeton, `headless-check.sh`, `rust-tests.sh` et `verify-commit.sh` refusent. Un `cargo` ou un Godot lancé à la main n'est retenu par aucun script : lire `machine.sh` juste avant, à chaque fois. Ce qui tourne déjà est arrêté par celui qui l'a lancé.
 - **Une fenêtre, plusieurs vues** : le chargement coûte plus que l'image. On groupe les vues d'un lot dans un seul passage (planche) au lieu d'une fenêtre par image.
 - **Jamais de dossier `target` partagé entre deux arbres**, ni `CARGO_TARGET_DIR` commun : Cargo peut y reprendre sans le dire le code d'un autre arbre.
 - **`out/` et `target/` sont sur le SSD depuis le 26/12** (décision 144) : `C:\propagule-ssd`, par un renvoi de Windows ; l'adresse reste `T:\propagule\out`. Mesuré ce jour-là : une copie de travail neuve se crée en 3 secondes au lieu de 110, et deux compilations de front prennent un tiers de temps en moins. Le code et son historique restent sur `T:`.

@@ -7,6 +7,10 @@
 # Rend « RUST-TESTS: PASS (n tests, n programmes, n s) » ou « RUST-TESTS: FAIL ».
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
+# Tom joue (out/studio/TOM-JOUE dans l'arbre principal) : rien ne part, même sans affichage (26/12/2026).
+if [ -e "$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/out/studio/TOM-JOUE" ]; then
+  echo "RUST-TESTS: REFUSED (Tom joue, rien lancé)"; exit 75
+fi
 DIR="$(mktemp -d)"
 trap 'rm -rf "$DIR"' EXIT
 export DIR RUST_TEST_THREADS="${RUST_TEST_THREADS:-4}"

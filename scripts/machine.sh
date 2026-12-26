@@ -10,13 +10,12 @@
 # Limites : docs/studio/README.md, « La machine ».
 set -u
 RUST_MAX="${MACHINE_RUST_MAX:-3}"         # passages cargo de front (décision 153, après le crash du 26/12 ; quatre avant, mesuré)
-RUST_MAX_PLAY=2                           # quand Tom joue
 RAM_MIN="${MACHINE_RAM_MIN:-8}"           # Go libres pour lancer une compilation ou une fenêtre (décision 153)
 DISK_MIN="${MACHINE_DISK_MIN:-100}"       # Go libres sur le disque qui porte out/ (le SSD, décision 144)
 VIDEO_MIN="${WINDOW_PHOTO_NEED:-3000}"    # Mo libres pour ouvrir une fenêtre (même seuil que window-token.sh)
 
 main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
-play=non; [ -e "$main/out/studio/TOM-JOUE" ] && { play=oui; RUST_MAX="$RUST_MAX_PLAY"; }
+play=non; [ -e "$main/out/studio/TOM-JOUE" ] && { play=oui; }
 
 # Une compilation = un cargo.exe (clippy en lance un second, retiré du compte) ; ram en Go entiers ; disque de out/ (le SSD C:, décision 144) en % de temps occupé.
 read -r cargo ram disk <<<"$(powershell -NoProfile -Command '
@@ -32,10 +31,10 @@ room="$(df -BG "$main/out" 2>/dev/null | awk 'NR==2{print $4}' | tr -dc 0-9)"
 echo "MACHINE: $cargo passage(s) Rust sur $RUST_MAX, ${ram:-?} Go de mémoire libre, ${room:-?} Go libres pour out/, disque de out/ (C:) occupé à ${disk:-?} %, ${video:-?} Mo de mémoire vidéo libre, Tom joue : $play"
 [ "$play" = non ] && ( bash "$(dirname "$0")/menage.sh" --auto >/dev/null 2>&1 & )
 if [ -z "${ram:-}" ]; then echo "RUST: NON (état de la machine illisible)"
+elif [ "$play" = oui ]; then echo "RUST: NON (Tom joue : ni compilation, ni test, ni Godot, même sans affichage)"
 elif [ "$cargo" -ge "$RUST_MAX" ]; then echo "RUST: NON ($cargo passages déjà en cours)"
 elif [ "$ram" -lt "$RAM_MIN" ]; then echo "RUST: NON (moins de $RAM_MIN Go de mémoire libre)"
 elif [ -n "$room" ] && [ "$room" -lt "$DISK_MIN" ]; then echo "RUST: NON (moins de $DISK_MIN Go libres sur le disque de out/ : bash scripts/menage.sh --faire, puis le producteur)"
-elif [ "$play" = oui ]; then echo "RUST: OUI, en priorité basse (nice -n 10 <commande>)"
 else echo "RUST: OUI"; fi
 if [ "$play" = oui ]; then echo "IMAGE: NON (Tom joue)"
 elif [ -n "${ram:-}" ] && [ "$ram" -lt "$RAM_MIN" ]; then echo "IMAGE: NON (moins de $RAM_MIN Go de mémoire libre)"
