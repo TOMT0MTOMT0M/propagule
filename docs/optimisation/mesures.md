@@ -112,6 +112,16 @@ Un seul passage, au calme : toundra de la naissance à l'arrêt (`24,23784`, gra
 - **La passe « mouvement » (13,4 ms) est la plus chère** : elle redessine ce qui bouge, donc l'herbe au vent. Piste, pas vérifiée : le programme de sommet y calcule la place d'aujourd'hui et celle de l'image d'avant, donc le vent et ses lectures deux fois par brin, en plus de la prépasse.
 - Occlusion ambiante, SSIL, SSR, brume volumétrique, halo : rien de mesurable ici.
 - Les familles se recouvrent (les arbres comptent aussi dans l'ombre) : ces gains ne s'additionnent pas. Un seul lieu, de jour, sans pluie : la forêt et la nuit auront un autre ordre.
-- Ce que le passage ne dit pas : la part des sommets et celle des pixels dans l'herbe.
+- La part des sommets et celle des pixels dans l'herbe : passage suivant, plus bas.
 
 **Exceptions à « aucune mesure avant la phase 3 », accordées par le producteur le 26/12** : (1) les deux diagnostics de la toundra (temps par famille, puis herbe seule à deux échelles), parce que sans eux on allégerait au hasard ; (2) trois passages au plus pour comparer les variantes de l'herbe (lot M7 de `dir-monde`) avant de commiter, parce que l'herbe pèse 40 % de l'image. Un à la fois, au calme, par `dir-technique`. Aucun autre lot n'y a droit : leur mesure reste à la phase 3.
+
+### L'herbe : sommets ou pixels ? (4 h 40, même vue, un passage)
+
+| Échelle 3D | Image avec herbe | Sans herbe | Coût de l'herbe | dont mouvement / prépasse / ombre |
+|---|---|---|---|---|
+| 100 % (deux fois) | 34,2 et 34,4 ms | 20,7 ms | 13,6 et 13,7 ms | 11,1 / 2,8 / 0,6 ms |
+| 71 % | 28,9 ms | 15,0 ms | 13,9 ms | 11,0 / 2,9 / 0,6 ms |
+| 50 % | 26,0 ms | 12,1 ms | **13,9 ms** | 10,9 / 2,9 / 0,6 ms |
+
+**Quatre fois moins de pixels, et l'herbe coûte autant : son prix est dans les sommets et les triangles, pas dans la matière du brin.** Il faut donc envoyer moins de touffes et de sommets, ou alléger `vertex()`. Le reste de l'image, lui, passe de 20,7 à 12,1 ms : le sol dépend des pixels. Réserve : le programme garde les brins à 2 pixels de large environ, ils couvrent donc plus d'image à 50 % ; la passe opaque baisse avec l'herbe, qui cache du sol.
