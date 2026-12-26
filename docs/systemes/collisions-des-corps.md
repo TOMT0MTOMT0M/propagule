@@ -69,11 +69,11 @@ En tête de `bodies.rs` : `SPLIT` (partage), `GLIDE` (1,5 m/s), `HEAVIEST` (4), 
 - De vrais corps sur un sol plat, sans fenêtre : `--script res://world/open_bodies_proof.gd -- --bodies=bench`. Une scène à la fois : `--only=heavy|light|heap|throng|cornered|rest|nudge|slide`. `--all` (4 min de plus) pose la peau de toutes les espèces d'une faune et la compare à leur capsule. Verdict `BODIES: PASS`.
 - Dans le monde, avec de vraies touches et une image par scène (fenêtre) : même script, `-- --bodies=world --out=<dossier> --only=charge|cross|slope|heavy|light` ; `--hill=1..3` choisit une autre pente. Une scène sans contact est un échec. `open_herds.gd` a pour lui un témoin (`witness`) qui récrit les ordres des bêtes ; vide dans le jeu.
 
-## Prouvé, pas prouvé (26/12, 23 h 45)
+## Prouvé, pas prouvé (27/12, 0 h 15)
 
-Prouvé : la règle et les suites, le banc sur 52 espèces, le jeu sans affichage. Dans le monde : une bête quatre fois plus lourde (1080p, « élevé », de profil), une pente de 26°, une vraie charge (elle s'arrête à notre peau, un coup porte corps contre corps), un troupeau croisé (22 images de contact, personne n'en traverse un autre), une bête de 23 kg qui cède, la vie (`LIFE`). Mesuré avant que les arthropodes ne sortent du tirage (décision 202).
+Prouvé : la règle et les suites, le banc sur 52 espèces, le jeu sans affichage. Dans le monde : une bête quatre fois plus lourde (1080p, « élevé », de profil), une pente de 26°, une vraie charge (elle s'arrête à notre peau, un coup porte corps contre corps), un troupeau croisé (22 images de contact, personne n'en traverse un autre), une bête de 23 kg qui cède, la vie, le vol et la nage (`LIFE`, `MOVES`). Mesuré avant que les arthropodes ne sortent du tirage (décision 202).
 
-Pas prouvé : le vol et la nage jusqu'au verdict (tous les contrôles passés sont bons, l'essai a été coupé avant le retour en jeu) ; le coût par image ; le museau d'un corps que le joueur a fait grandir ; un flanc abordé ailleurs qu'en son milieu ; dans le monde, passer à travers après 0,7 s (personne n'y a été coincé, seuls les essais de la règle le montrent).
+Pas prouvé : le coût par image ; le museau d'un corps que le joueur a fait grandir ; un flanc abordé ailleurs qu'en son milieu ; dans le monde, passer à travers après 0,7 s (personne n'y a été coincé, seuls les essais de la règle le montrent).
 
 ## Limites
 
