@@ -96,9 +96,9 @@ impl Octave {
         }
     }
 
-    /// `x` dans le tour du monde, `y` dans la carte.
-    #[inline]
-    pub fn at(&self, directions: &Directions, memo: &mut Memo, x: i64, y: i64) -> Wave {
+    /// Place dans la case, de 0 à 1 sur chaque axe ; `memo` porte ensuite les gradients de ses coins.
+    #[inline(always)]
+    fn enter(&self, directions: &Directions, memo: &mut Memo, x: i64, y: i64) -> (i64, i64) {
         let (a, b) = self.turn;
         let u = (a * x + b * y) as u32;
         let v = (a * y - b * x + self.lift) as u32;
@@ -115,14 +115,27 @@ impl Octave {
         }
         let fx = (i64::from(u - cell.0 * self.cell) * self.reciprocal) >> 24;
         let fy = (i64::from(v - cell.1 * self.cell) * self.reciprocal) >> 24;
+        (fx, fy)
+    }
+
+    /// La valeur seule, au bit près celle de [`Octave::at`], quand la pente ne sert pas.
+    #[inline]
+    pub fn value(&self, directions: &Directions, memo: &mut Memo, x: i64, y: i64) -> i64 {
+        let (fx, fy) = self.enter(directions, memo, x, y);
+        let (ux, uy) = (fade(fx).0, fade(fy).0);
+        let [n0, n1, n2, n3] = pulls(&memo.corners, fx, fy);
+        n0 + mul(ux, n1 - n0) + mul(uy, n2 - n0) + mul(mul(ux, uy), n0 - n1 - n2 + n3)
+    }
+
+    /// `x` dans le tour du monde, `y` dans la carte.
+    #[inline]
+    pub fn at(&self, directions: &Directions, memo: &mut Memo, x: i64, y: i64) -> Wave {
+        let (a, b) = self.turn;
+        let (fx, fy) = self.enter(directions, memo, x, y);
         let (ux, dux) = fade(fx);
         let (uy, duy) = fade(fy);
         let g = &memo.corners;
-        let dot = |k: usize, px: i64, py: i64| (g[k].0 * px + g[k].1 * py) >> SHIFT;
-        let n0 = dot(0, fx, fy);
-        let n1 = dot(1, fx - ONE, fy);
-        let n2 = dot(2, fx, fy - ONE);
-        let n3 = dot(3, fx - ONE, fy - ONE);
+        let [n0, n1, n2, n3] = pulls(g, fx, fy);
         let cross = n0 - n1 - n2 + n3;
         let uxy = mul(ux, uy);
         let value = n0 + mul(ux, n1 - n0) + mul(uy, n2 - n0) + mul(uxy, cross);
@@ -184,6 +197,18 @@ impl Octave {
             ),
         }
     }
+}
+
+/// Ce que tire chaque coin sur un point de la case.
+#[inline(always)]
+fn pulls(g: &[(i64, i64); 4], fx: i64, fy: i64) -> [i64; 4] {
+    let dot = |k: usize, px: i64, py: i64| (g[k].0 * px + g[k].1 * py) >> SHIFT;
+    [
+        dot(0, fx, fy),
+        dot(1, fx - ONE, fy),
+        dot(2, fx, fy - ONE),
+        dot(3, fx - ONE, fy - ONE),
+    ]
 }
 
 /// Fondu de degré 5 et sa dérivée.

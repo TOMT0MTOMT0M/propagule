@@ -154,7 +154,7 @@ impl Cutter {
         let mut sway = [0; 3];
         for (axis, (octaves, memos)) in self.wander.iter().zip(&mut memos.wander).enumerate() {
             for (k, (octave, memo)) in octaves.iter().zip(memos).enumerate() {
-                let wave = octave.at(directions, memo, x, y).value;
+                let wave = octave.value(directions, memo, x, y);
                 at[axis] += (wave * q(WANDER[k].2)) >> SHIFT;
                 match (axis, k) {
                     (0, 0) => sway[0] = wave.clamp(-ONE, ONE),

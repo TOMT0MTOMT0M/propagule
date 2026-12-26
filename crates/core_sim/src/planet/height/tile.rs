@@ -327,7 +327,7 @@ impl<R: Relief> Ground<R> {
         let y = super::clamp_y(y);
         let mut sum = 0;
         for (k, (octave, memo)) in octaves.iter().zip(memos).enumerate() {
-            sum += octave.at(&self.directions, memo, x, y).value >> (k + 1);
+            sum += octave.value(&self.directions, memo, x, y) >> (k + 1);
         }
         part(sum)
     }

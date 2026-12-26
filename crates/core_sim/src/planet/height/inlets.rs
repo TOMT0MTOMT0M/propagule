@@ -66,17 +66,17 @@ impl Inlets {
         let (near, far) = INLETS_FADE;
         let rugged = self
             .rugged
-            .at(&self.directions, &mut memos.rugged, x.into(), y.into());
+            .value(&self.directions, &mut memos.rugged, x.into(), y.into());
         let part = mul(
             ONE - ramp(near.into(), far.into(), plain.abs().into()),
-            milli(450) + mul(milli(550), ramp(milli(-350), milli(250), rugged.value)),
+            milli(450) + mul(milli(550), ramp(milli(-350), milli(250), rugged)),
         );
         let part = mul(part, off_trail(relief, x, y));
         let mut to = [0; 2];
         for ((shift, octaves), memos) in to.iter_mut().zip(&self.octaves).zip(&mut memos.shift) {
             for ((octave, memo), (_, _, reach)) in octaves.iter().zip(memos).zip(INLETS) {
-                let wave = octave.at(&self.directions, memo, x.into(), y.into());
-                *shift += (mul(wave.value, part) * reach) >> SHIFT;
+                let wave = octave.value(&self.directions, memo, x.into(), y.into());
+                *shift += (mul(wave, part) * reach) >> SHIFT;
             }
         }
         to

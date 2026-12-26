@@ -570,8 +570,8 @@ impl<'a, R: Relief> Probe<'a, R> {
         if steep > milli(100) {
             let wear = ground
                 .wear
-                .at(&ground.directions, &mut self.memos.wear, x, y);
-            let wear = milli(250) + mul(ramp(milli(-450), milli(350), wear.value), milli(750));
+                .value(&ground.directions, &mut self.memos.wear, x, y);
+            let wear = milli(250) + mul(ramp(milli(-450), milli(350), wear), milli(750));
             let wear = mul(wear, ramp(0, GULLY_CALM << FINE, wide.abs()));
             let wear = mul(wear, off_trail);
             for (gully, memo) in ground.gullies.iter().zip(&mut self.memos.gullies) {
@@ -598,15 +598,15 @@ impl<'a, R: Relief> Probe<'a, R> {
 
         let calm = damp(slope);
         for (k, octave) in ground.grains.iter().enumerate() {
-            let wave = octave.at(&ground.directions, &mut self.memos.grains[k], x, y);
-            height += (mul(wave.value, calm) * GRAINS[k].2) >> (SHIFT - FINE);
+            let wave = octave.value(&ground.directions, &mut self.memos.grains[k], x, y);
+            height += (mul(wave, calm) * GRAINS[k].2) >> (SHIFT - FINE);
         }
         let bare = ramp(milli(560), milli(1_100), length(slope.0, slope.1));
         if bare > 0 {
             for (k, octave) in ground.crags.iter().enumerate() {
-                let wave = octave.at(&ground.directions, &mut self.memos.crags[k], x, y);
+                let wave = octave.value(&ground.directions, &mut self.memos.crags[k], x, y);
                 // Des dos arrondis séparés par des fissures.
-                let fold = length(wave.value, milli(120)) - milli(380);
+                let fold = length(wave, milli(120)) - milli(380);
                 height += (mul(fold, bare) * CRAGS[k].2) >> (SHIFT - FINE);
             }
         }

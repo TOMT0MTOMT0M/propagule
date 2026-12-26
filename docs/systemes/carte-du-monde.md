@@ -65,6 +65,19 @@ Chaque hauteur reste une fonction pure du point : les mémoires ci-dessous évit
 - **`Ground::zone(de, à)`** rend un lecteur de zone : `Zone::height_mm` donne les valeurs de `Ground::height_mm`, dans n'importe quel ordre, sans recalculer les nœuds communs. À employer dès que l'on lit plusieurs points voisins ; un lecteur par fil. `x` compte à un tour près ; des bornes à l'envers arrêtent le programme.
 - **Nappes** : une zone par lac, le temps du calcul.
 - **Lacs** : le lac d'une case et les lacs qui la voient sont dans des tableaux denses (environ 7 Mo tant que les lacs sont tenus) ; la distance à un autre lac n'est cherchée que si un autre lac voit la case.
+- **`Octave::value`** : le bruit sans sa pente, là où elle ne sert pas.
+
+Relevé du 26/12/2026, machine partagée, en `--release`, un fil : millions de cycles du fil par morceau, avant et après (moyenne de trois morceaux, graines 1 et 3). À confirmer au calme.
+
+| | Graine 1 | Graine 3 |
+|---|---|---|
+| Morceau fin, lieux de naissance | 1 370 → 965 | 1 790 → 1 301 |
+| Morceau fin, terres quelconques | 3 910 → 2 476 | 716 → 639 |
+| Morceau fin, sur une gorge | 5 125 → 2 871 | 5 153 → 3 116 |
+| Morceau fin, sur un escarpement | 4 902 → 2 958 | 4 886 → 2 997 |
+| Toutes les nappes (36 et 42 lacs) | 11 305 → 2 710 | 11 189 → 2 571 |
+
+Ce qui reste cher : les ravines, environ la moitié d'un point sur un versant raide (cloches, sinus et cosinus des nœuds actifs, pas les tirages).
 
 ## Limites
 
