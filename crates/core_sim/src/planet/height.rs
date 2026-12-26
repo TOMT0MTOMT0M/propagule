@@ -50,6 +50,20 @@ pub trait Relief: Send + Sync {
     }
 }
 
+impl Relief for &WorldMap {
+    fn altitude_mm(&self, at: Vec2) -> i32 {
+        WorldMap::altitude_mm(self, at)
+    }
+
+    fn trail_distance(&self, at: Vec2) -> i32 {
+        self.trail_distance_at(at)
+    }
+
+    fn walls(&self) -> Option<&Walls> {
+        Some(self.wall_lines())
+    }
+}
+
 impl Relief for WorldMap {
     fn altitude_mm(&self, at: Vec2) -> i32 {
         WorldMap::altitude_mm(self, at)
@@ -224,6 +238,10 @@ const LANDING_REACH: i64 = 6_000;
 const LANDING_RISE: i32 = 900;
 
 impl<R: Relief> Ground<R> {
+    pub(super) fn relief(&self) -> &R {
+        &self.relief
+    }
+
     /// La place la plus proche de `near`, par anneaux de 24 m jusqu'à 6 km, où l'on tient debout au
     /// sec. `near` lui-même si aucune n'existe.
     pub fn landing(&self, near: Vec2) -> Vec2 {

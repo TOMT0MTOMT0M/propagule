@@ -471,6 +471,7 @@ fn gorges(map: &WorldMap, rng: &mut Rng, taken: &mut [bool], walls: &mut Vec<Wal
 fn gorge(map: &WorldMap, rng: &mut Rng, mut line: Vec<[i64; 2]>) -> Option<Wall> {
     // Le lit ne remonte jamais ; le tracé s'arrête là où le sol le rejoint.
     let mut beds: Vec<i64> = Vec::new();
+    let mut above = Vec::new();
     let mut end = 0;
     for (k, &at) in line.iter().enumerate() {
         let here = altitude(map, at);
@@ -480,8 +481,11 @@ fn gorge(map: &WorldMap, rng: &mut Rng, mut line: Vec<[i64; 2]>) -> Option<Wall>
         let low = low.into_iter().fold(here, i64::min);
         let last = beds.last().map_or(i64::MAX, |bed| bed - 5);
         beds.push(low.min(last));
-        // Le seuil de sortie retient l'eau d'autant : presque rien.
-        if here <= beds[k] + 200 {
+        above.push(here - beds[k]);
+        // Aux quatre derniers points le sol du dehors revient peu à peu (`ends`) : ce qu'il a de plus
+        // haut que le lit retient l'eau d'autant. Presque rien.
+        let sill = |back: usize| above[k - back] * (4 - back as i64) / 4;
+        if k >= 3 && (0..4).all(|back| sill(back) <= 200) {
             end = k + 1;
         }
     }

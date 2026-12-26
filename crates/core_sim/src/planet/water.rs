@@ -1,11 +1,12 @@
 //! Lacs, rivières et champs qui en dépendent, sur le relief érodé.
 
-use super::births::Births;
+use super::births::{Births, VENTS_RANK};
 use super::climate::Weather;
 use super::flow::{flood, Flow};
 use super::grid::{around, disc, distance_to, gap, layered, CELLS, CELL_MM, COLUMNS, INNER, ROWS};
 use super::relief::{Continents, Relief};
 use super::shore::lowest_mm;
+use super::view::Basin;
 use crate::Rng;
 use std::collections::BTreeMap;
 
@@ -14,6 +15,8 @@ const LAKE_TRIES: usize = 6_000;
 const LAKE_SPACING: i32 = 19;
 /// Demi-largeur, en cases, du lac qui donne son nom au Lac à Deux Eaux.
 pub const NAMED_RADIUS: i32 = 4;
+/// Rayon donné au lac rond de l'Anneau Muet ; l'eau en couvre six dixièmes.
+const CRATER_RADIUS: i32 = 7;
 /// Un creux plus petit ou moins profond que cela est comblé.
 const LAKE_CELLS: usize = 4;
 const LAKE_DEPTH_MM: i32 = 400;
@@ -38,14 +41,21 @@ pub fn runoff(weather: &Weather) -> Vec<i32> {
     weather.water.iter().map(|water| water / 100 + 1).collect()
 }
 
-/// Place réservée au lac nommé : aucun chemin garanti n'y passe.
-pub fn named_lake(births: &Births) -> Vec<usize> {
-    around_line(&births.lake, NAMED_RADIUS + 2)
-        .into_keys()
+/// Place réservée au lac nommé, au lac rond et au cône des Cheminées : aucun chemin garanti n'y
+/// passe.
+pub fn reserved(births: &Births) -> Vec<usize> {
+    let named = around_line(&births.lake, NAMED_RADIUS + 2).into_keys();
+    let round = disc(births.crater, NAMED_RADIUS + 1).map(|(cell, _)| cell);
+    let cone = disc(births.views[VENTS_RANK].1, 2).map(|(cell, _)| cell);
+    let place = births.cells[VENTS_RANK];
+    named
+        .chain(round)
+        .chain(cone.filter(|&cell| cell != place))
         .collect()
 }
 
-/// Creuse des cuvettes dans les terres humides et peu pentues.
+/// Creuse des cuvettes dans les terres humides et peu pentues. Rend celles du lac nommé et du lac
+/// rond.
 pub fn dig_lakes(
     relief: &mut Relief,
     world: &Continents,
@@ -53,12 +63,22 @@ pub fn dig_lakes(
     births: &Births,
     trails: &[i32],
     rng: &mut Rng,
-) {
+) -> [Basin; 2] {
     let coast = distance_to(|cell| !world.land[cell]);
     let shape = layered(rng, &[(8, 60), (4, 40)]);
     let mut centers: Vec<usize> = Vec::new();
-    dig(relief, world, trails, &shape, &births.lake, NAMED_RADIUS);
+    let named = dig(relief, world, trails, &shape, &births.lake, NAMED_RADIUS);
     centers.extend(births.lake.iter().step_by(3));
+    let round = vec![0; CELLS];
+    let round = dig(
+        relief,
+        world,
+        trails,
+        &round,
+        &[births.crater],
+        CRATER_RADIUS,
+    );
+    centers.push(births.crater);
     rift_lakes(relief, world, births, trails, &shape, &mut centers, rng);
     for _ in 0..LAKE_TRIES {
         let center = rng.below((CELLS - 2 * COLUMNS) as u32) as usize + COLUMNS;
@@ -84,6 +104,7 @@ pub fn dig_lakes(
             centers.push(center);
         }
     }
+    [named, round]
 }
 
 /// De longs lacs étroits au fond des fossés, coupés de seuils.
@@ -126,7 +147,7 @@ fn dig(
     shape: &[i32],
     spine: &[usize],
     radius: i32,
-) {
+) -> Basin {
     let inside = |cell: usize, far: i32| {
         let reach = (radius * 60 + radius * 75 * shape[cell] / 4_096).max(48);
         far * 4_096 <= reach * reach
@@ -164,6 +185,10 @@ fn dig(
         let far = shore.iter().map(gap).min().unwrap_or(0);
         let bank = 2_500 * (far * 10_000).isqrt() / 100 + 900 * far;
         relief.height[cell] = relief.height[cell].min(rim + bank);
+    }
+    Basin {
+        cells: basin.into_iter().map(|(cell, _)| cell).collect(),
+        rim,
     }
 }
 

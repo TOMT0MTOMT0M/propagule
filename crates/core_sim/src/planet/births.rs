@@ -7,11 +7,15 @@
 
 use super::biome::{from_climate, Biome};
 use super::climate::Weather;
+use super::cones::foot;
 use super::flow::Flow;
-use super::grid::{disc, distance_to, gap, CELLS, CELL_MM, COLUMNS, ROWS};
+use super::grid::{disc, distance_to, gap, CELLS, CELL_MM, COLUMNS, DIAGONAL_MM, ROWS};
+use super::height::Ground;
 use super::relief::Continents;
 use super::shore::groups;
+use super::view::{best, beyond, line, shifted, Eyes, Glimpse, Subject};
 use super::water::{deltas, NAMED_RADIUS};
+use super::{center_of, Water, WorldMap};
 use creature_core::cell::angle::{cos, sin, UNIT};
 
 /// Rang des Cheminées.
@@ -19,13 +23,17 @@ pub const VENTS_RANK: usize = 3;
 /// Rang du Lac à Deux Eaux dans [`crate::sites::SITE_KEYS`].
 pub const LAKE_RANK: usize = 8;
 /// Rang de l'Anneau Muet.
-const RING_RANK: usize = 9;
+pub const RING_RANK: usize = 9;
 
 /// Les cases des dix lieux, dans l'ordre de [`crate::sites::SITE_KEYS`], et l'axe du lac nommé.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Births {
     pub cells: [usize; 10],
     pub lake: Vec<usize>,
+    /// Centre du lac rond de l'Anneau Muet.
+    pub crater: usize,
+    /// Le sujet de chaque lieu, et la case où il est.
+    pub views: [(Subject, usize); 10],
 }
 
 /// Ce qu'un lieu exige en plus du climat, de la côte et du biome. Longueurs en cases de 48 m.
@@ -35,7 +43,7 @@ enum Need {
     IceWithin(i32),
     /// Volcan entre tant et tant de cases.
     Volcano(i32, i32),
-    /// Au cœur d'une région volcanique.
+    /// Au pied du cône d'un volcan, sur son socle.
     OnVolcano,
     /// Fond de fossé assez long, à côté, pour y tenir le lac nommé.
     RiftLake,
@@ -71,6 +79,8 @@ struct Rule {
     coast: (i32, i32),
     biomes: &'static [Biome],
     needs: &'static [Need],
+    /// Ce qu'on doit voir en y naissant.
+    view: Subject,
     ideal: (i32, i32),
 }
 
@@ -78,35 +88,35 @@ struct Rule {
 #[rustfmt::skip]
 const RULES: [Rule; 10] = [
     // low_streets : ville noyée, côte abritée, douce et humide, près d'une grande embouchure.
-    Rule { warmth: (150, 210), water: (530, 1_000), coast: (3, 7), ideal: (180, 660),
+    Rule { view: Subject::Sea, warmth: (152, 210), water: (530, 1_000), coast: (2, 7), ideal: (180, 660),
         biomes: &[Biome::TemperateForest, Biome::Coast], needs: &[Need::Closed(62), Need::Bay(70), Need::Low(18), Need::Volcano(20, 2_000), Need::Mouth(1_500, 14)] },
     // meltwater_pool : là où un glacier ou une calotte fond.
-    Rule { warmth: (-125, 0), water: (200, 1_000), coast: (6, 400), ideal: (-20, 500),
+    Rule { view: Subject::Ice, warmth: (-125, 0), water: (200, 1_000), coast: (6, 400), ideal: (-20, 500),
         biomes: &[Biome::Tundra, Biome::Ice], needs: &[Need::IceWithin(6)] },
     // red_pit : collines sèches de roche dure, à plus d'un kilomètre de la mer.
-    Rule { warmth: (142, 192), water: (225, 500), coast: (22, 400), ideal: (170, 350),
+    Rule { view: Subject::Slope, warmth: (142, 192), water: (225, 500), coast: (22, 400), ideal: (170, 350),
         biomes: &[Biome::Maquis, Biome::Grassland], needs: &[Need::Rock(600), Need::Hills(70, 250)] },
     // chimneys : côte volcanique froide, au bord d'une eau profonde.
-    Rule { warmth: (-60, 80), water: (0, 1_000), coast: (3, 7), ideal: (20, 600),
+    Rule { view: Subject::Volcano, warmth: (-60, 80), water: (0, 1_000), coast: (3, 7), ideal: (20, 600),
         biomes: &[Biome::Volcanic], needs: &[Need::OnVolcano, Need::DeepSea(40, 25)] },
     // brine : terre polaire sèche et glacée, en creux, près de la côte.
-    Rule { warmth: (-260, -112), water: (0, 450), coast: (4, 14), ideal: (-145, 250),
+    Rule { view: Subject::Ice, warmth: (-260, -112), water: (0, 450), coast: (4, 14), ideal: (-145, 250),
         biomes: &[Biome::Ice], needs: &[Need::Hollow(5)] },
     // sunken_marsh : delta affaissé, chaud et humide.
-    Rule { warmth: (220, 282), water: (560, 1_000), coast: (3, 9), ideal: (250, 760),
+    Rule { view: Subject::Mouth, warmth: (220, 282), water: (560, 1_000), coast: (3, 9), ideal: (250, 760),
         biomes: &[Biome::Marsh], needs: &[Need::Delta] },
     // white_lagoon : côte désertique et chaude, eau peu profonde.
-    Rule { warmth: (222, 320), water: (0, 195), coast: (3, 6), ideal: (260, 90),
+    Rule { view: Subject::Sea, warmth: (222, 320), water: (0, 195), coast: (3, 6), ideal: (260, 90),
         biomes: &[Biome::Desert, Biome::Coast], needs: &[Need::ShoalSea(8)] },
     // iridescent_slick : rive basse et aride d'une mer intérieure ou d'un golfe fermé.
-    Rule { warmth: (120, 180), water: (0, 290), coast: (3, 6), ideal: (150, 190),
+    Rule { view: Subject::Sea, warmth: (120, 180), water: (0, 290), coast: (3, 6), ideal: (150, 190),
         biomes: &[Biome::Desert, Biome::Grassland, Biome::Coast], needs: &[Need::Closed(72), Need::Low(25)] },
     // two_water_lake : grand lac d'un fossé, chaud et humide, près d'un volcan.
-    Rule { warmth: (198, 275), water: (490, 1_000), coast: (12, 400), ideal: (240, 700),
+    Rule { view: Subject::Lake, warmth: (198, 275), water: (490, 1_000), coast: (12, 400), ideal: (240, 700),
         biomes: &[Biome::Rainforest, Biome::TemperateForest, Biome::Savanna],
         needs: &[Need::RiftLake, Need::Volcano(10, 24)] },
     // silent_ring : intérieur froid et isolé, vieux bouclier.
-    Rule { warmth: (52, 90), water: (0, 1_000), coast: (40, 400), ideal: (70, 450),
+    Rule { view: Subject::Lake, warmth: (52, 90), water: (0, 1_000), coast: (40, 400), ideal: (70, 450),
         biomes: &[Biome::TemperateForest, Biome::Grassland], needs: &[Need::Shield(40)] },
 ];
 
@@ -137,7 +147,23 @@ const WARMTH: u16 = 1;
 const WATER: u16 = 2;
 const COAST: u16 = 4;
 const BIOMES: u16 = 8;
-const FIRST_NEED: u32 = 4;
+const VIEW: u16 = 16;
+const FIRST_NEED: u32 = 5;
+
+/// D'un lieu à son sujet, au plus, en cases : 150 m environ, moins la moitié d'une case.
+const NEAR: i32 = 4;
+/// Ce dont un versant domine le lieu, et un cône : assez pour fermer l'horizon.
+const RISE_MM: i32 = 15_000;
+const CONE_MM: i32 = 25_000;
+/// Débit d'une grande embouchure.
+const GREAT_FLOW: i32 = 4_000;
+/// Lac rond de l'Anneau Muet : distance du lieu à son centre (cases).
+const CRATER_AWAY: i32 = 6;
+/// Jusqu'où l'on doit voir le sujet, en mètres : l'eau et la glace, puis ce qui se dresse.
+const SIGHT: i32 = 185;
+const FAR_SIGHT: i32 = 235;
+/// Cases du sujet essayées au plus.
+const GLANCES: usize = 12;
 
 /// Le relief et les eaux, bruts ou finis.
 pub struct Terrain<'a> {
@@ -176,6 +202,18 @@ impl<'a> Terrain<'a> {
         }
     }
 
+    /// Les mêmes embouchures, lues sur les tableaux de la carte finie.
+    pub fn moved<'b>(self) -> impl FnOnce(&'b [i32], &'b [i32]) -> Terrain<'b> {
+        let (mouths, deltas, draft) = (self.mouths, self.deltas, self.draft);
+        move |height, hard| Terrain {
+            height,
+            hard,
+            mouths,
+            deltas,
+            draft,
+        }
+    }
+
     pub fn draft(self) -> Terrain<'a> {
         Terrain {
             draft: true,
@@ -192,7 +230,7 @@ fn out((low, high): (i32, i32), value: i32) -> i32 {
 impl<'a> Lands<'a> {
     /// Ce que [`Lands::loosen`] relâche aux Cheminées quand seul le volcan manque.
     #[cfg(test)]
-    pub const VOLCANO_ONLY: u16 = 1 << FIRST_NEED | BIOMES;
+    pub const VOLCANO_ONLY: u16 = 1 << FIRST_NEED | BIOMES | VIEW;
 
     pub fn read(world: &'a Continents, weather: &'a Weather) -> Lands<'a> {
         let mut seeds = [vec![false; CELLS], vec![false; CELLS], vec![false; CELLS]];
@@ -246,6 +284,7 @@ impl<'a> Lands<'a> {
             && (loose(BIOMES) || self.expects(rule, cell))
             && self.needs(rank).all(|need| self.holds(need, ground, cell))
             && (rank != LAKE_RANK || self.lake_of(cell).is_some())
+            && (loose(VIEW) || self.aim(rank, ground, cell).is_some())
     }
 
     /// Une place pour les Cheminées, s'il y avait un volcan.
@@ -279,10 +318,13 @@ impl<'a> Lands<'a> {
         let needs = RULES[rank].needs.iter().enumerate().map(|(k, need)| {
             // Le biome de ces lieux vient de l'exigence elle-même.
             let own = matches!(need, Need::OnVolcano | Need::Delta);
-            1 << (FIRST_NEED + k as u32) | if own { BIOMES } else { 0 }
+            1 << (FIRST_NEED + k as u32) | if own { BIOMES | VIEW } else { 0 }
         });
         let before = self.loose[rank];
-        let bits: Vec<u16> = needs
+        // Le sujet d'abord : le reste de la règle tient alors.
+        let bits: Vec<u16> = [VIEW]
+            .into_iter()
+            .chain(needs)
             .chain([WATER | BIOMES, WARMTH | BIOMES, COAST])
             .filter(|bit| before & bit != *bit)
             .collect();
@@ -331,7 +373,7 @@ impl<'a> Lands<'a> {
             Need::OnVolcano => world
                 .volcanoes
                 .iter()
-                .any(|&(center, wide)| gap(cell, center) * 10 <= wide * 6),
+                .any(|&(center, wide)| on_apron(cell, center, wide)),
             Need::RiftLake => (700..=1_100).contains(&self.rift[cell]),
             Need::Closed(least) => self.closure(cell) >= least,
             Need::Bay(least) => {
@@ -343,6 +385,8 @@ impl<'a> Lands<'a> {
                 dry * 100 >= all * least
             }
             Need::Low(most) => raw(&|ground| {
+                // `level_places` abaisse le pays des lieux qui le veulent bas.
+                let most = if ground.draft { most * 3 / 2 } else { most };
                 let (mut low, mut all) = (0, 0);
                 for (near, _) in disc(cell, 8).filter(|&(near, _)| world.land[near]) {
                     low += i32::from(ground.height[near] <= most * 1_000);
@@ -438,10 +482,21 @@ impl<'a> Lands<'a> {
         }
         let first = cell + NAMED_RADIUS as usize + 4 - 12 * COLUMNS;
         let line: Vec<usize> = (0..24).map(|k| first + k * COLUMNS).collect();
-        let bent = bend(&line, cell);
-        bent.iter()
-            .all(|at| self.clear_of(cell, *at))
-            .then_some(bent)
+        self.lake_near(cell, bend(&line, cell))
+    }
+
+    /// Le lac nommé amené au plus près du lieu, avec un bras vers lui : on en voit l'eau en naissant.
+    fn lake_near(&self, cell: usize, axis: Vec<usize>) -> Option<Vec<usize>> {
+        let near = *axis.iter().min_by_key(|&&at| (gap(cell, at), at))?;
+        let way = line(near, cell);
+        let stop = |least: i32| way.iter().copied().rfind(|&at| gap(cell, at) >= least);
+        let (whole, arm) = (stop(NAMED_RADIUS + 3)?, stop(NAMED_RADIUS + 1)?);
+        let dx = super::grid::column_gap(near % COLUMNS, whole % COLUMNS);
+        let dy = (whole / COLUMNS) as i32 - (near / COLUMNS) as i32;
+        let mut lake: Vec<usize> = axis.iter().map(|&at| shifted(at, dx, dy)).collect();
+        let clear = lake.iter().all(|&at| self.clear_of(cell, at));
+        lake.push(arm);
+        clear.then_some(lake)
     }
 
     /// Une case du lac nommé : à terre, loin de la mer et du lieu.
@@ -465,10 +520,139 @@ impl<'a> Lands<'a> {
         if part.len() < 18 {
             return None;
         }
-        let bent = bend(part, cell);
-        bent.iter()
-            .all(|at| self.clear_of(cell, *at))
-            .then_some(bent)
+        self.lake_near(cell, bend(part, cell))
+    }
+
+    /// Où creuser le lac rond de l'Anneau Muet : la direction la plus plate.
+    fn crater_of(&self, cell: usize, ground: Option<&Terrain>) -> Option<usize> {
+        let flat = |&at: &usize| {
+            let heights = disc(at, 5).map(|(near, _)| ground.map_or(0, |g| g.height[near]));
+            let (low, high) = heights.fold((i32::MAX, 0), |(l, h), v| (l.min(v), h.max(v)));
+            (high - low, at)
+        };
+        let dry = |&at: &usize| self.world.reach[at] > (CRATER_AWAY + 3) * CELL_MM;
+        (0..8u16)
+            .map(|turn| beyond(cell, turn * 8_192, CRATER_AWAY * 100))
+            .filter(dry)
+            .min_by_key(flat)
+    }
+
+    /// Le sujet d'un lieu à portée, avant que les lieux soient posés. Sans relief, ce qui en dépend
+    /// passe.
+    fn aim(&self, rank: usize, ground: Option<&Terrain>, cell: usize) -> Option<usize> {
+        let world = self.world;
+        let nearest = |_: usize, away: i32| away;
+        let height = |at: usize| ground.map_or(0, |ground| ground.height[at]);
+        match RULES[rank].view {
+            Subject::Sea => best(cell, NEAR, |at| !world.land[at], nearest),
+            Subject::Ice => {
+                let icy = |at: usize| world.land[at] && self.ice[at] == 0;
+                best(cell, NEAR - 1, icy, |at, _| -height(at))
+            }
+            Subject::Slope => {
+                let Some(ground) = ground else {
+                    return Some(cell);
+                };
+                let least = ground.height[cell] + RISE_MM * 3 / 2;
+                let over = |at: usize| world.land[at] && ground.height[at] >= least;
+                best(cell, NEAR, over, |at, _| -ground.height[at])
+            }
+            Subject::Volcano => {
+                let high = |top: usize| {
+                    let rim = disc(top, 1).map(|(at, _)| height(at)).max();
+                    ground.is_none() || rim.unwrap_or(0) >= height(cell) + CONE_MM * 11 / 10
+                };
+                // Contre la mer ou trop petit, un volcan n'a pas de cône qui se voie.
+                let tall = |v: &&(usize, i32)| v.1 >= 5 && world.reach[v.0] > 4 * CELL_MM;
+                let near = world.volcanoes.iter().filter(tall);
+                let mut near = near.filter(|v| on_apron(cell, v.0, v.1));
+                near.find(|v| high(v.0)).map(|v| v.0)
+            }
+            Subject::Mouth => {
+                let Some(ground) = ground else {
+                    return Some(cell);
+                };
+                let great = |m: &&(usize, i32)| m.1 >= GREAT_FLOW && gap(cell, m.0) <= NEAR;
+                let mouths = ground.mouths.iter().filter(great).map(|m| m.0);
+                mouths.min_by_key(|&at| (gap(cell, at), at))
+            }
+            Subject::Lake if rank == RING_RANK => self.crater_of(cell, ground),
+            Subject::Lake => self.lake_of(cell).and_then(|lake| lake.last().copied()),
+        }
+    }
+
+    /// Le sujet qu'on voit d'un lieu, sur le sol fini.
+    pub fn seen(
+        &self,
+        rank: usize,
+        births: &Births,
+        ground: &Terrain,
+        finished: &Ground<&WorldMap>,
+    ) -> Option<usize> {
+        let (cell, map, land) = (births.cells[rank], finished.relief(), &self.world.land);
+        let eyes = Eyes::at(finished, cell);
+        let (height, biome) = (map.altitudes_mm(), map.biomes());
+        // Les cases du sujet à portée, les meilleures d'abord ; la première que l'on voit.
+        let pick = |far: i32, own: &dyn Fn(usize) -> bool, key: &dyn Fn(usize, i32) -> i32| {
+            let near = disc(cell, far).filter(|&(at, _)| at != cell && own(at));
+            let mut all: Vec<_> = near.map(|(at, away)| (key(at, away), at)).collect();
+            all.sort_unstable();
+            all.truncate(GLANCES);
+            all.into_iter().map(|(_, at)| at)
+        };
+        let nearest = |_: usize, away: i32| away;
+        let highest = |at: usize, _: i32| -height[at];
+        let view = RULES[rank].view;
+        match view {
+            Subject::Sea | Subject::Lake => {
+                let kind = if view == Subject::Sea {
+                    Water::Sea
+                } else {
+                    Water::Lake
+                };
+                let wet = |at: usize| map.waters()[at] == kind;
+                let shows = |at: &usize| {
+                    let water = |g: &Glimpse| g.water && wet(g.cell);
+                    eyes.first(*at, SIGHT, water).is_some()
+                };
+                pick(NEAR + 1, &wet, &nearest).find(shows)
+            }
+            Subject::Ice => {
+                let icy = |at: usize| land[at] && biome[at] == Biome::Ice;
+                let shows = |at: &usize| eyes.first(*at, SIGHT, |g| icy(g.cell)).is_some();
+                pick(NEAR, &icy, &highest).find(shows)
+            }
+            Subject::Slope => {
+                let face = |at: usize| land[at] && height[at] >= height[cell] + RISE_MM;
+                let over = |g: &Glimpse| g.above_mm >= RISE_MM;
+                let shows = |at: &usize| eyes.first(*at, FAR_SIGHT, over).is_some();
+                pick(NEAR, &face, &highest).find(shows)
+            }
+            Subject::Volcano => {
+                let rim = |g: &Glimpse| g.above_mm >= CONE_MM && biome[g.cell] == Biome::Volcanic;
+                let top = births.views[rank].1;
+                eyes.first(top, FAR_SIGHT, rim).map(|_| top)
+            }
+            Subject::Mouth => {
+                let great = |m: &(usize, i32)| m.1 >= GREAT_FLOW;
+                let mouths: Vec<usize> = ground
+                    .mouths
+                    .iter()
+                    .filter(|m| great(m))
+                    .map(|m| m.0)
+                    .collect();
+                let shows = |at: &usize| {
+                    let place = center_of(*at);
+                    let beside = |g: &Glimpse| {
+                        let dx = super::grid::unroll(i64::from(place.x - g.at.x));
+                        let dy = i64::from(place.y - g.at.y);
+                        dx * dx + dy * dy < i64::from(DIAGONAL_MM).pow(2)
+                    };
+                    eyes.first(*at, FAR_SIGHT, beside).is_some()
+                };
+                pick(NEAR + 1, &|at| mouths.contains(&at), &nearest).find(shows)
+            }
+        }
     }
 
     /// Écart aux préférences : plus bas, mieux c'est.
@@ -530,7 +714,7 @@ impl<'a> Lands<'a> {
         let mut cells = [0; 10];
         chosen.iter().for_each(|&(rank, cell)| cells[rank] = cell);
         let lake = self.lake_of(cells[LAKE_RANK]).unwrap_or_default();
-        Ok(Births { cells, lake })
+        Ok(self.seated(cells, lake, Some(ground)))
     }
 
     /// Pose le lieu suivant, et revient en arrière quand les autres n'ont plus de place.
@@ -593,11 +777,34 @@ impl<'a> Lands<'a> {
         let cells: [usize; 10] = std::array::from_fn(|rank| chosen[rank].1);
         let aside = cells[LAKE_RANK] + 8;
         let lake = self.lake_beside(cells[LAKE_RANK]).unwrap_or(vec![aside]);
-        Births { cells, lake }
+        self.seated(cells, lake, None)
+    }
+
+    /// Les lieux choisis, avec le sujet de chacun. À défaut, la mer la plus proche ou le lieu même.
+    fn seated(&self, cells: [usize; 10], lake: Vec<usize>, ground: Option<&Terrain>) -> Births {
+        let views = std::array::from_fn(|rank| {
+            let cell = cells[rank];
+            let sea = || best(cell, 12, |at| !self.world.land[at], |_, away| away);
+            let at = self.aim(rank, ground, cell).or_else(sea);
+            (RULES[rank].view, at.unwrap_or(cell))
+        });
+        let crater = views[RING_RANK].1;
+        Births {
+            cells,
+            lake,
+            crater,
+            views,
+        }
     }
 
     /// Les lieux dont le relief, les eaux ou le biome finis ne tiennent pas la règle.
-    pub fn broken(&self, births: &Births, ground: &Terrain, biome: &[Biome]) -> Vec<usize> {
+    pub fn broken(
+        &self,
+        births: &Births,
+        ground: &Terrain,
+        biome: &[Biome],
+        seen: &[Option<usize>; 10],
+    ) -> Vec<usize> {
         (0..10)
             .filter(|&rank| {
                 let (rule, cell) = (&RULES[rank], births.cells[rank]);
@@ -611,11 +818,24 @@ impl<'a> Lands<'a> {
                     _ => true,
                 });
                 !melts
+                    || self.loose[rank] & VIEW == 0 && seen[rank].is_none()
                     || self.loose[rank] & BIOMES == 0 && !rule.biomes.contains(&biome[cell])
                     || !self.needs(rank).all(|n| self.holds(n, Some(ground), cell))
             })
             .collect()
     }
+}
+
+/// Sur le socle d'un volcan : hors du cône, mais au cœur de son pays.
+fn on_apron(cell: usize, center: usize, wide: i32) -> bool {
+    let far = gap(cell, center);
+    far * 100 >= foot(wide) - 80 && far * 10 <= wide * 8
+}
+
+/// Le pays de ce lieu doit-il être bas ?
+pub fn lies_low(rank: usize) -> bool {
+    let low = |need: &Need| matches!(need, Need::Low(_));
+    RULES[rank].needs.iter().any(low)
 }
 
 /// Une place du lieu a-t-elle déjà été essayée par là ?

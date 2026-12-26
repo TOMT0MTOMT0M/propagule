@@ -7,8 +7,8 @@ use core_sim::planet::grid::{disc, CELLS, COLUMNS, ROWS};
 use core_sim::planet::heard::{around, river_force, Heard, SEA_REACH_MM};
 use core_sim::planet::height::{Ground, Relief};
 use core_sim::planet::{
-    cell_at, center_of, Biome, Post, Reach, WallKind, Water, WorldMap, DEPTH_MM, EASY_CLIMB,
-    HARD_CLIMB, WIDTH_MM,
+    cell_at, center_of, Biome, Post, Reach, Subject, WallKind, Water, WorldMap, DEPTH_MM,
+    EASY_CLIMB, HARD_CLIMB, WIDTH_MM,
 };
 use core_sim::Vec2;
 use std::sync::OnceLock;
@@ -16,9 +16,9 @@ use std::sync::OnceLock;
 const SEED: u64 = 1;
 /// Empreinte de la graine 1, la même en debug et en release. La changer demande de monter
 /// `PLANET_VERSION`.
-const FINGERPRINT: u64 = 0xe73c_80d4_49e2_5d44;
+const FINGERPRINT: u64 = 0x50bc_0a85_7882_713c;
 /// De même pour ce que `heard::around` rend sur la carte de la graine 1.
-const HEARD: u64 = 0xb391_d2cb_9a3d_d576;
+const HEARD: u64 = 0xb327_159e_304a_8b8d;
 
 fn map() -> &'static WorldMap {
     static MAP: OnceLock<WorldMap> = OnceLock::new();
@@ -1449,6 +1449,146 @@ fn planet_silent_ring_is_far_from_everything() {
             ("off any volcano", site.to_biome(30, Biome::Volcanic) > 30),
         ]
     });
+}
+
+/// Un point que l'on voit d'un lieu de naissance, les yeux à 1,5 m.
+struct Seen {
+    metres: i32,
+    /// Hauteur au-dessus des pieds, en mètres.
+    above: f64,
+    biome: Biome,
+    water: bool,
+    /// À moins d'une case et demie d'une embouchure de 4 000 au moins.
+    mouth: bool,
+}
+
+/// Ce qu'on voit en naissant, à 250 m au plus et à 20° au plus du cap de départ. Le sujet se lit
+/// sur le sol fini, sans passer par la case que la carte a retenue. Aucune paroi à moins de 400 m.
+fn first_sight(map: &WorldMap, rank: usize) -> Vec<Seen> {
+    let ground = Ground::new(map.seed(), Bare(map));
+    let site = Site::read(map, rank);
+    let mouths: Vec<usize> = (site.near(8).map(|(n, _)| n))
+        .filter(|&n| {
+            let sea = !is_land(map, map.downstream(n));
+            is_land(map, n) && sea && map.discharge(n) >= 4_000
+        })
+        .collect();
+    let feet = ground.landing(map.birthplaces()[rank].1);
+    let level = f64::from(ground.height_mm(i64::from(feet.x), i64::from(feet.y)));
+    let mut seen = Vec::new();
+    for ray in -4..=4 {
+        let angle = f64::from(map.outlooks()[rank].heading + ray * 5).to_radians();
+        let mut horizon = f64::MIN;
+        for metres in (4..=250).step_by(3) {
+            let far = f64::from(metres) * 1_000.0;
+            let x = i64::from(feet.x) + (angle.cos() * far) as i64;
+            let y = i64::from(feet.y) + (angle.sin() * far) as i64;
+            let at = Vec2 {
+                x: x.rem_euclid(i64::from(WIDTH_MM)) as i32,
+                y: y as i32,
+            };
+            let cell = cell_at(at);
+            let bed = ground.height_mm(x, y);
+            let surface = map.lake_level_mm(cell).unwrap_or(0).max(0);
+            let top = f64::from(bed.max(surface));
+            let slope = (top - level - 1_500.0) / far;
+            if slope <= horizon {
+                continue;
+            }
+            horizon = slope;
+            let near = |&n: &usize| {
+                let place = center_of(n);
+                f64::from(place.x - at.x).hypot(f64::from(place.y - at.y)) < 72_000.0
+            };
+            seen.push(Seen {
+                metres,
+                above: (top - level) / 1_000.0,
+                biome: map.climate_at(at).biome,
+                water: bed < surface,
+                mouth: mouths.iter().any(near),
+            });
+        }
+    }
+    seen
+}
+
+/// Sur les dix graines : `subject` se voit en naissant, à `far` mètres au plus.
+fn check_view(rank: usize, kind: Subject, far: i32, subject: impl Fn(&Seen) -> bool) {
+    let mut faults = Vec::new();
+    for map in ten() {
+        let outlook = map.outlooks()[rank];
+        let seen = first_sight(map, rank);
+        let first = seen.iter().filter(|s| subject(s)).map(|s| s.metres).min();
+        let text = format!("seed {}: {outlook:?}, seen at {first:?} m", map.seed());
+        println!("{text}");
+        let fits = outlook.subject == kind && (0..360).contains(&outlook.heading);
+        if !fits || first.is_none_or(|metres| metres > far) {
+            faults.push(text);
+        }
+    }
+    assert!(faults.is_empty(), "{}", faults.join("\n"));
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_low_streets_sees_its_sea() {
+    check_view(0, Subject::Sea, 200, |s| s.water);
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_meltwater_pool_sees_its_ice() {
+    check_view(1, Subject::Ice, 200, |s| s.biome == Biome::Ice);
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_red_pit_sees_its_hillside() {
+    check_view(2, Subject::Slope, 250, |s| s.above >= 12.0);
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_chimneys_sees_its_volcano() {
+    check_view(3, Subject::Volcano, 250, |s| {
+        s.above >= 25.0 && s.biome == Biome::Volcanic
+    });
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_brine_sees_its_ice() {
+    check_view(4, Subject::Ice, 200, |s| s.biome == Biome::Ice);
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_sunken_marsh_sees_its_river_mouth() {
+    check_view(5, Subject::Mouth, 250, |s| s.mouth);
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_white_lagoon_sees_its_sea() {
+    check_view(6, Subject::Sea, 200, |s| s.water);
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_iridescent_slick_sees_its_sea() {
+    check_view(7, Subject::Sea, 200, |s| s.water);
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_two_water_lake_sees_its_lake() {
+    check_view(8, Subject::Lake, 200, |s| s.water);
+}
+
+#[test]
+#[ignore = "ten maps: run in release"]
+fn planet_silent_ring_sees_its_round_lake() {
+    check_view(9, Subject::Lake, 200, |s| s.water);
 }
 
 /// Jamais deux à moins de 3 km, trois au plus dans un rayon de 6 km, deux continents au moins.

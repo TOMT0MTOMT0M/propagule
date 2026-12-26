@@ -19,6 +19,10 @@
   - Le fond de la mer ne dépend pas du relief : il est connu avant (`Continents::bed`), et une planète sans eau profonde ou sans haut-fond au bon endroit est refusée tout de suite.
   - Le lac de `two_water_lake` est creusé dans un fossé, en arc, à côté du lieu ; il doit tenir l'eau sur neuf dixièmes de sa longueur, avec 8 m de fond au moins ; le pays autour est relevé à 17 m (`LAKE_SHOULDER`) pour cela. Le premier fossé d'une planète s'ouvre de préférence à moins de 15° de l'équateur.
   - **Carte de secours** (`WorldMap::rescue`), si les seize tirages sont refusés : la planète où il manque le moins de lieux. Seul le lieu sans place perd une exigence, la première dont l'abandon lui donne une place (`Lands::loosen`) ; les autres gardent leur règle. Les bornes de terre, de liaisons, de climat et de biomes n'y sont pas exigées ; `draws()` vaut alors 16.
+  - **On naît devant son sujet** (`view.rs`). Chaque règle nomme le sien : mer (`low_streets`, `white_lagoon`, `iridescent_slick`), glacier (`meltwater_pool`, `brine`), versant (`red_pit`), volcan (`chimneys`), embouchure (`sunken_marsh`), lac (`two_water_lake`, `silent_ring`). Il est à quatre cases au plus. Le sol entre les deux est abaissé sous la ligne de vue (yeux à 1,5 m), sans ravine ni paroi, et la ligne est relue sur la carte finie : un lieu qui ne voit pas son sujet est trahi, comme pour une autre exigence. `WorldMap::outlooks()` rend, dans l'ordre de `birthplaces()`, le sujet, sa place et le **cap de départ** en degrés, de l'est vers le sud.
+  - Autour des lieux qui demandent un pays bas (`low_streets`, `iridescent_slick`), le relief est abaissé en plaine sur huit cases (`sink`).
+  - Le lac nommé avance un bras vers son lieu. L'Anneau Muet a son lac rond, creusé à 290 m de son centre, qui n'appartient à aucun fossé.
+- **Cônes** (`cones.rs`) : chaque volcan porte un socle en pente douce, un cône de scories à 28° et un cratère de 9 m, posés sur le relief érodé, effacés à la rive. Le pays volcanique est leur empreinte : cendres au bord irrégulier et cinq coulées qui suivent la pente, pas un disque. Contre la mer ou de rayon inférieur à cinq cases, un cône ne se voit pas : les Cheminées n'y naissent pas.
 - **Volcans et deltas** : volcans derrière les fosses, le long des fossés et sur les points chauds ; deltas aux embouchures des plus grands cours d'eau, en pays bas.
 - Elle rend l'altitude et le climat en un point, 32 provinces, et la carte entière en tableaux. `Province::by_land` dit si l'on passe à pied chez la voisine de l'est, puis du sud : 30° au plus, nages de 200 m au plus, sans sortir des deux provinces, entre leurs plus grands morceaux de terre (l'est de la dernière colonne est la première ; au sud de la dernière rangée, faux). Noms et unités : spec 017, « Interface de la carte ».
 - `height.rs` ajoute le détail fin par-dessus.
@@ -28,10 +32,10 @@
   - Une paroi n'ajoute pas de hauteur : elle rassemble en un mur la descente que le versant fait sur 120 m de chaque côté. Sa hauteur vient donc du relief.
   - Profil : lèvre nette, roche à 71° en plus du versant, coupée d'un ou deux bancs, talus à 34° au pied. Le tracé ondule sur 100, 34 et 13 m.
   - **Escarpement** : au bord d'un banc de roche dure (`fields().hardness`) qui domine la roche tendre, sur un versant de moins de 26°. 8 à 30 m de haut, 240 à 800 m de long.
-  - **Gorge** : sur les tronçons `fields().gorge` de quatre cases au moins, hors calotte. Rives relevées de 7 à 44 m, fond de 8 à 25 m de large, lit qui descend toujours ; aux deux bouts, les rives restent basses pour ne laisser aucun seuil.
+  - **Gorge** : sur les tronçons `fields().gorge` de quatre cases au moins, hors calotte. Rives relevées de 7 à 44 m, fond de 8 à 25 m de large, lit qui descend toujours ; aux deux bouts, les rives restent basses et le tracé ne s'arrête que là où le sol a rejoint le lit sur ses quatre derniers points (`sill`), pour ne laisser aucun seuil.
   - Une brèche tous les 160 à 340 m, là où le versant est le plus doux, et partout où un cours d'eau coupe un escarpement.
   - Aucune paroi à moins de 100 m d'un chemin garanti, 400 m d'un lieu de naissance, 240 m de l'eau (escarpements).
-  - Relevé sur dix graines : 203 à 282 escarpements, 60 à 100 gorges, 49 à 70 km de parois par monde.
+  - Relevé sur dix graines : 202 à 249 escarpements, 47 à 89 gorges, 48 à 66 km de parois par monde.
 - **Côte** (`shore.rs`) : ligne zéro d'un champ lisse tiré des continents et d'un bruit propre à la graine, fort ici, faible là. De part et d'autre, une plage de 2 à 5°, plus raide aux caps (10° environ), jusqu'à −3 m. Aucune falaise encore.
 - Près du niveau 0, `height.rs` découpe la côte par petites avancées et éteint le détail : ni flaque ni îlot parasite.
 - Marche : `walk_from(départ, pente)` donne les distances à pied là où la pente du terrain foulé reste sous 20° (`EASY_CLIMB`) ou 30° (`HARD_CLIMB`), nage de 200 m au plus. Sur dix graines : lieux voisins joints sous 20° (décision 116), et chemins garantis relus sur le sol fini avec la règle de marche du jeu.
@@ -41,6 +45,8 @@
 - Tests : `cargo test -p core_sim planet`. Dix graines : `cargo test --release -p core_sim --test planet -- --ignored`.
 - Images et relevé : `cargo run --release -p core_sim --example planet_image -- <graine> <dossier>` (fichiers PPM, à convertir).
 - Plaques et croûte dont une planète est née : `cargo run --release -p core_sim --example crust_view -- <dossier> <graine>…` (altitudes naturelles, plaques, marges).
+- Ce qu'on voit en naissant : `cargo run --release -p core_sim --example outlooks -- <graine> <dossier>` (cap, sujet, sol fini autour de chaque lieu).
+- Parts des biomes et longueur de leurs traversées : `cargo run --release -p core_sim --example biome_walks -- <graine>…`.
 - Ce qui a fait refuser des planètes, tirage par tirage : `cargo run --release -p core_sim --example planet_draws -- <graine>…`.
 
 ## La régler
@@ -48,6 +54,8 @@
 Tout changement de la carte monte `PLANET_VERSION` et change l'empreinte figée des tests.
 
 Continents, dans `tectonics.rs` : `Nature::draw` (blocs, plaques, dérive, part de croûte et de terre), `PLATFORM` (plateau continental, plaines), `ARC` (cordillères et arcs), `HIGH_M` (part des massifs), `roughen` (détail des côtes). Climat, dans `climate.rs` : `WARMTH`, `RAIN_BELT`, `WEST_SHORE`, `EAST_SHORE`, `HEARTLAND`, `BELT_SWAY`. Bornes d'un tirage : `SHARES`, `LAND`, `CROSSING`, `CROSSINGS` dans `map.rs`. Lieux : `RULES`, `APART`, `ALONE` et `CLUSTER` dans `births.rs`. `CROSSING` compte les cases à passer d'île en île, caps non compris.
+
+Vue de départ : `NEAR` (portée du sujet), `RISE_MM` et `CONE_MM` dans `births.rs` ; `SPARE_MM` et `SHORE_SPARE_MM` (profondeur du vallon dégagé) dans `view.rs`. Volcans : `CINDER_PM`, `APRON_PM`, `CRATER_MM` et `FLOWS` dans `cones.rs`. Biomes : seuils de `from_climate`, `SOIL_SWAY` (sols secs ou humides à l'échelle d'une vallée) et le marais (`soaked`) dans `biome.rs`.
 
 Relief, dans `relief.rs` : `STREAM_POWER` (plus haut : vallées plus creusées, sommets plus bas), `SPRING` (débit où naît un ravin) et les trois `blend` de `wanted_height` (hauteur des crêtes, pente des versants). Chemins : `TRAIL_PM` et `SIDES_PM` dans `trails.rs`, `TRAIL_CALM` dans `height.rs`.
 
@@ -67,8 +75,9 @@ Côte : `BAYS` (baies et caps), `BEACHES` (pente selon l'avancée en mer), `BACK
 - Les biomes se touchent en taches à bord net, sans mélange de l'un à l'autre ; la ceinture équatoriale se lit encore comme une bande.
 - Les déserts prennent 10 à 21 % des terres selon la graine, 17 à 19 % souvent.
 - `generate` : 11 à 71 s, machine partagée, contre 5 s environ avant (décision 119) : une planète refusée après son relief coûte plusieurs secondes.
-- Tirages, graines 1 à 40 : un à six, sauf neuf pour la graine 31 ; aucune carte de secours. Avant que les volcans et les fossés manquants soient posés : un à quinze, six graines au-dessus de sept. Près d'un tirage sur deux est accepté ; ce qui refuse encore tient surtout aux liaisons trop longues et au climat, pas aux lieux.
-- Un volcan posé par `mend.rs` n'a pas de cône à lui : il s'appuie sur le relief d'arc de la fosse.
+- Tirages, graines 1 à 40 : un à six ; aucune carte de secours. En moyenne 1,3 refus par planète (0,9 sur les graines 1 à 10), contre 1,15 (0,6) avant que chaque lieu doive montrer son sujet. Avant que les volcans et les fossés manquants soient posés : un à quinze, six graines au-dessus de sept. Près d'un tirage sur deux est accepté ; ce qui refuse encore tient surtout aux liaisons trop longues et au climat, pas aux lieux.
+- Un lieu voit son sujet au-dessus du sol nu : les arbres ne sont pas ouverts le long de la ligne. Seuls les 25 m autour de la naissance sont libres.
+- Aucun cratère ne tient l'eau, et les coulées ne changent que le biome, pas le relief.
 - Le globe du menu (`godot/globe`) montre encore la vraie Terre : il ne lit pas cette carte.
 - Sur le sol fini, au pas de 3 m, 3,0 à 7,5 % des terres dépassent 40° et 2,5 à 5,9 % sont entre 38 et 45° (le plus sur la graine 2, la plus montagneuse). Presque tout vient des ravines des versants raides, déjà là avant les parois. La bande de 38 à 45° n'est évidée que sur les parois.
 - Détour d'une paroi, cherché dans un carré de 480 m : trouvé 87 fois sur 100 ; dans 1 cas sur 100, la paroi seule le ferme dans ce carré. Le reste manque aussi sans paroi, à cause des ravines.
