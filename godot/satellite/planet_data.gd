@@ -33,6 +33,7 @@ const LEAN: Array[Vector2] = [
 const MATTER: Array[Vector3] = [Vector3(0.878, 0.479, 0.302), Vector3(0.324, -0.946, 0.073)]
 
 const GpuBake := preload("res://landscape/gpu_bake.gd")
+const Place := preload("res://landscape/place.gd")
 const Tints := preload("res://satellite/tints.gd")
 
 
@@ -58,17 +59,22 @@ var _heights := RID()
 var _relays: Array[RID] = []
 var _relay := 0
 var _device: RenderingDevice
+## Le monde à 24 m : son image, sa texture une fois faite, son fichier, et les carrés qui manquent.
 var _wide: Image
+var _wide_shown: ImageTexture
+var _wide_path := ""
 var _wide_left := 0
 var _wide_task := -1
 var _wide_done := false
 var _weights_stale := true
-## Lecture de la carte, une étape par image : le numéro de la suivante, et le calcul en fil en cours.
+## Lecture de la carte, une étape par image : le numéro de la suivante, et les calculs en fil en cours.
 var _stage := 0
-var _task := -1
+var _tasks: Array[int] = []
 var _altitude: PackedByteArray
 var climate: PackedByteArray
 var ground_kind: PackedByteArray
+## Ce que les fils ont fait, une place par fil : le bruit et les matières, puis ce qui vient de la carte.
+var _early := {}
 var _drawn := {}
 
 
@@ -80,6 +86,10 @@ func open(world_seed: int) -> bool:
 	map = ClassDB.instantiate("PlanetMap")
 	map.call("configure", world_seed)
 	_make_tiers()
+	if _device != null:
+		# Lu ici d'abord : son premier appel écrit, et `gpu_bake.gd` le relit dans le fil.
+		Place.get_value("ground_kit")
+		_tasks.append(WorkerThreadPool.add_task(_draw_early))
 	return true
 
 
@@ -89,10 +99,12 @@ func read_map() -> bool:
 		return true
 	if not map.call("is_ready"):
 		return false
-	if _task >= 0:
-		if not WorkerThreadPool.is_task_completed(_task):
+	# Les couches de la carte se lisent pendant que le bruit et les matières se préparent ; à la fin, tout
+	# doit être là.
+	if _stage == 4:
+		if not _tasks.all(func(task: int) -> bool: return WorkerThreadPool.is_task_completed(task)):
 			return false
-		_wait_task()
+		_wait_tasks()
 	match _stage:
 		0:
 			_altitude = map.call("overview", 0)
@@ -104,30 +116,36 @@ func read_map() -> bool:
 		2:
 			ground_kind = map.call("overview", 2)
 		3:
-			textures["map_relief"] = _picture(map.call("overview", 4), Image.FORMAT_RGBA8)
-			textures["map_height"] = _picture(_altitude, Image.FORMAT_RF)
-			textures["map_climate"] = _picture(climate, Image.FORMAT_RGBA8)
-			textures["map_ground"] = _picture(ground_kind, Image.FORMAT_RGBA8)
-			textures["map_lake"] = _picture(_lakes.to_byte_array(), Image.FORMAT_RF)
-			_task = WorkerThreadPool.add_task(_draw_maps)
+			_tasks.append(WorkerThreadPool.add_task(_draw_maps.bind(map.call("overview", 4))))
+			_tasks.append(WorkerThreadPool.add_task(_find_wide))
 		4:
-			textures.merge(_drawn)
-			_drawn.clear()
-			_ask_wide(_altitude)
+			for made: Dictionary in [_early, _drawn]:
+				textures.merge(made)
+				made.clear()
+			_show_wide()
 			ready = true
 	_stage += 1
 	return ready
 
 
-## Hors du fil principal : le tracé des rivières, le bruit, les teintes et les matières prennent plus d'une
-## seconde. Chaque calcul graphique a son propre périphérique, créé et rendu dans ce fil.
-func _draw_maps() -> void:
-	_trace_streams(_altitude.to_float32_array(), ground_kind)
-	_drawn["noise_map"] = _noise()
-	_drawn.merge(Tints.make(climate, ground_kind))
+## Dans un fil, dès l'ouverture : le bruit et les matières ne doivent rien à la planète. Chaque calcul
+## graphique a son propre périphérique, créé et rendu dans son fil.
+func _draw_early() -> void:
+	_early["noise_map"] = _noise()
 	var bake := GpuBake.new()
-	_drawn["layers"] = bake.texture_arrays(0, 9, 1024, "mat", [0, 2, 3, 4, 5, 7])[0]
+	_early["layers"] = bake.texture_arrays(0, 9, 1024, "mat", [0, 2, 3, 4, 5, 7])[0]
 	bake.dispose()
+
+
+## Dans un fil, une fois la carte lue : ses images, le tracé des rivières et les teintes.
+func _draw_maps(relief: PackedByteArray) -> void:
+	_drawn["map_relief"] = _picture(relief, Image.FORMAT_RGBA8)
+	_drawn["map_height"] = _picture(_altitude, Image.FORMAT_RF)
+	_drawn["map_climate"] = _picture(climate, Image.FORMAT_RGBA8)
+	_drawn["map_ground"] = _picture(ground_kind, Image.FORMAT_RGBA8)
+	_drawn["map_lake"] = _picture(_lakes.to_byte_array(), Image.FORMAT_RF)
+	_trace_streams(_altitude.to_float32_array(), ground_kind)
+	_drawn.merge(Tints.make(climate, ground_kind))
 
 
 ## Climat et nature du sol sont lus.
@@ -135,9 +153,10 @@ func has_climate() -> bool:
 	return _stage > 2
 
 
-func _wait_task() -> void:
-	WorkerThreadPool.wait_for_task_completion(_task)
-	_task = -1
+func _wait_tasks() -> void:
+	for task in _tasks:
+		WorkerThreadPool.wait_for_task_completion(task)
+	_tasks.clear()
 
 
 ## Température moyenne d'un lieu, en degrés. La carte la garde de 0 à 100, étirée sur un octet.
@@ -211,7 +230,7 @@ func step(delta: float, most := 4) -> void:
 			_wide.blit_rect(part, Rect2i(0, 0, WIDE_TILE, WIDE_TILE), spot)
 			_wide_left -= 1
 			if _wide_left == 0:
-				_wide_task = WorkerThreadPool.add_task(_finish_wide.bind(true))
+				_wide_task = WorkerThreadPool.add_task(_finish_wide)
 			continue
 		var tier := id / (KEPT * KEPT)
 		var number := id % (KEPT * KEPT)
@@ -223,8 +242,7 @@ func step(delta: float, most := 4) -> void:
 	if _wide_task >= 0 and WorkerThreadPool.is_task_completed(_wide_task):
 		WorkerThreadPool.wait_for_task_completion(_wide_task)
 		_wide_task = -1
-		textures["world_height"] = ImageTexture.create_from_image(_wide)
-		_wide_done = true
+		_show_wide()
 	if _wide_done:
 		world_ready = minf(world_ready + delta / MELT, 1.0)
 	for tier in TIERS:
@@ -250,8 +268,7 @@ func settled() -> bool:
 
 
 func close() -> void:
-	if _task >= 0:
-		_wait_task()
+	_wait_tasks()
 	if _wide_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_wide_task)
 		_wide_task = -1
@@ -344,22 +361,33 @@ func _weigh() -> void:
 
 
 ## Le monde à 24 m, gardé sur disque : son calcul prend une dizaine de secondes. La clé porte la carte
-## et le pont lui-même : un changement de l'un ou de l'autre le refait.
-func _ask_wide(altitude: PackedByteArray) -> void:
+## et le pont lui-même : un changement de l'un ou de l'autre le refait. Dans un fil : l'empreinte du pont
+## et la lecture figeaient l'image où la planète apparaît.
+func _find_wide() -> void:
 	var context := HashingContext.new()
 	context.start(HashingContext.HASH_MD5)
-	context.update(altitude)
+	context.update(_altitude)
 	var bridge := FileAccess.get_md5("res://addons/propagule/bin/godot_bridge.dll")
 	var key := "%s%s" % [context.finish().hex_encode().left(12), bridge.left(8)]
-	var path := CACHE + "wide_%s.bin" % key
+	_wide_path = CACHE + "wide_%s.bin" % key
 	DirAccess.make_dir_recursive_absolute(CACHE)
-	set_meta("wide_path", path)
-	var kept := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
+	var kept := PackedByteArray()
+	if FileAccess.file_exists(_wide_path):
+		kept = FileAccess.get_file_as_bytes(_wide_path)
 	if kept.size() == WIDE.x * WIDE.y * 4:
 		_wide = Image.create_from_data(WIDE.x, WIDE.y, false, Image.FORMAT_RF, kept)
-		_wide_task = WorkerThreadPool.add_task(_finish_wide.bind(false))
+		_dress_wide()
+	else:
+		_wide = Image.create_empty(WIDE.x, WIDE.y, false, Image.FORMAT_RF)
+
+
+## Montre le monde à 24 m s'il est fait ; sinon demande ses carrés au pont, qui ne répond qu'au fil
+## principal.
+func _show_wide() -> void:
+	if _wide_shown != null:
+		textures["world_height"] = _wide_shown
+		_wide_done = true
 		return
-	_wide = Image.create_empty(WIDE.x, WIDE.y, false, Image.FORMAT_RF)
 	_wide_left = 14 * 7
 	var side := WIDE_TILE * 24000
 	for tile in _wide_left:
@@ -368,19 +396,24 @@ func _ask_wide(altitude: PackedByteArray) -> void:
 		)
 
 
-func _finish_wide(save: bool) -> void:
-	if save:
-		var old := Array(DirAccess.get_files_at(CACHE)).filter(
-			func(name: String) -> bool: return name.begins_with("wide_")
-		)
-		# Quatre mondes gardés au plus, 14 Mo chacun.
-		while old.size() > 3:
-			DirAccess.remove_absolute(CACHE + str(old.pop_front()))
-		var file := FileAccess.open(get_meta("wide_path"), FileAccess.WRITE)
-		if file != null:
-			file.store_buffer(_wide.get_data())
-			file.close()
+## Dans un fil, une fois le dernier carré reçu.
+func _finish_wide() -> void:
+	var old := Array(DirAccess.get_files_at(CACHE)).filter(
+		func(name: String) -> bool: return name.begins_with("wide_")
+	)
+	# Quatre mondes gardés au plus, 14 Mo chacun.
+	while old.size() > 3:
+		DirAccess.remove_absolute(CACHE + str(old.pop_front()))
+	var file := FileAccess.open(_wide_path, FileAccess.WRITE)
+	if file != null:
+		file.store_buffer(_wide.get_data())
+		file.close()
+	_dress_wide()
+
+
+func _dress_wide() -> void:
 	_wide.generate_mipmaps()
+	_wide_shown = ImageTexture.create_from_image(_wide)
 
 
 ## Quatre bruits indépendants, répartis également de 0 à 1 : leur moyenne est 0,5 à tous les mips.

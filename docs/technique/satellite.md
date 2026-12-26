@@ -57,6 +57,15 @@ Régler les propriétés de `PlanetView` (`fov`, `clouds`, `floor_pace`, `aside`
 - **La carte se lit une étape par image** (`read_map`), et le tracé des rivières se calcule dans un fil : l'écran d'attente du globe ne se fige pas.
 - **La fenêtre d'un étage est calée sur ses carrés, pas sur le point visé.** Au-delà, l'étage boucle et montrerait les hauteurs du bord opposé.
 
+## L'attente de la planète (essayé le 26/12)
+
+But : retirer l'à-coup de 0,1 à 0,4 s où la planète apparaît. L'image ne change pas : vue du satellite identique à l'octet, écran du globe pareil aux nuages près, qui bougent. **L'à-coup n'est pas supprimé** : il reste deux ou trois images de 0,09 à 0,11 s à l'arrivée, avant comme après, sur une machine chargée. Reste à mesurer au calme (phase 3) ; premier suspect, pas prouvé : les appels `overview`, qui restent sur le fil principal.
+
+- **Dès `open`**, un fil prépare le bruit et les neuf matières, qui ne doivent rien à la planète.
+- **Une fois la carte lue**, un fil fait ses cinq images, les rivières et les teintes ; un autre calcule l'empreinte de la DLL et relit le sol à 24 m. Le fil principal ne garde que les appels au pont, qui ne répond qu'à lui.
+- **Le shader du sol se prépare pendant l'attente** : la planète est dessinée deux images avec toutes ses mailles réduites à un point. Rien ne se voit.
+- **Les matières du monde ouvert** (13 couches et les feuilles) se cuisent sur disque pendant ce temps, dans un fil à priorité basse (`WorldMatters`, `planet_view.gd`). Leur nombre passe en argument : `GpuBake.least_mats`, commun à tous les fils, n'est pas touché. Déjà sur disque, elles ne sont pas relues. Quitter l'écran n'attend pas ce fil ; fermer le jeu l'attend (5 s à l'essai), une seule fois. Ce n'est pas lui qui retient la fermeture : le calcul de la planète, attendu par le pont, la retenait déjà une dizaine de secondes. Si `open_land.gd` ou `landscape_proof.gd` change ses demandes, changer `WANTED`.
+
 ## Écarts au contrat
 
 - Le pas de 24 m couvre le monde entier, et non un carré autour du point visé : les ravines se voient dès l'orbite. Premier calcul d'une graine : une dizaine de secondes, puis relu sur disque. Le cache se refait seul si la carte ou la DLL du pont change.

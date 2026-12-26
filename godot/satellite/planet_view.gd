@@ -9,8 +9,69 @@ const PlanetData := preload("res://satellite/planet_data.gd")
 const PlanetMesh := preload("res://satellite/planet_mesh.gd")
 const GroundShader := preload("res://satellite/shaders/ground.gdshader")
 const SkyShader := preload("res://satellite/shaders/sky.gdshader")
+const GpuBake := preload("res://landscape/gpu_bake.gd")
 ## Les nuages s'effacent entre ces deux altitudes.
 const CLOUDS := Vector2(3500.0, 9000.0)
+
+
+## Prépare sur disque les matières et les feuilles du monde ouvert pendant que la planète se calcule : au
+## premier lancement, elles figeaient l'entrée 6 à 8 s. Accroché à la racine : quitter l'écran ne l'attend
+## pas, seule la fermeture du jeu l'attend.
+class WorldMatters:
+	extends Node
+
+	const NAME := "WorldMatters"
+	## Les demandes d'`open_land.gd` et de `landscape_proof.gd` : premier motif, couches, dossier,
+	## couches lues. Si l'une change, celle d'ici ne sert plus à rien, sans autre dommage.
+	## `least_mats` n'est pas touché : le nombre passe en argument, aucun fil ne se gêne.
+	const WANTED := [
+		[0, 13, 1024, "mat", [0, 2, 3, 4, 5, 7]], [16, 6, 1024, "leaf", [0, 1, 2, 3, 4, 5]]
+	]
+
+	var _thread := Thread.new()
+	var _stop := false
+
+	static func start(under: Node) -> void:
+		if under.has_node(NAME) or RenderingServer.get_rendering_device() == null:
+			return
+		var node := WorldMatters.new()
+		node.name = NAME
+		node.process_mode = Node.PROCESS_MODE_ALWAYS
+		under.add_child.call_deferred(node)
+
+	func _ready() -> void:
+		_thread.start(_bake, Thread.PRIORITY_LOW)
+
+	func _process(_delta: float) -> void:
+		if not _thread.is_alive():
+			queue_free()
+
+	func _exit_tree() -> void:
+		_stop = true
+		if _thread.is_started():
+			_thread.wait_to_finish()
+
+	func _bake() -> void:
+		var bake := DiskBake.new()
+		for one: Array in WANTED:
+			if not _stop:
+				bake.callv("texture_arrays", one)
+		bake.dispose()
+
+
+## Le même calcul, pour le disque seul : ce qui y est déjà ne se relit pas.
+class DiskBake:
+	extends GpuBake
+
+	func _load_images(path: String, count: int, res: int) -> Array[Image]:
+		var images: Array[Image] = []
+		var file := FileAccess.open(path, FileAccess.READ)
+		var size := Image.create_empty(res, res, true, Image.FORMAT_RGBA8).get_data().size()
+		if file != null and file.get_length() == size * count:
+			for _i in count:
+				images.append(Image.create_empty(1, 1, false, Image.FORMAT_RGBA8))
+		return images
+
 
 var orbit := Orbit.new()
 var data := PlanetData.new()
@@ -48,6 +109,8 @@ var _mesh := PlanetMesh.new()
 var _ground := ShaderMaterial.new()
 var _sky := ShaderMaterial.new()
 var _idle_turn := 0.0
+## Image où la planète a commencé à se dessiner à vide ; -1 : fini.
+var _warm_from := -1
 
 
 ## Lance le calcul de la planète et monte la scène. `false` : le pont ne sait pas la calculer.
@@ -58,6 +121,8 @@ func open(world_seed: int, crowns := 1.0, view_mode := 0) -> bool:
 	_ground.set_shader_parameter("view_mode", view_mode)
 	var good: bool = data.open(world_seed)
 	_build()
+	if good and is_inside_tree():
+		WorldMatters.start(get_tree().root)
 	return good
 
 
@@ -71,6 +136,9 @@ func _notification(what: int) -> void:
 
 ## Avance la lecture de la planète. `true` : elle peut se montrer.
 func read() -> bool:
+	if _warm_from >= 0 and Engine.get_frames_drawn() > _warm_from + 1:
+		_mesh.visible = false
+		_warm_from = -1
 	if data.map == null:
 		return false
 	if not data.ready:
@@ -92,9 +160,13 @@ func _build() -> void:
 	camera.far = 5e5
 	add_child(camera)
 	camera.make_current()
-	_mesh.visible = false
 	add_child(_mesh)
 	_mesh.build(_ground)
+	# Dessinée deux images à vide, toutes les mailles réduites à un point : la carte graphique prépare la
+	# matière du sol pendant l'attente, pas quand la planète apparaît.
+	for grid: MeshInstance3D in _mesh.get_children():
+		grid.set_instance_shader_parameter("ring", Vector4(0.0, 0.0, 0.0, PlanetMesh.HALF))
+	_warm_from = Engine.get_frames_drawn()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(2.0, 2.0)
 	var back := MeshInstance3D.new()
@@ -200,6 +272,7 @@ func show_planet(delta: float) -> void:
 		_ground.set_shader_parameter(name, values[name])
 		_sky.set_shader_parameter(name, values[name])
 	_mesh.visible = true
+	_warm_from = -1
 
 
 ## Ce que l'œil touche, à la hauteur où le maillage le pose.
