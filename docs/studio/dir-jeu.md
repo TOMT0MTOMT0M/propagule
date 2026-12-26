@@ -12,6 +12,7 @@ Film de présentation livré : 13 plans sur 13 dans le film, un seul écarté (l
 | 2 | L. On ne boit que là où l'on voit de l'eau (demande de Tom, décision 155) | en correctif, `boire/boire.patch` et `boire-betes-pont.patch` (un passage à reporter à la main) | `WATER: PASS` sans fenêtre | dernier tour de Rust jamais compilé ; prochain livrable des vasques de `dir-monde` ; empreintes, essais en jeu |
 | 3 | F. Vol et plongée (décision 161) | commité `3879639` | `MOVES`, `LIFE`, `DEBUG KEYS` : PASS | `world-check`, images 1080p, `juge` |
 | 3 | H. Premiers pas | commité `99266a8` | `HEADLESS-CHECK` et `STEPS` : PASS | images 1080p, `juge`, `LIFE` avec le lot L |
+| avec 1 | **Écosystème branché au jeu (ordre de Tom, décision 168)** | plan écrit : [spec 018](../specs/018-especes-du-monde.md), section 5 bis, décisions 173 à 183, [ADR 0008](../adr/0008-le-pays-vit-dans-core-sim.md) | rien | E7-1a (mode terre d'`eco_sim`) en cours ; E7-1b après le commit des collisions |
 | 4 | Caméra du joueur dans l'herbe haute (défaut vu au tournage) | pas commencé | rien : vu avec la caméra du film, à vérifier avec celle du joueur | spec, puis code, avec `dir-monde` pour la hauteur de l'herbe |
 | ensuite | Caméra du gîte ; D. pause ; J1. verre et HUD ; J2. La Trame ; `trame_proof` ; B. noms des espèces ; J3. règles pures ; retouches de l'arrivée | écrits, en correctif | en partie | essais en jeu et `juge` (détail dans la note) |
 | ensuite | G. Signes avant une charge ; J5. Entrée dans le monde ; bêtes du lot C | consignes seules | rien | tout |
@@ -88,7 +89,7 @@ Ce qu'elles disent :
    **Défauts connus du monde ouvert** : on traverse les parois du gîte et une bête immobile ; caméra serrée dans le gîte ; rivières invisibles, on boit au sol sur le mot « Boire » ; les espèces n'ont pas de nom dans la phrase de mort ; l'annonce d'une chasseuse à 40 m se lit mal ; « La chute t'a blessée » vu après un voyage du pilote, cause non cherchée ; pas de menu de pause ; restes signalés à la fermeture avec `--world=open` (interface de `game.gd` créée sans servir).
 2. Rondes lues jusqu'à `00c4d6a` : tout passe, cellule et globe compris.
 3. Textes qui nomment encore la vraie Terre (décision 120) : `docs/propositions/monde.md` § 4. L'ouverture est à `dir-technique` (décision 131).
-4. Puis E7a, quand E4 de `dir-creatures` est là. À prévoir (son message du 25/12) : `species_from` peut rendre `None`, il faut alors l'essai de graine suivant (règle 22) ; `Reference` gagne `bulk_cm2`, à sauvegarder ; taille 48 acceptée par `creature_mesh` ; sur 12 mondes de 48 espèces, 6 corps introuvables, deux au plus par monde ; ne figer aucune espèce dans une sauvegarde de test avant son étape 3, les traits du corps changent encore.
+4. Remplacé le 26/12 par les étapes E7-1 à E7-8 de la spec 018. À prévoir (son message du 25/12) : `species_from` peut rendre `None`, il faut alors l'essai de graine suivant (règle 22) ; `Reference` gagne `bulk_cm2`, à sauvegarder ; taille 48 acceptée par `creature_mesh` ; sur 12 mondes de 48 espèces, 6 corps introuvables, deux au plus par monde ; ne figer aucune espèce dans une sauvegarde de test avant son étape 3, les traits du corps changent encore.
 
 À savoir : deux rivales peuvent avoir des contours proches ; le tirage ignore la température du lieu quand il vérifie qu'un corps se nourrit ; `world.rs` dépasse 1 100 lignes.
 

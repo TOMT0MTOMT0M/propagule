@@ -1,6 +1,27 @@
 # Les espèces du monde : qui vit où, et comment elles réagissent
 
-État au 25/12/2026 : règles écrites et testées en Rust, sur la planète générée ; **pas branchées dans le jeu** (rien ne les appelle encore). Règle : [spec 018](../specs/018-especes-du-monde.md), section 5. Corps et robes : [creatures-faune.md](creatures-faune.md).
+État au 26/12/2026, lu dans le code : la faune tirée **vit dans le monde ouvert**, par les troupeaux ([troupeaux.md](troupeaux.md)). Ses nombres ne changent jamais : `eco_sim` n'est relié à rien. Règle : [spec 018](../specs/018-especes-du-monde.md), sections 5 et 5 bis (le branchement). Corps et robes : [creatures-faune.md](creatures-faune.md).
+
+## Ce qui tourne en jeu, et ce qui ne tourne pas
+
+| Sujet | État | Où |
+|---|---|---|
+| Carte, climat, provinces | en jeu | `fauna/atlas.rs:33,38` ; `climate_at` lu dans `herds/sow.rs:176, 244, 257` |
+| Tirage des espèces | en jeu, une fois par partie | `godot_bridge/src/herds.rs:150`, ouvert par `open_herds.gd:133` |
+| Corps d'une espèce | en jeu, tiré à la première approche, sur le fil principal | `godot_bridge/src/herds.rs:192`, puis `fauna.rs:116` |
+| Nombre de bêtes par troupeau | en jeu, mais fixe : 3 à 8, 2 à 4 ou 1 à 3 selon le régime, fonction de la graine | `herds/sow.rs:56-73, 163` |
+| Réactions au joueur | en jeu | `herds/mind.rs` par `fauna::react` ; `may_press` dans `herds.rs:322` |
+| Coup d'une bête sur le joueur | en jeu | `open_life.gd:623`, `WildSim.strike` |
+| Naissance protégée trois jours (règle 23) | en jeu : le jour est donné à l'ouverture et à chaque aube | `herds.rs:346`, `open_life.gd:462` |
+| Niveaux qui dérivent (`gap_at`) | codé, figé : le cran du joueur vaut toujours 0 | `RUNG`, `godot_bridge/src/herds.rs:26` |
+| Confiance (`trust_after`, `set_trust`) | codée, jamais appelée : elle reste à 0 | `fauna/react.rs`, `herds.rs:219` |
+| Attaque du joueur sur une bête | codée côté réactions (`Player::struck`), jamais remplie | `herds.rs:77` |
+| Naissances, morts | absentes ; aucune bête ne peut mourir | |
+| Prédation entre espèces | codée dans `eco_sim`, pour des cellules dans l'eau ; absente en jeu | `eco_sim/src/step.rs`, `genome.rs:301` |
+| Mutations, espèces nouvelles | codées dans `eco_sim`, pour l'eau ; absentes en jeu | `eco_sim/src/evolution.rs` |
+| Sauvegarde | la graine, le lieu et la vie du joueur ; ni espèce, ni nombre, ni confiance | `open_world.gd:675`, `core_sim/src/wild/save.rs` |
+
+Conséquence : une partie rechargée refait la même faune depuis sa graine. Si `SPECIES_VERSION` ou `FAUNA_VERSION` monte, les bêtes changent (décision 152), jusqu'à l'étape E7-3b.
 
 ## Ce que ça fait
 
@@ -98,15 +119,16 @@ La porte vers la carte est dans `fauna/atlas.rs`. Tout changement de tirage ou d
 
 ## Limites
 
-- Tirage provisoire : `eco_sim` remplacera la source (lot E7d), pas l'interface.
-- `eco_sim` s'arrête à 40 espèces : à relever quand il sera relié (E7d).
+- Les nombres ne bougent pas : E7-1 à E7-5 de la spec 018 les relient à `eco_sim`. Le tirage reste la source des espèces de départ.
+- `eco_sim` s'arrête à 40 espèces par défaut, et ses règles sont celles d'une eau : il lui faut un mode terre (E7-1a).
+- `species_from` ne garde pas toujours le même animal quand un trait bouge un peu : ne pas y brancher de mutation (règle 74).
 - Les dix lieux de naissance vont encore changer de place : relancer alors le compte et la page.
 - Deux lieux de naissance dans la même province ont la même faune à graine égale.
 - La glace, le désert et le marais font la moitié des provinces ; le maquis n'en a qu'une sur 287. La page le montre : c'est la carte, pas la faune.
 - Quatre caractères et cinq régimes seulement : d'une bête à l'autre, les mêmes phrases reviennent.
 - Deux voisines au climat trop différent ne partagent aucune espèce.
 - Masse tenue entre 0,6 et 2 457 kg : au-delà, le niveau ne se lit plus dans la masse. Les fourchettes suivent la règle 7 (décision 125) : 0,2 à 0,6 fois la nôtre un cran au-dessous, 2,5 à 8 fois un cran au-dessus. Aux deux bouts, valeurs provisoires : 0,05 à 0,2 et 8 à 16 (lot E5).
-- La blessure de la charge à +2, la limite « une fois par jour » de la confiance et le gîte partagé sont à l'appelant (E7a, E7b).
+- La limite « une fois par jour » de la confiance et le gîte partagé sont à l'appelant (E7-6). La blessure de la charge est en jeu.
 - « Coffre large » en altitude n'a pas de trait : laissé de côté avec `dir-creatures`.
-- `traits(gap, player_g)` attend l'écart et la masse du joueur figés au dernier changement de corps de l'espèce (règle 22). Leur sauvegarde n'est pas écrite (E4 et E7a).
-- Rien ne vérifie encore que deux espèces d'un même biome ont des corps bien distincts : à régler avec `dir-creatures` au lot E4, sur la faune entière.
+- `traits(gap, player_g)` attend l'écart et la masse du joueur figés au dernier changement de corps de l'espèce (règle 22). Aujourd'hui, ce sont ceux du corps de naissance, refaits à chaque ouverture. Leur sauvegarde n'est pas écrite (E7-3b).
+- Rien ne vérifie en jeu que deux espèces d'un même biome ont des corps bien distincts : chaque corps se tire seul, sans la distance que `species::draw` impose aux planches.

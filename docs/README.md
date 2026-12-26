@@ -170,6 +170,7 @@ Comment marche le son, comment l'essayer et le brancher. Tout est calculé par l
 | [0004](adr/0004-passage-a-godot-4.8.md) | Passage à Godot 4.8 | à jour |
 | [0005](adr/0005-monde-continu.md) | Monde continu : coordonnées, morceaux, hauteur unique | proposé |
 | [0006](adr/0006-grottes-locales.md) | Grottes locales : volumes posés sur le champ de hauteur | proposé |
+| [0008](adr/0008-le-pays-vit-dans-core-sim.md) | L'écosystème vit dans `core_sim`, gardé en instantané | accepté, provisoire |
 
 ## `references/` : études avant de construire
 
