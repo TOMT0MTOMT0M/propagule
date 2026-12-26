@@ -8,8 +8,11 @@ const APPENDAGE := preload("res://creature/shaders/appendage.gdshader")
 const SAC := preload("res://creature/shaders/sac.gdshader")
 const STEPS := 7
 const EYE := preload("res://creature/shaders/eye.gdshader")
+const Tones := preload("res://creature/scripts/coat_tones.gd")
 ## Cases de la grille des sommets, en nombre sur la plus grande dimension du corps.
 const GRID := 14.0
+## Part d'une lueur qui reste en plein jour, quand elle n'est faite que pour l'ombre.
+const DAY_GLOW := 0.08
 
 var _points: PackedVector3Array
 var _normals: PackedVector3Array
@@ -38,6 +41,10 @@ var _lights: Array[Array] = []
 var _vigor := 1.0
 ## La nuit, de 0 à 1.
 var _dark := 0.0
+## Vrai : les lueurs des pièces suivantes ne se voient que dans l'ombre.
+var _shade_only := false
+## Les teintes de la robe (`coat_tones.gd`).
+var _tones := {}
 var _clock := 0.0
 ## Traîne des appendices : elle retarde, dépasse, revient.
 var _trail := Vector3.ZERO
@@ -46,6 +53,11 @@ var _nape := Vector3.ZERO
 ## Sommets rangés par case (`sort_points`), partagés par les corps d'une même espèce : lus, jamais
 ## modifiés.
 var _grid := {}
+
+
+## La robe du corps (`look["skin"]`) : à donner avant `setup`.
+func wear(skin: Dictionary) -> void:
+	_tones = Tones.of(skin)
 
 
 ## `grid` : `sort_points` des sommets de `data`.
@@ -189,6 +201,8 @@ func material(name: String, values: Dictionary, sail := false) -> void:
 		"i": PackedInt32Array()
 	}
 	_appendages.append(made)
+	if _shade_only and float(values.get("glow", 0.0)) > 0.0:
+		_lights.append([made, float(values["glow"]), true])
 	if sail:
 		_sails.append(made)
 
@@ -331,6 +345,7 @@ func _vertex(
 
 ## Construit les mailles des brins ; à appeler une fois, après le dernier.
 func finish() -> void:
+	_light_up()
 	for name: String in _mesh:
 		var m: Dictionary = _mesh[name]
 		if m.i.is_empty():
@@ -413,14 +428,15 @@ func _face_axes() -> Vector3:
 	return Vector3(3.7, 3.2, 2.5) * _unit
 
 
-## Le renflement qui porte les yeux : disque clair devant, cerne sombre autour de chaque œil, cuir
-## de la robe derrière.
+## Le renflement qui porte les yeux : disque couleur du ventre devant, cerne sombre autour de
+## chaque œil, cuir de la robe derrière.
 func _build_face() -> void:
 	const AROUND := 64
 	const UPWARD := 48
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var axes := _face_axes()
+	var ring := (_tones["dark"] as Color).darkened(0.7)
 	for j in UPWARD + 1:
 		var lat := PI * (float(j) / UPWARD - 0.5)
 		for i in AROUND + 1:
@@ -429,13 +445,13 @@ func _build_face() -> void:
 			var p := n * axes
 			var grain := sin(n.x * 23.0 + n.y * 7.0) * sin(n.y * 19.0 - n.z * 11.0)
 			var front := smoothstep(0.22, 0.5, n.z + grain * 0.05)
-			var tone := Color(0.13, 0.11, 0.10).lerp(Color(0.80, 0.70, 0.50), front)
+			var tone: Color = (_tones["base"] as Color).lerp(_tones["belly"], front)
 			# Liseré brun autour du disque : le visage a un bord.
 			var rim := 1.0 - smoothstep(0.03, 0.13, absf(n.z + grain * 0.05 - 0.24))
-			tone = tone.lerp(Color(0.30, 0.09, 0.04), rim)
+			tone = tone.lerp(_tones["dark"], rim)
 			for eye_data: Dictionary in _face_eyes:
 				var k: float = (_face_at + p).distance_to(eye_data["at"]) / float(eye_data["size"])
-				tone = tone.lerp(Color(0.035, 0.022, 0.016), 1.0 - smoothstep(1.12, 1.42, k))
+				tone = tone.lerp(ring, 1.0 - smoothstep(1.12, 1.42, k))
 			tool.set_color(tone * (1.0 + grain * 0.12))
 			tool.set_normal((n / axes).normalized())
 			tool.add_vertex(p)
@@ -521,7 +537,7 @@ func sac(
 	for key: String in values:
 		skin.set_shader_parameter(key, values[key])
 	skin.set_shader_parameter("phase", _random.randf() * 10.0)
-	_lights.append([skin, float(values.get("glow", 0.0))])
+	_lights.append([skin, float(values.get("glow", 0.0)), _shade_only])
 	var node := MeshInstance3D.new()
 	node.mesh = ball
 	node.material_override = skin
@@ -571,16 +587,17 @@ func vigor(value: float) -> void:
 	if absf(value - _vigor) < 0.02:
 		return
 	_vigor = value
-	for light: Array in _lights:
-		if light[0] is ShaderMaterial:
-			(light[0] as ShaderMaterial).set_shader_parameter("glow", light[1] * value)
 	_light_up()
 
 
-## Les lampes seules : en plein jour, une lueur si faible n'éclaire ni l'eau ni la roche.
+## `_lights` : [matière ou lampe, force, faite pour l'ombre]. En plein jour, une lueur si faible
+## n'éclaire ni l'eau ni la roche : les lampes s'éteignent.
 func _light_up() -> void:
 	for light: Array in _lights:
-		if light[0] is Light3D:
+		if light[0] is ShaderMaterial:
+			var shown: float = lerpf(DAY_GLOW, 1.0, _dark) if light[2] else 1.0
+			(light[0] as ShaderMaterial).set_shader_parameter("glow", light[1] * _vigor * shown)
+		else:
 			var lamp: Light3D = light[0]
 			lamp.light_energy = light[1] * _vigor * _dark
 			lamp.visible = lamp.light_energy > 0.001

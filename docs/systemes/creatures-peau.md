@@ -9,6 +9,7 @@
 | `godot/creature/scripts/living_skin.gd` | `dress` (maillage, matières, yeux, duvet, buée), `live`, `weather`, `wobble`, `stir`, `exhale`, `call_out`, `startle`, `vigor` |
 | `godot/creature/scripts/organs.gd` | outils : crins, vibrisses, membranes, poches, clignement, recherche du sommet le plus proche |
 | `godot/creature/scripts/organs_heritage.gd` | qui porte quoi : organes hérités de la cellule (`grow_heritage`), chasseuse, trois héritages (`grow`) |
+| `godot/creature/scripts/coat_tones.gd` | les teintes des pièces, déduites de la robe |
 | `godot/creature/scripts/skin_presets.gd` | préréglages de peau, d'œil, de duvet, de voix |
 | `godot/creature/shaders/` | `skin`, `eye`, `down`, `appendage`, `sac` |
 | `godot/locomotion/creature.gd` | météo, mouillure, froid, souffle, réception |
@@ -56,6 +57,26 @@ Aucun script commité n'appelle ces deux fonctions : la rive passe par sa mété
 - Iris plafonné à 0,62.
 - Rayons et longerons d'aile (`ray_at`, rempli dans `LivingSkin.dress`) : le motif du corps s'efface sur le premier tiers depuis la racine, puis le tube reste uni (il faisait un pointillé).
 
+## Une pièce prend la robe (spec 023, règles 13 et 14)
+
+Une seule fonction, `coat_tones.gd` (`of`), déduit les teintes de la peau (`look["skin"]`). `LivingSkin.dress` la donne aux organes (`Organs.wear`) avant de les poser ; une robe choisie passe par `Robe.apply`, qui change la peau, et le corps repousse avec ses organes. Une pièce nouvelle lit `_tones` et n'écrit aucune couleur.
+
+| Teinte | Ce que c'est | Qui s'en sert |
+|---|---|---|
+| `base` | le fond, donc la peau au pied de la pièce | racine de toutes les pièces, bulbes |
+| `dark` | le fond × 0,4 | bout de la crête, veines, bord du visage du mât |
+| `light` | le fond aux 55 % vers le ventre | bout des antennes, tige, filaments, perle |
+| `throat` | le ventre, mêlé à la touche vive selon sa force | poche de gorge, qui prolonge la touche |
+| `flesh` | le ventre aux 45 % vers le sang de la peau, saturation 0,5 au plus | bout des branchies, sans lueur |
+| `accent`, `glow` | la touche vive ; la même, en lumière | lueur du leurre et des bulbes |
+
+- **Touche vive** : celle du préréglage si la peau la montre, sinon le fond plus franc (`accent_of` : saturation 0,6 à 0,75, clarté 0,6 à 0,8). Les six teintes de la Trame la portent maintenant (`flush_zone` 0,55) : franche à la gorge, à peine au bas des flancs.
+- **Lueurs** du corps du joueur : 8 % de leur force en plein jour (`DAY_GLOW`), toute leur force la nuit. L'ombre d'un rocher à midi compte comme le jour : le shader ne la connaît pas, seul l'œil s'y adapte.
+- **Hors de la règle** : la chasseuse garde ses crins et ses braises (signal de danger), les trois héritages (lichen, veilleur, pâle) leurs couleurs écrites. L'antenne de la chasseuse (hors braise) et le visage du mât, faits par les outils communs, suivent la robe.
+- **Contrôle** : `godot --headless --path godot --script res://creature/build/robe_check.gd` (aucune couleur écrite ; relevé des familles de teintes vives).
+- **Vu en jeu** (26/12, monde ouvert, 1080p, « élevé », deux robes, même pose avant et après) : crête, branchies et lanterne tiennent au corps ; la nuit, la lanterne éclaire le sol à la teinte de la robe, plus en turquoise. Sur la robe orange et violette, la crête reste grise : son fond × 0,4 perd la teinte.
+- Connu : sur un visage de mât, `_on_face` impose un iris ambre, même si un autre iris est choisi dans la Trame.
+
 ## La voilure
 
 `wing.gdshader` (ailes en étoffe), `veil.gdshader` (nageoires, palmures), motifs et couleur partagés dans `wing_coat.gdshaderinc`.
@@ -101,7 +122,7 @@ Fenêtre 1080p, avec le jeton des fenêtres.
 
 - Crête et crins : brins fins et inégaux, couchés par la vitesse, hérissés à l'alerte.
 - Duvet : sur le dos et la nuque seulement, planté dans la peau, coupé au loin.
-- Leurre : la perle luit jour et nuit, plus pâle quand on a faim ; sa lampe n'éclaire l'eau et la roche que la nuit (`Organs.night`, donné par `LivingSkin.weather`).
+- Leurre : la perle luit à la couleur de la touche vive, à peine le jour, plus pâle quand on a faim ; sa lampe n'éclaire l'eau et la roche que la nuit (`Organs.night`, donné par `LivingSkin.weather`).
 - Chairs : ventre, gorge et cuisses retardent sur leur os ; la peau fronce aux articulations pliées, par plis fins et rompus (larges, réguliers et noirs, ils cerclaient les pattes d'anneaux ; adoucis le 25/12).
 - Réception d'un saut ou d'un vol : les chairs continuent de descendre (`impact`, vitesse × 1,6) et le corps se tasse (`squash`, de -0,07 à 0,12 × `hip_height`).
 - Ébranlement (`jolt`, dans `Creature._land`) : ressort peu amorti (raideur 360, frein 5,5, environ 3 Hz), borné à 0,12 × `hip_height` ; ventre, gorge et cuisses tombent et rebondissent, l'échine tient.

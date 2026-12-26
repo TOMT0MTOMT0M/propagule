@@ -3,6 +3,8 @@ extends RefCounted
 ## sans coût ni effet sur les règles. `apply` est la seule façon de la poser sur une apparence :
 ## l'écran et la rive passent par elle.
 
+const Tones := preload("res://creature/scripts/coat_tones.gd")
+
 const KEYS: Array[String] = ["tint", "pattern", "down", "iris"]
 
 ## Peau, marques, ventre : des robes d'animaux réels (lion, renard, loutre, héron, iguane, lièvre
@@ -133,7 +135,8 @@ static func tag(robe: Dictionary) -> PackedByteArray:
 
 
 ## Pose la robe sur `look` (une apparence à soi, pas un préréglage) ; `size` : échelle du corps.
-## Tout hérité : rien n'est touché. Les organes (`heritage`) restent.
+## Tout hérité : rien n'est touché. Les organes (`heritage`) restent, et prennent leurs teintes
+## dans cette peau (`coat_tones.gd`).
 static func apply(look: Dictionary, robe: Dictionary, size: float) -> Dictionary:
 	var kept := clean(robe)
 	if kept["tint"] > 0:
@@ -174,6 +177,12 @@ static func _tint(look: Dictionary, tint: Dictionary) -> void:
 	skin["color_mark"] = mark
 	skin["color_edge"] = dark
 	skin["color_belly"] = belly
+	# Une seule touche vive, de la teinte du fond, à la gorge et à peine au bas des flancs.
+	skin["color_flush"] = Tones.accent_of(base)
+	skin["flush_zone"] = 0.55
+	skin["flush_for"] = base
+	# Les points lumineux des flancs (Chapelet) luisent de la même teinte.
+	skin["glow_color"] = Tones.of(skin)["glow"]
 	skin["mask_color"] = base.lerp(belly, 0.6)
 	skin["sheen"] = minf(float(skin.get("sheen", 0.0)), 0.06)
 	skin["dust"] = minf(float(skin.get("dust", 0.0)), 0.05)

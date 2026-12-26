@@ -116,6 +116,7 @@ func dress(
 		_material.set_shader_parameter("ray_at", _ray_bones(plan))
 		_puff_size = plan.hip_height * 0.28
 	_organs = Organs.new()
+	_organs.wear(look["skin"])
 	skeleton.add_child(_organs)
 	_organs.setup(data, _kit["grid"], skeleton, binds, look.get("mast_face", true))
 	_mouth = data["mouth"]

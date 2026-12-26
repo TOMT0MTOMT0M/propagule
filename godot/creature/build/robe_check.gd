@@ -1,0 +1,221 @@
+extends SceneTree
+## Contrôle de la règle 13 et relevé de la règle 14 (spec 023), sans fenêtre et sans le pont :
+## `godot --headless --path godot --script res://creature/build/robe_check.gd`
+## Test : aucune couleur écrite dans une pièce portée par le joueur. Relevé : familles de teintes
+## vives par corps et par robe, lues sur les matières que `organs_heritage.gd` fabrique vraiment, sur
+## un corps d'essai (un œuf, un os). Il ne dit rien de l'image.
+
+const Looks := preload("res://creature/scripts/skin_presets.gd")
+const Robe := preload("res://editor/trame_robe.gd")
+const Organs := preload("res://creature/scripts/organs_heritage.gd")
+const SOURCES: Array[String] = [
+	"res://creature/scripts/organs_heritage.gd", "res://creature/scripts/organs.gd"
+]
+## Ce que le joueur ne porte pas (chasseuse, trois héritages), et l'iris, qui ne compte pas.
+const ELSEWHERE: Array[String] = [
+	"_grow_hunter", "_mane", "_grow_lichen", "_grow_veil", "_grow_tail_fan", "_grow_pale", "_on_face"
+]
+const FAMILIES: Array[String] = ["Éventail", "Dalle", "Échasses", "Chapelet"]
+## Teinte vive : saturation d'au moins 0,55 ; deux familles : 30° d'écart au moins.
+const VIVID := 0.55
+const APART := 30.0
+## Sous cette clarté, l'œil voit du noir ou du brun, quelle que soit la saturation.
+const SEEN := 0.25
+## Une lueur plus faible ne se voit pas en plein jour.
+const LIT := 0.4
+
+
+class Bone:
+	var head := Vector3.ZERO
+	var tail := Vector3.ZERO
+	var radius_head := 0.1
+	var radius_tail := 0.1
+
+	func length() -> float:
+		return head.distance_to(tail)
+
+
+class Plan:
+	extends RefCounted
+	var hip_height := 1.0
+	var bones: Array[Bone] = []
+	var head := 2
+	var trunk := PackedInt32Array([0])
+	var neck := PackedInt32Array([1])
+	var tail := PackedInt32Array()
+	var wings: Array = []
+
+
+func _init() -> void:
+	var written := _written()
+	for line in written:
+		print("ROBE: written colour %s" % line)
+	var most := 0
+	for family in FAMILIES.size():
+		for tint in Robe.TINTS.size() + 1:
+			var look := _look(family, tint)
+			var colors := _skin_colors(look)
+			colors.append_array(_organ_colors(look, family))
+			var strict := _hues(colors, 0.0)
+			var seen := _hues(colors, SEEN)
+			most = maxi(most, seen.size())
+			var name: String = "héritée" if tint == 0 else Robe.TINTS[tint - 1]["name"]
+			print("ROBE: %s, %s : %d vives (%d sombres comprises) %s" % [
+				FAMILIES[family], name, seen.size(), strict.size(), seen
+			])
+	var verdict := "PASS" if written.is_empty() else "FAIL"
+	print("ROBE: %s (%d couleurs écrites, %d familles vives au plus)" % [verdict, written.size(), most])
+	quit(0 if written.is_empty() else 1)
+
+
+## Les lignes qui écrivent une couleur dans une pièce portée par le joueur.
+func _written() -> PackedStringArray:
+	var out := PackedStringArray()
+	var color := RegEx.create_from_string(
+		"Color8?\\(\\s*[\\d.\"#]|Color\\.(html|from_hsv|from_string|hex)\\(|Color\\.(?!TRANSPARENT)[A-Z]"
+	)
+	for path in SOURCES:
+		var function := ""
+		var number := 0
+		for line in FileAccess.get_file_as_string(path).split("\n"):
+			number += 1
+			if line.begins_with("func ") or line.begins_with("static func "):
+				function = line.get_slice("func ", 1).get_slice("(", 0)
+			if function in ELSEWHERE or line.strip_edges().begins_with("#"):
+				continue
+			if color.search(line) != null:
+				out.append("%s:%d %s" % [path.get_file(), number, line.strip_edges()])
+	return out
+
+
+func _look(family: int, tint: int) -> Dictionary:
+	var look := Looks.walker(Looks.WALKERS.size() + family)
+	return Robe.apply(look, {"tint": tint}, 1.0)
+
+
+func _skin_colors(look: Dictionary) -> Array[Color]:
+	var skin: Dictionary = look["skin"]
+	var out: Array[Color] = [skin["color_base"], skin["color_belly"]]
+	if float(skin.get("mark_amount", 1.0)) > 0.0:
+		out.append(skin["color_mark"])
+	if float(skin.get("edge_amount", 0.0)) > 0.0:
+		out.append(skin["color_edge"])
+	# Éteinte par `living_skin.gd` quand le fond n'est plus celui de la zone vive.
+	var lit: bool = not skin.has("flush_for") or skin["color_base"].is_equal_approx(skin["flush_for"])
+	if lit and float(skin.get("flush_zone", 0.0)) > 0.0:
+		out.append(skin["color_flush"])
+	if float(skin.get("glow", 0.0)) > LIT:
+		out.append(skin["glow_color"])
+	var veil: Dictionary = look.get("veil", {})
+	for key: String in ["root_color", "edge_color", "mark_color"]:
+		if veil.has(key):
+			out.append(veil[key])
+	if int(look["down"]) > 0:
+		out.append_array([look["down_root"], look["down_tip"]] as Array[Color])
+	return out
+
+
+## Pose les organes sur l'œuf et relit leurs matières, en plein jour.
+func _organ_colors(look: Dictionary, family: int) -> Array[Color]:
+	var plan := _plan()
+	# Les Échasses et le Chapelet ont ici le visage du mât, pour que son code passe aussi.
+	var mast := family >= 2
+	var data := _egg(plan, mast)
+	var skeleton := Skeleton3D.new()
+	root.add_child(skeleton)
+	skeleton.add_bone("body")
+	skeleton.add_bone("eyes")
+	if not mast:
+		skeleton.set_bone_rest(1, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO))
+	var organs := Organs.new()
+	skeleton.add_child(organs)
+	if organs.has_method("wear"):
+		organs.call("wear", look["skin"])
+	organs.setup(
+		data,
+		Organs.sort_points(data["vertices"]),
+		skeleton,
+		skeleton.create_skin_from_rest_transforms(),
+		mast
+	)
+	# Toutes les pièces à la fois : la poche de gorge et la crête demandent plus de 1.
+	organs.grow_heritage({"beater": 1.4, "retort": 1.4, "garner": 1.2, "ember": 1.2}, data, plan)
+	organs.night(0.0)
+	var out: Array[Color] = []
+	for node: Node in skeleton.find_children("*", "MeshInstance3D", true, false):
+		var made := (node as MeshInstance3D).material_override as ShaderMaterial
+		if made == null:
+			continue
+		for key: String in ["root_color", "tip_color", "skin_color"]:
+			var value: Variant = made.get_shader_parameter(key)
+			if value != null:
+				out.append(value)
+		var glow: Variant = made.get_shader_parameter("glow")
+		if glow != null and float(glow) > LIT:
+			out.append(made.get_shader_parameter("glow_color"))
+	skeleton.free()
+	return out
+
+
+func _plan() -> Plan:
+	var plan := Plan.new()
+	for ends: Array in [[-0.6, 0.4], [0.4, 0.7], [0.7, 1.1]]:
+		var bone := Bone.new()
+		bone.head = Vector3(0.0, 1.0, ends[0])
+		bone.tail = Vector3(0.0, 1.0, ends[1])
+		plan.bones.append(bone)
+	return plan
+
+
+func _egg(plan: Plan, mast: bool) -> Dictionary:
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	for j in 24:
+		for i in 32:
+			var lat := PI * (j / 23.0 - 0.5)
+			var lon := TAU * i / 32.0
+			var n := Vector3(sin(lon) * cos(lat), cos(lon) * cos(lat), sin(lat))
+			points.append(n * Vector3(0.35, 0.35, 1.0) + Vector3(0.0, 1.0, 0.2))
+			normals.append(n)
+			bones.append_array([0, 0, 0, 0])
+			weights.append_array([1.0, 0.0, 0.0, 0.0])
+	var eyes: Array = []
+	for side: float in [-1.0, 1.0]:
+		eyes.append({"center": Vector3(side * 0.2, 1.2, 0.8), "radius": 0.05, "bone": 1 if mast else 0})
+	return {
+		"vertices": points,
+		"normals": normals,
+		"bones": bones,
+		"weights": weights,
+		"eyes": eyes,
+		"head": plan.head,
+	}
+
+
+## Les familles de teintes vives, en degrés : la première teinte de chacune.
+func _hues(colors: Array[Color], darkest: float) -> PackedInt32Array:
+	var hues: Array[float] = []
+	for color in colors:
+		if color.s >= VIVID and color.v >= darkest and color.v > 0.0:
+			hues.append(color.h * 360.0)
+	hues.sort()
+	var out := PackedInt32Array()
+	if hues.is_empty():
+		return out
+	# Le cercle s'ouvre à son plus grand vide.
+	var start := 0
+	var widest := -1.0
+	for k in hues.size():
+		var gap := fposmod(hues[k] - hues[k - 1], 360.0) if hues.size() > 1 else 360.0
+		if gap > widest:
+			widest = gap
+			start = k
+	var first := -1000.0
+	for k in hues.size():
+		var hue: float = hues[(start + k) % hues.size()]
+		if first < 0.0 or fposmod(hue - first, 360.0) >= APART:
+			first = hue
+			out.append(roundi(hue))
+	return out

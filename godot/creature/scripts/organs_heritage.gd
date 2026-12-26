@@ -9,6 +9,8 @@ extends "organs.gd"
 ## chaque famille, 1 pour la cellule de départ : battant (voile d'échine, antennes), cornue
 ## (branchies externes, poche de gorge), grenier (bulbes de réserve), braise (leurre lumineux).
 ## Un corps ailé garde le dos nu : les voiles repliées s'y couchent.
+## Couleurs : `_tones` seulement (spec 023, règle 13). Au pied, la peau voisine ; la lignée se lit
+## à la forme.
 func grow_heritage(genes: Dictionary, data: Dictionary, plan: RefCounted) -> void:
 	var u: float = plan.hip_height
 	var skull: RefCounted = plan.bones[plan.head]
@@ -16,12 +18,13 @@ func grow_heritage(genes: Dictionary, data: Dictionary, plan: RefCounted) -> voi
 	var back: float = plan.bones[plan.trunk[0]].head.z
 	var chest: float = plan.bones[plan.trunk[-1]].tail.z
 	var winged: bool = not plan.wings.is_empty()
-	_antennae(data, head, genes["beater"], Color(0.25, 0.95, 0.80))
+	_shade_only = true
+	_antennae(data, head, genes["beater"])
 	if genes["beater"] > 1.05:
 		var rear: float = chest if winged else lerpf(back, chest, 0.05)
 		var front: float = skull.head.z - head * 0.25
 		var tall: float = u * clampf(0.30 + 0.24 * (genes["beater"] - 1.0), 0.30, 0.60)
-		_crest(rear, front, u, tall, Color(0.08, 0.10, 0.20), Color(0.20, 0.50, 0.62))
+		_crest(rear, front, u, tall)
 	_gills(plan, u, genes["retort"])
 	_bulbs(plan, u, back, chest, genes["garner"], winged)
 	_lure(plan, u, genes["ember"])
@@ -88,19 +91,20 @@ func _mane(rear: float, front: float, u: float) -> void:
 			bristle("mane", at, way, bend, long, u * _random.randf_range(0.007, 0.012))
 
 
-func _antennae(data: Dictionary, head: float, force: float, light: Color) -> void:
+## `ember` : la braise du bout, propre aux chasseurs ; sans elle, l'antenne ne luit pas.
+func _antennae(data: Dictionary, head: float, force: float, ember := Color.TRANSPARENT) -> void:
 	var eyes: Array = data["eyes"]
 	if eyes.is_empty():
 		return
 	material(
 		"antenna",
 		{
-			"root_color": Color(0.14, 0.09, 0.06),
-			"tip_color": Color(0.55, 0.40, 0.26),
+			"root_color": _tones["base"],
+			"tip_color": _tones["light"],
 			"sway": 0.12,
 			"droop": 0.36,
-			"glow": 2.0,
-			"glow_color": light
+			"glow": 2.0 if ember.a > 0.0 else 0.0,
+			"glow_color": ember
 		}
 	)
 	var long := head * clampf(1.1 + 1.5 * (force - 1.0), 0.8, 2.8)
@@ -125,20 +129,19 @@ func _antennae(data: Dictionary, head: float, force: float, light: Color) -> voi
 			)
 
 
-## Voile en lambeaux sur l'échine, en deux rangs ouverts en V.
-func _crest(rear: float, front: float, u: float, tall: float, root: Color, tip: Color) -> void:
+## Voile en lambeaux sur l'échine, en deux rangs ouverts en V : elle continue le dos et fonce vers
+## le bout, comme la crinière du zèbre.
+func _crest(rear: float, front: float, u: float, tall: float) -> void:
 	material(
 		"sail",
 		{
-			"root_color": root,
-			"tip_color": tip,
+			"root_color": _tones["base"],
+			"tip_color": _tones["dark"],
 			"opacity": 0.78,
 			"ribs": 1.0,
 			"ragged": 1.0,
 			"sway": 0.16,
-			"droop": 0.20,
-			"glow": 0.22,
-			"glow_color": tip
+			"droop": 0.20
 		},
 		true
 	)
@@ -155,17 +158,16 @@ func _crest(rear: float, front: float, u: float, tall: float, root: Color, tip: 
 			sail("sail", line, heights, Vector3(side * 0.55, 0.9, -1.0))
 
 
-## Branchies externes de part et d'autre du cou ; une poche à la gorge si la cornue a grossi.
+## Branchies externes de part et d'autre du cou, couleur de chair et sans lueur ; une poche
+## à la gorge si la cornue a grossi.
 func _gills(plan: RefCounted, u: float, force: float) -> void:
 	material(
 		"gill",
 		{
-			"root_color": Color(0.22, 0.05, 0.10),
-			"tip_color": Color(0.72, 0.34, 0.48),
+			"root_color": _tones["base"],
+			"tip_color": _tones["flesh"],
 			"sway": 0.20,
-			"droop": 0.20,
-			"glow": 0.5,
-			"glow_color": Color(0.85, 0.35, 0.70)
+			"droop": 0.20
 		}
 	)
 	var neck: RefCounted = (
@@ -204,7 +206,7 @@ func _gills(plan: RefCounted, u: float, force: float) -> void:
 		nearest(middle + Vector3.DOWN * r * 1.4),
 		Vector3(r * 0.60, r * 0.58, r * 1.0) * clampf(force * 0.8, 0.9, 1.4),
 		r * 0.40,
-		{"skin_color": Color(0.36, 0.20, 0.12), "vein_color": Color(0.14, 0.03, 0.05)},
+		{"skin_color": _tones["throat"], "vein_color": (_tones["flesh"] as Color).darkened(0.6)},
 		0.9,
 		0.09
 	)
@@ -231,10 +233,10 @@ func _bulbs(
 			Vector3(own, own * 0.75, own * 1.45),
 			own * 0.30,
 			{
-				"skin_color": Color(0.20, 0.11, 0.06),
-				"vein_color": Color(0.08, 0.03, 0.02),
+				"skin_color": _tones["base"],
+				"vein_color": _tones["dark"],
 				"glow": 0.7 + 0.3 * force,
-				"glow_color": Color(0.30, 0.92, 0.55),
+				"glow_color": _tones["glow"],
 				"opacity": 0.8
 			},
 			0.2,
@@ -250,11 +252,11 @@ func _lure(plan: RefCounted, u: float, force: float) -> void:
 	material(
 		"stalk",
 		{
-			"root_color": Color(0.22, 0.12, 0.06),
-			"tip_color": Color(0.50, 0.52, 0.40),
+			"root_color": _tones["base"],
+			"tip_color": _tones["light"],
 			"sway": 0.0,
 			"glow": 0.8,
-			"glow_color": Color(0.22, 0.92, 0.80)
+			"glow_color": _tones["glow"]
 		}
 	)
 	# La tige ne traîne pas : la perle doit rester à son bout.
@@ -262,12 +264,12 @@ func _lure(plan: RefCounted, u: float, force: float) -> void:
 	material(
 		"lure",
 		{
-			"root_color": Color(0.14, 0.07, 0.05),
-			"tip_color": Color(0.45, 0.62, 0.55),
+			"root_color": _tones["base"],
+			"tip_color": _tones["light"],
 			"sway": 0.30,
 			"droop": 0.55,
 			"glow": 2.0,
-			"glow_color": Color(0.22, 0.92, 0.80)
+			"glow_color": _tones["glow"]
 		}
 	)
 	var brow: Vector3 = skull.head.lerp(skull.tail, 0.42)
@@ -285,11 +287,11 @@ func _lure(plan: RefCounted, u: float, force: float) -> void:
 	pearl.rings = 12
 	var skin := ShaderMaterial.new()
 	skin.shader = SAC
-	skin.set_shader_parameter("skin_color", Color(0.20, 0.34, 0.30))
-	skin.set_shader_parameter("vein_color", Color(0.05, 0.08, 0.10))
+	skin.set_shader_parameter("skin_color", _tones["light"])
+	skin.set_shader_parameter("vein_color", _tones["dark"])
 	skin.set_shader_parameter("glow", 2.6 + force)
-	skin.set_shader_parameter("glow_color", Color(0.22, 0.92, 0.80))
-	_lights.append([skin, 2.6 + force])
+	skin.set_shader_parameter("glow_color", _tones["glow"])
+	_lights.append([skin, 2.6 + force, _shade_only])
 	var node := MeshInstance3D.new()
 	node.mesh = pearl
 	node.material_override = skin
@@ -302,12 +304,12 @@ func _lure(plan: RefCounted, u: float, force: float) -> void:
 		var out := Vector3(cos(around) * 0.5, -0.8, sin(around) * 0.5)
 		_hang("lure", i, tip, out, head * _random.randf_range(0.2, 0.42), head * 0.022)
 	var lamp := OmniLight3D.new()
-	lamp.light_color = Color(0.22, 0.92, 0.80)
+	lamp.light_color = _tones["glow"]
 	lamp.light_energy = 0.22 * force
 	lamp.omni_range = u * 3.0
 	lamp.light_volumetric_fog_energy = 0.2
 	pin(lamp, bone, Transform3D(Basis(), tip))
-	_lights.append([lamp, lamp.light_energy])
+	_lights.append([lamp, lamp.light_energy, _shade_only])
 	_light_up()
 
 
