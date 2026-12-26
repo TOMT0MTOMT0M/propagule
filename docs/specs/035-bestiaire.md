@@ -106,6 +106,7 @@ Il se remplit en jouant. Il n'y a rien à cocher, aucun menu à remplir, aucune 
 | Régime, tempérament, écart de niveau | 3 |
 | Première rencontre : jour, heure, province, paysage | 8 |
 | Première rencontre : date réelle, donnée par Godot, en jours | 4 |
+| `PLANET_VERSION` et `FAUNA_VERSION` de ce jour-là : un même voyage peut réunir des bêtes de deux planètes (règle 13), et la province ne se lit qu'avec la sienne | 8 |
 | Observations acquises (4 bits), vue vivante ou non | 1 |
 | Jour de chaque observation | 16 |
 | Hauteur et masse du joueur ce jour-là | 12 |
@@ -114,8 +115,8 @@ Il se remplit en jouant. Il n'y a rien à cocher, aucun menu à remplir, aucune 
 | Jour de la dernière forme, présente ou non | 5 |
 | Une ou deux fiches d'espèce, avec leur longueur | 1 ou 2 × (2 + 1,1 Ko) |
 
-26. **Environ 80 octets, plus une ou deux fiches : 1,2 ou 2,3 Ko typiques.** [K]
-27. En tête de voyage : version, clé du monde, graine, lieu, `FAUNA_VERSION`, `PLANET_VERSION`, date de la dernière rencontre, et la **recette du joueur** la plus récente, pour sa silhouette. 2,6 Ko au plus. [K]
+26. **Environ 90 octets, plus une ou deux fiches : 1,2 ou 2,3 Ko typiques.** [K]
+27. En tête de voyage : version, clé du monde, graine, lieu, date de la dernière rencontre, et la **recette du joueur** la plus récente, pour sa silhouette. 2,6 Ko au plus. [K]
 
 ## 5. Garder
 
