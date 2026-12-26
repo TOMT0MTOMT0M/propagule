@@ -2,14 +2,24 @@
 
 Périmètre d'écriture : `godot/landscape/**` (dont `cover.gd`), `godot/weather/**`, `godot/snow/**`, `godot/opening/**`, `godot/globe/**`, `godot/abyss/**`, `godot/props/**`, rendu de la cellule. Charte : [README.md](README.md). Historique : [archives/dir-monde-2212.md](archives/dir-monde-2212.md).
 
-## Reprise après le film (26/12, 20 h 10) : lire ceci d'abord
+## Où en est la direction (26/12, 23 h) : lire ceci d'abord
 
-Note complète, écrite pour repartir de zéro : `out/essaim/dir-monde/REPRISE.md`. Ordre du producteur (décision 166) : **vasques, puis l'eau qui réagit (éclaboussure, reflet), puis le ciel (nuit, nuages)**. Rien ne part avant son message.
+Note complète, écrite pour repartir de zéro : `out/essaim/dir-monde/REPRISE.md`. Ordre du producteur : **règle des vasques, nuit, vue sous l'eau, reflet, nuages**. Une seule fenêtre pour tout le studio depuis l'erreur du pilote graphique de 22 h 04 ; deux demandes de compilation en attente au plus.
 
-- **Film** : six paysages livrés (séquence 7) ; vus par le producteur et moi, pas par le `juge`.
-- **Vasques** : règle prouvée sur dix graines (eau à 120 m des naissances en médiane, 452 m au pire), corrections des relectures pas écrites ; image jamais compilée sur la règle finale. `dir-jeu` attend la règle corrigée.
-- **Météo** (spec 028, étape 1) : règle prouvée, retouches jamais compilées. **M5, M6** : écrits, jamais lancés, à reporter sur la branche. **Tri de l'herbe** : attend le retour de Tom.
-- Quatre copies de travail retirées, gardées en correctifs (`reprise-tree.patch`) ; restent `m4-arbres`, `m7-triangles` et `planete-3a`.
+| Lot | État | Limites connues |
+|---|---|---|
+| **Vasques, la règle** | Relectures reprises : plus de vasque sur un chemin de naissance en diagonale. Dernière preuve en file, puis fichier à `dir-jeu` pour « boire ». | Graines 11 à 40, naissances 1 à 40 et coût pas encore passés |
+| **Vasques, l'image** | Compilée, essais du pont passés, prises en cours. Commit commun avec la règle et « boire ». | Pas encore regardée sur la règle finale |
+| **Nuit, étape 1** (spec 037) | Image acceptée par la direction : crépuscule continu, nuages qui s'éteignent, sol et corps lisibles. Commit dès que la preuve sans fenêtre passe. | Pas vue par le `juge` ; nuages de nuit plats et gris ; lune fixe, toujours pleine et trop grosse ; feuillages vert-bleu ; la mer ne reflète pas la nuit |
+| **Vue sous l'eau** (spec 032, étape 2 bis) | Réussie de jour au lac ; nuit éclaircie, à regarder. Commit après la nuit. | Pas vue par le `juge` ; herbe de prairie au fond des lacs (geste 3, après les vasques) ; nuit presque noire avant la reprise |
+| **Reflet des lacs** (spec 032) | `juge` 6,5/10, contre 4 avant : rives bonnes, corps d'un seul morceau. Pas commité. | Inclinaison du corps en mouvement à revoir avec la vraie caméra ; trous blancs près des bois ; bords en escalier la nuit |
+| **Ondes** (spec 032, étape 1) | Cœur commité (`5a4a207`), **pas branché dans le jeu**. | À brancher avec `dir-son`, après les vasques |
+| **Nuages, le grain** (spec 036, étape 1) | Écrit. En pause. | Jamais essayé sur la carte graphique ; premier essai court, après la prochaine ronde |
+| **Traces de pas des petits corps** | Cause trouvée : creux de neige trop profond pour une petite hanche. En pause. | Correctif pas essayé |
+| **Fougères devant l'œil** | Consigne écrite, pas commencé. | |
+
+- **Météo** (spec 028, étape 1) : règle prouvée, retouches jamais compilées. **M5, M6** : écrits, jamais lancés, à reporter sur la branche.
+- **Tri de l'herbe** : attend le retour de Tom ; gardé en correctif (`m7-triangles/attente-16h20-tree.patch`), copie vidée.
 
 ## Où part le temps de la carte graphique (`dir-technique`, 26/12, 4 h 23, à lire avant de choisir un lot)
 
