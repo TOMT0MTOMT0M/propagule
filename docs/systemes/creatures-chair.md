@@ -53,9 +53,9 @@ Sans le gène `Claws`, pas de griffes. Le gène est porté par chaque segment : 
 
 ## Les têtes
 
-Le régime choisit (`Recipe::diet`) : brouteur ou omnivore. Sans régime, la tête d'avant. Les formes carnivore, rongeur et insectivore existent mais aucun régime ne les demande : seul le banc les montre (`build_with_head`). Une tête n'est posée que sur un os effilé, à peu près couché et sans enfant : pédoncule, étoile, mât et bouclier ne changent pas. `tests/heads.rs` le garde sur les quatre corps du joueur et 800 corps de la faune : **aucun corps du jeu n'a donc encore ces têtes.** `Head::crown` donne la place des oreilles et des cornes (lot C4).
+Le régime choisit (`Recipe::diet`) : brouteur ou omnivore. Sans régime, la tête d'avant. Les formes carnivore, rongeur et insectivore existent mais aucun régime ne les demande : seul le banc les montre (`build_with_head`). Une tête n'est posée que sur un os effilé, à peu près couché et sans enfant : pédoncule, étoile, mât et bouclier ne changent pas. `tests/heads.rs` le garde, et vérifie que tout crâne du tirage (espèces du monde et chasseurs) porte sa tête. Les quatre corps du joueur n'ont pas de museau, donc pas encore ces têtes. `Head::crown` donne la place des oreilles et des cornes (lot C4).
 
-La forme de la tête dépend du régime et de la place de l'œil. `Grown` suppose que changer le régime ne refait pas le corps : vrai tant qu'aucun corps de l'éditeur n'a de museau, à revoir ce jour-là.
+La forme de la tête dépend du régime et de la place de l'œil. Le pont garde donc un corps par tête portée (`creature_mesh::face`) ; les corps du joueur n'ont pas de museau, et changer leur visage ne refait toujours que les pièces.
 
 ## Voir et mesurer
 

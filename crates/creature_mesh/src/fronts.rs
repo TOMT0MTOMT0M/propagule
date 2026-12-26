@@ -24,6 +24,27 @@ pub enum Front {
     Turret,
     /// Des rayons charnus autour de la bouche.
     Star,
+    // De vrais crânes, avec un museau : ceux des bâtis de la faune.
+    /// Brouteur : longue tête, bout large.
+    Wedge,
+    /// Coureur de proies : long museau étroit.
+    Snout,
+    /// Tueur d'une morsure : crâne rond, mâchoire courte.
+    Short,
+    /// Rongeur : joues pleines, museau court.
+    Gnaw,
+    /// Tout-venant : gueule large d'un bout à l'autre.
+    Broad,
+    /// Fouille-insectes : museau en tube.
+    Taper,
+}
+
+impl Front {
+    /// Une tête ordinaire : un crâne, une mâchoire, rien qui pousse dessus.
+    pub fn is_skull(self) -> bool {
+        use Front::{Broad, Gnaw, Short, Snout, Taper, Wedge};
+        matches!(self, Wedge | Snout | Short | Gnaw | Broad | Taper)
+    }
 }
 
 /// Attache des pédoncules sur l'os de la tête.
@@ -98,7 +119,7 @@ pub(crate) fn sprouts(
             };
             around.iter().map(ray).collect()
         }
-        Front::Dome | Front::Siphon | Front::Bare | Front::Turret => Vec::new(),
+        _ => Vec::new(),
     }
 }
 

@@ -1,12 +1,12 @@
 //! Les espèces du monde (spec 018, règles 1 à 7, 47 et 48).
 
 use creature_core::capabilities::Flight;
-use creature_core::{encode, Capabilities, PartKind, SplitMix64};
-use creature_mesh::fauna::{Hide, Presence, Silhouette, SpeciesTraits, Stature};
+use creature_core::{encode, Capabilities, PartKind, SegmentKind, SplitMix64};
+use creature_mesh::fauna::{Hide, Presence, Quirk, Silhouette, SpeciesTraits, Stature};
 use creature_mesh::samples::{rebuilt, Build};
 use creature_mesh::species::{
-    draw, gap, is_grassy, is_reserved, lightness, species, species_from, Climate, Cover, Habitat,
-    Reference, Species, CLOSE_HIDES, LEAST_GAP, LEAST_LIGHT, LEAST_SHAPE_GAP,
+    draw, gap, is_hidden, is_reserved, lightness, species, species_from, Climate, Cover, Habitat,
+    Reference, Species, CLOSE_HIDES, LEAST_GAP, LEAST_LIGHT, LEAST_SHAPE_GAP, LIGHTEST,
 };
 use creature_mesh::{build, families, Quality};
 use std::sync::OnceLock;
@@ -123,9 +123,10 @@ fn a_species_is_seen_and_looks_back() {
         let wide = 2 * skull.radius_start.max(skull.radius_end);
         assert!(big * 6 >= wide, "{told}: {big} on {wide}");
         assert!(
-            s.level < 0 || !is_grassy(s.hide.base),
-            "{told}: {:?}",
-            s.hide.base
+            s.level < 0 || !is_hidden(s.hide.base, s.hide.accent),
+            "{told}: {:?} {:?}",
+            s.hide.base,
+            s.hide.accent
         );
         for f in s.facts.iter().filter(|f| f.key == "armour") {
             assert!(f.value >= 3, "{told}: {}", f.value);
@@ -241,11 +242,16 @@ fn a_fauna_mixes_its_statures() {
         assert!(count(&|s| s.legs == 2 && s.veils == 0) >= 2, "{told}");
         assert!(count(&|s| !s.posture.is_upright()) <= 4, "{told}");
         assert!(count(&|s| s.legs >= 8) <= 3, "{told}");
-        // Plusieurs traits francs, et aucun qui prenne toute la faune.
-        let mut quirks: Vec<_> = all.iter().map(|s| s.quirk).collect();
-        quirks.sort();
-        quirks.dedup();
-        assert!(quirks.len() >= 4, "{world}: {quirks:?}");
+        // Des bâtis variés, dont l'avant est presque toujours une vraie tête ; un trait franc (crête,
+        // anneaux, queue grasse) reste l'exception, et les épines aussi.
+        let mut breeds: Vec<_> = all.iter().map(|s| s.breed).collect();
+        breeds.sort_unstable();
+        breeds.dedup();
+        assert!(breeds.len() >= 14, "{world}: {breeds:?}");
+        assert!(count(&|s| s.front.is_skull()) >= 14, "{told}");
+        assert!(count(&|s| s.quirk != Quirk::Plain) <= 6, "{told}");
+        let spiked = |s: &Species| s.facts.iter().any(|f| f.key == "spikes");
+        assert!(count(&spiked) <= 4, "{told}");
         for s in all {
             let told = format!("{world}/{} {:?} {:+}", s.number, s.stature, s.level);
             let height = s.presence.height_mm * 100 / player.height_mm;
@@ -266,6 +272,44 @@ fn a_fauna_mixes_its_statures() {
         veiled * 7 >= strong,
         "{veiled} of {strong} strong ones glide"
     );
+}
+
+/// Plante, doigts et sabot se partagent chaque faune : l'allure et le sol choisissent, pas l'habitude.
+#[test]
+fn every_fauna_treads_on_several_kinds_of_feet() {
+    let mut whole = [0u32; 3];
+    for (world, all) in worlds().iter().enumerate() {
+        let mut feet = [0u32; 3];
+        for s in all {
+            let mut legs = s.recipe.segments().iter();
+            let foot = legs.rfind(|b| b.kind == SegmentKind::Limb && b.tissue.claws.is_some());
+            feet[foot.map_or(0, |b| b.tissue.foot as usize)] += 1;
+        }
+        let told = format!("{world}: {feet:?}");
+        assert!(feet.iter().all(|n| *n >= 2), "{told}");
+        assert!(feet.iter().all(|n| n * 100 <= COUNT * 65), "{told}");
+        for (sum, n) in whole.iter_mut().zip(feet) {
+            *sum += n;
+        }
+    }
+    let all: u32 = whole.iter().sum();
+    println!("feet of {all}: {whole:?}");
+    assert!(whole.iter().all(|n| n * 100 >= all * 20), "{whole:?}");
+}
+
+/// Aucune robe n'est blanche, et le plafond ne rogne pas le motif : il reste au moins l'écart du milieu
+/// le moins contrasté.
+#[test]
+fn no_coat_is_white_and_every_motif_still_shows() {
+    for (world, all) in worlds().iter().enumerate() {
+        for s in all {
+            let of = |color| lightness(color);
+            let (base, accent) = (of(s.hide.base), of(s.hide.accent));
+            let told = format!("{world}/{} {base} {accent} {}", s.number, of(s.belly));
+            assert!(base.max(accent).max(of(s.belly)) <= LIGHTEST, "{told}");
+            assert!((base - accent).abs() >= 20, "{told}");
+        }
+    }
 }
 
 /// Cibles du contrat, en % du joueur ; seule la masse, qui en découle, est calée ici.
