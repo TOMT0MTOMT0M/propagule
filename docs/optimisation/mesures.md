@@ -70,3 +70,25 @@ Banc de la rive (`landscape_proof.tscn -- --bench=N`), 1080p, état commité `10
 ## Règle de mesure (Tom, 22/12/2026)
 
 On mesure l'état courant du jeu, une fois, aux points de contrôle (raccords, intégration), fenêtres des autres directions fermées. Pas de mesure par variante ni d'effet coupé un à un, sauf si un profil passe sous le plancher de 30 images/s : alors un seul passage de plus, sur l'effet suspect.
+
+## Relevé du 26/12/2026, 4 h 06 à 4 h 13 : référence de la campagne de performances (monde ouvert)
+
+C'est le point de départ à comparer à la mesure de fin (décisions 145 et 147). Version jouable `04e7cc7` (ronde PASS), graine 1, « élevé », 1080p, aucune autre fenêtre ni compilation, `PERF: CLEAN` aux quatre passages. Un passage court d'abord, non compté, pour remplir le cache de shaders. **Un seul passage par ligne** : un petit écart à la fin ne prouvera rien.
+
+Méthode : `scripts/perf-bench.sh`, vrai jeu, `--world=open`, pilote `--ribbon=run`, sonde `--perf=`. Le banc plafonne à 60 images/s, sans effet ici : le jeu est en dessous. Les colonnes « carte » et « scripts » viennent des tranches de 10 s d'après le chargement.
+
+| Passage | Lieu | Médiane | 99e centile | Pire | Carte | Scripts | Triangles | Appels |
+|---|---|---|---|---|---|---|---|---|
+| Toundra, à l'arrêt, 55 s | `24,23784` (naissance) | **34,4 ms, 29 images/s** | 38,6 ms | 182 ms | 34 ms | 7,5 ms | 13,7 M | 4 160 |
+| Course, 310 m à 6,6 m/s | `46872,14808`, cap 160 | 32,8 ms | 65,5 ms | 261 ms | 31 à 33 ms | 17 à 22 ms | 12 à 13,7 M | 3 100 à 3 400 |
+| Course, 2 170 m à 20 m/s | suite de la même ligne | 35,4 ms | 158 ms | 390 ms | 33 à 36 ms | 16 à 35 ms | 9,7 à 14,9 M | 2 600 à 3 400 |
+
+- **La toundra est sous le plancher de 30 images/s**, et c'est la carte graphique qui limite.
+- Gels de la course à 20 m/s (vitesse d'essai, le corps en fait 7) : 49 images de plus de 100 ms, 8,1 s en tout, par séries d'environ 8 images à 160 ms, dans les scripts. **Cause, lue dans le journal : la pose des bêtes ailées**, 43 poses de 127 à 140 ms, une par image, contre 19 à 29 ms pour les autres espèces ; elles suivent 44 des 64 images de plus de 100 ms du passage, chargement compris. Recentrage : 245 ms au pire (12 ms mesurés le 23/12, avant les bêtes, l'herbe et les arbres). Aucun trou du sol ; 247 images avec un morceau lointain en retard.
+- Entrée dans le monde ouvert, du lancement à l'ouverture : 23,2 s (toundra) et 21,6 s (course) à caches pleins ; 22,5 s à cache de sons vide, avec 20 sons prêts à l'arrivée et 284 au bout de 39 s.
+- Mémoire vive du jeu : 5,2 à 5,4 Go à l'arrivée, 5,9 à 6,1 au plus. Mémoire vidéo : 3 369 Mo occupés sur la carte, dont 767 avant le lancement, soit environ 2,6 Go pour le jeu.
+- Lignes `ERROR:` : six par passage, toutes à la fermeture (objets non libérés).
+
+**Pas couvert** : la nuit, la pluie, la vie du joueur (plantes à manger, gîte, affichage : fermés sous pilote), le menu, le globe, le film, la cellule, l'éditeur, « ultra ». Le trajet depuis le menu n'est pas chronométré.
+
+Pour refaire la même mesure : version figée, puis `bash out/essaim/dir-technique/perf/reference.sh <nom>` (trois passages, 8 minutes).
