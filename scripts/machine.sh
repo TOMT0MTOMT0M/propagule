@@ -6,7 +6,7 @@
 # Les passages Rust se comptent sur toute la machine, projets confondus : ils partagent disque et mémoire.
 # « IMAGE: OUI » ne remplace pas le jeton : vue.sh, tour.sh et les bancs prennent leur place eux-mêmes.
 # Drapeau : out/studio/TOM-JOUE dans l'arbre principal, posé et retiré par le producteur.
-# Une seule fenêtre à la fois (décision 153) : le jeton la tient, « IMAGE: OUI » ne dit pas qu'elle est libre.
+# Une fenêtre lourde et une légère à la fois (décision 156) : le jeton les tient, « IMAGE: OUI » ne dit pas que la place est libre.
 # Limites : docs/studio/README.md, « La machine ».
 set -u
 RUST_MAX="${MACHINE_RUST_MAX:-3}"         # passages cargo de front (décision 153, après le crash du 26/12 ; quatre avant, mesuré)

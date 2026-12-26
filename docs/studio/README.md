@@ -59,14 +59,14 @@ Fichiers partagés : `docs/CHECKLIST.md` (chacun ses lignes), `docs/propositions
 
 Mesuré le 26 décembre à 2 h, pendant que l'autre projet de Tom compilait : 5 cœurs occupés sur 16, 15 à 19 Go de mémoire libres, carte graphique au repos, mais **`T:` occupé à 100 %** avec 9 à 14 demandes en file. `T:` est un disque dur à plateaux. C'est lui qui fait attendre les compilations, pas le processeur.
 
-**Limites abaissées depuis le crash du PC du 26/12, 6 h 40 (décision 153), tant que la cause n'est pas connue** : une seule fenêtre du jeu à la fois, trois passages Rust, rien sous 8 Go de mémoire libre, trois agents de code par direction. Les scripts les tiennent ; ne pas les contourner par une variable.
+**Limites abaissées depuis le crash du PC du 26/12, 6 h 40 (décisions 153 et 156), tant que la cause n'est pas connue** : une fenêtre lourde et une légère à la fois, jamais deux lourdes, trois passages Rust, rien sous 8 Go de mémoire libre, trois agents de code par direction. Les scripts les tiennent ; ne pas les contourner par une variable.
 
 | Ce qu'on lance | Au plus, sur toute la machine et tous projets confondus | Si Tom joue |
 |---|---|---|
 | Compilations et tests Rust | **trois** passages `cargo` (quatre avant le crash), dont une seule suite complète (`rust-tests.sh` prend seize fils à elle seule) ; rien ne part sous 8 Go de mémoire libre | aucun |
-| Fenêtres en pleine qualité | **une seule**, toutes sortes confondues (lourde, capture, petite), tenue par `scripts/window-token.sh` : une file commune, dans l'ordre d'arrivée ; 3 Go de mémoire vidéo libres avant le départ | aucune |
+| Fenêtres en pleine qualité | **une seule lourde** (1080p, film, mesure), tenue par `scripts/window-token.sh`, dans l'ordre d'arrivée ; 180 s par prise, 300 au plus ; 3 Go de mémoire vidéo libres avant le départ | aucune |
 | Fenêtres et captures du monde ouvert | **une** (deux tenaient en mémoire vidéo le 26/12 : 5 963 Mo occupés sur 8 192, 767 sans rien) ; la lancer avec `WINDOW_PHOTO_NEED=4000` | aucune |
-| Petites fenêtres (480x270) | la même place unique : elles chargent aussi les textures | aucune |
+| Fenêtres légères (480x270, aperçu d'un objet, banc des créatures) | **une**, à côté d'une lourde ; sa file à part (`window_small_take`) ; mêmes seuils de mémoire, car elle charge aussi les textures | aucune |
 | Sans affichage | comme un passage Rust : le chargement lit le disque | aucun |
 
 - Avant de lancer : `bash scripts/machine.sh`. Il rend `RUST: OUI|NON` et `IMAGE: OUI|NON`. Un non : on écrit autre chose et on revient ; pas de boucle.

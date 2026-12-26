@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Jeton des fenêtres du jeu.
-# LIMITE EN VIGUEUR (décision 153, après le crash du PC du 26/12) : UNE SEULE fenêtre à la fois sur la
-# machine, toutes places confondues, et rien sous 8 Go de mémoire libre. Pour revenir en arrière une fois
-# la cause connue : `_window_max` et `_window_ram_min`, plus bas. Une seule file pour toutes les demandes.
+# LIMITE EN VIGUEUR (décision 156, après le gel du PC du 26/12) : UNE fenêtre lourde à la fois sur la machine
+# (monde ouvert ou rive en 1080p, film, mesure : `window_token_take`, `window_photo_take`), plus UNE légère
+# (petite fenêtre du profil « preuve », aperçu d'un objet, banc des créatures : `window_small_take`). Chaque
+# classe a sa file. Rien sous 8 Go de mémoire libre ni 3 Go de mémoire vidéo libre. Si le PC se fige encore,
+# une seule en tout : `_window_together=0`.
 # À inclure (`. scripts/window-token.sh`), puis `window_token_take <qui> [durée max en s]` :
 # attend une place, la prend, la rend tout seul à la sortie du script (même en erreur).
 #  - Places : dossiers out/studio/window.lock et window2.lock de l'arbre principal, communs à
@@ -104,24 +106,29 @@ window_token_release() {
   WINDOW_TOKEN_ROUND=""; WINDOW_TOKEN_WANTED=""; WINDOW_TOKENS=""; WINDOW_TOKEN_IDS=""; WINDOW_TOKEN_BEATS=""
   return 0
 }
-# --- Limite commune à toutes les places (décision 153) ---
-_window_max=1       # fenêtres de front, sur toute la machine
+# --- Limite par classe (décisions 153 et 156) ---
+_window_together=1  # 1 : une légère peut tourner à côté d'une lourde ; 0 : une seule fenêtre en tout
 _window_ram_min=8   # Go de mémoire libre pour en ouvrir une
-# Vrai si aucune fenêtre de plus ne doit partir ; `_why` dit pourquoi. Une place dont le script vit encore
-# compte même si sa durée de garde est passée : sa fenêtre est peut-être toujours là. Un script mort ne
-# rafraîchit plus sa place, qui cesse de compter au bout de cinq minutes. Les siennes ne comptent pas.
+_window_heavy="1 2 photo1 photo2 photo3 photo4"
+_window_light="small1 small2 small3"
+# Vrai si aucune fenêtre de la classe $1 (lourde, legere, ou toutes : mesure au calme) ne doit partir ; `_why`
+# dit pourquoi. Une place dont le script vit encore compte même si sa durée de garde est passée : sa fenêtre est
+# peut-être toujours là. Un script mort ne rafraîchit plus sa place, qui cesse de compter au bout de cinq
+# minutes. Les siennes ne comptent pas.
 _window_full() {
-  local k n=0 name value rest _dir
+  local k name value rest _dir slots="$_window_heavy $_window_light"
+  if [ "$_window_together" = 1 ]; then
+    case "$1" in lourde) slots="$_window_heavy" ;; legere) slots="$_window_light" ;; esac
+  fi
   _why=""
-  for k in 1 2 photo1 photo2 photo3 photo4 small1 small2 small3; do
+  for k in $slots; do
     _window_dir $k
     [ -d "$_dir" ] || continue
     case " ${WINDOW_TOKENS:-} " in *" $_dir "*) continue ;; esac
     _window_stale "$_dir" 5 && continue
-    n=$((n + 1)); _why="$_why${_why:+ ; }$(_window_token_who "$_dir")"
+    _why="$_why${_why:+ ; }$(_window_token_who "$_dir")"
   done
-  if [ "$n" -ge "$_window_max" ]; then _why="fenêtre déjà ouverte : $_why"; return 0; fi
-  _why=""
+  if [ -n "$_why" ]; then _why="fenêtre déjà ouverte : $_why"; return 0; fi
   # Sans programme à lancer : le MemFree de Git Bash est la mémoire libre de Windows.
   while read -r name value rest; do
     if [ "$name" = MemFree: ]; then
@@ -133,7 +140,7 @@ _window_full() {
 }
 _window_token_wait() {
   if [ $(($1 % 60)) -eq 0 ]; then
-    _window_full
+    _window_full lourde
     echo "jeton: j'attends depuis $1 s (${_why:-mon tour, mémoire vidéo, ou mesure ou ronde en cours})" >&2
   fi
   sleep 5
@@ -196,11 +203,11 @@ window_small_take() {
   WINDOW_TICKET=""
   while true; do
     if ! _window_play_clear; then sleep 5; continue; fi
-    if _window_my_turn && ! _window_round_on && ! _window_token_announced && _window_gate "${1:-?}" "${2:-180}" "small1 small2 small3"; then
+    if _window_my_turn legere && ! _window_round_on && ! _window_token_announced && _window_gate "${1:-?}" "${2:-180}" "small1 small2 small3"; then
       _window_ticket_end; return 0
     fi
     if [ $((waited % 60)) -eq 0 ] && [ "$waited" -gt 0 ]; then
-      _window_full
+      _window_full legere
       echo "jeton: petite fenêtre en attente depuis $waited s (${_why:-mon tour, mémoire vidéo, ou mesure ou ronde en cours})" >&2
     fi
     sleep 5; waited=$((waited + 5))
@@ -238,12 +245,13 @@ _window_maybe_free() {
 }
 _window_gate() {
   _window_maybe_free "$3" || return 1
-  _window_full && return 1
+  local class=lourde; case "$3" in small*) class=legere ;; esac
+  _window_full $class && return 1
   local gate="$_window_studio/window.gate" _dir
   _window_stale "$gate" 1 && rmdir "$gate" 2>/dev/null
   mkdir "$gate" 2>/dev/null || return 1
   local got=1 k
-  if ! _window_full && _window_photo_room; then
+  if ! _window_full $class && _window_photo_room; then
     for k in $3; do
       _window_dir $k
       if _window_token_try "$_dir" "$1" "$2"; then WINDOW_TOKEN_SLOT="${k#photo}"; got=0; break; fi
@@ -252,11 +260,11 @@ _window_gate() {
   rmdir "$gate" 2>/dev/null
   return $got
 }
-# Ordre d'arrivée, une file pour toutes les demandes (décision 153) : un ticket par demandeur, rafraîchi à chaque essai. Sans lui, une série de
+# Ordre d'arrivée, une file par classe (`$1` : « legere », vide pour les lourdes) : un ticket par demandeur, rafraîchi à chaque essai. Sans lui, une série de
 # captures doublait sans fin une demande seule (dix minutes d'attente, 23/12). Un ticket sans battement
 # depuis plus d'une minute ne compte plus.
 _window_my_turn() {
-  local queue="$_window_studio/window.queue" first _now
+  local queue="$_window_studio/window.queue${1:+-$1}" first _now
   if [ -z "${WINDOW_TICKET:-}" ]; then
     mkdir -p "$queue"; find "$queue" -type f -mmin +5 -delete 2>/dev/null
     _window_now; WINDOW_TICKET="$queue/$_now-$$-$RANDOM"
@@ -276,7 +284,7 @@ window_photo_take() {
       _window_ticket_end; return 0
     fi
     if [ $((waited % 60)) -lt 3 ] && [ "$waited" -ge 3 ]; then
-      _window_full
+      _window_full lourde
       echo "jeton: capture en attente depuis $waited s (${_why:-mon tour, mémoire vidéo, ou mesure ou ronde en cours})" >&2
     fi
     sleep 3; waited=$((waited + 3))
@@ -290,13 +298,13 @@ window_token_take_all() {
   waited=0
   _window_token_announced || { date +%s > "$wanted"; WINDOW_TOKEN_WANTED="$wanted"; }
   for slot in 1 2; do
-    until _window_play_clear && ! _window_full && _window_dir $slot && _window_token_try "$_dir" "${1:-?}" "${2:-180}"; do
+    until _window_play_clear && ! _window_full toutes && _window_dir $slot && _window_token_try "$_dir" "${1:-?}" "${2:-180}"; do
       touch -c "$wanted"
       _window_token_wait "$waited"; waited=$((waited + 5))
     done
   done
-  # Jamais deux fenêtres (décision 153) : on attend la fin de celles qui tournent, sans limite de temps.
-  while ! _window_play_clear || _window_full; do touch -c "$wanted"; sleep 2; done
+  # Une mesure est seule, sans légère non plus : on attend la fin de celles qui tournent, sans limite de temps.
+  while ! _window_play_clear || _window_full toutes; do touch -c "$wanted"; sleep 2; done
   # L'annonce reste : tant que la mesure tourne, aucune capture ne part (240 s au plus).
   ( while sleep 20 && kill -0 "$$" 2>/dev/null && [ -d "$_window_studio/window.lock" ]; do touch -c "$wanted" 2>/dev/null || exit; done ) >/dev/null 2>&1 &
   WINDOW_TOKEN_BEATS="${WINDOW_TOKEN_BEATS:-} $!"; WINDOW_TOKEN_WANTED="$wanted"
