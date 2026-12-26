@@ -16,7 +16,7 @@ _rust_home="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)/scripts/rust-tok
 if [ -f "$_rust_home" ] && ! [ "${BASH_SOURCE[0]}" -ef "$_rust_home" ]; then
   . "$_rust_home"; return 0
 fi
-RUST_MAX="${MACHINE_RUST_MAX:-3}"
+RUST_MAX="${MACHINE_RUST_MAX:-2}"
 RUST_RAM_MIN="${MACHINE_RAM_MIN:-8}"
 _rust_studio="${_rust_home%/scripts/*}/out/studio"
 mkdir -p "$_rust_studio"

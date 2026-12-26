@@ -115,7 +115,7 @@ window_token_release() {
   return 0
 }
 # --- Limite par classe (décisions 153 et 156) ---
-_window_together=1  # 1 : une légère peut tourner à côté d'une lourde ; 0 : une seule fenêtre en tout
+_window_together=0  # 1 : une légère peut tourner à côté d'une lourde ; 0 : une seule fenêtre en tout (décision 160, gel du 26/12 à 16 h 10)
 _window_ram_min=8   # Go de mémoire libre pour en ouvrir une
 _window_heavy="1 2 photo1 photo2 photo3 photo4"
 _window_light="small1 small2 small3"

@@ -10,7 +10,7 @@
 # Une fenêtre lourde et une légère à la fois (décision 156) : le jeton les tient, « IMAGE: OUI » ne dit pas que la place est libre.
 # Limites : docs/studio/README.md, « La machine ».
 set -u
-RUST_MAX="${MACHINE_RUST_MAX:-3}"         # passages cargo de front (décision 153, après le crash du 26/12 ; quatre avant, mesuré)
+RUST_MAX="${MACHINE_RUST_MAX:-2}"         # passages cargo de front (décision 160 : deux ; trois selon la décision 153, après le crash du 26/12 ; quatre avant, mesuré)
 RAM_MIN="${MACHINE_RAM_MIN:-8}"           # Go libres pour lancer une compilation ou une fenêtre (décision 153)
 DISK_MIN="${MACHINE_DISK_MIN:-80}"        # Go libres sur le disque qui porte out/ (le SSD, décisions 144 et 159)
 VIDEO_MIN="${WINDOW_PHOTO_NEED:-3000}"    # Mo libres pour ouvrir une fenêtre (même seuil que window-token.sh)
