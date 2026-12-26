@@ -1,12 +1,14 @@
 # Tableau de `dir-technique`
 
-## État au 26/12/2026, 20 h 45, après le film
+## État au 26/12/2026, 21 h 45, après le film
 
 Fait foi avant tout ce qui suit. Note de reprise complète : `out/essaim/dir-technique/REPRISE.md`.
 
 - **Film de présentation : livré** (32 plans, 2 min 53). File de tournage et montage par cette direction ; bilan : [bilan-film-2026-12-26.md](bilan-film-2026-12-26.md). Remonté depuis les prises après le ménage : son identique, images identiques à la compression près.
-- **Version jouable : `e8313b8`**, ronde PASS (20 h 40), 28 captures regardées. Dedans : niveaux de détail des bêtes (non essayés : foule, nuit, gain mesuré), shader des muscles `7af5f89` (aucune capture de la ronde ne le montre), pas des troupeaux `60a5e92` (jamais écoutés).
-- **Ordre de reprise** : 1) outils du film dans le dépôt ; 2) les mesures, au retour de Tom.
+- **Version jouable : `aab57e5`**, ronde PASS (21 h 36), 28 captures regardées, DLL posée. Dedans : arthropodes `b4bd7f7` (aucune capture ne les montre), pas des troupeaux et musiques du monde ouvert (jamais écoutés), niveaux de détail des bêtes (non essayés : foule, nuit, gain mesuré), muscles `7af5f89` (aucune capture de la ronde).
+- **Fenêtres et compilations : décision 171 en service** (21 h 35, `af9e564`) : deux pleines dont une longue, deux petites, surveillées par le jeton ; Rust : trois passages moins un par pleine. Huit cas d'essai avec faux capteurs, relecture passée ; en vrai, une capture et une petite de front, sans alerte. Pas prouvé en vrai : deux pleines de front, et l'alerte (aucun incident depuis).
+- **En cours** : 1) outils du film dans le dépôt, [spec 031](../specs/031-outils-de-tournage.md) réduite, écrits, en relecture ; 2) image bloquée en course, cause cherchée ; 3) lot 3 des bêtes, après 2 et d'accord avec `dir-creatures` (K3).
+- **À venir de `dir-jeu`** : une ronde après ses collisions, la clé `country` dans `open_world.gd`. **Au retour de Tom** : les mesures d'images par seconde.
 - **Non résolu** : gels du PC (pilote de la carte à réinstaller par Tom, sa décision) ; image bloquée 4 à 6 s en course (le lot 3 des bêtes attend).
 - **Pas commencé** : cache de terrain commun aux essais, `compresser.sh` appelé par `vue.sh`, liste des dossiers orphelins de `out/essaim`.
 - **Ménage** : environ 14 Go rendus, plus aucune copie de travail. Les chemins `perf-betes/tree` et `perf-globe/tree` n'existent plus.
