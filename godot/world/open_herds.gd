@@ -19,6 +19,7 @@ const OpenGround := preload("res://world/open_ground.gd")
 const OpenLand := preload("res://world/open_land.gd")
 const Rebase := preload("res://world/rebase.gd")
 const HerdVoices := preload("res://audio/voice/herd_voices.gd")
+const HerdSteps := preload("res://audio/voice/herd_steps.gd")
 
 ## Taille du corps du joueur à laquelle le grain des peaux se règle (`species_shot.gd`).
 const PLAYER_SIZE := 0.85
@@ -89,6 +90,8 @@ var frozen := false:
 		frozen = on
 		_hero_was = Vector2.INF
 var at_once := 0.0
+## Les pas des bêtes posées ; muets tant que le monde ne leur a pas donné ses sons (`setup`).
+var steps: HerdSteps
 
 var _land: OpenLand
 var _hero: Creature
@@ -117,6 +120,9 @@ func open(
 	_voices = HerdVoices.new()
 	add_child(_voices)
 	_voices.setup(world_seed)
+	steps = HerdSteps.new()
+	add_child(steps)
+	_voices.voiced.connect(steps.make_way)
 	if "--no-herds" in OS.get_cmdline_user_args():
 		return
 	if not ClassDB.class_exists("HerdSim"):
@@ -181,6 +187,7 @@ func _speak(orders: Array[Dictionary], delta: float) -> void:
 			places[id] = Vector3(at.x, high, at.y)
 	var ear := get_viewport().get_camera_3d().global_transform
 	_voices.follow(delta, orders, places, ear, night)
+	steps.follow(delta, ear)
 
 
 ## Décale chaque bête avec l'origine, une fois le sol et le joueur décalés. Un voyage déplace
@@ -193,6 +200,7 @@ func recentre(by: Vector2i) -> void:
 		return
 	_hero_was -= Vector2(shift.x, shift.z)
 	_voices.moved(shift)
+	steps.moved(shift)
 	for slab: StaticBody3D in _slabs.values():
 		slab.position -= shift
 		# La collision doit suivre avant le premier rayon de cette image.
@@ -220,6 +228,7 @@ func clear() -> void:
 	_hero_was = Vector2.INF
 	_since_ask = ASK_EVERY
 	_voices.clear()
+	steps.clear()
 	if _sim != null:
 		_sim.call("arrive")
 	_lay_slabs([])
@@ -236,6 +245,7 @@ func _exit_tree() -> void:
 
 
 func _drop(id: int) -> void:
+	steps.forget(id)
 	var body: Creature = _beasts[id].body
 	if body.is_inside_tree():
 		body.queue_free()
@@ -488,6 +498,7 @@ func _settle(beast: Beast, order: Dictionary) -> void:
 	var from := Time.get_ticks_usec()
 	beast.placed = true
 	_place(beast.body, _to_local(order["at"]), order["heading"])
+	steps.watch(order["id"], beast.body)
 	beast.stance.fit(beast.body)
 	beast.body.fed.connect(beast.swallow)
 	beast.downy = _kinds[order["species"]].entry["cover"] == "down"

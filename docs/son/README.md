@@ -16,6 +16,7 @@ Tout le son du jeu (musique, ambiance, voix, gestes, menus) est **calculé par l
 | la musique | [musique.md](musique.md) |
 | les cris des créatures | [voix-des-creatures.md](voix-des-creatures.md) |
 | les voix des troupeaux | [voix-des-troupeaux.md](voix-des-troupeaux.md) |
+| les pas des troupeaux | [pas-des-troupeaux.md](pas-des-troupeaux.md) |
 | les sons de la rive | [ambiance-de-la-rive.md](ambiance-de-la-rive.md) |
 | le son du monde ouvert | [monde-ouvert.md](monde-ouvert.md) |
 | le sillage de la sortie de l'eau | [sortie-de-l-eau.md](sortie-de-l-eau.md) |
@@ -61,6 +62,7 @@ Les voix des créatures et la Trame n'ont pas de cache sur disque.
 | `voice/voice_synth.gd` | synthèse d'un cri |
 | `voice/creature_voice.gd` | lecteur d'un individu |
 | `voice/herd_voices.gd` | voix des troupeaux du monde ouvert |
+| `voice/herd_steps.gd` | pas des troupeaux du monde ouvert |
 | `trame/trame_sound.gd` | nœud du son de la Trame |
 | `trame/trame_mix.gd` | règles : quel son, à quel niveau |
 | `trame/trame_voices.gd` | recettes de la Trame |

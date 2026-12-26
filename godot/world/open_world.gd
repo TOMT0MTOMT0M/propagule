@@ -283,6 +283,7 @@ func _wake(saved: Dictionary) -> void:
 		build = load(PASSAGE).build_of(_record["trame"], senses)
 		build["temper"] = int(_record.get("temper", 1))
 	_herds.open(land, player, _seed, _site, born)
+	_herds.steps.setup(_sound.ambience(), _ground_sound)
 	add_child(_life)
 	if _pilot == null:
 		var same := int(saved.get("seed", _seed)) == _seed
@@ -490,6 +491,11 @@ func _matter(at: Vector3) -> StringName:
 func _on_step(at: Vector3, _normal: Vector3, _yaw: float, _radius: float) -> void:
 	if is_open:
 		_sound.step(_matter(at), player.motor.mass, -1.0, -1, at)
+
+
+## La famille de sol d'un pas à cette place, pour les bêtes comme pour le joueur.
+func _ground_sound(at: Vector3) -> String:
+	return _sound.surface_of(_matter(at))
 
 
 ## L'eau sous le corps : il patauge, puis nage, comme sur la rive.

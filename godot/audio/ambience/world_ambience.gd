@@ -496,16 +496,25 @@ func footstep(
 	if not Voices.SURFACES.has(surface) and not extra_steps.has(surface):
 		surface = "herbe"
 	_last_step = (_last_step + 1 + randi() % (STEP_VARIANTS - 1)) % STEP_VARIANTS
-	var mass := maxf(mass_kg, 0.05)
-	# Plus lourd : plus grave et plus fort.
-	var pitch := clampf(pow(mass / 30.0, -0.16), 0.6, STEP_MAX_PITCH)
-	var db := clampf(-14.0 + 5.0 * log(mass / 30.0) / log(10.0), -28.0, STEP_MAX_DB) + soft
+	var law := step_law(mass_kg)
+	var pitch := law[0]
 	var family := "neige_mouillee" if surface == "neige" and _snow_wet > 0.5 else surface
 	family = extra_steps.get(family, family)
-	_move(_bank.fetch("%s_%d" % [family, _last_step]), MOVES, db, pitch)
+	_move(_bank.fetch("%s_%d" % [family, _last_step]), MOVES, law[1] + soft, pitch)
+	if is_finite(law[2]):
+		_move(_bank.fetch("thud"), MOVES, law[2] + soft, pitch)
+
+
+## La loi de masse d'un pas, joueur et bêtes : [hauteur, frottement (dB), coup sourd (dB)]. Plus
+## lourd : plus grave et plus fort ; `-INF`, pas de coup sourd, jusqu'à 80 kg.
+static func step_law(mass_kg: float) -> PackedFloat64Array:
+	var mass := maxf(mass_kg, 0.05)
+	var pitch := clampf(pow(mass / 30.0, -0.16), 0.6, STEP_MAX_PITCH)
+	var scuff := clampf(-14.0 + 5.0 * log(mass / 30.0) / log(10.0), -28.0, STEP_MAX_DB)
+	var thud := -INF
 	if mass > 80.0:
-		var weight := clampf(-18.0 + 10.0 * log(mass / 80.0) / log(10.0), -18.0, -4.0)
-		_move(_bank.fetch("thud"), MOVES, minf(weight, STEP_MAX_DB) + soft, pitch)
+		thud = minf(clampf(-18.0 + 10.0 * log(mass / 80.0) / log(10.0), -18.0, -4.0), STEP_MAX_DB)
+	return PackedFloat64Array([pitch, scuff, thud])
 
 
 ## Un son de mouvement : jamais plus de `MOVE_VOICES` à la fois.
