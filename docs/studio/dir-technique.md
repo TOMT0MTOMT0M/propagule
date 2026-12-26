@@ -16,6 +16,8 @@ Ce qu'elles disent en trois lignes :
 - Accordé par le producteur : trois passages au plus pour comparer les variantes de M7, arbre `out/essaim/dir-monde/m7-triangles/tree`, à l'annonce de leurs noms.
 - **Scripts du lot E de `dir-jeu`** (le parcours finit dans le monde ouvert) : écrits dans `out/essaim/dir-technique/parcours/`, pas essayés. À commiter avec le commit de E, puis les textes : `CLAUDE.md` (producteur), `echelle-de-preuve.md`, `verifier-et-lancer.md`. La ronde jouera ensuite deux parcours, et il faut une ronde sur ce couple.
 
+**Lacs (`e794cfc`), `juge` : 6/10, contre 4,5 avant ; mieux, à reprendre après la campagne**, images dans `out/essaim/dir-technique/perf-chaine/lac-jour/` : (1) mèches blanches laiteuses sur l'eau près du corps (vue 3, en bas à droite), déjà là avant, cause inconnue ; (2) sommet de colline absent de son reflet (vue 4) ; (3) hachures et bords en escalier dans les reflets de feuillage proche ; (4) points blancs dans les rives sombres ; (5) ni bande mouillée ni frange au bord. À vérifier en jeu, de nuit : une bande rouge brique dans l'eau. Pas vus : l'onde à la nage, la mer.
+
 **Lots de la phase 2, fichiers disjoints**
 
 | Lot | Contenu | Fichiers | Preuve | État |
