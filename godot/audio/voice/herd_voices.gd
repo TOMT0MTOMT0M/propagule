@@ -4,7 +4,8 @@ extends Node
 ## décident, ce nœud n'invente aucune conduite (`docs/son/voix-des-troupeaux.md`).
 ##   setup(world_seed)                une fois, après `add_child`
 ##   species(numero, entry)           quand une espèce est prête : `HerdSim.body` (`seed`, `mass_g`,
-##                                    `legs`, `habitat`, `recipe`, `diet` facultatif)
+##                                    `legs`, `habitat`, `recipe` ; facultatifs : `diet`,
+##                                    `temperament`, et ce que rend `measures_of(plan)`)
 ##   follow(delta, orders, bodies, listener, night)   à chaque image : les fiches de `HerdSim.step`,
 ##                                    `bodies` : id -> place `Vector3` des bêtes posées et dessinées
 ##   moved(by)                        l'origine s'est rapprochée de `by` (m)
@@ -28,6 +29,8 @@ const WALK := 2
 const FLEE := 3
 const THREATEN := 4
 const CHARGE := 5
+## `core_sim::fauna::Temperament` craintif : fuit ou ignore, même attaquée (`react`).
+const FEARFUL := 0
 
 const CONTACT := "contact"
 const ALERT := "alert"
@@ -91,7 +94,7 @@ const GROUP_M := 40.0
 var _rng := RandomNumberGenerator.new()
 var _world_seed := 0
 var _time := 0.0
-## numéro -> {seed, mass_kg, reach, body}
+## numéro -> {seed, mass_kg, reach, body, form, kinds} ; `kinds` : les appels rendus ou demandés.
 var _species := {}
 ## numéro -> {appel -> [AudioStreamWAV]} ; partagé avec les fils, sous `_mutex`.
 var _bank := {}
@@ -146,13 +149,40 @@ func species(number: int, entry: Dictionary) -> void:
 	var body := body_of(entry)
 	var mass: float = body.mass_kg
 	var big := clampf(log(mass / 40.0) / log(10.0), 0.0, 1.0)
-	_species[number] = {"seed": own, "mass_kg": mass, "reach": lerpf(REACH.x, REACH.y, big)}
-	var form := Form.draw(own, body)
+	var kinds := kinds_of(entry)
+	_species[number] = {
+		"seed": own,
+		"mass_kg": mass,
+		"reach": lerpf(REACH.x, REACH.y, big),
+		"body": body,
+		"form": Form.draw(own, body),
+		"kinds": kinds,
+	}
 	_mutex.lock()
 	_bank[number] = {}
 	_mutex.unlock()
-	_join_done()
-	_tasks.append(WorkerThreadPool.add_task(_build.bind(number, body, form), false, "herd voice"))
+	_start_build(number, kinds)
+
+
+## Les appels à préparer d'avance : une craintive ne menace jamais.
+static func kinds_of(entry: Dictionary) -> Array[String]:
+	var kinds := KINDS.duplicate()
+	if int(entry.get("temperament", -1)) == FEARFUL:
+		kinds.erase(THREAT)
+	return kinds
+
+
+## Ce que la voix lit d'un squelette (`locomotion/body_plan.gd`). Ajouté à l'entrée d'une espèce,
+## avec `diet`, il évite de relire sa recette.
+static func measures_of(plan: RefCounted) -> Dictionary:
+	var neck := 0.0
+	for i: int in plan.neck:
+		neck += plan.bones[i].length()
+	return {
+		"neck_m": neck,
+		"head_m": plan.bones[plan.head].length(),
+		"wings": not plan.wings.is_empty(),
+	}
 
 
 ## La voix d'une espèce, lue sur son corps.
@@ -161,16 +191,13 @@ static func body_of(entry: Dictionary) -> Body:
 	var measures := {"mass_kg": float(entry.get("mass_g", 20000)) / 1000.0, "legs": legs}
 	var eats := int(entry.get("diet", -1))
 	var recipe: PackedByteArray = entry.get("recipe", PackedByteArray())
-	if not recipe.is_empty() and ClassDB.class_exists("CreatureBody"):
+	if eats >= 0 and entry.has_all(["neck_m", "head_m", "wings"]):
+		for key: String in ["neck_m", "head_m", "wings"]:
+			measures[key] = entry[key]
+	elif not recipe.is_empty() and ClassDB.class_exists("CreatureBody"):
 		var made: Object = ClassDB.instantiate("CreatureBody")
 		if made.call("load", recipe):
-			var plan: RefCounted = load("res://locomotion/body_plan.gd").read(made)
-			var neck := 0.0
-			for i: int in plan.neck:
-				neck += plan.bones[i].length()
-			measures["neck_m"] = neck
-			measures["head_m"] = plan.bones[plan.head].length()
-			measures["wings"] = not plan.wings.is_empty()
+			measures.merge(measures_of(load("res://locomotion/body_plan.gd").read(made)))
 			if eats < 0:
 				var able: Dictionary = made.call("capabilities")
 				eats = 0 if int(able.get("diet", 1)) == 1 else 4
@@ -312,12 +339,13 @@ static func _weigh_shelf(y: PackedFloat32Array) -> void:
 		y[n] = v
 
 
-## Vrai quand tous les appels de ces espèces sont calculés.
+## Vrai quand tous les appels attendus de ces espèces sont calculés.
 func is_ready() -> bool:
 	_mutex.lock()
 	var ready := _species.keys().all(
 		func(number: int) -> bool:
-			return KINDS.all(func(kind: String) -> bool: return _bank[number].has(kind))
+			var kinds: Array[String] = _species[number]["kinds"]
+			return kinds.all(func(kind: String) -> bool: return _bank[number].has(kind))
 	)
 	_mutex.unlock()
 	return ready
@@ -373,8 +401,16 @@ func _join_done() -> void:
 			_tasks.remove_at(i)
 
 
-func _build(number: int, body: Body, form: Dictionary) -> void:
-	for kind: String in KINDS:
+func _start_build(number: int, kinds: Array[String]) -> void:
+	_join_done()
+	var known: Dictionary = _species[number]
+	# Une copie : `kinds` peut grandir pendant que le fil le parcourt.
+	var work := _build.bind(number, known["body"], known["form"], kinds.duplicate())
+	_tasks.append(WorkerThreadPool.add_task(work, false, "herd voice"))
+
+
+func _build(number: int, body: Body, form: Dictionary, kinds: Array[String]) -> void:
+	for kind in kinds:
 		var made: Array[AudioStreamWAV] = []
 		for i: int in VARIANTS[kind]:
 			if _cancelled:
@@ -585,12 +621,17 @@ func _speak(bodies: Dictionary, listener: Transform3D) -> void:
 		voiced.emit(call["kind"], id, number)
 
 
-## Une variante au hasard, jamais la précédente. Null tant que le calcul n'est pas fini.
+## Une variante au hasard, jamais la précédente. Null tant que le calcul n'est pas fini. Un appel
+## qu'on n'avait pas préparé part au calcul : il sonnera la fois suivante.
 func _pick(number: int, kind: String) -> AudioStreamWAV:
 	_mutex.lock()
 	var made: Array = _bank[number].get(kind, [])
 	_mutex.unlock()
 	if made.is_empty():
+		var kinds: Array[String] = _species[number]["kinds"]
+		if kind not in kinds:
+			kinds.append(kind)
+			_start_build(number, [kind])
 		return null
 	var key := "%d %s" % [number, kind]
 	var last: int = _last.get(key, -1)

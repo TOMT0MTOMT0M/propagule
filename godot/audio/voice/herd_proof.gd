@@ -119,7 +119,10 @@ func _open(entry: Dictionary) -> void:
 	_voices = Herd.new()
 	root.add_child(_voices)
 	_voices.setup(1)
-	_voices.species(int(entry["number"]), entry)
+	# Sans tempérament, les quatre appels sont prêts : la scène fait menacer une paisible.
+	var untold := entry.duplicate()
+	untold.erase("temperament")
+	_voices.species(int(entry["number"]), untold)
 	while not _voices.is_ready():
 		OS.delay_msec(20)
 	_voices.called.connect(

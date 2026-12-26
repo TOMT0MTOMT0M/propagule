@@ -1,6 +1,6 @@
 # Les voix des troupeaux
 
-Mis à jour le 25/12/2026. Spec : [024](../specs/024-son-du-monde-ouvert.md), règles 10 à 15. Synthèse : [voix-des-creatures.md](voix-des-creatures.md). Retour à [la vue d'ensemble](README.md).
+Mis à jour le 26/12/2026. Spec : [024](../specs/024-son-du-monde-ouvert.md), règles 10 à 15. Synthèse : [voix-des-creatures.md](voix-des-creatures.md). Retour à [la vue d'ensemble](README.md).
 
 `godot/audio/voice/herd_voices.gd` donne une voix aux bêtes du monde ouvert. Il ne décide rien : il lit les fiches de `HerdSim.step`. **Personne ne l'a écouté** : tout ce qui suit est mesuré.
 
@@ -14,10 +14,14 @@ voices.setup(world_seed)
 
 | Appel | Quand | Effet |
 |---|---|---|
-| `species(numero, entry)` | une espèce est prête | `HerdSim.body` (`seed`, `mass_g`, `legs`, `recipe`, `diet` facultatif) ; les 13 rendus partent sur un fil |
+| `species(numero, entry)` | une espèce est prête | `HerdSim.body` (`seed`, `mass_g`, `legs`, `recipe` ; facultatifs : `diet`, `temperament`) ; 13 rendus partent sur un fil, 11 pour une craintive |
 | `follow(delta, orders, bodies, listener, night)` | à chaque image | `orders` : `HerdSim.step` ; `bodies` : `id -> Vector3` (mètres) des bêtes posées ; `listener` : la caméra |
 | `moved(by)` | recentrage | l'origine s'est rapprochée de `by`, en mètres |
 | `clear()` | voyage | tout se tait en fondu |
+
+**Moins de calcul.** Une craintive (`temperament` 0) fuit ou ignore, même attaquée (`core_sim::fauna::react`) : ses deux menaces ne sont pas calculées, soit un quart de ses secondes de son (22 à 28 % sur cinq craintives). Si une fiche la faisait menacer quand même, le premier cri manquerait, le calcul partirait et les suivants sonneraient. Sans `temperament`, tout est calculé. Si cette règle change dans `react.rs`, revoir `kinds_of`.
+
+**Squelette déjà lu.** `species(numero, entry.merged(HerdVoices.measures_of(plan)))` reprend cou, tête et ailes d'un `BodyPlan` existant ; il faut aussi `diet`. Sans eux, la recette est relue. La voix est la même.
 
 Une bête sans place dans `bodies` se tait. Aucune vitesse n'est demandée : la posture suffit.
 
@@ -49,7 +53,7 @@ Chaque appel vise le même volume pour toutes les espèces (contact -24, alerte 
 
 Quatre voix au plus, la menace d'abord. Pas de cri au réveil d'un groupe.
 
-**La menace n'est prouvée que hors ligne** : seules des espèces paisibles sont en jeu.
+**La menace n'est prouvée que hors ligne** : des espèces qui menacent vivent en jeu depuis le 25/12, mais leur cri n'y a pas été relevé.
 
 ### Reconnaître une alerte
 

@@ -73,8 +73,9 @@ func cry(emotion: String) -> void:
 		stream = _cache[key]
 		play()
 	elif not _pending.has(key):
+		# Haute priorité : un cri qu'on attend passe devant les tâches de fond.
 		_pending[key] = WorkerThreadPool.add_task(
-			_build.bind(body, _generation, emotion, index, key)
+			_build.bind(body, _generation, emotion, index, key), true, "creature cry"
 		)
 
 
