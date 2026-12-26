@@ -12,10 +12,16 @@ const ACROSS := 36
 const ALONG := 27
 ## Nappes d'ailes gardées, la plus anciennement servie sort la première.
 const KEPT := 12
+## Panneaux tissés d'avance : seize chez l'éventail, le plus fourni connu.
+const READY := 16
 
 ## Le maillage plat des ailes, par espèce : il ne dépend que du nombre de panneaux et de leur
 ## largeur, qui sont sa clé. Image et matière restent propres à chaque bête.
 static var _kept := {}
+## Coins et triangles des `_woven` premiers panneaux, les mêmes pour toute aile.
+static var _uv := PackedVector2Array()
+static var _corners := PackedInt32Array()
+static var _woven := 0
 static var _closing := false
 static var _watched_exit := false
 
@@ -24,6 +30,14 @@ var _paint := ShaderMaterial.new()
 var _image: Image
 var _texture: ImageTexture
 var _panels := 0
+
+
+## Au chargement du script, pour que la première ailée n'ait à payer ni la trame, ni la lecture des
+## deux shaders (`get_rid` la force).
+static func _static_init() -> void:
+	_weave_more(READY)
+	WING.get_rid()
+	VEIL.get_rid()
 
 
 ## Découpe la nappe de Rust en panneaux. Chacun : `points` rangés par lignes, `across` et `rows`,
@@ -168,32 +182,53 @@ static func _close() -> void:
 	_kept.clear()
 
 
+## Taille les panneaux dans la trame. Les places sont nulles : le shader lit celles de l'étoffe.
 static func _weave(widths: PackedFloat32Array) -> ArrayMesh:
+	if _woven < widths.size():
+		_weave_more(widths.size())
+	var each := (ALONG + 1) * (ACROSS + 1)
 	var places := PackedVector3Array()
-	var uv := PackedVector2Array()
+	places.resize(widths.size() * each)
+	places.fill(Vector3.ZERO)
 	var panel := PackedVector2Array()
-	var indices := PackedInt32Array()
+	var one := PackedVector2Array()
+	one.resize(each)
 	for p in widths.size():
-		var first := places.size()
-		for r in ALONG + 1:
-			for c in ACROSS + 1:
-				places.append(Vector3.ZERO)
-				uv.append(Vector2(float(c) / ACROSS, float(r) / ALONG))
-				panel.append(Vector2(widths[p], p))
-		for r in ALONG:
-			for c in ACROSS:
-				var at := first + r * (ACROSS + 1) + c
-				var under := at + ACROSS + 1
-				indices.append_array([at, at + 1, under, at + 1, under + 1, under])
+		one.fill(Vector2(widths[p], p))
+		panel.append_array(one)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = places
-	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_TEX_UV] = _uv.slice(0, places.size())
 	arrays[Mesh.ARRAY_TEX_UV2] = panel
-	arrays[Mesh.ARRAY_INDEX] = indices
+	arrays[Mesh.ARRAY_INDEX] = _corners.slice(0, widths.size() * ALONG * ACROSS * 6)
 	var surface := ArrayMesh.new()
 	surface.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return surface
+
+
+## Allonge la trame jusqu'à `panels` panneaux.
+static func _weave_more(panels: int) -> void:
+	var one := PackedVector2Array()
+	for r in ALONG + 1:
+		for c in ACROSS + 1:
+			one.append(Vector2(float(c) / ACROSS, float(r) / ALONG))
+	var n := _corners.size()
+	_corners.resize(panels * ALONG * ACROSS * 6)
+	for p in range(_woven, panels):
+		_uv.append_array(one)
+		for r in ALONG:
+			for c in ACROSS:
+				var at := p * one.size() + r * (ACROSS + 1) + c
+				var under := at + ACROSS + 1
+				_corners[n] = at
+				_corners[n + 1] = at + 1
+				_corners[n + 2] = under
+				_corners[n + 3] = at + 1
+				_corners[n + 4] = under + 1
+				_corners[n + 5] = under
+				n += 6
+	_woven = panels
 
 
 ## `texels` : positions puis plis (`VeilRig.texels`), relatifs à `origin`, lui-même donné dans le

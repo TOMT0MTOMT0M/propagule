@@ -216,14 +216,17 @@ func _pierced(a: Cloth, b: Cloth) -> int:
 
 ## Ajoute quatre os de rendu par rayon et leur confie la peau du rayon.
 func add_bones(skeleton: Skeleton3D, skin: Dictionary) -> void:
-	var chains := {}
+	var rays: Array[PackedInt32Array] = []
+	var firsts := PackedInt32Array()
+	var lengths := PackedFloat32Array()
 	for w in cloths.size():
 		var wing := cloths[w].fold.wing
 		for r in wing.rays.size():
 			var chain := wing.rays[r]
 			var base := skeleton.get_bone_count()
-			for i in chain:
-				chains[i] = [base, chain, cloths[w].fold.length[r]]
+			rays.append(chain)
+			firsts.append(base)
+			lengths.append(cloths[w].fold.length[r])
 			for k in JOINTS.size() - 1:
 				skeleton.add_bone("rayon_%d_%d_%d" % [w, r, k])
 				var from := _rest_point(
@@ -231,30 +234,26 @@ func add_bones(skeleton: Skeleton3D, skin: Dictionary) -> void:
 				)
 				var way := _plan.bones[chain[0 if k < 2 else -1]]
 				skeleton.set_bone_rest(base + k, Transform3D(way.rest.basis, from))
-	if chains.is_empty() or skin.is_empty():
+	if rays.is_empty() or skin.is_empty():
 		return
-	var key := _key(chains, skin)
+	var heads := PackedVector3Array()
+	var tails := PackedVector3Array()
+	for bone in _plan.bones:
+		heads.append(bone.head)
+		tails.append(bone.tail)
+	# Tout ce que lit le calcul : la peau (donc la recette, aperçu ou cuit), le plan, les rayons.
+	var given := [
+		skin["vertices"], skin["bones"], skin["weights"], heads, tails, rays, firsts, lengths
+	]
+	var key := given.map(func(part: Variant) -> int: return hash(part))
 	var bones := PackedInt32Array()
 	if _kept.has(key):
 		bones = _kept[key]
 	else:
-		# Une copie : le tableau de la peau peut servir ailleurs (`Creature.feet_mesh`).
-		bones = skin["bones"].duplicate()
-		_seat_skin(chains, skin["vertices"], bones, skin["weights"])
+		bones = _seat_skin.callv(given)
 	_keep(key, bones)
-	# Une copie encore : celui qui est gardé n'est jamais donné.
+	# Une copie : le tableau gardé n'est jamais donné.
 	skin["bones"] = bones.duplicate()
-
-
-## Tout ce que lit `_seat_skin` : peau (donc recette, aperçu ou cuit), rayons, premiers os de rendu.
-func _key(chains: Dictionary, skin: Dictionary) -> Array:
-	var ends := PackedVector3Array()
-	for i: int in chains:
-		ends.append(_plan.bones[i].head)
-		ends.append(_plan.bones[i].tail)
-	return [
-		hash(skin["vertices"]), hash(skin["bones"]), hash(skin["weights"]), hash(chains), hash(ends)
-	]
 
 
 static func _keep(key: Array, bones: PackedInt32Array) -> void:
@@ -274,23 +273,103 @@ static func _close() -> void:
 	_kept.clear()
 
 
-## Confie chaque sommet d'un rayon à son os de rendu ; écrit dans `bones`.
-func _seat_skin(
-	chains: Dictionary,
+## Os de la peau, chaque sommet d'un rayon confié à son os de rendu, dans un tableau neuf. `heads`
+## et `tails` : tous les os du plan. Par rayon : ses os, son premier os de rendu, sa longueur. Le
+## pont calcule s'il porte `wing_bones` et accepte ces entrées ; sinon, le même calcul ici.
+static func _seat_skin(
 	points: PackedVector3Array,
 	bones: PackedInt32Array,
-	weights: PackedFloat32Array
-) -> void:
+	weights: PackedFloat32Array,
+	heads: PackedVector3Array,
+	tails: PackedVector3Array,
+	rays: Array[PackedInt32Array],
+	firsts: PackedInt32Array,
+	lengths: PackedFloat32Array
+) -> PackedInt32Array:
+	if ClassDB.class_has_method("CreatureBody", "wing_bones"):
+		var made: PackedInt32Array = ClassDB.class_call_static(
+			"CreatureBody",
+			"wing_bones",
+			points,
+			bones,
+			weights,
+			heads,
+			tails,
+			rays,
+			firsts,
+			lengths,
+			PackedInt32Array(JOINTS)
+		)
+		if not made.is_empty():
+			return made
+		push_warning("VeilRig: the bridge refused the wing bones, GDScript seats them")
+	return _seat_here(points, bones.duplicate(), weights, heads, tails, rays, firsts, lengths)
+
+
+## Le repli de `_seat_skin` ; écrit dans `bones` et le rend.
+static func _seat_here(
+	points: PackedVector3Array,
+	bones: PackedInt32Array,
+	weights: PackedFloat32Array,
+	heads: PackedVector3Array,
+	tails: PackedVector3Array,
+	rays: Array[PackedInt32Array],
+	firsts: PackedInt32Array,
+	lengths: PackedFloat32Array
+) -> PackedInt32Array:
+	# Par os du corps : son rayon (-1, aucun), son sens, sa longueur.
+	var owner := PackedInt32Array()
+	owner.resize(heads.size())
+	owner.fill(-1)
+	var ways := PackedVector3Array()
+	var longs := PackedFloat32Array()
+	for i in heads.size():
+		ways.append((tails[i] - heads[i]).normalized())
+		longs.append(heads[i].distance_to(tails[i]))
+	for r in rays.size():
+		for i in rays[r]:
+			owner[i] = r
 	for v in points.size():
+		var last := -1
+		var seated := 0
 		for slot in range(v * 4, v * 4 + 4):
-			if weights[slot] <= 0.0 or not chains.has(bones[slot]):
+			if weights[slot] <= 0.0 or bones[slot] >= owner.size():
 				continue
-			var data: Array = chains[bones[slot]]
-			var seat := _seat(data[1], points[v], data[2]) * (Cloth.ROWS - 1)
-			var k := 0
-			while k < JOINTS.size() - 2 and seat > JOINTS[k + 1]:
-				k += 1
-			bones[slot] = data[0] + k
+			var r := owner[bones[slot]]
+			if r < 0:
+				continue
+			# Deux os du même rayon : le sommet a la même place le long de ce rayon.
+			if r != last:
+				last = r
+				var seat := _seat(rays[r], points[v], lengths[r], heads, ways, longs)
+				seat *= Cloth.ROWS - 1
+				var k := 0
+				while k < JOINTS.size() - 2 and seat > JOINTS[k + 1]:
+					k += 1
+				seated = firsts[r] + k
+			bones[slot] = seated
+	return bones
+
+
+static func _seat(
+	chain: PackedInt32Array,
+	point: Vector3,
+	length: float,
+	heads: PackedVector3Array,
+	ways: PackedVector3Array,
+	longs: PackedFloat32Array
+) -> float:
+	var best := 0.0
+	var gap := INF
+	var before := 0.0
+	for i in chain:
+		var t := clampf((point - heads[i]).dot(ways[i]), 0.0, longs[i])
+		var away := point.distance_squared_to(heads[i] + ways[i] * t)
+		if away < gap:
+			gap = away
+			best = before + t
+		before += longs[i]
+	return best / length
 
 
 func _rest_point(chain: PackedInt32Array, s: float, length: float) -> Vector3:
@@ -301,21 +380,6 @@ func _rest_point(chain: PackedInt32Array, s: float, length: float) -> Vector3:
 			return bone.head + bone.direction() * left
 		left -= bone.length()
 	return _plan.bones[chain[-1]].tail
-
-
-func _seat(chain: PackedInt32Array, point: Vector3, length: float) -> float:
-	var best := 0.0
-	var gap := INF
-	var before := 0.0
-	for i in chain:
-		var bone := _plan.bones[i]
-		var t := clampf((point - bone.head).dot(bone.direction()), 0.0, bone.length())
-		var away := point.distance_squared_to(bone.head + bone.direction() * t)
-		if away < gap:
-			gap = away
-			best = before + t
-		before += bone.length()
-	return best / length
 
 
 func write_bones(skeleton: Skeleton3D, rig: Rig, at: Vector3) -> void:

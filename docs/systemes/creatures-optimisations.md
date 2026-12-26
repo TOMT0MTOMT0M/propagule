@@ -61,14 +61,16 @@ La pose d'une ailée figeait l'image : `VeilRig.add_bones` cherche, sommet par s
 |---|---|---|
 | os de la peau, rayons servis | `veil_rig.gd`, `add_bones` | empreintes de tout ce que lit le calcul : sommets, os et poids de la peau (donc la recette, aperçu ou cuit), os du plan, rayons, premiers os de rendu, longueurs |
 | maillage plat des ailes | `veil_sheet.gd`, `_wing_mesh` | largeur de chaque panneau, dans l'ordre |
+| coins et triangles des panneaux | `veil_sheet.gd`, `_weave_more` | aucune : les mêmes pour toute aile ; seize panneaux tissés au chargement du script, allongés au besoin |
 
 - Restent propres à chaque bête : les os ajoutés au squelette, l'image de l'étoffe, la matière.
 - Le tableau gardé n'est jamais donné : chaque peau reçoit une copie. Le maillage gardé, lui, est partagé : ne pas l'écrire.
 - Les deux mémoires se vident à la fermeture (`tree_exiting`).
-- La première bête d'une espèce paie encore le calcul, comme chaque retouche dans l'éditeur.
+- Première bête d'une espèce et retouche dans l'éditeur : `_seat_skin` appelle `CreatureBody.wing_bones` (pont) si la DLL le porte, 1 à 2 ms pour 40 000 sommets ; sinon le même calcul en GDScript (`_seat_here`), 60 à 100 ms.
+- Les shaders des voiles sont lus au chargement du script (`_static_init`), pas à la première ailée.
 - Les rayons au sol des ailes (`_feel_ground`) réécrivent un seul objet par corps au lieu d'en créer 16 à 28 par image.
 
-Preuve, sans affichage (rend `VEIL-BIRTH: PASS`) : compare octet à octet à l'ancien calcul, recopié dans le banc, pour l'espèce 42 de la graine 1 et pour l'éventail, en cuit et en aperçu.
+Preuve, sans affichage (rend `VEIL-BIRTH: PASS`) : compare octet à octet à l'ancien calcul, recopié dans le banc, pour l'espèce 42 de la graine 1 et pour l'éventail, en cuit et en aperçu. Le pont y est aussi appelé directement (`path RUST` ou `path GDSCRIPT`), pour qu'un repli ne passe pas pour une preuve ; `shader_bones` y est comparé à la boucle de `living_skin.gd`.
 
 ```bash
 "$PROPAGULE_GODOT" --headless --path godot res://locomotion/veil_birth_proof.tscn --fixed-fps 60 -- --unseen=all --births=4

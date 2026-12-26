@@ -124,6 +124,9 @@ func _compare(
 	var wanted := _seated(body, skin, first)
 	var before: PackedInt32Array = skin["bones"].duplicate()
 	_check(wanted != before, "%s: the wing bones change the skin" % title)
+	_bridge(title, body, skin, wanted)
+	_shader_bones("%s, before add_bones" % title, skin["bones"], skin["weights"])
+	_shader_bones("%s, after add_bones" % title, wanted, skin["weights"])
 	var kept: Variant = (VeilRig as GDScript).get("_kept")
 	if kept is Dictionary:
 		kept.clear()
@@ -147,6 +150,107 @@ func _compare(
 		mine["bones"].fill(0)
 		skeleton.free()
 	_check(skin["bones"] == before, "%s: the source skin is left alone" % title)
+
+
+## Le pont appelé directement : un repli ne peut pas passer pour lui. En cas d'écart, dit où.
+func _bridge(title: String, body: Creature, skin: Dictionary, wanted: PackedInt32Array) -> void:
+	if not ClassDB.class_has_method("CreatureBody", "wing_bones"):
+		print("VEIL-BIRTH: %s, path GDSCRIPT (the bridge has no wing_bones)" % title)
+		return
+	var heads := PackedVector3Array()
+	var tails := PackedVector3Array()
+	for bone in body.plan.bones:
+		heads.append(bone.head)
+		tails.append(bone.tail)
+	var rays: Array[PackedInt32Array] = []
+	var firsts := PackedInt32Array()
+	var lengths := PackedFloat32Array()
+	for cloth in body._veils.cloths:
+		for r in cloth.fold.wing.rays.size():
+			firsts.append(heads.size() + rays.size() * (VeilRig.JOINTS.size() - 1))
+			rays.append(cloth.fold.wing.rays[r])
+			lengths.append(cloth.fold.length[r])
+	var from := Time.get_ticks_usec()
+	var made: PackedInt32Array = ClassDB.class_call_static(
+		"CreatureBody",
+		"wing_bones",
+		skin["vertices"],
+		skin["bones"],
+		skin["weights"],
+		heads,
+		tails,
+		rays,
+		firsts,
+		lengths,
+		PackedInt32Array(VeilRig.JOINTS)
+	)
+	var took := (Time.get_ticks_usec() - from) * 0.001
+	_check(made.size() == wanted.size(), "%s: RUST answers, %d values" % [title, made.size()])
+	if made.size() != wanted.size():
+		return
+	var apart := 0
+	for slot in wanted.size():
+		if made[slot] == wanted[slot]:
+			continue
+		apart += 1
+		if apart <= 40:
+			_tell_apart(title, body, skin, slot, wanted[slot], made[slot])
+	_check(apart == 0, "%s: RUST differs on %d values" % [title, apart])
+	print(
+		(
+			"VEIL-BIRTH: %s, path RUST, %.2f ms, %d values, %d differ"
+			% [title, took, wanted.size(), apart]
+		)
+	)
+
+
+## Os et poids donnés au shader de peau : le pont contre la boucle de `living_skin.gd` (`_surface`,
+## 26/12/2026), mot pour mot. Comparés à l'octet : `==` confondrait 0 et -0.
+func _shader_bones(title: String, bones: PackedInt32Array, weights: PackedFloat32Array) -> void:
+	if not ClassDB.class_has_method("CreatureBody", "shader_bones"):
+		return
+	var from := Time.get_ticks_usec()
+	var held := PackedFloat32Array(Array(bones))
+	var pull: PackedFloat32Array = weights.duplicate()
+	for k in held.size():
+		if held[k] >= 80.0:
+			held[k] = 0.0
+			pull[k] = 0.0
+	var here := (Time.get_ticks_usec() - from) * 0.001
+	from = Time.get_ticks_usec()
+	var made: Dictionary = ClassDB.class_call_static(
+		"CreatureBody", "shader_bones", bones, weights, 80
+	)
+	var there := (Time.get_ticks_usec() - from) * 0.001
+	var same: bool = (
+		made["held"].to_byte_array() == held.to_byte_array()
+		and made["pull"].to_byte_array() == pull.to_byte_array()
+	)
+	_check(same, "%s: shader_bones differs" % title)
+	print(
+		(
+			"VEIL-BIRTH: %s, shader_bones RUST %s, %d values, %.1f ms here, %.2f ms there"
+			% [title, "same bytes" if same else "DIFFERS", held.size(), here, there]
+		)
+	)
+
+
+func _tell_apart(
+	title: String, body: Creature, skin: Dictionary, slot: int, wanted: int, made: int
+) -> void:
+	var bone: int = skin["bones"][slot]
+	for cloth in body._veils.cloths:
+		for r in cloth.fold.wing.rays.size():
+			var chain: PackedInt32Array = cloth.fold.wing.rays[r]
+			if bone in chain:
+				var point: Vector3 = skin["vertices"][slot / 4]
+				var seat := _seat(body, chain, point, cloth.fold.length[r]) * (Cloth.ROWS - 1)
+				print(
+					(
+						"VEIL-BIRTH: %s, vertex %d slot %d bone %d: GDScript %d, Rust %d, seat %.12f"
+						% [title, slot / 4, slot % 4, bone, wanted, made, seat]
+					)
+				)
 
 
 ## Le calcul d'avant la mémoire (`VeilRig.add_bones`, 26/12/2026), mot pour mot.
