@@ -78,6 +78,8 @@ pub struct Motion {
     pub flying: bool,
     pub bank: f64,
     pub pitch: f64,
+    /// Cou relevé d'autant, en radians : un nageur en surface tient la tête hors de l'eau.
+    pub crest: f64,
     pub flap: f64,
     pub beat: f64,
     pub tuck: f64,
@@ -110,6 +112,7 @@ impl Motion {
             flying: _,
             bank: _,
             pitch: _,
+            crest: _,
             flap: _,
             beat: _,
             tuck: _,

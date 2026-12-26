@@ -8,6 +8,8 @@ use std::f64::consts::{PI, TAU};
 const HEAD_YAW: f64 = 1.25;
 /// Part du regard que garde le bout du tronc d'un corps à mât.
 const MAST_BODY_SHARE: f32 = 0.12;
+/// Cou relevé d'où la nuque du nageur suit tout à fait le tronc penché, en radians.
+const CREST_FULL: f64 = 0.1;
 
 impl Rig {
     pub(super) fn pose_tail(&mut self, plan: &BodyPlan, motion: &Motion, delta: f64) {
@@ -202,12 +204,15 @@ impl Rig {
         let reach = length(arm);
         // Position voulue de la nuque : celle du corps sans ses secousses, un peu tournée vers la
         // cible.
+        // Un nageur en surface porte la tête : le cou se relève, et le garrot est celui du tronc penché.
+        let risen = (self.crest / CREST_FULL).min(1.0);
         let [x, z] = motion.position;
         let ahead = rest_root - plan.center;
         let calm = Vec3::new(x, self.steady_height as f32, z)
-            + about_up(motion.heading) * Vec3::new(0.0, ahead.y, ahead.z);
+            + about_up(motion.heading)
+                * (about_side(self.pitch * risen) * Vec3::new(0.0, ahead.y, ahead.z));
         let (yaw, up) = (f64::from(look.x), f64::from(look.y));
-        let lowered = about_side(0.28 * self.gait.run - up * 0.35 + 0.22 * self.gasp);
+        let lowered = about_side(0.28 * self.gait.run - up * 0.35 + 0.22 * self.gasp - self.crest);
         let mut frame = about_up(motion.heading + yaw * 0.45) * lowered;
         let mut stable = calm + frame * arm;
         let slide = self.slide.share();
@@ -218,7 +223,7 @@ impl Rig {
             frame = slerp_basis(frame, self.turned[chest] * about_side(raise), slide);
             stable = mix(stable, root + frame * arm, slide);
         }
-        let rigid = root + self.turned[chest] * arm;
+        let rigid = root + self.turned[chest] * about_side(-self.crest) * arm;
         // La nuque reste à portée du garrot : au saut, la tête part avec le corps.
         let slack = reach * lerp(0.30, 0.48, self.gait.gallop);
         let line = rigid + limit((stable - rigid) * 0.78, slack) - root;

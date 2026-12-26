@@ -17,6 +17,10 @@ const Clock := preload("clock.gd")
 const AIRBORNE_HIPS := 3.0
 const LANDING_S := 0.6
 const HEAD_YAW := 1.25
+## Cou relevé d'où la nuque du nageur suit tout à fait le tronc penché, en radians.
+const CREST_FULL := 0.1
+## Part de sa portée où une patte qui rame tient son pied.
+const PADDLE_REACH := 0.86
 ## Penché du mât vers ce qu'il fixe, en radians.
 const MAST_LEAN := 0.14
 ## Part du regard que garde le bout du tronc d'un corps à mât.
@@ -291,6 +295,8 @@ var _load := PackedFloat32Array()
 var _flying := false
 ## Part de nage et de vol porté, de 0 à 1, puis phase des gestes de nage, en tours.
 var _wet := 0.0
+## Cou relevé du nageur en surface, en radians.
+var _crest := 0.0
 var _soaring := 0.0
 ## Vrai tant que le choix entre le pont et le calcul d'ici reste à faire.
 var _hiring := false
@@ -526,6 +532,7 @@ func advance(motor: Motor, delta: float) -> void:
 	var afloat := motor.swimming or motor.under
 	_flying = motor.air == Motor.Air.FLIGHT or afloat
 	_wet = move_toward(_wet, 1.0 if afloat else 0.0, delta * 2.5)
+	_crest = move_toward(_crest, motor.crest, delta * 1.2)
 	_soaring = move_toward(_soaring, 1.0 if motor.flying else 0.0, delta * 2.5)
 	_stroke += delta * (0.35 + 1.5 * motor.speed / motor.dive_speed) / pow(plan.hip_height, 0.4)
 	# Tourner sur place demande aussi des pas : la vitesse des pieds compte, pas celle du corps.
@@ -1066,12 +1073,13 @@ func _loose_leg(leg: Plan.Leg, motor: Motor, afloat: bool, open: float) -> Vecto
 		if _sinuous < 0.5:
 			# La rame pousse en arrière patte basse et ouverte, puis revient pliée sous le ventre.
 			var back := maxf(sin(phase), 0.0) - 0.75 * maxf(-sin(phase), 0.0)
-			local = Vector3(out + 0.05 * stand, -0.66 * stand, 0.04 * stand)
+			local = Vector3(out + 0.05 * stand, -_paddle_depth(leg, motor, out), 0.04 * stand)
 			local.z += 0.40 * cos(phase) * stand
 			local.y -= 0.18 * back * stand
 		else:
 			# Qui nage de la queue range ses pattes le long du corps ; elles ne font que frémir.
-			local = Vector3(out * 0.45, -0.12 * stand, -0.80 * leg.reach)
+			# Presque tendues et plus basses que la hanche : pliées, leurs genoux sortiraient de l'eau.
+			local = Vector3(out * 0.45, -0.30 * stand, -0.90 * leg.reach)
 			local.y += 0.05 * cos(phase) * stand
 	var body := Basis(Vector3.RIGHT, _pitch) * Basis(Vector3.BACK, _roll)
 	var reaching := Vector3(out, -0.92 * stand, 0.20 * stand)
@@ -1079,6 +1087,16 @@ func _loose_leg(leg: Plan.Leg, motor: Motor, afloat: bool, open: float) -> Vecto
 	# Du ventre vers l'avant, le pied passe par le bas, en arc.
 	turned.y -= 0.10 * stand * sin(PI * open)
 	return Basis(Vector3.UP, motor.heading) * turned
+
+
+## À quelle profondeur sous la hanche le pied rame. Une patte étalée, bien plus longue que le corps
+## n'est haut, s'étend sous le corps au lieu d'arquer le genou hors de l'eau, mais jamais dans le fond.
+func _paddle_depth(leg: Plan.Leg, motor: Motor, out: float) -> float:
+	var stand := plan.girdles[leg.girdle].stand
+	var free := maxf(motor.height - motor.floor_height, 0.0)
+	var long := PADDLE_REACH * leg.reach
+	var low := sqrt(maxf(long * long - out * out, 0.0))
+	return clampf(low, 0.66 * stand, 0.66 * stand + free)
 
 
 ## Phase de rame d'une patte : de 0 à PI elle pousse, puis elle revient.
@@ -2000,11 +2018,13 @@ func _pose_neck(motor: Motor, root: Vector3, chest: int, skull: Plan.Bone, look:
 	# Position voulue de la nuque : celle du corps sans ses secousses, un peu tournée vers la cible.
 	var calm := Vector3(motor.position.x, _steady_height, motor.position.y)
 	var ahead := rest_root - plan.center
-	calm += Basis(Vector3.UP, motor.heading) * Vector3(0, ahead.y, ahead.z)
+	# Un nageur en surface porte la tête : le cou se relève, le garrot est celui du tronc penché.
+	var risen := Basis(Vector3.RIGHT, _pitch * minf(_crest / CREST_FULL, 1.0))
+	calm += Basis(Vector3.UP, motor.heading) * (risen * Vector3(0, ahead.y, ahead.z))
 	var swing := Basis(Vector3.UP, motor.heading + look.x * 0.45)
-	var lowered := Basis(Vector3.RIGHT, 0.28 * gait.run - look.y * 0.35 + 0.22 * _gasp)
+	var lowered := Basis(Vector3.RIGHT, 0.28 * gait.run - look.y * 0.35 + 0.22 * _gasp - _crest)
 	var stable := calm + swing * lowered * arm
-	var rigid := root + _turned[chest] * arm
+	var rigid := root + _turned[chest] * Basis(Vector3.RIGHT, -_crest) * arm
 	# La nuque reste à portée du garrot : au saut, la tête part avec le corps.
 	var goal := (
 		rigid

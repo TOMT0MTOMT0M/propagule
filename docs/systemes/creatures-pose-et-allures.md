@@ -44,8 +44,21 @@ La vitesse est lue en nombre de Froude : même allure à toutes les tailles. Le 
 - Une chair soudée d'un bout à l'autre n'est ni un bras ni une charge : elle ne raccourcit pas le cou (`_is_carried_limb`).
 - Avant la première image calculée (`setup`, `move_to`), `_pose_rest` met tout le corps à sa pose de repos : aucun os à l'origine du monde.
 - **Vol** (`_fly_feet`, `_loose_leg`) : pattes traînées le long du ventre, sorties dans la dernière demi-seconde.
-- **Nage** : les mêmes fonctions ; qui nage en ramant bat des pattes, qui nage de la queue les traîne.
+- **Nage** : les mêmes fonctions ; qui nage en ramant bat des pattes, qui nage de la queue les traîne. Voir « Flotter ».
 - **Membres et tronc** : un pied ramené est écarté du tronc (`_out_of_trunk`).
+
+## Flotter
+
+Un quadrupède qui nage (cerf, chien, tapir) est presque tout entier dans l'eau : dos à fleur, croupe plus basse que le garrot, cou relevé, tête dehors, pattes dessous. `locomotion/buoyancy.gd` le tire de la forme du corps, sans aucun nombre par espèce ; `Motor.float_with(plan, flesh)` est le seul endroit qui l'appelle, et le seul à appeler quand un corps change de `motor`.
+
+- **Tirant d'eau** (`draft`) : des pieds d'un corps debout à la surface. 16 % de l'épaisseur du tronc dépasse, au plus haut du dos (`BACK_OUT`). L'épaisseur est celle de la peau (`flesh.gd`), sinon le rayon des os.
+- **Assiette** : si la tête serait noyée, le nez se lève (`TRIM_LOW` à `TRIM_MOST`, 5 à 20°) et le cou se redresse (`NECK_MOST`, 55°), juste ce qu'il faut. Si cela ne suffit pas, le corps flotte plus haut, jamais noyé à moins de 55 % (`LEAST_SUNK`). Un corps à mât regarde et respire par son mât.
+- **Où l'on perd pied** (`Walker::sunk`) : à 79 % du tirant d'eau, donc d'après la forme, et non plus à 75 % de la longueur des os de patte. Le courant prend dans la même mesure. De là jusqu'au tirant d'eau entier, les pieds suivent encore le fond : aucun saut de hauteur.
+- **Pattes** : celles qui rament s'étendent sous le corps (`PADDLE_REACH`) sans entrer dans le fond, sinon le genou d'une patte étalée sort de l'eau ; celles qu'on traîne sont presque tendues, plus bas que la hanche.
+- **À flot, le sol est le fond donné par le décor** (`_floor_under` rend `bed_level`) : sur la rive, un rayon s'arrêtait sur le plan posé sous la surface et le corps se tenait dessus.
+- Banc : `swim_proof.tscn`, sans affichage (`--headless`) : hauteur de la peau par rapport à l'eau, partie par partie, et sauts au bord. Options en tête de `swim_proof.gd`.
+
+Limites : un corps court dont la tête est portée au ras du ventre, sans cou, garde le garrot dehors (dalle, bêtes lourdes à tête basse). Pas de roulis ni de tangage dus aux vagues. Une DLL sans `set_trim` nage à plat, plus haut.
 
 ## Trouver le sol
 

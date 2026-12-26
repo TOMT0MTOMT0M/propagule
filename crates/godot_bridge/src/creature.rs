@@ -476,8 +476,7 @@ impl CreatureBody {
         }
     }
 
-    /// Profondeur des pieds d'un corps qui flotte : sa hauteur debout, dos hors de l'eau. Un corps
-    /// aux pattes écartées flotte plus haut que ne le dit la longueur de ses os.
+    /// Profondeur des pieds d'un corps qui flotte. Règle aussi d'où l'on perd pied.
     #[func]
     fn set_draft(&mut self, depth: f64) {
         if let Some(w) = &mut self.walker {
@@ -493,6 +492,15 @@ impl CreatureBody {
             w.hold_back(most as f32);
             f64::from(w.true_speed())
         })
+    }
+
+    /// Port de la nage en surface, en radians : nez levé, puis cou relevé par-dessus.
+    #[func]
+    fn set_trim(&mut self, trim: f64, crest: f64) {
+        if let Some(w) = &mut self.walker {
+            w.limits.trim = trim.clamp(0.0, 0.6) as f32;
+            w.limits.crest = crest.clamp(0.0, 1.2) as f32;
+        }
     }
 
     /// Ordres de vol et de plongée, gardés jusqu'au prochain appel. `climb` : 1 monter, -1 piquer.
@@ -594,8 +602,8 @@ impl CreatureBody {
 
     /// Avance puis rend l'état : `position` (x, z), `heading`, `speed`, `turn_rate`,
     /// `acceleration`, `air` (0 sol, 1 armement, 2 vol), `height`, `rise`, `coil`, `breath`
-    /// (0 à 1), `winded`, `swimming`. En vol porté : `flying`, `bank`, `pitch`, `airspeed`, `stall`,
-    /// `flap`, `beat` (en tours), `tuck`, `brake`, `load`. Partout : `altitude`, `under` (sous
+    /// (0 à 1), `winded`, `swimming`, `crest` (cou relevé à la nage). En vol porté :
+    /// `flying`, `bank`, `pitch`, `airspeed`, `stall`, `flap`, `beat` (en tours), `tuck`, `brake`, `load`. Partout : `altitude`, `under` (sous
     /// l'eau), `lungs`, `stumble`.
     #[func]
     fn advance(&mut self, wish: Vector2, speed: f64, floor: f64, delta: f64) -> VarDictionary {
@@ -630,7 +638,8 @@ impl CreatureBody {
             "swimming" => w.swimming(),
             "flying" => w.aloft.is_some(),
             "bank" => aloft.bank,
-            "pitch" => if w.under { w.tilt } else { aloft.pitch },
+            "pitch" => self.motion.pitch,
+            "crest" => self.motion.crest,
             "airspeed" => aloft.airspeed,
             "stall" => aloft.stall,
             "flap" => aloft.flap,
