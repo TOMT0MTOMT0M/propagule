@@ -4,7 +4,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
@@ -14,6 +15,7 @@ use core_sim::woods::Woods;
 use core_sim::Vec2;
 use godot::prelude::*;
 
+use crate::lakes::{Lakes, Sheet, PITCH_M};
 use crate::one_world::{slot, Slot};
 use crate::slope_places;
 
@@ -51,6 +53,8 @@ struct Shared {
     /// Calculé par le premier fil prêt, ici ou dans `PlanetMap` ; les autres l'attendent, le fil
     /// principal jamais.
     ground: Arc<Slot>,
+    /// Les lacs de la carte, comptés une fois, par le fil des nappes.
+    lakes: OnceLock<Lakes>,
     desk: Mutex<Desk>,
     bell: Condvar,
     stop: AtomicBool,
@@ -73,6 +77,22 @@ impl Shared {
             desk.running.remove(&key);
             if let Some(load) = load {
                 desk.done.push(Done { key, load, micros });
+            }
+        }
+    }
+
+    /// Le fil des nappes : une à la fois, dans l'ordre des demandes, jusqu'à ce que la file ferme.
+    fn pour(&self, asked: &Receiver<usize>, made: &Sender<(usize, Sheet)>) {
+        let ground = self.ground.get_or_init(|| Ground::world(self.seed));
+        let lakes = self.lakes.get_or_init(|| Lakes::find(ground.map()));
+        for number in asked {
+            if self.stop.load(Ordering::Relaxed) {
+                return;
+            }
+            if let Some(sheet) = lakes.sheet(ground, number, &self.stop) {
+                if made.send((number, sheet)).is_err() {
+                    return;
+                }
             }
         }
     }
@@ -131,6 +151,9 @@ impl Shared {
 struct Crew {
     shared: Arc<Shared>,
     hands: Vec<JoinHandle<()>>,
+    /// Nappes à bâtir, et nappes bâties. `None` : la file est fermée.
+    ask_sheet: Option<Sender<usize>>,
+    sheets: Receiver<(usize, Sheet)>,
 }
 
 impl Crew {
@@ -138,13 +161,14 @@ impl Crew {
         let shared = Arc::new(Shared {
             seed,
             ground: slot(seed),
+            lakes: OnceLock::new(),
             desk: Mutex::default(),
             bell: Condvar::new(),
             stop: AtomicBool::new(false),
         });
         // Deux cœurs restent au jeu.
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
-        let hands = (0..cores.saturating_sub(2).clamp(1, THREADS))
+        let mut hands: Vec<_> = (0..cores.saturating_sub(2).clamp(1, THREADS))
             .filter_map(|k| {
                 let shared = Arc::clone(&shared);
                 std::thread::Builder::new()
@@ -153,7 +177,20 @@ impl Crew {
                     .ok()
             })
             .collect();
-        Self { shared, hands }
+        let (ask_sheet, asked) = channel();
+        let (made, sheets) = channel();
+        let pourer = Arc::clone(&shared);
+        hands.extend(
+            std::thread::Builder::new()
+                .name("lacs".into())
+                .spawn(move || pourer.pour(&asked, &made)),
+        );
+        Self {
+            shared,
+            hands,
+            ask_sheet: Some(ask_sheet),
+            sheets,
+        }
     }
 }
 
@@ -165,6 +202,7 @@ impl Drop for Crew {
             self.shared.stop.store(true, Ordering::Relaxed);
         }
         self.shared.bell.notify_all();
+        self.ask_sheet = None;
         for hand in self.hands.drain(..) {
             let _ = hand.join();
         }
@@ -599,6 +637,62 @@ impl WorldGround {
         self.crew()
             .and_then(|crew| crew.shared.ground.get())
             .map_or(0, |ground| i64::from(ground.height_mm(x_mm, y_mm)))
+    }
+
+    /// Les lacs de la carte, dans l'ordre de leurs numéros ; vide tant qu'ils ne sont pas comptés.
+    /// `level` (m), `corner` et `size` : première case de 48 m et étendue de la nappe, en cases ;
+    /// la colonne peut sortir de la carte (lac à cheval sur la couture est-ouest). Calculés une
+    /// fois : à garder.
+    #[func]
+    fn lakes(&self) -> Array<VarDictionary> {
+        let lakes = self.crew().and_then(|crew| crew.shared.lakes.get());
+        let cells = |(x, y): (i64, i64)| Vector2i::new(x as i32, y as i32);
+        lakes
+            .into_iter()
+            .flat_map(|lakes| &lakes.all)
+            .map(|lake| {
+                vdict! {
+                    "level" => f64::from(lake.level_mm) / 1_000.0,
+                    "corner" => cells(lake.corner),
+                    "size" => cells(lake.size),
+                    "cells" => lake.cells.len() as i64,
+                }
+            })
+            .collect()
+    }
+
+    /// Demande la nappe d'un lac, par son numéro. À ne demander qu'une fois.
+    #[func]
+    fn request_lake(&self, number: i64) {
+        let asked = self.crew().and_then(|crew| crew.ask_sheet.as_ref());
+        if let (Some(asked), Ok(number)) = (asked, usize::try_from(number)) {
+            // Un fil arrêté ne répond plus : rien à dire, le monde se ferme.
+            let _ = asked.send(number);
+        }
+    }
+
+    /// Une nappe finie, ou rien : `number`, `pitch` (m), `wide` (sommets par rangée), `vertices`
+    /// (m, depuis le coin nord-ouest et le niveau du lac), `indices`, `surface` (hauteur de chaque
+    /// sommet au-dessus du niveau du lac, -10 000 hors de la nappe).
+    #[func]
+    fn poll_lake(&self) -> VarDictionary {
+        let Some((number, sheet)) = self.crew().and_then(|crew| crew.sheets.try_recv().ok()) else {
+            return VarDictionary::new();
+        };
+        let vertices: PackedVector3Array = (sheet.surface.iter().enumerate())
+            .map(|(at, y)| {
+                let (i, j) = ((at % sheet.wide) as f32, (at / sheet.wide) as f32);
+                Vector3::new(i * PITCH_M, y.max(-100.0), j * PITCH_M)
+            })
+            .collect();
+        vdict! {
+            "number" => number as i64,
+            "pitch" => PITCH_M,
+            "wide" => sheet.wide as i64,
+            "vertices" => &vertices,
+            "indices" => &PackedInt32Array::from(sheet.triangles.as_slice()),
+            "surface" => &PackedFloat32Array::from(sheet.surface.as_slice()),
+        }
     }
 
     /// Ce qu'on entend de ce point, pour le son (`core_sim::planet::heard`) ; vide tant que la carte

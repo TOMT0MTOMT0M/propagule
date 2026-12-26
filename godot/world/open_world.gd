@@ -4,7 +4,8 @@ extends Node3D
 ## de la rive n'est modifié. Le corps, sa caméra et la lumière sont ceux de la rive.
 ##
 ## Arguments après `--` : `--seed=1`, `--at=<x>,<y>` (place, en mètres dans le monde),
-## `--ribbon=run|shots|check|walk` (pilotes de preuve, `ribbon_pilot.gd` et `ribbon_walk.gd`),
+## `--ribbon=run|shots|check|walk|lake` (pilotes de preuve : `ribbon_pilot.gd`, `ribbon_walk.gd`,
+## `ribbon_lake.gd`),
 ## `--quality=0..3`, `--no-woods` (sans arbres, pour comparer).
 ##
 ## Au sol, la règle de pente et d'élan mène le corps (`docs/systemes/pentes.md`) : `_tread`.
@@ -23,6 +24,8 @@ const OpenCamera := preload("res://world/open_camera.gd")
 const OpenSea := preload("res://world/open_sea.gd")
 const OpenSound := preload("res://audio/ambience/open_world_sound.gd")
 const Soil := preload("res://world/soil.gd")
+const OpenLakes := preload("res://world/open_lakes.gd")
+const RibbonLake := preload("res://world/ribbon_lake.gd")
 
 const SAVE := "user://partie-monde.sav"
 ## 3 : la planète est générée en entier, les places d'avant ne veulent plus rien dire.
@@ -51,6 +54,7 @@ var move_cost := 0
 
 var _camera: OpenCamera
 var _sea := OpenSea.new()
+var _lakes: OpenLakes
 var _den := Den.new()
 var _light: DayLight
 ## Ce qu'on entend (`docs/son/monde-ouvert.md`), et l'attente avant de redemander où l'on est (s).
@@ -69,7 +73,9 @@ func _ready() -> void:
 		var parts := argument.trim_prefix("--").split("=")
 		options[parts[0]] = parts[1] if parts.size() > 1 else ""
 	if options.has("ribbon"):
-		var kind := RibbonWalk if options["ribbon"] == "walk" else RibbonPilot
+		var kind: GDScript = {"walk": RibbonWalk, "lake": RibbonLake}.get(
+			options["ribbon"], RibbonPilot
+		)
 		_pilot = kind.new(self, options["ribbon"])
 		add_child(_pilot)
 	var saved := _read()
@@ -115,6 +121,8 @@ func _wake(saved: Dictionary) -> void:
 			at = _pilot.start
 		heading = atan2(_pilot.course.x, _pilot.course.y)
 	land.anchor_at(Vector2i((at / STEP).round()))
+	_lakes = OpenLakes.new(ground, [land._water, land._dome])
+	land.add_child(_lakes)
 	var local := at - Vector2(ground.anchor) * STEP
 	await _lay_around(local, heading)
 	var leg: float = player.body.capabilities()["leg_length"]
@@ -126,6 +134,7 @@ func _wake(saved: Dictionary) -> void:
 	_den.place = NOWHERE
 	_den.position = Vector3(NOWHERE.x, 0.0, NOWHERE.y)
 	_camera = OpenCamera.new(land, _den)
+	_camera.lakes = _lakes
 	_sea.wear(land._water)
 	land.add_child(_sea)
 	_sea.follow(local)
@@ -163,6 +172,10 @@ func _lay_around(local: Vector2, heading: float) -> void:
 		tries += 1
 		await get_tree().process_frame
 	ground.budget = ground.BUDGET
+	_lakes.follow(local)
+	while not _lakes.is_settled(local):
+		await get_tree().process_frame
+		_lakes.follow(local)
 	await _grow_around(local)
 	var at := local + Vector2(ground.anchor) * STEP
 	print("OPEN WORLD: ground around %s in %d ms" % [at, Time.get_ticks_msec() - from])
@@ -232,6 +245,7 @@ func _process(delta: float) -> void:
 		land.woods.follow(land.walker.camera.global_position)
 	land.ground.follow(player.motor.position, player.motor.forward() * player.motor.speed, step)
 	_listen(step)
+	_lakes.follow(player.motor.position)
 	_since_save += delta
 	if _since_save > SAVE_EVERY:
 		_since_save = 0.0
@@ -290,9 +304,10 @@ func _on_step(at: Vector3, _normal: Vector3, _yaw: float, _radius: float) -> voi
 ## L'eau sous le corps : il patauge, puis nage, comme sur la rive.
 func _wade() -> void:
 	var at := player.motor.position
-	var deep: float = land.depth_at(at)
+	var level := maxf(land.water_level(at.y), _lakes.level_at(at))
+	var deep := maxf(level - land.ground.height(at.x, at.y), 0.0)
 	player.body.set_water(0.0 if player.motor.air == Creature.Motor.Air.FLIGHT else deep)
-	player.water_level = land.water_level(at.y) if deep > 0.02 else -INF
+	player.water_level = level if deep > 0.02 else -INF
 	player.bed_level = land.ground.height(at.x, at.y)
 
 
@@ -326,6 +341,7 @@ func shift_origin(by: Vector2i) -> void:
 	moved.apply(_camera)
 	_sound.moved(shift)
 	land.recentre(by, moved)
+	_lakes.place(player.motor.position)
 	_tread()
 
 
