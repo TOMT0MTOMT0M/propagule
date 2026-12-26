@@ -128,7 +128,7 @@ Proportions : plausibles à l'œil sur les silhouettes, pas vérifiées. D1 dit 
 
 **Ordre retenu le 26/12, par ce que le joueur voit d'abord sur son propre corps : R0, R1, R7, R6, R9, R8, puis R2, R3, R4, R5.** Une planche avant et après par lot, sur le corps du joueur dans le monde.
 
-Corps déjà sauvegardés : aucun lot ne change leur recette. R1, R2, R6 et R9 changent leur aspect (couleurs, reflets, chair), donc leur maillage pour R6 ; R7 et R8 ne valent que pour les corps composés après eux.
+**Depuis la décision 172 (26/12), un corps déjà sauvegardé peut changer d'une version à l'autre ; il doit seulement se charger sans erreur.** Ce qui suit décrit l'effet des lots, ce n'est plus une contrainte. Corps déjà sauvegardés : aucun lot ne change leur recette. R1, R2, R6 et R9 changent leur aspect (couleurs, reflets, chair), donc leur maillage pour R6 ; R7 et R8 ne valent que pour les corps composés après eux.
 
 R3, R4 et R5 montent la version une seule fois s'ils se suivent. Les sauvegardes se relisent : la partie garde son corps en octets (`open_door.gd:72`), et les bêtes du monde se refont de leur graine, avec une autre robe ou un autre corps. R7 change ce qu'une partie **encore à l'âge de la cellule** recevra ; la direction le note dans `decisions.md` avant de coder.
 

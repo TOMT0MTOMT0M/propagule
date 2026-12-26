@@ -4,19 +4,38 @@ Session `dir-creatures`. Périmètre : `godot/locomotion/**`, `godot/creature/**
 
 ## À lire en premier (26/12, soir)
 
-Le film de présentation est livré ; aucun agent ne tourne. Détail de chaque lot, correctifs et prochain geste : `out/essaim/dir-creatures/REPRISE.md`.
+Cinq lots en cours depuis 21 h 20 (décision 170), fichiers disjoints. Détail de chaque lot, correctifs et prochain geste : `out/essaim/dir-creatures/REPRISE.md`.
 
 | Lot | État | Correctif (hors du dépôt) |
 |---|---|---|
 | D1, plans de corps | **commité** ; tests des cinq crates de règles et clippy verts, jeu sans affichage : PASS ; **dû** : DLL, corps vus en mouvement dans Godot, `juge` | |
-| Cuisse qui gonfle en marche (R6) et têtes des espèces | vus au film, rien de codé ; cas d'essai : espèces 32, 45, 48 | |
-| R7, pattes avant du joueur | dernière retouche jamais compilée | `pattes/R7-provisoire.patch` |
+| R6, marche : hauteur, fémur, foulée et cadence selon la masse | cause trouvée (`cuisse/diagnostic.md`), code en cours dans `cuisse/tree` | |
+| D2, têtes, bouches en étoile comprises | en cours dans `tetes/tree` ; cas d'essai : espèces 48, 32, 45 | |
+| R4, matière et carapace selon le bâti | en cours dans `matiere/tree` | |
+| Peaux (espèces 45 et 40 : font jouet) | recherche en cours, `peaux/` ; spec ensuite | |
+| R7, pattes avant du joueur | en cours dans `pattes/tree`, remise sur la branche | `pattes/R7-provisoire.patch` |
 | R6a, repli de l'aile | quatrième essai à regarder | `aile/essai4.patch` |
 | K3, pose en Rust | correctifs jamais empilés ni compilés sur la branche | `k3/`, notice `k3/branchement.md` |
 | Muscles du jeu | commité (`7af5f89`), vu sur trois corps ; **dû** : `juge`, coût, version jouable | |
 | K1, K2, K4, R1 | commités | |
 
-Ordre : cuisse et têtes ; R7 ; puis reste de R6, R9, R8, R2, R3, R4, R5, D2, C4, C5, K3. Les têtes relèvent de R4 et D2 dans la spec 023 (R2 y est la brillance).
+Ordre ensuite : reste de R6, R9, R8, R2, R3 (après R4 : même `species.rs`), R5, C4, C5, K3. Les têtes relèvent de R4 et D2 dans la spec 023 (R2 y est la brillance).
+
+## Ce qui ne tient que par les anciens corps (décision 172, 26/12)
+
+Lu dans le code, rien d'essayé, rien de supprimé.
+
+**À régler d'abord, avant le bestiaire** : une partie ne garde pas ses espèces. Le fichier garde la graine, la cellule et le corps du joueur (`open_world.gd:51`) ; les bêtes se refont de la graine à chaque ouverture (`herds.rs:192`). Une mise à jour du générateur change donc les bêtes d'une partie commencée, et `SPECIES_VERSION` n'est écrite dans aucune sauvegarde : seul un test la lit. La règle « une espèce rencontrée reste la même » demande de garder la recette en octets (`dir-jeu`, avec la spec du bestiaire et E4).
+
+| Ce qui reste d'avant | Qui s'en sert encore | Si on l'enlève |
+|---|---|---|
+| Promesse « un corps sauvegardé ne change pas » (spec 023 : R7, R8, note sous les lots) | des preuves sommet par sommet à chaque lot | **gain tout de suite** : promesse levée, il suffit qu'une ancienne partie se charge |
+| Ancienne grammaire `species_body`, `species_drawn` | aucun script du jeu ; `build_proof.gd:179`, exemples et tests | simple après R0, qui met de vraies espèces au banc ; `Sketch::draw` reste, le tirage actuel l'appelle |
+| Lecture des formats de recette 1 et 2 (`codec.rs`) | anciennes parties seulement | une vieille partie ne s'ouvre plus : **avec l'effacement**, pas avant |
+| Chasseuses fixes : `fixed_bodies.gd`, `families::{hunter, ambusher, plunger}` | la rive, quand le tirage manque (`shore_cast.gd:63`) ; quelques essais | la rive sans tirage n'a plus de chasseuse : à garder tant que ce repli existe |
+| Corps d'exemple 0, 1 et 2 (`samples.rs`) | bancs de marche, de nage, de peau, tests du pont | bancs à refaire sur de vraies espèces : souhaitable, un par un |
+
+**À ne pas prendre pour des restes** : les quatre corps de départ (`families.rs`, exemples 3 à 6) sont ceux du joueur et de ses secours (`shore_stage.gd:232`, `open_world.gd:202`). Les empreintes des tests gardent le déterminisme, pas les anciens corps : une empreinte se change avec sa raison, elle ne s'enlève pas. `families::heir` est l'héritage de la cellule, une règle du jeu.
 
 ## Où part le temps de la carte graphique (`dir-technique`, 26/12, 4 h 23, à lire avant de choisir un lot)
 
