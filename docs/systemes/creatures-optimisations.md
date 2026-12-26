@@ -43,6 +43,12 @@ Caché, le corps garde tout ce qui compte hors de l'image : mouvement, pose (don
 | Détails de peau sous le pixel | `skin.gdshader` (`cell_fade` et fondus voisins) | écailles, plis, verrues s'effacent quand ils tiennent dans un ou deux pixels |
 | Cache de peau par recette | pont, `creature.rs` (`cbc54de`, direction Technique) | la chasseuse n'est plus recalculée à chaque retour |
 
+## Peau montée une fois par espèce (lot K2, 26/12/2026)
+
+`LivingSkin.dress` garde par espèce le maillage de la peau, le tri des sommets (`organs.gd`) et la teinte des paupières ; matières, squelette et `Skin` restent propres à chaque bête. La clé se calcule après `VeilRig.add_bones`, qui réécrit les os. Un maillage gardé est partagé : ne pas l'écrire. La première bête d'une espèce paie encore tout.
+
+Preuve, sans affichage : sept corps, 34 220 valeurs comparées à l'ancien script, aucun écart, aucune fuite.
+
 ## Naissance d'une ailée (lot K1, 26/12/2026)
 
 La pose d'une ailée figeait l'image : `VeilRig.add_bones` cherche, sommet par sommet, à quel os de rendu confier la peau des rayons, et `VeilSheet` refaisait la grille de ses ailes. Ni l'un ni l'autre ne dépend de l'individu.

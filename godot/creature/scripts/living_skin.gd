@@ -31,6 +31,15 @@ static var _balls: Array[SphereMesh] = []
 static var _ball_slip := PackedFloat32Array()
 ## Vrai : tous les globes gardent la sphère la plus fine (bancs de comparaison).
 static var fine_globes := false
+## Ce qui ne dépend que de la peau d'une espèce (`prepare`), gardé pour ses prochains corps ; la
+## plus récemment servie en dernier. Rien de ce qui s'y trouve n'est modifié ensuite.
+const KITS_KEPT := 12
+static var _kits := {}
+## Tableaux de `take_skin` dont l'empreinte dit si deux corps portent la même peau.
+const SHAPE: Array[String] = ["vertices", "coat"]
+const REST_OF_SKIN: Array[String] = [
+	"normals", "life", "muscle", "rest", "bones", "weights", "indices"
+]
 ## Les duvets déjà semés, un par espèce : planter les brins prend plus d'une seconde.
 const DOWNS_KEPT := 16
 static var _downs := {}
@@ -48,8 +57,8 @@ var _organs: Organs
 var _fluff: ShaderMaterial
 var _said := Vector3(-1.0, -1.0, 0.0)
 var _tone_said := PackedFloat32Array()
-var _coat := PackedFloat32Array()
-var _rest := PackedVector3Array()
+var _data := {}
+var _kit := {}
 var _mouth := Vector4.ZERO
 var _skeleton: Skeleton3D
 var _jaw_bone := -1
@@ -80,7 +89,10 @@ func dress(
 	if data.is_empty():
 		push_error("LivingSkin: no surface")
 		return
-	mesh = _surface(data)
+	var marks := _marks(data)
+	_data = data
+	_kit = _kit_of(data, look, marks)
+	mesh = _mesh_of(_kit, data, marks)
 	var binds := skeleton.create_skin_from_rest_transforms()
 	_bind(self, binds, skeleton)
 	if plan != null:
@@ -89,9 +101,7 @@ func dress(
 		_puff_size = plan.hip_height * 0.28
 	_organs = Organs.new()
 	skeleton.add_child(_organs)
-	_organs.setup(data, skeleton, binds, look.get("mast_face", true))
-	_coat = data["coat"]
-	_rest = data["vertices"]
+	_organs.setup(data, _kit["grid"], skeleton, binds, look.get("mast_face", true))
 	_mouth = data["mouth"]
 	_material.shader = SKIN
 	for key: String in look["skin"]:
@@ -134,7 +144,7 @@ func dress(
 		var down := MeshInstance3D.new()
 		# Invisible de loin : autant de triangles skinnés en moins.
 		down.visibility_range_end = float(VideoSettings.value("down_range", 25.0))
-		_plant(down, data, look["down"], minf(look["down_length"], 0.065))
+		_plant(down, data, look["down"], minf(look["down_length"], 0.065), marks)
 		down.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var fluff := ShaderMaterial.new()
 		fluff.shader = DOWN
@@ -148,6 +158,8 @@ func dress(
 		down.material_override = fluff
 		skeleton.add_child(down)
 		_bind(down, binds, skeleton)
+	_data = {}
+	_kit = {}
 
 
 ## Souffle en mètres, tonus de 0 à 1 par os.
@@ -340,7 +352,75 @@ func _bind(node: MeshInstance3D, binds: Skin, skeleton: Skeleton3D) -> void:
 	node.custom_aabb = AABB(Vector3(-4, -2, -4), Vector3(8, 6, 8))
 
 
-func _surface(data: Dictionary) -> ArrayMesh:
+# --- Ce qu'une espèce partage ---
+
+
+## Tout ce que `dress` calcule sur la peau seule. Ni scène ni mémoire commune : peut tourner dans un
+## fil. `grid` : ses sommets par case ; `spots` : ce que porte la peau autour de chaque œil ;
+## `meshes` : le maillage, par empreinte (vide sans `with_mesh`).
+static func prepare(data: Dictionary, look: Dictionary, with_mesh := true) -> Dictionary:
+	var kit := {"grid": Organs.sort_points(data["vertices"]), "spots": {}, "meshes": {}}
+	for eye: Dictionary in data["eyes"]:
+		var radius: float = float(eye["radius"]) * look.get("eye_scale", 1.0)
+		_spot(kit, data, eye["center"], radius * 2.2)
+	if with_mesh:
+		_mesh_of(kit, data, _marks(data))
+	return kit
+
+
+## Empreinte de chaque tableau de la peau.
+static func _marks(data: Dictionary) -> Dictionary:
+	var marks := {}
+	for name in SHAPE + REST_OF_SKIN:
+		marks[name] = hash(data[name])
+	return marks
+
+
+static func _key_of(marks: Dictionary, names: Array[String]) -> Array:
+	return names.map(func(name: String) -> int: return marks[name])
+
+
+## Le lot de cette peau : gardé, ou préparé ici et gardé.
+static func _kit_of(data: Dictionary, look: Dictionary, marks: Dictionary) -> Dictionary:
+	var key := _key_of(marks, SHAPE)
+	var kit: Dictionary = _kits.get(key, {})
+	if kit.is_empty():
+		kit = prepare(data, look, false)
+	_keep(key, kit)
+	return kit
+
+
+static func _keep(key: Array, kit: Dictionary) -> void:
+	if _closing:
+		return
+	_watch_exit()
+	_kits.erase(key)
+	if _kits.size() >= KITS_KEPT:
+		_kits.erase(_kits.keys()[0])
+	_kits[key] = kit
+
+
+## Le maillage de cette peau. Un lot en a deux ou trois au plus : l'éditeur range la pousse dans
+## `life`, `VeilRig.add_bones` réécrit `bones`.
+static func _mesh_of(kit: Dictionary, data: Dictionary, marks: Dictionary) -> ArrayMesh:
+	var key := _key_of(marks, REST_OF_SKIN)
+	var meshes: Dictionary = kit["meshes"]
+	if not meshes.has(key):
+		meshes[key] = _surface(data)
+	return meshes[key]
+
+
+## Autour d'un œil au repos : [sommet le plus proche, attributs cuits à moins de `reach`].
+static func _spot(kit: Dictionary, data: Dictionary, at: Vector3, reach: float) -> Array:
+	var key := [at, reach]
+	var spots: Dictionary = kit["spots"]
+	if not spots.has(key):
+		var near: int = Organs.nearest_of(kit["grid"], data["vertices"], at)
+		spots[key] = [near, _coat_around(kit["grid"], data, at, reach, near)]
+	return spots[key]
+
+
+static func _surface(data: Dictionary) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = data["vertices"]
@@ -480,7 +560,8 @@ func _eyeball(
 	var turn := Basis(side, out.cross(side), out).scaled(Vector3.ONE * radius)
 	# Enfoncé dans l'orbite : la peau et l'arcade le recouvrent en partie.
 	# Un globe qui dépasse de la peau s'enfonce davantage : on ne voit pas une bille posée.
-	var under := _organs.nearest(center)
+	var spot := _spot(_kit, _data, center, radius * 2.2)
+	var under: int = spot[0]
 	var proud := (center - _organs.point(under)).dot(_organs.normal(under))
 	var sink := clampf(proud + radius * 0.45, radius * 0.14, radius * 0.75)
 	var place := Transform3D(turn, center - out * sink)
@@ -496,7 +577,7 @@ func _eyeball(
 	for key: String in look["skin"]:
 		cover.set_shader_parameter(key, look["skin"][key])
 	cover.set_shader_parameter("mouth", _mouth)
-	cover.set_shader_parameter("coat_here", _coat_around(center, radius * 2.2))
+	cover.set_shader_parameter("coat_here", spot[1])
 	cover.set_shader_parameter("rest_place", place)
 	var lids := MeshInstance3D.new()
 	lids.mesh = ball
@@ -511,14 +592,16 @@ func _eyeball(
 
 ## Donne à `node` le duvet de cette peau, partagé par tous les corps qui ont la même. Le premier se
 ## sème et s'emballe dans un fil à part : les corps restent nus une à deux secondes.
-static func _plant(node: MeshInstance3D, data: Dictionary, count: int, longest: float) -> void:
+static func _plant(
+	node: MeshInstance3D, data: Dictionary, count: int, longest: float, marks: Dictionary
+) -> void:
 	var key := [count, longest]
 	var seen := {}
 	for name: String in [
 		"vertices", "normals", "indices", "coat", "muscle", "bones", "weights", "eyes"
 	]:
 		seen[name] = data[name]
-		key.append(hash(data[name]))
+		key.append(marks[name] if marks.has(name) else hash(data[name]))
 	if _downs.has(key):
 		var known: Dictionary = _downs[key]
 		node.mesh = known["mesh"]
@@ -529,9 +612,7 @@ static func _plant(node: MeshInstance3D, data: Dictionary, count: int, longest: 
 		_downs.erase(_downs.keys()[0])
 	var job := {"mesh": null, "bare": [weakref(node)], "task": -1}
 	_downs[key] = job
-	if not _watched_exit:
-		_watched_exit = true
-		(Engine.get_main_loop() as SceneTree).root.tree_exiting.connect(_close)
+	_watch_exit()
 	# L'appelant garde le droit d'écrire dans `data` : le fil ne lit que ses propres copies.
 	seen["eyes"] = (data["eyes"] as Array).duplicate(true)
 	job["task"] = WorkerThreadPool.add_task(
@@ -555,6 +636,12 @@ static func _planted(job: Dictionary, fluff: ArrayMesh) -> void:
 	job["bare"] = []
 
 
+static func _watch_exit() -> void:
+	if not _watched_exit:
+		_watched_exit = true
+		(Engine.get_main_loop() as SceneTree).root.tree_exiting.connect(_close)
+
+
 ## À la fermeture : attend les semis en cours, coupés court, tant que ce script existe encore.
 static func _close() -> void:
 	_closing = true
@@ -562,6 +649,7 @@ static func _close() -> void:
 		WorkerThreadPool.wait_for_task_completion(task)
 	_sowing.clear()
 	_downs.clear()
+	_kits.clear()
 
 
 ## Vrai quand aucun duvet n'est en cours de semis : à attendre avant une photo.
@@ -678,18 +766,19 @@ static func _down(data: Dictionary, count: int, longest: float) -> ArrayMesh:
 	return fluff
 
 
-## Moyenne des attributs cuits de la peau à moins de `reach` d'un point du repos.
-func _coat_around(at: Vector3, reach: float) -> Vector4:
+## Moyenne des attributs cuits de la peau à moins de `reach` d'un point du repos ; à défaut, ceux du
+## sommet `near`. Additionnés dans l'ordre des sommets : la moyenne garde ses arrondis.
+static func _coat_around(
+	grid: Dictionary, data: Dictionary, at: Vector3, reach: float, near: int
+) -> Vector4:
+	var coat: PackedFloat32Array = data["coat"]
+	var inside: PackedInt32Array = Organs.within(grid, data["vertices"], at, reach)
+	if inside.is_empty():
+		inside = PackedInt32Array([near])
 	var sum := Vector4.ZERO
-	var count := 0
-	for i in _rest.size():
-		if _rest[i].distance_squared_to(at) < reach * reach:
-			sum += Vector4(_coat[i * 4], _coat[i * 4 + 1], _coat[i * 4 + 2], _coat[i * 4 + 3])
-			count += 1
-	if count == 0:
-		var i := _organs.nearest(at)
-		return Vector4(_coat[i * 4], _coat[i * 4 + 1], _coat[i * 4 + 2], _coat[i * 4 + 3])
-	return sum / count
+	for i in inside:
+		sum += Vector4(coat[i * 4], coat[i * 4 + 1], coat[i * 4 + 2], coat[i * 4 + 3])
+	return sum / inside.size()
 
 
 ## Siphon (centre au repos, rayon) si deux yeux au moins sont au bout d'os portés par la tête.

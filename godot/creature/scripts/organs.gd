@@ -43,13 +43,15 @@ var _clock := 0.0
 var _trail := Vector3.ZERO
 var _trail_pace := Vector3.ZERO
 var _nape := Vector3.ZERO
-## Sommets rangés par case : coin bas de chaque case occupée, et ses sommets.
-var _cell_side := 1.0
-var _cell_low := PackedVector3Array()
-var _cell_items: Array[PackedInt32Array] = []
+## Sommets rangés par case (`sort_points`), partagés par les corps d'une même espèce : lus, jamais
+## modifiés.
+var _grid := {}
 
 
-func setup(data: Dictionary, skeleton: Skeleton3D, binds: Skin, mast_face := true) -> void:
+## `grid` : `sort_points` des sommets de `data`.
+func setup(
+	data: Dictionary, grid: Dictionary, skeleton: Skeleton3D, binds: Skin, mast_face := true
+) -> void:
 	_points = data["vertices"]
 	_normals = data["normals"]
 	_bones = data["bones"]
@@ -57,7 +59,7 @@ func setup(data: Dictionary, skeleton: Skeleton3D, binds: Skin, mast_face := tru
 	_skeleton = skeleton
 	_binds = binds
 	_random.seed = 29
-	_sort_points()
+	_grid = grid
 	_mast = -1
 	_face_eyes.clear()
 	# Une espèce tirée garde ses yeux là où sa recette les met, sans visage ajouté.
@@ -65,49 +67,78 @@ func setup(data: Dictionary, skeleton: Skeleton3D, binds: Skin, mast_face := tru
 		_plan_face(data)
 
 
-func _sort_points() -> void:
-	_cell_low.clear()
-	_cell_items.clear()
-	if _points.is_empty():
-		return
-	var box := AABB(_points[0], Vector3.ZERO)
-	for p in _points:
+## Range les sommets par case : `side`, le côté d'une case ; `low`, le coin bas de chaque case
+## occupée ; `items`, ses sommets, du premier au dernier. Peut tourner dans un fil.
+static func sort_points(points: PackedVector3Array) -> Dictionary:
+	var low := PackedVector3Array()
+	var items: Array[PackedInt32Array] = []
+	if points.is_empty():
+		return {"side": 1.0, "low": low, "items": items}
+	var box := AABB(points[0], Vector3.ZERO)
+	for p in points:
 		box = box.expand(p)
-	_cell_side = maxf(box.get_longest_axis_size() / GRID, 0.001)
+	var side := maxf(box.get_longest_axis_size() / GRID, 0.001)
 	var cells := {}
-	for i in _points.size():
-		var key := Vector3i((_points[i] / _cell_side).floor())
+	for i in points.size():
+		var key := Vector3i((points[i] / side).floor())
 		if not cells.has(key):
 			cells[key] = []
 		cells[key].append(i)
 	for key: Vector3i in cells:
-		_cell_low.append(Vector3(key) * _cell_side)
-		_cell_items.append(PackedInt32Array(cells[key]))
+		low.append(Vector3(key) * side)
+		items.append(PackedInt32Array(cells[key]))
+	return {"side": side, "low": low, "items": items}
 
 
 ## Sommet de peau le plus proche d'un point du repos ; à égalité, le premier.
 func nearest(at: Vector3) -> int:
+	return nearest_of(_grid, _points, at)
+
+
+## Comme `nearest`, sans corps : `grid` vient de `sort_points(points)`.
+static func nearest_of(grid: Dictionary, points: PackedVector3Array, at: Vector3) -> int:
+	var low: PackedVector3Array = grid["low"]
+	var items: Array[PackedInt32Array] = grid["items"]
 	var far := PackedFloat32Array()
-	far.resize(_cell_low.size())
+	far.resize(low.size())
 	var closest := 0
-	var side := Vector3.ONE * _cell_side
-	for c in _cell_low.size():
-		far[c] = at.distance_squared_to(at.clamp(_cell_low[c], _cell_low[c] + side))
+	var side: Vector3 = Vector3.ONE * grid["side"]
+	for c in low.size():
+		far[c] = at.distance_squared_to(at.clamp(low[c], low[c] + side))
 		if far[c] < far[closest]:
 			closest = c
 	var best := 0
 	var away := INF
 	# La case la plus proche d'abord : elle écarte presque toutes les autres.
-	for k in _cell_low.size() + 1:
+	for k in low.size() + 1:
 		var c := closest if k == 0 else k - 1
 		if far[c] > away * 1.0001 + 1e-9:
 			continue
-		for i in _cell_items[c]:
-			var d := _points[i].distance_squared_to(at)
+		for i in items[c]:
+			var d := points[i].distance_squared_to(at)
 			if d < away or (d == away and i < best):
 				away = d
 				best = i
 	return best
+
+
+## Les sommets à moins de `reach` d'un point du repos, du premier au dernier.
+static func within(
+	grid: Dictionary, points: PackedVector3Array, at: Vector3, reach: float
+) -> PackedInt32Array:
+	var low: PackedVector3Array = grid["low"]
+	var items: Array[PackedInt32Array] = grid["items"]
+	var side: Vector3 = Vector3.ONE * grid["side"]
+	var most := reach * reach
+	var found := PackedInt32Array()
+	for c in low.size():
+		if at.distance_squared_to(at.clamp(low[c], low[c] + side)) > most * 1.0001 + 1e-9:
+			continue
+		for i in items[c]:
+			if points[i].distance_squared_to(at) < most:
+				found.append(i)
+	found.sort()
+	return found
 
 
 ## Ligne du dos : `count` sommets de `from` à `to` (cotes z), le plus haut de chaque tranche.
