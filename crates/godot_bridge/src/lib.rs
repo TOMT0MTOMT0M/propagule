@@ -21,6 +21,7 @@ mod trame;
 mod veil_cloth;
 mod walker;
 mod wild;
+mod wing_bones;
 mod world_ground;
 
 use std::collections::BTreeMap;

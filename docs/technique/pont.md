@@ -257,6 +257,15 @@ Détruire un `CreatureBody` pendant une croissance attend la fin du fil.
 
 **`veils()`** : `vertices`, `normals`, `uv`, `panel` (PackedVector2Array), `bones`, `weights`, `indices`.
 
+**Os de rendu des ailes** (static, `wing_bones.rs`) : deux boucles par sommet de GDScript passées au pont, avec les mêmes nombres au bit près. GDScript calcule en 64 bits et range ses vecteurs en 32 : le Rust garde chaque passage, et `normalized()` divise.
+
+| Fonction | Rend | Entrée incohérente |
+|---|---|---|
+| `wing_bones(points, bones, weights, heads, tails, rays: Array[PackedInt32Array], firsts, lengths, joints) -> PackedInt32Array` | les os de la peau, quatre par sommet, une fois chaque rayon confié à ses os de rendu : la boucle d'`add_bones` (`veil_rig.gd`) | vide, et une erreur au journal |
+| `shader_bones(bones, weights, limit: int) -> Dictionary` | `held` et `pull` (CUSTOM2 et 3 de la peau), un os de rang `limit` ou plus y valant 0 : la boucle de `_surface` (`living_skin.gd`) | tableaux de la longueur du plus court |
+
+`points`, `bones`, `weights` : la peau de `take_skin()`. `heads`, `tails` : tous les os, comme `bones()`. Par rayon : ses os de la racine au bout, son premier os de rendu, sa longueur. `joints` : les rangs où un rayon ploie (`VeilRig.JOINTS`), le dernier étant le bout. `rays` doit être un tableau typé. `shader_bones` s'appelle après `wing_bones`.
+
 ### Mouvement
 
 | Fonction | Effet |

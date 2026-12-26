@@ -17,6 +17,7 @@ use godot::prelude::*;
 use crate::aloft::Order;
 use crate::body_rig;
 use crate::walker::{Limits, Slope, Walker};
+use crate::wing_bones::{for_shader, share_out, Ray};
 use crate::world_ground::WorldGround;
 
 type Skin = Option<Arc<Dressed>>;
@@ -452,6 +453,73 @@ impl CreatureBody {
         };
         self.eyes = skin.eyes.iter().map(|eye| eye.bone).collect();
         self.skin_dictionary(&skin)
+    }
+
+    /// Les os de la peau une fois les rayons d'aile confiés à leurs os de rendu : ce que calcule la
+    /// boucle par sommet de `veil_rig.gd` (`add_bones`), au bit près. `points`, `bones`, `weights` : la
+    /// peau de `take_skin`, quatre places par sommet. `heads`, `tails` : tous les os du corps. Par
+    /// rayon : `rays` (ses os, de la racine au bout), `firsts` (son premier os de rendu), `lengths`.
+    /// `joints` : les rangs où un rayon ploie, le dernier au bout. Vide si une entrée ne va pas avec
+    /// les autres.
+    #[func]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "un tableau par champ, comme `bones`"
+    )]
+    fn wing_bones(
+        points: PackedVector3Array,
+        bones: PackedInt32Array,
+        weights: PackedFloat32Array,
+        heads: PackedVector3Array,
+        tails: PackedVector3Array,
+        rays: Array<PackedInt32Array>,
+        firsts: PackedInt32Array,
+        lengths: PackedFloat32Array,
+        joints: PackedInt32Array,
+    ) -> PackedInt32Array {
+        let slots = points.len() * 4;
+        let sizes = [firsts.len(), lengths.len()] == [rays.len(); 2]
+            && [bones.len(), weights.len()] == [slots; 2]
+            && joints.len() >= 2;
+        let made = rays
+            .iter_shared()
+            .zip(firsts.as_slice())
+            .zip(lengths.as_slice());
+        let made = made.map(|((chain, first), length)| {
+            let chain = chain.to_vec();
+            let ray = Ray::new(&chain, heads.as_slice(), tails.as_slice(), *first, *length)?;
+            Some((chain, ray))
+        });
+        let Some(made) = made.collect::<Option<Vec<_>>>().filter(|_| sizes) else {
+            godot_error!("CreatureBody.wing_bones : des tableaux ne vont pas ensemble");
+            return PackedInt32Array::new();
+        };
+        let mut out = bones;
+        share_out(
+            points.as_slice(),
+            out.as_mut_slice(),
+            weights.as_slice(),
+            &made,
+            joints.as_slice(),
+        );
+        out
+    }
+
+    /// Os et poids tels que le shader de peau les lit : `held` et `pull`, quatre par sommet. Un os de
+    /// rang `limit` ou plus (os de rendu d'un voile) y vaut 0 avec un poids nul. À appeler après
+    /// `wing_bones`. C'est la boucle de `living_skin.gd` (`_surface`), aux mêmes valeurs.
+    #[func]
+    fn shader_bones(
+        bones: PackedInt32Array,
+        weights: PackedFloat32Array,
+        limit: i64,
+    ) -> VarDictionary {
+        let limit = i32::try_from(limit).unwrap_or(i32::MAX);
+        let (held, pull) = for_shader(bones.as_slice(), weights.as_slice(), limit);
+        vdict! {
+            "held" => &PackedFloat32Array::from(held),
+            "pull" => &PackedFloat32Array::from(pull),
+        }
     }
 
     // --- Mouvement ---
