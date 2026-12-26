@@ -7,18 +7,25 @@ Phase 1 faite : quatre notes en lecture seule dans `out/essaim/dir-technique/per
 Ce qu'elles disent en trois lignes :
 - Le monde ouvert **ne passe pas par le serveur** : le pont appelle `core_sim` sur le fil principal. `protocol`, `server` et `transport` ne servent qu'à la cellule et n'y coûtent presque rien.
 - Gels : semis des bêtes qui attend la nappe d'un lac (jusqu'à 1,6 s), bêtes habillées une par image (24 à 43 ms, 113 à 122 pour une ailée), herbe reposée d'un bloc tous les 32 m.
-- Toundra à 22-29 images/s : cause pas trouvée à la lecture ; la référence doit d'abord dire si c'est le processeur ou la carte.
+
+**Ce que la mesure a dit depuis (26/12, 4 h 05 à 4 h 40, détail dans [mesures.md](../optimisation/mesures.md))**
+- Ronde `04e7cc7` PASS, version figée ; 26 captures regardées en petit, rien de cassé.
+- **C'est la carte qui limite** : 34,3 ms en toundra. Herbe 13,9 ms (sommets et triangles, rien des pixels), sol 8,3, ombre du soleil 5,2. Ces trois-là sont à `dir-monde` (M7, M1) ; mes lots visent les gels.
+- **Séries de 160 ms en course : la pose des bêtes ailées**, 127 à 140 ms chacune, 7 ou 8 images de suite. T1 étale, T4 accélère, `dir-creatures` garde le résultat par espèce. Recentrage à 245 ms : pas encore expliqué.
+- Machine : quatre passages Rust de front, deux mondes ouverts (charte, `machine.sh`, `5dec7c1`).
+- Accordé par le producteur : trois passages au plus pour comparer les variantes de M7, arbre `out/essaim/dir-monde/m7-triangles/tree`, à l'annonce de leurs noms.
+- **Scripts du lot E de `dir-jeu`** (le parcours finit dans le monde ouvert) : écrits dans `out/essaim/dir-technique/parcours/`, pas essayés. À commiter avec le commit de E, puis les textes : `CLAUDE.md` (producteur), `echelle-de-preuve.md`, `verifier-et-lancer.md`. La ronde jouera ensuite deux parcours, et il faut une ronde sur ce couple.
 
 **Lots de la phase 2, fichiers disjoints**
 
 | Lot | Contenu | Fichiers | Preuve | État |
 |---|---|---|---|---|
-| T0. Tests plus courts | `opt-level` pour `core_sim` dans les tests (72 % de leur durée) | `Cargo.toml` | même nombre de tests, durée avant et après | à faire d'abord |
-| T1. Bêtes | semis et tirage d'espèce sur un fil ; pose par le pont, avec `shift_origin` au recentrage ; poses espacées | `pont/herds.rs`, `world/open_herds.gd` | groupes égaux sur 3 graines ; recentrage avec troupeau regardé | à faire |
-| T2. Sol, lacs, fils | lacs les plus proches d'abord ; priorité basse des fils de fond ; copie en trop de l'anneau fin ; sommets de lac préparés hors du fil principal | `pont/world_ground.rs`, `pont/planet_map.rs` | tests du pont, mêmes octets | à faire |
-| T3. Herbe et ombrage | une carte lue au lieu de cinq, file à budget, cartes des sols et ombrage des pieds dans un fil | `world/open_cover.gd`, `soil_maps.gd`, `open_shade.gd` | mêmes valeurs ; même vue ; course à 20 m/s | à faire |
-| T4. Satellite et ailes côté pont | planète montrée sous le voile, travail sorti du fil principal, matières du monde cuites pendant le globe ; fonction du pont pour les os des ailes et la peau | `satellite/planet_data.gd`, `planet_view.gd`, `pont/creature.rs` | octets égaux ; branchement par `dir-creatures` | à faire |
-| T5. Lots en cours, puis chaîne de chargement | dans l'ordre : pose du joueur en Rust (patch), `TOM-JOUE` lu par `window-token.sh`, sol et lacs demandés pendant les arbres, planète lancée plus tôt, planète du satellite rendue, reflets des lacs (patch) et ciel par sommet, préchargement (patch à reporter à la main) | `world/open_world.gd`, `open_land.gd`, `open_ground.gd`, `open_lakes.gd`, `ribbon_*.gd`, shaders d'eau, `scripts/window-token.sh` | essai `shift`, lignes de temps du chargement, vues d'un lac | à faire |
+| T0. Tests plus courts | `opt-level` pour `core_sim` dans les tests (72 % de leur durée) | `Cargo.toml` | même nombre de tests, durée avant et après | à mesurer entre deux lots : fin de `perf/passages-rust.sh` |
+| T1. Bêtes | semis et tirage d'espèce sur un fil ; pose par le pont, avec `shift_origin` au recentrage ; poses espacées | `pont/herds.rs`, `world/open_herds.gd` | groupes égaux sur 3 graines ; recentrage avec troupeau regardé | en cours |
+| T2. Sol, lacs, fils | lacs les plus proches d'abord ; priorité basse des fils de fond ; copie en trop de l'anneau fin ; sommets de lac préparés hors du fil principal | `pont/world_ground.rs`, `pont/planet_map.rs` | tests du pont, mêmes octets | en cours |
+| T3. Herbe et ombrage | une carte lue au lieu de cinq, file à budget, cartes des sols et ombrage des pieds dans un fil | `world/open_cover.gd`, `soil_maps.gd`, `open_shade.gd` | mêmes valeurs ; même vue ; course à 20 m/s | en cours |
+| T4. Satellite et ailes côté pont | planète montrée sous le voile, travail sorti du fil principal, matières du monde cuites pendant le globe ; fonction du pont pour les os des ailes et la peau | `satellite/planet_data.gd`, `planet_view.gd`, `pont/creature.rs` | octets égaux ; branchement par `dir-creatures` | en cours |
+| T5. Lots en cours, puis chaîne de chargement | dans l'ordre : pose du joueur en Rust (patch), `TOM-JOUE` lu par `window-token.sh`, sol et lacs demandés pendant les arbres, planète lancée plus tôt, planète du satellite rendue, reflets des lacs (patch) et ciel par sommet, préchargement (patch à reporter à la main) | `world/open_world.gd`, `open_land.gd`, `open_ground.gd`, `open_lakes.gd`, `ribbon_*.gd`, shaders d'eau, `scripts/window-token.sh` | essai `shift`, lignes de temps du chargement, vues d'un lac | en cours |
 
 Après ceux-là : arrêt écouté à la fermeture (avec `dir-monde` et `dir-creatures`), grains de la cellule filtrés en Rust (avec `dir-jeu`), profil release (`lto`, `codegen-units`), budget commun par image seulement si la mesure montre des cumuls.
 
