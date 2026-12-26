@@ -36,6 +36,8 @@ Rien sur le sable, la vase, les galets, la roche, la neige, la laisse de mer, au
 5. Le même fil range les plantes par carrés (`_cut`), selon la portée de ce qu'elles montrent : 16 m pour les formes pleines (vues à 17 m), 24 m pour les fougères simples et les brindilles (46 m), le bloc entier pour le reste. Mêmes plantes, mêmes places.
 6. Le fil principal pose un bloc par image au plus, et rend ce qui est hors de portée. Juste avant chaque image, un carré dont le shader replierait toutes les plantes est caché (`_sift`).
 
+Quand rien ne manque à portée, `follow` dort jusqu'à ce que l'œil ait bougé de 0,5 m (`_asleep`) ; un recentrage le réveille.
+
 Un tronc essaie cinq caps, dans la pente d'abord, et garde celui qui suit le mieux le sol. Si aucun ne va, il n'est pas posé : il ne flotte jamais.
 
 ## Lancer, éteindre, comparer
@@ -69,6 +71,37 @@ Dans `open_understory.gd` :
 | `CUT_FULL`, `CUT_PLANTS` | 16, 24 m | côté des carrés envoyés à la carte graphique ; 48 pour les deux : un seul lot par bloc, comme avant |
 | `SLACK` | 0,5 m | marge avant de cacher un carré, et pas de l'œil entre deux examens |
 | `BUDGET` | 500 µs | lecture des sols par image |
+
+## Ce qui part à la carte graphique
+
+Mesuré le 26/12/2026 (lot M4, compteurs du moteur, 1080p, « élevé », graine 1, joueur immobile). Triangles en millions, appels de dessin. « Avant » : un seul lot par bloc de 48 m. « Après » : carrés, plus le tri des ombres essayé avec eux (dernière ligne d'« Essayé, écarté »).
+
+Forêt tempérée, deux lancements :
+
+| Vue, soleil | Vue : triangles | Vue : appels | Ombre : triangles | Ombre : appels |
+|---|---|---|---|---|
+| soleil dans le dos, 12° | 7,59 → 6,96 | 1168 → 1118 | 9,02 → 5,78 | 1925 → 1892 |
+| de côté, 12° | 7,60 → 6,66 | 1151 → 1072 | 3,82 → 2,01 | 1013 → 909 |
+| de face, 12° | 7,80 → 6,76 | 1140 → 1070 | 5,38 → 2,22 | 918 → 806 |
+| soleil dans le dos, 24° | 7,47 → 6,92 | 1161 → 1129 | 8,54 → 5,49 | 1771 → 1727 |
+| de côté, 24° | 7,79 → 6,81 | 1155 → 1079 | 4,02 → 1,92 | 985 → 871 |
+
+Avec tous les carrés envoyés, sans en cacher un seul, l'ombre de ces cinq vues est à 6,57, 2,60, 2,57, 6,23 et 2,43 M : la coupe seule fait déjà l'essentiel.
+
+Taïga, un seul lancement : cacher les carrés hors de portée ôte à l'ombre 0,55 M sur 8,03 (dos, 12°), 0,37 sur 3,42 (côté, 12°), 0,55 sur 7,78 (dos, 24°) et 0,37 sur 3,35 (côté, 24°). Le gain de la coupe elle-même n'y est pas mesuré.
+
+L'image ne change pas : dans un même lancement, l'écart entre carrés cachés et montrés reste celui de deux prises identiques, en vue fixe et en marche (120 images), ombres nettes (tempérée) puis ombres du jeu (taïga). Un témoin saboté, sans les ombres des arbres hors champ, se voit aussitôt, sauf de face.
+
+**Pas prouvé** : le gain en images par seconde ; l'image dans la toundra ; l'avant et l'après exacts de la coupe, qui viennent de deux lancements où le vent n'est pas au même point (leur écart est celui de deux lancements du même code).
+
+**Processeur**, machine partagée : au repos, `follow` passe de 2,6 à 3,9 ms par image à moins de 0,001 ms.
+
+### Essayé, écarté
+
+- Ne relire un arbre proche que lorsque l'œil a atteint son seuil (`tree_pool.gd`) : 136 lignes, aucun gain au repos, gain en marche jamais isolé.
+- Chercher le pied une fois pour tous les nœuds d'un arbre : 45 % de recherches en moins, temps non mesuré, et ne marche qu'avec le précédent.
+- Fabriquer les 16 essences toutes ensemble au chargement : gain jamais établi, de 2,8 à 20 s selon la charge de la machine.
+- Écarter les ombres qui ne peuvent pas tomber dans l'image : le moteur le fait déjà presque partout. En taïga, 0 à 2 appels de moins sur 2 000, et 600 triangles au plus.
 
 ## Pour les autres systèmes
 

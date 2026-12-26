@@ -145,6 +145,9 @@ var _built: Array[Square] = []
 var _cooking: Array[Sower.Block] = []
 var _eye := Vector2.INF
 var _sower := Sower.new()
+## Nothing was missing within reach at the last full look, from `_slept`: `follow` waits for a move.
+var _asleep := false
+var _slept := Vector2.INF
 ## Where the eye was when the squares were last sifted; INF: at the next frame.
 var _sifted := Vector2.INF
 
@@ -284,12 +287,18 @@ func _band(source: ShaderMaterial, form: Form, rank: int) -> ShaderMaterial:
 ## `eye` in the frame of Godot, seen from above. `whole`: finish at once, while loading.
 func follow(eye: Vector2, whole: bool) -> void:
 	_eye = eye
+	# Blocks come and go with margins of `EARLY` and `LATE`, far wider than this.
+	if _asleep and not whole and _slept.distance_to(eye) < SLACK:
+		return
+	_slept = eye
 	for block: Sower.Block in _cooking.duplicate():
 		if WorkerThreadPool.is_task_completed(block.task):
 			_finish(block)
-	_look(whole)
-	while _place_one(whole) and whole:
-		pass
+	var missing := _look(whole)
+	var built := _place_one(whole)
+	while built and whole:
+		built = _place_one(whole)
+	_asleep = not (missing or built) and _cooking.is_empty()
 
 
 ## Everything within reach that can be sown is sown and shown.
@@ -304,6 +313,7 @@ func is_settled() -> bool:
 
 func recentre(by: Vector2i) -> void:
 	_anchor += by
+	_asleep = false
 	var shift := Vector3(by.x, 0.0, by.y) * STEP
 	_eye -= Vector2(by) * STEP
 	_sifted = Vector2.INF
@@ -385,8 +395,9 @@ func _sift() -> void:
 # --- Main thread ---------------------------------------------------------------------------------
 
 
-## Which blocks are wanted; reads the soils of the nearest one that waits for them.
-func _look(whole: bool) -> void:
+## Which blocks are wanted; reads the soils of the nearest one that waits for them. True if one within
+## reach is not sown yet, even for want of its ground or of its trees.
+func _look(whole: bool) -> bool:
 	var began := Time.get_ticks_usec()
 	for index: Vector2i in _blocks.keys():
 		if _gap(index) > FORGET and not _blocks[index] in _cooking:
@@ -427,13 +438,14 @@ func _look(whole: bool) -> void:
 			block.soils.append(bad / maxf(rest, 1e-4))
 			if not whole and Time.get_ticks_usec() - began > BUDGET:
 				stats.read = maxi(stats.read, Time.get_ticks_usec() - began)
-				return
+				return true
 		_cooking.append(block)
 		var cut: Array[Square] = []
 		_squares[index] = cut
 		block.task = WorkerThreadPool.add_task(_cook.bind(block, cut), false, "understory block")
 		if not whole:
-			return
+			return true
+	return not near.is_empty()
 
 
 ## Its trees, those around it and its fine ground are all there.
