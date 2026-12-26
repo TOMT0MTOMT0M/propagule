@@ -14,7 +14,7 @@ voices.setup(world_seed)
 
 | Appel | Quand | Effet |
 |---|---|---|
-| `species(numero, entry)` | une espèce est prête | `HerdSim.body` (`seed`, `mass_g`, `legs`, `recipe` ; facultatifs : `diet`, `temperament`) ; 13 rendus partent sur un fil, 11 pour une craintive |
+| `species(numero, entry)` | la peau d'une espèce commence à pousser, quelques secondes avant sa première bête | `HerdSim.body` (`seed`, `mass_g`, `legs`, `recipe` ; facultatifs : `diet`, `temperament`) ; 13 rendus partent sur un fil, 11 pour une craintive |
 | `follow(delta, orders, bodies, listener, night)` | à chaque image | `orders` : `HerdSim.step` ; `bodies` : `id -> Vector3` (mètres) des bêtes posées ; `listener` : la caméra |
 | `moved(by)` | recentrage | l'origine s'est rapprochée de `by`, en mètres |
 | `clear()` | voyage | tout se tait en fondu |
