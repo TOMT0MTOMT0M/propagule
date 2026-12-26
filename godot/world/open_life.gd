@@ -186,9 +186,10 @@ func open(world: Node3D, home: Vector2i, kept: String) -> void:
 		push_warning("OPEN LIFE: the life did not open, nothing to survive")
 		return
 	if not kept.is_empty() and (not sound or bytes.is_empty()):
-		var aside: String = world._save + SPOILED
-		DirAccess.copy_absolute(world._save, aside)
-		push_warning("OPEN LIFE: unreadable life, kept in %s, a new one begins" % aside)
+		# Une vie illisible gardée plus tôt n'est jamais recouverte.
+		var safe: bool = world._file.put_aside(SPOILED)
+		var told := "kept in %s%s" % [world._save, SPOILED] if safe else "not kept"
+		push_warning("OPEN LIFE: unreadable life, %s, a new one begins" % told)
 	_sim = sim
 	land = Scene.new(world.land, world._lakes)
 	add_child(land)

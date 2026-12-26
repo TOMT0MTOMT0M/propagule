@@ -63,16 +63,23 @@ func foresee(life: Dictionary, site: String) -> void:
 	var made := Rules.composed_body(life["cell"], choices)
 	if made.is_empty():
 		return
-	var stage := Stage.new()
-	var coat: Dictionary = stage.coat_of(life["cell"])
-	stage.camera.free()
-	stage.shadow.free()
-	stage.free()
+	var coat := coat_of(life["cell"], {})
 	_ahead = Creature.new()
 	_ahead_recipe = made["recipe"]
 	if not _ahead.grow(_ahead_recipe, coat):
 		Stage._drop(_ahead)
 		_ahead = null
+
+
+## L'apparence d'un corps venu de cette cellule, avec la robe choisie.
+static func coat_of(cell: PackedByteArray, robe: Dictionary) -> Dictionary:
+	var stage := Stage.new()
+	stage.robe = robe
+	var coat: Dictionary = stage.coat_of(cell)
+	stage.camera.free()
+	stage.shadow.free()
+	stage.free()
+	return coat
 
 
 func _notification(what: int) -> void:
@@ -129,9 +136,13 @@ static func from_the_bank(game: Node) -> void:
 		game._site = StringName(game.Sites.ALL[0]["id"])
 	var seed_text: String = game._options.get("seed", "7")
 	var state := {"seed": seed_text, "cell": Marshalls.raw_to_base64(life["cell"])}
+	# La partie d'essai d'où cette vie sort : même graine, pour que « Continuer » la retrouve.
+	var cell := {"age": "cell", "lineage": game._lineage, "site": str(game._site)}
+	cell.merge({"seed": seed_text, "recipe": state["cell"], "tier": int(game.TOP_TIER)})
+	game._save.write(cell)
 	game._changing = true
 	await between(game, state, life, null)
-	game._enter_shore(state)
+	game._enter_world(state)
 
 
 ## Faux si l'écran ne peut pas s'ouvrir : le joueur garde alors le corps hérité.
@@ -202,16 +213,14 @@ func _answer(choices: Dictionary) -> void:
 	finished.emit(choices)
 
 
-# --- Après la composition : ce que la rive applique ---
+# --- Après la composition : ce que la rive et le monde ouvert appliquent ---
 
 
-## À appeler après chaque `ShoreSim.begin`. `fresh` : premier matin d'une partie neuve.
-static func apply(
-	sim: Object, trame: Dictionary, senses: Dictionary, fresh: bool, carrion := PackedVector2Array()
-) -> void:
-	if trame.is_empty() or senses.is_empty() or not sim.has_method("set_build"):
-		return
-	# Le JSON de la sauvegarde rend des flottants : le pont veut des entiers.
+## Les sens aiguisés par la cellule et le surcoût en faim du corps composé, tels que le pont les
+## veut ; vide sans composition. Le JSON de la sauvegarde rend des flottants : ici, des entiers.
+static func build_of(trame: Dictionary, senses: Dictionary) -> Dictionary:
+	if trame.is_empty() or senses.is_empty():
+		return {}
 	var kept: Dictionary = trame["leanings"]
 	var leanings := {
 		"diet": int(kept["diet"]),
@@ -219,12 +228,20 @@ static func apply(
 		"night": int(kept["night"]),
 		"gift": int(kept["gift"]),
 	}
-	var build := {
+	return {
 		"senses": ClassDB.class_call_static("TrameSim", "sharpen", leanings, senses),
 		"upkeep": int(trame["upkeep"]),
-		"nests": PackedVector2Array(),
-		"carrion": carrion,
 	}
+
+
+## À appeler après chaque `ShoreSim.begin`. `fresh` : premier matin d'une partie neuve.
+static func apply(
+	sim: Object, trame: Dictionary, senses: Dictionary, fresh: bool, carrion := PackedVector2Array()
+) -> void:
+	var build := build_of(trame, senses)
+	if build.is_empty() or not sim.has_method("set_build"):
+		return
+	build.merge({"nests": PackedVector2Array(), "carrion": carrion})
 	if not sim.set_build(build):
 		push_error("SHORE: set_build refused")
 	else:

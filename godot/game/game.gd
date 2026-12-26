@@ -1,6 +1,7 @@
 extends Node
 ## Le jeu d'un bout à l'autre : menu, lieu de naissance, ouverture, âge de la cellule, bilan,
-## sortie de l'eau, première nuit de la créature. Il enchaîne et sauvegarde ; les règles sont en
+## sortie de l'eau, puis la porte du monde ouvert (`open_door.gd`). La rive reste joignable par
+## « Ancienne rive » et par `--start=creature`. Il enchaîne et sauvegarde ; les règles sont en
 ## Rust, l'affichage de chaque âge dans son monde.
 ##
 ## Arguments après `--` : `--start=menu|globe|opening|play|creature` (menu par défaut),
@@ -52,6 +53,14 @@ const WATER_DEPTH := 0.25
 ## Force du son de chaque bouchée : miette, fibre, goutte, perle, proie.
 const BITES: Array[float] = [0.35, 0.5, 0.7, 1.0, 1.0]
 const SIZE := Vector2i(1920, 1080)
+const AFTER_WATER := [
+	"Des milliers de générations plus tard,", "ses filles marchent sur la terre ferme."
+]
+const UNSAVED := "La partie n'a pas pu être gardée. Réessaie, ou pars sans elle."
+const UNSAVED_MS := 7000
+const AFTER_SHORE := [
+	"Ta lignée quitte la rive et entre dans le monde ouvert.", "Sa rive reste au menu."
+]
 ## Entre la dernière transmission et le bilan : le temps de voir la sœur partir.
 const REPORT_WAIT := 2.6
 const FIGURES := {"Bouchées": "bouchées", "Gorgées": "gorgées", "Chemin": "parcourus"}
@@ -71,6 +80,12 @@ var _shore: Node
 var _save: SaveFile
 ## Lignée de la partie ouverte ; vide pour une partie d'avant les trois lignées.
 var _lineage := ""
+## Une vie neuve pas encore écrite : à sa première écriture, l'ancienne est rangée à côté.
+var _fresh := false
+## Le joueur sait que sa partie n'a pas pu être écrite : il peut partir quand même.
+var _warned := false
+## Tant que ces mots-là sont à l'écran, ni le guide ni la rive ne passent dessus (ms).
+var _unsaved_until := 0
 ## Allure de la lignée ouverte (règle `Temper` : 0 calme, 1 vive, 2 rude), gardée avec la partie.
 var _temper := 1
 ## Organites rangés par le Kyste, et palier où il a servi (un par transmission).
@@ -102,6 +117,8 @@ func _ready() -> void:
 	if _options.get("world", "") == "open":
 		add_child(load("res://world/open_world.tscn").instantiate())
 		return
+	# La croix et Alt+F4 passent par `_quit` : une partie qui ne s'écrit pas retient, une fois.
+	get_tree().auto_accept_quit = false
 	# Les réglages d'image sont appliqués par l'interface (`cell_ui.gd`).
 	DiskCache.purge_tmp()
 	if _options.has("shots"):
@@ -123,6 +140,7 @@ func _ready() -> void:
 	_ui.home().started.connect(_start_new)
 	_ui.home().strate_wanted.connect(_open_strate)
 	_ui.home().world_wanted.connect(_go_open)
+	_ui.home().shore_wanted.connect(_go_old_shore)
 	_ui.pause_menu().home_wanted.connect(_go_home)
 	_ui.pause_menu().leave_wanted.connect(_leave_water)
 	_ui.screen_changed.connect(_on_screen_changed)
@@ -183,13 +201,38 @@ func _process(delta: float) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		_store()
+	# Avec `--world=open`, le monde ouvert est posé ici et répond lui-même.
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and _options.get("world", "") != "open":
+		if _may_leave():
+			_leave_game()
+		else:
+			_wake_sound.call_deferred()
+
+
+## Le son s'arrête de lui-même à la croix (`sound_director.gd`) ; on reste, il reprend.
+func _wake_sound() -> void:
+	if SoundDirector._bank == null:
+		SoundDirector._bank = SoundDirector.Bank.new()
+		SoundDirector._bank.start()
 
 
 func _quit() -> void:
-	_store()
-	_leave_game()
+	if _may_leave():
+		_leave_game()
+
+
+## Garde la partie avant de partir. Si elle ne s'écrit pas, le dire et rester, une fois.
+func _may_leave() -> bool:
+	if _store() or _warned:
+		return true
+	_warned = true
+	if _changing or _ui.screen == &"result":
+		# Une carte ou un passage en cours reste là ; les mots passent devant.
+		_ui._notice.show()
+		_ui.root().move_child(_ui._notice, -1)
+	else:
+		_ui.open(&"hud" if _world != null else &"shore")
+	return false
 
 
 func _leave_game() -> void:
@@ -198,6 +241,7 @@ func _leave_game() -> void:
 
 
 func _exit_tree() -> void:
+	get_tree().auto_accept_quit = true
 	Ebb.settle()
 
 
@@ -240,15 +284,15 @@ func _open_home() -> void:
 			add_child(_stage)
 			move_child(_stage, 0)
 	)
-	var saved := _save.read()
+	var saved := _latest(_lineage)
 	if saved.is_empty():
 		# La dernière lignée choisie n'a rien écrit : une autre attend peut-être.
 		for entry: Dictionary in Lineages.ALL:
-			if not SaveFile.new(_slot_path(entry["id"])).read().is_empty():
+			saved = _latest(entry["id"])
+			if not saved.is_empty():
 				_open_slot(entry["id"])
-				saved = _save.read()
 				break
-	_ui.home().offer(_describe(saved), OpenDoor.is_waiting())
+	_ui.home().offer(_describe(saved), OpenDoor.is_waiting(), _shore_words())
 	_shoot("00-menu", 2.5)
 	_ui.open(&"home")
 	_ui.layout_soon()
@@ -271,24 +315,57 @@ func _demo_home(saved: Dictionary) -> void:
 func _slot_path(id: String) -> String:
 	if _options.has("save"):
 		return _options["save"]
-	var name := "user://partie-essai" if _options.has("autoplay") else "user://partie"
+	# Une étape demandée par argument part d'une partie toute faite : jamais dans celle du joueur.
+	var essay: bool = _options.has("autoplay") or _options.get("start", "menu") != "menu"
+	var name := "user://partie-essai" if essay else "user://partie"
 	return name + ("" if id.is_empty() else "-" + id) + ".sav"
 
 
 func _open_slot(id: String) -> void:
 	_lineage = id
 	_save = SaveFile.new(_slot_path(id))
+	_fresh = false
+	_warned = false
+
+
+## Où en est une lignée : sa vie dans le monde ouvert, sinon sa partie ; vide sans l'une ni l'autre.
+## Âge `busy` : un autre programme tient un de ses fichiers.
+func _latest(id: String) -> Dictionary:
+	if OpenDoor.is_busy(_slot_path(id)):
+		return {"age": "busy"}
+	var life := OpenDoor.life(_slot_path(id))
+	return life if not life.is_empty() else SaveFile.new(_slot_path(id)).read()
+
+
+## Les lignées sorties de l'eau, la dernière jouée d'abord.
+func _ashore() -> Array:
+	var all := [_lineage] + Lineages.ALL.map(func(e: Dictionary) -> String: return e["id"])
+	return all.filter(
+		func(id: String) -> bool:
+			return _latest(id).get("age", "") in ["shore", OpenDoor.OpenWorld.AGE]
+	)
+
+
+## « Ancienne rive : La Filante » ; elle peut ne pas être la lignée de « Continuer ».
+func _shore_words() -> String:
+	var ashore := _ashore()
+	if ashore.is_empty():
+		return ""
+	var title: String = Lineages.find(ashore[0]).get("name", "")
+	return "Ancienne rive" if title.is_empty() else "Ancienne rive : %s" % title
 
 
 ## « Cellule, palier III, Saumure » : de quoi reconnaître sa partie.
 func _describe(saved: Dictionary) -> String:
 	if saved.is_empty():
 		return ""
-	var words: String = "La première nuit"
+	if saved["age"] == "busy":
+		return "Occupée par un autre programme"
+	var words := "Sur la rive, jour %d" % int(saved.get("day", 1))
 	if saved["age"] == "cell":
 		words = "Cellule, palier %s" % GameUi.TierLens.numeral(int(saved.get("tier", 1)))
-	elif int(saved.get("day", 1)) > 1:
-		words = "Jour %d" % int(saved["day"])
+	elif saved["age"] == OpenDoor.OpenWorld.AGE:
+		words = "Monde ouvert, jour %d" % int(saved.get("day", 1))
 	var where := _site_name(StringName(saved.get("site", "")))
 	return words if where.is_empty() else "%s, %s" % [words, where]
 
@@ -303,6 +380,9 @@ func _go_open(resume: bool) -> void:
 	if _changing:
 		return
 	_changing = true
+	if resume and OpenDoor.is_world_busy():
+		_tell_busy(_go_open.bind(true))
+		return
 	if resume:
 		OpenDoor.pass_through(get_tree(), {})
 		return
@@ -310,6 +390,46 @@ func _go_open(resume: bool) -> void:
 	await _close_home()
 	await _choose_site()
 	_changing = false
+
+
+## La rive d'avant, pour la dernière lignée sortie de l'eau : sa partie de rive si elle en a une,
+## sinon une rive neuve avec le corps qu'elle a composé. Sa vie du monde ouvert n'est pas touchée.
+func _go_old_shore() -> void:
+	var ashore := _ashore()
+	if _changing or ashore.is_empty():
+		return
+	_changing = true
+	_open_slot(ashore[0])
+	FirstRun.remember(MEMORY, _lineage)
+	var saved := _save.read()
+	if saved.get("age", "") != "shore":
+		var life := OpenDoor.life(_save.path)
+		_temper = int(life.get("temper", 1))
+		saved = OpenDoor.shore_state(life)
+	else:
+		_temper = int(saved.get("temper", 1))
+	_site = StringName(saved.get("site", ""))
+	await _close_home()
+	_enter_shore(saved)
+
+
+## Un autre programme tient la partie : ni l'ouvrir, ni en reprendre une plus vieille sans le dire.
+func _tell_busy(again: Callable) -> void:
+	_changing = false
+	var card := ResultCard.new(
+		"Partie occupée",
+		"Un autre programme tient le fichier de cette partie. Rien n'est perdu : réessaie bientôt.",
+		[],
+		[[&"again", "Réessayer", &"resume"], [&"home", "Menu principal", &"back"]]
+	)
+	card.chosen.connect(
+		func(id: StringName) -> void:
+			_ui.open(&"home")
+			if id == &"again":
+				again.call()
+	)
+	_ui.present(card)
+	_link_buttons()
 
 
 func _close_home() -> void:
@@ -326,7 +446,7 @@ func _start_new() -> void:
 		return
 	var held := {}
 	for entry: Dictionary in Lineages.ALL:
-		var words := _describe(SaveFile.new(_slot_path(entry["id"])).read())
+		var words := _describe(_latest(entry["id"]))
 		if not words.is_empty() and not _options.has("save"):
 			held[entry["id"]] = words
 	_ui.open(&"none")
@@ -363,6 +483,7 @@ func _on_lineage(id: String, resume: bool) -> void:
 		_resume()
 		return
 	_changing = true
+	_fresh = true
 	_past = {}
 	_pocket = []
 	_kyste_tier = 0
@@ -396,14 +517,21 @@ func _resume() -> void:
 	if _changing:
 		return
 	_changing = true
+	if OpenDoor.is_busy(_save.path):
+		_tell_busy(_resume)
+		return
+	if not OpenDoor.life(_save.path).is_empty():
+		OpenDoor.step_through(get_tree(), _save.path)
+		return
 	var saved := _save.read()
 	_temper = int(saved.get("temper", 1))
 	_lineage = str(saved.get("lineage", _lineage))
 	await _close_home()
 	_site = StringName(saved.get("site", ""))
 	if saved["age"] == "shore":
-		_changing = false
-		_enter_shore(saved)
+		# Une lignée laissée sur la rive par une version d'avant : son corps, sa graine, son lieu. Sa
+		# partie de rive ne bouge pas ; `settle` en garde aussi une copie.
+		_enter_world(saved, null, AFTER_SHORE)
 		return
 	_past = saved.get("report", {})
 	_pocket = _whole(saved.get("pocket", []))
@@ -420,10 +548,9 @@ func _resume() -> void:
 
 
 func _go_home() -> void:
-	if _changing:
+	if _changing or not _may_leave():
 		return
 	_changing = true
-	_store()
 	_ui.open(&"none")
 	await _draw_curtain(1.0, 0.4)
 	await _clear_age()
@@ -433,6 +560,7 @@ func _go_home() -> void:
 
 ## Retire l'âge en cours, quel qu'il soit, et tout ce qui le suivait.
 func _clear_age() -> void:
+	_warned = false
 	_progress.leave()
 	_ui.close_drafts()
 	_ui.pause_menu().leave.hide()
@@ -689,36 +817,51 @@ static func _whole(items: Array) -> Array:
 # --- Sauvegarde et fin de la phase cellule ---
 
 
-## Écrit la partie en cours. Appelé aux moments sûrs : transmission, bilan, menu, sortie.
-func _store() -> void:
+## Écrit la partie en cours. Appelé aux moments sûrs : transmission, bilan, menu, sortie. Faux si
+## elle n'a pas pu l'être ; le joueur le lit, et la prochaine fois réessaie.
+func _store() -> bool:
+	var data := {}
 	if _world != null:
 		var lineage: Dictionary = _world.source().call("lineage")
 		if lineage.is_empty():
-			return
-		(
-			_save
-			. write(
-				{
-					"age": "cell",
-					"lineage": _lineage,
-					"pocket": _pocket,
-					"kyste": _kyste_tier,
-					"seed": _world.seed_text(),
-					"site": _site,
-					"recipe": SaveFile.pack(lineage["recipe"]),
-					"tier": lineage["tier"],
-					"report": CellReport.merged(_world.source().call("report"), _past),
-					"temper": _temper,
-				}
-			)
-		)
-	elif _shore != null:
-		var data: Dictionary = _shore.snapshot()
+			return true
+		data = {
+			"age": "cell",
+			"lineage": _lineage,
+			"pocket": _pocket,
+			"kyste": _kyste_tier,
+			"seed": _world.seed_text(),
+			"site": _site,
+			"recipe": SaveFile.pack(lineage["recipe"]),
+			"tier": lineage["tier"],
+			"report": CellReport.merged(_world.source().call("report"), _past),
+			"temper": _temper,
+		}
+	elif _shore != null and _shore._ready_to_play:
+		data = _shore.snapshot()
 		data["lineage"] = _lineage
 		data["temper"] = _temper
 		if _shore.state.has("trame"):
 			data["trame"] = _shore.state["trame"]
-		_save.write(data)
+	else:
+		# Ni eau ni rive, ou une rive qui se construit encore et n'a rien à dire.
+		return true
+	var done := OpenDoor.start_over(_save.path, data) if _fresh else _save.write(data)
+	if done:
+		_fresh = false
+		_warned = false
+	else:
+		push_error("GAME: the game could not be saved")
+		_ui.tell(UNSAVED, true)
+		_unsaved_until = Time.get_ticks_msec() + UNSAVED_MS
+		get_tree().create_timer(UNSAVED_MS / 1000.0).timeout.connect(_ui.tell.bind(""))
+	return done
+
+
+## Les mots du guide et de la rive.
+func _say(words: String, danger: bool) -> void:
+	if Time.get_ticks_msec() >= _unsaved_until:
+		_ui.tell(words, danger)
 
 
 func _watch_finish(delta: float, me: Dictionary) -> void:
@@ -736,8 +879,7 @@ func _watch_finish(delta: float, me: Dictionary) -> void:
 
 func _show_report() -> void:
 	_store()
-	# Le temps de lire le bilan : la rive et la cuvette de l'Étiage se préparent.
-	_loading.prefetch(SHORE)
+	# Le temps de lire le bilan : la cuvette de l'Étiage se prépare.
 	Ebb.prepare()
 	var card := CellReport.card(
 		CellReport.merged(_world.source().call("report"), _past), _world.source().call("ranking")
@@ -761,12 +903,15 @@ func _on_report_choice(id: StringName) -> void:
 # --- Sortie de l'eau et créature ---
 
 
-## Sortir de l'eau : l'Étiage joué, puis la rive se construit sous le passage.
+## Sortir de l'eau : l'Étiage joué, la Trame, puis le monde ouvert.
 func _leave_water() -> void:
+	# Une cellule qui n'est pas sur le disque ne sort pas de l'eau : sa suite n'aurait pas de partie.
 	if _changing or _world == null:
 		return
+	if not _store():
+		_ui.open(&"hud")
+		return
 	_changing = true
-	_store()
 	var lineage: Dictionary = _world.source().call("lineage")
 	var state := {"seed": _world.seed_text(), "cell": SaveFile.pack(lineage["recipe"])}
 	var life := TramePassage.life_of(_world.source(), lineage)
@@ -784,7 +929,54 @@ func _leave_water() -> void:
 	await ebb.done
 	await TramePassage.between(self, state, life, ebb, trame)
 	_progress.count("breath")
-	_enter_shore(state, ebb)
+	_enter_world(state, ebb)
+
+
+## Le monde ouvert, avec le corps composé. La vie de la lignée est écrite avant la porte : une
+## coupure pendant l'attente ne perd rien, et sans elle on ne passe pas.
+func _enter_world(state: Dictionary, ebb: Node = null, words := AFTER_WATER) -> void:
+	_changing = true
+	var about := {"lineage": _lineage, "temper": _temper}
+	if not OpenDoor.settle(_save.path, state, str(_site), about):
+		if ebb != null:
+			ebb.queue_free()
+		_refuse_world(state, words)
+		return
+	_progress.count("place.%s" % _site)
+	_shoot("06-passage", 3.0)
+	if ebb == null:
+		await _passage.climb(PackedStringArray(words))
+	else:
+		_shoot("06d-lumiere", 1.7)
+		await ebb.whiten("\n".join(words))
+	await get_tree().create_timer(0.4).timeout
+	OpenDoor.step_through(get_tree(), _save.path)
+
+
+## La vie n'a pas pu être écrite : on reste de ce côté, avec le corps composé, et on peut réessayer.
+func _refuse_world(state: Dictionary, words: Array) -> void:
+	push_error("GAME: the open world life could not be saved")
+	_curtain.color.a = 0.0
+	var card := ResultCard.new(
+		"La porte reste fermée",
+		(
+			"Ta lignée n'a pas pu être gardée sur le disque. Ta partie d'avant est intacte, "
+			+ "mais revenir au menu perd le corps que tu viens de composer."
+		),
+		[],
+		[[&"again", "Réessayer", &"resume"], [&"home", "Menu principal", &"back"]]
+	)
+	card.chosen.connect(
+		func(id: StringName) -> void:
+			_ui.open(&"none")
+			if id == &"home":
+				_changing = false
+				_go_home()
+			else:
+				_enter_world(state, null, words)
+	)
+	_ui.present(card)
+	_link_buttons()
 
 
 ## Sous l'Étiage, ni l'eau ni ses calques (la loupe) ne sont dessinés.
@@ -839,7 +1031,7 @@ func _build_shore(state: Dictionary) -> void:
 	_shore.saved.connect(_store)
 	_shore.ended.connect(_on_shore_ended)
 	_shore.counted.connect(_progress.count)
-	_shore.spoke.connect(_ui.tell)
+	_shore.spoke.connect(_say)
 	_shore.loading_progress.connect(_loading.report)
 	add_child(_shore)
 	move_child(_shore, 0)
@@ -910,7 +1102,7 @@ func _on_guide_toggled(on: bool) -> void:
 
 
 func _on_guide_spoke(words: String, danger: bool) -> void:
-	_ui.tell(words, danger)
+	_say(words, danger)
 	if danger:
 		_shoot("guide-danger", 0.2)
 	if _options.has("autoplay") and not words.is_empty():

@@ -4,7 +4,7 @@
 
 ## Ce que ça fait
 
-- **Menu** (`game/main_menu.gd`) : Continuer (s'il y a une partie), Nouvelle lignée, Strate, Options, Crédits, Quitter.
+- **Menu** (`game/main_menu.gd`) : Continuer (s'il y a une partie), Nouvelle lignée, le monde ouvert sans lignée, Strate, Options, Crédits, Quitter, Ancienne rive (si une lignée est sortie de l'eau).
 - **Crédits** (`ui/credits_menu.gd`) : licence GPL v3 en tête, emprunts, texte de la licence de Godot (`Engine.get_license_text()`). Molette, flèches, Page haut et bas, stick gauche ou droit, croix. « Retour », Échap, B ou Start ramènent au menu.
 - La liste est une **copie** de `THIRD_PARTY.md`, qui est hors de `res://` et manquerait à un jeu exporté. Toute ligne ajoutée là-bas s'ajoute à `SECTIONS`.
 - **Première ouverture** (`game/first_run.gd`) : ni fichier de partie, ni lignée dans `memory.cfg`. L'ouverture démarre sans menu, avec la première lignée (La Filante), l'allure Vive et le premier lieu (Basses rues). Ensuite, le menu. Décision 84.
@@ -47,7 +47,11 @@
 ## Entrer dans le monde ouvert
 
 - « Monde ouvert » : le globe, un des dix lieux, puis le monde continu à cet endroit (`game/open_door.gd`). Le jeu entier laisse sa place au monde ; un rideau couvre l'attente, environ 40 à 55 s sur la machine de Tom.
-- « Reprendre le monde ouvert » : visible s'il y a une vie en cours. Une vie neuve met l'ancienne de côté (`partie-monde.sav.ancienne`), une seule.
-- Dans le monde : Échap rend la souris, Échap encore revient au menu. La partie se garde en sortant.
+- « Reprendre le monde ouvert » : visible s'il y a une vie en cours. Une vie neuve copie l'ancienne à côté (`partie-monde.sav.ancienne`, puis `-2`, `-3`…) à sa première écriture.
+- Dans le monde : la souris est prise à l'ouverture ; Échap rend la souris, Échap encore revient au menu. La partie se garde en sortant.
 - `MONDE-OUVERT.cmd`, à la racine, y va droit, sans menu ni choix du lieu ; Échap n'y ramène pas au menu.
-- Limites : « Nouvelle lignée » mène toujours à la cellule puis à la rive ; le corps du monde ouvert ne vient pas encore de la lignée.
+- « Monde ouvert » et « Reprendre le monde ouvert » sont une vie à part, sans lignée, avec le corps d'essai.
+- **Les lignées y vont aussi** : « Nouvelle lignée » passe par le globe, la cellule, l'Étiage et La Trame, puis le monde ouvert ; « Continuer » y ramène. Une vie par lignée : [vivre-dans-le-monde.md](vivre-dans-le-monde.md), « Une vie par lignée ».
+- « Ancienne rive : La Filante » : petite entrée en bas, visible si une lignée est sortie de l'eau (décision 150) ; elle nomme la sienne, qui peut ne pas être celle de « Continuer ». Elle partira quand le monde ouvert aura repris ce que la rive a de plus.
+- Le menu dit où en est la lignée : « Cellule, palier IV », « Sur la rive, jour 2 », « Monde ouvert, jour 3 ».
+- Limites : le choix de l'allure parle encore de la rive (`lineage_pick.gd`), deux conseils du rideau aussi (`loading_veil.gd`).

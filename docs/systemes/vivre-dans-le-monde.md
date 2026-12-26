@@ -33,6 +33,28 @@ Lancer : `godot --path godot -- --world=open --seed=1`. Code : `godot/world/open
 - **Debug** : [debug-monde-ouvert.md](debug-monde-ouvert.md), par `WildSim.refill`, `set_untouchable`, `hasten` et `force_hour`.
 - **Preuve** : `--life=<dossier>` joue seul manger, boire, la nuit, la sauvegarde, la mort et la reprise, dépose des images et écrit `LIFE: PASS`. Avec `--race=<secondes>` (40 au moins) et `--site=two_water_lake`, il court sous les arbres à la place, recentrages et voyages compris, et compare à chaque image le couvert dit à la règle à celui des bois, puis les plantes dessinées à un semis direct : zéro écart, sinon `LIFE: FAIL`.
 
+### Une vie par lignée
+
+« Nouvelle lignée » mène au globe, à la cellule, à l'Étiage, à La Trame, puis au monde ouvert, avec le corps composé (décisions 147, 149, 150). `game/open_door.gd` écrit la vie, `open_world.gd` la joue.
+
+- **Deux fichiers par lignée.** `partie-<lignée>.sav` garde la cellule, puis l'ancienne rive si l'on y va ; `partie-<lignée>.sav.monde` garde la vie du monde ouvert. Aucun n'écrit dans l'autre. « Continuer » regarde d'abord le second.
+- **Le second fichier** a l'en-tête, la somme et la copie `.bak` d'une partie (`save_file.gd`), à l'âge `world`. À la naissance : `seed`, `site`, `lineage`, `temper`, `cell`, `trame` (choix, robe, penchants), `body` (la recette d'aujourd'hui) et `born` (celle du départ, pour toujours : elle règle la taille des espèces). Ensuite : place, cap, `life`, `day`. Il est écrit et relu avant l'attente : une coupure pendant le chargement ne perd pas le corps. S'il ne peut pas l'être, la porte reste fermée, un écran le dit et propose de réessayer ou de revenir au menu.
+- **Écriture sûre** (`save_file.gd`), la même pour les parties, ces vies et `partie-monde.sav` : fichier temporaire, relu ; la partie d'avant devient `.bak` par renommage, la neuve prend sa place. À chaque instant, l'une des deux se lit. Un échec se dit au joueur, et le premier départ (menu, quitter, croix de la fenêtre) est retenu une fois. Un fichier tenu par un autre programme n'est pas un fichier abîmé : on le redemande 0,2 s, puis le menu dit « Occupée par un autre programme » ; rien n'est lu à sa place ni écrit par-dessus. Godot ne sait pas forcer le disque à écrire son propre cache : une coupure de courant peut abîmer la neuve, `.bak` prend alors le relais.
+- **Autre version du monde** (`SAVE_VERSION`) : la naissance est gardée, la place et les besoins sont oubliés. La lignée reprend au premier jour, à son lieu ; l'ancien fichier est copié `.ancienne`.
+- **`save_file.gd` ne gagne aucun âge.** Une version d'avant met de côté comme illisible un âge inconnu. Elle ignore le fichier `.monde` et rouvre la dernière cellule ou la rive.
+- **Même graine, même lieu** dans la cellule et dans le monde ouvert. Une partie sans lieu prend les Basses rues, comme sur la rive.
+- **Sens, faim, allure** : `open_world.gd` expose `build` (`senses`, `upkeep`, `temper`, clés de `WildSim.open`), recalculé à chaque ouverture depuis `trame`, comme sur la rive. `open_life.gd` le lit (`_body_told`). L'allure des troupeaux demande un paramètre du pont.
+- **Une lignée laissée sur la rive par une version d'avant** entre dans le monde ouvert à « Continuer » : son corps, sa graine, son lieu, premier jour. Sa partie de rive n'est pas touchée, une copie est gardée (`.sav.rive`), et « Ancienne rive » la reprend.
+- **« Ancienne rive : La Filante »** (menu, en bas) : la dernière lignée jouée qui est sortie de l'eau. Sa partie de rive si elle en a une ; sinon une rive neuve avec le corps composé, qui prend alors la place de la cellule dans `partie-<lignée>.sav`.
+- **Recommencer** copie les deux fichiers sous `.ancienne`, puis `.ancienne-2`…, à la première écriture de la vie neuve. Rien n'est recouvert ; une copie identique ne se répète pas. Un fichier ne s'efface que si sa copie est la même à l'octet près. Si la copie échoue, la vie neuve ne s'écrit pas et l'ancienne reste en place.
+- **Graine différente** : si une version d'avant a recommencé la lignée entre-temps, le `.monde` d'une autre graine n'est pas repris ; il est copié `.ancienne` à la naissance suivante.
+- **Départ par argument** (`--start=` autre que `menu`) : la partie d'essai (`partie-essai…`), jamais celle du joueur.
+- **Souris** : prise à l'ouverture, comme sur la rive ; Échap la rend, Échap encore revient au menu.
+- **`--debug`** : la vie d'une lignée est lue, jamais écrite.
+- **Sans carte graphique** : retour au menu ; en `--autoplay` sans écran, la ligne « GAME: end of the tour ».
+- **Preuves** : `godot/game/save_safety_proof.gd` (pannes, sans affichage), `SAVE SAFETY: PASS` ; `godot/game/world_passage_proof.gd` (vraies touches, menu compris), `PASSAGE: PASS`.
+- **Limites** : les réserves au départ que promet La Trame (étoffe non dépensée) ne valent que sur la rive ; les dépôts de la Strate gagnés au passage ne sont pas annoncés ; une machine sans calcul graphique revient au menu sans explication.
+
 Manque en jeu : les parois du gîte n'arrêtent pas le corps, creuser une racine n'a pas de geste, boiterie sans animation propre, ciel de nuit, météo (toujours clair), menu de pause.
 
 ## Pour le pont

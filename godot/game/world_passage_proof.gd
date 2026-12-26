@@ -1,0 +1,326 @@
+extends SceneTree
+## Preuve du passage des lignées vers le monde ouvert, par de vraies touches, menu compris :
+##
+##   godot --path godot --script res://game/world_passage_proof.gd -- --passage=… --out=<dossier>
+##
+## `resume` : « Continuer » mène au monde ouvert ; marche, note où elle est, revient au menu par
+## Échap, y retourne et compare. `shore` : « Ancienne rive », puis retour au menu. `again` : la
+## lignée en cours est recommencée. `menu` : l'image du menu. `refused` : une rive d'avant, le
+## disque refuse la vie, la porte reste fermée, puis s'ouvre. `unsaved` : une cellule qui ne s'écrit plus
+## retient la croix de la fenêtre, une fois. Rend `PASSAGE: PASS`.
+##
+## `APPDATA` doit être un dossier d'essai : ce sont les fichiers d'un joueur qui servent.
+## `--expect=<étiquette>` compare la faune et le corps à ceux d'un passage noté sous ce nom.
+
+const GAME := "res://scenes/game.tscn"
+const PATIENCE := 260.0
+
+var _options := {}
+var _out := ""
+var _bad: Array[String] = []
+
+
+func _initialize() -> void:
+	for argument in OS.get_cmdline_user_args():
+		var parts := argument.trim_prefix("--").split("=")
+		_options[parts[0]] = parts[1] if parts.size() > 1 else ""
+	_out = _options["out"]
+	DirAccess.make_dir_recursive_absolute(_out)
+	change_scene_to_file(GAME)
+	_run.call_deferred()
+
+
+func _run() -> void:
+	await _menu()
+	match _options["passage"]:
+		"resume":
+			await _resume()
+		"shore":
+			await _shore()
+		"again":
+			await _again()
+		"refused":
+			await _refused()
+		"unsaved":
+			await _unsaved()
+		_:
+			await _shot("menu")
+	print("PASSAGE: %s" % ("PASS" if _bad.is_empty() else "FAIL " + ", ".join(_bad)))
+	quit()
+
+
+func _resume() -> void:
+	await _shot("menu")
+	var first := await _through("Continuer")
+	var label := str(_options.get("expect", ""))
+	if not label.is_empty():
+		_compare(label, first)
+	await _shot("monde")
+	await _hold("swim_up", 5.0)
+	await _wait(1.0)
+	var left := _told(current_scene)
+	if Vector2(left["at"] - first["at"]).length() < 1000.0:
+		# Au fond de son gîte, il a un mur devant lui.
+		await _hold("swim_down", 5.0)
+		await _wait(1.0)
+		left = _told(current_scene)
+	print("PASSAGE: walked %.1f m" % (Vector2(left["at"] - first["at"]).length() / 1000.0))
+	_check("it walks", Vector2(left["at"] - first["at"]).length() > 1000.0)
+	await _press(KEY_ESCAPE)
+	await _press(KEY_ESCAPE)
+	await _menu()
+	await _shot("menu-apres")
+	var back := await _through("Continuer")
+	_check("same planet", back["seed"] == left["seed"] and back["site"] == left["site"])
+	_check("same bodies", back["body"] == left["body"] and back["born"] == left["born"])
+	_check("same species", back["species"] == left["species"] and back["species"] != 0)
+	_check("same day", back["day"] == left["day"])
+	var gap := Vector2(back["at"] - left["at"]).length() / 1000.0
+	_check("same place (%.2f m off)" % gap, gap < 2.0)
+	_check("same hunger", absf(back["hunger"] - left["hunger"]) < 0.02)
+	_check("same thirst", absf(back["thirst"] - left["thirst"]) < 0.02)
+	await _shot("monde-repris")
+
+
+## Par le menu jusqu'au monde ouvert, jouable.
+func _through(words: String) -> Dictionary:
+	await _choose(words)
+	await _until(
+		func() -> bool: return current_scene != null and current_scene.get("is_open") == true
+	)
+	await _wait(3.0)
+	var told := _told(current_scene)
+	print("PASSAGE: in the world %s" % told)
+	return told
+
+
+func _told(world: Node) -> Dictionary:
+	var record: Dictionary = world._record
+	var herds: RefCounted = world._herds._sim
+	var species := []
+	if herds != null:
+		for number: int in herds.call("species_count"):
+			var body: Dictionary = herds.call("body", number)
+			species.append([number, body.get("mass_g", 0), body.get("legs", 0), body.get("gap", 0)])
+	var now: Dictionary = world._life.now
+	return {
+		"seed": world._seed,
+		"site": world._site,
+		"at": world.place_mm(),
+		"body": hash(world.player._recipe),
+		"born": hash(record["born"]),
+		"species": hash(species) if not species.is_empty() else 0,
+		"day": now["day"],
+		"hunger": now["hunger"],
+		"thirst": now["thirst"],
+		"build": hash(world.build),
+	}
+
+
+## Ce qui ne doit pas dépendre du lancement du jeu : noté la première fois, comparé ensuite.
+func _compare(label: String, told: Dictionary) -> void:
+	var path := _out.path_join("vu-%s.txt" % label)
+	var kept := {}
+	for key: String in ["seed", "site", "body", "born", "species", "build", "at", "day"]:
+		kept[key] = told[key]
+	if FileAccess.file_exists(path):
+		var before: Dictionary = str_to_var(FileAccess.get_file_as_string(path))
+		for key: String in ["seed", "site", "body", "born", "species", "build"]:
+			_check("%s as in the run before" % key, before[key] == kept[key])
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(var_to_str(kept))
+
+
+func _shore() -> void:
+	await _choose("Ancienne rive")
+	var game := current_scene
+	await _until(
+		func() -> bool:
+			return game._shore != null and game._shore._ready_to_play and not game._changing
+	)
+	await _wait(4.0)
+	var shore: Node = game._shore
+	print(
+		(
+			"PASSAGE: shore seed %s, site %s, day %d, body %d"
+			% [shore.state["seed"], shore.state["site"], shore._day, hash(shore.player._recipe)]
+		)
+	)
+	var life: Dictionary = game.OpenDoor.life(game._save.path)
+	if not life.is_empty():
+		var worn: PackedByteArray = Marshalls.base64_to_raw(life["born"])
+		_check("the body of the lineage", shore.player._recipe == worn)
+		_check("its planet", int(shore.state["seed"]) == int(life["seed"]))
+	await _shot("rive")
+	game._go_home()
+	await _wait(1.0)
+	await _menu()
+	await _shot("menu-apres-rive")
+
+
+func _again() -> void:
+	await _choose("Nouvelle lignée")
+	await _wait(1.0)
+	await _shot("lignees")
+	await _choose("Recommencer")
+	await _choose("Effacer et recommencer ?")
+	await _wait(1.0)
+	await _choose("Vive")
+	var game := current_scene
+	await _until(func() -> bool: return game._stage != null and "world_seed" in game._stage)
+	await _wait(2.0)
+	await _until(func() -> bool: return game._stage.is_planet_ready() and not game._changing)
+	await _wait(3.0)
+	await _press(KEY_ENTER)
+	await _until(func() -> bool: return game._world != null)
+	await _wait(3.0)
+	print("PASSAGE: new life, seed %s" % game._world.seed_text())
+	game._go_home()
+	await _wait(1.0)
+	await _menu()
+	await _shot("menu-recommence")
+
+
+## Un dossier au nom du fichier temporaire : plus rien ne s'écrit, comme sur un disque plein.
+func _block(path: String, on: bool) -> void:
+	if on:
+		DirAccess.make_dir_absolute(path + ".tmp")
+	else:
+		DirAccess.remove_absolute(path + ".tmp")
+
+
+func _refused() -> void:
+	var game := current_scene
+	var slot: String = game._save.path
+	var before := FileAccess.get_file_as_bytes(slot)
+	_block(slot + ".monde", true)
+	await _choose("Continuer")
+	await _until(func() -> bool: return game._ui.screen == &"result")
+	await _wait(1.5)
+	await _shot("porte-fermee")
+	_check("the game stays", current_scene == game and game.OpenDoor.life(slot).is_empty())
+	_check("the shore game to the byte", FileAccess.get_file_as_bytes(slot) == before)
+	_block(slot + ".monde", false)
+	await _choose("Réessayer")
+	await _until(
+		func() -> bool: return current_scene != null and current_scene.get("is_open") == true
+	)
+	_check("then the door opens", current_scene.get("is_open") == true)
+	_check("mouse taken", Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
+	_check("the shore game still", FileAccess.get_file_as_bytes(slot) == before)
+
+
+func _unsaved() -> void:
+	await _choose("Continuer")
+	var game := current_scene
+	await _until(func() -> bool: return game._world != null and not game._changing)
+	await _wait(3.0)
+	var slot: String = game._save.path
+	var before := FileAccess.get_file_as_bytes(slot)
+	game._world.source().call("lineage")
+	_block(slot, true)
+	game._temper = 2 if game._temper != 2 else 1
+	root.propagate_notification(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	await _wait(1.0)
+	_check("held back once", game._warned and game._ui.screen == &"hud")
+	_check("it says so", _shows(game._ui._notice, game.UNSAVED))
+	await _shot("pas-gardee")
+	_check("the game before", FileAccess.get_file_as_bytes(slot) == before)
+	_block(slot, false)
+	_check("then it writes", game._store() and not game._warned)
+
+
+# --- Mains ---
+
+
+func _menu() -> void:
+	await _until(
+		func() -> bool:
+			var ui: Variant = current_scene.get("_ui") if current_scene != null else null
+			return ui != null and ui.screen == &"home"
+	)
+	await _wait(2.5)
+	print("PASSAGE: menu, %s" % [_buttons()])
+
+
+func _buttons() -> Array:
+	var found := []
+	for button: Button in root.find_children("*", "Button", true, false):
+		if button.is_visible_in_tree():
+			found.append(_words(button))
+	return found
+
+
+func _shows(where: Control, words: String) -> bool:
+	for label: Label in where.find_children("*", "Label", true, false):
+		if label.is_visible_in_tree() and label.text == words:
+			return true
+	return false
+
+
+func _words(button: Button) -> String:
+	var parts := [button.text]
+	for label: Label in button.find_children("*", "Label", true, false):
+		parts.append(label.text)
+	return " ".join(parts).strip_edges()
+
+
+## Descend jusqu'au bouton avec les flèches, puis le presse.
+func _choose(words: String) -> void:
+	for key: Key in [KEY_DOWN, KEY_RIGHT, KEY_DOWN]:
+		for i in 14:
+			var on := root.gui_get_focus_owner()
+			if on is Button and _words(on).begins_with(words):
+				await _press(KEY_ENTER)
+				return
+			await _press(key)
+	_check("a button named %s, among %s" % [words, _buttons()], false)
+
+
+func _hold(action: String, seconds: float) -> void:
+	var event: InputEvent
+	for bound: InputEvent in InputMap.action_get_events(action):
+		if bound is InputEventKey:
+			event = bound.duplicate()
+	event.pressed = true
+	Input.parse_input_event(event)
+	await _wait(seconds)
+	var up: InputEventKey = event.duplicate()
+	up.pressed = false
+	Input.parse_input_event(up)
+
+
+func _press(code: Key) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.pressed = down
+		Input.parse_input_event(event)
+		await _wait(0.12)
+
+
+func _wait(seconds: float) -> void:
+	await create_timer(seconds).timeout
+
+
+func _until(done: Callable) -> void:
+	var since := Time.get_ticks_msec()
+	while not done.call():
+		if Time.get_ticks_msec() - since > PATIENCE * 1000.0:
+			_check("in time", false)
+			return
+		await process_frame
+
+
+func _shot(title: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(_out.path_join(title + ".png"))
+
+
+func _check(what: String, good: bool) -> void:
+	print("PASSAGE: %s: %s" % [what, "yes" if good else "NO"])
+	if not good:
+		_bad.append(what)

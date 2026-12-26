@@ -32,7 +32,7 @@ Ce qu'elles disent :
 |---|---|
 | Copie gardée `troupeaux/tree` | supprimée par le producteur (26/12), tout était dans la branche |
 | A. Ce qui n'existe que sur la rive | **fait** : [rive-vers-monde-ouvert.md](../systemes/rive-vers-monde-ouvert.md). Lecture du code seule, rien essayé en jeu |
-| E. « Nouvelle lignée » mène au monde ouvert, la rive reste au menu sous « Ancienne rive » (décisions 147, 149, 150), un seul commit qui se défait | consigne prête, complétée par A ; tient `open_world.gd`, `game.gd`, `open_door.gd`, `save_file.gd` |
+| E. « Nouvelle lignée » mène au monde ouvert, la rive reste au menu sous « Ancienne rive » (décisions 147, 149, 150), un seul commit qui se défait | **fait** (26/12) : `SAVE SAFETY: PASS` (556 cas de panne) ; du menu au monde ouvert et retour, grand et petit corps, reprise au même endroit ; partie de rive d'avant identique à l'octet ; trois `reviewer`, puis un second passage sur les sauvegardes. Restent : réserves promises par La Trame, dépôts de la Strate annoncés, caméra qui reste dehors quand on entre au gîte (lot ouvert) |
 | F. Voler et plonger sans le menu de debug | consigne avec E, même agent, commit séparé ; `open_world.gd` va ensuite à T5 de `dir-technique` (accord du 26/12) |
 | D. Menu de pause | consigne prête ; après F, quand T5 rend `open_world.gd` |
 | G. Signes avant une charge : phrase, cri, chevrons, regard en arrière | consigne prête ; après D, J4 et T1 |

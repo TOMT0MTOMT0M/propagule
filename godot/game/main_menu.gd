@@ -7,6 +7,8 @@ signal started
 signal strate_wanted
 ## Le monde ouvert : reprendre la vie en cours, ou en commencer une par le globe.
 signal world_wanted(resume: bool)
+## La rive d'avant, tant que le monde ouvert n'a pas repris tout ce qu'elle a (décision 150).
+signal shore_wanted
 signal options_wanted
 signal quit_wanted
 signal credits_wanted
@@ -18,6 +20,7 @@ var strate: VesicleButton
 var _resume: VesicleButton
 var _fresh: VesicleButton
 var _world: VesicleButton
+var _shore: VesicleButton
 var _where := Label.new()
 
 
@@ -52,6 +55,9 @@ func _init() -> void:
 	credits.pressed.connect(func() -> void: credits_wanted.emit())
 	var quit := add_button(VesicleButton.new("Quitter", &"quit"))
 	quit.pressed.connect(func() -> void: quit_wanted.emit())
+	_shore = add_button(VesicleButton.new("", &"", 48.0))
+	_shore.add_theme_font_size_override("font_size", 21)
+	_shore.pressed.connect(func() -> void: shore_wanted.emit())
 
 
 func _ready() -> void:
@@ -61,9 +67,11 @@ func _ready() -> void:
 
 
 ## `where` : ce qu'on reprendrait ; vide s'il n'y a pas de partie. `world` : une vie attend dans le
-## monde ouvert.
-func offer(where: String, world := false) -> void:
+## monde ouvert. `shore` : les mots de l'ancienne rive ; vide si aucune lignée n'y a droit.
+func offer(where: String, world := false, shore := "") -> void:
 	_world.visible = world
+	_shore.visible = not shore.is_empty()
+	_shore.text = shore
 	_where.text = where
 	_resume.visible = not where.is_empty()
 	focus_first(_resume if _resume.visible else _fresh)

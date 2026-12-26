@@ -10,6 +10,9 @@ extends Node3D
 ## `--no-music` (sans partition, `docs/son/musique.md`),
 ## `--debug` (menu F1, `docs/systemes/debug-monde-ouvert.md` ; sa sauvegarde est à part).
 ##
+## Venu d'une lignée (`game/open_door.gd`), le monde lit sa vie dans un fichier à elle : corps,
+## robe, graine et lieu viennent de là, et la vie s'y écrit. `--autoplay` y finit le parcours.
+##
 ## Au sol, la règle de pente et d'élan mène le corps (`docs/systemes/pentes.md`) : `_tread`.
 
 const Bindings := preload("res://ui/bindings.gd")
@@ -23,6 +26,7 @@ const OpenHerds := preload("res://world/open_herds.gd")
 const OpenLand := preload("res://world/open_land.gd")
 const OpenLife := preload("res://world/open_life.gd")
 const Rebase := preload("res://world/rebase.gd")
+const SaveFile := preload("res://game/save_file.gd")
 const RibbonPilot := preload("res://world/ribbon_pilot.gd")
 const RibbonWalk := preload("res://world/ribbon_walk.gd")
 const OpenCamera := preload("res://world/open_camera.gd")
@@ -38,6 +42,14 @@ const SAVE := "user://partie-monde.sav"
 ## 3 : la planète est générée en entier, les places d'avant ne veulent plus rien dire.
 const SAVE_VERSION := 3
 const SAVE_EVERY := 45.0
+## L'âge écrit dans la vie d'une lignée.
+const AGE := "world"
+## Ce qu'une naissance porte toujours (`game/open_door.gd`, `settle`).
+const BIRTH: Array[String] = ["seed", "site", "cell", "born", "body", "trame"]
+const GAME := "res://scenes/game.tscn"
+const PASSAGE := "res://game/trame_passage.gd"
+## Durée jouée ici par le parcours automatique (s).
+const TOUR := 12.0
 ## Pose du sol par image pendant le chargement, personne ne court encore (µs).
 const LOAD_BUDGET := 10000
 const STEP := OpenLand.OpenGround.STEP
@@ -51,7 +63,8 @@ const SKIN_SIZE := 0.44
 const NOWHERE := Vector2(1.0e7, 1.0e7)
 
 ## Posé par le menu (`game/open_door.gd`) : `seed`, `site`, `fresh` (une vie neuve), `menu` (on y
-## retourne par Échap). Les arguments de la ligne de commande passent devant.
+## retourne par Échap), `record` (le fichier d'une lignée). Les arguments de la ligne de commande
+## passent devant, sauf devant ce fichier.
 static var launch := {}
 ## Ce qui passe devant la ligne de commande au prochain chargement (changement de graine du debug).
 static var again := {}
@@ -61,6 +74,9 @@ var player := Creature.new()
 var options := {}
 ## Prêt à courir.
 var is_open := false
+## Ce que la Trame a donné au corps, avec les clés de `WildSim.open` (`senses`, `upkeep`,
+## `temper`) ; vide sans lignée. `open_life.gd` le lit.
+var build := {}
 ## Recentrages faits, et durée du plus long (µs).
 var moves := 0
 var move_cost := 0
@@ -87,11 +103,23 @@ var _time := 0.0
 ## Le menu de debug ; nul sans `--debug`, et rien n'en est alors chargé.
 var _debug: CanvasLayer
 var _save := SAVE
+## La vie de la lignée ; vide pour la vie sans lignée et les pilotes.
+var _record := {}
+var _file: SaveFile
+## Une autre vie est à cette place : la copier à côté avant d'écrire celle-ci.
+var _crowded := false
+## Ce que `WildSim` avait écrit : une vie qui ne s'ouvre pas ne l'efface pas.
+var _old_life := ""
+## Propre à cette vie : une version d'avant ne l'écrit pas, et sa vie se distingue ainsi de `.bak`.
+var _id := ""
+## Le joueur sait que sa partie n'a pas pu être écrite : il peut partir quand même.
+var _warned := false
 
 
 func _ready() -> void:
 	Controls.ensure()
 	Bindings.apply()
+	get_tree().auto_accept_quit = false
 	options = launch
 	launch = {}
 	for argument in OS.get_cmdline_user_args():
@@ -110,18 +138,30 @@ func _ready() -> void:
 	if options.has("debug"):
 		_save = load("res://world/debug/debug_menu.gd").SAVE
 	var saved := {}
-	if options.has("fresh"):
-		if not options.has("debug"):
-			_set_aside()
-	elif _pilot == null:
+	_file = plain(_save)
+	if options.has("record"):
+		_save = options["record"]
+		_file = book(_save)
+		_crowded = int(_file.read().get("version", SAVE_VERSION)) != SAVE_VERSION
+		_record = lineage_life(_save)
+		if _record.is_empty():
+			push_error("OPEN WORLD: no life to read in " + _save)
+			get_tree().change_scene_to_file.call_deferred(GAME)
+			return
+		saved = _record
+		for key: String in ["seed", "site"]:
+			options[key] = _record[key]
+	elif _pilot == null and not options.has("fresh"):
+		if options.has("menu") and _file.is_busy():
+			push_error("OPEN WORLD: another program holds " + _save)
+			get_tree().change_scene_to_file.call_deferred(GAME)
+			return
 		saved = kept(_save)
 	_seed = int(options.get("seed", saved.get("seed", 1)))
+	if _record.is_empty() and _pilot == null:
+		_know(saved)
 	_site = str(options.get("site", saved.get("site", HOME)))
-	var look := Looks.walker(3 + FAMILY)
-	for key: String in Looks.SIZES:
-		if look["skin"].has(key):
-			look["skin"][key] *= SKIN_SIZE
-	player.grow(CreatureBody.sample(3 + FAMILY), look)
+	_grow_player()
 	land = OpenLand.new()
 	land.world_seed = _seed
 	add_child(land)
@@ -133,8 +173,37 @@ func _ready() -> void:
 	loader.queue_free()
 	if land.is_blind():
 		print("OPEN WORLD: no compute device or no WorldGround, nothing to draw")
+		if not _record.is_empty():
+			_leave_blind()
 		return
 	await _wake(saved)
+
+
+## Le corps de la lignée, avec sa robe ; sans lignée, celui d'essai.
+func _grow_player() -> void:
+	if not _record.is_empty():
+		var cell := SaveFile.unpack(_record, "cell")
+		var worn: Dictionary = _record["trame"].get("robe", {})
+		var coat: Dictionary = load(PASSAGE).coat_of(cell, worn)
+		if not player.grow(SaveFile.unpack(_record, "body"), coat):
+			player.grow(CreatureBody.heir(cell), coat)
+		return
+	var look := Looks.walker(3 + FAMILY)
+	for key: String in Looks.SIZES:
+		if look["skin"].has(key):
+			look["skin"][key] *= SKIN_SIZE
+	player.grow(CreatureBody.sample(3 + FAMILY), look)
+
+
+## Rien ne se dessinera. Sans écran, c'est la fin attendue d'un parcours ; sinon, retour au menu.
+func _leave_blind() -> void:
+	var expected := DisplayServer.get_name() == "headless" and ClassDB.class_exists("WorldGround")
+	if options.has("autoplay") and expected:
+		print("GAME: end of the tour")
+		get_tree().quit()
+		return
+	push_error("OPEN WORLD: this machine cannot draw the open world")
+	get_tree().change_scene_to_file(GAME)
 
 
 ## Le corps naît sur un sol déjà là.
@@ -197,15 +266,27 @@ func _wake(saved: Dictionary) -> void:
 	_sound.setup(land.weather.sky, _seed)
 	player.rig.footfall.connect(_on_step)
 	add_child(_herds)
-	_herds.open(land, player, _seed, _site, CreatureBody.sample(3 + FAMILY))
+	var born := CreatureBody.sample(3 + FAMILY)
+	if not _record.is_empty():
+		born = SaveFile.unpack(_record, "born")
+		var senses: Dictionary = player.body.capabilities().get("senses", {})
+		build = load(PASSAGE).build_of(_record["trame"], senses)
+		build["temper"] = int(_record.get("temper", 1))
+	_herds.open(land, player, _seed, _site, born)
 	add_child(_life)
 	if _pilot == null:
 		var same := int(saved.get("seed", _seed)) == _seed
-		await _life.open(self, home, str(saved.get("life", "")) if same else "")
+		_old_life = str(saved.get("life", "")) if same else ""
+		await _life.open(self, home, _old_life)
 		if not options.has("no-music"):
 			add_child(Conductor.new(self, true))
 	is_open = true
 	print("OPEN WORLD: open, top speed %.1f m/s" % player.motor.top_speed)
+	if options.has("menu") and _pilot == null and not options.has("autoplay"):
+		# Venu du jeu, comme sur la rive : la caméra tourne tout de suite, Échap rend la souris.
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not _record.is_empty() and options.has("autoplay"):
+		_end_tour()
 	if options.has("debug") and _pilot == null:
 		_debug = load("res://world/debug/debug_menu.gd").new(self)
 		add_child(_debug)
@@ -297,6 +378,7 @@ func swap_body(fresh: Creature) -> void:
 
 
 func _exit_tree() -> void:
+	get_tree().auto_accept_quit = true
 	# D'abord : la suite libère le corps, dont la sauvegarde lit la place.
 	_write()
 	if _den.get_parent() == null:
@@ -479,8 +561,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_camera.zoom(1.1)
 	elif event.is_action_pressed("ui_cancel"):
-		if options.has("menu") and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
-			get_tree().change_scene_to_file("res://scenes/game.tscn")
+		var free := Input.mouse_mode == Input.MOUSE_MODE_VISIBLE
+		if options.has("menu") and free and _may_leave():
+			get_tree().change_scene_to_file(GAME)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event.is_action_pressed("creature_jump"):
 		player.jump()
@@ -491,38 +574,108 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## La vie gardée ; vide s'il n'y en a pas, ou si elle vient d'une version qu'on ne lit plus.
 static func kept(path := SAVE) -> Dictionary:
-	if not FileAccess.file_exists(path):
+	var found := plain(path).read()
+	return found if int(found.get("version", 0)) == SAVE_VERSION else {}
+
+
+## Le fichier d'une lignée : même forme qu'une partie, avec sa somme et sa copie d'avant.
+static func book(path: String) -> SaveFile:
+	return SaveFile.new(path, [AGE] as Array[String])
+
+
+## Celui de la vie sans lignée : du JSON seul, comme avant.
+static func plain(path: String) -> SaveFile:
+	var file := SaveFile.new(path)
+	file.bare = true
+	return file
+
+
+## La vie d'une lignée. D'une autre version, il en reste la naissance : elle reprend au premier
+## jour, à son lieu, avec son corps. Vide si elle ne se lit plus.
+static func lineage_life(path: String) -> Dictionary:
+	var found := book(path).read()
+	if not found.has_all(BIRTH):
 		return {}
-	var found: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if not found is Dictionary or int(found.get("version", 0)) != SAVE_VERSION:
-		return {}
+	if int(found.get("version", 0)) != SAVE_VERSION:
+		for key: String in ["x_mm", "y_mm", "heading", "life", "day"]:
+			found.erase(key)
 	return found
 
 
-## Une vie neuve n'efface pas l'ancienne : elle reste à côté, sous un autre nom.
-func _set_aside() -> void:
-	if FileAccess.file_exists(SAVE):
-		var failed := DirAccess.rename_absolute(SAVE, SAVE + ".ancienne")
-		if failed != OK:
-			push_error("OPEN WORLD: cannot set the old life aside (%d)" % failed)
+## Quelle vie sans lignée est-ce ? Le fichier, ou sa copie d'avant, peut en porter une autre.
+func _know(saved: Dictionary) -> void:
+	_id = str(saved.get("id", ""))
+	if _id.is_empty() or int(saved.get("seed", _seed)) != _seed:
+		_id = "%d-%d" % [int(Time.get_unix_time_from_system()), randi()]
+	if not options.has("debug"):
+		var spare := plain(_save + ".bak").read()
+		var other := not spare.is_empty() and str(spare.get("id", "")) != _id
+		_crowded = other or str(saved.get("id", "")) != _id
 
 
-func _write() -> void:
-	if not is_open or _pilot != null:
-		return
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and _may_leave():
+		get_tree().quit()
+
+
+## Avant de rendre la place au menu. Si la vie ne s'écrit pas, le dire et rester, une fois.
+func _may_leave() -> bool:
+	if _write() or _warned:
+		return true
+	_warned = true
+	return false
+
+
+## Faux si la vie n'a pas pu être écrite ; celle d'avant est alors toujours là.
+func _write() -> bool:
+	# Le menu de debug change tout : il n'écrit pas dans la vie d'une lignée.
+	if not is_open or _pilot != null or (_debug != null and not _record.is_empty()):
+		return true
 	var at := place_mm()
-	var kept := {
-		"version": SAVE_VERSION,
-		"seed": _seed,
-		"site": _site,
-		"x_mm": at.x,
-		"y_mm": at.y,
-		"heading": player.motor.heading,
-		"life": _life.saved(),
-	}
-	# Ouvrir vide le fichier : seulement une fois tout lu.
-	var file := FileAccess.open(_save, FileAccess.WRITE)
-	if file == null:
+	var life := _life.saved()
+	var told := _record.duplicate()
+	(
+		told
+		. merge(
+			{
+				"version": SAVE_VERSION,
+				"seed": _record.get("seed", _seed),
+				"site": _site,
+				"x_mm": at.x,
+				"y_mm": at.y,
+				"heading": player.motor.heading,
+				"life": _old_life if life.is_empty() else life,
+			},
+			true
+		)
+	)
+	if _record.is_empty():
+		told["id"] = _id
+	else:
+		told["day"] = _life.now.get("day", _record.get("day", 1))
+	return _keep(told)
+
+
+func _keep(told: Dictionary) -> bool:
+	var clear := not _crowded or (_file.put_aside() and _file.put_aside(SaveFile.ASIDE, ".bak"))
+	if not clear or not _file.write(told):
 		push_error("OPEN WORLD: cannot write " + _save)
-		return
-	file.store_string(JSON.stringify(kept))
+		_life._say_words("La partie n'a pas pu être gardée. Réessaie, ou pars sans elle.")
+		return false
+	_crowded = false
+	_warned = false
+	return true
+
+
+## Fin du parcours automatique : quelques pas, un portrait avec `--shots`, puis la ligne attendue.
+func _end_tour() -> void:
+	await get_tree().create_timer(TOUR * 0.4).timeout
+	Input.action_press("swim_up")
+	await get_tree().create_timer(TOUR * 0.4).timeout
+	Input.action_release("swim_up")
+	await get_tree().create_timer(TOUR * 0.2).timeout
+	if options.has("shots"):
+		var name_shot := "13-monde-%s.png" % options.get("trame", "garder")
+		await load(PASSAGE).portrait(self, str(options["shots"]).path_join(name_shot))
+	print("GAME: end of the tour")
+	get_tree().quit()

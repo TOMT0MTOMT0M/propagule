@@ -59,7 +59,7 @@ Code : `godot/game/trame_passage.gd`, appelé par `game.gd`.
 - **Sortie** : « Inspirer » ou « Garder le corps hérité » ; Échap ou B garde aussi le corps hérité (régime offert). Si l'écran ne peut pas s'ouvrir, le passage continue avec le corps hérité.
 - **Sauvegarde de la rive** : `body` (recette en base64) et `trame` : `bytes` (32 octets, base64), `budget`, `price`, `upkeep`, `leanings`, `life` (sans la recette de la cellule). Une reprise ne rouvre pas la Trame.
 - **Rive** : après chaque `ShoreSim.begin`, `set_build` (sens aiguisés, entretien ; `nests` et `carrion` vides) ; `stock` au premier matin seulement, si la DLL a `spare` et `stock`.
-- **Essayer** : `godot --path godot -- --start=trame --save=user://essai-trame.sav` (droit à la Trame). `--trame=devant|grand|petit|garder|annuler` fait jouer l'écran tout seul (`grand` : grand, pattes longues, rond ; `petit` : petit, pattes courtes, fin et sec) et, avec `--shots=<dossier>`, photographie la Trame puis le corps sur la rive. Chemin complet : `--start=play --haste --autoplay`. Reprise : `--start=menu --autoplay --resume` avec le même `--save`.
+- **Essayer** : `godot --path godot -- --start=trame --save=user://essai-trame.sav` (droit à la Trame). `--trame=devant|grand|petit|garder|annuler` fait jouer l'écran tout seul (`grand` : grand, pattes longues, rond ; `petit` : petit, pattes courtes, fin et sec) et, avec `--shots=<dossier>`, photographie la Trame puis le corps dans le monde ouvert (`13-monde-<essai>.png`). Chemin complet : `--start=play --haste --autoplay`. Reprise : `--start=menu --autoplay --resume` avec le même `--save`.
 - **Limites** : jamais joué à la main dans le parcours (essais pilotés) ; la rive ne donne ni nids ni charogne à `set_build` ; le mini-jeu d'inspiration (et sa toux) n'est plus joué ; `SHORE: heir` affiche les sens avant `sharpen`.
 
 ## L'écran
@@ -88,7 +88,7 @@ Quatre temps : squelette, chair et peau, yeux et bouche, robe ([ordre et raisons
 - **Teintes franches** (23/12) : Sable, Roux, Brun, Ardoise, Olive, Givre (remplace Charbon, illisible à l'ombre). Le Brun est plus sombre et plus froid que le Roux. Mouchetures : une écaille sur cinq environ prend la couleur des marques (`mosaic`, écailles un peu agrandies) : des points fins et serrés. Sur les ailes, leur shader ne dessine que des bandes : « Uni » les efface, les autres motifs les gardent. La teinte prend tout le corps, tête et pattes comprises : reflets verts, poussière et face nue de la lignée sont ramenés à elle. Les lichens, crêtes et ocelles hérités restent.
 - **Pourquoi si claires** : `skin.gdshader` divise par cinq la clarté d'une peau trempée ; une teinte « juste » au sec devient noire sous la pluie.
 - **Marques et fond toujours loin l'un de l'autre.** Motifs : uni, gros ronds, bandes en travers, filet à mailles claires, petits points ; tous recalculés, sauf l'uni.
-- Planches : `trame_proof.tscn -- --case=coats --out=<dossier>` (une image par teinte puis par motif, même corps, même lumière). Sur la rive : `--start=trame --trame=devant --robe=<teinte>.<motif>`.
+- Planches : `trame_proof.tscn -- --case=coats --out=<dossier>` (une image par teinte puis par motif, même corps, même lumière). Dans le monde ouvert : `--start=trame --trame=devant --robe=<teinte>.<motif>`.
 
 ### La construction du corps dans l'écran
 
