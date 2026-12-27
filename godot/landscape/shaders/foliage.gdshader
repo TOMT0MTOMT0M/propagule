@@ -136,7 +136,7 @@ void fragment() {
 	// L'intérieur de la couronne est plus sombre et plus froid, le bord prend la lumière.
 	float open = mix(0.34, 1.0, smoothstep(0.05, 0.85, inner));
 	float lit = mix(0.60, 1.0, smoothstep(0.05, 0.85, inner));
-	ALBEDO = c.rgb * shade * mix(0.70, 1.0, lit) * (1.0 - 0.25 * wx_wetness);
+	ALBEDO = night_limb(c.rgb * shade * mix(0.70, 1.0, lit) * (1.0 - 0.25 * wx_wetness), 0.65, 6.0);
 	BACKLIGHT = vec3(1.55, 1.42, 0.50) * translucency * n.a * open;
 	ROUGHNESS = mix(n.z, 0.22, wx_wetness * 0.8);
 	SPECULAR = (scatter ? 0.15 : 0.42) * lit;
@@ -149,7 +149,7 @@ void fragment() {
 	NORMAL = normalize(NORMAL + VIEW * max(0.30 - facing, 0.0));
 	SPECULAR *= smoothstep(-0.15, 0.45, facing);
 	// Une part de la lumière du ciel traverse le limbe.
-	EMISSION = ALBEDO * vec3(0.055, 0.070, 0.095) * n.a * lit * (1.0 - 0.5 * wx_cloud);
+	EMISSION = leaf_glow(ALBEDO) * n.a * lit * (1.0 - 0.5 * wx_cloud);
 	vec3 world = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).y;
 	float white = max(frost_at(world, up * 0.3 + 0.62), snow_cover(world, up + 0.1));

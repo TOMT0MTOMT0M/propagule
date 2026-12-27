@@ -140,9 +140,11 @@ Une fronde entre la caméra et le corps cachait le joueur (26/12/2026). Elle s'�
 
 Au plus 1,6 % de l'image de dos et 3,8 % de côté, au recul de repos. Calcul sur les os et la hanche des corps d'essai ; 380 g et 230 kg sont le corps de 4,08 kg à l'échelle.
 
-**Qui en profite** : les fougères et les feuilles des jeunes arbres du sous-bois (`clear_view` à 1 sur leur matière ; 0 par défaut). **Qui n'en profite pas** : les arbustes et les arbres (même shader, réglage laissé à 0 : effacer les feuilles laisserait les branches nues), l'herbe et les joncs (`grass.gdshader`), les brindilles et le bois mort, et toutes les plantes de la rive.
+**Qui en profite** : les fougères et les feuilles des jeunes arbres du sous-bois (`clear_view` à 1 sur leur matière ; 0 par défaut). **Qui n'en profite pas** : les arbustes et les arbres (même shader, réglage laissé à 0 : effacer les feuilles laisserait les branches nues), les brindilles et le bois mort, et toutes les plantes de la rive.
 
-`--clear-view=off` rend l'image d'avant ; `--clear-view=0.6` règle la part effacée. **Pas encore vu en image** : le grain du tramage à 15 % sous FSR 2, et le bord en caméra tournante.
+L'herbe et les roseaux du monde ouvert lisent les deux mêmes paramètres, mais ils raccourcissent au lieu de se tramer : [herbe-tuiles.md](../../systemes/herbe-tuiles.md), « Tout près de l'œil ».
+
+`--clear-view=off` rend les feuilles et l'herbe entières devant le corps ; pour l'image d'avant, il faut aussi `--near-grass=off` (les brins arrondis, et ceux qu'un œil bas raccourcit) ; `--clear-view=0.6` règle la part effacée. **Pas encore vu en image** : le grain du tramage à 15 % sous FSR 2, et le bord en caméra tournante.
 
 ## Avec l'herbe
 

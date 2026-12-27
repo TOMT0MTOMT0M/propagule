@@ -121,7 +121,7 @@ void fragment() {
 		grow = smoothstep(0.75, 1.0, moss * (climb * (0.35 + 0.65 * shaded)) + (patch_ - 0.5) * 1.1 + (0.5 - c.a) * 0.35 + 0.2);
 		grow *= smoothstep(0.0, 0.3, climb);
 		vec3 green = mix(vec3(0.028, 0.045, 0.008), vec3(0.11, 0.15, 0.022), tone_noise(spot.xz * 41.0 + spot.y * 37.0)) * site_moss;
-		color = mix(color, green, grow);
+		color = mix(color, night_limb(green, 0.8, 6.0), grow); // la nuit, elle perd son vert comme les feuilles
 		rough = mix(rough, 0.95, grow);
 	}
 	// Pied sali : terre sombre, en dégradé, sans tache ni feuille peinte. Le bord monte et descend autour

@@ -8,6 +8,9 @@ extends "res://landscape/cover.gd"
 ##
 ## Une tuile qui entre dans la grille hors de portée des brins attend son tour (`_queue`), pour les deux
 ## grandes familles ; celle qui peut se voir se pose toujours dans l'image même.
+##
+## Tout près de l'œil, les touffes prennent un maillage arrondi (`_round_near`) et s'écartent du corps du joueur
+## (`open_spare` d'`open_grass.gdshaderinc`). `--near-grass=off` rend l'herbe d'avant.
 
 const OpenShader := preload("res://world/open_shader.gd")
 const PATCH := "res://world/shaders/open_ground.gdshaderinc"
@@ -25,6 +28,16 @@ const BUDGET := 1000
 const LEAP := 32.0
 ## Place où rien n'a encore été posé (`cover.gd`, `_lay`).
 const NEVER := Vector2i(1 << 20, 0)
+## Familles qui ont un maillage arrondi : de combien leur pointe retombe (part de la longueur), et portée de
+## l'arrondi (parts de `ROUND`) : un roseau, trois fois plus haut, montre ses angles de plus loin. `mid` ne
+## s'arrondit que si elle pousse jusque sous l'œil : les grands corps, qui n'ont plus `near`.
+const ROUNDED := {
+	"near": Vector2(0.14, 1.0), "mid": Vector2(0.14, 1.0), "reeds": Vector2(0.08, 1.6)
+}
+## Du brin arrondi au brin ordinaire : début et fin (m, pour le corps de référence).
+const ROUND := Vector2(2.0, 3.0)
+## Un quart de tuile change de maillage un peu avant : la liste n'est refaite que si l'œil a bougé d'autant (m).
+const ROUND_SLACK := 0.3
 
 ## Tuiles posées avant que leur sol n'arrive : [famille, premier nœud, tuile].
 var _early: Array[Array] = []
@@ -34,6 +47,12 @@ var _queue := {}
 ## L'œil de la dernière image, vu de dessus, repère du monde.
 var _eye := Vector2.INF
 var _at_once := true
+var _rounds := not "--near-grass=off" in OS.get_cmdline_user_args()
+## Liste de touffes -> la même au maillage arrondi, et l'inverse.
+var _twins := {}
+var _plain := {}
+## L'œil de la dernière liste des quarts arrondis ; INF : à refaire.
+var _rounded_from := Vector2.INF
 
 
 func build(
@@ -54,9 +73,42 @@ func build(
 	_ground.laid.connect(_on_laid)
 
 
+## Les mêmes familles, même tirage ; les maillages arrondis se tirent de ceux qu'elles ont déjà.
+func _blades() -> void:
+	super()
+	if not _rounds:
+		return
+	for bed in _beds:
+		if not ROUNDED.has(bed.name):
+			continue
+		var round_ones: Array[ArrayMesh] = []
+		for mesh: ArrayMesh in bed.meshes:
+			var round_one := Shapes.rounded(mesh, ROUNDED[bed.name].x)
+			if round_one != null:
+				round_ones.append(round_one)
+		if round_ones.size() != bed.meshes.size():
+			continue
+		bed["rounds"] = round_ones
+		bed["rounded"] = {}
+		for rank: Array in bed.lists:
+			for list: Dictionary in rank:
+				_twin(list, round_ones[0])
+
+
+func _apply() -> void:
+	super()
+	for bed in _beds:
+		var wide: float = ROUNDED[bed.name].y if ROUNDED.has(bed.name) else 1.0
+		var band: Vector2 = ROUND * wide * bed.stretch if _rounds else Vector2.ZERO
+		bed.material.set_shader_parameter("near_grass", band)
+
+
 func _grass(reed: float) -> ShaderMaterial:
 	var material := super(reed)
 	_ground.share(material)
+	# Pour les touffes des vasques aussi (`open_banks.gd`), qui ne sont pas une famille d'ici : elles raccourcissent
+	# devant le corps qui boit. `_apply` règle ensuite les familles sur la taille du corps.
+	material.set_shader_parameter("near_grass", ROUND if _rounds else Vector2.ZERO)
 	return material
 
 
@@ -73,6 +125,7 @@ func follow(eye: Vector3) -> void:
 	super(at)
 	if not _queue.is_empty():
 		_drain(start)
+	_round_near()
 	for material in living:
 		material.set_shader_parameter("focus", eye)
 
@@ -116,6 +169,64 @@ func _footprints(_den: Node3D) -> void:
 ## roseaux restent marqués doublés : ils ne projettent rien tant que `_plant_shade` n'est pas nul.
 func _shadow_double(_mesh: Mesh) -> void:
 	_beds[-1].doubled = true
+
+
+## Donne le maillage arrondi aux quarts de tuile proches de l'œil, et le reprend à ceux qui s'éloignent. Le shader
+## a déjà ramené leurs brins à la forme ordinaire à cette distance : l'échange ne se voit pas.
+func _round_near() -> void:
+	if not _rounds or _rounded_from.distance_to(_eye) < ROUND_SLACK:
+		return
+	_rounded_from = _eye
+	for bed in _beds:
+		if not bed.has("rounds"):
+			continue
+		var nodes: Array[MultiMeshInstance3D] = bed.nodes
+		var now := {}
+		if bed.on and bed.ring.x <= 0.0:
+			var size: float = bed.size
+			var side: int = bed.side
+			var part := size / SPLIT
+			var reach: float = ROUND.y * ROUNDED[bed.name].y * bed.stretch + ROUND_SLACK
+			var low := Vector2i(((_eye - Vector2.ONE * reach) / size).floor())
+			var high := Vector2i(((_eye + Vector2.ONE * reach) / size).floor())
+			for y in range(low.y, high.y + 1):
+				for x in range(low.x, high.x + 1):
+					var first := (posmod(y, side) * side + posmod(x, side)) * QUARTERS
+					if bed.tiles[first / QUARTERS] != Vector2i(x, y):
+						continue
+					for quarter in QUARTERS:
+						var corner := Vector2(x, y) * size + Vector2(quarter % SPLIT, quarter / SPLIT) * part
+						if _eye.distance_to(_eye.clamp(corner, corner + Vector2.ONE * part)) < reach and bed.dry[first + quarter] == 1:
+							now[first + quarter] = true
+		for index: int in bed.rounded:
+			if not now.has(index) and index < nodes.size() and _plain.has(nodes[index].multimesh):
+				nodes[index].multimesh = _plain[nodes[index].multimesh]
+		for index: int in now:
+			var list := nodes[index].multimesh
+			if not _twins.has(list):
+				continue
+			# Le profil a pu changer de maillage ou de densité depuis le dernier échange.
+			var twin: MultiMesh = _twins[list]
+			var mesh: ArrayMesh = bed.rounds[maxi(bed.meshes.find(list.mesh), 0)]
+			if twin.mesh != mesh:
+				twin.mesh = mesh
+			twin.visible_instance_count = list.visible_instance_count
+			nodes[index].multimesh = twin
+		bed.rounded = now
+
+
+## Les mêmes touffes au maillage arrondi. Au chargement, et depuis les nombres gardés par la liste : copier la
+## `MultiMesh` relirait son tampon sur la carte graphique, en pleine marche.
+func _twin(list: Dictionary, mesh: ArrayMesh) -> void:
+	var twin := MultiMesh.new()
+	twin.transform_format = MultiMesh.TRANSFORM_3D
+	twin.use_custom_data = true
+	twin.mesh = mesh
+	twin.instance_count = (list.picks as PackedInt32Array).size()
+	if twin.instance_count > 0:
+		twin.buffer = list.rows
+	_twins[list.mm] = twin
+	_plain[twin] = list.mm
 
 
 ## La grille d'une famille est refaite : ses attentes ne désignent plus rien.
@@ -186,6 +297,7 @@ func _place(bed: Dictionary, first: int, tile: Vector2i) -> void:
 	var size: float = bed.size
 	var corner := Vector2(tile) * size
 	bed.tiles[first / QUARTERS] = tile
+	_rounded_from = Vector2.INF
 	var heights := _span(corner, size)
 	var lists: Array = bed.lists
 	var most := 0.0

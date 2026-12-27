@@ -47,7 +47,7 @@ En sortant, la brume volumétrique renaît vide et se remplissait en une demi-se
 
 ## Limites
 
-- **Vu en image** (1080p) : le lac `34224,14496`, jour et nuit claire, en « élevé » et en « bas » ; la mer et la plage à `37425,6402`, jour et nuit, en « élevé » ; puis, avec le ciel de nuit (spec 037) et le reflet du corps, le lac de jour et de nuit à 1 m, sa sortie de nuit, et la mer de jour à `35523,15249`.
+- **Vu en image** (1080p) : le lac `34224,14496` (il n'existe plus depuis la carte à vasques ; plonger à `10900,14500`), jour et nuit claire, en « élevé » et en « bas » ; la mer et la plage à `37425,6402`, jour et nuit, en « élevé » ; puis, avec le ciel de nuit (spec 037) et le reflet du corps, le lac de jour et de nuit à 1 m, sa sortie de nuit, et la mer de jour à `35523,15249`.
 - **Haut sur bas en regard droit**, mesuré le 26/12 en « élevé » : mer face au soleil 1,36 à 1 m et 1,57 à 4 m (1,14 et 0,90 avec le brillant du soleil) ; plage 1,48 ; lac 1,41 de jour et 1,54 de nuit, à 1 m.
 - **Le double et la ligne d'eau** ne valent que pour le corps que l'œil suit, pas pour une autre bête dans l'eau ; ni le fond ni les plantes ne se reflètent. Le double montre le côté que voit l'œil, pas le ventre. De près, quelques points sombres au bord de la ligne d'eau.
 - **À 4 m en mer, le corps est sombre** : gris-bleu sur fond sombre, on le suit surtout à ses nageoires.
@@ -55,7 +55,7 @@ En sortant, la brume volumétrique renaît vide et se remplissait en une demi-se
 - **Coût non mesuré** : ni la lentille (une copie de l'écran), ni la nappe vue d'en dessous, ni le double du corps (six lectures de profondeur et cinq de couleur au plus, par pixel de nappe près du corps ; la mer vue d'en dessous demande maintenant la copie de l'écran).
 - Une seule densité pour les trois couleurs : le rouge qui s'éteint le premier n'est qu'une teinte de la lentille.
 - Dans la fenêtre, le ciel seul : ni arbres de la rive, ni bord sombre du rivage.
-- **L'herbe de prairie pousse encore au fond des lacs**, et de jour, au fond, le corps s'y perd un peu : c'est le geste 3 de la spec, un lot à part.
+- **Au fond des lacs, vase et gravier sombres**, comme dans les vasques, sans plante d'eau ni objet : [sol-du-monde.md](sol-du-monde.md), « Le fond et la rive ». Pas encore vu à l'image.
 - **Grains** : jugés en « élevé », 1080p, lac et mer à 3 m ; jamais vus en « bas », en vasque, au recentrage du monde. Un très gros flocon tout près peut faire penser à un bout de feuille. Coût non mesuré.
 - Pas de rayons, de bulles ni de taches de lumière au fond : seconde version.
 - L'œil n'est jamais à cheval : la caméra saute la surface de 13 cm.

@@ -10,7 +10,7 @@ Dans le monde ouvert, les nuages s'éteignent avec le soleil, puis viennent les 
 
 **Fichiers et directions.** Neufs, à `dir-monde` : `godot/weather/open_sky.gd` (heure, lune, réglages du ciel), `godot/weather/open_sky_proof.gd`. À `dir-monde` aussi : `landscape/shaders/night_sky.gdshaderinc`, `landscape/shaders/sky.gdshader`. À `dir-technique`, **la prévenir** : `world/open_world.gd` (la création et le jour), `world/open_light.gd` (l'appel), `world/open_sea.gd`, `world/shaders/open_sea.gdshader`. `shore/day_light.gd` et `shore/night_sky.gd` (`dir-jeu`) ne changent pas.
 
-**Témoin commun.** `--night-sky=off` rend l'image d'aujourd'hui. Lieux, graine 1 : lac au couchant `10640,15030`, grand lac `9850,14658`, prairie `39178,24452`, plus une plage. Heures : 1,15 ; 1,4 ; 1,6 ; 2,2 ; 2,8.
+**Témoin commun.** `--night-sky=off --sea-sky=off --far-sea=off` s'approche de l'image d'avant : les deux derniers coupent le ciel dans la mer (étape 4) et la mer jusqu'à l'horizon, que le premier ne connaît pas. Les nuages sont fixes par défaut (`--clouds=move` les met en marche, spec 036), mais leur voûte a changé : celle d'avant ne sert plus que sur la rive, et le monde ouvert a la sienne (`weather/open_clouds_glsl.gd`), sans option pour revenir. Le témoin n'est donc plus l'image d'avant au pixel près. Lieux, graine 1 : lac au couchant `10640,15030`, grand lac `9850,14658`, prairie `39178,24452`, plus une plage. Heures : 1,15 ; 1,4 ; 1,6 ; 2,2 ; 2,8.
 
 | Étape | Donne | Dépend de |
 |---|---|---|
@@ -22,7 +22,7 @@ Dans le monde ouvert, les nuages s'éteignent avec le soleil, puis viennent les 
 ## Règles vérifiables
 
 1. **Affichage seulement.** Aucune règle de jeu ne lit la lune ni les étoiles. Le jour où une bête verra mieux sous la lune, sa phase passera en Rust d'abord.
-2. **Même graine, même jour, même heure : même ciel**, au bit près pour les réglages envoyés, après reprise, voyage ou mort. Aucun tirage au moment de l'affichage, aucune horloge de la machine, sauf le scintillement.
+2. **Même graine, même jour, même heure, même lieu : même ciel** (le lieu compte par le couvert des arbres, la nuit), au bit près pour les réglages envoyés, après reprise, voyage ou mort. Aucun tirage au moment de l'affichage, aucune horloge de la machine, sauf le scintillement.
 3. **Plus de nuage blanc une fois le soleil sous −2°.** Sans lune, un nuage est plus sombre que le ciel derrière lui. Sous la lune, 3,5 fois plus clair au plus (calculé avec le shader de la rive : 2 à 3 fois ; aujourd'hui : 128 fois à −3°).
 4. **De l'ordre dans le soir** : nuages dorés, puis rouges, gris vers −1,5°, sombres sur un ciel encore clair, puis les premières étoiles, les plus vives d'abord, pas avant −2°.
 5. **La lune** : même place dans le ciel, dans l'eau et pour la lampe, à 1° près. Côté éclairé tourné vers le soleil. Une lune sous l'horizon n'éclaire rien.
@@ -109,7 +109,7 @@ Mouvement des nuages ; aurore, étoiles filantes, bolides et leurs sons (ils vie
 
 ## Preuves de fin
 
-- `--night-sky=off` rend l'image de référence ; `shore-check` PASS, aucune image de la rive ne change.
+- `--night-sky=off --sea-sky=off --far-sea=off` rend l'image de référence, nuages mis à part (voir « Témoin commun ») ; `shore-check` PASS, aucune image de la rive ne change.
 - Film de 40 s en « élevé », de h = 0,95 à 2,2, au bord d'un lac, en marchant ; un autre sans lune. `juge` dessus.
 - Page `docs/systemes/nuit-du-monde-ouvert.md` : réglages, formules, limites. Chiffres du réel dans `docs/references/`. Décision provisoire notée.
 - Un lot de nuit n'est prouvé que par la ronde.

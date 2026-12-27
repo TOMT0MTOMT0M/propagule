@@ -15,6 +15,11 @@ const REACH := Vector2(130.0, 170.0)
 ## De l'eau au brin le plus lointain, et au-dessus d'elle (m).
 const ROOM := 5.0
 const TALL := 4.0
+## Près d'une vasque, ses brins sont arrondis (`Shapes.rounded`) : retombée de la pointe, comme les roseaux, et
+## jusqu'où, en parts de l'herbe (`ROUND` d'`open_cover.gd`). Réglé pour l'œil reculé des plus grands corps : une
+## vasque change de maillage d'un bloc, sa taille ne suit pas le joueur.
+const ARCH := 0.08
+const ROUND_WIDE := 3.0
 ## Le bout des brins, en vert et non en paille : la rive ne sèche pas.
 const TIP := Color(0.36, 0.50, 0.17)
 ## En pays vert (forêt, prairie, marais), les touffes du pont se perdent dans l'herbe : deux ou trois
@@ -29,10 +34,16 @@ const APART := 1.8
 ## Le pied d'un jonc, du niveau de l'eau (m) : `WADE` de `banks.rs`, et la terre encore mouillée.
 const FOOT := Vector2(-0.16, 0.45)
 
+## `--bank-tuft=off`, pour comparer : au loin, toutes les touffes du même vert, sans pied sombre.
+static var flat := "--bank-tuft=off" in OS.get_cmdline_user_args()
+
 var _matter: ShaderMaterial
 var _rush: ShaderMaterial
 var _ground: Node3D
 var _tuft: ArrayMesh
+## La même touffe arrondie, et la distance (m) où le shader l'a ramenée à l'autre ; `null` avec `--near-grass=off`.
+var _round_tuft: ArrayMesh
+var _round_end := 0.0
 var _shaded := true
 
 
@@ -44,11 +55,19 @@ func _init(cover: Node3D) -> void:
 	_rush = cover.call("_grass", 1.0)
 	_rush.set_shader_parameter("reach", Vector4(-1.0, 0.0, REACH.x, REACH.y))
 	_rush.set_shader_parameter("tip_color", RUSH_TIP)
+	for matter: ShaderMaterial in [_matter, _rush]:
+		matter.set_shader_parameter("bank_tuft", 0.0 if flat else 1.0)
 	_ground = cover.get("_ground")
 	_shaded = cover.get("_shadows")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	_tuft = Shapes.tuft(rng, 18, 3, 0.95, 0.015, 0.09)
+	var band: Vector2 = _matter.get_shader_parameter("near_grass") * ROUND_WIDE
+	if band.y > 0.0:
+		_round_tuft = Shapes.rounded(_tuft, ARCH)
+		_round_end = band.y
+		for matter: ShaderMaterial in [_matter, _rush]:
+			matter.set_shader_parameter("near_grass", band)
 
 
 ## `places` : `x`, `z`, niveau et portée de la nappe de chaque vasque, depuis le coin de `sheet`.
@@ -68,13 +87,34 @@ func lay(
 		from = ends[i]
 
 
+## Deux nœuds aux mêmes touffes, jamais dessinés ensemble : l'arrondi quand l'œil est tout près, l'ordinaire au-delà.
 func _plant(
 	sheet: Node3D, place: Vector4, tufts: PackedFloat32Array, matter: ShaderMaterial
+) -> void:
+	var out := place.w + ROOM
+	if _round_tuft == null:
+		_stand(sheet, place, tufts, matter, _tuft, Vector2(0.0, REACH.y + out))
+		return
+	# Godot compte depuis le milieu de la boîte. À cette distance, le pied le plus proche est encore au-delà de
+	# `_round_end` : les deux maillages ont la même forme, l'échange ne se voit pas.
+	var swap := _round_end + Vector2(out, TALL * 0.5).length()
+	_stand(sheet, place, tufts, matter, _round_tuft, Vector2(0.0, swap))
+	_stand(sheet, place, tufts, matter, _tuft, Vector2(swap, REACH.y + out))
+
+
+## `seen` : début et fin de la portée (m).
+func _stand(
+	sheet: Node3D,
+	place: Vector4,
+	tufts: PackedFloat32Array,
+	matter: ShaderMaterial,
+	mesh: ArrayMesh,
+	seen: Vector2
 ) -> void:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.use_custom_data = true
-	multi.mesh = _tuft
+	multi.mesh = mesh
 	multi.instance_count = tufts.size() / TUFT
 	multi.buffer = tufts
 	var node := MultiMeshInstance3D.new()
@@ -85,7 +125,8 @@ func _plant(
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var out := place.w + ROOM
 	node.custom_aabb = AABB(Vector3(-out, -1.0, -out), Vector3(out * 2.0, TALL + 1.0, out * 2.0))
-	node.visibility_range_end = REACH.y + out
+	node.visibility_range_begin = seen.x
+	node.visibility_range_end = seen.y
 	node.position = Vector3(place.x, place.z, place.y)
 	sheet.add_child(node)
 

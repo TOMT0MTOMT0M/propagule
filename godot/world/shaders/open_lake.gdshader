@@ -43,16 +43,53 @@ uniform vec4 drawn_ball[4];
 uniform vec3 drawn_panel[4];
 // Faux : le reflet d'avant (`--water-stir=off`), corps étirés et éclats de ciel compris.
 uniform bool drawn_whole = true;
+// Faux : là où un corps cache la berge, le reflet garde le ciel, comme avant (`--bank-mirror=off`).
+uniform bool drawn_bank = true;
+// Faux : cette berge commence et finit d'un coup, comme avant (`--bank-fade=off`).
+uniform bool drawn_fade = true;
+// Part de la lumière que l'eau profonde rend de nuit : 1, ou 0 pour l'eau d'avant, noire de près (`--night-body=off`).
+uniform float drawn_night_body = 1.0;
+// Faux : le soleil d'avant sur l'eau, en rubans (`--sun-path=off`).
+uniform bool drawn_facets = true;
+// Faux : un pas du reflet ne lit qu'un point, et saute une fois sur deux une feuille mince (`--thin-mirror=off`).
+uniform bool drawn_thin = true;
+// Vasque sur sable pâle, de 0 à 1 : un bord net et un filet de lumière au fond. 0 pour un lac et sur terre sombre.
+instance uniform float drawn_pool = 0.0;
 
 // Eau douce chargée d'humus : le bleu part d'abord, puis le rouge ; elle tire sur le brun-vert.
 const vec3 ABSORB = vec3(0.50, 0.38, 0.60);
 const vec3 MURK = vec3(0.022, 0.034, 0.024);
-// Le sol dessiné reste une prairie sous l'eau : la vase le couvre dès qu'il est profond.
+// Le fond tire vers la vase dès qu'il est profond : reste d'avant la marque des lacs (`pools::flood`).
 const vec3 SILT = vec3(1.10, 0.98, 0.70);
 // Mètres sous un bois au bout desquels il ne reste qu'un tiers du ciel dans le reflet.
 const float SHADE_RUN = 8.0;
+// Ce que l'eau profonde rend de nuit, sous la lune : `MURK` ne lit que le zénith, le plus noir du ciel, et l'écran met
+// à zéro le plus sombre. Choisi pour l'œil, au-dessus de la mesure : environ 3, 12 et 22 sur 255 à l'écran, près de
+// l'œil (calé sur deux images, `docs/systemes/sol-du-monde.md`).
+const vec3 NIGHT_BODY = vec3(0.0018, 0.0036, 0.0064);
 // Le plus clair qu'un corps paraisse dans l'eau, de jour, contre le ciel du zénith.
 const float BELLY = 0.8;
+// Les vaguelettes qui rompent le soleil : 24 ondes de 1,1 m à 5 cm. x, y : tours en 1 536 m, entiers, donc aucun
+// raccord ; z : tours par seconde (pesanteur et tension de l'eau), entiers sur l'heure où `TIME` revient à 0 ;
+// w : part de la variance des pentes. Table tirée une fois par un calcul, à ne pas retoucher à la main.
+const int WAVES = 24;
+const vec4 WAVE[24] = {
+	vec4(1241.0, 641.0, 1.19166667, 0.0191), vec4(-1541.0, 416.0, 1.27388889, 0.0218),
+	vec4(782.0, -1648.0, 1.36194444, 0.0249), vec4(802.0, 1924.0, 1.45611111, 0.0285),
+	vec4(-2248.0, -788.0, 1.55666667, 0.0326), vec4(2626.0, -717.0, 1.66416667, 0.0372),
+	vec4(-1688.0, 2614.0, 1.77944444, 0.0425), vec4(-1120.0, -3375.0, 1.90277778, 0.0467),
+	vec4(3546.0, 1985.0, 2.03444444, 0.0467), vec4(-4580.0, -771.0, 2.17583333, 0.0467),
+	vec4(3990.0, -3501.0, 2.32694444, 0.0467), vec4(400.0, 6053.0, 2.48888889, 0.0467),
+	vec4(-4591.0, -5195.0, 2.66277778, 0.0467), vec4(7492.0, 2577.0, 2.84916667, 0.0467),
+	vec4(-8183.0, 3876.0, 3.04944444, 0.0467), vec4(3689.0, -9669.0, 3.26527778, 0.0467),
+	vec4(6347.0, 9980.0, 3.49777778, 0.0467), vec4(-12893.0, -4057.0, 3.74916667, 0.0467),
+	vec4(14458.0, -5439.0, 4.02166667, 0.0467), vec4(-3704.0, 17261.0, 4.31861111, 0.0467),
+	vec4(-6404.0, -19133.0, 4.64361111, 0.0467), vec4(21352.0, 8706.0, 5.00111111, 0.0467),
+	vec4(-26222.0, 2623.0, 5.39777778, 0.0467), vec4(11392.0, -27880.0, 5.84111111, 0.0467)
+};
+// Pentes de ces ondes, en variance de l'eau (`glint_spread`), et ce qui reste trop fin pour elles.
+const float CHOP = 2.0;
+const float FINEST = 0.06;
 
 global uniform float wx_fog;
 varying vec3 world;
@@ -63,11 +100,33 @@ varying flat vec3 sky_above;
 varying vec2 glint_at;
 varying float glint_spread;
 varying float glint_foot;
+// Le même point, poussé de quelques centimètres par les rides : les ondes ne s'alignent plus. Un demi-pixel de
+// côté et de haut sur l'eau (m), et la variance des pentes que les rides ont dans ce pixel (xx, yy, xy).
+varying vec2 glint_sway;
+varying vec2 glint_side;
+varying vec2 glint_tall;
+varying vec3 glint_bent;
 varying float sun_specular;
 
+#ifdef UNDER
 #define TIME sky_time
 #include "res://landscape/shaders/night_sky.gdshaderinc"
 #undef TIME
+#else
+// Une étoile est un point : la moindre ride la casse en deux ou trois miettes blanches, comme des débris sur
+// l'eau noire. Le reflet a donc son propre éclat d'étoiles, nul (`open_lakes.gd`), comme la mer.
+// La lune aussi : `light()` en trace le chemin, et son disque s'y dessinait en plus (`open_lakes.gd` l'ôte).
+#define star_light drawn_star_light
+#define moon_size drawn_moon_size
+#define TIME sky_time
+#include "res://landscape/shaders/night_sky.gdshaderinc"
+#undef TIME
+#undef star_light
+#undef moon_size
+// Celui du ciel, recopié par `open_lakes.gd` : la nappe vue d'en dessous, même matière, le lit.
+uniform float star_light = 1.0;
+uniform float moon_size = 1.0;
+#endif
 
 // Ce que renvoie un rayon qui ne touche rien.
 vec3 sky_seen(vec3 ray, float spread) {
@@ -111,6 +170,36 @@ vec3 view_at(vec2 uv, mat4 inv_proj) {
 // Place lue dans l'image, tenue dans le cadre.
 vec2 framed(vec2 clip) {
 	return clamp(clip * 0.5 + 0.5, vec2(0.001), vec2(0.999));
+}
+
+// Un pas du reflet : la profondeur brute (x) et l'endroit où elle est lue (yz). Sur les deux pixels d'un pas, une
+// feuille haute d'un pixel n'était touchée qu'une fois sur deux, selon la ligne d'eau : un peigne. Une même lecture
+// rend quatre points voisins ; si le plus proche du rayon ne le cache pas, un autre, plus en avant, le peut.
+// `slack` : ce que la nappe gagne sur une ligne et demie, sans quoi le fond d'à côté passerait pour un objet.
+vec3 probe(vec2 clip, float limit, float slack, vec2 grid) {
+	vec2 suv = framed(clip);
+	if (!drawn_thin) {
+		return vec3(textureLod(depth_map, suv, 0.0).r, suv);
+	}
+	vec2 spot = suv * grid - 0.5;
+	vec2 cell = floor(spot);
+	// Dans l'ordre : bas gauche, bas droite, haut droite, haut gauche ; lus au coin commun des quatre.
+	vec4 four = textureGather(depth_map, (cell + 1.0) / grid);
+	vec2 odd = step(vec2(0.5), spot - cell);
+	float own = mix(mix(four.w, four.z, odd.x), mix(four.x, four.y, odd.x), odd.y);
+	float most = max(max(four.x, four.y), max(four.z, four.w));
+	if (own > limit || most <= limit + slack) {
+		return vec3(own, suv);
+	}
+	vec2 at = vec2(0.0);
+	if (most == four.z) {
+		at = vec2(1.0, 0.0);
+	} else if (most == four.x) {
+		at = vec2(0.0, 1.0);
+	} else if (most == four.y) {
+		at = vec2(1.0);
+	}
+	return vec3(most, (cell + at + 0.5) / grid);
 }
 
 float border_fade(vec2 uv) {
@@ -168,8 +257,119 @@ vec4 body_mirror(vec3 from, vec3 ray, mat4 to_clip, mat4 inv_proj, mat4 inv_view
 	return found;
 }
 
+// Épaisseur (m) du fondu entre la berge et le ciel, derrière un corps à `hidden` m de l'œil.
+float bank_soft(float hidden) {
+	return 0.30 + 0.05 * hidden;
+}
+
+// Ce que touche un rayon pendant qu'un corps le cache. On le suit à côté : mêmes hauteurs à l'écran, même distance,
+// mais lu juste à gauche et juste à droite du corps, en passant de l'une à l'autre. Rend la couleur du décor, et sa
+// part (0 : rien, donc du ciel ou de l'eau). `start`, `way` : le rayon à l'écran, caché de `lost` à `free` ;
+// `cover` : le point du corps qui le cache, à `hidden` m de l'œil ; `focal` : foyer à plat.
+vec4 beside_body(vec3 start, vec3 way, float lost, float free, vec3 cover, float hidden, mat4 to_clip, float focal, vec2 lens, mat4 inv_proj, mat4 inv_view, float level) {
+	vec4 found = vec4(0.0);
+	for (int i = 0; i < drawn_bodies; i++) {
+		if (!on_body(cover, i)) {
+			continue;
+		}
+		vec4 ball = to_clip * vec4(drawn_ball[i].xyz, 1.0);
+		if (ball.w <= 0.0) {
+			break;
+		}
+		float middle = ball.x / ball.w;
+		float reach = max(drawn_ball[i].w * focal / ball.w, 1e-3);
+		float right = clamp(((start + way * free).x - middle) / reach * 0.5 + 0.5, 0.0, 1.0);
+		// Un rayon qui passe juste devant la berge la montre encore un peu : sans ce fondu, la berge s'arrêtait net
+		// contre le ciel. Ce qui sortirait du cadre rend le ciel.
+		float soft = drawn_fade ? bank_soft(hidden) : 1e-4;
+		for (int j = 0; j < 2; j++) {
+			float x = middle + (j == 0 ? -reach : reach);
+			float before = lost;
+			float nearest = -1e6; // le plus loin derrière la berge que le rayon soit allé (m) ; négatif : devant
+			float close = lost;
+			vec2 shore = vec2(0.0); // où ce décor est lu, pour savoir s'il sort de l'eau
+			float shore_raw = 0.0;
+			for (int k = 1; k <= 8; k++) {
+				float at = mix(lost, free, float(k) / 8.0);
+				vec3 spot = start + way * at;
+				float raw = textureLod(depth_map, framed(vec2(x, spot.y)), 0.0).r;
+				// Derrière le décor, et ce décor est plus loin que le corps.
+				float seen = lens.y / max(raw - lens.x, 1e-7);
+				if (raw <= lens.x + lens.y * spot.z || seen < hidden) {
+					if (seen >= hidden && 1.0 / spot.z - seen > nearest) {
+						nearest = 1.0 / spot.z - seen;
+						close = at;
+						shore = framed(vec2(x, spot.y));
+						shore_raw = raw;
+					}
+					before = at;
+					continue;
+				}
+				for (int l = 0; l < 4; l++) {
+					float mid = (before + at) * 0.5;
+					vec3 c = start + way * mid;
+					if (textureLod(depth_map, framed(vec2(x, c.y)), 0.0).r > lens.x + lens.y * c.z) {
+						at = mid;
+					} else {
+						before = mid;
+					}
+				}
+				nearest = 0.0;
+				close = at;
+				break;
+			}
+			float share = (j == 0 ? 1.0 - right : right) * smoothstep(-soft, 0.0, nearest);
+			if (drawn_fade) {
+				share *= smoothstep(1.1, 1.0, abs(x));
+			}
+			// Sous un doigt d'eau, le fond passe aussi tout près du rayon : ce n'est pas une berge.
+			if (share > 0.0 && nearest < 0.0) {
+				share *= smoothstep(0.0, 0.03, placed(shore, shore_raw, inv_proj, inv_view).y - level);
+			}
+			if (share > 0.0) {
+				// Une seule colonne pour toute la largeur du corps : lue floue, sinon son grain file en traînées.
+				found += vec4(textureLod(screen, framed(vec2(x, (start + way * close).y)), drawn_fade ? 3.0 : 1.0).rgb * share, share);
+			}
+		}
+		found.rgb /= max(found.a, 1e-4);
+		break;
+	}
+	return found;
+}
+
 vec2 swell(vec2 p) {
 	return texture(ripples, p).xy * 2.0 - 1.0;
+}
+
+// Les ondes de `WAVE` en une place, filtrées à la taille du pixel (`side`, `tall`) : ce que le pixel moyenne
+// quitte la pente et revient en variance (`wide` : xx, yy, xy). L'éclat s'élargit au lieu de pétiller.
+void ride_waves(vec2 at, vec2 side, vec2 tall, float power, float time, inout vec2 slope, inout vec3 wide) {
+	for (int i = 0; i < WAVES; i++) {
+		vec4 wave = WAVE[i];
+		vec2 turn = wave.xy * (TAU / OPEN_STEP);
+		vec2 way = normalize(turn);
+		vec2 run = vec2(dot(turn, side), dot(turn, tall));
+		float kept = exp(-dot(run, run)); // le carré de ce que le pixel laisse à l'onde
+		float swing = cos(TAU * fract(dot(wave.xy, at / OPEN_STEP) - wave.z * time));
+		float share = power * wave.w;
+		slope += way * swing * sqrt(2.0 * share * kept);
+		float lost = share * (1.0 - kept) * (1.0 - kept * (2.0 * swing * swing - 1.0));
+		wide += lost * vec3(way * way, way.x * way.y);
+	}
+}
+
+// Bosse de la surface (1/m) sous les mêmes ondes, sans les plus fines : elle serre la lumière sur le fond.
+float wave_bump(vec2 at, vec2 side, vec2 tall, float power, float time) {
+	float bump = 0.0;
+	for (int i = 0; i < WAVES; i++) {
+		vec4 wave = WAVE[i];
+		vec2 turn = wave.xy * (TAU / OPEN_STEP);
+		vec2 run = vec2(dot(turn, side), dot(turn, tall));
+		float steep = dot(turn, turn);
+		float blur = exp(-0.5 * dot(run, run) - 0.0006 * steep);
+		bump += sqrt(2.0 * power * wave.w * steep) * blur * sin(TAU * fract(dot(wave.xy, at / OPEN_STEP) - wave.z * time));
+	}
+	return bump;
 }
 
 #ifndef STIR
@@ -207,11 +407,17 @@ void fragment() {
 	// Des risées passent sur une eau presque lisse : elles rident des plages entières.
 	float gust = textureLod(ripples, world.xz / 384.0 + TIME * vec2(0.0021, 0.0013), 2.0).x;
 	gust = smoothstep(0.46, 0.60, gust);
-	vec2 r = swell(world.xz / 3.0 + TIME * vec2(0.021, 0.013)) * 0.6 + swell(world.xz / 12.0 - TIME * vec2(0.006, 0.009)) * 0.4;
+	vec2 fine = swell(world.xz / 3.0 + TIME * vec2(0.021, 0.013));
+	vec2 broad = swell(world.xz / 12.0 - TIME * vec2(0.006, 0.009));
+	vec2 r = fine * 0.6 + broad * 0.4;
+	glint_sway = fine * 0.07 + broad * mix(0.45, 0.9, smoothstep(4.0, 14.0, dist));
+	glint_side = dFdx(world.xz + glint_sway) * 0.5;
+	glint_tall = dFdy(world.xz + glint_sway) * 0.5;
 	float path = distance(view_at(SCREEN_UV, INV_PROJECTION_MATRIX), VERTEX);
 	vec2 lean = r * mix(0.025, 0.075, gust) / (1.0 + dist * 0.01);
 #ifdef STIR
-	lean += water_stir(world.xz, glint_foot);
+	vec4 stirred = water_stirred(world.xz, glint_foot);
+	lean += stirred.xy;
 #else
 	lean += body_wave(world.xz);
 #endif
@@ -219,6 +425,9 @@ void fragment() {
 	vec2 off = world.xz - drawn_body;
 	float brim = drawn_body_wave * smoothstep(0.09, 0.02, path) * smoothstep(2.5, 1.5, length(off));
 	lean += off / max(length(off), 1e-3) * brim * 0.45;
+	vec2 lean_side = dFdx(lean) * 0.5;
+	vec2 lean_tall = dFdy(lean) * 0.5;
+	glint_bent = vec3(lean_side * lean_side + lean_tall * lean_tall, lean_side.x * lean_side.y + lean_tall.x * lean_tall.y);
 	vec3 up = normalize(vec3(lean.x, 1.0, lean.y));
 	float splat = 0.0;
 	if (wx_rain > 0.01 && dist < 30.0) {
@@ -256,12 +465,35 @@ void fragment() {
 		bed = view_at(bent, INV_PROJECTION_MATRIX);
 	}
 	// La lumière descend aussi : on l'absorbe à l'aller, d'en haut, et au retour, vers l'œil.
-	float sunk = max(world.y - (INV_VIEW_MATRIX * vec4(bed, 1.0)).y, 0.0);
+	vec3 bottom = (INV_VIEW_MATRIX * vec4(bed, 1.0)).xyz;
+	float sunk = max(world.y - bottom.y, 0.0);
 	vec3 kept = exp(-(min(distance(bed, VERTEX), 60.0) + sunk) * ABSORB);
 	vec3 above = sky_above;
 	vec3 floor_ = textureLod(screen, bent, 0.0).rgb;
 	floor_ = mix(floor_, dot(floor_, vec3(0.30, 0.59, 0.11)) * SILT, 0.88 * smoothstep(0.2, 1.3, sunk));
+#ifdef STIR
+	// Vu d'en haut, le reflet ne montre presque rien d'une onde ; c'est la lumière au fond qui la dessine.
+	floor_ *= stir_light(stirred.w * (1.0 - 0.7 * wx_cloud), sunk);
+#endif
+	if (drawn_pool > 0.0) {
+		// Sur un sable pâle, l'eau mince ne se voyait pas : le sable noyé est plus sombre que le sable humide
+		// d'à côté, et les vaguelettes y tracent un filet de lumière, lu là où le soleil est entré dans l'eau.
+		floor_ *= mix(1.0, mix(0.66, 1.0, smoothstep(0.0, 0.22, sunk)), drawn_pool);
+		float beam = drawn_pool * smoothstep(0.02, 0.20, sun_dir.y) * (1.0 - night) * (1.0 - 0.8 * wx_cloud) * smoothstep(60.0, 30.0, dist);
+		if (beam > 0.0) {
+			vec2 bend = sun_dir.xz / 1.33;
+			bend /= sqrt(max(1.0 - dot(bend, bend), 0.1));
+			float power = CHOP * (0.0010 + 0.0008 * min(length(wx_wind.xz), 6.0));
+			float bump = wave_bump(bottom.xz + bend * sunk + glint_sway, glint_side, glint_tall, power, TIME);
+			floor_ *= mix(1.0, clamp(1.0 / max(1.0 - 0.7 * min(sunk, 0.6) * bump, 0.3), 0.6, 2.2), beam);
+		}
+	}
 	vec3 below = floor_ * kept + MURK * above * (1.0 - kept);
+	// La lune éclaire aussi l'eau elle-même ; une ride tournée vers elle en prend un peu plus. Seulement sous un regard
+	// plongeant (de 20 à 37 degrés) : plus loin l'eau rend déjà le ciel, et ce terme y mettrait un voile gris.
+	float plunge = abs(CAMERA_POSITION_WORLD.y - world.y) / max(dist, 1e-3);
+	float moonlit = night * drawn_night_body * mix(0.6, 1.0, moon_light * (1.0 - 0.6 * wx_cloud)) * smoothstep(0.34, 0.60, plunge);
+	below += NIGHT_BODY * moonlit * (1.0 - kept) * clamp(1.0 + 8.0 * dot(lean, moon_dir.xz), 0.7, 1.3);
 
 	// Les rives dans l'eau : lancer de rayon dans l'image, sinon le ciel.
 	vec3 ray = reflect(normalize(VERTEX), vn);
@@ -285,10 +517,15 @@ void fragment() {
 	// Assez serrés pour ne pas sauter une cime, donc sans tirage : un tirage laisse une trame que
 	// l'accumulation de FSR 2 ne fond pas, l'eau bouge trop.
 	float stride = 66.0 / float(max(reflection_steps * 3, 1));
-	int steps = reflection_steps > 0 ? clamp(int(length(way.xy * 0.5 * VIEWPORT_SIZE) / (2.0 * stride)) + 1, 12, 260) : 0;
+	// Quatre points couvrent deux lignes : deux pixels par pas suffisent, mais jusqu'au bout. À 260 pas, un rayon
+	// de plus de 520 pixels, au bas de l'image, en sautait encore.
+	float pace = drawn_thin ? max(2.0 * stride, 2.0) : 2.0 * stride;
+	int steps = reflection_steps > 0 ? clamp(int(length(way.xy * 0.5 * VIEWPORT_SIZE) / pace) + 1, 12, drawn_thin ? 540 : 260) : 0;
 	// La profondeur brute est une droite en 1/w, que le rayon porte déjà : le test d'un pas se fait sans
 	// matrice. Plus près de l'œil, elle est plus grande.
 	vec2 lens = vec2(-PROJECTION_MATRIX[2][2], PROJECTION_MATRIX[3][2]);
+	vec2 grid = vec2(textureSize(depth_map, 0));
+	float slack = 1.5 * lens.y / (max(abs(CAMERA_POSITION_WORLD.y - world.y), 0.2) * abs(PROJECTION_MATRIX[1][1]) * 0.5 * grid.y);
 	float before = 0.0;
 	float open_ = 1.0; // ce que le rayon n'a pas encore rencontré
 	vec3 met = vec3(0.0);
@@ -298,20 +535,45 @@ void fragment() {
 	float buried = 0.0;
 	float gone = 0.0;
 	vec3 entry = vec3(0.0); // l'image là où le rayon est passé derrière
+	// Le corps qui cache le rayon en ce moment : sa distance à l'œil (0 : aucun), le point lu, et le pas où il
+	// a commencé.
+	float hidden = 0.0;
+	vec3 cover = vec3(0.0);
+	float veiled = 0.0;
 	for (int i = 0; i < steps; i++) {
 		float at = (float(i) + 1.0) / float(steps);
 		vec3 spot = start + way * at;
-		vec2 suv = framed(spot.xy);
-		float raw = textureLod(depth_map, suv, 0.0).r;
+		float limit = lens.x + lens.y * spot.z;
+		vec3 got = probe(spot.xy, limit, slack, grid);
+		vec2 suv = got.yz;
+		float raw = got.x;
 		float was = gone;
 		gone = reach * at * kept_way / (to.w * spot.z);
-		if (raw > lens.x + lens.y * spot.z) {
+		if (raw > limit) {
 			float seen = lens.y / (raw - lens.x);
 			// Un corps se lit sur son panneau, plus bas : ici, le rayon passe derrière comme s'il n'y était pas.
-			if (mirrored && on_any_body(placed(suv, raw, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX))) {
+			vec3 there = mirrored ? placed(suv, raw, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX) : vec3(0.0);
+			if (mirrored && on_any_body(there)) {
+				veiled = hidden > 0.0 ? veiled : at;
+				hidden = seen;
+				cover = there;
 				before = at;
 				behind = false;
 				continue;
+			}
+			// Il sort de derrière le corps et se trouve déjà derrière la berge : il l'a touchée pendant qu'on ne le
+			// voyait pas. On la lit à côté du corps, sinon là où elle reparaît.
+			if (drawn_bank && hidden > 0.0 && seen > hidden) {
+				vec4 bank = beside_body(start, way, veiled, at, cover, hidden, PROJECTION_MATRIX * VIEW_MATRIX, PROJECTION_MATRIX[0][0], lens, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX, world.y);
+				vec3 reborn = textureLod(screen, suv, 2.0).rgb;
+				float frame = smoothstep(0.0, 0.06, suv.y) * smoothstep(1.0, 0.94, suv.y) * smoothstep(1.1, 1.0, abs(spot.x));
+				// À peine derrière la berge, il a pu passer devant : la part grandit avec l'écart.
+				frame *= drawn_fade ? max(bank.a, smoothstep(0.0, bank_soft(hidden), 1.0 / spot.z - seen)) : 1.0;
+				met += open_ * mix(mirror, mix(reborn, bank.rgb, bank.a), frame);
+				sky_part -= open_ * frame;
+				open_ = 0.0;
+				hidden = 0.0;
+				break;
 			}
 			// Venu de devant, on resserre le point touché par moitiés. Déjà derrière, il n'y a rien à
 			// resserrer : seul un feuillage tout contre le rayon compte, sinon il s'étire en traînée.
@@ -322,20 +584,26 @@ void fragment() {
 				for (int j = 0; j < 10; j++) {
 					float mid = (short_ + long_) * 0.5;
 					vec3 c = start + way * mid;
-					if (textureLod(depth_map, framed(c.xy), 0.0).r > lens.x + lens.y * c.z) {
+					limit = lens.x + lens.y * c.z;
+					if (probe(c.xy, limit, slack, grid).x > limit) {
 						long_ = mid;
 					} else {
 						short_ = mid;
 					}
 				}
 				spot = start + way * long_;
-				suv = framed(spot.xy);
-				raw = textureLod(depth_map, suv, 0.0).r;
-				if (mirrored && on_any_body(placed(suv, raw, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX))) {
+				got = probe(spot.xy, lens.x + lens.y * spot.z, slack, grid);
+				suv = got.yz;
+				raw = got.x;
+				seen = lens.y / (raw - lens.x);
+				there = mirrored ? placed(suv, raw, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX) : there;
+				if (mirrored && on_any_body(there)) {
+					veiled = hidden > 0.0 ? veiled : at;
+					hidden = seen;
+					cover = there;
 					before = at;
 					continue;
 				}
-				seen = lens.y / (raw - lens.x);
 				thick = 0.4 + seen * 0.06;
 			}
 			float rim = smoothstep(0.0, 0.06, suv.y) * smoothstep(1.0, 0.94, suv.y) * smoothstep(1.1, 1.0, abs(spot.x));
@@ -354,8 +622,26 @@ void fragment() {
 			behind = true;
 		} else {
 			behind = false;
+			if (drawn_bank && hidden > 0.0) {
+				// Il ressort devant le ciel ou l'eau : il a pu passer par-dessus une berge basse, ou la toucher.
+				vec4 bank = beside_body(start, way, veiled, at, cover, hidden, PROJECTION_MATRIX * VIEW_MATRIX, PROJECTION_MATRIX[0][0], lens, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX, world.y);
+				met += open_ * bank.a * bank.rgb;
+				sky_part -= open_ * bank.a;
+				open_ *= 1.0 - bank.a;
+				hidden = 0.0;
+				if (open_ < 0.04) {
+					break;
+				}
+			}
 		}
 		before = at;
+	}
+	// Caché jusqu'au bout : la berge, s'il y en a une à côté du corps ; sinon c'est bien du ciel.
+	if (drawn_bank && hidden > 0.0) {
+		vec4 bank = beside_body(start, way, veiled, 1.0, cover, hidden, PROJECTION_MATRIX * VIEW_MATRIX, PROJECTION_MATRIX[0][0], lens, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX, world.y);
+		met += open_ * bank.a * bank.rgb;
+		sky_part -= open_ * bank.a;
+		open_ *= 1.0 - bank.a;
 	}
 	// Un rayon qui a longtemps couru sous un bois en voit l'ombre, pas le ciel : ces trous faisaient des
 	// éclats blancs au pied des rives. Derrière une feuille proche, il garde le ciel : lui donner la teinte
@@ -375,8 +661,13 @@ void fragment() {
 	}
 	float fresnel = 0.02 + 0.98 * pow(1.0 - max(dot(vn, VIEW), 0.0), 5.0);
 	fresnel = mix(fresnel, 0.10 + 0.9 * fresnel, night * sky_reflection);
-	// Au bord, l'eau n'a plus d'épaisseur : l'image du fond, telle quelle.
-	float edge = smoothstep(0.0, 0.06, path);
+	// Vue d'en haut, l'eau ne rend que 2 à 3 % du ciel, perdus sur un sable en plein soleil. Sur sable pâle, un peu
+	// plus que la loi de Fresnel, comme de nuit : on doit reconnaître l'eau.
+	fresnel = mix(fresnel, 0.05 + 0.95 * fresnel, drawn_pool);
+	// Au bord, l'eau n'a plus d'épaisseur : l'image du fond, telle quelle. Sur une pente douce, 6 cm d'eau font un
+	// demi-mètre de fondu : la vasque du désert commence presque d'un coup, et son bord ondule d'un centimètre.
+	float lap = drawn_pool * 0.01 * clamp(0.5 + fine.x * 1.5, 0.0, 1.0);
+	float edge = smoothstep(0.0, mix(0.06, 0.015, drawn_pool), path - lap);
 	NORMAL = vn;
 	ALBEDO = vec3(0.0);
 	ROUGHNESS = 0.09;
@@ -384,11 +675,32 @@ void fragment() {
 	sun_specular = edge * sky_part;
 	SPECULAR = 0.5 * edge;
 	EMISSION = mix(textureLod(screen, SCREEN_UV, 0.0).rgb, mix(below, mirror, fresnel) + vec3(0.10, 0.12, 0.14) * splat * ring_light + above * 0.22 * brim, edge);
+#ifdef STIR
+	float froth = stir_froth(world.xz, stirred.z, glint_foot) * edge;
+	EMISSION = mix(EMISSION, sky_above * 1.4, froth);
+	sun_specular *= 1.0 - froth;
+#endif
 #endif
 }
 
-// Le reflet direct du soleil ou de la lune, comme sur la rive (`water.gdshader`) : la distribution des
-// pentes de l'eau l'étire en chemin, et un clapot fin le rompt en éclats.
+// Le soleil d'avant, un clapot tiré au sort et tordu : rubans et coutures. Gardé pour comparer.
+float ribbons(vec2 at, float foot, float spread_all, vec3 nw, vec3 hw, float hy, vec3 light_way, float time) {
+	vec2 ahead = normalize(light_way.xz + vec2(1e-4, 0.0));
+	vec2 warp = vec2(tone_noise(at * 1.3 + time * 0.11), tone_noise(at * 1.7 + 19.0 - time * 0.09));
+	vec2 q = vec2(dot(at, vec2(-ahead.y, ahead.x)) * 3.1, dot(at, ahead) * 8.0) + warp * vec2(2.5, 4.5);
+	// Trop petit pour le pixel, le clapot revient dans la largeur de la distribution.
+	float seen = smoothstep(0.07, 0.015, foot);
+	vec2 chop = vec2(tone_noise(q + time * vec2(0.5, 0.9)) - tone_noise(q * 1.9 - time * vec2(0.7, 0.6) + 31.0),
+			tone_noise(q * 0.8 - time * vec2(0.3, 0.8) + 7.0) - tone_noise(q * 2.3 + time * vec2(0.6, 0.4) + 53.0));
+	vec2 slope = nw.xz / max(nw.y, 0.2) - hw.xz / hy + chop * sqrt(spread_all) * 2.6 * seen;
+	float gap = dot(slope, slope);
+	float spread = spread_all * mix(1.0, 0.16, seen);
+	return exp(-gap / spread) / spread + 0.07 * exp(-gap / (spread_all * 3.0)) / spread_all;
+}
+
+// Le reflet direct du soleil ou de la lune. Chaque facette de l'eau à la bonne pente renvoie le soleil : on
+// compte, dans le pixel, la part des pentes qui le font. Les ondes assez grandes pour le pixel y dessinent des
+// éclats ; les autres élargissent la distribution, plus longue dans le sens où le pixel s'étire.
 void light() {
 	float nl = clamp(dot(NORMAL, LIGHT), 0.0, 1.0);
 	float veil = LIGHT_IS_DIRECTIONAL ? (1.0 - smoothstep(0.2, 0.8, wx_cloud)) * (1.0 - 0.95 * smoothstep(0.0, 0.35, wx_rain)) : 1.0;
@@ -398,20 +710,27 @@ void light() {
 		vec3 hw = to_world * h;
 		vec3 nw = to_world * NORMAL;
 		float hy = max(hw.y, 0.05);
-		vec2 ahead = normalize((to_world * LIGHT).xz + vec2(1e-4, 0.0));
-		vec2 warp = vec2(tone_noise(glint_at * 1.3 + TIME * 0.11), tone_noise(glint_at * 1.7 + 19.0 - TIME * 0.09));
-		vec2 q = vec2(dot(glint_at, vec2(-ahead.y, ahead.x)) * 3.1, dot(glint_at, ahead) * 8.0) + warp * vec2(2.5, 4.5);
-		// Trop petit pour le pixel, le clapot revient dans la largeur de la distribution.
-		float seen = smoothstep(0.07, 0.015, glint_foot);
-		vec2 chop = vec2(tone_noise(q + TIME * vec2(0.5, 0.9)) - tone_noise(q * 1.9 - TIME * vec2(0.7, 0.6) + 31.0),
-				tone_noise(q * 0.8 - TIME * vec2(0.3, 0.8) + 7.0) - tone_noise(q * 2.3 + TIME * vec2(0.6, 0.4) + 53.0));
-		vec2 slope = nw.xz / max(nw.y, 0.2) - hw.xz / hy + chop * sqrt(glint_spread) * 2.6 * seen;
-		float gap = dot(slope, slope);
-		float spread = glint_spread * mix(1.0, 0.16, seen);
-		float facets = exp(-gap / spread) / spread + 0.07 * exp(-gap / (glint_spread * 3.0)) / glint_spread;
+		float facets = 0.0;
+		float knee = 0.5;
+		if (drawn_facets) {
+			// Plafond doux plus haut de jour : entre deux éclats, l'eau reste sombre. De nuit, celui d'avant.
+			knee = mix(2.0, 0.5, night);
+			float power = glint_spread * CHOP;
+			vec2 slope = nw.xz / max(nw.y, 0.2) - hw.xz / hy;
+			// Loin du chemin, aucune onde ne renvoie le soleil : rien à calculer.
+			if (dot(slope, slope) < 16.0 * (power + glint_bent.x + glint_bent.y)) {
+				vec3 wide = vec3(vec2(0.5 * FINEST * power), 0.0) + glint_bent;
+				ride_waves(glint_at + glint_sway, glint_side, glint_tall, power * (1.0 - FINEST), TIME, slope, wide);
+				float area = max(wide.x * wide.y - wide.z * wide.z, 1e-12);
+				float gap = (wide.y * slope.x * slope.x - 2.0 * wide.z * slope.x * slope.y + wide.x * slope.y * slope.y) / area;
+				facets = 0.5 * exp(-0.5 * gap) / sqrt(area) + 0.07 * exp(-dot(slope, slope) / (power * 2.0)) / power;
+			}
+		} else {
+			facets = ribbons(glint_at, glint_foot, glint_spread, nw, hw, hy, to_world * LIGHT, TIME);
+		}
 		float fresnel = 0.02 + 0.98 * pow(1.0 - clamp(dot(LIGHT, h), 0.0, 1.0), 5.0);
 		float shine = fresnel * facets / (4.0 * PI * hy * hy * hy * hy * max(dot(NORMAL, VIEW), 0.1));
 		// Plafond doux : un bord franc se lirait comme un défaut.
-		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * (0.5 * shine / (0.5 + shine)) * glint_gain * veil * sun_specular * SPECULAR_AMOUNT;
+		SPECULAR_LIGHT += LIGHT_COLOR * ATTENUATION * (0.5 * shine / (knee + shine)) * glint_gain * veil * sun_specular * SPECULAR_AMOUNT;
 	}
 }

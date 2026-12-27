@@ -5,6 +5,7 @@ const TerrainGlsl := preload("glsl_terrain.gd")
 const TextureGlsl := preload("glsl_textures.gd")
 const SolidGlsl := preload("glsl_solids.gd")
 const CloudGlsl := preload("glsl_clouds.gd")
+const SoftCloudGlsl := preload("res://weather/open_clouds_glsl.gd")
 const Place := preload("place.gd")
 ## Lues comme de simples fichiers (dossier ignoré par l'import) : à inclure dans un futur export.
 const TEXTURES := "res://landscape/textures/"
@@ -127,11 +128,47 @@ func _forget(ending: String) -> void:
 			DirAccess.remove_absolute("user://" + old)
 
 
+## Le texte de la voûte fixe : celle de la rive, ou celle du monde ouvert (`soft`), aux ombres et à la base adoucies.
+static func cloud_source(soft: bool) -> String:
+	return SoftCloudGlsl.source(false) if soft else CloudGlsl.source()
+
+
+## La fin de son fichier. Une par voûte : `_forget` n'efface que les anciennes de la même, et l'on passe de la rive au
+## monde ouvert sans rien recalculer.
+static func cloud_ending(soft: bool) -> String:
+	return "_clouds_open.bin" if soft else "_clouds.bin"
+
+
+## Où elle est gardée : son texte, son soleil et sa taille font son empreinte.
+static func cloud_file(res: int, sun: Vector3, soft: bool) -> String:
+	return "user://landscape_%s%s" % [(cloud_source(soft) + str(sun) + str(res)).md5_text().left(10), cloud_ending(soft)]
+
+
+## Un fichier gardé, s'il a la taille attendue. Vide sinon : le jeu a été tué pendant l'écriture, on recalcule.
+static func read_whole(path: String, size: int) -> PackedByteArray:
+	var data := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
+	return data if data.size() == size else PackedByteArray()
+
+
+## Garde `data` d'un coup : un fichier provisoire, qui ne prend son nom qu'une fois complet.
+static func write_whole(path: String, data: PackedByteArray) -> void:
+	var draft := path + ".part"
+	var file := FileAccess.open(draft, FileAccess.WRITE)
+	if file == null:
+		return
+	var good := file.store_buffer(data)
+	file.close()
+	if good:
+		DirAccess.rename_absolute(draft, path)
+	else:
+		DirAccess.remove_absolute(draft)
+
+
 ## Voûte de nuages en demi-octaèdre : lumière (rgb) et transmission (a), calculée une fois pour toutes.
-func clouds(res: int, sun: Vector3) -> ImageTexture:
-	var source := CloudGlsl.source()
-	var name := "user://landscape_%s_clouds.bin" % (source + str(sun) + str(res)).md5_text().left(10)
-	var data := FileAccess.get_file_as_bytes(name) if FileAccess.file_exists(name) else PackedByteArray()
+func clouds(res: int, sun: Vector3, soft := false) -> ImageTexture:
+	var source := cloud_source(soft)
+	var name := cloud_file(res, sun, soft)
+	var data := read_whole(name, res * res * 8)
 	if data.is_empty():
 		var shader := _compile(source)
 		var pipeline := _own(_rd.compute_pipeline_create(shader))
@@ -162,10 +199,9 @@ func clouds(res: int, sun: Vector3) -> ImageTexture:
 		var took := (Time.get_ticks_usec() - began) / 1000.0
 		print("LANDSCAPE: cloud dome %.0f ms, %d bands, longest %.1f ms" % [took, ceili(float(res) / rows), slowest / 1000.0])
 		data = _rd.buffer_get_data(buffer)
-		_forget("_clouds.bin")
-		var file := FileAccess.open(name, FileAccess.WRITE)
-		if file != null:
-			file.store_buffer(data)
+		_forget(cloud_ending(soft))
+		_forget(cloud_ending(soft) + ".part")
+		write_whole(name, data)
 	return ImageTexture.create_from_image(Image.create_from_data(res, res, false, Image.FORMAT_RGBAH, data))
 
 

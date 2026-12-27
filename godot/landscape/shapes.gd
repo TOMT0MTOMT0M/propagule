@@ -9,6 +9,8 @@ class Builder:
 	var colors := PackedColorArray()
 	## Facultatif (un par sommet ou vide) : demi-largeur des brins, pour garder un pixel au loin.
 	var sides_ := PackedVector2Array()
+	## Facultatif (quatre nombres par sommet ou vide) : ce qu'un shader lit dans `CUSTOM0`.
+	var customs := PackedFloat32Array()
 	var indices := PackedInt32Array()
 
 	func point(at: Vector3, normal: Vector3, uv: Vector2, color := Color.WHITE) -> int:
@@ -36,7 +38,11 @@ class Builder:
 		if sides_.size() == vertices.size():
 			arrays[Mesh.ARRAY_TEX_UV2] = sides_
 		arrays[Mesh.ARRAY_INDEX] = indices
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var format := 0
+		if not customs.is_empty() and customs.size() == vertices.size() * 4:
+			arrays[Mesh.ARRAY_CUSTOM0] = customs
+			format = Mesh.ARRAY_CUSTOM_RGBA_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, format)
 		return mesh
 
 
@@ -72,6 +78,94 @@ static func tuft(rng: RandomNumberGenerator, blades: int, segments: int, tall: f
 					b.triangle(previous + 1, left + 1, left)
 				previous = left
 			at += forward * length / segments
+	return b.commit(ArrayMesh.new())
+
+
+## Une touffe de `tuft`, brin pour brin, pour être vue de tout près : dix ou douze segments posés sur la courbe
+## qui passe par les points de l'original, et une pointe qui retombe de `arch` (part de la longueur).
+## `COLOR.g` vaut 1 : c'est le brin arrondi. `CUSTOM0` ramène au brin d'origine : xyz, du point arrondi au point
+## du segment droit ; w, ce que la flexion du vent (t²) y perd ou y gagne. Pour l'élargissement au pixel
+## (`open_widen`) : `COLOR.a`, demi-largeur du brin d'origine sur celle-ci ; `COLOR.b`, 1 jusqu'à son dernier
+## rang, puis 0 à la pointe. `null` : maillage illisible.
+static func rounded(rough: ArrayMesh, arch: float) -> ArrayMesh:
+	if rough.get_surface_count() == 0:
+		return null
+	var from := rough.surface_get_arrays(0)
+	if from.size() < Mesh.ARRAY_MAX or from[Mesh.ARRAY_VERTEX] == null:
+		return null
+	var points: PackedVector3Array = from[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = from[Mesh.ARRAY_NORMAL]
+	var uvs: PackedVector2Array = from[Mesh.ARRAY_TEX_UV]
+	var colors: PackedColorArray = from[Mesh.ARRAY_COLOR]
+	# Un brin : deux points par rang, puis sa pointe, le premier point où v vaut 1.
+	var row := 1
+	while row <= uvs.size() and uvs[row - 1].y < 0.999:
+		row += 1
+	if points.is_empty() or row < 3 or points.size() % row != 0:
+		return null
+	var steps := (row - 1) / 2
+	var cuts := 5 if steps < 3 else 4
+	var b := Builder.new()
+	for blade in points.size() / row:
+		var first := blade * row
+		var knots := PackedVector3Array()
+		for i in steps:
+			knots.append((points[first + i * 2] + points[first + i * 2 + 1]) * 0.5)
+		knots.append(points[first + row - 1])
+		var slopes := PackedVector3Array()
+		slopes.resize(steps + 1)
+		var length := 0.0
+		for i in steps:
+			length += knots[i].distance_to(knots[i + 1])
+			if i > 0:
+				slopes[i] = (knots[i + 1] - knots[i - 1]) * 0.5
+		if steps == 1:
+			slopes[0] = knots[1] - knots[0]
+			slopes[1] = slopes[0]
+		else:
+			slopes[0] = (knots[1] - knots[0]) * 2.0 - slopes[1]
+			slopes[steps] = (knots[steps] - knots[steps - 1]) * 2.0 - slopes[steps - 1]
+		var across := points[first + 1] - points[first]
+		var width := across.length() / 0.75
+		var side := across.normalized()
+		var out := knots[steps] - knots[0]
+		out = Vector3(out.x, 0.0, out.z).normalized()
+		var drop := arch * length * (0.5 + colors[first].r)
+		var previous := -1
+		var total := steps * cuts
+		for s in total + 1:
+			var t := float(s) / total
+			var k := mini(s / cuts, steps - 1)
+			var u := float(s - k * cuts) / cuts
+			var at := knots[k] * ((1.0 + 2.0 * u) * (1.0 - u) * (1.0 - u)) + slopes[k] * (u * (1.0 - u) * (1.0 - u))
+			at += knots[k + 1] * (u * u * (3.0 - 2.0 * u)) + slopes[k + 1] * (u * u * (u - 1.0))
+			at += out * (drop * t * t * t) + Vector3.DOWN * (drop * 0.4 * t * t * t * t)
+			var low := pow(float(k) / steps, 3.0)
+			var bend := lerpf(low, pow(float(k + 1) / steps, 3.0), u) / t - t * t if s > 0 else 0.0
+			var half := width * 0.5 * (1.0 - pow(t, 1.8)) * lerpf(0.75, 1.0, minf(t * 4.0, 1.0))
+			var from_half := points[first + k * 2].distance_to(points[first + k * 2 + 1]) * 0.5
+			var to_half := 0.0
+			if k < steps - 1:
+				to_half = points[first + k * 2 + 2].distance_to(points[first + k * 2 + 3]) * 0.5
+			var shade := Color(colors[first].r, 1.0, 1.0 - u if k == steps - 1 else 1.0)
+			shade.a = minf(lerpf(from_half, to_half, u) / half, 1.0) if s < total else 1.0
+			var here := b.vertices.size()
+			for edge in (1 if s == total else 2):
+				var old := first + k * 2 + edge
+				var next := first + row - 1 if k == steps - 1 else old + 2
+				var spot := at if s == total else at + side * (half * (edge * 2 - 1))
+				if s == total:
+					old = first + row - 1
+				var back := points[old].lerp(points[next], u) - spot
+				b.point(spot, normals[old].lerp(normals[next], u).normalized(), Vector2(0.5 if s == total else float(edge), t), shade)
+				b.sides_.append(Vector2.ZERO if s == total else Vector2(side.x, side.z) * (half * (edge * 2 - 1)))
+				b.customs.append_array([back.x, back.y, back.z, bend])
+			if s == total:
+				b.triangle(previous, previous + 1, here)
+			elif previous >= 0:
+				b.triangle(previous, previous + 1, here)
+				b.triangle(previous + 1, here + 1, here)
+			previous = here
 	return b.commit(ArrayMesh.new())
 
 

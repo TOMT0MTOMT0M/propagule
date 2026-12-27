@@ -183,7 +183,7 @@ void fragment() {
 		moss_bump *= 0.7;
 		m = smoothstep(0.62, 0.80, grow * moss * 1.25 + (moss_skin.h - body.h) * 0.35) * hold;
 	}
-	color = mix(color, moss_color * site_moss * mix(0.8, 1.25, patchy), m);
+	color = mix(color, night_limb(moss_color * site_moss * mix(0.8, 1.25, patchy), 0.8, 6.0), m);
 	rough = mix(rough, moss_skin.rough, m);
 
 	// Terre remontée au contact du sol : l'objet sort de terre au lieu d'y être posé.

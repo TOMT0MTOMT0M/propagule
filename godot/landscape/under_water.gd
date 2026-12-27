@@ -29,6 +29,8 @@ const DEEPEST := 0.35
 const MOONLIT := Color(0.16, 0.34, 0.38)
 const MOON_SHARE := 0.7
 const NIGHT_VEIL := 0.22
+## Ce qui reste au voile sans lune : la même part qu'au haut du ciel de nuit (`night_sky.gdshaderinc`).
+const MOONLESS := 0.55
 ## Planchers de nuit, en descendant : le voile, puis la lune sur le sol et le corps. Le voile baisse moins,
 ## sinon le haut de l'image passe sous la clarté du fond.
 const NIGHT_DEEPEST := 0.8
@@ -153,7 +155,7 @@ func warm() -> void:
 	for shader in _below:
 		var matter := ShaderMaterial.new()
 		matter.shader = shader
-		# Un lac n'a que des places et des indices ; la mer est un plan du moteur.
+		# Un lac et la mer n'ont que des places et des indices ; avec `--far-sea=off`, la mer est un plan du moteur.
 		_warmup.add(plain, matter)
 		_warmup.add(PlaneMesh.new(), matter)
 	_warmup.add_canvas(_lens)
@@ -180,7 +182,11 @@ func follow(camera: Camera3D, body: Vector3, delta: float, night: float) -> void
 	_density = minf(lerpf(_density, DENSITY[kind], share), most)
 	var sunk := maxf(exp(-SINK * (level - eye.y)), DEEPEST)
 	var energy := GLOW * lerpf(sunk, maxf(sunk, NIGHT_DEEPEST), night) * lerpf(1.0, NIGHT_VEIL, night)
-	var veil := _veil.lerp(MOONLIT, MOON_SHARE * night)
+	# L'âge et la hauteur de la lune (`weather/open_sky.gd`) ; sans ciel de nuit, elle est pleine.
+	var told: Variant = _land._dome.get_shader_parameter("moon_light") if "_dome" in _land else null
+	var moon := 1.0 if told == null else float(told)
+	energy *= lerpf(1.0, lerpf(MOONLESS, 1.0, moon), night)
+	var veil := _veil.lerp(MOONLIT, MOON_SHARE * night * moon)
 	_put(_air, &"fog_light_color", veil)
 	_put(_air, &"fog_light_energy", energy)
 	_put(_air, &"fog_density", _density)

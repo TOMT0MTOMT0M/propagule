@@ -8,6 +8,7 @@ extends SceneTree
 ## Verdict : « WATER-STIR: PASS » ou « WATER-STIR: FAIL ».
 
 const WaterStir := preload("water_stir.gd")
+const Burst := preload("water_stir_burst.gd")
 const G := 9.81
 const TICK := 1.0 / 60.0
 const HIP := 0.5
@@ -21,10 +22,13 @@ void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-	vec2 lean = water_stir(world.xz, length(fwidth(world.xz)));
+	float foot = length(fwidth(world.xz));
+	vec4 stirred = water_stirred(world.xz, foot);
+	vec2 lean = stirred.xy;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(lean.x, 1.0, lean.y)), 0.0)).xyz);
-	ALBEDO = vec3(0.012, 0.022, 0.018);
-	ROUGHNESS = 0.04;
+	float froth = stir_froth(world.xz, stirred.z, foot);
+	ALBEDO = mix(vec3(0.012, 0.022, 0.018) * stir_light(stirred.w, 0.8), vec3(0.8), froth);
+	ROUGHNESS = mix(0.04, 0.8, froth);
 	SPECULAR = 0.5;
 }
 """
@@ -93,6 +97,8 @@ func _run() -> void:
 		_events()
 		_waves()
 		_splash()
+		_plunge()
+		_wake_white()
 		_flight()
 		_silence()
 		_edge()
@@ -444,6 +450,7 @@ func _small() -> void:
 		root.add_child(stir)
 		var able := Motor.new()
 		able.mass = case[0]
+		# Seule la gerbe de `splash.gd` est mesurée ici ; la nappe l'est dans `_plunge`.
 		stir._burst(Vector3.ZERO, Vector2(case[1], case[2]), able)
 		var size := WaterStir.size_of(case[0])
 		var force := WaterStir.burst_of(case[1], case[2], size)
@@ -460,6 +467,71 @@ func _small() -> void:
 			good = good and tall.y < 0.15
 		_expect(good, "%.2f kg à %.1f m/s : %d gouttes, %.2f m en moyenne, %.2f au pire (v²/2g %.2f)" % [case[0], pace, count, tall.x, tall.y, pace * pace / (2.0 * G)])
 		stir.free()
+
+
+# --- Les grandes chutes (lot 2) ---
+
+
+## La loi de `water_stir_burst.gd`, puis une vraie chute : force du signal, nappe, colonne, ronds des gouttes.
+func _plunge() -> void:
+	print("Lot 2, les grandes chutes")
+	print("  kg    m  | force | nappe (part, m) | colonne (m)")
+	var last := 0.0
+	var good := true
+	for mass: float in [4.0, 15.0, 80.0, 230.0]:
+		var before := 0.0
+		for fall: float in [1.0, 5.0, 15.0]:
+			var rise := sqrt(2.0 * G * fall)
+			var force := clampf(rise / 5.0, 0.05, 1.0) + Burst.over(Burst.energy(mass, 0.0, rise))
+			var crown := Burst.crown(mass, 0.0, rise)
+			var column := Burst.column(mass, 0.0, rise)
+			print("  %3d  %3d  | %.2f  | %.2f  %.2f      | %.2f" % [mass, fall, force, Burst.sheet(mass, 0.0, rise), crown, column])
+			good = good and force >= before and force <= 2.0 and crown <= fall and column <= fall
+			before = force
+		good = good and before >= last
+		last = before
+	_expect(good, "la force monte avec la masse et la hauteur, 2 au plus ; rien ne dépasse v²/2g")
+	_expect(is_equal_approx(last, 2.0) and Burst.over(Burst.energy(4.0, 0.0, 17.15)) == 0.0, "230 kg de 15 m : %.2f ; 4 kg n'y gagne rien" % last)
+	_expect(Burst.sheet(15.0, 2.4, 0.0) == 0.0 and Burst.sheet(230.0, 3.2, 0.0) == 0.0 and Burst.sheet(4.0, 0.0, 4.43) == 0.0, "entrer en marchant, ou un petit corps d'un mètre : la gerbe d'avant, seule")
+	for on: bool in [true, false]:
+		_fresh(12.0)
+		_stir.burst.enabled = on
+		_body.motor.mass = 230.0
+		_body.motor.height = 15.0
+		_body.motor.swimming = false
+		for i in 30:
+			_stir.follow(_body.motor.position, TICK)
+		_body.motor.height = 0.0
+		_jump(0.0, 0.0, 15.0)
+		var enters := _heard.filter(func(one: Dictionary) -> bool: return one.kind == &"enter")
+		var force: float = enters[0].force if enters.size() == 1 else 0.0
+		var plumes: int = _stir.burst.get_child_count()
+		if not on:
+			_expect(is_equal_approx(force, 1.0) and plumes == 0 and _stir._falls.is_empty(), "`--water-burst=off` : force %.2f, %d nappe" % [force, plumes])
+			continue
+		_expect(force > 1.9 and force <= 2.0 and plumes == 1, "230 kg de 15 m : une entrée, force %.2f, %d nappe" % [force, plumes])
+		var due: int = _stir._falls.size()
+		_expect(due >= 6 and due <= Burst.RINGS, "%d ronds de gouttes attendus" % due)
+		_body.motor.swimming = true
+		_born = {}
+		_go(0.0, 4.0)
+		var rings := _born.keys().filter(func(one: Object) -> bool: return one.life < WaterStir.LIFE).size()
+		_expect(rings == due and _stir._falls.is_empty(), "%d gouttes ont fait leur rond" % rings)
+		_go(0.0, 3.0)
+		_expect(_stir.burst.get_child_count() == 0, "7 s après : plus rien en l'air ni sur l'eau")
+
+
+## L'eau blanchie derrière un corps qui nage vite, et rien derrière un corps lent.
+func _wake_white() -> void:
+	print("Lot 2, le sillage vu de dos")
+	for case: Array in [[0.7, false], [2.4, true]]:
+		_fresh(20.0)
+		_go(case[0], 4.0)
+		var white := 0.0
+		var table: PackedFloat32Array = _stir._table()
+		for i in range(0, table.size(), 8):
+			white = maxf(white, table[i + 5])
+		_expect((white > 0.1) == case[1] and white <= WaterStir.FROTH, "nage à %.1f m/s : écume %.2f au plus" % [case[0], white])
 
 
 # --- Règle 5 : pas d'onde sans contact ---
@@ -666,6 +738,30 @@ func _view(folder: String) -> void:
 	await _shoot(folder + "/4-entree.png", Vector3(0.4, 1.0, 3.0), Vector3(-0.2, 0.1, 0.0))
 	await _roll(0.8, 2.4)
 	await _shoot(folder + "/4-entree-1s.png", Vector3(-0.8, 1.5, 3.4), Vector3(-0.8, 0.0, 0.0))
+	# Une chute de 15 m, 230 kg, du contact à l'écume, puis la nage rapide vue de dos.
+	_stage(8.0)
+	_body.motor.mass = 230.0
+	_doll(false)
+	_jump(0.0, 0.0, 15.0)
+	var shown := 0.0
+	for after: float in [0.1, 0.3, 0.55, 0.9, 1.3, 2.5]:
+		await _roll(after - shown, 0.0)
+		shown = after
+		await _shoot(folder + "/5-chute-%.2f.png" % after, Vector3(-6.0, 1.8, 3.0), Vector3(0.0, 1.0, 0.0))
+		await _shoot(folder + "/5-pres-%.2f.png" % after, Vector3(-3.0, 1.1, 1.6), Vector3(0.0, 0.8, 0.0))
+	# Une petite chute reste petite : 15 kg de 2,5 m.
+	_stage(8.0)
+	_doll(false)
+	_jump(0.0, 0.0, 2.5)
+	await _roll(0.15, 0.0)
+	await _shoot(folder + "/5-petite-0.15.png", Vector3(-3.0, 1.1, 1.6), Vector3(0.0, 0.4, 0.0))
+	await _roll(0.2, 0.0)
+	await _shoot(folder + "/5-petite-0.35.png", Vector3(-3.0, 1.1, 1.6), Vector3(0.0, 0.4, 0.0))
+	_stage(8.0)
+	_body.motor.heading = 0.0
+	await _roll(5.0, 2.4)
+	await _shoot(folder + "/6-dos.png", Vector3(0.0, 2.4, -4.6), Vector3(0.0, 0.2, -0.6))
+	await _shoot(folder + "/6-flanc.png", Vector3(-4.6, 2.4, 0.0), Vector3(0.0, 0.2, 0.0))
 	_essay()
 	await process_frame
 	await process_frame
@@ -786,7 +882,7 @@ func _compare() -> void:
 			var hope := Vector2(wave.x, wave.y)
 			hope /= sqrt(1.0 + hope.length_squared() / 0.64)
 			hope *= smoothstep(0.99, 0.84, maxf(absf(at.x), absf(at.y)) / (0.5 * WaterStir.SIZE))
-			var spot := (j * WaterStir.RES + i) * 4
+			var spot := (j * WaterStir.RES + i) * 8
 			var read := Vector2(map.decode_half(spot), map.decode_half(spot + 2))
 			off = maxf(off, read.distance_to(hope))
 			most = maxf(most, hope.length())

@@ -102,10 +102,10 @@ void fragment() {
 	float high = smoothstep(0.15, 0.85, 1.0 - UV.y);
 	sunned = mix(1.0, mix(shade_floor, 1.0, high), crowd);
 	float white = snow_cover(sun_at, world_n.y + 0.25);
-	ALBEDO = mix(color * mood * gain * (1.0 - 0.25 * wx_wetness), SNOW_TINT, white);
+	ALBEDO = mix(night_limb(color * mood * gain * (1.0 - 0.25 * wx_wetness), 0.65, 6.0), SNOW_TINT, white);
 	// Seen from afar, light has crossed several leaves.
 	BACKLIGHT = through * 0.4 * leafy * (1.0 - white) * sunned;
-	EMISSION = ALBEDO * vec3(0.055, 0.070, 0.095) * min(leafy, 1.0) * n.b * (1.0 - 0.5 * wx_cloud);
+	EMISSION = leaf_glow(ALBEDO) * min(leafy, 1.0) * n.b * (1.0 - 0.5 * wx_cloud);
 	ROUGHNESS = 0.75;
 	SPECULAR = 0.03 * n.b;
 	AO = n.b * sunned;

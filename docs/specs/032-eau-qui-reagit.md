@@ -32,7 +32,7 @@ Un corps qui entre dans l'eau, y marche, y nage ou y boit la fait bouger, et s'y
 1. **Affichage seulement.** Aucune règle de jeu ne lit les ondes ni la gerbe. Le niveau de l'eau vient du pont, jamais d'un calcul refait ici.
 2. **Un appui = un événement** : place, heure, taille, force. Trois sources : le pied (`footfall` à plus de 15 mm sous la surface), le corps qui passe la surface, la nage (toutes les 0,125 s au-dessus de 0,2 m/s, un rond faible toutes les 1,2 s à l'arrêt). 64 au plus ; le plus vieux s'efface d'abord, en fondu.
 3. **Vraie loi des ondes** : les longues devancent les courtes ; à la nage, demi-angle du sillage de 19 à 20° à 0,7 comme à 1,1 m/s. Un rond de 10 cm avance à 0,4 m/s, son train à 0,2.
-4. **Gerbe selon la vitesse d'entrée**, verticale d'abord, jamais plus haute que v²/2g : rien au pas lent, 0,1 à 0,2 m en courant à 2,4 m/s, 0,4 m au plus à 3 m/s, 1,2 m au plus au-delà de 5. La vitesse est celle de l'image d'avant le contact.
+4. **Gerbe selon la vitesse d'entrée**, verticale d'abord, jamais plus haute que v²/2g : rien au pas lent, 0,1 à 0,2 m en courant à 2,4 m/s, 0,4 m au plus à 3 m/s, 1,2 m au plus au-delà de 5. Une vraie chute (plus de 120 J et de 3,2 m/s) lève en plus une nappe, plus haute : 68 % de v²/2g, au plus 0,5 m pour 4 kg, 0,8 pour 15, 1,4 pour 80, 2,0 pour 230 (décision 261). La vitesse est celle de l'image d'avant le contact.
 5. **Pas d'onde sans contact** : un corps qui survole l'eau n'en laisse aucune (défaut d'aujourd'hui).
 6. **Rien ne coûte quand personne n'est dans l'eau ni à moins de 15 m au-dessus** : aucun envoi à la carte graphique, et chaque nappe porte la variante sans ondes du shader. La variante avec ondes est compilée au chargement. Seule exception : la règle 8, payée devant tout lac.
 7. **Le corps se reflète d'un bloc** : aucune colonne de couleur étirée, à la nage, debout dans l'eau, en saut et en vol bas.
@@ -47,7 +47,8 @@ Un corps qui entre dans l'eau, y marche, y nage ou y boit la fait bouger, et s'y
 ```gdscript
 var level: Callable               ## func(at: Vector2) -> float ; -INF sans eau, et là où le sol la dépasse
 signal touched(kind: StringName, at: Vector3, force: float, body: Node3D)
-                                  ## &"step", &"enter", &"leave", &"stroke" ; force de 0 à 1
+                                  ## &"step", &"enter", &"leave", &"stroke" ; force de 0 à 1,
+                                  ## et jusqu'à 2 pour &"enter", grande chute (décision 262)
 func add_body(body: Node3D) -> void       ## corps avec motor, plan et rig ; se retire seul s'il est libéré
 func remove_body(body: Node3D) -> void
 func sip(at: Vector3) -> void             ## un coup de langue
@@ -125,7 +126,7 @@ Ordre : 1, 2 et 4 dans un commit, 3 dans un autre, après les vasques. Le geste 
 ### Preuve
 
 - `under_water_proof.gd`, sans fenêtre : B1, B2, B5, B8 et B9 sur un trajet écrit (entrée, 1, 3 et 5 m, sortie, orage pendant la plongée, voyage, mort).
-- Images en « bas » **et** en « élevé », car l'envers de la nappe n'y est pas le même. Lac profond, `34224,14496`, 6,4 m d'eau, là où le défaut a été vu ; œil à 1, 3 et 5 m ; regard droit, vers le haut, vers le fond. Puis une plage et une vasque. Midi et nuit.
+- Images en « bas » **et** en « élevé », car l'envers de la nappe n'y est pas le même. Lac profond, `10900,14500` depuis la carte à vasques (avant : `34224,14496`, 6,4 m d'eau), là où le défaut a été vu ; œil à 1, 3 et 5 m ; regard droit, vers le haut, vers le fond. Puis une plage et une vasque. Midi et nuit.
 - Regarder les images **pendant** que la jauge d'air est à l'écran : la planche d'origine mêlait des images du chargement.
 - `--under-water=off` : image d'aujourd'hui, sauf le fond des lacs. `shore-check` PASS. `juge`, contre `eclaireur/sous-eau/refs/planche.png`.
 

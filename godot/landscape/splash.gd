@@ -55,6 +55,13 @@ func burst(at: Vector3, force: float, tune := Callable()) -> void:
 		trail.ripple(Vector2(at.x, at.z), 0.07 + 0.18 * force, -0.5 - 0.6 * force)
 
 
+## Gouttes et embruns après les nappes d'eau. Une nappe qui relit l'image et couvre tout effaçait les gouttes
+## qui volent devant elle quand le moteur la dessinait après : lui trie par la distance au milieu de la nappe.
+func over_water() -> void:
+	for mesh: PrimitiveMesh in [_drop, _spray]:
+		mesh.material.render_priority = 1
+
+
 ## Fait compiler gouttes et embruns derrière le rideau du chargement (`ShaderWarmup`), sinon la
 ## première entrée dans l'eau fige l'image.
 func warm(warmup: Node) -> int:

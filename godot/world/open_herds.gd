@@ -89,7 +89,7 @@ class Beast:
 ## Mesure : durée du dernier pas des règles, et du plus long (µs).
 var spent := 0
 var worst := 0
-## La nuit (0 à 1), donnée par le monde : les contacts s'espacent.
+## La nuit (0 à 1), donnée par le monde : les contacts s'espacent, les peaux mouillées brillent moins.
 var night := 0.0
 ## Menu de debug : aucune bête ; bêtes arrêtées ; secondes pendant lesquelles elles peuvent
 ## apparaître sous les yeux du joueur (groupe posé à la demande).
@@ -645,6 +645,7 @@ func _drive(beast: Beast, order: Dictionary, delta: float) -> void:
 	body.water_level = _land.water_level(at.y) if deep > WET else -INF
 	body.bed_level = _land.ground.height(at.x, at.y)
 	beast.stance.take(body, order["posture"], _hero, delta)
+	body.set_night(night)
 	body.advance(delta)
 	beast.stance.show(body)
 

@@ -3,7 +3,7 @@ extends SceneTree
 ## nager, plonger, bondir hors de l'eau, y courir, la nuit, tomber du ciel dans un lac et dans la mer.
 ## Carte graphique et jeton de fenêtre :
 ##   godot --path godot --fixed-fps 60 --resolution 1920x1080 --script res://world/open_water_proof.gd
-##     -- --out=<dossier> [--at=<x>,<y>] [--sea=<x>,<y>] [--quality=2] [--parts=walk,before,start,leap,run,night,fall,sea]
+##     -- --out=<dossier> [--at=<x>,<y>] [--sea=<x>,<y>] [--seed=1] [--quality=2] [--parts=walk,before,start,leap,run,night,fall,sea]
 ## `--sound` : sans image, et sans `--fixed-fps`, pour que le son suive le jeu ; écrit `son.wav` et
 ## `son.json` (l'heure de chaque événement dans l'enregistrement).
 ## `-avant` : la même scène sans les ondes, tout le reste du jeu du jour gardé (`--water-stir=off` ôterait
@@ -54,7 +54,11 @@ func _run() -> void:
 	var open_world: GDScript = load("res://world/open_world.gd")
 	open_world.launch = {"record": _record}
 	change_scene_to_file("res://world/open_world.tscn")
-	await _until(func() -> bool: return current_scene != null and current_scene.get("is_open") == true, 100.0)
+	if not await _opened(100.0):
+		print("OPEN WATER: le monde ne s'est pas ouvert en 100 s")
+		print("OPEN WATER: FAIL")
+		quit(1)
+		return
 	_world = current_scene
 	_stir = _world._stir
 	print("OPEN WATER: in the world after %d ms, %.0f kg" % [Time.get_ticks_msec(), _motor().mass])
@@ -152,7 +156,8 @@ func _walk(suffix: String) -> void:
 	await _stand(3.0)
 	var from := [_touched.size(), _heard.size()]
 	_going = true
-	await _until(func() -> bool: return _deep() > 0.02, 10.0)
+	if not await _until(func() -> bool: return _deep() > 0.02, 10.0, "le corps n'a pas atteint l'eau"):
+		return
 	for i in 14:
 		await _frames(22)
 		await _shot("marche%s-%02d" % [suffix, i])
@@ -165,7 +170,8 @@ func _walk(suffix: String) -> void:
 
 func _swim_on(title: String, suffix: String) -> void:
 	_going = true
-	await _until(func() -> bool: return _motor().swimming, 8.0)
+	if not await _until(func() -> bool: return _motor().swimming, 8.0, "le corps ne nage pas"):
+		return
 	await _frames(100)
 	for told: Array in [["dos", -0.42], ["flanc", -0.24], ["face", -0.1]]:
 		_view = told[0]
@@ -183,7 +189,8 @@ func _start_swim() -> void:
 	var from := [_touched.size(), _heard.size()]
 	for go in 3:
 		_going = false
-		await _until(func() -> bool: return _motor().speed < 0.05, 6.0)
+		if not await _until(func() -> bool: return _motor().speed < 0.05, 6.0, "le corps ne s'est pas arrêté"):
+			return
 		await _frames(70)
 		_going = true
 		var most := Vector2i.ZERO
@@ -221,7 +228,10 @@ func _leap() -> void:
 		_press("creature_crouch", false)
 		_press("creature_run", true)
 		_press("creature_jump", true)
-		await _until(func() -> bool: return _motor().height - _top() > -0.75, 8.0)
+		if not await _until(func() -> bool: return _motor().height - _top() > -0.75, 8.0, "le corps n'est pas remonté"):
+			_press("creature_jump", false)
+			_press("creature_run", false)
+			return
 		var out := 0
 		var seen := 0
 		while seen < 40 and out < 12:
@@ -251,12 +261,20 @@ func _drop(title: String, at: Vector2) -> void:
 	print("OPEN WATER: %s, let go %.1f m up, swimming %s" % [title, _motor().height - _top(), _motor().swimming])
 	_expect(_motor().height - _top() > 10.0 and not _motor().swimming, "%s, le corps est en l'air" % title)
 	await _shot(title + "-haut")
-	await _until(func() -> bool: return _motor().height - _top() < 0.6, 12.0)
+	if not await _until(func() -> bool: return _motor().height - _top() < 0.6, 12.0, "le corps n'a pas atteint l'eau"):
+		return
+	var plumes := 0
 	for i in 24:
+		plumes = maxi(plumes, _stir.burst.get_child_count())
 		await _frames(1 if i < 8 else 3)
 		await _shot("%s-%02d" % [title, i])
 	await _frames(120)
 	_tell(from, title, 1, 0)
+	if _stir.burst.enabled:
+		var force := 0.0
+		for one: Array in _touched.slice(from[0]):
+			force = maxf(force, one[2] if one[0] == &"enter" and one[1] else 0.0)
+		_expect(plumes >= 1 and force > 1.0, "%s, la nappe se lève, force %.2f" % [title, force])
 
 
 ## Le corps, posé sur un sol imaginaire `up` m au-dessus de l'eau, fait trois pas et le sol s'en va : dès
@@ -280,7 +298,9 @@ func _rush(title: String, suffix: String) -> void:
 	var from := [_touched.size(), _heard.size()]
 	_going = true
 	_press("creature_run", true)
-	await _until(func() -> bool: return _deep() > 0.02, 10.0)
+	if not await _until(func() -> bool: return _deep() > 0.02, 10.0, "le corps n'a pas atteint l'eau"):
+		_press("creature_run", false)
+		return
 	for i in 16:
 		await _frames(5)
 		await _shot("%s%s-%02d" % [title, suffix, i])
@@ -414,7 +434,7 @@ func _new_life() -> void:
 	var life := {
 		"age": open_world.AGE,
 		"version": open_world.SAVE_VERSION,
-		"seed": "1",
+		"seed": str(_options.get("seed", "1")),
 		"site": open_world.HOME,
 		"lineage": 0,
 		"temper": 1,
@@ -443,9 +463,24 @@ func _frames(count: int) -> void:
 		await process_frame
 
 
-func _until(done: Callable, patience: float) -> bool:
-	var since := Time.get_ticks_msec()
+## Attend `done`, au plus `patience` secondes **de jeu** : une image compte pour un dixième de seconde au
+## plus, donc un gel de la machine n'épuise rien. Faux si rien n'est venu : c'est dit (`what`), et compté
+## raté. Ce qui suivrait n'aurait pas de sens : la scène s'arrête là.
+func _until(done: Callable, patience: float, what: String) -> bool:
+	var spent := 0.0
 	while not done.call():
+		if spent > patience:
+			_expect(false, "%s en %.0f s de jeu : scène arrêtée, rien à en conclure" % [what, patience])
+			return false
+		await process_frame
+		spent += minf(root.get_process_delta_time(), 0.1)
+	return true
+
+
+## Le chargement, lui, prend un temps réel : des fils de calcul, pas des images.
+func _opened(patience: float) -> bool:
+	var since := Time.get_ticks_msec()
+	while current_scene == null or current_scene.get("is_open") != true:
 		if Time.get_ticks_msec() - since > patience * 1000.0:
 			return false
 		await process_frame

@@ -7,7 +7,8 @@ extends Node3D
 ## `rig`, comme `locomotion/creature.gd`. Rien n'est gardé d'une image à l'autre que la liste des
 ## événements : un recentrage déplace la liste, un voyage la vide.
 
-## `kind` : `&"step"`, `&"enter"`, `&"leave"`, `&"stroke"`. `at` : à la surface. `force` : de 0 à 1.
+## `kind` : `&"step"`, `&"enter"`, `&"leave"`, `&"stroke"`. `at` : à la surface. `force` : de 0 à 1 ;
+## `enter` seul passe 1, jusqu'à 2, pour une grande chute (`over`, dans `water_stir_burst.gd`).
 ## `enter` et `leave` : une fois par passage. `stroke` : un rond sur `HEARD`, deux par seconde à la nage.
 ## La masse du corps se lit dans `body.motor.mass`.
 signal touched(kind: StringName, at: Vector3, force: float, body: Node3D)
@@ -16,6 +17,7 @@ signal woke(on: bool)
 
 const Trail := preload("trail.gd")
 const Splash := preload("splash.gd")
+const Burst := preload("water_stir_burst.gd")
 const RES := 512
 ## Côté de la carte (m) : 3,1 cm par point, donc aucune onde de moins de 9,4 cm.
 const SIZE := 16.0
@@ -43,8 +45,21 @@ const BURST_MASS := 15.0
 const CARRIED := 0.55
 ## Un corps lourd ouvre une gerbe plus large, jamais plus haute : `WIDEST` fois au plus.
 const WIDEST := 2.2
+## Quand la nappe d'une chute atteint cette part, la gerbe de `splash.gd` se tait.
+const VEILED := 0.9
 ## Hauteur d'un rond de nage, en parts de son rayon. Un corps long en cache le premier mètre.
 const SWELL := 0.42
+## L'eau que chaque brasse blanchit derrière le corps : entre ces vitesses (m/s), à cette part, et éteinte
+## en tant de secondes. Vu de dos, le regard tombe trop droit pour que le reflet montre le sillage.
+const FROTH_PACE := Vector2(1.0, 2.4)
+const FROTH := 0.28
+const FROTH_LIFE := 2.4
+## Une grande chute ouvre un trou plus large : tant de fois au plus.
+const DEEP_RING := 1.7
+## Le rond d'une goutte qui retombe s'efface plus vite que les autres (s).
+const DROP_LIFE := 2.6
+## Un rond que la goutte n'a pas fait à l'heure, passé ce retard (s), n'est plus à faire.
+const DROP_LATE := 0.25
 ## Ce qui reste de la matière des gouttes sous un ciel noir.
 const DARK := 0.35
 const G := 9.81
@@ -53,8 +68,9 @@ const QUIET := 0.4
 
 const SOURCE := """#version 450
 layout(local_size_x = 8, local_size_y = 8) in;
-layout(set = 0, binding = 0, rg16f) uniform restrict writeonly image2D map;
-// Deux par événement : place depuis le centre, âge, rayon ; puis hauteur.
+layout(set = 0, binding = 0, rgba16f) uniform restrict writeonly image2D map;
+// Deux par événement : place depuis le centre, âge, rayon ; puis hauteur, écume et rayon de l'écume.
+// La carte : pente (x, z), écume, puis bosse de la surface (1/m), positive sous une crête.
 layout(set = 0, binding = 1, std430) restrict readonly buffer Stirs { vec4 stirs[]; };
 layout(push_constant, std430) uniform Params { float size; int count; float a; float b; } p;
 const float G = 9.81;
@@ -65,10 +81,16 @@ void main() {
 	float pitch = p.size / float(imageSize(map).x);
 	vec2 at = (vec2(c) + 0.5) * pitch - 0.5 * p.size;
 	vec2 lean = vec2(0.0);
+	float froth = 0.0;
+	float bump = 0.0;
 	for (int i = 0; i < p.count; i++) {
 		vec4 e = stirs[2 * i];
+		vec4 more = stirs[2 * i + 1];
 		vec2 off = at - e.xy;
 		float r = length(off) + 0.02;
+		if (more.y > 0.0) {
+			froth += more.y * exp(-(r * r) / (more.z * more.z));
+		}
 		float t = e.z;
 		// Cauchy-Poisson, loin de la source : ici passe l'onde dont le train va à r / t.
 		float phase = G * t * t / (4.0 * r);
@@ -78,16 +100,17 @@ void main() {
 		}
 		float ka = k * e.w;
 		float damp = 0.5 * t * k * sqrt(FILM * G * t / (4.0 * r));
-		float tall = stirs[2 * i + 1].x * e.w * e.w * G * t * t / (5.657 * r * r * r) * exp(-0.25 * ka * ka - damp);
+		float tall = more.x * e.w * e.w * G * t * t / (5.657 * r * r * r) * exp(-0.25 * ka * ka - damp);
 		tall *= smoothstep(0.5, 1.5, phase) * smoothstep(2.1, 1.3, k * pitch);
 		float slope = tall * (k * sin(phase) + cos(phase) * (ka * ka - 3.0) / r);
 		lean -= off / r * slope;
+		bump += tall * k * k * cos(phase);
 	}
 	// Une vague ne se dresse pas au-delà de sa cambrure ; et rien ne s'arrête net au bord de la carte.
 	lean /= sqrt(1.0 + dot(lean, lean) / 0.64);
 	vec2 rim = abs(at) / (0.5 * p.size);
-	lean *= smoothstep(0.99, 0.84, max(rim.x, rim.y));
-	imageStore(map, c, vec4(lean, 0.0, 0.0));
+	float kept = smoothstep(0.99, 0.84, max(rim.x, rim.y));
+	imageStore(map, c, vec4(lean, 1.0 - exp(-froth), clamp(bump, -12.0, 12.0)) * kept);
 }
 """
 
@@ -99,9 +122,17 @@ class Stir:
 	var height := 0.0
 	## Baisse quand la liste se remplit, jamais d'un coup.
 	var kept := 1.0
+	var life := LIFE
+	## Part d'eau blanchie en ce point, et son rayon (m) au départ.
+	var froth := 0.0
+	var wide := 0.1
 
 	func weight() -> float:
-		return kept * smoothstep(LIFE, LIFE - DYING, age)
+		return kept * smoothstep(life, life - minf(DYING, 0.5 * life), age)
+
+	## Des bulles qui remontent : vite blanches, puis de moins en moins.
+	func white() -> float:
+		return froth * smoothstep(0.0, 0.12, age) * pow(maxf(1.0 - age / FROTH_LIFE, 0.0), 1.5)
 
 
 ## Ce qu'on retient d'un corps d'une image à l'autre.
@@ -137,9 +168,15 @@ var daylight := 1.0:
 ## Envois à la carte graphique depuis le début, pour la preuve.
 var sent := 0
 var splash: Node3D = Splash.new()
+## La nappe, la colonne et l'écume des vraies chutes.
+var burst := Burst.new()
+## Faux avec `--water-wake=off` : ni eau blanchie, ni lumière au fond, le sillage d'avant.
+var wake := not "--water-wake=off" in OS.get_cmdline_user_args()
 
 var _bodies := {}
 var _stirs: Array[Stir] = []
+## Ronds à venir des gouttes encore en l'air : [dans combien de temps (s), où, rayon (m)].
+var _falls: Array[Array] = []
 var _waters: Array[ShaderMaterial] = []
 var _drawn := false
 var _rd: RenderingDevice
@@ -152,6 +189,7 @@ var _set: RID
 
 func _ready() -> void:
 	add_child(splash)
+	add_child(burst)
 	_dim()
 	RenderingServer.call_on_render_thread(_create)
 
@@ -167,7 +205,7 @@ func bind(matter: ShaderMaterial) -> void:
 
 ## Fait compiler la gerbe derrière le rideau du chargement.
 func warm(warmup: Node) -> int:
-	return splash.warm(warmup)
+	return splash.warm(warmup) + burst.warm(warmup)
 
 
 # --- Les corps ---
@@ -200,9 +238,11 @@ func follow(eye: Vector2, delta: float) -> void:
 			_bodies.erase(body)
 		elif body.is_inside_tree():
 			near = _observe(body, delta) or near
+	_drip(delta)
 	_fade(delta)
 	_carry(delta)
-	near = near or not _stirs.is_empty()
+	burst.follow(delta)
+	near = near or not _stirs.is_empty() or not _falls.is_empty()
 	if near != awake:
 		awake = near
 		woke.emit(awake)
@@ -282,16 +322,27 @@ func _cross(body: Node3D, held: Held, at: Vector3, sunk: float, delta: float) ->
 	var hip: float = body.plan.hip_height
 	var radius := clampf(0.3 * hip, 0.08, 0.4)
 	var force := clampf(pace / 5.0, 0.05, 1.0)
+	var way := Vector2(at.x, at.z)
 	if not held.wet:
 		at.y = at.y if sunk > -INF else body.motor.height
-		_push(Vector2(at.x, at.z), radius, radius * (0.1 + 0.4 * force))
+		_push(way, radius, radius * (0.1 + 0.4 * force))
 		# L'eau qu'il emporte retombe : la moitié de ce qu'une entrée ferait gicler.
 		_burst(at, 0.6 * held.pace, body.motor)
 		touched.emit(&"leave", at, force, body)
 		return
-	_push(Vector2(at.x, at.z), radius, radius * (0.12 + 0.6 * force))
-	_burst(at, held.pace, body.motor)
-	touched.emit(&"enter", at, force, body)
+	var over := 0.0
+	if burst.enabled:
+		over = Burst.over(Burst.energy(body.motor.mass, held.pace.x, held.pace.y))
+	radius *= lerpf(1.0, DEEP_RING, over)
+	_push(way, radius, radius * (0.12 + 0.6 * force))
+	var before_it := burst.get_child_count()
+	var drift: Vector3 = Vector3(sin(body.motor.heading), 0.0, cos(body.motor.heading)) * held.pace.x * CARRIED
+	_falls.append_array(burst.launch(at, body.motor, held.pace, drift, center))
+	var veil := 0.0
+	if burst.get_child_count() > before_it:
+		veil = Burst.sheet(body.motor.mass, held.pace.x, held.pace.y)
+	_burst(at, held.pace, body.motor, veil)
+	touched.emit(&"enter", at, force + over, body)
 
 
 ## Force à donner à `splash.gd` pour une vitesse à plat et une chute (m/s) ; 0 : pas de gerbe. Sa
@@ -314,16 +365,18 @@ static func size_of(mass: float) -> float:
 
 ## La gerbe de `splash.gd`, ramenée à la taille du corps avant que sa première goutte parte : hauteur
 ## et largeur suivent la taille, donc vitesse et durée sa racine. Elle avance avec lui (`_carry`).
-func _burst(at: Vector3, pace: Vector2, able: Object) -> void:
+## `veil` : part de la nappe levée par la même chute, qui a ses propres gouttes. Celles-ci lui cèdent la
+## place : des grains tous pareils, que le flou de mouvement changeait en losanges rayés.
+func _burst(at: Vector3, pace: Vector2, able: Object, veil := 0.0) -> void:
 	var size := size_of(able.mass)
 	var force := burst_of(pace.x, pace.y, size)
-	if force <= 0.0:
+	if force <= 0.0 or veil >= VEILED:
 		return
-	splash.burst(at, force, _tune.bind(size, pace.x, able))
+	splash.burst(at, force, _tune.bind(size, pace.x, able, 1.0 - veil / VEILED))
 
 
 ## Un émetteur, avant qu'il parte.
-func _tune(drops: CPUParticles3D, size: float, flat: float, able: Object) -> void:
+func _tune(drops: CPUParticles3D, size: float, flat: float, able: Object, share: float) -> void:
 	drops.local_coords = true
 	drops.set_meta(&"drift", Vector3(sin(able.heading), 0.0, cos(able.heading)) * flat * CARRIED)
 	var wide := clampf(pow(able.mass / BURST_MASS, 1.0 / 3.0), 1.0, WIDEST)
@@ -333,6 +386,7 @@ func _tune(drops: CPUParticles3D, size: float, flat: float, able: Object) -> voi
 		drops.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 		drops.emission_box_extents = Vector3(half * wide, half, half * wide * 1.5)
 		drops.amount = roundi(drops.amount * wide)
+	drops.amount = maxi(roundi(drops.amount * share), 4)
 	if size == 1.0:
 		return
 	drops.amount = maxi(roundi(drops.amount * pow(size, 1.5)), 4)
@@ -372,7 +426,10 @@ func _swim(body: Node3D, held: Held, top: float, sunk: float, delta: float) -> v
 		var radius := clampf(0.18 * hip, 0.06, 0.4)
 		var force := felt * (clampf(able.speed / 2.0, 0.1, 1.0) if fast else 0.1)
 		var push := clampf(able.speed / 0.9, 0.5, 1.4) if fast else 0.35
-		_push(at, radius, SWELL * radius * push * felt, held.stroke)
+		var stir := _push(at, radius, SWELL * radius * push * felt, held.stroke)
+		if wake and stir != null:
+			stir.froth = FROTH * felt * smoothstep(FROTH_PACE.x, FROTH_PACE.y, able.speed) * clampf(hip / 0.5, 0.0, 1.0)
+			stir.wide = clampf(0.30 * hip, 0.08, 0.4)
 		held.beat += 1
 		if held.beat % HEARD == 1:
 			touched.emit(&"stroke", Vector3(at.x, top, at.y), force, body)
@@ -401,19 +458,35 @@ func _level(at: Vector2) -> float:
 # --- Les événements ---
 
 
-## Loin de la carte, un événement ne prendrait que la place d'un autre.
-func _push(at: Vector2, radius: float, height: float, age := 0.0) -> void:
+## Les grosses gouttes d'une chute retombent, chacune à son heure.
+func _drip(delta: float) -> void:
+	if _falls.is_empty():
+		return
+	var left: Array[Array] = []
+	for fall: Array in _falls:
+		fall[0] -= delta
+		if fall[0] > 0.0:
+			left.append(fall)
+		elif fall[0] > -DROP_LATE and _level(fall[1]) > -INF:
+			_push(fall[1], fall[2], 0.3 * fall[2], -fall[0], DROP_LIFE)
+	_falls = left
+
+
+## Loin de la carte, un événement ne prendrait que la place d'un autre : nul.
+func _push(at: Vector2, radius: float, height: float, age := 0.0, life := LIFE) -> Stir:
 	var off := (at - center).abs()
 	if maxf(off.x, off.y) > 0.5 * SIZE + 2.0:
-		return
+		return null
 	var stir := Stir.new()
 	stir.at = at
 	stir.age = age
 	stir.radius = radius
 	stir.height = height
+	stir.life = life
 	_stirs.append(stir)
 	if _stirs.size() > MOST:
 		_stirs.pop_front()
+	return stir
 
 
 ## Les plus vieux cèdent la place avant qu'elle manque ; les ondes finies partent.
@@ -423,16 +496,19 @@ func _fade(delta: float) -> void:
 		var room := clampf(float(MOST - count + i) / FADING, 0.0, 1.0)
 		if _stirs[i].kept > room:
 			_stirs[i].kept = move_toward(_stirs[i].kept, room, 3.0 * delta)
-	_stirs = _stirs.filter(func(stir: Stir) -> bool: return stir.age < LIFE)
+	_stirs = _stirs.filter(func(stir: Stir) -> bool: return stir.age < stir.life)
 
 
 ## Les gouttes encore en l'air partent : elles resteraient à leur ancienne place.
 func _still() -> void:
 	for child in splash.get_children():
 		child.queue_free()
+	burst.clear()
+	_falls.clear()
 
 
 func _dim() -> void:
+	burst.daylight = daylight
 	for part: StringName in [&"_drop", &"_spray"]:
 		var mesh: Variant = splash.get(part)
 		if mesh is PrimitiveMesh:
@@ -462,7 +538,7 @@ func _table() -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	for stir in _stirs:
 		var off := stir.at - center
-		out.append_array([off.x, off.y, stir.age, stir.radius, stir.height * stir.weight(), 0.0, 0.0, 0.0])
+		out.append_array([off.x, off.y, stir.age, stir.radius, stir.height * stir.weight(), stir.white() * stir.kept, stir.wide * (1.0 + 0.5 * sqrt(stir.age)), 0.0])
 	return out
 
 
@@ -470,6 +546,7 @@ func _tell() -> void:
 	var frame := Vector4(center.x, center.y, SIZE, 1.0 if _drawn else 0.0)
 	for matter in _waters:
 		matter.set_shader_parameter("stir_frame", frame)
+		matter.set_shader_parameter("stir_focus", daylight if wake else 0.0)
 
 
 func _create() -> void:
@@ -487,7 +564,7 @@ func _create() -> void:
 	var info := RDTextureFormat.new()
 	info.width = RES
 	info.height = RES
-	info.format = RenderingDevice.DATA_FORMAT_R16G16_SFLOAT
+	info.format = RenderingDevice.DATA_FORMAT_R16G16B16A16_SFLOAT
 	info.usage_bits = (
 		RenderingDevice.TEXTURE_USAGE_SAMPLING_BIT
 		| RenderingDevice.TEXTURE_USAGE_STORAGE_BIT

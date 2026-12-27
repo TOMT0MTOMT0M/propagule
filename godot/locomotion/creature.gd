@@ -89,6 +89,8 @@ var soak := 0.0
 ## Pluie donnée par le décor (`set_rain`) ; négatif : lue sur la météo de la scène.
 var _rain_given := -1.0
 var _night := 0.0
+## Nuit donnée par le décor (`set_night`) ; négatif : lue sur le ciel, plus bas.
+var _night_given := -1.0
 ## Froid donné par le décor (`set_cold`) ; négatif : lu sur la météo de la scène.
 var _cold_given := -1.0
 ## L'effort récent : le souffle reste court un moment après la course.
@@ -268,6 +270,12 @@ func set_rain(amount: float) -> void:
 	_rain_given = minf(amount, 1.0)
 
 
+## La nuit autour de ce corps, de 0 à 1. Négatif : on revient à celle lue sur le ciel, fausse quand le décor
+## garde de l'énergie au fond pour l'éclairage global (`weather/open_sky.gd`).
+func set_night(amount: float) -> void:
+	_night_given = minf(amount, 1.0)
+
+
 ## Froid de l'air autour de ce corps, de 0 à 1 : la buée se voit à la narine. Négatif : on
 ## revient à la température de la météo trouvée dans la scène.
 func set_cold(amount: float) -> void:
@@ -296,9 +304,11 @@ func _weather_step(delta: float) -> float:
 		soak = move_toward(soak, rain, delta * 0.08)
 	else:
 		soak = move_toward(soak, rain, delta * 0.022)
-	# La nuit se lit sur le ciel que le décor a assombri.
+	# Sans nuit donnée, elle se lit sur le ciel que le décor a assombri.
 	var air := get_world_3d().environment
-	if air != null:
+	if _night_given >= 0.0:
+		_night = _night_given
+	elif air != null:
 		_night = clampf((1.0 - air.background_energy_multiplier) / 0.9, 0.0, 1.0)
 	return rain
 

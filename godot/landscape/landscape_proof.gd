@@ -258,10 +258,15 @@ func _stage_rocks(_step: BakeStep) -> void:
 
 func _stage_clouds(_step: BakeStep) -> void:
 	var toward := Basis.from_euler(Vector3(deg_to_rad(-SUN_HEIGHT), PI + deg_to_rad(SUN_TURN), 0.0)).z
-	_clouds = _bake.clouds(1536, toward)
+	_clouds = _bake.clouds(1536, toward, _soft_clouds())
 	print("LANDSCAPE: clouds %d ms" % _elapsed())
 	_bake.dispose()
 	_bake = null
+
+
+## La rive garde sa voûte ; le monde ouvert prend la sienne (`docs/systemes/nuages.md`).
+func _soft_clouds() -> bool:
+	return false
 
 
 func _stage_cover(_step: BakeStep) -> void:

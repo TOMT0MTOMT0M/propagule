@@ -171,6 +171,11 @@ func plant(home: Vector2i) -> void:
 		ground.plant(woods, home)
 
 
+## La voûte fixe adoucie, du même texte que les nuages en marche.
+func _soft_clouds() -> bool:
+	return true
+
+
 ## La brume en nappes suivait le lit de la rivière : elle attend l'eau.
 func _light(clouds: ImageTexture) -> void:
 	super(clouds)

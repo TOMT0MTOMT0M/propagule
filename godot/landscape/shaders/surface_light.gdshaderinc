@@ -2,10 +2,14 @@
 #include "cloud_light.gdshaderinc"
 
 void light() {
-	vec3 sun = LIGHT_COLOR * ATTENUATION;
+	float let_in = ATTENUATION;
+	if (LIGHT_IS_DIRECTIONAL && moon_gaps > 0.0) {
+		let_in = max(let_in, moon_gaps * moon_gap(sun_at));
+	}
+	vec3 sun = LIGHT_COLOR * let_in;
 	if (LIGHT_IS_DIRECTIONAL
 #ifdef OPEN_WORLD
-			&& ATTENUATION > 0.0 // à l'ombre le produit est nul : les trois bruits du nuage ne servent à rien
+			&& let_in > 0.0 // à l'ombre le produit est nul : les trois bruits du nuage ne servent à rien
 #endif
 	) {
 		sun *= cloud_sun(sun_at, mat3(INV_VIEW_MATRIX) * LIGHT, TIME);
@@ -27,6 +31,11 @@ void light() {
 		vec3 f0 = mix(vec3(0.16 * sun_specular * sun_specular), ALBEDO, METALLIC);
 		float f = pow(1.0 - lh, 5.0);
 		vec3 fresnel = f0 + (clamp(dot(f0, vec3(16.5)), 0.0, 1.0) - f0) * f;
+#ifdef OPEN_WORLD
+		if (LIGHT_IS_DIRECTIONAL) {
+			fresnel *= glint_kept(nl * d * v * fresnel.g, lh, (mat3(INV_VIEW_MATRIX) * LIGHT).y, distance(sun_at, INV_VIEW_MATRIX[3].xyz));
+		}
+#endif
 		SPECULAR_LIGHT += sun * nl * d * v * fresnel * SPECULAR_AMOUNT;
 	}
 }

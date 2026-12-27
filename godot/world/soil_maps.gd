@@ -279,6 +279,21 @@ func read_one(at: Vector2, map: int) -> Vector4:
 	return out
 
 
+## Vrai si la mer touche un carré du monde (m), ou si les cartes ne sont pas prêtes. La part de mer est lissée :
+## une case sur deux suffit, et la mer s'annonce une centaine de mètres à l'avance.
+func meets_sea(corner: Vector2, side: float) -> bool:
+	if _images.is_empty():
+		return true
+	var first := Vector2i((corner / CELL).floor())
+	var cells := ceili(side / CELL)
+	for y in range(0, cells + 1, 2):
+		for x in range(0, cells + 1, 2):
+			var at := Vector2i(posmod(first.x + x, CELLS.x), clampi(first.y + y, 0, CELLS.y - 1))
+			if _images[0].get_pixelv(at).a > 0.02:
+				return true
+	return false
+
+
 static func _spline(t: float) -> PackedFloat32Array:
 	var u := 1.0 - t
 	var a := u * u * u / 6.0

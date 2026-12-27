@@ -25,6 +25,9 @@ const SEEN := 1600.0
 const NONE := -10000.0
 ## Case où l'on cherche une vasque (m) : divise le pas de recentrage.
 const NOOK := 16.0
+## Clarté de la terre du pays où une vasque prend un bord net et un filet de lumière au fond : rien sous la
+## première, tout au-dessus de la seconde. Les bornes d'`open_bed` (`open_ground.gdshaderinc`).
+const PALE := Vector2(0.09, 0.24)
 
 
 class Lake:
@@ -67,6 +70,8 @@ var _pools := {}
 var _nooks := {}
 ## Les touffes du bord des vasques ; `null` sans herbe (`--no-grass`).
 var _banks: OpenBanks
+## Faux avec `--pool-water=off` : les vasques du désert comme avant.
+var _pale_pools := not "--pool-water=off" in OS.get_cmdline_user_args()
 
 
 ## `cover` : l'herbe du monde ouvert, ou un nœud vide.
@@ -80,6 +85,21 @@ func _init(ground: OpenGround, sources: Array[ShaderMaterial], cover: Node3D) ->
 		if not uniform.name.begins_with("drawn_"):
 			_shared.append(uniform.name)
 	_matter.set_shader_parameter("drawn_whole", _whole)
+	var asked := OS.get_cmdline_user_args()
+	# Le ciel là où un corps cache la berge, comme avant.
+	_matter.set_shader_parameter("drawn_bank", not "--bank-mirror=off" in asked)
+	# Cette berge coupée net contre le ciel, comme avant.
+	_matter.set_shader_parameter("drawn_fade", not "--bank-fade=off" in asked)
+	# L'eau proche toute noire la nuit, comme avant.
+	_matter.set_shader_parameter("drawn_night_body", 0.0 if "--night-body=off" in asked else 1.0)
+	# Le disque de la lune en plus de son chemin, comme avant (`MOON_SIZE` d'`open_sky.gd`) ; négatif : aucun disque.
+	_matter.set_shader_parameter("drawn_moon_size", 0.625 if "--lake-moon=on" in asked else -1.0)
+	# Le soleil sur l'eau en rubans, comme avant.
+	_matter.set_shader_parameter("drawn_facets", not "--sun-path=off" in asked)
+	# Le peigne au bord du reflet des joncs, comme avant.
+	_matter.set_shader_parameter("drawn_thin", not "--thin-mirror=off" in asked)
+	# Les étoiles dans l'eau, éteintes : cassées par les rides, elles faisaient des miettes.
+	_matter.set_shader_parameter("drawn_star_light", 1.0 if "--lake-stars=on" in asked else 0.0)
 
 
 ## Les ondes des corps (`landscape/water_stir.gd`). À appeler avant `under_water.gd`, qui tire sa
@@ -371,9 +391,18 @@ func _lay_pools() -> void:
 		var node := _sheet(mesh)
 		node.position = _pool_corner(index)
 		_pools[index] = node
+		if _pale_pools and not made[0].is_empty():
+			node.set_instance_shader_parameter("drawn_pool", _paleness(node.position, made[0][0]))
 		_mark(index, made[0])
 		if _banks != null:
 			_banks.lay(node, made[0], made[3], made[4])
+
+
+## La terre d'un morceau, de 0 (sombre) à 1 (sable pâle), lue à sa première vasque : elles suivent la même rivière.
+func _paleness(corner: Vector3, place: Vector4) -> float:
+	var home: Vector2 = _ground.world_at(Vector2(corner.x + place.x, corner.z + place.y))
+	var earth: Vector4 = _ground.soil_maps.read_one(home, 3)
+	return smoothstep(PALE.x, PALE.y, earth.x * 0.2126 + earth.y * 0.7152 + earth.z * 0.0722)
 
 
 ## Range les vasques d'un morceau dans leurs cases ; sans aucune, oublie celles qu'il avait.

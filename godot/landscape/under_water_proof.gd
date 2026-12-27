@@ -10,7 +10,7 @@ extends SceneTree
 ## Lieu : `x,y`, `sea` ou `beach` (la mer la plus proche du départ de la partie, toujours la même).
 ## Options : `pair`, chaque vue aussi sans l'effet, au même instant ; `cross`, les images autour de la sortie
 ## puis de l'entrée ; `swim`, le corps à la surface ; `skim`, l'œil juste sous elle, de dos puis de côté ; `bare`, chaque vue aussi sans
-## les grains ; `stroke`, trois images de suite en nageant, puis au sec. Ex. : 2:34224,14496:0.5,2.3:1,3:0,0.4:pair+cross
+## les grains ; `stroke`, trois images de suite en nageant, puis au sec. Ex. : 2:10900,14500:0.5,2.3:1,3:0,0.4:pair+cross
 
 const UnderWater := preload("under_water.gd")
 const TICK := 1.0 / 60.0
@@ -369,7 +369,7 @@ func _dive() -> void:
 	_world._life._sim.call("set_untouchable", true)
 	_born = Vector2(_world.place_mm()) / 1000.0
 	process_frame.connect(_steer)
-	for told in str(_options.get("series", "2:34224,14496:0.5,2.3:1,3,5:0,0.4,-0.9:pair")).split("/"):
+	for told in str(_options.get("series", "2:10900,14500:0.5,2.3:1,3,5:0,0.4,-0.9:pair")).split("/"):
 		await _series(folder, told.split(":"))
 	process_frame.disconnect(_steer)
 	_press("creature_crouch", false)
@@ -398,6 +398,13 @@ func _series(folder: String, told: PackedStringArray) -> void:
 				eye.global_position.distance_to(_world.player.global_position),
 				_motor().lungs, _world._water_kind(_flat()), _world.land._environment.fog_density]
 			)
+			if not good:
+				var m := _motor()
+				print(
+					"UNDER-WATER: no dive: bed %.2f, level %.2f, height %.2f, swimming %s, under %s, winded %s, crouch %s, awake %s, %d fps"
+					% [_bed_at(_place), _sunk() + eye.global_position.y, m.height, m.swimming, m.under, m.winded,
+					Input.is_action_pressed("creature_crouch"), _world.get("is_open"), Engine.get_frames_per_second()]
+				)
 			for look in told[4].split_floats(","):
 				_look = look
 				await _frames(45)

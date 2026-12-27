@@ -15,6 +15,10 @@ const NEAR := 200.0
 ## Rang de la glace dans les biomes de `WorldGround.heard`.
 const ICE := 0
 
+## Du toit au dessus des racines qui le portent, et de l'abri à l'extérieur des parois (m).
+const ROOF_THICK := 0.4
+const WALL_THICK := 0.6
+
 var ground: Node3D
 var den: Den
 var _remains := Remains.new()
@@ -84,6 +88,9 @@ func _place() -> void:
 	den.place = local
 	var level: float = ground.source.call("height_mm", _at.x, _at.y) / 1000.0
 	den.position = Vector3(local.x, level, local.y)
+	# Sous ce toit, aucune tache de lune (`moon_gap`, `cloud_light.gdshaderinc`) : il est plein.
+	var top: float = level + float(Shelter.ROOF["ice" if _is_cold() else "roots"]) + ROOF_THICK
+	RenderingServer.global_shader_parameter_set(&"moon_roof", Vector4(local.x, local.y, Shelter.COVER + WALL_THICK, top))
 
 
 ## Une place du monde (mm) dans le repère de Godot, au tour le plus proche.
@@ -118,4 +125,5 @@ func follow(player: Vector2, night: float) -> void:
 
 
 func _exit_tree() -> void:
+	RenderingServer.global_shader_parameter_set(&"moon_roof", Vector4.ZERO)
 	_remains.free()

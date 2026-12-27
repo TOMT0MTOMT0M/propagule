@@ -9,6 +9,7 @@ extends Node3D
 ## `--quality=0..3`, `--no-woods` (sans arbres, pour comparer), `--no-herds` (sans bêtes),
 ## `--night-sky=off` (sans le ciel de nuit, pour comparer), `--clear-view=off` (feuilles entières devant
 ## le corps, pour comparer), `--no-music` (sans partition, `docs/son/musique.md`),
+## `--clouds=move` (les nuages avancent ; sans elle, la voûte fixe : `docs/systemes/nuages.md`),
 ## `--debug` (menu F1, `docs/systemes/debug-monde-ouvert.md` ; sa sauvegarde est à part).
 ##
 ## Venu d'une lignée (`game/open_door.gd`), le monde lit sa vie dans un fichier à elle : corps,
@@ -34,6 +35,7 @@ const RibbonWalk := preload("res://world/ribbon_walk.gd")
 const OpenCamera := preload("res://world/open_camera.gd")
 const OpenSea := preload("res://world/open_sea.gd")
 const OpenSky := preload("res://weather/open_sky.gd")
+const OpenClouds := preload("res://weather/open_clouds.gd")
 const OpenSound := preload("res://audio/ambience/open_world_sound.gd")
 const Soil := preload("res://world/soil.gd")
 const OpenLakes := preload("res://world/open_lakes.gd")
@@ -103,6 +105,8 @@ var _under := UnderWater.new()
 var _trunks: OpenTrunks
 var _den := Den.new()
 var _light: DayLight
+## Les nuages qui avancent (`docs/systemes/nuages.md`) ; nul sans `--clouds=move` : la voûte fixe.
+var _clouds: OpenClouds
 ## Survivre ici : la faim, la nuit, le gîte (`docs/systemes/vivre-dans-le-monde.md`).
 var _life := OpenLife.new()
 ## Voler et plonger : les commandes, les leçons, les sons.
@@ -263,18 +267,21 @@ func _wake(saved: Dictionary) -> void:
 	_den.position = Vector3(NOWHERE.x, 0.0, NOWHERE.y)
 	_camera = OpenCamera.new(land, _den)
 	_camera.lakes = _lakes
-	_sea.wear(land._water)
+	_sea.wear(land._water, land._dome)
+	_sea.reach(land.ground)
 	land.add_child(_sea)
 	_sea.follow(local)
 	if options.get("water-stir", "") != "off":
 		_stir = WaterStir.new()
 		_stir.level = _water_over
 		add_child(_stir)
+		_stir.splash.over_water()
 		_lakes.wear(_stir)
+		_sea.wear_stir(_stir)
 	_under.setup(land, [land._water, _lakes._matter], _water_over, _water_kind)
 	add_child(_under)
 	await _under.warm()
-	await _warm_stir()
+	await _warm_waters()
 	add_child(player)
 	_camera.fit(player)
 	if saved.has("x_mm") and not options.has("at"):
@@ -292,6 +299,10 @@ func _wake(saved: Dictionary) -> void:
 	if options.get("night-sky", "") != "off":
 		_light.sky = OpenSky.new(_seed, land._dome, _light)
 		add_child(_light.sky)
+	if OpenClouds.wanted(options.get("clouds", "")):
+		_clouds = OpenClouds.new(_seed, _light)
+		_clouds.bind(land._dome)
+		_clouds.bind(land._water)
 	# Un tour à blanc : le premier recentrage n'aura pas à découvrir les propriétés.
 	Rebase.new(Vector3.ZERO, Vector3.INF).apply(player)
 	if _stir != null:
@@ -323,6 +334,9 @@ func _wake(saved: Dictionary) -> void:
 		await _life.open(self, home, _old_life)
 		if not options.has("no-music"):
 			add_child(Conductor.new(self, true))
+	if _clouds != null:
+		# L'heure et la course du soleil sont connues : la vie est ouverte.
+		await _clouds.warm(_cloud_clock(), _cloud_eye())
 	is_open = true
 	print("OPEN WORLD: open, top speed %.1f m/s" % player.motor.top_speed)
 	if options.has("menu") and _pilot == null and not options.has("autoplay"):
@@ -370,15 +384,17 @@ func _grow_around(local: Vector2) -> void:
 	land.woods.whole = false
 
 
-## La gerbe et les nappes remuées, compilées derrière le rideau du chargement.
-func _warm_stir() -> void:
-	if _stir == null or DisplayServer.get_name() == "headless":
+## La mer, la gerbe et les nappes remuées, compilées derrière le rideau du chargement.
+func _warm_waters() -> void:
+	if DisplayServer.get_name() == "headless":
 		return
 	# Le nœud reste : un shader libéré perd ce qu'il a compilé.
 	var warmup := ShaderWarmup.new()
-	_stir.add_child(warmup)
-	_stir.warm(warmup)
-	_lakes.warm(warmup)
+	add_child(warmup)
+	_sea.warm(warmup)
+	if _stir != null:
+		_stir.warm(warmup)
+		_lakes.warm(warmup)
 	await warmup.run()
 
 
@@ -470,6 +486,7 @@ func _process(delta: float) -> void:
 		if land.woods != null and land.woods.understory != null:
 			land.woods.understory.clear_view(null, step)
 		_look_under(step)
+		_blow(Vector2.ZERO, delta)
 		return
 	_drive(step)
 	_life.drive(step)
@@ -480,6 +497,7 @@ func _process(delta: float) -> void:
 		_trunks.follow(player, step)
 	_herds.step_aside(step)
 	_moves.meet_ground(step)
+	player.set_night(_light.night)
 	player.advance(step)
 	if _debug != null:
 		_debug.tools.hasten(step)
@@ -489,11 +507,12 @@ func _process(delta: float) -> void:
 	_light.apply(_life.hour())
 	_camera.follow(step, player, _life.is_resting(), false, _pilot != null, _time, 0.0)
 	_look_under(step)
-	_sea.follow(player.motor.position)
+	_blow(player.motor.forward() * player.motor.speed, delta)
 	if land.woods != null:
 		land.woods.follow(land.walker.camera.global_position)
 		if land.woods.understory != null:
 			land.woods.understory.clear_view(player, step)
+	_herds.night = _light.night
 	_herds.follow(step)
 	if _stir != null:
 		_stir.daylight = 1.0 - _light.night
@@ -501,6 +520,7 @@ func _process(delta: float) -> void:
 		_sound.water.follow(step, land.walker.camera.global_transform, player)
 	land.ground.follow(player.motor.position, player.motor.forward() * player.motor.speed, step)
 	_listen(step)
+	_sea.follow(player.motor.position)
 	_lakes.follow(player.motor.position)
 	_since_save += delta
 	if _since_save > SAVE_EVERY:
@@ -604,6 +624,23 @@ func _water_kind(at: Vector2) -> int:
 		if lake.node != null and _lakes._gap(lake, at) <= 0.0:
 			return UnderWater.Water.LAKE
 	return UnderWater.Water.POOL
+
+
+## Les nuages, après la lumière et la caméra, avant les lacs qui en recopient les réglages. `delta` entier :
+## leur calcul se partage sur le temps qui passe vraiment.
+func _blow(speed: Vector2, delta: float) -> void:
+	if _clouds != null:
+		_clouds.follow(_cloud_clock(), _cloud_eye(), speed, delta)
+
+
+func _cloud_clock() -> int:
+	return OpenClouds.clock_ms(_life.now.get("day", 1), _life.hour())
+
+
+## L'œil, en mètres du monde.
+func _cloud_eye() -> Vector2:
+	var eye: Vector3 = land.walker.camera.global_position
+	return Vector2(eye.x, eye.z) + Vector2(land.ground.anchor) * STEP
 
 
 ## Place du corps dans le monde, en millimètres entiers ; x croît sans fin vers l'est.

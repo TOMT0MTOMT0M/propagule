@@ -15,6 +15,7 @@ uniform sampler2D footprint : hint_default_black, filter_linear, repeat_disable;
 uniform float tall_factor = 1.0;
 uniform float dew = 0.0; // rosée, petites créatures seulement
 uniform vec3 tip_color : source_color = vec3(0.58, 0.55, 0.40);
+uniform float bank_tuft = 0.0; // à 1, les touffes du bord des vasques gardent au loin leur pied sombre et leurs écarts (open_banks.gd)
 
 varying vec3 tint;
 varying float up_blade;
@@ -80,10 +81,21 @@ void vertex() {
 		VERTEX = o - vec3(0.0, 500.0, 0.0);
 	} else {
 		vec3 local = (VERTEX - o) * size;
+#ifdef OPEN_WORLD
+		// Tout près, le maillage porte un brin arrondi (open_cover.gd). Il rejoint l'autre brin, au point près,
+		// avant la distance où l'on change de maillage : rien ne saute.
+		float open_far = distance(focus, vec3(o.x, a.x, o.z));
+		float open_fine = step(0.5, COLOR.g);
+		float open_flat = open_fine * smoothstep(near_grass.x, near_grass.y + 0.001, open_far);
+		local += mat3(MODEL_MATRIX) * CUSTOM0.xyz * (open_flat * size);
+#endif
 		float vigor = 0.42 + 0.75 * max(a.y, 0.0) + 0.9 * (b.w - 0.4) + 0.35 * rnd.z;
 		local.y *= mix(clamp(vigor, 0.28, 1.4), 1.0, reed) * tall_factor;
 #ifdef OPEN_WORLD
 		local.y *= mix(open_lawn.y, 1.25, reed);
+		// Un brin étiré reste une lame : de près, il s'élargit avec sa hauteur.
+		float open_tall = mix(clamp(vigor, 0.28, 1.4) * open_lawn.y, 1.25, reed) * tall_factor;
+		local += mat3(MODEL_MATRIX) * vec3(UV2.x, 0.0, UV2.y) * ((sqrt(clamp(open_tall, 1.0, 2.25)) - 1.0) * (open_fine - open_flat) * size);
 #endif
 		float t = UV.y;
 		// Brins morts (un sur huit), dont quelques-uns couchés au sol.
@@ -97,20 +109,31 @@ void vertex() {
 		local.y *= 1.0 - 0.35 * wx_snow * (1.0 - reed);
 		// Dans une flaque, seules les pointes dépassent.
 		local.y *= 1.0 - 0.82 * puddle_at(o.xz, b.xy, over, 0.0) * (1.0 - reed);
+#ifdef OPEN_WORLD
+		// Devant le corps et tout contre un œil bas, le brin est plus court. L'ombre reste entière.
+		if (near_grass.y > 0.0 && PROJECTION_MATRIX[3][3] < 0.5) {
+			local.y *= open_spare(vec3(o.x, a.x, o.z), focus, open_far, max(local.y, 0.0) / max(t, 0.05), fract(COLOR.r * 7.7 + rnd.y));
+		}
+#endif
 		vec4 mark = trail_at(o.xz);
 		crush = mark.g;
 		vec2 push = wind_at(o.xz, rnd.z, TIME) * t * t * (1.0 - 0.8 * crush);
+#ifdef OPEN_WORLD
+		push *= 1.0 + CUSTOM0.w * open_flat / max(t * t, 1e-4);
+#endif
 		float tall = max(local.y, 0.0);
 		local.xz += push * tall * 1.6;
 #ifdef OPEN_WORLD
-		float open_far = distance(focus, vec3(o.x, a.x, o.z));
 		open_soft = smoothstep(5.0, 30.0, open_far);
 		local.y *= open_bow(open_far * (0.88 + 0.24 * rnd.w), lens, 0.36 * vigor * open_lawn.y);
 		tall = max(local.y, 0.0);
 		if (PROJECTION_MATRIX[3][3] < 0.5) {
 			float open_away = distance(CAMERA_POSITION_WORLD, VERTEX);
-			local += open_widen(local, mat3(MODEL_MATRIX) * vec3(UV2.x, 0.0, UV2.y), (CAMERA_POSITION_WORLD - VERTEX) / open_away,
-					open_away * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y)) * size;
+			// À l'échange de maillage, le brin arrondi a aussi la largeur de l'autre : son bord droit (COLOR.a) et sa
+			// pointe, qui s'affine depuis son dernier rang (COLOR.b). De près, rien ne change.
+			vec3 open_side = mat3(MODEL_MATRIX) * vec3(UV2.x, 0.0, UV2.y) * mix(1.0, COLOR.a, open_flat);
+			local += open_widen(local, open_side, (CAMERA_POSITION_WORLD - VERTEX) / open_away,
+					open_away * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y) * mix(1.0, COLOR.b, open_flat)) * size;
 		}
 #else
 		// Jamais plus fin qu'un pixel interne.
@@ -151,6 +174,15 @@ void vertex() {
 #endif
 		tint = mix(fresh, tip_color * site_straw * 6.0 * (0.45 + 0.35 * rnd.z), max(straw * 0.6, t * t * (0.05 + 0.20 * dry)));
 		tint = mix(tint, mix(vec3(0.075, 0.098, 0.030), tip_color * 0.6, t * 0.45), reed);
+#ifdef OPEN_WORLD
+		if (bank_tuft > 0.0) {
+			// Toutes du même vert, elles se fondaient au loin en un carton jaune. L'une est sombre, l'autre claire, une sur
+			// trois a séché.
+			float tuft_old = smoothstep(0.55, 0.90, fract(rnd.w * 5.3 + COLOR.r * 0.35));
+			vec3 tuft_tone = mix(tint, vec3(dot(tint, vec3(0.2126, 0.7152, 0.0722))), 0.15) * (0.50 + 0.65 * rnd.z);
+			tint = mix(tint, mix(tuft_tone, vec3(0.120, 0.094, 0.052), 0.6 * tuft_old), bank_tuft * open_soft);
+		}
+#endif
 		tint = mix(tint, vec3(0.145, 0.108, 0.062) * (0.7 + 0.6 * rnd.z), dead * 0.9);
 		soil = field * 0.8;
 #ifdef OPEN_WORLD
@@ -176,7 +208,7 @@ void fragment() {
 	sun_at = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float root = smoothstep(0.0, 0.75, up_blade);
 #ifdef OPEN_WORLD
-	root = mix(root, 0.98, 0.75 * open_soft);
+	root = mix(root, 0.98, 0.75 * open_soft * (1.0 - bank_tuft));
 #endif
 	// Nervure centrale et stries : invisibles de loin, utiles au ras du sol.
 	float rib = 1.0 - 0.28 * smoothstep(0.16, 0.02, abs(UV.x - 0.5)) + 0.10 * sin(UV.x * 60.0);
@@ -184,6 +216,7 @@ void fragment() {
 	vec3 color = mix(soil, tint, smoothstep(0.0, 0.15, up_blade));
 	color *= mix(0.65, 1.05, root) * mix(1.0, rib, close) * (1.0 - 0.18 * crush);
 	color *= 1.0 - 0.35 * wx_wetness;
+	color = night_limb(color, 0.3, 0.0); // la clarté du pré ne bouge pas
 	float white = snowy * smoothstep(0.25, 0.75, up_blade + 0.25 * sin(world.x * 41.0 + world.z * 37.0));
 	ALBEDO = mix(color, SNOW_TINT, max(white, snowy * smoothstep(0.35, 0.05, up_blade)));
 	BACKLIGHT = vec3(1.30, 1.36, 0.52) * root * mix(1.0, 0.72 + 0.4 * rib, close) * (1.0 - 0.7 * dead) * (1.0 - white);

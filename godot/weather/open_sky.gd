@@ -41,32 +41,64 @@ const NEED: Array[float] = [1.0, 1.24, 1.70, 1.90, 2.50, 3.10, 2.50, 2.10]
 const FAR: Array[float] = [0.0, 0.176, 0.29, 0.49, 0.72, 0.74, 0.74, 1.56]
 ## À l'aube, l'air de nuit s'en va moins vite que le soir : le sol baissait d'un sixième avant le soleil.
 const DAWN_KEEP: Array[float] = [1.0, 2.2, 2.1, 1.6, 1.25, 1.0, 1.0, 1.0]
-## Ce qui reste de l'air de nuit sans lune, à découvert : le corps se lit encore.
-const MOONLESS := 0.55
+## Ce qui reste de l'air de nuit sans lune, à découvert : le corps se lit encore. Sans éclairage global, la
+## couleur d'ambiance est seule : elle garde ses 1,66 d'avant ce ciel (règle 7), `FAR` n'en laissant que 1,56.
+const MOONLESS := 0.52
+const MOONLESS_FLAT := 1.062
 ## Sous les arbres, une fois la nuit faite : ce que la couleur d'ambiance donne au plus (sans éclairage global,
 ## rien ne la cache et les troncs luisent), et ce qui reste de l'air de nuit sans lune : elle y entrait peu.
 ## Couvert, de 0 à 1, entre lesquels cela vient, et part de nuit où la lune et le couvert se mettent à compter.
 const UNDER := 0.76
 const UNDER_MOONLESS := 0.9
-const COVER_FROM := 0.35
+const COVER_FROM := 0.2
 const COVER_FULL := 0.85
 const NIGHT_MADE := 0.85
+## Ce qu'une feuille laisse passer du ciel (`leaf_glow`, `cloud_light.gdshaderinc`) était le même à midi et à
+## minuit : les fougères luisaient. Gain une fois la nuit venue, et part de nuit où il est entier.
+const LEAF_GAIN := Vector3(1.1, 1.1, 1.2)
+const LEAF_NIGHT := 0.5
+## Parts de nuit entre lesquelles les feuilles elles-mêmes perdent leur couleur et leur éclat (`leaf_dull`).
+const LEAF_DULL := Vector2(0.5, 0.85)
+## Éclat d'une tache de lune sous les arbres, en part de la lumière de la lune à découvert.
+const GAPS := 0.8
 ## Énergie du fond gardée la nuit : celle de h = 1,5. Le moteur la met dans la carte du ciel, puis l'éclairage
 ## global multiplie la carte par elle une seconde fois. À 0,075, l'air de nuit n'arrivait plus qu'au quart, et
 ## le sol sans lune était noir. Le ciel qu'on voit n'en change pas : `night_gain` la défait. Sous la lune, à
-## découvert, elle descend comme avant : la lampe éclaire, et les ombres restent profondes.
+## découvert, elle descend jusqu'à `MOONLIT` : la lampe éclaire, et les ombres restent profondes. Plus bas,
+## entrer dans un bois multipliait l'air par 3,7.
 const HELD := 0.275
+const MOONLIT := 0.095
 const HELD_NIGHT := 0.77
 ## Hauteurs du soleil (degrés) entre lesquelles la lampe devient lune (`day_light.gd`).
 const LAMP_FROM := -2.5
 const LAMP_FULL := -7.0
 ## Parts de nuit entre lesquelles la brume de distance cesse de lire la carte du ciel, très floue, où l'air
-## de nuit est bien plus fort que le ciel qu'on voit ; et sa clarté, sous celle du ciel à l'horizon : au
-## crépuscule, puis de nuit.
-const HAZE_FROM := 0.35
-const HAZE_ALONE := 0.47
-const HAZE_DUSK := 0.018
-const HAZE_NIGHT := 0.007
+## de nuit est bien plus fort que le ciel qu'on voit ; et sa clarté, sous celle du ciel à l'horizon, par part de
+## nuit (`HAZE_NIGHTS`). Le soleil au ras de l'horizon, elle passait de trois fois celle du ciel opposé.
+const HAZE_FROM := 0.12
+const HAZE_ALONE := 0.32
+const HAZE_NIGHTS: Array[float] = [0.10, 0.16, 0.22, 0.28, 0.35, 0.43, 0.50, 0.65]
+const HAZE: Array[float] = [0.22, 0.17, 0.125, 0.080, 0.046, 0.028, 0.018, 0.007]
+## Le soir, elle s'en va au rythme où l'air de nuit monte sur les pentes : partie plus vite, elle laissait une
+## colline s'assombrir jusqu'à h = 1,33, puis s'éclaircir.
+const DUSK_NIGHTS: Array[float] = [0.10, 0.16, 0.22, 0.28, 0.35, 0.44, 0.52, 0.62, 0.70, 0.78, 0.90]
+const HAZE_DUSK: Array[float] = [0.22, 0.17, 0.125, 0.080, 0.046, 0.0345, 0.0245, 0.0118, 0.0092, 0.0073, 0.007]
+## Hauteurs du soleil (degrés) entre lesquelles le bas du ciel, loin de lui, est rempli (`low_sky`).
+const LOW_DARK := Vector2(-6.0, -3.2)
+const LOW_LIGHT := Vector2(2.2, 7.0)
+## La ceinture de Vénus (`dusk_belt`), dos au soleil, aube et soir. L'ombre de la Terre monte à mesure que le soleil
+## s'enfonce de `d` : son bord se voit à d + d² / 2(BELT_AIR − d), là où la ligne du regard en sort à une dizaine de
+## kilomètres d'altitude ; `BELT_LEAST` de plus, l'air sale de l'horizon. Hauteurs du soleil (degrés) où elle paraît
+## et s'en va, où l'ombre s'efface, et où le rose pâlit.
+const BELT_AIR := 3.6
+const BELT_LEAST := 1.5
+const BELT_DARK := Vector2(-6.0, -4.0)
+const BELT_LIGHT := Vector2(4.0, 11.0)
+const BELT_SHADOW := Vector2(-0.2, 1.4)
+const BELT_ROSE := Vector2(0.0, 3.5)
+## Le soir, dos au couchant, le côté des nuages à l'ombre n'est plus bleu-vert (`cloud_dusk`) : hauteurs du soleil
+## (degrés) entre lesquelles cette teinte s'en va. L'aube garde la sienne ; la nuit, il ne reste rien à teinter.
+const DUSK_TINT := Vector2(2.0, 7.0)
 ## Écart au cap de cuisson des nuages (degrés) où leurs bords rouges sont du mauvais côté, et hauteurs du
 ## soleil entre lesquelles ils reviennent à leur cuisson : une fois levé, son relief vaut mieux.
 const TURNED_FROM := 30.0
@@ -96,6 +128,19 @@ static var still := "--moon=off" in OS.get_cmdline_user_args()
 ## `--night-floor=off`, pour comparer : l'énergie du fond descend à 0,075 partout.
 static var sinks := "--night-floor=off" in OS.get_cmdline_user_args()
 
+## `--low-sky=off`, pour comparer : le bas du ciel sombre loin du soleil, et la brume plus claire que lui.
+static var bare_low := "--low-sky=off" in OS.get_cmdline_user_args()
+
+## `--leaf-sky=off` et `--moon-gaps=off`, pour comparer : les feuillages qui luisent, la lune absente des bois.
+static var glows := "--leaf-sky=off" in OS.get_cmdline_user_args()
+static var closed := "--moon-gaps=off" in OS.get_cmdline_user_args()
+
+## `--dusk-belt=off`, pour comparer : le ciel orange dos au soleil, à l'aube et le soir.
+static var orange := "--dusk-belt=off" in OS.get_cmdline_user_args()
+
+## `--cloud-dusk=off`, pour comparer : le dessous des nuages bleu-vert le soir.
+static var teal := "--cloud-dusk=off" in OS.get_cmdline_user_args()
+
 var _seed := 1
 var _dome: ShaderMaterial
 var _light: RefCounted
@@ -112,6 +157,13 @@ func _init(world_seed: int, dome: ShaderMaterial, light: RefCounted) -> void:
 	_haze_sky = light._land._environment.fog_aerial_perspective
 
 
+## Les feuillages et les ombres sont à tout le jeu : on les rend comme on les a trouvés.
+func _exit_tree() -> void:
+	_share(&"leaf_sky", leaf_sky(0.0))
+	_share(&"moon_gaps", 0.0)
+	_share(&"leaf_dull", 0.0)
+
+
 ## Une image, juste après la lumière.
 func follow(day: int, hour: float) -> void:
 	var air: Environment = _light._land._environment
@@ -121,7 +173,9 @@ func follow(day: int, hour: float) -> void:
 	var energy := air.background_energy_multiplier
 	if not sinks:
 		var moonlit := moon * smoothstep(LAMP_FROM, LAMP_FULL, high) * (1.0 - cover)
-		energy = lerpf(maxf(energy, HELD), energy, moonlit)
+		# Par rapport, et non par écart : chaque pas vers le bois change l'air d'autant.
+		var held := maxf(energy, HELD)
+		energy = held * pow(maxf(energy, MOONLIT) / held, moonlit)
 		air.background_energy_multiplier = energy
 	_put(&"night", _light.night)
 	_put(&"night_gain", 1.0 / maxf(energy, 0.01))
@@ -129,10 +183,17 @@ func follow(day: int, hour: float) -> void:
 	_put(&"cloud_day", cloud_day(high))
 	_put(&"cloud_shade", cloud_shade(high))
 	_put(&"cloud_turn", cloud_turn(high, _light._course()))
+	_put(&"cloud_dusk", Vector3.ZERO if teal or hour < 0.5 or hour > 2.3 else cloud_dusk(high, _light._course()))
 	_put(&"cloud_hides", 1.0)
 	_put(&"star_light", star_light(high))
+	_put(&"star_air", 1.0)
+	_put(&"low_sky", 0.0 if bare_low else low_sky(high))
+	_put(&"dusk_belt", Vector4.ZERO if orange else dusk_belt(high))
 	var made := smoothstep(NIGHT_MADE, 1.0, _light.night)
-	var dim := lerpf(1.0, moonless(moon, cover), made)
+	_share(&"leaf_sky", leaf_sky(0.0 if glows else _light.night))
+	_share(&"moon_gaps", 0.0 if closed else GAPS * cover * made)
+	_share(&"leaf_dull", 0.0 if glows else leaf_dull(_light.night))
+	var dim := lerpf(1.0, moonless(moon, cover, air.sdfgi_enabled), made)
 	if hour > 2.3 and _light.runs and _light._slow:
 		dim *= _along(DAWN_KEEP, _light.night)
 	_put(&"dusk_air", dusk_air(_light.night, energy) * dim)
@@ -140,9 +201,14 @@ func follow(day: int, hour: float) -> void:
 	if _light.runs:
 		air.ambient_light_energy *= far_share(_light.night, air.ambient_light_sky_contribution, cover * made) * dim
 		var alone := smoothstep(HAZE_FROM, HAZE_ALONE, _light.night)
+		var haze := _along(HAZE, _light.night, HAZE_NIGHTS)
+		if hour < 2.3:
+			haze = _along(HAZE_DUSK, _light.night, DUSK_NIGHTS)
+		if bare_low:
+			alone = smoothstep(0.35, 0.47, _light.night)
+			haze = lerpf(0.018, 0.007, smoothstep(0.5, 0.65, _light.night))
 		air.fog_aerial_perspective = _haze_sky * (1.0 - alone)
 		var bright := air.fog_light_color.srgb_to_linear().get_luminance() * air.fog_light_energy
-		var haze := lerpf(HAZE_DUSK, HAZE_NIGHT, smoothstep(0.5, 0.65, _light.night))
 		air.fog_light_energy *= lerpf(1.0, minf(haze / maxf(bright, 0.001), 1.0), alone)
 
 
@@ -167,9 +233,43 @@ static func cloud_turn(high: float, turn: float) -> Vector3:
 	return Vector3(sin(way), 0.0, cos(way)) * part
 
 
+## Vers le soleil du soir, à plat, long de la part où l'ombre des nuages prend la teinte du crépuscule.
+static func cloud_dusk(high: float, turn: float) -> Vector3:
+	var way := PI + deg_to_rad(turn)
+	return Vector3(sin(way), 0.0, cos(way)) * smoothstep(-8.0, -6.0, high) * (1.0 - smoothstep(DUSK_TINT.x, DUSK_TINT.y, high))
+
+
 ## Éclat des étoiles ; la Voie lactée, plus pâle, le prend deux fois et vient donc après.
 static func star_light(high: float) -> float:
 	return smoothstep(STARS_FROM, STARS_FULL, high)
+
+
+## Ce que les feuilles lisent du ciel : gain, puis part de nuit. (1, 1, 1, 0) de jour.
+static func leaf_sky(night: float) -> Vector4:
+	var part := smoothstep(0.0, LEAF_NIGHT, night)
+	var gain := Vector3.ONE.lerp(LEAF_GAIN, part)
+	return Vector4(gain.x, gain.y, gain.z, part)
+
+
+## Part de nuit où les feuilles perdent leur couleur : nulle au crépuscule et à l'aube.
+static func leaf_dull(night: float) -> float:
+	return smoothstep(LEAF_DULL.x, LEAF_DULL.y, night)
+
+
+## La ceinture de Vénus : part, sinus du haut de l'ombre, force de l'ombre, force du rose.
+static func dusk_belt(high: float) -> Vector4:
+	var part := smoothstep(BELT_DARK.x, BELT_DARK.y, high) * (1.0 - smoothstep(BELT_LIGHT.x, BELT_LIGHT.y, high))
+	if part <= 0.0:
+		return Vector4.ZERO
+	var down := maxf(-high, 0.0)
+	var top := minf(BELT_LEAST + down + down * down / (2.0 * maxf(BELT_AIR - down, 0.9)), 7.0)
+	var shadow := 1.0 - smoothstep(BELT_SHADOW.x, BELT_SHADOW.y, high)
+	return Vector4(part, sin(deg_to_rad(top)), shadow, 1.0 - smoothstep(BELT_ROSE.x, BELT_ROSE.y, high))
+
+
+## Part du remplissage du ciel bas : nulle de jour et en pleine nuit.
+static func low_sky(high: float) -> float:
+	return smoothstep(LOW_DARK.x, LOW_DARK.y, high) * (1.0 - smoothstep(LOW_LIGHT.x, LOW_LIGHT.y, high))
 
 
 ## L'air de nuit de la lumière, pour la carte du ciel que lit l'éclairage global ; `energy` :
@@ -186,9 +286,10 @@ static func far_share(night: float, from_sky: float, cover := 0.0) -> float:
 	return minf(lerpf(far, minf(far, UNDER), cover) / plain, 1.0) if plain > 0.0 else 1.0
 
 
-## Part de l'air de nuit que laisse une lune qui éclaire de `moon` (0 à 1).
-static func moonless(moon: float, cover: float) -> float:
-	return lerpf(lerpf(MOONLESS, UNDER_MOONLESS, cover), 1.0, moon)
+## Part de l'air de nuit que laisse une lune qui éclaire de `moon` (0 à 1). `bounced` : l'éclairage global tourne.
+static func moonless(moon: float, cover: float, bounced := true) -> float:
+	var open := MOONLESS if bounced else MOONLESS_FLAT
+	return lerpf(lerpf(open, UNDER_MOONLESS, cover), 1.0, moon)
 
 
 ## Couvert des arbres autour du joueur, de 0 à 1, sur une quinzaine de mètres : il vient et s'en va en marchant.
@@ -211,10 +312,10 @@ static func _need(night: float) -> float:
 
 
 ## La valeur de `row` à cette part de nuit.
-static func _along(row: Array[float], night: float) -> float:
-	for i in NIGHTS.size() - 1:
-		if night < NIGHTS[i + 1]:
-			return lerpf(row[i], row[i + 1], inverse_lerp(NIGHTS[i], NIGHTS[i + 1], night))
+static func _along(row: Array[float], night: float, nights := NIGHTS) -> float:
+	for i in nights.size() - 1:
+		if night < nights[i + 1]:
+			return lerpf(row[i], row[i + 1], clampf(inverse_lerp(nights[i], nights[i + 1], night), 0.0, 1.0))
 	return row[-1]
 
 
@@ -287,6 +388,13 @@ static func _between(high: float) -> float:
 		if high < HIGH[i + 1]:
 			return i + clampf(inverse_lerp(HIGH[i], HIGH[i + 1], high), 0.0, 1.0)
 	return HIGH.size() - 1
+
+
+## Réglage commun à tous les shaders (`project.godot`), et non au seul ciel.
+func _share(key: StringName, value: Variant) -> void:
+	if _sent.get(key) != value:
+		_sent[key] = value
+		RenderingServer.global_shader_parameter_set(key, value)
 
 
 func _put(key: StringName, value: Variant) -> void:

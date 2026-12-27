@@ -47,8 +47,9 @@ func apply(hour: float, rise := 0.0) -> void:
 		_seen = INF
 	if runs:
 		_land._environment.ambient_light_energy = _air_power
-	# L'étalonnage lit l'heure sur le ciel : la lampe devient lune à −2,5°, et l'image faisait un cran.
-	_land._grade.set(&"sky_sun", _way(height_at(hour), _course()) if runs else Vector3.ZERO)
+	# L'étalonnage lit l'heure sur le ciel : la lampe devient lune à −2,5°, et l'image faisait un cran. Sans
+	# ciel de nuit, il lit la lampe, comme avant : c'est le témoin.
+	_land._grade.set(&"sky_sun", _way(height_at(hour), _course()) if runs and sky != null else Vector3.ZERO)
 	super(hour, rise)
 	if sky != null and height_at(hour) < MOON_LAMP:
 		_land._sun.light_energy *= sky.moon_light(sky.moon_age(sky._seed, day), hour)

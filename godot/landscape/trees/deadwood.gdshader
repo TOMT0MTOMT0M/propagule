@@ -96,7 +96,7 @@ void fragment() {
 		float fuzz = tone_noise(spot.xy * 131.0 + spot.z * 113.0);
 		vec3 green = mix(vec3(0.014, 0.022, 0.006), vec3(0.062, 0.084, 0.020), tuft * 0.55 + fuzz * 0.45);
 		green = mix(green, vec3(0.085, 0.088, 0.028), 0.5 * smoothstep(0.4, 0.8, coarse)) * site_moss * moss_light;
-		color = mix(color, green, grow);
+		color = mix(color, night_limb(green, 0.8, 6.0), grow);
 		rough = mix(rough, 0.96, grow);
 	}
 	color *= COLOR.r;

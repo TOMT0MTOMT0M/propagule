@@ -8,9 +8,9 @@ Dans le monde ouvert, les nuages avancent avec le vent, changent lentement de fo
 
 **Principe.** Deux voûtes calculées à dix secondes d'écart. Chacune glisse selon la distance de ses nuages, et l'image passe en fondu de l'une à l'autre. Une troisième se calcule pendant ce temps, par bandes.
 
-**Fichiers et directions.** Neufs, à `dir-monde` : `godot/landscape/sky_clouds.gd` (calcul, calendrier, réglages), `godot/landscape/sky_clouds_proof.gd`. À `dir-monde` aussi : `landscape/glsl_clouds.gd`, `gpu_bake.gd`, `landscape_proof.gd`, `shaders/night_sky.gdshaderinc`, `shaders/cloud_light.gdshaderinc`, `weather/globals.gd`. À `dir-technique`, **la prévenir** : `world/open_land.gd`, `open_world.gd`, `open_shader.gd`, `open_sea.gd`, `shaders/open_sea.gdshader`, `project.godot`.
+**Fichiers et directions.** Neufs, à `dir-monde`, dans `godot/weather/` : `open_clouds.gd` (l'interface), `open_clouds_plan.gd` (le calendrier), `open_clouds_bake.gd` et `open_clouds_glsl.gd` (le calcul), `open_clouds.gdshaderinc` (la lecture), `open_clouds_proof.gd` et `open_clouds_trial.gd` (la preuve, l'essai). À `dir-monde` aussi : `landscape/glsl_clouds.gd`, `gpu_bake.gd`, `landscape_proof.gd`, `shaders/night_sky.gdshaderinc`, `shaders/cloud_light.gdshaderinc`, `weather/globals.gd`. À `dir-technique`, **la prévenir** : `world/open_land.gd`, `open_world.gd`, `open_shader.gd`, `open_sea.gd`, `shaders/open_sea.gdshader`, `project.godot`.
 
-**Témoin commun.** `--clouds=still` rend l'image d'aujourd'hui, au grain près. Lieux, graine 1 : ceux des plans 7b (prairie), 7e (lac au couchant) et 7f (taïga).
+**Témoin commun.** `--clouds=still` rend la voûte fixe. Dans le monde ouvert, c'est la **voûte adoucie** (ombre moyennée, `SUNNY` à 1,59, base usée, liseré éteint au loin), du même texte que les voûtes en marche, et non celle d'avant cette spec ; la rive, elle, garde la sienne à la lettre. Depuis le 27/12, c'est aussi le défaut : `--clouds=move` met les nuages en marche, tant que l'étape 2 n'est pas prouvée en jeu ([page](../systemes/nuages.md)). Lieux, graine 1 : ceux des plans 7b (prairie), 7e (lac au couchant) et 7f (taïga).
 
 | Étape | Donne | Dépend de |
 |---|---|---|
@@ -43,6 +43,7 @@ func follow(clock_ms: int, eye: Vector2, speed: Vector2, delta: float) -> void  
 func bind(matter: ShaderMaterial) -> void            ## ciel, lacs, mer
 func light(at_ms: int) -> Array                      ## direction et couleur de l'astre à cette heure ; la nuit la remplace
 func drift(at_ms: int) -> Vector2i                   ## mm ; remplacée par la règle à l'étape 5
+static func wanted(option: String) -> bool           ## ce que demande `--clouds=` ; faux, le monde ne crée rien
 ```
 
 Paramètres globaux neufs : `wx_cloud_slide_a` et `wx_cloud_slide_b` (km), `wx_cloud_mix` ; étape 4, `wx_cloud_shade` et `wx_cloud_drift`.
@@ -61,7 +62,7 @@ Paramètres globaux neufs : `wx_cloud_slide_a` et `wx_cloud_slide_b` (km), `wx_c
 - `night_sky.gdshaderinc` : `dome_at` mélange les deux voûtes. Le voile du temps couvert (`lid`, ligne 27) lit aussi la voûte, comme un simple bruit : lui donner un bruit à lui, sinon il battra toutes les dix secondes.
 - La mer reflète le ciel sans nuages : lui ajouter `sky_cover`.
 - Garder `TIME` dans le ciel : la carte d'environnement continue de se refaire et suit les nuages.
-- **Preuve** : `sky_clouds_proof.gd` (règles 2, 3, 6 et 9 sur des heures écrites) ; film de 40 s caméra fixe, plus un autre en marche et un en vol plané ; règle 5 comptée sur les images ; 7b, 7e et 7f à trois heures, dont après le coucher ; `juge`.
+- **Preuve** : `open_clouds_proof.gd` (règles 2, 3, 6 et 9 sur des heures écrites) ; film de 40 s caméra fixe, plus un autre en marche et un en vol plané ; règle 5 comptée sur les images ; 7b, 7e et 7f à trois heures, dont après le coucher ; `juge`.
 
 ## Étape 3. Le beau temps
 
@@ -95,7 +96,7 @@ Nuit, étoiles, lune ; cirrus et altocumulus (à proposer ensuite : une couche m
 
 ## Preuves de fin
 
-- `--clouds=still` rend l'image de référence ; `shore-check` PASS.
+- `--clouds=still` rend la voûte fixe adoucie, sans marches ni ligne claire ; la rive rend son image d'avant ; `shore-check` PASS.
 - Film de 60 s en « élevé », marche puis vol, de jour et au couchant, au bord d'un lac et en mer. `juge` dessus.
 - Page `docs/systemes/nuages.md` : champ, calendrier, réglages, limites. Chiffres du réel dans `docs/references/`. Décision provisoire notée.
-- Coût : pas mesuré ici (décision 119). Estimation : 1 ms par image à 60 images/s, 2 à 30, 52 Mo de plus. Réglage par profil : durée entre deux voûtes (10 s en « élevé », 20 en « moyen ») et taille de la voûte. Si `dir-technique` relève plus de 1,5 ms à 60 images/s : remplacer les bruits calculés par des textures de bruit, puis revoir la piste de repli de l'étude.
+- Coût : pas mesuré ici (décision 119). Estimation : 1 ms par image à 60 images/s, 2 à 30. Mesuré depuis, essai sans monde : 1,9 ms à 60 images/s, 72 Mo de plus. Réglage par profil : durée entre deux voûtes (10 s en « élevé », 20 en « moyen ») et taille de la voûte. Si `dir-technique` relève plus de 1,5 ms à 60 images/s : remplacer les bruits calculés par des textures de bruit, puis revoir la piste de repli de l'étude.
