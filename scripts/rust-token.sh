@@ -113,6 +113,7 @@ _rust_settled() {
 _rust_dir() {
   _dir=autre
   local from
+  [[ "$1" == producteur* ]] && { _dir=producteur; return 0; }
   for from in "$PWD" "$0" "$1"; do
     [[ "$from" =~ dir-(son|jeu|monde|creatures|technique) ]] && { _dir="${BASH_REMATCH[1]}"; break; }
   done

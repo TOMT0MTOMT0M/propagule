@@ -2,6 +2,8 @@
 # Ménage des copies de travail : supprime celles dont le lot est fini, et dit pourquoi les autres restent.
 # Usage : bash scripts/menage.sh            liste, ne supprime rien
 #         bash scripts/menage.sh --faire    supprime les copies finies
+#         bash scripts/menage.sh --faire <copie>…   la direction rend SES copies tout de suite : le point 3 ne compte plus,
+#                                           les trois autres si ; rien d'autre n'est regardé (27/12)
 #         bash scripts/menage.sh --auto     comme --faire, une fois toutes les 6 h au plus, journal dans out/studio/menage.log
 #                                           (lancé en fond par scripts/machine.sh : personne n'a à y penser)
 # Une copie est « finie » quand ces quatre points sont vrais :
@@ -21,6 +23,16 @@
 # Jamais touchés : l'arbre principal, out/jouable, out/ronde, out/verif, .claude/worktrees.
 set -u
 MODE="${1:-}"
+case "$MODE" in ""|--faire|--auto) ;; *) echo "MÉNAGE: FAIL option inconnue : $MODE (--faire <copie>…)"; exit 2 ;; esac
+# Une copie se reconnaît à la ligne de son fichier .git, propre à chacune. Pas à son chemin : le même dossier s'écrit
+# T:/propagule/out ou C:/propagule-ssd, et `pwd -P` ne ramène pas l'un à l'autre (27/12).
+mark_of() { _mark=""; [ -f "$1/.git" ] && read -r _mark < "$1/.git"; [ -n "$_mark" ]; }
+named=$'\n' # copies nommées
+for a in "${@:2}"; do
+  [ "$MODE" = "--faire" ] || { echo "MÉNAGE: FAIL nommer une copie demande --faire"; exit 2; }
+  mark_of "$a" || { echo "MÉNAGE: FAIL pas une copie de travail : $a"; exit 2; }
+  case "$(cd "$a" && pwd -P)" in */out/essaim/?*/?*) named="$named$_mark"$'\n' ;; *) echo "MÉNAGE: FAIL hors de out/essaim : $a"; exit 2 ;; esac
+done
 AGE_H="${MENAGE_AGE_H:-6}"
 TARGET_H="${MENAGE_TARGET_H:-48}"
 BUILD_H="${MENAGE_BUILD_H:-2}"
@@ -54,6 +66,10 @@ while read -r h locked w; do
   [ -z "$w" ] && continue
   [ "$w" = "$main" ] && continue
   case "$w" in */out/jouable|*/out/jouable/*|*/out/ronde|*/out/ronde/*|*/out/verif|*/out/verif/*|*/.claude/worktrees/*) continue;; esac
+  if [ "$named" != $'\n' ]; then
+    mark_of "$w" || continue
+    case "$named" in *$'\n'"$_mark"$'\n'*) AGE_H=0 ;; *) continue ;; esac
+  fi
   short="${w#"$main"/}"
   if [ ! -d "$w" ]; then echo "disparue    $short (git worktree prune la retire)"; continue; fi
   if [ "$locked" = 1 ]; then echo "gardée      $short : verrouillée"; kept=$((kept+1)); continue; fi
@@ -77,7 +93,7 @@ while read -r h locked w; do
     done < <(paste <(printf '%s\n' "${codes[@]}" | git -C "$w" hash-object --stdin-paths 2>/dev/null) <(printf '%s\n' "${codes[@]}"))
   fi
   age=$(( (now - newest) / 3600 ))
-  [ -z "$why" ] && [ "$out" -eq 0 ] && settled="$settled$(cd "$w" && pwd -P)"$'\n'
+  [ -z "$why" ] && [ "$out" -eq 0 ] && mark_of "$w" && settled="$settled$_mark"$'\n'
   if [ "$out" -gt 0 ]; then why="${why:+$why ; }$out fichier(s) pas dans le projet :$names"; fi
   if [ "$age" -lt "$AGE_H" ]; then why="${why:+$why ; }modifiée il y a moins de $AGE_H h"; fi
 
@@ -97,6 +113,7 @@ while read -r h locked w; do
 done < <(printf '%s\n\n' "$list" | awk '/^worktree /{w=substr($0,10)} /^HEAD /{h=$2} /^locked/{l=1} /^$/{if(w!=""){print h, l+0, w}; w=""; l=0}')
 
 git -C "$main" worktree prune
+if [ "$named" != $'\n' ]; then echo "MÉNAGE: $removed copie(s) supprimée(s), $kept gardée(s)"; [ "$kept" = 0 ]; exit; fi
 
 # Ce qui se refabrique, dans les dossiers des lots. `quiet` : rien d'écrit là depuis tant d'heures.
 quiet() { [ -z "$(find "$1" -type f -newermt "-$2 hours" -print -quit 2>/dev/null)" ]; }
@@ -111,7 +128,7 @@ drop() { # $1 : ce que c'est ; le reste : les chemins, tous sous out/essaim
 if lots="$(cd "$main/out/essaim" 2>/dev/null && pwd -P)"; then
   while IFS= read -r mark; do
     d="${mark%/*}"; [ -e "$d/.garder" ] && continue
-    hours="$CACHE_H"; case "$settled" in *$'\n'"${d%/*}"$'\n'*) hours="$BUILD_H";; esac
+    hours="$CACHE_H"; mark_of "${d%/*}" && case "$settled" in *$'\n'"$_mark"$'\n'*) hours="$BUILD_H";; esac
     quiet "$d" "$hours" || continue
     builds=$((builds+1)); drop "compilation ${d#"$lots"/}" "$d"
   done < <(find "$lots" -name .git -prune -o -name .godot -prune -o -name .rustc_info.json -print 2>/dev/null)
