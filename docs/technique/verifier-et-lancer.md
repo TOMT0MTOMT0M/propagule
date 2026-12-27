@@ -21,6 +21,7 @@ Sans fenêtre (`--headless`), Godot ne dessine rien : ni captures, ni shaders co
 | `tour.sh` | tout le jeu, du menu au monde ouvert ; avec `--start=creature`, l'ancienne rive jusqu'à l'aube | oui | non | `TOUR: PASS` ou `FAIL` |
 | `world-check.sh` | le monde ouvert, 12 s sans erreur, en petite fenêtre | oui | non | `WORLD-CHECK: PASS` ou `FAIL` |
 | `rust-tests.sh` | tous les tests Rust, une fois chacun, de front | non | non | `RUST-TESTS: PASS` ou `FAIL` |
+| `tests-longs.sh` | les tests `#[ignore]`, par morceaux de 5 min : [Tests longs](#tests-longs--tests-longssh-27122026) | non | non | `TESTS-LONGS: PASS`, `FAIL` ou `PARTIAL` |
 | `net-test.sh` | réseau, **à la main** (hors de `verify.sh` depuis le 23/12) | non | non | `NET: PASS` ou `FAIL` |
 | `net-amis.sh` | partie entre amis (spec 038) : un hôte et deux invités en vrais processus ; l'hôte est tué, les invités l'annoncent | non | non, il lui faut `cargo build -p server --examples` | `NET-AMIS: PASS` ou `FAIL` |
 | `shot.sh` | une capture d'une scène | oui | non | `SHOT: PASS` ou `FAIL` |
@@ -235,6 +236,19 @@ Le producteur pose le fichier `out/studio/TOM-JOUE` dans l'arbre principal, et l
 **Pas de fenêtre légère à côté d'une pleine tant que l'alerte tient** (demande de Tom, 27/12 à 3 h 02 : « si c'est pas possible laisse comme d'hab »). L'erreur du pilote de 22 h 04 est tombée avec une petite fenêtre du monde ouvert (640 × 360) à côté d'une vue en 1080p : la petite taille ne protège pas, elle charge le même monde. Un gel arrêterait tout jusqu'au retour de Tom. Et le gain serait mince : les petites ont pris 17 % du temps de fenêtre de 22 h à 3 h. **À la place, une légère passe devant** (`window_small_take`) : elle double une pleine qui attend depuis moins de cinq minutes, jamais la ronde.
 
 Modifier `window-token.sh` : écrire le nouveau à côté, puis `mv -f`. Bash lit un script au fil de son exécution ; réécrit sur place, il casse ceux qui le lisent. Toutes les copies se renvoient à celle de l'arbre principal : pour en essayer une, la poser dans un dépôt git vide.
+
+## Tests longs : `tests-longs.sh` (27/12/2026)
+
+Les tests Rust marqués `#[ignore]` ne passent ni dans la ronde ni dans `cargo test`. `bash scripts/tests-longs.sh` les joue tous, **une fois par demi-journée** (décision 139), en tâche de fond : l'essentiel de sa durée est de l'attente dans la file.
+
+- **Où** : dans `out/verif/tree`, au commit de la dernière ronde, en release. La première fois sur un commit, il compile les programmes de test ; ensuite il les reprend tels quels. Il s'arrête de lui-même si Tom joue ou si une vérification veut l'arbre.
+- **Quoi** : la liste vient des programmes, rien n'est écrit à la main. Un test dont la raison d'`#[ignore = "…"]` contient « mesure », « measure » ou « capture » est listé, pas joué (`--mesures` pour le jouer). Un test qui peut échouer ne porte donc pas ces mots. Les tests ignorés en debug seulement (`cfg_attr(debug_assertions, ignore…)`) sont joués aussi : la ronde compile en debug.
+- **Ordre** : `real_maps_ten_seeds` (la faune sur dix planètes), puis du plus court au plus long.
+- **Morceaux** : un passage dans la file, 5 min au plus, puis la place est rendue. Un test coupé à cette limite est rejoué seul et annoncé, coupé à 15 min ; ceux de plus de 5 min sont nommés dans le verdict.
+- **Reprise** : relancer la même commande. Ce qui a réussi sur le même Rust n'est pas rejoué (`--rejouer` pour le faire quand même) ; un échec l'est.
+- **Autres options** : `--liste` (l'état de chaque test, sans rien jouer), `--morceaux=<n>` (s'arrêter après n passages), un motif (les tests dont le nom le contient).
+
+Verdict, en dernière ligne et dans `out/studio/tests-longs.log` : `TESTS-LONGS: PASS`, `FAIL` (code 1, avec les tests en échec ; message entier dans `out/studio/tests-longs/<commit>-<test>.txt`) ou `PARTIAL` (code 3, avec ce qui reste et la raison de l'arrêt). `REFUSED`, code 75 : la file a refusé (Tom joue, ou disque trop plein).
 
 ## Plusieurs agents dans une même copie de travail (décision 208, 27/12/2026)
 
