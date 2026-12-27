@@ -27,6 +27,8 @@ const SPECK: f64 = 10.0;
 /// Une aile se montre levée puis couchée vers l'arrière, en radians : à plat, de profil, ce n'est qu'un trait.
 const RAISE: f32 = 1.15;
 const SWEEP: f32 = 0.5;
+/// Cases d'un côté de la grille, au plus. Une toile bien plus large que le corps n'y tient pas.
+const SIDE: usize = 1_024;
 /// Loin de toute forme.
 const FAR: f32 = 1.0e6;
 
@@ -35,7 +37,7 @@ const FAR: f32 = 1.0e6;
 pub enum Veils {
     /// Les os seuls : une aile est une main ouverte.
     Bare,
-    /// Avec la toile, les nageoires et les palmures.
+    /// Avec la toile, les nageoires et les palmures ; sans elles si elles font plus de cinq fois le corps.
     Drawn,
 }
 
@@ -106,8 +108,18 @@ pub fn outline(recipe: &Recipe, veils: Veils) -> Outline {
         bounds.add(flat.bounds.low, 0.25 * flat.melt);
         bounds.add(flat.bounds.high, 0.25 * flat.melt);
     }
-    for p in horns.iter().chain(&cloth).flatten() {
+    for p in horns.iter().flatten() {
         bounds.add(*p, thin);
+    }
+    let mut spread = bounds;
+    for p in cloth.iter().flatten() {
+        spread.add(*p, thin);
+    }
+    if Plane::holds(&spread, step) {
+        bounds = spread;
+    } else {
+        // Coupée au bord de la grille, la toile aurait un bord droit qui n'existe pas.
+        cloth.clear();
     }
     let mut plane = Plane::covering(&bounds, step);
 
@@ -186,14 +198,11 @@ fn under(skeleton: &Skeleton) -> Vec2 {
         weight += bulk;
         sum += bulk * 0.5 * (b.head.z + b.tail.z);
     }
-    let legged = (skeleton.bones.iter()).any(|b| b.kind == SegmentKind::Limb);
-    let low = if legged {
-        -skeleton.ground_lift()
-    } else {
-        (skeleton.bones.iter())
-            .map(|b| (b.head.y - b.radius_head).min(b.tail.y - b.radius_tail))
-            .fold(f32::MAX, f32::min)
-    };
+    // Le plus bas de tous les os, et pas seulement des membres : des bras levés ne portent pas un corps
+    // couché sur son ventre.
+    let low = (skeleton.bones.iter())
+        .map(|b| (b.head.y - b.radius_head).min(b.tail.y - b.radius_tail))
+        .fold(f32::MAX, f32::min);
     Vec2::new(sum / weight.max(1e-12), low)
 }
 
@@ -325,12 +334,17 @@ struct Plane {
 }
 
 impl Plane {
+    /// La boîte et son tour tiennent-ils dans la plus grande grille ?
+    fn holds(bounds: &Bounds, step: f32) -> bool {
+        bounds.extent() / step + 10.0 < SIDE as f32
+    }
+
     fn covering(bounds: &Bounds, step: f32) -> Self {
         let pad = Vec2::splat(4.0 * step);
         // Calée sur le pas : une toile en plus ne déplace pas les cases du corps.
         let low = ((bounds.low - pad) / step).floor() * step;
         let high = bounds.high + pad;
-        let count = |length: f32| ((length / step).ceil() as usize + 1).clamp(2, 1_024);
+        let count = |length: f32| ((length / step).ceil() as usize + 1).clamp(2, SIDE);
         let (wide, tall) = (count(high.x - low.x), count(high.y - low.y));
         Self {
             origin: low,

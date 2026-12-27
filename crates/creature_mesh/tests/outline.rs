@@ -1,7 +1,7 @@
 //! Le contour plein d'une bête (spec 035, règle 43, lot B2).
 
-use creature_core::tissue::VeilKind;
-use creature_core::{Recipe, SegmentKind};
+use creature_core::tissue::{Veil, VeilKind};
+use creature_core::{Direction, Recipe, SegmentKind};
 use creature_mesh::fauna::{hunter_body, HunterKind};
 use creature_mesh::outline::{outline, Outline, Veils};
 use creature_mesh::species::{draw, species_of, Climate, Habitat, Reference};
@@ -190,31 +190,44 @@ fn frame(recipe: &Recipe) -> [f32; 2] {
     [high[0] - low[0], high[1] - low[1]]
 }
 
-/// Chaque bête a un contour fermé, sans croisement, rempli juste ; et ses mesures sont celles de ses os. À
-/// 5 % de sa plus grande dimension ; une sur vingt au plus va jusqu'à 7 %, quand le crâne ou l'oreille dépasse
-/// l'os de la tête (un `grazer` du monde 3 : 5,5 %).
+/// Le rayon de l'axe à son point le plus haut : la vertèbre du garrot, ou l'os de la tête.
+fn summit(recipe: &Recipe) -> f32 {
+    let bones = Skeleton::of(recipe).bones;
+    let axis = bones.iter().filter(|b| b.kind == SegmentKind::Axis);
+    axis.flat_map(|b| [(b.head.y, b.radius_head), (b.tail.y, b.radius_tail)])
+        .max_by(|a, b| (a.0 + a.1).total_cmp(&(b.0 + b.1)))
+        .map_or(0.0, |(_, radius)| radius)
+}
+
+/// Chaque bête a un contour fermé, sans croisement, rempli juste ; et ses mesures sont celles de ses os, à
+/// 5 % : sa hauteur contre leur hauteur, sa longueur contre leur longueur.
+///
+/// Une exception, le garrot : la chair du dos passe au-dessus de la plus haute vertèbre, d'une demi-épaisseur
+/// de cet os au plus. Chez une bête basse et massive, cela fait plus de 5 % de sa hauteur.
 #[test]
 fn every_beast_has_a_sound_outline_at_its_own_size() {
     let all = everyone();
-    let mut wide: Vec<String> = Vec::new();
+    let mut wrong: Vec<String> = Vec::new();
+    let mut withers = 0;
     for (name, recipe) in &all {
         let [height, length] = frame(recipe);
-        let mut worst = 0.0_f32;
         for veils in [Veils::Bare, Veils::Drawn] {
             let shape = outline(recipe, veils);
             assert_sound(&shape, &format!("{name} {veils:?}"));
-            let off = (shape.height - height)
-                .abs()
-                .max((shape.length - length).abs());
-            worst = worst.max(off / height.max(length));
-        }
-        assert!(worst < 0.07, "{name}: {worst} off its bones");
-        if worst > 0.05 {
-            wide.push(format!("{name}: {worst}"));
+            let (up, along) = (shape.height - height, shape.length - length);
+            if along.abs() > 0.05 * length {
+                wrong.push(format!("{name}: length {} for {length}", shape.length));
+            }
+            if up > 0.05 * height && up < 0.5 * summit(recipe) {
+                withers += 1;
+            } else if up.abs() > 0.05 * height {
+                wrong.push(format!("{name}: height {} for {height}", shape.height));
+            }
         }
     }
-    println!("{} bodies, past 5 %: {wide:?}", all.len());
-    assert!(wide.len() * 20 <= all.len(), "{}", wide.join("\n"));
+    let count = 2 * all.len();
+    println!("{count} outlines, {withers} with withers past 5 %");
+    assert!(wrong.is_empty(), "off their bones:\n{}", wrong.join("\n"));
 }
 
 #[test]
@@ -247,4 +260,51 @@ fn beasts_face_forward_with_their_feet_on_the_ground() {
     assert!(top[0] > 0.0, "the head is at {top:?}");
     let low = points().map(|p| p[1]).fold(f32::MAX, f32::min);
     assert!(low.abs() < 0.03 * shape.height, "the feet are at {low}");
+}
+
+/// Le bas du contour.
+fn sole(shape: &Outline) -> f32 {
+    let points = shape.rings.iter().flatten();
+    points.map(|p| p[1]).fold(f32::MAX, f32::min)
+}
+
+/// Des membres levés ne portent rien : c'est le ventre qui est au sol.
+#[test]
+fn a_body_with_no_leg_lies_on_the_ground() {
+    let mut segments = samples::quadruped().unwrap().segments().to_vec();
+    for limb in segments.iter_mut().filter(|s| s.kind == SegmentKind::Limb) {
+        limb.direction = Direction::from_vector([500, 1_000, 0]).unwrap();
+    }
+    let recipe = Recipe::new(segments).unwrap();
+    let shape = outline(&recipe, Veils::Drawn);
+    assert_sound(&shape, "no leg");
+    let low = sole(&shape);
+    assert!(low.abs() < 0.03 * shape.height, "the belly is at {low}");
+}
+
+/// Une toile trop large pour la grille n'est pas coupée au bord : les os seuls.
+#[test]
+fn a_veil_far_wider_than_the_body_is_left_out() {
+    let mut segments = samples::quadruped().unwrap().segments().to_vec();
+    for s in &mut segments {
+        s.length = (s.length / 8).max(20);
+        s.radius_start = (s.radius_start / 8).max(3);
+        s.radius_end = (s.radius_end / 8).max(3);
+    }
+    let with = |width: u16| {
+        let mut segments = segments.clone();
+        let axis = segments.iter_mut().find(|s| s.kind == SegmentKind::Axis);
+        axis.unwrap().tissue.veil = Some(Veil {
+            kind: VeilKind::Fin,
+            width_start: width,
+            width_end: width,
+        });
+        let recipe = Recipe::new(segments).unwrap();
+        [Veils::Bare, Veils::Drawn].map(|v| outline(&recipe, v))
+    };
+    let [bare, drawn] = with(60);
+    assert!(full(&drawn) > full(&bare), "a small fin shows");
+    let [bare, drawn] = with(4_000);
+    assert_sound(&drawn, "a huge fin");
+    assert_eq!(bare, drawn);
 }

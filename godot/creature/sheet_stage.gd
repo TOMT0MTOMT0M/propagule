@@ -7,14 +7,15 @@ extends SubViewportContainer
 ## de l'image.
 ##
 ## `show_species` montre une bête : sa silhouette tout de suite, puis une ébauche de peau, puis la
-## peau entière. Un nouvel appel abandonne le calcul en cours. `clear` vide la scène ; quitter
-## l'arbre rend tout.
+## peau entière. Un nouvel appel abandonne le calcul en cours. Cachée, la scène rend son calcul et
+## le reprend en revenant. `clear` vide la scène ; quitter l'arbre rend tout.
 ##
 ## Essai : `trial`, en bas.
 
 ## La bête passe à cette étape (`Step`).
 signal step_changed(next: Step)
-## La recette est illisible ou son corps ne se construit plus : à l'écran de le dire (règle 36).
+## La recette est illisible, sans patte, ou son corps ne se construit plus : à l'écran de le dire
+## (règle 36).
 signal refused
 
 enum Step { EMPTY, SHADE, DRAFT, WHOLE, REFUSED }
@@ -23,6 +24,7 @@ const Creature := preload("res://locomotion/creature.gd")
 const Looks := preload("res://creature/scripts/skin_presets.gd")
 const Membrane := preload("res://ui/membrane.gd")
 const Outline := preload("res://creature/outline.gd")
+const Plan := preload("res://locomotion/body_plan.gd")
 const SKY := preload("res://creature/shaders/studio_sky.gdshader")
 
 ## Taille d'une peau à la masse du joueur : celle d'`open_herds.gd`, `PLAYER_SIZE`.
@@ -175,7 +177,7 @@ func show_species(entry: Dictionary, player_mass_g: float) -> void:
 func show_body(recipe: PackedByteArray, look: Dictionary, species_seed := 0) -> void:
 	clear()
 	outline = Outline.read(recipe)
-	if recipe.is_empty() or not CreatureBody.new().load(recipe):
+	if not _can_stand(recipe):
 		_enter(Step.REFUSED)
 		refused.emit()
 		return
@@ -191,6 +193,12 @@ func show_body(recipe: PackedByteArray, look: Dictionary, species_seed := 0) -> 
 	_shade.visible = true
 	_shade.queue_redraw()
 	_enter(Step.SHADE)
+
+
+## Un corps lisible, avec au moins une patte : sans hauteur de hanche, `creature.gd` ne respire pas.
+func _can_stand(recipe: PackedByteArray) -> bool:
+	var body := CreatureBody.new()
+	return not recipe.is_empty() and body.load(recipe) and not Plan.read(body).legs.is_empty()
 
 
 ## Vide la scène et abandonne tout calcul en cours.
@@ -296,6 +304,7 @@ func _steer(delta: float) -> void:
 func _process(delta: float) -> void:
 	if _recipe.is_empty() or not is_visible_in_tree():
 		_dragging = false
+		_suspend()
 		return
 	_steer(delta)
 	_grow(delta)
@@ -311,6 +320,18 @@ func _process(delta: float) -> void:
 	_frame(1.0 - exp(-6.0 * delta))
 	if _shade.visible:
 		_shade.queue_redraw()
+
+
+## Cachée avant la peau entière : rien ne se calcule pour personne. Ce qui est montré reste, le
+## reste repart au retour.
+func _suspend() -> void:
+	if step != Step.SHADE and step != Step.DRAFT:
+		return
+	_drop(_draft)
+	_drop(_whole)
+	_draft = null
+	_whole = null
+	_delay = DELAY
 
 
 func _live(body: Creature, delta: float) -> void:
@@ -333,10 +354,16 @@ func _grow(delta: float) -> void:
 		if _delay <= 0.0:
 			# Les deux de front : une peau déjà en mémoire arrive avant l'ébauche.
 			_whole = _start(_look)
-			var rough := _look.duplicate(true)
-			rough["pattern"]["draft"] = true
-			rough["down"] = 0
-			_draft = _start(rough)
+			# Au retour d'une scène cachée, l'ébauche peut être déjà montrée.
+			if _shown == null:
+				var rough := _look.duplicate(true)
+				rough["pattern"]["draft"] = true
+				rough["down"] = 0
+				_draft = _start(rough)
+		return
+	# Avant toute question à une peau : `is_grown` ne la prend qu'une fois, et une peau ratée se
+	# lit à ce moment-là.
+	if not _has_floor():
 		return
 	if _whole != null and _is_settled(_whole):
 		_reveal(_whole, Step.WHOLE)
@@ -366,7 +393,7 @@ func _start(look: Dictionary) -> Creature:
 ## rendu.
 func _is_settled(body: Creature) -> bool:
 	if not body.is_inside_tree():
-		if not body.is_grown() or not _has_floor():
+		if not body.is_grown():
 			return false
 		if body._taken.is_empty():
 			if body == _whole:
@@ -443,7 +470,18 @@ func _measure(body: Creature) -> void:
 	var low := Vector3.INF
 	var high := -Vector3.INF
 	var pose: Array[Transform3D] = body.rig.shown
+	# Les os d'un rayon d'aile restent déplissés : la place de l'aile est celle de sa toile.
+	var folded := {}
+	for cloth: RefCounted in body._veils.cloths:
+		for spot: Vector3 in cloth.ray:
+			low = low.min(spot + cloth.origin)
+			high = high.max(spot + cloth.origin)
+		for chain: PackedInt32Array in cloth.fold.wing.rays:
+			for i in chain:
+				folded[i] = true
 	for i in mini(pose.size(), body.plan.bones.size()):
+		if i in folded:
+			continue
 		var bone: RefCounted = body.plan.bones[i]
 		var head := pose[i].origin
 		var tail := head + pose[i].basis.y.normalized() * float(bone.length())
@@ -452,6 +490,11 @@ func _measure(body: Creature) -> void:
 			high = high.max(spot[0] + Vector3.ONE * float(spot[1]))
 	if not low.is_finite() or not high.is_finite():
 		return
+	# Elle regarde la caméra à cet instant : on garde la place de la tête tendue vers l'avant.
+	var tip: RefCounted = body.plan.bones[body.plan.head]
+	var nape: int = maxi(tip.parent, 0)
+	var muzzle: float = tip.tail.distance_to(body.plan.bones[nape].head) + tip.radius_tail
+	high.z = maxf(high.z, pose[nape].origin.z + muzzle)
 	low.y = minf(low.y, 0.0)
 	var middle := (low + high) * 0.5
 	var wide := Vector2(high.x - low.x, high.z - low.z)
@@ -610,8 +653,16 @@ func _shade_floor(body: Creature, middle: Vector3, wide: Vector2) -> void:
 
 ## Preuve sans fenêtre, lancée par un script de `--script` : chaque bête de `entries` passe de la
 ## silhouette à la peau entière, sa tête ne saute pas sur les premières images montrées, feuilleter
-## vite et fermer en plein calcul ne laissent rien. Rend `SHEET: PASS` ou `SHEET: FAIL <raison>`.
-static func trial(tree: SceneTree, entries: Array[Dictionary], player_mass_g: float) -> bool:
+## vite ne laisse rien. `fresh` : deux bêtes que rien n'a encore bâties ; la scène est cachée,
+## passe de l'une à l'autre et se ferme en plein calcul de leur peau. `legless` : une recette sans
+## patte, à refuser. Rend `SHEET: PASS` ou `SHEET: FAIL <raison>`.
+static func trial(
+	tree: SceneTree,
+	entries: Array[Dictionary],
+	player_mass_g: float,
+	fresh: Array[Dictionary] = [],
+	legless := PackedByteArray()
+) -> bool:
 	var orphans := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	var faults := PackedStringArray()
 	var stage: SubViewportContainer = new()
@@ -647,23 +698,82 @@ static func trial(tree: SceneTree, entries: Array[Dictionary], player_mass_g: fl
 			)
 			if part > TRIAL_STEP:
 				faults.append("%s: the head leaps" % name_of)
-	# Feuilleter vite, puis fermer en plein calcul.
+	# Feuilleter vite.
 	for i in 24:
 		stage.show_species(entries[i % entries.size()], player_mass_g)
 		for k in 3 + i % 9:
 			await tree.process_frame
-	var broken := entries[0].merged({"recipe": PackedByteArray([1, 2, 3])}, true)
-	stage.show_species(broken, player_mass_g)
-	if stage.step != Step.REFUSED:
-		faults.append("a broken recipe is not refused")
-	stage.show_species(entries[0], player_mass_g)
-	for i in 20:
-		await tree.process_frame
-	stage.queue_free()
-	for i in 30:
-		await tree.process_frame
+	for bad: PackedByteArray in [PackedByteArray([1, 2, 3]), legless]:
+		stage.show_species(entries[0].merged({"recipe": bad}, true), player_mass_g)
+		if stage.step != Step.REFUSED:
+			faults.append("a recipe of %d bytes is not refused" % bad.size())
+	if not legless.is_empty() and not CreatureBody.new().load(legless):
+		faults.append("the legless recipe is not a body")
+	if fresh.size() > 1:
+		faults.append_array(await _cut_short(tree, stage, fresh, player_mass_g))
+	else:
+		await _longest(tree, stage.queue_free)
 	var left := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)) - orphans
 	if left > 0:
 		faults.append("%d orphan nodes" % left)
 	print("SHEET: PASS" if faults.is_empty() else "SHEET: FAIL " + ", ".join(faults))
 	return faults.is_empty()
+
+
+## Cache la scène, change de bête, puis ferme, chaque fois en plein calcul d'une peau neuve.
+static func _cut_short(
+	tree: SceneTree, stage: Control, fresh: Array[Dictionary], player_mass_g: float
+) -> PackedStringArray:
+	var faults := PackedStringArray()
+	var starts := PackedFloat32Array()
+	stage.show_species(fresh[0], player_mass_g)
+	starts.append(await _until_computing(tree, stage))
+	var hidden := await _longest(tree, stage.hide)
+	if stage._whole != null or stage._draft != null:
+		faults.append("hidden, it still computes")
+	stage.show()
+	starts.append(await _until_computing(tree, stage))
+	var swapped := await _longest(tree, stage.show_species.bind(fresh[1], player_mass_g))
+	starts.append(await _until_computing(tree, stage))
+	var closed := await _longest(tree, stage.queue_free)
+	if starts.has(-1.0):
+		faults.append("no skin was being computed when cut")
+	print(
+		(
+			"SHEET: longest frame, starting %s ms, hiding %.1f ms, changing %.1f ms, closing %.1f ms"
+			% [starts, hidden, swapped, closed]
+		)
+	)
+	return faults
+
+
+## Attend que la peau entière soit en route, et pas finie. Rend la plus longue image, en
+## millisecondes, ou -1.
+static func _until_computing(tree: SceneTree, stage: Control) -> float:
+	var worst := 0
+	var last := Time.get_ticks_usec()
+	var after := 0
+	for i in 100000:
+		await tree.process_frame
+		var now := Time.get_ticks_usec()
+		worst = maxi(worst, now - last)
+		last = now
+		after += int(stage._whole != null)
+		if after > 5:
+			break
+	var body: Creature = stage._whole
+	var busy: bool = body != null and not body.is_inside_tree() and body._taken.is_empty()
+	return worst * 0.001 if busy and stage.step == Step.SHADE else -1.0
+
+
+## Fait `act`, et rend la plus longue des trente images qui suivent, en millisecondes.
+static func _longest(tree: SceneTree, act: Callable) -> float:
+	var worst := 0
+	var last := Time.get_ticks_usec()
+	act.call()
+	for i in 30:
+		await tree.process_frame
+		var now := Time.get_ticks_usec()
+		worst = maxi(worst, now - last)
+		last = now
+	return worst * 0.001
