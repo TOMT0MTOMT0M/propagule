@@ -2,6 +2,8 @@
 
 Origine : décision 166, [bilan du film](../studio/bilan-film-2026-12-26.md). Direction : `dir-technique`. Jalon : outillage, hors jeu.
 
+**Le 27/12, Tom a fait supprimer `out/studio/film`** : les chemins cités plus bas sont l'historique, les outils gardés sont dans `scripts/film/`.
+
 **Réduite le 26/12 à 21 h**, demande de Tom : « On à fini de travailler sur le film si jamais on est seulement sur le jeu ». N'entre que ce qui sert à prouver et à regarder le jeu ; le montage reste dans `out/studio/film`, sans lot.
 
 ## But

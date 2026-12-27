@@ -1,6 +1,6 @@
 # Bilan du film de présentation (26/12/2026)
 
-Demande de Tom à 17 h 10, film envoyé à 19 h 55 : 2 min 53, 32 plans tournés en 1080p « ultra » à 60 images/s sur la version `b23fbdf` (plus le shader des muscles `7af5f89`), musique composée pour le film avec les instruments du jeu, textes tous vérifiés dans le code. Fichiers : `out/studio/film/propagule-presentation-2026-12-26-effets*.mp4`. Plan et corrections : `out/studio/film/BRIEF.md`. Bilans détaillés des directions : `out/studio/film/bilan-dir-*.md`.
+Demande de Tom à 17 h 10, film envoyé à 19 h 55 : 2 min 53, 32 plans tournés en 1080p « ultra » à 60 images/s sur la version `b23fbdf` (plus le shader des muscles `7af5f89`), musique composée pour le film avec les instruments du jeu, textes tous vérifiés dans le code. **Film, prises, montage et notes supprimés le 27/12/2026 à la demande de Tom** (tout `out/studio/film`) : il ne reste que cette page et les outils de `scripts/film/`.
 
 Tom a demandé ensuite de regarder « ce qui pourrait nous être utile dans le jeu plus tard, que ce soit les outils créés, des mesures, des avis ». Cette page y répond. Ce qui suit est provisoire (producteur) tant que Tom ne l'a pas corrigé.
 
